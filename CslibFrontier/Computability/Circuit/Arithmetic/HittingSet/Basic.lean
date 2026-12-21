@@ -248,6 +248,7 @@ open scoped Polynomial PowerSeries
 namespace Cslib.Circuits.Arithmetic
 
 open Finset Polynomial
+open Cslib.ForMathlib.PowerSeries (exists_eq_smul_of_mul_derivative_eq)
 
 variable {F : Type*} [Field F] [CharZero F] {n : ℕ}
 
@@ -338,7 +339,7 @@ private theorem eq_zero_of_aeval_logSeries (d : ℕ) (g : MvPolynomial (Fin n) F
     sub_eq_zero.1 (by rw [← hcoeff, hmin]; rfl)
   -- In degree `d`, the coefficients of `g` are constant multiples of `α`.
   have hconst (m : Fin n →₀ ℕ) (hm : m.degree = d) : ∃ c : F, g.coeff m = c • α := by
-    obtain ⟨c, hc⟩ := PowerSeries.exists_eq_smul_of_mul_derivative_eq
+    obtain ⟨c, hc⟩ := exists_eq_smul_of_mul_derivative_eq
       (a := (g.coeff m : F⟦X⟧)) (b := (α : F⟦X⟧)) (Polynomial.coe_eq_zero_iff.not.2 hα) <| by
         simp only [PowerSeries.derivative_coe, ← Polynomial.coe_mul]
         exact congrArg _ (mul_left_cancel₀ (a := logDenom F n)
@@ -481,6 +482,7 @@ open scoped Polynomial PowerSeries
 namespace Cslib.Circuits.Arithmetic
 
 open Finset Matrix
+open Cslib.ForMathlib.PowerSeries (X_pow_dvd_derivative exists_eq_smul_of_mul_derivative_eq)
 
 variable {F : Type*} [Field F] [CharZero F] {n : ℕ}
 
@@ -498,7 +500,7 @@ private theorem X_pow_dvd_iterate_logDelta (m : ℕ) :
   | succ m ih =>
     intro B h hB
     rw [Function.iterate_succ_apply', Nat.sub_succ]
-    exact (PowerSeries.X_pow_dvd_derivative (ih hB)).mul_left _
+    exact (X_pow_dvd_derivative (ih hB)).mul_left _
 
 variable {V : Submodule F (MvPolynomial (Fin n) F)}
 
@@ -539,7 +541,7 @@ theorem not_X_pow_dvd_aeval_logSeries (hindep : AlgebraicIndependent F[X] (logSe
       ((Function.Semiconj.iterate_right (gb := logDelta F n) aeval_logDeriv m _).trans
         (congrArg _ (hmap _))).symm)
   have hwne : (w : F⟦X⟧) ≠ 0 := hWh ▸ Derivation.wronskian_ne_zero (logDelta F n)
-    (fun a b hb h => PowerSeries.exists_eq_smul_of_mul_derivative_eq hb <|
+    (fun a b hb h => exists_eq_smul_of_mul_derivative_eq hb <|
       mul_left_cancel₀ (a := (logDenom F n : F⟦X⟧)) (fun h0 => by
         simpa [logDenom, Polynomial.coeff_zero_eq_eval_zero, Polynomial.eval_prod] using
           congrArg PowerSeries.constantCoeff h0) <| by

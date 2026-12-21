@@ -22,12 +22,14 @@ with uniform weights, stated with the uniform average `𝔼`.
 
 ## Main results
 
-* `Real.exp_expect_le`: Jensen's inequality for `exp` and a uniform average.
+* `Cslib.ForMathlib.Real.exp_expect_le`: Jensen's inequality for `exp` and a uniform average.
 -/
 
 public section
 
-namespace Real
+namespace Cslib.ForMathlib.Real
+
+open _root_.Real
 
 open scoped BigOperators
 
@@ -43,4 +45,4 @@ theorem exp_expect_le {α : Type*} [Fintype α] [Nonempty α] (g : α → ℝ) :
     div_eq_inv_mul, Finset.mul_sum, Finset.mul_sum]
   simpa only [smul_eq_mul] using h
 
-end Real
+end Cslib.ForMathlib.Real

@@ -14,7 +14,9 @@ import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
 public section
 
-namespace Matrix
+namespace Cslib.ForMathlib.Matrix
+
+open _root_.Matrix
 
 /-- A subadditive, submultiplicative weight that is invariant under negation bounds the
 determinant by the number of permutations times the uniform bound on each product. -/
@@ -40,4 +42,4 @@ theorem det_weight_le {R ι : Type*} [CommRing R] [Fintype ι] [DecidableEq ι]
           (∏ i, w (M (σ i) i)) ≤ ∏ _i : ι, A)
     _ = _ := by simp [Fintype.card_perm]
 
-end Matrix
+end Cslib.ForMathlib.Matrix

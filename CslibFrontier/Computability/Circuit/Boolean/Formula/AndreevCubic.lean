@@ -47,6 +47,8 @@ fixed-table function yields an almost cubic bound with an explicit polylogarithm
 
 public section
 
+open Cslib.ForMathlib (eventually_mul_add_one_pow_lt_pow)
+
 namespace Cslib.Circuits.Boolean
 
 open Cslib.Circuits Cslib.Circuits.Formula.Hastad Cslib.BitString Finset Function Filter

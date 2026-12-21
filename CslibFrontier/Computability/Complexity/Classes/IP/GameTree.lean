@@ -63,6 +63,8 @@ supplies these bounds for evaluating the optimal prover in the proof of `IP ⊆ 
 
 @[expose] public section
 
+open Cslib.ForMathlib.Nat (min_min_add)
+
 namespace Cslib.Complexity.GameTree
 
 open Finset
@@ -174,7 +176,7 @@ theorem iterate_step_node (n : ℕ) (st : List (Frame X)) (hst : st.length + n =
           ← Function.iterate_succ_apply' next]
       · have hjN : j + 1 = N := by lia
         have hsum : min cap (S i + M i (j + 1)) = S (i + 1) := by
-          simp only [S, partialSum, Nat.min_min_add, sum_range_succ, M, partialMax, hjN, add_assoc]
+          simp only [S, partialSum, min_min_add, sum_range_succ, M, partialMax, hjN, add_assoc]
         rw [ite_eq_left hjN, ite_eq_right hj', hsum]
         by_cases hi' : i + 1 < N
         · rw [ite_eq_right (by lia : ¬ i + 1 = N), ite_eq_left hi',

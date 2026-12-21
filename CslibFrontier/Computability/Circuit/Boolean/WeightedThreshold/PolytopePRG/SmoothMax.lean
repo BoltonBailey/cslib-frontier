@@ -36,6 +36,8 @@ composition with a `C³` 3-fold moving-average step smoothing `smoothStep3`
 
 public section
 
+open Cslib.ForMathlib (abs_sub_sum_iteratedDeriv_le)
+
 namespace Cslib.Circuits.Boolean.WeightedThreshold
 
 open Finset Real

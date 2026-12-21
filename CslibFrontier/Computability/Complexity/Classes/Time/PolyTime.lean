@@ -48,6 +48,8 @@ Definition 7.2][AroraBarak09]:
 
 public section
 
+open Cslib.ForMathlib.ENNReal (two_div_three_le_natCast_div_two_pow_iff)
+
 namespace Cslib.Complexity
 
 open _root_.Turing _root_.Turing.MultiTapeTM Cslib.Probability
@@ -105,7 +107,7 @@ theorem mem_PromiseBPP_iff_exists_mem_PromiseBPTIME {α : Type} {enc : α ↪ Li
       rw [← heval a, show [b] = encBool b from rfl,
         Probability.PMF.map_apply_of_injective _ encBool.injective, ProbComp.eval_map,
         BitString.eval_sampleList, BitString.uniformList_map_apply]
-      exact ENNReal.two_div_three_le_natCast_div_two_pow_iff.mpr hb
+      exact two_div_three_le_natCast_div_two_pow_iff.mpr hb
     exact ⟨d, c * 2 ^ d, c, k, State, hfinite, machine,
       MultiTapePTM.SolvesPromiseWithBoundedErrorInTime.mono
         (t := fun a => c * ((enc a).length + 1) ^ d)
@@ -120,7 +122,7 @@ theorem mem_PromiseBPP_iff_exists_mem_PromiseBPTIME {α : Type} {enc : α ↪ Li
         c₁ * (enc a).length ^ d + c₂ := by simp
     obtain ⟨-, hyes, hno⟩ := hQ a
     rw [MultiTapePTM.eval_runClosed_eq_map_coins, BitString.uniformList_map_apply,
-      ENNReal.two_div_three_le_natCast_div_two_pow_iff] at hyes hno
+      two_div_three_le_natCast_div_two_pow_iff] at hyes hno
     dsimp only [BoundedErrorAt]
     rw [heval]
     refine ⟨fun ha => by simpa [decide_eq_true_eq] using hyes ha, fun ha => ?_⟩

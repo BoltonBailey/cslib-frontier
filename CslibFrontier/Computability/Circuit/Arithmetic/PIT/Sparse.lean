@@ -80,6 +80,8 @@ locator verification and `CslibFrontierResults` registration remain open under #
 
 public section
 
+open Cslib.ForMathlib.Nat (min_min_add)
+
 namespace Cslib.Circuits.Arithmetic
 
 open Turing.MultiTapeTM Cslib.Complexity MvPolynomial
@@ -333,7 +335,7 @@ private theorem cappedAdd_eq (c : ℕ) (l : List ℕ) : cappedAdd c l = min c l.
     | nil => simp
     | cons x rest ih =>
       intro acc
-      rw [List.foldl_cons, Nat.min_min_add, ih, List.sum_cons, Nat.add_assoc]
+      rw [List.foldl_cons, min_min_add, ih, List.sum_cons, Nat.add_assoc]
   simpa [cappedAdd] using hgen l 0
 
 private theorem cappedMul_eq (c : ℕ) (l : List ℕ) : cappedMul c l = min c l.prod := by
@@ -352,7 +354,7 @@ private theorem min_map_sum (c : ℕ) (l : List ℕ) : min c (l.map (min c)).sum
   | nil => simp
   | cons a rest ih =>
     simp only [List.map_cons, List.sum_cons]
-    rw [Nat.min_min_add, Nat.add_comm a, Nat.add_comm a rest.sum]
+    rw [min_min_add, Nat.add_comm a, Nat.add_comm a rest.sum]
     omega
 
 private theorem min_map_prod (c : ℕ) (l : List ℕ) : min c (l.map (min c)).prod = min c l.prod := by

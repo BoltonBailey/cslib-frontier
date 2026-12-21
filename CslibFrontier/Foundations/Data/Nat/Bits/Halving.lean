@@ -23,16 +23,16 @@ zero, so any number of rounds at least `n` suffices.
 
 ## Main results
 
-* `Nat.bits_of_pos`: the binary digits of a positive number are its parity followed by the binary
-  digits of its half.
-* `Nat.iterate_div`: dividing by `b` `i` times divides by `b ^ i`.
-* `Nat.flatten_map_range_halfBit`: for `n ≤ m`, emitting the parity of every nonzero value among the
-  first `m` halvings of `n` produces `n.bits`.
+* `Cslib.ForMathlib.Nat.bits_of_pos`: the binary digits of a positive number are its parity
+  followed by the binary digits of its half.
+* `Cslib.ForMathlib.Nat.iterate_div`: dividing by `b` `i` times divides by `b ^ i`.
+* `Cslib.ForMathlib.Nat.flatten_map_range_halfBit`: for `n ≤ m`, emitting the parity of every
+  nonzero value among the first `m` halvings of `n` produces `n.bits`.
 -/
 
 @[expose] public section
 
-namespace Nat
+namespace Cslib.ForMathlib.Nat
 
 /-- The binary digits of a positive number: its remainder by two, then those of its half. -/
 theorem bits_of_pos {q : ℕ} (hq : 0 < q) : q.bits = decide (q % 2 = 1) :: (q / 2).bits := by
@@ -74,4 +74,4 @@ theorem flatten_map_range_halfBit {n m : ℕ} (h : n ≤ m) :
       rw [hrest]
       simp only [halfBit, Nat.pos_iff_ne_zero.mp hn, ↓reduceIte, List.singleton_append]
 
-end Nat
+end Cslib.ForMathlib.Nat

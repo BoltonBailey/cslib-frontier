@@ -18,13 +18,13 @@ The zero-weight case remains valid when one of the compared values is `⊤`.
 
 ## Main results
 
-* `WithTop.mul_le_mul_of_nonneg_coe_left`: multiply an inequality in `WithTop α` by a finite
-  nonnegative element of `α` on the left.
+* `Cslib.ForMathlib.WithTop.mul_le_mul_of_nonneg_coe_left`: multiply an inequality in `WithTop α`
+  by a finite nonnegative element of `α` on the left.
 -/
 
 public section
 
-namespace WithTop
+namespace Cslib.ForMathlib.WithTop
 
 /-- A finite nonnegative left multiplier preserves order on `WithTop α`. -/
 theorem mul_le_mul_of_nonneg_coe_left {α : Type*} [DecidableEq α] [MulZeroClass α]
@@ -35,4 +35,4 @@ theorem mul_le_mul_of_nonneg_coe_left {α : Type*} [DecidableEq α] [MulZeroClas
   · exact (WithTop.mul_right_strictMono (WithTop.coe_pos.mpr ha)
       WithTop.coe_ne_top).monotone h
 
-end WithTop
+end Cslib.ForMathlib.WithTop

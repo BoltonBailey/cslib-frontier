@@ -30,6 +30,8 @@ The tuple of subset cardinalities recovers the unique array in Lemma D.2 of [Ope
 
 public section
 
+open Cslib.ForMathlib.Finset (sum_degreeArrays_eq_sum_subsets)
+
 namespace Cslib.Circuits.Frontier.IncidenceNetwork
 
 open Finset

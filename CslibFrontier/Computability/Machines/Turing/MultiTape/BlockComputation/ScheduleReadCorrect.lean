@@ -22,6 +22,8 @@ number of processed rows, including when the schedule number is zero.
 
 public section
 
+open Cslib.ForMathlib.Nat (iterate_div)
+
 namespace Turing.MultiTapePTM.BlockComputation.ScheduleRead
 
 /-- The remaining schedule is the original number with exactly `i` rows discarded. This
@@ -29,7 +31,7 @@ identity specifies the stream; its runtime implementation does not construct the
 theorem iterate_suffix (k c δ σ i : ℕ) :
     ((step k c δ)^[i] ⟨σ, 0⟩).suffix = σ / 3 ^ ((k + 1) * i) := by
   have h : Function.Semiconj State.suffix (step k c δ) (· / 3 ^ (k + 1)) := fun _ => rfl
-  simpa only [Nat.iterate_div, ← pow_mul] using h.iterate_right i ⟨σ, 0⟩
+  simpa only [iterate_div, ← pow_mul] using h.iterate_right i ⟨σ, 0⟩
 
 /-- Counting streamed rows gives the existing schedule digit count. -/
 theorem iterate_count (k c δ σ i : ℕ) :

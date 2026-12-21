@@ -60,6 +60,8 @@ This module develops vanishing multiplicity and the two core multiplicity-method
 
 public section
 
+open Cslib.ForMathlib.MvPolynomial (boundedExpEquivSym card_sym_option finrank_restrictTotalDegree)
+
 namespace Cslib.Combinatorics.Kakeya
 
 open scoped BigOperators
@@ -400,7 +402,7 @@ theorem exists_ne_zero_forall_vanishesToOrder {F : Type*} [Field F] {n d m : ℕ
   | succ m' =>
     let eExps : {α : Fin n →₀ ℕ // α.sum (fun _ k => k) ≤ m'} ≃ Sym (Option (Fin n)) m' :=
       ((Finsupp.equivFunOnFinite (α := Fin n) (M := ℕ)).subtypeEquiv
-        (fun f => by simp [Finsupp.sum_fintype])).trans (MvPolynomial.boundedExpEquivSym (Fin n) m')
+        (fun f => by simp [Finsupp.sum_fintype])).trans (boundedExpEquivSym (Fin n) m')
     let _ : Fintype {α : Fin n →₀ ℕ // α.sum (fun _ k => k) ≤ m'} := Fintype.ofEquiv _ eExps.symm
     let evalMap : MvPolynomial.restrictTotalDegree (Fin n) F d →ₗ[F]
         ({a : Fin n → F // a ∈ K} × {α : Fin n →₀ ℕ // α.sum (fun _ k => k) ≤ m'}) → F :=
@@ -414,8 +416,8 @@ theorem exists_ne_zero_forall_vanishesToOrder {F : Type*} [Field F] {n d m : ℕ
           rfl }
     have hker : LinearMap.ker evalMap ≠ ⊥ := fun hbot => by
       have hle := LinearMap.finrank_le_finrank_of_injective (LinearMap.ker_eq_bot.mp hbot)
-      rw [MvPolynomial.finrank_restrictTotalDegree, Module.finrank_fintype_fun_eq_card,
-        Fintype.card_prod, Fintype.card_coe, Fintype.card_congr eExps, MvPolynomial.card_sym_option,
+      rw [finrank_restrictTotalDegree, Module.finrank_fintype_fun_eq_card,
+        Fintype.card_prod, Fintype.card_coe, Fintype.card_congr eExps, card_sym_option,
         Fintype.card_fin] at hle
       rw [show m' + 1 + n - 1 = m' + n by omega] at hcard
       omega

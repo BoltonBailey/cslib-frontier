@@ -21,12 +21,15 @@ of `Finset.symmDiff_singleton_eq`.
 
 ## Main results
 
-* `Set.even_ncard_symmDiff_singleton_iff`: toggling one element flips the parity of `ncard`.
+* `Cslib.ForMathlib.Set.even_ncard_symmDiff_singleton_iff`: toggling one element flips the parity of
+  `ncard`.
 -/
 
 public section
 
-namespace Set
+namespace Cslib.ForMathlib.Set
+
+open _root_.Set
 
 variable {α : Type*}
 
@@ -44,4 +47,4 @@ theorem even_ncard_symmDiff_singleton_iff {s : Set α} (hs : s.Finite) (a : α) 
       by_cases hx : x = a <;> simp [mem_symmDiff, hx, ha]
     rw [h, ncard_insert_of_notMem ha hs, Nat.even_add_one]
 
-end Set
+end Cslib.ForMathlib.Set

@@ -65,6 +65,8 @@ circuit size.
 
 public section
 
+open Cslib.ForMathlib.Fintype (card_filter_forall_mem_eq)
+
 namespace Cslib.Circuits.Boolean.DirectProduct
 
 open Finset
@@ -154,7 +156,7 @@ theorem sum_sum_card_heavy_le (C' : (Fin k → U) → Fin k → V) (f : U → V)
             (fun (b₀ y : Fin k → U) => ∀ i ∈ P, b₀ i = y i) (s := univ) (t := H')
         _ = n ^ (k - s) * #H' := by
           rw [sum_const_nat fun y _ =>
-            (Fintype.card_filter_forall_mem_eq P y).trans (congrArg (n ^ ·) hPc), mul_comm]
+            (card_filter_forall_mem_eq P y).trans (congrArg (n ^ ·) hPc), mul_comm]
     exact_mod_cast hcount
   refine (sum_le_sum hP).trans ?_
   rw [← mul_sum]

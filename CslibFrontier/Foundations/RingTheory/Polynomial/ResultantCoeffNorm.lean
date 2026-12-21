@@ -26,6 +26,8 @@ Adapted from `derivative_resultant_mass_le` in
 
 public section
 
+open Cslib.ForMathlib.Matrix (det_weight_le)
+
 namespace Polynomial
 
 /-- A uniform bound on the coefficient norms of both polynomials bounds their resultant. -/
@@ -34,7 +36,7 @@ theorem coeffNorm1_resultant_le (P Q : Polynomial (Polynomial ℤ)) {A : ℕ}
     (P.resultant Q).coeffNorm1 ≤
       (P.natDegree + Q.natDegree).factorial * A ^ (P.natDegree + Q.natDegree) := by
   unfold resultant
-  have h := Matrix.det_weight_le coeffNorm1_zero coeffNorm1_one.le coeffNorm1_add_le
+  have h := det_weight_le coeffNorm1_zero coeffNorm1_one.le coeffNorm1_add_le
     coeffNorm1_mul_le coeffNorm1_neg (sylvester P Q P.natDegree Q.natDegree) (A := A) (by
       intro i j
       induction j using Fin.addCases <;>

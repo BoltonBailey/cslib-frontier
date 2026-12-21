@@ -23,19 +23,19 @@ and an explicit indexing for the monomials in the degree bound for circuits.
 
 ## Main definitions
 
-* `MvPolynomial.boundedExpEquivSym` indexes bounded exponent vectors by multisets.
+* `Cslib.ForMathlib.MvPolynomial.boundedExpEquivSym` indexes bounded exponent vectors by multisets.
 
 ## Main results
 
-* `MvPolynomial.finrank_restrictTotalDegree` computes the rank over a commutative semiring
-  satisfying the strong rank condition.
+* `Cslib.ForMathlib.MvPolynomial.finrank_restrictTotalDegree` computes the rank over a commutative
+  semiring satisfying the strong rank condition.
 -/
 
 public section
 
-namespace MvPolynomial
+namespace Cslib.ForMathlib.MvPolynomial
 
-open Module
+open _root_.MvPolynomial Module
 
 variable (σ : Type*) [Fintype σ]
 
@@ -84,4 +84,4 @@ theorem finrank_restrictTotalDegree (R : Type*) [CommSemiring R] [StrongRankCond
   rw [Nat.card_congr (e.trans (boundedExpEquivSym σ N)), Nat.card_eq_fintype_card,
     card_sym_option]
 
-end MvPolynomial
+end Cslib.ForMathlib.MvPolynomial

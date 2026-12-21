@@ -138,6 +138,8 @@ Ported from `cslib-community/EpsilonEridani` at commit `1966ab476`:
 
 public section
 
+open Cslib.ForMathlib.List.Pairwise (filter_eq_takeWhile)
+
 section
 
 universe u v
@@ -692,8 +694,8 @@ theorem rank_eq_length_takeWhile (h : l.IsSortedAssoc) :
     rank k l = (l.takeWhile fun p => decide (p.1 < k)).length := by
   rw [rank_def]
   congr 1
-  exact (h.pairwise.imp fun hab hb =>
-    decide_eq_true_eq.mpr (hab.trans (decide_eq_true_eq.mp hb))).filter_eq_takeWhile
+  exact filter_eq_takeWhile (h.pairwise.imp fun hab hb =>
+    decide_eq_true_eq.mpr (hab.trans (decide_eq_true_eq.mp hb)))
 
 end Cslib.SortedAssoc
 
@@ -1130,8 +1132,8 @@ theorem range_eq_takeWhile (h : l.IsSortedAssoc) (hlo : ∀ p ∈ l, lo ≤ p.1)
   calc
     range lo hi l = l.filter (fun p => decide (p.1 ≤ hi)) :=
       List.filter_congr fun p hp => by simp [hlo p hp]
-    _ = _ := (h.pairwise.imp fun hab hb =>
-      decide_eq_true_eq.mpr (hab.le.trans (decide_eq_true_eq.mp hb))).filter_eq_takeWhile
+    _ = _ := filter_eq_takeWhile (h.pairwise.imp fun hab hb =>
+      decide_eq_true_eq.mpr (hab.le.trans (decide_eq_true_eq.mp hb)))
 
 /-- On a sorted list the pure range scan is `range`. -/
 theorem idRun_rangeM (h : l.IsSortedAssoc) (lo hi : α) :

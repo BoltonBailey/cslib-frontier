@@ -16,8 +16,8 @@ import CslibFrontier.Foundations.Data.Fintype.AgreeOn
 
 The words `ι → Bool` agreeing with a word `x` outside a set `F` of positions are free exactly on
 `F`, so there are `2 ^ |F|` of them (`BitString.card_filter_forall_notMem_eq`). This is the case
-`β = Bool`, `P = Fᶜ` of `Fintype.card_filter_forall_mem_eq`. Words that pairwise agree on `F` all
-agree on `F` with one of them, so there are at most `2 ^ (|ι| - |F|)` of them
+`β = Bool`, `P = Fᶜ` of `Cslib.ForMathlib.Fintype.card_filter_forall_mem_eq`. Words that pairwise
+agree on `F` all agree on `F` with one of them, so there are at most `2 ^ (|ι| - |F|)` of them
 (`BitString.card_le_of_forall_agree`).
 
 ## Main results
@@ -33,6 +33,7 @@ public section
 namespace Cslib.BitString
 
 open Finset
+open Cslib.ForMathlib.Fintype (card_filter_forall_mem_eq)
 
 variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 
@@ -42,7 +43,7 @@ theorem card_filter_forall_notMem_eq (F : Finset ι) (x : ι → Bool)
     #{y : ι → Bool | ∀ i ∉ F, y i = x i} = 2 ^ #F := by
   calc #{y : ι → Bool | ∀ i ∉ F, y i = x i} = #{y : ι → Bool | ∀ i ∈ Fᶜ, y i = x i} :=
         congrArg card (filter_congr fun y _ => by simp only [mem_compl])
-    _ = 2 ^ #F := by rw [Fintype.card_filter_forall_mem_eq, Fintype.card_bool, compl_compl]
+    _ = 2 ^ #F := by rw [card_filter_forall_mem_eq, Fintype.card_bool, compl_compl]
 
 omit [DecidableEq ι] in
 /-- Words that pairwise agree on `F` number at most `2 ^ (|ι| - |F|)`: they all agree on `F` with
@@ -55,6 +56,6 @@ theorem card_le_of_forall_agree {S : Finset (ι → Bool)} {F : Finset ι}
   calc #S ≤ #{y : ι → Bool | ∀ i ∈ F, y i = x₀ i} :=
         card_le_card fun x hx => mem_filter.2 ⟨mem_univ _, h x hx x₀ hx₀⟩
     _ = 2 ^ (Fintype.card ι - #F) := by
-        rw [Fintype.card_filter_forall_mem_eq, Fintype.card_bool, card_compl]
+        rw [card_filter_forall_mem_eq, Fintype.card_bool, card_compl]
 
 end Cslib.BitString

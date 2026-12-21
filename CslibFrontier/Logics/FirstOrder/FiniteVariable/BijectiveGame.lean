@@ -70,6 +70,8 @@ apply directly through the `abbrev`s from
 
 public section
 
+open Cslib.ForMathlib.Finite (forall_exists_iff_exists_forall_of_antitone)
+
 universe u v w w' w''
 
 open FirstOrder Language Structure
@@ -98,7 +100,7 @@ instance : QuantGameTrans FiniteVariable.CountingQuant M N P where
 
 instance [Finite M] : QuantGameCompact FiniteVariable.CountingQuant M N where
   step_iInf_of_antitone {R} hanti h := by
-    obtain ⟨f, hf⟩ := (Finite.forall_exists_iff_exists_forall_of_antitone
+    obtain ⟨f, hf⟩ := (forall_exists_iff_exists_forall_of_antitone
       (p := fun (f : M ≃ N) n => ∀ c, R n c (f c))
       fun f _ _ hmn hf c => hanti c (f c) hmn (hf c)).1 h
     exact ⟨f, fun c n => hf n c⟩

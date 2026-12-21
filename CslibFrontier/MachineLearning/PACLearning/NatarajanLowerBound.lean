@@ -100,6 +100,8 @@ theorem of statistical learning [ShalevShwartzBenDavid2014, Theorem 29.3] [Natar
 
 public section
 
+open Cslib.ForMathlib.MeasurableEmbedding (of_countable)
+
 open MeasureTheory Set
 open scoped ENNReal NNReal
 
@@ -136,7 +138,7 @@ private theorem measurableEmbedding_natarajanEncode {W : Finset α} {f₀ f₁ :
     MeasurableEmbedding (natarajanEncode (W := W) f₀ f₁) := by
   have _ : Finite (↑W : Set α) := W.finite_toSet
   have _ : Countable ((↑W : Set α) × Bool) := inferInstance
-  refine MeasurableEmbedding.of_countable fun ⟨x, b⟩ ⟨x', b'⟩ h => ?_
+  refine of_countable fun ⟨x, b⟩ ⟨x', b'⟩ h => ?_
   simp only [natarajanEncode, Prod.mk.injEq] at h
   obtain rfl : x = x' := Subtype.ext h.1
   have hne_x := hne x.val x.property
@@ -216,7 +218,7 @@ private theorem failure_natarajanDecode_le {C : ConceptClass α β} {W : Finset 
   have _ : Countable (LabeledSample (↑W : Set α) Bool m) := inferInstance
   have hembS : MeasurableEmbedding fun (S : LabeledSample (↑W : Set α) Bool m) i =>
       natarajanEncode (W := W) f₀ f₁ (S i) :=
-    MeasurableEmbedding.of_countable fun _ _ hST => funext fun i => hemb.injective (congrFun hST i)
+    of_countable fun _ _ hST => funext fun i => hemb.injective (congrFun hST i)
   rw [(Measure.pi_map_pi fun _ => hemb.measurable.aemeasurable).symm, hembS.map_apply]
   refine measure_mono fun S hS => ?_
   simp only [Set.mem_preimage, Set.mem_ofPred_eq] at hS ⊢

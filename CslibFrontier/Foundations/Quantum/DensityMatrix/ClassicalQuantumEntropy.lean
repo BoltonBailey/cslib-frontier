@@ -52,7 +52,7 @@ equation (27) on printed p. 21.
 
 public section
 
-open Cslib.ForMathlib.Matrix (blockDiagonal_mulVec_apply)
+open Cslib.ForMathlib.Matrix (blockDiagonal_mulVec_apply mulVec_sum_smul_eq_zero_iff)
 
 namespace Cslib.Quantum
 

@@ -73,6 +73,8 @@ issue #4447).
 
 public section
 
+open Cslib.ForMathlib (eventually_mul_add_one_pow_lt_pow)
+
 namespace Cslib.PartialMCSP.FromCMMSA
 
 open Cslib.Complexity Cslib.Circuits.Boolean Finset Filter

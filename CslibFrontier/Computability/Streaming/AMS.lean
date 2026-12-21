@@ -77,6 +77,8 @@ this seed-inclusive count is the `O(η⁻² log δ⁻¹ (log n + log m))` bound 
 
 public section
 
+open Cslib.ForMathlib.Fintype (card_piFinset_Icc)
+
 namespace Cslib.Streaming
 
 open Finset Probability
@@ -222,7 +224,7 @@ theorem spaceLE_ams [Fintype ι] [Nonempty ι] (hsgn : ∀ y, |sgn y| ≤ 1) {m 
   · rintro _ ⟨s, hs, rfl⟩
     simp only [mem_coe, mem_product, Fintype.mem_piFinset]
     exact ⟨by simp [state_amsSketch], fun i l => mem_Icc_state_amsSketch_snd hsgn ω hs i l⟩
-  · rw [card_product, card_singleton, one_mul, Fintype.card_piFinset_Icc, Fintype.card_fin,
+  · rw [card_product, card_singleton, one_mul, card_piFinset_Icc, Fintype.card_fin,
       Fintype.card_fin]
     exact hb
 
@@ -243,7 +245,7 @@ theorem exists_injOn_iUnion_reachable_amsSketch [Fintype ι] (hsgn : ∀ y, |sgn
   · rintro _ ⟨_, ⟨ω, rfl⟩, s, hs, rfl⟩
     simp only [mem_coe, mem_product, mem_univ, true_and, Fintype.mem_piFinset]
     exact mem_Icc_state_amsSketch_snd hsgn ω hs
-  · simpa only [card_product, Fintype.card_piFinset_Icc, Fintype.card_fin, card_univ,
+  · simpa only [card_product, card_piFinset_Icc, Fintype.card_fin, card_univ,
       Fintype.card_pi, prod_const, ← pow_mul, mul_comm k, ← mul_pow] using hb
 
 end Cslib.Streaming

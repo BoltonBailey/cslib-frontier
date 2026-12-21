@@ -61,6 +61,8 @@ linear in the counted value.
 
 public section
 
+open Cslib.ForMathlib.Nat (flatten_map_range_halfBit halfBit iterate_div)
+
 namespace Turing.MultiTapeTM
 
 /-- The binary digits of `m` are logarithmic: `2 ^ (encNat m).length ≤ 2 * (m + 1)`. -/
@@ -87,8 +89,8 @@ theorem exists_pow_length_encNat_le (d : ℕ) :
 
 /-! ### Conversions between unary and binary, in linear time -/
 
-/-- The transducer emitting `Nat.halfBit` of a unary number: its parity, if it is positive. The
-state records whether a bit was read and the parity so far. -/
+/-- The transducer emitting `Cslib.ForMathlib.Nat.halfBit` of a unary number: its parity, if it is
+positive. The state records whether a bit was read and the parity so far. -/
 private def halfBitT : Transducer Bool (Bool × Bool) where
   q₀ := (false, false)
   step q _ := ((true, !q.2), [])
@@ -107,19 +109,20 @@ private lemma run_halfBitT (p : Bool) (k : ℕ) :
     rcases Nat.mod_two_eq_zero_or_one k with h | h <;> cases p <;>
       simp [Nat.succ_mod_two_eq_one_iff, h]
 
-/-- Emitting `Nat.halfBit` of a unary number, in linear time and zero work space. -/
+/-- Emitting `Cslib.ForMathlib.Nat.halfBit` of a unary number, in linear time and zero work
+space. -/
 private theorem computableInTimeAndSpace_halfBit :
-    ComputableInTimeAndSpace Nat.halfBit encUnary encBits
+    ComputableInTimeAndSpace halfBit encUnary encBits
       (fun k => 4 * (encUnary k).length + 8) fun _ => 0 :=
   halfBitT.computableInTimeAndSpace fun k => by
     rw [encUnary_apply, encBits_apply]
     rcases k with _ | k
     · rfl
     · rw [List.replicate_succ, Transducer.run_cons]
-      change Nat.halfBit (k + 1) = [] ++ halfBitT.run (true, true) (List.replicate k true)
+      change halfBit (k + 1) = [] ++ halfBitT.run (true, true) (List.replicate k true)
       rw [run_halfBitT, List.nil_append]
       rcases Nat.mod_two_eq_zero_or_one k with h | h <;>
-        simp [Nat.halfBit, Nat.succ_mod_two_eq_one_iff, h]
+        simp [halfBit, Nat.succ_mod_two_eq_one_iff, h]
 
 namespace ComputableInOWithOutput
 
@@ -141,7 +144,7 @@ theorem unary_halvings {emit finish : ℕ → List Bool}
     (R := fun x i => (cE + 9) * (x.1 / 2 ^ i + 1)) (Q := fun x => cE * (x.1 + 1))
     (B := fun x => x.1)
     (fun x i _ => by
-      simp only [encUnary_apply, List.length_replicate, Nat.iterate_div]
+      simp only [encUnary_apply, List.length_replicate, iterate_div]
       have : x.1 / 2 ^ (i + 1) ≤ x.1 / 2 ^ i :=
         Nat.div_le_div_left (Nat.pow_le_pow_right (by norm_num) (Nat.le_succ i)) (by positivity)
       generalize x.1 / 2 ^ (i + 1) = w' at this ⊢
@@ -149,12 +152,12 @@ theorem unary_halvings {emit finish : ℕ → List Bool}
       rw [Nat.add_mul]
       omega)
     (fun x i _ => by
-      simp only [Nat.iterate_div, zero_add]
+      simp only [iterate_div, zero_add]
       exact Nat.mul_le_mul_left _ (Nat.succ_le_succ (Nat.div_le_self _ _)))
     (fun x i _ => by
-      simp only [encUnary_apply, List.length_replicate, Nat.iterate_div]
+      simp only [encUnary_apply, List.length_replicate, iterate_div]
       exact Nat.div_le_self _ _)
-  simp only [Nat.iterate_div] at h
+  simp only [iterate_div] at h
   have hM (x : ℕ × ℕ) : c * (cF * (x.1 / 2 ^ x.2 + 1) +
       (∑ i ∈ Finset.range x.2, (cE + 9) * (x.1 / 2 ^ i + 1)) + x.1 + 1) ≤
       c * (cF + 2 * cE + 20) * (x.1 + x.2 + 1) := by
@@ -177,15 +180,15 @@ theorem unary_halvings {emit finish : ℕ → List Bool}
   omega
 
 /-- **From unary to binary**, by repeated halving, within linear time and space. Round `i` halves
-the counter `n / 2 ^ i` and emits its parity while it is positive (`Nat.flatten_map_range_halfBit`),
-so the rounds cost `O(n)` in total. -/
+the counter `n / 2 ^ i` and emits its parity while it is positive
+(`Cslib.ForMathlib.Nat.flatten_map_range_halfBit`), so the rounds cost `O(n)` in total. -/
 theorem unaryToNat : ComputableInOWithOutput (fun n : ℕ => n) encUnary encNat (fun n => n) fun n =>
     n := by
   have hlen (n : ℕ) : (encUnary n).length = n := by simp [encUnary_apply]
-  have hbit : ComputableInOWithOutput Nat.halfBit encUnary encBits (fun v => v) fun v => v :=
+  have hbit : ComputableInOWithOutput halfBit encUnary encBits (fun v => v) fun v => v :=
     of_bounds computableInTimeAndSpace_halfBit 12
       (fun n => by rw [hlen]; omega) (fun _ => Nat.zero_le _) fun n => by
-        unfold Nat.halfBit
+        unfold halfBit
         split_ifs <;> enc_len
   have hnil : ComputableInOWithOutput (fun _ : ℕ => ([] : List Bool)) encUnary encBits (fun v => v)
       fun v => v :=
@@ -194,8 +197,8 @@ theorem unaryToNat : ComputableInOWithOutput (fun n : ℕ => n) encUnary encNat 
     (of_eq fun _ => rfl).mono 1 (fun n => by rw [hlen]; omega) fun n => by rw [hlen]; omega
   refine (((unary_halvings hbit hnil).comp (hid.prod hid)).of_enc_eq (g := fun n : ℕ => n)
     (encC := encNat) fun n => ?_).mono 4 (fun n => ?_) (fun n => ?_)
-  · have := Nat.flatten_map_range_halfBit (le_refl n)
-    simp only [Nat.iterate_div] at this
+  · have := flatten_map_range_halfBit (le_refl n)
+    simp only [iterate_div] at this
     simp only [encNat_apply, encBits_apply, Function.comp_apply, List.append_nil]
     exact this.symm
   all_goals dsimp only; omega

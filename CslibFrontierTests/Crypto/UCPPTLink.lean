@@ -45,6 +45,8 @@ Non-degenerate witnesses for `CslibFrontier.Crypto.Protocols.UC.PPT.Link`:
 
 set_option linter.privateModule false
 
+open Cslib.ForMathlib (eventually_mul_add_one_pow_lt_pow)
+
 namespace CslibFrontierTests.Crypto.UCPPTLink
 
 open Cslib Cslib.Crypto.Protocols.UC Cslib.Probability Turing.MultiTapeTM

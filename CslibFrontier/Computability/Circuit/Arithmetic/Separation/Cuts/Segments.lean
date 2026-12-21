@@ -64,6 +64,8 @@ paper), are put into one bit string (`Cut.segmentString`), from which they can b
 
 public section
 
+open Cslib.ForMathlib.List (flatMap_inj_of_length_eq)
+
 namespace Cslib.Circuits.Arithmetic.Separation.Cut
 
 open Finset List.StairRefinement Tape
@@ -82,7 +84,7 @@ theorem joinSegments_injective :
     Function.Injective (joinSegments : (σ → List Γ) → List (Option Γ)) := by
   intro X X' h
   have key : (univ : Finset σ).toList.map X = (univ : Finset σ).toList.map X' := by
-    refine List.flatMap_inj_of_length_eq (c := fun w : List Γ => w.map some ++ [none])
+    refine flatMap_inj_of_length_eq (c := fun w : List Γ => w.map some ++ [none])
       (fun w w' r r' hw => ?_) (by simp) (by simpa [joinSegments, List.flatMap_map] using h)
     have hw' : w.map some ++ none :: r = w'.map some ++ none :: r' := by simpa using hw
     simpa [List.map_inj_right (Option.some_injective _)] using

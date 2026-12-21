@@ -103,6 +103,8 @@ order matching from [PennockSami2007, §26.3.1, pp. 659–661]:
 
 public section
 
+open Cslib.ForMathlib.Nat (eq_of_sum_mul_pow_eq)
+
 open Finset Cslib.Logic.PL Cslib.Complexity Turing.MultiTapeTM ComputableInPolyTime
 open scoped List
 
@@ -1194,7 +1196,7 @@ private theorem sigmaTwoOrders_mem_iff {m : ℕ} (hm : 1 ≤ m) {φ : CNF ℕ}
       exact_mod_cast hR
     have hlt2 (p : Bool) : p.toNat < 2 := by cases p <;> decide
     have hdigits (k : Fin (m + 1)) : d k = d' k :=
-      Nat.eq_of_sum_mul_pow_eq (B := 3) (e := Fin.val) Fin.val_injective.injOn
+      eq_of_sum_mul_pow_eq (B := 3) (e := Fin.val) Fin.val_injective.injOn
         (fun i _ => by
           cases i using Fin.cases with
           | zero => exact (hlt2 _).trans (by decide)

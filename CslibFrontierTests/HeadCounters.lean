@@ -26,6 +26,8 @@ The countdown runs from a represented counter configuration, not from a length-e
 
 set_option linter.privateModule false
 
+open Cslib.ForMathlib.Nat (flatten_map_range_halfBit halfBit)
+
 open Turing Turing.MultiTapeTM Turing.MultiTapeTM.HeadCounter
 
 private def countdown (_ : Unit) (_ : Option Bool) (zero : Fin 1 → Bool) : Instruction 1 Unit :=
@@ -78,9 +80,9 @@ namespace CslibFrontierTests.HierarchyTheorems
 
 open Cslib Cslib.Complexity Turing Turing.MultiTapeTM Turing.MultiTapeTM.Universal
 
-example : ((List.range 13).map fun i => Nat.halfBit ((· / 2)^[i] 13)).flatten =
+example : ((List.range 13).map fun i => halfBit ((· / 2)^[i] 13)).flatten =
     [true, false, true, true] := by
-  rw [Nat.flatten_map_range_halfBit le_rfl]
+  rw [flatten_map_range_halfBit le_rfl]
   decide
 
 example (J : ℕ → ℕ) : timeDiagonal J [] = false := rfl

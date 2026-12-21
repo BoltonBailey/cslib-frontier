@@ -64,6 +64,8 @@ The value of a formula is that of a Tree Evaluation instance with values of one 
 
 public section
 
+open Cslib.ForMathlib.List (flatMap_eq_flatMap_iff_of_forall_length_eq)
+
 namespace Cslib.Complexity
 
 namespace BalancedFormula
@@ -416,7 +418,7 @@ theorem BalancedFormula.word_mem_iff {d : ℕ} {op : List Bool → Connective}
     word d op leaf ∈ balancedFormulaEvaluation ↔ value d op leaf = true := by
   rw [mem_balancedFormulaEvaluation_iff (length_word ..)]
   refine ⟨fun ⟨op', leaf', h, hv⟩ => ?_, fun h => ⟨op, leaf, rfl, h⟩⟩
-  rw [word, word, List.flatMap_eq_flatMap_iff_of_forall_length_eq fun _ _ => by simp] at h
+  rw [word, word, flatMap_eq_flatMap_iff_of_forall_length_eq fun _ _ => by simp] at h
   rw [← hv]
   exact value_congr
     (fun p hp => Connective.code_injective (List.ofFn_injective (h _ (inl_mem_nodes.2 hp))))

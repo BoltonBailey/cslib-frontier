@@ -28,14 +28,15 @@ applies the second Bonferroni inequality; the double count is shorter and gives 
 
 The double count holds for any family of sets inside a finite set `U`:
 `(∑_c |B_c|)² ≤ |U| ∑_c ∑_{c'} |B_c ∩ B_{c'}|`
-(`Finset.sq_sum_card_le_card_mul_sum_sum_card_inter`). The Johnson bound for codes
+(`Cslib.ForMathlib.Finset.sq_sum_card_le_card_mul_sum_sum_card_inter`). The Johnson bound for codes
 (`Cslib.Code.card_mul_sub_le_of_le_card_of_card_inter_le`) uses it with equal-size sets and a bound
 on each pairwise intersection.
 
 ## Main results
 
-* `Finset.sq_sum_card_le_card_mul_sum_sum_card_inter`: incidence counting with Cauchy–Schwarz.
-* `Finset.sum_card_le_four_mul_card_biUnion`: Arora–Barak Claim 18.34.
+* `Cslib.ForMathlib.Finset.sq_sum_card_le_card_mul_sum_sum_card_inter`: incidence counting with
+  Cauchy–Schwarz.
+* `Cslib.ForMathlib.Finset.sum_card_le_four_mul_card_biUnion`: Arora–Barak Claim 18.34.
 
 ## References
 
@@ -45,7 +46,9 @@ on each pairwise intersection.
 
 public section
 
-namespace Finset
+namespace Cslib.ForMathlib.Finset
+
+open _root_.Finset
 
 variable {α : Type*} [DecidableEq α] {n : ℕ}
 
@@ -120,4 +123,4 @@ theorem sum_card_le_four_mul_card_biUnion (A : Fin n → Finset α) {C : ℕ} (h
   have : S ≤ #U * (2 * C + 1) := Nat.le_of_mul_le_mul_right (by linarith) hS
   nlinarith
 
-end Finset
+end Cslib.ForMathlib.Finset

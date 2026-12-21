@@ -34,6 +34,8 @@ allows different row and column sizes and a fixed bipartition.
 
 public section
 
+open Cslib.ForMathlib.Fintype (card_filter_forall_mem_eq)
+
 namespace Cslib
 
 open Finset
@@ -60,7 +62,7 @@ theorem exists_no_monochromatic_rectangle_of_choose_lt {X Y : Type*} [Fintype X]
         rintro ⟨⟨A, B⟩, b⟩ hr
         obtain ⟨⟨ha, hb⟩, -⟩ := by simpa only [R, mem_product] using hr
         change #{f : X × Y → Bool | ∀ p ∈ A ×ˢ B, f p = b} * 2 ^ (k * l) = _
-        rw [Fintype.card_filter_forall_mem_eq _ (fun _ => b), Fintype.card_bool,
+        rw [card_filter_forall_mem_eq _ (fun _ => b), Fintype.card_bool,
           ← (mem_powersetCard.mp ha).2, ← (mem_powersetCard.mp hb).2, ← card_product,
           ← pow_add, card_compl, Nat.sub_add_cancel (card_le_univ _)]
       _ = #R * 2 ^ N := by simp

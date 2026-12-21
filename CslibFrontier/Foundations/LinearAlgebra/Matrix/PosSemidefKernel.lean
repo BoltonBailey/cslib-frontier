@@ -18,14 +18,14 @@ sum is the intersection of the kernels of its positive-weight terms.
 
 ## Main results
 
-* `Matrix.mulVec_sum_smul_eq_zero_iff`: the finite weighted kernel criterion.
+* `Cslib.ForMathlib.Matrix.mulVec_sum_smul_eq_zero_iff`: the finite weighted kernel criterion.
 -/
 
 public section
 
-namespace Matrix
+namespace Cslib.ForMathlib.Matrix
 
-open Finset
+open _root_.Matrix Finset
 open scoped ComplexOrder
 
 /-- A vector lies in the kernel of a nonnegative weighted sum of positive semidefinite
@@ -50,4 +50,4 @@ theorem mulVec_sum_smul_eq_zero_iff {ι κ : Type*} [Fintype ι]
     refine sum_eq_zero fun k hk => ?_
     by_cases hwk : w k = 0 <;> simp [smul_mulVec, hwk, h k hk]
 
-end Matrix
+end Cslib.ForMathlib.Matrix

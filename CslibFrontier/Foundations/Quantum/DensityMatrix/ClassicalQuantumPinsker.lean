@@ -24,6 +24,8 @@ classical transcript. In nats the squared trace norm has coefficient one half.
 
 public section
 
+open Cslib.ForMathlib.WithTop (mul_le_mul_of_nonneg_coe_left)
+
 namespace Cslib.Quantum
 
 open Matrix Finset
@@ -51,7 +53,7 @@ theorem mean_traceNorm_sub_sq_div_two_le_mutualInformation (p : PMF X)
   apply sum_le_sum
   intro y _
   rw [WithTop.coe_mul]
-  refine WithTop.mul_le_mul_of_nonneg_coe_left ENNReal.toReal_nonneg ?_
+  refine mul_le_mul_of_nonneg_coe_left ENNReal.toReal_nonneg ?_
   exact traceNorm_sub_sq_div_two_le_relativeEntropy (hσ y)
     (isDensityMatrix_classicalQuantumState p hρ).partialTraceRight
 
@@ -117,7 +119,7 @@ theorem sumConditionalTraceNormSq_le_of_information_bound {m : ℕ} [Fintype T]
           (fun x => ρ (t, x)) (fun x => x i)) := by
     simp only [sumConditionalTraceNormSq, conditionalTraceNormSq, sum_div, mul_div_assoc,
       WithTop.coe_sum, WithTop.coe_mul]
-    refine sum_le_sum fun t _ => WithTop.mul_le_mul_of_nonneg_coe_left ENNReal.toReal_nonneg
+    refine sum_le_sum fun t _ => mul_le_mul_of_nonneg_coe_left ENNReal.toReal_nonneg
       (sum_le_sum fun i _ => ?_)
     simpa only [WithTop.coe_sum, WithTop.coe_mul, quantumMarginalGiven] using
       mean_traceNorm_sub_sq_div_two_le_mutualInformation (conditionalSnd P t)

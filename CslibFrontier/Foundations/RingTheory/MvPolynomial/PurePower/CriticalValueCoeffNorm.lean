@@ -36,6 +36,8 @@ use the sharper residue bound for the actual quotient.
 
 public section
 
+open Cslib.ForMathlib.MvPolynomial (sum_pderiv_le_of_subadditive)
+
 namespace MvPolynomial.CriticalSystem
 
 open MvPolynomial

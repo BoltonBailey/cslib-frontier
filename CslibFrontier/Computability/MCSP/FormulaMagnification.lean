@@ -231,6 +231,8 @@ yes-instance fraction is at most `1/2`, modulo the formula encoding of three-val
 
 @[expose] public section
 
+open Cslib.ForMathlib.Fintype (card_filter_forall_mem_eq)
+
 namespace Cslib
 
 open Circuits Circuits.Boolean Turing.MultiTapeTM
@@ -1200,7 +1202,7 @@ theorem card_filter_agreesOn_eq_two_pow (n : ℕ) (S : Finset (BitString n))
   rw [Finset.card_equiv (MCSP.truthTable n).symm
       (t := Finset.univ.filter fun f => ∀ y ∈ S, f y = g y)
     (fun _ => by simp only [Finset.mem_filter, Finset.mem_univ, true_and]),
-    Fintype.card_filter_forall_mem_eq, Fintype.card_bool, Finset.card_compl]
+    card_filter_forall_mem_eq, Fintype.card_bool, Finset.card_compl]
   simp [BitString]
 
 open Classical in

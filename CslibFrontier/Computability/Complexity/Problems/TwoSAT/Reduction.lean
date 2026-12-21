@@ -52,6 +52,8 @@ open Cslib.ForMathlib.List (getD_set_self)
 
 @[expose] public section
 
+open Cslib.ForMathlib.Nat (bits_of_pos)
+
 namespace Cslib.Complexity
 
 namespace TwoSAT
@@ -182,7 +184,7 @@ private theorem reachesOut_literalCode_loop {b r exit : ℕ} {sign : Bool}
     rw [← hq, set_getD_self hlen]
     exact ReachesOut.refl _
   · simp only [eval_const, eval_reg, hq, hq0, ↓reduceIte]
-    rw [Nat.bits_of_pos hq0, List.flatMap_cons, List.append_assoc, List.singleton_append]
+    rw [bits_of_pos hq0, List.flatMap_cons, List.append_assoc, List.singleton_append]
     refine (hmarks regs' hB').trans ?_
     have hqB : q ≤ B := hq ▸ List.getD_eq_getElem _ _ hlen ▸ hB' _ (List.getElem_mem hlen)
     have hhalf := ih (q / 2) (by omega) (regs'.set 5 (q / 2)) (by simp [hlen])

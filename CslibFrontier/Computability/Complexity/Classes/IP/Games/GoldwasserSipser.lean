@@ -63,6 +63,8 @@ With round collapse [Babai and Moran][BabaiMoran1988] (`Cslib.Complexity.AMk_eq_
 
 @[expose] public section
 
+open Cslib.ForMathlib (eventually_mul_add_one_pow_lt_pow)
+
 namespace Cslib.Complexity
 
 open Finset Turing.MultiTapeTM Filter GameShape

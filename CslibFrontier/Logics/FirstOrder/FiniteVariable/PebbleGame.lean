@@ -59,6 +59,8 @@ apply directly through the `abbrev`s from
 
 public section
 
+open Cslib.ForMathlib.Finite (forall_exists_iff_exists_forall_of_antitone)
+
 universe u v w w' w''
 
 open FirstOrder Language Structure
@@ -93,9 +95,9 @@ instance : QuantGameTrans FiniteVariable.ExistentialQuant M N P where
 
 instance [Finite M] [Finite N] : QuantGameCompact FiniteVariable.ExistentialQuant M N where
   step_iInf_of_antitone hanti h :=
-    ⟨fun c => (Finite.forall_exists_iff_exists_forall_of_antitone fun d => hanti c d).1
+    ⟨fun c => (forall_exists_iff_exists_forall_of_antitone fun d => hanti c d).1
         fun n => (h n).1 c,
-      fun d => (Finite.forall_exists_iff_exists_forall_of_antitone fun c => hanti c d).1
+      fun d => (forall_exists_iff_exists_forall_of_antitone fun c => hanti c d).1
         fun n => (h n).2 d⟩
 
 /-! ### The `k`-pebble game -/

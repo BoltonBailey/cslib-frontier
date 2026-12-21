@@ -81,6 +81,8 @@ power `h` (`bernoulliAverage_lowerSet_pow_le`). This transference principle appe
 
 @[expose] public section
 
+open Cslib.ForMathlib.IsLowerSet (antitone_indicator_one)
+
 namespace Cslib.BitString
 
 open Finset
@@ -583,7 +585,7 @@ theorem bernoulliAverage_lowerSet_pow_le {A : Set (ι → Bool)} (hA : IsLowerSe
       rw [hs, pow_succ']
       exact (bernoulliAverage_lowerSet_union hA hp hp' (hu j).1 (hu j).2).trans
         (mul_le_mul_of_nonneg_left ih (bernoulliAverage_indicator_mem_Icc A hp hp').1)
-  exact (bernoulliAverage_le_bernoulliAverage_of_antitone hA.antitone_indicator_one
+  exact (bernoulliAverage_le_bernoulliAverage_of_antitone (antitone_indicator_one hA)
     (hu h).1 ((hb h).trans hh) hq).trans (hi h)
 
 end

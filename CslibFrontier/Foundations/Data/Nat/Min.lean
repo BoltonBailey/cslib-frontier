@@ -19,15 +19,11 @@ and products without storing uncapped intermediate values.
 
 public section
 
-namespace Nat
+namespace Cslib.ForMathlib.Nat
 
 /-- Capping a summand at the final cap does not change a saturated natural-number sum. -/
 theorem min_min_add (n a b : ℕ) : min n (min n a + b) = min n (a + b) := by
   omega
-
-end Nat
-
-namespace Cslib.ForMathlib.Nat
 
 /-- Capping a multiplicand at the final cap does not change a saturated natural-number product. -/
 theorem min_min_mul (n a b : ℕ) : min n (min n a * b) = min n (a * b) := by

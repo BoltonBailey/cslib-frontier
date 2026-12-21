@@ -47,6 +47,9 @@ not increase the coefficient norm. Adapted from `PowerSectionPolynomial` in lean
 
 public section
 
+open Cslib.ForMathlib.MvPolynomial (sum_add_le_of_subadditive sum_mul_le_of_submultiplicative
+  sum_pderiv_le_of_subadditive sum_pow_le_of_submultiplicative)
+
 namespace MvPolynomial
 open scoped BigOperators
 

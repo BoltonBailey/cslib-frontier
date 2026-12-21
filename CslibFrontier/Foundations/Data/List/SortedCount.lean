@@ -20,19 +20,21 @@ such as the LF-mapping of the Burrows–Wheeler transform.
 
 ## Main results
 
-* `List.getElem?_filter_countP_take`: among the entries satisfying `p`, entry `r` sits at the
-  number of earlier entries satisfying `p`.
-* `List.Pairwise.filter_eq_takeWhile`: filtering by a predicate whose true entries precede
-  its false entries keeps a prefix.
-* `List.Pairwise.filter_key_eq`: in a list sorted by a key `f`, the entries with key `g` are the
-  block that starts after the entries with smaller key.
-* `List.Pairwise.count_take_countP_lt_add`: in a sorted list, the prefix that ends `k` places
-  into the block of `c` contains `min k (l.count c)` copies of `c`.
+* `Cslib.ForMathlib.List.getElem?_filter_countP_take`: among the entries satisfying `p`, entry `r`
+  sits at the number of earlier entries satisfying `p`.
+* `Cslib.ForMathlib.List.Pairwise.filter_eq_takeWhile`: filtering by a predicate whose true entries
+  precede its false entries keeps a prefix.
+* `Cslib.ForMathlib.List.Pairwise.filter_key_eq`: in a list sorted by a key `f`, the entries with
+  key `g` are the block that starts after the entries with smaller key.
+* `Cslib.ForMathlib.List.Pairwise.count_take_countP_lt_add`: in a sorted list, the prefix that ends
+  `k` places into the block of `c` contains `min k (l.count c)` copies of `c`.
 -/
 
 public section
 
-namespace List
+namespace Cslib.ForMathlib.List
+
+open _root_.List
 
 /-- Filtering keeps a prefix if every entry satisfying `p` forces earlier entries to satisfy it. -/
 theorem Pairwise.filter_eq_takeWhile {α : Type*} {p : α → Bool} {l : List α}
@@ -112,4 +114,4 @@ theorem Pairwise.count_take_countP_lt_add {α : Type*} [LinearOrder α] (c : α)
       rw [h1, Nat.zero_add, count_eq_zero.mpr fun hy => (hgt c hy).ne' rfl, Nat.min_zero]
       exact count_eq_zero.mpr fun hy => (hgt c (take_subset _ _ hy)).ne' rfl
 
-end List
+end Cslib.ForMathlib.List

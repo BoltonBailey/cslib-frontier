@@ -45,7 +45,8 @@ determines the table (`eq_of_andreev_andreevCubePoint_add`).
   (`andreevCubeSplitCount`) averages at least `D₀` over the tables. A restricted circuit is
   described by its splitting gates, their nonconstant threshold shifts and one level set of a
   fixed form (`card_image_eval_embedUpdate_le`); the entropy step is the fiber-counting form of
-  Jensen's inequality (`Real.card_mul_log_sub_le_of_card_fiber_le`). No sign condition is needed.
+  Jensen's inequality (`Cslib.ForMathlib.Real.card_mul_log_sub_le_of_card_fiber_le`). No sign
+  condition is needed.
 * **Lemma 15** (`card_cubes_mem_circuitSplitGates_le`): along each cube, a sign-coherent gate is a
   threshold of a separable unate form, so for every table it splits at most `m ^ b - (m - 1) ^ b`
   cubes (`Cslib.Combinatorics.card_cubeSplits_le`).
@@ -88,6 +89,8 @@ denominator `6 b ^ 2` in place of `3 b ^ 2`.
 -/
 
 public section
+
+open Cslib.ForMathlib.Real (card_mul_log_sub_le_of_card_fiber_le)
 
 namespace Cslib.Circuits.Boolean.WeightedThreshold
 
@@ -296,7 +299,7 @@ private theorem two_pow_mul_sub_le_mul_sum_walkSplitCount
         ∑ x : BitString (2 ^ b), (walkSplitCount σ μ c q x : ℝ) := by
   set G := #(outputBottomGates c 0)
   have hl2 : 0 < Real.log 2 := Real.log_pos one_lt_two
-  have key := Real.card_mul_log_sub_le_of_card_fiber_le (walkSplitCount σ μ c q)
+  have key := card_mul_log_sub_le_of_card_fiber_le (walkSplitCount σ μ c q)
     (walkSplitCount_le σ μ c q) (A := (2 : ℝ) ^ (b + 1)) (B := ((G : ℝ) + 1) * 2 ^ b)
     (by positivity) (one_le_mul_of_one_le_of_one_le (le_add_of_nonneg_left (Nat.cast_nonneg G))
       (one_le_pow₀ one_le_two)) fun D _ => mod_cast

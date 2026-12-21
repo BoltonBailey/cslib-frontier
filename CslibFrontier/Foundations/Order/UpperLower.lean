@@ -16,15 +16,18 @@ public import Mathlib.Algebra.Order.Group.Indicator
 
 In a preorder, a lower set `A` is closed downward: if `r ≤ s` and `s ∈ A`, then `r ∈ A`. When the
 codomain has `0 ≤ 1`, the indicator `A.indicator 1` is therefore antitone
-(`IsLowerSet.antitone_indicator_one`).
+(`Cslib.ForMathlib.IsLowerSet.antitone_indicator_one`).
 
 ## Main results
 
-* `IsLowerSet.antitone_indicator_one`: the indicator of a lower set with value `1` is antitone.
-* `IsUpperSet.monotone_indicator_one`: its order-dual form for upper sets.
+* `Cslib.ForMathlib.IsLowerSet.antitone_indicator_one`: the indicator of a lower set with value `1`
+  is antitone.
+* `Cslib.ForMathlib.IsUpperSet.monotone_indicator_one`: its order-dual form for upper sets.
 -/
 
 public section
+
+namespace Cslib.ForMathlib
 
 namespace IsLowerSet
 
@@ -48,3 +51,5 @@ theorem monotone_indicator_one {α β : Type*} [Preorder α] [Zero β] [One β] 
   (IsLowerSet.antitone_indicator_one (α := OrderDual α) hA).dual_left
 
 end IsUpperSet
+
+end Cslib.ForMathlib

@@ -21,14 +21,14 @@ of least weight among the polynomials that occur appears in one polynomial only.
 
 ## Main results
 
-* `MvPolynomial.linearIndependent_of_initial_monomial`: the statement above.
+* `Cslib.ForMathlib.MvPolynomial.linearIndependent_of_initial_monomial`: the statement above.
 -/
 
 public section
 
-namespace MvPolynomial
+namespace Cslib.ForMathlib.MvPolynomial
 
-open Finset
+open _root_.MvPolynomial Finset
 
 variable {ι σ R α : Type*} [CommRing R] [NoZeroDivisors R] [LinearOrder α]
 
@@ -55,4 +55,4 @@ theorem linearIndependent_of_initial_monomial (ω : (σ →₀ ℕ) → α) {v :
     exact (hmin i' (mem_filter.2 ⟨hi', left_ne_zero_of_mul h0⟩)).not_gt
       (hlt i' (b i) (mem_support_iff.2 (right_ne_zero_of_mul h0)) (hb.ne hne'.symm))
 
-end MvPolynomial
+end Cslib.ForMathlib.MvPolynomial

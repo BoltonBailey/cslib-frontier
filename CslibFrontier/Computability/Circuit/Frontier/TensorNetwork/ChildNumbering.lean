@@ -71,6 +71,8 @@ tensors of the child vertices are not treated here.
 
 public section
 
+open Cslib.ForMathlib.List (getElem?_filter_countP_take)
+
 namespace Cslib.Circuits.Frontier.ChildNumbering
 
 /-! ### Positions -/
@@ -88,7 +90,7 @@ variable {n : ℕ} (p : Fin n → Prop) [DecidablePred p]
 private theorem rank_spec (v : Fin n) (hv : p v) :
     ∃ h : rank p v < (members p).length, (members p)[rank p v] = v := by
   obtain ⟨h, hget⟩ := List.getElem?_eq_some_iff.mp
-    (List.getElem?_filter_countP_take (fun u => decide (p u)) (l := List.finRange n) (r := v)
+    (getElem?_filter_countP_take (fun u => decide (p u)) (l := List.finRange n) (r := v)
       (by simp) (by simpa using hv))
   exact ⟨h, by simpa [members, rank] using hget⟩
 

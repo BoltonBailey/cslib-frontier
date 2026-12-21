@@ -88,6 +88,8 @@ assert_not_exists Complex
 
 public section
 
+open Cslib.ForMathlib.Fintype (card_filter_forall_mem_eq)
+
 namespace Cslib.DataStructure.Dictionary.CuckooAndTabulation
 
 /-! ### 1. Boolean Affine Hash Family and `3 / 4`-Load Key Set -/
@@ -239,7 +241,7 @@ theorem threeQuarterKeyList_spec (b : ℕ) (hb : 2 ≤ b) :
       Finset.card_pair (Fin.ne_of_val_ne Nat.zero_ne_one)
     have hBcard : B.card = 2 ^ (b - 2) := by
       simpa only [B, Fintype.card_bool, Finset.card_compl, Fintype.card_fin, hS2] using
-        Fintype.card_filter_forall_mem_eq S2 (fun _ => false)
+        card_filter_forall_mem_eq S2 (fun _ => false)
     have htot : A.card + B.card = 2 ^ b := by
       rw [← Finset.card_union_of_disjoint hdisj, hunion, Finset.card_univ,
         Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
@@ -791,7 +793,7 @@ private lemma card_badShift_mul_eight {b k : ℕ} (hk4 : 4 ≤ k) (hkb : k ≤ b
     rw [Finset.card_insert_of_notMem, Finset.card_pair hne3]
     simp [hne1, hne2]
   have hCexact : C.card = 2 ^ (b - 3) := by
-    rw [hCeq, Fintype.card_filter_forall_mem_eq S3 vals, Fintype.card_bool, Finset.card_compl,
+    rw [hCeq, card_filter_forall_mem_eq S3 vals, Fintype.card_bool, Finset.card_compl,
       Fintype.card_fin, hS3card]
   calc
     C.card * 8 = 2 ^ (b - 3) * 2 ^ 3 := by rw [hCexact]

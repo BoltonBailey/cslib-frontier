@@ -94,6 +94,8 @@ generalization of that argument.
 
 public section
 
+open Cslib.ForMathlib.Fin (card_filter_zero_tail)
+
 namespace Cslib.Code
 
 open Finset Function MvPolynomial Polynomial
@@ -460,7 +462,7 @@ private theorem card_wrongPointsApproxDeg_succ {n : ℕ} (f : (Fin (n + 1) → F
   have hline (x : Fin (n + 1) → F) :
       lineRestrict f x j.succ = lineRestrict (fun y => f (Fin.cons (x 0) y)) (Fin.tail x) j :=
     funext fun _ => by simp [lineRestrict, Fin.cons_update]
-  simpa only [wrongPointsApproxDeg, hline] using Fin.card_filter_zero_tail
+  simpa only [wrongPointsApproxDeg, hline] using card_filter_zero_tail
     (fun t y => ¬IsApproxPolyDeg d δ (lineRestrict (fun y => f (Fin.cons t y)) y j))
 
 private theorem sum_sum_card_wrongPointsApproxDeg_le {n : ℕ} (f : (Fin (n + 1) → F) → F) (d : ℕ)
@@ -545,8 +547,8 @@ private theorem exists_isIndividualDeg_hammingDist_le_of_slices_approx {n d : �
         #{y : Fin n → F | Fin.cons (nodes r) y ∈ corruptPointsDeg f d δ 0}) := by
     rw [Finset.mul_sum]
     refine card_biUnion_le.trans (Finset.sum_le_sum fun r _ => (card_union_le _ _).trans_eq ?_)
-    rw [Fin.card_filter_zero_tail (fun _ y => f (Fin.cons (nodes r) y) ≠ gs r y),
-      Fin.card_filter_zero_tail (fun _ y => Fin.cons (nodes r) y ∈ corruptPointsDeg f d δ 0)]
+    rw [card_filter_zero_tail (fun _ y => f (Fin.cons (nodes r) y) ≠ gs r y),
+      card_filter_zero_tail (fun _ y => Fin.cons (nodes r) y ∈ corruptPointsDeg f d δ 0)]
     simp [hammingDist, mul_add]
   have hnat : hammingDist f g ≤ #(wrongPointsApproxDeg f d δ 0) + #(corruptPointsDeg f d δ 0) +
       Fintype.card F * ∑ r : Fin (d + 1),
@@ -618,7 +620,7 @@ private theorem exists_isIndividualDeg_hammingDist_le_mul_approx {m d : ℕ} (hm
     have hbadC_le : (#badC : ℝ) ≤ 20 * ((d : ℝ) + 1) * δ * q := by
       have hsumC : ∑ t, cSlice t = (#(corruptPointsDeg f d δ 0) : ℝ) := by
         simpa only [cSlice, ← Nat.cast_sum, Fin.cons_self_tail, filter_mem_eq_inter, univ_inter]
-          using congrArg (Nat.cast (R := ℝ)) (Fin.card_filter_zero_tail
+          using congrArg (Nat.cast (R := ℝ)) (card_filter_zero_tail
             (fun t y => Fin.cons t y ∈ corruptPointsDeg f d δ 0)).symm
       refine le_of_mul_le_mul_right ((card_filter_ge_mul_le_sum fun _ => Nat.cast_nonneg _).trans
         ((hsumC.trans_le (card_corruptPointsDeg_le f d hδ0 0)).trans_eq ?_)) (by positivity)

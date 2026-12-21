@@ -83,6 +83,8 @@ chosen once, so they are computable, and `K₂^rec` is a sub-pca with the same `
 
 public section
 
+open Cslib.ForMathlib.Part (bind_pfun)
+
 open Encodable Denumerable Nat.RecursiveIn Nat.RecursiveIn.Code
 open Cslib.ForMathlib.Nat.RecursiveIn.Code
 
@@ -174,7 +176,7 @@ private theorem eval_apCode {h : ℕ →. ℕ} {cf cg : Code} {y z : ℕ → ℕ
     Cslib.ForMathlib.Partrec.join_coe _ _
   rw [← hj] at hu
   simp [apCode, Code.eval, hf, hg, eval_subst, hq, Seq.seq, pure, PFun.pure, univ, hu,
-    kleeneTwoEval, Part.bind_pfun, Part.bind_some_eq_map, Part.map_map, Function.comp_def,
+    kleeneTwoEval, bind_pfun, Part.bind_some_eq_map, Part.map_map, Function.comp_def,
     Part.map_id']
 
 private theorem dom_of_dom_apCode {h : ℕ →. ℕ} {cf cg : Code} {n : ℕ}

@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Computability.TuringDegree
--- vendored: `Part.bind_pfun` lets `simp` see through binds into partial functions under the
--- module system; the Mathlib PR needs no such lemma.
+-- vendored: `Cslib.ForMathlib.Part.bind_pfun` lets `simp` see through binds into partial functions
+-- under the module system; the Mathlib PR needs no such lemma.
 import CslibFrontier.Foundations.Data.PFun
 
 /-!

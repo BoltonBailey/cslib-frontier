@@ -21,18 +21,22 @@ finite or countable space, for instance a finite subdomain or a finite cube of s
 
 ## Main results
 
-* `MeasurableEmbedding.of_countable`: an injective map from a countable space with measurable
-  singletons into a space with measurable singletons is a measurable embedding.
+* `Cslib.ForMathlib.MeasurableEmbedding.of_countable`: an injective map from a countable space with
+  measurable singletons into a space with measurable singletons is a measurable embedding.
 -/
 
 public section
 
+namespace Cslib.ForMathlib.MeasurableEmbedding
+
 /-- An injective map from a countable space with measurable singletons into a space with
 measurable singletons is a measurable embedding: every set of the source is countable, and so is
 its image. -/
-theorem MeasurableEmbedding.of_countable {α β : Type*} [MeasurableSpace α]
+theorem of_countable {α β : Type*} [MeasurableSpace α]
     [MeasurableSingletonClass α] [Countable α] [MeasurableSpace β] [MeasurableSingletonClass β]
     {f : α → β} (hf : Function.Injective f) : MeasurableEmbedding f where
   injective := hf
   measurable := .of_discrete
   measurableSet_image' _ _ := ((Set.to_countable _).image f).measurableSet
+
+end Cslib.ForMathlib.MeasurableEmbedding

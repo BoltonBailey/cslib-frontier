@@ -47,6 +47,8 @@ mechanism across a single cut link ([FeigenbaumPapadimitriouShenker2001];
 
 public section
 
+open Cslib.ForMathlib.Nat (eq_of_sum_mul_pow_eq)
+
 namespace Cslib.GameTheory
 
 open Finset
@@ -173,7 +175,7 @@ theorem pathBottomShare_injective (k : ℕ) : Function.Injective (pathBottomShar
   intro x x' heq
   set L : ℕ := (k + 1).factorial
   rw [pathBottomShare_eq_radix, pathBottomShare_eq_radix] at heq
-  have hdig_eq := Nat.eq_of_sum_mul_pow_eq (s := Finset.univ) (e := Fin.val)
+  have hdig_eq := eq_of_sum_mul_pow_eq (s := Finset.univ) (e := Fin.val)
     Fin.val_injective.injOn (fun n _ => Nat.lt_succ_of_le (Nat.div_le_self L _))
     (fun n _ => Nat.lt_succ_of_le (Nat.div_le_self L _)) (Nat.cast_injective heq)
   have hcnt_eq : ∀ t : Fin k, pathSuffixCount k x t = pathSuffixCount k x' t := fun t => by

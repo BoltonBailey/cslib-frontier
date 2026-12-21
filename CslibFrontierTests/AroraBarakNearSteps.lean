@@ -26,6 +26,9 @@ client with ordinary imports, so it checks the public API as downstream modules 
 
 set_option linter.privateModule false
 
+open Cslib.ForMathlib.Finset (sq_sum_card_le_card_mul_sum_sum_card_inter
+  sum_card_le_four_mul_card_biUnion)
+
 open Finset Cslib
 open scoped Cslib.Probability.PMF
 

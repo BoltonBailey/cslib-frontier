@@ -22,13 +22,15 @@ powersets. The value assigned to a family can lie in any additive commutative mo
 
 ## Main results
 
-* `Finset.sum_degreeArrays_eq_sum_subsets` reindexes the sum over all families of subsets
-  of bounded total size by their tuple of cardinalities.
+* `Cslib.ForMathlib.Finset.sum_degreeArrays_eq_sum_subsets` reindexes the sum over all families of
+  subsets of bounded total size by their tuple of cardinalities.
 -/
 
 public section
 
-namespace Finset
+namespace Cslib.ForMathlib.Finset
+
+open _root_.Finset
 
 /-- Group a sum over tuples of subsets by their separate sizes under a global cardinality cap.
 Each summand belongs to exactly one feasible degree array. -/
@@ -72,4 +74,4 @@ theorem sum_degreeArrays_eq_sum_subsets {ι α R : Type*} [Fintype ι] [Decidabl
   rw [sum_subtype _ hf]
   exact e.symm.sum_comp (fun S => f S.val)
 
-end Finset
+end Cslib.ForMathlib.Finset

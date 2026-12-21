@@ -103,6 +103,8 @@ lines is less than `ε`, then `f` is `3 n ^ 2 (ε + δ + 1 / N)`-approximately m
 
 @[expose] public section
 
+open Cslib.ForMathlib.Fin (card_filter_zero_tail)
+
 namespace Cslib.Code
 
 open Finset Function MvPolynomial Cslib.BitString
@@ -369,7 +371,7 @@ private theorem lineRestrict_succ (f : (Fin (n + 1) → F) → F) (x : Fin (n + 
 `j`. -/
 theorem card_wrongPoints_succ (f : (Fin (n + 1) → F) → F) (j : Fin n) :
     #(wrongPoints f j.succ) = ∑ t, #(wrongPoints (fun y => f (Fin.cons t y)) j) := by
-  simpa only [wrongPoints, lineRestrict_succ] using Fin.card_filter_zero_tail
+  simpa only [wrongPoints, lineRestrict_succ] using card_filter_zero_tail
     (fun t y => ¬IsAffineFun (lineRestrict (fun y => f (Fin.cons t y)) y j))
 
 omit [DecidableEq F] in
@@ -416,7 +418,7 @@ theorem hammingDist_sliceInterpolant_le (f : (Fin (n + 1) → F) → F) {t₁ t�
       (by simp [g, lineRestrict_sliceInterpolant_zero, ht2, div_self (sub_ne_zero.mpr h12.symm)])
     exact hx (hfx.symm.trans (by simpa using congrFun hlineEq (x 0)))
   exact (card_le_card hsub).trans ((card_union_le _ _).trans (Nat.add_le_add_left (by
-    rw [Fin.card_filter_zero_tail (fun _ y => y ∈ B₁ ∪ B₂), sum_const, card_univ, smul_eq_mul,
+    rw [card_filter_zero_tail (fun _ y => y ∈ B₁ ∪ B₂), sum_const, card_univ, smul_eq_mul,
       filter_mem_eq_inter, univ_inter]
     exact Nat.mul_le_mul_left _ (card_union_le _ _)) _))
 

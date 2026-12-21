@@ -21,18 +21,19 @@ Let `s : X → ℕ` take values at most `G` on a finite type `X`, and suppose ea
 This is the counting form of an entropy argument. If `x` is uniformly random and can be described
 by first giving `s x` and then one of at most `A * B ^ (s x)` descriptions, then
 `log |X| ≤ log (G + 1) + log A + E[s] log B`. The proof applies Jensen's inequality to the
-convex function `t ↦ B ^ (-t)` (`Real.exp_expect_le`) and needs no probability theory.
+convex function `t ↦ B ^ (-t)` (`Cslib.ForMathlib.Real.exp_expect_le`) and needs no probability
+theory.
 
 ## Main results
 
-* `Real.card_mul_log_sub_le_of_card_fiber_le`: the mean lower bound.
+* `Cslib.ForMathlib.Real.card_mul_log_sub_le_of_card_fiber_le`: the mean lower bound.
 -/
 
 public section
 
-namespace Real
+namespace Cslib.ForMathlib.Real
 
-open Finset
+open _root_.Real Finset
 
 /-- **Mean lower bound from fiber counts.** If `s : X → ℕ` is bounded by `G` and each fiber
 `{x | s x = j}` with `j ≤ G` has at most `A * B ^ j` elements, then
@@ -81,4 +82,4 @@ theorem card_mul_log_sub_le_of_card_fiber_le {X : Type*} [Fintype X] (s : X → 
   have hμc : c * μ = ∑ x, (s x : ℝ) := by simp only [μ]; field_simp
   nlinarith
 
-end Real
+end Cslib.ForMathlib.Real

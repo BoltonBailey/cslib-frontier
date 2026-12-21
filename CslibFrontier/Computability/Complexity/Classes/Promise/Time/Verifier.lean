@@ -51,6 +51,8 @@ itself is open.
 
 public section
 
+open Cslib.ForMathlib.ENNReal (two_div_three_le_natCast_div_two_pow_iff)
+
 namespace Cslib.Complexity
 
 open _root_.Turing _root_.Turing.MultiTapeTM
@@ -83,10 +85,10 @@ theorem mem_PromiseBPTIME_of_verifier {Q : PromiseProblem α} {V : α × List Bo
   obtain ⟨c₁, c₂, k, State, hfinite, machine, hmachine⟩ := exists_machine_sampleVerify hℓ hV ht
   refine ⟨c₁, c₂, k, State, hfinite, machine, fun a => ⟨(hmachine a).1, fun ha => ?_, fun ha => ?_⟩⟩
   · rw [(hmachine a).2, uniformList_map_verdict_apply,
-      ENNReal.two_div_three_le_natCast_div_two_pow_iff]
+      two_div_three_le_natCast_div_two_pow_iff]
     simpa only [beq_true] using hyes a ha
   · rw [(hmachine a).2, uniformList_map_verdict_apply,
-      ENNReal.two_div_three_le_natCast_div_two_pow_iff]
+      two_div_three_le_natCast_div_two_pow_iff]
     simpa only [beq_false] using hno a ha
 
 /-- **A linear-time verifier for promise-problem probabilistic time.** A promise problem in
@@ -115,7 +117,7 @@ theorem exists_verifier_of_mem_PromiseBPTIME {Q : PromiseProblem α} {t : ℕ �
       le_trans (by nlinarith) hL
     rw [← machine.eval_runClosed_eq_of_halted _ hT hhalt,
       MultiTapePTM.eval_runClosed_eq_map_coins,
-      BitString.uniformList_map_apply, ENNReal.two_div_three_le_natCast_div_two_pow_iff] at hyes hno
+      BitString.uniformList_map_apply, two_div_three_le_natCast_div_two_pow_iff] at hyes hno
     refine ⟨fun ha => ?_, fun ha => ?_⟩
     · simpa only [acceptCount, V, decide_eq_true_eq] using hyes ha
     · refine (hno ha).trans (Nat.mul_le_mul_left 3 (Finset.card_le_card fun w hw => ?_))

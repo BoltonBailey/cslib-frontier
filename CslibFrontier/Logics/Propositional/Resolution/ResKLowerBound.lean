@@ -107,6 +107,8 @@ formalizations in this library's exact models.
 
 public section
 
+open Cslib.ForMathlib (eventually_mul_add_one_pow_lt_pow)
+
 namespace Cslib.Logic.PL
 
 namespace SBI

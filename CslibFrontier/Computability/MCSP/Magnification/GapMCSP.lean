@@ -68,6 +68,8 @@ thresholds, only `s₁ ≤ s₂`.
 
 public section
 
+open Cslib.ForMathlib (eventually_mul_add_one_pow_lt_pow)
+
 namespace Cslib.MCSP
 
 open Circuits Circuits.Boolean Turing.MultiTapeTM Complexity Filter Topology

@@ -17,25 +17,27 @@ import Mathlib.Tactic.LinearCombination
 
 Over a field `F` of characteristic zero, the only power series with zero derivative are the
 constants. In the fraction-free form used for Wronskians: if `b * a' = a * b'` with `b ≠ 0`, then
-`a` is a scalar multiple of `b` (`PowerSeries.exists_eq_smul_of_mul_derivative_eq`). Indeed two
-such nonzero series have the same order, by comparing the lowest coefficients of both sides, and
-subtracting the right multiple of `b` from `a` raises the order of `a`.
+`a` is a scalar multiple of `b`
+(`Cslib.ForMathlib.PowerSeries.exists_eq_smul_of_mul_derivative_eq`). Indeed two such nonzero
+series have the same order, by comparing the lowest coefficients of both sides, and subtracting the
+right multiple of `b` from `a` raises the order of `a`.
 
 The file also records that differentiation lowers divisibility by a power of `X` by at most one,
 and how the derivative interacts with `PowerSeries.rescale`.
 
 ## Main results
 
-* `PowerSeries.exists_eq_smul_of_mul_derivative_eq`: `b * a' = a * b'` forces `a ∈ F • b`.
-* `PowerSeries.X_pow_dvd_derivative`: `X ^ B ∣ h → X ^ (B - 1) ∣ h'`.
+* `Cslib.ForMathlib.PowerSeries.exists_eq_smul_of_mul_derivative_eq`:
+  `b * a' = a * b'` forces `a ∈ F • b`.
+* `Cslib.ForMathlib.PowerSeries.X_pow_dvd_derivative`: `X ^ B ∣ h → X ^ (B - 1) ∣ h'`.
 * `Cslib.ForMathlib.PowerSeries.derivative_rescale`: `(rescale a f)' = a • rescale a f'`.
 -/
 
 public section
 
-namespace PowerSeries
+namespace Cslib.ForMathlib.PowerSeries
 
-open Finset
+open _root_.PowerSeries Finset
 
 variable {F : Type*}
 
@@ -46,14 +48,6 @@ theorem X_pow_dvd_derivative [CommSemiring F] {B : ℕ} {h : F⟦X⟧} (hB : X ^
   intro m hm
   rw [coeff_derivative, hB (m + 1) (by omega), zero_mul]
 
-end PowerSeries
-
-namespace Cslib.ForMathlib.PowerSeries
-
-open _root_.PowerSeries
-
-variable {F : Type*}
-
 /-- The derivative of a rescaled power series. -/
 theorem derivative_rescale [CommSemiring F] (a : F) (f : F⟦X⟧) :
     d⁄dX (rescale a f) = a • rescale a (d⁄dX f) := by
@@ -61,13 +55,9 @@ theorem derivative_rescale [CommSemiring F] (a : F) (f : F⟦X⟧) :
   simp only [coeff_derivative, coeff_rescale, coeff_smul, smul_eq_mul]
   ring
 
-end Cslib.ForMathlib.PowerSeries
+section
 
-namespace PowerSeries
-
-open Finset
-
-variable {F : Type*} [Field F]
+variable [Field F]
 
 private theorem coeff_add_mul {p q : F⟦X⟧} {e e₁ : ℕ} (hp : ∀ i < e, coeff i p = 0)
     (hq : ∀ j < e₁, coeff j q = 0) : coeff (e + e₁) (p * q) = coeff e p * coeff e₁ q := by
@@ -113,4 +103,6 @@ theorem exists_eq_smul_of_mul_derivative_eq [CharZero F] {a b : F⟦X⟧} (hb : 
   exact (hord ▸ coeff_order ha₁) (by
     rw [map_sub, coeff_smul, smul_eq_mul, div_mul_cancel₀ _ (coeff_order hb), sub_self])
 
-end PowerSeries
+end
+
+end Cslib.ForMathlib.PowerSeries

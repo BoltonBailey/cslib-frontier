@@ -58,6 +58,8 @@ member.
 
 public section
 
+open Cslib.ForMathlib.List (flatMap_injective_of_forall_length_eq)
+
 namespace Cslib.Complexity
 
 open Circuits.Linear (boolMul)
@@ -106,7 +108,7 @@ theorem matrixWord_ofFn {n : ℕ} (A : Fin n → Matrix (Fin 5) (Fin 5) Bool) :
 
 /-- A word determines its sequence of matrices. -/
 theorem matrixWord_injective : Function.Injective matrixWord :=
-  List.flatMap_injective_of_forall_length_eq (k := 5 * 5) (by omega) (fun _ => List.length_ofFn)
+  flatMap_injective_of_forall_length_eq (k := 5 * 5) (by omega) (fun _ => List.length_ofFn)
     (List.ofFn_injective.comp matrixLetter_injective)
 
 /-- A word determines its sequence of permutations. -/

@@ -16,21 +16,23 @@ public import Mathlib.Analysis.Calculus.Taylor
 For a function `f : ℝ → ℝ` of class `C^(n+1)` whose `(n+1)`st derivative is bounded by `C`
 everywhere, the Lagrange form of the remainder bounds the error of the degree-`n` Taylor polynomial
 at any base point `x` and increment `h` by `C |h| ^ (n + 1) / (n + 1)!`
-(`abs_sub_sum_iteratedDeriv_le`). Mathlib's `taylor_mean_remainder_bound` works on an interval
-`[a, b]` with `iteratedDerivWithin` and the weaker denominator `n!`; here the derivatives are the
-global `iteratedDeriv` and the increment may be negative. Consequently `f` grows at most like a
-polynomial of degree `n + 1`
-(`ContDiff.exists_abs_le_mul_one_add_pow_of_abs_iteratedDeriv_le`).
+(`Cslib.ForMathlib.abs_sub_sum_iteratedDeriv_le`). Mathlib's `taylor_mean_remainder_bound` works on
+an interval `[a, b]` with `iteratedDerivWithin` and the weaker denominator `n!`; here the
+derivatives are the global `iteratedDeriv` and the increment may be negative. Consequently `f` grows
+at most like a polynomial of degree `n + 1`
+(`Cslib.ForMathlib.ContDiff.exists_abs_le_mul_one_add_pow_of_abs_iteratedDeriv_le`).
 
 ## Main results
 
-* `abs_sub_sum_iteratedDeriv_le`: the Lagrange remainder bound
+* `Cslib.ForMathlib.abs_sub_sum_iteratedDeriv_le`: the Lagrange remainder bound
   `|f (x + h) - ∑ j ≤ n, f⁽ʲ⁾ x h ^ j / j!| ≤ C |h| ^ (n + 1) / (n + 1)!`.
-* `ContDiff.exists_abs_le_mul_one_add_pow_of_abs_iteratedDeriv_le`:
+* `Cslib.ForMathlib.ContDiff.exists_abs_le_mul_one_add_pow_of_abs_iteratedDeriv_le`:
   `|f y| ≤ K (1 + |y| ^ (n + 1))` for some `K`.
 -/
 
 public section
+
+namespace Cslib.ForMathlib
 
 open Finset
 open scoped Nat
@@ -95,3 +97,5 @@ theorem ContDiff.exists_abs_le_mul_one_add_pow_of_abs_iteratedDeriv_le {f : ℝ 
   have htri := abs_add_le (f y - T) T
   rw [sub_add_cancel] at htri
   nlinarith
+
+end Cslib.ForMathlib

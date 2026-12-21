@@ -85,6 +85,8 @@ VOLE-in-the-Head soundness instantiations, building on
 
 public section
 
+open Cslib.ForMathlib.Fintype (card_filter_forall_mem_eq)
+
 namespace Cslib.Crypto.FAEST
 
 open Finset Cslib Cslib.Crypto Cslib.Crypto.Protocols.BCS Cslib.Crypto.Protocols.VOLE
@@ -115,7 +117,7 @@ theorem extraGrindingOk_card {wExtra : ℕ} (hw : wExtra ≤ 32) :
       Finset.univ.filter fun e : Fin 32 → Bool => ∀ i ∈ P, e i = (fun _ => false) i := by
     ext e
     simp only [Finset.mem_filter, Finset.mem_univ, true_and, extraGrindingOk_eq_true_iff, P]
-  rw [hfilt, Fintype.card_filter_forall_mem_eq P (fun _ => false), Fintype.card_bool,
+  rw [hfilt, card_filter_forall_mem_eq P (fun _ => false), Fintype.card_bool,
     Finset.card_compl, Fintype.card_fin, Fin.card_filter_lt hw]
 
 /-- Shift-safe `32`-bit grinding mask selecting the low `min wExtra 32` bits of a `UInt32`.

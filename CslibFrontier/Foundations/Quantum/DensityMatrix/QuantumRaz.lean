@@ -36,6 +36,8 @@ induction. This proves [Bavarian, Vidick and Yuen, Lemma 5.10][BavarianVidickYue
 
 public section
 
+open Cslib.ForMathlib.WithTop (mul_le_mul_of_nonneg_coe_left)
+
 open Cslib.ForMathlib.Matrix (reindex_blockDiagonal)
 
 namespace Cslib.Quantum
@@ -201,7 +203,7 @@ theorem sum_weighted_coordinate_mutualInformation_le_relativeEntropy {n : ℕ}
   refine le_trans (sum_le_sum fun x _ => ?_) (le_add_of_nonneg_left ?_)
   · have h := sum_mutualInformation_classicalQuantumMarginal_le_relativeEntropy
       W (conditionalSnd p x) (fun y => hρ (x, y)) (r x) (hσ x)
-    exact WithTop.mul_le_mul_of_nonneg_coe_left ENNReal.toReal_nonneg h
+    exact mul_le_mul_of_nonneg_coe_left ENNReal.toReal_nonneg h
   · split
     · exact le_top
     · exact_mod_cast ENNReal.toReal_nonneg

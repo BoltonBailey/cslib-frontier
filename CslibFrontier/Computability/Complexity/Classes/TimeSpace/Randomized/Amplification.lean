@@ -55,6 +55,8 @@ a constant factor depending only on `r` and `k`.
 
 public section
 
+open Cslib.ForMathlib.ENNReal (two_div_three_le_natCast_div_two_pow_iff)
+
 namespace Turing.MultiTapePTM
 
 open Cslib Cslib.Probability MultiTapeMachine
@@ -825,7 +827,7 @@ theorem two_mul_two_pow_le_acceptCoins_of_eval {machine : MultiTapePTM k Bool St
     rw [hacc, div_eq_mul_inv, mul_comm (2 ^ t : ℝ≥0∞), mul_assoc,
       ENNReal.mul_inv_cancel (by simp) (by simp), mul_one]
   rw [hdiv] at hprob
-  exact ENNReal.two_div_three_le_natCast_div_two_pow_iff.mp hprob
+  exact two_div_three_le_natCast_div_two_pow_iff.mp hprob
 
 /-- On an input where every `t`-step branch halts and `[false]` occurs with probability at least
 `2 / 3`, at most `1 / 3` of all `2 ^ t` coin strings accept. -/

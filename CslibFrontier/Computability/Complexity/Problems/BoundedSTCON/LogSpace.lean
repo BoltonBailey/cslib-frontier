@@ -28,6 +28,9 @@ remain below the square of one plus the input length.
 -/
 
 public section
+
+open Cslib.ForMathlib.Nat (min_min_add)
+
 namespace Cslib.Complexity.BoundedSTCONInstance
 open Turing CounterProgram Instr Expr MultiTapeTM
 
@@ -146,8 +149,8 @@ private theorem scan_eq (n a p : ℕ) (bs : List Bool) (ha : a ≤ n) :
   induction bs generalizing a p with
   | nil => simp [scan, Nat.min_eq_right ha]
   | cons b bs ih =>
-    rw [scan, ih _ _ (Nat.min_le_left _ _), Nat.min_min_add, Nat.add_comm (a + p * b.toNat),
-      ← Nat.min_min_add, Cslib.ForMathlib.Nat.min_min_mul, Nat.min_min_add, Nat.add_comm]
+    rw [scan, ih _ _ (Nat.min_le_left _ _), min_min_add, Nat.add_comm (a + p * b.toNat),
+      ← min_min_add, Cslib.ForMathlib.Nat.min_min_mul, min_min_add, Nat.add_comm]
     congr 1
     cases b <;> simp [Nat.bit] <;> ring
 

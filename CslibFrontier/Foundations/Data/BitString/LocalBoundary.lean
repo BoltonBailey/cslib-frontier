@@ -36,6 +36,8 @@ when the opposite slice is empty.
 
 public section
 
+open Cslib.ForMathlib.Fin (card_filter_zero_tail)
+
 namespace Cslib.BitString
 
 open Finset Function
@@ -54,7 +56,7 @@ private def outgoing {n : ℕ} (A : Finset (Fin n → Bool)) (x : Fin n → Bool
 /-- Use the extracted original tuple-count lemma, rather than reproving the count. -/
 private theorem card_cubeSlices {n : ℕ} (A : Finset (Fin (n + 1) → Bool)) :
     A.card = (cubeSlice A true).card + (cubeSlice A false).card := by
-  have h := Fin.card_filter_zero_tail (fun a x => Fin.cons a x ∈ A)
+  have h := card_filter_zero_tail (fun a x => Fin.cons a x ∈ A)
   simpa [cubeSlice, Fintype.sum_bool, filter_mem_eq_inter] using h
 
 /-- All successor-coordinate exits remain in a slice; only the head flip crosses slices. -/

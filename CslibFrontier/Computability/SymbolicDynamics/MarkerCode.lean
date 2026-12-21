@@ -59,6 +59,8 @@ shift `markovShift T` whenever a nonempty subshift `X` satisfies
 
 public section
 
+open Cslib.ForMathlib.List (flatMap_injective_of_forall_length_eq)
+
 namespace Cslib.SymbolicDynamics
 
 open Cslib.Combinatorics.Words (IsPrimitive)
@@ -464,7 +466,7 @@ private theorem ofFn_flatten_inj {d q : ℕ} (hd : 0 < d) {S : Finset (List V)}
     rfl
   rw [hflat f₁, hflat f₂] at heq
   have hlist : List.ofFn f₁ = List.ofFn f₂ :=
-    List.flatMap_injective_of_forall_length_eq hd
+    flatMap_injective_of_forall_length_eq hd
       (fun w : S => hlen w.val w.property) Subtype.val_injective heq
   funext i
   have := congrArg (fun l => l[i.val]?) hlist

@@ -74,10 +74,13 @@ the end.
 
 public section
 
+open Cslib.ForMathlib.List.Pairwise (count_take_countP_lt_add filter_key_eq)
+
 namespace Cslib.Algorithms.Lean.BurrowsWheeler
 
 open List
-open Cslib.ForMathlib.List (cons_le_cons_iff' append_lt_append_of_lt_of_length_eq)
+open Cslib.ForMathlib.List (append_lt_append_of_lt_of_length_eq cons_le_cons_iff'
+  getElem?_filter_countP_take)
 
 variable {α : Type*}
 
@@ -313,12 +316,12 @@ private theorem exists_lfMap (w : List α) {r : ℕ} (hr : r < (bwtMatrix w).len
   have hlf : lfMap (bwtLast w) r =
       M.countP (fun u => headKey u < c) + (M.take r).countP (·.getLast? = some c) := by
     simp only [lfMap, hLr, hless, hcount]
-  have hpos := List.getElem?_filter_countP_take (fun u => decide (u.getLast? = some c)) hr
+  have hpos := getElem?_filter_countP_take (fun u => decide (u.getLast? = some c)) hr
     (by simpa using hc)
   rw [← filter_head_map_rotate_one, List.getElem?_map] at hpos
   change ((M.filter fun u => headKey u = c)[(M.take r).countP (·.getLast? = some c)]?).map
       (·.rotate 1) = some M[r] at hpos
-  rw [List.Pairwise.filter_key_eq headKey (c : WithBot α) ((pairwise_bwtMatrix w).imp headKey_mono),
+  rw [filter_key_eq headKey (c : WithBot α) ((pairwise_bwtMatrix w).imp headKey_mono),
     List.getElem?_take, List.getElem?_drop] at hpos
   split_ifs at hpos with hk
   · obtain ⟨_, hv, hvr⟩ := Option.map_eq_some_iff.mp hpos
@@ -357,7 +360,7 @@ theorem count_take_bwtFirst_lfMap (w : List α) {r : ℕ} {c : α}
     ((bwtFirst w).take (lfMap (bwtLast w) r)).count c = ((bwtLast w).take r).count c := by
   have hperm := (bwtFirst_perm w).trans (bwtLast_perm w).symm
   simp only [lfMap, hc, ← hperm.countP_eq,
-    List.Pairwise.count_take_countP_lt_add c _ (pairwise_bwtFirst w), hperm.count_eq]
+    count_take_countP_lt_add c _ (pairwise_bwtFirst w), hperm.count_eq]
   exact Nat.min_eq_left ((List.take_sublist _ _).count_le c)
 
 /-- The LF-mapping is one-to-one on the rows ([BurrowsWheeler1994], Section 2, step D2). -/

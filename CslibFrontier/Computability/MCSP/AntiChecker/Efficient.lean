@@ -66,6 +66,8 @@ and pad with duplicates. Hardness already guarantees a disagreement on that list
 
 public section
 
+open Cslib.ForMathlib (eventually_mul_add_one_pow_lt_pow)
+
 namespace Cslib.MCSP.AntiChecker
 
 open Circuits Circuits.Boolean Complexity Turing.MultiTapeTM Filter

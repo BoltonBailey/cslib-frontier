@@ -71,6 +71,8 @@ scalar-extension / `AlgebraicClosure` versions.
 
 public section
 
+open Cslib.ForMathlib.MvPolynomial (boundedExpEquivSym card_sym_option finrank_restrictTotalDegree)
+
 open MvPolynomial
 
 namespace Cslib.Circuits
@@ -399,7 +401,7 @@ private theorem setGraphPiece_base_finrank_le (K : Type*) [Field K] (n t : ℕ) 
     FiniteDimensional K (setGraphPiece (insert (1 : MvPolynomial (Fin n) K) (Set.range X)) t) ∧
       Module.finrank K (setGraphPiece (insert (1 : MvPolynomial (Fin n) K) (Set.range X)) t) ≤
         Nat.choose (t + n) n := by
-  have hle := (MvPolynomial.finrank_restrictTotalDegree (Fin n) K t).le
+  have hle := (finrank_restrictTotalDegree (Fin n) K t).le
   rw [Fintype.card_fin] at hle
   have hsub := baseSetGraphPiece_le_restrictTotalDegree (K := K) n t
   exact ⟨Submodule.finiteDimensional_of_le hsub, (Submodule.finrank_mono hsub).trans hle⟩
@@ -743,7 +745,7 @@ theorem Circuit.two_pow_nonscalarMulCost_ge_of_linearIndependent [Field K] {D : 
   refine le_two_pow_of_choose_ineq (n := n)
     (C := Finset.univ.sup fun a => (h a).totalDegree) fun M => ?_
   let C := Finset.univ.sup fun a => (h a).totalDegree
-  let e := (MvPolynomial.boundedExpEquivSym (Fin n) M).symm
+  let e := (boundedExpEquivSym (Fin n) M).symm
   let v (x : Fin D × Sym (Option (Fin n)) M) : c.program.graphPiece (C + M) :=
     ⟨h x.1 * ∏ i : Fin n, p i ^ (e x.2).val i,
       c.program.graphPiece_mul_mem
@@ -761,7 +763,7 @@ theorem Circuit.two_pow_nonscalarMulCost_ge_of_linearIndependent [Field K] {D : 
     c.program.graphPiece_finiteDimensional (C + M)
   calc
     D * Nat.choose (M + n) n = Fintype.card (Fin D × Sym (Option (Fin n)) M) := by
-        rw [Fintype.card_prod, Fintype.card_fin, MvPolynomial.card_sym_option, Fintype.card_fin]
+        rw [Fintype.card_prod, Fintype.card_fin, card_sym_option, Fintype.card_fin]
     _ ≤ Module.finrank K (c.program.graphPiece (C + M)) := hv_li.fintype_card_le_finrank
     _ ≤ 2 ^ c.nonscalarMulCost * Nat.choose (C + M + n) n := c.graphPiece_finrank_le (C + M)
     _ = 2 ^ c.nonscalarMulCost * Nat.choose (M + C + n) n := by rw [Nat.add_comm C M]

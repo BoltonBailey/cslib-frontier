@@ -90,6 +90,8 @@ reductions of ACOR22"):
 
 public section
 
+open Cslib.ForMathlib.Finset (biUnion_univ_fin_two)
+
 namespace Cslib.Crypto.Protocols.SecretSharing
 
 open Cslib.Probability Cslib.Probability.PMF
@@ -272,7 +274,7 @@ private theorem biUnion_fin_two_ite {α : Type*} [DecidableEq α] (a b : Finset 
     (Finset.univ : Finset (Fin 2)).biUnion (fun i => if i = 0 then a else b) = a ∪ b := by
   have h0 : (if (0 : Fin 2) = 0 then a else b) = a := by simp
   have h1 : (if (1 : Fin 2) = 0 then a else b) = b := by simp
-  rw [Finset.biUnion_univ_fin_two, h0, h1]
+  rw [biUnion_univ_fin_two, h0, h1]
 
 namespace ThresholdDesignOn
 

@@ -111,6 +111,8 @@ them with the Reed–Solomon design `Cslib.rsDesign` over `ZMod q`
 
 public section
 
+open Cslib.ForMathlib.Finset (sq_sum_card_le_card_mul_sum_sum_card_inter)
+
 namespace Cslib.Circuits.Arithmetic
 
 open Finset MvPolynomial Cslib Cslib.Combinatorics.Kakeya
@@ -290,7 +292,7 @@ theorem nwDesignPoly_shiftedPartialDim_ge {F : Type*} [Field F] {σ ι : Type*} 
       nlinarith [Nat.sub_le m 1, Nat.mul_le_mul_left (m - 1) hmB]
   rcases Nat.eq_zero_or_pos (m * C) with h0 | hpos
   · exact h0.trans_le (Nat.zero_le _)
-  · have hcs := Finset.sq_sum_card_le_card_mul_sum_sum_card_inter U' M
+  · have hcs := sq_sum_card_le_card_mul_sum_sum_card_inter U' M
       fun u hu => Finset.subset_biUnion_of_mem M hu
     rw [Finset.sum_congr rfl hMcard, Finset.sum_const, smul_eq_mul, hU'card, sq] at hcs
     exact (Nat.le_of_mul_le_mul_right

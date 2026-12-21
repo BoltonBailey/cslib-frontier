@@ -19,14 +19,15 @@ natural numbers.
 
 ## Main results
 
-* `ENNReal.two_div_three_le_natCast_div_two_pow_iff`: `2 / 3 ≤ c / 2 ^ n ↔ 2 * 2 ^ n ≤ 3 * c`.
+* `Cslib.ForMathlib.ENNReal.two_div_three_le_natCast_div_two_pow_iff`:
+  `2 / 3 ≤ c / 2 ^ n ↔ 2 * 2 ^ n ≤ 3 * c`.
 -/
 
 public section
 
 open scoped ENNReal
 
-namespace ENNReal
+namespace Cslib.ForMathlib.ENNReal
 
 /-- A dyadic fraction `c / 2 ^ n` is at least two thirds exactly when `2 * 2 ^ n ≤ 3 * c`. -/
 theorem two_div_three_le_natCast_div_two_pow_iff {c n : ℕ} :
@@ -36,4 +37,4 @@ theorem two_div_three_le_natCast_div_two_pow_iff {c n : ℕ} :
     ← div_eq_mul_inv, ENNReal.div_le_iff (by norm_num) (by norm_num), mul_comm (c : ℝ≥0∞)]
   exact_mod_cast Iff.rfl
 
-end ENNReal
+end Cslib.ForMathlib.ENNReal

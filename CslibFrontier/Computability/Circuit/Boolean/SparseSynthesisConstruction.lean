@@ -101,6 +101,8 @@ with its native circuit gate bound.
 
 @[expose] public section
 
+open Cslib.ForMathlib.Fintype (card_filter_forall_mem_eq)
+
 namespace Cslib.Circuits.Boolean.SparseSynthesis
 
 open Finset BitString.LinearHash
@@ -349,7 +351,7 @@ end Cover
 assignments to all positions as extensions. -/
 private theorem two_pow_le_mul_card_extensions {N J : ℕ} {C : Finset (Fin N)} (hC : #C ≤ J)
     (v : Fin N → Bool) : 2 ^ N ≤ 2 ^ J * #{e : Fin N → Bool | ∀ i ∈ C, e i = v i} := by
-  rw [Fintype.card_filter_forall_mem_eq, Fintype.card_bool, card_compl, Fintype.card_fin,
+  rw [card_filter_forall_mem_eq, Fintype.card_bool, card_compl, Fintype.card_fin,
     ← pow_add]
   have := (card_le_univ C).trans_eq (Fintype.card_fin N)
   exact Nat.pow_le_pow_right two_pos (by omega)

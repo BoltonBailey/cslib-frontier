@@ -37,6 +37,8 @@ purifications using a local unitary.
 
 public section
 
+open Cslib.ForMathlib.Matrix (mulVec_sum_smul_eq_zero_iff)
+
 namespace Cslib.Quantum
 
 open Matrix Finset

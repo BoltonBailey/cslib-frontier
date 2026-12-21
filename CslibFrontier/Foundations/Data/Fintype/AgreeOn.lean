@@ -20,14 +20,14 @@ The functions `b : ι → β` that agree with a fixed `y` on a finite set `P` of
 
 ## Main results
 
-* `Fintype.card_filter_forall_mem_eq`: `#{b | ∀ i ∈ P, b i = y i} = #β ^ #Pᶜ`.
+* `Cslib.ForMathlib.Fintype.card_filter_forall_mem_eq`: `#{b | ∀ i ∈ P, b i = y i} = #β ^ #Pᶜ`.
 -/
 
 public section
 
-namespace Fintype
+namespace Cslib.ForMathlib.Fintype
 
-open Finset
+open _root_.Fintype Finset
 
 variable {ι β : Type*} [Fintype ι] [DecidableEq ι] [Fintype β]
 
@@ -50,4 +50,4 @@ theorem card_filter_forall_mem_eq (P : Finset ι) (y : ι → β)
   ext i
   simp
 
-end Fintype
+end Cslib.ForMathlib.Fintype

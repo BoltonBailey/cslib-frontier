@@ -21,10 +21,12 @@ eventual form of `tendsto_pow_const_div_const_pow_of_one_lt`, in the shape that 
 
 ## Main results
 
-* `eventually_mul_add_one_pow_lt_pow`: `K (n + 1) ^ k < r ^ n` for all large `n`.
+* `Cslib.ForMathlib.eventually_mul_add_one_pow_lt_pow`: `K (n + 1) ^ k < r ^ n` for all large `n`.
 -/
 
 public section
+
+namespace Cslib.ForMathlib
 
 open Filter
 
@@ -41,3 +43,5 @@ theorem eventually_mul_add_one_pow_lt_pow (K : ℝ) (k : ℕ) {r : ℝ} (hr : 1 
   have h1 : K * ((n : ℝ) + 1) ^ k ≤ (|K| + 1) * ((n : ℝ) + 1) ^ k :=
     mul_le_mul_of_nonneg_right ((le_abs_self K).trans (lt_add_one _).le) (by positivity)
   nlinarith
+
+end Cslib.ForMathlib

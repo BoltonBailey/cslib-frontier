@@ -26,6 +26,8 @@ Non-vacuous finite witnesses exercising `ShrinkageBarrier.lean` via ordinary `im
 
 set_option linter.privateModule false
 
+open Cslib.ForMathlib (eventually_mul_add_one_pow_lt_pow)
+
 namespace CslibFrontierTests.FormulaMagnificationShrinkageBarrier
 
 open Cslib Cslib.BitString Cslib.Circuits Cslib.Circuits.Boolean

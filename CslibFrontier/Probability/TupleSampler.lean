@@ -73,6 +73,8 @@ Lemma 3.9, and does without Lemma 2.14.
 
 public section
 
+open Cslib.ForMathlib.Fintype (card_filter_forall_mem_eq)
+
 namespace Cslib.Probability
 
 open Finset
@@ -145,7 +147,7 @@ theorem sum_piecewise_eq_card_pow_nsmul_sum [DecidableEq ι] {M : Type*} [AddCom
   calc #{r : ι → U | P.piecewise b₀ r = y} = #{r : ι → U | ∀ i ∈ Pᶜ, r i = y i} :=
         congrArg card <| filter_congr fun r _ => funext_iff.trans <| forall_congr' fun i => by
           by_cases hi : i ∈ P <;> simp [hi, hy' i]
-    _ = Fintype.card U ^ #P := by rw [Fintype.card_filter_forall_mem_eq, compl_compl]
+    _ = Fintype.card U ^ #P := by rw [card_filter_forall_mem_eq, compl_compl]
 
 /-- **Edges into a dense family**: if `F` takes values in `[0, 1]` and has mean at least `μ`, the
 entries of the tuples in any family `W` carry total weight at least

@@ -26,6 +26,8 @@ applying a bound with a polynomial loss to every tensor power.
 
 public section
 
+open Cslib.ForMathlib (eventually_mul_add_one_pow_lt_pow)
+
 open scoped NNReal
 
 namespace Cslib

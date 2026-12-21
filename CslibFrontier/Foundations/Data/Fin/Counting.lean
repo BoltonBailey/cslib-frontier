@@ -15,14 +15,15 @@ import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
 /-!
 # Counting tuples by their first coordinate
 
-`Fin.card_filter_zero_tail` counts a predicate on a nonempty-length tuple by fixing its first
-coordinate and counting the remaining tails. Extracted from the multilinearity-testing proof
-so that cube-cardinality arguments can reuse it without importing a coding-theory application.
+`Cslib.ForMathlib.Fin.card_filter_zero_tail` counts a predicate on a nonempty-length tuple by
+fixing its first coordinate and counting the remaining tails. Extracted from the
+multilinearity-testing proof so that cube-cardinality arguments can reuse it without importing a
+coding-theory application.
 -/
 
 public section
 
-namespace Fin
+namespace Cslib.ForMathlib.Fin
 
 open Finset
 
@@ -35,4 +36,4 @@ theorem card_filter_zero_tail (P : F → (Fin n → F) → Prop) [∀ t, Decidab
   rw [← (Fin.consEquiv fun _ => F).sum_comp, Fintype.sum_prod_type]
   simp only [Fin.consEquiv, Equiv.coe_fn_mk, Fin.cons_zero, Fin.tail_cons]
 
-end Fin
+end Cslib.ForMathlib.Fin

@@ -18,12 +18,15 @@ A union over the two elements of `Fin 2` is the union of its two terms.
 
 ## Main results
 
-* `Finset.biUnion_univ_fin_two`: `univ.biUnion f = f 0 ∪ f 1` for `f : Fin 2 → Finset α`.
+* `Cslib.ForMathlib.Finset.biUnion_univ_fin_two`: `univ.biUnion f = f 0 ∪ f 1` for
+  `f : Fin 2 → Finset α`.
 -/
 
 public section
 
-namespace Finset
+namespace Cslib.ForMathlib.Finset
+
+open _root_.Finset
 
 /-- A union over the two elements of `Fin 2` is the union of its two terms. -/
 theorem biUnion_univ_fin_two {α : Type*} [DecidableEq α] (f : Fin 2 → Finset α) :
@@ -31,4 +34,4 @@ theorem biUnion_univ_fin_two {α : Type*} [DecidableEq α] (f : Fin 2 → Finset
   ext x
   simp only [mem_biUnion, mem_univ, true_and, Fin.exists_fin_two, mem_union]
 
-end Finset
+end Cslib.ForMathlib.Finset

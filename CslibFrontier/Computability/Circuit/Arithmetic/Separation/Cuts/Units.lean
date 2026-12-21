@@ -50,6 +50,8 @@ string (`Cut.bitsOf`), from which it can be recovered as well.
 
 public section
 
+open Cslib.ForMathlib.List (flatMap_injective_of_forall_length_eq)
+
 namespace Cslib.Circuits.Arithmetic.Separation.Cut
 
 variable {ub : ℕ} {L : List Bool} {k : ℕ}
@@ -102,7 +104,7 @@ theorem length_bitsOf (cb : Γ → BitString c) (X : List Γ) :
 /-- A word is determined by its bits, for an injective code of positive width. -/
 theorem bitsOf_injective {cb : Γ → BitString c} (hcb : Function.Injective cb) (hc : 0 < c) :
     Function.Injective (bitsOf cb) :=
-  List.flatMap_injective_of_forall_length_eq hc (fun _ => List.length_ofFn)
+  flatMap_injective_of_forall_length_eq hc (fun _ => List.length_ofFn)
     (List.ofFn_injective.comp hcb)
 
 end Words

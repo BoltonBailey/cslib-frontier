@@ -48,6 +48,8 @@ Minimizing over `t` gives `r √(2 log |ι|)`.
 
 public section
 
+open Cslib.ForMathlib.Real (exp_expect_le)
+
 open Finset Real
 open scoped BigOperators
 

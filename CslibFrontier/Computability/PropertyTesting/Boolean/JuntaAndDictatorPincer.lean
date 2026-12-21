@@ -94,6 +94,8 @@ import Mathlib.Tactic.Ring
 
 public section
 
+open Cslib.ForMathlib.Fintype (card_filter_forall_mem_eq)
+
 namespace Cslib.BitString
 
 open Finset Function
@@ -975,7 +977,7 @@ private theorem fourth_moment_tail_le {k : ℕ} (hk : 7 ≤ k) :
 /-- Number of functions `BitString m → Bool` agreeing with a prescribed value on a subset `A`. -/
 private theorem card_agree_on {m : ℕ} (A : Finset (BitString m)) (v : BitString m → Bool) :
     #{h : BitString m → Bool | ∀ u ∈ A, h u = v u} = 2 ^ (2 ^ m - #A) := by
-  rw [Fintype.card_filter_forall_mem_eq A v, Fintype.card_bool, card_compl, Fintype.card_fun,
+  rw [card_filter_forall_mem_eq A v, Fintype.card_bool, card_compl, Fintype.card_fun,
     Fintype.card_bool, Fintype.card_fin]
 
 /-- Leading `k + 1` coordinates of `BitString n`. -/

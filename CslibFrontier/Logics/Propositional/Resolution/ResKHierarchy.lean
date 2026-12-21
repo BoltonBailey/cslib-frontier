@@ -92,6 +92,8 @@ below are presented as self-contained formalizations in this library's exact mod
 
 public section
 
+open Cslib.ForMathlib (eventually_mul_add_one_pow_lt_pow)
+
 namespace Cslib.Logic.PL
 
 namespace ResKHierarchy

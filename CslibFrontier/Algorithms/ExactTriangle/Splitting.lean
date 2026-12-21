@@ -46,7 +46,7 @@ the local Lean API.
 
 @[expose] public section
 
-open Cslib.ForMathlib.Nat (mem_sqrtPrimeWindow sqrtPrimeWindow)
+open Cslib.ForMathlib.Nat (mem_sqrtPrimeWindow sqrtPrimeWindow sqrt_div_eq_floor_div_sqrt)
 open Cslib.ForMathlib.Real (four_le_sqrt_natCast)
 
 namespace Cslib.Algorithms.ExactTriangle
@@ -59,7 +59,7 @@ def queryCap (n D : ℕ) : ℕ := Nat.sqrt ((n ^ 2) ^ 2 / D)
 
 /-- The integer capacity is exactly the real-valued floor used in the reduction. -/
 theorem queryCap_eq_floor (n D : ℕ) : queryCap n D = ⌊(n : ℝ) ^ 2 / Real.sqrt D⌋₊ := by
-  rw [queryCap, Nat.sqrt_div_eq_floor_div_sqrt]
+  rw [queryCap, sqrt_div_eq_floor_div_sqrt]
   norm_cast
 
 /-- Proof of Theorem 17: "let s := ⌊√D⌋". -/

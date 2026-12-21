@@ -77,6 +77,8 @@ reachable from all seeds exists when `(|ι| |κ|) ^ (2 r) (2 m + 1) ^ (2 r w) �
 
 public section
 
+open Cslib.ForMathlib.Fintype (card_piFinset_Icc)
+
 namespace Cslib.Streaming
 
 open Finset Probability
@@ -291,7 +293,7 @@ theorem spaceLE_countSketchRandom [Fintype ι] [Nonempty ι] [Fintype κ] [Nonem
     refine ⟨?_, fun i => Fintype.mem_piFinset.2 fun j =>
       mem_Icc_state_countSketch_snd hsgn ω hs i j⟩
     rw [state_countSketch, mem_singleton]
-  · rw [card_product, card_singleton, one_mul, Fintype.card_piFinset_Icc, Fintype.card_fin,
+  · rw [card_product, card_singleton, one_mul, card_piFinset_Icc, Fintype.card_fin,
       Fintype.card_fin]
     exact hb
 
@@ -314,7 +316,7 @@ theorem exists_injOn_iUnion_reachable_countSketch [Fintype ι] [Fintype κ]
     rw [mem_coe, mem_product, Fintype.mem_piFinset]
     exact ⟨mem_univ _, fun i => Fintype.mem_piFinset.2 fun j =>
       mem_Icc_state_countSketch_snd hsgn ω hs i j⟩
-  · rw [card_product, Fintype.card_piFinset_Icc, Fintype.card_fin, Fintype.card_fin, card_univ,
+  · rw [card_product, card_piFinset_Icc, Fintype.card_fin, Fintype.card_fin, card_univ,
       Fintype.card_fun, Fintype.card_prod, Fintype.card_fin]
     exact hb
 

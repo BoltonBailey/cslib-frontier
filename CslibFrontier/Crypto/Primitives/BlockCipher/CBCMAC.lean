@@ -90,6 +90,9 @@ notes, see `manual/sources.md`).
   not re-audited against the Chapter 4 body, see `manual/sources.md`).
 -/
 @[expose] public section
+
+open Cslib.ForMathlib.Fintype (card_filter_forall_mem_eq)
+
 namespace Cslib.Crypto
 open Cslib.Probability
 open scoped ENNReal
@@ -880,7 +883,7 @@ private theorem cbcDecisionTrace_prob_lower_bound {ℓ : ℕ} (q : ℕ)
   have hkN : k ≤ N := Finset.card_le_univ S
   have hI : (Finset.univ.filter (fun f : CBCInput n ℓ → BitString n =>
       cbcDecisionTrace f T = cbcDecisionTrace o0 T)).card = (2 ^ n) ^ (N - k) := by
-    rw [Finset.filter_congr (fun f _ => hagree f), Fintype.card_filter_forall_mem_eq,
+    rw [Finset.filter_congr (fun f _ => hagree f), card_filter_forall_mem_eq,
       Finset.card_compl, BitString.card]
   have hF : Fintype.card (CBCInput n ℓ → BitString n) = (2 ^ n) ^ N := by
     rw [Fintype.card_fun, BitString.card]

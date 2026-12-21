@@ -35,6 +35,8 @@ at the start of the word on its work tape.
 
 namespace Turing.MultiTapeTM
 
+open Cslib.ForMathlib.List (flatMap_injective_of_forall_length_eq)
+
 variable {k : ℕ} {Symbol State : Type*}
 
 /-- **A one-tape specification on tape `i`**, for a machine that may move the input head. -/
@@ -82,7 +84,7 @@ public lemma peekWord_injective : Function.Injective peekWord
 
 /-- The presence/value encoding determines the entire list of cells. -/
 public theorem tagCells_injective : Function.Injective tagCells :=
-  List.flatMap_injective_of_forall_length_eq (k := 2) (by decide) (fun _ => rfl) peekWord_injective
+  flatMap_injective_of_forall_length_eq (k := 2) (by decide) (fun _ => rfl) peekWord_injective
 
 /-- The states of `peekInput`: before writing the first and the second cell. -/
 public inductive PeekState

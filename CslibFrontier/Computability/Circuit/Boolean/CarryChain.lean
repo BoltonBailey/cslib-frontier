@@ -49,6 +49,8 @@ gate costs one. The two-output construction needs only conjunction and disjuncti
 
 public section
 
+open Cslib.ForMathlib.Finset (biUnion_univ_fin_two)
+
 namespace Cslib.Circuits.Boolean
 
 /-- Evaluate a carry chain. Input zero is its initial carry, and each successive pair consists
@@ -248,7 +250,7 @@ private theorem eval_carryStateStep_support {n : ℕ} (x : Fin 4 → Finset (Fin
     carryStateStep.eval (supportInterpretation Monotone.signature n) x 0 =
       x 2 ∪ (x 3 ∪ x 0) := by
   change (Finset.univ.biUnion ![x 2, Finset.univ.biUnion ![x 3, x 0]]) = _
-  simp only [Finset.biUnion_univ_fin_two, Matrix.cons_val_zero, Matrix.cons_val_one]
+  simp only [biUnion_univ_fin_two, Matrix.cons_val_zero, Matrix.cons_val_one]
 
 private theorem notMem_eval_carryState_support {n : ℕ} (m : ℕ)
     (x : Fin (2 * (m + 1) + 1) → Finset (Fin n)) (i : Fin n)

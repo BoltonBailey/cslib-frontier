@@ -46,6 +46,7 @@ Definition 6.1 and (6.1)–(6.3) (p.6), Definition 6.6 (p.7), and (7.8)–(7.10)
 -/
 
 public section
+open Cslib.ForMathlib.IsUpperSet (monotone_indicator_one)
 namespace Cslib.Probability.Spread
 open Finset
 open scoped BigOperators
@@ -125,7 +126,7 @@ theorem theta_mono {α β : ℝ} (hα : 0 ≤ α) (hαβ : α ≤ β) (hβ : β 
     refine mem_filter.mpr ⟨hiJ, ?_⟩
     exact Bool.le_iff_imp.mp (hxy i) hix
   have hf : Monotone (fun x : ι → Bool => A.indicator (1 : Finset ι → ℝ) (J.filter fun i => x i)) :=
-    hA.monotone_indicator_one.comp hm
+    (monotone_indicator_one hA).comp hm
   have h := BitString.bernoulliAverage_le_bernoulliAverage_of_antitone hf.neg hα hαβ hβ
   simpa only [theta, BitString.bernoulliAverage, mul_neg, sum_neg_distrib, neg_le_neg_iff] using h
 

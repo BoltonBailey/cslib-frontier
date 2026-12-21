@@ -82,6 +82,8 @@ bounded two-sided error [Arora and Barak, Definition 7.2][AroraBarak09]:
 
 public section
 
+open Cslib.ForMathlib.ENNReal (two_div_three_le_natCast_div_two_pow_iff)
+
 open scoped ENNReal
 
 namespace Turing.MultiTapePTM
@@ -632,7 +634,7 @@ private theorem two_div_three_le_one_sub_two_pow_inv {r : ℕ} (hr : 2 ≤ r) :
   have h4 : 4 ≤ 2 ^ r :=
     calc 4 = 2 ^ 2 := by norm_num
       _ ≤ 2 ^ r := Nat.pow_le_pow_right (by norm_num) hr
-  exact ENNReal.two_div_three_le_natCast_div_two_pow_iff.mpr (by omega)
+  exact two_div_three_le_natCast_div_two_pow_iff.mpr (by omega)
 
 /-- **Space-preserving majority-vote error amplification for `BPTISP`**: for every `r ≥ 2`,
 membership in `BPTISP enc t s` is equivalent to simultaneous time-`O(t)`, space-`O(s)` decision with
@@ -862,7 +864,7 @@ private example :
       ¬ ((2 / 3 : ℝ≥0∞) ≤ ((2 ^ 1 - 1 : ℕ) : ℝ≥0∞) / 2 ^ 1) := by
   refine ⟨two_div_three_le_one_sub_two_pow_inv le_rfl, fun h => ?_⟩
   have h' : (2 / 3 : ℝ≥0∞) ≤ ((1 : ℕ) : ℝ≥0∞) / 2 ^ 1 := by simpa using h
-  have hnat := ENNReal.two_div_three_le_natCast_div_two_pow_iff.mp h'
+  have hnat := two_div_three_le_natCast_div_two_pow_iff.mp h'
   omega
 
 end Cslib.Complexity

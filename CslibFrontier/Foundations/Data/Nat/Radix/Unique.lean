@@ -22,12 +22,12 @@ finite set; for digits `0` and `1` it is `Finset.geomSum_injective`.
 
 ## Main results
 
-* `Nat.eq_of_sum_mul_pow_eq`: two such sums are equal only if their digits are.
+* `Cslib.ForMathlib.Nat.eq_of_sum_mul_pow_eq`: two such sums are equal only if their digits are.
 -/
 
 public section
 
-namespace Nat
+namespace Cslib.ForMathlib.Nat
 
 open Finset
 
@@ -60,4 +60,4 @@ theorem eq_of_sum_mul_pow_eq {ι : Type*} {B : ℕ} {s : Finset ι} {e : ι → 
         (fun i hi => hd i (mem_insert_of_mem hi)) (fun i hi => hd' i (mem_insert_of_mem hi))
         (Nat.add_left_cancel h) i hi
 
-end Nat
+end Cslib.ForMathlib.Nat

@@ -29,6 +29,8 @@ occurrences, validate source arity or prove native hardness/recognition.
 
 public section
 
+open Cslib.ForMathlib.List.Pairwise (filter_key_eq)
+
 namespace Cslib.Complexity.CSP.CrossInsertion
 
 open Cslib.Logic.PL Cslib.Logic.PL.CSP OrderedBoundary Graph Turing.MultiTapeTM Cslib.BitString
@@ -157,7 +159,7 @@ private theorem equal_key_values (xs : List (ℕ × Bool))
   set block := xs.filter (fun q => q.1 = x.1)
   have hchain : block.IsChain (fun a b => a.1 = b.1 → a.2 = b.2) := by
     dsimp only [block]
-    rw [List.Pairwise.filter_key_eq Prod.fst x.1 hs]
+    rw [filter_key_eq Prod.fst x.1 hs]
     exact (hc.drop _).take _
   have hall (q) (hq : q ∈ block) : q.1 = x.1 := of_decide_eq_true (List.mem_filter.mp hq).2
   have hvalues : (block.map Prod.snd).IsChain (· = ·) :=

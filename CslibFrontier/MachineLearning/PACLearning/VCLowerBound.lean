@@ -72,6 +72,8 @@ all Boolean functions agnostically although it shatters every finite set.
 
 public section
 
+open Cslib.ForMathlib.MeasurableEmbedding (of_countable)
+
 open MeasureTheory Set
 open scoped ENNReal NNReal
 
@@ -108,7 +110,7 @@ variable [MeasurableSpace α] [MeasurableSingletonClass α] {s : Set α} [Counta
 
 private theorem measurableEmbedding_inclusion :
     MeasurableEmbedding (Prod.map Subtype.val id : s × Bool → α × Bool) :=
-  MeasurableEmbedding.of_countable (Subtype.val_injective.prodMap Function.injective_id)
+  of_countable (Subtype.val_injective.prodMap Function.injective_id)
 
 private theorem error_map_inclusion (D : Measure (s × Bool)) (h : α → Bool) :
     error (D.map (Prod.map Subtype.val id)) h = error D fun x => h x := by
@@ -136,7 +138,7 @@ private theorem failure_map_inclusion {m : ℕ} (D : Measure (s × Bool)) [IsPro
     (Measure.pi_map_pi fun _ => measurableEmbedding_inclusion.measurable.aemeasurable).symm
   have hemb : MeasurableEmbedding fun (S : LabeledSample s Bool m) i =>
       Prod.map Subtype.val id (S i) :=
-    MeasurableEmbedding.of_countable fun S T hST =>
+    of_countable fun S T hST =>
       funext fun i => measurableEmbedding_inclusion.injective (congrFun hST i)
   rw [hpi, hemb.map_apply]
   simp only [preimage_ofPred_eq, optimalError_map_inclusion, error_map_inclusion]

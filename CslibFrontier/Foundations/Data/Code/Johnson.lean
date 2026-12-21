@@ -65,6 +65,8 @@ a list size within the `q d n` of Theorem 7.3.1 (Exercise 7.7 states `2 q n`). A
 
 public section
 
+open Cslib.ForMathlib.Finset (sq_sum_card_le_card_mul_sum_sum_card_inter)
+
 namespace Cslib.Code
 
 open Finset

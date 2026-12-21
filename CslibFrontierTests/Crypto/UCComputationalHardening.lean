@@ -43,6 +43,8 @@ Strict private `module` client (0 public declarations) exercising:
 
 set_option linter.privateModule false
 
+open Cslib.ForMathlib (eventually_mul_add_one_pow_lt_pow)
+
 namespace CslibFrontierTests.Crypto.UCComputationalHardening
 
 open Cslib Cslib.Crypto.Protocols.UC Cslib.Crypto.Protocols.UC.Computational

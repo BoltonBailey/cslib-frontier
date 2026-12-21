@@ -22,6 +22,9 @@ numeric value of the dividend. No global encoding-search rule or raw transport i
 -/
 
 public section
+
+open Cslib.ForMathlib.Nat (iterate_div)
+
 namespace Turing.MultiTapeTM.ComputableInPolyTime
 
 /-- Shift a natural digit by a natural radius, returning an ordinary sign-magnitude integer.
@@ -56,7 +59,7 @@ theorem radix_digit :
     (init := fun p => p.1.2) (step := fun B acc => acc / B) hb hi hx hstep
     (bound := fun p => (encProd (encProd encNat encNat) encUnary p).length) .self (by
       intro p i _
-      rw [Nat.iterate_div]
+      rw [iterate_div]
       have hq : (encNat (p.1.2 / p.1.1 ^ i)).length ≤ (encNat p.1.2).length := by
         simpa [Nat.size_eq_bits_len] using Nat.size_le_size (Nat.div_le_self p.1.2 (p.1.1 ^ i))
       exact hq.trans ((length_le_encProd_right encNat encNat p.1).trans
@@ -64,6 +67,6 @@ theorem radix_digit :
   have h := binary_mod.comp (hit.prod hb)
   convert h using 1
   funext p
-  simp only [Cslib.Radix.digit_eq_div_pow_mod, Nat.iterate_div, Function.comp_def]
+  simp only [Cslib.Radix.digit_eq_div_pow_mod, iterate_div, Function.comp_def]
 
 end Turing.MultiTapeTM.ComputableInPolyTime

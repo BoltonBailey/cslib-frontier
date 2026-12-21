@@ -20,9 +20,9 @@ These bounds apply to absolute values of integers and to norms of polynomial coe
 -/
 
 public section
-namespace MvPolynomial
+namespace Cslib.ForMathlib.MvPolynomial
 
-open Finset
+open _root_.MvPolynomial Finset
 
 variable {ι R S : Type*} [CommSemiring R]
 
@@ -51,7 +51,7 @@ theorem sum_mul_le_of_submultiplicative [CommSemiring S] [PartialOrder S] [IsOrd
       (p.coeff.sum fun _ a => ν a) * q.coeff.sum fun _ a => ν a := by
   classical
   let N : MvPolynomial ι R → S := fun r => r.coeff.sum fun _ a => ν a
-  have hN0 : N 0 = 0 := by simp [N, MvPolynomial.sum_def]
+  have hN0 : N 0 = 0 := by simp [N, _root_.MvPolynomial.sum_def]
   have hNadd : ∀ r s, N (r + s) ≤ N r + N s := sum_add_le_of_subadditive h0 hadd
   change N (p * q) ≤ N p * N q
   conv_lhs => rw [p.as_sum, q.as_sum]
@@ -93,7 +93,7 @@ theorem sum_pderiv_le_of_subadditive {ν : R → ℕ}
       rw [succ_nsmul, Nat.succ_mul]
       exact (hadd _ _).trans (Nat.add_le_add_right ih _)
   let N (q : MvPolynomial ι R) := q.coeff.sum fun _ a => ν a
-  have hN0 : N 0 = 0 := by simp [N, MvPolynomial.sum_def]
+  have hN0 : N 0 = 0 := by simp [N, _root_.MvPolynomial.sum_def]
   change N (pderiv i p) ≤ p.totalDegree * N p
   conv_lhs => rw [p.as_sum, map_sum]
   refine (le_sum_of_subadditive N hN0.le (sum_add_le_of_subadditive h0 hadd) _ _).trans ?_
@@ -107,4 +107,4 @@ theorem sum_pderiv_le_of_subadditive {ν : R → ℕ}
   exact (hsmul _ _).trans (Nat.mul_le_mul_right _
     ((Finsupp.single_eval_le_sum m rfl (fun _ => Nat.zero_le _) i).trans (le_totalDegree hm)))
 
-end MvPolynomial
+end Cslib.ForMathlib.MvPolynomial

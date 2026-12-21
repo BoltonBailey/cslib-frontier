@@ -59,6 +59,8 @@ The corresponding step to distribution functions is in
 public section
 
 open MeasureTheory Finset Real
+open Cslib.ForMathlib (abs_sub_sum_iteratedDeriv_le)
+open Cslib.ForMathlib.ContDiff (exists_abs_le_mul_one_add_pow_of_abs_iteratedDeriv_le)
 open scoped ENNReal NNReal
 
 namespace ProbabilityTheory
@@ -128,7 +130,7 @@ theorem integrable_comp_of_memLp {ψ : ℝ → ℝ} {n : ℕ} (hψ : ContDiff �
     (hC : ∀ y, |iteratedDeriv (n + 1) ψ y| ≤ C) {Ω : Type*} [MeasurableSpace Ω] {P : Measure Ω}
     [IsFiniteMeasure P] {U : Ω → ℝ} (hU : MemLp U (n + 1 : ℕ) P) :
     Integrable (fun ω => ψ (U ω)) P := by
-  obtain ⟨K, hK⟩ := hψ.exists_abs_le_mul_one_add_pow_of_abs_iteratedDeriv_le hC
+  obtain ⟨K, hK⟩ := exists_abs_le_mul_one_add_pow_of_abs_iteratedDeriv_le hψ hC
   refine (((integrable_const 1).add (hU.integrable_norm_pow n.succ_ne_zero)).const_mul K).mono'
     (hψ.continuous.comp_aestronglyMeasurable hU.aestronglyMeasurable) (ae_of_all _ fun ω => ?_)
   simpa [Real.norm_eq_abs] using hK (U ω)

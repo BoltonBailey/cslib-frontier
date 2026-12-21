@@ -37,7 +37,7 @@ This module develops two complementary sides of finite projective plane incidenc
 2. **Reiman's (1958) `K_{2,2}`-free bound and balanced equality characterization** [Reiman1958]:
    - `reiman_sq_card_inc_le`: general `m × n` bipartite inequality
      `E ^ 2 ≤ m * (n * (n - 1) + E)` via
-     `Finset.sq_sum_card_le_card_mul_sum_sum_card_inter`.
+     `Cslib.ForMathlib.Finset.sq_sum_card_le_card_mul_sum_sum_card_inter`.
    - `reiman_eq_iff_isProjectivePlaneDesign`: in the balanced (square) regime `|P| = |B| = v`
      with `4 ≤ v`, equality holds iff the incidence relation is a finite projective plane of order
      `q ≥ 2` with `v = q ^ 2 + q + 1`.
@@ -70,6 +70,7 @@ public section
 
 namespace Cslib.Combinatorics.Design
 
+open Cslib.ForMathlib.Finset (sq_sum_card_le_card_mul_sum_sum_card_inter)
 open scoped BigOperators LinearAlgebra.Projectivization
 
 /-- Quotient-free canonical coordinate set `(F × F) ⊕ F ⊕ Unit` of cardinality `q² + q + 1`. -/
@@ -281,7 +282,7 @@ theorem reiman_sq_card_inc_le {P : Type*} {B : Type*} [Fintype P] [Fintype B]
     exact Fintype.sum_prod_type_right _
   have hcs : E ^ 2 ≤ m * ∑ b₁ : B, ∑ b₂ : B, (blk b₁ ∩ blk b₂).card := by
     rw [hE, ← hP, ← Finset.card_univ]
-    exact Finset.sq_sum_card_le_card_mul_sum_sum_card_inter Finset.univ blk
+    exact sq_sum_card_le_card_mul_sum_sum_card_inter Finset.univ blk
       fun _ _ => Finset.subset_univ _
   have hoff : ∑ b₁ : B, ∑ b₂ ∈ Finset.univ.erase b₁,
       (Finset.univ.filter fun p : P => inc p b₁ = true ∧ inc p b₂ = true).card ≤ n * (n - 1) := by

@@ -60,6 +60,8 @@ movement off `0` advances to cell `1` while rightward movement at `|raw| + 1` st
 
 public section
 
+open Cslib.ForMathlib.List (flatMap_injective_of_forall_length_eq)
+
 namespace Cslib.Complexity.LinearNTIME
 
 open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.OneWorkTape
@@ -72,7 +74,7 @@ constant positive length `w`. -/
 private def encFlatList {α : Type} (encA : α ↪ List Bool) (w : ℕ) (hw : 0 < w)
     (hlen : ∀ a, (encA a).length = w) : List α ↪ List Bool :=
   ⟨fun xs => xs.flatMap fun a => encA a,
-    List.flatMap_injective_of_forall_length_eq hw hlen encA.injective⟩
+    flatMap_injective_of_forall_length_eq hw hlen encA.injective⟩
 
 private lemma length_encFlatList {α : Type} (encA : α ↪ List Bool) (w : ℕ) (hw : 0 < w)
     (hlen : ∀ a, (encA a).length = w) (xs : List α) :

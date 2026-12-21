@@ -21,7 +21,7 @@ import Mathlib.Algebra.BigOperators.Ring.Finset
 A uniformly random word `ι → Bool` agrees with a given word on a set `S` of positions, that is,
 lies in a subcube of codimension `|S|`, with probability `2 ^ (-|S|)`
 (`BitString.expect_ite_forall_mem_eq`), by the count of functions agreeing on a set
-(`Fintype.card_filter_forall_mem_eq`); this is the density half of
+(`Cslib.ForMathlib.Fintype.card_filter_forall_mem_eq`); this is the density half of
 [O'Donnell, Proposition 5.24][ODonnell2014]. So some bit on `S` takes a given value with
 probability `1 - 2 ^ (-|S|)` (`BitString.expect_ite_exists_mem_eq`). Exactly `m` of
 the bits on `S` are true with probability `C(|S|, m) / 2 ^ |S|`
@@ -45,6 +45,7 @@ public section
 namespace Cslib.BitString
 
 open Finset
+open Cslib.ForMathlib.Fintype (card_filter_forall_mem_eq)
 open scoped BigOperators
 
 /-- **The density of a subcube** [O'Donnell, Proposition 5.24][ODonnell2014]: a uniformly random
@@ -54,7 +55,7 @@ theorem expect_ite_forall_mem_eq {ι : Type*} [Fintype ι] [DecidableEq ι] (S :
     (b : ι → Bool) [DecidablePred fun x : ι → Bool => ∀ i ∈ S, x i = b i] :
     𝔼 x : ι → Bool, (if ∀ i ∈ S, x i = b i then (1 : ℝ) else 0) = 2⁻¹ ^ #S := by
   obtain ⟨m, hm⟩ := Nat.exists_eq_add_of_le (card_le_univ S)
-  rw [expect_eq_sum_div_card, sum_boole, Fintype.card_filter_forall_mem_eq S b, card_compl,
+  rw [expect_eq_sum_div_card, sum_boole, card_filter_forall_mem_eq S b, card_compl,
     card_univ, Fintype.card_fun, Fintype.card_bool, hm, Nat.add_sub_cancel_left, Nat.cast_pow,
     Nat.cast_pow, Nat.cast_ofNat, pow_add, inv_pow, mul_comm, ← div_div,
     div_self (pow_ne_zero _ two_ne_zero), one_div]

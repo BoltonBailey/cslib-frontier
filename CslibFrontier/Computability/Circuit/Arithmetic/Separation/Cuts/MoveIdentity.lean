@@ -54,6 +54,8 @@ contribute nothing (`Cut.move_zero`).
 
 public section
 
+open Cslib.ForMathlib.List (flatMap_eq_flatMap_iff_of_forall_length_eq)
+
 namespace Cslib.Circuits.Arithmetic.Separation.Cut
 
 open Finset
@@ -117,7 +119,7 @@ theorem slotBits_eq_iff (h : ∀ id ∈ ids, y id ≠ none) (h' : ∀ id ∈ ids
   have e : slotBits t ids y = slotBits t ids y' :=
     List.ext_getElem (by rw [length_slotBits h ht, length_slotBits h' ht]) fun k h1 h2 => by
       simpa [List.getD_eq_getElem?_getD, h1, h2] using hk ⟨k, by rwa [length_slotBits h ht] at h1⟩
-  exact (List.flatMap_eq_flatMap_iff_of_forall_length_eq fun id hid => by
+  exact (flatMap_eq_flatMap_iff_of_forall_length_eq fun id hid => by
     rw [UnitContent.length_bits (h id hid), UnitContent.length_bits (h' id hid)]).1
     (List.append_cancel_right e) id hid
 

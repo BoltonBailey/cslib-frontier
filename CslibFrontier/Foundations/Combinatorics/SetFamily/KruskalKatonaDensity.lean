@@ -88,6 +88,8 @@ inequality hold unconditionally for arbitrary `A : Finset (BitString n)` without
 
 public section
 
+open Cslib.ForMathlib.Fin (card_filter_zero_tail)
+
 namespace Cslib.Combinatorics.SetFamily
 
 open Finset Cslib
@@ -319,7 +321,7 @@ private def sliceCons {n : ℕ} (b : Bool) (S : Finset (BitString (n + 1))) : Fi
 
 private theorem card_eq_card_sliceCons {n : ℕ} (S : Finset (BitString (n + 1))) :
     S.card = (sliceCons false S).card + (sliceCons true S).card := by
-  have h := Fin.card_filter_zero_tail (fun a u ↦ Fin.cons a u ∈ S)
+  have h := card_filter_zero_tail (fun a u ↦ Fin.cons a u ∈ S)
   simpa [sliceCons, Fintype.sum_bool, Finset.filter_mem_eq_inter, add_comm] using h
 
 private theorem weight_cons {n : ℕ} (b : Bool) (u : BitString n) :

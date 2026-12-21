@@ -29,6 +29,9 @@ Adapted from `LeanCanny.CountingHierarchy.ParameterMass` at lean-canny commit
 
 public section
 
+open Cslib.ForMathlib.MvPolynomial (sum_add_le_of_subadditive sum_mul_le_of_submultiplicative
+  sum_pderiv_le_of_subadditive sum_pow_le_of_submultiplicative)
+
 namespace MvPolynomial
 
 private theorem coeffNorm1_eq_sum_of_coefficients {ι κ J : Type*}

@@ -20,13 +20,13 @@ The number of configurations of an `ι × κ` grid of integer counters bounded i
 
 ## Main results
 
-* `Fintype.card_piFinset_Icc`: the number of states of an `ι × κ` grid of integer counters in
-  `[-m, m]`.
+* `Cslib.ForMathlib.Fintype.card_piFinset_Icc`: the number of states of an `ι × κ` grid of integer
+  counters in `[-m, m]`.
 -/
 
 public section
 
-namespace Fintype
+namespace Cslib.ForMathlib.Fintype
 
 /-- The number of values of an `ι × κ` grid of integer counters in `[-m, m]`. -/
 theorem card_piFinset_Icc {ι κ : Type*} [Fintype ι] [DecidableEq ι] [Fintype κ] [DecidableEq κ]
@@ -37,4 +37,4 @@ theorem card_piFinset_Icc {ι κ : Type*} [Fintype ι] [DecidableEq ι] [Fintype
   simp only [Fintype.card_piFinset, Int.card_Icc, this, Finset.prod_const, Finset.card_univ]
   rw [← pow_mul, mul_comm (Fintype.card κ)]
 
-end Fintype
+end Cslib.ForMathlib.Fintype

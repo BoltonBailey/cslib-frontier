@@ -75,6 +75,8 @@ processing of quantum relative entropy.
 
 public section
 
+open Cslib.ForMathlib.Matrix (mulVec_sum_smul_eq_zero_iff)
+
 namespace Cslib.Quantum
 
 open Matrix
@@ -216,7 +218,7 @@ theorem supportLE_pinch {A ι : Type*} [Fintype A] [Fintype ι] [DecidableEq ι]
     simpa only [(P.isHermitian a).eq] using hσ.conjTranspose_mul_mul_same (P.proj a)
   have hv' : (∑ a : A, (1 : ℝ) • (P.proj a * σ * P.proj a)) *ᵥ v = 0 := by
     simpa only [pinch, one_smul] using hv
-  have hterm := (Matrix.mulVec_sum_smul_eq_zero_iff Finset.univ (fun _ : A => (1 : ℝ))
+  have hterm := (mulVec_sum_smul_eq_zero_iff Finset.univ (fun _ : A => (1 : ℝ))
     (fun a => P.proj a * σ * P.proj a) (fun _ _ => zero_le_one) (fun a _ => hpsd a) v).mp hv'
   have hzero (a : A) : σ *ᵥ (P.proj a *ᵥ v) = 0 := by
     apply hσ.dotProduct_mulVec_zero_iff.mp

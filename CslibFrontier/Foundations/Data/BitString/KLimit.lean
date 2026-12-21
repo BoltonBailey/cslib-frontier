@@ -30,11 +30,12 @@ uniformly random order `σ` of `Fin n`, a witness set of size at most `k` contai
 last with probability at least `1 / k`, forcing `i` from the earlier positions
 (`Equiv.Perm.card_mul_card_filter_forall_le_eq_factorial`). For each fixed order `σ`, the subcubes
 agreeing with distinct members of `S` outside their forced coordinates are pairwise disjoint, giving
-`∑ x ∈ S, 2 ^ |forced| ≤ 2 ^ n`, and Jensen's inequality (`Real.exp_expect_le`) yields at most
-`k · |S| · (n - log₂ |S|)` non-`k`-limit pairs `(x, i)` (`card_not_kLimit_neighbors_le`). This is
-the deterministic (`ε = 1`), uniform-distribution special case of
-[Smal and Talebanfard, Theorem 2][SmalTalebanfard2018] (with witness length `q = k - 1`), refining
-the certificate bound of [Meir and Wigderson, Corollary 1.6][MeirWigderson2019] for uniform `X`.
+`∑ x ∈ S, 2 ^ |forced| ≤ 2 ^ n`, and Jensen's inequality (`Cslib.ForMathlib.Real.exp_expect_le`)
+yields at most `k · |S| · (n - log₂ |S|)` non-`k`-limit pairs `(x, i)`
+(`card_not_kLimit_neighbors_le`). This is the deterministic (`ε = 1`), uniform-distribution special
+case of [Smal and Talebanfard, Theorem 2][SmalTalebanfard2018] (with witness length `q = k - 1`),
+refining the certificate bound of [Meir and Wigderson, Corollary 1.6][MeirWigderson2019] for uniform
+`X`.
 
 ## Main definitions
 
@@ -63,6 +64,7 @@ public section
 namespace Cslib.BitString
 
 open Finset
+open Cslib.ForMathlib.Real (exp_expect_le)
 open scoped BigOperators
 
 variable {n : ℕ}
@@ -155,7 +157,7 @@ theorem card_not_kLimit_neighbors_le {k : ℕ} (S : Finset (BitString n)) (hS : 
   have hjensen (σ : Equiv.Perm (Fin n)) :
       ∑ x ∈ S, (#(forcedCoords S σ x) : ℝ) ≤ #S * (n - Real.logb 2 #S) := by
     have : Nonempty S := hS.to_subtype
-    have hmap := Real.exp_expect_le fun x : S => (#(forcedCoords S σ x.val) : ℝ) * Real.log 2
+    have hmap := exp_expect_le fun x : S => (#(forcedCoords S σ x.val) : ℝ) * Real.log 2
     have hexp : (𝔼 x : S, Real.exp ((#(forcedCoords S σ x.val) : ℝ) * Real.log 2)) ≤
         (2 : ℝ) ^ n / #S := by
       rw [Fintype.expect_eq_sum_div_card, Fintype.card_coe]

@@ -29,6 +29,8 @@ Internal foundation shared across `BinaryReedMullerBKSSZ.Characterization`,
 
 public section
 
+open Cslib.ForMathlib.Fintype (card_filter_forall_mem_eq)
+
 namespace Cslib.PropertyTesting.ReedMuller.Internal
 
 open Finset Function Cslib.BitString
@@ -354,7 +356,7 @@ theorem card_filter_prefix_eq {n k : ℕ} (hkn : k ≤ n) (val : ZMod 2) :
     ext y
     simp only [mem_filter, mem_univ, true_and, P, mem_map, Fin.castLEEmb_apply]
     exact ⟨fun h _ ⟨j, hj⟩ => hj ▸ h j, fun h j => h _ ⟨j, rfl⟩⟩,
-    Fintype.card_filter_forall_mem_eq P (fun _ => val), ZMod.card, card_compl, Fintype.card_fin]
+    card_filter_forall_mem_eq P (fun _ => val), ZMod.card, card_compl, Fintype.card_fin]
   simp only [P, card_map, card_univ, Fintype.card_fin]
 
 /-! ### Shared distance, minimum-weight, and flat-sum primitives -/
