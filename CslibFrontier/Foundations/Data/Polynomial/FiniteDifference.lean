@@ -13,6 +13,7 @@ public import Mathlib.Algebra.Polynomial.Eval.Defs
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Group.ForwardDiff
 import Mathlib.Data.Nat.Choose.Basic
+import CslibFrontier.Tactic.NatDegree
 
 /-!
 # Finite differences of polynomials
@@ -32,6 +33,9 @@ commutative ring (including `ℤ`).
   `Polynomial.fwdDiff_iter_eq_zero_of_degree_lt` and `fwdDiff_iter_eq_sum_shift`.
 * `Polynomial.eval_zero_eq_sum_neg_one_pow_choose_eval_succ`: recovering `P.eval 0` over any
   commutative ring from `P.eval 1, …, P.eval (n + 1)`.
+* `Cslib.ForMathlib.Polynomial.sum_finiteDiff_eval_eq_factorial_mul_coeff`: the `D`-th forward
+  difference of any polynomial `P : R[X]` of degree at most `D` equals `D! * P.coeff D` over any
+  commutative ring.
 -/
 
 public section
@@ -82,3 +86,70 @@ theorem eval_zero_eq_sum_neg_one_pow_choose_eval_succ {n : ℕ} {P : R[X]} (hP :
   exact (neg_add_eq_zero.mp h).symm
 
 end Polynomial
+
+namespace Cslib.ForMathlib.Polynomial
+
+open Finset _root_.Polynomial
+
+variable {R : Type*} [CommRing R]
+
+/-- Rewriting the `D`-th iterated unit forward difference of `P.eval` as an alternating binomial
+sum. -/
+private theorem fwdDiff_iter_eval_eq_sum (D : ℕ) (P : R[X]) (x : R) :
+    (_root_.fwdDiff (1 : R))^[D] P.eval x =
+      ∑ r ∈ range (D + 1), (-1 : R) ^ (D - r) * (D.choose r : R) * P.eval (x + r) := by
+  rw [fwdDiff_iter_eq_sum_shift]
+  refine sum_congr rfl fun r _ => ?_
+  rw [zsmul_eq_mul, nsmul_one]
+  push_cast
+  rfl
+
+/-- Iterated unit forward difference of `P.eval` at degree `D` extracts `D! * P.coeff D`. -/
+private theorem fwdDiff_iter_eval_eq_factorial_mul_coeff :
+    ∀ (D : ℕ) (P : R[X]), P.natDegree ≤ D → ∀ x : R,
+      (_root_.fwdDiff (1 : R))^[D] P.eval x = (D.factorial : R) * P.coeff D
+  | 0, P, hP, x => by
+    rw [Function.iterate_zero, id_eq, eq_C_of_natDegree_le_zero hP]
+    simp
+  | D + 1, P, hP, x => by
+    let P₀ : R[X] := ∑ k ∈ range (D + 1), C (P.coeff k) * X ^ k
+    have hP₀_deg : P₀.natDegree ≤ D := by dsimp only [P₀]; nat_degree
+    have hP_split : P = P₀ + C (P.coeff (D + 1)) * X ^ (D + 1) := by
+      have h := P.as_sum_range' (D + 2) (Nat.lt_succ_of_le hP)
+      simpa only [P₀, sum_range_succ, C_mul_X_pow_eq_monomial] using h
+    have hP₀_zero : (_root_.fwdDiff (1 : R))^[D + 1] P₀.eval x = 0 :=
+      congrFun (_root_.Polynomial.fwdDiff_iter_eq_zero_of_degree_lt (Nat.lt_succ_of_le hP₀_deg)) x
+    have hadd_fn : P.eval = P₀.eval + (C (P.coeff (D + 1)) * X ^ (D + 1)).eval := by
+      funext t
+      rw [Pi.add_apply]
+      conv_lhs => rw [hP_split]
+      rw [eval_add]
+    let Q : R[X] := ∑ k ∈ range (D + 1), C (P.coeff (D + 1) * ((D + 1).choose k : R)) * X ^ k
+    have hQ_deg : Q.natDegree ≤ D := by dsimp only [Q]; nat_degree
+    have hQ_eval : _root_.fwdDiff (1 : R) (C (P.coeff (D + 1)) * X ^ (D + 1)).eval = Q.eval := by
+      funext t
+      simp only [fwdDiff, eval_mul, eval_C, eval_pow, eval_X, Q, ← coe_evalRingHom, map_sum,
+        map_mul, map_pow]
+      simp only [coe_evalRingHom, eval_C, eval_X]
+      rw [add_pow, sum_range_succ, Nat.choose_self, Nat.cast_one, mul_one, one_pow, mul_one,
+        mul_add, add_sub_cancel_right, mul_sum]
+      refine sum_congr rfl fun k _ => by rw [one_pow, mul_one]; ring
+    have hQ_coeff : Q.coeff D = P.coeff (D + 1) * ((D + 1 : ℕ) : R) := by
+      rw [finsetSum_coeff]
+      simp only [coeff_C_mul_X_pow, sum_ite_eq, mem_range, Nat.lt_succ_self, ite_true,
+        Nat.choose_succ_self_right]
+    rw [hadd_fn, fwdDiff_iter_add, Pi.add_apply, hP₀_zero, zero_add, Function.iterate_succ_apply,
+      hQ_eval, fwdDiff_iter_eval_eq_factorial_mul_coeff D Q hQ_deg x, hQ_coeff,
+      Nat.factorial_succ, Nat.cast_mul]
+    ring
+
+/-- **Leading-coefficient finite-difference identity**: over any commutative ring `R`, for any
+polynomial `P : R[X]` of degree at most `D` and any basepoint `x : R`,
+`∑ r ∈ range (D + 1), (-1) ^ (D - r) * (D.choose r) * P.eval (x + r) = D! * P.coeff D`. -/
+theorem sum_finiteDiff_eval_eq_factorial_mul_coeff {D : ℕ} (P : R[X]) (hP : P.natDegree ≤ D)
+    (x : R) :
+    ∑ r ∈ range (D + 1), (-1 : R) ^ (D - r) * (D.choose r : R) * P.eval (x + r) =
+      (D.factorial : R) * P.coeff D := by
+  rw [← fwdDiff_iter_eval_eq_sum, fwdDiff_iter_eval_eq_factorial_mul_coeff D P hP x]
+
+end Cslib.ForMathlib.Polynomial

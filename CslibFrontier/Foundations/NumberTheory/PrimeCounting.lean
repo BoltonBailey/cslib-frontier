@@ -39,6 +39,9 @@ in [S. Schlesinger,
 
 * `Nat.chebyshevPrimeBound_mono`: monotonicity of `Nat.chebyshevPrimeBound`.
 * `Nat.le_card_primesLE_mul_log`: an explicit prime-counting lower bound.
+* `Cslib.ForMathlib.NumberTheory.card_primesLE_two_pow_ge`,
+  `Cslib.ForMathlib.NumberTheory.card_primesLE_two_pow_ge_real`: explicit lower bounds
+  `2 ^ n ≤ 2 * n * π(2 ^ n)` and `2 ^ n / (2 * n) ≤ π(2 ^ n)` for all `n ≥ 1`.
 * `Nat.lcmUpto_add_dvd`, `Nat.lcmUpto_add_le`: binomial divisibility and upper bound on
   `Nat.lcmUpto (m + n)`.
 * `Nat.two_mul_lcmUpto_le_four_pow`, `Nat.lcmUpto_lt_four_pow`: `2 * lcm(1, …, n) ≤ 4 ^ n` and
@@ -186,3 +189,51 @@ theorem lcmUpto_lt_four_pow (n : ℕ) (hn : 1 ≤ n) :
   omega
 
 end Nat
+
+namespace Cslib.ForMathlib.NumberTheory
+
+open Finset
+
+/-- For every `n ≥ 1`, `2 ^ n ≤ 2 * n * #(Nat.primesLE (2 ^ n))`. Derived directly from
+`Nat.le_log_mul_card_primesLE`. -/
+theorem card_primesLE_two_pow_ge {n : ℕ} (hn : 1 ≤ n) :
+    2 ^ n ≤ 2 * n * #(Nat.primesLE (2 ^ n)) := by
+  have h2mem : 2 ∈ Nat.primesLE (2 ^ n) :=
+    Nat.mem_primesLE.mpr ⟨Nat.le_self_pow (by omega) 2, Nat.prime_two⟩
+  by_cases hn3 : n < 3
+  · have hcard : 1 ≤ #(Nat.primesLE (2 ^ n)) := Finset.card_pos.mpr ⟨2, h2mem⟩
+    rcases (by omega : n = 1 ∨ n = 2) with rfl | rfl <;> omega
+  · have h3mem : 3 ∈ Nat.primesLE (2 ^ n) := by
+      have h8 : 8 ≤ 2 ^ n := (show 8 = 2 ^ 3 by norm_num) ▸
+        Nat.pow_le_pow_right (by decide) (by omega)
+      exact Nat.mem_primesLE.mpr ⟨by omega, Nat.prime_three⟩
+    have hcard2 : 2 ≤ #(Nat.primesLE (2 ^ n)) := by
+      have hsub : ({2, 3} : Finset ℕ) ⊆ Nat.primesLE (2 ^ n) := by
+        intro x hx
+        simp only [Finset.mem_insert, Finset.mem_singleton] at hx
+        rcases hx with rfl | rfl
+        · exact h2mem
+        · exact h3mem
+      exact (by decide : 2 = #({2, 3} : Finset ℕ)) ▸ Finset.card_le_card hsub
+    have hcheb := Nat.le_log_mul_card_primesLE (2 ^ n)
+    rw [Nat.log_pow (by decide : 1 < 2)] at hcheb
+    obtain ⟨n', rfl⟩ := Nat.exists_eq_add_of_le' (by omega : 3 ≤ n)
+    obtain ⟨c', hc'⟩ := Nat.exists_eq_add_of_le' hcard2
+    have hmul : (n' + 3 + 1) * (#(Nat.primesLE (2 ^ (n' + 3))) + 1) ≤
+        2 * (n' + 3) * #(Nat.primesLE (2 ^ (n' + 3))) := by
+      rw [hc']
+      have : 0 ≤ n' * c' := Nat.zero_le _
+      have h1 : (n' + 3 + 1) * (c' + 2 + 1) + (n' * c' + n' + 2 * c') =
+          2 * (n' + 3) * (c' + 2) := by ring
+      omega
+    exact hcheb.trans hmul
+
+/-- Real form of `Cslib.ForMathlib.NumberTheory.card_primesLE_two_pow_ge`: for every `n ≥ 1`,
+`(2 : ℝ) ^ n / (2 * n) ≤ #(Nat.primesLE (2 ^ n))`. -/
+theorem card_primesLE_two_pow_ge_real {n : ℕ} (hn : 1 ≤ n) :
+    (2 : ℝ) ^ n / (2 * (n : ℝ)) ≤ (#(Nat.primesLE (2 ^ n)) : ℝ) := by
+  have hpos : (0 : ℝ) < 2 * (n : ℝ) := mul_pos two_pos (Nat.cast_pos.mpr hn)
+  rw [div_le_iff₀ hpos, mul_comm (#(Nat.primesLE (2 ^ n)) : ℝ)]
+  exact_mod_cast card_primesLE_two_pow_ge hn
+
+end Cslib.ForMathlib.NumberTheory
