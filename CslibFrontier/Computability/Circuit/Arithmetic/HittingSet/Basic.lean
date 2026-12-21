@@ -7,7 +7,7 @@ Authors: Aviv Bar Natan
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.Defs
+public import CslibFrontier.Foundations.Data.MvPolynomial.HittingSet
 public import CslibFrontier.Foundations.RingTheory.Derivation.Wronskian
 public import Mathlib.Algebra.Algebra.Rat
 public import Mathlib.RingTheory.AlgebraicIndependent.Defs

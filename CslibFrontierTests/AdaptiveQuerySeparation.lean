@@ -7,10 +7,8 @@ Authors: Christian Reitwiessner
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Probability.Fooling.DecisionTree
-import CslibFrontier.Probability.Fooling.DecisionTree.Separation
+import CslibFrontier.Computability.DecisionTree.Fooling
 import CslibFrontier.Probability.KWiseIndependent.Polynomial
-import Mathlib.Algebra.Field.ZMod
 
 /-! The four-bit three-query exception and the first cyclic matching case both give
 distinguishing gap one half while their fixed-query errors are strictly smaller. -/

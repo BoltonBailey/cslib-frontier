@@ -13,9 +13,7 @@ import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Probability.StatisticalDistance.Coupling
-import CslibFrontier.Probability.StatisticalDistance.Event
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Logic.Equiv.Fin.Rotate
 
 /-!
 # Separation between fixed and adaptive bit queries

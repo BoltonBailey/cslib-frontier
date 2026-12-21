@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.Defs
+public import CslibFrontier.Foundations.Data.MvPolynomial.HittingSet
 public import CslibFrontier.Foundations.Data.MvPolynomial.SetMultilinear
 public import CslibFrontier.Foundations.Data.MvPolynomial.SplitRank
 import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.Basic

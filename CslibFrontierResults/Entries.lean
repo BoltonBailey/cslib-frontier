@@ -459,7 +459,7 @@ import CslibFrontier.Probability.BilinearFingerprint
 import CslibFrontier.Probability.DDGTree.Biased
 import CslibFrontier.Probability.Extractor.LeftoverHash
 import CslibFrontier.Probability.Extractor.TwoSource
-import CslibFrontier.Probability.Fooling.DecisionTree
+import CslibFrontier.Computability.DecisionTree.Fooling
 import CslibFrontier.Probability.LocalitySensitiveHash.PStable
 import CslibFrontier.Probability.LocalitySensitiveHash.SimHash
 import CslibFrontier.Foundations.Data.Code.LowDegreeExtension

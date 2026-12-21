@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.BQP.Sampling
-public import CslibFrontier.Probability.RankDecoder.Native
+public import CslibFrontier.Computability.Complexity.Classes.BQP.Sampling.RankDecoderNative
 public import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
 import CslibFrontier.Tactic.PolyTime

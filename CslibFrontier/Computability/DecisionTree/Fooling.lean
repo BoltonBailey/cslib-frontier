@@ -7,10 +7,8 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.DecisionTree.Basic
-public import CslibFrontier.Probability.Fooling.DecisionTree.Separation
+public import CslibFrontier.Computability.DecisionTree.Fooling.Separation
 public import CslibFrontier.Probability.KWiseIndependent
-import CslibFrontier.Probability.Fooling
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map

@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Arithmetic.Border
-public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.Defs
+public import CslibFrontier.Foundations.Data.MvPolynomial.HittingSet
 public import CslibFrontier.Foundations.Data.MvPolynomial.TruncateTotalDegree
 public import Mathlib.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Computability.Circuit.Arithmetic.Determinant.LinearForms

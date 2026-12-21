@@ -4,7 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
-import CslibFrontier.Probability.RankDecoder.Native
+import CslibFrontier.Computability.Complexity.Classes.BQP.Sampling.RankDecoderNative
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeBinaryDivision
 
 /-!
