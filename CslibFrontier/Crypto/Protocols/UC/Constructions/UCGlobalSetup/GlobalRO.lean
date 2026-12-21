@@ -48,8 +48,10 @@ a cache hit returns the stored value without sampling, including for any arbitra
 ## References
 
 * [R. Canetti, Y. Dodis, R. Pass, S. Walfish, *Universally Composable Security with Global
-  Setup*][CanettiDPW2007] (ePrint 2006/432, §2.2.3): single shared instance and direct
-  environment access.
+  Setup*][CanettiDPW2007] (full version ePrint 2006/432, October 3, 2007, §2.2.3, pp. 17–18,
+  Definition 2; see also §3.1, p. 24, for the public random oracle remark; published TCC 2007
+  LNCS 4392 pagination not inspected): single shared functionality instance and direct environment
+  access (the `gRO` construction and laws here are original library infrastructure).
 * [R. Canetti, *Universally Composable Security*][Canetti2020], §4.1: protocol and experiment
   framework (adapted in this Lean model to call-bounded ports; this module supplies the oracle
   construction and its laws).

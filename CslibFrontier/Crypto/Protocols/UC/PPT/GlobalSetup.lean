@@ -36,7 +36,7 @@ extraction hypothesis `ComputableInPolyTime (fun w => (party.queryDecoder.decode
 (encFinite (Fin n))`, discharged automatically for `WordPort.party` by
 `WordPort.computable_partyIndex`. No implication is claimed between strict-PPT certificates here
 and the call-budget predicates (`PolyBounded`) of `CslibFrontier.Crypto.Protocols.UC.GlobalSetup`,
-nor to the ITM GUC model of [CanettiDPW2007].
+nor to the ITM GUC/EUC model of [CanettiDPW2007] (ePrint 2006/432, §2.2.2–§2.2.3, pp. 15–18).
 
 ## Main definitions
 
@@ -75,9 +75,10 @@ nor to the ITM GUC model of [CanettiDPW2007].
 ## References
 
 * [R. Canetti, Y. Dodis, R. Pass, S. Walfish, *Universally Composable Security with Global
-  Setup*][CanettiDPW2007], TCC 2007 (LNCS 4392, pp. 61–85; motivation only; exact section and
-  theorem locators not verified from the TCC proceedings): context for global-setup UC execution.
-  All constructions and results here are original library infrastructure for this word model.
+  Setup*][CanettiDPW2007] (full version ePrint 2006/432, October 3, 2007, §2.2.2–§2.2.3,
+  pp. 15–18, Definitions 1–2; published TCC 2007 LNCS 4392 pagination not inspected): motivation
+  and model context only for global-setup UC execution. All constructions and results here are
+  original library infrastructure for this word model.
 -/
 
 public section
