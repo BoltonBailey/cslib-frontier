@@ -53,6 +53,8 @@ universe u
 
 namespace Cslib.DataStructure.Rope
 
+open Cslib.ForMathlib.Nat (fib_max_add_three_le le_two_mul_log_of_fib_le)
+
 variable {α : Type u}
 
 /-! ### Rotations -/
@@ -288,7 +290,7 @@ theorem fib_height_le_leaves {t : Rope α} (hw : IsWF B t) (hne : t.isEmpty = fa
   | leaf xs => simp [leaves]
   | node n h l r ihl ihr =>
     obtain ⟨hl, hr, hl0, hr0, -, rfl, h₁, h₂⟩ := isWF_node_iff.1 hw
-    have := Nat.fib_max_add_three_le h₁ h₂
+    have := fib_max_add_three_le h₁ h₂
     have := ihl hl hl0
     have := ihr hr hr0
     change Nat.fib (max l.height r.height + 3) ≤ l.leaves + r.leaves
@@ -298,7 +300,7 @@ theorem fib_height_le_leaves {t : Rope α} (hw : IsWF B t) (hne : t.isEmpty = fa
 theorem height_le_two_mul_log {t : Rope α} (hw : IsWF B t) :
     t.height ≤ 2 * Nat.log 2 t.length := by
   cases h : t.isEmpty
-  · exact Nat.le_two_mul_log_of_fib_le
+  · exact le_two_mul_log_of_fib_le
       ((fib_height_le_leaves hw h).trans (leaves_le_length hw.cacheCorrect hw.chunked))
   · simp [isEmpty_iff.1 h]
 

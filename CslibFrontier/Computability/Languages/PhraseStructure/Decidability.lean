@@ -57,6 +57,7 @@ public section
 namespace Cslib.Language.PhraseStructureGrammar
 
 open Cslib.PostCorrespondence Relation
+open Cslib.ForMathlib.List (listsUpTo mem_listsUpTo length_listsUpTo_le)
 
 variable {T : Type*}
 
@@ -234,13 +235,13 @@ private theorem mem_language_iff_mem_reachableLayer [DecidableEq T]
       | tail _ hstep hy ih =>
         exact ih.tail ⟨by change Rewrites (· ∈ G.withoutNil.rules) _ _ at hstep; rwa [← hwithout],
           hy⟩
-    let S := ((activeSymbolsFinset G).toList.listsUpTo w.length).toFinset
+    let S := (listsUpTo (activeSymbolsFinset G).toList w.length).toFinset
     have hsub : {x | ReflTransGen r' [Symbol.nonterminal G.initial] x} ⊆ (S : Set _) := by
       intro x hx
       have hderx : G.Derives [Symbol.nonterminal G.initial] x :=
         ReflTransGen.lift id
           (fun _ _ h => h.1.mono fun _ hd => Finset.mem_of_mem_erase hd) _ _ hx
-      refine Finset.mem_coe.mpr (List.mem_toFinset.mpr (List.mem_listsUpTo.mpr ⟨?_, fun s hs =>
+      refine Finset.mem_coe.mpr (List.mem_toFinset.mpr (mem_listsUpTo.mpr ⟨?_, fun s hs =>
         Finset.mem_toList.mpr (mem_activeSymbolsFinset_of_derives G hderx s hs)⟩))
       cases hx with
       | refl => exact Nat.succ_le_of_lt (List.length_pos_of_ne_nil hw)
@@ -250,7 +251,7 @@ private theorem mem_language_iff_mem_reachableLayer [DecidableEq T]
       hm_lt.trans_le ((Set.encard_le_encard hsub).trans_eq (Set.encard_coe_eq_coe_finsetCard S))
     have hcard_le : S.card ≤ (G.usedNonterminals.card + G.usedTerminals.card + 1) ^ w.length :=
       (List.toFinset_card_le _).trans <|
-        (List.length_listsUpTo_le _ _).trans <| by
+        (length_listsUpTo_le _ _).trans <| by
           rw [Finset.length_toList]
           exact Nat.pow_le_pow_left (Nat.add_le_add_right (card_activeSymbolsFinset_le G) 1) _
     exact ⟨m, (Nat.le_of_lt (by exact_mod_cast hm_lt_card)).trans hcard_le, hrel⟩

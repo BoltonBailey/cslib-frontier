@@ -18,26 +18,31 @@ import Mathlib.Tactic.Ring
 /-!
 # Short lists over a list
 
-`List.listsUpTo l r` lists the lists of length at most `r` whose entries come from `l`
-(`List.mem_listsUpTo`). There are at most `(l.length + 1) ^ r` of them
-(`List.length_listsUpTo_le`), and fewer than `l.length ^ (r + 1)` when `2 ≤ l.length`
-(`List.length_listsUpTo_lt_pow`), so for a fixed `r` the listing has polynomial length.
+`Cslib.ForMathlib.List.listsUpTo l r` lists the lists of length at most `r` whose entries come from
+`l` (`Cslib.ForMathlib.List.mem_listsUpTo`). There are at most `(l.length + 1) ^ r` of them
+(`Cslib.ForMathlib.List.length_listsUpTo_le`), and fewer than `l.length ^ (r + 1)` when
+`2 ≤ l.length` (`Cslib.ForMathlib.List.length_listsUpTo_lt_pow`), so for a fixed `r` the listing
+has polynomial length.
 
 ## Main definitions
 
-* `List.listsUpTo`: the lists of length at most `r` with entries from `l`.
+* `Cslib.ForMathlib.List.listsUpTo`: the lists of length at most `r` with entries from `l`.
 
 ## Main results
 
-* `List.mem_listsUpTo`: membership in `List.listsUpTo l r`.
-* `List.length_listsUpTo_le`: there are at most `(l.length + 1) ^ r` such lists.
-* `List.length_listsUpTo_lt_pow`: fewer than `l.length ^ (r + 1)` such lists when `2 ≤ l.length`.
-* `List.nodup_listsUpTo`: over a list without duplicates, the listing has no duplicates.
+* `Cslib.ForMathlib.List.mem_listsUpTo`: membership in `Cslib.ForMathlib.List.listsUpTo l r`.
+* `Cslib.ForMathlib.List.length_listsUpTo_le`: there are at most `(l.length + 1) ^ r` such lists.
+* `Cslib.ForMathlib.List.length_listsUpTo_lt_pow`: fewer than `l.length ^ (r + 1)` such lists when
+  `2 ≤ l.length`.
+* `Cslib.ForMathlib.List.nodup_listsUpTo`: over a list without duplicates, the listing has no
+  duplicates.
 -/
 
 @[expose] public section
 
-namespace List
+namespace Cslib.ForMathlib.List
+
+open _root_.List
 
 variable {α : Type*}
 
@@ -80,7 +85,8 @@ theorem length_listsUpTo_le (l : List α) (r : ℕ) :
       _ = (l.length + 1) ^ (r + 1) := by ring
 
 /-- With at least two entries to choose from, there are fewer than `l.length ^ (r + 1)` lists of
-length at most `r` (`List.length_listsUpTo_le` gives `(l.length + 1) ^ r` for every `l`). -/
+length at most `r` (`Cslib.ForMathlib.List.length_listsUpTo_le` gives `(l.length + 1) ^ r` for
+every `l`). -/
 theorem length_listsUpTo_lt_pow {l : List α} (hl : 2 ≤ l.length) (r : ℕ) :
     (listsUpTo l r).length < l.length ^ (r + 1) := by
   induction r with
@@ -94,7 +100,7 @@ theorem length_listsUpTo_lt_pow {l : List α} (hl : 2 ≤ l.length) (r : ℕ) :
       _ = l.length ^ (r + 1 + 1) := by ring
 
 /-- Over a list without duplicates, the short lists have no duplicates. -/
-theorem nodup_listsUpTo {l : List α} (hl : l.Nodup) (r : ℕ) : (l.listsUpTo r).Nodup := by
+theorem nodup_listsUpTo {l : List α} (hl : l.Nodup) (r : ℕ) : (listsUpTo l r).Nodup := by
   induction r with
   | zero => simp [listsUpTo]
   | succ r ih =>
@@ -102,4 +108,4 @@ theorem nodup_listsUpTo {l : List α} (hl : l.Nodup) (r : ℕ) : (l.listsUpTo r)
     exact ⟨by simp, nodup_flatMap_map hl (fun _ => ih)
       (f := List.cons) fun _ _ _ _ h => List.cons.inj h⟩
 
-end List
+end Cslib.ForMathlib.List

@@ -45,6 +45,7 @@ De Morgan's law.
 
 namespace Cslib.Complexity
 
+open Cslib.ForMathlib.BooleanSubalgebra (ofComplInf symmDiff_mem)
 open scoped symmDiff
 
 variable {α : Type} {enc : α ↪ List Bool} {A B : Set α}
@@ -82,7 +83,7 @@ theorem inter_mem_SPP (hA : A ∈ SPP enc) (hB : B ∈ SPP enc) : A ∩ B ∈ SP
 
 /-- `SPP` as a Boolean subalgebra of `Set α`. -/
 def SPP.booleanSubalgebra (enc : α ↪ List Bool) : BooleanSubalgebra (Set α) :=
-  .ofComplInf (SPP enc) (UP_subset_SPP (P_subset_UP empty_mem_P)) (fun _ => compl_mem_SPP)
+  ofComplInf (SPP enc) (UP_subset_SPP (P_subset_UP empty_mem_P)) (fun _ => compl_mem_SPP)
     (fun _ _ => inter_mem_SPP)
 
 @[simp]
@@ -101,7 +102,7 @@ theorem diff_mem_SPP (hA : A ∈ SPP enc) (hB : B ∈ SPP enc) : A \ B ∈ SPP e
 
 /-- `SPP` is closed under symmetric difference. -/
 theorem symmDiff_mem_SPP (hA : A ∈ SPP enc) (hB : B ∈ SPP enc) : A ∆ B ∈ SPP enc :=
-  (SPP.booleanSubalgebra enc).symmDiff_mem hA hB
+  symmDiff_mem (SPP.booleanSubalgebra enc) hA hB
 
 /-- Subtracting one turns the characteristic function into an exact-zero test. -/
 theorem SPP_subset_CeqP : SPP enc ⊆ CeqP enc := by

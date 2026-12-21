@@ -326,6 +326,7 @@ public section
 namespace Cslib.Circuits.Arithmetic.Separation.GroupProgram
 
 open Cut Finset
+open Cslib.ForMathlib.List (sum_map_filterMap_le)
 
 /-- The time of GROUP at the script `l` with the binary numbers `bT` and `bub`: the cost of
 reading the two numbers and the costs of the instructions, plus one for every instruction. -/
@@ -466,7 +467,7 @@ private theorem cost_endInstructions (hk : ∀ c, (key c).length ≤ Lc)
     (b : UnitId (K + K) U0 M.Channel U1 → UnitContent ub) :
     ((endInstructions P n o grp g key b).map fun i => i.cost T ub + 1).sum ≤
       cellCount n o grp g * (2 * (ub + Lc + 1)) := by
-  refine (List.sum_map_filterMap_le (D := fun u =>
+  refine (sum_map_filterMap_le (D := fun u =>
     if grp (UnitId.holder M.channelParty u false) = g ∨
       grp (UnitId.holder M.channelParty u true) = g then 2 * (ub + Lc + 1) else 0)
     (fun u i h => ?_) _).trans ?_

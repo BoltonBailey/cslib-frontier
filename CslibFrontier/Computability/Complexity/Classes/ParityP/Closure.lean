@@ -33,6 +33,7 @@ under polynomial-time many-one reductions (`Cslib.Complexity.PolyTimeReducible.m
 
 namespace Cslib.Complexity
 
+open Cslib.ForMathlib.BooleanSubalgebra (ofComplInf symmDiff_mem)
 open scoped symmDiff
 
 variable {α : Type} {enc : α ↪ List Bool} {A B : Set α}
@@ -47,7 +48,7 @@ theorem inter_mem_ParityP (hA : A ∈ ParityP enc) (hB : B ∈ ParityP enc) :
 
 /-- `⊕P` as a Boolean subalgebra of `Set α`. -/
 def ParityP.booleanSubalgebra (enc : α ↪ List Bool) : BooleanSubalgebra (Set α) :=
-  .ofComplInf (ParityP enc) (P_subset_ParityP empty_mem_P) (fun _ => compl_mem_ParityP)
+  ofComplInf (ParityP enc) (P_subset_ParityP empty_mem_P) (fun _ => compl_mem_ParityP)
     (fun _ _ => inter_mem_ParityP)
 
 @[simp]
@@ -71,7 +72,7 @@ theorem diff_mem_ParityP (hA : A ∈ ParityP enc) (hB : B ∈ ParityP enc) :
 /-- `⊕P` is closed under symmetric difference. -/
 theorem symmDiff_mem_ParityP (hA : A ∈ ParityP enc) (hB : B ∈ ParityP enc) :
     A ∆ B ∈ ParityP enc :=
-  (ParityP.booleanSubalgebra enc).symmDiff_mem hA hB
+  symmDiff_mem (ParityP.booleanSubalgebra enc) hA hB
 
 /-- Exact-count precomposition preserves the parity of the count. -/
 theorem PolyTimeReducible.mem_ParityP {β : Type} {encB : β ↪ List Bool} {B : Set β}

@@ -72,6 +72,7 @@ open scoped Computability
 namespace Cslib.PostCorrespondence
 
 open Cslib.ForMathlib.Language.Hom (IsPeriodic lift_apply_singleton)
+open Cslib.ForMathlib.List (listsUpTo mem_listsUpTo)
 
 variable {α β : Type*}
 
@@ -160,7 +161,7 @@ theorem solvable_dominoesOfHoms_iff {n : ℕ} (h g : Language.Hom (Fin n) α) :
     obtain ⟨i, -, rfl⟩ := List.mem_map.mp hd
     exact List.mem_map.mpr ⟨i, List.mem_finRange i, rfl⟩
 
-/-! ### Primitive recursiveness of `tops`, `bottoms`, and `List.listsUpTo` -/
+/-! ### Primitive recursiveness of `tops`, `bottoms`, and `Cslib.ForMathlib.List.listsUpTo` -/
 
 theorem primrec_tops [Primcodable α] : Primrec (tops : List (Domino α) → List α) :=
   Primrec.list_flatMap Primrec.id (Domino.primrec_top.comp Primrec.snd).to₂
@@ -169,7 +170,7 @@ theorem primrec_bottoms [Primcodable α] : Primrec (bottoms : List (Domino α) �
   Primrec.list_flatMap Primrec.id (Domino.primrec_bottom.comp Primrec.snd).to₂
 
 private theorem primrec₂_listsUpTo [Primcodable α] :
-    Primrec₂ (List.listsUpTo : List α → ℕ → List (List α)) := by
+    Primrec₂ (listsUpTo : List α → ℕ → List (List α)) := by
   have hstep : Primrec₂ fun (l : List α) (acc : ℕ × List (List α)) =>
       ([] : List α) :: l.flatMap fun a => acc.2.map (a :: ·) := by
     have hmap : Primrec₂ fun (x : List α × (ℕ × List (List α))) (a : α) =>
@@ -206,15 +207,15 @@ theorem solvable_iff_exists_boundedSolvable (P : List (Domino α)) :
     exact ⟨ds, hne, hmem, heq⟩
 
 theorem boundedSolvable_iff_listsUpTo (P : List (Domino α)) (k : ℕ) :
-    BoundedSolvable P k ↔ ∃ ds ∈ P.listsUpTo k, ds ≠ [] ∧ tops ds = bottoms ds := by
+    BoundedSolvable P k ↔ ∃ ds ∈ listsUpTo P k, ds ≠ [] ∧ tops ds = bottoms ds := by
   constructor
   · rintro ⟨ds, hne, hlen, hmem, heq⟩
-    exact ⟨ds, List.mem_listsUpTo.mpr ⟨hlen, hmem⟩, hne, heq⟩
+    exact ⟨ds, mem_listsUpTo.mpr ⟨hlen, hmem⟩, hne, heq⟩
   · rintro ⟨ds, hmem, hne, heq⟩
-    obtain ⟨hlen, hP⟩ := List.mem_listsUpTo.mp hmem
+    obtain ⟨hlen, hP⟩ := mem_listsUpTo.mp hmem
     exact ⟨ds, hne, hlen, hP, heq⟩
 
-/-- Length-bounded PCP is decidable by bounded search over `P.listsUpTo k`. -/
+/-- Length-bounded PCP is decidable by bounded search over `listsUpTo P k`. -/
 instance decidableBoundedSolvable [DecidableEq α] (P : List (Domino α)) (k : ℕ) :
     Decidable (BoundedSolvable P k) :=
   decidable_of_iff' _ (boundedSolvable_iff_listsUpTo P k)
@@ -598,13 +599,13 @@ private theorem exists_repeat_prefix_state [DecidableEq α] {u : List α} (hu : 
 private theorem exists_short_walk [DecidableEq α] {u : List α} (hu : 0 < u.length)
     {P : List (Domino α)} {r₁ r₂ : ℕ} (hr₁ : r₁ < u.length) :
     ∀ {w : List (Domino α)}, (∀ d ∈ w, d ∈ P) → scanDominoes u (some r₁) w = some r₂ →
-      ∃ q ∈ P.listsUpTo u.length, scanDominoes u (some r₁) q = some r₂ := by
+      ∃ q ∈ listsUpTo P u.length, scanDominoes u (some r₁) q = some r₂ := by
   intro w
   induction hlen : w.length using Nat.strong_induction_on generalizing w with
   | ind m ih =>
     intro hmem hwalk
     by_cases hle : w.length ≤ u.length
-    · exact ⟨w, List.mem_listsUpTo.mpr ⟨hle, hmem⟩, hwalk⟩
+    · exact ⟨w, mem_listsUpTo.mpr ⟨hle, hmem⟩, hwalk⟩
     · obtain ⟨i, j, _, -, hij, hj_le, hpre_i, hpre_j⟩ := exists_repeat_prefix_state hu hr₁ hwalk
       let w' := w.take i ++ w.drop j
       have hw'_mem : ∀ d ∈ w', d ∈ P := fun d hd => (List.mem_append.mp hd).elim
@@ -652,19 +653,19 @@ private theorem exists_closed_walk_nonneg_iff [DecidableEq α] {u : List α} (hu
     (P : List (Domino α)) (wPlus wMinus : Domino α → ℕ) :
     (∃ ds : List (Domino α), ds ≠ [] ∧ (∀ d ∈ ds, d ∈ P) ∧
         scanDominoes u (some 0) ds = some 0 ∧ sumWeight wMinus ds ≤ sumWeight wPlus ds) ↔
-      (∃ ds ∈ P.listsUpTo u.length, ds ≠ [] ∧
+      (∃ ds ∈ listsUpTo P u.length, ds ≠ [] ∧
           scanDominoes u (some 0) ds = some 0 ∧ sumWeight wMinus ds ≤ sumWeight wPlus ds) ∨
       (∃ r < u.length,
-        (∃ p ∈ P.listsUpTo u.length, scanDominoes u (some 0) p = some r) ∧
-        (∃ q ∈ P.listsUpTo u.length, scanDominoes u (some r) q = some 0) ∧
-        (∃ c ∈ P.listsUpTo u.length, c ≠ [] ∧
+        (∃ p ∈ listsUpTo P u.length, scanDominoes u (some 0) p = some r) ∧
+        (∃ q ∈ listsUpTo P u.length, scanDominoes u (some r) q = some 0) ∧
+        (∃ c ∈ listsUpTo P u.length, c ≠ [] ∧
           scanDominoes u (some r) c = some r ∧ sumWeight wMinus c < sumWeight wPlus c)) := by
   constructor
   · rintro ⟨ds, hne, hmem, hwalk, hwt⟩
     induction hlen : ds.length using Nat.strong_induction_on generalizing ds with
     | ind m ih =>
       by_cases hle : ds.length ≤ u.length
-      · exact Or.inl ⟨ds, List.mem_listsUpTo.mpr ⟨hle, hmem⟩, hne, hwalk, hwt⟩
+      · exact Or.inl ⟨ds, mem_listsUpTo.mpr ⟨hle, hmem⟩, hne, hwalk, hwt⟩
       · obtain ⟨i, j, r, hr, hij, hj_le, hpre_st, hpre_j⟩ :=
           exists_repeat_prefix_state hu hu hwalk
         let pre := ds.take i
@@ -684,9 +685,9 @@ private theorem exists_closed_walk_nonneg_iff [DecidableEq α] {u : List α} (hu
         · right
           obtain ⟨q, hq_mem, hq_walk⟩ := exists_short_walk hu hr hsuf_mem hsuf_walk
           refine ⟨r, hr,
-            ⟨pre, List.mem_listsUpTo.mpr ⟨by simp [pre]; omega, hpre_mem⟩, hpre_st⟩,
+            ⟨pre, mem_listsUpTo.mpr ⟨by simp [pre]; omega, hpre_mem⟩, hpre_st⟩,
             ⟨q, hq_mem, hq_walk⟩,
-            ⟨mid, List.mem_listsUpTo.mpr ⟨by simp [mid]; omega, fun d hd =>
+            ⟨mid, mem_listsUpTo.mpr ⟨by simp [mid]; omega, fun d hd =>
               hmem d (List.mem_of_mem_drop (List.mem_of_mem_take hd))⟩, hmid_ne, hmid_walk, hpos⟩⟩
         · have hshort_ne : pre ++ suf ≠ [] := fun hnil => by
             have := congrArg List.length (List.append_eq_nil_iff.mp hnil).2
@@ -702,16 +703,16 @@ private theorem exists_closed_walk_nonneg_iff [DecidableEq α] {u : List α} (hu
             (by rw [scanDominoes_append, hpre_st, hsuf_walk]) hshort_wt rfl
   · rintro (⟨ds, hds, hne, hwalk, hwt⟩ |
         ⟨r, -, ⟨p, hp, hp_walk⟩, ⟨q, hq, hq_walk⟩, ⟨c, hc, hc_ne, hc_walk, hc_pos⟩⟩)
-    · exact ⟨ds, hne, (List.mem_listsUpTo.mp hds).2, hwalk, hwt⟩
+    · exact ⟨ds, hne, (mem_listsUpTo.mp hds).2, hwalk, hwt⟩
     · set k := sumWeight wMinus p + sumWeight wMinus q
       let ds := p ++ (List.replicate (k + 1) c).flatten ++ q
       have hds_ne : ds ≠ [] := by simp [ds, List.replicate_succ, hc_ne]
       have hds_mem : ∀ d ∈ ds, d ∈ P := fun d hd => by
         simp only [ds, List.mem_append, List.mem_flatten, List.mem_replicate] at hd
         rcases hd with (hp' | ⟨_, ⟨-, rfl⟩, hc'⟩) | hq'
-        · exact (List.mem_listsUpTo.mp hp).2 d hp'
-        · exact (List.mem_listsUpTo.mp hc).2 d hc'
-        · exact (List.mem_listsUpTo.mp hq).2 d hq'
+        · exact (mem_listsUpTo.mp hp).2 d hp'
+        · exact (mem_listsUpTo.mp hc).2 d hc'
+        · exact (mem_listsUpTo.mp hq).2 d hq'
       have hds_walk : scanDominoes u (some 0) ds = some 0 := by
         simp only [ds, scanDominoes_append, hp_walk,
           scanDominoes_replicate u r c hc_walk (k + 1), hq_walk]
@@ -725,19 +726,19 @@ private theorem exists_closed_walk_nonneg_iff [DecidableEq α] {u : List α} (hu
 /-- Bounded-check predicate for periodic-morphism PCP with nonempty period `u`: both a non-negative
 and a non-positive cyclic walk in `({u} : Language α)∗` exist. -/
 private abbrev PeriodicWalkCheck [DecidableEq α] (P : List (Domino α)) (u : List α) : Prop :=
-  ((∃ ds ∈ P.listsUpTo u.length, ds ≠ [] ∧
+  ((∃ ds ∈ listsUpTo P u.length, ds ≠ [] ∧
       scanDominoes u (some 0) ds = some 0 ∧ (bottoms ds).length ≤ (tops ds).length) ∨
     (∃ r < u.length,
-      (∃ p ∈ P.listsUpTo u.length, scanDominoes u (some 0) p = some r) ∧
-      (∃ q ∈ P.listsUpTo u.length, scanDominoes u (some r) q = some 0) ∧
-      (∃ c ∈ P.listsUpTo u.length, c ≠ [] ∧
+      (∃ p ∈ listsUpTo P u.length, scanDominoes u (some 0) p = some r) ∧
+      (∃ q ∈ listsUpTo P u.length, scanDominoes u (some r) q = some 0) ∧
+      (∃ c ∈ listsUpTo P u.length, c ≠ [] ∧
         scanDominoes u (some r) c = some r ∧ (bottoms c).length < (tops c).length))) ∧
-  ((∃ ds ∈ P.listsUpTo u.length, ds ≠ [] ∧
+  ((∃ ds ∈ listsUpTo P u.length, ds ≠ [] ∧
       scanDominoes u (some 0) ds = some 0 ∧ (tops ds).length ≤ (bottoms ds).length) ∨
     (∃ r < u.length,
-      (∃ p ∈ P.listsUpTo u.length, scanDominoes u (some 0) p = some r) ∧
-      (∃ q ∈ P.listsUpTo u.length, scanDominoes u (some r) q = some 0) ∧
-      (∃ c ∈ P.listsUpTo u.length, c ≠ [] ∧
+      (∃ p ∈ listsUpTo P u.length, scanDominoes u (some 0) p = some r) ∧
+      (∃ q ∈ listsUpTo P u.length, scanDominoes u (some r) q = some 0) ∧
+      (∃ c ∈ listsUpTo P u.length, c ≠ [] ∧
         scanDominoes u (some r) c = some r ∧ (tops c).length < (bottoms c).length)))
 
 private theorem solvable_iff_periodicWalkCheck [DecidableEq α] {P : List (Domino α)} {u : List α}
@@ -920,7 +921,7 @@ private theorem primrec_flatten_replicate [Primcodable α] :
     Primrec.snd.to₂).of_eq fun _ => by rw [List.flatten_eq_flatMap]; rfl
 
 private theorem computable_listsUpTo_len [Primcodable α] :
-    Computable fun q : List (Domino α) × List α => q.1.listsUpTo q.2.length :=
+    Computable fun q : List (Domino α) × List α => listsUpTo q.1 q.2.length :=
   primrec₂_listsUpTo.to_comp.comp Computable.fst
     (Computable.list_length.comp Computable.snd)
 
@@ -928,7 +929,7 @@ private theorem computablePred_periodicHalf_direct [Primcodable α] [DecidableEq
     {fPlus fMinus : List (Domino α) → ℕ}
     (hfPlus : Computable fPlus) (hfMinus : Computable fMinus) :
     ComputablePred fun q : List (Domino α) × List α =>
-      ∃ ds ∈ q.1.listsUpTo q.2.length, ds ≠ [] ∧
+      ∃ ds ∈ listsUpTo q.1 q.2.length, ds ≠ [] ∧
         scanDominoes q.2 (some 0) ds = some 0 ∧ fMinus ds ≤ fPlus ds := by
   have hscan0 : Computable fun x : (List (Domino α) × List α) × List (Domino α) =>
       scanDominoes x.1.2 (some 0) x.2 :=
@@ -950,7 +951,7 @@ private theorem computablePred_periodicHalf_direct [Primcodable α] [DecidableEq
 
 private theorem computablePred_periodicHalf_reach0 [Primcodable α] [DecidableEq α] :
     ComputablePred fun qr : (List (Domino α) × List α) × ℕ =>
-      ∃ p ∈ qr.1.1.listsUpTo qr.1.2.length, scanDominoes qr.1.2 (some 0) p = some qr.2 := by
+      ∃ p ∈ listsUpTo qr.1.1 qr.1.2.length, scanDominoes qr.1.2 (some 0) p = some qr.2 := by
   have hscan : Computable fun x : ((List (Domino α) × List α) × ℕ) × List (Domino α) =>
       scanDominoes x.1.1.2 (some 0) x.2 :=
     (primrec_scanDominoes.comp
@@ -968,7 +969,7 @@ private theorem computablePred_periodicHalf_reach0 [Primcodable α] [DecidableEq
 
 private theorem computablePred_periodicHalf_reachTo0 [Primcodable α] [DecidableEq α] :
     ComputablePred fun qr : (List (Domino α) × List α) × ℕ =>
-      ∃ q' ∈ qr.1.1.listsUpTo qr.1.2.length, scanDominoes qr.1.2 (some qr.2) q' = some 0 := by
+      ∃ q' ∈ listsUpTo qr.1.1 qr.1.2.length, scanDominoes qr.1.2 (some qr.2) q' = some 0 := by
   have hscan : Computable fun x : ((List (Domino α) × List α) × ℕ) × List (Domino α) =>
       scanDominoes x.1.1.2 (some x.1.2) x.2 :=
     (primrec_scanDominoes.comp
@@ -986,7 +987,7 @@ private theorem computablePred_periodicHalf_posCycle [Primcodable α] [Decidable
     {fPlus fMinus : List (Domino α) → ℕ}
     (hfPlus : Computable fPlus) (hfMinus : Computable fMinus) :
     ComputablePred fun qr : (List (Domino α) × List α) × ℕ =>
-      ∃ c ∈ qr.1.1.listsUpTo qr.1.2.length, c ≠ [] ∧
+      ∃ c ∈ listsUpTo qr.1.1 qr.1.2.length, c ≠ [] ∧
         scanDominoes qr.1.2 (some qr.2) c = some qr.2 ∧ fMinus c < fPlus c := by
   have hscan : Computable fun x : ((List (Domino α) × List α) × ℕ) × List (Domino α) =>
       scanDominoes x.1.1.2 (some x.1.2) x.2 :=
@@ -1012,18 +1013,18 @@ private theorem computablePred_periodicHalf [Primcodable α] [DecidableEq α]
     {fPlus fMinus : List (Domino α) → ℕ}
     (hfPlus : Computable fPlus) (hfMinus : Computable fMinus) :
     ComputablePred fun q : List (Domino α) × List α =>
-      (∃ ds ∈ q.1.listsUpTo q.2.length, ds ≠ [] ∧
+      (∃ ds ∈ listsUpTo q.1 q.2.length, ds ≠ [] ∧
         scanDominoes q.2 (some 0) ds = some 0 ∧ fMinus ds ≤ fPlus ds) ∨
       (∃ r < q.2.length,
-        (∃ p ∈ q.1.listsUpTo q.2.length, scanDominoes q.2 (some 0) p = some r) ∧
-        (∃ q' ∈ q.1.listsUpTo q.2.length, scanDominoes q.2 (some r) q' = some 0) ∧
-        (∃ c ∈ q.1.listsUpTo q.2.length, c ≠ [] ∧
+        (∃ p ∈ listsUpTo q.1 q.2.length, scanDominoes q.2 (some 0) p = some r) ∧
+        (∃ q' ∈ listsUpTo q.1 q.2.length, scanDominoes q.2 (some r) q' = some 0) ∧
+        (∃ c ∈ listsUpTo q.1 q.2.length, c ≠ [] ∧
           scanDominoes q.2 (some r) c = some r ∧ fMinus c < fPlus c)) := by
   have hinner : ComputablePred
       (Function.uncurry fun (q : List (Domino α) × List α) (r : ℕ) =>
-        (∃ p ∈ q.1.listsUpTo q.2.length, scanDominoes q.2 (some 0) p = some r) ∧
-        (∃ q' ∈ q.1.listsUpTo q.2.length, scanDominoes q.2 (some r) q' = some 0) ∧
-        (∃ c ∈ q.1.listsUpTo q.2.length, c ≠ [] ∧
+        (∃ p ∈ listsUpTo q.1 q.2.length, scanDominoes q.2 (some 0) p = some r) ∧
+        (∃ q' ∈ listsUpTo q.1 q.2.length, scanDominoes q.2 (some r) q' = some 0) ∧
+        (∃ c ∈ listsUpTo q.1 q.2.length, c ≠ [] ∧
           scanDominoes q.2 (some r) c = some r ∧ fMinus c < fPlus c)) :=
     (Cslib.ForMathlib.ComputablePred.and computablePred_periodicHalf_reach0
       (Cslib.ForMathlib.ComputablePred.and computablePred_periodicHalf_reachTo0

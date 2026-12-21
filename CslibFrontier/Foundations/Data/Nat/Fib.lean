@@ -21,15 +21,18 @@ share them.
 
 ## Main results
 
-* `Nat.fib_max_add_three_le`: the inductive step for sibling heights `n` and `m` that differ by at
-  most one, `Nat.fib (max n m + 3) ≤ Nat.fib (n + 2) + Nat.fib (m + 2)`.
-* `Nat.two_pow_half_succ_le_fib`: `2 ^ ((h + 1) / 2) ≤ Nat.fib (h + 2)`.
-* `Nat.le_two_mul_log_of_fib_le`: `Nat.fib (h + 2) ≤ n` implies `h ≤ 2 * Nat.log 2 n`.
+* `Cslib.ForMathlib.Nat.fib_max_add_three_le`: the inductive step for sibling heights `n` and `m`
+  that differ by at most one, `Nat.fib (max n m + 3) ≤ Nat.fib (n + 2) + Nat.fib (m + 2)`.
+* `Cslib.ForMathlib.Nat.two_pow_half_succ_le_fib`: `2 ^ ((h + 1) / 2) ≤ Nat.fib (h + 2)`.
+* `Cslib.ForMathlib.Nat.le_two_mul_log_of_fib_le`: `Nat.fib (h + 2) ≤ n` implies
+  `h ≤ 2 * Nat.log 2 n`.
 -/
 
 public section
 
-namespace Nat
+namespace Cslib.ForMathlib.Nat
+
+open _root_.Nat
 
 /-- The Fibonacci step for a node whose children have heights `n` and `m` differing by at most
 one: `Nat.fib (max n m + 3) ≤ Nat.fib (n + 2) + Nat.fib (m + 2)`. -/
@@ -56,4 +59,4 @@ theorem le_two_mul_log_of_fib_le {h n : ℕ} (hf : fib (h + 2) ≤ n) : h ≤ 2 
   have := le_log_of_pow_le (by decide) ((two_pow_half_succ_le_fib h).trans hf)
   omega
 
-end Nat
+end Cslib.ForMathlib.Nat

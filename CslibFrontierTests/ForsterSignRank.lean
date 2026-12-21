@@ -15,6 +15,7 @@ resulting sign-rank and unbounded-error lower bounds for the inner product on sm
 -/
 
 open Cslib Cslib.Communication Finset Matrix
+open Cslib.ForMathlib.Matrix (exists_isotropic_weights eventually_det_submatrix_add_smul_ne_zero)
 
 namespace ForsterTests
 

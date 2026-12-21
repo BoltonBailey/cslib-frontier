@@ -20,7 +20,7 @@ polynomial time is polynomial-time
 
 ## Main results
 
-* `Turing.MultiTapeTM.ComputableInPolyTime.listsUpTo`: `List.listsUpTo (l a) r` is
+* `Turing.MultiTapeTM.ComputableInPolyTime.listsUpTo`: `Cslib.ForMathlib.List.listsUpTo (l a) r` is
   polynomial-time in `a` for a fixed `r`.
 -/
 
@@ -33,11 +33,12 @@ variable {γ α : Type} {encIn : γ ↪ List Bool} {encA : α ↪ List Bool}
 /-- **Listing short lists is polynomial-time** for a fixed length bound `r`, over a list computed
 in polynomial time. -/
 theorem listsUpTo {l : γ → List α} (hl : ComputableInPolyTime l encIn (encList encA)) (r : ℕ) :
-    ComputableInPolyTime (fun a => (l a).listsUpTo r) encIn (encList (encList encA)) := by
+    ComputableInPolyTime (fun a => Cslib.ForMathlib.List.listsUpTo (l a) r)
+      encIn (encList (encList encA)) := by
   induction r with
   | zero => exact ComputableInPolyTime.const _
   | succ r ih =>
-    simp only [List.listsUpTo]
+    simp only [Cslib.ForMathlib.List.listsUpTo]
     refine ComputableInPolyTime.cons' (ComputableInPolyTime.const []) ?_
     refine ComputableInPolyTime.flatMapWithInput hl ?_
     have hp := ComputableInPolyTime.id' (encIn := encProd encIn encA)

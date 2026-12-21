@@ -28,25 +28,28 @@ This module completes the asymptotic estimates for the rank cutoff and off-band 
 [Alman and Williams][AlmanWilliams2017] over **every** field `K` (of arbitrary characteristic,
 including `ZMod 2`, `ZMod p`, `ℚ`, `ℝ`, and `ℂ`).
 
-**Scope note on the rank-drop exponent:** the explicit exponent `Matrix.almanWilliamsRankDrop ε`
-proved here scales as `Θ(ε⁴)` as `ε → 0⁺` (from `η = Θ(ε²)` and `δ = η / 4`, giving `δ² / log 2`),
-which is quantitatively weaker than the `Θ(ε² / log (1 / ε))` exponent in [AlmanWilliams2017],
-while remaining strictly positive for every `ε > 0` and sufficient to refute Valiant's
-`(δ N, N ^ (1 + ε))`-rigidity criterion [Valiant1977] [Lokam2009].
+**Scope note on the rank-drop exponent:** the explicit exponent
+`Cslib.ForMathlib.Matrix.almanWilliamsRankDrop ε` proved here scales as `Θ(ε⁴)` as `ε → 0⁺` (from
+`η = Θ(ε²)` and `δ = η / 4`, giving `δ² / log 2`), which is quantitatively weaker than the
+`Θ(ε² / log (1 / ε))` exponent in [AlmanWilliams2017], while remaining strictly positive for every
+`ε > 0` and sufficient to refute Valiant's `(δ N, N ^ (1 + ε))`-rigidity criterion [Valiant1977]
+[Lokam2009].
 
-* For every `ε > 0`, `Matrix.almanWilliamsRankDrop ε ∈ (0, 1)` (scaling as `Θ(ε⁴)`) satisfies:
-  for all sufficiently large `n`, there is a matrix `B : Matrix (Fin (2 ^ n)) (Fin (2 ^ n)) K` of
-  rank at most `(2 : ℝ) ^ ((1 - almanWilliamsRankDrop ε) * n)` differing from
-  `Matrix.sylvesterHadamard K n` in at most `(2 : ℝ) ^ (ε * n)` entries in **every** row
-  (`Matrix.eventually_exists_rank_le_sylvesterHadamard_row_edits_rpow`), and hence total rigidity at
-  most `(2 : ℝ) ^ ((1 + ε) * n)`
-  (`Matrix.eventually_rigidity_sylvesterHadamard_le_rpow`).
+* For every `ε > 0`, `Cslib.ForMathlib.Matrix.almanWilliamsRankDrop ε ∈ (0, 1)` (scaling as
+  `Θ(ε⁴)`) satisfies: for all sufficiently large `n`, there is a matrix
+  `B : Matrix (Fin (2 ^ n)) (Fin (2 ^ n)) K` of rank at most
+  `(2 : ℝ) ^ ((1 - almanWilliamsRankDrop ε) * n)` differing from `Matrix.sylvesterHadamard K n` in
+  at most `(2 : ℝ) ^ (ε * n)` entries in **every** row
+  (`Cslib.ForMathlib.Matrix.eventually_exists_rank_le_sylvesterHadamard_row_edits_rpow`), and hence
+  total rigidity at most `(2 : ℝ) ^ ((1 + ε) * n)`
+  (`Cslib.ForMathlib.Matrix.eventually_rigidity_sylvesterHadamard_le_rpow`).
 * Consequently, over **every** field `K`, `Matrix.sylvesterHadamard K n` fails Valiant's
   `(δ N, N ^ (1 + ε))`-rigidity property for all `δ > 0` and `ε > 0`
-  (`Matrix.eventually_rigidity_sylvesterHadamard_linear_rank_lt_rpow`), and specifically violates
-  the rigidity hypothesis `N * 2 ^ (log₂ N / k) < A.rigidity (N / e)` of Valiant's asymptotic
-  linear-circuit criterion (`Cslib.Circuits.Circuit.Computes.mul_log_log_lt_size`) for all positive
-  constants `k, e` (`Matrix.eventually_rigidity_sylvesterHadamard_div_lt`).
+  (`Cslib.ForMathlib.Matrix.eventually_rigidity_sylvesterHadamard_linear_rank_lt_rpow`), and
+  specifically violates the rigidity hypothesis `N * 2 ^ (log₂ N / k) < A.rigidity (N / e)` of
+  Valiant's asymptotic linear-circuit criterion
+  (`Cslib.Circuits.Circuit.Computes.mul_log_log_lt_size`) for all positive constants `k, e`
+  (`Cslib.ForMathlib.Matrix.eventually_rigidity_sylvesterHadamard_div_lt`).
 
 ## Proof overview
 
@@ -71,21 +74,24 @@ On the `2 ^ n × 2 ^ n` Walsh–Hadamard matrix indexed by subsets of `Fin n`:
 
 ## Main definitions
 
-* `Matrix.almanWilliamsRankDrop`: explicit positive rank-drop exponent in `(0, 1)` as a function
-  of `ε`.
+* `Cslib.ForMathlib.Matrix.almanWilliamsRankDrop`: explicit positive rank-drop exponent in `(0, 1)`
+  as a function of `ε`.
 
 ## Main results
 
-* `Matrix.exists_rank_le_sylvesterHadamard_row_edits_of_binEntropy_le`: finite-threshold parametric
-  per-row low-rank approximation for `Matrix.sylvesterHadamard` from any `binEntropy (4 * η)` bound.
-* `Matrix.eventually_exists_rank_le_sylvesterHadamard_row_edits_rpow`: qualitative per-row low-rank
-  approximation after [AlmanWilliams2017] over every field (with `Θ(ε⁴)` rank drop).
-* `Matrix.eventually_rigidity_sylvesterHadamard_le_rpow`: qualitative rigidity upper bound after
-  [AlmanWilliams2017] over every field (with `Θ(ε⁴)` rank drop).
-* `Matrix.eventually_rigidity_sylvesterHadamard_linear_rank_lt_rpow`: failure of `(δ N, N^(1+ε))`
-  rigidity for Sylvester–Hadamard matrices over every field.
-* `Matrix.eventually_rigidity_sylvesterHadamard_div_lt`: eventual refutation of the exact integer
-  rigidity hypothesis of Valiant's log-depth criterion for Sylvester–Hadamard matrices.
+* `Cslib.ForMathlib.Matrix.exists_rank_le_sylvesterHadamard_row_edits_of_binEntropy_le`:
+  finite-threshold parametric per-row low-rank approximation for `Matrix.sylvesterHadamard` from
+  any `binEntropy (4 * η)` bound.
+* `Cslib.ForMathlib.Matrix.eventually_exists_rank_le_sylvesterHadamard_row_edits_rpow`: qualitative
+  per-row low-rank approximation after [AlmanWilliams2017] over every field (with `Θ(ε⁴)` rank
+  drop).
+* `Cslib.ForMathlib.Matrix.eventually_rigidity_sylvesterHadamard_le_rpow`: qualitative rigidity
+  upper bound after [AlmanWilliams2017] over every field (with `Θ(ε⁴)` rank drop).
+* `Cslib.ForMathlib.Matrix.eventually_rigidity_sylvesterHadamard_linear_rank_lt_rpow`: failure of
+  `(δ N, N^(1+ε))` rigidity for Sylvester–Hadamard matrices over every field.
+* `Cslib.ForMathlib.Matrix.eventually_rigidity_sylvesterHadamard_div_lt`: eventual refutation of
+  the exact integer rigidity hypothesis of Valiant's log-depth criterion for Sylvester–Hadamard
+  matrices.
 
 ## References
 
@@ -96,9 +102,9 @@ On the `2 ^ n × 2 ^ n` Walsh–Hadamard matrix indexed by subsets of `Fin n`:
 
 public section
 
-namespace Matrix
+namespace Cslib.ForMathlib.Matrix
 
-open Filter Finset Real
+open Filter Finset _root_.Matrix Real
 
 private theorem sqrt_exp_one_le_two : Real.sqrt (exp 1) ≤ 2 := by
   have h1 : (1 / 2 : ℝ) ≤ exp (-1 / 2 : ℝ) := by linarith [add_one_le_exp (-1 / 2 : ℝ)]
@@ -403,4 +409,4 @@ theorem eventually_rigidity_sylvesterHadamard_div_lt
   exact_mod_cast (Nat.cast_le.mpr ((sylvesterHadamard K n).rigidity_antitone hdiv_ge)).trans_lt
     (hrig.trans_le hrhs)
 
-end Matrix
+end Cslib.ForMathlib.Matrix

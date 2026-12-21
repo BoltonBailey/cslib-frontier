@@ -36,6 +36,7 @@ reduction to a polynomially bounded input-dependent exponent is proved in
 
 namespace Cslib.Complexity
 
+open Cslib.ForMathlib.BooleanSubalgebra (ofComplInf symmDiff_mem)
 open scoped symmDiff
 
 variable {α : Type} {enc : α ↪ List Bool} {A B : Set α}
@@ -167,7 +168,7 @@ theorem inter_mem_AWPP (hA : A ∈ AWPP enc) (hB : B ∈ AWPP enc) : A ∩ B ∈
 
 /-- `AWPP` as a Boolean subalgebra of `Set α`. -/
 def AWPP.booleanSubalgebra (enc : α ↪ List Bool) : BooleanSubalgebra (Set α) :=
-  .ofComplInf (AWPP enc) (BPP_subset_AWPP (P_subset_BPP empty_mem_P)) (fun _ => compl_mem_AWPP)
+  ofComplInf (AWPP enc) (BPP_subset_AWPP (P_subset_BPP empty_mem_P)) (fun _ => compl_mem_AWPP)
     (fun _ _ => inter_mem_AWPP)
 
 @[simp]
@@ -187,6 +188,6 @@ theorem diff_mem_AWPP (hA : A ∈ AWPP enc) (hB : B ∈ AWPP enc) : A \ B ∈ AW
 /-- AWPP is closed under symmetric difference. -/
 theorem symmDiff_mem_AWPP (hA : A ∈ AWPP enc) (hB : B ∈ AWPP enc) :
     A ∆ B ∈ AWPP enc :=
-  (AWPP.booleanSubalgebra enc).symmDiff_mem hA hB
+  symmDiff_mem (AWPP.booleanSubalgebra enc) hA hB
 
 end Cslib.Complexity

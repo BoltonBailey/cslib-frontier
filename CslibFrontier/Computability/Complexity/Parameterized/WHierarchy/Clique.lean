@@ -112,7 +112,7 @@ end
 /-- **The clique size is bounded in the weight and the depth**: at most
 `(k + 1) ^ 2 ^ (d + 1) + 1`. -/
 theorem size_le (d n k : ℕ) : size d n k ≤ (k + 1) ^ 2 ^ (d + 1) + 1 := by
-  refine Nat.add_le_add_right ((List.length_listsUpTo_le ..).trans ?_) 1
+  refine Nat.add_le_add_right ((ForMathlib.List.length_listsUpTo_le ..).trans ?_) 1
   rw [List.length_range]
   gcongr
   exact Nat.min_le_right _ _

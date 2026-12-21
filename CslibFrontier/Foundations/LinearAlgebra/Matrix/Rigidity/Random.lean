@@ -30,51 +30,53 @@ counting proof for `m × n` and `n × n` matrices over any finite field `K` of s
 
 ## Proof
 
-1. **Counting low-rank matrices** (`Matrix.card_rank_le_mul_lt`). Every matrix `B` of rank at most
-   `r ≤ |n|` has its row space contained in an `r`-dimensional subspace of `K ^ n`. Double-counting
-   ordered `r`-frames (`card_linearIndependent`) shows that the number of `r`-dimensional subspaces
-   of `K ^ n` is `∏_{i < r} (q ^ |n| - q ^ i) / ∏_{i < r} (q ^ r - q ^ i)`, which is strictly less
-   than `4 q ^ (r (|n| - r))` because `∏_{k = 1}^r (1 - q ^ -k) > 1 / 4` for `q ≥ 2`. Each such
-   subspace contains `(q ^ r) ^ |m|` matrices, leaving fewer than
+1. **Counting low-rank matrices** (`Cslib.ForMathlib.Matrix.card_rank_le_mul_lt`). Every matrix `B`
+   of rank at most `r ≤ |n|` has its row space contained in an `r`-dimensional subspace of `K ^ n`.
+   Double-counting ordered `r`-frames (`card_linearIndependent`) shows that the number of
+   `r`-dimensional subspaces of `K ^ n` is
+   `∏_{i < r} (q ^ |n| - q ^ i) / ∏_{i < r} (q ^ r - q ^ i)`, which is strictly less than
+   `4 q ^ (r (|n| - r))` because `∏_{k = 1}^r (1 - q ^ -k) > 1 / 4` for `q ≥ 2`. Each such subspace
+   contains `(q ^ r) ^ |m|` matrices, leaving fewer than
    `4 q ^ (|m| |n| - (|m| - r) (|n| - r))` matrices of rank at most `r`.
-2. **Union bound over Hamming balls** (`Matrix.card_rigidity_lt_mul_le`). A matrix `A` with
-   `A.rigidity r < s` lies in the Hamming ball of radius `s - 1` around some matrix `B` of rank at
-   most `r`, and each ball has `∑_{j < s} C(|m| |n|, j) (q - 1) ^ j` matrices
+2. **Union bound over Hamming balls** (`Cslib.ForMathlib.Matrix.card_rigidity_lt_mul_le`). A matrix
+   `A` with `A.rigidity r < s` lies in the Hamming ball of radius `s - 1` around some matrix `B` of
+   rank at most `r`, and each ball has `∑_{j < s} C(|m| |n|, j) (q - 1) ^ j` matrices
    (`Cslib.Code.card_filter_hammingDist_le_eq_sum`).
 3. **Closed-form probability and existence bounds.** Bounding the ball volume by
    `(|m| |n| (q - 1) + 1) ^ (s - 1) ≤ q ^ ((⌊log_q (|m| |n|)⌋ + 2) (s - 1))` shows that whenever
    `(⌊log_q (|m| |n|)⌋ + 2) s + t ≤ (|m| - r) (|n| - r)`, more than a `1 - q ^ -t` fraction of all
-   `m × n` matrices have rigidity at least `s` (`Matrix.one_sub_inv_pow_lt_card_le_rigidity_div`).
-   Setting `t = 0` gives existence (`Matrix.exists_div_log_le_rigidity`), and setting
+   `m × n` matrices have rigidity at least `s`
+   (`Cslib.ForMathlib.Matrix.one_sub_inv_pow_lt_card_le_rigidity_div`). Setting `t = 0` gives
+   existence (`Cslib.ForMathlib.Matrix.exists_div_log_le_rigidity`), and setting
    `t = ⌊(|n| - r) ^ 2 / 2⌋` on square matrices gives rigidity at least
    `(|n| - r) ^ 2 / (4 ⌊log_q |n|⌋ + 6)` for a `> 1 - q ^ -⌊(|n| - r) ^ 2 / 2⌋` fraction of
-   matrices (`Matrix.one_sub_inv_pow_lt_card_sq_div_log_le_rigidity`); this fraction tends to `1`
-   whenever `|n| - r → ∞`, the integer floor is positive once
+   matrices (`Cslib.ForMathlib.Matrix.one_sub_inv_pow_lt_card_sq_div_log_le_rigidity`); this
+   fraction tends to `1` whenever `|n| - r → ∞`, the integer floor is positive once
    `4 ⌊log_q |n|⌋ + 6 ≤ (|n| - r) ^ 2`, and for a fixed finite field `K` and `r ≤ (1 - ε) |n|`
    (fixed `ε > 0`) it has order `Ω((|n| - r) ^ 2 / log |n|)`. For fixed dimensions and large fields
    (`|K| > 4 · 2 ^ (|m| |n|)`), almost all matrices attain the exact upper bound
-   `(|m| - r) (|n| - r)` (`Matrix.one_sub_lt_card_rigidity_eq_mul_sub_div`, original to this
-   library).
+   `(|m| - r) (|n| - r)` (`Cslib.ForMathlib.Matrix.one_sub_lt_card_rigidity_eq_mul_sub_div`,
+   original to this library).
 
 ## Main results
 
-* `Matrix.card_matrix_le_four_mul_card_GL`: at least a quarter of square matrices over any finite
-  field are invertible.
-* `Matrix.card_rank_le_mul_lt`: counting step showing fewer than
+* `Cslib.ForMathlib.Matrix.card_matrix_le_four_mul_card_GL`: at least a quarter of square matrices
+  over any finite field are invertible.
+* `Cslib.ForMathlib.Matrix.card_rank_le_mul_lt`: counting step showing fewer than
   `4 q ^ (|m| |n| - (|m| - r) (|n| - r))` of the `m × n` matrices over `K` have rank at most `r`.
-* `Matrix.card_rigidity_lt_mul_le`: Hamming-ball union-bound step on the number of `m × n` matrices
-  with `A.rigidity r < s`.
-* `Matrix.one_sub_inv_pow_lt_card_le_rigidity_div`: rectangular tail-bound step on the rigidity of a
-  uniformly random `m × n` matrix over `K`.
-* `Matrix.one_sub_inv_pow_lt_card_sq_div_log_le_rigidity`: random `n × n` matrices over `K` have
-  rigidity at least `(|n| - r) ^ 2 / (4 ⌊log_q |n|⌋ + 6)` with probability
+* `Cslib.ForMathlib.Matrix.card_rigidity_lt_mul_le`: Hamming-ball union-bound step on the number of
+  `m × n` matrices with `A.rigidity r < s`.
+* `Cslib.ForMathlib.Matrix.one_sub_inv_pow_lt_card_le_rigidity_div`: rectangular tail-bound step on
+  the rigidity of a uniformly random `m × n` matrix over `K`.
+* `Cslib.ForMathlib.Matrix.one_sub_inv_pow_lt_card_sq_div_log_le_rigidity`: random `n × n` matrices
+  over `K` have rigidity at least `(|n| - r) ^ 2 / (4 ⌊log_q |n|⌋ + 6)` with probability
   `> 1 - q ^ -⌊(|n| - r) ^ 2 / 2⌋`, giving order `Ω((|n| - r) ^ 2 / log |n|)` for fixed `K` and
   `r ≤ (1 - ε) |n|` (`ε > 0`) ([Valiant1977]; [Lokam2009], §2.1, pp. 11–12).
-* `Matrix.exists_div_log_le_rigidity`: existence corollary showing some `m × n` matrix over `K` has
-  rigidity at least `(|m| - r) (|n| - r) / (⌊log_q (|m| |n|)⌋ + 2)`.
-* `Matrix.one_sub_lt_card_rigidity_eq_mul_sub_div`: over large finite fields (original to this
-  library), more than a `1 - 4 · 2 ^ (|m| |n|) / |K|` fraction of `m × n` matrices attain the exact
-  maximum rigidity `(|m| - r) (|n| - r)`.
+* `Cslib.ForMathlib.Matrix.exists_div_log_le_rigidity`: existence corollary showing some `m × n`
+  matrix over `K` has rigidity at least `(|m| - r) (|n| - r) / (⌊log_q (|m| |n|)⌋ + 2)`.
+* `Cslib.ForMathlib.Matrix.one_sub_lt_card_rigidity_eq_mul_sub_div`: over large finite fields
+  (original to this library), more than a `1 - 4 · 2 ^ (|m| |n|) / |K|` fraction of `m × n` matrices
+  attain the exact maximum rigidity `(|m| - r) (|n| - r)`.
 
 ## References
 
@@ -86,7 +88,9 @@ public section
 
 open Finset Module
 
-namespace Matrix
+namespace Cslib.ForMathlib.Matrix
+
+open _root_.Matrix
 
 section Helpers
 
@@ -301,8 +305,9 @@ private theorem card_rigidity_lt_mul_lt_of_pos {r s : ℕ} (hs : 1 ≤ s) :
 
 /-- Hamming-ball union-bound step for finite-field random-matrix rigidity (after [Lokam2009], §2.1,
 pp. 11–12): a matrix of rigidity less than `s` at target rank `r` lies within Hamming distance
-`s - 1` of some matrix of rank at most `r`, so combining `Matrix.card_rank_le_mul_lt` with the
-volume of a Hamming ball bounds the number of such matrices. -/
+`s - 1` of some matrix of rank at most `r`, so combining
+`Cslib.ForMathlib.Matrix.card_rank_le_mul_lt` with the volume of a Hamming ball bounds the number
+of such matrices. -/
 theorem card_rigidity_lt_mul_le (r s : ℕ) :
     #{A : Matrix m n K | A.rigidity r < s} *
         Fintype.card K ^ ((Fintype.card m - r) * (Fintype.card n - r)) ≤
@@ -328,8 +333,9 @@ private theorem card_rigidity_lt_mul_pow_lt_of_ball_le {r s t c : ℕ} (hs : 1 �
   exact (card_rigidity_lt_mul_lt_of_pos hs).trans_le <|
     (Nat.mul_le_mul_right _ hball).trans_eq (by ring)
 
-/-- Rectangular tail-bound step for `Matrix.one_sub_inv_pow_lt_card_sq_div_log_le_rigidity` (after
-[Lokam2009], §2.1, pp. 11–12): over a finite field `K` of size `q`, whenever
+/-- Rectangular tail-bound step for
+`Cslib.ForMathlib.Matrix.one_sub_inv_pow_lt_card_sq_div_log_le_rigidity` (after [Lokam2009], §2.1,
+pp. 11–12): over a finite field `K` of size `q`, whenever
 `(⌊log_q (|m| |n|)⌋ + 2) s + t ≤ (|m| - r) (|n| - r)`, strictly more than a `1 - q ^ -t` fraction
 of all `m × n` matrices have rigidity at least `s` at target rank `r`. -/
 theorem one_sub_inv_pow_lt_card_le_rigidity_div {r s t : ℕ}
@@ -445,4 +451,4 @@ theorem exists_div_log_le_rigidity (r : ℕ) :
   obtain ⟨A, hA⟩ := hpos
   exact ⟨A, (mem_filter.mp hA).2⟩
 
-end Matrix
+end Cslib.ForMathlib.Matrix

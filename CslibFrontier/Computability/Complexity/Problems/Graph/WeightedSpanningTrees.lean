@@ -46,6 +46,7 @@ public section
 namespace Cslib.Complexity
 
 open Turing MultiTapeTM
+open Cslib.ForMathlib.SimpleGraph (weightedAdjMatrix weightedAdjMatrix_apply)
 
 /-- An integer-weighted edge between `u` and `v` of weight `weight`. -/
 structure WeightedEdge where
@@ -145,12 +146,12 @@ private theorem pairWeight_eq_zero_of_not_adj {WG : WeightedGraph}
 open Classical in
 private lemma weightedLaplacianEntry_eq {WG : WeightedGraph} (u v : {v // v ∈ WG.vertices}) :
     WG.weightedLaplacianEntry u.val v.val =
-      ((WG.toGraph.induced.weightedAdjMatrix fun e => WG.symWeight (e.map Subtype.val)).laplacian
+      ((weightedAdjMatrix WG.toGraph.induced fun e => WG.symWeight (e.map Subtype.val)).laplacian
         u v) := by
   rw [Matrix.laplacian_apply]
   by_cases huv : u = v
   · subst huv
-    simp only [weightedLaplacianEntry, ↓reduceIte, SimpleGraph.weightedAdjMatrix_apply,
+    simp only [weightedLaplacianEntry, ↓reduceIte, weightedAdjMatrix_apply,
       SimpleGraph.irrefl, sub_zero]
     rw [← Equiv.sum_comp WG.toGraph.vertexEquiv
         (fun x => if WG.toGraph.induced.Adj u x then WG.symWeight (Sym2.map Subtype.val s(u, x))
@@ -163,7 +164,7 @@ private lemma weightedLaplacianEntry_eq {WG : WeightedGraph} (u v : {v // v ∈ 
     · simp [symWeight_mk]
     · exact pairWeight_eq_zero_of_not_adj hadj
   · have hne : u.val ≠ v.val := fun h => huv (Subtype.ext h)
-    simp only [weightedLaplacianEntry, hne, ↓reduceIte, huv, SimpleGraph.weightedAdjMatrix_apply,
+    simp only [weightedLaplacianEntry, hne, ↓reduceIte, huv, weightedAdjMatrix_apply,
       zero_sub]
     split_ifs with hadj
     · simp [symWeight_mk]
@@ -188,7 +189,7 @@ theorem weightedSpanningTreeCount_eq_finsum (WG : WeightedGraph) :
       Bool.false_eq_true, ↓reduceIte]
     have hdet := detRows_filter_ne_equiv_eq WG.toGraph.nodup_distinctVertices
       (Equiv.subtypeEquivRight fun _ => Graph.mem_distinctVertices) hr
-      (WG.toGraph.induced.weightedAdjMatrix fun e => WG.symWeight (e.map Subtype.val)).laplacian
+      (weightedAdjMatrix WG.toGraph.induced fun e => WG.symWeight (e.map Subtype.val)).laplacian
       WG.weightedLaplacianEntry
       fun u v _ _ => weightedLaplacianEntry_eq ⟨u.val, Graph.mem_distinctVertices.1 u.property⟩
         ⟨v.val, Graph.mem_distinctVertices.1 v.property⟩

@@ -102,6 +102,7 @@ namespace Cslib.Crypto.Protocols.BurmesterDesmedt
 open Cslib.Crypto
 open Cslib.Probability
 open Turing.MultiTapeTM
+open Cslib.ForMathlib.ZMod (add_one_ne_self sub_one_ne_self add_one_ne_sub_one)
 open scoped NNReal
 
 section AlgebraicAndPMFHelpers
@@ -356,7 +357,7 @@ private def bdRealUpdateEquiv {m q : ℕ} (hm : 2 ≤ m) (k0 : ZMod m) :
     Function.update (Function.update p.1 k0 p.2.1) (k0 + 1) p.2.2)
   left_inv := by
     rintro ⟨⟨α, β⟩, r⟩
-    have hne : k0 + 1 ≠ k0 := ZMod.add_one_ne_self hm k0
+    have hne : k0 + 1 ≠ k0 := add_one_ne_self hm k0
     refine Prod.ext (Prod.ext (by simp [hne.symm]) (by simp)) (funext fun i => ?_)
     by_cases h1 : i = k0 + 1
     · simp [h1]
@@ -365,7 +366,7 @@ private def bdRealUpdateEquiv {m q : ℕ} (hm : 2 ≤ m) (k0 : ZMod m) :
       · simp [h1, h0]
   right_inv := by
     rintro ⟨r, ⟨α, β⟩⟩
-    have hne : k0 + 1 ≠ k0 := ZMod.add_one_ne_self hm k0
+    have hne : k0 + 1 ≠ k0 := add_one_ne_self hm k0
     refine Prod.ext (funext fun i => ?_) (Prod.ext (by simp [hne.symm]) (by simp))
     by_cases h1 : i = k0 + 1
     · simp [h1]
@@ -391,7 +392,7 @@ private theorem bdEmbedZ_eq (F : PrimeOrderGroupFamily) {m : ℕ} (hm : 2 ≤ m)
     bdEmbedZ F m d k (α • F.generator d) (β • F.generator d) r i =
       Function.update (Function.update r (k : ZMod m) α) ((k : ZMod m) + 1) β i •
         F.generator d := by
-  have hne := ZMod.add_one_ne_self hm (k : ZMod m)
+  have hne := add_one_ne_self hm (k : ZMod m)
   dsimp only [bdEmbedZ]
   split_ifs <;> simp_all [Function.update_of_ne, hne.symm]
 
@@ -403,12 +404,12 @@ private theorem bdEmbedTerm_real_eq (F : PrimeOrderGroupFamily) {m : ℕ} (hm : 
   dsimp only [bdEmbedTerm, bdHybridScalar]
   set k0 : ZMod m := (k : ZMod m)
   have hm2 : 2 ≤ m := by omega
-  have hne0 : k0 + 1 ≠ k0 := ZMod.add_one_ne_self hm2 k0
-  have hne1 : k0 - 1 ≠ k0 := ZMod.sub_one_ne_self hm2 k0
-  have hne2 : k0 + 1 ≠ k0 - 1 := ZMod.add_one_ne_sub_one hm k0
+  have hne0 : k0 + 1 ≠ k0 := add_one_ne_self hm2 k0
+  have hne1 : k0 - 1 ≠ k0 := sub_one_ne_self hm2 k0
+  have hne2 : k0 + 1 ≠ k0 - 1 := add_one_ne_sub_one hm k0
   have h2ne0 : k0 + 2 ≠ k0 := fun h => hne2 (by rw [show k0 + 1 = (k0 + 2) - 1 by ring, h])
   have h2ne1 : k0 + 2 ≠ k0 + 1 := by
-    simpa [add_assoc, one_add_one_eq_two] using ZMod.add_one_ne_self hm2 (k0 + 1)
+    simpa [add_assoc, one_add_one_eq_two] using add_one_ne_self hm2 (k0 + 1)
   split_ifs with hlt h0 h1 h2
   · rfl
   · subst h0

@@ -44,6 +44,7 @@ public section
 namespace Cslib.PCP
 
 open Probability Turing.MultiTapeTM
+open Cslib.ForMathlib.List (filterMap_eq_map_filter)
 
 /-- Enumerate terminal evaluation-point words by taking every binary combination of the
 first six vectors. The dimension-six cap is the stopping rule for a Reed–Solomon leaf. -/
@@ -226,7 +227,7 @@ theorem computableInPolyTime_ofSourceRows {γ : Type} {input : γ ↪ List Bool}
     ComputableInPolyTime (fun x => ofSourceRows (width x) (rows x)) input enc := by
   let request := encProd encBool encBits
   have _ : ComputableInPolyTime (fun x => sourceRequests (rows x)) input (encList request) := by
-    simp only [sourceRequests, List.filterMap_eq_map_filter _ _ (false, [])]
+    simp only [sourceRequests, filterMap_eq_map_filter _ _ (false, [])]
     exact ComputableInPolyTime.eraseDupsByWithInput (by polytime) (by polytime)
   have _ : ComputableInPolyTime
       (fun x : (γ × ReedSolomonLeafSourceRow) × (Bool × List Bool) =>

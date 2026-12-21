@@ -60,6 +60,9 @@ open scoped Nat
 
 namespace Matrix
 
+open Cslib.ForMathlib.Matrix (nonnegForm_solution abs_nonnegForm_le nonnegForm_map
+  nonnegForm_mulVec)
+
 variable {m n K : Type*} [Fintype m] [Fintype n]
   [Field K] [LinearOrder K] [IsStrictOrderedRing K]
 

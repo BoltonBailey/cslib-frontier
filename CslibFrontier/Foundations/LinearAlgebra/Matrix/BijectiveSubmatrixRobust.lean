@@ -14,8 +14,9 @@ import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity.Random
 # Invertible submatrix-robust matrices
 
 The restriction of a uniform square matrix over a finite field `K` to any fixed block is uniform.
-Combining the finite-field rank tail `Matrix.card_rank_le_mul_lt` with the `1 / 4` density lower
-bound on invertible matrices `Matrix.card_matrix_le_four_mul_card_GL`, a union bound over all pairs
+Combining the finite-field rank tail `Cslib.ForMathlib.Matrix.card_rank_le_mul_lt` with the `1 / 4`
+density lower bound on invertible matrices
+`Cslib.ForMathlib.Matrix.card_matrix_le_four_mul_card_GL`, a union bound over all pairs
 of row and column sets yields an invertible matrix whose every square block has deficiency at most
 `t` whenever `16 * 2 ^ (2 * |ι|) ≤ |K| ^ ((t + 1) ^ 2)`.
 

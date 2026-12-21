@@ -38,6 +38,8 @@ Boolean closure of `BooleanHierarchy` [Cai et al.][CaiEtAl1988].
 
 namespace Cslib.Complexity
 
+open Cslib.ForMathlib.BooleanSubalgebra (ofComplInf symmDiff_mem)
+
 variable {α : Type*} {C : Set (Set α)}
 
 /-- Pasting a hierarchy set into a base-class region can be implemented by nested differences. -/
@@ -143,7 +145,7 @@ theorem inter_mem_BooleanHierarchy (hA : A ∈ BooleanHierarchy enc)
 
 /-- `BooleanHierarchy` as a Boolean subalgebra of `Set α`. -/
 def BooleanHierarchy.booleanSubalgebra (enc : α ↪ List Bool) : BooleanSubalgebra (Set α) :=
-  .ofComplInf (BooleanHierarchy enc) (NP_subset_BooleanHierarchy empty_mem_NP)
+  ofComplInf (BooleanHierarchy enc) (NP_subset_BooleanHierarchy empty_mem_NP)
     (fun _ => compl_mem_BooleanHierarchy) (fun _ _ => inter_mem_BooleanHierarchy)
 
 @[simp]
@@ -167,6 +169,6 @@ theorem union_mem_BooleanHierarchy (hA : A ∈ BooleanHierarchy enc)
 /-- The Boolean hierarchy is closed under symmetric difference. -/
 theorem symmDiff_mem_BooleanHierarchy (hA : A ∈ BooleanHierarchy enc)
     (hB : B ∈ BooleanHierarchy enc) : symmDiff A B ∈ BooleanHierarchy enc :=
-  (BooleanHierarchy.booleanSubalgebra enc).symmDiff_mem hA hB
+  symmDiff_mem (BooleanHierarchy.booleanSubalgebra enc) hA hB
 
 end Cslib.Complexity

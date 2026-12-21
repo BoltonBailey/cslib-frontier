@@ -43,6 +43,7 @@ public section
 namespace Cslib.Complexity
 
 open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeMachine
+open Cslib.ForMathlib.List (sum_map_filterMap)
 
 /-- The sequence of `(query, answer)` pairs asked during a saved-coin execution of a `Unit`-oracle
 `MultiTapePTM` from configuration `cfg` against one-bit oracle `g`.
@@ -365,7 +366,7 @@ private theorem sum_oracleQueryLog_replicate_false {k : ℕ} {State : Type}
           f (machine.pendingRequest (machine.replayPrefix input
             (machine.oracleReplies g fuel input) i))
         else 0).sum := by
-  rw [oracleQueryLog_replicate_false, List.sum_map_filterMap]
+  rw [oracleQueryLog_replicate_false, sum_map_filterMap]
   refine congrArg List.sum (List.map_congr_left fun i _ => ?_)
   dsimp only
   split_ifs <;> rfl

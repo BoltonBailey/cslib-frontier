@@ -38,8 +38,8 @@ and binary-halving hierarchy arithmetic [HolmDeLichtenbergThorup2001] [CLRS2009]
 ## Implementation notes
 
 `NodeTree.ht_le_two_log_add_five` derives `Nat.fib (t.ht + 2) ≤ t.size + 1` by structural
-induction on balanced trees using `Nat.fib_max_add_three_le`, then applies
-`Nat.le_two_mul_log_of_fib_le` from `CslibFrontier.Foundations.Data.Nat.Fib`.
+induction on balanced trees using `Cslib.ForMathlib.Nat.fib_max_add_three_le`, then applies
+`Cslib.ForMathlib.Nat.le_two_mul_log_of_fib_le` from `CslibFrontier.Foundations.Data.Nat.Fib`.
 
 ## References
 
@@ -53,6 +53,8 @@ induction on balanced trees using `Nat.fib_max_add_three_le`, then applies
 public section
 
 namespace Cslib.DataStructure.DynamicGraph.HolmConnectivity
+
+open Cslib.ForMathlib.Nat (fib_max_add_three_le le_two_mul_log_of_fib_le)
 
 /-- Pure binary tree of 1-based Euler-tour node IDs modeling one AVL tree at a fixed level. -/
 inductive NodeTree where
@@ -123,7 +125,7 @@ private theorem NodeTree.fib_le_size_add_one :
   | .node _ l r, ⟨hlb, hrb, hlr, hrl⟩ => by
     have hl := l.fib_le_size_add_one hlb
     have hr := r.fib_le_size_add_one hrb
-    have hstep := Nat.fib_max_add_three_le hlr hrl
+    have hstep := fib_max_add_three_le hlr hrl
     simp only [NodeTree.size]
     change Nat.fib (max l.ht r.ht + 3) ≤ _
     omega
@@ -134,7 +136,7 @@ theorem NodeTree.ht_le_two_log_add_five {n : ℕ} {t : NodeTree}
     (hb : t.Balanced) (hsz : t.size ≤ 3 * n) :
     t.ht ≤ 2 * Nat.log 2 n + 5 := by
   have hfib : Nat.fib (t.ht + 2) ≤ 3 * n + 1 := (t.fib_le_size_add_one hb).trans (by omega)
-  have hlog : t.ht ≤ 2 * Nat.log 2 (3 * n + 1) := Nat.le_two_mul_log_of_fib_le hfib
+  have hlog : t.ht ≤ 2 * Nat.log 2 (3 * n + 1) := le_two_mul_log_of_fib_le hfib
   cases n with
   | zero =>
     have h1 : Nat.log 2 (3 * 0 + 1) = 0 := by decide

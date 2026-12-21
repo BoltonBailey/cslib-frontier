@@ -27,7 +27,7 @@ Word-RAM Fibonacci heap [Fredman and Tarjan][FredmanTarjan1987]
    node removal, and disjoint-support framing without modular index arithmetic.
 2. **Pure-`ℕ` Fibonacci rank sum:** Proves the sum identity
    `1 + ∑_{i < k} fib ((i - 1) + 2) = fib (k + 2)`. The logarithmic degree bound then follows from
-   the shared `Nat.le_two_mul_log_of_fib_le`.
+   the shared `Cslib.ForMathlib.Nat.le_two_mul_log_of_fib_le`.
 
 ## Main definitions
 

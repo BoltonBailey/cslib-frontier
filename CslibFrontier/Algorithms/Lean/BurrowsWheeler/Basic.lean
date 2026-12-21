@@ -80,7 +80,7 @@ namespace Cslib.Algorithms.Lean.BurrowsWheeler
 
 open List
 open Cslib.ForMathlib.List (append_lt_append_of_lt_of_length_eq cons_le_cons_iff'
-  getElem?_filter_countP_take)
+  getElem?_filter_countP_take getElem?_filterMap_of_forall_isSome take_filterMap_of_forall_isSome)
 
 variable {α : Type*}
 
@@ -105,7 +105,7 @@ private theorem filterMap_head?_cyclicPermutations (w : List α) :
   · simp
   apply List.ext_getElem?
   intro i
-  rw [List.getElem?_filterMap_of_forall_isSome fun u hu => Option.isSome_iff_ne_none.mpr <|
+  rw [getElem?_filterMap_of_forall_isSome fun u hu => Option.isSome_iff_ne_none.mpr <|
     mt List.head?_eq_none_iff.mp (by
       rwa [← Ne, ← List.length_pos_iff, List.length_mem_cyclicPermutations w hu,
         List.length_pos_iff])]
@@ -252,14 +252,14 @@ theorem getElem?_bwtLast (w : List α) (r : ℕ) :
     (bwtLast w)[r]? = (bwtMatrix w)[r]?.bind List.getLast? := by
   rcases eq_or_ne w [] with rfl | hw
   · cases r <;> simp
-  · exact List.getElem?_filterMap_of_forall_isSome (fun _ => isSome_getLast?_of_mem hw) r
+  · exact getElem?_filterMap_of_forall_isSome (fun _ => isSome_getLast?_of_mem hw) r
 
 /-- Entry `r` of the first column is the first symbol of row `r`. -/
 theorem getElem?_bwtFirst (w : List α) (r : ℕ) :
     (bwtFirst w)[r]? = (bwtMatrix w)[r]?.bind List.head? := by
   rcases eq_or_ne w [] with rfl | hw
   · cases r <;> simp
-  · exact List.getElem?_filterMap_of_forall_isSome (fun _ => isSome_head?_of_mem hw) r
+  · exact getElem?_filterMap_of_forall_isSome (fun _ => isSome_head?_of_mem hw) r
 
 @[simp] theorem length_bwtLast (w : List α) : (bwtLast w).length = w.length := by
   rcases eq_or_ne w [] with rfl | hw
@@ -302,7 +302,7 @@ private theorem exists_lfMap (w : List α) {r : ℕ} (hr : r < (bwtMatrix w).len
   obtain ⟨c, hc⟩ := Option.isSome_iff_exists.mp (hsome _ (List.getElem_mem hr))
   have hLr : (bwtLast w)[r]? = some c := by simp [getElem?_bwtLast, hr, hc]
   have hcount : ((bwtLast w).take r).count c = (M.take r).countP (·.getLast? = some c) := by
-    rw [bwtLast, List.take_filterMap_of_forall_isSome hsome, List.count_eq_countP,
+    rw [bwtLast, take_filterMap_of_forall_isSome hsome, List.count_eq_countP,
       List.countP_filterMap]
     exact List.countP_congr fun u _ => by cases u.getLast? <;> simp
   have hless : (bwtLast w).countP (· < c) = M.countP (fun u => headKey u < c) := by

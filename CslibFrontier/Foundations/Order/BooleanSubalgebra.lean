@@ -17,24 +17,27 @@ public import Mathlib.Order.BooleanSubalgebra
 
 A subset `s : Set α` of a Boolean algebra containing `⊥` and closed under complement (`ᶜ`) and
 meet (`⊓`) is also closed under join (`⊔`) by De Morgan's law (`x ⊔ y = (xᶜ ⊓ yᶜ)ᶜ`), and
-therefore forms a `BooleanSubalgebra α` (`BooleanSubalgebra.ofComplInf`). Every
-`BooleanSubalgebra` is also closed under symmetric difference (`BooleanSubalgebra.symmDiff_mem`).
+therefore forms a `BooleanSubalgebra α` (`Cslib.ForMathlib.BooleanSubalgebra.ofComplInf`). Every
+`BooleanSubalgebra` is also closed under symmetric difference
+(`Cslib.ForMathlib.BooleanSubalgebra.symmDiff_mem`).
 
 ## Main definitions
 
-* `BooleanSubalgebra.ofComplInf`: construct a `BooleanSubalgebra` from `⊥`, complement, and meet
-  closure.
+* `Cslib.ForMathlib.BooleanSubalgebra.ofComplInf`: construct a `BooleanSubalgebra` from `⊥`,
+  complement, and meet closure.
 
 ## Main results
 
-* `BooleanSubalgebra.coe_ofComplInf`, `BooleanSubalgebra.mem_ofComplInf`: `@[simp]` carrier and
-  membership lemmas for `BooleanSubalgebra.ofComplInf`.
-* `BooleanSubalgebra.symmDiff_mem`: closure of any `BooleanSubalgebra` under symmetric difference.
+* `Cslib.ForMathlib.BooleanSubalgebra.coe_ofComplInf`,
+  `Cslib.ForMathlib.BooleanSubalgebra.mem_ofComplInf`: `@[simp]` carrier and membership lemmas for
+  `Cslib.ForMathlib.BooleanSubalgebra.ofComplInf`.
+* `Cslib.ForMathlib.BooleanSubalgebra.symmDiff_mem`: closure of any `BooleanSubalgebra` under
+  symmetric difference.
 -/
 
 @[expose] public section
 
-namespace BooleanSubalgebra
+namespace Cslib.ForMathlib.BooleanSubalgebra
 
 /-- Construct a `BooleanSubalgebra` from closure under `⊥`, complement, and meet (`⊓`), deriving
 join (`⊔`) closure by De Morgan's law (`x ⊔ y = (xᶜ ⊓ yᶜ)ᶜ`). -/
@@ -69,4 +72,4 @@ theorem symmDiff_mem {α : Type*} [BooleanAlgebra α] (S : BooleanSubalgebra α)
   rw [symmDiff_def]
   exact S.sup_mem (S.sdiff_mem hx hy) (S.sdiff_mem hy hx)
 
-end BooleanSubalgebra
+end Cslib.ForMathlib.BooleanSubalgebra

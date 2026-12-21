@@ -16,14 +16,16 @@ import Mathlib.Tactic.Abel
 /-!
 # Nonnegative equality form of a linear inequality system
 
-`Matrix.nonnegForm A = [A, -A, I]` replaces unrestricted variables by positive and negative
-parts and inequalities by equalities with nonnegative slack variables. The transformation
+`Cslib.ForMathlib.Matrix.nonnegForm A = [A, -A, I]` replaces unrestricted variables by positive and
+negative parts and inequalities by equalities with nonnegative slack variables. The transformation
 works over ordered rings, including the integers, without division.
 -/
 
 public section
 
-namespace Matrix
+namespace Cslib.ForMathlib.Matrix
+
+open _root_.Matrix
 
 variable {m n R : Type*} [Fintype m] [Fintype n] [DecidableEq m] [Ring R]
 
@@ -90,4 +92,4 @@ theorem nonnegForm_solution {A : Matrix m n R} {b : m → R} {x : n → R}
     change (A *ᵥ x) i + (b i - (A *ᵥ x) i) = b i
     abel
 
-end Matrix
+end Cslib.ForMathlib.Matrix

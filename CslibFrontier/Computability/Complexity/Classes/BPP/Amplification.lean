@@ -226,6 +226,7 @@ theorem mem_BPP_iff_forall_decidesWithErrorExponent {A : Set α} :
 
 /-! ### Boolean closure of `BPP` -/
 
+open Cslib.ForMathlib.BooleanSubalgebra (ofComplInf symmDiff_mem)
 open scoped symmDiff
 
 /-- **`BPP` is closed under intersection**: reduce the error of both deciders to
@@ -266,7 +267,7 @@ theorem inter_mem_BPP {A B : Set α} (hA : A ∈ BPP enc) (hB : B ∈ BPP enc) :
 
 /-- `BPP` as a Boolean subalgebra of `Set α`. -/
 def BPP.booleanSubalgebra (enc : α ↪ List Bool) : BooleanSubalgebra (Set α) :=
-  .ofComplInf (BPP enc) (P_subset_BPP empty_mem_P) (fun _ => compl_mem_BPP)
+  ofComplInf (BPP enc) (P_subset_BPP empty_mem_P) (fun _ => compl_mem_BPP)
     (fun _ _ => inter_mem_BPP)
 
 @[simp]
@@ -286,6 +287,6 @@ theorem diff_mem_BPP {A B : Set α} (hA : A ∈ BPP enc) (hB : B ∈ BPP enc) : 
 
 /-- `BPP` is closed under symmetric difference. -/
 theorem symmDiff_mem_BPP {A B : Set α} (hA : A ∈ BPP enc) (hB : B ∈ BPP enc) : A ∆ B ∈ BPP enc :=
-  (BPP.booleanSubalgebra enc).symmDiff_mem hA hB
+  symmDiff_mem (BPP.booleanSubalgebra enc) hA hB
 
 end Cslib.Complexity

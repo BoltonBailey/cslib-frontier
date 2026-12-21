@@ -17,10 +17,10 @@ import Mathlib.Algebra.BigOperators.Group.Finset.Powerset
 Correct the exceptional rows and columns of the interpolation matrix. All surviving
 disagreements lie on the counted central off-band pairs. Reindex by bit supports to
 obtain total and per-row budgets for the native Sylvester matrix over any field.
-`Matrix.rigidity_sylvesterHadamard_le` bounds total edits by an explicit binomial sum.
-Given a bound on the sum for each central row weight,
-`Matrix.exists_rank_le_sylvesterHadamard_row_edits_le_of_row_sum_le` produces a common
-low-rank witness meeting the edit budget in every row. To deduce Theorem 1.1 one still
+`Cslib.ForMathlib.Matrix.rigidity_sylvesterHadamard_le` bounds total edits by an explicit binomial
+sum. Given a bound on the sum for each central row weight,
+`Cslib.ForMathlib.Matrix.exists_rank_le_sylvesterHadamard_row_edits_le_of_row_sum_le` produces a
+common low-rank witness meeting the edit budget in every row. To deduce Theorem 1.1 one still
 needs asymptotic estimates for the rank cutoff and the off-band tails.
 
 See [Alman and Williams, §3][AlmanWilliams2017].
@@ -165,7 +165,7 @@ private theorem exists_sylvester_reindex (K : Type*) [Field K] (n : ℕ) :
 /-- Finite step toward [Alman and Williams, Theorem 1.1][AlmanWilliams2017].
 At the displayed rank cutoff, the number of central off-band pairs bounds the rigidity
 of the native Sylvester matrix over any field. -/
-theorem _root_.Matrix.rigidity_sylvesterHadamard_le (K : Type*) [Field K] (n lo hi k t : ℕ) :
+theorem ForMathlib.Matrix.rigidity_sylvesterHadamard_le (K : Type*) [Field K] (n lo hi k t : ℕ) :
     let H := Matrix.sylvesterHadamard K n
     let bad := ∑ a ∈ Finset.range (n + 1), if lo ≤ a ∧ a ≤ hi then 0 else n.choose a
     let r := (∑ j : Fin t, n.choose j) + 2 * bad
@@ -196,7 +196,7 @@ private theorem rigidity_le_of_row_edits {ι K : Type*} [Fintype ι] [Field K]
 
 /-- Conditional finite step toward [Alman and Williams, Theorem 1.1][AlmanWilliams2017].
 A bound on each central row's binomial sum gives one low-rank native witness for all rows. -/
-theorem _root_.Matrix.exists_rank_le_sylvesterHadamard_row_edits_le_of_row_sum_le
+theorem ForMathlib.Matrix.exists_rank_le_sylvesterHadamard_row_edits_le_of_row_sum_le
     (K : Type*) [Field K] (n lo hi k t edits : ℕ)
     (hrow : ∀ a ≤ n, lo ≤ a → a ≤ hi →
       (∑ j ∈ range (a + 1), ∑ b ∈ range (n - a + 1),

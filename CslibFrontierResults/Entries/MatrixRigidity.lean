@@ -45,7 +45,7 @@ register_result "lokam-random-matrix-rigidity-finite-field" where
     { paper := Valiant1977, theorem := unverified, locator := unverified }
   ]
   theorems := [
-    Matrix.one_sub_inv_pow_lt_card_sq_div_log_le_rigidity
+    Cslib.ForMathlib.Matrix.one_sub_inv_pow_lt_card_sq_div_log_le_rigidity
   ]
   scope := "Counts all square matrices Matrix n n K over any finite field K ([Field K] \
     [Fintype K] [Fintype n] [DecidableEq n]), so the normalized count is the exact uniform-matrix \

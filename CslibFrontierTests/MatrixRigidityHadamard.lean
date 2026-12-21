@@ -30,9 +30,9 @@ Exercises `CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity.Hadamard` thr
 * a concrete non-vacuity witness for `unitaryFlat_approx_depthTwo_wires_ge` on
   `sylvesterHadamard ℝ 7` (`N = 128`, `θ = 0`) yielding a strictly positive wire lower bound;
 * a concrete nontrivial finite-threshold witness for
-  `Matrix.exists_rank_le_sylvesterHadamard_row_edits_of_binEntropy_le` over `ℚ` (characteristic
-  `0`, full rank `2 ^ 524288`) at `ε = 1 / 2 < 1`, `η = 1 / 128`, `n = 524288`, verifying both a
-  strict rank drop and sublinear-per-row (`2 ^ (n / 2) < 2 ^ n`) edit bound.
+  `Cslib.ForMathlib.Matrix.exists_rank_le_sylvesterHadamard_row_edits_of_binEntropy_le` over `ℚ`
+  (characteristic `0`, full rank `2 ^ 524288`) at `ε = 1 / 2 < 1`, `η = 1 / 128`, `n = 524288`,
+  verifying both a strict rank drop and sublinear-per-row (`2 ^ (n / 2) < 2 ^ n`) edit bound.
 -/
 
 -- This test module intentionally exports no declarations.

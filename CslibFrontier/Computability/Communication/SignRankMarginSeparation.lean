@@ -121,6 +121,7 @@ internal lemmas.
 -/
 
 open Finset Matrix
+open Cslib.ForMathlib.Matrix (exists_isotropic_weights dotProduct_sum_smul_vecMulVec_mulVec)
 open scoped BigOperators RealInnerProductSpace
 
 public section
@@ -223,7 +224,7 @@ theorem exists_isotropic_unit_vectors {X Y : Type*} [Fintype X] [Finite Y]
   set d := signRank f
   obtain ⟨U, V, hUV⟩ := exists_mul_signRepresents f
   obtain ⟨U', hgen, hU'V⟩ := exists_generalPosition_of_mul U V (signMatrix ℝ f) hUV
-  obtain ⟨p, -, hApd, hlev⟩ := Matrix.exists_isotropic_weights U' hgen (signRank_le_card_left f) hδ
+  obtain ⟨p, -, hApd, hlev⟩ := exists_isotropic_weights U' hgen (signRank_le_card_left f) hδ
   set R : ℝ := (d : ℝ) / Fintype.card X + δ
   have hR0 : 0 < R := by positivity
   set A : Matrix (Fin d) (Fin d) ℝ := ∑ x, p x • vecMulVec (U' x) (U' x)
@@ -306,7 +307,7 @@ theorem exists_isotropic_unit_vectors {X Y : Type*} [Fintype X] [Finite Y]
     exact div_pos (hU'V x y) (mul_pos (Real.sqrt_pos.2 (hg0 x)) (Real.sqrt_pos.2 (hh0 y)))
   · have hsum : ∑ x, p x * (U' x ⬝ᵥ v y) ^ 2 = h y := by
       rw [show h y = v y ⬝ᵥ (A *ᵥ v y) from rfl,
-        Matrix.dotProduct_sum_smul_vecMulVec_mulVec univ p U']
+        dotProduct_sum_smul_vecMulVec_mulVec univ p U']
       exact sum_congr rfl fun x _ => by ring
     calc 1 / R = ∑ x, p x * (U' x ⬝ᵥ v y) ^ 2 / (R * h y) := by
           rw [← sum_div, hsum, mul_comm R, ← div_div, div_self (hh0 y).ne']

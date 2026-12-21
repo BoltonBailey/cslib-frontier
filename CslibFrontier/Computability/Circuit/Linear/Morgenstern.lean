@@ -805,7 +805,7 @@ theorem sylvesterHadamard_morgenstern_vs_valiant_rigidity
     fun k => ⟨sylvesterHadamardCircuit K k, computes_sylvesterHadamardCircuit K k,
       fanInAtMost_sylvesterHadamardCircuit K k, depth_sylvesterHadamardCircuit_le K k,
       size_sylvesterHadamardCircuit K k, fun gIdx a => ?_⟩,
-    Matrix.eventually_rigidity_sylvesterHadamard_div_lt F hk₀ he₀⟩
+    ForMathlib.Matrix.eventually_rigidity_sylvesterHadamard_div_lt F hk₀ he₀⟩
   rcases (arity_and_weights_sylvesterHadamardCircuit K k gIdx).2 a with h | h <;> simp [h]
 
 end Cslib.Circuits.Linear

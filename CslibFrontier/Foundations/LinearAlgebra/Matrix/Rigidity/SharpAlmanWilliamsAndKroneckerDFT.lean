@@ -43,8 +43,9 @@ the polynomial-method non-rigidity line for structured bilinear and group-indexe
   above an
   explicit finite dimension threshold `Cslib.ForMathlib.Matrix.explicitAlmanWilliamsThreshold ε`.
   This upgrades the
-  `Θ(ε⁴)` exponent of `Matrix.almanWilliamsRankDrop` in `AlmanWilliams.lean`, while remaining **one
-  `log (1 / ε)` factor weaker** than the `Θ(ε² / log (1 / ε))` exponent of [AlmanWilliams2017].
+  `Θ(ε⁴)` exponent of `Cslib.ForMathlib.Matrix.almanWilliamsRankDrop` in `AlmanWilliams.lean`,
+  while remaining **one `log (1 / ε)` factor weaker** than the `Θ(ε² / log (1 / ε))` exponent of
+  [AlmanWilliams2017].
 * **Small-bandwidth / subpolynomial-regime rigidity upper bounds:** In both
   `Cslib.ForMathlib.Matrix.rigidity_sylvesterHadamard_subpoly_le` and
   `Cslib.ForMathlib.Matrix.rigidity_kroneckerDFTMatrix_subpoly_le`, any **fixed** constant `τ > 0`
@@ -68,8 +69,8 @@ the polynomial-method non-rigidity line for structured bilinear and group-indexe
   `Θ(ε / log (1 / ε))`.
 * `Cslib.ForMathlib.Matrix.explicitAlmanWilliamsDrop`: explicit positive rank-drop exponent
   `Θ(ε² / log²(1 / ε))`
-  (improving `Matrix.almanWilliamsRankDrop`'s `Θ(ε⁴)`, one `log (1 / ε)` factor below
-  [AlmanWilliams2017]'s `Θ(ε² / log (1 / ε))`).
+  (improving `Cslib.ForMathlib.Matrix.almanWilliamsRankDrop`'s `Θ(ε⁴)`, one `log (1 / ε)` factor
+  below [AlmanWilliams2017]'s `Θ(ε² / log (1 / ε))`).
 * `Cslib.ForMathlib.Matrix.explicitAlmanWilliamsThreshold`: explicit finite dimension threshold
   `N(ε)`.
 * `Cslib.ForMathlib.Matrix.kroneckerDFTMatrix`: the `q ^ n × q ^ n` Kronecker-power DFT matrix with
@@ -129,9 +130,9 @@ namespace Cslib.ForMathlib.Matrix
   e₀ * Real.log 2 / (16 * Real.log (8 / e₀))
 
 /-- Explicit rank-drop exponent `Θ(ε² / log²(1 / ε))` for `Matrix.sylvesterHadamard` over any
-field. This improves the `Θ(ε⁴)` exponent of `Matrix.almanWilliamsRankDrop` (`AlmanWilliams.lean`),
-while remaining one `log (1 / ε)` factor weaker than the `Θ(ε² / log (1 / ε))` exponent of
-[AlmanWilliams2017]. -/
+field. This improves the `Θ(ε⁴)` exponent of `Cslib.ForMathlib.Matrix.almanWilliamsRankDrop`
+(`AlmanWilliams.lean`), while remaining one `log (1 / ε)` factor weaker than the
+`Θ(ε² / log (1 / ε))` exponent of [AlmanWilliams2017]. -/
 @[expose] noncomputable def explicitAlmanWilliamsDrop (ε : ℝ) : ℝ :=
   (explicitAlmanWilliamsEta ε) ^ 2 / (16 * Real.log 2)
 
@@ -248,9 +249,9 @@ Sylvester–Hadamard matrices** (after [AlmanWilliams2017]): over any field `K` 
 and `n ≥ explicitAlmanWilliamsThreshold ε`, there exists `B` of rank at most
 `2 ^ ((1 - explicitAlmanWilliamsDrop ε) * n)` differing from `Matrix.sylvesterHadamard K n` in at
 most `2 ^ (ε * n)` entries in every row, yielding rigidity at most `2 ^ ((1 + ε) * n)`. Here
-`explicitAlmanWilliamsDrop ε = Θ(ε² / log²(1 / ε))` improves `Matrix.almanWilliamsRankDrop`'s
-`Θ(ε⁴)` exponent while remaining one `log (1 / ε)` factor weaker than [AlmanWilliams2017]'s
-`Θ(ε² / log (1 / ε))` exponent. -/
+`explicitAlmanWilliamsDrop ε = Θ(ε² / log²(1 / ε))` improves
+`Cslib.ForMathlib.Matrix.almanWilliamsRankDrop`'s `Θ(ε⁴)` exponent while remaining one
+`log (1 / ε)` factor weaker than [AlmanWilliams2017]'s `Θ(ε² / log (1 / ε))` exponent. -/
 theorem exists_rank_le_sylvesterHadamard_explicit_row_edits (K : Type*) [Field K] {ε : ℝ}
     (hε : 0 < ε) {n : ℕ} (hn : explicitAlmanWilliamsThreshold ε ≤ n) :
     let H := sylvesterHadamard K n

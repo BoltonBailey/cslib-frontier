@@ -89,6 +89,7 @@ section CliqueAndCertificates
 
 open Cslib Cslib.Complexity Cslib.Circuits Cslib.Circuits.Boolean
 open Cslib.Circuits.Boolean.Unbounded WCS WCS.ToClique
+open Cslib.ForMathlib.List (listsUpTo)
 
 private def and3Gates : List (Unbounded.Op × List ℕ) := [(.and 3, [0, 1, 2])]
 private def andOfOrs : List (Unbounded.Op × List ℕ) :=
@@ -114,8 +115,8 @@ example : kleeneOp (.and 3) [some true, none, some false] = some false ∧
     WeftOne.smallDepths 1 6 andOfOrs = [0, 0, 0, 0, 0, 0, 1, 1, 1, 2] ∧
     WeftOne.claimsValid 1 6 andOfOrs 9 [(9, true)] = true ∧
     WeftOne.claimsValid 0 6 andOfOrs 9 [(9, true)] = false ∧
-    [0, 1].listsUpTo 2 = [[], [0], [0, 0], [0, 1], [1], [1, 0], [1, 1]] ∧
-    (List.range 3).listsUpTo 0 = [[]] ∧
+    listsUpTo [0, 1] 2 = [[], [0], [0, 0], [0, 1], [1], [1, 0], [1, 1]] ∧
+    listsUpTo (List.range 3) 0 = [[]] ∧
     know 2 [(0, 1)] 1 = some true ∧ know 2 [(0, 1)] 0 = some false ∧
     know 2 [(0, 1)] 2 = none ∧ know 2 [(0, 1), (1, 3)] 2 = some false ∧
     know 2 [(0, 1), (1, 3)] 4 = some false ∧ know 0 [] 5 = some false ∧

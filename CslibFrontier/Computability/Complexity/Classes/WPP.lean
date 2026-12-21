@@ -80,6 +80,7 @@ Oracle lowness of `SPP`, `LWPP`, and `WPP` (including fixed-target `LWPPWithFixe
 namespace Cslib.Complexity
 
 open Turing.MultiTapeTM
+open Cslib.ForMathlib.BooleanSubalgebra (ofComplInf symmDiff_mem)
 open scoped symmDiff
 
 variable {α β : Type} {enc : α ↪ List Bool} {A B : Set α}
@@ -184,7 +185,7 @@ theorem inter_mem_WPP (hA : A ∈ WPP enc) (hB : B ∈ WPP enc) : A ∩ B ∈ WP
 
 /-- `WPP` as a Boolean subalgebra of `Set α`. -/
 def WPP.booleanSubalgebra (enc : α ↪ List Bool) : BooleanSubalgebra (Set α) :=
-  .ofComplInf (WPP enc) (UP_subset_WPP (P_subset_UP empty_mem_P)) (fun _ => compl_mem_WPP)
+  ofComplInf (WPP enc) (UP_subset_WPP (P_subset_UP empty_mem_P)) (fun _ => compl_mem_WPP)
     (fun _ _ => inter_mem_WPP)
 
 @[simp]
@@ -203,7 +204,7 @@ theorem diff_mem_WPP (hA : A ∈ WPP enc) (hB : B ∈ WPP enc) : A \ B ∈ WPP e
 
 /-- `WPP` is closed under symmetric difference. -/
 theorem symmDiff_mem_WPP (hA : A ∈ WPP enc) (hB : B ∈ WPP enc) : A ∆ B ∈ WPP enc :=
-  (WPP.booleanSubalgebra enc).symmDiff_mem hA hB
+  symmDiff_mem (WPP.booleanSubalgebra enc) hA hB
 
 /-- Polynomial-time precomposition preserves the target and the exact gap. -/
 theorem PolyTimeReducible.mem_WPP {encB : β ↪ List Bool} {B : Set β}
@@ -232,7 +233,7 @@ theorem inter_mem_LWPP (hA : A ∈ LWPP enc) (hB : B ∈ LWPP enc) : A ∩ B ∈
 
 /-- `LWPP` as a Boolean subalgebra of `Set α`. -/
 def LWPP.booleanSubalgebra (enc : α ↪ List Bool) : BooleanSubalgebra (Set α) :=
-  .ofComplInf (LWPP enc) (UP_subset_LWPP (P_subset_UP empty_mem_P)) (fun _ => compl_mem_LWPP)
+  ofComplInf (LWPP enc) (UP_subset_LWPP (P_subset_UP empty_mem_P)) (fun _ => compl_mem_LWPP)
     (fun _ _ => inter_mem_LWPP)
 
 @[simp]
@@ -251,7 +252,7 @@ theorem diff_mem_LWPP (hA : A ∈ LWPP enc) (hB : B ∈ LWPP enc) : A \ B ∈ LW
 
 /-- `LWPP` is closed under symmetric difference. -/
 theorem symmDiff_mem_LWPP (hA : A ∈ LWPP enc) (hB : B ∈ LWPP enc) : A ∆ B ∈ LWPP enc :=
-  (LWPP.booleanSubalgebra enc).symmDiff_mem hA hB
+  symmDiff_mem (LWPP.booleanSubalgebra enc) hA hB
 
 /-! ### Finite multiple-target robustness -/
 

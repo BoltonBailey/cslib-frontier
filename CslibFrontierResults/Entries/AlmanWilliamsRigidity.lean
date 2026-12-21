@@ -22,13 +22,13 @@ register_result "sylvester-hadamard-alman-williams-non-rigidity" where
         (pp. 6–9)" }
   ]
   theorems := [
-    Matrix.eventually_exists_rank_le_sylvesterHadamard_row_edits_rpow,
-    Matrix.eventually_rigidity_sylvesterHadamard_le_rpow,
-    Matrix.eventually_rigidity_sylvesterHadamard_linear_rank_lt_rpow,
-    Matrix.eventually_rigidity_sylvesterHadamard_div_lt
+    Cslib.ForMathlib.Matrix.eventually_exists_rank_le_sylvesterHadamard_row_edits_rpow,
+    Cslib.ForMathlib.Matrix.eventually_rigidity_sylvesterHadamard_le_rpow,
+    Cslib.ForMathlib.Matrix.eventually_rigidity_sylvesterHadamard_linear_rank_lt_rpow,
+    Cslib.ForMathlib.Matrix.eventually_rigidity_sylvesterHadamard_div_lt
   ]
   corollaries := [
-    Matrix.exists_rank_le_sylvesterHadamard_row_edits_of_binEntropy_le
+    Cslib.ForMathlib.Matrix.exists_rank_le_sylvesterHadamard_row_edits_of_binEntropy_le
   ]
   review := .agentReviewed
   reviewNote := "Independent agent primary-source check by up-srccheck-batch-a against \
@@ -43,7 +43,8 @@ register_result "sylvester-hadamard-alman-williams-non-rigidity" where
     all r ≥ 1), so non-rigidity is mathematically nontrivial in characteristic ≠ 2 (where \
     Matrix.sylvesterHadamard K n has full rank 2 ^ n) and for 0 < ε < 1; a concrete nontrivial \
     finite-threshold witness for \
-    Matrix.exists_rank_le_sylvesterHadamard_row_edits_of_binEntropy_le over ℚ at ε = 1 / 2, \
+    Cslib.ForMathlib.Matrix.exists_rank_le_sylvesterHadamard_row_edits_of_binEntropy_le over ℚ at \
+    ε = 1 / 2, \
     η = 1 / 128, n = 524288 is checked in CslibFrontierTests/MatrixRigidityHadamard.lean. The \
     proved rank-drop exponent almanWilliamsRankDrop ε ∈ (0, 1) scales as Θ(ε⁴) as ε → 0⁺ \
     rather than the sharper Θ(ε² / log (1 / ε)) rate in AlmanWilliams2017, while remaining \

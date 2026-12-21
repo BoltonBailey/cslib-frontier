@@ -187,9 +187,10 @@ example : isEmptyPrinted crossNop 2 = true := by
   rcases wellNestedReach ((mem_wellNestedPairs crossNop).mp hwr) with h | ⟨-, h⟩ <;>
     exact absurd h (by decide)
 
-/-- Non-vacuous check of `List.length_listsUpTo_lt_pow` at the `2 ≤ l.length` threshold. -/
-example : ([0, 1].listsUpTo 2).length < [0, 1].length ^ (2 + 1) :=
-  List.length_listsUpTo_lt_pow (by decide) 2
+/-- Non-vacuous check of `Cslib.ForMathlib.List.length_listsUpTo_lt_pow` at the `2 ≤ l.length`
+threshold. -/
+example : (Cslib.ForMathlib.List.listsUpTo [0, 1] 2).length < [0, 1].length ^ (2 + 1) :=
+  Cslib.ForMathlib.List.length_listsUpTo_lt_pow (by decide) 2
 
 /-- Non-vacuous check of `MPDA.card_explore_le`, `MPDA.card_addHole_le`, and
 `MPDA.card_successors_le` on `crossNop` (`n = 2`, `|S| = 6`, so `2 ≤ n * |S|²`). -/

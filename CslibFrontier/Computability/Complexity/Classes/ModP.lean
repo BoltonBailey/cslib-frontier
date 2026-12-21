@@ -128,11 +128,12 @@ theorem compl_mem_ModP (hk : k.Prime) (hA : A ∈ ModP k enc) : Aᶜ ∈ ModP k 
   rw [hcast, ZMod.pow_card_sub_one]
   by_cases h : (f a : ZMod k) = 0 <;> simp [h]
 
+open Cslib.ForMathlib.BooleanSubalgebra (ofComplInf symmDiff_mem)
 open scoped symmDiff
 
 /-- For prime `k`, `ModP k` as a Boolean subalgebra of `Set α`. -/
 def ModP.booleanSubalgebra (hk : k.Prime) (enc : α ↪ List Bool) : BooleanSubalgebra (Set α) :=
-  .ofComplInf (ModP k enc) (P_subset_ModP hk.two_le empty_mem_P) (fun _ => compl_mem_ModP hk)
+  ofComplInf (ModP k enc) (P_subset_ModP hk.two_le empty_mem_P) (fun _ => compl_mem_ModP hk)
     (fun _ _ => inter_mem_ModP hk)
 
 @[simp]
@@ -156,7 +157,7 @@ theorem diff_mem_ModP (hk : k.Prime) (hA : A ∈ ModP k enc) (hB : B ∈ ModP k 
 /-- Prime-modulus symmetric-difference closure. -/
 theorem symmDiff_mem_ModP (hk : k.Prime) (hA : A ∈ ModP k enc) (hB : B ∈ ModP k enc) :
     A ∆ B ∈ ModP k enc :=
-  (ModP.booleanSubalgebra hk enc).symmDiff_mem hA hB
+  symmDiff_mem (ModP.booleanSubalgebra hk enc) hA hB
 
 /-- The complementary modular class: a #P count is divisible by the fixed modulus. -/
 def coModP (k : ℕ) (enc : α ↪ List Bool) : Set (Set α) := {A | Aᶜ ∈ ModP k enc}

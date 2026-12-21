@@ -18,14 +18,14 @@ Elementary inequalities showing that in `ZMod m`, an element `x` differs from it
 
 ## Main results
 
-* `ZMod.add_one_ne_self`: `x + 1 ≠ x` in `ZMod m` for `2 ≤ m`.
-* `ZMod.sub_one_ne_self`: `x - 1 ≠ x` in `ZMod m` for `2 ≤ m`.
-* `ZMod.add_one_ne_sub_one`: `x + 1 ≠ x - 1` in `ZMod m` for `3 ≤ m`.
+* `Cslib.ForMathlib.ZMod.add_one_ne_self`: `x + 1 ≠ x` in `ZMod m` for `2 ≤ m`.
+* `Cslib.ForMathlib.ZMod.sub_one_ne_self`: `x - 1 ≠ x` in `ZMod m` for `2 ≤ m`.
+* `Cslib.ForMathlib.ZMod.add_one_ne_sub_one`: `x + 1 ≠ x - 1` in `ZMod m` for `3 ≤ m`.
 -/
 
 public section
 
-namespace ZMod
+namespace Cslib.ForMathlib.ZMod
 
 /-- In `ZMod m` with `2 ≤ m`, adding `1` moves every element. -/
 theorem add_one_ne_self {m : ℕ} (hm : 2 ≤ m) (x : ZMod m) : x + 1 ≠ x :=
@@ -52,4 +52,4 @@ theorem add_one_ne_sub_one {m : ℕ} (hm : 3 ≤ m) (x : ZMod m) : x + 1 ≠ x -
     rw [Nat.mod_eq_of_lt (Nat.succ_lt_succ (Nat.succ_lt_succ (Nat.succ_pos n)))] at hv
     exact Nat.succ_ne_zero 1 hv
 
-end ZMod
+end Cslib.ForMathlib.ZMod

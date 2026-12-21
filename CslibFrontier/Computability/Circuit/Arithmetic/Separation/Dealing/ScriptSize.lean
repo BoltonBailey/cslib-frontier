@@ -52,6 +52,7 @@ public section
 namespace Cslib.Circuits.Arithmetic.Separation.Dealing
 
 open Finset Interpreter Interpreter.Tree Cut GroupProgram
+open Cslib.ForMathlib.List (sum_map_filterMap_le)
 
 /-- Exactly one of the two holders `h u false`, `h u true` of the unit `u` is in the group `g`. -/
 @[expose] def OneIn {U A G : Type*} (h : U → Bool → A) (grp : A → G) (g : G) (u : U) : Prop :=
@@ -185,7 +186,7 @@ theorem size_scriptEnc_le (hX : 1 ≤ X) (hLc : 1 ≤ Lc) (hK : K + K ≤ X) (hU
       X * (8 * Lc + 12) +
         ((P.cur n o E).filter (OneIn (UnitId.holder M.channelParty) grp g)).card * (4 * ub) := by
     rw [endInstructions]
-    refine (List.sum_map_filterMap_le (D := fun u => 8 * Lc + 12 +
+    refine (sum_map_filterMap_le (D := fun u => 8 * Lc + 12 +
       if OneIn (UnitId.holder M.channelParty) grp g u then 4 * ub else 0) (fun u i hi => ?_)
       _).trans ?_
     · have := UnitContent.length_bits_le (b u)

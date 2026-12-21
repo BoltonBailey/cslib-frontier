@@ -25,14 +25,14 @@ subgraph `T ≤ G` on all of `V` with `T.IsTree`. The same holds over any commut
 Both are the case of all weights `1` of the **weighted matrix-tree theorem**
 (`Cslib.ForMathlib.SimpleGraph.det_laplacian_weightedAdjMatrix_submatrix_eq_finsum_isTree`). For
 edge weights `w : Sym2 V → R` in a commutative ring, the reduced Laplacian of the weighted
-adjacency matrix `SimpleGraph.weightedAdjMatrix G w` has determinant `∑ T, ∏ e ∈ T.edgeSet, w e`,
-the sum over the spanning trees `T ≤ G`.
+adjacency matrix `Cslib.ForMathlib.SimpleGraph.weightedAdjMatrix G w` has determinant
+`∑ T, ∏ e ∈ T.edgeSet, w e`, the sum over the spanning trees `T ≤ G`.
 
 The proof is the standard one by the Cauchy–Binet formula. Write `N'` for the oriented incidence
 matrix `Cslib.ForMathlib.SimpleGraph.orientedIncMatrix G` with the row of `r` deleted. Then the
 reduced weighted Laplacian is `N' * diagonal w * N'ᵀ`
-(`SimpleGraph.orientedIncMatrix_map_mul_diagonal_mul_transpose`), and its determinant is the sum
-over the sets `S` of `|V| - 1` edges of `det (N'_S) ^ 2 * ∏ e ∈ S, w e`, by
+(`Cslib.ForMathlib.SimpleGraph.orientedIncMatrix_map_mul_diagonal_mul_transpose`), and its
+determinant is the sum over the sets `S` of `|V| - 1` edges of `det (N'_S) ^ 2 * ∏ e ∈ S, w e`, by
 `Matrix.det_mul_eq_sum_powersetCard_of_equiv`. For any family `g` of edges indexed by the vertices
 other than `r` (an edge `g v` need not be incident to `v`):
 
@@ -212,12 +212,12 @@ private theorem bijective_spanningTree {m : ℕ} (hm : Fintype.card V = m + 1) :
 
 /-- **The weighted matrix-tree theorem** [Kirchhoff1847]. For edge weights `w : Sym2 V → R` in a
 commutative ring and every vertex `r` of a finite simple graph `G`, the determinant of the reduced
-weighted Laplacian, the submatrix of `(G.weightedAdjMatrix w).laplacian` on the vertices other
+weighted Laplacian, the submatrix of `(weightedAdjMatrix G w).laplacian` on the vertices other
 than `r`, is the sum over the spanning trees `T ≤ G` of the product of the weights of the edges
 of `T`. -/
 theorem det_laplacian_weightedAdjMatrix_submatrix_eq_finsum_isTree {R : Type*} [CommRing R]
     (w : Sym2 V → R) (r : V) :
-    ((G.weightedAdjMatrix w).laplacian.submatrix (Subtype.val : {v // v ≠ r} → V)
+    ((weightedAdjMatrix G w).laplacian.submatrix (Subtype.val : {v // v ≠ r} → V)
         Subtype.val).det =
       ∑ᶠ (T : SimpleGraph V) (_ : T ≤ G ∧ T.IsTree), ∏ᶠ e ∈ T.edgeSet, w e := by
   classical

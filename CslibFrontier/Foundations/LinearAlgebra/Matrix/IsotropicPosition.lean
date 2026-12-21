@@ -29,8 +29,8 @@ invertible `B` puts them in isotropic position, `∑ₓ (B uₓ)(B uₓ)ᵀ / �
 Writing `A = ∑ₓ pₓ uₓ uₓᵀ` with `pₓ = 1 / ‖B uₓ‖²`, this is the statement that the *leverages*
 `pₓ · uₓᵀ A⁻¹ uₓ` all equal `d / m` (they always sum to `d`, the trace of the identity).
 
-`Matrix.exists_isotropic_weights` proves this up to an arbitrary `ε > 0`: for each `ε > 0` there
-are positive weights `p` with `A = ∑ₓ pₓ uₓ uₓᵀ` positive definite and every leverage
+`Cslib.ForMathlib.Matrix.exists_isotropic_weights` proves this up to an arbitrary `ε > 0`: for each
+`ε > 0` there are positive weights `p` with `A = ∑ₓ pₓ uₓ uₓᵀ` positive definite and every leverage
 `pₓ · uₓᵀ A⁻¹ uₓ ≤ d / m + ε`. This approximate form is what the applications (Forster's
 sign-rank bound in `Cslib.Communication.Forster`) use; the exact (`ε = 0`) lemma, which
 requires a compactness or minimizer-existence argument, is not formalized here.
@@ -38,28 +38,28 @@ requires a compactness or minimizer-existence argument, is not formalized here.
 The proof is a potential-function argument. With `A(t) = ∑ₓ exp(tₓ) uₓ uₓᵀ`, the function
 `φ(t) = log det A(t) - (d / m) ∑ₓ tₓ` is bounded below: for each of the `m` cyclic windows
 `e : Fin d ↪ X` the matrix `A(t)` dominates `∑ᵢ exp(t_{e i}) u_{e i} u_{e i}ᵀ`, whose determinant
-is `det(U_e)² exp(∑ᵢ t_{e i})` (`Matrix.det_le_det_add_sum_smul_vecMulVec`), and the windows
-cover every point `d` times. At a point `t` with `φ(t) < inf φ + δ²`, lowering one coordinate
-`tₓ` by `δ` changes `det A` by the factor `1 + (e^{-δ} - 1) qₓ`, where `qₓ` is the leverage
-(`Cslib.ForMathlib.Matrix.det_add_smul_vecMulVec`, the matrix determinant lemma), and
+is `det(U_e)² exp(∑ᵢ t_{e i})` (`Cslib.ForMathlib.Matrix.det_le_det_add_sum_smul_vecMulVec`), and
+the windows cover every point `d` times. At a point `t` with `φ(t) < inf φ + δ²`, lowering one
+coordinate `tₓ` by `δ` changes `det A` by the factor `1 + (e^{-δ} - 1) qₓ`, where `qₓ` is the
+leverage (`Cslib.ForMathlib.Matrix.det_add_smul_vecMulVec`, the matrix determinant lemma), and
 near-minimality forces `qₓ < d / m + ε` for `δ = ε / (1 + d / m + ε)`.
 
-General position is generic: `Matrix.eventually_det_submatrix_add_smul_ne_zero` shows that
-perturbing `U` by `ε` times a Vandermonde-type matrix makes every `d × d` submatrix invertible
-for all small `ε ≠ 0`, because each such determinant is a polynomial in `ε` whose top
+General position is generic: `Cslib.ForMathlib.Matrix.eventually_det_submatrix_add_smul_ne_zero`
+shows that perturbing `U` by `ε` times a Vandermonde-type matrix makes every `d × d` submatrix
+invertible for all small `ε ≠ 0`, because each such determinant is a polynomial in `ε` whose top
 coefficient is a nonzero Vandermonde determinant.
 
 ## Main results
 
 * `Cslib.ForMathlib.Matrix.det_add_smul_vecMulVec`: the matrix determinant lemma for
   `B + c • u vᵀ`.
-* `Matrix.posDef_sum_smul_vecMulVec`: a positive combination of `uᵢ uᵢᵀ` over spanning vectors
-  is positive definite.
-* `Matrix.det_le_det_add_sum_smul_vecMulVec`: adding positive semidefinite rank-one terms to a
-  positive definite matrix does not decrease the determinant.
-* `Matrix.exists_isotropic_weights`: approximate isotropic position.
-* `Matrix.eventually_det_submatrix_add_smul_ne_zero`: a generic perturbation is in general
-  position.
+* `Cslib.ForMathlib.Matrix.posDef_sum_smul_vecMulVec`: a positive combination of `uᵢ uᵢᵀ` over
+  spanning vectors is positive definite.
+* `Cslib.ForMathlib.Matrix.det_le_det_add_sum_smul_vecMulVec`: adding positive semidefinite
+  rank-one terms to a positive definite matrix does not decrease the determinant.
+* `Cslib.ForMathlib.Matrix.exists_isotropic_weights`: approximate isotropic position.
+* `Cslib.ForMathlib.Matrix.eventually_det_submatrix_add_smul_ne_zero`: a generic perturbation is in
+  general position.
 
 ## References
 
@@ -72,7 +72,9 @@ open Finset Filter Topology
 
 public section
 
-namespace Matrix
+namespace Cslib.ForMathlib.Matrix
+
+open _root_.Matrix
 
 variable {n : Type*} [Fintype n]
 
@@ -94,13 +96,7 @@ theorem sum_smul_vecMulVec_eq_transpose_mul_diagonal_mul {R : Type*} [CommSemiri
   simp [Matrix.sum_apply, Matrix.mul_apply, diagonal_apply, vecMulVec_apply, mul_assoc,
     mul_comm (W _ j)]
 
-end Matrix
-
-namespace Cslib.ForMathlib.Matrix
-
-open _root_.Matrix
-
-variable {n : Type*} [Fintype n] [DecidableEq n]
+variable [DecidableEq n]
 
 /-- **Matrix determinant lemma** for a rank-one update written with `vecMulVec`:
 `det (B + c • u vᵀ) = det B · (1 + c · vᵀ B⁻¹ u)` for invertible `B`. -/
@@ -111,12 +107,6 @@ theorem det_add_smul_vecMulVec {R : Type*} [CommRing R] {B : Matrix n n R} (hB :
       ext fun _ _ => by simp [vecMulVec_apply, Matrix.mul_apply, mul_assoc]]
   refine (det_add_replicateCol_mul_replicateRow hB (c • u) v).trans ?_
   simp [Matrix.mul_assoc, Matrix.mul_apply, dotProduct, mulVec, mul_sum]
-
-end Cslib.ForMathlib.Matrix
-
-namespace Matrix
-
-variable {n : Type*} [Fintype n] [DecidableEq n]
 
 omit [DecidableEq n] in
 /-- A positive combination of the rank-one matrices `vᵢ vᵢᵀ` is positive definite when the `vᵢ`
@@ -147,7 +137,7 @@ theorem det_le_det_add_sum_smul_vecMulVec {ι : Type*} (s : Finset ι) {B : Matr
     refine le_trans ?_ (ih (hB.add_posSemidef (by
       simpa using (posSemidef_vecMulVec_self_star (v a)).smul (hc a (mem_insert_self a s))))
       fun i hi => hc i (mem_insert_of_mem hi))
-    rw [Cslib.ForMathlib.Matrix.det_add_smul_vecMulVec hB.det_pos.ne'.isUnit]
+    rw [det_add_smul_vecMulVec hB.det_pos.ne'.isUnit]
     exact le_mul_of_one_le_right hB.det_pos.le (le_add_of_nonneg_right (mul_nonneg
       (hc a (mem_insert_self a s))
       (by simpa using hB.inv.posSemidef.dotProduct_mulVec_nonneg (v a))))
@@ -226,7 +216,7 @@ theorem exists_isotropic_weights {X : Type*} [Fintype X] {d : ℕ} (U : Matrix X
   have hdet' : (A t').det = (A t).det * (1 + (Real.exp (-δ) - 1) * q) := by
     rw [show A t' = _ from sum_apply_update_eq_add_sub_of_mem (mem_univ x)
         (fun z s => Real.exp s • vecMulVec (U z) (U z)) t _, ← sub_smul,
-      Cslib.ForMathlib.Matrix.det_add_smul_vecMulVec (hApd t).det_pos.ne'.isUnit,
+      det_add_smul_vecMulVec (hApd t).det_pos.ne'.isUnit,
       sub_eq_add_neg (t x), Real.exp_add]
     ring
   have hy := pos_of_mul_pos_right (hdet' ▸ (hApd t').det_pos) (hApd t).det_pos.le
@@ -269,6 +259,6 @@ theorem eventually_det_submatrix_add_smul_ne_zero {X : Type*} [Finite X] {d : �
         (U + ε • (Matrix.of fun x (j : Fin d) => ((σ x : ℕ) : ℝ) ^ (j : ℕ))).submatrix e id from
       ext fun i j => by simp [W]] at hε
 
-end Matrix
+end Cslib.ForMathlib.Matrix
 
 end

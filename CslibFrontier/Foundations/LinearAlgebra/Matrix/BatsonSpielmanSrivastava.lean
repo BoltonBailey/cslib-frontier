@@ -48,9 +48,10 @@ This module formalizes the deterministic barrier-potential spectral sparsificati
    (`Cslib.ForMathlib.Matrix.batsonSpielmanSrivastava_posSemidef_sum`).
 3. **Linear-size graph Laplacian spectral sparsifiers** ([BatsonSpielmanSrivastava2012]):
    applying the PSD reduction to a nonnegative edge-weighted graph Laplacian (bridged to
-   `(G.weightedAdjMatrix w).laplacian` and Mathlib's `SimpleGraph.lapMatrix ℝ`), whose rank is at
-   most `|V| - 1`, yields for every real `d > 1` a deterministic Twice-Ramanujan sparsifier
-   supported on at most `⌈d * (|V| - 1)⌉₊` edges with condition number `((√d + 1) / (√d - 1))²`
+   `(Cslib.ForMathlib.SimpleGraph.weightedAdjMatrix G w).laplacian` and Mathlib's
+   `SimpleGraph.lapMatrix ℝ`), whose rank is at most `|V| - 1`, yields for every real `d > 1` a
+   deterministic Twice-Ramanujan sparsifier supported on at most `⌈d * (|V| - 1)⌉₊` edges with
+   condition number `((√d + 1) / (√d - 1))²`
    (`Cslib.ForMathlib.Matrix.batsonSpielmanSrivastava_weightedLaplacian_twiceRamanujan`,
    `Cslib.ForMathlib.Matrix.batsonSpielmanSrivastava_lapMatrix_twiceRamanujan`), together with the
    `(1 ± ε)`
@@ -96,7 +97,8 @@ polynomial-time running-time complexity of the greedy barrier-update algorithm.
   any finite rank-1 PSD sum with at most `⌈4 * L.rank / ε²⌉₊` terms.
 * `Cslib.ForMathlib.Matrix.sum_smul_edgeLaplacian_eq_laplacian_weightedAdjMatrix`: identifies the
   weighted sum of
-  elementary edge Laplacians with `(G.weightedAdjMatrix w).laplacian`.
+  elementary edge Laplacians with
+  `(Cslib.ForMathlib.SimpleGraph.weightedAdjMatrix G w).laplacian`.
 * `Cslib.ForMathlib.Matrix.batsonSpielmanSrivastava_weightedLaplacian_twiceRamanujan`:
   Twice-Ramanujan spectral
   sparsification of any nonnegative weighted graph Laplacian for every real `d > 1` with at most
@@ -123,6 +125,8 @@ public section
 namespace Cslib.ForMathlib.Matrix
 
 open Finset _root_.Matrix
+open Cslib.ForMathlib.SimpleGraph (weightedAdjMatrix lapMatrix_eq_laplacian_weightedAdjMatrix
+  orientedIncMatrix_map_mul_diagonal_mul_transpose)
 open scoped BigOperators
 
 section RealSymmHelpers
@@ -1109,7 +1113,7 @@ private theorem weightedLaplacian_card_support_le [DecidableEq V] (G : SimpleGra
 `wt : Sym2 V → ℝ` and any real `d > 1`, there exist nonnegative weights `w : Sym2 V → ℝ`
 supported on at most `⌈d * (|V| - 1)⌉₊` edges of `G` such that
 `L_G ⪯ ∑_{e ∈ E} w e • edgeLaplacian e ⪯ ((√d + 1) / (√d - 1))² • L_G`, where
-`L_G = ∑_{e ∈ E} wt e • edgeLaplacian e = (G.weightedAdjMatrix wt).laplacian`. -/
+`L_G = ∑_{e ∈ E} wt e • edgeLaplacian e = (weightedAdjMatrix G wt).laplacian`. -/
 theorem batsonSpielmanSrivastava_weightedLaplacian_twiceRamanujan [DecidableEq V]
     (G : SimpleGraph V) [DecidableRel G.Adj] (wt : Sym2 V → ℝ)
     (hwt : ∀ e ∈ G.edgeFinset, 0 ≤ wt e) {d : ℝ} (hd : 1 < d) :
@@ -1186,12 +1190,13 @@ theorem batsonSpielmanSrivastava_weightedLaplacian [DecidableEq V] (G : SimpleGr
     (card_filter_mul_ne_zero_le G.edgeFinset w c).trans (hceil ▸ hw_card), hlo', hhi'⟩
 
 /-- The weighted sum of elementary edge Laplacians equals the Laplacian of the weighted adjacency
-matrix `G.weightedAdjMatrix w`, bridging `Cslib.ForMathlib.Matrix.edgeLaplacian` to
-`SimpleGraph.orientedIncMatrix_map_mul_diagonal_mul_transpose`. -/
+matrix `Cslib.ForMathlib.SimpleGraph.weightedAdjMatrix G w`, bridging
+`Cslib.ForMathlib.Matrix.edgeLaplacian` to
+`Cslib.ForMathlib.SimpleGraph.orientedIncMatrix_map_mul_diagonal_mul_transpose`. -/
 theorem sum_smul_edgeLaplacian_eq_laplacian_weightedAdjMatrix [DecidableEq V] (G : SimpleGraph V)
     [DecidableRel G.Adj] (w : Sym2 V → ℝ) :
-    ∑ e ∈ G.edgeFinset, w e • edgeLaplacian e = (G.weightedAdjMatrix w).laplacian := by
-  rw [← G.orientedIncMatrix_map_mul_diagonal_mul_transpose w]
+    ∑ e ∈ G.edgeFinset, w e • edgeLaplacian e = (weightedAdjMatrix G w).laplacian := by
+  rw [← orientedIncMatrix_map_mul_diagonal_mul_transpose w]
   ext u v
   rw [Matrix.sum_apply, Matrix.mul_apply]
   simp only [Matrix.smul_apply, smul_eq_mul, mul_diagonal, map_apply, transpose_apply]
@@ -1228,7 +1233,7 @@ theorem batsonSpielmanSrivastava_lapMatrix_twiceRamanujan [DecidableEq V] (G : S
       ((((Real.sqrt d + 1) / (Real.sqrt d - 1)) ^ 2) • G.lapMatrix ℝ -
         ∑ e ∈ G.edgeFinset, w e • edgeLaplacian e).PosSemidef := by
   simpa only [sum_smul_edgeLaplacian_eq_laplacian_weightedAdjMatrix,
-    ← SimpleGraph.lapMatrix_eq_laplacian_weightedAdjMatrix ℝ] using
+    ← lapMatrix_eq_laplacian_weightedAdjMatrix ℝ] using
     batsonSpielmanSrivastava_weightedLaplacian_twiceRamanujan G (fun _ => 1)
       (fun _ _ => zero_le_one) hd
 
@@ -1247,7 +1252,7 @@ theorem batsonSpielmanSrivastava_lapMatrix [DecidableEq V] (G : SimpleGraph V)
       (∑ e ∈ G.edgeFinset, w e • edgeLaplacian e - (1 - ε) • G.lapMatrix ℝ).PosSemidef ∧
       ((1 + ε) • G.lapMatrix ℝ - ∑ e ∈ G.edgeFinset, w e • edgeLaplacian e).PosSemidef := by
   simpa only [sum_smul_edgeLaplacian_eq_laplacian_weightedAdjMatrix,
-    ← SimpleGraph.lapMatrix_eq_laplacian_weightedAdjMatrix ℝ] using
+    ← lapMatrix_eq_laplacian_weightedAdjMatrix ℝ] using
     batsonSpielmanSrivastava_weightedLaplacian G (fun _ => 1) (fun _ _ => zero_le_one) hε0 hε1
 
 end GeneralPSDAndLaplacian

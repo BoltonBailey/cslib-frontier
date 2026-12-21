@@ -43,6 +43,7 @@ public section
 namespace Cslib.Algorithms.PlantedClique
 
 open Turing.MultiTapeTM Cslib.ForMathlib.SimpleGraph
+open Cslib.ForMathlib.List (listsUpTo mem_listsUpTo)
 
 namespace RecoveryInput
 
@@ -215,11 +216,11 @@ stored adjacency word and its new unary dimensions. -/
 end RecoveryInput
 
 private def seedLists (n s : ℕ) : List (List ℕ) :=
-  ((List.range n).listsUpTo s).filter fun seed => decide (seed.length = s) && decide seed.Nodup
+  (listsUpTo (List.range n) s).filter fun seed => decide (seed.length = s) && decide seed.Nodup
 
 private theorem mem_seedLists {n s : ℕ} {seed : List ℕ} :
     seed ∈ seedLists n s ↔ seed.length = s ∧ seed.Nodup ∧ ∀ v ∈ seed, v < n := by
-  simp only [seedLists, List.mem_filter, List.mem_listsUpTo, List.mem_range,
+  simp only [seedLists, List.mem_filter, mem_listsUpTo, List.mem_range,
     Bool.and_eq_true, decide_eq_true_eq]
   constructor
   · rintro ⟨⟨_, hbound⟩, hlen, hnodup⟩

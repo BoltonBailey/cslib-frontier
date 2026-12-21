@@ -85,6 +85,7 @@ public section
 
 open FirstOrder Language Structure SimpleGraph
 open Cslib.ForMathlib.SimpleGraph.Reachable (imp_of_adj)
+open Cslib.ForMathlib.ZMod (add_one_ne_self sub_one_ne_self add_one_ne_sub_one)
 
 namespace SimpleGraph
 
@@ -116,11 +117,11 @@ theorem torusGraph_adj_iff {n : ℕ} {p q : ZMod n × ZMod n} :
 
 private theorem torusGraph_adj_col_succ {n : ℕ} (hn : 2 ≤ n) (r c : ZMod n) :
     (torusGraph n).Adj (r, c) (r, c + 1) := by
-  refine ⟨fun h => ZMod.add_one_ne_self hn c (congrArg Prod.snd h).symm, Or.inl ⟨rfl, Or.inl rfl⟩⟩
+  refine ⟨fun h => add_one_ne_self hn c (congrArg Prod.snd h).symm, Or.inl ⟨rfl, Or.inl rfl⟩⟩
 
 private theorem torusGraph_adj_row_succ {n : ℕ} (hn : 2 ≤ n) (r c : ZMod n) :
     (torusGraph n).Adj (r, c) (r + 1, c) := by
-  refine ⟨fun h => ZMod.add_one_ne_self hn r (congrArg Prod.fst h).symm, Or.inr ⟨rfl, Or.inl rfl⟩⟩
+  refine ⟨fun h => add_one_ne_self hn r (congrArg Prod.fst h).symm, Or.inr ⟨rfl, Or.inl rfl⟩⟩
 
 private theorem torus_walk_row_nat {n : ℕ} (hn : 2 ≤ n) (r c : ZMod n) :
     ∀ k : ℕ, ∃ p : (torusGraph n).Walk (r, c) (r, c + k), ∀ x ∈ p.support, x.1 = r
@@ -191,25 +192,25 @@ theorem torusGraph_isRegularOfDegree {n : ℕ} [NeZero n] (hn : 3 ≤ n) :
       · exact Or.inr (Or.inr (Or.inl ⟨rfl, rfl⟩))
       · exact Or.inr (Or.inr (Or.inr ⟨by rw [hr, add_sub_cancel_right], rfl⟩))
     · rintro (⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩)
-      · exact ⟨fun h => ZMod.add_one_ne_self (by omega) c h.2.symm, Or.inl ⟨rfl, Or.inl rfl⟩⟩
-      · exact ⟨fun h => ZMod.sub_one_ne_self (by omega) c h.2.symm,
+      · exact ⟨fun h => add_one_ne_self (by omega) c h.2.symm, Or.inl ⟨rfl, Or.inl rfl⟩⟩
+      · exact ⟨fun h => sub_one_ne_self (by omega) c h.2.symm,
           Or.inl ⟨rfl, Or.inr (by ring)⟩⟩
-      · exact ⟨fun h => ZMod.add_one_ne_self (by omega) r h.1.symm, Or.inr ⟨rfl, Or.inl rfl⟩⟩
-      · exact ⟨fun h => ZMod.sub_one_ne_self (by omega) r h.1.symm,
+      · exact ⟨fun h => add_one_ne_self (by omega) r h.1.symm, Or.inr ⟨rfl, Or.inl rfl⟩⟩
+      · exact ⟨fun h => sub_one_ne_self (by omega) r h.1.symm,
           Or.inr ⟨rfl, Or.inr (by ring)⟩⟩
   rw [← card_neighborFinset_eq_degree, hnf]
   have h12 : ((r, c + 1) : ZMod n × ZMod n) ≠ (r, c - 1) :=
-    fun h => ZMod.add_one_ne_sub_one hn c (congrArg Prod.snd h)
+    fun h => add_one_ne_sub_one hn c (congrArg Prod.snd h)
   have h13 : ((r, c + 1) : ZMod n × ZMod n) ≠ (r + 1, c) :=
-    fun h => ZMod.add_one_ne_self (by omega) r (congrArg Prod.fst h).symm
+    fun h => add_one_ne_self (by omega) r (congrArg Prod.fst h).symm
   have h14 : ((r, c + 1) : ZMod n × ZMod n) ≠ (r - 1, c) :=
-    fun h => ZMod.sub_one_ne_self (by omega) r (congrArg Prod.fst h).symm
+    fun h => sub_one_ne_self (by omega) r (congrArg Prod.fst h).symm
   have h23 : ((r, c - 1) : ZMod n × ZMod n) ≠ (r + 1, c) :=
-    fun h => ZMod.add_one_ne_self (by omega) r (congrArg Prod.fst h).symm
+    fun h => add_one_ne_self (by omega) r (congrArg Prod.fst h).symm
   have h24 : ((r, c - 1) : ZMod n × ZMod n) ≠ (r - 1, c) :=
-    fun h => ZMod.sub_one_ne_self (by omega) r (congrArg Prod.fst h).symm
+    fun h => sub_one_ne_self (by omega) r (congrArg Prod.fst h).symm
   have h34 : ((r + 1, c) : ZMod n × ZMod n) ≠ (r - 1, c) :=
-    fun h => ZMod.add_one_ne_sub_one hn r (congrArg Prod.fst h)
+    fun h => add_one_ne_sub_one hn r (congrArg Prod.fst h)
   rw [Finset.card_insert_of_notMem (by simp [h12, h13, h14]),
     Finset.card_insert_of_notMem (by simp [h23, h24]),
     Finset.card_insert_of_notMem (by simp [h34]),

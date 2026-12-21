@@ -41,8 +41,9 @@ bound its unbounded-error communication complexity is at least `⌈n / 2⌉`
 
 The proof follows [Alon, Moran and Yehudayoff, proof of Theorem 23][AlonMoranYehudayoff2016].
 Factor a sign-representation of `f` as `U V` through `d = signRank f` dimensions, perturb the
-rows of `U` into general position (`Matrix.eventually_det_submatrix_add_smul_ne_zero`), and
-reweight them into approximate isotropic position (`Matrix.exists_isotropic_weights`): with
+rows of `U` into general position
+(`Cslib.ForMathlib.Matrix.eventually_det_submatrix_add_smul_ne_zero`), and reweight them into
+approximate isotropic position (`Cslib.ForMathlib.Matrix.exists_isotropic_weights`): with
 `A = ∑ₓ pₓ uₓ uₓᵀ` and leverages `pₓ uₓᵀ A⁻¹ uₓ ≤ d / |X| + ε`, the unit vectors
 `aₓ ∝ (√p_z · u_zᵀ A⁻¹ uₓ)_z` and `bᵧ ∝ (√p_z · u_zᵀ vᵧ)_z` satisfy `⟨aₓ, bᵧ⟩ ∝ uₓᵀ vᵧ` and
 `∑ₓ ⟨aₓ, bᵧ⟩² ≥ 1 / (d / |X| + ε)`. Double counting `∑ₓᵧ Mₓᵧ ⟨aₓ, bᵧ⟩` against the bilinear
@@ -78,6 +79,8 @@ source argument.
 -/
 
 open Finset Matrix Filter Topology
+open Cslib.ForMathlib.Matrix (eventually_det_submatrix_add_smul_ne_zero exists_isotropic_weights
+  dotProduct_sum_smul_vecMulVec_mulVec)
 
 public section
 
@@ -133,7 +136,7 @@ theorem exists_generalPosition_of_mul [Finite X] [Finite Y] {d : ℕ}
     ∃ U' : Matrix X (Fin d) ℝ, (∀ e : Fin d ↪ X, (U'.submatrix e id).det ≠ 0) ∧
       ∀ x y, 0 < s x y * (U' * V) x y := by
   have := Fintype.ofFinite Y
-  obtain ⟨W, hdet⟩ := Matrix.eventually_det_submatrix_add_smul_ne_zero U
+  obtain ⟨W, hdet⟩ := eventually_det_submatrix_add_smul_ne_zero U
   have hsign : ∀ᶠ ε in 𝓝 (0 : ℝ), ∀ x y, 0 < s x y * ((U + ε • W) * V) x y := by
     refine eventually_all.2 fun x => eventually_all.2 fun y => ?_
     have hc : Continuous fun ε : ℝ => s x y * ((U + ε • W) * V) x y := by
@@ -185,7 +188,7 @@ theorem mul_card_mul_card_le_add_mul_signRank (f : X → Y → Bool) (M : Matrix
   have key : ∀ ε > 0, (Fintype.card Y : ℝ) * μ ≤
       ((signRank f : ℝ) / Fintype.card X + ε) * K := by
     intro ε hε
-    obtain ⟨p, hp, hApd, hlev⟩ := Matrix.exists_isotropic_weights U' hgen hdm hε
+    obtain ⟨p, hp, hApd, hlev⟩ := exists_isotropic_weights U' hgen hdm hε
     set R : ℝ := (signRank f : ℝ) / Fintype.card X + ε with hR
     have hR0 : 0 < R := by positivity
     set A := ∑ x, p x • vecMulVec (U' x) (U' x) with hA
@@ -197,7 +200,7 @@ theorem mul_card_mul_card_le_add_mul_signRank (f : X → Y → Bool) (M : Matrix
     have hUv : ∀ x y, (U' * V) x y = U' x ⬝ᵥ v y := fun x y => rfl
     have hbil : ∀ u w : Fin (signRank f) → ℝ,
         u ⬝ᵥ (A *ᵥ w) = ∑ z, p z * (U' z ⬝ᵥ u) * (U' z ⬝ᵥ w) :=
-      fun u w => Matrix.dotProduct_sum_smul_vecMulVec_mulVec univ p U' u w
+      fun u w => dotProduct_sum_smul_vecMulVec_mulVec univ p U' u w
     have hcross : ∀ u w : Fin (signRank f) → ℝ, (B *ᵥ u) ⬝ᵥ (A *ᵥ w) = u ⬝ᵥ w := by
       intro u w
       rw [dotProduct_mulVec, ← mulVec_transpose, hAsymm, mulVec_mulVec, hAB, one_mulVec]
@@ -294,7 +297,8 @@ theorem mul_card_mul_card_le_add_mul_signRank (f : X → Y → Bool) (M : Matrix
 and `|∑ₓᵧ pₓ Mₓᵧ qᵧ| ≤ λ ‖p‖₂ ‖q‖₂` for all real vectors `p, q`. Then
 `μ √(|X| |Y|) ≤ λ · signRank f` [Sherstov and Wu, Theorem A.2][SherstovWu2019]; the proof follows
 [Alon, Moran and Yehudayoff, proof of Theorem 23][AlonMoranYehudayoff2016], with an approximate
-isotropic position (`Matrix.exists_isotropic_weights`) in place of Forster's exact one. -/
+isotropic position (`Cslib.ForMathlib.Matrix.exists_isotropic_weights`) in place of Forster's exact
+one. -/
 theorem mul_sqrt_card_mul_card_le_mul_signRank (f : X → Y → Bool) (M : Matrix X Y ℝ) {μ lam : ℝ}
     (hμ : ∀ x y, μ ≤ signMatrix ℝ f x y * M x y)
     (hspec : ∀ (p : X → ℝ) (q : Y → ℝ),

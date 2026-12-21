@@ -79,6 +79,7 @@ theorem PSPACE_eq_preimage_compl_PSPACE (enc : α ↪ List Bool) :
     PSPACE enc = compl ⁻¹' PSPACE enc :=
   Set.ext fun _ => ⟨compl_mem_PSPACE, fun h => by simpa using compl_mem_PSPACE h⟩
 
+open Cslib.ForMathlib.BooleanSubalgebra (ofComplInf symmDiff_mem)
 open scoped symmDiff
 
 /-- **`PSPACE` is closed under intersection.** -/
@@ -91,7 +92,7 @@ theorem inter_mem_PSPACE {B : Set α} (hA : A ∈ PSPACE enc) (hB : B ∈ PSPACE
 
 /-- `PSPACE` as a Boolean subalgebra of `Set α`. -/
 def PSPACE.booleanSubalgebra (enc : α ↪ List Bool) : BooleanSubalgebra (Set α) :=
-  .ofComplInf (PSPACE enc) (P_subset_PSPACE empty_mem_P) (fun _ => compl_mem_PSPACE)
+  ofComplInf (PSPACE enc) (P_subset_PSPACE empty_mem_P) (fun _ => compl_mem_PSPACE)
     (fun _ _ => inter_mem_PSPACE)
 
 @[simp]
@@ -115,7 +116,7 @@ theorem diff_mem_PSPACE {B : Set α} (hA : A ∈ PSPACE enc) (hB : B ∈ PSPACE 
 /-- `PSPACE` is closed under symmetric difference. -/
 theorem symmDiff_mem_PSPACE {B : Set α} (hA : A ∈ PSPACE enc) (hB : B ∈ PSPACE enc) :
     A ∆ B ∈ PSPACE enc :=
-  (PSPACE.booleanSubalgebra enc).symmDiff_mem hA hB
+  symmDiff_mem (PSPACE.booleanSubalgebra enc) hA hB
 
 /-- **`PSPACE` is closed under polynomial-time reductions.** -/
 theorem PolyTimeReducible.mem_PSPACE {β : Type} {encB : β ↪ List Bool} {B : Set β}

@@ -72,6 +72,7 @@ holds on the selected input, which therefore satisfies the circuit.
 namespace Cslib.Complexity.WCS
 
 open Circuits Circuits.Boolean Circuits.Boolean.Unbounded
+open Cslib.ForMathlib.List (listsUpTo mem_listsUpTo nodup_listsUpTo)
 
 namespace ToClique
 
@@ -83,7 +84,7 @@ def claimUniverse (n L : ℕ) : List (ℕ × Bool) :=
 
 /-- The certificates: lists of at most `2 ^ d` wire-value pairs that are valid for output `o`. -/
 def certs (d n : ℕ) (gates : List (Unbounded.Op × List ℕ)) (o : ℕ) : List (List (ℕ × Bool)) :=
-  ((claimUniverse n gates.length).listsUpTo (2 ^ d)).filter (WeftOne.claimsValid d n gates o)
+  (listsUpTo (claimUniverse n gates.length) (2 ^ d)).filter (WeftOne.claimsValid d n gates o)
 
 /-- The index-position pairs: `(j, s)` with `j < kk` and `s < n`. -/
 def pairs (n kk : ℕ) : List (ℕ × ℕ) :=
@@ -91,11 +92,11 @@ def pairs (n kk : ℕ) : List (ℕ × ℕ) :=
 
 /-- The brackets: lists of at most `2 ^ (d + 1)` index-position pairs. -/
 def brackets (d n kk : ℕ) : List (List (ℕ × ℕ)) :=
-  (pairs n kk).listsUpTo (2 ^ (d + 1))
+  listsUpTo (pairs n kk) (2 ^ (d + 1))
 
 /-- The index lists: lists of at most `2 ^ (d + 1)` indices below `kk`. -/
 def indexLists (d kk : ℕ) : List (List ℕ) :=
-  (List.range kk).listsUpTo (2 ^ (d + 1))
+  listsUpTo (List.range kk) (2 ^ (d + 1))
 
 /-- The partial input that a bracket describes. -/
 def knowList (n kk : ℕ) (P : List (ℕ × ℕ)) : List (Option Bool) :=
@@ -159,21 +160,21 @@ theorem mem_certs {d n : ℕ} {gates : List (Unbounded.Op × List ℕ)} {o : ℕ
     {cl : List (ℕ × Bool)} :
     cl ∈ certs d n gates o ↔ cl.length ≤ 2 ^ d ∧ (∀ c ∈ cl, c.1 < n + gates.length) ∧
       WeftOne.claimsValid d n gates o cl = true := by
-  simp only [certs, List.mem_filter, List.mem_listsUpTo, mem_claimUniverse, and_assoc]
+  simp only [certs, List.mem_filter, mem_listsUpTo, mem_claimUniverse, and_assoc]
 
 theorem mem_pairs {n kk : ℕ} {p : ℕ × ℕ} : p ∈ pairs n kk ↔ p.1 < kk ∧ p.2 < n := by
   simp [pairs, Prod.ext_iff]
 
 theorem mem_brackets {d n kk : ℕ} {P : List (ℕ × ℕ)} :
     P ∈ brackets d n kk ↔ P.length ≤ 2 ^ (d + 1) ∧ ∀ p ∈ P, p.1 < kk ∧ p.2 < n := by
-  simp only [brackets, List.mem_listsUpTo, mem_pairs]
+  simp only [brackets, mem_listsUpTo, mem_pairs]
 
 theorem mem_indexLists {d kk : ℕ} {C : List ℕ} :
     C ∈ indexLists d kk ↔ C.length ≤ 2 ^ (d + 1) ∧ ∀ j ∈ C, j < kk := by
-  simp only [indexLists, List.mem_listsUpTo, List.mem_range]
+  simp only [indexLists, mem_listsUpTo, List.mem_range]
 
 theorem nodup_indexLists (d kk : ℕ) : (indexLists d kk).Nodup :=
-  List.nodup_listsUpTo List.nodup_range _
+  nodup_listsUpTo List.nodup_range _
 
 theorem mem_vertices {d n kk : ℕ} {gates : List (Unbounded.Op × List ℕ)} {o : ℕ} {v : Vertex} :
     v ∈ vertices d n kk gates o ↔

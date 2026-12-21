@@ -76,6 +76,7 @@ inductive AVLTree (α : Type*) where
 namespace AVLTree
 
 open Cslib.DataStructure.OrderedSet
+open Cslib.ForMathlib.Nat (fib_max_add_three_le le_two_mul_log_of_fib_le)
 
 section Structure
 
@@ -177,7 +178,7 @@ theorem fib_height_le_numNodes_add_one {t : AVLTree α}
   | node a h l r ihl ihr =>
     obtain ⟨rfl, hcl, hcr⟩ := hc
     obtain ⟨hlr, hrl, hbl, hbr⟩ := hb
-    have := (Nat.fib_max_add_three_le hlr hrl).trans (Nat.add_le_add (ihl hcl hbl) (ihr hcr hbr))
+    have := (fib_max_add_three_le hlr hrl).trans (Nat.add_le_add (ihl hcl hbl) (ihr hcr hbr))
     rw [numNodes_node, cachedHeight_node,
       show 1 + max l.cachedHeight r.cachedHeight + 2 = max l.cachedHeight r.cachedHeight + 3 by
         omega]
@@ -417,7 +418,7 @@ theorem card_elements {t : AVLTree α} (ht : Ordered t) :
 has height at most `2 * Nat.log 2 ((elements t).card + 1)` (in particular `0` when empty). -/
 theorem Valid.cachedHeight_le_two_mul_log {t : AVLTree α} (ht : Valid t) :
     t.cachedHeight ≤ 2 * Nat.log 2 ((elements t).card + 1) :=
-  Nat.le_two_mul_log_of_fib_le
+  le_two_mul_log_of_fib_le
     (card_elements ht.ordered ▸ fib_height_le_numNodes_add_one ht.heightConsistent ht.balanced)
 
 /-- Executable membership search on `AVLTree α` without allocating `toBinaryTree`. -/

@@ -189,11 +189,12 @@ theorem inter_mem_PH (hA : A ∈ PH enc) (hB : B ∈ PH enc) : A ∩ B ∈ PH en
   exact SigmaP_subset_PH (max k l)
     (inter_mem_SigmaP (SigmaP_mono (le_max_left k l) hk) (SigmaP_mono (le_max_right k l) hl))
 
+open Cslib.ForMathlib.BooleanSubalgebra (ofComplInf symmDiff_mem)
 open scoped symmDiff
 
 /-- `PH` as a Boolean subalgebra of `Set α`. -/
 def PH.booleanSubalgebra (enc : α ↪ List Bool) : BooleanSubalgebra (Set α) :=
-  .ofComplInf (PH enc) (P_subset_PH empty_mem_P) (fun _ => compl_mem_PH)
+  ofComplInf (PH enc) (P_subset_PH empty_mem_P) (fun _ => compl_mem_PH)
     (fun _ _ => inter_mem_PH)
 
 @[simp]
@@ -212,6 +213,6 @@ theorem diff_mem_PH (hA : A ∈ PH enc) (hB : B ∈ PH enc) : A \ B ∈ PH enc :
 
 /-- The polynomial hierarchy is closed under symmetric difference. -/
 theorem symmDiff_mem_PH (hA : A ∈ PH enc) (hB : B ∈ PH enc) : A ∆ B ∈ PH enc :=
-  (PH.booleanSubalgebra enc).symmDiff_mem hA hB
+  symmDiff_mem (PH.booleanSubalgebra enc) hA hB
 
 end Cslib.Complexity

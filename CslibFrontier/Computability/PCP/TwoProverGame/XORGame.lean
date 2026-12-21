@@ -69,6 +69,7 @@ namespace Cslib.PCP
 open Matrix Quantum Finset Real
 open Cslib.BitString (signVal)
 open Cslib.Probability.PMF (uniformOfFintype uniformOfFintype_apply)
+open Cslib.ForMathlib.ZMod (add_one_ne_self)
 open scoped Kronecker ComplexOrder
 
 /-! ### Realification of complex `L²` vectors and contraction dilation -/
@@ -671,7 +672,7 @@ theorem oddCycleQuestions_apply_toReal {n : ℕ} [NeZero n] (hn2 : 2 ≤ n) (s t
     Fintype.card_prod, ZMod.card, Fintype.card_bool]
   rw [Finset.sum_eq_single s (fun x _ hxs => by simp [hxs.symm])
     (fun h => absurd (Finset.mem_univ s) h)]
-  have hne := ZMod.add_one_ne_self hn2 s
+  have hne := add_one_ne_self hn2 s
   rcases eq_or_ne s t with rfl | hst
   · simp [hne.symm, ENNReal.toReal_inv, mul_comm]
   · rcases eq_or_ne (s + 1) t with rfl | hsucc
@@ -698,7 +699,7 @@ theorem winProb_oddCycleGame_parity {n : ℕ} [NeZero n] (hn : Odd n) (hn3 : 3 �
   intro color
   rw [winProb_oddCycleGame, Fintype.sum_prod_type]
   have hfalse (s : ZMod n) : decide (s + 1 = s) = false :=
-    decide_eq_false (ZMod.add_one_ne_self (by omega) s)
+    decide_eq_false (add_one_ne_self (by omega) s)
   simp only [Fintype.sum_bool, Bool.cond_true, Bool.cond_false, decide_true, hfalse, Bool.xor_self,
     ↓reduceIte]
   let last : ZMod n := ((n - 1 : ℕ) : ZMod n)
@@ -736,7 +737,7 @@ theorem value_oddCycleGame {n : ℕ} [NeZero n] (hn : Odd n) (hn3 : 3 ≤ n) :
           decide (sb.1 + 1 = bif sb.2 then sb.1 + 1 else sb.1) := by
       intro hall
       have hsame (s : ZMod n) : ha s = hb s := by
-        simpa [ZMod.add_one_ne_self (by omega) s] using hall (s, false)
+        simpa [add_one_ne_self (by omega) s] using hall (s, false)
       have hflip (s : ZMod n) : ha (s + 1) = !(ha s) :=
         Bool.eq_not_iff.mpr fun h => by simpa [← hsame (s + 1), h] using hall (s, true)
       have hind : ∀ j : ℕ, ha (j : ZMod n) = if j % 2 = 1 then !(ha 0) else ha 0 := by
@@ -845,7 +846,7 @@ theorem quantumWinProb_oddCycleGame_oddCycleStrategy {n : ℕ} [NeZero n]
       (∑ t : ZMod n, ((oddCycleGame n).questions (s, t)).toReal *
           (oddCycleGame n).xorCoeff s t * (oddCycleStrategy n).correlation s t) =
         (n : ℝ)⁻¹ * cos (π / (2 * (n : ℝ))) := by
-    have hne : s + 1 ≠ s := ZMod.add_one_ne_self hn2 s
+    have hne : s + 1 ≠ s := add_one_ne_self hn2 s
     rw [← Finset.add_sum_erase _ _ (Finset.mem_univ s),
       ← Finset.add_sum_erase _ _ (Finset.mem_erase.mpr ⟨hne, Finset.mem_univ _⟩),
       Finset.sum_eq_zero fun t ht => by

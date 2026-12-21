@@ -72,6 +72,7 @@ public section
 namespace Cslib.Automata.MPDA
 
 open Cslib.ForMathlib.Relation (reflTransGenFinset mem_reflTransGenFinset)
+open Cslib.ForMathlib.List (mem_listsUpTo length_listsUpTo_le length_listsUpTo_lt_pow)
 
 variable {n : ℕ} {State Symbol Γ : Type*}
 
@@ -429,17 +430,17 @@ theorem Reachable.length_le {K : ℕ} {init : Finset (HoleList n State)}
 /-- The lists with at most `K` holes, as a finite set. -/
 private noncomputable def listsUpTo (n : ℕ) (State : Type*) [Fintype State] [DecidableEq State]
     (K : ℕ) : Finset (HoleList n State) :=
-  (((Finset.univ : Finset (HoleTriple n State)).toList.listsUpTo K).toFinset ×ˢ
+  ((ForMathlib.List.listsUpTo (Finset.univ : Finset (HoleTriple n State)).toList K).toFinset ×ˢ
     (Finset.univ : Finset State)).image fun p => ⟨p.1, p.2⟩
 
 private theorem mem_listsUpTo_of_length_le {K : ℕ} {μ : HoleList n State}
     (h : μ.holes.length ≤ K) : μ ∈ listsUpTo n State K := by
   refine Finset.mem_image.mpr ⟨(μ.holes, μ.last), ?_, rfl⟩
-  simp [List.mem_listsUpTo, h]
+  simp [mem_listsUpTo, h]
 
 private theorem card_listsUpTo_le_length_mul (K : ℕ) :
     (listsUpTo n State K).card ≤
-      ((Finset.univ : Finset (HoleTriple n State)).toList.listsUpTo K).length *
+      (ForMathlib.List.listsUpTo (Finset.univ : Finset (HoleTriple n State)).toList K).length *
         Fintype.card State := by
   unfold listsUpTo
   refine Finset.card_image_le.trans ?_
@@ -457,7 +458,7 @@ private theorem card_listsUpTo_le (K : ℕ) :
   unfold listBound
   refine Nat.add_le_add_right
     ((card_listsUpTo_le_length_mul (n := n) (State := State) K).trans ?_) 1
-  refine Nat.mul_le_mul_right _ ((List.length_listsUpTo_le _ _).trans ?_)
+  refine Nat.mul_le_mul_right _ ((length_listsUpTo_le _ _).trans ?_)
   rw [length_toList_holeTriple]
 
 /-- A set of lists that contains the initial lists, is closed under `successors` and only contains
@@ -557,14 +558,14 @@ theorem card_explore_le {K : ℕ} {init : Finset (HoleList n State)}
       Fintype.card State ^ (2 * K + 3) * n ^ (K + 1) := by
   have hsub : M.explore K (listBound n State K) init init ⊆ listsUpTo n State K := fun μ hμ =>
     mem_listsUpTo_of_length_le ((mem_explore hinit).mp hμ |>.length_le hinit)
-  have hlt : ((Finset.univ : Finset (HoleTriple n State)).toList.listsUpTo K).length <
-      (n * Fintype.card State ^ 2) ^ (K + 1) := by
+  have hlt : (ForMathlib.List.listsUpTo (Finset.univ : Finset (HoleTriple n State)).toList K).length
+      < (n * Fintype.card State ^ 2) ^ (K + 1) := by
     have hlen : 2 ≤ (Finset.univ : Finset (HoleTriple n State)).toList.length := by
       rwa [length_toList_holeTriple]
-    simpa only [length_toList_holeTriple] using List.length_listsUpTo_lt_pow hlen K
+    simpa only [length_toList_holeTriple] using length_listsUpTo_lt_pow hlen K
   calc (M.explore K (listBound n State K) init init).card
       ≤ (listsUpTo n State K).card := Finset.card_le_card hsub
-    _ ≤ ((Finset.univ : Finset (HoleTriple n State)).toList.listsUpTo K).length *
+    _ ≤ (ForMathlib.List.listsUpTo (Finset.univ : Finset (HoleTriple n State)).toList K).length *
           Fintype.card State := card_listsUpTo_le_length_mul (n := n) (State := State) K
     _ ≤ (n * Fintype.card State ^ 2) ^ (K + 1) * Fintype.card State :=
           Nat.mul_le_mul_right _ hlt.le

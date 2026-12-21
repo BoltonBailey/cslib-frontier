@@ -24,9 +24,11 @@ public section
 
 namespace Cslib.BranchingPrograms.LayeredVarABP
 
+open Cslib.ForMathlib.List (sum_map_filterMap)
+
 private theorem length_filterMap_eq_sum {α β : Type*} (l : List α) (g : α → Option β) :
     (l.filterMap g).length = (l.map fun a => if (g a).isSome then 1 else 0).sum := by
-  have h := List.sum_map_filterMap l g (fun _ => (1 : ℕ))
+  have h := sum_map_filterMap l g (fun _ => (1 : ℕ))
   simp only [List.map_const', List.sum_replicate, smul_eq_mul, mul_one] at h
   rw [h]
   exact congrArg List.sum <| List.map_congr_left fun a _ => by cases g a <;> rfl
@@ -118,7 +120,7 @@ private theorem sums_toABPPrefix {F : Type*} [CommSemiring F] {S : Type*} [CommS
   | d + 1, hd, u => by
       change ((toABPPrefix F B d (Nat.le_of_succ_le hd)).addLayer _).sums
         (fun l => l.value x) (Fin.natAdd (prefixNodes B d (Nat.le_of_succ_le hd)) u) = _
-      rw [LabelledBP.sums_addLayer_natAdd, prefixVecAt_succ, List.sum_map_filterMap,
+      rw [LabelledBP.sums_addLayer_natAdd, prefixVecAt_succ, sum_map_filterMap,
         Fin.sum_univ_def]
       refine congrArg List.sum <| List.map_congr_left fun v _ => ?_
       cases h : B.edgeLabel ⟨d, hd⟩ v u with

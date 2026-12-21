@@ -66,7 +66,7 @@ variable {α β : Type}
 private theorem height_le_two_mul_log {t : MapAVL α β}
     (hc : t.HeightConsistent) (hb : t.Balanced) :
     t.cachedHeight ≤ 2 * Nat.log 2 (t.numNodes + 1) :=
-  Nat.le_two_mul_log_of_fib_le (AVLTree.fib_height_le_numNodes_add_one hc hb)
+  Cslib.ForMathlib.Nat.le_two_mul_log_of_fib_le (AVLTree.fib_height_le_numNodes_add_one hc hb)
 
 /-- Capacity-indexed height bound: `t.numNodes ≤ cap` implies
 `t.cachedHeight ≤ 2 * RAM.bitLength cap`. -/

@@ -154,6 +154,7 @@ theorem inter_mem_coRP {A B : Set α} (hA : A ∈ coRP enc) (hB : B ∈ coRP enc
     A ∩ B ∈ coRP enc :=
   compl_inter_mem union_mem_RP hA hB
 
+open Cslib.ForMathlib.BooleanSubalgebra (ofComplInf symmDiff_mem)
 open scoped symmDiff
 
 /-- `ZPP` is closed under intersection. -/
@@ -163,7 +164,7 @@ theorem inter_mem_ZPP {A B : Set α} (hA : A ∈ ZPP enc) (hB : B ∈ ZPP enc) :
 
 /-- `ZPP` as a Boolean subalgebra of `Set α`. -/
 def ZPP.booleanSubalgebra (enc : α ↪ List Bool) : BooleanSubalgebra (Set α) :=
-  .ofComplInf (ZPP enc) (P_subset_ZPP empty_mem_P) (fun _ => compl_mem_ZPP)
+  ofComplInf (ZPP enc) (P_subset_ZPP empty_mem_P) (fun _ => compl_mem_ZPP)
     (fun _ _ => inter_mem_ZPP)
 
 @[simp]
@@ -183,6 +184,6 @@ theorem diff_mem_ZPP {A B : Set α} (hA : A ∈ ZPP enc) (hB : B ∈ ZPP enc) : 
 
 /-- `ZPP` is closed under symmetric difference. -/
 theorem symmDiff_mem_ZPP {A B : Set α} (hA : A ∈ ZPP enc) (hB : B ∈ ZPP enc) : A ∆ B ∈ ZPP enc :=
-  (ZPP.booleanSubalgebra enc).symmDiff_mem hA hB
+  symmDiff_mem (ZPP.booleanSubalgebra enc) hA hB
 
 end Cslib.Complexity

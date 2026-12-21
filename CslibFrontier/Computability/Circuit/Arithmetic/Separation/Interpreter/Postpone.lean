@@ -49,6 +49,7 @@ namespace Cslib.Circuits.Arithmetic.Separation.Interpreter
 open Cslib.BitString (lsbValue)
 
 open Cslib.Circuits.Arithmetic.Separation.Interpreter.Tree
+open Cslib.ForMathlib.List (flatMap_ite)
 
 variable {A : Type} [CommRing A] {θ : List Bool → A} {R : Type} [CommRing R]
 
@@ -265,7 +266,7 @@ omit [CommRing A] in
 private theorem map_simS (t : Bt) (l : List (Run A)) :
     ((simS t l).flatMap fun q => if q.left.zero then [q] else []).map (fun q => q.run.th) =
       (l.filter fun r => ok t r.bill).map Run.th := by
-  rw [List.flatMap_ite]
+  rw [flatMap_ite]
   simp only [← List.map_eq_flatMap, simS, List.filter_filterMap, List.map_filterMap]
   rw [← List.filterMap_eq_filter, List.map_filterMap]
   refine List.filterMap_congr rfl fun r _ => ?_

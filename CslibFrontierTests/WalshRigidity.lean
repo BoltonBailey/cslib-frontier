@@ -18,6 +18,8 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.WalshRigidity
 
 open Finset Cslib
+open Cslib.ForMathlib.Matrix (rigidity_sylvesterHadamard_le
+  exists_rank_le_sylvesterHadamard_row_edits_le_of_row_sum_le)
 
 example : ∃ A : Matrix (Finset (Fin 4)) (Finset (Fin 4)) (ZMod 3),
     A.rank ≤ 5 ∧ A {0, 1} {1, 2} = -1 ∧ A {0, 1} {0, 1, 2} = 1 := by
@@ -45,8 +47,8 @@ example : (Finset.univ.filter fun y : Finset (Fin 4) => 1 ≤ y.card ∧ y.card 
 example (K : Type*) [Field K] : (Matrix.sylvesterHadamard K 8).rigidity 73 ≤ 9240 ∧
     ∃ B : Matrix (Fin 256) (Fin 256) K, B.rank ≤ 73 ∧
       ∀ i, ({j | Matrix.sylvesterHadamard K 8 i j ≠ B i j} : Set _).ncard ≤ 80 := by
-  refine ⟨(Matrix.rigidity_sylvesterHadamard_le K 8 2 6 1 3).trans (by decide), ?_⟩
-  apply (Matrix.exists_rank_le_sylvesterHadamard_row_edits_le_of_row_sum_le K 8 2 6 1 3 80 ?_).2
+  refine ⟨(rigidity_sylvesterHadamard_le K 8 2 6 1 3).trans (by decide), ?_⟩
+  apply (exists_rank_le_sylvesterHadamard_row_edits_le_of_row_sum_le K 8 2 6 1 3 80 ?_).2
   intro a ha hlo hhi
   interval_cases a <;> decide
 

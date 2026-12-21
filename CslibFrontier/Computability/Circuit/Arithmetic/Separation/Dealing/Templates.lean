@@ -47,6 +47,7 @@ public section
 namespace Cslib.Circuits.Arithmetic.Separation.Dealing
 
 open Function Finset Interpreter Interpreter.Tree Cut GroupProgram
+open Cslib.ForMathlib.List (flatMap_ite)
 
 section Lists
 
@@ -248,7 +249,7 @@ private theorem expand_slotTm (z : M.Slot) (a : Fin (K + K + A')) :
       wordsEnc (((P.ids n o z).map fun u => C.key ⟨a, u⟩).reverse) := by
   rw [Codes.slotTm, expand_catTm, List.flatMap_map]
   simp only [toList_expand_ifTm, gate_eq h,
-    digitTree_eq_one C (tab.fn_givenGate z _ ⟨n, o⟩), Tm.expand, toList_listT, List.flatMap_ite]
+    digitTree_eq_one C (tab.fn_givenGate z _ ⟨n, o⟩), Tm.expand, toList_listT, flatMap_ite]
   simp [List.filter_reverse, Plan.ids, wordsEnc, Function.comp_def, ← List.map_eq_flatMap]
 
 omit [Fintype S] in
@@ -292,10 +293,10 @@ theorem expand_scriptTm {cb : Option Γ → Fin c → Bool} {x : Fin K → List 
   congr 3
   · simp only [toList_expand_ifTm, gate_eq h, digitTree_group_iff, expand_basesTm h hpt,
       toList_listT]
-    rw [List.flatMap_ite, baseParties_eq_filter, List.map_flatMap]
+    rw [flatMap_ite, baseParties_eq_filter, List.map_flatMap]
   · simp only [toList_expand_ifTm, gate_eq h, digitTree_group_iff, expand_listTm, List.map_cons,
       List.map_nil, expand_roleTm h, toList_listT]
-    rw [List.flatMap_ite, groupRoles_eq_filter, ← List.map_eq_flatMap, List.map_map]
+    rw [flatMap_ite, groupRoles_eq_filter, ← List.map_eq_flatMap, List.map_map]
     rfl
 
 end Expand

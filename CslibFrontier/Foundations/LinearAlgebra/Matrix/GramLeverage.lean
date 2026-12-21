@@ -51,6 +51,8 @@ public section
 
 namespace Matrix
 
+open Cslib.ForMathlib.Matrix (posDef_sum_smul_vecMulVec dotProduct_sum_smul_vecMulVec_mulVec)
+
 variable {X ι : Type*}
 
 /-- Trace of `M * (u uᵀ)` equals the quadratic form `u ⬝ᵥ M *ᵥ u`. -/

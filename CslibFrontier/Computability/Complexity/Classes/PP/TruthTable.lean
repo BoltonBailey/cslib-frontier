@@ -75,6 +75,7 @@ words. Summing `(if d (a, List.ofFn w) then 1 else -1)` times the word weight ov
 namespace Cslib.Complexity
 
 open Turing.MultiTapeTM Finset
+open Cslib.ForMathlib.BooleanSubalgebra (ofComplInf symmDiff_mem)
 
 variable {α : Type} {enc : α ↪ List Bool}
 
@@ -320,7 +321,7 @@ theorem inter_mem_PP {A B : Set α} (hA : A ∈ PP enc) (hB : B ∈ PP enc) :
 
 /-- `PP` as a Boolean subalgebra of `Set α`. -/
 def PP.booleanSubalgebra (enc : α ↪ List Bool) : BooleanSubalgebra (Set α) :=
-  .ofComplInf (PP enc) (BPP_subset_PP (P_subset_BPP empty_mem_P)) (fun _ => compl_mem_PP)
+  ofComplInf (PP enc) (BPP_subset_PP (P_subset_BPP empty_mem_P)) (fun _ => compl_mem_PP)
     (fun _ _ => inter_mem_PP)
 
 @[simp]
@@ -342,6 +343,6 @@ theorem diff_mem_PP {A B : Set α} (hA : A ∈ PP enc) (hB : B ∈ PP enc) :
 /-- `PP` is closed under symmetric difference. -/
 theorem symmDiff_mem_PP {A B : Set α} (hA : A ∈ PP enc) (hB : B ∈ PP enc) :
     symmDiff A B ∈ PP enc :=
-  (PP.booleanSubalgebra enc).symmDiff_mem hA hB
+  symmDiff_mem (PP.booleanSubalgebra enc) hA hB
 
 end Cslib.Complexity

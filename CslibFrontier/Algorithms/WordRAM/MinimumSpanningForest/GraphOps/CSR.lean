@@ -47,6 +47,7 @@ namespace Cslib.Algorithms.WordRAM.MinimumSpanningForest
 
 open Cslib.WordRAM Cslib.WordRAM.Realization Cslib.DataStructure Cslib.DataStructure.Memory
 open Cslib.Algorithms.Lean.Kruskal Cslib.Algorithms.WordRAM.Kruskal
+open Cslib.ForMathlib.List (flatMap_ite)
 
 /-! ## `UndirCSR` Handle and Layout Predicate -/
 
@@ -384,7 +385,7 @@ private theorem edgeHalves_perm {n : ℕ} (es : List (IndexedEdge n)) (u : Fin n
        ((List.finRange es.length).filter fun i => decide (es[i.val].v = u)).map
         (fun i => (es[i.val].u.val, i.val))) := by
   rw [edgeHalves, List.take_of_length_le (List.length_finRange ..).le, List.map_eq_flatMap,
-    List.map_eq_flatMap, ← List.flatMap_ite, ← List.flatMap_ite]
+    List.map_eq_flatMap, ← flatMap_ite, ← flatMap_ite]
   exact (List.flatMap_append_perm ..).symm
 
 /-- Scatter-loop slot invariant: the cursor `cur + u` of vertex `u` points just past the filled

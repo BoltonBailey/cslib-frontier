@@ -32,6 +32,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 namespace Cslib.Complexity
 
 open Turing.MultiTapeTM
+open Cslib.ForMathlib.BooleanSubalgebra (ofComplInf symmDiff_mem)
 open scoped symmDiff
 
 variable {α : Type} {enc : α ↪ List Bool} {A B : Set α}
@@ -44,7 +45,7 @@ theorem inter_mem_P (hA : A ∈ P enc) (hB : B ∈ P enc) : A ∩ B ∈ P enc :=
 
 /-- `P` as a Boolean subalgebra of `Set α`. -/
 def P.booleanSubalgebra (enc : α ↪ List Bool) : BooleanSubalgebra (Set α) :=
-  .ofComplInf (P enc) empty_mem_P (fun _ => compl_mem_P) (fun _ _ => inter_mem_P)
+  ofComplInf (P enc) empty_mem_P (fun _ => compl_mem_P) (fun _ _ => inter_mem_P)
 
 @[simp]
 theorem P.coe_booleanSubalgebra : (P.booleanSubalgebra enc : Set (Set α)) = P enc := rfl
@@ -62,6 +63,6 @@ theorem diff_mem_P (hA : A ∈ P enc) (hB : B ∈ P enc) : A \ B ∈ P enc :=
 
 /-- `P` is closed under symmetric difference. -/
 theorem symmDiff_mem_P (hA : A ∈ P enc) (hB : B ∈ P enc) : A ∆ B ∈ P enc :=
-  (P.booleanSubalgebra enc).symmDiff_mem hA hB
+  symmDiff_mem (P.booleanSubalgebra enc) hA hB
 
 end Cslib.Complexity
