@@ -7,9 +7,9 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
+public import CslibFrontier.Algorithms.OptimalStopping.MatroidSecretary
+public import CslibFrontier.Algorithms.OptimalStopping.TransversalSecretary
 public import CslibFrontier.Probability.AlmostEntropicCone
-public import CslibFrontier.Probability.OptimalStopping.MatroidSecretary
-public import CslibFrontier.Probability.OptimalStopping.TransversalSecretary
 import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.VamosLowerBounds
 import CslibFrontier.Probability.EntropicConeNonClosure
 
@@ -21,9 +21,9 @@ set_option linter.privateModule false
 Kernel-checked necessity counterexamples showing that dropping individual structural hypotheses
 (while retaining all remaining hypotheses) breaks the conclusions of flagship theorems in:
 
-1. `CslibFrontier/Probability/OptimalStopping/MatroidSecretary.lean`
+1. `CslibFrontier/Algorithms/OptimalStopping/MatroidSecretary.lean`
    (`exp_neg_one_le_successProb_optimalCutoff`, `sum_le_sixtyFour_clog_mul_expectedThresholdPrice`)
-2. `CslibFrontier/Probability/OptimalStopping/TransversalSecretary.lean`
+2. `CslibFrontier/Algorithms/OptimalStopping/TransversalSecretary.lean`
    (`sum_le_four_mul_degree_mul_expectedPriceSampling`, `priceSamplingUSV_truthful`)
 3. `CslibFrontier/Probability/EntropicConeNonClosure.lean`
    (`entropic_xor3_eq_logb_nat`, `ingleton_of_condMutualInfo_eq_zero`)

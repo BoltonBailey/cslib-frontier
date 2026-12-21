@@ -7,11 +7,8 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (test driver)
 
-import CslibFrontier.Probability.OptimalStopping.MatroidSecretary
-import CslibFrontier.Probability.OptimalStopping.TransversalSecretary
-import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
+import CslibFrontier.Algorithms.OptimalStopping.MatroidSecretary
+import CslibFrontier.Algorithms.OptimalStopping.TransversalSecretary
 
 set_option linter.privateModule false
 
