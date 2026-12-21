@@ -13,22 +13,12 @@ public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Basic
 public import CslibFrontier.Init
 import CslibFrontier.Computability.Complexity.Classes.Hierarchy.Space
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.BitString.Cut
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.Bounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Bit
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.BitList
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.BitWord
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Context
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Midpoint
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.RadixRounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Savitch
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.Nat.AffineBound
-import Mathlib.Data.Nat.Size
+import CslibFrontier.Tactic.Space
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -176,22 +166,8 @@ end MachinePredicates
 
 section TimeSpaceSavitchImpl
 
-open MultiTapeTM ConfigurationGraph Cslib.Reachability
-open Cslib.BitString (lowBits length_lowBits lsbValue_replicate_true)
-
-/-- Some overflowing vertex is reachable in the configuration graph of radix `B`. -/
-private def OverflowReachable {k : ℕ} {State : Type} [Fintype State]
-    (ntm : MultiTapeNTM k Bool State) (B : ℕ) (w : List Bool) : Prop :=
-  ∃ u, Relation.ReflTransGen (Edge ntm B w) (startID ntm B) u ∧ Overflow ntm B w u
-
-/-- For a machine within space `S`, no overflowing vertex is reachable from round `4 * S + 1`
-on. -/
-private theorem not_overflowReachable_of_runsInSpace {k S j : ℕ} {State : Type} [Fintype State]
-    {ntm : MultiTapeNTM k Bool State} {w : List Bool}
-    (hs : ntm.RunsInSpace w S) (hj : 4 * S + 1 ≤ j) :
-    ¬ OverflowReachable ntm (roundRadix State w.length j) w :=
-  fun ⟨u, hu, ho⟩ => not_overflow_of_fits
-    (fun _ hv => fits_roundRadix_of_runsInSpace hs hj hv) u hu ho
+open MultiTapeTM ConfigurationGraph SquareSavitch Cslib.Reachability
+open Cslib.BitString (lowBits length_lowBits lowBits_lsbValue)
 
 /-- Active (non-halted) edges of the compact configuration graph, excluding the halted self-loop
 on `stateCode none`. -/
@@ -310,23 +286,19 @@ private theorem activeSteps_lt_vertexBound {k B T : ℕ} {State : Type} [Fintype
   have hcard : Fintype.card (Fin (vertexBound (k := k) B)) < Fintype.card (Fin chain.length) := by
     simp only [Fintype.card_fin, hlen]; omega
   obtain ⟨i, j, hij, heq⟩ := Fintype.exists_ne_map_eq_of_card_lt f hcard
+  wlog hlt : i.val < j.val generalizing i j
+  · exact this j i hij.symm heq.symm (by have := Fin.val_ne_of_ne hij; omega)
   have hval_eq : chain[i.val] = chain[j.val] := congrArg Fin.val heq
-  have hpump : ∀ a b : ℕ, (hab : a < b) → (hb : b < chain.length) →
-      chain[a]'(Nat.lt_trans hab hb) = chain[b]'hb → False := by
-    intro a b hab hb hcab
-    have hpre : Relation.RelatesInSteps (ActiveEdge ntm B w) (startID ntm B) chain[a] a := by
-      simpa only [Nat.zero_add, hc.getElem_zero] using
-        hc.isChain.relatesInSteps_getElem 0 a (by omega)
-    have hcyc : Relation.RelatesInSteps (ActiveEdge ntm B w) chain[a] chain[a] (b - a) := by
-      simpa only [show a + (b - a) = b by omega, ← hcab] using
-        hc.isChain.relatesInSteps_getElem a (b - a) (by omega)
-    have hle := activeSteps_le_of_runsInTime hstart ht (hpre.add_mul_of_cycle hcyc (T + 1))
-    have hba : 1 ≤ b - a := by omega
-    nlinarith
-  rcases lt_trichotomy i.val j.val with hlt | heij | hgt
-  · exact hpump i.val j.val hlt j.isLt hval_eq
-  · exact hij (Fin.ext heij)
-  · exact hpump j.val i.val hgt i.isLt hval_eq.symm
+  have hpre : Relation.RelatesInSteps (ActiveEdge ntm B w) (startID ntm B) chain[i.val] i.val := by
+    simpa only [Nat.zero_add, hc.getElem_zero] using
+      hc.isChain.relatesInSteps_getElem 0 i.val (by omega)
+  have hcyc : Relation.RelatesInSteps (ActiveEdge ntm B w) chain[i.val] chain[i.val]
+      (j.val - i.val) := by
+    simpa only [show i.val + (j.val - i.val) = j.val by omega, ← hval_eq] using
+      hc.isChain.relatesInSteps_getElem i.val (j.val - i.val) (by omega)
+  have hle := activeSteps_le_of_runsInTime hstart ht (hpre.add_mul_of_cycle hcyc (T + 1))
+  have hba : 1 ≤ j.val - i.val := by omega
+  nlinarith
 
 /-- Target test on a clocked vertex `(uId, uCnt)` in the three round modes. -/
 private noncomputable def clockedTarget {k : ℕ} {State : Type} [Fintype State]
@@ -384,18 +356,15 @@ private theorem drop_packWord (k B D u c : ℕ) :
     (packWord k B D u c).drop (vertexWidth k B) = lowBits D c := by
   simp only [packWord, List.drop_left' (length_lowBits (vertexWidth k B) u)]
 
-private theorem list_all_id_eq_replicate {l : List Bool} :
-    l.all id = true ↔ l = List.replicate l.length true := by
-  rw [List.all_eq_true, List.eq_replicate_iff]
-  simp only [id_eq, true_and]
-
-/-- No vertex of the configuration graph is the all-ones sink word. -/
-private theorem vertexBound_le_ofBits_sink {k : ℕ} (B : ℕ) :
-    vertexBound (k := k) B ≤ ofBits (List.replicate (vertexWidth k B) true) := by
-  have h := lsbValue_replicate_true (vertexWidth k B)
-  have := vertexBound_lt_two_pow_vertexWidth k B
-  rw [ofBits_eq_lsbValue]
-  omega
+private theorem lowBits_all_id_iff {D c : ℕ} (hc : c < 2 ^ D) :
+    (lowBits D c).all id = true ↔ c = 2 ^ D - 1 := by
+  have hmax := ofBits_replicate_true D
+  have hrep : (lowBits D c).all id = true ↔ lowBits D c = List.replicate D true := by
+    rw [List.all_eq_true, List.eq_replicate_iff, length_lowBits]; simp only [id_eq, true_and]
+  rw [hrep]
+  exact ⟨fun h => by have := congrArg ofBits h; rw [ofBits_lowBits hc] at this; omega,
+    fun h => ofBits_injective_of_length_eq ((length_lowBits D _).trans List.length_replicate.symm)
+      (by rw [ofBits_lowBits hc]; omega)⟩
 
 /-- Exact characterization of `clockedSinkReach` at depth `D`: the all-ones sink is reached within
 `2 ^ D` steps iff some target configuration `(u, c)` with `c < 2 ^ D` is reached in `c` active
@@ -403,128 +372,88 @@ steps. -/
 private theorem clockedSinkReach_eq_true_iff {k B D : ℕ} {State : Type} [Fintype State]
     {ntm : MultiTapeNTM k Bool State} {w : List Bool}
     {checkOverflow checkTimeout : Bool}
-    (hB : Fintype.card (Option State) + 1 < B) (hD : 1 ≤ D) :
+    (hB : Fintype.card (Option State) + 1 < B) :
     clockedSinkReach ntm checkOverflow checkTimeout B D w = true ↔
       ∃ u c, c < 2 ^ D ∧ Relation.RelatesInSteps (ActiveEdge ntm B w) (startID ntm B) u c ∧
         ClockedTarget ntm checkOverflow checkTimeout B w u (lowBits D c) := by
   have hW := vertexBound_lt_two_pow_vertexWidth k B
-  have hstart := startID_lt (ntm := ntm) (k := k) hB
-  have hsink := vertexBound_le_ofBits_sink (k := k) B
-  let stepRel (a b : List Bool) : Prop :=
-    a.length = vertexWidth k B + D ∧ b.length = vertexWidth k B + D ∧
-      inputEdge ntm checkOverflow checkTimeout B w a b = true
-  rw [clockedSinkReach, reach_iff (length_packWord ..) List.length_replicate]
-  constructor
-  · rintro ⟨m, -, hm⟩
-    have key : ∀ z, Relation.ReflTransGen stepRel (packWord k B D (startID ntm B) 0) z →
-        (∃ u c, c < 2 ^ D ∧ Relation.RelatesInSteps (ActiveEdge ntm B w) (startID ntm B) u c ∧
-          ClockedTarget ntm checkOverflow checkTimeout B w u (lowBits D c)) ∨
-        (∃ u c, u < vertexBound (k := k) B ∧ c < 2 ^ D ∧ z = packWord k B D u c ∧
-          Relation.RelatesInSteps (ActiveEdge ntm B w) (startID ntm B) u c) := by
-      intro z hz
-      induction hz with
-      | refl => exact .inr ⟨startID ntm B, 0, hstart, Nat.two_pow_pos D, rfl, .refl _⟩
-      | @tail x y _ hxy ih =>
-        rcases ih with hdone | ⟨u, c, hu, hc, rfl, hsteps⟩
-        · exact .inl hdone
-        obtain ⟨-, hy_len, he⟩ := hxy
-        dsimp only [inputEdge, clockedWordEdge] at he
-        rw [take_packWord, drop_packWord, ofBits_lowBits (hu.trans hW), ofBits_lowBits hc] at he
-        simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at he
-        rcases he with ⟨hact, hcnt⟩ | ⟨htarg, _⟩
-        · set vId := ofBits (y.take (vertexWidth k B))
-          have hv_lt : vId < vertexBound (k := k) B :=
-            (lt_vertexBound_of_activeEdgeWithSymbol hact).2
-          have hy_take_len : (y.take (vertexWidth k B)).length = vertexWidth k B := by
-            rw [List.length_take]; omega
-          have hy_drop_len : (y.drop (vertexWidth k B)).length = D := by
-            rw [List.length_drop]; omega
-          have hc1_lt : c + 1 < 2 ^ D := by
-            have := ofBits_lt_two_pow (y.drop (vertexWidth k B))
-            rw [hy_drop_len, hcnt] at this; exact this
-          have hy_take : y.take (vertexWidth k B) = lowBits (vertexWidth k B) vId :=
-            ofBits_injective_of_length_eq
-              (hy_take_len.trans (length_lowBits (vertexWidth k B) vId).symm)
-              (ofBits_lowBits (hv_lt.trans hW)).symm
-          have hy_drop : y.drop (vertexWidth k B) = lowBits D (c + 1) :=
-            ofBits_injective_of_length_eq (hy_drop_len.trans (length_lowBits D (c + 1)).symm)
-              (hcnt.trans (ofBits_lowBits hc1_lt).symm)
-          have hy_eq : y = packWord k B D vId (c + 1) := by
-            rw [← List.take_append_drop (vertexWidth k B) y, hy_take, hy_drop, packWord]
-          exact .inr ⟨vId, c + 1, hv_lt, hc1_lt, hy_eq, .tail _ u vId c hsteps hact⟩
-        · exact .inl ⟨u, c, hc, hsteps, htarg⟩
-    rcases key _ hm.reflTransGen with hdone | ⟨u, c, hu, -, hsink_eq, -⟩
-    · exact hdone
-    · exfalso
-      have htake := congrArg (List.take (vertexWidth k B)) hsink_eq
+  exact reach_sink_eq_true_iff
+    (V := ℕ) (W := vertexWidth k B + D) (D := D)
+    (Valid := fun u => u < vertexBound (k := k) B)
+    (pack := fun u c => packWord k B D u c)
+    (Step := ActiveEdge ntm B w)
+    (Goal := fun u c => ClockedTarget ntm checkOverflow checkTimeout B w u (lowBits D c))
+    (stepEdge := fun a b =>
+      activeEdgeWithSymbol ntm B w.length (ofBits (a.take (vertexWidth k B)))
+        (ofBits (b.take (vertexWidth k B)))
+        w[queryIndex (k := k) B (ofBits (a.take (vertexWidth k B)))]? &&
+        decide (ofBits (b.drop (vertexWidth k B)) = ofBits (a.drop (vertexWidth k B)) + 1))
+    (goalTest := fun a =>
+      clockedTarget ntm checkOverflow checkTimeout B w.length
+        w[queryIndex (k := k) B (ofBits (a.take (vertexWidth k B)))]?
+        (ofBits (a.take (vertexWidth k B))) (a.drop (vertexWidth k B)))
+    (startID_lt (ntm := ntm) (k := k) hB)
+    (fun _ _ _ => length_packWord ..)
+    (fun u c hu h => by
+      have htake := congrArg (List.take (vertexWidth k B)) h
       rw [take_packWord, List.replicate_add, List.take_left' List.length_replicate] at htake
-      have hval := congrArg ofBits htake.symm
-      rw [ofBits_lowBits (hu.trans hW)] at hval
-      omega
-  · rintro ⟨u, c, hc, hsteps, htarg⟩
-    have hwalk : ∀ v m, Relation.RelatesInSteps (ActiveEdge ntm B w) (startID ntm B) v m →
-        m < 2 ^ D → v < vertexBound (k := k) B ∧
-          Relation.RelatesInSteps stepRel (packWord k B D (startID ntm B) 0)
-            (packWord k B D v m) m := by
-      intro v m hvm hm_lt
-      induction hvm with
-      | refl => exact ⟨hstart, .refl _⟩
-      | tail x y m' _ hxy ih =>
-        obtain ⟨hx_lt, hprev⟩ := ih (by omega)
-        have hy_lt : y < vertexBound (k := k) B := (lt_vertexBound_of_activeEdgeWithSymbol hxy).2
-        refine ⟨hy_lt, .tail _ _ _ m' hprev ⟨length_packWord .., length_packWord .., ?_⟩⟩
-        have hact' : activeEdgeWithSymbol ntm B w.length x y w[queryIndex (k := k) B x]? = true :=
-          hxy
-        dsimp only [inputEdge, clockedWordEdge]
-        rw [take_packWord, take_packWord, drop_packWord, drop_packWord,
-          ofBits_lowBits (hx_lt.trans hW), ofBits_lowBits (hy_lt.trans hW),
-          ofBits_lowBits (show m' < 2 ^ D by omega), ofBits_lowBits hm_lt, hact']
-        simp
-    obtain ⟨hu_lt, hto_u⟩ := hwalk u c hsteps hc
-    have hlast : stepRel (packWord k B D u c) (List.replicate (vertexWidth k B + D) true) := by
-      refine ⟨length_packWord .., List.length_replicate, ?_⟩
-      have htarg' : clockedTarget ntm checkOverflow checkTimeout B w.length
-          w[queryIndex (k := k) B u]? u (lowBits D c) = true := htarg
-      dsimp only [inputEdge, clockedWordEdge]
-      rw [take_packWord, drop_packWord, ofBits_lowBits (hu_lt.trans hW), htarg']
-      simp
-    exact ⟨c + 1, hc, .tail _ _ _ c hto_u hlast⟩
+      exact lowBits_ne_replicate_true_of_lt_vertexBound hu htake)
+    (fun u c hu _ => by rw [take_packWord, drop_packWord, ofBits_lowBits (hu.trans hW)]; rfl)
+    (fun u c y hu hc hy he => by
+      rw [take_packWord, drop_packWord, ofBits_lowBits (hu.trans hW), ofBits_lowBits hc] at he
+      simp only [Bool.and_eq_true, decide_eq_true_eq] at he
+      have hy_tlen : (y.take (vertexWidth k B)).length = vertexWidth k B := by
+        rw [List.length_take]; omega
+      have hy_dlen : (y.drop (vertexWidth k B)).length = D := by
+        rw [List.length_drop]; omega
+      refine ⟨ofBits (y.take (vertexWidth k B)), (lt_vertexBound_of_activeEdgeWithSymbol he.1).2,
+        ?_, he.1⟩
+      conv_lhs => rw [← List.take_append_drop (vertexWidth k B) y]
+      rw [packWord]
+      congr 1
+      · simpa only [hy_tlen, ← ofBits_eq_lsbValue] using
+          (lowBits_lsbValue (y.take (vertexWidth k B))).symm
+      · simpa only [hy_dlen, ← ofBits_eq_lsbValue, he.2] using
+          (lowBits_lsbValue (y.drop (vertexWidth k B))).symm)
+    (fun u v c hu hc1 huv => by
+      have hv := (lt_vertexBound_of_activeEdgeWithSymbol huv).2
+      refine ⟨hv, ?_⟩
+      have hact : activeEdgeWithSymbol ntm B w.length u v w[queryIndex (k := k) B u]? = true := huv
+      rw [take_packWord, take_packWord, drop_packWord, drop_packWord,
+        ofBits_lowBits (hu.trans hW), ofBits_lowBits (hv.trans hW),
+        ofBits_lowBits hc1, ofBits_lowBits (show c < 2 ^ D by omega), hact]
+      simp)
 
 /-- If the overflow round returns `true`, `OverflowReachable` holds. -/
 private theorem overflowReachable_of_clockedSinkReach_true {k B D : ℕ}
     {State : Type} [Fintype State] {ntm : MultiTapeNTM k Bool State} {w : List Bool}
-    (hB : Fintype.card (Option State) + 1 < B) (hD : 1 ≤ D)
+    (hB : Fintype.card (Option State) + 1 < B)
     (h : clockedSinkReach ntm true false B D w = true) : OverflowReachable ntm B w := by
-  obtain ⟨u, c, -, hsteps, htarg⟩ := (clockedSinkReach_eq_true_iff hB hD).mp h
+  obtain ⟨u, c, -, hsteps, htarg⟩ := (clockedSinkReach_eq_true_iff hB).mp h
   refine ⟨u, reflTransGen_edge_of_active hsteps.reflTransGen, ?_⟩
   simpa only [ClockedTarget, clockedTarget, ↓reduceIte, Overflow] using htarg
 
 /-- If the timeout round returns `true`, there is an active walk of length `2 ^ D - 1`. -/
 private theorem exists_activeSteps_of_timeout_true {k B D : ℕ}
     {State : Type} [Fintype State] {ntm : MultiTapeNTM k Bool State} {w : List Bool}
-    (hB : Fintype.card (Option State) + 1 < B) (hD : 1 ≤ D)
+    (hB : Fintype.card (Option State) + 1 < B)
     (h : clockedSinkReach ntm false true B D w = true) :
     ∃ u, Relation.RelatesInSteps (ActiveEdge ntm B w) (startID ntm B) u (2 ^ D - 1) := by
-  obtain ⟨u, c, hc, hsteps, htarg⟩ := (clockedSinkReach_eq_true_iff hB hD).mp h
+  obtain ⟨u, c, hc, hsteps, htarg⟩ := (clockedSinkReach_eq_true_iff hB).mp h
   simp only [ClockedTarget, clockedTarget, Bool.false_eq_true, ↓reduceIte,
     Bool.and_eq_true] at htarg
-  have hrep : lowBits D c = List.replicate D true := by
-    simpa only [length_lowBits] using list_all_id_eq_replicate.mp htarg.2
-  have hval := congrArg ofBits hrep
-  rw [ofBits_lowBits hc, ofBits_eq_lsbValue] at hval
-  have hmax := lsbValue_replicate_true D
-  exact ⟨u, (show c = 2 ^ D - 1 by omega) ▸ hsteps⟩
+  exact ⟨u, ((lowBits_all_id_iff hc).mp htarg.2) ▸ hsteps⟩
 
 /-- When neither overflow nor timeout occurs at `(B, D)`, the acceptance round at `(B, D)`
 decides `ntm.Accepts w`. -/
 private theorem clockedSinkReach_accept_iff {k B D : ℕ}
     {State : Type} [Fintype State] {ntm : MultiTapeNTM k Bool State} {w : List Bool}
-    (hB : Fintype.card (Option State) + 1 < B) (hD : 1 ≤ D)
+    (hB : Fintype.card (Option State) + 1 < B)
     (hno_ov : clockedSinkReach ntm true false B D w = false)
     (hno_to : clockedSinkReach ntm false true B D w = false) :
     clockedSinkReach ntm false false B D w = true ↔ ntm.Accepts w := by
   have hstart := fits_init (ntm := ntm) (w := w) hB
-  rw [clockedSinkReach_eq_true_iff hB hD]
+  rw [clockedSinkReach_eq_true_iff hB]
   constructor
   · rintro ⟨u, c, -, hsteps, htarg⟩
     have hbad : bad (k := k) (State := State) B w.length u = true := by
@@ -561,7 +490,7 @@ private theorem clockedSinkReach_accept_iff {k B D : ℕ}
           have hov : Overflow ntm B w (vertexID B v) := by
             rw [← hrep.input, overflow_vertexID hf]; exact ⟨v', hvstep, hnf⟩
           have hov_true : clockedSinkReach ntm true false B D w = true :=
-            (clockedSinkReach_eq_true_iff hB hD).mpr ⟨vertexID B v, i, by omega, hsteps, by
+            (clockedSinkReach_eq_true_iff hB).mpr ⟨vertexID B v, i, by omega, hsteps, by
               simpa only [ClockedTarget, clockedTarget, ↓reduceIte, Overflow] using hov⟩
           exact Bool.false_ne_true (hno_ov.symm.trans hov_true)
         exact ⟨v', hnext_q ▸ hrep.step action, hf',
@@ -572,13 +501,10 @@ private theorem clockedSinkReach_accept_iff {k B D : ℕ}
       obtain ⟨v, hrep, hf, hsteps⟩ := hprefix (2 ^ D - 1) (by omega) (by omega)
       have hvalid : valid (k := k) (State := State) B w.length (vertexID B v) = true :=
         hrep.input ▸ valid_vertexID hf
-      have hall : (lowBits D (2 ^ D - 1)).all id = true := by
-        rw [list_all_id_eq_replicate, length_lowBits]
-        apply ofBits_injective_of_length_eq ((length_lowBits D _).trans List.length_replicate.symm)
-        rw [ofBits_lowBits (by omega), ofBits_eq_lsbValue]
-        have := lsbValue_replicate_true D; omega
+      have hall : (lowBits D (2 ^ D - 1)).all id = true :=
+        (lowBits_all_id_iff (by omega)).mpr rfl
       have hto_true : clockedSinkReach ntm false true B D w = true :=
-        (clockedSinkReach_eq_true_iff hB hD).mpr ⟨vertexID B v, 2 ^ D - 1, by omega, hsteps, by
+        (clockedSinkReach_eq_true_iff hB).mpr ⟨vertexID B v, 2 ^ D - 1, by omega, hsteps, by
           simp only [ClockedTarget, clockedTarget, Bool.false_eq_true, ↓reduceIte,
             hvalid, hall, Bool.and_self]⟩
       exact Bool.false_ne_true (hno_to.symm.trans hto_true)
@@ -591,52 +517,43 @@ private theorem clockedSinkReach_accept_iff {k B D : ℕ}
     exact ⟨vertexID B v_end, q.length, hq_lt', hsteps_end, by
       simpa only [ClockedTarget, clockedTarget, Bool.false_eq_true, ↓reduceIte] using hbad⟩
 
-/-- Upper bounds on `(D, vertexWidth)` from `RunsInTime w T`: `D ≤ Nat.log2 T + 2` and
-`D ≤ vertexWidth k B`. -/
-private theorem depth_bounds_of_runsInTime {k B D T : ℕ} {State : Type} [Fintype State]
+/-- Every radix `B > 1` has positive vertex bit-width. -/
+private theorem one_le_vertexWidth {k : ℕ} (B : ℕ) (hB : 1 < B) : 1 ≤ vertexWidth k B := by
+  have hcard_pos : 0 < Fintype.card (Register k) := Fintype.card_pos_iff.mpr ⟨.inputPos⟩
+  have hlt : 1 < 2 ^ vertexWidth k B :=
+    (hB.trans_le (Nat.le_self_pow hcard_pos.ne' B)).trans (vertexBound_lt_two_pow_vertexWidth k B)
+  by_contra! h0
+  rw [show vertexWidth k B = 0 by omega, pow_zero] at hlt
+  omega
+
+/-- Upper bounds on `(D + 1, vertexWidth)` when an active walk of length `2 ^ D - 1` exists under
+`RunsInTime w T`: `D + 1 ≤ Nat.log2 T + 2` and `D + 1 ≤ vertexWidth k B`. -/
+private theorem depth_succ_bounds_of_runsInTime {k B D T : ℕ} {State : Type} [Fintype State]
     {ntm : MultiTapeNTM k Bool State} (w : List Bool)
     (hB : Fintype.card (Option State) + 1 < B) (ht : ntm.RunsInTime w T) (hD : 1 ≤ D)
-    (hact : 1 < D → ∃ u, Relation.RelatesInSteps (ActiveEdge ntm B w) (startID ntm B) u
-      (2 ^ (D - 1) - 1)) :
-    D ≤ Nat.log2 T + 2 ∧ D ≤ vertexWidth k B := by
-  have hstart := fits_init (ntm := ntm) (w := w) hB
-  have hW_pos : 1 ≤ vertexWidth k B := by
-    have hcard_pos : 0 < Fintype.card (Register k) := Fintype.card_pos_iff.mpr ⟨.inputPos⟩
-    have hlt : 1 < 2 ^ vertexWidth k B :=
-      lt_of_lt_of_le (by omega : 1 < B) (Nat.le_self_pow hcard_pos.ne' B) |>.trans
-        (vertexBound_lt_two_pow_vertexWidth k B)
-    by_contra! h0
-    rw [show vertexWidth k B = 0 by omega, pow_zero] at hlt; omega
-  rcases eq_or_lt_of_le hD with rfl | hD_gt
-  · exact ⟨by omega, hW_pos⟩
-  · obtain ⟨u, hu⟩ := hact hD_gt
-    have hle_T := activeSteps_le_of_runsInTime hstart ht hu
-    have hlt_VB := activeSteps_lt_vertexBound hB ht hu
-    have hpow_pos : 2 ≤ 2 ^ (D - 1) :=
-      calc 2 = 2 ^ 1 := rfl
-        _ ≤ 2 ^ (D - 1) := Nat.pow_le_pow_right (by omega) (by omega)
-    have hsplit : 2 ^ (D - 1) = 2 * 2 ^ (D - 2) := by
-      rw [show D - 1 = (D - 2) + 1 by omega, pow_succ']
-    have h1 : 1 ≤ 2 ^ (D - 2) := Nat.one_le_two_pow
-    have h2Dm2_le_T : 2 ^ (D - 2) ≤ T := by omega
-    have hT_pos : T ≠ 0 := by omega
-    have hD2_log : D - 2 ≤ Nat.log2 T := (Nat.le_log2 hT_pos).mpr h2Dm2_le_T
-    have hvb := vertexBound_lt_two_pow_vertexWidth k B
-    have hpow_lt : 2 ^ (D - 1) < 2 ^ vertexWidth k B := by omega
-    have hDm1_lt_W : D - 1 < vertexWidth k B :=
-      (Nat.pow_lt_pow_iff_right (by norm_num)).mp hpow_lt
-    exact ⟨by omega, by omega⟩
+    {u : ℕ} (hu : Relation.RelatesInSteps (ActiveEdge ntm B w) (startID ntm B) u (2 ^ D - 1)) :
+    D + 1 ≤ Nat.log2 T + 2 ∧ D + 1 ≤ vertexWidth k B := by
+  have hle_T := activeSteps_le_of_runsInTime (fits_init (ntm := ntm) (w := w) hB) ht hu
+  have hlt_VB := activeSteps_lt_vertexBound hB ht hu
+  have hsplit : 2 ^ D = 2 * 2 ^ (D - 1) := by
+    conv_lhs => rw [show D = (D - 1) + 1 by omega, pow_succ']
+  have h1 : 1 ≤ 2 ^ (D - 1) := Nat.one_le_two_pow
+  have hD_log : D - 1 ≤ Nat.log2 T := (Nat.le_log2 (by omega)).mpr (by omega)
+  have hvb := vertexBound_lt_two_pow_vertexWidth k B
+  have hD_lt_W : D < vertexWidth k B :=
+    (Nat.pow_lt_pow_iff_right (a := 2) (by norm_num)).mp (by omega)
+  exact ⟨by omega, by omega⟩
 
 /-! #### Search over `(radix, depth)` pairs within the space of Savitch frames -/
 
 /-- The registers of the search over `(radix, depth)` pairs. -/
-private structure SearchState where
+private structure ClockedSearchState where
   radix : ℕ
   depth : ℕ
   answer : Option Bool
 
-private enc_structure encSearch : SearchState where
-  radix : encNat, depth : encUnary, answer : (encOption encBool)
+private enc_structure encClockedSearch : ClockedSearchState where
+  radix : encNat, depth : encUnary, answer : (encSilentOption encBool)
 
 section Round
 
@@ -674,23 +591,19 @@ private theorem lowBits_zero (D : ℕ) : lowBits D 0 = List.replicate D false :=
 variable {k : ℕ} {State : Type} [Fintype State] (ntm : MultiTapeNTM k Bool State)
 variable {α : Type} (enc : α ↪ List Bool)
 
-private abbrev encEdgeRegisters : (List Bool × List Bool) × SearchState ↪ List Bool :=
-  encProd (encProd encBits encBits) encSearch
+private abbrev encClockedEdgeRegs : (List Bool × List Bool) × ClockedSearchState ↪ List Bool :=
+  encProd (encProd encBits encBits) encClockedSearch
 
-private theorem inputEdge_inSpace (checkOv checkTo : Bool) :
+private theorem clockedInputEdge_inSpace (checkOv checkTo : Bool) :
     ComputableInSpaceWithOutput
-      (fun q : ((List Bool × List Bool) × SearchState) × α =>
+      (fun q : ((List Bool × List Bool) × ClockedSearchState) × α =>
         inputEdge ntm checkOv checkTo q.1.2.radix (enc q.2) q.1.1.1 q.1.1.2)
-      (encProd encEdgeRegisters enc) encBool
-      fun q => (encEdgeRegisters q.1).length + Nat.log2 (enc q.2).length := by
-  have hreg := budget_registers (encR := encEdgeRegisters) (encA := enc) (.refl _)
-  have hn := budget_inputLength (encR := encEdgeRegisters) (encA := enc) (.refl _)
-  have hB := encSearch_radix_budget hreg.snd'
-  have hWu : ComputableInSpaceWithOutput
-      (fun q : ((List Bool × List Bool) × SearchState) × α => vertexWidth k q.1.2.radix)
-      (encProd encEdgeRegisters enc) encUnary
-      fun q => (encEdgeRegisters q.1).length + Nat.log2 (enc q.2).length :=
-    (budget_comp_linear natSizeUnary (vertexBound_budget (k := k) hB)).of_enc_eq fun _ => rfl
+      (encProd encClockedEdgeRegs enc) encBool
+      fun q => (encClockedEdgeRegs q.1).length + Nat.log2 (enc q.2).length := by
+  have hreg := budget_registers (encR := encClockedEdgeRegs) (encA := enc) (.refl _)
+  have hn := budget_inputLength (encR := encClockedEdgeRegs) (encA := enc) (.refl _)
+  have hB := encClockedSearch_radix_budget hreg.snd'
+  have hWu := vertexWidth_unary_budget (k := k) hB
   have huTake := budget_bitsTakeUnary hreg.fst'.fst' hWu
   have huDrop := budget_bitsDropUnary hreg.fst'.fst' hWu
   have hvTake := budget_bitsTakeUnary hreg.fst'.snd' hWu
@@ -698,77 +611,45 @@ private theorem inputEdge_inSpace (checkOv checkTo : Bool) :
   have huId := budget_ofBits huTake
   have hvId := budget_ofBits hvTake
   have hbit := budget_inputBit (queryIndex_budget (k := k) hB huId) (.refl _)
-  have hact := budget_boolAnd (edgeWithSymbol_budget ntm hB hn huId hvId hbit)
-    (budget_boolNot (budget_natEq (readRegisters_budget (k := k) hB huId .control)
-      (budget_const (stateCode (none : Option State)))))
-  have hcnt := budget_natEq (budget_ofBits hvDrop) (budget_natSucc (budget_ofBits huDrop))
-  have htarg : ComputableInSpaceWithOutput
-      (fun q : ((List Bool × List Bool) × SearchState) × α =>
-        clockedTarget ntm checkOv checkTo q.1.2.radix (enc q.2).length
-          (enc q.2)[queryIndex (k := k) q.1.2.radix
-            (ofBits (q.1.1.1.take (vertexWidth k q.1.2.radix)))]?
-          (ofBits (q.1.1.1.take (vertexWidth k q.1.2.radix)))
-          (q.1.1.1.drop (vertexWidth k q.1.2.radix)))
-      (encProd encEdgeRegisters enc) encBool
-      fun q => (encEdgeRegisters q.1).length + Nat.log2 (enc q.2).length := by
-    cases checkOv
-    · cases checkTo
-      · exact (bad_budget (k := k) (State := State) hB hn huId).of_enc_eq fun _ => rfl
-      · exact (budget_boolAnd (valid_budget (k := k) (State := State) hB hn huId)
-          (budget_bitsAll id huDrop)).of_enc_eq fun _ => rfl
-    · exact (overflow_budget ntm hB hn huId hbit).of_enc_eq fun _ => rfl
-  exact (budget_boolOr (budget_boolAnd hact hcnt)
-    (budget_boolAnd htarg (budget_bitsAll id hreg.fst'.snd'))).of_enc_eq fun _ => rfl
+  have := edgeWithSymbol_budget ntm hB hn huId hvId hbit
+  have := readRegisters_budget (k := k) hB huId .control
+  have := overflow_budget ntm hB hn huId hbit
+  have := valid_budget (k := k) (State := State) hB hn huId
+  have := bad_budget (k := k) (State := State) hB hn huId
+  space [inputEdge, clockedWordEdge, activeEdgeWithSymbol, clockedTarget]
 
-private abbrev roundBudget (p : SearchState × α) : ℕ :=
+private abbrev clockedRoundBudget (p : ClockedSearchState × α) : ℕ :=
   (p.1.depth + 1) *
-    (vertexWidth k p.1.radix + p.1.depth + (encSearch p.1).length + Nat.log2 (enc p.2).length + 1)
+    (vertexWidth k p.1.radix + p.1.depth + (encClockedSearch p.1).length +
+      Nat.log2 (enc p.2).length + 1)
 
 private theorem clockedSinkReach_inSpace (checkOv checkTo : Bool) :
     ComputableInSpaceWithOutput
-      (fun p : SearchState × α =>
+      (fun p : ClockedSearchState × α =>
         clockedSinkReach ntm checkOv checkTo p.1.radix p.1.depth (enc p.2))
-      (encProd encSearch enc) encBool (roundBudget (k := k) enc) := by
-  let S (p : SearchState × α) : ℕ :=
-    vertexWidth k p.1.radix + p.1.depth + (encSearch p.1).length + Nat.log2 (enc p.2).length
-  have hctx : CoversContext encSearch enc S := .of_le fun p => by dsimp only [S]; omega
-  have hB := encSearch_radix_budget (budget_registers hctx)
-  have hDu := encSearch_depth_budget (budget_registers hctx)
-  have hDb := budget_unaryToNat hDu
-  have hN := vertexBound_budget (k := k) hB
-  have hWDu := budget_unaryAdd
-    ((budget_comp_linear natSizeUnary hN).of_enc_eq
-      (g := fun p : SearchState × α => vertexWidth k p.1.radix) fun _ => rfl) hDu
-  have hpair := budget_prod
-    ((budget_comp_linear natSize hN).of_enc_eq
-      (g := fun p : SearchState × α => vertexWidth k p.1.radix) fun _ => rfl)
-    (startID_budget ntm hB)
+      (encProd encClockedSearch enc) encBool (clockedRoundBudget (k := k) enc) := by
+  let S (p : ClockedSearchState × α) : ℕ :=
+    vertexWidth k p.1.radix + p.1.depth + (encClockedSearch p.1).length + Nat.log2 (enc p.2).length
+  have hctx : CoversContext encClockedSearch enc S := .of_le fun p => by dsimp only [S]; omega
+  have hreg := budget_registers hctx
+  have hB := encClockedSearch_radix_budget hreg
+  have hDu := encClockedSearch_depth_budget hreg
   have hsrc : ComputableInSpaceWithOutput
-      (fun p : SearchState × α => packWord k p.1.radix p.1.depth (startID ntm p.1.radix) 0)
-      (encProd encSearch enc) encBits S :=
+      (fun p : ClockedSearchState × α => packWord k p.1.radix p.1.depth (startID ntm p.1.radix) 0)
+      (encProd encClockedSearch enc) encBits S :=
     (budget_bitsAppend
-      (budget_comp_linear listToBits ((lowBits_inSpace.comp hpair).weaken
-        (.add (.refl _) (.add (.of_le fun p => by dsimp only [S]; omega) hpair.length_le))))
+      (startWord_budget ntm hB (.of_le fun p => by dsimp only [S]; omega))
       ((budget_bitsReplicate false hDu).of_enc_eq fun p =>
-        congrArg encBits (lowBits_zero p.1.depth))
-    ).of_enc_eq fun _ => rfl
-  have hreach := reach (S := S)
-    (edge := fun p => inputEdge ntm checkOv checkTo p.1.radix (enc p.2))
-    (E := fun p => 9 * (vertexWidth k p.1.radix + p.1.depth) + 2 * (encSearch p.1).length +
-      2 * Nat.log2 (enc p.2).length + 8)
-    hWDu hDb hsrc (budget_bitsReplicate true hWDu)
-    (assoc_context (inputEdge_inSpace ntm enc checkOv checkTo))
-    (fun p x y hx hy => by
-      simp only [length_encProd, encBits_apply, hx, hy]
-      omega)
-    fun p => ⟨length_packWord .., List.length_replicate⟩
-  refine (hreach.of_enc_eq fun _ => rfl).weaken ⟨16, fun p => ?_⟩
-  have h₁ := log2_length_encProd_le encSearch enc p
-  have h₂ := Nat.log2_le_self p.1.depth
-  dsimp only [S, roundBudget]
-  nlinarith
+        congrArg encBits (lowBits_zero p.1.depth))).of_enc_eq fun _ => rfl
+  exact reach_sink_inSpace
+    (budget_unaryAdd (vertexWidth_unary_budget (k := k) hB) hDu)
+    (budget_unaryToNat hDu)
+    hsrc
+    (clockedInputEdge_inSpace ntm enc checkOv checkTo)
+    (fun _ => length_packWord ..)
+    (fun p => (Nat.log2_le_self p.1.depth).trans (Nat.le_add_left _ _))
 
-private noncomputable def search (p : SearchState × α) : Option SearchState :=
+private noncomputable def clockedSearch (p : ClockedSearchState × α) : Option ClockedSearchState :=
   if p.1.answer.isSome then none
   else if clockedSinkReach ntm true false p.1.radix p.1.depth (enc p.2) then
     some ⟨4 * p.1.radix, 1, none⟩
@@ -778,181 +659,95 @@ private noncomputable def search (p : SearchState × α) : Option SearchState :=
     some ⟨p.1.radix, p.1.depth,
       some (clockedSinkReach ntm false false p.1.radix p.1.depth (enc p.2))⟩
 
-private theorem search_inSpace :
-    ComputableInSpaceWithOutput (search ntm enc) (encProd encSearch enc)
-      (encOption encSearch) (roundBudget (k := k) enc) := by
-  have hreg := budget_registers (encR := encSearch) (encA := enc) (Bs := roundBudget (k := k) enc)
-    (.of_le fun p => by dsimp only [roundBudget]; nlinarith)
-  have hB := encSearch_radix_budget hreg
-  have hD := encSearch_depth_budget hreg
-  have hover := clockedSinkReach_inSpace ntm enc true false
-  have htimeout := clockedSinkReach_inSpace ntm enc false true
-  have haccept := clockedSinkReach_inSpace ntm enc false false
-  have hbr1 := budget_optionSome (encSearch_mk_budget
-    (budget_natMul (budget_const 4) hB) (budget_const (encB := encUnary) 1) (budget_const none))
-  have hbr2 := budget_optionSome (encSearch_mk_budget
-    hB (budget_unaryAdd hD (budget_const (encB := encUnary) 1)) (budget_const none))
-  have hbr3 := budget_optionSome (encSearch_mk_budget hB hD (budget_optionSome haccept))
-  exact (budget_ite (budget_optionIsSome (encSearch_answer_budget hreg)) (budget_const none)
-    (budget_ite hover hbr1 (budget_ite htimeout hbr2 hbr3))).of_enc_eq fun _ => rfl
+private theorem clockedSearch_inSpace :
+    ComputableInSpaceWithOutput (clockedSearch ntm enc) (encProd encClockedSearch enc)
+      (encSilentOption encClockedSearch) (clockedRoundBudget (k := k) enc) := by
+  have hreg := budget_registers (encR := encClockedSearch) (encA := enc)
+    (Bs := clockedRoundBudget (k := k) enc)
+    (.of_le fun p => by dsimp only [clockedRoundBudget]; nlinarith)
+  have hD := encClockedSearch_depth_budget hreg
+  have := budget_unaryAdd hD (budget_const (encB := encUnary) 1)
+  have := clockedSinkReach_inSpace ntm enc true false
+  have := clockedSinkReach_inSpace ntm enc false true
+  have := clockedSinkReach_inSpace ntm enc false false
+  space [clockedSearch]
 
-private noncomputable def searchInit (a : α) : SearchState :=
-  ⟨roundRadix State (enc a).length 0, 1, none⟩
-
-private noncomputable def searchStep (a : α) (s : SearchState) : SearchState :=
-  (search ntm enc (s, a)).getD s
-
-private def SearchInv (A : Set α) (a : α) (s : SearchState) : Prop :=
-  ∃ j D, 1 ≤ D ∧
+private def ClockedSearchInv (A : Set α) (T S : α → ℕ) (a : α) (m : ℕ)
+    (s : ClockedSearchState) : Prop :=
+  ∃ j D, 1 ≤ D ∧ j ≤ 4 * S a + 1 ∧ D ≤ Nat.log2 (T a) + 2 ∧
+    D ≤ vertexWidth k (roundRadix State (enc a).length j) ∧
     s.radix = roundRadix State (enc a).length j ∧
     s.depth = D ∧
-    (∀ j' < j, OverflowReachable ntm (roundRadix State (enc a).length j') (enc a)) ∧
-    (1 < D → ∃ u, Relation.RelatesInSteps
-      (ActiveEdge ntm (roundRadix State (enc a).length j) (enc a))
-      (startID ntm (roundRadix State (enc a).length j)) u (2 ^ (D - 1) - 1)) ∧
-    (∀ b, s.answer = some b → (b = true ↔ a ∈ A))
+    (∀ b, s.answer = some b → (b = true ↔ a ∈ A)) ∧
+    m = if s.answer.isSome then 0
+      else (4 * S a + 1 - j) * (Nat.log2 (T a) + 3) + (Nat.log2 (T a) + 2 - D) + 1
 
-private theorem searchInv_iterate {A : Set α} {T S : α → ℕ}
-    (hA : ntm.DecidesInTimeAndSpace enc A T S) (a : α) :
-    ∀ m, SearchInv ntm enc A a ((searchStep ntm enc a)^[m] (searchInit (State := State) enc a))
-  | 0 => ⟨0, 1, le_rfl, rfl, rfl, fun _ h => absurd h (Nat.not_lt_zero _),
-      fun h => absurd h (lt_irrefl 1), fun _ h => by cases h⟩
-  | m + 1 => by
-    rw [Function.iterate_succ_apply']
-    rcases searchInv_iterate hA a m with ⟨j, D, hD, hrad, hdep, hov, hact, hans⟩
-    dsimp only [searchStep, search]
-    by_cases hdone : ((searchStep ntm enc a)^[m] (searchInit (State := State) enc a)).answer.isSome
-    · simp only [hdone, ↓reduceIte, Option.getD_none]
-      exact ⟨j, D, hD, hrad, hdep, hov, hact, hans⟩
-    · simp only [hdone, Bool.false_eq_true, ↓reduceIte, hrad, hdep]
-      have hB := card_lt_roundRadix (State := State) (enc a).length j
-      cases h1 : clockedSinkReach ntm true false (roundRadix State (enc a).length j) D (enc a)
-      · simp only [Bool.false_eq_true, ↓reduceIte]
-        cases h2 : clockedSinkReach ntm false true (roundRadix State (enc a).length j) D (enc a)
-        · simp only [Bool.false_eq_true, ↓reduceIte, Option.getD_some]
-          refine ⟨j, D, hD, rfl, rfl, hov, hact, fun b hb => ?_⟩
-          obtain rfl := Option.some.inj hb
-          exact (clockedSinkReach_accept_iff hB hD h1 h2).trans (hA a).2.2.symm
-        · simp only [↓reduceIte, Option.getD_some]
-          have hact' := exists_activeSteps_of_timeout_true hB hD h2
-          exact ⟨j, D + 1, by omega, rfl, rfl, hov, fun _ => by simpa using hact',
-            fun _ hb => by cases hb⟩
-      · simp only [↓reduceIte, Option.getD_some]
-        have hov' := overflowReachable_of_clockedSinkReach_true hB hD h1
-        refine ⟨j + 1, 1, le_rfl, (roundRadix_succ _ _).symm, rfl, fun j' hj' => ?_,
-          fun h => absurd h (lt_irrefl 1), fun _ hb => by cases hb⟩
-        rcases (Nat.lt_succ_iff.mp hj').lt_or_eq with hj' | rfl
-        · exact hov j' hj'
-        · exact hov'
+private theorem clockedSearchInv_step {A : Set α} {T S : α → ℕ}
+    (hA : ntm.DecidesInTimeAndSpace enc A T S) {a : α} {m : ℕ} {s s' : ClockedSearchState}
+    (hs : ClockedSearchInv (k := k) (State := State) enc A T S a m s)
+    (hstep : clockedSearch ntm enc (s, a) = some s') :
+    ∃ m' < m, ClockedSearchInv (k := k) (State := State) enc A T S a m' s' := by
+  rcases hs with ⟨j, D, hD, hj, hD_log, hD_W, hrad, hdep, -, rfl⟩
+  by_cases hdone : s.answer.isSome
+  · simp [clockedSearch, hdone] at hstep
+  · have hB := card_lt_roundRadix (State := State) (enc a).length j
+    simp only [hdone, Bool.false_eq_true, ↓reduceIte]
+    simp only [clockedSearch, hdone, Bool.false_eq_true, ↓reduceIte, hrad, hdep] at hstep
+    cases h1 : clockedSinkReach ntm true false (roundRadix State (enc a).length j) D (enc a)
+    · simp only [h1, Bool.false_eq_true, ↓reduceIte] at hstep
+      cases h2 : clockedSinkReach ntm false true (roundRadix State (enc a).length j) D (enc a)
+      · simp only [h2, Bool.false_eq_true, ↓reduceIte, Option.some.injEq] at hstep
+        subst hstep
+        refine ⟨0, by omega, j, D, hD, hj, hD_log, hD_W, rfl, rfl, fun b hb => ?_, rfl⟩
+        obtain rfl := Option.some.inj hb
+        exact (clockedSinkReach_accept_iff hB h1 h2).trans (hA a).2.2.symm
+      · simp only [h2, ↓reduceIte, Option.some.injEq] at hstep
+        subst hstep
+        obtain ⟨_, hu⟩ := exists_activeSteps_of_timeout_true hB h2
+        obtain ⟨hD'_log, hD'_W⟩ := depth_succ_bounds_of_runsInTime (enc a) hB (hA a).1 hD hu
+        exact ⟨(4 * S a + 1 - j) * (Nat.log2 (T a) + 3) + (Nat.log2 (T a) + 2 - (D + 1)) + 1,
+          by omega, j, D + 1, by omega, hj, hD'_log, hD'_W, rfl, rfl,
+          (fun _ h => by cases h), rfl⟩
+    · simp only [h1, ↓reduceIte, Option.some.injEq] at hstep
+      subst hstep
+      have hjlt : j < 4 * S a + 1 := by
+        by_contra hge
+        exact not_overflowReachable_of_runsInSpace (hA a).2.1 (by omega)
+          (overflowReachable_of_clockedSinkReach_true hB h1)
+      have h1W := one_le_vertexWidth (k := k) (roundRadix State (enc a).length (j + 1))
+        (by have := card_lt_roundRadix (State := State) (enc a).length (j + 1); omega)
+      have hmul : (4 * S a + 1 - j) * (Nat.log2 (T a) + 3) =
+          (4 * S a + 1 - (j + 1)) * (Nat.log2 (T a) + 3) + (Nat.log2 (T a) + 3) := by
+        rw [show 4 * S a + 1 - j = (4 * S a + 1 - (j + 1)) + 1 by omega, Nat.succ_mul]
+      exact ⟨(4 * S a + 1 - (j + 1)) * (Nat.log2 (T a) + 3) + (Nat.log2 (T a) + 2 - 1) + 1,
+        by omega, j + 1, 1, le_rfl, by omega, by omega, h1W, (roundRadix_succ _ _).symm, rfl,
+        (fun _ h => by cases h), rfl⟩
 
-private theorem searchInv_bounds {A : Set α} {T S : α → ℕ}
-    (hA : ntm.DecidesInTimeAndSpace enc A T S) {a : α} {s : SearchState}
-    (h : SearchInv ntm enc A a s) :
-    ∃ j D, 1 ≤ D ∧ s.radix = roundRadix State (enc a).length j ∧ s.depth = D ∧
-      j ≤ 4 * S a + 1 ∧ D ≤ Nat.log2 (T a) + 2 ∧
-      D ≤ vertexWidth k (roundRadix State (enc a).length j) := by
-  rcases h with ⟨j, D, hD, hrad, hdep, hov, hact, -⟩
-  have hj : j ≤ 4 * S a + 1 := by
-    by_contra hlt
-    exact not_overflowReachable_of_runsInSpace (hA a).2.1 le_rfl (hov (4 * S a + 1) (by omega))
-  obtain ⟨hD_log, hD_W⟩ := depth_bounds_of_runsInTime (enc a)
-    (card_lt_roundRadix (State := State) (enc a).length j) (hA a).1 hD hact
-  exact ⟨j, D, hD, hrad, hdep, hj, hD_log, hD_W⟩
-
-private theorem roundRadix_injective (n : ℕ) {j₁ j₂ : ℕ}
-    (h : roundRadix State n j₁ = roundRadix State n j₂) : j₁ = j₂ := by
-  have hs : 0 < startRadix State n := by have := le_startRadix (State := State) n; omega
-  exact Nat.pow_right_injective (by norm_num : 2 ≤ 4) (Nat.eq_of_mul_eq_mul_right hs h)
-
-private theorem exists_search_halts {A : Set α} {T S : α → ℕ}
-    (hA : ntm.DecidesInTimeAndSpace enc A T S) (a : α) :
-    ∃ m, ((searchStep ntm enc a)^[m] (searchInit (State := State) enc a)).answer.isSome = true := by
-  let r (m : ℕ) := (searchStep ntm enc a)^[m] (searchInit (State := State) enc a)
-  set M := Nat.log2 (T a) + 3
-  have hprog : ∀ m, (∃ t ≤ m, (r t).answer.isSome = true) ∨
-      ∃ j D, (r m).radix = roundRadix State (enc a).length j ∧ (r m).depth = D ∧
-        j ≤ 4 * S a + 1 ∧ D ≤ Nat.log2 (T a) + 2 ∧ m ≤ j * (M + 1) + D := by
-    intro m
-    induction m with
-    | zero => exact .inr ⟨0, 1, rfl, rfl, Nat.zero_le _, by omega, by omega⟩
-    | succ m ih =>
-      rcases ih with ⟨t, ht, hdone⟩ | ⟨j, D, hrad, hdep, hj, hD_le, hm_le⟩
-      · exact .inl ⟨t, by omega, hdone⟩
-      · by_cases hdone : (r m).answer.isSome
-        · exact .inl ⟨m, by omega, hdone⟩
-        · obtain ⟨j', D', -, hrad', hdep', hj', hD'_le, -⟩ :=
-            searchInv_bounds ntm enc hA (searchInv_iterate ntm enc hA a (m + 1))
-          have hstep : r (m + 1) = searchStep ntm enc a (r m) :=
-            Function.iterate_succ_apply' (searchStep ntm enc a) m _
-          change (r (m + 1)).radix = _ at hrad'
-          change (r (m + 1)).depth = _ at hdep'
-          rw [hstep] at hrad' hdep' ⊢
-          dsimp only [searchStep, search] at hrad' hdep' ⊢
-          simp only [hdone, Bool.false_eq_true, ↓reduceIte, hrad, hdep] at hrad' hdep' ⊢
-          cases h1 : clockedSinkReach ntm true false (roundRadix State (enc a).length j) D (enc a)
-          · simp only [h1, Bool.false_eq_true, ↓reduceIte] at hrad' hdep' ⊢
-            cases h2 : clockedSinkReach ntm false true (roundRadix State (enc a).length j) D (enc a)
-            · exact .inl ⟨m + 1, le_rfl, by
-                rw [hstep]; dsimp only [searchStep, search]
-                simp [hdone, hrad, hdep, h1, h2]⟩
-            · simp only [h2, ↓reduceIte, Option.getD_some] at hrad' hdep' ⊢
-              obtain rfl := roundRadix_injective (State := State) _ hrad'
-              exact .inr ⟨j, D + 1, rfl, rfl, hj', hdep' ▸ hD'_le, by omega⟩
-          · simp only [h1, ↓reduceIte, Option.getD_some] at hrad' hdep' ⊢
-            rw [← roundRadix_succ] at hrad'
-            obtain rfl := roundRadix_injective (State := State) _ hrad'
-            have hstep_le : j * (M + 1) + D + 1 ≤ (j + 1) * (M + 1) + 1 := by
-              dsimp only [M]
-              nlinarith
-            exact .inr ⟨j + 1, 1, (roundRadix_succ _ _).symm, rfl, hj', by omega, by omega⟩
-  rcases hprog ((4 * S a + 1) * (M + 1) + M + 1) with ⟨t, -, ht⟩ | ⟨j, D, -, -, hj, hD_le, hle⟩
-  · exact ⟨t, ht⟩
-  · exfalso
-    have hmul : j * (M + 1) ≤ (4 * S a + 1) * (M + 1) := Nat.mul_le_mul_right _ hj
-    dsimp only [M] at hmul hle
-    omega
-
-private theorem roundBudget_searchInv_le {A : Set α} {T S : α → ℕ}
-    (hA : ntm.DecidesInTimeAndSpace enc A T S) {a : α} {s : SearchState}
-    (h : SearchInv ntm enc A a s) :
-    let Wc : ℕ := Fintype.card (Register k) * (Fintype.card (Option State) + 8) + 1
-    let C : ℕ := 3 * (4 * Wc + 2 * (Fintype.card (Option State) + 9) + 6)
-    roundBudget (k := k) enc (s, a) ≤
+private theorem clockedRoundBudget_searchInv_le {A : Set α} {T S : α → ℕ} {a : α} {m : ℕ}
+    {s : ClockedSearchState} (h : ClockedSearchInv (k := k) (State := State) enc A T S a m s) :
+    let C : ℕ := 3 * (4 * widthConst k State + 2 * (Fintype.card (Option State) + 9) + 6)
+    clockedRoundBudget (k := k) enc (s, a) ≤
       C * ((S a + Nat.log2 (enc a).length + 1) * (Nat.log2 (T a) + 1)) := by
-  intro Wc C
-  obtain ⟨j, D, -, hrad, hdep, hj, hD_log, hD_W⟩ := searchInv_bounds ntm enc hA h
-  have hBl : (encNat (roundRadix State (enc a).length j)).length ≤
-      2 * j + Nat.log2 (enc a).length + Fintype.card (Option State) + 5 :=
-    length_encNat_eq_size _ ▸ Nat.size_le.mpr <|
-      (roundRadix_le_two_pow (State := State) (enc a).length j).trans_lt
-        (Nat.pow_lt_pow_right (by norm_num) (by omega))
-  have hW := vertexWidth_roundRadix_le k State (enc a).length j
-  have ho : (encOption encBool s.answer).length ≤ 2 := by
+  intro C
+  obtain ⟨j, D, -, hj, hD_log, hD_W, hrad, hdep, -, -⟩ := h
+  have hW := vertexWidth_roundRadix_le_widthConst (k := k) (State := State) (enc a).length hj
+  have hBl := length_encNat_roundRadix_le_mul (State := State) (enc a).length hj
+  have ho : (encSilentOption encBool s.answer).length ≤ 2 := by
     cases s.answer <;> simp
-  simp only [roundBudget, encSearch_apply, encSearchFields, length_encProd,
+  simp only [clockedRoundBudget, encClockedSearch_apply, encClockedSearchFields, length_encProd,
     encUnary_apply, List.length_replicate, hrad, hdep]
-  set R := Fintype.card (Register k)
-  set q := Fintype.card (Option State)
-  set W := vertexWidth k (roundRadix State (enc a).length j)
-  set Bl := (encNat (roundRadix State (enc a).length j)).length
-  set ol := (encOption encBool s.answer).length
-  set ℓ := Nat.log2 (enc a).length
-  set LS := S a + ℓ + 1 with hLS
+  set LS := S a + Nat.log2 (enc a).length + 1 with hLS
   set LT := Nat.log2 (T a) + 1 with hLT
-  have hW' : W ≤ Wc * LS := by
-    have hlin : 2 * j + ℓ + q + 4 ≤ (q + 8) * LS := by nlinarith [hLS]
-    have hmul : R * (2 * j + ℓ + q + 4) ≤ R * ((q + 8) * LS) := Nat.mul_le_mul_left R hlin
-    dsimp only [Wc]
-    nlinarith [hLS]
-  have hBl' : Bl ≤ (q + 9) * LS := by nlinarith [hLS]
   have h₁ : D + 1 ≤ 3 * LT := by omega
-  have h₂ : W + D + (2 * Bl + 1 + (2 * D + 1 + ol)) + ℓ + 1 ≤ (4 * Wc + 2 * (q + 9) + 6) * LS := by
+  have h₂ : vertexWidth k (roundRadix State (enc a).length j) + D +
+      (2 * (encNat (roundRadix State (enc a).length j)).length + 1 +
+        (2 * D + 1 + (encSilentOption encBool s.answer).length)) +
+      Nat.log2 (enc a).length + 1 ≤
+      (4 * widthConst k State + 2 * (Fintype.card (Option State) + 9) + 6) * LS := by
     nlinarith [hLS]
-  calc (D + 1) * (W + D + (2 * Bl + 1 + (2 * D + 1 + ol)) + ℓ + 1)
-      ≤ (3 * LT) * ((4 * Wc + 2 * (q + 9) + 6) * LS) := Nat.mul_le_mul h₁ h₂
-    _ = C * (LS * LT) := by
-      dsimp only [C]
-      ring
+  calc _ ≤ (3 * LT) * ((4 * widthConst k State + 2 * (Fintype.card (Option State) + 9) + 6) * LS) :=
+        Nat.mul_le_mul h₁ h₂
+    _ = C * (LS * LT) := by dsimp only [C]; ring
 
 end Round
 
@@ -969,58 +764,30 @@ theorem exists_decidableInTimeAndSpace_mul_log {α : Type} {enc : α ↪ List Bo
       fun a => c * ((S a + Nat.log2 (enc a).length + 1) * (Nat.log2 (T a) + 1)) := by
   classical
   let : Fintype State := Fintype.ofFinite State
-  open MultiTapeTM ConfigurationGraph ComputableInSpaceWithOutput in
-  let r (a : α) (m : ℕ) : SearchState :=
-    (searchStep ntm enc a)^[m] (searchInit (State := State) enc a)
-  have hex_halt := exists_search_halts ntm enc hA
-  let stop (a : α) : ℕ := Nat.find (hex_halt a)
-  have hinit : ComputableInSpaceWithOutput (searchInit (State := State) enc) enc encSearch
-      fun a => Nat.log2 (enc a).length :=
-    (encSearch_mk_budget
-      (budget_natMul (budget_natAdd (inputLength enc) (budget_const 2)) (budget_const _))
-      (budget_const (encB := encUnary) 1) (budget_const none)).of_enc_eq fun a => by
-        dsimp only [searchInit]
-        rw [roundRadix_zero]
-        rfl
-  let Wc : ℕ := Fintype.card (Register k) * (Fintype.card (Option State) + 8) + 1
-  let C : ℕ := 3 * (4 * Wc + 2 * (Fintype.card (Option State) + 9) + 6)
-  have hloop := loopWith (step := search ntm enc)
-    (B := fun a => C * ((S a + Nat.log2 (enc a).length + 1) * (Nat.log2 (T a) + 1)))
-    r stop hinit (search_inSpace ntm enc) (fun _ => rfl)
-    (fun a m hm => by
-      have hnot : (r a m).answer.isSome = false :=
-        Bool.eq_false_iff.mpr (Nat.find_min (hex_halt a) hm)
-      rw [show r a (m + 1) = searchStep ntm enc a (r a m) from
-        Function.iterate_succ_apply' (searchStep ntm enc a) m _]
-      dsimp only [searchStep, search]
-      simp only [hnot, Bool.false_eq_true, ↓reduceIte]
-      split_ifs <;> rfl)
-    (fun a => by
-      have hdone : (r a (stop a)).answer.isSome = true := Nat.find_spec (hex_halt a)
-      simp only [search, hdone, ↓reduceIte])
-    (fun a m _ => roundBudget_searchInv_le ntm enc hA (searchInv_iterate ntm enc hA a m))
-  have hans_eq (a : α) : (r a (stop a)).answer.getD false = decide (a ∈ A) := by
-    have hdone : (r a (stop a)).answer.isSome = true := Nat.find_spec (hex_halt a)
-    obtain ⟨b, hb⟩ := Option.isSome_iff_exists.mp hdone
-    obtain ⟨-, -, -, -, -, -, -, hans⟩ := searchInv_iterate ntm enc hA a (stop a)
-    rw [hb, Option.getD_some, Bool.eq_iff_iff, decide_eq_true_iff]
-    exact hans b hb
-  obtain ⟨t, c, h, -⟩ := ((budget_optionGetD false (encSearch_answer_budget hloop)).of_enc_eq
-    (encC := encBool) (g := fun a => decide (a ∈ A))
-    fun a => congrArg encBool (hans_eq a).symm).weaken
-      (S₁ := fun a => (S a + Nat.log2 (enc a).length + 1) * (Nat.log2 (T a) + 1))
-      ⟨C + 2, fun a => by
-        have h1 : 1 ≤ (S a + Nat.log2 (enc a).length + 1) * (Nat.log2 (T a) + 1) :=
-          Nat.mul_pos (by omega) (by omega)
-        have h2 : Nat.log2 (enc a).length ≤
-            (S a + Nat.log2 (enc a).length + 1) * (Nat.log2 (T a) + 1) :=
-          (show Nat.log2 (enc a).length ≤ S a + Nat.log2 (enc a).length + 1 by omega).trans
-            (Nat.le_mul_of_pos_right _ (by omega))
-        nlinarith⟩
-  exact ⟨t, 2 * c, decidableInTimeAndSpace_iff.mpr ⟨_, h.mono (fun _ => le_rfl) fun a => by
-    have h1 : 1 ≤ (S a + Nat.log2 (enc a).length + 1) * (Nat.log2 (T a) + 1) :=
-      Nat.mul_pos (by omega) (by omega)
-    nlinarith, fun a => by simp⟩⟩
+  open MultiTapeTM ConfigurationGraph SquareSavitch ComputableInSpaceWithOutput in
+  have hinit : ComputableInSpaceWithOutput
+      (fun a => (⟨roundRadix State (enc a).length 0, 1, none⟩ : ClockedSearchState))
+      enc encClockedSearch fun a => Nat.log2 (enc a).length :=
+    encClockedSearch_mk_budget (roundRadix_zero_inSpace (State := State) enc)
+      (budget_const (encB := encUnary) 1) (budget_const none)
+  refine decidableInTimeAndSpace_of_searchLoop
+    (C := 3 * (4 * widthConst k State + 2 * (Fintype.card (Option State) + 9) + 6))
+    (ClockedSearchInv (k := k) (State := State) enc A T S) hinit (clockedSearch_inSpace ntm enc)
+    (fun hf => encClockedSearch_answer_budget hf)
+    (fun a => ⟨_, 0, 1, le_rfl, Nat.zero_le _, by omega,
+      one_le_vertexWidth (roundRadix State (enc a).length 0)
+        (by have := card_lt_roundRadix (State := State) (enc a).length 0; omega),
+      rfl, rfl, (fun _ h => by cases h), rfl⟩)
+    (fun a m s s' hs hstep => clockedSearchInv_step ntm enc hA hs hstep)
+    (fun a s hdone => by
+      by_contra h
+      simp only [clockedSearch, h, ↓reduceIte] at hdone
+      split_ifs at hdone)
+    (fun a m s b hs hb => by rcases hs with ⟨-, -, -, -, -, -, -, -, hans, -⟩; exact hans b hb)
+    (fun a m s hs => clockedRoundBudget_searchInv_le (k := k) (State := State) enc hs)
+    (fun a => Nat.mul_pos (by omega) (by omega))
+    (fun a => (show Nat.log2 (enc a).length ≤ S a + Nat.log2 (enc a).length + 1 by omega).trans
+      (Nat.le_mul_of_pos_right _ (by omega)))
 
 end Turing.MultiTapeNTM
 
