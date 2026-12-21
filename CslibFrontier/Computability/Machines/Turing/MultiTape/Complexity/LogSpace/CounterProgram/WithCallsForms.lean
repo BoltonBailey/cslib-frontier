@@ -41,6 +41,12 @@ rules.
 * `Turing.CounterProgram.WithCalls.Triple.assign_of_small`,
   `Turing.CounterProgram.WithCalls.Triple.assign_seq_of_small`: assignments from an exact start
   whose registers stay small, so that their width side conditions are bounds on the values.
+* `Turing.CounterProgram.WithCalls.Triple.load_seq`,
+  `Turing.CounterProgram.WithCalls.Triple.prim_seq`,
+  `Turing.CounterProgram.WithCalls.Triple.assign_seq`,
+  `Turing.CounterProgram.WithCalls.Triple.assign_end`,
+  `Turing.CounterProgram.WithCalls.Triple.store_seq`: steps from an exact start to explicit
+  registers.
 * `Turing.CounterProgram.WithCalls.Triple.ite_of_lt`,
   `Turing.CounterProgram.WithCalls.Triple.ite_of_ge`: branches from an exact start.
 * `Turing.CounterProgram.WithCalls.Triple.withMoved`: the restore law: if the body restores the
@@ -342,6 +348,48 @@ theorem assign_of_small {c s : ℕ} {g r : List ℕ} {Q : List ℕ × List ℕ �
   assign fun _ _ h => by
     cases h
     exact ⟨fits_of_small hW hg hr, fits_of_small hW hg (hr.write hi hv), k (hr.write hi hv)⟩
+
+/-! ### Steps with explicit registers
+
+Each rule is stated around the sequence, so that `refine` knows the start `(g, r)` before it
+elaborates the width side conditions. -/
+
+section Steps
+
+variable {g r g' r' : List ℕ} {Q : List ℕ × List ℕ → Prop} {st : Stmt}
+
+/-- A load from an exact start, followed by `st`. -/
+theorem load_seq {i j : ℕ} (h₁ : Fits W G (g, r)) (h₂ : Fits W G (g, r'))
+    (he : write r i (g.getD j 0) = r') (k : P.Triple w W G n (· = (g, r')) st Q) :
+    P.Triple w W G n (· = (g, r)) (.seq (.load i j) st) Q :=
+  seq (load fun _ _ h => by cases h; rw [he]; exact ⟨h₁, h₂, rfl⟩) k
+
+/-- An assignment from an exact start, followed by `st`. -/
+theorem assign_seq {i : ℕ} {e : Expr} (h₁ : Fits W G (g, r)) (h₂ : Fits W G (g, r'))
+    (he : write r i (e.eval r) = r') (k : P.Triple w W G n (· = (g, r')) st Q) :
+    P.Triple w W G n (· = (g, r)) (.seq (.assign i e) st) Q :=
+  seq (assign fun _ _ h => by cases h; rw [he]; exact ⟨h₁, h₂, rfl⟩) k
+
+/-- An assignment from an exact start. -/
+theorem assign_end {i : ℕ} {e : Expr} (h₁ : Fits W G (g, r)) (h₂ : Fits W G (g, r'))
+    (he : write r i (e.eval r) = r') (k : Q (g, r')) :
+    P.Triple w W G n (· = (g, r)) (.assign i e) Q :=
+  assign fun _ _ h => by cases h; rw [he]; exact ⟨h₁, h₂, k⟩
+
+/-- A primitive from an exact start, followed by `st`. -/
+theorem prim_seq {i k : ℕ} {args : List Expr} (h₁ : Fits W G (g, r)) (h₂ : Fits W G (g, r'))
+    (he : write r i ((P.prim k).f (args.map (·.eval r), w)) = r')
+    (c : P.Triple w W G n (· = (g, r')) st Q) :
+    P.Triple w W G n (· = (g, r)) (.seq (.prim i k args) st) Q :=
+  seq (prim fun _ _ h => by cases h; rw [he]; exact ⟨h₁, h₂, rfl⟩) c
+
+/-- A store to a global register from an exact start, followed by `st`. -/
+theorem store_seq {j : ℕ} {e : Expr} (h₁ : Fits W G (g, r)) (h₂ : Fits W G (g', r))
+    (he : write g j (e.eval r) = g') (k : P.Triple w W G n (· = (g', r)) st Q) :
+    P.Triple w W G n (· = (g, r)) (.seq (.store j e) st) Q :=
+  seq (store fun _ _ h => by cases h; rw [he]; exact ⟨h₁, h₂, rfl⟩) k
+
+end Steps
 
 /-! ### Invertible moves of global registers -/
 

@@ -10,6 +10,7 @@ module
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsForms
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsModules
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsCap
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Context
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import Mathlib.Tactic.IntervalCases
@@ -37,6 +38,9 @@ bounds from `Turing.CounterProgram.WithCalls.computableInSpace` and
   `Turing.CounterProgram.WithCalls.Stmt.countSat` with a call of `bit` at a parameter index as the
   test. Small tests of the other derived forms, of the frame rule and of the transfer of a
   specification to a larger program follow.
+* An instance of the nested capped digit (`Turing.CounterProgram.WithCalls.cap_holdsAt`): the
+  cursor is a global register below `5`, the move adds the port modulo `5`, and the digit is the
+  parity of the cursor plus the argument.
 -/
 
 set_option linter.privateModule false
@@ -451,5 +455,130 @@ example (P : WithCalls) (w : List Bool) :
     (.load fun g r h => by
       cases h
       exact ⟨by cp_fits 8, by cp_fits 8, rfl, rfl, by cp_fits 8, rfl⟩)
+
+/-! ### The nested capped digit -/
+
+/-- The move of the cap instance: port `p` adds `p` to a cursor below `5`, modulo `5`, with
+token `p`. -/
+def capUp (_ p x : ℕ) : Option (ℕ × ℕ) := if x < 5 then some (p, (x + p) % 5) else none
+
+/-- The move procedure of the cap instance: on `[0, p]` it adds `p` to the cursor in global
+register `0` modulo `5`, on `[1, q]` it subtracts `q`; its value is the port or token plus one. -/
+def capMoveBody : Stmt :=
+  .seq (.load 2 0) <| .ite (.reg 0) (.const 1)
+    (.seq (.store 0 (.mod (.add (.reg 2) (.reg 1)) (.const 5)))
+      (.assign 0 (.add (.reg 1) (.const 1))))
+    (.seq (.store 0 (.mod (.sub (.add (.reg 2) (.const 5)) (.reg 1)) (.const 5)))
+      (.assign 0 (.add (.reg 1) (.const 1))))
+
+/-- The digit procedure of the cap instance: the parity of the cursor plus the argument. -/
+def capDigitBody : Stmt := .seq (.load 1 0) (.assign 0 (.mod (.add (.reg 1) (.reg 0)) (.const 2)))
+
+/-- The specification of the move procedure. -/
+def capMoveSpec (J : ℕ) : Spec where
+  pre _ g args := ∃ x d e p, g = [x, d] ∧ x < 5 ∧ d ≤ J ∧ args = [e, p] ∧ e ≤ 1 ∧ p < 2
+  post _ g args g' v := g' = [if args.getD 0 0 = 0 then (g.getD 0 0 + args.getD 1 0) % 5
+      else (g.getD 0 0 + 5 - args.getD 1 0) % 5, g.getD 1 0] ∧ v = args.getD 1 0 + 1
+  need _ _ _ := 0
+
+/-- The specification of the digit procedure. -/
+def capDigitSpec (J : ℕ) : Spec where
+  pre _ g args := ∃ x d b, g = [x, d] ∧ x < 5 ∧ d ≤ J ∧ args = [b] ∧ b ≤ 2
+  post _ g args g' v := g' = g ∧ v = (g.getD 0 0 + args.getD 0 0) % 2
+  need _ _ _ := 0
+
+/-- The primitive with value `1`, the port of every level. -/
+def one : Prim := ⟨fun _ => 1, ComputableInSpaceWithOutput.budget_const 1⟩
+
+/-- The cap instance: the nested capped digit at `0`, the move at `1`, the digit at `2`, the port
+at primitive `0` and the level in global register `1`. -/
+def capProgram (J : ℕ) : WithCalls where
+  procs := [capBody ⟨0, 1, 2, 0, 1⟩ J, capMoveBody, capDigitBody]
+  prims := [one]
+
+/-- The nested capped digit of the instance restores the global registers and returns `capVal`
+within the budget `capCost 2 * (J - d) + capCost 2`. -/
+example (J : ℕ) (w : List Bool) (W G : ℕ) (hW : 5 * (2 * (encNat (J + 5)).length + 1) ≤ W)
+    (hG : 2 * (2 * (encNat (J + 5)).length + 1) ≤ G) (g args : List ℕ) :
+    (capSpec ⟨0, 1, 2, 0, 1⟩ J 2 0 (fun d g x => g = [x, d] ∧ x < 5) capUp (fun _ _ => 1)
+      (fun x b => (x + b) % 2)).HoldsAt (capProgram J) w W G 0 g args := by
+  have hW' : 5 * (2 * (encNat (2 + J)).length + 1) ≤ W := by
+    have := length_encNat_mono (show 2 + J ≤ J + 5 by omega); omega
+  have hmove : ∀ g args, (capMoveSpec J).HoldsAt (capProgram J) w W G 1 g args := by
+    intro g args
+    rintro ⟨x, d, e, p, rfl, hx, hd, rfl, he, hp⟩
+    refine .seq (mid := (· = ([x, d], [e, p, x]))) (.load fun _ _ h => ?_) ?_
+    · cases h
+      exact ⟨by cp_fits (J + 5), by cp_fits (J + 5), by simp [write]⟩
+    rcases (show e = 0 ∨ e = 1 by omega) with rfl | rfl
+    · have := Nat.mod_lt (x + p) (show 0 < 5 by omega)
+      refine .ite (.seq (mid := (· = ([(x + p) % 5, d], [0, p, x])))
+        (.store fun _ _ ⟨h, _⟩ => ?_) (.assign fun _ _ h => ?_)) fun _ ⟨h, hc⟩ => ?_
+      · cases h
+        exact ⟨by cp_fits (J + 5) [Expr.eval_mod], by cp_fits (J + 5) [Expr.eval_mod],
+          by simp [write]⟩
+      · cases h
+        exact ⟨by cp_fits (J + 5), by cp_fits (J + 5), by simp, by simp [write]⟩
+      · subst h; simp at hc
+    · have := Nat.mod_lt (x + 5 - p) (show 0 < 5 by omega)
+      refine .ite (fun _ ⟨h, hc⟩ => ?_) (.seq (mid := (· = ([(x + 5 - p) % 5, d], [1, p, x])))
+        (.store fun _ _ ⟨h, _⟩ => ?_) (.assign fun _ _ h => ?_))
+      · subst h; simp at hc
+      · cases h
+        exact ⟨by cp_fits (J + 5) [Expr.eval_mod], by cp_fits (J + 5) [Expr.eval_mod],
+          by simp [write]⟩
+      · cases h
+        exact ⟨by cp_fits (J + 5), by cp_fits (J + 5), by simp, by simp [write]⟩
+  have hdigit : ∀ g args, (capDigitSpec J).HoldsAt (capProgram J) w W G 2 g args := by
+    intro g args
+    rintro ⟨x, d, b, rfl, hx, hd, rfl, hb⟩
+    refine .seq (mid := (· = ([x, d], [b, x]))) (.load fun _ _ h => ?_) (.assign fun _ _ h => ?_)
+    · cases h
+      exact ⟨by cp_fits (J + 5), by cp_fits (J + 5), by simp [write]⟩
+    · cases h
+      exact ⟨by cp_fits (J + 5), by cp_fits (J + 5) [Expr.eval_mod], rfl, by simp [write]⟩
+  exact cap_holdsAt (K := 2) (S := 2) (SM := capMoveSpec J) (SD := capDigitSpec J)
+    (nM := 0) (nD := 0)
+    (w := w) (G := G) (Cur := fun d g x => g = [x, d] ∧ x < 5) (up := capUp) (pt := fun _ _ => 1)
+    (f := fun x b => (x + b) % 2)
+    { level := fun h => by obtain ⟨rfl, -⟩ := h; simp
+      descend := fun h _ => by obtain ⟨rfl, hx⟩ := h; exact ⟨by simp [write], hx⟩
+      inj := fun h h' => by rw [h.1, h'.1]
+      func := fun h h' => by have := h.1.symm.trans h'.1; simp_all
+      fits := fun h hd => by obtain ⟨rfl, hx⟩ := h; cp_fits (J + 5)
+      port := rfl
+      port_lt _ _ := by decide
+      K_le := le_rfl
+      move := hmove
+      up_pre := fun {d g x p} h hd hp => by
+        obtain ⟨rfl, hx⟩ := h; exact ⟨⟨x, d, 0, p, rfl, hx, hd.le, rfl, by omega, hp⟩, le_rfl⟩
+      up_post := fun {d g x p g' v} h _ _ hq => by
+        obtain ⟨rfl, hx⟩ := h
+        obtain ⟨rfl, rfl⟩ := hq
+        simp only [capUp, hx, ↓reduceIte]
+        exact ⟨by simp, by omega, by simp, Nat.mod_lt _ (by omega)⟩
+      down_pre := fun {d g x y p q} h hd hp hu => by
+        obtain ⟨rfl, hy⟩ := h
+        simp only [capUp] at hu
+        split at hu
+        · obtain ⟨rfl, rfl⟩ := Option.some.inj hu
+          exact ⟨⟨_, d, 1, _, rfl, hy, hd.le, rfl, le_rfl, hp⟩, le_rfl⟩
+        · cases hu
+      down_post := fun {d g x y p q g' v} h _ hp hu hq => by
+        obtain ⟨rfl, hy⟩ := h
+        simp only [capUp] at hu
+        split at hu
+        · obtain ⟨rfl, rfl⟩ := Option.some.inj hu
+          obtain ⟨rfl, rfl⟩ := hq
+          refine ⟨⟨by simp; omega, by assumption⟩, by simp; omega⟩
+        · cases hu
+      digit := hdigit
+      digit_pre := fun {g x b} h hb => by
+        obtain ⟨rfl, hx⟩ := h; exact ⟨⟨x, J, b, rfl, hx, le_rfl, rfl, hb⟩, le_rfl⟩
+      digit_post := fun {g x b g' v} h _ hq => by
+        obtain ⟨rfl, hx⟩ := h
+        obtain ⟨rfl, rfl⟩ := hq
+        exact ⟨rfl, rfl⟩
+      f_le _ _ := by omega } rfl hW' le_rfl le_rfl 0 g args
 
 end CslibFrontierTests.CounterProgramWithCalls

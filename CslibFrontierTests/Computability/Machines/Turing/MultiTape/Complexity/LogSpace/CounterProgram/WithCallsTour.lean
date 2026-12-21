@@ -642,42 +642,17 @@ noncomputable def spec (K m J X s : ℕ) (word : ℕ → ℕ → List ℕ) (M₀
 /-- The measure of the recursion. -/
 def μ (p : ℕ) (g _ : List ℕ) : ℕ := 3 * g.getD 2 0 + p
 
-/-! ### Steps with explicit registers -/
+open Turing.CounterProgram.WithCalls.Triple (load_seq assign_seq assign_end prim_seq store_seq)
+
+/-! ### Widths of small registers -/
 
 section Steps
 
-variable {P : WithCalls} {w : List Bool} {W G n : ℕ} {g r g' r' : List ℕ}
-  {Q : List ℕ × List ℕ → Prop} {st : Stmt}
+variable {W G : ℕ} {g r : List ℕ}
 
 theorem fitsV {sV : ℕ} (hW : 16 * (2 * sV + 1) ≤ W) (hG : 16 * (2 * sV + 1) ≤ G)
     (hg : Small 16 sV g) (hr : Small 16 sV r) : Fits W G (g, r) :=
   ⟨hg.width_le.trans hG, hr.width_le.trans hW⟩
-
-theorem sLoad {i j : ℕ} (h₁ : Fits W G (g, r)) (h₂ : Fits W G (g, r'))
-    (he : write r i (g.getD j 0) = r') (k : P.Triple w W G n (· = (g, r')) st Q) :
-    P.Triple w W G n (· = (g, r)) (.seq (.load i j) st) Q :=
-  Triple.seq (Triple.load fun _ _ h => by cases h; rw [he]; exact ⟨h₁, h₂, rfl⟩) k
-
-theorem sAssign {i : ℕ} {e : Expr} (h₁ : Fits W G (g, r)) (h₂ : Fits W G (g, r'))
-    (he : write r i (e.eval r) = r') (k : P.Triple w W G n (· = (g, r')) st Q) :
-    P.Triple w W G n (· = (g, r)) (.seq (.assign i e) st) Q :=
-  Triple.seq (Triple.assign fun _ _ h => by cases h; rw [he]; exact ⟨h₁, h₂, rfl⟩) k
-
-theorem sAssignEnd {i : ℕ} {e : Expr} (h₁ : Fits W G (g, r)) (h₂ : Fits W G (g, r'))
-    (he : write r i (e.eval r) = r') (k : Q (g, r')) :
-    P.Triple w W G n (· = (g, r)) (.assign i e) Q :=
-  Triple.assign fun _ _ h => by cases h; rw [he]; exact ⟨h₁, h₂, k⟩
-
-theorem sPrim {i k : ℕ} {args : List Expr} (h₁ : Fits W G (g, r)) (h₂ : Fits W G (g, r'))
-    (he : write r i ((P.prim k).f (args.map (·.eval r), w)) = r')
-    (c : P.Triple w W G n (· = (g, r')) st Q) :
-    P.Triple w W G n (· = (g, r)) (.seq (.prim i k args) st) Q :=
-  Triple.seq (Triple.prim fun _ _ h => by cases h; rw [he]; exact ⟨h₁, h₂, rfl⟩) c
-
-theorem sStore {j : ℕ} {e : Expr} (h₁ : Fits W G (g, r)) (h₂ : Fits W G (g', r))
-    (he : write g j (e.eval r) = g') (k : P.Triple w W G n (· = (g', r)) st Q) :
-    P.Triple w W G n (· = (g, r)) (.seq (.store j e) st) Q :=
-  Triple.seq (Triple.store fun _ _ h => by cases h; rw [he]; exact ⟨h₁, h₂, rfl⟩) k
 
 end Steps
 
@@ -826,21 +801,21 @@ theorem low_triple {g args : List ℕ} (hpre : (spec K m J X s word M₀).pre 2 
   obtain ⟨x, T, j, k, i, rfl, rfl, hjJ, hx, hT, hk, hi⟩ := hpre
   obtain ⟨h2s, hpow⟩ := pow_facts hss hB
   have hTs : T < 2 ^ sV := hT.trans_le (hpow _ (Nat.mul_le_mul_left _ (by omega)))
-  refine sLoad (r' := [k, i, j]) (by vfits) (by vfits) (by ev) ?_
+  refine load_seq (r' := [k, i, j]) (by vfits) (by vfits) (by ev) ?_
   rcases Nat.eq_zero_or_pos j with rfl | hj
   · refine Triple.ite_of_lt (by ev) ?_
     have hgo := hM₀.go hi hx (d := k)
-    refine sLoad (r' := [k, i, 0, x]) (by vfits) (by vfits) (by ev) ?_
-    refine sPrim (r' := [k, i, 0, x, tok (M₀.go k i
-        x)]) (by vfits) (by vfits) (by ev; exact hL.tok) ?_
-    refine sPrim (r' := [k, i, 0, x, tok (M₀.go k i x), cur x (M₀.go k i x)]) (by vfits) (by vfits)
-      (by ev; exact hL.cur) ?_
-    refine sStore (g' := [cur x (M₀.go k i x), T, 0]) (by vfits) (by vfits) (by ev) ?_
-    exact sAssignEnd (r' := [tok (M₀.go k i x), i, 0, x, tok (M₀.go k i x), cur x (M₀.go k i x)])
+    refine load_seq (r' := [k, i, 0, x]) (by vfits) (by vfits) (by ev) ?_
+    refine prim_seq (r' := [k, i, 0, x, tok (M₀.go k i x)]) (by vfits) (by vfits)
+      (by ev; exact hL.tok) ?_
+    refine prim_seq (r' := [k, i, 0, x, tok (M₀.go k i x), cur x (M₀.go k i x)]) (by vfits)
+      (by vfits) (by ev; exact hL.cur) ?_
+    refine store_seq (g' := [cur x (M₀.go k i x), T, 0]) (by vfits) (by vfits) (by ev) ?_
+    exact assign_end (r' := [tok (M₀.go k i x), i, 0, x, tok (M₀.go k i x), cur x (M₀.go k i x)])
       (by vfits) (by vfits) (by ev) ⟨by simp [lev, List.getD_cons_succ, List.getD_cons_zero],
         by simp [lev, List.getD_cons_succ, List.getD_cons_zero]⟩
   · refine Triple.ite_of_ge (by ev; omega) ?_
-    refine sAssign (r' := [k, i, 0]) (by vfits) (by vfits) (by ev) ?_
+    refine assign_seq (r' := [k, i, 0]) (by vfits) (by vfits) (by ev) ?_
     obtain ⟨j, rfl⟩ : ∃ j', j = j' + 1 := ⟨j - 1, by omega⟩
     have hM := lev_valid hM₀ hw j
     have hgo := (lev_valid hM₀ hw (j + 1)).go hi hx (d := k)
@@ -902,19 +877,19 @@ theorem edge_triple {g args : List ℕ} (hpre : (spec K m J X s word M₀).pre 0
   have ho1 := hob.1
   have ho2 : o.2.1 < 2 ^ sV := hob.2.1.trans_le hb1
   have ho3 := hob.2.2
-  refine sLoad (r' := [k, i, T]) (by vfits) (by vfits) (by ev) ?_
-  refine sLoad (r' := [k, i, T, j]) (by vfits) (by vfits) (by ev) ?_
-  refine sPrim (r' := [k, i, T, j, c]) (by vfits) (by vfits) (by ev; rw [hL.code, hcd]) ?_
+  refine load_seq (r' := [k, i, T]) (by vfits) (by vfits) (by ev) ?_
+  refine load_seq (r' := [k, i, T, j]) (by vfits) (by vfits) (by ev) ?_
+  refine prim_seq (r' := [k, i, T, j, c]) (by vfits) (by vfits) (by ev; rw [hL.code, hcd]) ?_
   by_cases hc0 : c = 0
   · have hoo : o = (x, pure K m (word j) k i T) := by rw [ho]; simp [outcome, hcd, hc0]
     subst hc0
     refine Triple.ite_of_lt (by ev) ?_
-    refine sPrim (r' := [k, i, T, j, 0, o.2.1]) (by vfits) (by vfits)
+    refine prim_seq (r' := [k, i, T, j, 0, o.2.1]) (by vfits) (by vfits)
       (by ev; rw [hL.newT, hoo]) ?_
-    refine sStore (g' := [o.1, o.2.1, j]) (by vfits) (by vfits) (by ev; rw [hoo]) ?_
-    refine sPrim (r' := [k, i, T, j, 0, o.2.1, o.2.2]) (by vfits) (by vfits)
+    refine store_seq (g' := [o.1, o.2.1, j]) (by vfits) (by vfits) (by ev; rw [hoo]) ?_
+    refine prim_seq (r' := [k, i, T, j, 0, o.2.1, o.2.2]) (by vfits) (by vfits)
       (by ev; rw [hL.val, hoo]) ?_
-    exact sAssignEnd (r' := [o.2.2, i, T, j, 0, o.2.1, o.2.2]) (by vfits) (by vfits) (by ev)
+    exact assign_end (r' := [o.2.2, i, T, j, 0, o.2.1, o.2.2]) (by vfits) (by vfits) (by ev)
       ⟨rfl, by simp [List.getD_cons_zero]⟩
   · -- a query that needs the move of the level below
     have hcall : (c = 1 ∨ c = 2) ∧ a < K ∧ T < (K + 4) ^ ((m + 3) * (J - (j - 1))) := by
@@ -940,11 +915,11 @@ theorem edge_triple {g args : List ℕ} (hpre : (spec K m J X s word M₀).pre 0
       rw [ite_eq_right (by omega), hcd, had]
       rcases hc12 with rfl | rfl <;> simp
     refine Triple.ite_of_ge (by ev; omega) ?_
-    refine sPrim (r' := [k, i, T, j, c, a]) (by vfits) (by vfits) (by ev; rw [hL.arg, had]) ?_
-    refine sStore (g' := [x, T, j - 1]) (by vfits) (by vfits) (by ev) ?_
-    refine sAssign (r' := [k, 0, T, j, c, a]) (by vfits) (by vfits) (by ev) ?_
-    refine sAssign (r' := [k, 0, 0, j, c, a]) (by vfits) (by vfits) (by ev) ?_
-    refine sAssign (r' := [k, 0, 0, 0, c, a]) (by vfits) (by vfits) (by ev) ?_
+    refine prim_seq (r' := [k, i, T, j, c, a]) (by vfits) (by vfits) (by ev; rw [hL.arg, had]) ?_
+    refine store_seq (g' := [x, T, j - 1]) (by vfits) (by vfits) (by ev) ?_
+    refine assign_seq (r' := [k, 0, T, j, c, a]) (by vfits) (by vfits) (by ev) ?_
+    refine assign_seq (r' := [k, 0, 0, j, c, a]) (by vfits) (by vfits) (by ev) ?_
+    refine assign_seq (r' := [k, 0, 0, 0, c, a]) (by vfits) (by vfits) (by ev) ?_
     have hμ : 3 * (j - 1) + 2 < 3 * j + 0 := by omega
     refine Triple.call_seq_of_small (c := 16) (s := s) (by omega)
       (hS 2 _ _ (by simpa [μ, Expr.eval, List.getD_cons_succ,
@@ -962,22 +937,22 @@ theorem edge_triple {g args : List ℕ} (hpre : (spec K m J X s word M₀).pre 0
     generalize (lev K m word M₀ (j - 1)).go (c - 1) a x = o' at hgo hoo
     refine ⟨by wvfits, by omega, fun _ => ?_⟩
     rw [show CounterProgram.write [k, 0, 0, 0, c, a] 6 (tok o') = [k, 0, 0, 0, c, a, tok o'] by ev]
-    refine sLoad (r' := [k, 0, 0, j - 1, c, a, tok o']) (by vfits) (by vfits) (by ev) ?_
-    refine sStore (g' := [cur x o', T, j]) (by vfits) (by vfits) (by ev; omega) ?_
+    refine load_seq (r' := [k, 0, 0, j - 1, c, a, tok o']) (by vfits) (by vfits) (by ev) ?_
+    refine store_seq (g' := [cur x o', T, j]) (by vfits) (by vfits) (by ev; omega) ?_
     by_cases hv : tok o' = 0
     · have hn : o' = none := by cases o' with | none => rfl | some r => simp [tok] at hv
       subst hn
       rw [ite_eq_left hv] at hoo
       refine Triple.ite_of_lt (by ev; rfl)
-        (sAssignEnd (r' := [0, 0, 0, j - 1, c, a, 0]) (by vfits) (by vfits)
+        (assign_end (r' := [0, 0, 0, j - 1, c, a, 0]) (by vfits) (by vfits)
         (by ev; rfl) ⟨by simp [hoo, cur], by simp [hoo, List.getD_cons_zero]⟩)
     · rw [ite_eq_right hv] at hoo
       refine Triple.ite_of_ge (by ev; omega) ?_
-      refine sLoad (r' := [k, 0, T, j - 1, c, a, tok o']) (by vfits) (by vfits) (by ev) ?_
-      refine sPrim (r' := [k, 0, T, j - 1, c, a, tok o', o.2.1]) (by vfits) (by vfits)
+      refine load_seq (r' := [k, 0, T, j - 1, c, a, tok o']) (by vfits) (by vfits) (by ev) ?_
+      refine prim_seq (r' := [k, 0, T, j - 1, c, a, tok o', o.2.1]) (by vfits) (by vfits)
         (by ev; rw [hL.after, hoo]) ?_
-      refine sStore (g' := [o.1, o.2.1, j]) (by vfits) (by vfits) (by ev; rw [hoo]) ?_
-      exact sAssignEnd (r' := [1, 0, T, j - 1, c, a, tok o', o.2.1]) (by vfits) (by vfits) (by ev)
+      refine store_seq (g' := [o.1, o.2.1, j]) (by vfits) (by vfits) (by ev; rw [hoo]) ?_
+      exact assign_end (r' := [1, 0, T, j - 1, c, a, tok o', o.2.1]) (by vfits) (by vfits) (by ev)
         ⟨rfl, by simp [hoo, List.getD_cons_zero]⟩
 
 omit hL in
