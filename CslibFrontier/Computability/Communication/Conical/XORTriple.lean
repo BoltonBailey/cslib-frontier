@@ -30,6 +30,7 @@ public section
 namespace Cslib.Communication.Conical
 
 open Finset
+open Cslib.ForMathlib.Fintype (prod_expect)
 open scoped BigOperators
 
 variable {m n : ℕ}
@@ -61,7 +62,7 @@ private theorem one_row (K : Finset (Fin (3 * n))) :
     _ = 𝔼 g : Fin 3 → Fin n, ∏ j, hit j (g j) := by
       refine expect_congr rfl fun g _ => ?_
       simp [hit, Fintype.prod_boole, image_subset_iff]
-    _ = ∏ j, 𝔼 x, hit j x := (Fintype.prod_expect hit).symm
+    _ = ∏ j, 𝔼 x, hit j x := (prod_expect hit).symm
     _ ≤ ∏ _j : Fin 3, (K.card : ℝ) / n := by
       refine prod_le_prod₀ (fun j _ => expect_nonneg fun x _ => ?_) (fun j _ => one_draw K j)
       unfold hit
@@ -83,7 +84,7 @@ theorem tripleSet_expect_le (hn : 1 ≤ n) (S : Finset (Fin m)) (K : Finset (Fin
       simp only [test, ← prod_filter, filter_mem_eq_inter, univ_inter, good,
         Finset.prod_boole, biUnion_subset_iff_forall_subset, tripleSet]
       split <;> rfl
-    _ = ∏ i, 𝔼 g, test i g := (Fintype.prod_expect test).symm
+    _ = ∏ i, 𝔼 g, test i g := (prod_expect test).symm
     _ = ∏ _i ∈ S, 𝔼 g, good g := by
       rw [← prod_subset (f := fun i => 𝔼 g, test i g) (subset_univ S) (by
         intro i _ hi

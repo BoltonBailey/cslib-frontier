@@ -102,6 +102,7 @@ public section
 namespace Cslib.BitString
 
 open Finset Function
+open Cslib.ForMathlib.Fintype (prod_expect)
 open scoped BigOperators
 
 /-- Parameter family encoding `2 ^ r` monotone `r`-width terms and their leader coordinates for
@@ -241,7 +242,7 @@ private theorem expect_forall_fin_bool {n r : ℕ} (hn : 0 < n) (P : Fin n → P
         ∏ j : Fin r, if P (v j) then (1 : ℝ) else 0 := by
     simp [Finset.prod_boole]
   simp_rw [hind]
-  rw [← Fintype.prod_expect (g := fun (_ : Fin r) (a : Fin n) => if P a then (1 : ℝ) else 0),
+  rw [← prod_expect (g := fun (_ : Fin r) (a : Fin n) => if P a then (1 : ℝ) else 0),
     Finset.prod_const, Finset.card_univ, Fintype.card_fin]
   congr 1
   rw [Fintype.expect_eq_sum_div_card, Finset.sum_boole, Fintype.card_fin]
@@ -488,7 +489,7 @@ private theorem expect_goodMatchedPoint_given_leader {n r : ℕ} (hn_pos : 0 < n
     change (weight y : ℝ) = (weight x : ℝ) + 1
     exact_mod_cast weight_update_true hL
   simp_rw [goodMatchedPoint_indicator_eq_prod _ L x hxGood k₀ hL]
-  rw [← Fintype.prod_expect (g := fun (k : Fin (2 ^ r)) (v : Fin r → Fin n) =>
+  rw [← prod_expect (g := fun (k : Fin (2 ^ r)) (v : Fin r → Fin n) =>
       if k = k₀ then (if ∀ j : Fin r, x (v j) = true then (1 : ℝ) else 0)
       else (if ¬ ∀ j : Fin r, y (v j) = true then (1 : ℝ) else 0)),
     ← Finset.mul_prod_erase _ _ (mem_univ k₀)]

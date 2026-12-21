@@ -66,6 +66,7 @@ public section
 namespace Cslib.BitString
 
 open Finset Function Polynomial
+open Cslib.ForMathlib.Fintype (prod_expect)
 open scoped BigOperators
 
 /-! ### Elementary degree-closure, expectation, and product helpers -/
@@ -379,13 +380,13 @@ private theorem tribes_zero_prob_eq (m w : ℕ) :
       split_ifs <;> norm_num
     simp only [Equiv.curry_apply, Function.curry_apply, h0, hsub, prod_boole, mem_univ,
       forall_true_left]
-  rw [hcur, ← Fintype.prod_expect (fun (_ : Fin m) (r : Fin w → Bool) =>
+  rw [hcur, ← prod_expect (fun (_ : Fin m) (r : Fin w → Bool) =>
       1 - ∏ c : Fin w, bitVal ℝ (r c))]
   have h1 : (𝔼 b : Bool, bitVal ℝ b) = (2 : ℝ)⁻¹ := by
     rw [Fintype.expect_bool]
     simp
   simp_rw [expect_sub_distrib, Fintype.expect_const,
-    ← Fintype.prod_expect (fun (_ : Fin w) (b : Bool) => bitVal ℝ b), h1]
+    ← prod_expect (fun (_ : Fin w) (b : Bool) => bitVal ℝ b), h1]
   simp
 
 private theorem tribes_p0_close {k m w : ℕ} (hk : 4 ≤ k)
@@ -508,7 +509,7 @@ private theorem chebTribesBlock_inf_le {k m w : ℕ} (hk : 4 ≤ k) (hm8 : 8 * k
   simp_rw [fun r : Fin w → Bool =>
     Finset.prod_subtype (univ.erase c₀) (p := (· ≠ c₀)) (by simp) fun c => bitVal ℝ (r c)]
   rw [Fintype.expect_restrict_coordinates (fun r => ∏ c : {c : Fin w // c ≠ c₀}, bitVal ℝ (r c)),
-    ← Fintype.prod_expect (fun (_ : {c : Fin w // c ≠ c₀}) (b : Bool) => bitVal ℝ b),
+    ← prod_expect (fun (_ : {c : Fin w // c ≠ c₀}) (b : Bool) => bitVal ℝ b),
     show (𝔼 b : Bool, bitVal ℝ b) = (2 : ℝ)⁻¹ by
       rw [Fintype.expect_bool]
       simp]
@@ -540,7 +541,7 @@ private theorem influence_chebTribesAddr_leaf_eq (k m w : ℕ) (ℓ : Fin k → 
     Fintype.expect_equiv (Equiv.curry (Fin k) (Fin m × Fin w) Bool) _ _ fun x => by
       simp only [chebTribesWeight, Equiv.curry_apply, prod_pow]
       rfl
-  rw [hcur, ← Fintype.prod_expect (fun s u =>
+  rw [hcur, ← prod_expect (fun s u =>
     ((1 + signVal (ℓ s) * chebTribesBlock k m w u) / 2) ^ 2)]
   refine prod_congr rfl fun s _ => ?_
   have hexp (u : (Fin m × Fin w) → Bool) :

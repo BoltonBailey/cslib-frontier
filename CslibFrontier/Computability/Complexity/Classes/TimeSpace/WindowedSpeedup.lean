@@ -104,6 +104,7 @@ namespace Cslib.Complexity
 
 open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.Universal
 open _root_.Turing.MultiTapeTM.Universal.Windowed
+open Cslib.ForMathlib.Nat (size_pow_le_const_mul)
 
 /-! ### Precomputed forward/reversed coded input and radius-`B` input window -/
 
@@ -1101,8 +1102,8 @@ private lemma windowed_sqrt_term_pow_le {t s : ℕ → ℕ} {C D E F K : ℕ}
     ∃ C_sq : ℕ, ∀ m : ℕ,
       ((Nat.sqrt ((t m + 1) * (s m + m.size + 2)) + 1) * ((t m).size + 1)) ^ (2 * K * D) ≤
         C_sq * (m + 1) ^ (K * (E + F) + 2) := by
-  obtain ⟨C_log1, hC_log1⟩ := Nat.size_pow_le_const_mul (K * D)
-  obtain ⟨C_log2, hC_log2⟩ := Nat.size_pow_le_const_mul (2 * K * D)
+  obtain ⟨C_log1, hC_log1⟩ := size_pow_le_const_mul (K * D)
+  obtain ⟨C_log2, hC_log2⟩ := size_pow_le_const_mul (2 * K * D)
   let C_t1 := 2 ^ (K * D) * (C ^ K + 1)
   let C_s1 := 2 ^ (K * D) * (C ^ K + 2 ^ (K * D) * C_log1)
   let C_ts := (2 * (C + 1) + E + 2) ^ (2 * K * D) * C_log2

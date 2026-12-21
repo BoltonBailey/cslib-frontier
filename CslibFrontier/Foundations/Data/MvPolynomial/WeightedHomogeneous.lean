@@ -20,13 +20,15 @@ coefficientwise from a substitution into `G` itself.
 
 ## Main results
 
-* `MvPolynomial.coeff_aeval_monomial`: the coefficient at `n` of `G (b v • y ^ w v)` is the
-  value at `b` of the component of `G` of weighted degree `n`.
+* `Cslib.ForMathlib.MvPolynomial.coeff_aeval_monomial`: the coefficient at `n` of
+  `G (b v • y ^ w v)` is the value at `b` of the component of `G` of weighted degree `n`.
 -/
 
 public section
 
-namespace MvPolynomial
+open MvPolynomial
+
+namespace Cslib.ForMathlib.MvPolynomial
 
 variable {σ τ R : Type*} [CommSemiring R]
 
@@ -53,4 +55,4 @@ theorem coeff_aeval_monomial (w : σ → τ →₀ ℕ) (b : σ → R) (G : MvPo
     rw [map_add, map_add, map_add, ← hp, ← hq]
     rfl
 
-end MvPolynomial
+end Cslib.ForMathlib.MvPolynomial

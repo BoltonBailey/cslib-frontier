@@ -57,6 +57,7 @@ namespace Cslib.GameTheory.FacilityLocation
 open SimpleGraph SimpleGraph.MetricGraph Cslib.ForMathlib.SimpleGraph.MetricGraph
 open Cslib.ForMathlib.SimpleGraph.Walk.IsCycle (edge_eq_or_eq_of_fst_eq)
 open Cslib.ForMathlib.SimpleGraph.MetricGraph.IsShortestCycle (dist_circleMap_lt_dist_edgePoint)
+open Cslib.ForMathlib.Function (update_induction)
 
 /-! ### Coalition strategyproofness and agent merging -/
 
@@ -93,7 +94,7 @@ private theorem coalition_sp {ι : Type*} [Finite ι] [DecidableEq ι] {f : (ι 
     (hf_sp : (Mechanism.deterministic f).IsStrategyProof) (S : Finset ι) (a b : G)
     (x : ι → G) (hx : ∀ i ∈ S, x i = a) :
     dist a (f x) ≤ dist a (f fun i => if i ∈ S then b else x i) := by
-  refine Function.update_induction (P := fun z => dist a (f x) ≤ dist a (f z)) le_rfl ?_
+  refine update_induction (P := fun z => dist a (f x) ≤ dist a (f z)) le_rfl ?_
   intro z _ hz i hzi hne
   have hiS : i ∈ S := by by_contra h; exact hne (by simp [hzi, h])
   have hstep := (Mechanism.isStrategyProof_deterministic_iff f).mp hf_sp z i b

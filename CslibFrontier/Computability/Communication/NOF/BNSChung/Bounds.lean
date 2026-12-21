@@ -57,6 +57,7 @@ public section
 namespace Cslib.Communication.NOF
 
 open Finset Function BitString Probability
+open Cslib.ForMathlib.Fintype (prod_expect)
 open scoped BigOperators
 
 universe u v
@@ -306,7 +307,7 @@ theorem anchorCubeExpectation_gip (i₀ : ι) (n : ℕ) :
       (𝔼 c : BitString n, ∏ S ∈ T.powerset, signVal (gip (update (S.piecewise b a) i₀ c))) =
         ∏ r : Fin n, if (∏ i ∈ T, (b i r + a i r)) = false then (1 : ℝ) else 0 := by
     simp_rw [hcorner a b]
-    rw [← Fintype.prod_expect (fun (r : Fin n) (cr : Bool) =>
+    rw [← prod_expect (fun (r : Fin n) (cr : Bool) =>
       signVal (cr * ∏ i ∈ T, (b i r + a i r)))]
     refine prod_congr rfl fun r _ => ?_
     rw [Fintype.expect_bool]

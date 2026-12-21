@@ -107,6 +107,7 @@ public section
 namespace Cslib.BitString
 
 open Finset Function
+open Cslib.ForMathlib.Fintype (prod_expect)
 open scoped BigOperators
 
 /-! ### The function -/
@@ -137,7 +138,7 @@ is the product of their averages. -/
 theorem expect_prod_tribe (g : Fin s → (Fin w → Bool) → ℝ) :
     𝔼 x : BitString (s * w), ∏ j, g j (fun i => x (finProdFinEquiv (j, i))) =
       ∏ j, 𝔼 z, g j z := by
-  rw [Fintype.prod_expect]
+  rw [prod_expect]
   exact Fintype.expect_equiv
     ((Equiv.curry (Fin s) (Fin w) Bool).symm.trans
       (finProdFinEquiv.arrowCongr (Equiv.refl Bool))).symm

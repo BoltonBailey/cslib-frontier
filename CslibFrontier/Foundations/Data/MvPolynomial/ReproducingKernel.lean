@@ -23,7 +23,9 @@ Ported from
 
 public section
 
-namespace MvPolynomial
+open MvPolynomial
+
+namespace Cslib.ForMathlib.MvPolynomial
 
 variable {A σ : Type*} [CommRing A]
 
@@ -42,4 +44,4 @@ theorem polynomial_kernel_reproduces (L : MvPolynomial σ A →ₗ[A] A)
     rw [mul_sub, map_sub, sub_eq_zero] at hz
     rw [← mul_assoc, hz, hscalar, hq, map_mul, eval_X, mul_comm]
 
-end MvPolynomial
+end Cslib.ForMathlib.MvPolynomial

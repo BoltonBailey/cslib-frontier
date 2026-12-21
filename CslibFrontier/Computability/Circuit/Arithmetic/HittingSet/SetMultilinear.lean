@@ -97,6 +97,7 @@ pipeline of [Shpilka2026, §3] and its bounded-colour-degree recursion:
 namespace Cslib.Circuits.Arithmetic
 
 open MvPolynomial
+open Cslib.ForMathlib.MvPolynomial (coeff_aeval_monomial)
 
 variable {σ F : Type*} [CommSemiring F] {r : ℕ}
 
@@ -136,6 +137,7 @@ public section
 namespace Cslib.Circuits.Arithmetic
 
 open MvPolynomial
+open Cslib.ForMathlib.MvPolynomial (coeff_aeval_monomial)
 
 variable {σ F : Type*} {r : ℕ}
 
@@ -234,7 +236,7 @@ theorem exists_eval_ne_zero_of_eval_colorComponent_ne_zero [Field F] [CharZero F
         Nat.lt_succ_iff.1 (Finset.mem_range.1 (Fintype.mem_piFinset.1 hy i))
   have hcoeff := coeff_sum_smul_aeval_C_mul_X ε
     (aeval (fun v => monomial (colorWeight c v) (x v)) G)
-  rw [hQ, Polynomial.coeff_zero, MvPolynomial.coeff_aeval_monomial] at hcoeff
+  rw [hQ, Polynomial.coeff_zero, coeff_aeval_monomial] at hcoeff
   exact hx ((mul_eq_zero.1 hcoeff.symm).resolve_left
     (Finset.prod_ne_zero_iff.2 fun i _ => Nat.cast_ne_zero.2 (Nat.factorial_ne_zero _)))
 
@@ -249,6 +251,7 @@ public section
 namespace Cslib.Circuits.Arithmetic
 
 open MvPolynomial
+open Cslib.ForMathlib.MvPolynomial (coeff_aeval_monomial)
 open Cslib.ForMathlib.MvPolynomial (pderiv_eq_zero_of_mem_supported)
 
 section Split
@@ -470,6 +473,7 @@ public section
 namespace Cslib.Circuits.Arithmetic
 
 open MvPolynomial
+open Cslib.ForMathlib.MvPolynomial (coeff_aeval_monomial)
 
 variable {σ τ F : Type*} {r : ℕ}
 
@@ -567,6 +571,7 @@ public section
 namespace Cslib.Circuits.Arithmetic
 
 open MvPolynomial
+open Cslib.ForMathlib.MvPolynomial (coeff_aeval_monomial)
 
 section ColorDegree
 
@@ -720,6 +725,7 @@ public section
 namespace Cslib.Circuits.Arithmetic
 
 open Finset MvPolynomial
+open Cslib.ForMathlib.MvPolynomial (coeff_aeval_monomial)
 
 variable (F : Type*) [Field F] [CharZero F] (σ : Type*) [Fintype σ]
 
@@ -842,6 +848,7 @@ public section
 namespace Cslib.Circuits.Arithmetic
 
 open Finset MvPolynomial
+open Cslib.ForMathlib.MvPolynomial (coeff_aeval_monomial)
 
 variable {F : Type*} [Field F] {n d : ℕ}
 
@@ -910,7 +917,7 @@ private theorem exists_weight_eq_of_mem_support_blockPower {μ : Fin n →₀ �
     (hμ : μ ∈ (blockPower F n d f).support) :
     ∃ m ∈ f.support, Finsupp.weight blockWeight m = μ := by
   classical
-  rw [mem_support_iff, blockPower, MvPolynomial.coeff_aeval_monomial] at hμ
+  rw [mem_support_iff, blockPower, coeff_aeval_monomial] at hμ
   obtain ⟨m, hm⟩ := support_nonempty.2
     fun h : weightedHomogeneousComponent blockWeight μ f = 0 => hμ (by rw [h, map_zero])
   rw [support_weightedHomogeneousComponent, mem_filter] at hm
@@ -931,7 +938,7 @@ theorem blockPower_ne_zero (hf : IsSetPartitioned Prod.fst f) (hf0 : f ≠ 0) :
     · simp only [hmm.symm, ↓reduceIte, ite_eq_right_iff]
       exact fun hw => by_contra fun hm' =>
         hmm (weight_blockWeight_injOn (hf m hm) (hf m' (mem_support_iff.2 hm')) hw.symm)
-  simpa [blockPower, MvPolynomial.coeff_aeval_monomial, hcomp, eval_monomial] using
+  simpa [blockPower, coeff_aeval_monomial, hcomp, eval_monomial] using
     congrArg (·.coeff (Finsupp.weight blockWeight m)) h
 
 /-- `blockPower f` has individual degree at most `d` for a set-partitioned `f`. -/

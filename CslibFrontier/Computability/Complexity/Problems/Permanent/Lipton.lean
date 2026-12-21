@@ -35,9 +35,9 @@ worst case for every matrix `A : Matrix (Fin n) (Fin n) F`:
    query `O (A + ν i • R)` at each `i : Fin (n + 1)`, and combine the replies with the Lagrange
    weights `Cslib.Code.lagrangeWeight ν i` at `0`.
    - Since `t ↦ (A + t • R).permanent` has degree at most `n`
-     (`Matrix.exists_natDegree_le_eval_eq_permanent_add_smul`), Lagrange interpolation recovers
-     `A.permanent` whenever all `n + 1` queried points avoid the oracle's error set
-     (`lagrangeDecode_permanent`).
+     (`Cslib.ForMathlib.Matrix.exists_natDegree_le_eval_eq_permanent_add_smul`), Lagrange
+     interpolation recovers `A.permanent` whenever all `n + 1` queried points avoid the oracle's
+     error set (`lagrangeDecode_permanent`).
    - Because `ν i ≠ 0`, each query `A + ν i • R` is individually uniform over
      `Matrix (Fin n) (Fin n) F` (`Cslib.Probability.PMF.map_add_smul_uniformOfFintype`,
      `Cslib.ProbComp.eval_map_add_smul_uniform`).
@@ -123,6 +123,7 @@ public section
 namespace Cslib.Complexity
 
 open Finset Polynomial Probability ProbComp ProbOracleComp
+open Cslib.ForMathlib.Matrix (exists_natDegree_le_eval_eq_permanent_add_smul)
 open scoped ENNReal
 
 variable {F : Type} [Field F] [Fintype F] [DecidableEq F] {n : ℕ}
@@ -142,7 +143,7 @@ interpolating `(A + ν i • R).permanent` at `0` yields `A.permanent`. -/
 theorem lagrangeDecode_permanent (ν : Fin (n + 1) ↪ F) (A R : Matrix (Fin n) (Fin n) F) :
     Code.lagrangeDecode ν Matrix.permanent A R = A.permanent :=
   Code.lagrangeDecode_eq_of_exists_natDegree_le ν
-    (by simpa using Matrix.exists_natDegree_le_eval_eq_permanent_add_smul A R)
+    (by simpa using exists_natDegree_le_eval_eq_permanent_add_smul A R)
 
 /-- **Error count for Lipton's line interpolation.** For any `n + 1` distinct nonzero nodes
 `ν : Fin (n + 1) ↪ F` and oracle `O : Matrix (Fin n) (Fin n) F → F`, at most

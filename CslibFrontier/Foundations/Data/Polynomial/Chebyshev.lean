@@ -17,17 +17,20 @@ import Mathlib.Tactic.Positivity
 # Lower bound on Chebyshev polynomials beyond `1`
 
 For `μ ≥ 0` and every `n : ℕ`, the Chebyshev polynomial `T_n` of the first kind satisfies
-`T_n(1 + μ) ≥ 1 + n² μ` (`Polynomial.Chebyshev.one_add_sq_mul_le_eval_T`), since its successive
-differences at `1 + μ` grow by at least `(2 k + 1) μ`.
+`T_n(1 + μ) ≥ 1 + n² μ` (`Cslib.ForMathlib.Polynomial.Chebyshev.one_add_sq_mul_le_eval_T`), since
+its successive differences at `1 + μ` grow by at least `(2 k + 1) μ`.
 
 ## Main results
 
-* `Polynomial.Chebyshev.one_add_sq_mul_le_eval_T`: `T_n(1 + μ) ≥ 1 + n² μ` for `μ ≥ 0`.
+* `Cslib.ForMathlib.Polynomial.Chebyshev.one_add_sq_mul_le_eval_T`:
+  `T_n(1 + μ) ≥ 1 + n² μ` for `μ ≥ 0`.
 -/
 
 public section
 
-namespace Polynomial.Chebyshev
+open Polynomial Polynomial.Chebyshev
+
+namespace Cslib.ForMathlib.Polynomial.Chebyshev
 
 /-- **Growth of Chebyshev polynomials beyond `1`**: `T_n(1 + μ) ≥ 1 + n² μ` for `μ ≥ 0`. -/
 theorem one_add_sq_mul_le_eval_T (n : ℕ) {μ : ℝ} (hμ : 0 ≤ μ) :
@@ -50,4 +53,4 @@ theorem one_add_sq_mul_le_eval_T (n : ℕ) {μ : ℝ} (hμ : 0 ≤ μ) :
     rw [hrec]
     cast_nlinarith
 
-end Polynomial.Chebyshev
+end Cslib.ForMathlib.Polynomial.Chebyshev

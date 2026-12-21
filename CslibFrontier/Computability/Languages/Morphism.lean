@@ -24,10 +24,11 @@ and combinatorial properties of equality sets following Harju and Karhumäki
 
 ## Main definitions
 
-* `Language.Hom.reverse`: reversal of a word morphism.
-* `Language.Hom.toSequentialTransducer`: every morphism as a one-state CSLib
+* `Cslib.ForMathlib.Language.Hom.reverse`: reversal of a word morphism.
+* `Cslib.ForMathlib.Language.Hom.toSequentialTransducer`: every morphism as a one-state CSLib
   `SequentialTransducer`.
-* `Language.Hom.IsPeriodic`, `Language.Hom.HasBoundedDelay`: periodic and bounded-delay morphisms
+* `Cslib.ForMathlib.Language.Hom.IsPeriodic`, `Cslib.ForMathlib.Language.Hom.HasBoundedDelay`:
+  periodic and bounded-delay morphisms
   (alongside `Language.Hom.IsPropagating` from `CslibFrontier.Computability.Languages.LanguageHom`)
   [HarjuKarhumaki1997, §2.1, p. 442].
 * `Cslib.Language.equalitySet`, `Cslib.Language.equalitySetZero`,
@@ -38,11 +39,11 @@ and combinatorial properties of equality sets following Harju and Karhumäki
 
 ## Main results
 
-* `Language.Hom.HasBoundedDelay.injective`,
-  `Language.Hom.HasBoundedDelay.injective_of_isPropagating`,
-  `Language.Hom.hasBoundedDelay_zero_iff`: every bounded-delay morphism (over a nontrivial
-  alphabet, or when propagating/nonerasing) is injective, and bounded delay `0` characterizes
-  prefix morphisms [HarjuKarhumaki1997, §2.1, p. 442].
+* `Cslib.ForMathlib.Language.Hom.HasBoundedDelay.injective`,
+  `Cslib.ForMathlib.Language.Hom.HasBoundedDelay.injective_of_isPropagating`,
+  `Cslib.ForMathlib.Language.Hom.hasBoundedDelay_zero_iff`: every bounded-delay morphism (over a
+  nontrivial alphabet, or when propagating/nonerasing) is injective, and bounded delay `0`
+  characterizes prefix morphisms [HarjuKarhumaki1997, §2.1, p. 442].
 * `Cslib.Language.exists_binary_equalitySet`,
   `Cslib.Language.exists_binary_equalitySet_of_encodable`: every equality set over a finite domain
   or encodable target alphabet is realized by morphisms into `Bool`
@@ -69,7 +70,10 @@ public section
 
 open scoped Computability
 
-namespace Language.Hom
+open _root_.Language (Hom)
+open _root_.Language.Hom
+
+namespace Cslib.ForMathlib.Language.Hom
 
 universe v
 
@@ -94,11 +98,11 @@ theorem mem_apply_iff (h : Hom α β) (w : List α) (b : β) :
   lift fun a => (h [a]).reverse
 
 @[simp] theorem reverse_apply_singleton (h : Hom α β) (a : α) :
-    h.reverse [a] = (h [a]).reverse :=
+    reverse h [a] = (h [a]).reverse :=
   lift_apply_singleton _ a
 
 theorem reverse_apply_reverse (h : Hom α β) (w : List α) :
-    h.reverse w.reverse = (h w).reverse := by
+    reverse h w.reverse = (h w).reverse := by
   induction w with
   | nil => simp
   | cons a w ih =>
@@ -106,8 +110,8 @@ theorem reverse_apply_reverse (h : Hom α β) (w : List α) :
       List.reverse_append]
 
 theorem apply_reverse (h : Hom α β) (w : List α) :
-    h w.reverse = (h.reverse w).reverse := by
-  simpa using congrArg List.reverse (h.reverse_apply_reverse w.reverse).symm
+    h w.reverse = (reverse h w).reverse := by
+  simpa using congrArg List.reverse (reverse_apply_reverse h w.reverse).symm
 
 /-- Every language homomorphism is a one-state CSLib `SequentialTransducer`. -/
 @[expose] def toSequentialTransducer (h : Hom α β) :
@@ -117,16 +121,16 @@ theorem apply_reverse (h : Hom α β) (w : List α) :
   emit _ a := h [a]
 
 @[simp] theorem eval_toSequentialTransducer (h : Hom α β) (w : List α) :
-    h.toSequentialTransducer.eval w = h w := by
+    (toSequentialTransducer h).eval w = h w := by
   induction w with
   | nil => exact (map_nil h).symm
   | cons a w ih =>
-    change h [a] ++ h.toSequentialTransducer.eval w = h (a :: w)
+    change h [a] ++ (toSequentialTransducer h).eval w = h (a :: w)
     rw [ih, map_cons h a w]
 
 theorem translates_toSequentialTransducer_iff {α β : Type v} (h : Hom α β) (w : List α)
     (y : List β) :
-    Cslib.Automata.Transducer.Translates h.toSequentialTransducer w y ↔ h w = y :=
+    Cslib.Automata.Transducer.Translates (toSequentialTransducer h) w y ↔ h w = y :=
   eval_toSequentialTransducer h w ▸ Iff.rfl
 
 /-! ### Morphism classes -/
@@ -134,29 +138,29 @@ theorem translates_toSequentialTransducer_iff {α β : Type v} (h : Hom α β) (
 /-- A morphism is *periodic* if there is a word `u` such that every letter image belongs to `u∗`
 [HarjuKarhumaki1997, §2.1, p. 442]. -/
 @[expose] def IsPeriodic (h : Hom α β) : Prop :=
-  ∃ u : List β, ∀ a : α, h [a] ∈ ({u} : Language β)∗
+  ∃ u : List β, ∀ a : α, h [a] ∈ ({u} : _root_.Language β)∗
 
 theorem isPeriodic_iff_forall_words (h : Hom α β) :
-    h.IsPeriodic ↔ ∃ u : List β, ∀ w : List α, h w ∈ ({u} : Language β)∗ := by
+    IsPeriodic h ↔ ∃ u : List β, ∀ w : List α, h w ∈ ({u} : _root_.Language β)∗ := by
   refine ⟨fun ⟨u, hu⟩ => ⟨u, fun w => ?_⟩, fun ⟨u, hu⟩ => ⟨u, fun a => hu [a]⟩⟩
   induction w with
-  | nil => simp [Language.nil_mem_kstar]
+  | nil => simp [_root_.Language.nil_mem_kstar]
   | cons a w ih =>
     exact map_cons h a w ▸
-      (kstar_mul_kstar ({u} : Language β)).le (Language.append_mem_mul (hu a) ih)
+      (kstar_mul_kstar ({u} : _root_.Language β)).le (_root_.Language.append_mem_mul (hu a) ih)
 
 /-- A morphism has *bounded delay `p`* (from left to right) if `h (a :: u) <+: h (b :: v)` with
 `p ≤ u.length` implies `a = b` [HarjuKarhumaki1997, §2.1, p. 442]. -/
 @[expose] def HasBoundedDelay (h : Hom α β) (p : ℕ) : Prop :=
   ∀ (a b : α) (u v : List α), p ≤ u.length → h (a :: u) <+: h (b :: v) → a = b
 
-theorem HasBoundedDelay.mono {h : Hom α β} {p q : ℕ} (hp : h.HasBoundedDelay p) (hpq : p ≤ q) :
-    h.HasBoundedDelay q :=
+theorem HasBoundedDelay.mono {h : Hom α β} {p q : ℕ} (hp : HasBoundedDelay h p) (hpq : p ≤ q) :
+    HasBoundedDelay h q :=
   fun a b u v hlen hpre => hp a b u v (le_trans hpq hlen) hpre
 
 /-- Bounded delay `0` characterizes prefix morphisms [HarjuKarhumaki1997, §2.1, p. 442]. -/
 theorem hasBoundedDelay_zero_iff (h : Hom α β) :
-    h.HasBoundedDelay 0 ↔ ∀ a b : α, h [a] <+: h [b] → a = b := by
+    HasBoundedDelay h 0 ↔ ∀ a b : α, h [a] <+: h [b] → a = b := by
   refine ⟨fun hp a b hab => hp a b [] [] (Nat.zero_le _) hab, fun hpref a b u v _ hpre => ?_⟩
   rw [map_cons h a u, map_cons h b v] at hpre
   rcases List.prefix_or_prefix_of_prefix ((List.prefix_append _ _).trans hpre)
@@ -166,7 +170,7 @@ theorem hasBoundedDelay_zero_iff (h : Hom α β) :
 
 /-- Over a nontrivial alphabet, every bounded-delay morphism is propagating (nonerasing). -/
 theorem HasBoundedDelay.isPropagating [Nontrivial α] {h : Hom α β} {p : ℕ}
-    (hp : h.HasBoundedDelay p) : h.IsPropagating := by
+    (hp : HasBoundedDelay h p) : h.IsPropagating := by
   intro a ha
   obtain ⟨b, hab⟩ := exists_ne a
   have hnil : h (a :: List.replicate p a) = [] := by
@@ -177,7 +181,7 @@ theorem HasBoundedDelay.isPropagating [Nontrivial α] {h : Hom α β} {p : ℕ}
 /-- Every propagating (nonerasing) bounded-delay morphism is injective
 [HarjuKarhumaki1997, §2.1, p. 442]. -/
 theorem HasBoundedDelay.injective_of_isPropagating {h : Hom α β} {p : ℕ}
-    (hp : h.HasBoundedDelay p) (hne : h.IsPropagating) : Function.Injective h := by
+    (hp : HasBoundedDelay h p) (hne : h.IsPropagating) : Function.Injective h := by
   intro u
   induction u with
   | nil => exact fun v hv => ((hne.eq_nil_iff v).mp (map_nil h ▸ hv).symm).symm
@@ -194,23 +198,24 @@ theorem HasBoundedDelay.injective_of_isPropagating {h : Hom α β} {p : ℕ}
 /-- Over a nontrivial alphabet, every bounded-delay morphism is injective
 [HarjuKarhumaki1997, §2.1, p. 442]. -/
 theorem HasBoundedDelay.injective [Nontrivial α] {h : Hom α β} {p : ℕ}
-    (hp : h.HasBoundedDelay p) : Function.Injective h :=
+    (hp : HasBoundedDelay h p) : Function.Injective h :=
   hp.injective_of_isPropagating hp.isPropagating
 
 /-- Boundary witness: on a singleton alphabet, the erasing morphism has bounded delay `0` yet is
 not injective, showing the `[Nontrivial α]` (or `IsPropagating`) guard is necessary. -/
 private example :
     let h : Hom Unit Unit := lift fun _ => []
-    h.HasBoundedDelay 0 ∧ ¬Function.Injective h := by
+    HasBoundedDelay h 0 ∧ ¬Function.Injective h := by
   refine ⟨fun a b _ _ _ _ => Subsingleton.elim a b, fun hinj => ?_⟩
   have : ([] : List Unit) = [()] := hinj rfl
   cases this
 
-end Language.Hom
+end Cslib.ForMathlib.Language.Hom
 
 namespace Cslib.Language
 
 open _root_.Language
+open ForMathlib.Language.Hom (lift_apply_singleton map_replicate)
 open scoped Computability
 
 variable {α β γ : Type*}
@@ -458,9 +463,10 @@ private example :
 /-- Equality sets are closed under reversal (mirror image)
 [HarjuKarhumaki1997, Theorem 5.3, p. 470]. -/
 theorem reverse_equalitySet (h g : Hom α β) :
-    (equalitySet h g).reverse = equalitySet h.reverse g.reverse := by
+    (equalitySet h g).reverse =
+      equalitySet (ForMathlib.Language.Hom.reverse h) (ForMathlib.Language.Hom.reverse g) := by
   ext w
-  simp [h.apply_reverse, g.apply_reverse]
+  simp [ForMathlib.Language.Hom.apply_reverse h, ForMathlib.Language.Hom.apply_reverse g]
 
 private def boolFilterHom (keep : Bool) : Hom Bool Bool :=
   Hom.lift fun b => if b = keep then [b] else []
@@ -637,7 +643,7 @@ private theorem not_equalCounts_equalitySet_ordered {β : Type*} (h' g' : Hom (F
     commute_of_forall_replicate_prefix fun k =>
       List.prefix_of_prefix_length_le
         ⟨(List.replicate k (f₁ [y])).flatten ++ (List.replicate k (f₁ [z])).flatten, by
-          simpa [Hom.map_append, Hom.map_replicate, List.append_assoc] using hb k⟩
+          simpa [Hom.map_append, map_replicate, List.append_assoc] using hb k⟩
         (List.prefix_append _ _) (by simpa using Nat.mul_le_mul_left k hle)
   have hcomm_a : h' [a] ++ g' [a] = g' [a] ++ h' [a] :=
     (hcomm_of_bal (fun k => (hbal a b c hab hac hbc k).symm) ha_lt.le).symm
@@ -647,7 +653,7 @@ private theorem not_equalCounts_equalitySet_ordered {β : Type*} (h' g' : Hom (F
       g' [a] ++ g' [c] = g' [c] ++ g' [a] := commute_of_prefix_powers_diff ha_lt hcomm_a fun k =>
     List.prefix_of_prefix_length_le
       ⟨(List.replicate k (h' [c])).flatten ++ (List.replicate k (h' [b])).flatten, by
-        simpa [Hom.map_append, Hom.map_replicate, List.append_assoc] using
+        simpa [Hom.map_append, map_replicate, List.append_assoc] using
           hbal a c b hac hab hbc.symm k⟩
       (List.prefix_append _ _) (by simp; nlinarith)
   let p := (h' [a]).length - (g' [a]).length
@@ -659,15 +665,15 @@ private theorem not_equalCounts_equalitySet_ordered {β : Type*} (h' g' : Hom (F
     rw [List.append_assoc, ← replicate_commute hv.symm, ← List.append_assoc,
       ← replicate_commute hu.symm, List.append_assoc]
   have hbad_len : (h' wbad).length = (g' wbad).length := by
-    simp only [wbad, Hom.map_append, Hom.map_replicate, List.length_append, List.length_flatten,
+    simp only [wbad, Hom.map_append, map_replicate, List.length_append, List.length_flatten,
       List.map_replicate, List.sum_replicate, smul_eq_mul]
     have : (h' [a]).length = (g' [a]).length + p := by omega
     have : (g' [c]).length = (h' [c]).length + q := by omega
     nlinarith
   have hbad_counts := (hiff wbad (by simp [wbad, q]; omega)).mp
     (eq_of_commute_of_length_eq (List.ne_nil_of_length_pos (Nat.zero_lt_of_lt hc_lt))
-      (by simpa [wbad, Hom.map_replicate] using hcomm_rep hha_gc hcomm_c q p)
-      (by simpa [wbad, Hom.map_replicate] using hcomm_rep hga_gc rfl q p)
+      (by simpa [wbad, map_replicate] using hcomm_rep hha_gc hcomm_c q p)
+      (by simpa [wbad, map_replicate] using hcomm_rep hga_gc rfl q p)
       hbad_len)
   have hceq : wbad.count a = wbad.count b := by
     fin_cases a <;> fin_cases b <;> dsimp at * <;> omega
@@ -728,7 +734,7 @@ theorem not_equalitySet_inter_equalCounts :
     | nil => simp
     | cons x w ih =>
       rw [Hom.map_cons (ind k) x w]
-      simp only [List.length_append, ih, List.count_cons, ind, Hom.lift_apply_singleton]
+      simp only [List.length_append, ih, List.count_cons, ind, lift_apply_singleton]
       grind
   have hunit {u v : List Unit} : u = v ↔ u.length = v.length :=
     ⟨congrArg List.length, fun h => List.ext_getElem h fun _ _ _ => rfl⟩

@@ -54,7 +54,8 @@ register_result "chtw-xor-game-grothendieck-bound" where
     ω*(G) - τ(G) ≤ K_Kriv * (ω_c(G) - τ(G)) where K_Kriv = π / (2 * log (1 + √2)) is Krivine's \
     explicit constant (Krivine 1979, Adv. Math. 31(1), paywalled; cross-checked in his 1977–1978 \
     Numdam seminar precursor, SHA-256 43960d5a), using Tsirelson's unit-vector characterization \
-    and Matrix.grothendieck_inequality (while quantumValue_sub_trivialWinProb_le_of_grothendieck \
+    and Cslib.ForMathlib.Matrix.grothendieck_inequality (while \
+    quantumValue_sub_trivialWinProb_le_of_grothendieck \
     abstracts over any valid Grothendieck constant K). Also proves the converse (any uniform \
     XOR-game constant K yields a valid real Grothendieck constant for all finite real \
     matrices) and CHSH sharpness √2 ≤ K."

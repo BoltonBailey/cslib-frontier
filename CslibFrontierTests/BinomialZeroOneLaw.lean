@@ -23,7 +23,7 @@ namespace CslibFrontierTests.BinomialZeroOneLaw
 open FirstOrder Language Structure Cslib.Logic Cslib.Logic.FO Cslib.Logic.FO.graph
 open MeasureTheory unitInterval Filter
 open scoped SimpleGraph
-open SimpleGraph (radoGraph)
+open Cslib.ForMathlib.SimpleGraph (radoGraph)
 
 /-! ### The law at `p = 1/3` -/
 

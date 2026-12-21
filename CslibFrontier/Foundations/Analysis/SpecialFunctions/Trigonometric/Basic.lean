@@ -15,21 +15,23 @@ public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic
 
 Mathlib gives `cos (π / 8) = √(2 + √2) / 2` (`Real.cos_pi_div_eight`) and the square
 `cos (π / 6) ^ 2 = 3 / 4` (`Real.sq_cos_pi_div_six`). This module records the square
-`cos (π / 8) ^ 2 = 1 / 2 + √2 / 4` (`Real.cos_sq_pi_div_eight`), which is the entangled value of the
-CHSH game.
+`cos (π / 8) ^ 2 = 1 / 2 + √2 / 4` (`Cslib.ForMathlib.Real.cos_sq_pi_div_eight`), which is the
+entangled value of the CHSH game.
 
 ## Main results
 
-* `Real.cos_sq_pi_div_eight`: `cos (π / 8) ^ 2 = 1 / 2 + √2 / 4`.
+* `Cslib.ForMathlib.Real.cos_sq_pi_div_eight`: `cos (π / 8) ^ 2 = 1 / 2 + √2 / 4`.
 -/
 
 public section
 
-namespace Real
+open Real
+
+namespace Cslib.ForMathlib.Real
 
 /-- The square of `cos (π / 8)`: `cos (π / 8) ^ 2 = 1 / 2 + √2 / 4`. -/
 theorem cos_sq_pi_div_eight : cos (π / 8) ^ 2 = 1 / 2 + √2 / 4 := by
   rw [cos_pi_div_eight, div_pow, sq_sqrt (by positivity)]
   ring
 
-end Real
+end Cslib.ForMathlib.Real

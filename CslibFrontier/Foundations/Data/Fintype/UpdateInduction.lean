@@ -15,19 +15,20 @@ import Mathlib.Data.Fintype.EquivFin
 # Coordinate-by-coordinate induction for updating functions on finite types
 
 Replacing one coordinate at a time transforms `x : ∀ i, α i` into `y : ∀ i, α i` when the index
-type `ι` is finite (`Function.update_induction`). Game-theoretic and social-choice proofs use this
-hybrid argument to move between profiles agent by agent while invoking unilateral strategy-proofness
-at each step.
+type `ι` is finite (`Cslib.ForMathlib.Function.update_induction`). Game-theoretic and social-choice
+proofs use this hybrid argument to move between profiles agent by agent while invoking unilateral
+strategy-proofness at each step.
 
 ## Main results
 
-* `Function.update_induction`: a property holding at `x` and preserved whenever a coordinate `i`
-  with `z i = x i ≠ y i` is updated to `y i` (from any mixed function `z`) holds at `y`.
+* `Cslib.ForMathlib.Function.update_induction`: a property holding at `x` and preserved whenever a
+  coordinate `i` with `z i = x i ≠ y i` is updated to `y i` (from any mixed function `z`) holds at
+  `y`.
 -/
 
 public section
 
-namespace Function
+namespace Cslib.ForMathlib.Function
 
 /-- Coordinate-by-coordinate replacement of a function on a finite index type. A property `P` that
 holds at `x`, and that survives updating one coordinate `i` with `z i = x i ≠ y i` to `y i` from
@@ -57,4 +58,4 @@ theorem update_induction {ι : Type*} {α : ι → Type*} [Finite ι] [Decidable
     refine step _ (fun j => ?_) ih i hmi (hmi ▸ hxy)
     by_cases hj : j ∈ S <;> simp only [m, hj, ↓reduceIte, or_true, true_or]
 
-end Function
+end Cslib.ForMathlib.Function

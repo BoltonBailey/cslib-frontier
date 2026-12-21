@@ -67,6 +67,7 @@ public section
 namespace Cslib.Communication.NOF
 
 open Finset Function BitString Probability Complex
+open Cslib.ForMathlib.Fintype (prod_expect)
 open scoped BigOperators ENNReal
 
 /-! ### Analytic helpers -/
@@ -666,7 +667,7 @@ private theorem expect_prod_exp_I_paritySign {k : ℕ} (hk : 1 ≤ k) (m : ℕ) 
       ((∏ t : Fin m, Real.cos (r t) : ℝ) : ℂ) := by
   rw [← Fintype.expect_equiv (Equiv.piComm fun (_ : Fin m) (_ : Fin k) => Bool) _ _ fun _ => rfl]
   simp_rw [Equiv.piComm_apply]
-  rw [← Fintype.prod_expect (fun (t : Fin m) (y : Fin k → Bool) =>
+  rw [← prod_expect (fun (t : Fin m) (y : Fin k → Bool) =>
     Complex.exp (Complex.I * (r t : ℂ) * (paritySign k y : ℂ))), Complex.ofReal_prod]
   refine prod_congr rfl fun t _ => ?_
   let j₀ : Fin k := ⟨0, hk⟩

@@ -61,6 +61,7 @@ end Cslib.Communication
 namespace Cslib.Communication.NOF
 
 open Finset Function BitString Probability
+open Cslib.ForMathlib.Fintype (prod_expect)
 open scoped BigOperators
 
 variable {ι κ Λ : Type*} [Fintype ι] [DecidableEq ι] [Fintype κ] [DecidableEq κ]
@@ -99,9 +100,9 @@ theorem cubeExpectation_xorProduct (f : (ι → Λ) → Bool) :
     rw [Fintype.expect_equiv (Equiv.piComm fun (_ : ι) (_ : κ) => Λ)
       (fun b : ι → κ → Λ => ∏ r, H (a r) (fun i => b i r))
       (fun b : κ → ι → Λ => ∏ r, H (a r) (b r)) (fun _ => rfl),
-      ← Fintype.prod_expect]
+      ← prod_expect]
   simp_rw [hb]
-  rw [← Fintype.prod_expect (fun (_ : κ) (a : ι → Λ) => 𝔼 b, H a b)]
+  rw [← prod_expect (fun (_ : κ) (a : ι → Λ) => 𝔼 b, H a b)]
   simp only [prod_const, card_univ, H]
 
 /-- The discrepancy bound for an XOR product, before estimating its one-copy cube expectation. -/

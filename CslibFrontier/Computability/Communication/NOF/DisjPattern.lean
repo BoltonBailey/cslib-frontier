@@ -60,6 +60,7 @@ public section
 namespace Cslib.Communication.NOF
 
 open Finset Function BitString Probability
+open Cslib.ForMathlib.Fintype (prod_expect)
 open scoped BigOperators
 
 /-! ### The `(r + 1)`-party disjointness pattern tensor and cube-norm bound -/
@@ -184,7 +185,7 @@ private theorem sq_expect_player0_le {r n m d : ℕ} (ψ : (Fin n → Bool) → 
       rfl
     · rw [Fintype.expect_comp_embedding emb (fun y => ∏ T, g0 xBad T fun b => y (T, b)),
         ← Fintype.expect_equiv (Equiv.curry _ _ Bool).symm _ _ fun _ => rfl]
-      exact (Fintype.prod_expect (g0 xBad)).symm
+      exact (prod_expect (g0 xBad)).symm
   rw [hsplit]
   split_ifs with hlt
   · rw [Finset.expect_eq_zero fun _ _ =>
@@ -292,7 +293,7 @@ private theorem chernoff_bad_blocks_le {r n m d : ℕ}
               ∏ b, f (fun p => ab.1 p b) (fun p => ab.2 p b)),
           Fintype.expect_equiv e (fun ab => ∏ b, f (fun p => ab.1 p b) (fun p => ab.2 p b))
             (fun q => ∏ b, f (q b).1 (q b).2) fun _ => rfl,
-          ← Fintype.prod_expect
+          ← prod_expect
             (fun (_ : Fin n) (uv : (Fin r → Fin m) × (Fin r → Fin m)) => f uv.1 uv.2)]
         simp only [Fintype.expect_prod_type, prod_const, card_univ, Fintype.card_fin]
     _ ≤ (Real.exp ((d : ℝ) / n)) ^ n :=

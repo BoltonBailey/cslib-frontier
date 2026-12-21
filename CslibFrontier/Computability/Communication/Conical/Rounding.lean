@@ -19,7 +19,7 @@ import Mathlib.Analysis.Real.Pi.Bounds
 /-!
 # Finite sign rounding for conical lifting
 
-We use `Matrix.grothendieck_inequality` and finite-dimensional separation to place
+We use `Cslib.ForMathlib.Matrix.grothendieck_inequality` and finite-dimensional separation to place
 half the matrix of inner products in the convex hull of sign products. The resulting
 finite distribution works simultaneously for every pair of functions.
 -/
@@ -27,12 +27,14 @@ finite distribution works simultaneously for every pair of functions.
 public section
 
 open Finset
+open Cslib.ForMathlib.Matrix (grothendieck_inequality inftyToOneNorm inftyToOneNorm_le_iff
+  inftyToOneNorm_nonneg krivineConstant krivineConstant_eq)
 open scoped BigOperators RealInnerProductSpace
 
 namespace Cslib.Communication.Conical
 
-private theorem krivineConstant_le_two : Matrix.krivineConstant ≤ 2 := by
-  rw [Matrix.krivineConstant_eq]
+private theorem krivineConstant_le_two : krivineConstant ≤ 2 := by
+  rw [krivineConstant_eq]
   have h : (2 : ℝ) ^ 5 ≤ (1 + √2) ^ 4 := by
     have hs : 7 / 5 ≤ √(2 : ℝ) :=
       (Real.le_sqrt (by norm_num) (by norm_num)).mpr (by norm_num)
@@ -50,7 +52,7 @@ variable {I J X : Type} [Fintype I] [Fintype J] [Fintype X]
 private theorem vector_bound (u : I → X → ℝ) (v : J → X → ℝ)
     (hu : ∀ i, (𝔼 x, u i x ^ 2) ≤ 1) (hv : ∀ j, (𝔼 x, v j x ^ 2) ≤ 1)
     (A : Matrix I J ℝ) :
-    ∑ i, ∑ j, A i j * ((𝔼 x, u i x * v j x) / 2) ≤ A.inftyToOneNorm := by
+    ∑ i, ∑ j, A i j * ((𝔼 x, u i x * v j x) / 2) ≤ inftyToOneNorm A := by
   let e : (X → ℝ) → EuclideanSpace ℝ X :=
     fun f => WithLp.toLp 2 fun x => f x / √(Fintype.card X : ℝ)
   have he (f g : X → ℝ) : ⟪e f, e g⟫ = 𝔼 x, f x * g x := by
@@ -62,16 +64,16 @@ private theorem vector_bound (u : I → X → ℝ) (v : J → X → ℝ)
     rw [real_inner_self_eq_norm_sq] at hh
     simp only [sq] at h
     nlinarith
-  have hb := (Matrix.grothendieck_inequality A (e ∘ u) (e ∘ v)
+  have hb := (grothendieck_inequality A (e ∘ u) (e ∘ v)
     (fun i => hn _ (hu i)) (fun j => hn _ (hv j))).trans
-    (mul_le_mul_of_nonneg_right krivineConstant_le_two A.inftyToOneNorm_nonneg)
+    (mul_le_mul_of_nonneg_right krivineConstant_le_two (inftyToOneNorm_nonneg A))
   simp only [Function.comp_apply, he] at hb
   simp only [← mul_div_assoc, ← Finset.sum_div]
   linarith [le_abs_self (∑ i, ∑ j, A i j * (𝔼 x, u i x * v j x))]
 
 -- A strict separator would be a matrix violating the bilinear bound.
 private theorem sign_hull (M : I × J → ℝ)
-    (h : ∀ A : Matrix I J ℝ, ∑ i, ∑ j, A i j * M (i, j) ≤ A.inftyToOneNorm) :
+    (h : ∀ A : Matrix I J ℝ, ∑ i, ∑ j, A i j * M (i, j) ≤ inftyToOneNorm A) :
     M ∈ convexHull ℝ (Set.range fun p : (I → Bool) × (J → Bool) =>
       fun q : I × J => sign (p.1 q.1) * sign (p.2 q.2)) := by
   classical
@@ -94,7 +96,7 @@ private theorem sign_hull (M : I × J → ℝ)
     simpa only [mul_assoc] using ht
   apply not_le_of_gt hc
   rw [hA]
-  refine (h A).trans ((Matrix.inftyToOneNorm_le_iff A).mpr ?_)
+  refine (h A).trans ((inftyToOneNorm_le_iff A).mpr ?_)
   intro s t
   change |∑ i, ∑ j, A i j * sign (s i) * sign (t j)| ≤ c
   refine abs_le.mpr ⟨?_, hs s t⟩

@@ -77,6 +77,7 @@ public section
 namespace Cslib.BitString.NearSqrtMono
 
 open Finset Function
+open Cslib.ForMathlib.Fintype (prod_expect)
 open scoped BigOperators
 
 /-! ### Tree coordinates and edge activation parity -/
@@ -169,7 +170,7 @@ theorem expect_prod_multiplexerTree {n r ℓ : ℕ}
       (fun M => ∏ e : EdgeId (2 ^ r) ℓ, f e (M.label e))
       (fun L => ∏ e : EdgeId (2 ^ r) ℓ, f e (L e))
       (fun _ => rfl)]
-  exact (Fintype.prod_expect f).symm
+  exact (prod_expect f).symm
 
 /-! ### Edge activation and multiplexer map `Γ_M` -/
 

@@ -19,7 +19,7 @@ public import Mathlib.Algebra.Field.ZMod
 
 Strict `module` kernel-checked examples exercising `Polynomial.Truncated R r`,
 `Cslib.ForMathlib.Rat.reconstruct`, `Cslib.ForMathlib.Rat.reconstructPi`, and
-`Polynomial.PolyRat.reconstruct` / `Polynomial.PolyRat.cauchy`,
+`Cslib.ForMathlib.Polynomial.PolyRat.reconstruct` / `Cslib.ForMathlib.Polynomial.PolyRat.cauchy`,
 including exposed body unfolding (`geomInv`, `unitInv`, `subst`, `substZeroConst`, `toPoly`,
 `coeffs`, `Rat.height`, `PolyRat.height`), non-unit and bound-failure boundary cases, and
 bridges to `JetTable` and `B_{P,ℓ}`.
@@ -214,7 +214,7 @@ end RatReconstructionTests
 
 section PolyRatReconstructionTests
 
-open Polynomial Polynomial.PolyRat
+open Polynomial Cslib.ForMathlib.Polynomial Cslib.ForMathlib.Polynomial.PolyRat
 
 local instance : Fact (Nat.Prime 5) := ⟨by decide⟩
 local instance : Fact (Nat.Prime 7) := ⟨by decide⟩
@@ -338,7 +338,7 @@ theorem strict_toPoly_coeffs_rfl (x : Truncated ℤ 4) :
       coeffs x = (toPoly x).coeffsBelow 4 :=
   ⟨rfl, rfl⟩
 
-theorem strict_height_rfl (q : ℚ) (p : Polynomial.PolyRat ℚ) :
+theorem strict_height_rfl (q : ℚ) (p : Cslib.ForMathlib.Polynomial.PolyRat ℚ) :
     q.height = max q.num.natAbs q.den ∧ p.height = max p.num.natDegree p.den.natDegree :=
   ⟨rfl, rfl⟩
 

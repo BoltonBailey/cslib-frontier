@@ -62,6 +62,7 @@ public section
 namespace Cslib.BitString
 
 open Finset Function Filter Topology
+open Cslib.ForMathlib.Fintype (prod_expect)
 open scoped BigOperators
 
 variable {ι : Type*} [Fintype ι] [DecidableEq ι]
@@ -407,7 +408,7 @@ private theorem expect_cos_sum_blockSum {m : ℕ} [NeZero m] (a : ι → ℝ) (c
         (Equiv.arrowProdEquivProdArrow (α := ι) (β := fun _ => Bool) (γ := fun _ => Fin m)).symm
         (fun p : (ι → Bool) × (ι → Fin m) => ∏ i, g i (p.1 i, p.2 i))
         (fun f : ι → Bool × Fin m => ∏ i, g i (f i)) fun _ => rfl,
-      ← Fintype.prod_expect g, Complex.ofReal_prod]
+      ← prod_expect g, Complex.ofReal_prod]
     refine prod_congr rfl fun i _ => ?_
     rw [Fintype.expect_prod_type, Finset.expect_comm]
     have hbool (r : Fin m) : (𝔼 b : Bool, g i (b, r)) = (Real.cos (c r * a i) : ℂ) := by

@@ -13,14 +13,17 @@ import Mathlib.Data.List.GetD
 /-!
 # Counting down to a mapped list element
 
-`List.foldl_countdown` describes a left fold that decrements a counter and captures a mapped
-element when the counter reaches one. A zero counter preserves the captured value. This lets
-streaming input readers share the same selection argument across symbol representations.
+`Cslib.ForMathlib.List.foldl_countdown` describes a left fold that decrements a counter and
+captures a mapped element when the counter reaches one. A zero counter preserves the captured
+value. This lets streaming input readers share the same selection argument across symbol
+representations.
 -/
 
 public section
 
-namespace List
+open List
+
+namespace Cslib.ForMathlib.List
 
 /-- Counting down from `k` captures the mapped element at position `k - 1` if `k` is positive
 and at most the list length; otherwise it preserves `cur`. The counter saturates at zero. -/
@@ -38,4 +41,4 @@ theorem foldl_countdown {α β : Type*} (f : α → β) (l : List α) (k : ℕ) 
       refine Prod.ext (by omega) ?_
       split_ifs <;> first | rfl | omega
 
-end List
+end Cslib.ForMathlib.List

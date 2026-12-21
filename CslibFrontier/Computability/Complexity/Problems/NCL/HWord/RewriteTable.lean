@@ -35,6 +35,7 @@ public section
 namespace Cslib.Complexity.NCL.HWord.RewriteGadget
 
 open Cslib.PostCorrespondence
+open Cslib.ForMathlib.Relation (reflTransGen_equiv_iff)
 
 variable {Γ : Type*} [Fintype Γ] (R : Domino Γ → Prop)
 
@@ -119,7 +120,7 @@ theorem RuleTable.reachable_iff (s t : List Γ) :
       Relation.ReflTransGen (Rewrites (RuleSet T.entries))
         (s.map (Fintype.equivFin Γ)) (t.map (Fintype.equivFin Γ)) := by
   let e := Equiv.listEquivOfEquiv (Fintype.equivFin Γ)
-  refine Relation.reflTransGen_equiv_iff e (fun a b => ⟨encode_step T, ?_⟩) s t
+  refine reflTransGen_equiv_iff e (fun a b => ⟨encode_step T, ?_⟩) s t
   intro h
   have hd : Rewrites _ (e.symm (e a)) (e.symm (e b)) := decode_step T h
   simpa only [e.symm_apply_apply] using hd

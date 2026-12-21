@@ -20,15 +20,17 @@ paths between images pull back to paths in the domain. Bijections satisfy this a
 
 ## Main results
 
-* `Relation.reflTransGen_onFun_iff`: closure of a pulled-back relation along an injective map
-  whose range contains every reachable vertex.
-* `Relation.reflTransGen_equiv_iff`: closure is invariant under a bijection carrying one edge
-  relation to the other.
+* `Cslib.ForMathlib.Relation.reflTransGen_onFun_iff`: closure of a pulled-back relation along an
+  injective map whose range contains every reachable vertex.
+* `Cslib.ForMathlib.Relation.reflTransGen_equiv_iff`: closure is invariant under a bijection
+  carrying one edge relation to the other.
 -/
 
 public section
 
-namespace Relation
+open Relation
+
+namespace Cslib.ForMathlib.Relation
 
 variable {α β : Type*}
 
@@ -56,4 +58,4 @@ theorem reflTransGen_equiv_iff (e : α ≃ β) {r : α → α → Prop} {s : β 
   subst hr
   exact reflTransGen_onFun_iff e.injective fun y _ => ⟨e.symm y, e.apply_symm_apply y⟩
 
-end Relation
+end Cslib.ForMathlib.Relation

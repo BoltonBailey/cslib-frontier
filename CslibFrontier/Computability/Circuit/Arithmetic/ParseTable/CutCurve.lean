@@ -68,9 +68,9 @@ private theorem exists_compressed_cut_curve [Algebra.FiniteType k R] (z : Fin h 
   have := Algebra.FiniteType.isNoetherianRing k R
   have := (Module.finite_iff_krullDimLE_zero k _).mp
     (Cslib.ForMathlib.Ideal.finite_quotient_of_finite_geometric_fiber f hfin)
-  have := Algebra.krullDimLE_of_trdeg_le hdim.le
+  have := Cslib.ForMathlib.Algebra.krullDimLE_of_trdeg_le hdim.le
   have := isMaximal_of_le_of_krullDimLE_zero (span_le.mpr (Set.range_subset_iff.mpr hM))
-  obtain ⟨s, hs, -, hMs⟩ := M.exists_trdeg_eq_height k
+  obtain ⟨s, hs, -, hMs⟩ := Cslib.ForMathlib.Ideal.exists_trdeg_eq_height k M
   obtain rfl : h = s := by exact_mod_cast hdim.symm.trans hs
   obtain ⟨a, ha⟩ := exists_zero_dimensional_weightedCuts f cutExponent_injective
     cutExponent_le hcard

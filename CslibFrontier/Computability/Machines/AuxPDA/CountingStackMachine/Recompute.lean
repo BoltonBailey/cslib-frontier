@@ -37,6 +37,7 @@ compiles the resulting logspace `CountingStackMachine` to a native `Turing.Count
 namespace Turing.CountingStackMachine
 
 open MultiTapeTM MultiTapeTM.Universal MultiTapeTM.ComputableInSpaceWithOutput
+open Cslib.ForMathlib.List (foldl_countdown)
 
 /-- State of a `CountingStackMachine` whose input bits are recomputed on demand by `d`. -/
 private structure RecomputeStackState (σ : Type) where
@@ -89,7 +90,7 @@ private theorem recomputeStackAt_answer {σ : Type} (M : CountingStackMachine σ
     (recomputeStackAt M d x m u).answer = y[M.query m]? := by
   simp only [RecomputeStackState.answer, recomputeStackAt, hy]
   unfold NondeterministicQueryMachine.tick
-  rw [List.foldl_countdown (fun n => decide (n ≠ 0)) _ _ _ 0]
+  rw [foldl_countdown (fun n => decide (n ≠ 0)) _ _ _ 0]
   simp only [show 0 < M.query m + 1 by omega, true_and, List.length_map, Nat.add_sub_cancel]
   by_cases hq : M.query m < y.length
   · rw [List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_eq_getElem hq]
@@ -332,7 +333,7 @@ private theorem recomputeStack_size_le {α σ : Type} {enc : α ↪ List Bool} {
   have hc_le : ((NondeterministicQueryMachine.emitted d (enc a) r).foldl
       NondeterministicQueryMachine.tick (M.query m + 1, false)).1 ≤ M.query m + 1 := by
     unfold NondeterministicQueryMachine.tick
-    rw [List.foldl_countdown (fun n => decide (n ≠ 0)) _ _ _ 0]
+    rw [foldl_countdown (fun n => decide (n ≠ 0)) _ _ _ 0]
     omega
   have hcfg := hcfg_le a r hr
   have hq := hcq m

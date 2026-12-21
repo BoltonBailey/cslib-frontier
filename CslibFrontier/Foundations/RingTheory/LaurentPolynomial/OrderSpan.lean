@@ -10,17 +10,16 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Algebra.Polynomial.Laurent
 import Mathlib.Data.Int.Interval
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Orders, spans and rescaling of Laurent polynomials
 
 For a Laurent polynomial `P : E[T;T⁻¹]` over a commutative `A`-algebra `E`:
 
-* `LaurentPolynomial.OrderGE r P`: `P` has no terms below `T ^ r`;
-* `LaurentPolynomial.Span n P`: every exponent of `P` has absolute value at most `n`;
-* `LaurentPolynomial.Thin Δ P`: every power `P ^ k` has at most `2 k Δ + 1` terms;
+* `Cslib.ForMathlib.LaurentPolynomial.OrderGE r P`: `P` has no terms below `T ^ r`;
+* `Cslib.ForMathlib.LaurentPolynomial.Span n P`: every exponent of `P` has absolute value at most
+  `n`;
+* `Cslib.ForMathlib.LaurentPolynomial.Thin Δ P`: every power `P ^ k` has at most `2 k Δ + 1` terms;
 * `Cslib.ForMathlib.LaurentPolynomial.rescale A r`: the `A`-algebra map `T ↦ T ^ r`.
 
 Orders add under products and survive sums, spans add under products and scale under powers and
@@ -30,14 +29,14 @@ for approximate computation, where the constants are Laurent polynomials in `ε 
 
 ## Main definitions
 
-* `LaurentPolynomial.OrderGE`, `LaurentPolynomial.Span`, `LaurentPolynomial.Thin`,
-  `Cslib.ForMathlib.LaurentPolynomial.rescale`.
+* `Cslib.ForMathlib.LaurentPolynomial.OrderGE`, `Cslib.ForMathlib.LaurentPolynomial.Span`,
+  `Cslib.ForMathlib.LaurentPolynomial.Thin`, `Cslib.ForMathlib.LaurentPolynomial.rescale`.
 
 ## Main results
 
-* `LaurentPolynomial.OrderGE.mul`, `OrderGE.prod_sub`, `OrderGE.rescale`.
-* `LaurentPolynomial.Span.mul`, `Span.pow`, `Span.rescale`, `Span.thin`,
-  `LaurentPolynomial.exists_span`.
+* `Cslib.ForMathlib.LaurentPolynomial.OrderGE.mul`, `OrderGE.prod_sub`, `OrderGE.rescale`.
+* `Cslib.ForMathlib.LaurentPolynomial.Span.mul`, `Span.pow`, `Span.rescale`, `Span.thin`,
+  `Cslib.ForMathlib.LaurentPolynomial.exists_span`.
 
 ## References
 
@@ -47,7 +46,9 @@ for approximate computation, where the constants are Laurent polynomials in `ε 
 
 public section
 
-namespace LaurentPolynomial
+open LaurentPolynomial
+
+namespace Cslib.ForMathlib.LaurentPolynomial
 
 variable {A : Type*} [CommRing A] {E : Type*} [CommRing E] [Algebra A E]
 
@@ -187,25 +188,11 @@ private theorem Span.card_support {n : ℕ} {P : E[T;T⁻¹]} (h : Span n P) : P
   · rw [Int.card_Icc]
     omega
 
-end LaurentPolynomial
-
-namespace Cslib.ForMathlib.LaurentPolynomial
-
-open _root_.LaurentPolynomial
-
 /-- ε ↦ ε^r. -/
 noncomputable def rescale (A : Type*)
     [CommRing A] {E : Type*} [CommRing E] [Algebra A E] (r : ℕ) :
     E[T;T⁻¹] →ₐ[A] E[T;T⁻¹] :=
   AddMonoidAlgebra.mapDomainAlgHom A E (AddMonoidHom.mulLeft (r : ℤ))
-
-end Cslib.ForMathlib.LaurentPolynomial
-
-namespace LaurentPolynomial
-
-open Cslib.ForMathlib.LaurentPolynomial
-
-variable {A : Type*} [CommRing A] {E : Type*} [CommRing E] [Algebra A E]
 
 private theorem coeff_rescale_ne_zero {r : ℕ} {P : E[T;T⁻¹]} {i : ℤ}
     (h : (rescale A r P).coeff i ≠ 0) :
@@ -256,4 +243,4 @@ theorem Thin.rescale {Δ : ℕ} {P : E[T;T⁻¹]} (h : Thin Δ P) (r : ℕ) : Th
 theorem exists_span (P : E[T;T⁻¹]) : ∃ n, Span n P :=
   ⟨P.coeff.support.sup Int.natAbs, fun _ hi => Finset.le_sup (Finsupp.mem_support_iff.2 hi)⟩
 
-end LaurentPolynomial
+end Cslib.ForMathlib.LaurentPolynomial

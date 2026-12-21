@@ -24,7 +24,8 @@ The disjunction `OR_n` of `n` bits has approximate degree `Θ(√n)` [NisanSzege
   (`QueryComplexity.blockSensitivity_threshold_one_right`) and `n ≤ 6 adeg(OR_n)²` by the
   Nisan–Szegedy bound (`QueryComplexity.card_le_six_mul_approxDegree_threshold_one_right_sq`).
 * **Upper bound**: a Chebyshev polynomial `T_d` stays in `[-1, 1]` on `[-1, 1]` and grows at least
-  like `1 + d² μ` at `1 + μ` (`Polynomial.Chebyshev.one_add_sq_mul_le_eval_T`). With
+  like `1 + d² μ` at `1 + μ` (`Cslib.ForMathlib.Polynomial.Chebyshev.one_add_sq_mul_le_eval_T`).
+  With
   `u(k) = (n - k) / (n - 1)`, the polynomial `Q(k) = 1 - T_d(u(k)) / T_d(u(0))` vanishes at `0` and
   is within `1 / T_d(1 + 1/(n - 1)) ≤ 1 / 3` of `1` at `k = 1, …, n` once `d² ≥ 2 (n - 1)`;
   evaluated at the weight it has degree at most `d` on the cube
@@ -51,6 +52,7 @@ public section
 namespace Cslib.QueryComplexity
 
 open BitString Polynomial
+open Cslib.ForMathlib.Polynomial.Chebyshev (one_add_sq_mul_le_eval_T)
 
 variable {n : ℕ}
 
@@ -77,7 +79,7 @@ theorem approxDegree_threshold_one_right_le {d : ℕ} (hd : 2 * n ≤ d ^ 2 + 1)
     ring
   set τ := (Chebyshev.T ℝ d).eval (L.eval 0)
   have hτ : 3 ≤ τ := by
-    have h := Chebyshev.one_add_sq_mul_le_eval_T d (μ := 1 / N) (by positivity)
+    have h := one_add_sq_mul_le_eval_T d (μ := 1 / N) (by positivity)
     have hL0 : L.eval 0 = 1 + 1 / N := by rw [hL]; field_simp; ring
     have : 2 ≤ (d : ℝ) ^ 2 * (1 / N) := by
       rw [mul_one_div, le_div_iff₀ hN0]

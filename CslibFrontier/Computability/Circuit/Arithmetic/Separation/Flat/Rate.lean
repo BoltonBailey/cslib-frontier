@@ -360,6 +360,7 @@ public section
 namespace Cslib.Circuits.Arithmetic.Separation.Flat
 
 open Finset Cslib.PartyTensor Cslib.Circuits.Arithmetic.Separation.TwoCases
+open Cslib.ForMathlib (dist_self_neg)
 
 variable {k : ℕ}
 

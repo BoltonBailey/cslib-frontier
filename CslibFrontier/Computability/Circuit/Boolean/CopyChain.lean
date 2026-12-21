@@ -37,10 +37,12 @@ public section
 
 namespace Cslib
 
+open Cslib.ForMathlib.List (lastOcc lastOcc_eq_none lastOcc_eq_some)
+
 /-- The first input of the copy at `labels + p` reads an original port zero or a preceding
 copy's port one. Labels are read from `qs` with a zero fallback. -/
 @[expose] def copyChainPredecessor (qs : List ℕ) (labels p : ℕ) : ℕ × Bool :=
-  match qs.lastOcc (qs.getD p 0) p with
+  match lastOcc qs (qs.getD p 0) p with
   | none => (qs.getD p 0, false)
   | some q => (labels + q, true)
 
@@ -51,15 +53,15 @@ theorem copyChainPredecessor_injective (qs : List ℕ) (labels : ℕ) :
       copyChainPredecessor qs labels q := by
     intro h
     unfold copyChainPredecessor at h
-    cases hp : qs.lastOcc (qs.getD p 0) p <;> cases hq : qs.lastOcc (qs.getD q 0) q <;>
+    cases hp : lastOcc qs (qs.getD p 0) p <;> cases hq : lastOcc qs (qs.getD q 0) q <;>
       simp only [hp, hq] at h
-    · exact (List.lastOcc_eq_none.mp hq) p hpq (congrArg Prod.fst h)
+    · exact (lastOcc_eq_none.mp hq) p hpq (congrArg Prod.fst h)
     · exact Bool.false_ne_true (congrArg Prod.snd h)
     · exact Bool.false_ne_true (congrArg Prod.snd h.symm)
     · rename_i prev₁ prev₂
       obtain rfl : prev₁ = prev₂ := Nat.add_left_cancel (congrArg Prod.fst h)
-      obtain ⟨hprev, hlabel, _⟩ := List.lastOcc_eq_some hp
-      obtain ⟨_, hlabel', hlast⟩ := List.lastOcc_eq_some hq
+      obtain ⟨hprev, hlabel, _⟩ := lastOcc_eq_some hp
+      obtain ⟨_, hlabel', hlast⟩ := lastOcc_eq_some hq
       exact hlast p hprev hpq (hlabel.symm.trans hlabel')
   intro p q h
   rcases lt_trichotomy p q with hpq | hpq | hqp
@@ -74,7 +76,7 @@ theorem copyChainPredecessor_fst_lt {qs : List ℕ} {labels p : ℕ}
   split
   · exact hp.trans_le (Nat.le_add_right _ _)
   · rename_i q hq
-    exact Nat.add_lt_add_left (List.lastOcc_eq_some hq).1 _
+    exact Nat.add_lt_add_left (lastOcc_eq_some hq).1 _
 
 /-- A valuation satisfying the copy equations reads the original value at every copied pin. -/
 theorem eq_source_of_copyChain (qs : List ℕ) (labels : ℕ) (val : ℕ → Bool)
@@ -87,7 +89,7 @@ theorem eq_source_of_copyChain (qs : List ℕ) (labels : ℕ) (val : ℕ → Boo
     split
     · rfl
     · rename_i q hq
-      obtain ⟨hlt, hlabel, _⟩ := List.lastOcc_eq_some hq
+      obtain ⟨hlt, hlabel, _⟩ := lastOcc_eq_some hq
       exact (ih q hlt (hlt.trans hp)).trans (congrArg val hlabel)
 
 /-- If each copy has its original source value, it agrees with its predecessor. -/
@@ -98,7 +100,7 @@ theorem eq_predecessor_of_copyChain_sources (qs : List ℕ) (labels : ℕ) (val 
   split
   · exact hsource p hp
   · rename_i q hq
-    obtain ⟨hlt, hlabel, _⟩ := List.lastOcc_eq_some hq
+    obtain ⟨hlt, hlabel, _⟩ := lastOcc_eq_some hq
     rw [hsource p hp, hsource q (hlt.trans hp), hlabel]
 
 open Turing.MultiTapeTM ComputableInPolyTime

@@ -85,6 +85,7 @@ public section
 
 open MeasureTheory Complex Real ProbabilityTheory Filter Cslib.BitString
   Cslib.ForMathlib.MeasureTheory
+open Cslib.ForMathlib.Fintype (prod_expect)
 open scoped ENNReal Finset NNReal Polynomial Topology
 
 namespace Cslib.ForMathlib.Analysis.Fourier
@@ -594,7 +595,7 @@ private lemma expect_exp_mul_normRadSum_le (s : ℝ) (N : ℕ) :
         ∏ i : Fin (n + 1), Real.exp (s * (√(n + 1 : ℝ))⁻¹ * signVal (x i)) := by
     simp only [normRadSum, Finset.mul_sum, Real.exp_sum, Nat.cast_add, Nat.cast_one, mul_assoc]
   simp_rw [hprod]
-  rw [← Fintype.prod_expect (fun (_ : Fin (n + 1)) (b : Bool) =>
+  rw [← prod_expect (fun (_ : Fin (n + 1)) (b : Bool) =>
     Real.exp (s * (√(n + 1 : ℝ))⁻¹ * signVal b))]
   refine (Finset.prod_le_prod₀
     (g := fun _ : Fin (n + 1) => Real.exp ((s * (√(n + 1 : ℝ))⁻¹) ^ 2 / 2))

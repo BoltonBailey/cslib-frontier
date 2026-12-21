@@ -51,6 +51,7 @@ namespace Cslib.Communication
 namespace Nondeterministic
 
 open Finset
+open Cslib.ForMathlib.Finset (exists_disjoint_card_eq)
 
 section Theorem2
 

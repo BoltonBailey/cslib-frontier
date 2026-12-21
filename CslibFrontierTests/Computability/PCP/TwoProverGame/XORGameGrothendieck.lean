@@ -22,9 +22,11 @@ namespace CslibFrontierTests.XORGameGrothendieck
 open Cslib.PCP
 open Cslib.PCP.TwoProverGame
 open Matrix Real
+open Cslib.ForMathlib.Matrix (inftyToOneNorm inftyToOneNorm_le_iff inftyToOneNorm_nonneg
+  krivineConstant)
 
 example :
-    chsh.xorWeightMatrix.inftyToOneNorm = 1 / 2 := by
+    inftyToOneNorm chsh.xorWeightMatrix = 1 / 2 := by
   have hchsh : chsh.IsXORGame := chsh_eq_xorGame ▸ isXORGame_xorGame _ _
   rw [xorWeightMatrix_inftyToOneNorm hchsh, value_chsh, trivialWinProb_chsh]
   norm_num
@@ -32,7 +34,7 @@ example :
 example :
     chsh.quantumValue - chsh.trivialWinProb = √2 * (chsh.value - chsh.trivialWinProb) ∧
       chsh.quantumValue - chsh.trivialWinProb ≤
-        Matrix.krivineConstant * (chsh.value - chsh.trivialWinProb) := by
+        krivineConstant * (chsh.value - chsh.trivialWinProb) := by
   have hchsh : chsh.IsXORGame := chsh_eq_xorGame ▸ isXORGame_xorGame _ _
   exact ⟨quantumValue_sub_trivialWinProb_chsh,
     quantumValue_sub_trivialWinProb_le_krivineConstant hchsh⟩
@@ -58,8 +60,8 @@ example {K : ℝ}
       rw [hcoord, inv_pow, Real.sq_sqrt (by norm_num)]
       norm_num
     nlinarith [norm_nonneg (v j)]
-  have hnorm : A.inftyToOneNorm ≤ 2 := by
-    rw [Matrix.inftyToOneNorm_le_iff]
+  have hnorm : inftyToOneNorm A ≤ 2 := by
+    rw [inftyToOneNorm_le_iff]
     intro σ τ
     rw [Fin.sum_univ_two]
     simp only [Fin.sum_univ_two, A, Matrix.of_apply, Matrix.cons_val_zero, Matrix.cons_val_one,
@@ -86,7 +88,7 @@ example {K : ℝ}
   rw [hinner] at hg
   have hK0 : 0 ≤ K := by
     by_contra h
-    nlinarith [Matrix.inftyToOneNorm_nonneg A, Real.sqrt_pos.mpr (by norm_num : (0 : ℝ) < 2)]
+    nlinarith [inftyToOneNorm_nonneg A, Real.sqrt_pos.mpr (by norm_num : (0 : ℝ) < 2)]
   have hle : 2 * √2 ≤ K * 2 := hg.trans (mul_le_mul_of_nonneg_left hnorm hK0)
   linarith
 

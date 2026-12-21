@@ -79,7 +79,7 @@ theorem exists_graph_displacement_avoiding [Infinite k]
   intro R
   have : IsNoetherianRing R := Algebra.FiniteType.isNoetherianRing k R
   have hR : Ring.KrullDimLE (Fintype.card (Param m s n)) R :=
-    Algebra.krullDimLE_of_trdeg_le (trdeg_graphChart_eq k m s n j).le
+    Cslib.ForMathlib.Algebra.krullDimLE_of_trdeg_le (trdeg_graphChart_eq k m s n j).le
   have hdim : ringKrullDim (Polynomial R) ≤ Fintype.card (Option (Param m s n)) := by
     rw [Polynomial.ringKrullDim_of_isNoetherianRing, Fintype.card_option,
       Nat.cast_add, Nat.cast_one]

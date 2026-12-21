@@ -528,9 +528,9 @@ end Basis
 section Kernel
 
 open Matrix
-open Cslib.ForMathlib.MvPolynomial (polynomial_divided_differences purePowerDifference
-  purePowerDifference_degree purePowerDifference_diagonal purePowerDifference_lower_degree
-  purePowerDifference_mul)
+open Cslib.ForMathlib.MvPolynomial (polynomial_divided_differences polynomial_kernel_reproduces
+  purePowerDifference purePowerDifference_degree purePowerDifference_diagonal
+  purePowerDifference_lower_degree purePowerDifference_mul)
 
 variable {A : Type*} [CommRing A]
 

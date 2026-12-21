@@ -115,7 +115,7 @@ example :
       (gr : RealThrOfRankOneGate (Fin 2 → Bool) (Fin 2 → Bool)),
       gi.weightL1 = 9 ∧ gr.weightL1 = (9 : ℝ) / 2 ∧
       2 ^ Fintype.card (Fin 2) ≤ gi.weightL1 ^ 2 ∧
-      1 ≤ 4 * Matrix.krivineConstant * (gi.weightL1 : ℝ) *
+      1 ≤ 4 * Cslib.ForMathlib.Matrix.krivineConstant * (gi.weightL1 : ℝ) *
         discrepancy (Cslib.Probability.PMF.uniformOfFintype ((Fin 2 → Bool) × (Fin 2 → Bool)))
           gi.eval ∧
       ((1 : ℝ) / 2) * Real.sqrt ((2 : ℝ) ^ Fintype.card (Fin 2)) ≤ gr.weightL1 := by

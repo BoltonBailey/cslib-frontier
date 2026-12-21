@@ -21,6 +21,7 @@ certainty, and the entangled value `1/2 + √2/4` exceeds the classical value `3
 namespace CslibFrontierTests.Tsirelson
 
 open Matrix Cslib.Quantum Cslib.PCP Cslib.PCP.TwoProverGame
+open Cslib.ForMathlib.Real (cos_sq_pi_div_eight)
 open scoped Real
 
 /-! ### POVMs -/
@@ -107,15 +108,15 @@ example : (3 / 4 : ℝ) ≤ chsh.quantumValue := value_chsh ▸ chsh.value_le_qu
 -- Tsirelson's bound: no quantum strategy wins CHSH with certainty.
 example : chsh.quantumValue < 1 := by
   refine quantumValue_chsh_le.trans_lt ?_
-  rw [Real.cos_sq_pi_div_eight]
+  rw [cos_sq_pi_div_eight]
   nlinarith [Real.sq_sqrt (zero_le_two : (0 : ℝ) ≤ 2), Real.sqrt_nonneg 2]
 
 -- The entangled value of CHSH in closed form, and a numerical check: it exceeds `0.85`.
 example : chsh.quantumValue = 1 / 2 + √2 / 4 := by
-  rw [quantumValue_chsh, Real.cos_sq_pi_div_eight]
+  rw [quantumValue_chsh, cos_sq_pi_div_eight]
 
 example : (0.85 : ℝ) < chsh.quantumValue := by
-  rw [quantumValue_chsh, Real.cos_sq_pi_div_eight]
+  rw [quantumValue_chsh, cos_sq_pi_div_eight]
   nlinarith [Real.sq_sqrt (zero_le_two : (0 : ℝ) ≤ 2), Real.sqrt_nonneg 2]
 
 end CslibFrontierTests.Tsirelson

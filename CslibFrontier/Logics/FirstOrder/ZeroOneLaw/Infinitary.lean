@@ -70,7 +70,7 @@ As an illustration beyond first-order logic, graph connectivity is definable in 
   make `PartialIsoOn Language.graph` a `k`-pebble back-and-forth invariant on simple graphs.
 * `Cslib.Logic.FO.graph.almostSurePebbleEquiv_binomialRandomStructure`,
   `Cslib.Logic.FO.graph.almostSurePebbleEquiv_randomGraphStructure`: `G(Fin n, p)` (`0 < p < 1`)
-  and `G(n, 1/2)` are almost surely pebble-equivalent to `SimpleGraph.radoGraph`.
+  and `G(n, 1/2)` are almost surely pebble-equivalent to `Cslib.ForMathlib.SimpleGraph.radoGraph`.
 * `Cslib.Logic.FO.graph.binomialRandom_infinitary_zero_one_law`,
   `Cslib.Logic.FO.graph.randomGraph_infinitary_zero_one_law`: the Kolaitis–Vardi `0-1` law for
   `G(Fin n, p)` (`0 < p < 1`) and `G(n, 1/2)`.
@@ -101,6 +101,7 @@ As an illustration beyond first-order logic, graph connectivity is definable in 
 public section
 
 open FirstOrder Language Structure MeasureTheory ProbabilityTheory unitInterval Filter
+open Cslib.ForMathlib.SimpleGraph (radoGraph radoGraph_exists_adj)
 open scoped SimpleGraph
 
 namespace Cslib.Logic.FO
@@ -505,10 +506,10 @@ theorem satisfiesInfinitary_iff_radoGraph_of_extensionAxiom_lt {V : Type*} [None
     (G : SimpleGraph V) {k : ℕ}
     (hG : ∀ m < k, ∀ s : Fin m → Bool, Satisfies G (extensionAxiom m s))
     {φ : FiniteVariable.InfinitaryFormula.{w, 0, 0} Language.graph k} (hφ : φ.freeVars = ∅) :
-    SatisfiesInfinitary G φ ↔ SatisfiesInfinitary SimpleGraph.radoGraph φ := by
+    SatisfiesInfinitary G φ ↔ SatisfiesInfinitary radoGraph φ := by
   let _ := G.structure
-  let _ := SimpleGraph.radoGraph.structure
-  have hInv := isPebbleBackAndForth_of_satisfies_extensionAxiom_lt G SimpleGraph.radoGraph hG
+  let _ := radoGraph.structure
+  have hInv := isPebbleBackAndForth_of_satisfies_extensionAxiom_lt G radoGraph hG
     fun m _ s => satisfies_extensionAxiom_radoGraph m s
   let a : Fin k → V := fun _ => Classical.arbitrary V
   let b : Fin k → ℕ := fun _ => 0
@@ -530,8 +531,8 @@ private theorem tendsto_binomialRandom_real_forall_extensionAxiom_lt {p : I}
     (hp0 : 0 < (p : ℝ)) (hp1 : (p : ℝ) < 1) (k : ℕ) :
     Tendsto (fun n => G(Fin n, p).real
       {G | ∀ m < k, ∀ s : Fin m → Bool, Satisfies G (extensionAxiom m s)}) atTop (nhds 1) := by
-  have hrado : Satisfies SimpleGraph.radoGraph (graphExtensionSentence k) :=
-    (satisfies_graphExtensionSentence_iff SimpleGraph.radoGraph k).2
+  have hrado : Satisfies radoGraph (graphExtensionSentence k) :=
+    (satisfies_graphExtensionSentence_iff radoGraph k).2
       fun m _ s => satisfies_extensionAxiom_radoGraph m s
   have h1 := (tendsto_binomialRandom_real_one_iff_radoGraph hp0 hp1 (graphExtensionSentence k)).2
     hrado
@@ -545,7 +546,7 @@ private theorem tendsto_binomialRandom_real_forall_extensionAxiom_lt {p : I}
 theorem almostSurePebbleEquiv_binomialRandomStructure {p : I} (hp0 : 0 < (p : ℝ))
     (hp1 : (p : ℝ) < 1) :
     @AlmostSurePebbleEquiv Language.graph (binomialRandomStructure p) ℕ
-      SimpleGraph.radoGraph.structure := by
+      radoGraph.structure := by
   intro k
   simp only [← binomialRandom_real_structure_eq]
   refine tendsto_of_tendsto_of_tendsto_of_le_of_le'
@@ -554,8 +555,8 @@ theorem almostSurePebbleEquiv_binomialRandomStructure {p : I} (hp0 : 0 < (p : �
   filter_upwards [eventually_ge_atTop 1] with n hn
   refine measureReal_mono fun G hG => ?_
   let _ := G.structure
-  let _ := SimpleGraph.radoGraph.structure
-  have hInv := isPebbleBackAndForth_of_satisfies_extensionAxiom_lt G SimpleGraph.radoGraph hG
+  let _ := radoGraph.structure
+  have hInv := isPebbleBackAndForth_of_satisfies_extensionAxiom_lt G radoGraph hG
     fun m _ s => satisfies_extensionAxiom_radoGraph m s
   exact ⟨fun _ => ⟨0, hn⟩, fun _ => 0, hInv.genPebbleWinsForever (partialIsoOn_empty _ _)⟩
 
@@ -563,7 +564,7 @@ theorem almostSurePebbleEquiv_binomialRandomStructure {p : I} (hp0 : 0 < (p : �
 to the Rado graph. -/
 theorem almostSurePebbleEquiv_randomGraphStructure :
     @AlmostSurePebbleEquiv Language.graph randomGraphStructure ℕ
-      SimpleGraph.radoGraph.structure := by
+      radoGraph.structure := by
   intro k
   simp only [← randomGraphProb_structure_eq]
   let p : I := ⟨1 / 2, by norm_num, by norm_num⟩
@@ -579,7 +580,7 @@ theorem binomialRandom_infinitary_zero_one_law {p : I} (hp0 : 0 < (p : ℝ)) (hp
     (hφ : φ.freeVars = ∅) :
     Tendsto (fun n => G(Fin n, p).real {G | SatisfiesInfinitary G φ}) atTop (nhds 0) ∨
       Tendsto (fun n => G(Fin n, p).real {G | SatisfiesInfinitary G φ}) atTop (nhds 1) := by
-  let _ := SimpleGraph.radoGraph.structure
+  let _ := radoGraph.structure
   simpa only [SatisfiesInfinitary, infinitaryProb_def, ← binomialRandom_real_structure_eq] using
     (almostSurePebbleEquiv_binomialRandomStructure hp0 hp1).zero_one_law hφ
 
@@ -590,8 +591,8 @@ theorem tendsto_binomialRandom_real_infinitary_one_iff_radoGraph {p : I} (hp0 : 
     (hp1 : (p : ℝ) < 1) {k : ℕ}
     {φ : FiniteVariable.InfinitaryFormula.{w, 0, 0} Language.graph k} (hφ : φ.freeVars = ∅) :
     Tendsto (fun n => G(Fin n, p).real {G | SatisfiesInfinitary G φ}) atTop (nhds 1) ↔
-      SatisfiesInfinitary SimpleGraph.radoGraph φ := by
-  let _ := SimpleGraph.radoGraph.structure
+      SatisfiesInfinitary radoGraph φ := by
+  let _ := radoGraph.structure
   simpa only [SatisfiesInfinitary, infinitaryProb_def, ← binomialRandom_real_structure_eq] using
     (almostSurePebbleEquiv_binomialRandomStructure hp0 hp1).tendsto_one_iff hφ
 
@@ -601,8 +602,8 @@ theorem tendsto_binomialRandom_real_infinitary_zero_iff_radoGraph {p : I} (hp0 :
     (hp1 : (p : ℝ) < 1) {k : ℕ}
     {φ : FiniteVariable.InfinitaryFormula.{w, 0, 0} Language.graph k} (hφ : φ.freeVars = ∅) :
     Tendsto (fun n => G(Fin n, p).real {G | SatisfiesInfinitary G φ}) atTop (nhds 0) ↔
-      ¬SatisfiesInfinitary SimpleGraph.radoGraph φ := by
-  let _ := SimpleGraph.radoGraph.structure
+      ¬SatisfiesInfinitary radoGraph φ := by
+  let _ := radoGraph.structure
   simpa only [SatisfiesInfinitary, infinitaryProb_def, ← binomialRandom_real_structure_eq] using
     (almostSurePebbleEquiv_binomialRandomStructure hp0 hp1).tendsto_zero_iff hφ
 
@@ -612,7 +613,7 @@ theorem randomGraph_infinitary_zero_one_law {k : ℕ}
     {φ : FiniteVariable.InfinitaryFormula.{w, 0, 0} Language.graph k} (hφ : φ.freeVars = ∅) :
     Tendsto (fun n => randomGraphProb n fun G => SatisfiesInfinitary G φ) atTop (nhds 0) ∨
       Tendsto (fun n => randomGraphProb n fun G => SatisfiesInfinitary G φ) atTop (nhds 1) := by
-  let _ := SimpleGraph.radoGraph.structure
+  let _ := radoGraph.structure
   simpa only [SatisfiesInfinitary, infinitaryProb_def, ← randomGraphProb_structure_eq] using
     almostSurePebbleEquiv_randomGraphStructure.zero_one_law hφ
 
@@ -623,7 +624,7 @@ theorem tendsto_binomialRandom_real_infinitary_one_iff_tendsto_randomGraphProb {
     {φ : FiniteVariable.InfinitaryFormula.{w, 0, 0} Language.graph k} (hφ : φ.freeVars = ∅) :
     Tendsto (fun n => G(Fin n, p).real {G | SatisfiesInfinitary G φ}) atTop (nhds 1) ↔
       Tendsto (fun n => randomGraphProb n fun G => SatisfiesInfinitary G φ) atTop (nhds 1) := by
-  let _ := SimpleGraph.radoGraph.structure
+  let _ := radoGraph.structure
   simpa only [SatisfiesInfinitary, infinitaryProb_def, ← binomialRandom_real_structure_eq,
     ← randomGraphProb_structure_eq] using
     ((almostSurePebbleEquiv_binomialRandomStructure hp0 hp1).tendsto_one_iff hφ).trans
@@ -652,12 +653,12 @@ theorem not_exists_infinitaryFormula_of_not_tendsto_binomialRandom {p : I} (hp0 
 
 /-- The Rado graph is connected (in fact of diameter at most `2`): any two vertices share a common
 neighbour by the `2`-element extension property. -/
-theorem radoGraph_connected : SimpleGraph.radoGraph.Connected := by
+theorem radoGraph_connected : radoGraph.Connected := by
   refine ⟨fun u v => ?_⟩
-  obtain ⟨z, -, -, hz⟩ := SimpleGraph.radoGraph_exists_adj (A := {u, v}) (B := ∅)
+  obtain ⟨z, -, -, hz⟩ := radoGraph_exists_adj (A := {u, v}) (B := ∅)
     (Finset.disjoint_empty_right _)
-  have hzu : SimpleGraph.radoGraph.Adj z u := hz.1 u (Finset.mem_insert_self u {v})
-  have hzv : SimpleGraph.radoGraph.Adj z v :=
+  have hzu : radoGraph.Adj z u := hz.1 u (Finset.mem_insert_self u {v})
+  have hzv : radoGraph.Adj z v :=
     hz.1 v (Finset.mem_insert_of_mem (Finset.mem_singleton_self v))
   exact hzu.symm.reachable.trans hzv.reachable
 
@@ -670,10 +671,10 @@ theorem tendsto_binomialRandom_real_connected {p : I} (hp0 : 0 < (p : ℝ)) (hp1
   let φ : FiniteVariable.InfinitaryFormula.{0, 0, 0} Language.graph 3 :=
     FiniteVariable.connectedInfinitary
   have hφ : φ.freeVars = ∅ := FiniteVariable.freeVars_connectedInfinitary
-  have hrado : SatisfiesInfinitary SimpleGraph.radoGraph φ := by
-    rw [satisfiesInfinitary_iff_realize SimpleGraph.radoGraph hφ (fun _ => 0)]
+  have hrado : SatisfiesInfinitary radoGraph φ := by
+    rw [satisfiesInfinitary_iff_realize radoGraph hφ (fun _ => 0)]
     exact (FiniteVariable.realize_connectedInfinitary_iff_connected
-      SimpleGraph.radoGraph (fun _ => 0)).2 radoGraph_connected
+      radoGraph (fun _ => 0)).2 radoGraph_connected
   have h1 := (tendsto_binomialRandom_real_infinitary_one_iff_radoGraph hp0 hp1 hφ).2 hrado
   refine h1.congr' ?_
   filter_upwards [eventually_ge_atTop 1] with n hn

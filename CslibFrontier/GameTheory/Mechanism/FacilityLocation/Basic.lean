@@ -115,6 +115,7 @@ public section
 namespace Cslib.GameTheory.FacilityLocation
 
 open MeasureTheory Finset
+open Cslib.ForMathlib.Function (update_induction)
 open scoped BigOperators ENNReal
 
 /-! ### Deterministic social cost and optimality -/
@@ -796,7 +797,7 @@ theorem unanimous_of_surjective_isStrategyProof {ι G : Type*} [Finite ι] [Deci
     (hf_onto : Function.Surjective f) (y : G) :
     f (fun _ => y) = y := by
   obtain ⟨x, hx⟩ := hf_onto y
-  refine Function.update_induction (P := fun z => f z = y) (y := fun _ => y) hx ?_
+  refine update_induction (P := fun z => f z = y) (y := fun _ => y) hx ?_
   intro z _ hz i _ _
   have h := (Mechanism.isStrategyProof_deterministic_iff f).mp hf_sp
     (Function.update z i y) i (z i)

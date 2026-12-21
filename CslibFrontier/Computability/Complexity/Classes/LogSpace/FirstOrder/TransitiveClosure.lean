@@ -60,6 +60,7 @@ The converse inclusion `NL ⊆ FO(positive TC)`, and with it `FO(TC) = NL`, is i
 public section
 
 open FirstOrder Language Cslib.Complexity Turing.MultiTapeTM
+open Cslib.ForMathlib.Relation (reflTransGen_equiv_iff reflTransGen_onFun_iff)
 
 namespace Cslib.Logic.FO.Ordered
 
@@ -424,8 +425,8 @@ private theorem tcSatSet_op_mem_NL {L : Language} [L.IsRelational] (v : Vocabula
       exact ⟨fun h => ⟨hn, h⟩, fun ⟨_, h⟩ => h⟩
     rw [evalTupleIndex_eq fv (TC.left args), evalTupleIndex_eq fv (TC.right args)]
     simp only [tupleIndex_lt, true_and]
-    exact (Relation.reflTransGen_equiv_iff (Equiv.refl _) hedge s₀ t₀).trans
-      (Relation.reflTransGen_onFun_iff tupleIndex_injective hrange)
+    exact (reflTransGen_equiv_iff (Equiv.refl _) hedge s₀ t₀).trans
+      (reflTransGen_onFun_iff tupleIndex_injective hrange)
   rw [heq]
   exact inter_mem_NL card_ge_two_mem_NL hreach
 

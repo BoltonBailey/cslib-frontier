@@ -19,6 +19,7 @@ witnesses for the hypotheses. -/
 namespace CslibFrontierTests.QueryComplexity.Approximate
 
 open Cslib Cslib.BitString Cslib.QueryComplexity Polynomial
+open Cslib.ForMathlib.Polynomial.Chebyshev (one_add_sq_mul_le_eval_T)
 
 /-! ### Markov's inequality and symmetrization -/
 
@@ -41,7 +42,7 @@ example (n : ℕ) {p : ℝ[X]} (hp : p.natDegree ≤ n) {M : ℝ}
     (∃ q : ℝ[X], q.natDegree ≤ 1 ∧
       ∀ k ≤ Fintype.card (Fin 4), q.eval (k : ℝ) = layerAverage (fun x : Fin 4 → Bool =>
         (weight x : ℝ)) k) := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, Chebyshev.one_add_sq_mul_le_eval_T 2 hμ, ?_,
+  refine ⟨?_, ?_, ?_, ?_, ?_, one_add_sq_mul_le_eval_T 2 hμ, ?_,
     exists_natDegree_le_eval_eq_layerAverage weight_mem_lowDegree⟩
   · refine ⟨fun x hx => abs_eval_derivative_le_sq_mul (Chebyshev.natDegree_T ℝ n).le
       (fun y hy => Chebyshev.abs_eval_T_real_le_one n (abs_le.2 hy)) hx, ?_⟩

@@ -36,7 +36,7 @@ open Cslib.Circuits.Arithmetic.Separation.Interpreter.Tree
 
 section Values
 
-open LaurentPolynomial
+open LaurentPolynomial Cslib.ForMathlib.LaurentPolynomial
 open Cslib.ForMathlib.MvPolynomial (affineLineHom)
 
 variable {A : Type} [CommRing A] {E : Type} [CommRing E] [Algebra A E]

@@ -31,6 +31,8 @@ public section
 namespace Cslib.Communication
 
 open Finset Matrix BitString Probability
+open Cslib.ForMathlib.Matrix (abs_sum_inner_le_four_mul_krivineConstant_cutNorm cutNorm
+  cutNorm_le_iff krivineConstant)
 open scoped BigOperators RealInnerProductSpace Matrix.Norms.L2Operator Pointwise ComplexOrder
 
 private theorem sum_smul_mul {X Y : Type*} [Fintype X] [Fintype Y]
@@ -175,9 +177,9 @@ theorem gamma2Norm_submatrix_equiv {X Y X' Y' : Type*} [Finite X] [Finite Y] [Fi
 
 /-- Matrix cut norm is at most `gamma2Dual`. -/
 theorem cutNorm_le_gamma2Dual {X Y : Type*} [Fintype X] [Fintype Y] (W : Matrix X Y ℝ) :
-    W.cutNorm ≤ gamma2Dual W := by
+    cutNorm W ≤ gamma2Dual W := by
   classical
-  rw [Matrix.cutNorm_le_iff]
+  rw [cutNorm_le_iff]
   intro S T
   let F : Matrix X Y ℝ := Matrix.of fun x y => (if x ∈ S then (1 : ℝ) else 0) *
     (if y ∈ T then (1 : ℝ) else 0)
@@ -198,17 +200,17 @@ theorem cutNorm_le_gamma2Dual {X Y : Type*} [Fintype X] [Fintype Y] (W : Matrix 
   rw [hrew]
   exact abs_sum_mul_le_gamma2Dual W hF
 
-/-- Grothendieck's inequality bounds `gamma2Dual W` by `4 * krivineConstant * W.cutNorm`. -/
+/-- Grothendieck's inequality bounds `gamma2Dual W` by `4 * krivineConstant * cutNorm W`. -/
 theorem gamma2Dual_le_four_mul_krivineConstant_mul_cutNorm {X Y : Type*} [Fintype X] [Fintype Y]
     (W : Matrix X Y ℝ) :
-    gamma2Dual W ≤ 4 * Matrix.krivineConstant * W.cutNorm := by
+    gamma2Dual W ≤ 4 * krivineConstant * cutNorm W := by
   refine gamma2Dual_le fun F hF => ?_
   rcases hF with ⟨_, d, u, v, hu, hv, hF_eq⟩
   have hrew : ∑ x : X, ∑ y : Y, W x y * F x y =
       ∑ x : X, ∑ y : Y, W x y * ⟪u x, v y⟫ :=
     sum_congr rfl fun x _ => sum_congr rfl fun y _ => by rw [hF_eq x y]
   rw [hrew]
-  exact Matrix.abs_sum_inner_le_four_mul_krivineConstant_cutNorm W u v hu hv
+  exact abs_sum_inner_le_four_mul_krivineConstant_cutNorm W u v hu hv
 
 /-- `gamma2Dual` is bounded by the `ℓ₁` sum of matrix entries. -/
 theorem gamma2Dual_le_sum_abs {X Y : Type*} [Fintype X] [Fintype Y] (W : Matrix X Y ℝ) :
@@ -231,7 +233,7 @@ theorem discrepancy_le_gamma2Dual_weightedSign {X Y : Type*} [Fintype X] [Fintyp
 
 theorem gamma2Dual_weightedSign_le_four_mul_krivineConstant_mul_discrepancy
     {X Y : Type*} [Fintype X] [Fintype Y] (ν : PMF (X × Y)) (f : X → Y → Bool) :
-    gamma2Dual (weightedSign ν f) ≤ 4 * Matrix.krivineConstant * discrepancy ν f := by
+    gamma2Dual (weightedSign ν f) ≤ 4 * krivineConstant * discrepancy ν f := by
   rw [← cutNorm_weighted_signMatrix_eq_discrepancy ν f]
   exact gamma2Dual_le_four_mul_krivineConstant_mul_cutNorm (weightedSign ν f)
 

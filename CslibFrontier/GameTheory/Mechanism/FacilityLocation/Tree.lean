@@ -63,6 +63,7 @@ strengthening is not stated in the source, whose Theorem 1 concerns individual s
 public section
 
 open SimpleGraph SimpleGraph.MetricGraph Cslib.ForMathlib.SimpleGraph.MetricGraph
+open Cslib.ForMathlib.Function (update_induction)
 
 namespace Cslib.GameTheory.FacilityLocation
 
@@ -449,7 +450,7 @@ private lemma pareto_branch [MeasurableSpace (MetricGraph W)] [OpensMeasurableSp
     exists_mem_interval_dist_eq y v₀ ⟨hr_pos.le, hr_le_r0.trans hr₀_le⟩
   have hp_ne_y : p ≠ y := fun h => by rw [h, _root_.dist_self] at hp_dist; linarith
   have hfp : f (fun _ => p) = y := by
-    refine Function.update_induction (P := fun z => f z = y) (y := fun _ => p) rfl ?_
+    refine update_induction (P := fun z => f z = y) (y := fun _ => p) rfl ?_
     intro z _ hfz i₀ hi₀_eq _
     let z' := Function.update z i₀ p
     have hle_p : dist p (f z') ≤ dist y p := by

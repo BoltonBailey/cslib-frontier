@@ -83,6 +83,7 @@ public section
 namespace Cslib.Communication
 
 open Finset BitString Probability
+open Cslib.ForMathlib.Matrix (krivineConstant krivineConstant_eq krivineConstant_pos)
 open scoped BigOperators Matrix RealInnerProductSpace Matrix.Norms.L2Operator
 
 /-! ### Real singular value decomposition -/
@@ -308,8 +309,8 @@ theorem marginComplexity_le_sqrt_rank [Finite X] [Finite Y] (f : X → Y → Boo
       simp only [signMatrix_apply]
       cases f x y <;> norm_num)
 
-/-- Elementary numeric bound: Krivine's constant satisfies `Matrix.krivineConstant < 2`. -/
-private theorem krivineConstant_lt_two : Matrix.krivineConstant < 2 := by
+/-- Elementary numeric bound: Krivine's constant satisfies `krivineConstant < 2`. -/
+private theorem krivineConstant_lt_two : krivineConstant < 2 := by
   have hexp : Real.exp 4 < (1 + √2) ^ 5 := calc
     Real.exp 4 = Real.exp 1 ^ 4 := by rw [← Real.exp_natCast_mul, Nat.cast_ofNat, mul_one]
     _ < (2.72 : ℝ) ^ 4 :=
@@ -320,7 +321,7 @@ private theorem krivineConstant_lt_two : Matrix.krivineConstant < 2 := by
           (by norm_num) (by norm_num)
   have hlog : (4 : ℝ) < 5 * Real.log (1 + √2) := by
     simpa [Real.log_exp, Real.log_pow] using Real.log_lt_log (Real.exp_pos 4) hexp
-  rw [Matrix.krivineConstant_eq, div_lt_iff₀ (by linarith)]
+  rw [krivineConstant_eq, div_lt_iff₀ (by linarith)]
   linarith [Real.pi_lt_d2]
 
 /-- **Universal discrepancy lower bound for low-rank Boolean matrices**: for every finite Boolean
@@ -328,11 +329,11 @@ function `f` and every probability distribution `ν` on `X × Y`,
 `1 ≤ 4 * K_Kriv * √(rank (signMatrix ℝ f)) * disc_ν(f)`. -/
 theorem one_le_four_mul_krivineConstant_mul_sqrt_rank_mul_discrepancy
     [Finite X] [Finite Y] (f : X → Y → Bool) (ν : PMF (X × Y)) :
-    1 ≤ 4 * Matrix.krivineConstant * √((signMatrix ℝ f).rank : ℝ) * discrepancy ν f :=
+    1 ≤ 4 * krivineConstant * √((signMatrix ℝ f).rank : ℝ) * discrepancy ν f :=
   (one_le_four_mul_krivineConstant_mul_marginComplexity_mul_discrepancy ν f).trans <|
     mul_le_mul_of_nonneg_right
       (mul_le_mul_of_nonneg_left (marginComplexity_le_sqrt_rank f)
-        (by linarith [Matrix.krivineConstant_pos])) discrepancy_nonneg
+        (by linarith [krivineConstant_pos])) discrepancy_nonneg
 
 /-- **Explicit rational-constant universal discrepancy lower bound**: for every finite Boolean
 function `f` and every distribution `ν` on `X × Y`,

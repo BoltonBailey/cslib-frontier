@@ -115,9 +115,9 @@ theorem trdeg_le_component_trdeg_add (k : Type*) [Field k] [IsDomain A]
   have := isJacobsonRing_of_finiteType (A := k) (B := A)
   obtain ⟨m, hm, hpm, honly⟩ := exists_maximal_on_single_component hp
   have hIm := hp.le.trans hpm
-  obtain ⟨a, ha, -, hma⟩ := m.exists_trdeg_eq_height k
+  obtain ⟨a, ha, -, hma⟩ := exists_trdeg_eq_height k m
   obtain ⟨n, hn⟩ := exists_maximal (A ⧸ p)
-  obtain ⟨b, hb, hdim, -⟩ := n.exists_trdeg_eq_height k
+  obtain ⟨b, hb, hdim, -⟩ := exists_trdeg_eq_height k n
   have h : (m.map (Ideal.Quotient.mk (span (Set.range f)))).height ≤ b := by
     exact_mod_cast hdim ▸ height_map_le_ringKrullDim_quotient hIm honly
   have hc : (Set.range f).encard ≤ r := by simpa using Set.encard_image_le f .univ

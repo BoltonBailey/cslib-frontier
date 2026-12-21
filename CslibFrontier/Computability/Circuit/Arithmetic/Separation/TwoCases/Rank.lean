@@ -42,6 +42,7 @@ namespace Cslib.Circuits.Arithmetic.Separation.TwoCases
 
 open Finset Filter Topology Matrix Cslib.PartyTensor Cslib.CAT0
 open Cslib.Circuits.Arithmetic.Separation.Flag
+open Cslib.ForMathlib.Finset (exists_disjoint_card_eq)
 
 variable {K : Type} [Field K] {μ : ℕ} {w : Mt μ → Mt μ → ℝ}
 

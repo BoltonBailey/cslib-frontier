@@ -23,21 +23,21 @@ at ratio `4`, `[[1, 1], [1, 1]]` at ratio `1`, and the empty-matrix boundary cas
 lifting with `u 0 = 0`, and the CHSH lower bound `√2 ≤ krivineConstant`.
 -/
 
-open Finset Matrix
+open Finset Matrix Cslib.ForMathlib.Matrix
 open scoped RealInnerProductSpace
 
 /-! ### Sharpness witnesses for cut-norm equivalence -/
 
-/-- Sharp `4×` factor on `A = [[1, -1], [-1, 1]]`: `A.cutNorm = 1` and `A.inftyToOneNorm = 4`,
+/-- Sharp `4×` factor on `A = [[1, -1], [-1, 1]]`: `cutNorm A = 1` and `inftyToOneNorm A = 4`,
 matching `inftyToOneNorm_le_four_mul_cutNorm` with equality. -/
 example :
     let A : Matrix (Fin 2) (Fin 2) ℝ := Matrix.of fun i j => if i = j then (1 : ℝ) else -1
-    A.cutNorm = 1 ∧ A.inftyToOneNorm = 4 := by
+    cutNorm A = 1 ∧ inftyToOneNorm A = 4 := by
   intro A
-  have hcut_ge : 1 ≤ A.cutNorm := by
+  have hcut_ge : 1 ≤ cutNorm A := by
     have h := abs_sum_le_cutNorm A {0} {0}
     simpa [A] using h
-  have hcut_le : A.cutNorm ≤ 1 := by
+  have hcut_le : cutNorm A ≤ 1 := by
     rw [cutNorm_le_iff]
     intro S T
     have hdec : ∀ (X : Finset (Fin 2)), X = ∅ ∨ X = {0} ∨ X = {1} ∨ X = {0, 1} := by
@@ -49,31 +49,31 @@ example :
       · left; ext x; fin_cases x <;> simp [h0, h1]
     rcases hdec S with rfl | rfl | rfl | rfl <;> rcases hdec T with rfl | rfl | rfl | rfl <;>
       simp [A]
-  have hinf_ge : 4 ≤ A.inftyToOneNorm := by
+  have hinf_ge : 4 ≤ inftyToOneNorm A := by
     have h := abs_sum_sign_le_inftyToOneNorm A (fun i => decide (i = 0)) (fun j => decide (j = 0))
     simp only [Fin.sum_univ_two, A, Matrix.of_apply, Fin.isValue, decide_true, ↓reduceIte,
       one_ne_zero, decide_false, Bool.false_eq_true, zero_ne_one] at h
     norm_num at h
     exact h
-  have hinf_le : A.inftyToOneNorm ≤ 4 := by
+  have hinf_le : inftyToOneNorm A ≤ 4 := by
     have h := inftyToOneNorm_le_four_mul_cutNorm A
     linarith
   exact ⟨le_antisymm hcut_le hcut_ge, le_antisymm hinf_le hinf_ge⟩
 
-/-- Sharp `1×` factor on `J₂ = [[1, 1], [1, 1]]`: `J₂.cutNorm = 4` and `J₂.inftyToOneNorm = 4`,
+/-- Sharp `1×` factor on `J₂ = [[1, 1], [1, 1]]`: `cutNorm J₂ = 4` and `inftyToOneNorm J₂ = 4`,
 matching `cutNorm_le_inftyToOneNorm` with equality. -/
 example :
     let J : Matrix (Fin 2) (Fin 2) ℝ := Matrix.of fun _ _ => (1 : ℝ)
-    J.cutNorm = 4 ∧ J.inftyToOneNorm = 4 := by
+    cutNorm J = 4 ∧ inftyToOneNorm J = 4 := by
   intro J
-  have hcut_ge : 4 ≤ J.cutNorm := by
+  have hcut_ge : 4 ≤ cutNorm J := by
     have h := abs_sum_le_cutNorm J Finset.univ Finset.univ
     have hval : |∑ i ∈ (Finset.univ : Finset (Fin 2)), ∑ j ∈ (Finset.univ : Finset (Fin 2)),
         J i j| = 4 := by
       simp only [Fin.sum_univ_two, J, Matrix.of_apply]
       norm_num
     linarith
-  have hinf_le : J.inftyToOneNorm ≤ 4 := by
+  have hinf_le : inftyToOneNorm J ≤ 4 := by
     rw [inftyToOneNorm_le_iff]
     intro σ τ
     simp only [Fin.sum_univ_two, J, Matrix.of_apply]
@@ -109,7 +109,7 @@ example :
 example (A : Matrix (Fin 2) (Fin 2) ℝ) :
     let u : Fin 2 → EuclideanSpace ℝ (Fin 2) := ![0, WithLp.toLp 2 ![1, 0] ]
     let v : Fin 2 → EuclideanSpace ℝ (Fin 2) := ![WithLp.toLp 2 ![1, 0], WithLp.toLp 2 ![0, 1] ]
-    |∑ i, ∑ j, A i j * ⟪u i, v j⟫| ≤ 4 * krivineConstant * A.cutNorm := by
+    |∑ i, ∑ j, A i j * ⟪u i, v j⟫| ≤ 4 * krivineConstant * cutNorm A := by
   intro u v
   have hu : ∀ i, ‖u i‖ ≤ 1 := fun i => by
     fin_cases i
@@ -128,15 +128,15 @@ example :
     (∀ K : ℝ,
       (∀ (A : Matrix (Fin 2) (Fin 2) ℝ) (u v : Fin 2 → EuclideanSpace ℝ (Fin 2)),
         (∀ i, ‖u i‖ ≤ 1) → (∀ j, ‖v j‖ ≤ 1) →
-        |∑ i, ∑ j, A i j * ⟪u i, v j⟫| ≤ K * A.inftyToOneNorm) →
+        |∑ i, ∑ j, A i j * ⟪u i, v j⟫| ≤ K * inftyToOneNorm A) →
       √2 ≤ K) ∧
     0 < krivineConstant ∧ √2 ≤ krivineConstant :=
   ⟨fun _ hK => sqrt_two_le_of_grothendieck hK, krivineConstant_pos, sqrt_two_le_krivineConstant⟩
 
 /-- Empty-matrix boundary case: `cutNorm` and `inftyToOneNorm` both vanish on `0 × 2` matrices
 without relying on a `sSup ∅` default. -/
-example (A : Matrix (Fin 0) (Fin 2) ℝ) : A.cutNorm = 0 ∧ A.inftyToOneNorm = 0 := by
-  have hcut : A.cutNorm ≤ 0 := cutNorm_le_iff A |>.mpr fun S _ => by
+example (A : Matrix (Fin 0) (Fin 2) ℝ) : cutNorm A = 0 ∧ inftyToOneNorm A = 0 := by
+  have hcut : cutNorm A ≤ 0 := cutNorm_le_iff A |>.mpr fun S _ => by
     rw [Finset.eq_empty_of_isEmpty S]; simp
-  have hinf : A.inftyToOneNorm ≤ 0 := inftyToOneNorm_le_iff A |>.mpr fun _ _ => by simp
+  have hinf : inftyToOneNorm A ≤ 0 := inftyToOneNorm_le_iff A |>.mpr fun _ _ => by simp
   exact ⟨le_antisymm hcut (cutNorm_nonneg A), le_antisymm hinf (inftyToOneNorm_nonneg A)⟩

@@ -42,7 +42,7 @@ public section
 namespace Cslib.Quantum.PathNetwork
 
 open GateCode (qubits)
-open List (lastOcc)
+open Cslib.ForMathlib.List (lastOcc)
 
 open Turing.MultiTapeTM ComputableInPolyTime Cslib.Circuits.Frontier ExplicitTensorNetwork
 

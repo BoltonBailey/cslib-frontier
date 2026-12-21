@@ -79,6 +79,7 @@ public section
 namespace Cslib.BitString
 
 open Finset
+open Cslib.ForMathlib.Fintype (prod_expect)
 open scoped BigOperators
 
 variable {ι : Type*} [Fintype ι] [DecidableEq ι]
@@ -104,7 +105,7 @@ theorem expect_comp_eq_bernoulliAverage {κ : Type*} [Fintype κ] [Nonempty κ] 
     _ = ∑ a, h a * ∏ i, 𝔼 c, (if φ c = a i then (1 : ℝ) else 0) := by
         rw [expect_sum_comm]
         exact sum_congr rfl fun a _ => by
-          rw [← mul_expect, ← Fintype.prod_expect fun i c => if φ c = a i then (1 : ℝ) else 0]
+          rw [← mul_expect, ← prod_expect fun i c => if φ c = a i then (1 : ℝ) else 0]
     _ = bernoulliAverage (dens {c | φ c} : ℝ) h := by
         simp only [hc, bernoulliAverage, bernoulliWeight, mul_comm (h _)]
 

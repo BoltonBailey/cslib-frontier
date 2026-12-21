@@ -31,11 +31,12 @@ gives the lower bound, and incomparability gives the upper bound.
 
 ## Main results
 
-* `Ideal.exists_trdeg_eq_height`: the transcendence degree, the Krull dimension and the height of
-  any maximal ideal of an affine domain are one natural number.
-* `Algebra.krullDimLE_of_trdeg_le`: a bound on the transcendence degree bounds the Krull dimension.
-* `Ideal.card_le_height_of_algebraicIndependent`: a finite algebraically independent family has
-  at most as many members as the height of any maximal ideal.
+* `Cslib.ForMathlib.Ideal.exists_trdeg_eq_height`: the transcendence degree, the Krull dimension
+  and the height of any maximal ideal of an affine domain are one natural number.
+* `Cslib.ForMathlib.Algebra.krullDimLE_of_trdeg_le`: a bound on the transcendence degree bounds the
+  Krull dimension.
+* `Cslib.ForMathlib.Ideal.card_le_height_of_algebraicIndependent`: a finite algebraically
+  independent family has at most as many members as the height of any maximal ideal.
 
 ## References
 
@@ -84,6 +85,8 @@ private theorem ringKrullDim_le_of_isIntegral {R : Type*} [CommRing R] [Algebra 
   intro x y hxy
   exact Ideal.IsIntegral.under_lt_under (R := B) (show x.asIdeal < y.asIdeal from hxy)
 
+namespace Cslib.ForMathlib
+
 variable (k) in
 /-- A maximal ideal of a domain of finite type over a field has height equal to the
 transcendence degree and to the Krull dimension of the domain, and these are finite. -/
@@ -131,7 +134,9 @@ most as many members as the height of any maximal ideal. -/
 theorem Ideal.card_le_height_of_algebraicIndependent {R ι : Type*} [CommRing R] [IsDomain R]
     [Algebra k R] [Algebra.FiniteType k R] [Fintype ι] {x : ι → R} (hx : AlgebraicIndependent k x)
     (m : Ideal R) [m.IsMaximal] : (Fintype.card ι : ℕ∞) ≤ m.height := by
-  obtain ⟨s, he, -, hs⟩ := m.exists_trdeg_eq_height k
+  obtain ⟨s, he, -, hs⟩ := Ideal.exists_trdeg_eq_height k m
   have h : Fintype.card ι ≤ s := by
     simpa [he, Cardinal.mk_fintype] using hx.lift_cardinalMk_le_trdeg
   exact hs ▸ by exact_mod_cast h
+
+end Cslib.ForMathlib

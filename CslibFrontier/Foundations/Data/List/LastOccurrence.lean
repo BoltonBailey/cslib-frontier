@@ -12,18 +12,19 @@ public import CslibFrontier.Init
 /-!
 # Last occurrences before a list index
 
-`List.lastOcc` looks for a natural-number label before a given index, reading a missing list
-entry as zero. Its laws describe the successful index and the absence of a match.
+`Cslib.ForMathlib.List.lastOcc` looks for a natural-number label before a given index, reading a
+missing list entry as zero. Its laws describe the successful index and the absence of a match.
 
 ## Main results
 
-* `List.lastOcc_eq_some`, `List.lastOcc_eq_some_of`: the index of the last matching entry.
-* `List.lastOcc_eq_none`: every earlier position has a different label.
+* `Cslib.ForMathlib.List.lastOcc_eq_some`, `Cslib.ForMathlib.List.lastOcc_eq_some_of`: the index
+  of the last matching entry.
+* `Cslib.ForMathlib.List.lastOcc_eq_none`: every earlier position has a different label.
 -/
 
 public section
 
-namespace List
+namespace Cslib.ForMathlib.List
 
 /-- The last index before `p` at which `qs` reads `j`, taking missing entries to be zero. -/
 @[expose] def lastOcc (qs : List ℕ) (j p : ℕ) : Option ℕ :=
@@ -73,4 +74,4 @@ theorem lastOcc_eq_some_of {qs : List ℕ} {j p w : ℕ} (hw : w < p) (hwj : qs.
       exact ih hw' fun w' h1 h2 => hnext w' h1 (by omega)
     · rw [ite_eq_left hwj]
 
-end List
+end Cslib.ForMathlib.List

@@ -50,6 +50,7 @@ open FirstOrder Language
 namespace Cslib.Logic.FO.TC.Tuple
 
 open Operator Operator.Tuple
+open Cslib.ForMathlib.Relation (reflTransGen_equiv_iff)
 
 variable {L L' : Language} {d : ℕ}
 
@@ -191,7 +192,7 @@ private theorem realize_applyTerms_tc {k : ℕ} (args : Fin (2 * k) → L'.Term 
   have hXS : (blockEquiv e (2 * k)).symm Y = XS := by
     rw [Equiv.symm_apply_eq, blockEquiv_pair, Equiv.apply_symm_apply, Equiv.apply_symm_apply,
       pair_left_right]
-  have key := Relation.reflTransGen_equiv_iff (blockEquiv e k)
+  have key := reflTransGen_equiv_iff (blockEquiv e k)
     (r := T fun xs ys => φs.Realize (closureBy T) ρs (Sum.elim (Sum.elim v XS) (pair xs ys)))
     (s := T fun xs ys => φt.Realize (closureBy T) ρt
       (Sum.elim (fun a => e (fun i => v (a, i))) (pair xs ys)))

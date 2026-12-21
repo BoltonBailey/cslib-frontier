@@ -97,6 +97,7 @@ public section
 
 open FirstOrder Language Turing Cslib.Turing Cslib.Logic Cslib.Logic.FO Cslib.Logic.FO.Ordered
 open Turing.MultiTapeNTM.ConfigurationGraph
+open Cslib.ForMathlib.Relation (reflTransGen_equiv_iff)
 
 /-! ### Configuration graph as a full-tuple interpretation into `Reach` -/
 
@@ -160,7 +161,7 @@ theorem mem_Reach_configurationGraphInterpretation
     simp only [realize_acceptFormula, Term.realize_var, E, Equiv.arrowCongr_apply,
       Function.comp_apply, Equiv.symm_symm, Equiv.refl_apply]
   refine E.exists_congr fun x => E.exists_congr fun y => ?_
-  rw [hsrc x, Relation.reflTransGen_equiv_iff E
+  rw [hsrc x, reflTransGen_equiv_iff E
     (s := fun u v => RegisterStep ntm w (fun r => (u r).val) (fun r => (v r).val)) hstep x y,
     htgt y]
 
@@ -228,7 +229,7 @@ private theorem mem_Reach_comp {L L' : Language} [L'.IsRelational] {k l : ℕ}
     Relation.ReflTransGen (graphAdj (J.toDomainInterpretation.map hJ M')) 0
       (J.toDomainInterpretation.map hJ M').maxElem
   rw [← he_zero, ← he_max]
-  exact (Relation.reflTransGen_equiv_iff e hedge 0
+  exact (reflTransGen_equiv_iff e hedge 0
     (J.toDomainInterpretation.map hJ M').maxElem).symm
 
 /-- **Explicit full-tuple reduction to `Reach` for every ordered query in native `NL`**

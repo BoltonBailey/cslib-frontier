@@ -23,6 +23,7 @@ namespace CslibFrontierTests.OrderedFagin
 
 open FirstOrder Language Structure Cslib.Logic Cslib.Logic.FO Cslib.Logic.FO.Ordered
 open Cslib.Complexity Turing.MultiTapeTM
+open Cslib.ForMathlib.Relation (reflTransGen_equiv_iff)
 
 /-- `encStructure` preserves the exact bitstring of the former tuple encoding
 `encProd encUnary (encList encBits)`. -/
@@ -475,7 +476,7 @@ example : ReverseReach.encodedLanguage graphVocabulary ∈ NL encStructure := by
       Relation.ReflTransGen (graphAdj (I.toDomainInterpretation.map hI M)) 0
         (I.toDomainInterpretation.map hI M).maxElem
     rw [← Relation.reflTransGen_swap, ← he0, ← hemax]
-    exact Relation.reflTransGen_equiv_iff e hadj 0 M.maxElem
+    exact reflTransGen_equiv_iff e hadj 0 M.maxElem
   exact hrev.encodedLanguage_mem_NL graphVocabulary graphVocabulary reach_encodedLanguage_mem_NL
 
 /-- `ReverseReach` separates `twoReverseLoopsGraph` from `oneEdge true`. -/

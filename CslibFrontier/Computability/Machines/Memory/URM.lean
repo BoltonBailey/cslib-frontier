@@ -43,6 +43,7 @@ public section
 namespace Cslib.URM
 
 open Cslib.Machines Relation
+open Cslib.ForMathlib.Relation (reflTransGen_equiv_iff)
 
 /-- The registers of a URM as a memory module: the controller sees which registers hold equal
 values, and an instruction updates the registers as it does in the machine. A jump leaves them

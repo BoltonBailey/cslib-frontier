@@ -21,7 +21,8 @@ uniformly random `π : ι → α` equals the noise stability `Stab_ρ[F]`
 (`BitString.expect_mul_comp_eq_noiseStability`).
 
 The proof expands `F` in the Fourier basis and factors the expectation of `χ_S(x) χ_T(y)` across
-coordinates (`Fintype.prod_expect`): coordinates outside `S ∪ T` contribute `1`, coordinates in
+coordinates (`Cslib.ForMathlib.Fintype.prod_expect`): coordinates outside `S ∪ T` contribute `1`,
+coordinates in
 the symmetric difference contribute `0`, and coordinates in `S ∩ T` contribute `ρ`, leaving
 `∑_S ρ ^ |S| F̂(S) ^ 2 = Stab_ρ[F]`.
 
@@ -36,6 +37,7 @@ public section
 namespace Cslib.BitString
 
 open Finset
+open Cslib.ForMathlib.Fintype (prod_expect)
 open scoped BigOperators
 
 variable {ι : Type*} [Fintype ι] [DecidableEq ι]
@@ -60,7 +62,7 @@ theorem expect_mul_comp_eq_noiseStability {α : Type*} [Fintype α] [Nonempty α
         (if i ∈ T then signVal (v a) else 1) =
           if i ∈ S then (if i ∈ T then ρ else 0) else (if i ∈ T then 0 else 1) := by
       by_cases hS : i ∈ S <;> by_cases hT : i ∈ T <;> simp [hS, hT, hu, hv, huv]
-    rw [expect_congr rfl fun π _ => hfac π, ← Fintype.prod_expect (fun i a =>
+    rw [expect_congr rfl fun π _ => hfac π, ← prod_expect (fun i a =>
       (if i ∈ S then signVal (u a) else 1) * (if i ∈ T then signVal (v a) else 1))]
     simp only [hcoord]
     split_ifs with hST

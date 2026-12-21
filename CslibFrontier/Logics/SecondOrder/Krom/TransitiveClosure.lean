@@ -30,7 +30,8 @@ implication graph `Φ.Implies M`. Mirroring the one-hot tagging of
 of width `t + 1 + a` (`t` one-hot coordinates for the relation variable `i`, `1` polarity
 coordinate, and `a` argument coordinates padded with `c₀`). Distinctness of `c₀` and `c₁` makes
 this encoding injective, so reflexive transitive closure of the first-order tagged implication-edge
-relation coincides with `Relation.ReflTransGen (Φ.Implies M)` via `Relation.reflTransGen_onFun_iff`.
+relation coincides with `Relation.ReflTransGen (Φ.Implies M)` via
+`Cslib.ForMathlib.Relation.reflTransGen_onFun_iff`.
 
 ## Main results
 
@@ -58,6 +59,7 @@ open FirstOrder Language
 namespace Cslib.Logic.ESO.Krom.Sentence
 
 open Cslib.Logic.FO
+open Cslib.ForMathlib.Relation (reflTransGen_onFun_iff)
 
 variable {L : Language.{u, v}} {Φ : Sentence L}
 
@@ -132,7 +134,7 @@ private theorem reflTransGen_tagImpStep_iff [L.Structure M] {e : Φ.Var → Fin 
       cases hinj hb'
       exact hab, fun h => ⟨x, y, h, rfl, rfl⟩⟩
   rw [← hpull]
-  exact (Relation.reflTransGen_onFun_iff hinj hrange).symm
+  exact (reflTransGen_onFun_iff hinj hrange).symm
 
 /-- Unfolded clause-level characterization of `tagImpStep`, directly expressible in FO. -/
 private theorem tagImpStep_iff [L.Structure M] (e : Φ.Var → Fin t) (c₀ c₁ : M)

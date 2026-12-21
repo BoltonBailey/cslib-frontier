@@ -53,6 +53,7 @@ applied to the correlations: a winning probability of `cos²(π/8) - ε` is a CH
 namespace Cslib.PCP
 
 open Quantum
+open Cslib.ForMathlib.Real (cos_sq_pi_div_eight)
 open scoped Real
 
 /-- The error of CHSH rigidity, `(4 + 2√2) √(8√2 ε)`, for strategies within `ε` of Tsirelson's
@@ -87,7 +88,7 @@ theorem anticomm_of_chsh (S : CommutingStrategy Bool Bool Bool Bool 𝒜) {ε : 
     (S.alice false).observable * (S.alice true).observable +
         (S.alice true).observable * (S.alice false).observable ≈[S.state; chshRigidityError ε]
       0 := by
-  rw [TwoProverGame.commutingWinProb_chsh, Real.cos_sq_pi_div_eight] at h
+  rw [TwoProverGame.commutingWinProb_chsh, cos_sq_pi_div_eight] at h
   have hc : 2 * √2 - 8 * ε ≤ (S.state (AlgState.chshExpr (S.alice false).observable
       (S.alice true).observable (S.bob false).observable (S.bob true).observable)).re := by
     rw [re_chshExpr]

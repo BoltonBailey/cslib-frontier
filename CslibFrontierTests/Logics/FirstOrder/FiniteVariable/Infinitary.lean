@@ -350,7 +350,7 @@ section
 open FirstOrder Language Structure Cslib.Logic.FO Cslib.Logic.FO.FiniteVariable
 open Cslib.Logic.FO.graph MeasureTheory unitInterval Filter
 open scoped SimpleGraph
-open SimpleGraph (radoGraph)
+open Cslib.ForMathlib.SimpleGraph (radoGraph)
 
 namespace CslibFrontierTests.Logics.FirstOrder.ZeroOneLaw.Infinitary
 

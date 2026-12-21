@@ -24,6 +24,7 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.ApproxAccel
 
 open Cslib.Circuits.Arithmetic.Separation.Interpreter LaurentPolynomial
+open Cslib.ForMathlib.LaurentPolynomial
 
 /-- The coefficients of a monomial. -/
 theorem coeff_T' (n i : ℤ) : (T n : ℤ[T;T⁻¹]).coeff i = if i = n then 1 else 0 := by

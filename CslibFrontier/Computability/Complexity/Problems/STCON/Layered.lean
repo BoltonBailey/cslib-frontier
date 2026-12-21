@@ -45,7 +45,7 @@ public section
 namespace Cslib.Complexity.STCON
 
 open _root_.Turing _root_.Turing.MultiTapeNTM.ConfigurationGraph
-open Cslib.ForMathlib.Relation (LayeredVertex)
+open Cslib.ForMathlib.Relation (LayeredVertex reflTransGen_equiv_iff)
 
 /-- A copy of the original vertices in each layer from zero through `n-1`. -/
 abbrev LayeredGraphVertex (I : STCONInstance) :=
@@ -100,7 +100,7 @@ theorem layeredDigraph_reachable_iff (I : STCONInstance) :
       layeredRelation I a b ↔ (layeredDigraph I).Adj (e a) (e b) := by
     change _ ↔ layeredRelation I (e.symm (e a)) (e.symm (e b))
     rw [e.symm_apply_apply, e.symm_apply_apply]
-  exact (Relation.reflTransGen_equiv_iff e hedge _ _).symm.trans (layered_reachable_iff I)
+  exact (reflTransGen_equiv_iff e hedge _ _).symm.trans (layered_reachable_iff I)
 
 /-- A width-`n` graph has `n` layers in the construction. Its finite rectangular vertex set
 therefore has `n²` vertices. -/

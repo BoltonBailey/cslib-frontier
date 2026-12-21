@@ -50,6 +50,8 @@ namespace Cslib.Communication
 
 open scoped BigOperators RealInnerProductSpace Matrix Matrix.Norms.L2Operator Pointwise
 open Cslib
+open Cslib.ForMathlib.Matrix (abs_sum_inner_le_four_mul_krivineConstant_cutNorm abs_sum_le_cutNorm
+  cutNorm cutNorm_le_iff krivineConstant)
 
 public section
 
@@ -628,23 +630,23 @@ theorem gamma2Norm_finset_sum_le {X Y ι : Type*} [Finite X] [Finite Y]
 `Cslib.Communication.discrepancy ν f`. -/
 theorem cutNorm_weighted_signMatrix_eq_discrepancy {X Y : Type*} [Fintype X] [Fintype Y]
     (ν : PMF (X × Y)) (f : X → Y → Bool) :
-    Matrix.cutNorm (Matrix.of fun x y => (ν (x, y)).toReal * signMatrix ℝ f x y) =
+    cutNorm (Matrix.of fun x y => (ν (x, y)).toReal * signMatrix ℝ f x y) =
       discrepancy ν f := by
   apply le_antisymm
-  · rw [Matrix.cutNorm_le_iff]
+  · rw [cutNorm_le_iff]
     intro S T
     simpa only [Matrix.of_apply, signMatrix_apply_eq_signVal] using abs_sum_le_discrepancy ν f S T
   · rcases exists_abs_sum_eq_discrepancy ν f with ⟨S, T, hST⟩
     rw [← hST]
-    simpa only [Matrix.of_apply, signMatrix_apply_eq_signVal] using Matrix.abs_sum_le_cutNorm
+    simpa only [Matrix.of_apply, signMatrix_apply_eq_signVal] using abs_sum_le_cutNorm
       (Matrix.of fun x y => (ν (x, y)).toReal * signMatrix ℝ f x y) S T
 
 /-- Grothendieck cut-norm inner-product bound for a factorized matrix `F`:
-`|∑ x, ∑ y, A x y * F x y| ≤ 4 * Matrix.krivineConstant * B * A.cutNorm`. -/
+`|∑ x, ∑ y, A x y * F x y| ≤ 4 * krivineConstant * B * cutNorm A`. -/
 private theorem abs_sum_mul_le_four_mul_krivineConstant_cutNorm {X Y : Type*}
     [Fintype X] [Fintype Y] {B : ℝ} {F : Matrix X Y ℝ} (A : Matrix X Y ℝ)
     (hF : HasFactorNorm B F) :
-    |∑ x : X, ∑ y : Y, A x y * F x y| ≤ 4 * Matrix.krivineConstant * B * A.cutNorm := by
+    |∑ x : X, ∑ y : Y, A x y * F x y| ≤ 4 * krivineConstant * B * cutNorm A := by
   rcases hF with ⟨hB0, d, u, v, hu, hv, hinner⟩
   rcases eq_or_lt_of_le hB0 with rfl | hBpos
   · have hzero : ∑ x : X, ∑ y : Y, A x y * F x y = 0 := by
@@ -671,24 +673,24 @@ private theorem abs_sum_mul_le_four_mul_krivineConstant_cutNorm {X Y : Type*}
       ring
     rw [hscale, abs_mul, abs_of_pos hBpos]
     calc B * |∑ x : X, ∑ y : Y, A x y * @inner ℝ _ _ (u x) (v' y)|
-        ≤ B * (4 * Matrix.krivineConstant * A.cutNorm) :=
+        ≤ B * (4 * krivineConstant * cutNorm A) :=
           mul_le_mul_of_nonneg_left
-            (Matrix.abs_sum_inner_le_four_mul_krivineConstant_cutNorm A u v' hu hv') hB0
-      _ = 4 * Matrix.krivineConstant * B * A.cutNorm := by ring
+            (abs_sum_inner_le_four_mul_krivineConstant_cutNorm A u v' hu hv') hB0
+      _ = 4 * krivineConstant * B * cutNorm A := by ring
 
 /-- **Grothendieck–Discrepancy Inequality** (following [LinialShraibman2009]; here
-`4 * Matrix.krivineConstant` combines Krivine's constant [Krivine1979] with Alon–Naor's
-factor-4 cut-norm bound [AlonNaor2006] via
-`Matrix.abs_sum_inner_le_four_mul_krivineConstant_cutNorm`):
+`4 * Cslib.ForMathlib.Matrix.krivineConstant` combines Krivine's constant [Krivine1979] with
+Alon–Naor's factor-4 cut-norm bound [AlonNaor2006] via
+`Cslib.ForMathlib.Matrix.abs_sum_inner_le_four_mul_krivineConstant_cutNorm`):
 if `HasFactorNorm B F` and `F` achieves margin `α` on `f`
 (`∀ x y, α ≤ F x y * signMatrix ℝ f x y`), then for every distribution `ν : PMF (X × Y)`,
-`α ≤ 4 * Matrix.krivineConstant * B * discrepancy ν f`. -/
+`α ≤ 4 * krivineConstant * B * discrepancy ν f`. -/
 theorem margin_le_four_mul_krivineConstant_mul_discrepancy
     {X Y : Type*} [Finite X] [Finite Y]
     (ν : PMF (X × Y)) (f : X → Y → Bool) (F : Matrix X Y ℝ) (B α : ℝ)
     (hF : HasFactorNorm B F)
     (hmargin : ∀ x y, α ≤ F x y * signMatrix ℝ f x y) :
-    α ≤ 4 * Matrix.krivineConstant * B * discrepancy ν f := by
+    α ≤ 4 * krivineConstant * B * discrepancy ν f := by
   have : Fintype X := Fintype.ofFinite X
   have : Fintype Y := Fintype.ofFinite Y
   let A : Matrix X Y ℝ := Matrix.of fun x y => (ν (x, y)).toReal * signMatrix ℝ f x y
@@ -700,9 +702,9 @@ theorem margin_le_four_mul_krivineConstant_mul_discrepancy
     ring
   calc α ≤ ∑ x : X, ∑ y : Y, A x y * F x y := hsum_le
     _ ≤ |∑ x : X, ∑ y : Y, A x y * F x y| := le_abs_self _
-    _ ≤ 4 * Matrix.krivineConstant * B * A.cutNorm :=
+    _ ≤ 4 * krivineConstant * B * cutNorm A :=
         abs_sum_mul_le_four_mul_krivineConstant_cutNorm A hF
-    _ = 4 * Matrix.krivineConstant * B * discrepancy ν f := by
+    _ = 4 * krivineConstant * B * discrepancy ν f := by
         rw [cutNorm_weighted_signMatrix_eq_discrepancy ν f]
 
 /-- Infimum form of Linial–Shraibman in terms of `gamma2Norm F`. -/
@@ -710,12 +712,12 @@ theorem margin_le_four_mul_krivineConstant_mul_gamma2Norm_mul_discrepancy
     {X Y : Type*} [Finite X] [Finite Y]
     (ν : PMF (X × Y)) (f : X → Y → Bool) (F : Matrix X Y ℝ) (α : ℝ)
     (hmargin : ∀ x y, α ≤ F x y * signMatrix ℝ f x y) :
-    α ≤ 4 * Matrix.krivineConstant * gamma2Norm F * discrepancy ν f := by
-  calc α ≤ gamma2Norm F * (4 * Matrix.krivineConstant * discrepancy ν f) :=
+    α ≤ 4 * krivineConstant * gamma2Norm F * discrepancy ν f := by
+  calc α ≤ gamma2Norm F * (4 * krivineConstant * discrepancy ν f) :=
         le_gamma2Norm_mul F fun B hB =>
           (margin_le_four_mul_krivineConstant_mul_discrepancy ν f F B α hB hmargin).trans_eq
             (by ring)
-    _ = 4 * Matrix.krivineConstant * gamma2Norm F * discrepancy ν f := by ring
+    _ = 4 * krivineConstant * gamma2Norm F * discrepancy ν f := by ring
 
 /-! ### Section 4: Division-Free Bilinear and `L2Operator` Spectral Lower Bounds -/
 

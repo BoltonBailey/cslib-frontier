@@ -82,6 +82,7 @@ public section
 namespace Cslib.PCP
 
 open Matrix Quantum
+open Cslib.ForMathlib.Real (cos_sq_pi_div_eight)
 open scoped Kronecker Real ComplexOrder MatrixOrder
 
 namespace QuantumStrategy
@@ -216,7 +217,7 @@ theorem correlation_chshEPR (x y : Bool) :
 
 /-- The EPR strategy wins CHSH with probability `cos²(π/8)`. -/
 theorem quantumWinProb_chsh_chshEPR : chsh.quantumWinProb chshEPR = Real.cos (π / 8) ^ 2 := by
-  rw [quantumWinProb_chsh, Real.cos_sq_pi_div_eight]
+  rw [quantumWinProb_chsh, cos_sq_pi_div_eight]
   simp only [correlation_chshEPR, Bool.and_true, Bool.and_false, Bool.cond_true, Bool.cond_false]
   ring
 
@@ -229,7 +230,7 @@ theorem quantumValue_chsh : chsh.quantumValue = Real.cos (π / 8) ^ 2 :=
 /-- Entanglement strictly helps in CHSH: the classical value `3/4` is less than the entangled value
 `cos²(π/8)`. -/
 theorem value_chsh_lt_quantumValue_chsh : chsh.value < chsh.quantumValue := by
-  rw [value_chsh, quantumValue_chsh, Real.cos_sq_pi_div_eight]
+  rw [value_chsh, quantumValue_chsh, cos_sq_pi_div_eight]
   nlinarith [Real.sq_sqrt (zero_le_two : (0 : ℝ) ≤ 2), Real.sqrt_nonneg 2]
 
 end TwoProverGame

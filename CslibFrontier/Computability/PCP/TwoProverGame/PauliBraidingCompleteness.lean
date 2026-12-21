@@ -54,6 +54,7 @@ public section
 namespace Cslib.PCP
 
 open Finset Quantum BitString Matrix
+open Cslib.ForMathlib.Real (cos_sq_pi_div_eight)
 open scoped BigOperators Kronecker MatrixOrder ComplexOrder Matrix.Norms.L2Operator Real
 
 variable {n : ℕ}
@@ -334,7 +335,7 @@ private theorem correlation_honestCHSHStrategy (p : ↥(oddPairs (Fin n))) (x y 
 
 private theorem quantumWinProb_honestCHSHStrategy (p : ↥(oddPairs (Fin n))) :
     TwoProverGame.chsh.quantumWinProb (honestCHSHStrategy p) = Real.cos (π / 8) ^ 2 := by
-  rw [TwoProverGame.quantumWinProb_chsh, Real.cos_sq_pi_div_eight]
+  rw [TwoProverGame.quantumWinProb_chsh, cos_sq_pi_div_eight]
   simp only [correlation_honestCHSHStrategy, Bool.and_true, Bool.and_false,
     Bool.false_eq_true, ite_true, ite_false]
   ring

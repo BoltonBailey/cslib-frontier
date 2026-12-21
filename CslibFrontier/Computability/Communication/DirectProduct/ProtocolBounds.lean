@@ -30,6 +30,7 @@ public section
 namespace Cslib.Communication
 
 open Finset Matrix BitString Probability
+open Cslib.ForMathlib.Matrix (krivineConstant krivineConstant_pos)
 open scoped BigOperators Kronecker
 
 /-! ### Multiplicative Direct Product Theorem for Discrepancy -/
@@ -154,7 +155,7 @@ theorem discrepancy_xorPow_le_gamma2Dual_pow {X Y : Type*} [Fintype X] [Fintype 
 theorem discrepancy_xorPow_le_mul_discrepancy_pow {X Y : Type*} [Fintype X] [Fintype Y]
     (ν : PMF (X × Y)) (f : X → Y → Bool) (k : ℕ) :
     discrepancy (pmfPow ν k) (xorPow f k) ≤
-      (4 * Matrix.krivineConstant * discrepancy ν f) ^ k :=
+      (4 * krivineConstant * discrepancy ν f) ^ k :=
   (discrepancy_xorPow_le_gamma2Dual_pow ν f k).trans
     (pow_le_pow_left₀ (gamma2Dual_nonneg _)
       (gamma2Dual_weightedSign_le_four_mul_krivineConstant_mul_discrepancy ν f) k)
@@ -166,8 +167,8 @@ theorem discrepancy_xor_pmfProd_le {X₁ Y₁ X₂ Y₂ : Type*}
     (ν₁ : PMF (X₁ × Y₁)) (ν₂ : PMF (X₂ × Y₂))
     (f₁ : X₁ → Y₁ → Bool) (f₂ : X₂ → Y₂ → Bool) :
     discrepancy (pmfProd ν₁ ν₂) (fun x y => xor (f₁ x.1 y.1) (f₂ x.2 y.2)) ≤
-      (4 * Matrix.krivineConstant * discrepancy ν₁ f₁) *
-        (4 * Matrix.krivineConstant * discrepancy ν₂ f₂) := by
+      (4 * krivineConstant * discrepancy ν₁ f₁) *
+        (4 * krivineConstant * discrepancy ν₂ f₂) := by
   have hmat : weightedSign (pmfProd ν₁ ν₂) (fun x y => xor (f₁ x.1 y.1) (f₂ x.2 y.2)) =
       weightedSign ν₁ f₁ ⊗ₖ weightedSign ν₂ f₂ := by
     ext ⟨x₁, x₂⟩ ⟨y₁, y₂⟩
@@ -182,12 +183,12 @@ theorem discrepancy_xor_pmfProd_le {X₁ Y₁ X₂ Y₂ : Type*}
         discrepancy_le_gamma2Dual_weightedSign _ _
     _ = gamma2Dual (weightedSign ν₁ f₁) * gamma2Dual (weightedSign ν₂ f₂) := by
         rw [hmat, gamma2Dual_kronecker]
-    _ ≤ (4 * Matrix.krivineConstant * discrepancy ν₁ f₁) *
-          (4 * Matrix.krivineConstant * discrepancy ν₂ f₂) :=
+    _ ≤ (4 * krivineConstant * discrepancy ν₁ f₁) *
+          (4 * krivineConstant * discrepancy ν₂ f₂) :=
         mul_le_mul (gamma2Dual_weightedSign_le_four_mul_krivineConstant_mul_discrepancy ν₁ f₁)
           (gamma2Dual_weightedSign_le_four_mul_krivineConstant_mul_discrepancy ν₂ f₂)
           (gamma2Dual_nonneg _)
-          (mul_nonneg (mul_nonneg (by norm_num) Matrix.krivineConstant_pos.le)
+          (mul_nonneg (mul_nonneg (by norm_num) krivineConstant_pos.le)
             (discrepancy_nonneg (ν := ν₁) (f := f₁)))
 
 /-! ### Discrepancy-Method Strong Direct Product Theorem for Public-Coin Communication -/
@@ -383,7 +384,7 @@ theorem PublicCoin.Solves.successProb_tuplePow_le_discrepancy {X Y : Type*} [Fin
     (hsol : μ.Solves (1 - s) (fun x y out => tuplePow f k x y = out) Set.univ Set.univ)
     (hdepth : μ.depth ≤ c) (ν : PMF (X × Y)) :
     s ≤ (81 / 128 : ℝ) ^ (k / 4) +
-      (2 : ℝ) ^ c * (4 * Matrix.krivineConstant * discrepancy ν f) ^ (k / 4 + 1) := by
+      (2 : ℝ) ^ c * (4 * krivineConstant * discrepancy ν f) ^ (k / 4 + 1) := by
   have := Fintype.ofFinite X
   have := Fintype.ofFinite Y
   exact (hsol.successProb_tuplePow_le_gamma2Dual hdepth ν).trans
@@ -399,7 +400,7 @@ theorem PublicCoin.ecomplexityFun_tuplePow_lower_bound {X Y : Type*} [Finite X] 
     {f : X → Y → Bool} {k c : ℕ} {s : ℝ}
     (hc : PublicCoin.ecomplexityFun (1 - s) (tuplePow f k) ≤ c) (ν : PMF (X × Y)) :
     s ≤ (81 / 128 : ℝ) ^ (k / 4) +
-      (2 : ℝ) ^ c * (4 * Matrix.krivineConstant * discrepancy ν f) ^ (k / 4 + 1) := by
+      (2 : ℝ) ^ c * (4 * krivineConstant * discrepancy ν f) ^ (k / 4 + 1) := by
   obtain ⟨μ, hsol, hdepth⟩ := PublicCoin.ecomplexity_le_iff.mp hc
   exact hsol.successProb_tuplePow_le_discrepancy hdepth ν
 

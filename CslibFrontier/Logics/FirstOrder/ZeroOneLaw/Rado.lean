@@ -16,7 +16,8 @@ import Mathlib.Data.Fintype.EquivFin
 /-!
 # The Rado graph and the almost-sure theory of `G(n, 1/2)`
 
-The Rado graph `SimpleGraph.radoGraph` on `ℕ` has every extension property, so it is a model of
+The Rado graph `Cslib.ForMathlib.SimpleGraph.radoGraph` on `ℕ` has every extension property, so it
+is a model of
 `Cslib.Logic.FO.graph.randomGraphTheory`. Since that theory is complete, a sentence of the graph
 language holds almost surely in `G(n, 1/2)` exactly when it holds in the Rado graph, and holds
 almost never otherwise [Fagin1976] [Libkin2004, Section 12.3].
@@ -51,6 +52,7 @@ subgraph of it [Rado1964], and it is isomorphic to its complement.
 public section
 
 open FirstOrder Language Structure
+open Cslib.ForMathlib.SimpleGraph (radoGraph radoGraph_exists_adj)
 
 namespace Cslib.Logic.FO.graph
 
@@ -117,19 +119,19 @@ theorem satisfies_extensionAxiom_compl {V : Type*} {G : SimpleGraph V}
 
 /-- The Rado graph satisfies every extension axiom. -/
 theorem satisfies_extensionAxiom_radoGraph (k : ℕ) (s : Fin k → Bool) :
-    Satisfies SimpleGraph.radoGraph (extensionAxiom k s) :=
-  (satisfies_extensionAxiom_iff_exists_adj _).2 (fun _ _ => SimpleGraph.radoGraph_exists_adj) k s
+    Satisfies radoGraph (extensionAxiom k s) :=
+  (satisfies_extensionAxiom_iff_exists_adj _).2 (fun _ _ => radoGraph_exists_adj) k s
 
 /-- The Rado graph is a model of the theory of the random graph [Libkin2004, Section 12.3]. -/
 theorem model_radoGraph :
-    @Theory.Model _ ℕ SimpleGraph.radoGraph.structure randomGraphTheory :=
+    @Theory.Model _ ℕ radoGraph.structure randomGraphTheory :=
   model_randomGraphTheory_of_satisfies _ satisfies_extensionAxiom_radoGraph
 
 /-- A sentence of the graph language is a consequence of `randomGraphTheory` exactly when it holds
 in the Rado graph: the theory is complete and the Rado graph is a model of it. -/
 theorem models_iff_satisfies_radoGraph (φ : Language.graph.Sentence) :
-    randomGraphTheory ⊨ᵇ φ ↔ Satisfies SimpleGraph.radoGraph φ := by
-  let := SimpleGraph.radoGraph.structure
+    randomGraphTheory ⊨ᵇ φ ↔ Satisfies radoGraph φ := by
+  let := radoGraph.structure
   have := model_radoGraph
   exact (isComplete_randomGraphTheory.realize_sentence_iff φ ℕ).symm
 
@@ -138,14 +140,14 @@ graph language holds in `G(n, 1/2)` with probability tending to `1` exactly when
 Rado graph [Libkin2004, Section 12.3]. -/
 theorem tendsto_randomGraphProb_one_iff_radoGraph (φ : Language.graph.Sentence) :
     Filter.Tendsto (fun n => randomGraphProb n fun G => Satisfies G φ) Filter.atTop (nhds 1) ↔
-      Satisfies SimpleGraph.radoGraph φ :=
+      Satisfies radoGraph φ :=
   (tendsto_randomGraphProb_one_iff φ).trans (models_iff_satisfies_radoGraph φ)
 
 /-- A sentence of the graph language holds in `G(n, 1/2)` with probability tending to `0` exactly
 when it fails in the Rado graph. -/
 theorem tendsto_randomGraphProb_zero_iff_radoGraph (φ : Language.graph.Sentence) :
     Filter.Tendsto (fun n => randomGraphProb n fun G => Satisfies G φ) Filter.atTop (nhds 0) ↔
-      ¬Satisfies SimpleGraph.radoGraph φ :=
+      ¬Satisfies radoGraph φ :=
   (tendsto_randomGraphProb_zero_iff φ).trans <|
     (models_iff_satisfies_radoGraph φ.not).trans (satisfies_not _ φ)
 
@@ -154,9 +156,9 @@ theorem tendsto_randomGraphProb_zero_iff_radoGraph (φ : Language.graph.Sentence
 /-- **Uniqueness of the Rado graph.** Every countable simple graph with every extension property
 is isomorphic to the Rado graph, by the back-and-forth argument [Libkin2004, Section 12.3]. -/
 theorem nonempty_iso_radoGraph {V : Type*} [Countable V] (G : SimpleGraph V)
-    (hG : ∀ k s, Satisfies G (extensionAxiom k s)) : Nonempty (G ≃g SimpleGraph.radoGraph) := by
+    (hG : ∀ k s, Satisfies G (extensionAxiom k s)) : Nonempty (G ≃g radoGraph) := by
   let := G.structure
-  let := SimpleGraph.radoGraph.structure
+  let := radoGraph.structure
   have hV := model_randomGraphTheory_iff.1 (model_randomGraphTheory_of_satisfies G hG)
   have hN := model_randomGraphTheory_iff.1 model_radoGraph
   obtain ⟨f, -⟩ := equiv_between_cg cg_of_countable cg_of_countable default
@@ -166,9 +168,9 @@ theorem nonempty_iso_radoGraph {V : Type*} [Countable V] (G : SimpleGraph V)
 /-- **Universality of the Rado graph.** Every countable simple graph is an induced subgraph of the
 Rado graph [Rado1964]. -/
 theorem nonempty_embedding_radoGraph {V : Type*} [Countable V] (G : SimpleGraph V) :
-    Nonempty (G ↪g SimpleGraph.radoGraph) := by
+    Nonempty (G ↪g radoGraph) := by
   let := G.structure
-  let := SimpleGraph.radoGraph.structure
+  let := radoGraph.structure
   have hN := model_randomGraphTheory_iff.1 model_radoGraph
   obtain ⟨f, -⟩ := embedding_from_cg (show Structure.CG Language.graph V from cg_of_countable)
     default (isExtensionPair_of_hasExtension hN.2)
@@ -176,7 +178,7 @@ theorem nonempty_embedding_radoGraph {V : Type*} [Countable V] (G : SimpleGraph 
 
 /-- The Rado graph is isomorphic to its complement. -/
 theorem nonempty_compl_iso_radoGraph :
-    Nonempty (SimpleGraph.radoGraphᶜ ≃g SimpleGraph.radoGraph) :=
+    Nonempty (radoGraphᶜ ≃g radoGraph) :=
   nonempty_iso_radoGraph _ (satisfies_extensionAxiom_compl satisfies_extensionAxiom_radoGraph)
 
 end Cslib.Logic.FO.graph

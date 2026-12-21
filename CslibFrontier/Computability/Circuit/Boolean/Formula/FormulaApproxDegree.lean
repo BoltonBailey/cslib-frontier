@@ -71,6 +71,7 @@ namespace Cslib.Circuits.Boolean
 
 open scoped NNReal
 open Cslib.BitString Finset Function Matrix Polynomial
+open Cslib.ForMathlib.Polynomial.Chebyshev (one_add_sq_mul_le_eval_T)
 
 /-! ### Part 1: Polynomial and matrix-polynomial closure in `BitString.lowDegree` -/
 
@@ -475,7 +476,7 @@ section PolynomialGadgets
 
 private theorem one_le_eval_T (D : ℕ) {x : ℝ} (hx : 1 ≤ x) :
     1 ≤ (Chebyshev.T ℝ D).eval x := by
-  have h := Chebyshev.one_add_sq_mul_le_eval_T D (μ := x - 1) (sub_nonneg.2 hx)
+  have h := one_add_sq_mul_le_eval_T D (μ := x - 1) (sub_nonneg.2 hx)
   rw [add_sub_cancel] at h
   exact (le_add_of_nonneg_right (mul_nonneg (sq_nonneg _) (sub_nonneg.2 hx))).trans h
 
@@ -524,7 +525,7 @@ private theorem chebyshev_sep_denom_ge {L : ℕ} (hL : 1 ≤ L)
     rw [show 100 * (L : ℝ) * (2 * δ) = 5 * ((L : ℝ) / L) by dsimp only [δ]; ring,
       div_self hL_pos.ne', mul_one]
   rw [hy_eq]
-  linarith [Chebyshev.one_add_sq_mul_le_eval_T D (μ := y) (div_nonneg (by linarith) h1mδ.le),
+  linarith [one_add_sq_mul_le_eval_T D (μ := y) (div_nonneg (by linarith) h1mδ.le),
     mul_le_mul hD2 hy_ge (by linarith) (sq_nonneg _)]
 
 /-- For `L ≥ 1`, construct the squared shifted Chebyshev polynomial `Q : ℝ[X]` of degree

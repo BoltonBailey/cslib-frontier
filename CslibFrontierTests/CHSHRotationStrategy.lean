@@ -19,6 +19,7 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.CHSHRotationStrategy
 
 open Matrix Cslib.Quantum Cslib.PCP Cslib.PCP.TwoProverGame
+open Cslib.ForMathlib.Real (cos_sq_pi_div_eight)
 open scoped Real
 
 -- Measuring after a rotation by `θ` is measuring the rotated state: on `|0⟩` the outcome `0` has
@@ -44,7 +45,7 @@ example : chsh.value < chsh.quantumWinProb chshRotationStrategy := by
 
 -- The rotation strategy is not optimal: it wins with probability below `cos²(π/8)`.
 example : chsh.quantumWinProb chshRotationStrategy < chsh.quantumValue := by
-  rw [quantumWinProb_chsh_chshRotationStrategy, quantumValue_chsh, Real.cos_sq_pi_div_eight]
+  rw [quantumWinProb_chsh_chshRotationStrategy, quantumValue_chsh, cos_sq_pi_div_eight]
   nlinarith [Real.sq_sqrt (zero_le_two : (0 : ℝ) ≤ 2), Real.sqrt_nonneg 2]
 
 end CslibFrontierTests.CHSHRotationStrategy

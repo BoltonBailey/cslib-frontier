@@ -33,9 +33,10 @@ Strong Direct Product Theorem for public-coin randomized communication complexit
    `L2Operator` norm is imported from `Cslib.ForMathlib.Matrix.l2_opNorm_kronecker_le`.
 2. **Dual factorization norm `γ₂*` (`gamma2Dual`) and Grothendieck–cut-norm equivalence:**
    - `gamma2Dual W := sSup {|⟨W, F⟩| | HasFactorNorm 1 F}` satisfies
-     `W.cutNorm ≤ gamma2Dual W ≤ 4 * Matrix.krivineConstant * W.cutNorm` (via
-     `Matrix.abs_sum_inner_le_four_mul_krivineConstant_cutNorm`), and for distribution-weighted
-     sign matrices `discrepancy ν f ≤ gamma2Dual (weightedSign ν f) ≤ 4 * K_G * discrepancy ν f`.
+     `cutNorm W ≤ gamma2Dual W ≤ 4 * Cslib.ForMathlib.Matrix.krivineConstant * cutNorm W` (via
+     `Cslib.ForMathlib.Matrix.abs_sum_inner_le_four_mul_krivineConstant_cutNorm`), and for
+     distribution-weighted sign matrices
+     `discrepancy ν f ≤ gamma2Dual (weightedSign ν f) ≤ 4 * K_G * discrepancy ν f`.
    - Exact Gram-matrix characterization: `HasFactorNorm 1 F` holds if and only if `F` is the
      off-diagonal block of a real symmetric positive semidefinite matrix `G` on `X ⊕ Y` with
      diagonal entries at most `1` (proved via `CStarAlgebra.nonneg_iff_eq_star_mul_self`).
@@ -60,7 +61,7 @@ Strong Direct Product Theorem for public-coin randomized communication complexit
    - `discrepancy_xorSubsetPow_le_gamma2Dual_pow`:
      `discrepancy (pmfPow ν k) (xorSubsetPow f S) ≤ (gamma2Dual (weightedSign ν f)) ^ #S`.
    - `discrepancy_xorPow_le_mul_discrepancy_pow`:
-     `discrepancy (pmfPow ν k) (xorPow f k) ≤ (4 * Matrix.krivineConstant * discrepancy ν f) ^ k`.
+     `discrepancy (pmfPow ν k) (xorPow f k) ≤ (4 * krivineConstant * discrepancy ν f) ^ k`.
 5. **Discrepancy-Method Strong Direct Product Theorem for Public-Coin Randomized Communication
    ([Lee, Shraibman, and Špalek][LeeShraibmanSpalek2008]):**
    Expanding the exact correctness indicator `1_{a = b}` of the `k`-tuple function `tuplePow f k`

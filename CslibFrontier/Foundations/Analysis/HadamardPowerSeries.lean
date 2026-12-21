@@ -376,6 +376,7 @@ end MainLemma
 section BestPossible
 
 open Polynomial
+open Cslib.ForMathlib.Polynomial.Chebyshev (one_add_sq_mul_le_eval_T)
 
 /-- The `ℓ₁` coefficient length of a real polynomial `∑ i, |coeff p i|`. -/
 private noncomputable def polyLength (p : Polynomial ℝ) : ℝ :=
@@ -491,7 +492,7 @@ private lemma chebyshevBump_eval_small (j : ℕ)
         rw [← pow_mul, mul_comm, pow_mul]
         rfl
       exact_mod_cast this
-    have h := Chebyshev.one_add_sq_mul_le_eval_T (2 ^ j) (μ := 3 / d) (by positivity)
+    have h := one_add_sq_mul_le_eval_T (2 ^ j) (μ := 3 / d) (by positivity)
     rwa [hsq, mul_div_cancel₀ 3 (by positivity), show (1 : ℝ) + 3 = 4 by norm_num] at h
   simp only [eval_mul, eval_C, eval_comp, eval_X, one_div, abs_mul, abs_inv,
     abs_of_pos (by linarith : 0 < (Chebyshev.T ℝ m).eval s)]

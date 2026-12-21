@@ -78,7 +78,7 @@ private theorem trdeg_eq_one_of_krullDimLE_zero {I p m : Ideal R} {t : R} [p.IsP
   have := Algebra.FiniteType.isNoetherianRing k (R ⧸ p)
   have hM := (height_le_ringKrullDim_quotient_add_one (mem_map_of_mem π ht)).trans
     (add_le_add_left hdim 1)
-  obtain ⟨s, hs, -, hMs⟩ := M.exists_trdeg_eq_height k
+  obtain ⟨s, hs, -, hMs⟩ := Cslib.ForMathlib.Ideal.exists_trdeg_eq_height k M
   have hs0 : s ≠ 0 := by
     rintro rfl
     exact htr ((trdeg_eq_zero_iff.mp (by exact_mod_cast hs)).isAlgebraic _)

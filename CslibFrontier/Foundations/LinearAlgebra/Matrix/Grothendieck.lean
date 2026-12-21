@@ -27,7 +27,7 @@ This file proves Grothendieck's inequality [Grothendieck1953] with Krivine's exp
 `K_Kriv = π / (2 * log (1 + √2))` [Krivine1979] and the Alon–Naor cut-norm equivalence
 [AlonNaor2006, §3, Lemma 3.1]:
 
-1. **Krivine's finite-dimensional sine-lift (`Matrix.exists_krivine_sine_lift`):**
+1. **Krivine's finite-dimensional sine-lift (`Cslib.ForMathlib.Matrix.exists_krivine_sine_lift`):**
    Setting `c = log (1 + √2)` (so `sinh c = 1`), the two entire functions
    `f₊(t) = (sinh (c * t) + sin (c * t)) / 2` and `f₋(t) = (sinh (c * t) - sin (c * t)) / 2`
    have nonnegative Taylor coefficients. Applying nonnegative power-series PSD closure
@@ -37,23 +37,24 @@ This file proves Grothendieck's inequality [Grothendieck1953] with Krivine's exp
    `EuclideanSpace ℝ ((m ⊕ n) ⊕ (m ⊕ n))` satisfying `⟪X i, Y j⟫ = sin (c * ⟪u i, v j⟫)` for any
    unit vectors `u i, v j` in an arbitrary real inner product space `H`.
 
-2. **Grothendieck's inequality with Krivine's constant (`Matrix.grothendieck_inequality`):**
+2. **Grothendieck's inequality with Krivine's constant
+   (`Cslib.ForMathlib.Matrix.grothendieck_inequality`):**
    Lifting general unit-ball vectors (`‖u i‖ ≤ 1`, `‖v j‖ ≤ 1`) to unit vectors in
    `WithLp 2 (WithLp 2 (H × ℝ) × ℝ)` via two orthogonal coordinates, applying the Krivine
    sine-lift, and rounding by a single standard Gaussian vector via Sheppard's exact formula
    (`ProbabilityTheory.measureReal_stdGaussian_zero_mem_uIoc_eq_arccos`) gives
-   `|∑ i, ∑ j, A i j * ⟪u i, v j⟫| ≤ krivineConstant * A.inftyToOneNorm`.
+   `|∑ i, ∑ j, A i j * ⟪u i, v j⟫| ≤ krivineConstant * inftyToOneNorm A`.
 
-3. **Alon–Naor cut-norm equivalence (`Matrix.cutNorm_le_inftyToOneNorm`,
-   `Matrix.inftyToOneNorm_le_four_mul_cutNorm`,
-   `Matrix.abs_sum_inner_le_four_mul_krivineConstant_cutNorm`):**
-   Every real matrix `A` satisfies `A.cutNorm ≤ A.inftyToOneNorm ≤ 4 * A.cutNorm`, yielding the
-   cut-norm SDP bound `|∑ i, ∑ j, A i j * ⟪u i, v j⟫| ≤ 4 * krivineConstant * A.cutNorm`.
+3. **Alon–Naor cut-norm equivalence (`Cslib.ForMathlib.Matrix.cutNorm_le_inftyToOneNorm`,
+   `Cslib.ForMathlib.Matrix.inftyToOneNorm_le_four_mul_cutNorm`,
+   `Cslib.ForMathlib.Matrix.abs_sum_inner_le_four_mul_krivineConstant_cutNorm`):**
+   Every real matrix `A` satisfies `cutNorm A ≤ inftyToOneNorm A ≤ 4 * cutNorm A`, yielding the
+   cut-norm SDP bound `|∑ i, ∑ j, A i j * ⟪u i, v j⟫| ≤ 4 * krivineConstant * cutNorm A`.
 
-4. **CHSH lower bound (`Matrix.sqrt_two_le_of_grothendieck`,
-   `Matrix.sqrt_two_le_krivineConstant`):** evaluating the `2 × 2` CHSH matrix `[[1, 1], [1, -1]]`
-   with Tsirelson's optimal unit vectors [Cirelson1980] certifies that *every* valid Grothendieck
-   constant `K` satisfies `√2 ≤ K` (and in particular `√2 ≤ krivineConstant`).
+4. **CHSH lower bound (`Cslib.ForMathlib.Matrix.sqrt_two_le_of_grothendieck`,
+   `Cslib.ForMathlib.Matrix.sqrt_two_le_krivineConstant`):** evaluating the `2 × 2` CHSH matrix
+   `[[1, 1], [1, -1]]` with Tsirelson's optimal unit vectors [Cirelson1980] certifies that *every*
+   valid Grothendieck constant `K` satisfies `√2 ≤ K` (and in particular `√2 ≤ krivineConstant`).
 
 ## Scope
 
@@ -63,21 +64,25 @@ This file proves Grothendieck's inequality [Grothendieck1953] with Krivine's exp
 
 ## Main definitions
 
-* `Matrix.krivineConstant`: Krivine's constant `π / (2 * log (1 + √2))`.
-* `Matrix.inftyToOneNorm`: the `ℓ∞ → ℓ₁` bilinear norm
+* `Cslib.ForMathlib.Matrix.krivineConstant`: Krivine's constant `π / (2 * log (1 + √2))`.
+* `Cslib.ForMathlib.Matrix.inftyToOneNorm`: the `ℓ∞ → ℓ₁` bilinear norm
   `max_{σ, τ ∈ {±1}} |∑ i, ∑ j, A i j σ i τ j|`.
-* `Matrix.cutNorm`: the cut-norm `max_{S, T} |∑ i ∈ S, ∑ j ∈ T, A i j|`.
+* `Cslib.ForMathlib.Matrix.cutNorm`: the cut-norm `max_{S, T} |∑ i ∈ S, ∑ j ∈ T, A i j|`.
 
 ## Main results
 
-* `Matrix.exists_krivine_sine_lift`: Krivine's finite-dimensional sine-lift for unit vectors.
-* `Matrix.grothendieck_inequality`: Grothendieck's inequality with Krivine's constant for all
-  unit-ball vectors in any real inner product space.
-* `Matrix.cutNorm_le_inftyToOneNorm`, `Matrix.inftyToOneNorm_le_four_mul_cutNorm`: exact factor-4
-  equivalence between `cutNorm` and `inftyToOneNorm`.
-* `Matrix.abs_sum_inner_le_four_mul_krivineConstant_cutNorm`: cut-norm Grothendieck bound.
-* `Matrix.sqrt_two_le_of_grothendieck`, `Matrix.sqrt_two_le_krivineConstant`: universal CHSH lower
-  bound `√2 ≤ K` for every valid Grothendieck constant (and hence `√2 ≤ krivineConstant`).
+* `Cslib.ForMathlib.Matrix.exists_krivine_sine_lift`: Krivine's finite-dimensional sine-lift for
+  unit vectors.
+* `Cslib.ForMathlib.Matrix.grothendieck_inequality`: Grothendieck's inequality with Krivine's
+  constant for all unit-ball vectors in any real inner product space.
+* `Cslib.ForMathlib.Matrix.cutNorm_le_inftyToOneNorm`,
+  `Cslib.ForMathlib.Matrix.inftyToOneNorm_le_four_mul_cutNorm`: exact factor-4 equivalence between
+  `cutNorm` and `inftyToOneNorm`.
+* `Cslib.ForMathlib.Matrix.abs_sum_inner_le_four_mul_krivineConstant_cutNorm`: cut-norm
+  Grothendieck bound.
+* `Cslib.ForMathlib.Matrix.sqrt_two_le_of_grothendieck`,
+  `Cslib.ForMathlib.Matrix.sqrt_two_le_krivineConstant`: universal CHSH lower bound `√2 ≤ K` for
+  every valid Grothendieck constant (and hence `√2 ≤ krivineConstant`).
 
 ## References
 
@@ -93,7 +98,9 @@ This file proves Grothendieck's inequality [Grothendieck1953] with Krivine's exp
 
 public section
 
-namespace Matrix
+open Matrix
+
+namespace Cslib.ForMathlib.Matrix
 
 open Finset MeasureTheory ProbabilityTheory
 open scoped Matrix RealInnerProductSpace Interval
@@ -144,12 +151,12 @@ noncomputable def cutNorm {m n : Type*} [Fintype m] [Fintype n] (A : Matrix m n 
 theorem abs_sum_sign_le_inftyToOneNorm {m n : Type*} [Fintype m] [Fintype n] (A : Matrix m n ℝ)
     (σ : m → Bool) (τ : n → Bool) :
     |∑ i, ∑ j, A i j * (if σ i then (1 : ℝ) else -1) * (if τ j then (1 : ℝ) else -1)| ≤
-      A.inftyToOneNorm :=
+      inftyToOneNorm A :=
   le_csSup (Set.finite_range _).bddAbove ⟨(σ, τ), rfl⟩
 
 /-- Characterization of upper bounds on `inftyToOneNorm`. -/
 theorem inftyToOneNorm_le_iff {m n : Type*} [Fintype m] [Fintype n] (A : Matrix m n ℝ) {C : ℝ} :
-    A.inftyToOneNorm ≤ C ↔
+    inftyToOneNorm A ≤ C ↔
       ∀ (σ : m → Bool) (τ : n → Bool),
         |∑ i, ∑ j, A i j * (if σ i then (1 : ℝ) else -1) * (if τ j then (1 : ℝ) else -1)| ≤ C :=
   ⟨fun h σ τ => (abs_sum_sign_le_inftyToOneNorm A σ τ).trans h,
@@ -157,28 +164,28 @@ theorem inftyToOneNorm_le_iff {m n : Type*} [Fintype m] [Fintype n] (A : Matrix 
 
 /-- `inftyToOneNorm` is nonnegative. -/
 theorem inftyToOneNorm_nonneg {m n : Type*} [Fintype m] [Fintype n] (A : Matrix m n ℝ) :
-    0 ≤ A.inftyToOneNorm :=
+    0 ≤ inftyToOneNorm A :=
   (abs_nonneg _).trans (abs_sum_sign_le_inftyToOneNorm A (fun _ => false) (fun _ => false))
 
 /-- Every submatrix sum is bounded in absolute value by `cutNorm`. -/
 theorem abs_sum_le_cutNorm {m n : Type*} [Fintype m] [Fintype n] (A : Matrix m n ℝ)
     (S : Finset m) (T : Finset n) :
-    |∑ i ∈ S, ∑ j ∈ T, A i j| ≤ A.cutNorm := by
+    |∑ i ∈ S, ∑ j ∈ T, A i j| ≤ cutNorm A := by
   classical
   have hle : |∑ i ∈ Finset.univ.filter (fun i => decide (i ∈ S) = true),
-      ∑ j ∈ Finset.univ.filter (fun j => decide (j ∈ T) = true), A i j| ≤ A.cutNorm :=
+      ∑ j ∈ Finset.univ.filter (fun j => decide (j ∈ T) = true), A i j| ≤ cutNorm A :=
     le_csSup (Set.finite_range _).bddAbove ⟨(fun i => decide (i ∈ S), fun j => decide (j ∈ T)), rfl⟩
   simpa [Finset.filter_mem_eq_inter] using hle
 
 /-- Characterization of upper bounds on `cutNorm`. -/
 theorem cutNorm_le_iff {m n : Type*} [Fintype m] [Fintype n] (A : Matrix m n ℝ) {C : ℝ} :
-    A.cutNorm ≤ C ↔ ∀ (S : Finset m) (T : Finset n), |∑ i ∈ S, ∑ j ∈ T, A i j| ≤ C :=
+    cutNorm A ≤ C ↔ ∀ (S : Finset m) (T : Finset n), |∑ i ∈ S, ∑ j ∈ T, A i j| ≤ C :=
   ⟨fun h S T => (abs_sum_le_cutNorm A S T).trans h,
     fun h => csSup_le (Set.range_nonempty _) (Set.forall_mem_range.2 fun ⟨_, _⟩ => h _ _)⟩
 
 /-- `cutNorm` is nonnegative. -/
 theorem cutNorm_nonneg {m n : Type*} [Fintype m] [Fintype n] (A : Matrix m n ℝ) :
-    0 ≤ A.cutNorm :=
+    0 ≤ cutNorm A :=
   (abs_nonneg _).trans (abs_sum_le_cutNorm A ∅ ∅)
 
 end Defs
@@ -279,7 +286,7 @@ private theorem integral_sign_mul_sign_stdGaussian {E : Type*} [NormedAddCommGro
 private theorem grothendieck_inequality_unit {m n : Type*} [Fintype m] [Fintype n]
     {H : Type*} [NormedAddCommGroup H] [InnerProductSpace ℝ H]
     (A : Matrix m n ℝ) (u : m → H) (v : n → H) (hu : ∀ i, ‖u i‖ = 1) (hv : ∀ j, ‖v j‖ = 1) :
-    |∑ i, ∑ j, A i j * ⟪u i, v j⟫| ≤ krivineConstant * A.inftyToOneNorm := by
+    |∑ i, ∑ j, A i j * ⟪u i, v j⟫| ≤ krivineConstant * inftyToOneNorm A := by
   classical
   obtain ⟨X, Y, hX, hY, hXY⟩ := exists_krivine_sine_lift u v hu hv
   set c : ℝ := Real.log (1 + √2)
@@ -297,7 +304,7 @@ private theorem grothendieck_inequality_unit {m n : Type*} [Fintype m] [Fintype 
         (by nlinarith [(abs_le.mp hle).2, log_one_add_sqrt_two_pos,
           log_one_add_sqrt_two_lt_pi_div_two])]
     ring
-  have hle : |∫ g, ∑ i, ∑ j, s g i j ∂stdGaussian _| ≤ A.inftyToOneNorm := by
+  have hle : |∫ g, ∑ i, ∑ j, s g i j ∂stdGaussian _| ≤ inftyToOneNorm A := by
     refine abs_integral_le_integral_abs.trans ((integral_mono
       (integrable_finsetSum _ fun i _ => integrable_finsetSum _ fun j _ => hinteg i j).abs
       (integrable_const _) fun g => by
@@ -313,11 +320,11 @@ private theorem grothendieck_inequality_unit {m n : Type*} [Fintype m] [Fintype 
 /-- **Grothendieck's inequality with Krivine's constant** [Grothendieck1953] [Krivine1979]:
 for any finite real matrix `A : Matrix m n ℝ`, any real inner product space `H`, and any vectors
 `u : m → H` and `v : n → H` in the closed unit ball (`‖u i‖ ≤ 1`, `‖v j‖ ≤ 1`),
-`|∑ i, ∑ j, A i j * ⟪u i, v j⟫| ≤ krivineConstant * A.inftyToOneNorm`. -/
+`|∑ i, ∑ j, A i j * ⟪u i, v j⟫| ≤ krivineConstant * inftyToOneNorm A`. -/
 theorem grothendieck_inequality {m n : Type*} [Fintype m] [Fintype n]
     {H : Type*} [NormedAddCommGroup H] [InnerProductSpace ℝ H]
     (A : Matrix m n ℝ) (u : m → H) (v : n → H) (hu : ∀ i, ‖u i‖ ≤ 1) (hv : ∀ j, ‖v j‖ ≤ 1) :
-    |∑ i, ∑ j, A i j * ⟪u i, v j⟫| ≤ krivineConstant * A.inftyToOneNorm := by
+    |∑ i, ∑ j, A i j * ⟪u i, v j⟫| ≤ krivineConstant * inftyToOneNorm A := by
   let H' := WithLp 2 (WithLp 2 (H × ℝ) × ℝ)
   let lift (x : H) (a b : ℝ) : H' := WithLp.toLp 2 (WithLp.toLp 2 (x, a), b)
   have hnorm (x : H) (hx : ‖x‖ ≤ 1) (s : Bool) :
@@ -342,9 +349,10 @@ end Grothendieck
 
 section CutNorm
 
-/-- **Lower cut-norm comparison** [AlonNaor2006, §3, Lemma 3.1]: `A.cutNorm ≤ A.inftyToOneNorm`. -/
+/-- **Lower cut-norm comparison** [AlonNaor2006, §3, Lemma 3.1]:
+`cutNorm A ≤ inftyToOneNorm A`. -/
 theorem cutNorm_le_inftyToOneNorm {m n : Type*} [Fintype m] [Fintype n] (A : Matrix m n ℝ) :
-    A.cutNorm ≤ A.inftyToOneNorm := by
+    cutNorm A ≤ inftyToOneNorm A := by
   classical
   refine (cutNorm_le_iff A).2 fun S T => ?_
   let σ (i : m) := decide (i ∈ S)
@@ -363,15 +371,15 @@ theorem cutNorm_le_inftyToOneNorm {m n : Type*} [Fintype m] [Fintype n] (A : Mat
     · exact Finset.sum_congr rfl fun j _ => by by_cases hj : j ∈ T <;>
         simp only [τ, hj, ↓reduceIte, decide_true, decide_false, Bool.false_eq_true] <;> ring
     · exact (Finset.sum_eq_zero fun j _ => by by_cases hj : j ∈ T <;> simp [τ, hj]).symm
-  have hb (a b) : -A.inftyToOneNorm ≤ f a b ∧ f a b ≤ A.inftyToOneNorm :=
+  have hb (a b) : -inftyToOneNorm A ≤ f a b ∧ f a b ≤ inftyToOneNorm A :=
     abs_le.mp (abs_sum_sign_le_inftyToOneNorm A a b)
   exact abs_le.mpr ⟨by linarith [(hb t u).1, (hb t τ).1, (hb σ u).1, (hb σ τ).1],
     by linarith [(hb t u).2, (hb t τ).2, (hb σ u).2, (hb σ τ).2]⟩
 
 /-- **Upper cut-norm comparison** [AlonNaor2006, §3, Lemma 3.1]:
-`A.inftyToOneNorm ≤ 4 * A.cutNorm`. -/
+`inftyToOneNorm A ≤ 4 * cutNorm A`. -/
 theorem inftyToOneNorm_le_four_mul_cutNorm {m n : Type*} [Fintype m] [Fintype n]
-    (A : Matrix m n ℝ) : A.inftyToOneNorm ≤ 4 * A.cutNorm := by
+    (A : Matrix m n ℝ) : inftyToOneNorm A ≤ 4 * cutNorm A := by
   refine (inftyToOneNorm_le_iff A).2 fun σ τ => ?_
   let S (b : Bool) := Finset.univ.filter (σ · = b)
   let T (b : Bool) := Finset.univ.filter (τ · = b)
@@ -390,11 +398,11 @@ theorem inftyToOneNorm_le_four_mul_cutNorm {m n : Type*} [Fintype m] [Fintype n]
 
 /-- **Cut-norm Grothendieck SDP bound** [AlonNaor2006, §3–§4]: for any finite real matrix `A` and
 unit-ball vectors `u i, v j` in any real inner product space `H`,
-`|∑ i, ∑ j, A i j * ⟪u i, v j⟫| ≤ 4 * krivineConstant * A.cutNorm`. -/
+`|∑ i, ∑ j, A i j * ⟪u i, v j⟫| ≤ 4 * krivineConstant * cutNorm A`. -/
 theorem abs_sum_inner_le_four_mul_krivineConstant_cutNorm {m n : Type*} [Fintype m] [Fintype n]
     {H : Type*} [NormedAddCommGroup H] [InnerProductSpace ℝ H]
     (A : Matrix m n ℝ) (u : m → H) (v : n → H) (hu : ∀ i, ‖u i‖ ≤ 1) (hv : ∀ j, ‖v j‖ ≤ 1) :
-    |∑ i, ∑ j, A i j * ⟪u i, v j⟫| ≤ 4 * krivineConstant * A.cutNorm := by
+    |∑ i, ∑ j, A i j * ⟪u i, v j⟫| ≤ 4 * krivineConstant * cutNorm A := by
   nlinarith [grothendieck_inequality A u v hu hv, inftyToOneNorm_le_four_mul_cutNorm A,
     krivineConstant_pos]
 
@@ -405,7 +413,7 @@ that any constant `K : ℝ` valid for Grothendieck's inequality on `2 × 2` real
 theorem sqrt_two_le_of_grothendieck {K : ℝ}
     (hK : ∀ (A : Matrix (Fin 2) (Fin 2) ℝ) (u v : Fin 2 → EuclideanSpace ℝ (Fin 2)),
       (∀ i, ‖u i‖ ≤ 1) → (∀ j, ‖v j‖ ≤ 1) →
-      |∑ i, ∑ j, A i j * ⟪u i, v j⟫| ≤ K * A.inftyToOneNorm) :
+      |∑ i, ∑ j, A i j * ⟪u i, v j⟫| ≤ K * inftyToOneNorm A) :
     √2 ≤ K := by
   let A : Matrix (Fin 2) (Fin 2) ℝ := !![1, 1; 1, -1]
   let u : Fin 2 → EuclideanSpace ℝ (Fin 2) := ![WithLp.toLp 2 ![1, 0], WithLp.toLp 2 ![0, 1] ]
@@ -416,14 +424,14 @@ theorem sqrt_two_le_of_grothendieck {K : ℝ}
       Matrix.cons_val_one, EuclideanSpace.inner_eq_star_dotProduct, star_trivial, dotProduct]
     field_simp
     nlinarith [Real.sq_sqrt zero_le_two]
-  have hnorm_le : A.inftyToOneNorm ≤ 2 := (inftyToOneNorm_le_iff A).2 fun σ τ => by
+  have hnorm_le : inftyToOneNorm A ≤ 2 := (inftyToOneNorm_le_iff A).2 fun σ τ => by
     cases h0 : σ 0 <;> cases h1 : σ 1 <;> cases h2 : τ 0 <;> cases h3 : τ 1 <;>
       norm_num [Fin.sum_univ_two, A, h0, h1, h2, h3]
   have hG := hK A u v
     (fun i => by fin_cases i <;> simp [u, EuclideanSpace.norm_eq, Fin.sum_univ_two])
     (fun j => by fin_cases j <;> norm_num [v, EuclideanSpace.norm_eq, Fin.sum_univ_two, inv_pow])
   rw [hval, abs_of_pos (by positivity)] at hG
-  have hK0 : 0 ≤ K := by nlinarith [Real.sqrt_pos.mpr zero_lt_two, A.inftyToOneNorm_nonneg]
+  have hK0 : 0 ≤ K := by nlinarith [Real.sqrt_pos.mpr zero_lt_two, inftyToOneNorm_nonneg A]
   nlinarith
 
 /-- **CHSH lower bound on Krivine's constant** [Cirelson1980] [Krivine1979]: specializing
@@ -433,4 +441,4 @@ theorem sqrt_two_le_krivineConstant : √2 ≤ krivineConstant :=
 
 end CutNorm
 
-end Matrix
+end Cslib.ForMathlib.Matrix

@@ -48,6 +48,8 @@ and counting down its emitted symbols to the one needed.
 
 namespace Turing.MultiTapeTM
 
+open Cslib.ForMathlib.List (foldl_countdown)
+
 /-! ### Halting and space -/
 
 section Halting
@@ -98,7 +100,7 @@ public lemma inputSymbol_bitScan (w : List Bool) (p : ℕ) :
       if p = 0 ∨ (w.foldl bitScan (p, 0)).1 ≠ 0 then none else some (w.foldl bitScan (p, 0)).2 := by
   rcases Nat.eq_zero_or_pos p with rfl | hp
   · simp [inputSymbol]
-  rw [show w.foldl bitScan (p, 0) = _ from List.foldl_countdown eBit w p 0 false]
+  rw [show w.foldl bitScan (p, 0) = _ from foldl_countdown eBit w p 0 false]
   rcases Nat.lt_or_ge (p - 1) w.length with h | h <;>
     simp [inputSymbol, hp, hp.ne', List.head?_drop, h,
       show p - w.length = 0 ↔ p ≤ w.length by omega,

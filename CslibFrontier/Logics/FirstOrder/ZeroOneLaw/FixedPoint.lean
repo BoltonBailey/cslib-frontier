@@ -32,7 +32,8 @@ finite `Fin n`, so the limit is `1` iff the underlying raw sentence `φ.val` hol
 Constant-probability `0-1` laws, Rado/model characterizations, and `p`-independence follow in one
 line by applying the `AlmostSurePebbleEquiv` theorems to
 `graph.almostSurePebbleEquiv_binomialRandomStructure` (with a local
-`let _ := SimpleGraph.radoGraph.structure`, rewriting with `graph.binomialRandom_real_structure_eq`
+`let _ := Cslib.ForMathlib.SimpleGraph.radoGraph.structure`, rewriting with
+`graph.binomialRandom_real_structure_eq`
 when stated on `G(Fin n, p).real`) or `Relational.almostSurePebbleEquiv_bernoulliStructure`; for
 example, for two witnesses `h₁` and `h₂` sharing the same reference model `M₀`, `p`-independence
 for `FO(PFP)` is `(h₁.tendsto_pfp_one_iff φ).trans (h₂.tendsto_pfp_one_iff φ).symm`.
@@ -71,6 +72,7 @@ public section
 universe u v w₀
 
 open FirstOrder Language Filter
+open Cslib.ForMathlib.SimpleGraph (radoGraph)
 
 namespace Cslib.Logic.FO
 
@@ -194,7 +196,7 @@ theorem randomGraph_pfp_zero_one_law (φ : PFP.Formula Language.graph [] Empty) 
         letI := G.structure;
           φ.Realize (M := Fin n) PFP.interpretation ScopedEnv.empty Empty.elim)
         atTop (nhds 1) := by
-  let _ := SimpleGraph.radoGraph.structure
+  let _ := radoGraph.structure
   simpa only [← randomGraphProb_structure_eq] using
     almostSurePebbleEquiv_randomGraphStructure.pfp_zero_one_law φ
 
@@ -208,7 +210,7 @@ theorem randomGraph_lfp_zero_one_law (φ : LFP.Formula Language.graph [] Empty) 
         letI := G.structure;
           φ.Realize (M := Fin n) ScopedEnv.empty Empty.elim)
         atTop (nhds 1) := by
-  let _ := SimpleGraph.radoGraph.structure
+  let _ := radoGraph.structure
   simpa only [← randomGraphProb_structure_eq] using
     almostSurePebbleEquiv_randomGraphStructure.lfp_zero_one_law φ
 
@@ -222,7 +224,7 @@ theorem randomGraph_tc_zero_one_law (φ : Operator.Formula Language.graph TC.sha
         letI := G.structure;
           φ.Realize (M := Fin n) TC.interpretation ScopedEnv.empty Empty.elim)
         atTop (nhds 1) := by
-  let _ := SimpleGraph.radoGraph.structure
+  let _ := radoGraph.structure
   simpa only [← randomGraphProb_structure_eq] using
     almostSurePebbleEquiv_randomGraphStructure.tc_zero_one_law φ
 
@@ -236,7 +238,7 @@ theorem randomGraph_dtc_zero_one_law (φ : Operator.Formula Language.graph TC.sh
         letI := G.structure;
           φ.Realize (M := Fin n) DTC.interpretation ScopedEnv.empty Empty.elim)
         atTop (nhds 1) := by
-  let _ := SimpleGraph.radoGraph.structure
+  let _ := radoGraph.structure
   simpa only [← randomGraphProb_structure_eq] using
     almostSurePebbleEquiv_randomGraphStructure.dtc_zero_one_law φ
 

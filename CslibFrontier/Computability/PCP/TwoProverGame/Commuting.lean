@@ -71,6 +71,7 @@ consequence of Tsirelson's inequality for states (`Cslib.Quantum.AlgState.re_chs
 namespace Cslib.PCP
 
 open Finset Quantum
+open Cslib.ForMathlib.Real (cos_sq_pi_div_eight)
 open scoped Real
 
 /-- A **commuting-operator strategy** for a game with questions `X`, `Y` and answers `A`, `B`, in
@@ -388,7 +389,7 @@ theorem _root_.Cslib.PCP.CommutingStrategy.chsh_correlation_le
 CHSH with probability at most `cos²(π/8)`. -/
 theorem commutingWinProb_chsh_le (S : CommutingStrategy Bool Bool Bool Bool 𝒜) :
     chsh.commutingWinProb S ≤ Real.cos (π / 8) ^ 2 := by
-  rw [commutingWinProb_chsh, Real.cos_sq_pi_div_eight]
+  rw [commutingWinProb_chsh, cos_sq_pi_div_eight]
   linarith [S.chsh_correlation_le false true false true]
 
 end TwoProverGame

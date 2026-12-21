@@ -18,28 +18,33 @@ import CslibFrontier.Tactic.NatDegree
 
 For `n × n` matrices `A` and `B` over a commutative semiring `R`, the map
 `x ↦ (A + x • B).permanent` is the evaluation of a univariate polynomial
-`Matrix.permanentLinePoly A B : R[X]` of degree at most `n`. This is the algebraic heart of
-Lipton's random self-reduction of the permanent: querying `(A + x • B).permanent` at `n + 1`
-distinct points determines `A.permanent = (Matrix.permanentLinePoly A B).eval 0` by Lagrange
+`Cslib.ForMathlib.Matrix.permanentLinePoly A B : R[X]` of degree at most `n`. This is the algebraic
+heart of Lipton's random self-reduction of the permanent: querying `(A + x • B).permanent` at
+`n + 1` distinct points determines `A.permanent = (permanentLinePoly A B).eval 0` by Lagrange
 interpolation.
 
 ## Main definitions
 
-* `Matrix.permanentLinePoly`: the univariate polynomial whose evaluation at `x` is
+* `Cslib.ForMathlib.Matrix.permanentLinePoly`: the univariate polynomial whose evaluation at `x` is
   `(A + x • B).permanent`.
 
 ## Main results
 
-* `Matrix.eval_permanentLinePoly`: `(permanentLinePoly A B).eval x = (A + x • B).permanent`.
-* `Matrix.eval_zero_permanentLinePoly`: `(permanentLinePoly A B).eval 0 = A.permanent`.
-* `Matrix.natDegree_permanentLinePoly_le`: `(permanentLinePoly A B).natDegree ≤ Fintype.card ι`.
-* `Matrix.exists_natDegree_le_eval_eq_permanent_add_smul`: `x ↦ (A + x • B).permanent` agrees with
-  a polynomial of degree at most `Fintype.card ι`.
+* `Cslib.ForMathlib.Matrix.eval_permanentLinePoly`:
+  `(permanentLinePoly A B).eval x = (A + x • B).permanent`.
+* `Cslib.ForMathlib.Matrix.eval_zero_permanentLinePoly`:
+  `(permanentLinePoly A B).eval 0 = A.permanent`.
+* `Cslib.ForMathlib.Matrix.natDegree_permanentLinePoly_le`:
+  `(permanentLinePoly A B).natDegree ≤ Fintype.card ι`.
+* `Cslib.ForMathlib.Matrix.exists_natDegree_le_eval_eq_permanent_add_smul`:
+  `x ↦ (A + x • B).permanent` agrees with a polynomial of degree at most `Fintype.card ι`.
 -/
 
 public section
 
-namespace Matrix
+open Matrix
+
+namespace Cslib.ForMathlib.Matrix
 
 open Finset Polynomial
 
@@ -72,4 +77,4 @@ theorem exists_natDegree_le_eval_eq_permanent_add_smul (A B : Matrix ι ι R) :
     ∃ P : R[X], P.natDegree ≤ Fintype.card ι ∧ ∀ x, P.eval x = (A + x • B).permanent :=
   ⟨permanentLinePoly A B, natDegree_permanentLinePoly_le A B, eval_permanentLinePoly A B⟩
 
-end Matrix
+end Cslib.ForMathlib.Matrix

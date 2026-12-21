@@ -37,6 +37,7 @@ resumable runner `runNextLayerController` with the indexed fold, while
 public section
 
 open Finset
+open Cslib.ForMathlib.Fin (foldlMFrom foldlMFrom_zero foldlMFrom_of_le foldlMFrom_step)
 
 namespace Cslib.Circuits.Boolean.LayeredSemiUnboundedCircuit
 
@@ -792,7 +793,7 @@ theorem NextLayerState.mapIndex_selectAction {I J : Type} (f : I → J)
 private def nextLayerRemaining (D : LayeredSemiUnboundedCircuit (Fin N))
     [DecidableRel D.orChild] (level : ℕ) (w : Fin N → ℕ)
     (call : Fin N → m (Option ℕ)) (state : NextLayerState (Fin N)) : m (Option LayerScanTally) :=
-  let loop := Fin.foldlMFrom (nextLayerFoldStep D level w call)
+  let loop := foldlMFrom (nextLayerFoldStep D level w call)
   let finish (contribution : Option (Option ℕ)) :=
     let next := state.finishGate contribution
     loop next.tally next.parent
@@ -806,7 +807,7 @@ private def nextLayerRemaining (D : LayeredSemiUnboundedCircuit (Fin N))
   | .orChildren cursor ownWeight best, some _ =>
     if h : state.parent < N then do
       let parent : Fin N := ⟨state.parent, h⟩
-      let minimum ← Fin.foldlMFrom (orMinimumStep D parent call) best cursor
+      let minimum ← foldlMFrom (orMinimumStep D parent call) best cursor
       finish (OrMinimum.finish ownWeight minimum)
     else pure state.tally
 
@@ -834,10 +835,10 @@ private theorem nextLayerRemaining_step [LawfulMonad m] [DecidableRel D.orChild]
     · have hstep : nextLayerFoldStep D level w call none ⟨parent, hp⟩ = pure none := by
         cases h : onNextLayer D level ⟨parent, hp⟩ <;> simp [nextLayerFoldStep, nextTallyStepM, h]
       cases phase <;> simp [nextLayerRemaining, runLayerAction, NextLayerState.finishGate,
-        Fin.foldlMFrom_step _ _ hp, hstep, LayerScanTally.extendNext]
+        foldlMFrom_step _ _ hp, hstep, LayerScanTally.extendNext]
     · rcases phase with _ | ⟨_, _⟩ | ⟨cursor, _, _⟩
       · dsimp only [nextLayerRemaining]
-        rw [Fin.foldlMFrom_step _ _ hp]
+        rw [foldlMFrom_step _ _ hp]
         by_cases hl : D.layer ⟨parent, hp⟩ = level + 1
         · simp only [nextLayerFoldStep, onNextLayer, nextTallyStepM, gateTallyWeightM,
             dite_eq_left hl, ite_eq_left hl]
@@ -857,12 +858,12 @@ private theorem nextLayerRemaining_step [LawfulMonad m] [DecidableRel D.orChild]
       · by_cases hc : cursor < N
         · by_cases he : D.orChild ⟨parent, hp⟩ ⟨cursor, hc⟩ <;>
             simp [nextLayerRemaining, hp, hc, he, runLayerAction, NextLayerState.continueQuery,
-              NextLayerState.finishGate, Fin.foldlMFrom_step _ _ hc, orMinimumStep, bind_assoc]
+              NextLayerState.finishGate, foldlMFrom_step _ _ hc, orMinimumStep, bind_assoc]
         · simp [nextLayerRemaining, hp, hc, runLayerAction,
-            Fin.foldlMFrom_of_le _ _ (Nat.le_of_not_gt hc), NextLayerState.finishGate]
+            foldlMFrom_of_le _ _ (Nat.le_of_not_gt hc), NextLayerState.finishGate]
   · cases phase <;> cases tally <;>
       simp [nextLayerRemaining, nextLayerAction, NextLayerState.selectAction, hp,
-        runLayerAction, Fin.foldlMFrom_of_le _ _ (Nat.le_of_not_gt hp)]
+        runLayerAction, foldlMFrom_of_le _ _ (Nat.le_of_not_gt hp)]
 
 
 /-- Bound the remaining controller steps using the parent cursor and the scan phase. -/
@@ -972,7 +973,7 @@ theorem runNextLayerController_eq_checkNextLayerM [LawfulMonad m] [DecidableRel 
     D.runNextLayerController level w call = D.checkNextLayerM level w call := by
   unfold runNextLayerController
   rw [runNextLayerFrom_eq_remaining]
-  · exact Fin.foldlMFrom_zero _ _
+  · exact foldlMFrom_zero _ _
   · exact Nat.lt_succ_self _
 
 

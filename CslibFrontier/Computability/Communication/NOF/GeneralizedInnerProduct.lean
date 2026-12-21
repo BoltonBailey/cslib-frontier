@@ -76,6 +76,7 @@ public section
 namespace Cslib.Communication.NOF
 
 open Finset Function BitString Probability
+open Cslib.ForMathlib.Fintype (prod_expect)
 open scoped BigOperators
 
 universe u
@@ -97,6 +98,7 @@ end Cslib.Communication.NOF
 namespace Cslib.Communication.NOF
 
 open Finset Function BitString Probability
+open Cslib.ForMathlib.Fintype (prod_expect)
 open scoped BigOperators
 
 variable {ι : Type*} [Fintype ι] [DecidableEq ι]
@@ -122,7 +124,7 @@ theorem expect_prod_coord_eq_pow (n : ℕ) (f : (ι → Bool) → ℝ) :
   rw [Fintype.expect_equiv (Equiv.piComm fun (_ : ι) (_ : Fin n) => Bool)
     (fun c : ι → Fin n → Bool => ∏ r : Fin n, f (fun i => c i r))
     (fun c' : Fin n → ι → Bool => ∏ r : Fin n, f (c' r)) fun _ => rfl,
-    ← Fintype.prod_expect (fun (_ : Fin n) (v : ι → Bool) => f v), prod_const, card_univ,
+    ← prod_expect (fun (_ : Fin n) (v : ι → Bool) => f v), prod_const, card_univ,
     Fintype.card_fin]
 
 /-- Under a uniform Boolean vector `v : ι → Bool`, the probability that all coordinates in `T` are
@@ -134,7 +136,7 @@ theorem expect_bitVal_prod (T : Finset ι) :
     rw [bitVal_prod, prod_ite, prod_const_one, mul_one]
     exact prod_congr (by ext i; simp) fun _ _ => rfl
   simp_rw [hrew]
-  rw [← Fintype.prod_expect (fun (i : ι) (b : Bool) => if i ∈ T then bitVal ℝ b else 1)]
+  rw [← prod_expect (fun (i : ι) (b : Bool) => if i ∈ T then bitVal ℝ b else 1)]
   have hcoord (i : ι) :
       (𝔼 b : Bool, if i ∈ T then bitVal ℝ b else 1) = if i ∈ T then (1 / 2 : ℝ) else 1 := by
     by_cases hi : i ∈ T

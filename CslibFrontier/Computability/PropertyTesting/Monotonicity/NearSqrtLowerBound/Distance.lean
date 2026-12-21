@@ -91,6 +91,7 @@ open Cslib.ForMathlib.Real (neg_sub_sq_le_log_one_sub)
 namespace Cslib.BitString.NearSqrtMono
 
 open Finset Function
+open Cslib.ForMathlib.Fintype (prod_expect)
 open scoped BigOperators
 
 /-! ### Explicit distance constant and middle-band edge density -/
@@ -237,7 +238,7 @@ private theorem expect_indicator_forall_eq {n r : ℕ} (b : Bool) (x : BitString
         ∏ m : Fin r, if x (v m) = b then (1 : ℝ) else 0 :=
     fun _ => by convert (Fintype.prod_boole (M₀ := ℝ)).symm
   rw [Finset.expect_congr rfl fun v _ => hprod v,
-    ← Fintype.prod_expect (fun (_ : Fin r) (a : Fin n) => if x a = b then (1 : ℝ) else 0),
+    ← prod_expect (fun (_ : Fin r) (a : Fin n) => if x a = b then (1 : ℝ) else 0),
     Finset.prod_const, Finset.card_univ, Fintype.card_fin]
   simp [Fintype.expect_eq_sum_div_card, Finset.sum_boole]
 

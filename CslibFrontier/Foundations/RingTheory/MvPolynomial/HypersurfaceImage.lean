@@ -45,7 +45,7 @@ public section
 
 namespace Cslib.ForMathlib.MvPolynomial
 
-open _root_.MvPolynomial Ideal
+open _root_.MvPolynomial _root_.Ideal
 
 variable {R I : Type*} [CommRing R]
 
@@ -64,7 +64,7 @@ private theorem exists_ne_zero_aeval_mem_span_singleton
   have hdep : ¬ AlgebraicIndependent k y := by
     intro hy
     obtain ⟨m, _⟩ := Ideal.exists_maximal R
-    obtain ⟨s, he, hs, _⟩ := m.exists_trdeg_eq_height k
+    obtain ⟨s, he, hs, _⟩ := Cslib.ForMathlib.Ideal.exists_trdeg_eq_height k m
     rw [hs] at hR
     have hle : s ≤ Fintype.card I := by exact_mod_cast hR
     have hlt : Fintype.card I + 1 ≤ s := by

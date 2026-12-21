@@ -38,7 +38,7 @@ public section
 
 namespace Cslib.Circuits.Arithmetic.Separation.Interpreter
 
-open LaurentPolynomial
+open LaurentPolynomial Cslib.ForMathlib.LaurentPolynomial
 
 variable {E : Type} [CommRing E]
 

@@ -71,6 +71,8 @@ open scoped Computability
 
 namespace Cslib.PostCorrespondence
 
+open Cslib.ForMathlib.Language.Hom (IsPeriodic lift_apply_singleton)
+
 variable {α β : Type*}
 
 /-! ### Morphism–domino correspondence (§3.1) -/
@@ -88,16 +90,14 @@ theorem topHom_apply (P : List (Domino α)) (is : List (Fin P.length)) :
   induction is with
   | nil => rfl
   | cons i is ih =>
-    rw [Language.Hom.map_cons, List.map_cons, tops_cons, ih, topHom,
-      Language.Hom.lift_apply_singleton]
+    rw [Language.Hom.map_cons, List.map_cons, tops_cons, ih, topHom, lift_apply_singleton]
 
 theorem bottomHom_apply (P : List (Domino α)) (is : List (Fin P.length)) :
     bottomHom P is = bottoms (is.map P.get) := by
   induction is with
   | nil => rfl
   | cons i is ih =>
-    rw [Language.Hom.map_cons, List.map_cons, bottoms_cons, ih, bottomHom,
-      Language.Hom.lift_apply_singleton]
+    rw [Language.Hom.map_cons, List.map_cons, bottoms_cons, ih, bottomHom, lift_apply_singleton]
 
 /-- A PCP instance is solvable iff the equality set of its top and bottom morphisms is nonempty
 [HarjuKarhumaki1997, §3.1, p. 447]. -/
@@ -374,19 +374,19 @@ private theorem tops_mem_kstar_singleton {u : List α} {P : List (Domino α)}
         (tops_mem_kstar_singleton hP fun e he => hmem e (List.mem_cons_of_mem d he)))
 
 private theorem isPeriodic_topHom_iff_forall_mem (P : List (Domino α)) :
-    (topHom P).IsPeriodic ↔ ∃ u : List α, ∀ d ∈ P, d.top ∈ ({u} : Language α)∗ := by
+    IsPeriodic (topHom P) ↔ ∃ u : List α, ∀ d ∈ P, d.top ∈ ({u} : Language α)∗ := by
   constructor
   · rintro ⟨u, hu⟩
     refine ⟨u, fun d hd => ?_⟩
     obtain ⟨i, rfl⟩ := List.mem_iff_get.mp hd
-    simpa [topHom, Language.Hom.lift_apply_singleton] using hu i
+    simpa [topHom, lift_apply_singleton] using hu i
   · rintro ⟨u, hu⟩
     refine ⟨u, fun i => ?_⟩
-    rw [topHom, Language.Hom.lift_apply_singleton]
+    rw [topHom, lift_apply_singleton]
     exact hu (P.get i) (List.get_mem P i)
 
 private theorem isPeriodic_topHom_iff_take (P : List (Domino α)) :
-    (topHom P).IsPeriodic ↔
+    IsPeriodic (topHom P) ↔
       ∃ m < (tops P).length + 1, ∀ d ∈ P, d.top ∈ ({(tops P).take m} : Language α)∗ := by
   rw [isPeriodic_topHom_iff_forall_mem]
   constructor
@@ -846,7 +846,7 @@ private abbrev PeriodicSolvableCheck [DecidableEq α] (P : List (Domino α)) : P
       ((tops P).take m ≠ [] ∧ PeriodicWalkCheck P ((tops P).take m)))
 
 private theorem periodic_and_solvable_iff_check [DecidableEq α] (P : List (Domino α)) :
-    ((topHom P).IsPeriodic ∧ Solvable P) ↔ PeriodicSolvableCheck P := by
+    (IsPeriodic (topHom P) ∧ Solvable P) ↔ PeriodicSolvableCheck P := by
   constructor
   · rintro ⟨hper, hsol⟩
     obtain ⟨m, hm, hP⟩ := (isPeriodic_topHom_iff_take P).mp hper
@@ -859,7 +859,7 @@ private theorem periodic_and_solvable_iff_check [DecidableEq α] (P : List (Domi
       (solvable_iff_periodic_of_mem hP).mpr hchk⟩
 
 private theorem isPeriodic_topHom_dominoesOfHoms {n : ℕ} (h g : Language.Hom (Fin n) α)
-    (hper : h.IsPeriodic) : (topHom (dominoesOfHoms h g)).IsPeriodic := by
+    (hper : IsPeriodic h) : IsPeriodic (topHom (dominoesOfHoms h g)) := by
   rw [isPeriodic_topHom_iff_forall_mem]
   obtain ⟨u, hu⟩ := hper
   refine ⟨u, fun d hd => ?_⟩
@@ -869,7 +869,7 @@ private theorem isPeriodic_topHom_dominoesOfHoms {n : ℕ} (h g : Language.Hom (
 /-- **Decidability of PCP for periodic instances (computable `Decidable` instance)**
 [HarjuKarhumaki1997, Theorem 3.1, p. 448]. -/
 def decidableSolvableOfIsPeriodic [DecidableEq α] (P : List (Domino α))
-    (hper : (topHom P).IsPeriodic) : Decidable (Solvable P) :=
+    (hper : IsPeriodic (topHom P)) : Decidable (Solvable P) :=
   decidable_of_iff' _
     ⟨fun h => (periodic_and_solvable_iff_check P).mp ⟨hper, h⟩,
      fun h => ((periodic_and_solvable_iff_check P).mpr h).2⟩
@@ -877,7 +877,7 @@ def decidableSolvableOfIsPeriodic [DecidableEq α] (P : List (Domino α))
 /-- **Decidability of equality-set nonemptiness for periodic morphisms**
 [HarjuKarhumaki1997, Theorem 3.1, p. 448]. -/
 def decidableEqualitySetNonemptyOfIsPeriodic [DecidableEq α] {n : ℕ}
-    (h g : Language.Hom (Fin n) α) (hper : h.IsPeriodic) :
+    (h g : Language.Hom (Fin n) α) (hper : IsPeriodic h) :
     Decidable (Cslib.Language.equalitySet h g).Nonempty :=
   @decidable_of_iff _ _ (solvable_dominoesOfHoms_iff h g)
     (decidableSolvableOfIsPeriodic (dominoesOfHoms h g) (isPeriodic_topHom_dominoesOfHoms h g hper))
@@ -1064,7 +1064,7 @@ private theorem computablePred_allTopsInPeriod [Primcodable α] :
 
 /-- Periodicity of `topHom P` is a computable predicate on PCP instances. -/
 theorem computablePred_isPeriodic_topHom [Primcodable α] :
-    ComputablePred fun P : List (Domino α) => (topHom P).IsPeriodic := by
+    ComputablePred fun P : List (Domino α) => IsPeriodic (topHom P) := by
   have hbound : Computable fun P : List (Domino α) => (tops P).length + 1 :=
     Computable.succ.comp (Computable.list_length.comp primrec_tops.to_comp)
   refine (Cslib.ForMathlib.ComputablePred.exists_lt
@@ -1078,7 +1078,7 @@ theorem computablePred_isPeriodic_topHom [Primcodable α] :
 /-- **Theorem 3.1**: PCP is decidable for instances `(h, g)` where `h` is periodic
 [HarjuKarhumaki1997, Theorem 3.1, p. 448]. -/
 theorem computablePred_periodic_solvable [Primcodable α] :
-    ComputablePred fun P : List (Domino α) => (topHom P).IsPeriodic ∧ Solvable P := by
+    ComputablePred fun P : List (Domino α) => IsPeriodic (topHom P) ∧ Solvable P := by
   classical
   have hu : Computable fun pm : List (Domino α) × ℕ => (tops pm.1).take pm.2 :=
     Primrec.list_take.to_comp.comp Computable.snd (primrec_tops.to_comp.comp Computable.fst)
@@ -1118,11 +1118,11 @@ theorem computablePred_periodic_solvable [Primcodable α] :
 p. 448]. -/
 theorem exists_computable_decider_periodic_solvable [Primcodable α] :
     ∃ dec : List (Domino α) → Bool,
-      Computable dec ∧ ∀ P, (topHom P).IsPeriodic → (dec P = true ↔ Solvable P) := by
+      Computable dec ∧ ∀ P, IsPeriodic (topHom P) → (dec P = true ↔ Solvable P) := by
   obtain ⟨dec, hdec, hspec⟩ :=
     ComputablePred.computable_iff.mp (computablePred_periodic_solvable (α := α))
   refine ⟨dec, hdec, fun P hper => ?_⟩
-  have hP : ((topHom P).IsPeriodic ∧ Solvable P) = (dec P = true) := congrFun hspec P
+  have hP : (IsPeriodic (topHom P) ∧ Solvable P) = (dec P = true) := congrFun hspec P
   rw [← hP]
   exact ⟨fun h => h.2, fun h => ⟨hper, h⟩⟩
 
@@ -1336,7 +1336,7 @@ with match `[0, 1]` giving `[false, true, false, true]`. -/
 private example :
     let P : List (Domino Bool) :=
       [⟨[false, true], [false]⟩, ⟨[false, true], [true, false, true]⟩]
-    (topHom P).IsPeriodic ∧ Solvable P := by
+    IsPeriodic (topHom P) ∧ Solvable P := by
   refine ⟨?_, [⟨[false, true], [false]⟩, ⟨[false, true], [true, false, true]⟩],
     by decide, by decide, rfl⟩
   rw [isPeriodic_topHom_iff_forall_mem]

@@ -73,6 +73,7 @@ At `p = 1/2`, `G(n, p)` is the uniform random graph `Cslib.Logic.FO.graph.random
 public section
 
 open FirstOrder Language Structure MeasureTheory ProbabilityTheory unitInterval Filter
+open Cslib.ForMathlib.SimpleGraph (radoGraph)
 open scoped SimpleGraph
 
 namespace Cslib.Logic.FO.graph
@@ -159,7 +160,7 @@ in the Rado graph. -/
 theorem tendsto_binomialRandom_real_one_iff_radoGraph {p : I} (hp0 : 0 < (p : ℝ))
     (hp1 : (p : ℝ) < 1) (φ : Language.graph.Sentence) :
     Tendsto (fun n => G(Fin n, p).real {G | Satisfies G φ}) atTop (nhds 1) ↔
-      Satisfies SimpleGraph.radoGraph φ :=
+      Satisfies radoGraph φ :=
   (tendsto_binomialRandom_real_one_iff hp0 hp1 φ).trans (models_iff_satisfies_radoGraph φ)
 
 /-- For constant `0 < p < 1`, a sentence holds in `G(n, p)` with probability tending to `0`
@@ -167,7 +168,7 @@ exactly when it fails in the Rado graph. -/
 theorem tendsto_binomialRandom_real_zero_iff_radoGraph {p : I} (hp0 : 0 < (p : ℝ))
     (hp1 : (p : ℝ) < 1) (φ : Language.graph.Sentence) :
     Tendsto (fun n => G(Fin n, p).real {G | Satisfies G φ}) atTop (nhds 0) ↔
-      ¬Satisfies SimpleGraph.radoGraph φ :=
+      ¬Satisfies radoGraph φ :=
   (tendsto_binomialRandom_real_zero_iff hp0 hp1 φ).trans <|
     (models_iff_satisfies_radoGraph φ.not).trans (satisfies_not _ φ)
 

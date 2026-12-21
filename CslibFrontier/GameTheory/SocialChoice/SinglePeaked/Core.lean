@@ -67,6 +67,8 @@ public section
 
 namespace Cslib.GameTheory.SocialChoice.SinglePeaked
 
+open Cslib.ForMathlib.Function (update_induction)
+
 /-- A complete preorder (`WeakRanking α`) on an alternative space `α` with a unique
 most-preferred point `peak`. -/
 structure PeakedRanking (α : Type*) where
@@ -251,7 +253,7 @@ theorem IsStrategyProof.eq_of_update_comparisons [Finite ι] (hf : f.IsStrategyP
     (h : ∀ i, P i ≠ Q i → ∀ y, (P i).AtLeast x y → (Q i).AtLeast y x → y = x) :
     f Q = x := by
   classical
-  refine Function.update_induction (P := fun R => f R = x) hx ?_
+  refine update_induction (P := fun R => f R = x) hx ?_
   intro R _ hR i hRi hne
   exact h i (hRi ▸ hne) _
     (hR ▸ hRi ▸ hf.atLeast_update R i (Q i)) (hR ▸ hf.atLeast_update_rev R i (Q i))
@@ -322,7 +324,7 @@ theorem IsStrategyProof.mem_optionSet_of_split [Finite ι] [DecidableEq ι]
   let Q_L : PeakedProfile ι D := fun j => if j = i ∨ (P j).peak ∈ C_L then R_L else P j
   let Q_R : PeakedProfile ι D :=
     fun j => if j = i then R_R else if (P j).peak ∈ C_L then R'_R else P j
-  have hfQL_CL : f Q_L ∈ C_L := Function.update_induction (x := P_L) (y := Q_L)
+  have hfQL_CL : f Q_L ∈ C_L := update_induction (x := P_L) (y := Q_L)
     (P := fun R => f R ∈ C_L) hfPL fun R _ hR j hjP hjne => by
     have hj_cond : j = i ∨ (P j).peak ∈ C_L := by_contra fun hnot => hjne <| by
       rw [hjP]
@@ -363,7 +365,7 @@ theorem isPeaksOnly_of_update_eq [Finite ι]
   classical
   intro P Q hpeaks
   symm
-  refine Function.update_induction (x := P) (y := Q) (P := fun R => f R = f P) rfl
+  refine update_induction (x := P) (y := Q) (P := fun R => f R = f P) rfl
     fun R _ hR i hRi _ => ?_
   exact (h R i (Q i) ((hpeaks i).symm.trans (congrArg (fun S => S.peak) hRi.symm))).trans hR
 

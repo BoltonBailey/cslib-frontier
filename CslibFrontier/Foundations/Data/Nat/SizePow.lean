@@ -22,12 +22,12 @@ For every fixed degree `K`, `(n.size + 1) ^ K = O(n + 1)`. This follows directly
 
 ## Main results
 
-* `Nat.size_pow_le_const_mul`: `∃ C, ∀ n, (n.size + 1) ^ K ≤ C * (n + 1)`.
+* `Cslib.ForMathlib.Nat.size_pow_le_const_mul`: `∃ C, ∀ n, (n.size + 1) ^ K ≤ C * (n + 1)`.
 -/
 
 public section
 
-namespace Nat
+namespace Cslib.ForMathlib.Nat
 
 /-- For every degree `K`, `(n.size + 1) ^ K = O(n + 1)`. -/
 theorem size_pow_le_const_mul (K : ℕ) :
@@ -39,4 +39,4 @@ theorem size_pow_le_const_mul (K : ℕ) :
   calc C * 2 ^ n.size ≤ C * (2 * (n + 1)) := Nat.mul_le_mul_left C hsz
     _ = 2 * C * (n + 1) := by ring
 
-end Nat
+end Cslib.ForMathlib.Nat

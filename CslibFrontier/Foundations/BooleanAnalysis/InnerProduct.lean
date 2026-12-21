@@ -46,6 +46,7 @@ public section
 namespace Cslib.BitString
 
 open Finset
+open Cslib.ForMathlib.Fintype (prod_expect)
 open scoped BigOperators
 
 private theorem expect_append {a b : ℕ} (f : BitString (a + b) → ℝ) :
@@ -58,8 +59,8 @@ private theorem expect_prod_bools {ι : Type*} [Fintype ι] [DecidableEq ι]
     (f : ι → Bool → Bool → ℝ) :
     (𝔼 x : ι → Bool, 𝔼 y : ι → Bool, ∏ i, f i (x i) (y i)) =
       ∏ i, 𝔼 a, 𝔼 b, f i a b := by
-  simp_rw [← Fintype.prod_expect]
-  exact (Fintype.prod_expect (fun i a => 𝔼 b, f i a b)).symm
+  simp_rw [← prod_expect]
+  exact (prod_expect (fun i a => 𝔼 b, f i a b)).symm
 
 private theorem expect_dotProduct_affineSigns {ι : Type*} [Fintype ι] [DecidableEq ι]
     (a b : ι → Bool) :

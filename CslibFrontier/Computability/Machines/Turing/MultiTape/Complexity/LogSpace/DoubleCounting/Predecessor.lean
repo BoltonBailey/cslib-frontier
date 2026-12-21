@@ -51,6 +51,7 @@ It does not certify the supplied callbacks' physical time or space without their
 public section
 namespace Turing.DoubleCounting.Predecessor
 open Cslib.DoubleCounting MultiTapeTM ComputableInSpaceWithOutput
+open Cslib.ForMathlib.Fin (foldlMFrom foldlMFrom_zero foldlMFrom_of_le foldlMFrom_step)
 
 /-- Immutable context retained by the predecessor caller. -/
 structure Context where
@@ -172,7 +173,7 @@ theorem advance_context (q : State) (reply : Option Bool) :
 phase the edge has already passed. Rejected states return the supplied failure computation. -/
 def remaining {m : Type → Type} [Monad m] {n : ℕ} (edge : Fin n → Fin n → m Bool)
     (member : Fin n → m Bool) (fail : m ℕ) (v : Fin n) (q : State) : m ℕ :=
-  let loop := Fin.foldlMFrom (fun c u => predecessorStep edge member v c u)
+  let loop := foldlMFrom (fun c u => predecessorStep edge member v c u)
   if q.rejected then fail else
   if q.memberPhase then
     if h : q.cursor < n then do
@@ -186,7 +187,7 @@ theorem remaining_initial {m : Type → Type} [Monad m] {n : ℕ}
     (edge : Fin n → Fin n → m Bool) (member : Fin n → m Bool) (fail : m ℕ)
     (v : Fin n) (ctx : Context) :
     remaining edge member fail v (initial ctx) = countPredecessors edge member v := by
-  simp only [remaining, initial, Bool.false_eq_true, ↓reduceIte, Fin.foldlMFrom_zero,
+  simp only [remaining, initial, Bool.false_eq_true, ↓reduceIte, foldlMFrom_zero,
     countPredecessors]
 
 /-- When the cursor has reached the end, the saved count is the result of the remaining fold. -/
@@ -194,7 +195,7 @@ theorem remaining_of_done {m : Type → Type} [Monad m] {n : ℕ}
     (edge : Fin n → Fin n → m Bool) (member : Fin n → m Bool) (fail : m ℕ)
     (v : Fin n) (q : State) (hr : q.rejected = false) (hi : n ≤ q.cursor) :
     remaining edge member fail v q = pure q.count := by
-  simp [remaining, hr, Nat.not_lt.mpr hi, Fin.foldlMFrom_of_le _ _ hi]
+  simp [remaining, hr, Nat.not_lt.mpr hi, foldlMFrom_of_le _ _ hi]
 
 /-- Split off the current callback, then resume the same typed fold from the advanced state. -/
 theorem remaining_bind {m : Type → Type} [Monad m] [LawfulMonad m] {n : ℕ}
@@ -205,7 +206,7 @@ theorem remaining_bind {m : Type → Type} [Monad m] [LawfulMonad m] {n : ℕ}
         remaining edge member fail v (advance q (some hit))) := by
   cases hp : q.memberPhase
   · conv_lhs => simp only [remaining, hr, hp, Bool.false_eq_true, ↓reduceIte]
-    rw [Fin.foldlMFrom_step _ _ hi]
+    rw [foldlMFrom_step _ _ hi]
     simp only [predecessorStep, Bool.false_eq_true, ↓reduceIte, bind_assoc]
     congr 1
     funext hit

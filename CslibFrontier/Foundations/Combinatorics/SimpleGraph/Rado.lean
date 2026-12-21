@@ -17,9 +17,9 @@ import Mathlib.Algebra.Order.BigOperators.Group.Finset
 /-!
 # The Rado graph
 
-`SimpleGraph.radoGraph` is the countable random graph, realized on `ℕ` by Ackermann's bit
-relation: distinct `i` and `j` are adjacent when bit `i` of `j` is set or bit `j` of `i` is set
-[Ackermann1937] [Rado1964] [Libkin2004, Section 12.3].
+`Cslib.ForMathlib.SimpleGraph.radoGraph` is the countable random graph, realized on `ℕ` by
+Ackermann's bit relation: distinct `i` and `j` are adjacent when bit `i` of `j` is set or bit `j`
+of `i` is set [Ackermann1937] [Rado1964] [Libkin2004, Section 12.3].
 
 It has the **extension property**: for disjoint finite sets `A` and `B` of vertices there is a
 vertex outside `A ∪ B` adjacent to every vertex of `A` and to no vertex of `B`. A witness is
@@ -31,12 +31,12 @@ are in `CslibFrontier.Logics.FirstOrder.ZeroOneLaw.Rado`.
 
 ## Main definitions
 
-* `SimpleGraph.radoGraph`: the Rado graph on `ℕ`.
+* `Cslib.ForMathlib.SimpleGraph.radoGraph`: the Rado graph on `ℕ`.
 
 ## Main results
 
-* `SimpleGraph.radoGraph_adj`: adjacency in terms of `Nat.testBit`.
-* `SimpleGraph.radoGraph_exists_adj`: the extension property.
+* `Cslib.ForMathlib.SimpleGraph.radoGraph_adj`: adjacency in terms of `Nat.testBit`.
+* `Cslib.ForMathlib.SimpleGraph.radoGraph_exists_adj`: the extension property.
 
 ## References
 
@@ -47,7 +47,9 @@ are in `CslibFrontier.Logics.FirstOrder.ZeroOneLaw.Rado`.
 
 public section
 
-namespace SimpleGraph
+open SimpleGraph
+
+namespace Cslib.ForMathlib.SimpleGraph
 
 /-- The **Rado graph** on `ℕ`: distinct `i` and `j` are adjacent when bit `i` of `j` is set or bit
 `j` of `i` is set (Ackermann's encoding of hereditarily finite sets) [Ackermann1937] [Rado1964]. -/
@@ -90,4 +92,4 @@ theorem radoGraph_exists_adj {A B : Finset ℕ} (hAB : Disjoint A B) :
   · exact absurd hMz (hM z (Finset.mem_union_left _ h)).not_gt
   · exact absurd hMz (hM z (Finset.mem_union_right _ h)).not_gt
 
-end SimpleGraph
+end Cslib.ForMathlib.SimpleGraph

@@ -41,6 +41,7 @@ namespace Cslib.Communication
 
 open scoped BigOperators Matrix Matrix.Norms.L2Operator
 open Cslib
+open Cslib.ForMathlib.Matrix (krivineConstant krivineConstant_pos)
 
 public section
 
@@ -393,31 +394,31 @@ theorem PublicCoin.Solves.two_mul_mul_marginComplexity_le {X Y : Type*} [Finite 
 /-- **Discrepancy–Margin Complexity Lower Bound** (following [LinialShraibman2009], combining
 [Krivine1979] and [AlonNaor2006]): for every Boolean function `f : X → Y → Bool` on finite
 `X, Y` and every distribution `ν : PMF (X × Y)`,
-`1 ≤ 4 * Matrix.krivineConstant * marginComplexity f * discrepancy ν f`. -/
+`1 ≤ 4 * krivineConstant * marginComplexity f * discrepancy ν f`. -/
 theorem one_le_four_mul_krivineConstant_mul_marginComplexity_mul_discrepancy
     {X Y : Type*} [Finite X] [Finite Y]
     (ν : PMF (X × Y)) (f : X → Y → Bool) :
-    1 ≤ 4 * Matrix.krivineConstant * marginComplexity f * discrepancy ν f := by
-  calc 1 ≤ marginComplexity f * (4 * Matrix.krivineConstant * discrepancy ν f) :=
+    1 ≤ 4 * krivineConstant * marginComplexity f * discrepancy ν f := by
+  calc 1 ≤ marginComplexity f * (4 * krivineConstant * discrepancy ν f) :=
         le_marginComplexity_mul f fun B F hF hm =>
           (margin_le_four_mul_krivineConstant_mul_discrepancy ν f F B 1 hF hm).trans_eq
             (by ring)
-    _ = 4 * Matrix.krivineConstant * marginComplexity f * discrepancy ν f := by ring
+    _ = 4 * krivineConstant * marginComplexity f * discrepancy ν f := by ring
 
 /-- Inverse form of Linial–Shraibman:
-`1 / (4 * Matrix.krivineConstant * discrepancy ν f) ≤ marginComplexity f`. -/
+`1 / (4 * krivineConstant * discrepancy ν f) ≤ marginComplexity f`. -/
 theorem inv_four_mul_krivineConstant_mul_discrepancy_le_marginComplexity
     {X Y : Type*} [Finite X] [Finite Y]
     (ν : PMF (X × Y)) (f : X → Y → Bool) :
-    1 / (4 * Matrix.krivineConstant * discrepancy ν f) ≤ marginComplexity f := by
-  have hK : 0 < Matrix.krivineConstant := Matrix.krivineConstant_pos
+    1 / (4 * krivineConstant * discrepancy ν f) ≤ marginComplexity f := by
+  have hK : 0 < krivineConstant := krivineConstant_pos
   have h1 := one_le_four_mul_krivineConstant_mul_marginComplexity_mul_discrepancy ν f
   have hdisc : 0 < discrepancy ν f := by
     rcases eq_or_lt_of_le (discrepancy_nonneg (ν := ν) (f := f)) with h0 | hpos
     · rw [← h0, mul_zero] at h1
       linarith
     · exact hpos
-  have hc_pos : 0 < 4 * Matrix.krivineConstant * discrepancy ν f := by positivity
+  have hc_pos : 0 < 4 * krivineConstant * discrepancy ν f := by positivity
   rw [div_le_iff₀ hc_pos]
   linarith
 

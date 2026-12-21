@@ -32,7 +32,7 @@ contraction algorithm of [OpenAI2026ETH], Theorem D.1, simulates quantum circuit
 (`Cslib.Quantum.GateCode.qubits`). Listing them gate by gate numbers the *occurrences*
 `0, …, N - 1` of qubits in gates (`Cslib.Quantum.PathNetwork.occurrences`); gate `i` owns the
 occurrences from `base gs i` on. The last occurrence of qubit `j` before position `p`
-(`List.lastOcc`) is where the value of `j` entering position `p` was written.
+(`Cslib.ForMathlib.List.lastOcc`) is where the value of `j` entering position `p` was written.
 
 **The network.** It has two *copies*, `c = 0` and `c = 1`, of the circuit. In copy `c`, occurrence
 `u` has the *segment* `c N + u`, with an *out* edge `2 (c N + u)` and a *link* edge
@@ -102,7 +102,7 @@ namespace Cslib.Quantum.PathNetwork
 
 open Cslib.Circuits.Frontier ExplicitTensorNetwork
 open GateCode (qubits)
-open List (lastOcc lastOcc_succ lastOcc_eq_some lastOcc_eq_none lastOcc_eq_some_of)
+open Cslib.ForMathlib.List (lastOcc lastOcc_succ lastOcc_eq_some lastOcc_eq_none lastOcc_eq_some_of)
 
 /-! ### Occurrences -/
 

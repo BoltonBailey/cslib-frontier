@@ -98,6 +98,8 @@ public section
 
 namespace Cslib.Distributed.VectorClock
 
+open Cslib.ForMathlib.Relation (reflTransGen_equiv_iff)
+
 universe u
 
 /-- A single local or communication step in an asynchronous message-passing execution over
@@ -747,7 +749,7 @@ theorem map_happensBeforeLe_iff {Q : Type*} {f : P → Q} (hf : Function.Injecti
       E.HappensBeforeLe e₁ e₂ := by
   let e : E.Event ≃ (E.map f).Event :=
     ⟨E.mapEvent f, E.unmapEvent f, fun _ => rfl, fun _ => rfl⟩
-  exact (Relation.reflTransGen_equiv_iff e (fun _ _ => (map_causalStep_iff hf).symm) e₁ e₂).symm
+  exact (reflTransGen_equiv_iff e (fun _ _ => (map_causalStep_iff hf).symm) e₁ e₂).symm
 
 end Execution
 

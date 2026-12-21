@@ -49,6 +49,7 @@ namespace Cslib.Circuits.Arithmetic.Separation.Poincare
 open Finset Filter Matrix Cslib.PartyTensor Cslib.Circuits.Arithmetic.Separation.Flag
 open Cslib.Circuits.Arithmetic.Separation.TwoCases
 open Cslib.SLTower (U x lo hi)
+open Cslib.ForMathlib.Finset (exists_disjoint_card_eq)
 
 /-! ### Lengths from maps into price spaces -/
 

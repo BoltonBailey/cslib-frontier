@@ -46,6 +46,7 @@ public section
 namespace Cslib.Circuits.Arithmetic.Separation.Interpreter
 
 open Cslib.Circuits.Arithmetic.Separation.Interpreter.Tree LaurentPolynomial
+open Cslib.ForMathlib.LaurentPolynomial
 
 variable {A : Type} [CommRing A] {θ : List Bool → A}
 

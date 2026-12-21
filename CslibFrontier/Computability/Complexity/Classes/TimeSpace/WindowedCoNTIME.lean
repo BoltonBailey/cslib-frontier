@@ -99,6 +99,7 @@ namespace Cslib.Complexity
 open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.Universal
 open _root_.Turing.MultiTapeTM.Universal.Windowed
 open _root_.Turing.MultiTapeTM.ComputableInOWithOutput (bitsEq linPair linAppend)
+open Cslib.ForMathlib.Nat (size_pow_le_const_mul)
 
 /-! ### Part 1: Elementary arithmetic, power-of-two clocks, and linear existential merging -/
 
@@ -650,8 +651,8 @@ private lemma windowedVirtualInput_chain_bounds {A : Set (List Bool)} {E F D bN 
   let K_cfg := 40 * Dd ^ 2 + 200 * Dd + 100
   let K_sz := 2 * (W.c0 + 1) + W.eLen + 5
   have hmD_pos : 0 < mD * D := Nat.mul_pos hmD hD
-  obtain ⟨C_sz1, hC_sz1⟩ := Nat.size_pow_le_const_mul (mD * D)
-  obtain ⟨C_plog, hC_plog⟩ := Nat.size_pow_le_const_mul ((W.dLog + 2) * (mD * D * bD))
+  obtain ⟨C_sz1, hC_sz1⟩ := size_pow_le_const_mul (mD * D)
+  obtain ⟨C_plog, hC_plog⟩ := size_pow_le_const_mul ((W.dLog + 2) * (mD * D * bD))
   let C_mS := (2 ^ mD) ^ D * (W.c0 ^ mD + K_sz ^ (mD * D) * C_sz1) * 2 ^ (mD * D)
   let C_Bpow := 2 ^ (mD * D) * (W.c0 ^ mD + 2 ^ (mD * D))
   let C_Bf := C_Bpow ^ bD * C_plog

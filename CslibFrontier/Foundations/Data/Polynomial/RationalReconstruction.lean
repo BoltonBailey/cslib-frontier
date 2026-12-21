@@ -19,33 +19,37 @@ import Mathlib.Tactic.Ring
 /-!
 # Rational-function and Cauchy reconstruction over fields and finite fields
 
-Implements extended-Euclidean rational-function reconstruction (`Polynomial.PolyRat.reconstruct`)
-over `F[X] / (M)` for an arbitrary field `F` (including finite fields such as `ZMod p`), together
-with degree-based height and denominator bounds, modular uniqueness, completeness under
-`N + D < M.natDegree`, and Cauchy rational-function interpolation (`Polynomial.PolyRat.cauchy`)
-from evaluation points via `Lagrange.interpolate`.
+Implements extended-Euclidean rational-function reconstruction
+(`Cslib.ForMathlib.Polynomial.PolyRat.reconstruct`) over `F[X] / (M)` for an arbitrary field `F`
+(including finite fields such as `ZMod p`), together with degree-based height and denominator
+bounds, modular uniqueness, completeness under `N + D < M.natDegree`, and Cauchy rational-function
+interpolation (`Cslib.ForMathlib.Polynomial.PolyRat.cauchy`) from evaluation points via
+`Lagrange.interpolate`.
 
 ## Main definitions
 
-* `Polynomial.PolyRat`: documented fraction pair `{ num, den : F[X] }`.
-* `Polynomial.PolyRat.height`: degree height `max num.natDegree den.natDegree`.
-* `Polynomial.PolyRat.reconstruct`: extended-Euclidean rational-function reconstruction modulo
-  `M : F[X]` with numerator degree bound `N` and denominator degree bound `D`.
-* `Polynomial.PolyRat.cauchy`: Cauchy rational-function interpolation from evaluations on a finset
-  `s : Finset F`.
+* `Cslib.ForMathlib.Polynomial.PolyRat`: documented fraction pair `{ num, den : F[X] }`.
+* `Cslib.ForMathlib.Polynomial.PolyRat.height`: degree height `max num.natDegree den.natDegree`.
+* `Cslib.ForMathlib.Polynomial.PolyRat.reconstruct`: extended-Euclidean rational-function
+  reconstruction modulo `M : F[X]` with numerator degree bound `N` and denominator degree bound `D`.
+* `Cslib.ForMathlib.Polynomial.PolyRat.cauchy`: Cauchy rational-function interpolation from
+  evaluations on a finset `s : Finset F`.
 
 ## Main results
 
-* `Polynomial.PolyRat.mul_eq_mul_of_dvd_sub_of_degree_lt`,
-  `Polynomial.PolyRat.eq_of_isCoprime_of_monic`, `Polynomial.PolyRat.eq_of_dvd_sub_of_bounds`,
-  `Polynomial.PolyRat.eq_of_dvd_sub_of_height_lt`: modular uniqueness under degree and height
-  bounds.
-* `Polynomial.PolyRat.reconstruct_eq_some`: soundness (monicity, degree/denominator bounds,
-  coprimality, and modular congruence).
-* `Polynomial.PolyRat.reconstruct_of_eq`: recovery of a reduced pair in the given residue class
-  and degree bounds when its denominator is monic and coprime to `M` and `N + D < M.natDegree`.
-* `Polynomial.PolyRat.cauchy_eq_some`, `Polynomial.PolyRat.cauchy_of_eq`: soundness and recovery
-  for Cauchy rational-function interpolation at evaluations on `s : Finset F`.
+* `Cslib.ForMathlib.Polynomial.PolyRat.mul_eq_mul_of_dvd_sub_of_degree_lt`,
+  `Cslib.ForMathlib.Polynomial.PolyRat.eq_of_isCoprime_of_monic`,
+  `Cslib.ForMathlib.Polynomial.PolyRat.eq_of_dvd_sub_of_bounds`,
+  `Cslib.ForMathlib.Polynomial.PolyRat.eq_of_dvd_sub_of_height_lt`: modular uniqueness under
+  degree and height bounds.
+* `Cslib.ForMathlib.Polynomial.PolyRat.reconstruct_eq_some`: soundness (monicity,
+  degree/denominator bounds, coprimality, and modular congruence).
+* `Cslib.ForMathlib.Polynomial.PolyRat.reconstruct_of_eq`: recovery of a reduced pair in the given
+  residue class and degree bounds when its denominator is monic and coprime to `M` and
+  `N + D < M.natDegree`.
+* `Cslib.ForMathlib.Polynomial.PolyRat.cauchy_eq_some`,
+  `Cslib.ForMathlib.Polynomial.PolyRat.cauchy_of_eq`: soundness and recovery for Cauchy
+  rational-function interpolation at evaluations on `s : Finset F`.
 
 ## References
 
@@ -55,7 +59,9 @@ from evaluation points via `Lagrange.interpolate`.
 
 public section
 
-namespace Polynomial
+open Polynomial
+
+namespace Cslib.ForMathlib.Polynomial
 
 open Finset
 
@@ -414,4 +420,4 @@ end
 
 end PolyRat
 
-end Polynomial
+end Cslib.ForMathlib.Polynomial

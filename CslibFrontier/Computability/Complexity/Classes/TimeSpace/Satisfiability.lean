@@ -87,13 +87,14 @@ namespace Cslib.Complexity
 
 open Turing Turing.MultiTapeTM Turing.MultiTapeTM.Universal Cslib.Logic.PL
   CookLevin.Quasilinear
+open Cslib.ForMathlib.Nat (size_pow_le_const_mul)
 
 /-! ### Polylogarithmic factors -/
 
 /-- A power of `(n + 1) ^ e` times a polylogarithm loses at most one in the exponent. -/
 private theorem exists_polylog_pow_le (e d j : ℕ) :
     ∃ C, ∀ n : ℕ, ((n + 1) ^ e * (n.size + 1) ^ d) ^ j ≤ C * (n + 1) ^ (e * j + 1) := by
-  obtain ⟨C, hC⟩ := Nat.size_pow_le_const_mul (d * j)
+  obtain ⟨C, hC⟩ := size_pow_le_const_mul (d * j)
   refine ⟨C, fun n => ?_⟩
   rw [mul_pow, ← pow_mul, ← pow_mul, pow_succ]
   exact (Nat.mul_le_mul_left _ (hC n)).trans_eq (by ring)
@@ -391,8 +392,8 @@ private theorem exists_symbolCost_le {dL eL : ℕ} (d₀ dS Cj : ℕ) {clauseBit
     ∃ G, ∀ (x : List Bool) (j : ℕ), j.size ≤ Cj * (x.length.size + 1) →
       symbolCost clauseBits pos κ B dL d₀ dS (x, j) ≤ G * (x.length + 1) ^ (d₀ + 1) := by
   obtain ⟨A, hA⟩ := exists_length_locate_le Cj hL
-  obtain ⟨P, hP⟩ := Nat.size_pow_le_const_mul dL
-  obtain ⟨Q, hQ⟩ := Nat.size_pow_le_const_mul (dL * dS)
+  obtain ⟨P, hP⟩ := size_pow_le_const_mul dL
+  obtain ⟨Q, hQ⟩ := size_pow_le_const_mul (dL * dS)
   refine ⟨(Cj + 4) + (Cj + 4) ^ dL * P + (A * P + 4) ^ d₀ + (3 * A + 4) ^ dS * Q,
     fun x j hjσ => ?_⟩
   set n := x.length with hn

@@ -55,7 +55,7 @@ enc_structure encBoundedSTCON : BoundedSTCONInstance where
 
 namespace BoundedSTCONInstance
 
-open Cslib.ForMathlib.Relation (LayeredVertex)
+open Cslib.ForMathlib.Relation (LayeredVertex reflTransGen_equiv_iff)
 
 variable (I : BoundedSTCONInstance)
 
@@ -112,7 +112,7 @@ theorem layered_mem_iff : I.layered ∈ STCON ↔ I ∈ BoundedSTCON := by
     change b.val.layer = a.val.layer + 1 at h
     have hnext : a.val.layer + 1 ≤ I.cap := h ▸ b.property
     exact ⟨h, Nat.lt_of_succ_le hnext, hr⟩
-  refine (Relation.reflTransGen_equiv_iff e hedge
+  refine (reflTransGen_equiv_iff e hedge
     ⟨⟨0, I.graph.s⟩, Nat.zero_le _⟩ ⟨⟨I.cap, I.graph.t⟩, le_rfl⟩).symm.trans ?_
   exact (LayeredVertex.bounded_reachable_iff_relatesWithinSteps I.graph.s I.graph.t).trans
     I.capped_iff

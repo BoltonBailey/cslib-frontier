@@ -12,13 +12,13 @@ public import CslibFrontier.Init
 /-!
 # Resuming a monadic fold over finite indices
 
-`Fin.foldlMFrom` runs the suffix of a finite-index fold from a natural-number cursor.
-Its equations specify initialization, one live step, and completion.
+`Cslib.ForMathlib.Fin.foldlMFrom` runs the suffix of a finite-index fold from a natural-number
+cursor. Its equations specify initialization, one live step, and completion.
 -/
 
 public section
 
-namespace Fin
+namespace Cslib.ForMathlib.Fin
 
 universe u v
 
@@ -47,4 +47,4 @@ theorem foldlMFrom_step {m : Type u → Type v} [Monad m] {α : Type u} {n : ℕ
   refine funext₂ fun x u => congrArg (f x) (Fin.ext ?_)
   simp only [Fin.val_cast, Fin.val_succ]; omega
 
-end Fin
+end Cslib.ForMathlib.Fin

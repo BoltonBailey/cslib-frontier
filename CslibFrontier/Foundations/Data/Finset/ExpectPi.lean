@@ -16,22 +16,22 @@ import Mathlib.Data.Fintype.BigOperators
 # Products of uniform averages
 
 A product of uniform averages is the uniform average of the products over the whole (dependent)
-function space (`Fintype.prod_expect`), the counterpart for `𝔼` of `Fintype.prod_sum`: the
-coordinates of a uniformly random function `∀ j, α j` are independent and uniform. Its special
-case for a function of a single coordinate is `Finset.expect_pi_eval`
+function space (`Cslib.ForMathlib.Fintype.prod_expect`), the counterpart for `𝔼` of
+`Fintype.prod_sum`: the coordinates of a uniformly random function `∀ j, α j` are independent and
+uniform. Its special case for a function of a single coordinate is `Finset.expect_pi_eval`
 (`CslibFrontier.Foundations.Probability.CoordinateExpectation`).
 
 ## Main results
 
-- `Fintype.prod_expect`: `∏ j, 𝔼 a, g j a = 𝔼 y : ∀ j, α j, ∏ j, g j (y j)`.
+- `Cslib.ForMathlib.Fintype.prod_expect`: `∏ j, 𝔼 a, g j a = 𝔼 y : ∀ j, α j, ∏ j, g j (y j)`.
 -/
 
 public section
 
-open Finset
+open Finset Fintype
 open scoped BigOperators
 
-namespace Fintype
+namespace Cslib.ForMathlib.Fintype
 
 /-- **Independence of the coordinates of a uniform function**: a product of uniform averages is
 the uniform average of the products over the dependent function space, the counterpart for `𝔼` of
@@ -43,4 +43,4 @@ theorem prod_expect {κ 𝕜 : Type*} {α : κ → Type*} [Fintype κ] [Decidabl
   rw [Finset.prod_div_distrib, ← Fintype.prod_sum g]
   simp
 
-end Fintype
+end Cslib.ForMathlib.Fintype

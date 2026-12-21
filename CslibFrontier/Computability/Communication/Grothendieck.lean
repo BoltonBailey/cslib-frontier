@@ -25,8 +25,8 @@ Develops the factorization norm `γ₂` (`HasFactorNorm`, `gamma2Norm`) and marg
    `Protocol.hasFactorNorm_sqrt_leafCount` (`γ₂(signMatrix ℝ p.run) ≤ √(p.leafCount)`) and
    `PublicCoin.Solves.two_mul_mul_marginComplexity_le` (`2 * γ * mc(f) ≤ √(2 ^ c)`).
 3. Grothendieck–discrepancy inequality following [LinialShraibman2009] via
-   `Matrix.abs_sum_inner_le_four_mul_krivineConstant_cutNorm` (combining [Krivine1979]'s
-   constant with [AlonNaor2006]'s factor-4 cut-norm bound) and
+   `Cslib.ForMathlib.Matrix.abs_sum_inner_le_four_mul_krivineConstant_cutNorm` (combining
+   [Krivine1979]'s constant with [AlonNaor2006]'s factor-4 cut-norm bound) and
    `cutNorm_weighted_signMatrix_eq_discrepancy`.
 4. Division-free bilinear and `L2Operator` (`‖M‖`) spectral lower bounds for `HasFactorNorm`,
    `gamma2Norm`, `marginComplexity`, and `ε`-approximations (valid uniformly at `0`, `Empty`,

@@ -18,7 +18,7 @@ universality and self-complementarity theorems applied to concrete graphs.
 namespace CslibFrontierTests.Rado
 
 open FirstOrder Language Structure Cslib.Logic Cslib.Logic.FO Cslib.Logic.FO.graph
-open SimpleGraph (radoGraph radoGraph_adj)
+open Cslib.ForMathlib.SimpleGraph (radoGraph radoGraph_adj radoGraph_exists_adj)
 
 /-! ### Concrete adjacencies -/
 
@@ -88,7 +88,7 @@ of the extension property. -/
 example : Nonempty (radoGraphᶜ ≃g radoGraph) := by
   refine nonempty_iso_radoGraph _ ((satisfies_extensionAxiom_iff_exists_adj _).2 ?_)
   intro A B hAB
-  obtain ⟨z, hzA, hzB, hA, hB⟩ := SimpleGraph.radoGraph_exists_adj hAB.symm
+  obtain ⟨z, hzA, hzB, hA, hB⟩ := radoGraph_exists_adj hAB.symm
   refine ⟨z, hzB, hzA, fun a ha => ?_, fun b hb h => ?_⟩
   · exact (SimpleGraph.compl_adj _ _ _).2 ⟨fun h => hzB (h ▸ ha), hB a ha⟩
   · exact ((SimpleGraph.compl_adj _ _ _).1 h).2 (hA b hb)

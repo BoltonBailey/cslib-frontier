@@ -72,6 +72,7 @@ public section
 namespace Cslib.BitString
 
 open Finset Logic.PL Polynomial Polynomial.Chebyshev
+open Cslib.ForMathlib.Polynomial.Chebyshev (one_add_sq_mul_le_eval_T)
 open scoped BigOperators
 
 variable {ι : Type*}

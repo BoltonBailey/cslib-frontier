@@ -109,7 +109,7 @@ theorem exists_advice_weightedCuts [IsAlgClosed k] [Fintype (DegreeIndex m n)]
   have := Algebra.FiniteType.isNoetherianRing k R
   have := (Module.finite_iff_krullDimLE_zero k _).mp
     (Cslib.ForMathlib.Ideal.finite_quotient_of_finite_geometric_fiber f hzero)
-  have := Algebra.krullDimLE_of_trdeg_le hdim
+  have := Cslib.ForMathlib.Algebra.krullDimLE_of_trdeg_le hdim
   obtain ⟨a, ha⟩ := exists_zero_dimensional_weightedCuts (k := E) f
     cutExponent_injective cutExponent_le (hsize ℓ hℓ w)
   exact ⟨ℓ, hℓ, w, a, ξ, ho, hw, (Module.finite_iff_krullDimLE_zero k _).mpr ha⟩

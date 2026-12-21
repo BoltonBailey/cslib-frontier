@@ -32,6 +32,7 @@ public section
 namespace Cslib.Reachability.Hoza
 
 open Code.JustesenFamily DoubleCounting LayeredDigraph.Subdivision
+open Cslib.ForMathlib.Relation (reflTransGen_equiv_iff)
 
 variable {w h bound N : ℕ}
 
@@ -105,7 +106,7 @@ theorem runGeneratedSeedSearch_correct {m : Type → Type} [AlternativeMonad m] 
   obtain ⟨result, hrun, hgood, hleast, hreach⟩ :=
     runSeedSearch_correct (originalRootIDs index) hc ⟨seed, (hpass seed).mpr hseed⟩
   let seed := (BitString.equivFin _).symm result.seed
-  have hindex := Relation.reflTransGen_equiv_iff index
+  have hindex := reflTransGen_equiv_iff index
     (r := (graph G (generatedWeight seed) bound).Adj)
     (s := generatedSubdivisionAdj G index seed)
     (fun a b => by simp [generatedSubdivisionAdj]) (root bound source) (root bound target)

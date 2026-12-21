@@ -29,6 +29,7 @@ public section
 namespace Turing.DoubleCounting.SourceRound
 
 open Cslib.DoubleCounting MultiTapeTM ComputableInSpaceWithOutput
+open Cslib.ForMathlib.Fin (foldlMFrom foldlMFrom_zero foldlMFrom_of_le foldlMFrom_step)
 open NondeterministicQueryMachine (encReadChoice HaltsFrom.mono haltsFrom_call)
 
 /-- Immutable arguments for a round of membership and adjacency calls. -/
@@ -442,7 +443,7 @@ private theorem advance_predecessorBounded {q : State} (hlive : halted q = false
 private def remaining {m : Type → Type} [Monad m] {n : ℕ}
     (edge : Fin n → Fin n → m Bool) (member : Fin n → m Bool)
     (failCount : m ℕ) (failRound : m RoundUpdate) (q : State) : m RoundUpdate :=
-  let loop := Fin.foldlMFrom (scanVertex edge member q.context.radius)
+  let loop := foldlMFrom (scanVertex edge member q.context.radius)
   if q.rejected then failRound else
     match q.predecessor with
     | none => loop q.update q.cursor
@@ -457,14 +458,14 @@ private theorem remaining_initial {m : Type → Type} [Monad m] (ctx : Context)
     (failCount : m ℕ) (failRound : m RoundUpdate) :
     remaining edge (member ctx.radius ctx.expected) failCount failRound (initial ctx) =
       scanNextRound edge member ctx.radius ctx.expected := by
-  simp only [remaining, initial, Bool.false_eq_true, ↓reduceIte, Fin.foldlMFrom_zero, scanNextRound]
+  simp only [remaining, initial, Bool.false_eq_true, ↓reduceIte, foldlMFrom_zero, scanNextRound]
 
 private theorem remaining_of_done {m : Type → Type} [Monad m] {n : ℕ}
     (edge : Fin n → Fin n → m Bool) (member : Fin n → m Bool)
     (failCount : m ℕ) (failRound : m RoundUpdate) (q : State)
     (hr : q.rejected = false) (hi : n ≤ q.cursor) :
     remaining edge member failCount failRound q = pure q.update := by
-  cases hp : q.predecessor <;> simp [remaining, hr, hi.not_gt, hp, Fin.foldlMFrom_of_le _ _ hi]
+  cases hp : q.predecessor <;> simp [remaining, hr, hi.not_gt, hp, foldlMFrom_of_le _ _ hi]
 
 private theorem remaining_bind {m : Type → Type} [Monad m] [LawfulMonad m] {n : ℕ}
     (read : Request → m Bool) (failCount : m ℕ) (failRound : m RoundUpdate)
@@ -481,7 +482,7 @@ private theorem remaining_bind {m : Type → Type} [Monad m] [LawfulMonad m] {n 
   cases hpre : q.predecessor with
   | none =>
     simp only [remaining, hr, hpre, Bool.false_eq_true, ↓reduceIte, request,
-      Fin.foldlMFrom_step _ _ hi, scanVertex, bind_assoc]
+      foldlMFrom_step _ _ hi, scanVertex, bind_assoc]
     exact congrArg (member ⟨q.cursor, hi⟩ >>= ·) (funext fun hit => by
       cases hit <;> simp [advance, hpre, Predecessor.remaining_initial, member, hi, hr])
   | some p =>

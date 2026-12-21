@@ -71,6 +71,7 @@ public section
 
 open FirstOrder Language Turing Cslib.Turing Cslib.Logic Cslib.Logic.FO Cslib.Logic.FO.Ordered
 open Turing.MultiTapeNTM.ConfigurationGraph
+open Cslib.ForMathlib.Relation (reflTransGen_equiv_iff)
 
 namespace Cslib.Complexity.ConfigurationGraph
 
@@ -142,7 +143,7 @@ theorem realize_acceptanceSentence_closureBy
   -- closure tuples are register tuples, read through the enumeration of the registers
   have hpath : ∀ a b, Relation.ReflTransGen (T fun x y => S (E x) (E y)) a b ↔
       Relation.ReflTransGen S (E a) (E b) :=
-    Relation.reflTransGen_equiv_iff E fun a b =>
+    reflTransGen_equiv_iff E fun a b =>
       (hT E (s := S) (fun _ _ => Iff.rfl) a b).trans (iff_of_eq (congrFun (congrFun hstep _) _))
   rw [accepts_iff_registerStep_fin hfit]
   simp only [acceptanceSentence, Operator.Formula.realize_exs, Operator.Formula.realize_conj,

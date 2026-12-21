@@ -18,7 +18,7 @@ import Mathlib.Tactic.Ring
 # Spectral and Hadamard discrepancy lower bounds and cut-norm upper bound
 
 This module pairs Spencer's upper bound with matching spectral and Hadamard lower bounds as well as
-an upper bound by the Alon–Naor cut-norm (`Matrix.cutNorm`):
+an upper bound by the Alon–Naor cut-norm (`Cslib.ForMathlib.Matrix.cutNorm`):
 
 1. **Quadratic-form & spectral discrepancy lower bounds:**
    * `Cslib.Combinatorics.Discrepancy.mul_card_le_card_mul_sq_matrixDiscrepancy`: if
@@ -36,8 +36,8 @@ an upper bound by the Alon–Naor cut-norm (`Matrix.cutNorm`):
      asymptotically tight across all powers of `2`.
 3. **Elementary cut-norm upper bound:**
    * `Cslib.Combinatorics.Discrepancy.hereditaryDiscrepancy_le_cutNorm`:
-     `hereditaryDiscrepancy A ≤ A.cutNorm`, proved directly by the trivial all-ones colouring
-     `χ ≡ +1` (each row sum on `J` is the `{i} × J` cut sum `≤ A.cutNorm`; tight on `[1]` and
+     `hereditaryDiscrepancy A ≤ cutNorm A`, proved directly by the trivial all-ones colouring
+     `χ ≡ +1` (each row sum on `J` is the `{i} × J` cut sum `≤ cutNorm A`; tight on `[1]` and
      `H₂`).
 -/
 
@@ -46,6 +46,7 @@ public section
 namespace Cslib.Combinatorics.Discrepancy
 
 open Finset Matrix
+open Cslib.ForMathlib.Matrix (abs_sum_le_cutNorm cutNorm cutNorm_nonneg)
 open scoped RealInnerProductSpace
 
 /-! ### 1. Spectral and Hadamard discrepancy lower bounds -/
@@ -133,23 +134,23 @@ theorem sqrt_two_pow_le_matrixDiscrepancy_sylvesterHadamard (k : ℕ) :
   have h := sqrt_card_le_matrixDiscrepancy_of_isHadamard (Matrix.isHadamard_sylvesterHadamard ℝ k)
   simpa only [Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat] using h
 
-/-! ### 2. Cut-norm upper bound (`Matrix.cutNorm`) -/
+/-! ### 2. Cut-norm upper bound (`Cslib.ForMathlib.Matrix.cutNorm`) -/
 
 /-- **Elementary cut-norm upper bound on hereditary discrepancy**: for every finite real matrix `A`,
-`hereditaryDiscrepancy A ≤ A.cutNorm`. This is the trivial all-ones-colouring bound (`χ ≡ +1`),
-bounding each row sum over a column subset `J` by the single-row `{i} × J` cut sum `≤ A.cutNorm`
+`hereditaryDiscrepancy A ≤ cutNorm A`. This is the trivial all-ones-colouring bound (`χ ≡ +1`),
+bounding each row sum over a column subset `J` by the single-row `{i} × J` cut sum `≤ cutNorm A`
 (tight on `[1]` and `H₂`). -/
 theorem hereditaryDiscrepancy_le_cutNorm {m n : Type*} [Fintype m] [Fintype n] [DecidableEq n]
     (A : Matrix m n ℝ) :
-    hereditaryDiscrepancy A ≤ A.cutNorm := by
+    hereditaryDiscrepancy A ≤ cutNorm A := by
   unfold hereditaryDiscrepancy
   refine Finset.sup'_le Finset.univ_nonempty _ fun J _ => ?_
   rw [matrixDiscrepancy_le_iff]
-  refine ⟨fun _ => true, A.cutNorm_nonneg, fun i => ?_⟩
+  refine ⟨fun _ => true, cutNorm_nonneg A, fun i => ?_⟩
   have hsum : ∑ j : J, A.submatrix id (Subtype.val : J → n) i j * (1 : ℝ) =
       ∑ i' ∈ ({i} : Finset m), ∑ j ∈ J, A i' j := by
     rw [Finset.sum_singleton, ← Finset.sum_attach J]
     exact Finset.sum_congr rfl fun j _ => by simp only [Matrix.submatrix_apply, id_eq, mul_one]
-  simpa only [↓reduceIte, hsum] using Matrix.abs_sum_le_cutNorm A {i} J
+  simpa only [↓reduceIte, hsum] using abs_sum_le_cutNorm A {i} J
 
 end Cslib.Combinatorics.Discrepancy

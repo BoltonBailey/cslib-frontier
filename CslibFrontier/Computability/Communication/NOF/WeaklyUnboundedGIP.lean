@@ -73,6 +73,7 @@ public section
 namespace Cslib.Communication.NOF
 
 open Finset Function BitString Probability Complex
+open Cslib.ForMathlib.Fintype (prod_expect)
 open scoped BigOperators ENNReal
 
 /-! ### Weakly unbounded-error public-coin NOF complexity -/
@@ -368,7 +369,7 @@ private theorem expect_re_exp_I_sum_gipPhase (k m : ℕ) (x : Fin k → BitStrin
         ((signVal (gip x) * Real.cos (Real.pi / (2 : ℝ) ^ k) ^ m : ℝ) : ℂ) := by
     simp_rw [exp_I_sum_gipPhase]
     rw [← Finset.mul_expect,
-      ← Fintype.prod_expect (fun (t : Fin m) (b : Bool) =>
+      ← prod_expect (fun (t : Fin m) (b : Bool) =>
         Complex.exp (Complex.I * ((-(Real.pi / (2 : ℝ) ^ k) * signVal b *
           paritySign k (fun j => x j t) : ℝ) : ℂ))),
       Complex.ofReal_mul, Complex.ofReal_pow]

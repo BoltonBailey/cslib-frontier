@@ -46,6 +46,8 @@ public section
 namespace Cslib.Circuits.Arithmetic.DivisionInternal
 
 open Cslib.Complexity MvPolynomial _root_.Turing.MultiTapeTM ComputableInPolyTime
+open Cslib.ForMathlib.Matrix (permanentLinePoly eval_permanentLinePoly eval_zero_permanentLinePoly
+  natDegree_permanentLinePoly_le)
 open Cslib.ForMathlib.MvPolynomial (restrictAffineLine eval_restrictAffineLine
   natDegree_restrictAffineLine_le)
 
@@ -293,18 +295,18 @@ private def dirMatMod (m p : ℕ) (dir : List ℕ) : Matrix (Fin m) (Fin m) (ZMo
 
 private noncomputable def linePolyMod (A : List (List Bool)) (p : ℕ) (dir : List ℕ) :
     Polynomial (ZMod p) :=
-  Matrix.permanentLinePoly (tableMatMod A p) (dirMatMod A.length p dir)
+  permanentLinePoly (tableMatMod A p) (dirMatMod A.length p dir)
 
 private theorem eval_zero_linePolyMod (A : List (List Bool)) (p : ℕ) (dir : List ℕ) :
     (linePolyMod A p dir).eval 0 = (ZeroOnePermanent A : ZMod p) := by
-  rw [linePolyMod, Matrix.eval_zero_permanentLinePoly, ZeroOnePermanent, ← Nat.coe_castRingHom,
+  rw [linePolyMod, eval_zero_permanentLinePoly, ZeroOnePermanent, ← Nat.coe_castRingHom,
     (Nat.castRingHom (ZMod p)).map_permanent]
   rfl
 
 private theorem natDegree_linePolyMod_le (A : List (List Bool)) (p : ℕ) (dir : List ℕ) :
     (linePolyMod A p dir).natDegree ≤ A.length := by
   simpa only [linePolyMod, Fintype.card_fin] using
-    Matrix.natDegree_permanentLinePoly_le (tableMatMod A p) (dirMatMod A.length p dir)
+    natDegree_permanentLinePoly_le (tableMatMod A p) (dirMatMod A.length p dir)
 
 private def linePtInt (A : List (List Bool)) (t : ℕ) (dir : List ℕ)
     (q : Fin (A.length * A.length)) : ℤ :=
@@ -330,7 +332,7 @@ private theorem headD_intModularOutputs_lineInputs (A : List (List Bool)) {p : �
 private theorem eval_genericPermanent_line (A : List (List Bool)) (p t : ℕ) (dir : List ℕ) :
     ((MvPolynomial.eval (linePtInt A t dir) (genericMatrix ℤ A.length).permanent : ℤ) : ZMod p) =
       (linePolyMod A p dir).eval (t : ZMod p) := by
-  rw [linePolyMod, Matrix.eval_permanentLinePoly, RingHom.map_permanent]
+  rw [linePolyMod, eval_permanentLinePoly, RingHom.map_permanent]
   change Int.castRingHom (ZMod p) _ = _
   rw [(Int.castRingHom (ZMod p)).map_permanent]
   congr 1; ext r c

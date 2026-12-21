@@ -85,6 +85,7 @@ public section
 namespace Cslib.Language
 
 open _root_.Language
+open Cslib.ForMathlib.Language.Hom (HasBoundedDelay lift_apply_singleton mem_apply_iff)
 open scoped Computability
 
 variable {α β : Type*}
@@ -741,11 +742,11 @@ private theorem mem_usedLetters_of_ofPair {h g : Hom α β} [DecidableEq β] {u 
   | zero => simp [Overflow.toWord] at hb
   | left c t =>
     rw [Overflow.ofPair_eq_some_left_iff] at hs
-    obtain ⟨a, -, ha⟩ := (h.mem_apply_iff u b).mp (hs ▸ List.mem_append_right _ hb)
+    obtain ⟨a, -, ha⟩ := (mem_apply_iff h u b).mp (hs ▸ List.mem_append_right _ hb)
     exact ⟨a, Or.inl ha⟩
   | right c t =>
     rw [Overflow.ofPair_eq_some_right_iff] at hs
-    obtain ⟨a, -, ha⟩ := (g.mem_apply_iff u b).mp (hs ▸ List.mem_append_right _ hb)
+    obtain ⟨a, -, ha⟩ := (mem_apply_iff g u b).mp (hs ▸ List.mem_append_right _ hb)
     exact ⟨a, Or.inr ha⟩
 
 /-- For a finite domain alphabet, every overflow-bounded equality set `E_k(h, g)` is regular
@@ -823,10 +824,10 @@ private example :
     exact not_finite ℕ
   have hh : ∀ p : ℕ × Bool, ∀ t, h (p :: t) =
       (if p.snd then [Sum.inr true] else [Sum.inr false, Sum.inl p.fst]) ++ h t := fun p t => by
-    rw [Hom.map_cons, Hom.lift_apply_singleton]
+    rw [Hom.map_cons, lift_apply_singleton]
   have hg : ∀ p : ℕ × Bool, ∀ t, g (p :: t) =
       (if p.snd then [Sum.inl p.fst, Sum.inr true] else [Sum.inr false]) ++ g t := fun p t => by
-    rw [Hom.map_cons, Hom.lift_apply_singleton]
+    rw [Hom.map_cons, lift_apply_singleton]
   have hbound : ∀ k (w : List (ℕ × Bool)), w.length ≤ k → h w = g w →
       ∀ u, u <+: w → ∃ s, Overflow.ofPair (h u) (g u) = some s ∧ s.length ≤ 1 := by
     intro k
@@ -870,7 +871,7 @@ private def IsCritical [DecidableEq β] (h g : Hom α β) (s : Overflow β) : Pr
       (∃ s₂, Overflow.step s (h [b]) (g [b]) = some s₂ ∧ CoaccessibleOverflow h g [] [] s₂)
 
 private theorem critical_left_length_lt {h g : Hom α β} {p M : ℕ}
-    (hg : g.HasBoundedDelay p) (hM : ∀ a : α, (g [a]).length ≤ M)
+    (hg : HasBoundedDelay g p) (hM : ∀ a : α, (g [a]).length ≤ M)
     {z : List β} (hz_ne : z ≠ [])
     {a b : α} (hab : a ≠ b) {w₁ w₂ : List α}
     (h₁ : z ++ h (a :: w₁) = g (a :: w₁)) (h₂ : z ++ h (b :: w₂) = g (b :: w₂)) :
@@ -942,7 +943,7 @@ private theorem critical_left_length_lt {h g : Hom α β} {p M : ℕ}
 /-- For bounded-delay morphisms over a finite alphabet, only finitely many active overflow states
 are critical (branching or `.zero`). -/
 private theorem finite_critical_activeOverflow [Finite α] [DecidableEq β]
-    {h g : Hom α β} {p q : ℕ} (hh : h.HasBoundedDelay p) (hg : g.HasBoundedDelay q) :
+    {h g : Hom α β} {p q : ℕ} (hh : HasBoundedDelay h p) (hg : HasBoundedDelay g q) :
     {s | s ∈ ActiveOverflow h g [] [] [] [] ∧ IsCritical h g s}.Finite := by
   classical
   have : Fintype α := Fintype.ofFinite α
@@ -1019,7 +1020,7 @@ private theorem prefix_of_noncritical_path [DecidableEq β] {h g : Hom α β} :
 /-- Equality sets of bounded-delay morphisms are regular
 [HarjuKarhumaki1997, Theorem 5.6, p. 473]. -/
 theorem isRegular_equalitySet_of_hasBoundedDelay [Finite α] {h g : Hom α β} {p q : ℕ}
-    (hh : h.HasBoundedDelay p) (hg : g.HasBoundedDelay q) :
+    (hh : HasBoundedDelay h p) (hg : HasBoundedDelay g q) :
     (equalitySet h g).IsRegular := by
   classical
   rw [isRegular_equalitySet_iff_finite_activeOverflow]
@@ -1614,7 +1615,7 @@ private example :
     induction u with
     | nil => exact Or.inl rfl
     | cons b u ih =>
-      rw [Hom.map_cons h, Hom.map_cons g, Hom.lift_apply_singleton, Hom.lift_apply_singleton]
+      rw [Hom.map_cons h, Hom.map_cons g, lift_apply_singleton, lift_apply_singleton]
       cases b with
       | false => simpa using ih
       | true => exact Or.inr (by simp [Overflow.ofPair])
@@ -1631,7 +1632,7 @@ private example :
   have hdead : ∃ u : List Bool, ∀ w : List Bool, u ++ w ∉ genEqualitySet h g [] [] [] [] :=
     ⟨[true], fun w hw => by
       rw [mem_genEqualitySet, List.nil_append, List.append_nil, List.cons_append,
-        Hom.map_cons h, Hom.map_cons g, Hom.lift_apply_singleton, Hom.lift_apply_singleton] at hw
+        Hom.map_cons h, Hom.map_cons g, lift_apply_singleton, lift_apply_singleton] at hw
       exact Bool.false_ne_true (List.cons.inj hw).1⟩
   simp only [hdead, ↓reduceIte]
   norm_num

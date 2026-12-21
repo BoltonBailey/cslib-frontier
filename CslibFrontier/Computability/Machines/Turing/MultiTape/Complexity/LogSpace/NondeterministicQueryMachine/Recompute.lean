@@ -55,6 +55,7 @@ countdown take logarithmic space, so the native compiler of query machines turns
 namespace Turing.NondeterministicQueryMachine
 
 open MultiTapeTM MultiTapeTM.Universal ComputableInSpaceWithOutput
+open Cslib.ForMathlib.List (foldl_countdown)
 
 /-- The state of a nondeterministic query machine reading the output of a deterministic machine,
 recomputed on demand. -/
@@ -175,7 +176,7 @@ private theorem step_recomputeAt_halt
   have hans : (recomputeAt M d x m u).answer = M.read y m := by
     simp only [RecomputeState.answer, recomputeAt, hy]
     unfold tick
-    rw [List.foldl_countdown (fun n => decide (n ≠ 0)) _ _ _ 0]
+    rw [foldl_countdown (fun n => decide (n ≠ 0)) _ _ _ 0]
     simp only [show 0 < M.query m + 1 by omega, true_and,
       List.length_map, NondeterministicQueryMachine.read, Nat.add_sub_cancel]
     by_cases hq : M.query m < y.length
@@ -340,7 +341,7 @@ private theorem length_eRecompute_recomputeAt_le {encS : σ ↪ List Bool} (x : 
         2 * (encNat (M.query m + 1)).length + 8 := by
   have hc : ((emitted d x r).foldl tick (M.query m + 1, false)).1 ≤ M.query m + 1 := by
     unfold tick
-    rw [List.foldl_countdown (fun n => decide (n ≠ 0)) _ _ _ 0]
+    rw [foldl_countdown (fun n => decide (n ≠ 0)) _ _ _ 0]
     omega
   have := length_encNat_mono hc
   simp only [eRecompute_apply, recomputeAt, length_encProd, encBool_apply, List.length_singleton]

@@ -28,7 +28,7 @@ advantage, together with the converse equivalence and CHSH sharpness lower bound
    `quantumValue_sub_trivialWinProb_le_krivineConstant`,
    `xorGame_quantumValue_sub_half_le_krivineConstant`):**
    Combining Tsirelson's unit-vector characterization (`exists_max_unit_vectors_xorGame`) with
-   Grothendieck's inequality (`Matrix.grothendieck_inequality`) yields
+   Grothendieck's inequality (`Cslib.ForMathlib.Matrix.grothendieck_inequality`) yields
    `ω*(G) - τ(G) ≤ K_Kriv · (ω_c(G) - τ(G))`, where `K_Kriv = π / (2 · log (1 + √2))` is
    Krivine's constant [Krivine1979].
 3. **Converse equivalence (`grothendieck_of_xorGame_bound`):**
@@ -41,7 +41,8 @@ advantage, together with the converse equivalence and CHSH sharpness lower bound
 
 * `Cslib.PCP.TwoProverGame.xorWeightMatrix`: the signed question-weight matrix `W x y` of an
   XOR game.
-* `Cslib.PCP.TwoProverGame.xorWeightMatrix_inftyToOneNorm`: `W.inftyToOneNorm = 2 * (G.value - τ)`.
+* `Cslib.PCP.TwoProverGame.xorWeightMatrix_inftyToOneNorm`:
+  `inftyToOneNorm W = 2 * (G.value - τ)`.
 * `Cslib.PCP.TwoProverGame.quantumValue_sub_trivialWinProb_le_krivineConstant`:
   [Cleve, Høyer, Toner, Watrous, §5.3, Theorem 7][CleveHoyerTonerWatrous2004].
 * `Cslib.PCP.TwoProverGame.grothendieck_of_xorGame_bound`: converse recovering Grothendieck's
@@ -63,6 +64,9 @@ public section
 namespace Cslib.PCP.TwoProverGame
 
 open Matrix Quantum Finset Real
+open Cslib.ForMathlib.Matrix (abs_sum_sign_le_inftyToOneNorm grothendieck_inequality
+  inftyToOneNorm inftyToOneNorm_le_iff inftyToOneNorm_nonneg krivineConstant)
+open Cslib.ForMathlib.Real (cos_sq_pi_div_eight)
 open Cslib.BitString (signVal)
 
 section WeightMatrix
@@ -86,7 +90,7 @@ noncomputable def xorWeightMatrix (G : TwoProverGame X Y Bool Bool)
 theorem xorWeightMatrix_inftyToOneNorm [Fintype X] [Fintype Y]
     {G : TwoProverGame X Y Bool Bool} [∀ x y a b, Decidable (G.accepts x y a b)]
     (hG : G.IsXORGame) :
-    G.xorWeightMatrix.inftyToOneNorm = 2 * (G.value - G.trivialWinProb) := by
+    inftyToOneNorm G.xorWeightMatrix = 2 * (G.value - G.trivialWinProb) := by
   let B (ha : X → Bool) (hb : Y → Bool) : ℝ :=
     ∑ x : X, ∑ y : Y, G.xorWeightMatrix x y * (signVal (ha x) * signVal (hb y))
   have hB_le (ha : X → Bool) (hb : Y → Bool) : B ha hb ≤ 2 * (G.value - G.trivialWinProb) := by
@@ -100,7 +104,7 @@ theorem xorWeightMatrix_inftyToOneNorm [Fintype X] [Fintype Y]
     Finset.sum_congr rfl fun x _ => Finset.sum_congr rfl fun y _ => by
       cases hσ : σ x <;> cases hτ : τ y <;> simp [signVal, hσ, hτ]
   apply le_antisymm
-  · rw [Matrix.inftyToOneNorm_le_iff]
+  · rw [inftyToOneNorm_le_iff]
     intro σ τ
     have hneg : -B (fun x => !σ x) (fun y => !τ y) = B (fun x => !σ x) τ := by
       sum_ring [B, Cslib.BitString.signVal_not]
@@ -108,9 +112,9 @@ theorem xorWeightMatrix_inftyToOneNorm [Fintype X] [Fintype Y]
     exact ⟨by linarith [hB_le (fun x => !σ x) τ], hB_le _ _⟩
   · obtain ⟨ha, hb, hmax⟩ := G.exists_winProb_eq_value
     have hwin := G.winProb_sub_trivialWinProb hG ha hb
-    have hle : B ha hb ≤ G.xorWeightMatrix.inftyToOneNorm := by
+    have hle : B ha hb ≤ inftyToOneNorm G.xorWeightMatrix := by
       simpa only [hsign, Bool.not_not] using (le_abs_self _).trans
-        (Matrix.abs_sum_sign_le_inftyToOneNorm G.xorWeightMatrix (fun x => !ha x) (fun y => !hb y))
+        (abs_sum_sign_le_inftyToOneNorm G.xorWeightMatrix (fun x => !ha x) (fun y => !hb y))
     simp only [B, xorWeightMatrix_apply, hmax] at hle hwin
     linarith
 
@@ -120,7 +124,7 @@ theorem trivialWinProb_le_value [Finite X] [Finite Y] {G : TwoProverGame X Y Boo
   classical
   let _ := Fintype.ofFinite X
   let _ := Fintype.ofFinite Y
-  linarith [G.xorWeightMatrix_inftyToOneNorm hG, Matrix.inftyToOneNorm_nonneg G.xorWeightMatrix]
+  linarith [G.xorWeightMatrix_inftyToOneNorm hG, inftyToOneNorm_nonneg G.xorWeightMatrix]
 
 end WeightMatrix
 
@@ -138,7 +142,7 @@ theorem quantumValue_sub_trivialWinProb_le_of_grothendieck
       (v : Y → EuclideanSpace ℝ (Fin (min (Fintype.card X) (Fintype.card Y)))),
       (∀ x, ‖u x‖ ≤ 1) → (∀ y, ‖v y‖ ≤ 1) →
       |∑ x, ∑ y, G.xorWeightMatrix x y * inner ℝ (u x) (v y)| ≤
-        K * G.xorWeightMatrix.inftyToOneNorm) :
+        K * inftyToOneNorm G.xorWeightMatrix) :
     G.quantumValue - G.trivialWinProb ≤ K * (G.value - G.trivialWinProb) := by
   obtain ⟨u, v, hu, hv, _, hq⟩ := exists_max_unit_vectors_xorGame hG
   have hg := (le_abs_self _).trans (hK u v (fun x => (hu x).le) (fun y => (hv y).le))
@@ -153,12 +157,12 @@ theorem quantumValue_sub_trivialWinProb_le_krivineConstant
     [Finite X] [Finite Y]
     {G : TwoProverGame X Y Bool Bool} (hG : G.IsXORGame) :
     G.quantumValue - G.trivialWinProb ≤
-      Matrix.krivineConstant * (G.value - G.trivialWinProb) := by
+      krivineConstant * (G.value - G.trivialWinProb) := by
   classical
   let _ := Fintype.ofFinite X
   let _ := Fintype.ofFinite Y
   exact quantumValue_sub_trivialWinProb_le_of_grothendieck hG fun u v hu hv =>
-    Matrix.grothendieck_inequality G.xorWeightMatrix u v hu hv
+    grothendieck_inequality G.xorWeightMatrix u v hu hv
 
 /-- Specialization of CHTW Theorem 7 to canonical XOR games `xorGame μ f`:
 `ω*(xorGame μ f) - 1/2 ≤ K_Kriv · (ω_c(xorGame μ f) - 1/2)`. -/
@@ -166,7 +170,7 @@ theorem xorGame_quantumValue_sub_half_le_krivineConstant
     [Finite X] [Finite Y]
     (μ : PMF (X × Y)) (f : X → Y → Bool) :
     (xorGame μ f).quantumValue - 1 / 2 ≤
-      Matrix.krivineConstant * ((xorGame μ f).value - 1 / 2) := by
+      krivineConstant * ((xorGame μ f).value - 1 / 2) := by
   simpa only [trivialWinProb_xorGame] using
     quantumValue_sub_trivialWinProb_le_krivineConstant (isXORGame_xorGame μ f)
 
@@ -182,7 +186,7 @@ section SharpnessAndExamples
 ([Cleve, Høyer, Toner, Watrous, §3.1, §5.3][CleveHoyerTonerWatrous2004]). -/
 theorem quantumValue_sub_trivialWinProb_chsh :
     chsh.quantumValue - chsh.trivialWinProb = √2 * (chsh.value - chsh.trivialWinProb) := by
-  rw [quantumValue_chsh, value_chsh, trivialWinProb_chsh, Real.cos_sq_pi_div_eight]
+  rw [quantumValue_chsh, value_chsh, trivialWinProb_chsh, cos_sq_pi_div_eight]
   ring
 
 /-- Any constant `K` bounding `ω*(G) - τ(G) ≤ K · (ω_c(G) - τ(G))` for binary XOR games
@@ -256,7 +260,7 @@ private theorem sum_sum_equiv {m n p q : Type*} [Fintype m] [Fintype n] [Fintype
 
 private theorem inftyToOneNorm_smul_pos {m n : Type*} [Fintype m] [Fintype n]
     (c : ℝ) (hc : 0 < c) (M : Matrix m n ℝ) :
-    (c • M).inftyToOneNorm = c * M.inftyToOneNorm := by
+    inftyToOneNorm (c • M) = c * inftyToOneNorm M := by
   have hterm (σ : m → Bool) (τ : n → Bool) :
       |∑ i : m, ∑ j : n, (c • M) i j * (if σ i then (1 : ℝ) else -1) *
           (if τ j then (1 : ℝ) else -1)| =
@@ -266,18 +270,18 @@ private theorem inftyToOneNorm_smul_pos {m n : Type*} [Fintype m] [Fintype n]
         (if τ j then (1 : ℝ) else -1)) = c * ∑ i : m, ∑ j : n, M i j *
         (if σ i then (1 : ℝ) else -1) * (if τ j then (1 : ℝ) else -1) by
       sum_ring [Matrix.smul_apply, smul_eq_mul], abs_mul, abs_of_pos hc]
-  refine le_antisymm ((Matrix.inftyToOneNorm_le_iff _).mpr fun σ τ => ?_)
-    ((le_div_iff₀' hc).mp ((Matrix.inftyToOneNorm_le_iff _).mpr fun σ τ => ?_))
+  refine le_antisymm ((inftyToOneNorm_le_iff _).mpr fun σ τ => ?_)
+    ((le_div_iff₀' hc).mp ((inftyToOneNorm_le_iff _).mpr fun σ τ => ?_))
   · rw [hterm]
     gcongr
-    exact Matrix.abs_sum_sign_le_inftyToOneNorm M σ τ
+    exact abs_sum_sign_le_inftyToOneNorm M σ τ
   · rw [le_div_iff₀' hc, ← hterm]
-    exact Matrix.abs_sum_sign_le_inftyToOneNorm (c • M) σ τ
+    exact abs_sum_sign_le_inftyToOneNorm (c • M) σ τ
 
 private theorem inftyToOneNorm_submatrix_le {m n p q : Type*} [Fintype m] [Fintype n]
     [Fintype p] [Fintype q] (A : Matrix m n ℝ) (e1 : p ≃ m) (e2 : q ≃ n) :
-    (A.submatrix e1 e2).inftyToOneNorm ≤ A.inftyToOneNorm :=
-  (Matrix.inftyToOneNorm_le_iff _).mpr fun σ τ => by
+    inftyToOneNorm (A.submatrix e1 e2) ≤ inftyToOneNorm A :=
+  (inftyToOneNorm_le_iff _).mpr fun σ τ => by
     rw [show (∑ i : p, ∑ j : q, A.submatrix e1 e2 i j * (if σ i then (1 : ℝ) else -1) *
         (if τ j then (1 : ℝ) else -1)) = ∑ x : m, ∑ y : n, A x y *
         (if σ (e1.symm x) then (1 : ℝ) else -1) * (if τ (e2.symm y) then (1 : ℝ) else -1) by
@@ -285,11 +289,11 @@ private theorem inftyToOneNorm_submatrix_le {m n p q : Type*} [Fintype m] [Finty
         sum_sum_equiv e1 e2 fun x y =>
           A x y * (if σ (e1.symm x) then (1 : ℝ) else -1) *
             (if τ (e2.symm y) then (1 : ℝ) else -1)]
-    exact Matrix.abs_sum_sign_le_inftyToOneNorm A _ _
+    exact abs_sum_sign_le_inftyToOneNorm A _ _
 
 private theorem inftyToOneNorm_submatrix {m n p q : Type*} [Fintype m] [Fintype n]
     [Fintype p] [Fintype q] (A : Matrix m n ℝ) (e1 : p ≃ m) (e2 : q ≃ n) :
-    (A.submatrix e1 e2).inftyToOneNorm = A.inftyToOneNorm :=
+    inftyToOneNorm (A.submatrix e1 e2) = inftyToOneNorm A :=
   le_antisymm (inftyToOneNorm_submatrix_le A e1 e2) <| by
     simpa [Matrix.submatrix_submatrix] using
       inftyToOneNorm_submatrix_le (A.submatrix e1 e2) e1.symm e2.symm
@@ -301,7 +305,7 @@ private theorem exists_xorGame_of_matrix {p q : ℕ} (B : Matrix (Fin p) (Fin q)
     ∃ (μ : PMF (Fin p × Fin q)) (f : Fin p → Fin q → Bool),
       let Z := ∑ i : Fin p, ∑ j : Fin q, |B i j|
       (∀ i j, (xorGame μ f).xorWeightMatrix i j = B i j / Z) ∧
-      (xorGame μ f).value - 1 / 2 = B.inftyToOneNorm / (2 * Z) := by
+      (xorGame μ f).value - 1 / 2 = inftyToOneNorm B / (2 * Z) := by
   let Z : ℝ := ∑ i : Fin p, ∑ j : Fin q, |B i j|
   let μ : PMF (Fin p × Fin q) := PMF.ofFintype (fun r => ENNReal.ofReal (|B r.1 r.2| / Z)) (by
     rw [← ENNReal.ofReal_sum_of_nonneg (fun _ _ => by positivity), ← Finset.sum_div,
@@ -330,7 +334,7 @@ private theorem grothendieck_of_xorGame_bound_of_sum_abs_pos {K : ℝ}
     {H : Type*} [NormedAddCommGroup H] [InnerProductSpace ℝ H]
     (A : Matrix m n ℝ) (hZ_pos : 0 < ∑ i, ∑ j, |A i j|) (u : m → H) (v : n → H)
     (hu : ∀ i, ‖u i‖ ≤ 1) (hv : ∀ j, ‖v j‖ ≤ 1) :
-    |∑ i, ∑ j, A i j * inner ℝ (u i) (v j)| ≤ K * A.inftyToOneNorm := by
+    |∑ i, ∑ j, A i j * inner ℝ (u i) (v j)| ≤ K * inftyToOneNorm A := by
   let Z : ℝ := ∑ i, ∑ j, |A i j|
   obtain ⟨M, u', v', hu', hv', hEq⟩ := abs_sum_inner_le_of_vectors A u v hu hv
   let em : Fin (Fintype.card m) ≃ m := (Fintype.equivFin m).symm
@@ -359,7 +363,7 @@ private theorem grothendieck_of_xorGame_bound_of_sum_abs_pos {K : ℝ}
     _ ≤ Z * (2 * (K * ((xorGame μ f).value - 1 / 2))) := by
           gcongr
           exact hK _ _ μ f
-    _ = K * A.inftyToOneNorm := by
+    _ = K * inftyToOneNorm A := by
           rw [hval_G]
           field_simp [show Z ≠ 0 from hZ_pos.ne']
 
@@ -373,7 +377,7 @@ theorem grothendieck_of_xorGame_bound {K : ℝ}
     {m n : Type*} [Fintype m] [Fintype n] {H : Type*} [NormedAddCommGroup H]
     [InnerProductSpace ℝ H] (A : Matrix m n ℝ) (u : m → H) (v : n → H)
     (hu : ∀ i, ‖u i‖ ≤ 1) (hv : ∀ j, ‖v j‖ ≤ 1) :
-    |∑ i, ∑ j, A i j * inner ℝ (u i) (v j)| ≤ K * A.inftyToOneNorm := by
+    |∑ i, ∑ j, A i j * inner ℝ (u i) (v j)| ≤ K * inftyToOneNorm A := by
   have hK0 : 0 ≤ K := by
     let G := xorGame (PMF.pure ((0 : Fin 1), (0 : Fin 1))) (fun _ _ => false)
     have hv : 1 ≤ G.value :=
@@ -381,7 +385,7 @@ theorem grothendieck_of_xorGame_bound {K : ℝ}
           Fintype.sum_subsingleton _ ((0 : Fin 1), (0 : Fin 1))] :
         G.winProb (fun _ => false) (fun _ => false) = 1) ▸ G.winProb_le_value _ _
     nlinarith [hK 1 1 (PMF.pure (0, 0)) (fun _ _ => false), G.value_le_quantumValue]
-  have hnn : 0 ≤ K * A.inftyToOneNorm := mul_nonneg hK0 (Matrix.inftyToOneNorm_nonneg A)
+  have hnn : 0 ≤ K * inftyToOneNorm A := mul_nonneg hK0 (inftyToOneNorm_nonneg A)
   rcases isEmpty_or_nonempty m with _ | _
   · simp [hnn]
   rcases isEmpty_or_nonempty n with _ | _

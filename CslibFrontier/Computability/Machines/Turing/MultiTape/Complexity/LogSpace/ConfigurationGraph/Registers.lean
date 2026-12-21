@@ -59,6 +59,7 @@ uniqueness for deterministic machines (`edgeWithSymbol_target_unique`) is derive
 public section
 
 open Cslib.Turing
+open Cslib.ForMathlib.Relation (reflTransGen_onFun_iff)
 
 namespace Turing.MultiTapeNTM.ConfigurationGraph
 
@@ -211,7 +212,7 @@ theorem accepts_iff_registerStep_fin {B : ℕ}
     let x : Register k → Fin B := fun i => ⟨startRegisters ntm i, hstart i⟩
     obtain ⟨y, rfl⟩ := hrange r hr
     exact ⟨x, y, fun _ => rfl,
-      (Relation.reflTransGen_onFun_iff hf (a := x) (b := y) hrange).mpr hr, hc, ho⟩
+      (reflTransGen_onFun_iff hf (a := x) (b := y) hrange).mpr hr, hc, ho⟩
   · rintro ⟨x, y, hx, hxy, hc, ho⟩
     have hfx : f x = startRegisters ntm := funext hx
     refine ⟨f y, ?_, hc, ho⟩
