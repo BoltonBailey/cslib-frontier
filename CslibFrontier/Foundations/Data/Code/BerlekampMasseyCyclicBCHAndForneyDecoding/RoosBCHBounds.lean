@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Brandon Weeks
 -/
 
 module
@@ -120,17 +120,18 @@ theorem IsPrimitiveRootOfOrder.pow_of_coprime {E : Type v} [Monoid E] {α : E} {
   · exact hα.pow_ne_one ((m * k) % n) (Nat.pos_of_ne_zero h0)
       (Nat.mod_lt _ (Nat.zero_lt_of_lt hkn)) hpow
 
+/-- The first `n` powers of a primitive root of order at least `n` are distinct. -/
+theorem IsPrimitiveRootOfOrder.injective_pow_fin {M : Type*} [Monoid M] {α : M} {n N : ℕ}
+    (hα : IsPrimitiveRootOfOrder α N) (hn : n ≤ N) :
+    Function.Injective (fun i : Fin n => α ^ i.val) := by
+  intro i j h
+  have hN := (IsPrimitiveRootOfOrder.iff_orderOf_eq (Nat.zero_lt_of_lt (i.isLt.trans_le hn))).mp hα
+  have bound : n ≤ orderOf α := hN.symm ▸ hn
+  exact Fin.ext (pow_injOn_Iio_orderOf (i.isLt.trans_le bound) (j.isLt.trans_le bound) h)
+
 section VandermondeAndRoots
 
 variable {E : Type v} [Field E]
-
-private theorem primRoot_mul_fin_injective {α : E} {n c : ℕ}
-    (hn : 1 ≤ n) (hα : IsPrimitiveRootOfOrder α n) (hc : Nat.Coprime c n) :
-    Function.Injective fun p : Fin n => α ^ (c * p.val) := by
-  intro p₁ p₂ heq
-  have hmod := ((hα.pow_of_coprime hc).pow_eq_iff hn p₁.val p₂.val).mp (by
-    rwa [← pow_mul, ← pow_mul])
-  exact Fin.ext (by rwa [Nat.mod_eq_of_lt p₁.isLt, Nat.mod_eq_of_lt p₂.isLt] at hmod)
 
 private theorem vandermonde_transpose_eq_zero {w : ℕ} {v u : Fin w → E}
     (hv : Function.Injective v)
@@ -369,10 +370,12 @@ theorem roos_cyclic_minWeight_bound (ι : F →+* E) {n : ℕ} (hn : 1 ≤ n)
   let x : Fin w → E := fun r => α ^ (c₁ * (p r).val)
   let y : Fin w → E := fun r => α ^ (c₂ * (p r).val)
   let u : Fin w → E := fun r => ι (c (p r)) * α ^ (b * (p r).val)
-  have hx_inj : Function.Injective x :=
-    (primRoot_mul_fin_injective hn hα hc₁).comp hp_inj
-  have hy_inj : Function.Injective y :=
-    (primRoot_mul_fin_injective hn hα hc₂).comp hp_inj
+  have hx_inj : Function.Injective x := by
+    simpa only [x, Function.comp_def, pow_mul] using
+      ((hα.pow_of_coprime hc₁).injective_pow_fin le_rfl).comp hp_inj
+  have hy_inj : Function.Injective y := by
+    simpa only [y, Function.comp_def, pow_mul] using
+      ((hα.pow_of_coprime hc₂).injective_pow_fin le_rfl).comp hp_inj
   have hu_ne : ∀ r : Fin w, u r ≠ 0 := fun r =>
     mul_ne_zero ((map_ne_zero_iff ι ι.injective).mpr (hp_ne r))
       (pow_ne_zero _ (hα.ne_zero hn))

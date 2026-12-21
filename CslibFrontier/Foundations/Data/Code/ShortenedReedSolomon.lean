@@ -15,10 +15,9 @@ public import CslibFrontier.Foundations.Data.Code.ReedSolomon
 public import CslibFrontier.Foundations.Data.Code.BerlekampMasseyCyclicBCHAndForneyDecoding.ForneyDecoding
 public import Mathlib.GroupTheory.OrderOfElement
 import CslibFrontier.Foundations.Data.Code.BCHBound
+import CslibFrontier.Foundations.Data.Code.CyclicDecodingDistance
 import CslibFrontier.Foundations.Data.Code.CyclicReedSolomon
 import CslibFrontier.Foundations.Data.Code.SystematicDistance
-import CslibFrontier.Foundations.Data.Hamming
-import CslibFrontier.Foundations.Data.Code.BerlekampMasseyCyclicBCHAndForneyDecoding.CyclicDecoding
 import Mathlib.RingTheory.RootsOfUnity.PrimitiveRoots
 
 /-!
@@ -226,12 +225,10 @@ private theorem bmForneyDecode_permuted_encode [DecidableEq F] {t : ℕ} (ht : 2
     (order : Equiv.Perm (Fin n)) (m : Fin k → F) (fits : k + r ≤ n) (hn : n ≤ orderOf α)
     {rx : Fin n → F} (h : hammingDist rx (encode n (fun i : Fin r => g.coeff i) m ∘ order) ≤ t) :
     bmForneyDecode (fun i => α ^ (order i).val) b t rx =
-      encode n (fun i : Fin r => g.coeff i) m ∘ order := by
-  rw [← ForMathlib.hammingNorm_sub] at h
-  simpa only [add_sub_cancel, RingHom.id_apply, Function.comp_def] using
-    bmForneyDecode_eq_of_mem_cyclicCodeOfGen (RingHom.id F) order hn
-      (b := b) (t := t) (fun j hj => by rw [eval₂_id]; exact roots j (hj.trans_le ht))
-      (encode_mem_cyclicCodeOfGen hg hd m fits) h
+      encode n (fun i : Fin r => g.coeff i) m ∘ order :=
+  bmForneyDecode_eq_of_mem_cyclicCodeOfGen_of_hammingDist_le (RingHom.id F) order hn
+    (b := b) (t := t) (fun j hj => by rw [eval₂_id]; exact roots j (hj.trans_le ht))
+    (encode_mem_cyclicCodeOfGen hg hd m fits) h
 
 /-- Whenever `2 * t ≤ r`, the Forney decoder recovers a shortened register word from any
 received word within `t` symbol errors. Errors in the message and parity positions count toward

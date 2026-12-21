@@ -8,6 +8,8 @@ import CslibFrontier.Foundations.Data.Code.BCHCode
 import CslibFrontier.Foundations.Data.Code.BinaryBCH
 import CslibFrontier.Foundations.Data.Code.BerlekampWelch.Shortening
 import CslibFrontier.Foundations.Data.Code.BinaryCyclicSyndrome
+import CslibFrontier.Foundations.Data.Code.BerlekampMasseyCyclicBCHAndForneyDecoding.RoosBCHBounds
+import CslibFrontier.Foundations.Data.Code.CyclicDecodingDistance
 import CslibFrontier.Foundations.Data.Code.CyclicHamming
 import CslibFrontier.Foundations.Data.Code.CyclicReedSolomon
 import CslibFrontier.Foundations.Data.Code.ErasureDistance
@@ -710,6 +712,34 @@ run_cmd do
     throwError "expected correction of the first block"
 
 end ShortenedLayout
+
+namespace ConsecutiveRoots
+
+open Cslib.Code.BerlekampMasseyBCHForney
+
+private def c : Fin 3 → ZMod 5 := fun i => if i.val = 2 then 1 else 2
+private def rx : Fin 3 → ZMod 5 := fun i => if i.val = 1 then 4 else c i.rev
+
+/-- The nonzero polynomial has roots 1 and 2. Its three coefficients are transmitted
+in descending order, with a single error in the middle. The locator period is four. -/
+example : bmForneyDecode (fun i : Fin 3 => (2 : ZMod 5) ^ i.rev.val) 0 1 rx =
+    fun i : Fin 3 => c i.rev := by
+  have hn : orderOf (2 : ZMod 5) = 4 :=
+    (orderOf_eq_iff (by decide)).mpr ⟨by decide, by decide⟩
+  have roots : ∀ j < 2 * 1, eval₂ (RingHom.id (ZMod 5)) ((2 : ZMod 5) ^ (0 + j))
+      (wordToPolyF c) = 0 := by
+    simp only [wordToPolyF, eval₂_finsetSum, eval₂_monomial, RingHom.id_apply]
+    decide
+  exact bmForneyDecode_eq_of_mem_cyclicCodeOfGen_of_hammingDist_le
+    (RingHom.id _) Fin.revPerm (show 3 ≤ orderOf (2 : ZMod 5) by rw [hn]; decide)
+    (b := 0) (t := 1) (c := c) roots
+    ((mem_cyclicCodeOfGen_iff _ _).mpr dvd_rfl) (rx := rx) (by decide)
+
+/-- Empty words need no positive period. -/
+example : Function.Injective (fun i : Fin 0 => (1 : ℕ) ^ i.val) :=
+  IsPrimitiveRootOfOrder.injective_pow_fin (N := 0) ⟨pow_zero _, by simp⟩ le_rfl
+
+end ConsecutiveRoots
 
 /-! ### Berlekamp–Welch decoding over `ZMod 7` -/
 
