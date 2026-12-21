@@ -67,7 +67,8 @@ theorem boundedBerlekampMassey_chienSearch (hne : ∀ i, loc i ≠ 0)
     berlekampMassey_eq_locator_evaluator loc hne hinj b t hc he (syn := syn)
       (fun j hj => by rw [add_sub_cancel, hsyn j hj])
   obtain ⟨_, hdeg, _, _, _, hroots, _⟩ :=
-    bch_key_equation_and_forney_formula loc hne hinj b t hc he
+    bch_key_equation_and_forney_formula loc hne hinj b (2 * t) (c := c) (e := rx - c)
+      (fun j hj => hc ⟨j, hj⟩)
   rw [boundedBerlekampMassey_eq, ite_eq_left (hlen.trans_le he), Option.map_some]
   simp only [hlen, ← LFSRConfig.coeff_connectionPoly, hpoly,
     chienSearch_ofFn_coeff _ (hdeg.trans_le he), hroots, Pi.sub_apply, sub_ne_zero]

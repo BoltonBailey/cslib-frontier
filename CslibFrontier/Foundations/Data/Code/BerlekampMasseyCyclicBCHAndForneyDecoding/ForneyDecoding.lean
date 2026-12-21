@@ -7,10 +7,13 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Data.Code.BerlekampMasseyCyclicBCHAndForneyDecoding.BerlekampMassey
+public import CslibFrontier.Init
+public import CslibFrontier.Foundations.Data.Code.PolynomialRecurrence
+public import CslibFrontier.Foundations.Algebra.Polynomial.Euclid
 public import CslibFrontier.Foundations.Data.Code.BerlekampMasseyCyclicBCHAndForneyDecoding.CyclicCodes
 
 import Mathlib.Algebra.Ring.GeomSum
+import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.Ring
 
 /-!
@@ -19,11 +22,11 @@ import Mathlib.Tactic.Ring
 Purely algebraic, zero-`Real`, zero-`Complex` syndrome decoding for alternant/BCH/Reed–Solomon
 codes over arbitrary fields (including characteristic `2`):
 
-* the key equation `Λ * S ≡ Ω (mod X ^ (2 * t))`, coprimality of `(Λ, Ω)`, Chien root
+* the key equation `Λ * S ≡ Ω (mod X ^ r)`, coprimality of `(Λ, Ω)`, Chien root
   identification `Λ(loc i⁻¹) = 0 ↔ e i ≠ 0`, and Forney's characteristic-free formal-derivative
   error-magnitude formula;
 * uniqueness of coprime key-equation solutions up to a nonzero scalar;
-* Sugiyama's truncated extended Euclidean solver `sugiyamaKeySolve` and its exactness proof;
+* Sugiyama's truncated extended Euclidean solver `sugiyamaKeySolvePrefix` and its exactness proof;
 * the fully computable all-field Berlekamp–Massey–Chien–Forney decoder `bmForneyDecode` correcting
   all error vectors of Hamming weight `≤ t`.
 
@@ -41,8 +44,7 @@ codes over arbitrary fields (including characteristic `2`):
   checks and any prescribed set of positions.
 * `Cslib.Code.BerlekampMasseyBCHForney.LFSRConfig.connectionPoly`: the connection polynomial of a
   register.
-* `Cslib.Code.BerlekampMasseyBCHForney.sugiyamaLoop`,
-  `Cslib.Code.BerlekampMasseyBCHForney.sugiyamaKeySolve`: truncated extended Euclidean key-equation
+* `Cslib.Code.BerlekampMasseyBCHForney.sugiyamaKeySolvePrefix`: truncated Euclidean
   solver.
 * `Cslib.Code.BerlekampMasseyBCHForney.bmForneyDecode`: fully computable Berlekamp–Massey–Chien–
   Forney decoder over any `[Field F] [DecidableEq F]`.
@@ -56,7 +58,7 @@ codes over arbitrary fields (including characteristic `2`):
 * `Cslib.Code.BerlekampMasseyBCHForney.bch_key_equation_unique_up_to_unit`: scalar uniqueness of
   coprime key-equation solutions.
 * `Cslib.Code.BerlekampMasseyBCHForney.sugiyamaKeySolve_eq_locator_evaluator`: exact recovery of
-  `(Λ, Ω)` by `sugiyamaKeySolve`.
+  `(Λ, Ω)` by `sugiyamaKeySolvePrefix`.
 * `Cslib.Code.BerlekampMasseyBCHForney.berlekampMassey_eq_locator_evaluator`: exact recovery of
   the error count, locator and evaluator from the syndrome prefix.
 * `Cslib.Code.BerlekampMasseyBCHForney.bmForneyDecode_eq_of_weight_le`: unconditional all-field
@@ -70,11 +72,13 @@ codes over arbitrary fields (including characteristic `2`):
 * The components of `bch_key_equation_and_forney_formula` are factored into individual mathematical
   lemmas (`bchErrorLocator_coeff_zero`, `bchErrorLocator_natDegree`, `bchEvaluatorOn_eval_inv`,
   `isCoprime_bchErrorLocator_bchErrorEvaluator`, `bch_key_equation_dvd`,
-  `bchErrorLocator_eval_inv_eq_zero_iff`, `bch_forney_formula`), and Sugiyama's loop induction is
-  split into the step preservation lemma `sugInv_step` and the termination identity
-  `sugiyama_base_eq`.
+  `bchErrorLocator_eval_inv_eq_zero_iff`, `bch_forney_formula`).
+* The solver now accepts the number of parity checks, including odd lengths. For
+  correction radius `t` using an even prefix, pass `2 * t`.
 
 ## References
+
+* [R. M. Roth, *Introduction to Coding Theory*, 2006, §§6.3–6.4, pp. 185–194][Roth2006]
 
 * G. D. Forney Jr., *On decoding BCH codes*, IEEE Trans. Inform. Theory 11 (1965), 549–557.
 * E. R. Berlekamp, *Algebraic Coding Theory*, McGraw-Hill, 1968.
@@ -294,10 +298,11 @@ private theorem bch_key_equation_dvd_on {n : ℕ} (loc : Fin n → F) (b r : ℕ
   exact dvd_mul_of_dvd_right (dvd_neg.mpr (dvd_mul_left (Polynomial.X ^ r) _)) _
 
 private theorem bch_key_equation_dvd [DecidableEq F] {n : ℕ}
-    (loc : Fin n → F) (b t : ℕ) {c e : Fin n → F} (hc : IsAlternantBCHWord loc b t c) :
-    Polynomial.X ^ (2 * t) ∣
-      (bchErrorLocator loc e * bchSyndromePoly loc b t (c + e) - bchErrorEvaluator loc b e) :=
-  bch_key_equation_dvd_on loc b (2 * t) (fun j hj => hc ⟨j, hj⟩)
+    (loc : Fin n → F) (b r : ℕ) {c e : Fin n → F}
+    (hc : ∀ j < r, ∑ i, c i * loc i ^ (b + j) = 0) :
+    Polynomial.X ^ r ∣
+      (bchErrorLocator loc e * bchSyndromePrefix loc b r (c + e) - bchErrorEvaluator loc b e) :=
+  bch_key_equation_dvd_on loc b r hc
     (Finset.univ.filter fun i => e i ≠ 0)
     (fun i hi => Finset.mem_filter.mpr ⟨Finset.mem_univ i, hi⟩)
 
@@ -312,6 +317,7 @@ theorem bchLocatorOn_eval_inv_eq_zero_iff {ι : Type*} {loc : ι → F} (hne : �
     Polynomial.eval_X, sub_eq_zero] at h0
   exact hinj ((mul_inv_eq_one₀ (hne i)).mp h0.symm) ▸ hk
 
+/-- For distinct nonzero locators the reciprocal roots identify the error support. -/
 private theorem bchErrorLocator_eval_inv_eq_zero_iff [DecidableEq F] {n : ℕ}
     {loc : Fin n → F} (hloc_ne : ∀ i : Fin n, loc i ≠ 0) (hloc_inj : Function.Injective loc)
     (e : Fin n → F) (i : Fin n) :
@@ -319,6 +325,7 @@ private theorem bchErrorLocator_eval_inv_eq_zero_iff [DecidableEq F] {n : ℕ}
   rw [bchErrorLocator, bchLocatorOn_eval_inv_eq_zero_iff hloc_ne hloc_inj,
     Finset.mem_filter, and_iff_right (Finset.mem_univ i)]
 
+/-- Forney recovery on a prescribed support, including a nonzero derivative at every point. -/
 private theorem bch_forney_formula {n : ℕ}
     {loc : Fin n → F} (hloc_ne : ∀ i : Fin n, loc i ≠ 0) (hloc_inj : Function.Injective loc)
     (b : ℕ) (e : Fin n → F) {E : Finset (Fin n)} {i : Fin n} (hi : i ∈ E) :
@@ -369,77 +376,73 @@ theorem forney_formula_of_cover {n b r : ℕ} {loc : Fin n → F} (hne : ∀ i, 
   exact bch_forney_formula hne hinj b (w - c) hi
 
 /-- **Key equation and Forney's formal-derivative formula (1965):** over any field `F` (including
-`CharP F 2`), for distinct nonzero locators `loc`, codeword `c`, and error `e` of weight `≤ t`,
-`(Λ, Ω)` is coprime with `Λ(0) = 1`, `deg Λ = wt(e) ≤ t`, `deg Ω < wt(e)`, solves
-`Λ * S ≡ Ω (mod X ^ (2 * t))`, identifies error positions via `Λ(loc i⁻¹) = 0 ↔ e i ≠ 0`, and
+`CharP F 2`), for distinct nonzero locators `loc`, codeword `c`, and arbitrary error `e`,
+`(Λ, Ω)` is coprime with `Λ(0) = 1`, `deg Λ = wt(e)`, `deg Ω < wt(e)`, solves
+`Λ * S ≡ Ω (mod X ^ r)`, identifies error positions via `Λ(loc i⁻¹) = 0 ↔ e i ≠ 0`, and
 recovers every nonzero `e i` via `-loc i * (loc i ^ b)⁻¹ * Ω(loc i⁻¹) * (Λ'(loc i⁻¹))⁻¹`. -/
 theorem bch_key_equation_and_forney_formula [DecidableEq F] {n : ℕ}
     (loc : Fin n → F) (hloc_ne : ∀ i : Fin n, loc i ≠ 0) (hloc_inj : Function.Injective loc)
-    (b t : ℕ) {c e : Fin n → F} (hc : IsAlternantBCHWord loc b t c)
-    (he : cyclicWordWeight e ≤ t) :
+    (b r : ℕ) {c e : Fin n → F} (hc : ∀ j < r, ∑ i, c i * loc i ^ (b + j) = 0) :
     (bchErrorLocator loc e).coeff 0 = 1 ∧
       (bchErrorLocator loc e).natDegree = cyclicWordWeight e ∧
       (bchErrorEvaluator loc b e = 0 ∨
         (bchErrorEvaluator loc b e).natDegree < cyclicWordWeight e) ∧
       IsCoprime (bchErrorLocator loc e) (bchErrorEvaluator loc b e) ∧
-      Polynomial.X ^ (2 * t) ∣
-        (bchErrorLocator loc e * bchSyndromePoly loc b t (c + e) - bchErrorEvaluator loc b e) ∧
+      Polynomial.X ^ r ∣
+        (bchErrorLocator loc e * bchSyndromePrefix loc b r (c + e) - bchErrorEvaluator loc b e) ∧
       (∀ i : Fin n, (bchErrorLocator loc e).eval (loc i)⁻¹ = 0 ↔ e i ≠ 0) ∧
       ∀ i : Fin n, e i ≠ 0 →
         (bchErrorLocator loc e).derivative.eval (loc i)⁻¹ ≠ 0 ∧
           e i = -loc i * (loc i ^ b)⁻¹ * (bchErrorEvaluator loc b e).eval (loc i)⁻¹ *
             ((bchErrorLocator loc e).derivative.eval (loc i)⁻¹)⁻¹ := by
-  have _ := he
   exact
     ⟨bchErrorLocator_coeff_zero loc e,
       bchErrorLocator_natDegree hloc_ne e,
       bchErrorEvaluator_eq_zero_or_natDegree_lt hloc_ne b e,
       isCoprime_bchErrorLocator_bchErrorEvaluator hloc_ne hloc_inj b e,
-      bch_key_equation_dvd loc b t hc,
+      bch_key_equation_dvd loc b r hc,
       bchErrorLocator_eval_inv_eq_zero_iff hloc_ne hloc_inj e,
       fun i hei => bch_forney_formula hloc_ne hloc_inj b e
         (E := Finset.univ.filter fun j => e j ≠ 0) (Finset.mem_filter.mpr ⟨Finset.mem_univ i, hei⟩)⟩
 
 /-! ### Key-equation scalar uniqueness -/
 
-private theorem poly_eq_zero_of_X_pow_dvd_of_deg_lt {k : ℕ}
-    {p : Polynomial F} (hdvd : Polynomial.X ^ k ∣ p) (hlt : p = 0 ∨ p.natDegree < k) :
-    p = 0 := by
-  rcases hlt with rfl | hdeg
-  · rfl
-  · by_contra hne
-    have hle := Polynomial.natDegree_le_of_dvd hdvd hne
-    rw [Polynomial.natDegree_X_pow] at hle
-    omega
-
-private theorem key_eq_cross_mul_eq {t : ℕ} {S Λ Ω lam omg : Polynomial F}
-    (hΛ_deg : Λ.natDegree ≤ t) (hΩ_deg : Ω = 0 ∨ Ω.natDegree < t)
-    (hΛ_key : Polynomial.X ^ (2 * t) ∣ (Λ * S - Ω))
-    (hlam_deg : lam.natDegree ≤ t) (homg_deg : omg = 0 ∨ omg.natDegree < t)
-    (hlam_key : Polynomial.X ^ (2 * t) ∣ (lam * S - omg)) :
-    Λ * omg = lam * Ω := by
-  have hcross_dvd : Polynomial.X ^ (2 * t) ∣ (Λ * omg - lam * Ω) := by
-    rw [show Λ * omg - lam * Ω = lam * (Λ * S - Ω) - Λ * (lam * S - omg) by ring]
-    exact dvd_sub (dvd_mul_of_dvd_right hΛ_key lam) (dvd_mul_of_dvd_right hlam_key Λ)
-  have hmul : ∀ {p q : Polynomial F}, p.natDegree ≤ t → q.degree < t →
-      (p * q).degree < ((2 * t : ℕ) : WithBot ℕ) := fun {p q} hp hq => by
-    rcases eq_or_ne (p * q) 0 with h0 | hne
-    · rw [h0, Polynomial.degree_zero]
-      exact WithBot.bot_lt_coe _
-    · have ⟨hp0, hq0⟩ := mul_ne_zero_iff.mp hne
-      rw [Polynomial.degree_eq_natDegree hne, Polynomial.natDegree_mul hp0 hq0]
-      have hq' := (degree_lt_coe_iff.mp hq).resolve_left hq0
-      exact WithBot.coe_lt_coe.mpr (show p.natDegree + q.natDegree < 2 * t by omega)
-  have hcross_deg : (Λ * omg - lam * Ω).degree < ((2 * t : ℕ) : WithBot ℕ) :=
-    (Polynomial.degree_sub_le _ _).trans_lt
-      (max_lt (hmul hΛ_deg (degree_lt_coe_iff.mpr homg_deg))
-        (hmul hlam_deg (degree_lt_coe_iff.mpr hΩ_deg)))
-  exact sub_eq_zero.mp (poly_eq_zero_of_X_pow_dvd_of_deg_lt hcross_dvd
-    (degree_lt_coe_iff.mp hcross_deg))
-
-private theorem C_inv_mul_C_mul {c : F} (hc : c ≠ 0) (p : Polynomial F) :
-    Polynomial.C c⁻¹ * (Polynomial.C c * p) = p := by
-  rw [← mul_assoc, ← map_mul, inv_mul_cancel₀ hc, map_one, one_mul]
+open Polynomial in
+/-- For a coprime solution, every solution within the degree bounds
+is a common polynomial multiple. The two bounds are independent, including when the number
+of checks is odd. This algebraic form of [Roth2006], Proposition 6.1(i), uses the author's
+18 March 2025 correction to (6.8). It also allows a zero candidate pair. -/
+private theorem keyEquation_iff_mul {r : ℕ} {S Λ Ω lam omg : F[X]}
+    (hcop : IsCoprime Λ Ω)
+    (hΛ : Λ.natDegree ≤ r / 2) (hΩ : Ω.degree < ↑((r + 1) / 2))
+    (hkey : X ^ r ∣ Λ * S - Ω)
+    (hl : lam.natDegree ≤ r / 2) (hg : omg.degree < ↑((r + 1) / 2)) :
+    X ^ r ∣ lam * S - omg ↔ ∃ q : F[X], lam = Λ * q ∧ omg = Ω * q := by
+  constructor
+  · intro h
+    have small {p q : F[X]} (hp : p.natDegree ≤ r / 2) (hq : q.degree < ↑((r + 1) / 2)) :
+        (p * q).degree < ↑r := by
+      refine (degree_mul_le _ _).trans_lt ?_
+      calc p.degree + q.degree
+          ≤ ↑(r / 2) + q.degree := add_le_add_left
+            (degree_le_natDegree.trans (WithBot.coe_le_coe.mpr hp)) _
+        _ < ↑(r / 2) + ↑((r + 1) / 2) :=
+          WithBot.add_lt_add_of_le_of_lt WithBot.coe_ne_bot le_rfl hq
+        _ = ↑r := by rw [← Nat.cast_add, show r / 2 + (r + 1) / 2 = r by omega]
+    have hcross : Λ * omg = lam * Ω := by
+      apply sub_eq_zero.mp
+      apply eq_zero_of_dvd_of_degree_lt (p := X ^ r)
+      · rw [show Λ * omg - lam * Ω = lam * (Λ * S - Ω) - Λ * (lam * S - omg) by ring]
+        exact dvd_sub (dvd_mul_of_dvd_right hkey _) (dvd_mul_of_dvd_right h _)
+      · rw [degree_X_pow]
+        exact (degree_sub_le _ _).trans_lt (max_lt (small hΛ hg) (small hl hΩ))
+    obtain ⟨u, v, hbez⟩ := hcop
+    refine ⟨u * lam + v * omg, ?_, ?_⟩
+    · linear_combination -lam * hbez - v * hcross
+    · linear_combination -omg * hbez + u * hcross
+  · rintro ⟨q, rfl, rfl⟩
+    rw [show Λ * q * S - Ω * q = (Λ * S - Ω) * q by ring]
+    exact dvd_mul_of_dvd_left hkey q
 
 private theorem sum_range_monomial_eq_zero_or_natDegree_lt (N : ℕ) (f : ℕ → F) :
     (∑ j ∈ Finset.range N, Polynomial.monomial j (f j)) = 0 ∨
@@ -455,268 +458,95 @@ theorem bchSyndromePrefix_degree_lt {n : ℕ} (loc : Fin n → F) (b r : ℕ) (w
   exact degree_lt_coe_iff.mpr
     (sum_range_monomial_eq_zero_or_natDegree_lt r (fun j => ∑ i, w i * loc i ^ (b + j)))
 
-/-- Bundled cross-multiplication and divisibility consequences of solving the BCH key equation. -/
-private structure BCHKeyEqCross [DecidableEq F] {n : ℕ}
-    (loc : Fin n → F) (b t : ℕ) (c e : Fin n → F) (lam omg : Polynomial F) : Prop where
-  locator_ne_zero : bchErrorLocator loc e ≠ 0
-  locator_coeff_zero : (bchErrorLocator loc e).coeff 0 = 1
-  locator_key_dvd : Polynomial.X ^ (2 * t) ∣
-    (bchErrorLocator loc e * bchSyndromePoly loc b t (c + e) - bchErrorEvaluator loc b e)
-  cross_mul_eq : bchErrorLocator loc e * omg = lam * bchErrorEvaluator loc b e
-  locator_dvd : bchErrorLocator loc e ∣ lam
-
-private theorem BCHKeyEqCross.eq_C_mul_of_dvd_one [DecidableEq F] {n : ℕ}
-    {loc : Fin n → F} {b t : ℕ} {c e : Fin n → F} {v r q : Polynomial F}
-    (h : BCHKeyEqCross loc b t c e v r) (hv_ne : v ≠ 0)
-    (hv : v = bchErrorLocator loc e * q) (hq : q ∣ 1) :
-    v.coeff 0 ≠ 0 ∧ v = Polynomial.C (v.coeff 0) * bchErrorLocator loc e ∧
-      r = Polynomial.C (v.coeff 0) * bchErrorEvaluator loc b e := by
-  set c0 := v.coeff 0
-  have hq_deg : q.natDegree = 0 :=
-    Nat.eq_zero_of_le_zero (by simpa using Polynomial.natDegree_le_of_dvd hq one_ne_zero)
-  have hq0 : q.coeff 0 = c0 := by
-    have hc0 := congrArg (fun p : Polynomial F => p.coeff 0) hv
-    rw [Polynomial.mul_coeff_zero, h.locator_coeff_zero, one_mul] at hc0
-    exact hc0.symm
-  have hv_eq : v = Polynomial.C c0 * bchErrorLocator loc e := by
-    rw [hv, Polynomial.eq_C_of_natDegree_eq_zero hq_deg, hq0, mul_comm]
-  have hv0_ne : c0 ≠ 0 := fun h0 => hv_ne (by simp [hv_eq, h0])
-  have hr_eq : r = Polynomial.C c0 * bchErrorEvaluator loc b e := by
-    refine mul_left_cancel₀ h.locator_ne_zero ?_
-    rw [h.cross_mul_eq, hv_eq]
-    ring
-  exact ⟨hv0_ne, hv_eq, hr_eq⟩
-
-private theorem bch_key_eq_cross_and_dvd [DecidableEq F] {n : ℕ}
+private theorem bch_key_eq_mul [DecidableEq F] {n : ℕ}
     (loc : Fin n → F) (hloc_ne : ∀ i : Fin n, loc i ≠ 0) (hloc_inj : Function.Injective loc)
     (b t : ℕ) {c e : Fin n → F} (hc : IsAlternantBCHWord loc b t c)
     (he : cyclicWordWeight e ≤ t) {lam omg : Polynomial F}
     (hlam_deg : lam.natDegree ≤ t) (homg_deg : omg = 0 ∨ omg.natDegree < t)
     (hkey : Polynomial.X ^ (2 * t) ∣ (lam * bchSyndromePoly loc b t (c + e) - omg)) :
-    BCHKeyEqCross loc b t c e lam omg := by
-  obtain ⟨hΛ0, hΛdeg, hΩdeg, hΛΩcop, hΛkey, _, _⟩ :=
-    bch_key_equation_and_forney_formula loc hloc_ne hloc_inj b t hc he
-  have hcross : bchErrorLocator loc e * omg = lam * bchErrorEvaluator loc b e :=
-    key_eq_cross_mul_eq (by omega) (hΩdeg.imp_right fun h => lt_of_lt_of_le h he) hΛkey
-      hlam_deg homg_deg hkey
-  exact
-    { locator_ne_zero := fun h0 => by simp [h0] at hΛ0
-      locator_coeff_zero := hΛ0
-      locator_key_dvd := hΛkey
-      cross_mul_eq := hcross
-      locator_dvd := hΛΩcop.dvd_of_dvd_mul_right ⟨omg, hcross.symm⟩ }
+    ∃ q : Polynomial F,
+      lam = bchErrorLocator loc e * q ∧ omg = bchErrorEvaluator loc b e * q := by
+  obtain ⟨_, hΛdeg, hΩdeg, hΛΩcop, hΛkey, _, _⟩ :=
+    bch_key_equation_and_forney_formula loc hloc_ne hloc_inj b (2 * t) (c := c) (e := e)
+      (fun j hj => hc ⟨j, hj⟩)
+  have bound {p : Polynomial F} (hp : p = 0 ∨ p.natDegree < t) :
+      p.degree < ↑((2 * t + 1) / 2) := by
+    exact (degree_lt_coe_iff.mpr hp).trans_le (Nat.cast_le.mpr (by omega))
+  exact (keyEquation_iff_mul hΛΩcop (by omega)
+    (bound (hΩdeg.imp_right fun h => h.trans_le he)) hΛkey (by omega) (bound homg_deg)).mp hkey
 
 /-- **Key-equation uniqueness up to nonzero scalar:** every coprime solution `(lam, omg)` of
-`lam * S ≡ omg (mod X ^ (2 * t))` with `lam ≠ 0`, `deg lam ≤ t`, and `omg = 0 ∨ deg omg < t` is a
+`lam * S ≡ omg (mod X ^ (2 * t))` with `deg lam ≤ t` and `omg = 0 ∨ deg omg < t` is a
 nonzero scalar multiple of `(bchErrorLocator loc e, bchErrorEvaluator loc b e)`. -/
 theorem bch_key_equation_unique_up_to_unit [DecidableEq F] {n : ℕ}
     (loc : Fin n → F) (hloc_ne : ∀ i : Fin n, loc i ≠ 0) (hloc_inj : Function.Injective loc)
     (b t : ℕ) {c e : Fin n → F} (hc : IsAlternantBCHWord loc b t c)
-    (he : cyclicWordWeight e ≤ t) (lam omg : Polynomial F) (hlam_ne : lam ≠ 0)
+    (he : cyclicWordWeight e ≤ t) (lam omg : Polynomial F)
     (hlam_deg : lam.natDegree ≤ t) (homg_deg : omg = 0 ∨ omg.natDegree < t)
     (hcop : IsCoprime lam omg)
     (hkey : Polynomial.X ^ (2 * t) ∣ (lam * bchSyndromePoly loc b t (c + e) - omg)) :
     lam.coeff 0 ≠ 0 ∧
       lam = Polynomial.C (lam.coeff 0) * bchErrorLocator loc e ∧
       omg = Polynomial.C (lam.coeff 0) * bchErrorEvaluator loc b e := by
-  have hcrossData :=
-    bch_key_eq_cross_and_dvd loc hloc_ne hloc_inj b t hc he hlam_deg homg_deg hkey
-  rcases hcrossData.locator_dvd with ⟨q, hq⟩
-  rcases hcop.dvd_of_dvd_mul_right ⟨bchErrorEvaluator loc b e, hcrossData.cross_mul_eq⟩ with
-    ⟨q', hq'⟩
-  have hqq' : q * q' = 1 := mul_left_cancel₀ hcrossData.locator_ne_zero
-    (by rw [← mul_assoc, ← hq, ← hq', mul_one])
-  exact hcrossData.eq_C_mul_of_dvd_one hlam_ne hq ⟨q', hqq'.symm⟩
+  obtain ⟨q, hl, hg⟩ :=
+    bch_key_eq_mul loc hloc_ne hloc_inj b t hc he hlam_deg homg_deg hkey
+  have hu : IsUnit q := hcop.isUnit_of_dvd' ⟨_, hl.trans (mul_comm _ _)⟩
+    ⟨_, hg.trans (mul_comm _ _)⟩
+  have hq : q = Polynomial.C (lam.coeff 0) := by
+    rw [hl, Polynomial.mul_coeff_zero, bchErrorLocator_coeff_zero, one_mul]
+    exact Polynomial.eq_C_of_natDegree_eq_zero (Polynomial.natDegree_eq_zero_of_isUnit hu)
+  refine ⟨fun hz => hu.ne_zero (by rw [hq, hz, map_zero]), ?_, ?_⟩
+  · rw [← hq, hl, mul_comm]
+  · rw [← hq, hg, mul_comm]
 
 /-! ### Sugiyama truncated extended Euclidean key-equation solver -/
 
-/-- Inner loop of Sugiyama's truncated extended Euclidean algorithm on `Polynomial F` (`1 ≤ t`),
-halting at the first remainder `rCur` of degree `< t`. -/
-@[expose] noncomputable def sugiyamaLoop [DecidableEq F] {t : ℕ}
-    (ht : 1 ≤ t) (rPrev rCur vPrev vCur : Polynomial F) : Polynomial F × Polynomial F :=
-  if _h : rCur ≠ 0 ∧ t ≤ rCur.natDegree then
-    let q := rPrev / rCur
-    sugiyamaLoop ht rCur (rPrev % rCur) vCur (vPrev - q * vCur)
-  else
-    (Polynomial.C (vCur.coeff 0)⁻¹ * vCur, Polynomial.C (vCur.coeff 0)⁻¹ * rCur)
-termination_by rCur.natDegree
-decreasing_by
-  exact Polynomial.natDegree_mod_lt rPrev
-    (Nat.ne_of_gt (Nat.lt_of_lt_of_le Nat.zero_lt_one (Nat.le_trans ht _h.right)))
+section Sugiyama
 
-/-- **Sugiyama–Kasahara–Hirasawa–Namekawa (1975) key-equation solver:** runs truncated extended
-Euclidean division on `(X ^ (2 * t), S(X))` to recover `(Λ, Ω)`. -/
-@[expose] noncomputable def sugiyamaKeySolve [DecidableEq F]
-    (t : ℕ) (S : Polynomial F) : Polynomial F × Polynomial F :=
-  if ht : 1 ≤ t then sugiyamaLoop ht (Polynomial.X ^ (2 * t)) S 0 1 else (1, 0)
+open Polynomial PolynomialEuclid
 
-/-- Loop invariant for Sugiyama's truncated extended Euclidean algorithm. -/
-private structure SugInv (t : ℕ) (S rPrev rCur vPrev vCur : Polynomial F) : Prop where
-  exists_u : ∃ uPrev uCur : Polynomial F,
-    uPrev * Polynomial.X ^ (2 * t) + vPrev * S = rPrev ∧
-    uCur * Polynomial.X ^ (2 * t) + vCur * S = rCur ∧
-    (uPrev * vCur - uCur * vPrev = 1 ∨ uPrev * vCur - uCur * vPrev = -1)
-  rPrev_ne : rPrev ≠ 0
-  rPrev_deg : t ≤ rPrev.natDegree
-  vCur_ne : vCur ≠ 0
-  deg_sum : vCur.natDegree + rPrev.natDegree = 2 * t
-  vPrev_lt : vPrev = 0 ∨ vPrev.natDegree < vCur.natDegree
-  rCur_lt : rCur = 0 ∨ rCur.natDegree < rPrev.natDegree
+/-- Extended Euclid on all `r` checks. Stop at the first remainder of degree below
+`r / 2` (as a rational cutoff), then normalize the locator's constant coefficient.
+This includes odd redundancy and the zero syndrome. -/
+@[expose] noncomputable def sugiyamaKeySolvePrefix (r : ℕ) (S : F[X]) :
+    RecurrencePair F :=
+  let h := stopIndex (X ^ r) S ((r + 1) / 2)
+  let z := row (X ^ r) S (h + 1)
+  ⟨C (z.t.coeff 0)⁻¹ * z.t, C (z.t.coeff 0)⁻¹ * z.r⟩
 
-/-- One Euclidean division step preserves `SugInv`. -/
-private theorem sugInv_step {t : ℕ} (ht : 1 ≤ t) {S rPrev rCur vPrev vCur : Polynomial F}
-    (hinv : SugInv t S rPrev rCur vPrev vCur) (hcond : rCur ≠ 0 ∧ t ≤ rCur.natDegree) :
-    SugInv t S rCur (rPrev % rCur) vCur (vPrev - (rPrev / rCur) * vCur) := by
-  set q := rPrev / rCur
-  set vNext := vPrev - q * vCur
-  have hrCur_lt : rCur.natDegree < rPrev.natDegree := hinv.rCur_lt.resolve_left hcond.1
-  have hdeg_le : rCur.degree ≤ rPrev.degree := by
-    rw [Polynomial.degree_eq_natDegree hcond.1, Polynomial.degree_eq_natDegree hinv.rPrev_ne]
-    exact WithBot.coe_le_coe.mpr hrCur_lt.le
-  have hq_ne : q ≠ 0 := mt (Polynomial.div_eq_zero_iff hcond.1).mp (not_lt_of_ge hdeg_le)
-  have hq_deg : q.natDegree = rPrev.natDegree - rCur.natDegree := by
-    have hdeg := Polynomial.degree_add_div hcond.1 hdeg_le
-    rw [Polynomial.degree_eq_natDegree hcond.1, Polynomial.degree_eq_natDegree hq_ne,
-      Polynomial.degree_eq_natDegree hinv.rPrev_ne, ← Nat.cast_add, Nat.cast_inj] at hdeg
-    omega
-  have hqv_ne : q * vCur ≠ 0 := mul_ne_zero hq_ne hinv.vCur_ne
-  have hqv_deg : (q * vCur).natDegree = q.natDegree + vCur.natDegree :=
-    Polynomial.natDegree_mul hq_ne hinv.vCur_ne
-  have hvPrev_lt : vPrev.degree < (-(q * vCur)).degree := by
-    rw [Polynomial.degree_neg, Polynomial.degree_eq_natDegree hqv_ne, degree_lt_coe_iff]
-    exact hinv.vPrev_lt.imp_right fun hlt => by omega
-  have hvNext_deg_eq : vNext.degree = (q * vCur).degree := by
-    rw [show vNext = vPrev + -(q * vCur) from sub_eq_add_neg _ _,
-      Polynomial.degree_add_eq_right_of_degree_lt hvPrev_lt, Polynomial.degree_neg]
-  have hvNext_ne : vNext ≠ 0 := fun h0 => by
-    rw [h0, Polynomial.degree_zero, Polynomial.degree_eq_natDegree hqv_ne] at hvNext_deg_eq
-    exact WithBot.bot_ne_coe hvNext_deg_eq
-  have hvNext_deg : vNext.natDegree = (q * vCur).natDegree := by
-    rw [Polynomial.degree_eq_natDegree hvNext_ne, Polynomial.degree_eq_natDegree hqv_ne]
-      at hvNext_deg_eq
-    exact WithBot.coe_inj.mp hvNext_deg_eq
-  obtain ⟨uPrev, uCur, huPrev, huCur, hdet⟩ := hinv.exists_u
-  refine
-    { exists_u := ⟨uCur, uPrev - q * uCur, huCur, ?_, ?_⟩
-      rPrev_ne := hcond.1
-      rPrev_deg := hcond.2
-      vCur_ne := hvNext_ne
-      deg_sum := by
-        have := hinv.deg_sum
-        omega
-      vPrev_lt := Or.inr (by omega)
-      rCur_lt := Or.inr (Polynomial.natDegree_mod_lt rPrev (by omega)) }
-  · have hdiv : rPrev % rCur = rPrev - rCur * q :=
-      eq_sub_of_add_eq' (EuclideanDomain.div_add_mod rPrev rCur)
-    rw [hdiv, ← huPrev, ← huCur]
-    dsimp only [vNext]
-    ring
-  · have hflip : uCur * vNext - (uPrev - q * uCur) * vCur = -(uPrev * vCur - uCur * vPrev) := by
-      dsimp only [vNext]
-      ring
-    rw [hflip]
-    rcases hdet with h1 | hm1
-    · exact Or.inr (by rw [h1])
-    · exact Or.inl (by rw [hm1, neg_neg])
+/-- The half-degree stopping rule recovers the normalized coprime recurrence when
+the locator and evaluator satisfy the separate bounds of the corrected (6.8). -/
+theorem sugiyamaKeySolvePrefix_eq {r : ℕ} {S : F[X]} (hS : S.degree < ↑r)
+    {P : RecurrencePair F} (hp : P.IsRecurrence S r) (hc : IsCoprime P.σ P.ω)
+    (hl : P.σ.natDegree ≤ r / 2) (hg : P.ω.degree < ↑((r + 1) / 2)) :
+    sugiyamaKeySolvePrefix r S = P := by
+  have hab : S.degree < (X ^ r : F[X]).degree := by rwa [degree_X_pow]
+  obtain ⟨c, _, hσ, hω⟩ := approximation_at_half hab hc hp.2
+    (by rwa [natDegree_X_pow]) (by rwa [natDegree_X_pow])
+  rw [natDegree_X_pow] at hσ hω
+  have h := hp.1
+  rw [hσ, coeff_C_mul] at h
+  have he := eq_inv_of_mul_eq_one_left h
+  exact RecurrencePair.ext (by rw [hσ, he]; rfl) (by rw [hω, he]; rfl)
 
-/-- When Sugiyama's loop halts (`rCur = 0` or `deg rCur < t`), normalizing `(vCur, rCur)` by
-`(vCur.coeff 0)⁻¹` yields `(bchErrorLocator loc e, bchErrorEvaluator loc b e)`. -/
-private theorem sugiyama_base_eq [DecidableEq F] {n : ℕ}
-    (loc : Fin n → F) (hloc_ne : ∀ i : Fin n, loc i ≠ 0) (hloc_inj : Function.Injective loc)
-    (b t : ℕ) {c e : Fin n → F} (hc : IsAlternantBCHWord loc b t c)
-    (he : cyclicWordWeight e ≤ t) {rPrev rCur vPrev vCur : Polynomial F}
-    (hinv : SugInv t (bchSyndromePoly loc b t (c + e)) rPrev rCur vPrev vCur)
-    (hcond : ¬ (rCur ≠ 0 ∧ t ≤ rCur.natDegree)) :
-    (Polynomial.C (vCur.coeff 0)⁻¹ * vCur, Polynomial.C (vCur.coeff 0)⁻¹ * rCur) =
-      (bchErrorLocator loc e, bchErrorEvaluator loc b e) := by
-  set S := bchSyndromePoly loc b t (c + e)
-  set Λ := bchErrorLocator loc e
-  set Ω := bchErrorEvaluator loc b e
-  obtain ⟨uPrev, uCur, _, huCur, hdet⟩ := hinv.exists_u
-  have hrCur_lt : rCur = 0 ∨ rCur.natDegree < t :=
-    (em (rCur = 0)).imp_right fun h0 => Nat.lt_of_not_ge fun hge => hcond ⟨h0, hge⟩
-  have hvCur_le : vCur.natDegree ≤ t := by
-    have := hinv.rPrev_deg
-    have := hinv.deg_sum
-    omega
-  have hvCur_key : Polynomial.X ^ (2 * t) ∣ (vCur * S - rCur) := by
-    refine ⟨-uCur, ?_⟩
-    rw [← huCur]
-    ring
-  have hcrossData :=
-    bch_key_eq_cross_and_dvd loc hloc_ne hloc_inj b t hc he hvCur_le hrCur_lt hvCur_key
-  rcases hcrossData.locator_dvd with ⟨q, hq_v⟩
-  have hq_r : rCur = Ω * q := by
-    refine mul_left_cancel₀ hcrossData.locator_ne_zero ?_
-    rw [hcrossData.cross_mul_eq, hq_v]
-    ring
-  have hq_u : q ∣ uCur := by
-    rcases hcrossData.locator_key_dvd with ⟨w, hw⟩
-    refine ⟨-w, mul_right_cancel₀ (pow_ne_zero (2 * t) Polynomial.X_ne_zero) ?_⟩
-    have h1 := eq_sub_of_add_eq huCur
-    rw [hq_r, hq_v, show Ω * q - Λ * q * S = -(Λ * S - Ω) * q by ring, hw] at h1
-    rw [h1]
-    ring
-  have hq_unit : q ∣ 1 := by
-    have hdvd_pm : q ∣ (uPrev * vCur - uCur * vPrev) :=
-      dvd_sub (dvd_mul_of_dvd_right ⟨Λ, by rw [hq_v, mul_comm]⟩ uPrev)
-        (dvd_mul_of_dvd_left hq_u vPrev)
-    rcases hdet with h1 | hm1
-    · rwa [h1] at hdvd_pm
-    · exact dvd_neg.mp (hm1 ▸ hdvd_pm)
-  obtain ⟨hv0_ne, hv_eq, hr_eq⟩ := hcrossData.eq_C_mul_of_dvd_one hinv.vCur_ne hq_v hq_unit
-  set c0 := vCur.coeff 0
-  exact Prod.ext (by rw [hv_eq, C_inv_mul_C_mul hv0_ne]) (by rw [hr_eq, C_inv_mul_C_mul hv0_ne])
-
-private theorem sugiyamaLoop_spec [DecidableEq F] {n : ℕ}
-    (loc : Fin n → F) (hloc_ne : ∀ i : Fin n, loc i ≠ 0) (hloc_inj : Function.Injective loc)
-    (b t : ℕ) (ht : 1 ≤ t) {c e : Fin n → F} (hc : IsAlternantBCHWord loc b t c)
-    (he : cyclicWordWeight e ≤ t) :
-    ∀ (d : ℕ) (rPrev rCur vPrev vCur : Polynomial F), rCur.natDegree ≤ d →
-      SugInv t (bchSyndromePoly loc b t (c + e)) rPrev rCur vPrev vCur →
-      sugiyamaLoop ht rPrev rCur vPrev vCur =
-        (bchErrorLocator loc e, bchErrorEvaluator loc b e) := by
-  intro d
-  induction d using Nat.strong_induction_on with
-  | ind d ih =>
-    intro rPrev rCur vPrev vCur hd hinv
-    rw [sugiyamaLoop]
-    by_cases hcond : rCur ≠ 0 ∧ t ≤ rCur.natDegree
-    · rw [dite_eq_left hcond]
-      exact ih _ (lt_of_lt_of_le (Polynomial.natDegree_mod_lt rPrev (by omega)) hd) _ _ _ _
-        le_rfl (sugInv_step ht hinv hcond)
-    · rw [dite_eq_right hcond]
-      exact sugiyama_base_eq loc hloc_ne hloc_inj b t hc he hinv hcond
-
-/-- **Sugiyama correctness theorem (1975):** for every received word `c + e` with `wt(e) ≤ t`,
-`sugiyamaKeySolve` returns the exact pair `(bchErrorLocator loc e, bchErrorEvaluator loc b e)`. -/
+/-- For an even prefix, Sugiyama's solver returns the exact locator and evaluator of
+every error of weight at most `t`. -/
 theorem sugiyamaKeySolve_eq_locator_evaluator [DecidableEq F] {n : ℕ}
     (loc : Fin n → F) (hloc_ne : ∀ i : Fin n, loc i ≠ 0) (hloc_inj : Function.Injective loc)
     (b t : ℕ) {c e : Fin n → F} (hc : IsAlternantBCHWord loc b t c)
     (he : cyclicWordWeight e ≤ t) :
-    sugiyamaKeySolve t (bchSyndromePoly loc b t (c + e)) =
-      (bchErrorLocator loc e, bchErrorEvaluator loc b e) := by
-  unfold sugiyamaKeySolve
-  by_cases ht : 1 ≤ t
-  · rw [dite_eq_left ht]
-    exact sugiyamaLoop_spec loc hloc_ne hloc_inj b t ht hc he _ _ _ _ _ le_rfl
-      { exists_u := ⟨1, 0, by ring, by ring, Or.inl (by ring)⟩
-        rPrev_ne := pow_ne_zero (2 * t) Polynomial.X_ne_zero
-        rPrev_deg := by
-          rw [Polynomial.natDegree_X_pow]
-          omega
-        vCur_ne := one_ne_zero
-        deg_sum := by rw [Polynomial.natDegree_one, Polynomial.natDegree_X_pow, zero_add]
-        vPrev_lt := Or.inl rfl
-        rCur_lt := by
-          rw [Polynomial.natDegree_X_pow]
-          exact sum_range_monomial_eq_zero_or_natDegree_lt (2 * t) _ }
-  · rw [dite_eq_right ht]
-    have hE0 : (Finset.univ.filter fun i : Fin n => e i ≠ 0) = ∅ := by
-      refine Finset.card_eq_zero.mp ?_
-      unfold cyclicWordWeight at he
-      omega
-    simp [bchErrorLocator, bchLocatorOn, bchErrorEvaluator, bchEvaluatorOn, hE0]
+    sugiyamaKeySolvePrefix (2 * t) (bchSyndromePoly loc b t (c + e)) =
+      ⟨bchErrorLocator loc e, bchErrorEvaluator loc b e⟩ := by
+  obtain ⟨h₀, hdeg, hg, hcop, hkey, _⟩ :=
+    bch_key_equation_and_forney_formula loc hloc_ne hloc_inj b (2 * t) (c := c) (e := e)
+      (fun j hj => hc ⟨j, hj⟩)
+  apply sugiyamaKeySolvePrefix_eq (bchSyndromePrefix_degree_lt _ _ _ _) ⟨h₀, hkey⟩ hcop
+  · dsimp only
+    omega
+  · dsimp only
+    exact (degree_lt_coe_iff.mpr hg).trans_le (Nat.cast_le.mpr (by omega))
+
+end Sugiyama
 
 /-! ### Computable Berlekamp–Massey–Chien–Forney decoder -/
 
@@ -760,7 +590,7 @@ private theorem bchErrorLocator_generates_syndrome [DecidableEq F] {n : ℕ}
       syn (2 * t) := by
   have hΛdeg := bchErrorLocator_natDegree hloc_ne e
   have hΩdeg := bchErrorEvaluator_eq_zero_or_natDegree_lt hloc_ne b e
-  have hΛkey := bch_key_equation_dvd loc b t (e := e) hc
+  have hΛkey := bch_key_equation_dvd loc b (2 * t) (e := e) (fun j hj => hc ⟨j, hj⟩)
   intro m hm_ge hm_lt
   change cyclicWordWeight e ≤ m at hm_ge
   have hkey_m := Polynomial.X_pow_dvd_iff.mp hΛkey m hm_lt
@@ -777,6 +607,7 @@ private theorem bchErrorLocator_generates_syndrome [DecidableEq F] {n : ℕ}
     rw [Polynomial.coeff_eq_zero_of_natDegree_lt (by omega), zero_mul]).trans
       (Finset.sum_congr rfl fun j hj => ?_)
   have hj_le := Nat.lt_succ_iff.mp (Finset.mem_range.mp hj)
+  unfold bchSyndromePoly at hS_coeff
   rw [hS_coeff (m - j), ite_eq_left (by omega)]
 
 open Polynomial Finset in
@@ -857,13 +688,14 @@ theorem berlekampMassey_eq_locator_evaluator [DecidableEq F] {n : ℕ}
   have hlamR_deg : R.connectionPoly.natDegree ≤ R.len :=
     Polynomial.natDegree_le_iff_coeff_eq_zero.mpr fun j hj => by
       rw [R.coeff_connectionPoly j, R.conn_eq_zero_of_gt j hj]
-  have hcrossData := bch_key_eq_cross_and_dvd loc hloc_ne hloc_inj b t hc he
+  obtain ⟨q, hl, hg⟩ := bch_key_eq_mul loc hloc_ne hloc_inj b t hc he
     (hlamR_deg.trans (hR_le.trans he))
     ((sum_range_monomial_eq_zero_or_natDegree_lt R.len _).imp_right fun h =>
       lt_of_lt_of_le h (hR_le.trans he))
     (bmLFSR_syndrome_solves_key_eq syn t S hS_coeff)
   have hwt_le_R : cyclicWordWeight e ≤ R.len :=
-    (hΛdeg ▸ Polynomial.natDegree_le_of_dvd hcrossData.locator_dvd hlamR_ne).trans hlamR_deg
+    (hΛdeg ▸ Polynomial.natDegree_le_of_dvd
+      (show Λ ∣ R.connectionPoly from ⟨q, hl⟩) hlamR_ne).trans hlamR_deg
   have hR_len_eq : R.len = cyclicWordWeight e := le_antisymm hR_le hwt_le_R
   have hlamR_eq : R.connectionPoly = Λ := by
     have huniq := (berlekampMasseyLFSR_unique_iff syn (2 * t)).mpr (show 2 * R.len ≤ 2 * t by omega)
@@ -871,9 +703,10 @@ theorem berlekampMassey_eq_locator_evaluator [DecidableEq F] {n : ℕ}
     rw [R.coeff_connectionPoly j]
     exact (huniq Rtrue hR_len_eq.symm hRtrue_gen j).symm
   refine ⟨hR_len_eq, hlamR_eq, ?_⟩
-  have hcross := hcrossData.cross_mul_eq
-  rw [hlamR_eq] at hcross
-  exact mul_left_cancel₀ hcrossData.locator_ne_zero hcross
+  have hq : q = 1 := by
+    have hn : Λ ≠ 0 := hlamR_eq ▸ hlamR_ne
+    exact mul_left_cancel₀ hn (hl.symm.trans (hlamR_eq.trans (mul_one Λ).symm))
+  rwa [hq, mul_one] at hg
 
 /-- **Unconditional all-field Berlekamp–Massey–Chien–Forney unique-decoding theorem (1965/1969):**
 over every field `F` (including characteristic `2`) and every starting exponent `b : ℕ`,
@@ -893,7 +726,8 @@ theorem bmForneyDecode_eq_of_weight_le [DecidableEq F] {n : ℕ}
   obtain ⟨_, hlamR_eq, homgR_eq⟩ :=
     berlekampMassey_eq_locator_evaluator loc hloc_ne hloc_inj b t hc he hsyn_lt
   obtain ⟨_, _, _, _, _, hΛroots, hForney⟩ :=
-    bch_key_equation_and_forney_formula loc hloc_ne hloc_inj b t hc he
+    bch_key_equation_and_forney_formula loc hloc_ne hloc_inj b (2 * t) (c := c) (e := e)
+      (fun j hj => hc ⟨j, hj⟩)
   set omgArr : Array F := Array.ofFn (n := R.len) fun k =>
     ∑ j ∈ Finset.range (k.val + 1), R.conn j * syn (k.val - j)
   ext i

@@ -524,15 +524,15 @@ theorem roos21_extension_nonvacuity_and_sharpness :
 /-! ### 4. Concrete `𝔽_8` (`CharP 2`), `ZMod 7`, and `ℚ` Sugiyama / BM–Forney decoding witnesses -/
 
 /-- Concrete `𝔽₈` (`CharP 2`) 2-error decoding witness for `bmForneyDecode` and
-`sugiyamaKeySolve`. -/
+`sugiyamaKeySolvePrefix`. -/
 public theorem gf8_char2_two_error_decode_witness :
     ∃ (E : Type) (_ : Field E) (_ : DecidableEq E) (loc cw err : Fin 7 → E),
       (2 : E) = 0 ∧
       IsAlternantBCHWord loc 1 2 cw ∧
       cyclicWordWeight err = 2 ∧
       bmForneyDecode loc 1 2 (cw + err) = cw ∧
-      sugiyamaKeySolve 2 (bchSyndromePoly loc 1 2 (cw + err)) =
-        (bchErrorLocator loc err, bchErrorEvaluator loc 1 err) := by
+      sugiyamaKeySolvePrefix 4 (bchSyndromePoly loc 1 2 (cw + err)) =
+        ⟨bchErrorLocator loc err, bchErrorEvaluator loc 1 err⟩ := by
   have hham := ham7_cyclic_dual_and_idempotents
   obtain ⟨E, _, ι, α, hroot, hα7⟩ := exists_bin_quot_root (p := ham7GenPoly)
     ⟨3, by decide, by simp [ham7GenPoly, Polynomial.coeff_X, Polynomial.coeff_one]⟩ hham.2.1
@@ -595,8 +595,8 @@ theorem zmod7_two_error_decode_witness :
     IsAlternantBCHWord locF7 1 2 cwF7 ∧
       cyclicWordWeight errF7 = 2 ∧
       bmForneyDecode locF7 1 2 (cwF7 + errF7) = cwF7 ∧
-      sugiyamaKeySolve 2 (bchSyndromePoly locF7 1 2 (cwF7 + errF7)) =
-        (bchErrorLocator locF7 errF7, bchErrorEvaluator locF7 1 errF7) ∧
+      sugiyamaKeySolvePrefix 4 (bchSyndromePoly locF7 1 2 (cwF7 + errF7)) =
+        ⟨bchErrorLocator locF7 errF7, bchErrorEvaluator locF7 1 errF7⟩ ∧
       ((Polynomial.C (2 : ZMod 7) * bchErrorLocator locF7 errF7).coeff 0 ≠ 0 ∧
         Polynomial.C (2 : ZMod 7) * bchErrorLocator locF7 errF7 =
           Polynomial.C ((Polynomial.C (2 : ZMod 7) * bchErrorLocator locF7 errF7).coeff 0) *
@@ -622,14 +622,10 @@ theorem zmod7_two_error_decode_witness :
         Polynomial.C (2 : ZMod 7) * bchErrorEvaluator locF7 1 errF7 =
           Polynomial.C ((Polynomial.C (2 : ZMod 7) * bchErrorLocator locF7 errF7).coeff 0) *
             bchErrorEvaluator locF7 1 errF7 := by
-    obtain ⟨hΛ0, hΛdeg, hΩdeg, hcop, hkey, _, _⟩ :=
-      bch_key_equation_and_forney_formula locF7 hloc_ne hloc_inj 1 2 hcw (le_of_eq hwt)
+    obtain ⟨_, hΛdeg, hΩdeg, hcop, hkey, _, _⟩ :=
+      bch_key_equation_and_forney_formula locF7 hloc_ne hloc_inj 1 4 (c := cwF7) (e := errF7)
+        (fun j hj => hcw ⟨j, hj⟩)
     have h2ne : (2 : ZMod 7) ≠ 0 := by decide
-    have hΛne : bchErrorLocator locF7 errF7 ≠ 0 := fun h0 => by
-      rw [h0, Polynomial.coeff_zero] at hΛ0
-      exact zero_ne_one hΛ0
-    have hlam_ne : Polynomial.C (2 : ZMod 7) * bchErrorLocator locF7 errF7 ≠ 0 :=
-      mul_ne_zero (Polynomial.C_ne_zero.mpr h2ne) hΛne
     have hlam_deg : (Polynomial.C (2 : ZMod 7) * bchErrorLocator locF7 errF7).natDegree ≤ 2 := by
       rw [Polynomial.natDegree_C_mul h2ne, hΛdeg, hwt]
     have homg_deg :
@@ -642,34 +638,15 @@ theorem zmod7_two_error_decode_witness :
         omega
     have hcop2 : IsCoprime (Polynomial.C (2 : ZMod 7) * bchErrorLocator locF7 errF7)
         (Polynomial.C (2 : ZMod 7) * bchErrorEvaluator locF7 1 errF7) := by
-      rcases hcop with ⟨u, v, huv⟩
-      refine ⟨Polynomial.C (4 : ZMod 7) * u, Polynomial.C (4 : ZMod 7) * v, ?_⟩
-      have h8 : Polynomial.C (4 : ZMod 7) * Polynomial.C (2 : ZMod 7) = 1 := by
-        rw [← map_mul]
-        have : (4 : ZMod 7) * 2 = 1 := by decide
-        rw [this, map_one]
-      calc Polynomial.C (4 : ZMod 7) * u *
-              (Polynomial.C (2 : ZMod 7) * bchErrorLocator locF7 errF7) +
-            Polynomial.C (4 : ZMod 7) * v *
-              (Polynomial.C (2 : ZMod 7) * bchErrorEvaluator locF7 1 errF7)
-          = (Polynomial.C (4 : ZMod 7) * Polynomial.C (2 : ZMod 7)) *
-              (u * bchErrorLocator locF7 errF7 + v * bchErrorEvaluator locF7 1 errF7) := by ring
-        _ = 1 := by rw [h8, huv, mul_one]
+      exact (isCoprime_mul_unit_left ((isUnit_iff_ne_zero.mpr h2ne).map Polynomial.C) _ _).mpr hcop
     have hkey2 : Polynomial.X ^ (2 * 2) ∣
         (Polynomial.C (2 : ZMod 7) * bchErrorLocator locF7 errF7 *
           bchSyndromePoly locF7 1 2 (cwF7 + errF7) -
           Polynomial.C (2 : ZMod 7) * bchErrorEvaluator locF7 1 errF7) := by
-      have hfac :
-          Polynomial.C (2 : ZMod 7) * bchErrorLocator locF7 errF7 *
-              bchSyndromePoly locF7 1 2 (cwF7 + errF7) -
-            Polynomial.C (2 : ZMod 7) * bchErrorEvaluator locF7 1 errF7 =
-          Polynomial.C (2 : ZMod 7) *
-            (bchErrorLocator locF7 errF7 * bchSyndromePoly locF7 1 2 (cwF7 + errF7) -
-              bchErrorEvaluator locF7 1 errF7) := by ring
-      rw [hfac]
+      rw [mul_assoc, ← mul_sub]
       exact dvd_mul_of_dvd_right hkey _
     exact bch_key_equation_unique_up_to_unit locF7 hloc_ne hloc_inj 1 2 hcw (le_of_eq hwt) _ _
-      hlam_ne hlam_deg homg_deg hcop2 hkey2
+      hlam_deg homg_deg hcop2 hkey2
   exact ⟨hcw, hwt, hdec, hsug, huniq⟩
 
 namespace MarkedRecovery
