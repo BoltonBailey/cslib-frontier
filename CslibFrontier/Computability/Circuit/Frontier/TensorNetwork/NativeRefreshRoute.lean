@@ -139,19 +139,16 @@ theorem exec {w : ℕ} (T : Arrays) (mem : ℕ → ℕ)
         let raw := (arcNumber _ _ _ (L.route oldDart)).val
         let thin := raw / d
         let result := thin / h * restored + ext
-        have firstEq : (arcNumber _ _ _ oldDart).val = firstOld := by
-          rw [oldDart_word, Fin.val_zero, Nat.add_zero]
-          rfl
-        have small :=
-          (Nat.add_lt_add_left (arcNumber _ _ _ oldDart).isLt T.oldRoute).trans_le oldEnd
-        rw [firstEq] at small
-        have addr := baseFit.of_le small.le
-        have apart : Fits w (packed * h + ng) :=
-          (addr.of_le (Nat.le_add_left ..)).of_le (Nat.le_mul_of_pos_right _ dPos)
+        obtain ⟨_, apart, firstFit, addr, _, previous⟩ :=
+          NativeDartScan.readBundle (v, port) g baseFit oldEnd below
+        change Fits w (packed * h + ng) at apart
+        change Fits w firstOld at firstFit
+        change Fits w (T.oldRoute + firstOld) at addr
         have aOld : a.regs oldRoute = T.oldRoute := arg oldRoute
         have read : a.mem (T.oldRoute + firstOld) = raw := by
-          rw [below _ small, ← firstEq]
-          exact old _ _
+          have atZero := (previous 0).trans (old (v, port) g)
+          rw [Fin.val_zero, Nat.add_zero] at atZero
+          exact atZero
         have exactRoute : result * h + thin % h = value dart :=
           (externalRoute_word L ports hn nl slots (v, port) g 0).symm
         have destLt : raw < n * d * 2 ^ (p + r) := (arcNumber _ _ _ (L.route oldDart)).isLt
@@ -159,24 +156,16 @@ theorem exec {w : ℕ} (T : Arrays) (mem : ℕ → ℕ)
           ((Nat.div_le_self ..).trans (destLt.le.trans ((Nat.le_add_left ..).trans oldEnd)))
         have numFit := mulFit exactRoute
         wram_exec [choose, aSlot', aExt, aNode, aSuffix, aH, aD, aOut, aOld, firstOld,
-          read, addr, apart, thinFit, numFit, hPos, dPos]
+          read, addr, apart, firstFit, thinFit, numFit, hPos, dPos]
         exact ⟨rfl, exactRoute⟩
       | inr s =>
-        have different : (slots (.inr s)).val ≠ ext :=
-          fun h => Sum.inr_ne_inl (slots.injective (Fin.ext h))
-        have small := (Nat.add_lt_add_left
-          (Nat.mul_add_lt_mul_of_lt_of_lt port.isLt (slots (.inr s)).isLt) T.template)
-        rw [Nat.mul_comm restored port.val] at small
-        have read := (below _ (small.trans_le templateEnd)).trans (table port s)
-        have addrFit := baseFit.of_le (small.trans_le templateEnd).le
+        obtain ⟨different, portFit, _, _, addrFit, read⟩ :=
+          NativeDartScan.readTemplate slots port s baseFit templateEnd below (table port s)
         let off := port.val * restored + loc
         let groupWord := v.val * (d * restored)
         let localDest := localDestination ports slots port (slots (.inr s))
         let result := groupWord + localDest
         change a.mem (T.template + off) = localDest at read
-        have portFit : Fits w port.val := addrFit.of_le
-          ((Nat.le_mul_of_pos_right _ outPos).trans
-            ((Nat.le_add_right ..).trans (Nat.le_add_left ..)))
         have readV := finProdFinEquiv_val_div (v, port)
         have readPort := finProdFinEquiv_val_mod (v, port)
         change packed / d = v.val at readV

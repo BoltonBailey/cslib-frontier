@@ -121,6 +121,57 @@ theorem exec {R n p r restored pad w ticks base : ℕ} {D : Type}
   intro a
   simpa only [Equiv.refl_apply, Equiv.symm_apply_apply] using table (ordinal a)
 
+/-- A bundle occupies consecutive old table cells. All intermediate addresses and the
+exclusive end of the bundle fit before the output table. -/
+theorem readBundle {n p r w src base : ℕ} {mem mem' : ℕ → ℕ}
+    (a : Fin n × Fin (2 ^ p)) (g : BitString r)
+    (room : Fits w base) (before : src + n * 2 ^ p * 2 ^ (p + r) ≤ base)
+    (below : ∀ i < base, mem' i = mem i) :
+    let first := positionWord a g * 2 ^ p
+    let addr := src + first
+    Fits w ((finProdFinEquiv a).val * 2 ^ r) ∧ Fits w (positionWord a g) ∧
+      Fits w first ∧ Fits w addr ∧ Fits w (addr + 2 ^ p) ∧
+      ∀ k : Fin (2 ^ p), mem' (addr + k.val) =
+        mem (src + (arcNumber _ _ _ (oldDart a g k)).val) := by
+  intro first addr
+  have idx : positionWord a g < n * 2 ^ p * 2 ^ r := by
+    simpa only [positionWord, Nat.mul_comm (2 ^ r)] using
+      Nat.mul_add_lt_mul_of_lt_of_lt (finProdFinEquiv a).isLt (equivFin r g).isLt
+  have last := Nat.mul_le_mul_right (2 ^ p) (Nat.succ_le_of_lt idx)
+  rw [Nat.succ_mul, Nat.mul_assoc (n * 2 ^ p), Nat.mul_comm (2 ^ r) (2 ^ p), ← pow_add] at last
+  have bound : addr + 2 ^ p ≤ base :=
+    (Nat.add_assoc src first _).le.trans ((Nat.add_le_add_left last src).trans before)
+  have endFit := room.of_le bound
+  have addrFit := endFit.of_le (Nat.le_add_right addr _)
+  have firstFit := addrFit.of_le (Nat.le_add_left first _)
+  have rowFit := firstFit.of_le (Nat.le_mul_of_pos_right _ (Nat.two_pow_pos p))
+  refine ⟨rowFit.of_le (Nat.le_add_right ..), rowFit, firstFit, addrFit, endFit, fun k => ?_⟩
+  rw [below _ ((Nat.add_lt_add_left k.isLt addr).trans_le bound), oldDart_word]
+  exact congrArg mem (Nat.add_assoc ..)
+
+/-- The slot of a local wire differs from the external slot. The port-template lookup and
+all its address calculations lie below the output table. -/
+theorem readTemplate {D : Type} {d restored pad w src base tag : ℕ} {mem mem' : ℕ → ℕ}
+    (slots : Slot D pad ≃ Fin restored) (port : Fin d) (s : D ⊕ Fin pad)
+    (room : Fits w base) (before : src + d * restored ≤ base)
+    (below : ∀ i < base, mem' i = mem i)
+    (entry : mem (src + (port.val * restored + (slots (.inr s)).val)) = tag) :
+    let loc := (slots (.inr s)).val
+    let off := port.val * restored + loc
+    loc ≠ (slots (.inl ())).val ∧ Fits w port.val ∧ Fits w (port.val * restored) ∧
+      Fits w off ∧ Fits w (src + off) ∧ mem' (src + off) = tag := by
+  intro loc off
+  have index : off < d * restored := by
+    simpa only [off, loc, Nat.mul_comm restored] using
+      Nat.mul_add_lt_mul_of_lt_of_lt port.isLt (slots (.inr s)).isLt
+  have small := (Nat.add_lt_add_left index src).trans_le before
+  have addrFit := room.of_le small.le
+  have offFit := addrFit.of_le (Nat.le_add_left off src)
+  have mulFit := offFit.of_le (Nat.le_add_right (port.val * restored) loc)
+  refine ⟨fun h => Sum.inr_ne_inl (slots.injective (Fin.ext h)),
+    mulFit.of_le (Nat.le_mul_of_pos_right _ (Nat.zero_lt_of_lt (slots (.inr s)).isLt)),
+    mulFit, offFit, addrFit, (below _ small).trans entry⟩
+
 end NativeDartScan
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.RefreshNumbering
