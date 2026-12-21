@@ -31,6 +31,8 @@ of that extension field.
 * `Cslib.Code.exists_maximizer_concatenatedRateBound` gives a maximizing inner relative
   distance both for the Zyablov interval and for the shorter Justesen interval.
 * `Cslib.Code.exists_linearConcatCode_zyablov` meets the Zyablov rate and distance bounds.
+* `Cslib.Code.zyablov_bounds` and `Cslib.Code.tendsto_zyablov` give the finite-alphabet
+  estimate and the large-alphabet limit of Problem 12.8.
 
 ## References
 
@@ -144,5 +146,74 @@ theorem exists_linearConcatCode_zyablov (F : Type*) [Field F] [Fintype F] [Decid
       _ < (N - (K : ℝ) + 1) * (θ * n) := mul_lt_mul_of_pos_right hD (by positivity)
       _ ≤ _ := mul_le_mul_of_nonneg_left (Nat.lt_floor_add_one _).le
         (le_trans (by positivity) hD.le)
+
+/-- Roth [Roth2006], Problem 12.8, p. 387. The finite-alphabet gap to the limiting
+Zyablov rate is at most `1 / log₂ q`, written as a ratio of natural logarithms. -/
+theorem zyablov_bounds {q : ℕ} {δ : ℝ} (hq : 2 ≤ q) (hδ : 0 < δ)
+    (hδq : δ ≤ 1 - 1 / (q : ℝ)) :
+    concatenatedRateBound q δ (1 - 1 / q) ∈
+      Set.Icc ((1 - √δ) ^ 2 - log 2 / log q) ((1 - √δ) ^ 2) := by
+  have hq' : 1 < (q : ℝ) := by exact_mod_cast hq
+  have hlog := log_pos hq'
+  have hb : 1 - 1 / (q : ℝ) ≤ 1 := sub_le_self _ (by positivity)
+  have hδ1 := hδq.trans hb
+  let f := fun θ => (1 - qaryEntropy q θ / log q) * (1 - δ / θ)
+  have hub : (1 - √δ) ^ 2 ∈ upperBounds (f '' Set.Icc δ (1 - 1 / q)) := by
+    rintro _ ⟨θ, ⟨hδθ, hθq⟩, rfl⟩
+    have hθ := hδ.trans_le hδθ
+    have hθ1 := hθq.trans hb
+    have hH : θ ≤ qaryEntropy q θ / log q := by
+      have hprod : (q : ℝ) * θ ≤ q - 1 := by
+        simpa only [mul_sub, mul_one, mul_one_div_cancel (by positivity : (q : ℝ) ≠ 0)] using
+          (mul_le_mul_of_nonneg_left hθq (Nat.cast_nonneg q))
+      have hl := log_le_log (by positivity) hprod
+      rw [log_mul (by positivity) hθ.ne'] at hl
+      rw [le_div_iff₀ hlog, qaryEntropy_eq q hθ.le hθ1,
+        binEntropy_eq_negMulLog_add_negMulLog_one_sub, negMulLog]
+      linarith only [mul_le_mul_of_nonneg_left hl hθ.le,
+        negMulLog_nonneg (sub_nonneg.mpr hθ1) (sub_le_self 1 hθ.le)]
+    refine (mul_le_mul_of_nonneg_right (sub_le_sub_left hH 1)
+      (sub_nonneg.mpr ((div_le_one hθ).mpr hδθ))).trans ?_
+    field_simp
+    nlinarith only [sq_nonneg (θ - √δ), sq_sqrt hδ.le, congrArg (θ * ·) (sq_sqrt hδ.le)]
+  have hbd : BddAbove (f '' Set.Icc δ (1 - 1 / q)) := ⟨_, hub⟩
+  refine ⟨?_, csSup_le (Set.Nonempty.image f (Set.nonempty_Icc.mpr hδq)) hub⟩
+  have hH (x : ℝ) (hx : 0 ≤ x) (hx1 : x ≤ 1) :
+      qaryEntropy q x / log q ≤ x + log 2 / log q := by
+    rw [div_le_iff₀ hlog, add_mul, div_mul_cancel₀ _ hlog.ne', qaryEntropy_eq q hx hx1]
+    exact add_le_add (mul_le_mul_of_nonneg_left
+      (log_le_log (sub_pos.mpr hq') (sub_le_self _ zero_le_one)) hx) binEntropy_le_log_two
+  have hs := sqrt_le_one.mpr hδ1
+  have hε : 0 ≤ log 2 / log q := div_nonneg (log_nonneg (by norm_num)) hlog.le
+  -- Outside the allowed interval the proposed lower bound is nonpositive.
+  by_cases hsq : √δ ≤ 1 - 1 / q
+  · have hδs : δ ≤ √δ := le_sqrt_of_sq_le (by nlinarith)
+    refine le_trans ?_ (le_csSup hbd ⟨√δ, ⟨hδs, hsq⟩, rfl⟩)
+    dsimp only [f]
+    rw [div_sqrt]
+    nlinarith only [mul_le_mul_of_nonneg_right (hH _ (sqrt_nonneg δ) hs) (sub_nonneg.mpr hs),
+      mul_nonneg (sqrt_nonneg δ) hε]
+  · have h := hH _ (hδ.le.trans hδq) hb
+    rw [qaryEntropy_one_sub_one_div hq, div_self hlog.ne'] at h
+    refine le_trans ?_ (le_csSup hbd ⟨δ, ⟨le_rfl, hδq⟩, rfl⟩)
+    simp only [div_self hδ.ne', sub_self, mul_zero]
+    nlinarith [sqrt_nonneg δ]
+
+open Filter Topology in
+/-- The limiting Zyablov rate at fixed designed distance as the alphabet grows
+[Roth2006], Problem 12.8, p. 387. -/
+theorem tendsto_zyablov {δ : ℝ} (hδ : 0 < δ) (hδ1 : δ < 1) :
+    Tendsto (fun q : ℕ => concatenatedRateBound q δ (1 - 1 / q)) atTop (𝓝 ((1 - √δ) ^ 2)) := by
+  have hq := (tendsto_natCast_atTop_atTop (R := ℝ)).const_div_atTop 1
+  have hb : ∀ᶠ q : ℕ in atTop, concatenatedRateBound q δ (1 - 1 / q) ∈
+      Set.Icc ((1 - √δ) ^ 2 - log 2 / log q) ((1 - √δ) ^ 2) := by
+    filter_upwards [eventually_ge_atTop 2,
+      hq.eventually (gt_mem_nhds (sub_pos.mpr hδ1))] with q hq' h
+    exact zyablov_bounds hq' hδ (by linarith)
+  have hε := (tendsto_log_atTop.comp tendsto_natCast_atTop_atTop).const_div_atTop (log 2)
+  exact tendsto_of_tendsto_of_tendsto_of_le_of_le'
+    (by simpa only [sub_zero, Function.comp_apply] using
+      (tendsto_const_nhds (x := (1 - √δ) ^ 2)).sub hε)
+    tendsto_const_nhds (hb.mono fun _ h => h.1) (hb.mono fun _ h => h.2)
 
 end Cslib.Code

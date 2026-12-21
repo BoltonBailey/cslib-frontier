@@ -32,3 +32,19 @@ register_result "zyablov-bound" where
   scope := "For 0 < δ < 1−1/q and every positive inner length, the constructed image \
     has rate at least the optimized bound and relative distance strictly above δ. \
     This gives unbounded lengths without a construction time bound."
+
+register_result "zyablov-limit" where
+  title := "Finite-alphabet bounds and the large-alphabet limit of the Zyablov rate"
+  topic := "coding theory"
+  sources := [
+    { paper := Roth2006, theorem := "Problem 12.8",
+      locator := "Ch. 12, p. 387, using §12.3, (12.5) on p. 373" }
+  ]
+  theorems := [Cslib.Code.zyablov_bounds, Cslib.Code.tendsto_zyablov]
+  review := .agentReviewed
+  reviewNote := "Independent agent zy_limit_source checked Roth pp. 372–373 and 386–387 \
+    on 2026-12-21 (0 human reviews). The finite bound also covers the singleton interval. \
+    https://github.com/cslib-community/cslib-frontier/pull/20363"
+  scope := "For integer q ≥ 2 and 0 < δ ≤ 1 − 1/q the optimized rate lies between \
+    (1 − √δ)² − 1/log₂ q and (1 − √δ)². At fixed 0 < δ < 1 it therefore converges \
+    to (1 − √δ)² as q tends to infinity."
