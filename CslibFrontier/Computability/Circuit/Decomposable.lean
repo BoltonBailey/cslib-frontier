@@ -13,8 +13,6 @@ public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 import CslibFrontier.Foundations.Data.Set.Card
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Data.Fintype.Sigma
-import Mathlib.Data.Fintype.Sum
 import Mathlib.Data.Set.Card.Arithmetic
 
 /-!
@@ -74,6 +72,8 @@ exponentially large.
 
 * `Cslib.Circuits.DecomposableDAG.Gate`, `Cslib.Circuits.DecomposableDAG`: a decomposable DAG and
   its node gates.
+* `Cslib.Circuits.DecomposableDAG.ofAccepts`: construct a decomposable DAG directly from
+  scope-invariant node acceptance sets `N → Set (ι → U)`.
 * `Cslib.Circuits.DecomposableDAG.accepts`, `Cslib.Circuits.DecomposableDAG.accepted`: the
   inputs accepted by a node and the set represented by the DAG.
 * `Cslib.Circuits.DecomposableDAG.IsSmooth`, `Cslib.Circuits.DecomposableDAG.IsDeterministic`:
@@ -81,11 +81,17 @@ exponentially large.
 * `Cslib.Circuits.DecomposableDAG.Occurs`, `Cslib.Circuits.DecomposableDAG.contexts`,
   `Cslib.Circuits.DecomposableDAG.SmallSides`, `Cslib.Circuits.DecomposableDAG.stops`: nodes on
   accepting certificates, node contexts, small-side bounds, and threshold stopping nodes.
-* `Cslib.Circuits.DecomposableDAG.unionEdges`, `DecomposableDAG.products`,
-  `DecomposableDAG.size`: the size of a DAG.
+* `Cslib.Circuits.DecomposableDAG.Gate.weight`, `Cslib.Circuits.DecomposableDAG.unionEdges`,
+  `DecomposableDAG.products`, `DecomposableDAG.size`: gate weights and the size of a DAG.
 
 ## Main results
 
+* `Cslib.Circuits.DecomposableDAG.mem_domRestrict_image_iff`,
+  `Cslib.Circuits.DecomposableDAG.accepts_ofAccepts`,
+  `Cslib.Circuits.DecomposableDAG.accepted_ofAccepts`,
+  `Cslib.Circuits.DecomposableDAG.isDeterministic_ofAccepts_iff`: scope-invariance bridge and
+  semantics/determinism characterization for `DecomposableDAG.ofAccepts`.
+* `Cslib.Circuits.DecomposableDAG.size_eq_sum_weight`: `size` as the sum of gate weights.
 * `Cslib.Circuits.DecomposableDAG.occurs_eq_rectangle`,
   `Cslib.Circuits.DecomposableDAG.rectangle_subset`: the inputs for which a node occurs are the
   rectangle of its accepted assignments and its contexts, which lies inside the accepted set.
@@ -193,6 +199,107 @@ def IsDeterministic : Prop :=
 theorem accepts_congr {v : N} {x y : ι → U} (h : EqOn x y (P.scope v)) :
     x ∈ P.accepts v ↔ y ∈ P.accepts v :=
   Eq.to_iff (congrArg (· ∈ P.values v) (domRestrict_eq_domRestrict_iff.mpr h))
+
+/-! ### Constructing decomposable DAGs from scope-invariant acceptance sets -/
+
+/-- If membership in `S` depends only on the coordinates in `s`, then `s.domRestrict x` lies in
+`s.domRestrict '' S` if and only if `x ∈ S`. -/
+theorem mem_domRestrict_image_iff {s : Set ι} {S : Set (ι → U)}
+    (h : ∀ x y : ι → U, EqOn x y s → x ∈ S → y ∈ S) {x : ι → U} :
+    s.domRestrict x ∈ s.domRestrict '' S ↔ x ∈ S :=
+  ⟨fun ⟨_, hy, hxy⟩ => h _ _ (domRestrict_eq_domRestrict_iff.mp hxy) hy,
+    fun hx => ⟨x, hx, rfl⟩⟩
+
+section OfAccepts
+
+variable {scope : N → Set ι} {root : N} {gate : N → Gate N} {rank : N → ℕ}
+  {accepts : N → Set (ι → U)}
+  {accepts_of_eqOn : ∀ v (x y : ι → U), EqOn x y (scope v) → x ∈ accepts v → y ∈ accepts v}
+  {leaf_eqOn : ∀ v, gate v = .leaf → ∀ x ∈ accepts v, ∀ y ∈ accepts v, ∀ i ∈ scope v, x i = y i}
+  {scope_union : ∀ v c, gate v = .union c → ∀ u ∈ c, scope u ⊆ scope v}
+  {rank_union : ∀ v c, gate v = .union c → ∀ u ∈ c, rank u < rank v}
+  {accepts_union : ∀ v c, gate v = .union c → ∀ x : ι → U,
+    x ∈ accepts v ↔ ∃ u ∈ c, x ∈ accepts u}
+  {scope_product : ∀ v l r, gate v = .product l r → scope v = scope l ∪ scope r}
+  {disjoint_product : ∀ v l r, gate v = .product l r → Disjoint (scope l) (scope r)}
+  {rank_product : ∀ v l r, gate v = .product l r → rank l < rank v ∧ rank r < rank v}
+  {accepts_product : ∀ v l r, gate v = .product l r → ∀ x : ι → U,
+    x ∈ accepts v ↔ x ∈ accepts l ∧ x ∈ accepts r}
+
+/-- Construct a `DecomposableDAG` from node-indexed sets of accepted inputs
+`accepts : N → Set (ι → U)` whose membership depends only on `scope v`. Each node's
+scope-assignment set is defined as `(scope v).domRestrict '' accepts v`, so node acceptance
+recovers `accepts v` directly (`accepts_ofAccepts`). -/
+def ofAccepts (scope : N → Set ι) (root : N) (gate : N → Gate N) (rank : N → ℕ)
+    (accepts : N → Set (ι → U))
+    (accepts_of_eqOn : ∀ v (x y : ι → U), EqOn x y (scope v) → x ∈ accepts v → y ∈ accepts v)
+    (leaf_eqOn : ∀ v, gate v = .leaf → ∀ x ∈ accepts v, ∀ y ∈ accepts v, ∀ i ∈ scope v, x i = y i)
+    (scope_union : ∀ v c, gate v = .union c → ∀ u ∈ c, scope u ⊆ scope v)
+    (rank_union : ∀ v c, gate v = .union c → ∀ u ∈ c, rank u < rank v)
+    (accepts_union : ∀ v c, gate v = .union c → ∀ x : ι → U,
+      x ∈ accepts v ↔ ∃ u ∈ c, x ∈ accepts u)
+    (scope_product : ∀ v l r, gate v = .product l r → scope v = scope l ∪ scope r)
+    (disjoint_product : ∀ v l r, gate v = .product l r → Disjoint (scope l) (scope r))
+    (rank_product : ∀ v l r, gate v = .product l r → rank l < rank v ∧ rank r < rank v)
+    (accepts_product : ∀ v l r, gate v = .product l r → ∀ x : ι → U,
+      x ∈ accepts v ↔ x ∈ accepts l ∧ x ∈ accepts r) :
+    DecomposableDAG ι U N where
+  scope := scope
+  root := root
+  gate := gate
+  rank := rank
+  values v := (scope v).domRestrict '' accepts v
+  values_subsingleton v hg := by
+    rintro _ ⟨x, hx, rfl⟩ _ ⟨y, hy, rfl⟩
+    exact domRestrict_eq_domRestrict_iff.mpr fun i hi => leaf_eqOn v hg x hx y hy i hi
+  scope_union := scope_union
+  rank_union := rank_union
+  values_union v c hg x := by
+    simp only [mem_domRestrict_image_iff (accepts_of_eqOn _)]
+    exact accepts_union v c hg x
+  scope_product := scope_product
+  disjoint_product := disjoint_product
+  rank_product := rank_product
+  values_product v l r hg x := by
+    simp only [mem_domRestrict_image_iff (accepts_of_eqOn _)]
+    exact accepts_product v l r hg x
+
+/-- The scope function of `ofAccepts` is the given `scope`. -/
+@[simp] theorem scope_ofAccepts :
+    (ofAccepts scope root gate rank accepts accepts_of_eqOn leaf_eqOn scope_union rank_union
+      accepts_union scope_product disjoint_product rank_product accepts_product).scope = scope :=
+  rfl
+
+/-- The gate function of `ofAccepts` is the given `gate`. -/
+@[simp] theorem gate_ofAccepts :
+    (ofAccepts scope root gate rank accepts accepts_of_eqOn leaf_eqOn scope_union rank_union
+      accepts_union scope_product disjoint_product rank_product accepts_product).gate = gate :=
+  rfl
+
+/-- Each node of `ofAccepts` accepts the given set `accepts v`. -/
+@[simp] theorem accepts_ofAccepts (v : N) :
+    (ofAccepts scope root gate rank accepts accepts_of_eqOn leaf_eqOn scope_union rank_union
+      accepts_union scope_product disjoint_product rank_product accepts_product).accepts v =
+      accepts v :=
+  Set.ext fun _ => mem_domRestrict_image_iff (accepts_of_eqOn v)
+
+/-- The set represented by `ofAccepts` is `accepts root`. -/
+@[simp] theorem accepted_ofAccepts :
+    (ofAccepts scope root gate rank accepts accepts_of_eqOn leaf_eqOn scope_union rank_union
+      accepts_union scope_product disjoint_product rank_product accepts_product).accepted =
+      accepts root :=
+  accepts_ofAccepts root
+
+/-- A decomposable DAG built with `ofAccepts` is deterministic if and only if distinct children of
+each union gate have disjoint `accepts` sets. -/
+theorem isDeterministic_ofAccepts_iff :
+    (ofAccepts scope root gate rank accepts accepts_of_eqOn leaf_eqOn scope_union rank_union
+      accepts_union scope_product disjoint_product rank_product accepts_product).IsDeterministic ↔
+      ∀ v c, gate v = .union c → ∀ u₁ ∈ c, ∀ u₂ ∈ c, u₁ ≠ u₂ →
+        Disjoint (accepts u₁) (accepts u₂) := by
+  simp only [IsDeterministic, gate_ofAccepts, accepts_ofAccepts]
+
+end OfAccepts
 
 /-! ### Certificates and rectangles -/
 
@@ -458,6 +565,22 @@ private theorem ncard_stops_le (hsmooth : P.IsSmooth) (hfin : P.accepted.Finite)
       _ ≤ (K - 1) ^ 2 * (K - 1) := Nat.mul_le_mul_left _ hout
       _ = P.budget K v := by rw [budget, hg, pow_succ (K - 1) 2]
 
+/-- The size contribution of a gate: `0` for a leaf, `c.card` for a union of `c`, and `1` for a
+product. -/
+def Gate.weight : Gate N → ℕ
+  | .leaf => 0
+  | .union c => c.card
+  | .product _ _ => 1
+
+/-- A leaf gate has weight `0`. -/
+@[simp] theorem Gate.weight_leaf : (Gate.leaf : Gate N).weight = 0 := rfl
+
+/-- A union gate has weight equal to the number of its children. -/
+@[simp] theorem Gate.weight_union (c : Finset N) : (Gate.union c).weight = c.card := rfl
+
+/-- A product gate has weight `1`. -/
+@[simp] theorem Gate.weight_product (l r : N) : (Gate.product l r).weight = 1 := rfl
+
 section Size
 
 variable [Fintype N]
@@ -478,6 +601,11 @@ def products : ℕ :=
 /-- The size of the DAG: its union edges and its products. Leaves are free. -/
 def size : ℕ :=
   P.unionEdges + P.products
+
+/-- The size of a decomposable DAG is the sum of its gate weights. -/
+theorem size_eq_sum_weight : P.size = ∑ v : N, (P.gate v).weight := by
+  rw [size, unionEdges, products, ← Finset.sum_add_distrib]
+  exact Finset.sum_congr rfl fun v _ => by cases P.gate v <;> rfl
 
 /-- **Threshold counting under `SmallSides`.** If every node of a smooth decomposable DAG has a
 side smaller than `K` and the accepted set has at least `K` elements, then
@@ -786,22 +914,14 @@ theorem exists_isCover_size [DecidableEq ι] [Fintype N] (P : DecomposableDAG ι
     exact hown (.inl (isBalanced_iff.mpr ⟨by omega, by omega⟩))
   have hne_root : P.gate P.root ≠ .leaf := fun h => hown (.inr ⟨h, hbig_root⟩)
   have hsize_pos : 1 ≤ P.size := by
+    rw [P.size_eq_sum_weight]
+    refine le_trans ?_ (Finset.single_le_sum (fun _ _ => Nat.zero_le _) (Finset.mem_univ P.root))
     cases hg : P.gate P.root with
     | leaf => exact absurd hg hne_root
     | union cs =>
       obtain ⟨u, hu, -⟩ := (P.values_union P.root cs hg x₀).mp hx₀
-      have hcard : 1 ≤ cs.card := Finset.card_pos.mpr ⟨u, hu⟩
-      have hle : cs.card ≤ P.unionEdges := by
-        rw [unionEdges]
-        exact le_trans (by simp [hg]) (Finset.single_le_sum (f := fun v => match P.gate v with
-          | .union c => c.card | _ => 0) (fun _ _ => Nat.zero_le _) (Finset.mem_univ P.root))
-      exact (hcard.trans hle).trans (Nat.le_add_right _ _)
-    | product l r =>
-      have hle : 1 ≤ P.products := by
-        rw [products]
-        exact le_trans (by simp [hg]) (Finset.single_le_sum (f := fun v => match P.gate v with
-          | .product _ _ => 1 | _ => 0) (fun _ _ => Nat.zero_le _) (Finset.mem_univ P.root))
-      exact hle.trans (Nat.le_add_left _ _)
+      exact Finset.card_pos.mpr ⟨u, hu⟩
+    | product _ _ => exact le_rfl
   -- Index one rectangle per union edge and one per product node.
   let UnionEdge := Σ v : N, {u : N // ∃ cs, P.gate v = .union cs ∧ u ∈ cs}
   let ProdNode := {v : N // ∃ l r, P.gate v = .product l r}
