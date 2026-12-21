@@ -181,14 +181,26 @@ theorem cost_program_replicate (c : Circuit σ n m) (k : ℕ) (cost : σ.Op → 
     (c.replicate k).size = k * c.size := by
   simpa only [Program.cost_const, one_mul] using c.cost_program_replicate k (fun _ => 1)
 
-/-- Feed each output block of a shared circuit and its auxiliary wires into a copy of `c`. -/
-def mapBatch {p q n m : ℕ} (t : ℕ) (batch : Circuit σ p (t * q))
-    (c : Circuit σ (q + n) m) : Circuit σ (p + t * n) (t * m) :=
-  let pins : Fin (t * (q + n)) → Fin (t * q + t * n) := fun ij =>
+/-- Interleave two streams of blocks, keeping the order within each block. -/
+def rowPins (q n ticks : ℕ) : Fin (ticks * (q + n)) → Fin (ticks * q + ticks * n) :=
+  fun ij =>
     let pair := finProdFinEquiv.symm ij
     Fin.addCases (fun i => Fin.castAdd _ (finProdFinEquiv (pair.1, i)))
       (fun i => Fin.natAdd _ (finProdFinEquiv (pair.1, i))) pair.2
-  (c.replicate t).comp ((Circuit.wiring σ pins).comp
+
+/-- Each interleaved block consists of the two corresponding input blocks in order. -/
+theorem block_rowPins {t q n : ℕ} (x : Fin (t * q) → U) (xs : Fin (t * n) → U) (j : Fin t) :
+    BitString.block (Fin.append x xs ∘ rowPins q n t) j =
+      Fin.append (BitString.block x j) (BitString.block xs j) := by
+  funext i
+  refine Fin.addCases (fun a => ?_) (fun b => ?_) i <;>
+    simp only [BitString.block_apply, Function.comp_apply, rowPins, Equiv.symm_apply_apply,
+      Fin.addCases_left, Fin.addCases_right, Fin.append_left, Fin.append_right]
+
+/-- Feed each output block of a shared circuit and its auxiliary wires into a copy of `c`. -/
+def mapBatch {p q n m : ℕ} (t : ℕ) (batch : Circuit σ p (t * q))
+    (c : Circuit σ (q + n) m) : Circuit σ (p + t * n) (t * m) :=
+  (c.replicate t).comp ((Circuit.wiring σ (rowPins q n t)).comp
     ((batch.comp (Circuit.wiring σ (Fin.castAdd _))).append
       (Circuit.wiring σ (Fin.natAdd p))))
 
@@ -212,12 +224,8 @@ theorem block_mapBatch {p q n m : ℕ} (t : ℕ) (batch : Circuit σ p (t * q))
       c.eval I (Fin.append (BitString.block (batch.eval I x) j)
         (BitString.block xs j)) := by
   simp only [mapBatch, Circuit.eval_comp, Circuit.eval_append, Circuit.eval_wiring,
-    Circuit.eval_replicate, block_blockMap, Function.comp_def, Fin.append_left, Fin.append_right]
-  apply congrArg (c.eval I)
-  funext i
-  refine Fin.addCases (fun a => ?_) (fun b => ?_) i <;>
-    simp only [BitString.block_apply, Equiv.symm_apply_apply, Fin.addCases_left,
-      Fin.addCases_right, Fin.append_left, Fin.append_right]
+    Circuit.eval_replicate, block_blockMap, block_rowPins]
+  simp only [Function.comp_def, Fin.append_left, Fin.append_right]
 
 /-- Single-output copies, with one output per input block. -/
 def replicateScalar (c : Circuit σ n 1) (k : ℕ) : Circuit σ (k * n) k :=
