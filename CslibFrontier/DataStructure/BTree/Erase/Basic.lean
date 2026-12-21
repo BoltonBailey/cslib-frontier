@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.BTree.Insert
+import CslibFrontier.DataStructure.MultiWay.Rebalance
 
 /-!
 # Erasure from classic B-trees
@@ -72,7 +73,9 @@ public section
 
 universe w
 
-namespace Cslib.DataStructure.BTree
+namespace Cslib.DataStructure
+
+namespace BTree
 
 open Cslib.SortedAssoc (leI)
 
@@ -288,12 +291,13 @@ theorem _root_.Cslib.IsMonadHom.map_rebalanceLastM (hf : IsMonadHom m n f) (t : 
 theorem _root_.Cslib.IsMonadHom.map_popMinM (hf : IsMonadHom m n f) (t : ℕ) (visit : m Unit)
     (tr : BTree α β) : f (popMinM t visit tr) = popMinM t (f visit) tr := by
   match tr with
-  | .leaf => simp [hf.map_pure]
+  | .leaf => exact hf.map_pure _
   | .node first rest =>
     simp only [popMinM_node, hf.map_bind, hf.map_popMinM t visit first]
-    refine bind_congr fun _ => bind_congr fun o => ?_
-    rcases o with _ | ⟨e, first'⟩ <;> rcases rest with _ | ⟨⟨k, v, c⟩, rest'⟩ <;>
-      simp [hf.map_bind, hf.map_pure, hf.map_rebalanceRightM]
+    refine bind_congr fun _ => MultiWay.bind_option_congr ?_ fun ⟨e, first'⟩ => ?_
+    · cases rest <;> exact hf.map_pure _
+    · rcases rest with _ | ⟨⟨k, v, c⟩, rest'⟩ <;>
+        simp [hf.map_bind, hf.map_pure, hf.map_rebalanceRightM]
 termination_by sizeOf tr
 
 mutual
@@ -302,7 +306,7 @@ theorem _root_.Cslib.IsMonadHom.map_eraseSubtreeM (hf : IsMonadHom m n f) (t : �
     (le : α → α → m Bool) (visit : m Unit) (k : α) (tr : BTree α β) :
     f (eraseSubtreeM t le visit k tr) = eraseSubtreeM t (fun a b => f (le a b)) (f visit) k tr := by
   match tr with
-  | .leaf => simp [hf.map_pure]
+  | .leaf => exact hf.map_pure _
   | .node first rest =>
     simp [eraseSubtreeM_node, hf.map_bind, hf.map_pure,
       hf.map_eraseRestM t le visit k first _ rest, hf.map_eraseSubtreeM t le visit k first]
@@ -317,21 +321,17 @@ theorem _root_.Cslib.IsMonadHom.map_eraseRestM (hf : IsMonadHom m n f) (t : ℕ)
   match rest with
   | [] => simp [eraseRestM_nil, hf.map_bind, hf.map_pure]
   | (k', v', c) :: rest =>
-    simp only [eraseRestM_cons, hf.map_bind]
-    refine bind_congr fun b => ?_
-    cases b
+    simp only [eraseRestM_cons, hf.map_bind, apply_ite f, hf.map_rebalanceRightM]
+    refine bind_congr fun _ => ite_congr rfl (fun _ => ?_) fun _ => ?_
+    · refine bind_congr fun _ => ite_congr rfl (fun _ => ?_) (fun _ => rfl)
+      rw [hf.map_popMinM]
+      refine MultiWay.bind_option_congr (hf.map_pure _) fun ⟨⟨k₂, v₂⟩, c'⟩ => ?_
+      rcases rest with _ | ⟨⟨k₃, v₃, c₃⟩, rest₃⟩ <;>
+        simp [hf.map_bind, hf.map_pure, hf.map_rebalanceLastM, hf.map_rebalanceRightM]
     · rcases rest with _ | ⟨e, rest⟩
       · simp [hf.map_bind, hf.map_rebalanceLastM, hf.map_eraseSubtreeM t le visit k c]
       · simp [hf.map_bind, hf.map_pure, hf.map_eraseSubtreeM t le visit k c,
           hf.map_eraseRestM t le visit k c _ (e :: rest)]
-    · simp only [↓reduceIte, hf.map_bind]
-      refine bind_congr fun b => ?_
-      cases b
-      · simp [hf.map_bind, hf.map_rebalanceRightM]
-      · simp only [↓reduceIte, hf.map_bind, hf.map_popMinM]
-        refine bind_congr fun o => ?_
-        rcases o with _ | ⟨⟨k₂, v₂⟩, c'⟩ <;> rcases rest with _ | ⟨⟨k₃, v₃, c₃⟩, rest₃⟩ <;>
-          simp [hf.map_bind, hf.map_pure, hf.map_rebalanceLastM, hf.map_rebalanceRightM]
 termination_by sizeOf rest
 end
 
@@ -411,7 +411,7 @@ theorem popMin_node (first : BTree α β) (rest : List (Triple α β)) :
     rcases rest with _ | ⟨⟨k, v, c⟩, rest⟩ <;> rfl
 
 /-- Merging keeps the entries of both siblings and their separator. -/
-@[simp] theorem toList_mergeSplit (l : BTree α β) (k : α) (v : β) (r : BTree α β) :
+@[simp, scoped grind =] theorem toList_mergeSplit (l : BTree α β) (k : α) (v : β) (r : BTree α β) :
     (mergeSplit t l k v r).toList = l.toList ++ (k, v) :: r.toList := by
   unfold mergeSplit
   split <;> simp
@@ -448,14 +448,15 @@ theorem toList_popMin {tr : BTree α β} :
     rw [popMin_node]
     rcases hf : popMin t first with _ | ⟨e, first'⟩
     · cases rest <;> simp [ihf.1 hf]
-    rcases rest with _ | ⟨⟨k, v, c⟩, rest⟩
-    · simp [ihf.2 _ _ hf]
-    · refine ⟨by simp, ?_⟩
-      rintro _ _ ⟨rfl, rfl⟩
-      rw [toList_node, toList_node, toList_rebalanceRight, ihf.2 _ _ hf, List.cons_append]
+    · rcases rest with _ | ⟨⟨k, v, c⟩, rest⟩
+      · simp [ihf.2 _ _ hf]
+      · refine ⟨nofun, ?_⟩
+        rintro _ _ ⟨rfl, rfl⟩
+        rw [toList_node, toList_node, toList_rebalanceRight, ihf.2 _ _ hf, List.cons_append]
 
 /-- Collapsing an empty root keeps the entries. -/
-@[simp] theorem toList_collapse (tr : BTree α β) : (collapse tr).toList = tr.toList := by
+@[simp, scoped grind =] theorem toList_collapse (tr : BTree α β) :
+    (collapse tr).toList = tr.toList := by
   unfold collapse
   split <;> simp
 
@@ -510,14 +511,30 @@ theorem Underfull.occupied {c : BTree α β} {h : ℕ} (hc : Underfull t h c)
   cases c with
   | leaf => exact .leaf
   | node f r =>
-    simp only [underflows, decide_eq_false_iff_not, not_lt] at hu
-    exact .node hu hc.rootKeys_le (hc.children_occupied f List.mem_cons_self)
-      fun e he => hc.children_occupied _ (List.mem_cons_of_mem _ (List.mem_map_of_mem he))
+    obtain ⟨hf, hr⟩ := List.forall_mem_cons.1 hc.children_occupied
+    exact .node (by simpa [underflows] using hu) hc.rootKeys_le hf (List.forall_mem_map.1 hr)
 
 /-- A subtree that does not underflow is good. -/
 theorem Underfull.good {c : BTree α β} {h : ℕ} (hc : Underfull t h c)
     (hu : underflows t c = false) : Good t h c :=
   ⟨hc.balanced, hc.height_eq, hc.occupied hu⟩
+
+/-- The children of a subtree one key short are good, one level lower. -/
+theorem Underfull.good_of_mem_children {c x : BTree α β} {h : ℕ}
+    (hc : Underfull t (h + 1) c) (hx : x ∈ c.children) : Good t h x :=
+  ⟨hc.balanced.of_mem_children hx,
+    by have := hc.balanced.height_of_mem_children hx; rw [hc.height_eq] at this; omega,
+    hc.children_occupied x hx⟩
+
+/-- A node built from good children of height `first.height` with at most one key fewer fits
+erasure from a balanced node `(first, rest)`. -/
+theorem EraseFits.of_good_node {first f' : BTree α β} {rest r' : List (Triple α β)}
+    (hb : Balanced (.node first rest))
+    (hf' : Good t first.height f') (hr' : ∀ e ∈ r', Good t first.height e.child)
+    (hle : r'.length ≤ rest.length) (hge : rest.length ≤ r'.length + 1) :
+    EraseFits t (.node first rest) (.node f' r') := by
+  obtain ⟨hb', hh', hco⟩ := node_of_good hf' hr'
+  exact ⟨hb', hh'.trans hb.height_node.symm, hco, hle, hge⟩
 
 /-- Only a node underflows. -/
 theorem ne_leaf_of_underflows {c : BTree α β} (hu : underflows t c = true) : c ≠ .leaf := by
@@ -588,23 +605,14 @@ theorem mended_mergeSplit {l r : BTree α β} {h : ℕ} (hl : Underfull t (h + 1
     (hr : Underfull t (h + 1) r) (hl₀ : l ≠ .leaf) (hr₀ : r ≠ .leaf) (k : α) (v : β)
     (hlo : t - 1 ≤ l.rootKeys + r.rootKeys + 1) (hhi : l.rootKeys + r.rootKeys + 1 ≤ 3 * t - 2) :
     (mergeSplit t l k v r).Mended t (h + 1) := by
-  cases l with
-  | leaf => exact absurd rfl hl₀
-  | node lf lr =>
-  cases r with
-  | leaf => exact absurd rfl hr₀
-  | node rf rr =>
-  have hgood : ∀ {c x : BTree α β}, Underfull t (h + 1) c → x ∈ c.children → Good t h x :=
-    fun {c x} hc hx => ⟨hc.balanced.of_mem_children hx,
-      by have := hc.balanced.height_of_mem_children hx; rw [hc.height_eq] at this; omega,
-      hc.children_occupied x hx⟩
+  rcases l with _ | ⟨lf, lr⟩
+  · exact absurd rfl hl₀
+  rcases r with _ | ⟨rf, rr⟩
+  · exact absurd rfl hr₀
+  obtain ⟨h₁, h₂⟩ := MultiWay.forall_mem_merge (e := (k, v, rf))
+    (fun _ => hl.good_of_mem_children) (fun _ => hr.good_of_mem_children)
   simp only [rootKeys_node] at hlo hhi
-  exact InsertResult.mended_ofNode (hgood hl List.mem_cons_self)
-    (List.forall_mem_append.2
-      ⟨fun _ he => hgood hl (List.mem_cons_of_mem _ (List.mem_map_of_mem he)),
-        List.forall_mem_cons.2 ⟨hgood hr List.mem_cons_self,
-          fun _ he => hgood hr (List.mem_cons_of_mem _ (List.mem_map_of_mem he))⟩⟩)
-    (by simp; omega) (by simp; omega)
+  exact InsertResult.mended_ofNode h₁ h₂ (by simp; omega) (by simp; omega)
 
 /-- An underflowing child can merge with an occupied sibling on either side. -/
 private theorem Underfull.mended_merge_with {c s : BTree α β} {h : ℕ} (ht : 2 ≤ t)
@@ -614,11 +622,11 @@ private theorem Underfull.mended_merge_with {c s : BTree α β} {h : ℕ} (ht : 
   obtain ⟨h', rfl⟩ := Nat.exists_eq_succ_of_ne_zero (Nat.ne_of_gt hh)
   have hc₀ := ne_leaf_of_underflows hu
   have hs₀ := hs.ne_leaf hh
-  have hcWidth := hc.rootKeys_eq_of_underflows hu
-  have hsLo := hs.occupied.le_rootKeys hs₀
-  have hsHi := hs.occupied.rootKeys_le
-  exact ⟨mended_mergeSplit hc hs.underfull hc₀ hs₀ k v (by lia) (by lia),
-    mended_mergeSplit hs.underfull hc hs₀ hc₀ k v (by lia) (by lia)⟩
+  have := hc.rootKeys_eq_of_underflows hu
+  have := hs.occupied.le_rootKeys hs₀
+  have := hs.occupied.rootKeys_le
+  exact ⟨mended_mergeSplit hc hs.underfull hc₀ hs₀ k v (by omega) (by omega),
+    mended_mergeSplit hs.underfull hc hs₀ hc₀ k v (by omega) (by omega)⟩
 
 /-- Repair against the right sibling: the results are good, with one key fewer or none. -/
 theorem good_rebalanceRight (ht : 2 ≤ t) {c s : BTree α β} {h : ℕ} (hc : Underfull t h c)
@@ -629,9 +637,9 @@ theorem good_rebalanceRight (ht : 2 ≤ t) {c s : BTree α β} {h : ℕ} (hc : U
       rest.length ≤ (rebalanceRight t c k v s rest).2.length ∧
       (rebalanceRight t c k v s rest).2.length ≤ rest.length + 1 := by
   rw [rebalanceRight_eq_ite]
-  split_ifs with hu
-  · exact InsertResult.mended_withRest (hc.mended_merge_with ht hs hu k v).1 hr
-  · exact ⟨hc.good (by simpa using hu), List.forall_mem_cons.2 ⟨hs, hr⟩, Nat.le_succ _, le_rfl⟩
+  exact MultiWay.good_rebalance_ite
+    (fun hu => InsertResult.mended_withRest (hc.mended_merge_with ht hs hu k v).1 hr)
+    (fun hu => ⟨hc.good hu, hs⟩) hr
 
 /-- Repair of a last child against its left sibling: the results are good, with at most one
 triple. -/
@@ -641,11 +649,10 @@ theorem good_rebalanceLast (ht : 2 ≤ t) {prev c : BTree α β} {h : ℕ} (hp :
       (∀ e ∈ (rebalanceLast t prev k v c).2, Good t h e.child) ∧
       (rebalanceLast t prev k v c).2.length ≤ 1 := by
   rw [rebalanceLast_eq_ite]
-  split_ifs with hu
-  · obtain ⟨h₁, h₂, -, h₃⟩ := InsertResult.mended_withRest (rest := [])
-      (hc.mended_merge_with ht hp hu k v).2 (by simp)
-    exact ⟨h₁, h₂, by simpa using h₃⟩
-  · exact ⟨hp, List.forall_mem_cons.2 ⟨hc.good (by simpa using hu), by simp⟩, by simp⟩
+  exact MultiWay.good_rebalanceLast_ite
+    (fun hu => InsertResult.mended_withRest (rest := [])
+      (hc.mended_merge_with ht hp hu k v).2 (by simp))
+    (fun hu => ⟨hp, hc.good hu⟩)
 
 /-- Shape of the removal of the least entry. -/
 theorem eraseFits_popMin (ht : 2 ≤ t) {tr : BTree α β} (hb : Balanced tr)
@@ -655,23 +662,18 @@ theorem eraseFits_popMin (ht : 2 ≤ t) {tr : BTree α β} (hb : Balanced tr)
   | leaf => simp at hp
   | node first rest ihf _ =>
     obtain ⟨hf, hr⟩ := good_of_balanced_node hb ho
-    have hh := hb.height_node
     have hpos : 1 ≤ rest.length := by simpa only [rootKeys_node] using hpos (by simp)
     rw [popMin_node] at hp
     rcases rest with _ | ⟨⟨k, v, c⟩, rest⟩
-    · rcases hpf : popMin t first with _ | ⟨e₁, first'⟩ <;> simp at hpos
+    · simp at hpos
     · obtain ⟨hc, hrest⟩ := List.forall_mem_cons.1 hr
       rcases hpf : popMin t first with _ | ⟨e₁, first'⟩
-      · -- the first child is empty: the node gives up its first entry
-        obtain ⟨-, rfl⟩ : (k, v) = e ∧ BTree.node c rest = tr' := by simpa [hpf] using hp
-        obtain ⟨hb', hh', hco⟩ := node_of_good hc hrest
-        exact ⟨hb', hh'.trans hh.symm, hco, by simp, by simp⟩
-      · -- the least entry comes from the first child, which is then repaired
-        obtain ⟨-, rfl⟩ : e₁ = e ∧ _ = tr' := by simpa [hpf] using hp
+      · obtain ⟨-, rfl⟩ : (k, v) = e ∧ BTree.node c rest = tr' := by simpa [hpf] using hp
+        exact EraseFits.of_good_node hb hc hrest (by simp) (by simp)
+      · obtain ⟨-, rfl⟩ : e₁ = e ∧ _ = tr' := by simpa [hpf] using hp
         have hu := hf.underfull_of_eraseFits ht fun ho hpos => ihf hf.balanced ho hpos hpf
         obtain ⟨g₁, g₂, l₁, l₂⟩ := good_rebalanceRight ht hu hc k v hrest
-        obtain ⟨hb', hh', hco⟩ := node_of_good g₁ g₂
-        exact ⟨hb', hh'.trans hh.symm, hco, by simpa using l₂, by simpa using l₁⟩
+        exact EraseFits.of_good_node hb g₁ g₂ (by simpa using l₂) (by simpa using l₁)
 
 end PureStructure
 
@@ -765,45 +767,34 @@ theorem eraseRest_spec {rest : List (Triple α β)}
   | nil => simp [hpe (List.isSortedAssoc_append_iff.1 hs).1]
   | cons e rest ih =>
     obtain ⟨k', v', c⟩ := e
-    have hcc : c.toList.IsSortedAssoc →
-        (eraseSubtree t k c).toList = SortedAssoc.erase k c.toList := hc _ List.mem_cons_self
-    have ih := ih fun e he => hc e (List.mem_cons_of_mem _ he)
     rw [toListRest_cons, List.cons_append, List.isSortedAssoc_append_cons_iff] at hs
     obtain ⟨hpre, hcl, hlt, hgt⟩ := hs
-    have hcs : c.toList.IsSortedAssoc := (List.isSortedAssoc_append_iff.1 hcl).1
     rw [eraseRest_cons, toListRest_cons, List.cons_append]
-    by_cases h₁ : k ≤ k'
-    · by_cases h₂ : k' ≤ k
-      · -- the key is at this triple: its entry goes, replaced by the successor from its child
-        obtain rfl : k = k' := le_antisymm h₁ h₂
-        rw [SortedAssoc.erase_append_cons_self hlt hgt]
-        simp only [h₁, ↓reduceIte]
-        rcases hpm : popMin t c with _ | ⟨⟨k₂, v₂⟩, c'⟩
-        · simp [toList_popMin.1 hpm]
-        · rcases rest with _ | ⟨⟨k₃, v₃, c₃⟩, rest₃⟩
-          · rw [toList_rebalanceLast, toList_popMin.2 _ _ hpm, toListRest_cons, toListRest_nil,
-              List.append_nil]
-          · simp only [toListRest_cons, List.cons_append, toList_rebalanceRight,
-              toList_popMin.2 _ _ hpm]
-      · -- the key is below this triple: erase from the child before it, then repair that child
-        have hk : k < k' := lt_of_le_of_ne h₁ fun h => h₂ (h ▸ le_rfl)
-        simp only [h₁, h₂, ↓reduceIte]
-        have htail : SortedAssoc.erase k ((k', v') :: (c.toList ++ toListRest rest)) =
-            (k', v') :: (c.toList ++ toListRest rest) :=
-          SortedAssoc.erase_of_forall_ne
-            (List.forall_mem_cons.2 ⟨hk.ne', fun p hp => (hk.trans (hgt p hp)).ne'⟩)
-        rw [toList_rebalanceRight, hpe hpre, toListRest_cons, SortedAssoc.erase_append, htail,
-          List.cons_append]
-    · -- the key is above this triple: move on, or at the last triple erase from its child
-      have hk : k' < k := lt_of_not_ge h₁
-      have hpre' : SortedAssoc.erase k prev.toList = prev.toList :=
+    rcases lt_trichotomy k k' with hk | rfl | hk
+    · simp only [hk.le, not_le.2 hk, ↓reduceIte]
+      rw [toList_rebalanceRight, hpe hpre, toListRest_cons, SortedAssoc.erase_append,
+        SortedAssoc.erase_of_forall_ne
+          (List.forall_mem_cons.2 ⟨hk.ne', fun p hp => (hk.trans (hgt p hp)).ne'⟩),
+        List.cons_append]
+    · rw [SortedAssoc.erase_append_cons_self hlt hgt]
+      simp only [le_rfl, ↓reduceIte]
+      rcases hpm : popMin t c with _ | ⟨⟨k₂, v₂⟩, c'⟩
+      · simp [toList_popMin.1 hpm]
+      · rcases rest with _ | ⟨⟨k₃, v₃, c₃⟩, rest₃⟩
+        · simp only [toList_rebalanceLast, toList_popMin.2 _ _ hpm, toListRest_cons,
+            toListRest_nil, List.append_nil]
+        · simp only [toListRest_cons, List.cons_append, toList_rebalanceRight,
+            toList_popMin.2 _ _ hpm]
+    · have hpre' : SortedAssoc.erase k prev.toList = prev.toList :=
         SortedAssoc.erase_of_forall_ne fun p hp => ((hlt p hp).trans hk).ne
-      simp only [h₁, ↓reduceIte]
+      simp only [not_le.2 hk, ↓reduceIte]
       rcases rest with _ | ⟨e, rest⟩
       · rw [toList_rebalanceLast]
-        simp [SortedAssoc.erase_append, SortedAssoc.erase_cons, hk.ne, hpre', hcc hcs]
+        simp [SortedAssoc.erase_cons, hk.ne, hpre',
+          hc _ List.mem_cons_self (List.isSortedAssoc_append_iff.1 hcl).1]
       · simp only [toListRest_cons, List.cons_append]
-        rw [ih c (eraseSubtree t k c) hcl hcc]
+        rw [ih (fun e he => hc e (List.mem_cons_of_mem _ he)) c (eraseSubtree t k c) hcl
+          (hc _ List.mem_cons_self)]
         simp [SortedAssoc.erase_cons, hk.ne, hpre']
 
 /-- Model equation of erasure from a subtree with sorted entries. -/
@@ -818,7 +809,7 @@ theorem toList_eraseSubtree_of_isSortedAssoc {tr : BTree α β} (h : tr.toList.I
 /-- Model equation of erasure on a tree with sorted entries. -/
 theorem toList_erase_of_isSortedAssoc {tr : BTree α β} (h : tr.toList.IsSortedAssoc) :
     (erase t k tr).toList = SortedAssoc.erase k tr.toList := by
-  rw [erase_eq_collapse, toList_collapse, toList_eraseSubtree_of_isSortedAssoc h]
+  grind [erase_eq_collapse, toList_eraseSubtree_of_isSortedAssoc]
 
 /-- Shape of the erasure among the triples after a good child `prev`, whose erasure `pe` is at
 most one key short: the results are good, with at most one key fewer. -/
@@ -833,33 +824,29 @@ theorem good_eraseRest (ht : 2 ≤ t) {h : ℕ} {rest : List (Triple α β)}
   | nil => exact absurd rfl hne
   | cons e rest ih =>
     obtain ⟨k', v', c⟩ := e
-    have hcg : Good t h c ∧ Underfull t h (eraseSubtree t k c) := hc _ List.mem_cons_self
-    have hrest : ∀ e ∈ rest, Good t h e.child := fun e he => (hc e (List.mem_cons_of_mem _ he)).1
-    have ih := fun {prev pe : BTree α β} => @ih (fun e he => hc e (List.mem_cons_of_mem _ he))
-      prev pe
+    obtain ⟨⟨hcg, hcu⟩, hcr⟩ := List.forall_mem_cons.1 hc
+    have hrest : ∀ e ∈ rest, Good t h e.child := fun e he => (hcr e he).1
     rw [eraseRest_cons]
-    by_cases h₁ : k ≤ k'
-    · by_cases h₂ : k' ≤ k
-      · simp only [h₁, h₂, ↓reduceIte]
-        rcases hpm : popMin t c with _ | ⟨⟨k₂, v₂⟩, c'⟩
-        · exact ⟨hp, hrest, by simp, by simp⟩
-        · have hcu := hcg.1.underfull_of_eraseFits ht fun ho hpos =>
-            eraseFits_popMin ht hcg.1.balanced ho hpos hpm
-          rcases rest with _ | ⟨⟨k₃, v₃, c₃⟩, rest₃⟩
-          · obtain ⟨r₁, r₂, r₃⟩ := good_rebalanceLast ht hp hcu k₂ v₂
-            exact ⟨r₁, r₂, by simpa using r₃, by simp⟩
-          · obtain ⟨r₁, r₂, r₃, r₄⟩ := good_rebalanceRight ht hcu (hrest _ List.mem_cons_self)
-              k₃ v₃ fun e he => hrest e (List.mem_cons_of_mem _ he)
-            exact ⟨hp, List.forall_mem_cons.2 ⟨r₁, r₂⟩, by simpa using r₄, by simpa using r₃⟩
-      · simp only [h₁, h₂, ↓reduceIte]
-        obtain ⟨r₁, r₂, r₃, r₄⟩ := good_rebalanceRight ht hpe hcg.1 k' v' hrest
-        exact ⟨r₁, r₂, by simpa using r₄, by simpa using r₃⟩
-    · simp only [h₁, ↓reduceIte]
+    rcases lt_trichotomy k k' with hk | rfl | hk
+    · simp only [hk.le, not_le.2 hk, ↓reduceIte]
+      obtain ⟨r₁, r₂, r₃, r₄⟩ := good_rebalanceRight ht hpe hcg k' v' hrest
+      exact ⟨r₁, r₂, by simpa using r₄, by simpa using r₃⟩
+    · simp only [le_rfl, ↓reduceIte]
+      rcases hpm : popMin t c with _ | ⟨⟨k₂, v₂⟩, c'⟩
+      · exact ⟨hp, hrest, by simp, by simp⟩
+      · have hcu' := hcg.underfull_of_eraseFits ht fun ho hpos =>
+          eraseFits_popMin ht hcg.balanced ho hpos hpm
+        rcases rest with _ | ⟨⟨k₃, v₃, c₃⟩, rest₃⟩
+        · obtain ⟨r₁, r₂, r₃⟩ := good_rebalanceLast ht hp hcu' k₂ v₂
+          exact ⟨r₁, r₂, by simpa using r₃, by simp⟩
+        · obtain ⟨r₁, r₂, r₃, r₄⟩ := good_rebalanceRight ht hcu' (hrest _ List.mem_cons_self)
+            k₃ v₃ fun e he => hrest e (List.mem_cons_of_mem _ he)
+          exact MultiWay.cons_erase_bounds hp ⟨r₁, r₂, r₄, Nat.succ_le_succ r₃⟩
+    · simp only [not_le.2 hk, ↓reduceIte]
       rcases rest with _ | ⟨e, rest⟩
-      · obtain ⟨r₁, r₂, r₃⟩ := good_rebalanceLast ht hp hcg.2 k' v'
+      · obtain ⟨r₁, r₂, r₃⟩ := good_rebalanceLast ht hp hcu k' v'
         exact ⟨r₁, r₂, by simpa using r₃, by simp⟩
-      · obtain ⟨r₁, r₂, r₃, r₄⟩ := ih hcg.1 hcg.2 (List.cons_ne_nil _ _)
-        exact ⟨hp, List.forall_mem_cons.2 ⟨r₁, r₂⟩, by simpa using r₃, by simpa using r₄⟩
+      · exact MultiWay.cons_erase_bounds hp (ih hcr hcg hcu (List.cons_ne_nil _ _))
 
 /-- Shape invariant of erasure from a subtree. -/
 theorem eraseFits_eraseSubtree (ht : 2 ≤ t) {tr : BTree α β} (hb : Balanced tr)
@@ -869,19 +856,11 @@ theorem eraseFits_eraseSubtree (ht : 2 ≤ t) {tr : BTree α β} (hb : Balanced 
   | leaf => exact ⟨.leaf, rfl, by simp, le_rfl, Nat.le_succ _⟩
   | node first rest ihf ihr =>
     obtain ⟨hf, hr⟩ := good_of_balanced_node hb ho
-    have hh := hb.height_node
-    have hpos := hpos (by simp)
-    simp only [rootKeys_node] at hpos ⊢
-    have hne : rest ≠ [] := by rintro rfl; simp at hpos
-    -- erasure from a good child leaves it at most one key short
-    have hpe := hf.underfull_of_eraseFits ht (ihf hf.balanced)
-    have hc : ∀ e ∈ rest, Good t first.height e.child ∧
-        Underfull t first.height (eraseSubtree t k e.child) := fun e he =>
-      ⟨hr e he, (hr e he).underfull_of_eraseFits ht (ihr e he (hr e he).balanced)⟩
-    obtain ⟨r₁, r₂, r₃, r₄⟩ := good_eraseRest ht hc hf hpe hne
-    rw [eraseSubtree_node]
-    obtain ⟨hb', hh', hco⟩ := node_of_good r₁ r₂
-    exact ⟨hb', by rw [hh', hh], hco, r₃, r₄⟩
+    have hne : rest ≠ [] := fun h => by simpa [h] using hpos (by simp)
+    obtain ⟨r₁, r₂, r₃, r₄⟩ := good_eraseRest ht
+      (fun e he => ⟨hr e he, (hr e he).underfull_of_eraseFits ht (ihr e he (hr e he).balanced)⟩)
+      hf (hf.underfull_of_eraseFits ht (ihf hf.balanced)) hne
+    exact EraseFits.of_good_node hb r₁ r₂ r₃ r₄
 
 variable {tr : BTree α β}
 
@@ -892,20 +871,16 @@ theorem toList_erase (h : IsWF t tr) (k : α) :
 
 /-- Erasure preserves well-formedness. -/
 theorem IsWF.erase (h : IsWF t tr) (k : α) : IsWF t (erase t k tr) := by
-  have ht := h.two_le
-  have hrk := h.rootKeys_le
-  obtain ⟨hb, -, hco, hk₁, -⟩ := eraseFits_eraseSubtree (k := k) ht h.balanced
+  obtain ⟨hb, -, hco, hk₁, -⟩ := eraseFits_eraseSubtree (k := k) h.two_le h.balanced
     h.occupied_of_mem_children h.rootKeys_pos
   have hs : (BTree.erase t k tr).toList.IsSortedAssoc :=
     (toList_erase h k).symm ▸ SortedAssoc.isSortedAssoc_erase h.sorted
   rw [erase_eq_collapse] at hs ⊢
   generalize eraseSubtree t k tr = c at *
-  rcases c with _ | ⟨f, _ | ⟨e, r⟩⟩
-  · exact ⟨ht, by simp [collapse], by simp [collapse], by simp [collapse], .leaf, hs⟩
-  · simp only [collapse] at hs ⊢
-    exact (hco f (by simp)).isWF ht (hb.of_mem_children (c := f) (by simp)) hs
-  · simp only [collapse, rootKeys_node] at hs hk₁ ⊢
-    exact ⟨ht, by simp only [rootKeys_node]; omega, fun _ => by simp, hco, hb, hs⟩
+  rcases c with _ | ⟨f, _ | ⟨e, r⟩⟩ <;> simp only [collapse] at hs ⊢
+  · exact ⟨h.two_le, by simp, by simp, by simp, .leaf, hs⟩
+  · exact (hco f List.mem_cons_self).isWF h.two_le (hb.of_mem_children List.mem_cons_self) hs
+  · exact ⟨h.two_le, hk₁.trans h.rootKeys_le, fun _ => by simp, hco, hb, hs⟩
 
 /-- On a well-formed tree, erasure either keeps the height or lowers it by one. -/
 theorem height_erase (h : IsWF t tr) (k : α) :
@@ -919,12 +894,12 @@ theorem height_erase (h : IsWF t tr) (k : α) :
 
 /-- Erasure never raises the height. -/
 theorem height_erase_le (h : IsWF t tr) (k : α) : (erase t k tr).height ≤ tr.height := by
-  rcases height_erase h k with h | h <;> omega
+  grind [height_erase]
 
 /-- Erasure lowers the height by at most one. -/
 theorem height_le_height_erase_add_one (h : IsWF t tr) (k : α) :
     tr.height ≤ (erase t k tr).height + 1 := by
-  rcases height_erase h k with h | h <;> omega
+  grind [height_erase]
 
 /-- On a tree with sorted entries, erasure removes one entry when the key is present and none
 otherwise. -/
@@ -968,4 +943,6 @@ theorem toList_erase_of_lookup_eq_none (h : IsWF t tr) {k : α} (hk : lookup k t
 
 end Pure
 
-end Cslib.DataStructure.BTree
+end BTree
+
+end Cslib.DataStructure

@@ -47,7 +47,8 @@ introduces, so the children must not be empty. Occupancy at `2 ≤ t` provides t
 * `map_slotM`, `map_lookupM`, `map_containsM`: a monad morphism commutes with the operations.
 * `slot_eq_length_takeWhile`: the pure separator search counts the leading separators that are
   at most the query.
-* `Occupied.size_pos`: an occupied tree has an entry when `2 ≤ t`.
+* `Occupied.size_pos`, `Occupied.toList_ne_nil`: an occupied tree has a non-empty entry list when
+  `2 ≤ t`.
 * `lookup_eq`: on a well-formed tree, `lookup` is `List.lookup` on `toList`.
 * `contains_iff`: on a well-formed tree, `contains` decides membership of the key.
 -/
@@ -222,6 +223,11 @@ theorem Occupied.size_pos {c : BPlusTree α β} (ht : 2 ≤ t) (ho : Occupied t 
     have := ih ho.first
     rw [size_node]
     omega
+
+omit [LinearOrder α] in
+/-- An occupied tree has a non-empty entry list when `2 ≤ t`. -/
+theorem Occupied.toList_ne_nil (ht : 2 ≤ t) (ho : Occupied t tr) : tr.toList ≠ [] :=
+  List.ne_nil_of_length_pos (ho.size_pos ht)
 
 /-- In a separated node with sorted entries whose second child is not empty, the first separator
 is at most every key after the first child: the keys of the second child are at least it by the

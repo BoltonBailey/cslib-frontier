@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.BTree.Lookup
+import CslibFrontier.DataStructure.MultiWay.Rebalance
 
 /-!
 # Insertion into classic B-trees
@@ -65,7 +66,9 @@ public section
 
 universe w
 
-namespace Cslib.DataStructure.BTree
+namespace Cslib.DataStructure
+
+namespace BTree
 
 open Cslib.SortedAssoc (leI)
 
@@ -110,14 +113,15 @@ the first `t` keys stay on the left, the next one is the median, and the rest go
 variable {t : ℕ}
 
 /-- The entries of a tree result are the tree's. -/
-@[simp] theorem toList_tree (tr : BTree α β) : (tree tr).toList = tr.toList := rfl
+@[simp, scoped grind =] theorem toList_tree (tr : BTree α β) : (tree tr).toList = tr.toList := rfl
 
 /-- The entries of a split are the left entries, the median, then the right entries. -/
-@[simp] theorem toList_split (l r : BTree α β) (k : α) (v : β) :
+@[simp, scoped grind =] theorem toList_split (l r : BTree α β) (k : α) (v : β) :
     (split l k v r).toList = l.toList ++ (k, v) :: r.toList := rfl
 
 /-- Growing a new root keeps the entries. -/
-@[simp] theorem toList_toTree (x : InsertResult α β) : x.toTree.toList = x.toList := by
+@[simp, scoped grind =] theorem toList_toTree (x : InsertResult α β) :
+    x.toTree.toList = x.toList := by
   cases x <;> simp [toTree]
 
 /-- Placing a result in the place of a child keeps the entries, followed by those of `rest`. -/
@@ -127,17 +131,12 @@ theorem toList_withRest (x : InsertResult α β) (rest : List (Triple α β)) :
   cases x <;> simp [withRest]
 
 /-- Splitting an overflowing node keeps its entries. -/
-@[simp] theorem toList_ofNode (first : BTree α β) (rest : List (Triple α β)) :
+@[simp, scoped grind =] theorem toList_ofNode (first : BTree α β) (rest : List (Triple α β)) :
     (ofNode t first rest).toList = (BTree.node first rest).toList := by
-  unfold ofNode
-  split_ifs
-  · rfl
-  · split
-    · rfl
-    · next k v c right heq =>
-      conv_rhs => rw [← List.take_append_drop t rest, heq]
-      simp only [toList_split, toList_node, toListRest_append, toListRest_cons, List.append_assoc,
-        List.cons_append]
+  rw [toList_node, toListRest_eq_flatMap]
+  exact MultiWay.flatMap_of_split (2 * t - 1) t
+    (fun h => by rcases h with h | h <;> simp [ofNode, h])
+    (fun h ⟨k, v, c⟩ right heq => by simp [ofNode, h, heq, List.append_assoc])
 
 end InsertResult
 
@@ -201,18 +200,10 @@ theorem exists_good_split_ofNode {first : BTree α β} {rest : List (Triple α �
     {h : ℕ} (hf : Good t h first) (hr : ∀ e ∈ rest, Good t h e.child)
     (hlo : 2 * t - 1 < rest.length) (hhi : rest.length ≤ 2 * t - 1 + t + 1) :
     ∃ l k v r, ofNode t first rest = split l k v r ∧ Good t (h + 1) l ∧ Good t (h + 1) r := by
-  rw [ofNode, ite_eq_right (by omega)]
-  split
-  · next heq => exact absurd (List.drop_eq_nil_iff.mp heq) (by omega)
-  · next k v c right heq =>
-    have hsub : (k, v, c) :: right ⊆ rest := heq ▸ List.drop_subset t rest
-    have := congrArg List.length heq
-    simp only [List.length_drop, List.length_cons] at this
-    have htl : (rest.take t).length = t := by simp; omega
-    exact ⟨_, k, v, _, rfl,
-      good_node hf (fun e he => hr e (List.mem_of_mem_take he)) (by omega) (by omega),
-      good_node (hr _ (hsub List.mem_cons_self))
-        (fun e he => hr e (hsub (List.mem_cons_of_mem _ he))) (by omega) (by omega)⟩
+  obtain ⟨⟨k, v, c⟩, right, heq, hl, hr'⟩ :=
+    MultiWay.exists_good_split hf hr hlo hhi (fun _ _ => good_node)
+  rw [ofNode, ite_eq_right (by omega), heq]
+  exact ⟨_, k, v, _, rfl, hl, hr'⟩
 
 /-- The shape invariant of the result of inserting into `tr`: either a tree of the same
 height with at least as many root keys, still within `2 * t - 1`, or two good trees of the
@@ -233,10 +224,8 @@ theorem fits_ofNode {tr first : BTree α β} {rest : List (Triple α β)}
   · obtain ⟨hb, hhn, hco⟩ := node_of_good hf hr
     simp only [ofNode, hle, ↓reduceIte]
     exact ⟨htr, hb, hhn.trans hh.symm, hco, hk, hle⟩
-  · -- the node overflowed by exactly one key
-    obtain ⟨l, k, v, r, heq, hl, hr'⟩ := exists_good_split_ofNode hf hr (by omega) (by omega)
-    rw [heq]
-    exact ⟨hh ▸ hl, hh ▸ hr'⟩
+  · obtain ⟨l, k, v, r, heq, hl, hr'⟩ := exists_good_split_ofNode hf hr (by omega) (by omega)
+    exact heq ▸ ⟨hh ▸ hl, hh ▸ hr'⟩
 
 /-- Placing a fitting result in the place of an occupied child of height `h` among good
 triples keeps every child good, and adds at most one key. -/
@@ -250,19 +239,14 @@ theorem fits_withRest {c : BTree α β} {x : InsertResult α β} (hx : x.Fits t 
   | tree c' =>
     obtain ⟨hne, hb, hh, hco, hk₁, hk₂⟩ := hx
     refine ⟨⟨hb, hh.trans hch, ?_⟩, hr, le_rfl, Nat.le_succ _⟩
-    cases c with
-    | leaf => exact absurd rfl hne
-    | node first' rest' =>
-      have := hc.le_length
-      cases c' with
-      | leaf => exact .leaf
-      | node f r =>
-        simp only [rootKeys_node] at hk₁ hk₂
-        exact .node (by omega) hk₂ (hco f List.mem_cons_self)
-          fun e he => hco _ (List.mem_cons_of_mem _ (List.mem_map_of_mem he))
+    cases c' with
+    | leaf => exact .leaf
+    | node f r =>
+      have hlo := hc.le_rootKeys hne
+      obtain ⟨hf, hrf⟩ := List.forall_mem_cons.1 hco
+      exact .node (by simp only [rootKeys_node] at hk₁; omega) hk₂ hf (List.forall_mem_map.1 hrf)
   | split l k v r =>
-    obtain ⟨hl, hr'⟩ := hx
-    exact ⟨hch ▸ hl, List.forall_mem_cons.2 ⟨hch ▸ hr', hr⟩, Nat.le_succ _, le_rfl⟩
+    exact ⟨hch ▸ hx.1, List.forall_mem_cons.2 ⟨hch ▸ hx.2, hr⟩, Nat.le_succ _, le_rfl⟩
 
 end InsertResult
 
@@ -366,11 +350,12 @@ theorem _root_.Cslib.IsMonadHom.map_insertOrSplitM (hf : IsMonadHom m n f) (t : 
     f (insertOrSplitM t le visit k v tr) =
       insertOrSplitM t (fun a b => f (le a b)) (f visit) k v tr := by
   match tr with
-  | .leaf => simp [hf.map_pure]
+  | .leaf => exact hf.map_pure _
   | .node first rest =>
     simp only [insertOrSplitM_node, hf.map_bind, hf.map_insertRestM t le visit k v rest]
-    refine bind_congr fun _ => bind_congr fun o => ?_
-    cases o <;> simp [hf.map_bind, hf.map_pure, hf.map_insertOrSplitM t le visit k v first]
+    exact bind_congr fun _ => MultiWay.bind_option_congr
+      (by simp [hf.map_bind, hf.map_pure, hf.map_insertOrSplitM t le visit k v first])
+      (fun _ => hf.map_pure _)
 termination_by sizeOf tr
 
 /-- A monad morphism commutes with the insertion among the triples of a node. -/
@@ -379,14 +364,14 @@ theorem _root_.Cslib.IsMonadHom.map_insertRestM (hf : IsMonadHom m n f) (t : ℕ
     f (insertRestM t le visit k v rest) =
       insertRestM t (fun a b => f (le a b)) (f visit) k v rest := by
   match rest with
-  | [] => simp [hf.map_pure]
+  | [] => exact hf.map_pure _
   | (k', v', c) :: rest =>
     simp only [insertRestM_cons, hf.map_bind, apply_ite f, hf.map_pure,
       hf.map_insertRestM t le visit k v rest]
-    refine bind_congr fun b => ?_
-    cases b <;> simp only [Bool.false_eq_true, ↓reduceIte]
-    refine bind_congr fun o => ?_
-    cases o <;> simp [hf.map_bind, hf.map_pure, hf.map_insertOrSplitM t le visit k v c]
+    exact bind_congr fun _ => ite_congr rfl (fun _ => rfl) fun _ =>
+      MultiWay.bind_option_congr
+        (by simp [hf.map_bind, hf.map_pure, hf.map_insertOrSplitM t le visit k v c])
+        (fun _ => hf.map_pure _)
 termination_by sizeOf rest
 end
 
@@ -482,36 +467,24 @@ theorem insertRest_spec {rest : List (Triple α β)}
   | cons e rest ih =>
     obtain ⟨k', v', c⟩ := e
     simp only [toListRest_cons, List.cons_append] at hs ⊢
-    obtain ⟨hpre, ⟨hcs, hrs, hcr⟩, hlt, hgt⟩ := by
+    obtain ⟨hpre, ⟨hcs, -, -⟩, hlt, hgt⟩ := by
       rwa [List.isSortedAssoc_append_cons_iff, List.isSortedAssoc_append_iff] at hs
-    have hcc := hc _ (List.mem_cons_self ..) hcs
-    have ih := ih (fun e he => hc e (List.mem_cons_of_mem _ he))
     rw [insertRest_cons]
-    by_cases h₁ : k ≤ k'
-    · by_cases h₂ : k' ≤ k
-      · -- the key is at this triple: its value is replaced
-        obtain rfl : k = k' := le_antisymm h₁ h₂
-        refine ⟨by simp, fun r hr => ?_⟩
-        obtain rfl : _ = r := by simpa only [h₁, ↓reduceIte, Option.some.injEq] using hr
-        simp [SortedAssoc.insert_append_of_forall_lt hlt, SortedAssoc.insert_cons]
-      · -- the key is below this triple: defer to the child before it
-        have hk : k < k' := lt_of_le_of_ne h₁ fun h => h₂ (h ▸ le_rfl)
-        exact ⟨fun _ => List.forall_mem_cons.2 ⟨hk, fun p hp => hk.trans (hgt p hp)⟩,
-          fun r hr => by simp [h₁, h₂] at hr⟩
-    · -- the key is above this triple: the search moves on, and the result is `some`
-      have hk : k' < k := lt_of_not_ge h₁
-      have ih := ih (pre ++ (k', v') :: c.toList) (by simpa using hs)
-      simp only [h₁, ↓reduceIte]
-      refine ⟨fun h => by split at h <;> simp at h, fun r hr => ?_⟩
-      have hins := SortedAssoc.insert_append_cons_of_lt (v := v) (v' := v')
-        (l₂ := c.toList ++ toListRest rest) (fun p hp => (hlt p hp).trans hk) hk
-      cases hr' : insertRest t k v rest <;> simp only [hr', Option.some.injEq] at hr <;> subst hr
-      · -- the key is below every later triple: descend into this triple's child
-        rw [hins, SortedAssoc.insert_append_of_forall_gt (ih.1 hr'), ← hcc,
+    rcases lt_trichotomy k k' with hk | rfl | hk
+    · simp only [hk.le, not_le.2 hk, ↓reduceIte]
+      exact ⟨fun _ => List.forall_mem_cons.2 ⟨hk, fun p hp => hk.trans (hgt p hp)⟩, fun _ => nofun⟩
+    · simp only [le_rfl, ↓reduceIte, Option.some.injEq]
+      refine ⟨nofun, fun _ hr => hr ▸ ?_⟩
+      simp [SortedAssoc.insert_append_of_forall_lt hlt, SortedAssoc.insert_cons]
+    · have ih := ih (fun e he => hc e (List.mem_cons_of_mem _ he))
+        (pre ++ (k', v') :: c.toList) (by simpa using hs)
+      simp only [not_le.2 hk, ↓reduceIte]
+      cases hr' : insertRest t k v rest <;> refine ⟨nofun, fun _ hr => Option.some.inj hr ▸ ?_⟩
+      · rw [SortedAssoc.insert_append_cons_of_lt (fun p hp => (hlt p hp).trans hk) hk,
+          SortedAssoc.insert_append_of_forall_gt (ih.1 hr'), ← hc _ List.mem_cons_self hcs,
           InsertResult.toList_withRest]
         simp
-      · -- the later triples took the key
-        simpa only [toListRest_cons, List.cons_append, List.append_assoc] using ih.2 _ hr'
+      · simpa only [toListRest_cons, List.cons_append, List.append_assoc] using ih.2 _ hr'
 
 /-- Model equation of the bottom-up insertion on a subtree with sorted entries. -/
 theorem toList_insertOrSplit_of_isSortedAssoc {tr : BTree α β} (h : tr.toList.IsSortedAssoc) :
@@ -520,17 +493,17 @@ theorem toList_insertOrSplit_of_isSortedAssoc {tr : BTree α β} (h : tr.toList.
   | leaf => rfl
   | node first rest ihf ihr =>
     have spec := insertRest_spec (t := t) (k := k) (v := v) ihr first.toList h
-    rw [toList_node, List.isSortedAssoc_append_iff] at h
     rw [insertOrSplit_node]
     cases hr : insertRest t k v rest <;> simp only [InsertResult.toList_ofNode, toList_node]
-    · rw [← InsertResult.toList_withRest, ihf h.1,
+    · rw [← InsertResult.toList_withRest, ihf (List.isSortedAssoc_append_iff.1 h).1,
         SortedAssoc.insert_append_of_forall_gt (spec.1 hr)]
     · exact spec.2 _ hr
 
 /-- Model equation of insertion on a tree with sorted entries. -/
 theorem toList_insert_of_isSortedAssoc {tr : BTree α β} (h : tr.toList.IsSortedAssoc) :
     (insert t k v tr).toList = SortedAssoc.insert k v tr.toList := by
-  rw [insert_eq_toTree, InsertResult.toList_toTree, toList_insertOrSplit_of_isSortedAssoc h]
+  open scoped InsertResult in
+  grind [insert_eq_toTree, toList_insertOrSplit_of_isSortedAssoc]
 
 /-- The search among the triples of a node keeps every child good, and adds at most one
 key. -/
@@ -542,22 +515,18 @@ theorem fits_insertRest {rest : List (Triple α β)} {h : ℕ}
   | nil => simp at hr
   | cons e rest ih =>
     obtain ⟨k', v', c⟩ := e
-    have hcc : Good t h c ∧ (insertOrSplit t k v c).Fits t c := hc _ List.mem_cons_self
-    have hrest : ∀ e ∈ rest, Good t h e.child := fun e he => (hc e (List.mem_cons_of_mem _ he)).1
+    obtain ⟨⟨hcg, hcf⟩, hcr⟩ := List.forall_mem_cons.1 hc
     rw [insertRest_cons] at hr
-    by_cases h₁ : k ≤ k'
-    · by_cases h₂ : k' ≤ k
-      · simp only [h₁, h₂, ↓reduceIte, Option.some.injEq] at hr
-        subst hr
-        exact ⟨List.forall_mem_cons.2 ⟨hcc.1, hrest⟩, by simp, by simp⟩
-      · simp [h₁, h₂] at hr
-    · simp only [h₁, ↓reduceIte] at hr
-      cases hr' : insertRest t k v rest <;> simp only [hr', Option.some.injEq] at hr <;> subst hr
-      · obtain ⟨hp₁, hp₂, hl₁, hl₂⟩ :=
-          InsertResult.fits_withRest hcc.2 hcc.1.occupied hcc.1.height_eq hrest
-        exact ⟨List.forall_mem_cons.2 ⟨hp₁, hp₂⟩, by simpa using hl₁, by simpa using hl₂⟩
-      · obtain ⟨h₁, h₂, h₃⟩ := ih (fun e he => hc e (List.mem_cons_of_mem _ he)) hr'
-        exact ⟨List.forall_mem_cons.2 ⟨hcc.1, h₁⟩, by simpa using h₂, by simpa using h₃⟩
+    rcases lt_trichotomy k k' with hk | rfl | hk
+    · simp [hk.le, not_le.2 hk] at hr
+    · obtain rfl : _ = r := by simpa only [le_rfl, ↓reduceIte, Option.some.injEq] using hr
+      exact MultiWay.cons_good_bounds hcg ⟨fun e he => (hcr e he).1, le_rfl, Nat.le_succ _⟩
+    · simp only [not_le.2 hk, ↓reduceIte] at hr
+      cases hr' : insertRest t k v rest <;> rw [hr'] at hr <;> obtain ⟨rfl⟩ := hr
+      · have hp := InsertResult.fits_withRest hcf hcg.occupied hcg.height_eq
+          fun e he => (hcr e he).1
+        exact MultiWay.cons_good_bounds hp.1 hp.2
+      · exact MultiWay.cons_good_bounds hcg (ih hcr hr')
 
 /-- Shape invariant of the bottom-up insertion. -/
 theorem fits_insertOrSplit {tr : BTree α β} (hb : Balanced tr)
@@ -567,23 +536,21 @@ theorem fits_insertOrSplit {tr : BTree α β} (hb : Balanced tr)
   | leaf => exact ⟨⟨.leaf, rfl, .leaf⟩, ⟨.leaf, rfl, .leaf⟩⟩
   | node first rest ihf ihr =>
     obtain ⟨hf, hr⟩ := good_of_balanced_node hb ho
-    -- the hypotheses of the induction, for an occupied child
     have hrest : ∀ e ∈ rest, Good t first.height e.child ∧
         (insertOrSplit t k v e.child).Fits t e.child := fun e he =>
-      ⟨hr e he, ihr e he (hr e he).balanced
-        (fun _ hc' => (hr e he).occupied.of_mem_children hc') (hr e he).occupied.rootKeys_le⟩
-    have hh := hb.height_node
+      let g := hr e he
+      ⟨g, ihr e he g.balanced (fun _ => g.occupied.of_mem_children) g.occupied.rootKeys_le⟩
     simp only [rootKeys_node] at hk
     rw [insertOrSplit_node]
     cases hrs : insertRest t k v rest with
     | some r =>
       obtain ⟨h₁, h₂, h₃⟩ := fits_insertRest hrest hrs
-      exact InsertResult.fits_ofNode hf h₁ (by omega) (by simp) hh (by simpa using h₂)
+      exact InsertResult.fits_ofNode hf h₁ (by omega) (by simp) hb.height_node h₂
     | none =>
       obtain ⟨hp₁, hp₂, hl₁, hl₂⟩ := InsertResult.fits_withRest
-        (ihf hb.first (fun _ hc' => hf.occupied.of_mem_children hc') hf.occupied.rootKeys_le)
+        (ihf hb.first (fun _ => hf.occupied.of_mem_children) hf.occupied.rootKeys_le)
         hf.occupied rfl hr
-      exact InsertResult.fits_ofNode hp₁ hp₂ (by omega) (by simp) hh (by simpa using hl₁)
+      exact InsertResult.fits_ofNode hp₁ hp₂ (by omega) (by simp) hb.height_node hl₁
 
 variable {tr : BTree α β}
 
@@ -594,42 +561,37 @@ theorem toList_insert (h : IsWF t tr) (k : α) (v : β) :
 
 /-- Insertion preserves well-formedness. -/
 theorem IsWF.insert (h : IsWF t tr) (k : α) (v : β) : IsWF t (insert t k v tr) := by
-  have hf := fits_insertOrSplit (k := k) (v := v) h.balanced h.occupied_of_mem_children
-    h.rootKeys_le
+  have hf := fits_insertOrSplit (k := k) (v := v) h.balanced
+    h.occupied_of_mem_children h.rootKeys_le
   have hs : (BTree.insert t k v tr).toList.IsSortedAssoc :=
     toList_insert h k v ▸ SortedAssoc.isSortedAssoc_insert h.sorted
   rw [insert_eq_toTree] at hs ⊢
   rcases hx : insertOrSplit t k v tr with c | ⟨l, k', v', r⟩ <;> rw [hx] at hf hs
   · obtain ⟨hne, hb, -, hco, hk₁, hk₂⟩ := hf
     exact ⟨h.two_le, hk₂, fun _ => (h.rootKeys_pos hne).trans hk₁, hco, hb, hs⟩
-  · obtain ⟨hl, hr⟩ := hf
-    have := h.two_le
-    exact ⟨h.two_le, by simp [InsertResult.toTree]; omega, fun _ => by simp [InsertResult.toTree],
-      by simpa [InsertResult.toTree] using ⟨hl.occupied, hr.occupied⟩,
-      (InsertResult.balanced_toTree_split k' v' hl.balanced hr.balanced
-        (hr.height_eq.trans hl.height_eq.symm)).1, hs⟩
+  · obtain ⟨hb, -, hco⟩ := node_of_good (rest := [(k', v', r)]) hf.1 (by simpa using hf.2)
+    exact ⟨h.two_le, by have := h.two_le; simp [InsertResult.toTree]; omega,
+      fun _ => by simp [InsertResult.toTree], hco, hb, hs⟩
 
 /-- On a well-formed tree, insertion either keeps the height or raises it by one. -/
 theorem height_insert (h : IsWF t tr) (k : α) (v : β) :
     (insert t k v tr).height = tr.height ∨ (insert t k v tr).height = tr.height + 1 := by
-  have hf := fits_insertOrSplit (k := k) (v := v) h.balanced h.occupied_of_mem_children
-    h.rootKeys_le
+  have hf := fits_insertOrSplit (k := k) (v := v) h.balanced
+    h.occupied_of_mem_children h.rootKeys_le
   rw [insert_eq_toTree]
   rcases hx : insertOrSplit t k v tr with c | ⟨l, k', v', r⟩ <;> rw [hx] at hf
   · exact Or.inl hf.2.2.1
-  · rw [(InsertResult.balanced_toTree_split k' v' hf.1.balanced hf.2.balanced
-      (hf.2.height_eq.trans hf.1.height_eq.symm)).2, hf.1.height_eq]
-    exact Or.inr rfl
+  · exact Or.inr (node_of_good (rest := [(k', v', r)]) hf.1 (by simpa using hf.2)).2.1
 
 /-- Insertion raises the height by at most one. -/
 theorem height_insert_le (h : IsWF t tr) (k : α) (v : β) :
     (insert t k v tr).height ≤ tr.height + 1 := by
-  rcases height_insert h k v with h | h <;> omega
+  grind [height_insert]
 
 /-- Insertion never lowers the height. -/
 theorem height_le_height_insert (h : IsWF t tr) (k : α) (v : β) :
     tr.height ≤ (insert t k v tr).height := by
-  rcases height_insert h k v with h | h <;> omega
+  grind [height_insert]
 
 /-- On a tree with sorted entries, insertion keeps the size when the key is present and adds
 one otherwise. -/
@@ -661,4 +623,6 @@ unchanged elsewhere. -/
 
 end Pure
 
-end Cslib.DataStructure.BTree
+end BTree
+
+end Cslib.DataStructure

@@ -129,10 +129,6 @@ theorem max?_def : max? tr = Id.run (maxM (pure ()) tr) := (rfl)
     max? (.node first ((s, c) :: rest)) = max? (.node c rest) := by
   simp [max?, maxM]
 
-/-- An occupied tree has a non-empty entry list when `2 ≤ t`. -/
-theorem Occupied.toList_ne_nil (ht : 2 ≤ t) (ho : Occupied t tr) : tr.toList ≠ [] :=
-  List.ne_nil_of_length_pos (ho.size_pos ht)
-
 /-- The least entry against the model, at a tree whose children are occupied. -/
 private theorem min?_eq_of (ht : 2 ≤ t) (tr : BPlusTree α β)
     (ho : ∀ c ∈ tr.children, Occupied t c) : min? tr = tr.toList.head? := by
