@@ -84,12 +84,8 @@ theorem eventually_exists_formula_separating_approxMCSP_of_isBigO
       (∀ T : BitString (2 ^ n), List.ofFn T ∈ ApproxMCSP.noSet s₂ k →
         F.eval interpretation T = false) := by
   obtain ⟨C, hC, hbound⟩ := hsize.exists_pos
-  have hbound' : ∀ᶠ m in atTop,
-      (formulaSize (L.slice m) : ℝ) ≤ C * (2 : ℝ) ^ ((m : ℝ) ^ δ) :=
-    hbound.bound.mono fun m hm => by
-      simpa only [Real.norm_natCast, Real.norm_eq_abs, Nat.abs_cast,
-        abs_of_pos (Real.rpow_pos_of_pos (by norm_num : (0 : ℝ) < 2) _)] using hm
-  obtain ⟨M, hM⟩ := eventually_atTop.mp hbound'
+  obtain ⟨M, hM⟩ := eventually_atTop.mp (hbound.bound.mono fun m hm => by
+    simpa only [Real.norm_natCast, Real.norm_of_nonneg (Real.rpow_nonneg zero_le_two _)] using hm)
   filter_upwards [hquery.eventually_mul_natCeil_two_rpow_le C hC.le 2 hε,
     eventually_ge_atTop M] with n hn hnM
   let q := approxMCSPQueryEncLength n (s₂ n) (k n)
@@ -98,25 +94,18 @@ theorem eventually_exists_formula_separating_approxMCSP_of_isBigO
     exists_formula_separating_approxMCSP_of_agrees (k := k) hag (hs n)
       (card_computableFunctions_le_two_pow n (s₂ n)) (B := B) fun m hm => by
         have hlen : n ≤ SuccinctMCSP.ofFunctionEncLength n m (s₂ n) := by
-          grind [SuccinctMCSP.ofFunctionEncLength]
+          simp only [SuccinctMCSP.ofFunctionEncLength]
+          omega
         have hexp : (2 : ℝ) ^ ((SuccinctMCSP.ofFunctionEncLength n m (s₂ n) : ℝ) ^ δ) ≤
             (2 : ℝ) ^ ((q : ℝ) ^ δ) :=
-          Real.rpow_le_rpow_of_exponent_le (by norm_num) (Real.rpow_le_rpow (Nat.cast_nonneg _)
+          Real.rpow_le_rpow_of_exponent_le one_le_two (Real.rpow_le_rpow (Nat.cast_nonneg _)
             (Nat.cast_le.mpr (ofFunctionEncLength_le_approxMCSPQueryEncLength hm)) hδ)
         exact_mod_cast ((hM _ (hnM.trans hlen)).trans
           (mul_le_mul_of_nonneg_left hexp hC.le)).trans (Nat.le_ceil _)
-  have hn' : 2 * (B : ℝ) ≤ (2 : ℝ) ^ (ε * (n : ℝ)) := by
-    simpa only [Nat.cast_mul, Nat.cast_ofNat] using hn
-  have hF' : (F.leafSize : ℝ) ≤ ((2 : ℝ) ^ n + 1) * (B : ℝ) := by
-    exact_mod_cast hF
-  have htwo : (1 : ℝ) ≤ (2 : ℝ) ^ n := by
-    exact_mod_cast (Nat.one_le_two_pow (n := n))
-  refine ⟨F, hF'.trans ?_, hyes, hno⟩
-  calc ((2 : ℝ) ^ n + 1) * (B : ℝ)
-      ≤ (2 : ℝ) ^ n * (2 * (B : ℝ)) := by
-        linarith [mul_le_mul_of_nonneg_right htwo (Nat.cast_nonneg B)]
-    _ ≤ (2 : ℝ) ^ n * (2 : ℝ) ^ (ε * (n : ℝ)) := mul_le_mul_of_nonneg_left hn' (by positivity)
-    _ = ((2 ^ n : ℕ) : ℝ) ^ (1 + ε) := by real_log
+  have hF2 : (F.leafSize : ℝ) ≤ (2 : ℝ) ^ n * ((2 * B : ℕ) : ℝ) := by
+    exact_mod_cast hF.trans (by nlinarith [Nat.one_le_two_pow (n := n)])
+  exact ⟨F, hF2.trans ((mul_le_mul_of_nonneg_left hn (by positivity)).trans_eq (by real_log)),
+    hyes, hno⟩
 
 /-- **Oliveira–Santhanam Theorem 17(ii), for every language agreeing with `SuccinctMCSP`**,
 from the full version ECCC TR18-139

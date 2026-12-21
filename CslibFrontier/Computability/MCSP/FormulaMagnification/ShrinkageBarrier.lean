@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Circuit.Boolean.Formula.HastadShrinkag
 public import CslibFrontier.Computability.MCSP.FormulaMagnification.Locality
 import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
-import Mathlib.Data.Finset.Powerset
 import Mathlib.Data.Nat.Choose.Bounds
 
 /-!
@@ -87,32 +86,21 @@ private theorem rpProb_card_free_ge_le_choose {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p
         c ≤ (S.filter fun i => ρ i = none).card) ⊆
       (S.powersetCard c).biUnion fun T => univ.filter fun ρ => ∀ i ∈ T, ρ i = none := by
     intro ρ hρ
-    have hcard : c ≤ (S.filter fun i => ρ i = none).card := (Finset.mem_filter.1 hρ).2
-    obtain ⟨T, hTS, hTc⟩ := Finset.exists_subset_card_eq hcard
-    refine Finset.mem_biUnion.2 ⟨T, Finset.mem_powersetCard.2
-      ⟨hTS.trans (Finset.filter_subset _ _), hTc⟩, Finset.mem_filter.2 ⟨mem_univ _, fun i hi => ?_⟩⟩
-    exact (Finset.mem_filter.1 (hTS hi)).2
-  calc rpProb p (univ.filter fun ρ => c ≤ (S.filter fun i => ρ i = none).card)
-      ≤ rpProb p ((S.powersetCard c).biUnion fun T =>
-          univ.filter fun ρ => ∀ i ∈ T, ρ i = none) := rpProb_mono hp0 hp1 hsub
-    _ ≤ ∑ T ∈ S.powersetCard c, rpProb p (univ.filter fun ρ => ∀ i ∈ T, ρ i = none) :=
-        rpProb_biUnion_le hp0 hp1 _ _
-    _ = ∑ T ∈ S.powersetCard c, p ^ c :=
-        Finset.sum_congr rfl fun T hT => by
-          rw [rpProb_all_free_eq_pow, (Finset.mem_powersetCard.1 hT).2]
-    _ = (S.card.choose c : ℝ) * p ^ c := by simp [Finset.card_powersetCard]
+    obtain ⟨T, hTS, hTc⟩ := Finset.exists_subset_card_eq (Finset.mem_filter.1 hρ).2
+    exact Finset.mem_biUnion.2 ⟨T, Finset.mem_powersetCard.2
+      ⟨hTS.trans (Finset.filter_subset _ _), hTc⟩,
+      Finset.mem_filter.2 ⟨mem_univ _, fun i hi => (Finset.mem_filter.1 (hTS hi)).2⟩⟩
+  refine ((rpProb_mono hp0 hp1 hsub).trans (rpProb_biUnion_le hp0 hp1 _ _)).trans_eq ?_
+  rw [Finset.sum_congr rfl fun T hT => by
+    rw [rpProb_all_free_eq_pow, (Finset.mem_powersetCard.1 hT).2]]
+  simp [Finset.card_powersetCard]
 
 /-- Under `R_p`, the probability that at least one coordinate of `S` remains free is at most
 `S.card * p`. -/
 private theorem rpProb_exists_free_le {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1) (S : Finset (Fin n)) :
     rpProb p (univ.filter fun ρ => ∃ i ∈ S, ρ i = none) ≤ (S.card : ℝ) * p := by
-  have heq : (univ.filter fun ρ : PartialAssignment (Fin n) => ∃ i ∈ S, ρ i = none) =
-      univ.filter fun ρ => 1 ≤ (S.filter fun i => ρ i = none).card := by
-    ext ρ
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Nat.one_le_iff_ne_zero,
-      Finset.card_ne_zero, Finset.Nonempty]
-  rw [heq]
-  simpa using rpProb_card_free_ge_le_choose hp0 hp1 S 1
+  simpa [Nat.one_le_iff_ne_zero, Finset.card_ne_zero, Finset.Nonempty] using
+    rpProb_card_free_ge_le_choose hp0 hp1 S 1
 
 end LiveVariableBounds
 
@@ -130,36 +118,28 @@ private theorem exists_formula_of_dependsOn {n : ℕ} (A : Finset (Fin n)) :
   induction A using Finset.induction with
   | empty =>
     intro f hdep
-    refine ⟨Formula.const (f fun _ => false), fun x => ?_, by simp⟩
-    exact (hdep fun _ h => (Finset.notMem_empty _ h).elim).symm
+    exact ⟨Formula.const (f fun _ => false),
+      fun _ => (hdep fun _ h => (Finset.notMem_empty _ h).elim).symm, by simp⟩
   | @insert i A hi ih =>
     intro f hdep
     have hstep (b : Bool) : DependsOn (fun x => f (Function.update x i b)) A := fun x y hxy =>
       hdep fun j hj => by
         rcases Finset.mem_insert.1 hj with rfl | hjA
         · simp
-        · have hji : j ≠ i := fun h => hi (h ▸ hjA)
-          simp [hji, hxy j hjA]
+        · simp [ne_of_mem_of_not_mem hjA hi, hxy j hjA]
     obtain ⟨F₁, hF₁, hL₁⟩ := ih (hstep true)
     obtain ⟨F₀, hF₀, hL₀⟩ := ih (hstep false)
     refine ⟨((Formula.input i).and F₁).or ((Formula.input i).not.and F₀), fun x => ?_, ?_⟩
     · simp only [Formula.eval_or, Formula.eval_and, Formula.eval_not, Formula.eval_input,
         hF₁ x, hF₀ x]
       cases hxi : x i
-      · have hupd : Function.update x i false = x := by
-          rw [← hxi]
-          simp
-        simp [hupd]
-      · have hupd : Function.update x i true = x := by
-          rw [← hxi]
-          simp
-        simp [hupd]
+      · simp only [Bool.false_and, Bool.not_false, Bool.true_and, Bool.false_or]
+        rw [← hxi, Function.update_eq_self]
+      · simp only [Bool.true_and, Bool.not_true, Bool.false_and, Bool.or_false]
+        rw [← hxi, Function.update_eq_self]
     · simp only [Formula.leafSize_or, Formula.leafSize_and, Formula.leafSize_not,
-        Formula.leafSize_input, Finset.card_insert_of_notMem hi]
-      have hpow : 2 ≤ 2 ^ (A.card + 1) := by
-        calc 2 = 2 ^ 1 := by norm_num
-          _ ≤ 2 ^ (A.card + 1) := Nat.pow_le_pow_right two_pos (by omega)
-      rw [pow_succ (2 : ℕ) (A.card + 1)]
+        Formula.leafSize_input, Finset.card_insert_of_notMem hi, pow_succ]
+      have : 2 ≤ 2 ^ (A.card + 1) := Nat.le_self_pow (Nat.succ_ne_zero _) 2
       omega
 
 /-! ### Part 3: Deduplicated oracle-gate supports and random-restriction collapse -/
@@ -191,16 +171,8 @@ private theorem eval_eq_of_eq_on_varSupport (O : Language Bool) :
   | .input i, _, _, h => h i (by simp)
   | .gate _ args, _, _, h => by
     simp only [Formula.eval_gate]
-    congr 1
-    funext j
-    exact eval_eq_of_eq_on_varSupport O (args j) fun i hi =>
-      h i (by
-        rw [varSupport_gate]
-        exact Finset.mem_biUnion.2 ⟨j, mem_univ j, hi⟩)
-
-private theorem sum_map_finRange {k : ℕ} (f : Fin k → ℕ) :
-    ((List.finRange k).map f).sum = ∑ j : Fin k, f j :=
-  (Fin.sum_univ_def f).symm
+    exact congrArg _ (funext fun j => eval_eq_of_eq_on_varSupport O (args j) fun i hi =>
+      h i (varSupport_gate .. ▸ Finset.mem_biUnion.2 ⟨j, mem_univ j, hi⟩))
 
 private theorem sum_map_flatMap {α β : Type*} (L : List α) (g : α → List β) (f : β → ℕ) :
     ((L.flatMap g).map f).sum = (L.map fun a => ((g a).map f).sum).sum := by
@@ -212,7 +184,8 @@ private theorem length_nonOracleLeaves_eq :
     ∀ (E : OracleFormula n), E.nonOracleLeaves.length = E.nonOracleLeafCount
   | .input _ => by simp [nonOracleLeaves]
   | .gate (.base _) args => by
-    simp only [nonOracleLeaves, nonOracleLeafCount_gate_base, List.length_flatMap, sum_map_finRange]
+    simp only [nonOracleLeaves, nonOracleLeafCount_gate_base, List.length_flatMap,
+      ← Fin.sum_univ_def]
     exact Finset.sum_congr rfl fun j _ => length_nonOracleLeaves_eq (args j)
   | .gate (.query _) _ => by simp [nonOracleLeaves]
 
@@ -220,74 +193,47 @@ private theorem length_outerQuerySupports_le_queryCount :
     ∀ (E : OracleFormula n), E.outerQuerySupports.length ≤ E.queryCount
   | .input _ => by simp [outerQuerySupports]
   | .gate (.base _) args => by
-    simp only [outerQuerySupports, List.length_flatMap, sum_map_finRange,
+    simp only [outerQuerySupports, List.length_flatMap, ← Fin.sum_univ_def,
       queryCount_gate, OracleOp.queryWeight_base, add_zero]
     exact Finset.sum_le_sum fun j _ => length_outerQuerySupports_le_queryCount (args j)
-  | .gate (.query _) _ => by
-    simp [outerQuerySupports, queryCount_gate]
+  | .gate (.query _) _ => by simp [outerQuerySupports, queryCount_gate]
 
 private theorem card_mem_outerQuerySupports_le :
     ∀ {E : OracleFormula n} {S : Finset (Fin n)},
       S ∈ E.outerQuerySupports → S.card ≤ E.maxQuerySupport
   | .input _, _, h => by simp [outerQuerySupports] at h
   | .gate (.base _) args, _, h => by
-    simp only [outerQuerySupports, List.mem_flatMap, List.mem_finRange, true_and] at h
-    obtain ⟨j, hj⟩ := h
+    obtain ⟨j, -, hj⟩ := List.mem_flatMap.1 h
     rw [maxQuerySupport_gate_base]
     exact (card_mem_outerQuerySupports_le hj).trans
       (Finset.le_sup (f := fun j => maxQuerySupport (args j)) (mem_univ j))
   | .gate (.query _) _, _, h => by
-    simp only [outerQuerySupports, List.mem_singleton] at h
-    subst h
-    rw [maxQuerySupport_gate_query]
+    rw [List.mem_singleton.1 h, maxQuerySupport_gate_query]
     exact le_max_left _ _
-
-/-- Union bound on the bad-restriction probability of an oracle formula (`choose` form). -/
-private theorem rpProb_badRestrictions_le_choose {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1)
-    {E : OracleFormula n} {q ℓ : ℕ} (hq : E.queryCount ≤ q) (hℓ : E.maxQuerySupport ≤ ℓ)
-    (c : ℕ) :
-    rpProb p (E.badRestrictions c) ≤ (q : ℝ) * ((ℓ.choose c : ℝ) * p ^ c) := by
-  classical
-  have hlist : ∀ (L : List (Finset (Fin n))), (∀ S ∈ L, S.card ≤ ℓ) →
-      rpProb p (univ.filter fun ρ => ∃ S ∈ L, c ≤ (S.filter fun i => ρ i = none).card) ≤
-        (L.length : ℝ) * ((ℓ.choose c : ℝ) * p ^ c) := by
-    intro L hL
-    induction L with
-    | nil => simp [rpProb]
-    | cons S L ih =>
-      simp only [List.mem_cons, forall_eq_or_imp] at hL
-      have hsub : (univ.filter fun ρ : PartialAssignment (Fin n) =>
-            ∃ T ∈ S :: L, c ≤ (T.filter fun i => ρ i = none).card) ⊆
-          (univ.filter fun ρ => c ≤ (S.filter fun i => ρ i = none).card) ∪
-          (univ.filter fun ρ => ∃ T ∈ L, c ≤ (T.filter fun i => ρ i = none).card) := by
-        intro ρ hρ
-        rcases (Finset.mem_filter.1 hρ).2 with ⟨T, hTSL, hT⟩
-        rcases List.mem_cons.1 hTSL with rfl | hTL
-        · exact Finset.mem_union_left _ (Finset.mem_filter.2 ⟨mem_univ _, hT⟩)
-        · exact Finset.mem_union_right _ (Finset.mem_filter.2 ⟨mem_univ _, T, hTL, hT⟩)
-      exact ((rpProb_mono hp0 hp1 hsub).trans (rpProb_union_le hp0 hp1 _ _)).trans <|
-        (add_le_add ((rpProb_card_free_ge_le_choose hp0 hp1 S c).trans
-          (mul_le_mul_of_nonneg_right (Nat.cast_le.2 (Nat.choose_le_choose c hL.1))
-            (pow_nonneg hp0 c))) (ih hL.2)).trans_eq
-          (by
-            simp only [List.length_cons, Nat.cast_add, Nat.cast_one]
-            ring)
-  exact (hlist E.outerQuerySupports fun _ hS => (card_mem_outerQuerySupports_le hS).trans hℓ).trans
-    (mul_le_mul_of_nonneg_right
-      (Nat.cast_le.2 (E.length_outerQuerySupports_le_queryCount.trans hq)) (by positivity))
 
 /-- Coarse union bound on the bad-restriction probability of an oracle formula (`(ℓ * p) ^ c`). -/
 private theorem rpProb_badRestrictions_le_pow {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1)
     {E : OracleFormula n} {q ℓ : ℕ} (hq : E.queryCount ≤ q) (hℓ : E.maxQuerySupport ≤ ℓ)
     (c : ℕ) :
     rpProb p (E.badRestrictions c) ≤ (q : ℝ) * ((ℓ : ℝ) * p) ^ c := by
-  have hch : ℓ.choose c ≤ ℓ ^ c := Nat.choose_le_pow ℓ c
-  calc rpProb p (E.badRestrictions c)
-      ≤ (q : ℝ) * ((ℓ.choose c : ℝ) * p ^ c) := rpProb_badRestrictions_le_choose hp0 hp1 hq hℓ c
-    _ ≤ (q : ℝ) * (((ℓ ^ c : ℕ) : ℝ) * p ^ c) :=
-        mul_le_mul_of_nonneg_left
-          (mul_le_mul_of_nonneg_right (Nat.cast_le.2 hch) (pow_nonneg hp0 c)) (by positivity)
-    _ = (q : ℝ) * ((ℓ : ℝ) * p) ^ c := by rw [Nat.cast_pow, mul_pow]
+  classical
+  have hsub : E.badRestrictions c ⊆ E.outerQuerySupports.toFinset.biUnion
+      fun S => univ.filter fun ρ => c ≤ (S.filter fun i => ρ i = none).card := by
+    intro ρ hρ
+    obtain ⟨S, hS, hc⟩ := (Finset.mem_filter.1 hρ).2
+    exact Finset.mem_biUnion.2 ⟨S, List.mem_toFinset.2 hS, Finset.mem_filter.2 ⟨mem_univ _, hc⟩⟩
+  refine ((rpProb_mono hp0 hp1 hsub).trans (rpProb_biUnion_le hp0 hp1 _ _)).trans ?_
+  refine (Finset.sum_le_sum (g := fun _ => ((ℓ : ℝ) * p) ^ c) fun S hS =>
+    (rpProb_card_free_ge_le_choose hp0 hp1 S c).trans <| by
+      rw [mul_pow]
+      exact mul_le_mul_of_nonneg_right (by
+        exact_mod_cast (Nat.choose_le_choose c
+          ((card_mem_outerQuerySupports_le (List.mem_toFinset.1 hS)).trans hℓ)).trans
+          (Nat.choose_le_pow ℓ c)) (pow_nonneg hp0 c)).trans ?_
+  rw [Finset.sum_const, nsmul_eq_mul]
+  exact mul_le_mul_of_nonneg_right (Nat.cast_le.2
+    (E.outerQuerySupports.toFinset_card_le.trans
+      (E.length_outerQuerySupports_le_queryCount.trans hq))) (by positivity)
 
 /-- Deterministic collapse of an oracle formula under any partial assignment `ρ`: every outermost
 oracle gate with `k` surviving free variables is replaced by an oracle-free De Morgan formula of
@@ -302,41 +248,34 @@ private theorem exists_collapsed_formula (O : Language Bool) (ρ : PartialAssign
               2 ^ ((S.filter fun i => ρ i = none).card + 1) - 2).sum
   | .input i => by
     cases h : ρ i with
-    | none =>
-      refine ⟨Formula.input i, fun x => by simp [h],
+    | none => exact ⟨Formula.input i, fun _ => by simp [h],
         by simp [nonOracleLeaves, outerQuerySupports, h]⟩
-    | some b =>
-      refine ⟨Formula.const b, fun x => by simp [h],
+    | some b => exact ⟨Formula.const b, fun _ => by simp [h],
         by simp [nonOracleLeaves, outerQuerySupports, h]⟩
   | .gate (.base op) args => by
     classical
     choose F hF hL using fun j => exists_collapsed_formula O ρ (args j)
     refine ⟨Formula.gate op F, fun x => ?_, ?_⟩
     · simp only [Formula.eval_gate, oracleInterpretation_base]
-      congr 1
-      funext j
-      exact hF j x
+      exact congrArg _ (funext fun j => hF j x)
     · simp only [Formula.leafSize_gate, nonOracleLeaves, outerQuerySupports,
-        List.filter_flatMap, List.length_flatMap, sum_map_flatMap, sum_map_finRange,
+        List.filter_flatMap, List.length_flatMap, sum_map_flatMap, ← Fin.sum_univ_def,
         ← Finset.sum_add_distrib]
       exact Finset.sum_le_sum fun j _ => hL j
   | .gate (.query q) args => by
     classical
-    let S : Finset (Fin n) := Finset.univ.biUnion fun j => varSupport (args j)
-    let live : Finset (Fin n) := S.filter fun i => ρ i = none
+    let live := (Finset.univ.biUnion fun j => varSupport (args j)).filter fun i => ρ i = none
     have hdep : DependsOn
         (fun x => (Formula.gate (OracleOp.query q) args).eval (oracleInterpretation O) (ρ.fill x))
-        live := fun x y hxy => by
-      refine eval_eq_of_eq_on_varSupport O (Formula.gate (OracleOp.query q) args) fun i hi => ?_
-      cases h : ρ i with
-      | some b => simp [h]
-      | none =>
-        simp only [PartialAssignment.fill_of_eq_none h]
-        rw [varSupport_gate] at hi
-        exact hxy i (Finset.mem_filter.2 ⟨hi, h⟩)
+        live := fun x y hxy =>
+      eval_eq_of_eq_on_varSupport O (Formula.gate (OracleOp.query q) args) fun i hi => by
+        cases h : ρ i with
+        | some b => simp [h]
+        | none =>
+          rw [PartialAssignment.fill_of_eq_none h, PartialAssignment.fill_of_eq_none h]
+          exact hxy i (Finset.mem_filter.2 ⟨varSupport_gate .. ▸ hi, h⟩)
     obtain ⟨F, hF, hL⟩ := exists_formula_of_dependsOn live hdep
-    refine ⟨F, hF, ?_⟩
-    simpa [nonOracleLeaves, outerQuerySupports, live, S] using hL
+    exact ⟨F, hF, by simpa [nonOracleLeaves, outerQuerySupports, live] using hL⟩
 
 /-- On any `c`-good restriction (`ρ ∉ E.badRestrictions c`), the restricted oracle formula
 is computed by an oracle-free De Morgan formula of leaf size at most the surviving non-oracle leaves
@@ -350,11 +289,8 @@ private theorem formulaSize_comp_fill_le_of_notMem_badRestrictions (O : Language
           (E.outerQuerySupports.filter fun S => decide (∃ i ∈ S, ρ i = none)).length := by
   classical
   obtain ⟨F, hF, hL⟩ := exists_collapsed_formula O ρ E
-  have hlt : ∀ S ∈ E.outerQuerySupports, (S.filter fun i => ρ i = none).card < c := by
-    intro S hS
-    by_contra hge
-    push Not at hge
-    exact hgood (Finset.mem_filter.2 ⟨mem_univ _, S, hS, hge⟩)
+  have hlt : ∀ S ∈ E.outerQuerySupports, (S.filter fun i => ρ i = none).card < c := fun S hS =>
+    not_le.1 fun hge => hgood (Finset.mem_filter.2 ⟨mem_univ _, S, hS, hge⟩)
   have hsum : ∀ (L : List (Finset (Fin n))),
       (∀ S ∈ L, (S.filter fun i => ρ i = none).card < c) →
       (L.map fun S => 2 ^ ((S.filter fun i => ρ i = none).card + 1) - 2).sum ≤
@@ -365,18 +301,16 @@ private theorem formulaSize_comp_fill_le_of_notMem_badRestrictions (O : Language
     | cons S L ih =>
       simp only [List.mem_cons, forall_eq_or_imp] at hL
       have htail := ih hL.2
+      simp only [List.map_cons, List.sum_cons, List.filter_cons]
       by_cases hex : ∃ i ∈ S, ρ i = none
-      · have hpow : 2 ^ ((S.filter fun i => ρ i = none).card + 1) ≤ 2 ^ c :=
-          Nat.pow_le_pow_right two_pos (by omega)
-        simp only [List.map_cons, List.sum_cons, List.filter_cons, decide_eq_true hex, ↓reduceIte,
-          List.length_cons, mul_add, mul_one]
+      · have := Nat.pow_le_pow_right two_pos
+          (show (S.filter fun i => ρ i = none).card + 1 ≤ c by omega)
+        simp only [decide_eq_true hex, ↓reduceIte, List.length_cons, mul_add, mul_one]
         omega
-      · have hemp : (S.filter fun i => ρ i = none).card = 0 := by
-          rw [Finset.card_eq_zero, Finset.filter_eq_empty_iff]
-          intro i hi hnone
-          exact hex ⟨i, hi, hnone⟩
-        simp only [List.map_cons, List.sum_cons, hemp, zero_add, pow_one, Nat.sub_self,
-          List.filter_cons, decide_eq_false hex, Bool.false_eq_true, ↓reduceIte, zero_add]
+      · have hemp : S.filter (fun i => ρ i = none) = ∅ :=
+          Finset.filter_eq_empty_iff.2 fun i hi h => hex ⟨i, hi, h⟩
+        simp only [hemp, Finset.card_empty, zero_add, pow_one, Nat.sub_self,
+          decide_eq_false hex, Bool.false_eq_true, ↓reduceIte, zero_add]
         exact htail
   exact (formulaSize_le hF).trans (hL.trans (Nat.add_le_add_left (hsum _ hlt) _))
 
@@ -392,17 +326,13 @@ private theorem sum_rpWeight_mul_length_filter_le {α : Type*} (p : ℝ) {B : �
         rpWeight p ρ * (((a :: L).filter fun x => decide (P x ρ)).length : ℝ) =
           (if P a ρ then rpWeight p ρ else 0) +
             rpWeight p ρ * ((L.filter fun x => decide (P x ρ)).length : ℝ) := by
-      by_cases ha : P a ρ
-      · rw [List.filter_cons_of_pos (p := fun x => decide (P x ρ)) (decide_eq_true ha)]
-        simp only [List.length_cons, Nat.cast_add, Nat.cast_one, ha, ↓reduceIte]
-        ring
-      · rw [List.filter_cons_of_neg (p := fun x => decide (P x ρ)) (by simpa using ha)]
-        simp only [ha, ↓reduceIte, zero_add]
+      by_cases ha : P a ρ <;> simp [ha, mul_add, add_comm]
     simp_rw [hsplit, Finset.sum_add_distrib, ← Finset.sum_filter]
-    exact (add_le_add hL.1 (sum_rpWeight_mul_length_filter_le p P L hL.2)).trans_eq
-      (by
-        simp only [List.length_cons, Nat.cast_add, Nat.cast_one]
-        ring)
+    have ih := sum_rpWeight_mul_length_filter_le p P L hL.2
+    have hhead := hL.1
+    rw [rpProb] at hhead
+    simp only [List.length_cons, Nat.cast_add, Nat.cast_one, add_one_mul]
+    linarith
 
 /-- Truncated expected oracle-free De Morgan formula size on the `c`-good event
 `univ \ E.badRestrictions c`: at most `b * p + ((2 ^ c - 2 : ℕ) : ℝ) * q * ℓ * p`
@@ -416,52 +346,31 @@ private theorem expected_good_formulaSize_le (O : Language Bool) {p : ℝ} (hp0 
   classical
   have hleaves := sum_rpWeight_mul_length_filter_le (n := n) p (fun i ρ => ρ i = none)
     E.nonOracleLeaves fun i _ => by
-      simpa [rpProb, Finset.sum_filter] using
-        (rpProb_all_free_eq_pow p ({i} : Finset (Fin n))).le
+      simpa [rpProb, Finset.sum_filter] using (rpProb_all_free_eq_pow p ({i} : Finset (Fin n))).le
   have hQ := sum_rpWeight_mul_length_filter_le (n := n) p (fun S ρ => ∃ i ∈ S, ρ i = none)
-    E.outerQuerySupports fun S hS => (rpProb_exists_free_le hp0 hp1 S).trans
-      (mul_le_mul_of_nonneg_right
-        (Nat.cast_le.2 ((card_mem_outerQuerySupports_le hS).trans hℓ)) hp0)
+    E.outerQuerySupports fun S hS => (rpProb_exists_free_le hp0 hp1 S).trans <|
+      mul_le_mul_of_nonneg_right (Nat.cast_le.2 ((card_mem_outerQuerySupports_le hS).trans hℓ)) hp0
   have hpt : ∀ ρ ∈ univ \ E.badRestrictions c,
       rpWeight p ρ * (formulaSize (fun x => E.eval (oracleInterpretation O) (ρ.fill x)) : ℝ) ≤
         rpWeight p ρ * ((E.nonOracleLeaves.filter fun i => decide (ρ i = none)).length : ℝ) +
           ((2 ^ c - 2 : ℕ) : ℝ) * (rpWeight p ρ *
-            ((E.outerQuerySupports.filter fun S => decide (∃ i ∈ S, ρ i = none)).length : ℝ)) := by
-    intro ρ hρ
-    have hnat : (formulaSize (fun x => E.eval (oracleInterpretation O) (ρ.fill x)) : ℝ) ≤
-        ((E.nonOracleLeaves.filter fun i => decide (ρ i = none)).length : ℝ) +
-          ((2 ^ c - 2 : ℕ) : ℝ) *
-            ((E.outerQuerySupports.filter fun S =>
-                decide (∃ i ∈ S, ρ i = none)).length : ℝ) := by
-      have h := Nat.cast_le (α := ℝ).2
-        (formulaSize_comp_fill_le_of_notMem_badRestrictions O (Finset.mem_sdiff.1 hρ).2)
-      simpa only [Nat.cast_add, Nat.cast_mul] using h
-    have hmul := mul_le_mul_of_nonneg_left hnat (rpWeight_nonneg hp0 hp1 ρ)
-    simpa only [mul_add, mul_left_comm] using hmul
-  have hq' : (E.outerQuerySupports.length : ℝ) ≤ (q : ℝ) :=
+            ((E.outerQuerySupports.filter fun S => decide (∃ i ∈ S, ρ i = none)).length : ℝ)) :=
+    fun ρ hρ => by
+      have hmul := mul_le_mul_of_nonneg_left
+        (Nat.cast_le (α := ℝ).2 (formulaSize_comp_fill_le_of_notMem_badRestrictions O
+          (Finset.mem_sdiff.1 hρ).2)) (rpWeight_nonneg hp0 hp1 ρ)
+      rw [Nat.cast_add, Nat.cast_mul, mul_add, mul_left_comm (rpWeight p ρ)] at hmul
+      exact hmul
+  have hq' : (E.outerQuerySupports.length : ℝ) ≤ q :=
     Nat.cast_le.2 (E.length_outerQuerySupports_le_queryCount.trans hq)
-  have hb' : (E.nonOracleLeaves.length : ℝ) ≤ (b : ℝ) :=
+  have hb' : (E.nonOracleLeaves.length : ℝ) ≤ b :=
     Nat.cast_le.2 (E.length_nonOracleLeaves_eq.le.trans hb)
-  calc ∑ ρ ∈ univ \ E.badRestrictions c,
-          rpWeight p ρ * (formulaSize (fun x => E.eval (oracleInterpretation O) (ρ.fill x)) : ℝ)
-      ≤ ∑ ρ : PartialAssignment (Fin n),
-          (rpWeight p ρ * ((E.nonOracleLeaves.filter fun i => decide (ρ i = none)).length : ℝ) +
-            ((2 ^ c - 2 : ℕ) : ℝ) * (rpWeight p ρ *
-              ((E.outerQuerySupports.filter fun S => decide (∃ i ∈ S, ρ i = none)).length : ℝ))) :=
-        (Finset.sum_le_sum hpt).trans <| Finset.sum_le_sum_of_subset_of_nonneg Finset.sdiff_subset
-          fun ρ _ _ => by
-            have := rpWeight_nonneg hp0 hp1 ρ
-            positivity
-    _ ≤ (E.nonOracleLeaves.length : ℝ) * p +
-          ((2 ^ c - 2 : ℕ) : ℝ) * ((E.outerQuerySupports.length : ℝ) * ((ℓ : ℝ) * p)) := by
-        rw [Finset.sum_add_distrib, ← Finset.mul_sum]
-        exact add_le_add hleaves (mul_le_mul_of_nonneg_left hQ (by positivity))
-    _ ≤ (b : ℝ) * p + ((2 ^ c - 2 : ℕ) : ℝ) * (q : ℝ) * (ℓ : ℝ) * p := by
-        have h1 : (E.nonOracleLeaves.length : ℝ) * p ≤ (b : ℝ) * p :=
-          mul_le_mul_of_nonneg_right hb' hp0
-        have h2 : (E.outerQuerySupports.length : ℝ) * ((ℓ : ℝ) * p) ≤ (q : ℝ) * ((ℓ : ℝ) * p) :=
-          mul_le_mul_of_nonneg_right hq' (by positivity)
-        nlinarith
+  refine ((Finset.sum_le_sum hpt).trans (Finset.sum_le_sum_of_subset_of_nonneg Finset.sdiff_subset
+    fun ρ _ _ => by have := rpWeight_nonneg hp0 hp1 ρ; positivity)).trans ?_
+  rw [Finset.sum_add_distrib, ← Finset.mul_sum]
+  refine (add_le_add hleaves (mul_le_mul_of_nonneg_left hQ (by positivity))).trans ?_
+  rw [mul_assoc (((2 ^ c - 2 : ℕ) : ℝ) * (q : ℝ)), mul_assoc ((2 ^ c - 2 : ℕ) : ℝ)]
+  gcongr
 
 /-- **Random-restriction collapse tail bound for arbitrary oracle formulas**
 [ChenHiraharaOliveiraPichRajgopalSanthanam2020]: for any oracle `O`, `p ∈ [0, 1]`, `c : ℕ`, and
@@ -482,37 +391,24 @@ theorem rpProb_formulaSize_gt_le (O : Language Bool) {p B : ℝ} (hp0 : 0 ≤ p)
     B < (formulaSize (fun x => E.eval (oracleInterpretation O) (ρ.fill x)) : ℝ)
   have hsub : (univ.filter fun ρ : PartialAssignment (Fin n) =>
         B < (formulaSize (fun x => E.eval (oracleInterpretation O) (ρ.fill x)) : ℝ)) ⊆
-      E.badRestrictions c ∪ G := by
-    intro ρ hρ
+      E.badRestrictions c ∪ G := fun ρ hρ => by
     by_cases hbad : ρ ∈ E.badRestrictions c
     · exact Finset.mem_union_left _ hbad
     · exact Finset.mem_union_right _
         (Finset.mem_filter.2 ⟨Finset.mem_sdiff.2 ⟨mem_univ _, hbad⟩, (Finset.mem_filter.1 hρ).2⟩)
   have hmarkov : B * rpProb p G ≤
       (b : ℝ) * p + ((2 ^ c - 2 : ℕ) : ℝ) * (q : ℝ) * (ℓ : ℝ) * p := by
-    calc B * rpProb p G
-        = ∑ ρ ∈ G, rpWeight p ρ * B := by
-          rw [rpProb, Finset.mul_sum]
-          exact Finset.sum_congr rfl fun _ _ => mul_comm _ _
-      _ ≤ ∑ ρ ∈ G, rpWeight p ρ *
-            (formulaSize (fun x => E.eval (oracleInterpretation O) (ρ.fill x)) : ℝ) :=
-          Finset.sum_le_sum fun ρ hρ =>
-            mul_le_mul_of_nonneg_left (Finset.mem_filter.1 hρ).2.le (rpWeight_nonneg hp0 hp1 ρ)
-      _ ≤ ∑ ρ ∈ univ \ E.badRestrictions c, rpWeight p ρ *
-            (formulaSize (fun x => E.eval (oracleInterpretation O) (ρ.fill x)) : ℝ) :=
-          Finset.sum_le_sum_of_subset_of_nonneg (Finset.filter_subset _ _) fun ρ _ _ =>
-            mul_nonneg (rpWeight_nonneg hp0 hp1 ρ) (by positivity)
-      _ ≤ (b : ℝ) * p + ((2 ^ c - 2 : ℕ) : ℝ) * (q : ℝ) * (ℓ : ℝ) * p :=
-          expected_good_formulaSize_le O hp0 hp1 hq hℓ hb
-  have hG : rpProb p G ≤ ((b : ℝ) * p + ((2 ^ c - 2 : ℕ) : ℝ) * (q : ℝ) * (ℓ : ℝ) * p) / B := by
-    rw [le_div_iff₀ hB, mul_comm]
-    exact hmarkov
-  calc rpProb p _
-      ≤ rpProb p (E.badRestrictions c ∪ G) := rpProb_mono hp0 hp1 hsub
-    _ ≤ rpProb p (E.badRestrictions c) + rpProb p G := rpProb_union_le hp0 hp1 _ _
-    _ ≤ (q : ℝ) * ((ℓ : ℝ) * p) ^ c +
-          ((b : ℝ) * p + ((2 ^ c - 2 : ℕ) : ℝ) * (q : ℝ) * (ℓ : ℝ) * p) / B :=
-        add_le_add (rpProb_badRestrictions_le_pow hp0 hp1 hq hℓ c) hG
+    rw [rpProb, Finset.mul_sum]
+    refine (Finset.sum_le_sum (g := fun ρ => rpWeight p ρ *
+        (formulaSize (fun x => E.eval (oracleInterpretation O) (ρ.fill x)) : ℝ)) fun ρ hρ => by
+      rw [mul_comm]
+      exact mul_le_mul_of_nonneg_left (Finset.mem_filter.1 hρ).2.le
+        (rpWeight_nonneg hp0 hp1 ρ)).trans ?_
+    exact (Finset.sum_le_sum_of_subset_of_nonneg (Finset.filter_subset _ _) fun ρ _ _ =>
+      mul_nonneg (rpWeight_nonneg hp0 hp1 ρ) (by positivity)).trans
+      (expected_good_formulaSize_le O hp0 hp1 hq hℓ hb)
+  exact ((rpProb_mono hp0 hp1 hsub).trans (rpProb_union_le hp0 hp1 _ _)).trans <|
+    add_le_add (rpProb_badRestrictions_le_pow hp0 hp1 hq hℓ c) ((le_div_iff₀' hB).2 hmarkov)
 
 end OracleFormula
 
@@ -547,98 +443,30 @@ theorem exists_separator_approxMCSP_rpProb_formulaSize_gt_le {s₁ s₂ k : ℕ 
       ofFunctionEncLength_le_approxMCSPQueryEncLength (Finset.card_image_le.trans (by simp))
   let Es : List (OracleFormula (2 ^ n)) := List.ofFn fun j => OracleFormula.query (w j)
   let E : OracleFormula (2 ^ n) := OracleFormula.all Es
-  have hq : E.queryCount ≤ 2 ^ n := by simp [E, Es, Function.comp_def]
-  have hℓ : E.maxQuerySupport ≤ ℓ := OracleFormula.maxQuerySupport_all_le fun F hF => by
+  have hℓ : E.maxQuerySupport ≤ ℓ := OracleFormula.maxQuerySupport_all_le fun _ hF => by
     obtain ⟨j, rfl⟩ := List.mem_ofFn.mp hF
     exact (OracleFormula.maxQuerySupport_query_le_leafSize _).trans
       ((OracleFormula.leafSize_query_le fun _ h => leafSize_le_one_of_mem_succinctWord h).trans
         (hw j))
-  have hb : E.nonOracleLeafCount ≤ 0 := by simp [E, Es, Function.comp_def]
-  refine ⟨fun T => E.eval (oracleInterpretation succinctMCSPOracle) T, fun T hT => ?_,
-    fun T hT => ?_, fun {p B c} hp0 hp1 hB => ?_⟩
-  · simp only [E, OracleFormula.eval_all, decide_eq_true_eq]
-    intro F hF
-    obtain ⟨j, rfl⟩ := List.mem_ofFn.mp hF
-    exact (eval_query_succinctWord_eq_true_iff _ _ _ T).mpr (hyes T hT j)
-  · simp only [E, OracleFormula.eval_all, decide_eq_false_iff_not, not_forall]
-    obtain ⟨j, hj⟩ := hno T hT
-    exact ⟨OracleFormula.query (w j), List.mem_ofFn.mpr ⟨j, rfl⟩, fun h =>
-      hj ((eval_query_succinctWord_eq_true_iff _ _ _ T).mp h)⟩
-  · simpa [Function.comp_def, Nat.cast_zero, zero_mul, zero_add] using
-      E.rpProb_formulaSize_gt_le succinctMCSPOracle (c := c) hp0 hp1 hB hq hℓ hb
+  refine ⟨fun T => E.eval (oracleInterpretation succinctMCSPOracle) T,
+    fun T hT => by
+      simp only [E, OracleFormula.eval_all, decide_eq_true_eq, Es, List.mem_ofFn,
+        forall_exists_index, forall_apply_eq_imp_iff, w, eval_query_succinctWord_eq_true_iff]
+      exact hyes T hT,
+    fun T hT => by
+      simp only [E, OracleFormula.eval_all, decide_eq_false_iff_not, Es, List.mem_ofFn,
+        forall_exists_index, forall_apply_eq_imp_iff, w, eval_query_succinctWord_eq_true_iff,
+        not_forall]
+      exact hno T hT,
+    fun {p B c} hp0 hp1 hB => by
+      simpa [Function.comp_def, Nat.cast_zero, zero_mul, zero_add] using
+        E.rpProb_formulaSize_gt_le succinctMCSPOracle (q := 2 ^ n) (b := 0) (c := c) hp0 hp1 hB
+          (by simp [E, Es, Function.comp_def]) hℓ (by simp [E, Es, Function.comp_def])⟩
 
-private theorem pos_of_eventually_approxMCSPQueryEncLength_le_rpow {s₂ k : ℕ → ℕ} {ε : ℝ}
-    (hℓ_ev : ∀ᶠ n : ℕ in atTop,
-      (approxMCSPQueryEncLength n (s₂ n) (k n) : ℝ) ≤ ((2 ^ n : ℕ) : ℝ) ^ ε) :
-    0 < ε := by
-  obtain ⟨n, hnℓ, hn1⟩ := (hℓ_ev.and (eventually_ge_atTop 1)).exists
-  have hge3 : 3 ≤ approxMCSPQueryEncLength n (s₂ n) (k n) := by
-    simp only [approxMCSPQueryEncLength, SuccinctMCSP.ofFunctionEncLength]
-    omega
-  have hN1 : (1 : ℝ) ≤ ((2 ^ n : ℕ) : ℝ) :=
-    Nat.one_le_cast.2 (Nat.one_le_pow n 2 two_pos)
-  by_contra hε
-  push Not at hε
-  have hle1 : ((2 ^ n : ℕ) : ℝ) ^ ε ≤ 1 := Real.rpow_le_one_of_one_le_of_nonpos hN1 hε
-  have h3le : (3 : ℝ) ≤ (approxMCSPQueryEncLength n (s₂ n) (k n) : ℝ) :=
-    Nat.ofNat_le_cast.2 hge3
-  linarith
-
-private theorem sublinear_threshold_le {N ε δ η : ℝ} {c : ℕ}
-    (hNpos : 0 < N) (hη : 0 < η) (hpow_pos : (0 : ℝ) < ((2 ^ c - 2 : ℕ) : ℝ))
-    (h2 : N ^ (-(1 / 2 - ε - δ)) ≤ η / ((2 / η) * ((2 ^ c - 2 : ℕ) : ℝ))) :
-    (2 / η) * ((2 ^ c - 2 : ℕ) : ℝ) * N ^ ((1 / 2 : ℝ) + ε + δ) ≤ η * N := by
-  have hconst_pos : 0 < (2 / η) * ((2 ^ c - 2 : ℕ) : ℝ) := by positivity
-  have hmul : (2 / η) * ((2 ^ c - 2 : ℕ) : ℝ) * N ^ (-(1 / 2 - ε - δ)) ≤ η :=
-    (le_div_iff₀' hconst_pos).1 h2
-  calc (2 / η) * ((2 ^ c - 2 : ℕ) : ℝ) * N ^ ((1 / 2 : ℝ) + ε + δ)
-      = ((2 / η) * ((2 ^ c - 2 : ℕ) : ℝ) * N ^ (-(1 / 2 - ε - δ))) * N := by
-        rw [mul_assoc ((2 / η) * ((2 ^ c - 2 : ℕ) : ℝ)), ← Real.rpow_add_one hNpos.ne']
-        congr 2
-        ring
-    _ ≤ η * N := mul_le_mul_of_nonneg_right hmul hNpos.le
-
-private theorem sublinear_tail_sum_le {N ℓ ε δ η : ℝ} {c : ℕ}
-    (hN1 : 1 ≤ N) (hℓ0 : 0 ≤ ℓ) (hsum : ε + δ < 1 / 2) (hη : 0 < η)
-    (hpow_pos : (0 : ℝ) < ((2 ^ c - 2 : ℕ) : ℝ))
-    (hc : 1 / (1 / 2 - ε - δ) + 1 ≤ (c : ℝ))
-    (hℓ : ℓ ≤ N ^ ε) (h1 : N ^ (-(1 / 2 - ε - δ)) ≤ η / 2) :
-    let p : ℝ := N ^ (-(1 / 2 : ℝ) + δ)
-    let B : ℝ := (2 / η) * ((2 ^ c - 2 : ℕ) : ℝ) * N ^ ((1 / 2 : ℝ) + ε + δ)
-    N * (ℓ * p) ^ c + (((2 ^ c - 2 : ℕ) : ℝ) * N * ℓ * p) / B ≤ η := by
-  intro p B
-  set γ : ℝ := 1 / 2 - ε - δ
-  have hγ : 0 < γ := by
-    dsimp only [γ]
-    linarith
-  have hNpos : 0 < N := by linarith
-  have hp_pos : 0 < p := Real.rpow_pos_of_pos hNpos _
-  have hBpos : 0 < B := by positivity
-  have hℓp : ℓ * p ≤ N ^ (-γ) := by
-    rcases hℓ0.eq_or_lt with h0 | hℓ_pos
-    · rw [← h0, zero_mul]
-      positivity
-    · real_log [hℓ, γ, p]
-  have hterm1 : N * (ℓ * p) ^ c ≤ η / 2 := by
-    rcases hℓ0.eq_or_lt with h0 | hℓ_pos
-    · have hc0 : c ≠ 0 := by
-        intro hc'
-        rw [hc', Nat.cast_zero] at hc
-        linarith [div_pos one_pos hγ]
-      rw [← h0, zero_mul, zero_pow hc0, mul_zero]
-      positivity
-    · have hcg : 1 + γ ≤ (c : ℝ) * γ := by
-        have := mul_le_mul_of_nonneg_right hc hγ.le
-        have : (1 / γ + 1) * γ = 1 + γ := by field_simp
-        linarith
-      have : 0 ≤ Real.log N := Real.log_nonneg hN1
-      real_log [hℓp, h1]
-  have hterm2 : (((2 ^ c - 2 : ℕ) : ℝ) * N * ℓ * p) / B ≤ η / 2 := by
-    rcases hℓ0.eq_or_lt with h0 | hℓ_pos
-    · simp only [← h0, mul_zero, zero_mul, zero_div]
-      positivity
-    · real_log [hℓp, γ, B]
-  linarith
+private theorem three_le_approxMCSPQueryEncLength (n s k : ℕ) :
+    3 ≤ approxMCSPQueryEncLength n s k := by
+  simp only [approxMCSPQueryEncLength, SuccinctMCSP.ofFunctionEncLength]
+  omega
 
 /-- **Asymptotic `O_c(N^{1/2 + ε + δ}) = o(N)` random-restriction collapse of `ApproxMCSP`**
 [ChenHiraharaOliveiraPichRajgopalSanthanam2020]: for `ε + δ < 1 / 2` and any tolerance `η > 0`,
@@ -664,47 +492,48 @@ theorem exists_separator_approxMCSP_sublinear_collapse {s₁ s₂ k : ℕ → �
         (∀ T : BitString (2 ^ n), List.ofFn T ∈ ApproxMCSP.noSet s₂ k → h T = false) ∧
         rpProb (p n) (univ.filter fun ρ => B < (formulaSize (h ∘ ρ.fill) : ℝ)) ≤ η := by
   intro c p
-  have hε : 0 < ε := pos_of_eventually_approxMCSPQueryEncLength_le_rpow hℓ_ev
+  have hε : 0 < ε := by
+    obtain ⟨n, hnℓ⟩ := hℓ_ev.exists
+    by_contra! hε
+    linarith [Real.rpow_le_one_of_one_le_of_nonpos
+      (Nat.one_le_cast.2 (Nat.one_le_two_pow (n := n))) hε,
+      (Nat.ofNat_le_cast.2 (three_le_approxMCSPQueryEncLength n (s₂ n) (k n)) :
+        (3 : ℝ) ≤ approxMCSPQueryEncLength n (s₂ n) (k n))]
   set γ : ℝ := 1 / 2 - ε - δ
-  have hγ : 0 < γ := by
-    dsimp only [γ]
-    linarith
-  have hc2 : 2 ≤ c := by
-    have h1 : 1 ≤ ⌈1 / γ⌉₊ := Nat.ceil_pos.mpr (by positivity)
-    dsimp only [c, γ] at h1 ⊢
-    omega
-  have hc_real : 1 / γ + 1 ≤ (c : ℝ) := by
-    have h1 := Nat.le_ceil (1 / γ)
-    simp only [c, γ, Nat.cast_add, Nat.cast_one] at h1 ⊢
-    linarith
-  have hpow_pos : (0 : ℝ) < ((2 ^ c - 2 : ℕ) : ℝ) := by
-    have h4 : 4 ≤ 2 ^ c := calc
-      4 = 2 ^ 2 := by norm_num
-      _ ≤ 2 ^ c := Nat.pow_le_pow_right two_pos hc2
-    exact Nat.cast_pos.2 (by omega)
-  have hN_atTop : Tendsto (fun n : ℕ => ((2 ^ n : ℕ) : ℝ)) atTop atTop := by
-    simpa [Nat.cast_pow, Nat.cast_ofNat] using
-      tendsto_pow_atTop_atTop_of_one_lt (by norm_num : (1 : ℝ) < 2)
+  have hγ : 0 < γ := by dsimp only [γ]; linarith
+  have hc2 : 2 ≤ c := Nat.succ_le_succ (Nat.ceil_pos.mpr (div_pos one_pos hγ))
+  have hcg : 1 + γ ≤ (c : ℝ) * γ := by
+    have h1 : 1 / γ + 1 ≤ (c : ℝ) := by
+      simp only [c, γ, Nat.cast_add, Nat.cast_one]
+      linarith [Nat.le_ceil (1 / (1 / 2 - ε - δ))]
+    have h2 : (1 / γ + 1) * γ = 1 + γ := by field_simp
+    nlinarith
+  have hpow_pos : (0 : ℝ) < ((2 ^ c - 2 : ℕ) : ℝ) := Nat.cast_pos.2 <|
+    Nat.sub_pos_of_lt ((by decide : 2 < 2 ^ 2).trans_le (Nat.pow_le_pow_right two_pos hc2))
   have hdecay : Tendsto (fun n : ℕ => ((2 ^ n : ℕ) : ℝ) ^ (-γ)) atTop (nhds 0) :=
-    (tendsto_rpow_neg_atTop hγ).comp hN_atTop
-  have hev1 : ∀ᶠ n : ℕ in atTop, ((2 ^ n : ℕ) : ℝ) ^ (-γ) ≤ η / 2 :=
-    (hdecay.eventually (gt_mem_nhds (by positivity : (0 : ℝ) < η / 2))).mono fun _ h => h.le
-  have hconst_pos : 0 < (2 / η) * ((2 ^ c - 2 : ℕ) : ℝ) := by positivity
-  have hev2 : ∀ᶠ n : ℕ in atTop,
-      ((2 ^ n : ℕ) : ℝ) ^ (-γ) ≤ η / ((2 / η) * ((2 ^ c - 2 : ℕ) : ℝ)) :=
-    (hdecay.eventually (gt_mem_nhds (by positivity))).mono fun _ h => h.le
-  filter_upwards [hs, hℓ_ev, hev1, hev2] with n hsn hℓn h1n h2n
+    (tendsto_rpow_neg_atTop hγ).comp <| by
+      simpa [Nat.cast_pow, Nat.cast_ofNat] using
+        tendsto_pow_atTop_atTop_of_one_lt (one_lt_two (α := ℝ))
+  filter_upwards [hs, hℓ_ev, (hdecay.eventually (gt_mem_nhds (by positivity :
+    (0 : ℝ) < min (η / 2) (η / ((2 / η) * ((2 ^ c - 2 : ℕ) : ℝ)))))).mono fun _ h => h.le]
+    with n hsn hℓn hdec
   set N : ℝ := ((2 ^ n : ℕ) : ℝ)
-  have hN1 : (1 : ℝ) ≤ N := Nat.one_le_cast.2 (Nat.one_le_pow n 2 two_pos)
-  have hNpos : 0 < N := by linarith
-  have hp_pos : 0 < p n := Real.rpow_pos_of_pos hNpos _
+  have hN1 : (1 : ℝ) ≤ N := Nat.one_le_cast.2 (Nat.one_le_two_pow (n := n))
+  have hℓpos : (0 : ℝ) < approxMCSPQueryEncLength n (s₂ n) (k n) :=
+    Nat.cast_pos.2 (Nat.zero_lt_of_lt (three_le_approxMCSPQueryEncLength n (s₂ n) (k n)))
+  have hp_pos : 0 < p n := Real.rpow_pos_of_pos (by linarith) _
   have hp_le : p n ≤ 1 := Real.rpow_le_one_of_one_le_of_nonpos hN1 (by linarith)
-  have hBsub := sublinear_threshold_le hNpos hη hpow_pos h2n
   obtain ⟨h, hyes, hno, htail⟩ :=
     exists_separator_approxMCSP_rpProb_formulaSize_gt_le (k := k) hsn
-  refine ⟨hp_pos, hp_le, hBsub, h, hyes, hno, ?_⟩
-  have hBpos : 0 < (2 / η) * ((2 ^ c - 2 : ℕ) : ℝ) * N ^ ((1 / 2 : ℝ) + ε + δ) := by positivity
-  exact (htail (c := c) hp_pos.le hp_le hBpos).trans
-    (sublinear_tail_sum_le hN1 (Nat.cast_nonneg _) hsum hη hpow_pos hc_real hℓn h1n)
+  refine ⟨hp_pos, hp_le, by real_log [hdec.trans (min_le_right _ _), γ], h, hyes, hno, ?_⟩
+  have hℓp : (approxMCSPQueryEncLength n (s₂ n) (k n) : ℝ) * p n ≤ N ^ (-γ) := by
+    real_log [hℓn, γ, p, N]
+  have hterm1 : N * ((approxMCSPQueryEncLength n (s₂ n) (k n) : ℝ) * p n) ^ c ≤ η / 2 := by
+    have : 0 ≤ Real.log N := Real.log_nonneg hN1
+    real_log [hℓp, hdec.trans (min_le_left _ _), hcg]
+  have hterm2 : (((2 ^ c - 2 : ℕ) : ℝ) * N * (approxMCSPQueryEncLength n (s₂ n) (k n) : ℝ) *
+      p n) / ((2 / η) * ((2 ^ c - 2 : ℕ) : ℝ) * N ^ ((1 / 2 : ℝ) + ε + δ)) ≤ η / 2 := by
+    real_log [hℓp, γ]
+  exact (htail (c := c) hp_pos.le hp_le (by positivity)).trans (by linarith)
 
 end Cslib.Circuits.Boolean

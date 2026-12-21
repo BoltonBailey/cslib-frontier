@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 public import Mathlib.Algebra.Order.Floor.Semiring
-import CslibFrontier.Tactic.RealLog
+import CslibFrontier.Foundations.Analysis.Asymptotics.Eventually
 
 /-!
 # Exponentiating sublinear bounds
@@ -39,26 +39,21 @@ theorem eventually_mul_natCeil_two_rpow_le {e : ℕ → ℝ}
     ∀ᶠ n in atTop, ((a * ⌈C * (2 : ℝ) ^ e n⌉₊ : ℕ) : ℝ) ≤
       (2 : ℝ) ^ (ε * (n : ℝ)) := by
   have ht : Tendsto (fun n : ℕ => (2 : ℝ) ^ (ε / 2 * (n : ℝ))) atTop atTop :=
-    (tendsto_rpow_atTop_of_base_gt_one 2 (by norm_num)).comp
+    (tendsto_rpow_atTop_of_base_gt_one 2 one_lt_two).comp
       ((tendsto_const_mul_atTop_of_pos (half_pos hε)).mpr tendsto_natCast_atTop_atTop)
-  filter_upwards [he.bound (half_pos hε), ht.eventually_ge_atTop ((a : ℝ) * (C + 1))]
-    with n hn ha
-  have he' : e n ≤ ε / 2 * (n : ℝ) := by
-    apply (le_abs_self (e n)).trans
-    simpa only [Real.norm_eq_abs, Nat.abs_cast] using hn
-  rcases Nat.eq_zero_or_pos a with rfl | ha0
-  · simp only [zero_mul, Nat.cast_zero]
-    positivity
-  have hpow : (2 : ℝ) ^ e n ≤ (2 : ℝ) ^ (ε / 2 * (n : ℝ)) := by real_log
-  have hceil : ((a * ⌈C * (2 : ℝ) ^ e n⌉₊ : ℕ) : ℝ) ≤
-      ((a : ℝ) * (C + 1)) * (2 : ℝ) ^ (ε / 2 * (n : ℝ)) := by
-    have hone : (1 : ℝ) ≤ (2 : ℝ) ^ (ε / 2 * (n : ℝ)) :=
-      Real.one_le_rpow (by norm_num) (by positivity)
-    rw [Nat.cast_mul]
-    have h1 := (Nat.ceil_lt_add_one (by positivity : (0 : ℝ) ≤ C * (2 : ℝ) ^ e n)).le
-    have h2 : C * (2 : ℝ) ^ e n + 1 ≤ (C + 1) * (2 : ℝ) ^ (ε / 2 * (n : ℝ)) := by
-      nlinarith [mul_le_mul_of_nonneg_left hpow hC]
-    nlinarith [mul_le_mul_of_nonneg_left (h1.trans h2) (Nat.cast_nonneg a)]
-  exact hceil.trans (by real_log [ha])
+  filter_upwards [Cslib.ForMathlib.Asymptotics.IsLittleO.eventually_le_mul he (half_pos hε),
+    ht.eventually_ge_atTop ((a : ℝ) * (C + 1))] with n he' ha
+  have hpow : (2 : ℝ) ^ e n ≤ (2 : ℝ) ^ (ε / 2 * (n : ℝ)) :=
+    Real.rpow_le_rpow_of_exponent_le one_le_two he'
+  have hone : (1 : ℝ) ≤ (2 : ℝ) ^ (ε / 2 * (n : ℝ)) :=
+    Real.one_le_rpow one_le_two (by positivity)
+  have hceil : (⌈C * (2 : ℝ) ^ e n⌉₊ : ℝ) ≤ (C + 1) * (2 : ℝ) ^ (ε / 2 * (n : ℝ)) := by
+    nlinarith [(Nat.ceil_lt_add_one (by positivity : (0 : ℝ) ≤ C * (2 : ℝ) ^ e n)).le]
+  calc ((a * ⌈C * (2 : ℝ) ^ e n⌉₊ : ℕ) : ℝ)
+      ≤ ((a : ℝ) * (C + 1)) * (2 : ℝ) ^ (ε / 2 * (n : ℝ)) := by
+        rw [Nat.cast_mul]
+        nlinarith [Nat.cast_nonneg (α := ℝ) a]
+    _ ≤ (2 : ℝ) ^ (ε / 2 * (n : ℝ)) * (2 : ℝ) ^ (ε / 2 * (n : ℝ)) := by gcongr
+    _ = (2 : ℝ) ^ (ε * (n : ℝ)) := by rw [← Real.rpow_add two_pos, ← add_mul, add_halves]
 
 end Asymptotics.IsLittleO

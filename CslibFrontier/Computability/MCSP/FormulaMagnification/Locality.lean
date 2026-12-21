@@ -105,34 +105,33 @@ theorem exists_oracleFormula_separating_approxMCSP {s₁ s₂ k : ℕ → ℕ} {
   obtain ⟨ωs, hyes, hno⟩ := exists_seeds_approxMCSP (s₁ := s₁) (k := k) hs
     (card_computableFunctions_le_two_pow n (s₂ n))
   set ℓ := approxMCSPQueryEncLength n (s₂ n) (k n)
-  let w (j : Fin (2 ^ n)) : List (Formula signature (2 ^ n)) :=
-    succinctWord n (Finset.univ.image (ωs j)) (s₂ n)
+  let w (j : Fin (2 ^ n)) := succinctWord n (Finset.univ.image (ωs j)) (s₂ n)
   have hw (j) : (w j).length ≤ ℓ := by
     simpa only [w, length_succinctWord] using
       ofFunctionEncLength_le_approxMCSPQueryEncLength (Finset.card_image_le.trans (by simp))
   let Es : List (OracleFormula (2 ^ n)) := List.ofFn fun j => OracleFormula.query (w j)
-  refine ⟨OracleFormula.all Es, ?_, by simp [Es, Function.comp_def], ?_, ?_,
-    fun T hT => ?_, fun T hT => ?_⟩
-  · rw [OracleFormula.leafSize_all]
-    refine (List.sum_le_length_nsmul _ ℓ fun x hx => ?_).trans (by simp [Es])
-    obtain ⟨_, hE, rfl⟩ := List.mem_map.mp hx
-    obtain ⟨j, rfl⟩ := List.mem_ofFn.mp hE
-    exact (OracleFormula.leafSize_query_le
-      fun _ h => leafSize_le_one_of_mem_succinctWord h).trans (hw j)
-  · refine OracleFormula.maxQueryArity_all_le fun E hE => ?_
-    obtain ⟨j, rfl⟩ := List.mem_ofFn.mp hE
-    simpa using hw j
-  · refine OracleFormula.adaptivity_all_le fun E hE => ?_
-    obtain ⟨j, rfl⟩ := List.mem_ofFn.mp hE
-    simp
-  · rw [OracleFormula.eval_all, decide_eq_true_eq]
-    intro E hE
-    obtain ⟨j, rfl⟩ := List.mem_ofFn.mp hE
-    exact (eval_query_succinctWord_eq_true_iff _ _ _ T).mpr (hyes T hT j)
-  · rw [OracleFormula.eval_all, decide_eq_false_iff_not, not_forall]
-    obtain ⟨j, hj⟩ := hno T hT
-    exact ⟨OracleFormula.query (w j), fun h =>
-      hj ((eval_query_succinctWord_eq_true_iff _ _ _ T).mp (h (List.mem_ofFn.mpr ⟨j, rfl⟩)))⟩
+  refine ⟨OracleFormula.all Es, ?_, by simp [Es, Function.comp_def],
+    OracleFormula.maxQueryArity_all_le fun _ hE => by
+      obtain ⟨j, rfl⟩ := List.mem_ofFn.mp hE
+      simpa using hw j,
+    OracleFormula.adaptivity_all_le fun _ hE => by
+      obtain ⟨j, rfl⟩ := List.mem_ofFn.mp hE
+      simp,
+    fun T hT => by
+      simp only [OracleFormula.eval_all, decide_eq_true_eq, Es, List.mem_ofFn,
+        forall_exists_index, forall_apply_eq_imp_iff, w, eval_query_succinctWord_eq_true_iff]
+      exact hyes T hT,
+    fun T hT => by
+      simp only [OracleFormula.eval_all, decide_eq_false_iff_not, Es, List.mem_ofFn,
+        forall_exists_index, forall_apply_eq_imp_iff, w, eval_query_succinctWord_eq_true_iff,
+        not_forall]
+      exact hno T hT⟩
+  rw [OracleFormula.leafSize_all]
+  refine (List.sum_le_length_nsmul _ ℓ fun _ hx => ?_).trans (by simp [Es])
+  obtain ⟨_, hE, rfl⟩ := List.mem_map.mp hx
+  obtain ⟨j, rfl⟩ := List.mem_ofFn.mp hE
+  exact (OracleFormula.leafSize_query_le fun _ h => leafSize_le_one_of_mem_succinctWord h).trans
+    (hw j)
 
 /-- **The Oliveira–Santhanam construction in `LocalFormulaClass` form**
 [ChenHiraharaOliveiraPichRajgopalSanthanam2020, Appendix A.2, Proposition 63, \[OS18\] bullet,
@@ -145,31 +144,27 @@ theorem localFormulaClass_approxMCSP {s₁ s₂ k : ℕ → ℕ}
       (fun m => approxMCSPQueryEncLength (Nat.log 2 m) (s₂ (Nat.log 2 m)) (k (Nat.log 2 m)))
       (fun _ => 1)
       (fun m => m * approxMCSPQueryEncLength (Nat.log 2 m) (s₂ (Nat.log 2 m)) (k (Nat.log 2 m)))
-      (GapMCSP.yesSet s₁) (ApproxMCSP.noSet s₂ k) := by
-  refine OracleModel.LocalClass.of_two_pow succinctMCSPOracle
+      (GapMCSP.yesSet s₁) (ApproxMCSP.noSet s₂ k) :=
+  OracleModel.LocalClass.of_two_pow succinctMCSPOracle
     (fun _ ⟨n, h, _⟩ => ⟨n, h⟩) (fun _ ⟨n, h, _⟩ => ⟨n, h⟩)
-    (fun _ _ => ⟨OracleFormula.tt, by simp [formulaModel]⟩) fun n => ?_
-  obtain ⟨E, hS, hq, hℓ, ha, hyes, hno⟩ :=
-    exists_oracleFormula_separating_approxMCSP (s₁ := s₁) (k := k) (hs n)
-  simp only [Nat.log_pow Nat.one_lt_two]
-  exact ⟨E, hS, hq, hℓ, ha, hyes, hno⟩
+    (fun _ _ => ⟨OracleFormula.tt, by simp [formulaModel]⟩) fun n => by
+      simpa only [Nat.log_pow Nat.one_lt_two, formulaModel] using
+        exists_oracleFormula_separating_approxMCSP (s₁ := s₁) (k := k) (hs n)
 
 /-- An explicit polynomial bound on the fan-in of the oracle gates, `poly(s * k)`, when
 `n ≤ s`. -/
 theorem approxMCSPQueryEncLength_le_poly {n s k : ℕ} (hn : n ≤ s) (hk : 1 ≤ k) :
     approxMCSPQueryEncLength n s k ≤ 98 * (k * (s + 1)) ^ 3 := by
   have hlog := computableFunctionsLogBound_le_poly n s
-  unfold approxMCSPQueryEncLength SuccinctMCSP.ofFunctionEncLength
-  have h3 : k * (computableFunctionsLogBound n s + 2) * (8 * n + 10) ≤
-      70 * (k * (s + 1)) ^ 3 := calc
-    _ ≤ (k * (7 * (s + 1) ^ 2)) * (10 * (s + 1)) :=
-      Nat.mul_le_mul (Nat.mul_le_mul_left k (by nlinarith)) (by omega)
-    _ = 70 * k * (s + 1) ^ 3 := by ring
-    _ ≤ 70 * (k * (s + 1)) ^ 3 := by
-      rw [mul_pow, ← mul_assoc]
-      exact Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ (Nat.le_self_pow (by decide) k))
-  have : s + 1 ≤ (k * (s + 1)) ^ 3 :=
+  have h1 : k * (computableFunctionsLogBound n s + 2) * (8 * n + 10) ≤ 70 * (k * (s + 1) ^ 3) :=
+    (Nat.mul_le_mul (Nat.mul_le_mul_left k (show computableFunctionsLogBound n s + 2 ≤
+      7 * (s + 1) ^ 2 by nlinarith)) (show 8 * n + 10 ≤ 10 * (s + 1) by omega)).trans_eq (by ring)
+  have h2 : k * (s + 1) ^ 3 ≤ (k * (s + 1)) ^ 3 := by
+    rw [mul_pow]
+    exact Nat.mul_le_mul_right _ (Nat.le_self_pow (by decide) k)
+  have h3 : s + 1 ≤ (k * (s + 1)) ^ 3 :=
     (Nat.le_mul_of_pos_left _ hk).trans (Nat.le_self_pow (by decide) _)
+  unfold approxMCSPQueryEncLength SuccinctMCSP.ofFunctionEncLength
   omega
 
 end Cslib.Circuits.Boolean
@@ -193,17 +188,11 @@ theorem noSetReal_le_noSet {s : ℕ → ℕ} {δ : ℕ → ℝ} (hδ : ∀ n, 0 
   rintro w ⟨n, h, hf⟩
   have hk1 : 1 ≤ ⌈1 / δ n⌉₊ := Nat.ceil_pos.mpr (by have := hδ n; positivity)
   refine ⟨n, h, hk1, fun g hg => ?_⟩
-  have hlt := hf g hg
-  generalize (Finset.univ.filter fun x => g x = _).card = a at hlt ⊢
-  have hkδ : 1 ≤ (⌈1 / δ n⌉₊ : ℝ) * δ n := (div_le_iff₀ (hδ n)).mp (Nat.le_ceil _)
-  have hreal : (⌈1 / δ n⌉₊ : ℝ) * a ≤ ((⌈1 / δ n⌉₊ : ℝ) - 1) * 2 ^ n :=
-    (mul_le_mul_of_nonneg_left hlt.le (Nat.cast_nonneg _)).trans <| by
-      rw [show (⌈1 / δ n⌉₊ : ℝ) * ((1 - δ n) * 2 ^ n) =
-        ((⌈1 / δ n⌉₊ : ℝ) - ⌈1 / δ n⌉₊ * δ n) * 2 ^ n by ring]
-      exact mul_le_mul_of_nonneg_right (by linarith) (by positivity)
-  exact_mod_cast (show ((⌈1 / δ n⌉₊ * a : ℕ) : ℝ) ≤ (((⌈1 / δ n⌉₊ - 1) * 2 ^ n : ℕ) : ℝ) by
-    push_cast [Nat.cast_sub hk1]
-    exact hreal)
+  rw [← Nat.cast_le (α := ℝ)]
+  dsimp only
+  push_cast [Nat.cast_sub hk1]
+  nlinarith [hf g hg, (div_le_iff₀ (hδ n)).mp (Nat.le_ceil (1 / δ n)),
+    pow_nonneg (zero_le_two (α := ℝ)) n, Nat.cast_nonneg (α := ℝ) ⌈1 / δ n⌉₊]
 
 end Cslib.ApproxMCSP
 

@@ -81,16 +81,13 @@ theorem eventually_exists_formula_zero_error_average_case_of_mem_FormulaPoly
       (Finset.univ.filter fun T : BitString (2 ^ n) =>
         F.eval interpretation T = true).card ≤ 2 ^ (2 ^ n - r n) := by
   obtain ⟨c, hc⟩ := mem_FormulaPoly_iff_exists_mem_FormulaSIZE.mp hL
-  have hquery := subexponentiallyBounded_avgCaseMCSPQueryEncLength hs hr
-  have hbound : SubexponentiallyBounded
-      (fun n => c * (avgCaseMCSPQueryEncLength n (s n) (r n) + 1) ^ c) :=
-    (SubexponentiallyBounded.const c).mul ((hquery.add (.const 1)).pow c)
   have hsample := (subexponentiallyBounded_computableFunctionsLogBound hs).add hr
-  filter_upwards [hsample.eventually_le_two_pow_div 1 (by decide),
+  have hbound := (SubexponentiallyBounded.const c).mul
+    (((subexponentiallyBounded_avgCaseMCSPQueryEncLength hs hr).add (.const 1)).pow c)
+  filter_upwards [hsample.eventually_le_two_pow_div 1 Nat.one_pos,
     hbound.eventually_le_two_pow_div d hd] with n hn hsize
-  have ht : computableFunctionsLogBound n (s n) + r n ≤ 2 ^ n := by
-    simpa only [Nat.div_one] using hn
-  obtain ⟨F, hF, hyes, hcard⟩ := exists_formula_zero_error_average_case_of_agrees hag ht
+  obtain ⟨F, hF, hyes, hcard⟩ :=
+    exists_formula_zero_error_average_case_of_agrees hag (by simpa only [Nat.div_one] using hn)
   exact ⟨F, hF.trans ((hc _).trans hsize), hyes, hcard⟩
 
 open Classical in
@@ -106,8 +103,7 @@ theorem not_mem_FormulaPoly_of_zero_error_average_case_subexp_hard
         F.eval interpretation T = true).card ≤ 2 ^ (2 ^ n - n) →
       2 ^ (n / d) < F.leafSize)
     {L : Language Bool} (hag : ∀ x, x ∈ SuccinctMCSP ↔ SuccinctMCSP.enc x ∈ L) :
-    L ∉ FormulaPoly := by
-  intro hL
+    L ∉ FormulaPoly := fun hL => by
   obtain ⟨N, hN⟩ := eventually_atTop.mp
     (eventually_exists_formula_zero_error_average_case_of_mem_FormulaPoly
       hs SubexponentiallyBounded.id hag hL d hd)

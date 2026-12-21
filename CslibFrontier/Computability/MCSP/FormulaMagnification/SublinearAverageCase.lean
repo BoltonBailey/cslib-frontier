@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.MCSP.FormulaMagnification.AverageCase
 public import CslibFrontier.Computability.MCSP.ZeroErrorAverageCase
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
-import Mathlib.Analysis.Real.Sqrt
 
 /-!
 # Hardness magnification from sublinear zero-error average-case formulas
@@ -115,26 +114,23 @@ theorem two_pow_sqrt_le_sqrtThreshold (n : ℕ) : 2 ^ Nat.sqrt n ≤ sqrtThresho
   exact Real.rpow_le_rpow_of_exponent_le one_le_two Real.nat_sqrt_le_real_sqrt
 
 /-- The threshold is at most `2 ^ (⌊√n⌋ + 1)`. -/
-theorem sqrtThreshold_le (n : ℕ) : sqrtThreshold n ≤ 2 ^ (Nat.sqrt n + 1) := by
-  refine Nat.floor_le_of_le ?_
-  rw [Nat.cast_pow, Nat.cast_ofNat, ← Real.rpow_natCast]
-  exact Real.rpow_le_rpow_of_exponent_le one_le_two
-    (by exact_mod_cast Real.real_sqrt_le_nat_sqrt_succ)
+theorem sqrtThreshold_le (n : ℕ) : sqrtThreshold n ≤ 2 ^ (Nat.sqrt n + 1) :=
+  Nat.floor_le_of_le <| by
+    rw [Nat.cast_pow, Nat.cast_ofNat, ← Real.rpow_natCast]
+    exact Real.rpow_le_rpow_of_exponent_le one_le_two
+      (by exact_mod_cast Real.real_sqrt_le_nat_sqrt_succ)
 
 /-- The threshold `⌊2 ^ √n⌋₊` is subexponential. -/
 theorem subexponentiallyBounded_sqrtThreshold : SubexponentiallyBounded sqrtThreshold := by
-  refine SubexponentiallyBounded.mono_of_le ?_ sqrtThreshold_le
-  intro c
+  refine SubexponentiallyBounded.mono_of_le (fun c => ?_) sqrtThreshold_le
   filter_upwards [eventually_ge_atTop ((c + 2) * (c + 2))] with n hn
   have hm : c + 2 ≤ Nat.sqrt n := Nat.le_sqrt.mpr hn
-  have hclog : Nat.clog 2 (2 ^ (Nat.sqrt n + 1) + 1) ≤ Nat.sqrt n + 2 := by
-    refine (Nat.clog_le_iff_le_pow one_lt_two).mpr ?_
-    rw [pow_succ 2 (Nat.sqrt n + 1)]
-    have := Nat.one_le_two_pow (n := Nat.sqrt n + 1)
-    omega
-  calc c * Nat.clog 2 (2 ^ (Nat.sqrt n + 1) + 1) ≤ c * (Nat.sqrt n + 2) := by gcongr
-    _ ≤ Nat.sqrt n * Nat.sqrt n := by nlinarith
-    _ ≤ n := Nat.sqrt_le n
+  have hclog : Nat.clog 2 (2 ^ (Nat.sqrt n + 1) + 1) ≤ Nat.sqrt n + 2 :=
+    (Nat.clog_le_iff_le_pow one_lt_two).mpr <| by
+      rw [pow_succ 2 (Nat.sqrt n + 1)]
+      have := Nat.one_le_two_pow (n := Nat.sqrt n + 1)
+      omega
+  nlinarith [Nat.sqrt_le n]
 
 end Cslib.MCSP
 
@@ -206,15 +202,11 @@ theorem isZeroErrorDecider_ofMask {s : ℕ → ℕ} {n k r : ℕ} {F : Formula s
   two_le := hk₂
   correct T b h := by
     simp only [eval_eq_some_iff, unknown_ofMask, answer_ofMask, Formula.eval_const] at h
-    obtain ⟨hF, rfl⟩ := h
-    simp only [Bool.false_eq_true, false_iff]
-    exact fun hT => Bool.false_ne_true (hF ▸ hyes T hT)
+    rcases h with ⟨hF, rfl⟩
+    simpa only [Bool.false_eq_true, false_iff] using fun hT => Bool.false_ne_true (hF ▸ hyes T hT)
   card_unknown_le := by
     simp only [eval_eq_none_iff, unknown_ofMask]
-    calc k * (Finset.univ.filter fun T : BitString (2 ^ n) =>
-          F.eval interpretation T = true).card ≤ 2 ^ r * 2 ^ (2 ^ n - r) :=
-          Nat.mul_le_mul hk hcard
-      _ = 2 ^ 2 ^ n := by rw [← pow_add, Nat.add_sub_cancel' hr]
+    exact (Nat.mul_le_mul hk hcard).trans_eq (by rw [← pow_add, Nat.add_sub_cancel' hr])
 
 /-- Forward form of [OliveiraSanthanam2018, Section 3.3, Theorem 27, p. 21] for ternary devices.
 If a binary language agreeing with succinct MCSP has polynomial-size formulas, then for every
@@ -231,14 +223,12 @@ theorem exists_zeroErrorFormula_solvesOnAverage_of_mem_FormulaPoly {s k : ℕ �
   obtain ⟨N, hN⟩ := eventually_atTop.mp
     (eventually_exists_formula_zero_error_average_case_of_mem_FormulaPoly
       hs SubexponentiallyBounded.id hag hL 2 two_pos)
-  let F (n : ℕ) : Formula signature (2 ^ n) :=
-    if h : N ≤ n then (hN n h).choose else Formula.const true
-  have hF (n) (h : N ≤ n) : F n = (hN n h).choose := dite_eq_left h
-  refine ⟨fun n => ofMask (F n), ?_, MCSP.solvesOnAverage_iff.mpr ?_⟩
+  refine ⟨fun n => ofMask (if h : N ≤ n then (hN n h).choose else Formula.const true), ?_,
+    MCSP.solvesOnAverage_iff.mpr ?_⟩
   · filter_upwards [eventually_ge_atTop N] with n hn
-    simpa only [leafSize_ofMask, hF n hn] using (hN n hn).choose_spec.1
+    simpa only [leafSize_ofMask, dite_eq_left hn] using (hN n hn).choose_spec.1
   · filter_upwards [eventually_ge_atTop N, hk₂, hk] with n hn hkn₂ hkn
-    rw [hF n hn]
+    rw [dite_eq_left hn]
     exact isZeroErrorDecider_ofMask (hN n hn).choose_spec.2.1 (hN n hn).choose_spec.2.2
       hkn₂ hkn Nat.lt_two_pow_self.le
 
@@ -246,16 +236,11 @@ theorem exists_zeroErrorFormula_solvesOnAverage_of_mem_FormulaPoly {s k : ℕ �
 private theorem isLittleO_two_pow_of_eventually_le_two_pow_half {f : ℕ → ℕ}
     (hf : ∀ᶠ n in atTop, f n ≤ 2 ^ (n / 2)) :
     (fun n => (f n : ℝ)) =o[atTop] fun n => (2 : ℝ) ^ n := by
-  rw [isLittleO_iff_nat_mul_le]
-  intro c
+  refine isLittleO_iff_nat_mul_le.mpr fun c => ?_
   filter_upwards [hf, eventually_ge_atTop (2 * c)] with n hfn hn
-  have hc : c ≤ 2 ^ (n - n / 2) :=
-    (show c ≤ n - n / 2 by omega).trans Nat.lt_two_pow_self.le
-  have hnat : c * f n ≤ 2 ^ n :=
-    calc c * f n ≤ 2 ^ (n - n / 2) * 2 ^ (n / 2) := Nat.mul_le_mul hc hfn
-      _ = 2 ^ n := by rw [← pow_add, Nat.sub_add_cancel (Nat.div_le_self n 2)]
   simp only [Real.norm_natCast, norm_pow, Real.norm_ofNat]
-  exact_mod_cast hnat
+  exact_mod_cast (Nat.mul_le_mul ((show c ≤ n - n / 2 by omega).trans Nat.lt_two_pow_self.le)
+    hfn).trans_eq (by rw [← pow_add, Nat.sub_add_cancel (Nat.div_le_self n 2)])
 
 /-- Hardness magnification from sublinear zero-error average-case formulas, for any
 subexponential threshold `s` and nontrivial unknown fraction `1 / k n` with `2 ≤ k n ≤ 2 ^ n`: if

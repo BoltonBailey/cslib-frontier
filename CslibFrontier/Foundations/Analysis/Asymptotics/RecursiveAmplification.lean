@@ -34,57 +34,52 @@ namespace Cslib
 
 private def recurseExp (t : ℕ) : ℕ := 2 ^ t + 2 * t + 2
 
-private lemma recurseExp_one : recurseExp 1 = 6 := by
-  simp [recurseExp]
-
-private lemma recurseExp_succ (t : ℕ) : recurseExp (t + 1) = 2 * recurseExp t - 2 * t := by
-  simp only [recurseExp, pow_succ]
-  omega
-
-private lemma two_mul_le_recurseExp (t : ℕ) : 2 * t ≤ recurseExp t := by
-  simp only [recurseExp]
-  have : 0 ≤ 2 ^ t := Nat.zero_le _
-  omega
-
 private def recurseSeq (a t : ℕ) : ℕ := (2 * a) ^ recurseExp t
-
-private lemma recurseSeq_one (a : ℕ) : recurseSeq a 1 = (2 * a) ^ 6 := by
-  simp [recurseSeq, recurseExp_one]
 
 private lemma recurseSeq_pos {a : ℕ} (ha : 1 ≤ a) (t : ℕ) : 1 ≤ recurseSeq a t :=
   Nat.one_le_pow _ _ (by omega)
 
 private lemma recurseSeq_step (a t : ℕ) :
     recurseSeq a (t + 1) = (2 * a) ^ (recurseExp t - 2 * t) * recurseSeq a t := by
-  simp only [recurseSeq, ← pow_add]
+  rw [recurseSeq, recurseSeq, ← pow_add]
   congr 1
-  have h := two_mul_le_recurseExp t
-  rw [recurseExp_succ]
+  simp only [recurseExp, pow_succ]
   omega
 
 /-- The factor `k_t = (2a)^(e_t - 2t)` with `c_{t+1} = k_t c_t` satisfies `k_t (2a)^{2t} = c_t`. -/
 private lemma recurseSeq_factor (a t : ℕ) :
     (2 * a) ^ (recurseExp t - 2 * t) * (2 * a) ^ (2 * t) = recurseSeq a t := by
-  rw [← pow_add, Nat.sub_add_cancel (two_mul_le_recurseExp t), recurseSeq]
+  have h : 2 * t ≤ recurseExp t := by
+    have := Nat.zero_le (2 ^ t)
+    simp only [recurseExp]
+    omega
+  rw [← pow_add, Nat.sub_add_cancel h, recurseSeq]
 
 private lemma recurseSeq_lt_succ {a : ℕ} (ha : 1 ≤ a) (t : ℕ) :
     recurseSeq a t < recurseSeq a (t + 1) := by
-  simp only [recurseSeq]
   refine Nat.pow_lt_pow_right (by omega) ?_
+  have := Nat.one_le_two_pow (n := t)
   simp only [recurseExp, pow_succ]
-  have : 1 ≤ 2 ^ t := Nat.one_le_two_pow
   omega
 
-private lemma recurseSeq_strictMono {a : ℕ} (ha : 1 ≤ a) :
-    StrictMono (recurseSeq a) :=
-  strictMono_nat_of_lt_succ (recurseSeq_lt_succ ha)
-
 private lemma two_pow_two_pow_le_recurseSeq {a : ℕ} (ha : 1 ≤ a) (t : ℕ) :
-    2 ^ (2 ^ t) ≤ recurseSeq a t := by
-  calc
-    2 ^ (2 ^ t) ≤ 2 ^ recurseExp t :=
-      Nat.pow_le_pow_right (by norm_num) (by simp only [recurseExp]; omega)
-    _ ≤ (2 * a) ^ recurseExp t := Nat.pow_le_pow_left (by omega) _
+    2 ^ (2 ^ t) ≤ recurseSeq a t :=
+  (Nat.pow_le_pow_right two_pos (by simp only [recurseExp]; omega)).trans
+    (Nat.pow_le_pow_left (by omega) _)
+
+private lemma exists_recurseSeq_bracket {a n : ℕ} (ha : 1 ≤ a) (hn : recurseSeq a 1 ≤ n) :
+    ∃ t, 1 ≤ t ∧ recurseSeq a t ≤ n ∧ n < recurseSeq a (t + 1) := by
+  have hex : ∃ s, n < recurseSeq a s :=
+    ⟨n, (Nat.lt_two_pow_self.trans_le Nat.lt_two_pow_self.le).trans_le
+      (two_pow_two_pow_le_recurseSeq ha n)⟩
+  have hs2 : 2 ≤ Nat.find hex := by
+    by_contra h
+    have hlt := Nat.find_spec hex
+    have h01 : recurseSeq a 0 < recurseSeq a 1 := recurseSeq_lt_succ ha 0
+    rcases (show Nat.find hex = 0 ∨ Nat.find hex = 1 by omega) with h' | h' <;>
+      rw [h'] at hlt <;> omega
+  exact ⟨Nat.find hex - 1, by omega, not_lt.1 (Nat.find_min hex (by omega)),
+    by simpa only [Nat.sub_add_cancel (by omega : 1 ≤ Nat.find hex)] using Nat.find_spec hex⟩
 
 /-- One amplification step: if `g ≤ f m` and `2 a b √k ≤ g`, the additive loss `b k` in
 `√k f(m) / a - b k ≤ f (k m)` costs at most half of the gain, so `√k g / (2a) ≤ f (k m)`. -/
@@ -92,16 +87,39 @@ private lemma recurse_half_step {f : ℕ → ℝ} {a b g : ℝ} {k m : ℕ} (ha 
     (hcomp : Real.sqrt k * f m / a - b * k ≤ f (k * m)) (hg : g ≤ f m)
     (hloss : 2 * a * b * Real.sqrt k ≤ g) :
     Real.sqrt k * g / (2 * a) ≤ f (k * m) := by
-  have hk : Real.sqrt k * Real.sqrt k = k := Real.mul_self_sqrt (Nat.cast_nonneg k)
   have h1 : Real.sqrt k * g / a ≤ Real.sqrt k * f m / a := by gcongr
-  have h2 : b * k ≤ Real.sqrt k * g / (2 * a) := by
-    rw [le_div_iff₀ (by positivity)]
-    calc
-      b * k * (2 * a) = Real.sqrt k * (2 * a * b * Real.sqrt k) := by
-        linear_combination (-(2 * a * b)) * hk
-      _ ≤ Real.sqrt k * g := by gcongr
-  have h3 : Real.sqrt k * g / a = 2 * (Real.sqrt k * g / (2 * a)) := by field_simp
+  have h2 : b * k ≤ Real.sqrt k * g / (2 * a) := (le_div_iff₀ (by positivity)).mpr <|
+    (show b * k * (2 * a) = Real.sqrt k * (2 * a * b * Real.sqrt k) by
+      linear_combination -(2 * a * b) * Real.mul_self_sqrt (Nat.cast_nonneg k)).trans_le
+      (by gcongr)
+  rw [mul_comm 2 a, ← div_div] at h2 ⊢
   linarith
+
+private lemma recurse_base_step {f : ℕ → ℝ} {a b N : ℕ} (ha : 1 ≤ a) (hN : 1 ≤ N)
+    (hN1 : N ≤ recurseSeq a 1) (hsmall : (b : ℝ) * (2 * (a : ℝ)) ^ 4 ≤ f 1)
+    (hcomp : Real.sqrt N * f 1 / (a : ℝ) - (b : ℝ) * N ≤ f (N * 1)) :
+    Real.sqrt N * f 1 / (2 * a) ≤ f N := by
+  have hsq : Real.sqrt N ≤ (2 * (a : ℝ)) ^ 3 := by
+    real_log [show (N : ℝ) ≤ (2 * (a : ℝ)) ^ 6 by exact_mod_cast hN1]
+  have hloss : 2 * (a : ℝ) * b * Real.sqrt N ≤ f 1 :=
+    (mul_le_mul_of_nonneg_left hsq (by positivity)).trans
+      (by linarith [show (b : ℝ) * (2 * (a : ℝ)) ^ 4 = 2 * a * b * (2 * a) ^ 3 by ring])
+  simpa only [mul_one] using recurse_half_step (by cast_linarith) hcomp le_rfl hloss
+
+private lemma recurse_mul_step {f : ℕ → ℝ} {a b k m t : ℕ} (ha : 1 ≤ a) (hk : 1 ≤ k)
+    (hf1 : 2 * (a : ℝ) * b ≤ f 1) (hkm : k * (2 * a) ^ (2 * t) ≤ m)
+    (hcomp : Real.sqrt k * f m / (a : ℝ) - (b : ℝ) * k ≤ f (k * m))
+    (hfm : Real.sqrt m * f 1 / (2 * a) ^ t ≤ f m) :
+    Real.sqrt ((k * m : ℕ) : ℝ) * f 1 / (2 * a) ^ (t + 1) ≤ f (k * m) := by
+  have hsk : Real.sqrt k * (2 * a) ^ t ≤ Real.sqrt m := by
+    real_log [show (k : ℝ) * (2 * (a : ℝ)) ^ (2 * t) ≤ m by exact_mod_cast hkm]
+  have h1 := recurse_half_step (by cast_linarith) hcomp hfm <|
+    (le_div_iff₀ (by positivity)).mpr <| by
+      rw [mul_assoc (2 * (a : ℝ) * b), mul_comm (Real.sqrt m)]
+      exact mul_le_mul hf1 hsk (by positivity) (le_trans (by positivity) hf1)
+  refine h1.trans_eq' ?_
+  rw [Nat.cast_mul, Real.sqrt_mul (Nat.cast_nonneg _), pow_succ, ← mul_div_assoc, div_div,
+    mul_assoc]
 
 /-- If `2 ^ 2 ^ t ≤ n`, then `x ^ t ≤ (log₂ n) ^ (2 log₂ x)` for every `x ≥ 1`. -/
 private lemma pow_le_logb_rpow {x : ℝ} (hx : 1 ≤ x) {t n : ℕ} (h : 2 ^ 2 ^ t ≤ n) :
@@ -109,7 +127,7 @@ private lemma pow_le_logb_rpow {x : ℝ} (hx : 1 ≤ x) {t n : ℕ} (h : 2 ^ 2 ^
   have hn : (0 : ℝ) < n := by exact_mod_cast (Nat.two_pow_pos _).trans_le h
   have h2t : (2 : ℝ) ^ t ≤ Real.logb 2 n := by
     real_log [Real.logb, show (2 : ℝ) ^ (2 ^ t : ℕ) ≤ n by exact_mod_cast h]
-  have hL : 1 ≤ Real.logb 2 n := (one_le_pow₀ (by norm_num)).trans h2t
+  have hL : 1 ≤ Real.logb 2 n := (one_le_pow₀ one_le_two).trans h2t
   have htL : (t : ℝ) * Real.log 2 ≤ Real.log (Real.logb 2 n) := by real_log [h2t]
   have htx : (t : ℝ) * Real.log x ≤ Real.logb 2 x * Real.log (Real.logb 2 n) := by
     rw [Real.logb, div_mul_eq_mul_div, le_div_iff₀ (Real.log_pos one_lt_two)]
@@ -129,145 +147,66 @@ theorem recurse_nat {f : ℕ → ℝ} {n a b c : ℕ} {d : ℝ}
     Real.sqrt n * f 1 /
         (16 * (c : ℝ) * (b : ℝ) * (a : ℝ) ^ 4 +
           5 * (a : ℝ) * (Real.logb 2 n) ^ (2 * Real.logb 2 (2 * (a : ℝ)))) - d ≤ f n := by
-  have ha1 : (1 : ℝ) ≤ a := by exact_mod_cast ha
-  have hb1 : (1 : ℝ) ≤ b := by exact_mod_cast hb
-  have hc1 : (1 : ℝ) ≤ c := by exact_mod_cast hc
-  have ha_pos : (0 : ℝ) < a := by cast_linarith
-  have hpow_nonneg : 0 ≤ (Real.logb 2 (n : ℝ)) ^ (2 * Real.logb 2 (2 * (a : ℝ))) :=
-    Real.rpow_nonneg (Real.logb_nonneg (by norm_num) (by exact_mod_cast hn)) _
   set D : ℝ := 16 * (c : ℝ) * (b : ℝ) * (a : ℝ) ^ 4 +
     5 * (a : ℝ) * (Real.logb 2 (n : ℝ)) ^ (2 * Real.logb 2 (2 * (a : ℝ)))
   have hD_ge_16 : 16 * (c : ℝ) * (b : ℝ) * (a : ℝ) ^ 4 ≤ D :=
-    le_add_of_nonneg_right (mul_nonneg (by positivity) hpow_nonneg)
+    le_add_of_nonneg_right <| mul_nonneg (by positivity) <|
+      Real.rpow_nonneg (Real.logb_nonneg one_lt_two (by exact_mod_cast hn)) _
   have hD_pos : 0 < D := lt_of_lt_of_le (by positivity) hD_ge_16
-  -- Case 1: `f 1 < b * (2 * a)^4`; the base bound already suffices.
   by_cases hsmall : f 1 < (b : ℝ) * (2 * (a : ℝ)) ^ 4
   · have hfn : Real.sqrt n / (c : ℝ) - d ≤ f n := by
-      simpa using hbase n 1 hn le_rfl le_rfl hn
-    have : Real.sqrt n * f 1 / D ≤ Real.sqrt n / (c : ℝ) :=
-      calc
-        Real.sqrt n * f 1 / D ≤ Real.sqrt n * ((b : ℝ) * (2 * (a : ℝ)) ^ 4) / D := by gcongr
-        _ ≤ Real.sqrt n * ((b : ℝ) * (2 * (a : ℝ)) ^ 4) /
-              (16 * (c : ℝ) * (b : ℝ) * (a : ℝ) ^ 4) := by gcongr
-        _ = Real.sqrt n / (c : ℝ) := by field_simp; ring
-    linarith
-  -- Case 2: `f 1 ≥ b * (2 * a)^4`.
+      simpa only [mul_one] using hbase n 1 hn le_rfl le_rfl hn
+    have hcf : (c : ℝ) * f 1 ≤ D := by
+      cast_nlinarith [show (b : ℝ) * (2 * (a : ℝ)) ^ 4 = 16 * b * a ^ 4 by ring]
+    linarith [(div_le_div_iff₀ hD_pos (by positivity)).mpr
+      (by nlinarith [Real.sqrt_nonneg (n : ℝ)] : Real.sqrt n * f 1 * c ≤ Real.sqrt n * D)]
   push Not at hsmall
-  have hf1 : 0 ≤ f 1 := le_trans (by positivity) hsmall
+  have hf1_pos : 0 < f 1 := lt_of_lt_of_le (by positivity) hsmall
   have h2ab : 2 * (a : ℝ) * (b : ℝ) ≤ f 1 := by
-    have : 2 * (a : ℝ) ≤ (2 * (a : ℝ)) ^ 4 := le_self_pow₀ (by linarith) (by norm_num)
-    nlinarith
-  -- It suffices to bound `f n` below by `√n f 1 / E` for some `0 < E ≤ D`.
-  have hfin : ∀ E : ℝ, 0 < E → E ≤ D → Real.sqrt n * f 1 / E ≤ f n →
-      Real.sqrt n * f 1 / D - d ≤ f n := fun E hE hED h => by
-    have : Real.sqrt n * f 1 / D ≤ Real.sqrt n * f 1 / E := by gcongr
-    linarith
-  -- Small arguments `N ≤ c_1 = (2a)^6`: one step from `m = 1` gives `√N f 1 / (2a) ≤ f N`.
-  have hsmallN : ∀ N : ℕ, 1 ≤ N → N ≤ n → N ≤ recurseSeq a 1 →
-      Real.sqrt N * f 1 / (2 * a) ≤ f N := by
-    intro N hN hNn hN1
-    rw [recurseSeq_one] at hN1
-    have hsq : Real.sqrt N ≤ (2 * (a : ℝ)) ^ 3 := by
-      rw [Real.sqrt_le_left (by positivity), ← pow_mul]
-      exact_mod_cast hN1
-    simpa only [mul_one] using recurse_half_step ha_pos (hcomp N 1 hN hNn le_rfl hn) le_rfl
-      (calc
-        2 * (a : ℝ) * b * Real.sqrt N ≤ 2 * a * b * (2 * a) ^ 3 := by gcongr
-        _ = b * (2 * a) ^ 4 := by ring
-        _ ≤ f 1 := hsmall)
-  -- Amplification step: from `√m f 1 / (2a)^t ≤ f m` and `k (2a)^{2t} ≤ m`, get the bound with
-  -- `t + 1` at `k m`.
-  have hstep : ∀ t k m : ℕ, 1 ≤ k → k ≤ n → 1 ≤ m → m ≤ n → k * (2 * a) ^ (2 * t) ≤ m →
-      Real.sqrt m * f 1 / (2 * a) ^ t ≤ f m →
-      Real.sqrt ((k * m : ℕ) : ℝ) * f 1 / (2 * a) ^ (t + 1) ≤ f (k * m) := by
-    intro t k m hk hkn hm hmn hkm hfm
-    have hsk : Real.sqrt k * (2 * a) ^ t ≤ Real.sqrt m := by
-      rw [Real.le_sqrt (by positivity) (by positivity), mul_pow, Real.sq_sqrt (Nat.cast_nonneg _),
-        ← pow_mul, mul_comm t]
-      exact_mod_cast hkm
-    have := recurse_half_step ha_pos (hcomp k m hk hkn hm hmn) hfm (by
-      rw [le_div_iff₀ (by positivity)]
-      calc
-        2 * (a : ℝ) * b * Real.sqrt k * (2 * a) ^ t = (2 * a * b) * (Real.sqrt k * (2 * a) ^ t) :=
-          by ring
-        _ ≤ f 1 * Real.sqrt m := by gcongr
-        _ = Real.sqrt m * f 1 := by ring)
-    calc
-      Real.sqrt ((k * m : ℕ) : ℝ) * f 1 / (2 * a) ^ (t + 1) =
-          Real.sqrt k * (Real.sqrt m * f 1 / (2 * a) ^ t) / (2 * a) := by
-        rw [Nat.cast_mul, Real.sqrt_mul (Nat.cast_nonneg _), pow_succ]
-        field_simp
-      _ ≤ f (k * m) := this
-  -- Subcase 2a: `n < c_1`.
+    cast_nlinarith [le_self_pow₀ (by cast_linarith : (1 : ℝ) ≤ 2 * (a : ℝ)) (show 4 ≠ 0 by decide)]
+  have hfin (E : ℝ) (hE : 0 < E) (hED : E ≤ D) (h : Real.sqrt n * f 1 / E ≤ f n) :
+      Real.sqrt n * f 1 / D - d ≤ f n := by
+    linarith [div_le_div_of_nonneg_left (by positivity : 0 ≤ Real.sqrt n * f 1) hE hED]
   by_cases hn_small : n < recurseSeq a 1
-  · refine hfin (2 * a) (by positivity) ?_ (hsmallN n hn le_rfl hn_small.le)
-    calc
-      2 * (a : ℝ) ≤ 16 * 1 * 1 * a := by linarith
-      _ ≤ 16 * (c : ℝ) * (b : ℝ) * (a : ℝ) ^ 4 := by
-        gcongr
-        exact le_self_pow₀ ha1 (by norm_num)
-      _ ≤ D := hD_ge_16
-  -- Subcase 2b: `c_1 ≤ n`. By induction, `√c_t f 1 / (2a)^t ≤ f c_t` whenever `1 ≤ t`, `c_t ≤ n`.
+  · refine hfin (2 * a) (by positivity) (hD_ge_16.trans' ?_)
+      (recurse_base_step ha hn hn_small.le hsmall (hcomp n 1 hn le_rfl le_rfl hn))
+    nlinarith [le_self_pow₀ (by cast_linarith : (1 : ℝ) ≤ a) (show 4 ≠ 0 by decide),
+      (by cast_nlinarith : (1 : ℝ) ≤ (c : ℝ) * (b : ℝ))]
   push Not at hn_small
   have hind : ∀ t : ℕ, 1 ≤ t → recurseSeq a t ≤ n →
-      Real.sqrt (recurseSeq a t) * f 1 / (2 * (a : ℝ)) ^ t ≤ f (recurseSeq a t) := by
-    intro t ht
-    induction t, ht using Nat.le_induction with
-    | base =>
-      intro hle
-      simpa only [pow_one] using hsmallN _ (recurseSeq_pos ha 1) hle le_rfl
-    | succ t _ ih =>
-      intro hle
-      have hm := recurseSeq_pos ha t
-      have hmn : recurseSeq a t ≤ n := (recurseSeq_lt_succ ha t).le.trans hle
-      rw [recurseSeq_step] at hle ⊢
-      exact hstep t _ _ (Nat.one_le_pow _ _ (by omega))
-        ((Nat.le_mul_of_pos_right _ hm).trans hle) hm hmn (recurseSeq_factor a t).le (ih hmn)
-  -- Choose `t ≥ 1` with `c_t ≤ n < c_{t+1}`.
-  obtain ⟨t, ht1, hm, hnm⟩ :
-      ∃ t, 1 ≤ t ∧ recurseSeq a t ≤ n ∧ n < recurseSeq a (t + 1) := by
-    have hex : ∃ s, n < recurseSeq a s :=
-      ⟨n + 1, (Nat.lt_succ_self n).trans_le ((recurseSeq_strictMono ha).id_le _)⟩
-    have h2 : 2 ≤ Nat.find hex := by
-      by_contra h
-      have := (recurseSeq_strictMono ha).monotone (show Nat.find hex ≤ 1 by omega)
-      have := Nat.find_spec hex
-      omega
-    refine ⟨Nat.find hex - 1, by omega, not_lt.1 (Nat.find_min hex (by omega)), ?_⟩
-    rw [Nat.sub_add_cancel (by omega)]
-    exact Nat.find_spec hex
-  -- One more step with `k = ⌊n / c_t⌋`: then `n ≤ 4 k c_t` and `k < k_t`, so `k (2a)^{2t} ≤ c_t`.
+      Real.sqrt (recurseSeq a t) * f 1 / (2 * (a : ℝ)) ^ t ≤ f (recurseSeq a t) := fun t ht =>
+    Nat.le_induction
+      (fun hle => by
+        simpa only [pow_one] using recurse_base_step ha (recurseSeq_pos ha 1) le_rfl hsmall
+          (hcomp _ 1 (recurseSeq_pos ha 1) hle le_rfl hn))
+      (fun t _ ih hle => by
+        have hm := recurseSeq_pos ha t
+        have hmn : recurseSeq a t ≤ n := (recurseSeq_lt_succ ha t).le.trans hle
+        rw [recurseSeq_step] at hle ⊢
+        exact recurse_mul_step ha (Nat.one_le_pow _ _ (by omega)) h2ab (recurseSeq_factor a t).le
+          (hcomp _ _ (Nat.one_le_pow _ _ (by omega)) ((Nat.le_mul_of_pos_right _ hm).trans hle)
+            hm hmn) (ih hmn)) t ht
+  obtain ⟨t, ht1, hm, hnm⟩ := exists_recurseSeq_bracket ha hn_small
   have hm1 := recurseSeq_pos ha t
   set k := n / recurseSeq a t
   have hk1 : 1 ≤ k := Nat.div_pos hm hm1
   have hkm : k * recurseSeq a t ≤ n := Nat.div_mul_le_self _ _
-  have hn4 : n ≤ 4 * (k * recurseSeq a t) := by
-    have h1 : n < recurseSeq a t * k + recurseSeq a t := Nat.lt_mul_div_succ n hm1
-    have h2 := Nat.le_mul_of_pos_left (recurseSeq a t) hk1
-    linarith
-  rw [recurseSeq_step] at hnm
-  have hkK := Nat.lt_of_mul_lt_mul_right (hkm.trans_lt hnm)
-  have hfkm := hstep t k _ hk1 (Nat.div_le_self _ _) hm1 hm
-    ((Nat.mul_le_mul_right _ hkK.le).trans (recurseSeq_factor a t).le) (hind t ht1 hm)
-  have hsqrt : Real.sqrt n / 2 ≤ Real.sqrt ((k * recurseSeq a t : ℕ) : ℝ) := by
-    rw [Real.le_sqrt (by positivity) (by positivity), div_pow, Real.sq_sqrt (Nat.cast_nonneg _)]
-    cast_linarith
-  -- Finally `(2a)^t ≤ (log₂ n)^{2 log₂ (2a)}` since `2^{2^t} ≤ c_t ≤ n`.
-  have hpow_le := pow_le_logb_rpow (x := 2 * (a : ℝ)) (by linarith)
-    ((two_pow_two_pow_le_recurseSeq ha t).trans hm)
-  refine hfin (5 * a * (2 * a) ^ t) (by positivity) ?_ ?_
-  · calc
-      5 * (a : ℝ) * (2 * a) ^ t ≤ 5 * a * Real.logb 2 n ^ (2 * Real.logb 2 (2 * (a : ℝ))) := by
-        gcongr
-      _ ≤ D := le_add_of_nonneg_left (by positivity)
-  calc
-    Real.sqrt n * f 1 / (5 * a * (2 * a) ^ t) ≤ Real.sqrt n * f 1 / (4 * a * (2 * a) ^ t) := by
-      gcongr
-      norm_num
-    _ = Real.sqrt n / 2 * f 1 / (2 * a) ^ (t + 1) := by rw [pow_succ]; field_simp; ring
-    _ ≤ Real.sqrt ((k * recurseSeq a t : ℕ) : ℝ) * f 1 / (2 * a) ^ (t + 1) := by gcongr
-    _ ≤ f (k * recurseSeq a t) := hfkm
-    _ ≤ f n := hmono (Nat.mul_pos hk1 hm1) hkm
+  have hlt : n < recurseSeq a t * (k + 1) := Nat.lt_mul_div_succ n hm1
+  rw [Nat.mul_add_one, Nat.mul_comm (recurseSeq a t)] at hlt
+  have h4 : (n : ℝ) ≤ (2 : ℝ) ^ 2 * ((k * recurseSeq a t : ℕ) : ℝ) := by
+    exact_mod_cast (by linarith [Nat.le_mul_of_pos_left (recurseSeq a t) hk1] :
+      n ≤ 2 ^ 2 * (k * recurseSeq a t))
+  have hfkm := recurse_mul_step ha hk1 h2ab
+    ((Nat.mul_le_mul_right _ (Nat.lt_of_mul_lt_mul_right
+      (hkm.trans_lt (recurseSeq_step a t ▸ hnm))).le).trans (recurseSeq_factor a t).le)
+    (hcomp k _ hk1 (Nat.div_le_self _ _) hm1 hm) (hind t ht1 hm)
+  refine hfin (5 * a * (2 * a) ^ t) (by positivity)
+    ((mul_le_mul_of_nonneg_left (pow_le_logb_rpow (x := 2 * (a : ℝ)) (by cast_linarith)
+      ((two_pow_two_pow_le_recurseSeq ha t).trans hm)) (by positivity)).trans
+      (le_add_of_nonneg_left (by positivity))) ?_
+  exact ((by real_log [h4, show (2 : ℝ) ^ 2 ≤ 5 by norm_num] :
+    Real.sqrt n * f 1 / (5 * a * (2 * a) ^ t) ≤ _).trans hfkm).trans
+    (hmono (Nat.mul_pos hk1 hm1) hkm)
 
 /-- Abstract domain form on a multiplicative operator family
 `α : ℕ → A → A` (`α n (α m G) = α (n * m) G`, `α 1 F = F`) with a monotone measure `M : A → ℝ`. -/
@@ -287,14 +226,9 @@ theorem recurse_lemma {A : Type*} (α : ℕ → A → A) (M : A → ℝ) (F : A)
         (16 * (c : ℝ) * (b : ℝ) * (a : ℝ) ^ 4 +
           5 * (a : ℝ) * (Real.logb 2 n) ^ (2 * Real.logb 2 (2 * (a : ℝ)))) - d ≤
       M (α n F) := by
-  have h := recurse_nat (f := fun k => M (α k F)) hn ha hb hc hd
-    (fun i j hi hij => hM_mono hi hij F)
-    (fun k m hk hkn hm hmn => by
-      rw [← hα_mul k m hk hm F]
-      exact hbase k hk hkn (α m F) ⟨m, hm, hmn, rfl⟩)
-    (fun k m hk hkn hm hmn => by
-      rw [← hα_mul k m hk hm F]
-      exact hcomp k hk hkn (α m F) ⟨m, hm, hmn, rfl⟩)
-  rwa [hα_one] at h
+  simpa only [hα_one] using recurse_nat (f := fun k => M (α k F)) hn ha hb hc hd
+    (fun _ _ hi hij => hM_mono hi hij F)
+    (fun k m hk hkn hm hmn => hα_mul k m hk hm F ▸ hbase k hk hkn (α m F) ⟨m, hm, hmn, rfl⟩)
+    (fun k m hk hkn hm hmn => hα_mul k m hk hm F ▸ hcomp k hk hkn (α m F) ⟨m, hm, hmn, rfl⟩)
 
 end Cslib

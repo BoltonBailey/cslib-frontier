@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.MCSP.FormulaMagnification
 public import CslibFrontier.Foundations.Data.Nat.Subexponential
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Formula magnification with subexponential parameters
@@ -97,27 +98,26 @@ theorem eventually_exists_formula_separating_approxMCSP_of_mem_FormulaPolyOn
       (∀ T : BitString (2 ^ n), List.ofFn T ∈ ApproxMCSP.noSet s₂ k →
         F.eval interpretation T = false) := by
   obtain ⟨c, hc⟩ := mem_FormulaPolyOn_iff_exists_mem_FormulaSIZEOn.mp hmem
-  have hquery := subexponentiallyBounded_approxMCSPQueryEncLength hs₂_subexp hk_subexp
-  have hsubexp : SubexponentiallyBounded
-      (fun n => 2 * (c * (approxMCSPQueryEncLength n (s₂ n) (k n) + 1) ^ c)) :=
-    (SubexponentiallyBounded.const 2).mul
-      ((SubexponentiallyBounded.const c).mul ((hquery.add (.const 1)).pow c))
-  have hmono : Monotone (fun m => c * (m + 1) ^ c) := fun _ _ hm =>
-    Nat.mul_le_mul_left c (Nat.pow_le_pow_left (Nat.add_le_add_right hm 1) c)
+  have hsubexp := (SubexponentiallyBounded.const 2).mul
+    ((SubexponentiallyBounded.const c).mul
+      (((subexponentiallyBounded_approxMCSPQueryEncLength hs₂_subexp hk_subexp).add
+        (.const 1)).pow c))
   filter_upwards [hsubexp.eventually_le_two_pow_div d hd] with n hn
   obtain ⟨F, hF, hyes, hno⟩ :=
-    exists_formula_separating_approxMCSP_of_mem_FormulaSIZEOn (k := k) hs hmono hc n
-  refine ⟨F, hF.trans ?_, hyes, hno⟩
-  calc
-    (2 ^ n + 1) * (c * (approxMCSPQueryEncLength n (s₂ n) (k n) + 1) ^ c)
-        ≤ (2 * 2 ^ n) * (c * (approxMCSPQueryEncLength n (s₂ n) (k n) + 1) ^ c) := by
-          apply Nat.mul_le_mul_right
-          have := Nat.one_le_two_pow (n := n)
-          omega
-    _ = 2 ^ n * (2 * (c * (approxMCSPQueryEncLength n (s₂ n) (k n) + 1) ^ c)) := by
-        ac_rfl
-    _ ≤ 2 ^ n * 2 ^ (n / d) := Nat.mul_le_mul_left _ hn
-    _ = 2 ^ (n + n / d) := (pow_add 2 n (n / d)).symm
+    exists_formula_separating_approxMCSP_of_mem_FormulaSIZEOn (k := k) hs
+      (fun _ _ hm => by gcongr) hc n
+  exact ⟨F, by
+    rw [pow_add]
+    nlinarith [Nat.one_le_two_pow (n := n), Nat.mul_le_mul_left (2 ^ n) hn], hyes, hno⟩
+
+private theorem not_of_eventually_exists_le {α : Type*} [LinearOrder α] {B : ℕ → α}
+    {P : ∀ n, Formula signature (2 ^ n) → Prop} {size : ∀ n, Formula signature (2 ^ n) → α}
+    (hev : ∀ᶠ n in atTop, ∃ F, size n F ≤ B n ∧ P n F)
+    (hhard : ∀ N, ∃ n ≥ N, ∀ F, P n F → B n < size n F) : False := by
+  obtain ⟨N, hN⟩ := eventually_atTop.mp hev
+  obtain ⟨n, hn, hhardn⟩ := hhard N
+  obtain ⟨F, hF, hP⟩ := hN n hn
+  exact (hhardn F hP).not_ge hF
 
 /-- **Oliveira–Santhanam Theorem 17(iii), for `SuccinctMCSP`**
 [OliveiraSanthanam2018, Section 3.1, Theorem 17(iii), p. 15].
@@ -134,14 +134,11 @@ theorem not_succinctMCSP_mem_FormulaPolyOn_of_approxMCSP_subexp_hard
       (∀ T : BitString (2 ^ n), List.ofFn T ∈ ApproxMCSP.noSet s₂ k →
         F.eval interpretation T = false) →
       2 ^ (n + n / d) < F.leafSize) :
-    SuccinctMCSP ∉ FormulaPolyOn SuccinctMCSP.enc := by
-  intro hmem
-  obtain ⟨N, hN⟩ := eventually_atTop.mp
+    SuccinctMCSP ∉ FormulaPolyOn SuccinctMCSP.enc := fun hmem =>
+  not_of_eventually_exists_le
     (eventually_exists_formula_separating_approxMCSP_of_mem_FormulaPolyOn
       hs hs₂_subexp hk_subexp hmem d hd)
-  obtain ⟨n, hn, hhardn⟩ := hhard N
-  obtain ⟨F, hF, hyes, hno⟩ := hN n hn
-  exact (hhardn F hyes hno).not_ge hF
+    fun N => let ⟨n, hn, h⟩ := hhard N; ⟨n, hn, fun F ⟨h1, h2⟩ => h F h1 h2⟩
 
 /-- **Oliveira–Santhanam Theorem 17(iii): `NP ⊄ Formula[poly]`**
 [OliveiraSanthanam2018, Section 3.1, Theorem 17(iii), p. 15].
@@ -178,25 +175,14 @@ theorem eventually_exists_formula_separating_approxMCSP_rpow_of_mem_FormulaPolyO
         F.eval interpretation T = false) := by
   obtain ⟨d, hd⟩ := exists_nat_one_div_lt hε
   filter_upwards [eventually_exists_formula_separating_approxMCSP_of_mem_FormulaPolyOn
-    hs hs₂_subexp hk_subexp hmem (d + 1) (Nat.succ_pos d)] with n hn
-  obtain ⟨F, hF, hyes, hno⟩ := hn
-  have hdiv : ((n / (d + 1) : ℕ) : ℝ) ≤ (n : ℝ) * ε := by
-    refine Nat.cast_div_le.trans ?_
-    simpa only [div_eq_mul_inv, one_mul, Nat.cast_add, Nat.cast_one] using
-      mul_le_mul_of_nonneg_left hd.le (Nat.cast_nonneg n)
-  refine ⟨F, (show (F.leafSize : ℝ) ≤ (2 ^ (n + n / (d + 1)) : ℕ) by
-    exact_mod_cast hF).trans ?_, hyes, hno⟩
-  calc
-    ((2 ^ (n + n / (d + 1)) : ℕ) : ℝ)
-        = (2 : ℝ) ^ ((n + n / (d + 1) : ℕ) : ℝ) := by
-          simp only [Real.rpow_natCast, Nat.cast_pow, Nat.cast_ofNat]
-    _ ≤ (2 : ℝ) ^ ((n : ℝ) * (1 + ε)) := by
-        apply Real.rpow_le_rpow_of_exponent_le (by norm_num)
-        push_cast
-        nlinarith
-    _ = ((2 ^ n : ℕ) : ℝ) ^ (1 + ε) := by
-        rw [Real.rpow_natCast_mul (by norm_num : (0 : ℝ) ≤ 2)]
-        norm_cast
+    hs hs₂_subexp hk_subexp hmem (d + 1) (Nat.succ_pos d)] with n ⟨F, hF, hyes, hno⟩
+  have hdiv : ((n / (d + 1) : ℕ) : ℝ) ≤ (n : ℝ) * ε :=
+    Nat.cast_div_le.trans <| by
+      simpa only [div_eq_mul_inv, one_mul, Nat.cast_add, Nat.cast_one] using
+        mul_le_mul_of_nonneg_left hd.le (Nat.cast_nonneg n)
+  refine ⟨F, (Nat.cast_le.mpr hF).trans ?_, hyes, hno⟩
+  push_cast
+  real_log [hdiv]
 
 /-- **Oliveira–Santhanam Theorem 17(iii), with a real excess exponent**
 [OliveiraSanthanam2018, Section 3.1, Theorem 17(iii), p. 15].
@@ -213,14 +199,11 @@ theorem not_succinctMCSP_mem_FormulaPolyOn_of_approxMCSP_rpow_hard
       (∀ T : BitString (2 ^ n), List.ofFn T ∈ ApproxMCSP.noSet s₂ k →
         F.eval interpretation T = false) →
       ((2 ^ n : ℕ) : ℝ) ^ (1 + ε) < (F.leafSize : ℝ)) :
-    SuccinctMCSP ∉ FormulaPolyOn SuccinctMCSP.enc := by
-  intro hmem
-  obtain ⟨N, hN⟩ := eventually_atTop.mp
+    SuccinctMCSP ∉ FormulaPolyOn SuccinctMCSP.enc := fun hmem =>
+  not_of_eventually_exists_le
     (eventually_exists_formula_separating_approxMCSP_rpow_of_mem_FormulaPolyOn
       hs hs₂_subexp hk_subexp hmem hε)
-  obtain ⟨n, hn, hhardn⟩ := hhard N
-  obtain ⟨F, hF, hyes, hno⟩ := hN n hn
-  exact (hhardn F hyes hno).not_ge hF
+    fun N => let ⟨n, hn, h⟩ := hhard N; ⟨n, hn, fun F ⟨h1, h2⟩ => h F h1 h2⟩
 
 /-- **Oliveira–Santhanam Theorem 17(iii): `N ^ (1 + ε)` hardness implies
 `NP ⊄ Formula[poly]`**, with real `ε > 0`

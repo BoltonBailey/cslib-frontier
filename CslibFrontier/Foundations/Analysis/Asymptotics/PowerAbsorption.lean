@@ -32,12 +32,11 @@ namespace Cslib
 for every large natural number `n`. -/
 theorem eventually_mul_rpow_le_rpow {a b : ℝ} (hab : a < b) (c : ℝ) :
     ∀ᶠ n : ℕ in atTop, c * (n : ℝ) ^ a ≤ (n : ℝ) ^ b := by
-  have ht := (tendsto_rpow_atTop (sub_pos.mpr hab)).comp tendsto_natCast_atTop_atTop
-  filter_upwards [ht.eventually_ge_atTop c, eventually_ge_atTop 1] with n hn h1
-  have hn0 : (0 : ℝ) < n := by exact_mod_cast (by omega : 0 < n)
-  calc c * (n : ℝ) ^ a
-      ≤ (n : ℝ) ^ (b - a) * (n : ℝ) ^ a :=
-        mul_le_mul_of_nonneg_right hn (Real.rpow_nonneg hn0.le a)
-    _ = (n : ℝ) ^ b := by rw [← Real.rpow_add hn0, sub_add_cancel]
+  filter_upwards [((tendsto_rpow_atTop (sub_pos.mpr hab)).comp
+      tendsto_natCast_atTop_atTop).eventually_ge_atTop c, eventually_gt_atTop 0] with n hn h0
+  have hn0 : (0 : ℝ) < n := Nat.cast_pos.mpr h0
+  dsimp only [Function.comp_apply] at hn
+  exact (mul_le_mul_of_nonneg_right hn (Real.rpow_nonneg hn0.le a)).trans_eq
+    (by rw [← Real.rpow_add hn0, sub_add_cancel])
 
 end Cslib
