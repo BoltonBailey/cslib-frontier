@@ -22,6 +22,7 @@ import CslibFrontier.Foundations.Data.Code.ReedSolomonLayout.Concatenated
 import CslibFrontier.Foundations.Data.Code.ShortenedReedSolomon
 import CslibFrontier.Foundations.Data.Code.Singleton
 import CslibFrontier.Foundations.Data.Code.SystematicCyclic
+import CslibFrontier.Foundations.Data.Code.SystematicReedSolomon
 import CslibFrontier.Foundations.Data.Code.Trellis.Scoring
 import CslibFrontier.Foundations.Data.Code.WeightedChecks
 import CslibFrontier.Foundations.Data.Code.Wozencraft
@@ -92,41 +93,45 @@ example : encodeTransmission 6 (![6, 1, 3] : Fin 3 → ZMod 7) ![1, 2] =
   rw [ofFn_encodeTransmission _ _ (by decide)]
   decide +kernel
 
-open Cslib.Code.SystematicCyclic Cslib.Code.BerlekampMasseyBCHForney in
+open Cslib.Code.BerlekampMasseyBCHForney in
 /-- Three parity symbols protect two data symbols and a leading zero.
 The first data symbol is corrupted. The decoder uses only the first two roots. -/
 example :
     bmForneyDecode (fun i : Fin 6 => (3 : ZMod 7) ^ i.rev.val) 1 1 ![0, 4, 2, 5, 5, 1] ∘
       (fun i : Fin 2 => (⟨1 + i.val, by omega⟩ : Fin 6)) = ![1, 2] := by
-  let g : (ZMod 7)[X] := (X - C 3) * (X - C 2) * (X - C 6)
-  have mon : g.Monic := ((monic_X_sub_C _).mul (monic_X_sub_C _)).mul (monic_X_sub_C _)
-  have deg : g.degree = ↑(3 : ℕ) := by
-    unfold g
-    rw [degree_mul, degree_mul, degree_X_sub_C, degree_X_sub_C, degree_X_sub_C]
-    norm_num
-  have roots : ∀ j < 3, eval ((3 : ZMod 7) ^ (1 + j)) g = 0 := by
-    intro j hj
-    simp only [g, eval_mul, eval_sub, eval_X, eval_C]
-    interval_cases j <;> decide
   have ord : orderOf (3 : ZMod 7) = 6 :=
     (orderOf_eq_iff (by decide)).mpr ⟨by decide, by decide⟩
-  refine bmForneyDecode_message mon deg roots (by decide : 2 * 1 ≤ 3)
-    ![1, 2] (by decide) ord.ge ?_
-  have taps : (fun i : Fin 3 => g.coeff i) = ![6, 1, 3] := by
-    funext i
-    fin_cases i <;>
-      simp only [g, mul_sub, coeff_sub, coeff_X, coeff_C, coeff_mul_X, coeff_mul_X_zero,
-        coeff_mul_C] <;> decide
-  rw [taps]
-  have enc : encodeTransmission 6 (![6, 1, 3] : Fin 3 → ZMod 7) ![1, 2] =
+  refine SystematicReedSolomon.bmForneyDecode_message ord.ge ![1, 2]
+    (by decide : 2 * 1 ≤ 3) (by decide) ?_
+  have enc : SystematicReedSolomon.encode 6 (3 : ZMod 7) 3 ![1, 2] =
       ![0, 1, 2, 5, 5, 1] := by
-    rw [← taps, encodeTransmission_eq_iff ord mon deg roots _ (by decide)]
+    rw [SystematicReedSolomon.encode_eq_iff (Or.inr ord) _ (by decide)]
     refine ⟨?_, by decide, by decide⟩
     apply (mem_reedSolomon_iff_syndromes_of_pow_eq_one (r := 3)
       (by decide +kernel) (by decide +kernel) _).mpr
     decide +kernel
   rw [enc]
   decide +kernel
+
+-- The empty word imposes no order condition, even for the element of order one.
+example : SystematicReedSolomon.encode 0 (1 : ZMod 7) 0 ![] = ![] := by
+  rw [SystematicReedSolomon.encode_eq_iff (Or.inl rfl) _ le_rfl]
+  refine ⟨?_, fun i => Fin.elim0 i, fun i => Fin.elim0 i⟩
+  rw [Subsingleton.elim (![] : Fin 0 → ZMod 7) 0]
+  exact Submodule.zero_mem _
+
+-- Seven positions exceed the period six. One erasure leaves an allowance of one
+-- error for the first candidate when the second matches all remaining positions.
+example (a b : Fin 1 → ZMod 7) (w : Fin 7 → ZMod 7)
+    (ha : (disagreementsOutside {5} w (SystematicReedSolomon.encode 7 3 2 a)).card ≤ 1)
+    (hb : (disagreementsOutside {5} w (SystematicReedSolomon.encode 7 3 2 b)).card = 0) :
+    a = b := by
+  have ord : orderOf (3 : ZMod 7) = 6 :=
+    (orderOf_eq_iff (by decide)).mpr ⟨by decide, by decide⟩
+  apply SystematicReedSolomon.eq_of_errors_and_erasures (α := 3) (r := 2)
+    (by rw [ord]; decide) (by decide) (w := w) (E := {5})
+  rw [Finset.card_singleton, hb, Nat.add_zero]
+  exact Nat.add_le_add_left ha 1
 
 /-! ### Minimum distance -/
 

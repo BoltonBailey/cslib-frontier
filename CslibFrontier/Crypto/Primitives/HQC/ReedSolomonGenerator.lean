@@ -14,11 +14,10 @@ public import CslibFrontier.Foundations.Data.Code.Basic
 public import CslibFrontier.Foundations.Data.Code.BerlekampMasseyCyclicBCHAndForneyDecoding.ForneyDecoding
 public import Mathlib.Algebra.Polynomial.CoeffList
 public import Mathlib.LinearAlgebra.Lagrange
-import Mathlib.Data.List.GetD
 import CslibFrontier.Foundations.Data.Polynomial.LagrangeEval
 import CslibFrontier.Foundations.FieldTheory.Finite.BinaryPolynomialRoots
-import CslibFrontier.Foundations.FieldTheory.Finite.CodeArithmetic
 import CslibFrontier.Foundations.Data.Code.ShortenedReedSolomon
+import CslibFrontier.Foundations.Data.Code.SystematicReedSolomon
 
 /-!
 # The three HQC Reed–Solomon generators
@@ -153,16 +152,13 @@ private theorem taps :
     List.getD_eq_getElem _ _ (by simp; omega), List.getElem_append_left (by simpa using hi),
     List.getElem_map]
 
-private theorem roots (j : ℕ) (hj : j < 2 * p.capacity) :
-    eval (hqcAlpha ^ (1 + j)) (nodal (range (2 * p.capacity)) (fun j => hqcAlpha ^ (1 + j))) = 0 :=
-  eval_nodal_at_node (v := fun j => hqcAlpha ^ (1 + j)) (mem_range.mpr hj)
-
 /-- Exact minimum distance of the shortened register code, including the parity positions. -/
 theorem minDist_range :
     minDist (Set.range p.encode) = ((2 * p.capacity + 1 : ℕ) : ℕ∞) := by
   unfold encode
   rw [p.taps]
-  exact minDist_range_encode nodal_monic (by rw [degree_nodal, card_range]) p.roots
+  exact minDist_range_encode nodal_monic (SystematicReedSolomon.degree_generator hqcAlpha _)
+    (b := 1) (fun _ => SystematicReedSolomon.eval_generator hqcAlpha)
     (by cases p <;> decide) le_rfl (by rw [orderOf_hqcAlpha]; cases p <;> decide)
 
 /-- The library decoder recovers this register word with up to `t₁` symbol errors,
@@ -173,8 +169,10 @@ theorem bmForneyDecode_encode (m : Fin p.messageLength → BinaryField 8)
     bmForneyDecode (fun i => hqcAlpha ^ i.val) 1 p.capacity rx = p.encode m := by
   unfold encode at *
   rw [p.taps] at h ⊢
-  exact SystematicCyclic.bmForneyDecode_encode nodal_monic (by rw [degree_nodal, card_range])
-    p.roots le_rfl m le_rfl (by rw [orderOf_hqcAlpha]; cases p <;> decide) h
+  exact SystematicCyclic.bmForneyDecode_encode nodal_monic
+    (SystematicReedSolomon.degree_generator hqcAlpha _) (b := 1)
+    (fun _ => SystematicReedSolomon.eval_generator hqcAlpha) le_rfl m le_rfl
+    (by rw [orderOf_hqcAlpha]; cases p <;> decide) h
 
 end HQCReedSolomonInstance
 end Cslib.Crypto.HQC
