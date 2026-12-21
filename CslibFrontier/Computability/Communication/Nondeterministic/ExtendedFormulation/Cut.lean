@@ -7,11 +7,9 @@ Authors: Erik Demaine, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
-public import CslibFrontier.Foundations.Analysis.Convex.ExtendedFormulation.Correlation
+public import CslibFrontier.Computability.Communication.Nondeterministic.ExtendedFormulation.Correlation
 public import Mathlib.Combinatorics.SimpleGraph.Basic
 import Mathlib.Combinatorics.SimpleGraph.Maps
-import Mathlib.Tactic.NormNum
 
 /-!
 # Exponential extension-complexity lower bound for the cut polytope

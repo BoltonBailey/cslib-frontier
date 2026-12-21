@@ -7,16 +7,10 @@ Authors: Samuel Schlesinger, Erik Demaine, Phillipp Schoppmann
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Init
-import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Ring
-import CslibFrontier.Foundations.Analysis.Convex.ExtendedFormulation.Cut
+import CslibFrontier.Computability.Communication.Nondeterministic.ExtendedFormulation.Cut
 import CslibFrontier.Foundations.Analysis.Convex.ExtendedFormulation.FacetExtension
-import CslibFrontier.Foundations.Analysis.Convex.ExtendedFormulation.TSP
+import CslibFrontier.Computability.Communication.Nondeterministic.ExtendedFormulation.TSP
 import CslibFrontier.Foundations.Combinatorics.Convexity.OrderedFieldTverbergAndZonotopeEhrhart
-import Mathlib.Tactic.IntervalCases
 
 /-!
 # Extended formulation and extension complexity lower-bound tests

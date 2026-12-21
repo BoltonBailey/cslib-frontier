@@ -7,23 +7,13 @@ Authors: Christian Reitwiessner, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
 public import CslibFrontier.Computability.Languages.LSystem.Basic
-public import CslibFrontier.Computability.Languages.LanguageHom
 public import CslibFrontier.Foundations.Combinatorics.Words.FineWilfThueMorseMorseHedlundAndShirshov.ThueMorse
-public import Mathlib.Data.Finset.Card
-public import Mathlib.Data.Fintype.Card
 public import Mathlib.Data.Nat.Log
 
 import CslibFrontier.Foundations.Combinatorics.Words.FineWilfThueMorseMorseHedlundAndShirshov.FibonacciPalindromesAndBalance
-import CslibFrontier.Foundations.Combinatorics.Words.FineWilfThueMorseMorseHedlundAndShirshov.MorseHedlund
 import CslibFrontier.Foundations.Data.List.FlatMapPositions
-import Mathlib.Data.Finset.Image
-import Mathlib.Data.Finset.Prod
-import Mathlib.Data.Finset.Range
-import Mathlib.Data.List.Infix
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Morphic Factor Complexity Bounds

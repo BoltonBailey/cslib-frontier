@@ -7,11 +7,9 @@ Authors: Erik Demaine, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
-public import CslibFrontier.Foundations.Analysis.Convex.ExtendedFormulation.Correlation
+public import CslibFrontier.Computability.Communication.Nondeterministic.ExtendedFormulation.Correlation
 public import Mathlib.Combinatorics.SimpleGraph.Clique
 import CslibFrontier.Tactic.FinIndex
-import Mathlib.Data.Fin.Tuple.Basic
 
 /-!
 # Exponential extension-complexity lower bound for stable set polytopes

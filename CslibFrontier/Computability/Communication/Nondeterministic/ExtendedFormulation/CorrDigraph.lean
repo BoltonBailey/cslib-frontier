@@ -7,8 +7,7 @@ Authors: Erik Demaine, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
-public import CslibFrontier.Foundations.Analysis.Convex.ExtendedFormulation.StableSet
+public import CslibFrontier.Computability.Communication.Nondeterministic.ExtendedFormulation.StableSet
 public import CslibFrontier.Foundations.Analysis.Convex.ExtendedFormulation.TourSplit
 public import CslibFrontier.Foundations.Data.List.ConsecutivePairs
 import CslibFrontier.Tactic.FinIndex

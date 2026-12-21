@@ -7,10 +7,7 @@ Authors: Erik Demaine, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
-public import CslibFrontier.Foundations.Analysis.Convex.ExtendedFormulation.CorrDigraph
-import Mathlib.Combinatorics.SimpleGraph.Maps
-import Mathlib.Data.Nat.Sqrt
+public import CslibFrontier.Computability.Communication.Nondeterministic.ExtendedFormulation.CorrDigraph
 
 /-!
 # Exponential extension-complexity lower bound for TSP polytopes

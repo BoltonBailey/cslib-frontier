@@ -379,10 +379,8 @@ import CslibFrontier.Crypto.Computational.Factoring.WeakModuli
 import CslibFrontier.Crypto.Computational.GenericGroup.DiffieHellman
 import CslibFrontier.Crypto.Computational.GenericGroup.DiscreteLog
 import CslibFrontier.Crypto.Computational.OneTimeSignature.ContainmentFree
-import CslibFrontier.Foundations.Analysis.Convex.ExtendedFormulation.Correlation
-import CslibFrontier.Foundations.Analysis.Convex.ExtendedFormulation.Cut
-import CslibFrontier.Foundations.Analysis.Convex.ExtendedFormulation.StableSet
-import CslibFrontier.Foundations.Analysis.Convex.ExtendedFormulation.TSP
+import CslibFrontier.Computability.Communication.Nondeterministic.ExtendedFormulation.Cut
+import CslibFrontier.Computability.Communication.Nondeterministic.ExtendedFormulation.TSP
 import CslibFrontier.DataStructure.BTree.Comparisons.LowerBound
 import CslibFrontier.DataStructure.Dictionary.UniformProbing
 import CslibFrontier.DataStructure.Paging.Marking
