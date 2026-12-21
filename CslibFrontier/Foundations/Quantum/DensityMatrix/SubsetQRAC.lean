@@ -11,8 +11,8 @@ public import CslibFrontier.Foundations.Quantum.DensityMatrix.Holevo
 public import Mathlib.Analysis.SpecialFunctions.BinaryEntropy
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 import CslibFrontier.Foundations.Data.Finset.Expect
+import CslibFrontier.Foundations.Probability.BinaryEntropy
 import CslibFrontier.Foundations.Quantum.POVM.Mixture
-import CslibFrontier.Probability.BinaryKL
 import CslibFrontier.Probability.Divergence
 import CslibFrontier.Probability.Entropy.Fano
 import CslibFrontier.Probability.MutualInformation.DataProcessing
@@ -462,20 +462,11 @@ theorem card_subset_le_of_qrac_avg {ι P : Type*} [Fintype ι] [Fintype P] [Deci
   exact (card_subset_le_logb_card_of_qrac_avg hE hρ M hp havg).trans (by linarith)
 
 /-- Pinsker's quadratic lower bound on the binary entropy gap in nats (`CoverThomas2006`),
-derived from `Cslib.Probability.two_mul_sq_le_binaryKL`. -/
+derived from `Cslib.Probability.two_mul_sub_half_sq_le_log_two_sub_binEntropy`. -/
 theorem two_mul_sub_half_sq_le_log_two_sub_binEntropy {p : ℝ}
     (hp0 : 0 ≤ p) (hp1 : p ≤ 1) :
-    2 * (p - 1 / 2) ^ 2 ≤ Real.log 2 - Real.binEntropy p := by
-  have h := two_mul_sq_le_binaryKL ⟨hp0, hp1⟩ (by norm_num : (0 : ℝ) < 1 / 2) (by norm_num)
-  rw [binaryKL_eq_mul_log (by norm_num) (by norm_num)] at h
-  have hterm (t : ℝ) : t * Real.log (t / (1 / 2)) = t * Real.log 2 - Real.negMulLog t := by
-    rcases eq_or_ne t 0 with rfl | ht
-    · simp
-    · rw [show t / (1 / 2 : ℝ) = t * 2 by ring, Real.log_mul ht two_ne_zero, Real.negMulLog]
-      ring
-  rw [show (1 : ℝ) - 1 / 2 = 1 / 2 by norm_num, hterm p, hterm (1 - p)] at h
-  rw [Real.binEntropy_eq_negMulLog_add_negMulLog_one_sub]
-  linarith
+    2 * (p - 1 / 2) ^ 2 ≤ Real.log 2 - Real.binEntropy p :=
+  Cslib.Probability.two_mul_sub_half_sq_le_log_two_sub_binEntropy hp0 hp1
 
 /-- **General-`p` Pinsker subset QRAC counting bound** (generalizing [Nayak1999]): any subset
 `E : Finset (ι → Bool)` with a quantum encoding `ρ : (ι → Bool) → Matrix P P ℂ` and two-outcome

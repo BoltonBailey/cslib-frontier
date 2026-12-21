@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Init
 public import Mathlib.InformationTheory.KullbackLeibler.KLFun
 import CslibFrontier.Foundations.Combinatorics.BinomialTail
-import CslibFrontier.Probability.Divergence
-import CslibFrontier.Probability.PMF.Coin
+import CslibFrontier.Foundations.Probability.BinaryEntropy
+import Mathlib.Probability.ProbabilityMassFunction.Integrals
 
 /-!
 # Binary relative entropy
@@ -291,21 +291,11 @@ private theorem hasDerivAt_binaryKL_right {q p : ℝ} (hq0 : 0 < q) (hq1 : q < 1
   field_simp [hp0.ne', h1p.ne']
   ring
 
-open scoped Cslib.Probability.PMF in
 /-- **Bernoulli Pinsker's inequality**: for `q ∈ [0, 1]` and `p ∈ (0, 1)`,
 `2 * (q - p) ^ 2 ≤ binaryKL q p`. -/
 theorem two_mul_sq_le_binaryKL {q p : ℝ} (hq : q ∈ Icc (0 : ℝ) 1) (hp0 : 0 < p) (hp1 : p < 1) :
-    2 * (q - p) ^ 2 ≤ binaryKL q p := by
-  let qCoin := PMF.coin ⟨q, hq⟩
-  let pCoin := PMF.coin ⟨p, hp0.le, hp1.le⟩
-  have hdist : dist qCoin pCoin = |q - p| := by
-    simp only [PMF.dist_eq, Fintype.sum_bool, qCoin, pCoin, PMF.coin_apply_toReal,
-      Bool.false_eq_true, ite_false, ite_true, show 1 - q - (1 - p) = -(q - p) by ring, abs_neg]
-    ring
-  simpa only [hdist, sq_abs, Fintype.sum_bool, qCoin, pCoin, PMF.coin_apply_toReal,
-    Bool.false_eq_true, ite_false, ite_true, binaryKL_eq_mul_log hp0 hp1] using
-    PMF.two_mul_dist_sq_le_sum_mul_log_div (p := qCoin) (q := pCoin) fun b _ => by
-      cases b <;> simp [_root_.PMF.mem_support_iff, pCoin, PMF.coin_apply, hp0, hp1]
+    2 * (q - p) ^ 2 ≤ binaryKL q p :=
+  binaryKL_eq_mul_log hp0 hp1 ▸ two_mul_sq_le_mul_log_div hq.1 hq.2 hp0 hp1
 
 /-- **Quadratic empirical-Bernstein lower bound on `binaryKL`**: for `0 ≤ q ≤ p < 1` (`0 < p`),
 `(p - q) ^ 2 / (2 * p) ≤ binaryKL q p`. Sharp for small `q` (`O(p)` at `q = 0`), yielding the
