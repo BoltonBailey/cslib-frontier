@@ -7,17 +7,15 @@ Authors: Matthew Doty
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
 public import CslibFrontier.Probability.ShiftMixture
 public import CslibFrontier.Privacy.DifferentialPrivacy.PairwiseClose
 import CslibFrontier.Foundations.Algebra.BigOperators.SignedCauchySchwarz
 import CslibFrontier.Foundations.Data.ZMod.Two
 import CslibFrontier.Foundations.MeasureTheory.Constructions.PiWithDensity
 import CslibFrontier.Privacy.DifferentialPrivacy.Gaussian
+import CslibFrontier.Privacy.DifferentialPrivacy.Masking.WholeTrace
 import CslibFrontier.Probability.Divergence.ChiSquareDensity
-import CslibFrontier.Probability.MaskingWholeTrace
 import Mathlib.Algebra.Order.Chebyshev
-import Mathlib.Tactic.FinCases
 
 /-!
 # Leakage components whose views have secret-independent marginals

@@ -7,8 +7,7 @@ Authors: Matthew Doty
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
-public import CslibFrontier.Probability.MaskingSpillover
+public import CslibFrontier.Privacy.DifferentialPrivacy.Masking.Spillover
 
 /-!
 # Masked Gaussian traces with spill-over, given separating randomness

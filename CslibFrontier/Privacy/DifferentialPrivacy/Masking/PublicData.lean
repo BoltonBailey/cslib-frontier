@@ -7,9 +7,8 @@ Authors: Matthew Doty
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
-public import CslibFrontier.Probability.MaskingWholeTrace
-import CslibFrontier.Probability.MaskingAdvantageCheck
+public import CslibFrontier.Privacy.DifferentialPrivacy.Masking.WholeTrace
+import CslibFrontier.Privacy.DifferentialPrivacy.Masking.AdvantageCheck
 
 /-!
 # Masked traces with public inputs and outputs

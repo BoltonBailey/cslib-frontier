@@ -7,8 +7,7 @@ Authors: Matthew Doty
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
-public import CslibFrontier.Probability.MaskingComponents
+public import CslibFrontier.Privacy.DifferentialPrivacy.Masking.Components
 
 /-!
 # Domain-oriented masked multipliers under glitches and register transitions
@@ -21,9 +20,9 @@ evaluations are covered by letting the secret be the **pair of consecutive input
 component see its views in both evaluations (`viewLaw`). If every view is a fixed function of a
 secret-dependent permutation of the randomness, every component's marginal law is independent of
 the secret (`Cslib.Probability.viewLaw_marginal`), and the Gaussian bound of
-`Probability/MaskingComponents` applies: `N` traces are `(N c + log (1 / δ), δ)`-pairwise close,
-`c = componentCost n A σsq` of second order in the components' signal-to-noise ratios
-(`Cslib.Probability.pairwiseClose_pi_gaussianMixture_gadget`).
+`Privacy/DifferentialPrivacy/Masking/Components` applies: `N` traces are
+`(N c + log (1 / δ), δ)`-pairwise close, `c = componentCost n A σsq` of second order in the
+components' signal-to-noise ratios (`Cslib.Probability.pairwiseClose_pi_gaussianMixture_gadget`).
 
 **DOM multipliers** (Gross, Mangard and Korak [GrossMangardKorak2016]), as used in masked AES
 S-boxes over `GF(2⁴)` and `GF(2²)`, here over any finite ring (the equidistribution holds over any

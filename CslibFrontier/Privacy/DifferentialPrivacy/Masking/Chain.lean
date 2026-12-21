@@ -7,8 +7,7 @@ Authors: Matthew Doty
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
-public import CslibFrontier.Probability.MaskingAdvantageCheck
+public import CslibFrontier.Privacy.DifferentialPrivacy.Masking.AdvantageCheck
 import CslibFrontier.Privacy.DifferentialPrivacy.Gaussian
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.DerivHyp
 

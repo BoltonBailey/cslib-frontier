@@ -7,8 +7,7 @@ Authors: Matthew Doty
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
-public import CslibFrontier.Probability.MaskingWholeTrace
+public import CslibFrontier.Privacy.DifferentialPrivacy.Masking.WholeTrace
 
 /-!
 # Masked Gaussian traces with spill-over between consecutive blocks
