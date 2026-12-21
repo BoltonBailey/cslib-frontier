@@ -47,6 +47,13 @@ Here `AdviceClose` allows every polynomial-length family of classical auxiliary 
 may depend on the word. The honest certificate covers the protocol's native handlers. Check
 reachable reply bounds separately before claiming a runtime for the linked execution.
 
+For a shared quantum random oracle, check the [resource](../../CslibFrontier/Crypto/Protocols/UC/Quantum/ProgrammableRO.lean)
+at two boundaries. The classical caller stamp authorizes writes. Only the controller for a
+session can change that session's entries. A read can span sessions in superposition.
+`runWith_eval` keeps the caller's reference system, while `basis_read` compares a basis query
+with a classical read from a fixed cache, including the resulting table. The call count in
+`resource_isBounded` does not bound the cost of storing that table.
+
 Neither layer is proved equivalent to Canetti's ITM UC model ([Canetti][canetti20], Definition 9),
 and no implication in either direction is claimed. Formal assumption records for UC predicates live
 in both
