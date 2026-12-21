@@ -37,7 +37,12 @@ of Proposition 2.5, p. 1683; cross-checked against `arXiv:1208.2200v2`): for `f,
 satisfying the first-order orthogonality condition
 `∫ x, |f x| ^ (q - 2) * f x * g x ∂μ = 0`,
 
-`‖f + g‖_q ^ 2 ≤ ‖f‖_q ^ 2 + (q - 1) * ‖g‖_q ^ 2`.
+`‖f + g‖_q ^ 2 ≤ ‖f‖_q ^ 2 + (q - 1) * ‖g‖_q ^ 2`,
+
+and in unconditional symmetric `(2.1)` form
+(`eLpNorm_add_sq_add_sub_sq_le_pinelis`, Proposition 2.1):
+
+`‖f + g‖_q ^ 2 + ‖f - g‖_q ^ 2 ≤ 2 * ‖f‖_q ^ 2 + 2 * (q - 1) * ‖g‖_q ^ 2`.
 
 This asymmetric form sharpens `(2.1)` (`‖x + y‖² + ‖x - y‖² ≤ 2‖x‖² + 2D²‖y‖²`, p. 1680) for
 `D = √(q - 1)` by replacing symmetry with vanishing first derivative at `t = 0` along
@@ -54,6 +59,7 @@ This asymmetric form sharpens `(2.1)` (`‖x + y‖² + ‖x - y‖² ≤ 2‖x�
 
 ## Main results
 
+* `Cslib.ForMathlib.Probability.eLpNorm_add_sq_add_sub_sq_le_pinelis`
 * `Cslib.ForMathlib.Probability.eLpNorm_add_sq_le_pinelis_of_integral_eq_zero`
 * `Cslib.ForMathlib.Probability.eLpNorm_const_add_sq_le_pinelis`
 * `Cslib.ForMathlib.Probability.eLpNorm_add_sq_le_pinelis_of_condExp_eq_zero`
@@ -156,6 +162,24 @@ private lemma pinelis_integrable_envelope {Ω : Type*} [MeasurableSpace Ω] {μ 
   have hnn : 0 ≤ |f x| + R * |g x| := by positivity
   simp [Real.norm_eq_abs, abs_of_nonneg hnn, ENNReal.toReal_ofReal hq.le]
 
+/-- If `∫ |f + t * g| ^ q = 0` for `0 < q` and `f, g ∈ L^q(μ)`, then `f + t • g = 0` a.e. -/
+private lemma pinelis_integral_abs_add_eq_zero_ae {Ω : Type*} [MeasurableSpace Ω] {μ : Measure Ω}
+    {q : ℝ} (hq : 0 < q) {f g : Ω → ℝ}
+    (hf : MemLp f (ENNReal.ofReal q) μ) (hg : MemLp g (ENNReal.ofReal q) μ) (t : ℝ)
+    (h0 : ∫ x, |f x + t * g x| ^ q ∂μ = 0) :
+    (fun x => f x + t * g x) =ᵐ[μ] 0 := by
+  have h_int : Integrable (fun x => |f x + t * g x| ^ q) μ := by
+    simpa [Real.norm_eq_abs, ENNReal.toReal_ofReal hq.le] using
+      (hf.add (hg.const_smul t)).integrable_norm_rpow (by simp [hq]) ENNReal.ofReal_ne_top
+  have h_nn : 0 ≤ᵐ[μ] fun x => |f x + t * g x| ^ q :=
+    Filter.Eventually.of_forall fun x => by positivity
+  have h_ae0 : (fun x => |f x + t * g x| ^ q) =ᵐ[μ] 0 :=
+    (integral_eq_zero_iff_of_nonneg_ae h_nn h_int).mp h0
+  filter_upwards [h_ae0] with x hx
+  simp only [Pi.zero_apply] at hx ⊢
+  by_contra hne
+  exact (Real.rpow_pos_of_pos (abs_pos.mpr hne) q).ne' hx
+
 /-- Strict positivity of `∫ |f + t g|^q ∂μ` along all `t : ℝ` when `f ≠ 0` in `L^q` and
 `∫ |f|^(q - 2) f g = 0`. -/
 private lemma pinelis_h_pos {Ω : Type*} [MeasurableSpace Ω] {μ : Measure Ω}
@@ -165,22 +189,11 @@ private lemma pinelis_h_pos {Ω : Type*} [MeasurableSpace Ω] {μ : Measure Ω}
     (hf_pos : 0 < ∫ x, |f x| ^ q ∂μ) (t : ℝ) :
     0 < ∫ x, |f x + t * g x| ^ q ∂μ := by
   have hq_pos : 0 < q := by linarith
-  have h_int : Integrable (fun x => |f x + t * g x| ^ q) μ := by
-    simpa [Real.norm_eq_abs, ENNReal.toReal_ofReal hq_pos.le] using
-      (hf.add (hg.const_smul t)).integrable_norm_rpow (by simp [hq_pos]) ENNReal.ofReal_ne_top
-  have h_nn : 0 ≤ᵐ[μ] fun x => |f x + t * g x| ^ q :=
-    Filter.Eventually.of_forall fun x => by positivity
+  have h_nn : 0 ≤ ∫ x, |f x + t * g x| ^ q ∂μ := integral_nonneg fun _ => by positivity
   by_contra h_le
   push Not at h_le
-  have h_eq0 : ∫ x, |f x + t * g x| ^ q ∂μ = 0 :=
-    le_antisymm h_le (integral_nonneg_of_ae h_nn)
-  have h_ae0 : (fun x => |f x + t * g x| ^ q) =ᵐ[μ] 0 :=
-    (integral_eq_zero_iff_of_nonneg_ae h_nn h_int).mp h_eq0
-  have h_aff0 : (fun x => f x + t * g x) =ᵐ[μ] 0 := by
-    filter_upwards [h_ae0] with x hx
-    simp only [Pi.zero_apply] at hx ⊢
-    by_contra hne
-    exact (Real.rpow_pos_of_pos (abs_pos.mpr hne) q).ne' hx
+  have h_aff0 : (fun x => f x + t * g x) =ᵐ[μ] 0 :=
+    pinelis_integral_abs_add_eq_zero_ae hq_pos hf hg t (le_antisymm h_le h_nn)
   have ht_ne : t ≠ 0 := by
     rintro rfl
     have hf0 : f =ᵐ[μ] 0 := by simpa using h_aff0
@@ -419,32 +432,35 @@ private lemma toReal_eLpNorm_sq_eq {Ω : Type*} [MeasurableSpace Ω] {μ : Measu
   rw [← Real.rpow_natCast ((∫ x, |u x| ^ q ∂μ) ^ q⁻¹) 2, ← Real.rpow_mul hint_nn]
   simp [div_eq_mul_inv, mul_comm]
 
+/-- `‖u‖_2 ^ 2 = ∫ u ^ 2` for `u ∈ L^2(μ)`. -/
+private lemma eLpNorm_two_sq_eq_integral {Ω : Type*} [MeasurableSpace Ω] {μ : Measure Ω}
+    {u : Ω → ℝ} (hu : MemLp u 2 μ) :
+    (eLpNorm u 2 μ).toReal ^ 2 = ∫ x, u x ^ 2 ∂μ := by
+  have hq2 : ENNReal.ofReal 2 = 2 := by norm_num
+  rw [← hq2, toReal_eLpNorm_sq_eq zero_lt_two hu.aestronglyMeasurable]
+  simp only [div_self (by norm_num : (2 : ℝ) ≠ 0), Real.rpow_one]
+  refine integral_congr_ae (Filter.Eventually.of_forall fun x => ?_)
+  dsimp only
+  rw [Real.rpow_two, sq_abs]
+
 /-- Pythagorean identity in `L^2(μ)`: `‖f + g‖_2 ^ 2 = ‖f‖_2 ^ 2 + ‖g‖_2 ^ 2` when `∫ f * g = 0`. -/
 private lemma eLpNorm_two_add_sq_eq {Ω : Type*} [MeasurableSpace Ω] {μ : Measure Ω}
     {f g : Ω → ℝ} (hf : MemLp f 2 μ) (hg : MemLp g 2 μ) (hfg0 : ∫ x, f x * g x ∂μ = 0) :
     (eLpNorm (f + g) 2 μ).toReal ^ 2 =
       (eLpNorm f 2 μ).toReal ^ 2 + (eLpNorm g 2 μ).toReal ^ 2 := by
-  have hq2 : ENNReal.ofReal 2 = 2 := by norm_num
-  have h_add : MemLp (f + g) 2 μ := hf.add hg
   have hf2 : Integrable (fun x => f x ^ 2) μ := by
     simpa [Real.norm_eq_abs, sq_abs] using hf.integrable_norm_pow two_ne_zero
   have hg2 : Integrable (fun x => g x ^ 2) μ := by
     simpa [Real.norm_eq_abs, sq_abs] using hg.integrable_norm_pow two_ne_zero
   have hfg : Integrable (fun x => f x * g x) μ := hf.integrable_mul hg
-  have hnorm (u : Ω → ℝ) (hu : MemLp u 2 μ) :
-      (eLpNorm u 2 μ).toReal ^ 2 = ∫ x, u x ^ 2 ∂μ := by
-    rw [← hq2, toReal_eLpNorm_sq_eq zero_lt_two hu.aestronglyMeasurable]
-    simp only [div_self (by norm_num : (2 : ℝ) ≠ 0), Real.rpow_one]
-    refine integral_congr_ae (Filter.Eventually.of_forall fun x => ?_)
-    dsimp only
-    rw [Real.rpow_two, sq_abs]
   have hexpand : ∫ x, (f + g) x ^ 2 ∂μ = ∫ x, f x ^ 2 ∂μ + ∫ x, g x ^ 2 ∂μ := by
     have heq : (fun x => (f + g) x ^ 2) = fun x => f x ^ 2 + 2 * (f x * g x) + g x ^ 2 := by
       ext x; simp only [Pi.add_apply]; ring
     rw [heq, integral_add (f := fun x => f x ^ 2 + 2 * (f x * g x))
       (hf2.add (hfg.const_mul 2)) hg2, integral_add hf2 (hfg.const_mul 2),
       integral_const_mul, hfg0, mul_zero, add_zero]
-  rw [hnorm _ h_add, hnorm _ hf, hnorm _ hg, hexpand]
+  rw [eLpNorm_two_sq_eq_integral (hf.add hg), eLpNorm_two_sq_eq_integral hf,
+    eLpNorm_two_sq_eq_integral hg, hexpand]
 
 /-- Second-derivative convexity and Hölder bound along `t ↦ (∫ |f + t g|^q) ^ (2 / q)`. -/
 private lemma pinelis_second_deriv_le {Ω : Type*} [MeasurableSpace Ω] {μ : Measure Ω}
@@ -491,6 +507,39 @@ private lemma pinelis_second_deriv_le {Ω : Type*} [MeasurableSpace Ω] {μ : Me
           rw [hpow_cancel, one_mul]
   linarith
 
+/-- First and second derivatives of `t ↦ (∫ |f + t g|^q) ^ (2 / q)` when positive everywhere. -/
+private lemma pinelis_F_hasDerivAt {Ω : Type*} [MeasurableSpace Ω] {μ : Measure Ω}
+    {q : ℝ} (hq : 2 < q) {f g : Ω → ℝ}
+    (hf : MemLp f (ENNReal.ofReal q) μ) (hg : MemLp g (ENNReal.ofReal q) μ)
+    (hh_pos : ∀ t, 0 < ∫ x, |f x + t * g x| ^ q ∂μ) :
+    let h : ℝ → ℝ := fun t => ∫ x, |f x + t * g x| ^ q ∂μ
+    let h' : ℝ → ℝ := fun t => ∫ x, q * |f x + t * g x| ^ (q - 2) * (f x + t * g x) * g x ∂μ
+    let h'' : ℝ → ℝ := fun t => ∫ x, q * (q - 1) * |f x + t * g x| ^ (q - 2) * g x ^ 2 ∂μ
+    let F : ℝ → ℝ := fun t => h t ^ (2 / q)
+    let F' : ℝ → ℝ := fun t => (2 / q) * h t ^ (2 / q - 1) * h' t
+    let F'' : ℝ → ℝ := fun t =>
+      (2 / q) * ((2 / q - 1) * h t ^ (2 / q - 2) * h' t) * h' t +
+        (2 / q) * h t ^ (2 / q - 1) * h'' t
+    (∀ t, HasDerivAt F (F' t) t) ∧ (∀ t, HasDerivAt F' (F'' t) t) := by
+  intro h h' h'' F F' F''
+  have hh1 : ∀ t, HasDerivAt h (h' t) t := fun t => (pinelis_hasDerivAt_first hq hf hg t).2
+  have hh2 : ∀ t, HasDerivAt h' (h'' t) t := fun t => (pinelis_hasDerivAt_second hq hf hg t).2
+  refine ⟨fun t => ?_, fun t => ?_⟩
+  · have h0 := (Real.hasDerivAt_rpow_const (p := 2 / q) (x := h t)
+      (Or.inl (hh_pos t).ne')).comp t (hh1 t)
+    have hfunF : (fun x : ℝ => x ^ (2 / q)) ∘ h = F := by ext y; rfl
+    rw [hfunF] at h0
+    exact h0.congr_deriv (by ring)
+  have hd1 := ((Real.hasDerivAt_rpow_const (p := 2 / q - 1)
+    (Or.inl (hh_pos t).ne')).comp t (hh1 t)).const_mul (2 / q)
+  have hfun : F' = (fun y => 2 / q * ((fun x => x ^ (2 / q - 1)) ∘ h) y) * h' := by ext y; rfl
+  have hder : 2 / q * ((2 / q - 1) * h t ^ (2 / q - 1 - 1) * h' t) * h' t +
+      2 / q * ((fun x => x ^ (2 / q - 1)) ∘ h) t * h'' t = F'' t := by
+    dsimp only [F'', Function.comp_apply]
+    rw [show 2 / q - 1 - 1 = 2 / q - 2 by ring]
+  rw [hfun, ← hder]
+  exact hd1.mul (hh2 t)
+
 /-- Positive-norm `q > 2` case of Pinelis's 2-uniform smoothness inequality. -/
 private lemma eLpNorm_add_sq_le_pinelis_gt_two_pos {Ω : Type*} [MeasurableSpace Ω] {μ : Measure Ω}
     {q : ℝ} (hq : 2 < q) {f g : Ω → ℝ}
@@ -500,45 +549,119 @@ private lemma eLpNorm_add_sq_le_pinelis_gt_two_pos {Ω : Type*} [MeasurableSpace
       (eLpNorm f (ENNReal.ofReal q) μ).toReal ^ 2 +
         (q - 1) * (eLpNorm g (ENNReal.ofReal q) μ).toReal ^ 2 := by
   have hq_pos : 0 < q := by linarith
+  have hh_pos : ∀ t, 0 < ∫ x, |f x + t * g x| ^ q ∂μ := pinelis_h_pos hq hf hg horth hf_pos
+  obtain ⟨hF_deriv, hF'_deriv⟩ := pinelis_F_hasDerivAt hq hf hg hh_pos
+  have hF'0 : (2 / q) * (∫ x, |f x + 0 * g x| ^ q ∂μ) ^ (2 / q - 1) *
+      (∫ x, q * |f x + 0 * g x| ^ (q - 2) * (f x + 0 * g x) * g x ∂μ) = 0 := by
+    have hh'0 : (∫ x, q * |f x + 0 * g x| ^ (q - 2) * (f x + 0 * g x) * g x ∂μ) =
+        q * ∫ x, |f x| ^ (q - 2) * f x * g x ∂μ := by
+      simp only [zero_mul, add_zero, ← integral_const_mul]
+      refine integral_congr_ae (Filter.Eventually.of_forall fun x => by ring)
+    rw [hh'0, horth, mul_zero, mul_zero]
+  have hbound := taylor_quadratic_bound_of_hasDerivAt hF_deriv hF'_deriv hF'0
+    (pinelis_second_deriv_le hq hf hg hh_pos)
+  rw [toReal_eLpNorm_sq_eq hq_pos hf.aestronglyMeasurable,
+    toReal_eLpNorm_sq_eq hq_pos (hf.add hg).aestronglyMeasurable]
+  simp only [one_mul, zero_mul, add_zero] at hbound
+  simpa only [Pi.add_apply] using hbound.trans_eq (by ring)
+
+/-- Symmetric `(2, √(q - 1))`-smoothness for `L^q` (`q > 2`) when `f + t • g ≠ 0` everywhere. -/
+private lemma eLpNorm_add_sq_add_sub_sq_gt_two_pos {Ω : Type*} [MeasurableSpace Ω] {μ : Measure Ω}
+    {q : ℝ} (hq : 2 < q) {f g : Ω → ℝ}
+    (hf : MemLp f (ENNReal.ofReal q) μ) (hg : MemLp g (ENNReal.ofReal q) μ)
+    (hh_pos : ∀ t, 0 < ∫ x, |f x + t * g x| ^ q ∂μ) :
+    (eLpNorm (f + g) (ENNReal.ofReal q) μ).toReal ^ 2 +
+      (eLpNorm (f - g) (ENNReal.ofReal q) μ).toReal ^ 2 ≤
+      2 * (eLpNorm f (ENNReal.ofReal q) μ).toReal ^ 2 +
+        2 * (q - 1) * (eLpNorm g (ENNReal.ofReal q) μ).toReal ^ 2 := by
+  have hq_pos : 0 < q := by linarith
   set h : ℝ → ℝ := fun t => ∫ x, |f x + t * g x| ^ q ∂μ
   set h' : ℝ → ℝ := fun t => ∫ x, q * |f x + t * g x| ^ (q - 2) * (f x + t * g x) * g x ∂μ
   set h'' : ℝ → ℝ := fun t => ∫ x, q * (q - 1) * |f x + t * g x| ^ (q - 2) * g x ^ 2 ∂μ
-  have hh_pos : ∀ t, 0 < h t := pinelis_h_pos hq hf hg horth hf_pos
-  have hh1 : ∀ t, HasDerivAt h (h' t) t := fun t => (pinelis_hasDerivAt_first hq hf hg t).2
-  have hh2 : ∀ t, HasDerivAt h' (h'' t) t := fun t => (pinelis_hasDerivAt_second hq hf hg t).2
   set F : ℝ → ℝ := fun t => h t ^ (2 / q)
   set F' : ℝ → ℝ := fun t => (2 / q) * h t ^ (2 / q - 1) * h' t
   set F'' : ℝ → ℝ := fun t =>
     (2 / q) * ((2 / q - 1) * h t ^ (2 / q - 2) * h' t) * h' t +
       (2 / q) * h t ^ (2 / q - 1) * h'' t
-  have hF_deriv : ∀ t, HasDerivAt F (F' t) t := fun t =>
-    (Real.hasDerivAt_rpow_const (p := 2 / q) (Or.inl (hh_pos t).ne')).comp t (hh1 t)
-  have hF'_deriv : ∀ t, HasDerivAt F' (F'' t) t := fun t => by
-    have hd1 := ((Real.hasDerivAt_rpow_const (p := 2 / q - 1)
-      (Or.inl (hh_pos t).ne')).comp t (hh1 t)).const_mul (2 / q)
-    have hfun : F' = (fun y => 2 / q * ((fun x => x ^ (2 / q - 1)) ∘ h) y) * h' := by
-      ext y; rfl
-    have hder : 2 / q * ((2 / q - 1) * h t ^ (2 / q - 1 - 1) * h' t) * h' t +
-        2 / q * ((fun x => x ^ (2 / q - 1)) ∘ h) t * h'' t = F'' t := by
-      dsimp only [F'', Function.comp_apply]
-      rw [show 2 / q - 1 - 1 = 2 / q - 2 by ring]
-    rw [hfun, ← hder]
-    exact hd1.mul (hh2 t)
-  have hF'0 : F' 0 = 0 := by
-    have hh'0 : h' 0 = q * ∫ x, |f x| ^ (q - 2) * f x * g x ∂μ := by
-      simp only [h', zero_mul, add_zero, ← integral_const_mul]
-      refine integral_congr_ae (Filter.Eventually.of_forall fun x => by ring)
-    simp [F', hh'0, horth]
-  have hbound := taylor_quadratic_bound_of_hasDerivAt hF_deriv hF'_deriv hF'0
-    (pinelis_second_deriv_le hq hf hg hh_pos)
+  obtain ⟨hF_deriv, hF'_deriv⟩ := pinelis_F_hasDerivAt hq hf hg hh_pos
+  have hG_deriv : ∀ t, HasDerivAt (fun s => F s + F (-s)) (F' t - F' (-t)) t := fun t => by
+    have hneg : HasDerivAt (fun s => F (-s)) (-F' (-t)) t :=
+      ((hF_deriv (-t)).comp t (hasDerivAt_id t).neg).congr_deriv (by ring)
+    exact ((hF_deriv t).fun_add hneg).congr_deriv (by ring)
+  have hG'_deriv : ∀ t, HasDerivAt (fun s => F' s - F' (-s)) (F'' t + F'' (-t)) t := fun t => by
+    have hneg : HasDerivAt (fun s => F' (-s)) (-F'' (-t)) t :=
+      ((hF'_deriv (-t)).comp t (hasDerivAt_id t).neg).congr_deriv (by ring)
+    exact ((hF'_deriv t).fun_sub hneg).congr_deriv (by ring)
+  have hC : ∀ t, F'' t + F'' (-t) ≤ 4 * (q - 1) * (eLpNorm g (ENNReal.ofReal q) μ).toReal ^ 2 :=
+    fun t => by
+      linarith [pinelis_second_deriv_le hq hf hg hh_pos t,
+        pinelis_second_deriv_le hq hf hg hh_pos (-t)]
+  have hbound := taylor_quadratic_bound_of_hasDerivAt hG_deriv hG'_deriv (by simp) hC
   have hF0 : F 0 = (eLpNorm f (ENNReal.ofReal q) μ).toReal ^ 2 := by
     rw [toReal_eLpNorm_sq_eq hq_pos hf.aestronglyMeasurable]; simp [F, h]
   have hF1 : F 1 = (eLpNorm (f + g) (ENNReal.ofReal q) μ).toReal ^ 2 := by
     rw [toReal_eLpNorm_sq_eq hq_pos (hf.add hg).aestronglyMeasurable]; simp [F, h, Pi.add_apply]
-  rw [hF1, hF0] at hbound
-  linarith
+  have hFm1 : F (-1) = (eLpNorm (f - g) (ENNReal.ofReal q) μ).toReal ^ 2 := by
+    rw [toReal_eLpNorm_sq_eq hq_pos (hf.sub hg).aestronglyMeasurable]
+    simp [F, h, Pi.sub_apply, sub_eq_add_neg]
+  linarith [hbound, hF0, hF1, hFm1]
 
 /-! ### Main 2-uniform smoothness inequalities -/
+
+/-- **Pinelis's symmetric `(2, √(q - 1))`-uniform smoothness inequality for `L^q` (`q ≥ 2`)**
+[Pinelis1994] (*Ann. Probab.* 22(4), `(2.1)` and Proposition 2.1, p. 1680, and `(2.3)`, p. 1681):
+for any measure `μ`, exponent `2 ≤ q`, and `f, g ∈ L^q(μ)`,
+`‖f + g‖_q ^ 2 + ‖f - g‖_q ^ 2 ≤ 2 * ‖f‖_q ^ 2 + 2 * (q - 1) * ‖g‖_q ^ 2`. -/
+theorem eLpNorm_add_sq_add_sub_sq_le_pinelis {Ω : Type*} [MeasurableSpace Ω] {μ : Measure Ω}
+    {q : ℝ} (hq : 2 ≤ q) {f g : Ω → ℝ}
+    (hf : MemLp f (ENNReal.ofReal q) μ) (hg : MemLp g (ENNReal.ofReal q) μ) :
+    (eLpNorm (f + g) (ENNReal.ofReal q) μ).toReal ^ 2 +
+      (eLpNorm (f - g) (ENNReal.ofReal q) μ).toReal ^ 2 ≤
+      2 * (eLpNorm f (ENNReal.ofReal q) μ).toReal ^ 2 +
+        2 * (q - 1) * (eLpNorm g (ENNReal.ofReal q) μ).toReal ^ 2 := by
+  rcases eq_or_lt_of_le hq with rfl | hq_lt
+  · have hq2 : ENNReal.ofReal 2 = 2 := by norm_num
+    rw [hq2] at hf hg ⊢
+    have hexp : ∫ x, (f + g) x ^ 2 ∂μ + ∫ x, (f - g) x ^ 2 ∂μ =
+        2 * ∫ x, f x ^ 2 ∂μ + 2 * ∫ x, g x ^ 2 ∂μ := by
+      rw [← integral_add ((hf.add hg).integrable_sq) ((hf.sub hg).integrable_sq)]
+      have heq : (fun x => (f + g) x ^ 2 + (f - g) x ^ 2) = fun x => 2 * f x ^ 2 + 2 * g x ^ 2 := by
+        ext x; simp only [Pi.add_apply, Pi.sub_apply]; ring
+      rw [heq, integral_add (hf.integrable_sq.const_mul 2) (hg.integrable_sq.const_mul 2),
+        integral_const_mul, integral_const_mul]
+    rw [eLpNorm_two_sq_eq_integral (hf.add hg), eLpNorm_two_sq_eq_integral (hf.sub hg),
+      eLpNorm_two_sq_eq_integral hf, eLpNorm_two_sq_eq_integral hg]
+    linarith [hexp]
+  · have hq_pos : 0 < q := by linarith
+    by_cases hh_pos : ∀ t, 0 < ∫ x, |f x + t * g x| ^ q ∂μ
+    · exact eLpNorm_add_sq_add_sub_sq_gt_two_pos hq_lt hf hg hh_pos
+    · push Not at hh_pos
+      obtain ⟨t, ht⟩ := hh_pos
+      have h_aff0 := pinelis_integral_abs_add_eq_zero_ae hq_pos hf hg t
+        (le_antisymm ht (integral_nonneg fun _ => by positivity))
+      rcases eq_or_ne t 0 with rfl | ht_ne
+      · have hf0 : f =ᵐ[μ] 0 := by simpa using h_aff0
+        have hadd : f + g =ᵐ[μ] g := by filter_upwards [hf0] with x hx; simp [Pi.add_apply, hx]
+        have hsub : f - g =ᵐ[μ] -g := by filter_upwards [hf0] with x hx; simp [Pi.sub_apply, hx]
+        rw [eLpNorm_congr_ae hadd, eLpNorm_congr_ae hsub, eLpNorm_neg, eLpNorm_congr_ae hf0,
+          eLpNorm_zero, ENNReal.toReal_zero]
+        nlinarith [sq_nonneg (eLpNorm g (ENNReal.ofReal q) μ).toReal]
+      · have hga : g =ᵐ[μ] (-t⁻¹) • f := by
+          filter_upwards [h_aff0] with x hx
+          simp only [Pi.zero_apply, Pi.smul_apply, smul_eq_mul] at hx ⊢
+          have : t * g x = -f x := eq_neg_of_add_eq_zero_right hx
+          calc g x = t⁻¹ * (t * g x) := (inv_mul_cancel_left₀ ht_ne _).symm
+            _ = -t⁻¹ * f x := by rw [this]; ring
+        have hadd : f + g =ᵐ[μ] (1 - t⁻¹) • f := by
+          filter_upwards [hga] with x hx; simp [Pi.add_apply, Pi.smul_apply, smul_eq_mul, hx]; ring
+        have hsub : f - g =ᵐ[μ] (1 + t⁻¹) • f := by
+          filter_upwards [hga] with x hx; simp [Pi.sub_apply, Pi.smul_apply, smul_eq_mul, hx]; ring
+        rw [eLpNorm_congr_ae hadd, eLpNorm_congr_ae hsub, eLpNorm_congr_ae hga,
+          eLpNorm_const_smul, eLpNorm_const_smul, eLpNorm_const_smul]
+        simp only [ENNReal.toReal_mul, Real.eNorm_eq_ofReal_abs,
+          ENNReal.toReal_ofReal (abs_nonneg _), mul_pow, sq_abs]
+        nlinarith [sq_nonneg (eLpNorm f (ENNReal.ofReal q) μ).toReal,
+          sq_nonneg (t⁻¹ * (eLpNorm f (ENNReal.ofReal q) μ).toReal)]
 
 /-- **Pinelis's 2-uniform smoothness inequality for `L^q` (`q ≥ 2`) under orthogonality**
 [Pinelis1994] (*Ann. Probab.* 22(4), Proposition 2.1, p. 1680, and `(2.3)`, p. 1681, combined
