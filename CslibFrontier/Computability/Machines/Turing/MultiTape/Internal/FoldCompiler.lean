@@ -9,8 +9,6 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelIterateWhile
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.LinearCodecPrimitives
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.ConditionalMachine
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-! # The existing fold compiler from supplied machine witnesses -/
 namespace Turing.MultiTapeTM.Internal.FoldCompiler
@@ -43,14 +41,9 @@ lemma iterate_foldStep (l : List α) (b : β) {n : ℕ} (hn : n ≤ l.length) :
   induction n generalizing l b with
   | zero => simp
   | succ n ih =>
-    cases l with
-    | nil => simp at hn
-    | cons a l =>
-      rw [Function.iterate_succ_apply, foldStep_cons, ih l (step b a) (by simpa using hn)]
-      simp
-
-/-- The number of rounds of the fold on a state. -/
-def rounds (o : Option (List α × β)) : ℕ := o.elim 0 fun p => p.1.length
+    rcases l with _ | ⟨a, l⟩
+    · simp at hn
+    · simpa [Function.iterate_succ_apply, foldStep_cons] using ih l (step b a) (by simp_all)
 
 /-- Wrap an option encoding as a silent encoding (`none ↦ []`, `some p ↦ true :: encO (some p)`),
 so `iterateWhile` detects termination on the empty word for any `OptionEncoding`. -/
@@ -58,73 +51,73 @@ private def silentEmb {S : Type*} (encO : Option S ↪ List Bool) : Option S ↪
   ⟨fun o => o.elim [] fun _ => true :: encO o, by
     rintro (_ | a) (_ | b) h <;> simp_all⟩
 
-private lemma silentEmb_none {S : Type*} (encO : Option S ↪ List Bool) :
-    silentEmb encO none = [] := rfl
-
-private lemma silentEmb_some {S : Type*} (encO : Option S ↪ List Bool) (x : S) :
-    silentEmb encO (some x) = true :: encO (some x) := rfl
+@[local simp]
+private lemma silentEmb_apply {S : Type*} (encO : Option S ↪ List Bool) (o : Option S) :
+    silentEmb encO o = o.elim [] fun _ => true :: encO o := rfl
 
 private lemma encodeSilent {S : Type*} {enc₁ : S ↪ List Bool} {encO : Option S ↪ List Bool}
     [hOE : OptionEncoding enc₁ encO] :
     ComputableInDegree (id : Option S → Option S) encO (silentEmb encO) 1 1 := by
-  have hnone : ComputableInDegree (id ∘ Subtype.val)
-      ((Function.Embedding.subtype fun o : Option S => o.isNone = true).trans encO)
-      (silentEmb encO) 1 0 := by
-    convert (ComputableInDegree.const (encIn :=
-      (Function.Embedding.subtype fun o : Option S => o.isNone = true).trans encO)
-      (encMid := silentEmb encO) (none : Option S)) using 1
-    funext ⟨o, ho⟩
-    cases o <;> simp at ho ⊢
-  have hsome : ComputableInDegree (id ∘ Subtype.val)
-      ((Function.Embedding.subtype fun o : Option S => o.isNone = false).trans encO)
-      (silentEmb encO) 1 1 :=
-    ComputableInDegree.of_cons_true fun ⟨o, ho⟩ => by
-      cases o with
-      | none => simp at ho
-      | some x => exact silentEmb_some encO x
-  convert ComputableInDegree.ite hOE.isNone hnone hsome using 1
-  · funext o; cases o <;> rfl
+  convert ComputableInDegree.ite hOE.isNone
+    ((ComputableInDegree.const (encIn := encO) (encMid := silentEmb encO)
+      (none : Option S)).restrict _)
+    (ComputableInDegree.of_cons_true (f := id ∘ Subtype.val)
+      fun ⟨o, ho⟩ => by cases o <;> simp at ho ⊢) using 1
+  · funext o
+    cases o <;> rfl
   all_goals decide
 
 private lemma decodeSilent {S : Type*} (encO : Option S ↪ List Bool) :
     ComputableInDegree (id : Option S → Option S) (silentEmb encO) encO 1 1 :=
-  ComputableInDegree.of_isEmpty_ite none
-    (fun o ho => by
-      cases o with
-      | none => rfl
-      | some x => rw [silentEmb_some] at ho; exact nomatch ho)
+  ComputableInDegree.of_isEmpty_ite none (fun o ho => by cases o <;> simp at ho ⊢)
     (ComputableInDegree.of_tail fun ⟨o, ho⟩ => by
       cases o with
-      | none => rw [silentEmb_none] at ho; simp at ho
-      | some x => exact (congrArg List.tail (silentEmb_some encO x)).symm)
+      | none => simp at ho
+      | some _ => rfl)
 
 private lemma optionEncoding_silentEmb {S : Type*} {enc₁ : S ↪ List Bool}
     {encO : Option S ↪ List Bool} [hOE : OptionEncoding enc₁ encO] :
     OptionEncoding enc₁ (silentEmb encO) where
-  isNone := ⟨(ComputableInDegree.of_isEmpty fun o => by
-    cases o with
-    | none => rw [silentEmb_none]; rfl
-    | some x => rw [silentEmb_some]; rfl).1, ⟨1, fun _ => by simp⟩⟩
+  isNone := ⟨(ComputableInDegree.of_isEmpty fun o => by cases o <;> rfl).1,
+    ⟨1, fun _ => by simp⟩⟩
   some := (encodeSilent (enc₁ := enc₁) (encO := encO)).comp hOE.some
   getD d := (hOE.getD d).comp (decodeSilent encO)
 
-lemma isLeast_rounds {enc : Option (List α × β) ↪ List Bool} (o : Option (List α × β)) :
-    IsLeast {n | silentEmb enc ((foldStep step a₀ b₀)^[n + 1] o) = []} (rounds o) := by
-  have hnone (x : Option (List α × β)) : silentEmb enc x = [] ↔ x = none := by
-    cases x with
-    | none => simp [silentEmb_none]
-    | some p => simp [silentEmb_some]
-  simp only [IsLeast, lowerBounds, Set.mem_ofPred_eq, hnone]
-  rcases o with _ | ⟨l, b⟩
-  · exact ⟨Function.iterate_fixed (foldStep_none step a₀ b₀) _, fun _ _ => Nat.zero_le _⟩
-  · refine ⟨?_, fun n hn => ?_⟩
-    · rw [rounds, Option.elim_some, Function.iterate_succ_apply',
-        iterate_foldStep step a₀ b₀ l b le_rfl]
-      simp [foldStep]
-    · by_contra hlt
-      rw [iterate_foldStep step a₀ b₀ l b (by simp only [rounds, Option.elim_some] at hlt; omega)]
-        at hn
-      exact Option.some_ne_none _ hn
+/-- Compose two tidily computing machines, absorbing intermediate word length and fixed tape
+overhead into one multiplicative constant. -/
+private lemma tidy_comp {X : Type*} {x w y : X → List Bool} {T₁ S₁ T₂ S₂ L : X → ℕ}
+    {c₁ c₂ cL : ℕ} {k₁ k₂ : ℕ} {Q₁ Q₂ : Type} [Finite Q₁] [Finite Q₂]
+    {tm₁ : MultiTapeTM k₁ Bool Q₁} {tm₂ : MultiTapeTM k₂ Bool Q₂}
+    (h₁ : ∀ a, tm₁.ComputesTidilyInTimeAndSpace (x a) (w a) (c₁ * (T₁ a + 1)) (c₁ * (S₁ a + 1)))
+    (h₂ : ∀ a, tm₂.ComputesTidilyInTimeAndSpace (w a) (y a) (c₂ * (T₂ a + 1)) (c₂ * (S₂ a + 1)))
+    (hl : ∀ a, (w a).length ≤ cL * (L a + 1)) :
+    ∃ c, ∃ (k : ℕ) (Q : Type) (_ : Finite Q) (tm : MultiTapeTM k Bool Q), ∀ a,
+      tm.ComputesTidilyInTimeAndSpace (x a) (y a)
+        (c * (T₁ a + T₂ a + L a + 1)) (c * (S₁ a + S₂ a + L a + 1)) := by
+  refine ⟨c₁ + c₂ + 5 * cL + 6 * max k₁ k₂ + 20, _, _, inferInstance, tm₂.comp tm₁ true,
+    fun a => ((h₁ a).comp (h₂ a) true).mono ?_ ?_⟩
+  all_goals
+    have h5 := Nat.mul_le_mul_left 5 (hl a)
+    ring_nf at h5 ⊢
+    omega
+
+/-- Compose a tidily computing machine with a linear-time machine on its output word. -/
+private lemma tidy_comp_linear {X : Type*} {x w y : X → List Bool} {T₁ S₁ L : X → ℕ}
+    {c₁ c₂ cL : ℕ} {k₁ k₂ : ℕ} {Q₁ Q₂ : Type} [Finite Q₁] [Finite Q₂]
+    {tm₁ : MultiTapeTM k₁ Bool Q₁} {tm₂ : MultiTapeTM k₂ Bool Q₂}
+    (h₁ : ∀ a, tm₁.ComputesTidilyInTimeAndSpace (x a) (w a) (c₁ * (T₁ a + 1)) (c₁ * (S₁ a + 1)))
+    (h₂ : ∀ a, tm₂.ComputesTidilyInTimeAndSpace (w a) (y a)
+      (c₂ * ((w a).length + 1)) (c₂ * ((w a).length + 1)))
+    (hl : ∀ a, (w a).length ≤ cL * (L a + 1)) :
+    ∃ c, ∃ (k : ℕ) (Q : Type) (_ : Finite Q) (tm : MultiTapeTM k Bool Q), ∀ a,
+      tm.ComputesTidilyInTimeAndSpace (x a) (y a)
+        (c * (T₁ a + L a + 1)) (c * (S₁ a + L a + 1)) := by
+  refine ⟨c₁ + (c₂ + 5) * cL + c₂ + 6 * max k₁ k₂ + 20, _, _, inferInstance, tm₂.comp tm₁ true,
+    fun a => ((h₁ a).comp (h₂ a) true).mono ?_ ?_⟩
+  all_goals
+    have h := Nat.mul_le_mul_left (c₂ + 5) (hl a)
+    ring_nf at h ⊢
+    omega
 
 /-- The cost of a round beyond reading the state: `u` of the argument of `step` plus the length of
 the next state, unless the list is empty. -/
@@ -148,61 +141,47 @@ private theorem roundMachine [hLE : ListEncoding encA encL] [hBA : PairEncoding 
         (c * ((encO o).length + roundCost step a₀ b₀ encS ts o + 1))
         (c * ((encO o).length + roundCost step a₀ b₀ encS ss o + 1)) := by
   have hlist := hSE.fst.comp (hOE.getD ([], b₀))
-  have htail := hLE.tail.comp hlist
   have harg : ComputableInDegree (arg a₀ b₀) encO encBA 1 1 :=
     (hSE.snd.comp (hOE.getD ([], b₀))).pair ((hLE.headD a₀).comp hlist)
   obtain ⟨ca, ka, Qa, _, tma, ha⟩ := Internal.NormalForm.linear harg
-  let A := 6 * ca + 6 * max ka ks + 30
-  have happ : ComputableInTimeAndSpace
-      (fun o => step (arg a₀ b₀ o).1 (arg a₀ b₀ o).2) encO encB
-      (fun o => A * ((encO o).length + ts (arg a₀ b₀ o) + 1))
-      (fun o => A * ((encO o).length + ss (arg a₀ b₀ o) + 1)) := by
-    refine ⟨_, _, inferInstance, tms.comp tma true, fun o =>
-      (((ha o).comp (hstep _) true).mono ?_ ?_).computesInTimeAndSpace⟩
-    all_goals have hl := (ha o).length_output_le; dsimp [A]; ring_nf at hl ⊢; omega
-  obtain ⟨ct, kt, Qt, _, tmt, ht⟩ := Internal.NormalForm.linear htail
+  obtain ⟨A, kA, QA, _, tmA, hA⟩ := tidy_comp (c₂ := 1)
+    (T₂ := fun o => ts (arg a₀ b₀ o)) (S₂ := fun o => ss (arg a₀ b₀ o))
+    ha (fun o => (hstep _).mono (by omega) (by omega)) fun o => (ha o).length_output_le
+  obtain ⟨ct, kt, Qt, _, tmt, ht⟩ := Internal.NormalForm.linear (hLE.tail.comp hlist)
   obtain ⟨cn, hn⟩ := hSE.pair_mono
-    (show ComputableInTimeAndSpace _ encO encL _ _ from
-      ⟨kt, Qt, inferInstance, tmt, fun o => (ht o).computesInTimeAndSpace⟩) happ
-  let N := cn * (ct + A + 2)
+    (⟨kt, Qt, inferInstance, tmt, fun o => (ht o).computesInTimeAndSpace⟩ :
+      ComputableInTimeAndSpace _ encO encL _ _)
+    (⟨kA, QA, inferInstance, tmA, fun o => (hA o).computesInTimeAndSpace⟩ :
+      ComputableInTimeAndSpace _ encO encB _ _)
   have hnext : ComputableInO (next step a₀ b₀) encO encS
       (fun o => (encO o).length + ts (arg a₀ b₀ o))
       (fun o => (encO o).length + ss (arg a₀ b₀ o) + (encS (next step a₀ b₀ o)).length) := by
-    refine ⟨N, hn.mono (fun o => ?_) (fun o => ?_)⟩
-    all_goals dsimp [N, next]; ring_nf; omega
+    refine ⟨cn * (ct + 2 * A + 2), hn.mono (fun o => ?_) (fun o => ?_)⟩
+    all_goals
+      dsimp only [next, Function.comp_apply]
+      ring_nf
+      omega
   obtain ⟨cN, kN, QN, _, tmN, hN⟩ := Internal.NormalForm.bigO hnext
   obtain ⟨co, ko, Qo, _, tmo, ho⟩ := Internal.NormalForm.linear hOE.some
-  let C := cN + (co + 5) + 6 * max kN ko + 30
-  have hsome : ∀ o, (tmo.comp tmN true).ComputesTidilyInTimeAndSpace
-      (encO o) (encO (some (next step a₀ b₀ o)))
-      (C * ((encO o).length + ts (arg a₀ b₀ o) + (encS (next step a₀ b₀ o)).length + 1))
-      (C * ((encO o).length + ss (arg a₀ b₀ o) + (encS (next step a₀ b₀ o)).length + 1)) := by
-    intro o
-    apply ((hN o).comp (ho _) true).mono
-    all_goals dsimp [C]; ring_nf; omega
+  obtain ⟨C, kC, QC, _, tmC, hC⟩ := tidy_comp_linear (cL := 1)
+    (L := fun o => (encS (next step a₀ b₀ o)).length) hN (fun o => ho _) fun _ => by omega
   obtain ⟨ce, ke, Qe, _, tme, he⟩ := Internal.NormalForm.linear (hLE.isEmpty.comp hlist)
   obtain ⟨cz, kz, Qz, _, tmz, hz⟩ := Internal.NormalForm.linear
-    (ComputableInDegree.const (encIn := encO) (encMid := encO)
-      (none : Option (List α × β)))
+    (ComputableInDegree.const (encIn := encO) (encMid := encO) (none : Option (List α × β)))
   obtain ⟨ci, k, Q, hfinite, tm, htm⟩ := Internal.conditional
-    (encIn := encO) (encOut := encO) (encC := encBool)
-    (tmc := tme) (tmf := tmz) (tmg := tmo.comp tmN true)
-    (tc := fun o => ce * ((encO o).length + 1))
-    (sc := fun o => ce * ((encO o).length + 1))
-    (tf := fun o => cz * ((encO o).length + 1))
-    (sf := fun o => cz * ((encO o).length + 1))
+    (encOut := encO) (f := fun _ => (none : Option (List α × β)))
+    (g := fun o => some (next step a₀ b₀ o))
+    (tf := fun o => cz * ((encO o).length + 1)) (sf := fun o => cz * ((encO o).length + 1))
     (tg := fun o => C * ((encO o).length + ts (arg a₀ b₀ o) +
       (encS (next step a₀ b₀ o)).length + 1))
-    (sg := fun o => C * ((encO o).length + ss (arg a₀ b₀ o) +
+    (sg := fun o => C * ((encO o).length + ss (arg a₀ b₀ o) + (encS (next step a₀ b₀ o)).length +
       (encS (next step a₀ b₀ o)).length + 1))
-    (c := fun o : Option (List α × β) => (o.getD ([], b₀)).1.isEmpty)
-    (f := fun _ => (none : Option (List α × β)))
-    (g := fun o => some (next step a₀ b₀ o)) he
+    he
     (fun o : {o : Option (List α × β) // (o.getD ([], b₀)).1.isEmpty = true} => hz o)
-    (fun o : {o : Option (List α × β) // (o.getD ([], b₀)).1.isEmpty = false} => hsome o)
-  refine ⟨ce + cz + C + ci + 1, k, Q, hfinite, tm, fun o => (htm o).mono ?_ ?_⟩
+    (fun o : {o : Option (List α × β) // (o.getD ([], b₀)).1.isEmpty = false} => hC o)
+  refine ⟨ce + cz + 2 * C + ci + 1, k, Q, hfinite, tm, fun o => (htm o).mono ?_ ?_⟩
   all_goals
-    dsimp only [foldStep, roundCost]
+    dsimp only [foldStep, roundCost, Function.comp_apply]
     split_ifs <;> ring_nf <;> omega
 
 /-- Compile a fold from supplied machines, with the original independent prefix bounds. -/
@@ -241,79 +220,28 @@ public theorem foldl {γ α β : Type u} {encIn : γ ↪ List Bool}
   obtain ⟨cF, kF, QF, _, tmF, hF⟩ := roundMachine (encA := encA) (encL := encL) (encS := encS)
     (encO := silentEmb encO) step a₀ (init x₀) hstep
   set g := foldStep step a₀ (init x₀)
-  let tAlong (o : Option (List α × β)) := (Finset.Iic (rounds o)).sup
-    fun n => roundCost step a₀ (init x₀) encS tStep (g^[n] o)
-  let sAlong (o : Option (List α × β)) := (Finset.Iic (rounds o)).sup
-    fun n => roundCost step a₀ (init x₀) encS sStep (g^[n] o)
-  let lAlong (o : Option (List α × β)) := (Finset.Iic (rounds o)).sup
-    fun n => (silentEmb encO (g^[n] o)).length
-  have htAlong (o) : tAlong o = _ := rfl
-  have hsAlong (o) : sAlong o = _ := rfl
-  have hlAlong (o) : lAlong o = _ := rfl
-  let ci := 2 * (kF + 3) * (6 * kF + 54) + (4 * kF + 42)
-  have hloop (o) : (tmF.iterateWhile true).ComputesTidilyInTimeAndSpace
-      (silentEmb encO o) (silentEmb encO (g^[rounds o] o))
-      ((cF + ci) * ((rounds o + 1) * (tAlong o + lAlong o + 1)))
-      ((ci * (cF + 1) + 1) * (sAlong o + lAlong o + 1)) := by
-    have hr := isLeast_rounds step a₀ (init x₀) (enc := encO) o
-    have hround (n : ℕ) (hn : n ≤ rounds o) :
-        tmF.ComputesTidilyInTimeAndSpace (silentEmb encO (g^[n] o))
-          (silentEmb encO (g^[n + 1] o))
-          (cF * (tAlong o + lAlong o + 1)) (cF * (sAlong o + lAlong o + 1)) := by
-      have ht := Finset.le_sup (f := fun n =>
-        roundCost step a₀ (init x₀) encS tStep (g^[n] o)) (Finset.mem_Iic.mpr hn)
-      have hs := Finset.le_sup (f := fun n =>
-        roundCost step a₀ (init x₀) encS sStep (g^[n] o)) (Finset.mem_Iic.mpr hn)
-      have hl := Finset.le_sup (f := fun n => (silentEmb encO (g^[n] o)).length)
-        (Finset.mem_Iic.mpr hn)
-      change _ ≤ tAlong o at ht
-      change _ ≤ sAlong o at hs
-      change _ ≤ lAlong o at hl
-      simpa only [Function.iterate_succ_apply'] using (hF (g^[n] o)).mono
-        (t' := cF * (tAlong o + lAlong o + 1))
-        (s' := cF * (sAlong o + lAlong o + 1))
-        (Nat.mul_le_mul_left cF (by omega)) (Nat.mul_le_mul_left cF (by omega))
-    have h := computesTidily_iterateWhile
-      (w := fun n => silentEmb encO (g^[n] o))
-      (t := cF * (tAlong o + lAlong o + 1))
-      (s := cF * (sAlong o + lAlong o + 1)) (l := lAlong o) hround
-      (fun n hn => Finset.le_sup (f := fun n => (silentEmb encO (g^[n] o)).length)
-        (Finset.mem_Iic.mpr hn))
-      (fun n hn he => Nat.not_le_of_lt hn (hr.2 (by simpa using he)))
-      (by simpa using hr.1) true
-    simpa only [Function.iterate_zero_apply] using h.mono
-      (by dsimp [ci]; ring_nf; omega) (by dsimp [ci]; ring_nf; omega)
   obtain ⟨cp, hp⟩ := hSE.pair
-    (show ComputableInTimeAndSpace list encIn encL t s from
-      ⟨kl, Ql, inferInstance, tml, fun x => (hlist x).computesInTimeAndSpace⟩)
-    (show ComputableInTimeAndSpace init encIn encB t s from
-      ⟨ki, Qi, inferInstance, tmi, fun x => (hinit x).computesInTimeAndSpace⟩)
-  have hpair : ComputableInO (fun x => (list x, init x)) encIn encS t
-      (fun x => s x + lMax x) := by
-    refine ⟨cp, hp.mono (fun _ => le_rfl) (fun x => ?_)⟩
-    have hl := hlMax x 0 (Nat.zero_le _)
-    simpa using Nat.mul_le_mul_left cp (Nat.add_le_add_right (Nat.add_le_add_left hl (s x)) 1)
-  obtain ⟨cP, kP, QP, _, tmP, hP⟩ := Internal.NormalForm.bigO hpair
+    (⟨kl, Ql, inferInstance, tml, fun x => (hlist x).computesInTimeAndSpace⟩ :
+      ComputableInTimeAndSpace list encIn encL t s)
+    (⟨ki, Qi, inferInstance, tmi, fun x => (hinit x).computesInTimeAndSpace⟩ :
+      ComputableInTimeAndSpace init encIn encB t s)
+  have hl0 (x) : (encS (list x, init x)).length ≤ lMax x := by
+    simpa using hlMax x 0 (Nat.zero_le _)
+  obtain ⟨cP, kP, QP, _, tmP, hP⟩ := Internal.NormalForm.bigO
+    (⟨cp, hp.mono (fun _ => le_rfl) fun x =>
+      Nat.mul_le_mul_left cp (Nat.add_le_add_right (Nat.add_le_add_left (hl0 x) _) 1)⟩ :
+      ComputableInO (fun x => (list x, init x)) encIn encS t (fun x => s x + lMax x))
   obtain ⟨cs, kS, QS, _, tmS, hS⟩ := Internal.NormalForm.linear
     ((encodeSilent (enc₁ := encS) (encO := encO)).comp hOE.some)
-  let cStart := cP + cs + 6 * max kP kS + 30
-  have hstart (x) : (tmS.comp tmP true).ComputesTidilyInTimeAndSpace
-      (encIn x) (silentEmb encO (some (list x, init x)))
-      (cStart * (t x + lMax x + 1)) (cStart * (s x + lMax x + 1)) := by
-    have hl : (encS (list x, init x)).length ≤ lMax x := by
-      simpa using hlMax x 0 (Nat.zero_le _)
-    apply ((hP x).comp (hS _) true).mono
-    all_goals
-      have hlc := Nat.mul_le_mul_left cs hl
-      dsimp [cStart]
-      ring_nf at hlc ⊢
-      omega
-  have hcs (p : List α × β) : (silentEmb encO (some p)).length ≤ cs * ((encS p).length + 1) :=
-    (hS p).length_output_le
-  have hrounds (x : γ) : rounds (some (list x, init x)) = (list x).length := rfl
+  obtain ⟨cStart, kStart, QStart, _, tmStart, hstart⟩ := tidy_comp_linear (cL := 1) (L := lMax)
+    hP (fun x => hS _) fun x => (Nat.one_mul _).symm ▸ (hl0 x).trans (Nat.le_succ _)
   have hstate (x : γ) {i : ℕ} (hi : i ≤ (list x).length) : g^[i] (some (list x, init x)) =
       some ((list x).drop i, ((list x).take i).foldl step (init x)) :=
     iterate_foldStep step a₀ (init x₀) _ _ hi
+  have hlen (x : γ) {i : ℕ} (hi : i ≤ (list x).length) :
+      (silentEmb encO (g^[i] (some (list x, init x)))).length ≤ cs * (lMax x + 1) :=
+    hstate x hi ▸ ((hS _).length_output_le).trans
+      (Nat.mul_le_mul_left cs (Nat.add_le_add_right (hlMax x i hi) 1))
   have hstep_le (x : γ) {u : β × α → ℕ} {U : ℕ}
       (hu : ∀ i (hi : i < (list x).length),
         u (((list x).take i).foldl step (init x), (list x)[i]) ≤ U)
@@ -322,96 +250,61 @@ public theorem foldl {γ α β : Type u} {encIn : γ ↪ List Bool}
     rw [roundCost, hstate x hi, Option.getD_some]
     split_ifs with h
     · exact Nat.zero_le _
-    · have hi' : i < (list x).length := by
-        by_contra hc
-        simp [List.drop_eq_nil_of_le (by omega : (list x).length ≤ i)] at h
-      have hdrop := List.drop_eq_getElem_cons hi'
-      refine Nat.add_le_add ?_ ?_
-      · simp only [arg, Option.getD_some, hdrop, List.headD_cons]
-        exact hu i hi'
-      · have := hlMax x (i + 1) hi'
-        simp only [next, arg, Option.getD_some, hdrop, List.tail_cons, List.headD_cons]
-        rwa [List.take_succ_eq_append_getElem hi', List.foldl_append, List.foldl_cons,
-          List.foldl_nil] at this
-  have htx (x : γ) : tAlong (some (list x, init x)) ≤ tMax x + lMax x := by
-    rw [htAlong]
-    exact Finset.sup_le fun i hi => hstep_le x (htMax x) (by rwa [Finset.mem_Iic, hrounds] at hi)
-  have hsx (x : γ) : sAlong (some (list x, init x)) ≤ sMax x + lMax x := by
-    rw [hsAlong]
-    exact Finset.sup_le fun i hi => hstep_le x (hsMax x) (by rwa [Finset.mem_Iic, hrounds] at hi)
-  have hlen (x : γ) {i : ℕ} (hi : i ≤ (list x).length) :
-      (silentEmb encO (g^[i] (some (list x, init x)))).length ≤ cs * (lMax x + 1) := by
-    rw [hstate x hi]
-    exact (hcs _).trans (Nat.mul_le_mul_left cs (Nat.add_le_add_right (hlMax x i hi) 1))
-  have hlx (x : γ) : lAlong (some (list x, init x)) ≤ cs * (lMax x + 1) := by
-    rw [hlAlong]
-    exact Finset.sup_le fun i hi => hlen x (by rwa [Finset.mem_Iic, hrounds] at hi)
-  obtain ⟨cf, kf, Qf, _, tmf, hf⟩ := Internal.NormalForm.linear
-    ((hSE.snd.comp (hOE.getD ([], init x₀))).comp (decodeSilent encO))
-  let A := (cF + ci) * (cs + 2)
-  let D := (ci * (cF + 1) + 1) * (cs + 2)
+    · have hi' : i < (list x).length := lt_of_le_of_ne hi fun he => by simp [he] at h
+      have hhl := hlMax x (i + 1) hi'
+      rw [List.take_succ_eq_append_getElem hi', List.foldl_append, List.foldl_cons,
+        List.foldl_nil] at hhl
+      simpa only [next, arg, Option.getD_some, List.drop_eq_getElem_cons hi', List.tail_cons,
+        List.headD_cons] using Nat.add_le_add (hu i hi') hhl
+  let ci := 2 * (kF + 3) * (6 * kF + 54) + (4 * kF + 42)
+  let M := (ci * (cF + 1) + cF + 1) * (cs + 2)
   have hrun (x) : (tmF.iterateWhile true).ComputesTidilyInTimeAndSpace
       (silentEmb encO (some (list x, init x)))
       (silentEmb encO (some ([], (list x).foldl step (init x))))
-      (A * (((list x).length + 1) * (tMax x + lMax x + 1)))
-      (D * (sMax x + lMax x + 1)) := by
-    have hfinal : g^[rounds (some (list x, init x))] (some (list x, init x)) =
-        some ([], (list x).foldl step (init x)) := by
-      rw [hrounds, iterate_foldStep step a₀ (init x₀) _ _ le_rfl]; simp
-    rw [← hfinal]
-    apply (hloop _).mono
-    · dsimp only [A]; rw [hrounds]
-      calc
-        _ ≤ (cF + ci) * (((list x).length + 1) *
-            ((cs + 2) * (tMax x + lMax x + 1))) := by
-          apply Nat.mul_le_mul_left _
-          apply Nat.mul_le_mul_left _
-          have ht := htx x; have hl := hlx x
-          nlinarith
-        _ = _ := by ring
-    · dsimp only [D]
-      calc
-        _ ≤ (ci * (cF + 1) + 1) * ((cs + 2) * (sMax x + lMax x + 1)) := by
-          apply Nat.mul_le_mul_left _
-          have hs := hsx x; have hl := hlx x
-          nlinarith
-        _ = _ := by ring
-  let K₁ := 6 * max (max kP kS + 2) (kF + 1 + 2) + 20
-  let K₂ := 6 * max (max (max kP kS + 2) (kF + 1 + 2) + 2) kf + 20
-  let C := cStart + A + D + (cf + 10) * cs + K₁ + K₂ + cf + 30
-  refine ⟨C, _, _, inferInstance,
-    tmf.comp ((tmF.iterateWhile true).comp (tmS.comp tmP true) true) true, fun x => ?_⟩
-  have h := ((hstart x).comp (hrun x) true).comp
-    (hf (some ([], (list x).foldl step (init x)))) true
-  have hi : (silentEmb encO (some (list x, init x))).length ≤ cs * (lMax x + 1) := by
-    apply (hcs _).trans (Nat.mul_le_mul_left cs _)
-    have hh := hlMax x 0 (Nat.zero_le _); simpa using Nat.add_le_add_right hh 1
-  have he : (silentEmb encO (some ([], (list x).foldl step (init x)))).length ≤
-      cs * (lMax x + 1) := by
-    apply (hcs _).trans (Nat.mul_le_mul_left cs _)
-    have hh := hlMax x (list x).length le_rfl
-    simpa using Nat.add_le_add_right hh 1
-  apply h.mono
-  · have hm : lMax x + 1 ≤ ((list x).length + 1) * (tMax x + lMax x + 1) := by
-      nlinarith
-    change cStart * (t x + lMax x + 1) +
-      A * (((list x).length + 1) * (tMax x + lMax x + 1)) +
-      4 * (silentEmb encO (some (list x, init x))).length + 9 +
-      cf * ((silentEmb encO (some ([], (list x).foldl step (init x)))).length + 1) +
-      4 * (silentEmb encO (some ([], (list x).foldl step (init x)))).length + 9 ≤ _
-    have hiw := Nat.mul_le_mul_left 4 hi
-    have hew := Nat.mul_le_mul_left (cf + 4) he
-    have him := Nat.mul_le_mul_left (cStart + (cf + 8) * cs) hm
-    dsimp only [C]
-    ring_nf at hiw hew him ⊢
+      (M * (((list x).length + 1) * (tMax x + lMax x + 1) + 1))
+      (M * (sMax x + lMax x + 1)) := by
+    let Lx := cs * (lMax x + 1)
+    have hloop := computesTidily_iterateWhile
+      (w := fun n => silentEmb encO (g^[n] (some (list x, init x))))
+      (r := (list x).length) (t := cF * (Lx + (tMax x + lMax x) + 1))
+      (s := cF * (Lx + (sMax x + lMax x) + 1)) (l := Lx)
+      (fun n hn => by
+        simpa only [Function.iterate_succ_apply'] using (hF (g^[n] (some (list x, init x)))).mono
+          (Nat.mul_le_mul_left cF (Nat.add_le_add_right
+            (Nat.add_le_add (hlen x hn) (hstep_le x (htMax x) hn)) 1))
+          (Nat.mul_le_mul_left cF (Nat.add_le_add_right
+            (Nat.add_le_add (hlen x hn) (hstep_le x (hsMax x) hn)) 1)))
+      (fun n hn => hlen x hn) (fun n hn => by simp [hstate x hn])
+      (by simp [Function.iterate_succ_apply', hstate x le_rfl, g, foldStep]) true
+    simp only [Function.iterate_zero_apply, hstate x le_rfl, List.drop_length,
+      List.take_length] at hloop
+    refine hloop.mono ?_ ?_
+    · have hinner : cF * (Lx + (tMax x + lMax x) + 1) + 10 * Lx + 24 + (8 * Lx + 17) ≤
+          M * (tMax x + lMax x + 1) := by
+        dsimp only [M, ci, Lx]
+        ring_nf
+        omega
+      calc _ ≤ ((list x).length + 1) * (cF * (Lx + (tMax x + lMax x) + 1) + 10 * Lx + 24) +
+            ((list x).length + 1) * (8 * Lx + 17) := by
+            rw [Nat.add_assoc]
+            exact Nat.add_le_add_left (Nat.le_mul_of_pos_left _ (Nat.succ_pos _)) _
+        _ = ((list x).length + 1) * _ := (Nat.mul_add ..).symm
+        _ ≤ ((list x).length + 1) * (M * (tMax x + lMax x + 1)) := Nat.mul_le_mul_left _ hinner
+        _ ≤ _ := mul_left_comm ((list x).length + 1) M _ ▸ Nat.mul_le_mul_left M (Nat.le_succ _)
+    · dsimp only [M, ci, Lx]
+      ring_nf
+      omega
+  obtain ⟨cMid, kMid, QMid, _, tmMid, hMid⟩ := tidy_comp hstart hrun fun x => hlen x (Nat.zero_le _)
+  obtain ⟨cf, kf, Qf, _, tmf, hf⟩ := Internal.NormalForm.linear
+    ((hSE.snd.comp (hOE.getD ([], init x₀))).comp (decodeSilent encO))
+  obtain ⟨cOut, kOut, QOut, _, tmOut, hOut⟩ := tidy_comp_linear hMid
+    (fun x => hf (some ([], (list x).foldl step (init x))))
+    fun x => by simpa [hstate x le_rfl] using hlen x le_rfl
+  refine ⟨6 * cOut, kOut, QOut, inferInstance, tmOut, fun x => (hOut x).mono ?_ ?_⟩
+  · have hm : lMax x + 1 ≤ ((list x).length + 1) * (tMax x + lMax x + 1) := by nlinarith
+    have h4 := Nat.mul_le_mul_left (4 * cOut) hm
+    ring_nf at h4 ⊢
     omega
-  · change cStart * (s x + lMax x + 1) + D * (sMax x + lMax x + 1) +
-      5 * (silentEmb encO (some (list x, init x))).length + K₁ +
-      cf * ((silentEmb encO (some ([], (list x).foldl step (init x)))).length + 1) +
-      5 * (silentEmb encO (some ([], (list x).foldl step (init x)))).length + K₂ ≤ _
-    have hiw := Nat.mul_le_mul_left 5 hi
-    have hew := Nat.mul_le_mul_left (cf + 5) he
-    dsimp only [C]
-    ring_nf at hiw hew ⊢
+  · ring_nf
     omega
 end Turing.MultiTapeTM.Internal.FoldCompiler

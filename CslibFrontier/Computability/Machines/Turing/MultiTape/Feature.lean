@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.OutView
 public import Cslib.Computability.Machines.Turing.MultiTape.ConfigBound
 public import Std.Sat.CNF.Literal
-import Mathlib.Tactic.Ring
 
 /-!
 # Boolean features of configurations
@@ -60,8 +59,7 @@ namespace Turing
 
 /-- A cell is in the window `-T, …, T` exactly when its absolute value is at most `T`. -/
 theorem mem_window_iff_abs_le {T : ℕ} {z : ℤ} : z ∈ window T ↔ |z| ≤ T := by
-  rw [mem_window, Int.abs_eq_natAbs]
-  exact Nat.cast_le.symm
+  simp [mem_window, Int.abs_eq_natAbs]
 
 /-- The cells `-T, …, T` of the window, from left to right. -/
 def windowList (T : ℕ) : List ℤ := (List.range (2 * T + 1)).map fun i : ℕ => (i : ℤ) - T
@@ -76,9 +74,8 @@ def windowList (T : ℕ) : List ℤ := (List.range (2 * T + 1)).map fun i : ℕ 
 theorem nodup_windowList (T : ℕ) : (windowList T).Nodup :=
   (List.nodup_range).map fun _ _ h => by simpa using h
 
-@[simp] theorem toFinset_windowList (T : ℕ) : (windowList T).toFinset = window T := by
-  ext z
-  rw [List.mem_toFinset, mem_windowList, mem_window_iff_abs_le]
+@[simp] theorem toFinset_windowList (T : ℕ) : (windowList T).toFinset = window T :=
+  Finset.ext fun _ => by simp [mem_window_iff_abs_le]
 
 namespace MultiTapeTM
 
@@ -198,15 +195,13 @@ variable {cfg : Cfg k Bool State input} {i : Fin k}
 /-- A work head reads the symbol in the cell it is on, for a head within the window. -/
 theorem holds_read_iff {T : ℕ} (hb : |cfg.workTapePos i| ≤ T) (s : Option Bool) :
     (read i s).Holds cfg ↔ ∃ z ∈ window T, (head i z).Holds cfg ∧ (cell i z s).Holds cfg := by
-  simp only [holds_read, holds_head, holds_cell, mem_window_iff_abs_le]
-  exact ⟨fun h => ⟨_, hb, rfl, h⟩, fun ⟨_, _, hz, h⟩ => by rw [Cfg.workTapeSymbols, hz]; exact h⟩
+  simp [mem_window_iff_abs_le, Cfg.workTapeSymbols, hb]
 
 /-- The input head reads the input symbol at its position. -/
 theorem holds_inRead_iff (s : Option Bool) :
     (inRead s : Feature k State).Holds cfg ↔
       ∃ j ∈ Finset.range (input.length + 2), (inPos j).Holds cfg ∧ inputAt input j = s := by
-  simp only [holds_inRead, holds_inPos, Finset.mem_range, Cfg.inputSymbol_eq_inputAt]
-  exact ⟨fun h => ⟨_, cfg.inputPos.isLt, rfl, h⟩, fun ⟨_, _, hj, h⟩ => hj ▸ h⟩
+  grind [Holds, Cfg.inputSymbol_eq_inputAt, cfg.inputPos.isLt]
 
 /-- The situation holds when the state and the symbols read are those of the situation. -/
 theorem holds_sit_iff (y : Situation k State) :
@@ -217,8 +212,7 @@ theorem holds_sit_iff (y : Situation k State) :
 /-- In a configuration running in state `q`, exactly its own situation holds. -/
 theorem holds_sit_iff_eq {q : State} (hq : cfg.state = some q) (y : Situation k State) :
     (sit y).Holds cfg ↔ y = cfg.situation q := by
-  obtain ⟨q', s, r⟩ := y
-  simp [Holds, hq, Cfg.situation, eq_comm]
+  simp [Holds, hq, Cfg.situation, Situation.ext_iff, eq_comm]
 
 /-- In a halted configuration, no situation holds. -/
 theorem not_holds_sit (h : cfg.state = none) (y : Situation k State) : ¬(sit y).Holds cfg := by
@@ -247,11 +241,8 @@ theorem holds_step_state_iff [DecidableEq State] (q' : Option State) :
       ((state none).Holds cfg ∧ q' = none) ∨
         ∃ y ∈ (Finset.univ : Finset (Situation k State)).filter
           (fun y => (tm.actionOf y).state = q'), (sit y).Holds cfg := by
-  rcases hq : cfg.state with _ | q
-  · simp [hq, not_holds_sit hq, eq_comm]
-  · simp only [Finset.mem_filter, Finset.mem_univ, true_and, holds_sit_iff_eq hq,
-      exists_eq_right, holds_state, hq, reduceCtorEq, false_and, false_or, step_eq_apply tm hq,
-      Action.apply_state]
+  rcases hq : cfg.state with _ | q <;>
+    simp [hq, not_holds_sit, holds_sit_iff_eq, step_eq_apply, eq_comm]
 
 /-- The step equation for the input head. The input head moves at most one cell, so it comes from
 one of the positions `j - 1`, `j`, `j + 1`. -/
@@ -265,14 +256,13 @@ theorem holds_step_inPos_iff (j : ℕ) :
   rcases hq : cfg.state with _ | q
   · simp [hq, not_holds_sit hq]
   · simp only [holds_state, hq, reduceCtorEq, false_and, false_or, Finset.mem_filter,
-      Finset.mem_product, Finset.mem_univ, true_and, holds_inPos,
-      step_eq_apply tm hq, Action.apply_inputPos, val_moveInputPos_eq_moveInputPosNat]
-    refine ⟨fun h => ⟨(cfg.situation q, cfg.inputPos.val), ⟨?_, cfg.inputPos.isLt, h⟩,
-      (holds_sit_iff_eq hq _).2 rfl, rfl⟩, ?_⟩
-    · have := le_add_one_of_moveInputPosNat_eq cfg.inputPos.isLt h
-      simp only [Finset.mem_insert, Finset.mem_singleton]; omega
-    · rintro ⟨⟨y, _⟩, ⟨-, -, hy⟩, hsit, rfl⟩
-      exact (holds_sit_iff_eq hq y).1 hsit ▸ hy
+      Finset.mem_product, Finset.mem_univ, true_and, holds_inPos, step_eq_apply tm hq,
+      Action.apply_inputPos, val_moveInputPos_eq_moveInputPosNat, Prod.exists,
+      holds_sit_iff_eq hq, Finset.mem_insert, Finset.mem_singleton, ← and_assoc,
+      exists_eq_right', exists_eq_right]
+    have := le_add_one_of_moveInputPosNat_eq (d := (tm.actionOf (cfg.situation q)).inputTape)
+      (j := j) cfg.inputPos.isLt
+    grind [cfg.inputPos.isLt]
 
 /-- The step equation for a work head within the window `|z| ≤ T`, for a head that was within
 the window. -/
@@ -285,12 +275,9 @@ theorem holds_step_head_iff {T : ℕ} (hb : |cfg.workTapePos i| ≤ T) (z : ℤ)
   rcases hq : cfg.state with _ | q
   · simp [hq, not_holds_sit hq]
   · simp only [holds_state, hq, reduceCtorEq, false_and, false_or, Finset.mem_filter,
-      Finset.mem_univ, true_and, holds_head, step_eq_apply tm hq, Action.apply_workTapePos]
-    refine ⟨?_, fun ⟨y, _, hsit, hpos⟩ => by
-      rw [← (holds_sit_iff_eq hq y).1 hsit, hpos, sub_add_cancel]⟩
-    rintro rfl
-    exact ⟨cfg.situation q, by rwa [add_sub_cancel_right], (holds_sit_iff_eq hq _).2 rfl,
-      (add_sub_cancel_right _ _).symm⟩
+      Finset.mem_univ, true_and, holds_head, step_eq_apply tm hq, Action.apply_workTapePos,
+      holds_sit_iff_eq hq]
+    grind
 
 /-- The step equation for a work cell. -/
 theorem holds_step_cell_iff (z : ℤ) (s : Option Bool) :
@@ -304,11 +291,8 @@ theorem holds_step_cell_iff (z : ℤ) (s : Option Bool) :
   · simp [hq, not_holds_sit hq]
   · simp only [holds_state, hq, reduceCtorEq, false_or, Finset.mem_filter, Finset.mem_product,
       Finset.mem_univ, true_and, holds_head, holds_cell, step_eq_apply tm hq,
-      Action.apply_workTapes_eq_ite]
-    by_cases hz : cfg.workTapePos i = z
-    · subst hz
-      simp [Prod.exists, holds_sit_iff_eq hq]
-    · simp [hz, Ne.symm hz]
+      Action.apply_workTapes_eq_ite, Prod.exists, holds_sit_iff_eq hq]
+    grind
 
 /-- The step equation for the output. -/
 theorem holds_step_out_iff (o : OutView) :
@@ -317,10 +301,9 @@ theorem holds_step_out_iff (o : OutView) :
         ∃ y ∈ (Finset.univ ×ˢ Finset.univ : Finset (Situation k State × OutView)).filter
           (fun y => y.2.push (tm.actionOf y.1).output = o),
           (sit y.1).Holds cfg ∧ (out y.2).Holds cfg := by
-  rcases hq : cfg.state with _ | q
-  · simp [hq, not_holds_sit hq]
-  · simp [hq, step_eq_apply tm hq, OutView.ofList_append_toList, Prod.exists,
-      holds_sit_iff_eq hq]
+  rcases hq : cfg.state with _ | q <;>
+    simp [hq, not_holds_sit, step_eq_apply, OutView.ofList_append_toList, Prod.exists,
+      holds_sit_iff_eq]
 
 end Step
 
@@ -402,24 +385,15 @@ theorem mem_groups {g : List (Feature k State)} :
 /-- In a configuration whose work heads are in the window, some feature of each group holds. -/
 theorem exists_holds_of_mem_groups (hn : input.length = n) (hb : ∀ i, |cfg.workTapePos i| ≤ T)
     {g : List (Feature k State)} (hg : g ∈ groups n T) : ∃ φ ∈ g, φ.Holds cfg := by
-  rcases mem_groups.1 hg with rfl | rfl | ⟨i, rfl⟩ | ⟨i, z, -, rfl⟩ | rfl
-  · exact ⟨state cfg.state, List.mem_map_of_mem (mem_states _), rfl⟩
-  · exact ⟨inPos cfg.inputPos.val, List.mem_map_of_mem (List.mem_range.2 (hn ▸ cfg.inputPos.isLt)),
-      rfl⟩
-  · exact ⟨head i (cfg.workTapePos i), List.mem_map_of_mem (mem_windowList.2 (hb i)), rfl⟩
-  · exact ⟨cell i z (cfg.workTapes i z), List.mem_map_of_mem (mem_symbols _), rfl⟩
-  · exact ⟨out (OutView.ofList cfg.output), List.mem_map_of_mem (OutView.mem_all _), rfl⟩
+  rcases mem_groups.1 hg with rfl | rfl | ⟨i, rfl⟩ | ⟨i, z, -, rfl⟩ | rfl <;>
+    simp [Holds, ← hn, cfg.inputPos.isLt, hb]
 
 /-- At most one feature of each group holds. -/
 theorem eq_of_holds_of_mem_groups {g : List (Feature k State)} (hg : g ∈ groups n T)
     {φ ψ : Feature k State} (hφ : φ ∈ g) (hψ : ψ ∈ g) (h₁ : φ.Holds cfg) (h₂ : ψ.Holds cfg) :
     φ = ψ := by
   rcases mem_groups.1 hg with rfl | rfl | ⟨i, rfl⟩ | ⟨i, z, -, rfl⟩ | rfl <;>
-  · obtain ⟨a, -, rfl⟩ := List.mem_map.1 hφ
-    obtain ⟨b, -, rfl⟩ := List.mem_map.1 hψ
-    simp only [Holds] at h₁ h₂
-    subst h₁ h₂
-    rfl
+    grind [Holds]
 
 theorem mem_basic_iff_exists_mem_groups {φ : Feature k State} :
     φ ∈ basic n T ↔ ∃ g ∈ groups n T, φ ∈ g :=
@@ -430,18 +404,7 @@ theorem mem_basic {φ : Feature k State} :
       (∃ i, ∃ z : ℤ, |z| ≤ T ∧ φ = head i z) ∨
         (∃ i, ∃ z : ℤ, ∃ s, |z| ≤ T ∧ φ = cell i z s) ∨ ∃ o, φ = out o := by
   simp only [mem_basic_iff_exists_mem_groups, mem_groups]
-  refine ⟨?_, ?_⟩
-  · rintro ⟨_, rfl | rfl | ⟨i, rfl⟩ | ⟨i, z, hz, rfl⟩ | rfl, hφ⟩ <;>
-      obtain ⟨a, ha, rfl⟩ := List.mem_map.1 hφ
-    exacts [.inl ⟨a, rfl⟩, .inr (.inl ⟨a, List.mem_range.1 ha, rfl⟩),
-      .inr (.inr (.inl ⟨i, a, mem_windowList.1 ha, rfl⟩)),
-      .inr (.inr (.inr (.inl ⟨i, z, a, hz, rfl⟩))), .inr (.inr (.inr (.inr ⟨a, rfl⟩)))]
-  · rintro (⟨q, rfl⟩ | ⟨j, hj, rfl⟩ | ⟨i, z, hz, rfl⟩ | ⟨i, z, s, hz, rfl⟩ | ⟨o, rfl⟩)
-    exacts [⟨_, .inl rfl, List.mem_map_of_mem (mem_states q)⟩,
-      ⟨_, .inr (.inl rfl), List.mem_map_of_mem (List.mem_range.2 hj)⟩,
-      ⟨_, .inr (.inr (.inl ⟨i, rfl⟩)), List.mem_map_of_mem (mem_windowList.2 hz)⟩,
-      ⟨_, .inr (.inr (.inr (.inl ⟨i, z, hz, rfl⟩))), List.mem_map_of_mem (mem_symbols s)⟩,
-      ⟨_, .inr (.inr (.inr (.inr rfl))), List.mem_map_of_mem (OutView.mem_all o)⟩]
+  grind [mem_states, mem_windowList, mem_symbols, OutView.mem_all]
 
 theorem state_mem_basic (q : Option State) : state q ∈ (basic n T : List (Feature k State)) :=
   mem_basic.2 (Or.inl ⟨q, rfl⟩)
@@ -469,7 +432,7 @@ theorem length_basic (n T : ℕ) :
     Function.comp_def, List.length_map, length_states, List.length_range, length_windowList,
     length_symbols, List.map_const', List.sum_cons, List.sum_append, List.sum_replicate,
     List.length_finRange, List.length_product, OutView.length_all, List.map_nil, List.sum_nil]
-  ring
+  grind
 
 variable [DecidableEq State] (tm : MultiTapeTM k Bool State)
 
@@ -509,15 +472,11 @@ theorem holds_step_iff_exists_stepTerms (hn : input.length = n)
     φ.Holds (tm.step cfg) ↔ ∃ c ∈ stepTerms tm n T φ, Term.Holds cfg c := by
   subst hn
   rcases mem_basic.1 hφ with ⟨q, rfl⟩ | ⟨j, -, rfl⟩ | ⟨i, z, -, rfl⟩ | ⟨i, z, s, -, rfl⟩ | ⟨o, rfl⟩
-  · rw [holds_step_state_iff]
-    cases q <;> simp [stepTerms, or_and_right, exists_or]
-  · rw [holds_step_inPos_iff]
-    simp [stepTerms, Prod.exists, or_and_right, exists_or, and_assoc]
+  · cases q <;> simp [holds_step_state_iff tm, stepTerms, or_and_right, exists_or]
+  · simp [holds_step_inPos_iff tm, stepTerms, Prod.exists, or_and_right, exists_or, and_assoc]
   · simp [holds_step_head_iff tm (hb i), stepTerms, or_and_right, exists_or]
-  · rw [holds_step_cell_iff]
-    simp [stepTerms, and_or_left, or_assoc, and_assoc]
-  · rw [holds_step_out_iff]
-    simp [stepTerms, or_and_right, exists_or]
+  · simp [holds_step_cell_iff tm, stepTerms, and_or_left, or_assoc, and_assoc]
+  · simp [holds_step_out_iff tm, stepTerms, or_and_right, exists_or]
 
 /-- A feature has at most `4 |Situation| + 2` terms in its step equation. -/
 theorem length_stepTerms_le (φ : Feature k State) :
@@ -537,35 +496,11 @@ theorem length_le_three_of_mem_stepTerms {φ : Feature k State} {c : Term k Stat
 theorem mem_basic_of_mem_stepTerms {φ : Feature k State} (hφ : φ ∈ basic n T)
     {c : Term k State} (hc : c ∈ stepTerms tm n T φ) {l : Std.Sat.Literal (Feature k State)}
     (hl : l ∈ c) : l.1 ∈ basic n T ∨ ∃ y, l = (sit y, true) := by
-  have hsit (y : Situation k State) :
-      (sit y, true) = l → l.1 ∈ basic n T ∨ ∃ y, l = (sit y, true) :=
-    fun h => Or.inr ⟨y, h.symm⟩
   rcases mem_basic.1 hφ with ⟨q, rfl⟩ | ⟨j, hj, rfl⟩ | ⟨i, z, hz, rfl⟩ | ⟨i, z, s, hz, rfl⟩ |
     ⟨o, rfl⟩ <;>
     simp only [stepTerms, List.mem_append, List.mem_cons, List.mem_map, List.mem_filter,
-      decide_eq_true_eq] at hc
-  · rcases hc with hc | ⟨y, -, rfl⟩
-    · cases q <;> simp only [↓reduceIte, reduceCtorEq, List.mem_singleton, List.not_mem_nil] at hc
-      exact List.mem_singleton.1 (hc ▸ hl) ▸ Or.inl (state_mem_basic _)
-    · exact hsit y (List.mem_singleton.1 hl).symm
-  · rcases hc with rfl | ⟨⟨y, j'⟩, ⟨-, hj', -⟩, rfl⟩ <;>
-      simp only [List.mem_cons, List.mem_nil_iff, or_false] at hl <;> rcases hl with rfl | rfl
-    exacts [Or.inl (state_mem_basic _), Or.inl (inPos_mem_basic hj), hsit y rfl,
-      Or.inl (inPos_mem_basic hj')]
-  · rcases hc with rfl | ⟨y, ⟨-, hy⟩, rfl⟩ <;>
-      simp only [List.mem_cons, List.mem_nil_iff, or_false] at hl <;> rcases hl with rfl | rfl
-    exacts [Or.inl (state_mem_basic _), Or.inl (head_mem_basic i hz), hsit y rfl,
-      Or.inl (head_mem_basic i hy)]
-  · rcases hc with rfl | rfl | ⟨⟨y, s'⟩, -, rfl⟩ <;>
-      simp only [List.mem_cons, List.mem_nil_iff, or_false] at hl
-    · exact hl.elim (· ▸ Or.inl (cell_mem_basic i hz s)) (· ▸ Or.inl (state_mem_basic _))
-    · exact hl.elim (· ▸ Or.inl (cell_mem_basic i hz s)) (· ▸ Or.inl (head_mem_basic i hz))
-    · rcases hl with rfl | rfl | rfl
-      exacts [hsit y rfl, Or.inl (head_mem_basic i hz), Or.inl (cell_mem_basic i hz s')]
-  · rcases hc with rfl | ⟨⟨y, o'⟩, -, rfl⟩ <;>
-      simp only [List.mem_cons, List.mem_nil_iff, or_false] at hl <;> rcases hl with rfl | rfl
-    exacts [Or.inl (state_mem_basic _), Or.inl (out_mem_basic _), hsit y rfl,
-      Or.inl (out_mem_basic _)]
+      decide_eq_true_eq] at hc <;>
+    grind [state_mem_basic, inPos_mem_basic, head_mem_basic, cell_mem_basic, out_mem_basic]
 
 end Terms
 

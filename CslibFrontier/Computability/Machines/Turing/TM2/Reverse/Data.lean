@@ -137,24 +137,18 @@ theorem step (h : d.Represents cfg) (a : Action k Bool State) :
 theorem totalStep (h : d.Represents cfg) (tm : MultiTapeTM k Bool State) :
     (Data.totalStep tm d).Represents (tm.step cfg) := by
   cases hs : d.state with
-  | none =>
-    rwa [Data.totalStep_of_halt tm hs, tm.step_of_halt (h.state.symm.trans hs)]
+  | none => rwa [Data.totalStep_of_halt tm hs, tm.step_of_halt (h.state.symm.trans hs)]
   | some q =>
-    have hheads : (fun i => (d.work i).head) = cfg.workTapeSymbols :=
-      funext fun i => (h.work i).head
-    rw [Data.totalStep_of_state tm hs, tm.step_of_state (h.state.symm.trans hs),
-      h.input.read_eq_inputSymbol, hheads]
-    exact h.step _
+    simpa only [Data.totalStep_of_state tm hs, tm.step_of_state (h.state.symm.trans hs),
+      h.input.read_eq_inputSymbol, show (fun i => (d.work i).head) = cfg.workTapeSymbols from
+        funext fun i => (h.work i).head] using h.step _
 
 /-- Any number of raw total steps represents the same number of native total steps. -/
 theorem runFrom (h : d.Represents cfg) (tm : MultiTapeTM k Bool State) (t : ℕ) :
     (Data.runFrom tm d t).Represents (tm.runFrom cfg t) := by
   induction t with
   | zero => exact h
-  | succ t ih =>
-    rw [Data.runFrom_succ, MultiTapeTM.runFrom, Function.iterate_succ_apply',
-      ← MultiTapeTM.runFrom]
-    exact ih.totalStep tm
+  | succ t ih => simpa only [Data.runFrom_succ, MultiTapeTM.runFrom_succ] using ih.totalStep tm
 
 end Represents
 
@@ -186,15 +180,13 @@ theorem output_prefix_step (d : Data k State) (a : Action k Bool State) :
 /-- Total steps only append to the output, including a step which halts. -/
 theorem output_prefix_totalStep (tm : MultiTapeTM k Bool State) (d : Data k State) :
     d.output <+: (totalStep tm d).output := by
-  cases hs : d.state with
-  | none => rw [totalStep_of_halt tm hs]
-  | some q => rw [totalStep_of_state tm hs]; exact output_prefix_step _ _
+  cases hs : d.state <;> simp [totalStep, hs, step]
 
 /-- Earlier raw outputs are prefixes of all later raw outputs. -/
 theorem output_prefix_run (tm : MultiTapeTM k Bool State) (input : List Bool)
     {t u : ℕ} (h : t ≤ u) : (run tm input t).output <+: (run tm input u).output := by
   induction u, h using Nat.le_induction with
-  | base => exact ⟨[], by simp⟩
+  | base => exact List.prefix_refl _
   | succ u _ ih => exact run_succ tm input u ▸ ih.trans (output_prefix_totalStep tm _)
 
 /-- The amount of output never decreases. -/
@@ -223,10 +215,9 @@ theorem output_prefix_run_of_computes {tm : MultiTapeTM k Bool State}
     {input output : List Bool} (h : tm.Computes input output) (t : ℕ) :
     (run tm input t).output <+: output := by
   obtain ⟨u, hhalt, hout⟩ := h
-  have hraw : (run tm input u).output = output := (output_run tm input u).trans hout
   rcases le_total t u with h | h
-  · exact hraw ▸ output_prefix_run tm input h
-  · rw [run_eq_of_halt tm input h ((state_run tm input u).trans hhalt), hraw]
+  · exact ((output_run tm input u).trans hout) ▸ output_prefix_run tm input h
+  · rw [run_eq_of_halt tm input h ((state_run tm input u).trans hhalt), output_run, hout]
 
 /-- A terminating native output bounds every intermediate raw output, without a time term. -/
 theorem output_length_run_le_of_computes {tm : MultiTapeTM k Bool State}
@@ -239,22 +230,17 @@ theorem Represents.work_totalStep {d : Data k State} {sourceInput : List Bool}
     {cfg : Cfg k Bool State sourceInput} (h : d.Represents cfg)
     (tm : MultiTapeTM k Bool State) (i : Fin k) :
     (Data.totalStep tm d).work i = (d.work i).step (RawTape.nativeAction tm cfg i) := by
-  cases hs : d.state with
-  | none => rw [totalStep_of_halt tm hs, RawTape.nativeAction, h.state.symm.trans hs]; rfl
-  | some q =>
-    have hheads : (fun j => (d.work j).head) = cfg.workTapeSymbols :=
-      funext fun j => (h.work j).head
-    rw [totalStep_of_state tm hs, RawTape.nativeAction, h.state.symm.trans hs]
-    change (d.work i).step _ = (d.work i).step _
-    rw [h.input.read_eq_inputSymbol, hheads]
+  cases hs : d.state <;>
+    simp [Data.totalStep, hs, RawTape.nativeAction, h.state.symm.trans hs, RawTape.step,
+      RawTape.write, Data.step, h.input.read_eq_inputSymbol,
+      show (fun j => (d.work j).head) = cfg.workTapeSymbols from funext fun j => (h.work j).head]
 
 /-- The work tapes coincide with the raw tapes used by the exact visited-space theorem. -/
 theorem work_run_eq_tape_run (tm : MultiTapeTM k Bool State) (input : List Bool)
     (t : ℕ) (i : Fin k) : (run tm input t).work i = RawTape.run tm input t i := by
   induction t with
   | zero => rfl
-  | succ t ih =>
-    rw [run_succ, (represents_run tm input t).work_totalStep tm i, RawTape.run, ih]
+  | succ t ih => rw [run_succ, (represents_run tm input t).work_totalStep tm i, RawTape.run, ih]
 
 /-- Summed raw work-tape storage is exactly native visited space. -/
 theorem sum_work_span_run_eq_space (tm : MultiTapeTM k Bool State) (input : List Bool)

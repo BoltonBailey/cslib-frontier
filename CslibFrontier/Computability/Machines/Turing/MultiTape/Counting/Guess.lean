@@ -10,8 +10,6 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Program
 public import CslibFrontier.Foundations.Data.BitString.Enumeration
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Tactic.Step
-import Mathlib.Data.List.Perm.Basic
-import Mathlib.Data.List.Nodup
 
 /-!
 # Parsimonious binary guessing
@@ -72,8 +70,7 @@ def guessMachine : MultiTapeCTM 0 Bool Unit where
 namespace GuessMachine
 
 /-- Every scanner local view has two bit occurrences or one final halt occurrence. -/
-theorem nonblocking : guessMachine.Nonblocking := by
-  intro state symbol work
+theorem nonblocking : guessMachine.Nonblocking := fun _ symbol _ => by
   cases symbol <;> simp [guessMachine]
 
 /-- The scanner at a position in the input, with its current output prefix. -/
@@ -96,25 +93,20 @@ def trace (word : List Bool) : List ℕ := word.map Bool.toNat ++ [0]
 @[simp] theorem length_trace (word : List Bool) : (trace word).length = word.length + 1 := by
   simp [trace]
 
-theorem trace_injective : Function.Injective trace := by
-  intro first second h
-  have hm : first.map Bool.toNat = second.map Bool.toNat := List.append_cancel_right h
-  exact List.map_injective_iff.mpr (fun a b hab => by cases a <;> cases b <;> simp_all) hm
+theorem trace_injective : Function.Injective trace :=
+  Function.Injective.comp (fun _ _ => List.append_cancel_right) <|
+    List.map_injective_iff.mpr fun a b => by cases a <;> cases b <;> simp
 
 private theorem actions_inner {input output : List Bool} {index : ℕ}
     (h : index < input.length) :
     guessMachine.actions (config input (some ()) index output (by lia)) =
       [emit false, emit true] := by
-  have hsym := inputSymbolInner (cfg := config input (some ()) index output (by lia))
-    index (by simp [config]; lia) h
-  rw [actions, hsym]
+  rw [actions, inputSymbolInner (cfg := config ..) index (Nat.add_comm ..) h]
   rfl
 
 private theorem actions_boundary (input output : List Bool) :
     guessMachine.actions (config input (some ()) input.length output le_rfl) = [halt] := by
-  have hsym := inputSymbol_eq_none_of_boundary
-    (cfg := config input (some ()) input.length output le_rfl) (Or.inr rfl)
-  rw [actions, hsym]
+  rw [actions, inputSymbol_eq_none_of_boundary (cfg := config ..) (Or.inr rfl)]
   rfl
 
 private theorem apply_emit {input output : List Bool} {index : ℕ}
@@ -150,11 +142,9 @@ theorem runBranch_bits (input output word : List Bool) (index : ℕ)
   induction word generalizing index output with
   | nil => simp [config]
   | cons bit word ih =>
-    have hi : index < input.length := by simp only [List.length_cons] at h; lia
-    have hindex : index + 1 + word.length = index + (word.length + 1) := by lia
-    rw [List.map_cons, runBranch_cons, step?_inner hi]
-    cases bit <;> simp [ih (output ++ [_]) (index + 1) (by
-      simp only [List.length_cons] at h; lia), List.append_assoc, hindex]
+    rw [List.map_cons, runBranch_cons, step?_inner (by grind)]
+    cases bit <;>
+      simp [ih (output ++ [_]) (index + 1) (by grind), Nat.add_assoc, Nat.add_comm 1]
 
 /-- A word of the remaining length ends at its output and the right boundary. -/
 theorem runBranch_trace (input output word : List Bool) (index : ℕ)
@@ -162,28 +152,26 @@ theorem runBranch_trace (input output word : List Bool) (index : ℕ)
     guessMachine.runBranch (config input (some ()) index output (by lia)) (trace word) =
       some (config input none input.length (output ++ word) le_rfl) := by
   rw [trace, runBranch_append, runBranch_bits input output word index (by lia)]
-  simp only [Option.bind_some, h, runBranch_cons, step?_boundary, ↓reduceIte,
-    runBranch_nil]
+  simp only [Option.bind_some, h, runBranch_cons, step?_boundary, ↓reduceIte, runBranch_nil]
 
-private theorem haltsWithin_config (input : List Bool) (remaining : ℕ) :
-    ∀ (index : ℕ) (output : List Bool) (h : index + remaining = input.length),
-      guessMachine.HaltsWithin (remaining + 1)
-        (config input (some ()) index output (by lia)) := by
-  intro index output h
+private theorem haltsWithin_config (input : List Bool) (remaining index : ℕ)
+    (output : List Bool) (h : index + remaining = input.length) :
+    guessMachine.HaltsWithin (remaining + 1)
+      (config input (some ()) index output (by lia)) := by
   induction remaining generalizing index output with
   | zero =>
     obtain rfl : index = input.length := by lia
-    refine HaltsWithin.step (by simp [actions_boundary]) fun ⟨choice, hchoice⟩ => ?_
-    simp only [actions_boundary, List.length_cons, List.length_nil] at hchoice
-    obtain rfl : choice = 0 := by lia
-    exact HaltsWithin.halt (by simp [actions_boundary, apply_halt]; rfl)
+    exact HaltsWithin.step (by simp [actions_boundary]) fun
+      | ⟨0, _⟩ => HaltsWithin.halt (by simp [actions_boundary, apply_halt]; rfl)
+      | ⟨_ + 1, hc⟩ => absurd hc (by simp [actions_boundary])
   | succ remaining ih =>
     have hi : index < input.length := by lia
-    refine HaltsWithin.step (by simp [actions_inner hi]) fun ⟨choice, hchoice⟩ => ?_
-    simp only [actions_inner hi, List.length_cons, List.length_nil] at hchoice
-    change guessMachine.HaltsWithin _ ((guessMachine.actions _)[choice].apply _)
-    rcases (by lia : choice = 0 ∨ choice = 1) with rfl | rfl <;>
-      simpa [actions_inner hi, apply_emit hi] using ih (index + 1) (output ++ [_]) (by lia)
+    exact HaltsWithin.step (by simp [actions_inner hi]) fun
+      | ⟨0, _⟩ => by
+        simpa [actions_inner hi, apply_emit hi] using ih (index + 1) (output ++ [false]) (by lia)
+      | ⟨1, _⟩ => by
+        simpa [actions_inner hi, apply_emit hi] using ih (index + 1) (output ++ [true]) (by lia)
+      | ⟨_ + 2, hc⟩ => absurd hc (by simp [actions_inner hi])
 
 /-- Starting from blank tapes is the zero-position scanner invariant. -/
 theorem init_eq_config (input : List Bool) :
@@ -192,43 +180,34 @@ theorem init_eq_config (input : List Bool) :
 
 /-- Every branch halts in `n + 1` transitions, with a nonempty choice list at every live node. -/
 theorem haltsWithin (input : List Bool) :
-    guessMachine.HaltsWithin (input.length + 1) (Cfg.init guessMachine.initial input) := by
-  rw [init_eq_config]
-  exact haltsWithin_config input input.length 0 [] (by lia)
+    guessMachine.HaltsWithin (input.length + 1) (Cfg.init guessMachine.initial input) :=
+  init_eq_config input ▸ haltsWithin_config input input.length 0 [] (by lia)
 
-private theorem word_of_runBranch (input : List Bool) (choices : List ℕ) :
-    ∀ (index : ℕ) (output : List Bool) (h : index ≤ input.length)
-      (final : Cfg 0 Bool Unit input),
-      guessMachine.runBranch (config input (some ()) index output h) choices = some final →
-      final.Halted → ∃ word : List Bool, index + word.length = input.length ∧
-        choices = trace word ∧ final = config input none input.length (output ++ word) le_rfl := by
-  intro index output h final hrun hhalt
+private theorem word_of_runBranch (input : List Bool) (choices : List ℕ)
+    (index : ℕ) (output : List Bool) (h : index ≤ input.length)
+    (final : Cfg 0 Bool Unit input)
+    (hrun : guessMachine.runBranch (config input (some ()) index output h) choices = some final)
+    (hhalt : final.Halted) :
+    ∃ word : List Bool, index + word.length = input.length ∧
+      choices = trace word ∧ final = config input none input.length (output ++ word) le_rfl := by
   induction choices generalizing index output with
-  | nil =>
-    cases Option.some.inj hrun
-    cases hhalt
+  | nil => exact absurd (Option.some.inj hrun ▸ hhalt) (Option.some_ne_none _)
   | cons choice rest ih =>
     by_cases hi : index < input.length
     · rw [runBranch_cons, step?_inner hi] at hrun
       split at hrun
-      · rename_i hc
-        obtain ⟨word, hlen, hrest, rfl⟩ :=
-          ih (index + 1) (output ++ [choice == 1]) hi hrun
-        refine ⟨(choice == 1) :: word, ?_, ?_, by simp [List.append_assoc]⟩
-        · simp only [List.length_cons]; omega
-        · rcases (by lia : choice = 0 ∨ choice = 1) with rfl | rfl <;> simp [hrest]
+      · obtain ⟨word, _, _, rfl⟩ := ih (index + 1) (output ++ [choice == 1]) hi hrun
+        refine ⟨(choice == 1) :: word, by grind, ?_, by simp⟩
+        rcases (by lia : choice = 0 ∨ choice = 1) with rfl | rfl <;> simp_all
       · simp at hrun
     · obtain rfl : index = input.length := by lia
-      rw [runBranch_cons, step?_boundary] at hrun
-      split at hrun
-      · rename_i hc
-        subst choice
-        cases rest with
-        | nil => exact ⟨[], by simp, rfl, by simpa using (Option.some.inj hrun).symm⟩
-        | cons choice rest =>
-          have hh : (config input none input.length output le_rfl).Halted := rfl
-          simp [runBranch_cons, guessMachine.step?_of_halted hh] at hrun
-      · simp at hrun
+      rcases choice with _ | choice
+      · rcases rest with _ | ⟨c, rest⟩
+        · exact ⟨[], by simp, rfl, by
+            simpa [runBranch_cons, runBranch_nil, step?_boundary] using hrun.symm⟩
+        · simp [runBranch_cons, step?_boundary,
+            guessMachine.step?_of_halted (cfg := config input none _ _ _) rfl] at hrun
+      · simp [runBranch_cons, step?_boundary] at hrun
 
 /-- Soundness and completeness of terminal replay, including its exact output. -/
 theorem runBranch_halted_iff (input : List Bool) (choices : List ℕ)
@@ -238,13 +217,9 @@ theorem runBranch_halted_iff (input : List Bool) (choices : List ℕ)
       ∃ word : List Bool, word.length = input.length ∧ choices = trace word ∧
         final = config input none input.length word le_rfl := by
   rw [init_eq_config]
-  constructor
-  · rintro ⟨hrun, hhalt⟩
-    simpa only [Nat.zero_add, List.nil_append] using
-      word_of_runBranch input choices 0 [] (Nat.zero_le _) final hrun hhalt
-  · rintro ⟨word, hlen, rfl, rfl⟩
-    exact ⟨by simpa only [List.nil_append] using
-      runBranch_trace input [] word 0 (by lia), rfl⟩
+  refine ⟨fun ⟨hrun, hhalt⟩ => ?_, fun ⟨word, hlen, htr, hfin⟩ => ?_⟩
+  · simpa using word_of_runBranch input choices 0 [] (Nat.zero_le _) final hrun hhalt
+  · exact ⟨htr ▸ hfin ▸ by simpa using runBranch_trace input [] word 0 (by lia), hfin ▸ rfl⟩
 
 /-- Every terminal branch has exactly one instruction per input symbol and one final halt. -/
 theorem length_of_terminal {input : List Bool} {choices : List ℕ}
@@ -259,22 +234,18 @@ theorem mem_branches_iff (input : List Bool) (fuel : ℕ) (choices : List ℕ) :
     choices ∈ guessMachine.branches fuel (Cfg.init guessMachine.initial input) ↔
       input.length + 1 ≤ fuel ∧
         ∃ word : List Bool, word.length = input.length ∧ choices = trace word := by
-  rw [MultiTapeCTM.mem_branches_iff]
-  simp only [runBranch_halted_iff]
-  constructor
-  · rintro ⟨hlen, final, word, hword, rfl, _⟩
-    exact ⟨by simpa [hword] using hlen, word, hword, rfl⟩
-  · rintro ⟨hlen, word, hword, rfl⟩
-    exact ⟨by simpa [hword] using hlen, _, word, hword, rfl, rfl⟩
+  simp only [MultiTapeCTM.mem_branches_iff, runBranch_halted_iff]
+  exact ⟨fun ⟨hlen, _, word, hword, htr, _⟩ => ⟨by simpa [htr, hword] using hlen, word, hword, htr⟩,
+    fun ⟨hlen, word, hword, htr⟩ => ⟨by simpa [htr, hword] using hlen, _, word, hword, htr, rfl⟩⟩
 
 /-- Witness words and first-halting occurrence traces are in bijection. -/
 theorem trace_bijOn (input : List Bool) :
     Set.BijOn trace {word | word.length = input.length}
       (guessMachine.branches (input.length + 1) (Cfg.init guessMachine.initial input)) := by
-  refine ⟨fun word hword => (mem_branches_iff input _ _).mpr ⟨le_rfl, word, hword, rfl⟩,
-    trace_injective.injOn, fun _ hchoices => ?_⟩
-  obtain ⟨_, word, hword, heq⟩ := (mem_branches_iff input _ _).mp hchoices
-  exact ⟨word, hword, heq.symm⟩
+  refine ⟨fun word hword => (mem_branches_iff ..).mpr ⟨le_rfl, word, hword, rfl⟩,
+    trace_injective.injOn, fun _ h => ?_⟩
+  obtain ⟨_, word, hword, rfl⟩ := (mem_branches_iff ..).mp h
+  exact ⟨word, hword, rfl⟩
 
 /-- The same bijection, enumerated by the existing fixed-width bit-string type. -/
 theorem branches_eq_image (input : List Bool) :
@@ -282,23 +253,17 @@ theorem branches_eq_image (input : List Bool) :
       Finset.univ.image (fun word : Cslib.BitString input.length => trace (List.ofFn word)) := by
   ext choices
   simp only [mem_branches_iff, le_refl, true_and, Finset.mem_image, Finset.mem_univ]
-  constructor
-  · rintro ⟨word, hword, rfl⟩
-    refine ⟨fun i => word[i.val]'(by lia), ?_⟩
-    congr 1
-    apply List.ext_getElem <;> simp [hword]
-  · rintro ⟨word, rfl⟩
-    exact ⟨List.ofFn word, by simp, rfl⟩
+  exact ⟨fun ⟨word, hword, htr⟩ => ⟨fun i => word[i.val]'(by lia), by
+      simpa [htr] using congrArg trace (List.ext_getElem (by simp [hword]) fun i _ _ => by simp)⟩,
+    fun ⟨word, htr⟩ => ⟨List.ofFn word, by simp, htr.symm⟩⟩
 
 /-- There are exactly `2 ^ n` terminal branches, including one when the input is empty. -/
 theorem card_branches (input : List Bool) :
     (guessMachine.branches (input.length + 1) (Cfg.init guessMachine.initial input)).card =
       2 ^ input.length := by
   rw [branches_eq_image]
-  calc
-    _ = (Finset.univ : Finset (Cslib.BitString input.length)).card :=
-      Finset.card_image_of_injective _ (trace_injective.comp List.ofFn_injective)
-    _ = 2 ^ input.length := by simp [Cslib.BitString]
+  exact (Finset.card_image_of_injective _ (trace_injective.comp List.ofFn_injective)).trans
+    (by simp [Cslib.BitString])
 
 /-- Counting any output predicate is exactly counting witnesses satisfying that predicate. -/
 theorem branchCount_eq (input : List Bool) (verdict : List Bool → Bool) :
@@ -315,32 +280,28 @@ theorem branchCount_eq (input : List Bool) (verdict : List Bool → Bool) :
 
 open Cslib
 
-private theorem interpret_runProgram_config (input : List Bool) (remaining : ℕ) :
-    ∀ (index : ℕ) (output : List Bool) (h : index + remaining = input.length),
-      (OracleComp.interpret (fun n => List.ofFn (id : Fin n → Fin n))
-        (guessMachine.runProgram (remaining + 1)
-          (config input (some ()) index output (by lia)))).Perm
-        ((BitString.enumList remaining).map
-          (fun word => config input none input.length (output ++ word) le_rfl)) := by
-  induction remaining with
+private theorem interpret_runProgram_config (input : List Bool) (remaining index : ℕ)
+    (output : List Bool) (h : index + remaining = input.length) :
+    (OracleComp.interpret (fun n => List.ofFn (id : Fin n → Fin n))
+      (guessMachine.runProgram (remaining + 1)
+        (config input (some ()) index output (by lia)))).Perm
+      ((BitString.enumList remaining).map
+        (fun word => config input none input.length (output ++ word) le_rfl)) := by
+  induction remaining generalizing index output with
   | zero =>
-    intro index output h
     obtain rfl : index = input.length := by lia
     rw [interpret_runProgram_succ guessMachine _ 0 () rfl, actions_boundary]
     simp [runProgram_zero, apply_halt]
   | succ remaining ih =>
-    intro index output h
     have hi : index < input.length := by lia
     rw [interpret_runProgram_succ guessMachine _ (remaining + 1) () rfl, actions_inner hi]
     simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil, apply_emit hi]
     refine ((ih (index + 1) (output ++ [false]) (by lia)).append
       (ih (index + 1) (output ++ [true]) (by lia))).trans ?_
-    simp only [BitString.enumList_succ, List.map_flatMap, List.map_cons, List.map_nil,
-      List.append_assoc, List.singleton_append]
-    simpa only [← List.map_eq_flatMap, List.singleton_append] using
-      (List.flatMap_append_perm (BitString.enumList remaining)
-        (fun word => [config input none input.length (output ++ false :: word) le_rfl])
-        (fun word => [config input none input.length (output ++ true :: word) le_rfl]))
+    simpa [BitString.enumList_succ, List.map_flatMap, ← List.map_eq_flatMap] using
+      List.flatMap_append_perm (BitString.enumList remaining)
+        (fun w => [config input none input.length (output ++ false :: w) le_rfl])
+        (fun w => [config input none input.length (output ++ true :: w) le_rfl])
 
 /-- List interpretation of the shared program returns each word once, in scanner enumeration order.
 The existing bit-string enumeration can use a different order, so the result is a permutation. -/
@@ -350,8 +311,7 @@ theorem interpret_runProgram (input : List Bool) :
       ((BitString.enumList input.length).map
         (fun word => config input none input.length word le_rfl)) := by
   rw [init_eq_config]
-  simpa only [List.nil_append] using
-    interpret_runProgram_config input input.length 0 [] (by lia)
+  simpa only [List.nil_append] using interpret_runProgram_config input input.length 0 [] (by lia)
 
 /-- The shared FreeM program generates each word of the input length with multiplicity one. -/
 theorem count_interpret_output (input word : List Bool) :
@@ -359,18 +319,12 @@ theorem count_interpret_output (input word : List Bool) :
       (Cfg.output <$> guessMachine.runProgram (input.length + 1)
         (Cfg.init guessMachine.initial input))).count word =
       if word.length = input.length then 1 else 0 := by
-  have hp : (List.map Cfg.output (OracleComp.interpret
-      (fun n => List.ofFn (id : Fin n → Fin n))
+  have hp : (List.map Cfg.output (OracleComp.interpret (fun n => List.ofFn (id : Fin n → Fin n))
       (guessMachine.runProgram (input.length + 1) (Cfg.init guessMachine.initial input)))).Perm
       (BitString.enumList input.length) := by
     simpa [config, Function.comp_def] using (interpret_runProgram input).map Cfg.output
   rw [OracleComp.interpret_map]
-  refine (hp.count_eq word).trans ?_
-  by_cases h : word.length = input.length
-  · rw [ite_eq_left h]
-    exact List.count_eq_one_of_mem (BitString.nodup_enumList _)
-      (BitString.mem_enumList.mpr h)
-  · simp [h, List.count_eq_zero]
+  simpa [BitString.mem_enumList, (BitString.nodup_enumList _).count] using hp.count_eq word
 
 end GuessMachine
 

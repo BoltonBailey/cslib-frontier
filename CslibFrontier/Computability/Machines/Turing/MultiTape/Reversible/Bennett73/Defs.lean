@@ -12,7 +12,6 @@ import CslibFrontier.Foundations.Data.BitString.List.Binary
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Nat.Log
 import Mathlib.Data.Nat.Size
-import Mathlib.Tactic.Ring
 
 /-!
 # Bennett (1973) reversible simulator: state space, transition table, and local invertibility
@@ -123,16 +122,14 @@ theorem histWidth_pos (k : ℕ) (State : Type) [Fintype State] : 1 ≤ histWidth
 theorem histWidth_le (k : ℕ) (State : Type) [Fintype State] :
     histWidth k State ≤ 2 * k + Nat.log2 (15 * Fintype.card State + 1) + 4 := by
   have hlive : Fintype.card (LiveBd State) ≤ 15 * Fintype.card State + 1 := by
-    let f : LiveBd State ⊕ Bool → BdState State
-      | .inl s => s.val
-      | .inr b => BdState.emitHalt b
-    have hf : Function.Injective f := by
-      rintro (⟨a, ha⟩ | a) (⟨b, hb⟩ | b) h
+    have hf : Function.Injective (Sum.elim Subtype.val BdState.emitHalt :
+        LiveBd State ⊕ Bool → BdState State) := by
+      rintro (⟨_, ha⟩ | _) (⟨_, hb⟩ | _) h
       · exact congrArg Sum.inl (Subtype.ext h)
-      · exact absurd h (ha b)
-      · exact absurd h.symm (hb a)
+      · exact absurd h (ha _)
+      · exact absurd h.symm (hb _)
       · exact congrArg Sum.inr (BdState.emitHalt_injective h)
-    have hcard := (Fintype.card_le_of_injective f hf).trans (card_bdState_le (State := State))
+    have hcard := (Fintype.card_le_of_injective _ hf).trans (card_bdState_le (State := State))
     simp only [Fintype.card_sum, Fintype.card_bool] at hcard
     omega
   have hhist : Fintype.card (HistRecord k State) ≤
@@ -140,19 +137,17 @@ theorem histWidth_le (k : ℕ) (State : Type) [Fintype State] :
     rw [Fintype.card_congr (histRecordEquiv k State)]
     simp only [Fintype.card_prod, Fintype.card_fun, Fintype.card_option, Fintype.card_bool,
       Fintype.card_fin]
-    have h3 : 3 * 3 ^ k ≤ 2 ^ (2 * k + 2) := by
-      rw [← Nat.pow_succ', show (2 * k + 2 : ℕ) = 2 * (k + 1) by omega, Nat.pow_mul]
-      exact Nat.pow_le_pow_left (by decide) _
-    exact Nat.mul_le_mul hlive h3
-  have hC : 15 * Fintype.card State + 1 < 2 ^ (Nat.log2 (15 * Fintype.card State + 1) + 1) := by
-    rw [Nat.log2_eq_log_two]
-    exact Nat.lt_pow_succ_log_self one_lt_two _
-  have hp : 2 ^ (Nat.log2 (15 * Fintype.card State + 1) + 1) * 2 ^ (2 * k + 2) =
-      2 ^ (2 * k + Nat.log2 (15 * Fintype.card State + 1) + 3) := by
-    rw [← Nat.pow_add]
-    ring_nf
-  exact Nat.succ_le_succ (Nat.size_le.2 (hp ▸ lt_of_le_of_lt hhist
-    (Nat.mul_lt_mul_of_pos_right hC (Nat.pow_pos two_pos))))
+    exact Nat.mul_le_mul hlive (by
+      rw [← Nat.pow_succ', show 2 * k + 2 = 2 * (k + 1) by omega, Nat.pow_mul]
+      exact Nat.pow_le_pow_left (by decide) _)
+  have hC : 15 * Fintype.card State + 1 < 2 ^ (Nat.log2 (15 * Fintype.card State + 1) + 1) :=
+    Nat.log2_eq_log_two ▸ Nat.lt_pow_succ_log_self one_lt_two _
+  refine Nat.succ_le_succ (Nat.size_le.2 (lt_of_le_of_lt hhist ?_))
+  have hp : 2 ^ (2 * k + Nat.log2 (15 * Fintype.card State + 1) + 3) =
+      2 ^ (Nat.log2 (15 * Fintype.card State + 1) + 1) * 2 ^ (2 * k + 2) := by
+    rw [← Nat.pow_add, show Nat.log2 (15 * Fintype.card State + 1) + 1 + (2 * k + 2) =
+      2 * k + Nat.log2 (15 * Fintype.card State + 1) + 3 by omega]
+  exact hp ▸ Nat.mul_lt_mul_of_pos_right hC (Nat.pow_pos two_pos)
 
 /-- Fixed-width binary encoding of a `HistRecord`. -/
 noncomputable def encodeHist {k : ℕ} {State : Type} [Fintype State]
@@ -162,10 +157,9 @@ noncomputable def encodeHist {k : ℕ} {State : Type} [Fintype State]
 /-- Every encoded history record has length `histWidth k State`. -/
 theorem length_encodeHist {k : ℕ} {State : Type} [Fintype State]
     (r : HistRecord k State) : (encodeHist r).length = histWidth k State := by
-  refine Cslib.BitString.length_binaryWord ?_
-  have hlt := (Fintype.equivFin (HistRecord k State) r).isLt
-  have h1 := Nat.lt_size_self (Fintype.card (HistRecord k State))
-  exact lt_trans hlt (lt_of_lt_of_le h1 (Nat.pow_le_pow_right two_pos (Nat.le_succ _)))
+  exact Cslib.BitString.length_binaryWord <|
+    lt_of_lt_of_le ((Fintype.equivFin (HistRecord k State) r).isLt.trans (Nat.lt_size_self _))
+      (Nat.pow_le_pow_right two_pos (Nat.le_succ _))
 
 private theorem encodeHist_injective {k : ℕ} {State : Type} [Fintype State] :
     Function.Injective (encodeHist (k := k) (State := State)) := by
@@ -192,18 +186,11 @@ theorem decodeHist?_encodeHist {k : ℕ} {State : Type} [Fintype State]
 
 private theorem decodeHist?_eq_some_iff {k : ℕ} {State : Type} [Fintype State] {bs : List Bool}
     {r : HistRecord k State} : decodeHist? bs = some r ↔ encodeHist r = bs := by
-  constructor
-  · intro h
-    by_cases hex : ∃ r' : HistRecord k State, encodeHist r' = bs
-    · obtain ⟨r', rfl⟩ := hex
-      rw [decodeHist?_encodeHist] at h
-      cases h
-      rfl
-    · rw [show decodeHist? (k := k) (State := State) bs = none from
-        Function.extend_apply' some (fun _ => none) bs hex] at h
-      cases h
-  · rintro rfl
-    exact decodeHist?_encodeHist r
+  refine ⟨fun h => ?_, fun h => h ▸ decodeHist?_encodeHist r⟩
+  by_cases hex : ∃ r' : HistRecord k State, encodeHist r' = bs
+  · obtain ⟨r', rfl⟩ := hex
+    exact congrArg encodeHist (Option.some.inj (by simpa [decodeHist?_encodeHist] using h)).symm
+  · simp [decodeHist?, Function.extend_apply' some (fun _ => none) bs hex] at h
 
 /-- Extract the Boolean verdict from a witness that a `BdState` is an `emitHalt` state. -/
 noncomputable def emitHaltVal {State : Type} (q : BdState State)
@@ -505,32 +492,8 @@ theorem b73TM_tr_state_props {k : ℕ} {State : Type} [Fintype State]
       (((b73TM M emptyAns).tr q inp w).state = none ↔ ∃ v, q = .finishHalt v) ∧
       (((b73TM M emptyAns).tr q inp w).output.isSome = true ↔ ∃ v, q = .finishHalt v) := by
   rw [b73TM_tr]
-  cases q with
-  | finishHalt _ => simp [b73Tr]
-  | boot | bootMove | fwdMove _ _ | swapCell _ _ _ _ | finishErase _ =>
-    simp [b73Tr, histOnlyAction, moveOnlyAction]
-  | fwd _ _ =>
-    dsimp only [b73Tr]
-    split_ifs <;> simp [moveOnlyAction, writeOnlyAction]
-  | afterSwap _ _ rest outMode =>
-    rcases rest with ⟨restL, _⟩
-    dsimp only [b73Tr]
-    cases outMode with
-    | none => cases restL <;> simp [histOnlyAction]
-    | some _ => split_ifs <;> simp [histOnlyAction]
-  | decodePop _ _ bits =>
-    dsimp only [b73Tr]
-    cases decodeHist? (k := k) (State := State) bits.val with
-    | none => simp [moveOnlyAction]
-    | some _ =>
-      dsimp only
-      split_ifs <;> simp [moveOnlyAction]
-  | rev _ _ =>
-    dsimp only [b73Tr]
-    split_ifs <;> simp [histOnlyAction]
-  | revWrite _ _ =>
-    dsimp only [b73Tr]
-    split_ifs <;> simp [writeOnlyAction]
+  cases q <;> dsimp only [b73Tr] <;> repeat' split
+  all_goals simp [histOnlyAction, moveOnlyAction, writeOnlyAction]
 
 /-! ### Local transition invertibility -/
 
@@ -625,29 +588,12 @@ private theorem b73TM_moves_eq (M : MultiTapeTM k Bool State) (emptyAns : Bool)
     (a.inputTape, fun i => (a.workTapes i).2) = b73TargetMoves M emptyAns a.state := by
   classical
   simp only [b73TM_tr]
-  cases q with
-  | boot | bootMove | fwdMove _ _ | swapCell _ _ _ _ | finishErase _ | finishHalt _ =>
-    simp [b73Tr, histOnlyAction, moveOnlyAction, b73TargetMoves]
-  | fwd _ _ | rev _ _ | revWrite _ _ =>
-    dsimp only [b73Tr]
-    split_ifs <;> simp [histOnlyAction, moveOnlyAction, writeOnlyAction, b73TargetMoves]
-  | afterSwap _ _ rest outMode =>
-    rcases rest with ⟨restL, hrest⟩
-    dsimp only [b73Tr]
-    cases outMode with
-    | none =>
-      cases restL with
-      | nil => simp [histOnlyAction, b73TargetMoves]
-      | cons _ tl =>
-        have hlt : tl.length + 1 < histWidth k State := by simpa only [List.length_cons] using hrest
-        simp [histOnlyAction, b73TargetMoves, hlt]
-    | some _ => split_ifs <;> simp [histOnlyAction, b73TargetMoves]
-  | decodePop _ _ bits =>
-    dsimp only [b73Tr]
-    rcases hdec : decodeHist? bits.val with _ | r
-    · simp [hdec, moveOnlyAction, b73TargetMoves]
-    · dsimp only
-      split_ifs with hq <;> simp [moveOnlyAction, b73TargetMoves, hdec, hq]
+  cases q <;> dsimp only [b73Tr] <;> repeat' split
+  all_goals
+    try
+      rename_i rest _ _ tl h
+      have := rest.property
+    simp_all [histOnlyAction, moveOnlyAction, writeOnlyAction, b73TargetMoves]
 
 private theorem b73TM_pre_eq (M : MultiTapeTM k Bool State) (emptyAns : Bool)
     (q : B73State k State) (inp : Option Bool) (w : Fin (k + 1) → Option Bool) :
@@ -657,15 +603,11 @@ private theorem b73TM_pre_eq (M : MultiTapeTM k Bool State) (emptyAns : Bool)
   classical
   simp only [b73TM_tr]
   cases q with
-  | boot | bootMove | fwdMove _ _ | swapCell _ _ _ _ | finishErase _ | finishHalt _ =>
-    simp [b73Tr, histOnlyAction, moveOnlyAction, b73TargetPre]
   | fwd q v =>
     dsimp only [b73Tr]
     split_ifs with hemit
     · obtain ⟨ans, rfl⟩ := hemit
-      have hex : ∃ a, (BdState.emitHalt ans : BdState State) = BdState.emitHalt a := ⟨ans, rfl⟩
-      simp only [moveOnlyAction, b73TargetPre, hex, ↓reduceDIte, emitHaltVal_emitHalt,
-        Bool.xor_assoc, Bool.xor_self, Bool.xor_false, liftWorkAction_getD_noop]
+      cases ans <;> simp [moveOnlyAction, b73TargetPre, emitHaltVal_emitHalt]
     · simp [writeOnlyAction, b73TargetPre, postWork]
   | afterSwap v q rest outMode =>
     rcases rest with ⟨restL, hrest⟩
@@ -674,11 +616,10 @@ private theorem b73TM_pre_eq (M : MultiTapeTM k Bool State) (emptyAns : Bool)
     | none =>
       cases restL with
       | nil => simp [histOnlyAction, b73TargetPre, q.property]
-      | cons b tl =>
-        have hlt : tl.length + 1 < histWidth k State := by simpa only [List.length_cons] using hrest
-        simp [histOnlyAction, b73TargetPre, hlt]
-    | some b =>
-      split_ifs <;> simp [histOnlyAction, b73TargetPre, fullBitsTail, fullBitsHead]
+      | cons _ tl =>
+        simp [histOnlyAction, b73TargetPre,
+          show tl.length + 1 < histWidth k State by simpa using hrest]
+    | some _ => split_ifs <;> simp [histOnlyAction, b73TargetPre, fullBitsTail, fullBitsHead]
   | decodePop v q bits =>
     dsimp only [b73Tr]
     rcases hdec : decodeHist? bits.val with _ | r
@@ -688,25 +629,22 @@ private theorem b73TM_pre_eq (M : MultiTapeTM k Bool State) (emptyAns : Bool)
       · subst hq
         simp [moveOnlyAction, b73TargetPre, Subtype.ext_iff, decodeHist?_eq_some_iff.mp hdec]
       · simp [moveOnlyAction, b73TargetPre, hdec, hq]
-  | rev q v =>
-    dsimp only [b73Tr]
-    split_ifs with hq
-    · subst hq
-      simp [histOnlyAction, b73TargetPre]
-    · simp [histOnlyAction, b73TargetPre]
   | revWrite r v =>
     dsimp only [b73Tr]
     split_ifs with hm
     · obtain ⟨hinp, hpw⟩ := hm
-      have hne : ¬ ∃ ans, r.state.val = BdState.emitHalt ans :=
-        fun ⟨ans, h⟩ => r.state.property ans h
       rcases r with ⟨⟨rq, hlive⟩, rinp, rwM⟩
       subst hinp
-      simp only [writeOnlyAction, b73TargetPre, hne, ↓reduceDIte, liftWorkAction_castSucc,
-        Option.getD_some, Prod.mk.injEq, true_and]
+      simp only [writeOnlyAction, b73TargetPre, show ¬ ∃ ans, rq = BdState.emitHalt ans from
+          fun ⟨ans, h⟩ => hlive ans h, ↓reduceDIte, liftWorkAction_castSucc, Option.getD_some,
+        Prod.mk.injEq, true_and]
       funext i
       induction i using Fin.lastCases <;> simp [hpw]
     · simp [writeOnlyAction, b73TargetPre, hm]
+  | _ =>
+    dsimp only [b73Tr]
+    repeat' split
+    all_goals simp_all [histOnlyAction, moveOnlyAction, b73TargetPre]
 
 /-- `b73TM` satisfies global local transition invertibility (needs only `NoInputClamp` along runs
 to yield `IsReversible`). -/

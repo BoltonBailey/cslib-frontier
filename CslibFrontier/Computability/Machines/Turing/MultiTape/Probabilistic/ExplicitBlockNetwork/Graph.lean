@@ -113,16 +113,14 @@ of `σ` in base `3` at position `head + (k + 1) i`. Every natural number names a
 theorem scheduleOfNat_eq_symm {σ : ℕ} (hσ : σ < 3 ^ ((k + 1) * q)) :
     scheduleOfNat k q σ = (scheduleEquiv k q).symm ⟨σ, hσ⟩ := by
   funext i head
-  rw [scheduleOfNat]
-  change _ = signEquiv.symm (finFunctionFinEquiv.symm ⟨σ, hσ⟩ (scheduleIndexEquiv k q (i, head)))
-  congr 1
+  exact congrArg signEquiv.symm rfl
 
 /-- **Summing over schedule numbers** is summing over the schedules. -/
 theorem sum_range_scheduleOfNat {M : Type*} [AddCommMonoid M] (f : Schedule k q → M) :
     ∑ σ ∈ Finset.range (3 ^ ((k + 1) * q)), f (scheduleOfNat k q σ) = ∑ σ : Schedule k q, f σ := by
   rw [Finset.sum_range]
-  simp only [scheduleOfNat_eq_symm (Fin.isLt _), Fin.eta]
-  exact Fintype.sum_equiv (scheduleEquiv k q).symm _ _ fun _ => rfl
+  exact Fintype.sum_equiv (scheduleEquiv k q).symm _ _ fun _ =>
+    congrArg f (scheduleOfNat_eq_symm (Fin.isLt _))
 
 /-! ### Block indices, windows and next appearances on numbers -/
 
@@ -158,11 +156,10 @@ theorem scheduleBlock_scheduleOfNat (σ : ℕ) {i : ℕ} (hi : i ≤ q) (head : 
 theorem inWindowNum_iff (σ : ℕ) (i i' : Fin q) (h : Fin k) (δ : Fin 3) :
     inWindowNum k σ (h + 1) i δ i' = true ↔
       InWindow (scheduleOfNat k q σ) h (portBlock (scheduleOfNat k q σ) i h δ) i' := by
-  have hc : (((finSuccEquiv k).symm (some h) : Fin (k + 1)) : ℕ) = h + 1 := by simp
   have hb := scheduleBlock_scheduleOfNat (k := k) σ i.isLt.le (some h)
   have hb' := scheduleBlock_scheduleOfNat (k := k) σ i'.isLt.le (some h)
-  rw [hc] at hb hb'
-  simp only [InWindow, portBlock, hb, hb', abs_le, inWindowNum, decide_eq_true_eq]
+  simp only [InWindow, portBlock, hb, hb', abs_le, inWindowNum, decide_eq_true_eq,
+    finSuccEquiv_symm_some, Fin.val_succ]
   omega
 
 /-- The next interval after `i` whose window contains the block `δ` of interval `i`'s window, for
@@ -179,20 +176,14 @@ theorem firstAfterNum_eq (σ : ℕ) (i : Fin q) (h : Fin k) (δ : Fin 3) :
       (portBlock (scheduleOfNat k q σ) i h δ)) i with
   | none =>
     rw [firstAfter_eq_none_iff] at hf
-    simp only [Option.map_none, firstAfterNum, List.find?_eq_none, List.mem_range,
-      Bool.and_eq_true, decide_eq_true_eq, not_and]
-    intro j hj hij hw
-    exact hf ⟨j, hj⟩ hij ((inWindowNum_iff σ i ⟨j, hj⟩ h δ).mp hw)
+    simpa [firstAfterNum, List.find?_eq_none] using fun j hj (hij : i.val < j) hw =>
+      hf ⟨j, hj⟩ hij ((inWindowNum_iff σ i ⟨j, hj⟩ h δ).mp hw)
   | some i' =>
     obtain ⟨hlt, hw, hmin⟩ := firstAfter_eq_some_iff.mp hf
     simp only [Option.map_some, firstAfterNum, List.find?_range_eq_some, List.mem_range,
-      Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_eq_eq_not, Bool.not_true,
-      Bool.and_eq_false_iff, decide_eq_false_iff_not]
-    refine ⟨⟨hlt, (inWindowNum_iff σ i i' h δ).mpr hw⟩, i'.isLt, fun j hj => ?_⟩
-    by_cases hij : i.val < j
-    · exact Or.inr (Bool.eq_false_iff.mpr
-        (mt (inWindowNum_iff σ i ⟨j, by omega⟩ h δ).mp (hmin ⟨j, by omega⟩ hij hj)))
-    · exact Or.inl hij
+      Bool.not_eq_true', Bool.eq_false_iff, ne_eq, Bool.and_eq_true, decide_eq_true_eq, not_and]
+    exact ⟨⟨hlt, (inWindowNum_iff σ i i' h δ).mpr hw⟩, i'.isLt, fun j hj hij hwj =>
+      hmin ⟨j, by omega⟩ hij hj ((inWindowNum_iff σ i ⟨j, by omega⟩ h δ).mp hwj)⟩
 
 /-! ### Edge targets and endpoints on numbers -/
 
@@ -247,7 +238,7 @@ contains its block; the sink `q + n` of the edge when there is none. -/
 private theorem blockEdge_div_mod (i : Fin q) (h : Fin k) (δ : Fin 3) :
     ((δ : ℕ) + 3 * (h : ℕ) + k * 3 * (i : ℕ)) / (k * 3) = i ∧
       ((δ : ℕ) + 3 * (h : ℕ) + k * 3 * (i : ℕ)) % (k * 3) = (δ : ℕ) + 3 * (h : ℕ) := by
-  have hlt : (δ : ℕ) + 3 * (h : ℕ) < k * 3 := by have := δ.isLt; have := h.isLt; omega
+  have hlt : (δ : ℕ) + 3 * (h : ℕ) < k * 3 := by omega
   exact ⟨by rw [Nat.add_mul_div_left _ _ (by omega), Nat.div_eq_of_lt hlt, zero_add],
     by rw [Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hlt]⟩
 
@@ -256,19 +247,15 @@ theorem edgeTargetNum_blockEdgeEquiv (σ m : ℕ) (e : BlockEdge k q) :
     edgeTargetNum k q σ (blockEdgeEquiv k q e) =
       explicitVertexEquiv k q m (.inl (edgeTarget (scheduleOfNat k q σ) e)) := by
   rcases e with i | ⟨i, h, δ⟩
-  · rw [val_blockEdgeEquiv_control, edgeTargetNum, ite_eq_left i.isLt]
-    simp only [edgeTarget]
-    split_ifs with hi
-    · rw [val_explicitVertexEquiv_interval]
-    · rw [val_explicitVertexEquiv_sink, val_blockEdgeEquiv_control]
+  · simp only [val_blockEdgeEquiv_control, edgeTargetNum, i.isLt, ite_true, edgeTarget]
+    split_ifs <;> simp [val_explicitVertexEquiv_interval, val_explicitVertexEquiv_sink,
+      val_blockEdgeEquiv_control]
   · obtain ⟨hdiv, hmod⟩ := blockEdge_div_mod i h δ
-    have hδ := δ.isLt
     have hmod3 : ((δ : ℕ) + 3 * (h : ℕ) + k * 3 * (i : ℕ)) % 3 = δ := by
       rw [show (δ : ℕ) + 3 * (h : ℕ) + k * 3 * (i : ℕ) = δ + 3 * (h + k * i) by ring,
-        Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hδ]
-    have hdiv3 : ((δ : ℕ) + 3 * (h : ℕ)) / 3 = h := by omega
+        Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt δ.isLt]
     rw [val_blockEdgeEquiv_window, edgeTargetNum, ite_eq_right (by omega), Nat.add_sub_cancel_left,
-      hdiv, hmod, hmod3, hdiv3, firstAfterNum_eq σ i h δ]
+      hdiv, hmod, hmod3, show ((δ : ℕ) + 3 * (h : ℕ)) / 3 = h by omega, firstAfterNum_eq σ i h δ]
     simp only [edgeTarget]
     cases firstAfter (InWindow (scheduleOfNat k q σ) h
         (portBlock (scheduleOfNat k q σ) i h δ)) i <;>
@@ -285,9 +272,7 @@ theorem blockSrcNum_blockEdgeEquiv (m : ℕ) (e : BlockEdge k q) :
   rw [val_explicitVertexEquiv_interval]
   rcases e with i | ⟨i, h, δ⟩
   · simp [val_blockEdgeEquiv_control, blockSrcNum, i.isLt, BlockEdge.interval]
-  · rw [val_blockEdgeEquiv_window, blockSrcNum, ite_eq_right (by omega), Nat.add_sub_cancel_left,
-      (blockEdge_div_mod i h δ).1]
-    rfl
+  · simp [val_blockEdgeEquiv_window, blockSrcNum, BlockEdge.interval, (blockEdge_div_mod i h δ).1]
 
 /-- The number of the vertex at which the explicit edge numbered `j` starts: the interval of its
 edge for a source half (`j < q (3 k + 1) m`), and the target of its edge for a target half. -/
@@ -307,14 +292,11 @@ variable {State : Type} (machine : MultiTapePTM k Bool State) (input : List Bool
 
 private theorem lt_card_mul (e : BlockEdge k q) (j : Fin m) :
     (j : ℕ) + m * blockEdgeEquiv k q e < q * (3 * k + 1) * m := by
-  have := (blockEdgeEquiv k q e).isLt
-  have := j.isLt
-  nlinarith
+  nlinarith [(blockEdgeEquiv k q e).isLt, j.isLt]
 
 private theorem add_mul_div (e : BlockEdge k q) (j : Fin m) :
     ((j : ℕ) + m * blockEdgeEquiv k q e) / m = blockEdgeEquiv k q e := by
-  have := j.isLt
-  rw [Nat.add_mul_div_left _ _ (by omega), Nat.div_eq_of_lt j.isLt, zero_add]
+  rw [Nat.add_mul_div_left _ _ j.pos, Nat.div_eq_of_lt j.isLt, zero_add]
 
 omit [NeZero b] in
 /-- **The sources of the explicit edges on numbers.** -/
@@ -324,12 +306,10 @@ theorem explicitSrcNum_explicitEdgeEquiv (σ : ℕ) (p : (BlockEdge k q × Fin m
       explicitVertexEquiv k q m
         (((machine.blockNetwork input b (scheduleOfNat k q σ)).binarize code).subdivide.src p) := by
   rcases p with ⟨e, j⟩ | ⟨e, j⟩
-  · rw [val_explicitEdgeEquiv_inl, explicitSrcNum, ite_eq_left (lt_card_mul e j), add_mul_div,
-      blockSrcNum_blockEdgeEquiv m e]
-    simp only [TensorNetwork.subdivide_src_inl, TensorNetwork.binarize_src, blockNetwork_src]
-  · rw [val_explicitEdgeEquiv_inr, explicitSrcNum, ite_eq_right (by omega), Nat.add_sub_cancel_left,
-      add_mul_div, edgeTargetNum_blockEdgeEquiv σ m e]
-    simp only [TensorNetwork.subdivide_src_inr, TensorNetwork.binarize_tgt, blockNetwork_tgt]
+  · simp [val_explicitEdgeEquiv_inl, explicitSrcNum, lt_card_mul e j, add_mul_div,
+      blockSrcNum_blockEdgeEquiv m e, blockNetwork_src]
+  · simp [val_explicitEdgeEquiv_inr, explicitSrcNum, add_mul_div,
+      edgeTargetNum_blockEdgeEquiv σ m e, blockNetwork_tgt]
 
 omit [NeZero b] in
 /-- **The targets of the explicit edges on numbers.** -/
@@ -338,11 +318,9 @@ theorem explicitTgtNum_explicitEdgeEquiv (σ : ℕ) (p : (BlockEdge k q × Fin m
     explicitTgtNum k q m (explicitEdgeEquiv k q m p) =
       explicitVertexEquiv k q m
         (((machine.blockNetwork input b (scheduleOfNat k q σ)).binarize code).subdivide.tgt p) := by
-  rcases p with ⟨e, j⟩ | ⟨e, j⟩
-  · rw [val_explicitEdgeEquiv_inl, explicitTgtNum, ite_eq_left (lt_card_mul e j)]
-    exact (val_explicitVertexEquiv_inr m e j).symm
-  · rw [val_explicitEdgeEquiv_inr, explicitTgtNum, ite_eq_right (by omega), Nat.add_sub_cancel_left]
-    exact (val_explicitVertexEquiv_inr m e j).symm
+  rcases p with ⟨e, j⟩ | ⟨e, j⟩ <;>
+    simp [val_explicitEdgeEquiv_inl, val_explicitEdgeEquiv_inr, explicitTgtNum,
+      lt_card_mul e j, val_explicitVertexEquiv_inr]
 
 end Endpoints
 
@@ -368,11 +346,10 @@ theorem map_val_explicitPorts {m : ℕ} (code : BlockLetter k State b → Fin m 
       explicitPortsNum k q m σ (explicitVertexEquiv k q m w) := by
   rw [explicitPortsNum, ← List.map_coe_finRange_eq_range, List.filter_map,
     TensorNetwork.explicitPorts]
-  congr 1
-  refine List.filter_congr fun j _ => ?_
-  have hj := (explicitEdgeEquiv k q m).apply_symm_apply j
+  refine congrArg _ (List.filter_congr fun j _ => ?_)
   simp only [Function.comp_apply, decide_eq_decide]
-  conv_rhs => rw [← hj, explicitSrcNum_explicitEdgeEquiv machine input b code σ,
+  conv_rhs => rw [← (explicitEdgeEquiv k q m).apply_symm_apply j,
+    explicitSrcNum_explicitEdgeEquiv machine input b code σ,
     explicitTgtNum_explicitEdgeEquiv machine input b code σ]
   simp only [Fin.val_inj, Equiv.apply_eq_iff_eq]
 
@@ -386,8 +363,6 @@ theorem map_fst_vertices_explicitBlockNetwork (σ : ℕ) :
         (explicitPortsNum k q (letterBits k s b) σ) := by
   rw [explicitBlockNetwork, TensorNetwork.toExplicit, List.map_ofFn,
     ← List.map_coe_finRange_eq_range, List.map_map, List.ofFn_eq_map]
-  refine List.map_congr_left fun v _ => ?_
-  simp only [Function.comp_apply]
-  rw [map_val_explicitPorts, Equiv.apply_symm_apply]
+  exact List.map_congr_left fun v _ => by simp [map_val_explicitPorts]
 
 end Turing.MultiTapePTM

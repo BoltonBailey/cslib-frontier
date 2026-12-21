@@ -101,9 +101,8 @@ variable [NeZero b]
   (ZMod.finEquiv b).toEquiv.symm
 
 @[simp] theorem val_zmodEquiv (r : ZMod b) : (zmodEquiv b r : ℕ) = r.val := by
-  obtain _ | b := b
-  · exact absurd rfl (NeZero.ne 0)
-  · rfl
+  rcases Nat.exists_eq_succ_of_ne_zero (NeZero.ne b) with ⟨n, rfl⟩
+  rfl
 
 /-- The contents of a cell numbered `none ↦ 0`, `some false ↦ 1`, `some true ↦ 2`. -/
 @[expose] def cellEquiv : Option Bool ≃ Fin 3 :=
@@ -143,27 +142,21 @@ theorem card_letter_le_two_pow :
     (s + 1) * (b ^ (k + 1) * 3) + 3 ^ b ≤ 2 ^ letterBits k s b := by
   rcases eq_or_ne b 0 with rfl | hb0
   · simp [letterBits]
-  have hb : 1 ≤ b := Nat.one_le_iff_ne_zero.mpr hb0
-  have hs : s + 1 ≤ 2 ^ (s * b) :=
-    (Nat.lt_two_pow_self).trans_le (Nat.pow_le_pow_right two_pos (Nat.le_mul_of_pos_right s hb))
-  have hbk : b ^ (k + 1) ≤ 2 ^ ((k + 1) * b) := by
-    rw [mul_comm, pow_mul]
-    exact Nat.pow_le_pow_left (Nat.lt_two_pow_self).le _
-  have h3 : 3 ≤ 2 ^ (2 * b) := by
-    calc 3 ≤ 2 ^ 2 := by norm_num
-      _ ≤ 2 ^ (2 * b) := Nat.pow_le_pow_right two_pos (by omega)
+  have hb : 1 ≤ b := Nat.pos_of_ne_zero hb0
   have h3b : 3 ^ b ≤ 2 ^ (2 * b) := by
-    rw [pow_mul]
-    exact Nat.pow_le_pow_left (by norm_num) _
-  have hctl : (s + 1) * (b ^ (k + 1) * 3) ≤ 2 ^ ((s + k + 3) * b) := by
-    calc (s + 1) * (b ^ (k + 1) * 3) ≤ 2 ^ (s * b) * (2 ^ ((k + 1) * b) * 2 ^ (2 * b)) := by gcongr
-      _ = 2 ^ ((s + k + 3) * b) := by rw [← pow_add, ← pow_add]; ring_nf
-  have hcon : 3 ^ b ≤ 2 ^ ((s + k + 3) * b) :=
-    h3b.trans (Nat.pow_le_pow_right two_pos (Nat.mul_le_mul_right b (by omega)))
-  calc _ ≤ 2 ^ ((s + k + 3) * b) + 2 ^ ((s + k + 3) * b) := Nat.add_le_add hctl hcon
-    _ = 2 ^ ((s + k + 3) * b + 1) := by rw [pow_succ]; ring
+    simpa [pow_mul] using Nat.pow_le_pow_left (show 3 ≤ 2 ^ 2 by decide) b
+  have hs : s + 1 ≤ 2 ^ (s * b) :=
+    Nat.lt_two_pow_self.trans_le (Nat.pow_le_pow_right two_pos (Nat.le_mul_of_pos_right s hb))
+  have hbk : b ^ (k + 1) ≤ 2 ^ ((k + 1) * b) := by
+    simpa [mul_comm, pow_mul] using Nat.pow_le_pow_left Nat.lt_two_pow_self.le (k + 1)
+  have h3 : 3 ≤ 2 ^ (2 * b) := (Nat.le_self_pow hb0 3).trans h3b
+  calc _ ≤ 2 ^ (s * b) * (2 ^ ((k + 1) * b) * 2 ^ (2 * b)) + 2 ^ ((s + k + 3) * b) :=
+        Nat.add_le_add (by gcongr) (h3b.trans (Nat.pow_le_pow_right two_pos (by nlinarith)))
+    _ = 2 ^ ((s + k + 3) * b + 1) := by
+        simp only [← pow_add, show s * b + ((k + 1) * b + 2 * b) = (s + k + 3) * b by ring,
+          pow_succ, mul_two]
     _ ≤ 2 ^ letterBits k s b :=
-        Nat.pow_le_pow_right two_pos (by unfold letterBits; nlinarith)
+      Nat.pow_le_pow_right two_pos (show (s + k + 3) * b + 1 ≤ (s + k + 4) * b by nlinarith)
 
 /-- **The letter code**: the `letterBits k s b` binary digits, least significant first, of the
 number of a letter (`Turing.MultiTapePTM.letterEquiv`). -/
@@ -173,15 +166,14 @@ number of a letter (`Turing.MultiTapePTM.letterEquiv`). -/
 
 /-- **The letter code is injective**: letter numbers fit in `letterBits k s b` bits. -/
 theorem letterCode_injective (e : State ≃ Fin s) :
-    Injective (letterCode (k := k) (b := b) e) := by
-  intro l l' h
-  refine (letterEquiv e).injective (Fin.ext (Nat.eq_of_testBit_eq fun j => ?_))
-  by_cases hj : j < letterBits k s b
-  · exact congrFun h ⟨j, hj⟩
-  · have hlt (x : BlockLetter k State b) : (letterEquiv e x : ℕ) < 2 ^ j :=
-      ((letterEquiv e x).isLt.trans_le card_letter_le_two_pow).trans_le
-        (Nat.pow_le_pow_right two_pos (not_lt.mp hj))
-    rw [Nat.testBit_lt_two_pow (hlt l), Nat.testBit_lt_two_pow (hlt l')]
+    Injective (letterCode (k := k) (b := b) e) := fun l l' h =>
+  (letterEquiv e).injective (Fin.ext (Nat.eq_of_testBit_eq fun j => by
+    by_cases hj : j < letterBits k s b
+    · exact congrFun h ⟨j, hj⟩
+    · have hlt (x : BlockLetter k State b) : (letterEquiv e x : ℕ) < 2 ^ j :=
+        ((letterEquiv e x).isLt.trans_le card_letter_le_two_pow).trans_le
+          (Nat.pow_le_pow_right two_pos (not_lt.mp hj))
+      rw [Nat.testBit_lt_two_pow (hlt l), Nat.testBit_lt_two_pow (hlt l')]))
 
 instance : Nonempty (BlockLetter k State b) := ⟨.inr fun _ => none⟩
 
@@ -232,16 +224,12 @@ then their target halves. -/
 /-- The old vertices come first. -/
 theorem explicitVertexEquiv_inl (k q m : ℕ) (v : Fin q ⊕ BlockEdge k q) :
     (explicitVertexEquiv k q m (.inl v) : ℕ) < q * (3 * k + 2) := by
-  simp only [explicitVertexEquiv, Equiv.trans_apply, Equiv.sumCongr_apply, Sum.map_inl,
-    finSumFinEquiv_apply_left, Fin.val_castAdd]
-  exact Fin.isLt _
+  simp [explicitVertexEquiv, -Fin.val_cast]
 
 /-- The subdivision vertices come after the old ones. -/
 theorem le_explicitVertexEquiv_inr (k q m : ℕ) (p : BlockEdge k q × Fin m) :
     q * (3 * k + 2) ≤ (explicitVertexEquiv k q m (.inr p) : ℕ) := by
-  simp only [explicitVertexEquiv, Equiv.trans_apply, Equiv.sumCongr_apply, Sum.map_inr,
-    finSumFinEquiv_apply_right, Fin.val_natAdd]
-  omega
+  simp [explicitVertexEquiv]
 
 /-! ### The explicit network -/
 
@@ -291,25 +279,22 @@ theorem length_vertices_explicitBlockNetwork :
 `O(b)` for a fixed machine. -/
 theorem maxDegree_explicitBlockNetwork_le :
     (machine.explicitBlockNetwork input b σ e).maxDegree ≤
-      2 * (3 * k + 1) * letterBits k s b := by
-  have hm : 1 ≤ letterBits k s b :=
-    Nat.mul_pos (by omega) (Nat.pos_of_neZero b)
-  refine TensorNetwork.maxDegree_toExplicit_le _ _ _
-    (TensorNetwork.maxDegreeLE_subdivide _ ?_ ?_ ?_)
-  · exact TensorNetwork.loopless_binarize _ _ (machine.loopless_blockNetwork input b σ)
-  · exact TensorNetwork.maxDegreeLE_binarize _ _ (machine.maxDegreeLE_blockNetwork input b σ)
-  · nlinarith
+      2 * (3 * k + 1) * letterBits k s b :=
+  TensorNetwork.maxDegree_toExplicit_le _ _ _
+    (TensorNetwork.maxDegreeLE_subdivide _
+      (TensorNetwork.loopless_binarize _ _ (machine.loopless_blockNetwork input b σ))
+      (TensorNetwork.maxDegreeLE_binarize _ _ (machine.maxDegreeLE_blockNetwork input b σ))
+      (by nlinarith [Nat.pos_of_neZero b, show letterBits k s b = (s + k + 4) * b from rfl]))
 
 /-- **The bipartition**: the first `q * (3 * k + 2)` vertices, the old ones, are rows; every edge
 joins an old vertex to a subdivision vertex. -/
 theorem isRowsFirstBipartite_explicitBlockNetwork :
-    (machine.explicitBlockNetwork input b σ e).IsRowsFirstBipartite (q * (3 * k + 2)) := by
-  refine TensorNetwork.isRowsFirstBipartite_toExplicit _ _ _ _ fun p => ?_
-  rcases p with p | p <;>
-  simp only [TensorNetwork.subdivide_src_inl, TensorNetwork.subdivide_src_inr,
-    TensorNetwork.subdivide_tgt_inl, TensorNetwork.subdivide_tgt_inr] <;>
-  exact iff_of_true (explicitVertexEquiv_inl _ _ _ _)
-    (not_lt.mpr (le_explicitVertexEquiv_inr _ _ _ _))
+    (machine.explicitBlockNetwork input b σ e).IsRowsFirstBipartite (q * (3 * k + 2)) :=
+  TensorNetwork.isRowsFirstBipartite_toExplicit _ _ _ _ fun p => by
+    rcases p with p | p <;>
+      simp [TensorNetwork.subdivide_src_inl, TensorNetwork.subdivide_src_inr,
+        TensorNetwork.subdivide_tgt_inl, TensorNetwork.subdivide_tgt_inr,
+        explicitVertexEquiv_inl, not_lt.mpr (le_explicitVertexEquiv_inr _ _ _ _)]
 
 /-- **Admissibility at a clock `t`.** With blocks of `b ≤ 3 ⌊log₂ t⌋` steps and padded time
 `q * b ≤ 3 t`, the explicit network is rows-first bipartite with `O(t)` edges and maximum degree
@@ -319,18 +304,16 @@ theorem admissible_explicitBlockNetwork {t : ℕ} (hb : b ≤ 3 * Nat.log 2 t) (
     (machine.explicitBlockNetwork input b σ e).IsRowsFirstBipartite (q * (3 * k + 2)) ∧
       (machine.explicitBlockNetwork input b σ e).numEdges ≤ 6 * (3 * k + 1) * (s + k + 4) * t ∧
       (machine.explicitBlockNetwork input b σ e).maxDegree ≤
-        6 * (3 * k + 1) * (s + k + 4) * Nat.log 2 t := by
-  refine ⟨machine.isRowsFirstBipartite_explicitBlockNetwork input b σ e, ?_, ?_⟩
-  · rw [numEdges_explicitBlockNetwork, letterBits]
-    calc 2 * (q * (3 * k + 1) * ((s + k + 4) * b))
-        = 2 * (3 * k + 1) * (s + k + 4) * (q * b) := by ring
-      _ ≤ 2 * (3 * k + 1) * (s + k + 4) * (3 * t) := Nat.mul_le_mul_left _ hqb
-      _ = 6 * (3 * k + 1) * (s + k + 4) * t := by ring
-  · refine (machine.maxDegree_explicitBlockNetwork_le input b σ e).trans ?_
-    rw [letterBits]
-    calc 2 * (3 * k + 1) * ((s + k + 4) * b) = 2 * (3 * k + 1) * (s + k + 4) * b := by ring
-      _ ≤ 2 * (3 * k + 1) * (s + k + 4) * (3 * Nat.log 2 t) := Nat.mul_le_mul_left _ hb
-      _ = 6 * (3 * k + 1) * (s + k + 4) * Nat.log 2 t := by ring
+        6 * (3 * k + 1) * (s + k + 4) * Nat.log 2 t :=
+  ⟨machine.isRowsFirstBipartite_explicitBlockNetwork input b σ e,
+    by
+      have h := Nat.mul_le_mul_left (2 * (3 * k + 1) * (s + k + 4)) hqb
+      dsimp only [numEdges_explicitBlockNetwork, letterBits]
+      linarith,
+    (machine.maxDegree_explicitBlockNetwork_le input b σ e).trans (by
+      have h := Nat.mul_le_mul_left (2 * (3 * k + 1) * (s + k + 4)) hb
+      dsimp only [letterBits]
+      linarith)⟩
 
 /-- Every table of the explicit network lists the values at all bits on its ports. -/
 theorem length_table_explicitBlockNetwork {p : List ℕ × List ℕ}
@@ -342,13 +325,11 @@ theorem length_table_explicitBlockNetwork {p : List ℕ × List ℕ}
 theorem entry_le_explicitBlockNetwork {p : List ℕ × List ℕ}
     (hp : p ∈ (machine.explicitBlockNetwork input b σ e).vertices) {a : ℕ} (ha : a ∈ p.2) :
     a ≤ 2 ^ b := by
-  obtain ⟨v, y, rfl⟩ := TensorNetwork.exists_tensor_of_mem_toExplicit _ _ _ hp ha
-  rcases v with v | p
+  obtain ⟨v | p, y, rfl⟩ := TensorNetwork.exists_tensor_of_mem_toExplicit _ _ _ hp ha
   · rw [TensorNetwork.subdivide_tensor_inl]
     rcases TensorNetwork.tensor_binarize_eq_zero_or (machine.blockNetwork input b σ)
       (letterCode e) v _ with h | ⟨x, h⟩
-    · exact h ▸ Nat.zero_le _
-    · exact h ▸ machine.tensor_blockNetwork_le input b σ v x
+    exacts [h ▸ Nat.zero_le _, h ▸ machine.tensor_blockNetwork_le input b σ v x]
   · rw [TensorNetwork.subdivide_tensor_inr]
     split_ifs
     exacts [Nat.one_le_two_pow, Nat.zero_le _]

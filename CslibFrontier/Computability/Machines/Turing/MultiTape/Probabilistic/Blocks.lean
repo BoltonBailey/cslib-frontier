@@ -12,9 +12,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Nond
 public import Mathlib.Data.Fintype.Option
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Basic.Sign.Defs
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Basic.Sign.Basic
-import Mathlib.Tactic.Linarith
 
 /-!
 # Time intervals and tape blocks of a choice-string run
@@ -101,13 +98,10 @@ private theorem mem_Ico_of_abs_sub_le {b p p' : ℤ} (hb : 0 < b) (h : |p' - p| 
 private theorem abs_ediv_sub_ediv_le_one {b p p' : ℤ} (hb : 0 < b) (h : |p' - p| ≤ b) :
     |p' / b - p / b| ≤ 1 := by
   obtain ⟨hlo, hhi⟩ := mem_Ico_of_abs_sub_le hb h
-  have := Int.mul_ediv_add_emod p' b
-  have := Int.emod_nonneg p' hb.ne'
-  have := Int.emod_lt_of_pos p' hb
-  have := lt_of_mul_lt_mul_left (by linarith : b * (p' / b) < b * (p / b + 2)) hb.le
-  have := lt_of_mul_lt_mul_left (by linarith : b * (p / b - 1) < b * (p' / b + 1)) hb.le
+  have := (Int.ediv_lt_iff_lt_mul hb).mpr (by linarith : p' < (p / b + 2) * b)
+  have := (Int.le_ediv_iff_mul_le hb).mpr (by linarith : (p / b - 1) * b ≤ p')
   rw [abs_le]
-  constructor <;> omega
+  omega
 
 /-- The three blocks of length `b` around the block of each work head: the cells a work head can
 visit within `b` steps. -/
@@ -132,12 +126,10 @@ theorem abs_headPos_stepCoins_sub_le (coins : List Bool) (c : Cfg k Symbol State
   induction coins generalizing c with
   | nil => simp
   | cons bit coins ih =>
-    rw [stepCoins_cons]
-    have h₁ := abs_le.mp (ih ((machine.withCoin bit).toTM.step c))
-    have h₂ := abs_le.mp ((machine.step_withCoin bit c).abs_headPos_sub_le head)
-    rw [abs_le, List.length_cons]
-    push_cast
-    constructor <;> linarith
+    have h₁ := ih ((machine.withCoin bit).toTM.step c)
+    have h₂ := (machine.step_withCoin bit c).abs_headPos_sub_le head
+    simp only [stepCoins_cons, List.length_cons, Nat.cast_add, Nat.cast_one, abs_le] at h₁ h₂ ⊢
+    omega
 
 /-- **Three blocks.** Within `b` replayed bits, a head stays in the three blocks of length `b`
 around its starting block. -/
@@ -163,10 +155,11 @@ theorem workTapes_stepCoins_eq_of_lt_abs (coins : List Bool) (c : Cfg k Symbol S
   | nil => rfl
   | cons bit coins ih =>
     have hstep := machine.step_withCoin bit c
-    have hmove := abs_le.mp (hstep.abs_headPos_sub_le (some i))
-    simp only [Cfg.headPos_some, List.length_cons, Nat.cast_add, Nat.cast_one] at hmove hz
-    rw [stepCoins_cons, ih _ (by rw [lt_abs] at hz ⊢; omega)]
-    exact hstep.workTapes_eq_of_ne fun h => by rw [h, sub_self, abs_zero] at hz; omega
+    have hmove := hstep.abs_headPos_sub_le (some i)
+    simp only [Cfg.headPos_some, List.length_cons, Nat.cast_add, Nat.cast_one, abs_le,
+      lt_abs] at hmove hz
+    rw [stepCoins_cons, ih _ (lt_abs.mpr (by omega))]
+    exact hstep.workTapes_eq_of_ne (by omega)
 
 /-- **Locality of a run.** If two configurations agree on cells `W`, and the work heads of the
 first stay in `W` before each replayed bit, then after replaying the same bits they still agree
@@ -197,20 +190,10 @@ unchanged. -/
 theorem workTapes_stepCoins_eq_of_notMem_blockWindow {b : ℕ} (hb : 0 < b) {coins : List Bool}
     (hlen : coins.length ≤ b) (c : Cfg k Symbol State input) {i : Fin k} {z : ℤ}
     (hz : z ∉ c.blockWindow b i) :
-    (machine.stepCoins coins c).workTapes i z = c.workTapes i z := by
-  refine machine.workTapes_stepCoins_eq_of_lt_abs coins c ?_
-  have hb' : (0 : ℤ) < b := by exact_mod_cast hb
-  have hdiv := Int.mul_ediv_add_emod (c.workTapePos i) b
-  have hlo := Int.emod_nonneg (c.workTapePos i) hb'.ne'
-  have hhi := Int.emod_lt_of_pos (c.workTapePos i) hb'
-  have hlen' : (coins.length : ℤ) ≤ b := by exact_mod_cast hlen
-  simp only [Cfg.blockWindow, Set.mem_Ico, not_and_or, not_le, not_lt] at hz
-  rw [lt_abs]
-  rcases hz with hz | hz
-  · right
-    nlinarith
-  · left
-    nlinarith
+    (machine.stepCoins coins c).workTapes i z = c.workTapes i z :=
+  machine.workTapes_stepCoins_eq_of_lt_abs coins c
+    ((Nat.cast_le.mpr hlen).trans_lt
+      (not_le.mp (mt (mem_Ico_of_abs_sub_le (by exact_mod_cast hb)) hz)))
 
 /-! ### Time intervals and schedules -/
 
@@ -254,18 +237,17 @@ noncomputable def schedule (b q : ℕ) (coins : List Bool) (c : Cfg k Symbol Sta
 /-- An integer of absolute value at most one is its own sign. -/
 private theorem coe_sign_eq_self {d : ℤ} (hd : |d| ≤ 1) :
     ((SignType.sign d : SignType) : ℤ) = d := by
-  have : d = -1 ∨ d = 0 ∨ d = 1 := by rw [abs_le] at hd; omega
-  rcases this with rfl | rfl | rfl <;> rfl
+  obtain ⟨_, _⟩ := abs_le.mp hd
+  interval_cases d <;> rfl
 
 /-- A schedule entry is the change of block index across the interval. -/
 theorem coe_schedule {b : ℕ} (hb : 0 < b) (q : ℕ) (coins : List Bool)
     (c : Cfg k Symbol State input) (i : Fin q) (head : Option (Fin k)) :
     (machine.schedule b q coins c i head : ℤ) =
       (machine.intervalStart b coins c (i + 1)).headPos head / b -
-        (machine.intervalStart b coins c i).headPos head / b := by
-  refine coe_sign_eq_self ?_
-  rw [intervalStart_succ]
-  exact machine.abs_blockIndex_stepCoins_sub_le hb (length_intervalCoins_le _ _ _) _ head
+        (machine.intervalStart b coins c i).headPos head / b :=
+  coe_sign_eq_self (intervalStart_succ .. ▸
+    machine.abs_blockIndex_stepCoins_sub_le hb (length_intervalCoins_le _ _ _) _ head)
 
 /-- **Schedules determine block indices.** At the start of interval `i ≤ q`, the block index of a
 head is its starting block index plus the schedule entries of the earlier intervals. -/
@@ -277,22 +259,19 @@ theorem blockIndex_intervalStart {b : ℕ} (hb : 0 < b) {q : ℕ} (coins : List 
   induction i with
   | zero => simp
   | succ i ih =>
-    rw [Fin.sum_univ_castSucc, ← add_assoc,
-      show (∑ j : Fin i, (machine.schedule b q coins c (Fin.castLE hi j.castSucc) head : ℤ)) =
-        ∑ j : Fin i, (machine.schedule b q coins c (Fin.castLE (by omega) j) head : ℤ) from rfl,
-      ← ih (by omega)]
     have h := machine.coe_schedule hb q coins c (Fin.castLE hi (Fin.last i)) head
-    simp only [Fin.val_castLE, Fin.val_last] at h
-    linarith
+    have hih := ih (by omega)
+    rw [Fin.sum_univ_castSucc]
+    simp only [Fin.castLE_castSucc, Fin.val_castLE, Fin.val_last] at h ⊢
+    linarith [h, hih]
 
 /-- Across interval `i`, a work-tape cell outside the window of interval `i` is unchanged. -/
 theorem workTapes_intervalStart_succ_eq {b : ℕ} (hb : 0 < b) (coins : List Bool)
     (c : Cfg k Symbol State input) (i : ℕ) {h : Fin k} {z : ℤ}
     (hz : z ∉ (machine.intervalStart b coins c i).blockWindow b h) :
     (machine.intervalStart b coins c (i + 1)).workTapes h z =
-      (machine.intervalStart b coins c i).workTapes h z := by
-  rw [intervalStart_succ]
-  exact machine.workTapes_stepCoins_eq_of_notMem_blockWindow hb
+      (machine.intervalStart b coins c i).workTapes h z :=
+  intervalStart_succ .. ▸ machine.workTapes_stepCoins_eq_of_notMem_blockWindow hb
     (length_intervalCoins_le _ _ _) _ hz
 
 /-- **Untouched blocks.** A work-tape cell outside the windows of intervals `i₁, …, i₂ - 1` has

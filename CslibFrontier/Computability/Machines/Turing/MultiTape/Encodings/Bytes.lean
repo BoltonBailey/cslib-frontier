@@ -90,14 +90,10 @@ open Cslib.Crypto
 
 /-! ### Auxiliary big-endian byte-stream lemmas -/
 
-private theorem bytesToBitsBE_eq_flatMap (xs : List Byte) :
-    bytesToBitsBE xs = xs.flatMap byteBitsBE := by
-  induction xs with
-  | nil => rfl
-  | cons b xs ih => simp only [bytesToBitsBE, List.flatMap_cons, ih]
-
-private theorem byteBitsBE_length (b : Byte) : (byteBitsBE b).length = 8 :=
-  Cslib.BitString.length_binaryWord b.isLt
+private theorem bytesToBitsBE_eq_flatMap : ∀ xs : List Byte,
+    bytesToBitsBE xs = xs.flatMap byteBitsBE
+  | [] => rfl
+  | b :: xs => by simp only [bytesToBitsBE, List.flatMap_cons, bytesToBitsBE_eq_flatMap xs]
 
 /-! ### `Cslib.Crypto.Byte` encoding and decoders -/
 
@@ -113,53 +109,41 @@ theorem encByte_apply (b : Byte) : encByte b = byteBitsBE b := rfl
 /-- Every encoded byte has exact bit length `8`. -/
 @[simp, scoped grind =]
 theorem length_encByte (b : Byte) : (encByte b).length = 8 :=
-  byteBitsBE_length b
+  Cslib.BitString.length_binaryWord b.isLt
 
 /-- Big-endian `encByte b` is the exact bit-reversal of LSB-first `encBitVec 8 (BitVec.ofFin b)`. -/
 theorem encByte_eq_reverse_encBitVec (b : Byte) :
     encByte b = (encBitVec 8 (BitVec.ofFin b)).reverse := by
-  have hlow : encBitVec 8 (BitVec.ofFin b) = Cslib.BitString.lowBits 8 b.val := by
-    have hof : BitVec.ofFin b = BitVec.ofNat 8 b.val :=
-      BitVec.eq_of_toNat_eq (by simp)
-    rw [hof, encBitVec_ofNat]
-  rw [encByte_apply, byteBitsBE, hlow, ← Cslib.BitString.binaryWord_reverse_eq_lowBits b.isLt,
-    List.reverse_reverse]
+  rw [show BitVec.ofFin b = BitVec.ofNat 8 b.val from BitVec.eq_of_toNat_eq (by simp),
+    encBitVec_ofNat, ← Cslib.BitString.binaryWord_reverse_eq_lowBits b.isLt, List.reverse_reverse]
+  rfl
 
 /-- Bitwise XOR on `Byte` zips `encByte` with `Bool.xor`. -/
 @[scoped grind =]
 theorem encByte_xor (a b : Byte) :
     encByte (a ^^^ b) = (encByte a).zipWith Bool.xor (encByte b) := by
-  have hfin : BitVec.ofFin (a ^^^ b) = BitVec.ofFin a ^^^ BitVec.ofFin b :=
-    BitVec.eq_of_toNat_eq (by
-      change (a.val ^^^ b.val) % 2 ^ 8 = a.val ^^^ b.val
-      exact Nat.mod_eq_of_lt (Nat.xor_lt_two_pow a.isLt b.isLt))
-  rw [encByte_eq_reverse_encBitVec, hfin, encBitVec_xor,
-    List.reverse_zipWith (by simp), ← encByte_eq_reverse_encBitVec,
-    ← encByte_eq_reverse_encBitVec]
+  have h : BitVec.ofFin (a ^^^ b) = BitVec.ofFin a ^^^ BitVec.ofFin b :=
+    BitVec.eq_of_toNat_eq (Nat.mod_eq_of_lt (Nat.xor_lt_two_pow a.isLt b.isLt))
+  simp only [encByte_eq_reverse_encBitVec, h, encBitVec_xor]
+  exact List.reverse_zipWith (by simp)
 
 /-- Bitwise AND on `Byte` zips `encByte` with `Bool.and`. -/
 @[scoped grind =]
 theorem encByte_and (a b : Byte) :
     encByte (a &&& b) = (encByte a).zipWith Bool.and (encByte b) := by
-  have hfin : BitVec.ofFin (a &&& b) = BitVec.ofFin a &&& BitVec.ofFin b :=
-    BitVec.eq_of_toNat_eq (by
-      change (a.val &&& b.val) % 2 ^ 8 = a.val &&& b.val
-      exact Nat.mod_eq_of_lt (Nat.and_lt_two_pow a.val b.isLt))
-  rw [encByte_eq_reverse_encBitVec, hfin, encBitVec_and,
-    List.reverse_zipWith (by simp), ← encByte_eq_reverse_encBitVec,
-    ← encByte_eq_reverse_encBitVec]
+  have h : BitVec.ofFin (a &&& b) = BitVec.ofFin a &&& BitVec.ofFin b :=
+    BitVec.eq_of_toNat_eq (Nat.mod_eq_of_lt (Nat.and_lt_two_pow a.val b.isLt))
+  simp only [encByte_eq_reverse_encBitVec, h, encBitVec_and]
+  exact List.reverse_zipWith (by simp)
 
 /-- Bitwise OR on `Byte` zips `encByte` with `Bool.or`. -/
 @[scoped grind =]
 theorem encByte_or (a b : Byte) :
     encByte (a ||| b) = (encByte a).zipWith Bool.or (encByte b) := by
-  have hfin : BitVec.ofFin (a ||| b) = BitVec.ofFin a ||| BitVec.ofFin b :=
-    BitVec.eq_of_toNat_eq (by
-      change (a.val ||| b.val) % 2 ^ 8 = a.val ||| b.val
-      exact Nat.mod_eq_of_lt (Nat.or_lt_two_pow a.isLt b.isLt))
-  rw [encByte_eq_reverse_encBitVec, hfin, encBitVec_or,
-    List.reverse_zipWith (by simp), ← encByte_eq_reverse_encBitVec,
-    ← encByte_eq_reverse_encBitVec]
+  have h : BitVec.ofFin (a ||| b) = BitVec.ofFin a ||| BitVec.ofFin b :=
+    BitVec.eq_of_toNat_eq (Nat.mod_eq_of_lt (Nat.or_lt_two_pow a.isLt b.isLt))
+  simp only [encByte_eq_reverse_encBitVec, h, encBitVec_or]
+  exact List.reverse_zipWith (by simp)
 
 /-- Strict optional decoder for `encByte`: accepts exact 8-bit big-endian words and returns `none`
 on any other length. -/
@@ -169,21 +153,13 @@ on any other length. -/
 /-- Decoding an encoded `Byte` recovers it. -/
 @[simp, scoped grind =]
 theorem decByte_encByte (b : Byte) : decByte (encByte b) = some b := by
-  simp only [decByte, length_encByte, ↓reduceIte]
-  simp only [encByte_apply, byteOfBitsBE_byteBitsBE]
+  rw [decByte, length_encByte, ite_eq_left rfl, encByte_apply, byteOfBitsBE_byteBitsBE]
 
 /-- `decByte w = some b` holds if and only if `w = encByte b`. -/
 @[simp, scoped grind =]
 theorem decByte_eq_some_iff (w : List Bool) (b : Byte) :
     decByte w = some b ↔ w = encByte b := by
-  constructor
-  · intro h
-    simp only [decByte] at h
-    split_ifs at h with hlen
-    cases Option.some.inj h
-    exact (byteBitsBE_byteOfBitsBE w hlen).symm
-  · rintro rfl
-    exact decByte_encByte b
+  grind [decByte, encByte_apply, byteBitsBE_byteOfBitsBE, byteOfBitsBE_byteBitsBE]
 
 /-- `decByte w` fails if and only if `w.length ≠ 8`. -/
 @[simp, scoped grind =]
@@ -243,39 +219,35 @@ theorem encByte_byteEquivUInt8_symm (u : UInt8) : encByte (byteEquivUInt8.symm u
 /-- Big-endian `encUInt8 u` is the exact bit-reversal of LSB-first `encBitVec 8 u.toBitVec`. -/
 theorem encUInt8_eq_reverse_encBitVec (u : UInt8) :
     encUInt8 u = (encBitVec 8 u.toBitVec).reverse := by
-  have hfin : BitVec.ofFin (byteEquivUInt8.symm u) = u.toBitVec :=
-    BitVec.eq_of_toNat_eq (by simp [byteEquivUInt8])
-  rw [encUInt8_apply, encByte_eq_reverse_encBitVec, hfin]
+  rw [encUInt8_apply, encByte_eq_reverse_encBitVec]
+  exact congrArg (fun v => (encBitVec 8 v).reverse)
+    (BitVec.eq_of_toNat_eq (by simp [byteEquivUInt8]))
 
 /-- Bitwise complement on `UInt8` negates every bit of `encUInt8`. -/
 @[scoped grind =]
 theorem encUInt8_not (u : UInt8) : encUInt8 (~~~u) = (encUInt8 u).map (!·) := by
-  rw [encUInt8_eq_reverse_encBitVec, UInt8.toBitVec_not, encBitVec_not, ← List.map_reverse,
-    ← encUInt8_eq_reverse_encBitVec]
+  simp only [encUInt8_eq_reverse_encBitVec, UInt8.toBitVec_not, encBitVec_not, List.map_reverse]
 
 /-- Bitwise XOR on `UInt8` zips `encUInt8` with `Bool.xor`. -/
 @[scoped grind =]
 theorem encUInt8_xor (a b : UInt8) :
     encUInt8 (a ^^^ b) = (encUInt8 a).zipWith Bool.xor (encUInt8 b) := by
-  rw [encUInt8_eq_reverse_encBitVec, UInt8.toBitVec_xor, encBitVec_xor,
-    List.reverse_zipWith (by simp), ← encUInt8_eq_reverse_encBitVec,
-    ← encUInt8_eq_reverse_encBitVec]
+  simp only [encUInt8_eq_reverse_encBitVec, UInt8.toBitVec_xor, encBitVec_xor]
+  exact List.reverse_zipWith (by simp)
 
 /-- Bitwise AND on `UInt8` zips `encUInt8` with `Bool.and`. -/
 @[scoped grind =]
 theorem encUInt8_and (a b : UInt8) :
     encUInt8 (a &&& b) = (encUInt8 a).zipWith Bool.and (encUInt8 b) := by
-  rw [encUInt8_eq_reverse_encBitVec, UInt8.toBitVec_and, encBitVec_and,
-    List.reverse_zipWith (by simp), ← encUInt8_eq_reverse_encBitVec,
-    ← encUInt8_eq_reverse_encBitVec]
+  simp only [encUInt8_eq_reverse_encBitVec, UInt8.toBitVec_and, encBitVec_and]
+  exact List.reverse_zipWith (by simp)
 
 /-- Bitwise OR on `UInt8` zips `encUInt8` with `Bool.or`. -/
 @[scoped grind =]
 theorem encUInt8_or (a b : UInt8) :
     encUInt8 (a ||| b) = (encUInt8 a).zipWith Bool.or (encUInt8 b) := by
-  rw [encUInt8_eq_reverse_encBitVec, UInt8.toBitVec_or, encBitVec_or,
-    List.reverse_zipWith (by simp), ← encUInt8_eq_reverse_encBitVec,
-    ← encUInt8_eq_reverse_encBitVec]
+  simp only [encUInt8_eq_reverse_encBitVec, UInt8.toBitVec_or, encBitVec_or]
+  exact List.reverse_zipWith (by simp)
 
 /-- Strict optional decoder for `encUInt8`: accepts exact 8-bit big-endian words and returns `none`
 on any other length. -/
@@ -291,12 +263,7 @@ theorem decUInt8_encUInt8 (u : UInt8) : decUInt8 (encUInt8 u) = some u := by
 @[simp, scoped grind =]
 theorem decUInt8_eq_some_iff (w : List Bool) (u : UInt8) :
     decUInt8 w = some u ↔ w = encUInt8 u := by
-  constructor
-  · intro h
-    obtain ⟨b, hb, rfl⟩ := Option.map_eq_some_iff.mp h
-    rw [(decByte_eq_some_iff w b).mp hb, encUInt8_byteEquivUInt8]
-  · rintro rfl
-    exact decUInt8_encUInt8 u
+  grind [decUInt8, Option.map_eq_some_iff, Equiv.apply_symm_apply]
 
 /-- `decUInt8 w` fails if and only if `w.length ≠ 8`. -/
 @[simp, scoped grind =]
@@ -342,61 +309,53 @@ theorem encFixedBytes_append {n m : ℕ} (x : FixedBytes n) (y : FixedBytes m) :
     encFixedBytes (n + m) (Fin.append x y) = encFixedBytes n x ++ encFixedBytes m y := by
   simp only [encFixedBytes_apply, FixedBytes.toList, List.ofFn_fin_append, bytesToBitsBE_append]
 
-private theorem bytesToBitsBE_zipWith_xor (xs ys : List Byte) :
+private theorem bytesToBitsBE_zipWith_xor : ∀ xs ys : List Byte,
     bytesToBitsBE (xs.zipWith (· ^^^ ·) ys) =
-      (bytesToBitsBE xs).zipWith Bool.xor (bytesToBitsBE ys) := by
-  induction xs generalizing ys with
-  | nil => simp [bytesToBitsBE]
-  | cons a xs ih =>
-    cases ys with
-    | nil => simp [bytesToBitsBE]
-    | cons b ys =>
-      simp only [List.zipWith_cons_cons, bytesToBitsBE]
-      rw [List.zipWith_append (by simp only [byteBitsBE_length]), ← encByte_apply, encByte_xor,
-        ih ys]
-      rfl
+      (bytesToBitsBE xs).zipWith Bool.xor (bytesToBitsBE ys)
+  | [], _ | _, [] => by simp [bytesToBitsBE]
+  | a :: xs, b :: ys => by
+    simpa [bytesToBitsBE, ← encByte_apply, encByte_xor, bytesToBitsBE_zipWith_xor xs ys] using
+      (List.zipWith_append (f := Bool.xor)
+        (by simp [← encByte_apply] : (byteBitsBE a).length = (byteBitsBE b).length)).symm
+
+private theorem bytesToBitsBE_drop : ∀ (xs : List Byte) (k : ℕ),
+    bytesToBitsBE (xs.drop k) = (bytesToBitsBE xs).drop (8 * k)
+  | [], _ | _, 0 => by simp [bytesToBitsBE]
+  | b :: xs, k + 1 => by
+    rw [List.drop_succ_cons, bytesToBitsBE, Nat.mul_succ, List.drop_append, ← encByte_apply,
+      List.drop_eq_nil_of_le (show (encByte b).length ≤ 8 * k + 8 by simp), List.nil_append,
+      length_encByte, Nat.add_sub_cancel_right, bytesToBitsBE_drop xs k]
 
 /-- Bytewise XOR of two `FixedBytes n` strings zips their bit encodings with `Bool.xor`. -/
 theorem encFixedBytes_xor {n : ℕ} (x y : FixedBytes n) :
     encFixedBytes n (fun i => x i ^^^ y i) =
       (encFixedBytes n x).zipWith Bool.xor (encFixedBytes n y) := by
-  have hzip : FixedBytes.toList (fun i : Fin n => x i ^^^ y i) =
-      x.toList.zipWith (· ^^^ ·) y.toList := by
-    apply List.ext_getElem (by simp)
-    intro i hi _
-    simp only [FixedBytes.toList, List.getElem_ofFn, List.getElem_zipWith]
-  simpa only [encFixedBytes_apply, hzip] using bytesToBitsBE_zipWith_xor x.toList y.toList
+  have h : FixedBytes.toList (fun i : Fin n => x i ^^^ y i) =
+      x.toList.zipWith (· ^^^ ·) y.toList :=
+    List.ext_getElem (by simp) fun _ _ _ => by simp [FixedBytes.toList]
+  simpa only [encFixedBytes_apply, h] using bytesToBitsBE_zipWith_xor x.toList y.toList
 
 /-- Taking a prefix of `FixedBytes n` via `Fin.take` takes the first `8 * m` encoded bits. -/
 @[scoped grind =]
 theorem encFixedBytes_take {n : ℕ} (m : ℕ) (h : m ≤ n) (x : FixedBytes n) :
     encFixedBytes m (Fin.take m h x) = (encFixedBytes n x).take (8 * m) := by
-  have hsplit : x.toList = FixedBytes.toList (Fin.take m h x) ++ x.toList.drop m := by
-    apply List.ext_getElem (by simp; omega)
-    intro i hi _
-    simp only [FixedBytes.length_toList] at hi
-    simp only [FixedBytes.toList, List.getElem_append, List.length_ofFn, List.getElem_ofFn,
-      List.getElem_drop]
-    split_ifs with him
-    · rfl
-    · apply congrArg x
-      exact Fin.ext (by dsimp only; omega)
+  have hsplit : x.toList = FixedBytes.toList (Fin.take m h x) ++ x.toList.drop m :=
+    List.ext_getElem (by grind [FixedBytes.length_toList]) fun i hi _ => by
+      simp only [FixedBytes.toList, List.getElem_append, List.length_ofFn, List.getElem_ofFn,
+        List.getElem_drop]
+      split_ifs
+      · rfl
+      · exact congrArg x (Fin.ext (by grind))
   rw [encFixedBytes_apply, encFixedBytes_apply, hsplit, bytesToBitsBE_append,
-    List.take_left' (by simp only [length_bytesToBitsBE, FixedBytes.length_toList])]
+    List.take_left' (by simp)]
 
 /-- Reading byte `i : Fin n` from `encFixedBytes n x` extracts the 8-bit slice at `8 * i.val`. -/
 theorem encByte_fixedBytes_apply {n : ℕ} (x : FixedBytes n) (i : Fin n) :
     encByte (x i) = ((encFixedBytes n x).drop (8 * i.val)).take 8 := by
-  have hrow := Cslib.BitString.listRow_flatMap_append byteBitsBE x.toList
-    (fun b _ => byteBitsBE_length b) [] i.val (by simp [i.isLt])
-  have hle : 8 ≤ ((bytesToBitsBE x.toList).drop (8 * i.val)).length := by
-    simp only [List.length_drop, length_bytesToBitsBE, FixedBytes.length_toList]
-    omega
-  have hmul : i.val * 8 = 8 * i.val := Nat.mul_comm _ _
-  simp only [Cslib.BitString.listRow, List.append_nil, ← bytesToBitsBE_eq_flatMap, hmul] at hrow
-  rw [List.take_append_of_le_length hle] at hrow
-  simpa only [FixedBytes.toList, List.getElem_ofFn, Fin.eta, encByte_apply,
-    encFixedBytes_apply] using hrow.symm
+  have hcons : x.toList.drop i.val = x i :: x.toList.drop (i.val + 1) := by
+    simpa [FixedBytes.toList] using List.drop_eq_getElem_cons (l := x.toList) (by simp)
+  rw [encFixedBytes_apply, ← bytesToBitsBE_drop, hcons, bytesToBitsBE, ← encByte_apply,
+    List.take_left' (length_encByte _)]
 
 /-- Strict optional decoder for `encFixedBytes n`: accepts exact `8 * n`-bit big-endian words and
 returns `none` on any other length. -/
@@ -407,21 +366,14 @@ returns `none` on any other length. -/
 @[simp, scoped grind =]
 theorem decFixedBytes_encFixedBytes (n : ℕ) (x : FixedBytes n) :
     decFixedBytes n (encFixedBytes n x) = some x := by
-  simp only [decFixedBytes, length_encFixedBytes, ↓reduceIte]
-  simp only [encFixedBytes_apply, bitsToFixedBytesBE_bytesToBitsBE]
+  simp [decFixedBytes, encFixedBytes_apply]
 
 /-- `decFixedBytes n w = some x` holds if and only if `w = encFixedBytes n x`. -/
 @[simp, scoped grind =]
 theorem decFixedBytes_eq_some_iff (n : ℕ) (w : List Bool) (x : FixedBytes n) :
     decFixedBytes n w = some x ↔ w = encFixedBytes n x := by
-  constructor
-  · intro h
-    simp only [decFixedBytes] at h
-    split_ifs at h with hlen
-    cases Option.some.inj h
-    exact (bytesToBitsBE_bitsToFixedBytesBE n w hlen).symm
-  · rintro rfl
-    exact decFixedBytes_encFixedBytes n x
+  grind [decFixedBytes, encFixedBytes_apply, bytesToBitsBE_bitsToFixedBytesBE,
+    bitsToFixedBytesBE_bytesToBitsBE]
 
 /-- `decFixedBytes n w` fails if and only if `w.length ≠ 8 * n`. -/
 @[simp, scoped grind =]
@@ -496,35 +448,19 @@ theorem encByteList_toList {n : ℕ} (x : FixedBytes n) :
 
 /-- Taking `k` bytes takes the first `8 * k` encoded bits. -/
 @[scoped grind =]
-theorem encByteList_take (xs : List Byte) (k : ℕ) :
-    encByteList (xs.take k) = (encByteList xs).take (8 * k) := by
-  induction xs generalizing k with
-  | nil => simp
-  | cons b xs ih =>
-    cases k with
-    | zero => simp
-    | succ k =>
-      have h8 : (encByte b).length = 8 := length_encByte b
-      have htake : (encByte b).take (8 * k + 8) = encByte b :=
-        List.take_of_length_le (by omega)
-      rw [List.take_succ_cons, encByteList_cons, encByteList_cons, Nat.mul_succ,
-        List.take_append, htake, h8, Nat.add_sub_cancel_right, ih k]
+theorem encByteList_take : ∀ (xs : List Byte) (k : ℕ),
+    encByteList (xs.take k) = (encByteList xs).take (8 * k)
+  | [], _ | _, 0 => by simp
+  | b :: xs, k + 1 => by
+    rw [List.take_succ_cons, encByteList_cons, encByteList_cons, Nat.mul_succ, List.take_append,
+      List.take_of_length_le (show (encByte b).length ≤ 8 * k + 8 by simp), length_encByte,
+      Nat.add_sub_cancel_right, encByteList_take xs k]
 
 /-- Dropping `k` bytes drops the first `8 * k` encoded bits. -/
 @[scoped grind =]
 theorem encByteList_drop (xs : List Byte) (k : ℕ) :
-    encByteList (xs.drop k) = (encByteList xs).drop (8 * k) := by
-  induction xs generalizing k with
-  | nil => simp
-  | cons b xs ih =>
-    cases k with
-    | zero => simp
-    | succ k =>
-      have h8 : (encByte b).length = 8 := length_encByte b
-      have hdrop : (encByte b).drop (8 * k + 8) = [] :=
-        List.drop_eq_nil_of_le (by omega)
-      rw [List.drop_succ_cons, encByteList_cons, Nat.mul_succ, List.drop_append, hdrop,
-        List.nil_append, h8, Nat.add_sub_cancel_right, ih k]
+    encByteList (xs.drop k) = (encByteList xs).drop (8 * k) :=
+  bytesToBitsBE_drop xs k
 
 /-- Pointwise XOR on byte lists zips their big-endian encodings with `Bool.xor`. -/
 @[scoped grind =]
@@ -535,10 +471,8 @@ theorem encByteList_zipWith_xor (xs ys : List Byte) :
 
 private theorem encByteList_bitsToFixedBytesBE_prefix (w : List Bool) :
     encByteList (bitsToFixedBytesBE (w.length / 8) (w.take (8 * (w.length / 8)))).toList =
-      w.take (8 * (w.length / 8)) := by
-  have hle : 8 * (w.length / 8) ≤ w.length := Nat.mul_div_le w.length 8
-  exact bytesToBitsBE_bitsToFixedBytesBE (w.length / 8) _ (by
-    simp only [List.length_take, Nat.min_eq_left hle])
+      w.take (8 * (w.length / 8)) :=
+  bytesToBitsBE_bitsToFixedBytesBE (w.length / 8) _ (by simp [Nat.mul_div_le])
 
 /-- Total polynomial-time decoder for `encByteList`, reading complete 8-bit big-endian bytes and
 dropping any trailing partial byte of fewer than 8 bits. Compatible with `dec_structure` and
@@ -570,22 +504,13 @@ and returns `none` otherwise. -/
 /-- Decoding an encoded byte list recovers it. -/
 @[simp, scoped grind =]
 theorem decByteList_encByteList (xs : List Byte) : decByteList (encByteList xs) = some xs := by
-  simp only [decByteList, length_encByteList, Nat.mul_mod_right, ↓reduceIte,
-    Decoder.byteList_decode_enc]
+  simp [decByteList]
 
 /-- `decByteList w = some xs` holds if and only if `w = encByteList xs`. -/
 @[simp, scoped grind =]
 theorem decByteList_eq_some_iff (w : List Bool) (xs : List Byte) :
     decByteList w = some xs ↔ w = encByteList xs := by
-  constructor
-  · intro h
-    simp only [decByteList] at h
-    split_ifs at h with hmod
-    cases Option.some.inj h
-    rw [Decoder.byteList, encByteList_bitsToFixedBytesBE_prefix,
-      show 8 * (w.length / 8) = w.length by omega, List.take_length]
-  · rintro rfl
-    exact decByteList_encByteList xs
+  grind [decByteList, Decoder.byteList, encByteList_bitsToFixedBytesBE_prefix, List.take_length]
 
 /-- `decByteList w` fails if and only if `w.length % 8 ≠ 0`. -/
 @[simp, scoped grind =]
@@ -606,73 +531,44 @@ private def takeByteT : Transducer Bool (Fin 9) where
   length_step_le q b := by split_ifs <;> simp
   length_final_le _ := by simp
 
-private theorem takeByteT_run (q : Fin 9) (w : List Bool) :
-    takeByteT.run q w = w.take (8 - q.val) := by
-  induction w generalizing q with
-  | nil => simp [Transducer.run, takeByteT_final]
-  | cons b w ih =>
+private theorem takeByteT_run (q : Fin 9) : ∀ w : List Bool,
+    takeByteT.run q w = w.take (8 - q.val)
+  | [] => by simp [Transducer.run, takeByteT_final]
+  | b :: w => by
     rw [Transducer.run_cons, takeByteT_step]
-    by_cases h : q.val < 8
-    · simp only [h, ↓reduceDIte, List.singleton_append, ih]
-      obtain ⟨k, hk⟩ : ∃ k, 8 - q.val = k + 1 := ⟨7 - q.val, by omega⟩
-      rw [hk, List.take_succ_cons]
-      congr 2
-      omega
-    · simp only [h, ↓reduceDIte, List.nil_append, ih]
-      have h0 : 8 - q.val = 0 := by omega
-      rw [h0, List.take_zero, List.take_zero]
+    split_ifs with h
+    · simp [takeByteT_run, show 8 - q.val = 8 - (q.val + 1) + 1 by omega]
+    · simp [takeByteT_run, show 8 - q.val = 0 by omega]
 
 private theorem mkByteListEncoding {α : Type} {encElem : α ↪ List Bool} {encL : List α ↪ List Bool}
     (hlen : ∀ x, (encElem x).length = 8) (hnil : encL [] = [])
-    (hcons : ∀ x xs, encL (x :: xs) = encElem x ++ encL xs)
-    (hllen : ∀ xs, (encL xs).length = 8 * xs.length) : ListEncoding encElem encL where
-  headD d := .of_isEmpty_ite d (fun l hl => by
-      cases l with
-      | nil => rfl
-      | cons x xs =>
-        have h := congrArg List.length hl
-        simp only [hllen, List.length_cons, List.length_nil] at h
-        omega)
+    (hcons : ∀ x xs, encL (x :: xs) = encElem x ++ encL xs) : ListEncoding encElem encL where
+  headD d := .of_isEmpty_ite d (fun l hl => by cases l with | nil => rfl | cons _ _ => grind)
     (.of_transducer takeByteT fun ⟨l, hl⟩ => by
       cases l with
       | nil => simp [hnil] at hl
-      | cons x xs =>
-        simp only [Function.comp_apply, List.headD_cons, takeByteT_run, takeByteT_q₀,
-          Fin.val_zero, Nat.sub_zero, Function.Embedding.trans_apply,
-          Function.Embedding.coe_subtype, hcons, List.take_left' (hlen x)])
+      | cons x xs => simp [takeByteT_run, hcons, List.take_left' (hlen x)])
   tail := .of_transducer (Transducer.dropPrefix 8) fun l => by
     rw [Transducer.run_dropPrefix]
     cases l with
-    | nil => simp only [List.tail_nil, hnil, List.drop_nil]
-    | cons x xs =>
-      simp only [List.tail_cons, Transducer.dropPrefix, Fin.val_last, hcons,
-        List.drop_left' (hlen x)]
+    | nil => simp [hnil]
+    | cons x xs => simp [Transducer.dropPrefix, hcons, List.drop_left' (hlen x)]
   isEmpty := .of_isEmpty fun l => by
     cases l with
-    | nil => simp only [List.isEmpty_nil, hnil]
-    | cons x xs =>
-      have hne : encL (x :: xs) ≠ [] := fun h => by
-        have h' := congrArg List.length h
-        simp only [hllen, List.length_cons, List.length_nil] at h'
-        omega
-      simp only [List.isEmpty_cons, List.isEmpty_eq_false_iff.mpr hne]
+    | nil => simp [hnil]
+    | cons x xs => simp [List.isEmpty_eq_false_iff.mpr (by grind : encL (x :: xs) ≠ [])]
 
 private theorem mkByteSizedListEncoding {α : Type} {encElem : α ↪ List Bool}
     {encL : List α ↪ List Bool} (hlen : ∀ x, (encElem x).length = 8)
     (hllen : ∀ xs, (encL xs).length = 8 * xs.length) : SizedListEncoding encElem encL where
-  length_le l := by simp only [hllen]; omega
-  length_elem_le l a ha := by
-    have hpos : 0 < l.length := List.length_pos_of_mem ha
-    simp only [hlen, hllen]
-    omega
-  length_drop_le l i := by
-    simp only [hllen, List.length_drop]
-    omega
+  length_le l := by grind
+  length_elem_le l a ha := by grind [List.length_pos_of_mem ha]
+  length_drop_le l i := by grind [List.length_drop]
 
 /-- `encByteList` supports linear-time `headD`, `tail`, and `isEmpty` via fixed 8-bit prefix
 transducers. -/
 instance : ListEncoding encByte encByteList :=
-  mkByteListEncoding length_encByte encByteList_nil encByteList_cons length_encByteList
+  mkByteListEncoding length_encByte encByteList_nil encByteList_cons
 
 /-- `encByteList` satisfies all size bounds of `SizedListEncoding`. -/
 instance : SizedListEncoding encByte encByteList :=
@@ -729,23 +625,15 @@ theorem encUInt8List_drop (xs : List UInt8) (k : ℕ) :
 @[simp, scoped grind =]
 theorem decUInt8List_encUInt8List (xs : List UInt8) :
     decUInt8List (encUInt8List xs) = some xs := by
-  simp only [decUInt8List, encUInt8List_apply, decByteList_encByteList, Option.map_some,
-    List.map_map]
-  congr 1
-  simpa only [Function.comp_def, Equiv.apply_symm_apply] using List.map_id' xs
+  simp [decUInt8List, encUInt8List_apply, Function.comp_def]
 
 /-- `decUInt8List w = some xs` holds if and only if `w = encUInt8List xs`. -/
 @[simp, scoped grind =]
 theorem decUInt8List_eq_some_iff (w : List Bool) (xs : List UInt8) :
     decUInt8List w = some xs ↔ w = encUInt8List xs := by
-  constructor
-  · intro h
-    obtain ⟨bs, hbs, rfl⟩ := Option.map_eq_some_iff.mp h
-    rw [(decByteList_eq_some_iff w bs).mp hbs, encUInt8List_apply, List.map_map]
-    congr 1
-    simpa only [Function.comp_def, Equiv.symm_apply_apply] using (List.map_id' bs).symm
-  · rintro rfl
-    exact decUInt8List_encUInt8List xs
+  refine ⟨fun h => ?_, fun h => h ▸ decUInt8List_encUInt8List xs⟩
+  obtain ⟨bs, hbs, rfl⟩ := Option.map_eq_some_iff.mp h
+  simp [(decByteList_eq_some_iff w bs).mp hbs, encUInt8List_apply, Function.comp_def]
 
 /-- `decUInt8List w` fails if and only if `w.length % 8 ≠ 0`. -/
 @[simp, scoped grind =]
@@ -779,7 +667,7 @@ theorem Decoder.uint8List_decode_enc (xs : List UInt8) :
 
 /-- `encUInt8List` supports linear-time `headD`, `tail`, and `isEmpty`. -/
 instance : ListEncoding encUInt8 encUInt8List :=
-  mkByteListEncoding length_encUInt8 encUInt8List_nil encUInt8List_cons length_encUInt8List
+  mkByteListEncoding length_encUInt8 encUInt8List_nil encUInt8List_cons
 
 /-- `encUInt8List` satisfies all size bounds of `SizedListEncoding`. -/
 instance : SizedListEncoding encUInt8 encUInt8List :=
@@ -823,20 +711,13 @@ theorem encByteArray_toByteArray (xs : List UInt8) :
 /-- Decoding an encoded `ByteArray` recovers it. -/
 @[simp, scoped grind =]
 theorem decByteArray_encByteArray (a : ByteArray) : decByteArray (encByteArray a) = some a := by
-  simp only [decByteArray, encByteArray_apply, decUInt8List_encUInt8List, Option.map_some]
-  congr 1
-  exact ByteArray.ext (by rw [List.data_toByteArray, Array.toArray_toList])
+  simp [decByteArray, encByteArray_apply, ByteArray.ext_iff]
 
 /-- `decByteArray w = some a` holds if and only if `w = encByteArray a`. -/
 @[simp, scoped grind =]
 theorem decByteArray_eq_some_iff (w : List Bool) (a : ByteArray) :
     decByteArray w = some a ↔ w = encByteArray a := by
-  constructor
-  · intro h
-    obtain ⟨xs, hxs, rfl⟩ := Option.map_eq_some_iff.mp h
-    rw [(decUInt8List_eq_some_iff w xs).mp hxs, encByteArray_toByteArray]
-  · rintro rfl
-    exact decByteArray_encByteArray a
+  grind [decByteArray, Option.map_eq_some_iff]
 
 /-- `decByteArray w` fails if and only if `w.length % 8 ≠ 0`. -/
 @[simp, scoped grind =]
@@ -883,22 +764,15 @@ theorem decByte :
   (ite_decide (decide_eq' length_bits (const 8))
     ((optionSome encByte).comp Decoder.byte.computableInPolyTime)
     (const none)).of_enc_eq fun w => by
-    simp only [Turing.MultiTapeTM.decByte, Function.comp_apply]
-    split_ifs with hlen
-    · simp only [Decoder.byte, List.take_left' hlen]
-    · rfl
+    by_cases h : w.length = 8 <;>
+      simp [Turing.MultiTapeTM.decByte, Decoder.byte, h, List.take_left']
 
 /-- Strict optional `UInt8` decoding `decUInt8` is polynomial-time. -/
 @[fun_prop, program_certificate]
 theorem decUInt8 :
     ComputableInPolyTime Turing.MultiTapeTM.decUInt8 encBits (encSilentOption encUInt8) :=
-  (ite_decide (decide_eq' length_bits (const 8))
-    ((optionSome encUInt8).comp Decoder.uint8.computableInPolyTime)
-    (const none)).of_enc_eq fun w => by
-    simp only [Turing.MultiTapeTM.decUInt8, Turing.MultiTapeTM.decByte, Function.comp_apply]
-    split_ifs with hlen
-    · simp only [Option.map_some, Decoder.uint8, Decoder.map, Decoder.byte, List.take_left' hlen]
-    · rfl
+  decByte.of_enc_eq fun w => by
+    cases h : Turing.MultiTapeTM.decByte w <;> simp [Turing.MultiTapeTM.decUInt8, h]
 
 /-- Strict optional fixed-bytes decoding `decFixedBytes n` is polynomial-time. -/
 @[fun_prop, program_certificate]
@@ -908,10 +782,8 @@ theorem decFixedBytes (n : ℕ) :
   (ite_decide (decide_eq' length_bits (const (8 * n)))
     ((optionSome (encFixedBytes n)).comp (Decoder.fixedBytes n).computableInPolyTime)
     (const none)).of_enc_eq fun w => by
-    simp only [Turing.MultiTapeTM.decFixedBytes, Function.comp_apply]
-    split_ifs with hlen
-    · simp only [Decoder.fixedBytes, List.take_left' hlen]
-    · rfl
+    by_cases h : w.length = 8 * n <;>
+      simp [Turing.MultiTapeTM.decFixedBytes, Decoder.fixedBytes, h, List.take_left']
 
 /-- `Cslib.Crypto.bytesToBitsBE` is polynomial-time from `encByteList` to `encBits`. -/
 @[fun_prop, program_certificate]
@@ -927,11 +799,10 @@ theorem fixedBytes_toList (n : ℕ) :
 /-- `Cslib.Crypto.natToFixedBytesBE n` is polynomial-time from `encNat` to `encFixedBytes n`. -/
 @[fun_prop, program_certificate]
 theorem natToFixedBytesBE (n : ℕ) :
-    ComputableInPolyTime (Cslib.Crypto.natToFixedBytesBE n) encNat (encFixedBytes n) := by
-  have hmod : ComputableInPolyTime (fun k : ℕ => k % 2 ^ (8 * n)) encNat encNat :=
-    binary_mod_two_pow id' (const (8 * n))
-  exact (Cslib.Complexity.binaryWord_polyTime (const (8 * n)) hmod).of_enc_eq fun k => by
-    simp only [encFixedBytes_apply, encBits_apply, bytesToBitsBE_natToFixedBytesBE]
+    ComputableInPolyTime (Cslib.Crypto.natToFixedBytesBE n) encNat (encFixedBytes n) :=
+  (Cslib.Complexity.binaryWord_polyTime (const (8 * n))
+    (binary_mod_two_pow id' (const (8 * n)))).of_enc_eq fun _ =>
+    bytesToBitsBE_natToFixedBytesBE n _
 
 /-- Strict optional byte-list decoding `decByteList` is polynomial-time. -/
 @[fun_prop, program_certificate]
@@ -945,22 +816,16 @@ theorem decByteList :
 @[fun_prop, program_certificate]
 theorem decUInt8List :
     ComputableInPolyTime Turing.MultiTapeTM.decUInt8List encBits (encSilentOption encUInt8List) :=
-  (ite_decide (decide_eq' (unary_mod' length_bits (const 8)) (const 0))
-    ((optionSome encUInt8List).comp Decoder.uint8List.computableInPolyTime)
-    (const none)).of_enc_eq fun w => by
-    simp only [Turing.MultiTapeTM.decUInt8List, Turing.MultiTapeTM.decByteList, Function.comp_apply]
-    split_ifs <;> rfl
+  decByteList.of_enc_eq fun w => by
+    cases h : Turing.MultiTapeTM.decByteList w <;>
+      simp [Turing.MultiTapeTM.decUInt8List, h, encUInt8List_apply, Function.comp_def]
 
 /-- Strict optional `ByteArray` decoding `decByteArray` is polynomial-time. -/
 @[fun_prop, program_certificate]
 theorem decByteArray :
     ComputableInPolyTime Turing.MultiTapeTM.decByteArray encBits (encSilentOption encByteArray) :=
-  (ite_decide (decide_eq' (unary_mod' length_bits (const 8)) (const 0))
-    ((optionSome encByteArray).comp Decoder.byteArray.computableInPolyTime)
-    (const none)).of_enc_eq fun w => by
-    simp only [Turing.MultiTapeTM.decByteArray, Turing.MultiTapeTM.decUInt8List,
-      Turing.MultiTapeTM.decByteList, Function.comp_apply]
-    split_ifs <;> rfl
+  decUInt8List.of_enc_eq fun w => by
+    cases h : Turing.MultiTapeTM.decUInt8List w <;> simp [Turing.MultiTapeTM.decByteArray, h]
 
 /-! #### `Byte ↔ UInt8 ↔ BitVec 8` bridges -/
 
@@ -977,29 +842,25 @@ theorem uint8ToByte : ComputableInPolyTime byteEquivUInt8.symm encUInt8 encByte 
 /-- `UInt8.toBitVec` (reversing from big-endian to LSB-first) is polynomial-time. -/
 @[fun_prop, program_certificate]
 theorem uint8_toBitVec : ComputableInPolyTime UInt8.toBitVec encUInt8 (encBitVec 8) :=
-  (bitsReverse.comp (of_eq (f := encUInt8) (encOut := encBits) fun _ => rfl)).of_enc_eq fun u => by
-    simp only [Function.comp_apply, encBits_apply, encUInt8_eq_reverse_encBitVec,
-      List.reverse_reverse]
+  (bitsReverse.comp (encoding_comp id')).of_enc_eq fun _ => by
+    simp [encUInt8_eq_reverse_encBitVec]
 
 /-- `UInt8.ofBitVec` (reversing from LSB-first to big-endian) is polynomial-time. -/
 @[fun_prop, program_certificate]
 theorem uint8_ofBitVec : ComputableInPolyTime UInt8.ofBitVec (encBitVec 8) encUInt8 :=
-  (bitsReverse.comp (of_eq (f := encBitVec 8) (encOut := encBits) fun _ => rfl)).of_enc_eq fun v =>
-    by simp only [Function.comp_apply, encBits_apply, encUInt8_eq_reverse_encBitVec]
+  (bitsReverse.comp (encoding_comp id')).of_enc_eq fun _ => encUInt8_eq_reverse_encBitVec _
 
 /-- `BitVec.ofFin` at byte width `8` (converting `Byte` to `BitVec 8`) is polynomial-time. -/
 @[fun_prop, program_certificate]
 theorem byte_toBitVec : ComputableInPolyTime (BitVec.ofFin (w := 8)) encByte (encBitVec 8) :=
-  (bitsReverse.comp (of_eq (f := encByte) (encOut := encBits) fun _ => rfl)).of_enc_eq fun b => by
-    simp only [Function.comp_apply, encBits_apply, encByte_eq_reverse_encBitVec,
-      List.reverse_reverse]
+  (bitsReverse.comp (encoding_comp id')).of_enc_eq fun _ => by
+    rw [Function.comp_apply, encBits_apply, encByte_eq_reverse_encBitVec, List.reverse_reverse]
 
 /-- `BitVec.toFin` at byte width `8` (converting `BitVec 8` to `Byte`) is polynomial-time. -/
 @[fun_prop, program_certificate]
 theorem bitVec_toByte : ComputableInPolyTime (BitVec.toFin (w := 8)) (encBitVec 8) encByte :=
-  (bitsReverse.comp (of_eq (f := encBitVec 8) (encOut := encBits) fun _ => rfl)).of_enc_eq fun v =>
-    by simp only [Function.comp_apply, encBits_apply, encByte_eq_reverse_encBitVec,
-      BitVec.ofFin_toFin]
+  (bitsReverse.comp (encoding_comp id')).of_enc_eq fun _ => by
+    rw [Function.comp_apply, encBits_apply, encByte_eq_reverse_encBitVec, BitVec.ofFin_toFin]
 
 /-- `ByteArray.data.toList` is polynomial-time from `encByteArray` to `encUInt8List`. -/
 @[fun_prop]
@@ -1045,9 +906,8 @@ theorem byte_or' {x y : α → Byte}
 @[fun_prop]
 theorem byte_val' {x : α → Byte} (hx : ComputableInPolyTime x input encByte) :
     ComputableInPolyTime (fun a => (x a).val) input encNat :=
-  (bitsBinaryValue.comp (encoding_comp hx)).of_enc_eq fun a => by
-    simp only [Function.comp_apply, encByte_apply, Cslib.Crypto.byteBitsBE,
-      Cslib.BitString.binaryValue_binaryWord]
+  (bitsBinaryValue.comp (encoding_comp hx)).of_enc_eq fun _ => by
+    simp [encByte_apply, Cslib.Crypto.byteBitsBE]
 
 /-- Bitwise complement on `UInt8` is polynomial-time. -/
 @[fun_prop, program_certificate]
@@ -1090,8 +950,7 @@ theorem uint8_add' {x y : α → UInt8}
     (hy : ComputableInPolyTime y input encUInt8) :
     ComputableInPolyTime (fun a => x a + y a) input encUInt8 :=
   (uint8_ofBitVec.comp (bitVec_add' (uint8_toBitVec.comp hx) (uint8_toBitVec.comp hy))).of_enc_eq
-    fun a => by
-      simp only [Function.comp_apply, ← UInt8.toBitVec_add, UInt8.ofBitVec_toBitVec]
+    fun _ => by simp [← UInt8.toBitVec_add]
 
 /-- Modular subtraction on `UInt8` is polynomial-time. -/
 @[fun_prop, program_certificate]
@@ -1100,15 +959,13 @@ theorem uint8_sub' {x y : α → UInt8}
     (hy : ComputableInPolyTime y input encUInt8) :
     ComputableInPolyTime (fun a => x a - y a) input encUInt8 :=
   (uint8_ofBitVec.comp (bitVec_sub' (uint8_toBitVec.comp hx) (uint8_toBitVec.comp hy))).of_enc_eq
-    fun a => by
-      simp only [Function.comp_apply, ← UInt8.toBitVec_sub, UInt8.ofBitVec_toBitVec]
+    fun _ => by simp [← UInt8.toBitVec_sub]
 
 /-- `UInt8.toNat` in binary (`encNat`) is polynomial-time. -/
 @[fun_prop, program_certificate]
 theorem uint8_toNat' {x : α → UInt8} (hx : ComputableInPolyTime x input encUInt8) :
     ComputableInPolyTime (fun a => (x a).toNat) input encNat :=
-  (bitVec_toNat' (uint8_toBitVec.comp hx)).of_enc_eq fun a => by
-    simp only [Function.comp_apply, UInt8.toNat_toBitVec]
+  (bitVec_toNat' (uint8_toBitVec.comp hx)).of_enc_eq fun _ => by simp
 
 /-- `UInt8.ofNat` from binary (`encNat`) is polynomial-time. -/
 @[fun_prop, program_certificate]
@@ -1174,9 +1031,7 @@ theorem byteList_length' {xs : α → List Byte}
     (hxs : ComputableInPolyTime xs input encByteList) :
     ComputableInPolyTime (fun a => (xs a).length) input encUnary :=
   (unary_div' (length_bits_comp (encoding_comp hxs)) (const 8)).of_enc_eq fun a => by
-    simp only [length_encByteList]
-    congr 1
-    omega
+    simp [length_encByteList]
 
 /-- Prefix slicing `(xs a).take (k a)` of a raw byte list at a unary length is polynomial-time. -/
 @[fun_prop, program_certificate]
@@ -1202,23 +1057,18 @@ theorem byteList_drop' {xs : α → List Byte} {k : α → ℕ}
 theorem byteList_getD' {xs : α → List Byte} {i : α → ℕ}
     (hxs : ComputableInPolyTime xs input encByteList)
     (hi : ComputableInPolyTime i input encUnary) (d : Byte) :
-    ComputableInPolyTime (fun a => (xs a).getD (i a) d) input encByte := by
-  have hslice : ComputableInPolyTime
-      (fun a => ((encByteList (xs a)).drop (8 * i a)).take 8) input encBits :=
-    bitsTakeWithInput (bitsDropWithInput (encoding_comp hxs) (unary_mul' (const 8) hi)) (const 8)
-  refine (ite' (unary_lt' hi (byteList_length' hxs))
-    (Decoder.byte.computableInPolyTime.comp hslice) (const d)).of_enc_eq fun a => ?_
-  by_cases hlt : i a < (xs a).length
-  · simp only [decide_eq_true hlt, ↓reduceIte, Function.comp_apply, List.getD_eq_getElem?_getD,
-      List.getElem?_eq_getElem hlt, Option.getD_some]
-    have hchunk : ((encByteList (xs a)).drop (8 * i a)).take 8 = encByte ((xs a)[i a]) := by
-      have hdrop := encByteList_drop (xs a) (i a)
-      have hcons : (xs a).drop (i a) = (xs a)[i a] :: (xs a).drop (i a + 1) :=
-        List.drop_eq_getElem_cons hlt
-      rw [← hdrop, hcons, encByteList_cons, List.take_left' (length_encByte _)]
-    rw [hchunk, Decoder.byte_decode_enc]
-  · simp only [decide_eq_false hlt, Bool.false_eq_true, ↓reduceIte, List.getD_eq_getElem?_getD,
-      List.getElem?_eq_none (Nat.le_of_not_lt hlt), Option.getD_none]
+    ComputableInPolyTime (fun a => (xs a).getD (i a) d) input encByte :=
+  (ite' (unary_lt' hi (byteList_length' hxs))
+    (Decoder.byte.computableInPolyTime.comp
+      (bitsTakeWithInput (bitsDropWithInput (encoding_comp hxs) (unary_mul' (const 8) hi))
+        (const 8)))
+    (const d)).of_enc_eq fun a => by
+    by_cases hlt : i a < (xs a).length
+    · simp only [decide_eq_true hlt, ↓reduceIte, Function.comp_apply, List.getD_eq_getElem?_getD,
+        List.getElem?_eq_getElem hlt, Option.getD_some, ← encByteList_drop,
+        List.drop_eq_getElem_cons hlt, encByteList_cons, List.take_left' (length_encByte _),
+        Decoder.byte_decode_enc]
+    · simp [hlt, List.getD_eq_getElem?_getD]
 
 /-- Pointwise XOR `(xs a).zipWith (· ^^^ ·) (ys a)` on raw byte lists is polynomial-time. -/
 @[fun_prop, program_certificate]
@@ -1231,33 +1081,28 @@ theorem byteList_zipWith_xor' {xs ys : α → List Byte}
 
 /-- Convert a raw big-endian byte stream (`encByteList`) to a framed list (`encList encByte`). -/
 theorem byteListToFramed : ComputableInPolyTime (fun xs : List Byte => xs)
-    encByteList (encList encByte) := by
-  have hrows : ComputableInPolyTime
-      (fun xs : List Byte => Cslib.BitString.listRows xs.length 8 (encByteList xs))
-      encByteList (encList encBits) :=
-    bitsRowsWithInput (byteList_length' id') (const 8) (of_eq fun _ => rfl)
-  refine ((map Decoder.byte.computableInPolyTime).comp hrows).of_enc_eq fun xs => ?_
-  have hflat : (xs.map Cslib.Crypto.byteBitsBE).flatten = encByteList xs := by
-    rw [List.flatten_eq_flatMap, List.flatMap_map, encByteList_apply, bytesToBitsBE_eq_flatMap]
-    rfl
-  congr 1
-  rw [Function.comp_apply, ← hflat, ← List.length_map (f := Cslib.Crypto.byteBitsBE),
-    Cslib.BitString.listRows_flatten (xs.map Cslib.Crypto.byteBitsBE) (by
-      intro w hw
-      obtain ⟨b, _, rfl⟩ := List.mem_map.mp hw
-      exact byteBitsBE_length b),
-    List.map_map]
-  simpa only [Function.comp_def, ← encByte_apply, Decoder.byte_decode_enc] using
-    (List.map_id' xs).symm
+    encByteList (encList encByte) :=
+  ((map Decoder.byte.computableInPolyTime).comp
+    (bitsRowsWithInput (byteList_length' id') (const 8) (of_eq fun _ => rfl))).of_enc_eq
+    fun xs => by
+      have hflat : (xs.map Cslib.Crypto.byteBitsBE).flatten = Cslib.Crypto.bytesToBitsBE xs := by
+        rw [List.flatten_eq_flatMap, List.flatMap_map]
+        exact (bytesToBitsBE_eq_flatMap xs).symm
+      have hlen : ∀ w ∈ xs.map Cslib.Crypto.byteBitsBE, w.length = 8 :=
+        fun _ hw => (List.mem_map.mp hw).elim fun b ⟨_, hb⟩ => hb ▸ length_encByte b
+      simpa only [Function.comp_apply, encByteList_apply, ← hflat,
+        ← List.length_map (f := Cslib.Crypto.byteBitsBE),
+        Cslib.BitString.listRows_flatten _ hlen, List.map_map, Function.comp_def, ← encByte_apply,
+        Decoder.byte_decode_enc] using congrArg (encList encByte) (List.map_id' xs).symm
 
 /-- Convert a framed byte list (`encList encByte`) to a raw big-endian byte stream
 (`encByteList`). -/
 theorem framedToByteList : ComputableInPolyTime (fun xs : List Byte => xs)
-    (encList encByte) encByteList := by
-  refine (flatMapToBitsWithInput (f := fun _ b => Cslib.Crypto.byteBitsBE b)
+    (encList encByte) encByteList :=
+  (flatMapToBitsWithInput (f := fun _ b => Cslib.Crypto.byteBitsBE b)
     (id' (encIn := encList encByte))
-    (byteBitsBE.comp (snd (encList encByte) encByte))).of_enc_eq fun xs => ?_
-  simp only [encByteList_apply, bytesToBitsBE_eq_flatMap, encBits_apply]
+    (byteBitsBE.comp (snd (encList encByte) encByte))).of_enc_eq fun xs =>
+    bytesToBitsBE_eq_flatMap xs
 
 /-- Prepending a `UInt8` to a raw `List UInt8` (`encUInt8List`) is polynomial-time. -/
 @[fun_prop, program_certificate]
@@ -1283,9 +1128,7 @@ theorem uint8List_length' {xs : α → List UInt8}
     (hxs : ComputableInPolyTime xs input encUInt8List) :
     ComputableInPolyTime (fun a => (xs a).length) input encUnary :=
   (unary_div' (length_bits_comp (encoding_comp hxs)) (const 8)).of_enc_eq fun a => by
-    simp only [length_encUInt8List]
-    congr 1
-    omega
+    simp [length_encUInt8List]
 
 /-- Prefix slicing `(xs a).take (k a)` of a raw `List UInt8` at a unary length is
 polynomial-time. -/
@@ -1313,9 +1156,7 @@ theorem byteArray_size' {x : α → ByteArray}
     (hx : ComputableInPolyTime x input encByteArray) :
     ComputableInPolyTime (fun a => (x a).size) input encUnary :=
   (unary_div' (length_bits_comp (encoding_comp hx)) (const 8)).of_enc_eq fun a => by
-    simp only [length_encByteArray]
-    congr 1
-    omega
+    simp [length_encByteArray]
 
 /-- Concatenating `ByteArray` values `x a ++ y a` is polynomial-time. -/
 @[fun_prop, program_certificate]
@@ -1333,15 +1174,11 @@ theorem byteArray_extract' {x : α → ByteArray} {b e : α → ℕ}
     (hx : ComputableInPolyTime x input encByteArray)
     (hb : ComputableInPolyTime b input encUnary)
     (he : ComputableInPolyTime e input encUnary) :
-    ComputableInPolyTime (fun a => (x a).extract (b a) (e a)) input encByteArray := by
-  refine (bitsTakeWithInput (bitsDropWithInput (encoding_comp hx) (unary_mul' (const 8) hb))
-    (unary_mul' (const 8) (unary_sub' he hb))).of_enc_eq fun a => ?_
-  have hlist : ((x a).extract (b a) (e a)).data.toList =
-      ((x a).data.toList.drop (b a)).take (e a - b a) := by
-    rw [ByteArray.data_extract, Array.toList_extract, List.extract_eq_take_drop]
-  rw [encByteArray_apply, hlist, encUInt8List_apply, List.map_take, List.map_drop,
-    encByteList_take, encByteList_drop, ← encUInt8List_apply, ← encByteArray_apply,
-    encBits_apply]
+    ComputableInPolyTime (fun a => (x a).extract (b a) (e a)) input encByteArray :=
+  (bitsTakeWithInput (bitsDropWithInput (encoding_comp hx) (unary_mul' (const 8) hb))
+    (unary_mul' (const 8) (unary_sub' he hb))).of_enc_eq fun a => by
+    simp [encByteArray_apply, ByteArray.data_extract, Array.toList_extract,
+      List.extract_eq_take_drop, encUInt8List_take, encUInt8List_drop]
 
 end ComputableInPolyTime
 

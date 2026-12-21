@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.N
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Tactic.Step
 
 /-!
 # Exact-space virtual input-tape simulations for delimited words
@@ -54,6 +55,59 @@ public section
 namespace Turing
 
 open MultiTapeTM
+
+private lemma exists_compPath_fwd {k : ℕ} {S₁ S₂ : Type*} {w₁ w₂ : List Bool}
+    {m₁ : MultiTapeNTM k Bool S₁} {m₂ : MultiTapeNTM k Bool S₂}
+    (I : ℕ → ℕ → Cfg k Bool S₁ w₁ → Cfg k Bool S₂ w₂ → Prop)
+    (hpos : ∀ n m c d, I n m c d → c.workTapePos = d.workTapePos)
+    (hinit : I 0 0 (m₁.initCfg w₁) (m₂.initCfg w₂))
+    (hstep : ∀ n m c c₁ d, I n m c d → m₁.Step c c₁ →
+      I (n + 1) m c₁ d ∨ ∃ d₁, m₂.Step d d₁ ∧ I (n + 1) (m + 1) c₁ d₁)
+    (p : m₁.ComputationPath w₁) :
+    ∃ q : m₂.ComputationPath w₂, I p.time q.time p.last q.last ∧
+      MultiTapeNTM.RunPath.space p.toRunPath ≤ MultiTapeNTM.RunPath.space q.toRunPath := by
+  suffices h : ∀ (r : m₁.RunPath w₁) d₀, I 0 0 r.head d₀ →
+      ∃ q : m₂.RunPath w₂, q.head = d₀ ∧ I r.length q.length r.last q.last ∧
+        ∀ c ∈ r, ∃ d ∈ q, c.workTapePos = d.workTapePos by
+    obtain ⟨q, hhead, hI, hp⟩ := h p.toRunPath _ (p.head_eq.symm ▸ hinit)
+    refine ⟨⟨q, hhead⟩, hI, MultiTapeNTM.RunPath.space_le_sum_card p.toRunPath
+      (S := MultiTapeNTM.RunPath.visitedByTapeHead q) fun c hc i =>
+        let ⟨d, hd, hwp⟩ := hp c hc
+        (MultiTapeNTM.RunPath.mem_visitedByTapeHead q).mpr ⟨d, hd, congrFun hwp.symm i⟩⟩
+  intro r
+  induction r using RelSeries.inductionOn' with
+  | singleton c =>
+    exact fun d₀ h₀ => ⟨RelSeries.singleton _ d₀, rfl, h₀,
+      fun _ ⟨_, hx⟩ => ⟨d₀, ⟨0, rfl⟩, hx ▸ hpos _ _ _ _ h₀⟩⟩
+  | snoc r c₁ hs ih =>
+    intro d₀ h₀
+    obtain ⟨q, hhead, hI, hp⟩ := ih d₀ h₀
+    rcases hstep _ _ _ _ _ hI hs with hstay | ⟨d₁, hds, hI'⟩
+    · exact ⟨q, hhead, by simpa using hstay,
+        by grind [RelSeries.mem_snoc, RelSeries.last_mem, hpos _ _ _ _ hstay]⟩
+    · exact ⟨q.snoc d₁ hds, by simpa using hhead, by simpa using hI',
+        by grind [RelSeries.mem_snoc, hpos _ _ _ _ hI']⟩
+
+private lemma exists_compPath_bwd {k : ℕ} {S₁ S₂ : Type*} {w₁ w₂ : List Bool}
+    {m₁ : MultiTapeNTM k Bool S₁} {m₂ : MultiTapeNTM k Bool S₂}
+    (R : Cfg k Bool S₁ w₁ → Cfg k Bool S₂ w₂ → Prop)
+    (hinit : R (m₁.initCfg w₁) (m₂.initCfg w₂))
+    (hstep : ∀ c c₁ d, R c d → m₁.Step c c₁ →
+      ∃ seg : m₂.RunPath w₂, seg.head = d ∧ R c₁ seg.last)
+    (p : m₁.ComputationPath w₁) :
+    ∃ q : m₂.ComputationPath w₂, R p.last q.last := by
+  suffices h : ∀ (r : m₁.RunPath w₁) d₀, R r.head d₀ →
+      ∃ r' : m₂.RunPath w₂, r'.head = d₀ ∧ R r.last r'.last by
+    obtain ⟨r', hhead, hlast⟩ := h p.toRunPath _ (p.head_eq.symm ▸ hinit)
+    exact ⟨⟨r', hhead⟩, hlast⟩
+  intro r
+  induction r using RelSeries.inductionOn' with
+  | singleton c => exact fun d₀ h₀ => ⟨RelSeries.singleton _ d₀, rfl, h₀⟩
+  | snoc r c₁ hs ih =>
+    intro d₀ h₀
+    obtain ⟨r', hhead, hlast⟩ := ih d₀ h₀
+    obtain ⟨seg, hsegh, hsegm⟩ := hstep _ _ _ hlast hs
+    exact ⟨r'.smash seg hsegh.symm, by simpa using hhead, by simpa using hsegm⟩
 
 /-! ### 1. Lockstep simulation of `delimit u` over `u` -/
 
@@ -118,11 +172,9 @@ def MultiTapeNTM.simDelimitedEmpty {k : ℕ} {State : Type*} (ntm : MultiTapeNTM
 private lemma simDelimitedEmpty_isDeterministic {k : ℕ} {State : Type*}
     (tm : MultiTapeTM k Bool State) :
     tm.toMultiTapeNTM.simDelimitedEmpty.IsDeterministic := by
-  intro ⟨q, ph⟩ inp work
-  refine ⟨delimitAdaptAction ph inp (tm.tr q (delimitVirtualSym ph inp) work),
-    ⟨tm.tr q (delimitVirtualSym ph inp) work, tm.tr_iff.mpr rfl, rfl⟩, ?_⟩
-  rintro a' ⟨a, ha, rfl⟩
-  rw [tm.tr_iff.mp ha]
+  rintro ⟨q, ph⟩ inp work
+  exact ⟨_, ⟨_, tm.tr_iff.mpr rfl, rfl⟩,
+    fun _ ⟨_, ha, h⟩ => h.trans (congrArg _ (tm.tr_iff.mp ha).symm)⟩
 
 /-- Lockstep deterministic simulator running `tm` on virtual input `delimit u` when given physical
 input `u`, with identical work tapes, time, and space. -/
@@ -152,66 +204,44 @@ private structure DelimitMatch {k : ℕ} {State : Type*} {u : List Bool}
 private lemma delimitMatch_halted_iff {k : ℕ} {State : Type*} {u : List Bool}
     {c : Cfg k Bool (State × DelimitPhase) u} {d : Cfg k Bool State (delimit u)}
     (hm : DelimitMatch c d) : c.Halted ↔ d.Halted := by
-  have h := hm.ctrl
-  cases hc : c.state with
-  | none =>
-    rw [hc] at h
-    simp [Cfg.Halted, hc, h]
-  | some qp =>
-    rw [hc] at h
-    simp [Cfg.Halted, hc, h.1]
+  have := hm.ctrl
+  cases hc : c.state <;> simp_all [Cfg.Halted]
+
+private lemma DelimitMatch.workTapeSymbols {k : ℕ} {State : Type*} {u : List Bool}
+    {c : Cfg k Bool (State × DelimitPhase) u} {d : Cfg k Bool State (delimit u)}
+    (hm : DelimitMatch c d) : c.workTapeSymbols = d.workTapeSymbols :=
+  funext fun _ => by simp only [Cfg.workTapeSymbols, hm.workTapes, hm.workTapePos]
 
 private lemma delimitMatch_inputSymbol {k : ℕ} {State : Type*} {u : List Bool}
     {c : Cfg k Bool (State × DelimitPhase) u} {d : Cfg k Bool State (delimit u)}
     {q : State} {ph : DelimitPhase} (hm : DelimitMatch c d) (hc : c.state = some (q, ph)) :
     delimitVirtualSym ph c.inputSymbol = d.inputSymbol := by
-  have hctrl := hm.ctrl
-  rw [hc] at hctrl
-  obtain ⟨-, hpos, h1, h2, h3⟩ := hctrl
+  obtain ⟨-, hpos, h1, h2, h3⟩ := by simpa only [hc] using hm.ctrl
   rw [Cfg.inputSymbol_eq_inputAt, Cfg.inputSymbol_eq_inputAt, hpos]
   cases ph with
-  | marker =>
-    have hp1 : 1 ≤ c.inputPos.val := h1 rfl
-    have hlt := c.inputPos.isLt
-    by_cases hle : c.inputPos.val ≤ u.length
-    · have hi : c.inputPos.val - 1 < u.length := by omega
-      have hsym : inputAt u c.inputPos.val = some u[c.inputPos.val - 1] := by
-        simp [inputAt, show c.inputPos.val ≠ 0 by omega, hi]
-      rw [hsym, delimitVirtualSym, delimitVirtualPos, inputAt]
-      simp only [show 2 * c.inputPos.val - 1 ≠ 0 by omega, ↓reduceIte,
-        show 2 * c.inputPos.val - 1 - 1 = 2 * (c.inputPos.val - 1) by omega,
-        getElem?_delimit_two_mul hi]
-    · have heq : c.inputPos.val = u.length + 1 := by omega
-      have hnone : u[u.length]? = none := List.getElem?_eq_none le_rfl
-      rw [delimitVirtualPos, heq, inputAt, inputAt]
-      simp only [show u.length + 1 ≠ 0 by omega, show 2 * (u.length + 1) - 1 ≠ 0 by omega,
-        ↓reduceIte, Nat.add_sub_cancel, hnone, delimitVirtualSym,
-        show 2 * (u.length + 1) - 1 - 1 = 2 * u.length by omega, getElem?_delimit_two_mul_length u]
+  | rightEnd => simp [delimitVirtualSym, delimitVirtualPos]
   | dataOrLeft =>
-    have hle : c.inputPos.val ≤ u.length := h2 rfl
     cases hval : c.inputPos.val with
-    | zero => simp [inputAt, delimitVirtualSym, delimitVirtualPos, hval]
+    | zero => simp [delimitVirtualSym, delimitVirtualPos, hval]
     | succ i =>
-      have hi : i < u.length := by omega
-      rw [delimitVirtualSym, delimitVirtualPos, hval, inputAt, inputAt]
-      simp only [Nat.succ_ne_zero, ↓reduceIte, show 2 * (i + 1) ≠ 0 by omega,
-        show i + 1 - 1 = i by omega, show 2 * (i + 1) - 1 = 2 * i + 1 by omega,
-        getElem?_delimit_two_mul_add_one hi]
-  | rightEnd =>
-    have hnone : (delimit u)[2 * u.length + 1]? = none :=
-      List.getElem?_eq_none (by rw [length_delimit])
-    rw [delimitVirtualSym, delimitVirtualPos, inputAt]
-    simp only [show 2 * u.length + 2 ≠ 0 by omega, ↓reduceIte,
-      show 2 * u.length + 2 - 1 = 2 * u.length + 1 by omega, hnone]
+      simp [delimitVirtualSym, delimitVirtualPos, hval, show 2 * (i + 1) = 2 * i + 1 + 1 by omega,
+        getElem?_delimit_two_mul_add_one (by grind : i < u.length)]
+  | marker =>
+    obtain ⟨i, hval⟩ := Nat.exists_eq_succ_of_ne_zero (by grind : c.inputPos.val ≠ 0)
+    have hlt := c.inputPos.isLt
+    rw [hval, inputAt_succ, delimitVirtualPos, hval, show 2 * (i + 1) - 1 = 2 * i + 1 by omega,
+      inputAt_succ]
+    by_cases h : i < u.length
+    · simp [delimitVirtualSym, h, getElem?_delimit_two_mul h]
+    · obtain rfl : i = u.length := by omega
+      rw [List.getElem?_eq_none le_rfl, delimitVirtualSym, getElem?_delimit_two_mul_length]
 
 private lemma delimitMatch_apply {k : ℕ} {State : Type*} {u : List Bool}
     {c : Cfg k Bool (State × DelimitPhase) u} {d : Cfg k Bool State (delimit u)}
     {q : State} {ph : DelimitPhase} (hm : DelimitMatch c d) (hc : c.state = some (q, ph))
     (a : Action k Bool State) :
     DelimitMatch ((delimitAdaptAction ph c.inputSymbol a).apply c) (a.apply d) := by
-  have hctrl := hm.ctrl
-  rw [hc] at hctrl
-  obtain ⟨-, hpos, h1, h2, h3⟩ := hctrl
+  obtain ⟨-, hpos, h1, h2, h3⟩ := by simpa only [hc] using hm.ctrl
   refine ⟨by simp [Action.apply, delimitAdaptAction, hm.workTapes, hm.workTapePos],
     by simp [Action.apply, delimitAdaptAction, hm.workTapePos],
     by simp [Action.apply, delimitAdaptAction, hm.output], ?_⟩
@@ -219,25 +249,20 @@ private lemma delimitMatch_apply {k : ℕ} {State : Type*} {u : List Bool}
   | none => simp [Action.apply, delimitAdaptAction, ha]
   | some q' =>
     have hplt := c.inputPos.isLt
-    have hlen : (delimit u).length = 2 * u.length + 1 := length_delimit u
-    have htri : (c.inputPos.val = 0 ∧ c.inputSymbol = none) ∨
-        (1 ≤ c.inputPos.val ∧ c.inputPos.val ≤ u.length ∧ ∃ b, c.inputSymbol = some b) ∨
-        (c.inputPos.val = u.length + 1 ∧ c.inputSymbol = none) := by
-      rw [Cfg.inputSymbol_eq_inputAt, inputAt]
-      by_cases h0 : c.inputPos.val = 0
-      · exact Or.inl ⟨h0, by simp [h0]⟩
-      · by_cases hle : c.inputPos.val ≤ u.length
-        · exact Or.inr (Or.inl ⟨by omega, hle, u[c.inputPos.val - 1], by
-            simp [h0, show c.inputPos.val - 1 < u.length by omega]⟩)
-        · exact Or.inr (Or.inr ⟨by omega, by
-            simp [h0, List.getElem?_eq_none (show u.length ≤ c.inputPos.val - 1 by omega)]⟩)
-    rcases htri with ⟨h0, hinp⟩ | ⟨hlo, hhi, b, hinp⟩ | ⟨heq, hinp⟩ <;>
-      cases ph <;> cases hdir : a.inputTape <;>
+    have hlen := length_delimit u
+    have hbd : match c.inputSymbol with
+        | none => c.inputPos.val = 0 ∨ c.inputPos.val = u.length + 1
+        | some _ => 1 ≤ c.inputPos.val ∧ c.inputPos.val ≤ u.length := by
+      rw [c.inputSymbol_eq_inputAt]
+      cases hsym : inputAt u c.inputPos.val with
+      | none => grind [inputAt_eq_none_iff]
+      | some b => grind [inputAt_eq_some_iff, List.getElem?_eq_some_iff]
+    cases hinp : c.inputSymbol <;> cases ph <;> cases hdir : a.inputTape <;>
       simp only [Action.apply, delimitAdaptAction, ha, hinp, hdir, Option.map_some,
         delimitNextPhase, delimitVirtualPos, val_moveInputPos_eq_moveInputPosNat,
         moveInputPosNat, hpos, hlen, SignType.zero_eq_zero, SignType.neg_eq_neg_one,
         SignType.pos_eq_one, SignType.coe_zero, SignType.coe_neg_one, SignType.coe_one,
-        reduceCtorEq, false_implies, forall_const, true_and, and_true] at h1 h2 h3 ⊢ <;>
+        reduceCtorEq, false_implies, forall_const, true_and, and_true] at h1 h2 h3 hbd ⊢ <;>
       omega
 
 private lemma delimitMatch_step_fwd {k : ℕ} {State : Type*} {u : List Bool}
@@ -251,16 +276,12 @@ private lemma delimitMatch_step_fwd {k : ℕ} {State : Type*} {u : List Bool}
     rw [MultiTapeNTM.step_of_halt hc] at hstep
     exact ⟨d, (MultiTapeNTM.step_of_halt hd).mpr rfl, hstep ▸ hm⟩
   | some qp =>
-    rcases qp with ⟨q, ph⟩
-    have hd : d.state = some q := (by simpa [hc] using hm.ctrl : _ ∧ _).1
-    simp only [MultiTapeNTM.Step, hc, MultiTapeNTM.simDelimitedEmpty] at hstep
-    obtain ⟨_, ⟨a, ha, rfl⟩, rfl⟩ := hstep
-    have hws : c.workTapeSymbols = d.workTapeSymbols :=
-      funext fun _ => by simp only [Cfg.workTapeSymbols, hm.workTapes, hm.workTapePos]
-    rw [delimitMatch_inputSymbol hm hc, hws] at ha
-    refine ⟨a.apply d, ?_, delimitMatch_apply hm hc a⟩
-    simp only [MultiTapeNTM.Step, hd]
-    exact ⟨a, ha, rfl⟩
+    have hd : d.state = some qp.1 := (by simpa [hc] using hm.ctrl : _ ∧ _).1
+    obtain ⟨_, ⟨a, ha, rfl⟩, rfl⟩ := by
+      simpa only [MultiTapeNTM.Step, hc, MultiTapeNTM.simDelimitedEmpty] using hstep
+    rw [delimitMatch_inputSymbol hm hc, hm.workTapeSymbols] at ha
+    exact ⟨a.apply d, by simpa only [MultiTapeNTM.Step, hd] using ⟨a, ha, rfl⟩,
+      delimitMatch_apply hm hc a⟩
 
 private lemma delimitMatch_step_bwd {k : ℕ} {State : Type*} {u : List Bool}
     {ntm : MultiTapeNTM k Bool State}
@@ -273,76 +294,30 @@ private lemma delimitMatch_step_bwd {k : ℕ} {State : Type*} {u : List Bool}
     rw [MultiTapeNTM.step_of_halt hd] at hstep
     exact ⟨c, (MultiTapeNTM.step_of_halt hc).mpr rfl, hstep ▸ hm⟩
   | some qp =>
-    rcases qp with ⟨q, ph⟩
-    have hd : d.state = some q := (by simpa [hc] using hm.ctrl : _ ∧ _).1
-    simp only [MultiTapeNTM.Step, hd] at hstep
-    obtain ⟨a, ha, rfl⟩ := hstep
-    have hws : c.workTapeSymbols = d.workTapeSymbols :=
-      funext fun _ => by simp only [Cfg.workTapeSymbols, hm.workTapes, hm.workTapePos]
-    rw [← delimitMatch_inputSymbol hm hc, ← hws] at ha
-    refine ⟨(delimitAdaptAction ph c.inputSymbol a).apply c, ?_, delimitMatch_apply hm hc a⟩
-    simp only [MultiTapeNTM.Step, hc, MultiTapeNTM.simDelimitedEmpty]
-    exact ⟨_, ⟨a, ha, rfl⟩, rfl⟩
+    have hd : d.state = some qp.1 := (by simpa [hc] using hm.ctrl : _ ∧ _).1
+    obtain ⟨a, ha, rfl⟩ := by simpa only [MultiTapeNTM.Step, hd] using hstep
+    rw [← delimitMatch_inputSymbol hm hc, ← hm.workTapeSymbols] at ha
+    exact ⟨(delimitAdaptAction qp.2 c.inputSymbol a).apply c,
+      by simpa only [MultiTapeNTM.Step, hc, MultiTapeNTM.simDelimitedEmpty] using
+        ⟨_, ⟨a, ha, rfl⟩, rfl⟩,
+      delimitMatch_apply hm hc a⟩
 
 private lemma delimitMatch_init {k : ℕ} {State : Type*} (ntm : MultiTapeNTM k Bool State)
     (u : List Bool) :
-    DelimitMatch (ntm.simDelimitedEmpty.initCfg u) (ntm.initCfg (delimit u)) := by
-  refine ⟨rfl, rfl, rfl, ?_⟩
-  simp [MultiTapeNTM.initCfg, MultiTapeNTM.simDelimitedEmpty, Cfg.init, delimitVirtualPos]
+    DelimitMatch (ntm.simDelimitedEmpty.initCfg u) (ntm.initCfg (delimit u)) :=
+  ⟨rfl, rfl, rfl, by
+    simp [MultiTapeNTM.initCfg, MultiTapeNTM.simDelimitedEmpty, Cfg.init, delimitVirtualPos]⟩
 
 private lemma exists_compPath_delimit_fwd {k : ℕ} {State : Type*} {u : List Bool}
     {ntm : MultiTapeNTM k Bool State} (p : ntm.simDelimitedEmpty.ComputationPath u) :
     ∃ q : ntm.ComputationPath (delimit u),
-      q.time = p.time ∧ DelimitMatch p.last q.last ∧
-      MultiTapeNTM.RunPath.space p.toRunPath ≤ MultiTapeNTM.RunPath.space q.toRunPath := by
-  suffices h : ∀ (r : ntm.simDelimitedEmpty.RunPath u) (d₀ : Cfg k Bool State (delimit u)),
-      DelimitMatch r.head d₀ → ∃ q : ntm.RunPath (delimit u),
-        q.head = d₀ ∧ q.length = r.length ∧ DelimitMatch r.last q.last ∧
-        ∀ c ∈ r, ∃ d ∈ q, c.workTapePos = d.workTapePos by
-    obtain ⟨q, hhead, hlen, hlast, hpos⟩ :=
-      h p.toRunPath _ (p.head_eq.symm ▸ delimitMatch_init ntm u)
-    refine ⟨⟨q, hhead⟩, hlen, hlast,
-      MultiTapeNTM.RunPath.space_le_sum_card p.toRunPath
-        (S := MultiTapeNTM.RunPath.visitedByTapeHead q) fun c hc i => ?_⟩
-    obtain ⟨d, hd, hwp⟩ := hpos c hc
-    exact (MultiTapeNTM.RunPath.mem_visitedByTapeHead q).mpr ⟨d, hd, congrFun hwp.symm i⟩
-  intro r
-  induction r using RelSeries.inductionOn' with
-  | singleton c =>
-    intro d₀ h₀
-    refine ⟨RelSeries.singleton _ d₀, rfl, rfl, h₀, ?_⟩
-    rintro _ ⟨i, rfl⟩
-    exact ⟨d₀, ⟨0, rfl⟩, h₀.workTapePos⟩
-  | snoc r c hstep ih =>
-    intro d₀ h₀
-    obtain ⟨q, hhead, hlen, hlast, hpos⟩ := ih d₀ h₀
-    obtain ⟨d', hdstep, hmatch'⟩ := delimitMatch_step_fwd hlast hstep
-    refine ⟨q.snoc d' hdstep, by simpa using hhead, by simp [hlen], by simpa using hmatch',
-      fun x hx => ?_⟩
-    rcases RelSeries.mem_snoc.mp hx with hx | rfl
-    · obtain ⟨d, hd, hwp⟩ := hpos x hx
-      exact ⟨d, RelSeries.mem_snoc.mpr (Or.inl hd), hwp⟩
-    · exact ⟨d', RelSeries.mem_snoc.mpr (Or.inr rfl), hmatch'.workTapePos⟩
-
-private lemma exists_compPath_delimit_bwd {k : ℕ} {State : Type*} {u : List Bool}
-    {ntm : MultiTapeNTM k Bool State} (q : ntm.ComputationPath (delimit u)) :
-    ∃ p : ntm.simDelimitedEmpty.ComputationPath u,
-      p.time = q.time ∧ DelimitMatch p.last q.last := by
-  suffices h : ∀ (r : ntm.RunPath (delimit u)) (c₀ : Cfg k Bool (State × DelimitPhase) u),
-      DelimitMatch c₀ r.head → ∃ p : ntm.simDelimitedEmpty.RunPath u,
-        p.head = c₀ ∧ p.length = r.length ∧ DelimitMatch p.last r.last by
-    obtain ⟨p, hhead, hlen, hlast⟩ := h q.toRunPath _ (q.head_eq.symm ▸ delimitMatch_init ntm u)
-    exact ⟨⟨p, hhead⟩, hlen, hlast⟩
-  intro r
-  induction r using RelSeries.inductionOn' with
-  | singleton d =>
-    intro c₀ h₀
-    exact ⟨RelSeries.singleton _ c₀, rfl, rfl, h₀⟩
-  | snoc r d hstep ih =>
-    intro c₀ h₀
-    obtain ⟨p, hhead, hlen, hlast⟩ := ih c₀ h₀
-    obtain ⟨c', hcstep, hmatch'⟩ := delimitMatch_step_bwd hlast hstep
-    exact ⟨p.snoc c' hcstep, by simpa using hhead, by simp [hlen], by simpa using hmatch'⟩
+      (q.time = p.time ∧ DelimitMatch p.last q.last) ∧
+      MultiTapeNTM.RunPath.space p.toRunPath ≤ MultiTapeNTM.RunPath.space q.toRunPath :=
+  exists_compPath_fwd (fun n m c d => m = n ∧ DelimitMatch c d)
+    (fun _ _ _ _ h => h.2.workTapePos) ⟨rfl, delimitMatch_init ntm u⟩
+    (fun _ _ _ _ _ ⟨hmn, hm⟩ hs =>
+      let ⟨d', hd, hm'⟩ := delimitMatch_step_fwd hm hs
+      Or.inr ⟨d', hd, congrArg Nat.succ hmn, hm'⟩) p
 
 /-- `tm.simDelimitedEmpty` preserves exact time and exact space when simulating `delimit u` on
 `u`. -/
@@ -350,23 +325,19 @@ theorem MultiTapeTM.simDelimitedEmpty_computesInTimeAndSpace {k : ℕ} {State : 
     (tm : MultiTapeTM k Bool State) {u out : List Bool} {T S : ℕ}
     (h : tm.ComputesInTimeAndSpace (delimit u) out T S) :
     tm.simDelimitedEmpty.ComputesInTimeAndSpace u out T S := by
-  have hrun : ∀ t, DelimitMatch (tm.simDelimitedEmpty.runFrom
-      (tm.simDelimitedEmpty.initCfg u) t) (tm.runFrom (tm.initCfg (delimit u)) t) := by
-    intro t
-    induction t with
-    | zero => exact delimitMatch_init tm.toMultiTapeNTM u
-    | succ t ih =>
-      rw [runFrom_succ, runFrom_succ]
-      obtain ⟨d', hdstep, hmatch'⟩ :=
-        delimitMatch_step_fwd ih (tm.simDelimitedEmpty.step_iff.mpr rfl)
-      rw [← tm.step_iff.mp hdstep] at hmatch'
-      exact hmatch'
   obtain ⟨⟨t, hhalt, hout⟩, htime, hspace⟩ := h
-  refine ⟨⟨t, (delimitMatch_halted_iff (hrun t)).mpr hhalt, (hrun t).output.trans hout⟩,
+  let p0 : tm.toMultiTapeNTM.simDelimitedEmpty.ComputationPath u :=
+    MultiTapeNTM.ComputationPath.ofDeterministic tm.simDelimitedEmpty u t
+  obtain ⟨q, ⟨hqlen, hlast⟩, -⟩ := exists_compPath_delimit_fwd p0
+  have hp0 : p0.last = tm.simDelimitedEmpty.runFrom (tm.simDelimitedEmpty.initCfg u) t := rfl
+  have hq : q.last = tm.runFrom (tm.initCfg (delimit u)) t :=
+    (MultiTapeTM.computationPath_last_eq_runFrom q).trans (congrArg _ hqlen)
+  rw [hp0, hq] at hlast
+  refine ⟨⟨t, (delimitMatch_halted_iff hlast).mpr hhalt, hlast.output.trans hout⟩,
     fun p hp => ?_, fun p => ?_⟩
-  · obtain ⟨q, hqlen, hlast, -⟩ := exists_compPath_delimit_fwd p
-    exact (delimitMatch_halted_iff hlast).mpr (htime q (hqlen.symm ▸ hp))
-  · obtain ⟨q, -, -, hsp⟩ := exists_compPath_delimit_fwd p
+  · obtain ⟨q, ⟨hqlen, hl⟩, -⟩ := exists_compPath_delimit_fwd p
+    exact (delimitMatch_halted_iff hl).mpr (htime q (hqlen.symm ▸ hp))
+  · obtain ⟨q, -, hsp⟩ := exists_compPath_delimit_fwd p
     exact hsp.trans (hspace q)
 
 /-- `ntm.simDelimitedEmpty` decides `A` on `enc` in the exact same time bound as `ntm` on
@@ -377,15 +348,19 @@ theorem MultiTapeNTM.simDelimitedEmpty_decidesInTime {k : ℕ} {State : Type*} {
     ntm.simDelimitedEmpty.DecidesInTime enc A t := by
   intro x
   refine ⟨fun p hp => ?_, ?_⟩
-  · obtain ⟨q, hqlen, hlast, -⟩ := exists_compPath_delimit_fwd p
+  · obtain ⟨q, ⟨hqlen, hlast⟩, -⟩ := exists_compPath_delimit_fwd p
     exact (delimitMatch_halted_iff hlast).mpr ((h x).1 q (hqlen.symm ▸ hp))
   · rw [(h x).2]
     constructor
     · rintro ⟨q, hqhalt, hqout⟩
-      obtain ⟨p, -, hlast⟩ := exists_compPath_delimit_bwd q
+      obtain ⟨p, hlast⟩ := exists_compPath_bwd (fun d c => DelimitMatch c d)
+        (delimitMatch_init ntm (enc x))
+        (fun _ _ _ hm hs =>
+          let ⟨c', hcs, hm'⟩ := delimitMatch_step_bwd hm hs
+          ⟨(RelSeries.singleton _ _).snoc c' hcs, rfl, hm'⟩) q
       exact ⟨p, (delimitMatch_halted_iff hlast).mpr hqhalt, hlast.output.trans hqout⟩
     · rintro ⟨p, hphalt, hpout⟩
-      obtain ⟨q, -, hlast, -⟩ := exists_compPath_delimit_fwd p
+      obtain ⟨q, ⟨-, hlast⟩, -⟩ := exists_compPath_delimit_fwd p
       exact ⟨q, (delimitMatch_halted_iff hlast).mp hphalt, hlast.output.symm.trans hpout⟩
 
 /-! ### 2. Exact-space simulation of `u` over `delimit u ++ v` -/
@@ -473,31 +448,12 @@ def MultiTapeNTM.simOnDelimitedPrefix {k : ℕ} {State : Type*} (ntm : MultiTape
 private lemma simOnDelimitedPrefix_isDeterministic {k : ℕ} {State : Type*}
     (tm : MultiTapeTM k Bool State) :
     tm.toMultiTapeNTM.simOnDelimitedPrefix.IsDeterministic := by
-  intro s inp work
-  cases s with
-  | ready q =>
-    cases inp with
-    | none =>
-      refine ⟨prefixAdaptAtEnd false (tm.tr q none work),
-        ⟨tm.tr q none work, tm.tr_iff.mpr rfl, rfl⟩, ?_⟩
-      rintro _ ⟨a, ha, rfl⟩
-      rw [tm.tr_iff.mp ha]
-    | some b =>
-      cases b
-      · refine ⟨prefixAdaptAtEnd true (tm.tr q none work),
-          ⟨tm.tr q none work, tm.tr_iff.mpr rfl, rfl⟩, ?_⟩
-        rintro _ ⟨a, ha, rfl⟩
-        rw [tm.tr_iff.mp ha]
-      · exact ⟨prefixStayAction 1 (.readData q), rfl, fun _ h => h⟩
-  | readData q =>
-    refine ⟨prefixAdaptRead (tm.tr q inp work), ⟨tm.tr q inp work, tm.tr_iff.mpr rfl, rfl⟩, ?_⟩
-    rintro _ ⟨a, ha, rfl⟩
-    rw [tm.tr_iff.mp ha]
-  | stepLeft2 q => exact ⟨prefixStayAction (-1) (.moveLeft q), rfl, fun _ h => h⟩
-  | moveLeft q =>
-    cases inp with
-    | none => exact ⟨prefixStayAction 0 (.ready q), rfl, fun _ h => h⟩
-    | some _ => exact ⟨prefixStayAction (-1) (.ready q), rfl, fun _ h => h⟩
+  have hdet {s inp' work} (f : Action k Bool State → Action k Bool (PrefixSimState State)) :
+      ∃! a', ∃ a, tm.Tr s inp' work a ∧ a' = f a :=
+    ⟨_, ⟨_, tm.tr_iff.mpr rfl, rfl⟩,
+      fun _ ⟨_, ha, h⟩ => h.trans (congrArg _ (tm.tr_iff.mp ha).symm)⟩
+  rintro (q | q | q | q) (none | false | true) work <;>
+    first | exact hdet _ | exact ⟨_, rfl, fun _ h => h⟩
 
 /-- Exact-space deterministic simulator running `tm` on virtual input `u` when given physical input
 `delimit u ++ v` for an arbitrary unread suffix `v`. -/
@@ -537,15 +493,8 @@ private structure PrefixMatch {k : ℕ} {State : Type*} {u v : List Bool}
 private lemma prefixMatch_halted_iff {k : ℕ} {State : Type*} {u v : List Bool}
     {c : Cfg k Bool State u} {c' : Cfg k Bool (PrefixSimState State) (delimit u ++ v)}
     (hm : PrefixMatch c c') : c'.Halted ↔ c.Halted := by
-  have h := hm.ctrl
-  cases hc' : c'.state with
-  | none =>
-    rw [hc'] at h
-    simp [Cfg.Halted, hc', h]
-  | some s =>
-    cases s <;>
-    · rw [hc'] at h
-      simp [Cfg.Halted, hc', h.1]
+  have := hm.ctrl
+  rcases hc' : c'.state with _ | (_ | _ | _ | _) <;> simp_all [Cfg.Halted]
 
 private lemma inputSymbol_delimit_append_at {k : ℕ} {State : Type*} {u v : List Bool}
     (c' : Cfg k Bool State (delimit u ++ v)) {p : ℕ} (hp : c'.inputPos.val = p) :
@@ -553,19 +502,10 @@ private lemma inputSymbol_delimit_append_at {k : ℕ} {State : Type*} {u v : Lis
     (∀ i, (hi : i < u.length) → p = 2 * i + 1 → c'.inputSymbol = some true) ∧
     (∀ i, (hi : i < u.length) → p = 2 * i + 2 → c'.inputSymbol = some u[i]) ∧
     (p = 2 * u.length + 1 → c'.inputSymbol = some false) := by
-  have hlen : (delimit u).length = 2 * u.length + 1 := length_delimit u
   rw [Cfg.inputSymbol_eq_inputAt, hp]
-  refine ⟨fun h0 => by simp [inputAt, h0], fun i hi h2 => ?_, fun i hi h2 => ?_, fun h2 => ?_⟩
-  · rw [inputAt]
-    simp only [show p ≠ 0 by omega, ↓reduceIte, show p - 1 = 2 * i by omega]
-    rw [List.getElem?_append_left (by omega), getElem?_delimit_two_mul hi]
-  · rw [inputAt]
-    simp only [show p ≠ 0 by omega, ↓reduceIte, show p - 1 = 2 * i + 1 by omega]
-    rw [List.getElem?_append_left (by omega), getElem?_delimit_two_mul_add_one hi,
-      List.getElem?_eq_getElem hi]
-  · rw [inputAt]
-    simp only [show p ≠ 0 by omega, ↓reduceIte, show p - 1 = 2 * u.length by omega]
-    rw [List.getElem?_append_left (by omega), getElem?_delimit_two_mul_length u]
+  exact ⟨fun h => h ▸ rfl, fun i hi h => h ▸ (getElem?_delimit_append u v hi).1,
+    fun i hi h => h ▸ (getElem?_delimit_append u v hi).2,
+    fun h => h ▸ getElem?_delimit_append_length u v⟩
 
 private lemma PrefixMatch.workTapeSymbols {k : ℕ} {State : Type*} {u v : List Bool}
     {c : Cfg k Bool State u} {c' : Cfg k Bool (PrefixSimState State) (delimit u ++ v)}
@@ -592,72 +532,43 @@ private lemma PrefixMatch.apply_prefixStayAction {k : ℕ} {State : Type*} {u v 
     by simp [Action.apply, prefixStayAction, hm.output],
     by cases st <;> simpa only [Action.apply, prefixStayAction] using hctrl⟩
 
-private lemma prefixMatch_inputSymbol_at {k : ℕ} {State : Type*} {u : List Bool}
-    (c : Cfg k Bool State u) :
-    (c.inputPos.val = 0 → c.inputSymbol = none) ∧
-    (∀ (_ : 1 ≤ c.inputPos.val) (hle : c.inputPos.val ≤ u.length),
-      c.inputSymbol = some (u[c.inputPos.val - 1]'(by omega))) ∧
-    (c.inputPos.val = u.length + 1 → c.inputSymbol = none) := by
-  refine ⟨fun h0 => by simp [Cfg.inputSymbol_eq_inputAt, inputAt, h0], fun h1 hle => ?_,
-    fun heq => ?_⟩
-  · rw [Cfg.inputSymbol_eq_inputAt, inputAt]
-    simp [show c.inputPos.val ≠ 0 by omega,
-      List.getElem?_eq_getElem (show c.inputPos.val - 1 < u.length by omega)]
-  · rw [Cfg.inputSymbol_eq_inputAt, inputAt]
-    simp [show c.inputPos.val ≠ 0 by omega,
-      List.getElem?_eq_none (show u.length ≤ c.inputPos.val - 1 by omega)]
-
 private lemma prefixMatch_apply_atEnd {k : ℕ} {State : Type*} {u v : List Bool}
     {c : Cfg k Bool State u} {c' : Cfg k Bool (PrefixSimState State) (delimit u ++ v)}
     {q : State} (hm : PrefixMatch c c') (hc' : c'.state = some (.ready q))
     (isRight : Bool) (hpos : if isRight then c.inputPos.val = u.length + 1 else c.inputPos.val = 0)
     (a : Action k Bool State) :
     PrefixMatch (a.apply c) ((prefixAdaptAtEnd isRight a).apply c') := by
-  have hctrl := hm.ctrl
-  rw [hc'] at hctrl
-  have hcp := hctrl.2
-  have hlen : (delimit u ++ v).length = 2 * u.length + 1 + v.length := by
-    rw [List.length_append, length_delimit]
+  have hcp := (by simpa only [hc'] using hm.ctrl : _ ∧ _).2
+  have hlen := length_delimit_append u v
   rcases a with ⟨dir, wt, out, st⟩
-  refine ⟨?_, ?_, ?_, ?_⟩
-  · cases isRight <;> cases dir <;> cases st <;>
-      simp [Action.apply, prefixAdaptAtEnd, hm.workTapes, hm.workTapePos]
-  · cases isRight <;> cases dir <;> cases st <;>
-      simp [Action.apply, prefixAdaptAtEnd, hm.workTapePos]
-  · cases isRight <;> cases dir <;> cases st <;>
-      simp [Action.apply, prefixAdaptAtEnd, hm.output]
-  · cases isRight <;> cases st <;> cases dir <;>
-      simp only [Bool.false_eq_true, ↓reduceIte, prefixAdaptAtEnd, Action.apply,
-        Option.map_none, Option.map_some, val_moveInputPos_eq_moveInputPosNat, moveInputPosNat,
-        prefixPos, hcp, hlen, SignType.zero_eq_zero, SignType.neg_eq_neg_one,
-        SignType.pos_eq_one, SignType.coe_zero, SignType.coe_neg_one, SignType.coe_one,
-        true_and] at hpos ⊢ <;>
-      split_ifs <;> omega
+  cases isRight <;> cases st <;> cases dir <;>
+    refine ⟨by simp [Action.apply, prefixAdaptAtEnd, hm.workTapes, hm.workTapePos],
+      by simp [Action.apply, prefixAdaptAtEnd, hm.workTapePos],
+      by simp [Action.apply, prefixAdaptAtEnd, hm.output], ?_⟩ <;>
+    simp only [Bool.false_eq_true, ↓reduceIte, prefixAdaptAtEnd, Action.apply,
+      Option.map_none, Option.map_some, val_moveInputPos_eq_moveInputPosNat, moveInputPosNat,
+      prefixPos, hcp, hlen, SignType.zero_eq_zero, SignType.neg_eq_neg_one,
+      SignType.pos_eq_one, SignType.coe_zero, SignType.coe_neg_one, SignType.coe_one,
+      true_and] at hpos ⊢ <;>
+    split_ifs <;> omega
 
 private lemma prefixMatch_apply_read {k : ℕ} {State : Type*} {u v : List Bool}
     {c : Cfg k Bool State u} {c' : Cfg k Bool (PrefixSimState State) (delimit u ++ v)}
     {q : State} (hm : PrefixMatch c c') (hc' : c'.state = some (.readData q))
     (a : Action k Bool State) :
     PrefixMatch (a.apply c) ((prefixAdaptRead a).apply c') := by
-  have hctrl := hm.ctrl
-  rw [hc'] at hctrl
-  obtain ⟨-, h1, hle, hcp⟩ := hctrl
-  have hlen : (delimit u ++ v).length = 2 * u.length + 1 + v.length := by
-    rw [List.length_append, length_delimit]
+  obtain ⟨-, h1, hle, hcp⟩ := by simpa only [hc'] using hm.ctrl
+  have hlen := length_delimit_append u v
   rcases a with ⟨dir, wt, out, st⟩
-  refine ⟨?_, ?_, ?_, ?_⟩
-  · cases st <;> cases dir <;>
-      simp [Action.apply, prefixAdaptRead, hm.workTapes, hm.workTapePos]
-  · cases st <;> cases dir <;>
-      simp [Action.apply, prefixAdaptRead, hm.workTapePos]
-  · cases st <;> cases dir <;>
-      simp [Action.apply, prefixAdaptRead, hm.output]
-  · cases st <;> cases dir <;>
-      simp only [prefixAdaptRead, Action.apply, val_moveInputPos_eq_moveInputPosNat,
-        moveInputPosNat, prefixPos, hcp, hlen, SignType.zero_eq_zero, SignType.neg_eq_neg_one,
-        SignType.pos_eq_one, SignType.coe_zero, SignType.coe_neg_one, SignType.coe_one,
-        true_and] <;>
-      (try split_ifs) <;> omega
+  cases st <;> cases dir <;>
+    refine ⟨by simp [Action.apply, prefixAdaptRead, hm.workTapes, hm.workTapePos],
+      by simp [Action.apply, prefixAdaptRead, hm.workTapePos],
+      by simp [Action.apply, prefixAdaptRead, hm.output], ?_⟩ <;>
+    simp only [prefixAdaptRead, Action.apply, val_moveInputPos_eq_moveInputPosNat,
+      moveInputPosNat, prefixPos, hcp, hlen, SignType.zero_eq_zero, SignType.neg_eq_neg_one,
+      SignType.pos_eq_one, SignType.coe_zero, SignType.coe_neg_one, SignType.coe_one,
+      true_and] <;>
+    (try split_ifs) <;> omega
 
 private lemma prefixMatch_step_aux {k : ℕ} {State : Type*} {u v : List Bool}
     {ntm : MultiTapeNTM k Bool State} {c : Cfg k Bool State u}
@@ -667,53 +578,43 @@ private lemma prefixMatch_step_aux {k : ℕ} {State : Type*} {u v : List Bool}
       (∃ q, c'.state = some (.stepLeft2 q)) ∨ (∃ q, c'.state = some (.moveLeft q)))
     (hstep : ntm.simOnDelimitedPrefix.Step c' c'') :
     PrefixMatch c c'' ∧ prefixCredit c''.state + 1 = prefixCredit c'.state := by
-  have hlen : (delimit u ++ v).length = 2 * u.length + 1 + v.length := by
-    rw [List.length_append, length_delimit]
+  have hlen := length_delimit_append u v
   have hctrl := hm.ctrl
-  rcases haux with ⟨q, hc', h1, hle⟩ | ⟨q, hc'⟩ | ⟨q, hc'⟩
-  · rw [hc'] at hctrl
-    have hs1 : c'.inputSymbol = some true :=
-      (inputSymbol_delimit_append_at c' hctrl.2).2.1 (c.inputPos.val - 1) (by omega) (by
-        simp only [prefixPos, show c.inputPos.val ≠ 0 by omega, ↓reduceIte]
-        omega)
-    simp only [MultiTapeNTM.Step, hc', MultiTapeNTM.simOnDelimitedPrefix, hs1] at hstep
-    obtain ⟨_, rfl, rfl⟩ := hstep
-    refine ⟨hm.apply_prefixStayAction 1 (.readData q) ?_, by simp [Action.apply, prefixStayAction,
-      prefixCredit, hc']⟩
-    simp only [hctrl.1, true_and, val_moveInputPos_eq_moveInputPosNat, moveInputPosNat, hctrl.2,
-      prefixPos, show c.inputPos.val ≠ 0 by omega, ↓reduceIte, hlen, SignType.coe_one]
-    omega
-  · rw [hc'] at hctrl
-    simp only [MultiTapeNTM.Step, hc', MultiTapeNTM.simOnDelimitedPrefix] at hstep
-    obtain ⟨_, rfl, rfl⟩ := hstep
-    refine ⟨hm.apply_prefixStayAction (-1) (.moveLeft q) ?_, by simp [Action.apply,
-      prefixStayAction, prefixCredit, hc']⟩
-    simp only [hctrl.1, true_and, val_moveInputPos_eq_moveInputPosNat, moveInputPosNat, hctrl.2.2,
-      hlen, SignType.coe_neg_one]
-    omega
-  · rw [hc'] at hctrl
-    simp only [MultiTapeNTM.Step, hc', MultiTapeNTM.simOnDelimitedPrefix] at hstep
-    have hsym := inputSymbol_delimit_append_at c' hctrl.2.2
+  rcases haux with ⟨q, hc', h1, hle⟩ | ⟨q, hc'⟩ | ⟨q, hc'⟩ <;> rw [hc'] at hctrl
+  · have hs1 := (inputSymbol_delimit_append_at c' hctrl.2).2.1 (c.inputPos.val - 1) (by omega)
+      (by grind [prefixPos])
+    obtain ⟨_, rfl, rfl⟩ := by
+      simpa only [MultiTapeNTM.Step, hc', MultiTapeNTM.simOnDelimitedPrefix, hs1] using hstep
+    exact ⟨hm.apply_prefixStayAction 1 (.readData q)
+      (by grind [val_moveInputPos_eq_moveInputPosNat, moveInputPosNat, prefixPos,
+        SignType.coe_one]),
+      by simp [Action.apply, prefixStayAction, prefixCredit, hc']⟩
+  · obtain ⟨_, rfl, rfl⟩ := by
+      simpa only [MultiTapeNTM.Step, hc', MultiTapeNTM.simOnDelimitedPrefix] using hstep
+    exact ⟨hm.apply_prefixStayAction (-1) (.moveLeft q)
+      (by grind [val_moveInputPos_eq_moveInputPosNat, moveInputPosNat, SignType.coe_neg_one]),
+      by simp [Action.apply, prefixStayAction, prefixCredit, hc']⟩
+  · have hsym := inputSymbol_delimit_append_at c' hctrl.2.2
     by_cases h0 : c.inputPos.val = 0
-    · rw [hsym.1 (by omega)] at hstep
-      obtain ⟨_, rfl, rfl⟩ := hstep
+    · obtain ⟨_, rfl, rfl⟩ := by
+        simpa only [MultiTapeNTM.Step, hc', MultiTapeNTM.simOnDelimitedPrefix,
+          hsym.1 (by omega)] using hstep
       exact ⟨hm.apply_prefixStayAction 0 (.ready q) (by simp [hctrl.1, prefixPos, h0, hctrl.2.2]),
         by simp [Action.apply, prefixStayAction, prefixCredit, hc']⟩
-    · rw [hsym.2.2.1 (c.inputPos.val - 1) (by omega) (by omega)] at hstep
-      obtain ⟨_, rfl, rfl⟩ := hstep
-      refine ⟨hm.apply_prefixStayAction (-1) (.ready q) ?_, by simp [Action.apply,
-        prefixStayAction, prefixCredit, hc']⟩
-      simp only [hctrl.1, true_and, val_moveInputPos_eq_moveInputPosNat, moveInputPosNat, hctrl.2.2,
-        prefixPos, h0, ↓reduceIte, hlen, SignType.coe_neg_one]
-      omega
+    · obtain ⟨_, rfl, rfl⟩ := by
+        simpa only [MultiTapeNTM.Step, hc', MultiTapeNTM.simOnDelimitedPrefix,
+          hsym.2.2.1 (c.inputPos.val - 1) (by omega) (by omega)] using hstep
+      exact ⟨hm.apply_prefixStayAction (-1) (.ready q)
+        (by grind [val_moveInputPos_eq_moveInputPosNat, moveInputPosNat, prefixPos,
+          SignType.coe_neg_one]),
+        by simp [Action.apply, prefixStayAction, prefixCredit, hc']⟩
 
 private lemma exists_atEnd_of_not_mid {k : ℕ} {State : Type*} {u : List Bool}
     (c : Cfg k Bool State u) (h : ¬ (1 ≤ c.inputPos.val ∧ c.inputPos.val ≤ u.length)) :
     ∃ isRight : Bool, if isRight then c.inputPos.val = u.length + 1 else c.inputPos.val = 0 := by
   have := c.inputPos.isLt
-  by_cases h0 : c.inputPos.val = 0
-  · exact ⟨false, h0⟩
-  · exact ⟨true, show c.inputPos.val = u.length + 1 by omega⟩
+  exact if h0 : c.inputPos.val = 0 then ⟨false, h0⟩
+    else ⟨true, show c.inputPos.val = u.length + 1 by omega⟩
 
 private lemma prefixMatch_step_atEnd_iff {k : ℕ} {State : Type*} {u v : List Bool}
     {ntm : MultiTapeNTM k Bool State} {c : Cfg k Bool State u}
@@ -724,22 +625,12 @@ private lemma prefixMatch_step_atEnd_iff {k : ℕ} {State : Type*} {u v : List B
     ntm.simOnDelimitedPrefix.Step c' c'' ↔
       ∃ a, ntm.Tr q c.inputSymbol c.workTapeSymbols a ∧
         c'' = (prefixAdaptAtEnd isRight a).apply c' := by
-  have hctrl := hm.ctrl
-  rw [hc'] at hctrl
-  have hsym := inputSymbol_delimit_append_at c' hctrl.2
-  cases isRight
-  · simp only [Bool.false_eq_true, ↓reduceIte] at hpos
-    have hs : c'.inputSymbol = none := hsym.1 (by simp [prefixPos, hpos])
-    simp only [MultiTapeNTM.Step, hc', MultiTapeNTM.simOnDelimitedPrefix, hs,
-      (prefixMatch_inputSymbol_at c).1 hpos, hm.workTapeSymbols]
-    exact ⟨fun ⟨_, ⟨a, ha, rfl⟩, h⟩ => ⟨a, ha, h⟩, fun ⟨a, ha, h⟩ => ⟨_, ⟨a, ha, rfl⟩, h⟩⟩
-  · simp only [↓reduceIte] at hpos
-    have hs : c'.inputSymbol = some false := hsym.2.2.2 (by
-      simp only [prefixPos, show c.inputPos.val ≠ 0 by omega, ↓reduceIte]
-      omega)
-    simp only [MultiTapeNTM.Step, hc', MultiTapeNTM.simOnDelimitedPrefix, hs,
-      (prefixMatch_inputSymbol_at c).2.2 hpos, hm.workTapeSymbols]
-    exact ⟨fun ⟨_, ⟨a, ha, rfl⟩, h⟩ => ⟨a, ha, h⟩, fun ⟨a, ha, h⟩ => ⟨_, ⟨a, ha, rfl⟩, h⟩⟩
+  have hsym := inputSymbol_delimit_append_at c' (by simpa only [hc'] using hm.ctrl : _ ∧ _).2
+  cases isRight <;> simp only [Bool.false_eq_true, ↓reduceIte] at hpos
+  · simp [MultiTapeNTM.Step, hc', MultiTapeNTM.simOnDelimitedPrefix,
+      hsym.1 (by simp [prefixPos, hpos]), Cfg.inputSymbol_eq_inputAt, hpos, hm.workTapeSymbols]
+  · simp [MultiTapeNTM.Step, hc', MultiTapeNTM.simOnDelimitedPrefix,
+      hsym.2.2.2 (by grind [prefixPos]), Cfg.inputSymbol_eq_inputAt, hpos, hm.workTapeSymbols]
 
 private lemma prefixMatch_step_read_iff {k : ℕ} {State : Type*} {u v : List Bool}
     {ntm : MultiTapeNTM k Bool State} {c : Cfg k Bool State u}
@@ -749,13 +640,12 @@ private lemma prefixMatch_step_read_iff {k : ℕ} {State : Type*} {u v : List Bo
     ntm.simOnDelimitedPrefix.Step c' c'' ↔
       ∃ a, ntm.Tr q c.inputSymbol c.workTapeSymbols a ∧
         c'' = (prefixAdaptRead a).apply c' := by
-  have hctrl := hm.ctrl
-  rw [hc'] at hctrl
-  obtain ⟨-, h1, hle, hcp⟩ := hctrl
+  obtain ⟨-, h1, hle, hcp⟩ := by simpa only [hc'] using hm.ctrl
   have hs := (inputSymbol_delimit_append_at c' hcp).2.2.1 (c.inputPos.val - 1) (by omega) (by omega)
-  simp only [MultiTapeNTM.Step, hc', MultiTapeNTM.simOnDelimitedPrefix, hs,
-    (prefixMatch_inputSymbol_at c).2.1 h1 hle, hm.workTapeSymbols]
-  exact ⟨fun ⟨_, ⟨a, ha, rfl⟩, h⟩ => ⟨a, ha, h⟩, fun ⟨a, ha, h⟩ => ⟨_, ⟨a, ha, rfl⟩, h⟩⟩
+  have hc_sym : c.inputSymbol = some (u[c.inputPos.val - 1]'(by omega)) := by
+    simp [Cfg.inputSymbol_eq_inputAt, inputAt, show c.inputPos.val ≠ 0 by omega,
+      show c.inputPos.val - 1 < u.length by omega]
+  simp [MultiTapeNTM.Step, hc', MultiTapeNTM.simOnDelimitedPrefix, hs, hc_sym, hm.workTapeSymbols]
 
 private lemma prefixMatch_step_fwd {k : ℕ} {State : Type*} {u v : List Bool}
     {ntm : MultiTapeNTM k Bool State}
@@ -766,39 +656,28 @@ private lemma prefixMatch_step_fwd {k : ℕ} {State : Type*} {u v : List Bool}
     (∃ c₁, ntm.Step c c₁ ∧ PrefixMatch c₁ c'' ∧
       prefixCredit c''.state ≤ prefixCredit c'.state + 3) := by
   have hctrl := hm.ctrl
-  cases hc' : c'.state with
-  | none =>
-    rw [hc'] at hctrl
-    rw [MultiTapeNTM.step_of_halt hc'] at hstep
+  rcases hc' : c'.state with _ | (q | q | q | q) <;> rw [hc'] at hctrl
+  · rw [MultiTapeNTM.step_of_halt hc'] at hstep
     exact Or.inr ⟨c, (MultiTapeNTM.step_of_halt hctrl).mpr rfl, hstep ▸ hm, by simp [hstep, hc']⟩
-  | some s =>
-    rw [hc'] at hctrl
-    cases s with
-    | ready q =>
-      by_cases hmid : 1 ≤ c.inputPos.val ∧ c.inputPos.val ≤ u.length
-      · exact Or.inl (by simpa only [hc'] using
-          prefixMatch_step_aux hm (Or.inl ⟨q, hc', hmid.1, hmid.2⟩) hstep)
-      · obtain ⟨isRight, hpos⟩ := exists_atEnd_of_not_mid c hmid
-        obtain ⟨a, ha, rfl⟩ := (prefixMatch_step_atEnd_iff hm hc' isRight hpos c'').mp hstep
-        refine Or.inr ⟨a.apply c, ?_, prefixMatch_apply_atEnd hm hc' isRight hpos a, ?_⟩
-        · simp only [MultiTapeNTM.Step, hctrl.1]
-          exact ⟨a, ha, rfl⟩
-        · rcases a with ⟨dir, wt, out, st⟩
-          cases isRight <;> cases dir <;> cases st <;>
-            simp [Action.apply, prefixAdaptAtEnd, prefixCredit]
-    | readData q =>
-      obtain ⟨a, ha, rfl⟩ := (prefixMatch_step_read_iff hm hc' c'').mp hstep
-      refine Or.inr ⟨a.apply c, ?_, prefixMatch_apply_read hm hc' a, ?_⟩
-      · simp only [MultiTapeNTM.Step, hctrl.1]
-        exact ⟨a, ha, rfl⟩
-      · rcases a with ⟨dir, wt, out, st⟩
-        cases st <;> cases dir <;> simp [Action.apply, prefixAdaptRead, prefixCredit]
-    | stepLeft2 q =>
-      exact Or.inl (by simpa only [hc'] using
-        prefixMatch_step_aux hm (Or.inr (Or.inl ⟨q, hc'⟩)) hstep)
-    | moveLeft q =>
-      exact Or.inl (by simpa only [hc'] using
-        prefixMatch_step_aux hm (Or.inr (Or.inr ⟨q, hc'⟩)) hstep)
+  · by_cases hmid : 1 ≤ c.inputPos.val ∧ c.inputPos.val ≤ u.length
+    · exact Or.inl (by simpa only [hc'] using
+        prefixMatch_step_aux hm (Or.inl ⟨q, hc', hmid.1, hmid.2⟩) hstep)
+    · obtain ⟨isRight, hpos⟩ := exists_atEnd_of_not_mid c hmid
+      obtain ⟨a, ha, rfl⟩ := (prefixMatch_step_atEnd_iff hm hc' isRight hpos c'').mp hstep
+      refine Or.inr ⟨a.apply c, by simpa only [MultiTapeNTM.Step, hctrl.1] using ⟨a, ha, rfl⟩,
+        prefixMatch_apply_atEnd hm hc' isRight hpos a, ?_⟩
+      rcases a with ⟨dir, wt, out, st⟩
+      cases isRight <;> cases dir <;> cases st <;>
+        simp [Action.apply, prefixAdaptAtEnd, prefixCredit]
+  · obtain ⟨a, ha, rfl⟩ := (prefixMatch_step_read_iff hm hc' c'').mp hstep
+    refine Or.inr ⟨a.apply c, by simpa only [MultiTapeNTM.Step, hctrl.1] using ⟨a, ha, rfl⟩,
+      prefixMatch_apply_read hm hc' a, ?_⟩
+    rcases a with ⟨dir, wt, out, st⟩
+    cases st <;> cases dir <;> simp [Action.apply, prefixAdaptRead, prefixCredit]
+  · exact Or.inl
+      (by simpa only [hc'] using prefixMatch_step_aux hm (Or.inr (Or.inl ⟨q, hc'⟩)) hstep)
+  · exact Or.inl
+      (by simpa only [hc'] using prefixMatch_step_aux hm (Or.inr (Or.inr ⟨q, hc'⟩)) hstep)
 
 private lemma prefixMatch_finish {k : ℕ} {State : Type*} {u v : List Bool}
     {ntm : MultiTapeNTM k Bool State} {c : Cfg k Bool State u}
@@ -809,33 +688,26 @@ private lemma prefixMatch_finish {k : ℕ} {State : Type*} {u v : List Bool}
   have hmove {e'} {q : State} (he : PrefixMatch c e') (hst : e'.state = some (.moveLeft q)) :
       ∃ r : ntm.simOnDelimitedPrefix.RunPath (delimit u ++ v),
         r.head = e' ∧ PrefixMatch c r.last ∧ r.last.state = c.state.map .ready := by
-    let a' : Action k Bool (PrefixSimState State) :=
-      prefixStayAction (if e'.inputSymbol.isNone then 0 else -1) (.ready q)
+    let a' := prefixStayAction (k := k) (if e'.inputSymbol.isNone then 0 else -1) (.ready q)
     have hs : ntm.simOnDelimitedPrefix.Step e' (a'.apply e') := by
-      simp only [MultiTapeNTM.Step, hst, MultiTapeNTM.simOnDelimitedPrefix]
-      cases h : e'.inputSymbol <;> exact ⟨a', by simp [a', h], rfl⟩
-    exact ⟨(RelSeries.singleton _ e').snoc (a'.apply e') hs, rfl,
+      cases h : e'.inputSymbol <;>
+        simp [MultiTapeNTM.Step, hst, MultiTapeNTM.simOnDelimitedPrefix, a', h]
+    exact ⟨(RelSeries.singleton _ e').snoc _ hs, rfl,
       (prefixMatch_step_aux he (Or.inr (Or.inr ⟨q, hst⟩)) hs).1,
       by simp [Action.apply, a', prefixStayAction, (hst ▸ he.ctrl).1]⟩
-  cases hst : d'.state with
-  | none =>
-    exact ⟨RelSeries.singleton _ d', rfl, hm, by simp [hst, hst ▸ hm.ctrl]⟩
-  | some s =>
-    cases s with
-    | ready q =>
-      exact ⟨RelSeries.singleton _ d', rfl, hm, by simp [hst, (hst ▸ hm.ctrl).1]⟩
-    | readData q => exact absurd hst (hnr q)
-    | moveLeft q => exact hmove hm hst
-    | stepLeft2 q =>
-      let e' := (prefixStayAction (-1) (.moveLeft q)).apply d'
-      have hs : ntm.simOnDelimitedPrefix.Step d' e' := by
-        simp only [MultiTapeNTM.Step, hst]
-        exact ⟨_, rfl, rfl⟩
-      obtain ⟨r, hrh, hrm, hrs⟩ :=
-        hmove (prefixMatch_step_aux hm (Or.inr (Or.inl ⟨q, hst⟩)) hs).1 rfl
-      exact ⟨((RelSeries.singleton _ d').snoc e' hs).smash r
-          ((RelSeries.last_snoc _ _ _).trans hrh.symm),
-        rfl, by simpa using hrm, by simpa using hrs⟩
+  rcases hst : d'.state with _ | (q | q | q | q)
+  · exact ⟨RelSeries.singleton _ d', rfl, hm, by simp [hst, hst ▸ hm.ctrl]⟩
+  · exact ⟨RelSeries.singleton _ d', rfl, hm, by simp [hst, (hst ▸ hm.ctrl).1]⟩
+  · exact absurd hst (hnr q)
+  · have hs :
+        ntm.simOnDelimitedPrefix.Step d' ((prefixStayAction (-1) (.moveLeft q)).apply d') := by
+      simp [MultiTapeNTM.Step, hst, MultiTapeNTM.simOnDelimitedPrefix]
+    obtain ⟨r, hrh, hrm, hrs⟩ :=
+      hmove (prefixMatch_step_aux hm (Or.inr (Or.inl ⟨q, hst⟩)) hs).1 rfl
+    exact ⟨((RelSeries.singleton _ d').snoc _ hs).smash r
+        ((RelSeries.last_snoc _ _ _).trans hrh.symm),
+      rfl, by simpa using hrm, by simpa using hrs⟩
+  · exact hmove hm hst
 
 private lemma prefixMatch_step_bwd {k : ℕ} {State : Type*} {u v : List Bool}
     {ntm : MultiTapeNTM k Bool State}
@@ -851,10 +723,7 @@ private lemma prefixMatch_step_bwd {k : ℕ} {State : Type*} {u v : List Bool}
     exact ⟨RelSeries.singleton _ c', rfl, hstep ▸ hm, by simpa [hstep, hc] using hready⟩
   | some q =>
     rw [hc, Option.map_some] at hready
-    have hctrl := hm.ctrl
-    rw [hready] at hctrl
-    simp only [MultiTapeNTM.Step, hc] at hstep
-    obtain ⟨a, ha, rfl⟩ := hstep
+    obtain ⟨a, ha, rfl⟩ := by simpa only [MultiTapeNTM.Step, hc] using hstep
     suffices ∃ r0 : ntm.simOnDelimitedPrefix.RunPath (delimit u ++ v),
         r0.head = c' ∧ PrefixMatch (a.apply c) r0.last ∧
           ∀ q', r0.last.state ≠ some (.readData q') by
@@ -862,20 +731,18 @@ private lemma prefixMatch_step_bwd {k : ℕ} {State : Type*} {u v : List Bool}
       obtain ⟨r1, h1h, h1m, h1s⟩ := prefixMatch_finish (ntm := ntm) h0m h0nr
       exact ⟨r0.smash r1 h1h.symm, by simpa using h0h, by simpa using h1m, by simpa using h1s⟩
     by_cases hmid : 1 ≤ c.inputPos.val ∧ c.inputPos.val ≤ u.length
-    · have hs1 : c'.inputSymbol = some true :=
-        (inputSymbol_delimit_append_at c' hctrl.2).2.1 (c.inputPos.val - 1) (by omega) (by
-          simp only [prefixPos, show c.inputPos.val ≠ 0 by omega, ↓reduceIte]
-          omega)
+    · have hcp := (by simpa only [hready] using hm.ctrl : _ ∧ _).2
+      have hs1 := (inputSymbol_delimit_append_at c' hcp).2.1 (c.inputPos.val - 1) (by omega)
+        (by grind [prefixPos])
       let d1 := (prefixStayAction 1 (.readData q)).apply c'
       have hst1 : ntm.simOnDelimitedPrefix.Step c' d1 := by
-        simp only [MultiTapeNTM.Step, hready, MultiTapeNTM.simOnDelimitedPrefix, hs1]
-        exact ⟨_, rfl, rfl⟩
+        simpa only [MultiTapeNTM.Step, hready, MultiTapeNTM.simOnDelimitedPrefix, hs1] using
+          ⟨_, rfl, rfl⟩
       have hm1 := (prefixMatch_step_aux hm (Or.inl ⟨q, hready, hmid.1, hmid.2⟩) hst1).1
       have hst2 := (prefixMatch_step_read_iff hm1 rfl _).mpr ⟨a, ha, rfl⟩
       refine ⟨((RelSeries.singleton _ c').snoc d1 hst1).snoc ((prefixAdaptRead a).apply d1)
           ((RelSeries.last_snoc _ _ _).symm ▸ hst2),
         rfl, by simpa using prefixMatch_apply_read hm1 rfl a, fun _ => ?_⟩
-      simp only [RelSeries.last_snoc]
       rcases a with ⟨dir, wt, out, st⟩
       cases st <;> cases dir <;> simp [Action.apply, prefixAdaptRead]
     · obtain ⟨isRight, hpos⟩ := exists_atEnd_of_not_mid c hmid
@@ -887,75 +754,24 @@ private lemma prefixMatch_step_bwd {k : ℕ} {State : Type*} {u v : List Bool}
 
 private lemma prefixMatch_init {k : ℕ} {State : Type*} (ntm : MultiTapeNTM k Bool State)
     (u v : List Bool) :
-    PrefixMatch (ntm.initCfg u) (ntm.simOnDelimitedPrefix.initCfg (delimit u ++ v)) := by
-  refine ⟨rfl, rfl, rfl, ?_⟩
-  simp [MultiTapeNTM.initCfg, MultiTapeNTM.simOnDelimitedPrefix, Cfg.init, prefixPos]
+    PrefixMatch (ntm.initCfg u) (ntm.simOnDelimitedPrefix.initCfg (delimit u ++ v)) :=
+  ⟨rfl, rfl, rfl, by
+    simp [MultiTapeNTM.initCfg, MultiTapeNTM.simOnDelimitedPrefix, Cfg.init, prefixPos]⟩
 
 private lemma exists_compPath_prefix_fwd {k : ℕ} {State : Type*} {u v : List Bool}
     {ntm : MultiTapeNTM k Bool State}
     (p' : ntm.simOnDelimitedPrefix.ComputationPath (delimit u ++ v)) :
     ∃ p : ntm.ComputationPath u,
-      p'.time + prefixCredit p'.last.state ≤ 4 * p.time + 1 ∧
-      PrefixMatch p.last p'.last ∧
-      MultiTapeNTM.RunPath.space p'.toRunPath ≤ MultiTapeNTM.RunPath.space p.toRunPath := by
-  suffices h : ∀ (r' : ntm.simOnDelimitedPrefix.RunPath (delimit u ++ v))
-      (c₀ : Cfg k Bool State u), PrefixMatch c₀ r'.head →
-      ∃ r : ntm.RunPath u, r.head = c₀ ∧
-        r'.length + prefixCredit r'.last.state ≤ 4 * r.length + prefixCredit r'.head.state ∧
-        PrefixMatch r.last r'.last ∧
-        ∀ d' ∈ r', ∃ d ∈ r, d'.workTapePos = d.workTapePos by
-    obtain ⟨r, hhead, hlen, hlast, hpos⟩ :=
-      h p'.toRunPath _ (p'.head_eq.symm ▸ prefixMatch_init ntm u v)
-    have hcr0 : prefixCredit p'.toRunPath.head.state = 1 := by
-      rw [p'.head_eq]
-      rfl
-    refine ⟨⟨r, hhead⟩, hcr0 ▸ hlen, hlast,
-      MultiTapeNTM.RunPath.space_le_sum_card p'.toRunPath
-        (S := MultiTapeNTM.RunPath.visitedByTapeHead r) fun d' hd' i =>
-        let ⟨d, hd, hwp⟩ := hpos d' hd'
-        (MultiTapeNTM.RunPath.mem_visitedByTapeHead r).mpr ⟨d, hd, congrFun hwp.symm i⟩⟩
-  intro r'
-  induction r' using RelSeries.inductionOn' with
-  | singleton d₀ =>
-    exact fun c₀ h₀ => ⟨RelSeries.singleton _ c₀, rfl, by simp, h₀,
-      fun _ ⟨_, hx⟩ => ⟨c₀, ⟨0, rfl⟩, hx ▸ h₀.workTapePos⟩⟩
-  | snoc r' d' hstep ih =>
-    intro c₀ h₀
-    obtain ⟨r, hhead, hlen, hlast, hpos⟩ := ih c₀ h₀
-    rcases prefixMatch_step_fwd hlast hstep with ⟨hm', hcr⟩ | ⟨c₁, hcstep, hm', hcr⟩
-    · refine ⟨r, hhead, ?_, by simpa using hm', fun x hx => ?_⟩
-      · simp only [RelSeries.snoc_length, RelSeries.head_snoc, RelSeries.last_snoc]
-        omega
-      · rcases RelSeries.mem_snoc.mp hx with hx | rfl
-        exacts [hpos x hx, ⟨r.last, RelSeries.last_mem r, hm'.workTapePos⟩]
-    · refine ⟨r.snoc c₁ hcstep, by simpa using hhead, ?_, by simpa using hm', fun x hx => ?_⟩
-      · simp only [RelSeries.snoc_length, RelSeries.head_snoc, RelSeries.last_snoc]
-        omega
-      · rcases RelSeries.mem_snoc.mp hx with hx | rfl
-        · obtain ⟨d, hd, hwp⟩ := hpos x hx
-          exact ⟨d, RelSeries.mem_snoc.mpr (Or.inl hd), hwp⟩
-        · exact ⟨c₁, RelSeries.mem_snoc.mpr (Or.inr rfl), hm'.workTapePos⟩
-
-private lemma exists_compPath_prefix_bwd {k : ℕ} {State : Type*} {u v : List Bool}
-    {ntm : MultiTapeNTM k Bool State} (p : ntm.ComputationPath u) :
-    ∃ p' : ntm.simOnDelimitedPrefix.ComputationPath (delimit u ++ v),
-      PrefixMatch p.last p'.last ∧ p'.last.state = p.last.state.map .ready := by
-  suffices h : ∀ (r : ntm.RunPath u) (c₀' : Cfg k Bool (PrefixSimState State) (delimit u ++ v)),
-      PrefixMatch r.head c₀' → c₀'.state = r.head.state.map .ready →
-      ∃ r' : ntm.simOnDelimitedPrefix.RunPath (delimit u ++ v),
-        r'.head = c₀' ∧ PrefixMatch r.last r'.last ∧ r'.last.state = r.last.state.map .ready by
-    obtain ⟨r', hhead, hlast, hst⟩ := h p.toRunPath _
-      (p.head_eq.symm ▸ prefixMatch_init ntm u v) (by rw [p.head_eq]; rfl)
-    exact ⟨⟨r', hhead⟩, hlast, hst⟩
-  intro r
-  induction r using RelSeries.inductionOn' with
-  | singleton c => exact fun c₀' h₀ hst => ⟨RelSeries.singleton _ c₀', rfl, h₀, hst⟩
-  | snoc r c₁ hstep ih =>
-    intro c₀' h₀ hst
-    obtain ⟨r', hhead, hlast, hst'⟩ := ih c₀' h₀ hst
-    obtain ⟨seg, hsegh, hsegm, hsegs⟩ := prefixMatch_step_bwd hlast hst' hstep
-    exact ⟨r'.smash seg hsegh.symm, by simpa using hhead,
-      by simpa using hsegm, by simpa using hsegs⟩
+      (p'.time + prefixCredit p'.last.state ≤ 4 * p.time + 1 ∧ PrefixMatch p.last p'.last) ∧
+      MultiTapeNTM.RunPath.space p'.toRunPath ≤ MultiTapeNTM.RunPath.space p.toRunPath :=
+  exists_compPath_fwd
+    (fun n m c' c => n + prefixCredit c'.state ≤ 4 * m + 1 ∧ PrefixMatch c c')
+    (fun _ _ _ _ h => h.2.workTapePos)
+    ⟨by simp [MultiTapeNTM.initCfg, MultiTapeNTM.simOnDelimitedPrefix, Cfg.init, prefixCredit],
+      prefixMatch_init ntm u v⟩
+    (fun _ _ _ _ _ ⟨hle, hm⟩ hs =>
+      (prefixMatch_step_fwd hm hs).imp (fun ⟨hm', hcr⟩ => ⟨by omega, hm'⟩)
+        fun ⟨c₁, hc, hm', hcr⟩ => ⟨c₁, hc, by omega, hm'⟩) p'
 
 /-- `tm.simOnDelimitedPrefix` computes the same output on `delimit u ++ v` in time `4 * T + 2`
 and exact space `S`, completely independent of the unread suffix `v`. -/
@@ -963,33 +779,24 @@ theorem MultiTapeTM.simOnDelimitedPrefix_computesInTimeAndSpace {k : ℕ} {State
     (tm : MultiTapeTM k Bool State) {u v out : List Bool} {T S : ℕ}
     (h : tm.ComputesInTimeAndSpace u out T S) :
     tm.simOnDelimitedPrefix.ComputesInTimeAndSpace (delimit u ++ v) out (4 * T + 2) S := by
-  obtain ⟨⟨t, hhalt, hout⟩, htime, hspace⟩ := h
   have htime' : tm.simOnDelimitedPrefix.RunsInTime (delimit u ++ v) (4 * T + 2) := by
     intro (p' : tm.toMultiTapeNTM.simOnDelimitedPrefix.ComputationPath (delimit u ++ v)) hp'
     change 4 * T + 2 ≤ p'.time at hp'
-    obtain ⟨p, hlen, hlast, -⟩ := exists_compPath_prefix_fwd p'
-    exact (prefixMatch_halted_iff hlast).mpr (htime p (by omega))
-  have hspace' : tm.simOnDelimitedPrefix.RunsInSpace (delimit u ++ v) S := by
-    intro p'
-    obtain ⟨p, -, -, hsp⟩ := exists_compPath_prefix_fwd p'
-    exact hsp.trans (hspace p)
-  refine ⟨⟨4 * T + 2, runsInTime_iff_halted.mp htime', ?_⟩, htime', hspace'⟩
+    obtain ⟨p, ⟨hlen, hlast⟩, -⟩ := exists_compPath_prefix_fwd p'
+    exact (prefixMatch_halted_iff hlast).mpr (h.2.1 p (by omega))
   let p' : tm.toMultiTapeNTM.simOnDelimitedPrefix.ComputationPath (delimit u ++ v) :=
     MultiTapeNTM.ComputationPath.ofDeterministic tm.simOnDelimitedPrefix
       (delimit u ++ v) (4 * T + 2)
-  obtain ⟨p, hlen, hlast, -⟩ := exists_compPath_prefix_fwd p'
-  have hTp : T ≤ p.time := by
-    have hpt : p'.time = 4 * T + 2 := rfl
-    rw [hpt] at hlen
-    omega
-  have hp_out : p.last.output = out := by
-    rw [MultiTapeTM.computationPath_last_eq_runFrom p]
-    exact (MultiTapeTM.ComputesInTimeAndSpace.runFrom_of_le
-      ⟨⟨t, hhalt, hout⟩, htime, hspace⟩ hTp).2
-  have hp'_last : p'.last = tm.simOnDelimitedPrefix.runFrom
-      (tm.simOnDelimitedPrefix.initCfg (delimit u ++ v)) (4 * T + 2) :=
-    MultiTapeTM.computationPath_last_eq_runFrom (tm := tm.simOnDelimitedPrefix) p'
-  exact (hp'_last ▸ hlast.output).trans hp_out
+  obtain ⟨p, ⟨hlen, hlast⟩, -⟩ := exists_compPath_prefix_fwd p'
+  refine ⟨⟨4 * T + 2, runsInTime_iff_halted.mp htime', ?_⟩, htime', fun q' =>
+    let ⟨q, _, hsp⟩ := exists_compPath_prefix_fwd q'
+    hsp.trans (h.2.2 q)⟩
+  have hp' : p'.last =
+      tm.simOnDelimitedPrefix.runFrom (tm.simOnDelimitedPrefix.initCfg (delimit u ++ v))
+        (4 * T + 2) := rfl
+  change 4 * T + 2 + _ ≤ _ at hlen
+  rw [← hp', hlast.output, MultiTapeTM.computationPath_last_eq_runFrom p]
+  exact (h.runFrom_of_le (by omega)).2
 
 /-- `ntm.simOnDelimitedPrefix` decides `{p | p.1 ∈ A}` on `encProd enc encB` within time
 `4 * t p.1 + 2`, completely independent of the second component `p.2`. -/
@@ -1002,15 +809,20 @@ theorem MultiTapeNTM.simOnDelimitedPrefix_decidesInTime {k : ℕ} {State : Type*
   refine ⟨fun (p' : ntm.simOnDelimitedPrefix.ComputationPath (delimit (enc p.1) ++ encB p.2))
       hp' => ?_, ?_⟩
   · change 4 * t p.1 + 2 ≤ p'.time at hp'
-    obtain ⟨q, hlen, hlast, -⟩ := exists_compPath_prefix_fwd p'
+    obtain ⟨q, ⟨hlen, hlast⟩, -⟩ := exists_compPath_prefix_fwd p'
     exact (prefixMatch_halted_iff hlast).mpr ((h p.1).1 q (by omega))
   · rw [Set.mem_preimage, (h p.1).2]
     constructor
     · rintro ⟨q, hqhalt, hqout⟩
-      obtain ⟨p', hlast, -⟩ := exists_compPath_prefix_bwd (v := encB p.2) q
+      obtain ⟨p', hlast, -⟩ := exists_compPath_bwd (w₂ := delimit (enc p.1) ++ encB p.2)
+        (fun c c' => PrefixMatch c c' ∧ c'.state = c.state.map .ready)
+        ⟨prefixMatch_init ntm _ _, rfl⟩
+        (fun _ _ _ ⟨hm, hr⟩ hs =>
+          let ⟨seg, h1, h2, h3⟩ := prefixMatch_step_bwd hm hr hs
+          ⟨seg, h1, h2, h3⟩) q
       exact ⟨p', (prefixMatch_halted_iff hlast).mpr hqhalt, hlast.output.trans hqout⟩
     · rintro ⟨p', hp'halt, hp'out⟩
-      obtain ⟨q, -, hlast, -⟩ := exists_compPath_prefix_fwd p'
+      obtain ⟨q, ⟨-, hlast⟩, -⟩ := exists_compPath_prefix_fwd p'
       exact ⟨q, (prefixMatch_halted_iff hlast).mp hp'halt, hlast.output.symm.trans hp'out⟩
 
 /-! ### 3. Zero-space first-bit reader after a delimited prefix -/
@@ -1068,77 +880,58 @@ private lemma fbCfg_step_right {w : List Bool} {q q' : FirstBitAfterFrameState} 
     firstBitAfterFrameTM.step (fbCfg w (some q) ⟨j + 1, by omega⟩ []) =
       fbCfg w (some q') ⟨j + 2, hj⟩ [] := by
   have hread : (fbCfg w (some q) ⟨j + 1, by omega⟩ []).inputSymbol = sym := by
-    rw [Cfg.inputSymbol_eq_inputAt, inputAt]
-    simpa [fbCfg] using hsym
-  rw [MultiTapeTM.step_of_state rfl, hread]
-  have htr' : firstBitAfterFrameTM.tr q sym (fbCfg w (some q) ⟨j + 1, by omega⟩ []).workTapeSymbols
-      = { inputTape := 1, workTapes := Fin.elim0, output := none, state := some q' } :=
-    (congrArg (firstBitAfterFrameTM.tr q sym) (funext fun i : Fin 0 => i.elim0)).trans htr
-  rw [htr']
-  refine Cfg.ext_zero_tapes rfl (Fin.ext ?_) rfl
-  simp only [Action.apply, fbCfg, val_moveInputPos_eq_moveInputPosNat, moveInputPosNat,
-    SignType.coe_one]
-  omega
+    simpa [Cfg.inputSymbol_eq_inputAt, fbCfg] using hsym
+  have hws : (fbCfg w (some q) ⟨j + 1, by omega⟩ []).workTapeSymbols = Fin.elim0 :=
+    funext fun i => i.elim0
+  rw [MultiTapeTM.step_of_state rfl, hread, hws, htr]
+  tm_step [fbCfg]
 
-private lemma runFrom_firstBit_skip (x w r : List Bool) (i : ℕ)
-    (hw : w.drop i = delimit x ++ r) (hi : i + 2 * x.length + 2 < w.length + 2) :
-    firstBitAfterFrameTM.runFrom (fbCfg w (some .skipMarker) ⟨i + 1, by omega⟩ [])
-      (2 * x.length + 1) =
-      fbCfg w (some .readFirst) ⟨i + 2 * x.length + 2, hi⟩ [] := by
-  induction x generalizing i with
-  | nil =>
-    have h0 : w[i]? = some false := by
-      simpa [List.head?_drop, delimit_nil] using congrArg List.head? hw
-    simpa [runFrom_one] using fbCfg_step_right h0 (by simp [firstBitAfterFrameTM])
-  | cons b x ih =>
-    simp only [List.length_cons] at hi ⊢
-    rw [delimit_cons] at hw
-    have hwi : w[i]? = some true := by simpa [List.head?_drop] using congrArg List.head? hw
-    have hwi1 : w[i + 1]? = some b := by
-      simpa [List.head?_drop, List.drop_drop] using congrArg (fun l => (l.drop 1).head?) hw
-    have hdrop2 : w.drop (i + 2) = delimit x ++ r := by
-      simpa [List.drop_drop] using congrArg (List.drop 2) hw
-    have hs1 := fbCfg_step_right (q := .skipMarker) (q' := .skipBit) (hj := by omega) hwi
-      (by simp [firstBitAfterFrameTM])
-    have hs2 := fbCfg_step_right (q := .skipBit) (q' := .skipMarker) (hj := by omega) hwi1
-      (by simp [firstBitAfterFrameTM])
-    rw [show 2 * (x.length + 1) + 1 = 1 + (1 + (2 * x.length + 1)) by omega,
-      runFrom_add, runFrom_one, hs1, runFrom_add, runFrom_one, hs2, ih (i + 2) hdrop2 (by omega)]
-    exact Cfg.ext_zero_tapes rfl (Fin.ext (by simp only [fbCfg]; omega)) rfl
+private lemma runFrom_firstBit_skip (x adv : List Bool) (k : ℕ) (hk : k ≤ x.length) :
+    firstBitAfterFrameTM.runFrom
+      (fbCfg (delimit x ++ adv) (some .skipMarker) ⟨1, by grind [length_delimit_append]⟩ [])
+      (2 * k) =
+      fbCfg (delimit x ++ adv) (some .skipMarker)
+        ⟨2 * k + 1, by grind [length_delimit_append]⟩ [] := by
+  induction k with
+  | zero => rfl
+  | succ k ih =>
+    have h := getElem?_delimit_append x adv (by omega : k < x.length)
+    conv_lhs => rw [show 2 * (k + 1) = 2 * k + 1 + 1 by omega]
+    rw [runFrom_succ, runFrom_succ, ih (by omega),
+      fbCfg_step_right (q := .skipMarker) (q' := .skipBit) (hj := by grind [length_delimit_append])
+        h.1 (by simp [firstBitAfterFrameTM]),
+      fbCfg_step_right (q := .skipBit) (q' := .skipMarker) (hj := by grind [length_delimit_append])
+        h.2 (by simp [firstBitAfterFrameTM])]
+    tm_step [fbCfg]
 
 /-- `firstBitAfterFrameTM` computes `[adv.headD false]` on `delimit x ++ adv` in
 `2 * (x.length + 1)` steps and `0` work-tape space. -/
 theorem firstBitAfterFrameTM_computesInTimeAndSpace (x adv : List Bool) :
     firstBitAfterFrameTM.ComputesInTimeAndSpace (delimit x ++ adv) [adv.headD false]
       (2 * (x.length + 1)) 0 := by
-  let w := delimit x ++ adv
-  have hlen : w.length = 2 * x.length + 1 + adv.length := by
-    rw [List.length_append, length_delimit]
-  have hinit : firstBitAfterFrameTM.initCfg w =
-      fbCfg w (some .skipMarker) ⟨0 + 1, by omega⟩ [] :=
-    Cfg.ext_zero_tapes rfl rfl rfl
-  have hskip := runFrom_firstBit_skip x w adv 0 rfl (by omega)
+  have hlen := length_delimit_append x adv
   have hread : firstBitAfterFrameTM.step
-      (fbCfg w (some .readFirst) ⟨0 + 2 * x.length + 2, by omega⟩ []) =
-      fbCfg w none ⟨0 + 2 * x.length + 2, by omega⟩ [adv.headD false] := by
-    have hsym : (fbCfg w (some .readFirst) ⟨0 + 2 * x.length + 2, by omega⟩ []).inputSymbol =
-        adv[0]? := by
-      rw [Cfg.inputSymbol_eq_inputAt, inputAt]
-      simp only [fbCfg, show 0 + 2 * x.length + 2 ≠ 0 by omega, ↓reduceIte,
-        show 0 + 2 * x.length + 2 - 1 = (delimit x).length by rw [length_delimit]; omega,
-        w, List.getElem?_append_right le_rfl, Nat.sub_self]
-    rw [MultiTapeTM.step_of_state rfl, hsym]
-    cases adv <;>
-      refine Cfg.ext_zero_tapes (by simp [Action.apply, firstBitAfterFrameTM, fbCfg])
-        (Fin.ext (by simp [Action.apply, firstBitAfterFrameTM, fbCfg]))
-        (by simp [Action.apply, firstBitAfterFrameTM, fbCfg])
-  have htot : firstBitAfterFrameTM.runFrom (firstBitAfterFrameTM.initCfg w) (2 * (x.length + 1)) =
-      fbCfg w none ⟨0 + 2 * x.length + 2, by omega⟩ [adv.headD false] := by
-    rw [hinit, show 2 * (x.length + 1) = (2 * x.length + 1) + 1 by omega,
-      runFrom_add, hskip, runFrom_one, hread]
-  dsimp only [w] at htot
+      (fbCfg (delimit x ++ adv) (some .readFirst) ⟨2 * x.length + 2, by omega⟩ []) =
+      fbCfg (delimit x ++ adv) none ⟨2 * x.length + 2, by omega⟩ [adv.headD false] := by
+    rw [MultiTapeTM.step_of_state rfl,
+      show (fbCfg (delimit x ++ adv) (some .readFirst)
+          ⟨2 * x.length + 2, by omega⟩ []).inputSymbol =
+        adv[0]? by simpa [Cfg.inputSymbol_eq_inputAt, fbCfg] using
+          getElem?_delimit_append_boundary x adv 0,
+      show (fbCfg (delimit x ++ adv) (some .readFirst)
+        ⟨2 * x.length + 2, by omega⟩ []).workTapeSymbols = Fin.elim0 from funext fun i => i.elim0]
+    cases adv <;> tm_step [firstBitAfterFrameTM, fbCfg]
+  have htot : firstBitAfterFrameTM.runFrom (firstBitAfterFrameTM.initCfg (delimit x ++ adv))
+      (2 * (x.length + 1)) =
+      fbCfg (delimit x ++ adv) none ⟨2 * x.length + 2, by omega⟩ [adv.headD false] := by
+    rw [show firstBitAfterFrameTM.initCfg (delimit x ++ adv) =
+        fbCfg _ (some .skipMarker) ⟨1, by omega⟩ [] from Cfg.ext_zero_tapes rfl rfl rfl,
+      show 2 * (x.length + 1) = 2 * x.length + 1 + 1 by omega, runFrom_succ, runFrom_succ,
+      runFrom_firstBit_skip x adv x.length le_rfl,
+      fbCfg_step_right (q := .skipMarker) (q' := .readFirst) (hj := by omega)
+        (getElem?_delimit_append_length x adv) (by simp [firstBitAfterFrameTM]), hread]
   exact ⟨⟨2 * (x.length + 1), by simp only [Cfg.Halted, htot, fbCfg], by simp only [htot, fbCfg]⟩,
     runsInTime_iff_halted.mpr (by simp only [Cfg.Halted, htot, fbCfg]),
-    fun p => by simp [MultiTapeNTM.ComputationPath.space, MultiTapeNTM.RunPath.space]⟩
+    fun _ => by simp [MultiTapeNTM.ComputationPath.space, MultiTapeNTM.RunPath.space]⟩
 
 end Turing

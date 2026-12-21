@@ -9,9 +9,8 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Reversible.Bennett73.Defs
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Tactic.Step
 import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Bennett (1973) reversible simulator: history-tape execution and clean uncomputation
@@ -55,81 +54,57 @@ private def patchTape (hTape : ℤ → Option Bool) (base : ℤ) (n : ℕ)
 private theorem patchTape_one (hTape : ℤ → Option Bool) (base : ℤ) (v : Option Bool) :
     Function.update hTape base v = patchTape hTape base 1 (fun _ => v) := by
   funext z
-  simp only [patchTape, Function.update_apply]
-  split_ifs <;> first | rfl | omega
+  grind [patchTape, Function.update_apply]
 
 private theorem patchTape_update_left (hTape : ℤ → Option Bool) (base : ℤ) (n : ℕ)
     (v : Option Bool) (f : ℕ → Option Bool) :
     patchTape (Function.update hTape base v) (base + 1) n f =
       patchTape hTape base (n + 1) (fun j => if j = 0 then v else f (j - 1)) := by
   funext z
-  simp only [patchTape, Function.update_apply]
-  split_ifs <;> first | rfl | exact congrArg f (by omega) | omega
+  grind [patchTape, Function.update_apply]
 
 private theorem patchTape_update_right (hTape : ℤ → Option Bool) (base : ℤ) (n : ℕ)
     (v : Option Bool) (f : ℕ → Option Bool) :
     patchTape (Function.update hTape (base + n) v) base n f =
       patchTape hTape base (n + 1) (fun j => if j = n then v else f j) := by
   funext z
-  simp only [patchTape, Function.update_apply]
-  split_ifs <;> first | rfl | omega
+  grind [patchTape, Function.update_apply]
 
 private theorem length_flatMap_encodeHist (recs : List (HistRecord k State)) :
     (recs.reverse.flatMap encodeHist).length = recs.length * histWidth k State := by
-  induction recs with
-  | nil => simp
-  | cons r tl ih =>
-    simp only [List.reverse_cons, List.flatMap_append, List.flatMap_singleton, List.length_append,
-      List.length_cons, ih, length_encodeHist]
-    ring
+  simp [List.length_flatMap, length_encodeHist, List.map_const', List.sum_replicate]
 
 @[local simp]
 private theorem b73HistTape_nil :
     b73HistTape ([] : List (HistRecord k State)) =
       Function.update (fun _ : ℤ => (none : Option Bool)) 0 (some true) := by
   funext z
-  unfold b73HistTape
-  by_cases hz : z = 0
-  · subst hz
-    simp
-  · simp [Function.update, hz]
+  grind [b73HistTape, Function.update]
 
 private theorem b73HistTape_at_offset (recs : List (HistRecord k State)) (m j : ℕ) :
     b73HistTape recs (1 + (m : ℤ) + j) = (recs.reverse.flatMap encodeHist)[m + j]? := by
-  unfold b73HistTape
-  rw [ite_eq_right (by omega : (1 : ℤ) + m + j ≠ 0),
-    ite_eq_left (by omega : (0 : ℤ) < 1 + m + j)]
-  congr 1
-  omega
+  grind [b73HistTape]
 
 private theorem b73HistTape_blank_after (recs : List (HistRecord k State)) (j : ℕ) :
     b73HistTape recs (1 + ((recs.length * histWidth k State : ℕ) : ℤ) + j) = none := by
   rw [b73HistTape_at_offset]
-  exact List.getElem?_eq_none (by rw [length_flatMap_encodeHist]; omega)
+  exact List.getElem?_eq_none (length_flatMap_encodeHist recs ▸ Nat.le_add_right _ _)
 
 private theorem b73HistTape_cons_outside (recs : List (HistRecord k State)) (r : HistRecord k State)
     {z : ℤ} (hnot : ¬ (1 + ((recs.length * histWidth k State : ℕ) : ℤ) ≤ z ∧
       z < 1 + ((recs.length * histWidth k State : ℕ) : ℤ) + (histWidth k State : ℕ))) :
     b73HistTape (r :: recs) z = b73HistTape recs z := by
-  unfold b73HistTape
-  simp only [List.reverse_cons, List.flatMap_append, List.flatMap_singleton]
-  split_ifs with hz0 hpos
-  · rfl
-  · by_cases hlt : (z - 1).toNat < recs.length * histWidth k State
-    · exact List.getElem?_append_left (by rw [length_flatMap_encodeHist]; exact hlt)
-    · rw [List.getElem?_eq_none (by
-            rw [List.length_append, length_flatMap_encodeHist, length_encodeHist]; omega),
-        List.getElem?_eq_none (by rw [length_flatMap_encodeHist]; omega)]
-  · rfl
+  have := length_flatMap_encodeHist recs
+  have := length_encodeHist r
+  grind [b73HistTape, List.reverse_cons, List.flatMap_singleton, List.getElem?_eq_none_iff]
 
 private theorem b73HistTape_cons_mem (recs : List (HistRecord k State)) (r : HistRecord k State)
     (j : ℕ) :
     b73HistTape (r :: recs) (1 + ((recs.length * histWidth k State : ℕ) : ℤ) + j) =
       (encodeHist r)[j]? := by
-  rw [b73HistTape_at_offset]
-  simp only [List.reverse_cons, List.flatMap_append, List.flatMap_singleton]
-  rw [List.getElem?_append_right (by rw [length_flatMap_encodeHist]; omega),
-    length_flatMap_encodeHist, Nat.add_sub_cancel_left]
+  have hlen := length_flatMap_encodeHist recs
+  rw [b73HistTape_at_offset, List.reverse_cons, List.flatMap_append, List.flatMap_singleton,
+    List.getElem?_append_right (by omega), hlen, Nat.add_sub_cancel_left]
 
 private theorem patchTape_eq_of_eq {hTape gTape : ℤ → Option Bool} {base : ℤ} {n : ℕ}
     {f : ℕ → Option Bool}
@@ -137,11 +112,7 @@ private theorem patchTape_eq_of_eq {hTape gTape : ℤ → Option Bool} {base : �
     (hout : ∀ z : ℤ, ¬ (base ≤ z ∧ z < base + n) → hTape z = gTape z) :
     patchTape hTape base n f = gTape := by
   funext z
-  unfold patchTape
-  split_ifs with h
-  · simpa only [show base + ((z - base).toNat : ℤ) = z by omega] using
-      hin (z - base).toNat (by omega)
-  · exact hout z h
+  grind [patchTape]
 
 private theorem b73HistTape_push_eq (recs : List (HistRecord k State)) (r : HistRecord k State) :
     patchTape (b73HistTape recs) (1 + (recs.length * histWidth k State : ℕ)) (histWidth k State)
@@ -204,19 +175,12 @@ private theorem apply_liftWorkAction_b73Cfg {input : List Bool}
           (fun i => c.workTapePos i + (dW i : ℤ)) c.output)
         (match hWrite with | none => hTape | some sym => Function.update hTape hPos sym)
         (hPos + (dHist : ℤ)) out := by
-  apply Cfg.ext
-  · rfl
-  · simp [Action.apply_inputPos, b73Cfg]
-  · funext i z
-    rw [Action.apply_workTapes_eq_ite]
-    induction i using Fin.lastCases with
-    | last => cases hWrite <;> simp [b73Cfg, Function.update]
-    | cast j => simp [b73Cfg]
-  · funext i
-    induction i using Fin.lastCases with
-    | last => simp [Action.apply_workTapePos, b73Cfg]
-    | cast j => simp [Action.apply_workTapePos, b73Cfg]
-  · simp [Action.apply_output, b73Cfg]
+  refine Cfg.ext rfl (by simp [b73Cfg]) (funext fun i => funext fun z => ?_)
+    (funext fun i => by induction i using Fin.lastCases <;> simp [b73Cfg]) (by simp [b73Cfg])
+  rw [Action.apply_workTapes_eq_ite]
+  induction i using Fin.lastCases with
+  | last => cases hWrite <;> simp [b73Cfg, Function.update]
+  | cast _ => simp [b73Cfg]
 
 @[local simp]
 private theorem apply_histOnlyAction_b73Cfg {input : List Bool}
@@ -273,18 +237,6 @@ private theorem B73Run.rfl {M : MultiTapeTM k Bool State} {emptyAns : Bool} {inp
     B73Run M emptyAns c c 0 P lo hi :=
   ⟨by simp [runFrom], fun _ hs => by simp at hs⟩
 
-private theorem B73Run.of_step {M : MultiTapeTM k Bool State} {emptyAns : Bool} {input : List Bool}
-    {start finish : Cfg (k + 1) Bool (B73State k State) input}
-    {P : Fin k → ℤ → Prop} {lo hi : ℤ}
-    (hstep : (b73TM M emptyAns).step start = finish)
-    (hnc : (b73TM M emptyAns).NoInputClamp start)
-    (hP : ∀ i : Fin k, P i (start.workTapePos i.castSucc))
-    (hlo : lo ≤ start.workTapePos (Fin.last k)) (hhi : start.workTapePos (Fin.last k) ≤ hi) :
-    B73Run M emptyAns start finish 1 P lo hi :=
-  ⟨by rw [runFrom, Function.iterate_one, hstep], fun s hs => by
-    obtain rfl : s = 0 := by omega
-    exact ⟨hnc, hP, hlo, hhi⟩⟩
-
 private theorem B73Run.of_b73Cfg_step {M : MultiTapeTM k Bool State} {emptyAns : Bool}
     {input : List Bool} {q : B73State k State} {c : Cfg k Bool (BdState State) input}
     {hTape : ℤ → Option Bool} {hPos lo hi : ℤ} {finish : Cfg (k + 1) Bool (B73State k State) input}
@@ -293,8 +245,10 @@ private theorem B73Run.of_b73Cfg_step {M : MultiTapeTM k Bool State} {emptyAns :
     (hnc : (b73TM M emptyAns).NoInputClamp (b73Cfg (some q) c hTape hPos []))
     (hP : ∀ i : Fin k, P i (c.workTapePos i)) (hlo : lo ≤ hPos) (hhi : hPos ≤ hi) :
     B73Run M emptyAns (b73Cfg (some q) c hTape hPos []) finish 1 P lo hi :=
-  B73Run.of_step hstep hnc (fun i => by simpa [b73Cfg] using hP i)
-    (by simpa [b73Cfg] using hlo) (by simpa [b73Cfg] using hhi)
+  ⟨by rw [runFrom, Function.iterate_one, hstep],
+    fun _ hs => (Nat.lt_one_iff.mp hs) ▸
+      ⟨hnc, fun i => by simpa [runFrom, b73Cfg] using hP i,
+        by simpa [runFrom, b73Cfg] using hlo, by simpa [runFrom, b73Cfg] using hhi⟩⟩
 
 private theorem B73Run.of_b73Cfg_zeroMove {M : MultiTapeTM k Bool State} {emptyAns : Bool}
     {input : List Bool} {q : B73State k State} {c : Cfg k Bool (BdState State) input}
@@ -338,16 +292,6 @@ private theorem B73Run.cast_n {M : MultiTapeTM k Bool State} {emptyAns : Bool} {
     B73Run M emptyAns a b n₂ P lo hi :=
   h ▸ hr
 
-private theorem b73_step_swapCell (M : MultiTapeTM k Bool State) (emptyAns : Bool)
-    {input : List Bool} (v : Bool) (q' : NonInitBd State) (rest : StrictBits (histWidth k State))
-    (mode : Option Bool) (c : Cfg k Bool (BdState State) input)
-    (hTape : ℤ → Option Bool) (hPos : ℤ) (out : List Bool) :
-    (b73TM M emptyAns).step (b73Cfg (some (.swapCell v q' rest mode)) c hTape hPos out) =
-      b73Cfg (some (.afterSwap v q' rest (hTape hPos))) c
-        (Function.update hTape hPos mode) hPos out := by
-  rw [step_of_state (q := .swapCell v q' rest mode) rfl, b73TM_tr]
-  simp [b73Tr]
-
 private theorem b73_swapCell_pair (M : MultiTapeTM k Bool State) (emptyAns : Bool)
     {input : List Bool} (v : Bool) (q' : NonInitBd State) (rest : StrictBits (histWidth k State))
     (mode : Option Bool) (c : Cfg k Bool (BdState State) input) (hTape : ℤ → Option Bool)
@@ -360,18 +304,16 @@ private theorem b73_swapCell_pair (M : MultiTapeTM k Bool State) (emptyAns : Boo
       (fun i z => z = c.workTapePos i) lo hi := by
   have hd0 : ∀ inp w,
       (b73Tr M emptyAns (.afterSwap v q' rest (hTape hPos)) inp w).inputTape = 0 := by
-    intro inp w
+    intro _ _
     dsimp only [b73Tr]
-    cases hTape hPos with
-    | none =>
-      rcases rest with ⟨restL, _⟩
-      cases restL <;> rfl
-    | some _ => split_ifs <;> rfl
-  exact (B73Run.of_b73Cfg_zeroMove (P := fun i z => z = c.workTapePos i)
-      (b73_step_swapCell M emptyAns v q' rest mode c hTape hPos []) rfl (fun _ => rfl)
-      hlo hhi).trans
+    repeat' split
+    all_goals rfl
+  refine (B73Run.of_b73Cfg_zeroMove (P := fun i z => z = c.workTapePos i) ?_ rfl
+      (fun _ => rfl) hlo hhi).trans
     (B73Run.of_b73Cfg_zeroMove (P := fun i z => z = c.workTapePos i)
       hstep2 (hd0 _ _) (fun _ => rfl) hlo hhi)
+  rw [step_of_state (q := .swapCell v q' rest mode) rfl, b73TM_tr]
+  simp [b73Tr]
 
 /-! ### Bit push/pop loops, forward step, and reverse step -/
 
@@ -391,131 +333,99 @@ private theorem b73_push_bits (M : MultiTapeTM k Bool State) (emptyAns : Bool) {
   induction restL with
   | nil =>
     intro hrest hTape base b hblank
-    have h0 : hTape base = none := by simpa using hblank 0 le_rfl
-    have hstep2 : (b73TM M emptyAns).step
-        (b73Cfg (some (.afterSwap v q' ⟨[], hrest⟩ (hTape base))) c
-          (Function.update hTape base (some b)) base []) =
-        b73Cfg (some (.fwd q'.val v)) c
-          (patchTape hTape base 1 (fun j => [b][j]?)) (base + (1 : ℕ)) [] := by
-      rw [h0, step_of_state (q := .afterSwap v q' ⟨[], hrest⟩ none) rfl, b73TM_tr]
-      simp only [b73Tr, apply_histOnlyAction_b73Cfg, SignType.coe_one, Nat.cast_one, patchTape_one]
-      congr 1
-      funext z
-      unfold patchTape
-      split_ifs with h
-      · simp [show (z - base).toNat = 0 by omega]
-      · rfl
-    exact b73_swapCell_pair M emptyAns v q' ⟨[], hrest⟩ (some b) c hTape base base (base + (1 : ℕ))
-      le_rfl (by omega) hstep2
+    refine b73_swapCell_pair M emptyAns v q' ⟨[], hrest⟩ (some b) c hTape base base (base + (1 : ℕ))
+      le_rfl (by omega) ?_
+    rw [show hTape base = none by simpa using hblank 0 le_rfl,
+      step_of_state (q := .afterSwap v q' ⟨[], hrest⟩ none) rfl, b73TM_tr]
+    simp only [b73Tr, apply_histOnlyAction_b73Cfg, SignType.coe_one, patchTape_one]
+    congr 1
+    funext z
+    grind [patchTape]
   | cons b' tl ih =>
     intro hrest hTape base b hblank
-    have htl_lt : tl.length < histWidth k State := Nat.lt_of_succ_lt hrest
-    have h0 : hTape base = none := by simpa using hblank 0 (Nat.zero_le _)
     let hTape1 := Function.update hTape base (some b)
-    have hstep2 : (b73TM M emptyAns).step
-        (b73Cfg (some (.afterSwap v q' ⟨b' :: tl, hrest⟩ (hTape base))) c hTape1 base []) =
-        b73Cfg (some (.swapCell v q' ⟨tl, htl_lt⟩ (some b'))) c hTape1 (base + 1) [] := by
-      rw [h0, step_of_state (q := .afterSwap v q' ⟨b' :: tl, hrest⟩ none) rfl, b73TM_tr]
-      simp [b73Tr]
     have hblank' : ∀ j : ℕ, j ≤ tl.length → hTape1 (base + 1 + j) = none := fun j hj => by
-      dsimp only [hTape1]
-      rw [Function.update_of_ne (by omega),
-        show base + 1 + (j : ℤ) = base + ((j + 1 : ℕ) : ℤ) by omega]
-      exact hblank (j + 1) (Nat.succ_le_succ hj)
-    have hpos : base + 1 + ((tl.length + 1 : ℕ) : ℤ) =
-        base + (((b' :: tl).length + 1 : ℕ) : ℤ) := by
-      simp only [List.length_cons]
-      omega
+      rw [show base + 1 + (j : ℤ) = base + ((j + 1 : ℕ) : ℤ) by omega]
+      simpa only [hTape1, Function.update_of_ne (by omega : base + ((j + 1 : ℕ) : ℤ) ≠ base)] using
+        hblank (j + 1) (Nat.succ_le_succ hj)
     have htape : patchTape hTape1 (base + 1) (tl.length + 1) (fun j => (b' :: tl)[j]?) =
         patchTape hTape base ((b' :: tl).length + 1) (fun j => (b :: b' :: tl)[j]?) := by
       rw [patchTape_update_left]
       congr 1
       funext j
       cases j <;> rfl
-    have hpair := b73_swapCell_pair M emptyAns v q' ⟨b' :: tl, hrest⟩ (some b) c hTape base base
-      (base + ((b' :: tl).length + 1 : ℕ)) le_rfl (by omega) hstep2
-    have hrec := (ih htl_lt hTape1 (base + 1) b' hblank').mono (fun _ _ h => h)
-      (by omega : base ≤ base + 1) (le_of_eq hpos)
+    have hpos : base + 1 + ((tl.length + 1 : ℕ) : ℤ) =
+        base + (((b' :: tl).length + 1 : ℕ) : ℤ) := by grind
+    have hrec := (ih (Nat.lt_of_succ_lt hrest) hTape1 (base + 1) b' hblank').mono
+      (fun _ _ h => h) (by omega : base ≤ base + 1) (le_of_eq hpos)
     rw [htape, hpos] at hrec
-    exact (hpair.trans hrec).cast_n (by
-      simp only [List.length_cons]
-      omega)
+    exact ((b73_swapCell_pair M emptyAns v q' ⟨b' :: tl, hrest⟩ (some b) c hTape base base
+      (base + ((b' :: tl).length + 1 : ℕ)) le_rfl (by omega) (by
+        rw [show hTape base = none by simpa using hblank 0 (Nat.zero_le _),
+          step_of_state (q := .afterSwap v q' ⟨b' :: tl, hrest⟩ none) rfl, b73TM_tr]
+        simp [b73Tr, hTape1])).trans hrec).cast_n (by grind)
 
 private theorem b73_pop_bits (M : MultiTapeTM k Bool State) (emptyAns : Bool) {input : List Bool}
     (c : Cfg k Bool (BdState State) input) (q' : NonInitBd State) (v : Bool)
     (base : ℤ) (bs : FullBits (histWidth k State)) :
-    ∀ (m : ℕ), m ≤ histWidth k State → 1 ≤ m →
+    ∀ (m : ℕ), m + 1 ≤ histWidth k State →
       ∀ (hTape : ℤ → Option Bool) (acc : StrictBits (histWidth k State)),
-      acc.val = bs.val.drop m →
-      (∀ j : ℕ, j < m → hTape (base + j) = bs.val[j]?) →
+      acc.val = bs.val.drop (m + 1) →
+      (∀ j : ℕ, j < m + 1 → hTape (base + j) = bs.val[j]?) →
       B73Run M emptyAns
-        (b73Cfg (some (.swapCell v q' acc none)) c hTape (base + (m - 1 : ℕ)) [])
-        (b73Cfg (some (.decodePop v q' bs)) c (patchTape hTape base m (fun _ => none)) base [])
-        (2 * m) (fun i z => z = c.workTapePos i) base (base + (m : ℕ)) := by
+        (b73Cfg (some (.swapCell v q' acc none)) c hTape (base + (m : ℕ)) [])
+        (b73Cfg (some (.decodePop v q' bs)) c
+          (patchTape hTape base (m + 1) (fun _ => none)) base [])
+        (2 * (m + 1)) (fun i z => z = c.workTapePos i) base (base + (m + 1 : ℕ)) := by
   intro m
   induction m with
   | zero =>
-    intro _ h1
-    omega
-  | succ m ih =>
-    intro hm _ hTape acc hacc hmem
-    have hlen : acc.val.length = histWidth k State - (m + 1) := by
+    intro hm hTape acc hacc hmem
+    have hm_lt : 0 < bs.val.length := bs.property.symm ▸ hm
+    have hlen : acc.val.length = histWidth k State - 1 := by
       rw [hacc, List.length_drop, bs.property]
-    have hm_lt : m < bs.val.length := bs.property.symm ▸ Nat.lt_of_succ_le hm
-    let b := bs.val[m]'hm_lt
-    have hcur : hTape (base + (m : ℕ)) = some b := by
-      simpa [b, List.getElem?_eq_getElem hm_lt] using hmem m (Nat.lt_succ_self _)
-    rcases m with _ | m'
-    · have hbs_eq : (⟨b :: acc.val,
-          (congrArg (· + 1) hlen).trans (Nat.sub_add_cancel hm)⟩ :
-          FullBits (histWidth k State)) = bs :=
-        Subtype.ext ((congrArg (b :: ·) hacc).trans (List.getElem_cons_drop hm_lt))
-      have hstep2 : (b73TM M emptyAns).step
-          (b73Cfg (some (.afterSwap v q' acc (hTape (base + (0 : ℕ))))) c
-            (Function.update hTape (base + (0 : ℕ)) none) (base + (0 : ℕ)) []) =
-          b73Cfg (some (.decodePop v q' bs)) c
-            (patchTape hTape base 1 (fun _ => none)) base [] := by
-        rw [hcur, step_of_state (q := .afterSwap v q' acc (some b)) rfl, b73TM_tr]
-        dsimp only [b73Tr]
-        rw [dite_eq_right (by omega : ¬ acc.val.length + 1 < histWidth k State), hbs_eq]
-        simp [patchTape_one]
-      exact b73_swapCell_pair M emptyAns v q' acc none c hTape (base + (0 : ℕ)) base
-        (base + (1 : ℕ)) (by omega) (by omega) hstep2
-    · have hltW : acc.val.length + 1 < histWidth k State := by omega
-      let hTape1 := Function.update hTape (base + ((m' + 1 : ℕ) : ℤ)) none
-      let acc' : StrictBits (histWidth k State) := ⟨b :: acc.val, hltW⟩
-      have hstep2 : (b73TM M emptyAns).step
-          (b73Cfg (some (.afterSwap v q' acc (hTape (base + (m' + 1 : ℕ))))) c hTape1
-            (base + (m' + 1 : ℕ)) []) =
-          b73Cfg (some (.swapCell v q' acc' none)) c hTape1 (base + (m' : ℕ)) [] := by
-        rw [hcur, step_of_state (q := .afterSwap v q' acc (some b)) rfl, b73TM_tr]
-        dsimp only [b73Tr]
-        rw [dite_eq_left hltW, apply_histOnlyAction_b73Cfg]
-        simp only [SignType.coe_neg_one,
-          show base + ((m' + 1 : ℕ) : ℤ) + (-1 : ℤ) = base + (m' : ℕ) by omega]
-        rfl
-      have hmem' : ∀ j < m' + 1, hTape1 (base + j) = bs.val[j]? := fun j hj => by
-        dsimp only [hTape1]
-        rw [Function.update_of_ne (by omega)]
-        exact hmem j (by omega)
-      have hpair := b73_swapCell_pair M emptyAns v q' acc none c hTape (base + (m' + 1 : ℕ)) base
-        (base + ((m' + 2 : ℕ) : ℤ)) (by omega) (by omega) hstep2
-      have hrec := (ih (by omega) (Nat.succ_pos m') hTape1 acc'
-        ((congrArg (b :: ·) hacc).trans (List.getElem_cons_drop hm_lt)) hmem').mono
-        (fun _ _ h => h) le_rfl (by omega : base + ((m' + 1 : ℕ) : ℤ) ≤ base + ((m' + 2 : ℕ) : ℤ))
-      have htape : patchTape hTape1 base (m' + 1) (fun _ => none) =
-          patchTape hTape base (m' + 2) (fun _ => none) := by
-        rw [patchTape_update_right]
-        simp
-      simp only [Nat.add_sub_cancel, htape] at hrec
-      exact (hpair.trans hrec).cast_n (by omega : 2 + 2 * (m' + 1) = 2 * (m' + 2))
+    have hbs_eq : (⟨bs.val[0]'hm_lt :: acc.val,
+        (congrArg (· + 1) hlen).trans (Nat.sub_add_cancel hm)⟩ :
+        FullBits (histWidth k State)) = bs :=
+      Subtype.ext ((congrArg (_ :: ·) hacc).trans (List.getElem_cons_drop hm_lt))
+    refine b73_swapCell_pair M emptyAns v q' acc none c hTape (base + (0 : ℕ)) base (base + (1 : ℕ))
+      (by omega) (by omega) ?_
+    rw [show hTape (base + (0 : ℕ)) = some (bs.val[0]'hm_lt) by
+        simpa [List.getElem?_eq_getElem hm_lt] using hmem 0 Nat.zero_lt_one,
+      step_of_state (q := .afterSwap v q' acc (some (bs.val[0]'hm_lt))) rfl, b73TM_tr]
+    dsimp only [b73Tr]
+    rw [dite_eq_right (by omega : ¬ acc.val.length + 1 < histWidth k State), hbs_eq]
+    simp [patchTape_one]
+  | succ m ih =>
+    intro hm hTape acc hacc hmem
+    have hm_lt : m + 1 < bs.val.length := bs.property.symm ▸ Nat.lt_of_succ_le hm
+    let b := bs.val[m + 1]'hm_lt
+    have hltW : acc.val.length + 1 < histWidth k State := by
+      rw [hacc, List.length_drop, bs.property]
+      omega
+    let hTape1 := Function.update hTape (base + ((m + 1 : ℕ) : ℤ)) none
+    have hmem' : ∀ j < m + 1, hTape1 (base + j) = bs.val[j]? := fun j hj => by
+      simpa only [hTape1,
+        Function.update_of_ne (by omega : base + (j : ℤ) ≠ base + ((m + 1 : ℕ) : ℤ))] using
+        hmem j (by omega)
+    have hrec := (ih (by omega) hTape1 ⟨b :: acc.val, hltW⟩
+      ((congrArg (b :: ·) hacc).trans (List.getElem_cons_drop hm_lt)) hmem').mono
+      (fun _ _ h => h) le_rfl (by omega : base + ((m + 1 : ℕ) : ℤ) ≤ base + ((m + 2 : ℕ) : ℤ))
+    simp only [hTape1, patchTape_update_right, ite_self] at hrec
+    refine ((b73_swapCell_pair M emptyAns v q' acc none c hTape (base + (m + 1 : ℕ)) base
+      (base + ((m + 2 : ℕ) : ℤ)) (by omega) (by omega) ?_).trans hrec).cast_n (by omega)
+    rw [show hTape (base + (m + 1 : ℕ)) = some b by
+        simpa [b, List.getElem?_eq_getElem hm_lt] using hmem (m + 1) (Nat.lt_succ_self _),
+      step_of_state (q := .afterSwap v q' acc (some b)) rfl, b73TM_tr]
+    dsimp only [b73Tr]
+    rw [dite_eq_left hltW, apply_histOnlyAction_b73Cfg]
+    simp only [SignType.coe_neg_one,
+      show base + ((m + 1 : ℕ) : ℤ) + (-1 : ℤ) = base + (m : ℕ) by omega]
 
 private theorem b73_hist_top (recs : List (HistRecord k State)) (r : HistRecord k State) :
     (1 : ℤ) + (recs.length * histWidth k State : ℕ) + (histWidth k State : ℕ) =
       1 + ((r :: recs).length * histWidth k State : ℕ) := by
-  simp only [List.length_cons]
-  push_cast
-  ring
+  simp [Nat.succ_mul, add_assoc]
 
 @[local simp]
 private theorem b73Tr_fwd_live (M : MultiTapeTM k Bool State) (emptyAns : Bool)
@@ -565,45 +475,36 @@ private theorem b73_fwdStep (M : MultiTapeTM k Bool State) (emptyAns : Bool) {in
   let base : ℤ := 1 + (recs.length * W : ℕ)
   let top : ℤ := 1 + ((r :: recs).length * W : ℕ)
   let bs : FullBits W := ⟨encodeHist r, length_encodeHist r⟩
-  let rest := fullBitsTail (histWidth_pos k State) bs
-  let b := fullBitsHead (histWidth_pos k State) bs
   let cMid : Cfg k Bool (BdState State) input :=
     Cfg.mk c.state c.inputPos c'.workTapes c.workTapePos []
   have htop_eq : base + (W : ℕ) = top := b73_hist_top recs r
   have hbase_le : base ≤ top := by omega
   have hc'_eq : c' = (Mbd.tr q.val c.inputSymbol c.workTapeSymbols).apply c := step_of_state hc_st
   refine ⟨by rw [hc'_eq, Action.apply_state]; exact liveBdNext_spec M emptyAns r, ?_⟩
-  have hst1 : (b73TM M emptyAns).step (b73Cfg (some (.fwd q.val v)) c (b73HistTape recs) base []) =
-      b73Cfg (some (.fwdMove r v)) cMid (b73HistTape recs) base [] := by
-    rw [step_of_state (q := .fwd q.val v) rfl, b73TM_tr]
-    simp only [b73Tr_fwd_live, apply_writeOnlyAction_b73Cfg, b73Cfg_inputSymbol,
-      b73Cfg_workTapeSymbols_castSucc]
-    exact b73Cfg_ext rfl rfl
-      (funext fun j => funext fun z => by
-        simp only [cMid, hc'_eq, Action.apply_workTapes_eq_ite, Mbd])
-      rfl rfl rfl rfl
-  have hst2 : (b73TM M emptyAns).step
-      (b73Cfg (some (.fwdMove r v)) cMid (b73HistTape recs) base []) =
-      b73Cfg (some (.swapCell v q' rest (some b))) c' (b73HistTape recs) base [] := by
-    rw [step_of_state (q := .fwdMove r v) rfl, b73TM_tr]
-    dsimp only [b73Tr]
-    rw [apply_moveOnlyAction_b73Cfg]
-    exact b73Cfg_ext rfl (by simp [cMid, hc'_eq, Mbd, r]) rfl
-      (funext fun j => by simp [cMid, hc'_eq, Mbd, r]) rfl (by simp) rfl
-  have hr1 := B73Run.of_b73Cfg_zeroMove (P := fun i z => z = c.workTapePos i ∨ z = c'.workTapePos i)
-    hst1 (by simp [writeOnlyAction]) (fun _ => Or.inl rfl) le_rfl hbase_le
-  have hr2 := B73Run.of_b73Cfg_step (P := fun i z => z = c.workTapePos i ∨ z = c'.workTapePos i)
-    hst2
-    (by simp only [NoInputClamp, b73Cfg, b73TM_tr, b73Tr, moveOnlyAction]
-        simpa only [NoInputClamp, hc_st] using hnc)
-    (fun _ => Or.inl rfl) le_rfl hbase_le
-  have hpush := (b73_push_bits M emptyAns c' q' v rest.val rest.property (b73HistTape recs) base b
+  have hpush := (b73_push_bits M emptyAns c' q' v _
+    (fullBitsTail (histWidth_pos k State) bs).property
+    (b73HistTape recs) base (fullBitsHead (histWidth_pos k State) bs)
     (fun j _ => b73HistTape_blank_after recs j)).mono
     (P' := fun i z => z = c.workTapePos i ∨ z = c'.workTapePos i) (fun _ _ h => Or.inr h)
     le_rfl le_rfl
   rw [fullBitsTail_length_succ (histWidth_pos k State) bs,
     cons_fullBitsHead_tail (histWidth_pos k State) bs, b73HistTape_push_eq recs r, htop_eq] at hpush
-  exact ((hr1.trans hr2).trans hpush).cast_n (by omega)
+  refine B73Run.cast_n (by omega) (B73Run.trans (B73Run.trans
+    (b := b73Cfg (some (.fwdMove r v)) cMid (b73HistTape recs) base [])
+    (B73Run.of_b73Cfg_zeroMove ?_ (by simp [writeOnlyAction]) (fun _ => Or.inl rfl) le_rfl hbase_le)
+    (B73Run.of_b73Cfg_step ?_
+      (by simp only [NoInputClamp, b73Cfg, b73TM_tr, b73Tr, moveOnlyAction]
+          simpa only [NoInputClamp, hc_st] using hnc)
+      (fun _ => Or.inl rfl) le_rfl hbase_le)) hpush)
+  · rw [step_of_state (q := .fwd q.val v) rfl, b73TM_tr]
+    simp only [b73Tr_fwd_live, apply_writeOnlyAction_b73Cfg, b73Cfg_inputSymbol,
+      b73Cfg_workTapeSymbols_castSucc]
+    exact b73Cfg_ext rfl rfl (funext fun _ => funext fun _ => by
+      simp only [cMid, hc'_eq, Action.apply_workTapes_eq_ite, Mbd]) rfl rfl rfl rfl
+  · rw [step_of_state (q := .fwdMove r v) rfl, b73TM_tr]
+    dsimp only [b73Tr]
+    rw [apply_moveOnlyAction_b73Cfg]
+    tm_step [b73Cfg, cMid, hc'_eq, Mbd, r]
 
 private theorem b73Tr_revWrite_match (M : MultiTapeTM k Bool State) (emptyAns : Bool)
     (r : HistRecord k State) (v : Bool) (w : Fin (k + 1) → Option Bool)
@@ -643,50 +544,42 @@ private theorem b73_revStep (M : MultiTapeTM k Bool State) (emptyAns : Bool) {in
         postWork M emptyAns r i := fun i => by
     rw [b73Cfg_workTapeSymbols_castSucc]
     simp [Cfg.workTapeSymbols, cMid, hc'_eq, Action.apply_workTapes_eq_ite, postWork, r, Mbd]
-  have hst1 : (b73TM M emptyAns).step
-      (b73Cfg (some (.rev q'.val v)) c' (b73HistTape (r :: recs)) top []) =
-      b73Cfg (some (.swapCell v q' ⟨[], hW⟩ none)) c'
-        (b73HistTape (r :: recs)) (base + (W - 1 : ℕ)) [] := by
-    rw [step_of_state (q := .rev q'.val v) rfl, b73TM_tr]
-    simp only [b73Tr_rev_nonInit, apply_histOnlyAction_b73Cfg, SignType.coe_neg_one,
-      show top + (-1 : ℤ) = base + ((W - 1 : ℕ) : ℤ) by omega]
-  have hdec : (b73TM M emptyAns).step
-      (b73Cfg (some (.decodePop v q' bs)) c' (b73HistTape recs) base []) =
-      b73Cfg (some (.revWrite r v)) cMid (b73HistTape recs) base [] := by
-    rw [step_of_state (q := .decodePop v q' bs) rfl, b73TM_tr]
+  have hpop := (b73_pop_bits M emptyAns c' q' v base bs (W - 1) (by omega) (b73HistTape (r :: recs))
+    ⟨[], hW⟩ (List.drop_eq_nil_of_le (bs.property.trans_le (by omega))).symm
+    (fun j _ => b73HistTape_cons_mem recs r j)).mono
+    (P' := P) (fun _ _ h => Or.inr h) le_rfl (by omega : base + ((W - 1 + 1 : ℕ) : ℤ) ≤ top)
+  rw [show W - 1 + 1 = W by omega, b73HistTape_pop_eq recs r] at hpop
+  refine B73Run.cast_n (by omega) (B73Run.trans
+    (b := b73Cfg (some (.revWrite r v)) cMid (b73HistTape recs) base [])
+    (B73Run.trans (B73Run.trans
+      (B73Run.of_b73Cfg_zeroMove ?_ (by simp [histOnlyAction])
+        (fun _ => Or.inr rfl) hbase_le le_rfl)
+      hpop)
+      (B73Run.of_b73Cfg_step ?_
+        (by simpa only [NoInputClamp, b73Cfg, b73TM_tr, bs, q', b73Tr_decodePop_encode,
+              moveOnlyAction, hc'_eq, Action.apply_inputPos, Mbd, r] using
+            noInputClamp_rev_move c.inputPos _)
+        (fun _ => Or.inr rfl) le_rfl hbase_le))
+    (B73Run.of_b73Cfg_zeroMove ?_
+      (by simpa [writeOnlyAction, show cMid.inputSymbol = r.inp from rfl] using
+        congrArg Action.inputTape (b73Tr_revWrite_match M emptyAns r v _ hpost))
+      (fun _ => Or.inl rfl) le_rfl hbase_le))
+  · rw [step_of_state (q := .rev q'.val v) rfl, b73TM_tr]
+    simp only [b73Tr_rev_nonInit, apply_histOnlyAction_b73Cfg, SignType.coe_neg_one]
+    exact b73Cfg_ext rfl rfl rfl rfl rfl (by omega) rfl
+  · rw [step_of_state (q := .decodePop v q' bs) rfl, b73TM_tr]
     simp only [bs, q', b73Tr_decodePop_encode, apply_moveOnlyAction_b73Cfg, SignType.coe_zero,
       add_zero]
     refine b73Cfg_ext rfl ?_ rfl (funext fun j => ?_) rfl rfl rfl
     · simpa only [cMid, hc'_eq, Action.apply_inputPos] using
         moveInputPos_neg_moveInputPos (by simpa only [NoInputClamp, hc_st] using hnc)
-    · simp only [cMid, hc'_eq, Action.apply_workTapePos, SignType.coe_neg]
-      ring
-  have hwr : (b73TM M emptyAns).step
-      (b73Cfg (some (.revWrite r v)) cMid (b73HistTape recs) base []) =
-      b73Cfg (some (.rev q.val v)) c (b73HistTape recs) base [] := by
-    rw [step_of_state (q := .revWrite r v) rfl, b73TM_tr, b73Cfg_inputSymbol,
+    · simp only [cMid, hc'_eq, Action.apply_workTapePos, SignType.coe_neg, Mbd, r]
+      omega
+  · rw [step_of_state (q := .revWrite r v) rfl, b73TM_tr, b73Cfg_inputSymbol,
       show cMid.inputSymbol = r.inp from rfl, b73Tr_revWrite_match _ _ _ _ _ hpost,
       apply_writeOnlyAction_b73Cfg]
     refine b73Cfg_ext rfl rfl (funext fun j => funext fun z => ?_) rfl rfl rfl rfl
-    simp only [cMid, hc'_eq, Action.apply_workTapes_eq_ite, Option.getD_some,
-      r, Cfg.workTapeSymbols]
-    split_ifs with hz <;> simp [hz]
-  have hr1 := B73Run.of_b73Cfg_zeroMove (P := P) (lo := base) (hi := top) hst1
-    (by simp [histOnlyAction]) (fun _ => Or.inr rfl) hbase_le le_rfl
-  have hpop := (b73_pop_bits M emptyAns c' q' v base bs W le_rfl hW (b73HistTape (r :: recs))
-    ⟨[], hW⟩ (List.drop_eq_nil_of_le (le_of_eq bs.property)).symm
-    (fun j _ => b73HistTape_cons_mem recs r j)).mono
-    (P' := P) (fun _ _ h => Or.inr h) le_rfl (le_of_eq htop_eq.symm)
-  have hrdec := B73Run.of_b73Cfg_step (P := P) (lo := base) (hi := top) hdec
-    (by simpa only [NoInputClamp, b73Cfg, b73TM_tr, bs, q', b73Tr_decodePop_encode, moveOnlyAction,
-          hc'_eq, Action.apply_inputPos, Mbd, r] using
-        noInputClamp_rev_move c.inputPos _)
-    (fun _ => Or.inr rfl) le_rfl hbase_le
-  have hrwr := B73Run.of_b73Cfg_zeroMove (P := P) (lo := base) (hi := top) hwr
-    (by simpa [writeOnlyAction, show cMid.inputSymbol = r.inp from rfl] using
-      congrArg Action.inputTape (b73Tr_revWrite_match M emptyAns r v _ hpost))
-    (fun _ => Or.inl rfl) le_rfl hbase_le
-  exact (((hr1.trans (b73HistTape_pop_eq recs r ▸ hpop)).trans hrdec).trans hrwr).cast_n (by omega)
+    grind [Action.apply_workTapes_eq_ite, Cfg.workTapeSymbols]
 
 /-! ### Boot, finish, full forward-reverse trace, and main specifications -/
 
@@ -697,35 +590,17 @@ private theorem b73_boot (M : MultiTapeTM k Bool State) (emptyAns : Bool) (input
       (b73Cfg (some (.fwd BdState.init false)) (Mbd.initCfg input)
         (b73HistTape (k := k) (State := State) []) 1 [])
       2 (fun _ z => z = 0) 0 1 := by
-  let B := b73TM M emptyAns
-  let Mbd := normalizeBoundaryTM M emptyAns
-  have hst0 : (B.initCfg input).state = some .boot := congrArg some (b73TM_q₀ M emptyAns)
-  have hinit : B.initCfg input =
-      b73Cfg (some .boot) (Mbd.initCfg input) (fun _ => none) 0 [] := by
-    refine Cfg.ext hst0 rfl ?_ ?_ rfl
-    · funext i z
-      induction i using Fin.lastCases <;> simp [b73Cfg, MultiTapeNTM.initCfg, Cfg.init]
-    · funext i
-      induction i using Fin.lastCases <;> simp [b73Cfg, MultiTapeNTM.initCfg, Cfg.init]
-  have hst1 : B.step (B.initCfg input) =
-      b73Cfg (some .bootMove) (Mbd.initCfg input)
-        (b73HistTape (k := k) (State := State) []) 0 [] := by
-    rw [step_of_state hst0, b73TM_tr]
-    have hwH : (B.initCfg input).workTapeSymbols (Fin.last k) = none := rfl
-    dsimp only [b73Tr]
-    rw [hwH, hinit, apply_histOnlyAction_b73Cfg]
-    simp [cycleOptBool]
-  have hst2 : B.step (b73Cfg (some .bootMove) (Mbd.initCfg input)
-        (b73HistTape (k := k) (State := State) []) 0 []) =
-      b73Cfg (some (.fwd BdState.init false)) (Mbd.initCfg input)
-        (b73HistTape (k := k) (State := State) []) 1 [] := by
-    rw [step_of_state (q := .bootMove) rfl, b73TM_tr]
-    simp [b73Tr]
-  exact (B73Run.of_step (P := fun _ z => z = 0) hst1
-      (noInputClamp_of_zero_move hst0 (by rw [b73TM_tr]; rfl))
-      (fun _ => rfl) (by simp [MultiTapeNTM.initCfg, Cfg.init])
-      (by simp [MultiTapeNTM.initCfg, Cfg.init])).trans
-    (B73Run.of_b73Cfg_zeroMove (P := fun _ z => z = 0) hst2 rfl (fun _ => rfl) le_rfl (by omega))
+  intro B Mbd
+  rw [show B.initCfg input = b73Cfg (some .boot) (Mbd.initCfg input) (fun _ => none) 0 [] by
+    tm_step [b73Cfg, MultiTapeNTM.initCfg, Cfg.init, B, b73TM_q₀]]
+  refine B73Run.trans (n₁ := 1) (n₂ := 1)
+    (b := b73Cfg (some .bootMove) (Mbd.initCfg input)
+      (b73HistTape (k := k) (State := State) []) 0 []) ?_ ?_
+  · refine B73Run.of_b73Cfg_zeroMove ?_ rfl (fun _ => rfl) le_rfl (by omega)
+    tm_step [B, b73TM_tr, b73Tr, histOnlyAction, liftWorkAction, b73Cfg, cycleOptBool,
+      b73HistTape_nil]
+  · refine B73Run.of_b73Cfg_zeroMove ?_ rfl (fun _ => rfl) le_rfl (by omega)
+    tm_step [B, b73TM_tr, b73Tr, histOnlyAction, liftWorkAction, b73Cfg]
 
 private theorem b73_finish (M : MultiTapeTM k Bool State) (emptyAns : Bool) (input : List Bool)
     (v : Bool) :
@@ -737,36 +612,19 @@ private theorem b73_finish (M : MultiTapeTM k Bool State) (emptyAns : Bool) (inp
       3 (fun _ z => z = 0) 0 1 := by
   let B := b73TM M emptyAns
   let Mbd := normalizeBoundaryTM M emptyAns
-  have hst1 : B.step (b73Cfg (some (.rev BdState.init v)) (Mbd.initCfg input)
-        (b73HistTape (k := k) (State := State) []) 1 []) =
-      b73Cfg (some (.finishErase v)) (Mbd.initCfg input)
-        (b73HistTape (k := k) (State := State) []) 0 [] := by
-    rw [step_of_state (q := .rev BdState.init v) rfl, b73TM_tr]
-    simp [b73Tr]
-  have hst2 : B.step (b73Cfg (some (.finishErase v)) (Mbd.initCfg input)
-        (b73HistTape (k := k) (State := State) []) 0 []) =
-      b73Cfg (some (.finishHalt v)) (Mbd.initCfg input) (fun _ => none) 0 [] := by
-    rw [step_of_state (q := .finishErase v) rfl, b73TM_tr]
-    simp only [b73Tr, b73Cfg_workTapeSymbols_last, b73HistTape_nil, Function.update_self,
-      cycleOptBoolInv, apply_histOnlyAction_b73Cfg, SignType.coe_zero, add_zero]
-    congr 1
-    funext z
-    simp [Function.update]
-  have hst3 : B.step (b73Cfg (some (.finishHalt v)) (Mbd.initCfg input) (fun _ => none) 0 []) =
-      Cfg.mk none (Mbd.initCfg input).inputPos (fun _ _ => none) (fun _ => 0) [v] := by
-    rw [step_of_state (q := .finishHalt v) rfl, b73TM_tr]
-    dsimp only [b73Tr]
-    refine Cfg.ext rfl (by simp [b73Cfg]) ?_ ?_ (by simp [b73Cfg])
-    · funext i z
-      rw [Action.apply_workTapes_eq_ite]
-      induction i using Fin.lastCases <;> simp [b73Cfg, Cfg.init]
-    · funext i
-      induction i using Fin.lastCases <;> simp [b73Cfg, Cfg.init]
-  exact ((B73Run.of_b73Cfg_zeroMove (P := fun _ z => z = 0) hst1 (by simp [b73Tr, histOnlyAction])
-        (fun _ => rfl) (by omega) le_rfl).trans
-      (B73Run.of_b73Cfg_zeroMove (P := fun _ z => z = 0) hst2 rfl (fun _ => rfl) le_rfl
-        (by omega))).trans
-    (B73Run.of_b73Cfg_zeroMove (P := fun _ z => z = 0) hst3 rfl (fun _ => rfl) le_rfl (by omega))
+  refine B73Run.trans (n₁ := 2) (n₂ := 1)
+    (b := b73Cfg (some (.finishHalt v)) (Mbd.initCfg input) (fun _ => none) 0 [])
+    (B73Run.trans (n₁ := 1) (n₂ := 1)
+      (b := b73Cfg (some (.finishErase v)) (Mbd.initCfg input)
+        (b73HistTape (k := k) (State := State) []) 0 []) ?_ ?_) ?_
+  · refine B73Run.of_b73Cfg_zeroMove ?_ (by simp [b73Tr, histOnlyAction]) (fun _ => rfl)
+      (by omega) le_rfl
+    tm_step [B, b73TM_tr, b73Tr, histOnlyAction, liftWorkAction, b73Cfg]
+  · refine B73Run.of_b73Cfg_zeroMove ?_ rfl (fun _ => rfl) le_rfl (by omega)
+    tm_step [B, b73TM_tr, b73Tr, histOnlyAction, liftWorkAction, b73Cfg, b73HistTape_nil,
+      cycleOptBoolInv, Function.update_idem, Function.update_eq_self]
+  · refine B73Run.of_b73Cfg_zeroMove ?_ rfl (fun _ => rfl) le_rfl (by omega)
+    tm_step [B, b73TM_tr, b73Tr, b73Cfg, MultiTapeNTM.initCfg, Cfg.init]
 
 private theorem b73_fwd_rev_steps (M : MultiTapeTM k Bool State) (emptyAns : Bool)
     (input : List Bool) :
@@ -818,19 +676,17 @@ private theorem b73_fwd_rev_steps (M : MultiTapeTM k Bool State) (emptyAns : Boo
       runFrom_succ (Mbd.initCfg input) m
     have hmem : ∀ i z, z = c_m.workTapePos i ∨
         z = (Mbd.runFrom (Mbd.initCfg input) (m + 1)).workTapePos i →
-        ∃ j ≤ m + 1, z = (Mbd.runFrom (Mbd.initCfg input) j).workTapePos i := fun i z h => by
-      rcases h with h1 | h2
-      · exact ⟨m, Nat.le_succ m, h1⟩
-      · exact ⟨m + 1, le_rfl, h2⟩
+        ∃ j ≤ m + 1, z = (Mbd.runFrom (Mbd.initCfg input) j).workTapePos i := fun _ _ h =>
+      h.elim (fun h1 => ⟨m, Nat.le_succ m, h1⟩) (fun h2 => ⟨m + 1, le_rfl, h2⟩)
     have hnc := normalizeBoundaryTM_noInputClamp M emptyAns input m
     obtain ⟨hc'_st, hstep_fwd⟩ := b73_fwdStep M emptyAns c_m qLive false recs hqm_st hnc
     have hstep_rev := fun v => b73_revStep M emptyAns c_m qLive v recs hqm_st hnc
     simp only [hlen, List.length_cons, ← hc_succ] at hstep_fwd hstep_rev
     refine ⟨r :: recs, q'.val, by simp [hlen], by rw [hc_succ]; exact hc'_st, ?_, fun v => ?_⟩
     · exact ((hfwd.mono (fun _ _ ⟨j, hj, hp⟩ => ⟨j, by omega, hp⟩) le_rfl hhi_le).trans
-        (hstep_fwd.mono hmem (by omega) le_rfl)).cast_n (by ring)
+        (hstep_fwd.mono hmem (by omega) le_rfl)).cast_n (by grind)
     · exact (((hstep_rev v).mono hmem (by omega) le_rfl).trans
-        ((hrev v).mono (fun _ _ ⟨j, hj, hp⟩ => ⟨j, by omega, hp⟩) le_rfl hhi_le)).cast_n (by ring)
+        ((hrev v).mono (fun _ _ ⟨j, hj, hp⟩ => ⟨j, by omega, hp⟩) le_rfl hhi_le)).cast_n (by grind)
 
 private theorem b73_halting_trace (M : MultiTapeTM k Bool State) (emptyAns : Bool)
     (input : List Bool) {m₀ : ℕ} {ans : Bool}
@@ -852,28 +708,21 @@ private theorem b73_halting_trace (M : MultiTapeTM k Bool State) (emptyAns : Boo
   let W := histWidth k State
   obtain ⟨recs, q_m, _, hqm_st, hfwd, hrev⟩ := b73_fwd_rev_steps M emptyAns input m₀ hno
   obtain rfl : q_m = BdState.emitHalt ans := Option.some.inj (hqm_st.symm.trans hans)
-  have hturn_step : B.step (b73Cfg (some (.fwd (BdState.emitHalt ans) false))
-        (Mbd.runFrom (Mbd.initCfg input) m₀) (b73HistTape recs) (1 + (m₀ * W : ℕ)) []) =
-      b73Cfg (some (.rev (BdState.emitHalt ans) ans))
-        (Mbd.runFrom (Mbd.initCfg input) m₀) (b73HistTape recs) (1 + (m₀ * W : ℕ)) [] := by
-    rw [step_of_state (q := .fwd (BdState.emitHalt ans) false) rfl, b73TM_tr]
-    dsimp only [b73Tr]
-    rw [dite_eq_left ⟨ans, rfl⟩, apply_moveOnlyAction_b73Cfg]
-    apply Cfg.ext <;> simp [b73Cfg]
   let P : Fin k → ℤ → Prop :=
     fun i z => ∃ j ≤ m₀, z = (Mbd.runFrom (Mbd.initCfg input) j).workTapePos i
-  have hturn := B73Run.of_b73Cfg_zeroMove (P := P) (lo := 0) (hi := 1 + (m₀ * W : ℕ)) hturn_step
-    (by
-      dsimp only [b73Tr]
-      rw [dite_eq_left ⟨ans, rfl⟩]
-      rfl)
-    (fun _ => ⟨m₀, le_rfl, rfl⟩) (by omega) le_rfl
-  have hboot := (b73_boot M emptyAns input).mono (P' := P) (hi' := 1 + (m₀ * W : ℕ))
-    (fun _ _ h => ⟨0, Nat.zero_le _, h⟩) le_rfl (by omega)
-  have hfin := (b73_finish M emptyAns input ans).mono (P' := P) (hi' := 1 + (m₀ * W : ℕ))
-    (fun _ _ h => ⟨0, Nat.zero_le _, h⟩) le_rfl (by omega)
-  exact ((((hboot.trans (hfwd.mono (fun _ _ h => h) (by omega) le_rfl)).trans hturn).trans
-    ((hrev ans).mono (fun _ _ h => h) (by omega) le_rfl)).trans hfin).cast_n (by ring)
+  refine B73Run.cast_n (by grind) (B73Run.trans (B73Run.trans (B73Run.trans
+    ((b73_boot M emptyAns input).mono (P' := P) (hi' := 1 + (m₀ * W : ℕ))
+      (fun _ _ h => ⟨0, Nat.zero_le _, h⟩) le_rfl (by omega))
+    (hfwd.mono (fun _ _ h => h) (by omega) le_rfl))
+    (B73Run.of_b73Cfg_zeroMove ?_ (by cases ans <;> simp [b73Tr, moveOnlyAction])
+      (fun _ => ⟨m₀, le_rfl, rfl⟩) (by omega) le_rfl))
+    (((hrev ans).mono (fun _ _ h => h) (by omega) le_rfl).trans
+      ((b73_finish M emptyAns input ans).mono (P' := P) (hi' := 1 + (m₀ * W : ℕ))
+        (fun _ _ h => ⟨0, Nat.zero_le _, h⟩) le_rfl (by omega))))
+  rw [step_of_state (q := .fwd (BdState.emitHalt ans) false) rfl, b73TM_tr]
+  dsimp only [b73Tr]
+  rw [dite_eq_left ⟨ans, rfl⟩, apply_moveOnlyAction_b73Cfg]
+  tm_step [b73Cfg, emitHaltVal_emitHalt]
 
 /-- `b73TM M emptyAns` is unconditionally globally reversible for every binary `MultiTapeTM` `M`
 and empty-input answer `emptyAns`. -/
@@ -893,8 +742,7 @@ theorem b73TM_isReversible (M : MultiTapeTM k Bool State) (emptyAns : Bool) :
     let T := (4 * histWidth k State + 5) * m₀ + 6
     by_cases hu : u < T
     · exact (htr.steps u hu).1
-    · rw [runFrom_eq_of_halt B _ (by omega : T ≤ u)
-        (by change (B.runFrom (B.initCfg input) T).state = none; rw [htr.end_eq]), htr.end_eq]
+    · rw [runFrom_eq_of_halt B _ (by omega : T ≤ u) (congrArg Cfg.state htr.end_eq), htr.end_eq]
       trivial
   · have hboot := b73_boot M emptyAns input
     by_cases hu0 : u < 2
@@ -903,9 +751,9 @@ theorem b73TM_isReversible (M : MultiTapeTM k Bool State) (emptyAns : Bool) :
           some (BdState.emitHalt ans) := fun j _ h => hex ⟨j, h⟩
       obtain ⟨_, _, _, _, hfwd, _⟩ := b73_fwd_rev_steps M emptyAns input (u + 1) hno
       rw [show u = 2 + (u - 2) by omega, runFrom_add, hboot.end_eq]
-      have hW : 1 ≤ histWidth k State := histWidth_pos k State
-      have hsub : u - 2 ≤ u := Nat.sub_le u 2
-      exact (hfwd.steps (u - 2) (by nlinarith)).1
+      have hmul : u + 1 ≤ (u + 1) * (2 * histWidth k State + 2) :=
+        Nat.le_mul_of_pos_right _ (by omega)
+      exact (hfwd.steps (u - 2) (by omega)).1
 
 private theorem b73TM_spec_space (M : MultiTapeTM k Bool State) (emptyAns : Bool)
     {input : List Bool} {b : Bool} {t s m₀ : ℕ} (hm₀_le : m₀ ≤ 2 * t + 2)
@@ -933,32 +781,25 @@ private theorem b73TM_spec_space (M : MultiTapeTM k Bool State) (emptyAns : Bool
   have hmem : ∀ c ∈ p, ∀ i : Fin (k + 1), c.workTapePos i ∈ S i := by
     rintro _ ⟨idx, rfl⟩ i
     change (B.runFrom (B.initCfg input) idx.val).workTapePos i ∈ S i
-    have hpos : (∀ j : Fin k, ∃ r ≤ m₀,
-        (B.runFrom (B.initCfg input) idx.val).workTapePos j.castSucc =
-          (Mbd.runFrom (Mbd.initCfg input) r).workTapePos j) ∧
-        (0 : ℤ) ≤ (B.runFrom (B.initCfg input) idx.val).workTapePos (Fin.last k) ∧
-        (B.runFrom (B.initCfg input) idx.val).workTapePos (Fin.last k) ≤ 1 + (m₀ * W : ℕ) := by
-      by_cases hlt : idx.val < T
-      · exact (htr.steps idx.val hlt).2
-      · have hlt' : idx.val < T + 1 := idx.isLt
-        rw [show idx.val = T by omega, htr.end_eq]
-        exact ⟨fun _ => ⟨0, Nat.zero_le _, rfl⟩, le_rfl,
-          show (0 : ℤ) ≤ 1 + (m₀ * W : ℕ) by omega⟩
+    have hpos := if hlt : idx.val < T then (htr.steps idx.val hlt).2 else by
+      have hlt' : idx.val < T + 1 := idx.isLt
+      rw [show idx.val = T by omega, htr.end_eq]
+      exact ⟨fun _ => ⟨0, Nat.zero_le _, rfl⟩, le_rfl,
+        show (0 : ℤ) ≤ 1 + (m₀ * W : ℕ) by omega⟩
     induction i using Fin.lastCases with
     | last => simpa [S] using hpos.2
     | cast j =>
       obtain ⟨r, hr_le, hr_eq⟩ := hpos.1 j
       simpa [S, MultiTapeNTM.RunPath.mem_visitedByTapeHead] using
         ⟨q.toRunPath ⟨r, Nat.lt_succ_of_le hr_le⟩, ⟨⟨r, Nat.lt_succ_of_le hr_le⟩, rfl⟩, hr_eq.symm⟩
-  have hsp_le := MultiTapeNTM.RunPath.space_le_sum_card p hmem
-  rw [Fin.sum_univ_castSucc] at hsp_le
+  have hsp_le := (MultiTapeNTM.RunPath.space_le_sum_card p hmem).trans_eq (Fin.sum_univ_castSucc _)
   have hsum_k : (∑ i : Fin k, (S i.castSucc).card) ≤ s := by
     simpa [S, MultiTapeNTM.ComputationPath.space, MultiTapeNTM.RunPath.space,
       MultiTapeNTM.RunPath.spaceUsedByTape] using hMbd_comp.2.2 q
   have hcard_last : (S (Fin.last k)).card = m₀ * W + 2 := by
     simp only [S, Fin.lastCases_last, Int.card_Icc]
     omega
-  have hmul_le : m₀ * W ≤ W * (2 * t + 2) := Nat.mul_comm m₀ W ▸ Nat.mul_le_mul_left W hm₀_le
+  have : m₀ * W ≤ W * (2 * t + 2) := Nat.mul_comm m₀ W ▸ Nat.mul_le_mul_left W hm₀_le
   change p.space ≤ s + W * (2 * t + 2) + 2
   omega
 
@@ -985,16 +826,12 @@ theorem b73TM_spec (M : MultiTapeTM k Bool State) (emptyAns : Bool)
   let T := (4 * W + 5) * m₀ + 6
   have hT_le : T ≤ (4 * W + 5) * (2 * t + 2) + 6 :=
     Nat.add_le_add_right (Nat.mul_le_mul_left _ hm₀_le) 6
-  have hcomp : B.ComputesInTimeAndSpace input [b]
-      ((4 * W + 5) * (2 * t + 2) + 6) (s + W * (2 * t + 2) + 2) := by
-    rw [computesInTimeAndSpace_iff_exists_runPath]
-    exact ⟨MultiTapeNTM.RunPath.ofDeterministic B (B.initCfg input) T, rfl,
-      by change (B.runFrom (B.initCfg input) T).state = none; rw [htr.end_eq],
-      by change (B.runFrom (B.initCfg input) T).output = [b]; rw [htr.end_eq], hT_le,
-      b73TM_spec_space M emptyAns hm₀_le hMbd_comp htr⟩
-  refine ⟨hcomp, T, hT_le, by change (B.runFrom (B.initCfg input) T).state = none; rw [htr.end_eq],
-    by rw [htr.end_eq], by rw [htr.end_eq], by rw [htr.end_eq], ?_⟩
-  rw [htr.end_eq]
-  rfl
+  refine ⟨computesInTimeAndSpace_iff_exists_runPath.mpr
+      ⟨MultiTapeNTM.RunPath.ofDeterministic B (B.initCfg input) T, rfl,
+        congrArg Cfg.state htr.end_eq, congrArg Cfg.output htr.end_eq, hT_le,
+        b73TM_spec_space M emptyAns hm₀_le hMbd_comp htr⟩,
+    T, hT_le, congrArg Cfg.state htr.end_eq, congrArg Cfg.output htr.end_eq,
+    congrArg Cfg.workTapes htr.end_eq, congrArg Cfg.workTapePos htr.end_eq,
+    (congrArg Cfg.inputPos htr.end_eq).trans rfl⟩
 
 end Turing.MultiTapeTM.Bennett73Internal
