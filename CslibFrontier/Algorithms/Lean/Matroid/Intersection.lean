@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Combinatorics.Matroid.Rank.ENat
-import CslibFrontier.Tactic.FinsetCard
 
 /-!
 # Matroid intersection: min–max theorem and augmenting paths
@@ -110,11 +109,9 @@ theorem encard_le_eRk_add_eRk {M₁ M₂ : Matroid α} {X I : Set α} (hIX : I �
     (h₁ : M₁.Indep I) (h₂ : M₂.Indep I) (U : Set α) :
     I.encard ≤ M₁.eRk U + M₂.eRk (X \ U) := by
   rw [← Set.encard_sdiff_add_encard_inter I U, add_comm]
-  refine add_le_add ?_ ?_
-  · rw [← (h₁.subset Set.inter_subset_left).eRk_eq_encard]
-    exact M₁.eRk_mono Set.inter_subset_right
-  · rw [← (h₂.subset Set.sdiff_subset).eRk_eq_encard]
-    exact M₂.eRk_mono (Set.sdiff_subset_sdiff_left hIX)
+  exact add_le_add
+    ((h₁.subset Set.inter_subset_left).encard_le_eRk_of_subset Set.inter_subset_right)
+    ((h₂.subset Set.sdiff_subset).encard_le_eRk_of_subset (Set.sdiff_subset_sdiff_left hIX))
 
 /-- **Weak duality for matroid intersection** (`ℕ∞` rank): for any common independent subset `I ⊆ E`
 and any `U : Finset α`, `(I.card : ℕ∞) ≤ M₁.eRk ↑U + M₂.eRk ↑(E \ U)`. -/
@@ -137,21 +134,17 @@ private theorem cast_toNat_eRk_add_toNat_eRk [DecidableEq α] (M₁ M₂ : Matro
 and any `U : Finset α`, `I.card ≤ (M₁.eRk ↑U).toNat + (M₂.eRk ↑(E \ U)).toNat`. -/
 theorem IsCommonIndep.card_le_rk_add_rk [DecidableEq α] {M₁ M₂ : Matroid α} {E I : Finset α}
     (hI : IsCommonIndep M₁ M₂ I) (hIE : I ⊆ E) (U : Finset α) :
-    I.card ≤ (M₁.eRk (U : Set α)).toNat + (M₂.eRk ((E \ U : Finset α) : Set α)).toNat := by
-  have he := hI.card_le_eRk_add_eRk hIE U
-  rw [← cast_toNat_eRk_add_toNat_eRk] at he
-  exact_mod_cast he
+    I.card ≤ (M₁.eRk (U : Set α)).toNat + (M₂.eRk ((E \ U : Finset α) : Set α)).toNat :=
+  Nat.cast_le.1 <| (cast_toNat_eRk_add_toNat_eRk M₁ M₂ E U).symm ▸
+    hI.card_le_eRk_add_eRk hIE U
 
 /-- A common independent subset `I ⊆ E` attaining `M₁.eRk ↑U + M₂.eRk ↑(E \ U)` for some `U` is
 maximum among all common independent subsets of `E`. -/
 theorem isMaxCommonIndep_of_card_eq_eRk_add_eRk [DecidableEq α] {M₁ M₂ : Matroid α}
     {E I U : Finset α} (hIE : I ⊆ E) (hI : IsCommonIndep M₁ M₂ I)
     (heq : (I.card : ℕ∞) = M₁.eRk (U : Set α) + M₂.eRk ((E \ U : Finset α) : Set α)) :
-    IsMaxCommonIndep M₁ M₂ E I := by
-  refine ⟨hIE, hI, fun J hJE hJ => ?_⟩
-  have hle := hJ.card_le_eRk_add_eRk hJE U
-  rw [← heq] at hle
-  exact Nat.cast_le.mp hle
+    IsMaxCommonIndep M₁ M₂ E I :=
+  ⟨hIE, hI, fun _ hJE hJ => Nat.cast_le.1 <| heq ▸ hJ.card_le_eRk_add_eRk hJE U⟩
 
 end WeakDuality
 
@@ -161,38 +154,31 @@ section ExchangeTheory
 
 variable {α : Type*} [DecidableEq α]
 
-private theorem coe_insert_sdiff_singleton_eq {I : Finset α} {y x : α}
-    (hyI : y ∉ (I : Set α)) (hxI : x ∈ I) :
-    (insert y (I : Set α)) \ {x} = ((insert y (I.erase x) : Finset α) : Set α) := by
-  ext z
-  simp only [Set.mem_sdiff, Set.mem_insert_iff, Finset.mem_coe, Set.mem_singleton_iff,
-    Finset.mem_insert, Finset.mem_erase]
-  constructor
-  · rintro ⟨rfl | hzI, hne⟩
-    · exact .inl rfl
-    · exact .inr ⟨hne, hzI⟩
-  · rintro (rfl | ⟨hne, hzI⟩)
-    · exact ⟨.inl rfl, fun h => hyI (h ▸ hxI)⟩
-    · exact ⟨.inr hzI, hne⟩
-
 /-- Exchanging `k` distinct elements `x i ∈ I` of `insert y₀ I` for `k` distinct elements
 `y i ∉ insert y₀ I` preserves its cardinality. -/
 theorem card_exchange {I : Finset α} {y₀ : α} {k : ℕ} {x y : Fin k → α}
     (hx_mem : ∀ i, x i ∈ I) (hx_inj : Function.Injective x)
     (hy_not : ∀ i, y i ∉ insert y₀ I) (hy_inj : Function.Injective y) :
     ((insert y₀ I \ Finset.univ.image x) ∪ Finset.univ.image y).card = (insert y₀ I).card := by
-  have hX_sub : Finset.univ.image x ⊆ insert y₀ I := by
-    simp only [Finset.image_subset_iff, Finset.mem_univ, forall_const]
-    exact fun i => Finset.mem_insert_of_mem (hx_mem i)
-  have hdisj : Disjoint (insert y₀ I \ Finset.univ.image x) (Finset.univ.image y) := by
-    simp only [Finset.disjoint_right, Finset.mem_image, Finset.mem_univ, true_and]
-    rintro _ ⟨i, rfl⟩ hmem
-    exact hy_not i (Finset.mem_sdiff.mp hmem).1
-  have hX_card : (Finset.univ.image x).card = k := by
-    rw [Finset.card_image_of_injective _ hx_inj, Finset.card_fin]
-  have hY_card : (Finset.univ.image y).card = k := by
-    rw [Finset.card_image_of_injective _ hy_inj, Finset.card_fin]
-  finset_card
+  rw [Finset.card_union_of_disjoint (Finset.disjoint_right.2 fun _ _ _ => by grind),
+    Finset.card_image_of_injective _ hy_inj, ← Finset.card_image_of_injective _ hx_inj,
+    Finset.card_sdiff_add_card_eq_card (Finset.image_subset_iff.2 fun _ _ => by grind)]
+
+/-- Fundamental-circuit characterization of single-element exchange in a finite independent set:
+if `y ∈ M.E \ I` makes `insert y I` dependent, then `M.fundCircuit y ↑I` is a circuit whose
+members in `I` are exactly the elements `x` replaceable by `y`. -/
+private theorem fundCircuit_exchange_spec {M : Matroid α} {I : Finset α} {y : α}
+    (hI : M.Indep (I : Set α)) (hyI : y ∉ I) (hyE : y ∈ M.E)
+    (hdep : ¬ M.Indep ((insert y I : Finset α) : Set α)) :
+    M.IsCircuit (M.fundCircuit y (I : Set α)) ∧
+      ∀ x ∈ I, x ∈ M.fundCircuit y (I : Set α) ↔
+        M.Indep ((insert y (I.erase x) : Finset α) : Set α) := by
+  have hy_cl : y ∈ M.closure (I : Set α) :=
+    hI.mem_closure_iff'.2 ⟨hyE, fun h => (hdep (by rwa [Finset.coe_insert])).elim⟩
+  refine ⟨hI.fundCircuit_isCircuit hy_cl hyI, fun x hxI => ?_⟩
+  rw [Finset.coe_insert, Finset.coe_erase,
+    Set.insert_sdiff_singleton_comm (show y ≠ x from fun h => hyI (h ▸ hxI)),
+    ← hI.mem_fundCircuit_iff hy_cl hyI]
 
 /-- **Chordless exchange sequences preserve independence.** Let `insert y₀ I` be independent in `M`,
 and let `x, y : Fin k → α` be injective families with `x i ∈ I` and `y i ∉ insert y₀ I` such that
@@ -220,129 +206,61 @@ theorem indep_exchange_chain {M : Matroid α} {I : Finset α} {y₀ : α} {k : �
       ¬ M.Indep ((insert (y j) (I.erase (x i)) : Finset α) : Set α)) :
     M.Indep
       ((((insert y₀ I \ Finset.univ.image x) ∪ Finset.univ.image y : Finset α)) : Set α) := by
-  let B : Finset α := insert y₀ I
-  let Xset : Finset α := Finset.univ.image x
-  let I' : Finset α := (B \ Xset) ∪ Finset.univ.image y
-  have hI_indep : M.Indep (I : Set α) :=
-    hB_indep.subset (Finset.coe_subset.mpr (Finset.subset_insert y₀ I))
-  have hy_ground : ∀ i, y i ∈ M.E := fun i => (hdiag i).subset_ground (by simp)
-  have hI'_ground : (I' : Set α) ⊆ M.E := by
-    simp only [I', Finset.coe_union, Finset.coe_sdiff, Finset.coe_image, Finset.coe_univ,
-      Set.image_univ]
-    exact Set.union_subset (Set.sdiff_subset.trans hB_indep.subset_ground)
-      (Set.range_subset_iff.2 hy_ground)
-  have hmem_cl_I' : ∀ a ∈ I', a ∈ M.closure (I' : Set α) := fun a ha =>
-    M.subset_closure_of_subset' Set.Subset.rfl hI'_ground ha
-  -- Downward induction on `i` shows every `x i` lies in `M.closure ↑I'`: the fundamental circuit
-  -- of `y i` in `I` contains `x i`, and its other elements are `y i`, elements of `B \ Xset`, or
-  -- `x r` with `i < r` (an `x r` with `r < i` would be a forward chord).
-  have hx_closure : ∀ i : Fin k, x i ∈ M.closure (I' : Set α) := by
-    intro i
+  let B := insert y₀ I
+  let Xset := Finset.univ.image x
+  let I' := (B \ Xset) ∪ Finset.univ.image y
+  have hI_indep := hB_indep.subset (Finset.coe_subset.2 (Finset.subset_insert y₀ I))
+  have hx_closure (i : Fin k) : x i ∈ M.closure (I' : Set α) := by
     induction i using WellFoundedGT.induction with
     | ind i ih =>
-      have hyi_not_I : y i ∉ (I : Set α) := fun h => hy_not i (Finset.mem_insert_of_mem h)
-      have hyi_cl : y i ∈ M.closure (I : Set α) := by
-        rw [hI_indep.mem_closure_iff']
-        exact ⟨hy_ground i, fun hind => (hy_dep i (by rwa [Finset.coe_insert])).elim⟩
-      have hmem_C : ∀ r, x r ∈ M.fundCircuit (y i) (I : Set α) ↔
-          M.Indep ((insert (y i) (I.erase (x r)) : Finset α) : Set α) := fun r => by
-        rw [hI_indep.mem_fundCircuit_iff hyi_cl hyi_not_I,
-          coe_insert_sdiff_singleton_eq hyi_not_I (hx_mem r)]
-      have hxi_C : x i ∈ M.fundCircuit (y i) (I : Set α) := (hmem_C i).mpr (hdiag i)
-      have hsub_cl : M.fundCircuit (y i) (I : Set α) \ {x i} ⊆ M.closure (I' : Set α) := by
-        intro z ⟨hzC, hzne⟩
-        rcases Set.mem_insert_iff.mp (M.fundCircuit_subset_insert (y i) (I : Set α) hzC)
-          with rfl | hzI
-        · exact hmem_cl_I' (y i)
-            (Finset.mem_union_right _ (Finset.mem_image_of_mem y (Finset.mem_univ i)))
-        · by_cases hzX : z ∈ Xset
-          · obtain ⟨r, _, rfl⟩ := Finset.mem_image.mp hzX
-            exact ih r (lt_of_le_of_ne (not_lt.mp fun hlt => hno_chord r i hlt ((hmem_C r).mp hzC))
-              fun h => hzne (congrArg x h.symm))
-          · exact hmem_cl_I' z (Finset.mem_union_left _
-              (Finset.mem_sdiff.mpr ⟨Finset.mem_insert_of_mem hzI, hzX⟩))
-      have hxi_in_cl_C : x i ∈ M.closure (M.fundCircuit (y i) (I : Set α) \ {x i}) :=
-        ((hI_indep.fundCircuit_isCircuit hyi_cl hyi_not_I).sdiff_singleton_isBasis
-          hxi_C).subset_closure hxi_C
-      exact M.closure_subset_closure_of_subset_closure hsub_cl hxi_in_cl_C
-  have hB_sub_cl : (B : Set α) ⊆ M.closure (I' : Set α) := fun a ha => by
-    by_cases haX : a ∈ Xset
-    · obtain ⟨i, _, rfl⟩ := Finset.mem_image.mp haX
-      exact hx_closure i
-    · exact hmem_cl_I' a (Finset.mem_union_left _ (Finset.mem_sdiff.mpr ⟨ha, haX⟩))
-  -- `I'` has as many elements as the independent set `B` it spans, so it is independent.
-  have hcard_le_eRk : (I' : Set α).encard ≤ M.eRk (I' : Set α) := by
-    rw [Set.encard_coe_eq_coe_finsetCard, card_exchange hx_mem hx_inj hy_not hy_inj,
-      ← Set.encard_coe_eq_coe_finsetCard, ← hB_indep.eRk_eq_encard,
-      ← M.eRk_closure_eq (I' : Set α)]
-    exact M.eRk_mono hB_sub_cl
-  exact (M.isRkFinite_of_finite I'.finite_toSet).indep_of_encard_le_eRk hcard_le_eRk
+      obtain ⟨hC, hmem⟩ := fundCircuit_exchange_spec hI_indep
+        (fun h => hy_not i (Finset.mem_insert_of_mem h))
+        ((hdiag i).subset_ground (by simp)) (hy_dep i)
+      refine M.closure_subset_closure_of_subset_closure ?_
+        (hC.mem_closure_sdiff_singleton_of_mem ((hmem _ (hx_mem i)).2 (hdiag i)))
+      rintro z ⟨hzC, hzne⟩
+      rcases Set.mem_insert_iff.1 (M.fundCircuit_subset_insert _ _ hzC) with rfl | hzI
+      · exact M.mem_closure_of_mem' (by grind) ((hdiag i).subset_ground (by simp))
+      · by_cases hzX : z ∈ Xset
+        · obtain ⟨r, -, rfl⟩ := Finset.mem_image.1 hzX
+          exact ih r (lt_of_le_of_ne (not_lt.1 fun h => hno_chord r i h ((hmem _ (hx_mem r)).1 hzC))
+            fun h => hzne (congrArg x h.symm))
+        · exact M.mem_closure_of_mem' (by grind) (hI_indep.subset_ground hzI)
+  refine (M.isRkFinite_of_finite I'.finite_toSet).indep_of_encard_le_eRk ?_
+  rw [Set.encard_coe_eq_coe_finsetCard, card_exchange hx_mem hx_inj hy_not hy_inj,
+    ← Set.encard_coe_eq_coe_finsetCard, ← hB_indep.eRk_eq_encard, ← M.eRk_closure_eq (I' : Set α)]
+  refine M.eRk_mono fun a ha => ?_
+  by_cases haX : a ∈ Xset
+  · obtain ⟨i, -, rfl⟩ := Finset.mem_image.1 haX
+    exact hx_closure i
+  · exact M.mem_closure_of_mem' (by grind) (hB_indep.subset_ground ha)
 
-/-- Helper for unreachability duality: if `I : Finset α` is `M`-independent, `y ∉ I`, and
-`M.Indep ↑(insert y S)`, then either `M.Indep ↑(insert y I)` or there exists `x ∈ I \ S` such that
-`M.Indep ↑(insert y (I.erase x))`. -/
-private theorem indep_insert_or_exists_erase {M : Matroid α} {I S : Finset α} {y : α}
-    (hI : M.Indep (I : Set α)) (hyI : y ∉ I)
-    (hyS : M.Indep ((insert y S : Finset α) : Set α)) :
-    M.Indep ((insert y I : Finset α) : Set α) ∨
-      ∃ x ∈ I \ S, M.Indep ((insert y (I.erase x) : Finset α) : Set α) := by
-  by_cases hfull : M.Indep ((insert y I : Finset α) : Set α)
-  · exact .inl hfull
-  right
-  -- Otherwise `y` closes a fundamental circuit `C ⊆ insert y I` of `I`. It is not contained in
-  -- the independent set `insert y S`, so it has an element `x ∈ I \ S`, which `y` can replace.
-  have hyI' : y ∉ (I : Set α) := hyI
-  have hy_cl : y ∈ M.closure (I : Set α) := by
-    rw [hI.mem_closure_iff']
-    refine ⟨hyS.subset_ground (by simp), fun hind => absurd ?_ hfull⟩
-    rwa [Finset.coe_insert]
-  have hC := hI.fundCircuit_isCircuit hy_cl hyI'
-  obtain ⟨x, hxC, hx_not⟩ :
-      ∃ x ∈ M.fundCircuit y (I : Set α), x ∉ ((insert y S : Finset α) : Set α) :=
-    Set.not_subset.mp fun hsub => hC.not_indep (hyS.subset hsub)
-  have hxI : x ∈ I := by
-    rcases Set.mem_insert_iff.mp (M.fundCircuit_subset_insert y (I : Set α) hxC) with rfl | hxI
-    · exact absurd (by simp) hx_not
-    · exact hxI
-  have hxS : x ∉ S := fun hxS => hx_not (by simp [hxS])
-  refine ⟨x, Finset.mem_sdiff.mpr ⟨hxI, hxS⟩, ?_⟩
-  rw [← coe_insert_sdiff_singleton_eq hyI' hxI, ← hI.mem_fundCircuit_iff hy_cl hyI']
-  exact hxC
-
-/-- Helper for the unreachable-set certificate: let `I` be `M`-independent and `T` a finite set.
-If no `y ∈ T \ I` extends `I` and no `y ∈ T \ I` replaces any `x ∈ I \ T`, then `I ∩ T` spans `T`:
-`M.eRk ↑T = (I ∩ T).card`. Otherwise a `y ∈ T` raising the rank of `I ∩ T` gives one of these
-exchanges by `indep_insert_or_exists_erase`. -/
+/-- Helper for the unreachable-set certificate: if no `y ∈ T \ I` extends `I` or replaces any
+`x ∈ I \ T`, then every `y ∈ T ∩ M.E` lies in `M.closure ↑(I ∩ T)` via its fundamental circuit
+in `I`, so `M.eRk ↑T = (I ∩ T).card`. -/
 private theorem eRk_eq_card_inter_of_forall_not_indep {M : Matroid α} {I T : Finset α}
     (hI : M.Indep (I : Set α))
     (hins : ∀ y ∈ T \ I, ¬ M.Indep ((insert y I : Finset α) : Set α))
     (hexch : ∀ y ∈ T \ I, ∀ x ∈ I \ T, ¬ M.Indep ((insert y (I.erase x) : Finset α) : Set α)) :
     M.eRk (T : Set α) = ((I ∩ T).card : ℕ∞) := by
   have hind : M.Indep ((I ∩ T : Finset α) : Set α) :=
-    hI.subset (Finset.coe_subset.mpr Finset.inter_subset_left)
-  refine le_antisymm ?_ ?_
-  · by_contra hnot
-    have hlt : M.eRk ((I ∩ T : Finset α) : Set α) < M.eRk (T : Set α) := by
-      rw [hind.eRk_eq_encard, Set.encard_coe_eq_coe_finsetCard]
-      exact lt_of_not_ge hnot
-    obtain ⟨y, ⟨hyT, hy_not_IT⟩, hy_rk⟩ := M.exists_eRk_insert_eq_add_one_of_lt hlt
-    have hyT : y ∈ T := Finset.mem_coe.mp hyT
-    have hy_not_IT : y ∉ I ∩ T := fun h => hy_not_IT (Finset.mem_coe.mpr h)
-    have hy_not_I : y ∉ I := fun hyI => hy_not_IT (Finset.mem_inter.mpr ⟨hyI, hyT⟩)
-    have hy_indep : M.Indep ((insert y (I ∩ T) : Finset α) : Set α) := by
-      refine (M.isRkFinite_of_finite (insert y (I ∩ T)).finite_toSet).indep_of_encard_le_eRk ?_
-      rw [Finset.coe_insert, hy_rk, hind.eRk_eq_encard, Set.encard_coe_eq_coe_finsetCard,
-        ← Finset.coe_insert, Set.encard_coe_eq_coe_finsetCard,
-        Finset.card_insert_of_notMem hy_not_IT, Nat.cast_add, Nat.cast_one]
-    have hyTI : y ∈ T \ I := Finset.mem_sdiff.mpr ⟨hyT, hy_not_I⟩
-    rcases indep_insert_or_exists_erase hI hy_not_I hy_indep
-      with hfull | ⟨x, hx, hxch⟩
-    · exact hins y hyTI hfull
-    · obtain ⟨hxI, hx_not_IT⟩ := Finset.mem_sdiff.mp hx
-      have hx_not_T : x ∉ T := fun hxT => hx_not_IT (Finset.mem_inter.mpr ⟨hxI, hxT⟩)
-      exact hexch y hyTI x (Finset.mem_sdiff.mpr ⟨hxI, hx_not_T⟩) hxch
-  · rw [← Set.encard_coe_eq_coe_finsetCard, ← hind.eRk_eq_encard]
-    exact M.eRk_mono (Finset.coe_subset.mpr Finset.inter_subset_right)
+    hI.subset (Finset.coe_subset.2 Finset.inter_subset_left)
+  refine le_antisymm ?_ (by simpa only [Set.encard_coe_eq_coe_finsetCard] using
+    hind.encard_le_eRk_of_subset (Finset.coe_subset.2 Finset.inter_subset_right))
+  rw [← M.eRk_inter_ground, ← Set.encard_coe_eq_coe_finsetCard, ← hind.eRk_eq_encard,
+    ← M.eRk_closure_eq ((I ∩ T : Finset α) : Set α)]
+  refine M.eRk_mono fun y ⟨hyT, hyE⟩ => ?_
+  by_cases hyI : y ∈ I
+  · exact M.mem_closure_of_mem' (Finset.mem_inter.2 ⟨hyI, hyT⟩) hyE
+  · have hyTI : y ∈ T \ I := Finset.mem_sdiff.2 ⟨hyT, hyI⟩
+    obtain ⟨hC, hmem⟩ := fundCircuit_exchange_spec hI hyI hyE (hins y hyTI)
+    refine M.closure_subset_closure ?_
+      (hC.mem_closure_sdiff_singleton_of_mem (M.mem_fundCircuit y _))
+    rintro x ⟨hxC, hxy⟩
+    have hxI := (Set.mem_insert_iff.1 (M.fundCircuit_subset_insert _ _ hxC)).resolve_left hxy
+    exact Finset.mem_inter.2 ⟨hxI, by_contra fun hxT =>
+      hexch y hyTI x (Finset.mem_sdiff.2 ⟨hxI, hxT⟩) ((hmem x hxI).1 hxC)⟩
+
 /-- **The unreachable-set certificate** ([Schrijver2017], proof of Theorem 10.7): let `I ⊆ E` be a
 common independent set of `M₁` and `M₂`. Let `R` contain the source set `X₁(I)`, avoid the sink set
 `X₂(I)`, and be closed under the exchange arcs: `M₁`-arcs from `x ∈ R ∩ I` to `y ∈ E \ I`, and
@@ -359,32 +277,10 @@ theorem card_eq_eRk_add_eRk_of_closed {M₁ M₂ : Matroid α} {E I R : Finset �
     (hcl2 : ∀ y ∈ R \ I, ∀ x ∈ I,
       M₂.Indep ((insert y (I.erase x) : Finset α) : Set α) → x ∈ R) :
     (I.card : ℕ∞) = M₁.eRk ((E \ R : Finset α) : Set α) + M₂.eRk (R : Set α) := by
-  -- `I \ R` spans `E \ R` in `M₁`: an element of `E \ R` extending `I \ R` would be a source, or
-  -- the head of an `M₁`-arc out of `R ∩ I`.
-  have hrk1 : M₁.eRk ((E \ R : Finset α) : Set α) = ((I ∩ (E \ R)).card : ℕ∞) := by
-    refine eRk_eq_card_inter_of_forall_not_indep hI.indep_left (fun y hy hind => ?_)
-      (fun y hy x hx hind => ?_)
-    · obtain ⟨hyER, hy_not_I⟩ := Finset.mem_sdiff.mp hy
-      obtain ⟨hyE, hy_not_R⟩ := Finset.mem_sdiff.mp hyER
-      exact hy_not_R (hX1 y (Finset.mem_sdiff.mpr ⟨hyE, hy_not_I⟩) hind)
-    · obtain ⟨hyER, hy_not_I⟩ := Finset.mem_sdiff.mp hy
-      obtain ⟨hyE, hy_not_R⟩ := Finset.mem_sdiff.mp hyER
-      obtain ⟨hxI, hx_not_ER⟩ := Finset.mem_sdiff.mp hx
-      have hxR : x ∈ R := by
-        by_contra hxR
-        exact hx_not_ER (Finset.mem_sdiff.mpr ⟨hIE hxI, hxR⟩)
-      exact hy_not_R (hcl1 x (Finset.mem_inter.mpr ⟨hxR, hxI⟩) y
-        (Finset.mem_sdiff.mpr ⟨hyE, hy_not_I⟩) hind)
-  -- `I ∩ R` spans `R` in `M₂`: an element of `R` extending `I ∩ R` would be a sink, or the tail of
-  -- an `M₂`-arc into `I \ R`.
-  have hrk2 : M₂.eRk (R : Set α) = ((I ∩ R).card : ℕ∞) := by
-    refine eRk_eq_card_inter_of_forall_not_indep hI.indep_right hX2 (fun y hy x hx hind => ?_)
-    obtain ⟨hxI, hx_not_R⟩ := Finset.mem_sdiff.mp hx
-    exact hx_not_R (hcl2 y hy x hxI hind)
-  have hcard : (I ∩ (E \ R)).card + (I ∩ R).card = I.card := by
-    rw [← Finset.inter_sdiff_assoc, Finset.inter_eq_left.mpr hIE, add_comm,
-      Finset.card_inter_add_card_sdiff]
-  rw [hrk1, hrk2, ← Nat.cast_add, hcard]
+  rw [eRk_eq_card_inter_of_forall_not_indep hI.1 (fun _ _ _ => by grind) fun _ _ _ _ _ => by grind,
+    eRk_eq_card_inter_of_forall_not_indep hI.2 hX2 fun _ _ _ _ _ => by grind,
+    ← Nat.cast_add, ← Finset.inter_sdiff_assoc, Finset.inter_eq_left.2 hIE,
+    add_comm, Finset.card_inter_add_card_sdiff]
 
 end ExchangeTheory
 
@@ -432,17 +328,6 @@ theorem exists_isShortestExchAugWalk {M₁ M₂ : Matroid α} {E I : Finset α}
   obtain ⟨p, hp, hmin⟩ := (measure List.length).wf.has_min {p | IsExchAugWalk M₁ M₂ E I p} hex
   exact ⟨p, hp, fun q hq => not_lt.1 (hmin q hq)⟩
 
-private theorem mem_symmDiff_toFinset {I : Finset α} {p : List α} (a : α) :
-    a ∈ I ∆ p.toFinset ↔ (a ∈ I ↔ a ∉ p) := by
-  rw [Finset.mem_symmDiff, List.mem_toFinset]
-  by_cases haI : a ∈ I <;> by_cases hap : a ∈ p <;> simp [haI, hap]
-
-private theorem isExchArc_iff_mem_flip {M₁ M₂ : Matroid α} {E I : Finset α} {u v : α}
-    (harc : IsExchArc M₁ M₂ E I u v) : (u ∈ I ↔ v ∉ I) := by
-  rcases harc with ⟨huI, hvE, _⟩ | ⟨huE, hvI, _⟩
-  · exact ⟨fun _ => (Finset.mem_sdiff.mp hvE).2, fun _ => huI⟩
-  · exact ⟨fun huI => absurd huI (Finset.mem_sdiff.mp huE).2, fun hv_not => absurd hvI hv_not⟩
-
 /-- A walk in `H(M₁, M₂, I)` starting outside `I` alternates membership in `I` by index parity. -/
 theorem isExchWalk_parity {M₁ M₂ : Matroid α} {E I : Finset α} {p : List α}
     (hchain : List.IsChain (IsExchArc M₁ M₂ E I) p)
@@ -453,88 +338,49 @@ theorem isExchWalk_parity {M₁ M₂ : Matroid α} {E I : Finset α} {p : List �
   | zero => exact fun _ => by simpa [List.head_eq_getElem] using h0
   | succ t ih =>
     intro ht
-    have hflip := isExchArc_iff_mem_flip (List.IsChain.getElem hchain t ht)
-    rw [ih (by omega)] at hflip
-    by_cases hm : p[t + 1] ∈ I <;>
-      simp only [hm, not_true_eq_false, not_false_eq_true, iff_false, iff_true, true_iff,
-        false_iff] at hflip ⊢ <;> omega
-
-omit [DecidableEq α] in
-private theorem isChain_take_append_drop {R : α → α → Prop} {p : List α}
-    (hp : List.IsChain R p) {i j : ℕ} (hi : i < p.length) (hj : j < p.length)
-    (harc : R (p[i]'hi) (p[j]'hj)) :
-    List.IsChain R (p.take (i + 1) ++ p.drop j) := by
-  refine List.IsChain.append (hp.take (i + 1)) (hp.drop j) ?_
-  intro x hx y hy
-  have htake_ne : p.take (i + 1) ≠ [] :=
-    List.ne_nil_of_length_pos (by rw [List.length_take]; omega)
-  have hdrop_ne : p.drop j ≠ [] := by rw [Ne, List.drop_eq_nil_iff]; omega
-  rw [Option.mem_def, List.getLast?_eq_some_getLast htake_ne, Option.some.injEq] at hx
-  rw [Option.mem_def, List.head?_eq_some_head hdrop_ne, Option.some.injEq] at hy
-  subst hx hy
-  have hlast : (p.take (i + 1)).getLast htake_ne = p[i]'hi := by
-    rw [List.getLast_eq_getElem]
-    simp [List.length_take, Nat.min_eq_left (Nat.succ_le_of_lt hi)]
-  have hhead : (p.drop j).head hdrop_ne = p[j]'hj := by
-    rw [List.head_drop]
-  simpa [hlast, hhead] using harc
-
-private theorem isExchAugWalk_take_append_drop {M₁ M₂ : Matroid α} {E I : Finset α} {p : List α}
-    (hp : IsExchAugWalk M₁ M₂ E I p) {i j : ℕ} (hi : i < p.length) (hj : j < p.length)
-    (harc : IsExchArc M₁ M₂ E I (p[i]'hi) (p[j]'hj)) :
-    IsExchAugWalk M₁ M₂ E I (p.take (i + 1) ++ p.drop j) := by
-  obtain ⟨hne, hX1, hX2, hmemE, hchain⟩ := hp
-  have htake_ne : p.take (i + 1) ≠ [] :=
-    List.ne_nil_of_length_pos (by rw [List.length_take]; omega)
-  have hdrop_ne : p.drop j ≠ [] := by rw [Ne, List.drop_eq_nil_iff]; omega
-  have hq_ne : p.take (i + 1) ++ p.drop j ≠ [] := List.append_ne_nil_of_left_ne_nil htake_ne _
-  refine ⟨hq_ne, ?_, ?_, ?_, isChain_take_append_drop hchain hi hj harc⟩
-  · have hhead : (p.take (i + 1) ++ p.drop j).head hq_ne = p.head hne := by
-      rw [List.head_append_of_ne_nil htake_ne, List.head_take]
-    rwa [hhead]
-  · have hlast : (p.take (i + 1) ++ p.drop j).getLast hq_ne = p.getLast hne := by
-      rw [List.getLast_append_of_ne_nil _ hdrop_ne, List.getLast_drop]
-    rwa [hlast]
-  · intro z hz
-    rcases List.mem_append.mp hz with hzt | hzd
-    · exact hmemE z (List.mem_of_mem_take hzt)
-    · exact hmemE z (List.mem_of_mem_drop hzd)
+    have hih := ih (by omega)
+    rcases hchain.getElem t ht with ⟨h₁, h₂, _⟩ | ⟨h₁, h₂, _⟩
+    · have := hih.1 h₁
+      exact iff_of_false (Finset.mem_sdiff.1 h₂).2 (by omega)
+    · have := mt hih.2 (Finset.mem_sdiff.1 h₁).2
+      exact iff_of_true h₂ (by omega)
 
 /-- Reversing every arc of `H(M₁, M₂, I)` gives `H(M₂, M₁, I)`. -/
 theorem isExchArc_swap {M₁ M₂ : Matroid α} {E I : Finset α} {u v : α} :
     IsExchArc M₂ M₁ E I v u ↔ IsExchArc M₁ M₂ E I u v := by
-  unfold IsExchArc
-  constructor <;> rintro (⟨h₁, h₂, h₃⟩ | ⟨h₁, h₂, h₃⟩)
-  exacts [.inr ⟨h₂, h₁, h₃⟩, .inl ⟨h₂, h₁, h₃⟩, .inr ⟨h₂, h₁, h₃⟩, .inl ⟨h₂, h₁, h₃⟩]
+  simp only [IsExchArc]
+  tauto
 
 /-- Reading an `X₁(I)`-to-`X₂(I)` walk of `H(M₁, M₂, I)` backwards gives an augmenting walk of
 `H(M₂, M₁, I)`: its sources and sinks trade places. -/
 theorem IsExchAugWalk.reverse {M₁ M₂ : Matroid α} {E I : Finset α} {p : List α}
     (hp : IsExchAugWalk M₁ M₂ E I p) : IsExchAugWalk M₂ M₁ E I p.reverse := by
   obtain ⟨hne, hX1, hX2, hmemE, hchain⟩ := hp
-  have hne' : p.reverse ≠ [] := List.reverse_ne_nil_iff.mpr hne
-  refine ⟨hne', ?_, ?_, fun z hz => hmemE z (List.mem_reverse.mp hz), ?_⟩
-  · rw [List.head_reverse]
-    exact hX2
-  · rw [List.getLast_reverse]
-    exact hX1
-  · exact List.isChain_reverse.mpr (hchain.imp fun _ _ h => isExchArc_swap.mpr h)
-
-/-- The reverse of a shortest augmenting walk of `H(M₁, M₂, I)` is a shortest augmenting walk of
-`H(M₂, M₁, I)`. -/
-private theorem IsShortestExchAugWalk.reverse {M₁ M₂ : Matroid α} {E I : Finset α} {p : List α}
-    (hshort : IsShortestExchAugWalk M₁ M₂ E I p) : IsShortestExchAugWalk M₂ M₁ E I p.reverse := by
-  refine ⟨hshort.1.reverse, fun q hq => ?_⟩
-  have hle := hshort.2 q.reverse hq.reverse
-  rwa [List.length_reverse, ← List.length_reverse (as := q)]
+  exact ⟨List.reverse_ne_nil_iff.2 hne, by rwa [List.head_reverse],
+    by rwa [List.getLast_reverse],
+    fun z hz => hmemE z (List.mem_reverse.1 hz),
+    List.isChain_reverse.2 (hchain.imp fun _ _ => isExchArc_swap.2)⟩
 
 /-- A shortest augmenting walk has no shortcuts: an arc from `p[i]` to `p[j]` forces
 `j ≤ i + 1`, since otherwise `p[0..i] ++ p[j..]` would be a shorter augmenting walk. -/
 private theorem IsShortestExchAugWalk.le_succ_of_isExchArc {M₁ M₂ : Matroid α} {E I : Finset α}
     {p : List α} (hshort : IsShortestExchAugWalk M₁ M₂ E I p) {i j : ℕ} (hi : i < p.length)
     (hj : j < p.length) (harc : IsExchArc M₁ M₂ E I (p[i]'hi) (p[j]'hj)) : j ≤ i + 1 := by
-  have hlen := hshort.2 _ (isExchAugWalk_take_append_drop hshort.1 hi hj harc)
-  rw [List.length_append, List.length_take, Nat.min_eq_left (by omega), List.length_drop] at hlen
+  obtain ⟨⟨hne, hX1, hX2, hmemE, hchain⟩, hmin⟩ := hshort
+  have ht : p.take (i + 1) ≠ [] := by simp [hne]
+  have hd : p.drop j ≠ [] := by simp [List.drop_eq_nil_iff, hj.not_ge]
+  have hlen := hmin (p.take (i + 1) ++ p.drop j) ⟨List.append_ne_nil_of_left_ne_nil ht _,
+    by rwa [List.head_append_of_ne_nil ht, List.head_take],
+    by rwa [List.getLast_append_of_ne_nil _ hd, List.getLast_drop],
+    fun z hz => (List.mem_append.1 hz).elim (fun h => hmemE z (List.mem_of_mem_take h))
+      (fun h => hmemE z (List.mem_of_mem_drop h)),
+    (hchain.take _).append (hchain.drop _) fun x hx y hy => by
+      rw [List.getLast?_eq_getElem?, List.length_take, Nat.min_eq_left (by omega),
+        Nat.add_sub_cancel, List.getElem?_take_of_lt (by omega),
+        List.getElem?_eq_getElem hi, Option.mem_some_iff] at hx
+      rw [List.head?_drop, List.getElem?_eq_getElem hj, Option.mem_some_iff] at hy
+      exact hx.symm ▸ hy.symm ▸ harc⟩
+  simp only [List.length_append, List.length_take, List.length_drop] at hlen
   omega
 
 /-- Only the first vertex of a shortest augmenting walk is a source: if `p[j] ∈ X₁(I)`, then
@@ -543,12 +389,9 @@ private theorem IsShortestExchAugWalk.eq_zero_of_isExchSource {M₁ M₂ : Matro
     {E I : Finset α} {p : List α} (hshort : IsShortestExchAugWalk M₁ M₂ E I p) {j : ℕ}
     (hj : j < p.length) (hsrc : IsExchSource M₁ E I (p[j]'hj)) : j = 0 := by
   obtain ⟨⟨hne, -, hX2, hmemE, hchain⟩, hmin⟩ := hshort
-  have hdrop_ne : p.drop j ≠ [] := by rw [Ne, List.drop_eq_nil_iff]; omega
-  have haug : IsExchAugWalk M₁ M₂ E I (p.drop j) := by
-    refine ⟨hdrop_ne, ?_, ?_, fun z hz => hmemE z (List.mem_of_mem_drop hz), hchain.drop j⟩
-    · rwa [List.head_drop]
-    · rwa [List.getLast_drop]
-  have hlen := hmin _ haug
+  have hlen := hmin (p.drop j) ⟨by simp [hj.not_ge], by rwa [List.head_drop],
+    by rwa [List.getLast_drop],
+    fun z hz => hmemE z (List.mem_of_mem_drop hz), hchain.drop j⟩
   rw [List.length_drop] at hlen
   omega
 
@@ -560,38 +403,14 @@ theorem IsShortestExchAugWalk.nodup {M₁ M₂ : Matroid α} {E I : Finset α} {
   rw [List.nodup_iff_injective_getElem]
   intro ⟨i, hi⟩ ⟨j, hj⟩ heq
   dsimp only at heq
-  simp only [Fin.mk.injEq]
   by_contra hne_idx
   wlog hij : i < j generalizing i j
-  · exact this j hj i hi heq.symm (Ne.symm hne_idx) (by omega)
+  · exact this j hj i hi heq.symm (Ne.symm hne_idx) (by simp only [Fin.mk.injEq] at hne_idx; omega)
   cases i with
-  | zero =>
-    -- `p[j] = p[0]` is a source, so `j = 0`.
-    have hsrc : IsExchSource M₁ E I (p[j]'hj) := by
-      rwa [← heq, ← List.head_eq_getElem hne]
-    have := hshort.eq_zero_of_isExchSource hj hsrc
-    omega
-  | succ i =>
-    -- The arc `p[i] → p[i + 1] = p[j]` is a shortcut.
-    have harc : IsExchArc M₁ M₂ E I (p[i]'(by omega)) (p[j]'hj) := by
-      rw [← heq]
-      exact List.IsChain.getElem hchain i (by omega)
-    have := hshort.le_succ_of_isExchArc (by omega) hj harc
-    omega
-
-/-- A shortest augmenting walk alternates between `E \ I` and `I`, starting and ending outside `I`,
-so it has an odd number `2k + 1` of vertices. -/
-private theorem IsShortestExchAugWalk.length_eq {M₁ M₂ : Matroid α} {E I : Finset α} {p : List α}
-    (hshort : IsShortestExchAugWalk M₁ M₂ E I p) :
-    ∃ k, p.length = 2 * k + 1 ∧ ∀ t (ht : t < p.length), (p[t]'ht ∈ I ↔ t % 2 = 1) := by
-  obtain ⟨⟨hne, hX1, hX2, -, hchain⟩, -⟩ := hshort
-  have hpar := isExchWalk_parity hchain hne (Finset.mem_sdiff.mp hX1.1).2
-  have hlen_pos : 0 < p.length := List.length_pos_of_ne_nil hne
-  have hlast : p[p.length - 1]'(by omega) ∉ I := by
-    rw [← List.getLast_eq_getElem hne]
-    exact (Finset.mem_sdiff.mp hX2.1).2
-  have hodd : ¬ (p.length - 1) % 2 = 1 := fun h => hlast ((hpar _ _).mpr h)
-  exact ⟨(p.length - 1) / 2, by omega, hpar⟩
+  | zero => exact absurd (hshort.eq_zero_of_isExchSource hj
+      (by rwa [← heq, ← List.head_eq_getElem hne])) (by omega)
+  | succ i => exact absurd (hshort.le_succ_of_isExchArc (i := i) (j := j) (by omega) hj
+      (heq ▸ hchain.getElem i (by omega))) (by omega)
 
 /-- Decomposes the symmetric difference `I ∆ p.toFinset` of an odd-length nodup walk `p`
 alternating between `Iᶜ` (even indices) and `I` (odd indices) into its source `y₀ = p[0]` and
@@ -606,35 +425,29 @@ theorem symmDiff_of_alt_walk {I : Finset α} {p : List α} {t : ℕ}
       y₀ ∉ I ∧ (∀ i, x i ∈ I) ∧ Function.Injective x ∧
       (∀ i, y i ∉ insert y₀ I) ∧ Function.Injective y := by
   intro y₀ x y
-  have hy₀_not_I : y₀ ∉ I := fun h => absurd ((hpar 0 (by omega)).mp h) (by omega)
-  have hx_mem : ∀ i, x i ∈ I := fun i => (hpar _ _).mpr (by omega)
-  have hy_not_I : ∀ i, y i ∉ I := fun i h => absurd ((hpar _ _).mp h) (by omega)
+  have hy₀_not_I : y₀ ∉ I := fun h => by simpa [y₀] using (hpar 0 (by omega)).1 h
+  have hx_mem : ∀ i, x i ∈ I := fun i => (hpar _ _).2 (by omega)
+  have hy_not_I : ∀ i, y i ∉ I := fun i h =>
+    Nat.zero_ne_one (by simpa [y, Nat.add_mod] using (hpar (2 * i.val + 2) (by omega)).1 h)
   have hx_inj : Function.Injective x := fun _ _ h =>
-    Fin.ext (Nat.mul_left_cancel two_pos (Nat.add_right_cancel (hnodup.getElem_inj_iff.mp h)))
+    Fin.ext (Nat.mul_left_cancel two_pos (Nat.add_right_cancel (hnodup.getElem_inj_iff.1 h)))
   have hy_inj : Function.Injective y := fun _ _ h =>
-    Fin.ext (Nat.mul_left_cancel two_pos (Nat.add_right_cancel (hnodup.getElem_inj_iff.mp h)))
-  have hy_not : ∀ i, y i ∉ insert y₀ I := fun i hmem => (Finset.mem_insert.mp hmem).elim
-    (fun heq => Nat.succ_ne_zero _ (hnodup.getElem_inj_iff.mp heq)) (hy_not_I i)
-  have hmem_p : ∀ a, a ∈ p ↔ a = y₀ ∨ (∃ i, x i = a) ∨ ∃ i, y i = a := fun a => by
-    refine ⟨fun hap => ?_, ?_⟩
-    · obtain ⟨r, hr, rfl⟩ := List.mem_iff_getElem.mp hap
-      rcases Nat.even_or_odd' r with ⟨s, rfl | rfl⟩
-      · rcases s with _ | s
-        · exact .inl rfl
-        · exact .inr (.inr ⟨⟨s, by omega⟩, rfl⟩)
-      · exact .inr (.inl ⟨⟨s, by omega⟩, rfl⟩)
-    · rintro (rfl | ⟨i, rfl⟩ | ⟨i, rfl⟩) <;> exact List.getElem_mem _
-  have hI' : I ∆ p.toFinset = (insert y₀ I \ Finset.univ.image x) ∪ Finset.univ.image y := by
-    ext a
-    rw [mem_symmDiff_toFinset, hmem_p]
-    simp only [Finset.mem_union, Finset.mem_sdiff, Finset.mem_insert, Finset.mem_image,
-      Finset.mem_univ, true_and]
-    by_cases haI : a ∈ I
-    · simp [haI, show a ≠ y₀ from fun h => hy₀_not_I (h ▸ haI),
-        show ¬∃ i, y i = a from fun ⟨i, hi⟩ => hy_not_I i (hi ▸ haI)]
-    · simp [haI, show ¬∃ i, x i = a from fun ⟨i, hi⟩ => haI (hi ▸ hx_mem i),
-        or_iff_not_imp_left]
-  exact ⟨hI', hy₀_not_I, hx_mem, hx_inj, hy_not, hy_inj⟩
+    Fin.ext (Nat.mul_left_cancel two_pos (Nat.add_right_cancel (hnodup.getElem_inj_iff.1 h)))
+  have hy_not : ∀ i, y i ∉ insert y₀ I := fun i h => (Finset.mem_insert.1 h).elim
+    (fun heq => Nat.succ_ne_zero _ (hnodup.getElem_inj_iff.1 heq)) (hy_not_I i)
+  have hmem_p (a : α) : a ∈ p ↔ a = y₀ ∨ (∃ i, x i = a) ∨ ∃ i, y i = a := by
+    simp only [List.mem_iff_getElem]
+    refine ⟨fun ⟨r, hr, hre⟩ => ?_, fun h => by
+      rcases h with rfl | ⟨i, rfl⟩ | ⟨i, rfl⟩ <;> exact ⟨_, by omega, rfl⟩⟩
+    rcases r with _ | r
+    · exact .inl hre.symm
+    · rcases Nat.even_or_odd r with ⟨s, hs⟩ | ⟨s, hs⟩
+      · exact .inr (.inl ⟨⟨s, by omega⟩, by simpa [x, show 2 * s + 1 = r + 1 by omega] using hre⟩)
+      · exact .inr (.inr ⟨⟨s, by omega⟩, by simpa [y, show 2 * s + 2 = r + 1 by omega] using hre⟩)
+  refine ⟨Finset.ext fun a => by
+    simp only [Finset.mem_symmDiff, List.mem_toFinset, hmem_p, Finset.mem_union,
+      Finset.mem_sdiff, Finset.mem_insert, Finset.mem_image, Finset.mem_univ, true_and]
+    grind, hy₀_not_I, hx_mem, hx_inj, hy_not, hy_inj⟩
 
 /-- **The `M₁` half of the augmentation.** Read a shortest augmenting walk `p` of `H(M₁, M₂, I)` as
 `y₀, x₀, y₁, x₁, …, y_k` (so `x i = p[2i+1] ∈ I` and `y i = p[2i+2] ∉ I`). Then `y₀ ∈ X₁(I)`, each
@@ -644,36 +457,26 @@ elements. The `M₂` half is this lemma applied to the reversed walk. -/
 private theorem IsShortestExchAugWalk.indep_left_symmDiff {M₁ M₂ : Matroid α} {E I : Finset α}
     {p : List α} (hshort : IsShortestExchAugWalk M₁ M₂ E I p) :
     M₁.Indep ((I ∆ p.toFinset : Finset α) : Set α) ∧ (I ∆ p.toFinset).card = I.card + 1 := by
-  obtain ⟨k, hlen, hpar⟩ := hshort.length_eq
-  obtain ⟨hne, hX1, -, hmemE, hchain⟩ := hshort.1
-  let y₀ : α := p[0]'(by omega)
-  let x : Fin k → α := fun i => p[2 * i.val + 1]'(by omega)
-  let y : Fin k → α := fun i => p[2 * i.val + 2]'(by omega)
-  obtain ⟨hI', hy₀_not_I, hx_mem, hx_inj, hy_not, hy_inj⟩ :=
+  obtain ⟨hne, hX1, hX2, hmemE, hchain⟩ := hshort.1
+  have hpar := isExchWalk_parity hchain hne (Finset.mem_sdiff.1 hX1.1).2
+  set k := (p.length - 1) / 2
+  have hlen : p.length = 2 * k + 1 := by
+    have := List.length_pos_of_ne_nil hne
+    have : ¬ (p.length - 1) % 2 = 1 := fun h => (Finset.mem_sdiff.1 hX2.1).2
+      (by simpa [List.getLast_eq_getElem hne] using (hpar _ (by omega)).2 h)
+    omega
+  obtain ⟨hI', hy₀_not, hx_mem, hx_inj, hy_not, hy_inj⟩ :=
     symmDiff_of_alt_walk hlen hshort.nodup hpar
-  have hy₀ : IsExchSource M₁ E I y₀ := by
-    rw [show y₀ = p.head hne from (List.head_eq_getElem hne).symm]
-    exact hX1
-  have hy_E : ∀ i, y i ∈ E \ I := fun i =>
-    Finset.mem_sdiff.mpr ⟨hmemE _ (List.getElem_mem _), fun h =>
-      hy_not i (Finset.mem_insert_of_mem h)⟩
-  -- Minimality: no later `y i` is a source, and there are no forward chords.
-  have hy_dep : ∀ i, ¬ M₁.Indep ((insert (y i) I : Finset α) : Set α) := fun i hind => by
-    have := hshort.eq_zero_of_isExchSource _ ⟨hy_E i, hind⟩
-    omega
-  have hdiag : ∀ i, M₁.Indep ((insert (y i) (I.erase (x i)) : Finset α) : Set α) := fun i => by
-    rcases (List.IsChain.getElem hchain (2 * i.val + 1) (by omega) :
-        IsExchArc M₁ M₂ E I (x i) (y i)) with ⟨_, _, hind⟩ | ⟨hx_not_I, _, _⟩
-    exacts [hind, absurd (hx_mem i) (Finset.mem_sdiff.mp hx_not_I).2]
-  have hno_chord : ∀ i j : Fin k, i < j →
-      ¬ M₁.Indep ((insert (y j) (I.erase (x i)) : Finset α) : Set α) := fun i j hij hind => by
-    have := hshort.le_succ_of_isExchArc (i := 2 * i.val + 1) (j := 2 * j.val + 2) (by omega)
-      (by omega) (.inl ⟨hx_mem i, hy_E j, hind⟩)
-    have hij' : i.val < j.val := hij
-    omega
-  rw [hI']
-  refine ⟨indep_exchange_chain hy₀.2 hx_mem hx_inj hy_not hy_inj hy_dep hdiag hno_chord, ?_⟩
-  rw [card_exchange hx_mem hx_inj hy_not hy_inj, Finset.card_insert_of_notMem hy₀_not_I]
+  have hy_E (i : Fin k) : p[2 * i.val + 2]'(by omega) ∈ E \ I :=
+    Finset.mem_sdiff.2 ⟨hmemE _ (List.getElem_mem _), mt Finset.mem_insert_of_mem (hy_not i)⟩
+  rw [hI', card_exchange hx_mem hx_inj hy_not hy_inj, Finset.card_insert_of_notMem hy₀_not]
+  exact ⟨indep_exchange_chain (by simpa [List.head_eq_getElem hne] using hX1.2)
+    hx_mem hx_inj hy_not hy_inj
+    (fun i hind => Nat.succ_ne_zero _ (hshort.eq_zero_of_isExchSource _ ⟨hy_E i, hind⟩))
+    (fun i => (hchain.getElem (2 * i.val + 1) (by omega)).elim (fun h => h.2.2)
+      fun h => absurd (hx_mem i) (Finset.mem_sdiff.1 h.1).2)
+    (fun i j hij hind => absurd (hshort.le_succ_of_isExchArc (i := 2 * i.val + 1)
+      (j := 2 * j.val + 2) (by omega) (by omega) (.inl ⟨hx_mem i, hy_E j, hind⟩)) (by omega)), rfl⟩
 
 /-- **Augmenting along a shortest walk** ([Schrijver2017], Theorem 10.6): if `I ⊆ E` and `p` is a
 shortest `X₁(I)`-to-`X₂(I)` walk in the exchange digraph `H(M₁, M₂, I)`, then `I ∆ p` is a common
@@ -688,15 +491,11 @@ theorem IsShortestExchAugWalk.augment {M₁ M₂ : Matroid α} {E I : Finset α}
       IsCommonIndep M₁ M₂ (I ∆ p.toFinset) ∧
       (I ∆ p.toFinset).card = I.card + 1 := by
   obtain ⟨hind₁, hcard⟩ := hshort.indep_left_symmDiff
-  -- The `M₂` half: read the walk backwards, as a shortest walk of `H(M₂, M₁, I)`.
-  have hind₂ := hshort.reverse.indep_left_symmDiff.1
+  have hind₂ := (IsShortestExchAugWalk.indep_left_symmDiff
+    ⟨hshort.1.reverse, fun q hq => by simpa using hshort.2 q.reverse hq.reverse⟩).1
   rw [List.toFinset_reverse] at hind₂
-  refine ⟨fun a ha => ?_, ⟨hind₁, hind₂⟩, hcard⟩
-  obtain ⟨⟨-, -, -, hmemE, -⟩, -⟩ := hshort
-  rw [mem_symmDiff_toFinset] at ha
-  by_cases hap : a ∈ p
-  · exact hmemE a hap
-  · exact hIE (ha.mpr hap)
+  exact ⟨symmDiff_le_sup.trans (Finset.union_subset hIE fun a ha =>
+    hshort.1.2.2.2.1 a (List.mem_toFinset.1 ha)), ⟨hind₁, hind₂⟩, hcard⟩
 
 /-- **No augmenting walk certifies optimality** ([Schrijver2017], Theorem 10.7): if `I ⊆ E` is a
 common independent set and the exchange digraph `H(M₁, M₂, I)` has no `X₁(I)`-to-`X₂(I)` walk,
@@ -708,74 +507,31 @@ theorem exists_separator_of_not_exists_exchAugWalk {M₁ M₂ : Matroid α} {E I
     ∃ U : Finset α, U ⊆ E ∧
       (I.card : ℕ∞) = M₁.eRk (U : Set α) + M₂.eRk ((E \ U : Finset α) : Set α) := by
   classical
-  let ReachPred (z : α) : Prop :=
-    ∃ q : List α, ∃ hne : q ≠ [],
-      IsExchSource M₁ E I (q.head hne) ∧ q.getLast hne = z ∧ IsExchWalk M₁ M₂ E I q
-  let R : Finset α := E.filter ReachPred
-  have hRE : R ⊆ E := Finset.filter_subset _ E
-  have hmemR : ∀ z : α, z ∈ R ↔ z ∈ E ∧ ReachPred z := fun _ => Finset.mem_filter
-  have hX1_in_R : ∀ y ∈ E \ I, M₁.Indep ((insert y I : Finset α) : Set α) → y ∈ R :=
-    fun y hyE hind => (hmemR y).2 ⟨(Finset.mem_sdiff.mp hyE).1, [y], List.cons_ne_nil y [],
-      ⟨hyE, hind⟩, rfl, fun z hz => List.mem_singleton.1 hz ▸ (Finset.mem_sdiff.mp hyE).1,
-      List.isChain_singleton y⟩
-  have hX2_disj : ∀ y ∈ R \ I, ¬ M₂.Indep ((insert y I : Finset α) : Set α) := by
-    intro y hyRI hind₂
-    obtain ⟨hyR, hy_not_I⟩ := Finset.mem_sdiff.mp hyRI
-    obtain ⟨hyE, q, hne, hq1, hqlast, hqwalk⟩ := (hmemR y).mp hyR
-    exact hno ⟨q, hne, hq1, hqlast.symm ▸ ⟨Finset.mem_sdiff.mpr ⟨hyE, hy_not_I⟩, hind₂⟩, hqwalk⟩
-  have extend_walk : ∀ u ∈ R, ∀ v ∈ E, IsExchArc M₁ M₂ E I u v → v ∈ R := fun u huR v hvE harc => by
-    obtain ⟨_, q, hne, hq1, hqlast, hqmem, hqchain⟩ := (hmemR u).mp huR
-    rw [hmemR]
-    have hq'_ne : q ++ [v] ≠ [] := List.append_ne_nil_of_right_ne_nil q (List.cons_ne_nil v [])
-    refine ⟨hvE, q ++ [v], hq'_ne, ?_, ?_, ?_, ?_⟩
-    · rwa [List.head_append_of_ne_nil hne]
-    · simp
-    · exact fun z hz => (List.mem_append.mp hz).elim (hqmem z)
-        fun hzv => List.mem_singleton.mp hzv ▸ hvE
-    · refine List.IsChain.append hqchain (List.isChain_singleton v) ?_
-      intro x hx y hy
-      rw [Option.mem_def, List.getLast?_eq_some_getLast hne, Option.some.injEq] at hx
-      simp only [Option.mem_def, List.head?_cons, Option.some.injEq] at hy
-      subst hx hy
-      rwa [hqlast]
-  have hcl1 : ∀ x ∈ R ∩ I, ∀ y ∈ E \ I,
-      M₁.Indep ((insert y (I.erase x) : Finset α) : Set α) → y ∈ R := fun x hxRI y hyEI hind =>
-    extend_walk x (Finset.mem_inter.mp hxRI).1 y (Finset.mem_sdiff.mp hyEI).1
-      (.inl ⟨(Finset.mem_inter.mp hxRI).2, hyEI, hind⟩)
-  have hcl2 : ∀ y ∈ R \ I, ∀ x ∈ I,
-      M₂.Indep ((insert y (I.erase x) : Finset α) : Set α) → x ∈ R := fun y hyRI x hxI hind => by
-    obtain ⟨hyR, hy_not_I⟩ := Finset.mem_sdiff.mp hyRI
-    exact extend_walk y hyR x (hIE hxI) (.inr ⟨Finset.mem_sdiff.mpr ⟨hRE hyR, hy_not_I⟩, hxI, hind⟩)
+  let R : Finset α := E.filter fun z => ∃ q : List α, ∃ hne : q ≠ [],
+    IsExchSource M₁ E I (q.head hne) ∧ q.getLast hne = z ∧ IsExchWalk M₁ M₂ E I q
+  have extend_walk (u : α) (huR : u ∈ R) (v : α) (hvE : v ∈ E)
+      (harc : IsExchArc M₁ M₂ E I u v) : v ∈ R := by
+    obtain ⟨_, q, hne, hq1, hqlast, hqmem, hqchain⟩ := Finset.mem_filter.1 huR
+    exact Finset.mem_filter.2 ⟨hvE, q ++ [v], by simp,
+      by rwa [List.head_append_of_ne_nil hne], by simp,
+      fun z hz => (List.mem_append.1 hz).elim (hqmem z) fun h => List.mem_singleton.1 h ▸ hvE,
+      hqchain.append (List.isChain_singleton v) fun a ha b hb => by
+        rw [List.getLast?_eq_some_getLast hne, hqlast, Option.mem_some_iff] at ha
+        exact ha.symm ▸ (Option.mem_some_iff.1 hb).symm ▸ harc⟩
   refine ⟨E \ R, Finset.sdiff_subset, ?_⟩
-  rw [Finset.sdiff_sdiff_eq_self hRE]
-  exact card_eq_eRk_add_eRk_of_closed hIE hI hX1_in_R hX2_disj hcl1 hcl2
-
-private theorem exists_commonIndep_card_eq_aux (M₁ M₂ : Matroid α) (E : Finset α) :
-    ∀ fuel : ℕ, ∀ I : Finset α, I ⊆ E → IsCommonIndep M₁ M₂ I → E.card - I.card ≤ fuel →
-      ∃ J U : Finset α, J ⊆ E ∧ U ⊆ E ∧ IsMaxCommonIndep M₁ M₂ E J ∧
-        (J.card : ℕ∞) = M₁.eRk (U : Set α) + M₂.eRk ((E \ U : Finset α) : Set α) := by
-  intro fuel
-  induction fuel with
-  | zero =>
-    intro I hIE hI hrem
-    have hIE_eq : I = E :=
-      Finset.eq_of_subset_of_card_le hIE (by have := Finset.card_le_card hIE; omega)
-    have hno : ¬ ∃ p : List α, IsExchAugWalk M₁ M₂ E I p := by
-      rintro ⟨p, hne, hX1, _, _⟩
-      have hy := hX1.1
-      rw [hIE_eq, sdiff_self] at hy
-      exact Finset.notMem_empty _ hy
-    obtain ⟨U, hUE, heq⟩ := exists_separator_of_not_exists_exchAugWalk hIE hI hno
-    exact ⟨I, U, hIE, hUE, isMaxCommonIndep_of_card_eq_eRk_add_eRk hIE hI heq, heq⟩
-  | succ fuel ih =>
-    intro I hIE hI hrem
-    by_cases hex : ∃ p : List α, IsExchAugWalk M₁ M₂ E I p
-    · obtain ⟨p, hshort⟩ := exists_isShortestExchAugWalk hex
-      obtain ⟨hI'E, hI', hI'card⟩ := hshort.augment hIE
-      have hI'_le_E : (I ∆ p.toFinset).card ≤ E.card := Finset.card_le_card hI'E
-      exact ih (I ∆ p.toFinset) hI'E hI' (by omega)
-    · obtain ⟨U, hUE, heq⟩ := exists_separator_of_not_exists_exchAugWalk hIE hI hex
-      exact ⟨I, U, hIE, hUE, isMaxCommonIndep_of_card_eq_eRk_add_eRk hIE hI heq, heq⟩
+  rw [Finset.sdiff_sdiff_eq_self (Finset.filter_subset _ E)]
+  exact card_eq_eRk_add_eRk_of_closed hIE hI
+    (fun y hyE hind => Finset.mem_filter.2 ⟨(Finset.mem_sdiff.1 hyE).1, [y], by simp,
+      ⟨hyE, hind⟩, rfl, by simp [(Finset.mem_sdiff.1 hyE).1], List.isChain_singleton y⟩)
+    (fun y hy hind₂ => by
+      obtain ⟨hyR, hyI⟩ := Finset.mem_sdiff.1 hy
+      obtain ⟨hyE, q, hne, hq1, hqlast, hqwalk⟩ := Finset.mem_filter.1 hyR
+      exact hno ⟨q, hne, hq1, hqlast.symm ▸ ⟨Finset.mem_sdiff.2 ⟨hyE, hyI⟩, hind₂⟩, hqwalk⟩)
+    (fun x hx y hy hind => extend_walk x (Finset.mem_inter.1 hx).1 y
+      (Finset.mem_sdiff.1 hy).1 (.inl ⟨(Finset.mem_inter.1 hx).2, hy, hind⟩))
+    (fun y hy x hx hind => extend_walk y (Finset.mem_sdiff.1 hy).1 x (hIE hx)
+      (.inr ⟨Finset.mem_sdiff.2 ⟨(Finset.mem_filter.1 (Finset.mem_sdiff.1 hy).1).1,
+        (Finset.mem_sdiff.1 hy).2⟩, hx, hind⟩))
 
 /-- **Edmonds' matroid intersection theorem** (`ℕ∞` rank form; [Edmonds1970]; [Schrijver2017],
 Theorem 10.9; [Schrijver2003], Chapter 41): for matroids `M₁ M₂ : Matroid α` and a finite candidate
@@ -788,9 +544,17 @@ read off `U` (`exists_separator_of_not_exists_exchAugWalk`). -/
 theorem exists_commonIndep_card_eq_eRk_add_eRk (M₁ M₂ : Matroid α) (E : Finset α) :
     ∃ I U : Finset α, U ⊆ E ∧ IsMaxCommonIndep M₁ M₂ E I ∧
       (I.card : ℕ∞) = M₁.eRk (U : Set α) + M₂.eRk ((E \ U : Finset α) : Set α) := by
-  obtain ⟨I, U, -, hUE, hmax, heq⟩ := exists_commonIndep_card_eq_aux M₁ M₂ E E.card ∅
-    (Finset.empty_subset E) (isCommonIndep_empty M₁ M₂) (by simp)
-  exact ⟨I, U, hUE, hmax, heq⟩
+  classical
+  obtain ⟨I, hI, hmax⟩ := Finset.exists_max_image
+    (E.powerset.filter (IsCommonIndep M₁ M₂)) Finset.card ⟨∅, by simp⟩
+  obtain ⟨hIE, hI⟩ := Finset.mem_filter.1 hI
+  rw [Finset.mem_powerset] at hIE
+  obtain ⟨U, hUE, heq⟩ := exists_separator_of_not_exists_exchAugWalk hIE hI fun hex => by
+    obtain ⟨p, hshort⟩ := exists_isShortestExchAugWalk hex
+    obtain ⟨hI'E, hI', hcard⟩ := hshort.augment hIE
+    have := hmax _ (Finset.mem_filter.2 ⟨Finset.mem_powerset.2 hI'E, hI'⟩)
+    omega
+  exact ⟨I, U, hUE, isMaxCommonIndep_of_card_eq_eRk_add_eRk hIE hI heq, heq⟩
 
 /-- **Edmonds' matroid intersection theorem** (`ℕ` rank form): some maximum common independent
 subset `I ⊆ E` and some `U ⊆ E` satisfy `I.card = (M₁.eRk ↑U).toNat + (M₂.eRk ↑(E \ U)).toNat`.
@@ -799,8 +563,8 @@ theorem exists_commonIndep_card_eq_rk_add_rk (M₁ M₂ : Matroid α) (E : Finse
     ∃ I U : Finset α, U ⊆ E ∧ IsMaxCommonIndep M₁ M₂ E I ∧
       I.card = (M₁.eRk (U : Set α)).toNat + (M₂.eRk ((E \ U : Finset α) : Set α)).toNat := by
   obtain ⟨I, U, hUE, hmax, heq⟩ := exists_commonIndep_card_eq_eRk_add_eRk M₁ M₂ E
-  rw [← cast_toNat_eRk_add_toNat_eRk] at heq
-  exact ⟨I, U, hUE, hmax, Nat.cast_injective heq⟩
+  exact ⟨I, U, hUE, hmax, Nat.cast_injective <|
+    heq.trans (cast_toNat_eRk_add_toNat_eRk M₁ M₂ E U).symm⟩
 
 /-- **Edmonds' matroid intersection theorem** (min–max form; [Edmonds1970]; [Schrijver2017],
 Theorem 10.9): for matroids `M₁ M₂ : Matroid α` and a finite candidate ground set `E : Finset α`,
@@ -812,12 +576,9 @@ theorem iSup_card_eq_iInf_eRk_add_eRk (M₁ M₂ : Matroid α) (E : Finset α) :
   refine le_antisymm (iSup₂_le fun J hJ => le_iInf₂ fun V _ =>
     hJ.2.card_le_eRk_add_eRk hJ.1 V) ?_
   obtain ⟨I, U, hUE, hmax, heq⟩ := exists_commonIndep_card_eq_eRk_add_eRk M₁ M₂ E
-  calc ⨅ (U : Finset α) (_ : U ⊆ E), M₁.eRk (U : Set α) + M₂.eRk ((E \ U : Finset α) : Set α)
-      ≤ M₁.eRk (U : Set α) + M₂.eRk ((E \ U : Finset α) : Set α) := iInf₂_le U hUE
-    _ = (I.card : ℕ∞) := heq.symm
-    _ ≤ ⨆ (I : Finset α) (_ : I ⊆ E ∧ IsCommonIndep M₁ M₂ I), (I.card : ℕ∞) :=
-      le_iSup₂ (f := fun (I : Finset α) (_ : I ⊆ E ∧ IsCommonIndep M₁ M₂ I) => (I.card : ℕ∞))
-        I ⟨hmax.1, hmax.2.1⟩
+  exact (iInf₂_le U hUE).trans (heq ▸ le_iSup₂
+    (f := fun (I : Finset α) (_ : I ⊆ E ∧ IsCommonIndep M₁ M₂ I) => (I.card : ℕ∞))
+    I ⟨hmax.1, hmax.2.1⟩)
 
 omit [DecidableEq α] in
 /-- **Edmonds' matroid intersection theorem** (`Set` min–max form; [Edmonds1970]; [Schrijver2017],
@@ -832,20 +593,10 @@ theorem iSup_encard_eq_iInf_eRk_add_eRk (M₁ M₂ : Matroid α) {X : Set α} (h
   refine le_antisymm (iSup₂_le fun J hJ => le_iInf₂ fun V _ =>
     encard_le_eRk_add_eRk hJ.1 hJ.2.1 hJ.2.2 V) ?_
   obtain ⟨I, U, hUE, hmax, heq⟩ := exists_commonIndep_card_eq_eRk_add_eRk M₁ M₂ hX.toFinset
-  have hUX : (U : Set α) ⊆ X := by
-    intro a ha
-    exact (Set.Finite.mem_toFinset hX).mp (hUE ha)
-  have hIX : (I : Set α) ⊆ X := by
-    intro a ha
-    exact (Set.Finite.mem_toFinset hX).mp (hmax.1 ha)
-  have hsd : X \ (U : Set α) = ((hX.toFinset \ U : Finset α) : Set α) := by
-    rw [Finset.coe_sdiff, Set.Finite.coe_toFinset]
-  calc ⨅ (U : Set α) (_ : U ⊆ X), M₁.eRk U + M₂.eRk (X \ U)
-      ≤ M₁.eRk (U : Set α) + M₂.eRk (X \ (U : Set α)) := iInf₂_le (U : Set α) hUX
-    _ = (I : Set α).encard := by rw [hsd, ← heq, Set.encard_coe_eq_coe_finsetCard]
-    _ ≤ ⨆ (I : Set α) (_ : I ⊆ X ∧ M₁.Indep I ∧ M₂.Indep I), I.encard :=
-      le_iSup₂ (f := fun (I : Set α) (_ : I ⊆ X ∧ M₁.Indep I ∧ M₂.Indep I) => I.encard)
-        (I : Set α) ⟨hIX, hmax.2.1.indep_left, hmax.2.1.indep_right⟩
+  refine (iInf₂_le (U : Set α) (hX.coe_toFinset ▸ Finset.coe_subset.2 hUE)).trans ?_
+  rw [← hX.coe_toFinset, ← Finset.coe_sdiff, ← heq, ← Set.encard_coe_eq_coe_finsetCard]
+  exact le_iSup₂ (f := fun (I : Set α) (_ : I ⊆ ↑hX.toFinset ∧ M₁.Indep I ∧ M₂.Indep I) => I.encard)
+    (I : Set α) ⟨Finset.coe_subset.2 hmax.1, hmax.2.1.1, hmax.2.1.2⟩
 
 end ExchangeWalkAugmentation
 

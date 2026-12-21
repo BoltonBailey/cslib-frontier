@@ -15,7 +15,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.St
 public import CslibFrontier.Computability.TreeEval.Ary.IterativeEncoding
 import CslibFrontier.Foundations.Data.List.SumBounds
 import CslibFrontier.Foundations.Data.Rat.Basic
-import Mathlib.Tactic.Ring
 
 /-!
 # Weight-cost, bit-length bounds, and encoded factor tables for variable elimination
@@ -81,124 +80,88 @@ section IntegerCost
 
 variable {V : Type*}
 
-private def IntBudgetFor (d W : ℕ) (f : FactorTable ℤ V) (b : ℕ × ℕ) : Prop :=
-  ∀ z ∈ f.entries.toList, z.natAbs ≤ d ^ b.1 * W ^ b.2
-
 private def IntBudgetInvariant (d W M₀ k : ℕ) (s : ElimState ℤ V) : Prop :=
-  ∃ (iso : ℕ) (buds : List (ℕ × ℕ)),
-    List.Forall₂ (IntBudgetFor d W) s.live buds ∧
+  ∃ (iso : ℕ) (bs : List (FactorTable ℤ V × ℕ × ℕ)),
+    bs.map Prod.fst = s.live ∧
+    (∀ p ∈ bs, ∀ z ∈ p.1.entries.toList, z.natAbs ≤ d ^ p.2.1 * W ^ p.2.2) ∧
     s.scalar.natAbs ≤ d ^ iso ∧
-    iso + (buds.map Prod.fst).sum ≤ k ∧
-    (buds.map Prod.snd).sum ≤ M₀
+    iso + (bs.map fun p => p.2.1).sum ≤ k ∧
+    (bs.map fun p => p.2.2).sum ≤ M₀
 
-private theorem prod_natAbs_le_of_forall₂ {d W : ℕ}
-    {bucket : List (FactorTable ℤ V)} {buds : List (ℕ × ℕ)}
-    (hb : List.Forall₂ (IntBudgetFor d W) bucket buds) (σ : V → ℕ) :
-    ((bucket.map fun f => FactorTable.evalAt d f σ).prod).natAbs ≤
-      d ^ (buds.map Prod.fst).sum * W ^ (buds.map Prod.snd).sum := by
-  induction hb with
+private theorem prod_natAbs_le_of_budget {d W : ℕ}
+    {bs : List (FactorTable ℤ V × ℕ × ℕ)}
+    (hb : ∀ p ∈ bs, ∀ z ∈ p.1.entries.toList, z.natAbs ≤ d ^ p.2.1 * W ^ p.2.2) (σ : V → ℕ) :
+    (((bs.map Prod.fst).map fun f : FactorTable ℤ V => f.evalAt d σ).prod).natAbs ≤
+      d ^ (bs.map fun p => p.2.1).sum * W ^ (bs.map fun p => p.2.2).sum := by
+  induction bs with
   | nil => simp
-  | @cons f b fs bs hhead _ ih =>
-      have hf : (FactorTable.evalAt d f σ).natAbs ≤ d ^ b.1 * W ^ b.2 := by
-        rw [FactorTable.evalAt, Array.getD]
-        split_ifs with hidx
-        · exact hhead _ (Array.getElem_mem_toList hidx)
-        · simp
-      simp only [List.map_cons, List.prod_cons, Int.natAbs_mul, List.sum_cons, pow_add]
-      exact (Nat.mul_le_mul hf ih).trans_eq (by ring)
-
-private theorem filter_forall₂ {α β : Type*} (p : α → Bool) {R : α → β → Prop} :
-    ∀ {l : List α} {bs : List β}, List.Forall₂ R l bs →
-      ∃ b₁ b₂ : List β,
-        List.Forall₂ R (l.filter p) b₁ ∧
-        List.Forall₂ R (l.filter fun a => !p a) b₂ ∧
-        (∀ g : β → ℕ, (b₁.map g).sum + (b₂.map g).sum = (bs.map g).sum)
-  | [], [], .nil => ⟨[], [], .nil, .nil, fun _ => rfl⟩
-  | a :: l, x :: b, .cons hab hrest => by
-      rcases filter_forall₂ p hrest with ⟨b₁, b₂, h₁, h₂, hsum⟩
-      by_cases ha : p a = true
-      · refine ⟨x :: b₁, b₂, by simpa [ha] using h₁.cons hab, by simpa [ha] using h₂, fun g => ?_⟩
-        simp only [List.map_cons, List.sum_cons]; have := hsum g; omega
-      · refine ⟨b₁, x :: b₂, by simpa [ha] using h₁, by simpa [ha] using h₂.cons hab, fun g => ?_⟩
-        simp only [List.map_cons, List.sum_cons]; have := hsum g; omega
+  | cons p bs ih =>
+    simp only [List.map_cons, List.prod_cons, Int.natAbs_mul, List.sum_cons, pow_add]
+    refine (Nat.mul_le_mul (n₂ := d ^ p.2.1 * W ^ p.2.2) ?_
+      (ih fun q hq => hb q (List.mem_cons_of_mem _ hq))).trans_eq (by ring)
+    rw [FactorTable.evalAt, Array.getD]
+    split_ifs with hidx
+    · exact hb p List.mem_cons_self _ (Array.getElem_mem_toList hidx)
+    · simp
 
 private theorem intBudgetInvariant_elimVar [DecidableEq V] {d W M₀ k : ℕ} (x : V)
     {s : ElimState ℤ V} (hs : IntBudgetInvariant d W M₀ k s) :
     IntBudgetInvariant d W M₀ (k + 1) (elimVar d x s) := by
-  rcases hs with ⟨iso, buds, hforall, hiso, hfst, hsnd⟩
-  by_cases hx : x ∈ s.remaining
-  · rw [elimVar]
-    simp only [hx, ↓reduceIte]
-    split_ifs with hb
-    · refine ⟨iso + 1, buds, hforall, ?_, by omega, hsnd⟩
+  rcases hs with ⟨iso, bs, hmap, hbud, hiso, hfst, hsnd⟩
+  simp only [elimVar]
+  split_ifs with hx hb
+  · exact ⟨iso + 1, bs, hmap, hbud, by
       rw [Int.natAbs_mul, Int.natAbs_natCast, pow_succ]
-      exact Nat.mul_le_mul_right d hiso
-    · let p := fun f : FactorTable ℤ V => decide (x ∈ f.scope)
-      rcases filter_forall₂ p hforall with ⟨budsB, budsR, hB, hR, hsum⟩
-      simp only [p] at hR
-      let tNew := (budsB.map Prod.fst).sum + 1
-      let mNew := (budsB.map Prod.snd).sum
-      have hnew : IntBudgetFor d W (elimBucketTable d x (s.live.filter p)) (tNew, mNew) := by
-        intro z hz
-        simp only [elimBucketTable, Array.toList_ofFn, List.mem_ofFn] at hz
-        rcases hz with ⟨idx, rfl⟩
-        refine (Int.natAbs_sum_le _ _).trans <|
-          (Finset.sum_le_sum fun a _ => prod_natAbs_le_of_forall₂ hB _).trans_eq ?_
-        simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul, tNew, mNew,
-          pow_succ']
-        ring
-      have h₁ := hsum Prod.fst
-      have h₂ := hsum Prod.snd
-      refine ⟨iso, (tNew, mNew) :: budsR, List.Forall₂.cons hnew hR, hiso, ?_, ?_⟩ <;>
-        simp only [List.map_cons, List.sum_cons, tNew, mNew] <;> omega
-  · simp only [elimVar, hx, ↓reduceIte]
-    exact ⟨iso, buds, hforall, hiso, by omega, hsnd⟩
-
-private theorem intBudgetInvariant_init (d : ℕ) {W : ℕ}
-    (factors : List (FactorTable ℤ V)) (declared : List V)
-    (hinit : ∀ f ∈ factors, ∀ z ∈ f.entries.toList, z.natAbs ≤ W) :
-    IntBudgetInvariant d W factors.length 0 (ElimState.ofFactors factors declared) := by
-  refine ⟨0, factors.map (fun _ => (0, 1)), ?_, by simp [ElimState.ofFactors], by simp, ?_⟩
-  · simp only [ElimState.ofFactors]
-    clear declared
-    induction factors with
-    | nil => exact .nil
-    | cons f fs ih =>
-        refine List.Forall₂.cons ?_ (ih fun g hg => hinit g (by simp [hg]))
-        intro z hz
-        simpa [IntBudgetFor] using hinit f (by simp) z hz
-  · simp
+      exact Nat.mul_le_mul_right d hiso, by omega, hsnd⟩
+  · let bsB := bs.filter fun p => decide (x ∈ p.1.scope)
+    let bsR := bs.filter fun p => decide (x ∉ p.1.scope)
+    have hBmap : bsB.map Prod.fst = s.live.filter fun f => decide (x ∈ f.scope) := by
+      simpa [bsB, List.filter_map, Function.comp_def] using
+        congrArg (List.filter fun f => decide (x ∈ f.scope)) hmap
+    have hRmap : bsR.map Prod.fst = s.live.filter fun f => decide (x ∉ f.scope) := by
+      simpa [bsR, List.filter_map, Function.comp_def] using
+        congrArg (List.filter fun f => decide (x ∉ f.scope)) hmap
+    have h₁ := List.sum_map_filter_add_sum_map_filter_not
+      (fun p : FactorTable ℤ V × ℕ × ℕ => x ∈ p.1.scope) (·.2.1) bs
+    have h₂ := List.sum_map_filter_add_sum_map_filter_not
+      (fun p : FactorTable ℤ V × ℕ × ℕ => x ∈ p.1.scope) (·.2.2) bs
+    refine ⟨iso, (elimBucketTable d x (s.live.filter fun f => decide (x ∈ f.scope)),
+        (bsB.map fun p => p.2.1).sum + 1, (bsB.map fun p => p.2.2).sum) :: bsR,
+      by simp [hRmap], fun p hp => (List.mem_cons.1 hp).elim (fun e => e ▸ fun z hz => ?_)
+        fun hp => hbud p (List.mem_filter.1 hp).1,
+      hiso, by simp only [List.map_cons, List.sum_cons, bsB, bsR]; omega,
+      by simp only [List.map_cons, List.sum_cons, bsB, bsR]; omega⟩
+    obtain ⟨idx, rfl⟩ := by simpa [elimBucketTable] using hz
+    let out := bucketOutScope x (s.live.filter fun f => decide (x ∈ f.scope))
+    refine (Int.natAbs_sum_le _ _).trans <| (Finset.sum_le_card_nsmul Finset.univ _
+      (d ^ (bsB.map fun p => p.2.1).sum * W ^ (bsB.map fun p => p.2.2).sum) fun a _ => by
+        have hp := prod_natAbs_le_of_budget (bs := bsB)
+          (fun p hp => hbud p (List.mem_filter.1 hp).1)
+          (fun v => if v = x then a.val else assignScope out (lsbDecode d out.length idx.val) v)
+        rwa [hBmap] at hp).trans_eq ?_
+    simp only [Finset.card_univ, Fintype.card_fin, smul_eq_mul, pow_succ']
+    ring
+  · exact ⟨iso, bs, hmap, hbud, hiso, by omega, hsnd⟩
 
 private theorem intBudgetInvariant_eliminateOrder [DecidableEq V] (d W M₀ : ℕ) :
     ∀ (order : List V) (k : ℕ) (s : ElimState ℤ V),
       IntBudgetInvariant d W M₀ k s →
       IntBudgetInvariant d W M₀ (k + order.length) (eliminateOrder d order s)
-  | [], k, s, hs => by simpa [eliminateOrder] using hs
+  | [], _, _, hs => by simpa [eliminateOrder] using hs
   | x :: xs, k, s, hs => by
-      have hs' := intBudgetInvariant_elimVar x hs
-      have hres := intBudgetInvariant_eliminateOrder d W M₀ xs (k + 1) (elimVar d x s) hs'
-      simpa [eliminateOrder, Nat.add_assoc, Nat.add_comm 1 xs.length] using hres
+    simpa [eliminateOrder, Nat.add_assoc, Nat.add_comm 1 xs.length] using
+      intBudgetInvariant_eliminateOrder d W M₀ xs (k + 1) (elimVar d x s)
+        (intBudgetInvariant_elimVar x hs)
 
-private theorem natAbs_prod_entries_le {d W : ℕ}
-    {live : List (FactorTable ℤ V)} {buds : List (ℕ × ℕ)}
-    (hb : List.Forall₂ (IntBudgetFor d W) live buds) :
-    (live.map fun (f : FactorTable ℤ V) => f.entries.getD 0 0).prod.natAbs ≤
-      d ^ (buds.map Prod.fst).sum * W ^ (buds.map Prod.snd).sum := by
-  have h := prod_natAbs_le_of_forall₂ hb (fun _ => 0)
-  simpa only [FactorTable.evalAt, ofDigits_map_zero] using h
-
-private theorem natAbs_result_of_intBudget {d W M₀ k : ℕ} (hd : 0 < d)
-    (hW : 0 < W) {s : ElimState ℤ V} (hs : IntBudgetInvariant d W M₀ k s) :
-    s.result.natAbs ≤ d ^ k * W ^ M₀ := by
-  rcases hs with ⟨iso, buds, hforall, hiso, hfst, hsnd⟩
-  have hprod := natAbs_prod_entries_le hforall
-  rw [ElimState.result, Int.natAbs_mul]
-  calc s.scalar.natAbs * (s.live.map fun (f : FactorTable ℤ V) => f.entries.getD 0 0).prod.natAbs
-      ≤ d ^ iso * (d ^ (buds.map Prod.fst).sum * W ^ (buds.map Prod.snd).sum) := by gcongr
-    _ = d ^ (iso + (buds.map Prod.fst).sum) * W ^ (buds.map Prod.snd).sum := by
-        rw [pow_add, mul_assoc]
-    _ ≤ d ^ k * W ^ M₀ :=
-        Nat.mul_le_mul (Nat.pow_le_pow_right hd hfst) (Nat.pow_le_pow_right hW hsnd)
+private theorem intBudgetInvariant_ofFactors [DecidableEq V] (d W : ℕ)
+    (factors : List (FactorTable ℤ V)) (declared order : List V)
+    (hinit : ∀ f ∈ factors, ∀ z ∈ f.entries.toList, z.natAbs ≤ W) :
+    IntBudgetInvariant d W factors.length order.length
+      (eliminateOrder d order (ElimState.ofFactors factors declared)) :=
+  Nat.zero_add order.length ▸ intBudgetInvariant_eliminateOrder d W factors.length order 0 _
+    ⟨0, factors.map fun f => (f, 0, 1), by simp [ElimState.ofFactors, Function.comp_def],
+      by simpa using hinit, by simp [ElimState.ofFactors], by simp [Function.comp_def],
+      by simp [Function.comp_def]⟩
 
 /-- Final `ℤ` scalar contraction result has magnitude at most
 `d ^ order.length * W ^ factors.length`. -/
@@ -207,20 +170,14 @@ theorem natAbs_result_eliminateOrder_le [DecidableEq V] {d W : ℕ} (hd : 0 < d)
     (hinit : ∀ f ∈ factors, ∀ z ∈ f.entries.toList, z.natAbs ≤ W) :
     (eliminateOrder d order (ElimState.ofFactors factors declared)).result.natAbs ≤
       d ^ order.length * W ^ factors.length := by
-  have hinv := intBudgetInvariant_eliminateOrder d W factors.length order 0 _
-    (intBudgetInvariant_init d factors declared hinit)
-  rw [Nat.zero_add] at hinv
-  exact natAbs_result_of_intBudget hd hW hinv
-
-private theorem exists_budget_of_forall₂ {V : Type*} {R : FactorTable ℤ V → ℕ × ℕ → Prop}
-    {f : FactorTable ℤ V} :
-    ∀ {l : List (FactorTable ℤ V)} {bs : List (ℕ × ℕ)}, List.Forall₂ R l bs → f ∈ l →
-      ∃ b ∈ bs, R f b ∧ b.1 ≤ (bs.map Prod.fst).sum ∧ b.2 ≤ (bs.map Prod.snd).sum
-  | _ :: _, b :: _, .cons hab hrest, hf => by
-      rcases List.mem_cons.mp hf with rfl | hf
-      · exact ⟨b, by simp, hab, by simp, by simp⟩
-      · rcases exists_budget_of_forall₂ hrest hf with ⟨c, hcb, hRc, h1, h2⟩
-        exact ⟨c, by simp [hcb], hRc, by simp; omega, by simp; omega⟩
+  obtain ⟨iso, bs, hmap, hbud, hiso, hfst, hsnd⟩ :=
+    intBudgetInvariant_ofFactors d W factors declared order hinit
+  have hprod := prod_natAbs_le_of_budget hbud (fun _ => 0)
+  simp only [hmap, FactorTable.evalAt, ofDigits_map_zero] at hprod
+  rw [ElimState.result, Int.natAbs_mul]
+  refine (Nat.mul_le_mul hiso hprod).trans ?_
+  rw [← mul_assoc, ← pow_add]
+  exact Nat.mul_le_mul (Nat.pow_le_pow_right hd hfst) (Nat.pow_le_pow_right hW hsnd)
 
 /-- Every live `ℤ` entry produced at any step along `order` has magnitude at most
 `d ^ order.length * W ^ factors.length`. -/
@@ -231,14 +188,13 @@ theorem natAbs_entry_eliminateOrder_le [DecidableEq V] {d W : ℕ} (hd : 0 < d) 
     (hf : f ∈ (eliminateOrder d order (ElimState.ofFactors factors declared)).live)
     {z : ℤ} (hz : z ∈ f.entries.toList) :
     z.natAbs ≤ d ^ order.length * W ^ factors.length := by
-  have hinv := intBudgetInvariant_eliminateOrder d W factors.length order 0 _
-    (intBudgetInvariant_init d factors declared hinit)
-  rw [Nat.zero_add] at hinv
-  rcases hinv with ⟨iso, buds, hforall, _, hfst, hsnd⟩
-  rcases exists_budget_of_forall₂ hforall hf with ⟨b, _, hb, hb1, hb2⟩
-  exact le_trans (hb z hz) (Nat.mul_le_mul
-    (Nat.pow_le_pow_right hd (le_trans hb1 (by omega)))
-    (Nat.pow_le_pow_right hW (le_trans hb2 hsnd)))
+  obtain ⟨iso, bs, hmap, hbud, _, hfst, hsnd⟩ :=
+    intBudgetInvariant_ofFactors d W factors declared order hinit
+  obtain ⟨p, hp, rfl⟩ := List.mem_map.1 (hmap.symm ▸ hf)
+  have := List.le_sum_of_mem (List.mem_map.2 ⟨p, hp, rfl⟩ : p.2.1 ∈ bs.map fun p => p.2.1)
+  have := List.le_sum_of_mem (List.mem_map.2 ⟨p, hp, rfl⟩ : p.2.2 ∈ bs.map fun p => p.2.2)
+  exact (hbud p hp z hz).trans (Nat.mul_le_mul
+    (Nat.pow_le_pow_right hd (by omega)) (Nat.pow_le_pow_right hW (by omega)))
 
 /-- Every live `ℤ` entry throughout `order` has binary code length at most
 `order.length * d.size + factors.length * W.size + 3` under `encIntBin`. -/
@@ -250,15 +206,9 @@ theorem length_encIntBin_entry_eliminateOrder_le [DecidableEq V] {d W : ℕ} (hd
     {z : ℤ} (hz : z ∈ f.entries.toList) :
     (encIntBin z).length ≤ order.length * d.size + factors.length * W.size + 3 := by
   rw [length_encIntBin]
-  have hz_le := natAbs_entry_eliminateOrder_le hd hW factors declared order hinit hf hz
-  calc z.natAbs.size + 1
-      ≤ (d ^ order.length * W ^ factors.length).size + 1 :=
-        Nat.add_le_add_right (Nat.size_le_size hz_le) 1
-    _ ≤ ((d ^ order.length).size + (W ^ factors.length).size) + 1 :=
-        Nat.add_le_add_right (Nat.size_mul_le _ _) 1
-    _ ≤ ((order.length * d.size + 1) + (factors.length * W.size + 1)) + 1 :=
-        Nat.add_le_add_right (Nat.add_le_add (Nat.size_pow_le _ _) (Nat.size_pow_le _ _)) 1
-    _ = order.length * d.size + factors.length * W.size + 3 := by omega
+  grind [Nat.size_le_size (natAbs_entry_eliminateOrder_le hd hW factors declared order hinit hf hz),
+    Nat.size_mul_le (d ^ order.length) (W ^ factors.length),
+    Nat.size_pow_le d order.length, Nat.size_pow_le W factors.length]
 
 end IntegerCost
 
@@ -279,16 +229,11 @@ variable {V : Type*}
 theorem liveFieldBits_le_liveEntries_mul_size (p : ℕ) [NeZero p]
     (live : List (FactorTable (ZMod p) V)) :
     liveFieldBits p live ≤ liveEntries live * p.size := by
-  have h1 : liveFieldBits p live ≤ (live.map fun f => f.entries.size * p.size).sum := by
-    unfold liveFieldBits
-    refine List.Forall₂.sum_le_sum ?_
-    simp only [List.forall₂_map_left_iff, List.forall₂_map_right_iff, List.forall₂_same]
-    intro f _
-    exact (List.sum_map_le_length_mul fun x _ =>
-      Cslib.TreeEval.Ary.Iter.length_encField_le p x).trans_eq (by simp)
-  have h2 : (live.map fun f => f.entries.size * p.size).sum = liveEntries live * p.size := by
-    simpa [liveEntries] using List.sum_map_mul_right live (fun f => f.entries.size) p.size
-  exact h2 ▸ h1
+  rw [liveFieldBits, liveEntries, ← List.sum_map_mul_right]
+  refine List.Forall₂.sum_le_sum ?_
+  simp only [List.forall₂_map_left_iff, List.forall₂_map_right_iff, List.forall₂_same]
+  exact fun f _ => (List.sum_map_le_length_mul fun x _ =>
+    Cslib.TreeEval.Ary.Iter.length_encField_le p x).trans_eq (by simp)
 
 /-- Encoded bit storage across all live `ZMod p` factor tables at every prefix `order.take k`
 is bounded by `peakLiveEntries d order init * p.size`. -/
@@ -334,11 +279,11 @@ theorem rat_list_prod_bounds {A B : ℕ} :
       rs.prod.num.natAbs ≤ A ^ rs.length ∧ rs.prod.den ≤ B ^ rs.length
   | [], _ => by simp
   | r :: rs, h => by
-      have hr := h r (by simp)
-      have hrs := rat_list_prod_bounds rs fun y hy => h y (by simp [hy])
-      rw [List.prod_cons, List.length_cons, pow_succ', pow_succ']
-      rcases rat_mul_bounds r rs.prod with ⟨hn, hd⟩
-      exact ⟨le_trans hn (Nat.mul_le_mul hr.1 hrs.1), le_trans hd (Nat.mul_le_mul hr.2 hrs.2)⟩
+    have ⟨hrn, hrd⟩ := h r List.mem_cons_self
+    have ⟨hsn, hsd⟩ := rat_list_prod_bounds rs fun y hy => h y (List.mem_cons_of_mem _ hy)
+    simp only [List.prod_cons, List.length_cons, pow_succ']
+    exact ⟨(Rat.natAbs_num_mul_le ..).trans (Nat.mul_le_mul hrn hsn),
+      (Rat.den_mul_le ..).trans (Nat.mul_le_mul hrd hsd)⟩
 
 /-- Height and denominator bounds for a sum over `Finset.range c` of bounded rationals. -/
 theorem rat_sum_finset_bounds {P Q : ℕ} (hQ : 1 ≤ Q) (f : ℕ → ℚ) :
@@ -348,19 +293,13 @@ theorem rat_sum_finset_bounds {P Q : ℕ} (hQ : 1 ≤ Q) (f : ℕ → ℚ) :
   | 0, _ => by simp
   | 1, h => by simpa using h 0 (by decide)
   | c + 2, h => by
-      have ih := rat_sum_finset_bounds hQ f (c + 1) fun i hi => h i (by omega)
-      have hlast := h (c + 1) (by omega)
-      rw [Finset.sum_range_succ]
-      rcases rat_add_bounds (∑ i ∈ Finset.range (c + 1), f i) (f (c + 1)) with ⟨hn, hd⟩
-      have hden_le : (∑ i ∈ Finset.range (c + 1), f i).den * (f (c + 1)).den ≤ Q ^ (c + 2) := by
-        rw [pow_succ Q (c + 1)]
-        exact Nat.mul_le_mul ih.2 hlast.2
-      have hnum_le : (∑ i ∈ Finset.range (c + 1), f i).num.natAbs * (f (c + 1)).den +
-          (f (c + 1)).num.natAbs * (∑ i ∈ Finset.range (c + 1), f i).den ≤
-          (c + 2) * P * Q ^ (c + 1) :=
-        (Nat.add_le_add (Nat.mul_le_mul ih.1 hlast.2) (Nat.mul_le_mul hlast.1 ih.2)).trans_eq
-          (by rw [Nat.add_sub_cancel]; ring)
-      exact ⟨le_trans hn hnum_le, le_trans hd hden_le⟩
+    have ⟨ihn, ihd⟩ := rat_sum_finset_bounds hQ f (c + 1) fun i hi => h i (by omega)
+    have ⟨hln, hld⟩ := h (c + 1) (by omega)
+    rw [Finset.sum_range_succ]
+    exact ⟨(Rat.natAbs_num_add_le ..).trans <|
+        (Nat.add_le_add (Nat.mul_le_mul ihn hld) (Nat.mul_le_mul hln ihd)).trans_eq
+          (by simp only [show c + 2 - 1 = c + 1 by omega, Nat.add_sub_cancel]; ring),
+      (Rat.den_add_le ..).trans ((Nat.mul_le_mul ihd hld).trans_eq (pow_succ Q (c + 1)).symm)⟩
 
 /-- Single-step direct rational elimination bounds on `elimBucketTable d x bucket`. -/
 theorem rat_elimBucketTable_bounds {V : Type*} [DecidableEq V] {d A B : ℕ} (hB : 1 ≤ B)
@@ -369,34 +308,19 @@ theorem rat_elimBucketTable_bounds {V : Type*} [DecidableEq V] {d A B : ℕ} (hB
     {q : ℚ} (hq : q ∈ (elimBucketTable d x bucket).entries.toList) :
     q.num.natAbs ≤ d * A ^ bucket.length * B ^ (bucket.length * (d - 1)) ∧
       q.den ≤ B ^ (bucket.length * d) := by
-  simp only [elimBucketTable, Array.toList_ofFn, List.mem_ofFn] at hq
-  rcases hq with ⟨idx, rfl⟩
-  let term : ℕ → ℚ := fun i =>
-    (bucket.map fun f => f.evalAt d fun v => if v = x then i else
-      assignScope (bucketOutScope x bucket)
-        (lsbDecode d (bucketOutScope x bucket).length idx.val) v).prod
-  have hsum_eq : (∑ a : Fin d, term a.val) = ∑ i ∈ Finset.range d, term i :=
-    Fin.sum_univ_eq_sum_range term d
-  change (∑ a : Fin d, term a.val).num.natAbs ≤ _ ∧ (∑ a : Fin d, term a.val).den ≤ _
-  rw [hsum_eq]
-  have hQ : 1 ≤ B ^ bucket.length := Nat.one_le_pow _ _ hB
-  have hterm : ∀ i : ℕ, i < d →
-      (term i).num.natAbs ≤ A ^ bucket.length ∧ (term i).den ≤ B ^ bucket.length := by
-    intro i _
-    have hprod := rat_list_prod_bounds
-      (bucket.map fun f => f.evalAt d fun v => if v = x then i else
-        assignScope (bucketOutScope x bucket)
-          (lsbDecode d (bucketOutScope x bucket).length idx.val) v)
-      fun r hr => by
-        rcases List.mem_map.mp hr with ⟨f, hf, rfl⟩
-        rw [FactorTable.evalAt, Array.getD]
-        split_ifs with hidx
-        · exact hb f hf _ (Array.getElem_mem_toList hidx)
-        · exact ⟨by simp, hB⟩
-    simpa [term, List.length_map] using hprod
-  have hs := rat_sum_finset_bounds hQ term d hterm
-  rw [← pow_mul, ← pow_mul] at hs
-  exact ⟨by simpa [mul_assoc] using hs.1, hs.2⟩
+  obtain ⟨idx, rfl⟩ := by simpa [elimBucketTable] using hq
+  let eval (i : ℕ) (f : FactorTable ℚ V) := f.evalAt d fun v => if v = x then i else
+    assignScope (bucketOutScope x bucket) (lsbDecode d (bucketOutScope x bucket).length idx.val) v
+  have hs := rat_sum_finset_bounds (Nat.one_le_pow bucket.length B hB)
+      (fun i => (bucket.map (eval i)).prod) d fun i _ => by
+    simpa [List.length_map] using rat_list_prod_bounds (bucket.map (eval i)) fun r hr => by
+      obtain ⟨f, hf, rfl⟩ := List.mem_map.mp hr
+      simp only [eval, FactorTable.evalAt, Array.getD]
+      split_ifs with hidx
+      · exact hb f hf _ (Array.getElem_mem_toList hidx)
+      · exact ⟨by simp, hB⟩
+  rw [← Fin.sum_univ_eq_sum_range] at hs
+  simpa only [← pow_mul, mul_assoc] using hs
 
 /-- Ring-homomorphism transport on factor tables (`entries.map φ`). -/
 @[expose] def mapFactorHom {R S V : Type*} [Semiring R] [Semiring S] (φ : R →+* S)
@@ -418,15 +342,6 @@ private theorem array_map_getD_zero {α β : Type*} [Zero α] [Zero β]
     (a.map g).getD i 0 = g (a.getD i 0) := by
   by_cases h : i < a.size <;> simp [Array.getD, h, hg]
 
-private theorem evalAt_mapHom {R S V : Type*} [Semiring R] [Semiring S] (φ : R →+* S)
-    (d : ℕ) (f : FactorTable R V) (σ : V → ℕ) :
-    (mapFactorHom φ f).evalAt d σ = φ (f.evalAt d σ) :=
-  array_map_getD_zero φ (map_zero φ) f.entries _
-
-private theorem evalAt_scale {R V : Type*} [Semiring R] (c : R) (d : ℕ) (f : FactorTable R V)
-    (σ : V → ℕ) : (scaleFactor c f).evalAt d σ = c * f.evalAt d σ :=
-  array_map_getD_zero (c * ·) (mul_zero c) f.entries _
-
 /-- Scaling a factor list entrywise multiplies `contractionOn` by the product of the scales. -/
 theorem contractionOn_zipWith_scale {R V : Type*} [CommSemiring R] [DecidableEq V] (d : ℕ) :
     ∀ (scales : List R) (factors : List (FactorTable R V)) (declared : Finset V),
@@ -437,49 +352,29 @@ theorem contractionOn_zipWith_scale {R V : Type*} [CommSemiring R] [DecidableEq 
   rw [FactorTable.contractionOn, FactorTable.contractionOn, Finset.mul_sum]
   refine Finset.sum_congr rfl fun σ _ => ?_
   induction scales generalizing factors with
-  | nil => cases factors <;> simp at hlen ⊢
+  | nil => cases factors <;> simp_all
   | cons c cs ih =>
-      cases factors with
-      | nil => simp at hlen
-      | cons f fs =>
-          simp only [List.length_cons, Nat.succ.injEq] at hlen
-          simp only [List.zipWith_cons_cons, List.map_cons, List.prod_cons, evalAt_scale]
-          rw [ih fs hlen]
-          ring
+    rcases factors with _ | ⟨f, fs⟩
+    · simp at hlen
+    · rw [List.zipWith_cons_cons, List.map_cons, List.prod_cons, ih fs (by simpa using hlen)]
+      simp only [List.map_cons, List.prod_cons, FactorTable.evalAt, scaleFactor,
+        array_map_getD_zero (c * ·) (mul_zero c)]
+      ring
 
 private theorem elimVar_mapHom {R S V : Type*} [Semiring R] [Semiring S] [DecidableEq V]
     (φ : R →+* S) (d : ℕ) (x : V) (s : ElimState R V) :
     (elimVar d x s).mapHom φ = elimVar d x (s.mapHom φ) := by
-  by_cases hx : x ∈ s.remaining
-  · simp only [elimVar, hx, ↓reduceIte, ElimState.mapHom]
-    have hfilt (p : List V → Bool) :
-        (s.live.map (mapFactorHom φ)).filter (fun f => p f.scope) =
-        (s.live.filter fun f => p f.scope).map (mapFactorHom φ) :=
-      List.filter_map
-    simp only [hfilt (fun sc => decide (x ∈ sc)), hfilt (fun sc => decide (x ∉ sc)),
-      List.isEmpty_map]
-    split_ifs with hb
-    · simp [map_mul, map_natCast]
-    · simp only [List.map_cons]
-      have hscope :
-          bucketOutScope x ((s.live.filter fun f => decide (x ∈ f.scope)).map
-            (mapFactorHom φ)) =
-          bucketOutScope x (s.live.filter fun f => decide (x ∈ f.scope)) := by
-        simp only [bucketOutScope, bucketJointScope, List.flatMap_map]
-        rfl
-      have htab : mapFactorHom φ
-          (elimBucketTable d x (s.live.filter fun f => decide (x ∈ f.scope))) =
-          elimBucketTable d x ((s.live.filter fun f => decide (x ∈ f.scope)).map
-            (mapFactorHom φ)) := by
-        rw [elimBucketTable, elimBucketTable, hscope]
-        simp only [mapFactorHom]
-        congr 1
-        ext i hi₁ hi₂
-        · simp
-        · simp only [Array.getElem_map, Array.getElem_ofFn, map_sum, map_list_prod, List.map_map,
-            Function.comp_def, evalAt_mapHom]
-      rw [htab]
-  · simp [elimVar, hx, ElimState.mapHom]
+  have hsc : ∀ f : FactorTable R V, (mapFactorHom φ f).scope = f.scope := fun _ => rfl
+  simp only [elimVar, ElimState.mapHom, List.filter_map, Function.comp_def, hsc, List.isEmpty_map]
+  split_ifs
+  · simp [map_mul, map_natCast]
+  · simp only [List.map_cons, elimBucketTable]
+    rw [show bucketOutScope x ((s.live.filter fun f => decide (x ∈ f.scope)).map
+        (mapFactorHom φ)) = bucketOutScope x (s.live.filter fun f => decide (x ∈ f.scope)) by
+      simp only [bucketOutScope, bucketJointScope, List.flatMap_map, hsc]]
+    simp only [mapFactorHom, Array.map_ofFn, map_sum, map_list_prod, List.map_map,
+      Function.comp_def, FactorTable.evalAt, array_map_getD_zero φ (map_zero φ)]
+  · rfl
 
 /-- `eliminateOrder` commutes with any ring homomorphism `φ : R →+* S`. -/
 theorem eliminateOrder_mapHom {R S V : Type*} [Semiring R] [Semiring S] [DecidableEq V]
@@ -488,14 +383,7 @@ theorem eliminateOrder_mapHom {R S V : Type*} [Semiring R] [Semiring S] [Decidab
       (eliminateOrder d order s).mapHom φ = eliminateOrder d order (s.mapHom φ)
   | [], _ => rfl
   | x :: xs, s => by
-      rw [eliminateOrder, eliminateOrder, ← elimVar_mapHom, eliminateOrder_mapHom φ d xs]
-
-private theorem result_mapHom {R S V : Type*} [Semiring R] [Semiring S] (φ : R →+* S)
-    (s : ElimState R V) : (s.mapHom φ).result = φ s.result := by
-  simp only [ElimState.result, ElimState.mapHom, map_mul, map_list_prod, List.map_map,
-    Function.comp_def]
-  congr 2
-  exact List.map_congr_left fun f _ => array_map_getD_zero φ (map_zero φ) f.entries 0
+    rw [eliminateOrder, eliminateOrder, ← elimVar_mapHom, eliminateOrder_mapHom φ d xs]
 
 /-- Denominator-cleared rational variable elimination: scaling integer factor tables `factorsℤ`
 by positive denominators `denoms` preserves the exact rational contraction modulo a single division
@@ -510,42 +398,19 @@ theorem result_eliminateOrder_ratScaled {V : Type*} [DecidableEq V] (d : ℕ)
       ((eliminateOrder d order (ElimState.ofFactors factorsℤ declared)).result : ℚ) /
         (denoms.prod : ℚ) := by
   dsimp only
-  rw [result_eliminateOrder_of_subset d (by simpa [ElimState.ofFactors] using hcover)]
-  simp only [ElimState.eval, ElimState.ofFactors, one_mul]
-  have hzip : List.zipWith (fun (D : ℕ) f =>
-      scaleFactor ((D : ℚ)⁻¹) (mapFactorHom (Int.castRingHom ℚ) f)) denoms factorsℤ =
-      List.zipWith scaleFactor (denoms.map fun D : ℕ => (D : ℚ)⁻¹)
-        (factorsℤ.map (mapFactorHom (Int.castRingHom ℚ))) := by
-    induction denoms generalizing factorsℤ with
-    | nil => cases factorsℤ <;> simp at hlen ⊢
-    | cons D Ds ih =>
-        cases factorsℤ with
-        | nil => simp at hlen
-        | cons f fs =>
-            rw [List.zipWith_cons_cons, List.map_cons, List.map_cons, List.zipWith_cons_cons,
-              ih fs (by simpa using hlen)]
-  rw [hzip, contractionOn_zipWith_scale d _ _ declared.toFinset (by simpa using hlen)]
-  have hhom : FactorTable.contractionOn d (factorsℤ.map (mapFactorHom (Int.castRingHom ℚ)))
-      declared.toFinset =
-      ((eliminateOrder d order (ElimState.ofFactors factorsℤ declared)).result : ℚ) := by
-    have hmap := result_mapHom (Int.castRingHom ℚ)
-      (eliminateOrder d order (ElimState.ofFactors factorsℤ declared))
-    rw [eliminateOrder_mapHom] at hmap
-    have hinit : (ElimState.ofFactors factorsℤ declared).mapHom (Int.castRingHom ℚ) =
-        ElimState.ofFactors (factorsℤ.map (mapFactorHom (Int.castRingHom ℚ))) declared := by
-      simp [ElimState.ofFactors, ElimState.mapHom]
-    rw [hinit,
-      result_eliminateOrder_of_subset d (by simpa [ElimState.ofFactors] using hcover)] at hmap
-    simpa [ElimState.eval, ElimState.ofFactors] using hmap
-  rw [hhom]
-  have hprod : (denoms.map fun D : ℕ => ((D : ℚ)⁻¹)).prod = (denoms.prod : ℚ)⁻¹ := by
-    clear hlen hzip hhom
-    induction denoms with
-    | nil => simp
-    | cons D Ds ih =>
-        rw [List.map_cons, List.prod_cons, List.prod_cons, ih, Nat.cast_mul, mul_inv, mul_comm]
-  rw [hprod, div_eq_mul_inv, mul_comm]
-  simp [ElimState.ofFactors]
+  rw [result_eliminateOrder_of_subset d (by simpa [ElimState.ofFactors] using hcover),
+    result_eliminateOrder_of_subset d (s := ElimState.ofFactors factorsℤ declared)
+      (by simpa [ElimState.ofFactors] using hcover)]
+  simp only [ElimState.eval, ElimState.ofFactors, one_mul, ← List.zipWith_map_left,
+    ← List.zipWith_map_right]
+  rw [contractionOn_zipWith_scale d _ _ declared.toFinset (by simpa using hlen),
+    div_eq_mul_inv, mul_comm]
+  congr 1
+  · simp only [FactorTable.contractionOn, Int.cast_sum, Int.cast_list_prod, List.map_map,
+      Function.comp_def, FactorTable.evalAt, mapFactorHom,
+      array_map_getD_zero (Int.castRingHom ℚ) (map_zero _), eq_intCast]
+  · simpa [Nat.cast_list_prod, Function.comp_def] using
+      (map_list_prod (invMonoidHom : ℚ →* ℚ) (denoms.map Nat.cast)).symm
 
 /-- Cleared-denominator rational contraction height and denominator bounds. -/
 theorem rat_cleared_result_bounds {V : Type*} [DecidableEq V] {d W D : ℕ}
@@ -562,24 +427,14 @@ theorem rat_cleared_result_bounds {V : Type*} [DecidableEq V] {d W D : ℕ}
     res.num.natAbs ≤ d ^ order.length * W ^ factorsℤ.length ∧
       res.den ≤ D ^ factorsℤ.length := by
   dsimp only
-  let z : ℤ := (eliminateOrder d order (ElimState.ofFactors factorsℤ declared)).result
-  let P : ℕ := denoms.prod
-  have hres :
-      (eliminateOrder d order (ElimState.ofFactors (List.zipWith (fun (q : ℕ) f =>
-        scaleFactor ((q : ℚ)⁻¹) (mapFactorHom (Int.castRingHom ℚ) f)) denoms factorsℤ)
-        declared)).result = (z : ℚ) / (P : ℚ) :=
-    result_eliminateOrder_ratScaled d denoms factorsℤ declared order hlen hcover
-  rw [hres]
-  have hPpos : 0 < P := Nat.pos_of_ne_zero fun h0 =>
+  rw [result_eliminateOrder_ratScaled d denoms factorsℤ declared order hlen hcover,
+    ← Int.cast_natCast denoms.prod]
+  have hPpos : (denoms.prod : ℤ) ≠ 0 := Int.ofNat_ne_zero.mpr fun h0 =>
     Nat.lt_irrefl 0 (hDpos 0 (List.prod_eq_zero_iff.mp h0))
-  have hPle : P ≤ D ^ factorsℤ.length := by
-    rw [← hlen]
-    exact List.prod_le_pow_length denoms D hDle
-  rw [← Int.cast_natCast P]
-  exact ⟨le_trans (Rat.natAbs_num_intCast_div_le z P)
+  exact ⟨(Rat.natAbs_num_intCast_div_le _ _).trans
       (natAbs_result_eliminateOrder_le hd hW factorsℤ declared order hWle),
-    le_trans (by simpa only [Int.natAbs_natCast] using
-      Rat.den_intCast_div_le z (Int.ofNat_ne_zero.mpr hPpos.ne')) hPle⟩
+    le_trans (by simpa only [Int.natAbs_natCast] using Rat.den_intCast_div_le _ hPpos)
+      (hlen ▸ List.prod_le_pow_length denoms D hDle)⟩
 
 /-- Under cleared denominators, the `encRat` bit length of the final contraction result is linear
 in `order.length` and `factorsℤ.length`. -/
@@ -596,15 +451,12 @@ theorem length_encRat_cleared_result_le {V : Type*} [DecidableEq V] {d W D : ℕ
     let res : ℚ := (eliminateOrder d order (ElimState.ofFactors factorsℚ declared)).result
     (encRat res).length ≤
       2 * (order.length * d.size + factorsℤ.length * W.size) + factorsℤ.length * D.size + 8 := by
-  dsimp only
-  rcases rat_cleared_result_bounds hd hW denoms factorsℤ declared order hlen hDpos hDle hWle
-      hcover with ⟨hnum, hden⟩
-  have hr := length_encRat_le _ hnum hden
-  have := Nat.size_mul_le (d ^ order.length) (W ^ factorsℤ.length)
-  have := Nat.size_pow_le d order.length
-  have := Nat.size_pow_le W factorsℤ.length
-  have := Nat.size_pow_le D factorsℤ.length
-  omega
+  obtain ⟨hnum, hden⟩ :=
+    rat_cleared_result_bounds hd hW denoms factorsℤ declared order hlen hDpos hDle hWle hcover
+  grind [length_encRat_le _ hnum hden,
+    Nat.size_mul_le (d ^ order.length) (W ^ factorsℤ.length),
+    Nat.size_pow_le d order.length, Nat.size_pow_le W factorsℤ.length,
+    Nat.size_pow_le D factorsℤ.length]
 
 end RationalCost
 
@@ -680,19 +532,19 @@ enc_structure encModFactorRecord : ModFactorRecord where
     FactorTable (ZMod rec.modulus) ℕ :=
   { scope := rec.scope, entries := (rec.entries.map fun k : ℕ => (k : ZMod rec.modulus)).toArray }
 
+private theorem length_encList_encNat_le (l : List ℕ) {B : ℕ} (hl : ∀ x ∈ l, x.size ≤ B) :
+    (encList encNat l).length ≤ l.length * (2 * B + 1) :=
+  length_encList_le encNat l fun x hx => (length_encNat_eq_size x).trans_le (hl x hx)
+
 /-- Encoded bit length of an `IntFactorRecord` bounded by variable and entry bit lengths. -/
 theorem length_encIntFactorRecord_le (rec : IntFactorRecord) {VBits WBits : ℕ}
     (hv : ∀ v ∈ rec.scope, v.size ≤ VBits)
     (hw : ∀ z ∈ rec.entries, z.natAbs.size + 1 ≤ WBits) :
     (encIntFactorRecord rec).length ≤
       2 * (rec.scope.length * (2 * VBits + 1)) + 1 + rec.entries.length * (2 * WBits + 1) := by
-  rw [encIntFactorRecord_apply, length_encProd]
-  dsimp only
-  have hs : (encList encNat rec.scope).length ≤ rec.scope.length * (2 * VBits + 1) :=
-    length_encList_le encNat rec.scope fun v hvm => (length_encNat_eq_size v).trans_le (hv v hvm)
-  have he : (encList encIntBin rec.entries).length ≤ rec.entries.length * (2 * WBits + 1) :=
-    length_encList_le encIntBin rec.entries fun z hzm => (length_encIntBin z).trans_le (hw z hzm)
-  omega
+  simp only [encIntFactorRecord_apply, length_encProd]
+  grind [length_encList_encNat_le rec.scope hv,
+    length_encList_le encIntBin rec.entries fun z h => (length_encIntBin z).trans_le (hw z h)]
 
 /-- Encoded bit length of a `RatFactorRecord` bounded by scope variable and `encRat` entry
 lengths. -/
@@ -701,12 +553,8 @@ theorem length_encRatFactorRecord_le (rec : RatFactorRecord) {VBits RBits : ℕ}
     (hq : ∀ q ∈ rec.entries, (encRat q).length ≤ RBits) :
     (encRatFactorRecord rec).length ≤
       2 * (rec.scope.length * (2 * VBits + 1)) + 1 + rec.entries.length * (2 * RBits + 1) := by
-  rw [encRatFactorRecord_apply, length_encProd]
-  dsimp only
-  have hs : (encList encNat rec.scope).length ≤ rec.scope.length * (2 * VBits + 1) :=
-    length_encList_le encNat rec.scope fun v hvm => (length_encNat_eq_size v).trans_le (hv v hvm)
-  have he := length_encList_le encRat rec.entries hq
-  omega
+  simp only [encRatFactorRecord_apply, length_encProd]
+  grind [length_encList_encNat_le rec.scope hv, length_encList_le encRat rec.entries hq]
 
 /-- Encoded bit length of a `ModFactorRecord` bounded by modulus, scope variable, and residue bit
 lengths. -/
@@ -716,16 +564,9 @@ theorem length_encModFactorRecord_le (rec : ModFactorRecord) {VBits : ℕ}
     (encModFactorRecord rec).length ≤
       2 * rec.modulus.size + 1 + 2 * (rec.scope.length * (2 * VBits + 1)) + 1 +
         rec.entries.length * (2 * rec.modulus.size + 1) := by
-  rw [encModFactorRecord_apply, length_encProd, length_encProd]
-  dsimp only
-  have hs : (encList encNat rec.scope).length ≤ rec.scope.length * (2 * VBits + 1) :=
-    length_encList_le encNat rec.scope fun v hvm => (length_encNat_eq_size v).trans_le (hv v hvm)
-  have he : (encList encNat rec.entries).length ≤
-      rec.entries.length * (2 * rec.modulus.size + 1) :=
-    length_encList_le encNat rec.entries fun k hkm =>
-      (length_encNat_eq_size k).trans_le (Nat.size_le_size (hw k hkm).le)
-  rw [length_encNat_eq_size]
-  omega
+  simp only [encModFactorRecord_apply, length_encProd, length_encNat_eq_size]
+  grind [length_encList_encNat_le rec.scope hv,
+    length_encList_encNat_le rec.entries fun k h => Nat.size_le_size (hw k h).le]
 
 end EncodedRecords
 

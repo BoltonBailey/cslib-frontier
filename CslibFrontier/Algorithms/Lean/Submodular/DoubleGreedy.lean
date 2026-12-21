@@ -14,12 +14,10 @@ public import CslibFrontier.Algorithms.Lean.Query.SumQuery
 public import CslibFrontier.Probability.PMF.Coin
 public import Cslib.Algorithms.Lean.Query.Bounds
 public import Cslib.Foundations.Control.Monad.IsMonadHom
-import CslibFrontier.Foundations.Combinatorics.WeightedCut
-import CslibFrontier.Foundations.Combinatorics.WeightedCut.MinCutBetween
 import CslibFrontier.Foundations.Data.List.EraseDups
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Tactic.Ring
 
 /-!
 # Double Greedy for Unconstrained Non-Monotone Submodular Maximization
@@ -98,8 +96,8 @@ the `n = xs.toFinset.card` distinct ground elements `e₁, …, eₙ`:
 public section
 
 open Cslib (IsMonadHom)
-open Cslib.Probability.PMF (coin coin_apply_toReal)
-open Cslib.WeightedCut (cutWeight cutWeight_union_add_cutWeight_inter_le_of_nonneg)
+open Cslib.Probability.PMF
+  (coin coin_apply_toReal monad_pure_eq_pure monad_bind_eq_bind tsum_pure_toReal_mul)
 open scoped unitInterval
 
 namespace Cslib.Algorithms.Lean.Submodular
@@ -123,45 +121,31 @@ private theorem LoopInv.init (xs : List α) : LoopInv ∅ xs.toFinset xs.eraseDu
 private theorem LoopInv.eq_of_nil {X Y : Finset α} (h : LoopInv X Y []) : Y = X :=
   Finset.Subset.antisymm (Finset.sdiff_eq_empty_iff_subset.mp (by simpa using h.sdiff)) h.sub
 
-private theorem LoopInv.mem_sdiff_cons {X Y : Finset α} {e : α} {es : List α}
-    (h : LoopInv X Y (e :: es)) (x : α) : x ∈ Y ∧ x ∉ X ↔ x = e ∨ x ∈ es := by
-  simpa only [Finset.mem_sdiff, List.toFinset_cons, Finset.mem_insert, List.mem_toFinset] using
-    Finset.ext_iff.mp h.sdiff x
-
 private theorem LoopInv.mem_sdiff {X Y : Finset α} {e : α} {es : List α}
     (h : LoopInv X Y (e :: es)) : e ∉ X ∧ e ∈ Y :=
-  let ⟨heY, heX⟩ := (h.mem_sdiff_cons e).mpr (Or.inl rfl); ⟨heX, heY⟩
+  let ⟨heY, heX⟩ := Finset.mem_sdiff.mp (h.sdiff.symm ▸ List.mem_toFinset.mpr List.mem_cons_self)
+  ⟨heX, heY⟩
 
 private theorem LoopInv.insert_and_erase_singleton {X Y : Finset α} {e : α}
     (h : LoopInv X Y [e]) : insert e X = Y ∧ Y.erase e = X := by
-  have hx := h.mem_sdiff_cons
-  have hsub := h.sub
-  constructor <;> (ext x; simp only [Finset.mem_insert, Finset.mem_erase, List.not_mem_nil,
-    or_false] at hx ⊢; grind)
+  have hs : Y \ X = {e} := by simpa using h.sdiff
+  exact ⟨by rw [← Finset.singleton_union, ← hs, Finset.sdiff_union_of_subset h.sub],
+    by rw [← Finset.sdiff_singleton_eq_erase, ← hs, Finset.sdiff_sdiff_eq_self h.sub]⟩
 
 private theorem LoopInv.step_insert {X Y : Finset α} {e : α} {es : List α}
-    (h : LoopInv X Y (e :: es)) : LoopInv (insert e X) Y es := by
-  obtain ⟨he_es, hnodup'⟩ := List.nodup_cons.mp h.nodup
-  have hx := h.mem_sdiff_cons
-  refine ⟨Finset.insert_subset h.mem_sdiff.2 h.sub, ?_, hnodup'⟩
-  ext x; simp only [Finset.mem_sdiff, Finset.mem_insert, List.mem_toFinset, not_or]; grind
+    (h : LoopInv X Y (e :: es)) : LoopInv (insert e X) Y es :=
+  ⟨Finset.insert_subset h.mem_sdiff.2 h.sub, by
+    rw [Finset.sdiff_insert, h.sdiff, List.toFinset_cons,
+      Finset.erase_insert (by simp [(List.nodup_cons.mp h.nodup).1])],
+    (List.nodup_cons.mp h.nodup).2⟩
 
 private theorem LoopInv.step_erase {X Y : Finset α} {e : α} {es : List α}
-    (h : LoopInv X Y (e :: es)) : LoopInv X (Y.erase e) es := by
-  obtain ⟨he_es, hnodup'⟩ := List.nodup_cons.mp h.nodup
-  have hx := h.mem_sdiff_cons
-  refine ⟨Finset.subset_erase.mpr ⟨h.sub, h.mem_sdiff.1⟩, ?_, hnodup'⟩
-  ext x; simp only [Finset.mem_sdiff, Finset.mem_erase, List.mem_toFinset]; grind
-
-private theorem opt_step_insert {OPT X Y : Finset α} {e : α} (heY : e ∈ Y) :
-    (OPT ∪ insert e X) ∩ Y =
-      if e ∈ OPT then (OPT ∪ X) ∩ Y else insert e ((OPT ∪ X) ∩ Y) := by
-  split_ifs <;> (ext x; simp only [Finset.mem_inter, Finset.mem_union, Finset.mem_insert]; grind)
-
-private theorem opt_step_erase {OPT X Y : Finset α} {e : α} (heX : e ∉ X) :
-    (OPT ∪ X) ∩ Y.erase e =
-      if e ∈ OPT then ((OPT ∪ X) ∩ Y).erase e else (OPT ∪ X) ∩ Y := by
-  split_ifs <;> (ext x; simp only [Finset.mem_inter, Finset.mem_union, Finset.mem_erase]; grind)
+    (h : LoopInv X Y (e :: es)) : LoopInv X (Y.erase e) es :=
+  ⟨Finset.subset_erase.mpr ⟨h.sub, h.mem_sdiff.1⟩, by
+    rw [← Finset.sdiff_singleton_eq_erase, sdiff_right_comm, h.sdiff,
+      Finset.sdiff_singleton_eq_erase, List.toFinset_cons,
+      Finset.erase_insert (by simp [(List.nodup_cons.mp h.nodup).1])],
+    (List.nodup_cons.mp h.nodup).2⟩
 
 variable {β : Type*} [AddCommGroup β] [LinearOrder β] [IsOrderedAddMonoid β]
 
@@ -174,32 +158,27 @@ private theorem add_gains_nonneg {f : Finset α → β} (hf : IsSubmodular f)
   simp only [marginalGain, Finset.insert_erase heY] at hmg
   simpa [sub_eq_add_neg, add_assoc, add_comm, add_left_comm] using sub_nonneg.mpr hmg
 
-/-- When `e ∉ OPT`, adding `e` to `OPT_cur = (OPT ∪ X) ∩ Y` drops `f` by at most
-`b = f (Y.erase e) - f Y`. -/
-private theorem sub_opt_insert_le_b {f : Finset α → β} (hf : IsSubmodular f)
-    {OPT X Y : Finset α} {e : α} (heX : e ∉ X) (heY : e ∈ Y) (heOPT : e ∉ OPT) :
-    f ((OPT ∪ X) ∩ Y) - f ((OPT ∪ insert e X) ∩ Y) ≤ f (Y.erase e) - f Y := by
-  rw [opt_step_insert heY]
-  simp only [heOPT, ↓reduceIte]
-  have hsub : (OPT ∪ X) ∩ Y ⊆ Y.erase e :=
-    Finset.subset_erase.mpr ⟨Finset.inter_subset_right, by simp [heOPT, heX]⟩
-  have hmg := hf.marginalGain_le e hsub (Finset.notMem_erase e Y)
-  simp only [marginalGain, Finset.insert_erase heY] at hmg
-  simpa only [neg_sub] using (le_neg.mpr (by rwa [neg_sub]) :
-    f ((OPT ∪ X) ∩ Y) - f (insert e ((OPT ∪ X) ∩ Y)) ≤ -(f Y - f (Y.erase e)))
-
-/-- When `e ∈ OPT`, removing `e` from `OPT_cur = (OPT ∪ X) ∩ Y` drops `f` by at most
-`a = f (insert e X) - f X`. -/
-private theorem sub_opt_erase_le_a {f : Finset α → β} (hf : IsSubmodular f)
-    {OPT X Y : Finset α} {e : α} (hXY : X ⊆ Y) (heX : e ∉ X) (heY : e ∈ Y) (heOPT : e ∈ OPT) :
-    f ((OPT ∪ X) ∩ Y) - f ((OPT ∪ X) ∩ Y.erase e) ≤ f (insert e X) - f X := by
-  rw [opt_step_erase heX]
-  simp only [heOPT, ↓reduceIte]
-  have hmem : e ∈ (OPT ∪ X) ∩ Y := Finset.mem_inter.mpr ⟨Finset.mem_union_left _ heOPT, heY⟩
-  have hsub : X ⊆ ((OPT ∪ X) ∩ Y).erase e :=
-    Finset.subset_erase.mpr ⟨Finset.subset_inter Finset.subset_union_right hXY, heX⟩
-  simpa only [marginalGain, Finset.insert_erase hmem] using
-    hf.marginalGain_le e hsub (Finset.notMem_erase e _)
+/-- At each Double Greedy step (`e ∈ Y \ X`), one of the two branches leaves
+`OPT_cur = (OPT ∪ X) ∩ Y` unchanged and the other drops `f` by at most the opposite gain. -/
+private theorem opt_step_drop {f : Finset α → β} (hf : IsSubmodular f)
+    {OPT X Y : Finset α} {e : α} (hXY : X ⊆ Y) (heX : e ∉ X) (heY : e ∈ Y) :
+    ((OPT ∪ insert e X) ∩ Y = (OPT ∪ X) ∩ Y ∧
+        f ((OPT ∪ X) ∩ Y) - f ((OPT ∪ X) ∩ Y.erase e) ≤ f (insert e X) - f X) ∨
+      ((OPT ∪ X) ∩ Y.erase e = (OPT ∪ X) ∩ Y ∧
+        f ((OPT ∪ X) ∩ Y) - f ((OPT ∪ insert e X) ∩ Y) ≤ f (Y.erase e) - f Y) := by
+  by_cases heOPT : e ∈ OPT
+  · exact .inl ⟨by rw [Finset.union_insert, ← Finset.insert_union, Finset.insert_eq_of_mem heOPT],
+      by
+        simpa only [Finset.inter_erase, marginalGain, Finset.insert_erase
+          (Finset.mem_inter.mpr ⟨Finset.mem_union_left _ heOPT, heY⟩)] using
+          hf.marginalGain_le (B := ((OPT ∪ X) ∩ Y).erase e) e
+            (Finset.subset_erase.mpr ⟨Finset.subset_inter Finset.subset_union_right hXY, heX⟩)
+            (Finset.notMem_erase e _)⟩
+  · exact .inr ⟨by rw [Finset.inter_erase, Finset.erase_eq_of_notMem (by simp [heOPT, heX])], by
+      simpa only [Finset.union_insert, Finset.insert_inter_of_mem heY, marginalGain,
+        Finset.insert_erase heY, neg_sub] using neg_le_neg (hf.marginalGain_le (A := (OPT ∪ X) ∩ Y)
+        e (Finset.subset_erase.mpr ⟨Finset.inter_subset_right, by simp [heOPT, heX]⟩)
+        (Finset.notMem_erase e Y))⟩
 
 end Invariants
 
@@ -258,29 +237,17 @@ private theorem map_doubleGreedyLoopM {φ : {γ : Type} → m γ → n γ} (hφ 
       doubleGreedyLoopM (fun T => φ (evalSet T)) (fun a b => φ (choose a b)) X Y valX valY es := by
   match es with
   | [] => exact hφ.map_pure _
-  | [e] =>
-    simp only [doubleGreedyLoopM, hφ.map_bind]
-    congr 1 with take : 1
-    exact hφ.map_pure _
+  | [e] => simp [doubleGreedyLoopM, hφ.map_pure, hφ.map_bind]
   | e :: e' :: es =>
-    simp only [doubleGreedyLoopM, hφ.map_bind]
-    congr 1 with vX' : 1
-    congr 1 with vY' : 1
-    congr 1 with take : 1
-    split_ifs <;> exact map_doubleGreedyLoopM hφ evalSet choose _ _ _ _ (e' :: es)
+    simp [doubleGreedyLoopM, hφ.map_bind, apply_ite φ,
+      map_doubleGreedyLoopM hφ evalSet choose _ _ _ _ (e' :: es)]
 
 private theorem map_doubleGreedyRunM {φ : {γ : Type} → m γ → n γ} (hφ : IsMonadHom m n φ)
     (evalSet : Finset α → m β) (choose : β → β → m Bool) (xs : List α) :
     φ (doubleGreedyRunM evalSet choose xs) =
       doubleGreedyRunM (fun T => φ (evalSet T)) (fun a b => φ (choose a b)) xs := by
   unfold doubleGreedyRunM
-  cases xs.eraseDups with
-  | nil => exact hφ.map_pure _
-  | cons e es =>
-    simp only [hφ.map_bind]
-    congr 1 with vX : 1
-    congr 1 with vY : 1
-    exact map_doubleGreedyLoopM hφ evalSet choose _ _ _ _ (e :: es)
+  cases xs.eraseDups <;> simp [hφ.map_pure, hφ.map_bind, map_doubleGreedyLoopM hφ]
 
 private theorem doubleGreedyLoopM_eq_raw [LawfulMonad m] (f : Finset α → β)
     (choose : β → β → m Bool) (X Y : Finset α) (es : List α) (h : LoopInv X Y es) :
@@ -289,26 +256,24 @@ private theorem doubleGreedyLoopM_eq_raw [LawfulMonad m] (f : Finset α → β)
   match es with
   | [] => rfl
   | [e] =>
-    obtain ⟨hins, her⟩ := h.insert_and_erase_singleton
-    simp only [doubleGreedyLoopM, doubleGreedyRawM, hins, her]
-    congr 1; funext take; cases take <;> rfl
+    simp only [doubleGreedyLoopM, doubleGreedyRawM, h.insert_and_erase_singleton]
+    exact congrArg _ (funext fun | false => rfl | true => rfl)
   | e :: e' :: rest =>
     simp only [doubleGreedyLoopM, doubleGreedyRawM, pure_bind]
-    congr 1; funext take; cases take
-    · exact doubleGreedyLoopM_eq_raw f choose X (Y.erase e) (e' :: rest) h.step_erase
-    · exact doubleGreedyLoopM_eq_raw f choose (insert e X) Y (e' :: rest) h.step_insert
+    exact congrArg _ (funext fun
+      | false => doubleGreedyLoopM_eq_raw f choose X (Y.erase e) (e' :: rest) h.step_erase
+      | true => doubleGreedyLoopM_eq_raw f choose (insert e X) Y (e' :: rest) h.step_insert)
 
 private theorem doubleGreedyRunM_eq_raw [LawfulMonad m] (f : Finset α → β)
     (choose : β → β → m Bool) (xs : List α) :
     doubleGreedyRunM (fun S => pure (f S)) choose xs =
       doubleGreedyRawM f choose ∅ xs.toFinset xs.eraseDups := by
   unfold doubleGreedyRunM
-  cases h : xs.eraseDups with
-  | nil => rfl
-  | cons e es =>
-    have hU : (e :: es).toFinset = xs.toFinset := by rw [← h, List.toFinset_eraseDups]
-    simp only [pure_bind, hU]
-    exact doubleGreedyLoopM_eq_raw f choose ∅ xs.toFinset (e :: es) (h ▸ LoopInv.init xs)
+  rcases h : xs.eraseDups with _ | ⟨e, es⟩
+  · rfl
+  · simpa only [pure_bind,
+      show (e :: es).toFinset = xs.toFinset by rw [← h, List.toFinset_eraseDups]] using
+      doubleGreedyLoopM_eq_raw f choose ∅ xs.toFinset (e :: es) (h ▸ LoopInv.init xs)
 
 end GenericLoop
 
@@ -335,8 +300,7 @@ def doubleGreedyDet {α β : Type*} [DecidableEq α] [Sub β] [LE β] [Decidable
 
 @[simp] theorem doubleGreedyDet_nil {α β : Type*} [DecidableEq α] [Sub β] [LE β] [DecidableLE β]
     (f : Finset α → β) : doubleGreedyDet f [] = ∅ := by
-  unfold doubleGreedyDet
-  rfl
+  simp [doubleGreedyDet, doubleGreedyDetRaw]
 
 /-- Monadic deterministic Double Greedy algorithm with value-oracle callback `evalSet`. -/
 def doubleGreedyDetM {α β : Type} {m : Type → Type*} [Monad m] [DecidableEq α]
@@ -355,11 +319,8 @@ private theorem doubleGreedyRawM_det [LawfulMonad m] (f : Finset α → β)
     (X Y : Finset α) (es : List α) :
     doubleGreedyRawM f (fun a b => (pure (decide (b ≤ a)) : m Bool)) X Y es =
       pure (doubleGreedyDetRaw f X Y es) := by
-  induction es generalizing X Y with
-  | nil => rfl
-  | cons e es ih =>
-    simp only [doubleGreedyRawM, doubleGreedyDetRaw, pure_bind, decide_eq_true_eq]
-    split_ifs <;> exact ih _ _
+  induction es generalizing X Y <;>
+    simp [doubleGreedyRawM, doubleGreedyDetRaw, apply_ite pure, *]
 
 @[simp] theorem doubleGreedyDetM_pure [LawfulMonad m] (f : Finset α → β) (xs : List α) :
     doubleGreedyDetM (fun T => (pure (f T) : m β)) xs = pure (doubleGreedyDet f xs) := by
@@ -388,25 +349,16 @@ section DetAnalysis
 private theorem doubleGreedyDetRaw_subset {α β : Type*} [DecidableEq α] [Sub β] [LE β]
     [DecidableLE β] (f : Finset α → β) (X Y : Finset α) (es : List α) (h : LoopInv X Y es) :
     doubleGreedyDetRaw f X Y es ⊆ Y := by
-  induction es generalizing X Y with
-  | nil => exact h.sub
-  | cons e es ih =>
-    simp only [doubleGreedyDetRaw]
-    split_ifs
-    · exact ih (insert e X) Y h.step_insert
-    · exact (ih X (Y.erase e) h.step_erase).trans (Finset.erase_subset e Y)
+  fun_induction doubleGreedyDetRaw f X Y es with
+  | case1 => exact h.sub
+  | case2 _ _ _ _ _ _ _ ih => exact ih h.step_insert
+  | case3 _ _ _ _ _ _ _ ih => exact (ih h.step_erase).trans (Finset.erase_subset _ _)
 
 /-- The output of `doubleGreedyDet` is a subset of the ground list `xs`. -/
 theorem doubleGreedyDet_subset_toFinset {α β : Type*} [DecidableEq α] [Sub β] [LE β] [DecidableLE β]
     (f : Finset α → β) (xs : List α) :
     doubleGreedyDet f xs ⊆ xs.toFinset :=
   doubleGreedyDetRaw_subset f ∅ xs.toFinset xs.eraseDups (LoopInv.init xs)
-
-private theorem nonneg_of_le_self_of_add_nonneg {β : Type*} [AddCommGroup β] [LinearOrder β]
-    [IsOrderedAddMonoid β] {a b : β} (hab : 0 ≤ a + b) (hba : b ≤ a) : 0 ≤ a := by
-  by_contra hlt
-  push Not at hlt
-  exact not_lt_of_ge hab ((add_le_add_right hba a).trans_lt (by simpa using add_lt_add hlt hlt))
 
 private theorem doubleGreedyDetRaw_potential {α β : Type*} [DecidableEq α]
     [AddCommGroup β] [LinearOrder β] [IsOrderedAddMonoid β]
@@ -416,34 +368,15 @@ private theorem doubleGreedyDetRaw_potential {α β : Type*} [DecidableEq α]
   induction es generalizing X Y with
   | nil =>
     rw [h.eq_of_nil, Finset.inter_eq_right.mpr Finset.subset_union_right, doubleGreedyDetRaw,
-      show (3 : ℕ) • f X = f X + f X + f X by simp [three_nsmul, add_assoc]]
+      three_nsmul, add_assoc]
   | cons e es ih =>
     obtain ⟨heX, heY⟩ := h.mem_sdiff
     have hab := add_gains_nonneg hf h.sub heX heY
-    set a := f (insert e X) - f X
-    set b := f (Y.erase e) - f Y
+    have h1 := ih _ _ h.step_insert
+    have h2 := ih _ _ h.step_erase
     simp only [doubleGreedyDetRaw]
-    split_ifs with hba
-    · have hstep : f ((OPT ∪ X) ∩ Y) - f ((OPT ∪ insert e X) ∩ Y) ≤ a := by
-        by_cases heOPT : e ∈ OPT
-        · rw [opt_step_insert heY]
-          simp only [heOPT, ↓reduceIte, sub_self]
-          exact nonneg_of_le_self_of_add_nonneg hab hba
-        · exact (sub_opt_insert_le_b hf heX heY heOPT).trans hba
-      exact (add_le_add_left ((sub_le_sub_iff.mp hstep).trans_eq (add_comm _ _)) (f Y)).trans
-        (ih (insert e X) Y h.step_insert)
-    · have hab_le : a ≤ b := le_of_not_ge hba
-      have hstep : f ((OPT ∪ X) ∩ Y) - f ((OPT ∪ X) ∩ Y.erase e) ≤ b := by
-        by_cases heOPT : e ∈ OPT
-        · exact (sub_opt_erase_le_a hf h.sub heX heY heOPT).trans hab_le
-        · rw [opt_step_erase heX]
-          simp only [heOPT, ↓reduceIte, sub_self]
-          exact nonneg_of_le_self_of_add_nonneg (by rwa [add_comm]) hab_le
-      have hle : f ((OPT ∪ X) ∩ Y) + f X + f Y ≤
-          f ((OPT ∪ X) ∩ Y.erase e) + f X + f (Y.erase e) := by
-        simpa only [add_assoc, add_comm, add_left_comm] using
-          add_le_add_left (sub_le_sub_iff.mp hstep) (f X)
-      exact hle.trans (ih X (Y.erase e) h.step_erase)
+    rcases opt_step_drop hf (OPT := OPT) h.sub heX heY with ⟨hO, hdrop⟩ | ⟨hO, hdrop⟩ <;>
+      split_ifs <;> grind
 
 /-- **Deterministic Double Greedy Exact Potential Bound**
 ([BuchbinderFeldmanNaorSchwartz2015], §2, Proof of Theorem 1.1 via Lemma 2.2, p. 1388):
@@ -455,11 +388,8 @@ theorem add_add_le_three_nsmul_doubleGreedyDet {α β : Type*} [DecidableEq α]
     {f : Finset α → β} (hf : IsSubmodular f) (xs : List α)
     {OPT : Finset α} (hOPT : OPT ⊆ xs.toFinset) :
     f OPT + f ∅ + f xs.toFinset ≤ 3 • f (doubleGreedyDet f xs) := by
-  rw [doubleGreedyDet]
-  have hopt : (OPT ∪ ∅) ∩ xs.toFinset = OPT := by
-    rw [Finset.union_empty, Finset.inter_eq_left.mpr hOPT]
-  simpa only [hopt] using doubleGreedyDetRaw_potential hf OPT ∅ xs.toFinset xs.eraseDups
-    (LoopInv.init xs)
+  simpa [doubleGreedyDet, Finset.inter_eq_left.mpr hOPT] using
+    doubleGreedyDetRaw_potential hf OPT ∅ xs.toFinset xs.eraseDups (LoopInv.init xs)
 
 /-- **Deterministic Double Greedy `1/3`-Approximation**
 ([BuchbinderFeldmanNaorSchwartz2015], Theorem 1.1, p. 1385; §2, Algorithm 1, pp. 1387–1388):
@@ -484,11 +414,9 @@ theorem div_three_le_doubleGreedyDet {α β : Type*} [DecidableEq α]
     {f : Finset α → β} (hf : IsSubmodular f)
     {xs : List α} (hf0 : 0 ≤ f ∅) (hfU : 0 ≤ f xs.toFinset)
     {OPT : Finset α} (hOPT : OPT ⊆ xs.toFinset) :
-    f OPT / 3 ≤ f (doubleGreedyDet f xs) := by
-  have h := le_three_nsmul_doubleGreedyDet hf hf0 hfU hOPT
-  rw [nsmul_eq_mul, Nat.cast_ofNat] at h
-  rw [div_le_iff₀ (by positivity)]
-  linarith
+    f OPT / 3 ≤ f (doubleGreedyDet f xs) :=
+  (div_le_iff₀ (by positivity)).mpr <| by
+    simpa [nsmul_eq_mul, mul_comm] using le_three_nsmul_doubleGreedyDet hf hf0 hfU hOPT
 
 end DetAnalysis
 
@@ -515,26 +443,15 @@ private theorem doubleGreedyProb_one_step {a b : ℝ} (hab : 0 ≤ a + b) :
     let p : ℝ := doubleGreedyProb a b
     2 * (1 - p) * a ≤ p * a + (1 - p) * b ∧ 2 * p * b ≤ p * a + (1 - p) * b := by
   dsimp only [doubleGreedyProb]
-  set a' := max a 0; set b' := max b 0
-  have ha' : 0 ≤ a' := le_max_right a 0
-  have hb' : 0 ≤ b' := le_max_right b 0
   split_ifs with h0
-  · have ha_le : a ≤ 0 := (show a' = 0 by linarith) ▸ le_max_left a 0
-    have hb_le : b ≤ 0 := (show b' = 0 by linarith) ▸ le_max_left b 0
-    simp only [Set.Icc.coe_one, sub_self, mul_zero, zero_mul, one_mul, add_zero]
-    exact ⟨by linarith, by linarith⟩
-  · have hpos : 0 < a' + b' := lt_of_le_of_ne (add_nonneg ha' hb') (Ne.symm h0)
-    have h1sub : 1 - a' / (a' + b') = b' / (a' + b') := by field_simp [hpos.ne']; ring
-    have hnum : 2 * b' * a ≤ a' * a + b' * b ∧ 2 * a' * b ≤ a' * a + b' * b := by
+  · simp only [Set.Icc.coe_one]
+    constructor <;>
+      linarith [le_max_left a 0, le_max_left b 0, le_max_right a 0, le_max_right b 0]
+  · have hpos : 0 < max a 0 + max b 0 :=
+      lt_of_le_of_ne (add_nonneg (le_max_right a 0) (le_max_right b 0)) (Ne.symm h0)
+    constructor <;> rw [← sub_nonneg] <;> dsimp only <;> field_simp [hpos.ne'] <;>
       rcases le_total a 0 with ha | ha <;> rcases le_total b 0 with hb | hb <;>
-        simp only [a', b', max_eq_right, max_eq_left, ha, hb] <;>
-        exact ⟨by nlinarith [sq_nonneg (a - b)], by nlinarith [sq_nonneg (a - b)]⟩
-    change 2 * (1 - a' / (a' + b')) * a ≤ a' / (a' + b') * a + (1 - a' / (a' + b')) * b ∧
-      2 * (a' / (a' + b')) * b ≤ a' / (a' + b') * a + (1 - a' / (a' + b')) * b
-    rw [h1sub]
-    have hdiv1 := div_le_div_of_nonneg_right hnum.1 hpos.le
-    have hdiv2 := div_le_div_of_nonneg_right hnum.2 hpos.le
-    exact ⟨by ring_nf at hdiv1 ⊢; linarith, by ring_nf at hdiv2 ⊢; linarith⟩
+      simp only [max_eq_right, max_eq_left, ha, hb] <;> nlinarith [sq_nonneg (a - b)]
 
 /-- Monadic randomized Double Greedy algorithm with value-oracle callback `evalSet` and coin-flip
 callback `flip`. -/
@@ -551,8 +468,7 @@ distribution over subsets of `xs.toFinset`. -/
 
 @[simp] theorem doubleGreedyRand_nil {α : Type} [DecidableEq α] (f : Finset α → ℝ) :
     doubleGreedyRand f [] = PMF.pure ∅ := by
-  unfold doubleGreedyRand doubleGreedyRandM doubleGreedyRunM
-  rfl
+  simp [doubleGreedyRand, doubleGreedyRandM, doubleGreedyRunM]
 
 @[grind .]
 theorem _root_.Cslib.IsMonadHom.map_doubleGreedyRandM {α : Type} {m n : Type → Type*}
@@ -577,19 +493,13 @@ private theorem doubleGreedyRandRaw_support_subset {α : Type} [DecidableEq α]
     (f : Finset α → ℝ) (X Y : Finset α) (es : List α) (h : LoopInv X Y es) :
     ∀ S ∈ (doubleGreedyRandRaw f X Y es).support, S ⊆ Y := by
   induction es generalizing X Y with
-  | nil =>
-    intro S hS
-    rw [doubleGreedyRandRaw, doubleGreedyRawM, Cslib.Probability.PMF.monad_pure_eq_pure,
-      PMF.mem_support_pure_iff] at hS
-    exact hS ▸ h.sub
+  | nil => simp [doubleGreedyRandRaw, doubleGreedyRawM, monad_pure_eq_pure, h.sub]
   | cons e es ih =>
     intro S hS
-    rw [doubleGreedyRandRaw, doubleGreedyRawM, Cslib.Probability.PMF.monad_bind_eq_bind,
-      PMF.mem_support_bind_iff] at hS
-    obtain ⟨b, _, hSb⟩ := hS
-    cases b
-    · exact (ih X (Y.erase e) h.step_erase S hSb).trans (Finset.erase_subset e Y)
-    · exact ih (insert e X) Y h.step_insert S hSb
+    rw [doubleGreedyRandRaw, doubleGreedyRawM, monad_bind_eq_bind, PMF.mem_support_bind_iff] at hS
+    exact hS.elim fun
+      | false, ⟨_, hSb⟩ => (ih _ _ h.step_erase S hSb).trans (Finset.erase_subset e Y)
+      | true, ⟨_, hSb⟩ => ih _ _ h.step_insert S hSb
 
 /-- Every subset in the support of `doubleGreedyRand f xs` is a subset of `xs.toFinset`. -/
 theorem doubleGreedyRand_support_subset {α : Type} [DecidableEq α]
@@ -602,7 +512,7 @@ theorem doubleGreedyRand_support_subset {α : Type} [DecidableEq α]
 private theorem doubleGreedyRandRaw_support_finite {α : Type} [DecidableEq α]
     (f : Finset α → ℝ) (X Y : Finset α) (es : List α) (h : LoopInv X Y es) :
     (doubleGreedyRandRaw f X Y es).support.Finite :=
-  (Y.powerset.finite_toSet).subset fun S hS =>
+  Y.powerset.finite_toSet.subset fun S hS =>
     Finset.mem_powerset.mpr (doubleGreedyRandRaw_support_subset f X Y es h S hS)
 
 private theorem tsum_coin_bind_toReal_mul {γ : Type*} (p : unitInterval) {μ₁ μ₂ : PMF γ}
@@ -610,20 +520,9 @@ private theorem tsum_coin_bind_toReal_mul {γ : Type*} (p : unitInterval) {μ₁
     ∑' x, (((coin p).bind fun b => if b then μ₁ else μ₂) x).toReal * g x =
       (p : ℝ) * (∑' x, (μ₁ x).toReal * g x) +
         (1 - (p : ℝ)) * (∑' x, (μ₂ x).toReal * g x) := by
-  classical
-  let s : Finset γ := h₁.toFinset ∪ h₂.toFinset
-  have h1_zero : ∀ x ∉ s, μ₁ x = 0 := fun x hx =>
-    (μ₁.apply_eq_zero_iff x).mpr fun hm => hx (Finset.mem_union_left _ (h₁.mem_toFinset.mpr hm))
-  have h2_zero : ∀ x ∉ s, μ₂ x = 0 := fun x hx =>
-    (μ₂.apply_eq_zero_iff x).mpr fun hm => hx (Finset.mem_union_right _ (h₂.mem_toFinset.mpr hm))
-  have hpt : ∀ x, (((coin p).bind fun b => if b then μ₁ else μ₂) x).toReal =
-      (p : ℝ) * (μ₁ x).toReal + (1 - (p : ℝ)) * (μ₂ x).toReal := fun x => by
-    rw [Cslib.Probability.PMF.bind_apply_toReal, Fintype.sum_bool]
-    simp only [↓reduceIte, Bool.false_eq_true, coin_apply_toReal]
-  rw [tsum_eq_sum (s := s) fun x hx => by rw [hpt]; simp [h1_zero x hx, h2_zero x hx],
-    tsum_eq_sum (s := s) fun x hx => by simp [h1_zero x hx],
-    tsum_eq_sum (s := s) fun x hx => by simp [h2_zero x hx]]
-  simp only [hpt, add_mul, mul_assoc, Finset.sum_add_distrib, ← Finset.mul_sum]
+  rw [Cslib.Probability.PMF.tsum_bind_toReal_mul (coin p) (Set.toFinite _) _
+    (fun b _ => by cases b <;> assumption), tsum_fintype, Fintype.sum_bool]
+  simp [coin_apply_toReal]
 
 private theorem doubleGreedyRandRaw_potential {α : Type} [DecidableEq α]
     {f : Finset α → ℝ} (hf : IsSubmodular f) (OPT : Finset α)
@@ -632,46 +531,22 @@ private theorem doubleGreedyRandRaw_potential {α : Type} [DecidableEq α]
       4 * ∑' S, (doubleGreedyRandRaw f X Y es S).toReal * f S := by
   induction es generalizing X Y with
   | nil =>
-    rw [h.eq_of_nil, Finset.inter_eq_right.mpr Finset.subset_union_right,
-      doubleGreedyRandRaw, doubleGreedyRawM, Cslib.Probability.PMF.monad_pure_eq_pure,
-      Cslib.Probability.PMF.tsum_pure_toReal_mul]
+    rw [h.eq_of_nil, Finset.inter_eq_right.mpr Finset.subset_union_right, doubleGreedyRandRaw,
+      doubleGreedyRawM, monad_pure_eq_pure, tsum_pure_toReal_mul]
     linarith
   | cons e es ih =>
     obtain ⟨heX, heY⟩ := h.mem_sdiff
-    have hab := add_gains_nonneg hf h.sub heX heY
-    set a := f (insert e X) - f X
-    set b := f (Y.erase e) - f Y
-    set pI : unitInterval := doubleGreedyProb a b
-    set p : ℝ := (pI : ℝ)
-    have hp0 : 0 ≤ p := pI.property.1
-    have hp1 : 0 ≤ 1 - p := sub_nonneg.mpr pI.property.2
-    have hexp : ∑' S, (doubleGreedyRandRaw f X Y (e :: es) S).toReal * f S =
-        p * (∑' S, (doubleGreedyRandRaw f (insert e X) Y es S).toReal * f S) +
-          (1 - p) * (∑' S, (doubleGreedyRandRaw f X (Y.erase e) es S).toReal * f S) := by
-      simpa only [doubleGreedyRandRaw, doubleGreedyRawM, Cslib.Probability.PMF.monad_bind_eq_bind,
-        pI, p, a, b] using tsum_coin_bind_toReal_mul pI
-          (doubleGreedyRandRaw_support_finite f (insert e X) Y es h.step_insert)
-          (doubleGreedyRandRaw_support_finite f X (Y.erase e) es h.step_erase) f
-    rw [hexp]
+    have hprob := doubleGreedyProb_one_step (add_gains_nonneg hf h.sub heX heY)
+    set pI := doubleGreedyProb (f (insert e X) - f X) (f (Y.erase e) - f Y)
+    rw [doubleGreedyRandRaw, doubleGreedyRawM, monad_bind_eq_bind, tsum_coin_bind_toReal_mul pI
+      (doubleGreedyRandRaw_support_finite f _ Y es h.step_insert)
+      (doubleGreedyRandRaw_support_finite f X _ es h.step_erase) f]
     have hcomb := add_le_add
-      (mul_le_mul_of_nonneg_left (ih (insert e X) Y h.step_insert) hp0)
-      (mul_le_mul_of_nonneg_left (ih X (Y.erase e) h.step_erase) hp1)
-    have hstep : 2 * (p * (f ((OPT ∪ X) ∩ Y) - f ((OPT ∪ insert e X) ∩ Y)) +
-        (1 - p) * (f ((OPT ∪ X) ∩ Y) - f ((OPT ∪ X) ∩ Y.erase e))) ≤
-        p * a + (1 - p) * b := by
-      by_cases heOPT : e ∈ OPT
-      · rw [opt_step_insert heY]
-        simp only [heOPT, ↓reduceIte, sub_self, mul_zero, zero_add]
-        have hdrop := sub_opt_erase_le_a hf h.sub heX heY heOPT
-        nlinarith [(doubleGreedyProb_one_step hab).1]
-      · rw [opt_step_erase heX]
-        simp only [heOPT, ↓reduceIte, sub_self, mul_zero, add_zero]
-        have hdrop := sub_opt_insert_le_b hf heX heY heOPT
-        nlinarith [(doubleGreedyProb_one_step hab).2]
-    have hX : f (insert e X) = f X + a := by dsimp only [a]; ring
-    have hY : f (Y.erase e) = f Y + b := by dsimp only [b]; ring
-    rw [hX, hY] at hcomb
-    linarith
+      (mul_le_mul_of_nonneg_left (ih _ _ h.step_insert) pI.property.1)
+      (mul_le_mul_of_nonneg_left (ih _ _ h.step_erase) (sub_nonneg.mpr pI.property.2))
+    rcases opt_step_drop hf h.sub heX heY with ⟨hO, hdrop⟩ | ⟨hO, hdrop⟩ <;>
+      rw [hO] at hcomb <;>
+      nlinarith [hprob.1, hprob.2, pI.property.1, pI.property.2]
 
 /-- **Randomized Double Greedy Exact Potential Bound**
 ([BuchbinderFeldmanNaorSchwartz2015], §3, Proof of Theorem 1.2 via Lemma 3.1, p. 1390):
@@ -683,11 +558,8 @@ theorem two_mul_add_add_le_four_mul_expected_doubleGreedyRand {α : Type} [Decid
     {OPT : Finset α} (hOPT : OPT ⊆ xs.toFinset) :
     2 * f OPT + f ∅ + f xs.toFinset ≤
       4 * ∑' S, (doubleGreedyRand f xs S).toReal * f S := by
-  rw [doubleGreedyRand_eq_raw]
-  have hopt : (OPT ∪ ∅) ∩ xs.toFinset = OPT := by
-    rw [Finset.union_empty, Finset.inter_eq_left.mpr hOPT]
-  simpa only [hopt] using doubleGreedyRandRaw_potential hf OPT ∅ xs.toFinset xs.eraseDups
-    (LoopInv.init xs)
+  simpa [doubleGreedyRand_eq_raw, Finset.inter_eq_left.mpr hOPT] using
+    doubleGreedyRandRaw_potential hf OPT ∅ xs.toFinset xs.eraseDups (LoopInv.init xs)
 
 /-- **Randomized Double Greedy `1/2`-Approximation in Expectation**
 ([BuchbinderFeldmanNaorSchwartz2015], Theorem 1.2, p. 1385; §3, Algorithm 2 and Lemma 3.1,
@@ -710,40 +582,12 @@ end Randomized
 
 section Tightness
 
-/-- Directed edge weights on `Fin 3` parameterized by `k : ℕ`: `0 → 1` and `1 → 0` have weight `k`,
-and `1 → 2` has weight `2k - 1` (all other edges have weight `0`). -/
-private def doubleGreedyTightWeight (k : ℕ) (u v : Fin 3) : ℝ :=
-  match u.val, v.val with
-  | 0, 1 => (k : ℝ)
-  | 1, 0 => (k : ℝ)
-  | 1, 2 => 2 * (k : ℝ) - 1
-  | _, _ => 0
-
 /-- Real-valued non-monotone directed-cut witness objective on `Fin 3` parameterized by `k : ℕ`
 (edges `0 ↔ 1` of weight `k` and `1 → 2` of weight `2k - 1`). -/
-private def doubleGreedyTightReal (k : ℕ) : Finset (Fin 3) → ℝ :=
-  cutWeight (doubleGreedyTightWeight k)
-
-private theorem doubleGreedyTightWeight_nonneg {k : ℕ} (hk : 1 ≤ k) (u v : Fin 3) :
-    0 ≤ doubleGreedyTightWeight k u v := by
-  fin_cases u <;> fin_cases v <;>
-    simp only [doubleGreedyTightWeight, le_refl, Nat.cast_nonneg]
-  cast_linarith
-
-private theorem doubleGreedyTightReal_eq (k : ℕ) (S : Finset (Fin 3)) :
-    doubleGreedyTightReal k S =
-      (if (0 : Fin 3) ∈ S ∧ (1 : Fin 3) ∉ S then (k : ℝ) else 0) +
-      (if (1 : Fin 3) ∈ S ∧ (0 : Fin 3) ∉ S then (k : ℝ) else 0) +
-      (if (1 : Fin 3) ∈ S ∧ (2 : Fin 3) ∉ S then 2 * (k : ℝ) - 1 else 0) := by
-  have hcut : cutWeight (doubleGreedyTightWeight k) S =
-      ∑ u : Fin 3, ∑ v : Fin 3,
-        if u ∈ S ∧ v ∉ S then doubleGreedyTightWeight k u v else 0 := by
-    rw [cutWeight, ← Finset.univ_inter S, ← Finset.sum_ite_mem]
-    refine Finset.sum_congr rfl fun u _ => ?_
-    by_cases hu : u ∈ S <;> simp [hu, Finset.sdiff_eq_filter, Finset.sum_filter]
-  simp only [doubleGreedyTightReal, hcut, Fin.sum_univ_three, doubleGreedyTightWeight,
-    Fin.val_zero, Fin.val_one, Fin.val_two, ite_self, add_zero, zero_add]
-  ring
+private def doubleGreedyTightReal (k : ℕ) (S : Finset (Fin 3)) : ℝ :=
+  (if (0 : Fin 3) ∈ S ∧ (1 : Fin 3) ∉ S then (k : ℝ) else 0) +
+  (if (1 : Fin 3) ∈ S ∧ (0 : Fin 3) ∉ S then (k : ℝ) else 0) +
+  (if (1 : Fin 3) ∈ S ∧ (2 : Fin 3) ∉ S then 2 * (k : ℝ) - 1 else 0)
 
 /-- Shared properties of the 3-vertex directed-cut witness `doubleGreedyTightReal k` for `k ≥ 1`:
 submodularity, nonnegativity, non-monotonicity, and `doubleGreedyDet` selecting `{0, 2}`. -/
@@ -752,25 +596,22 @@ private theorem doubleGreedyTightReal_spec {k : ℕ} (hk : 1 ≤ k) :
     (∀ S, 0 ≤ doubleGreedyTightReal k S) ∧
     ¬ Monotone (doubleGreedyTightReal k) ∧
     doubleGreedyDet (doubleGreedyTightReal k) [0, 1, 2] = {0, 2} := by
-  have hsub : IsSubmodular (doubleGreedyTightReal k) :=
-    cutWeight_union_add_cutWeight_inter_le_of_nonneg _ (doubleGreedyTightWeight_nonneg hk)
-  have hnn : ∀ S, 0 ≤ doubleGreedyTightReal k S := fun S =>
-    Finset.sum_nonneg fun u _ => Finset.sum_nonneg fun v _ => doubleGreedyTightWeight_nonneg hk u v
-  have hnotmono : ¬ Monotone (doubleGreedyTightReal k) := fun hm => by
-    have hle := hm (by decide : ({1} : Finset (Fin 3)) ⊆ {0, 1, 2})
-    simp only [doubleGreedyTightReal_eq] at hle
-    norm_num at hle
+  have hedge {u v : Fin 3} {w : ℝ} (hw : 0 ≤ w) :
+      IsSubmodular (fun S : Finset (Fin 3) => if u ∈ S ∧ v ∉ S then w else 0) := fun A B => by
+    by_cases u ∈ A <;> by_cases u ∈ B <;> by_cases v ∈ A <;> by_cases v ∈ B <;> simp_all
+  refine ⟨((hedge (Nat.cast_nonneg k)).add (hedge (Nat.cast_nonneg k))).add
+      (hedge (by cast_linarith)),
+    fun S => add_nonneg (add_nonneg (by split_ifs <;> positivity) (by split_ifs <;> positivity))
+      (by split_ifs <;> cast_linarith),
+    fun hm => ?_, ?_⟩
+  · have hle := hm (by decide : ({1} : Finset (Fin 3)) ⊆ {0, 1, 2})
+    norm_num [doubleGreedyTightReal] at hle
     cast_linarith
-  have hdet : doubleGreedyDet (doubleGreedyTightReal k) [0, 1, 2] = {0, 2} := by
-    have hU : ([0, 1, 2] : List (Fin 3)).toFinset = {0, 1, 2} := by decide
-    have hnd : ([0, 1, 2] : List (Fin 3)).eraseDups = [0, 1, 2] := by decide
-    rw [doubleGreedyDet, hU, hnd]
-    simp only [doubleGreedyDetRaw, doubleGreedyTightReal_eq]
-    norm_num
-    have hnot : ¬ ((k : ℝ) ≤ (2 * (k : ℝ) - 1) - (k : ℝ)) := by cast_linarith
-    simp only [hnot, ↓reduceIte]
+  · rw [doubleGreedyDet, show ([0, 1, 2] : List (Fin 3)).toFinset = {0, 1, 2} by decide,
+      show ([0, 1, 2] : List (Fin 3)).eraseDups = [0, 1, 2] by decide]
+    norm_num [doubleGreedyDetRaw, doubleGreedyTightReal,
+      show ¬ ((k : ℝ) ≤ (2 * (k : ℝ) - 1) - (k : ℝ)) by cast_linarith]
     decide
-  exact ⟨hsub, hnn, hnotmono, hdet⟩
 
 /-- **Asymptotic `1/3` tightness of deterministic Double Greedy**
 ([BuchbinderFeldmanNaorSchwartz2015], §2.1, Theorem 2.3, pp. 1388–1389): for every `ε > 0`, there
@@ -781,20 +622,14 @@ theorem exists_tight_doubleGreedyDet {ε : ℝ} (hε : 0 < ε) :
     ∃ (f : Finset (Fin 3) → ℝ) (OPT : Finset (Fin 3)),
       IsSubmodular f ∧ (∀ S, 0 ≤ f S) ∧ OPT ⊆ ([0, 1, 2] : List (Fin 3)).toFinset ∧
       0 < f OPT ∧ f (doubleGreedyDet f [0, 1, 2]) < (1 / 3 + ε) * f OPT := by
-  obtain ⟨k, hk_gt⟩ := exists_nat_gt (1 / (9 * ε) + 1 / 3)
-  let m : ℕ := k + 1
+  obtain ⟨k, hk_gt⟩ := exists_nat_gt ((1 + 3 * ε) / (9 * ε))
   obtain ⟨hf_sub, hf_nn, _, hdet⟩ :=
-    doubleGreedyTightReal_spec (k := m) (Nat.succ_le_succ (Nat.zero_le k))
-  refine ⟨doubleGreedyTightReal m, {1}, hf_sub, hf_nn, by decide, ?_, ?_⟩
-  · simp only [doubleGreedyTightReal_eq]; norm_num
-    cast_linarith [show 1 ≤ m by omega]
-  · rw [hdet]
-    simp only [doubleGreedyTightReal_eq]; norm_num
-    have hm_gt : 1 / (9 * ε) + 1 / 3 < (m : ℝ) :=
-      lt_trans hk_gt (by exact_mod_cast Nat.lt_succ_self k)
-    have hmul := mul_lt_mul_of_pos_right hm_gt (by positivity : 0 < 3 * ε)
-    have hsimp : (1 / (9 * ε) + 1 / 3) * (3 * ε) = 1 / 3 + ε := by field_simp; ring
-    linarith
+    doubleGreedyTightReal_spec (k := k + 1) (Nat.succ_le_succ (Nat.zero_le k))
+  refine ⟨doubleGreedyTightReal (k + 1), {1}, hf_sub, hf_nn, by decide, ?_, ?_⟩
+  · norm_num [doubleGreedyTightReal]
+    positivity
+  · norm_num [hdet, doubleGreedyTightReal]
+    nlinarith [(div_lt_iff₀ (by positivity)).mp hk_gt]
 
 /-- **Concrete non-monotone separation witness (`doubleGreedyRand` beats `1/3` and
 `doubleGreedyDet`)**: on a 3-vertex directed cut (`0 ↔ 1` of weight `2`, `1 → 2` of weight `3`),
@@ -808,18 +643,14 @@ theorem exists_doubleGreedyRand_beats_det_and_third :
       f OPT = 5 ∧ f (doubleGreedyDet f [0, 1, 2]) = 2 ∧
       ∑' S, (doubleGreedyRand f [0, 1, 2] S).toReal * f S = 11 / 3 := by
   obtain ⟨hf_sub, hf_nn, hnotmono, hdet⟩ := doubleGreedyTightReal_spec (k := 2) (by decide)
-  refine ⟨doubleGreedyTightReal 2, {1}, hf_sub, hf_nn, hnotmono, by decide, ?_, ?_, ?_⟩
-  · simp only [doubleGreedyTightReal_eq]; norm_num
-  · rw [hdet]; simp only [doubleGreedyTightReal_eq]; norm_num
-  · have hU : ([0, 1, 2] : List (Fin 3)).toFinset = {0, 1, 2} := by decide
-    have hnd : ([0, 1, 2] : List (Fin 3)).eraseDups = [0, 1, 2] := by decide
-    rw [doubleGreedyRand_eq_raw, hnd, hU]
-    simp only [doubleGreedyRandRaw, doubleGreedyRawM, Cslib.Probability.PMF.monad_bind_eq_bind,
-      Cslib.Probability.PMF.monad_pure_eq_pure]
-    repeat rw [tsum_coin_bind_toReal_mul _ (Set.toFinite _) (Set.toFinite _)]
-    simp only [Cslib.Probability.PMF.tsum_pure_toReal_mul, doubleGreedyTightReal_eq,
-      doubleGreedyProb]
-    norm_num
+  refine ⟨doubleGreedyTightReal 2, {1}, hf_sub, hf_nn, hnotmono, by decide,
+    by norm_num [doubleGreedyTightReal], by norm_num [hdet, doubleGreedyTightReal], ?_⟩
+  rw [doubleGreedyRand_eq_raw, show ([0, 1, 2] : List (Fin 3)).eraseDups = [0, 1, 2] by decide,
+    show ([0, 1, 2] : List (Fin 3)).toFinset = {0, 1, 2} by decide]
+  simp only [doubleGreedyRandRaw, doubleGreedyRawM, monad_bind_eq_bind, monad_pure_eq_pure]
+  repeat rw [tsum_coin_bind_toReal_mul _ (Set.toFinite _) (Set.toFinite _)]
+  simp only [tsum_pure_toReal_mul, doubleGreedyTightReal, doubleGreedyProb]
+  norm_num
 
 end Tightness
 
@@ -859,11 +690,11 @@ private theorem cost_doubleGreedyLoopM {α β : Type} {F : Type → Type} [Decid
   | [] => simp [doubleGreedyLoopM]
   | [e] => simp [doubleGreedyLoopM, hChoose]
   | e :: e' :: rest =>
-    simp only [doubleGreedyLoopM, FreeM.cost_bind, hEval, hChoose]
-    split_ifs <;>
-    · rw [cost_doubleGreedyLoopM oracle weight evalSet choose hEval hChoose]
-      simp only [List.length_cons, Nat.add_sub_cancel]
-      ring
+    simp only [doubleGreedyLoopM, FreeM.cost_bind, hEval, hChoose,
+      apply_ite (FreeM.cost oracle weight),
+      cost_doubleGreedyLoopM oracle weight evalSet choose hEval hChoose _ _ _ _ (e' :: rest),
+      ite_self, List.length_cons, Nat.add_sub_cancel]
+    ring
 
 private theorem cost_doubleGreedyRunM {α β : Type} {F : Type → Type} [DecidableEq α] [Sub β]
     (oracle : {ι : Type} → F ι → ι) (weight : {ι : Type} → F ι → ℕ)
@@ -902,18 +733,17 @@ Algorithm 1, p. 1387): `doubleGreedyDetQuery xs` makes **exact** query count `2 
 against every oracle (no Word-RAM/TM bound is claimed for non-oracle operations). -/
 theorem countQueries_doubleGreedyDetQuery_eq
     (oracle : {ι : Type} → ValueQuery α β ι → ι) (xs : List α) :
-    (doubleGreedyDetQuery xs).countQueries oracle = 2 * xs.toFinset.card := by
-  unfold doubleGreedyDetQuery doubleGreedyDetM
-  exact cost_doubleGreedyRunM oracle (fun _ => 1) ValueQuery.ask (fun a b => return decide (b ≤ a))
-    (fun S => ValueQuery.countQueries_ask oracle S) (fun _ _ => rfl) xs
+    (doubleGreedyDetQuery xs).countQueries oracle = 2 * xs.toFinset.card :=
+  cost_doubleGreedyRunM oracle (fun _ => 1) ValueQuery.ask (fun a b => return decide (b ≤ a))
+    (ValueQuery.countQueries_ask oracle) (fun _ _ => rfl) xs
 
 /-- Uniform `Cslib.Query.UpperBound`: `doubleGreedyDetQuery` uses at most `2 * n` value queries
 on inputs of length at most `n`. -/
 theorem doubleGreedyDetQuery_upperBound :
     UpperBound (fun xs : List α => doubleGreedyDetQuery (β := β) xs) List.length (2 * ·) :=
-  UpperBound.of_pointwise (fun _ _ h => Nat.mul_le_mul_left 2 h) fun oracle xs => by
-    rw [countQueries_doubleGreedyDetQuery_eq]
-    exact Nat.mul_le_mul_left 2 (List.toFinset_card_le xs)
+  UpperBound.of_pointwise (fun _ _ h => Nat.mul_le_mul_left 2 h) fun oracle xs =>
+    countQueries_doubleGreedyDetQuery_eq oracle xs ▸
+      Nat.mul_le_mul_left 2 (List.toFinset_card_le xs)
 
 end DetQuery
 
@@ -941,11 +771,8 @@ sequence of coin outcomes), `doubleGreedyRandQuery xs` makes **exact** value-que
 `2 * xs.toFinset.card` (no Word-RAM/TM bound is claimed for non-oracle operations). -/
 theorem countInl_doubleGreedyRandQuery_eq
     (oracle : {ι : Type} → SumQuery (ValueQuery α ℝ) CoinQuery ι → ι) (xs : List α) :
-    SumQuery.countInl oracle (doubleGreedyRandQuery xs) = 2 * xs.toFinset.card := by
-  unfold doubleGreedyRandQuery doubleGreedyRandM
-  exact cost_doubleGreedyRunM oracle SumQuery.weightInl
-    (fun S => SumQuery.liftInl (.value S))
-    (fun a b => SumQuery.liftInr (.flip (doubleGreedyProb a b)))
+    SumQuery.countInl oracle (doubleGreedyRandQuery xs) = 2 * xs.toFinset.card :=
+  cost_doubleGreedyRunM oracle SumQuery.weightInl _ _
     (fun S => SumQuery.countInl_liftInl oracle (.value S))
     (fun a b => SumQuery.countInl_liftInr oracle (.flip (doubleGreedyProb a b))) xs
 
@@ -954,12 +781,10 @@ theorem countInl_doubleGreedyRandQuery_eq
 theorem countInr_doubleGreedyRandQuery_eq
     (oracle : {ι : Type} → SumQuery (ValueQuery α ℝ) CoinQuery ι → ι) (xs : List α) :
     SumQuery.countInr oracle (doubleGreedyRandQuery xs) = xs.toFinset.card := by
-  unfold doubleGreedyRandQuery doubleGreedyRandM SumQuery.countInr
-  simpa using cost_doubleGreedyRunM oracle SumQuery.weightInr
-    (fun S => SumQuery.liftInl (.value S))
-    (fun a b => SumQuery.liftInr (.flip (doubleGreedyProb a b)))
-    (fun S => SumQuery.countInr_liftInl oracle (.value S))
-    (fun a b => SumQuery.countInr_liftInr oracle (.flip (doubleGreedyProb a b))) xs
+  simpa [doubleGreedyRandQuery, doubleGreedyRandM, SumQuery.countInr] using
+    cost_doubleGreedyRunM oracle SumQuery.weightInr _ _
+      (fun S => SumQuery.countInr_liftInl oracle (.value S))
+      (fun a b => SumQuery.countInr_liftInr oracle (.flip (doubleGreedyProb a b))) xs
 
 end RandQuery
 

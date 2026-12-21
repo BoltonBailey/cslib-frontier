@@ -239,185 +239,98 @@ private theorem gwFind_acc (acc rest : List (WeightedTree γ β)) :
   induction rest generalizing acc with
   | nil => rfl
   | cons a t ih =>
-    rcases t with _ | ⟨b, _ | ⟨c, cs⟩⟩
+    rcases t with _ | ⟨b, _ | ⟨c, cs⟩⟩ <;> simp only [gwFind]
     · rfl
-    · simp [gwFind]
-    · simp only [gwFind]
-      split_ifs
+    · simp
+    · split_ifs
       · simp
-      · rw [ih (a :: acc), ih [a], Option.map_map]
-        simp [Function.comp_def, List.append_assoc]
+      · simp [ih (a :: acc), ih [a], Option.map_map, Function.comp_def, List.append_assoc]
 
 private theorem gwFind_length_eq {acc rest : List (WeightedTree γ β)} {r : FindResult γ β}
     (h : gwFind acc rest = some r) :
     r.revPre.length + 2 + r.suffix.length = acc.length + rest.length := by
-  induction rest generalizing acc with
-  | nil => simp [gwFind] at h
-  | cons a t ih =>
-    rcases t with _ | ⟨b, _ | ⟨c, cs⟩⟩
-    · simp [gwFind] at h
-    · simp only [gwFind, Option.some.injEq] at h
-      subst h
-      simp
-    · simp only [gwFind] at h
-      split_ifs at h
-      · simp only [Option.some.injEq] at h
-        subst h
-        simp only [List.length_cons]
-        omega
-      · have hih := ih h
-        simp only [List.length_cons] at hih ⊢
-        omega
+  fun_induction gwFind acc rest <;> grind
 
 private theorem gwReinsert_length_eq (m : WeightedTree γ β)
     (revPre skipped : List (WeightedTree γ β)) :
     (gwReinsert m revPre skipped).leftPrefix.length +
         (gwReinsert m revPre skipped).skipped.length =
       revPre.length + skipped.length := by
-  induction revPre generalizing skipped with
-  | nil => simp [gwReinsert]
-  | cons u revPre ih =>
-    simp only [gwReinsert]
-    split_ifs
-    · simp
-    · have hih := ih (u :: skipped)
-      simp only [List.length_cons] at hih ⊢
-      omega
+  fun_induction gwReinsert m revPre skipped <;> grind
 
 private theorem gwFindComps_le (F : List (WeightedTree γ β)) :
     gwFindComps F ≤ F.length - 2 := by
-  induction F with
-  | nil => simp [gwFindComps]
-  | cons a t ih =>
-    rcases t with _ | ⟨b, _ | ⟨c, cs⟩⟩
-    · simp [gwFindComps]
-    · simp [gwFindComps]
-    · simp only [gwFindComps]
-      split_ifs
-      · simp
-      · simp only [List.length_cons] at ih ⊢
-        omega
+  fun_induction gwFindComps F <;> grind
 
 private theorem gwReinsertComps_le (m : WeightedTree γ β) (revPre : List (WeightedTree γ β)) :
     gwReinsertComps m revPre ≤ revPre.length := by
-  induction revPre with
-  | nil => simp [gwReinsertComps]
-  | cons u revPre ih =>
-    simp only [gwReinsertComps]
-    split_ifs <;> simp only [List.length_cons] <;> omega
+  fun_induction gwReinsertComps m revPre <;> grind
 
 variable [Add β]
 
 private theorem gwStep_length {F F' : List (WeightedTree γ β)} (h : gwStep F = some F') :
     F'.length + 1 = F.length := by
   unfold gwStep at h
-  rcases hfind : gwFind [] F with _ | r
-  · simp [hfind] at h
-  · simp only [hfind, Option.some.injEq] at h
-    subst h
-    have h1 := gwFind_length_eq hfind
-    have h2 := gwReinsert_length_eq ⟨.branch r.left.tree r.right.tree, r.left.wt + r.right.wt⟩
+  split at h
+  · cases h
+  · next r hfind =>
+    have := gwFind_length_eq hfind
+    have := gwReinsert_length_eq ⟨.branch r.left.tree r.right.tree, r.left.wt + r.right.wt⟩
       r.revPre []
-    simp only [List.length_append, List.length_cons, List.length_nil, add_zero, zero_add]
-      at h1 h2 ⊢
-    omega
+    grind
 
 private theorem gwStepComps_le (F : List (WeightedTree γ β)) :
     gwStepComps F ≤ 2 * (F.length - 2) := by
   unfold gwStepComps
-  rcases hfind : gwFind [] F with _ | r
+  split
   · exact Nat.zero_le _
-  · dsimp only
-    have hlen := gwFind_length_eq hfind
-    have h1 := gwFindComps_le F
-    have h2 := gwReinsertComps_le
-      ⟨.branch r.left.tree r.right.tree, r.left.wt + r.right.wt⟩ r.revPre
-    simp only [List.length_nil, zero_add] at hlen
-    omega
+  · next r hfind =>
+    have := gwFind_length_eq hfind
+    have := gwFindComps_le F
+    have := gwReinsertComps_le ⟨.branch r.left.tree r.right.tree, r.left.wt + r.right.wt⟩ r.revPre
+    grind
 
-private theorem gwPhase1Fuel_congr :
-    ∀ (f₁ f₂ : ℕ) (F : List (WeightedTree γ β)), F.length ≤ f₁ → F.length ≤ f₂ →
-      gwPhase1Fuel f₁ F = gwPhase1Fuel f₂ F
-  | 0, f₂, F, h₁, _ => by
-    have hnil : F = [] := List.length_eq_zero_iff.mp (Nat.eq_zero_of_le_zero h₁)
-    cases f₂ <;> simp [hnil, gwPhase1Fuel]
-  | f₁ + 1, 0, F, _, h₂ => by
-    have hnil : F = [] := List.length_eq_zero_iff.mp (Nat.eq_zero_of_le_zero h₂)
-    simp [hnil, gwPhase1Fuel]
-  | f₁ + 1, f₂ + 1, [], _, _ => rfl
-  | f₁ + 1, f₂ + 1, [_], _, _ => rfl
-  | f₁ + 1, f₂ + 1, a :: b :: rest, h₁, h₂ => by
-    simp only [gwPhase1Fuel]
-    rcases hs : gwStep (a :: b :: rest) with _ | F'
-    · rfl
-    · have hlen := gwStep_length hs
-      exact gwPhase1Fuel_congr f₁ f₂ F' (by omega) (by omega)
+private theorem gwPhase1Fuel_congr (f₁ f₂ : ℕ) (F : List (WeightedTree γ β))
+    (h₁ : F.length ≤ f₁) (h₂ : F.length ≤ f₂) :
+    gwPhase1Fuel f₁ F = gwPhase1Fuel f₂ F := by
+  fun_induction gwPhase1Fuel f₁ F generalizing f₂
+  all_goals try solve | (cases f₂ <;> simp_all [gwPhase1Fuel])
+  · rename_i F' hs ih
+    cases f₂ with
+    | zero => simp at h₂
+    | succ f₂ =>
+      have := gwStep_length hs
+      simp only [gwPhase1Fuel, hs]
+      exact ih f₂ (by grind) (by grind)
 
 private theorem gwPhase1_step {F F' : List (WeightedTree γ β)} (hs : gwStep F = some F') :
     gwPhase1 F = gwPhase1 F' := by
   rcases F with _ | ⟨a, _ | ⟨b, rest⟩⟩
   · simp [gwStep, gwFind] at hs
   · simp [gwStep, gwFind] at hs
-  · have hlen := gwStep_length hs
-    unfold gwPhase1
-    simp only [List.length_cons, gwPhase1Fuel, hs]
-    exact gwPhase1Fuel_congr (rest.length + 1) F'.length F'
-      (by
-        simp only [List.length_cons] at hlen
-        omega)
-      le_rfl
+  · have := gwStep_length hs
+    simpa [gwPhase1, gwPhase1Fuel, hs] using
+      gwPhase1Fuel_congr (rest.length + 1) F'.length F' (by grind) le_rfl
 
 /-- Honest comparison bound for pure-list Phase 1: on any forest `F`, `gwPhase1` performs at most
 `(F.length - 1) * (F.length - 2)` weight comparisons (quadratic in the worst case for plain lists;
 see module docstring). -/
 theorem gwPhase1Comparisons_le (F : List (WeightedTree γ β)) :
     gwPhase1Comparisons F ≤ (F.length - 1) * (F.length - 2) := by
-  suffices h : ∀ (fuel : ℕ) (G : List (WeightedTree γ β)),
-      G.length ≤ fuel → gwPhase1CompsFuel fuel G ≤ (G.length - 1) * (G.length - 2) from
-    h F.length F le_rfl
-  intro fuel
-  induction fuel with
-  | zero =>
-    intro G _
-    simp [gwPhase1CompsFuel]
-  | succ fuel ih =>
-    intro G hle
-    rcases G with _ | ⟨a, _ | ⟨b, rest⟩⟩
-    · simp [gwPhase1CompsFuel]
-    · simp [gwPhase1CompsFuel]
-    · simp only [gwPhase1CompsFuel]
-      rcases hs : gwStep (a :: b :: rest) with _ | F'
-      · exact Nat.zero_le _
-      · dsimp only
-        have hlen := gwStep_length hs
-        have hstep := gwStepComps_le (a :: b :: rest)
-        have hih := ih F' (by omega)
-        have hF' : F'.length = rest.length + 1 := by
-          simp only [List.length_cons] at hlen
-          omega
-        rw [hF'] at hih
-        cases hm : rest.length with
-        | zero =>
-          simp only [List.length_cons, hm, Nat.add_sub_cancel] at hstep hih ⊢
-          omega
-        | succ k =>
-          have hstep' : gwStepComps (a :: b :: rest) ≤ 2 * (k + 1) := by
-            have hsub : (a :: b :: rest).length - 2 = k + 1 := by
-              simp only [List.length_cons, hm]
-              omega
-            rwa [hsub] at hstep
-          have hih' : gwPhase1CompsFuel fuel F' ≤ (k + 1) * k := by
-            have hsub1 : k + 1 + 1 - 1 = k + 1 := by omega
-            have hsub2 : k + 1 + 1 - 2 = k := by omega
-            simpa only [hm, hsub1, hsub2] using hih
-          have hgoal_sub1 : (a :: b :: rest).length - 1 = k + 2 := by
-            simp only [List.length_cons, hm]
-            omega
-          have hgoal_sub2 : (a :: b :: rest).length - 2 = k + 1 := by
-            simp only [List.length_cons, hm]
-            omega
-          rw [hgoal_sub1, hgoal_sub2]
-          nlinarith
+  suffices ∀ fuel (G : List (WeightedTree γ β)),
+      gwPhase1CompsFuel fuel G ≤ (G.length - 1) * (G.length - 2) from this _ _
+  intro fuel G
+  fun_induction gwPhase1CompsFuel fuel G <;> try exact Nat.zero_le _
+  next fuel a b rest F' hs ih =>
+  have hlen := gwStep_length hs
+  have hstep := gwStepComps_le (a :: b :: rest)
+  rw [show F'.length = rest.length + 1 by grind] at ih
+  rcases hk : rest.length with _ | m
+  · simp only [List.length_cons, hk] at hstep ih ⊢; omega
+  · rw [show (a :: b :: rest).length - 2 = m + 1 by grind] at hstep ⊢
+    rw [show rest.length + 1 - 1 = m + 1 by omega, show rest.length + 1 - 2 = m by omega] at ih
+    rw [show (a :: b :: rest).length - 1 = m + 2 by grind]
+    nlinarith
 
 end OrderRel
 
@@ -453,44 +366,29 @@ private theorem gwFind_spec (F : List (WeightedTree γ β)) (h2 : 2 ≤ F.length
       · exact ⟨⟨[], a, b, c :: cs⟩, by simp [gwFind, hle], rfl, fun _ hi => by simp at hi,
           fun _ _ h => (List.cons.inj h).1 ▸ hle⟩
       · obtain ⟨r, hspec⟩ := ih (by simp)
-        have hcat_assoc : (r.revPre.reverse ++ [r.left, r.right]) ++ r.suffix = b :: c :: cs := by
-          simpa [List.append_assoc] using hspec.concat_eq
         have hhead : (r.revPre.reverse ++ [r.left, r.right])[1]'(by simp) = c := by
-          have h := congrArg (·[1]?) hcat_assoc
-          rw [List.getElem?_append_left (by simp), List.getElem?_eq_getElem (by simp)] at h
-          exact Option.some.inj h
-        refine ⟨⟨r.revPre ++ [a], r.left, r.right, r.suffix⟩, ?_, ?_, ?_, hspec.le_suffix⟩
-        · rw [gwFind, ite_eq_right (fun h => absurd h hle), gwFind_acc, hspec.find_eq]
-          rfl
-        · simp [List.reverse_append, hspec.concat_eq]
-        · intro i hi
-          simp only [List.reverse_append, List.reverse_singleton, List.cons_append,
-            List.nil_append] at hi ⊢
-          cases i with
-          | zero => simpa [hhead] using lt_of_not_ge hle
-          | succ j =>
-            exact hspec.twoDec j (by
-              simp only [List.length_cons] at hi ⊢
-              omega)
+          have h := congrArg (·[1]?) (show (r.revPre.reverse ++ [r.left, r.right]) ++ r.suffix =
+            b :: c :: cs by simpa [List.append_assoc] using hspec.concat_eq)
+          rw [List.getElem?_append_left (by simp)] at h
+          simpa using h
+        refine ⟨⟨r.revPre ++ [a], r.left, r.right, r.suffix⟩, ?_,
+          by simp [hspec.concat_eq], fun
+            | 0, _ => by simpa [hhead] using lt_of_not_ge hle
+            | j + 1, hi => by simpa using hspec.twoDec j (by simpa using hi),
+          hspec.le_suffix⟩
+        rw [gwFind, ite_eq_right hle, gwFind_acc, hspec.find_eq]
+        rfl
 
 private theorem gwReinsert_spec (m : WeightedTree γ β)
     (revPre skipped : List (WeightedTree γ β))
     (hskip : ∀ b ∈ skipped, b.wt < m.wt) :
     ReinsertSpec m revPre skipped (gwReinsert m revPre skipped) := by
-  induction revPre generalizing skipped with
-  | nil =>
-    exact ⟨by simp [gwReinsert], fun ha => absurd rfl ha, hskip⟩
-  | cons u revPre ih =>
-    simp only [gwReinsert]
-    split_ifs with hle
-    · exact ⟨by simp [List.append_assoc],
-        fun _ => by simpa [List.reverse_cons] using hle, hskip⟩
-    · have hskip' : ∀ b ∈ u :: skipped, b.wt < m.wt := by
-        intro b hb
-        rcases List.mem_cons.mp hb with rfl | hb'
-        exacts [lt_of_not_ge hle, hskip b hb']
-      obtain ⟨hcat, hlast, hlt⟩ := ih (u :: skipped) hskip'
-      exact ⟨by simpa [List.append_assoc] using hcat, hlast, hlt⟩
+  fun_induction gwReinsert m revPre skipped with
+  | case1 => exact ⟨by simp, fun h => absurd rfl h, hskip⟩
+  | case2 _ _ _ hle => exact ⟨by simp [List.append_assoc], fun _ => by simpa using hle, hskip⟩
+  | case3 _ _ _ hle ih =>
+    obtain ⟨hcat, hlast, hlt⟩ := ih (List.forall_mem_cons.mpr ⟨lt_of_not_ge hle, hskip⟩)
+    exact ⟨by simpa [List.append_assoc] using hcat, hlast, hlt⟩
 
 variable [Add β]
 
@@ -520,22 +418,16 @@ private theorem gwStep_spec {F : List (WeightedTree γ β)} (h2 : 2 ≤ F.length
       GarsiaWachs.StepSpec F A B suf x y := by
   obtain ⟨r, hfind⟩ := gwFind_spec F h2
   let m : WeightedTree γ β := ⟨.branch r.left.tree r.right.tree, r.left.wt + r.right.wt⟩
-  have hre := gwReinsert_spec m r.revPre [] (fun _ h => nomatch h)
-  rcases hres : gwReinsert m r.revPre [] with ⟨A, B⟩
-  rw [hres] at hre
-  have hAB : A ++ B = r.revPre.reverse := by
-    simpa [List.append_nil] using hre.concat_eq
-  have hstep : gwStep F = some (A ++ m :: B ++ r.suffix) := by
-    unfold gwStep
-    rw [hfind.find_eq]
-    dsimp only
-    change some ((gwReinsert m r.revPre []).leftPrefix ++ m ::
-      (gwReinsert m r.revPre []).skipped ++ r.suffix) = _
-    rw [hres]
-  refine ⟨A, B, r.suffix, r.left, r.right, hstep, ?_, gwPhase1_step hstep, ?_,
+  have hre := gwReinsert_spec m r.revPre [] (by simp)
+  have hAB : (gwReinsert m r.revPre []).leftPrefix ++ (gwReinsert m r.revPre []).skipped =
+      r.revPre.reverse := by simpa using hre.concat_eq
+  have hstep : gwStep F = some ((gwReinsert m r.revPre []).leftPrefix ++
+      m :: (gwReinsert m r.revPre []).skipped ++ r.suffix) := by
+    simp [gwStep, hfind.find_eq, m]
+  exact ⟨_, _, r.suffix, r.left, r.right, hstep,
+    by simpa [hAB, List.append_assoc] using hfind.concat_eq.symm,
+    gwPhase1_step hstep, by simpa [hAB] using hfind.twoDec,
     hfind.le_suffix, hre.le_last_left, hre.skipped_lt⟩
-  · simpa [hAB, List.append_assoc] using hfind.concat_eq.symm
-  · simpa [hAB] using hfind.twoDec
 
 /-- Every forest `F` of length `≥ 2` admits a Phase 1 combine-and-reinsert decomposition satisfying
 `GarsiaWachs.StepSpec`. -/
@@ -548,30 +440,20 @@ theorem GarsiaWachs.gwPhase1_step_spec {F : List (WeightedTree γ β)} (h2 : 2 �
 `F.length - 1` combine-and-reinsert merges. -/
 theorem gwPhase1Merges_eq {F : List (WeightedTree γ β)} (hne : F ≠ []) :
     gwPhase1Merges F = F.length - 1 := by
-  suffices h : ∀ (fuel : ℕ) (G : List (WeightedTree γ β)),
+  suffices ∀ fuel (G : List (WeightedTree γ β)),
       G ≠ [] → G.length ≤ fuel → gwPhase1MergesFuel fuel G = G.length - 1 from
-    h F.length F hne le_rfl
-  intro fuel
-  induction fuel with
-  | zero =>
-    intro G hne hle
-    exact absurd (List.length_eq_zero_iff.mp (by omega)) hne
-  | succ fuel ih =>
-    intro G hne hle
-    rcases G with _ | ⟨a, _ | ⟨b, rest⟩⟩
-    · exact absurd rfl hne
-    · simp [gwPhase1MergesFuel]
-    · obtain ⟨A, B, suf, x, y, hstep, _⟩ := gwStep_spec (F := a :: b :: rest) (by simp)
-      set F' := A ++ ⟨.branch x.tree y.tree, x.wt + y.wt⟩ :: B ++ suf
-      simp only [gwPhase1MergesFuel, hstep]
-      have hlen := gwStep_length hstep
-      have hne' : F' ≠ [] :=
-        List.ne_nil_of_length_pos (by
-          simp only [List.length_cons] at hlen
-          omega)
-      rw [ih F' hne' (by omega)]
-      simp only [List.length_cons] at hlen ⊢
-      omega
+    this F.length F hne le_rfl
+  intro fuel G hne hle
+  fun_induction gwPhase1MergesFuel fuel G with
+  | case1 | case2 => grind
+  | case3 => rfl
+  | case4 _ a b rest hnone =>
+    obtain ⟨_, _, _, _, _, hstep, _⟩ := gwStep_spec (F := a :: b :: rest) (by simp)
+    simp [hstep] at hnone
+  | case5 _ _ _ _ _ hstep ih =>
+    have := gwStep_length hstep
+    rw [ih (List.ne_nil_of_length_pos (by grind)) (by grind)]
+    grind
 
 end LinearOrderSpec
 
@@ -581,13 +463,7 @@ end Phase1Lemmas
 
 private theorem size_foldl_setIfInBounds (L : List (ℕ × ℕ)) (arr : Array ℕ) :
     (L.foldl (fun a p => a.setIfInBounds p.1 p.2) arr).size = arr.size := by
-  induction L generalizing arr with
-  | nil => rfl
-  | cons p L ih => simp [ih, Array.size_setIfInBounds]
-
-private theorem length_extractDepths (n : ℕ) (t : CodeTree ℕ) :
-    (extractDepths n t).length = n := by
-  simp [extractDepths, size_foldl_setIfInBounds]
+  induction L generalizing arr <;> simp_all
 
 private theorem getElem?_foldl_setIfInBounds_of_notMem {L : List (ℕ × ℕ)} {arr : Array ℕ} {i : ℕ}
     (hnot : i ∉ L.map Prod.fst) :
@@ -597,42 +473,19 @@ private theorem getElem?_foldl_setIfInBounds_of_notMem {L : List (ℕ × ℕ)} {
   | cons p L ih =>
     simp only [List.map_cons, List.mem_cons, not_or] at hnot
     rw [List.foldl_cons, ih hnot.2]
-    by_cases hp : p.1 < arr.size
-    · by_cases hi : i < arr.size
-      · rw [Array.getElem?_eq_getElem (by rwa [Array.size_setIfInBounds]),
-          Array.getElem?_eq_getElem hi]
-        congr 1
-        simp [Array.setIfInBounds, hp, Array.getElem_set, Ne.symm hnot.1]
-      · have hge : arr.size ≤ i := Nat.le_of_not_lt hi
-        rw [Array.getElem?_eq_none (by rwa [Array.size_setIfInBounds]),
-          Array.getElem?_eq_none hge]
-    · simp [Array.setIfInBounds, hp]
+    grind
 
-private theorem getElem_extractDepths_of_mem {n i d : ℕ} {t : CodeTree ℕ}
-    (hnodup : t.leaves.Nodup) (hmem : (i, d) ∈ t.leafDepths) (hi : i < n) :
-    (extractDepths n t)[i]'(by rwa [length_extractDepths]) = d := by
-  have hfold : ∀ (L : List (ℕ × ℕ)) (arr : Array ℕ), arr.size = n →
-      (L.map Prod.fst).Nodup → (i, d) ∈ L →
-      (L.foldl (fun a p => a.setIfInBounds p.1 p.2) arr)[i]? = some d := by
-    intro L
-    induction L with
-    | nil =>
-      intro _ _ _ h
-      cases h
-    | cons p L ih =>
-      intro arr hsz hnd hm
-      simp only [List.map_cons, List.nodup_cons] at hnd
-      rcases List.mem_cons.mp hm with rfl | hm'
-      · rw [List.foldl_cons, getElem?_foldl_setIfInBounds_of_notMem hnd.1,
-          Array.getElem?_eq_getElem (by rwa [Array.size_setIfInBounds, hsz])]
-        simp
-      · exact ih (arr.setIfInBounds p.1 p.2) (by rw [Array.size_setIfInBounds, hsz]) hnd.2 hm'
-  have hq := hfold t.leafDepths (Array.replicate n 0) (by simp)
-    (by rwa [CodeTree.map_fst_leafDepths]) hmem
-  have hlist : (extractDepths n t)[i]? = some d := by
-    simpa [extractDepths] using hq
-  rw [List.getElem?_eq_getElem (by rwa [length_extractDepths])] at hlist
-  exact Option.some.inj hlist
+private theorem getElem?_foldl_setIfInBounds {L : List (ℕ × ℕ)} {arr : Array ℕ} {i d : ℕ}
+    (hnd : (L.map Prod.fst).Nodup) (hmem : (i, d) ∈ L) (hi : i < arr.size) :
+    (L.foldl (fun a p => a.setIfInBounds p.1 p.2) arr)[i]? = some d := by
+  induction L generalizing arr with
+  | nil => cases hmem
+  | cons p L ih =>
+    simp only [List.map_cons, List.nodup_cons, List.mem_cons] at hnd hmem
+    rcases hmem with rfl | hm
+    · rw [List.foldl_cons, getElem?_foldl_setIfInBounds_of_notMem hnd.1]
+      grind
+    · exact ih hnd.2 hm (by simpa using hi)
 
 /-- If Phase 1 produces `t₁` whose `(index, depth)` list is a permutation of
 `(List.range xs.length).zip ds`, then `gwDepths w xs` recovers `xs.zip ds`. -/
@@ -643,20 +496,19 @@ theorem gwDepths_eq_some_of_perm {α β : Type*} [Add β] [LE β]
     (hlen : ds.length = xs.length)
     (hperm : t₁.leafDepths.Perm ((List.range xs.length).zip ds)) :
     gwDepths w xs = some (xs.zip ds) := by
-  have ht₁_nd : t₁.leaves.Nodup := by
-    rw [← CodeTree.map_fst_leafDepths]
-    refine (hperm.map Prod.fst).nodup_iff.mpr ?_
-    rw [List.map_fst_zip (by simp [hlen])]
-    exact List.nodup_range
+  have hnd : (t₁.leafDepths.map Prod.fst).Nodup :=
+    (hperm.map Prod.fst).nodup_iff.mpr (by
+      rw [List.map_fst_zip (by simp [hlen])]
+      exact List.nodup_range)
   have hdepths : extractDepths xs.length t₁ = ds := by
-    apply List.ext_getElem (by rw [length_extractDepths, hlen])
-    intro i hi₁ hi₂
-    have hi_xs : i < xs.length := hlen ▸ hi₂
-    have hmem : (i, ds[i]'hi₂) ∈ (List.range xs.length).zip ds := by
-      have hget : ((List.range xs.length).zip ds)[i]'(by simp [hlen, hi_xs]) = (i, ds[i]'hi₂) := by
-        simp
-      exact hget ▸ List.getElem_mem _
-    exact getElem_extractDepths_of_mem ht₁_nd (hperm.symm.subset hmem) hi_xs
+    refine List.ext_getElem? fun i => ?_
+    by_cases hi : i < ds.length
+    · have hmem : (i, ds[i]) ∈ (List.range xs.length).zip ds :=
+        List.mem_iff_getElem.mpr ⟨i, by simp [← hlen, hi], by simp⟩
+      have hget := getElem?_foldl_setIfInBounds hnd (hperm.symm.subset hmem)
+        (arr := Array.replicate xs.length 0) (by simp [← hlen, hi])
+      simp only [extractDepths, Array.getElem?_toList, hget, List.getElem?_eq_getElem hi]
+    · simp [extractDepths, size_foldl_setIfInBounds, ← hlen, Nat.le_of_not_lt hi]
   simp [gwDepths, hp1, hdepths]
 
 end Cslib.Algorithms.Lean.Huffman

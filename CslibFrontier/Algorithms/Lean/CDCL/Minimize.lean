@@ -119,22 +119,18 @@ def derivedHints (T : XTrail) (memo : Assign) : List ℕ :=
     | .implied l r => if memo.value l.1 == some true then some r else none
     | .decision _ => none
 
-private theorem holds_true_eq_beq (memo : Assign) (v : ℕ) :
-    memo.holds (v, true) = (memo.value v == some true) :=
-  Bool.eq_iff_iff.2 (by rw [Assign.holds_eq_true, beq_iff_eq])
 private theorem foldl_derivedHints (memo : Assign) : ∀ (T : XTrail) (acc : List ℕ),
     T.foldl (fun acc x => match x with
       | .implied l r => if memo.holds (l.1, true) then r :: acc else acc
       | .decision _ => acc) acc = derivedHints T memo ++ acc
-  | [], _ => by simp [derivedHints]
+  | [], _ => rfl
   | x :: T, acc => by
     rw [List.foldl_cons, foldl_derivedHints memo T]
     cases x with
-    | decision d => simp [derivedHints]
+    | decision _ => simp [derivedHints]
     | implied l r =>
-      dsimp only
-      rw [holds_true_eq_beq]
-      by_cases h : memo.value l.1 = some true <;> simp [derivedHints, h]
+      have := Assign.holds_eq_true memo (l.1, true)
+      by_cases h : memo.value l.1 = some true <;> simp_all [derivedHints]
 
 /-! ### The minimized clause is a RUP clause -/
 
@@ -154,34 +150,26 @@ private def VisitedCovers (memo : Assign) (visited : List ℕ) : Prop :=
   ∀ w, w ∉ visited → memo.value w = none
 
 private theorem Keeps.trans {a b c : Assign} (h₁ : Keeps a b) (h₂ : Keeps b c) : Keeps a c :=
-  fun w hw => (h₂ w (by rw [h₁ w hw]; exact hw)).trans (h₁ w hw)
+  fun w hw => (h₂ w ((h₁ w hw).symm ▸ hw)).trans (h₁ w hw)
 
-private theorem Keeps.true {a b : Assign} (h : Keeps a b) {w : ℕ} (hw : a.value w = some true) :
-    b.value w = some true := (h w (by simp [hw])).trans hw
+/-- A search step `s` starting from `m₀` preserves memo soundness, monotonicity, and visited
+coverage. -/
+private abbrev StepOK (log : LRATLog φ) (reasonCode : ℕ → ℕ) (inC : ℕ → Bool)
+    (m₀ : Assign) (s : MinStep) : Prop :=
+  MemoSound log reasonCode inC s.memo ∧ Keeps m₀ s.memo ∧ VisitedCovers s.memo s.visited
 
-private theorem VisitedCovers.set {memo : Assign} {visited : List ℕ}
-    (hc : VisitedCovers memo visited) (v : ℕ) (x : Option Bool) :
-    VisitedCovers (memo.set v x) (v :: visited) := fun w hw => by
-  simp only [List.mem_cons, not_or] at hw
-  rw [Assign.value_set, ite_eq_right hw.1]
-  exact hc w hw.2
-
-/-- Recording a variable without a value as not derived keeps the memo sound. -/
-private theorem MemoSound.set_false {log : LRATLog φ} {reasonCode : ℕ → ℕ} {inC : ℕ → Bool}
-    {memo : Assign} (h : MemoSound log reasonCode inC memo) {v : ℕ} (hv : memo.value v = none) :
-    MemoSound log reasonCode inC (memo.set v (some false)) ∧
-      Keeps memo (memo.set v (some false)) := by
-  refine ⟨fun w hw => ?_, fun w hw => ?_⟩
-  · rw [Assign.value_set] at hw
-    split at hw
-    · simp at hw
-    · obtain ⟨r, R, hr, hR, hz⟩ := h w hw
-      refine ⟨r, R, hr, hR, fun z hz' hne => (hz z hz' hne).imp id fun hzt => ?_⟩
-      rw [Assign.value_set, ite_eq_right]
-      · exact hzt
-      · rintro rfl; simp [hv] at hzt
-  · rw [Assign.value_set, ite_eq_right]
-    rintro rfl; exact hw hv
+/-- Updating a variable not currently recorded as derived keeps the memo sound provided any new
+`some true` entry is justified by a sound reason. -/
+private theorem MemoSound.set {log : LRATLog φ} {reasonCode : ℕ → ℕ} {inC : ℕ → Bool}
+    {memo : Assign} (h : MemoSound log reasonCode inC memo) {v : ℕ} {x : Option Bool}
+    (hv : memo.value v ≠ some true)
+    (hx : x = some true → ∃ r R, reasonCode v = r + 1 ∧ log.clause? r = some R ∧
+      ∀ z ∈ R, z.1 ≠ v → inC z.1 = true ∨ memo.value z.1 = some true) :
+    MemoSound log reasonCode inC (memo.set v x) := fun w hw => by
+  rw [Assign.value_set] at hw
+  obtain ⟨r, R, hr, hR, hz⟩ :=
+    if hwf : w = v then hwf ▸ hx (by simpa [hwf] using hw) else h w (by simpa [hwf] using hw)
+  exact ⟨r, R, hr, hR, fun z hz' hne => (hz z hz' hne).imp id fun hu => by grind [Assign.value_set]⟩
 
 /-- **The search for derived literals is sound**: it keeps the memo sound, only fills entries,
 records every written variable in `visited`, and records a literal found derived. -/
@@ -189,130 +177,55 @@ private theorem derived_spec {log : LRATLog φ} {reasonCode : ℕ → ℕ} {inC 
     {deep : ℕ → Bool} : ∀ (fuel : ℕ) (memo : Assign) (visited : List ℕ) (v : ℕ),
       MemoSound log reasonCode inC memo → VisitedCovers memo visited →
       let s := derived log reasonCode inC deep fuel memo visited v
-      MemoSound log reasonCode inC s.memo ∧ Keeps memo s.memo ∧ VisitedCovers s.memo s.visited ∧
-        (s.ok = true → s.memo.value v = some true)
-  | 0, memo, visited, _, h, hc => ⟨h, fun _ _ => rfl, hc, by simp [derived]⟩
+      StepOK log reasonCode inC memo s ∧ (s.ok = true → s.memo.value v = some true)
+  | 0, memo, visited, _, h, hc => ⟨⟨h, fun _ _ => rfl, hc⟩, by simp [derived]⟩
   | fuel + 1, memo, visited, v, h, hc => by
     simp only [derived]
     split
-    · rename_i b hb
-      exact ⟨h, fun _ _ => rfl, hc, fun hb' => by simp only at hb'; rw [hb, hb']⟩
+    · exact ⟨⟨h, fun _ _ => rfl, hc⟩, by grind⟩
     · rename_i hv
-      obtain ⟨h₁, hk₁⟩ := h.set_false hv
-      have hc₁ := hc.set v (some false)
-      split
-      · exact ⟨h₁, hk₁, hc₁, by simp⟩
-      · rename_i r hr
-        split
-        · exact ⟨h₁, hk₁, hc₁, by simp⟩
-        · rename_i R hRr
-          have hfold : ∀ (Rs : Clause ℕ) (acc : MinStep),
-              MemoSound log reasonCode inC acc.memo → Keeps (memo.set v (some false)) acc.memo →
-              VisitedCovers acc.memo acc.visited →
-              let res := Rs.foldl (fun (acc : MinStep) z =>
-                if !acc.ok then acc
-                else if z.1 == v || inC z.1 then acc
-                else if deep z.1 then derived log reasonCode inC deep fuel acc.memo acc.visited z.1
-                else ⟨false, acc.memo, acc.visited⟩) acc
-              MemoSound log reasonCode inC res.memo ∧ Keeps (memo.set v (some false)) res.memo ∧
-                Keeps acc.memo res.memo ∧ VisitedCovers res.memo res.visited ∧
-                (res.ok = true → acc.ok = true ∧
-                  ∀ z ∈ Rs, z.1 ≠ v → inC z.1 = true ∨ res.memo.value z.1 = some true) := by
-            intro Rs
-            induction Rs with
-            | nil => exact fun acc ha hk hcv => ⟨ha, hk, fun _ _ => rfl, hcv,
-                fun h => ⟨h, by simp⟩⟩
-            | cons z Rs ih =>
-              intro acc ha hk hcv
-              simp only [List.foldl_cons]
-              by_cases hacc : acc.ok = true
-              · by_cases hz : (z.1 == v || inC z.1) = true
-                · have hstep : (if !acc.ok then acc
-                      else if z.1 == v || inC z.1 then acc
-                      else if deep z.1 then
-                        derived log reasonCode inC deep fuel acc.memo acc.visited z.1
-                      else ⟨false, acc.memo, acc.visited⟩) = acc := by
-                    simp only [hacc, Bool.not_true, Bool.false_eq_true, ↓reduceIte, hz]
-                  rw [hstep]
-                  obtain ⟨i₁, i₂, i₃, i₄, i₅⟩ := ih acc ha hk hcv
-                  refine ⟨i₁, i₂, i₃, i₄, fun hres => ⟨hacc, fun z' hz' hne => ?_⟩⟩
-                  rcases List.mem_cons.1 hz' with rfl | hz'
-                  · simp only [Bool.or_eq_true, beq_iff_eq] at hz
-                    exact .inl (hz.resolve_left hne)
-                  · exact (i₅ hres).2 z' hz' hne
-                · by_cases hd : deep z.1 = true
-                  · have hstep : (if !acc.ok then acc
-                        else if z.1 == v || inC z.1 then acc
-                        else if deep z.1 then
-                          derived log reasonCode inC deep fuel acc.memo acc.visited z.1
-                        else ⟨false, acc.memo, acc.visited⟩) =
-                          derived log reasonCode inC deep fuel acc.memo acc.visited z.1 := by
-                      simp only [hacc, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
-                        Bool.eq_false_iff.2 hz, hd]
-                    rw [hstep]
-                    obtain ⟨d₁, d₂, d₃, d₄⟩ := derived_spec fuel acc.memo acc.visited z.1 ha hcv
-                    obtain ⟨i₁, i₂, i₃, i₄, i₅⟩ := ih _ d₁ (hk.trans d₂) d₃
-                    refine ⟨i₁, i₂, d₂.trans i₃, i₄, fun hres => ⟨hacc, fun z' hz' hne => ?_⟩⟩
-                    rcases List.mem_cons.1 hz' with rfl | hz'
-                    · exact .inr (i₃.true (d₄ (i₅ hres).1))
-                    · exact (i₅ hres).2 z' hz' hne
-                  · have hstep : (if !acc.ok then acc
-                        else if z.1 == v || inC z.1 then acc
-                        else if deep z.1 then
-                          derived log reasonCode inC deep fuel acc.memo acc.visited z.1
-                        else ⟨false, acc.memo, acc.visited⟩) =
-                          ⟨false, acc.memo, acc.visited⟩ := by
-                      simp only [hacc, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
-                        Bool.eq_false_iff.2 hz, Bool.eq_false_iff.2 hd]
-                    rw [hstep]
-                    obtain ⟨i₁, i₂, i₃, i₄, i₅⟩ := ih ⟨false, acc.memo, acc.visited⟩ ha hk hcv
-                    exact ⟨i₁, i₂, i₃, i₄, fun hres => absurd (i₅ hres).1 (by simp)⟩
-              · have hstep : (if !acc.ok then acc
-                    else if z.1 == v || inC z.1 then acc
-                    else if deep z.1 then
-                      derived log reasonCode inC deep fuel acc.memo acc.visited z.1
-                    else ⟨false, acc.memo, acc.visited⟩) = acc := by
-                  simp only [Bool.eq_false_iff.2 hacc, Bool.not_false, ↓reduceIte]
-                rw [hstep]
-                obtain ⟨i₁, i₂, i₃, i₄, i₅⟩ := ih acc ha hk hcv
-                exact ⟨i₁, i₂, i₃, i₄, fun hres => absurd (i₅ hres).1 hacc⟩
-          obtain ⟨f₁, f₂, -, f₄, f₅⟩ :=
-            hfold R { ok := true, memo := memo.set v (some false), visited := v :: visited } h₁
-              (fun _ _ => rfl) hc₁
-          dsimp only
-          generalize (R.foldl _
-            { ok := true, memo := memo.set v (some false), visited := v :: visited } : MinStep) =
-              res at f₁ f₂ f₄ f₅ ⊢
-          have hvres : res.memo.value v = some false :=
-            (f₂ v (by simp [Assign.value_set])).trans (by simp [Assign.value_set])
-          by_cases hok : res.ok = true
-          · rw [ite_eq_left hok]
-            refine ⟨fun w hw => ?_, fun w hw => ?_, fun w hw => ?_,
-              fun _ => by rw [Assign.value_set, ite_eq_left rfl]⟩
-            · rw [Assign.value_set] at hw
-              split at hw
-              · rename_i hwv
-                subst hwv
-                refine ⟨r, R, hr, hRr, fun z hz hne => ((f₅ hok).2 z hz hne).imp id fun hzt => ?_⟩
-                rw [Assign.value_set, ite_eq_right hne]
-                exact hzt
-              · obtain ⟨r', R', hr', hR', hz⟩ := f₁ w hw
-                refine ⟨r', R', hr', hR', fun z hz' hne => (hz z hz' hne).imp id fun hzt => ?_⟩
-                rw [Assign.value_set, ite_eq_right]
-                · exact hzt
-                · rintro hzv; rw [hzv, hvres] at hzt; simp at hzt
-            · have hwv : w ≠ v := by rintro rfl; exact hw hv
-              rw [Assign.value_set, ite_eq_right hwv]
-              exact (f₂ w (by rw [hk₁ w hw]; exact hw)).trans (hk₁ w hw)
-            · have hwv : w ≠ v := by
-                rintro rfl
-                have := f₄ w hw
-                rw [hvres] at this
-                simp at this
-              rw [Assign.value_set, ite_eq_right hwv]
-              exact f₄ w hw
-          · rw [ite_eq_right hok]
-            exact ⟨f₁, hk₁.trans f₂, f₄, fun h' => absurd h' hok⟩
+      have h₀ : StepOK log reasonCode inC memo ⟨false, memo.set v (some false), v :: visited⟩ :=
+        ⟨h.set (by simp [hv]) (by simp), fun w hw => by grind [Assign.value_set],
+          fun w hw => by grind [Assign.value_set, hc w]⟩
+      split <;> try exact ⟨h₀, by simp⟩
+      rename_i r hr
+      split <;> try exact ⟨h₀, by simp⟩
+      rename_i R hRr
+      let step : MinStep → Literal ℕ → MinStep := fun acc z =>
+        if !acc.ok then acc else if z.1 == v || inC z.1 then acc
+        else if deep z.1 then derived log reasonCode inC deep fuel acc.memo acc.visited z.1
+        else ⟨false, acc.memo, acc.visited⟩
+      have hfold : ∀ (Rs : Clause ℕ) (acc : MinStep),
+          MemoSound log reasonCode inC acc.memo → VisitedCovers acc.memo acc.visited →
+          let res := Rs.foldl step acc
+          StepOK log reasonCode inC acc.memo res ∧ (res.ok = true → acc.ok = true ∧
+            ∀ z ∈ Rs, z.1 ≠ v → inC z.1 = true ∨ res.memo.value z.1 = some true) := by
+        intro Rs
+        induction Rs with
+        | nil => exact fun _ ha hcv => ⟨⟨ha, fun _ _ => rfl, hcv⟩, fun h => ⟨h, by simp⟩⟩
+        | cons z Rs ih =>
+          intro acc ha hcv
+          have hst : StepOK log reasonCode inC acc.memo (step acc z) ∧
+              ((step acc z).ok = true → acc.ok = true ∧
+                (z.1 ≠ v → inC z.1 = true ∨ (step acc z).memo.value z.1 = some true)) := by
+            dsimp only [step]
+            split_ifs <;> try exact ⟨⟨ha, fun _ _ => rfl, hcv⟩, by grind⟩
+            obtain ⟨d, d₄⟩ := derived_spec fuel acc.memo acc.visited z.1 ha hcv
+            exact ⟨d, fun h => ⟨by grind, fun _ => .inr (d₄ h)⟩⟩
+          obtain ⟨⟨i₁, i₂, i₃⟩, i₄⟩ := ih (step acc z) hst.1.1 hst.1.2.2
+          exact ⟨⟨i₁, hst.1.2.1.trans i₂, i₃⟩, fun h => ⟨(hst.2 (i₄ h).1).1, fun z' hz' hne =>
+            (List.mem_cons.1 hz').elim
+              (fun | rfl => ((hst.2 (i₄ h).1).2 hne).imp id fun ht =>
+                (i₂ z'.1 (by simp [ht])).trans ht)
+              fun hz' => (i₄ h).2 z' hz' hne⟩⟩
+      obtain ⟨⟨f₁, f₂, f₃⟩, f₄⟩ := hfold R ⟨true, memo.set v (some false), v :: visited⟩ h₀.1 h₀.2.2
+      have hvres := f₂ v (by simp [Assign.value_set])
+      simp only [Assign.value_set, ↓reduceIte] at hvres
+      split_ifs with hok
+      · exact ⟨⟨f₁.set (by simp [hvres]) fun _ => ⟨r, R, hr, hRr, (f₄ hok).2⟩,
+          fun w hw => by grind [Assign.value_set, (h₀.2.1.trans f₂) w hw],
+          fun w hw => by grind [Assign.value_set, f₃ w hw]⟩, fun _ => by simp [Assign.value_set]⟩
+      · exact ⟨⟨f₁, h₀.2.1.trans f₂, f₃⟩, fun h' => absurd h' hok⟩
 
 /-- **The redundant search is sound**: it keeps the memo sound and tracks every written variable in
 `visited`. -/
@@ -320,32 +233,15 @@ private theorem redundant_spec {log : LRATLog φ} {reasonCode : ℕ → ℕ} {in
     {deep : ℕ → Bool} {fuel : ℕ} {lit : Literal ℕ} {C : Clause ℕ} {memo : Assign}
     (h : MemoSound log reasonCode inC memo) (h0 : ∀ w, memo.value w = none) :
     let s := redundant log reasonCode inC deep fuel lit C memo
-    MemoSound log reasonCode inC s.memo ∧ VisitedCovers s.memo s.visited := by
-  suffices ∀ (Cs : Clause ℕ) (acc : MinStep),
-      MemoSound log reasonCode inC acc.memo → VisitedCovers acc.memo acc.visited →
-      let res := Cs.foldl (fun (acc : MinStep) y =>
-        if y == lit then acc
-        else
-          let r := derived log reasonCode inC deep fuel acc.memo acc.visited y.1
-          ⟨acc.ok || r.ok, r.memo, r.visited⟩) acc
-      MemoSound log reasonCode inC res.memo ∧ VisitedCovers res.memo res.visited from
-    this C ⟨false, memo, []⟩ h fun w _ => h0 w
-  intro Cs
-  induction Cs with
-  | nil => exact fun acc ha hc => ⟨ha, hc⟩
-  | cons y Cs ih =>
-    intro acc ha hc
-    simp only [List.foldl_cons]
-    split
-    · exact ih acc ha hc
-    · obtain ⟨d₁, -, d₃, -⟩ := derived_spec (deep := deep) fuel acc.memo acc.visited y.1 ha hc
-      exact ih _ d₁ d₃
-
-/-- The derived literals of the trail `T`: the implied literals recorded as derived. -/
-private def derivedLits (T : XTrail) (memo : Assign) : List (Literal ℕ) :=
-  T.filterMap fun x => match x with
-    | .implied l _ => if memo.value l.1 == some true then some l else none
-    | .decision _ => none
+    MemoSound log reasonCode inC s.memo ∧ VisitedCovers s.memo s.visited :=
+  List.foldlRecOn (motive := fun (s : MinStep) =>
+      MemoSound log reasonCode inC s.memo ∧ VisitedCovers s.memo s.visited)
+    C _ ⟨h, fun w _ => h0 w⟩ fun acc ⟨ha, hc⟩ y _ => by
+    dsimp only
+    split_ifs
+    · exact ⟨ha, hc⟩
+    · obtain ⟨⟨d₁, -, d₃⟩, -⟩ := derived_spec (deep := deep) fuel acc.memo acc.visited y.1 ha hc
+      exact ⟨d₁, d₃⟩
 
 /-- **Propagating the derived literals**: if no decision is recorded as derived, and the reason of
 each derived literal has its other literals false under `τ` or derived, then unit propagation from
@@ -356,57 +252,34 @@ private theorem propagate_derivedHints {log : LRATLog φ} {memo : Assign} {τ : 
       (∀ d, XEntry.decision d ∈ T → memo.value d.1 ≠ some true) →
       (∀ l r R, XEntry.implied l r ∈ T → memo.value l.1 = some true → log.clause? r = some R →
         ∀ z ∈ R, z ≠ l → z.negate ∈ τ ∨ memo.value z.1 = some true) →
-      (∀ t, (∀ y ∈ τ, y ∈ t) → (∀ y ∈ derivedLits T memo, y ∈ t) →
+      (∀ t, (∀ y ∈ τ, y ∈ t) →
+        (∀ y ∈ Trail.lits (XTrail.trail T), memo.value y.1 = some true → y ∈ t) →
         propagateHints log.db t hs = true) →
       propagateHints log.db τ (derivedHints T memo ++ hs) = true
-  | [], hs, _, _, _, h => h τ (fun _ h => h) (by simp [derivedLits])
+  | [], hs, _, _, _, h => h τ (fun _ h => h) (by simp [Trail.lits])
   | x :: T, hs, hreasons, hdec, hred, h => by
-    have hdec' : ∀ d, XEntry.decision d ∈ T → memo.value d.1 ≠ some true :=
-      fun d hd => hdec d (List.mem_cons_of_mem _ hd)
-    have hred' : ∀ l r R, XEntry.implied l r ∈ T → memo.value l.1 = some true →
-        log.clause? r = some R → ∀ z ∈ R, z ≠ l → z.negate ∈ τ ∨ memo.value z.1 = some true :=
-      fun l r R hx => hred l r R (List.mem_cons_of_mem _ hx)
-    have hlits : ∀ y, y ∈ Trail.lits (XTrail.trail T) → memo.value y.1 = some true →
-        y ∈ derivedLits T memo := fun y hy hm => by
-      obtain ⟨e, he, rfl⟩ := List.mem_map.1 hy
-      obtain ⟨x', hx', rfl⟩ := List.mem_map.1 he
-      cases x' with
-      | decision d => exact absurd hm (hdec' d hx')
+    have hdec' := fun d hd => hdec d (List.mem_cons_of_mem _ hd)
+    have hred' := fun l r R hx => hred l r R (List.mem_cons_of_mem _ hx)
+    by_cases hm : memo.value x.entry.lit.1 = some true
+    · cases x with
+      | decision d => exact absurd hm (hdec d List.mem_cons_self)
       | implied l r =>
-        simp only [XEntry.entry_implied] at hm
-        exact List.mem_filterMap.2 ⟨_, hx', by simpa using hm⟩
-    cases x with
-    | decision d =>
-      have hh : derivedHints (.decision d :: T) memo = derivedHints T memo := by
-        simp [derivedHints]
-      rw [hh]
-      exact propagate_derivedHints T hs hreasons.tail hdec' hred' fun t hτ hd =>
-        h t hτ fun y hy => hd y (by simpa [derivedLits] using hy)
-    | implied l r =>
-      by_cases hm : memo.value l.1 = some true
-      · have hh : derivedHints (.implied l r :: T) memo ++ hs = derivedHints T memo ++ r :: hs := by
-          simp [derivedHints, hm]
-        rw [hh]
+        simp only [XEntry.entry] at hm
+        rw [show derivedHints (.implied l r :: T) memo ++ hs = derivedHints T memo ++ r :: hs by
+          simp [derivedHints, hm]]
         obtain ⟨R, hR⟩ := Option.isSome_iff_exists.1 hreasons.isSome
-        refine propagate_derivedHints T (r :: hs) hreasons.tail hdec' hred' fun t hτ hd => ?_
-        refine propagateHints_cons_unit (l := l) (LRATLog.find?_of_clause? hR)
-          (fun z hz hne => ?_) ?_
-        · rcases hred l r R List.mem_cons_self hm hR z hz hne with h' | h'
-          · exact hτ _ h'
-          · exact hd _ (hlits _ ((hreasons.reason hR).2 z hz hne)
-              (by simpa [Std.Sat.Literal.negate]))
-        · refine h _ (fun y hy => List.mem_cons_of_mem _ (hτ y hy)) fun y hy => ?_
-          have : derivedLits (.implied l r :: T) memo = l :: derivedLits T memo := by
-            simp [derivedLits, hm]
-          rw [this] at hy
-          rcases List.mem_cons.1 hy with rfl | hy
-          · exact List.mem_cons_self
-          · exact List.mem_cons_of_mem _ (hd y hy)
-      · have hh : derivedHints (.implied l r :: T) memo = derivedHints T memo := by
-          simp [derivedHints, hm]
-        rw [hh]
-        exact propagate_derivedHints T hs hreasons.tail hdec' hred' fun t hτ hd =>
-          h t hτ fun y hy => hd y (by simpa [derivedLits, hm] using hy)
+        refine propagate_derivedHints T (r :: hs) hreasons.tail hdec' hred' fun t hτ hd =>
+          propagateHints_cons_unit (l := l) (LRATLog.find?_of_clause? hR)
+            (fun z hz hne => (hred l r R List.mem_cons_self hm hR z hz hne).elim (hτ _) fun hm' =>
+              hd _ ((hreasons.reason hR).2 z hz hne) (by simpa [Std.Sat.Literal.negate]))
+            (h _ (fun y hy => List.mem_cons_of_mem _ (hτ y hy)) fun y hy hm' =>
+              (mem_lits_cons.1 hy).elim (· ▸ List.mem_cons_self) fun hy =>
+                List.mem_cons_of_mem _ (hd y hy hm'))
+    · rw [show derivedHints (x :: T) memo = derivedHints T memo by
+        cases x <;> simp_all [derivedHints, XEntry.entry]]
+      exact propagate_derivedHints T hs hreasons.tail hdec' hred' fun t hτ hd =>
+        h t hτ fun y hy hm' =>
+          (mem_lits_cons.1 hy).elim (fun e => absurd (e ▸ hm') hm) fun hy => hd y hy hm'
 
 /-- The other literals of a reason are on variables other than its literal's, on a trail assigning
 each variable once. -/
@@ -416,33 +289,23 @@ private theorem Reasons.var_ne {log : LRATLog φ} {T : XTrail} (h : Reasons log 
     ∀ z ∈ R, z ≠ l → z.negate ∈ Trail.lits (XTrail.trail T) ∧ z.1 ≠ l.1 := by
   induction h with
   | nil => simp at hx
-  | decision d _ ih =>
+  | decision _ _ ih =>
+    exact fun z hz hne => (ih (List.nodup_cons.1 hnd).2 (by simpa using hx) z hz hne).imp_left
+      (mem_lits_cons.2 ∘ .inr)
+  | @implied _ _ _ _ _ hr' _ hfalse ih =>
     simp only [XTrail.trail_cons, Trail.vars, List.map_cons, List.nodup_cons] at hnd
-    intro z hz hne
-    obtain ⟨h₁, h₂⟩ := ih hnd.2 (by simpa using hx) z hz hne
-    exact ⟨mem_lits_cons.2 (.inr h₁), h₂⟩
-  | @implied M l' r' R' _ hr' _ hfalse ih =>
-    simp only [XTrail.trail_cons, Trail.vars, List.map_cons, List.nodup_cons] at hnd
-    intro z hz hne
     rcases List.mem_cons.1 hx with hx | hx
     · cases hx
-      rw [hR] at hr'
-      cases hr'
-      have hzM := hfalse z hz hne
-      refine ⟨mem_lits_cons.2 (.inr hzM), fun hzl => hnd.1 ?_⟩
-      have := Trail.mem_vars_of_mem_lits hzM
-      rw [show (Std.Sat.Literal.negate z).1 = z.1 from rfl, hzl] at this
-      exact this
-    · obtain ⟨h₁, h₂⟩ := ih hnd.2 hx z hz hne
-      exact ⟨mem_lits_cons.2 (.inr h₁), h₂⟩
+      cases hr'.symm.trans hR
+      exact fun z hz hne => ⟨mem_lits_cons.2 (.inr (hfalse z hz hne)), fun hzl =>
+        hnd.1 (by simpa [Trail.vars, hzl] using Trail.mem_vars_of_negate_mem (hfalse z hz hne))⟩
+    · exact fun z hz hne => (ih hnd.2 hx z hz hne).imp_left (mem_lits_cons.2 ∘ .inr)
 
 /-- On a trail assigning each variable once, two entries on one variable are equal. -/
 private theorem XTrail.eq_of_var_eq {T : XTrail} (hnd : (Trail.vars (XTrail.trail T)).Nodup)
     {x y : XEntry}
-    (hx : x ∈ T) (hy : y ∈ T) (h : x.entry.lit.1 = y.entry.lit.1) : x = y := by
-  have : (T.map (Entry.var ∘ XEntry.entry)).Nodup := by
-    simpa [Trail.vars, XTrail.trail, List.map_map] using hnd
-  exact List.inj_on_of_nodup_map this hx hy h
+    (hx : x ∈ T) (hy : y ∈ T) (h : x.entry.lit.1 = y.entry.lit.1) : x = y :=
+  List.inj_on_of_nodup_map (by simpa [Trail.vars, XTrail.trail, List.map_map] using hnd) hx hy h
 
 variable {log₀ : LRATLog φ} {A : Trail}
 
@@ -465,66 +328,30 @@ theorem Learned.propagateHints_redundant {T : XTrail} (L : Learned log₀ A (XTr
   have hspec := (redundant_spec (log := log₀) (reasonCode := reasonCode) (inC := inC)
     (deep := deep) (fuel := fuel) (lit := L.lit) (C := C)
     (fun w hw => absurd hw (by simp [hmemo₀ w])) hmemo₀).1
-  have hD : ∀ y ∈ C, y ∈ D ∨ r.memo.value y.1 = some true := fun y hy => by
-    by_cases hyl : y = L.lit
-    · exact .inl (hyl ▸ List.mem_cons_self)
-    · by_cases hyr : r.memo.value y.1 = some true
-      · exact .inr hyr
-      · refine .inl (List.mem_cons_of_mem _ (List.mem_filter.2 ⟨hy, ?_⟩))
-        rw [Bool.and_eq_true, Bool.not_eq_true', Bool.not_eq_true']
-        refine ⟨beq_false_of_ne hyl, Bool.eq_false_iff.2 fun hh => hyr ?_⟩
-        exact (Assign.holds_eq_true r.memo (y.1, true)).1 hh
-  have hderiv : ∀ w, r.memo.value w = some true → ∃ b r', XEntry.implied (w, b) r' ∈ T := by
-    intro w hw
-    obtain ⟨r', -, hr', -⟩ := hspec w hw
-    obtain ⟨b, hb⟩ := hrc w r' hr'
-    exact ⟨b, r', hb⟩
-  exact propagate_derivedHints T L.hints hreasons
+  have hD : ∀ y ∈ C, y ∈ D ∨ (y ≠ L.lit ∧ r.memo.value y.1 = some true) := fun y hy => by
+    have := Assign.holds_eq_true r.memo (y.1, true)
+    by_cases hyl : y = L.lit <;> by_cases hyr : r.memo.value y.1 = some true <;> simp_all [D]
+  refine propagate_derivedHints T L.hints hreasons
     (fun d hd hm => by
-      obtain ⟨b, r', hx⟩ := hderiv _ hm
+      obtain ⟨r', -, hr', -⟩ := hspec d.1 hm
+      obtain ⟨b, hx⟩ := hrc d.1 r' hr'
       exact absurd (XTrail.eq_of_var_eq hnd hd hx rfl) (by simp))
-    (fun l r' R hx hm hR z hz hne => by
-      obtain ⟨r'', R', hr'', hR', hz'⟩ := hspec l.1 hm
-      obtain ⟨b, hb⟩ := hrc l.1 r'' hr''
-      obtain ⟨hzT, hzl⟩ := hreasons.var_ne hnd hx hR z hz hne
-      have hxe := XTrail.eq_of_var_eq hnd hx hb rfl
-      simp only [XEntry.implied.injEq] at hxe
-      obtain ⟨-, rfl⟩ := hxe
-      rw [hR] at hR'
-      cases hR'
-      rcases hz' z hz hzl with hC | hm'
-      · obtain ⟨y, hy, hyz⟩ := hinC z.1 hC
-        have hyl : y ≠ L.lit := fun h => L.undef (by
-          rw [← h, hyz]
-          simpa [Std.Sat.Literal.negate] using Trail.mem_vars_of_mem_lits hzT)
-        have hyz' : y = z := negate_inj (eq_of_mem_lits hnd (L.false_below y hy hyl) hzT
-          (by simpa [Std.Sat.Literal.negate] using hyz))
-        subst hyz'
-        rcases hD y hy with h' | h'
-        · exact .inl (List.mem_map.2 ⟨y, h', rfl⟩)
-        · exact .inr h'
-      · exact .inr hm')
-    fun t hτ hd => propagateHints_mono (fun x hx => by
-        obtain ⟨y, hy, rfl⟩ := List.mem_map.1 hx
-        by_cases hyl : y = L.lit
-        · exact hτ _ (List.mem_map.2 ⟨y, hyl ▸ List.mem_cons_self, rfl⟩)
-        rcases hD y hy with h' | h'
-        · exact hτ _ (List.mem_map.2 ⟨y, h', rfl⟩)
-        · refine hd _ ?_
-          have hyT := L.false_below y hy hyl
-          obtain ⟨e, he, hey⟩ := List.mem_map.1 hyT
-          obtain ⟨x, hx, rfl⟩ := List.mem_map.1 he
-          cases x with
-          | decision d =>
-            obtain ⟨b, r', hx'⟩ := hderiv _ h'
-            exact absurd (XTrail.eq_of_var_eq hnd hx hx' (by
-              simp only [XEntry.entry] at hey ⊢
-              rw [hey]; rfl)) (by simp)
-          | implied l r' =>
-            simp only [XEntry.entry] at hey
-            subst hey
-            exact List.mem_filterMap.2 ⟨_, hx, by simpa [Std.Sat.Literal.negate] using h'⟩)
-      L.rup
+    (fun l r' R hx hm hR z hz hne => ?_)
+    fun t hτ hd => propagateHints_mono (fun x hx => ?_) L.rup
+  · obtain ⟨r'', R', hr'', hR', hz'⟩ := hspec l.1 hm
+    obtain ⟨b, hb⟩ := hrc l.1 r'' hr''
+    obtain ⟨hzT, hzl⟩ := hreasons.var_ne hnd hx hR z hz hne
+    cases (XEntry.implied.inj (XTrail.eq_of_var_eq hnd hx hb rfl)).2
+    cases hR.symm.trans hR'
+    exact (hz' z hz hzl).elim (fun hC => by
+      obtain ⟨y, hy, hyz⟩ := hinC z.1 hC
+      have hyz' : y = z := negate_inj (eq_of_mem_lits hnd
+        (L.false_below y hy fun h => L.undef (h ▸ hyz ▸ Trail.mem_vars_of_negate_mem hzT))
+        hzT (by simpa [Std.Sat.Literal.negate] using hyz))
+      exact hyz' ▸ (hD y hy).imp (List.mem_map_of_mem (f := Std.Sat.Literal.negate)) And.right) .inr
+  · obtain ⟨y, hy, rfl⟩ := List.mem_map.1 hx
+    exact (hD y hy).elim (fun h' => hτ _ (List.mem_map_of_mem h')) fun ⟨hyl, h'⟩ =>
+      hd _ (L.false_below y hy hyl) (by simpa [Std.Sat.Literal.negate] using h')
 
 /-- `derivedHints` of the entries below position `p`, read in one pass from the arrays of the
 trail. -/
@@ -536,9 +363,8 @@ def ATrail.derivedHintsBelow (T : ATrail) (p : ℕ) (memo : Assign) : List ℕ :
 private theorem ATrail.derivedHintsBelow_eq (T : ATrail) (p : ℕ) (memo : Assign) :
     T.derivedHintsBelow p memo = derivedHints (T.seg 0 p) memo := by
   rw [derivedHintsBelow, foldDown_eq, ← List.append_nil (derivedHints _ _), ← foldl_derivedHints]
-  congr 1
-  funext a x
-  cases x <;> simp only [XEntry.rsnCode, XEntry.lit, litCode_div_two]
+  exact congrArg (List.foldl · [] _) (funext₂ fun _ x => by
+    cases x <;> simp only [XEntry.rsnCode, XEntry.lit, litCode_div_two])
 
 /-- **Minimizing a learned clause**, whose false literals are on the entries of the trail `T` below
 position `p`, recursively if `recursive` (MiniSat's `ccmin_mode = 2`) and otherwise in the basic

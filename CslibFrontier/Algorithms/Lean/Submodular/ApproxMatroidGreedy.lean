@@ -214,19 +214,16 @@ variable {α β : Type} [DecidableEq α]
     (indep : Finset α → Bool) (S : Finset α) (cs : List α) :
     filterIndepM (fun T => (pure (indep T) : m Bool)) S cs =
       pure (cs.filter fun c => indep (insert c S)) := by
-  induction cs with
-  | nil => rfl
-  | cons c cs ih =>
-    simp only [filterIndepM, pure_bind, ih, List.filter_cons]
+  induction cs <;> simp [filterIndepM, List.filter_cons, *]
 
 @[simp] theorem approxMatroidGreedyStepM_pure [LawfulMonad m]
     (choose : Finset α → α → List α → α) (indep : Finset α → Bool) (u : List α) (S : Finset α) :
     approxMatroidGreedyStepM (fun T c₀ cs => (pure (choose T c₀ cs) : m α))
         (fun T => pure (indep T)) u S =
       pure (approxMatroidGreedyStep choose indep u S) := by
-  simp only [approxMatroidGreedyStepM, approxMatroidGreedyStep, filterIndepM_pure, pure_bind]
-  rw [← feasibleCandidates]
-  cases feasibleCandidates indep u S <;> simp
+  simp only [approxMatroidGreedyStepM, approxMatroidGreedyStep, feasibleCandidates,
+    filterIndepM_pure, pure_bind]
+  cases (u.filter (· ∉ S)).filter (fun c => indep (insert c S)) <;> simp
 
 @[simp] theorem approxMatroidGreedyLoopM_pure [LawfulMonad m]
     (choose : Finset α → α → List α → α) (indep : Finset α → Bool)
@@ -234,14 +231,8 @@ variable {α β : Type} [DecidableEq α]
     approxMatroidGreedyLoopM (fun T c₀ cs => (pure (choose T c₀ cs) : m α))
         (fun T => pure (indep T)) u k S =
       pure (approxMatroidGreedyLoop choose indep u k S) := by
-  induction k generalizing S with
-  | zero => rfl
-  | succ k ih =>
-    simp only [approxMatroidGreedyLoopM, approxMatroidGreedyLoop,
-      approxMatroidGreedyStepM_pure, pure_bind]
-    cases approxMatroidGreedyStep choose indep u S with
-    | none => rfl
-    | some S' => exact ih S'
+  fun_induction approxMatroidGreedyLoop choose indep u k S <;>
+    simp [approxMatroidGreedyLoopM, *]
 
 @[simp] theorem approxMatroidGreedyM_pure [LawfulMonad m]
     (choose : Finset α → α → List α → α) (indep : Finset α → Bool) (xs : List α) :
@@ -263,11 +254,8 @@ omit [DecidableEq α] in
     (gain : Finset α → α → β) (S : Finset α) (best : α) (bestVal : β) (cs : List α) :
     scanMarginalGainM (fun T x => (pure (gain T x) : m β)) S best bestVal cs =
       pure (scanMarginalGain gain S best bestVal cs) := by
-  induction cs generalizing best bestVal with
-  | nil => rfl
-  | cons c cs ih =>
-    simp only [scanMarginalGainM, scanMarginalGain, pure_bind]
-    split_ifs <;> exact ih _ _
+  induction cs generalizing best bestVal <;>
+    simp [scanMarginalGainM, scanMarginalGain, apply_ite pure, *]
 
 omit [DecidableEq α] in
 @[simp] theorem chooseByMarginalGainM_pure [LinearOrder β] [LawfulMonad m]
@@ -280,14 +268,10 @@ omit [DecidableEq α] in
     (gain : Finset α → α → β) (indep : Finset α → Bool) (xs : List α) :
     marginalGainMatroidGreedyM (fun T x => (pure (gain T x) : m β))
         (fun T => pure (indep T)) xs =
-      pure (marginalGainMatroidGreedy gain indep xs) := by
-  unfold marginalGainMatroidGreedyM marginalGainMatroidGreedy
-  have h : chooseByMarginalGainM (fun T x => (pure (gain T x) : m β)) =
-      fun T c₀ cs => (pure (chooseByMarginalGain gain T c₀ cs) : m α) := by
-    funext T c₀ cs
-    exact chooseByMarginalGainM_pure gain T c₀ cs
-  rw [h]
-  exact approxMatroidGreedyM_pure (chooseByMarginalGain gain) indep xs
+      pure (marginalGainMatroidGreedy gain indep xs) :=
+  (congrArg (approxMatroidGreedyM · (fun T => pure (indep T)) xs)
+    (funext fun T => funext fun c₀ => funext (chooseByMarginalGainM_pure gain T c₀))).trans
+    (approxMatroidGreedyM_pure (chooseByMarginalGain gain) indep xs)
 
 @[simp] theorem idRun_marginalGainMatroidGreedyM [LinearOrder β]
     (gainM : Finset α → α → Id β) (indepM : Finset α → Id Bool) (xs : List α) :
@@ -302,10 +286,7 @@ theorem _root_.Cslib.IsMonadHom.map_filterIndepM
     {φ : {γ : Type} → m γ → n γ} (hφ : IsMonadHom m n φ)
     (indepM : Finset α → m Bool) (S : Finset α) (cs : List α) :
     φ (filterIndepM indepM S cs) = filterIndepM (fun T => φ (indepM T)) S cs := by
-  induction cs with
-  | nil => simp [filterIndepM, hφ.map_pure]
-  | cons c cs ih =>
-    simp only [filterIndepM, hφ.map_bind, hφ.map_pure, ih]
+  induction cs <;> simp [filterIndepM, hφ.map_pure, hφ.map_bind, *]
 
 @[grind .]
 theorem _root_.Cslib.IsMonadHom.map_approxMatroidGreedyStepM
@@ -316,7 +297,7 @@ theorem _root_.Cslib.IsMonadHom.map_approxMatroidGreedyStepM
       approxMatroidGreedyStepM (fun T c₀ cs => φ (chooseM T c₀ cs))
         (fun T => φ (indepM T)) u S := by
   simp only [approxMatroidGreedyStepM, hφ.map_bind, hφ.map_filterIndepM]
-  refine congrArg _ (funext fun
+  exact congrArg _ (funext fun
     | [] => hφ.map_pure _
     | c₀ :: cs => by simp only [hφ.map_bind, hφ.map_pure])
 
@@ -349,12 +330,8 @@ theorem _root_.Cslib.IsMonadHom.map_scanMarginalGainM [LinearOrder β]
     (gainM : Finset α → α → m β) (S : Finset α) (best : α) (bestVal : β) (cs : List α) :
     φ (scanMarginalGainM gainM S best bestVal cs) =
       scanMarginalGainM (fun T x => φ (gainM T x)) S best bestVal cs := by
-  induction cs generalizing best bestVal with
-  | nil => simp [scanMarginalGainM, hφ.map_pure]
-  | cons c cs ih =>
-    simp only [scanMarginalGainM, hφ.map_bind]
-    congr 1 with v : 1
-    split_ifs <;> exact ih _ _
+  induction cs generalizing best bestVal <;>
+    simp [scanMarginalGainM, hφ.map_pure, hφ.map_bind, apply_ite φ, *]
 
 omit [DecidableEq α] in
 @[grind .]
@@ -384,69 +361,32 @@ section ScanMarginalGain
 
 variable {α β : Type*} [LinearOrder β]
 
-private theorem scanMarginalGain_snd_eq (gain : Finset α → α → β) (S : Finset α)
-    {best : α} {bestVal : β} (hval : bestVal = gain S best) (cs : List α) :
-    (scanMarginalGain gain S best bestVal cs).2 =
-      gain S (scanMarginalGain gain S best bestVal cs).1 := by
-  induction cs generalizing best bestVal with
-  | nil => exact hval
-  | cons c cs ih =>
-    simp only [scanMarginalGain]
-    split_ifs
-    · exact ih rfl
-    · exact ih hval
-
-private theorem scanMarginalGain_fst_mem (gain : Finset α → α → β) (S : Finset α)
-    (best : α) (bestVal : β) (cs : List α) :
-    (scanMarginalGain gain S best bestVal cs).1 ∈ best :: cs := by
-  induction cs generalizing best bestVal with
+private theorem scanMarginalGain_spec (gain : Finset α → α → β) (S : Finset α)
+    (best : α) (cs : List α) :
+    let r := (scanMarginalGain gain S best (gain S best) cs).1
+    r ∈ best :: cs ∧ ∀ x ∈ best :: cs, gain S x ≤ gain S r := by
+  induction cs generalizing best with
   | nil => simp [scanMarginalGain]
   | cons c cs ih =>
     simp only [scanMarginalGain]
-    split_ifs
-    · exact List.mem_cons_of_mem best (ih c (gain S c))
-    · rcases List.mem_cons.mp (ih best bestVal) with h | h
-      · exact List.mem_cons.mpr (Or.inl h)
-      · exact List.mem_cons_of_mem best (List.mem_cons_of_mem c h)
-
-private theorem le_scanMarginalGain_snd (gain : Finset α → α → β) (S : Finset α)
-    (best : α) (bestVal : β) (cs : List α) :
-    bestVal ≤ (scanMarginalGain gain S best bestVal cs).2 := by
-  induction cs generalizing best bestVal with
-  | nil => exact le_rfl
-  | cons c cs ih =>
-    simp only [scanMarginalGain]
     split_ifs with hlt
-    · exact hlt.le.trans (ih c (gain S c))
-    · exact ih best bestVal
-
-private theorem forall_le_scanMarginalGain_snd (gain : Finset α → α → β) (S : Finset α)
-    (best : α) (bestVal : β) (cs : List α) :
-    ∀ x ∈ cs, gain S x ≤ (scanMarginalGain gain S best bestVal cs).2 := by
-  induction cs generalizing best bestVal with
-  | nil => intro _ hx; cases hx
-  | cons c cs ih =>
-    intro x hx
-    simp only [scanMarginalGain]
-    rcases List.mem_cons.mp hx with rfl | hx_cs
-    · split_ifs with hlt
-      · exact le_scanMarginalGain_snd gain S x (gain S x) cs
-      · exact (not_lt.mp hlt).trans (le_scanMarginalGain_snd gain S best bestVal cs)
-    · split_ifs
-      · exact ih c (gain S c) x hx_cs
-      · exact ih best bestVal x hx_cs
+    · exact ⟨.tail _ (ih c).1,
+        List.forall_mem_cons.mpr ⟨hlt.le.trans ((ih c).2 c List.mem_cons_self), (ih c).2⟩⟩
+    · exact ⟨(List.mem_cons.mp (ih best).1).elim (List.mem_cons.mpr ∘ .inl)
+          (List.mem_cons_of_mem _ ∘ List.mem_cons_of_mem _),
+        List.forall_mem_cons.mpr ⟨(ih best).2 best List.mem_cons_self,
+          List.forall_mem_cons.mpr ⟨(not_lt.mp hlt).trans ((ih best).2 best List.mem_cons_self),
+            fun x hx => (ih best).2 x (List.mem_cons_of_mem _ hx)⟩⟩⟩
 
 theorem chooseByMarginalGain_mem (gain : Finset α → α → β) (S : Finset α)
     (c₀ : α) (cs : List α) :
     chooseByMarginalGain gain S c₀ cs ∈ c₀ :: cs :=
-  scanMarginalGain_fst_mem gain S c₀ (gain S c₀) cs
+  (scanMarginalGain_spec gain S c₀ cs).1
 
 theorem le_gain_chooseByMarginalGain (gain : Finset α → α → β) (S : Finset α)
     (c₀ : α) (cs : List α) {x : α} (hx : x ∈ c₀ :: cs) :
-    gain S x ≤ gain S (chooseByMarginalGain gain S c₀ cs) := by
-  rw [chooseByMarginalGain, ← scanMarginalGain_snd_eq gain S rfl cs]
-  exact (List.mem_cons.mp hx).elim (fun e => e ▸ le_scanMarginalGain_snd gain S x _ cs)
-    (forall_le_scanMarginalGain_snd gain S c₀ _ cs x)
+    gain S x ≤ gain S (chooseByMarginalGain gain S c₀ cs) :=
+  (scanMarginalGain_spec gain S c₀ cs).2 x hx
 
 end ScanMarginalGain
 
@@ -474,10 +414,8 @@ theorem exists_of_approxMatroidGreedyStep_eq_some {choose : Finset α → α →
     ∃ c ∈ feasibleCandidates indep u S, S' = insert c S := by
   unfold approxMatroidGreedyStep at h
   rcases hc : feasibleCandidates indep u S with _ | ⟨c₀, cs⟩
-  · simp only [hc, reduceCtorEq] at h
-  · simp only [hc, Option.some.injEq] at h
-    subst h
-    exact ⟨choose S c₀ cs, hmem S c₀ cs, rfl⟩
+  · simp [hc] at h
+  · exact ⟨choose S c₀ cs, hmem S c₀ cs, (Option.some.inj (by simpa [hc] using h)).symm⟩
 
 theorem approxMatroidGreedyStep_eq_none_iff {choose : Finset α → α → List α → α}
     {indep : Finset α → Bool} {u : List α} {S : Finset α} :
@@ -502,10 +440,7 @@ theorem approxMatroidGreedyChain_add_of_step_eq_none {choose : Finset α → α 
     (k : ℕ) :
     approxMatroidGreedyChain choose indep u (t + k) =
       approxMatroidGreedyChain choose indep u t := by
-  induction k with
-  | zero => rfl
-  | succ k ih =>
-    rw [← Nat.add_assoc, approxMatroidGreedyChain_succ, ih, h, Option.getD_none]
+  induction k <;> simp [← Nat.add_assoc, approxMatroidGreedyChain_succ, *]
 
 private theorem approxMatroidGreedyLoop_chain (choose : Finset α → α → List α → α)
     (indep : Finset α → Bool) (u : List α) (k t : ℕ) :
@@ -515,13 +450,10 @@ private theorem approxMatroidGreedyLoop_chain (choose : Finset α → α → Lis
   | zero => rfl
   | succ k ih =>
     simp only [approxMatroidGreedyLoop]
-    rcases h : approxMatroidGreedyStep choose indep u (approxMatroidGreedyChain choose indep u t)
-      with _ | S'
+    cases h : approxMatroidGreedyStep choose indep u (approxMatroidGreedyChain choose indep u t)
     · exact (approxMatroidGreedyChain_add_of_step_eq_none h (k + 1)).symm
-    · have hS' : S' = approxMatroidGreedyChain choose indep u (t + 1) := by
-        rw [approxMatroidGreedyChain_succ, h, Option.getD_some]
-      dsimp only
-      rw [hS', ih (t + 1), Nat.add_right_comm, Nat.add_assoc]
+    · simpa only [approxMatroidGreedyChain_succ, h, Option.getD_some, Nat.add_right_comm,
+        Nat.add_assoc] using ih (t + 1)
 
 /-- The output equals the `n`-th prefix of the chain, where `n = xs.eraseDups.length`. -/
 theorem approxMatroidGreedy_eq_chain (choose : Finset α → α → List α → α)
@@ -531,27 +463,43 @@ theorem approxMatroidGreedy_eq_chain (choose : Finset α → α → List α → 
   simpa only [approxMatroidGreedy, approxMatroidGreedyChain_zero, Nat.zero_add] using
     approxMatroidGreedyLoop_chain choose indep xs.eraseDups xs.eraseDups.length 0
 
+private theorem approxMatroidGreedyChain_inv {choose : Finset α → α → List α → α}
+    (hmem : ∀ S c₀ cs, choose S c₀ cs ∈ c₀ :: cs) (indep : Finset α → Bool) (u : List α) (t : ℕ) :
+    let S := approxMatroidGreedyChain choose indep u t
+    S ⊆ u.toFinset ∧ (indep ∅ = true → indep S = true) ∧ S.card ≤ t ∧
+      (S.card = t ∨ feasibleCandidates indep u S = []) := by
+  induction t with
+  | zero => exact ⟨Finset.empty_subset _, id, le_rfl, .inl rfl⟩
+  | succ t ih =>
+    rw [approxMatroidGreedyChain_succ]
+    rcases h : approxMatroidGreedyStep choose indep u (approxMatroidGreedyChain choose indep u t)
+      with _ | S'
+    · exact ⟨ih.1, ih.2.1, ih.2.2.1.trans (Nat.le_succ t),
+        .inr (approxMatroidGreedyStep_eq_none_iff.mp h)⟩
+    · obtain ⟨c, hc, rfl⟩ := exists_of_approxMatroidGreedyStep_eq_some hmem h
+      obtain ⟨hcu, hcS, hci⟩ := mem_feasibleCandidates.mp hc
+      exact ⟨Finset.insert_subset (List.mem_toFinset.mpr hcu) ih.1, fun _ => hci,
+        (Finset.card_insert_le c _).trans (Nat.succ_le_succ ih.2.2.1), ih.2.2.2.elim
+          (fun hcard => .inl (by rw [Option.getD_some, Finset.card_insert_of_notMem hcS, hcard]))
+          fun hnil => absurd (hnil ▸ hc) List.not_mem_nil⟩
+
 theorem subset_approxMatroidGreedyLoop {choose : Finset α → α → List α → α}
     (hmem : ∀ S c₀ cs, choose S c₀ cs ∈ c₀ :: cs) (indep : Finset α → Bool)
     (u : List α) (k : ℕ) (S : Finset α) :
     S ⊆ approxMatroidGreedyLoop choose indep u k S := by
   fun_induction approxMatroidGreedyLoop choose indep u k S with
   | case1 | case2 => exact Finset.Subset.refl _
-  | case3 k S S' h ih =>
+  | case3 _ _ _ h ih =>
     obtain ⟨c, -, rfl⟩ := exists_of_approxMatroidGreedyStep_eq_some hmem h
-    exact (Finset.subset_insert c S).trans ih
+    exact (Finset.subset_insert c _).trans ih
 
 theorem approxMatroidGreedyChain_subset_succ {choose : Finset α → α → List α → α}
     (hmem : ∀ S c₀ cs, choose S c₀ cs ∈ c₀ :: cs) (indep : Finset α → Bool)
     (u : List α) (t : ℕ) :
     approxMatroidGreedyChain choose indep u t ⊆
-      approxMatroidGreedyChain choose indep u (t + 1) := by
-  rw [approxMatroidGreedyChain_succ]
-  rcases h : approxMatroidGreedyStep choose indep u (approxMatroidGreedyChain choose indep u t)
-    with _ | S'
-  · exact Finset.Subset.refl _
-  · obtain ⟨c, -, rfl⟩ := exists_of_approxMatroidGreedyStep_eq_some hmem h
-    exact Finset.subset_insert c _
+      approxMatroidGreedyChain choose indep u (t + 1) :=
+  approxMatroidGreedyLoop_chain choose indep u 1 t ▸
+    subset_approxMatroidGreedyLoop hmem indep u 1 _
 
 theorem monotone_approxMatroidGreedyChain {choose : Finset α → α → List α → α}
     (hmem : ∀ S c₀ cs, choose S c₀ cs ∈ c₀ :: cs) (indep : Finset α → Bool) (u : List α) :
@@ -561,89 +509,44 @@ theorem monotone_approxMatroidGreedyChain {choose : Finset α → α → List α
 theorem approxMatroidGreedyChain_subset_toFinset {choose : Finset α → α → List α → α}
     (hmem : ∀ S c₀ cs, choose S c₀ cs ∈ c₀ :: cs) (indep : Finset α → Bool)
     (u : List α) (t : ℕ) :
-    approxMatroidGreedyChain choose indep u t ⊆ u.toFinset := by
-  induction t with
-  | zero => exact Finset.empty_subset _
-  | succ t ih =>
-    rw [approxMatroidGreedyChain_succ]
-    rcases h : approxMatroidGreedyStep choose indep u (approxMatroidGreedyChain choose indep u t)
-      with _ | S'
-    · exact ih
-    · obtain ⟨c, hc, rfl⟩ := exists_of_approxMatroidGreedyStep_eq_some hmem h
-      exact Finset.insert_subset (List.mem_toFinset.mpr (mem_feasibleCandidates.mp hc).1) ih
+    approxMatroidGreedyChain choose indep u t ⊆ u.toFinset :=
+  (approxMatroidGreedyChain_inv hmem indep u t).1
 
 theorem indep_approxMatroidGreedyChain {choose : Finset α → α → List α → α}
     (hmem : ∀ S c₀ cs, choose S c₀ cs ∈ c₀ :: cs) {indep : Finset α → Bool}
     (h0 : indep ∅ = true) (u : List α) (t : ℕ) :
-    indep (approxMatroidGreedyChain choose indep u t) = true := by
-  induction t with
-  | zero => exact h0
-  | succ t ih =>
-    rw [approxMatroidGreedyChain_succ]
-    rcases h : approxMatroidGreedyStep choose indep u (approxMatroidGreedyChain choose indep u t)
-      with _ | S'
-    · exact ih
-    · obtain ⟨c, hc, rfl⟩ := exists_of_approxMatroidGreedyStep_eq_some hmem h
-      exact (mem_feasibleCandidates.mp hc).2.2
+    indep (approxMatroidGreedyChain choose indep u t) = true :=
+  (approxMatroidGreedyChain_inv hmem indep u t).2.1 h0
 
 theorem card_approxMatroidGreedyChain_le {choose : Finset α → α → List α → α}
     (hmem : ∀ S c₀ cs, choose S c₀ cs ∈ c₀ :: cs) (indep : Finset α → Bool)
     (u : List α) (t : ℕ) :
-    (approxMatroidGreedyChain choose indep u t).card ≤ t := by
-  induction t with
-  | zero => simp
-  | succ t ih =>
-    rw [approxMatroidGreedyChain_succ]
-    rcases h : approxMatroidGreedyStep choose indep u (approxMatroidGreedyChain choose indep u t)
-      with _ | S'
-    · exact ih.trans (Nat.le_succ t)
-    · obtain ⟨c, -, rfl⟩ := exists_of_approxMatroidGreedyStep_eq_some hmem h
-      exact (Finset.card_insert_le c _).trans (Nat.succ_le_succ ih)
-
-private theorem card_eq_or_feasibleCandidates_eq_nil_approx {choose : Finset α → α → List α → α}
-    (hmem : ∀ S c₀ cs, choose S c₀ cs ∈ c₀ :: cs) (indep : Finset α → Bool)
-    (u : List α) (t : ℕ) :
-    (approxMatroidGreedyChain choose indep u t).card = t ∨
-      feasibleCandidates indep u (approxMatroidGreedyChain choose indep u t) = [] := by
-  induction t with
-  | zero => exact .inl rfl
-  | succ t ih =>
-    rcases h : approxMatroidGreedyStep choose indep u (approxMatroidGreedyChain choose indep u t)
-      with _ | S'
-    · rw [approxMatroidGreedyChain_succ, h, Option.getD_none]
-      exact .inr (approxMatroidGreedyStep_eq_none_iff.mp h)
-    · refine ih.elim (fun hcard => .inl ?_) fun hnil =>
-        absurd (h.symm.trans (approxMatroidGreedyStep_eq_none_iff.mpr hnil)) (by simp)
-      obtain ⟨c, hc, rfl⟩ := exists_of_approxMatroidGreedyStep_eq_some hmem h
-      rw [approxMatroidGreedyChain_succ, h, Option.getD_some,
-        Finset.card_insert_of_notMem (mem_feasibleCandidates.mp hc).2.1, hcard]
+    (approxMatroidGreedyChain choose indep u t).card ≤ t :=
+  (approxMatroidGreedyChain_inv hmem indep u t).2.2.1
 
 /-- After `u.toFinset.card` rounds no feasible candidate remains. -/
 theorem feasibleCandidates_approxMatroidGreedyChain_card_eq_nil
     {choose : Finset α → α → List α → α} (hmem : ∀ S c₀ cs, choose S c₀ cs ∈ c₀ :: cs)
     (indep : Finset α → Bool) (u : List α) :
-    feasibleCandidates indep u (approxMatroidGreedyChain choose indep u u.toFinset.card) = [] := by
-  refine (card_eq_or_feasibleCandidates_eq_nil_approx hmem indep u u.toFinset.card).elim
-    (fun hcard => ?_) id
-  have hall := Finset.eq_of_subset_of_card_le
-    (approxMatroidGreedyChain_subset_toFinset hmem indep u _) hcard.ge
-  exact List.eq_nil_iff_forall_not_mem.mpr fun c hc => (mem_feasibleCandidates.mp hc).2.1
-    (hall.symm ▸ List.mem_toFinset.mpr (mem_feasibleCandidates.mp hc).1)
+    feasibleCandidates indep u (approxMatroidGreedyChain choose indep u u.toFinset.card) = [] :=
+  (approxMatroidGreedyChain_inv hmem indep u u.toFinset.card).2.2.2.elim
+    (fun hcard => List.eq_nil_iff_forall_not_mem.mpr fun _ hc => (mem_feasibleCandidates.mp hc).2.1
+      ((Finset.eq_of_subset_of_card_le (approxMatroidGreedyChain_subset_toFinset hmem indep u _)
+        hcard.ge).symm ▸ List.mem_toFinset.mpr (mem_feasibleCandidates.mp hc).1)) id
 
 /-- The output is a subset of the ground list. -/
 theorem approxMatroidGreedy_subset_toFinset {choose : Finset α → α → List α → α}
     (hmem : ∀ S c₀ cs, choose S c₀ cs ∈ c₀ :: cs) (indep : Finset α → Bool) (xs : List α) :
     approxMatroidGreedy choose indep xs ⊆ xs.toFinset := by
-  rw [approxMatroidGreedy_eq_chain]
-  simpa using approxMatroidGreedyChain_subset_toFinset hmem indep xs.eraseDups _
+  rw [approxMatroidGreedy_eq_chain, ← List.toFinset_eraseDups xs]
+  exact approxMatroidGreedyChain_subset_toFinset hmem indep xs.eraseDups _
 
 /-- The output is independent whenever `∅` is. -/
 theorem indep_approxMatroidGreedy {choose : Finset α → α → List α → α}
     (hmem : ∀ S c₀ cs, choose S c₀ cs ∈ c₀ :: cs) {indep : Finset α → Bool}
     (h0 : indep ∅ = true) (xs : List α) :
-    indep (approxMatroidGreedy choose indep xs) = true := by
-  rw [approxMatroidGreedy_eq_chain]
-  exact indep_approxMatroidGreedyChain hmem h0 _ _
+    indep (approxMatroidGreedy choose indep xs) = true :=
+  approxMatroidGreedy_eq_chain choose indep xs ▸ indep_approxMatroidGreedyChain hmem h0 _ _
 
 /-- The output is maximal: no element of the ground list can be inserted while keeping
 independence. -/
@@ -652,10 +555,9 @@ theorem not_indep_insert_approxMatroidGreedy {choose : Finset α → α → List
     {xs : List α} {x : α} (hx : x ∈ xs) (hxG : x ∉ approxMatroidGreedy choose indep xs) :
     indep (insert x (approxMatroidGreedy choose indep xs)) = false := by
   have hnil := feasibleCandidates_approxMatroidGreedyChain_card_eq_nil hmem indep xs.eraseDups
-  rw [List.toFinset_eraseDups, ← List.length_eraseDups] at hnil
-  rw [approxMatroidGreedy_eq_chain] at hxG ⊢
-  refine Bool.eq_false_iff.mpr fun hind => List.eq_nil_iff_forall_not_mem.mp hnil x ?_
-  exact mem_feasibleCandidates.mpr ⟨List.mem_eraseDups.mpr hx, hxG, hind⟩
+  rw [List.toFinset_eraseDups, ← List.length_eraseDups, ← approxMatroidGreedy_eq_chain] at hnil
+  exact Bool.eq_false_iff.mpr fun hind => List.eq_nil_iff_forall_not_mem.mp hnil x
+    (mem_feasibleCandidates.mpr ⟨List.mem_eraseDups.mpr hx, hxG, hind⟩)
 
 /-- Under an independence test implementing `M : Matroid α`, the output is a basis of
 `{x | x ∈ xs}`. -/
@@ -675,43 +577,7 @@ end Chain
 
 section Charging
 
-variable {ι β : Type*} [AddCommGroup β] [PartialOrder β] [IsOrderedAddMonoid β]
-
-/-- Sorted charging: if each `o ∈ O` costs at most `d s` for every stage `s < σ o`, and at most
-`p * t` elements have `σ o ≤ t`, then `∑ O c ≤ ∑ j < |O|, d (j / p)`. -/
-private theorem sum_le_sum_range_card_div {O : Finset ι} {σ : ι → ℕ} {c : ι → β} {d : ℕ → β}
-    {p : ℕ} (hc : ∀ o ∈ O, ∀ s < σ o, c o ≤ d s)
-    (hcount : ∀ t, (O.filter fun o => σ o ≤ t).card ≤ p * t) :
-    ∑ o ∈ O, c o ≤ ∑ j ∈ Finset.range O.card, d (j / p) := by
-  classical
-  induction O using Finset.induction_on_max_value σ with
-  | empty => simp
-  | insert a s has hmax ih =>
-    rw [Finset.sum_insert has, Finset.card_insert_of_notMem has, Finset.sum_range_succ,
-      add_comm (c a)]
-    refine add_le_add (ih (fun o ho => hc o (Finset.mem_insert_of_mem ho)) fun t =>
-      (Finset.card_le_card (Finset.filter_subset_filter _ (Finset.subset_insert a s))).trans
-        (hcount t)) (hc a (Finset.mem_insert_self a s) _ ?_)
-    by_contra hge
-    have h1 := hcount (s.card / p)
-    rw [Finset.filter_true_of_mem fun o ho => by
-      rcases Finset.mem_insert.mp ho with rfl | ho
-      · omega
-      · exact (hmax o ho).trans (by omega), Finset.card_insert_of_notMem has] at h1
-    have := Nat.mul_div_le s.card p
-    omega
-
-/-- Charging with stages bounded by `N`: `∑ O c ≤ p • ∑ s < N, d s` for nonnegative `d`. -/
-private theorem sum_le_nsmul_sum_range {O : Finset ι} {σ : ι → ℕ} {c : ι → β} {d : ℕ → β}
-    {p N : ℕ} (hd : ∀ s, 0 ≤ d s) (hσ : ∀ o ∈ O, σ o ≤ N)
-    (hc : ∀ o ∈ O, ∀ s < σ o, c o ≤ d s)
-    (hcount : ∀ t, (O.filter fun o => σ o ≤ t).card ≤ p * t) :
-    ∑ o ∈ O, c o ≤ p • ∑ s ∈ Finset.range N, d s := by
-  have hON : O.card ≤ p * N := by simpa only [Finset.filter_true_of_mem hσ] using hcount N
-  calc ∑ o ∈ O, c o ≤ ∑ j ∈ Finset.range O.card, d (j / p) := sum_le_sum_range_card_div hc hcount
-    _ ≤ ∑ j ∈ Finset.range (p * N), d (j / p) :=
-      Finset.sum_le_sum_of_subset_of_nonneg (Finset.range_mono hON) fun _ _ _ => hd _
-    _ = p • ∑ s ∈ Finset.range N, d s := Finset.sum_range_mul_div d N p
+variable {β : Type*} [AddCommGroup β] [PartialOrder β] [IsOrderedAddMonoid β]
 
 /-- **General chain-level charging for `p`-systems** ([CalinescuChekuriPalVondrak2011],
 Appendix B). Let `indep` be a `p`-system, `S : ℕ → Finset α` a monotone chain of independent sets
@@ -728,28 +594,35 @@ theorem sum_le_nsmul_sub_of_pSystem_chain {α : Type*} [DecidableEq α]
       c o ≤ f (S (t + 1)) - f (S t)) :
     ∑ o ∈ O, c o ≤ p • (f (S n) - f ∅) := by
   classical
-  let P (o : α) (t : ℕ) : Prop := o ∈ S t ∨ ¬ indep (insert o (S t))
-  have hPmono {o s t} (hst : s ≤ t) (hPs : P o s) : P o t := by
-    have hsub := hSmono hst
-    refine or_iff_not_imp_left.mpr fun hot =>
-      hPs.elim (fun hos => absurd (hsub hos) hot) fun hnot hind' =>
-        hnot (hsys.indep_of_subset hind' (Finset.insert_subset_insert o hsub))
-  have hex (o) : ∃ t, o ∈ O → P o t := ⟨n, hmax o⟩
+  have hex (o) : ∃ t, o ∈ O → o ∈ S t ∨ ¬ indep (insert o (S t)) := ⟨n, hmax o⟩
   let σ (o : α) : ℕ := Nat.find (hex o)
-  simpa only [Finset.sum_range_sub (fun s => f (S s)), hS0] using
-    sum_le_nsmul_sum_range (O := O) (σ := σ) (c := c) (p := p) (N := n)
-      (d := fun s => f (S (s + 1)) - f (S s))
-      (fun s => sub_nonneg.mpr (hfmono (hSmono (Nat.le_succ s))))
-      (fun o _ => Nat.find_min' (hex o) (hmax o))
-      (fun o ho s hs => by
-        have hnot : ¬ P o s := fun hPs => Nat.find_min (hex o) hs fun _ => hPs
-        simp only [P, not_or, not_not] at hnot
-        exact hc o ho s (hs.trans_le (Nat.find_min' (hex o) (hmax o))) hnot.1 hnot.2)
-      fun t => (hsys.card_le_mul_card_of_blocked (hSindep t)
-        (hsys.indep_of_subset hO (Finset.filter_subset _ O)) fun o ho hoS hind => by
-          obtain ⟨hoO, hσt⟩ := Finset.mem_filter.mp ho
-          exact (hPmono hσt (Nat.find_spec (hex o) hoO)).elim hoS fun h => h hind).trans
-        (Nat.mul_le_mul_left p (hScard t))
+  have hcount (t) : (O.filter fun o => σ o ≤ t).card ≤ p * t :=
+    (hsys.card_le_mul_card_of_blocked (hSindep t)
+      (hsys.indep_of_subset hO (Finset.filter_subset _ O)) fun o ho hoS hind =>
+        let ⟨hoO, hσt⟩ := Finset.mem_filter.mp ho
+        (Nat.find_spec (hex o) hoO).elim (fun h => hoS (hSmono hσt h)) fun h =>
+          h (hsys.indep_of_subset hind (Finset.insert_subset_insert o (hSmono hσt)))).trans
+      (Nat.mul_le_mul_left p (hScard t))
+  suffices ∀ T ⊆ O,
+      ∑ o ∈ T, c o ≤ ∑ j ∈ Finset.range T.card, (f (S (j / p + 1)) - f (S (j / p))) by
+    rw [← hS0, ← Finset.sum_range_sub (fun s => f (S s)), ← Finset.sum_range_mul_div]
+    exact (this O (Finset.Subset.refl O)).trans (Finset.sum_le_sum_of_subset_of_nonneg
+      (Finset.range_mono (by simpa only [σ, (Finset.filter_true_of_mem fun o _ =>
+        Nat.find_min' (hex o) (hmax o))] using hcount n))
+      fun _ _ _ => sub_nonneg.mpr (hfmono (hSmono (Nat.le_succ _))))
+  refine fun T => Finset.induction_on_max_value σ T (fun _ => by simp)
+    (fun a s has hmax' ih hsub => ?_)
+  rw [Finset.sum_insert has, Finset.card_insert_of_notMem has, Finset.sum_range_succ,
+    add_comm (c a)]
+  refine add_le_add (ih ((Finset.subset_insert a s).trans hsub)) ?_
+  have hlt : s.card / p < σ a := Nat.lt_of_not_ge fun hge =>
+    Nat.not_succ_le_self _ ((Finset.card_insert_of_notMem has ▸
+      (Finset.card_le_card fun o ho => Finset.mem_filter.mpr ⟨hsub ho,
+        ((Finset.mem_insert.mp ho).elim (fun h => (congrArg σ h).le) (hmax' o)).trans hge⟩).trans
+        (hcount (s.card / p))).trans (Nat.mul_div_le s.card p))
+  have hnot := not_or.mp fun hP => Nat.find_min (hex a) hlt fun _ => hP
+  exact hc a (hsub (Finset.mem_insert_self a s)) _
+    (hlt.trans_le (Nat.find_min' (hex a) (hmax a))) hnot.1 (not_not.mp hnot.2)
 
 /-- Chain-level charging instantiated for `approxMatroidGreedyChain`. -/
 theorem sum_le_nsmul_sub_of_approxMatroidGreedyChain {α : Type*} [DecidableEq α]
@@ -779,6 +652,23 @@ section Approximation
 
 variable {α β : Type*} [DecidableEq α]
 
+private theorem exists_feasible_of_mem_step {choose : Finset α → α → List α → α}
+    {indep : Finset α → Bool} {u : List α} {t : ℕ} {o : α}
+    (ho : o ∈ u) (hoS : o ∉ approxMatroidGreedyChain choose indep u t)
+    (hind : indep (insert o (approxMatroidGreedyChain choose indep u t)) = true) :
+    ∃ c₀ cs, o ∈ c₀ :: cs ∧
+      (∀ x ∈ c₀ :: cs, x ∉ approxMatroidGreedyChain choose indep u t ∧
+        indep (insert x (approxMatroidGreedyChain choose indep u t)) = true) ∧
+      approxMatroidGreedyChain choose indep u (t + 1) =
+        insert (choose (approxMatroidGreedyChain choose indep u t) c₀ cs)
+          (approxMatroidGreedyChain choose indep u t) := by
+  rcases hc : feasibleCandidates indep u (approxMatroidGreedyChain choose indep u t) with
+    _ | ⟨c₀, cs⟩
+  · exact absurd (mem_feasibleCandidates.mpr ⟨ho, hoS, hind⟩) (hc ▸ List.not_mem_nil)
+  · exact ⟨c₀, cs, hc ▸ mem_feasibleCandidates.mpr ⟨ho, hoS, hind⟩,
+      fun x hx => (mem_feasibleCandidates.mp (hc ▸ hx)).2, by
+        simp [approxMatroidGreedyChain_succ, approxMatroidGreedyStep, hc]⟩
+
 /-- **`α / (p + α)` Greedy Bound over `p`-Systems** (ring form;
 [CalinescuChekuriPalVondrak2011], Appendix B; [FisherNemhauserWolsey1978]).
 If `indep` is a `p`-system, `f` is monotone submodular, and in every independent state `S` the
@@ -796,40 +686,21 @@ theorem mul_add_natCast_mul_le_approxMatroidGreedy
       ∀ x ∈ c₀ :: cs, r * marginalGain f S x ≤ marginalGain f S (choose S c₀ cs))
     {xs : List α} {O : Finset α} (hO : indep O = true) (hOxs : O ⊆ xs.toFinset) :
     r * f O + (p : β) * f ∅ ≤ ((p : β) + r) * f (approxMatroidGreedy choose indep xs) := by
-  set u := xs.eraseDups
   rw [approxMatroidGreedy_eq_chain, List.length_eraseDups, ← List.toFinset_eraseDups]
-  set G := approxMatroidGreedyChain choose indep u u.toFinset.card
-  have hOu : O \ G ⊆ u.toFinset := by
-    simpa only [u, List.toFinset_eraseDups] using Finset.sdiff_subset.trans hOxs
-  have hcharge : ∑ o ∈ O \ G, r * marginalGain f G o ≤ p • (f G - f ∅) := by
-    refine sum_le_nsmul_sub_of_approxMatroidGreedyChain hmem hmono hsys
-      (hsys.indep_of_subset hO Finset.sdiff_subset) hOu fun o ho t ht hoS hind => ?_
-    set St := approxMatroidGreedyChain choose indep u t
-    have hfeas : o ∈ feasibleCandidates indep u St :=
-      mem_feasibleCandidates.mpr ⟨List.mem_toFinset.mp (hOu ho), hoS, hind⟩
-    have hstep : r * marginalGain f St o ≤
-        f (approxMatroidGreedyChain choose indep u (t + 1)) - f St := by
-      rw [approxMatroidGreedyChain_succ]
-      unfold approxMatroidGreedyStep
-      rcases hc : feasibleCandidates indep u St with _ | ⟨c₀, cs⟩
-      · simp [hc] at hfeas
-      · rw [hc] at hfeas
-        simp only [Option.getD_some]
-        exact happrox St c₀ cs (indep_approxMatroidGreedyChain hmem hsys.indep_empty u t)
-          (fun x hx => by
-            have hxf := mem_feasibleCandidates.mp (hc ▸ hx)
-            exact ⟨hxf.2.1, hxf.2.2⟩) o hfeas
-    exact (mul_le_mul_of_nonneg_left
-      (hf.marginalGain_le_of_monotone hmono o
-        (monotone_approxMatroidGreedyChain hmem indep u ht.le)) hr).trans hstep
-  have hmain : r * (f O - f G) ≤ (p : β) * (f G - f ∅) := by
-    calc r * (f O - f G)
-        ≤ r * ∑ o ∈ O \ G, marginalGain f G o :=
-          mul_le_mul_of_nonneg_left (hf.sub_le_sum_marginalGain_of_monotone hmono G O) hr
-      _ = ∑ o ∈ O \ G, r * marginalGain f G o := Finset.mul_sum ..
-      _ ≤ p • (f G - f ∅) := hcharge
-      _ = (p : β) * (f G - f ∅) := nsmul_eq_mul p _
-  linarith
+  set G := approxMatroidGreedyChain choose indep xs.eraseDups xs.eraseDups.toFinset.card
+  have hOu : O \ G ⊆ xs.eraseDups.toFinset :=
+    List.toFinset_eraseDups xs ▸ Finset.sdiff_subset.trans hOxs
+  have h1 := mul_le_mul_of_nonneg_left (hf.sub_le_sum_marginalGain_of_monotone hmono G O) hr
+  have h2 := (sum_le_nsmul_sub_of_approxMatroidGreedyChain hmem hmono hsys
+    (c := fun o => r * marginalGain f G o)
+    (hsys.indep_of_subset hO Finset.sdiff_subset) hOu fun o ho t ht hoS hind => by
+      obtain ⟨c₀, cs, ho', hfeas, hsucc⟩ := exists_feasible_of_mem_step
+        (List.mem_toFinset.mp (hOu ho)) hoS hind
+      exact (mul_le_mul_of_nonneg_left (hf.marginalGain_le_of_monotone hmono o
+        (monotone_approxMatroidGreedyChain hmem indep _ ht.le)) hr).trans
+        (hsucc ▸ happrox _ c₀ cs (indep_approxMatroidGreedyChain hmem hsys.indep_empty _ t)
+          hfeas o ho')).trans_eq (nsmul_eq_mul p _)
+  linarith [Finset.mul_sum (O \ G) (marginalGain f G) r ▸ h1]
 
 /-- **`α / (p + α)` Greedy Bound over `p`-Systems**, ordered-field form
 ([CalinescuChekuriPalVondrak2011], Appendix B; [FisherNemhauserWolsey1978]): when `0 < r` and
@@ -845,11 +716,9 @@ theorem div_add_mul_le_approxMatroidGreedy
       ∀ x ∈ c₀ :: cs, r * marginalGain f S x ≤ marginalGain f S (choose S c₀ cs))
     {xs : List α} {O : Finset α} (hO : indep O = true) (hOxs : O ⊆ xs.toFinset) :
     (r / ((p : β) + r)) * f O ≤ f (approxMatroidGreedy choose indep xs) := by
-  have h := mul_add_natCast_mul_le_approxMatroidGreedy hf hmono hsys hmem hr.le happrox hO hOxs
-  have hden : (0 : β) < (p : β) + r := by positivity
-  rw [div_mul_eq_mul_div, div_le_iff₀ hden]
-  have hpf0 : (0 : β) ≤ (p : β) * f ∅ := mul_nonneg (Nat.cast_nonneg p) hf0
-  linarith
+  rw [div_mul_eq_mul_div, div_le_iff₀ (by positivity)]
+  nlinarith [mul_add_natCast_mul_le_approxMatroidGreedy hf hmono hsys hmem hr.le happrox hO hOxs,
+    Nat.cast_nonneg (α := β) p]
 
 /-- **`α / (1 + α)` bound over a matroid** (the `p = 1` case). -/
 theorem div_add_mul_le_approxMatroidGreedy_of_matroid
@@ -896,30 +765,18 @@ theorem mul_sum_le_natCast_mul_sum_approxMatroidGreedy
       ∀ x ∈ c₀ :: cs, r * w x ≤ w (choose S c₀ cs))
     {xs : List α} {O : Finset α} (hO : indep O = true) (hOxs : O ⊆ xs.toFinset) :
     r * ∑ x ∈ O, w x ≤ (p : β) * ∑ x ∈ approxMatroidGreedy choose indep xs, w x := by
-  have hOu : O ⊆ xs.eraseDups.toFinset := by simpa only [List.toFinset_eraseDups] using hOxs
+  have hOu : O ⊆ xs.eraseDups.toFinset := List.toFinset_eraseDups xs ▸ hOxs
   rw [approxMatroidGreedy_eq_chain, List.length_eraseDups, ← List.toFinset_eraseDups,
     Finset.mul_sum, ← nsmul_eq_mul]
   simpa only [modularSum, Finset.sum_empty, sub_zero] using
     sum_le_nsmul_sub_of_approxMatroidGreedyChain hmem (c := fun x => r * w x)
       (monotone_modularSum hw) hsys hO hOu fun o ho t _ hoS hind => by
-        set St := approxMatroidGreedyChain choose indep xs.eraseDups t
-        have hfeas : o ∈ feasibleCandidates indep xs.eraseDups St :=
-          mem_feasibleCandidates.mpr ⟨List.mem_toFinset.mp (hOu ho), hoS, hind⟩
-        rw [approxMatroidGreedyChain_succ]
-        unfold approxMatroidGreedyStep
-        rcases hc : feasibleCandidates indep xs.eraseDups St with _ | ⟨c₀, cs⟩
-        · simp [hc] at hfeas
-        · rw [hc] at hfeas
-          have hcmem : choose St c₀ cs ∈ feasibleCandidates indep xs.eraseDups St :=
-            hc ▸ hmem St c₀ cs
-          have hcnot : choose St c₀ cs ∉ St := (mem_feasibleCandidates.mp hcmem).2.1
-          change r * w o ≤ modularSum w (insert (choose St c₀ cs) St) - modularSum w St
-          rw [modularSum, modularSum, Finset.sum_insert hcnot, add_sub_cancel_right]
-          exact happrox St c₀ cs
-            (indep_approxMatroidGreedyChain hmem hsys.indep_empty xs.eraseDups t)
-            (fun x hx => by
-              have hxf := mem_feasibleCandidates.mp (hc ▸ hx)
-              exact ⟨hxf.2.1, hxf.2.2⟩) o hfeas
+        obtain ⟨c₀, cs, ho', hfeas, hsucc⟩ := exists_feasible_of_mem_step
+          (List.mem_toFinset.mp (hOu ho)) hoS hind
+        rw [hsucc, modularSum, modularSum, Finset.sum_insert (hfeas _ (hmem _ c₀ cs)).1,
+          add_sub_cancel_right]
+        exact happrox _ c₀ cs (indep_approxMatroidGreedyChain hmem hsys.indep_empty _ t)
+          hfeas o ho'
 
 private theorem chooseByMarginalGain_approx [CommRing β] [LinearOrder β]
     {f : Finset α → β} {indep : Finset α → Bool} {gain : Finset α → α → β} {r : β}
@@ -930,13 +787,11 @@ private theorem chooseByMarginalGain_approx [CommRing β] [LinearOrder β]
     (S : Finset α) (c₀ : α) (cs : List α) (hS : indep S = true)
     (hfeas : ∀ x ∈ c₀ :: cs, x ∉ S ∧ indep (insert x S) = true) :
     ∀ x ∈ c₀ :: cs, r * marginalGain f S x ≤
-      marginalGain f S (chooseByMarginalGain gain S c₀ cs) := by
-  intro x hx
-  have hcmem := chooseByMarginalGain_mem gain S c₀ cs
-  have hx_f := hfeas x hx
-  have hc_f := hfeas _ hcmem
-  exact (hlo S x hS hx_f.1 hx_f.2).trans
-    ((le_gain_chooseByMarginalGain gain S c₀ cs hx).trans (hhi S _ hS hc_f.1 hc_f.2))
+      marginalGain f S (chooseByMarginalGain gain S c₀ cs) := fun x hx =>
+  (hlo S x hS (hfeas x hx).1 (hfeas x hx).2).trans
+    ((le_gain_chooseByMarginalGain gain S c₀ cs hx).trans
+      (hhi S _ hS (hfeas _ (chooseByMarginalGain_mem gain S c₀ cs)).1
+        (hfeas _ (chooseByMarginalGain_mem gain S c₀ cs)).2))
 
 /-- **`α / (p + α)` Bound for a Pointwise Approximate Marginal-Gain Oracle** (ring form):
 if `r * marginalGain f S c ≤ gain S c ≤ marginalGain f S c` for every feasible `c ∉ S` at

@@ -157,54 +157,36 @@ variable {asg : Assign} {M : Trail}
 
 theorem Activity.pick_some {A : Activity} (hasg : asg.Agrees M) {vs : List ℕ} {x : ℕ}
     (h : A.pick asg vs = some x) : x ∈ vs ∧ x ∉ Trail.vars M := by
-  have hm : x ∈ (vs.filter fun x => !asg.assigned x).argmax A.get := by
-    change x ∈ A.pick asg vs; rw [h]; rfl
-  have := List.mem_filter.1 (List.argmax_mem hm)
-  refine ⟨this.1, fun hx => ?_⟩
-  have := this.2
-  rw [(hasg.assigned_iff x).2 hx] at this
-  exact absurd this (by decide)
+  have ⟨hx, hna⟩ := List.mem_filter.1 (List.argmax_mem (Option.mem_def.2 h))
+  exact ⟨hx, fun hxM => by simp [(hasg.assigned_iff x).2 hxM] at hna⟩
 
 theorem Activity.pick_none {A : Activity} (hasg : asg.Agrees M) {vs : List ℕ}
-    (h : A.pick asg vs = none) : ∀ x ∈ vs, x ∈ Trail.vars M := by
-  intro x hx
-  have := List.argmax_eq_none.1 h
-  by_contra hxM
-  have : x ∈ vs.filter fun x => !asg.assigned x :=
-    List.mem_filter.2 ⟨hx, by simp [hasg.not_assigned hxM]⟩
-  simp_all
+    (h : A.pick asg vs = none) : ∀ x ∈ vs, x ∈ Trail.vars M := fun x hx =>
+  by_contra fun hxM => List.not_mem_nil (List.argmax_eq_none.1 h ▸
+    List.mem_filter.2 ⟨hx, by simp [hasg.not_assigned hxM]⟩)
 
 /-- **The chosen variable has the greatest activity** among the unassigned variables of `vs`. -/
 theorem Activity.pick_max {A : Activity} (hasg : asg.Agrees M) {vs : List ℕ} {x : ℕ}
     (h : A.pick asg vs = some x) {y : ℕ} (hy : y ∈ vs) (hyM : y ∉ Trail.vars M) :
     A.get y ≤ A.get x :=
   List.le_of_mem_argmax (List.mem_filter.2 ⟨hy, by simp [hasg.not_assigned hyM]⟩)
-    (show x ∈ A.pick asg vs by rw [h]; rfl)
+    (Option.mem_def.2 h)
 
 /-- Bumping another variable does not raise the activity of `u`. -/
 theorem Activity.get_bumpVar_le {A : Activity} {u v : ℕ} (huv : u ≠ v) :
     (A.bumpVar v).get u ≤ A.get u := by
-  have hmod : (A.score.modify v (· + A.inc)).getD u 0 = A.score.getD u 0 := by
-    simp only [Array.getD_eq_getD_getElem?, Array.getElem?_modify, Ne.symm huv, ↓reduceIte]
-  unfold Activity.bumpVar Activity.get
-  dsimp only
-  split
-  · simp only [Array.getD_eq_getD_getElem?, Array.getElem?_map] at hmod ⊢
-    cases h : (A.score.modify v (· + A.inc))[u]? with
-    | none => simp
-    | some x =>
-      rw [h] at hmod
-      simp only [Option.map_some, Option.getD_some] at hmod ⊢
-      rw [← hmod]
-      exact Nat.shiftRight_le x 20
-  · exact hmod.le
+  simp only [Activity.bumpVar, Activity.get]
+  split_ifs <;> simp only [Array.getD_eq_getD_getElem?, Array.getElem?_map,
+    Array.getElem?_modify, Ne.symm huv, ↓reduceIte]
+  · cases A.score[u]? <;> simp [Nat.shiftRight_le]
+  · exact le_rfl
 
 theorem Activity.get_foldl_bumpVar_le {v : ℕ} :
     ∀ {A : Activity} {vs : List ℕ}, v ∉ vs → (vs.foldl Activity.bumpVar A).get v ≤ A.get v
   | _, [], _ => le_rfl
-  | _, u :: us, hv => by
-    simp only [List.mem_cons, not_or] at hv
-    exact (Activity.get_foldl_bumpVar_le hv.2).trans (Activity.get_bumpVar_le hv.1)
+  | _, _ :: _, hv =>
+    (Activity.get_foldl_bumpVar_le fun h => hv (.tail _ h)).trans
+      (Activity.get_bumpVar_le fun h => hv (h ▸ .head _))
 
 /-- **Bumping does not raise the activity of the variables not bumped.** -/
 theorem Activity.get_bump_le {A : Activity} {vs : List ℕ} {d : ℕ} {v : ℕ} (hv : v ∉ vs) :
@@ -272,25 +254,15 @@ theorem Activity.below_iff (A : Activity) (a b : ℕ) :
 theorem Activity.isLT_compare (A : Activity) (a b : ℕ) :
     (@compare ℕ A.keyOrd a b).isLT = A.below a b := by
   change ((compare (A.get a) (A.get b)).then (compare a b)).isLT = _
-  rcases Nat.lt_trichotomy (A.get a) (A.get b) with h | h | h
-  · simp [Nat.compare_eq_lt.2 h, Ordering.then, Activity.below, h]
-  · rcases Nat.lt_trichotomy a b with h' | h' | h'
-    · simp [Nat.compare_eq_lt.2 h', Ordering.then, Activity.below, h, h']
-    · subst h'; simp [Ordering.then, Activity.below]
-    · simp [Nat.compare_eq_gt.2 h', Ordering.then, Activity.below, h, Nat.not_lt.2 h'.le]
-  · simp only [Nat.compare_eq_gt.2 h, Ordering.then, Activity.below, Ordering.isLT_gt,
-      Bool.false_eq, Bool.or_eq_false_iff, decide_eq_false_iff_not, Bool.and_eq_false_imp,
-      beq_iff_eq]
-    omega
+  cases h₁ : compare (A.get a) (A.get b) <;> cases h₂ : compare a b <;>
+    simp_all [Activity.below, Ordering.then, Nat.compare_eq_lt, Nat.compare_eq_gt] <;> omega
 
 /-- In the order of the activities `A`, `a` is at least `b` when `b` has a lower activity, or the
 same and a variable at most `a`. -/
 theorem Activity.isGE_compare_iff (A : Activity) (a b : ℕ) :
     (@compare ℕ A.keyOrd a b).isGE ↔ A.get b < A.get a ∨ (A.get b = A.get a ∧ b ≤ a) := by
-  have : (@compare ℕ A.keyOrd a b).isGE = !(@compare ℕ A.keyOrd a b).isLT := by
-    cases @compare ℕ A.keyOrd a b <;> rfl
-  rw [this, Activity.isLT_compare, Bool.not_eq_true', ← Bool.not_eq_true, Activity.below_iff]
-  omega
+  have h := Activity.isLT_compare A a b
+  cases hc : @compare ℕ A.keyOrd a b <;> simp_all [Activity.below] <;> omega
 
 /-! #### Positions -/
 
@@ -299,11 +271,6 @@ private theorem VarOrder.getD_setIfInBounds (p : Array ℕ) (x b v : ℕ) :
     (p.setIfInBounds x b).getD v 0 = if x = v ∧ v < p.size then b else p.getD v 0 := by
   simp only [Array.getD_eq_getD_getElem?, Array.getElem?_setIfInBounds]
   by_cases h : x = v <;> by_cases hv : v < p.size <;> simp [h, hv]
-
-private theorem VarOrder.lt_size_of_getD_ne {p : Array ℕ} {v : ℕ} (h : p.getD v 0 ≠ 0) :
-    v < p.size := by
-  by_contra hv
-  simp [Array.getD_eq_getD_getElem?, Array.getElem?_eq_none (Nat.le_of_not_lt hv)] at h
 
 /-- **Positions consistent with a heap array** `a` (MiniSat's `indices`): `p` holds at each
 element of `a` its index plus one, and `0` at every other variable. -/
@@ -317,23 +284,18 @@ variable {a p : Array ℕ}
 
 theorem lt_size (h : PosOK a p) {v : ℕ} (hv : v ∈ a) : v < p.size := by
   obtain ⟨i, hi, rfl⟩ := Array.mem_iff_getElem.1 hv
-  exact lt_size_of_getD_ne (by rw [h.pos i hi]; omega)
+  exact Nat.lt_of_not_ge fun hge => Nat.succ_ne_zero i
+    ((h.pos i hi).symm.trans (by simp [Array.getD_eq_getD_getElem?, Array.getElem?_eq_none hge]))
 
-theorem mem_iff (h : PosOK a p) {v : ℕ} : v ∈ a ↔ p.getD v 0 ≠ 0 := by
-  constructor
-  · intro hv
-    obtain ⟨i, hi, rfl⟩ := Array.mem_iff_getElem.1 hv
-    rw [h.pos i hi]; omega
-  · intro hv
-    obtain ⟨i, hi⟩ := Nat.exists_eq_succ_of_ne_zero hv
-    obtain ⟨hlt, hget⟩ := h.get v i hi
-    exact hget ▸ Array.getElem_mem hlt
+theorem mem_iff (h : PosOK a p) {v : ℕ} : v ∈ a ↔ p.getD v 0 ≠ 0 :=
+  ⟨fun hv => (Array.mem_iff_getElem.1 hv).elim fun i ⟨hi, he⟩ =>
+      he ▸ h.pos i hi ▸ Nat.succ_ne_zero i,
+   fun hv => (Nat.exists_eq_succ_of_ne_zero hv).elim fun i hi =>
+      (h.get v i hi).2 ▸ Array.getElem_mem (h.get v i hi).1⟩
 
 theorem inj (h : PosOK a p) {i j : ℕ} (hi : i < a.size) (hj : j < a.size) (he : a[i] = a[j]) :
-    i = j := by
-  have := h.pos i hi
-  rw [he, h.pos j hj] at this
-  omega
+    i = j :=
+  Nat.succ.inj ((h.pos i hi).symm.trans (he ▸ h.pos j hj))
 
 /-- Empty positions for the empty heap. -/
 theorem empty (n : ℕ) : PosOK #[] (Array.replicate n 0) where
@@ -355,85 +317,56 @@ theorem VarOrder.PosOK.swap {a p : Array ℕ} (h : PosOK a p) {i j : ℕ} (hi : 
     (hj : j < a.size) : PosOK (a.swap i j hi hj) (swapPos p a[i] a[j] i j) := by
   have hx := h.lt_size (Array.getElem_mem hi)
   have hy := h.lt_size (Array.getElem_mem hj)
-  constructor
-  · intro k hk
-    simp only [Array.size_swap] at hk
-    rw [Array.getElem_swap]
-    simp only [swapPos, getD_setIfInBounds, Array.size_setIfInBounds]
+  refine ⟨fun k hk => ?_, fun v k hv => ?_⟩
+  · simp only [Array.size_swap, Array.getElem_swap, swapPos, getD_setIfInBounds,
+      Array.size_setIfInBounds] at hk ⊢
     by_cases hki : k = i
-    · simp only [hki, ↓reduceIte]
-      simp [hy]
-    by_cases hkj : k = j
-    · have hji : ¬ j = i := hkj ▸ hki
-      have hne : ¬ a[j] = a[i] := fun e => hji (h.inj hj hi e)
-      simp only [hkj, hji, ↓reduceIte]
-      simp [hne, hx]
-    · have h1 : ¬ a[i] = a[k] := fun e => hki (h.inj hk hi e.symm)
-      have h2 : ¬ a[j] = a[k] := fun e => hkj (h.inj hk hj e.symm)
-      simp only [hki, hkj, ↓reduceIte, h1, h2, false_and]
-      exact h.pos k hk
-  · intro v k hv
-    simp only [swapPos, getD_setIfInBounds, Array.size_setIfInBounds] at hv
+    · simp [hki, hy]
+    · by_cases hkj : k = j
+      · simp [hkj, show j ≠ i from fun e => hki (hkj.trans e), hx,
+          show a[j] ≠ a[i] from fun he => hki (hkj.trans (h.inj hj hi he))]
+      · simp only [hki, hkj, ↓reduceIte]
+        rw [ite_eq_right fun he => hkj (h.inj hk hj he.1.symm),
+          ite_eq_right fun he => hki (h.inj hk hi he.1.symm)]
+        exact h.pos k hk
+  · simp only [swapPos, getD_setIfInBounds, Array.size_setIfInBounds] at hv
     split_ifs at hv with hvy hvx
-    · obtain rfl : k = i := by omega
-      refine ⟨by simp only [Array.size_swap]; omega, ?_⟩
-      rw [Array.getElem_swap]
-      simp [hvy.1]
-    · obtain rfl : k = j := by omega
-      have hji : ¬ k = i := fun e => hvy ⟨e ▸ hvx.1, hvx.2⟩
-      refine ⟨by simp only [Array.size_swap]; omega, ?_⟩
-      rw [Array.getElem_swap]
-      simp [hji, hvx.1]
+    · exact ⟨by simp only [Array.size_swap]; omega, by simp [show k = i by omega, hvy.1]⟩
+    · exact ⟨by simp only [Array.size_swap]; omega, by simp [show k = j by omega, hvx.1]⟩
     · obtain ⟨hk, hget⟩ := h.get v k hv
-      have hvp : v < p.size := lt_size_of_getD_ne (by rw [hv]; omega)
-      have hki : ¬ k = i := fun e => hvx ⟨e ▸ hget, hvp⟩
-      have hkj : ¬ k = j := fun e => hvy ⟨e ▸ hget, hvp⟩
-      refine ⟨by simp only [Array.size_swap]; omega, ?_⟩
-      rw [Array.getElem_swap]
-      simp [hki, hkj, hget]
+      have hvp := h.lt_size (hget ▸ Array.getElem_mem hk)
+      exact ⟨by simpa using hk, by
+        simp [show k ≠ i from fun e => hvx ⟨e ▸ hget, hvp⟩,
+          show k ≠ j from fun e => hvy ⟨e ▸ hget, hvp⟩, hget]⟩
 
 theorem VarOrder.PosOK.push {a p : Array ℕ} (h : PosOK a p) {v : ℕ} (hv : v < p.size)
     (h0 : p.getD v 0 = 0) : PosOK (a.push v) (p.setIfInBounds v (a.size + 1)) := by
-  constructor
-  · intro k hk
-    rw [Array.getElem_push, getD_setIfInBounds]
-    split
-    · rename_i hk'
-      have : ¬ v = a[k] := fun e => by have := h.pos k hk'; rw [← e, h0] at this; omega
-      simp [this, h.pos k hk']
-    · rename_i hk'
-      simp only [Array.size_push] at hk
-      simp [hv]; omega
-  · intro w k hw
-    rw [getD_setIfInBounds] at hw
-    simp only [Array.size_push]
-    by_cases hwv : v = w ∧ w < p.size
-    · simp only [hwv, and_self, ↓reduceIte, Nat.add_right_cancel_iff] at hw
-      subst hw
-      exact ⟨by omega, by simp [hwv.1]⟩
-    simp only [hwv, ↓reduceIte] at hw
-    obtain ⟨hk, hget⟩ := h.get w k hw
-    exact ⟨by omega, by rw [Array.getElem_push_lt hk]; exact hget⟩
+  refine ⟨fun k hk => ?_, fun w k hw => ?_⟩
+  · simp only [Array.size_push, Array.getElem_push, getD_setIfInBounds] at hk ⊢
+    split_ifs with h1 h2 h3
+    · exact absurd (h0 ▸ h2.1 ▸ h.pos k h1) (Nat.succ_ne_zero k).symm
+    · exact h.pos k h1
+    · omega
+    · exact absurd ⟨rfl, hv⟩ h3
+  · simp only [getD_setIfInBounds, Array.size_push] at hw ⊢
+    split_ifs at hw with hwv
+    · exact ⟨by omega, by simp [show k = a.size by omega, hwv.1]⟩
+    · obtain ⟨hk, hget⟩ := h.get w k hw
+      exact ⟨by omega, by simpa [Array.getElem_push_lt hk] using hget⟩
 
 theorem VarOrder.PosOK.pop {a p : Array ℕ} (h : PosOK a p) (hn : 0 < a.size) :
     PosOK a.pop (p.setIfInBounds a[a.size - 1] 0) := by
-  constructor
-  · intro k hk
-    simp only [Array.size_pop] at hk
-    rw [Array.getElem_pop, getD_setIfInBounds]
-    have : ¬ a[a.size - 1] = a[k] := fun e => by
-      have := h.inj (by omega) (by omega) e; omega
-    simp [this, h.pos k (by omega)]
-  · intro w k hw
-    rw [getD_setIfInBounds] at hw
-    simp only [Array.size_pop]
-    by_cases hwz : a[a.size - 1] = w ∧ w < p.size
-    · simp [hwz] at hw
-    simp only [hwz, ↓reduceIte] at hw
+  refine ⟨fun k hk => ?_, fun w k hw => ?_⟩
+  · simp only [Array.size_pop, Array.getElem_pop, getD_setIfInBounds] at hk ⊢
+    rw [ite_eq_right fun h1 => absurd (h.inj (by omega) (by omega) h1.1) (by omega)]
+    exact h.pos k (by omega)
+  · simp only [getD_setIfInBounds, Array.size_pop] at hw ⊢
+    split_ifs at hw with hwz
     obtain ⟨hk, hget⟩ := h.get w k hw
-    have hwp : w < p.size := lt_size_of_getD_ne (by rw [hw]; omega)
-    have : k ≠ a.size - 1 := fun e => hwz ⟨by subst e; exact hget, hwp⟩
-    exact ⟨by omega, by rw [Array.getElem_pop]; exact hget⟩
+    refine ⟨Nat.lt_sub_of_add_lt (Nat.lt_of_le_of_ne hk fun e =>
+        hwz ⟨?_, h.lt_size (hget ▸ Array.getElem_mem hk)⟩),
+      by simpa [Array.getElem_pop] using hget⟩
+    simpa [show a.size - 1 = k by omega] using hget
 
 /-! #### Sifting, with positions -/
 
@@ -455,37 +388,27 @@ def VarOrder.siftUp (A : @& Activity) : (fuel : ℕ) → {n : ℕ} → Vector �
 theorem VarOrder.siftUp_fst (A : Activity) : ∀ (fuel : ℕ) {n : ℕ} (a : Vector ℕ n)
     (p : Array ℕ) (i : Fin n),
     (VarOrder.siftUp A fuel (a, p) i).1 = @heapifyUpF ℕ A.keyOrd fuel n a i
-  | 0, _, _, _, _ => rfl
-  | _ + 1, _, _, _, ⟨0, _⟩ => rfl
+  | 0, _, _, _, _ | _ + 1, _, _, _, ⟨0, _⟩ => rfl
   | fuel + 1, _, a, p, ⟨i + 1, hi⟩ => by
-    unfold VarOrder.siftUp heapifyUpF
-    simp only [Activity.isLT_compare]
-    split
-    · exact VarOrder.siftUp_fst A fuel _ _ _
-    · rfl
+    simp only [VarOrder.siftUp, heapifyUpF, Activity.isLT_compare]
+    split_ifs <;> first | exact VarOrder.siftUp_fst A fuel _ _ _ | rfl
 
 theorem VarOrder.siftUp_size (A : Activity) : ∀ (fuel : ℕ) {n : ℕ} (a : Vector ℕ n)
     (p : Array ℕ) (i : Fin n), (VarOrder.siftUp A fuel (a, p) i).2.size = p.size
-  | 0, _, _, _, _ => rfl
-  | _ + 1, _, _, _, ⟨0, _⟩ => rfl
+  | 0, _, _, _, _ | _ + 1, _, _, _, ⟨0, _⟩ => rfl
   | fuel + 1, _, a, p, ⟨i + 1, hi⟩ => by
-    rw [VarOrder.siftUp]
-    dsimp only
-    split
-    · exact (VarOrder.siftUp_size A fuel _ _ _).trans (size_swapPos ..)
-    · rfl
+    simp only [VarOrder.siftUp]
+    split_ifs <;> first | exact (VarOrder.siftUp_size A fuel _ _ _).trans (size_swapPos ..) | rfl
 
 theorem VarOrder.siftUp_pos (A : Activity) : ∀ (fuel : ℕ) {n : ℕ} (a : Vector ℕ n)
     (p : Array ℕ) (i : Fin n), VarOrder.PosOK a.toArray p →
     VarOrder.PosOK (VarOrder.siftUp A fuel (a, p) i).1.toArray (VarOrder.siftUp A fuel (a, p) i).2
-  | 0, _, _, _, _, h => h
-  | _ + 1, _, _, _, ⟨0, _⟩, h => h
+  | 0, _, _, _, _, h | _ + 1, _, _, _, ⟨0, _⟩, h => h
   | fuel + 1, _, a, p, ⟨i + 1, hi⟩, h => by
-    rw [VarOrder.siftUp]
-    dsimp only
-    split
+    simp only [VarOrder.siftUp]
+    split_ifs
     · have h' := h.swap (i := i + 1) (j := i / 2) (by simpa using hi) (by simp; omega)
-      exact VarOrder.siftUp_pos A fuel _ _ _ (by rw [Vector.toArray_swap]; exact h')
+      exact VarOrder.siftUp_pos A fuel _ _ _ (by simpa [Vector.toArray_swap] using h')
     · exact h
 
 /-- The larger child, `maxChildF` in the order of the activities `A`. -/
@@ -527,26 +450,19 @@ theorem VarOrder.siftDown_fst (A : Activity) : ∀ (fuel : ℕ) {n : ℕ} (a : V
   | fuel + 1, _, a, p, i => by
     unfold VarOrder.siftDown heapifyDownF
     rw [← VarOrder.maxChild_eq]
-    cases VarOrder.maxChild A a i with
-    | none => rfl
-    | some j =>
-      simp only [Activity.isLT_compare]
-      split
-      · exact VarOrder.siftDown_fst A fuel _ _ _
-      · rfl
+    cases VarOrder.maxChild A a i <;> try rfl
+    dsimp only
+    simp only [Activity.isLT_compare]
+    split_ifs <;> first | exact VarOrder.siftDown_fst A fuel _ _ _ | rfl
 
 theorem VarOrder.siftDown_size (A : Activity) : ∀ (fuel : ℕ) {n : ℕ} (a : Vector ℕ n)
     (p : Array ℕ) (i : Fin n), (VarOrder.siftDown A fuel (a, p) i).2.size = p.size
   | 0, _, _, _, _ => rfl
   | fuel + 1, _, a, p, i => by
     unfold VarOrder.siftDown
-    cases VarOrder.maxChild A a i with
-    | none => rfl
-    | some j =>
-      dsimp only
-      split
-      · exact (VarOrder.siftDown_size A fuel _ _ _).trans (size_swapPos ..)
-      · rfl
+    cases VarOrder.maxChild A a i <;> try rfl
+    dsimp only
+    split_ifs <;> first | exact (VarOrder.siftDown_size A fuel _ _ _).trans (size_swapPos ..) | rfl
 
 theorem VarOrder.siftDown_pos (A : Activity) : ∀ (fuel : ℕ) {n : ℕ} (a : Vector ℕ n)
     (p : Array ℕ) (i : Fin n), VarOrder.PosOK a.toArray p →
@@ -555,14 +471,12 @@ theorem VarOrder.siftDown_pos (A : Activity) : ∀ (fuel : ℕ) {n : ℕ} (a : V
   | 0, _, _, _, _, h => h
   | fuel + 1, _, a, p, i, h => by
     unfold VarOrder.siftDown
-    cases VarOrder.maxChild A a i with
-    | none => exact h
-    | some j =>
-      dsimp only
-      split
-      · have h' := h.swap (i := i) (j := j) (by simp) (by simp)
-        exact VarOrder.siftDown_pos A fuel _ _ _ (by rw [Vector.toArray_swap]; exact h')
-      · exact h
+    cases VarOrder.maxChild A a i <;> try exact h
+    dsimp only
+    split_ifs <;> try exact h
+    exact VarOrder.siftDown_pos A fuel _ _ _
+      (by simpa [Vector.toArray_swap, ← Vector.getElem_toArray] using
+        h.swap (i := i) (j := _) (by simp) (by simp))
 
 /-! #### The heap -/
 
@@ -629,11 +543,10 @@ def VarOrder.rebuild (A : @& Activity) (H : VarOrder) : VarOrder :=
 
 /-! #### What the operations keep -/
 
-theorem VarOrder.wf_empty (A : Activity) (n : ℕ) : (VarOrder.empty n).WF A := by
-  let _ := A.keyOrd
-  have := @Batteries.BinaryHeap.empty_wf ℕ A.keyOrd
-  rw [← emptyF_eq] at this
-  exact this
+theorem VarOrder.wf_empty (A : Activity) (n : ℕ) : (VarOrder.empty n).WF A :=
+  show @Batteries.BinaryHeap.WF ℕ A.keyOrd
+      (@Cslib.ForMathlib.Batteries.BinaryHeap.emptyF ℕ A.keyOrd) from
+    (@emptyF_eq ℕ A.keyOrd).symm ▸ @Batteries.BinaryHeap.empty_wf ℕ A.keyOrd
 
 /-- A comparison `x ≥ y` survives activities raised at `x` and unchanged at `y`. -/
 theorem Activity.isGE_raise {A A' : Activity} {x y : ℕ} (hx : A.get x ≤ A'.get x)
@@ -649,11 +562,9 @@ theorem VarOrder.WF.congr {A A' : Activity} {H : VarOrder} (hwf : H.WF A)
     Activity.isGE_raise (h _ (Array.getElem_mem k.isLt)).ge (h _ (Array.getElem_mem j.isLt))
       hkj) hwf
 
-theorem VarOrder.PosOK.nodup {a p : Array ℕ} (h : VarOrder.PosOK a p) : a.toList.Nodup := by
-  rw [List.nodup_iff_injective_getElem]
-  intro i j hij
-  simp only [Array.getElem_toList] at hij
-  exact Fin.ext (h.inj (by simp) (by simp) hij)
+theorem VarOrder.PosOK.nodup {a p : Array ℕ} (h : VarOrder.PosOK a p) : a.toList.Nodup :=
+  List.nodup_iff_injective_getElem.2 fun _ _ hij =>
+    Fin.ext (h.inj (by simp) (by simp) (by simpa using hij))
 
 /-- **What inserting keeps**: a well-formed heap stays well formed, the positions consistent and
 the room the same; `v` is added if it has room. -/
@@ -662,35 +573,26 @@ theorem VarOrder.insert_spec (A : Activity) (H : VarOrder) (v : ℕ)
     (H.WF A → (H.insert A v).WF A) ∧ VarOrder.PosOK (H.insert A v).heap (H.insert A v).pos ∧
       (H.insert A v).pos.size = H.pos.size ∧
       ∀ w, w ∈ (H.insert A v).heap ↔ w ∈ H.heap ∨ (w = v ∧ v < H.pos.size) := by
-  unfold VarOrder.insert
-  split
-  · rename_i hg
-    let _ := A.keyOrd
-    simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at hg
-    have hfst := VarOrder.siftUp_fst A (H.heap.size + 1) ((⟨H.heap, rfl⟩ : Vector ℕ _).push v)
-      (H.pos.setIfInBounds v (H.heap.size + 1)) ⟨H.heap.size, Nat.lt_succ_self _⟩
-    have heq : (VarOrder.siftUp A (H.heap.size + 1) (((⟨H.heap, rfl⟩ : Vector ℕ _).push v),
+  let _ := A.keyOrd
+  have := A.transOrd
+  simp only [VarOrder.insert]
+  split_ifs with hg
+  · simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at hg
+    have heq : (VarOrder.siftUp A (H.heap.size + 1) ((⟨H.heap, rfl⟩ : Vector ℕ _).push v,
         H.pos.setIfInBounds v (H.heap.size + 1)) ⟨H.heap.size, Nat.lt_succ_self _⟩).1.toArray =
         (Batteries.BinaryHeap.insert ⟨H.heap⟩ v).arr := by
-      rw [← insertF_eq, hfst]; rfl
-    dsimp only
-    refine ⟨fun hwf => ?_, ?_, ?_, fun w => ?_⟩
-    · change Batteries.BinaryHeap.WF ⟨_⟩
-      rw [heq]
-      have := A.transOrd
-      exact Batteries.BinaryHeap.insert_wf hwf
-    · exact VarOrder.siftUp_pos A _ _ _ _ (by rw [Vector.toArray_push]; exact hp.push hg.2 hg.1)
-    · simp only [VarOrder.siftUp_size, Array.size_setIfInBounds]
-    · have := Batteries.BinaryHeap.mem_insert (heap := (⟨H.heap⟩ : Batteries.BinaryHeap ℕ))
-        (x := v) (y := w)
-      change w ∈ (Batteries.BinaryHeap.insert ⟨H.heap⟩ v).arr ↔ w ∈ H.heap ∨ w = v at this
-      rw [heq, this]
-      exact or_congr Iff.rfl ⟨fun h => ⟨h, hg.2⟩, fun h => h.1⟩
-  · rename_i hg
-    refine ⟨id, hp, rfl, fun w => ⟨.inl, fun h => h.elim id fun ⟨hw, hv⟩ => ?_⟩⟩
-    subst hw
-    refine hp.mem_iff.2 fun h0 => hg ?_
-    simp [h0, hv]
+      rw [← insertF_eq, VarOrder.siftUp_fst]
+      rfl
+    refine ⟨fun hwf => show Batteries.BinaryHeap.WF ⟨_⟩ from
+        heq ▸ Batteries.BinaryHeap.insert_wf hwf,
+      VarOrder.siftUp_pos A _ _ _ _ (Vector.toArray_push ▸ hp.push hg.2 hg.1),
+      by simp only [VarOrder.siftUp_size, Array.size_setIfInBounds], fun w => by
+        rw [heq]
+        simpa [hg.2] using
+          show w ∈ (Batteries.BinaryHeap.insert ⟨H.heap⟩ v).arr ↔ w ∈ H.heap ∨ w = v from
+            Batteries.BinaryHeap.mem_insert⟩
+  · exact ⟨id, hp, rfl, fun w => ⟨.inl, fun h => h.elim id fun ⟨hw, hv⟩ =>
+      hp.mem_iff.2 fun h0 => hg (by simp [hw ▸ h0, hv])⟩⟩
 
 /-- **What moving `v` up keeps**, after its activity alone grew from `A` to `A'`: the heap stays
 well formed, the positions consistent, the room and the variables the same. -/
@@ -700,31 +602,21 @@ theorem VarOrder.increase_spec {A A' : Activity} {H : VarOrder} {v : ℕ}
     (H.increase A' v).WF A' ∧ VarOrder.PosOK (H.increase A' v).heap (H.increase A' v).pos ∧
       (H.increase A' v).pos.size = H.pos.size ∧
       ∀ w, w ∈ (H.increase A' v).heap ↔ w ∈ H.heap := by
-  unfold VarOrder.increase
-  dsimp only
-  split
-  · rename_i h
-    obtain ⟨hk, hget⟩ := hp.get v (H.pos.getD v 0 - 1) (by omega)
-    have hfst₀ := VarOrder.siftUp_fst A' (H.pos.getD v 0) (⟨H.heap, rfl⟩ : Vector ℕ _) H.pos
-      ⟨_, h.2⟩
-    have hfst := hfst₀.trans
-      (@heapifyUpF_eq ℕ A'.keyOrd _ _ _ _ (by simp only; omega))
-    refine ⟨?_, VarOrder.siftUp_pos A' _ _ _ _ hp, VarOrder.siftUp_size .., fun w => ?_⟩
-    · change @Batteries.BinaryHeap.WF ℕ A'.keyOrd (@Batteries.BinaryHeap.mk ℕ A'.keyOrd _)
-      rw [hfst]
-      refine @wf_of_topDown ℕ A'.keyOrd _ _ ?_
-      refine @topDown_heapifyUp_of_isGE ℕ A.keyOrd A'.keyOrd A.transOrd
-        A'.transOrd _ _ _ (fun k j hj hkj => ?_) hwf
-      refine Activity.isGE_raise (hle _) (heq _ fun e => hj (Fin.ext ?_)) hkj
-      exact hp.inj j.isLt hk (e.trans hget.symm)
-    · rw [hfst₀, Vector.mem_toArray_iff,
-        (@heapifyUpF_perm ℕ A'.keyOrd _ _ _ _).mem_iff]
-      simp
-  · rename_i h
-    refine ⟨hwf.congr fun w hw => heq w fun e => h ?_, hp, rfl, fun _ => Iff.rfl⟩
-    obtain ⟨i, hi, rfl⟩ := Array.mem_iff_getElem.1 hw
-    rw [← e, hp.pos i hi]
-    exact ⟨by omega, by omega⟩
+  simp only [VarOrder.increase]
+  split_ifs with h
+  · obtain ⟨hk, hget⟩ := hp.get v (H.pos.getD v 0 - 1) (by omega)
+    have hfst₀ :=
+      VarOrder.siftUp_fst A' (H.pos.getD v 0) (⟨H.heap, rfl⟩ : Vector ℕ _) H.pos ⟨_, h.2⟩
+    have hfst := hfst₀.trans (@heapifyUpF_eq ℕ A'.keyOrd _ _ _ _ (by dsimp only; omega))
+    refine ⟨show @Batteries.BinaryHeap.WF ℕ A'.keyOrd (@Batteries.BinaryHeap.mk ℕ A'.keyOrd _) from
+        hfst ▸ @wf_of_topDown ℕ A'.keyOrd _ _ (@topDown_heapifyUp_of_isGE ℕ A.keyOrd A'.keyOrd
+          A.transOrd A'.transOrd _ _ _ (fun k j hj hkj => Activity.isGE_raise (hle _)
+            (heq _ fun e => hj (Fin.ext (hp.inj j.isLt hk (e.trans hget.symm)))) hkj) hwf),
+      VarOrder.siftUp_pos A' _ _ _ _ hp, VarOrder.siftUp_size .., fun w => by
+        rw [hfst₀, Vector.mem_toArray_iff, (@heapifyUpF_perm ℕ A'.keyOrd _ _ _ _).mem_iff]
+        simp⟩
+  · exact ⟨hwf.congr fun w hw => heq w fun e => (Array.mem_iff_getElem.1 hw).elim fun i ⟨hi, hiw⟩ =>
+      h (by simp only [← e, ← hiw, hp.pos i hi]; omega), hp, rfl, fun _ => Iff.rfl⟩
 
 /-- **What removing the top keeps**: a well-formed heap stays well formed, the positions consistent
 and the room the same, and the variables left are the others. -/
@@ -735,60 +627,30 @@ theorem VarOrder.removeTop_spec (A : Activity) (H : VarOrder) (h : 0 < H.heap.si
       (H.removeTop A h).pos.size = H.pos.size ∧
       ∀ w, w ∈ (H.removeTop A h).heap ↔ w ∈ H.heap ∧ w ≠ H.heap[0] := by
   let _ := A.keyOrd
+  have := A.transOrd
   have heq : (H.removeTop A h).heap = (popMaxF ⟨H.heap⟩).arr := by
-    unfold VarOrder.removeTop popMaxF
-    have hs : ¬ (⟨H.heap⟩ : Batteries.BinaryHeap ℕ).size = 0 := by
-      change ¬ H.heap.size = 0; omega
-    rw [dite_eq_right_of_eq_false (eq_false hs)]
-    dsimp only
-    split <;> split
-    · simp only [VarOrder.siftDown_fst]; rfl
-    · rename_i h₁ h₂; exact absurd h₁ h₂
-    · rename_i h₁ h₂; exact absurd h₂ h₁
-    · rfl
-  have hn : H.heap.size - 1 < H.heap.size := by omega
-  -- the positions after the swap and the pop, before sifting down
-  have hp₁ : VarOrder.PosOK ((⟨H.heap, rfl⟩ : Vector ℕ _).swap 0 (H.heap.size - 1)).pop.toArray
+    by_cases h' : 0 < H.heap.size - 1 <;>
+      simp [VarOrder.removeTop, popMaxF, Batteries.BinaryHeap.size, Batteries.BinaryHeap.vector,
+        h.ne', h', VarOrder.siftDown_fst, Vector.swap, Vector.pop]
+  have hp₁ : PosOK ((⟨H.heap, rfl⟩ : Vector ℕ _).swap 0 (H.heap.size - 1)).pop.toArray
       ((swapPos H.pos H.heap[0] H.heap[H.heap.size - 1] 0 (H.heap.size - 1)).setIfInBounds
         H.heap[0] 0) := by
-    have h₁ := hp.swap h hn
-    have h₂ := h₁.pop (by simpa using h)
-    rw [Vector.toArray_pop, Vector.toArray_swap]
-    have : (H.heap.swap 0 (H.heap.size - 1) h hn)[(H.heap.swap 0 (H.heap.size - 1) h hn).size - 1]'
-        (by simp; omega) = H.heap[0] := by
-      rw [Array.getElem_swap]
-      by_cases h0 : H.heap.size - 1 = 0 <;> simp [h0]
-    rw [this] at h₂
-    exact h₂
-  refine ⟨fun hwf => ?_, ?_, ?_, fun w => ?_⟩
-  · change Batteries.BinaryHeap.WF ⟨_⟩
-    rw [heq, popMaxF_eq]
-    have := A.transOrd
-    exact Batteries.BinaryHeap.popMax_wf hwf
-  · unfold VarOrder.removeTop
-    dsimp only
-    split
-    · exact VarOrder.siftDown_pos A _ _ _ _ hp₁
-    · exact hp₁
-  · unfold VarOrder.removeTop
-    dsimp only
-    split <;> simp [VarOrder.siftDown_size, size_swapPos]
-  · rw [heq]
-    have hmax : (maxF ⟨H.heap⟩ : Option ℕ) = some H.heap[0] := by
-      simp [maxF, h]
-    constructor
-    · intro hw
-      have hw' : w ∈ (⟨H.heap⟩ : Batteries.BinaryHeap ℕ) :=
-        mem_of_mem_popMaxF hw
-      refine ⟨hw', fun e => ?_⟩
-      subst e
-      have hperm := Batteries.BinaryHeap.popMax_perm (heap := (⟨H.heap⟩ : Batteries.BinaryHeap ℕ))
-        h
-      have hnd := hperm.nodup_iff.2 hp.nodup
-      rw [popMaxF_eq] at hw
-      exact (List.nodup_cons.1 hnd).1 (Array.mem_toList_iff.2 hw)
-    · rintro ⟨hw, hne⟩
-      exact (mem_popMaxF hmax hw).resolve_left hne
+    simpa [Vector.toArray_pop, Vector.toArray_swap, Array.getElem_swap_right] using
+      (hp.swap h (Nat.sub_lt h Nat.zero_lt_one)).pop (by simpa using h)
+  have ⟨hpos, hsize⟩ : PosOK (H.removeTop A h).heap (H.removeTop A h).pos ∧
+      (H.removeTop A h).pos.size = H.pos.size := by
+    simp only [VarOrder.removeTop]
+    split_ifs
+    · exact ⟨VarOrder.siftDown_pos A _ _ _ _ hp₁, by simp [VarOrder.siftDown_size, size_swapPos]⟩
+    · exact ⟨hp₁, by simp [size_swapPos]⟩
+  exact ⟨fun hwf => show Batteries.BinaryHeap.WF ⟨_⟩ from
+      (heq.trans (congrArg Batteries.BinaryHeap.arr (popMaxF_eq ⟨H.heap⟩))) ▸
+        Batteries.BinaryHeap.popMax_wf hwf, hpos, hsize, fun w => heq ▸
+    ⟨fun hw => ⟨mem_of_mem_popMaxF hw, fun e =>
+        (List.nodup_cons.1 ((Batteries.BinaryHeap.popMax_perm
+          (heap := (⟨H.heap⟩ : Batteries.BinaryHeap ℕ)) h).nodup_iff.2 hp.nodup)).1
+          (Array.mem_toList_iff.2 (e ▸ popMaxF_eq ⟨H.heap⟩ ▸ hw))⟩,
+      fun ⟨hw, hne⟩ => (mem_popMaxF (by simp [maxF, h]) hw).resolve_left hne⟩⟩
 
 
 /-- **What inserting the variables `vs` keeps**: a well-formed heap stays well formed, the
@@ -798,44 +660,25 @@ theorem VarOrder.addAll_spec (A : Activity) : ∀ (H : VarOrder) (vs : List ℕ)
     (H.WF A → (H.addAll A vs).WF A) ∧ VarOrder.PosOK (H.addAll A vs).heap (H.addAll A vs).pos ∧
       (H.addAll A vs).pos.size = H.pos.size ∧
       ∀ w, w ∈ (H.addAll A vs).heap ↔ w ∈ H.heap ∨ (w ∈ vs ∧ w < H.pos.size)
-  | H, [], hp => ⟨id, hp, rfl, fun w => by simp [VarOrder.addAll]⟩
+  | H, [], hp => ⟨id, hp, rfl, fun _ => by simp [VarOrder.addAll]⟩
   | H, v :: vs, hp => by
     obtain ⟨hwf₁, hp₁, hs₁, hm₁⟩ := VarOrder.insert_spec A H v hp
     obtain ⟨hwf₂, hp₂, hs₂, hm₂⟩ := VarOrder.addAll_spec A (H.insert A v) vs hp₁
-    refine ⟨fun h => hwf₂ (hwf₁ h), hp₂, hs₂.trans hs₁, fun w => ?_⟩
-    change w ∈ ((H.insert A v).addAll A vs).heap ↔ _
-    rw [hm₂, hm₁, hs₁, List.mem_cons]
-    grind
+    exact ⟨hwf₂ ∘ hwf₁, hp₂, hs₂.trans hs₁, fun w => by grind [VarOrder.addAll]⟩
 
 /-- **What rebuilding keeps**: the heap is well formed in the order of the new activities, the
 positions consistent, the room and the variables the same. -/
 theorem VarOrder.rebuild_spec (A : Activity) (H : VarOrder) (hp : VarOrder.PosOK H.heap H.pos) :
     (H.rebuild A).WF A ∧ VarOrder.PosOK (H.rebuild A).heap (H.rebuild A).pos ∧
       (H.rebuild A).pos.size = H.pos.size ∧ ∀ w, w ∈ (H.rebuild A).heap ↔ w ∈ H.heap := by
-  have h : H.rebuild A = (VarOrder.empty H.pos.size).addAll A H.heap.toList := by
-    rw [VarOrder.rebuild, VarOrder.addAll, Array.foldl_toList]
   obtain ⟨hwf, hp', hs, hm⟩ := VarOrder.addAll_spec A (VarOrder.empty H.pos.size) H.heap.toList
     (VarOrder.PosOK.empty _)
-  rw [h]
-  refine ⟨hwf (VarOrder.wf_empty A _), hp', by simpa [VarOrder.empty] using hs, fun w => ?_⟩
-  rw [hm]
-  simp only [VarOrder.empty, Array.mem_toList_iff, Array.size_replicate]
-  exact ⟨fun h => h.elim (fun h => absurd h (by simp)) fun h => h.1,
-    fun h' => .inr ⟨h', hp.lt_size h'⟩⟩
+  rw [show H.rebuild A = (VarOrder.empty H.pos.size).addAll A H.heap.toList from
+    (Array.foldl_toList _).symm]
+  exact ⟨hwf (VarOrder.wf_empty A _), hp', by simpa [VarOrder.empty] using hs,
+    fun w => by simpa [VarOrder.empty, and_iff_left_iff_imp.2 hp.lt_size] using hm w⟩
 
 /-! #### Bumping -/
-
-private theorem Activity.get_modify_ne (A : Activity) {u v : ℕ} (f : ℕ → ℕ) (i : ℕ)
-    (huv : u ≠ v) : (⟨A.score.modify v f, i⟩ : Activity).get u = A.get u := by
-  simp only [Activity.get, Array.getD_eq_getD_getElem?, Array.getElem?_modify, Ne.symm huv,
-    ↓reduceIte]
-
-private theorem Activity.le_get_modify (A : Activity) (u v c i : ℕ) :
-    A.get u ≤ (⟨A.score.modify v (· + c), i⟩ : Activity).get u := by
-  simp only [Activity.get, Array.getD_eq_getD_getElem?, Array.getElem?_modify]
-  split
-  · cases A.score[u]? <;> simp
-  · exact le_rfl
 
 /-- **Bumping `v`** in the activities `A` and the order `H`: `Activity.bumpVar`, and the variable is
 moved up in the heap, or the heap is rebuilt if the activities were scaled down. -/
@@ -850,9 +693,8 @@ moved up in the heap, or the heap is rebuilt if the activities were scaled down.
 
 theorem VarOrder.bumpVar_fst (A : Activity) (H : VarOrder) (v : ℕ) :
     (VarOrder.bumpVar A H v).1 = A.bumpVar v := by
-  unfold VarOrder.bumpVar Activity.bumpVar
-  dsimp only
-  split <;> rfl
+  simp only [VarOrder.bumpVar, Activity.bumpVar]
+  split_ifs <;> rfl
 
 /-- What an operation on the order keeps, with the activities `A'` after it: a well-formed heap,
 consistent positions, the room and the variables of the order `H` before. -/
@@ -869,15 +711,17 @@ theorem VarOrder.Kept.trans {H H' H'' : VarOrder} {A' A'' : Activity} (h : VarOr
 theorem VarOrder.bumpVar_spec {A : Activity} {H : VarOrder} (v : ℕ) (hwf : H.WF A)
     (hp : VarOrder.PosOK H.heap H.pos) :
     VarOrder.Kept H (VarOrder.bumpVar A H v).1 (VarOrder.bumpVar A H v).2 := by
-  unfold VarOrder.bumpVar
-  dsimp only
-  split
-  · obtain ⟨h₁, h₂, h₃, h₄⟩ := VarOrder.rebuild_spec ⟨(A.score.modify v (· + A.inc)).map
-      (· >>> 20), A.inc >>> 20⟩ H hp
+  simp only [VarOrder.bumpVar]
+  split_ifs
+  · obtain ⟨h₁, h₂, h₃, h₄⟩ := VarOrder.rebuild_spec _ H hp
     exact ⟨h₁, h₂, h₃, h₄⟩
-  · obtain ⟨h₁, h₂, h₃, h₄⟩ := VarOrder.increase_spec (A' := ⟨A.score.modify v (· + A.inc), A.inc⟩)
-      hp hwf (fun u => A.le_get_modify u v A.inc A.inc)
-      (fun u hu => A.get_modify_ne _ _ hu)
+  · obtain ⟨h₁, h₂, h₃, h₄⟩ := VarOrder.increase_spec (v := v)
+        (A' := ⟨A.score.modify v (· + A.inc), A.inc⟩) hp hwf
+      (fun u => by
+        simp only [Activity.get, Array.getD_eq_getD_getElem?, Array.getElem?_modify]
+        split <;> [cases A.score[u]? <;> simp; exact le_rfl])
+      (fun u hu => by
+        simp [Activity.get, Array.getD_eq_getD_getElem?, Array.getElem?_modify, Ne.symm hu])
     exact ⟨h₁, h₂, h₃, h₄⟩
 
 /-- Bumping each variable of `vs` in turn (`VarOrder.bumpVar`). -/
@@ -948,11 +792,8 @@ satisfying the invariant whatever the trail. -/
 theorem VarOrder.inv_addAll_empty (A : Activity) (V : List ℕ) (M : Trail) (occ : ℕ → Bool)
     {n : ℕ} (hn : ∀ v ∈ V, v < n) : ((VarOrder.empty n).addAll A V).Inv A V M occ := by
   obtain ⟨hwf, hp, hs, hm⟩ := VarOrder.addAll_spec A (VarOrder.empty n) V (VarOrder.PosOK.empty n)
-  have hs' : ((VarOrder.empty n).addAll A V).pos.size = n := by simpa [VarOrder.empty] using hs
-  refine ⟨hwf (VarOrder.wf_empty A n), hp, fun v hv => by rw [hs']; exact hn v hv,
-    fun v hv _ _ => ?_⟩
-  rw [hm]
-  exact .inr ⟨hv, by simpa [VarOrder.empty] using hn v hv⟩
+  exact ⟨hwf (VarOrder.wf_empty A n), hp, fun v hv => hs ▸ by simpa [VarOrder.empty] using hn v hv,
+    fun v hv _ _ => (hm v).2 (.inr ⟨hv, by simpa [VarOrder.empty] using hn v hv⟩)⟩
 
 /-- The result of popping: the variable found, if any, and the order left. -/
 structure VarOrder.Popped where
@@ -979,12 +820,9 @@ theorem VarOrder.le_top {A : Activity} {H : VarOrder} (hwf : H.WF A) (h : 0 < H.
     {y : ℕ} (hy : y ∈ H.heap) : A.get y ≤ A.get H.heap[0] := by
   let _ := A.keyOrd
   have := A.transOrd
-  have hm : (⟨H.heap⟩ : Batteries.BinaryHeap ℕ).max = some H.heap[0] := by
-    rw [← maxF_eq]
-    simp [maxF, h]
   have hge := Batteries.BinaryHeap.max_ge_all hwf hy h
-  simp only [hm, Option.get_some] at hge
-  rw [Activity.isGE_compare_iff] at hge
+  simp only [← maxF_eq, maxF, Array.getElem?_eq_getElem h, Option.get_some,
+    Activity.isGE_compare_iff] at hge
   omega
 
 /-- **What popping finds**: the order stays well formed, with consistent positions and the same
@@ -1007,40 +845,22 @@ theorem VarOrder.pop_spec {A : Activity} {asg : Assign} {M : Trail} {V : List �
   | 0, H, hwf, hp, hcov => ⟨hwf, hp, rfl, fun _ h => absurd h (by simp [VarOrder.pop]),
       fun v hv hvM hvo _ => hcov v hv hvM hvo⟩
   | fuel + 1, H, hwf, hp, hcov => by
-    unfold VarOrder.pop
-    split
-    · rename_i h
-      obtain ⟨hwf', hp', hs', hm'⟩ := VarOrder.removeTop_spec A H h hp
-      dsimp only
-      split
-      · rename_i hskip
-        have hcov' : ∀ v ∈ V, v ∉ Trail.vars M → occ v = true → v ∈ (H.removeTop A h).heap := by
-          intro v hv hvM hvo
-          refine (hm' v).2 ⟨hcov v hv hvM hvo, fun e => ?_⟩
-          subst e
-          rcases Bool.or_eq_true_iff.1 hskip with h' | h'
-          · exact hvM ((hasg.assigned_iff _).1 h')
-          · simp [hvo] at h'
-        obtain ⟨h₁, h₂, h₃, h₄, h₅⟩ := VarOrder.pop_spec hasg fuel _ (hwf' hwf) hp' hcov'
-        exact ⟨h₁, h₂, h₃.trans hs', h₄, h₅⟩
-      · rename_i hskip
-        simp only [Bool.or_eq_true, not_or, Bool.not_eq_true, Bool.not_eq_false'] at hskip
-        refine ⟨hwf' hwf, hp', hs', fun x hx => ?_, fun v hv hvM hvo hne => ?_⟩
-        · simp only [Option.some.injEq] at hx
-          subst hx
-          refine ⟨fun hM => ?_, by simpa using hskip.2, fun y hy hyM hyo =>
-            VarOrder.le_top hwf h (hcov y hy hyM hyo)⟩
-          have := hskip.1
-          rw [(hasg.assigned_iff _).2 hM] at this
-          exact absurd this (by decide)
-        · exact (hm' v).2 ⟨hcov v hv hvM hvo, fun e => hne (by rw [e])⟩
+    simp only [VarOrder.pop]
+    split_ifs with h hskip
+    · obtain ⟨hwf', hp', hs', hm'⟩ := VarOrder.removeTop_spec A H h hp
+      obtain ⟨h₁, h₂, h₃, h₄, h₅⟩ := VarOrder.pop_spec hasg fuel _ (hwf' hwf) hp'
+        fun v hv hvM hvo => (hm' v).2 ⟨hcov v hv hvM hvo, fun e => by
+          have := hasg.assigned_iff v
+          simp_all⟩
+      exact ⟨h₁, h₂, h₃.trans hs', h₄, h₅⟩
+    · obtain ⟨hwf', hp', hs', hm'⟩ := VarOrder.removeTop_spec A H h hp
+      refine ⟨hwf' hwf, hp', hs', fun x hx => ?_,
+        fun v hv hvM hvo hne => (hm' v).2 ⟨hcov v hv hvM hvo, fun e => hne (e ▸ rfl)⟩⟩
+      cases Option.some.inj hx
+      have := hasg.assigned_iff H.heap[0]
+      exact ⟨by simp_all, by simp_all,
+        fun y hy hyM hyo => VarOrder.le_top hwf h (hcov y hy hyM hyo)⟩
     · exact ⟨hwf, hp, rfl, fun _ h => absurd h (by simp), fun v hv hvM hvo _ => hcov v hv hvM hvo⟩
-
-private theorem VarOrder.size_removeTop (A : Activity) (H : VarOrder) (h : 0 < H.heap.size) :
-    (H.removeTop A h).heap.size = H.heap.size - 1 := by
-  unfold VarOrder.removeTop
-  dsimp only
-  split <;> simp
 
 /-- **Popping with more fuel than variables** finds none only by emptying the heap. -/
 theorem VarOrder.pop_none (A : Activity) (asg : Assign) (occ : ℕ → Bool) :
@@ -1048,19 +868,10 @@ theorem VarOrder.pop_none (A : Activity) (asg : Assign) (occ : ℕ → Bool) :
     (VarOrder.pop A asg occ fuel H).var = none → (VarOrder.pop A asg occ fuel H).order.heap.size = 0
   | 0, _, hf, _ => absurd hf (Nat.not_lt_zero _)
   | fuel + 1, H, hf, hn => by
-    unfold VarOrder.pop at hn ⊢
-    split
-    · rename_i h
-      simp only [h, ↓reduceDIte] at hn
-      dsimp only at hn ⊢
-      split
-      · rename_i hskip
-        simp only [hskip, ↓reduceIte] at hn
-        exact VarOrder.pop_none A asg occ fuel _ (by rw [VarOrder.size_removeTop]; omega) hn
-      · rename_i hskip
-        simp only [hskip, Bool.false_eq_true, ↓reduceIte] at hn
-        exact absurd hn (by simp)
-    · rename_i h
-      change H.heap.size = 0
-      omega
+    simp only [VarOrder.pop] at hn ⊢
+    split_ifs at hn ⊢ with h hskip
+    · refine VarOrder.pop_none A asg occ fuel _ ?_ hn
+      simp only [VarOrder.removeTop]
+      split_ifs <;> simp only [Vector.size_toArray] <;> omega
+    · exact Nat.eq_zero_of_not_pos h
 end Cslib.Algorithms.Lean.CDCL

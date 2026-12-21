@@ -112,6 +112,19 @@ private theorem argMinFin_eq_argmin {β : Type*} [LinearOrder β] (n : ℕ) (pre
     argMinFin n pred val = ((List.finRange n).filter pred).argmin val :=
   foldl_argAux_skip (fun x y => val x < val y) pred (List.finRange n) none
 
+private theorem argMinFin_map_equiv {β : Type*} [LinearOrder β] {V : Type*} [FinEnum V]
+    {p : Fin (FinEnum.card V) → Bool} {q : V → Bool}
+    {f : Fin (FinEnum.card V) → β} {g : V → β}
+    (hp : ∀ i, p i = q ((@FinEnum.equiv V _).symm i))
+    (hf : ∀ i, p i = true → f i = g ((@FinEnum.equiv V _).symm i)) :
+    (argMinFin (FinEnum.card V) p f).map (@FinEnum.equiv V _).symm =
+      ((FinEnum.toList V).filter q).argmin g := by
+  rw [argMinFin_eq_argmin,
+    List.argmin_congr_mem (g := g ∘ (@FinEnum.equiv V _).symm) _ _ (fun _ h => h)
+      fun i hi => hf i (List.mem_filter.mp hi).2,
+    List.argmin_map_equiv (@FinEnum.equiv V _).symm, FinEnum.toList, List.filter_map]
+  exact congrArg (List.argmin g ∘ List.map _) (List.filter_congr fun i _ => hp i)
+
 /-! ### Per-level subroutines -/
 
 section Level
@@ -136,36 +149,6 @@ check feasibility, and materialize the parent vector `f`. -/
   let tbl := Vector.ofFn fun v : Fin n => opts[v.val].getD v
   { feasible := feas, parents := tbl }
 
-private theorem selectParents_eq (a : AdjTable n) (c : CostTable β n) (r : Fin n) :
-    let optFn : Fin n → Option (Fin n) := fun v =>
-      if v = r then some r
-      else ((List.finRange n).filter fun w => a[v.val][w.val] && w != v).argmin
-        (fun w => c[v.val][w.val])
-    selectParents a c r =
-      { feasible := (List.finRange n).all (fun v => (optFn v).isSome)
-      , parents := Vector.ofFn fun v => (optFn v).getD v } := by
-  intro optFn
-  have hopts : (Vector.ofFn fun v : Fin n =>
-      if v = r then some r
-      else argMinFin n (fun w => a[v.val][w.val] && w != v) (fun w => c[v.val][w.val])) =
-      Vector.ofFn optFn := by
-    ext i hi
-    simp only [Vector.getElem_ofFn, optFn]
-    split_ifs <;> simp [argMinFin_eq_argmin]
-  have hfold : ∀ (l : List (Fin n)) (b : Bool),
-      l.foldl (fun acc v => acc && (Vector.ofFn optFn)[v.val].isSome) b =
-        (b && l.all fun v => (optFn v).isSome) := by
-    intro l
-    induction l with
-    | nil => simp
-    | cons x l ih =>
-      intro b; rw [List.foldl_cons, ih, List.all_cons, Vector.getElem_ofFn, Bool.and_assoc]
-  unfold selectParents
-  simp only [hopts, hfold, Bool.true_and]
-  congr 1
-  ext i hi
-  simp [Vector.getElem_ofFn]
-
 /-- Fold state for cycle search. -/
 private structure CycleSearchState (n : ℕ) where
   /-- Current node in the traversal. -/
@@ -185,21 +168,15 @@ def hasCycleFrom (x : Fin n) (f : ParentTable n) : Bool :=
 theorem hasCycleFrom_eq (x : Fin n) (f : ParentTable n) :
     hasCycleFrom x f =
       (List.range n).any fun k => (fun i : Fin n => f[i.val])^[k + 1] x == x := by
-  unfold hasCycleFrom
-  have hinv : ∀ m : ℕ,
-      (List.range m).foldl
-        (fun (st : CycleSearchState n) _ =>
-          { current := f[st.current.val], hit := st.hit || (f[st.current.val] == x) })
-        { current := x, hit := false } =
-      { current := (fun i : Fin n => f[i.val])^[m] x,
-        hit := (List.range m).any fun k => (fun i : Fin n => f[i.val])^[k + 1] x == x } := by
-    intro m
+  have h : ∀ m, (List.range m).foldl
+      (fun (st : CycleSearchState n) _ =>
+        ⟨f[st.current.val], st.hit || (f[st.current.val] == x)⟩) ⟨x, false⟩ =
+      ⟨(fun i : Fin n => f[i.val])^[m] x,
+        (List.range m).any fun k => (fun i : Fin n => f[i.val])^[k + 1] x == x⟩ := fun m => by
     induction m with
     | zero => rfl
-    | succ m ih =>
-      simp only [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil, ih,
-        List.any_append, List.any_cons, List.any_nil, Bool.or_false, Function.iterate_succ_apply']
-  exact congrArg CycleSearchState.hit (hinv n)
+    | succ m ih => simp [List.range_succ, ih, Function.iterate_succ_apply']
+  exact congrArg CycleSearchState.hit (h n)
 
 /-- Find the first vertex `x ≠ r` lying on a cycle of `f`, if any. -/
 @[expose] def findCycleTable (r : Fin n) (f : ParentTable n) : Option (Fin n) :=
@@ -211,39 +188,6 @@ theorem hasCycleFrom_eq (x : Fin n) (f : ParentTable n) :
         if x == r then none
         else if hasCycleFrom x f then some x else none)
     none
-
-private def findStep {α : Type*} (p : α → Bool) (a : Option α) (x : α) : Option α :=
-  match a with
-  | some x0 => some x0
-  | none => if p x then some x else none
-
-private theorem foldl_find_step {α : Type*} (p : α → Bool) :
-    ∀ (l : List α) (acc : Option α),
-      l.foldl (findStep p) acc =
-      match acc with | some x0 => some x0 | none => l.find? p
-  | [], acc => by cases acc <;> rfl
-  | x :: l, some x0 => by
-    simp only [List.foldl_cons, findStep]
-    exact foldl_find_step p l (some x0)
-  | x :: l, none => by
-    cases h : p x
-    · simp only [List.foldl_cons, findStep, List.find?_cons, h, Bool.false_eq_true, ↓reduceIte]
-      exact foldl_find_step p l none
-    · simp only [List.foldl_cons, findStep, List.find?_cons, h, ↓reduceIte]
-      exact foldl_find_step p l (some x)
-
-private theorem findCycleTable_eq (r : Fin n) (f : ParentTable n) :
-    findCycleTable r f =
-      (List.finRange n).find? fun x =>
-        x != r && (List.range n).any fun k => (fun i : Fin n => f[i.val])^[k + 1] x == x := by
-  unfold findCycleTable
-  let p : Fin n → Bool := fun x =>
-    x != r && (List.range n).any fun k => (fun i : Fin n => f[i.val])^[k + 1] x == x
-  rw [show (fun acc x => _) = findStep p from funext fun acc => funext fun x => by
-    cases acc with
-    | some _ => rfl
-    | none => by_cases hxr : x == r <;> simp [findStep, p, hxr, bne, hasCycleFrom_eq]]
-  exact foldl_find_step p (List.finRange n) none
 
 /-- Fold state for cycle masking. -/
 private structure CycleMaskState (n : ℕ) where
@@ -262,50 +206,29 @@ def cycleMask (f : ParentTable n) (x0 : Fin n) : Vector Bool n :=
     ({ current := x0, mask := init } : CycleMaskState n)
   st.mask
 
-private theorem cycleMask_loop_spec (f : ParentTable n) (x0 : Fin n) :
-    ∀ (m : ℕ) (init : Vector Bool n),
-      let res := (List.range m).foldl
-        (fun (st : CycleMaskState n) _ =>
-          let cur := st.current
-          { current := f[cur.val], mask := st.mask.set cur.val true cur.isLt : CycleMaskState n })
-        ({ current := x0, mask := init } : CycleMaskState n)
-      res.current = (fun i : Fin n => f[i.val])^[m] x0 ∧
-        ∀ j : Fin n,
-          (res.mask[j.val] = true ↔
-            init[j.val] = true ∨ ∃ k < m, (fun i : Fin n => f[i.val])^[k] x0 = j)
-  | 0, _ => by simp
-  | m + 1, init => by
-    rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil]
-    obtain ⟨ih1, ih2⟩ := cycleMask_loop_spec f x0 m init
-    refine ⟨by simp only [ih1, Function.iterate_succ_apply'], fun j => ?_⟩
-    simp only [Vector.getElem_set, ih1, Nat.lt_succ_iff_lt_or_eq]
-    by_cases hj : ((fun i : Fin n => f[i.val])^[m] x0).val = j.val
-    · have hj' : (fun i : Fin n => f[i.val])^[m] x0 = j := Fin.ext hj
-      simp only [hj, ↓reduceIte, true_iff]
-      exact Or.inr ⟨m, Or.inr rfl, hj'⟩
-    · simp only [hj, ↓reduceIte, ih2 j]
-      refine or_congr_right ⟨fun ⟨k, hk, h⟩ => ⟨k, Or.inl hk, h⟩, ?_⟩
-      rintro ⟨k, hk | rfl, h⟩
-      · exact ⟨k, hk, h⟩
-      · exact absurd (congrArg Fin.val h) hj
-
 theorem getElem_cycleMask (f : ParentTable n) (x0 y : Fin n) :
     (cycleMask f x0)[y.val] = true ↔ ∃ k < n, (fun i : Fin n => f[i.val])^[k] x0 = y := by
-  unfold cycleMask
-  simpa using (cycleMask_loop_spec f x0 n (Vector.ofFn fun _ : Fin n => false)).2 y
+  suffices ∀ m, let st := ((List.range m).foldl
+      (fun (st : CycleMaskState n) _ =>
+        ⟨f[st.current.val], st.mask.set st.current.val true st.current.isLt⟩)
+      ⟨x0, Vector.ofFn fun _ => false⟩)
+      st.current = (fun i : Fin n => f[i.val])^[m] x0 ∧
+        ∀ j : Fin n, st.mask[j.val] = true ↔ ∃ k < m, (fun i : Fin n => f[i.val])^[k] x0 = j from
+    (this n).2 y
+  intro m
+  induction m with
+  | zero => simp
+  | succ m ih =>
+    simp only [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil, ih.1,
+      Function.iterate_succ_apply', Vector.getElem_set, Nat.lt_succ_iff_lt_or_eq]
+    exact ⟨trivial, fun j => by
+      split_ifs with hj <;> simp [ih.2 j, or_and_right, exists_or, Fin.ext_iff, hj]⟩
 
 /-- Materialize `bestEntry` for every vertex `u : Fin n`. -/
 @[expose] def bestEntryTable (a : AdjTable n) (c : CostTable β n) (inCycle : Vector Bool n) :
     Vector (Option (Fin n)) n :=
   Vector.ofFn fun u : Fin n =>
     argMinFin n (fun y => inCycle[y.val] && a[u.val][y.val]) (fun y => c[u.val][y.val])
-
-private theorem getElem_bestEntryTable (a : AdjTable n) (c : CostTable β n)
-    (inCycle : Vector Bool n) (u : Fin n) :
-    (bestEntryTable a c inCycle)[u.val] =
-      ((List.finRange n).filter fun y => inCycle[y.val] && a[u.val][y.val]).argmin
-        (fun y => c[u.val][y.val]) := by
-  simp [bestEntryTable, argMinFin_eq_argmin]
 
 section AddMonoidLevel
 
@@ -331,29 +254,12 @@ private theorem foldl_add_filter {α : Type*} (pred : α → Bool) (val : α →
   | y :: l, acc => by
     cases h : pred y <;> simp [h, foldl_add_filter pred val l, add_assoc]
 
-omit [LinearOrder β] in
-private theorem getElem_otherCycleCost (c : CostTable β n) (f : ParentTable n)
-    (inCycle : Vector Bool n) (C : Finset (Fin n)) (hC : ∀ y : Fin n, inCycle[y.val] = true ↔ y ∈ C)
-    {x : Fin n} (hx : x ∈ C) :
-    (otherCycleCost c f inCycle)[x.val] = ∑ y ∈ C.erase x, c[y.val][f[y.val].val] := by
-  unfold otherCycleCost
-  simp only [Vector.getElem_ofFn, (hC x).mpr hx, ↓reduceIte, foldl_add_filter, zero_add]
-  exact ((List.nodup_finRange n).filter _).sum_map_eq_sum_of_mem_iff fun y => by
-    simp [hC, and_comm]
-
 /-- Materialize `bestExit` for every vertex `w : Fin n`. -/
 @[expose] def bestExitTable (a : AdjTable n) (c : CostTable β n)
     (inCycle : Vector Bool n) (other : Vector β n) : Vector (Option (Fin n)) n :=
   Vector.ofFn fun w : Fin n =>
     argMinFin n (fun x => inCycle[x.val] && a[x.val][w.val])
       (fun x => c[x.val][w.val] + other[x.val])
-
-private theorem getElem_bestExitTable (a : AdjTable n) (c : CostTable β n)
-    (inCycle : Vector Bool n) (other : Vector β n) (w : Fin n) :
-    (bestExitTable a c inCycle other)[w.val] =
-      ((List.finRange n).filter fun x => inCycle[x.val] && a[x.val][w.val]).argmin
-        (fun x => c[x.val][w.val] + other[x.val]) := by
-  simp [bestExitTable, argMinFin_eq_argmin]
 
 end AddMonoidLevel
 
@@ -490,51 +396,31 @@ private theorem selectParents_spec {V : Type*} [FinEnum V]
         (@FinEnum.equiv V _).symm (sel.parents[i.val]) =
           cheapestParent aV cV rV ((@FinEnum.equiv V _).symm i) := by
   let e : V ≃ Fin (FinEnum.card V) := @FinEnum.equiv V _
-  let optFn : Fin (FinEnum.card V) → Option (Fin (FinEnum.card V)) := fun v =>
+  let optFn (v : Fin (FinEnum.card V)) :=
     if v = e rV then some (e rV)
-    else ((List.finRange _).filter fun w => a[v.val][w.val] && w != v).argmin
-      (fun w => c[v.val][w.val])
-  have hcand (v : Fin (FinEnum.card V)) :
-      ((List.finRange _).filter fun w => a[v.val][w.val] && w != v).map e.symm =
-        candidates aV (e.symm v) := by
-    unfold candidates FinEnum.toList
-    rw [List.filter_map]
-    refine congrArg (List.map e.symm) (List.filter_congr fun w _ => ?_)
-    have hneq : (w != v) = (e.symm w != e.symm v) :=
-      Bool.eq_iff_iff.mpr (by simp [bne_iff_ne, e.symm.injective.eq_iff])
-    rw [ha v w, hneq]
-    rfl
-  have hopt_eq (v : Fin (FinEnum.card V)) :
-      (optFn v).map e.symm =
-        if e.symm v = rV then some rV
-        else List.argmin (cV (e.symm v)) (candidates aV (e.symm v)) := by
-    dsimp only [optFn]
+    else argMinFin _ (fun w => a[v.val][w.val] && w != v) (fun w => c[v.val][w.val])
+  have hopt (v : Fin (FinEnum.card V)) : (optFn v).map e.symm =
+      if e.symm v = rV then some rV else (candidates aV (e.symm v)).argmin (cV (e.symm v)) := by
     by_cases hv : v = e rV
-    · subst hv
-      simp [e]
-    · have hvV : e.symm v ≠ rV := fun h => hv (e.symm_apply_eq.mp h)
-      simp only [hv, ↓reduceIte, hvV, ← hcand v, ← List.argmin_map_equiv e.symm _ (cV (e.symm v))]
-      congr 1
-      exact congrArg (List.argmin · _) (funext (hc v))
-  have hopt_some (v : Fin (FinEnum.card V)) :
-      (optFn v).isSome = true ↔ (e.symm v = rV ∨ candidates aV (e.symm v) ≠ []) := by
-    have h := congrArg Option.isSome (hopt_eq v)
-    simp only [Option.isSome_map] at h
-    rw [h]
+    · simp [optFn, hv, e]
+    · simp only [optFn, hv, ↓reduceIte, show e.symm v ≠ rV from mt e.symm_apply_eq.mp hv]
+      exact argMinFin_map_equiv
+        (fun w => Bool.eq_iff_iff.mpr (by simp [e, ha, e.symm.injective.eq_iff]))
+        (fun w _ => hc v w)
+  have hfold (p : Fin (FinEnum.card V) → Bool) (l : List _) (b : Bool) :
+      l.foldl (fun acc v => acc && p v) b = (b && l.all p) := by
+    induction l generalizing b <;> simp [*, Bool.and_assoc]
+  have hsome (v : Fin (FinEnum.card V)) :
+      (optFn v).isSome = true ↔ e.symm v = rV ∨ candidates aV (e.symm v) ≠ [] := by
+    rw [← Option.isSome_map (f := e.symm), hopt v]
     split_ifs with hvr <;> simp [hvr, Option.isSome_iff_ne_none, List.argmin_eq_none]
-  rw [selectParents_eq]
-  dsimp only
-  constructor
-  · rw [List.all_eq_true]
-    exact ⟨fun h v hv =>
-        by simpa [e, hv] using (hopt_some (e v)).mp (h (e v) (List.mem_finRange _)),
-      fun h v _ => (hopt_some v).mpr ((em _).imp_right (h _))⟩
-  · intro i
-    have h := congrArg (Option.getD · (e.symm i)) (hopt_eq i)
-    simp only [Vector.getElem_ofFn]
-    unfold cheapestParent
-    rw [show ∀ o : Option (Fin (FinEnum.card V)),
-        e.symm (o.getD i) = (o.map e.symm).getD (e.symm i) from fun o => by cases o <;> rfl, h]
+  refine ⟨?_, fun i => ?_⟩
+  · simp only [selectParents, Vector.getElem_ofFn, hfold, Bool.true_and, List.all_eq_true]
+    exact ⟨fun h v hv => by simpa [e, hv] using (hsome (e v)).mp (h (e v) (List.mem_finRange _)),
+      fun h v _ => (hsome v).mpr ((em _).imp_right (h _))⟩
+  · simp only [selectParents, Vector.getElem_ofFn, cheapestParent]
+    rw [show e.symm ((optFn i).getD i) = ((optFn i).map e.symm).getD (e.symm i) by
+      cases optFn i <;> rfl, hopt i]
     by_cases hir : e.symm i = rV <;> simp [e, hir]
 
 private theorem findCycleTable_spec {V : Type*} [FinEnum V] (f : ParentTable (FinEnum.card V))
@@ -545,21 +431,24 @@ private theorem findCycleTable_spec {V : Type*} [FinEnum V] (f : ParentTable (Fi
     (findCycleTable (@FinEnum.equiv V _ rV) f).map (@FinEnum.equiv V _).symm =
       findCycle rV fV := by
   let e : V ≃ Fin (FinEnum.card V) := @FinEnum.equiv V _
-  have hsem : Function.Semiconj e.symm (fun i => f[i.val]) fV := hf
-  rw [findCycleTable_eq]
-  unfold findCycle FinEnum.toList
-  rw [List.find?_map]
-  congr 2
-  funext x
-  have hxr : (x != e rV) = (e.symm x != rV) :=
-    Bool.eq_iff_iff.mpr (by simp [bne_iff_ne, e.symm_apply_eq])
-  rw [hxr]
-  congr 1
-  refine congrArg (List.any _) (funext fun k => ?_)
-  have hk := hsem.iterate_right (k + 1) x
-  exact Bool.eq_iff_iff.mpr (by
-    simp only [beq_iff_eq]
-    exact ⟨fun h => by rw [← hk, h], fun h => e.symm.injective (hk ▸ h)⟩)
+  have hfold (p : Fin (FinEnum.card V) → Bool) (l : List _) (acc : Option (Fin (FinEnum.card V))) :
+      l.foldl (fun a x => a.or (if p x then some x else none)) acc = acc.or (l.find? p) := by
+    induction l generalizing acc with
+    | nil => cases acc <;> rfl
+    | cons x _ ih => cases acc <;> cases h : p x <;> simp [h, ih]
+  rw [show findCycleTable (e rV) f =
+      (List.finRange _).find? fun x => x != e rV && hasCycleFrom x f from
+    (congrArg (fun g => (List.finRange _).foldl g none)
+      (funext fun a => funext fun x => by cases a <;> by_cases h : x = e rV <;> simp [h])).trans
+      (hfold _ _ none),
+    findCycle, FinEnum.toList, List.find?_map]
+  refine congrArg (Option.map e.symm) (congrArg (List.find? · _) (funext fun x =>
+    Bool.eq_iff_iff.mpr ?_))
+  simp only [hasCycleFrom_eq, Function.comp_apply, Bool.and_eq_true, bne_iff_ne,
+    List.any_eq_true, beq_iff_eq]
+  exact and_congr (by simp [e, e.symm_apply_eq]) <| exists_congr fun k =>
+    and_congr_right fun _ => by
+      rw [← Function.Semiconj.iterate_right hf (k + 1) x, e.symm.injective.eq_iff]
 
 private theorem cycleMask_spec {V : Type*} [FinEnum V] (f : ParentTable (FinEnum.card V))
     (fV : V → V)
@@ -567,10 +456,9 @@ private theorem cycleMask_spec {V : Type*} [FinEnum V] (f : ParentTable (FinEnum
     (x0 y : Fin (FinEnum.card V)) :
     (cycleMask f x0)[y.val] = true ↔
       (@FinEnum.equiv V _).symm y ∈ cycleOf fV ((@FinEnum.equiv V _).symm x0) := by
-  have hsem : Function.Semiconj (@FinEnum.equiv V _).symm (fun i => f[i.val]) fV := hf
   rw [getElem_cycleMask, mem_cycleOf]
-  exact ⟨fun ⟨k, hk, h⟩ => ⟨k, hk, by rw [← hsem.iterate_right k x0, h]⟩,
-    fun ⟨k, hk, h⟩ => ⟨k, hk, (@FinEnum.equiv V _).symm.injective (by rw [hsem.iterate_right, h])⟩⟩
+  exact exists_congr fun k => and_congr_right fun _ => by
+    rw [← Function.Semiconj.iterate_right hf k x0, (@FinEnum.equiv V _).symm.injective.eq_iff]
 
 omit [LinearOrder β] in
 private theorem otherCycleCost_spec {V : Type*} [FinEnum V]
@@ -585,19 +473,14 @@ private theorem otherCycleCost_spec {V : Type*} [FinEnum V]
     (otherCycleCost c f inCycle)[x.val] =
       ∑ y ∈ C.erase ((@FinEnum.equiv V _).symm x), cV y (fV y) := by
   let e : V ≃ Fin (FinEnum.card V) := @FinEnum.equiv V _
-  let CFin : Finset (Fin (FinEnum.card V)) := Finset.univ.filter fun y => inCycle[y.val] = true
-  have hCFin y : inCycle[y.val] = true ↔ y ∈ CFin := by simp [CFin]
-  rw [getElem_otherCycleCost c f inCycle CFin hCFin ((hCFin x).mp hx)]
-  refine Finset.sum_bij (fun y _ => e.symm y)
-    (fun y hy => by
-      rw [Finset.mem_erase] at hy ⊢
-      exact ⟨e.symm.injective.ne hy.1, (hmask y).mp ((hCFin y).mpr hy.2)⟩)
-    (fun _ _ _ _ h => e.symm.injective h)
-    (fun y hy => by
-      rw [Finset.mem_erase] at hy
-      exact ⟨e y, Finset.mem_erase.mpr ⟨fun h => hy.1 (by simpa [e] using congrArg e.symm h),
-        (hCFin (e y)).mp ((hmask (e y)).mpr (by simpa [e] using hy.2))⟩, by simp [e]⟩)
-    (fun y _ => by rw [hc y f[y.val], hf y])
+  rw [show (otherCycleCost c f inCycle)[x.val] =
+      ((((List.finRange _).filter fun y => inCycle[y.val] && y != x).map e.symm).map
+        fun y => cV y (fV y)).sum by
+    simp only [otherCycleCost, Vector.getElem_ofFn, hx, ↓reduceIte, foldl_add_filter, zero_add,
+      List.map_map, Function.comp_def]
+    exact congrArg List.sum (List.map_congr_left fun y _ => by rw [hc, hf])]
+  exact (((List.nodup_finRange _).filter _).map e.symm.injective).sum_map_eq_sum_of_mem_iff
+    fun y => by simp [e, hmask, Finset.mem_erase, e.symm_apply_eq, e.eq_symm_apply, and_comm]
 
 omit [AddCommMonoid β] in
 private theorem bestEntryTable_spec {V : Type*} [FinEnum V]
@@ -612,15 +495,8 @@ private theorem bestEntryTable_spec {V : Type*} [FinEnum V]
     (u : Fin (FinEnum.card V)) :
     (bestEntryTable a c inCycle)[u.val].map (@FinEnum.equiv V _).symm =
       bestEntry aV cV C ((@FinEnum.equiv V _).symm u) := by
-  let e : V ≃ Fin (FinEnum.card V) := @FinEnum.equiv V _
-  rw [getElem_bestEntryTable]
-  unfold bestEntry FinEnum.toList
-  rw [show (fun y => c[u.val][y.val]) = cV (e.symm u) ∘ e.symm from funext (hc u),
-    List.argmin_map_equiv e.symm, List.filter_map]
-  refine congrArg (List.argmin _) (congrArg (List.map e.symm) (List.filter_congr fun y _ => ?_))
-  have hy : inCycle[y.val] = decide (e.symm y ∈ C) := Bool.eq_iff_iff.mpr (by simpa using hmask y)
-  rw [hy, ha u y]
-  rfl
+  rw [bestEntryTable, Vector.getElem_ofFn, bestEntry]
+  exact argMinFin_map_equiv (fun y => Bool.eq_iff_iff.mpr (by simp [hmask, ha])) (fun y _ => hc u y)
 
 private theorem bestExitTable_spec {V : Type*} [FinEnum V]
     (a : AdjTable (FinEnum.card V)) (c : CostTable β (FinEnum.card V))
@@ -636,66 +512,40 @@ private theorem bestExitTable_spec {V : Type*} [FinEnum V]
     (w : Fin (FinEnum.card V)) :
     (bestExitTable a c inCycle other)[w.val].map (@FinEnum.equiv V _).symm =
       bestExit aV cV fV C ((@FinEnum.equiv V _).symm w) := by
-  let e : V ≃ Fin (FinEnum.card V) := @FinEnum.equiv V _
-  set l := (List.finRange (FinEnum.card V)).filter fun x => inCycle[x.val] && a[x.val][w.val]
-  rw [getElem_bestExitTable]
-  unfold bestExit FinEnum.toList
-  have hcomp : l.argmin (fun x => c[x.val][w.val] + other[x.val]) =
-      l.argmin ((fun x => exitCost cV fV C x (e.symm w)) ∘ e.symm) :=
-    List.argmin_congr_mem l l (fun _ h => h) fun x hx => by
-      have hxin : inCycle[x.val] = true := (Bool.and_eq_true _ _ |>.mp (List.mem_filter.mp hx).2).1
-      dsimp only [Function.comp_def, exitCost]
-      rw [hc x w, hother hxin]
-  rw [hcomp, List.argmin_map_equiv e.symm, List.filter_map]
-  refine congrArg (List.argmin _) (congrArg (List.map e.symm) (List.filter_congr fun x _ => ?_))
-  have hx : inCycle[x.val] = decide (e.symm x ∈ C) := Bool.eq_iff_iff.mpr (by simpa using hmask x)
-  rw [hx, ha x w]
-  rfl
+  rw [bestExitTable, Vector.getElem_ofFn, bestExit]
+  exact argMinFin_map_equiv (fun x => Bool.eq_iff_iff.mpr (by simp [hmask, ha]))
+    fun x hx => by rw [hc x w, hother (Bool.and_eq_true _ _ |>.mp hx).1]; rfl
 
-omit [LinearOrder β] [AddCommMonoid β] in
-private theorem contractAdjTable_eq {V : Type*} [FinEnum V] {n : ℕ} (e : V ≃ Fin n)
-    (a : AdjTable n) (inCycle : Vector Bool n)
-    (bEntry bExit : Vector (Option (Fin n)) n)
-    (x0 : Fin n) (aV : V → V → Bool) (C : Finset V) (rV : V)
-    (ha : ∀ u w, a[u.val][w.val] = aV (e.symm u) (e.symm w))
-    (hmask : ∀ y, inCycle[y.val] = true ↔ e.symm y ∈ C)
-    (hbEntry_isSome : ∀ u : Fin n, bEntry[u.val].isSome =
-      ((List.finRange n).any fun y => inCycle[y.val] && a[u.val][y.val]))
-    (hbExit_isSome : ∀ w : Fin n, bExit[w.val].isSome =
-      ((List.finRange n).any fun x => inCycle[x.val] && a[x.val][w.val]))
-    (u w : Fin n) :
-    (contractAdjTable a inCycle bEntry bExit x0 (e rV))[u.val][w.val] =
-      contractAdj aV C (e.symm x0) rV (e.symm u) (e.symm w) := by
-  have hany : ∀ (p : Fin n → Bool) (q : V → Bool),
-      (∀ x, p x = q (e.symm x)) → (List.finRange n).any p = (FinEnum.toList V).any q :=
-    fun p q hpq => Bool.eq_iff_iff.mpr (by
-      simp only [List.any_eq_true, FinEnum.mem_toList, List.mem_finRange, true_and]
-      exact ⟨fun ⟨x, hx⟩ => ⟨e.symm x, hpq x ▸ hx⟩,
-        fun ⟨y, hy⟩ => ⟨e y, by rw [hpq, e.symm_apply_apply]; exact hy⟩⟩)
-  have hdec y : inCycle[y.val] = decide (e.symm y ∈ C) :=
-    Bool.eq_iff_iff.mpr (by simpa using hmask y)
-  have hex : bExit[w.val].isSome =
-      (FinEnum.toList V).any (fun x => decide (x ∈ C) && aV x (e.symm w)) :=
-    (hbExit_isSome w).trans (hany _ _ fun x => by rw [hdec, ha x w])
-  have hen : bEntry[u.val].isSome =
-      (FinEnum.toList V).any (fun y => decide (y ∈ C) && aV (e.symm u) y) :=
-    (hbEntry_isSome u).trans (hany _ _ fun y => by rw [hdec, ha u y])
-  have hwr : (w == e rV) = decide (e.symm w = rV) :=
-    Bool.eq_iff_iff.mpr (by simp [beq_iff_eq, e.symm_apply_eq])
-  have hwx : (w == x0) = decide (e.symm w = e.symm x0) :=
-    Bool.eq_iff_iff.mpr (by simp [beq_iff_eq, e.symm.injective.eq_iff])
-  rw [getElem_contractAdjTable]
-  unfold contractAdj
+private theorem contractAdjTable_spec {V : Type*} [FinEnum V]
+    (a : AdjTable (FinEnum.card V)) (inCycle : Vector Bool (FinEnum.card V))
+    (bEntry bExit : Vector (Option (Fin (FinEnum.card V))) (FinEnum.card V))
+    (x0 : Fin (FinEnum.card V)) (aV : V → V → Bool) (cV : V → V → β) (fV : V → V)
+    (C : Finset V) (rV : V)
+    (ha : ∀ u w, a[u.val][w.val] =
+      aV ((@FinEnum.equiv V _).symm u) ((@FinEnum.equiv V _).symm w))
+    (hmask : ∀ y, inCycle[y.val] = true ↔ (@FinEnum.equiv V _).symm y ∈ C)
+    (hbEntry : ∀ u, bEntry[u.val].map (@FinEnum.equiv V _).symm =
+      bestEntry aV cV C ((@FinEnum.equiv V _).symm u))
+    (hbExit : ∀ w, bExit[w.val].map (@FinEnum.equiv V _).symm =
+      bestExit aV cV fV C ((@FinEnum.equiv V _).symm w))
+    (u w : Fin (FinEnum.card V)) :
+    (contractAdjTable a inCycle bEntry bExit x0 (@FinEnum.equiv V _ rV))[u.val][w.val] =
+      contractAdj aV C ((@FinEnum.equiv V _).symm x0) rV
+        ((@FinEnum.equiv V _).symm u) ((@FinEnum.equiv V _).symm w) := by
+  let e := @FinEnum.equiv V _
+  rw [getElem_contractAdjTable, contractAdj]
+  refine Bool.eq_iff_iff.mpr ?_
   by_cases hu : inCycle[u.val] = true
-  · simp only [hu, ↓reduceIte, (hmask u).mp hu]
+  · simp only [hu, (hmask u).mp hu, ↓reduceIte]
     by_cases hux : u = x0
-    · subst hux
-      simp [hex, hdec w]
-    · simp [hux, e.symm.injective.eq_iff, hwr]
-  · simp only [hu, Bool.false_eq_true, ↓reduceIte, (hmask u).not.mp hu]
+    · rw [← Option.isSome_map (f := e.symm), hbExit w, bestExit, List.isSome_argmin_filter]
+      simp [hux, ← hmask]
+    · simp [e, hux, e.symm.injective.eq_iff, e.symm_apply_eq]
+  · simp only [hu, (hmask u).not.mp hu, Bool.false_eq_true, ↓reduceIte]
     by_cases hw : inCycle[w.val] = true
-    · simp [hw, (hmask w).mp hw, hen, hwx]
-    · simp [hw, (hmask w).not.mp hw, ha u w]
+    · rw [← Option.isSome_map (f := e.symm), hbEntry u, bestEntry, List.isSome_argmin_filter]
+      simp [e, hw, ← hmask, e.symm.injective.eq_iff]
+    · simp [hw, ← hmask, ha]
 
 private theorem contractCostTable_spec {V : Type*} [FinEnum V]
     (c : CostTable β (FinEnum.card V)) (inCycle : Vector Bool (FinEnum.card V))
@@ -712,32 +562,27 @@ private theorem contractCostTable_spec {V : Type*} [FinEnum V]
       bestEntry aV cV C ((@FinEnum.equiv V _).symm u))
     (hbExit : ∀ w : Fin (FinEnum.card V), bExit[w.val].map (@FinEnum.equiv V _).symm =
       bestExit aV cV fV C ((@FinEnum.equiv V _).symm w))
-    (hbExit_mem : ∀ (w xs : Fin (FinEnum.card V)), bExit[w.val] = some xs → inCycle[xs.val] = true)
     (u w : Fin (FinEnum.card V)) :
     (contractCostTable c inCycle other bEntry bExit x0)[u.val][w.val] =
       contractCost aV cV fV C ((@FinEnum.equiv V _).symm x0)
         ((@FinEnum.equiv V _).symm u) ((@FinEnum.equiv V _).symm w) := by
-  rw [getElem_contractCostTable]
-  unfold contractCost
+  rw [getElem_contractCostTable, contractCost]
   by_cases hu : inCycle[u.val] = true
-  · simp only [hu, ↓reduceIte, (hmask u).mp hu]
-    by_cases hux' : u = x0
-    · subst hux'
+  · by_cases hux : u = x0
+    · subst hux
       rw [← hbExit w]
-      simp only [beq_self_eq_true, ↓reduceIte]
       cases hbx : bExit[w.val] with
-      | none => exact hc u w
+      | none => simp [hu, ← hmask, hc]
       | some xs =>
-        simp only [Option.map_some]
-        rw [hc xs w, hother (hbExit_mem w xs hbx), exitCost]
-    · simp [beq_iff_eq, hux', (@FinEnum.equiv V _).symm.injective.eq_iff]
-  · simp only [hu, Bool.false_eq_true, ↓reduceIte, (hmask u).not.mp hu]
-    by_cases hwx' : w = x0
-    · subst hwx'
+        have hmem := List.argmin_mem (by simpa [hbx, bestExit] using (hbExit w).symm)
+        simp [hu, ← hmask, hc, exitCost, hother <| (hmask xs).mpr
+          (of_decide_eq_true (Bool.and_eq_true _ _ |>.mp (List.mem_filter.mp hmem).2).1)]
+    · simp [hu, hux, ← hmask, (@FinEnum.equiv V _).symm.injective.eq_iff]
+  · by_cases hwx : w = x0
+    · subst hwx
       rw [← hbEntry u]
-      simp only [beq_self_eq_true, ↓reduceIte]
-      cases bEntry[u.val] <;> simp [hc]
-    · simp [beq_iff_eq, hwx', (@FinEnum.equiv V _).symm.injective.eq_iff, hc u w]
+      cases bEntry[u.val] <;> simp [hu, ← hmask, hc]
+    · simp [hu, hwx, ← hmask, (@FinEnum.equiv V _).symm.injective.eq_iff, hc]
 
 private theorem expandParentTable_spec {V : Type*} [FinEnum V]
     (f : ParentTable (FinEnum.card V)) (inCycle : Vector Bool (FinEnum.card V))
@@ -745,7 +590,7 @@ private theorem expandParentTable_spec {V : Type*} [FinEnum V]
     (x0 : Fin (FinEnum.card V)) (q : ParentTable (FinEnum.card V))
     (aV : V → V → Bool) (cV : V → V → β) (fV : V → V) (C : Finset V) (qV : V → V)
     (hf : ∀ i, (@FinEnum.equiv V _).symm f[i.val] = fV ((@FinEnum.equiv V _).symm i))
-    (hq : ∀ v, (@FinEnum.equiv V _).symm q[(@FinEnum.equiv V _ v).val] = qV v)
+    (hq : ∀ i, (@FinEnum.equiv V _).symm q[i.val] = qV ((@FinEnum.equiv V _).symm i))
     (hmask : ∀ y, inCycle[y.val] = true ↔ (@FinEnum.equiv V _).symm y ∈ C)
     (hbEntry : ∀ u : Fin (FinEnum.card V), bEntry[u.val].map (@FinEnum.equiv V _).symm =
       bestEntry aV cV C ((@FinEnum.equiv V _).symm u))
@@ -755,44 +600,20 @@ private theorem expandParentTable_spec {V : Type*} [FinEnum V]
     (@FinEnum.equiv V _).symm
         ((expandParentTable f inCycle bEntry bExit x0 q)[(@FinEnum.equiv V _ v).val]) =
       expandParent aV cV fV C ((@FinEnum.equiv V _).symm x0) qV v := by
-  let e : V ≃ Fin (FinEnum.card V) := @FinEnum.equiv V _
-  have hv : inCycle[(@FinEnum.equiv V _ v).val] = true ↔ v ∈ C := by
-    simpa [e] using hmask (e v)
-  rw [getElem_expandParentTable]
-  unfold expandParent
-  by_cases hvC : inCycle[(@FinEnum.equiv V _ v).val] = true
-  · rw [ite_eq_left_of_eq_true _ _ (eq_true hvC), ite_eq_left_of_eq_true _ _ (eq_true (hv.mp hvC))]
-    have hqx0 : e.symm q[x0.val] = qV (e.symm x0) := by simpa [e] using hq (e.symm x0)
-    have hbo := hbExit q[x0.val]
-    rw [hqx0] at hbo
-    cases hbx : bExit[q[x0.val].val] with
-    | none => rw [← hbo, hbx]; simpa [e] using hf (e v)
-    | some xs =>
-      rw [← hbo, hbx, Option.map_some]
-      dsimp only
-      by_cases hvxs : @FinEnum.equiv V _ v = xs
-      · subst hvxs
-        simpa [e] using hqx0
-      · have hvxs' : v ≠ (@FinEnum.equiv V _).symm xs := fun h => hvxs (by rw [h]; simp)
-        rw [ite_eq_right_of_eq_false _ _ (eq_false (by simp [beq_iff_eq, hvxs])),
-          ite_eq_right_of_eq_false _ _ (eq_false hvxs')]
-        simpa [e] using hf (e v)
-  · have hvV : v ∉ C := fun h => hvC (hv.mpr h)
-    rw [ite_eq_right_of_eq_false _ _ (eq_false hvC), ite_eq_right_of_eq_false _ _ (eq_false hvV)]
-    by_cases hqeq : q[(@FinEnum.equiv V _ v).val] = x0
-    · have hqV : qV v = (@FinEnum.equiv V _).symm x0 :=
-        (hq v).symm.trans (congrArg (@FinEnum.equiv V _).symm hqeq)
-      rw [ite_eq_left_of_eq_true _ _ (eq_true (beq_iff_eq.mpr hqeq)),
-        ite_eq_left_of_eq_true _ _ (eq_true hqV)]
-      have hbi := hbEntry (@FinEnum.equiv V _ v)
-      rw [show (@FinEnum.equiv V _).symm (@FinEnum.equiv V _ v) = v by simp] at hbi
-      rw [← hbi]
-      cases bEntry[(@FinEnum.equiv V _ v).val] <;> simp
-    · have hqV : qV v ≠ (@FinEnum.equiv V _).symm x0 :=
-        fun h => hqeq ((@FinEnum.equiv V _).symm.injective ((hq v).trans h))
-      rw [ite_eq_right_of_eq_false _ _ (eq_false (by simp [beq_iff_eq, hqeq])),
-        ite_eq_right_of_eq_false _ _ (eq_false hqV)]
-      exact hq v
+  obtain ⟨v, rfl⟩ := (@FinEnum.equiv V _).symm.surjective v
+  simp only [Equiv.apply_symm_apply]
+  rw [getElem_expandParentTable, expandParent]
+  by_cases hvC : inCycle[v.val] = true
+  · simp only [hvC, (hmask v).mp hvC, ↓reduceIte]
+    rw [← hq x0, ← hbExit q[x0.val]]
+    cases bExit[q[x0.val].val] with
+    | none => exact hf v
+    | some xs => by_cases hvxs : v = xs <;>
+        simp [hvxs, (@FinEnum.equiv V _).symm.injective.eq_iff, hq x0, hf v]
+  · by_cases hqeq : q[v.val] = x0
+    · rw [← hbEntry v]
+      cases bEntry[v.val] <;> simp [hvC, ← hmask, hqeq, ← hq v]
+    · simp [hvC, ← hmask, hqeq, ← hq v, (@FinEnum.equiv V _).symm.injective.eq_iff]
 
 /-- **Exact equivalence with `ChuLiuEdmonds.edmondsAux`**: at every recursion depth `fuel`, the
 materialized table solver `edmondsTableAux` computes the exact same parent map (up to
@@ -809,65 +630,33 @@ theorem edmondsTableAux_eq_edmondsAux {V : Type*} [FinEnum V] :
         edmondsAux rV fuel aV cV
   | 0, _, _, _, _, _, _, _ => rfl
   | fuel + 1, a, c, aV, cV, rV, ha, hc => by
-    let e : V ≃ Fin (FinEnum.card V) := @FinEnum.equiv V _
     obtain ⟨hfeas, hf⟩ := selectParents_spec a c aV cV rV ha hc
-    set sel := selectParents a c (e rV)
+    set sel := selectParents a c (@FinEnum.equiv V _ rV) with hsel
     set fV := cheapestParent aV cV rV
+    dsimp only [edmondsTableAux]
+    rw [edmondsAux]
     by_cases hcond : sel.feasible = true
-    · have hcondV : ∀ v, v ≠ rV → candidates aV v ≠ [] := hfeas.mp hcond
-      have hcyc := findCycleTable_spec sel.parents fV hf rV
-      cases hcycm : findCycleTable (e rV) sel.parents with
-      | none =>
-        have hcycV : findCycle rV fV = none := by rw [← hcyc, hcycm]; rfl
-        have hret : edmondsTableAux (e rV) (fuel + 1) a c = some sel.parents := by
-          dsimp only [edmondsTableAux, sel]
-          rw [ite_eq_left_of_eq_true _ _ (eq_true hcond), hcycm]
-        rw [hret, Option.map_some, edmondsAux, ite_eq_left_iff.mpr fun h => absurd hcondV h, hcycV]
-        exact congrArg some (funext fun v => by simpa [e] using hf (e v))
-      | some x0 =>
-        have hcycV : findCycle rV fV = some (e.symm x0) := by rw [← hcyc, hcycm]; rfl
-        set C := cycleOf fV (e.symm x0)
-        set inCycle := cycleMask sel.parents x0
-        set other := otherCycleCost c sel.parents inCycle
-        set bEntry := bestEntryTable a c inCycle
-        set bExit := bestExitTable a c inCycle other
-        set a' := contractAdjTable a inCycle bEntry bExit x0 (e rV)
-        set c' := contractCostTable c inCycle other bEntry bExit x0
-        have hmask y : inCycle[y.val] = true ↔ e.symm y ∈ C := cycleMask_spec sel.parents fV hf x0 y
-        have hother {x} (hx : inCycle[x.val] = true) :
-            other[x.val] = ∑ y ∈ C.erase (e.symm x), cV y (fV y) :=
-          otherCycleCost_spec c sel.parents inCycle cV fV C hc hf hmask hx
-        have hbEntry u : bEntry[u.val].map e.symm = bestEntry aV cV C (e.symm u) :=
-          bestEntryTable_spec a c inCycle aV cV C ha hc hmask u
-        have hbExit w : bExit[w.val].map e.symm = bestExit aV cV fV C (e.symm w) :=
-          bestExitTable_spec a c inCycle other aV cV fV C ha hc hmask hother w
-        have hih := edmondsTableAux_eq_edmondsAux fuel a' c'
-          (contractAdj aV C (e.symm x0) rV) (contractCost aV cV fV C (e.symm x0)) rV
-          (contractAdjTable_eq e a inCycle bEntry bExit x0 aV C rV ha hmask
-            (fun _ => by simp [bEntry, getElem_bestEntryTable, List.isSome_argmin_filter])
-            (fun _ => by simp [bExit, getElem_bestExitTable, List.isSome_argmin_filter]))
-          (contractCostTable_spec c inCycle other bEntry bExit x0 aV cV fV C hc hmask hother
-            hbEntry hbExit fun w xs hbx => by
-              simp only [bExit, getElem_bestExitTable] at hbx
-              exact (Bool.and_eq_true _ _ |>.mp (List.mem_filter.mp (List.argmin_mem hbx)).2).1)
-        dsimp only [edmondsTableAux, sel]
-        rw [ite_eq_left_of_eq_true _ _ (eq_true hcond), hcycm]
-        dsimp only
-        rw [edmondsAux, ite_eq_left_iff.mpr fun h => absurd hcondV h, hcycV]
-        dsimp only
-        rw [← hih]
-        cases edmondsTableAux (e rV) fuel a' c' with
-        | none => rfl
-        | some q =>
-          simp only [Option.map_some]
-          exact congrArg some (funext fun v =>
-            expandParentTable_spec sel.parents inCycle bEntry bExit x0 q aV cV fV C
-              (fun w => e.symm q[(e w).val]) hf (fun _ => rfl) hmask hbEntry hbExit v)
-    · have hncondV : ¬ ∀ v, v ≠ rV → candidates aV v ≠ [] := fun h => hcond (hfeas.mpr h)
-      have hret : edmondsTableAux (e rV) (fuel + 1) a c = none := by
-        dsimp only [edmondsTableAux, sel]
-        rw [ite_eq_right_of_eq_false _ _ (eq_false hcond)]
-      rw [hret, Option.map_none, edmondsAux, ite_eq_right_iff.mpr fun h => absurd h hncondV]
+    swap
+    · simp [← hsel, hcond, mt hfeas.mpr hcond]
+    simp only [← hsel, hcond, ↓reduceIte]
+    rw [ite_eq_left_iff.mpr fun h => absurd (hfeas.mp hcond) h,
+      ← findCycleTable_spec sel.parents fV hf rV]
+    cases findCycleTable (@FinEnum.equiv V _ rV) sel.parents with
+    | none => exact congrArg some (funext fun v => by simpa using hf (@FinEnum.equiv V _ v))
+    | some x0 =>
+      simp only [Option.map_some]
+      have hmask := cycleMask_spec sel.parents fV hf x0
+      have hother {x : Fin (FinEnum.card V)} (hx : (cycleMask sel.parents x0)[x.val] = true) :=
+        otherCycleCost_spec c sel.parents _ cV fV _ hc hf hmask hx
+      have hbEntry := bestEntryTable_spec a c _ aV cV _ ha hc hmask
+      have hbExit := bestExitTable_spec a c _ _ aV cV fV _ ha hc hmask hother
+      rw [← edmondsTableAux_eq_edmondsAux fuel _ _ _ _ rV
+        (contractAdjTable_spec a _ _ _ x0 aV cV fV _ rV ha hmask hbEntry hbExit)
+        (contractCostTable_spec c _ _ _ _ x0 aV cV fV _ hc hmask hother hbEntry hbExit),
+        Option.map_map, Option.map_map]
+      exact congrArg (Option.map · _) (funext fun q => funext fun v =>
+        expandParentTable_spec sel.parents _ _ _ x0 q aV cV fV _ _ hf
+          (fun _ => by simp) hmask hbEntry hbExit v)
 
 end Transfer
 
@@ -897,9 +686,8 @@ theorem edmondsTable_spec [IsOrderedAddMonoid β] {V : Type*} [FinEnum V]
     (∀ p, edmondsTable G c r = some p →
       IsInArborescenceParent G.Adj r p ∧
         ∀ t, IsInArborescenceParent G.Adj r t → parentCost c r p ≤ parentCost c r t) ∧
-    (edmondsTable G c r = none → ∀ t, ¬ IsInArborescenceParent G.Adj r t) := by
-  rw [edmondsTable_eq_edmonds]
-  exact edmonds_spec
+    (edmondsTable G c r = none → ∀ t, ¬ IsInArborescenceParent G.Adj r t) :=
+  edmondsTable_eq_edmonds G c r ▸ edmonds_spec
 
 /-- Materialized-table optimality over `Digraph.IsInArborescence`, transferred from
 `edmonds_optimal`. -/
@@ -908,9 +696,8 @@ theorem edmondsTable_optimal [IsOrderedAddMonoid β] {V : Type*} [FinEnum V]
     {p : V → V} (hp : edmondsTable G c r = some p) :
     (Digraph.parentDigraph r p).IsInArborescence r ∧ Digraph.parentDigraph r p ≤ G ∧
       ∀ (T : Digraph V) [DecidableRel T.Adj], T.IsInArborescence r → T ≤ G →
-        arcCost (Digraph.parentDigraph r p) c ≤ arcCost T c := by
-  rw [edmondsTable_eq_edmonds] at hp
-  exact edmonds_optimal hp
+        arcCost (Digraph.parentDigraph r p) c ≤ arcCost T c :=
+  edmonds_optimal (edmondsTable_eq_edmonds G c r ▸ hp)
 
 /-- Materialized-table Chu–Liu/Edmonds algorithm for out-arborescences (arcs directed away from
 `r`). -/
@@ -937,9 +724,8 @@ theorem edmondsOutTable_spec [IsOrderedAddMonoid β] {V : Type*} [FinEnum V]
         ∀ t, IsInArborescenceParent (fun u w => G.Adj w u) r t →
           parentCost (fun u w => c w u) r p ≤ parentCost (fun u w => c w u) r t) ∧
     (edmondsOutTable G c r = none →
-      ∀ t, ¬ IsInArborescenceParent (fun u w => G.Adj w u) r t) := by
-  rw [edmondsOutTable_eq_edmondsOut]
-  exact edmondsOut_spec
+      ∀ t, ¬ IsInArborescenceParent (fun u w => G.Adj w u) r t) :=
+  edmondsOutTable_eq_edmondsOut G c r ▸ edmondsOut_spec
 
 end Main
 

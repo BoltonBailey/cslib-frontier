@@ -15,7 +15,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Li
 public import Mathlib.InformationTheory.Hamming
 
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Tactic.Linarith
 
 /-!
 # Exact Isometric Embedding of Hamming Space into Edit-Distance Space
@@ -92,30 +91,12 @@ theorem listHammingDist_cons_cons (a b : α) (xs ys : List α) :
 /-- `listHammingDist` on `List.ofFn` agrees identically with Mathlib's `hammingDist`. -/
 theorem listHammingDist_ofFn {d : ℕ} (x y : Fin d → α) :
     listHammingDist (List.ofFn x) (List.ofFn y) = hammingDist x y := by
+  simp only [hammingDist, Finset.card_filter]
   induction d with
-  | zero => simp [hammingDist]
+  | zero => simp
   | succ d ih =>
-    rw [List.ofFn_succ, List.ofFn_succ, listHammingDist_cons_cons, ih]
-    have huniv : (Finset.univ : Finset (Fin (d + 1))) =
-        insert 0 (Finset.univ.map (Fin.succEmb d)) := by
-      ext i
-      cases i using Fin.cases <;> simp
-    have hrhs : hammingDist x y =
-        ((insert (0 : Fin (d + 1)) (Finset.univ.map (Fin.succEmb d))).filter
-          fun i ↦ x i ≠ y i).card := by
-      change (Finset.univ.filter _).card = _
-      rw [huniv]
-    rw [hrhs, Finset.filter_insert]
-    have htail : ((Finset.univ.map (Fin.succEmb d)).filter fun i ↦ x i ≠ y i).card =
-        hammingDist (fun i : Fin d ↦ x i.succ) (fun i : Fin d ↦ y i.succ) := by
-      rw [Finset.filter_map, Finset.card_map]
-      rfl
-    by_cases h : x 0 = y 0
-    · simp only [h, ↓reduceIte, ne_eq, not_true_eq_false, zero_add, htail]
-    · have hnot : (0 : Fin (d + 1)) ∉ (Finset.univ.map (Fin.succEmb d)).filter
-          (fun i ↦ x i ≠ y i) := by simp
-      simp only [h, ↓reduceIte, ne_eq, not_false_eq_true]
-      rw [Finset.card_insert_of_notMem hnot, htail, Nat.add_comm]
+    rw [List.ofFn_succ, List.ofFn_succ, listHammingDist_cons_cons, ih, Fin.sum_univ_succ]
+    by_cases h : x 0 = y 0 <;> simp [h]
 
 /-- Equal-length lists have `listHammingDist` equal to the cardinality of mismatching indices. -/
 theorem listHammingDist_eq_card_filter {d : ℕ} {x y : List α}
@@ -123,62 +104,40 @@ theorem listHammingDist_eq_card_filter {d : ℕ} {x y : List α}
     listHammingDist x y =
       ((Finset.univ : Finset (Fin d)).filter fun i ↦
         x[i.val]'(hx ▸ i.isLt) ≠ y[i.val]'(hy ▸ i.isLt)).card := by
-  let fx : Fin d → α := fun i ↦ x[i.val]'(hx ▸ i.isLt)
-  let fy : Fin d → α := fun i ↦ y[i.val]'(hy ▸ i.isLt)
-  have hox : List.ofFn fx = x := List.ext_getElem (by simp [hx]) fun i _ _ ↦ by simp [fx]
-  have hoy : List.ofFn fy = y := List.ext_getElem (by simp [hy]) fun i _ _ ↦ by simp [fy]
-  calc
-    listHammingDist x y = listHammingDist (List.ofFn fx) (List.ofFn fy) := by rw [hox, hoy]
-    _ = hammingDist fx fy := listHammingDist_ofFn fx fy
-    _ = _ := rfl
+  have hof {z : List α} (hz : z.length = d) :
+      List.ofFn (fun i : Fin d ↦ z[i.val]'(hz ▸ i.isLt)) = z :=
+    List.ext_getElem (by simp [hz]) fun _ _ _ ↦ by simp
+  simpa only [hof hx, hof hy, hammingDist] using listHammingDist_ofFn
+    (fun i : Fin d ↦ x[i.val]'(hx ▸ i.isLt)) (fun i : Fin d ↦ y[i.val]'(hy ▸ i.isLt))
 
 /-- Unit-cost edit distance is always at most `listHammingDist` on equal-length lists. -/
 theorem editDist_unit_le_listHammingDist {x y : List α} (h : x.length = y.length) :
     editDist Costs.unit x y ≤ listHammingDist x y := by
-  induction x generalizing y with
-  | nil =>
-    cases y with
-    | nil => simp
-    | cons _ _ => simp at h
-  | cons a xs ih =>
-    cases y with
-    | nil => simp at h
-    | cons b ys =>
-      simp only [List.length_cons, Nat.succ.injEq] at h
-      calc
-        editDist Costs.unit (a :: xs) (b :: ys) ≤
-            (Costs.unit : Costs α).sub a b + editDist Costs.unit xs ys :=
-          editDist_cons_cons_le Costs.unit a b xs ys
-        _ ≤ (if a = b then 0 else 1) + listHammingDist xs ys :=
-          Nat.add_le_add (by simp [Costs.unit_sub]) (ih h)
+  match x, y with
+  | [], [] => simp
+  | [], _ :: _ | _ :: _, [] => simp at h
+  | a :: xs, b :: ys =>
+    have := editDist_cons_cons_le Costs.unit a b xs ys
+    have := editDist_unit_le_listHammingDist (Nat.succ.inj h)
+    simp only [listHammingDist_cons_cons, Costs.unit_sub] at *; omega
 
 /-- `listHammingDist x y` is bounded by `x.length`. -/
 theorem listHammingDist_le_length (x y : List α) : listHammingDist x y ≤ x.length := by
-  induction x generalizing y with
-  | nil => simp
-  | cons a xs ih =>
-    cases y with
-    | nil => simp
-    | cons b ys =>
-      simp only [listHammingDist_cons_cons, List.length_cons]
-      have := ih ys
-      split_ifs <;> omega
+  match x, y with
+  | [], _ | _, [] => simp
+  | _ :: xs, _ :: ys =>
+    have := listHammingDist_le_length xs ys
+    simp only [listHammingDist_cons_cons, List.length_cons]
+    split_ifs <;> omega
 
 /-- `listHammingDist` on equal-length lists vanishes iff the lists are equal. -/
 theorem listHammingDist_eq_zero_iff {x y : List α} (h : x.length = y.length) :
     listHammingDist x y = 0 ↔ x = y := by
-  induction x generalizing y with
-  | nil =>
-    cases y with
-    | nil => simp
-    | cons _ _ => simp at h
-  | cons a xs ih =>
-    cases y with
-    | nil => simp at h
-    | cons b ys =>
-      simp only [List.length_cons, Nat.succ.injEq] at h
-      simp only [listHammingDist_cons_cons, Nat.add_eq_zero_iff, ih h, List.cons.injEq]
-      split_ifs with hab <;> simp [hab]
+  match x, y with
+  | [], [] => simp
+  | [], _ :: _ | _ :: _, [] => simp at h
+  | a :: xs, b :: ys =>
+    by_cases hab : a = b <;> simp [hab, listHammingDist_eq_zero_iff (Nat.succ.inj h)]
 
 end Metric
 
@@ -201,11 +160,10 @@ private lemma length_padWithStride {α : Type*} (sep : α) (k : ℕ) (x : List �
     (padWithStride sep k x).length = x.length * (k + 1) := by
   induction x with
   | nil => simp [padWithStride]
-  | cons a xs ih =>
+  | cons _ _ ih =>
     simp only [padWithStride, List.flatMap_cons, List.length_append, List.length_cons,
-      List.length_replicate] at ih ⊢
-    rw [ih]
-    ring
+      List.length_replicate, Nat.succ_mul] at ih ⊢
+    rw [ih, Nat.add_comm]
 
 /-- The padded word `padEditEmbed sep x` has length `x.length * (x.length + 1)`. -/
 @[simp]
@@ -223,41 +181,22 @@ private lemma getElem_padWithStride {α : Type*} (sep : α) (k : ℕ) (x : List 
     {p : ℕ} (hp : p < (padWithStride sep k x).length) :
     (padWithStride sep k x)[p] =
       if p % (k + 1) = 0 then
-        x[p / (k + 1)]'(by
-          rw [length_padWithStride] at hp
-          exact Nat.div_lt_of_lt_mul (by linarith))
+        x[p / (k + 1)]'(Nat.div_lt_of_lt_mul (by
+          rw [length_padWithStride, Nat.mul_comm] at hp
+          exact hp))
       else sep := by
   induction x generalizing p with
   | nil => simp [padWithStride] at hp
   | cons a xs ih =>
     simp only [padWithStride, List.flatMap_cons] at hp ⊢
-    have hhead : (a :: List.replicate k sep).length = k + 1 := by simp
     rcases lt_or_ge p (k + 1) with hlt | hge
-    · rw [List.getElem_append_left (by omega)]
-      have hdiv : p / (k + 1) = 0 := Nat.div_eq_of_lt hlt
-      have hmod : p % (k + 1) = p := Nat.mod_eq_of_lt hlt
-      rcases p with _ | p'
-      · simp
-      · simp [hmod]
-    · rw [List.getElem_append_right (by omega)]
-      simp only [hhead]
-      have hp' : p - (k + 1) < (padWithStride sep k xs).length := by
-        rw [List.length_append, hhead] at hp
-        change p - (k + 1) < (xs.flatMap _).length
-        omega
-      have hrec := ih hp'
-      simp only [padWithStride] at hrec
-      rw [hrec]
-      have hpeq : p = (p - (k + 1)) + (k + 1) := by omega
-      have hmod : (p - (k + 1)) % (k + 1) = p % (k + 1) := by
-        conv_rhs => rw [hpeq, Nat.add_mod_right]
-      have hdiv : p / (k + 1) = (p - (k + 1)) / (k + 1) + 1 := by
-        conv_lhs => rw [hpeq]
-        exact Nat.add_div_right (p - (k + 1)) (Nat.succ_pos k)
-      simp only [hmod]
-      split_ifs with hm
-      · simp [hdiv]
-      · rfl
+    · rw [List.getElem_append_left (by simp; omega)]
+      cases p <;> simp [Nat.mod_eq_of_lt hlt]
+    · obtain ⟨q, rfl⟩ := Nat.exists_eq_add_of_le' hge
+      rw [List.getElem_append_right (by simp)]
+      simp only [List.length_cons, List.length_replicate, Nat.add_sub_cancel, Nat.add_mod_right,
+        Nat.add_div_right _ (Nat.succ_pos k), List.getElem_cons_succ]
+      exact ih (by simp [padWithStride] at hp ⊢; omega)
 
 /-- At active index `i * (x.length + 1)`, `padEditEmbed sep x` recovers `x[i]`. -/
 theorem getElem_padEditEmbed_mul {α : Type*} (sep : α) (x : List α) {i : ℕ}
@@ -265,341 +204,165 @@ theorem getElem_padEditEmbed_mul {α : Type*} (sep : α) (x : List α) {i : ℕ}
     (padEditEmbed sep x)[i * (x.length + 1)]'(by
       rw [length_padEditEmbed]
       exact Nat.mul_lt_mul_of_pos_right hi (Nat.succ_pos _)) = x[i] := by
-  have hp : i * (x.length + 1) < (padWithStride sep x.length x).length := by
-    rw [length_padWithStride]
-    exact Nat.mul_lt_mul_of_pos_right hi (Nat.succ_pos _)
-  have h := getElem_padWithStride sep x.length x hp
-  simp only [Nat.mul_mod_left, ↓reduceIte,
-    Nat.mul_div_cancel i (Nat.succ_pos x.length)] at h
-  exact h
+  simpa [padEditEmbed, Nat.mul_div_cancel i (Nat.succ_pos _)] using
+    getElem_padWithStride sep x.length x (p := i * (x.length + 1)) (by
+      rw [length_padWithStride]
+      exact Nat.mul_lt_mul_of_pos_right hi (Nat.succ_pos _))
 
 /-- Off the active multiples of `x.length + 1`, `padEditEmbed sep x` equals `sep`. -/
 theorem getElem_padEditEmbed_of_mod_ne_zero {α : Type*} (sep : α) (x : List α) {p : ℕ}
     (hp : p < x.length * (x.length + 1)) (hm : p % (x.length + 1) ≠ 0) :
     (padEditEmbed sep x)[p]'(by rwa [length_padEditEmbed]) = sep := by
-  have hp' : p < (padWithStride sep x.length x).length := by rwa [length_padWithStride]
-  have h := getElem_padWithStride sep x.length x hp'
-  simp only [hm, ↓reduceIte] at h
-  exact h
+  simpa [padEditEmbed, hm] using
+    getElem_padWithStride sep x.length x (p := p) (by rwa [length_padWithStride])
 
 /-- `padEditEmbed sep` is injective on all lists over `α`. -/
 theorem padEditEmbed_injective {α : Type*} (sep : α) :
-    Function.Injective (padEditEmbed sep : List α → List α) := by
-  intro x y hxy
-  have hlen_prod : x.length * (x.length + 1) = y.length * (y.length + 1) := by
-    simpa only [length_padEditEmbed] using congrArg List.length hxy
-  have hlen : x.length = y.length := by
-    rcases lt_trichotomy x.length y.length with hlt | heq | hgt
-    · nlinarith
-    · exact heq
-    · nlinarith
+    Function.Injective (padEditEmbed sep : List α → List α) := fun x y hxy ↦ by
+  have hlen : x.length = y.length :=
+    StrictMono.injective (f := fun n : ℕ ↦ n * (n + 1))
+      (fun _ _ h ↦ Nat.mul_lt_mul'' h (Nat.add_lt_add_right h 1))
+      (by simpa only [length_padEditEmbed] using congrArg List.length hxy)
   refine List.ext_getElem hlen fun i hix hiy ↦ ?_
-  have h1 := getElem_padEditEmbed_mul sep x hix
-  have h2 := getElem_padEditEmbed_mul sep y hiy
-  rw [← h1, ← h2]
+  rw [← getElem_padEditEmbed_mul sep x hix, ← getElem_padEditEmbed_mul sep y hiy]
   simp [hxy, hlen]
 
 /-- `padEditEmbedFin sep` is injective on `Fin d → α`. -/
 theorem padEditEmbedFin_injective {α : Type*} (sep : α) (d : ℕ) :
-    Function.Injective (padEditEmbedFin sep : (Fin d → α) → List α) := by
-  intro x y hxy
-  have hlist := padEditEmbed_injective sep hxy
-  funext i
-  have := congrArg (fun l : List α ↦ l[i.val]?) hlist
-  simpa using this
+    Function.Injective (padEditEmbedFin sep : (Fin d → α) → List α) :=
+  fun _ _ h ↦ List.ofFn_injective (padEditEmbed_injective sep h)
+
+private lemma padEditEmbedFin_eq_of_drift {α : Type*} (sep : α) {d : ℕ}
+    {u v : Fin d → α} {p q : ℕ} {i : Fin d} {a : α}
+    (hpq : p ≤ q + d ∧ q ≤ p + d)
+    (hp : (padEditEmbedFin sep u)[p]? = some a)
+    (hq : (padEditEmbedFin sep v)[q]? = some a)
+    (hpi : p = i.val * (d + 1)) (hu : u i ≠ sep) : u i = v i := by
+  have hua : u i = a := by
+    have hlt : i.val * (d + 1) < (padEditEmbedFin sep u).length := by
+      simpa only [length_padEditEmbedFin] using Nat.mul_lt_mul_of_pos_right i.isLt (by omega)
+    simpa [padEditEmbedFin, padEditEmbed, getElem_padWithStride,
+      Nat.mul_div_cancel _ (by omega : 0 < d + 1)] using
+      Option.some.inj ((List.getElem?_eq_getElem hlt).symm.trans (hpi ▸ hp))
+  obtain ⟨hlt, heq⟩ := List.getElem?_eq_some_iff.mp hq
+  simp only [padEditEmbedFin, padEditEmbed, List.length_ofFn, getElem_padWithStride] at heq
+  split_ifs at heq with hm
+  · have hmul : q / (d + 1) * (d + 1) = q := Nat.div_mul_cancel (Nat.dvd_of_mod_eq_zero hm)
+    have hle {x y : ℕ} (h : x * (d + 1) ≤ y * (d + 1) + d) : x ≤ y :=
+      Nat.lt_succ_iff.mp ((Nat.mul_lt_mul_right (by omega : 0 < d + 1)).mp
+        (by simp only [Nat.succ_mul]; omega))
+    have hi : q / (d + 1) = i.val := le_antisymm (hle (by omega)) (hle (by omega))
+    simpa [hua, hi] using heq.symm
+  · exact absurd (hua.trans heq.symm) hu
 
 section LowerBound
 
 variable {α : Type*} [DecidableEq α]
 
-omit [DecidableEq α] in
-private lemma script_projections (s : EditScript α) :
-    s.src = s.flatMap EditOp.src ∧ s.tgt = s.flatMap EditOp.tgt := by
+private lemma length_src_tgt_drift (s : EditScript α) :
+    s.src.length ≤ s.tgt.length + s.cost Costs.unit ∧
+      s.tgt.length ≤ s.src.length + s.cost Costs.unit := by
   induction s with
   | nil => simp
   | cons o s ih =>
-    simp only [EditScript.src_cons, EditScript.tgt_cons, List.flatMap_cons, ih.1, ih.2, and_self]
-
-/-- Cumulative source length consumed before step `t` of an edit script. -/
-private def srcPos (s : EditScript α) (t : ℕ) : ℕ :=
-  ((s.take t).flatMap EditOp.src).length
-
-/-- Cumulative target length produced before step `t` of an edit script. -/
-private def tgtPos (s : EditScript α) (t : ℕ) : ℕ :=
-  ((s.take t).flatMap EditOp.tgt).length
-
-private lemma op_drift_le_cost (o : EditOp α) :
-    |((o.src.length : ℤ) - (o.tgt.length : ℤ))| ≤ (o.cost Costs.unit : ℤ) := by
-  cases o with
-  | del _ => simp [EditOp.src, EditOp.tgt, EditOp.cost, Costs.unit_del]
-  | ins _ => simp [EditOp.src, EditOp.tgt, EditOp.cost, Costs.unit_ins]
-  | sub a b =>
-    simp only [EditOp.src, EditOp.tgt, List.length_singleton, sub_self, abs_zero]
-    exact Nat.cast_nonneg _
-
-/-- The source-to-target index drift before any step `t` is bounded by the total unit cost of
-the edit script. -/
-private lemma abs_srcPos_sub_tgtPos_le (s : EditScript α) (t : ℕ) :
-    |((srcPos s t : ℤ) - (tgtPos s t : ℤ))| ≤ (EditScript.cost Costs.unit s : ℤ) := by
-  have hpre : ∀ u : EditScript α,
-      |(((EditScript.src u).length : ℤ) - ((EditScript.tgt u).length : ℤ))| ≤
-        (EditScript.cost Costs.unit u : ℤ) := by
-    intro u
-    induction u with
-    | nil => simp
-    | cons o u ih =>
-      simp only [EditScript.src_cons, EditScript.tgt_cons, EditScript.cost_cons,
-        List.length_append, Nat.cast_add]
-      have ho := op_drift_le_cost o
-      have hsplit : (o.src.length : ℤ) + (EditScript.src u).length -
-          (o.tgt.length + (EditScript.tgt u).length) =
-          (o.src.length - o.tgt.length) +
-            ((EditScript.src u).length - (EditScript.tgt u).length) := by ring
-      rw [hsplit]
-      exact (abs_add_le _ _).trans (add_le_add ho ih)
-  have htake_cost : EditScript.cost Costs.unit (s.take t) ≤ EditScript.cost Costs.unit s := by
-    conv_rhs => rw [← List.take_append_drop t s, EditScript.cost_append]
-    omega
-  have hcost_le : (EditScript.cost Costs.unit (s.take t) : ℤ) ≤ EditScript.cost Costs.unit s := by
-    exact_mod_cast htake_cost
-  simpa only [srcPos, tgtPos, (script_projections (s.take t)).1,
-    (script_projections (s.take t)).2] using (hpre (s.take t)).trans hcost_le
-
-/-- Each index in the flattened word is reached at a step when each operation contributes
-at most one letter. The same argument applies to both projections of an edit script. -/
-private lemma exists_flatMap_step {σ β : Type*} (f : σ → List β)
-    (hf : ∀ a, (f a).length ≤ 1) (s : List σ) {p : ℕ} (hp : p < (s.flatMap f).length) :
-    ∃ t : Fin s.length, ((s.take t.val).flatMap f).length = p := by
-  induction s generalizing p with
-  | nil => simp at hp
-  | cons a s ih =>
-    simp only [List.flatMap_cons, List.length_append] at hp
-    by_cases h : p < (f a).length
-    · have hzero : p = 0 := by
-        have := hf a
-        omega
-      subst p
-      exact ⟨⟨0, by simp⟩, rfl⟩
-    · obtain ⟨t, ht⟩ := ih (p := p - (f a).length) (by omega)
-      refine ⟨t.succ, ?_⟩
-      change (((a :: s).take (t.val + 1)).flatMap f).length = p
-      simp only [List.take_succ_cons, List.flatMap_cons, List.length_append, ht]
-      omega
-
-/-- The one letter contributed at a step occurs immediately after the flattened prefix. -/
-private lemma getElem?_flatMap_step {σ β : Type*} (f : σ → List β) (s : List σ)
-    (t : Fin s.length) {a : β} (h : f s[t.val] = [a]) :
-    (s.flatMap f)[((s.take t.val).flatMap f).length]? = some a := by
-  have hs : s.flatMap f = (s.take t.val).flatMap f ++
-      a :: (s.drop (t.val + 1)).flatMap f := by
-    conv_lhs => rw [← List.take_append_drop t.val s]
-    simp only [List.flatMap_append, List.drop_eq_getElem_cons t.isLt, List.flatMap_cons,
-      h, List.singleton_append]
-  rw [hs, List.getElem?_append_right le_rfl, Nat.sub_self, List.getElem?_cons_zero]
-
-private lemma script_cost_eq_sum (s : EditScript α) :
-    EditScript.cost Costs.unit s = ∑ t : Fin s.length, s[t.val].cost Costs.unit := by
-  induction s with
-  | nil => simp
-  | cons o s ih =>
-    rw [EditScript.cost_cons, ih]
-    simpa using (Fin.sum_univ_succ fun t : Fin (o :: s).length ↦
-      (o :: s)[t.val].cost Costs.unit).symm
+    cases o <;> simp [EditOp.src, EditOp.tgt, EditOp.cost] <;> omega
 
 private lemma listHammingDist_append_self_left (w r₁ r₂ : List α) :
     listHammingDist (w ++ r₁) (w ++ r₂) = listHammingDist r₁ r₂ := by
   induction w with
-  | nil => simp
-  | cons a w ih => simp [ih]
+  | nil => rfl
+  | cons _ _ ih => simp [ih]
 
 private lemma listHammingDist_padWithStride (sep : α) (k : ℕ) :
     ∀ {u v : List α}, u.length = v.length →
       listHammingDist (padWithStride sep k u) (padWithStride sep k v) = listHammingDist u v
   | [], [], _ => by simp [padWithStride]
   | a :: us, b :: vs, hv => by
-    simp only [List.length_cons, Nat.succ.injEq] at hv
     simp only [padWithStride, List.flatMap_cons, List.cons_append, listHammingDist_cons_cons,
       listHammingDist_append_self_left]
-    exact congrArg _ (listHammingDist_padWithStride sep k hv)
+    exact congrArg _ (listHammingDist_padWithStride sep k (Nat.succ.inj hv))
 
-omit [DecidableEq α] in
-private lemma getElem?_padEditEmbed_mul (sep : α) {z : List α} {d : ℕ} (hz : z.length = d)
-    (i : Fin d) :
-    (padEditEmbed sep z)[i.val * (d + 1)]? = some (z[i.val]'(hz ▸ i.isLt)) := by
-  have hi : i.val < z.length := hz ▸ i.isLt
-  have hj : i.val * (z.length + 1) < (padEditEmbed sep z).length := by
-    rw [length_padEditEmbed]
-    exact Nat.mul_lt_mul_of_pos_right hi (Nat.succ_pos _)
-  have h := (List.getElem?_eq_getElem hj).trans
-    (congrArg some (getElem_padEditEmbed_mul sep z hi))
-  simpa only [hz] using h
+private lemma editDist_padEditEmbedFin_le (sep : α) {d : ℕ} (x y : Fin d → α) :
+    editDist Costs.unit (padEditEmbedFin sep x) (padEditEmbedFin sep y) ≤ hammingDist x y :=
+  (editDist_unit_le_listHammingDist (by simp)).trans_eq <| by
+    simpa only [padEditEmbedFin, padEditEmbed, List.length_ofFn, listHammingDist_ofFn] using
+      listHammingDist_padWithStride sep d (u := List.ofFn x) (v := List.ofFn y) (by simp)
 
-omit [DecidableEq α] in
-private lemma active_pos_of_getElem?_padEditEmbed_ne (sep : α) {z : List α} {d q : ℕ} {a : α}
-    (hz : z.length = d) (hq : (padEditEmbed sep z)[q]? = some a) (ha : a ≠ sep) :
-    ∃ j : Fin d, q = j.val * (d + 1) ∧ a = z[j.val]'(hz ▸ j.isLt) := by
-  obtain ⟨hqlen, hletter⟩ := List.getElem?_eq_some_iff.mp hq
-  have hbound : q < z.length * (z.length + 1) := by
-    simpa only [length_padEditEmbed] using hqlen
-  have hmod : q % (z.length + 1) = 0 := by
-    by_contra hm
-    exact ha (hletter.symm.trans (getElem_padEditEmbed_of_mod_ne_zero sep z hbound hm))
-  rw [hz] at hbound hmod
-  let j : Fin d := ⟨q / (d + 1),
-    Nat.div_lt_of_lt_mul (by simpa only [Nat.mul_comm] using hbound)⟩
-  have hqj : q = j.val * (d + 1) := by
-    have h := Nat.div_add_mod q (d + 1)
-    rw [hmod, add_zero, mul_comm] at h
-    exact h.symm
-  rw [hqj, getElem?_padEditEmbed_mul sep hz j] at hq
-  exact ⟨j, hqj, (Option.some.inj hq).symm⟩
-
-private lemma eq_of_srcPos_tgtPos_active {d : ℕ} {s : EditScript α}
-    (hcost_le_d : EditScript.cost Costs.unit s ≤ d) {i j : Fin d} {t : Fin s.length}
-    (hsp : srcPos s t.val = i.val * (d + 1)) (htp : tgtPos s t.val = j.val * (d + 1)) :
-    i = j := by
-  have hdrift := abs_srcPos_sub_tgtPos_le s t.val
-  rw [hsp, htp] at hdrift
-  simp only [Nat.cast_mul, Nat.cast_add, Nat.cast_one, ← sub_mul, abs_mul,
-    abs_of_nonneg (by positivity : (0 : ℤ) ≤ (d : ℤ) + 1)] at hdrift
-  by_contra hij
-  have hne : (i.val : ℤ) ≠ (j.val : ℤ) := fun h ↦ hij (Fin.ext (Int.ofNat.inj h))
-  have h1 := Int.one_le_abs (sub_ne_zero.mpr hne)
-  have hmul := mul_le_mul_of_nonneg_right h1 (by positivity : (0 : ℤ) ≤ (d : ℤ) + 1)
-  have hcost_int : (EditScript.cost Costs.unit s : ℤ) ≤ d := by exact_mod_cast hcost_le_d
-  omega
-
-private lemma editOp_eq_sub_self_of_cost_zero {o : EditOp α} (h : o.cost Costs.unit = 0) :
-    ∃ a, o = .sub a a := by
-  cases o with
-  | del _ => simp [EditOp.cost] at h
-  | ins _ => simp [EditOp.cost] at h
-  | sub a b =>
-    by_cases hab : a = b
-    · subst b
-      exact ⟨a, rfl⟩
-    · simp [EditOp.cost, hab] at h
-
-omit [DecidableEq α] in
-private lemma false_of_zero_cost_at_active (sep : α) {x y : List α} {d p q : ℕ} {a : α}
-    {i : Fin d} (hx : x.length = d) (hy : y.length = d)
-    (hxy_ne : x[i.val]'(hx ▸ i.isLt) ≠ y[i.val]'(hy ▸ i.isLt))
-    (hp : p = i.val * (d + 1)) (hxs : x[i.val]'(hx ▸ i.isLt) ≠ sep)
-    (hxa : (padEditEmbed sep x)[p]? = some a)
-    (hya : (padEditEmbed sep y)[q]? = some a)
-    (hsame : ∀ j : Fin d, q = j.val * (d + 1) → i = j) : False := by
-  rw [hp, getElem?_padEditEmbed_mul sep hx i] at hxa
-  have ha_eq : x[i.val]'(hx ▸ i.isLt) = a := Option.some.inj hxa
-  obtain ⟨j, hqj, hay⟩ := active_pos_of_getElem?_padEditEmbed_ne sep hy hya (ha_eq ▸ hxs)
-  have hij := hsame j hqj
-  subst hij
-  exact hxy_ne (ha_eq.trans hay)
-
-private lemma exists_pos_cost_step_of_mismatch (sep : α) {x y : List α} {d : ℕ}
-    (hx : x.length = d) (hy : y.length = d) {s : EditScript α}
-    (hsrc : s.flatMap EditOp.src = padEditEmbed sep x)
-    (htgt : s.flatMap EditOp.tgt = padEditEmbed sep y)
-    (hcost_le_d : EditScript.cost Costs.unit s ≤ d)
-    {i : Fin d} (hxy_ne : x[i.val]'(hx ▸ i.isLt) ≠ y[i.val]'(hy ▸ i.isLt)) :
-    ∃ t : Fin s.length,
-      1 ≤ s[t.val].cost Costs.unit ∧
-        (srcPos s t.val = i.val * (d + 1) ∨ tgtPos s t.val = i.val * (d + 1)) := by
-  have hs : (s.flatMap EditOp.src)[i.val * (d + 1)]? = some (x[i.val]'(hx ▸ i.isLt)) :=
-    hsrc.symm ▸ getElem?_padEditEmbed_mul sep hx i
-  have ht : (s.flatMap EditOp.tgt)[i.val * (d + 1)]? = some (y[i.val]'(hy ▸ i.isLt)) :=
-    htgt.symm ▸ getElem?_padEditEmbed_mul sep hy i
-  have hex : ∃ t : Fin s.length,
-      (srcPos s t.val = i.val * (d + 1) ∧ x[i.val]'(hx ▸ i.isLt) ≠ sep) ∨
-      (tgtPos s t.val = i.val * (d + 1) ∧ y[i.val]'(hy ▸ i.isLt) ≠ sep) := by
-    by_cases hxs : x[i.val]'(hx ▸ i.isLt) = sep
-    · have hys : y[i.val]'(hy ▸ i.isLt) ≠ sep := fun h => hxy_ne (hxs.trans h.symm)
-      obtain ⟨t, ht⟩ := exists_flatMap_step EditOp.tgt
-        (fun o => by cases o <;> simp [EditOp.tgt]) s (List.getElem?_eq_some_iff.mp ht).1
-      exact ⟨t, Or.inr ⟨ht, hys⟩⟩
-    · obtain ⟨t, hs⟩ := exists_flatMap_step EditOp.src
-        (fun o => by cases o <;> simp [EditOp.src]) s (List.getElem?_eq_some_iff.mp hs).1
-      exact ⟨t, Or.inl ⟨hs, hxs⟩⟩
-  obtain ⟨t, hpos⟩ := hex
-  refine ⟨t, ?_, hpos.imp And.left And.left⟩
-  by_contra hcost
-  obtain ⟨a, ha⟩ := editOp_eq_sub_self_of_cost_zero (by omega : s[t.val].cost Costs.unit = 0)
-  have hsa : (padEditEmbed sep x)[srcPos s t.val]? = some a :=
-    hsrc ▸ getElem?_flatMap_step EditOp.src s t (by simp only [ha, EditOp.src])
-  have hta : (padEditEmbed sep y)[tgtPos s t.val]? = some a :=
-    htgt ▸ getElem?_flatMap_step EditOp.tgt s t (by simp only [ha, EditOp.tgt])
-  rcases hpos with ⟨hsp, hxs⟩ | ⟨htp, hys⟩
-  · exact false_of_zero_cost_at_active sep hx hy hxy_ne hsp hxs hsa hta
-      fun j htj => eq_of_srcPos_tgtPos_active hcost_le_d hsp htj
-  · exact false_of_zero_cost_at_active sep hy hx hxy_ne.symm htp hys hta hsa
-      fun j hsj => (eq_of_srcPos_tgtPos_active hcost_le_d hsj htp).symm
+/-- Exact isometry theorem on `Fin d → α`: `padEditEmbedFin sep` embeds `(Fin d → α, hammingDist)`
+isometrically into `(List α, editDist Costs.unit)` with output length `d * (d + 1)`. -/
+theorem editDist_padEditEmbedFin_eq_hammingDist (sep : α) {d : ℕ} (x y : Fin d → α) :
+    editDist Costs.unit (padEditEmbedFin sep x) (padEditEmbedFin sep y) = hammingDist x y := by
+  refine le_antisymm (editDist_padEditEmbedFin_le sep x y) ?_
+  let X := padEditEmbedFin sep x
+  let Y := padEditEmbedFin sep y
+  have hle {i j : ℕ} (h : i * (d + 1) ≤ j * (d + 1) + d) : i ≤ j :=
+    Nat.lt_succ_iff.1 <| (Nat.mul_lt_mul_right (Nat.add_one_pos d)).1 <|
+      h.trans_lt (Nat.succ_mul j (d + 1) ▸ Nat.add_lt_add_left (Nat.lt_succ_self d) _)
+  let active (s : EditScript α) : Finset (Fin d) := Finset.univ.filter fun i ↦
+    x i ≠ y i ∧ if x i ≠ sep then d * (d + 1) - s.src.length ≤ i.val * (d + 1)
+      else d * (d + 1) - s.tgt.length ≤ i.val * (d + 1)
+  have hbound (s : EditScript α) (hs : s.src <:+ X) (ht : s.tgt <:+ Y)
+      (hcost : s.cost Costs.unit ≤ d) : (active s).card ≤ s.cost Costs.unit := by
+    induction s with
+    | nil =>
+      exact (Finset.card_eq_zero.mpr <| Finset.filter_eq_empty_iff.mpr fun i _ h ↦ by
+        have := Nat.mul_lt_mul_of_pos_right i.isLt (by omega : 0 < d + 1)
+        simp only [EditScript.src_nil, EditScript.tgt_nil, List.length_nil, Nat.sub_zero] at h
+        split_ifs at h <;> omega).trans_le (Nat.zero_le _)
+    | cons o s ih =>
+      have hs_le := length_padEditEmbedFin sep x ▸ hs.length_le
+      have ht_le := length_padEditEmbedFin sep y ▸ ht.length_le
+      set p := d * (d + 1) - (EditScript.src (o :: s)).length
+      set q := d * (d + 1) - (EditScript.tgt (o :: s)).length
+      have hpq : p ≤ q + d ∧ q ≤ p + d := by
+        have := length_src_tgt_drift (o :: s)
+        omega
+      have hih := ih ((List.suffix_append ..).trans (by simpa using hs))
+        ((List.suffix_append ..).trans (by simpa using ht)) (by simp at hcost; omega)
+      let D := active (o :: s) \ active s
+      have hpos {i : Fin d} (hi : i ∈ D) :
+          (p = i.val * (d + 1) ∧ x i ≠ sep) ∨ (q = i.val * (d + 1) ∧ y i ≠ sep) := by
+        have : o.src.length ≤ 1 ∧ o.tgt.length ≤ 1 := by cases o <;> simp [EditOp.src, EditOp.tgt]
+        simp only [D, Finset.mem_sdiff, active, Finset.mem_filter, Finset.mem_univ, true_and,
+          p, q, EditScript.src_cons, EditScript.tgt_cons, List.length_append] at hs_le ht_le hi ⊢
+        have ⟨h1, h2⟩ := And.intro hi.1.2 (not_and.mp hi.2 hi.1.1)
+        split_ifs at h1 h2 with hxs
+        · exact .inl ⟨by omega, hxs⟩
+        · exact .inr ⟨by omega, fun hy ↦ hi.1.1 (by simp_all)⟩
+      have hD_card : D.card ≤ o.cost Costs.unit := by
+        rcases eq_or_ne (o.cost Costs.unit) 0 with h0 | h0
+        · cases o with
+          | ins _ | del _ => simp [EditOp.cost] at h0
+          | sub a b =>
+            obtain rfl : a = b := by simpa [EditOp.cost, Costs.unit] using h0
+            have hXp : X[p]? = some a := by simpa [X, p, List.head?_drop, EditOp.src] using
+              (congrArg List.head? (List.suffix_iff_eq_drop.mp hs)).symm
+            have hYq : Y[q]? = some a := by simpa [Y, q, List.head?_drop, EditOp.tgt] using
+              (congrArg List.head? (List.suffix_iff_eq_drop.mp ht)).symm
+            have hD : D = ∅ := Finset.eq_empty_iff_forall_notMem.2 fun i hi ↦
+              (Finset.mem_filter.mp (Finset.mem_sdiff.mp hi).1).2.1 <| (hpos hi).elim
+                (fun ⟨h1, h2⟩ ↦ padEditEmbedFin_eq_of_drift sep hpq hXp hYq h1 h2)
+                (fun ⟨h1, h2⟩ ↦ (padEditEmbedFin_eq_of_drift sep hpq.symm hYq hXp h1 h2).symm)
+            simp [hD]
+        · exact (Finset.card_le_one.mpr fun i hi j hj ↦ Fin.ext <| by
+            rcases hpos hi with ⟨h1, _⟩ | ⟨h1, _⟩ <;> rcases hpos hj with ⟨h2, _⟩ | ⟨h2, _⟩ <;>
+              exact le_antisymm (hle (by omega)) (hle (by omega))).trans (Nat.pos_of_ne_zero h0)
+      exact Finset.card_le_card_sdiff_add_card.trans
+        (by simpa only [EditScript.cost_cons] using Nat.add_le_add hD_card hih)
+  simpa [active, hammingDist, X, Y, cost_optScript] using hbound (optScript Costs.unit X Y)
+    (by simp [X]) (by simp [Y]) (by simpa [X, Y, cost_optScript] using
+      (editDist_padEditEmbedFin_le sep x y).trans hammingDist_le_card_fintype)
 
 /-- Exact isometry theorem on lists: padding each character of equal-length words `x, y` with
 `x.length` copies of any separator symbol `sep` makes their unit-cost Levenshtein edit distance
 identically equal to their Hamming distance. -/
 theorem editDist_padEditEmbed_eq (sep : α) {x y : List α} (hlen : x.length = y.length) :
     editDist Costs.unit (padEditEmbed sep x) (padEditEmbed sep y) = listHammingDist x y := by
-  have hub : editDist Costs.unit (padEditEmbed sep x) (padEditEmbed sep y) ≤
-      listHammingDist x y := by
-    calc
-      editDist Costs.unit (padEditEmbed sep x) (padEditEmbed sep y) ≤
-          listHammingDist (padEditEmbed sep x) (padEditEmbed sep y) :=
-        editDist_unit_le_listHammingDist (by simp [hlen])
-      _ = listHammingDist x y := by
-        simpa only [padEditEmbed, hlen] using listHammingDist_padWithStride sep y.length hlen
-  refine le_antisymm hub ?_
-  let d := x.length
-  have hxlen : x.length = d := rfl
-  have hylen : y.length = d := hlen.symm
-  let s := optScript Costs.unit (padEditEmbed sep x) (padEditEmbed sep y)
-  have hsrc : s.flatMap EditOp.src = padEditEmbed sep x :=
-    (script_projections s).1.symm.trans (src_optScript Costs.unit _ _)
-  have htgt : s.flatMap EditOp.tgt = padEditEmbed sep y :=
-    (script_projections s).2.symm.trans (tgt_optScript Costs.unit _ _)
-  have hcost : EditScript.cost Costs.unit s =
-      editDist Costs.unit (padEditEmbed sep x) (padEditEmbed sep y) :=
-    cost_optScript Costs.unit _ _
-  have hcost_le_d : EditScript.cost Costs.unit s ≤ d :=
-    hcost ▸ hub.trans (listHammingDist_le_length x y)
-  let M : Finset (Fin d) :=
-    Finset.univ.filter fun i ↦ x[i.val]'i.isLt ≠ y[i.val]'(hylen.symm ▸ i.isLt)
-  have hex_step (i : {i // i ∈ M}) :=
-    exists_pos_cost_step_of_mismatch sep hxlen hylen hsrc htgt hcost_le_d
-      (Finset.mem_filter.mp i.property).2
-  classical
-  let pick : {i // i ∈ M} → Fin s.length := fun i ↦ (hex_step i).choose
-  have hpick_spec (i : {i // i ∈ M}) :
-      1 ≤ s[(pick i).val].cost Costs.unit ∧
-        (srcPos s (pick i).val = i.val.val * (d + 1) ∨
-          tgtPos s (pick i).val = i.val.val * (d + 1)) :=
-    (hex_step i).choose_spec
-  have hpick_inj : Function.Injective pick := by
-    intro ⟨i, hi⟩ ⟨j, hj⟩ heq
-    apply Subtype.ext
-    have hi_pos := (hpick_spec ⟨i, hi⟩).2
-    have hj_pos := (hpick_spec ⟨j, hj⟩).2
-    rw [← heq] at hj_pos
-    rcases hi_pos with hi_src | hi_tgt <;> rcases hj_pos with hj_src | hj_tgt
-    · exact Fin.ext (Nat.eq_of_mul_eq_mul_right (Nat.succ_pos d) (hi_src.symm.trans hj_src))
-    · exact eq_of_srcPos_tgtPos_active hcost_le_d hi_src hj_tgt
-    · exact (eq_of_srcPos_tgtPos_active hcost_le_d hj_src hi_tgt).symm
-    · exact Fin.ext (Nat.eq_of_mul_eq_mul_right (Nat.succ_pos d) (hi_tgt.symm.trans hj_tgt))
-  let emb : {i // i ∈ M} ↪ Fin s.length := ⟨pick, hpick_inj⟩
-  rw [← hcost, script_cost_eq_sum, listHammingDist_eq_card_filter hxlen hylen]
-  calc
-    M.card = ∑ _i : {i // i ∈ M}, 1 := by simp
-    _ ≤ ∑ i : {i // i ∈ M}, s[(emb i).val].cost Costs.unit :=
-      Finset.sum_le_sum fun i _ ↦ (hpick_spec i).1
-    _ = ∑ t ∈ Finset.univ.map emb, s[t.val].cost Costs.unit :=
-      (Finset.sum_map Finset.univ emb fun t : Fin s.length ↦ s[t.val].cost Costs.unit).symm
-    _ ≤ ∑ t : Fin s.length, s[t.val].cost Costs.unit :=
-      Finset.sum_le_univ_sum_of_nonneg fun _ ↦ Nat.zero_le _
-
-/-- Exact isometry theorem on `Fin d → α`: `padEditEmbedFin sep` embeds `(Fin d → α, hammingDist)`
-isometrically into `(List α, editDist Costs.unit)` with output length `d * (d + 1)`. -/
-theorem editDist_padEditEmbedFin_eq_hammingDist (sep : α) {d : ℕ} (x y : Fin d → α) :
-    editDist Costs.unit (padEditEmbedFin sep x) (padEditEmbedFin sep y) = hammingDist x y := by
-  rw [padEditEmbedFin, padEditEmbedFin, editDist_padEditEmbed_eq sep (by simp),
-    listHammingDist_ofFn]
+  have hy : List.ofFn (fun i : Fin x.length ↦ y[i.val]'(hlen ▸ i.isLt)) = y :=
+    List.ext_getElem (by simp [hlen]) fun _ _ _ ↦ by simp
+  simpa only [padEditEmbedFin, List.ofFn_getElem, hy, ← listHammingDist_ofFn] using
+    editDist_padEditEmbedFin_eq_hammingDist sep
+      (fun i : Fin x.length ↦ x[i.val]) (fun i : Fin x.length ↦ y[i.val]'(hlen ▸ i.isLt))
 
 end LowerBound
 

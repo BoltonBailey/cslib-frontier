@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.KMP.Search
 import Mathlib.Algebra.Order.BigOperators.Group.List
 import Mathlib.Algebra.Order.Group.Nat
-import Mathlib.Data.List.Sort
 
 /-!
 # Simon's Sparse String-Matching Automaton
@@ -237,44 +236,33 @@ private theorem edgeListSpec_step {p : List α} {q : ℕ} (hq1 : 1 ≤ q) (hqp :
       | some cq => base.filter fun e => decide (e.char ≠ cq)
       | none => base
     EdgeListSpec p q qEdges := by
-  have hblt_p : borderLen p q < p.length :=
+  have hblt : borderLen p q < p.length :=
     (borderLen_lt hq1 (List.ne_nil_of_length_pos (by omega))).trans_le hqp
-  set ell := borderLen p q
-  have hget_ell : p[ell]? = some (p[ell]'hblt_p) := List.getElem?_eq_getElem hblt_p
-  set base : List (Edge α) := ⟨p[ell]'hblt_p, ell + 1⟩ :: ellEdges
-  have hbase_nd : (base.map Edge.char).Nodup := by
-    rw [List.map_cons, List.nodup_cons]
-    refine ⟨fun hmem => ?_, hell.1⟩
-    obtain ⟨e, he, hchar⟩ := List.mem_map.mp hmem
-    exact ((hell.2 e).mp he).1 (hget_ell.trans (congrArg some hchar.symm))
-  have hbase_mem : ∀ e : Edge α, e ∈ base ↔ 0 < e.target ∧ dfaStep p ell e.char = e.target := by
-    intro e
-    simp only [base, List.mem_cons, hell.2]
-    refine ⟨?_, fun ⟨hpos, hstep⟩ => ?_⟩
-    · rintro (rfl | ⟨_, hpos, hstep⟩)
-      · exact ⟨Nat.succ_pos _, dfaStep_spine hblt_p⟩
-      · exact ⟨hpos, hstep⟩
-    · by_cases hc : p[ell]'hblt_p = e.char
-      · exact Or.inl (by cases e; have := hstep.symm.trans (hc ▸ dfaStep_spine hblt_p); simp_all)
-      · exact Or.inr ⟨by rw [hget_ell]; exact fun h => hc (Option.some.inj h), hpos, hstep⟩
+  set base : List (Edge α) := ⟨p[borderLen p q], borderLen p q + 1⟩ :: ellEdges
+  have hbase_nd : (base.map Edge.char).Nodup := List.nodup_cons.mpr ⟨fun h => by
+    obtain ⟨e, he, hc⟩ := List.mem_map.mp h
+    exact ((hell.2 e).mp he).1 (by rw [List.getElem?_eq_getElem hblt, hc]), hell.1⟩
+  have hbase_mem (e : Edge α) :
+      e ∈ base ↔ 0 < e.target ∧ dfaStep p (borderLen p q) e.char = e.target := by
+    cases e with | mk c t =>
+    rcases eq_or_ne c p[borderLen p q] with rfl | hc
+    · simp only [base, List.mem_cons, Edge.mk.injEq, hell.2, List.getElem?_eq_getElem hblt,
+        dfaStep_spine hblt, ne_eq, not_true_eq_false, false_and, or_false, true_and]; omega
+    · simp [base, hell.2, List.getElem?_eq_getElem hblt, hc, Ne.symm hc]
   dsimp only
-  rw [hget_ell]
+  rw [List.getElem?_eq_getElem hblt]
   cases hget_q : p[q]? with
   | none =>
     refine ⟨hbase_nd, fun e => ?_⟩
-    have hne : p[q]? ≠ some e.char := by simp [hget_q]
-    simpa only [dfaStep_eq_borderLen hne, hne, ne_eq, not_false_eq_true, true_and] using
-      hbase_mem e
+    rw [hbase_mem, dfaStep_eq_borderLen (show p[q]? ≠ some e.char by simp [hget_q]), hget_q]
+    simp
   | some cq =>
-    refine ⟨hbase_nd.sublist (List.filter_sublist.map Edge.char), fun e => ?_⟩
-    rw [List.mem_filter, decide_eq_true_eq, hbase_mem e]
+    refine ⟨hbase_nd.sublist (List.filter_sublist.map _), fun e => ?_⟩
+    rw [List.mem_filter, decide_eq_true_eq, hbase_mem, hget_q]
     by_cases hne : e.char = cq
-    · subst hne
-      simp [hget_q]
-    · have hne' : p[q]? ≠ some e.char := by simp [hget_q, Ne.symm hne]
-      rw [dfaStep_eq_borderLen hne']
-      simp only [hne, ne_eq, not_false_eq_true, and_true, hne', true_and]
-      rfl
+    · simp [hne]
+    · simp [hne, Ne.symm hne,
+        dfaStep_eq_borderLen (show p[q]? ≠ some e.char by simp [hget_q, Ne.symm hne])]
 
 private theorem buildLoop_spec (p : List α) :
     ∀ rem (acc : Array (List (Edge α))),
@@ -285,43 +273,31 @@ private theorem buildLoop_spec (p : List α) :
   | 0, acc, _, hsz, hinv => ⟨by simpa [buildLoop] using hsz, fun q hq => hinv q (by omega)⟩
   | rem + 1, acc, hpos, hsz, hinv => by
     dsimp only [buildLoop]
-    set q := acc.size
-    have hpi_lt : q - 1 < (computePrefix p.toArray).size := by
-      rw [computePrefix_size, List.size_toArray]; omega
-    have hell_eq : (computePrefix p.toArray).getD (q - 1) 0 = borderLen p q := by
-      rw [Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem hpi_lt, Option.getD_some,
-        getElem_computePrefix p.toArray (q - 1) hpi_lt, Nat.sub_add_cancel hpos]
-    have hblt : borderLen p q < q := borderLen_lt hpos (List.ne_nil_of_length_pos (by omega))
-    have hqSpec := edgeListSpec_step hpos (by omega) (hinv (borderLen p q) hblt)
-    rw [hell_eq]
+    rw [show (computePrefix p.toArray).getD (acc.size - 1) 0 = borderLen p acc.size by
+      have hlt : acc.size - 1 < (computePrefix p.toArray).size := by simp; omega
+      simp [Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem hlt,
+        getElem_computePrefix, Nat.sub_add_cancel hpos]]
     refine buildLoop_spec p rem (acc.push _) (by simp) (by simp; omega) fun k hk => ?_
     rcases Nat.lt_or_eq_of_le (Nat.lt_succ_iff.mp (by simpa using hk)) with hlt | rfl
-    · rw [Array.getD_eq_getD_getElem?, Array.getElem?_push, ite_eq_right (Nat.ne_of_lt hlt),
-        ← Array.getD_eq_getD_getElem?]
-      exact hinv k hlt
-    · rw [Array.getD_eq_getD_getElem?, Array.getElem?_push_size, Option.getD_some]
-      exact hqSpec
+    · simpa [Array.getD, hlt, Nat.lt_succ_of_lt hlt, Array.getElem_push_lt] using hinv k hlt
+    · simpa [Array.getD] using edgeListSpec_step hpos (by omega)
+        (hinv _ (borderLen_lt hpos (List.ne_nil_of_length_pos (by omega))))
 
 private theorem backEdges_spec (p : List α) :
     (build p).backEdges.size = p.length + 1 ∧
       ∀ q ≤ p.length, EdgeListSpec p q ((build p).backEdges.getD q []) := by
   refine buildLoop_spec p p.length #[[]] (by simp) (by simp [Nat.add_comm]) fun q hq => ?_
   obtain rfl : q = 0 := by simpa using hq
-  refine ⟨List.nodup_nil, fun e => ?_⟩
-  change e ∈ ([] : List (Edge α)) ↔ _
-  simp only [List.not_mem_nil, false_iff]
-  rintro ⟨hne, hpos, hstep⟩
-  rw [dfaStep_zero_of_ne hne] at hstep
-  omega
+  exact ⟨List.nodup_nil, fun e => iff_of_false List.not_mem_nil fun ⟨hne, hpos, hstep⟩ => by
+    simp only [dfaStep_zero_of_ne hne] at hstep; omega⟩
 
 /-- Every state's backward-edge list in `build p` has distinct character keys. -/
 theorem nodup_backEdges_keys (p : List α) (q : ℕ) :
     (((build p).backEdges.getD q []).map Edge.char).Nodup := by
   by_cases hq : q ≤ p.length
   · exact ((backEdges_spec p).2 q hq).1
-  · have hge : (build p).backEdges.size ≤ q := by rw [(backEdges_spec p).1]; omega
-    rw [Array.getD_eq_getD_getElem?, Array.getElem?_eq_none hge]
-    exact List.nodup_nil
+  · simp [Array.getD,
+      show ¬ q < (build p).backEdges.size by simp only [(backEdges_spec p).1]; omega]
 
 /-- Membership characterization of the sparse backward-edge lists in `build p`. -/
 theorem mem_backEdges_iff (p : List α) {q : ℕ} (hq : q ≤ p.length) (e : Edge α) :
@@ -334,33 +310,22 @@ correctness part): sparse transition lookup in `build p` agrees identically with
 on every state `q ≤ p.length` and every character `a`. -/
 theorem step_build_eq_dfaStep (p : List α) {q : ℕ} (hq : q ≤ p.length) (a : α) :
     (build p).step q a = dfaStep p q a := by
-  have hlookup (hne : p[q]? ≠ some a) :
-      lookupEdge ((build p).backEdges.getD q []) a = dfaStep p q a := by
+  by_cases hspine : p[q]? = some a
+  · obtain ⟨hlt, rfl⟩ := List.getElem?_eq_some_iff.mp hspine
+    simp [Automaton.step, hspine, dfaStep_spine hlt]
+  · rw [show (build p).step q a = lookupEdge ((build p).backEdges.getD q []) a by
+        unfold Automaton.step
+        cases h : p[q]? <;> simp_all]
     unfold lookupEdge
     cases hfind : ((build p).backEdges.getD q []).find? (fun e => decide (e.char = a)) with
     | some e =>
-      have hmem := List.mem_of_find?_eq_some hfind
-      have hchar : e.char = a := by simpa using List.find?_some hfind
-      have hstep := ((mem_backEdges_iff p hq e).mp hmem).2.2
-      rw [hchar] at hstep
-      exact hstep.symm
+      exact (by simpa using List.find?_some hfind : e.char = a) ▸
+        ((mem_backEdges_iff p hq e).mp (List.mem_of_find?_eq_some hfind)).2.2.symm
     | none =>
       by_contra hnz
-      have hpos : 0 < dfaStep p q a := Nat.pos_of_ne_zero (Ne.symm hnz)
-      have hmem : ⟨a, dfaStep p q a⟩ ∈ (build p).backEdges.getD q [] :=
-        (mem_backEdges_iff p hq ⟨a, dfaStep p q a⟩).mpr ⟨hne, hpos, rfl⟩
-      have := (List.find?_eq_none.mp hfind) ⟨a, dfaStep p q a⟩ hmem
-      simp at this
-  unfold Automaton.step
-  rw [pattern_build]
-  cases hq_get : p[q]? with
-  | none => exact hlookup (by simp [hq_get])
-  | some c =>
-    dsimp only
-    split_ifs with hca
-    · obtain ⟨hlt, rfl⟩ := List.getElem?_eq_some_iff.mp hq_get
-      rw [← hca, dfaStep_spine hlt]
-    · exact hlookup (by simp [hq_get, hca])
+      simpa using List.find?_eq_none.mp hfind ⟨a, dfaStep p q a⟩
+        ((mem_backEdges_iff p hq ⟨a, dfaStep p q a⟩).mpr
+          ⟨hspine, Nat.pos_of_ne_zero (Ne.symm hnz), rfl⟩)
 
 private theorem foldl_step_build_eq (p u w : List α) :
     w.foldl (build p).step (maxPrefixSuffixUpTo p u p.length) =
@@ -384,91 +349,63 @@ theorem run_build_eq_length_iff (p w : List α) :
     (build p).run w = p.length ↔ p <:+ w := by
   rw [run_build_eq_maxPrefixSuffixUpTo, maxPrefixSuffixUpTo_eq_length_iff]
 
-private theorem scanLoop_spec (p : List α) (hp : p ≠ []) :
+private theorem scanLoop_eq (p : List α) :
     ∀ (rest pref : List α),
-      (∀ s, s ∈ (build p).scanLoop rest pref.length (maxPrefixSuffixUpTo p pref p.length) ↔
-        pref.length + 1 ≤ s + p.length ∧ s + p.length ≤ (pref ++ rest).length ∧
-          p <+: (pref ++ rest).drop s) ∧
-      ((build p).scanLoop rest pref.length (maxPrefixSuffixUpTo p pref p.length)).Pairwise (· < ·)
-  | [], pref =>
-    ⟨fun _ => iff_of_false List.not_mem_nil fun ⟨h1, h2, _⟩ => by simp at h2; omega, .nil⟩
+      (build p).scanLoop rest pref.length (maxPrefixSuffixUpTo p pref p.length) =
+        ((List.range' pref.length rest.length).filter
+          (fun i => decide (p <:+ (pref ++ rest).take (i + 1)))).map (· + 1 - p.length)
+  | [], _ => rfl
   | c :: rest, pref => by
-    have hp_pos : 0 < p.length := List.length_pos_iff.mpr hp
+    have hrec := scanLoop_eq p rest (pref ++ [c])
+    simp only [List.length_append, List.length_singleton] at hrec
     simp only [Automaton.scanLoop, pattern_build,
       step_build_eq_dfaStep p (maxPrefixSuffixUpTo_le_length p pref p.length) c,
-      dfaStep_maxPrefixSuffixUpTo]
-    have hstep_len : (pref ++ [c]).length = pref.length + 1 := by simp
-    have hconcat : pref ++ c :: rest = (pref ++ [c]) ++ rest := by simp
-    obtain ⟨hmem_r, hpw_r⟩ := scanLoop_spec p hp rest (pref ++ [c])
-    rw [hstep_len, ← hconcat] at hmem_r
-    rw [hstep_len] at hpw_r
-    have hfull_iff : maxPrefixSuffixUpTo p (pref ++ [c]) p.length = p.length ↔
-        p <+: (pref ++ c :: rest).drop (pref.length + 1 - p.length) ∧
-          p.length ≤ pref.length + 1 := by
-      rw [maxPrefixSuffixUpTo_eq_length_iff]
-      constructor
-      · intro hsuf
-        have hle : p.length ≤ pref.length + 1 := by simpa using hsuf.length_le
-        refine ⟨?_, hle⟩
-        have hdrop := List.suffix_iff_eq_drop.mp hsuf
-        rw [hstep_len] at hdrop
-        rw [hconcat, List.drop_append_of_le_length (by omega), ← hdrop]
-        exact List.prefix_append _ _
-      · rintro ⟨hpref, hle⟩
-        have h1 : p = ((pref ++ c :: rest).drop (pref.length + 1 - p.length)).take p.length :=
-          List.prefix_iff_eq_take.mp hpref
-        rw [hconcat, List.drop_append_of_le_length (by omega),
-          List.take_append_of_le_length (by simp; omega),
-          List.take_of_length_le (by simp; omega)] at h1
-        exact List.suffix_iff_eq_drop.mpr (by simpa [hstep_len] using h1)
-    split_ifs with hfull
-    · obtain ⟨hmatch, hle⟩ := hfull_iff.mp hfull
-      refine ⟨fun s => ?_, List.Pairwise.cons (fun s hs => by
-        have := ((hmem_r s).mp hs).1; omega) hpw_r⟩
-      rcases eq_or_ne s (pref.length + 1 - p.length) with rfl | hne
-      · simp only [List.mem_cons, true_or, true_iff]
-        exact ⟨by omega, by simp; omega, hmatch⟩
-      · simp only [List.mem_cons, hne, false_or, hmem_r]
-        exact ⟨fun ⟨h1, h2, h3⟩ => ⟨by omega, h2, h3⟩,
-          fun ⟨h1, h2, h3⟩ => ⟨by omega, h2, h3⟩⟩
-    · refine ⟨fun s => (hmem_r s).trans ⟨fun ⟨h1, h2, h3⟩ => ⟨by omega, h2, h3⟩,
-        fun ⟨h1, h2, h3⟩ => ⟨?_, h2, h3⟩⟩, hpw_r⟩
-      by_contra hlt
-      obtain rfl : s = pref.length + 1 - p.length := by omega
-      exact hfull (hfull_iff.mpr ⟨h3, by omega⟩)
+      dfaStep_maxPrefixSuffixUpTo, List.length_cons, List.range'_succ, List.filter_cons,
+      show pref ++ c :: rest = (pref ++ [c]) ++ rest by simp,
+      List.take_left' (show (pref ++ [c]).length = pref.length + 1 by simp), hrec,
+      maxPrefixSuffixUpTo_eq_length_iff]
+    split_ifs <;> simp_all
+
+/-- Exact agreement between Simon's sparse automaton matcher and `KMP.kmpMatchesList`. -/
+theorem findMatches_eq_kmpMatchesList (p t : List α) : findMatches p t = kmpMatchesList p t := by
+  rw [kmpMatchesList_eq_filter_range]
+  unfold findMatches Automaton.findMatchesWith
+  rw [pattern_build]
+  split_ifs with hp
+  · simp [hp]
+  · rw [show (build p).scanLoop t 0 0 = ((List.range t.length).filter
+          (fun i => decide (p <:+ t.take (i + 1)))).map (· + 1 - p.length) by
+        simpa [← List.range_eq_range'] using scanLoop_eq p t []]
+    have hiff {i : ℕ} (hi : i < t.length) :
+        p <:+ t.take (i + 1) ↔ p.length ≤ i + 1 ∧ p <+: t.drop (i + 1 - p.length) := by
+      have h := toList_isSuffix_take_iff_isMatchAt (p := p.toArray) (t := t.toArray) hi
+      simp only [List.size_toArray, isMatchAt_iff_toList] at h
+      exact h.trans (and_congr_right fun hle => by
+        simp [show i + 1 - p.length + p.length ≤ t.length by omega])
+    refine (List.pairwise_map.mpr <| (List.pairwise_lt_range.filter _).imp_of_mem fun hi _ hlt => by
+      have := List.length_take ▸ (of_decide_eq_true (List.mem_filter.mp hi).2).length_le
+      omega).eq_of_mem_iff (List.pairwise_lt_range.filter _) fun s => ?_
+    simp only [List.mem_map, List.mem_filter, List.mem_range, decide_eq_true_eq, Nat.lt_succ_iff]
+    refine ⟨fun ⟨i, ⟨hi, hsuf⟩, hEq⟩ => ⟨by omega, hEq ▸ ((hiff hi).mp hsuf).2⟩,
+      fun ⟨hs, hpref⟩ => ?_⟩
+    have hpos : 0 < p.length := List.length_pos_iff.mpr hp
+    have hlen : p.length ≤ t.length - s := List.length_drop ▸ hpref.length_le
+    exact ⟨s + p.length - 1, ⟨by omega, (hiff (by omega)).mpr ⟨by omega,
+      by simpa [show s + p.length - 1 + 1 - p.length = s by omega] using hpref⟩⟩, by omega⟩
 
 /-- **Match soundness and completeness** (`[Simon1994]`; `[CrochemoreHancart1997]`, §6.3,
 pp. 426–428): `s ∈ findMatches p t` iff `s ≤ t.length` and `p <+: t.drop s`. -/
 theorem mem_findMatches_iff (p t : List α) (s : ℕ) :
     s ∈ findMatches p t ↔ s ≤ t.length ∧ p <+: t.drop s := by
-  unfold findMatches Automaton.findMatchesWith
-  split_ifs with hp
-  · subst hp
-    simp [Nat.lt_succ_iff]
-  · have hspec := (scanLoop_spec p hp t []).1 s
-    rw [maxPrefixSuffixUpTo_nil, List.length_nil, List.nil_append] at hspec
-    rw [hspec]
-    have hpos : 0 < p.length := List.length_pos_iff.mpr hp
-    refine ⟨fun ⟨_, hle, hpref⟩ => ⟨by omega, hpref⟩, fun ⟨hs, hpref⟩ => ?_⟩
-    have hlen := hpref.length_le
-    rw [List.length_drop] at hlen
-    exact ⟨by omega, by omega, hpref⟩
+  rw [findMatches_eq_kmpMatchesList, mem_kmpMatchesList_iff]
 
 /-- `findMatches p t` lists all match shifts in strictly increasing order. -/
-theorem pairwise_lt_findMatches (p t : List α) : (findMatches p t).Pairwise (· < ·) := by
-  unfold findMatches Automaton.findMatchesWith
-  split_ifs with hp
-  · exact List.pairwise_lt_range
-  · simpa only [maxPrefixSuffixUpTo_nil, List.length_nil] using (scanLoop_spec p hp t []).2
+theorem pairwise_lt_findMatches (p t : List α) : (findMatches p t).Pairwise (· < ·) :=
+  findMatches_eq_kmpMatchesList p t ▸ pairwise_lt_kmpMatchesList p t
 
 /-- `findMatches p t` contains no duplicate shifts. -/
 theorem nodup_findMatches (p t : List α) : (findMatches p t).Nodup :=
-  (pairwise_lt_findMatches p t).imp fun h => Nat.ne_of_lt h
-
-/-- Exact agreement between Simon's sparse automaton matcher and `KMP.kmpMatchesList`. -/
-theorem findMatches_eq_kmpMatchesList (p t : List α) : findMatches p t = kmpMatchesList p t :=
-  (pairwise_lt_findMatches p t).eq_of_mem_iff (pairwise_lt_kmpMatchesList p t) fun s => by
-    rw [mem_findMatches_iff, mem_kmpMatchesList_iff]
+  findMatches_eq_kmpMatchesList p t ▸ nodup_kmpMatchesList p t
 
 end Correctness
 
@@ -478,17 +415,9 @@ section SizeBounds
 
 variable {α : Type*} [DecidableEq α]
 
-/-- A backward transition tagged with its source state `state`. -/
-private structure TaggedEdge (α : Type*) where
-  state : ℕ
-  char : α
-  target : ℕ
-  deriving DecidableEq
-
-/-- The list of all backward transitions of `build p` with source state `< N`. -/
-private def taggedBackEdges (p : List α) (N : ℕ) : List (TaggedEdge α) :=
-  (List.range N).flatMap fun q =>
-    ((build p).backEdges.getD q []).map fun e => ⟨q, e.char, e.target⟩
+/-- The list of all backward transitions of `build p` with source state `< N`, tagged by state. -/
+private def taggedBackEdges (p : List α) (N : ℕ) : List (ℕ × Edge α) :=
+  (List.range N).flatMap fun q => ((build p).backEdges.getD q []).map (q, ·)
 
 private theorem length_taggedBackEdges (p : List α) (N : ℕ) :
     (taggedBackEdges p N).length =
@@ -496,109 +425,82 @@ private theorem length_taggedBackEdges (p : List α) (N : ℕ) :
   simp [taggedBackEdges, List.length_flatMap]
 
 private theorem nodup_taggedBackEdges (p : List α) (N : ℕ) :
-    (taggedBackEdges p N).Nodup := by
-  refine List.nodup_flatMap.mpr ⟨fun q _ => ?_, List.nodup_range.pairwise_of_forall_ne
-    fun q₁ _ q₂ _ hne te h₁ h₂ => ?_⟩
-  · have hnd_e : ((build p).backEdges.getD q []).Nodup :=
-      (nodup_backEdges_keys p q).of_map Edge.char
-    exact hnd_e.map fun e₁ e₂ h => by
-      cases e₁; cases e₂; cases h; rfl
-  · obtain ⟨_, _, rfl⟩ := List.mem_map.mp h₁
-    obtain ⟨_, _, h⟩ := List.mem_map.mp h₂
-    exact hne (congrArg TaggedEdge.state h).symm
+    (taggedBackEdges p N).Nodup :=
+  List.nodup_flatMap.mpr ⟨fun q _ => ((nodup_backEdges_keys p q).of_map Edge.char).map
+      fun _ _ h => (Prod.mk.inj h).2,
+    List.nodup_range.pairwise_of_forall_ne fun _ _ _ _ hne _ h₁ h₂ => by
+      obtain ⟨_, _, rfl⟩ := List.mem_map.mp h₁
+      obtain ⟨_, _, h⟩ := List.mem_map.mp h₂
+      exact hne (Prod.mk.inj h).1.symm⟩
 
 private theorem taggedEdge_props {p : List α} {N : ℕ} (hN : N ≤ p.length + 1)
-    {te : TaggedEdge α} (hte : te ∈ taggedBackEdges p N) :
-    te.state < N ∧ te.state ≤ p.length ∧ p[te.state]? ≠ some te.char ∧
-      1 ≤ te.target ∧ te.target ≤ te.state ∧
-      p[te.target - 1]? = some te.char ∧
-      ∀ j, te.state + 1 - te.target ≤ j → j < te.state →
-        p[j]? = p[j - (te.state + 1 - te.target)]? := by
-  simp only [taggedBackEdges, List.mem_flatMap, List.mem_range, List.mem_map] at hte
-  obtain ⟨q, hq, e, he, rfl⟩ := hte
+    {q : ℕ} {e : Edge α} (hte : (q, e) ∈ taggedBackEdges p N) :
+    q < N ∧ q ≤ p.length ∧ p[q]? ≠ some e.char ∧ 1 ≤ e.target ∧ e.target ≤ q ∧
+      p[e.target - 1]? = some e.char ∧ (p.take q).HasPeriod (q + 1 - e.target) := by
+  simp only [taggedBackEdges, List.mem_flatMap, List.mem_range, List.mem_map, Prod.mk.injEq] at hte
+  obtain ⟨q, hq, e, he, rfl, rfl⟩ := hte
   have hqp : q ≤ p.length := by omega
   obtain ⟨hne, hpos, hstep⟩ := (mem_backEdges_iff p hqp e).mp he
   have hle : e.target ≤ q := hstep ▸ dfaStep_le_of_nonSpine hne
-  have hsuf : p.take e.target <:+ p.take q ++ [e.char] := by
-    rw [← hstep, dfaStep_eq_maxPrefixSuffixUpTo p q e.char]
-    exact take_maxPrefixSuffixUpTo_isSuffix p (p.take q ++ [e.char]) p.length
-  have hdrop : p.take e.target = (p.take q ++ [e.char]).drop (q + 1 - e.target) := by
-    have h := List.suffix_iff_eq_drop.mp hsuf
-    rw [List.length_append, List.length_take_of_le hqp, List.length_singleton,
-      List.length_take_of_le (hle.trans hqp)] at h
-    exact h
-  have hget (i : ℕ) (hi : i < e.target) :
-      p[i]? = (p.take q ++ [e.char])[q + 1 - e.target + i]? := by
-    have h1 := congrArg (fun l => l[i]?) hdrop
-    rw [List.getElem?_take_of_lt hi, List.getElem?_drop] at h1
-    exact h1
-  refine ⟨hq, hqp, hne, hpos, hle, ?_, fun j hdj hjq => ?_⟩
-  · have h1 := hget (e.target - 1) (by omega)
-    have hidx : q + 1 - e.target + (e.target - 1) = q := by omega
-    rw [hidx, List.getElem?_append_right (by rw [List.length_take_of_le hqp]),
-      List.length_take_of_le hqp, Nat.sub_self] at h1
-    exact h1
-  · dsimp only at hdj hjq
-    have h1 := hget (j - (q + 1 - e.target)) (by omega)
-    have hidx : q + 1 - e.target + (j - (q + 1 - e.target)) = j := by omega
-    rw [hidx, List.getElem?_append_left (by rw [List.length_take_of_le hqp]; omega),
-      List.getElem?_take_of_lt hjq] at h1
-    exact h1.symm
+  have hsuf : p.take e.target <:+ p.take q ++ [e.char] :=
+    hstep ▸ dfaStep_eq_maxPrefixSuffixUpTo p q e.char ▸ take_maxPrefixSuffixUpTo_isSuffix ..
+  have hlt : e.target - 1 < p.length := by omega
+  rw [← Nat.sub_add_cancel hpos, List.take_add_one, List.getElem?_eq_getElem hlt,
+    Option.toList_some, ← List.reverse_prefix] at hsuf
+  simp only [List.reverse_append, List.reverse_singleton, List.singleton_append,
+    List.cons_prefix_cons, List.reverse_prefix] at hsuf
+  exact ⟨hq, hqp, hne, hpos, hle, by rw [List.getElem?_eq_getElem hlt, hsuf.1], by
+    simpa only [List.length_take_of_le hqp, show q - (e.target - 1) = q + 1 - e.target by omega]
+      using ((isProperBorderLen_iff_hasPeriod (w := p.take q) (k := e.target - 1)).mp
+        ⟨by simp only [List.length_take_of_le hqp]; omega,
+          by simpa only [List.take_take, Nat.min_eq_left (show e.target - 1 ≤ q by omega)] using
+            hsuf.2⟩).2⟩
 
 /-- **Simon's shift-injection lemma** (`[CrochemoreHancart1997]`, §6.3, Lemma 6.2, p. 426):
 the shift `state + 1 - target` is injective on all non-trivial backward transitions of `build p`. -/
 private theorem shift_inj_taggedBackEdges {p : List α} {N : ℕ} (hN : N ≤ p.length + 1)
-    {e₁ e₂ : TaggedEdge α} (h₁ : e₁ ∈ taggedBackEdges p N) (h₂ : e₂ ∈ taggedBackEdges p N)
-    (heq : e₁.state + 1 - e₁.target = e₂.state + 1 - e₂.target) :
+    {e₁ e₂ : ℕ × Edge α} (h₁ : e₁ ∈ taggedBackEdges p N) (h₂ : e₂ ∈ taggedBackEdges p N)
+    (heq : e₁.1 + 1 - e₁.2.target = e₂.1 + 1 - e₂.2.target) :
     e₁ = e₂ := by
-  have aux {x y : TaggedEdge α} (hx : x ∈ taggedBackEdges p N) (hy : y ∈ taggedBackEdges p N)
-      (hxy : x.state + 1 - x.target = y.state + 1 - y.target) (hlt : x.state < y.state) :
-      False := by
-    obtain ⟨_, _, hxne, hx1, hxle, hxchar, _⟩ := taggedEdge_props hN hx
-    obtain ⟨_, _, _, _, _, _, hyper⟩ := taggedEdge_props hN hy
-    have hsub : y.state + 1 - y.target ≤ x.state := by omega
-    have hp := hyper x.state hsub hlt
-    have hidx : x.state - (y.state + 1 - y.target) = x.target - 1 := by omega
-    rw [hidx, hxchar] at hp
-    exact hxne hp
-  rcases lt_trichotomy e₁.state e₂.state with hlt | hst | hgt
-  · exact absurd (aux h₁ h₂ heq hlt) id
-  · obtain ⟨_, _, _, h1pos, h1le, h1char, _⟩ := taggedEdge_props hN h₁
-    obtain ⟨_, _, _, h2pos, h2le, h2char, _⟩ := taggedEdge_props hN h₂
-    have htgt : e₁.target = e₂.target := by omega
-    have hch : e₁.char = e₂.char := Option.some.inj (h1char.symm.trans (htgt ▸ h2char))
-    cases e₁; cases e₂; simp_all
-  · exact absurd (aux h₂ h₁ heq.symm hgt) id
+  wlog hle : e₁.1 ≤ e₂.1 generalizing e₁ e₂
+  · exact (this h₂ h₁ heq.symm (by omega)).symm
+  obtain ⟨_, h1p, h1ne, h1pos, h1le, h1char, _⟩ := taggedEdge_props hN h₁
+  obtain ⟨_, h2p, _, h2pos, h2le, h2char, h2per⟩ := taggedEdge_props hN h₂
+  rcases eq_or_lt_of_le hle with hst | hlt
+  · have htgt : e₁.2.target = e₂.2.target := by omega
+    have hch : e₁.2.char = e₂.2.char := Option.some.inj (h1char.symm.trans (htgt ▸ h2char))
+    exact match e₁, e₂, hst, hch, htgt with | ⟨_, ⟨_, _⟩⟩, ⟨_, ⟨_, _⟩⟩, rfl, rfl, rfl => rfl
+  · have hget := List.hasPeriod_iff_getElem?.mp h2per (e₁.2.target - 1)
+      (by simp only [List.length_take_of_le h2p]; omega)
+    rw [List.getElem?_take_of_lt (by omega), List.getElem?_take_of_lt (by omega),
+      show e₁.2.target - 1 + (e₂.1 + 1 - e₂.2.target) = e₁.1 by omega, h1char] at hget
+    exact (h1ne hget.symm).elim
 
 private theorem length_taggedBackEdges_le (p : List α) {N : ℕ} (hN : N ≤ p.length + 1) :
     (taggedBackEdges p N).length ≤ N - 1 := by
-  have hnd : ((taggedBackEdges p N).map fun e => e.state + 1 - e.target).Nodup :=
-    (nodup_taggedBackEdges p N).map_on fun e₁ h₁ e₂ h₂ h =>
-      shift_inj_taggedBackEdges hN h₁ h₂ h
-  have hsub : ((taggedBackEdges p N).map fun e => e.state + 1 - e.target) ⊆
-      List.range' 1 (N - 1) := by
-    intro d hd
-    obtain ⟨e, he, rfl⟩ := List.mem_map.mp hd
-    obtain ⟨hNlt, _, _, hpos, hle, _, _⟩ := taggedEdge_props hN he
-    exact List.mem_range'.mpr ⟨e.state - e.target, by omega, by omega⟩
-  have hle := (List.subperm_of_subset hnd hsub).length_le
-  simpa only [List.length_map, List.length_range'] using hle
+  simpa only [List.length_map, List.length_range'] using (List.subperm_of_subset
+    (l₂ := List.range' 1 (N - 1))
+    ((nodup_taggedBackEdges p N).map_on fun _ h₁ _ h₂ => shift_inj_taggedBackEdges hN h₁ h₂)
+    fun _ hd => by
+      obtain ⟨e, he, rfl⟩ := List.mem_map.mp hd
+      obtain ⟨hNlt, _, _, hpos, hle, _, _⟩ := taggedEdge_props hN he
+      exact List.mem_range'.mpr ⟨e.1 - e.2.target, by omega, by omega⟩).length_le
 
 /-- **Simon's bound on non-accepting backward transitions** (`[Simon1994]`;
 `[CrochemoreHancart1997]`, §6.3, Lemma 6.2 and Proposition 6.1, p. 426): states `0, …, |p| - 1`
 have at most `|p| - 1` non-trivial backward transitions in total, independent of alphabet size. -/
 theorem totalNonAcceptingBackEdges_le (p : List α) :
     (build p).totalNonAcceptingBackEdges ≤ p.length - 1 := by
-  rw [Automaton.totalNonAcceptingBackEdges, pattern_build, ← length_taggedBackEdges p p.length]
-  exact length_taggedBackEdges_le p (Nat.le_succ _)
+  simpa only [Automaton.totalNonAcceptingBackEdges, pattern_build, ← length_taggedBackEdges] using
+    length_taggedBackEdges_le p (Nat.le_succ _)
 
 /-- **Simon's bound on all backward transitions** (`[Simon1994]`; `[CrochemoreHancart1997]`, §6.3,
 Proposition 6.1, p. 426): states `0, …, |p|` have at most `|p|` non-trivial backward transitions
 in total, independent of alphabet size. -/
 theorem totalBackEdges_le (p : List α) :
     (build p).totalBackEdges ≤ p.length := by
-  rw [Automaton.totalBackEdges, pattern_build, ← length_taggedBackEdges p (p.length + 1)]
-  simpa using length_taggedBackEdges_le p le_rfl
+  simpa only [Automaton.totalBackEdges, pattern_build, ← length_taggedBackEdges,
+    Nat.add_sub_cancel] using length_taggedBackEdges_le p le_rfl
 
 /-- **Simon's `2|p|` transition-sparsity theorem** (`[Simon1994]`; `[CrochemoreHancart1997]`, §6.3,
 Proposition 6.1, p. 426): Simon's string-matching automaton has at most `2 * |p|` non-zero
@@ -607,63 +509,39 @@ transitions), independent of alphabet size. -/
 theorem totalNonzeroTransitions_le (p : List α) :
     (build p).totalNonzeroTransitions ≤ 2 * p.length := by
   have := totalBackEdges_le p
-  rw [Automaton.totalNonzeroTransitions, pattern_build]
-  omega
-
-private theorem mem_backEdges_extremal {a : α} {rest : List α} (ha : a ∉ rest)
-    {q : ℕ} (hq1 : 1 ≤ q) (hqp : q ≤ rest.length + 1) :
-    ⟨a, 1⟩ ∈ (build (a :: rest)).backEdges.getD q [] := by
-  set p := a :: rest
-  have hplen : p.length = rest.length + 1 := rfl
-  have hne : p[q]? ≠ some a := by
-    obtain ⟨k, rfl⟩ : ∃ k, q = k + 1 := ⟨q - 1, by omega⟩
-    intro h
-    exact ha (List.mem_of_getElem? (by simpa [p] using h))
-  refine (mem_backEdges_iff p (hplen ▸ hqp) ⟨a, 1⟩).mpr ⟨hne, Nat.one_pos, ?_⟩
-  dsimp only
-  rw [dfaStep_eq_maxPrefixSuffixUpTo p q a]
-  symm
-  refine eq_maxPrefixSuffixUpTo_iff.mpr ⟨by omega, by omega, ⟨p.take q, by simp [p]⟩,
-    fun k hgt _ hkp hsuf => ?_⟩
-  have hdrop := List.suffix_iff_eq_drop.mp hsuf
-  have h1 := congrArg (fun l => l[k - 1]?) hdrop
-  rw [List.getElem?_take_of_lt (by omega), List.getElem?_drop] at h1
-  have hlen_rhs : (p.take q ++ [a]).length = q + 1 := by
-    rw [List.length_append, List.length_take_of_le (hplen ▸ hqp), List.length_singleton]
-  have hlen_lhs : (p.take k).length = k := List.length_take_of_le hkp
-  have hk_le : k ≤ q + 1 := by have := hsuf.length_le; omega
-  have hidx : (p.take q ++ [a]).length - (p.take k).length + (k - 1) = q := by omega
-  rw [hidx, List.getElem?_append_right (by rw [List.length_take_of_le (hplen ▸ hqp)]),
-    List.length_take_of_le (hplen ▸ hqp), Nat.sub_self] at h1
-  obtain ⟨r, hr⟩ : ∃ r, k - 1 = r + 1 := ⟨k - 2, by omega⟩
-  rw [hr] at h1
-  exact ha (List.mem_of_getElem? (by simpa [p] using h1))
+  simp only [Automaton.totalNonzeroTransitions, pattern_build]; omega
 
 /-- Sharpness characterization (`[CrochemoreHancart1997]`, §6.3, Proposition 6.1, p. 426):
 whenever the first letter `a` of `a :: rest` does not recur in `rest` (`a ∉ rest`), the automaton
 attains the maximum `rest.length + 1` backward transitions (`totalBackEdges = |a :: rest|`). -/
 theorem totalBackEdges_extremal {a : α} {rest : List α} (ha : a ∉ rest) :
     (build (a :: rest)).totalBackEdges = rest.length + 1 := by
-  set p := a :: rest
-  refine le_antisymm (totalBackEdges_le p) ?_
-  have hge : ∀ q ∈ List.range' 1 (rest.length + 1), 1 ≤ ((build p).backEdges.getD q []).length := by
-    intro q hq
-    obtain ⟨k, hk, rfl⟩ := List.mem_range'.mp hq
-    exact List.length_pos_of_mem (mem_backEdges_extremal ha (by omega) (by omega))
+  refine le_antisymm (totalBackEdges_le (a :: rest)) ?_
   have hsum := List.sum_le_sum (l := List.range' 1 (rest.length + 1)) (f := fun _ => 1)
-    (g := fun q => ((build p).backEdges.getD q []).length) hge
-  simp only [List.map_const', List.sum_replicate_nat, mul_one, List.length_range'] at hsum
+    (g := fun q => ((build (a :: rest)).backEdges.getD q []).length) fun q hq => by
+      obtain ⟨q', hq', rfl⟩ := List.mem_range'.mp hq
+      refine List.length_pos_of_mem <| (mem_backEdges_iff (a :: rest) (by simp; omega) ⟨a, 1⟩).mpr
+        ⟨fun h => ha (List.mem_of_getElem? (by simpa [Nat.add_comm] using h)), Nat.one_pos,
+          (dfaStep_eq_maxPrefixSuffixUpTo ..).trans (eq_maxPrefixSuffixUpTo_iff.mpr
+            ⟨by simp, by simp, ⟨(a :: rest).take (1 + q'), by simp⟩,
+              fun k hgt _ hkp hsuf => ?_⟩).symm⟩
+      dsimp only at hgt
+      obtain ⟨r, rfl⟩ : ∃ r, k = r + 2 := ⟨k - 2, by omega⟩
+      rw [List.take_add_one, List.getElem?_eq_getElem (by simp at hkp ⊢; omega), Option.toList_some,
+        ← List.reverse_prefix] at hsuf
+      simp only [List.reverse_append, List.reverse_singleton, List.singleton_append,
+        List.cons_prefix_cons, List.getElem_cons_succ] at hsuf
+      exact ha (hsuf.1 ▸ List.getElem_mem _)
   rw [Automaton.totalBackEdges, pattern_build, List.range_eq_range', List.range'_succ,
     Nat.zero_add, List.map_cons, List.sum_cons]
-  exact hsum.trans (Nat.le_add_left _ _)
+  simpa using hsum.trans (Nat.le_add_left _ _)
 
 /-- Sharpness of the `2|p|` total transition bound whenever `a ∉ rest` (`[CrochemoreHancart1997]`,
 §6.3, Proposition 6.1, p. 426). -/
 theorem totalNonzeroTransitions_extremal {a : α} {rest : List α} (ha : a ∉ rest) :
     (build (a :: rest)).totalNonzeroTransitions = 2 * (rest.length + 1) := by
-  rw [Automaton.totalNonzeroTransitions, pattern_build, totalBackEdges_extremal ha]
-  simp only [List.length_cons]
-  omega
+  simp only [Automaton.totalNonzeroTransitions, pattern_build, totalBackEdges_extremal ha,
+    List.length_cons]; omega
 
 end SizeBounds
 

@@ -75,23 +75,14 @@ variable {α : Type*} [DecidableEq α]
 have equal `endpos` sets in `w` iff they have equal Mathlib left quotients for `suffixLang w`. -/
 theorem endpos_eq_iff_leftQuotient_eq (w u v : List α) :
     endpos w u = endpos w v ↔
-      (suffixLang w).leftQuotient u = (suffixLang w).leftQuotient v := by
-  rw [endpos_eq_iff_suffix_rightCongruence]
-  exact ⟨fun h => Set.ext h, fun h z => by
-    have hz : z ∈ (suffixLang w).leftQuotient u ↔ z ∈ (suffixLang w).leftQuotient v := by rw [h]
-    exact hz⟩
+      (suffixLang w).leftQuotient u = (suffixLang w).leftQuotient v :=
+  (endpos_eq_iff_suffix_rightCongruence w u v).trans
+    ⟨fun h => Set.ext h, fun h z => (Set.ext_iff.mp h z : _)⟩
 
 @[simp]
-theorem endpos_self (w : List α) : endpos w w = {w.length} := by
-  ext i
-  simp only [mem_endpos_iff, Finset.mem_singleton]
-  constructor
-  · rintro ⟨hi, hsuf⟩
-    have hlen := hsuf.length_le
-    rw [List.length_take_of_le hi] at hlen
-    omega
-  · rintro rfl
-    exact ⟨le_rfl, by rw [List.take_length]⟩
+theorem endpos_self (w : List α) : endpos w w = {w.length} :=
+  Finset.eq_singleton_iff_unique_mem.mpr ⟨length_mem_endpos_iff.mpr List.suffix_rfl,
+    fun _ hi => le_antisymm (mem_endpos_iff.mp hi).1 (le_of_mem_endpos hi)⟩
 
 /-- The active state of the full word `w`, whose end-position set is `{w.length}`. -/
 @[expose] def fullState (w : List α) : EndposState w :=
@@ -112,9 +103,9 @@ theorem endpos_self (w : List α) : endpos w w = {w.length} := by
 
 private theorem minLen_le_length {w : List α} {q : EndposState w} {u : List α}
     (hu : endpos w u = q.val) : minLen w q ≤ u.length :=
-  Finset.min'_le _ _ (Finset.mem_image.mpr ⟨u, Finset.mem_filter.mpr
+  Finset.min'_le _ _ (Finset.mem_image_of_mem _ (Finset.mem_filter.mpr
     ⟨List.mem_factors.mpr (endpos_nonempty_iff_isInfix.mp
-      (hu.symm ▸ nonempty_of_mem_endposClasses q.property)), hu⟩, rfl⟩)
+      (hu.symm ▸ nonempty_of_mem_endposClasses q.property)), hu⟩))
 
 theorem minLen_le_maxLen (w : List α) (q : EndposState w) : minLen w q ≤ maxLen w q :=
   minLen_le_length (endpos_longestWord w q)
@@ -135,70 +126,47 @@ private def shortestWord (w : List α) (q : EndposState w) : List α :=
 
 private theorem shortestWord_spec (w : List α) (q : EndposState w) :
     endpos w (shortestWord w q) = q.val ∧ (shortestWord w q).length = minLen w q := by
-  have hmem := Finset.min'_mem
-    ((w.factors.filter fun u => endpos w u = q.val).image List.length)
-    ⟨(longestWord w q).length, Finset.mem_image.mpr
-      ⟨longestWord w q, Finset.mem_filter.mpr
-        ⟨List.mem_factors.mpr (longestWord_isInfix w q), endpos_longestWord w q⟩, rfl⟩⟩
-  obtain ⟨u, hu_mem, hu_len⟩ := Finset.mem_image.mp hmem
-  change u.length = minLen w q at hu_len
-  have hu : endpos w u = q.val := (Finset.mem_filter.mp hu_mem).2
-  set i := q.val.min' (nonempty_of_mem_endposClasses q.property)
-  have hi : i ∈ endpos w u := hu.symm ▸ Finset.min'_mem q.val _
+  obtain ⟨u, hu, hu_len⟩ := Finset.mem_image.mp
+    (Finset.min'_mem ((w.factors.filter fun u => endpos w u = q.val).image List.length) _)
+  obtain ⟨_, hu⟩ := Finset.mem_filter.mp hu
+  have hi : q.val.min' (nonempty_of_mem_endposClasses q.property) ∈ endpos w u :=
+    hu.symm ▸ Finset.min'_mem q.val _
   obtain ⟨hle, hsuf⟩ := mem_endpos_iff.mp hi
-  rw [List.suffix_iff_eq_drop, List.length_take_of_le hle, hu_len] at hsuf
-  change endpos w ((w.take i).drop (i - minLen w q)) = q.val ∧
-    ((w.take i).drop (i - minLen w q)).length = minLen w q
-  rw [← hsuf]
-  exact ⟨hu, hu_len⟩
-
-private theorem shortestWord_ne_nil {w : List α} {q : EndposState w} (hq : q ≠ rootState w) :
-    shortestWord w q ≠ [] := by
-  intro hnil
-  apply hq
-  apply Subtype.ext
-  rw [← (shortestWord_spec w q).1, hnil]
-  rfl
+  exact (show u = shortestWord w q by
+    simpa only [shortestWord, minLen, List.length_take_of_le hle, hu_len] using
+      List.suffix_iff_eq_drop.mp hsuf) ▸ ⟨hu, hu_len⟩
 
 private theorem minLen_pos {w : List α} {q : EndposState w} (hq : q ≠ rootState w) :
-    0 < minLen w q := by
-  rw [← (shortestWord_spec w q).2]
-  exact List.length_pos_iff.mpr (shortestWord_ne_nil hq)
+    0 < minLen w q :=
+  (shortestWord_spec w q).2 ▸ List.length_pos_iff.mpr fun h =>
+    hq (Subtype.ext ((shortestWord_spec w q).1.symm.trans (h ▸ rfl)))
 
 /-- **Contiguous suffix-interval characterization** (`[CrochemoreHancart1997]`, §7): a word `u`
 belongs to the `endpos` equivalence class `q` iff `u` is a suffix of `longestWord w q` of length
 at least `minLen w q`. -/
 theorem endpos_eq_state_iff {w : List α} {q : EndposState w} {u : List α} :
-    endpos w u = q.val ↔ u <:+ longestWord w q ∧ minLen w q ≤ u.length := by
-  refine ⟨fun hu => ⟨suffix_longestWord hu, minLen_le_length hu⟩, fun ⟨hsuf, hmin⟩ => ?_⟩
-  obtain ⟨hs_end, hs_len⟩ := shortestWord_spec w q
-  have hs_suf : shortestWord w q <:+ u :=
-    List.suffix_of_suffix_length_le (suffix_longestWord hs_end) hsuf (hs_len.trans_le hmin)
-  exact Finset.Subset.antisymm
-    (hs_end ▸ endpos_subset_of_suffix hs_suf)
-    (endpos_longestWord w q ▸ endpos_subset_of_suffix hsuf)
+    endpos w u = q.val ↔ u <:+ longestWord w q ∧ minLen w q ≤ u.length :=
+  ⟨fun hu => ⟨suffix_longestWord hu, minLen_le_length hu⟩, fun ⟨hsuf, hmin⟩ =>
+    Finset.Subset.antisymm
+      ((shortestWord_spec w q).1 ▸ endpos_subset_of_suffix (List.suffix_of_suffix_length_le
+        (suffix_longestWord (shortestWord_spec w q).1) hsuf
+        ((shortestWord_spec w q).2.trans_le hmin)))
+      (endpos_longestWord w q ▸ endpos_subset_of_suffix hsuf)⟩
 
 /-! ## Suffix links and accepting-state chain -/
 
 private theorem endposState_subset_rootState {w : List α} (q : EndposState w) :
-    q.val ⊆ (rootState w).val := by
-  intro i hi
-  obtain ⟨u, _, hEu⟩ := mem_endposClasses_iff.mp q.property
-  change i ∈ endpos w []
-  rw [endpos_nil]
-  exact Finset.mem_range.mpr (Nat.lt_succ_of_le (mem_endpos_iff.mp (hEu ▸ hi)).1)
+    q.val ⊆ (rootState w).val :=
+  endpos_longestWord w q ▸ endpos_subset_of_suffix List.nil_suffix
 
 /-- Strict containment on `endpos` classes strictly reverses word lengths. -/
 private theorem length_lt_of_ssubset {w : List α} {q r : EndposState w} (hqr : q.val ⊂ r.val)
     {u v : List α} (hu : endpos w u = q.val) (hv : endpos w v = r.val) :
     v.length < u.length := by
-  by_contra hge
-  push Not at hge
+  by_contra! hge
   obtain ⟨i, hiq⟩ := nonempty_of_mem_endposClasses q.property
-  have hsuf : u <:+ v := List.suffix_of_suffix_length_le
-    (mem_endpos_iff.mp (hu.symm ▸ hiq)).2
-    (mem_endpos_iff.mp (hv.symm ▸ hqr.subset hiq)).2 hge
-  exact hqr.not_subset (hu ▸ hv ▸ endpos_subset_of_suffix hsuf)
+  exact hqr.not_subset (hu ▸ hv ▸ endpos_subset_of_suffix (List.suffix_of_suffix_length_le
+    (mem_endpos_iff.mp (hu.symm ▸ hiq)).2 (mem_endpos_iff.mp (hv.symm ▸ hqr.subset hiq)).2 hge))
 
 /-- The partial suffix function (suffix link) on active DAWG states (`[CrochemoreHancart1997]`,
 §7): returns `none` at `rootState w` and otherwise maps `q` to the class of the longest proper
@@ -225,73 +193,58 @@ theorem suffixLink_eq_none_iff {w : List α} {q : EndposState w} :
 private theorem suffixLink_eq_some_iff {w : List α} {q r : EndposState w} :
     suffixLink w q = some r ↔ q ≠ rootState w ∧ endpos w (shortestWord w q).tail = r.val := by
   unfold suffixLink
-  split_ifs with h
-  · simp [h]
-  · simp only [Option.some.injEq, h, ne_eq, not_false_eq_true, true_and]
-    exact ⟨fun hr => congrArg Subtype.val hr, fun hv => Subtype.ext hv⟩
+  split_ifs with h <;> simp [h, Subtype.ext_iff, shortestWord]
 
 /-- Every suffix link strictly enlarges the `endpos` set. -/
 private theorem suffixLink_ssubset {w : List α} {q r : EndposState w}
     (hr : suffixLink w q = some r) :
     q.val ⊂ r.val := by
   obtain ⟨hq, hrv⟩ := suffixLink_eq_some_iff.mp hr
-  obtain ⟨hs_end, hs_len⟩ := shortestWord_spec w q
-  have hsub : q.val ⊆ r.val := hrv ▸ hs_end ▸ endpos_subset_of_suffix (List.tail_suffix _)
-  refine Finset.ssubset_iff_subset_ne.mpr ⟨hsub, fun heq => ?_⟩
-  have hmin := minLen_le_length (hrv.trans heq.symm)
-  have hpos := minLen_pos hq
-  rw [List.length_tail, hs_len] at hmin
-  omega
+  refine Finset.ssubset_iff_subset_ne.mpr
+    ⟨hrv ▸ (shortestWord_spec w q).1 ▸ endpos_subset_of_suffix (List.tail_suffix _), fun heq => by
+      have := minLen_le_length (hrv.trans heq.symm)
+      have := minLen_pos hq
+      grind [List.length_tail, (shortestWord_spec w q).2]⟩
 
 private theorem suffixLink_subset_of_ssubset {w : List α} {q r s : EndposState w}
     (hr : suffixLink w q = some r) (hqs : q.val ⊂ s.val) : r.val ⊆ s.val := by
-  obtain ⟨hq, hrv⟩ := suffixLink_eq_some_iff.mp hr
-  obtain ⟨hs_end, _⟩ := shortestWord_spec w q
-  have hlt : (longestWord w s).length < (shortestWord w q).length :=
-    length_lt_of_ssubset hqs hs_end (endpos_longestWord w s)
+  obtain ⟨_, hrv⟩ := suffixLink_eq_some_iff.mp hr
   obtain ⟨i, hiq⟩ := nonempty_of_mem_endposClasses q.property
-  have hsuf : longestWord w s <:+ shortestWord w q := List.suffix_of_suffix_length_le
+  have hlt := length_lt_of_ssubset hqs (shortestWord_spec w q).1 (endpos_longestWord w s)
+  exact hrv ▸ endpos_longestWord w s ▸ endpos_subset_of_suffix (List.suffix_of_suffix_length_le
     (mem_endpos_iff.mp ((endpos_longestWord w s).symm ▸ hqs.subset hiq)).2
-    (mem_endpos_iff.mp (hs_end.symm ▸ hiq)).2 hlt.le
-  obtain ⟨b, t, hcons⟩ := List.exists_cons_of_ne_nil (shortestWord_ne_nil hq)
-  have htail : longestWord w s <:+ (shortestWord w q).tail := by
-    rw [hcons] at hsuf hlt ⊢
-    exact (List.suffix_cons_iff.mp hsuf).resolve_left fun heq => lt_irrefl _ (heq ▸ hlt)
-  exact hrv ▸ endpos_longestWord w s ▸ endpos_subset_of_suffix htail
+    ((List.tail_suffix _).trans (mem_endpos_iff.mp ((shortestWord_spec w q).1.symm ▸ hiq)).2)
+    (by simp only [List.length_tail]; omega))
 
 /-- **Order-theoretic characterization of suffix links** (`[CrochemoreHancart1997]`, §7):
 `suffixLink w q = some r` iff `r` is the unique inclusion-smallest active state strictly
 containing `q`. -/
 theorem eq_suffixLink_iff {w : List α} {q r : EndposState w} :
     suffixLink w q = some r ↔
-      q.val ⊂ r.val ∧ ∀ s : EndposState w, q.val ⊂ s.val → r.val ⊆ s.val := by
-  refine ⟨fun hr => ⟨suffixLink_ssubset hr, fun s hs => suffixLink_subset_of_ssubset hr hs⟩,
-    fun ⟨hqr, hmin⟩ => ?_⟩
-  have hq : q ≠ rootState w := fun h => hqr.not_subset (h ▸ endposState_subset_rootState r)
-  obtain ⟨r', hr'⟩ := Option.ne_none_iff_exists'.mp (suffixLink_eq_none_iff.not.mpr hq)
-  have hrr' : r = r' := Subtype.ext (Finset.Subset.antisymm
-    (hmin r' (suffixLink_ssubset hr')) (suffixLink_subset_of_ssubset hr' hqr))
-  exact hrr' ▸ hr'
+      q.val ⊂ r.val ∧ ∀ s : EndposState w, q.val ⊂ s.val → r.val ⊆ s.val :=
+  ⟨fun hr => ⟨suffixLink_ssubset hr, fun _ => suffixLink_subset_of_ssubset hr⟩,
+    fun ⟨hqr, hmin⟩ => by
+      obtain ⟨r', hr'⟩ := Option.ne_none_iff_exists'.mp <|
+        (suffixLink_eq_none_iff (q := q)).not.mpr fun h =>
+          hqr.not_subset (h ▸ endposState_subset_rootState r)
+      exact Subtype.ext (Finset.Subset.antisymm (hmin r' (suffixLink_ssubset hr'))
+        (suffixLink_subset_of_ssubset hr' hqr)) ▸ hr'⟩
 
 /-- **Exact length drop across suffix links** (`[CrochemoreHancart1997]`, §7): whenever
 `suffixLink w q = some r`, the maximum word length of `r` is `minLen w q - 1`. -/
 theorem maxLen_suffixLink_add_one {w : List α} {q r : EndposState w}
     (hr : suffixLink w q = some r) : maxLen w r + 1 = minLen w q := by
   obtain ⟨hq, hrv⟩ := suffixLink_eq_some_iff.mp hr
-  obtain ⟨hs_end, hs_len⟩ := shortestWord_spec w q
-  have hle : (shortestWord w q).tail.length ≤ maxLen w r := length_le_longestWord hrv
-  have hlt : maxLen w r < minLen w q := hs_len ▸
-    length_lt_of_ssubset (suffixLink_ssubset hr) hs_end (endpos_longestWord w r)
-  have hpos := minLen_pos hq
-  rw [List.length_tail, hs_len] at hle
-  omega
+  have := length_le_longestWord hrv
+  have := (shortestWord_spec w q).2 ▸
+    length_lt_of_ssubset (suffixLink_ssubset hr) (shortestWord_spec w q).1 (endpos_longestWord w r)
+  have := minLen_pos hq
+  grind [maxLen, List.length_tail, (shortestWord_spec w q).2]
 
 /-- Every suffix link strictly decreases `maxLen`. -/
 theorem maxLen_suffixLink_lt {w : List α} {q r : EndposState w}
-    (hr : suffixLink w q = some r) : maxLen w r < maxLen w q := by
-  have h1 := maxLen_suffixLink_add_one hr
-  have h2 := minLen_le_maxLen w q
-  omega
+    (hr : suffixLink w q = some r) : maxLen w r < maxLen w q :=
+  (Nat.lt_succ_self _).trans_le ((maxLen_suffixLink_add_one hr).trans_le (minLen_le_maxLen w q))
 
 /-- The chain of active states obtained by iterating `suffixLink` from `q` up to `rootState w`
 (`[CrochemoreHancart1997]`, §7). -/
@@ -320,18 +273,14 @@ theorem mem_suffixLinkChain_iff {w : List α} {q r : EndposState w} :
     r ∈ suffixLinkChain w q ↔ q.val ⊆ r.val := by
   fun_induction suffixLinkChain w q with
   | case1 q hnone =>
-    obtain rfl : q = rootState w := suffixLink_eq_none_iff.mp hnone
-    simp only [List.mem_singleton]
-    exact ⟨fun h => h ▸ Finset.Subset.rfl, fun hsub =>
-      Subtype.ext (Finset.Subset.antisymm (endposState_subset_rootState r) hsub)⟩
+    obtain rfl := suffixLink_eq_none_iff.mp hnone
+    exact List.mem_singleton.trans ⟨(· ▸ Finset.Subset.rfl),
+      fun h => Subtype.ext (Finset.Subset.antisymm (endposState_subset_rootState r) h)⟩
   | case2 q s hs ih =>
     simp only [List.mem_cons, ih]
-    refine ⟨fun h => h.elim (fun h => h ▸ Finset.Subset.rfl)
-      ((suffixLink_ssubset hs).subset.trans), fun hsub => ?_⟩
-    rcases eq_or_ne q r with rfl | hne
-    · exact Or.inl rfl
-    · exact Or.inr (suffixLink_subset_of_ssubset hs
-        (Finset.ssubset_iff_subset_ne.mpr ⟨hsub, fun h => hne (Subtype.ext h)⟩))
+    refine ⟨fun h => h.elim (· ▸ Finset.Subset.rfl) (suffixLink_ssubset hs).subset.trans,
+      fun h => (eq_or_ne r q).imp_right fun hne => suffixLink_subset_of_ssubset hs
+        (Finset.ssubset_iff_subset_ne.mpr ⟨h, fun e => hne (Subtype.ext e).symm⟩)⟩
 
 /-- Every active state reaches `rootState w` along its suffix-link chain. -/
 theorem rootState_mem_suffixLinkChain (w : List α) (q : EndposState w) :
@@ -343,17 +292,13 @@ is accepting in `suffixDFA w` iff it lies on the suffix-link chain from `fullSta
 `rootState w`. -/
 theorem mem_suffixLinkChain_fullState_iff {w : List α} {r : EndposState w} :
     r ∈ suffixLinkChain w (fullState w) ↔ some r ∈ (suffixDFA w).accept := by
-  rw [mem_suffixLinkChain_iff]
-  simp only [fullState, endpos_self, Finset.singleton_subset_iff, suffixDFA, Set.mem_ofPred_eq,
-    Option.some.injEq, exists_eq_left']
+  simp [mem_suffixLinkChain_iff, fullState, suffixDFA]
 
 /-! ## Co-accessibility and trim state minimality (empty and nonempty alphabets) -/
 
 private theorem eval_suffixDFA_longestWord (w : List α) (s : EndposState w) :
     (suffixDFA w).eval (longestWord w s) = some s := by
-  rw [eval_suffixDFA]
-  simp only [longestWord_isInfix w s, ↓reduceDIte]
-  exact congrArg some (Subtype.ext (endpos_longestWord w s))
+  simp only [eval_suffixDFA, longestWord_isInfix w s, ↓reduceDIte, endpos_longestWord]
 
 /-- **Co-accessible state characterization**: a state `q` of `suffixDFA w` admits an accepting
 continuation iff `q` is an active (`some`) state. Holds over both empty and nonempty alphabets. -/
@@ -361,24 +306,17 @@ theorem coaccessible_suffixDFA_iff (w : List α) (q : Option (EndposState w)) :
     ((suffixDFA w).acceptsFrom q).Nonempty ↔ q.isSome := by
   cases q with
   | none =>
-    simp only [Option.isSome_none, Bool.false_eq_true, iff_false]
-    rintro ⟨z, hz⟩
-    have hnone : ∀ l : List α, (suffixDFA w).evalFrom none l = none := by
-      intro l
-      induction l with
-      | nil => rfl
-      | cons a l ih => exact ih
-    change (suffixDFA w).evalFrom none z ∈ (suffixDFA w).accept at hz
-    rw [hnone z] at hz
-    simp [suffixDFA] at hz
+    exact iff_of_false (fun ⟨z, hz⟩ => absurd
+      ((z.rec rfl fun _ _ ih => ih : (suffixDFA w).evalFrom none z = none) ▸ hz :
+        none ∈ (suffixDFA w).accept) (by simp [suffixDFA])) (by simp)
   | some s =>
-    simp only [Option.isSome_some, iff_true]
     obtain ⟨i, hi⟩ := nonempty_of_mem_endposClasses s.property
-    have hi_le : i ≤ w.length := (mem_endpos_iff.mp ((endpos_longestWord w s).symm ▸ hi)).1
+    refine iff_of_true ⟨w.drop i, ?_⟩ rfl
     rw [← eval_suffixDFA_longestWord w s, ← Language.leftQuotient_accepts_apply, accepts_suffixDFA]
-    exact ⟨w.drop i, append_isSuffix_iff_mem_endpos.mpr ⟨List.drop_suffix i w, by
-      rw [List.length_drop, show w.length - (w.length - i) = i by omega, endpos_longestWord]
-      exact hi⟩⟩
+    exact append_isSuffix_iff_mem_endpos.mpr ⟨List.drop_suffix i w, by
+      simpa only [List.length_drop,
+        Nat.sub_sub_self (mem_endpos_iff.mp ((endpos_longestWord w s).symm ▸ hi)).1,
+        endpos_longestWord] using hi⟩
 
 /-- **Universal trim state minimality** (`[CrochemoreHancart1997]`, §7): over any alphabet
 (empty or nonempty), every DFA recognizing `suffixLang w` with finitely many co-accessible states
@@ -387,19 +325,16 @@ has at least `Fintype.card (EndposState w)` co-accessible states. Complements
 theorem card_endposState_le_coaccessible {Q : Type*} (w : List α) (D : DFA α Q)
     (hAcc : D.accepts = suffixLang w)
     [Fintype { q : Q // (D.acceptsFrom q).Nonempty }] :
-    Fintype.card (EndposState w) ≤ Fintype.card { q : Q // (D.acceptsFrom q).Nonempty } := by
-  let f : EndposState w → { q : Q // (D.acceptsFrom q).Nonempty } := fun t =>
-    ⟨D.eval (longestWord w t), by
+    Fintype.card (EndposState w) ≤ Fintype.card { q : Q // (D.acceptsFrom q).Nonempty } :=
+  Fintype.card_le_of_injective
+    (fun t => ⟨D.eval (longestWord w t), by
       rw [← Language.leftQuotient_accepts_apply, hAcc, ← accepts_suffixDFA w,
         Language.leftQuotient_accepts_apply, eval_suffixDFA_longestWord w t]
-      exact (coaccessible_suffixDFA_iff w (some t)).mpr rfl⟩
-  refine Fintype.card_le_of_injective f fun t₁ t₂ h => ?_
-  have heval : D.eval (longestWord w t₁) = D.eval (longestWord w t₂) := congrArg Subtype.val h
-  have hq : (suffixLang w).leftQuotient (longestWord w t₁) =
-      (suffixLang w).leftQuotient (longestWord w t₂) := by
-    rw [← hAcc, Language.leftQuotient_accepts_apply, Language.leftQuotient_accepts_apply, heval]
-  exact Subtype.ext ((endpos_longestWord w t₁).symm.trans
-    (((endpos_eq_iff_leftQuotient_eq w _ _).mpr hq).trans (endpos_longestWord w t₂)))
+      exact (coaccessible_suffixDFA_iff w (some t)).mpr rfl⟩)
+    fun t₁ t₂ h => Subtype.ext <| (endpos_longestWord w t₁).symm.trans <|
+      ((endpos_eq_iff_leftQuotient_eq w _ _).mpr <| by
+        simpa only [← hAcc, Language.leftQuotient_accepts_apply, Function.comp_apply] using
+          congrArg (D.acceptsFrom ∘ Subtype.val) h).trans (endpos_longestWord w t₂)
 
 /-! ## Online single-character extension and state-splitting recurrence -/
 
@@ -409,36 +344,18 @@ theorem endpos_append_singleton_right (w u : List α) (a : α) :
     endpos (w ++ [a]) u =
       if u <:+ w ++ [a] then insert (w.length + 1) (endpos w u) else endpos w u := by
   ext i
-  have hlt (hi : i ≤ w.length) : (w ++ [a]).take i = w.take i := List.take_append_of_le_length hi
-  have heq : (w ++ [a]).take (w.length + 1) = w ++ [a] := by
-    rw [show w.length + 1 = (w ++ [a]).length by simp, List.take_length]
-  split_ifs with hsuf <;>
-    simp only [mem_endpos_iff, Finset.mem_insert, List.length_append, List.length_singleton]
-  · constructor
-    · rintro ⟨hle, ht⟩
-      rcases eq_or_lt_of_le hle with rfl | h
-      · exact Or.inl rfl
-      · exact Or.inr ⟨Nat.le_of_lt_succ h, hlt (Nat.le_of_lt_succ h) ▸ ht⟩
-    · rintro (rfl | ⟨hle, ht⟩)
-      · exact ⟨le_rfl, by rwa [heq]⟩
-      · exact ⟨Nat.le_succ_of_le hle, hlt hle ▸ ht⟩
-  · constructor
-    · rintro ⟨hle, ht⟩
-      rcases eq_or_lt_of_le hle with rfl | h
-      · exact absurd (heq ▸ ht) hsuf
-      · exact ⟨Nat.le_of_lt_succ h, hlt (Nat.le_of_lt_succ h) ▸ ht⟩
-    · rintro ⟨hle, ht⟩
-      exact ⟨Nat.le_succ_of_le hle, hlt hle ▸ ht⟩
+  rcases lt_trichotomy i (w.length + 1) with hlt | rfl | hgt
+  · have hle : i ≤ w.length := Nat.le_of_lt_succ hlt
+    split_ifs <;> simp [mem_endpos_iff, hle, hlt.le, hlt.ne, List.take_append_of_le_length hle]
+  · split_ifs with h <;>
+      simp [mem_endpos_iff, h,
+        List.take_of_length_le (show (w ++ [a]).length ≤ w.length + 1 by simp)]
+  · split_ifs <;> simp [mem_endpos_iff, hgt.ne', hgt.not_ge, show ¬ i ≤ w.length by omega]
 
 private theorem erase_endpos_append_singleton_right (w u : List α) (a : α) :
     (endpos (w ++ [a]) u).erase (w.length + 1) = endpos w u := by
-  have hnotmem : w.length + 1 ∉ endpos w u := fun h => by
-    have := (mem_endpos_iff.mp h).1
-    omega
   rw [endpos_append_singleton_right]
-  split_ifs
-  · exact Finset.erase_insert hnotmem
-  · exact Finset.erase_eq_of_notMem hnotmem
+  split_ifs <;> simp [show w.length + 1 ∉ endpos w u by simp [mem_endpos_iff]]
 
 /-- The active `endpos` classes of `w` that split into two distinct classes (`E` and
 `insert (w.length + 1) E`) upon extending `w` to `w ++ [a]` (`[CrochemoreHancart1997]`, §7). -/
@@ -454,124 +371,87 @@ theorem mem_splitStates_iff {w : List α} {a : α} {E : Finset ℕ} :
       E.Nonempty ∧ ∃ u v : List α,
         endpos w u = E ∧ endpos w v = E ∧ u <:+ w ++ [a] ∧ ¬ v <:+ w ++ [a] := by
   simp only [splitStates, Finset.mem_filter]
-  constructor
-  · rintro ⟨hEw, hE_in, hE_ins⟩
-    obtain ⟨x, _, hx⟩ := mem_endposClasses_iff.mp hEw
-    have hnotm : w.length + 1 ∉ E := fun hm => by
-      have := (mem_endpos_iff.mp (hx.symm ▸ hm)).1
-      omega
+  refine ⟨fun ⟨hEw, hE_in, hE_ins⟩ => ?_, fun ⟨hEne, u, v, huE, hvE, hu_suf, hv_not⟩ => ?_⟩
+  · obtain ⟨x, _, rfl⟩ := mem_endposClasses_iff.mp hEw
     obtain ⟨v, _, hv⟩ := mem_endposClasses_iff.mp hE_in
     obtain ⟨u, _, hu⟩ := mem_endposClasses_iff.mp hE_ins
-    have hv_not : ¬ v <:+ w ++ [a] := fun hsuf => hnotm <| by
-      rw [← hv, endpos_append_singleton_right, ite_eq_left hsuf]
-      exact Finset.mem_insert_self _ _
-    have hu_suf : u <:+ w ++ [a] := by
-      by_contra hnsuf
-      have hm : w.length + 1 ∈ endpos w u := by
-        have hmem : w.length + 1 ∈ insert (w.length + 1) E := Finset.mem_insert_self _ _
-        rwa [← hu, endpos_append_singleton_right, ite_eq_right hnsuf] at hmem
-      have := (mem_endpos_iff.mp hm).1
-      omega
-    refine ⟨nonempty_of_mem_endposClasses hEw, u, v, ?_, ?_, hu_suf, hv_not⟩
-    · rw [← erase_endpos_append_singleton_right w u a, hu, Finset.erase_insert hnotm]
-    · rw [← erase_endpos_append_singleton_right w v a, hv, Finset.erase_eq_of_notMem hnotm]
-  · rintro ⟨hEne, u, v, huE, hvE, hu_suf, hv_not⟩
-    have hv_inf : v <:+: w := endpos_nonempty_iff_isInfix.mp (hvE.symm ▸ hEne)
-    refine ⟨hvE ▸ endpos_mem_endposClasses w hv_inf, ?_, ?_⟩
-    · have h := endpos_mem_endposClasses (w ++ [a])
-        (hv_inf.trans (List.prefix_append w [a]).isInfix)
-      rwa [endpos_append_singleton_right, ite_eq_right hv_not, hvE] at h
-    · have h := endpos_mem_endposClasses (w ++ [a]) hu_suf.isInfix
-      rwa [endpos_append_singleton_right, ite_eq_left hu_suf, huE] at h
+    have hnotm : w.length + 1 ∉ endpos w x := by simp [mem_endpos_iff]
+    exact ⟨nonempty_of_mem_endposClasses hEw, u, v,
+      by rw [← erase_endpos_append_singleton_right w u a, hu, Finset.erase_insert hnotm],
+      by rw [← erase_endpos_append_singleton_right w v a, hv, Finset.erase_eq_of_notMem hnotm],
+      length_mem_endpos_iff.mp (by simp [hu]),
+      fun h => hnotm (hv ▸ by simpa using length_mem_endpos_iff.mpr h)⟩
+  · have hv_inf : v <:+: w := endpos_nonempty_iff_isInfix.mp (hvE.symm ▸ hEne)
+    exact ⟨hvE ▸ endpos_mem_endposClasses w hv_inf,
+      by simpa only [endpos_append_singleton_right, ite_eq_right hv_not, hvE] using
+        endpos_mem_endposClasses (w ++ [a]) (hv_inf.trans (List.prefix_append w [a]).isInfix),
+      by simpa only [endpos_append_singleton_right, ite_eq_left hu_suf, huE] using
+        endpos_mem_endposClasses (w ++ [a]) hu_suf.isInfix⟩
 
 /-- **Unique state-splitting theorem** (`[CrochemoreHancart1997]`, §7): extending `w` to
 `w ++ [a]` splits at most one `endpos` equivalence class of `w`. -/
 theorem card_splitStates_le_one (w : List α) (a : α) : (splitStates w a).card ≤ 1 := by
   refine Finset.card_le_one.mpr fun F₁ hF₁ F₂ hF₂ => ?_
-  obtain ⟨hne₁, u₁, v₁, hu₁, hv₁, hsuf₁, hnsuf₁⟩ := mem_splitStates_iff.mp hF₁
-  obtain ⟨hne₂, u₂, v₂, hu₂, hv₂, hsuf₂, hnsuf₂⟩ := mem_splitStates_iff.mp hF₂
-  have hEq : ∀ {F G : Finset ℕ} {u v u' : List α},
-      G.Nonempty → endpos w u = F → endpos w v = F → endpos w u' = G →
-      u <:+ w ++ [a] → ¬ v <:+ w ++ [a] → u' <:+ w ++ [a] → u.length ≤ u'.length → F = G := by
-    intro F G u v u' hG hu hv hu' hsu hnv hsu' hlen
-    have hGF : G ⊆ F := hu ▸ hu' ▸ endpos_subset_of_suffix
-      (List.suffix_of_suffix_length_le hsu hsu' hlen)
-    obtain ⟨i, hiG⟩ := hG
-    have hiv : i ∈ endpos w v := hv.symm ▸ hGF hiG
-    have hiu' : i ∈ endpos w u' := hu'.symm ▸ hiG
-    rcases le_total v.length u'.length with hvu' | hu'v
-    · exact absurd ((List.suffix_of_suffix_length_le (mem_endpos_iff.mp hiv).2
-        (mem_endpos_iff.mp hiu').2 hvu').trans hsu') hnv
-    · exact Finset.Subset.antisymm (hv ▸ hu' ▸ endpos_subset_of_suffix
-        (List.suffix_of_suffix_length_le (mem_endpos_iff.mp hiu').2
-          (mem_endpos_iff.mp hiv).2 hu'v)) hGF
-  rcases le_total u₁.length u₂.length with hle | hle
-  · exact hEq hne₂ hu₁ hv₁ hu₂ hsuf₁ hnsuf₁ hsuf₂ hle
-  · exact (hEq hne₁ hu₂ hv₂ hu₁ hsuf₂ hnsuf₂ hsuf₁ hle).symm
+  obtain ⟨hne₁, u₁, v₁, rfl, hv₁, hsuf₁, hnsuf₁⟩ := mem_splitStates_iff.mp hF₁
+  obtain ⟨hne₂, u₂, v₂, rfl, hv₂, hsuf₂, hnsuf₂⟩ := mem_splitStates_iff.mp hF₂
+  clear hF₁ hF₂
+  wlog hlen : u₁.length ≤ u₂.length generalizing u₁ v₁ u₂ v₂
+  · exact (this u₂ v₂ hne₂ hv₂ hsuf₂ hnsuf₂ u₁ v₁ hne₁ hv₁ hsuf₁ hnsuf₁
+      (Nat.le_of_not_ge hlen)).symm
+  have hsub := endpos_subset_of_suffix (w := w) (List.suffix_of_suffix_length_le hsuf₁ hsuf₂ hlen)
+  obtain ⟨i, hi⟩ := hne₂
+  rcases le_total v₁.length u₂.length with h | h
+  · exact absurd ((List.suffix_of_suffix_length_le (mem_endpos_iff.mp (hv₁.symm ▸ hsub hi)).2
+      (mem_endpos_iff.mp hi).2 h).trans hsuf₂) hnsuf₁
+  · exact Finset.Subset.antisymm (hv₁ ▸ endpos_subset_of_suffix (List.suffix_of_suffix_length_le
+      (mem_endpos_iff.mp hi).2 (mem_endpos_iff.mp (hv₁.symm ▸ hsub hi)).2 h)) hsub
 
 /-- **Exact online state-count recurrence** (`[CrochemoreHancart1997]`, §7): appending
 a single symbol `a` to `w` adds the new full-word class `{w.length + 1}` plus one class for each
 split class in `splitStates w a`. -/
 theorem card_endposClasses_append_singleton (w : List α) (a : α) :
     (endposClasses (w ++ [a])).card = (endposClasses w).card + 1 + (splitStates w a).card := by
-  set m := w.length + 1
-  set S := endposClasses w
-  set S' := endposClasses (w ++ [a])
-  have hsing : ({m} : Finset ℕ) ∈ S' := by
-    simpa only [S', m, endpos_self, List.length_append, List.length_singleton] using
-      endpos_mem_endposClasses (w ++ [a]) List.infix_rfl
-  let S'_rest := S'.erase {m}
-  have herase_maps : ∀ E ∈ S'_rest, E.erase m ∈ S := fun E hE => by
-    obtain ⟨hne_sing, hE_in⟩ := Finset.mem_erase.mp hE
-    obtain ⟨u, _, rfl⟩ := mem_endposClasses_iff.mp hE_in
-    have hne : (endpos w u).Nonempty := by
-      rw [← erase_endpos_append_singleton_right w u a, ← Finset.ne_empty_iff_nonempty, ne_eq,
-        Finset.erase_eq_empty_iff]
-      exact not_or.mpr ⟨(nonempty_of_mem_endposClasses hE_in).ne_empty, hne_sing⟩
-    rw [erase_endpos_append_singleton_right]
-    exact endpos_mem_endposClasses w (endpos_nonempty_iff_isInfix.mp hne)
-  have hfiber : ∀ F ∈ S,
-      (S'_rest.filter fun E => E.erase m = F).card = if F ∈ splitStates w a then 2 else 1 := by
-    intro F hF
-    obtain ⟨u, hu, hEu⟩ := mem_endposClasses_iff.mp hF
-    have hnotm : m ∉ F := fun hm =>
-      Nat.not_lt.mpr (mem_endpos_iff.mp (hEu.symm ▸ hm)).1 (Nat.lt_succ_self _)
-    have hpair : (S'_rest.filter fun E => E.erase m = F) =
-        ({F, insert m F} : Finset (Finset ℕ)).filter (· ∈ S') := by
-      ext E
-      simp only [Finset.mem_filter, S'_rest, Finset.mem_erase, Finset.mem_insert,
-        Finset.mem_singleton]
-      refine ⟨fun ⟨⟨_, hES'⟩, hEq⟩ => ⟨?_, hES'⟩, fun ⟨hE, hES'⟩ => ?_⟩
-      · exact if hmE : m ∈ E then Or.inr (hEq ▸ (Finset.insert_erase hmE).symm)
-          else Or.inl (hEq ▸ (Finset.erase_eq_of_notMem hmE).symm)
-      · have hEq : E.erase m = F :=
-          hE.elim (fun h => h.symm ▸ Finset.erase_eq_of_notMem hnotm)
-            (fun h => h.symm ▸ Finset.erase_insert hnotm)
-        exact ⟨⟨fun h => (nonempty_of_mem_endposClasses hF).ne_empty
-          (hEq ▸ h ▸ Finset.erase_singleton m), hES'⟩, hEq⟩
-    have hex : F ∈ S' ∨ insert m F ∈ S' := by
-      have hmem := endpos_mem_endposClasses (w ++ [a]) (hu.trans (List.prefix_append w [a]).isInfix)
-      rw [endpos_append_singleton_right, hEu] at hmem
-      split_ifs at hmem <;> [exact Or.inr hmem; exact Or.inl hmem]
-    have hne_pair : F ≠ insert m F := fun h => hnotm (h ▸ Finset.mem_insert_self m F)
-    have hsp_iff : F ∈ splitStates w a ↔ F ∈ S' ∧ insert m F ∈ S' := by
-      simp only [splitStates, Finset.mem_filter, hF, true_and, S, S', m]
-    rw [hpair, Finset.filter_insert, Finset.filter_singleton]
-    simp only [hsp_iff]
-    by_cases h1 : F ∈ S' <;> by_cases h2 : insert m F ∈ S'
-    · simp only [h1, h2, ↓reduceIte, and_self, Finset.card_pair hne_pair]
-    · simp only [h1, h2, ↓reduceIte, and_false,
-        Finset.card_insert_of_notMem (Finset.notMem_empty F), Finset.card_empty]
-    · simp only [h1, h2, ↓reduceIte, false_and, Finset.card_singleton]
-    · exact absurd (hex.resolve_left h1) h2
-  have hsum := Finset.card_eq_sum_card_fiberwise (f := fun E : Finset ℕ => E.erase m) herase_maps
-  rw [Finset.sum_congr rfl hfiber, Finset.sum_ite, Finset.sum_const_nat (fun _ _ => rfl),
-    Finset.sum_const_nat (fun _ _ => rfl), mul_one] at hsum
-  have hsp : S.filter (· ∈ splitStates w a) = splitStates w a :=
-    Finset.filter_mem_eq_inter.trans (Finset.inter_eq_right.mpr (Finset.filter_subset _ _))
-  have hpart := Finset.card_filter_add_card_filter_not (s := S) (· ∈ splitStates w a)
-  have hrest : S'_rest.card + 1 = S'.card := Finset.card_erase_add_one hsing
-  rw [hsp] at hsum hpart
+  let m := w.length + 1
+  let S := endposClasses w
+  let S' := endposClasses (w ++ [a])
+  let A := S.filter (· ∈ S')
+  let B := S.filter (insert m · ∈ S')
+  have hnotm {F} (hF : F ∈ S) : m ∉ F := by
+    obtain ⟨u, _, rfl⟩ := mem_endposClasses_iff.mp hF
+    simp [mem_endpos_iff, m]
+  have hS'_eq : S' = A ∪ (insert ∅ B).image (insert m) := by
+    ext E
+    simp only [A, B, Finset.mem_union, Finset.mem_image, Finset.mem_insert, Finset.mem_filter]
+    refine ⟨fun hE => ?_, fun h => h.elim And.right fun ⟨_, hF, hEq⟩ => hEq ▸ hF.elim
+      (· ▸ by simpa [S', m] using endpos_mem_endposClasses (w ++ [a]) List.infix_rfl) And.right⟩
+    obtain ⟨u, _, rfl⟩ := mem_endposClasses_iff.mp hE
+    rw [endpos_append_singleton_right] at hE ⊢
+    split_ifs at hE ⊢
+    · exact .inr ⟨endpos w u, (endpos w u).eq_empty_or_nonempty.imp_right fun hne =>
+        ⟨endpos_mem_endposClasses w (endpos_nonempty_iff_isInfix.mp hne), hE⟩, rfl⟩
+    · exact .inl ⟨endpos_mem_endposClasses w
+        (endpos_nonempty_iff_isInfix.mp (nonempty_of_mem_endposClasses hE)), hE⟩
+  have hAB_union : A ∪ B = S := (Finset.filter_or ..).symm.trans <|
+    Finset.filter_true_of_mem fun F hF => by
+      obtain ⟨u, hu, rfl⟩ := mem_endposClasses_iff.mp hF
+      have h := endpos_mem_endposClasses (w ++ [a]) (hu.trans (List.prefix_append w [a]).isInfix)
+      rw [endpos_append_singleton_right] at h
+      split_ifs at h <;> simp [h, m, S']
+  have hnotm' {F} (hF : F ∈ insert ∅ B) : m ∉ F := (Finset.mem_insert.mp hF).elim
+    (· ▸ Finset.notMem_empty m) fun h => hnotm (Finset.mem_filter.mp h).1
+  have hAB := Finset.card_union_add_card_inter A B
+  rw [show A ∩ B = splitStates w a from (Finset.filter_and ..).symm] at hAB
+  simp only [hAB_union] at hAB
+  rw [show (endposClasses (w ++ [a])).card = S'.card from rfl, hS'_eq,
+    Finset.card_union_of_disjoint (Finset.disjoint_left.mpr fun _ hEA hE => by
+      obtain ⟨_, _, rfl⟩ := Finset.mem_image.mp hE
+      exact hnotm (Finset.mem_filter.mp hEA).1 (Finset.mem_insert_self m _)),
+    Finset.card_image_of_injOn fun F₁ h₁ F₂ h₂ h => by
+      simpa [Finset.erase_insert (hnotm' h₁), Finset.erase_insert (hnotm' h₂)] using
+        congrArg (Finset.erase · m) h,
+    Finset.card_insert_of_notMem fun h =>
+      (nonempty_of_mem_endposClasses (Finset.mem_filter.mp h).1).ne_empty rfl]
+  change A.card + (B.card + 1) = S.card + 1 + (splitStates w a).card
   omega
 
 /-! ## Concrete ground evaluations -/

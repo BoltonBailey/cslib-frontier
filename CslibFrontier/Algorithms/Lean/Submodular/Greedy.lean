@@ -14,8 +14,6 @@ public import Mathlib.Analysis.Complex.Exponential
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Data.List.EraseDups
 import CslibFrontier.Tactic.FinsetCard
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Greedy Cardinality-Constrained Submodular Maximization
@@ -163,29 +161,22 @@ variable {α : Type} {β : Type} [DecidableEq α] [LinearOrder β]
     (f : Finset α → β) (S : Finset α) (best : α) (bestVal : β) (cs : List α) :
     scanCandidatesM (fun T => (pure (f T) : m β)) S best bestVal cs =
       pure (scanCandidates f S best bestVal cs) := by
-  induction cs generalizing best bestVal with
-  | nil => rfl
-  | cons c cs ih =>
-    simp only [scanCandidatesM, scanCandidates, pure_bind]
-    split_ifs <;> exact ih _ _
+  induction cs generalizing best bestVal <;>
+    simp [scanCandidatesM, scanCandidates, apply_ite pure, *]
 
 @[simp] theorem submodularGreedyStepM_pure [LawfulMonad m]
     (f : Finset α → β) (u : List α) (S : Finset α) :
     submodularGreedyStepM (fun T => (pure (f T) : m β)) u S =
       pure (submodularGreedyStep f u S) := by
   unfold submodularGreedyStepM submodularGreedyStep
-  cases u.filter (· ∉ S) with
-  | nil => rfl
-  | cons c₀ cs => simp [scanCandidatesM_pure]
+  cases u.filter (· ∉ S) <;> simp [scanCandidatesM_pure]
 
 @[simp] theorem submodularGreedyLoopM_pure [LawfulMonad m]
     (f : Finset α → β) (u : List α) (k : ℕ) (S : Finset α) :
     submodularGreedyLoopM (fun T => (pure (f T) : m β)) u k S =
       pure (submodularGreedyLoop f u k S) := by
-  induction k generalizing S with
-  | zero => rfl
-  | succ k ih =>
-    simp [submodularGreedyLoopM, submodularGreedyLoop, submodularGreedyStepM_pure, ih]
+  induction k generalizing S <;>
+    simp [submodularGreedyLoopM, submodularGreedyLoop, submodularGreedyStepM_pure, *]
 
 @[simp] theorem submodularGreedyM_pure [LawfulMonad m]
     (f : Finset α → β) (xs : List α) (k : ℕ) :
@@ -205,12 +196,8 @@ theorem _root_.Cslib.IsMonadHom.map_scanCandidatesM
     (evalSet : Finset α → m β) (S : Finset α) (best : α) (bestVal : β) (cs : List α) :
     φ (scanCandidatesM evalSet S best bestVal cs) =
       scanCandidatesM (fun T => φ (evalSet T)) S best bestVal cs := by
-  induction cs generalizing best bestVal with
-  | nil => simp [scanCandidatesM, hφ.map_pure]
-  | cons c cs ih =>
-    simp only [scanCandidatesM, hφ.map_bind]
-    congr 1 with v : 1
-    split_ifs <;> exact ih _ _
+  induction cs generalizing best bestVal <;>
+    simp [scanCandidatesM, hφ.map_pure, hφ.map_bind, apply_ite φ, *]
 
 @[grind .]
 theorem _root_.Cslib.IsMonadHom.map_submodularGreedyStepM
@@ -219,14 +206,8 @@ theorem _root_.Cslib.IsMonadHom.map_submodularGreedyStepM
     φ (submodularGreedyStepM evalSet u S) =
       submodularGreedyStepM (fun T => φ (evalSet T)) u S := by
   unfold submodularGreedyStepM
-  cases u.filter (· ∉ S) with
-  | nil => simp [hφ.map_pure]
-  | cons c₀ cs =>
-    simp only [hφ.map_bind]
-    congr 1 with v₀ : 1
-    rw [hφ.map_scanCandidatesM]
-    congr 1 with p : 1
-    exact hφ.map_pure _
+  cases u.filter (· ∉ S) <;>
+    simp [hφ.map_pure, hφ.map_bind, hφ.map_scanCandidatesM]
 
 @[grind .]
 theorem _root_.Cslib.IsMonadHom.map_submodularGreedyLoopM
@@ -234,12 +215,8 @@ theorem _root_.Cslib.IsMonadHom.map_submodularGreedyLoopM
     (evalSet : Finset α → m β) (u : List α) (k : ℕ) (S : Finset α) :
     φ (submodularGreedyLoopM evalSet u k S) =
       submodularGreedyLoopM (fun T => φ (evalSet T)) u k S := by
-  induction k generalizing S with
-  | zero => simp [submodularGreedyLoopM, hφ.map_pure]
-  | succ k ih =>
-    simp only [submodularGreedyLoopM, hφ.map_bind, hφ.map_submodularGreedyStepM]
-    congr 1 with S' : 1
-    exact ih S'
+  induction k generalizing S <;>
+    simp [submodularGreedyLoopM, hφ.map_pure, hφ.map_bind, hφ.map_submodularGreedyStepM, *]
 
 @[grind .]
 theorem _root_.Cslib.IsMonadHom.map_submodularGreedyM
@@ -259,68 +236,50 @@ section Feasibility
 
 variable {α : Type*} {β : Type*} [DecidableEq α] [LinearOrder β]
 
+private theorem scanCandidates_spec (f : Finset α → β) (S : Finset α)
+    (best : α) (bestVal : β) (cs : List α) :
+    let r := scanCandidates f S best bestVal cs
+    (bestVal = f (insert best S) → r.2 = f (insert r.1 S)) ∧
+      r.1 ∈ best :: cs ∧ bestVal ≤ r.2 ∧ ∀ x ∈ cs, f (insert x S) ≤ r.2 := by
+  induction cs generalizing best bestVal with
+  | nil => exact ⟨id, .head _, le_rfl, fun _ h => nomatch h⟩
+  | cons c cs ih =>
+    dsimp only [scanCandidates]
+    split_ifs with hlt
+    · obtain ⟨hsnd, hmem, hle, hall⟩ := ih c (f (insert c S))
+      exact ⟨fun _ => hsnd rfl, .tail _ hmem, hlt.le.trans hle,
+        List.forall_mem_cons.mpr ⟨hle, hall⟩⟩
+    · obtain ⟨hsnd, hmem, hle, hall⟩ := ih best bestVal
+      exact ⟨hsnd, (List.mem_cons.mp hmem).elim (List.mem_cons.mpr ∘ .inl)
+          (List.mem_cons_of_mem _ ∘ List.mem_cons_of_mem _),
+        hle, List.forall_mem_cons.mpr ⟨(not_lt.mp hlt).trans hle, hall⟩⟩
+
 theorem scanCandidates_snd_eq (f : Finset α → β) (S : Finset α)
     {best : α} {bestVal : β} (hval : bestVal = f (insert best S)) (cs : List α) :
     (scanCandidates f S best bestVal cs).2 =
-      f (insert (scanCandidates f S best bestVal cs).1 S) := by
-  induction cs generalizing best bestVal with
-  | nil => exact hval
-  | cons c cs ih =>
-    simp only [scanCandidates]
-    split_ifs with hlt
-    · exact ih rfl
-    · exact ih hval
+      f (insert (scanCandidates f S best bestVal cs).1 S) :=
+  (scanCandidates_spec f S best bestVal cs).1 hval
 
 theorem scanCandidates_fst_mem (f : Finset α → β) (S : Finset α)
     (best : α) (bestVal : β) (cs : List α) :
-    (scanCandidates f S best bestVal cs).1 ∈ best :: cs := by
-  induction cs generalizing best bestVal with
-  | nil => simp [scanCandidates]
-  | cons c cs ih =>
-    simp only [scanCandidates]
-    split_ifs with hlt
-    · exact List.mem_cons_of_mem best (ih c (f (insert c S)))
-    · rcases List.mem_cons.mp (ih best bestVal) with h | h
-      · exact List.mem_cons.mpr (Or.inl h)
-      · exact List.mem_cons_of_mem best (List.mem_cons_of_mem c h)
+    (scanCandidates f S best bestVal cs).1 ∈ best :: cs :=
+  (scanCandidates_spec f S best bestVal cs).2.1
 
 theorem le_scanCandidates_snd (f : Finset α → β) (S : Finset α)
     (best : α) (bestVal : β) (cs : List α) :
-    bestVal ≤ (scanCandidates f S best bestVal cs).2 := by
-  induction cs generalizing best bestVal with
-  | nil => exact le_rfl
-  | cons c cs ih =>
-    simp only [scanCandidates]
-    split_ifs with hlt
-    · exact hlt.le.trans (ih c (f (insert c S)))
-    · exact ih best bestVal
+    bestVal ≤ (scanCandidates f S best bestVal cs).2 :=
+  (scanCandidates_spec f S best bestVal cs).2.2.1
 
 theorem forall_le_scanCandidates_snd (f : Finset α → β) (S : Finset α)
     (best : α) (bestVal : β) (cs : List α) :
-    ∀ x ∈ cs, f (insert x S) ≤ (scanCandidates f S best bestVal cs).2 := by
-  induction cs generalizing best bestVal with
-  | nil => intro _ hx; cases hx
-  | cons c cs ih =>
-    intro x hx
-    simp only [scanCandidates]
-    rcases List.mem_cons.mp hx with rfl | hx_cs
-    · split_ifs with hlt
-      · exact le_scanCandidates_snd f S x (f (insert x S)) cs
-      · exact (not_lt.mp hlt).trans (le_scanCandidates_snd f S best bestVal cs)
-    · split_ifs with hlt
-      · exact ih c (f (insert c S)) x hx_cs
-      · exact ih best bestVal x hx_cs
+    ∀ x ∈ cs, f (insert x S) ≤ (scanCandidates f S best bestVal cs).2 :=
+  (scanCandidates_spec f S best bestVal cs).2.2.2
 
 theorem scanCandidates_eq_of_forall_le (f : Finset α → β) (S : Finset α)
     (best : α) (bestVal : β) {cs : List α}
     (h : ∀ c ∈ cs, f (insert c S) ≤ bestVal) :
     scanCandidates f S best bestVal cs = (best, bestVal) := by
-  induction cs with
-  | nil => rfl
-  | cons c cs ih =>
-    have hc : ¬ bestVal < f (insert c S) := not_lt.mpr (h c List.mem_cons_self)
-    simp only [scanCandidates, hc, ↓reduceIte]
-    exact ih fun y hy => h y (List.mem_cons_of_mem c hy)
+  induction cs <;> simp_all [scanCandidates, not_lt_of_ge]
 
 @[simp] theorem submodularGreedyLoop_zero (f : Finset α → β) (u : List α) (S : Finset α) :
     submodularGreedyLoop f u 0 S = S := rfl
@@ -328,9 +287,7 @@ theorem scanCandidates_eq_of_forall_le (f : Finset α → β) (S : Finset α)
 theorem submodularGreedyLoop_succ_right (f : Finset α → β) (u : List α) (m : ℕ) (S : Finset α) :
     submodularGreedyLoop f u (m + 1) S =
       submodularGreedyStep f u (submodularGreedyLoop f u m S) := by
-  fun_induction submodularGreedyLoop f u m S with
-  | case1 => rfl
-  | case2 => assumption
+  fun_induction submodularGreedyLoop f u m S <;> simp_all [submodularGreedyLoop]
 
 @[simp] theorem submodularGreedy_zero (f : Finset α → β) (xs : List α) :
     submodularGreedy f xs 0 = ∅ := rfl
@@ -343,9 +300,7 @@ theorem submodularGreedy_succ (f : Finset α → β) (xs : List α) (m : ℕ) :
 theorem subset_submodularGreedyStep (f : Finset α → β) (u : List α) (S : Finset α) :
     S ⊆ submodularGreedyStep f u S := by
   unfold submodularGreedyStep
-  cases u.filter (· ∉ S) with
-  | nil => exact Finset.Subset.refl S
-  | cons c₀ cs => exact Finset.subset_insert _ S
+  cases u.filter (· ∉ S) <;> simp [Finset.subset_insert]
 
 /-- A greedy round either finds every element of `u` already in `S` and returns `S`, or inserts
 some `x ∈ u` with `x ∉ S`. -/
@@ -353,49 +308,34 @@ theorem submodularGreedyStep_eq_or (f : Finset α → β) (u : List α) (S : Fin
     (∀ x ∈ u, x ∈ S) ∧ submodularGreedyStep f u S = S ∨
       ∃ x ∈ u, x ∉ S ∧ submodularGreedyStep f u S = insert x S := by
   unfold submodularGreedyStep
-  cases hfilt : u.filter (· ∉ S) with
-  | nil =>
-    exact Or.inl ⟨fun x hx => by simpa using List.filter_eq_nil_iff.mp hfilt x hx, rfl⟩
-  | cons c₀ cs =>
-    have hmem := scanCandidates_fst_mem f S c₀ (f (insert c₀ S)) cs
-    rw [← hfilt, List.mem_filter] at hmem
-    exact Or.inr ⟨_, hmem.1, of_decide_eq_true hmem.2, rfl⟩
+  rcases hfilt : u.filter (· ∉ S) with _ | ⟨c₀, cs⟩
+  · exact .inl ⟨fun x hx => by simpa using List.filter_eq_nil_iff.mp hfilt x hx, rfl⟩
+  · have hmem := List.mem_filter.mp (hfilt ▸ scanCandidates_fst_mem f S c₀ (f (insert c₀ S)) cs)
+    exact .inr ⟨_, hmem.1, of_decide_eq_true hmem.2, rfl⟩
 
 theorem submodularGreedyStep_subset_toFinset (f : Finset α → β) {u : List α} {S : Finset α}
     (hS : S ⊆ u.toFinset) :
     submodularGreedyStep f u S ⊆ u.toFinset := by
-  rcases submodularGreedyStep_eq_or f u S with ⟨-, heq⟩ | ⟨x, hxu, -, heq⟩ <;> rw [heq]
-  · exact hS
-  · exact Finset.insert_subset (List.mem_toFinset.mpr hxu) hS
+  rcases submodularGreedyStep_eq_or f u S with ⟨-, heq⟩ | ⟨x, hxu, -, heq⟩ <;>
+    simp_all [Finset.insert_subset]
 
 theorem submodularGreedyStep_max (f : Finset α → β) (u : List α) (S : Finset α)
     {x : α} (hxu : x ∈ u) (hxS : x ∉ S) :
     f (insert x S) ≤ f (submodularGreedyStep f u S) := by
-  have hx_filt : x ∈ u.filter (· ∉ S) :=
-    List.mem_filter.mpr ⟨hxu, decide_eq_true hxS⟩
   unfold submodularGreedyStep
-  cases hfilt : u.filter (· ∉ S) with
-  | nil =>
-    rw [hfilt] at hx_filt
-    cases hx_filt
-  | cons c₀ cs =>
-    rw [hfilt] at hx_filt
-    have hsnd : (scanCandidates f S c₀ (f (insert c₀ S)) cs).2 =
-        f (insert (scanCandidates f S c₀ (f (insert c₀ S)) cs).1 S) :=
-      scanCandidates_snd_eq f S rfl cs
-    rw [← hsnd]
-    rcases List.mem_cons.mp hx_filt with rfl | hx_cs
-    · exact le_scanCandidates_snd f S x (f (insert x S)) cs
-    · exact forall_le_scanCandidates_snd f S c₀ (f (insert c₀ S)) cs x hx_cs
+  rcases hfilt : u.filter (· ∉ S) with _ | ⟨c₀, cs⟩
+  · exact absurd (List.mem_filter.mpr ⟨hxu, decide_eq_true hxS⟩) (hfilt ▸ List.not_mem_nil)
+  · rw [← scanCandidates_snd_eq f S rfl cs]
+    exact (List.mem_cons.mp (hfilt ▸ List.mem_filter.mpr ⟨hxu, decide_eq_true hxS⟩)).elim
+      (fun (h : x = c₀) => h.symm ▸ le_scanCandidates_snd f S c₀ _ cs)
+      (forall_le_scanCandidates_snd f S c₀ _ cs x)
 
 theorem submodularGreedy_subset_toFinset (f : Finset α → β) (xs : List α) (k : ℕ) :
     submodularGreedy f xs k ⊆ xs.toFinset := by
   rw [← List.toFinset_eraseDups xs]
   induction k with
-  | zero => simp
-  | succ m ih =>
-    rw [submodularGreedy_succ]
-    exact submodularGreedyStep_subset_toFinset f ih
+  | zero => exact Finset.empty_subset _
+  | succ m ih => exact submodularGreedy_succ f xs m ▸ submodularGreedyStep_subset_toFinset f ih
 
 theorem mem_of_mem_submodularGreedy {f : Finset α → β} {xs : List α} {k : ℕ} {x : α}
     (hx : x ∈ submodularGreedy f xs k) : x ∈ xs :=
@@ -404,28 +344,21 @@ theorem mem_of_mem_submodularGreedy {f : Finset α → β} {xs : List α} {k : �
 theorem card_submodularGreedy_eq_min (f : Finset α → β) (xs : List α) (k : ℕ) :
     (submodularGreedy f xs k).card = min k xs.toFinset.card := by
   rw [← List.toFinset_eraseDups xs]
-  set u := xs.eraseDups
   induction k with
   | zero => simp
   | succ m ih =>
+    have hS := List.toFinset_eraseDups xs ▸ submodularGreedy_subset_toFinset f xs m
     rw [submodularGreedy_succ]
-    set S := submodularGreedy f xs m
-    have hS_sub : S ⊆ u.toFinset := by
-      simpa [u, S, List.toFinset_eraseDups] using submodularGreedy_subset_toFinset f xs m
-    rcases submodularGreedyStep_eq_or f u S with ⟨hall, heq⟩ | ⟨x, hxu, hxS, heq⟩
-    · -- no candidate remains, so `S` is all of `u`
-      have hSeq : S.card = u.toFinset.card := congrArg Finset.card <|
-        Finset.Subset.antisymm hS_sub fun a ha => hall a (List.mem_toFinset.mp ha)
+    rcases submodularGreedyStep_eq_or f xs.eraseDups _ with ⟨hall, heq⟩ | ⟨x, hxu, hxS, heq⟩
+    · have := congrArg Finset.card (hS.antisymm fun a ha => hall a (List.mem_toFinset.mp ha))
       rw [heq]
       omega
-    · -- `x ∈ u \ S`, so `S` has not exhausted `u` yet
-      rw [heq]
+    · rw [heq]
       finset_card [List.mem_toFinset.mpr hxu]
 
 theorem card_submodularGreedy_le (f : Finset α → β) (xs : List α) (k : ℕ) :
-    (submodularGreedy f xs k).card ≤ k := by
-  rw [card_submodularGreedy_eq_min]
-  exact min_le_left k xs.toFinset.card
+    (submodularGreedy f xs k).card ≤ k :=
+  card_submodularGreedy_eq_min f xs k ▸ min_le_left k xs.toFinset.card
 
 end Feasibility
 
@@ -445,21 +378,15 @@ theorem sub_submodularGreedyStep_le
     {OPT : Finset α} (hOPT_sub : OPT ⊆ u.toFinset) (hOPT_card : OPT.card ≤ k)
     (S : Finset α) :
     f OPT - f (submodularGreedyStep f u S) ≤ (1 - 1 / (k : β)) * (f OPT - f S) := by
-  have hk_pos : (0 : β) < (k : β) := Nat.cast_pos.mpr hk
-  set S' := submodularGreedyStep f u S
-  have hstep_nonneg : 0 ≤ f S' - f S := sub_nonneg.mpr (hmono (subset_submodularGreedyStep f u S))
-  have hsum_le : f OPT - f S ≤ (k : β) * (f S' - f S) := calc
-    f OPT - f S ≤ ∑ x ∈ OPT \ S, marginalGain f S x :=
-      hf.sub_le_sum_marginalGain_of_monotone hmono S OPT
-    _ ≤ ∑ _x ∈ OPT \ S, (f S' - f S) := Finset.sum_le_sum fun x hx => sub_le_sub_right
-      (submodularGreedyStep_max f u S (List.mem_toFinset.mp (hOPT_sub (Finset.mem_sdiff.mp hx).1))
-        (Finset.mem_sdiff.mp hx).2) (f S)
-    _ = ((OPT \ S).card : β) * (f S' - f S) := by rw [Finset.sum_const, nsmul_eq_mul]
-    _ ≤ (k : β) * (f S' - f S) := by
-      gcongr; exact_mod_cast (Finset.card_le_card Finset.sdiff_subset).trans hOPT_card
-  have hdiv : (f OPT - f S) / k ≤ f S' - f S := (div_le_iff₀' hk_pos).2 hsum_le
+  have hsum : f OPT - f S ≤ (k : β) * (f (submodularGreedyStep f u S) - f S) :=
+    (hf.sub_le_sum_marginalGain_of_monotone hmono S OPT).trans <|
+      (Finset.sum_le_card_nsmul _ _ _ fun x hx => sub_le_sub_right
+        (submodularGreedyStep_max f u S (List.mem_toFinset.mp (hOPT_sub (Finset.mem_sdiff.mp hx).1))
+          (Finset.mem_sdiff.mp hx).2) _).trans <|
+        (nsmul_le_nsmul_left (sub_nonneg.mpr (hmono (subset_submodularGreedyStep f u S)))
+          ((Finset.card_le_card Finset.sdiff_subset).trans hOPT_card)).trans_eq (nsmul_eq_mul k _)
   rw [one_sub_mul, one_div_mul_eq_div]
-  linarith
+  linarith [(div_le_iff₀' (Nat.cast_pos.mpr hk : (0 : β) < k)).2 hsum]
 
 /-- Residual gap bound after `m` greedy steps against any cardinality-`k` benchmark `OPT` (`k ≥ 1`):
 `f OPT - f (submodularGreedy f xs m) ≤ (1 - 1 / (k : β)) ^ m * (f OPT - f ∅)`. -/
@@ -469,15 +396,12 @@ theorem sub_submodularGreedy_le_pow_mul
     {OPT : Finset α} (hOPT_sub : OPT ⊆ xs.toFinset) (hOPT_card : OPT.card ≤ k) :
     f OPT - f (submodularGreedy f xs m) ≤
       (1 - 1 / (k : β)) ^ m * (f OPT - f ∅) := by
-  have hfactor_nonneg : (0 : β) ≤ 1 - 1 / (k : β) := Nat.one_sub_one_div_cast_nonneg k
-  have hOPT_u : OPT ⊆ xs.eraseDups.toFinset := by
-    rwa [List.toFinset_eraseDups]
   induction m with
   | zero => simp
   | succ m ih =>
     rw [submodularGreedy_succ, pow_succ', mul_assoc]
-    exact (sub_submodularGreedyStep_le hf hmono hk hOPT_u hOPT_card _).trans
-      (mul_le_mul_of_nonneg_left ih hfactor_nonneg)
+    exact (sub_submodularGreedyStep_le hf hmono hk (List.toFinset_eraseDups xs ▸ hOPT_sub)
+      hOPT_card _).trans (mul_le_mul_of_nonneg_left ih (Nat.one_sub_one_div_cast_nonneg k))
 
 /-- **Nemhauser–Wolsey–Fisher `m`-Step Approximation Guarantee** ([NemhauserWolseyFisher1978],
 Section 4, Theorem 4.2): for monotone submodular `f` with `0 ≤ f ∅`, running `m` greedy steps
@@ -488,12 +412,8 @@ theorem one_sub_pow_mul_le_submodularGreedy_steps
     {xs : List α} {k : ℕ} (hk : 0 < k) (m : ℕ)
     {OPT : Finset α} (hOPT_sub : OPT ⊆ xs.toFinset) (hOPT_card : OPT.card ≤ k) :
     (1 - (1 - 1 / (k : β)) ^ m) * f OPT ≤ f (submodularGreedy f xs m) := by
-  have hfactor_nonneg : (0 : β) ≤ 1 - 1 / (k : β) := Nat.one_sub_one_div_cast_nonneg k
-  have hpow_nonneg : (0 : β) ≤ (1 - 1 / (k : β)) ^ m := pow_nonneg hfactor_nonneg m
-  have hrec := sub_submodularGreedy_le_pow_mul hf hmono hk m hOPT_sub hOPT_card
-  have hdrop : (1 - 1 / (k : β)) ^ m * (f OPT - f ∅) ≤ (1 - 1 / (k : β)) ^ m * f OPT :=
-    mul_le_mul_of_nonneg_left (sub_le_self (f OPT) hf0) hpow_nonneg
-  linarith
+  nlinarith [sub_submodularGreedy_le_pow_mul hf hmono hk m hOPT_sub hOPT_card,
+    pow_nonneg (Nat.one_sub_one_div_cast_nonneg (α := β) k) m]
 
 /-- **Nemhauser–Wolsey–Fisher Exact Algebraic Bound** ([NemhauserWolseyFisher1978], Theorem 4.2):
 after `k ≥ 1` greedy steps, `(1 - (1 - 1 / (k : β)) ^ k) * f OPT ≤ f (submodularGreedy f xs k)`
@@ -518,14 +438,11 @@ theorem one_sub_exp_neg_div_mul_le_submodularGreedy
     {f : Finset α → ℝ} (hf : IsSubmodular f) (hmono : Monotone f) (hf0 : 0 ≤ f ∅)
     {xs : List α} {k : ℕ} (hk : 0 < k) (m : ℕ)
     {OPT : Finset α} (hOPT_sub : OPT ⊆ xs.toFinset) (hOPT_card : OPT.card ≤ k) :
-    (1 - Real.exp (-(m : ℝ) / (k : ℝ))) * f OPT ≤ f (submodularGreedy f xs m) := by
-  have hexp : (1 - 1 / (k : ℝ)) ^ m ≤ Real.exp (-(m : ℝ) / (k : ℝ)) := by
-    rw [neg_div]
-    exact Real.one_sub_pow_le_exp (sub_nonneg.mp (Nat.one_sub_one_div_cast_nonneg k))
-      (by rw [mul_one_div])
-  have hOPT_nonneg : 0 ≤ f OPT := nonneg_of_empty_nonneg_of_monotone hf0 hmono OPT
-  have hcoef : 1 - Real.exp (-(m : ℝ) / (k : ℝ)) ≤ 1 - (1 - 1 / (k : ℝ)) ^ m := by linarith
-  exact (mul_le_mul_of_nonneg_right hcoef hOPT_nonneg).trans
+    (1 - Real.exp (-(m : ℝ) / (k : ℝ))) * f OPT ≤ f (submodularGreedy f xs m) :=
+  (mul_le_mul_of_nonneg_right (sub_le_sub_left
+    ((neg_div (k : ℝ) (m : ℝ)).symm ▸ Real.one_sub_pow_le_exp
+      (sub_nonneg.mp (Nat.one_sub_one_div_cast_nonneg k)) (mul_one_div (m : ℝ) k).ge) 1)
+    (nonneg_of_empty_nonneg_of_monotone hf0 hmono OPT)).trans
     (one_sub_pow_mul_le_submodularGreedy_steps hf hmono hf0 hk m hOPT_sub hOPT_card)
 
 /-- **Nemhauser–Wolsey–Fisher `(1 - 1/e)` Theorem** ([NemhauserWolseyFisher1978], Section 4,
@@ -554,23 +471,16 @@ section Tightness
 def leftCount (k : ℕ) (S : Finset (Fin k ⊕ Fin k)) : ℕ :=
   (Finset.univ.filter fun i : Fin k => Sum.inl i ∈ S).card
 
-private theorem leftCount_mono (k : ℕ) : Monotone (leftCount k) := by
-  intro A B hAB
-  exact Finset.card_le_card fun i hi => by
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hi ⊢
-    exact hAB hi
+private theorem leftCount_mono (k : ℕ) : Monotone (leftCount k) :=
+  fun _ _ hAB => Finset.card_le_card fun _ hi =>
+    Finset.mem_filter.mpr ⟨Finset.mem_univ _, hAB (Finset.mem_filter.mp hi).2⟩
 
 private theorem leftCount_insert_inl_of_notMem (k : ℕ) (i : Fin k)
     {S : Finset (Fin k ⊕ Fin k)} (hi : Sum.inl i ∉ S) :
     leftCount k (insert (Sum.inl i) S) = leftCount k S + 1 := by
-  unfold leftCount
-  have hfilt : (Finset.univ.filter fun t : Fin k => Sum.inl t ∈ insert (Sum.inl i) S) =
-      insert i (Finset.univ.filter fun t : Fin k => Sum.inl t ∈ S) := by
-    ext t
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert, Sum.inl.injEq]
-  have hi_not : i ∉ Finset.univ.filter (fun t : Fin k => Sum.inl t ∈ S) := by
-    simp [hi]
-  rw [hfilt, Finset.card_insert_of_notMem hi_not]
+  rw [leftCount, show (Finset.univ.filter fun t : Fin k => Sum.inl t ∈ insert (Sum.inl i) S) =
+      insert i (Finset.univ.filter fun t => Sum.inl t ∈ S) by ext; simp,
+    Finset.card_insert_of_notMem (by simp [hi]), leftCount]
 
 /-- Component `j` of the Nemhauser–Wolsey tight instance on `Fin k ⊕ Fin k`: saturates at `1/k`
 once `Sum.inr j ∈ S`, and otherwise grows geometrically with `leftCount k S`. -/
@@ -609,56 +519,17 @@ def tightOpt (k : ℕ) : Finset (Fin k ⊕ Fin k) :=
     tightObjective (β := β) k ∅ = 0 := by
   simp [tightObjective]
 
-private theorem marginalGain_tightComponent_inl {β : Type*} [Field β] (k : ℕ) (j i : Fin k)
-    {S : Finset (Fin k ⊕ Fin k)} (hi : Sum.inl i ∉ S) :
-    marginalGain (tightComponent (β := β) k j) S (Sum.inl i) =
-      if Sum.inr j ∈ S then 0
-      else (1 / (k : β)) * (1 - 1 / (k : β)) ^ leftCount k S * (1 / (k : β)) := by
-  unfold marginalGain tightComponent
-  have hinr : (Sum.inr j ∈ insert (Sum.inl i) S) ↔ Sum.inr j ∈ S := by simp
-  simp only [hinr]
-  split_ifs with hj
-  · exact sub_self _
-  · rw [leftCount_insert_inl_of_notMem k i hi, pow_succ]
-    ring
-
-private theorem marginalGain_tightComponent_inr_self {β : Type*} [Field β] (k : ℕ) (j : Fin k)
-    {S : Finset (Fin k ⊕ Fin k)} (hj : Sum.inr j ∉ S) :
-    marginalGain (tightComponent (β := β) k j) S (Sum.inr j) =
-      (1 / (k : β)) * (1 - 1 / (k : β)) ^ leftCount k S := by
-  unfold marginalGain tightComponent
-  simp only [Finset.mem_insert_self, ↓reduceIte, hj]
-  ring
-
-private theorem marginalGain_tightComponent_inr_ne {β : Type*} [Field β]
-    (k : ℕ) {j j' : Fin k} (hne : j' ≠ j) (S : Finset (Fin k ⊕ Fin k)) :
-    marginalGain (tightComponent (β := β) k j) S (Sum.inr j') = 0 := by
-  unfold marginalGain tightComponent
-  have hinr : (Sum.inr j ∈ insert (Sum.inr j') S) ↔ Sum.inr j ∈ S := by
-    simp [hne.symm]
-  simp [hinr, leftCount]
-
-theorem nodup_tightCandidates (k : ℕ) : (tightCandidates k).Nodup := by
-  unfold tightCandidates
-  rw [List.nodup_append]
-  refine ⟨(List.nodup_finRange k).map Sum.inl_injective,
-    (List.nodup_finRange k).map Sum.inr_injective, ?_⟩
-  intro a ha b hb hab
-  rcases List.mem_map.mp ha with ⟨i, _, rfl⟩
-  rcases List.mem_map.mp hb with ⟨j, _, rfl⟩
-  cases hab
+theorem nodup_tightCandidates (k : ℕ) : (tightCandidates k).Nodup :=
+  List.nodup_append.mpr ⟨(List.nodup_finRange k).map Sum.inl_injective,
+    (List.nodup_finRange k).map Sum.inr_injective, by simp⟩
 
 @[simp] theorem mem_tightCandidates (k : ℕ) (x : Fin k ⊕ Fin k) :
     x ∈ tightCandidates k := by
-  unfold tightCandidates
-  cases x with
-  | inl i => exact List.mem_append_left _ (List.mem_map_of_mem (List.mem_finRange i))
-  | inr j => exact List.mem_append_right _ (List.mem_map_of_mem (List.mem_finRange j))
+  cases x <;> simp [tightCandidates]
 
 theorem tightOpt_subset_toFinset (k : ℕ) :
-    tightOpt k ⊆ (tightCandidates k).toFinset := by
-  intro x _
-  exact List.mem_toFinset.mpr (mem_tightCandidates k x)
+    tightOpt k ⊆ (tightCandidates k).toFinset :=
+  fun x _ => List.mem_toFinset.mpr (mem_tightCandidates k x)
 
 @[simp] theorem card_tightOpt (k : ℕ) : (tightOpt k).card = k := by
   simp [tightOpt]
@@ -668,47 +539,22 @@ instance. -/
 private def leftPrefix (k t : ℕ) : Finset (Fin k ⊕ Fin k) :=
   (Finset.univ.filter fun i : Fin k => i.val < t).map ⟨Sum.inl, Sum.inl_injective⟩
 
-private theorem mem_leftPrefix {k t : ℕ} {x : Fin k ⊕ Fin k} :
-    x ∈ leftPrefix k t ↔ ∃ i : Fin k, i.val < t ∧ x = Sum.inl i := by
-  simp [leftPrefix, eq_comm]
-
-private theorem inr_notMem_leftPrefix {k t : ℕ} (j : Fin k) : Sum.inr j ∉ leftPrefix k t := by
-  simp [mem_leftPrefix]
-
-private theorem leftPrefix_zero (k : ℕ) : leftPrefix k 0 = ∅ := by
-  ext x
-  simp [mem_leftPrefix]
-
 private theorem leftCount_leftPrefix {k t : ℕ} (ht : t ≤ k) :
     leftCount k (leftPrefix k t) = t := by
-  unfold leftCount
-  have hfilt : (Finset.univ.filter fun i : Fin k => Sum.inl i ∈ leftPrefix k t) =
-      Finset.univ.filter (fun i : Fin k => i.val < t) := by
-    ext i
-    simp [mem_leftPrefix]
-  rw [hfilt, Fin.card_filter_val_lt, min_eq_right ht]
+  simp [leftCount, leftPrefix, Fin.card_filter_val_lt, min_eq_right ht]
 
 private theorem filter_tightCandidates_leftPrefix {k t : ℕ} (ht : t < k) :
     ∃ cs, (tightCandidates k).filter (· ∉ leftPrefix k t) = Sum.inl ⟨t, ht⟩ :: cs := by
-  have hsplit : List.finRange k =
-      (List.finRange k).take t ++ ⟨t, ht⟩ :: (List.finRange k).drop (t + 1) := by
-    have hget : (List.finRange k)[t]'(by simp [ht]) = ⟨t, ht⟩ := by simp
-    rw [← hget, ← List.drop_eq_getElem_cons, List.take_append_drop]
-  unfold tightCandidates
-  rw [hsplit, List.map_append, List.map_cons, List.append_assoc, List.filter_append]
-  have htake_nil :
-      (((List.finRange k).take t).map Sum.inl).filter (· ∉ leftPrefix k t) = [] := by
-    rw [List.filter_eq_nil_iff]
-    intro x hx
-    rcases List.mem_map.mp hx with ⟨i, hi_take, rfl⟩
-    have hi_lt : i.val < t := by
-      obtain ⟨idx, hidx, rfl⟩ := List.mem_iff_getElem.mp hi_take
-      simp at hidx ⊢; omega
-    have hmem : Sum.inl i ∈ leftPrefix k t := mem_leftPrefix.mpr ⟨i, hi_lt, rfl⟩
-    simp [hmem]
-  have ht_notMem : Sum.inl (⟨t, ht⟩ : Fin k) ∉ leftPrefix k t := by simp [mem_leftPrefix]
-  rw [htake_nil, List.nil_append, List.cons_append]
-  simp [ht_notMem]
+  have hnil : (((List.finRange k).take t).map Sum.inl).filter (· ∉ leftPrefix k t) = [] := by
+    simp only [List.filter_eq_nil_iff, List.mem_map, List.mem_take_iff_getElem,
+      List.getElem_finRange, decide_eq_true_eq, not_not, forall_exists_index, and_imp]
+    rintro _ _ j hj rfl rfl
+    simpa [leftPrefix] using (Nat.lt_min.mp hj).1
+  rw [tightCandidates, ← List.take_append_drop t (List.finRange k), List.map_append,
+    List.append_assoc, List.filter_append, hnil, List.nil_append,
+    List.drop_eq_getElem_cons (by simp [ht]), List.getElem_finRange, List.map_cons,
+    List.cons_append, List.filter_cons_of_pos (by simp [leftPrefix])]
+  exact ⟨_, rfl⟩
 
 section OrderedTightness
 
@@ -721,47 +567,37 @@ private theorem pow_leftCount_anti (k : ℕ) {A B : Finset (Fin k ⊕ Fin k)} (h
     (leftCount_mono k hAB)
 
 theorem monotone_tightComponent {k : ℕ} (hk : 0 < k) (j : Fin k) :
-    Monotone (tightComponent (β := β) k j) := by
-  have hdiv_nonneg : (0 : β) ≤ 1 / (k : β) := div_nonneg zero_le_one (Nat.cast_pos.mpr hk).le
-  intro A B hAB
+    Monotone (tightComponent (β := β) k j) := fun A B hAB => by
+  have hdiv : (0 : β) ≤ 1 / k := by positivity
   unfold tightComponent
-  split_ifs with hA hB hB
-  · exact le_rfl
-  · exact absurd (hAB hA) hB
-  · have hpow_nonneg : (0 : β) ≤ (1 - 1 / (k : β)) ^ leftCount k A :=
-      pow_nonneg (Nat.one_sub_one_div_cast_nonneg k) _
-    exact mul_le_of_le_one_right hdiv_nonneg (by linarith)
-  · exact mul_le_mul_of_nonneg_left (sub_le_sub_left (pow_leftCount_anti k hAB) 1) hdiv_nonneg
+  split_ifs with hA hB hB <;> first
+  | exact absurd (hAB hA) hB
+  | nlinarith [pow_nonneg (Nat.one_sub_one_div_cast_nonneg (α := β) k) (leftCount k A),
+      pow_leftCount_anti (β := β) k hAB]
 
 theorem isSubmodular_tightComponent {k : ℕ} (hk : 0 < k) (j : Fin k) :
-    IsSubmodular (tightComponent (β := β) k j) := by
-  rw [isSubmodular_iff_marginalGain_le]
-  have hdiv_nonneg : (0 : β) ≤ 1 / (k : β) := div_nonneg zero_le_one (Nat.cast_pos.mpr hk).le
-  intro A B x hAB hxB
-  have hxA : x ∉ A := fun h => hxB (hAB h)
-  cases x with
-  | inl i =>
-    rw [marginalGain_tightComponent_inl k j i hxB, marginalGain_tightComponent_inl k j i hxA]
-    split_ifs with hB hA hA
-    · exact le_rfl
-    · exact mul_nonneg
-        (mul_nonneg hdiv_nonneg (pow_nonneg (Nat.one_sub_one_div_cast_nonneg k) _)) hdiv_nonneg
-    · exact absurd (hAB hA) hB
-    · have hpow := pow_leftCount_anti (β := β) k hAB
-      gcongr
-  | inr j' =>
-    by_cases hjj : j' = j
-    · subst hjj
-      rw [marginalGain_tightComponent_inr_self k j' hxB,
-        marginalGain_tightComponent_inr_self k j' hxA]
-      exact mul_le_mul_of_nonneg_left (pow_leftCount_anti k hAB) hdiv_nonneg
-    · rw [marginalGain_tightComponent_inr_ne k hjj B,
-        marginalGain_tightComponent_inr_ne k hjj A]
+    IsSubmodular (tightComponent (β := β) k j) :=
+  isSubmodular_iff_insert_add_le.mpr fun A B x hAB hxB => by
+    have hdiv : (0 : β) ≤ 1 / k := by positivity
+    have hpow := pow_leftCount_anti (β := β) k hAB
+    cases x with
+    | inl i =>
+      simp only [tightComponent, Finset.mem_insert, reduceCtorEq, false_or,
+        leftCount_insert_inl_of_notMem k i hxB,
+        leftCount_insert_inl_of_notMem k i (mt (@hAB _) hxB), pow_succ]
+      split_ifs with hB hA hA <;> first
+      | exact absurd (hAB hA) hB
+      | nlinarith [sq_nonneg (1 / (k : β)),
+          mul_nonneg hdiv (pow_nonneg (Nat.one_sub_one_div_cast_nonneg (α := β) k) (leftCount k A))]
+    | inr j' =>
+      rcases eq_or_ne j' j with rfl | hne
+      · simp only [tightComponent, Finset.mem_insert_self, ↓reduceIte, hxB, mt (@hAB _) hxB]
+        nlinarith
+      · simp [tightComponent, leftCount, Ne.symm hne]
 
 theorem monotone_tightObjective {k : ℕ} (hk : 0 < k) :
-    Monotone (tightObjective (β := β) k) := by
-  intro A B hAB
-  exact Finset.sum_le_sum fun j _ => monotone_tightComponent hk j hAB
+    Monotone (tightObjective (β := β) k) :=
+  fun _ _ hAB => Finset.sum_le_sum fun j _ => monotone_tightComponent hk j hAB
 
 theorem isSubmodular_tightObjective {k : ℕ} (hk : 0 < k) :
     IsSubmodular (tightObjective (β := β) k) :=
@@ -770,88 +606,54 @@ theorem isSubmodular_tightObjective {k : ℕ} (hk : 0 < k) :
 theorem tightObjective_tightOpt {k : ℕ} (hk : 0 < k) :
     tightObjective (β := β) k (tightOpt k) = 1 := by
   have hk_ne : (k : β) ≠ 0 := (Nat.cast_pos.mpr hk).ne'
-  have hmem : ∀ j : Fin k, Sum.inr j ∈ tightOpt k := by
-    intro j
-    simp [tightOpt]
-  simp [tightObjective, tightComponent, hmem, Finset.sum_const, nsmul_eq_mul, hk_ne]
+  simp [tightObjective, tightComponent, tightOpt, Finset.sum_const, nsmul_eq_mul, hk_ne]
 
-private theorem tightObjective_leftPrefix {k t : ℕ} (hk : 0 < k) (ht : t ≤ k) :
-    tightObjective (β := β) k (leftPrefix k t) = 1 - (1 - 1 / (k : β)) ^ t := by
-  have hk_ne : (k : β) ≠ 0 := (Nat.cast_pos.mpr hk).ne'
-  simp only [tightObjective, tightComponent, inr_notMem_leftPrefix, ↓reduceIte,
-    leftCount_leftPrefix ht, Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
-  rw [← mul_assoc, mul_one_div_cancel hk_ne, one_mul]
+private theorem tightObjective_of_forall_inr_notMem {k : ℕ} (hk : 0 < k)
+    {S : Finset (Fin k ⊕ Fin k)} (hS : ∀ j : Fin k, Sum.inr j ∉ S) :
+    tightObjective (β := β) k S = 1 - (1 - 1 / (k : β)) ^ leftCount k S := by
+  simp only [tightObjective, tightComponent, hS, ↓reduceIte, Finset.sum_const, Finset.card_univ,
+    Fintype.card_fin, nsmul_eq_mul]
+  rw [← mul_assoc, mul_one_div_cancel (Nat.cast_pos.mpr hk).ne', one_mul]
 
 private theorem tightObjective_insert_leftPrefix_eq {k t : ℕ} (hk : 0 < k) (ht : t < k)
     {x : Fin k ⊕ Fin k} (hx : x ∉ leftPrefix k t) :
     tightObjective (β := β) k (insert x (leftPrefix k t)) =
       1 - (1 - 1 / (k : β)) ^ (t + 1) := by
-  have hk_ne : (k : β) ≠ 0 := (Nat.cast_pos.mpr hk).ne'
-  have hdiff : tightObjective (β := β) k (insert x (leftPrefix k t)) -
-      tightObjective (β := β) k (leftPrefix k t) =
-      (1 / (k : β)) * (1 - 1 / (k : β)) ^ t := by
-    have hsum_sub : tightObjective (β := β) k (insert x (leftPrefix k t)) -
-        tightObjective (β := β) k (leftPrefix k t) =
-        ∑ j : Fin k, marginalGain (tightComponent (β := β) k j) (leftPrefix k t) x := by
-      simp [tightObjective, marginalGain, Finset.sum_sub_distrib]
-    rw [hsum_sub]
-    cases x with
-    | inl i =>
-      have hterm : ∀ j : Fin k,
-          marginalGain (tightComponent (β := β) k j) (leftPrefix k t) (Sum.inl i) =
-            (1 / (k : β)) * (1 - 1 / (k : β)) ^ t * (1 / (k : β)) := by
-        intro j
-        rw [marginalGain_tightComponent_inl k j i hx, leftCount_leftPrefix ht.le]
-        simp [inr_notMem_leftPrefix]
-      simp only [hterm, Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
-      field_simp
-    | inr j₀ =>
-      have hterm : ∀ j : Fin k,
-          marginalGain (tightComponent (β := β) k j) (leftPrefix k t) (Sum.inr j₀) =
-            if j = j₀ then (1 / (k : β)) * (1 - 1 / (k : β)) ^ t else 0 := by
-        intro j
-        by_cases hjj : j = j₀
-        · subst hjj
-          simp [marginalGain_tightComponent_inr_self k j hx, leftCount_leftPrefix ht.le]
-        · have hne : j₀ ≠ j := fun h => hjj h.symm
-          simp [hjj, marginalGain_tightComponent_inr_ne k hne]
-      simp [hterm]
-  rw [eq_add_of_sub_eq hdiff, tightObjective_leftPrefix hk ht.le, pow_succ]
-  ring
+  cases x with
+  | inl i =>
+    rw [tightObjective_of_forall_inr_notMem hk (by simp [leftPrefix]),
+      leftCount_insert_inl_of_notMem k i hx, leftCount_leftPrefix ht.le]
+  | inr j₀ =>
+    rw [show (1 : β) - (1 - 1 / k) ^ (t + 1) =
+        (1 / k) * (1 - 1 / k) ^ t + tightObjective (β := β) k (leftPrefix k t) by
+      rw [tightObjective_of_forall_inr_notMem hk (by simp [leftPrefix]),
+        leftCount_leftPrefix ht.le, pow_succ]
+      ring, ← sub_eq_iff_eq_add, tightObjective, tightObjective, ← Finset.sum_sub_distrib,
+      Finset.sum_eq_single j₀ (fun j _ hne => by simp [tightComponent, leftPrefix, leftCount, hne])
+        (by simp)]
+    simp only [tightComponent, Finset.mem_insert_self, ↓reduceIte,
+      show Sum.inr j₀ ∉ leftPrefix k t by simp [leftPrefix], leftCount_leftPrefix ht.le]
+    ring
 
 private theorem submodularGreedy_tightObjective_steps {k : ℕ} (hk : 0 < k) :
     ∀ t ≤ k,
       submodularGreedy (tightObjective (β := β) k) (tightCandidates k) t = leftPrefix k t := by
   intro t ht
   induction t with
-  | zero => simp [leftPrefix_zero]
+  | zero => simp [leftPrefix]
   | succ t ih =>
     have ht_lt : t < k := Nat.lt_of_succ_le ht
     -- `submodularGreedy` erases duplicates with the `BEq` of `DecidableEq`, not `instBEqSum`.
     rw [submodularGreedy_succ, ih ht_lt.le,
       (@List.eraseDups_eq_self _ instBEqOfDecidableEq _ _).2 (nodup_tightCandidates k)]
     rcases filter_tightCandidates_leftPrefix ht_lt with ⟨cs, hfilt⟩
-    unfold submodularGreedyStep
-    rw [hfilt]
-    dsimp only
-    have ht_notMem : Sum.inl (⟨t, ht_lt⟩ : Fin k) ∉ leftPrefix k t := by simp [mem_leftPrefix]
-    have hall_le : ∀ c ∈ cs,
-        tightObjective (β := β) k (insert c (leftPrefix k t)) ≤
-          tightObjective (β := β) k (insert (Sum.inl ⟨t, ht_lt⟩) (leftPrefix k t)) := by
-      intro c hc
-      have hc_filt : c ∈ (tightCandidates k).filter (· ∉ leftPrefix k t) := by grind
-      have hc_notMem : c ∉ leftPrefix k t := of_decide_eq_true (List.mem_filter.mp hc_filt).2
-      rw [tightObjective_insert_leftPrefix_eq hk ht_lt hc_notMem,
-        tightObjective_insert_leftPrefix_eq hk ht_lt ht_notMem]
-    rw [scanCandidates_eq_of_forall_le _ _ _ _ hall_le]
-    ext x
-    simp only [Finset.mem_insert, mem_leftPrefix]
-    constructor
-    · rintro (rfl | ⟨i, hi_lt, rfl⟩)
-      exacts [⟨⟨t, ht_lt⟩, Nat.lt_succ_self t, rfl⟩, ⟨i, Nat.lt_succ_of_lt hi_lt, rfl⟩]
-    · rintro ⟨i, hi_lt, rfl⟩
-      rcases Nat.lt_succ_iff_lt_or_eq.mp hi_lt with hlt | rfl
-      exacts [Or.inr ⟨i, hlt, rfl⟩, Or.inl rfl]
+    simp only [submodularGreedyStep, hfilt]
+    rw [scanCandidates_eq_of_forall_le _ _ _ _ fun c hc => by
+      rw [tightObjective_insert_leftPrefix_eq hk ht_lt (of_decide_eq_true
+          ((List.mem_filter (as := tightCandidates k)).mp
+            (hfilt.symm ▸ List.mem_cons_of_mem _ hc)).2),
+        tightObjective_insert_leftPrefix_eq hk ht_lt (by simp [leftPrefix])]]
+    ext (i | j) <;> simp [leftPrefix, Fin.ext_iff, le_iff_lt_or_eq, eq_comm, or_comm]
 
 /-- **Exact Tightness of `1 - (1 - 1/k)^k`** ([NemhauserWolsey1978], Section 3;
 [NemhauserWolseyFisher1978], Section 4, Theorem 4.1(c) and Theorem 4.2, pp. 280–283): for every
@@ -862,7 +664,8 @@ of exact value `1 - (1 - 1 / (k : β)) ^ k`, whereas `tightOpt k` has cardinalit
 theorem submodularGreedy_tightObjective_eq {k : ℕ} (hk : 0 < k) :
     tightObjective (β := β) k (submodularGreedy (tightObjective (β := β) k) (tightCandidates k) k) =
       1 - (1 - 1 / (k : β)) ^ k := by
-  rw [submodularGreedy_tightObjective_steps hk k le_rfl, tightObjective_leftPrefix hk le_rfl]
+  rw [submodularGreedy_tightObjective_steps hk k le_rfl,
+    tightObjective_of_forall_inr_notMem hk (by simp [leftPrefix]), leftCount_leftPrefix le_rfl]
 
 /-- Existential summary: for every `k ≥ 1`, no constant strictly larger than `1 - (1 - 1/k)^k`
 can lower-bound the approximation ratio of `submodularGreedy` on `2k`-element nonnegative monotone
@@ -871,12 +674,11 @@ theorem exists_tight_submodularGreedy {k : ℕ} (hk : 0 < k) :
     ∃ (f : Finset (Fin k ⊕ Fin k) → β) (xs : List (Fin k ⊕ Fin k)) (OPT : Finset (Fin k ⊕ Fin k)),
       IsSubmodular f ∧ Monotone f ∧ f ∅ = 0 ∧
       xs.length = 2 * k ∧ OPT ⊆ xs.toFinset ∧ OPT.card = k ∧ f OPT = 1 ∧
-      f (submodularGreedy f xs k) = (1 - (1 - 1 / (k : β)) ^ k) * f OPT := by
-  refine ⟨tightObjective k, tightCandidates k, tightOpt k,
-    isSubmodular_tightObjective hk, monotone_tightObjective hk, tightObjective_empty k,
-    ?_, tightOpt_subset_toFinset k, card_tightOpt k, tightObjective_tightOpt hk, ?_⟩
-  · simp [tightCandidates, two_mul]
-  · rw [tightObjective_tightOpt hk, mul_one, submodularGreedy_tightObjective_eq hk]
+      f (submodularGreedy f xs k) = (1 - (1 - 1 / (k : β)) ^ k) * f OPT :=
+  ⟨tightObjective k, tightCandidates k, tightOpt k, isSubmodular_tightObjective hk,
+    monotone_tightObjective hk, tightObjective_empty k, by simp [tightCandidates, two_mul],
+    tightOpt_subset_toFinset k, card_tightOpt k, tightObjective_tightOpt hk, by
+      rw [tightObjective_tightOpt hk, mul_one, submodularGreedy_tightObjective_eq hk]⟩
 
 end OrderedTightness
 

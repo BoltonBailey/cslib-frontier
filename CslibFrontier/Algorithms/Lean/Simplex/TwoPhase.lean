@@ -10,9 +10,7 @@ module
 public import CslibFrontier.Algorithms.Lean.Simplex.LinearProgram
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.LinearProgramming
 import CslibFrontier.Tactic.FinIndex
-import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 
 /-!
 # The two-phase simplex method
@@ -207,34 +205,23 @@ theorem phaseOneDict_feasible (A : Matrix (Fin m) (Fin n) K) (b : Fin m → K) :
   cases hmin :
       minOpt (Finset.univ.filter fun i : Fin m => b i < 0 ∧ ∀ k : Fin m, b i ≤ b k) with
   | none =>
-    have hb : 0 ≤ b := fun i => by
-      by_contra hlt
-      push Not at hlt
-      obtain ⟨r, -, hr⟩ := Finset.univ.exists_min_image b ⟨i, Finset.mem_univ i⟩
-      have hmem : r ∈ Finset.univ.filter fun i : Fin m => b i < 0 ∧ ∀ k : Fin m, b i ≤ b k :=
-        Finset.mem_filter.2 ⟨Finset.mem_univ r, (hr i (Finset.mem_univ i)).trans_lt hlt,
-          fun k => hr k (Finset.mem_univ k)⟩
-      rw [minOpt_eq_none_iff.1 hmin] at hmem
-      exact Finset.notMem_empty _ hmem
-    exact (feasible_slackDictionary_iff (auxMatrix A) b (auxObj K n)).2 hb
+    refine (feasible_slackDictionary_iff (auxMatrix A) b (auxObj K n)).2 fun i =>
+      le_of_not_gt fun hlt => ?_
+    obtain ⟨r, -, hr⟩ := Finset.univ.exists_min_image b ⟨i, Finset.mem_univ i⟩
+    exact Finset.notMem_empty r (minOpt_eq_none_iff.1 hmin ▸
+      Finset.mem_filter.2 ⟨Finset.mem_univ r, (hr i (Finset.mem_univ i)).trans_lt hlt,
+        fun k => hr k (Finset.mem_univ k)⟩)
   | some r =>
-    obtain ⟨hmem, -⟩ := minOpt_eq_some_iff.1 hmin
-    obtain ⟨-, hr_neg, hr_min⟩ := Finset.mem_filter.1 hmem
+    obtain ⟨-, hr_neg, hr_min⟩ := Finset.mem_filter.1 (minOpt_eq_some_iff.1 hmin).1
     intro i hi
     rcases ((auxDictionary A b).mem_pivot_basis).1 hi with rfl | ⟨hi_mem, hi_ne⟩
-    · simp only [Dictionary.pivot, ↓reduceIte, auxDictionary_rhs, auxDictionary_coeff_x₀, div_one]
-      linarith
+    · simpa [Dictionary.pivot, auxDictionary_rhs, auxDictionary_coeff_x₀] using hr_neg.le
     · induction i using Fin.addCases with
       | left j =>
         exact absurd hi_mem (castAdd_notMem_slackDictionary_basis (auxMatrix A) b (auxObj K n) j)
       | right k =>
-        have hne_x₀ : Fin.natAdd (n + 1) k ≠ x₀Index m n := fun h => by
-          rw [h] at hi_mem
-          exact castAdd_notMem_slackDictionary_basis (auxMatrix A) b (auxObj K n) (Fin.last n)
-            hi_mem
-        simp only [Dictionary.pivot, hne_x₀, hi_mem, hi_ne, ne_eq, not_false_eq_true, and_self,
-          ite_false, ite_true, auxDictionary_rhs, auxDictionary_coeff_x₀, one_mul, div_one]
-        exact sub_nonneg.2 (hr_min k)
+        simp [Dictionary.pivot, show Fin.natAdd (n + 1) k ≠ x₀Index m n by fin_index [x₀Index],
+          hi_mem, hi_ne, auxDictionary_rhs, auxDictionary_coeff_x₀, sub_nonneg, hr_min k]
 
 /-- `phaseOneDict A b` is equivalent to `auxDictionary A b`. -/
 theorem phaseOneDict_equivalent (A : Matrix (Fin m) (Fin n) K) (b : Fin m → K) :
@@ -243,64 +230,18 @@ theorem phaseOneDict_equivalent (A : Matrix (Fin m) (Fin n) K) (b : Fin m → K)
   cases minOpt (Finset.univ.filter fun i : Fin m => b i < 0 ∧ ∀ k : Fin m, b i ≤ b k) with
   | none => exact .refl _
   | some r =>
-    refine ((auxDictionary A b).equivalent_pivot
+    exact ((auxDictionary A b).equivalent_pivot
       (natAdd_mem_slackDictionary_basis (auxMatrix A) b (auxObj K n) r)
-      (castAdd_notMem_slackDictionary_basis (auxMatrix A) b (auxObj K n) (Fin.last n)) ?_).symm
-    rw [auxDictionary_coeff_x₀]
-    exact one_ne_zero
+      (castAdd_notMem_slackDictionary_basis (auxMatrix A) b (auxObj K n) (Fin.last n))
+      ((auxDictionary_coeff_x₀ A b r).symm ▸ one_ne_zero)).symm
 
 omit [LinearOrder K] [IsStrictOrderedRing K] in
 private theorem value_auxDictionary (A : Matrix (Fin m) (Fin n) K) (b : Fin m → K)
     (z : Fin (n + 1 + m) → K) :
     (auxDictionary A b).value z = -z (x₀Index m n) := by
-  rw [Dictionary.value]
-  simp only [auxDictionary, slackDictionary, zero_add]
-  rw [Finset.sum_eq_single (x₀Index m n)]
-  · simp only [x₀Index, Fin.append_left, Fin.snoc_last, neg_mul, one_mul]
-  · intro j hj hne
-    induction j using Fin.addCases with
-    | left k =>
-      induction k using Fin.lastCases with
-      | last => exact absurd rfl hne
-      | cast j => simp only [Fin.append_left, Fin.snoc_castSucc, Pi.zero_apply, zero_mul]
-    | right i =>
-      exact absurd (natAdd_mem_slackDictionary_basis (auxMatrix A) b (auxObj K n) i)
-        (Finset.mem_compl.1 hj)
-  · intro hnot
-    exact absurd (Finset.mem_compl.2
-      (castAdd_notMem_slackDictionary_basis (auxMatrix A) b (auxObj K n) (Fin.last n))) hnot
-
-private theorem phaseOne_unbounded_unreachable (A : Matrix (Fin m) (Fin n) K) (b : Fin m → K)
-    {D' : Dictionary (Fin (n + 1 + m)) K} {s : Fin (n + 1 + m)}
-    (hsim : (phaseOneDict A b).simplex = .unbounded D' s) : False := by
-  have hbdd : BddAbove ((auxDictionary A b).value '' (auxDictionary A b).feasibleSet) :=
-    ⟨0, by
-      rintro _ ⟨z, hz, rfl⟩
-      rw [value_auxDictionary]
-      exact neg_nonpos.2 (((Dictionary.mem_feasibleSet _).1 hz).2 _)⟩
-  rcases (phaseOneDict A b).simplex_spec (phaseOneDict_feasible A b) with
-    ⟨D, hD, -⟩ | ⟨-, hunb⟩
-  · rw [hsim] at hD
-    cases hD
-  · exact hunb (((phaseOneDict A b).image_value_feasibleSet_eq (phaseOneDict_equivalent A b)) ▸
-      hbdd)
-
-private theorem extractInfeasible_spec (A : Matrix (Fin m) (Fin n) K) (b : Fin m → K)
-    {D : Dictionary (Fin (n + 1 + m)) K}
-    (hopt : (phaseOneDict A b).simplex = .optimal D) (hneg : D.objConst < 0) :
-    0 ≤ D.slackDual ∧ 0 ≤ D.slackDual ᵥ* A ∧ D.slackDual ⬝ᵥ b < 0 := by
-  obtain ⟨hequiv, -, -, hopt_cond⟩ :=
-    (phaseOneDict A b).run_eq_optimal (phaseOneDict_feasible A b) hopt
-  have hequiv_aux : (auxDictionary A b).Equivalent D :=
-    (phaseOneDict_equivalent A b).symm.trans hequiv
-  obtain ⟨hy1, hy2, hy3⟩ :=
-    slackDual_spec_of_equivalent (auxMatrix A) b (auxObj K n) hequiv_aux hopt_cond
-  refine ⟨hy1, fun j => ?_, hy3.trans_lt hneg⟩
-  have hj := hy2 j.castSucc
-  have hobj : auxObj K n j.castSucc = 0 := Fin.snoc_castSucc _ _ j
-  have hmat : (D.slackDual ᵥ* auxMatrix A) j.castSucc = (D.slackDual ᵥ* A) j := by
-    simp only [vecMul, dotProduct, auxMatrix, Matrix.of_apply, Fin.snoc_castSucc]
-  rwa [hobj, hmat] at hj
+  rw [Dictionary.value, ← Finset.univ_inter (auxDictionary A b).basisᶜ, ← Finset.sum_ite_mem,
+    Fin.sum_univ_add, Fin.sum_univ_castSucc]
+  simp [auxDictionary, slackDictionary, x₀Index]
 
 /-! ### Phase I → Phase II transition -/
 
@@ -321,18 +262,12 @@ private theorem exists_coeff_ne_zero (A : Matrix (Fin m) (Fin n) K) (b : Fin m �
     ∃ j ∈ D.basisᶜ, D.coeff (x₀Index m n) j ≠ 0 := by
   by_contra h
   push Not at h
-  have hrhs := rhs_x₀_eq_zero A b hequiv hzero hx0
-  have hsol : (auxDictionary A b).IsSolution D.basicSolution :=
-    (hequiv.isSolution_iff _).2 D.isSolution_basicSolution
-  have hy_aux : (auxDictionary A b).IsSolution
-      (D.basicSolution + (1 : K) • (auxDictionary A b).ray (x₀Index m n)) :=
-    (auxDictionary A b).isSolution_add_smul_ray
-      (castAdd_notMem_slackDictionary_basis (auxMatrix A) b (auxObj K n) (Fin.last n)) hsol 1
+  have hy_aux := (auxDictionary A b).isSolution_add_smul_ray
+    (castAdd_notMem_slackDictionary_basis (auxMatrix A) b (auxObj K n) (Fin.last n))
+    ((hequiv.isSolution_iff _).2 D.isSolution_basicSolution) 1
   have hyD := ((hequiv.isSolution_iff _).1 hy_aux) (x₀Index m n) hx0
-  rw [Finset.sum_eq_zero fun j hj => by rw [h j hj, zero_mul], add_zero, hrhs, Pi.add_apply,
-    Pi.smul_apply, smul_eq_mul, one_mul, D.basicSolution_of_mem hx0, hrhs, zero_add,
-    Dictionary.ray_self] at hyD
-  exact one_ne_zero hyD
+  rw [Finset.sum_eq_zero fun j hj => by rw [h j hj, zero_mul]] at hyD
+  simp [D.basicSolution_of_mem hx0, rhs_x₀_eq_zero A b hequiv hzero hx0, Dictionary.ray_self] at hyD
 
 omit [IsStrictOrderedRing K] in
 private theorem forcePivotX₀_spec (A : Matrix (Fin m) (Fin n) K) (b : Fin m → K)
@@ -347,47 +282,39 @@ private theorem forcePivotX₀_spec (A : Matrix (Fin m) (Fin n) K) (b : Fin m �
   · cases hopt : minOpt (D.basisᶜ.filter fun j => D.coeff (x₀Index m n) j ≠ 0) with
     | none =>
       obtain ⟨j, hj, hne⟩ := exists_coeff_ne_zero A b hequiv hzero hx0
-      have hmem : j ∈ D.basisᶜ.filter fun j => D.coeff (x₀Index m n) j ≠ 0 :=
-        Finset.mem_filter.2 ⟨hj, hne⟩
-      rw [minOpt_eq_none_iff.1 hopt] at hmem
-      exact absurd hmem (Finset.notMem_empty _)
+      exact absurd (minOpt_eq_none_iff.1 hopt ▸ Finset.mem_filter.2 ⟨hj, hne⟩)
+        (Finset.notMem_empty _)
     | some j =>
-      obtain ⟨hmem, -⟩ := minOpt_eq_some_iff.1 hopt
-      obtain ⟨hj, hne⟩ := Finset.mem_filter.1 hmem
+      obtain ⟨hj, hne⟩ := Finset.mem_filter.1 (minOpt_eq_some_iff.1 hopt).1
       have hj' : j ∉ D.basis := Finset.mem_compl.1 hj
-      have hne_idx : x₀Index m n ≠ j := fun heq => hj' (heq ▸ hx0)
-      refine ⟨?_, hequiv.trans (D.equivalent_pivot hx0 hj' hne), ?_⟩
-      · rw [mem_pivot_basis]
-        simp only [hne_idx, ne_eq, not_true_eq_false, and_false, or_self, not_false_eq_true]
-      · rw [feasible_iff_nonneg_basicSolution, D.basicSolution_pivot hx0 hj' hne, ratio,
-          rhs_x₀_eq_zero A b hequiv hzero hx0, zero_div, zero_smul, add_zero]
-        exact D.feasible_iff_nonneg_basicSolution.1 hfeas
+      refine ⟨by simp [mem_pivot_basis, show x₀Index m n ≠ j from fun e => hj' (e ▸ hx0)],
+        hequiv.trans (D.equivalent_pivot hx0 hj' hne), ?_⟩
+      simpa [feasible_iff_nonneg_basicSolution, D.basicSolution_pivot hx0 hj' hne, ratio,
+        rhs_x₀_eq_zero A b hequiv hzero hx0] using D.feasible_iff_nonneg_basicSolution.1 hfeas
   · exact ⟨hx0, hequiv, hfeas⟩
 
-private theorem embedIndex_castAdd (j : Fin n) :
-    embedIndex (Fin.castAdd m j) = Fin.castAdd m j.castSucc :=
-  Fin.addCases_left j
-
-private theorem embedIndex_natAdd (i : Fin m) :
-    embedIndex (Fin.natAdd n i) = Fin.natAdd (n + 1) i :=
-  Fin.addCases_right i
-
 private theorem embedIndex_ne_x₀ (k : Fin (n + m)) : embedIndex k ≠ x₀Index m n := by
-  induction k using Fin.addCases <;> fin_index [embedIndex_castAdd, embedIndex_natAdd, x₀Index]
+  induction k using Fin.addCases <;>
+    fin_index [embedIndex, Fin.addCases_left, Fin.addCases_right, x₀Index]
 
 private theorem embedIndex_injective : Function.Injective (@embedIndex m n) := by
   intro a b hab
   induction a using Fin.addCases <;> induction b using Fin.addCases <;>
-    fin_index [embedIndex_castAdd, embedIndex_natAdd]
+    fin_index [embedIndex, Fin.addCases_left, Fin.addCases_right]
+
+private theorem exists_embedIndex_of_ne {j : Fin (n + 1 + m)} (hj : j ≠ x₀Index m n) :
+    ∃ k, embedIndex k = j := by
+  induction j using Fin.addCases with
+  | left k =>
+    induction k using Fin.lastCases with
+    | last => exact absurd rfl hj
+    | cast j => exact ⟨Fin.castAdd m j, Fin.addCases_left j⟩
+  | right i => exact ⟨Fin.natAdd n i, Fin.addCases_right i⟩
 
 omit [LinearOrder K] [IsStrictOrderedRing K] in
 private theorem liftVec_embedIndex (x : Fin (n + m) → K) (k : Fin (n + m)) :
     liftVec x (embedIndex k) = x k := by
-  induction k using Fin.addCases with
-  | left j =>
-    rw [embedIndex_castAdd, liftVec, Fin.addCases_left, Fin.snoc_castSucc]
-  | right i =>
-    rw [embedIndex_natAdd, liftVec, Fin.addCases_right]
+  induction k using Fin.addCases <;> simp [embedIndex, liftVec]
 
 omit [LinearOrder K] [IsStrictOrderedRing K] in
 private theorem liftVec_x₀ (x : Fin (n + m) → K) : liftVec x (x₀Index m n) = 0 := by
@@ -403,24 +330,8 @@ private theorem compl_erase_x₀ (D : Dictionary (Fin (n + 1 + m)) K) (c : Fin n
     D.basisᶜ.erase (x₀Index m n) = (dropX₀ D c).basisᶜ.image embedIndex := by
   ext j
   simp only [Finset.mem_erase, Finset.mem_compl, Finset.mem_image, mem_dropX₀_basis]
-  induction j using Fin.addCases with
-  | left k =>
-    induction k using Fin.lastCases with
-    | last =>
-      refine ⟨fun ⟨hne, _⟩ => absurd rfl hne, ?_⟩
-      rintro ⟨a, -, ha⟩
-      exact absurd ha (embedIndex_ne_x₀ a)
-    | cast j =>
-      refine ⟨fun ⟨_, hnot⟩ => ⟨Fin.castAdd m j, by rwa [embedIndex_castAdd], embedIndex_castAdd j⟩,
-        ?_⟩
-      rintro ⟨a, ha, hfa⟩
-      rw [← hfa]
-      exact ⟨embedIndex_ne_x₀ a, ha⟩
-  | right i =>
-    refine ⟨fun ⟨_, hnot⟩ => ⟨Fin.natAdd n i, by rwa [embedIndex_natAdd], embedIndex_natAdd i⟩, ?_⟩
-    rintro ⟨a, ha, hfa⟩
-    rw [← hfa]
-    exact ⟨embedIndex_ne_x₀ a, ha⟩
+  exact ⟨fun ⟨hne, hnot⟩ => (exists_embedIndex_of_ne hne).elim fun a ha => ⟨a, ha.symm ▸ hnot, ha⟩,
+    fun ⟨a, ha, hfa⟩ => hfa ▸ ⟨embedIndex_ne_x₀ a, ha⟩⟩
 
 omit [LinearOrder K] [IsStrictOrderedRing K] in
 private theorem isSolution_auxDictionary_liftVec_iff (A : Matrix (Fin m) (Fin n) K) (b : Fin m → K)
@@ -428,18 +339,7 @@ private theorem isSolution_auxDictionary_liftVec_iff (A : Matrix (Fin m) (Fin n)
     (auxDictionary A b).IsSolution (liftVec x) ↔ (slackDictionary A b c).IsSolution x := by
   rw [auxDictionary, isSolution_slackDictionary_iff, isSolution_slackDictionary_iff]
   refine forall_congr' fun i => ?_
-  have hnat : liftVec x (Fin.natAdd (n + 1) i) = x (Fin.natAdd n i) := Fin.addCases_right i
-  have hsum : ∑ j : Fin (n + 1), auxMatrix A i j * liftVec x (Fin.castAdd m j) =
-      ∑ j : Fin n, A i j * x (Fin.castAdd m j) := by
-    rw [Fin.sum_univ_castSucc]
-    have hlast : auxMatrix A i (Fin.last n) * liftVec x (Fin.castAdd m (Fin.last n)) = 0 := by
-      rw [show Fin.castAdd m (Fin.last n) = x₀Index m n from rfl, liftVec_x₀, mul_zero]
-    rw [hlast, add_zero]
-    refine Finset.sum_congr rfl fun j _ => ?_
-    rw [show Fin.castAdd m j.castSucc = embedIndex (Fin.castAdd m j) from
-      (embedIndex_castAdd j).symm, liftVec_embedIndex]
-    simp only [auxMatrix, Matrix.of_apply, Fin.snoc_castSucc]
-  rw [hnat, hsum]
+  simp [Fin.sum_univ_castSucc, liftVec, Fin.addCases_left, Fin.addCases_right]
 
 omit [IsStrictOrderedRing K] in
 private theorem dropX₀_spec (A : Matrix (Fin m) (Fin n) K) (b : Fin m → K) (c : Fin n → K)
@@ -454,78 +354,33 @@ private theorem dropX₀_spec (A : Matrix (Fin m) (Fin n) K) (b : Fin m → K) (
         ∑ j ∈ D.basisᶜ, D.coeff (embedIndex i) j * liftVec x j := by
       rw [← Finset.sum_erase_add _ _ (Finset.mem_compl.2 hx0), liftVec_x₀, mul_zero, add_zero,
         compl_erase_x₀ D c, Finset.sum_image fun _ _ _ _ h => embedIndex_injective h]
-      refine Finset.sum_congr rfl fun j _ => ?_
-      rw [liftVec_embedIndex]
-      rfl
-    have hdrop : (dropX₀ D c).IsSolution x ↔ D.IsSolution (liftVec x) := by
-      constructor
-      · intro hx i hi
-        induction i using Fin.addCases with
-        | left k =>
-          induction k using Fin.lastCases with
-          | last => exact absurd hi hx0
-          | cast j =>
-            have h := hx (Fin.castAdd m j) (mem_dropX₀_basis.2 (by rwa [embedIndex_castAdd]))
-            rw [hsum, embedIndex_castAdd] at h
-            simpa only [liftVec, Fin.addCases_left, Fin.snoc_castSucc, dropX₀, embedIndex_castAdd]
-              using h
-        | right i =>
-          have h := hx (Fin.natAdd n i) (mem_dropX₀_basis.2 (by rwa [embedIndex_natAdd]))
-          rw [hsum, embedIndex_natAdd] at h
-          simpa only [liftVec, Fin.addCases_right, dropX₀, embedIndex_natAdd] using h
-      · intro hy i hi
-        have h := hy (embedIndex i) (mem_dropX₀_basis.1 hi)
-        rw [liftVec_embedIndex, ← hsum i] at h
-        exact h
+      exact Finset.sum_congr rfl fun j _ => congrArg (_ * ·) (liftVec_embedIndex x j).symm
+    have hdrop : (dropX₀ D c).IsSolution x ↔ D.IsSolution (liftVec x) :=
+      ⟨fun hx i hi => (exists_embedIndex_of_ne fun h => hx0 (h ▸ hi)).elim fun k hk => hk ▸ by
+          simpa only [liftVec_embedIndex, ← hsum k, dropX₀] using
+            hx k (mem_dropX₀_basis.2 (hk ▸ hi)),
+       fun hy i hi => by
+          simpa only [liftVec_embedIndex, ← hsum i, dropX₀] using
+            hy (embedIndex i) (mem_dropX₀_basis.1 hi)⟩
     exact hdrop.trans ((hequiv.isSolution_iff _).symm.trans
       (isSolution_auxDictionary_liftVec_iff A b c x))
   refine ⟨fun i hi => hfeas (embedIndex i) (mem_dropX₀_basis.1 hi), hsol_iff, fun x hx => ?_⟩
-  have hsolS : (slackDictionary A b c).IsSolution x := (hsol_iff x).1 hx
-  have hSval : (slackDictionary A b c).value x = ∑ j : Fin n, c j * x (Fin.castAdd m j) := by
-    conv_lhs => rw [eq_withSlack_of_isSolution A b c hsolS]
-    exact value_withSlack A b c _
-  rw [hSval, Dictionary.value]
-  change (∑ j : Fin n, if Fin.castAdd m j.castSucc ∈ D.basis then
-      c j * D.rhs (Fin.castAdd m j.castSucc) else 0) +
-    ∑ k ∈ (dropX₀ D c).basisᶜ, (Fin.append c (0 : Fin m → K) k + ∑ j : Fin n,
-      if Fin.castAdd m j.castSucc ∈ D.basis then
-        c j * D.coeff (Fin.castAdd m j.castSucc) (embedIndex k)
-      else 0) * x k =
-    ∑ j : Fin n, c j * x (Fin.castAdd m j)
-  have hsplit : ∑ k ∈ (dropX₀ D c).basisᶜ, (Fin.append c (0 : Fin m → K) k + ∑ j : Fin n,
-        if Fin.castAdd m j.castSucc ∈ D.basis then
-          c j * D.coeff (Fin.castAdd m j.castSucc) (embedIndex k)
-        else 0) * x k =
-      (∑ k ∈ (dropX₀ D c).basisᶜ, Fin.append c (0 : Fin m → K) k * x k) +
-      ∑ j : Fin n, if Fin.castAdd m j.castSucc ∈ D.basis then
-        c j * ∑ k ∈ (dropX₀ D c).basisᶜ,
-          D.coeff (Fin.castAdd m j.castSucc) (embedIndex k) * x k
-      else 0 := by
-    simp_rw [add_mul, Finset.sum_add_distrib, Finset.sum_mul]
-    congr 1
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun j _ => ?_
-    split_ifs <;> sum_ring [zero_mul]
-  rw [hsplit, add_left_comm, ← Finset.sum_add_distrib]
-  have hnonbasic : ∑ k ∈ (dropX₀ D c).basisᶜ, Fin.append c (0 : Fin m → K) k * x k =
-      ∑ j : Fin n,
-        if Fin.castAdd m j.castSucc ∈ D.basis then 0 else c j * x (Fin.castAdd m j) := by
-    rw [← Finset.univ_inter (dropX₀ D c).basisᶜ, ← Finset.sum_ite_mem, Fin.sum_univ_add]
-    have hright : ∑ i : Fin m, (if Fin.natAdd n i ∈ (dropX₀ D c).basisᶜ then
-        Fin.append c (0 : Fin m → K) (Fin.natAdd n i) * x (Fin.natAdd n i) else 0) = 0 :=
-      Finset.sum_eq_zero fun i _ => by
-        simp only [Fin.append_right, Pi.zero_apply, zero_mul, ite_self]
-    rw [hright, add_zero]
-    refine Finset.sum_congr rfl fun j _ => ?_
-    simp only [Fin.append_left, Finset.mem_compl, mem_dropX₀_basis, embedIndex_castAdd, ite_not]
-  rw [hnonbasic, ← Finset.sum_add_distrib]
+  rw [(slackDictionary_represents A b c).value_eq x
+      (((slackDictionary_represents A b c).isSolution_iff x).1 ((hsol_iff x).1 hx)),
+    dotProduct, Fin.sum_univ_add, Dictionary.value]
+  dsimp only [dropX₀]
+  simp_rw [add_mul, Finset.sum_add_distrib, Finset.sum_mul]
+  rw [Finset.sum_comm, add_left_comm, ← Finset.sum_add_distrib, ← Finset.univ_inter _ᶜ,
+    ← Finset.sum_ite_mem, Fin.sum_univ_add]
+  simp only [Fin.append_left, Fin.append_right, Pi.zero_apply, zero_mul, ite_self,
+    Finset.sum_const_zero, add_zero, Finset.mem_compl, Finset.mem_filter, Finset.mem_univ,
+    true_and, Fin.addCases_left, ite_not]
+  rw [← Finset.sum_add_distrib]
   refine Finset.sum_congr rfl fun j _ => ?_
   split_ifs with hj
-  · rw [zero_add, ← mul_add]
-    congr 1
-    have hj_sol := hx (Fin.castAdd m j) (mem_dropX₀_basis.2 (by rwa [embedIndex_castAdd]))
-    simpa only [dropX₀, embedIndex_castAdd] using hj_sol.symm
-  · simp only [add_zero]
+  · rw [hx (Fin.castAdd m j) (mem_dropX₀_basis.2 (by simpa [Fin.addCases_left] using hj))]
+    simp [dropX₀, mul_add, Finset.mul_sum, mul_assoc]
+  · simp
 
 /-! ### Phase II unboundedness certificate -/
 
@@ -538,35 +393,21 @@ private theorem unbounded_spec_of_equiv (A : Matrix (Fin m) (Fin n) K) (b : Fin 
     0 ≤ x ∧ A *ᵥ x ≤ b ∧ 0 ≤ d ∧ A *ᵥ d ≤ 0 ∧ 0 < c ⬝ᵥ d := by
   obtain ⟨hequiv2, hfeas2, hs, hcs, hcoeff⟩ := D.run_eq_unbounded hfeas hunb
   have hequivS : (slackDictionary A b c).Equivalent D' := hequiv.symm.trans hequiv2
-  obtain ⟨hx0, hAx, hval_z⟩ := basicSolution_spec_of_equivalent A b c hequivS hfeas2
-  set z := D'.basicSolution
-  set r := D'.ray s
-  have hz_sol : (slackDictionary A b c).IsSolution z :=
-    (hequivS.isSolution_iff _).2 D'.isSolution_basicSolution
-  have hr0 : 0 ≤ r := D'.ray_nonneg hs hcoeff
-  have hzr_D : D'.IsSolution (z + (1 : K) • r) :=
-    D'.isSolution_add_smul_ray hs D'.isSolution_basicSolution 1
-  have hzr_sol : (slackDictionary A b c).IsSolution (z + (1 : K) • r) :=
-    (hequivS.isSolution_iff _).2 hzr_D
-  have hzr_eq := eq_withSlack_of_isSolution A b c hzr_sol
+  have hrep := (slackDictionary_represents A b c).of_equivalent hequivS
+  obtain ⟨hx0, hAx, -⟩ := basicSolution_spec_of_equivalent A b c hequivS hfeas2
+  have hr0 := D'.ray_nonneg hs hcoeff
+  have h1 := hrep.mulVec_basicSolution
+  have h2 := (hrep.isSolution_iff _).1 (D'.isSolution_add_smul_ray hs D'.isSolution_basicSolution 1)
   refine ⟨hx0, hAx, fun j => hr0 _, fun i => ?_, ?_⟩
-  · have h1 := (isSolution_slackDictionary_iff A b c).1 hz_sol i
-    have h2 := (isSolution_slackDictionary_iff A b c).1 hzr_sol i
-    simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul, one_mul, mul_add,
-      Finset.sum_add_distrib] at h2
-    have hri : 0 ≤ r (Fin.natAdd n i) := hr0 _
-    change (∑ j, A i j * r (Fin.castAdd m j)) ≤ 0
+  · have hi := congrFun h2 i
+    rw [mulVec_add, one_smul, Pi.add_apply, h1, slackMatrix_mulVec] at hi
+    have : 0 ≤ D'.ray s (Fin.natAdd n i) := hr0 _
+    change ∑ j, A i j * D'.ray s (Fin.castAdd m j) ≤ 0
     linarith
-  · have hv := D'.value_add_smul_ray hs z 1
-    have hval_zr : (slackDictionary A b c).value (z + (1 : K) • r) =
-        c ⬝ᵥ (fun j => (z + (1 : K) • r) (Fin.castAdd m j)) := by
-      conv_lhs => rw [hzr_eq]
-      exact value_withSlack A b c _
-    rw [← hequivS.value_eq _ hzr_sol, hval_zr, D'.value_basicSolution, ← hval_z] at hv
-    have hadd : c ⬝ᵥ (fun j => (z + (1 : K) • r) (Fin.castAdd m j)) =
-        c ⬝ᵥ (fun j => z (Fin.castAdd m j)) + c ⬝ᵥ (fun j => r (Fin.castAdd m j)) := by
-      sum_ring [dotProduct, Pi.add_apply, Pi.smul_apply, smul_eq_mul]
-    rw [hadd] at hv
+  · have hv := D'.value_add_smul_ray hs D'.basicSolution 1
+    rw [hrep.value_eq _ h2, hrep.value_eq _ h1, one_smul, dotProduct_add,
+      show Fin.append c 0 ⬝ᵥ D'.ray s = c ⬝ᵥ fun j => D'.ray s (Fin.castAdd m j) by
+        simp [dotProduct, Fin.sum_univ_add]] at hv
     linarith
 
 /-! ### Main specification and corollaries -/
@@ -582,23 +423,31 @@ theorem twoPhase_spec (A : Matrix (Fin m) (Fin n) K) (b : Fin m → K) (c : Fin 
     | .optimal x y => 0 ≤ x ∧ A *ᵥ x ≤ b ∧ 0 ≤ y ∧ c ≤ y ᵥ* A ∧ c ⬝ᵥ x = y ⬝ᵥ b := by
   unfold twoPhase
   cases hsim : (phaseOneDict A b).simplex with
-  | unbounded D s => exact absurd hsim (phaseOne_unbounded_unreachable A b)
+  | unbounded D s =>
+    rcases (phaseOneDict A b).simplex_spec (phaseOneDict_feasible A b) with ⟨_, hD, -⟩ | ⟨-, hunb⟩
+    · exact absurd (hsim.symm.trans hD) (by simp)
+    · refine False.elim <| hunb <|
+        (phaseOneDict A b).image_value_feasibleSet_eq (phaseOneDict_equivalent A b) ▸ ⟨0, ?_⟩
+      rintro _ ⟨z, hz, rfl⟩
+      rw [value_auxDictionary]
+      exact neg_nonpos.2 (((Dictionary.mem_feasibleSet _).1 hz).2 _)
   | outOfFuel D => exact absurd hsim ((phaseOneDict A b).simplex_ne_outOfFuel
       (phaseOneDict_feasible A b) D)
   | optimal D =>
     dsimp only
+    obtain ⟨hequiv1, hfeas1, -, hopt1⟩ :=
+      (phaseOneDict A b).run_eq_optimal (phaseOneDict_feasible A b) hsim
+    have hequiv_aux : (auxDictionary A b).Equivalent D :=
+      (phaseOneDict_equivalent A b).symm.trans hequiv1
     split_ifs with hneg
-    · exact extractInfeasible_spec A b hsim hneg
-    · obtain ⟨hequiv1, hfeas1, -, -⟩ :=
-        (phaseOneDict A b).run_eq_optimal (phaseOneDict_feasible A b) hsim
-      have hequiv_aux : (auxDictionary A b).Equivalent D :=
-        (phaseOneDict_equivalent A b).symm.trans hequiv1
-      have hzero : D.objConst = 0 := by
-        have hle : D.objConst ≤ 0 := by
-          rw [← D.value_basicSolution,
-            hequiv_aux.symm.value_eq _ D.isSolution_basicSolution, value_auxDictionary]
-          exact neg_nonpos.2 (D.feasible_iff_nonneg_basicSolution.1 hfeas1 _)
-        linarith
+    · obtain ⟨hy1, hy2, hy3⟩ :=
+        slackDual_spec_of_equivalent (auxMatrix A) b (auxObj K n) hequiv_aux hopt1
+      exact ⟨hy1, fun j => by simpa [vecMul, dotProduct, auxMatrix, auxObj] using hy2 j.castSucc,
+        hy3.trans_lt hneg⟩
+    · have hzero : D.objConst = 0 := le_antisymm (by
+        rw [← D.value_basicSolution,
+          hequiv_aux.symm.value_eq _ D.isSolution_basicSolution, value_auxDictionary]
+        exact neg_nonpos.2 (D.feasible_iff_nonneg_basicSolution.1 hfeas1 _)) (not_lt.1 hneg)
       obtain ⟨hx0, hequiv_f, hfeas_f⟩ := forcePivotX₀_spec A b hequiv_aux hfeas1 hzero
       obtain ⟨hfeas_p2, hequiv_p2⟩ := dropX₀_spec A b c hequiv_f hfeas_f hx0
       set Dp := dropX₀ (forcePivotX₀ D) c
@@ -617,15 +466,9 @@ theorem feasibleSet_eq_empty_of_twoPhase_eq_infeasible {A : Matrix (Fin m) (Fin 
     {b : Fin m → K} {c : Fin n → K} {y : Fin m → K}
     (h : twoPhase A b c = .infeasible y) :
     {x | 0 ≤ x ∧ A *ᵥ x ≤ b} = ∅ := by
-  have hspec := twoPhase_spec A b c
-  rw [h] at hspec
-  obtain ⟨hy, hyA, hyb⟩ := hspec
-  ext x
-  simp only [Set.mem_ofPred_eq, Set.mem_empty_iff_false, iff_false]
-  rintro ⟨hx, hAx⟩
-  have hle := dotProduct_le_dotProduct_of_nonneg_of_mulVec_le hx hAx hy hyA
-  rw [zero_dotProduct] at hle
-  exact hyb.not_ge hle
+  obtain ⟨hy, hyA, hyb⟩ := h ▸ twoPhase_spec A b c
+  refine Set.eq_empty_iff_forall_notMem.2 fun x ⟨hx, hAx⟩ => hyb.not_ge ?_
+  simpa [zero_dotProduct] using dotProduct_le_dotProduct_of_nonneg_of_mulVec_le hx hAx hy hyA
 
 /-- An `unbounded` result of `twoPhase` certifies that the objective is not bounded above on the
 primal feasible set. -/
@@ -633,19 +476,14 @@ theorem not_bddAbove_of_twoPhase_eq_unbounded {A : Matrix (Fin m) (Fin n) K}
     {b : Fin m → K} {c : Fin n → K} {x d : Fin n → K}
     (h : twoPhase A b c = .unbounded x d) :
     ¬BddAbove ((c ⬝ᵥ ·) '' {x | 0 ≤ x ∧ A *ᵥ x ≤ b}) := by
-  have hspec := twoPhase_spec A b c
-  rw [h] at hspec
-  obtain ⟨hx, hAx, hd, hAd, hcd⟩ := hspec
+  obtain ⟨hx, hAx, hd, hAd, hcd⟩ := h ▸ twoPhase_spec A b c
   rintro ⟨M, hM⟩
   set t := (|M - c ⬝ᵥ x| + 1) / (c ⬝ᵥ d)
-  have ht : 0 ≤ t := div_nonneg (by positivity) hcd.le
-  have hmem : x + t • d ∈ {x | 0 ≤ x ∧ A *ᵥ x ≤ b} := by
-    refine ⟨fun j => add_nonneg (hx j) (mul_nonneg ht (hd j)), fun i => ?_⟩
+  have ht : 0 ≤ t := div_nonneg (add_nonneg (abs_nonneg _) zero_le_one) hcd.le
+  have hle := hM ⟨x + t • d, ⟨fun j => add_nonneg (hx j) (mul_nonneg ht (hd j)), fun i => by
     rw [mulVec_add, mulVec_smul, Pi.add_apply, Pi.smul_apply, smul_eq_mul]
-    linarith [hAx i, mul_nonpos_of_nonneg_of_nonpos ht (hAd i)]
-  have hle := hM ⟨x + t • d, hmem, rfl⟩
-  dsimp only at hle
-  rw [dotProduct_add, dotProduct_smul, smul_eq_mul, div_mul_cancel₀ _ hcd.ne'] at hle
+    linarith [hAx i, mul_nonpos_of_nonneg_of_nonpos ht (hAd i)]⟩, rfl⟩
+  simp only [t, dotProduct_add, dotProduct_smul, smul_eq_mul, div_mul_cancel₀ _ hcd.ne'] at hle
   linarith [le_abs_self (M - c ⬝ᵥ x)]
 
 /-- An `optimal` result of `twoPhase` certifies both that `c ⬝ᵥ x` is the primal maximum
@@ -655,14 +493,11 @@ theorem isGreatest_isLeast_of_twoPhase_eq_optimal {A : Matrix (Fin m) (Fin n) K}
     (h : twoPhase A b c = .optimal x y) :
     IsGreatest ((c ⬝ᵥ ·) '' {x | 0 ≤ x ∧ A *ᵥ x ≤ b}) (c ⬝ᵥ x) ∧
       IsLeast ((· ⬝ᵥ b) '' {y | 0 ≤ y ∧ c ≤ y ᵥ* A}) (y ⬝ᵥ b) := by
-  have hspec := twoPhase_spec A b c
-  rw [h] at hspec
-  obtain ⟨hx, hAx, hy, hcy, heq⟩ := hspec
-  refine ⟨⟨⟨x, ⟨hx, hAx⟩, rfl⟩, ?_⟩, ⟨⟨y, ⟨hy, hcy⟩, rfl⟩, ?_⟩⟩
-  · rintro _ ⟨x', ⟨hx', hAx'⟩, rfl⟩
-    exact heq ▸ dotProduct_le_dotProduct_of_nonneg_of_mulVec_le hx' hAx' hy hcy
-  · rintro _ ⟨y', ⟨hy', hcy'⟩, rfl⟩
-    exact heq ▸ dotProduct_le_dotProduct_of_nonneg_of_mulVec_le hx hAx hy' hcy'
+  obtain ⟨hx, hAx, hy, hcy, heq⟩ := h ▸ twoPhase_spec A b c
+  exact ⟨⟨⟨x, ⟨hx, hAx⟩, rfl⟩, fun _ ⟨_, ⟨hx', hAx'⟩, h'⟩ =>
+      h' ▸ heq ▸ dotProduct_le_dotProduct_of_nonneg_of_mulVec_le hx' hAx' hy hcy⟩,
+    ⟨⟨y, ⟨hy, hcy⟩, rfl⟩, fun _ ⟨_, ⟨hy', hcy'⟩, h'⟩ =>
+      h' ▸ heq ▸ dotProduct_le_dotProduct_of_nonneg_of_mulVec_le hx hAx hy' hcy'⟩⟩
 
 end TwoPhase
 
