@@ -36,5 +36,6 @@ register_result "dependence-system-hierarchy-collapse" where
     finite index type and m > ∑ᵢ (nᵢ - 1), equal to the source threshold when all nᵢ ≥ 1. \
     Theorem 7.6(a) expresses the ℵ₀ test by quantifying over all finite bounds and uses \
     Order.IsOfFiniteCharacter for the union of the independent classes. The auxiliary lemma \
-    of_notMem needs upward closure only at one index. Theorem 7.5(a), Theorem 7.6(b), and the \
-    lattice results of Lemma 7.1 and Theorem 7.2 are outside this entry."
+    of_notMem needs upward closure only at one index. Proposition 7.2, Theorem 7.5(a), \
+    Theorem 7.6(b), and the lattice results of Lemma 7.1 and Theorem 7.2 are in the entry \
+    dependence-system-lattice-gap-theorem."

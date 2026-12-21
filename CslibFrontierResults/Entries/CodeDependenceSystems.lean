@@ -19,8 +19,10 @@ register_result "code-dependence-systems-maximal-extension" where
   sources := [
     { paper := JurgensenKonstantinidis1997,
       theorem := "Definitions 6.1–6.3, Example 6.1, Remark 6.1, Lemma 6.1, the arity of the \
-        n-code dependence systems (§6, p. 549), and Theorem 10.4",
-      locator := "Vol. 1, Ch. 8, §6, pp. 546–549, and §10, pp. 584–585" }
+        n-code dependence systems (§6, p. 549), the claim of p. 546 that no n-dependence \
+        system with finite n defines the codes (the case m = ℵ₀ of Theorem 7.4, p. 563), and \
+        Theorem 10.4",
+      locator := "Vol. 1, Ch. 8, §6, pp. 546–549, §7, p. 563, and §10, pp. 584–585" }
   ]
   theorems := [
     Cslib.Language.exists_maximal_independent,
@@ -30,7 +32,8 @@ register_result "code-dependence-systems-maximal-extension" where
     Cslib.Language.IsNDependenceSystem.union,
     Cslib.Language.DependsOn.exists_finite,
     Cslib.Language.isNDependenceSystem_nCodeDependent,
-    Cslib.Language.setOf_notMem_ne_setOf_isNCode
+    Cslib.Language.setOf_notMem_ne_setOf_isNCode,
+    Cslib.Language.setOf_notMem_ne_setOf_isUniquelyDecodable
   ]
   corollaries := [
     Cslib.Language.IsDependenceSystem.isOfFiniteCharacter_compl,
@@ -51,6 +54,11 @@ register_result "code-dependence-systems-maximal-extension" where
     pp. 516, 522, 525, 546–549 and 555; scan SHA-256 10c9ada5…a83bab) by the independent agent \
     codex-source-19465 at commit ee8ee156ef, \
     https://github.com/cslib-community/cslib-frontier/pull/19465#pullrequestreview-6431101376; \
+    agent review, not human review. The p. 546 claim for codes \
+    (setOf_notMem_ne_setOf_isUniquelyDecodable, with Theorem 7.4, p. 563) was checked against \
+    the same scan (printed pp. 516, 522, 546–549 and 561–567) by the independent agent \
+    claude-source-20200 at commit 2f30938b9c, \
+    https://github.com/cslib-community/cslib-frontier/pull/20200#issuecomment-7909178545; \
     agent review, not human review. The rest of this entry, including §10, pp. 584–585, has \
     no recorded independent source check."
   scope := "Dependence systems (Definition 6.1) and n-dependence systems (Definition 6.2, finite \
@@ -67,10 +75,11 @@ register_result "code-dependence-systems-maximal-extension" where
     The n-codes (IsNCode) are the independent sets of the (n + 1)-dependence system \
     nCodeDependent n, and for n ≠ 0 over two distinct letters no n'-dependence system with \
     n' < n + 1 has the n-codes as its independent sets (p. 549; ℕ is the positive integers in \
-    the chapter, and every language is a 0-code). The two letters match the chapter-wide \
-    convention of a finite alphabet with |X| > 1 (p. 522); finiteness is dropped. Over one \
-    letter all n-codes with n ≥ 2 are 2-codes. The ambient set is List α rather \
-    than X⁺, so the empty word counts; on X⁺ the case n = 1 would fail, since every language \
-    there is a 1-code. Theorem 6.1 is in the entry code-dependence-transitivity. \
+    the chapter, and every language is a 0-code). Likewise no n-dependence system with \
+    natural n has the codes as its independent sets (p. 546). The two letters match the \
+    chapter-wide convention of a finite alphabet with |X| > 1 (p. 522); finiteness is \
+    dropped. Over one letter all n-codes with n ≥ 2 are 2-codes. The ambient set is List α \
+    rather than X⁺, so the empty word counts; on X⁺ the case n = 1 would fail, since every \
+    language there is a 1-code. Theorem 6.1 is in the entry code-dependence-transitivity. \
     ℵ₀-dependence beyond Definition 6.1 and the dependence systems of the other code classes \
     in §6 are not formalized."

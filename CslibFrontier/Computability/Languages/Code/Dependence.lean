@@ -52,6 +52,8 @@ This module develops the part of this theory used for codes:
   `0`-dependence system (`isNDependenceSystem_zero_nCodeDependent_zero`). Over one letter the
   `n`-codes for `n ≥ 2` coincide with the `2`-codes, so the alphabet assumption is needed for
   `n ≥ 3`.
+* §6, p. 546: no `n`-dependence system with finite `n` has the codes as its independent sets,
+  over an alphabet with two distinct letters (`setOf_notMem_ne_setOf_isUniquelyDecodable`).
 
 ## References
 
@@ -387,6 +389,25 @@ theorem setOf_notMem_ne_setOf_isNCode {n n' : ℕ} (hn : n ≠ 0) (hn' : n' < n 
   rw [hfin.encard_eq_coe_toFinset_card] at hlt
   have hcard' : hfin.toFinset.card < n' := by exact_mod_cast hlt
   refine (hmem G').mp hG'D (IsUniquelyDecodable.isNCode ?_ n)
+  simpa using hpred hfin.toFinset (by simpa using hG') (by omega)
+
+/-- For every natural `n`, over an alphabet with two distinct letters, no `n`-dependence system
+has the codes as its independent sets [JurgensenKonstantinidis1997, §6, p. 546, and the case
+`m = ℵ₀` of Theorem 7.4, p. 563]. The non-codes form a dependence system
+(`isDependenceSystem_notCode`), so this is the claim that this dependence system is not an
+`n`-dependence system for any finite `n`. -/
+theorem setOf_notMem_ne_setOf_isUniquelyDecodable {n : ℕ} {a b : α} (hab : a ≠ b)
+    {D : Set (Set (List α))} (hD : IsNDependenceSystem n D) :
+    {L | L ∉ D} ≠ {L | IsUniquelyDecodable L} := by
+  intro hDL
+  have hmem (L : Set (List α)) : L ∈ D ↔ ¬ IsUniquelyDecodable L := by
+    rw [← not_iff_not, not_not, ← Set.mem_ofPred_eq (p := (· ∉ D)), hDL, Set.mem_ofPred_eq]
+  obtain ⟨G, -, hnot, hpred⟩ := exists_not_isUniquelyDecodable_isNCode_pred n.succ_ne_zero hab
+  obtain ⟨G', hG', hlt, -, hG'D⟩ := (hD _).mp ((hmem _).mpr hnot)
+  have hfin : G'.Finite := G.finite_toSet.subset hG'
+  rw [hfin.encard_eq_coe_toFinset_card] at hlt
+  have hcard : hfin.toFinset.card < n := by exact_mod_cast hlt
+  refine (hmem G').mp hG'D ?_
   simpa using hpred hfin.toFinset (by simpa using hG') (by omega)
 
 end Codes
