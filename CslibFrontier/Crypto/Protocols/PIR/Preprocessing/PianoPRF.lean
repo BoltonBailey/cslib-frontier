@@ -277,23 +277,6 @@ theorem valid_of_mem_support_preprocess_pianoWithTables {M₁ M₂ : ℕ} {Chunk
   rcases hmem with ⟨tbl, _, rfl⟩
   exact HintTable.valid_streamPreprocess db tbl.primarySets tbl.replOffsets tbl.backupSets
 
-private theorem runQueriesFrom_pianoWithTables {M₁ M₂ : ℕ} {Chunk Offset : Type}
-    [Fintype Chunk] [DecidableEq Chunk] [Fintype Offset] [DecidableEq Offset] [Nonempty Offset]
-    (tableDist : ProbComp (PianoTable M₁ M₂ Chunk Offset))
-    (db : Chunk × Offset → Bool) (h : HintTable M₁ M₂ Chunk Offset) (xs : List (Chunk × Offset)) :
-    (pianoWithTables M₁ M₂ Chunk Offset tableDist).runQueriesFrom db h xs =
-      (pianoIdealScheme M₁ M₂ Chunk Offset).runQueriesFrom db h xs := by
-  have hstep (t : HintTable M₁ M₂ Chunk Offset) (x : Chunk × Offset) :
-      (pianoWithTables M₁ M₂ Chunk Offset tableDist).step db t x =
-        (pianoIdealScheme M₁ M₂ Chunk Offset).step db t x := rfl
-  induction xs generalizing h with
-  | nil => rfl
-  | cons x xs ih =>
-    simp only [Scheme.runQueriesFrom, hstep]
-    congr 1
-    funext ⟨h', β⟩
-    rw [ih h']
-
 /-- Availability-conditioned deterministic correctness for `pianoWithTables` (for any table
 distribution, including PRF-seeded tables). -/
 theorem isCorrectFrom_pianoWithTables_of_canAnswerSeq {M₁ M₂ : ℕ} {Chunk Offset : Type}
@@ -306,7 +289,9 @@ theorem isCorrectFrom_pianoWithTables_of_canAnswerSeq {M₁ M₂ : ℕ} {Chunk O
         (h', βs) ∈ (ProbComp.eval
           ((pianoWithTables M₁ M₂ Chunk Offset tableDist).runQueriesFrom db h xs)).support →
         h'.Valid db := by
-  simpa only [Scheme.IsCorrectFrom, runQueriesFrom_pianoWithTables] using
+  simpa only [Scheme.IsCorrectFrom,
+    Scheme.runQueriesFrom_eq_of_step_eq (P₁ := pianoWithTables M₁ M₂ Chunk Offset tableDist)
+      (P₂ := pianoIdealScheme M₁ M₂ Chunk Offset) (fun _ _ => rfl)] using
     HintTable.isCorrectFrom_pianoIdealScheme_of_canAnswerSeq hval hcan
 
 /-- Availability-conditioned deterministic correctness for `pianoPRFScheme`. -/
@@ -393,13 +378,9 @@ private theorem getElem_encodePianoServerQuery {c ℓ : ℕ} (f : Fin c → BitS
   have hrow : BitString.listRow ℓ j.val (encodePianoServerQuery f) = List.ofFn (f j) :=
     BitString.listRow_flatten_ofFn (fun k => List.ofFn (f k)) (fun _ => List.length_ofFn) j
   have hget := congrArg (fun l => l.getD b.val false) hrow
-  rw [List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD,
-    List.getElem?_eq_getElem (by simp [b.isLt]), List.getElem?_eq_getElem (by simp [b.isLt]),
-    Option.getD_some, Option.getD_some, List.getElem_ofFn, BitString.getElem_listRow b.isLt,
-    hidx_eq, List.getD_eq_getElem?_getD,
-    List.getElem?_eq_getElem (length_encodePianoServerQuery f ▸ hidx),
-    Option.getD_some] at hget
-  exact hget
+  simpa only [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem, b.isLt, List.length_ofFn,
+    BitString.length_listRow, Option.getD_some, List.getElem_ofFn, BitString.getElem_listRow b.isLt,
+    hidx_eq, length_encodePianoServerQuery, hidx] using hget
 
 /-- Stateful word-channel oracle driven directly by a Piano `Preprocessing.Scheme` `P` and
 database `db`: valid queries run `P.query`, feed the honest server reply `P.answer db q` into
@@ -641,23 +622,17 @@ private theorem findHintWord_eq_findHint {c ℓ M₁ : ℕ}
       BitString.listRow ℓ x.1.val (encodePianoServerQuery (T i)) = List.ofFn (T i x.1) :=
     BitString.listRow_flatten_ofFn (fun j => List.ofFn (T i j)) (fun _ => List.length_ofFn) x.1
   have hzip : (List.ofFn fun i : Fin M₁ => encodePianoServerQuery (T i)).zipIdx =
-      (List.finRange M₁).map fun i => (encodePianoServerQuery (T i), i.val) := by
-    apply List.ext_getElem (by simp)
-    intro k hk _
-    simp
+      (List.finRange M₁).map fun i => (encodePianoServerQuery (T i), i.val) :=
+    List.ext_getElem (by simp) fun _ _ _ => by simp
   rw [hzip, List.find?_map, Option.map_map]
-  have hpred :
-      ((fun p : List Bool × ℕ => decide (BitString.listRow ℓ x.1.val p.1 = List.ofFn x.2)) ∘
-        fun i : Fin M₁ => (encodePianoServerQuery (T i), i.val)) =
-      fun i : Fin M₁ => decide (T i x.1 = x.2) := by
-    funext i
-    simp [hrow i, List.ofFn_injective.eq_iff]
-  rw [hpred]
-  rfl
+  congr 1
+  congr 1
+  funext i
+  simp [hrow i, List.ofFn_injective.eq_iff]
 
-private def encodeTableState {c ℓ M₁ M₂ : ℕ}
-    (h : HintTable M₁ M₂ (Fin c) (BitString ℓ)) : List (List Bool) × List ℕ :=
-  (List.ofFn fun i => encodePianoServerQuery (h.primarySets i), List.ofFn fun j => h.used j)
+private def encodeProjState {c ℓ M₁ : ℕ}
+    (st : (Fin M₁ → Fin c → BitString ℓ) × (Fin c → ℕ)) : List (List Bool) × List ℕ :=
+  (List.ofFn fun i => encodePianoServerQuery (st.1 i), List.ofFn fun j => st.2 j)
 
 private theorem encodeRow_eq_listRow {c ℓ : ℕ} (w : List Bool) (row : ℕ) :
     encodePianoServerQuery
@@ -678,20 +653,14 @@ private theorem encodeRow_eq_listRow {c ℓ : ℕ} (w : List Bool) (row : ℕ) :
       = row * (c * ℓ) + (idx / ℓ * ℓ + idx % ℓ) := by ring
     _ = row * (c * ℓ) + idx := by rw [hdiv]
 
-private theorem encodeTableState_streamPreprocess {c ℓ M₁ M₂ : ℕ}
-    (db : Fin c × BitString ℓ → Bool) (w : List Bool) :
-    let tbl := decodePianoWord c ℓ M₁ M₂ w
-    encodeTableState (streamPreprocess db tbl.primarySets tbl.replOffsets tbl.backupSets) =
+private theorem encodeProjState_decodePianoWord {c ℓ M₁ M₂ : ℕ} (w : List Bool) :
+    encodeProjState ((decodePianoWord c ℓ M₁ M₂ w).primarySets, fun _ : Fin c => 0) =
       (BitString.listRows M₁ (c * ℓ) w, List.replicate c 0) := by
-  dsimp only [encodeTableState, streamPreprocess, streamUpTo, initHintTable, decodePianoWord]
-  refine Prod.ext ?_ ?_
-  · apply List.ext_getElem (by simp)
-    intro i hi _
-    simp only [List.getElem_ofFn, BitString.listRows, List.getElem_map, List.getElem_range]
-    exact encodeRow_eq_listRow w i
-  · apply List.ext_getElem (by simp)
-    intro j hj _
-    simp
+  dsimp only [encodeProjState, decodePianoWord]
+  refine Prod.ext (List.ext_getElem (by simp) fun i hi _ => ?_)
+    (List.ext_getElem (by simp) fun _ _ _ => by simp)
+  simp only [List.getElem_ofFn, BitString.listRows, List.getElem_map, List.getElem_range]
+  exact encodeRow_eq_listRow w i
 
 private theorem encodeBackupSet_eq_listRow {c ℓ M₁ M₂ : ℕ}
     (w : List Bool) (j : Fin c) (k : Fin M₂) :
@@ -719,7 +688,7 @@ private theorem pianoSchemeOracle_preserves_tables {c ℓ M₁ M₂ : ℕ}
       (pianoWithTables M₁ M₂ (Fin c) (BitString ℓ) tableDist) db req h)).support) :
     h'.replOffsets = (decodePianoWord c ℓ M₁ M₂ w).replOffsets ∧
       h'.backupSets = (decodePianoWord c ℓ M₁ M₂ w).backupSets := by
-  simp only [pianoSchemeOracle, pianoWithTables, Scheme.ofSeed, pianoIdealScheme] at hmem
+  simp only [pianoSchemeOracle, pianoWithTables, Scheme.ofSeed] at hmem
   cases hdec : decodePianoQuery c ℓ req.2 with
   | none =>
     simp only [hdec] at hmem
@@ -727,124 +696,9 @@ private theorem pianoSchemeOracle_preserves_tables {c ℓ M₁ M₂ : ℕ}
     exact hinv
   | some x =>
     simp only [hdec] at hmem
-    split_ifs at hmem with hk
-    · cases hfh : findHint h.primarySets x <;>
-        · simp only [hfh] at hmem
-          supp_cases hmem
-          exact hinv
-    · supp_cases hmem
-      exact hinv
-
-private theorem eval_pianoSchemeOracle_map_encodeTableState {c ℓ M₁ M₂ : ℕ}
-    (tableDist : ProbComp (PianoTable M₁ M₂ (Fin c) (BitString ℓ)))
-    (db : Fin c × BitString ℓ → Bool) (w : List Bool)
-    (h : HintTable M₁ M₂ (Fin c) (BitString ℓ))
-    (hinv : h.replOffsets = (decodePianoWord c ℓ M₁ M₂ w).replOffsets ∧
-      h.backupSets = (decodePianoWord c ℓ M₁ M₂ w).backupSets)
-    (req : Unit × List Bool) :
-    (ProbComp.eval (pianoSchemeOracle c ℓ M₁ M₂
-        (pianoWithTables M₁ M₂ (Fin c) (BitString ℓ) tableDist) db req h)).map
-        (fun p => (p.1, encodeTableState p.2)) =
-      ProbComp.eval (pianoWordStep c ℓ M₁ M₂ w req (encodeTableState h)) := by
-  rcases req with ⟨⟨⟩, reqWord⟩
-  simp only [pianoSchemeOracle, pianoWordStep, decodePianoQuery]
-  by_cases hvalid : ℓ ≤ reqWord.length ∧ reqWord.length - ℓ < c ∧ (reqWord.drop ℓ).all id = true
-  · rcases hvalid with ⟨h1, h2, h3⟩
-    simp only [h1, h2, h3, and_self, ↓reduceDIte, ↓reduceIte, encodeTableState, pianoWithTables,
-      Scheme.ofSeed, pianoIdealScheme]
-    set j : Fin c := ⟨reqWord.length - ℓ, h2⟩
-    set δ : BitString ℓ := BitString.ofList ℓ (reqWord.take ℓ)
-    have hδ : List.ofFn δ = reqWord.take ℓ :=
-      BitString.ofFn_ofList (List.length_take.trans (Nat.min_eq_left h1))
-    have hk_eq :
-        (List.ofFn fun j' : Fin c => h.used j').getD (reqWord.length - ℓ) 0 = h.used j :=
-      List.getD_ofFn_of_lt (fun j' : Fin c => h.used j') h2 0
-    by_cases hk : h.used j < M₂
-    · have hrepl_w : BitString.listRow ℓ (M₁ * c + (reqWord.length - ℓ) * M₂ + h.used j) w =
-          List.ofFn (h.replOffsets j ⟨h.used j, hk⟩) := by
-        rw [hinv.1, decodePianoWord, BitString.ofFn_ofList (BitString.length_listRow _ _ _)]
-      have hbak_w : BitString.listRow (c * ℓ) (M₁ + M₂ + (reqWord.length - ℓ) * M₂ + h.used j) w =
-          encodePianoServerQuery (h.backupSets j ⟨h.used j, hk⟩) := by
-        rw [hinv.2, encodeBackupSet_eq_listRow w j ⟨h.used j, hk⟩]
-      have hfind : findHintWord ℓ (List.ofFn fun i => encodePianoServerQuery (h.primarySets i))
-          (reqWord.length - ℓ) (reqWord.take ℓ) = (findHint h.primarySets (j, δ)).map Fin.val := by
-        simpa only [hδ] using findHintWord_eq_findHint h.primarySets (j, δ)
-      simp only [hk_eq, hk, ↓reduceDIte, ↓reduceIte, pianoWordStepDet, hrepl_w, hbak_w, hfind]
-      have hjv : reqWord.length - ℓ = j.val := rfl
-      cases hfh : findHint h.primarySets (j, δ) with
-      | some i =>
-        have hget : (List.ofFn fun i' : Fin M₁ => encodePianoServerQuery (h.primarySets i')).getD
-            i.val [] = encodePianoServerQuery (h.primarySets i) :=
-          List.getD_ofFn (fun i' : Fin M₁ => encodePianoServerQuery (h.primarySets i')) i []
-        simp only [Option.map_some, hget, ← hδ, hjv, encodePianoServerQuery_replaceInChunk,
-          pmf_norm, PMF.pure_map, ProbComp.eval_pure, List.set_ofFn]
-        apply congrArg PMF.pure
-        refine Prod.ext rfl (Prod.ext ?_ rfl)
-        apply congrArg List.ofFn
-        funext i'
-        by_cases hi : i' = i
-        · subst hi
-          simp
-        · simp [hi]
-      | none =>
-        simp only [Option.map_none, hjv, encodePianoServerQuery_replaceInChunk, pmf_norm,
-          PMF.pure_map, ProbComp.eval_pure, List.set_ofFn]
-    · simp only [hk_eq, hk, ↓reduceDIte, ↓reduceIte, pmf_norm, ProbComp.eval_uniform,
-        BitString.eval_sampleList, ← eval_encodePianoServerQuery_uniform, PMF.map_bind,
-        PMF.pure_map]
-  · simp only [hvalid, ↓reduceIte]
-    split_ifs <;> try omega
-    all_goals simp_all [pmf_norm]
-
-private theorem runWith_pianoSchemeOracle_fst_eq {c ℓ M₁ M₂ : ℕ}
-    (tableDist : ProbComp (PianoTable M₁ M₂ (Fin c) (BitString ℓ)))
-    (db : Fin c × BitString ℓ → Bool) (w : List Bool)
-    (prog : FunctionOracleComp Unit Bool) (h : HintTable M₁ M₂ (Fin c) (BitString ℓ))
-    (hinv : h.replOffsets = (decodePianoWord c ℓ M₁ M₂ w).replOffsets ∧
-      h.backupSets = (decodePianoWord c ℓ M₁ M₂ w).backupSets) :
-    (ProbComp.eval ((prog.runState
-        (pianoSchemeOracle c ℓ M₁ M₂
-          (pianoWithTables M₁ M₂ (Fin c) (BitString ℓ) tableDist) db)).run h)).map Prod.fst =
-      (ProbComp.eval ((prog.runState (pianoWordStep c ℓ M₁ M₂ w)).run (encodeTableState h))).map
-        Prod.fst := by
-  rw [ProbOracleComp.eval_runState, ProbOracleComp.eval_runState]
-  exact ProbOracleComp.runWith_map_fst_of_invariant
-    (fun q s => ProbComp.eval (pianoSchemeOracle c ℓ M₁ M₂
-      (pianoWithTables M₁ M₂ (Fin c) (BitString ℓ) tableDist) db q s))
-    (fun q s => ProbComp.eval (pianoWordStep c ℓ M₁ M₂ w q s))
-    encodeTableState
-    (fun s => s.replOffsets = (decodePianoWord c ℓ M₁ M₂ w).replOffsets ∧
-      s.backupSets = (decodePianoWord c ℓ M₁ M₂ w).backupSets)
-    (fun q s hs a s' hm => pianoSchemeOracle_preserves_tables tableDist db w q s hs a s' hm)
-    (fun q s hs => eval_pianoSchemeOracle_map_encodeTableState tableDist db w s hs q)
-    prog h hinv
-
-/-- The real adaptive privacy game for `pianoPRFScheme` equals running `pianoPrivacyDistinguisher`
-on `generatorEnsemble (prgFromPRF ...)` (independently of `db`). -/
-theorem eval_pianoPRFAdaptiveGame_eq_distinguishingGame
-    (family : List Bool → List Bool → List Bool) (c ℓ M₁ M₂ inLen : ℕ → ℕ)
-    (pts : ∀ n, Fin (pianoTableBlocks (c n) (M₁ n) (M₂ n)) ↪ BitString (inLen n))
-    (db : ∀ n, Fin (c n) × BitString (ℓ n) → Bool) (adv : OracleDistinguisher) (n : ℕ) :
-    pianoPRFAdaptiveGame family c ℓ M₁ M₂ inLen pts db adv n =
-      distinguishingGame
-        (generatorEnsemble (prgFromPRF family (fun m => pianoTableBlocks (c m) (M₁ m) (M₂ m))
-          inLen pts) n)
-        (pianoPrivacyDistinguisher c ℓ M₁ M₂ adv n) := by
-  simp only [pianoPRFAdaptiveGame, pianoPRFScheme, pianoPRFTable, pianoWithTables, Scheme.ofSeed,
-    distinguishingGame_eq_bind, generatorEnsemble, pianoPrivacyDistinguisher, ProbComp.eval_bind,
-    ProbComp.eval_map, BitString.eval_sampleList]
-  simp only [Bind.bind, PMF.bind_map, Function.comp_def]
-  congr 1 with seed : 1
-  let w := prgFromPRF family (fun m => pianoTableBlocks (c m) (M₁ m) (M₂ m)) inLen pts seed
-  have h1 := runWith_pianoSchemeOracle_fst_eq (pianoPRFTable family c ℓ M₁ M₂ inLen pts n) (db n) w
-    (adv n [])
-    (streamPreprocess (db n)
-      (decodePianoWord (c n) (ℓ n) (M₁ n) (M₂ n) w).primarySets
-      (decodePianoWord (c n) (ℓ n) (M₁ n) (M₂ n) w).replOffsets
-      (decodePianoWord (c n) (ℓ n) (M₁ n) (M₂ n) w).backupSets)
-    ⟨rfl, rfl⟩
-  rw [encodeTableState_streamPreprocess] at h1
-  exact h1
+    supp_cases hmem with ⟨⟨rec, q⟩, -, h₁, hh₁, -, rfl⟩
+    have htab := refresh_pianoIdealScheme_tables_eq h x rec _ hh₁
+    exact ⟨htab.1.trans hinv.1, htab.2.trans hinv.2⟩
 
 private noncomputable def projectedStep {c ℓ M₁ M₂ : ℕ}
     (repl : Fin c → Fin M₂ → BitString ℓ) (bak : Fin c → Fin M₂ → Fin c → BitString ℓ)
@@ -866,6 +720,131 @@ private noncomputable def runProjectedOracle {c ℓ M₁ M₂ : ℕ}
     (prog : FunctionOracleComp Unit Bool) (T : Fin M₁ → Fin c → BitString ℓ) (u : Fin c → ℕ) :
     PMF Bool :=
   (ProbOracleComp.runWith (projectedStep repl bak) prog (T, u)).map Prod.fst
+
+private theorem eval_pianoSchemeOracle_eq_projected {c ℓ M₁ M₂ : ℕ}
+    (tableDist : ProbComp (PianoTable M₁ M₂ (Fin c) (BitString ℓ)))
+    (db : Fin c × BitString ℓ → Bool) (w : List Bool)
+    (prog : FunctionOracleComp Unit Bool) (h : HintTable M₁ M₂ (Fin c) (BitString ℓ))
+    (hinv : h.replOffsets = (decodePianoWord c ℓ M₁ M₂ w).replOffsets ∧
+      h.backupSets = (decodePianoWord c ℓ M₁ M₂ w).backupSets) :
+    (ProbComp.eval ((prog.runState
+        (pianoSchemeOracle c ℓ M₁ M₂
+          (pianoWithTables M₁ M₂ (Fin c) (BitString ℓ) tableDist) db)).run h)).map Prod.fst =
+      runProjectedOracle (decodePianoWord c ℓ M₁ M₂ w).replOffsets
+        (decodePianoWord c ℓ M₁ M₂ w).backupSets prog h.primarySets h.used := by
+  rw [ProbOracleComp.eval_runState, runProjectedOracle]
+  refine ProbOracleComp.runWith_map_fst_of_invariant
+    (fun q s => ProbComp.eval (pianoSchemeOracle c ℓ M₁ M₂
+      (pianoWithTables M₁ M₂ (Fin c) (BitString ℓ) tableDist) db q s))
+    (projectedStep (decodePianoWord c ℓ M₁ M₂ w).replOffsets
+      (decodePianoWord c ℓ M₁ M₂ w).backupSets)
+    (fun s => (s.primarySets, s.used))
+    (fun s => s.replOffsets = (decodePianoWord c ℓ M₁ M₂ w).replOffsets ∧
+      s.backupSets = (decodePianoWord c ℓ M₁ M₂ w).backupSets)
+    (fun q s hs a s' hm => pianoSchemeOracle_preserves_tables tableDist db w q s hs a s' hm)
+    (fun q s hs => ?_) prog h hinv
+  simp only [pianoSchemeOracle, pianoWithTables, Scheme.ofSeed, projectedStep]
+  cases hdec : decodePianoQuery c ℓ q.2 with
+  | none => simp [pmf_norm]
+  | some x =>
+    simp only [pmf_norm]
+    have hstep := eval_pianoIdealScheme_query_refresh_proj s x
+      (fun qSet => PMF.pure ((), (pianoIdealScheme M₁ M₂ (Fin c) (BitString ℓ)).answer db qSet))
+      (fun _ qSet h' => PMF.pure (encodePianoServerQuery qSet, (h'.primarySets, h'.used)))
+      (fun _ qSet T' u' => PMF.pure (encodePianoServerQuery qSet, (T', u')))
+      (fun _ _ _ _ _ => rfl)
+    simp only [PMF.pure_bind] at hstep
+    rw [hstep]
+    split_ifs with hk
+    · simp only [hs.1, hs.2]
+    · simp only [← eval_encodePianoServerQuery_uniform, pmf_norm, PMF.map]
+
+private theorem eval_projectedStep_map_encodeProjState {c ℓ M₁ M₂ : ℕ} (w : List Bool)
+    (st : (Fin M₁ → Fin c → BitString ℓ) × (Fin c → ℕ)) (req : Unit × List Bool) :
+    (projectedStep (decodePianoWord c ℓ M₁ M₂ w).replOffsets
+      (decodePianoWord c ℓ M₁ M₂ w).backupSets req st).map
+      (fun p => (p.1, encodeProjState p.2)) =
+      ProbComp.eval (pianoWordStep c ℓ M₁ M₂ w req (encodeProjState st)) := by
+  rcases req with ⟨⟨⟩, reqWord⟩
+  simp only [projectedStep, pianoWordStep, decodePianoQuery]
+  by_cases hvalid : ℓ ≤ reqWord.length ∧ reqWord.length - ℓ < c ∧ (reqWord.drop ℓ).all id = true
+  · rcases hvalid with ⟨h1, h2, h3⟩
+    simp only [h1, h2, h3, and_self, ↓reduceDIte, ↓reduceIte, encodeProjState]
+    set j : Fin c := ⟨reqWord.length - ℓ, h2⟩
+    set δ : BitString ℓ := BitString.ofList ℓ (reqWord.take ℓ)
+    have hδ : List.ofFn δ = reqWord.take ℓ :=
+      BitString.ofFn_ofList (List.length_take.trans (Nat.min_eq_left h1))
+    have hk_eq : (List.ofFn fun j' : Fin c => st.2 j').getD (reqWord.length - ℓ) 0 = st.2 j :=
+      List.getD_ofFn_of_lt (fun j' : Fin c => st.2 j') h2 0
+    by_cases hk : st.2 j < M₂
+    · have hrepl_w : BitString.listRow ℓ (M₁ * c + (reqWord.length - ℓ) * M₂ + st.2 j) w =
+          List.ofFn ((decodePianoWord c ℓ M₁ M₂ w).replOffsets j ⟨st.2 j, hk⟩) := by
+        rw [decodePianoWord, BitString.ofFn_ofList (BitString.length_listRow _ _ _)]
+      have hbak_w : BitString.listRow (c * ℓ) (M₁ + M₂ + (reqWord.length - ℓ) * M₂ + st.2 j) w =
+          encodePianoServerQuery ((decodePianoWord c ℓ M₁ M₂ w).backupSets j ⟨st.2 j, hk⟩) :=
+        (encodeBackupSet_eq_listRow w j ⟨st.2 j, hk⟩).symm
+      have hfind : findHintWord ℓ (List.ofFn fun i => encodePianoServerQuery (st.1 i))
+          (reqWord.length - ℓ) (reqWord.take ℓ) = (findHint st.1 (j, δ)).map Fin.val := by
+        simpa only [hδ] using findHintWord_eq_findHint st.1 (j, δ)
+      simp only [hk_eq, hk, ↓reduceDIte, ↓reduceIte, pianoWordStepDet, hrepl_w, hbak_w, hfind,
+        pianoStepSets]
+      have hjv : reqWord.length - ℓ = j.val := rfl
+      cases hfh : findHint st.1 (j, δ) with
+      | some i =>
+        simp only [Option.map_some, List.getD_ofFn, ← hδ, hjv,
+          encodePianoServerQuery_replaceInChunk, replaceInChunk_self, replaceInChunk_idem,
+          pmf_norm, List.set_ofFn]
+        refine congrArg PMF.pure (Prod.ext rfl (Prod.ext (congrArg List.ofFn ?_) rfl))
+        funext i'
+        by_cases hi : i' = i <;> simp [hi]
+      | none =>
+        simp only [Option.map_none, hjv, encodePianoServerQuery_replaceInChunk, pmf_norm,
+          List.set_ofFn]
+    · simp only [hk_eq, hk, ↓reduceDIte, ↓reduceIte, pmf_norm, BitString.eval_sampleList]
+      rfl
+  · simp only [hvalid, ↓reduceIte]
+    split_ifs <;> try omega
+    all_goals simp_all [pmf_norm]
+
+private theorem runProjectedOracle_eq_pianoWordStep {c ℓ M₁ M₂ : ℕ} (w : List Bool)
+    (prog : FunctionOracleComp Unit Bool) (T : Fin M₁ → Fin c → BitString ℓ) (u : Fin c → ℕ) :
+    runProjectedOracle (decodePianoWord c ℓ M₁ M₂ w).replOffsets
+      (decodePianoWord c ℓ M₁ M₂ w).backupSets prog T u =
+      (ProbComp.eval ((prog.runState (pianoWordStep c ℓ M₁ M₂ w)).run
+        (encodeProjState (T, u)))).map Prod.fst := by
+  rw [runProjectedOracle, ProbOracleComp.eval_runState]
+  exact ProbOracleComp.runWith_map_fst_of_invariant _ _ encodeProjState (fun _ => True)
+    (fun _ _ _ _ _ _ => trivial) (fun q s _ => eval_projectedStep_map_encodeProjState w s q)
+    prog (T, u) trivial
+
+/-- The real adaptive privacy game for `pianoPRFScheme` equals running `pianoPrivacyDistinguisher`
+on `generatorEnsemble (prgFromPRF ...)` (independently of `db`). -/
+theorem eval_pianoPRFAdaptiveGame_eq_distinguishingGame
+    (family : List Bool → List Bool → List Bool) (c ℓ M₁ M₂ inLen : ℕ → ℕ)
+    (pts : ∀ n, Fin (pianoTableBlocks (c n) (M₁ n) (M₂ n)) ↪ BitString (inLen n))
+    (db : ∀ n, Fin (c n) × BitString (ℓ n) → Bool) (adv : OracleDistinguisher) (n : ℕ) :
+    pianoPRFAdaptiveGame family c ℓ M₁ M₂ inLen pts db adv n =
+      distinguishingGame
+        (generatorEnsemble (prgFromPRF family (fun m => pianoTableBlocks (c m) (M₁ m) (M₂ m))
+          inLen pts) n)
+        (pianoPrivacyDistinguisher c ℓ M₁ M₂ adv n) := by
+  simp only [pianoPRFAdaptiveGame, pianoPRFScheme, pianoPRFTable, pianoWithTables, Scheme.ofSeed,
+    distinguishingGame_eq_bind, generatorEnsemble, pianoPrivacyDistinguisher, ProbComp.eval_bind,
+    ProbComp.eval_map, BitString.eval_sampleList]
+  simp only [Bind.bind, PMF.bind_map, Function.comp_def]
+  congr 1 with seed : 1
+  let w := prgFromPRF family (fun m => pianoTableBlocks (c m) (M₁ m) (M₂ m)) inLen pts seed
+  have h1 := eval_pianoSchemeOracle_eq_projected
+    (pianoPRFTable family c ℓ M₁ M₂ inLen pts n) (db n) w (adv n [])
+    (streamPreprocess (db n)
+      (decodePianoWord (c n) (ℓ n) (M₁ n) (M₂ n) w).primarySets
+      (decodePianoWord (c n) (ℓ n) (M₁ n) (M₂ n) w).replOffsets
+      (decodePianoWord (c n) (ℓ n) (M₁ n) (M₂ n) w).backupSets)
+    ⟨rfl, rfl⟩
+  exact h1.trans (by
+    simpa only [streamPreprocess, streamUpTo, encodeProjState_decodePianoWord] using
+      runProjectedOracle_eq_pianoWordStep (M₁ := M₁ n) (M₂ := M₂ n) w (adv n [])
+        (decodePianoWord (c n) (ℓ n) (M₁ n) (M₂ n) w).primarySets (fun _ => 0))
 
 private theorem runProjectedOracle_congr {c ℓ M₁ M₂ : ℕ}
     {repl₁ repl₂ : Fin c → Fin M₂ → BitString ℓ}
@@ -946,44 +925,6 @@ private theorem uniform_runProjectedOracle_eq_sim {c ℓ M₁ M₂ : ℕ}
         pmf_swap with q
         exact ih q u
 
-private theorem eval_pianoSchemeOracle_eq_projected {c ℓ M₁ M₂ : ℕ}
-    (tableDist : ProbComp (PianoTable M₁ M₂ (Fin c) (BitString ℓ)))
-    (db : Fin c × BitString ℓ → Bool) (w : List Bool)
-    (prog : FunctionOracleComp Unit Bool) (h : HintTable M₁ M₂ (Fin c) (BitString ℓ))
-    (hinv : h.replOffsets = (decodePianoWord c ℓ M₁ M₂ w).replOffsets ∧
-      h.backupSets = (decodePianoWord c ℓ M₁ M₂ w).backupSets) :
-    (ProbComp.eval ((prog.runState
-        (pianoSchemeOracle c ℓ M₁ M₂
-          (pianoWithTables M₁ M₂ (Fin c) (BitString ℓ) tableDist) db)).run h)).map Prod.fst =
-      runProjectedOracle (decodePianoWord c ℓ M₁ M₂ w).replOffsets
-        (decodePianoWord c ℓ M₁ M₂ w).backupSets prog h.primarySets h.used := by
-  rw [ProbOracleComp.eval_runState, runProjectedOracle]
-  refine ProbOracleComp.runWith_map_fst_of_invariant
-    (fun q s => ProbComp.eval (pianoSchemeOracle c ℓ M₁ M₂
-      (pianoWithTables M₁ M₂ (Fin c) (BitString ℓ) tableDist) db q s))
-    (projectedStep (decodePianoWord c ℓ M₁ M₂ w).replOffsets
-      (decodePianoWord c ℓ M₁ M₂ w).backupSets)
-    (fun s => (s.primarySets, s.used))
-    (fun s => s.replOffsets = (decodePianoWord c ℓ M₁ M₂ w).replOffsets ∧
-      s.backupSets = (decodePianoWord c ℓ M₁ M₂ w).backupSets)
-    (fun q s hs a s' hm => pianoSchemeOracle_preserves_tables tableDist db w q s hs a s' hm)
-    (fun q s hs => ?_) prog h hinv
-  simp only [pianoSchemeOracle, pianoWithTables, Scheme.ofSeed, pianoIdealScheme, projectedStep]
-  cases hdec : decodePianoQuery c ℓ q.2 with
-  | none => simp [pmf_norm]
-  | some x =>
-    by_cases hk : s.used x.1 < M₂
-    · cases hfh : findHint s.primarySets x with
-      | some i =>
-        simp only [hk, ↓reduceDIte, ↓reduceIte, hfh, pmf_norm, PMF.pure_map, ProbComp.eval_pure,
-          pianoStepSets, hs.1, hs.2, replaceInChunk_self, replaceInChunk_idem]
-      | none =>
-        simp only [hk, ↓reduceDIte, ↓reduceIte, hfh, pmf_norm, PMF.pure_map, ProbComp.eval_pure,
-          pianoStepSets, hs.1, hs.2]
-    · simp only [hk, ↓reduceDIte, ↓reduceIte, pmf_norm, ProbComp.eval_uniform,
-        ← eval_encodePianoServerQuery_uniform, PMF.map_bind, PMF.pure_map]
-      rfl
-
 /-- On a uniform table word, `pianoPrivacyDistinguisher` matches the stateless ideal simulator
 `pianoSimAdaptiveGame` identically. -/
 theorem eval_pianoUniformAdaptiveGame_eq_sim (c ℓ M₁ M₂ : ℕ → ℕ)
@@ -996,17 +937,10 @@ theorem eval_pianoUniformAdaptiveGame_eq_sim (c ℓ M₁ M₂ : ℕ → ℕ)
         let tbl := decodePianoWord (c n) (ℓ n) (M₁ n) (M₂ n) w
         runProjectedOracle tbl.replOffsets tbl.backupSets
           (adv n []) tbl.primarySets (fun _ => 0) := by
-    let tbl := decodePianoWord (c n) (ℓ n) (M₁ n) (M₂ n) w
-    let h0 := streamPreprocess (fun _ => false) tbl.primarySets tbl.replOffsets tbl.backupSets
-    have h1 := runWith_pianoSchemeOracle_fst_eq
-      (uniformPianoTable (M₁ n) (M₂ n) (Fin (c n)) (BitString (ℓ n))) (fun _ => false) w
-      (adv n []) h0 ⟨rfl, rfl⟩
-    have h2 := eval_pianoSchemeOracle_eq_projected
-      (uniformPianoTable (M₁ n) (M₂ n) (Fin (c n)) (BitString (ℓ n))) (fun _ => false) w
-      (adv n []) h0 ⟨rfl, rfl⟩
-    rw [encodeTableState_streamPreprocess] at h1
-    simpa only [pianoPrivacyDistinguisher, ProbComp.eval_map, h0, streamPreprocess, streamUpTo,
-      initHintTable] using h1.symm.trans h2
+    simpa only [pianoPrivacyDistinguisher, ProbComp.eval_map,
+      encodeProjState_decodePianoWord] using
+      (runProjectedOracle_eq_pianoWordStep (M₁ := M₁ n) (M₂ := M₂ n) w (adv n [])
+        (decodePianoWord (c n) (ℓ n) (M₁ n) (M₂ n) w).primarySets (fun _ => 0)).symm
   simp only [distinguishingGame_eq_bind, hpoint, pianoSimAdaptiveGame]
   change (BitString.uniformList (pianoTableBlocks (c n) (M₁ n) (M₂ n) * ℓ n)).bind
       ((fun tbl : PianoTable (M₁ n) (M₂ n) (Fin (c n)) (BitString (ℓ n)) =>

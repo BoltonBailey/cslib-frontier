@@ -13,6 +13,7 @@ public import CslibFrontier.Languages.Probabilistic.Vector
 public import Mathlib.Algebra.Ring.BooleanRing
 public import Mathlib.Data.Finset.Sort
 import CslibFrontier.Foundations.Data.Finset.OrderedFilter
+import CslibFrontier.Foundations.Data.List.Finset
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.UniformRelabel
@@ -463,22 +464,6 @@ private def streamUpTo (iF : InvertiblePRF Key (Fin (nReg + nBackup)) (Fin w))
           if (a, iF.eval (keys a) j) ∈ s then db (a, iF.eval (keys a) j) else false⟩
   cache := fun _ => none
 
-private theorem streamUpTo_empty (iF : InvertiblePRF Key (Fin (nReg + nBackup)) (Fin w))
-    (db : Fin c × Fin w → Bool) (keys : Fin c → Key)
-    (regBlocks : Fin (nReg + nBackup) → Finset (Fin c))
-    (backupBlocks : Fin (nReg + nBackup) → Finset (Fin c)) :
-    streamUpTo iF db ∅ keys regBlocks backupBlocks =
-      initPlinkoState keys regBlocks backupBlocks := by
-  ext <;> simp [streamUpTo, initPlinkoState, ← Bool.zero_eq_false]
-
-private theorem streamUpTo_univ (iF : InvertiblePRF Key (Fin (nReg + nBackup)) (Fin w))
-    (db : Fin c × Fin w → Bool) (keys : Fin c → Key)
-    (regBlocks : Fin (nReg + nBackup) → Finset (Fin c))
-    (backupBlocks : Fin (nReg + nBackup) → Finset (Fin c)) :
-    streamUpTo iF db Finset.univ keys regBlocks backupBlocks =
-      streamPreprocess iF db keys regBlocks backupBlocks := by
-  ext <;> simp [streamUpTo, streamPreprocess, blockParity]
-
 /-- Indicator sum over `a ∈ P` for `(a, o a) = x`. -/
 private theorem sum_ite_pair_eq (P : Finset (Fin c)) (o : Fin c → Fin w) (x : Fin c × Fin w)
     (v : Bool) :
@@ -501,9 +486,7 @@ private theorem sum_ite_mem_insert (db : Fin c × Fin w → Bool)
       (if (a, o a) ∈ insert x s then db (a, o a) else false) =
         (if (a, o a) = x then db x else false) +
           (if (a, o a) ∈ s then db (a, o a) else false) := fun a _ => by
-    by_cases hax : (a, o a) = x
-    · simp [hax, hx, ← Bool.zero_eq_false]
-    · simp [Finset.mem_insert, hax, ← Bool.zero_eq_false]
+    by_cases hax : (a, o a) = x <;> simp [Finset.mem_insert, hax, hx, ← Bool.zero_eq_false]
   rw [Finset.sum_congr rfl hpoint, Finset.sum_add_distrib, sum_ite_pair_eq]
 
 private theorem streamEntry_streamUpTo {iF : InvertiblePRF Key (Fin (nReg + nBackup)) (Fin w)}
@@ -530,24 +513,6 @@ private theorem streamEntry_streamUpTo {iF : InvertiblePRF Key (Fin (nReg + nBac
         simp [hj, hev, hB, ← Bool.zero_eq_false]
   · rfl
 
-private theorem foldr_streamEntry_eq_streamUpTo
-    {iF : InvertiblePRF Key (Fin (nReg + nBackup)) (Fin w)}
-    (db : Fin c × Fin w → Bool) (keys : Fin c → Key)
-    (regBlocks : Fin (nReg + nBackup) → Finset (Fin c))
-    (backupBlocks : Fin (nReg + nBackup) → Finset (Fin c))
-    (hcorr : ∀ α : Fin c, iF.IsCorrectKey (keys α))
-    {xs : List (Fin c × Fin w)} (hnd : xs.Nodup) :
-    xs.foldr (fun x st => streamEntry iF x (db x) st)
-      (initPlinkoState keys regBlocks backupBlocks) =
-      streamUpTo iF db xs.toFinset keys regBlocks backupBlocks := by
-  induction xs with
-  | nil => simp [streamUpTo_empty]
-  | cons x xs ih =>
-    rw [List.nodup_cons] at hnd
-    have hx : x ∉ xs.toFinset := by simpa using hnd.1
-    simp only [List.foldr_cons, ih hnd.2, List.toFinset_cons,
-      streamEntry_streamUpTo db hx keys regBlocks backupBlocks (hcorr x.1)]
-
 /-- Offline single-pass entry streaming correctness
 ([Hoover, Patel, Persiano and Yeo, Figure 7, `HintInit`][HooverPatelPersianoYeo2025]): folding
 `streamEntry` once over `(Finset.univ : Finset (Fin c × Fin w)).toList` starting from
@@ -561,8 +526,11 @@ theorem foldr_streamEntry_univ {iF : InvertiblePRF Key (Fin (nReg + nBackup)) (F
       (fun x st => streamEntry iF x (db x) st)
       (initPlinkoState keys regBlocks backupBlocks) =
       streamPreprocess iF db keys regBlocks backupBlocks := by
-  rw [foldr_streamEntry_eq_streamUpTo db keys regBlocks backupBlocks hcorr
-    (Finset.nodup_toList _), Finset.toList_toFinset, streamUpTo_univ]
+  rw [Cslib.ForMathlib.Finset.foldr_stream_univ (fun x st => streamEntry iF x (db x) st)
+    (fun s => streamUpTo iF db s keys regBlocks backupBlocks)
+    (by ext <;> simp [streamUpTo, initPlinkoState, ← Bool.zero_eq_false])
+    (fun {x _} hx => streamEntry_streamUpTo db hx keys regBlocks backupBlocks (hcorr x.1))]
+  ext <;> simp [streamUpTo, streamPreprocess, blockParity]
 
 /-! ### State validity, online execution, and conditional multi-query correctness -/
 
@@ -660,18 +628,15 @@ theorem valid_streamPreprocess (iF : InvertiblePRF Key (Fin (nReg + nBackup)) (F
   valid_regular j P p hH := by
     simp only [streamPreprocess] at hH
     split_ifs at hH
-    simp only [Option.some.injEq, ActiveHint.regular.injEq] at hH
-    obtain ⟨rfl, rfl⟩ := hH
-    rfl
+    cases hH; rfl
   valid_promoted j P x p hH := by
     simp only [streamPreprocess] at hH
     split_ifs at hH
-    simp at hH
+    cases hH
   valid_backup j bk hT := by
     simp only [streamPreprocess] at hT ⊢
     split_ifs at hT with hj
-    simp only [Option.some.injEq] at hT
-    subst hT
+    cases hT
     exact ⟨rfl, rfl, by simp [hj], fun _ => by simp⟩
   valid_cache _ _ _ hC := by simp [streamPreprocess] at hC
 
@@ -693,26 +658,21 @@ theorem Valid.getHint_spec {iF : InvertiblePRF Key (Fin (nReg + nBackup)) (Fin w
   | regular P₀ p₀ =>
     simp only [extractActiveHint] at hext
     split_ifs at hext with hxP₀
-    simp only [Option.some.injEq, ExtractedHint.mk.injEq] at hext
-    obtain ⟨rfl, rfl, rfl⟩ := hext
-    exact ⟨by simp [hH], hxP₀, hj₀_eval, hvalid.valid_regular j₀ P₀ p₀ hH⟩
+    cases hext
+    exact ⟨by simp [hH], hxP₀, hj₀_eval, hvalid.valid_regular j₀ P_t p_t hH⟩
   | promoted P₀ y p₀ =>
     simp only [extractActiveHint] at hext
     split_ifs at hext with hcond
-    simp only [Option.some.injEq, ExtractedHint.mk.injEq] at hext
-    obtain ⟨rfl, rfl, rfl⟩ := hext
-    obtain ⟨hyP₀, hp₀, -⟩ := hvalid.valid_promoted j₀ P₀ y p₀ hH
-    have hpar : p₀ = blockParity db (insert y.1 P₀)
+    cases hext
+    obtain ⟨hyP₀, hp₀, -⟩ := hvalid.valid_promoted j₀ P₀ y p_t hH
+    have hpar : p_t = blockParity db (insert y.1 P₀)
         (Function.update (fun a => iF.eval (st.keys a) j₀) y.1 y.2) := by
       rw [blockParity_insert_of_notMem db hyP₀, Function.update_self, Prod.mk.eta,
         blockParity_update_of_notMem db hyP₀, hp₀]
     rcases hcond with ⟨hx1, hx2⟩ | ⟨hne, hxP₀⟩
-    · refine ⟨by simp [hH], by simp [hx1], ?_, hpar⟩
-      dsimp only
-      rw [hx1, Function.update_self, hx2]
-    · refine ⟨by simp [hH], Finset.mem_insert_of_mem hxP₀, ?_, hpar⟩
-      dsimp only
-      rw [Function.update_of_ne hne, hj₀_eval]
+    · exact ⟨by simp [hH], by simp [hx1], by simp [hx1, hx2], hpar⟩
+    · exact ⟨by simp [hH], Finset.mem_insert_of_mem hxP₀,
+        by simp [Function.update_of_ne hne, hj₀_eval], hpar⟩
 
 /-- Precondition for answering query `x` from state `st`: either `x` is already in `st.cache`, or
 `getHint iF st x` finds a matching active hint and `st.T` has an unconsumed backup hint. -/
@@ -736,15 +696,7 @@ theorem refreshPlinkoState_keys (st : PlinkoState c w nReg nBackup Key) (x : Fin
     (rec : PlinkoQueryRecord nReg nBackup) (a : Bool) :
     (refreshPlinkoState st x rec a).keys = st.keys := by
   dsimp only [refreshPlinkoState]
-  cases rec.cachedBit
-  · cases rec.matchedSlot
-    · rfl
-    · cases findBackupSlot st.T with
-      | none => rfl
-      | some j' =>
-        dsimp only
-        cases st.T j' <;> rfl
-  · rfl
+  split <;> first | rfl | split <;> first | rfl | split <;> rfl
 
 @[simp]
 theorem nextState_keys (iF : InvertiblePRF Key (Fin (nReg + nBackup)) (Fin w))
@@ -778,7 +730,7 @@ theorem valid_nextState {iF : InvertiblePRF Key (Fin (nReg + nBackup)) (Fin w)}
       obtain ⟨bk, hbk⟩ := Option.isSome_iff_exists.mp
         (by simpa [findBackupSlot] using List.find?_some hbak)
       obtain ⟨hHj_ne, -, -, -⟩ := hvalid.getHint_spec hcorr hget
-      obtain ⟨hbk_in, hbk_out, hHj'_none, hcache_j'⟩ := hvalid.valid_backup j' bk hbk
+      obtain ⟨hbk_in, hbk_out, -, hcache_j'⟩ := hvalid.valid_backup j' bk hbk
       simp only [Option.map_none, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
         hget, Option.map_some, hbak, hbk]
       refine ⟨?_, ?_, ?_, ?_⟩
@@ -789,36 +741,32 @@ theorem valid_nextState {iF : InvertiblePRF Key (Fin (nReg + nBackup)) (Fin w)}
       · intro k P_k y p_k hHk
         by_cases hkj' : k = j'
         · subst hkj'
-          simp only [Function.update_self, Option.some.injEq, ActiveHint.promoted.injEq] at hHk
-          obtain ⟨rfl, rfl, rfl⟩ := hHk
-          refine ⟨by by_cases hxB : x.1 ∈ bk.blocks <;> simp [hxB], ?_,
-            by simp [Function.update_self]⟩
-          by_cases hxB : x.1 ∈ bk.blocks <;> simp [hxB, hbk_out, hbk_in, add_comm]
+          simp only [Function.update_self] at hHk
+          cases hHk
+          exact ⟨by split_ifs <;> simp [*],
+            by split_ifs <;> simp [*, add_comm], by simp⟩
         · have hkj : k ≠ j := fun h => by simp [h, h ▸ hkj'] at hHk
-          simp only [Function.update_of_ne hkj', Function.update_of_ne hkj] at hHk
-          obtain ⟨hyP, hp_k, hcy⟩ := hvalid.valid_promoted k P_k y p_k hHk
+          obtain ⟨hyP, hp_k, hcy⟩ := hvalid.valid_promoted k P_k y p_k (by update_simp using hHk)
           have hyx : y ≠ x := fun h => by simp [h, hcache] at hcy
           exact ⟨hyP, hp_k, by simp [Function.update_of_ne hyx, hcy]⟩
       · intro k bk_k hTk
         have hkj' : k ≠ j' := fun h => by simp [h] at hTk
-        simp only [Function.update_of_ne hkj'] at hTk
-        obtain ⟨hin, hout, hHk_none, hck⟩ := hvalid.valid_backup k bk_k hTk
+        obtain ⟨hin, hout, hHk_none, hck⟩ := hvalid.valid_backup k bk_k (by update_simp using hTk)
         have hkj : k ≠ j := fun heq => hHj_ne (heq ▸ hHk_none)
         refine ⟨hin, hout, by update_simp using hHk_none, fun y => ?_⟩
-        by_cases hyx : y = x
-        · simp [hyx, Ne.symm hkj']
-        · simp [Function.update_of_ne hyx, hck y]
+        by_cases hyx : y = x <;> simp [hyx, Ne.symm hkj', hck y]
       · intro y a_y k hcy
         by_cases hyx : y = x
         · subst hyx
-          simp only [Function.update_self, Option.some.injEq, Prod.mk.injEq] at hcy
-          obtain ⟨rfl, rfl⟩ := hcy
-          refine ⟨rfl, fun h hh => ?_⟩
-          simp only [Function.update_self, Option.some.injEq] at hh
-          exact ⟨_, _, hh.symm⟩
-        · simp only [Function.update_of_ne hyx] at hcy
-          obtain ⟨rfl, hprom⟩ := hvalid.valid_cache y a_y k hcy
-          have hkj' : k ≠ j' := fun heq => hcache_j' y (by simp [heq, hcy])
+          simp only [Function.update_self] at hcy
+          cases hcy
+          exact ⟨rfl, fun h hh => by
+            simp only [Function.update_self] at hh
+            cases hh
+            exact ⟨_, _, rfl⟩⟩
+        · obtain ⟨rfl, hprom⟩ := hvalid.valid_cache y a_y k (by update_simp using hcy)
+          have hkj' : k ≠ j' := fun heq =>
+            hcache_j' y (by simp [heq, Function.update_of_ne hyx] at hcy ⊢; simp [hcy])
           refine ⟨rfl, fun h hh => ?_⟩
           have hkj : k ≠ j := fun h => by simp [h, h ▸ hkj'] at hh
           exact hprom h (by update_simp using hh)
@@ -953,26 +901,20 @@ theorem eval_step_plinkoScheme {iF : InvertiblePRF Key (Fin (nReg + nBackup)) (F
     (hcan : st.CanAnswer iF x) :
     ProbComp.eval ((plinkoScheme c w nReg nBackup iF).step db st x) =
       PMF.pure (st.nextState iF db x, db x) := by
-  have hsupp : ∀ p ∈ (ProbComp.eval ((plinkoScheme c w nReg nBackup iF).step db st x)).support,
-      p = (st.nextState iF db x, db x) := by
-    rintro ⟨st', β⟩ hmem
-    cases hcache : st.cache x with
-    | some cj =>
-      supp_cases hmem [Scheme.step, plinkoScheme, hcache]
-      obtain ⟨hadb, -⟩ := hvalid.valid_cache x cj.1 cj.2 hcache
-      simp [nextState, refreshPlinkoState, hcache, hadb]
-    | none =>
-      rcases hcan with hc | ⟨hget_some, _⟩
-      · simp [hcache] at hc
-      · obtain ⟨⟨j, P, p, o⟩, hget⟩ := Option.isSome_iff_exists.mp hget_some
-        obtain ⟨-, hxP, hox, hp⟩ := hvalid.getHint_spec hcorr hget
-        supp_cases hmem [Scheme.step, plinkoScheme, hcache, hget]
-        simp [nextState, refreshPlinkoState, hcache, hget, hp,
-          plinkoReconstruct_plinkoAnswer_eq db x P o _ _ hxP hox]
-  simpa only [PMF.map_id, PMF.map_const] using
-    Cslib.Probability.PMF.map_congr_on_support
-      (ProbComp.eval ((plinkoScheme c w nReg nBackup iF).step db st x))
-      id (Function.const _ (st.nextState iF db x, db x)) hsupp
+  simp only [Scheme.step, plinkoScheme]
+  cases hcache : st.cache x with
+  | some cj =>
+    obtain ⟨hadb, -⟩ := hvalid.valid_cache x cj.1 cj.2 hcache
+    simp only [nextState, refreshPlinkoState, hcache, Option.map_some, hadb, pmf_norm,
+      PMF.bind_const]
+  | none =>
+    rcases hcan with hc | ⟨hget_some, _⟩
+    · simp [hcache] at hc
+    · obtain ⟨⟨j, P, p, o⟩, hget⟩ := Option.isSome_iff_exists.mp hget_some
+      obtain ⟨-, hxP, hox, hp⟩ := hvalid.getHint_spec hcorr hget
+      simp only [nextState, refreshPlinkoState, hcache, hget, Option.map_none,
+        Option.isSome_none, Bool.false_eq_true, ↓reduceIte, Option.map_some, hp,
+        plinkoReconstruct_plinkoAnswer_eq db x P o _ _ hxP hox, pmf_norm, PMF.bind_const]
 
 /-- Conditional multi-query correctness of `plinkoScheme` under `CanAnswerSeq` (deterministic
 availability core of [Hoover, Patel, Persiano and Yeo, Section 5.2 and
@@ -990,22 +932,15 @@ theorem isCorrectFrom_plinkoScheme_of_canAnswerSeq
       ∀ st' βs,
         (st', βs) ∈ (ProbComp.eval
           ((plinkoScheme c w nReg nBackup iF).runQueriesFrom db st xs)).support →
-        st'.Valid iF db := by
-  induction xs generalizing st with
-  | nil =>
-    refine ⟨Scheme.isCorrectFrom_nil _ _ _, fun st' βs hmem => ?_⟩
-    supp_cases hmem [Scheme.runQueriesFrom]
-    exact hvalid
-  | cons x xs ih =>
-    obtain ⟨hx, hxs⟩ := hcan
-    obtain ⟨hcorr_tail, hvalid_tail⟩ :=
-      ih (valid_nextState hvalid (hcorr x.1) hx) (by simpa using hcorr) hxs
-    have hstep := eval_step_plinkoScheme hvalid (hcorr x.1) hx
-    refine ⟨Scheme.isCorrectFrom_cons fun st₁ β hmem₁ => ?_, fun st'' βs hmem => ?_⟩
-    · supp_cases hmem₁ [hstep]
-      exact ⟨rfl, hcorr_tail⟩
-    · supp_cases hmem [Scheme.runQueriesFrom, hstep] with ⟨⟨_, βs'⟩, hmem₂, rfl, -⟩
-      exact hvalid_tail st'' βs' hmem₂
+        st'.Valid iF db :=
+  let hres := Scheme.isCorrectFrom_and_invariant_of_step
+    (Inv := fun s => s.Valid iF db ∧ ∀ α : Fin c, iF.IsCorrectKey (s.keys α))
+    (Can := CanAnswerSeq iF db) (fun s x => s.nextState iF db x)
+    (fun s x _ ⟨hv, hc⟩ ⟨hx, hxs⟩ =>
+      ⟨eval_step_plinkoScheme hv (hc x.1) hx,
+       ⟨valid_nextState hv (hc x.1) hx, by simpa using hc⟩, hxs⟩)
+    ⟨hvalid, hcorr⟩ hcan
+  ⟨hres.1, fun st' βs hmem => (hres.2 st' βs hmem).1⟩
 
 end PlinkoState
 
@@ -1135,26 +1070,10 @@ the computational privacy claim of
 without an iPRF or hint table, when `Even c` it is perfectly private with simulator `plinkoSim c w`
 against every adaptive server. -/
 theorem isPerfectlyPrivateWith_plinkoHybridScheme :
-    (plinkoHybridScheme c w).IsPerfectlyPrivateWith (plinkoSim c w) := by
-  apply Scheme.isPerfectlyPrivateWith_of_invariant
-    (proj := fun _ => ())
-    (inv := PMF.pure ())
-    (sim := plinkoSim c w)
-    (stepS := fun adv _ st =>
-      (ProbComp.eval (adv.chooseQuery st)).bind fun p =>
-        (ProbComp.eval (plinkoSim c w)).bind fun q =>
-          (ProbComp.eval (adv.onQuery p.1 q)).map fun sa => ((), sa.1))
-  · intro db
-    simp [plinkoHybridScheme]
-  · intro St adv db st
-    simp only [Scheme.realAdaptiveStep, plinkoHybridScheme, ProbComp.eval_bind,
-      ProbComp.eval_uniform, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind, PMF.map]
-    congr 1
-    funext ⟨st₁, i⟩
-    exact uniformOfFintype_bind_buildQuery i
-      (fun q => (ProbComp.eval (adv.onQuery st₁ q)).bind fun sa => PMF.pure ((), sa.1))
-  · intro St adv st kCont
-    simp only [idealAdaptiveStep, pmf_norm]
+    (plinkoHybridScheme c w).IsPerfectlyPrivateWith (plinkoSim c w) :=
+  Scheme.isPerfectlyPrivateWith_of_eval_query_snd fun _ x => by
+    simpa only [plinkoHybridScheme, pmf_norm, PMF.map_bind, PMF.pure_map] using
+      eval_buildQuery_conditioned_eq_plinkoSim x
 
 /-- Existential perfect privacy for the idealized stand-in `plinkoHybridScheme` (which has no iPRF,
 keys or hint table; not privacy of `plinkoScheme`, #5736). -/
@@ -1177,18 +1096,8 @@ for `plinkoScheme`, #5736): for every database `db` and query list `xs`, the que
 theorem eval_queryTranscript_plinkoHybridScheme (db : Fin c × Fin w → Bool)
     (xs : List (Fin c × Fin w)) :
     ProbComp.eval ((plinkoHybridScheme c w).queryTranscript db xs) =
-      ProbComp.eval (simTranscript (plinkoSim c w) xs.length) := by
-  apply Scheme.eval_queryTranscript_eq_of_invariant
-    (proj := fun _ => ())
-    (inv := PMF.pure ())
-    (sim := plinkoSim c w)
-    (stepQ := fun _ _ => (ProbComp.eval (plinkoSim c w)).map ((), ·))
-  · simp [plinkoHybridScheme]
-  · intro _ x
-    simp only [Scheme.queryStep, plinkoHybridScheme, ProbComp.eval_uniform, pmf_norm]
-    exact uniformOfFintype_bind_buildQuery x (fun q => PMF.pure ((), q))
-  · intro _ kCont
-    simp [pmf_norm]
+      ProbComp.eval (simTranscript (plinkoSim c w) xs.length) :=
+  isPerfectlyPrivateWith_plinkoHybridScheme.eval_queryTranscript_eq db xs
 
 end HybridProperties
 
@@ -1329,30 +1238,20 @@ theorem valid_updateHint_delta {iF : InvertiblePRF Key (Fin (nReg + nBackup)) (F
     (updateHint iF ⟨u, d⟩ st).Valid iF (Function.update db u (d + db u)) where
   valid_regular j P p' hH := by
     dsimp only [updateHint] at hH ⊢
-    rcases hHj : st.H j with _ | ⟨P₀, p⟩ | _ <;>
-      simp only [hHj, reduceCtorEq, Option.some.injEq, ActiveHint.regular.injEq] at hH
-    obtain ⟨rfl, rfl⟩ := hH
-    rw [hvalid.valid_regular j P₀ p hHj, blockParity_update_db_cand _ _ _ _ _ _ hcorr]
+    rcases hHj : st.H j with _ | ⟨P₀, p⟩ | _ <;> simp only [hHj] at hH <;> cases hH
+    rw [hvalid.valid_regular j P p hHj, blockParity_update_db_cand _ _ _ _ _ _ hcorr]
   valid_promoted j P y p' hH := by
     dsimp only [updateHint] at hH ⊢
-    rcases hHj : st.H j with _ | _ | ⟨P₀, y₀, p⟩ <;>
-      simp only [hHj, reduceCtorEq, Option.some.injEq, ActiveHint.promoted.injEq] at hH
-    obtain ⟨rfl, rfl, rfl⟩ := hH
-    obtain ⟨hyP, hp, hcache⟩ := hvalid.valid_promoted j P₀ y₀ p hHj
-    refine ⟨hyP, ?_, ?_⟩
-    · rw [hp, ← blockParity_update_db_cand db st.keys u d j P₀ hcorr]
-      by_cases hyu : y₀ = u <;>
-        by_cases hc : j ∈ iF.inv (st.keys u.1) u.2 ∧ u.1 ∈ P₀ <;>
-        simp [hyu, hc, add_assoc, add_left_comm]
-    · by_cases hyu : y₀ = u
-      · subst hyu
-        simp [hcache]
-      · simp [Function.update_of_ne hyu, hcache]
+    rcases hHj : st.H j with _ | _ | ⟨P₀, y₀, p⟩ <;> simp only [hHj] at hH <;> cases hH
+    obtain ⟨hyP, hp, hcache⟩ := hvalid.valid_promoted j P y p hHj
+    refine ⟨hyP, ?_, by by_cases hyu : y = u <;> simp_all⟩
+    rw [hp, ← blockParity_update_db_cand db st.keys u d j P hcorr]
+    by_cases hyu : y = u <;>
+      by_cases hc : j ∈ iF.inv (st.keys u.1) u.2 ∧ u.1 ∈ P <;>
+      simp [hyu, hc, add_assoc, add_left_comm]
   valid_backup j bk' hT := by
     dsimp only [updateHint] at hT ⊢
-    rcases hTj : st.T j with _ | ⟨B, p₁, p₂⟩ <;>
-      simp only [hTj, reduceCtorEq, Option.some.injEq] at hT
-    subst hT
+    rcases hTj : st.T j with _ | ⟨B, p₁, p₂⟩ <;> simp only [hTj] at hT <;> cases hT
     obtain ⟨hin, hout, hHnone, hcache⟩ := hvalid.valid_backup j ⟨B, p₁, p₂⟩ hTj
     dsimp only at hin hout
     refine ⟨?_, ?_, by simp [hHnone], fun x => ?_⟩
@@ -1365,10 +1264,7 @@ theorem valid_updateHint_delta {iF : InvertiblePRF Key (Fin (nReg + nBackup)) (F
       simp only [hmem]
     · by_cases hxu : x = u
       · subst hxu
-        have hmap : ((updateHint iF ⟨x, d⟩ st).cache x).map Prod.snd =
-            (st.cache x).map Prod.snd := by
-          simp [updateHint, Option.map_map, Function.comp_def]
-        exact hmap ▸ hcache x
+        simpa [Option.map_map, Function.comp_def] using hcache x
       · simpa [Function.update_of_ne hxu] using hcache x
   valid_cache x a' j hC := by
     have hprom_upd (hprom : ∀ h, st.H j = some h → ∃ P p, h = .promoted P x p)
@@ -1379,9 +1275,9 @@ theorem valid_updateHint_delta {iF : InvertiblePRF Key (Fin (nReg + nBackup)) (F
       | none => simp [hHj] at hh'
       | some h =>
         obtain ⟨P, p, rfl⟩ := hprom h hHj
-        rw [hHj] at hh'
-        simp only [Option.some.injEq] at hh'
-        exact ⟨P, _, hh'.symm⟩
+        simp only [hHj] at hh'
+        cases hh'
+        exact ⟨P, _, rfl⟩
     dsimp only [updateHint] at hC
     by_cases hxu : x = u
     · subst hxu
@@ -1389,8 +1285,7 @@ theorem valid_updateHint_delta {iF : InvertiblePRF Key (Fin (nReg + nBackup)) (F
       obtain ⟨a, j₀, hcx, rfl, rfl⟩ := hC
       obtain ⟨rfl, hprom⟩ := hvalid.valid_cache x a j₀ hcx
       exact ⟨by simp, hprom_upd hprom⟩
-    · simp only [Function.update_of_ne hxu] at hC
-      obtain ⟨rfl, hprom⟩ := hvalid.valid_cache x a' j hC
+    · obtain ⟨rfl, hprom⟩ := hvalid.valid_cache x a' j (by update_simp using hC)
       exact ⟨by simp [Function.update_of_ne hxu], hprom_upd hprom⟩
 
 /-- Database and hint update correctness (`UpdateDB` / `UpdateHint`, Figure 7 of
@@ -1403,9 +1298,8 @@ theorem valid_updateHint {iF : InvertiblePRF Key (Fin (nReg + nBackup)) (Fin w)}
     (i : Fin c × Fin w) (d : Bool) (hvalid : st.Valid iF db)
     (hcorr : iF.IsCorrectKey (st.keys i.1)) :
     (updateHint iF ⟨i, db i + d⟩ st).Valid iF (Function.update db i d) := by
-  have hcancel : (db i + d) + db i = d := by
-    rw [add_comm (db i) d, add_assoc, BooleanRing.add_self, add_zero]
-  simpa [hcancel] using valid_updateHint_delta i (db i + d) hvalid hcorr
+  simpa [show (db i + d) + db i = d by cases db i <;> cases d <;> rfl] using
+    valid_updateHint_delta i (db i + d) hvalid hcorr
 
 private theorem slotMatchesBlock_updateHint (iF : InvertiblePRF Key (Fin (nReg + nBackup)) (Fin w))
     (δ : UpdateSummary c w) (st : PlinkoState c w nReg nBackup Key) (x : Fin c × Fin w)
@@ -1443,11 +1337,10 @@ theorem canAnswer_updateHint_iff (iF : InvertiblePRF Key (Fin (nReg + nBackup)) 
     | none => simp [getHint, hfind]
     | some j =>
       have hm := List.find?_some hfind
-      cases hH : s.H j with
-      | none => simp [slotMatchesBlock, hH] at hm
-      | some h =>
-        cases hE : extractActiveHint iF s.keys j h x <;>
-          simp [getHint, hfind, slotMatchesBlock, hH, hE] at hm ⊢
+      cases hH : s.H j <;> simp only [slotMatchesBlock, hH] at hm
+      · cases hm
+      · rename_i h
+        cases hE : extractActiveHint iF s.keys j h x <;> simp [getHint, hfind, hH, hE] at hm ⊢
   simp [CanAnswer, hcache, hget, findHintSlot_updateHint, findBackupSlot_updateHint]
 
 /-- Batch database update (`UpdateHint`, Figure 7 of

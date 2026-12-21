@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Crypto.Protocols.PIR.Basic
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Tactic.SuppCases
 
@@ -71,14 +72,25 @@ distinguishing advantage of an adaptive server with state `St` and a Boolean fin
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.PIR.Preprocessing.Scheme.eval_runQueries`,
+  `Cslib.Crypto.Protocols.PIR.Preprocessing.Scheme.runQueriesFrom_eq_of_step_eq`,
+  `Cslib.Crypto.Protocols.PIR.Preprocessing.Scheme.eval_runQueriesFrom_eq_pure`: execution
+  characterizations for `runQueries` and `runQueriesFrom`.
 * `Cslib.Crypto.Protocols.PIR.Preprocessing.Scheme.isCorrectFrom_iff`,
-  `Cslib.Crypto.Protocols.PIR.Preprocessing.Scheme.isCorrect_iff`: support characterizations of
-  multi-query correctness.
-* `Cslib.Crypto.Protocols.PIR.Preprocessing.Scheme.IsPerfectlyPrivateWith.privacyAdvantage_eq_zero`:
-  perfect privacy implies zero distinguishing advantage.
-* `Cslib.Crypto.Protocols.PIR.Preprocessing.Scheme.isPerfectlyPrivateWith_of_invariant`:
-  state-invariance criterion for multi-query adaptive privacy (abstracting Lemma C.2 of
-  [Zhou, Park, Zheng and Shi][ZhouParkZhengShi2024]).
+  `Cslib.Crypto.Protocols.PIR.Preprocessing.Scheme.isCorrect_iff`,
+  `Cslib.Crypto.Protocols.PIR.Preprocessing.Scheme.isCorrectFrom_and_invariant`,
+  `Cslib.Crypto.Protocols.PIR.Preprocessing.Scheme.isCorrectFrom_and_invariant_of_step`,
+  `Cslib.Crypto.Protocols.PIR.Preprocessing.Scheme.toOuterMeasure_runQueries_ne_le_of_good`,
+  `Cslib.Crypto.Protocols.PIR.Preprocessing.Scheme.toOuterMeasure_runQueries_queryDist_ne_le`:
+  support, invariant-conditioned multi-query correctness, and failure-probability lifts.
+* `Cslib.Crypto.Protocols.PIR.Preprocessing.Scheme.IsPerfectlyPrivateWith.privacyAdvantage_eq_zero`,
+  `Cslib.Crypto.Protocols.PIR.Preprocessing.Scheme.IsPerfectlyPrivateWith.eval_queryTranscript_eq`:
+  adaptive perfect privacy implies zero distinguishing advantage and simulated non-adaptive
+  query transcripts.
+* `Cslib.Crypto.Protocols.PIR.Preprocessing.Scheme.isPerfectlyPrivateWith_of_invariant`,
+  `Cslib.Crypto.Protocols.PIR.Preprocessing.Scheme.isPerfectlyPrivateWith_of_eval_query_snd`:
+  state-invariance and memoryless query-marginal criteria for multi-query adaptive privacy
+  (abstracting Lemma C.2 of [Zhou, Park, Zheng and Shi][ZhouParkZhengShi2024]).
 
 ## References
 
@@ -245,19 +257,151 @@ theorem isCorrectFrom_cons {P : Scheme ι H R Q A} {x : ι → Bool} {h : H} {i 
   have htail_eq := (P.isCorrectFrom_iff x h' is).mp htail h₃ βs' hmem₂
   simp [htail_eq]
 
+/-- Evaluates `P.runQueries x is` by binding `P.preprocess x` into the reconstructed-bit marginal
+`Prod.snd <$> P.runQueriesFrom x h₀ is`. -/
+theorem eval_runQueries (P : Scheme ι H R Q A) (x : ι → Bool) (is : List ι) :
+    ProbComp.eval (P.runQueries x is) =
+      (ProbComp.eval (P.preprocess x)).bind
+        (fun h₀ => ProbComp.eval (Prod.snd <$> P.runQueriesFrom x h₀ is)) := by
+  simp only [runQueries, ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure, PMF.map]
+  rfl
+
+/-- Two schemes with identical single-query `step` programs have identical multi-query
+`runQueriesFrom` programs (in particular, replacing `preprocess` leaves `runQueriesFrom`
+unchanged). -/
+theorem runQueriesFrom_eq_of_step_eq {P₁ P₂ : Scheme ι H R Q A} {x : ι → Bool}
+    (hstep : ∀ h i, P₁.step x h i = P₂.step x h i) (h : H) (is : List ι) :
+    P₁.runQueriesFrom x h is = P₂.runQueriesFrom x h is := by
+  induction is generalizing h with
+  | nil => rfl
+  | cons i is ih =>
+    simp only [runQueriesFrom, hstep]
+    congr 1
+    funext p
+    rw [ih p.1]
+
+/-- If every single online step `P.step x h i` evaluates deterministically to
+`PMF.pure (stepDet h i)`, then `P.runQueriesFrom x h is` evaluates deterministically to the
+iterated fold `runDet h is`. -/
+theorem eval_runQueriesFrom_eq_pure {P : Scheme ι H R Q A} {x : ι → Bool}
+    (stepDet : H → ι → H × Bool) (runDet : H → List ι → H × List Bool)
+    (hnil : ∀ h, runDet h [] = (h, []))
+    (hcons : ∀ h i is, runDet h (i :: is) =
+      let p := stepDet h i; let q := runDet p.1 is; (q.1, p.2 :: q.2))
+    (hstep : ∀ h i, ProbComp.eval (P.step x h i) = PMF.pure (stepDet h i))
+    (h : H) (is : List ι) :
+    ProbComp.eval (P.runQueriesFrom x h is) = PMF.pure (runDet h is) := by
+  induction is generalizing h with
+  | nil =>
+    simp only [runQueriesFrom, hnil, ProbComp.eval_pure]
+  | cons i is ih =>
+    simp only [runQueriesFrom, hcons, ProbComp.eval_bind, ProbComp.eval_pure, hstep,
+      PMF.pure_bind, ih]
+
+/-- **Invariant-preserving conditional multi-query correctness**: if a state invariant `Inv` and a
+sequential precondition `Can` guarantee at each step `i :: is` that every outcome `(h', β)` in the
+support of `P.step x h i` outputs `β = x i` while preserving `Inv h'` and `Can h' is`, then
+`P.IsCorrectFrom x h is` holds and every final state in the support of `P.runQueriesFrom x h is`
+satisfies `Inv`. -/
+theorem isCorrectFrom_and_invariant {P : Scheme ι H R Q A} {x : ι → Bool}
+    {Inv : H → Prop} {Can : H → List ι → Prop}
+    (hstep : ∀ h i is, Inv h → Can h (i :: is) →
+      ∀ h' β, (h', β) ∈ (ProbComp.eval (P.step x h i)).support →
+        β = x i ∧ Inv h' ∧ Can h' is)
+    {h : H} {is : List ι} (hInv : Inv h) (hCan : Can h is) :
+    P.IsCorrectFrom x h is ∧
+      ∀ h' βs, (h', βs) ∈ (ProbComp.eval (P.runQueriesFrom x h is)).support → Inv h' := by
+  induction is generalizing h with
+  | nil =>
+    refine ⟨P.isCorrectFrom_nil x h, fun h' βs hmem => ?_⟩
+    supp_cases hmem [runQueriesFrom]
+    exact hInv
+  | cons i is ih =>
+    refine ⟨isCorrectFrom_cons fun h' β hmem₁ => ?_, fun h'' βs hmem => ?_⟩
+    · obtain ⟨rfl, hInv', hCan'⟩ := hstep h i is hInv hCan h' β hmem₁
+      exact ⟨rfl, (ih hInv' hCan').1⟩
+    · supp_cases hmem [runQueriesFrom] with ⟨⟨h', β⟩, hmem₁, ⟨h₃, βs'⟩, hmem₂, rfl, -⟩
+      obtain ⟨-, hInv', hCan'⟩ := hstep h i is hInv hCan h' β hmem₁
+      exact (ih hInv' hCan').2 h'' βs' hmem₂
+
+/-- Deterministic-step specialization of `isCorrectFrom_and_invariant`: if under `Inv h`
+and `Can h (i :: is)` the step `P.step x h i` evaluates deterministically to `(next h i, x i)`
+with `Inv (next h i)` and `Can (next h i) is`, then `P.IsCorrectFrom x h is` holds and every final
+state in the support of `P.runQueriesFrom x h is` satisfies `Inv`. -/
+theorem isCorrectFrom_and_invariant_of_step {P : Scheme ι H R Q A} {x : ι → Bool}
+    {Inv : H → Prop} {Can : H → List ι → Prop} (next : H → ι → H)
+    (hstep : ∀ h i is, Inv h → Can h (i :: is) →
+      ProbComp.eval (P.step x h i) = PMF.pure (next h i, x i) ∧
+        Inv (next h i) ∧ Can (next h i) is)
+    {h : H} {is : List ι} (hInv : Inv h) (hCan : Can h is) :
+    P.IsCorrectFrom x h is ∧
+      ∀ h' βs, (h', βs) ∈ (ProbComp.eval (P.runQueriesFrom x h is)).support → Inv h' :=
+  isCorrectFrom_and_invariant (fun h i is hI hC h' β hmem => by
+    obtain ⟨heval, hI', hC'⟩ := hstep h i is hI hC
+    simp only [heval, PMF.support_pure, Set.mem_singleton_iff, Prod.mk.injEq] at hmem
+    obtain ⟨rfl, rfl⟩ := hmem
+    exact ⟨rfl, hI', hC'⟩) hInv hCan
+
 /-- `IsCorrect` holds when every initial hint state in the support of `preprocess x` satisfies
 `IsCorrectFrom x h is`. -/
 theorem isCorrect_of_forall_preprocess {P : Scheme ι H R Q A}
     (h : ∀ x is h₀, h₀ ∈ (ProbComp.eval (P.preprocess x)).support → P.IsCorrectFrom x h₀ is) :
     P.IsCorrect := by
   intro x is
-  have hrun : ProbComp.eval (P.runQueries x is) =
-      (ProbComp.eval (P.preprocess x)).bind
-        (fun h₀ => ProbComp.eval (Prod.snd <$> P.runQueriesFrom x h₀ is)) := by
-    simp only [runQueries, ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure, PMF.map]
-    rfl
-  rw [hrun, Cslib.Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure (is.map x)) (h x is),
+  rw [eval_runQueries,
+    Cslib.Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure (is.map x)) (h x is),
     PMF.bind_const]
+
+/-- **Conditional-correctness failure bound**: if every preprocessed hint state `h` in the support
+of `P.preprocess x` satisfying `Good h` achieves `P.IsCorrectFrom x h is`, then the probability
+that `P.runQueries x is` disagrees with `is.map x` is at most the probability that
+`P.preprocess x` fails `Good`. -/
+theorem toOuterMeasure_runQueries_ne_le_of_good {P : Scheme ι H R Q A}
+    (x : ι → Bool) (is : List ι) (Good : Set H)
+    (hgood : ∀ h ∈ (ProbComp.eval (P.preprocess x)).support, h ∈ Good →
+      P.IsCorrectFrom x h is) :
+    ((ProbComp.eval (P.runQueries x is)).toOuterMeasure {βs | βs ≠ is.map x}).toReal ≤
+      ((ProbComp.eval (P.preprocess x)).toOuterMeasure Goodᶜ).toReal := by
+  rw [eval_runQueries]
+  simpa only [add_zero] using
+    Cslib.Probability.PMF.toOuterMeasure_bind_failure_toReal_le
+      (ProbComp.eval (P.preprocess x))
+      (fun h => ProbComp.eval (Prod.snd <$> P.runQueriesFrom x h is))
+      Good {βs | βs ≠ is.map x} (error := 0) le_rfl
+      (fun h hsupp hg => by
+        have hcorr := hgood h hsupp hg
+        rw [IsCorrectFrom] at hcorr
+        simp [hcorr])
+
+/-- **Random-query-list failure bound**: if every query list `is ∈ Good` in the support of
+`queryDist` has `P.runQueries x is` failure probability at most `err` (`0 ≤ err`), then drawing
+`is ← queryDist` and running `P.runQueries x is` disagrees with `is.map x` with probability at
+most `Pr[is ∉ Good] + err`. -/
+theorem toOuterMeasure_runQueries_queryDist_ne_le {P : Scheme ι H R Q A}
+    (x : ι → Bool) (queryDist : ProbComp (List ι)) (Good : Set (List ι))
+    {err : ℝ} (herr : 0 ≤ err)
+    (hstep : ∀ is ∈ (ProbComp.eval queryDist).support, is ∈ Good →
+      ((ProbComp.eval (P.runQueries x is)).toOuterMeasure {βs | βs ≠ is.map x}).toReal ≤ err) :
+    ((ProbComp.eval (do
+      let is ← queryDist
+      let βs ← P.runQueries x is
+      pure (is, βs))).toOuterMeasure {p | p.2 ≠ p.1.map x}).toReal ≤
+      ((ProbComp.eval queryDist).toOuterMeasure Goodᶜ).toReal + err := by
+  have heval :
+      ProbComp.eval (do
+        let is ← queryDist
+        let βs ← P.runQueries x is
+        pure (is, βs)) =
+        (ProbComp.eval queryDist).bind fun is =>
+          (ProbComp.eval (P.runQueries x is)).map (is, ·) := by
+    simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.map]
+    rfl
+  rw [heval]
+  refine Cslib.Probability.PMF.toOuterMeasure_bind_failure_toReal_le
+    (ProbComp.eval queryDist) (fun is => (ProbComp.eval (P.runQueries x is)).map (is, ·))
+    Good {p | p.2 ≠ p.1.map x} herr fun is hsupp hgood => ?_
+  rw [PMF.toOuterMeasure_map_apply]
+  exact hstep is hsupp hgood
 
 theorem isCorrect_iff (P : Scheme ι H R Q A) :
     P.IsCorrect ↔ ∀ x is βs, βs ∈ (ProbComp.eval (P.runQueries x is)).support →
@@ -363,6 +507,63 @@ theorem IsPerfectlyPrivateWith.privacyAdvantage_eq_zero {St : Type} {P : Scheme 
     P.privacyAdvantage sim adv finalize x k st₀ = 0 := by
   rw [privacyAdvantage, h St adv x k st₀, Game.advantage_self]
 
+/-- Adaptive server that feeds a fixed query sequence while answering honestly via `P.answer x`
+and recording every query message received from the client. -/
+private def nonAdaptiveServer (P : Scheme ι H R Q A) (x : ι → Bool) (i₀ : ι) :
+    AdaptiveServer ι Q A (List ι × List Q) where
+  chooseQuery st :=
+    match st.1 with
+    | y :: ys => pure ((ys, st.2), y)
+    | [] => pure (([], st.2), i₀)
+  onQuery st q := pure ((st.1, st.2 ++ [q]), P.answer x q)
+
+/-- Non-adaptive query-transcript uniformity follows from adaptive perfect privacy: instantiating
+`AdaptiveServer` with a server that feeds a fixed query sequence `is`, answers honestly via
+`P.answer x`, and records all received query messages shows that `P.queryTranscript x is` has the
+exact law of `simTranscript sim is.length`. -/
+theorem IsPerfectlyPrivateWith.eval_queryTranscript_eq {P : Scheme ι H R Q A} {sim : ProbComp Q}
+    (hpriv : P.IsPerfectlyPrivateWith sim) (x : ι → Bool) (is : List ι) :
+    ProbComp.eval (P.queryTranscript x is) = ProbComp.eval (simTranscript sim is.length) := by
+  cases is with
+  | nil =>
+    simp only [queryTranscript, queryTranscriptFrom, List.length_nil, simTranscript,
+      pmf_norm, PMF.bind_const]
+  | cons i₀ is' =>
+    let adv := P.nonAdaptiveServer x i₀
+    have hch : ∀ y ys acc, adv.chooseQuery (y :: ys, acc) = pure ((ys, acc), y) := fun _ _ _ => rfl
+    have hon : ∀ st q, adv.onQuery st q = pure ((st.1, st.2 ++ [q]), P.answer x q) :=
+      fun _ _ => rfl
+    have hreal : ∀ (ys : List ι) (h : H) (acc : List Q),
+        (ProbComp.eval (P.realAdaptiveFrom adv ys.length h (ys, acc))).map Prod.snd =
+          (ProbComp.eval (P.queryTranscriptFrom x h ys)).map (acc ++ ·) := by
+      intro ys h acc
+      induction ys generalizing h acc with
+      | nil => simp [realAdaptiveFrom, queryTranscriptFrom]
+      | cons y ys ih =>
+        simp only [List.length_cons, realAdaptiveFrom, realAdaptiveStep,
+          queryTranscriptFrom, queryStep, hch, hon, pmf_norm, PMF.map_bind]
+        congr 1 with rq : 1
+        congr 1 with h' : 1
+        simpa only [PMF.map, Function.comp_def, List.append_assoc, List.singleton_append] using
+          ih h' (acc ++ [rq.2])
+    have hideal : ∀ (ys : List ι) (acc : List Q),
+        (ProbComp.eval (idealAdaptiveView sim adv ys.length (ys, acc))).map Prod.snd =
+          (ProbComp.eval (simTranscript sim ys.length)).map (acc ++ ·) := by
+      intro ys acc
+      induction ys generalizing acc with
+      | nil => simp [idealAdaptiveView, simTranscript]
+      | cons y ys ih =>
+        simp only [List.length_cons, idealAdaptiveView, idealAdaptiveStep, simTranscript, hch, hon,
+          pmf_norm, PMF.map_bind]
+        congr 1 with q : 1
+        simpa only [PMF.map, Function.comp_def, List.append_assoc, List.singleton_append] using
+          ih (acc ++ [q])
+    have hview := congrArg (·.map Prod.snd) (hpriv _ adv x (i₀ :: is').length (i₀ :: is', []))
+    simp only [realAdaptiveView, ProbComp.eval_bind, PMF.map_bind, hreal, hideal,
+      List.nil_append] at hview
+    simpa only [queryTranscript, ProbComp.eval_bind,
+      show (fun qs : List Q => qs) = id from rfl, PMF.map_id] using hview
+
 /-! ### State-invariance criterion for multi-query adaptive privacy -/
 
 /-- **State-invariance criterion for adaptive privacy** (abstracting Lemma C.2 of
@@ -413,6 +614,32 @@ theorem isPerfectlyPrivateWith_of_invariant {P : Scheme ι H R Q A} {S : Type} (
   simp only [realAdaptiveView, ProbComp.eval_bind, hrunS]
   rw [← hideal k st₀, ← hinit x, PMF.bind_map]
   rfl
+
+/-- **Memoryless query-marginal criterion for adaptive privacy**: if the query message `q`
+produced by `P.query h i` has marginal distribution `ProbComp.eval sim` for every hint state `h`
+and queried index `i`, then `P` is perfectly private with simulator `sim` against every adaptive
+malicious server. -/
+theorem isPerfectlyPrivateWith_of_eval_query_snd {P : Scheme ι H R Q A} {sim : ProbComp Q}
+    (hquery : ∀ h i, (ProbComp.eval (P.query h i)).map Prod.snd = ProbComp.eval sim) :
+    P.IsPerfectlyPrivateWith sim := by
+  apply isPerfectlyPrivateWith_of_invariant (proj := fun _ => ()) (inv := PMF.pure ())
+    (sim := sim)
+    (stepS := fun adv _ st =>
+      (ProbComp.eval (adv.chooseQuery st)).bind fun p =>
+        (ProbComp.eval sim).bind fun q =>
+          (ProbComp.eval (adv.onQuery p.1 q)).map fun sa => ((), sa.1))
+  · intro _
+    exact PMF.map_const _ ()
+  · intro St adv h st
+    simp only [realAdaptiveStep, pmf_norm, PMF.map_bind]
+    congr 1 with p : 1
+    rw [← hquery h p.2, PMF.bind_map]
+    congr 1 with rq : 1
+    congr 1 with sa : 1
+    simp only [Prod.map_apply, id_eq, PMF.bind_const]
+    rfl
+  · intro St adv st kCont
+    simp only [idealAdaptiveStep, pmf_norm]
 
 /-- Iterates a projected non-adaptive query step `stepQ : S → ι → PMF (S × Q)` over a query list
 `is : List ι`. -/
