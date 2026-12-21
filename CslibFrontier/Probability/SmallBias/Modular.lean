@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Analysis.Fourier.Product
+public import CslibFrontier.Foundations.Data.BitString.ZModSpace
+public import CslibFrontier.Probability.Fooling
 public import CslibFrontier.Probability.PMF
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Foundations.Algebra.Group.AddChar
@@ -26,8 +28,10 @@ import Mathlib.Tactic.Ring
 
 Shared additive-character small-bias infrastructure over `ι → ZMod p` and `ι → F` for arbitrary
 finite fields `F`, together with additive `PMF` convolution, complex phase fooling, extension-field
-Alon–Goldreich–Håstad–Peralta powering [AlonGoldreichHastadPeralta1992], and the derivative-graded
-complex Viola induction shared by `CslibFrontier.Probability.SmallBias.ViolaFiniteField` and
+Alon–Goldreich–Håstad–Peralta powering [AlonGoldreichHastadPeralta1992], the `Bool ↔ ZMod 2`
+small-bias and fooling bridge, and the derivative-graded complex Viola induction shared by
+`CslibFrontier.Probability.SmallBias.ViolaLowDegree`,
+`CslibFrontier.Probability.SmallBias.ViolaFiniteField`, and
 `CslibFrontier.Probability.Fooling.ModCompositePolyPRG.Generator`.
 
 ## Main definitions
@@ -51,8 +55,16 @@ complex Viola induction shared by `CslibFrontier.Probability.SmallBias.ViolaFini
   additive coordinate equivalence `F ≃+ (κ → ZMod p)` to `IsModSmallBias p`.
 * `Cslib.Probability.isFieldSmallBias_poweringField`: `((n - 1) / |E|)`-bias bound for
   `poweringField`.
-* `Cslib.Probability.viola_iter_foolsPhase`: generalized complex Viola induction for
-  derivative-graded classes over `ι → ZMod p`.
+* `Cslib.Probability.map_modBindAdd`, `Cslib.Probability.map_modSumDist`,
+  `Cslib.Probability.modSumDist_eq_modBindAdd_last`: functoriality and last-summand peeling for
+  additive `PMF` convolution.
+* `Cslib.Probability.viola_iter_foolsPhase`, `Cslib.Probability.viola_modSumDist_foolsPhase`:
+  generalized complex Viola induction for derivative-graded classes over `ι → ZMod p`.
+* `Cslib.Probability.zmodPiChar_toZModSpace`,
+  `Cslib.Probability.isModSmallBias_two_map_toZModSpace_iff`,
+  `Cslib.Probability.foolsPhase_map_toZModSpace_iff`: exact `Bool ↔ ZMod 2` bridge
+  between `IsSmallBias`/`Fools` and `IsModSmallBias 2`/`FoolsPhase` via
+  `Cslib.BitString.toZModSpace`.
 
 ## References
 
@@ -304,6 +316,26 @@ theorem modBindAdd_assoc {G : Type*} [AddSemigroup G] (D₁ D₂ D₃ : PMF G) :
   funext z
   exact (add_assoc x y z).symm
 
+/-- Adding a point mass at `0` on the right leaves a distribution unchanged. -/
+@[simp] theorem modBindAdd_pure_zero {G : Type*} [AddZeroClass G] (D : PMF G) :
+    modBindAdd D (PMF.pure 0) = D := by
+  simp [modBindAdd, pmf_norm]
+
+/-- Adding a point mass at `0` on the left leaves a distribution unchanged. -/
+@[simp] theorem pure_zero_modBindAdd {G : Type*} [AddZeroClass G] (D : PMF G) :
+    modBindAdd (PMF.pure 0) D = D := by
+  simp only [modBindAdd, PMF.pure_bind, zero_add]
+  exact PMF.map_id D
+
+/-- Pushing an independent additive convolution forward along an additive homomorphism
+commutes with `modBindAdd`. -/
+theorem map_modBindAdd {G H F : Type*} [Add G] [Add H]
+    [FunLike F G H] [AddHomClass F G H] (f : F) (D₁ D₂ : PMF G) :
+    (modBindAdd D₁ D₂).map f = modBindAdd (D₁.map f) (D₂.map f) := by
+  simp only [modBindAdd, pmf_norm]
+  refine congrArg (D₁.bind ·) (funext fun x => congrArg (D₂.map ·) (funext fun y => ?_))
+  exact map_add f x y
+
 /-- Sum (convolution) of `d` independent distributions on an arbitrary additive monoid `G`.
 Unlike `Cslib.BitString.xorDist` (specialized to coordinatewise XOR on `ι → Bool` / `ZMod 2`),
 this supports convolution over arbitrary finite fields and modular alphabets. -/
@@ -318,6 +350,27 @@ noncomputable def modSumDist {G : Type*} [AddZeroClass G] : ∀ {d : ℕ}, (Fin 
 /-- Unfolding `modSumDist` at `d + 1` peels the first summand `X 0`. -/
 theorem modSumDist_succ {G : Type*} [AddZeroClass G] {d : ℕ} (X : Fin (d + 1) → PMF G) :
     modSumDist X = modBindAdd (X 0) (modSumDist fun i => X i.succ) := by rfl
+
+/-- Pushing a `d`-fold additive convolution `modSumDist` forward along an additive homomorphism
+pushes each summand forward. -/
+theorem map_modSumDist {G H F : Type*} [AddZeroClass G] [AddZeroClass H]
+    [FunLike F G H] [AddMonoidHomClass F G H] (f : F) :
+    ∀ {d : ℕ} (X : Fin d → PMF G),
+      (modSumDist X).map f = modSumDist fun j => (X j).map f
+  | 0, _ => by simp only [modSumDist_zero, PMF.map, PMF.pure_bind, Function.comp_apply, map_zero]
+  | _ + 1, X => by
+    rw [modSumDist_succ, map_modBindAdd, map_modSumDist f, modSumDist_succ]
+
+/-- Peeling the last summand of a `(k + 1)`-fold additive convolution `modSumDist`. -/
+theorem modSumDist_eq_modBindAdd_last {G : Type*} [AddMonoid G] :
+    ∀ {k : ℕ} (X : Fin (k + 1) → PMF G),
+      modSumDist X = modBindAdd (modSumDist fun j : Fin k => X j.castSucc) (X (Fin.last k))
+  | 0, X => by
+    simp only [modSumDist_succ, modSumDist_zero, modBindAdd_pure_zero, pure_zero_modBindAdd,
+      Fin.last_zero]
+  | k + 1, X => by
+    rw [modSumDist_succ, modSumDist_eq_modBindAdd_last (fun j => X j.succ), modBindAdd_assoc]
+    rfl
 
 private theorem modBindAdd_foolsPhase_of_shift {ι : Type*} [Fintype ι] [DecidableEq ι]
     {r : ℕ} [NeZero r] {Z Y : PMF (ι → ZMod r)} {η : ℝ} {F : (ι → ZMod r) → ℂ}
@@ -527,8 +580,7 @@ theorem viola_iter_foolsPhase {ι : Type*} [Fintype ι] [DecidableEq ι] {p : �
         ∀ F ∈ ℱ (Fin.last d), FoolsPhase (modBindAdd (modSumDist S) Y)
           (16 * lam ^ ((1 / 2 : ℝ) ^ d)) F
   | 0, ℱ, _, _, _, Y, S, _, hY, _, F, hF => by
-    simp only [modSumDist_zero, modBindAdd, PMF.pure_bind, zero_add, pow_zero, Real.rpow_one]
-    simpa only [show PMF.map (fun x => x) Y = Y from PMF.map_id Y] using hY F hF
+    simpa only [modSumDist_zero, pure_zero_modBindAdd, pow_zero, Real.rpow_one] using hY F hF
   | d + 1, ℱ, hnorm, hshift, hderiv, Y, S, lam, hY, hS, F, hF => by
     obtain ⟨F₀, hF₀⟩ := exists_mem_zero_of_deriv ℱ hderiv F hF
     have hlam0 : 0 ≤ lam := by
@@ -577,5 +629,102 @@ theorem viola_iter_foolsPhase {ι : Type*} [Fintype ι] [DecidableEq ι] {p : �
       linarith [norm_sub_le
         (∑ x : ι → ZMod p, ((modBindAdd (modSumDist S) Y x).toReal : ℂ) * F x)
         ((Fintype.card (ι → ZMod p) : ℂ)⁻¹ * ∑ x : ι → ZMod p, F x)]
+
+/-- **Generalized Viola lemma for `modSumDist`**: if `S : Fin (k + 1) → PMF (ι → ZMod p)` has its
+first `k` summands `lam`-biased and its last summand `(16 * lam)`-fooling `ℱ 0`, then
+`modSumDist S` `(16 * lam ^ ((1 / 2) ^ k))`-fools `ℱ (Fin.last k)`. -/
+theorem viola_modSumDist_foolsPhase {ι : Type*} [Fintype ι] [DecidableEq ι] {p : ℕ} [NeZero p]
+    (k : ℕ) (ℱ : Fin (k + 1) → Set ((ι → ZMod p) → ℂ))
+    (hnorm : ∀ t (F : (ι → ZMod p) → ℂ), F ∈ ℱ t → ∀ x, ‖F x‖ ≤ 1)
+    (hshift : ∀ t (F : (ι → ZMod p) → ℂ), F ∈ ℱ t → ∀ z, (fun x => F (z + x)) ∈ ℱ t)
+    (hderiv : ∀ (t : Fin k) (F : (ι → ZMod p) → ℂ), F ∈ ℱ t.succ → ∀ y,
+      (fun x => F (x + y) * star (F x)) ∈ ℱ t.castSucc)
+    (S : Fin (k + 1) → PMF (ι → ZMod p)) {lam : ℝ}
+    (hlast : ∀ F ∈ ℱ 0, FoolsPhase (S (Fin.last k)) (16 * lam) F)
+    (hS : ∀ j : Fin k, IsModSmallBias p lam (S j.castSucc))
+    {F : (ι → ZMod p) → ℂ} (hF : F ∈ ℱ (Fin.last k)) :
+    FoolsPhase (modSumDist S) (16 * lam ^ ((1 / 2 : ℝ) ^ k)) F := by
+  rw [modSumDist_eq_modBindAdd_last]
+  exact viola_iter_foolsPhase k ℱ hnorm hshift hderiv (S (Fin.last k))
+    (fun j => S j.castSucc) hlast hS F hF
+
+/-! ### 4. Boolean-cube (`ι → Bool`) to `ι → ZMod 2` small-bias and fooling bridge -/
+
+/-- Under `Cslib.BitString.toZModSpace`, each `ZMod 2` Fourier character `zmodPiChar α` coincides
+with the Boolean parity character `Cslib.BitString.chi ℝ (freqSupp α)`. -/
+theorem zmodPiChar_toZModSpace {ι : Type*} [Fintype ι]
+    (α : ι → ZMod 2) (x : ι → Bool) :
+    zmodPiChar α (Cslib.BitString.toZModSpace ι x) =
+      (Cslib.BitString.chi ℝ (freqSupp α) x : ℂ) := by
+  have h1 : (ZMod.stdAddChar (1 : ZMod 2) : ℂ) = -1 := by
+    have hsq : ZMod.stdAddChar (1 : ZMod 2) * ZMod.stdAddChar (1 : ZMod 2) = 1 := by
+      rw [← AddChar.map_add_eq_mul, show (1 : ZMod 2) + 1 = 0 by decide, AddChar.map_zero_eq_one]
+    have hne : ZMod.stdAddChar (1 : ZMod 2) ≠ 1 := fun h =>
+      one_ne_zero (ZMod.injective_stdAddChar (h.trans (AddChar.map_zero_eq_one _).symm))
+    exact (mul_self_eq_one_iff.1 hsq).resolve_left hne
+  rw [zmodPiChar_eq_prod, Cslib.BitString.chi_eq_prod_signVal, Complex.ofReal_prod,
+    ← Finset.prod_subset (subset_univ (freqSupp α)) fun i _ hi => by
+      simp [not_not.1 (mt mem_freqSupp.2 hi)]]
+  refine Finset.prod_congr rfl fun i hi => ?_
+  have hα : α i = 1 := by
+    cases h : Cslib.BitString.bitEquiv (α i) with
+    | false => exact absurd (Cslib.BitString.bitEquiv.injective h) (mem_freqSupp.1 hi)
+    | true => exact Cslib.BitString.bitEquiv.injective h
+  rw [hα, one_mul]
+  change ZMod.stdAddChar (Cslib.BitString.bitEquiv.symm (x i)) = _
+  cases x i <;> simp [h1]
+
+/-- Pushing a distribution on `ι → Bool` forward along `Cslib.BitString.toZModSpace` identifies
+Boolean `ε`-bias (`Cslib.BitString.IsSmallBias`) with modular `ZMod 2` `ε`-bias
+(`IsModSmallBias 2`). -/
+theorem isModSmallBias_two_map_toZModSpace_iff {ι : Type*} [Fintype ι] [DecidableEq ι]
+    {ε : ℝ} {X : PMF (ι → Bool)} :
+    IsModSmallBias 2 ε (X.map (Cslib.BitString.toZModSpace ι)) ↔
+      Cslib.BitString.IsSmallBias ε X := by
+  have hsum (α : ι → ZMod 2) :
+      ‖∑ y : ι → ZMod 2,
+          (((X.map (Cslib.BitString.toZModSpace ι)) y).toReal : ℂ) * zmodPiChar α y‖ =
+        |Cslib.BitString.bias X (freqSupp α)| := by
+    rw [sum_map_mul_complex]
+    simp_rw [zmodPiChar_toZModSpace]
+    rw [show (∑ x : ι → Bool, ((X x).toReal : ℂ) * (Cslib.BitString.chi ℝ (freqSupp α) x : ℂ)) =
+        (Cslib.BitString.bias X (freqSupp α) : ℂ) by
+          rw [Cslib.BitString.bias]; push_cast; rfl,
+      Complex.norm_real, Real.norm_eq_abs]
+  constructor
+  · intro h S hS
+    let α : ι → ZMod 2 := fun i => if i ∈ S then 1 else 0
+    have hsupp : freqSupp α = S := by
+      ext i
+      by_cases hi : i ∈ S <;> simp [α, hi]
+    have hα : α ≠ 0 := by
+      intro h0
+      exact hS.ne_empty (by simpa [h0] using hsupp.symm)
+    simpa only [hsum α, hsupp] using h α hα
+  · intro h α hα
+    rw [hsum α]
+    exact h (freqSupp α) (ne_empty_iff_nonempty.1 (mt freqSupp_eq_empty.1 hα))
+
+/-- Pushing a distribution on `ι → Bool` forward along `Cslib.BitString.toZModSpace` identifies
+real-valued fooling (`Cslib.BitString.Fools`) with complex phase fooling (`FoolsPhase`). -/
+theorem foolsPhase_map_toZModSpace_iff {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (X : PMF (ι → Bool)) (ε : ℝ) (f : (ι → Bool) → ℝ) :
+    FoolsPhase (X.map (Cslib.BitString.toZModSpace ι)) ε
+        (fun y => (f ((Cslib.BitString.toZModSpace ι).symm y) : ℂ)) ↔
+      Cslib.BitString.Fools X ε f := by
+  set e := Cslib.BitString.toZModSpace ι
+  rw [FoolsPhase, Cslib.BitString.Fools, sum_map_mul_complex,
+    (Fintype.card_congr e.toEquiv).symm,
+    Fintype.sum_equiv e.symm.toEquiv (fun y => (f (e.symm y) : ℂ)) (fun x => (f x : ℂ))
+      (fun _ => rfl),
+    Fintype.expect_eq_sum_div_card, div_eq_inv_mul]
+  simp_rw [e.symm_apply_apply]
+  have h : (∑ x : ι → Bool, ((X x).toReal : ℂ) * (f x : ℂ)) -
+      (Fintype.card (ι → Bool) : ℂ)⁻¹ * ∑ x : ι → Bool, (f x : ℂ) =
+      (((∑ x : ι → Bool, (X x).toReal * f x) -
+        (Fintype.card (ι → Bool) : ℝ)⁻¹ * ∑ x : ι → Bool, f x : ℝ) : ℂ) := by
+    push_cast
+    rfl
+  rw [h, Complex.norm_real, Real.norm_eq_abs]
 
 end Cslib.Probability
