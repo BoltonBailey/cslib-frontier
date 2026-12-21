@@ -293,8 +293,11 @@ Shabnam Akhtari and Jeffrey D. Vaaler.
 "Lower Bounds for Regulators of Number Fields in Terms of Their Discriminants."
 Preprint `arXiv:2112.15268v2`, 2022 (bibliography key `AkhtariVaaler2022`), https://arxiv.org/abs/2112.15268v2.
 Checked firsthand on 2026-12-20 UTC against the rendered 20-page arXiv preprint (`arXiv:2112.15268v2`; Sections 1–7, Acknowledgements, and References on pp. 19–20, with no appendix).
-Section 6 quotes Voutier's height lower bound as eqs. `(6.12)` and `(6.14)` (pp. 15–16) with a non-strict inequality.
-Cited in [DobrowolskiVoutier.lean](../CslibFrontier/Foundations/NumberTheory/RegulatorLowerBound/DobrowolskiVoutier.lean) and [DobrowolskiVoutierFinite.lean](../CslibFrontier/Foundations/NumberTheory/RegulatorLowerBound/DobrowolskiVoutierFinite.lean) for the form of `absLogHeight₁_ge_voutier` and `voutierExpr`.
+Section 1 defines `ρ(k)` in eq. `(1.2)` (p. 1), quotes Silverman's inequality in eqs. `(1.3)–(1.4)` (p. 1; CM-field remark on p. 2), and states Theorem 1.1 in eq. `(1.6)` (p. 2) and the totally real quadratic bound `(1/2) log(D_k / 4) ≤ Reg(k)` (p. 2).
+The CM unit-rank characterization `ρ(k) = r(k) ↔ IsCMField k` appears in Section 1 (p. 2), Section 3 (p. 5), and Section 6 (pp. 13–14).
+Section 4 Proposition 4.1 eq. `(4.12)` (p. 8) bounds the discriminant by the Arakelov height; Section 5 gives Lemma 5.1 eq. `(5.1)` (p. 10), Lemma 5.2 eq. `(5.7)` (p. 11), Lemma 5.3 eqs. `(5.12)–(5.13)` (p. 12), and eq. `(5.17)` (p. 13).
+Section 6 gives the unit height-product bound eq. `(6.1)` (p. 13; ordered in `(6.8)`, p. 15), the tower discriminant bound eq. `(6.5)` (p. 14), and quotes Voutier's height lower bound in eqs. `(6.12)` and `(6.14)` (pp. 15–16) with a non-strict inequality.
+Formalized in [RegulatorLowerBound.lean](../CslibFrontier/Foundations/NumberTheory/RegulatorLowerBound.lean) (`akhtariVaaler_regulator_lower_bound`, `silverman_regulator_lower_bound`, `quadratic_totallyReal_regulator_ge`, `rank_lt_of_not_isCMField`, `maxSubfieldUnitRank_lt_rank`, `maxSubfieldUnitRank_eq_of_isCMField`, `maxSubfieldUnitRank`), [ArakelovDiscriminant.lean](../CslibFrontier/Foundations/NumberTheory/RegulatorLowerBound/ArakelovDiscriminant.lean) (`log_abs_discr_tower_le`, `absLogHeight₁_ge_discr_div`, `exists_units_prod_finrank_mul_absLogHeight₁_le`, `prod_successiveMinimum_unitLattice_le`), [DobrowolskiVoutier.lean](../CslibFrontier/Foundations/NumberTheory/RegulatorLowerBound/DobrowolskiVoutier.lean) (`absLogHeight₁_ge_voutier`), [DobrowolskiVoutierFinite.lean](../CslibFrontier/Foundations/NumberTheory/RegulatorLowerBound/DobrowolskiVoutierFinite.lean) (`voutierExpr`), and [CantorStraus.lean](../CslibFrontier/Foundations/NumberTheory/RegulatorLowerBound/CantorStraus.lean).
 
 <a id="akiangaubertvannucci2023"></a>
 ## akiangaubertvannucci2023
@@ -12389,6 +12392,14 @@ Klaas Sikkel and Anton Nijholt.
 "Parsing of Context-Free Languages."
 In Grzegorz Rozenberg and Arto Salomaa (eds.), *Handbook of Formal Languages, Volume 2: Linear Modeling: Background and Application*, pp. 61–100, Springer, 1997 (bibliography key `SikkelNijholt1997`). https://doi.org/10.1007/978-3-662-07675-0_2 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem locators are attributed here.
 Cited in [Parsing/Schema.lean](../CslibFrontier/Algorithms/Lean/Parsing/Schema.lean), [Parsing/CYK.lean](../CslibFrontier/Algorithms/Lean/Parsing/CYK.lean), and [Parsing/Earley.lean](../CslibFrontier/Algorithms/Lean/Parsing/Earley.lean) for the parsing-schema framework, the CYK compatibility schema, and the derivation of Earley from CYK via bottom-up Earley and top-down filtering.
+
+<a id="silverman1984"></a>
+## silverman1984
+
+Joseph H. Silverman.
+"An inequality relating the regulator and the discriminant of a number field."
+*Journal of Number Theory* 19, 437–442, 1984 (bibliography key `Silverman1984`). https://doi.org/10.1016/0022-314X(84)90082-9 . Bibliographic metadata only; the 1984 journal PDF was not directly inspected locally, and the inequality statement (`c_d (log(γ_d D_k))^(r - ρ(k)) < Reg(k)` with `c_d = 2^(-4 d^2)` and `γ_d = d^(-d^log₂(8d))`) is verified via [akhtarivaaler2022](#akhtarivaaler2022) eqs. `(1.3)–(1.4)` (p. 1; CM-field remark on p. 2).
+Formalized unconditionally for all number fields `K` of degree `d ≥ 2` with `γ_d |discr K| > 1` (`γ_d = d^(-d^log₂(8d))`) in [RegulatorLowerBound.lean](../CslibFrontier/Foundations/NumberTheory/RegulatorLowerBound.lean) (`silverman_regulator_lower_bound`).
 
 <a id="silverman2009"></a>
 ## silverman2009
