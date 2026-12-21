@@ -13,8 +13,6 @@ public import CslibFrontier.Algorithms.Lean.DFS.TopologicalSort
 import CslibFrontier.Foundations.Relation.TopologicalOrder
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Certified longest paths in a DAG: a dynamic program that writes a VeriPB proof
@@ -139,23 +137,18 @@ def formula (src dst : Fin n → Fin m) (s t : Fin m) : List PBConstr :=
 
 private theorem unitFlow_add (a b c w : Fin m) :
     unitFlow a b w + unitFlow b c w = unitFlow a c w := by
-  simp only [unitFlow]
-  ring
+  grind [unitFlow]
 
 private theorem unitFlow_self (a w : Fin m) : unitFlow a a w = 0 := by simp [unitFlow]
 
 /-- An edge of positive coefficient in the flow out of `u` leaves `u`. -/
 private theorem eq_of_unitFlow_pos {a b u : Fin m} (h : 0 < unitFlow a b u) : a = u := by
-  unfold unitFlow at h
-  by_contra hne
-  simp only [hne, ↓reduceIte] at h
-  split_ifs at h <;> omega
+  grind [unitFlow]
 
 private theorem linVal_flow (σ : ℕ → Bool) (v : Fin m) :
     linVal σ (flow src dst v) = ∑ e ∈ chosen n σ, unitFlow (src e) (dst e) v := by
   rw [linVal, flow, List.map_map, ← Fin.sum_univ_def, chosen, Finset.sum_filter]
-  refine Finset.sum_congr rfl fun e _ => ?_
-  cases h : σ e.val <;> simp [h]
+  exact Finset.sum_congr rfl fun e _ => by cases h : σ e.val <;> simp [h]
 
 /-- **The solutions of the formula are the flows of one unit from `s` to `t`**: an assignment
 satisfies it exactly when, at every vertex `v`, the edges it chooses carry the flow
@@ -170,54 +163,42 @@ theorem forall_holds_formula_iff (s t : Fin m) (σ : ℕ → Bool) :
 
 /-! ### Walks and flows in an acyclic graph -/
 
-private theorem reflTransGen_of_mem {u v : Fin m} {l : List (Fin n)} (hl : IsWalk src dst u l v)
-    {f : Fin n} (hf : f ∈ l) : ReflTransGen (fun u v => ∃ e, src e = u ∧ dst e = v) u (src f) := by
-  induction l generalizing u with
-  | nil => simp at hf
-  | cons e l ih =>
-    obtain ⟨rfl, hl⟩ := hl
-    rcases List.mem_cons.1 hf with rfl | hf
-    · exact .refl
-    · exact ReflTransGen.head ⟨e, rfl, rfl⟩ (ih hl hf)
+private theorem reflTransGen_of_mem :
+    ∀ {u v : Fin m} {l : List (Fin n)}, IsWalk src dst u l v →
+      ∀ {f : Fin n}, f ∈ l → ReflTransGen (fun u v => ∃ e, src e = u ∧ dst e = v) u (src f)
+  | _, _, [], _, _, hf => by simp at hf
+  | _, _, e :: _, ⟨rfl, hl⟩, _, hf =>
+    (List.mem_cons.1 hf).elim (· ▸ .refl) fun hf =>
+      .head ⟨e, rfl, rfl⟩ (reflTransGen_of_mem hl hf)
 
 /-- A walk in an acyclic graph repeats no edge. -/
-private theorem nodup_of_isWalk (hG : Acyclic fun u v => ∃ e, src e = u ∧ dst e = v)
-    {u v : Fin m} {l : List (Fin n)} (hl : IsWalk src dst u l v) : l.Nodup := by
-  induction l generalizing u with
-  | nil => exact List.nodup_nil
-  | cons e l ih =>
-    obtain ⟨rfl, hl⟩ := hl
-    refine List.nodup_cons.2 ⟨fun he => hG.irrefl (src e) ?_, ih hl⟩
-    exact TransGen.head' ⟨e, rfl, rfl⟩ (reflTransGen_of_mem hl he)
+private theorem nodup_of_isWalk (hG : Acyclic fun u v => ∃ e, src e = u ∧ dst e = v) :
+    ∀ {u v : Fin m} {l : List (Fin n)}, IsWalk src dst u l v → l.Nodup
+  | _, _, [], _ => .nil
+  | _, _, e :: _, ⟨rfl, hl⟩ =>
+    List.nodup_cons.2 ⟨fun he => hG.irrefl _ (.head' ⟨e, rfl, rfl⟩ (reflTransGen_of_mem hl he)),
+      nodup_of_isWalk hG hl⟩
 
 /-- A walk without repeated edges carries one unit from its start to its end. -/
-private theorem sum_unitFlow_of_isWalk {u v : Fin m} {l : List (Fin n)}
-    (hl : IsWalk src dst u l v) (hnd : l.Nodup) (w : Fin m) :
-    ∑ e ∈ l.toFinset, unitFlow (src e) (dst e) w = unitFlow u v w := by
-  induction l generalizing u with
-  | nil =>
-    cases hl
-    simp [unitFlow_self]
-  | cons e l ih =>
-    obtain ⟨rfl, hl⟩ := hl
+private theorem sum_unitFlow_of_isWalk :
+    ∀ {u v : Fin m} {l : List (Fin n)}, IsWalk src dst u l v → l.Nodup → ∀ w,
+      ∑ e ∈ l.toFinset, unitFlow (src e) (dst e) w = unitFlow u v w
+  | _, _, [], rfl, _, _ => by simp [unitFlow_self]
+  | _, _, e :: _, ⟨rfl, hl⟩, hnd, w => by
     rw [List.toFinset_cons, Finset.sum_insert (by simpa using (List.nodup_cons.1 hnd).1),
-      ih hl (List.nodup_cons.1 hnd).2, unitFlow_add]
+      sum_unitFlow_of_isWalk hl (List.nodup_cons.1 hnd).2, unitFlow_add]
 
 /-- In an acyclic graph, a set of edges that conserves flow at every vertex is empty. -/
 private theorem eq_empty_of_circulation (hG : Acyclic fun u v => ∃ e, src e = u ∧ dst e = v)
     {S : Finset (Fin n)} (hS : ∀ w, ∑ e ∈ S, unitFlow (src e) (dst e) w = 0) : S = ∅ := by
   by_contra hne
-  obtain ⟨a, ha, hmax⟩ := exists_maximal_mem hG (s := S.image dst) (by simpa using hne)
+  obtain ⟨_, ha, hmax⟩ := exists_maximal_mem hG (s := S.image dst) (by simpa using hne)
   obtain ⟨e, he, rfl⟩ := Finset.mem_image.1 ha
-  have hloop : src e ≠ dst e := fun h => hG.irrefl (dst e) (.single ⟨e, h, rfl⟩)
-  have hfe : unitFlow (src e) (dst e) (dst e) = -1 := by simp [unitFlow, hloop]
+  have hloop : src e ≠ dst e := fun h => hG.irrefl _ (.single ⟨e, h, rfl⟩)
   obtain ⟨f, hf, hpos⟩ : ∃ f ∈ S.erase e, 0 < unitFlow (src f) (dst f) (dst e) := by
     by_contra! hneg
-    have h₁ := Finset.sum_nonpos hneg
-    have h₂ := hS (dst e)
-    rw [← Finset.sum_erase_add _ _ he, hfe] at h₂
-    omega
-  exact hmax (dst f) (Finset.mem_image_of_mem _ (Finset.mem_of_mem_erase hf))
+    grind [unitFlow, Finset.sum_nonpos hneg, (Finset.sum_erase_add _ _ he).trans (hS (dst e))]
+  exact hmax _ (Finset.mem_image_of_mem _ (Finset.mem_of_mem_erase hf))
     (.single ⟨f, eq_of_unitFlow_pos hpos, rfl⟩)
 
 /-- In an acyclic graph, a set of edges that carries one unit from `u` to `t` is the set of edges
@@ -227,19 +208,13 @@ private theorem exists_isWalk (hG : Acyclic fun u v => ∃ e, src e = u ∧ dst 
     (hS : ∀ w, ∑ e ∈ S, unitFlow (src e) (dst e) w = unitFlow u t w) :
     ∃ l, IsWalk src dst u l t ∧ l.toFinset = S := by
   by_cases hut : u = t
-  · subst hut
-    exact ⟨[], rfl, (eq_empty_of_circulation hG fun w => by rw [hS w, unitFlow_self]).symm⟩
+  · exact ⟨[], hut, (eq_empty_of_circulation hG fun w => by rw [hS w, hut, unitFlow_self]).symm⟩
   obtain ⟨f, hf, hpos⟩ : ∃ f ∈ S, 0 < unitFlow (src f) (dst f) u := by
     by_contra! hneg
-    have h₁ := Finset.sum_nonpos hneg
-    have h₂ := hS u
-    have h₃ : unitFlow u t u = 1 := by simp [unitFlow, Ne.symm hut]
-    omega
+    grind [unitFlow, (hS u).symm.trans_le (Finset.sum_nonpos hneg)]
   have hsrc := eq_of_unitFlow_pos hpos
-  obtain ⟨l, hl, hlS⟩ := exists_isWalk hG (dst f) (S.erase f) fun w => by
-    have h₁ := hS w
-    rw [← Finset.sum_erase_add _ _ hf, hsrc, ← unitFlow_add u (dst f) t w] at h₁
-    linarith
+  obtain ⟨l, hl, hlS⟩ := exists_isWalk hG (t := t) (dst f) (S.erase f) fun w => by
+    grind [Finset.sum_erase_add _ _ hf, hS w, unitFlow_add u (dst f) t w]
   exact ⟨f :: l, ⟨hsrc, hl⟩, by rw [List.toFinset_cons, hlS, Finset.insert_erase hf]⟩
 termination_by S.card
 decreasing_by exact Finset.card_erase_lt_of_mem hf
@@ -253,17 +228,14 @@ theorem encodes (hG : Acyclic fun u v => ∃ e, src e = u ∧ dst e = v) (c : Fi
   exists_eval l hl := by
     have hnd := nodup_of_isWalk hG hl
     obtain ⟨σ, hσ⟩ := exists_chosen_eq l.toFinset
-    refine ⟨σ, (forall_holds_formula_iff s t σ).2 fun w => ?_, ?_⟩
-    · rw [hσ]
-      exact sum_unitFlow_of_isWalk hl hnd w
-    · rw [eval_negProfit, hσ, List.sum_toFinset _ hnd, Nat.cast_list_sum, List.map_map]
-      rfl
+    exact ⟨σ, (forall_holds_formula_iff s t σ).2 (hσ ▸ sum_unitFlow_of_isWalk hl hnd), by
+      simp [eval_negProfit, hσ, List.sum_toFinset _ hnd, Function.comp_def]⟩
   exists_val σ hσ := by
-    obtain ⟨l, hl, hlS⟩ := exists_isWalk hG s (chosen n σ) ((forall_holds_formula_iff s t σ).1 hσ)
-    refine ⟨l, hl, ?_⟩
-    rw [eval_negProfit, neg_neg, ← hlS, List.sum_toFinset _ (nodup_of_isWalk hG hl),
-      Nat.cast_list_sum, List.map_map]
-    rfl
+    obtain ⟨l, hl, hlS⟩ :=
+      exists_isWalk hG s (chosen n σ) ((forall_holds_formula_iff s t σ).1 hσ)
+    exact ⟨l, hl, by
+      simp [eval_negProfit, ← hlS, List.sum_toFinset _ (nodup_of_isWalk hG hl),
+        Function.comp_def]⟩
 
 /-! ### The proof-logging dynamic program -/
 
@@ -462,14 +434,11 @@ theorem isGreatest_of_checkRed_certify {c : Fin n → ℕ} {s t : Fin m}
       true) :
     (∀ k, (certify src dst c s t).optimum = some k →
       IsGreatest ((fun l => (l.map c).sum) '' {l | IsWalk src dst s l t}) k) ∧
-    ((certify src dst c s t).optimum = none → ∀ l, ¬ IsWalk src dst s l t) := by
-  obtain ⟨q, hc⟩ : ∃ q, (certify src dst c s t).proof.conclusion =
-      boundsOf (certify src dst c s t).optimum q := ⟨_, rfl⟩
-  refine ⟨fun k hk => ?_, fun hk l hl => ?_⟩
-  · rw [hk] at hc
-    exact (encodes hG c s t).isGreatest_natCast_of_checkRed (fun _ => rfl) h hc
-  · rw [hk] at hc
-    exact Set.eq_empty_iff_forall_notMem.1 ((encodes hG c s t).eq_empty_of_checkRed h hc) l hl
+    ((certify src dst c s t).optimum = none → ∀ l, ¬ IsWalk src dst s l t) :=
+  ⟨fun _ hk => (encodes hG c s t).isGreatest_natCast_of_checkRed (fun _ => rfl) h
+      (congrArg (boundsOf · _) hk),
+    fun hk => Set.eq_empty_iff_forall_notMem.1
+      ((encodes hG c s t).eq_empty_of_checkRed h (congrArg (boundsOf · _) hk))⟩
 
 end Cslib.Logic.PL.VeriPB.LongestPath
 

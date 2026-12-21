@@ -129,9 +129,7 @@ theorem coeffSum_filter_add (ts : List (ℕ × Literal ℕ)) (p q : ℕ × Liter
       coeffSum (ts.filter fun t => p t && q t) + coeffSum (ts.filter fun t => p t && !q t) := by
   induction ts with
   | nil => simp
-  | cons t ts ih =>
-    simp only [List.filter_cons]
-    cases p t <;> cases q t <;> simp [ih] <;> omega
+  | cons t ts ih => cases p t <;> cases q t <;> grind [coeffSum_cons]
 
 theorem le_coeffSum_of_mem {ts : List (ℕ × Literal ℕ)} {t : ℕ × Literal ℕ} (h : t ∈ ts) :
     t.1 ≤ coeffSum ts := by
@@ -141,49 +139,35 @@ theorem lhs_eq_coeffSum_filter (σ : ℕ → Bool) (ts : List (ℕ × Literal �
     lhs σ ts = coeffSum (ts.filter fun t => Literal.eval σ t.2) := by
   induction ts with
   | nil => simp
-  | cons t ts ih =>
-    simp only [lhs_cons, List.filter_cons, termVal]
-    cases Literal.eval σ t.2 <;> simp [ih]
+  | cons t ts ih => cases h : Literal.eval σ t.2 <;> simp [lhs_cons, termVal, ih, h]
 
 /-- **Unit propagation is sound**: under an assignment consistent with the trail and satisfying
 `c`, propagation finds no conflict and the extended trail stays consistent. -/
 theorem propagate_sound {σ : ℕ → Bool} {ρ : List (Literal ℕ)} {c : PBConstr}
     (hρ : Consistent σ ρ) (hc : c.Holds σ) :
     ∃ ρ', propagate ρ c = some ρ' ∧ Consistent σ ρ' := by
-  -- A term whose literal is true is not falsified.
   have hnf : ∀ t ∈ c.terms, Literal.eval σ t.2 = true → falsified ρ t = false :=
     fun t _ ht => Bool.eq_false_iff.mpr fun hf => by
-      have := hρ _ (List.contains_iff_mem.mp hf)
-      simp [Literal.eval_negate, ht] at this
-  have hsplit := coeffSum_filter_add c.terms (fun t => !falsified ρ t)
-    (fun t => Literal.eval σ t.2)
+      simpa [Literal.eval_negate, ht] using hρ _ (List.contains_iff_mem.mp hf)
+  have hsplit := coeffSum_filter_add c.terms (fun t => !falsified ρ t) (fun t => Literal.eval σ t.2)
   have htrue : (c.terms.filter fun t => !falsified ρ t && Literal.eval σ t.2) =
-      c.terms.filter fun t => Literal.eval σ t.2 :=
-    List.filter_congr fun t ht => by grind
+      c.terms.filter fun t => Literal.eval σ t.2 := List.filter_congr fun t ht => by grind
   rw [htrue, ← lhs_eq_coeffSum_filter] at hsplit
-  unfold Holds at hc
-  have hs : 0 ≤ slack ρ c := by
-    unfold slack
-    omega
+  have hs : 0 ≤ slack ρ c := by grind [Holds, slack]
   refine ⟨_, by rw [propagate, ite_eq_right (not_lt.mpr hs)], fun l hl => ?_⟩
   rcases List.mem_append.mp hl with hl | hl
   · obtain ⟨t, ht, rfl⟩ := List.mem_map.mp hl
-    obtain ⟨htm, hp⟩ := List.mem_filter.mp ht
-    simp only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq, and_assoc] at hp
-    obtain ⟨hf, -, hlt⟩ := hp
     by_contra hev
-    have := le_coeffSum_of_mem
-      (ts := c.terms.filter fun t => !falsified ρ t && !Literal.eval σ t.2) (t := t)
-      (by simp [htm, hf, Bool.eq_false_of_ne_true hev])
-    unfold slack at hlt
-    omega
+    have := le_coeffSum_of_mem (ts := c.terms.filter fun t =>
+      !falsified ρ t && !Literal.eval σ t.2) (t := t) (by grind)
+    grind [Holds, slack]
   · exact hρ l hl
 
 /-- A conflict: no assignment consistent with the trail satisfies `c`. -/
 theorem not_holds_of_propagate_eq_none {σ : ℕ → Bool} {ρ : List (Literal ℕ)} {c : PBConstr}
-    (hρ : Consistent σ ρ) (h : propagate ρ c = none) : ¬ c.Holds σ := fun hc => by
-  obtain ⟨ρ', h', -⟩ := propagate_sound hρ hc
-  simp [h] at h'
+    (hρ : Consistent σ ρ) (h : propagate ρ c = none) : ¬ c.Holds σ := fun hc =>
+  let ⟨_, h', _⟩ := propagate_sound hρ hc
+  by simp [h] at h'
 
 /-! ### The database -/
 
@@ -204,13 +188,8 @@ theorem lookup_filter_ne (l : List (ℕ × PBConstr)) (i n : ℕ) :
   induction l with
   | nil => simp [lookup]
   | cons e l ih =>
-    obtain ⟨m, c⟩ := e
-    by_cases hm : m = i
-    · subst hm
-      rw [List.filter_cons_of_neg (by simp), ih, lookup_cons]
-      by_cases hn : n = m <;> simp [hn, eq_comm]
-    · rw [List.filter_cons_of_pos (by simpa using hm), lookup_cons, lookup_cons, ih]
-      by_cases hn : n = i <;> simp [hn, hm]
+    rcases e with ⟨m, c⟩
+    grind [lookup_cons]
 
 theorem isSome_lookup_iff (l : List (ℕ × PBConstr)) (n : ℕ) :
     (lookup l n).isSome ↔ ∃ e ∈ l, e.1 = n := by
@@ -220,10 +199,9 @@ theorem isSome_lookup_iff (l : List (ℕ × PBConstr)) (n : ℕ) :
 @[expose] def AllHold (σ : ℕ → Bool) (db : List (ℕ × PBConstr)) : Prop := ∀ e ∈ db, e.2.Holds σ
 
 theorem AllHold.lookup {σ : ℕ → Bool} {db : List (ℕ × PBConstr)} (h : AllHold σ db) {n : ℕ}
-    {c : PBConstr} (hc : VeriPB.lookup db n = some c) : c.Holds σ := by
-  unfold VeriPB.lookup at hc
-  obtain ⟨e, he, rfl⟩ := Option.map_eq_some_iff.mp hc
-  exact h e (List.mem_of_find?_eq_some he)
+    {c : PBConstr} (hc : VeriPB.lookup db n = some c) : c.Holds σ :=
+  let ⟨e, he, h'⟩ := Option.map_eq_some_iff.mp hc
+  h' ▸ h e (List.mem_of_find?_eq_some he)
 
 /-- The constraint numbered `n` is a contradiction, as `conclusion UNSAT : n` and the end of a
 `pbc` subproof require. -/
@@ -232,10 +210,10 @@ theorem AllHold.lookup {σ : ℕ → Bool} {db : List (ℕ × PBConstr)} (h : Al
 
 /-- A database naming a contradiction has no solution. -/
 theorem AllHold.not_namesContra {σ : ℕ → Bool} {db : List (ℕ × PBConstr)} (h : AllHold σ db)
-    {n : ℕ} : namesContra db n = false := by
-  refine Bool.eq_false_iff.mpr fun hq => ?_
-  obtain ⟨_, hc, hcon⟩ := (Option.any_eq_true _ _).mp hq
-  exact (of_decide_eq_true hcon).not_holds σ (h.lookup hc)
+    {n : ℕ} : namesContra db n = false :=
+  Bool.eq_false_iff.mpr fun hq =>
+    let ⟨_, hc, hcon⟩ := (Option.any_eq_true _ _).mp hq
+    (of_decide_eq_true hcon).not_holds σ (h.lookup hc)
 
 /-! ### Reverse unit propagation -/
 
@@ -295,24 +273,20 @@ theorem rupHints_sound {σ : ℕ → Bool} {db : List (ℕ × PBConstr)} {neg : 
   | [], _, _ => rfl
   | h :: hs, ρ, hρ => by
     unfold rupHints
-    split
+    rcases hcm : resolve db neg h with _ | c
     · rfl
-    · rename_i c hcm
-      have hc : c.Holds σ := by
-        cases h with
-        | neg => exact Option.some.inj hcm ▸ hneg
-        | id n => exact hdb.lookup hcm
-      obtain ⟨ρ', hp, hρ'⟩ := propagate_sound hρ hc
+    · obtain ⟨ρ', hp, hρ'⟩ := propagate_sound hρ (by
+        cases h <;> first | exact Option.some.inj hcm ▸ hneg | exact hdb.lookup hcm)
       simpa only [hp] using rupHints_sound hdb hneg hs ρ' hρ'
 
 theorem propRound_sound {σ : ℕ → Bool} :
     ∀ (cs : List PBConstr) (ρ : List (Literal ℕ)), (∀ c ∈ cs, c.Holds σ) → Consistent σ ρ →
       ∃ ρ', propRound cs ρ = some ρ' ∧ Consistent σ ρ'
   | [], ρ, _, hρ => ⟨ρ, rfl, hρ⟩
-  | c :: cs, ρ, hcs, hρ => by
-    obtain ⟨ρ', hp, hρ'⟩ := propagate_sound hρ (hcs c (by simp))
-    obtain ⟨ρ'', hr, hρ''⟩ := propRound_sound cs ρ' (fun c hc => hcs c (by simp [hc])) hρ'
-    exact ⟨ρ'', by simp [propRound, hp, hr], hρ''⟩
+  | c :: cs, ρ, hcs, hρ =>
+    let ⟨ρ', hp, hρ'⟩ := propagate_sound hρ (hcs c List.mem_cons_self)
+    let ⟨ρ'', hr, hρ''⟩ := propRound_sound cs ρ' (fun _ hc => hcs _ (List.mem_cons_of_mem _ hc)) hρ'
+    ⟨ρ'', by simp [propRound, hp, hr], hρ''⟩
 
 theorem rupFix_sound {σ : ℕ → Bool} {cs : List PBConstr} (hcs : ∀ c ∈ cs, c.Holds σ) :
     ∀ (fuel : ℕ) (ρ : List (Literal ℕ)), Consistent σ ρ → rupFix cs fuel ρ = false
@@ -320,9 +294,7 @@ theorem rupFix_sound {σ : ℕ → Bool} {cs : List PBConstr} (hcs : ∀ c ∈ c
   | fuel + 1, ρ, hρ => by
     obtain ⟨ρ', hp, hρ'⟩ := propRound_sound cs ρ hcs hρ
     simp only [rupFix, hp]
-    split
-    · rfl
-    · exact rupFix_sound hcs fuel ρ' hρ'
+    split <;> first | rfl | exact rupFix_sound hcs fuel ρ' hρ'
 
 /-- **RUP is sound**: a constraint accepted by RUP holds wherever the database does. -/
 theorem rup_sound {σ : ℕ → Bool} {db : List (ℕ × PBConstr)} {c : PBConstr}
@@ -376,31 +348,23 @@ theorem polEval_sound {σ : ℕ → Bool} {db : List (ℕ × PBConstr)} (hdb : A
     ∀ (ops : List PolOp) (st st' : List PBConstr), (∀ c ∈ st, c.Holds σ) →
       polEval db ops st = some st' → ∀ c ∈ st', c.Holds σ := by
   intro ops st st'
+  have pop {c : PBConstr} {l : List PBConstr} (f : PBConstr → PBConstr)
+      (hf : c.Holds σ → (f c).Holds σ) (h : ∀ d ∈ c :: l, d.Holds σ) : ∀ d ∈ f c :: l, d.Holds σ :=
+    List.forall_mem_cons.2 ⟨hf (List.forall_mem_cons.1 h).1, (List.forall_mem_cons.1 h).2⟩
   fun_induction polEval db ops st with
-  | case1 =>
-    rintro hst ⟨⟩
-    exact hst
-  | case2 n ops st ih =>
-    intro hst h
-    obtain ⟨c, hc, h⟩ := Option.bind_eq_some_iff.1 h
-    exact ih c (List.forall_mem_cons.2 ⟨hdb.lookup hc, hst⟩) h
+  | case1 => exact fun hst h => Option.some.inj h ▸ hst
+  | case2 _ _ _ ih =>
+    exact fun hst h => (Option.bind_eq_some_iff.1 h).elim fun c ⟨hc, h⟩ =>
+      ih c (List.forall_mem_cons.2 ⟨hdb.lookup hc, hst⟩) h
   | case3 l _ _ ih => exact fun hst => ih (List.forall_mem_cons.2 ⟨holds_litAxiom σ l, hst⟩)
-  | case4 _ _ _ _ ih =>
-    simp only [List.forall_mem_cons] at ih ⊢
-    exact fun ⟨h₂, h₁, hst⟩ => ih ⟨h₁.add h₂, hst⟩
-  | case5 k _ _ _ ih =>
-    simp only [List.forall_mem_cons] at ih ⊢
-    exact fun ⟨h, hst⟩ => ih ⟨h.mul (k + 1), hst⟩
-  | case6 k _ _ _ ih =>
-    simp only [List.forall_mem_cons] at ih ⊢
-    exact fun ⟨h, hst⟩ => ih ⟨h.div (k + 1), hst⟩
-  | case7 _ _ _ ih =>
-    simp only [List.forall_mem_cons] at ih ⊢
-    exact fun ⟨h, hst⟩ => ih ⟨h.saturate, hst⟩
-  | case8 v _ _ _ ih =>
-    simp only [List.forall_mem_cons] at ih ⊢
-    exact fun ⟨h, hst⟩ => ih ⟨h.weaken v, hst⟩
-  | case9 => rintro _ ⟨⟩
+  | case4 _ c₂ _ _ ih =>
+    exact fun hst =>
+      ih (pop (·.add c₂) (·.add (List.forall_mem_cons.1 hst).1) (List.forall_mem_cons.1 hst).2)
+  | case5 k _ _ _ ih => exact fun hst => ih (pop _ (·.mul (k + 1)) hst)
+  | case6 k _ _ _ ih => exact fun hst => ih (pop _ (·.div (k + 1)) hst)
+  | case7 _ _ _ ih => exact fun hst => ih (pop _ Holds.saturate hst)
+  | case8 v _ _ _ ih => exact fun hst => ih (pop _ (·.weaken v) hst)
+  | case9 => exact fun _ h => nomatch h
 
 /-! ### Subproofs by contradiction -/
 
@@ -423,11 +387,9 @@ theorem holds_of_subproofRefutes {σ : ℕ → Bool}
       run ((n, G.negate) :: db) (n + 1) = some (db', n'') → AllHold σ db')
     (hdb : AllHold σ db) (h : subproofRefutes run db n G q = some n') : G.Holds σ := by
   by_contra hG
-  unfold subproofRefutes at h
-  split at h
-  · have hall := hrun _ _ (List.forall_mem_cons.2 ⟨(holds_negate σ G).2 hG, hdb⟩) ‹_›
-    simp [hall.not_namesContra] at h
-  · cases h
+  rcases hr : run ((n, G.negate) :: db) (n + 1) with _ | ⟨db', n''⟩ <;>
+    simp [subproofRefutes, hr] at h
+  simp [(hrun _ _ (List.forall_mem_cons.2 ⟨(holds_negate σ G).2 hG, hdb⟩) hr).not_namesContra] at h
 
 /-! ### Steps and proofs -/
 
@@ -505,36 +467,31 @@ mutual
 theorem runStep_sound {σ : ℕ → Bool} :
     ∀ (db : List (ℕ × PBConstr)) (n : ℕ) (s : Step) (db' : List (ℕ × PBConstr)) (n' : ℕ),
       AllHold σ db → runStep db n s = some (db', n') → AllHold σ db'
-  | db, n, .pol ops, db', n', hdb, h => by
-    simp only [runStep] at h
-    split at h <;> cases h
-    exact List.forall_mem_cons.2 ⟨polEval_sound hdb ops [] _ (by simp) ‹_› _ (by simp), hdb⟩
-  | db, n, .rup c hs, db', n', hdb, h => by
-    obtain ⟨hrup, rfl, rfl⟩ := by simpa [runStep] using h
+  | db, n, .pol ops, _, _, hdb, h => by
+    rcases hp : polEval db ops [] with _ | (_ | ⟨c, _ | _⟩) <;>
+      simp only [runStep, hp, Option.some.injEq, Prod.mk.injEq, reduceCtorEq] at h
+    exact h.1 ▸ List.forall_mem_cons.2 ⟨polEval_sound hdb ops [] _ (by simp) hp _ (by simp), hdb⟩
+  | db, n, .rup c hs, _, _, hdb, h => by
+    obtain ⟨hrup, rfl, -⟩ := by simpa [runStep] using h
     exact List.forall_mem_cons.2 ⟨(holds_normalize σ c).2 (rup_sound hdb hrup), hdb⟩
-  | db, n, .rupSearch c, db', n', hdb, h => by
-    obtain ⟨hrup, rfl, rfl⟩ := by simpa [runStep] using h
+  | db, n, .rupSearch c, _, _, hdb, h => by
+    obtain ⟨hrup, rfl, -⟩ := by simpa [runStep] using h
     exact List.forall_mem_cons.2 ⟨(holds_normalize σ c).2 (rupSearch_sound hdb hrup), hdb⟩
-  | db, n, .pbc c sub q, db', n', hdb, h => by
-    obtain ⟨n'', hq, rfl, rfl⟩ := by
-      simpa only [runStep, Option.map_eq_some_iff, Prod.mk.injEq] using h
-    exact List.forall_mem_cons.2 ⟨(holds_normalize σ c).2 (holds_of_subproofRefutes
-      (fun _ _ hext hsub => runSteps_sound _ _ sub _ _ hext hsub) hdb hq), hdb⟩
-  | db, n, .del ids, db', n', hdb, h => by
-    obtain ⟨-, rfl, rfl⟩ := by simpa [runStep] using h
+  | db, n, .pbc c sub q, _, _, hdb, h => by
+    obtain ⟨_, hq, rfl, -⟩ := by simpa [runStep] using h
+    exact List.forall_mem_cons.2 ⟨(holds_normalize σ c).2
+      (holds_of_subproofRefutes (fun _ _ => runSteps_sound _ _ sub _ _) hdb hq), hdb⟩
+  | db, n, .del ids, _, _, hdb, h => by
+    obtain ⟨-, rfl, -⟩ := by simpa [runStep] using h
     exact fun e he => hdb e (List.mem_of_mem_filter he)
 
 theorem runSteps_sound {σ : ℕ → Bool} :
     ∀ (db : List (ℕ × PBConstr)) (n : ℕ) (ss : List Step) (db' : List (ℕ × PBConstr)) (n' : ℕ),
       AllHold σ db → runSteps db n ss = some (db', n') → AllHold σ db'
-  | db, n, [], db', n', hdb, h => by
-    simp only [runSteps, Option.some.injEq, Prod.mk.injEq] at h
-    exact h.1 ▸ hdb
+  | _, _, [], _, _, hdb, h => by grind [runSteps]
   | db, n, s :: ss, db', n', hdb, h => by
-    simp only [runSteps] at h
-    split at h
-    · exact runSteps_sound _ _ ss db' n' (runStep_sound db n s _ _ hdb ‹_›) h
-    · cases h
+    rcases hs : runStep db n s with _ | ⟨db₁, n₁⟩ <;> simp only [runSteps, hs, reduceCtorEq] at h
+    exact runSteps_sound _ _ ss db' n' (runStep_sound db n s _ _ hdb hs) h
 
 end
 
@@ -570,13 +527,11 @@ theorem mono (h : IdOk db n) {m : ℕ} (hm : n ≤ m) : IdOk db m :=
 /-- A constraint numbered `m ≥ n` may join the database, and the numbers are fresh from `m + 1`
 on. -/
 theorem cons (h : IdOk db n) {m : ℕ} (hm : n ≤ m) (c : PBConstr) :
-    IdOk ((m, c) :: db) (m + 1) where
-  lt e he := by
-    rcases List.mem_cons.1 he with rfl | he
-    exacts [m.lt_succ_self, (h.lt e he).trans_le (hm.trans m.le_succ)]
-  nodup := List.nodup_cons.2 ⟨fun hm' => by
-    obtain ⟨e, he, rfl⟩ := List.mem_map.1 hm'
-    exact (h.lt e he).not_ge hm, h.nodup⟩
+    IdOk ((m, c) :: db) (m + 1) :=
+  ⟨fun e he => (List.mem_cons.1 he).elim (fun h' => h' ▸ Nat.lt_succ_self m)
+      fun he => Nat.lt_succ_of_le ((h.lt e he).le.trans hm),
+    List.nodup_cons.2 ⟨fun hm' => let ⟨e, he, h'⟩ := List.mem_map.1 hm'
+      Nat.not_lt_of_ge (h' ▸ hm) (h.lt e he), h.nodup⟩⟩
 
 /-- Deleting constraints keeps the numbers fresh. -/
 theorem filter (h : IdOk db n) (p : ℕ × PBConstr → Bool) : IdOk (db.filter p) n :=
@@ -585,13 +540,11 @@ theorem filter (h : IdOk db n) (p : ℕ × PBConstr → Bool) : IdOk (db.filter 
 end IdOk
 
 /-- The input database is numbered from `1` to the number of its constraints. -/
-theorem idOk_initDb (F : List PBConstr) : IdOk (initDb F) (F.length + 1) := by
-  have hfn : ((·.1) ∘ fun e : PBConstr × ℕ => (e.2 + 1, e.1.normalize)) =
-      (1 + ·) ∘ Prod.snd := funext fun _ => Nat.add_comm _ _
-  have hmap : (initDb F).map (·.1) = List.range' 1 F.length := by
-    rw [initDb, List.map_map, hfn, ← List.map_map, List.zipIdx_map_snd, List.map_add_range']
-  exact ⟨fun e he => Nat.add_comm 1 F.length ▸
-    (List.mem_range'_1.1 (hmap ▸ List.mem_map_of_mem (f := (·.1)) he)).2, hmap ▸ List.nodup_range'⟩
+theorem idOk_initDb (F : List PBConstr) : IdOk (initDb F) (F.length + 1) :=
+  have hmap : (initDb F).map (·.1) = List.range' 1 F.length :=
+    List.ext_getElem (by simp [initDb]) fun i hi _ => by simp [initDb, Nat.add_comm]
+  ⟨fun e he => by grind [List.mem_range'_1.1 (hmap ▸ List.mem_map_of_mem (f := Prod.fst) he)],
+    hmap ▸ List.nodup_range'⟩
 
 /-- **The shape of a successful step on the database `db`, whose next number is `n`**: which
 constraint it adds, at which number, and what it deletes. Each addition puts its constraint in
@@ -627,24 +580,21 @@ variable {db db' : List (ℕ × PBConstr)} {n n' : ℕ} {s : Step}
 /-- A step only advances the numbering. -/
 theorem le (h : StepEffect db n s db' n') : n ≤ n' := by
   cases h with
-  | pol | rup | rupSearch => exact Nat.le_succ n
   | pbc hm => exact hm.le.trans (Nat.le_succ _)
-  | del ids => exact le_rfl
+  | del => exact le_rfl
+  | _ => exact Nat.le_succ n
 
 /-- A step keeps the numbers fresh. -/
 theorem idOk (h : StepEffect db n s db' n') (hid : IdOk db n) : IdOk db' n' := by
   cases h with
-  | pol c => exact hid.cons le_rfl c
-  | rup | rupSearch => exact hid.cons le_rfl _
   | pbc hm => exact hid.cons hm.le _
-  | del ids => exact hid.filter _
+  | del => exact hid.filter _
+  | _ => exact hid.cons le_rfl _
 
 /-- A step keeps every constraint whose number it does not delete. -/
 theorem mem (h : StepEffect db n s db' n') {e : ℕ × PBConstr} (he : e ∈ db)
     (hd : ∀ ids, s = .del ids → ids.contains e.1 = false) : e ∈ db' := by
-  cases h with
-  | pol | rup | rupSearch | pbc => exact List.mem_cons_of_mem _ he
-  | del ids => exact List.mem_filter.2 ⟨he, by simpa using hd ids rfl⟩
+  cases h <;> simp_all
 
 end StepEffect
 
@@ -655,25 +605,23 @@ number of the added constraint is the counter at which the successful subproof s
 theorem runStep_effect :
     ∀ (db : List (ℕ × PBConstr)) (n : ℕ) (s : Step) (db' : List (ℕ × PBConstr)) (n' : ℕ),
       runStep db n s = some (db', n') → StepEffect db n s db' n'
-  | db, n, .pol ops, db', n', h => by
-    simp only [runStep] at h
-    split at h <;> cases h
-    exact .pol _
-  | db, n, .rup c hs, db', n', h => by
+  | db, _, .pol ops, _, _, h => by
+    rcases hp : polEval db ops [] with _ | (_ | ⟨c, _ | _⟩) <;>
+      simp only [runStep, hp, Option.some.injEq, Prod.mk.injEq, reduceCtorEq] at h
+    exact h.1 ▸ h.2 ▸ .pol c
+  | _, _, .rup _ _, _, _, h => by
     obtain ⟨-, rfl, rfl⟩ := by simpa [runStep] using h
     exact .rup
-  | db, n, .rupSearch c, db', n', h => by
+  | _, _, .rupSearch _, _, _, h => by
     obtain ⟨-, rfl, rfl⟩ := by simpa [runStep] using h
     exact .rupSearch
-  | db, n, .pbc c sub q, db', n', h => by
-    obtain ⟨n'', hq, rfl, rfl⟩ := by
-      simpa only [runStep, Option.map_eq_some_iff, Prod.mk.injEq] using h
-    unfold subproofRefutes at hq
-    split at hq
-    · obtain ⟨-, rfl⟩ := by simpa using hq
-      exact .pbc (Nat.lt_of_lt_of_le (Nat.lt_succ_self n) (runSteps_le _ _ sub _ _ ‹_›))
-    · cases hq
-  | db, n, .del ids, db', n', h => by
+  | db, n, .pbc c sub q, _, _, h => by
+    obtain ⟨n'', hq, rfl, rfl⟩ := by simpa [runStep] using h
+    rcases hr : runSteps ((n, c.negate) :: db) (n + 1) sub with _ | ⟨db₁, n₁⟩ <;>
+      simp only [subproofRefutes, hr, reduceCtorEq] at hq
+    obtain ⟨-, rfl⟩ := by simpa using hq
+    exact .pbc (Nat.lt_of_lt_of_le (Nat.lt_succ_self n) (runSteps_le _ _ sub _ _ hr))
+  | _, _, .del ids, _, _, h => by
     obtain ⟨-, rfl, rfl⟩ := by simpa [runStep] using h
     exact .del ids
 
@@ -681,14 +629,10 @@ theorem runStep_effect :
 theorem runSteps_le :
     ∀ (db : List (ℕ × PBConstr)) (n : ℕ) (ss : List Step) (db' : List (ℕ × PBConstr)) (n' : ℕ),
       runSteps db n ss = some (db', n') → n ≤ n'
-  | db, n, [], db', n', h => by
-    simp only [runSteps, Option.some.injEq, Prod.mk.injEq] at h
-    exact h.2 ▸ le_rfl
+  | _, _, [], _, _, h => by grind [runSteps]
   | db, n, s :: ss, db', n', h => by
-    simp only [runSteps] at h
-    split at h
-    · exact (runStep_effect db n s _ _ ‹_›).le.trans (runSteps_le _ _ ss db' n' h)
-    · cases h
+    rcases hs : runStep db n s with _ | ⟨db₁, n₁⟩ <;> simp only [runSteps, hs, reduceCtorEq] at h
+    exact (runStep_effect db n s _ _ hs).le.trans (runSteps_le _ _ ss db' n' h)
 
 end
 
@@ -705,10 +649,8 @@ theorem IdOk.runStep {db db' : List (ℕ × PBConstr)} {n n' : ℕ} {s : Step} (
 /-- **Soundness of the checker**: a formula with a checked proof of `UNSAT` has no solution. -/
 theorem not_satisfiable_of_check {F : List PBConstr} {P : Proof} (h : check F P = true)
     (σ : ℕ → Bool) : ¬ ∀ c ∈ F, c.Holds σ := fun hF => by
-  unfold check at h
-  split at h
-  · simp [(runSteps_sound _ _ _ _ _ (allHold_initDb hF) ‹_›).not_namesContra] at h
-  · cases h
+  rcases hr : runSteps (initDb F) (F.length + 1) P.steps with _ | ⟨db, _⟩ <;> simp [check, hr] at h
+  simp [(runSteps_sound _ _ _ _ _ (allHold_initDb hF) hr).not_namesContra] at h
 
 /-- **Soundness for CNF**: a CNF whose clauses, as pseudo-Boolean constraints, have a checked
 proof of `UNSAT` is unsatisfiable. -/

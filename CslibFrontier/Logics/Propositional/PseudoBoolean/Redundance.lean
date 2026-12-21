@@ -407,16 +407,11 @@ private theorem checkRed_eq_true {F : List PBConstr} {obj : Option Objective} {P
     (h : checkRed F obj P pres = true) :
     ∃ s, checkConclusion F obj s P.conclusion = true ∧ Inv F obj s ∧ InjInv F obj pres s := by
   unfold checkRed at h
-  split at h
-  swap
-  · cases h
-  rename_i s hrun
-  exact ⟨s, h, invariants_of_runTop hrun⟩
+  split at h <;> first | exact ⟨_, h, invariants_of_runTop ‹_›⟩ | cases h
 
 private theorem not_reaches_of_contra {w : ℤ} {s : State} {q : ℕ}
-    (hd : s.dbound = none) (hq : namesContra s.db q = true) : ¬ Reaches w s := by
-  intro hr
-  rcases reaches_iff.1 hr with ⟨τ, hτ, -⟩ | ⟨d, hd', -⟩
+    (hd : s.dbound = none) (hq : namesContra s.db q = true) : ¬ Reaches w s := fun hr => by
+  rcases reaches_iff.1 hr with ⟨_, hτ, -⟩ | ⟨_, hd', -⟩
   · simp [hτ.not_namesContra] at hq
   · simp [hd] at hd'
 
@@ -424,52 +419,45 @@ private theorem not_reaches_of_contra {w : ℤ} {s : State} {q : ℕ}
 theorem not_satisfiable_of_checkRed {F : List PBConstr} {obj : Option Objective} {P : RedProof}
     {q : ℕ} (h : checkRed F obj P pres = true) (hc : P.conclusion = .unsat q) (σ : ℕ → Bool) :
     ¬ ∀ c ∈ F, c.Holds σ := fun hF => by
-  obtain ⟨s, hconc, -, he⟩ := checkRed_eq_true h
-  rw [hc] at hconc
-  simp only [checkConclusion, Bool.and_eq_true, Option.isNone_iff_eq_none] at hconc
+  obtain ⟨_, hconc, -, he⟩ := checkRed_eq_true h
+  simp only [hc, checkConclusion, Bool.and_eq_true, Option.isNone_iff_eq_none] at hconc
   exact not_reaches_of_contra hconc.1 hconc.2 (he.reaches hF)
 
 /-- **Soundness for CNF**: a CNF whose clauses, as pseudo-Boolean constraints, have a checked
 proof of `UNSAT` is unsatisfiable. -/
 theorem not_satisfiable_cnf_of_checkRed {φ : CNF ℕ} {obj : Option Objective} {P : RedProof}
     {q : ℕ} (h : checkRed (φ.map Clause.toPB) obj P pres = true) (hc : P.conclusion = .unsat q) :
-    ¬ φ.Satisfiable := by
-  rintro ⟨σ, hσ⟩
-  refine not_satisfiable_of_checkRed h hc σ fun c hc => ?_
-  obtain ⟨cl, hcl, rfl⟩ := List.mem_map.mp hc
-  exact (Clause.holds_toPB_iff σ cl).2 ((CNF.eval_eq_true_iff σ φ).1 hσ cl hcl)
+    ¬ φ.Satisfiable := fun ⟨σ, hσ⟩ =>
+  not_satisfiable_of_checkRed h hc σ (List.forall_mem_map.2 fun cl hcl =>
+    (Clause.holds_toPB_iff σ cl).2 ((CNF.eval_eq_true_iff σ φ).1 hσ cl hcl))
 
 /-- **Soundness for `SAT : ρ`**: the stated assignment is a solution of the formula. -/
 theorem holds_of_checkRed_sat {F : List PBConstr} {obj : Option Objective} {P : RedProof}
     {ρ : List (Literal ℕ)} (h : checkRed F obj P pres = true) (hc : P.conclusion = .sat (some ρ)) :
-    ∀ c ∈ F, c.Holds (assignOf ρ) := by
-  obtain ⟨s, hconc, -, -⟩ := checkRed_eq_true h
-  rw [hc] at hconc
-  exact holds_of_solves_normalize hconc
+    ∀ c ∈ F, c.Holds (assignOf ρ) :=
+  let ⟨_, hconc, _, _⟩ := checkRed_eq_true h
+  holds_of_solves_normalize (show checkConclusion F obj _ (.sat (some ρ)) = true from hc ▸ hconc)
 
 /-- **Soundness for `SAT`**: a formula with a checked proof of `SAT`, with or without an
 assignment, has a solution. -/
 theorem exists_satisfies_of_checkRed {F : List PBConstr} {obj : Option Objective}
     {P : RedProof} {asg : Option (List (Literal ℕ))} (h : checkRed F obj P pres = true)
     (hc : P.conclusion = .sat asg) : ∃ σ, ∀ c ∈ F, c.Holds σ := by
-  cases asg with
-  | none =>
-    obtain ⟨s, hconc, hinv, -⟩ := checkRed_eq_true h
-    rw [hc] at hconc
-    obtain ⟨ρ, hρ⟩ := Option.isSome_iff_exists.1 hconc
-    obtain ⟨σ, hσ, -⟩ := hinv.wit ρ hρ
+  rcases asg with _ | ρ
+  · obtain ⟨_, hconc, hinv, -⟩ := checkRed_eq_true h
+    obtain ⟨_, hρ⟩ := Option.isSome_iff_exists.1 (hc ▸ hconc)
+    obtain ⟨σ, hσ, -⟩ := hinv.wit _ hρ
     exact ⟨σ, hσ⟩
-  | some ρ => exact ⟨_, holds_of_checkRed_sat h hc⟩
+  · exact ⟨_, holds_of_checkRed_sat h hc⟩
 
 /-- An accepted `BOUNDS` conclusion has a final objective, and `boundsOk` holds for it. -/
 private theorem boundsOk_of_checkConclusion {F : List PBConstr} {f : Objective} {s : State}
     {lb : Option ℤ} {q : ℕ} {ub : Option ℤ} {asg : Option (List (Literal ℕ))}
     (h : checkConclusion F (some f) s (.bounds lb q ub asg) = true) :
     ∃ f', s.obj = some f' ∧ boundsOk F f f' s lb q ub asg = true := by
-  simp only [checkConclusion] at h
-  cases hs : s.obj with
-  | none => simp [hs] at h
-  | some f' => exact ⟨f', rfl, by simpa [hs] using h⟩
+  rcases hs : s.obj with _ | f'
+  · simp [checkConclusion, hs] at h
+  · exact ⟨f', rfl, by simpa [checkConclusion, hs] using h⟩
 
 /-- **Soundness for the lower bound of `BOUNDS`**: if the checker accepts
 `conclusion BOUNDS lb : q ub` with a finite `lb` for the formula `F` and the objective `f`, then
@@ -479,20 +467,16 @@ theorem le_eval_of_checkRed {F : List PBConstr} {f : Objective} {P : RedProof} {
     (h : checkRed F (some f) P pres = true)
     (hc : P.conclusion = .bounds (some lb) q ub asg) (σ : ℕ → Bool) (hσ : ∀ c ∈ F, c.Holds σ) :
     lb ≤ f.eval σ := by
-  obtain ⟨s, hconc, -, he⟩ := checkRed_eq_true h
-  rw [hc] at hconc
-  obtain ⟨f', hf', hconc⟩ := boundsOk_of_checkConclusion hconc
-  simp only [boundsOk, Bool.and_eq_true, Option.all_eq_true,
-    decide_eq_true_eq, Bool.or_eq_true, Option.any_eq_true] at hconc
-  obtain ⟨⟨hbest, hq⟩, -⟩ := hconc
+  obtain ⟨_, hconc, -, he⟩ := checkRed_eq_true h
+  obtain ⟨f', hf', hconc⟩ := boundsOk_of_checkConclusion (hc ▸ hconc)
+  simp only [boundsOk, Bool.and_eq_true, Option.all_eq_true, decide_eq_true_eq, Bool.or_eq_true,
+    Option.any_eq_true] at hconc
   rcases reaches_iff.1 (he.reaches hσ) with ⟨τ, hτ, hw⟩ | ⟨ρ, hρ, hw⟩
-  · simp only [hf', objValue] at hw
-    rcases hq with hq | ⟨D, hD, himp⟩
+  · rcases hconc.1.2 with hq | ⟨D, hD, himp⟩
     · simp [hτ.not_namesContra] at hq
-    · exact ((Objective.holds_atLeast τ f' lb).1 (Holds.of_weakImplies (hτ.lookup hD) himp)).trans
-        hw
-  · simp only [objValue] at hw
-    exact (hbest ρ hρ).trans hw
+    · exact ((Objective.holds_atLeast τ f' lb).1
+        (Holds.of_weakImplies (hτ.lookup hD) himp)).trans (by simpa [hf', objValue] using hw)
+  · exact (hconc.1.1 ρ hρ).trans hw
 
 /-- **Soundness for an infinite lower bound**: if the checker accepts
 `conclusion BOUNDS INF : q ub` for the formula `F` and the objective `f`, then `F` has no
@@ -502,9 +486,8 @@ theorem not_satisfiable_of_checkRed_bounds {F : List PBConstr} {f : Objective} {
     (h : checkRed F (some f) P pres = true)
     (hc : P.conclusion = .bounds none q ub asg) (σ : ℕ → Bool) :
     ¬ ∀ c ∈ F, c.Holds σ := fun hF => by
-  obtain ⟨s, hconc, -, he⟩ := checkRed_eq_true h
-  rw [hc] at hconc
-  obtain ⟨_, -, hconc⟩ := boundsOk_of_checkConclusion hconc
+  obtain ⟨_, hconc, -, he⟩ := checkRed_eq_true h
+  obtain ⟨_, -, hconc⟩ := boundsOk_of_checkConclusion (hc ▸ hconc)
   simp only [boundsOk, Bool.and_eq_true, Option.isNone_iff_eq_none] at hconc
   exact not_reaches_of_contra hconc.1.1 hconc.1.2 (he.reaches hF)
 
@@ -514,12 +497,10 @@ theorem holds_of_checkRed_bounds {F : List PBConstr} {f : Objective} {P : RedPro
     {lb : Option ℤ} {q : ℕ} {ub : ℤ} {ρ : List (Literal ℕ)} (h : checkRed F (some f) P pres = true)
     (hc : P.conclusion = .bounds lb q (some ub) (some ρ)) :
     (∀ c ∈ F, c.Holds (assignOf ρ)) ∧ f.eval (assignOf ρ) = ub := by
-  obtain ⟨s, hconc, -, -⟩ := checkRed_eq_true h
-  rw [hc] at hconc
-  obtain ⟨_, -, hconc⟩ := boundsOk_of_checkConclusion hconc
+  obtain ⟨_, hconc, -, -⟩ := checkRed_eq_true h
+  obtain ⟨_, -, hconc⟩ := boundsOk_of_checkConclusion (hc ▸ hconc)
   simp only [boundsOk, Bool.and_eq_true, beq_iff_eq] at hconc
-  obtain ⟨-, ⟨hsol, -⟩, hval⟩ := hconc
-  exact ⟨holds_of_solves_normalize hsol, hval⟩
+  exact ⟨holds_of_solves_normalize hconc.2.1.1, hconc.2.2⟩
 
 /-- **Soundness for the upper bound of `BOUNDS`**: if the checker accepts
 `conclusion BOUNDS lb : q ub` with a finite `ub` for the formula `F` and the objective `f`, then
@@ -529,15 +510,12 @@ theorem exists_eval_le_of_checkRed {F : List PBConstr} {f : Objective} {P : RedP
     {lb : Option ℤ} {q : ℕ} {ub : ℤ} {asg : Option (List (Literal ℕ))}
     (h : checkRed F (some f) P pres = true) (hc : P.conclusion = .bounds lb q (some ub) asg) :
     ∃ σ, (∀ c ∈ F, c.Holds σ) ∧ f.eval σ ≤ ub := by
-  cases asg with
-  | none =>
-    obtain ⟨s, hconc, hinv, -⟩ := checkRed_eq_true h
-    rw [hc] at hconc
-    obtain ⟨_, -, hconc⟩ := boundsOk_of_checkConclusion hconc
+  rcases asg with _ | ρ
+  · obtain ⟨_, hconc, hinv, -⟩ := checkRed_eq_true h
+    obtain ⟨_, -, hconc⟩ := boundsOk_of_checkConclusion (hc ▸ hconc)
     simp only [boundsOk, Bool.and_eq_true, beq_iff_eq] at hconc
     simpa only [objValue] using hinv.wit ub hconc.2
-  | some ρ =>
-    obtain ⟨hσ, hval⟩ := holds_of_checkRed_bounds h hc
+  · obtain ⟨hσ, hval⟩ := holds_of_checkRed_bounds h hc
     exact ⟨_, hσ, hval.le⟩
 
 /-! ### Soundness of `ENUMERATION` -/
@@ -555,17 +533,17 @@ private theorem enumConclusion_spec {F : List PBConstr} {obj : Option Objective}
     (hc : c = .enumPartial n ∨ ∃ q, c = .enumComplete n q) :
     obj = none ∧ s.pres.isSome = true ∧ logCount s.logged = n := by
   rcases hc with rfl | ⟨_, rfl⟩ <;>
-    simp only [checkConclusion, Bool.and_eq_true, beq_iff_eq, Option.isNone_iff_eq_none] at hconc
-  · exact ⟨hconc.1.1, hconc.1.2, hconc.2⟩
-  · exact ⟨hconc.1.1.1, hconc.1.1.2, hconc.1.2⟩
+    simp only [checkConclusion, Bool.and_eq_true, beq_iff_eq,
+      Option.isNone_iff_eq_none] at hconc <;>
+    tauto
 
 /-- An accepted `ENUMERATION` conclusion needs a preserved set. -/
 theorem isSome_of_checkRed_enum {F : List PBConstr} {obj : Option Objective} {P : RedProof}
     {n : ℕ} (h : checkRed F obj P pres = true)
     (hc : P.conclusion = .enumPartial n ∨ ∃ q, P.conclusion = .enumComplete n q) :
-    pres.isSome := by
-  obtain ⟨s, hconc, -, he⟩ := checkRed_eq_true h
-  exact he.pres_some ▸ (enumConclusion_spec hconc hc).2.1
+    pres.isSome :=
+  let ⟨_, hconc, _, he⟩ := checkRed_eq_true h
+  he.pres_some ▸ (enumConclusion_spec hconc hc).2.1
 
 /-- Without an objective, the solutions of value at most `0` are all the solutions. -/
 private theorem image_solsLE_none (F : List PBConstr) (P : List ℕ) :
@@ -585,16 +563,11 @@ theorem le_encard_of_checkRed_enum {F : List PBConstr} {obj : Option Objective} 
     (n : ℕ∞) ≤ (projections F Pres).encard := by
   obtain ⟨s, hconc, -, he⟩ := checkRed_eq_true h
   obtain ⟨rfl, -, hlen⟩ := enumConclusion_spec hconc hc
-  obtain ⟨g, hinj, hmaps, -⟩ := he.bwd 0
-  have hsub : Sum.inr '' {k | k < logCount s.logged} ⊆ s.bwdSource 0 :=
-    fun _ ⟨k, hk, h⟩ => by
-      rw [State.bwdSource_def]
-      exact h ▸ .inr ⟨k, ⟨hk, le_rfl⟩, rfl⟩
-  calc (n : ℕ∞) = (Sum.inr '' {k | k < logCount s.logged} : Set (List Bool ⊕ ℕ)).encard := by
-        rw [Sum.inr_injective.injOn.encard_image, Set.Nat.encard_range, hlen]
-    _ ≤ (proj Pres '' solsLE F none 0).encard :=
-        Set.encard_le_encard_of_injOn (hmaps.mono_left hsub) (hinj.mono hsub)
-    _ = _ := by rw [image_solsLE_none]
+  obtain ⟨_, hinj, hmaps, -⟩ := he.bwd 0
+  have hsub : Sum.inr '' {k | k < logCount s.logged} ⊆ s.bwdSource 0 := fun _ ⟨k, hk, h⟩ =>
+    h ▸ (State.bwdSource_def s 0).symm ▸ .inr ⟨k, ⟨hk, le_rfl⟩, rfl⟩
+  rw [← hlen, ← Set.Nat.encard_range, ← Sum.inr_injective.injOn.encard_image, ← image_solsLE_none]
+  exact Set.encard_le_encard_of_injOn (hmaps.mono_left hsub) (hinj.mono hsub)
 
 /-- **Soundness of a complete enumeration**: if the checker accepts
 `conclusion ENUMERATION_COMPLETE n : q` for the formula `F` with the preserved set `Pres`, then
@@ -606,21 +579,16 @@ theorem encard_eq_of_checkRed_enumComplete {F : List PBConstr} {obj : Option Obj
     (hc : P.conclusion = .enumComplete n q) : (projections F Pres).encard = n := by
   refine le_antisymm ?_ (le_encard_of_checkRed_enum h (.inr ⟨q, hc⟩))
   obtain ⟨s, hconc, -, he⟩ := checkRed_eq_true h
-  rw [hc] at hconc
-  simp only [checkConclusion, Bool.and_eq_true, beq_iff_eq, Option.isNone_iff_eq_none] at hconc
+  simp only [hc, checkConclusion, Bool.and_eq_true, beq_iff_eq, Option.isNone_iff_eq_none] at hconc
   obtain ⟨⟨⟨rfl, -⟩, hlen⟩, hq⟩ := hconc
-  obtain ⟨f, hinj, hmaps, -⟩ := he.fwd 0 (.inr rfl)
-  have hsub : s.fwdTarget 0 ⊆ Sum.inr '' {k | k < logCount s.logged} := by
-    intro _ hx
-    rw [State.fwdTarget_def] at hx
-    rcases hx with ⟨_, ⟨τ, ⟨hτ, -⟩, -⟩, -⟩ | ⟨k, ⟨hk, -⟩, rfl⟩
+  obtain ⟨_, hinj, hmaps, -⟩ := he.fwd 0 (.inr rfl)
+  have hsub : s.fwdTarget 0 ⊆ Sum.inr '' {k | k < logCount s.logged} := fun _ hx => by
+    rcases State.fwdTarget_def s 0 ▸ hx with ⟨_, ⟨_, ⟨hτ, -⟩, -⟩, -⟩ | ⟨k, ⟨hk, -⟩, rfl⟩
     · simp [hτ.not_namesContra] at hq
     · exact ⟨k, hk, rfl⟩
-  calc (projections F Pres).encard = (proj Pres '' solsLE F none 0).encard := by
-        rw [image_solsLE_none]
-    _ ≤ (Sum.inr '' {k | k < logCount s.logged} : Set (List Bool ⊕ ℕ)).encard :=
-        Set.encard_le_encard_of_injOn (hmaps.mono_right hsub) hinj
-    _ = n := by rw [Sum.inr_injective.injOn.encard_image, Set.Nat.encard_range, hlen]
+  rw [← image_solsLE_none]
+  exact (Set.encard_le_encard_of_injOn (hmaps.mono_right hsub) hinj).trans_eq
+    (by rw [Sum.inr_injective.injOn.encard_image, Set.Nat.encard_range, hlen])
 
 /-! ### Proofs without redundance and solutions -/
 
@@ -632,11 +600,9 @@ theorem runTop_map_step (F : List PBConstr) (obj : Option Objective) (s : State)
   | nil => rfl
   | cons st ss ih =>
     simp only [List.map_cons, runTop, runSteps, stepTop]
-    rcases h : runStep s.db s.next st with _ | ⟨db', n'⟩
-    · simp
-    · simp only [hs, ho, Option.isSome_none, Bool.or_self, Bool.false_and, Bool.false_eq_true,
-        ↓reduceIte]
-      exact ih _ rfl rfl
+    rcases runStep s.db s.next st with _ | ⟨db', n'⟩
+    · rfl
+    · simpa [hs, ho] using ih _ rfl rfl
 
 /-- On proofs of `UNSAT` without `red` and solutions, the checker is the checker of
 implicational steps. -/
@@ -644,13 +610,9 @@ theorem checkRed_map_step (F : List PBConstr) (obj : Option Objective) (P : Proo
     checkRed F obj ⟨P.steps.map .step, .unsat P.conclusion⟩ = check F P := by
   have hmap := runTop_map_step F obj (State.init F obj none) rfl rfl P.steps
   unfold checkRed check
-  simp only [State.init] at hmap ⊢
-  rcases h1 : runTop F obj
-      ⟨initDb F, F.length + 1, none, none, initDb F, true, false, obj, none, [], [], none, none,
-        false⟩
-      (P.steps.map .step) with _ | s <;>
+  rcases h1 : runTop F obj (State.init F obj none) (P.steps.map .step) with _ | s <;>
     rcases h2 : runSteps (initDb F) (F.length + 1) P.steps with _ | ⟨db, n⟩ <;>
-    simp_all [checkConclusion]
+    simp_all [State.init, checkConclusion]
 
 end VeriPB
 

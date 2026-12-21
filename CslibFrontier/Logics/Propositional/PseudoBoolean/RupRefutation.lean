@@ -70,16 +70,9 @@ open PBConstr
 theorem holds_blocking (σ : ℕ → Bool) (ρ : List (Literal ℕ)) :
     (blocking ρ).Holds σ ↔ ¬ Consistent σ ρ := by
   simp only [blocking, Clause.holds_toPB_iff, Clause.eval_eq_true_iff, List.mem_map,
-    Consistent, not_forall]
-  constructor
-  · rintro ⟨_, ⟨l, hl, rfl⟩, h⟩
-    refine ⟨l, hl, ?_⟩
-    obtain ⟨v, b⟩ := l
-    cases b <;> simp_all [Std.Sat.Literal.negate]
-  · rintro ⟨l, hl, h⟩
-    refine ⟨_, ⟨l, hl, rfl⟩, ?_⟩
-    obtain ⟨v, b⟩ := l
-    cases b <;> simp_all [Std.Sat.Literal.negate]
+    Consistent, not_forall, exists_exists_and_eq_and, exists_prop]
+  exact exists_congr fun ⟨_, b⟩ => and_congr_right fun _ => by
+    cases b <;> simp [Std.Sat.Literal.negate, Literal.eval]
 
 /-- The blocking clause of no literal is the contradiction `0 ≥ 1`. -/
 private theorem isContradiction_normalize_blocking_nil :
@@ -110,14 +103,12 @@ variables `vs`. -/
 
 /-! ### Size -/
 
-private theorem one_le_size (k : ℕ) : 1 ≤ 2 ^ (k + 1) - 1 := by
-  have := Nat.one_lt_two_pow (n := k + 1) (by omega)
-  omega
+private theorem one_le_size (k : ℕ) : 1 ≤ 2 ^ (k + 1) - 1 :=
+  Nat.sub_pos_of_lt (Nat.one_lt_two_pow k.succ_ne_zero)
 
 private theorem size_succ (k : ℕ) : 2 ^ (k + 1 + 1) - 1 = 2 * (2 ^ (k + 1) - 1) + 1 := by
   have := Nat.one_le_two_pow (n := k + 1)
-  rw [pow_succ]
-  omega
+  grind [pow_succ]
 
 /-- A tree over `k` variables has `2 ^ (k + 1) - 1` steps. -/
 private theorem length_treeSteps (db : List (ℕ × PBConstr)) :
@@ -125,10 +116,9 @@ private theorem length_treeSteps (db : List (ℕ × PBConstr)) :
       (treeSteps db n K xs).length = 2 ^ (xs.length + 1) - 1
   | _, _, [] => rfl
   | n, K, x :: xs => by
-    rw [treeSteps, List.length_append, List.length_append, length_treeSteps,
-      length_treeSteps]
-    simp only [List.length_cons, List.length_nil, size_succ]
-    omega
+    have h₁ := length_treeSteps db n ((x, true) :: K) xs
+    have h₂ := length_treeSteps db (n + (2 ^ (xs.length + 1) - 1)) ((x, false) :: K) xs
+    grind [treeSteps, size_succ]
 
 /-- **The refutation has `2 ^ (|vs| + 1) - 1` steps.** -/
 theorem length_refuteSteps (db : List (ℕ × PBConstr)) (n : ℕ) (vs : List ℕ) :
@@ -138,10 +128,10 @@ theorem length_refuteSteps (db : List (ℕ × PBConstr)) (n : ℕ) (vs : List �
 /-- The first violated constraint is `0` or the number of a constraint of the database. -/
 private theorem violatedId_mem (db : List (ℕ × PBConstr)) (σ : ℕ → Bool) :
     violatedId db σ = 0 ∨ violatedId db σ ∈ db.map (·.1) := by
-  unfold violatedId
-  cases h : db.find? fun e => !decide (e.2.Holds σ) with
-  | none => simp
-  | some e => exact .inr (List.mem_map_of_mem (List.mem_of_find?_eq_some h))
+  rcases h : db.find? (fun e => !decide (e.2.Holds σ)) with _ | e
+  · simp [violatedId, h]
+  · exact .inr (by
+      simpa [violatedId, h] using List.mem_map_of_mem (f := (·.1)) (List.mem_of_find?_eq_some h))
 
 /-- Each step of a tree is a `rup` step of a blocking clause of its decisions and of literals of
 the variables below, with at most three hints, each the number of a constraint of the database or
@@ -153,40 +143,18 @@ private theorem exists_eq_rup_of_mem_treeSteps (db : List (ℕ × PBConstr)) :
         ∀ j, Hint.id j ∈ hs → j < n + (2 ^ (xs.length + 1) - 1) ∨ j ∈ db.map (·.1)
   | n, K, [], st, hst => by
     simp only [treeSteps, List.mem_singleton] at hst
-    refine ⟨K, _, hst, by simp, by simp, fun l hl => .inl hl, fun j hj => ?_⟩
-    simp only [List.mem_cons, reduceCtorEq, Hint.id.injEq, List.not_mem_nil, or_false,
-      false_or] at hj
-    subst hj
-    rcases violatedId_mem db (assignOf K) with h | h
-    · exact .inl (by simp [h])
-    · exact .inr h
+    refine ⟨K, _, hst, by simp, by simp, fun _ => .inl, fun j hj => ?_⟩
+    rcases violatedId_mem db (assignOf K) with h | h <;> grind
   | n, K, x :: xs, st, hst => by
     have hS := one_le_size xs.length
-    have hsz : 2 ^ ((x :: xs).length + 1) - 1 = 2 * (2 ^ (xs.length + 1) - 1) + 1 := by
-      rw [List.length_cons, size_succ]
-    rw [hsz]
+    have hsz := size_succ xs.length
     simp only [treeSteps, List.mem_append, List.mem_singleton] at hst
-    rcases hst with (hst | hst) | hst
-    -- The root step first, then the two subtrees by the same argument.
-    rotate_right
-    · refine ⟨K, _, hst, by simp, by simp, fun l hl => .inl hl, fun j hj => .inl ?_⟩
-      simp only [List.mem_cons, reduceCtorEq, Hint.id.injEq, List.not_mem_nil, or_false,
-        false_or] at hj
-      omega
-    all_goals
-      obtain ⟨K', hs, h, hK, hh, hl, hj⟩ := exists_eq_rup_of_mem_treeSteps db _ _ xs st hst
-      refine ⟨K', hs, h, by
-        simp at hK ⊢
-        omega, hh, fun l hl' => ?_, fun j hj' => ?_⟩
-      · rcases hl l hl' with h | h
-        · simp only [List.mem_cons] at h ⊢
-          rcases h with rfl | h
-          · exact .inr (.inl rfl)
-          · exact .inl h
-        · exact .inr (List.mem_cons_of_mem _ h)
-      · rcases hj j hj' with h | h
-        · exact .inl (by omega)
-        · exact .inr h
+    rcases hst with (hst | hst) | rfl
+    · obtain ⟨K', hs, rfl, hK, hh, hl, hj⟩ := exists_eq_rup_of_mem_treeSteps db _ _ xs st hst
+      exact ⟨K', hs, rfl, by grind, hh, by grind, by grind⟩
+    · obtain ⟨K', hs, rfl, hK, hh, hl, hj⟩ := exists_eq_rup_of_mem_treeSteps db _ _ xs st hst
+      exact ⟨K', hs, rfl, by grind, hh, by grind, by grind⟩
+    · exact ⟨K, _, rfl, by simp, by simp, fun _ => .inl, fun j hj => by grind⟩
 
 /-- **Each step of the refutation is a `rup` step** of a blocking clause of at most `|vs|`
 literals, each of a variable of `vs`, with at most three hints, each the number of a constraint
@@ -214,11 +182,9 @@ private theorem rupOk_of_not_trailConsistent {db : List (ℕ × PBConstr)} {neg 
 
 /-- The assignment of a consistent list of literals makes them true. -/
 private theorem consistent_assignOf {K : List (Literal ℕ)} (hK : TrailConsistent K) :
-    Consistent (assignOf K) K := by
-  rintro ⟨v, b⟩ hl
+    Consistent (assignOf K) K := fun ⟨_, b⟩ hl => by
   cases b
-  · have : (v, true) ∉ K := trailConsistent_iff.1 hK _ hl
-    simp [assignOf, this]
+  · simpa [assignOf, Std.Sat.Literal.negate] using trailConsistent_iff.1 hK _ hl
   · simp [assignOf, hl]
 
 /-- **A constraint decided by the trail**: if a consistent list `K` of literals decides every
@@ -230,32 +196,23 @@ private theorem propagate_eq_none_of_decides {c : PBConstr} {K ρ : List (Litera
     (hc : ¬ c.Holds (assignOf K)) : propagate ρ c = none := by
   have hσ := consistent_assignOf hK
   have hf : (c.terms.filter fun t => !falsified ρ t) =
-      c.terms.filter fun t => Literal.eval (assignOf K) t.2 := by
-    refine List.filter_congr fun t ht => ?_
-    rcases hall t ht with h | h
-    · have hn : Std.Sat.Literal.negate t.2 ∉ ρ := trailConsistent_iff.1 hρ _ (hKρ _ h)
-      simp [falsified, hn, hσ _ h]
-    · have he := hσ _ h
-      rw [Literal.eval_negate, Bool.not_eq_true'] at he
-      simp [falsified, hKρ _ h, he]
-  have hl := lhs_eq_coeffSum_filter (assignOf K) c.terms
-  unfold Holds at hc
+      c.terms.filter fun t => Literal.eval (assignOf K) t.2 :=
+    List.filter_congr fun t ht => by
+      rcases hall t ht with h | h
+      · simp [falsified, trailConsistent_iff.1 hρ _ (hKρ _ h), hσ _ h]
+      · have he := hσ _ h
+        simp_all [falsified, hKρ _ h, Literal.eval_negate]
   have hs : slack ρ c < 0 := by
-    unfold slack
-    rw [hf, ← hl]
+    rw [slack, hf, ← lhs_eq_coeffSum_filter]
+    unfold Holds at hc
     omega
   simp [propagate, hs]
-
-private theorem consistent_cons_iff {σ : ℕ → Bool} {l : Literal ℕ} {K : List (Literal ℕ)} :
-    Consistent σ (l :: K) ↔ Literal.eval σ l = true ∧ Consistent σ K := by
-  simp [Consistent]
 
 /-- The negated blocking clause of `K` puts `K` on the trail. -/
 private theorem rupOk_neg {db : List (ℕ × PBConstr)} {K : List (Literal ℕ)} {hs : List Hint}
     (h : RupOk db (blocking K).negate hs K) : RupOk db (blocking K).negate (.neg :: hs) [] :=
-  RupOk.imp (L := K) rfl (nodup_vars_negate _) (fun σ _ hn => by
-    rw [holds_negate, holds_blocking, not_not] at hn
-    exact hn) (by simpa using h)
+  RupOk.imp (L := K) rfl (nodup_vars_negate _) (fun _ _ hn => by
+    simpa [holds_negate, holds_blocking] using hn) (by simpa using h)
 
 /-- **A leaf**: the blocking clause of a list `K` deciding every variable of the database is
 accepted with the hints `~` and the number of a constraint that the assignment of `K` violates. -/
@@ -268,49 +225,37 @@ private theorem rup_leaf {db₀ E : List (ℕ × PBConstr)} {n₀ : ℕ} {vs : L
   by_cases hc : TrailConsistent K
   swap
   · exact rupOk_of_not_trailConsistent hc
-  obtain ⟨e, he, hne⟩ : ∃ e ∈ db₀, ¬ e.2.Holds (assignOf K) := by
-    by_contra hne
-    push Not at hne
-    exact h ⟨_, hne⟩
-  obtain ⟨e', he'⟩ := Option.isSome_iff_exists.1
-    (List.find?_isSome.2 ⟨e, he, by simpa using hne⟩ :
-      (db₀.find? fun e => !decide (e.2.Holds (assignOf K))).isSome)
+  obtain ⟨e', he'⟩ : ∃ e', (db₀.find? fun e => !decide (e.2.Holds (assignOf K))) = some e' :=
+    Option.isSome_iff_exists.1 (List.find?_isSome.2 (by
+      by_contra! hne
+      exact h ⟨_, fun e he => by simpa using hne e he⟩))
   have hm := List.mem_of_find?_eq_some he'
-  have hv : ¬ e'.2.Holds (assignOf K) := by simpa using List.find?_some he'
   have hlook : lookup (E ++ db₀) (violatedId db₀ (assignOf K)) = some e'.2 := by
-    rw [violatedId, he', Option.map_some, Option.getD_some, lookup_append_of_notMem]
-    · exact hid.lookup_eq hm
-    · intro hi
-      obtain ⟨e'', he'', hi⟩ := List.mem_map.1 hi
-      have := hE e'' he''
-      have := hid.lt e' hm
-      omega
-  refine rupOk_iff.2 fun ρ hρ hKρ => ?_
-  have hconf : propagate ρ e'.2 = none := by
-    refine propagate_eq_none_of_decides hc hρ (fun l hl => hKρ l (by simpa using hl)) ?_ hv
-    intro t ht
-    obtain ⟨a, v, b⟩ := t
-    rcases hK v (hvs e' hm (List.mem_map_of_mem (f := termVar) ht)) with hv | hv <;>
-      cases b <;> simp_all [Std.Sat.Literal.negate]
-  simp [rupHints, resolve, hlook, hconf]
+    rw [violatedId, he', Option.map_some, Option.getD_some,
+      lookup_append_of_notMem (by grind [hid.lt e' hm])]
+    exact hid.lookup_eq hm
+  refine rupOk_iff.2 fun ρ hρ hKρ => by
+    simp [rupHints, resolve, hlook,
+      propagate_eq_none_of_decides (c := e'.2) hc hρ (by simpa using hKρ)
+        (fun ⟨_, v, b⟩ ht => by
+          rcases hK v (hvs e' hm (List.mem_map_of_mem ht)) with hv | hv <;>
+            cases b <;> simp_all [Std.Sat.Literal.negate])
+        (by simpa using List.find?_some he')]
 
 /-- **An inner node**: the blocking clause of `K` is accepted with the hints `~` and the blocking
 clauses of `x :: K` and `¬x :: K`. -/
 private theorem rup_node {db : List (ℕ × PBConstr)} {K : List (Literal ℕ)} {x a b : ℕ}
     (ha : lookup db a = some (blocking ((x, true) :: K)).normalize)
     (hb : lookup db b = some (blocking ((x, false) :: K)).normalize) :
-    rup db (blocking K) [.neg, .id a, .id b] = true := by
-  refine rup_of_rupOk (rupOk_neg ?_)
-  refine RupOk.imp (L := [(x, false)]) ha (nodup_termVar_normalize _) (fun σ hσ hc => ?_) ?_
-  · rw [holds_normalize, holds_blocking, consistent_cons_iff] at hc
-    have hx : Literal.eval σ (x, true) = false := by
-      by_contra hx
-      exact hc ⟨Bool.not_eq_false _ ▸ hx, hσ⟩
-    simp only [Literal.eval_mk, beq_eq_false_iff_ne, ne_eq, Bool.not_eq_true] at hx
-    simp [Consistent, hx]
-  · refine RupOk.conflict hb (nodup_termVar_normalize _) fun σ hσ hc => ?_
-    rw [holds_normalize, holds_blocking] at hc
-    exact hc fun l hl => hσ l (by simpa using hl)
+    rup db (blocking K) [.neg, .id a, .id b] = true :=
+  rup_of_rupOk (rupOk_neg (RupOk.imp (L := [(x, false)]) ha (nodup_termVar_normalize _)
+    (fun σ hσ hc => by
+      simp only [holds_normalize, holds_blocking, Consistent, List.mem_cons, forall_eq_or_imp,
+        Literal.eval_mk] at hc ⊢
+      grind [Consistent])
+    (RupOk.conflict hb (nodup_termVar_normalize _) fun σ hσ hc => by
+      rw [holds_normalize, holds_blocking] at hc
+      exact hc fun l hl => hσ l (by simpa using hl))))
 
 /-- **The tree runs**: from a database extending `db₀` by constraints numbered from `n₀` on, the
 tree below the decisions `K` over `xs`, where `K` and `xs` together cover `vs`, adds constraints
@@ -327,38 +272,18 @@ private theorem runSteps_treeSteps {db₀ : List (ℕ × PBConstr)} {n₀ : ℕ}
         IdOk ((n + (2 ^ (xs.length + 1) - 1) - 1, (blocking K).normalize) :: (E' ++ E ++ db₀))
           (n + (2 ^ (xs.length + 1) - 1)) ∧
         ∀ e ∈ E', n ≤ e.1
-  | [], K, E, n, hcov, hidE, hE, _ => by
-    have hK : ∀ x ∈ vs, (x, true) ∈ K ∨ (x, false) ∈ K := fun x hx => by
-      simpa using hcov x hx
-    refine ⟨[], ?_, ?_, by simp⟩
-    · rw [treeSteps, runSteps, runStep_rup (rup_leaf hid hvs h hE hK)]
-      simp [runSteps]
-    · simpa using hidE.cons le_rfl (blocking K).normalize
+  | [], K, E, n, hcov, hidE, hE, _ =>
+    ⟨[], by simp [treeSteps, runSteps, runStep_rup (rup_leaf hid hvs h hE (by simpa using hcov))],
+      by simpa using hidE.cons le_rfl (blocking K).normalize, by simp⟩
   | x :: xs, K, E, n, hcov, hidE, hE, hn => by
     have hS1 := one_le_size xs.length
-    have hsz : 2 ^ ((x :: xs).length + 1) - 1 = 2 * (2 ^ (xs.length + 1) - 1) + 1 := by
-      rw [List.length_cons, size_succ]
     obtain ⟨E₁, hrun₁, hid₁, hE₁⟩ := runSteps_treeSteps hid hvs h xs ((x, true) :: K) E n
-      (fun y hy => by
-        have := hcov y hy
-        simp only [List.mem_cons] at this ⊢
-        tauto) hidE hE hn
+      (fun y hy => by grind [hcov y hy]) hidE hE hn
     obtain ⟨E₂, hrun₂, hid₂, hE₂⟩ := runSteps_treeSteps hid hvs h xs ((x, false) :: K)
       ((n + (2 ^ (xs.length + 1) - 1) - 1, (blocking ((x, true) :: K)).normalize) :: (E₁ ++ E))
       (n + (2 ^ (xs.length + 1) - 1))
-      (fun y hy => by
-        have := hcov y hy
-        simp only [List.mem_cons] at this ⊢
-        tauto) (by simpa using hid₁)
-      (fun e he => by
-        rcases List.mem_cons.1 he with rfl | he
-        · simp only
-          omega
-        · rcases List.mem_append.1 he with he | he
-          · have := hE₁ e he
-            omega
-          · exact hE e he) (by omega)
-    rw [hsz]
+      (fun y hy => by grind [hcov y hy]) (by simpa using hid₁) (fun e he => by grind) (by omega)
+    rw [List.length_cons, size_succ]
     simp only [treeSteps]
     generalize 2 ^ (xs.length + 1) - 1 = S at *
     simp only [List.append_assoc, List.cons_append] at hrun₁ hrun₂ hid₂ ⊢
@@ -366,41 +291,17 @@ private theorem runSteps_treeSteps {db₀ : List (ℕ × PBConstr)} {n₀ : ℕ}
     set B₂ := (blocking ((x, false) :: K)).normalize
     set D₂ := (n + S + S - 1, B₂) :: (E₂ ++ (n + S - 1, B₁) :: (E₁ ++ (E ++ db₀)))
     have hlook₁ : lookup D₂ (n + S - 1) = some B₁ := by
-      rw [lookup_cons, lookup_append_of_notMem, lookup_cons]
-      · simp [show n + S + S - 1 ≠ n + S - 1 by omega]
-      intro hi
-      obtain ⟨e, he, hi⟩ := List.mem_map.1 hi
-      have := hE₂ e he
-      omega
-    have hlook₂ : lookup D₂ (n + S + S - 1) = some B₂ := by
-      simp [D₂, lookup_cons]
-    have hnode := rup_node (db := D₂) (K := K) hlook₁ hlook₂
-    have hidD : IdOk D₂ (n + S + S) := by
-      simpa only [D₂, List.append_assoc, List.cons_append] using hid₂
-    refine ⟨(n + S + S - 1, B₂) :: (E₂ ++ (n + S - 1, B₁) :: E₁), ?_, ?_, ?_⟩
-    · rw [runSteps_append, hrun₁, Option.bind_some]
-      simp only
-      rw [runSteps_append, hrun₂, Option.bind_some]
-      simp only [runSteps]
-      rw [runStep_rup hnode]
-      rw [show n + (2 * S + 1) - 1 = n + S + S by omega, show n + (2 * S + 1) = n + S + S + 1 by
-        omega]
-      simp [D₂]
-    · have := hidD.cons (m := n + S + S) le_rfl (blocking K).normalize
-      simp only [D₂, List.cons_append, List.append_assoc] at this ⊢
-      rw [show n + (2 * S + 1) - 1 = n + S + S by omega, show n + (2 * S + 1) = n + S + S + 1 by
-        omega]
-      exact this
-    · intro e he
-      simp only [List.mem_cons, List.mem_append] at he
-      rcases he with rfl | he | rfl | he
-      · simp only
-        omega
-      · have := hE₂ e he
-        omega
-      · simp only
-        omega
-      · exact hE₁ e he
+      rw [lookup_cons, lookup_append_of_notMem (by grind), lookup_cons]
+      simp [show n + S + S - 1 ≠ n + S - 1 by omega]
+    have hnode :=
+      rup_node (db := D₂) (K := K) (b := n + S + S - 1) hlook₁ (by simp [D₂, lookup_cons, B₂])
+    have hn2 : n + (2 * S + 1) = n + S + S + 1 := by omega
+    exact ⟨(n + S + S - 1, B₂) :: (E₂ ++ (n + S - 1, B₁) :: E₁),
+      by simp [runSteps_append, hrun₁, hrun₂, runSteps, runStep_rup hnode, hn2, D₂],
+      by simpa only [D₂, List.cons_append, List.append_assoc, hn2, Nat.add_sub_cancel] using
+        (by simpa only [D₂, List.append_assoc, List.cons_append] using hid₂ :
+          IdOk D₂ (n + S + S)).cons (m := n + S + S) le_rfl (blocking K).normalize,
+      fun e he => by grind⟩
 
 /-- **The decision-tree refutation is accepted**: from a database `db` with distinct numbers
 below `n`, over the variables `vs` and without a solution, the steps `refuteSteps db n vs` run and

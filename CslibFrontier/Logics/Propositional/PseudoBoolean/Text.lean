@@ -263,23 +263,16 @@ private theorem of_checkOPBOutput {opb pbp : String} {out : Option String} {c : 
   obtain ⟨⟨I, L⟩, hI, ⟨P, sec⟩, -, h⟩ := h
   replace hI := parseOPB_eq_some_of_parseOPBLabelled hI
   split at h
-  · split at h
-    · cases h
-      exact ⟨I, P, hI, ‹_›, rfl, fun _ h => by cases h⟩
-    · cases h
-  · obtain ⟨O, hO, h⟩ := Option.bind_eq_some_iff.1 h
-    obtain ⟨o', ho', h⟩ := Option.map_eq_some_iff.1 h
-    cases h
-    exact ⟨I, P, hI, checkRed_of_checkRedOutput ho', rfl, fun _ h => by
-      cases h
-      exact ⟨_, some O, ho', fun t' ht' => by
-        cases ht'
-        exact ⟨O, rfl, hO⟩⟩⟩
-  · obtain ⟨o', ho', h⟩ := Option.map_eq_some_iff.1 h
-    cases h
-    exact ⟨I, P, hI, checkRed_of_checkRedOutput ho', rfl, fun _ h => by
-      cases h
-      exact ⟨_, none, ho', fun t' ht' => by cases ht'⟩⟩
+  · obtain ⟨hck, rfl, rfl⟩ := by simpa using h
+    exact ⟨I, P, hI, hck, rfl, fun _ h => nomatch h⟩
+  · obtain ⟨O, hO, o', ho', rfl, rfl⟩ := by
+      simpa only [Option.bind_eq_some_iff, Option.map_eq_some_iff, Prod.mk.injEq] using h
+    exact ⟨I, P, hI, checkRed_of_checkRedOutput ho', rfl, fun _ h =>
+      Option.some.inj h ▸ ⟨_, some O, ho', fun _ ht => Option.some.inj ht ▸ ⟨O, rfl, hO⟩⟩⟩
+  · obtain ⟨o', ho', rfl, rfl⟩ := by
+      simpa only [Option.map_eq_some_iff, Prod.mk.injEq] using h
+    exact ⟨I, P, hI, checkRed_of_checkRedOutput ho', rfl,
+      fun _ h => Option.some.inj h ▸ ⟨_, none, ho', fun _ ht => nomatch ht⟩⟩
   · cases h
 
 /-- **The conclusion of an accepted proof, with or without an output section**: the instance
@@ -288,10 +281,10 @@ parses and a proof of it with that conclusion is accepted by
 theorem exists_checkRed_of_checkOPBOutput {opb pbp : String} {out : Option String}
     {concl : Conclusion} (h : (checkOPBOutput opb pbp out).map (·.1) = some concl) :
     ∃ I P, parseOPB opb = some I ∧ checkRed I.constraints I.objective P I.preserved = true ∧
-      P.conclusion = concl := by
-  obtain ⟨⟨c', o⟩, h', rfl⟩ := Option.map_eq_some_iff.1 h
-  obtain ⟨I, P, hI, hP, hc, -⟩ := of_checkOPBOutput h'
-  exact ⟨I, P, hI, hP, hc⟩
+      P.conclusion = concl :=
+  let ⟨⟨_, _⟩, h', he⟩ := Option.map_eq_some_iff.1 h
+  let ⟨I, P, hI, hP, hc, _⟩ := of_checkOPBOutput h'
+  ⟨I, P, hI, hP, hc.trans he⟩
 
 /-- **Soundness of the output section for OPB text**: if a proof with an output section is
 accepted, the instance parses, the guarantee holds between it and the output formula for the
@@ -307,38 +300,38 @@ theorem semOutput_of_checkOPBOutput {opb pbp : String} {out : Option String} {co
     ∃ I, parseOPB opb = some I ∧ semOutput I o.bound o.formula o.guarantee ∧
       (∀ u ∈ o.bound, ∃ σ, (∀ d ∈ I.constraints, d.Holds σ) ∧ objValue I.objective σ ≤ u) ∧
       ∀ t ∈ out, ∃ N : Names, N.WF ∧ N.Extends (opbNames opb) ∧
-        parseOPBWith N t = some o.formula := by
-  obtain ⟨I, P, hI, -, -, ho⟩ := of_checkOPBOutput h
-  obtain ⟨g, O, ho, hO⟩ := ho o rfl
-  refine ⟨I, hI, semOutput_of_checkRedOutput ho, exists_le_of_checkRedOutput ho, fun t ht => ?_⟩
-  obtain ⟨O', rfl, hN⟩ := hO t ht
-  exact ⟨_, (opbNames_wf opb).extend _, Names.extends_extend _ _,
-    (output_of_checkRedOutput ho).2 O' rfl ▸ hN⟩
+        parseOPBWith N t = some o.formula :=
+  let ⟨I, _, hI, _, _, ho⟩ := of_checkOPBOutput h
+  let ⟨_, _, ho, hO⟩ := ho o rfl
+  ⟨I, hI, semOutput_of_checkRedOutput ho, exists_le_of_checkRedOutput ho, fun t ht =>
+    let ⟨O', hO', hN⟩ := hO t ht
+    ⟨_, (opbNames_wf opb).extend _, Names.extends_extend _ _,
+      (output_of_checkRedOutput ho).2 O' hO' ▸ hN⟩⟩
 
 /-- **Soundness of `UNSAT` for OPB text**: an accepted proof of `UNSAT` means the instance parses
 and its constraints have no 0/1 solution. -/
 theorem not_satisfiable_of_checkOPB {opb pbp : String} {out : Option String} {q : ℕ}
     (h : (checkOPBOutput opb pbp out).map (·.1) = some (.unsat q)) :
-    ∃ I, parseOPB opb = some I ∧ ∀ σ : ℕ → Bool, ¬ ∀ c ∈ I.constraints, c.Holds σ := by
-  obtain ⟨I, P, hI, h, hc⟩ := exists_checkRed_of_checkOPBOutput h
-  exact ⟨I, hI, not_satisfiable_of_checkRed h hc⟩
+    ∃ I, parseOPB opb = some I ∧ ∀ σ : ℕ → Bool, ¬ ∀ c ∈ I.constraints, c.Holds σ :=
+  let ⟨I, _, hI, h, hc⟩ := exists_checkRed_of_checkOPBOutput h
+  ⟨I, hI, not_satisfiable_of_checkRed h hc⟩
 
 /-- **Soundness of `SAT` for OPB text**: an accepted proof of `SAT` means the instance parses
 and its constraints have a 0/1 solution. -/
 theorem exists_satisfies_of_checkOPB {opb pbp : String} {out : Option String}
     {asg : Option (List (Literal ℕ))}
     (h : (checkOPBOutput opb pbp out).map (·.1) = some (.sat asg)) :
-    ∃ I, parseOPB opb = some I ∧ ∃ σ : ℕ → Bool, ∀ c ∈ I.constraints, c.Holds σ := by
-  obtain ⟨I, P, hI, h, hc⟩ := exists_checkRed_of_checkOPBOutput h
-  exact ⟨I, hI, exists_satisfies_of_checkRed h hc⟩
+    ∃ I, parseOPB opb = some I ∧ ∃ σ : ℕ → Bool, ∀ c ∈ I.constraints, c.Holds σ :=
+  let ⟨I, _, hI, h, hc⟩ := exists_checkRed_of_checkOPBOutput h
+  ⟨I, hI, exists_satisfies_of_checkRed h hc⟩
 
 /-- **Soundness of `SAT : ρ` for OPB text**: an accepted proof of `SAT` with the assignment `ρ`
 means the instance parses and `ρ` solves its constraints. -/
 theorem holds_of_checkOPB_sat {opb pbp : String} {out : Option String} {ρ : List (Literal ℕ)}
     (h : (checkOPBOutput opb pbp out).map (·.1) = some (.sat (some ρ))) :
-    ∃ I, parseOPB opb = some I ∧ ∀ c ∈ I.constraints, c.Holds (assignOf ρ) := by
-  obtain ⟨I, P, hI, h, hc⟩ := exists_checkRed_of_checkOPBOutput h
-  exact ⟨I, hI, holds_of_checkRed_sat h hc⟩
+    ∃ I, parseOPB opb = some I ∧ ∀ c ∈ I.constraints, c.Holds (assignOf ρ) :=
+  let ⟨I, _, hI, h, hc⟩ := exists_checkRed_of_checkOPBOutput h
+  ⟨I, hI, holds_of_checkRed_sat h hc⟩
 
 /-- **Soundness of `BOUNDS` for OPB text**: an accepted proof of `BOUNDS lb : q ub` means the
 instance parses with an objective `f`; every 0/1 solution `σ` of its constraints has a finite
@@ -351,21 +344,14 @@ theorem bounds_of_checkOPB {opb pbp : String} {out : Option String} {lb ub : Opt
       (∀ σ : ℕ → Bool, (∀ c ∈ I.constraints, c.Holds σ) → ∃ l, lb = some l ∧ l ≤ f.eval σ) ∧
       ∀ u, ub = some u → ∃ σ : ℕ → Bool, (∀ c ∈ I.constraints, c.Holds σ) ∧ f.eval σ ≤ u := by
   obtain ⟨I, P, hI, hck, hc⟩ := exists_checkRed_of_checkOPBOutput h
-  cases hobj : I.objective with
-  | none =>
-    rw [hobj] at hck
-    unfold checkRed at hck
-    split at hck
-    · simp [hc, checkConclusion] at hck
-    · cases hck
-  | some f =>
-    rw [hobj] at hck
-    refine ⟨I, f, hI, hobj, fun σ hσ => ?_, fun u hu => ?_⟩
-    · cases lb with
-      | none => exact absurd hσ (not_satisfiable_of_checkRed_bounds hck hc σ)
-      | some l => exact ⟨l, rfl, le_eval_of_checkRed hck hc σ hσ⟩
-    · subst hu
-      exact exists_eval_le_of_checkRed hck hc
+  rcases hobj : I.objective with _ | f
+  · rw [hobj, checkRed] at hck
+    split at hck <;> simp [hc, checkConclusion] at hck
+  · rw [hobj] at hck
+    refine ⟨I, f, hI, hobj, fun σ hσ => ?_, fun u hu => exists_eval_le_of_checkRed hck (hu ▸ hc)⟩
+    rcases lb with _ | l
+    · exact absurd hσ (not_satisfiable_of_checkRed_bounds hck hc σ)
+    · exact ⟨l, rfl, le_eval_of_checkRed hck hc σ hσ⟩
 
 /-- **Soundness of a partial enumeration for OPB text**: an accepted proof of
 `ENUMERATION_PARTIAL n` means the instance parses with a preserved set `P`, and its solutions have
@@ -374,10 +360,9 @@ theorem le_encard_of_checkOPB_enumPartial {opb pbp : String} {out : Option Strin
     (h : (checkOPBOutput opb pbp out).map (·.1) = some (.enumPartial n)) :
     ∃ I P, parseOPB opb = some I ∧ I.preserved = some P ∧
       (n : ℕ∞) ≤ (projections I.constraints P).encard := by
-  obtain ⟨I, Pf, hI, hck, hc⟩ := exists_checkRed_of_checkOPBOutput h
+  obtain ⟨I, _, hI, hck, hc⟩ := exists_checkRed_of_checkOPBOutput h
   obtain ⟨P, hP⟩ := Option.isSome_iff_exists.1 (isSome_of_checkRed_enum hck (.inl hc))
-  rw [hP] at hck
-  exact ⟨I, P, hI, hP, le_encard_of_checkRed_enum hck (.inl hc)⟩
+  exact ⟨I, P, hI, hP, le_encard_of_checkRed_enum (hP ▸ hck) (.inl hc)⟩
 
 /-- **Soundness of a complete enumeration for OPB text**: an accepted proof of
 `ENUMERATION_COMPLETE n : q` means the instance parses with a preserved set `P`, and its
@@ -386,34 +371,27 @@ theorem encard_eq_of_checkOPB_enumComplete {opb pbp : String} {out : Option Stri
     (h : (checkOPBOutput opb pbp out).map (·.1) = some (.enumComplete n q)) :
     ∃ I P, parseOPB opb = some I ∧ I.preserved = some P ∧
       (projections I.constraints P).encard = n := by
-  obtain ⟨I, Pf, hI, hck, hc⟩ := exists_checkRed_of_checkOPBOutput h
+  obtain ⟨I, _, hI, hck, hc⟩ := exists_checkRed_of_checkOPBOutput h
   obtain ⟨P, hP⟩ := Option.isSome_iff_exists.1 (isSome_of_checkRed_enum hck (.inr ⟨q, hc⟩))
-  rw [hP] at hck
-  exact ⟨I, P, hI, hP, encard_eq_of_checkRed_enumComplete hck hc⟩
+  exact ⟨I, P, hI, hP, encard_eq_of_checkRed_enumComplete (hP ▸ hck) hc⟩
 
 /-- **Soundness of `UNSAT` for DIMACS text**: an accepted proof of `UNSAT` means the CNF parses
 and is unsatisfiable. -/
 theorem not_satisfiable_of_checkDIMACS {cnf pbp : String} {q : ℕ}
     (h : checkDIMACS cnf pbp = some (.unsat q)) :
     ∃ φ, parseDIMACS cnf = some φ ∧ ¬ φ.Satisfiable := by
-  simp only [checkDIMACS, Option.bind_eq_some_iff] at h
-  obtain ⟨φ, hφ, P, -, h⟩ := h
-  split at h
-  · exact ⟨φ, hφ, not_satisfiable_cnf_of_checkRed ‹_› (Option.some.inj h)⟩
-  · cases h
+  obtain ⟨φ, hφ, P, -, hck, hc⟩ := by simpa [checkDIMACS, Option.bind_eq_some_iff] using h
+  exact ⟨φ, hφ, not_satisfiable_cnf_of_checkRed hck hc⟩
 
 /-- **Soundness of `SAT` for DIMACS text**: an accepted proof of `SAT` means the CNF parses and
 is satisfiable. -/
 theorem satisfiable_of_checkDIMACS {cnf pbp : String} {asg : Option (List (Literal ℕ))}
     (h : checkDIMACS cnf pbp = some (.sat asg)) :
     ∃ φ, parseDIMACS cnf = some φ ∧ φ.Satisfiable := by
-  simp only [checkDIMACS, Option.bind_eq_some_iff] at h
-  obtain ⟨φ, hφ, P, -, h⟩ := h
-  split at h
-  · obtain ⟨σ, hσ⟩ := exists_satisfies_of_checkRed ‹_› (Option.some.inj h)
-    refine ⟨φ, hφ, σ, (CNF.eval_eq_true_iff σ φ).2 fun cl hcl => ?_⟩
-    exact (Clause.holds_toPB_iff σ cl).1 (hσ _ (List.mem_map_of_mem hcl))
-  · cases h
+  obtain ⟨φ, hφ, P, -, hck, hc⟩ := by simpa [checkDIMACS, Option.bind_eq_some_iff] using h
+  obtain ⟨σ, hσ⟩ := exists_satisfies_of_checkRed hck hc
+  exact ⟨φ, hφ, σ, (CNF.eval_eq_true_iff σ φ).2 fun cl hcl =>
+    (Clause.holds_toPB_iff σ cl).1 (hσ _ (List.mem_map_of_mem hcl))⟩
 
 end Cslib.Logic.PL.VeriPB.Text
 

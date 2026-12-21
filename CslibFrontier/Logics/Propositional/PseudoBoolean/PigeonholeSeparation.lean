@@ -153,23 +153,17 @@ end
 operations and `rup` hints. Coefficient bit sizes and constraint term counts are not measured. -/
 @[expose] def Proof.size (P : Proof) : ℕ := stepsSize P.steps
 
-/-- Cutting-planes steps (`pol` without saturation and `del`) belong to the kernel format. -/
-private theorem allKernel_of_all_isCP : ∀ {ss : List Step}, ss.all Step.IsCP → allKernel ss = true
-  | [], _ => rfl
-  | s :: ss, h => by
+/-- Cutting-planes steps (`pol` without saturation and `del`) belong to the kernel format and have
+size equal to their steps plus their `pol` operations. -/
+private theorem allKernel_and_stepsSize_of_all_isCP :
+    ∀ {ss : List Step}, ss.all Step.IsCP →
+      allKernel ss = true ∧ stepsSize ss = ss.length + opCount ss
+  | [], _ => ⟨rfl, rfl⟩
+  | s :: _, h => by
     simp only [List.all_cons, Bool.and_eq_true] at h
-    have ih := allKernel_of_all_isCP h.2
-    cases s <;> simp_all [allKernel, Step.isKernel, Step.IsCP]
-
-/-- For cutting-planes steps (`pol` without saturation and `del`), `stepsSize` equals the number of
-steps plus the number of `pol` operations. -/
-private theorem stepsSize_eq_of_all_isCP :
-    ∀ {ss : List Step}, ss.all Step.IsCP → stepsSize ss = ss.length + opCount ss
-  | [], _ => rfl
-  | s :: ss, h => by
-    simp only [List.all_cons, Bool.and_eq_true] at h
-    have ih := stepsSize_eq_of_all_isCP h.2
-    cases s <;> simp_all [stepsSize, Step.size, Step.opCount, Step.IsCP] <;> omega
+    have ih := allKernel_and_stepsSize_of_all_isCP h.2
+    cases s <;> simp_all [allKernel, Step.isKernel, stepsSize, Step.size, opCount, Step.opCount,
+      Step.IsCP] <;> omega
 
 /-- Proofs made solely of hinted `rup` steps and deletions belong to the kernel format and have
 size equal to their steps plus their hints. -/
@@ -177,16 +171,11 @@ private theorem allKernel_and_stepsSize_of_rup_or_del :
     ∀ {ss : List Step},
       (∀ s ∈ ss, (∃ (d : Clause ℕ) (hs : List Hint), s = .rup d.toPB hs) ∨ ∃ ids, s = .del ids) →
       allKernel ss = true ∧ stepsSize ss = ss.length + hintCount ss
-  | [], _ => ⟨rfl, by simp [stepsSize, hintCount]⟩
-  | s :: ss, h => by
+  | [], _ => ⟨rfl, rfl⟩
+  | s :: _, h => by
     have ih := allKernel_and_stepsSize_of_rup_or_del fun t ht => h t (List.mem_cons_of_mem _ ht)
-    rcases h s List.mem_cons_self with ⟨d, hs, rfl⟩ | ⟨ids, rfl⟩
-    · simp only [allKernel, Step.isKernel, Bool.true_and, stepsSize, Step.size, List.length_cons,
-        hintCount, Step.hintCount]
-      exact ⟨ih.1, by omega⟩
-    · simp only [allKernel, Step.isKernel, Bool.true_and, stepsSize, Step.size, List.length_cons,
-        hintCount, Step.hintCount]
-      exact ⟨ih.1, by omega⟩
+    rcases h s List.mem_cons_self with ⟨d, hs, rfl⟩ | ⟨ids, rfl⟩ <;>
+      grind [allKernel, Step.isKernel, stepsSize, Step.size, hintCount, Step.hintCount]
 
 /-! ### Polynomial-size VeriPB proofs of `PHP^m_n` -/
 
@@ -205,15 +194,13 @@ theorem exists_check_pigeonhole {m n : ℕ} (h : n < m) {f : Fin m × Fin n → 
       P.size ≤ 4 * ((n + 1) * (m + 1) ^ 2) ∧
       P.isKernel = true ∧ P.steps.all Step.IsCP ∧
       ∀ s ∈ P.steps, ∃ ops, s = .pol ops ∧ ops.length ≤ 3 := by
-  obtain ⟨P, hP, hlen, hops, hcp, ann, hann⟩ := exists_check_cnf_of_refutableInSize
+  obtain ⟨P, hP, hlen, hops, hcp, _, hann⟩ := exists_check_cnf_of_refutableInSize
     (toIneqs_relabel hf (pigeonhole m n) ▸ (refutableInSize_pigeonhole h).relabel f)
-  have hsize : P.size ≤ 4 * ((n + 1) * (m + 1) ^ 2) := by
-    rw [Proof.size, stepsSize_eq_of_all_isCP hcp]
-    omega
-  refine ⟨P, hP, hlen, hops, hsize, allKernel_of_all_isCP hcp, hcp, fun s hs => ?_⟩
+  refine ⟨P, hP, hlen, hops, by grind [Proof.size, (allKernel_and_stepsSize_of_all_isCP hcp).2],
+    (allKernel_and_stepsSize_of_all_isCP hcp).1, hcp, fun s hs => ?_⟩
   obtain ⟨l, -, rfl⟩ := List.mem_map.1 (hann ▸ hs)
-  obtain ⟨ops, hops', hlen', -⟩ := l.exists_toStep_eq_pol _
-  exact ⟨ops, hops', hlen'⟩
+  obtain ⟨ops, h1, h2, -⟩ := l.exists_toStep_eq_pol _
+  exact ⟨ops, h1, h2⟩
 
 /-- **Exponential separation of implicational VeriPB (`VeriPB.check`) from LRUP (`CNF.checkLRUP`,
 RUP-only LRAT without RAT steps) on `PHP^{n+1}_n`**
@@ -241,8 +228,7 @@ theorem two_pow_le_of_forall_checkLRUP_of_check_pigeonhole {n : ℕ} {f : Fin (n
   obtain ⟨cert, hcert, hg⟩ := hsim _ P hP hcp hsize
   have hmin : min (lrupHintCount cert.toList) (cert.size * ((n + 1) * n)) ≤
       min (lrupHintCount cert.toList) cert.size * ((n + 1) * n + 1) := by
-    simp only [min_def, mul_add, mul_one]
-    split_ifs <;> omega
+    grind [mul_add, mul_one]
   exact (two_pow_le_of_checkLRUP_pigeonhole hf hcert).trans
     (Nat.add_le_add_left (hmin.trans (Nat.mul_le_mul_right _ hg)) _)
 
@@ -266,9 +252,9 @@ theorem not_exists_polynomiallyBounded_checkLRUP_pigeonhole
         min (lrupHintCount cert.toList) cert.size ≤ g s := by
   rintro ⟨g, hg, hsim⟩
   have hG : PolynomiallyBounded fun k => (24 * k + 1) + 24 * k * (24 * k + 1) ^ 2 +
-      g (4 * ((24 * k + 1) * (24 * k + 2) ^ 2)) * ((24 * k + 1) * (24 * k) + 1) := by
+      g (4 * ((24 * k + 1) * (24 * k + 2) ^ 2)) * ((24 * k + 1) * (24 * k) + 1) :=
     have := hg.comp (g := fun k => 4 * ((24 * k + 1) * (24 * k + 2) ^ 2)) (by fun_prop)
-    fun_prop
+    by fun_prop
   obtain ⟨k, hk⟩ := hG.eventually_lt_two_pow.exists
   have := two_pow_le_of_forall_checkLRUP_of_check_pigeonhole (hf (24 * k)) (hsim (24 * k))
   rw [Nat.mul_div_cancel_left k (by decide)] at this
@@ -291,12 +277,8 @@ theorem exists_polynomiallyBounded_check_of_checkLRUP :
         ∃ P : Proof, check (φ.map Clause.toPB) P = true ∧ P.isKernel = true ∧ P.size ≤ g s := by
   refine ⟨(2 * ·), by fun_prop, fun φ s cert h hs => ?_⟩
   have ⟨hker, hsize⟩ := allKernel_and_stepsSize_of_rup_or_del (toVeriPB_fragment φ cert)
-  have hlen := length_toVeriPB_le φ cert
-  have hhint := hintCount_toVeriPB_le φ cert
-  refine ⟨φ.toVeriPB cert, check_toVeriPB h, hker, ?_⟩
-  rw [Proof.size, hsize]
-  dsimp only
-  omega
+  exact ⟨φ.toVeriPB cert, check_toVeriPB h, hker,
+    by grind [Proof.size, length_toVeriPB_le φ cert, hintCount_toVeriPB_le φ cert]⟩
 
 /-- **LRUP (RUP-only LRAT, `CNF.checkLRUP`) does not polynomially simulate the implicational
 VeriPB kernel (`VeriPB.check`, `Proof.isKernel`)**, with VeriPB size measured by `Proof.size`
@@ -325,7 +307,7 @@ theorem not_exists_polynomiallyBounded_checkLRUP_of_check :
   refine not_exists_polynomiallyBounded_checkLRUP_pigeonhole
     (f := fun _ p => (finProdFinEquiv p : ℕ))
     (fun _ => Fin.val_injective.comp finProdFinEquiv.injective) ⟨g, hg, fun n s P hP hcp hs => ?_⟩
-  obtain ⟨cert, hcert, hle⟩ := hsim _ s P hP (allKernel_of_all_isCP hcp) hs
+  obtain ⟨cert, hcert, hle⟩ := hsim _ s P hP (allKernel_and_stepsSize_of_all_isCP hcp).1 hs
   exact ⟨cert, hcert, (min_le_right _ _).trans (by omega)⟩
 
 end Cslib.Logic.PL.VeriPB

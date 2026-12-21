@@ -73,26 +73,11 @@ private theorem insertCoeff_of_findIdx?_eq_some {v : ℕ} {a : ℤ} :
       insertCoeff v a L = L.modify i fun e => (e.1, e.2 + a)
   | [], _, h => by simp at h
   | (u, b) :: L, i, h => by
-    rw [List.findIdx?_cons] at h
     by_cases huv : u = v
-    · subst huv
-      simp only [beq_self_eq_true, ↓reduceIte, Option.some.injEq] at h
-      subst h
-      simp [insertCoeff]
-    · simp only [huv, beq_iff_eq, ↓reduceIte, Option.map_eq_some_iff] at h
-      obtain ⟨j, hj, rfl⟩ := h
+    · obtain rfl : 0 = i := by simpa [List.findIdx?_cons, huv] using h
+      simp [huv, insertCoeff]
+    · obtain ⟨j, hj, rfl⟩ := by simpa [List.findIdx?_cons, huv] using h
       simp [insertCoeff, huv, insertCoeff_of_findIdx?_eq_some hj]
-
-private theorem insertCoeff_of_findIdx?_eq_none {v : ℕ} {a : ℤ} :
-    ∀ {L : List (ℕ × ℤ)}, L.findIdx? (·.1 == v) = none → insertCoeff v a L = L ++ [(v, a)]
-  | [], _ => rfl
-  | (u, b) :: L, h => by
-    rw [List.findIdx?_cons] at h
-    by_cases huv : u = v
-    · subst huv
-      simp at h
-    · simp only [huv, beq_iff_eq, ↓reduceIte, Option.map_eq_none_iff] at h
-      simp [insertCoeff, huv, insertCoeff_of_findIdx?_eq_none h]
 
 private theorem findIdx?_modify {α : Type} {p : α → Bool} {f : α → α} (hf : ∀ x, p (f x) = p x) :
     ∀ (L : List α) (i : ℕ), (L.modify i f).findIdx? p = L.findIdx? p
@@ -132,21 +117,20 @@ theorem LinAcc.Rep.insert {acc : LinAcc} {L : List (ℕ × ℤ)} (h : acc.Rep L)
     (acc.insert v a).Rep (insertCoeff v a L) := by
   obtain ⟨he, hp⟩ := h
   unfold LinAcc.insert
-  split
-  · rename_i i hi
-    have hf : L.findIdx? (·.1 == v) = some i := (hp _).symm.trans hi
-    rw [insertCoeff_of_findIdx?_eq_some hf]
-    refine ⟨by simp [Array.toList_modify, he], fun w => ?_⟩
-    rw [findIdx?_modify (f := fun e => (e.1, e.2 + a)) (fun _ => rfl), ← hp]
-  · rename_i hi
-    have hf : L.findIdx? (·.1 == v) = none := (hp _).symm.trans hi
-    rw [insertCoeff_of_findIdx?_eq_none hf]
+  rcases hi : acc.pos[v]? with _ | i
+  · rw [insertCoeff_of_not_mem fun hm => by
+      obtain ⟨e, he', rfl⟩ := List.mem_map.1 hm
+      simpa using List.findIdx?_eq_none_iff.1 ((hp _).symm.trans hi) e he']
     refine ⟨by simp [he], fun w => ?_⟩
-    rw [Std.HashMap.getElem?_insert, List.findIdx?_append, ← hp]
     by_cases hw : v = w
     · subst hw
-      simp [hi, ← he]
-    · simp [hw]
+      rw [List.findIdx?_append, (hp v).symm.trans hi]
+      simp [← he]
+    · simp [Std.HashMap.getElem?_insert, List.findIdx?_append, hw, hp]
+  · rw [insertCoeff_of_findIdx?_eq_some ((hp v).symm.trans hi)]
+    exact ⟨by simp [Array.toList_modify, he], fun w => by
+      dsimp only
+      rw [findIdx?_modify (f := fun e => (e.1, e.2 + a)) (fun _ => rfl), ← hp]⟩
 
 /-- Updating a represented linear-form accumulator by one term matches `insertCoeff`. -/
 theorem LinAcc.Rep.linStep {acc : LinAcc} {L : List (ℕ × ℤ)} (h : acc.Rep L)
@@ -161,25 +145,23 @@ theorem toLinear_of_nodup :
   | [], _ => rfl
   | t :: ts, h => by
     rw [List.map_cons, List.nodup_cons] at h
-    have hn : (toLinear ts).findIdx? (·.1 == termVar t) = none := List.findIdx?_eq_none_iff.2
-      fun e he => beq_eq_false_iff_ne.2 fun heq => h.1 (heq ▸ fst_mem_of_mem_toLinear he)
+    have hnm : termVar t ∉ (toLinear ts).map Prod.fst := fun hm =>
+      let ⟨e, he, h'⟩ := List.mem_map.1 hm
+      h.1 (h' ▸ fst_mem_of_mem_toLinear he)
     change insertCoeff (termVar t) (termCoeff t) (toLinear ts) = _
-    rw [insertCoeff_of_findIdx?_eq_none hn, toLinear_of_nodup h.2]
+    rw [insertCoeff_of_not_mem hnm, toLinear_of_nodup h.2]
     simp
 
 /-- The terms of a linear form over distinct variables are on distinct variables. -/
 theorem nodup_termVar_fromLinear {L : List (ℕ × ℤ)} (h : (L.map (·.1)).Nodup) (D : ℤ) :
     ((fromLinear L D).terms.map termVar).Nodup := by
-  have hprojection : (L.filterMap entryTerm).map termVar =
+  have hp : (L.filterMap entryTerm).map termVar =
       (L.filter fun e => (entryTerm e).isSome).map Prod.fst := by
     rw [List.map_filterMap, ← List.filterMap_eq_filter, List.map_filterMap]
-    congr 1
-    funext e
-    by_cases hpos : 0 < e.2
-    · simp [entryTerm, Option.guard, hpos]
-    · by_cases hneg : e.2 < 0 <;> simp [entryTerm, Option.guard, hpos, hneg]
-  rw [fromLinear, hprojection]
-  exact h.sublist (List.filter_sublist.map Prod.fst)
+    exact List.filterMap_congr rfl fun e _ => by
+      unfold entryTerm
+      split_ifs <;> simp [Option.guard, *]
+  exact hp ▸ h.sublist (List.filter_sublist.map Prod.fst)
 
 /-- The variables of a normalized constraint are distinct. -/
 theorem nodup_termVar_normalize (c : PBConstr) : (c.normalize.terms.map termVar).Nodup :=
@@ -210,12 +192,10 @@ theorem normalize_of_nodup {c : PBConstr} (h : (c.terms.map termVar).Nodup)
     (hpos : ∀ t ∈ c.terms, 0 < t.1) : c.normalize = ⟨c.terms.reverse, c.degree⟩ := by
   have hfm : (c.terms.map fun t => (termVar t, termCoeff t)).filterMap entryTerm = c.terms := by
     rw [List.filterMap_map]
-    refine (List.filterMap_congr (g := some) rfl ?_).trans (by simp)
-    rintro ⟨a, v, b⟩ ht
-    have ha := hpos _ ht
-    cases b <;> simp [entryTerm, termCoeff, ha]
-  rw [normalize, toLinear_of_nodup h]
-  simp only [fromLinear, List.filterMap_reverse, hfm, negMass_map_reverse]
+    exact (List.filterMap_congr (g := some) rfl fun ⟨a, v, b⟩ ht => by
+      cases b <;> simp [entryTerm, termCoeff, hpos _ ht]).trans (by simp)
+  simp only [normalize, toLinear_of_nodup h, fromLinear, List.filterMap_reverse, hfm,
+    negMass_map_reverse]
   congr 1
   omega
 
@@ -231,34 +211,27 @@ protected theorem slack_def (c : PBConstr) (σ : ℕ → Bool) :
     c.slack σ = (lhs σ c.terms : ℤ) - c.degree := by rfl
 
 theorem holds_iff_slack {c : PBConstr} {σ : ℕ → Bool} : c.Holds σ ↔ 0 ≤ c.slack σ := by
-  unfold Holds PBConstr.slack
-  omega
+  grind [Holds, PBConstr.slack]
 
 /-- The slack of the sum of two constraints, before normalization. -/
 theorem slack_append (c d : PBConstr) (σ : ℕ → Bool) :
     PBConstr.slack ⟨c.terms ++ d.terms, c.degree + d.degree⟩ σ = c.slack σ + d.slack σ := by
-  simp only [PBConstr.slack, lhs_append]
-  omega
+  grind [PBConstr.slack, lhs_append]
 
 /-- **Normalization can only lower the slack**: it clamps the degree at `0`, raising it. -/
 theorem slack_normalize_le (c : PBConstr) (σ : ℕ → Bool) : c.normalize.slack σ ≤ c.slack σ := by
-  have h1 := lhs_fromLinear σ (toLinear c.terms) ((c.degree : ℤ) - negSum c.terms)
-  have h2 := lhs_eq_linVal σ c.terms
-  simp only [PBConstr.slack, normalize, fromLinear] at h1 ⊢
-  omega
+  grind [PBConstr.slack, normalize, fromLinear,
+    lhs_fromLinear σ (toLinear c.terms) ((c.degree : ℤ) - negSum c.terms), lhs_eq_linVal σ c.terms]
 
 /-- **Normalization keeps the slack** of a constraint that some assignment gives a nonpositive
 slack: the degree is then not clamped. -/
 theorem slack_normalize_of_exists {c : PBConstr} (h : ∃ τ, c.slack τ ≤ 0) (σ : ℕ → Bool) :
     c.normalize.slack σ = c.slack σ := by
   obtain ⟨τ, hτ⟩ := h
-  have h1 := lhs_fromLinear σ (toLinear c.terms) ((c.degree : ℤ) - negSum c.terms)
-  have h2 := lhs_eq_linVal σ c.terms
-  have h3 := lhs_eq_linVal τ c.terms
-  have h4 := lhs_fromLinear τ (toLinear c.terms) ((c.degree : ℤ) - negSum c.terms)
-  have h5 := neg_negMass_le_linVal τ (toLinear c.terms)
-  simp only [PBConstr.slack, normalize, fromLinear] at h1 h4 hτ ⊢
-  omega
+  grind [PBConstr.slack, normalize, fromLinear, lhs_eq_linVal σ c.terms, lhs_eq_linVal τ c.terms,
+    lhs_fromLinear σ (toLinear c.terms) ((c.degree : ℤ) - negSum c.terms),
+    lhs_fromLinear τ (toLinear c.terms) ((c.degree : ℤ) - negSum c.terms),
+    neg_negMass_le_linVal τ (toLinear c.terms)]
 
 /-- The slack of a sum, normalized, is at most the sum of the slacks. -/
 theorem slack_add_le (c d : PBConstr) (σ : ℕ → Bool) :
@@ -269,18 +242,12 @@ private theorem lhs_add_lhs_negate (σ : ℕ → Bool) (ts : List (ℕ × Litera
     lhs σ ts + lhs σ (ts.map fun t => (t.1, Std.Sat.Literal.negate t.2)) = coeffSum ts := by
   induction ts with
   | nil => rfl
-  | cons t ts ih =>
-    obtain ⟨a, l⟩ := t
-    simp only [List.map_cons, lhs_cons, coeffSum_cons]
-    have := termVal_add_negate σ a l
-    omega
+  | cons t ts ih => grind [lhs_cons, coeffSum_cons, termVal_add_negate σ t.1 t.2]
 
 /-- **The slack of a negation** is at most minus one minus the slack of the normal form. -/
 theorem slack_negate_le (c : PBConstr) (σ : ℕ → Bool) :
     c.negate.slack σ ≤ -c.normalize.slack σ - 1 := by
-  have := lhs_add_lhs_negate σ c.normalize.terms
-  simp only [PBConstr.slack, negate]
-  omega
+  grind [PBConstr.slack, negate, lhs_add_lhs_negate σ c.normalize.terms]
 
 /-- An assignment giving every literal of `ts` the value `b`, for terms on distinct variables. -/
 private def allTrue (ts : List (ℕ × Literal ℕ)) (b : Bool) (v : ℕ) : Bool :=
@@ -288,62 +255,48 @@ private def allTrue (ts : List (ℕ × Literal ℕ)) (b : Bool) (v : ℕ) : Bool
 
 private theorem eval_allTrue {ts : List (ℕ × Literal ℕ)} (h : (ts.map termVar).Nodup) (b : Bool)
     {t : ℕ × Literal ℕ} (ht : t ∈ ts) : Literal.eval (allTrue ts b) t.2 = b := by
-  obtain ⟨t', ht'⟩ := Option.isSome_iff_exists.1
+  obtain ⟨⟨a, v, p⟩, ht'⟩ := Option.isSome_iff_exists.1
     (List.find?_isSome.2 ⟨t, ht, by simp⟩ : (ts.find? (termVar · == termVar t)).isSome)
-  have hteq : t' = t := List.inj_on_of_nodup_map h (List.mem_of_find?_eq_some ht') ht
+  obtain rfl : (a, v, p) = t := List.inj_on_of_nodup_map h (List.mem_of_find?_eq_some ht') ht
     (by simpa using List.find?_some ht')
-  subst hteq
-  obtain ⟨a, v, p⟩ := t'
-  simp only [termVar_mk] at ht'
-  simp only [Literal.eval, allTrue, ht', Option.map_some, Option.getD_some, termPos_mk]
-  cases p <;> cases b <;> rfl
+  change ts.find? (termVar · == v) = some (a, v, p) at ht'
+  cases p <;> cases b <;> simp [Literal.eval, allTrue, ht', termPos]
 
 private theorem lhs_allTrue {ts : List (ℕ × Literal ℕ)} (h : (ts.map termVar).Nodup) (b : Bool) :
-    lhs (allTrue ts b) ts = if b then coeffSum ts else 0 := by
-  have : ∀ us : List (ℕ × Literal ℕ), (∀ t ∈ us, t ∈ ts) →
-      lhs (allTrue ts b) us = if b then coeffSum us else 0 := by
-    intro us hus
-    induction us with
-    | nil => cases b <;> rfl
-    | cons t us ih =>
-      rw [lhs_cons, ih fun t' h' => hus t' (List.mem_cons_of_mem _ h'), termVal,
+    lhs (allTrue ts b) ts = if b then coeffSum ts else 0 :=
+  let rec go : ∀ us : List (ℕ × Literal ℕ), (∀ t ∈ us, t ∈ ts) →
+      lhs (allTrue ts b) us = if b then coeffSum us else 0
+    | [], _ => by cases b <;> rfl
+    | t :: us, hus => by
+      rw [lhs_cons, go us fun _ h' => hus _ (List.mem_cons_of_mem _ h'), termVal,
         eval_allTrue h b (hus t List.mem_cons_self)]
       cases b <;> simp
-  exact this ts fun _ h => h
+  go ts fun _ => id
 
 /-- **A normalized constraint with negative slack everywhere is a contradiction**: making every
 literal true gives the sum of the coefficients. -/
 theorem isContradiction_normalize {c : PBConstr} (h : ∀ σ, c.slack σ < 0) :
     c.normalize.IsContradiction := by
-  have hd := nodup_termVar_normalize c
   have h1 := (slack_normalize_le c (allTrue c.normalize.terms true)).trans_lt (h _)
-  simp only [PBConstr.slack, lhs_allTrue hd, ite_true] at h1
-  unfold IsContradiction
-  omega
+  grind [PBConstr.slack, IsContradiction, lhs_allTrue (nodup_termVar_normalize c) true]
 
 /-- **A normalized constraint that every assignment satisfies has degree `0`**: making every
 literal false gives the left-hand side `0`. -/
 theorem normalize_degree_eq_zero {c : PBConstr} (h : ∀ σ, c.Holds σ) : c.normalize.degree = 0 := by
   have := (holds_normalize _ c).2 (h (allTrue c.normalize.terms false))
-  rw [Holds, lhs_allTrue (nodup_termVar_normalize c)] at this
-  simpa using this
+  grind [Holds, lhs_allTrue (nodup_termVar_normalize c) false]
 
 /-- **A sum is a contradiction** when the slacks of the summands add up to a negative number
 everywhere. -/
 theorem isContradiction_add {c d : PBConstr} (h : ∀ σ, c.slack σ + d.slack σ < 0) :
     (c.add d).IsContradiction :=
-  isContradiction_normalize fun σ => by
-    rw [slack_append]
-    exact h σ
+  isContradiction_normalize fun σ => slack_append c d σ ▸ h σ
 
 /-- **The negation of a constraint that every assignment satisfies is a contradiction.** -/
 theorem isContradiction_negate {c : PBConstr} (h : ∀ σ, c.Holds σ) : c.negate.IsContradiction := by
-  have h0 := normalize_degree_eq_zero h
   have : coeffSum (c.normalize.terms.map fun t => (t.1, Std.Sat.Literal.negate t.2)) =
-      coeffSum c.normalize.terms := by
-    simp [coeffSum, Function.comp_def]
-  simp only [IsContradiction, negate, this, h0]
-  omega
+      coeffSum c.normalize.terms := by simp [coeffSum, Function.comp_def]
+  grind [IsContradiction, negate, normalize_degree_eq_zero h]
 
 end PBConstr
 

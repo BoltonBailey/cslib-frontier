@@ -12,7 +12,6 @@ public import CslibFrontier.Logics.Propositional.PseudoBoolean.Print
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Graph.Dimacs
 public import Mathlib.Combinatorics.SimpleGraph.Clique
 import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Tactic.Ring
 
 /-! # Maximum clique as a pseudo-Boolean optimization problem, end to end
 
@@ -119,9 +118,7 @@ private abbrev nonEdge (x y : Fin n) : PBConstr := ⟨[(1, (x.val, false)), (1, 
 
 private theorem holds_nonEdge_iff {x y : Fin n} {σ : ℕ → Bool} :
     (nonEdge x y).Holds σ ↔ ¬ (σ x.val = true ∧ σ y.val = true) := by
-  simp only [Holds, lhs, termVal, Literal.eval, List.map_cons, List.map_nil,
-    List.sum_cons, List.sum_nil]
-  cases σ x.val <;> cases σ y.val <;> decide
+  cases hx : σ x.val <;> cases hy : σ y.val <;> simp [Holds, lhs, termVal, Literal.eval, hx, hy]
 
 private theorem mem_cliqueConstraints {G : SimpleGraph (Fin n)} [DecidableRel G.Adj]
     {c : PBConstr} :
@@ -134,32 +131,25 @@ the encoding exactly when the vertices it chooses form a clique. -/
 theorem forall_holds_cliqueConstraints_iff (G : SimpleGraph (Fin n)) [DecidableRel G.Adj]
     (σ : ℕ → Bool) :
     (∀ c ∈ cliqueConstraints G, c.Holds σ) ↔ G.IsClique (chosen n σ : Set (Fin n)) := by
-  have hmem : ∀ v : Fin n, v ∈ (chosen n σ : Set (Fin n)) ↔ σ v.val = true := by simp
-  constructor
-  · intro h x hx y hy hne
-    rw [hmem] at hx hy
-    by_contra hadj
-    rcases lt_or_gt_of_ne hne with hlt | hlt
-    · exact holds_nonEdge_iff.1 (h _ (mem_cliqueConstraints.2 ⟨x, y, hlt, hadj, rfl⟩)) ⟨hx, hy⟩
+  refine ⟨fun h x hx y hy hne => by_contra fun hadj => ?_, fun h c hc => ?_⟩
+  · rcases lt_or_gt_of_ne hne with hlt | hlt
+    · exact holds_nonEdge_iff.1 (h _ (mem_cliqueConstraints.2 ⟨x, y, hlt, hadj, rfl⟩))
+        ⟨by simpa using hx, by simpa using hy⟩
     · exact holds_nonEdge_iff.1 (h _ (mem_cliqueConstraints.2
-        ⟨y, x, hlt, fun h' => hadj h'.symm, rfl⟩)) ⟨hy, hx⟩
-  · intro h c hc
-    obtain ⟨x, y, hxy, hadj, rfl⟩ := mem_cliqueConstraints.1 hc
+        ⟨y, x, hlt, fun h' => hadj h'.symm, rfl⟩)) ⟨by simpa using hy, by simpa using hx⟩
+  · obtain ⟨x, y, hxy, hadj, rfl⟩ := mem_cliqueConstraints.1 hc
     exact holds_nonEdge_iff.2 fun ⟨hx, hy⟩ =>
-      hadj (h ((hmem x).2 hx) ((hmem y).2 hy) hxy.ne)
+      hadj (h (by simpa using hx) (by simpa using hy) hxy.ne)
 
 /-- **The objective value** of an assignment is `n` minus the number of vertices it chooses. -/
 theorem eval_cliqueObjective (σ : ℕ → Bool) :
     (cliqueObjective n).eval σ = n - (chosen n σ).card := by
-  have hcard : ((chosen n σ).card : ℤ) = ∑ v : Fin n, ((σ v.val).toNat : ℤ) := by
-    rw [chosen, Finset.card_filter]
-    push_cast
-    refine Finset.sum_congr rfl fun v _ => ?_
-    cases σ v.val <;> rfl
-  rw [hcard]
-  simp only [Objective.eval, cliqueObjective, linVal, List.map_map, Function.comp_def, neg_one_mul]
-  rw [← Fin.sum_univ_def, Finset.sum_neg_distrib]
-  ring
+  simp only [Objective.eval, cliqueObjective, linVal, List.map_map, Function.comp_def, neg_one_mul,
+    ← Fin.sum_univ_def, Finset.sum_neg_distrib, chosen, Finset.card_filter, Nat.cast_sum,
+    Nat.cast_ite, Nat.cast_one, Nat.cast_zero]
+  have : ∑ v : Fin n, ((σ v.val).toNat : ℤ) = ∑ v : Fin n, if σ v.val = true then (1 : ℤ) else 0 :=
+    Finset.sum_congr rfl fun v _ => by cases σ v.val <;> rfl
+  omega
 
 /-! ### End to end -/
 
@@ -190,32 +180,21 @@ theorem clique_bounds_of_checkCliqueGraph {G : SimpleGraph (Fin n)} [DecidableRe
     (∀ s : Finset (Fin n), G.IsClique (s : Set (Fin n)) → s.card ≤ u) ∧
       ∃ s : Finset (Fin n), G.IsClique (s : Set (Fin n)) ∧ l ≤ s.card := by
   obtain ⟨concl, hc, hconv⟩ := Option.bind_eq_some_iff.1 h
-  cases concl with
-  | bounds lb q ub asg =>
-    obtain ⟨f, hf, hlb, hub⟩ := bounds_of_checkOPB_printOPB (stdNames_covers _) hc
-    cases hf
-    simp only [convConcl, Option.some.injEq, Prod.mk.injEq] at hconv
-    obtain ⟨rfl, rfl⟩ := hconv
-    have hcard : ∀ σ, (chosen n σ).card ≤ n := fun σ =>
-      (Finset.card_le_univ _).trans_eq (Fintype.card_fin n)
-    constructor
-    · intro s hs
-      obtain ⟨σ, rfl⟩ := exists_chosen_eq s
-      obtain ⟨l', rfl, hle⟩ := hlb σ ((forall_holds_cliqueConstraints_iff G σ).2 hs)
-      rw [eval_cliqueObjective] at hle
-      have := hcard σ
-      simp only [Option.map_some, Option.getD_some]
-      omega
-    · cases ub with
-      | none => exact ⟨∅, by simp, by simp⟩
-      | some u' =>
-        obtain ⟨σ, hσ, hle⟩ := hub u' rfl
-        refine ⟨chosen n σ, (forall_holds_cliqueConstraints_iff G σ).1 hσ, ?_⟩
-        rw [eval_cliqueObjective] at hle
-        have := hcard σ
-        simp only [Option.map_some, Option.getD_some]
-        omega
-  | _ => simp [convConcl] at hconv
+  rcases concl with _ | _ | ⟨lb, q, ub, asg⟩ | _ | _ | _ <;>
+    simp only [convConcl, Option.some.injEq, Prod.mk.injEq, reduceCtorEq] at hconv
+  obtain ⟨_, ⟨⟩, hlb, hub⟩ := bounds_of_checkOPB_printOPB (stdNames_covers _) hc
+  obtain ⟨rfl, rfl⟩ := hconv
+  have hcard : ∀ σ, (chosen n σ).card ≤ n := fun _ =>
+    (Finset.card_le_univ _).trans_eq (Fintype.card_fin n)
+  refine ⟨fun s hs => ?_, ?_⟩
+  · obtain ⟨σ, rfl⟩ := exists_chosen_eq s
+    obtain ⟨l', rfl, hle⟩ := hlb σ ((forall_holds_cliqueConstraints_iff G σ).2 hs)
+    grind [eval_cliqueObjective, hcard σ]
+  · rcases ub with _ | u'
+    · exact ⟨∅, by simp, by simp⟩
+    · obtain ⟨σ, hσ, hle⟩ := hub u' rfl
+      exact ⟨chosen n σ, (forall_holds_cliqueConstraints_iff G σ).1 hσ,
+        by grind [eval_cliqueObjective, hcard σ]⟩
 
 /-- **The clique number from an accepted proof** (CakePB's `full_encode_sem_concl_check`): if the
 checker accepts a proof against the encoding of `G` with equal bounds `(k, k)`, then the clique
