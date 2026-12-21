@@ -9,11 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.Refuter4n.CandidateCode
 public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedAffineRepCode
-import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedSearchCode
 import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser4n.RefuterSearch
-import CslibFrontier.Computability.WordRAM.Call
-import CslibFrontier.Computability.WordRAM.Notation
-import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Projection
 import Mathlib.Data.List.GetD
@@ -131,12 +127,10 @@ private theorem foldl_maskStep (N E : ℕ) (P : PackedState) (l : List (ℕ × �
   induction l generalizing a b with
   | nil => rfl
   | cons c l ih =>
-    have h := ih (fstStep a c) (pairStep N E P b c)
-    rw [List.foldl_cons, List.foldl_cons, List.foldl_cons, ← h]
+    rw [List.foldl_cons, List.foldl_cons, List.foldl_cons, ← ih (fstStep a c) (pairStep N E P b c)]
     congr 1
-    have h2 : c.1 >>> 1 = c.1 / 2 := Nat.shiftRight_eq_div_pow _ 1
-    have h3 : c.2 >>> 1 = c.2 / 2 := Nat.shiftRight_eq_div_pow _ 1
-    simp only [maskStep, fstStep, pairStep, Nat.one_shiftLeft, h2, h3, Nat.and_one_is_mod]
+    simp only [maskStep, fstStep, pairStep, Nat.one_shiftLeft, Nat.shiftRight_eq_div_pow, pow_one,
+      Nat.and_one_is_mod]
     rcases Nat.mod_two_eq_zero_or_one c.1 with hc | hc <;> simp [hc]
 
 open SReg in
@@ -176,90 +170,62 @@ private theorem exec_pairMaskCode {w b N E n : ℕ} {P : PackedState} (x : Data 
     ∃ y, ExecWithin w pairMaskCode x y (17 * P.pairs.length + 20) ∧ y.mem = x.mem ∧
       y.regs SReg.free = andNot P.params (pFstMasks P).1 ∧
       y.regs SReg.fixed = (pFstMasks P).2 ∧ y.regs fPaired = (pPairMasks N E P).1 ∧
-      (pFstMasks P).1 < 2 ^ N ∧ (pFstMasks P).2 < 2 ^ N ∧ (pPairMasks N E P).1 < 2 ^ N ∧
-      ∀ j : Fin 48, SReg.Kept j → j ≠ SReg.free → j ≠ SReg.fixed → j ≠ fPaired →
-        y.regs j = x.regs j := by
-  have hNw : (2 : ℕ) ^ N ≤ 2 ^ w := Nat.pow_le_pow_right (by decide) (by omega)
-  have h8 : (8 : ℕ) ≤ 2 ^ w := Nat.pow_le_pow_right (n := 2) (by decide) h3
-  have hf1 : Fits w 1 := Nat.lt_of_lt_of_le (by decide) h8
-  obtain ⟨k, hk⟩ : ∃ k, k = P.pairs.length := ⟨_, rfl⟩
-  rw [← hk] at haddr ⊢
-  obtain ⟨R, hR⟩ : ∃ R, R = b + (N + N + N + 5) + E + n := ⟨_, rfl⟩
+      (pFstMasks P).1 < 2 ^ N ∧ (pFstMasks P).2 < 2 ^ N ∧ (pPairMasks N E P).1 < 2 ^ N := by
+  have hNw : Fits w (2 ^ N) := Nat.pow_lt_pow_right (by decide) (by omega)
+  have hf7 : Fits w 7 := Nat.lt_of_lt_of_le (by decide) (Nat.pow_le_pow_right (by decide) h3)
+  set k := P.pairs.length with hk
+  set R := b + (N + N + N + 5) + E + n
   let fold (j : ℕ) : ℕ × ℕ × ℕ := (P.pairs.take j).foldl maskStep (0, 0, 0)
   have hfin : fold k = ((pFstMasks P).1, (pFstMasks P).2, (pPairMasks N E P).1) := by
     simp only [fold, hk, List.take_length]
     exact foldl_maskStep N E P P.pairs (0, 0) (0, 0)
-  have hpres : ∀ j : Fin 48, SReg.Kept j → j ≠ SReg.free → j ≠ SReg.fixed → j ≠ fPaired →
-      pairMaskCode.Preserves j := by decide
-  have hkm : x.mem (b + 4) = k := by rw [hI.pairCount, hk]
-  obtain ⟨y, hy, hmy, hfy, hxy, hpy, l₁, l₂, l₃⟩ : ∃ y,
-      ExecWithin w pairMaskCode x y (17 * k + 20) ∧
-      y.mem = x.mem ∧ y.regs SReg.free = andNot P.params (pFstMasks P).1 ∧
-      y.regs SReg.fixed = (pFstMasks P).2 ∧ y.regs fPaired = (pPairMasks N E P).1 ∧
-      (pFstMasks P).1 < 2 ^ N ∧ (pFstMasks P).2 < 2 ^ N ∧ (pPairMasks N E P).1 < 2 ^ N := by
-    wram_exec * [pairMaskCode, maskInit, hb, hN, hE, hn, hkm]
-    wram_loop_count
-      (fun j z => z.mem = x.mem ∧ z.regs SReg.free = (fold j).1 ∧
-        z.regs SReg.fixed = (fold j).2.1 ∧ z.regs fPaired = (fold j).2.2 ∧ z.regs q2 = R + 2 * j ∧
-        (fold j).1 < 2 ^ N ∧ (fold j).2.1 < 2 ^ N ∧ (fold j).2.2 < 2 ^ N) limit k cost 15
-    · exact ⟨rfl, rfl, rfl, by omega, Nat.two_pow_pos N, Nat.two_pow_pos N, Nat.two_pow_pos N⟩
-    · intro j hj v m hidx ⟨hmz, hfz, hxz, hpz, haz, l₁, l₂, l₃⟩
-      subst hmz
-      obtain ⟨c₁, c₂⟩ := hI.pair (hk ▸ hj)
-      have t₁ : x.mem (R + 2 * j) = (P.pairs.getD j (0, 0)).1 := by
-        rw [hR, ← c₁]; congr 1; wram_omega
-      have t₂ : x.mem (R + 2 * j + 1) = (P.pairs.getD j (0, 0)).2 := by
-        rw [hR, ← c₂]; congr 1; wram_omega
-      have hstep : fold (j + 1) = maskStep (fold j) (P.pairs.getD j (0, 0)) := by
-        simp only [fold, List.take_add_one, List.foldl_append, List.getElem?_eq_getElem (hk ▸ hj),
-          Option.toList_some, List.foldl_cons, List.foldl_nil, List.getD_eq_getElem _ _ (hk ▸ hj)]
-      have hcl := hP.pair_lt (P.pairs.getD j (0, 0)) (by
-        rw [List.getD_eq_getElem _ _ (hk ▸ hj)]
-        exact List.getElem_mem _)
-      generalize P.pairs.getD j (0, 0) = c at t₁ t₂ hstep hcl
-      rcases hF : fold j with ⟨A, B, D⟩
-      rw [hF] at hfz hxz hpz l₁ l₂ l₃ hstep
-      simp only [maskStep] at hstep
-      have p₁ : 1 <<< (c.1 >>> 1) < 2 ^ N := by
-        rw [Nat.one_shiftLeft, Nat.shiftRight_eq_div_pow]
-        exact Nat.pow_lt_pow_right (by decide) (by omega)
-      have p₂ : 1 <<< (c.2 >>> 1) < 2 ^ N := by
-        rw [Nat.one_shiftLeft, Nat.shiftRight_eq_div_pow]
-        exact Nat.pow_lt_pow_right (by decide) (by omega)
-      have p₃ : (1 <<< (c.1 >>> 1)) * (c.1 &&& 1) < 2 ^ N :=
-        Nat.lt_of_le_of_lt ((Nat.mul_le_mul_left _ Nat.and_le_right).trans (Nat.mul_one _).le) p₁
-      have n₀ := Nat.or_lt_two_pow l₃ p₁
-      have n₁ := Nat.or_lt_two_pow l₁ p₁
-      have n₂ := Nat.or_lt_two_pow l₂ p₃
-      have n₃ := Nat.or_lt_two_pow n₀ p₂
-      have u₁ : Fits w (1 <<< (c.1 >>> 1)) := p₁.trans_le hNw
-      have u₂ : Fits w (1 <<< (c.2 >>> 1)) := p₂.trans_le hNw
-      have u₃ : Fits w ((1 <<< (c.1 >>> 1)) * (c.1 &&& 1)) := p₃.trans_le hNw
-      have hl₁ : Fits w A := l₁.trans_le hNw
-      have hl₂ : Fits w B := l₂.trans_le hNw
-      have hl₃ : Fits w D := l₃.trans_le hNw
-      wram_exec * [maskBody, haz, t₁, t₂, hfz, hxz, hpz, hidx]
-      exact ⟨by wram_simp, by wram_simp, by wram_simp; rw [hstep], by wram_simp; rw [hstep],
-        by wram_simp; rw [hstep], by wram_simp; omega, by rw [hstep]; exact n₁,
-        by rw [hstep]; exact n₂, by rw [hstep]; exact n₃⟩
-    · rintro v m hidx ⟨hmz, hfz, hxz, hpz, -, l₁, l₂, l₃⟩
-      subst hmz
-      rw [hfin] at hfz hxz hpz l₁ l₂ l₃
-      have hpm : x.mem b = P.params := hI.params
-      have hpw : Fits w P.params := hP.params_lt.trans_le hNw
-      wram_exec * [maskFin, hb, hpm, hfz]
-      exact ⟨by wram_simp, by wram_simp; rfl, by wram_simp; exact hxz, by wram_simp; exact hpz,
-        l₁, l₂, l₃⟩
-  exact ⟨y, hy, hmy, hfy, hxy, hpy, l₁, l₂, l₃,
-    fun j hj h₁ h₂ h₃ => hy.regs_eq (hpres j hj h₁ h₂ h₃)⟩
+  have hkm : x.mem (b + 4) = k := hI.pairCount
+  wram_exec * [pairMaskCode, maskInit, hb, hN, hE, hn, hkm]
+  wram_loop_count
+    (fun j z => z.mem = x.mem ∧ z.regs SReg.free = (fold j).1 ∧
+      z.regs SReg.fixed = (fold j).2.1 ∧ z.regs fPaired = (fold j).2.2 ∧ z.regs q2 = R + 2 * j ∧
+      (fold j).1 < 2 ^ N ∧ (fold j).2.1 < 2 ^ N ∧ (fold j).2.2 < 2 ^ N) limit k cost 15
+  · exact ⟨rfl, rfl, rfl, by omega, Nat.two_pow_pos N, Nat.two_pow_pos N, Nat.two_pow_pos N⟩
+  · intro j hj _ _ hidx ⟨hmz, hfz, hxz, hpz, haz, l₁, l₂, l₃⟩
+    subst hmz
+    obtain ⟨c₁, c₂⟩ := hI.pair hj
+    have t₁ : x.mem (R + 2 * j) = (P.pairs.getD j (0, 0)).1 := by rw [← c₁]; congr 1; wram_omega
+    have t₂ : x.mem (R + 2 * j + 1) = (P.pairs.getD j (0, 0)).2 := by rw [← c₂]; congr 1; wram_omega
+    have hstep : fold (j + 1) = maskStep (fold j) (P.pairs.getD j (0, 0)) := by
+      simp only [fold, List.take_add_one, List.foldl_append, List.getElem?_eq_getElem hj,
+        Option.toList_some, List.foldl_cons, List.foldl_nil, List.getD_eq_getElem _ _ hj]
+    have hcl := hP.pair_lt (P.pairs.getD j (0, 0))
+      (List.getD_eq_getElem _ _ hj ▸ List.getElem_mem _)
+    generalize P.pairs.getD j (0, 0) = c at t₁ t₂ hstep hcl
+    have hp (v : ℕ) (hv : v < 2 * N) : 1 <<< (v >>> 1) < 2 ^ N := by
+      rw [Nat.one_shiftLeft, Nat.shiftRight_eq_div_pow]
+      exact Nat.pow_lt_pow_right (by decide) (by omega)
+    have p₁ := hp c.1 hcl.1
+    have p₂ := hp c.2 hcl.2
+    have p₃ : (1 <<< (c.1 >>> 1)) * (c.1 &&& 1) < 2 ^ N :=
+      Nat.lt_of_le_of_lt ((Nat.mul_le_mul_left _ Nat.and_le_right).trans (Nat.mul_one _).le) p₁
+    have n₀ := Nat.or_lt_two_pow l₃ p₁
+    have n₁ := Nat.or_lt_two_pow l₁ p₁
+    have n₂ := Nat.or_lt_two_pow l₂ p₃
+    have n₃ := Nat.or_lt_two_pow n₀ p₂
+    wram_exec * [maskBody, haz, t₁, t₂, hfz, hxz, hpz, hidx]
+    exact ⟨by wram_simp, by wram_simp, by wram_simp [hstep, maskStep],
+      by wram_simp [hstep, maskStep], by wram_simp [hstep, maskStep], by wram_simp; omega,
+      by rw [hstep]; exact n₁, by rw [hstep]; exact n₂, by rw [hstep]; exact n₃⟩
+  · rintro _ _ _ ⟨hmz, hfz, hxz, hpz, -, l₁, l₂, l₃⟩
+    subst hmz
+    rw [hfin] at hfz hxz hpz l₁ l₂ l₃
+    have := hP.params_lt
+    wram_exec * [maskFin, hb, hI.params, hfz]
+    exact ⟨by wram_simp, rfl, by wram_simp [hxz], by wram_simp [hpz], l₁, l₂, l₃⟩
 
 /-! ### Calls of the step programs -/
 
-/-- The widths of the routines below: `2 ^ N`, `2 ^ (N + 1)` and `16` fit in `2 ^ w`. -/
+/-- The widths of the routines below: `2 ^ N`, `2 ^ (N + 1)` and `15` fit in `2 ^ w`. -/
 private theorem widths {w N : ℕ} (hw : N + 2 ≤ w) (h4 : 4 ≤ w) :
-    (2 : ℕ) ^ N ≤ 2 ^ w ∧ (2 : ℕ) ^ (N + 1) ≤ 2 ^ w ∧ (16 : ℕ) ≤ 2 ^ w :=
-  ⟨Nat.pow_le_pow_right (by decide) (by omega), Nat.pow_le_pow_right (by decide) (by omega),
-    Nat.pow_le_pow_right (n := 2) (by decide) h4⟩
+    Fits w (2 ^ N) ∧ Fits w (2 ^ (N + 1)) ∧ Fits w 15 :=
+  ⟨Nat.pow_lt_pow_right (by decide) (by omega), Nat.pow_lt_pow_right (by decide) (by omega),
+    Nat.lt_of_lt_of_le (by decide) (Nat.pow_le_pow_right (by decide) h4)⟩
 
 /-- A row with constant bit `b` as a word: the mask `m` with bit `N` set to `b`. -/
 private theorem or_toNat_shiftLeft (N m : ℕ) (b : Bool) : m ||| b.toNat <<< N = affRow N m b := by
@@ -348,83 +314,57 @@ private theorem exec_pivotCode {w b N E n F M : ℕ} {c : Bool} {P : PackedState
       y.regs SReg.row₁ =
         affRow N (andNot M (pivotMask N (F &&& M))) (c ^^ decide (P.out % 2 = 1)) ∧
       y.regs SReg.pin₂ = 0 ∧ y.regs SReg.row₂ = 0 ∧
-      ∀ j : Fin 48, SReg.Kept j → j ≠ SReg.free → j ≠ SReg.pin₁ → j ≠ SReg.row₁ → j ≠ SReg.pin₂ →
-        j ≠ SReg.row₂ → j ≠ SReg.point → j ≠ SReg.value → y.regs j = x.regs j := by
-  obtain ⟨hNw, hNw1, h16⟩ := widths hw h4
-  have hf1 : Fits w 1 := Nat.lt_of_lt_of_le (by decide) h16
-  have hfN : Fits w (N + 1) := Nat.lt_of_lt_of_le Nat.lt_two_pow_self hNw1
-  -- the arguments
-  obtain ⟨y₁, e₁, m₁, a₁, d₁, l₁⟩ : ∃ y, ExecWithin w pivotHead x y 3 ∧ y.mem = x.mem ∧
-      y.regs sArgA = F ∧ y.regs sArgD = M ∧ y.regs sPassLen = N := by
-    wram_exec * [pivotHead, hF, hM, hN]
-    exact ⟨rfl, by wram_simp, by wram_simp, by wram_simp⟩
-  -- the search
-  obtain ⟨y₂, e₂, ⟨(m₂ : y₂.mem = y₁.mem), k₂, s₂⟩, o₂⟩ := ExecWithin.rename_post
-    stepBank_injective (x := y₁)
-    (Q := fun y => y.mem = y₁.mem ∧
-      (∀ i : Fin 32, 14 ≤ i.val → y.regs i = (y₁.comap stepBank).regs i) ∧
-      y.regs Reg.wT = ((List.range N).find? fun i => F.testBit i && M.testBit i).getD N)
-    (exec_bothBitsCode (w := w) (N := N) (W := F) (A := M) (y₁.comap stepBank) a₁ d₁ l₁
-      (hFN.trans_le hNw) (hMN.trans_le hNw) hfN)
-  have hlow : lowBit? N (F &&& M) = (List.range N).find? fun i => F.testBit i && M.testBit i :=
-    List.find?_congr rfl fun i _ => Nat.testBit_and F M i
-  have hS : y₂.regs sScanFirst = (lowBit? N (F &&& M)).getD N := by rw [hlow]; exact s₂
-  have hL : y₂.regs sPassLen = N := (k₂ 15 (by decide)).trans l₁
-  -- the search keeps `SReg.Kept` (its frame), the head writes only its three arguments
-  have keep₂ : ∀ j : Fin 48, SReg.Kept j → y₂.regs j = y₁.regs j :=
-    kept_call (fun i hi => k₂ i (by revert hi; revert i; decide)) o₂
-  have hH : ∀ j : Fin 48, SReg.Kept j → pivotHead.Preserves j := by decide
-  have kF : y₂.regs SReg.free = F := by regs_frame
-  have kM : y₂.regs fM = M := by regs_frame
-  have kC : y₂.regs fC = c.toNat := by regs_frame
-  have kb : y₂.regs SReg.base = b := by regs_frame
-  have kN : y₂.regs SReg.argN = N := by regs_frame
-  have hout : y₂.mem (b + 3) = P.out := by rw [m₂, m₁]; exact hI.out
-  -- the pin
+      y.regs SReg.fixed = x.regs SReg.fixed ∧ y.regs SReg.base = b ∧ y.regs SReg.argN = N ∧
+      y.regs SReg.numE = x.regs SReg.numE ∧ y.regs SReg.numIn = x.regs SReg.numIn := by
+  obtain ⟨hNw, hNw1, hf15⟩ := widths hw h4
+  have := Nat.lt_two_pow_self (n := N)
+  have := Bool.toNat_le c
   have hbit : c.toNat ^^^ (P.out &&& 1) = (c ^^ decide (P.out % 2 = 1)).toNat := by
     rw [Nat.and_one_is_mod]
     rcases Nat.mod_two_eq_zero_or_one P.out with h | h <;> cases c <;> simp [h]
-  have hFw : Fits w F := hFN.trans_le hNw
-  have hMw : Fits w M := hMN.trans_le hNw
-  have hcw : Fits w c.toNat := by have := Bool.toNat_le c; fits
-  have g₆ : Fits w ((c.toNat ^^^ (P.out &&& 1)) <<< N) := by
-    rw [hbit]
-    exact (toNat_shiftLeft_lt N _).trans_le hNw1
-  obtain ⟨y₃, e₃, m₃, F₃, p₃, w₃, P₃, W₃⟩ : ∃ y, ExecWithin w pivotTail y₂ y 17 ∧
-      y.mem = y₂.mem ∧ y.regs SReg.free = andNot F (pivotMask N (F &&& M)) ∧
-      y.regs SReg.pin₁ = pivotMask N (F &&& M) ∧
-      y.regs SReg.row₁ =
-        affRow N (andNot M (pivotMask N (F &&& M))) (c ^^ decide (P.out % 2 = 1)) ∧
-      y.regs SReg.pin₂ = 0 ∧ y.regs SReg.row₂ = 0 := by
-    cases hp : lowBit? N (F &&& M) with
-    | none =>
-      have hpm0 : pivotMask N (F &&& M) = 0 := by simp only [pivotMask, hp]
-      rw [hp] at hS
-      have hS' : y₂.regs sScanFirst = N := hS
-      rw [hpm0]
-      wram_exec * [pivotTail, hS', hL, kF, kM, kC, kb, kN, hout]
-      exact ⟨rfl, by wram_simp; rfl, by wram_simp, by wram_simp; rw [hbit, or_toNat_shiftLeft]; rfl,
-        by wram_simp, by wram_simp⟩
-    | some v =>
-      have hv := lowBit?_lt hp
-      have hpmv : pivotMask N (F &&& M) = 2 ^ v := by simp only [pivotMask, hp]
-      rw [hp] at hS
-      have hS' : y₂.regs sScanFirst = v := hS
-      have hne : v ≠ N := Nat.ne_of_lt hv
-      have g₁ : Fits w (1 <<< v) := by
-        rw [Nat.one_shiftLeft]
-        exact (Nat.pow_lt_pow_right (by decide) hv).trans_le hNw
-      rw [hpmv, ← Nat.one_shiftLeft]
-      wram_exec * [pivotTail, hS', hL, kF, kM, kC, kb, kN, hout, hne]
-      exact ⟨rfl, by wram_simp; rfl, by wram_simp, by wram_simp; rw [hbit, or_toNat_shiftLeft]; rfl,
-        by wram_simp, by wram_simp⟩
-  -- among the registers of `Kept`, the tail writes only the five words of the family
-  have hT : ∀ j : Fin 48, SReg.Kept j → pivotTail.Preserves j ∨
-      j ∈ [SReg.free, SReg.pin₁, SReg.row₁, SReg.pin₂, SReg.row₂] := by decide
-  exact ⟨y₃, (e₁.seq (e₂.seq e₃)).mono (by omega), by rw [m₃, m₂, m₁], F₃, p₃, w₃, P₃, W₃,
-    fun j hj h₁ h₂ h₃ h₄ h₅ _ _ => by
-      rw [e₃.regs_eq ((hT j hj).resolve_right (by simp [h₁, h₂, h₃, h₄, h₅])), keep₂ j hj,
-        e₁.regs_eq (hH j hj)]⟩
+  have g₆ : (c.toNat ^^^ (P.out &&& 1)) <<< N < 2 ^ (N + 1) := hbit ▸ toNat_shiftLeft_lt N _
+  have hlow : lowBit? N (F &&& M) = (List.range N).find? fun i => F.testBit i && M.testBit i :=
+    List.find?_congr rfl fun i _ => Nat.testBit_and F M i
+  have := stepBank_injective
+  have hkeepH : ∀ j : Fin 48, SReg.Kept j → j ≠ sArgA ∧ j ≠ sArgD ∧ j ≠ sPassLen := by decide
+  refine WP.exists_execWithin ?_
+  unfold pivotCode
+  wram_exec * [pivotHead, hF, hM, hN]
+  wram_call (exec_bothBitsCode (W := F) (A := M) (N := N)) renamed with y₂ ⟨⟨m₂, k₂, s₂⟩, o₂⟩
+  have keep₂ : ∀ j : Fin 48, SReg.Kept j → y₂.regs j = x.regs j := fun j hj => by
+    have h1 := kept_call (fun i hi => k₂ i (by revert hi; revert i; decide)) o₂ j hj
+    have ⟨a, b, d⟩ := hkeepH j hj
+    wram_simp [a, b, d] at h1
+    exact h1
+  have hL : y₂.regs sPassLen = N := by
+    have h1 := k₂ 15 (by decide)
+    wram_simp at h1
+    exact h1
+  have hF₂ : y₂.regs SReg.free = F := (keep₂ _ (by decide)).trans hF
+  have hM₂ : y₂.regs fM = M := (keep₂ _ (by decide)).trans hM
+  have hC₂ : y₂.regs fC = c.toNat := (keep₂ _ (by decide)).trans hC
+  have hb₂ : y₂.regs SReg.base = b := (keep₂ _ (by decide)).trans hb
+  have hN₂ : y₂.regs SReg.argN = N := (keep₂ _ (by decide)).trans hN
+  have hout : y₂.mem (b + 3) = P.out := by rw [m₂]; exact hI.out
+  cases hp : lowBit? N (F &&& M)
+  on_goal 1 =>
+    have hS : y₂.regs sScanFirst = N := by rw [← hlow, hp] at s₂; exact s₂
+    wram_exec * [pivotTail, hS, hL, hF₂, hM₂, hC₂, hb₂, hN₂, hout]
+  on_goal 2 =>
+    rename_i v
+    have hv := lowBit?_lt hp
+    have hS : y₂.regs sScanFirst = v := by rw [← hlow, hp] at s₂; exact s₂
+    have hne : v ≠ N := Nat.ne_of_lt hv
+    have g₁ : 1 <<< v < 2 ^ N := by
+      rw [Nat.one_shiftLeft]
+      exact Nat.pow_lt_pow_right (by decide) hv
+    wram_exec * [pivotTail, hS, hne, hL, hF₂, hM₂, hC₂, hb₂, hN₂, hout]
+  all_goals exact ⟨m₂, by wram_simp [pivotMask, hp, Nat.one_shiftLeft]; rfl,
+    by wram_simp [pivotMask, hp, Nat.one_shiftLeft],
+    by wram_simp [pivotMask, hp, Nat.one_shiftLeft, hbit, or_toNat_shiftLeft]; rfl,
+    by wram_simp, by wram_simp, by wram_simp [keep₂ SReg.fixed (by decide)], by wram_simp [hb₂],
+    by wram_simp [hN₂], by wram_simp [keep₂ SReg.numE (by decide)],
+    by wram_simp [keep₂ SReg.numIn (by decide)]⟩
 
 /-! ### The row of the output gate -/
 
@@ -493,52 +433,31 @@ private theorem exec_rowHead {w b N E n u paired : ℕ} {P : PackedState} (x : D
       y.regs fR = (P.gateRows.getD u ⟨0, 0, 0⟩).right ∧
       y.regs q3 = (P.gates.testBit u &&
         rowAndOnPair P paired (P.gateRows.getD u ⟨0, 0, 0⟩)).toNat ∧
-      y.regs q8 = (codeIn paired (P.gateRows.getD u ⟨0, 0, 0⟩).left).toNat ∧ y.regs q5 = 1 ∧
-      ∀ j : Fin 48, SReg.Kept j → j ≠ fTT → j ≠ fL → j ≠ fR → y.regs j = x.regs j := by
-  obtain ⟨hNw, -, h16⟩ := widths hw h4
+      y.regs q8 = (codeIn paired (P.gateRows.getD u ⟨0, 0, 0⟩).left).toNat ∧ y.regs q5 = 1 := by
+  obtain ⟨hNw, -, hf15⟩ := widths hw h4
   have hNw2 : (2 : ℕ) ^ (N + 2) ≤ 2 ^ w := Nat.pow_le_pow_right (by decide) hw
-  have hf15 : Fits w 15 := Nat.lt_of_lt_of_le (by decide) h16
   obtain ⟨t₁, t₂, t₃⟩ := hI.gateRow (by rw [hP.gateRows_length]; exact huN)
-  obtain ⟨r₁, r₂, r₃⟩ := hP.gateRow_lt (P.gateRows.getD u ⟨0, 0, 0⟩) (by
-    rw [List.getD_eq_getElem _ _ (by rw [hP.gateRows_length]; exact huN)]
-    exact List.getElem_mem _)
+  obtain ⟨r₁, r₂, r₃⟩ := hP.gateRow_lt (P.gateRows.getD u ⟨0, 0, 0⟩)
+    (List.getD_eq_getElem _ _ (hP.gateRows_length ▸ huN) ▸ List.getElem_mem _)
   generalize P.gateRows.getD u ⟨0, 0, 0⟩ = r at t₁ t₂ t₃ r₁ r₂ r₃ ⊢
   have ht₁ : x.mem (b + (u + u + u + 5)) = r.tt := by rw [← t₁]; congr 1; wram_omega
   have ht₂ : x.mem (b + (u + u + u + 5) + 1) = r.left := by rw [← t₂]; congr 1; wram_omega
   have ht₃ : x.mem (b + (u + u + u + 5) + 1 + 1) = r.right := by rw [← t₃]; congr 1; wram_omega
-  have hg : x.mem (b + 2) = P.gates := hI.gates
-  have hpar : x.mem b = P.params := hI.params
-  have hgl : Fits w P.gates := hP.gates_lt.trans_le hNw
-  have hsl : ∀ m : ℕ, m < 2 ^ N → m <<< 2 < 2 ^ w := fun m hm => by
-    rw [Nat.shiftLeft_eq]
+  have := hP.gates_lt
+  have hsl (m : ℕ) (hm : m < 2 ^ N) : Fits w (m <<< 2) := by
+    rw [Fits, Nat.shiftLeft_eq]
     calc m * 2 ^ 2 < 2 ^ N * 2 ^ 2 := Nat.mul_lt_mul_of_pos_right hm (by decide)
       _ = 2 ^ (N + 2) := (pow_add 2 N 2).symm
       _ ≤ 2 ^ w := hNw2
-  have f₈ : Fits w (P.params <<< 2) := hsl _ hP.params_lt
-  have f₁₁ : Fits w (paired <<< 2) := hsl _ hpN
+  have := hsl _ hP.params_lt
+  have := hsl _ hpN
   have hq8 : ((paired <<< 2) >>> r.left) &&& 1 = (codeIn paired r.left).toNat := by
     rw [Nat.shiftRight_and_one, codeIn]
-  have hpres : ∀ j : Fin 48, SReg.Kept j → j ≠ fTT → j ≠ fL → j ≠ fR → rowHead.Preserves j := by
-    decide
-  obtain ⟨y, hy, hm, v₁, v₂, v₃, v₄, v₅, v₆⟩ : ∃ y, ExecWithin w rowHead x y 43 ∧ y.mem = x.mem ∧
-      y.regs fTT = r.tt ∧ y.regs fL = r.left ∧ y.regs fR = r.right ∧
-      y.regs q3 = (P.gates.testBit u && rowAndOnPair P paired r).toNat ∧
-      y.regs q8 = (codeIn paired r.left).toNat ∧ y.regs q5 = 1 := by
-    by_cases hlr : r.left = r.right
-    · have hfalse : (P.gates.testBit u && rowAndOnPair P paired r) = false := by
-        have : (r.left != r.right) = false := by simpa using hlr
-        simp [rowAndOnPair, this]
-      rcases r with ⟨tt, l, rr⟩
-      dsimp only at *
-      subst hlr
-      wram_exec * [rowHead, hb, hu, hp, ht₁, ht₂, ht₃, hg, hpar]
-      exact ⟨rfl, by wram_simp, by wram_simp, by wram_simp, by wram_simp; rw [hfalse]; rfl,
-        by wram_simp; exact hq8, by wram_simp⟩
-    · wram_exec * [rowHead, hb, hu, hp, ht₁, ht₂, ht₃, hg, hpar, hlr]
-      exact ⟨rfl, by wram_simp, by wram_simp, by wram_simp,
-        by wram_simp; exact rowCond_words P paired P.gates u r hlr, by wram_simp; exact hq8,
-        by wram_simp⟩
-  exact ⟨y, hy, hm, v₁, v₂, v₃, v₄, v₅, v₆, fun j hj h₁ h₂ h₃ => hy.regs_eq (hpres j hj h₁ h₂ h₃)⟩
+  wram_exec * [rowHead, hb, hu, hp, ht₁, ht₂, ht₃, hI.gates, hI.params]
+  · exact ⟨rfl, by wram_simp, by wram_simp, by wram_simp,
+      by wram_simp [rowAndOnPair, hc]; simp, by wram_simp [hq8], by wram_simp⟩
+  · exact ⟨rfl, by wram_simp, by wram_simp, by wram_simp,
+      by wram_simp [rowCond_words P paired P.gates u r hc], by wram_simp [hq8], by wram_simp⟩
 
 /-! ### The gate cases -/
 
@@ -595,45 +514,31 @@ private theorem exec_andPins {w N F p : ℕ} {r : GateRow} {pr : ZeroPair} (z : 
       y.regs SReg.free = andNot F (2 ^ pr.snd) ∧ y.regs SReg.pin₁ = 2 ^ p ∧
       y.regs SReg.row₁ = affRow N 0 (rowFixArg r p).1 ∧ y.regs SReg.pin₂ = 2 ^ pr.partner p ∧
       y.regs SReg.row₂ = affRow N 0 (pr.partnerBias p) := by
-  obtain ⟨hNw, hNw1, h16⟩ := widths hw h4
-  have hf15 : Fits w 15 := Nat.lt_of_lt_of_le (by decide) h16
-  have := fits_self w
-  have hFw : Fits w F := hFN.trans_le hNw
+  obtain ⟨hNw, hNw1, hf15⟩ := widths hw h4
   have hshr (v : ℕ) (b : Bool) : (2 * v + b.toNat) >>> 1 = v := by
     have := Bool.toNat_le b; rw [Nat.shiftRight_eq_div_pow]; omega
   have hand (v : ℕ) (b : Bool) : (2 * v + b.toNat) &&& 1 = b.toNat := by
     have := Bool.toNat_le b; rw [Nat.and_one_is_mod]; omega
-  have hshl : ∀ v : ℕ, v < N → Fits w (1 <<< v) := fun v hv => by
-    rw [Nat.one_shiftLeft]
-    exact (Nat.pow_lt_pow_right (by decide) hv).trans_le hNw
-  have hbitN : ∀ c : Bool, Fits w (c.toNat <<< N) := fun c =>
-    (toNat_shiftLeft_lt N c).trans_le hNw1
-  have g₁₁ : ∀ k : ℕ, Fits w (((r.tt ^^^ r.tt >>> k) &&& 1) <<< N) := fun k => by
-    rw [xor_shift_and_one]
-    exact hbitN _
-  refine WP.exists_execWithin ?_
-  unfold andPins
-  refine WP.seq (WP.of_spec_havoc (T := 15)
-    (P := fun y => y.mem = z.mem ∧ y.regs SReg.free = andNot F (2 ^ pr.snd) ∧
-      y.regs SReg.pin₁ = 2 ^ p ∧ y.regs SReg.row₁ = affRow N 0 (rowFixArg r p).1 ∧
-      y.regs q5 = 1 ∧ y.regs q0 = pr.fst ∧ y.regs q1 = pr.snd) ?_ ?_)
-  · by_cases hrp : r.right = p + 2 <;>
-    · wram_exec * [andMid, kfst, ksnd, hshr, kF, ktt, kr, kN, ku, hrp,
-        hshl pr.snd hfs.2, hshl p hpN, g₁₁, hbitN]
-      exact ⟨rfl, by wram_simp; rw [Nat.one_shiftLeft]; rfl,
-        by wram_simp; exact Nat.one_shiftLeft p,
-        by wram_simp; rw [xor_shift_and_one, toNat_shiftLeft_eq_affRow]; congr 1
-           simp [rowFixArg, hrp, idx],
-        by wram_simp, by wram_simp, by wram_simp⟩
-  · rintro v m ⟨hm, hF', hp₁, hr₁, hq5, hq0, hq1⟩
-    wram_simp at hm hF' hp₁ hr₁ hq5 hq0 hq1
-    subst hm
-    by_cases hfp : pr.fst = p <;>
-    · simp only [ZeroPair.partner, ZeroPair.partnerBias, hfp, ↓reduceIte]
-      wram_exec * [andFin, hq5, hq0, hq1, kfst, ksnd, hand, ku, kN, hfp,
-        hshl pr.snd hfs.2, hshl pr.fst hfs.1, hbitN]
-      exact ⟨by wram_simp, by wram_simp [hF'], by wram_simp [hp₁], by wram_simp [hr₁],
-        by wram_simp; exact Nat.one_shiftLeft _, by wram_simp; exact toNat_shiftLeft_eq_affRow N _⟩
+  have hshl (v : ℕ) (hv : v < N) : 1 <<< v < 2 ^ N :=
+    Nat.one_shiftLeft v ▸ Nat.pow_lt_pow_right (by decide) hv
+  have g₁₁ (k : ℕ) : ((r.tt ^^^ r.tt >>> k) &&& 1) <<< N < 2 ^ (N + 1) :=
+    xor_shift_and_one r.tt k ▸ toNat_shiftLeft_lt N _
+  have := hshl pr.snd hfs.2
+  have := hshl pr.fst hfs.1
+  have := hshl p hpN
+  have := toNat_shiftLeft_lt N pr.sndBias
+  have := toNat_shiftLeft_lt N pr.fstBias
+  have := g₁₁ 1
+  have := g₁₁ 2
+  by_cases hrp : r.right = p + 2 <;> by_cases hfp : pr.fst = p <;>
+  · simp only [ZeroPair.partner, ZeroPair.partnerBias, hfp, ↓reduceIte]
+    wram_exec * [andPins, andMid, andFin, kfst, ksnd, hshr, hand, kF, ktt, kr, kN, ku, hrp, hfp]
+    exact ⟨rfl, by wram_simp [Nat.one_shiftLeft]; rfl, by wram_simp [Nat.one_shiftLeft],
+      by
+        wram_simp [xor_shift_and_one, toNat_shiftLeft_eq_affRow]
+        congr 1
+        simp [rowFixArg, hrp, idx],
+      by wram_simp [Nat.one_shiftLeft], by wram_simp [toNat_shiftLeft_eq_affRow]⟩
 
 /-- The family of the Case 5a gate (`exec_andTail`). -/
 private def andTail : Code .standard 48 :=
@@ -667,85 +572,52 @@ private theorem exec_andTail {w b N E n F paired : ℕ} {P : PackedState} {r : G
         (if paired.testBit (r.left - 2) = true then r.left - 2 else r.right - 2)) ∧
       (if paired.testBit (r.left - 2) = true then r.left - 2 else r.right - 2) < N ∧
       pr.partner (if paired.testBit (r.left - 2) = true then r.left - 2 else r.right - 2) < N ∧
-      ∀ j : Fin 48, SReg.Kept j → j ≠ SReg.free → j ≠ SReg.pin₁ → j ≠ SReg.row₁ → j ≠ SReg.pin₂ →
-        j ≠ SReg.row₂ → j ≠ fU → y.regs j = x.regs j := by
-  obtain ⟨hNw, -, h16⟩ := widths hw h4
-  have hf2 : Fits w 2 := Nat.lt_of_lt_of_le (by decide) h16
+      y.regs SReg.fixed = x.regs SReg.fixed ∧ y.regs SReg.base = b ∧ y.regs SReg.argN = N ∧
+      y.regs SReg.numE = E ∧ y.regs SReg.numIn = n := by
+  obtain ⟨hNw, -, hf15⟩ := widths hw h4
   obtain ⟨r₁, r₂, r₃⟩ := hrl
-  -- what the test says
   simp only [rowAndOnPair, Bool.and_eq_true, codeIn] at hcond
   obtain ⟨⟨⟨⟨-, hcl⟩, hcr⟩, -⟩, -⟩ := hcond
   rw [Nat.testBit_shiftLeft, Bool.and_eq_true, decide_eq_true_eq] at hcl hcr
-  obtain ⟨h2l, hpl⟩ := hcl
-  obtain ⟨h2r, hpr'⟩ := hcr
-  have hq8 : (codeIn paired r.left).toNat = (paired.testBit (r.left - 2)).toNat := by
-    rw [codeIn, Nat.testBit_shiftLeft, decide_eq_true h2l, Bool.true_and]
-  rw [hq8] at h8
-  generalize hp : (if paired.testBit (r.left - 2) = true then r.left - 2 else r.right - 2) = p
-    at hpr ⊢
+  have h8' : x.regs q8 = (paired.testBit (r.left - 2)).toNat := by
+    rw [h8, codeIn, Nat.testBit_shiftLeft, decide_eq_true hcl.1, Bool.true_and]
+  set p := if paired.testBit (r.left - 2) = true then r.left - 2 else r.right - 2 with hp
   have hpN : p < N := by
-    rw [← hp]
+    rw [hp]
     split_ifs
-    · exact lt_of_testBit hP.params_lt hpl
-    · exact lt_of_testBit hP.params_lt hpr'
-  -- from register `18` on, the head writes `fU` and `sArgB`, the pins the five family words
-  have hH : ∀ j : Fin 48, SReg.Kept j → andHead.Preserves j ∨ j = fU := by decide
-  -- the argument
-  obtain ⟨y₁, e₁, m₁, u₁, a₁⟩ : ∃ y, ExecWithin w andHead x y 5 ∧ y.mem = x.mem ∧
-      y.regs fU = p ∧ y.regs sArgB = p := by
-    have := fits_self w
-    cases hq : paired.testBit (r.left - 2) <;> rw [hq] at h8 hp <;> simp only [↓reduceIte,
-      Bool.false_eq_true, Bool.toNat_false, Bool.toNat_true] at h8 hp <;>
-      wram_exec * [andHead, h8, h1, hl, hr] <;>
-      exact ⟨rfl, by wram_simp; exact hp, by wram_simp; exact hp⟩
-  -- the pair
-  obtain ⟨y₂, e₂, ⟨(m₂ : y₂.mem = y₁.mem), s₂, c₂, k₂⟩, o₂⟩ := ExecWithin.rename_post
-    stepBank_injective (x := y₁)
-    (Q := fun y => y.mem = (y₁.comap stepBank).mem ∧
-      y.regs Reg.wT = ((List.range (8 * N)).find? fun q =>
-        P.params.testBit (q / 8) && decide (pairCode (pairCand p q) ∈ P.pairs)).getD (8 * N) ∧
-      (y.regs Reg.wT < 8 * N →
-        y.regs Reg.pairFst = (pairCode (pairCand p (y.regs Reg.wT))).1 ∧
-        y.regs Reg.pairSnd = (pairCode (pairCand p (y.regs Reg.wT))).2) ∧
-      ∀ i : Fin 32, 14 ≤ i.val → i ≠ Reg.argA → i ≠ Reg.argD → i ≠ Reg.passBase →
-        i ≠ Reg.passLen → i ≠ Reg.pairFst → i ≠ Reg.pairSnd →
-        y.regs i = (y₁.comap stepBank).regs i)
-    (exec_pairSearchCode (w := w) (b := b) (N := N) (E := E) (n := n) (p := p) (P := P)
-      (y₁.comap stepBank) (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame) a₁ hpN
-      rfl h4 hf8 haddr (m₁ ▸ hI) (hP.params_lt.trans_le hNw))
+    · exact lt_of_testBit hP.params_lt hcl.2
+    · exact lt_of_testBit hP.params_lt hcr.2
+  have hHead : ∃ y, ExecWithin w andHead x y 5 ∧ y.mem = x.mem ∧ y.regs fU = p ∧
+      y.regs sArgB = p := by
+    cases hq : paired.testBit (r.left - 2) <;>
+    · rw [hq] at h8' hp
+      simp only [↓reduceIte, Bool.false_eq_true, Bool.toNat_false, Bool.toNat_true] at h8' hp
+      wram_exec * [andHead, h8', h1, hl, hr]
+      exact ⟨rfl, by wram_simp [hp], by wram_simp [hp]⟩
+  have := hP.params_lt
+  have := stepBank_injective
+  refine WP.exists_execWithin ?_
+  unfold andTail
+  wram_call hHead with y₁ ⟨m₁, u₁, a₁⟩
+  wram_call (exec_pairSearchCode (b := b) (N := N) (E := E) (n := n) (p := p) (k := P.pairs.length)
+      (P := P)) renamed [m₁, hI] with y₂ ⟨⟨m₂, s₂, c₂, k₂⟩, o₂⟩
   have keep₂ : ∀ j : Fin 48, SReg.Kept j → y₂.regs j = y₁.regs j :=
     kept_call (fun i hi => by apply k₂ i <;> revert hi <;> revert i <;> decide) o₂
-  -- the pair found is `pr`
-  generalize (y₂.comap stepBank).regs Reg.wT = Q at s₂ c₂
   rw [pFindPair_eq_getD, ← s₂] at hpr
-  have hQ : Q < 8 * N := by
+  have hQ : y₂.regs (stepBank Reg.wT) < 8 * N := by
     by_contra h
-    rw [ite_eq_right h] at hpr
-    exact absurd hpr (by simp)
+    simp [h] at hpr
   rw [ite_eq_left hQ] at hpr
   obtain ⟨c₁', c₂'⟩ := c₂ hQ
   rw [Option.some.inj hpr] at c₁' c₂'
   have hfs : pr.fst < N ∧ pr.snd < N := by
     rw [← Option.some.inj hpr, pairCand, pairCandidate]
-    split_ifs
-    · exact ⟨hpN, show Q / 8 < N by omega⟩
-    · exact ⟨show Q / 8 < N by omega, hpN⟩
-  have kfst : y₂.regs sPairFst = 2 * pr.fst + pr.fstBias.toNat := c₁'
-  have ksnd : y₂.regs sPairSnd = 2 * pr.snd + pr.sndBias.toNat := c₂'
-  have hpart : pr.partner p < N := by
-    rw [ZeroPair.partner]
-    split_ifs
-    · exact hfs.2
-    · exact hfs.1
-  have hrt : r.tt < 16 := r₁
-  obtain ⟨y₃, e₃, m₃, F₃, p₃, w₃, P₄, W₄⟩ := exec_andPins y₂ kfst ksnd (by regs_frame)
-    (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame) hfs hpN hw h4 hFN hrt
-  have hPins : ∀ j : Fin 48, SReg.Kept j → andPins.Preserves j ∨
-      j ∈ [SReg.free, SReg.pin₁, SReg.row₁, SReg.pin₂, SReg.row₂] := by decide
-  refine ⟨y₃, (e₁.seq (e₂.seq e₃)).mono (by omega), by rw [m₃, m₂, m₁], F₃, p₃, w₃, P₄, W₄, hpN,
-    hpart, fun j hj h₁ h₂ h₃ h₄ h₅ h₆ => ?_⟩
-  rw [e₃.regs_eq ((hPins j hj).resolve_right (by simp [h₁, h₂, h₃, h₄, h₅])), keep₂ j hj,
-    e₁.regs_eq ((hH j hj).resolve_right h₆)]
+    split_ifs <;> exact ⟨by dsimp only; omega, by dsimp only; omega⟩
+  have hpart : pr.partner p < N := by rw [ZeroPair.partner]; split_ifs <;> omega
+  wram_call (exec_andPins (r := r) (pr := pr) (F := F) (p := p))
+    [c₁', c₂', hfs, hpN, hw, h4, hFN, r₁] with y₃ ⟨m₃, F₃, p₃, w₃, P₄, W₄⟩
+  exact ⟨by omega, by rw [m₃, m₂, m₁], F₃, p₃, w₃, P₄, W₄, hpN, hpart,
+    by regs_frame, by regs_frame, by regs_frame, by regs_frame, by regs_frame⟩
 
 open SReg in
 /-- The family of the minimal gate (`exec_minTail`). -/
@@ -769,13 +641,8 @@ private theorem exec_minTail {w N F : ℕ} {r : GateRow} (x : Data 48)
       y.regs SReg.row₁ =
         affRow N 0 (r.tt.testBit (idx true false) == r.tt.testBit (idx true true)) ∧
       y.regs SReg.pin₂ = 0 ∧ y.regs SReg.row₂ = 0 ∧
-      (if 2 ≤ r.left then r.left - 2 else 0) < N ∧
-      ∀ j : Fin 48, SReg.Kept j → j ≠ SReg.free → j ≠ SReg.pin₁ → j ≠ SReg.row₁ → j ≠ SReg.pin₂ →
-        j ≠ SReg.row₂ → y.regs j = x.regs j := by
-  obtain ⟨hNw, hNw1, h16⟩ := widths hw h4
-  have hf15 : Fits w 15 := Nat.lt_of_lt_of_le (by decide) h16
-  have := fits_self w
-  have hFw : Fits w F := hFN.trans_le hNw
+      (if 2 ≤ r.left then r.left - 2 else 0) < N := by
+  obtain ⟨hNw, hNw1, hf15⟩ := widths hw h4
   obtain ⟨r₁, r₂, -⟩ := hrl
   have hbit : (((r.tt >>> 2) ^^^ (r.tt >>> 3)) ^^^ 1) &&& 1 =
       (r.tt.testBit (idx true false) == r.tt.testBit (idx true true)).toNat := by
@@ -784,33 +651,17 @@ private theorem exec_minTail {w N F : ℕ} {r : GateRow} (x : Data 48)
       Nat.testBit_shiftRight]
     change _ = (r.tt.testBit 2 == r.tt.testBit 3).toNat
     cases r.tt.testBit 2 <;> cases r.tt.testBit 3 <;> rfl
-  have g₆ : Fits w (((((r.tt >>> 2) ^^^ (r.tt >>> 3)) ^^^ 1) &&& 1) <<< N) := by
-    rw [hbit]
-    exact (toNat_shiftLeft_lt N _).trans_le hNw1
-  have hshl : ∀ v : ℕ, v < N → Fits w (1 <<< v) := fun v hv => by
-    rw [Nat.one_shiftLeft]
-    exact (Nat.pow_lt_pow_right (by decide) hv).trans_le hNw
-  have hfree : ∀ v : ℕ, F ^^^ (F &&& 1 <<< v) = andNot F (2 ^ v) := fun v => by
-    rw [Nat.one_shiftLeft]
-    rfl
-  have hpres : ∀ j : Fin 48, SReg.Kept j → minTail.Preserves j ∨
-      j ∈ [SReg.free, SReg.pin₁, SReg.row₁, SReg.pin₂, SReg.row₂] := by decide
-  obtain ⟨y, hy, hm, v₁, v₂, v₃, v₄, v₅⟩ : ∃ y, ExecWithin w minTail x y 18 ∧ y.mem = x.mem ∧
-      y.regs SReg.free = andNot F (2 ^ (if 2 ≤ r.left then r.left - 2 else 0)) ∧
-      y.regs SReg.pin₁ = 2 ^ (if 2 ≤ r.left then r.left - 2 else 0) ∧
-      y.regs SReg.row₁ =
-        affRow N 0 (r.tt.testBit (idx true false) == r.tt.testBit (idx true true)) ∧
-      y.regs SReg.pin₂ = 0 ∧ y.regs SReg.row₂ = 0 := by
-    have hv : (if 2 ≤ r.left then r.left - 2 else 0) < N := by split_ifs <;> omega
-    by_cases h2 : 2 ≤ r.left <;>
-    · have g₈ := hshl _ hv
-      simp only [h2, ↓reduceIte] at g₈ ⊢
-      wram_exec * [minTail, hN, hF, htt, hl, h1, h2]
-      exact ⟨rfl, by wram_simp; exact hfree _, by wram_simp; exact Nat.one_shiftLeft _,
-        by wram_simp; rw [hbit, toNat_shiftLeft_eq_affRow], by wram_simp, by wram_simp⟩
-  exact ⟨y, hy, hm, v₁, v₂, v₃, v₄, v₅, by split_ifs <;> omega,
-    fun j hj h₁ h₂ h₃ h₄ h₅ =>
-      hy.regs_eq ((hpres j hj).resolve_right (by simp [h₁, h₂, h₃, h₄, h₅]))⟩
+  have g₆ : (((((r.tt >>> 2) ^^^ (r.tt >>> 3)) ^^^ 1) &&& 1) <<< N) < 2 ^ (N + 1) :=
+    hbit ▸ toNat_shiftLeft_lt N _
+  have hv : (if 2 ≤ r.left then r.left - 2 else 0) < N := by split_ifs <;> omega
+  by_cases h2 : 2 ≤ r.left <;>
+  · have g₈ : 1 <<< (if 2 ≤ r.left then r.left - 2 else 0) < 2 ^ N := by
+      rw [Nat.one_shiftLeft]
+      exact Nat.pow_lt_pow_right (by decide) hv
+    simp only [h2, ↓reduceIte] at g₈ ⊢
+    wram_exec * [minTail, hN, hF, htt, hl, h1, h2]
+    exact ⟨rfl, by wram_simp [Nat.one_shiftLeft]; rfl, by wram_simp [Nat.one_shiftLeft],
+      by wram_simp [hbit, toNat_shiftLeft_eq_affRow], by wram_simp, by wram_simp, by omega⟩
 
 /-! ### The family -/
 
@@ -861,44 +712,28 @@ private theorem exec_repAux {w b N E n u : ℕ} {P : PackedState} (x : Data 48)
       (∀ c, (c < Layout.top ⟨b, N, E, n⟩ ∨ Layout.top ⟨b, N, E, n⟩ + E + N + 1 ≤ c) →
         y.mem c = x.mem c) ∧
       y.regs fC = (pFindAffineRep N E u P).1.toNat ∧ y.regs fM = (pFindAffineRep N E u P).2 ∧
-      ∀ j : Fin 48, SReg.Kept j → j ≠ fC → j ≠ fM → y.regs j = x.regs j := by
-  have hNw : (2 : ℕ) ^ N ≤ 2 ^ w := Nat.pow_le_pow_right (by decide) (by omega)
-  obtain ⟨y₁, e₁, m₁, q₁⟩ : ∃ y, ExecWithin w (ram[ sArgQ ← fU ] : Code .standard 48) x y 1 ∧
-      y.mem = x.mem ∧ y.regs sArgQ = u := by
-    wram_exec * [hu]
-    exact ⟨rfl, by wram_simp⟩
-  obtain ⟨y₂, e₂, ⟨c₂, M₂, -, k₂, I₂, f₂⟩, o₂⟩ := ExecWithin.rename_post stepBank_injective
-    (x := y₁)
-    (Q := fun z => z.regs Reg.tmp₁ = (pFindAffineRep N E u P).1.toNat ∧
-      z.regs Reg.tmp₂ = (pFindAffineRep N E u P).2 ∧ z.regs Reg.argC = N ∧
-      (∀ i : Fin 32, 14 ≤ i.val → i ≠ Reg.argC → i ≠ Reg.tmp₁ → i ≠ Reg.tmp₂ →
-        z.regs i = (y₁.comap stepBank).regs i) ∧
-      Stored ⟨b, N, E, n⟩ P z.mem ∧
-      ∀ c, (c < Layout.top ⟨b, N, E, n⟩ ∨ Layout.top ⟨b, N, E, n⟩ + E + N + 1 ≤ c) →
-        z.mem c = (y₁.comap stepBank).mem c)
-    (exec_findAffineRepCode (w := w) (b := b) (N := N) (E := E) (n := n) (a := u) (P := P)
-      (y₁.comap stepBank) (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame) q₁ huN
-      hw haddr (by rw [show (y₁.comap stepBank).mem = y₁.mem from rfl, m₁]; exact hI)
-      hP.gateRows_length.le hP.eqnRows_length hP.phiRows_length.le hk
-      (hP.params_lt.trans_le hNw) fun e he => hP.fits_eqn hw e he)
-  have keep₂ : ∀ j : Fin 48, SReg.Kept j → y₂.regs j = y₁.regs j :=
-    kept_call (fun i hi => by apply k₂ i <;> revert hi <;> revert i <;> decide) o₂
-  obtain ⟨y₃, e₃, m₃, C₃, M₃⟩ : ∃ y, ExecWithin w (ram[ fC ← sTmp₁; fM ← sTmp₂ ] :
-      Code .standard 48) y₂ y 2 ∧ y.mem = y₂.mem ∧
-      y.regs fC = (pFindAffineRep N E u P).1.toNat ∧ y.regs fM = (pFindAffineRep N E u P).2 := by
-    have c₂' : y₂.regs sTmp₁ = (pFindAffineRep N E u P).1.toNat := c₂
-    have M₂' : y₂.regs sTmp₂ = (pFindAffineRep N E u P).2 := M₂
-    wram_exec * [c₂', M₂']
-    exact ⟨rfl, by wram_simp, by wram_simp⟩
-  have p₁ : ∀ j : Fin 48, SReg.Kept j → (ram[ sArgQ ← fU ] : Code .standard 48).Preserves j := by
-    decide
-  have p₃ : ∀ j : Fin 48, j ≠ fC → j ≠ fM →
-      (ram[ fC ← sTmp₁; fM ← sTmp₂ ] : Code .standard 48).Preserves j := by decide
-  refine ⟨y₃, (e₁.seq (e₂.seq e₃)).mono (by omega), by rw [m₃]; exact I₂, fun c hc => ?_, C₃, M₃,
-    fun j hj h₁ h₂ => by rw [e₃.regs_eq (p₃ j h₁ h₂), keep₂ j hj, e₁.regs_eq (p₁ j hj)]⟩
-  have h := f₂ c hc
-  rw [m₃]
-  exact h.trans (congrFun m₁ c)
+      y.regs SReg.free = x.regs SReg.free ∧ y.regs SReg.fixed = x.regs SReg.fixed ∧
+      y.regs SReg.base = b ∧ y.regs SReg.argN = N ∧ y.regs SReg.numE = E ∧
+      y.regs SReg.numIn = n := by
+  have hNw : Fits w (2 ^ N) := Nat.pow_lt_pow_right (by decide) (by omega)
+  have := hP.params_lt
+  have := stepBank_injective
+  have hkeepQ : ∀ j : Fin 48, SReg.Kept j → j ≠ sArgQ := by decide
+  refine WP.exists_execWithin ?_
+  unfold repAux
+  wram_exec * [hu]
+  wram_call (exec_findAffineRepCode (b := b) (N := N) (E := E) (n := n) (a := u) (P := P))
+    renamed [hI, hP.gateRows_length.le, hP.eqnRows_length, hP.phiRows_length.le, hk,
+      fun e he => hP.fits_eqn hw e he]
+    with y₂ ⟨⟨c₂, M₂, -, k₂, I₂, f₂⟩, o₂⟩
+  have keep₂ : ∀ j : Fin 48, SReg.Kept j → y₂.regs j = x.regs j := fun j hj => by
+    have h1 := kept_call (fun i hi => by apply k₂ i <;> revert hi <;> revert i <;> decide) o₂ j hj
+    simpa only [Data.set_regs, Function.update_of_ne (hkeepQ j hj)] using h1
+  wram_exec * [c₂, M₂]
+  exact ⟨I₂, f₂, by wram_simp, by wram_simp, by wram_simp [keep₂ SReg.free (by decide)],
+    by wram_simp [keep₂ SReg.fixed (by decide)], by wram_simp [keep₂ SReg.base (by decide), hb],
+    by wram_simp [keep₂ SReg.argN (by decide), hN], by wram_simp [keep₂ SReg.numE (by decide), hE],
+    by wram_simp [keep₂ SReg.numIn (by decide), hn]⟩
 
 /-- **The pair of the Case 5a gate exists.** On a valid terminal state represented by `P`, if
 the output is a gate `u` that is not a parameter and its row is an AND on a paired argument, the
@@ -948,56 +783,47 @@ private theorem exec_gateCase {w b N E n u : ℕ} {P : PackedState} (x : Data 48
     (haddr : Fits w (b + 5 + 3 * N + E + n + 2 * P.pairs.length + 1))
     (hI : Stored ⟨b, N, E, n⟩ P x.mem) (hP : CodeOK N E n P) (hDN : (pPairMasks N E P).1 < 2 ^ N)
     {f : BooleanFunction n} {S : Boolean.AffineDisperser4n.State n} (hR : Rep N E P S)
-    (hS : S.Valid f) (hterm : chooseStep? S = none) (hc : ¬ P.out / 2 < 2)
+    (hS : S.Valid f) (hterm : chooseStep? S = none) (hlt : ¬ P.out / 2 < 2)
     (hu' : u = P.out / 2 - 2) (hB : ¬ (P.params.testBit u || P.gates == 0) = true) :
     ∃ y, ExecWithin w gateCase x y (8 * N * (12 * P.pairs.length + 32) + 115) ∧ y.mem = x.mem ∧
       (⟨y.regs SReg.free, y.regs SReg.fixed, y.regs SReg.pin₁, y.regs SReg.row₁,
         y.regs SReg.pin₂, y.regs SReg.row₂⟩ : FamilyWords) = pFamilyWords N E P ∧
       y.regs SReg.pin₁ < 2 ^ N ∧ y.regs SReg.pin₂ < 2 ^ N ∧ y.regs SReg.base = b ∧
       y.regs SReg.argN = N ∧ y.regs SReg.numE = E ∧ y.regs SReg.numIn = n := by
-  have huN : u < N := by
-    have := hP.out_lt
-    omega
+  have huN : u < N := by have := hP.out_lt; omega
   have lF : andNot P.params (pFstMasks P).1 < 2 ^ N := andNot_lt _ hP.params_lt
-  obtain ⟨y₁, e₁, m₁, tt₁, l₁, r₁, c₁, a₁, o₁, k₁⟩ := exec_rowHead (w := w) (P := P) x hb hu hD hw
-    h4 huN hDN (by fits) hI hP
-  have hrl : RowLt N (P.gateRows.getD u ⟨0, 0, 0⟩) := hP.gateRow_lt _ (by
-    rw [List.getD_eq_getElem _ _ (by rw [hP.gateRows_length]; exact huN)]
-    exact List.getElem_mem _)
-  by_cases hrow : (P.gates.testBit u && rowAndOnPair P (pPairMasks N E P).1
-      (P.gateRows.getD u ⟨0, 0, 0⟩)) = true
-  · -- the Case 5a gate
+  have hrl : RowLt N (P.gateRows.getD u ⟨0, 0, 0⟩) := hP.gateRow_lt _
+    (List.getD_eq_getElem _ _ (hP.gateRows_length ▸ huN) ▸ List.getElem_mem _)
+  refine WP.exists_execWithin ?_
+  unfold gateCase
+  wram_call (exec_rowHead (P := P) (u := u) (paired := (pPairMasks N E P).1))
+    [huN, hDN, hI, hP] with y₁ ⟨m₁, tt₁, l₁, r₁, c₁, a₁, o₁⟩
+  wram_exec * [c₁, o₁]
+  · have hrow : (P.gates.testBit u && rowAndOnPair P (pPairMasks N E P).1
+        (P.gateRows.getD u ⟨0, 0, 0⟩)) = true := by simpa [Bool.toNat_eq_one] using hc
     rcases hpr : pFindPair N (if (pPairMasks N E P).1.testBit
-        ((P.gateRows.getD u ⟨0, 0, 0⟩).left - 2) = true
-        then (P.gateRows.getD u ⟨0, 0, 0⟩).left - 2
-        else (P.gateRows.getD u ⟨0, 0, 0⟩).right - 2) P with _ | pr
-    · exact absurd (pFindPair_isSome hR hS hterm hc hu' (fun h => hB (by simp [h])) hrow)
+          ((P.gateRows.getD u ⟨0, 0, 0⟩).left - 2) = true
+          then (P.gateRows.getD u ⟨0, 0, 0⟩).left - 2
+          else (P.gateRows.getD u ⟨0, 0, 0⟩).right - 2) P with _ | pr
+    · exact absurd (pFindPair_isSome hR hS hterm hlt hu' (fun h => hB (by simp [h])) hrow)
         (by rw [hpr]; simp)
-    obtain ⟨y₂, e₂, m₂, F₂, p₂, w₂, P₂, W₂, lp, lq, k₂⟩ := exec_andTail (w := w) (P := P)
-      (paired := (pPairMasks N E P).1) y₁ (by regs_frame) (by regs_frame) (by regs_frame)
-      (by regs_frame) (by regs_frame) tt₁ l₁ r₁ a₁ o₁ hw h4 hf8 haddr lF hrl (m₁ ▸ hI) hP
-      (Bool.and_eq_true_iff.1 hrow).2 hpr
-    refine ⟨y₂, (e₁.seq (ExecWithin.branch_pos (by rw [Cond.holds_eq, c₁, o₁, hrow]; rfl)
-      e₂)).mono (by omega), by rw [m₂, m₁], ?_,
-      by rw [p₂]; exact Nat.pow_lt_pow_right (by decide) lp,
-      by rw [P₂]; exact Nat.pow_lt_pow_right (by decide) lq, by regs_frame, by regs_frame,
-      by regs_frame, by regs_frame⟩
-    have hX₂ : y₂.regs SReg.fixed = (pFstMasks P).2 := by regs_frame
-    simp only [pFamilyWords, hc, ↓reduceIte, hB, ← hu', hrow, hpr, Bool.false_eq_true]
-    rw [F₂, p₂, w₂, P₂, W₂, hX₂]
-  · -- the minimal gate
-    have hrow' : (P.gates.testBit u && rowAndOnPair P (pPairMasks N E P).1
-        (P.gateRows.getD u ⟨0, 0, 0⟩)) = false := by simpa using hrow
-    obtain ⟨y₂, e₂, m₂, F₂, p₂, w₂, P₂, W₂, lp, k₂⟩ := exec_minTail (w := w) (N := N) y₁
-      (by regs_frame) (by regs_frame) tt₁ l₁ o₁ hw h4 (Nat.zero_lt_of_lt huN) lF hrl
-    refine ⟨y₂, (e₁.seq (ExecWithin.branch_neg (by rw [Cond.holds_eq, c₁, o₁, hrow']; decide)
-      e₂)).mono (by omega), by rw [m₂, m₁], ?_,
-      by rw [p₂]; exact Nat.pow_lt_pow_right (by decide) lp,
-      by rw [P₂]; exact Nat.two_pow_pos N, by regs_frame, by regs_frame, by regs_frame,
-      by regs_frame⟩
-    have hX₂ : y₂.regs SReg.fixed = (pFstMasks P).2 := by regs_frame
-    simp only [pFamilyWords, hc, ↓reduceIte, hB, ← hu', hrow', Bool.false_eq_true]
-    rw [F₂, p₂, w₂, P₂, W₂, hX₂]
+    wram_call (exec_andTail (P := P) (paired := (pPairMasks N E P).1) (pr := pr))
+      [lF, hrl, m₁, hI, hP, (Bool.and_eq_true_iff.1 hrow).2, hpr]
+      with y₂ ⟨m₂, F₂, p₂, w₂, P₂, W₂, lp, lq, hX₂, kb, kN, kE, kn⟩
+    refine ⟨by omega, m₂.trans m₁, ?_, p₂ ▸ Nat.pow_lt_pow_right (by decide) lp,
+      P₂ ▸ Nat.pow_lt_pow_right (by decide) lq, kb, kN, kE, kn⟩
+    simp only [pFamilyWords, hlt, ↓reduceIte, hB, ← hu', hrow, hpr, Bool.false_eq_true]
+    rw [F₂, p₂, w₂, P₂, W₂, hX₂, show y₁.regs SReg.fixed = (pFstMasks P).2 by regs_frame]
+  · have hrow' : (P.gates.testBit u && rowAndOnPair P (pPairMasks N E P).1
+        (P.gateRows.getD u ⟨0, 0, 0⟩)) = false := by
+      cases h : P.gates.testBit u && rowAndOnPair P (pPairMasks N E P).1
+        (P.gateRows.getD u ⟨0, 0, 0⟩) <;> simp_all
+    wram_call (exec_minTail (N := N) (r := P.gateRows.getD u ⟨0, 0, 0⟩))
+      [lF, hrl] with y₂ ⟨m₂, F₂, p₂, w₂, P₂, W₂, lp⟩
+    refine ⟨by omega, m₂.trans m₁, ?_, p₂ ▸ Nat.pow_lt_pow_right (by decide) lp,
+      P₂ ▸ Nat.two_pow_pos N, by regs_frame, by regs_frame, by regs_frame, by regs_frame⟩
+    simp only [pFamilyWords, hlt, ↓reduceIte, hB, ← hu', hrow', Bool.false_eq_true]
+    rw [F₂, p₂, w₂, P₂, W₂, show y₂.regs SReg.fixed = (pFstMasks P).2 by regs_frame]
 
 /-- The family of an output that is not a parameter (`exec_auxCase`): an auxiliary variable over
 no gates by the pivot of its representation, otherwise the output gate. -/
@@ -1018,7 +844,7 @@ private theorem exec_auxCase {w b N E n u : ℕ} {P : PackedState} (x : Data 48)
     (hI : Stored ⟨b, N, E, n⟩ P x.mem) (hP : CodeOK N E n P) (hk : P.pairs.length ≤ N)
     (hDN : (pPairMasks N E P).1 < 2 ^ N) {f : BooleanFunction n}
     {S : Boolean.AffineDisperser4n.State n} (hR : Rep N E P S) (hS : S.Valid f)
-    (hterm : chooseStep? S = none) (hc : ¬ P.out / 2 < 2) (hu' : u = P.out / 2 - 2)
+    (hterm : chooseStep? S = none) (hlt : ¬ P.out / 2 < 2) (hu' : u = P.out / 2 - 2)
     (hpb : P.params.testBit u = false) :
     ∃ y, ExecWithin w auxCase x y
         (findAffineRepTime N E + 13 * N + 8 * N * (12 * P.pairs.length + 32) + 120) ∧
@@ -1029,42 +855,26 @@ private theorem exec_auxCase {w b N E n u : ℕ} {P : PackedState} (x : Data 48)
         y.regs SReg.pin₂, y.regs SReg.row₂⟩ : FamilyWords) = pFamilyWords N E P ∧
       y.regs SReg.pin₁ < 2 ^ N ∧ y.regs SReg.pin₂ < 2 ^ N ∧ y.regs SReg.base = b ∧
       y.regs SReg.argN = N ∧ y.regs SReg.numE = E ∧ y.regs SReg.numIn = n := by
-  have huN : u < N := by
-    have := hP.out_lt
-    omega
-  obtain ⟨y₁, e₁, m₁, g₁, z₁⟩ : ∃ y, ExecWithin w gatesHead x y 3 ∧ y.mem = x.mem ∧
-      y.regs q3 = P.gates ∧ y.regs q7 = 0 := by
-    have hg : x.mem (b + 2) = P.gates := hI.gates
-    wram_exec * [gatesHead, hb, h2, hg]
-    exact ⟨rfl, by wram_simp, by wram_simp⟩
-  have hI₁ : Stored ⟨b, N, E, n⟩ P y₁.mem := m₁ ▸ hI
-  by_cases hg : P.gates = 0
-  · -- an auxiliary output over no gates: the pivot of its representation
-    obtain ⟨y₂, e₂, I₂, f₂, C₂, M₂, k₂⟩ := exec_repAux (w := w) (P := P) y₁ (by regs_frame)
-      (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame) huN hw
-      (by wram_omega) hI₁ hP hk
-    obtain ⟨y₃, e₃, m₃, F₃, p₃, w₃, P₃, W₃, k₃⟩ := exec_pivotCode (w := w) (P := P)
-      (c := (pFindAffineRep N E u P).1) y₂ (by regs_frame) (by regs_frame) (by regs_frame) M₂ C₂
-      hw (by omega) (andNot_lt (pFstMasks P).1 hP.params_lt) (pFindAffineRep_snd_lt N E u P)
-      (by fits) I₂
-    refine ⟨y₃, (e₁.seq (ExecWithin.branch_pos (by rw [Cond.holds_eq, g₁, z₁, hg])
-      (e₂.seq e₃))).mono (by omega), by rw [m₃]; exact I₂, fun c hc' => by
-        rw [m₃, f₂ c (by wram_omega), m₁], ?_,
-      by rw [p₃]; exact pivotMask_lt _ _, by rw [P₃]; exact Nat.two_pow_pos N, by regs_frame,
-      by regs_frame, by regs_frame, by regs_frame⟩
-    have hX₃ : y₃.regs SReg.fixed = (pFstMasks P).2 := by regs_frame
-    simp only [pFamilyWords, hc, ↓reduceIte, ← hu', hpb, hg, Bool.false_eq_true,
+  have huN : u < N := by have := hP.out_lt; omega
+  refine WP.exists_execWithin ?_
+  unfold auxCase
+  wram_exec * [gatesHead, hb, h2, hI.gates]
+  · wram_call (exec_repAux (b := b) (N := N) (E := E) (n := n) (u := u) (P := P))
+      [huN, hw, hI, hP, hk] with y₂ ⟨I₂, f₂, C₂, M₂, kF₂, kX₂, kb₂, kN₂, kE₂, kn₂⟩
+    wram_call (exec_pivotCode (P := P) (c := (pFindAffineRep N E u P).1))
+      [andNot_lt (pFstMasks P).1 hP.params_lt, pFindAffineRep_snd_lt N E u P, I₂]
+      with y₃ ⟨m₃, F₃, p₃, w₃, P₃, W₃, kX₃, kb₃, kN₃, kE₃, kn₃⟩
+    refine ⟨by omega, m₃ ▸ I₂, fun c hc' => by rw [m₃, f₂ c (by wram_omega)]; rfl, ?_,
+      p₃ ▸ pivotMask_lt _ _, P₃ ▸ Nat.two_pow_pos N, kb₃, kN₃, kE₃.trans kE₂, kn₃.trans kn₂⟩
+    simp only [pFamilyWords, hlt, ↓reduceIte, ← hu', hpb, hc, Bool.false_eq_true,
       beq_self_eq_true, Bool.or_true]
-    rw [F₃, p₃, w₃, P₃, W₃, hX₃]
+    rw [F₃, p₃, w₃, P₃, W₃, kX₃, kX₂]
+    wram_simp [hX]
     rfl
-  · -- the output gate
-    obtain ⟨y₂, e₂, m₂, W₂, l₁, l₂, kb, kN, kE, kn⟩ := exec_gateCase (w := w) (P := P) y₁
-      (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame)
-      (by regs_frame) (by regs_frame) (by regs_frame) hw h4 hf8 (by fits) hI₁ hP
-      hDN hR hS hterm hc hu' (by rw [hpb]; simpa using hg)
-    exact ⟨y₂, (e₁.seq (ExecWithin.branch_neg (by rw [Cond.holds_eq, g₁, z₁]; exact hg)
-      e₂)).mono (by omega), by rw [m₂]; exact hI₁, fun c _ => by rw [m₂, m₁], W₂, l₁, l₂, kb, kN,
-      kE, kn⟩
+  · have hB : ¬ (P.params.testBit u || P.gates == 0) = true := by rw [hpb]; simpa using hc
+    wram_call (exec_gateCase (P := P) (u := u) (hR := hR) (hS := hS))
+      [hI, hP, hDN, hterm, hlt, hu', hB] with y₂ ⟨m₂, W₂, l₁, l₂, kb, kN, kE, kn⟩
+    exact ⟨by omega, m₂ ▸ hI, fun c _ => by rw [m₂]; rfl, W₂, l₁, l₂, kb, kN, kE, kn⟩
 
 /-- The family after the masks and the code of the output (`exec_familyRest`): a constant
 output, a parameter with the pivot of itself, or an output that is not a parameter. -/
@@ -1097,29 +907,16 @@ private theorem exec_familyRest {w b N E n : ℕ} {P : PackedState} (x : Data 48
       y.regs SReg.argN = N ∧ y.regs SReg.numE = E ∧ y.regs SReg.numIn = n := by
   have hP := hR.codeOK hS
   have hk := hR.length_pairs_le hS
-  by_cases hc : P.out / 2 < 2
-  · -- a constant output
-    obtain ⟨y₁, e₁, m₁, p₁, w₁, P₁, W₁⟩ : ∃ y, ExecWithin w constTail x y 4 ∧ y.mem = x.mem ∧
-        y.regs SReg.pin₁ = 0 ∧ y.regs SReg.row₁ = 0 ∧ y.regs SReg.pin₂ = 0 ∧
-        y.regs SReg.row₂ = 0 := by
-      wram_exec * [constTail]
-      exact ⟨rfl, by wram_simp, by wram_simp, by wram_simp, by wram_simp⟩
-    refine ⟨y₁, (ExecWithin.branch_pos (by rw [Cond.holds_lt, ho, h2]; exact hc) e₁).mono
-      (by omega), m₁ ▸ hI, fun c _ => by rw [m₁], ?_, by rw [p₁]; exact Nat.two_pow_pos N,
-      by rw [P₁]; exact Nat.two_pow_pos N, by regs_frame, by regs_frame, by regs_frame,
-      by regs_frame⟩
-    have hF₁ : y₁.regs SReg.free = andNot P.params (pFstMasks P).1 := by regs_frame
-    have hX₁ : y₁.regs SReg.fixed = (pFstMasks P).2 := by regs_frame
-    simp only [pFamilyWords, hc, ↓reduceIte]
-    rw [hF₁, hX₁, p₁, w₁, P₁, W₁]
-  have hcond₁ : ¬ (Cond.lt q4 q6).Holds x := by
-    rw [Cond.holds_lt, ho, h2]
-    exact hc
-  obtain ⟨u, hu⟩ : ∃ u, u = P.out / 2 - 2 := ⟨_, rfl⟩
-  have huN : u < N := by
-    have := hP.out_lt
-    omega
-  -- a name exists, so the scratch window ends at `12` or later: `4 ≤ w`, and `8 N + 1` fits
+  refine WP.exists_execWithin ?_
+  unfold familyRest
+  by_cases hlt : P.out / 2 < 2
+  · wram_exec * [hlt, constTail]
+    refine ⟨hI, fun _ _ => rfl, ?_, Nat.two_pow_pos N, Nat.two_pow_pos N,
+      by wram_simp [hb], by wram_simp [hN], by wram_simp [hE], by wram_simp [hn]⟩
+    simp only [pFamilyWords, hlt, ↓reduceIte]
+    wram_simp [hF, hX]
+  set u := P.out / 2 - 2 with hu
+  have huN : u < N := by have := hP.out_lt; omega
   have h4 : 4 ≤ w := haddr.lt_of_pow_le (k := 3) (by omega)
   have hf8 : Fits w (8 * N + 1) :=
     if hN3 : N < 3 then by fits
@@ -1128,48 +925,29 @@ private theorem exec_familyRest {w b N E n : ℕ} {P : PackedState} (x : Data 48
       have := Nat.lt_two_pow_self (n := N - 3)
       rw [show N + 2 = (N - 3) + 5 by omega, Nat.pow_add, show (2 : ℕ) ^ 5 = 32 by decide]
       omega) hw
-  obtain ⟨hNw, -, h16⟩ := widths hw h4
-  -- the name of the output
-  obtain ⟨y₁, e₁, m₁, u₁, b₁⟩ : ∃ y, ExecWithin w paramHead x y 4 ∧ y.mem = x.mem ∧
-      y.regs fU = u ∧ y.regs q3 = (P.params.testBit u).toNat := by
-    have hpar : x.mem b = P.params := hI.params
-    have hpw : Fits w P.params := hP.params_lt.trans_le hNw
-    have hle : 2 ≤ P.out / 2 := not_lt.1 hc
-    wram_exec * [paramHead, ho, h2, h1, hb, hpar]
-    exact ⟨rfl, by wram_simp; exact hu.symm, by wram_simp; rw [hu, Nat.shiftRight_and_one]⟩
-  have o₁ : y₁.regs q5 = 1 := by regs_frame
-  by_cases hpb : P.params.testBit u = true
-  · -- the output is a parameter: the pivot of itself
-    obtain ⟨y₂, e₂, m₂, C₂, M₂⟩ : ∃ y, ExecWithin w repParam y₁ y 2 ∧ y.mem = y₁.mem ∧
-        y.regs fC = false.toNat ∧ y.regs fM = 2 ^ u := by
-      have g₁ : Fits w (1 <<< u) := by
-        rw [Nat.one_shiftLeft]
-        exact (Nat.pow_lt_pow_right (by decide) huN).trans_le hNw
-      wram_exec * [repParam, o₁, u₁]
-      exact ⟨rfl, by wram_simp; rfl, by wram_simp; exact Nat.one_shiftLeft u⟩
-    obtain ⟨y₃, e₃, m₃, F₃, p₃, w₃, P₃, W₃, k₃⟩ := exec_pivotCode (w := w) (P := P) (c := false)
-      y₂ (by regs_frame) (by regs_frame) (by regs_frame) M₂ C₂ hw (by omega)
-      (andNot_lt (pFstMasks P).1 hP.params_lt) (Nat.pow_lt_pow_right (by decide) huN)
-      (by fits)
-      (by rw [m₂, m₁]; exact hI)
-    refine ⟨y₃, (ExecWithin.branch_neg hcond₁ (e₁.seq (ExecWithin.branch_pos
-      (by rw [Cond.holds_eq, b₁, o₁, hpb]; rfl) (e₂.seq e₃)))).mono (by omega),
-      by rw [m₃, m₂, m₁]; exact hI, fun c _ => by rw [m₃, m₂, m₁], ?_,
-      by rw [p₃]; exact pivotMask_lt _ _, by rw [P₃]; exact Nat.two_pow_pos N, by regs_frame,
-      by regs_frame, by regs_frame, by regs_frame⟩
-    have hX₃ : y₃.regs SReg.fixed = (pFstMasks P).2 := by regs_frame
-    simp only [pFamilyWords, hc, ↓reduceIte, ← hu, hpb]
-    rw [F₃, p₃, w₃, P₃, W₃, hX₃]
+  obtain ⟨hNw, -, hf15⟩ := widths hw h4
+  have := hP.params_lt
+  wram_exec * [hlt, paramHead, hI.params, Nat.shiftRight_and_one]
+  · have hpb : P.params.testBit u = true := by simpa [Bool.toNat_eq_one] using hc
+    have g₁ : 1 <<< u < 2 ^ N := by
+      rw [Nat.one_shiftLeft]
+      exact Nat.pow_lt_pow_right (by decide) huN
+    wram_exec * [repParam]
+    wram_call (exec_pivotCode (P := P) (M := 2 ^ u) (c := false))
+      [andNot_lt (pFstMasks P).1 hP.params_lt, Nat.pow_lt_pow_right (by decide : 1 < 2) huN, hI,
+        Nat.one_shiftLeft u]
+      with y₃ ⟨m₃, F₃, p₃, w₃, P₃, W₃, kX₃, kb₃, kN₃, kE₃, kn₃⟩
+    refine ⟨by omega, m₃ ▸ hI, fun _ _ => by rw [m₃]; rfl, ?_, p₃ ▸ pivotMask_lt _ _,
+      P₃ ▸ Nat.two_pow_pos N, kb₃, kN₃, by wram_simp [kE₃, hE], by wram_simp [kn₃, hn]⟩
+    simp only [pFamilyWords, hlt, ↓reduceIte, ← hu, hpb]
+    rw [F₃, p₃, w₃, P₃, W₃, kX₃]
+    wram_simp [hX]
     rfl
-  · -- an output that is not a parameter
-    have hpb' : P.params.testBit u = false := by simpa using hpb
-    obtain ⟨y₂, e₂, I₂, f₂, W₂, l₁, l₂, kb, kN, kE, kn⟩ := exec_auxCase (w := w) (P := P) y₁
-      (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame)
-      (by regs_frame) (by regs_frame) u₁ (by regs_frame) hw h4 hf8 haddr (m₁ ▸ hI) hP hk hDN hR
-      hS hterm hc hu hpb'
-    exact ⟨y₂, (ExecWithin.branch_neg hcond₁ (e₁.seq (ExecWithin.branch_neg
-      (by rw [Cond.holds_eq, b₁, o₁, hpb']; decide) e₂))).mono (by omega), I₂,
-      fun c hc' => by rw [f₂ c hc', m₁], W₂, l₁, l₂, kb, kN, kE, kn⟩
+  · have hpb' : P.params.testBit u = false := by
+      cases h : P.params.testBit u <;> simp_all
+    wram_call (exec_auxCase (P := P) (u := u) (hR := hR) (hS := hS))
+      [hI, hP, hk, hDN, hterm, hlt, hu, hpb'] with y₂ ⟨I₂, f₂, W₂, l₁, l₂, kb, kN, kE, kn⟩
+    exact ⟨by omega, I₂, f₂, W₂, l₁, l₂, kb, kN, kE, kn⟩
 
 /-- **The family as code.** On the image of a packed terminal state: the masks of the pairs, then
 the case of the output (a constant; a parameter, or an auxiliary variable over no gates, with the
@@ -1190,19 +968,9 @@ private theorem pFamilyWords_free_lt {N E : ℕ} {P : PackedState}
     (h : andNot P.params (pFstMasks P).1 < 2 ^ N) : (pFamilyWords N E P).free < 2 ^ N := by
   unfold pFamilyWords
   dsimp only
-  by_cases hc : P.out / 2 < 2
-  · simp only [hc, ↓reduceIte]; exact h
-  simp only [hc, ↓reduceIte]
-  by_cases hB : (P.params.testBit (P.out / 2 - 2) || P.gates == 0) = true
-  · simp only [hB, ↓reduceIte]; exact andNot_lt _ h
-  simp only [hB, Bool.false_eq_true, ↓reduceIte]
-  by_cases hrow : (P.gates.testBit (P.out / 2 - 2) && rowAndOnPair P (pPairMasks N E P).1
-      (P.gateRows.getD (P.out / 2 - 2) ⟨0, 0, 0⟩)) = true
-  · simp only [hrow, ↓reduceIte]
-    cases pFindPair N _ P
-    · exact h
-    · exact andNot_lt _ h
-  · simp only [hrow, Bool.false_eq_true, ↓reduceIte]; exact andNot_lt _ h
+  simp only [apply_ite FamilyWords.free]
+  split_ifs <;> first | exact h | exact andNot_lt _ h | (cases pFindPair N _ P <;>
+    first | exact h | exact andNot_lt _ h)
 
 /-- **The family on the Word-RAM.** With the base address, the name bound and the numbers of
 equation words and parameter rows in `SReg.base`, `SReg.argN`, `SReg.numE`, `SReg.numIn`, on the
@@ -1231,33 +999,20 @@ theorem exec_familyCode {w b N E n : ℕ} {P : PackedState} (x : Data 48)
   have hk := hR.length_pairs_le hS
   have hkk : 8 * N * (12 * P.pairs.length + 32) ≤ 8 * N * (12 * N + 32) :=
     Nat.mul_le_mul_left _ (by omega)
-  -- the masks
-  obtain ⟨y₁, e₁, m₁, F₁, X₁, D₁, -, lX, lD, k₁⟩ := exec_pairMaskCode (w := w) x hb hN hE hn hw
-    (haddr.lt_of_pow_le (k := 2) (by omega)) (by fits) hI hP
-  -- the code of the output
-  obtain ⟨y₂, e₂, m₂, o₂, t₂, a₂⟩ : ∃ y, ExecWithin w famHead y₁ y 6 ∧ y.mem = y₁.mem ∧
-      y.regs q5 = 1 ∧ y.regs q6 = 2 ∧ y.regs q4 = P.out / 2 := by
-    have kb₁ : y₁.regs SReg.base = b := by regs_frame
-    have hout : y₁.mem (b + 3) = P.out := by rw [m₁]; exact hI.out
-    have := hP.out_lt
-    wram_exec * [famHead, kb₁, hout]
-    exact ⟨rfl, by wram_simp, by wram_simp, by wram_simp; exact Nat.shiftRight_eq_div_pow _ 1⟩
-  -- the rest
-  obtain ⟨y, e, I, fy, W, l₁, l₂, kb, kN, kE, kn⟩ := exec_familyRest (w := w) (P := P) y₂
-    (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame)
-    (by regs_frame) (by regs_frame) o₂ t₂ a₂ hw haddr (by rw [m₂, m₁]; exact hI) lD
-    hR hS hterm
+  have := hP.out_lt
+  refine WP.exists_execWithin ?_
+  unfold familyCode
+  wram_call (exec_pairMaskCode (P := P))
+    [haddr.lt_of_pow_le (k := 2) (by omega), hI, hP] with y₁ ⟨m₁, F₁, X₁, D₁, -, lX, lD⟩
+  wram_exec * [famHead, m₁, hI.out]
+  wram_call (exec_familyRest (P := P) (hR := hR) (hS := hS))
+    [m₁, hI, lD, hterm, Nat.shiftRight_eq_div_pow _ 1] with y ⟨I, fy, W, l₁, l₂, kb, kN, kE, kn⟩
   have hfree : y.regs SReg.free = (pFamilyWords N E P).free := congrArg FamilyWords.free W
-  -- the bias mask of every family is `(pFstMasks P).2`
   have hX : y.regs SReg.fixed = (pFstMasks P).2 := (congrArg FamilyWords.fixed W).trans (by
-    unfold pFamilyWords
-    dsimp only
-    simp only [apply_ite FamilyWords.fixed]
+    unfold pFamilyWords; dsimp only; simp only [apply_ite FamilyWords.fixed]
     repeat' first | rfl | split)
-  refine ⟨y, (e₁.seq (e₂.seq e)).mono ?_, I, fun c hc => by rw [fy c hc, m₂, m₁], W,
-    hfree ▸ pFamilyWords_free_lt (andNot_lt (pFstMasks P).1 hP.params_lt), hX ▸ lX, l₁, l₂, kb,
-    kN, kE, kn⟩
-  simp only [familyTime]
-  omega
+  exact ⟨by unfold familyTime; omega, I, fun c hc => by rw [fy c hc]; wram_simp [m₁], W,
+    hfree ▸ pFamilyWords_free_lt (andNot_lt (pFstMasks P).1 hP.params_lt),
+    hX ▸ lX, l₁, l₂, kb, kN, kE, kn⟩
 
 end Cslib.Algorithms.WordRAM.Refuter4n

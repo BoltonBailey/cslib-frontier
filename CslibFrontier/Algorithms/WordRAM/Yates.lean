@@ -21,8 +21,6 @@ import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.ValidProg
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Tactic.Ring
 
 /-!
 # Yates's fast zeta and Möbius transforms on the word RAM
@@ -149,20 +147,16 @@ theorem entry_le_totalSum (I : NatInstance) (k : Fin (2 ^ I.n)) :
   Finset.single_le_sum (f := fun j : Fin (2 ^ I.n) => I.entries[j.val])
     (fun _ _ => Nat.zero_le _) (Finset.mem_univ k)
 
+attribute [local wram_arith] wordBound FitsWidth
+
 /-- Every width satisfying `I.FitsWidth w` admits the flat input `I.encode`. -/
 theorem inputFits (I : NatInstance) {w : ℕ} (hfit : I.FitsWidth w) : InputFits w I.encode := by
-  have hpow2 : 1 ≤ 2 ^ I.n := Nat.one_le_two_pow
-  refine ⟨hfit.of_le (by simp only [length_encode]; unfold wordBound; omega), ?_⟩
-  intro x hx
+  refine ⟨by wram_omega [I.length_encode], fun x hx => ?_⟩
   simp only [encode, List.mem_cons, Vector.mem_toList_iff] at hx
   rcases hx with rfl | hx
-  · exact hfit.of_le (by
-      have hn : I.n < 2 ^ I.n := Nat.lt_two_pow_self
-      unfold wordBound; omega)
+  · wram_omega [Nat.lt_two_pow_self (n := I.n)]
   · obtain ⟨k, hk, rfl⟩ := Vector.mem_iff_getElem.mp hx
-    have hle := I.entry_le_totalSum ⟨k, hk⟩
-    dsimp only at hle
-    exact hfit.of_le (by unfold wordBound; omega)
+    wram_omega [I.entry_le_totalSum ⟨k, hk⟩]
 
 end NatInstance
 
@@ -201,23 +195,23 @@ theorem natAbs_le_sumAbs (I : IntInstance) (k : Fin (2 ^ I.n)) :
   Finset.single_le_sum (f := fun j : Fin (2 ^ I.n) => I.entries[j.val].natAbs)
     (fun _ _ => Nat.zero_le _) (Finset.mem_univ k)
 
+attribute [local wram_arith] wordBound FitsWidth
+
 /-- Every width satisfying `I.FitsWidth w` admits the flat input `I.encode`. -/
 theorem inputFits (I : IntInstance) {w : ℕ} (hfit : I.FitsWidth w) : InputFits w I.encode := by
-  have hpow2 : 1 ≤ 2 ^ I.n := Nat.one_le_two_pow
-  refine ⟨hfit.of_le (by simp only [length_encode]; unfold wordBound; omega), ?_⟩
-  intro x hx
+  refine ⟨by wram_omega [I.length_encode], fun x hx => ?_⟩
   simp only [encode, List.mem_cons, List.mem_map, Vector.mem_toList_iff] at hx
   rcases hx with rfl | ⟨z, hz, rfl⟩
-  · have hn : I.n < 2 ^ I.n := Nat.lt_two_pow_self
-    exact hfit.of_le (by unfold wordBound; omega)
+  · wram_omega [Nat.lt_two_pow_self (n := I.n)]
   · obtain ⟨k, hk, rfl⟩ := Vector.mem_iff_getElem.mp hz
-    have h := Cslib.WordRAM.Signed.encode_le_two_mul_add_one
-      (z := I.entries[k]) (I.natAbs_le_sumAbs ⟨k, hk⟩)
-    exact hfit.of_le (by unfold wordBound; omega)
+    wram_omega [Cslib.WordRAM.Signed.encode_le_two_mul_add_one (I.natAbs_le_sumAbs ⟨k, hk⟩)]
 
 end IntInstance
 
 end
+
+attribute [local wram_arith] NatInstance.wordBound NatInstance.FitsWidth
+  IntInstance.wordBound IntInstance.FitsWidth
 
 /-! ## Butterfly index arithmetic -/
 
@@ -229,83 +223,42 @@ private def hiIdx (step p : ℕ) : ℕ :=
 
 private theorem loIdx_eq_block (step p : ℕ) :
     loIdx step p = step * (2 * (p / step)) + p % step := by
-  have hdiv := Nat.div_add_mod p step
   unfold loIdx
-  linarith [show step * (2 * (p / step)) = step * (p / step) + (p / step) * step by ring]
+  grind [Nat.div_add_mod p step]
 
 private theorem hiIdx_eq_block (step p : ℕ) :
     hiIdx step p = step * (2 * (p / step) + 1) + p % step := by
   unfold hiIdx
-  rw [loIdx_eq_block]
-  ring
+  grind [loIdx_eq_block step p]
 
 private theorem hiIdx_lt_two_pow {n i p : ℕ} (hi : i < n) (hp : p < 2 ^ (n - 1)) :
     hiIdx (2 ^ i) p < 2 ^ n := by
   have hpow_half : 2 ^ (n - 1) = 2 ^ i * 2 ^ (n - 1 - i) := by
     rw [← pow_add, show i + (n - 1 - i) = n - 1 by omega]
-  have hpow_full : 2 ^ i * (2 * 2 ^ (n - 1 - i)) = 2 ^ n := by
-    rw [← Nat.mul_left_comm, ← hpow_half, ← pow_succ', show n - 1 + 1 = n by omega]
-  rw [hiIdx_eq_block]
-  stride_omega [show 2 ^ i * (2 * (p / 2 ^ i) + 1) = 2 ^ i * (2 * (p / 2 ^ i)) + 2 ^ i by ring,
-    show 2 ^ i * (2 * (p / 2 ^ i)) = 2 * (2 ^ i * (p / 2 ^ i)) by ring]
-
-private theorem loIdx_lt_hiIdx {step : ℕ} (hpos : 0 < step) (p : ℕ) :
-    loIdx step p < hiIdx step p := by
-  unfold hiIdx
-  omega
-
-private theorem loIdx_testBit_false (i p : ℕ) :
-    (loIdx (2 ^ i) p).testBit i = false := by
-  rw [loIdx_eq_block]
-  simpa using (testBit_even_odd_block (q := p / 2 ^ i) (Nat.mod_lt _ (Nat.two_pow_pos i)) i).1
+  unfold hiIdx loIdx
+  stride_omega [hpow_half]
 
 private theorem hiIdx_testBit_true (i p : ℕ) :
     (hiIdx (2 ^ i) p).testBit i = true := by
   rw [hiIdx_eq_block]
   simpa using (testBit_even_odd_block (q := p / 2 ^ i) (Nat.mod_lt _ (Nat.two_pow_pos i)) i).2
 
-private theorem hiIdx_xor_two_pow (i p : ℕ) :
-    hiIdx (2 ^ i) p ^^^ 2 ^ i = loIdx (2 ^ i) p := by
-  rw [hiIdx_eq_block, loIdx_eq_block]
-  exact xor_two_pow_of_block (Nat.mod_lt _ (Nat.two_pow_pos i))
-
-private theorem hiIdx_strictMono (step : ℕ) : StrictMono (hiIdx step) := by
-  intro p₁ p₂ hp
-  unfold hiIdx loIdx
-  stride_omega [Nat.div_le_div_right (c := step) hp.le]
-
 private theorem exists_hiIdx_iff_testBit {n i m : ℕ} (hi : i < n) (hm : m < 2 ^ n) :
     (∃ p < 2 ^ (n - 1), hiIdx (2 ^ i) p = m) ↔ m.testBit i = true := by
-  constructor
-  · rintro ⟨p, _, rfl⟩
-    exact hiIdx_testBit_true i p
-  · intro hbit
-    have hpos : 0 < 2 ^ i := Nat.two_pow_pos i
-    set b := m / 2 ^ i
-    set j := m % 2 ^ i
-    have hm_eq : 2 ^ i * b + j = m := Nat.div_add_mod m (2 ^ i)
-    have hj : j < 2 ^ i := Nat.mod_lt m hpos
-    have hb_odd : b % 2 = 1 := by
-      have hb0 := Nat.testBit_two_pow_mul_add b hj i
-      rw [hm_eq, hbit] at hb0
-      simpa [Nat.testBit_zero] using hb0.symm
-    set q := b / 2
-    have hb_eq : b = 2 * q + 1 := by omega
-    have hpow_half : 2 ^ i * 2 ^ (n - 1 - i) = 2 ^ (n - 1) := by
-      rw [← pow_add, show i + (n - 1 - i) = n - 1 by omega]
-    have hpow_full : 2 ^ i * (2 * 2 ^ (n - 1 - i)) = 2 ^ n := by
-      calc
-        2 ^ i * (2 * 2 ^ (n - 1 - i)) = 2 * (2 ^ i * 2 ^ (n - 1 - i)) := by ring
-        _ = 2 * 2 ^ (n - 1) := by rw [hpow_half]
-        _ = 2 ^ n := by rw [← pow_succ', show n - 1 + 1 = n by omega]
-    have hb_lt : b < 2 * 2 ^ (n - 1 - i) :=
-      Nat.div_lt_of_lt_mul (by rw [hpow_full]; exact hm)
-    have hq_lt : q < 2 ^ (n - 1 - i) := by omega
-    refine ⟨2 ^ i * q + j, ?_, ?_⟩
-    · stride_omega [hpow_half, hq_lt]
-    · have hp_div : (2 ^ i * q + j) / 2 ^ i = q := by stride_omega
-      have hp_mod : (2 ^ i * q + j) % 2 ^ i = j := by stride_omega
-      rw [hiIdx_eq_block, hp_div, hp_mod, ← hb_eq, hm_eq]
+  refine ⟨fun ⟨p, _, hp⟩ => hp ▸ hiIdx_testBit_true i p, fun hbit => ?_⟩
+  have hj : m % 2 ^ i < 2 ^ i := Nat.mod_lt m (Nat.two_pow_pos i)
+  have hodd : (m / 2 ^ i) % 2 = 1 := by
+    have h := Nat.testBit_two_pow_mul_add (m / 2 ^ i) hj i
+    rw [Nat.div_add_mod, hbit] at h
+    simpa [Nat.testBit_zero] using h.symm
+  have hm_eq : 2 ^ i * (2 * (m / 2 ^ i / 2) + 1) + m % 2 ^ i = m := by
+    rw [show 2 * (m / 2 ^ i / 2) + 1 = m / 2 ^ i by omega, Nat.div_add_mod]
+  refine ⟨2 ^ i * (m / 2 ^ i / 2) + m % 2 ^ i, ?_, ?_⟩
+  · have h2n : 2 * 2 ^ (n - 1) = 2 ^ n := by
+      rw [← pow_succ', show n - 1 + 1 = n by omega]
+    nlinarith
+  · simp only [hiIdx_eq_block, Nat.mul_add_div (Nat.two_pow_pos i), Nat.div_eq_of_lt hj,
+      Nat.add_zero, Nat.mul_add_mod, Nat.mod_eq_of_lt hj, hm_eq]
 
 /-! ## `Memory.Prog` butterfly client and `Realizes` certificates -/
 
@@ -391,14 +344,9 @@ private theorem passBody_realizes {opProg : ℕ × ℕ → Memory.Prog ℕ}
   realize [hop]
   all_goals
     rcases h with ⟨hstep, hhi, hop'⟩
-    first
-    | exact hstep
-    | exact hhi
-    | exact hop'
-    | exact hhi.of_le (by
-        unfold hiIdx loIdx
-        have := Nat.div_mul_le_self d.2 d.1.step
-        omega)
+    first | exact hstep | exact hhi | exact hop' | exact hhi.of_le (by
+      unfold hiIdx loIdx
+      stride_omega)
 
 private def passProg (opProg : ℕ × ℕ → Memory.Prog ℕ) (a : PassArgs) : Memory.Prog Unit :=
   forRangeProg (passBody opProg) a a.half
@@ -513,48 +461,44 @@ private theorem passProg_spec {w base n : ℕ}
     ⟨rfl, fun k => by simpa using harr k⟩ (fun p hp s ⟨hs_fr, hs_arr⟩ _ => ?_)
     fun s' ⟨hs'_fr, harr'⟩ _ => ⟨hs'_fr, fun k => ?_⟩
   · have hhi_lt : hiIdx (2 ^ i.val) p < 2 ^ n := hiIdx_lt_two_pow i.isLt hp
-    have hlo_lt : loIdx (2 ^ i.val) p < 2 ^ n :=
-      lt_trans (loIdx_lt_hiIdx (Nat.two_pow_pos i.val) p) hhi_lt
+    have hlo_lt : loIdx (2 ^ i.val) p < 2 ^ n := lt_of_le_of_lt (Nat.le_add_right _ _) hhi_lt
     let kHi : Fin (2 ^ n) := ⟨hiIdx (2 ^ i.val) p, hhi_lt⟩
     let kLo : Fin (2 ^ n) := ⟨loIdx (2 ^ i.val) p, hlo_lt⟩
-    have hnot_hi : ¬∃ r < p, hiIdx (2 ^ i.val) r = kHi.val := by
-      rintro ⟨r, hr, heq⟩
-      exact Nat.ne_of_lt (hiIdx_strictMono (2 ^ i.val) hr) heq
-    have hnot_lo : ¬∃ r < p, hiIdx (2 ^ i.val) r = kLo.val := by
-      rintro ⟨r, _, heq⟩
-      have hb1 := hiIdx_testBit_true i.val r
-      have hb2 := loIdx_testBit_false i.val p
+    have hnot_hi : ¬∃ r < p, hiIdx (2 ^ i.val) r = kHi.val := fun ⟨r, hr, heq⟩ => by
+      dsimp only [kHi] at heq
+      unfold hiIdx loIdx at heq
+      stride_omega [Nat.div_le_div_right (c := 2 ^ i.val) hr.le]
+    have hnot_lo : ¬∃ r < p, hiIdx (2 ^ i.val) r = kLo.val := fun ⟨r, _, heq⟩ => by
+      have h2 := (testBit_even_odd_block (q := p / 2 ^ i.val)
+        (Nat.mod_lt p (Nat.two_pow_pos i.val)) i.val).1
       dsimp only [kLo] at heq
-      rw [heq, hb2] at hb1
-      cases hb1
+      rw [← loIdx_eq_block, ← heq, hiIdx_testBit_true] at h2
+      simp at h2
     have hmem_hi : s.mem (base + hiIdx (2 ^ i.val) p) = prev kHi := by
       simpa [kHi, hnot_hi] using hs_arr kHi
     have hmem_lo : s.mem (base + loIdx (2 ^ i.val) p) = prev kLo := by
       simpa [kLo, hnot_lo] using hs_arr kLo
-    obtain ⟨hop_safe, hop_fit, hop⟩ := hop_exec s (s.mem (base + hiIdx (2 ^ i.val) p))
-      (s.mem (base + loIdx (2 ^ i.val) p)) (hmem_hi ▸ hP_prev kHi) (hmem_lo ▸ hP_prev kLo)
+    obtain ⟨hop_safe, hop_fit, hop⟩ := hop_exec s _ _
+      (hmem_hi ▸ hP_prev kHi) (hmem_lo ▸ hP_prev kLo)
     have hnext_hi : opWord (prev kHi) (prev kLo) = next kHi := by
-      dsimp only [next, tablePass]
-      rw [ite_eq_left (hiIdx_testBit_true i.val p)]
-      have hxor : (⟨kHi.val ^^^ 2 ^ i.val, Nat.xor_lt_two_pow kHi.isLt
-          (Nat.pow_lt_pow_right (by norm_num) i.isLt)⟩ : Fin (2 ^ n)) = kLo :=
-        Fin.ext (hiIdx_xor_two_pow i.val p)
-      rw [hxor]
+      simp only [next, tablePass, kHi, hiIdx_testBit_true, ↓reduceIte]
+      congr 2
+      exact Fin.ext (by
+        simpa only [← hiIdx_eq_block, ← loIdx_eq_block] using
+          (xor_two_pow_of_block (q := p / 2 ^ i.val) (Nat.mod_lt p (Nat.two_pow_pos i.val))).symm)
     refine ⟨⟨Nat.ne_of_gt (Nat.two_pow_pos i.val), by region_omega, hop_safe⟩, ?_⟩
     unfold passBody
     framed_triple
     · refine ⟨hs_fr, fun k => ?_⟩
       simp only [hmem_hi, hmem_lo, hnext_hi]
       by_cases hk : k = kHi
-      · have hex : ∃ r < p + 1, hiIdx (2 ^ i.val) r = k.val := ⟨p, Nat.lt_succ_self p, by rw [hk]⟩
-        rw [hk, Function.update_self, ite_eq_left (hk ▸ hex)]
-      · have hne_val : k.val ≠ hiIdx (2 ^ i.val) p := fun h => hk (Fin.ext h)
+      · subst hk
+        rw [Function.update_self, ite_eq_left ⟨p, Nat.lt_succ_self p, rfl⟩]
+      · have hne : hiIdx (2 ^ i.val) p ≠ k.val := fun h => hk (Fin.ext h.symm)
         rw [Function.update_of_ne (by omega), hs_arr k]
-        simp only [Nat.exists_lt_succ_right, Ne.symm hne_val, or_false]
-  · simp only [harr' k, exists_hiIdx_iff_testBit i.isLt k.isLt]
-    by_cases hbit : k.val.testBit i.val = true
-    · simp [hbit, next]
-    · simp [hbit, next, tablePass]
+        simp only [Nat.exists_lt_succ_right, hne, or_false]
+  · simp only [harr' k, exists_hiIdx_iff_testBit i.isLt k.isLt, next, tablePass]
+    split_ifs <;> rfl
 
 private theorem butterflyLoop_spec {w base n : ℕ}
     {opProg : ℕ × ℕ → Memory.Prog ℕ} {opSafe : ℕ → ℕ × ℕ → Memory.State → Prop}
@@ -576,31 +520,24 @@ private theorem butterflyLoop_spec {w base n : ℕ}
           t.frontier = s₀.frontier ∧
           ∀ k : Fin (2 ^ n), t.mem (base + k.val) =
             (List.finRange n).foldl (tablePass opWord) t₀ k := by
-  have hfit_2n : Fits w (2 ^ n) := by fits
-  let half := 2 ^ n / 2
-  refine Memory.FramedTriple.iterate (body := outerStep opProg)
-    (safe := OuterStepSafe opProg opSafe) (d := ⟨base, half⟩) (n := n) (c := 3 * 2 ^ (n - 1))
-    (a₀ := 1) (s := s₀) (S := Set.Ico base (base + 2 ^ n))
+  refine Memory.FramedTriple.iterate
     (fun i step t => step = 2 ^ i ∧ t.frontier = s₀.frontier ∧ ∀ k : Fin (2 ^ n),
       t.mem (base + k.val) = ((List.finRange n).take i).foldl (tablePass opWord) t₀ k)
-    ⟨rfl, rfl, harr⟩
-    (fun i hi step s ⟨hstep_eq, hs_fr, hs_arr⟩ _ => by
-      subst hstep_eq
-      have hhalf : half = 2 ^ (n - 1) := by
-        simpa only [pow_one] using Nat.pow_div (show 1 ≤ n by omega) (show 0 < 2 by norm_num)
-      obtain ⟨hpass_safe, hpass⟩ := passProg_spec (w := w) (base := base) opWord _ ⟨i, hi⟩ Pval
-        hop_exec (fun k => hP_fold i (Nat.le_of_lt hi) k) s (by omega) hfit_addr hs_arr
-      have hfit_step2 : Fits w (2 ^ i + 2 ^ i) := hfit_2n.of_le (by
-        rw [← two_mul, ← pow_succ']; exact Nat.pow_le_pow_right (by norm_num) hi)
-      refine ⟨by simpa only [OuterStepSafe, hhalf] using And.intro hpass_safe hfit_step2, ?_⟩
-      simp only [outerStep, hhalf]
-      refine (Memory.FramedTriple.call hpass subset_rfl fun _ t ht _ =>
-        Memory.FramedTriple.pure (c := 0) ⟨by ring, ht.1.trans hs_fr, fun k => ?_⟩).mono
-          (Nat.add_zero _).le fun _ _ => id
-      rw [ht.2 k, List.take_succ_finRange hi, List.foldl_append]
-      rfl)
-    fun _ t ⟨_, ht_fr, hs'⟩ _ =>
-      ⟨ht_fr, fun k => by rw [hs' k, List.take_of_length_le (by simp)]⟩
+    ⟨rfl, rfl, harr⟩ (fun i hi step s ⟨hstep_eq, hs_fr, hs_arr⟩ _ => ?_)
+    fun _ t ⟨_, ht_fr, hs'⟩ _ => ⟨ht_fr, fun k => by rw [hs' k, List.take_of_length_le (by simp)]⟩
+  subst hstep_eq
+  have hhalf : 2 ^ n / 2 = 2 ^ (n - 1) := by
+    simpa only [pow_one] using Nat.pow_div (show 1 ≤ n by omega) (by decide)
+  obtain ⟨hpass_safe, hpass⟩ := passProg_spec (w := w) (base := base) opWord _ ⟨i, hi⟩ Pval
+    hop_exec (fun k => hP_fold i hi.le k) s (by omega) hfit_addr hs_arr
+  refine ⟨⟨by simpa only [hhalf] using hpass_safe, by fits⟩, ?_⟩
+  simp only [outerStep, hhalf]
+  refine (Memory.FramedTriple.call hpass subset_rfl fun _ t ht _ =>
+    Memory.FramedTriple.pure (c := 0)
+      ⟨by rw [pow_succ', two_mul], ht.1.trans hs_fr, fun k => ?_⟩).mono
+      (Nat.add_zero _).le fun _ _ => id
+  rw [ht.2 k, List.take_succ_finRange hi, List.foldl_append]
+  rfl
 
 private theorem butterflyProg_spec {w n : ℕ}
     {opProg : ℕ × ℕ → Memory.Prog ℕ} {opSafe : ℕ → ℕ × ℕ → Memory.State → Prop}
@@ -620,106 +557,74 @@ private theorem butterflyProg_spec {w n : ℕ}
     ButterflyProgSafe opProg opSafe w n s₀ ∧
       Memory.FramedTriple w s₀ (butterflyProg opProg n) (3 * n * 2 ^ n + 1) {x | 1 ≤ x}
         fun r t => outputList t.mem r = outWords ∧ Fits w (r + outWords.length) := by
-  have hfit_2n : Fits w (2 ^ n) := by fits
-  have hfit_2 : Fits w 2 := by fits
-  obtain ⟨hp_safe, hp⟩ := pow2Prog_spec n s₀ hfit_2n
+  obtain ⟨hp_safe, hp⟩ := pow2Prog_spec (w := w) n s₀ (by fits)
   let s₂ : Memory.State := ⟨Function.update s₀.mem 1 (2 ^ n), s₀.frontier⟩
   obtain ⟨hit_safe, hloop⟩ := butterflyLoop_spec (w := w) (base := 2) opWord Pval t₀ hop_exec
     hP_fold s₂ hfr hfit_addr (fun k => (Function.update_of_ne (by omega) _ _).trans (harr k))
   have hp_post := hp.post
   rw [clientResult_width, clientState_width] at hp_post
-  refine ⟨⟨hfit_2, hp_safe, by simpa only [hp_post.1, hp_post.2, s₂] using hit_safe⟩, ?_⟩
-  have h2le : 2 ^ (n - 1) ≤ 2 ^ n := Nat.pow_le_pow_right (by norm_num) (Nat.sub_le n 1)
-  have hmul : 3 * 2 ^ (n - 1) * n ≤ 3 * n * 2 ^ n :=
-    (Nat.mul_right_comm 3 _ n).trans_le (Nat.mul_le_mul_left _ h2le)
+  refine ⟨⟨by fits, hp_safe, by simpa only [hp_post.1, hp_post.2, s₂] using hit_safe⟩, ?_⟩
+  have hmul : 3 * 2 ^ (n - 1) * n ≤ 3 * n * 2 ^ n := by
+    nlinarith [Nat.pow_le_pow_right (by decide : 1 ≤ 2) (Nat.sub_le n 1)]
   obtain ⟨_, t, -, -, hloop_eq, hframe, h⟩ := hloop.exists_eq
   unfold butterflyProg
   framed_triple
   have hmem1 : t.mem 1 = 2 ^ n :=
-    (hframe.2 1 (by dsimp only [s₂]; omega) (by simp)).trans
+    (hframe.2 1 (by omega : 1 < s₀.frontier) (by simp)).trans
       (Function.update_self 1 (2 ^ n) s₀.mem)
-  refine ⟨?_, ?_⟩
-  · rw [outputList_eq_iff]
-    refine ⟨by simp [hmem1], fun k => ?_⟩
-    have hk_lt : k.val < 2 ^ n := by simpa using k.isLt
-    change t.mem (1 + 1 + k.val) =
-      (List.ofFn ((List.finRange n).foldl (tablePass opWord) t₀))[k.val]
-    rw [show 1 + 1 + k.val = 2 + k.val by omega, List.getElem_ofFn, h.2 ⟨k.val, hk_lt⟩]
-  · rw [List.length_ofFn]
-    fits
+  exact ⟨outputList_eq_iff.mpr ⟨by simp [hmem1], fun k => by
+      simpa [Block.read, List.getElem_ofFn, show 1 + 1 + k.val = 2 + k.val by omega] using
+        h.2 ⟨k.val, by simpa using k.isLt⟩⟩,
+    by
+      rw [List.length_ofFn]
+      fits⟩
 
 /-! ## Pure Yates intermediate-value bounds -/
 
-private theorem foldl_yatesPass_eq_of_fn {M R : Type*} [AddCommMonoid M] [Monoid R]
-    [DistribMulAction R M] {n : ℕ} (c : R) (f₀ : Finset (Fin n) → M) :
+private theorem foldl_tablePass_eq {M R : Type*} [AddCommMonoid M] [Monoid R]
+    [DistribMulAction R M] {n : ℕ} (c : R) (t : Fin (2 ^ n) → M) :
     ∀ (l : List (Fin n)) (k : Fin (2 ^ n)),
-      (l.foldl (tablePass (fun a b => a + c • b)) (fun m => f₀ (maskSet n m.val))) k =
-      yatesTransform c l f₀ (maskSet n k.val)
-  | [], _ => rfl
+      l.foldl (tablePass (fun a b => a + c • b)) t k =
+      yatesTransform c l (fun S => t (maskIndex S)) (maskSet n k.val)
+  | [], k => by simp
   | i :: l, k => by
     simp only [List.foldl_cons, yatesTransform_cons]
-    have hstep : tablePass (fun a b => a + c • b) (fun m => f₀ (maskSet n m.val)) i =
-        fun m : Fin (2 ^ n) => yatesPass c i f₀ (maskSet n m.val) := by
-      funext m
-      simp only [tablePass, yatesPass, mem_maskSet]
-      split_ifs with hm
-      · rw [maskSet_xor_two_pow hm]
-      · rfl
-    rw [hstep]
-    exact foldl_yatesPass_eq_of_fn c (yatesPass c i f₀) l k
+    rw [foldl_tablePass_eq c _ l k]
+    congr 1
+    funext S
+    simp only [tablePass, yatesPass, ← mem_maskSet, maskSet_maskIndex]
+    split_ifs with hS
+    · congr 2
+      rw [← maskIndex_maskSet ⟨_, _⟩,
+        maskSet_xor_two_pow (mem_maskSet.mp (by rwa [maskSet_maskIndex])), maskSet_maskIndex]
+    · rfl
 
-private theorem injOn_maskIndex_sdiff {n k : ℕ} (A : Finset (Fin n)) :
-    Set.InjOn (fun U : Finset (Fin n) => maskIndex (maskSet n k \ U))
-      ↑(maskSet n k ∩ A).powerset := by
-  intro U₁ hU₁ U₂ hU₂ hEq
-  have hU₁S : U₁ ⊆ maskSet n k := (Finset.mem_powerset.mp hU₁).trans Finset.inter_subset_left
-  have hU₂S : U₂ ⊆ maskSet n k := (Finset.mem_powerset.mp hU₂).trans Finset.inter_subset_left
-  have hset : maskSet n k \ U₁ = maskSet n k \ U₂ := by
-    have := congrArg (fun x => maskSet n x.val) hEq
-    simpa [maskSet_maskIndex] using this
-  calc
-    U₁ = maskSet n k \ (maskSet n k \ U₁) := (Finset.sdiff_sdiff_eq_self hU₁S).symm
-    _ = maskSet n k \ (maskSet n k \ U₂) := by rw [hset]
-    _ = U₂ := Finset.sdiff_sdiff_eq_self hU₂S
+private theorem sum_powerset_maskIndex_sdiff_le {n k : ℕ} (A : Finset (Fin n))
+    (f : Fin (2 ^ n) → ℕ) :
+    ∑ U ∈ (maskSet n k ∩ A).powerset, f (maskIndex (maskSet n k \ U)) ≤ ∑ m : Fin (2 ^ n), f m := by
+  rw [← Finset.sum_image (f := f)]
+  · exact Finset.sum_le_sum_of_subset (Finset.subset_univ _)
+  · intro U₁ hU₁ U₂ hU₂ hEq
+    have h₁ : U₁ ⊆ maskSet n k := (Finset.mem_powerset.mp hU₁).trans Finset.inter_subset_left
+    have h₂ : U₂ ⊆ maskSet n k := (Finset.mem_powerset.mp hU₂).trans Finset.inter_subset_left
+    have hset : maskSet n k \ U₁ = maskSet n k \ U₂ := by
+      simpa [maskSet_maskIndex] using congrArg (fun x => maskSet n x.val) hEq
+    rw [← Finset.sdiff_sdiff_eq_self h₁, hset, Finset.sdiff_sdiff_eq_self h₂]
 
-private theorem nat_yatesTransform_le (I : NatInstance) {l : List (Fin I.n)} (hl : l.Nodup)
-    (k : Fin (2 ^ I.n)) :
-    yatesTransform (1 : ℕ) l (fun S => I.entries[(maskIndex S).val]) (maskSet I.n k.val) ≤
-      I.totalSum := by
+private theorem nat_yatesTransform_le {n : ℕ} (t : Fin (2 ^ n) → ℕ) {l : List (Fin n)}
+    (hl : l.Nodup) (k : Fin (2 ^ n)) :
+    yatesTransform (1 : ℕ) l (fun S => t (maskIndex S)) (maskSet n k.val) ≤ ∑ m, t m := by
   rw [yatesTransform_apply (1 : ℕ) hl]
-  simp only [one_pow, one_smul]
-  let φ : Finset (Fin I.n) → Fin (2 ^ I.n) := fun U => maskIndex (maskSet I.n k.val \ U)
-  have hinj := injOn_maskIndex_sdiff (k := k.val) l.toFinset
-  calc
-    ∑ U ∈ (maskSet I.n k.val ∩ l.toFinset).powerset, I.entries[(φ U).val]
-        ≤ ∑ m : Fin (2 ^ I.n), I.entries[m.val] := by
-          rw [← Finset.sum_image (f := fun m : Fin (2 ^ I.n) => I.entries[m.val])
-            (fun _ h₁ _ h₂ => hinj h₁ h₂)]
-          exact Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ _)
-            (fun _ _ _ => Nat.zero_le _)
-    _ = I.totalSum := rfl
+  simpa only [one_pow, one_smul] using sum_powerset_maskIndex_sdiff_le (k := k.val) l.toFinset t
 
 private theorem int_yatesTransform_natAbs_le (I : IntInstance) (c : ℤ) (hc : c.natAbs = 1)
     {l : List (Fin I.n)} (hl : l.Nodup) (k : Fin (2 ^ I.n)) :
     (yatesTransform c l (fun S => I.entries[(maskIndex S).val]) (maskSet I.n k.val)).natAbs ≤
       I.sumAbs := by
   rw [yatesTransform_apply c hl]
-  let φ : Finset (Fin I.n) → Fin (2 ^ I.n) := fun U => maskIndex (maskSet I.n k.val \ U)
-  have hinj := injOn_maskIndex_sdiff (k := k.val) l.toFinset
-  have htri : (∑ U ∈ (maskSet I.n k.val ∩ l.toFinset).powerset,
-        c ^ #U • I.entries[(φ U).val]).natAbs ≤
-      ∑ U ∈ (maskSet I.n k.val ∩ l.toFinset).powerset, I.entries[(φ U).val].natAbs := by
-    refine (Int.natAbs_sum_le _ _).trans (Finset.sum_le_sum fun U _ => ?_)
-    rw [smul_eq_mul, Int.natAbs_mul, Int.natAbs_pow, hc, one_pow, one_mul]
-  calc
-    (∑ U ∈ (maskSet I.n k.val ∩ l.toFinset).powerset, c ^ #U • I.entries[(φ U).val]).natAbs
-        ≤ ∑ U ∈ (maskSet I.n k.val ∩ l.toFinset).powerset, I.entries[(φ U).val].natAbs := htri
-    _ ≤ ∑ m : Fin (2 ^ I.n), I.entries[m.val].natAbs := by
-        rw [← Finset.sum_image (f := fun m : Fin (2 ^ I.n) => I.entries[m.val].natAbs)
-          (fun _ h₁ _ h₂ => hinj h₁ h₂)]
-        exact Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ _)
-          (fun _ _ _ => Nat.zero_le _)
-    _ = I.sumAbs := rfl
+  refine ((Int.natAbs_sum_le _ _).trans (Finset.sum_le_sum fun U _ => ?_)).trans
+    (sum_powerset_maskIndex_sdiff_le (k := k.val) l.toFinset fun m => I.entries[m.val].natAbs)
+  rw [smul_eq_mul, Int.natAbs_mul, Int.natAbs_pow, hc, one_pow, one_mul]
 
 private theorem foldl_nat_eq_zeta (I : NatInstance) :
     List.ofFn ((List.finRange I.n).foldl (tablePass (· + ·))
@@ -728,13 +633,9 @@ private theorem foldl_nat_eq_zeta (I : NatInstance) :
   refine List.ext_getElem (by simp) fun k hk _ => ?_
   have hk' : k < 2 ^ I.n := by simpa using hk
   rw [List.getElem_ofFn, Vector.getElem_toList]
-  have heq := foldl_yatesPass_eq_of_fn (1 : ℕ) (fun S => I.entries[(maskIndex S).val])
+  have heq := foldl_tablePass_eq (1 : ℕ) (fun m : Fin (2 ^ I.n) => I.entries[m.val])
     (List.finRange I.n) ⟨k, hk'⟩
   simp only [one_smul] at heq
-  have hbase : (fun m : Fin (2 ^ I.n) => I.entries[(maskIndex (maskSet I.n m.val)).val]) =
-      fun m : Fin (2 ^ I.n) => I.entries[m.val] := by
-    funext m; simp
-  rw [hbase] at heq
   rw [heq, yatesTransform_one_apply (List.nodup_finRange I.n) _ (by simp),
     ← getElem_zeta I.entries (fun S => I.entries[(maskIndex S).val])
       (getElem_eq_maskIndex_maskSet I.entries) k hk']
@@ -743,56 +644,40 @@ private def signedTableOp (c : ℤ) (wa wb : ℕ) : ℕ :=
   Cslib.WordRAM.Signed.encode
     (Cslib.WordRAM.Signed.decode wa + c * Cslib.WordRAM.Signed.decode wb)
 
-private theorem foldl_int_yatesPass_eq {n : ℕ} (c : ℤ) (F₀ : Finset (Fin n) → ℤ)
+private theorem foldl_int_yatesPass_eq {n : ℕ} (c : ℤ) (t : Fin (2 ^ n) → ℤ)
     (l : List (Fin n)) (k : Fin (2 ^ n)) :
-    (l.foldl (tablePass (signedTableOp c))
-      (fun m => Cslib.WordRAM.Signed.encode (F₀ (maskSet n m.val)))) k =
-      Cslib.WordRAM.Signed.encode (yatesTransform c l F₀ (maskSet n k.val)) := by
+    l.foldl (tablePass (signedTableOp c)) (fun m => Cslib.WordRAM.Signed.encode (t m)) k =
+      Cslib.WordRAM.Signed.encode
+        (yatesTransform c l (fun S => t (maskIndex S)) (maskSet n k.val)) := by
   have hhom := List.foldl_hom
-    (fun (t : Fin (2 ^ n) → ℤ) m => Cslib.WordRAM.Signed.encode (t m))
+    (fun (u : Fin (2 ^ n) → ℤ) m => Cslib.WordRAM.Signed.encode (u m))
     (g₁ := tablePass (fun a b : ℤ => a + c • b))
-    (g₂ := tablePass (signedTableOp c))
-    (l := l) (init := fun m => F₀ (maskSet n m.val))
-    fun t i => tablePass_hom Cslib.WordRAM.Signed.encode _ _
-      (fun x y => by simp [signedTableOp, Cslib.WordRAM.Signed.decode_encode]) t i
+    (g₂ := tablePass (signedTableOp c)) (l := l) (init := t) fun u i =>
+      tablePass_hom Cslib.WordRAM.Signed.encode _ _
+        (fun x y => by simp [signedTableOp, Cslib.WordRAM.Signed.decode_encode]) u i
   exact (congrFun hhom k).trans
-    (congrArg Cslib.WordRAM.Signed.encode (foldl_yatesPass_eq_of_fn c F₀ l k))
+    (congrArg Cslib.WordRAM.Signed.encode (foldl_tablePass_eq c t l k))
 
-private theorem foldl_int_eq_transform (I : IntInstance) (c : ℤ) (hc : c = 1 ∨ c = -1) :
-    List.ofFn ((List.finRange I.n).foldl (tablePass (signedTableOp c))
+private theorem foldl_int_eq_transform (isMobius : Bool) (I : IntInstance) :
+    List.ofFn ((List.finRange I.n).foldl (tablePass (signedTableOp (if isMobius then -1 else 1)))
       (fun m : Fin (2 ^ I.n) => Cslib.WordRAM.Signed.encode I.entries[m.val])) =
-      (if c = 1 then Cslib.Algorithms.Lean.Yates.zeta I.entries
-       else Cslib.Algorithms.Lean.Yates.mobius I.entries).toList.map
+      (if isMobius then Cslib.Algorithms.Lean.Yates.mobius I.entries
+       else Cslib.Algorithms.Lean.Yates.zeta I.entries).toList.map
         Cslib.WordRAM.Signed.encode := by
-  have h0 : (fun m : Fin (2 ^ I.n) => Cslib.WordRAM.Signed.encode I.entries[m.val]) =
-      fun m => Cslib.WordRAM.Signed.encode (I.entries[(maskIndex (maskSet I.n m.val)).val]) := by
-    funext m; simp
-  rcases hc with rfl | rfl
-  · simp only [↓reduceIte]
-    refine List.ext_getElem (by simp) fun k hk _ => ?_
-    have hk' : k < 2 ^ I.n := by simpa using hk
-    rw [List.getElem_ofFn, List.getElem_map, Vector.getElem_toList]
-    have hlift := foldl_int_yatesPass_eq (1 : ℤ) (fun S => I.entries[(maskIndex S).val])
-      (List.finRange I.n) ⟨k, hk'⟩
-    rw [← h0] at hlift
-    rw [hlift]
-    congr 1
-    rw [yatesTransform_apply_of_subset (1 : ℤ) (List.nodup_finRange I.n) _ (by simp)]
-    simp only [one_pow, one_smul]
-    rw [getElem_zeta I.entries (fun S => I.entries[(maskIndex S).val])
-      (getElem_eq_maskIndex_maskSet I.entries) k hk', subsetZeta]
-  · simp only [show (-1 : ℤ) ≠ 1 by decide, ↓reduceIte]
-    refine List.ext_getElem (by simp) fun k hk _ => ?_
-    have hk' : k < 2 ^ I.n := by simpa using hk
-    rw [List.getElem_ofFn, List.getElem_map, Vector.getElem_toList]
-    have hlift := foldl_int_yatesPass_eq (-1 : ℤ) (fun S => I.entries[(maskIndex S).val])
-      (List.finRange I.n) ⟨k, hk'⟩
-    rw [← h0] at hlift
-    rw [hlift]
-    congr 1
-    rw [yatesTransform_neg_one_apply (List.nodup_finRange I.n) _ (by simp),
-      ← getElem_mobius I.entries (fun S => I.entries[(maskIndex S).val])
-        (getElem_eq_maskIndex_maskSet I.entries) k hk']
+  refine List.ext_getElem (by cases isMobius <;> simp) fun k hk _ => ?_
+  have hk' : k < 2 ^ I.n := by simpa using hk
+  rw [List.getElem_ofFn, List.getElem_map, Vector.getElem_toList,
+    foldl_int_yatesPass_eq (t := fun m : Fin (2 ^ I.n) => I.entries[m.val])]
+  congr 1
+  cases isMobius
+  · simpa only [Bool.false_eq_true, ↓reduceIte, one_pow, one_smul, subsetZeta,
+      yatesTransform_apply_of_subset (1 : ℤ) (List.nodup_finRange I.n) _ (by simp)] using
+      (getElem_zeta I.entries (fun S => I.entries[(maskIndex S).val])
+        (getElem_eq_maskIndex_maskSet I.entries) k hk').symm
+  · simpa only [↓reduceIte,
+      yatesTransform_neg_one_apply (List.nodup_finRange I.n) _ (by simp)] using
+      (getElem_mobius I.entries (fun S => I.entries[(maskIndex S).val])
+        (getElem_eq_maskIndex_maskSet I.entries) k hk').symm
 
 /-! ## Lifting to deterministic standard-basis `Program .standard` -/
 
@@ -813,7 +698,7 @@ private theorem exists_yates_program_of_spec {Inst : Type}
     ∃ r C : ℕ, ∃ prog : Program .standard r, ¬prog.ReadsWidth ∧ prog.IsRandFree ∧
       prog.ComputesListInTime (fun _ I => encode I)
         (fun I _ => C * ((nOf I + 1) * 2 ^ nOf I)) FitsW expected := by
-  obtain ⟨r, C₁, pc, prog₀, hnw₀, frontier, _, he⟩ :=
+  obtain ⟨r, C₁, pc, prog₀, hnw₀, _, _, he⟩ :=
     (butterflyProg_realizes hop).exists_standard_basis_init_program_state_from_words (0 : Fin 1)
   refine ⟨r, 5 * C₁ + 1, stripRand prog₀, not_readsWidth_stripRand hnw₀,
     isRandFree_stripRand prog₀, fun I w hfw hin_fits => ?_⟩
@@ -827,21 +712,9 @@ private theorem exists_yates_program_of_spec {Inst : Type}
       (butterflyProg opProg (nOf I))).mem := congrArg Memory.State.mem hmem
   refine ⟨m + 1, ⟨⟨pc, y⟩, m, _, runs_stripRand hruns, step_stripRand_of_halt hhalt,
     hymem ▸ hs.2.post.1, hs.2.post.2, rfl⟩, ?_⟩
-  have hmc := (framedTriple_iff_realization.mp hs.2).2.1
-  have hpow1 : 1 ≤ 2 ^ nOf I := Nat.one_le_two_pow
-  have hn_le : nOf I ≤ nOf I * 2 ^ nOf I := Nat.le_mul_of_pos_right _ hpow1
-  have hpos : 1 ≤ (nOf I + 1) * 2 ^ nOf I := by nlinarith
-  have hbudget :
-      memoryCost (butterflyProg opProg (nOf I)) (Memory.State.init (encode I)) +
-        2 * nOf I + 1 ≤ 5 * ((nOf I + 1) * 2 ^ nOf I) := by
-    nlinarith [hmc, hpow1, hn_le]
-  have hmul :
-      C₁ * (memoryCost (butterflyProg opProg (nOf I)) (Memory.State.init (encode I)) +
-        2 * nOf I + 1) ≤ C₁ * (5 * ((nOf I + 1) * 2 ^ nOf I)) :=
-    Nat.mul_le_mul_left C₁ hbudget
-  have hring : C₁ * (5 * ((nOf I + 1) * 2 ^ nOf I)) + (nOf I + 1) * 2 ^ nOf I =
-      (5 * C₁ + 1) * ((nOf I + 1) * 2 ^ nOf I) := by ring
-  linarith only [hsteps, hmul, hpos, hring]
+  have ⟨_, hmc, _⟩ := framedTriple_iff_realization.mp hs.2
+  nlinarith [Nat.one_le_two_pow (n := nOf I),
+    Nat.le_mul_of_pos_right (nOf I) (Nat.two_pow_pos (nOf I))]
 
 private def natAddProg (d : ℕ × ℕ) : Memory.Prog ℕ :=
   pure (Prod.fst d + Prod.snd d)
@@ -900,9 +773,8 @@ theorem natZetaAtProg_realizes :
     Realizes .exact natZetaAtProg encNatZetaAtArgs wordWords NatZetaAtSafe (fun a _ => a.n) := by
   unfold natZetaAtProg
   realize [outerStep_realizes natAddProg_realizes]
-  · unfold NatZetaAtSafe at h; exact h.1
-  · unfold NatZetaAtSafe at h
-    exact iterationSafe_imp h.2 (fun _ => rfl) (fun _ _ hs => hs)
+  · exact h.1
+  · exact iterationSafe_imp h.2 (fun _ => rfl) (fun _ _ hs => hs)
   · simp only [iterationWork_zero]
     exact le_rfl
 
@@ -920,42 +792,21 @@ theorem natZetaAtProg_spec {w : ℕ} (base n bound : ℕ) (t₀ : Fin (2 ^ n) �
           t.frontier = s₀.frontier ∧
           ∀ k : Fin (2 ^ n), t.mem (base + k.val) =
             ∑ S ∈ (maskSet n k.val).powerset, t₀ (maskIndex S) := by
-  let I : NatInstance := ⟨n, Vector.ofFn t₀⟩
-  have hI_sum : I.totalSum ≤ bound := by
-    simpa [NatInstance.totalSum, I] using htotal
-  have hP_fold : ∀ m ≤ n, ∀ k,
-      ((List.finRange n).take m).foldl (tablePass (· + ·)) t₀ k ≤ bound := by
-    intro m _ k
-    have heq := foldl_yatesPass_eq_of_fn (1 : ℕ) (fun S => I.entries[(maskIndex S).val])
-      ((List.finRange n).take m) k
-    simp only [one_smul] at heq
-    have hbase :
-        (fun x : Fin (2 ^ n) => I.entries[(maskIndex (maskSet n x.val)).val]) = t₀ := by
-      funext x
-      simp [I]
-    rw [hbase] at heq
-    rw [heq]
-    exact (nat_yatesTransform_le I ((List.nodup_finRange n).take) k).trans hI_sum
+  have hadd : (· + · : ℕ → ℕ → ℕ) = fun a b => a + (1 : ℕ) • b := by simp
   obtain ⟨hsafe, hloop⟩ := butterflyLoop_spec (w := w) (base := base)
     (opProg := natAddProg) (opSafe := fun w d _ => Fits w (Prod.fst d + Prod.snd d)) (· + ·)
     (fun v => v ≤ bound) t₀
-    (fun s u v hu hv => by
-      have hfit_uv : Fits w (u + v) := by fits
-      exact ⟨hfit_uv, hfit_uv, Memory.FramedTriple.pure ⟨rfl, rfl⟩⟩)
-    hP_fold s₀ hfr hfit_addr harr
-  have hfit1 : Fits w 1 := by fits
-  refine ⟨⟨hfit1, hsafe⟩, ?_⟩
+    (fun s u v hu hv => ⟨by fits, by fits, Memory.FramedTriple.pure ⟨rfl, rfl⟩⟩)
+    (fun m _ k => by
+      rw [hadd, foldl_tablePass_eq (1 : ℕ)]
+      exact (nat_yatesTransform_le t₀ (List.nodup_finRange n).take k).trans htotal)
+    s₀ hfr hfit_addr harr
+  refine ⟨⟨by fits, hsafe⟩, ?_⟩
   unfold natZetaAtProg
   refine (Memory.FramedTriple.call hloop subset_rfl fun _ t ht _ =>
     Memory.FramedTriple.pure (c := 0) ⟨ht.1, fun k => ?_⟩).mono (Nat.add_zero _).le fun _ _ => id
-  rw [ht.2 k]
-  have heq := foldl_yatesPass_eq_of_fn (1 : ℕ) (fun S => t₀ (maskIndex S)) (List.finRange n) k
-  simp only [one_smul] at heq
-  have hbase : (fun x : Fin (2 ^ n) => t₀ (maskIndex (maskSet n x.val))) = t₀ := by
-    funext x
-    simp
-  rw [hbase] at heq
-  rw [heq, yatesTransform_one_apply (List.nodup_finRange n) _ (by simp)]
+  rw [ht.2 k, hadd, foldl_tablePass_eq (1 : ℕ),
+    yatesTransform_one_apply (List.nodup_finRange n) _ (by simp)]
   rfl
 
 end
@@ -976,39 +827,22 @@ theorem exists_zetaNat_program :
   refine exists_yates_program_of_spec natAddProg_realizes NatInstance.n NatInstance.encode
     NatInstance.FitsWidth (fun I => (Cslib.Algorithms.Lean.Yates.zeta I.entries).toList)
     (fun _ => rfl) (fun I => by simp [NatInstance.encode])
-    (fun I {w} hfit => by
-      have := Nat.one_le_two_pow (n := I.n)
-      exact hfit.of_le (by
-        simp only [NatInstance.length_encode]
-        unfold NatInstance.wordBound; omega))
-    fun I {w} hfit => ?_
-  let t₀ : Fin (2 ^ I.n) → ℕ := fun m => I.entries[m.val]
-  have hP_fold : ∀ m ≤ I.n, ∀ k,
-      ((List.finRange I.n).take m).foldl (tablePass (· + ·)) t₀ k ≤ I.totalSum := by
-    intro m _ k
-    have heq := foldl_yatesPass_eq_of_fn (1 : ℕ) (fun S => I.entries[(maskIndex S).val])
-      ((List.finRange I.n).take m) k
-    simp only [one_smul] at heq
-    have hbase :
-        (fun x : Fin (2 ^ I.n) => I.entries[(maskIndex (maskSet I.n x.val)).val]) = t₀ := by
-      funext x; simp [t₀]
-    rw [hbase] at heq
-    rw [heq]
-    exact nat_yatesTransform_le I ((List.nodup_finRange I.n).take) k
+    (fun I {w} hfit => by wram_omega [I.length_encode]) fun I {w} hfit => ?_
+  have hadd : (· + · : ℕ → ℕ → ℕ) = fun a b => a + (1 : ℕ) • b := by simp
   have hbf := butterflyProg_spec (w := w) (n := I.n) (opProg := natAddProg)
     (opSafe := fun w d _ => Fits w (Prod.fst d + Prod.snd d))
-    (· + ·) (fun v => v ≤ I.totalSum) t₀
-    (fun s u v hu hv => by
-      have hfit_uv : Fits w (u + v) := hfit.of_le (by
-        have := Nat.one_le_two_pow (n := I.n)
-        unfold NatInstance.wordBound; omega)
-      exact ⟨hfit_uv, hfit_uv, Memory.FramedTriple.pure ⟨rfl, rfl⟩⟩)
-    hP_fold (Memory.State.init I.encode)
-    (by simp only [Memory.State.init, NatInstance.length_encode]; omega)
-    (hfit.of_le (by unfold NatInstance.wordBound; omega))
+    (· + ·) (fun v => v ≤ I.totalSum) (fun m : Fin (2 ^ I.n) => I.entries[m.val])
+    (fun s u v hu hv => ⟨by wram_omega, by wram_omega, Memory.FramedTriple.pure ⟨rfl, rfl⟩⟩)
+    (fun m _ k => by
+      rw [hadd, foldl_tablePass_eq (1 : ℕ)]
+      exact nat_yatesTransform_le (fun j : Fin (2 ^ I.n) => I.entries[j.val])
+        (List.nodup_finRange I.n).take k)
+    (Memory.State.init I.encode) (by
+      simp only [Memory.State.init, NatInstance.length_encode]
+      omega) (by wram_omega)
     (fun k => by
-      have hk := init_mem_entry I.n (xs := I.entries.toList) (by simp) k
-      simpa only [NatInstance.encode, t₀, Vector.getElem_toList] using hk)
+      simpa only [NatInstance.encode, Vector.getElem_toList] using
+        init_mem_entry I.n (xs := I.entries.toList) (by simp) k)
   rwa [foldl_nat_eq_zeta I] at hbf
 
 end
@@ -1028,88 +862,47 @@ private theorem signed_butterfly_spec (isMobius : Bool) (I : IntInstance) {w : �
     ButterflyProgSafe opProg opSafe w I.n s₀ ∧
       Memory.FramedTriple w s₀ (butterflyProg opProg I.n) (3 * I.n * 2 ^ I.n + 1) {x | 1 ≤ x}
         fun r t => outputList t.mem r = expected ∧ Fits w (r + expected.length) := by
-  let opProg := if isMobius then signedSubProg else signedAddProg
-  let opSafe : ℕ → ℕ × ℕ → Memory.State → Prop :=
-    if isMobius then
-      fun w d _ => Fits w 2 ∧ Fits w (Prod.snd d + 1) ∧
-        Fits w (2 * (Prod.fst d / 2 + Prod.snd d / 2) + 1)
-    else
-      fun w d _ => Fits w 2 ∧ Fits w (2 * (Prod.fst d / 2 + Prod.snd d / 2) + 1)
+  intro opProg opSafe s₀ expected
   let c : ℤ := if isMobius then -1 else 1
-  have hc_abs : c.natAbs = 1 := by cases isMobius <;> simp [c]
+  have hc_abs : c.natAbs = 1 := by cases isMobius <;> decide
   let t₀ : Fin (2 ^ I.n) → ℕ := fun m => Cslib.WordRAM.Signed.encode I.entries[m.val]
   let Pval (u : ℕ) : Prop := ∃ z : ℤ, z.natAbs ≤ I.sumAbs ∧ u = Cslib.WordRAM.Signed.encode z
-  have hP_fold : ∀ m ≤ I.n, ∀ k,
-      Pval (((List.finRange I.n).take m).foldl (tablePass (signedTableOp c)) t₀ k) := by
-    intro m _ k
-    have h0 : t₀ = fun x => Cslib.WordRAM.Signed.encode
-        (I.entries[(maskIndex (maskSet I.n x.val)).val]) := by
-      funext x; simp [t₀]
-    have hlift := foldl_int_yatesPass_eq c (fun S => I.entries[(maskIndex S).val])
-      ((List.finRange I.n).take m) k
-    rw [← h0] at hlift
-    exact ⟨_, int_yatesTransform_natAbs_le I c hc_abs ((List.nodup_finRange I.n).take) k, hlift⟩
-  have hfit_2 : Fits w 2 := hfit.of_le (by
-    have := Nat.one_le_two_pow (n := I.n)
-    unfold IntInstance.wordBound; omega)
   have hop_exec : ∀ (s : Memory.State) (u v : ℕ), Pval u → Pval v →
       opSafe w (u, v) s ∧ Fits w (signedTableOp c u v) ∧
-        Memory.FramedTriple w s (opProg (u, v)) 0 ∅ fun r t =>
-          r = signedTableOp c u v ∧ t = s := by
-    intro s u v ⟨za, hza, hu⟩ ⟨zb, hzb, hv⟩
-    subst hu; subst hv
-    have hpow2 : 1 ≤ 2 ^ I.n := Nat.one_le_two_pow
-    have hdiv : 2 * (Cslib.WordRAM.Signed.encode za / 2 +
-        Cslib.WordRAM.Signed.encode zb / 2) + 1 ≤ I.wordBound := by
+        Memory.FramedTriple w s (opProg (u, v)) 0 ∅ fun r t => r = signedTableOp c u v ∧ t = s := by
+    rintro s _ _ ⟨za, hza, rfl⟩ ⟨zb, hzb, rfl⟩
+    have hdiv : Fits w (2 * (Cslib.WordRAM.Signed.encode za / 2 +
+        Cslib.WordRAM.Signed.encode zb / 2) + 1) := by
       simp only [Cslib.WordRAM.Signed.encode_div_two]
-      unfold IntInstance.wordBound; omega
+      wram_omega
     have hop_w : signedTableOp c (Cslib.WordRAM.Signed.encode za) (Cslib.WordRAM.Signed.encode zb) =
         Cslib.WordRAM.Signed.encode (za + c * zb) := by
       simp [signedTableOp, Cslib.WordRAM.Signed.decode_encode]
     have hfit_res : Fits w (signedTableOp c (Cslib.WordRAM.Signed.encode za)
         (Cslib.WordRAM.Signed.encode zb)) := by
       rw [hop_w]
-      have hcb : (c * zb).natAbs = zb.natAbs := by rw [Int.natAbs_mul, hc_abs, one_mul]
-      have hab : (za + c * zb).natAbs ≤ za.natAbs + zb.natAbs := by
-        have := Int.natAbs_add_le za (c * zb); omega
-      have henc := Cslib.WordRAM.Signed.encode_le_two_mul_add_one hab
-      exact hfit.of_le (by unfold IntInstance.wordBound; omega)
+      wram_omega [Cslib.WordRAM.Signed.encode_le_two_mul_add_one
+        (by simpa [Int.natAbs_mul, hc_abs] using Int.natAbs_add_le za (c * zb))]
     cases isMobius
-    · dsimp only [opProg, opSafe, Bool.false_eq_true, ↓reduceIte]
-      exact ⟨⟨hfit_2, hfit.of_le hdiv⟩, hfit_res, framedTriple_iff_realization.mpr
-        ⟨validHistory_signedAddProg w s _, (memoryCost_signedAddProg _ s).le,
-          (congrArg (Memory.Modifies ∅ s) (clientState_signedAddProg s _)).mpr (.refl ∅ s),
-          (clientResult_signedAddProg s za zb).trans (by simpa [c] using hop_w.symm),
-          clientState_signedAddProg s _⟩⟩
-    · dsimp only [opProg, opSafe, ↓reduceIte]
-      have hb1 : Cslib.WordRAM.Signed.encode zb + 1 ≤ I.wordBound := by
-        have := Cslib.WordRAM.Signed.encode_le_two_mul_add_one hzb
-        unfold IntInstance.wordBound; omega
-      exact ⟨⟨hfit_2, hfit.of_le hb1, hfit.of_le hdiv⟩, hfit_res, framedTriple_iff_realization.mpr
-        ⟨validHistory_signedSubProg w s _, (memoryCost_signedSubProg _ s).le,
-          (congrArg (Memory.Modifies ∅ s) (clientState_signedSubProg s _)).mpr (.refl ∅ s),
-          (clientResult_signedSubProg s za zb).trans (by
-            simpa [c, sub_eq_add_neg] using hop_w.symm), clientState_signedSubProg s _⟩⟩
-  have hlist : List.ofFn ((List.finRange I.n).foldl (tablePass (signedTableOp c)) t₀) =
-      (if isMobius then Cslib.Algorithms.Lean.Yates.mobius I.entries
-       else Cslib.Algorithms.Lean.Yates.zeta I.entries).toList.map
-        Cslib.WordRAM.Signed.encode := by
-    cases isMobius
-    · have h1 := foldl_int_eq_transform I 1 (Or.inl rfl)
-      simp only [↓reduceIte] at h1
-      simpa only [Bool.false_eq_true, ↓reduceIte, c, t₀] using h1
-    · have h1 := foldl_int_eq_transform I (-1) (Or.inr rfl)
-      simp only [show (-1 : ℤ) ≠ 1 by decide, ↓reduceIte] at h1
-      simpa only [↓reduceIte, c, t₀] using h1
-  have hbf := butterflyProg_spec (w := w) (n := I.n) (opProg := opProg) (opSafe := opSafe)
-    (signedTableOp c) Pval t₀ hop_exec hP_fold (Memory.State.init I.encode)
-    (by simp only [Memory.State.init, IntInstance.length_encode]; omega)
-    (hfit.of_le (by unfold IntInstance.wordBound; omega))
-    (fun k => by
-      have hk := init_mem_entry I.n (xs := I.entries.toList.map Cslib.WordRAM.Signed.encode)
-        (by simp) k
-      simpa [IntInstance.encode, t₀] using hk)
-  rwa [hlist] at hbf
+    · exact ⟨⟨by wram_omega, hdiv⟩, hfit_res, Memory.FramedTriple.of_readOnly
+        (validHistory_signedAddProg w s _) (clientState_signedAddProg s _)
+        ((clientResult_signedAddProg s za zb).trans (by simpa [c] using hop_w.symm))
+        (memoryCost_signedAddProg _ s).le⟩
+    · exact ⟨⟨by wram_omega, by wram_omega [Cslib.WordRAM.Signed.encode_le_two_mul_add_one hzb],
+          hdiv⟩, hfit_res, Memory.FramedTriple.of_readOnly
+        (validHistory_signedSubProg w s _) (clientState_signedSubProg s _)
+        ((clientResult_signedSubProg s za zb).trans (by simpa [c, sub_eq_add_neg] using hop_w.symm))
+        (memoryCost_signedSubProg _ s).le⟩
+  simpa only [expected, c, t₀, foldl_int_eq_transform isMobius I] using
+    butterflyProg_spec (w := w) (n := I.n) (signedTableOp c) Pval t₀ hop_exec
+      (fun m _ k => ⟨_, int_yatesTransform_natAbs_le I c hc_abs (List.nodup_finRange I.n).take k,
+        foldl_int_yatesPass_eq c (fun j : Fin (2 ^ I.n) => I.entries[j.val]) _ k⟩)
+      s₀ (by
+        simp only [s₀, Memory.State.init, IntInstance.length_encode]
+        omega) (by wram_omega)
+      (fun k => by
+        simpa [s₀, IntInstance.encode, t₀] using
+          init_mem_entry I.n (xs := I.entries.toList.map Cslib.WordRAM.Signed.encode) (by simp) k)
 
 public section
 
@@ -1128,11 +921,7 @@ theorem exists_zetaInt_program :
     IntInstance.FitsWidth
     (fun I => (Cslib.Algorithms.Lean.Yates.zeta I.entries).toList.map Cslib.WordRAM.Signed.encode)
     (fun _ => rfl) (fun I => by simp [IntInstance.encode])
-    (fun I {w} hfit => by
-      have := Nat.one_le_two_pow (n := I.n)
-      exact hfit.of_le (by
-        simp only [IntInstance.length_encode]
-        unfold IntInstance.wordBound; omega))
+    (fun I {w} hfit => by wram_omega [I.length_encode])
     (fun I {_} hfit => signed_butterfly_spec false I hfit)
 
 /-- **Signed fast Möbius transform on the word RAM (`O((n + 1) · 2 ^ n)`).** There is a uniform
@@ -1151,11 +940,7 @@ theorem exists_mobiusInt_program :
     (fun I => (Cslib.Algorithms.Lean.Yates.mobius I.entries).toList.map
       Cslib.WordRAM.Signed.encode)
     (fun _ => rfl) (fun I => by simp [IntInstance.encode])
-    (fun I {w} hfit => by
-      have := Nat.one_le_two_pow (n := I.n)
-      exact hfit.of_le (by
-        simp only [IntInstance.length_encode]
-        unfold IntInstance.wordBound; omega))
+    (fun I {w} hfit => by wram_omega [I.length_encode])
     (fun I {_} hfit => signed_butterfly_spec true I hfit)
 
 end

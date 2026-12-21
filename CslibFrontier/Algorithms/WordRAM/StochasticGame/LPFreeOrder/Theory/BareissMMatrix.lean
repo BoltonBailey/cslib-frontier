@@ -15,7 +15,6 @@ import CslibFrontier.Tactic.LinarithCast
 import Mathlib.LinearAlgebra.Matrix.ToLinearEquiv
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Ring
 
 /-!
 # Sharp `2 ^ r` No-Pivot M-Matrix Bareiss Elimination
@@ -138,22 +137,16 @@ theorem bareissLimbs_pos (r w : ℕ) : 1 ≤ bareissLimbs r w := by
 /-- When the word width satisfies `2 * (r + 2) ≤ w`, a single half-word limb suffices. -/
 theorem bareissLimbs_eq_one_of_le {r w : ℕ} (hw : 2 * (r + 2) ≤ w) :
     bareissLimbs r w = 1 := by
-  unfold bareissLimbs
-  have hhalf : r + 2 ≤ w / 2 := by omega
-  have hne : w / 2 ≠ 0 := by omega
-  simp only [hne, ↓reduceIte]
+  simp only [bareissLimbs, show w / 2 ≠ 0 by omega, ↓reduceIte]
   exact Nat.div_eq_of_lt_le (by omega) (by omega)
 
 private theorem two_pow_le_radix_pow_bareissLimbs {r w : ℕ} (hw : 2 ≤ w) :
     2 ^ (r + 2) ≤ (Cslib.WordRAM.Multiword.radix w) ^ bareissLimbs r w := by
   rw [Cslib.WordRAM.Multiword.radix, ← pow_mul]
   refine Nat.pow_le_pow_right (by decide) ?_
-  unfold bareissLimbs
-  have hpos : 0 < w / 2 := by omega
-  have hne : w / 2 ≠ 0 := by omega
-  simp only [hne, ↓reduceIte]
-  have hmod := Nat.div_add_mod (r + 2 + (w / 2 - 1)) (w / 2)
-  have hlt := Nat.mod_lt (r + 2 + (w / 2 - 1)) hpos
+  simp only [bareissLimbs, show w / 2 ≠ 0 by omega, ↓reduceIte]
+  have := Nat.div_add_mod (r + 2 + (w / 2 - 1)) (w / 2)
+  have := Nat.mod_lt (r + 2 + (w / 2 - 1)) (show 0 < w / 2 by omega)
   omega
 
 section HalfAvgNormalForms
@@ -209,9 +202,7 @@ private theorem halfAvgSystemMatrix_apply_lt (i : Fin r) {j : Fin (r + 1)} (hj :
 private theorem halfAvgSystemMatrix_apply_castLE {k : ℕ} (hk : k ≤ r) (i : Fin r) (s : Fin k) :
     halfAvgSystemMatrix A b i (Fin.castLE (Nat.le_trans hk (Nat.le_succ r)) s) =
       halfAvgMMatrix A i (Fin.castLE hk s) := by
-  have hlt : (Fin.castLE (Nat.le_trans hk (Nat.le_succ r)) s).val < r :=
-    Nat.lt_of_lt_of_le s.isLt hk
-  rw [halfAvgSystemMatrix_apply_lt A b i hlt]
+  rw [halfAvgSystemMatrix_apply_lt A b i (Nat.lt_of_lt_of_le s.isLt hk)]
   rfl
 
 end HalfAvgNormalForms
@@ -249,116 +240,74 @@ theorem nonneg_of_mulVec_nonneg (hA : IsHalfAvgAbsorbing A) {x : Fin r → ℚ}
   by_contra hnot
   push Not at hnot
   obtain ⟨i₀, hi₀⟩ := hnot
-  -- Isolate the nonempty minimizer set `S = argmin x` with negative minimum `m < 0`.
-  have hne : (Finset.univ : Finset (Fin r)).Nonempty := ⟨i₀, Finset.mem_univ i₀⟩
-  let m : ℚ := Finset.univ.inf' hne x
-  have hm_neg : m < 0 := lt_of_le_of_lt (Finset.inf'_le x (Finset.mem_univ i₀)) hi₀
-  have hge_m : ∀ j, m ≤ x j := fun j => Finset.inf'_le x (Finset.mem_univ j)
-  let S : Finset (Fin r) := Finset.univ.filter fun i => x i = m
-  have hSne : S.Nonempty := by
-    obtain ⟨i₁, _, hi₁⟩ := Finset.exists_mem_eq_inf' hne x
-    exact ⟨i₁, Finset.mem_filter.mpr ⟨Finset.mem_univ i₁, hi₁.symm⟩⟩
-  -- By absorption, pick `i ∈ S` with internal row sum `< 2` and compare row `i` against `2m`.
-  obtain ⟨i, hiS, hsumS⟩ := hA.absorbing S hSne
-  have hxi : x i = m := (Finset.mem_filter.mp hiS).2
-  have hge_row : 0 ≤ 2 * m - ∑ j : Fin r, (A i j : ℚ) * x j := by
-    rw [← hxi, ← halfAvgMMatrixQ_mulVec_apply]
+  obtain ⟨i₁, -, hi₁⟩ := Finset.exists_min_image univ x ⟨i₀, mem_univ i₀⟩
+  have hm_neg : x i₁ < 0 := lt_of_le_of_lt (hi₁ i₀ (mem_univ _)) hi₀
+  let S : Finset (Fin r) := univ.filter fun i => x i = x i₁
+  obtain ⟨i, hiS, hsumS⟩ := hA.absorbing S ⟨i₁, mem_filter.mpr ⟨mem_univ _, rfl⟩⟩
+  have hge_row : 0 ≤ 2 * x i₁ - ∑ j : Fin r, (A i j : ℚ) * x j := by
+    rw [← (mem_filter.mp hiS).2, ← halfAvgMMatrixQ_mulVec_apply]
     exact hx i
-  have hA_nonneg : ∀ j, (0 : ℚ) ≤ (A i j : ℚ) := fun j => by exact_mod_cast hA.nonneg i j
-  have hA_sum : ∑ j : Fin r, (A i j : ℚ) ≤ 2 := by exact_mod_cast hA.rowSum_le i
-  have hA_sumS : ∑ j ∈ S, (A i j : ℚ) < 2 := by exact_mod_cast hsumS
-  have hsplit : ∑ j : Fin r, (A i j : ℚ) * x j =
-      ∑ j ∈ S, (A i j : ℚ) * m + ∑ j ∈ Sᶜ, (A i j : ℚ) * x j := by
-    rw [← Finset.sum_add_sum_compl S (f := fun j => (A i j : ℚ) * x j)]
-    congr 1
-    refine Finset.sum_congr rfl fun j hj => ?_
-    rw [(Finset.mem_filter.mp hj).2]
-  have hlt_2m : 2 * m < ∑ j : Fin r, (A i j : ℚ) * x j := by
-    rw [hsplit]
+  have hA_nn : ∀ j, (0 : ℚ) ≤ (A i j : ℚ) := fun j => by exact_mod_cast hA.nonneg i j
+  have hlt_2m : 2 * x i₁ < ∑ j : Fin r, (A i j : ℚ) * x j := by
     by_cases hcompl : ∃ j ∈ Sᶜ, 0 < (A i j : ℚ)
     · obtain ⟨j₀, hj₀, hpos⟩ := hcompl
-      have hxj₀ : m < x j₀ := by
-        have hne_m : x j₀ ≠ m := fun heq =>
-          (Finset.mem_compl.mp hj₀) (Finset.mem_filter.mpr ⟨Finset.mem_univ _, heq⟩)
-        exact lt_of_le_of_ne (hge_m j₀) hne_m.symm
-      have hstrict : ∑ j ∈ Sᶜ, (A i j : ℚ) * m < ∑ j ∈ Sᶜ, (A i j : ℚ) * x j :=
-        Finset.sum_lt_sum (fun j _ => mul_le_mul_of_nonneg_left (hge_m j) (hA_nonneg j))
-          ⟨j₀, hj₀, mul_lt_mul_of_pos_left hxj₀ hpos⟩
-      have htot : ∑ j ∈ S, (A i j : ℚ) * m + ∑ j ∈ Sᶜ, (A i j : ℚ) * m =
-          (∑ j : Fin r, (A i j : ℚ)) * m := by
-        rw [← Finset.sum_mul, ← Finset.sum_mul, ← add_mul, Finset.sum_add_sum_compl]
-      have h2m : 2 * m ≤ (∑ j : Fin r, (A i j : ℚ)) * m :=
-        mul_le_mul_of_nonpos_right hA_sum hm_neg.le
-      linarith
+      have hxj₀ : x i₁ < x j₀ := lt_of_le_of_ne (hi₁ j₀ (mem_univ _)) fun heq =>
+        (mem_compl.mp hj₀) (mem_filter.mpr ⟨mem_univ _, heq.symm⟩)
+      have hstrict : (∑ j : Fin r, (A i j : ℚ)) * x i₁ < ∑ j : Fin r, (A i j : ℚ) * x j := by
+        rw [Finset.sum_mul]
+        exact Finset.sum_lt_sum
+          (fun j _ => mul_le_mul_of_nonneg_left (hi₁ j (mem_univ _)) (hA_nn j))
+          ⟨j₀, mem_univ j₀, mul_lt_mul_of_pos_left hxj₀ hpos⟩
+      exact (mul_le_mul_of_nonpos_right
+        (by exact_mod_cast hA.rowSum_le i) hm_neg.le).trans_lt hstrict
     · push Not at hcompl
-      have hzero : ∑ j ∈ Sᶜ, (A i j : ℚ) * x j = 0 := by
-        refine Finset.sum_eq_zero fun j hj => ?_
-        have h0 : (A i j : ℚ) = 0 := le_antisymm (hcompl j hj) (hA_nonneg j)
-        simp [h0]
-      rw [hzero, add_zero, ← Finset.sum_mul]
-      exact mul_lt_mul_of_neg_right hA_sumS hm_neg
+      have hsum_eq : ∑ j : Fin r, (A i j : ℚ) * x j = (∑ j ∈ S, (A i j : ℚ)) * x i₁ := by
+        rw [Finset.sum_mul, ← Finset.sum_subset (subset_univ S) fun j _ hjS => by
+          simp [le_antisymm (hcompl j (mem_compl.mpr hjS)) (hA_nn j)]]
+        exact Finset.sum_congr rfl fun j hj => by rw [(mem_filter.mp hj).2]
+      exact hsum_eq.symm ▸ mul_lt_mul_of_neg_right (by exact_mod_cast hsumS) hm_neg
   linarith
 
 /-- Every absorbing half-average M-matrix `2I - A` is nonsingular over `ℚ`. -/
 theorem det_ne_zero_rat (hA : IsHalfAvgAbsorbing A) : (halfAvgMMatrixQ A).det ≠ 0 := by
   intro hdet
   obtain ⟨x, hx0, hMx⟩ := Matrix.exists_mulVec_eq_zero_iff.mpr hdet
-  have hpos : ∀ i, 0 ≤ x i := hA.nonneg_of_mulVec_nonneg fun i => by simp [hMx]
-  have hneg : ∀ i, 0 ≤ (-x) i := hA.nonneg_of_mulVec_nonneg fun i => by
-    simp [Matrix.mulVec_neg, hMx]
-  apply hx0
-  funext i
-  change x i = 0
-  have h1 := hpos i
-  have h2 : 0 ≤ -x i := hneg i
-  linarith
+  have hpos := hA.nonneg_of_mulVec_nonneg (x := x) fun i => by simp [hMx]
+  have hneg := hA.nonneg_of_mulVec_nonneg (x := -x) fun i => by simp [Matrix.mulVec_neg, hMx]
+  exact hx0 <| funext fun i => le_antisymm (neg_nonneg.mp (hneg i)) (hpos i)
 
 /-- The inverse `(2I - A)⁻¹` has nonnegative entries over `ℚ`. -/
 theorem inv_apply_nonneg (hA : IsHalfAvgAbsorbing A) (i j : Fin r) :
     0 ≤ (halfAvgMMatrixQ A)⁻¹ i j := by
-  have hdet := hA.det_ne_zero_rat
-  have hcol : ∀ k, (halfAvgMMatrixQ A *ᵥ fun t => (halfAvgMMatrixQ A)⁻¹ t j) k =
+  refine hA.nonneg_of_mulVec_nonneg (x := fun t => (halfAvgMMatrixQ A)⁻¹ t j) (fun k => ?_) i
+  have hmul := congrFun (congrFun (Matrix.mul_nonsing_inv (halfAvgMMatrixQ A)
+    (isUnit_iff_ne_zero.mpr hA.det_ne_zero_rat)) k) j
+  have hcol : (halfAvgMMatrixQ A *ᵥ fun t => (halfAvgMMatrixQ A)⁻¹ t j) k =
       if k = j then 1 else 0 := by
-    intro k
-    have hmul := congrFun (congrFun (Matrix.mul_nonsing_inv (halfAvgMMatrixQ A)
-      (isUnit_iff_ne_zero.mpr hdet)) k) j
     simpa [Matrix.mul_apply, mulVec, dotProduct, Matrix.one_apply] using hmul
-  have hnn : ∀ k, 0 ≤ (halfAvgMMatrixQ A *ᵥ fun t => (halfAvgMMatrixQ A)⁻¹ t j) k := by
-    intro k
-    rw [hcol k]
-    split_ifs <;> norm_num
-  exact hA.nonneg_of_mulVec_nonneg hnn i
+  rw [hcol]
+  split_ifs <;> norm_num
 
 /-- Solutions to `(2I - A) x = y` with `0 ≤ y ≤ (2I - A) 1` lie in `[0, 1]^r`. -/
 theorem inv_mulVec_mem_Icc (hA : IsHalfAvgAbsorbing A) {y : Fin r → ℚ}
     (hy0 : ∀ i, 0 ≤ y i) (hy1 : ∀ i, y i ≤ 2 - ∑ j : Fin r, (A i j : ℚ)) :
     ∀ i, 0 ≤ ((halfAvgMMatrixQ A)⁻¹ *ᵥ y) i ∧ ((halfAvgMMatrixQ A)⁻¹ *ᵥ y) i ≤ 1 := by
-  have hdet := hA.det_ne_zero_rat
   have hMy : halfAvgMMatrixQ A *ᵥ ((halfAvgMMatrixQ A)⁻¹ *ᵥ y) = y := by
-    rw [Matrix.mulVec_mulVec, Matrix.mul_nonsing_inv _ (isUnit_iff_ne_zero.mpr hdet),
+    rw [Matrix.mulVec_mulVec, Matrix.mul_nonsing_inv _ (isUnit_iff_ne_zero.mpr hA.det_ne_zero_rat),
       Matrix.one_mulVec]
-  have hlow : ∀ i, 0 ≤ ((halfAvgMMatrixQ A)⁻¹ *ᵥ y) i :=
-    hA.nonneg_of_mulVec_nonneg fun i => by
-      rw [hMy]
-      exact hy0 i
-  have hhi : ∀ i, 0 ≤ (((fun _ : Fin r => (1 : ℚ)) - (halfAvgMMatrixQ A)⁻¹ *ᵥ y) i) :=
-    hA.nonneg_of_mulVec_nonneg fun i => by
-      rw [Matrix.mulVec_sub, Pi.sub_apply, hMy, halfAvgMMatrixQ_mulVec_ones]
-      linarith [hy1 i]
-  intro i
-  have hi' := hhi i
-  simp only [Pi.sub_apply] at hi'
-  exact ⟨hlow i, by linarith⟩
+  exact fun i =>
+    ⟨hA.nonneg_of_mulVec_nonneg (fun k => by rw [hMy]; exact hy0 k) i,
+     sub_nonneg.mp (hA.nonneg_of_mulVec_nonneg (x := (fun _ => 1) - (halfAvgMMatrixQ A)⁻¹ *ᵥ y)
+       (fun k => by
+         rw [Matrix.mulVec_sub, Pi.sub_apply, hMy, halfAvgMMatrixQ_mulVec_ones]
+         linarith [hy1 k]) i)⟩
 
 end Properties
 
 private def finSumUnitEquiv (k : ℕ) : Fin k ⊕ Unit ≃ Fin (k + 1) where
   toFun := Sum.elim Fin.castSucc fun _ => Fin.last k
   invFun := Fin.lastCases (Sum.inr ()) Sum.inl
-  left_inv := by
-    rintro (i | ⟨⟩)
-    · simp
-    · simp
+  left_inv := by rintro (i | ⟨⟩) <;> simp
   right_inv := fun i => Fin.lastCases (by simp) (fun j => by simp) i
 
 private theorem det_border_halfAvg {k : ℕ} {A : Matrix (Fin (k + 1)) (Fin (k + 1)) ℤ}
@@ -378,99 +327,58 @@ private theorem det_border_halfAvg {k : ℕ} {A : Matrix (Fin (k + 1)) (Fin (k +
         (fun j : Fin k => -(A (Fin.last k) j.castSucc : ℚ))
         (2 - (A (Fin.last k) (Fin.last k) : ℚ)) := by
     ext i j
-    rcases i with i | ⟨⟩ <;> rcases j with j | ⟨⟩
-    · simp [e, finSumUnitEquiv, Matrix.border, halfAvgMMatrixQ_apply, A₀]
-    · have hne : (Fin.castSucc i : Fin (k + 1)) ≠ Fin.last k := Fin.castSucc_ne_last i
-      simp [e, finSumUnitEquiv, Matrix.border, halfAvgMMatrixQ_apply, hne]
-    · have hne : Fin.last k ≠ (Fin.castSucc j : Fin (k + 1)) := (Fin.castSucc_ne_last j).symm
-      simp [e, finSumUnitEquiv, Matrix.border, halfAvgMMatrixQ_apply, hne]
-    · simp [e, finSumUnitEquiv, Matrix.border, halfAvgMMatrixQ_apply]
-  have hdet_eq : (halfAvgMMatrixQ A).det = ((halfAvgMMatrixQ A).submatrix e e).det :=
-    (Matrix.det_submatrix_equiv_self e (halfAvgMMatrixQ A)).symm
-  rw [hdet_eq, hre, Matrix.det_border hA₀.det_ne_zero_rat]
+    rcases i with i | ⟨⟩ <;> rcases j with j | ⟨⟩ <;>
+      simp [e, finSumUnitEquiv, Matrix.border, halfAvgMMatrixQ_apply, A₀,
+        Fin.castSucc_ne_last, (Fin.castSucc_ne_last _).symm]
+  rw [← Matrix.det_submatrix_equiv_self e, hre, Matrix.det_border hA₀.det_ne_zero_rat]
   congr 1
-  have hneg : (fun j : Fin k => -(A (Fin.last k) j.castSucc : ℚ)) ⬝ᵥ
-      ((halfAvgMMatrixQ A₀)⁻¹ *ᵥ fun i : Fin k => -(A i.castSucc (Fin.last k) : ℚ)) =
-      (fun j : Fin k => (A (Fin.last k) j.castSucc : ℚ)) ⬝ᵥ
-      ((halfAvgMMatrixQ A₀)⁻¹ *ᵥ fun i : Fin k => (A i.castSucc (Fin.last k) : ℚ)) := by
-    change (-(fun j : Fin k => (A (Fin.last k) j.castSucc : ℚ))) ⬝ᵥ
-      ((halfAvgMMatrixQ A₀)⁻¹ *ᵥ -(fun i : Fin k => (A i.castSucc (Fin.last k) : ℚ))) = _
-    rw [Matrix.mulVec_neg, dotProduct_neg, neg_dotProduct, neg_neg]
-  rw [hneg]
+  change _ - (-(fun j : Fin k => (A (Fin.last k) j.castSucc : ℚ))) ⬝ᵥ
+    ((halfAvgMMatrixQ A₀)⁻¹ *ᵥ -(fun i : Fin k => (A i.castSucc (Fin.last k) : ℚ))) = _
+  rw [Matrix.mulVec_neg, dotProduct_neg, neg_dotProduct, neg_neg]
 
 /-- Every absorbing half-average M-matrix `2I - A` satisfies `1 ≤ det (2I - A) ≤ 2 ^ r`. -/
 private theorem det_pos_and_le {r : ℕ} {A : Matrix (Fin r) (Fin r) ℤ}
     (hA : IsHalfAvgAbsorbing A) :
     1 ≤ (halfAvgMMatrix A).det ∧ (halfAvgMMatrix A).det ≤ (2 : ℤ) ^ r := by
   induction r with
-  | zero =>
-    simp [halfAvgMMatrix]
+  | zero => simp [halfAvgMMatrix]
   | succ k ih =>
-    -- Apply the Schur-complement border formula on the leading `k × k` principal submatrix `A₀`.
     let A₀ := A.submatrix Fin.castSucc Fin.castSucc
     have hA₀ : IsHalfAvgAbsorbing A₀ := hA.submatrix_of_injective (Fin.castSucc_injective k)
     obtain ⟨hpos₀, hle₀⟩ := ih hA₀
     have hdetQ := det_border_halfAvg hA
-    let u : Fin k → ℚ := fun i => (A i.castSucc (Fin.last k) : ℚ)
-    let c : Fin k → ℚ := fun j => (A (Fin.last k) j.castSucc : ℚ)
-    have hu0 : ∀ i, 0 ≤ u i := fun i => by
-      dsimp only [u]
-      exact_mod_cast hA.nonneg i.castSucc (Fin.last k)
-    have hu1 : ∀ i, u i ≤ 2 - ∑ j : Fin k, (A₀ i j : ℚ) := fun i => by
-      have htot : ∑ j : Fin (k + 1), A i.castSucc j ≤ 2 := hA.rowSum_le i.castSucc
-      rw [Fin.sum_univ_castSucc] at htot
-      have htotQ : (∑ j : Fin k, (A i.castSucc j.castSucc : ℚ)) +
-          (A i.castSucc (Fin.last k) : ℚ) ≤ 2 := by exact_mod_cast htot
-      simpa [u, A₀] using (sub_le_sub_right htotQ (∑ j : Fin k, (A i.castSucc j.castSucc : ℚ)))
-    have hsol := hA₀.inv_mulVec_mem_Icc hu0 hu1
-    -- Bound the scalar Schur complement `s ∈ (0, 2]`.
-    set s : ℚ := (2 - (A (Fin.last k) (Fin.last k) : ℚ)) - c ⬝ᵥ ((halfAvgMMatrixQ A₀)⁻¹ *ᵥ u)
-    have hc_nonneg : ∀ j, 0 ≤ c j := fun j => by
-      dsimp only [c]
+    have hrow : ∀ i : Fin (k + 1),
+        ∑ j : Fin k, (A i j.castSucc : ℚ) + (A i (Fin.last k) : ℚ) ≤ 2 := fun i => by
+      have h := hA.rowSum_le i
+      rw [Fin.sum_univ_castSucc] at h
+      exact_mod_cast h
+    have hsol := hA₀.inv_mulVec_mem_Icc (y := fun i => (A i.castSucc (Fin.last k) : ℚ))
+      (fun i => by exact_mod_cast hA.nonneg i.castSucc (Fin.last k))
+      (fun i => by
+        dsimp only [A₀, Matrix.submatrix_apply]
+        linarith [hrow i.castSucc])
+    let d := (fun j : Fin k => (A (Fin.last k) j.castSucc : ℚ)) ⬝ᵥ
+      ((halfAvgMMatrixQ A₀)⁻¹ *ᵥ fun i : Fin k => (A i.castSucc (Fin.last k) : ℚ))
+    have hc_nn : ∀ j : Fin k, (0 : ℚ) ≤ (A (Fin.last k) j.castSucc : ℚ) := fun j => by
       exact_mod_cast hA.nonneg (Fin.last k) j.castSucc
-    have hdot_nonneg : 0 ≤ c ⬝ᵥ ((halfAvgMMatrixQ A₀)⁻¹ *ᵥ u) :=
-      Finset.sum_nonneg fun j _ => mul_nonneg (hc_nonneg j) (hsol j).1
-    have hdot_le : c ⬝ᵥ ((halfAvgMMatrixQ A₀)⁻¹ *ᵥ u) ≤ ∑ j : Fin k, c j := by
-      refine Finset.sum_le_sum fun j _ => ?_
-      calc c j * ((halfAvgMMatrixQ A₀)⁻¹ *ᵥ u) j ≤ c j * 1 :=
-            mul_le_mul_of_nonneg_left (hsol j).2 (hc_nonneg j)
-        _ = c j := mul_one _
-    have hlast_sum : ∑ j : Fin k, c j + (A (Fin.last k) (Fin.last k) : ℚ) ≤ 2 := by
-      have htot := hA.rowSum_le (Fin.last k)
-      rw [Fin.sum_univ_castSucc] at htot
-      have htotQ : (∑ j : Fin k, (A (Fin.last k) j.castSucc : ℚ)) +
-          (A (Fin.last k) (Fin.last k) : ℚ) ≤ 2 := by exact_mod_cast htot
-      simpa [c] using htotQ
-    have hs_nonneg : 0 ≤ s := by
-      dsimp only [s]
-      linarith
-    have hs_le : s ≤ 2 := by
-      have hdiag0 : (0 : ℚ) ≤ (A (Fin.last k) (Fin.last k) : ℚ) := by
-        exact_mod_cast hA.nonneg (Fin.last k) (Fin.last k)
-      dsimp only [s]
-      linarith
-    have hs_ne : s ≠ 0 := by
-      intro hs0
-      have hdet0 : (halfAvgMMatrixQ A).det = 0 := by rw [hdetQ, hs0, mul_zero]
-      exact hA.det_ne_zero_rat hdet0
-    have hs_pos : 0 < s := lt_of_le_of_ne hs_nonneg hs_ne.symm
-    -- Lift the rational determinant bounds back to `ℤ`.
-    have hcast := cast_det_halfAvgMMatrix A
-    have hcast₀ := cast_det_halfAvgMMatrix A₀
-    have hdetQ_pos : (0 : ℚ) < ((halfAvgMMatrix A).det : ℚ) := by
-      rw [hcast, hdetQ, ← hcast₀]
-      have h0 : (0 : ℚ) < ((halfAvgMMatrix A₀).det : ℚ) := by exact_mod_cast hpos₀
-      exact mul_pos h0 hs_pos
-    have hdetQ_le : ((halfAvgMMatrix A).det : ℚ) ≤ ((2 : ℤ) ^ (k + 1) : ℚ) := by
-      rw [hcast, hdetQ, ← hcast₀]
+    have hd_nn : 0 ≤ d := Finset.sum_nonneg fun j _ => mul_nonneg (hc_nn j) (hsol j).1
+    have hd_le : d ≤ ∑ j : Fin k, (A (Fin.last k) j.castSucc : ℚ) :=
+      Finset.sum_le_sum fun j _ => mul_le_of_le_one_right (hc_nn j) (hsol j).2
+    set s : ℚ := (2 - (A (Fin.last k) (Fin.last k) : ℚ)) - d
+    have hs_pos : 0 < s := lt_of_le_of_ne (by linarith [hrow (Fin.last k)]) fun hs0 =>
+      hA.det_ne_zero_rat (by rw [hdetQ, ← hs0, mul_zero])
+    have hs_le : s ≤ 2 := by cast_linarith [hA.nonneg (Fin.last k) (Fin.last k)]
+    rw [← cast_det_halfAvgMMatrix, ← cast_det_halfAvgMMatrix] at hdetQ
+    have hdetZ_pos : (0 : ℤ) < (halfAvgMMatrix A).det := by
+      exact_mod_cast (hdetQ.symm ▸ mul_pos (by exact_mod_cast hpos₀) hs_pos :
+        (0 : ℚ) < ((halfAvgMMatrix A).det : ℚ))
+    have hdetZ_le : (halfAvgMMatrix A).det ≤ (2 : ℤ) ^ (k + 1) := by
       have hle₀Q : ((halfAvgMMatrix A₀).det : ℚ) ≤ ((2 : ℤ) ^ k : ℚ) := by exact_mod_cast hle₀
-      calc ((halfAvgMMatrix A₀).det : ℚ) * s
-          ≤ ((2 : ℤ) ^ k : ℚ) * 2 := mul_le_mul hle₀Q hs_le hs_nonneg (by positivity)
-        _ = ((2 : ℤ) ^ (k + 1) : ℚ) := by
-            push_cast
-            ring
-    have hdetZ_pos : (0 : ℤ) < (halfAvgMMatrix A).det := by exact_mod_cast hdetQ_pos
-    have hdetZ_le : (halfAvgMMatrix A).det ≤ (2 : ℤ) ^ (k + 1) := by exact_mod_cast hdetQ_le
+      have hpow : ((2 : ℤ) ^ k : ℚ) * 2 = ((2 : ℤ) ^ (k + 1) : ℚ) := by
+        exact_mod_cast (pow_succ (2 : ℤ) k).symm
+      exact_mod_cast (hdetQ.symm ▸
+        (mul_le_mul hle₀Q hs_le hs_pos.le (by positivity)).trans_eq hpow :
+        ((halfAvgMMatrix A).det : ℚ) ≤ ((2 : ℤ) ^ (k + 1) : ℚ))
     exact ⟨by omega, hdetZ_le⟩
 
 end IsHalfAvgAbsorbing
@@ -572,9 +480,7 @@ private theorem snoc_prefixFin {r k : ℕ} (hk : k < r) :
     Fin.snoc (Fin.castLE (Nat.le_of_lt hk)) (⟨k, hk⟩ : Fin r) =
       Fin.castLE (Nat.succ_le_of_lt hk) := by
   ext a
-  refine Fin.lastCases ?_ (fun b => ?_) a
-  · simp
-  · simp
+  exact Fin.lastCases (by simp) (fun b => by simp) a
 
 private theorem det_snoc_border_eq {k : ℕ} {K : Type*} [Field K]
     (M : Matrix (Fin k) (Fin k) K) (col row : Fin k → K) (d : K) :
@@ -582,12 +488,9 @@ private theorem det_snoc_border_eq {k : ℕ} {K : Type*} [Field K]
       Fin.lastCases (Fin.lastCases d row j)
         (fun a => Fin.lastCases (col a) (fun b => M a b) j) i).det =
       (Matrix.border M col row d).det := by
-  let e := IsHalfAvgAbsorbing.finSumUnitEquiv k
-  rw [← Matrix.det_submatrix_equiv_self e]
+  rw [← Matrix.det_submatrix_equiv_self (IsHalfAvgAbsorbing.finSumUnitEquiv k)]
   congr 1
-  ext i j
-  rcases i with i | ⟨⟩ <;> rcases j with j | ⟨⟩ <;>
-    simp [e, IsHalfAvgAbsorbing.finSumUnitEquiv, Matrix.border]
+  ext (i | ⟨⟩) (j | ⟨⟩) <;> simp [IsHalfAvgAbsorbing.finSumUnitEquiv, Matrix.border]
 
 private theorem cramer_updateCol_rat {k : ℕ} (M : Matrix (Fin k) (Fin k) ℚ)
     (hM : M.det ≠ 0) (v : Fin k → ℚ) (a : Fin k) :
@@ -603,64 +506,17 @@ private theorem prefix_submatrix_eq (hk : k ≤ r) :
         (Fin.castLE (Nat.le_trans hk (Nat.le_succ r))) =
       halfAvgMMatrix (A.submatrix (Fin.castLE hk) (Fin.castLE hk)) := by
   ext a b'
-  rw [Matrix.submatrix_apply, halfAvgSystemMatrix_apply_castLE A b hk,
-    halfAvgMMatrix_apply, halfAvgMMatrix_apply]
-  simp [Fin.ext_iff]
+  simp [halfAvgSystemMatrix_apply_castLE A b hk, halfAvgMMatrix_apply, Fin.ext_iff]
 
 private theorem castLE_ne_of_ge (hk : k ≤ r) {i : Fin r} (hi : k ≤ i.val) (a : Fin k) :
-    Fin.castLE hk a ≠ i := by
-  intro ha
-  have : a.val = i.val := by simpa using congrArg Fin.val ha
+    Fin.castLE hk a ≠ i := fun ha => by
+  have : a.val = i.val := congrArg Fin.val ha
   omega
 
 private theorem notMem_image_castLE (hk : k ≤ r) {j : Fin r} (hj : k ≤ j.val) :
     j ∉ Finset.univ.image (Fin.castLE hk) := by
   simp only [Finset.mem_image, Finset.mem_univ, true_and, not_exists]
-  intro a ha
-  exact castLE_ne_of_ge hk hj a ha
-
-private theorem prefix_inv_mulVec_col_mem_Icc (hk : k ≤ r) (hA : IsHalfAvgAbsorbing A)
-    {j : Fin r} (hj : k ≤ j.val) :
-    ∀ a : Fin k,
-      0 ≤ ((halfAvgMMatrixQ (A.submatrix (Fin.castLE hk) (Fin.castLE hk)))⁻¹ *ᵥ
-            fun t : Fin k => (A (Fin.castLE hk t) j : ℚ)) a ∧
-        ((halfAvgMMatrixQ (A.submatrix (Fin.castLE hk) (Fin.castLE hk)))⁻¹ *ᵥ
-            fun t : Fin k => (A (Fin.castLE hk t) j : ℚ)) a ≤ 1 := by
-  let S : Fin k → Fin r := Fin.castLE hk
-  have hS_inj : Function.Injective S := Fin.castLE_injective hk
-  have hA₀ : IsHalfAvgAbsorbing (A.submatrix S S) := hA.submatrix_of_injective hS_inj
-  refine hA₀.inv_mulVec_mem_Icc (fun t => by exact_mod_cast hA.nonneg (S t) j) fun t => ?_
-  have hnotmem : j ∉ Finset.univ.image S := notMem_image_castLE hk hj
-  have hsum_le : ∑ s : Fin k, A (S t) (S s) + A (S t) j ≤ 2 := by
-    have h1 : ∑ s : Fin k, A (S t) (S s) = ∑ x ∈ Finset.univ.image S, A (S t) x :=
-      (Finset.sum_image fun a _ b' _ hab => hS_inj hab).symm
-    rw [h1, add_comm, ← Finset.sum_insert hnotmem]
-    exact (Finset.sum_le_univ_sum_of_nonneg fun x => hA.nonneg (S t) x).trans (hA.rowSum_le (S t))
-  have hsumQ : ∑ s : Fin k, (A.submatrix S S t s : ℚ) + (A (S t) j : ℚ) ≤ 2 := by
-    simpa only [Matrix.submatrix_apply] using
-      (show (∑ s : Fin k, (A (S t) (S s) : ℚ)) + (A (S t) j : ℚ) ≤ 2 by exact_mod_cast hsum_le)
-  linarith
-
-private theorem prefix_inv_mulVec_rhs_mem_Icc (hk : k ≤ r) (hA : IsHalfAvgAbsorbing A)
-    (hb0 : ∀ i, 0 ≤ b i) (hb1 : ∀ i, ∑ j : Fin r, A i j + b i ≤ 2) :
-    ∀ a : Fin k,
-      0 ≤ ((halfAvgMMatrixQ (A.submatrix (Fin.castLE hk) (Fin.castLE hk)))⁻¹ *ᵥ
-            fun t : Fin k => (b (Fin.castLE hk t) : ℚ)) a ∧
-        ((halfAvgMMatrixQ (A.submatrix (Fin.castLE hk) (Fin.castLE hk)))⁻¹ *ᵥ
-            fun t : Fin k => (b (Fin.castLE hk t) : ℚ)) a ≤ 1 := by
-  let S : Fin k → Fin r := Fin.castLE hk
-  have hS_inj : Function.Injective S := Fin.castLE_injective hk
-  have hA₀ : IsHalfAvgAbsorbing (A.submatrix S S) := hA.submatrix_of_injective hS_inj
-  refine hA₀.inv_mulVec_mem_Icc (fun t => by exact_mod_cast hb0 (S t)) fun t => ?_
-  have hsum_le : ∑ s : Fin k, A (S t) (S s) + b (S t) ≤ 2 := by
-    have h1 : ∑ s : Fin k, A (S t) (S s) ≤ ∑ x : Fin r, A (S t) x := by
-      rw [← Finset.sum_image (f := fun x => A (S t) x) (fun a _ b' _ hab => hS_inj hab)]
-      exact Finset.sum_le_univ_sum_of_nonneg fun x => hA.nonneg (S t) x
-    linarith [hb1 (S t)]
-  have hsumQ : ∑ s : Fin k, (A.submatrix S S t s : ℚ) + (b (S t) : ℚ) ≤ 2 := by
-    simpa only [Matrix.submatrix_apply] using
-      (show (∑ s : Fin k, (A (S t) (S s) : ℚ)) + (b (S t) : ℚ) ≤ 2 by exact_mod_cast hsum_le)
-  linarith
+  exact fun a => castLE_ne_of_ge hk hj a
 
 private theorem bareissMatrix_prefix_pivot_eq (hk : k ≤ r) (hA : IsHalfAvgAbsorbing A)
     (a : Fin k) (j : Fin (r + 1)) :
@@ -672,58 +528,21 @@ private theorem bareissMatrix_prefix_pivot_eq (hk : k ≤ r) (hA : IsHalfAvgAbso
   let M := halfAvgSystemMatrix A b
   let S : Fin k → Fin r := Fin.castLE hk
   let C : Fin k → Fin (r + 1) := Fin.castLE (Nat.le_trans hk (Nat.le_succ r))
-  let A₀ := A.submatrix S S
   have hS_inj : Function.Injective S := Fin.castLE_injective hk
-  have hA₀ : IsHalfAvgAbsorbing A₀ := hA.submatrix_of_injective hS_inj
   rw [Matrix.bareissMatrix_pivot M hS_inj C a j]
   change (Int.castRingHom ℚ) (M.submatrix S (Function.update C a j)).det = _
   rw [RingHom.map_det (Int.castRingHom ℚ)]
   have hupd : (Int.castRingHom ℚ).mapMatrix (M.submatrix S (Function.update C a j)) =
-      (halfAvgMMatrixQ A₀).updateCol a (fun t : Fin k => (M (S t) j : ℚ)) := by
+      (halfAvgMMatrixQ (A.submatrix S S)).updateCol a (fun t : Fin k => (M (S t) j : ℚ)) := by
     ext t s
     by_cases hsa : s = a
     · subst hsa
-      simp [RingHom.mapMatrix_apply, Matrix.submatrix_apply, Matrix.updateCol_self]
-    · rw [RingHom.mapMatrix_apply, Matrix.map_apply, Matrix.submatrix_apply,
-        Function.update_of_ne hsa, Matrix.updateCol_ne hsa]
-      dsimp only [M, C]
-      rw [halfAvgSystemMatrix_apply_castLE A b hk, halfAvgMMatrix_apply, halfAvgMMatrixQ_apply]
-      change (((if S t = S s then (2 : ℤ) else 0) - A (S t) (S s) : ℤ) : ℚ) = _
-      simp [S, A₀, Fin.ext_iff]
-  rw [hupd, cramer_updateCol_rat _ hA₀.det_ne_zero_rat]
-
-private theorem halfAvgSystemMatrix_col_eq_neg (hk : k ≤ r) {j : Fin r} (hj : k ≤ j.val) :
-    (fun t : Fin k =>
-      (halfAvgSystemMatrix A b (Fin.castLE hk t) ⟨j.val, Nat.lt_succ_of_lt j.isLt⟩ : ℚ)) =
-      -(fun t : Fin k => (A (Fin.castLE hk t) j : ℚ)) := by
-  funext t
-  simp [halfAvgSystemMatrix, j.isLt, halfAvgMMatrix_apply_ne A (castLE_ne_of_ge hk hj t)]
-
-private theorem halfAvgSystemMatrix_rhs_col_eq (hk : k ≤ r) :
-    (fun t : Fin k => (halfAvgSystemMatrix A b (Fin.castLE hk t) (Fin.last r) : ℚ)) =
-      fun t : Fin k => (b (Fin.castLE hk t) : ℚ) := by
-  funext t
-  simp [halfAvgSystemMatrix]
-
-private theorem bareissMatrix_prefix_pivot_col_eq (hk : k ≤ r) (hA : IsHalfAvgAbsorbing A)
-    (a : Fin k) {j : Fin r} (hj : k ≤ j.val) :
-    ((Matrix.bareissMatrix (halfAvgSystemMatrix A b) (Fin.castLE hk)
-        (Fin.castLE (Nat.le_trans hk (Nat.le_succ r))) (Fin.castLE hk a)
-        ⟨j.val, Nat.lt_succ_of_lt j.isLt⟩ : ℤ) : ℚ) =
-      -((halfAvgMMatrixQ (A.submatrix (Fin.castLE hk) (Fin.castLE hk))).det *
-        ((halfAvgMMatrixQ (A.submatrix (Fin.castLE hk) (Fin.castLE hk)))⁻¹ *ᵥ
-          fun t : Fin k => (A (Fin.castLE hk t) j : ℚ)) a) := by
-  rw [bareissMatrix_prefix_pivot_eq hk hA a ⟨j.val, Nat.lt_succ_of_lt j.isLt⟩,
-    halfAvgSystemMatrix_col_eq_neg hk hj, Matrix.mulVec_neg, Pi.neg_apply, mul_neg]
-
-private theorem bareissMatrix_prefix_pivot_rhs_eq (hk : k ≤ r) (hA : IsHalfAvgAbsorbing A)
-    (a : Fin k) :
-    ((Matrix.bareissMatrix (halfAvgSystemMatrix A b) (Fin.castLE hk)
-        (Fin.castLE (Nat.le_trans hk (Nat.le_succ r))) (Fin.castLE hk a) (Fin.last r) : ℤ) : ℚ) =
-      (halfAvgMMatrixQ (A.submatrix (Fin.castLE hk) (Fin.castLE hk))).det *
-        ((halfAvgMMatrixQ (A.submatrix (Fin.castLE hk) (Fin.castLE hk)))⁻¹ *ᵥ
-          fun t : Fin k => (b (Fin.castLE hk t) : ℚ)) a := by
-  rw [bareissMatrix_prefix_pivot_eq hk hA a (Fin.last r), halfAvgSystemMatrix_rhs_col_eq hk]
+      simp [RingHom.mapMatrix_apply, Matrix.updateCol_self]
+    · simp only [RingHom.mapMatrix_apply, Matrix.map_apply, Matrix.submatrix_apply,
+        Function.update_of_ne hsa, Matrix.updateCol_ne hsa, M, C,
+        halfAvgSystemMatrix_apply_castLE A b hk, halfAvgMMatrix_apply, halfAvgMMatrixQ_apply]
+      simp [S, Fin.ext_iff]
+  rw [hupd, cramer_updateCol_rat _ (hA.submatrix_of_injective hS_inj).det_ne_zero_rat]
 
 private theorem bareissMatrix_prefix_nonPivot_eq (hk : k ≤ r) (hA : IsHalfAvgAbsorbing A)
     {i : Fin r} (hi : k ≤ i.val) (j : Fin (r + 1)) :
@@ -737,8 +556,7 @@ private theorem bareissMatrix_prefix_nonPivot_eq (hk : k ≤ r) (hA : IsHalfAvgA
   let M := halfAvgSystemMatrix A b
   let S : Fin k → Fin r := Fin.castLE hk
   let C : Fin k → Fin (r + 1) := Fin.castLE (Nat.le_trans hk (Nat.le_succ r))
-  let A₀ := A.submatrix S S
-  have hA₀ : IsHalfAvgAbsorbing A₀ := hA.submatrix_of_injective (Fin.castLE_injective hk)
+  have hA₀ := hA.submatrix_of_injective (Fin.castLE_injective hk)
   rw [Matrix.bareissMatrix_nonPivot M C (castLE_ne_of_ge hk hi) j]
   change (Int.castRingHom ℚ) (M.submatrix (Fin.snoc S i) (Fin.snoc C j)).det = _
   rw [RingHom.map_det (Int.castRingHom ℚ)]
@@ -747,54 +565,22 @@ private theorem bareissMatrix_prefix_nonPivot_eq (hk : k ≤ r) (hA : IsHalfAvgA
         Fin.lastCases
           (Fin.lastCases (M i j : ℚ) (fun s : Fin k => -(A i (S s) : ℚ)) q)
           (fun t : Fin k =>
-            Fin.lastCases (M (S t) j : ℚ) (fun s : Fin k => halfAvgMMatrixQ A₀ t s) q) p := by
+            Fin.lastCases (M (S t) j : ℚ)
+              (fun s : Fin k => halfAvgMMatrixQ (A.submatrix S S) t s) q) p := by
     ext p q
     refine Fin.lastCases ?_ (fun t => ?_) p <;> refine Fin.lastCases ?_ (fun s => ?_) q
-    · simp [RingHom.mapMatrix_apply, Matrix.submatrix_apply]
-    · have hne : i ≠ S s := (castLE_ne_of_ge hk hi s).symm
-      rw [RingHom.mapMatrix_apply, Matrix.map_apply, Matrix.submatrix_apply, Fin.snoc_last,
-        Fin.snoc_castSucc, Matrix.of_apply, Fin.lastCases_last, Fin.lastCases_castSucc]
-      dsimp only [M, C]
-      rw [halfAvgSystemMatrix_apply_castLE A b hk]
-      change ((halfAvgMMatrix A i (S s) : ℤ) : ℚ) = -(A i (S s) : ℚ)
-      rw [halfAvgMMatrix_apply_ne A hne, Int.cast_neg]
-    · simp [RingHom.mapMatrix_apply, Matrix.submatrix_apply]
-    · rw [RingHom.mapMatrix_apply, Matrix.map_apply, Matrix.submatrix_apply, Fin.snoc_castSucc,
-        Fin.snoc_castSucc, Matrix.of_apply, Fin.lastCases_castSucc, Fin.lastCases_castSucc]
-      dsimp only [M, C]
-      rw [halfAvgSystemMatrix_apply_castLE A b hk, halfAvgMMatrix_apply, halfAvgMMatrixQ_apply]
-      change (((if S t = S s then (2 : ℤ) else 0) - A (S t) (S s) : ℤ) : ℚ) = _
-      simp [S, A₀, Fin.ext_iff]
+    · simp [RingHom.mapMatrix_apply]
+    · simp [RingHom.mapMatrix_apply, M, C, S, halfAvgSystemMatrix_apply_castLE A b hk,
+        halfAvgMMatrix_apply_ne A (castLE_ne_of_ge hk hi s).symm]
+    · simp [RingHom.mapMatrix_apply]
+    · simp only [RingHom.mapMatrix_apply, Matrix.map_apply, Matrix.submatrix_apply,
+        Fin.snoc_castSucc, Matrix.of_apply, Fin.lastCases_castSucc, M, C,
+        halfAvgSystemMatrix_apply_castLE A b hk, halfAvgMMatrix_apply, halfAvgMMatrixQ_apply]
+      simp [S, Fin.ext_iff]
   rw [hmat, det_snoc_border_eq, Matrix.det_border hA₀.det_ne_zero_rat]
   congr 1
   change (M i j : ℚ) - (-(fun s : Fin k => (A i (S s) : ℚ))) ⬝ᵥ _ = _
   rw [neg_dotProduct, sub_neg_eq_add]
-
-private theorem bareissMatrix_prefix_nonPivot_mat_eq (hk : k ≤ r) (hA : IsHalfAvgAbsorbing A)
-    {i j : Fin r} (hi : k ≤ i.val) (hj : k ≤ j.val) :
-    ((Matrix.bareissMatrix (halfAvgSystemMatrix A b) (Fin.castLE hk)
-        (Fin.castLE (Nat.le_trans hk (Nat.le_succ r))) i
-        ⟨j.val, Nat.lt_succ_of_lt j.isLt⟩ : ℤ) : ℚ) =
-      (halfAvgMMatrixQ (A.submatrix (Fin.castLE hk) (Fin.castLE hk))).det *
-        (((halfAvgMMatrix A i j : ℤ) : ℚ) -
-          (fun s : Fin k => (A i (Fin.castLE hk s) : ℚ)) ⬝ᵥ
-            ((halfAvgMMatrixQ (A.submatrix (Fin.castLE hk) (Fin.castLE hk)))⁻¹ *ᵥ
-              fun t : Fin k => (A (Fin.castLE hk t) j : ℚ))) := by
-  rw [bareissMatrix_prefix_nonPivot_eq hk hA hi ⟨j.val, Nat.lt_succ_of_lt j.isLt⟩,
-    halfAvgSystemMatrix_col_eq_neg hk hj, Matrix.mulVec_neg, dotProduct_neg, ← sub_eq_add_neg]
-  simp [halfAvgSystemMatrix, j.isLt]
-
-private theorem bareissMatrix_prefix_nonPivot_rhs_eq (hk : k ≤ r) (hA : IsHalfAvgAbsorbing A)
-    {i : Fin r} (hi : k ≤ i.val) :
-    ((Matrix.bareissMatrix (halfAvgSystemMatrix A b) (Fin.castLE hk)
-        (Fin.castLE (Nat.le_trans hk (Nat.le_succ r))) i (Fin.last r) : ℤ) : ℚ) =
-      (halfAvgMMatrixQ (A.submatrix (Fin.castLE hk) (Fin.castLE hk))).det *
-        ((b i : ℚ) +
-          (fun s : Fin k => (A i (Fin.castLE hk s) : ℚ)) ⬝ᵥ
-            ((halfAvgMMatrixQ (A.submatrix (Fin.castLE hk) (Fin.castLE hk)))⁻¹ *ᵥ
-              fun t : Fin k => (b (Fin.castLE hk t) : ℚ))) := by
-  rw [bareissMatrix_prefix_nonPivot_eq hk hA hi (Fin.last r), halfAvgSystemMatrix_rhs_col_eq hk]
-  simp [halfAvgSystemMatrix]
 
 private theorem bareissMatrix_prefix_nonPivot_diag_bounds (hk : k ≤ r) (hA : IsHalfAvgAbsorbing A)
     {i : Fin r} (hi : k ≤ i.val) :
@@ -806,9 +592,7 @@ private theorem bareissMatrix_prefix_nonPivot_diag_bounds (hk : k ≤ r) (hA : I
   let M := halfAvgSystemMatrix A b
   let S : Fin k → Fin r := Fin.castLE hk
   let C : Fin k → Fin (r + 1) := Fin.castLE (Nat.le_trans hk (Nat.le_succ r))
-  have hS_inj : Function.Injective S := Fin.castLE_injective hk
-  have hsnoc_inj : Function.Injective (Fin.snoc S i) := by
-    intro p q
+  have hsnoc_inj : Function.Injective (Fin.snoc S i) := fun p q => by
     refine Fin.lastCases ?_ (fun a => ?_) p <;> refine Fin.lastCases ?_ (fun b' => ?_) q <;>
       intro hpq
     · rfl
@@ -817,9 +601,7 @@ private theorem bareissMatrix_prefix_nonPivot_diag_bounds (hk : k ≤ r) (hA : I
     · rw [Fin.snoc_last, Fin.snoc_castSucc] at hpq
       exact absurd hpq (castLE_ne_of_ge hk hi a)
     · rw [Fin.snoc_castSucc, Fin.snoc_castSucc] at hpq
-      exact congrArg Fin.castSucc (hS_inj hpq)
-  have hAi : IsHalfAvgAbsorbing (A.submatrix (Fin.snoc S i) (Fin.snoc S i)) :=
-    hA.submatrix_of_injective hsnoc_inj
+      exact congrArg Fin.castSucc (Fin.castLE_injective hk hpq)
   have hEq : Matrix.bareissMatrix M S C i ⟨i.val, Nat.lt_succ_of_lt i.isLt⟩ =
       (halfAvgMMatrix (A.submatrix (Fin.snoc S i) (Fin.snoc S i))).det := by
     rw [Matrix.bareissMatrix_nonPivot M C (castLE_ne_of_ge hk hi) ⟨i.val, Nat.lt_succ_of_lt i.isLt⟩]
@@ -827,59 +609,76 @@ private theorem bareissMatrix_prefix_nonPivot_diag_bounds (hk : k ≤ r) (hA : I
     ext p q
     refine Fin.lastCases ?_ (fun t => ?_) p <;> refine Fin.lastCases ?_ (fun s => ?_) q
     · simp [M, halfAvgSystemMatrix, i.isLt, halfAvgMMatrix_apply]
-    · have hne : i ≠ S s := (castLE_ne_of_ge hk hi s).symm
-      rw [Matrix.submatrix_apply, Fin.snoc_last, Fin.snoc_castSucc]
-      dsimp only [M, C]
-      rw [halfAvgSystemMatrix_apply_castLE A b hk, halfAvgMMatrix_apply_ne A hne,
+    · simp [M, C, S, halfAvgSystemMatrix_apply_castLE A b hk,
+        halfAvgMMatrix_apply_ne A (castLE_ne_of_ge hk hi s).symm,
         halfAvgMMatrix_apply_ne _ (Fin.castSucc_ne_last s).symm]
-      simp [S]
-    · have hne : S t ≠ i := castLE_ne_of_ge hk hi t
-      rw [Matrix.submatrix_apply, Fin.snoc_last, Fin.snoc_castSucc]
-      dsimp only [M]
-      rw [halfAvgSystemMatrix_apply_lt A b _ i.isLt, halfAvgMMatrix_apply_ne A hne,
+    · simp [M, S, halfAvgSystemMatrix, i.isLt,
+        halfAvgMMatrix_apply_ne A (castLE_ne_of_ge hk hi t),
         halfAvgMMatrix_apply_ne _ (Fin.castSucc_ne_last t)]
-      simp [S]
-    · rw [Matrix.submatrix_apply, Fin.snoc_castSucc, Fin.snoc_castSucc]
-      dsimp only [M, C]
-      rw [halfAvgSystemMatrix_apply_castLE A b hk, halfAvgMMatrix_apply, halfAvgMMatrix_apply]
-      simp [S, Fin.ext_iff]
+    · simp [M, C, S, halfAvgSystemMatrix_apply_castLE A b hk, halfAvgMMatrix_apply, Fin.ext_iff]
   rw [hEq]
-  exact hAi.det_pos_and_le
+  exact (hA.submatrix_of_injective hsnoc_inj).det_pos_and_le
 
-private theorem prefix_nonPivot_bounds (hk : k ≤ r) (hA : IsHalfAvgAbsorbing A)
-    {i : Fin r} (hi : k ≤ i.val) {c : ℚ} {y : Fin k → ℚ}
-    (hc0 : 0 ≤ c) (hy : ∀ s, 0 ≤ y s ∧ y s ≤ 1)
-    (hsum2 : c + ∑ s : Fin k, (A i (Fin.castLE hk s) : ℚ) ≤ 2) :
-    0 ≤ (halfAvgMMatrixQ (A.submatrix (Fin.castLE hk) (Fin.castLE hk))).det *
-          (c + (fun s : Fin k => (A i (Fin.castLE hk s) : ℚ)) ⬝ᵥ y) ∧
-      (halfAvgMMatrixQ (A.submatrix (Fin.castLE hk) (Fin.castLE hk))).det *
-          (c + (fun s : Fin k => (A i (Fin.castLE hk s) : ℚ)) ⬝ᵥ y) ≤
-        ((2 : ℤ) ^ r : ℚ) := by
+private theorem bareissMatrix_prefix_signed_bounds (hk : k ≤ r) (hA : IsHalfAvgAbsorbing A)
+    {s : ℤ} (hs : s = 1 ∨ s = -1) {v : Fin r → ℤ} (hv0 : ∀ t, 0 ≤ v t)
+    (hv2 : ∀ t, ∑ u : Fin k, A t (Fin.castLE hk u) + v t ≤ 2)
+    (i : Fin r) (j : Fin (r + 1))
+    (hcol : ∀ t : Fin k, halfAvgSystemMatrix A b (Fin.castLE hk t) j = s * v (Fin.castLE hk t))
+    (hrow : k ≤ i.val → halfAvgSystemMatrix A b i j = s * v i) :
+    0 ≤ s * Matrix.bareissMatrix (halfAvgSystemMatrix A b) (Fin.castLE hk)
+          (Fin.castLE (Nat.le_trans hk (Nat.le_succ r))) i j ∧
+      s * Matrix.bareissMatrix (halfAvgSystemMatrix A b) (Fin.castLE hk)
+          (Fin.castLE (Nat.le_trans hk (Nat.le_succ r))) i j ≤ (2 : ℤ) ^ r := by
+  suffices
+      0 ≤ ((s * Matrix.bareissMatrix (halfAvgSystemMatrix A b) (Fin.castLE hk)
+            (Fin.castLE (Nat.le_trans hk (Nat.le_succ r))) i j : ℤ) : ℚ) ∧
+        ((s * Matrix.bareissMatrix (halfAvgSystemMatrix A b) (Fin.castLE hk)
+            (Fin.castLE (Nat.le_trans hk (Nat.le_succ r))) i j : ℤ) : ℚ) ≤ ((2 : ℤ) ^ r : ℚ) from
+    ⟨by exact_mod_cast this.1, by exact_mod_cast this.2⟩
   let S : Fin k → Fin r := Fin.castLE hk
   let A₀ := A.submatrix S S
   have hA₀ : IsHalfAvgAbsorbing A₀ := hA.submatrix_of_injective (Fin.castLE_injective hk)
   obtain ⟨hd_pos, hd_le⟩ := hA₀.det_pos_and_le
-  have hcast_d := cast_det_halfAvgMMatrix A₀
-  have hdQ_pos : (0 : ℚ) < (halfAvgMMatrixQ A₀).det := by
-    rw [← hcast_d]
-    exact_mod_cast (by omega : (0 : ℤ) < (halfAvgMMatrix A₀).det)
-  have h2d_le : 2 * (halfAvgMMatrix A₀).det ≤ (2 : ℤ) ^ r := by
-    calc 2 * (halfAvgMMatrix A₀).det ≤ 2 * (2 : ℤ) ^ k := by linarith
-      _ = (2 : ℤ) ^ (k + 1) := by ring
-      _ ≤ (2 : ℤ) ^ r := pow_le_pow_right₀ (by norm_num) (by omega)
-  have h2dQ : 2 * (halfAvgMMatrixQ A₀).det ≤ ((2 : ℤ) ^ r : ℚ) := by
-    rw [← hcast_d]
-    exact_mod_cast h2d_le
-  have hdot0 : 0 ≤ (fun s : Fin k => (A i (S s) : ℚ)) ⬝ᵥ y :=
-    Finset.sum_nonneg fun s _ =>
-      mul_nonneg (by
-        dsimp only
-        exact_mod_cast hA.nonneg i (S s)) (hy s).1
-  have hdot_le : (fun s : Fin k => (A i (S s) : ℚ)) ⬝ᵥ y ≤ ∑ s : Fin k, (A i (S s) : ℚ) :=
-    Finset.sum_le_sum fun s _ => by
-      have hAs : (0 : ℚ) ≤ (A i (S s) : ℚ) := by exact_mod_cast hA.nonneg i (S s)
-      nlinarith [(hy s).2]
-  exact ⟨mul_nonneg hdQ_pos.le (by linarith), by nlinarith⟩
+  have hd0 : (0 : ℚ) < (halfAvgMMatrixQ A₀).det :=
+    cast_det_halfAvgMMatrix A₀ ▸ (by exact_mod_cast lt_of_lt_of_le zero_lt_one hd_pos)
+  have hmul_s : ∀ q : ℚ, (s : ℚ) * ((s : ℚ) * q) = q := fun q => by
+    rcases hs with rfl | rfl <;> simp
+  let y : Fin k → ℚ := (halfAvgMMatrixQ A₀)⁻¹ *ᵥ fun t => (v (S t) : ℚ)
+  have hy : ∀ a, 0 ≤ y a ∧ y a ≤ 1 := hA₀.inv_mulVec_mem_Icc
+    (fun t => by exact_mod_cast hv0 (S t)) fun t => by
+      dsimp only [A₀, Matrix.submatrix_apply]
+      cast_linarith [hv2 (S t)]
+  have hcolQ : (fun t : Fin k => (halfAvgSystemMatrix A b (S t) j : ℚ)) =
+      (s : ℚ) • fun t => (v (S t) : ℚ) := funext fun t => by
+    simpa [S] using congrArg (Int.cast : ℤ → ℚ) (hcol t)
+  rw [Int.cast_mul]
+  by_cases hi : i.val < k
+  · rw [show i = S ⟨i.val, hi⟩ from Fin.ext rfl]
+    have hEq := bareissMatrix_prefix_pivot_eq (b := b) hk hA ⟨i.val, hi⟩ j
+    rw [hcolQ, Matrix.mulVec_smul, Pi.smul_apply, smul_eq_mul] at hEq
+    rw [hEq, mul_left_comm (s : ℚ) (halfAvgMMatrixQ A₀).det, hmul_s]
+    have hd_le_r : (halfAvgMMatrixQ A₀).det ≤ ((2 : ℤ) ^ r : ℚ) :=
+      cast_det_halfAvgMMatrix A₀ ▸
+        (by exact_mod_cast hd_le.trans (pow_le_pow_right₀ (by norm_num) hk))
+    exact ⟨mul_nonneg hd0.le (hy ⟨i.val, hi⟩).1,
+      (mul_le_of_le_one_right hd0.le (hy ⟨i.val, hi⟩).2).trans hd_le_r⟩
+  · have hi' : k ≤ i.val := Nat.le_of_not_lt hi
+    have hEq := bareissMatrix_prefix_nonPivot_eq (b := b) hk hA hi' j
+    rw [hcolQ, hrow hi', Matrix.mulVec_smul, dotProduct_smul, smul_eq_mul, Int.cast_mul, ← mul_add]
+      at hEq
+    rw [hEq, mul_left_comm (s : ℚ) (halfAvgMMatrixQ A₀).det, hmul_s]
+    have h2dQ : (halfAvgMMatrixQ A₀).det * 2 ≤ ((2 : ℤ) ^ r : ℚ) := by
+      rw [← cast_det_halfAvgMMatrix]
+      exact_mod_cast (mul_le_mul_of_nonneg_right hd_le zero_le_two).trans
+        ((pow_succ (2 : ℤ) k).symm.le.trans (pow_le_pow_right₀ (by norm_num) (by omega)))
+    have hA_nn : ∀ t, (0 : ℚ) ≤ (A i (S t) : ℚ) := fun t => by exact_mod_cast hA.nonneg i (S t)
+    have hdot0 : 0 ≤ (fun t => (A i (S t) : ℚ)) ⬝ᵥ y :=
+      Finset.sum_nonneg fun t _ => mul_nonneg (hA_nn t) (hy t).1
+    have hdot_le : (fun t => (A i (S t) : ℚ)) ⬝ᵥ y ≤ ∑ t, (A i (S t) : ℚ) :=
+      Finset.sum_le_sum fun t _ => mul_le_of_le_one_right (hA_nn t) (hy t).2
+    have hv_i2 : (v i : ℚ) + (fun t => (A i (S t) : ℚ)) ⬝ᵥ y ≤ 2 := by cast_linarith [hv2 i]
+    exact ⟨mul_nonneg hd0.le (add_nonneg (by exact_mod_cast hv0 i) hdot0),
+      (mul_le_mul_of_nonneg_left hv_i2 hd0.le).trans h2dQ⟩
 
 end PrefixBareissHelpers
 
@@ -892,98 +691,60 @@ theorem bareissMatrix_prefix_bounds {r k : ℕ} (hk : k ≤ r)
   let M := halfAvgSystemMatrix A b
   let S : Fin k → Fin r := Fin.castLE hk
   let C : Fin k → Fin (r + 1) := Fin.castLE (Nat.le_trans hk (Nat.le_succ r))
-  let A₀ := A.submatrix S S
   have hS_inj : Function.Injective S := Fin.castLE_injective hk
-  have hA₀ : IsHalfAvgAbsorbing A₀ := hA.submatrix_of_injective hS_inj
-  have hpdet_eq : Matrix.pivotDet M S C = (halfAvgMMatrix A₀).det :=
+  have hpdet_eq : Matrix.pivotDet M S C = (halfAvgMMatrix (A.submatrix S S)).det :=
     congrArg Matrix.det (prefix_submatrix_eq hk)
-  obtain ⟨hd_pos, hd_le⟩ := hA₀.det_pos_and_le
-  have hd_le_r : (halfAvgMMatrix A₀).det ≤ (2 : ℤ) ^ r :=
-    hd_le.trans (pow_le_pow_right₀ (by norm_num) hk)
-  have hpiv_mul : ∀ {y : ℚ}, 0 ≤ y → y ≤ 1 →
-      0 ≤ (halfAvgMMatrixQ A₀).det * y ∧ (halfAvgMMatrixQ A₀).det * y ≤ ((2 : ℤ) ^ r : ℚ) := by
-    intro y hy0 hy1
-    have hd0 : (0 : ℚ) ≤ (halfAvgMMatrixQ A₀).det :=
-      cast_det_halfAvgMMatrix A₀ ▸ (by exact_mod_cast le_trans zero_le_one hd_pos)
-    have hd1 : (halfAvgMMatrixQ A₀).det ≤ ((2 : ℤ) ^ r : ℚ) :=
-      cast_det_halfAvgMMatrix A₀ ▸ (by exact_mod_cast hd_le_r)
-    exact ⟨mul_nonneg hd0 hy0, by nlinarith⟩
-  have hIntPos : ∀ {x : ℤ} {q : ℚ}, (x : ℚ) = q → 0 ≤ q ∧ q ≤ ((2 : ℤ) ^ r : ℚ) →
-      0 ≤ x ∧ x ≤ (2 : ℤ) ^ r := fun hEq ⟨h0, hle⟩ =>
-    ⟨by exact_mod_cast hEq.symm ▸ h0, by exact_mod_cast hEq.symm ▸ hle⟩
-  have hIntNeg : ∀ {x : ℤ} {q : ℚ}, (x : ℚ) = -q → 0 ≤ q ∧ q ≤ ((2 : ℤ) ^ r : ℚ) →
-      -((2 : ℤ) ^ r) ≤ x ∧ x ≤ 0 := fun {x _} hEq ⟨h0, hle⟩ =>
-    ⟨by exact_mod_cast (show -((2 : ℤ) ^ r : ℚ) ≤ (x : ℚ) by linarith),
-      by exact_mod_cast (show (x : ℚ) ≤ 0 by linarith)⟩
+  obtain ⟨hd_pos, hd_le⟩ := (hA.submatrix_of_injective hS_inj).det_pos_and_le
+  have hsum_img : ∀ t, ∑ s : Fin k, A t (S s) = ∑ x ∈ Finset.univ.image S, A t x :=
+    fun t => (Finset.sum_image fun a _ b' _ hab => hS_inj hab).symm
   have hOff : ∀ (i j : Fin r), i ≠ j →
-      -((2 : ℤ) ^ r) ≤ Matrix.bareissMatrix M S C i ⟨j.val, Nat.lt_succ_of_lt j.isLt⟩ ∧
-        Matrix.bareissMatrix M S C i ⟨j.val, Nat.lt_succ_of_lt j.isLt⟩ ≤ 0 := by
-    intro i j hij
-    by_cases hi : i.val < k
-    · rw [show i = S ⟨i.val, hi⟩ from Fin.ext rfl]
-      by_cases hj : j.val < k
-      · rw [show (⟨j.val, Nat.lt_succ_of_lt j.isLt⟩ : Fin (r + 1)) = C ⟨j.val, hj⟩ from Fin.ext rfl,
-          Matrix.bareissMatrix_pivot_col_ne M hS_inj C
-            (fun h => hij (Fin.ext (congrArg (Fin.val : Fin k → ℕ) h)))]
-        exact ⟨neg_nonpos.mpr (by positivity), le_rfl⟩
-      · have hj' : k ≤ j.val := Nat.le_of_not_lt hj
-        have hcol := prefix_inv_mulVec_col_mem_Icc hk hA hj' ⟨i.val, hi⟩
-        exact hIntNeg (bareissMatrix_prefix_pivot_col_eq (b := b) hk hA ⟨i.val, hi⟩ hj')
-          (hpiv_mul hcol.1 hcol.2)
-    · have hi' : k ≤ i.val := Nat.le_of_not_lt hi
-      by_cases hj : j.val < k
-      · rw [show (⟨j.val, Nat.lt_succ_of_lt j.isLt⟩ : Fin (r + 1)) = C ⟨j.val, hj⟩ from Fin.ext rfl,
-          Matrix.bareissMatrix_nonPivot_col M C (castLE_ne_of_ge hk hi') ⟨j.val, hj⟩]
-        exact ⟨neg_nonpos.mpr (by positivity), le_rfl⟩
-      · have hj' : k ≤ j.val := Nat.le_of_not_lt hj
-        have hsum2 : (A i j : ℚ) + ∑ s : Fin k, (A i (S s) : ℚ) ≤ 2 := by
-          have hZ : A i j + ∑ s : Fin k, A i (S s) ≤ 2 := by
-            rw [← Finset.sum_image (f := fun x => A i x) (fun a _ b' _ hab => hS_inj hab),
-              ← Finset.sum_insert (notMem_image_castLE hk hj')]
-            exact (Finset.sum_le_univ_sum_of_nonneg fun x => hA.nonneg i x).trans (hA.rowSum_le i)
-          exact_mod_cast hZ
-        have hQ := bareissMatrix_prefix_nonPivot_mat_eq (b := b) hk hA hi' hj'
-        rw [halfAvgMMatrix_apply_ne A hij, Int.cast_neg] at hQ
-        exact hIntNeg (hQ.trans (by ring))
-          (prefix_nonPivot_bounds hk hA hi' (by exact_mod_cast hA.nonneg i j)
-            (prefix_inv_mulVec_col_mem_Icc hk hA hj') hsum2)
-  have hRhs : ∀ i : Fin r,
-      0 ≤ Matrix.bareissMatrix M S C i (Fin.last r) ∧
-        Matrix.bareissMatrix M S C i (Fin.last r) ≤ (2 : ℤ) ^ r := by
-    intro i
-    have hcol_rhs := prefix_inv_mulVec_rhs_mem_Icc hk hA hb0 hb1
-    by_cases hi : i.val < k
-    · rw [show i = S ⟨i.val, hi⟩ from Fin.ext rfl]
-      exact hIntPos (bareissMatrix_prefix_pivot_rhs_eq (b := b) hk hA ⟨i.val, hi⟩)
-        (hpiv_mul (hcol_rhs ⟨i.val, hi⟩).1 (hcol_rhs ⟨i.val, hi⟩).2)
-    · have hi' : k ≤ i.val := Nat.le_of_not_lt hi
-      have hsum2 : (b i : ℚ) + ∑ s : Fin k, (A i (S s) : ℚ) ≤ 2 := by
-        have h1 : ∑ s : Fin k, A i (S s) ≤ ∑ x : Fin r, A i x := by
-          rw [← Finset.sum_image (f := fun x => A i x) (fun a _ b' _ hab => hS_inj hab)]
-          exact Finset.sum_le_univ_sum_of_nonneg fun x => hA.nonneg i x
-        cast_linarith [hb1 i, h1]
-      exact hIntPos (bareissMatrix_prefix_nonPivot_rhs_eq (b := b) hk hA hi')
-        (prefix_nonPivot_bounds hk hA hi' (by exact_mod_cast hb0 i) hcol_rhs hsum2)
+      -((2 : ℤ) ^ r) ≤ Matrix.bareissMatrix M S C i j.castSucc ∧
+        Matrix.bareissMatrix M S C i j.castSucc ≤ 0 := fun i j hij => by
+    by_cases hj : j.val < k
+    · have h0 : Matrix.bareissMatrix M S C i j.castSucc = 0 := by
+        rw [show j.castSucc = C ⟨j.val, hj⟩ from Fin.ext rfl]
+        by_cases hi : i.val < k
+        · exact (show i = S ⟨i.val, hi⟩ from Fin.ext rfl) ▸
+            Matrix.bareissMatrix_pivot_col_ne M hS_inj C fun h =>
+              hij (Fin.ext (congrArg (Fin.val : Fin k → ℕ) h))
+        · exact Matrix.bareissMatrix_nonPivot_col M C (castLE_ne_of_ge hk (Nat.le_of_not_lt hi)) _
+      exact ⟨h0.symm ▸ neg_nonpos.mpr (by positivity), h0.le⟩
+    · have hj' := Nat.le_of_not_lt hj
+      have hb := bareissMatrix_prefix_signed_bounds (b := b) hk hA (Or.inr rfl)
+        (fun t => hA.nonneg t j) (fun t => by
+          rw [hsum_img t, add_comm, ← Finset.sum_insert (notMem_image_castLE hk hj')]
+          exact (Finset.sum_le_univ_sum_of_nonneg fun x => hA.nonneg t x).trans (hA.rowSum_le t))
+        i j.castSucc
+        (fun t => by
+          simp [halfAvgSystemMatrix, j.isLt, halfAvgMMatrix_apply_ne A (castLE_ne_of_ge hk hj' t)])
+        (fun _ => by simp [halfAvgSystemMatrix, j.isLt, halfAvgMMatrix_apply_ne A hij])
+      exact ⟨by linarith, by linarith⟩
+  have hRhs : ∀ i : Fin r, 0 ≤ Matrix.bareissMatrix M S C i (Fin.last r) ∧
+      Matrix.bareissMatrix M S C i (Fin.last r) ≤ (2 : ℤ) ^ r := fun i => by
+    simpa only [one_mul] using bareissMatrix_prefix_signed_bounds (b := b) hk hA (Or.inl rfl) hb0
+      (fun t => (add_le_add (hsum_img t ▸
+        Finset.sum_le_univ_sum_of_nonneg fun x => hA.nonneg t x) le_rfl).trans (hb1 t))
+      i (Fin.last r) (fun _ => by simp [halfAvgSystemMatrix])
+      (fun _ => by simp [halfAvgSystemMatrix])
   refine ⟨hpdet_eq ▸ hd_pos, hpdet_eq ▸ hd_le,
     fun i hi => (bareissMatrix_prefix_nonPivot_diag_bounds hk hA hi).1,
     fun i j hij => (hOff i j hij).2, fun i => (hRhs i).1, fun i j => ?_⟩
   by_cases hjl : j.val < r
-  · let jf : Fin r := ⟨j.val, hjl⟩
-    by_cases hij : i = jf
-    · rw [show j = ⟨i.val, Nat.lt_succ_of_lt i.isLt⟩ from Fin.ext (congrArg Fin.val hij).symm]
+  · by_cases hij : i = ⟨j.val, hjl⟩
+    · rw [show j = i.castSucc from Fin.ext (congrArg Fin.val hij).symm]
       by_cases hi : i.val < k
       · rw [show i = S ⟨i.val, hi⟩ from Fin.ext rfl,
-          show (⟨(S ⟨i.val, hi⟩).val, Nat.lt_succ_of_lt (S ⟨i.val, hi⟩).isLt⟩ : Fin (r + 1)) =
-            C ⟨i.val, hi⟩ from Fin.ext rfl,
+          show (S ⟨i.val, hi⟩).castSucc = C ⟨i.val, hi⟩ from Fin.ext rfl,
           Matrix.bareissMatrix_pivot_col_self M hS_inj C ⟨i.val, hi⟩, hpdet_eq,
           abs_of_nonneg (by omega)]
-        exact hd_le_r
-      · obtain ⟨h1, h2⟩ := bareissMatrix_prefix_nonPivot_diag_bounds (b := b) hk hA
-          (Nat.le_of_not_lt hi)
-        rw [abs_of_nonneg (le_trans zero_le_one h1)]
-        exact h2.trans (pow_le_pow_right₀ (by norm_num) (by omega))
-    · exact abs_le.mpr ⟨(hOff i jf hij).1, (hOff i jf hij).2.trans (by positivity)⟩
-  · rw [show j = Fin.last r from Fin.ext (by simp only [Fin.val_last]; omega),
+        exact hd_le.trans (pow_le_pow_right₀ (by norm_num) hk)
+      · obtain ⟨h1, h2⟩ :=
+          bareissMatrix_prefix_nonPivot_diag_bounds (b := b) hk hA (Nat.le_of_not_lt hi)
+        exact (abs_of_nonneg (le_trans zero_le_one h1)).symm ▸
+          h2.trans (pow_le_pow_right₀ (by norm_num) (by omega))
+    · exact abs_le.mpr ⟨(hOff i ⟨j.val, hjl⟩ hij).1,
+        (hOff i ⟨j.val, hjl⟩ hij).2.trans (by positivity)⟩
+  · rw [show j = Fin.last r from Fin.ext (Nat.eq_of_le_of_lt_succ (Nat.le_of_not_lt hjl) j.isLt),
       abs_of_nonneg (hRhs i).1]
     exact (hRhs i).2
 
@@ -996,12 +757,10 @@ theorem findPivotRow_range_eq_some {st : Cslib.LinearAlgebra.BareissState} {k : 
   unfold Cslib.LinearAlgebra.findPivotRow
   rw [hrows, List.find?_eq_some_iff_append]
   refine ⟨by simp [hnz], List.range k, (List.range (st.table.numRows - (k + 1))).map (· + (k + 1)),
-    ?_, ?_⟩
-  · have hlen : k + 1 + (st.table.numRows - (k + 1)) = st.table.numRows := by omega
-    conv_lhs => rw [← hlen, List.range_add, List.range_succ]
-    simp [List.append_assoc, Nat.add_comm]
-  · intro x hx
-    simp [hx]
+    ?_, fun x hx => by simp [hx]⟩
+  conv_lhs => rw [← show k + 1 + (st.table.numRows - (k + 1)) = st.table.numRows by omega,
+    List.range_add, List.range_succ]
+  simp [List.append_assoc, Nat.add_comm]
 
 /-- Stage-by-stage identification of `bareissElimCols (halfAvgSystemTable A b) k` with the prefix
 Bareiss matrix `Matrix.bareissMatrix (halfAvgSystemMatrix A b)`. -/
@@ -1014,11 +773,8 @@ theorem bareissElimCols_halfAvgSystemTable {r : ℕ} {A : Matrix (Fin r) (Fin r)
   let M := halfAvgSystemMatrix A b
   induction k with
   | zero =>
-    refine
-      { numRows_eq := rfl
-        numCols_eq := rfl
-        pivotRows_eq := rfl
-        pivotCols_eq := rfl
+    exact
+      { numRows_eq := rfl, numCols_eq := rfl, pivotRows_eq := rfl, pivotCols_eq := rfl
         pivotDet_eq := (Matrix.pivotDet_zero M _ _).symm
         entry_eq := fun i j => by
           rw [Matrix.bareissMatrix_zero]
@@ -1030,22 +786,16 @@ theorem bareissElimCols_halfAvgSystemTable {r : ℕ} {A : Matrix (Fin r) (Fin r)
     let S : Fin k → Fin r := Fin.castLE hk_le
     let C : Fin k → Fin (r + 1) := Fin.castLE (Nat.le_trans hk_le (Nat.le_succ r))
     have hbnd := bareissMatrix_prefix_bounds hk_le hA hb0 hb1
-    have hΔ : Matrix.pivotDet M S C ≠ 0 := by
-      have h1 : 1 ≤ Matrix.pivotDet M S C := hbnd.pivotDet_pos
-      omega
-    have hΔ' : Matrix.bareissMatrix M S C ⟨k, hk⟩ ⟨k, Nat.lt_succ_of_lt hk⟩ ≠ 0 := by
-      have h2 : 1 ≤ Matrix.bareissMatrix M S C ⟨k, hk⟩ ⟨k, Nat.lt_succ_of_lt hk⟩ :=
-        hbnd.diag_pos ⟨k, hk⟩ le_rfl
-      omega
-    have hfind : Cslib.LinearAlgebra.findPivotRow st k = some k := by
-      refine findPivotRow_range_eq_some (hih.numRows_eq.symm ▸ hk) hih.pivotRows_eq ?_
-      rw [hih.entry_eq ⟨k, hk⟩ ⟨k, Nat.lt_succ_of_lt hk⟩]
-      exact hΔ'
+    have hΔ : Matrix.pivotDet M S C ≠ 0 := ne_of_gt (lt_of_lt_of_le zero_lt_one hbnd.pivotDet_pos)
+    have hΔ' : Matrix.bareissMatrix M S C ⟨k, hk⟩ ⟨k, Nat.lt_succ_of_lt hk⟩ ≠ 0 :=
+      ne_of_gt (lt_of_lt_of_le zero_lt_one (hbnd.diag_pos ⟨k, hk⟩ le_rfl))
+    have hfind : Cslib.LinearAlgebra.findPivotRow st k = some k :=
+      findPivotRow_range_eq_some (hih.numRows_eq.symm ▸ hk) hih.pivotRows_eq
+        (hih.entry_eq ⟨k, hk⟩ ⟨k, Nat.lt_succ_of_lt hk⟩ ▸ hΔ')
     have hp_notMem : ∀ a : Fin k, S a ≠ ⟨k, hk⟩ := castLE_ne_of_ge hk_le le_rfl
-    have hstep_eq : Cslib.LinearAlgebra.bareissElimCols T (k + 1) =
-        Cslib.LinearAlgebra.bareissStep st k := by
-      simp [Cslib.LinearAlgebra.bareissElimCols, st, List.range_succ]
-    rw [hstep_eq]
+    rw [show Cslib.LinearAlgebra.bareissElimCols T (k + 1) =
+      Cslib.LinearAlgebra.bareissStep st k by
+        simp [Cslib.LinearAlgebra.bareissElimCols, st, List.range_succ]]
     refine
       { numRows_eq := by simp [Cslib.LinearAlgebra.bareissStep, hfind, hih.numRows_eq]
         numCols_eq := by simp [Cslib.LinearAlgebra.bareissStep, hfind, hih.numCols_eq]
@@ -1054,25 +804,23 @@ theorem bareissElimCols_halfAvgSystemTable {r : ℕ} {A : Matrix (Fin r) (Fin r)
         pivotCols_eq := by
           simp [Cslib.LinearAlgebra.bareissStep, hfind, hih.pivotCols_eq, List.range_succ]
         pivotDet_eq := ?_
-        entry_eq := ?_ }
+        entry_eq := fun i j => ?_ }
     · simp only [Cslib.LinearAlgebra.bareissStep, hfind]
       rw [hih.entry_eq ⟨k, hk⟩ ⟨k, Nat.lt_succ_of_lt hk⟩,
         Matrix.bareissMatrix_nonPivot M C hp_notMem ⟨k, Nat.lt_succ_of_lt hk⟩,
         ← snoc_prefixFin hk, ← snoc_prefixFin (Nat.lt_succ_of_lt hk)]
       rfl
-    · intro i j
-      simp only [Cslib.LinearAlgebra.bareissStep, hfind, hih.numRows_eq, hih.numCols_eq]
+    · simp only [Cslib.LinearAlgebra.bareissStep, hfind, hih.numRows_eq, hih.numCols_eq]
       rw [Cslib.RowTable.entry_tabulate_of_lt _ i.isLt j.isLt,
         ← snoc_prefixFin hk, ← snoc_prefixFin (Nat.lt_succ_of_lt hk)]
       by_cases hik : i.val = k
-      · have hi_eq : i = ⟨k, hk⟩ := Fin.ext hik
-        rw [ite_eq_left hik, hi_eq, hih.entry_eq ⟨k, hk⟩ j]
+      · rw [ite_eq_left hik, show i = ⟨k, hk⟩ from Fin.ext hik, hih.entry_eq ⟨k, hk⟩ j]
         exact ((Matrix.pivotDet_mul_bareissMatrix_snoc_int M hΔ hp_notMem
           ⟨k, Nat.lt_succ_of_lt hk⟩ hΔ' ⟨k, hk⟩ j).1 rfl).symm
-      · have hi_ne : i ≠ ⟨k, hk⟩ := fun h => hik (congrArg Fin.val h)
-        rw [ite_eq_right hik, hih.entry_eq ⟨k, hk⟩ ⟨k, Nat.lt_succ_of_lt hk⟩, hih.entry_eq i j,
+      · rw [ite_eq_right hik, hih.entry_eq ⟨k, hk⟩ ⟨k, Nat.lt_succ_of_lt hk⟩, hih.entry_eq i j,
           hih.entry_eq i ⟨k, Nat.lt_succ_of_lt hk⟩, hih.entry_eq ⟨k, hk⟩ j, hih.pivotDet_eq]
-        exact Matrix.bareissStep_ediv_eq_int M hΔ hp_notMem ⟨k, Nat.lt_succ_of_lt hk⟩ hΔ' hi_ne j
+        exact Matrix.bareissStep_ediv_eq_int M hΔ hp_notMem ⟨k, Nat.lt_succ_of_lt hk⟩ hΔ'
+          (fun h => hik (congrArg Fin.val h)) j
 
 /-- **Sharp `2 ^ r` no-pivot M-matrix Bareiss theorem**: for every absorbing `r × r` half-average
 Markov matrix `A` and valid RHS `b`, fraction-free Bareiss–Jordan elimination
@@ -1084,75 +832,48 @@ theorem mmatrix_bareiss_nopivot_bound {r : ℕ} {A : Matrix (Fin r) (Fin r) ℤ}
     (hA : IsHalfAvgAbsorbing A) {b : Fin r → ℤ}
     (hb0 : ∀ i, 0 ≤ b i) (hb1 : ∀ i, ∑ j : Fin r, A i j + b i ≤ 2) :
     BareissNoPivotSpec A b := by
-  let M := halfAvgSystemMatrix A b
-  -- Phase 1: transfer stage-wise prefix bounds through `bareissElimCols_halfAvgSystemTable`.
-  have hstage : ∀ k (hk : k ≤ r),
-      BareissStageBounds r k (Cslib.LinearAlgebra.bareissElimCols (halfAvgSystemTable A b) k) := by
-    intro k hk
-    have hspec := bareissElimCols_halfAvgSystemTable hA hb0 hb1 hk
-    have hbnd := bareissMatrix_prefix_bounds hk hA hb0 hb1
-    exact
-      { pivotRows_eq := hspec.pivotRows_eq
-        pivotCols_eq := hspec.pivotCols_eq
-        pivotDet_pos := hspec.pivotDet_eq ▸ hbnd.pivotDet_pos
-        pivotDet_le := hspec.pivotDet_eq ▸ hbnd.pivotDet_le
-        diag_pos := fun i hi => by
-          rw [hspec.entry_eq i ⟨i.val, Nat.lt_succ_of_lt i.isLt⟩]
-          exact hbnd.diag_pos i hi
-        offDiag_nonpos := fun i j hij => by
-          rw [hspec.entry_eq i ⟨j.val, Nat.lt_succ_of_lt j.isLt⟩]
-          exact hbnd.offDiag_nonpos i j hij
-        rhs_nonneg := fun i => by
-          have htr := hspec.entry_eq i (Fin.last r)
-          simp only [Fin.val_last] at htr
-          rw [htr]
-          exact hbnd.rhs_nonneg i
-        abs_le := fun i j => by
-          rw [hspec.entry_eq i j]
-          exact hbnd.abs_le i j }
-  -- Phase 2: identify the final pivot determinant and rational solution vector.
   have hspec_r := bareissElimCols_halfAvgSystemTable hA hb0 hb1 le_rfl
-  have hsub_id : M.submatrix (Fin.castLE (le_refl r)) (Fin.castLE (Nat.le_succ r)) =
-      halfAvgMMatrix A := by
-    ext i j
-    simp [M, halfAvgSystemMatrix, j.isLt]
   have hpdet_final :
       (Cslib.LinearAlgebra.bareissElimCols (halfAvgSystemTable A b) r).pivotDet =
-        (halfAvgMMatrix A).det := by
-    rw [hspec_r.pivotDet_eq]
-    change (M.submatrix (Fin.castLE (le_refl r)) (Fin.castLE (Nat.le_succ r))).det = _
-    rw [hsub_id]
-  have hx_eq : halfAvgBareissSol A b = (halfAvgMMatrixQ A)⁻¹ *ᵥ (fun i => (b i : ℚ)) := by
-    funext i
-    have hB :
-        ((Cslib.LinearAlgebra.bareissElimCols (halfAvgSystemTable A b) r).table.entry i.val r : ℚ) =
-          (halfAvgMMatrixQ A).det * ((halfAvgMMatrixQ A)⁻¹ *ᵥ fun t => (b t : ℚ)) i := by
-      have htr := hspec_r.entry_eq i (Fin.last r)
-      simp only [Fin.val_last] at htr
-      rw [htr]
-      have hS_i : Fin.castLE (le_refl r) i = i := Fin.ext rfl
-      conv_lhs => rw [← hS_i]
-      rw [bareissMatrix_prefix_pivot_rhs_eq (le_refl r) hA i]
-      rfl
-    have hdpQ :
-        ((Cslib.LinearAlgebra.bareissElimCols (halfAvgSystemTable A b) r).pivotDet : ℚ) =
-          (halfAvgMMatrixQ A).det := by
-      rw [hpdet_final, cast_det_halfAvgMMatrix]
-    dsimp only [halfAvgBareissSol]
-    rw [hB, hdpQ, mul_div_cancel_left₀ _ hA.det_ne_zero_rat]
+        (halfAvgMMatrix A).det :=
+    hspec_r.pivotDet_eq.trans <| congrArg Matrix.det <|
+      Matrix.ext fun i j => by simp [halfAvgSystemMatrix, j.isLt]
+  have hx_eq : halfAvgBareissSol A b = (halfAvgMMatrixQ A)⁻¹ *ᵥ (fun i => (b i : ℚ)) :=
+    funext fun i => by
+      have hB :
+          ((Cslib.LinearAlgebra.bareissElimCols (halfAvgSystemTable A b) r).table.entry
+            i.val r : ℚ) =
+            (halfAvgMMatrixQ A).det * ((halfAvgMMatrixQ A)⁻¹ *ᵥ fun t => (b t : ℚ)) i := by
+        rw [show (Cslib.LinearAlgebra.bareissElimCols (halfAvgSystemTable A b) r).table.entry
+            i.val r = _ from by simpa only [Fin.val_last] using hspec_r.entry_eq i (Fin.last r)]
+        simpa [halfAvgSystemMatrix] using
+          bareissMatrix_prefix_pivot_eq (b := b) (le_refl r) hA i (Fin.last r)
+      dsimp only [halfAvgBareissSol]
+      rw [hB, hpdet_final, cast_det_halfAvgMMatrix, mul_div_cancel_left₀ _ hA.det_ne_zero_rat]
   obtain ⟨hd1, hd2⟩ := hA.det_pos_and_le
   refine
-    { stage := hstage
+    { stage := fun k hk =>
+        let hspec := bareissElimCols_halfAvgSystemTable hA hb0 hb1 hk
+        let hbnd := bareissMatrix_prefix_bounds hk hA hb0 hb1
+        { pivotRows_eq := hspec.pivotRows_eq
+          pivotCols_eq := hspec.pivotCols_eq
+          pivotDet_pos := hspec.pivotDet_eq ▸ hbnd.pivotDet_pos
+          pivotDet_le := hspec.pivotDet_eq ▸ hbnd.pivotDet_le
+          diag_pos := fun i hi =>
+            hspec.entry_eq i ⟨i.val, Nat.lt_succ_of_lt i.isLt⟩ ▸ hbnd.diag_pos i hi
+          offDiag_nonpos := fun i j hij =>
+            hspec.entry_eq i ⟨j.val, Nat.lt_succ_of_lt j.isLt⟩ ▸ hbnd.offDiag_nonpos i j hij
+          rhs_nonneg := fun i => by
+            simpa only [Fin.val_last] using hspec.entry_eq i (Fin.last r) ▸ hbnd.rhs_nonneg i
+          abs_le := fun i j => hspec.entry_eq i j ▸ hbnd.abs_le i j }
       det_pos := hd1
       det_le := hd2
       final_pivotDet_eq := hpdet_final
-      mulVec_sol := ?_
-      sol_mem_Icc := ?_ }
-  · rw [hx_eq, Matrix.mulVec_mulVec,
-      Matrix.mul_nonsing_inv _ (isUnit_iff_ne_zero.mpr hA.det_ne_zero_rat), Matrix.one_mulVec]
-  · rw [hx_eq]
-    refine hA.inv_mulVec_mem_Icc (fun i => by exact_mod_cast hb0 i) fun i => ?_
-    cast_linarith [hb1 i]
+      mulVec_sol := by
+        rw [hx_eq, Matrix.mulVec_mulVec,
+          Matrix.mul_nonsing_inv _ (isUnit_iff_ne_zero.mpr hA.det_ne_zero_rat), Matrix.one_mulVec]
+      sol_mem_Icc := hx_eq ▸ hA.inv_mulVec_mem_Icc
+        (fun i => by exact_mod_cast hb0 i) fun i => by cast_linarith [hb1 i] }
 
 /-- **Multiword limb representation bridge**: at any word width `w ≥ 2`, every intermediate integer
 entry produced by Bareiss–Jordan elimination on an absorbing half-average system `[2I - A | b]`
@@ -1170,16 +891,11 @@ theorem mmatrix_bareiss_multiword_digits {r w : ℕ} (hw : 2 ≤ w)
   have hle := ((mmatrix_bareiss_nopivot_bound hA hb0 hb1).stage k hk).abs_le i j
   have hnat : ((Cslib.LinearAlgebra.bareissElimCols (halfAvgSystemTable A b) k).table.entry
       i.val j.val).natAbs ≤ 2 ^ r := by
-    have hZ : (((Cslib.LinearAlgebra.bareissElimCols (halfAvgSystemTable A b) k).table.entry
-        i.val j.val).natAbs : ℤ) ≤ ((2 ^ r : ℕ) : ℤ) := by
-      simpa [Int.natCast_natAbs] using hle
-    exact_mod_cast hZ
-  have hlt : ((Cslib.LinearAlgebra.bareissElimCols (halfAvgSystemTable A b) k).table.entry
-      i.val j.val).natAbs <
-      (Cslib.WordRAM.Multiword.radix w) ^ bareissLimbs r w :=
-    lt_of_le_of_lt hnat (lt_of_lt_of_le
-      (Nat.pow_lt_pow_right (by decide) (by omega : r < r + 2))
-      (two_pow_le_radix_pow_bareissLimbs hw))
-  exact Nat.exists_ofDigits_ofFn hlt
+    exact_mod_cast (by simpa [Int.natCast_natAbs] using hle :
+      (((Cslib.LinearAlgebra.bareissElimCols (halfAvgSystemTable A b) k).table.entry
+        i.val j.val).natAbs : ℤ) ≤ ((2 ^ r : ℕ) : ℤ))
+  exact Nat.exists_ofDigits_ofFn <| lt_of_le_of_lt hnat <| lt_of_lt_of_le
+    (Nat.pow_lt_pow_right (by decide) (by omega : r < r + 2))
+    (two_pow_le_radix_pow_bareissLimbs hw)
 
 end Cslib.Algorithms.WordRAM.StochasticGame

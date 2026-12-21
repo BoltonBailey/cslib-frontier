@@ -40,26 +40,23 @@ open Cslib.WordRAM.Local
 def localPos {cells : ℕ} (a : Option (Fin cells)) : ℕ :=
   a.elim cells Fin.val
 
-section LocalPos
-
-variable {cells : ℕ}
-
-theorem localPos_some {a : Option (Fin cells)} (h : localPos a < cells) :
+theorem localPos_some {cells : ℕ} {a : Option (Fin cells)} (h : localPos a < cells) :
     ∃ p : Fin cells, a = some p ∧ p.val = localPos a := by
   cases a with
   | none => exact (Nat.lt_irrefl _ h).elim
   | some p => exact ⟨p, rfl, rfl⟩
 
-private theorem localPos_next (a : Fin cells) :
+@[local simp]
+private theorem localPos_some_val {cells : ℕ} (a : Fin cells) :
+    localPos (some a) = a.val := rfl
+
+@[local simp]
+private theorem localPos_next {cells : ℕ} (a : Fin cells) :
     localPos (Direction.move .next a) = a.val + 1 := by
   rw [Direction.move]
-  by_cases h : a.val + 1 < cells
-  · simp only [dite_eq_left h, localPos, Option.elim_some]
-  · simp only [dite_eq_right h, localPos, Option.elim_none]
-    have hlt := a.isLt
-    omega
-
-end LocalPos
+  split_ifs with h
+  · rfl
+  · exact (Nat.le_antisymm a.isLt (Nat.not_lt.mp h)).symm
 
 /-- Resulting local-address state after executing `writeEntry head item`. -/
 def writeEntryState {cells : ℕ} (head item : Fin 8)
@@ -90,20 +87,18 @@ theorem writeEntry_both {n : ℕ} (head item : Fin 8) (x : MachineState (3 * n))
     (hhead : if head = key then h.val < n else n ≤ h.val) :
     BothWithin n (writeEntry head item) x (writeEntryState head item x) 4 5 ∧
       WriteEntrySpec head item a h x (writeEntryState head item x) := by
-  have houtNe : out ≠ key := by decide
   let s₁ := (Op.storeData out lvalue).eval x
   let s₂ := (Op.storeAddr out item).eval s₁
   let s₃ := (Op.move .next out out).eval s₂
-  have hb₁ := both_storeData out lvalue x ho
-  have hb₂ := both_storeAddr out item s₁
-    (by simp [s₁, Op.eval, ho]) ha (by simp [s₁, Op.eval, ho, h1])
-  have hb₃ := both_next out s₂ (a := a)
-    (by simp [s₂, s₁, Op.eval, ho]) (by simp [houtNe, ha, s₂, s₁, Op.eval, ho, h2])
-  have hb₄ := both_next head s₃ (a := h)
-    (by simp [s₃, s₂, s₁, Op.eval, ho, Function.update_of_ne hne, hh])
-    (by split <;> simp_all [s₃, s₂, s₁, Op.eval])
-  refine ⟨hb₁.seq (hb₂.seq (hb₃.seq hb₄)), ?_⟩
-  refine ⟨?_, ?_, ?_, ?_⟩ <;>
+  refine ⟨(both_storeData out lvalue x ho).seq
+      ((both_storeAddr out item s₁ (by simp [s₁, Op.eval, ho]) ha
+        (by simp [s₁, Op.eval, ho, h1])).seq
+        ((both_next out s₂ (a := a) (by simp [s₂, s₁, Op.eval, ho])
+            (by simp [show out ≠ key by decide, ha, s₂, s₁, Op.eval, ho, h2])).seq
+          (both_next head s₃ (a := h)
+            (by simp [s₃, s₂, s₁, Op.eval, ho, Function.update_of_ne hne, hh])
+            (by split <;> simp_all [s₃, s₂, s₁, Op.eval])))),
+    ?_, ?_, ?_, ?_⟩ <;>
     simp only [writeEntryState, Op.eval, ho, Option.elim_some, Function.update_of_ne hne, hh]
 
 /-- Loop invariant for advancing `right` by `walk` buffer cells. -/
@@ -136,56 +131,30 @@ theorem walk_both {n : ℕ} (x : MachineState (3 * n))
         (4 * x.scalars walk + 1) (4 * x.scalars walk + 1) ∧
       WalkSpec x y := by
   let endPos := localPos (x.addr right) + x.scalars walk
-  have hone (z : MachineState (3 * n)) (hz : WalkInv x endPos z) : z.scalars one = 1 :=
-    (hz.scalars one (by decide)).trans h1
-  -- One step advances `right` by one buffer cell and decrements `walk`.
-  have hstep (z : MachineState (3 * n)) (hz : WalkInv x endPos z) (hp : 0 < z.scalars walk) :
-      ∃ y, BothWithin n (next right ▷ dec walk) z y 2 2 ∧ WalkInv x endPos y ∧
-        y.scalars walk = z.scalars walk - 1 := by
-    let p := localPos (z.addr right)
-    let k : ℕ := z.scalars walk
-    have hpk : p + k = endPos := hz.pos_add
-    have hlt : p < 3 * n := by
-      have hkPos : 0 < k := hp
-      have hend : endPos ≤ 3 * n := hhi
-      omega
-    obtain ⟨a, ha, haval⟩ := localPos_some hlt
-    have h2z : z.scalars two = 2 := (hz.scalars two (by decide)).trans h2
-    let u := (Op.move .next right right).eval z
-    let y := (Op.scalar (M := model) .sub walk walk one).eval u
-    have hbu := both_next right z ha (by
-      have hne : right ≠ key := by decide
-      simp only [hne, ↓reduceIte]
-      exact ⟨haval ▸ hz.right_lo, h2z⟩)
-    have hby := both_scalar .sub walk walk one u (by
-      simp only [u, Op.eval, ha, Option.elim_some]
-      change k - z.scalars one ≤ 5 * n + 2
-      have hend : endPos ≤ 3 * n := hhi
-      omega)
-    have hyw : y.scalars walk = z.scalars walk - 1 := by
-      simp [y, u, Op.eval, ha, hone z hz]
-    refine ⟨y, hbu.seq hby, ⟨?_, ?_, ?_, ?_, ?_, ?_⟩, hyw⟩
-    · intro i hi
-      simp [y, u, Op.eval, ha, Function.update_of_ne hi, hz.scalars i hi]
-    · intro i hi
-      simp [y, u, Op.eval, ha, Function.update_of_ne hi, hz.addr i hi]
-    · simp [y, u, Op.eval, ha, hz.values]
-    · simp [y, u, Op.eval, ha, hz.refs]
-    · simp only [y, u, Op.eval, ha, Option.elim_some, Function.update_self, localPos_next]
-      have hloz := hz.right_lo
-      omega
-    · simp only [y, u, Op.eval, ha, Option.elim_some, Function.update_self, localPos_next]
-      have h1z : (z.scalars one : ℕ) = 1 := hone z hz
-      have hkp : 0 < k := hp
-      change a.val + 1 + (k - z.scalars one) = endPos
-      rw [haval, h1z]
-      omega
-  -- Close by countdown induction on `walk`.
   obtain ⟨y, hy, hPy, hzero⟩ := BothWithin.countdown walk (next right ▷ dec walk)
-    (WalkInv x endPos) hone hstep ⟨fun _ _ => rfl, fun _ _ => rfl, rfl, rfl, hlo, rfl⟩
-  refine ⟨y, hy.mono (by omega) (by omega),
-    ⟨hPy.scalars, hPy.addr, hPy.values, hPy.refs, ?_⟩⟩
-  simpa [hzero] using hPy.pos_add
+    (WalkInv x endPos) (fun _ hz => (hz.scalars one (by decide)).trans h1) (fun z hz hp => by
+      have hpos := hz.pos_add
+      have h1z : z.scalars one = 1 := (hz.scalars one (by decide)).trans h1
+      dsimp only [endPos, model] at hpos hp
+      obtain ⟨a, ha, haval⟩ := localPos_some (by omega : localPos (z.addr right) < 3 * n)
+      let u := (Op.move .next right right).eval z
+      let y := (Op.scalar (M := model) .sub walk walk one).eval u
+      refine ⟨y,
+        (both_next right z ha (by
+          simpa [show right ≠ key by decide] using
+            ⟨haval ▸ hz.right_lo, (hz.scalars two (by decide)).trans h2⟩)).seq
+          (both_scalar .sub walk walk one u
+            (by simp only [u, Op.eval, ha, Option.elim_some, model]; omega)),
+        ⟨fun i hi => by simp [y, u, Op.eval, ha, hi, hz.scalars i hi],
+         fun i hi => by simp [y, u, Op.eval, ha, hi, hz.addr i hi],
+         by simp [y, u, Op.eval, ha, hz.values],
+         by simp [y, u, Op.eval, ha, hz.refs],
+         by have := hz.right_lo; simp [y, u, Op.eval, ha]; omega,
+         by simp [y, u, Op.eval, ha, model, h1z, endPos]; omega⟩,
+        by simp [y, u, Op.eval, ha, h1z]⟩)
+    ⟨fun _ _ => rfl, fun _ _ => rfl, rfl, rfl, hlo, rfl⟩
+  exact ⟨y, hy.mono (by omega) (by omega),
+    ⟨hPy.scalars, hPy.addr, hPy.values, hPy.refs, by simpa [hzero] using hPy.pos_add⟩⟩
 
 /-- Postcondition of `takeRun count` claiming `min remain width` items. -/
 structure TakeRunSpec {cells : ℕ} (count : Fin 11) (x y : MachineState cells) : Prop where
@@ -206,30 +175,24 @@ theorem takeRun_both {n : ℕ} (x : MachineState (3 * n)) {count : Fin 11}
     (hr : count ≠ remain) (hrem : x.scalars remain ≤ 5 * n + 2) :
     ∃ y, BothWithin n (takeRun count) x y 4 4 ∧ TakeRunSpec count x y := by
   let w : ℕ := min (x.scalars remain) (x.scalars width)
-  have hcopy : ∃ a,
+  have ⟨a, ha, hsc, haa, hav, har⟩ : ∃ a,
       BothWithin n (.branch (less remain width) (copyScalar count remain) (copyScalar count width))
         x a 3 3 ∧ a.scalars = Function.update x.scalars count w ∧
         a.addr = x.addr ∧ a.values = x.values ∧ a.refs = x.refs := by
     by_cases h : (x.scalars remain : ℕ) < x.scalars width
     · exact ⟨_, (BothWithin.branch_pos h (both_copyData count remain x)).mono
-        (by decide) (by decide),
+          (by decide) (by decide),
         by simp [Op.eval, w, min_eq_left h.le], rfl, rfl, rfl⟩
     · exact ⟨_, BothWithin.branch_neg h (both_copyData count width x),
         by simp [Op.eval, w, min_eq_right (Nat.le_of_not_gt h)], rfl, rfl, rfl⟩
-  obtain ⟨a, ha, hsc, haa, hav, har⟩ := hcopy
   let y := (Op.scalar (M := model) .sub remain remain count).eval a
-  have hsub := both_scalar .sub remain remain count a (by
-    rw [hsc, Function.update_of_ne hr.symm]
-    exact (Nat.sub_le _ _).trans hrem)
-  refine ⟨y, ha.seq hsub, ?_, ?_, ?_, haa, hav, har⟩
-  · simp [y, Op.eval, hr, hsc, w]
-  · simp only [y, Op.eval, Function.update_self, hsc, Function.update_of_ne hr.symm, model, w]
-    let r : ℕ := x.scalars remain
-    let wd : ℕ := x.scalars width
-    change r - min r wd = r - wd
-    omega
-  · intro i hi hj
-    simp [y, Op.eval, hsc, hi, hj]
+  exact ⟨y, ha.seq (both_scalar .sub remain remain count a (by
+      rw [hsc, Function.update_of_ne hr.symm]
+      exact (Nat.sub_le _ _).trans hrem)),
+    by simp [y, Op.eval, hr, hsc, w],
+    by simp only [y, Op.eval, Function.update_self, hsc, Function.update_of_ne hr.symm,
+      model, w]; omega,
+    fun i hi hj => by simp [y, Op.eval, hsc, hi, hj], haa, hav, har⟩
 
 /-! ### Buffer-entry, key-memory, and merge-frame invariants -/
 
@@ -256,48 +219,40 @@ private theorem LocalEntries.head {x : MachineState cells} {i : ℕ}
   exact ⟨a, k, Fin.ext (ha.trans hb.symm) ▸ hbp, hk, hv.trans hk, hr⟩
 
 private theorem LocalEntries.tail {x : MachineState cells} {base i : ℕ}
-    {xs : List ℕ} (h : LocalEntries x base (i :: xs)) : LocalEntries x (base + 1) xs := by
-  intro j hj
-  obtain ⟨a, k, ha, hk, hv, hr⟩ := h (j + 1) (by simpa using hj)
-  exact ⟨a, k, by omega, by simpa using hk, hv, hr⟩
+    {xs : List ℕ} (h : LocalEntries x base (i :: xs)) : LocalEntries x (base + 1) xs := fun j hj =>
+  let ⟨a, k, ha, hk, hv, hr⟩ := h (j + 1) (by simpa using hj)
+  ⟨a, k, by omega, by simpa using hk, hv, hr⟩
 
 theorem LocalEntries.frame {x y : MachineState cells} {base : ℕ}
     {xs : List ℕ} (h : LocalEntries x base xs)
     (hmem : ∀ a : Fin cells, base ≤ a.val → a.val < base + xs.length →
-      y.values a = x.values a ∧ y.refs a = x.refs a) : LocalEntries y base xs := by
-  intro j hj
-  obtain ⟨a, k, ha, hk, hv, hr⟩ := h j hj
-  obtain ⟨hval, href⟩ := hmem a (by omega) (by omega)
-  exact ⟨a, k, ha, hk, hval.trans hv, href.trans hr⟩
+      y.values a = x.values a ∧ y.refs a = x.refs a) : LocalEntries y base xs := fun j hj =>
+  let ⟨a, k, ha, hk, hv, hr⟩ := h j hj
+  let ⟨hval, href⟩ := hmem a (by omega) (by omega)
+  ⟨a, k, ha, hk, hval.trans hv, href.trans hr⟩
 
 private theorem LocalEntries.snoc {x : MachineState cells} {base : ℕ}
     {xs : List ℕ} (h : LocalEntries x base xs) {a k : Fin cells}
     (ha : a.val = base + xs.length) (hv : x.values a = k.val) (hr : x.refs a = some k) :
-    LocalEntries x base (xs ++ [k.val]) := by
-  intro j hj
+    LocalEntries x base (xs ++ [k.val]) := fun j hj => by
   by_cases hj' : j < xs.length
   · obtain ⟨b, l, hb, hl, hw, hq⟩ := h j hj'
     exact ⟨b, l, hb, by simpa only [List.getElem_append_left hj'] using hl, hw, hq⟩
-  · have he : j = xs.length := by
-      simp only [List.length_append, List.length_singleton] at hj
-      omega
-    subst j
+  · obtain rfl : j = xs.length := by
+      simp only [List.length_append, List.length_singleton] at hj; omega
     exact ⟨a, k, ha, by simp, hv, hr⟩
 
 theorem localEntries_slice {x : MachineState cells} {base : ℕ} {xs : List ℕ}
     (h : LocalEntries x base xs) (lo len : ℕ) :
-    LocalEntries x (base + lo) ((xs.drop lo).take len) := by
-  intro j hj
-  have hj' := hj
-  rw [List.length_take, List.length_drop] at hj'
-  obtain ⟨a, k, ha, hk, hv, hr⟩ := h (lo + j) (by omega)
+    LocalEntries x (base + lo) ((xs.drop lo).take len) := fun j hj => by
+  obtain ⟨a, k, ha, hk, hv, hr⟩ :=
+    h (lo + j) (by simp only [List.length_take, List.length_drop] at hj; omega)
   exact ⟨a, k, by omega, by rwa [List.getElem_take, List.getElem_drop], hv, hr⟩
 
 private theorem LocalKeyMem.getD {keys : List ℕ} {x : MachineState (3 * keys.length)}
     (h : LocalKeyMem keys x) {a : Fin (3 * keys.length)} (ha : a.val < keys.length) :
-    x.values a = keys.getD a.val 0 := by
-  rw [List.getD_eq_getElem keys 0 ha]
-  exact h ⟨a.val, ha⟩
+    x.values a = keys.getD a.val 0 :=
+  (h ⟨a.val, ha⟩).trans (List.getD_eq_getElem keys 0 ha).symm
 
 end EntryLemmas
 
@@ -383,17 +338,15 @@ private theorem LocalMergeFrame.refl {cells : ℕ} (x : MachineState cells) :
   ⟨fun _ _ _ _ _ => rfl, rfl, rfl, rfl, rfl, le_rfl, rfl, fun _ _ => ⟨rfl, rfl⟩⟩
 
 private theorem LocalMergeFrame.trans {cells : ℕ} {x y z : MachineState cells}
-    (hxy : LocalMergeFrame x y) (hyz : LocalMergeFrame y z) : LocalMergeFrame x z := by
-  refine ⟨hxy.scalars.trans hyz.scalars, hyz.src.trans hxy.src,
+    (hxy : LocalMergeFrame x y) (hyz : LocalMergeFrame y z) : LocalMergeFrame x z :=
+  ⟨hxy.scalars.trans hyz.scalars, hyz.src.trans hxy.src,
     hyz.dst.trans hxy.dst, hyz.left_end.trans hxy.left_end, hyz.right_end.trans hxy.right_end,
-    hxy.out_le.trans hyz.out_le, hyz.out_end.trans hxy.out_end, fun a ha => ?_⟩
-  rcases ha with hlo | hhi
-  · have ⟨hv, hr⟩ := hxy.mem a (Or.inl hlo)
-    have ⟨hv', hr'⟩ := hyz.mem a (Or.inl (hlo.trans_le hxy.out_le))
-    exact ⟨hv'.trans hv, hr'.trans hr⟩
-  · have ⟨hv, hr⟩ := hxy.mem a (Or.inr (hyz.out_le.trans hhi))
-    have ⟨hv', hr'⟩ := hyz.mem a (Or.inr hhi)
-    exact ⟨hv'.trans hv, hr'.trans hr⟩
+    hxy.out_le.trans hyz.out_le, hyz.out_end.trans hxy.out_end, fun a ha => ha.elim
+      (fun hlo => ⟨(hyz.mem a (Or.inl (hlo.trans_le hxy.out_le))).1.trans
+          (hxy.mem a (Or.inl hlo)).1,
+        (hyz.mem a (Or.inl (hlo.trans_le hxy.out_le))).2.trans (hxy.mem a (Or.inl hlo)).2⟩)
+      (fun hhi => ⟨(hyz.mem a (Or.inr hhi)).1.trans (hxy.mem a (Or.inr (hyz.out_le.trans hhi))).1,
+        (hyz.mem a (Or.inr hhi)).2.trans (hxy.mem a (Or.inr (hyz.out_le.trans hhi))).2⟩)⟩
 
 /-- Effect of emitting a single entry `i` from `side` into `out`. -/
 private structure LocalEmission {cells : ℕ} (x y : MachineState cells) (side : Bool) (i : ℕ) :
@@ -411,10 +364,9 @@ private structure LocalEmission {cells : ℕ} (x y : MachineState cells) (side :
     y.values a = i ∧ y.refs a = some k
 
 private theorem LocalEmission.decreases {cells : ℕ} {x y : MachineState cells}
-    {side : Bool} {i : ℕ} (h : LocalEmission x y side i) : mergeSize y + 1 = mergeSize x := by
-  have hs := h.frame.out_end
-  rw [h.out_cursor, Nat.add_assoc, Nat.add_comm 1] at hs
-  exact Nat.add_left_cancel hs
+    {side : Bool} {i : ℕ} (h : LocalEmission x y side i) : mergeSize y + 1 = mergeSize x :=
+  Nat.add_left_cancel
+    (by simpa only [h.out_cursor, Nat.add_assoc, Nat.add_comm 1] using h.frame.out_end)
 
 /-- Read-only merge frame touching only `{lvalue, rvalue}` and `{lkey, rkey}`. -/
 private structure LocalMergeRead {cells : ℕ} (x y : MachineState cells) : Prop where
@@ -438,72 +390,54 @@ private theorem LocalMergeRead.trans {x y z : MachineState cells}
     hyz.values.trans hxy.values, hyz.refs.trans hxy.refs⟩
 
 private theorem LocalMergeRead.frame {x y : MachineState cells}
-    (h : LocalMergeRead x y) : LocalMergeFrame x y := by
-  have hl := h.addr left (by decide) (by decide)
-  have hr := h.addr right (by decide) (by decide)
-  have ho := h.addr out (by decide) (by decide)
-  have hlc := h.scalar lcount (by decide) (by decide)
-  have hrc := h.scalar rcount (by decide) (by decide)
-  exact ⟨fun j _ _ hj hk => h.scalar j hj hk,
+    (h : LocalMergeRead x y) : LocalMergeFrame x y :=
+  ⟨fun j _ _ hj hk => h.scalar j hj hk,
     h.addr _ (by decide) (by decide), h.addr _ (by decide) (by decide),
-    by rw [hl, hlc], by rw [hr, hrc], by rw [ho],
-    by rw [ho, mergeSize, hlc, hrc, mergeSize],
-    fun i _ => by
-      rw [h.values, h.refs]
-      exact ⟨rfl, rfl⟩⟩
+    by rw [h.addr left (by decide) (by decide), h.scalar lcount (by decide) (by decide)],
+    by rw [h.addr right (by decide) (by decide), h.scalar rcount (by decide) (by decide)],
+    by rw [h.addr out (by decide) (by decide)],
+    by rw [h.addr out (by decide) (by decide), mergeSize, mergeSize,
+      h.scalar lcount (by decide) (by decide), h.scalar rcount (by decide) (by decide)],
+    fun _ _ => ⟨congrFun h.values _, congrFun h.refs _⟩⟩
 
 private theorem LocalMergeRead.size {x y : MachineState cells}
-    (h : LocalMergeRead x y) : mergeSize y = mergeSize x := by
-  unfold mergeSize
-  rw [h.scalar lcount (by decide) (by decide), h.scalar rcount (by decide) (by decide)]
+    (h : LocalMergeRead x y) : mergeSize y = mergeSize x :=
+  congrArg₂ (· + ·) (h.scalar lcount (by decide) (by decide))
+    (h.scalar rcount (by decide) (by decide))
 
 private theorem LocalMergeContents.read {keys : List ℕ} {base : ℕ}
     {L R emitted : List ℕ} {x y : MachineState (3 * keys.length)}
     (h : LocalMergeContents keys base L R emitted x) (hf : LocalMergeRead x y) :
-    LocalMergeContents keys base L R emitted y := by
-  have hl := hf.addr left (by decide) (by decide)
-  have hr := hf.addr right (by decide) (by decide)
-  have ho := hf.addr out (by decide) (by decide)
-  have hlc := hf.scalar lcount (by decide) (by decide)
-  have hrc := hf.scalar rcount (by decide) (by decide)
-  have hm (a : Fin (3 * keys.length)) : y.values a = x.values a ∧ y.refs a = x.refs a := by
-    rw [hf.values, hf.refs]
-    exact ⟨rfl, rfl⟩
-  refine ⟨fun j => (hm _).1.trans (h.keys_mem j), h.keys_separate,
+    LocalMergeContents keys base L R emitted y :=
+  let hl := hf.addr left (by decide) (by decide)
+  let hr := hf.addr right (by decide) (by decide)
+  let ho := hf.addr out (by decide) (by decide)
+  let hm (a : Fin (3 * keys.length)) : y.values a = x.values a ∧ y.refs a = x.refs a :=
+    ⟨congrFun hf.values a, congrFun hf.refs a⟩
+  ⟨fun j => (congrFun hf.values _).trans (h.keys_mem j), h.keys_separate,
     hl.symm ▸ h.left_entries.frame (fun a _ _ => hm a),
     hr.symm ▸ h.right_entries.frame (fun a _ _ => hm a),
-    h.output_entries.frame (fun a _ _ => hm a), ho.symm ▸ h.output_cursor,
-    hlc.trans h.left_count, hrc.trans h.right_count, hl.symm ▸ h.left_lo, hr.symm ▸ h.right_lo,
-    by
-      rw [hl, ho]
-      exact h.left_separate,
-    by
-      rw [hr, ho]
-      exact h.right_separate,
+    h.output_entries.frame (fun a _ _ => hm a),
+    ho.symm ▸ h.output_cursor, (hf.scalar lcount (by decide) (by decide)).trans h.left_count,
+    (hf.scalar rcount (by decide) (by decide)).trans h.right_count,
+    hl.symm ▸ h.left_lo, hr.symm ▸ h.right_lo,
+    hl.symm ▸ ho.symm ▸ h.left_separate, hr.symm ▸ ho.symm ▸ h.right_separate,
     ho.symm ▸ h.output_room⟩
 
 private theorem localLoadRef_frame (x : MachineState cells) (head item : Fin 8)
     (hi : item = lkey ∨ item = rkey) :
     LocalMergeRead x ((Op.loadAddr item head).eval x) := by
-  cases h : x.addr head with
-  | none =>
-    simp only [Op.eval, h, Option.elim_none]
-    exact ⟨fun _ _ _ => rfl, fun _ _ _ => rfl, rfl, rfl⟩
-  | some p =>
-    simp only [Op.eval, h, Option.elim_some]
-    exact ⟨fun _ _ _ => rfl, fun j h₁ h₂ =>
-      Function.update_of_ne (hi.elim (· ▸ h₁) (· ▸ h₂)) _ _, rfl, rfl⟩
+  cases h : x.addr head <;> simp only [Op.eval, h, Option.elim_none, Option.elim_some]
+  · exact ⟨fun _ _ _ => rfl, fun _ _ _ => rfl, rfl, rfl⟩
+  · exact ⟨fun _ _ _ => rfl,
+      fun j h₁ h₂ => Function.update_of_ne (hi.elim (· ▸ h₁) (· ▸ h₂)) _ _, rfl, rfl⟩
 
 private theorem localLoadData_frame (x : MachineState cells) (item : Fin 8)
     (r : Fin 11) (hr : r = lvalue ∨ r = rvalue) :
     LocalMergeRead x ((Op.loadData r item).eval x) := by
-  cases h : x.addr item with
-  | none =>
-    simp only [Op.eval, h, Option.elim_none]
-    exact ⟨fun _ _ _ => rfl, fun _ _ _ => rfl, rfl, rfl⟩
-  | some p =>
-    simp only [Op.eval, h, Option.elim_some]
-    exact ⟨fun j h₁ h₂ => Function.update_of_ne (hr.elim (· ▸ h₁) (· ▸ h₂)) _ _,
+  cases h : x.addr item <;> simp only [Op.eval, h, Option.elim_none, Option.elim_some]
+  · exact ⟨fun _ _ _ => rfl, fun _ _ _ => rfl, rfl, rfl⟩
+  · exact ⟨fun j h₁ h₂ => Function.update_of_ne (hr.elim (· ▸ h₁) (· ▸ h₂)) _ _,
       fun _ _ _ => rfl, rfl, rfl⟩
 
 end ReadFrames
@@ -521,109 +455,62 @@ private theorem localEmit_both {n : ℕ} {x : MachineState (3 * n)} (side : Bool
     ∃ y, BothWithin n (emit (localSideHead side) (localSideItem side) (localSideCount side))
         x y 6 7 ∧
       LocalEmission x y side k.val := by
-  -- Phase 1: load the numeric index into `lvalue`, write it to `out`, and decrement `count`.
   let hd := localSideHead side
   let item := localSideItem side
   let count := localSideCount side
-  have hh' : x.addr hd = some h := hh
-  have hk' : x.addr item = some k := hk
   let z := (Op.loadData lvalue hd).eval x
-  have hbz := both_loadData lvalue hd x hh'
-  have hz_eq : z = { x with scalars := Function.update x.scalars lvalue k.val } := by
-    simp only [z, Op.eval, hh', Option.elim_some, hv]
-  have hzs : z.scalars = Function.update x.scalars lvalue k.val := by rw [hz_eq]
-  have hza : z.addr = x.addr := by rw [hz_eq]
-  have hne : hd ≠ out := by cases side <;> decide
-  have hkey : hd ≠ key := by cases side <;> decide
-  have hc : count ≠ lvalue := by cases side <;> decide
-  have h1z : z.scalars one = 1 := by update_simp [hzs] using ho
-  have h2z : z.scalars two = 2 := by update_simp [hzs] using ht
-  obtain ⟨hbw, hws⟩ := writeEntry_both hd item z
-    (hza ▸ ha) (hza ▸ hh') hne haLo h1z h2z (by simp [hkey, hhLo])
   let w := writeEntryState hd item z
   let y := (Op.scalar (M := model) .sub count count one).eval w
+  have hne : hd ≠ out := by cases side <;> decide
+  have hc : count ≠ lvalue := by cases side <;> decide
+  have hz : z = { x with scalars := Function.update x.scalars lvalue k.val } := by
+    simp only [z, hd, Op.eval, hh, Option.elim_some, hv]
+  obtain ⟨hbw, hws⟩ := writeEntry_both hd item z (hz ▸ ha)
+    (by simpa only [hz, hd] using hh) hne haLo
+    (by update_simp [hz] using ho) (by update_simp [hz] using ht)
+    (by cases side <;>
+      simp [hd, localSideHead, show left ≠ key by decide, show right ≠ key by decide, hhLo])
+  have hw_sc : w.scalars = z.scalars := hws.scalars
   have hby := both_scalar .sub count count one w (by
-    dsimp only [w]
-    rw [hws.scalars, hzs, Function.update_of_ne hc]
+    simp only [hw_sc, hz, model, Function.update_of_ne hc]
     exact (Nat.sub_le (x.scalars count : ℕ) _).trans hcntLe)
-  -- Phase 2: summarize register and memory transitions from `x` to `y`.
   have hys : y.scalars =
       Function.update (Function.update x.scalars lvalue k.val) count (x.scalars count - 1) := by
-    simp only [y, w, Op.eval, model, hws.scalars, hzs, Cslib.Tactic.UpdateSimp.reduceUpdate, ho]
+    simp only [y, Op.eval, model, hw_sc, hz, Function.update_of_ne hc,
+      Function.update_of_ne (by decide : one ≠ lvalue), ho]
   have hya : y.addr = Function.update (Function.update x.addr out (Direction.move .next a))
-      hd (Direction.move .next h) := hws.addr.trans (by rw [hza])
+      hd (Direction.move .next h) := hws.addr.trans (by rw [hz])
   have hyv : y.values = Function.update x.values a k.val := by
-    change (writeEntryState hd item z).values = _
-    rw [hws.values, hz_eq]
-    simp
+    simpa [y, w, Op.eval, hz] using hws.values
   have hyr : y.refs = Function.update x.refs a (some k) := by
-    change (writeEntryState hd item z).refs = _
-    rw [hws.refs, hz_eq, hk']
-  have hpot (r : Fin 11) (hr : r ≠ count) (hv' : r ≠ lvalue) : y.scalars r = x.scalars r := by
-    rw [hys, Function.update_of_ne hr, Function.update_of_ne hv']
-  have hsc : y.scalars count = x.scalars count - 1 := by rw [hys, Function.update_self]
-  have haddr (r : Fin 8) (hr : r ≠ hd) (ho' : r ≠ out) : y.addr r = x.addr r := by
-    rw [hya, Function.update_of_ne hr, Function.update_of_ne ho']
-  -- Phase 3: track cursor advances, run-end conservation, and the single-cell memory frame.
-  have hmove : localPos (y.addr hd) = localPos (x.addr hd) + 1 := by
-    rw [hya, Function.update_self, localPos_next, hh']
-    rfl
+    simpa [y, w, Op.eval, hz, item, hk] using hws.refs
   have hout : localPos (y.addr out) = localPos (x.addr out) + 1 := by
-    rw [hya, Function.update_of_ne hne.symm, Function.update_self, localPos_next, ha]
-    rfl
+    simp [hya, Function.update_of_ne hne.symm, ha]
   have hleft : localPos (y.addr left) = localPos (x.addr left) + if side then 0 else 1 := by
     cases side
-    · exact hmove
-    · simp [haddr left (by decide) (by decide)]
+    · simp [hya, hd, localSideHead, show x.addr left = some h from hh]
+    · simp [hya, hd, localSideHead, Function.update_of_ne (by decide : left ≠ right),
+        Function.update_of_ne (by decide : left ≠ out)]
   have hright : localPos (y.addr right) = localPos (x.addr right) + if side then 1 else 0 := by
     cases side
-    · simp [haddr right (by decide) (by decide)]
-    · exact hmove
-  have hls : localPos (y.addr left) + y.scalars lcount =
-      localPos (x.addr left) + x.scalars lcount := by
-    cases side
-    · have hylc : y.scalars lcount = (x.scalars lcount : ℕ) - 1 := hsc
-      have hpos : 0 < (x.scalars lcount : ℕ) := hp
-      simp only [hleft, Bool.false_eq_true, ↓reduceIte, hylc]
-      exact Nat.add_assoc _ 1 _ ▸ congrArg (localPos (x.addr left) + ·) (Nat.add_sub_cancel' hpos)
-    · simp [hleft, hpot lcount (by decide) (by decide)]
-  have hrs : localPos (y.addr right) + y.scalars rcount =
-      localPos (x.addr right) + x.scalars rcount := by
-    cases side
-    · simp [hright, hpot rcount (by decide) (by decide)]
-    · have hyrc : y.scalars rcount = (x.scalars rcount : ℕ) - 1 := hsc
-      have hpos : 0 < (x.scalars rcount : ℕ) := hp
-      simp only [hright, ↓reduceIte, hyrc]
-      exact Nat.add_assoc _ 1 _ ▸ congrArg (localPos (x.addr right) + ·) (Nat.add_sub_cancel' hpos)
-  have hsum : mergeSize y + 1 = mergeSize x := by
-    unfold mergeSize
-    cases side
-    · have hylc : y.scalars lcount = (x.scalars lcount : ℕ) - 1 := hsc
-      have hpos : 0 < (x.scalars lcount : ℕ) := hp
-      rw [hylc, hpot rcount (by decide) (by decide)]
-      calc (x.scalars lcount : ℕ) - 1 + x.scalars rcount + 1
-          = (x.scalars lcount : ℕ) - 1 + 1 + x.scalars rcount := by ac_rfl
-        _ = (x.scalars lcount : ℕ) + x.scalars rcount := by rw [Nat.sub_add_cancel hpos]
-    · have hyrc : y.scalars rcount = (x.scalars rcount : ℕ) - 1 := hsc
-      have hpos : 0 < (x.scalars rcount : ℕ) := hp
-      rw [hyrc, hpot lcount (by decide) (by decide)]
-      rw [Nat.add_assoc, Nat.sub_add_cancel hpos]
-  have hm : LocalMemoryFrame x y (localPos (x.addr out)) (localPos (y.addr out)) := by
-    intro q hq
-    have hr : q ≠ a := by
-      rw [hout, ha] at hq
-      change q.val < a.val ∨ a.val + 1 ≤ q.val at hq
-      rintro rfl
-      omega
-    rw [hyv, hyr, Function.update_of_ne hr, Function.update_of_ne hr]
-    exact ⟨rfl, rfl⟩
-  refine ⟨y, hbz.seq (hbw.seq hby),
-    ⟨⟨fun r hl hr hv' _ => hpot r (by cases side <;> assumption) hv',
-      haddr _ (by cases side <;> decide) (by decide),
-      haddr _ (by cases side <;> decide) (by decide),
-      hls, hrs, by omega, by omega, hm⟩,
-      hleft, hright, hout, ⟨a, k, by simp [ha, localPos], rfl,
-        by rw [hyv, Function.update_self], by rw [hyr, Function.update_self]⟩⟩⟩
+    · simp [hya, hd, localSideHead, Function.update_of_ne (by decide : right ≠ left),
+        Function.update_of_ne (by decide : right ≠ out)]
+    · simp [hya, hd, localSideHead, show x.addr right = some h from hh]
+  refine ⟨y, (both_loadData lvalue hd x hh).seq (hbw.seq hby),
+    ⟨?_, hleft, hright, hout, ⟨a, k, by simp [ha], rfl, by simp [hyv], by simp [hyr]⟩⟩⟩
+  have hyl := congrFun hys lcount
+  have hyr' := congrFun hys rcount
+  cases side <;>
+    simp only [hd, count, localSideHead, localSideCount, Bool.false_eq_true, ↓reduceIte, model,
+      Function.update_self, Function.update_of_ne (by decide : lcount ≠ lvalue),
+      Function.update_of_ne (by decide : rcount ≠ lvalue),
+      Function.update_of_ne (by decide : lcount ≠ rcount),
+      Function.update_of_ne (by decide : rcount ≠ lcount)] at hys hya hyl hyr' hp hleft hright ⊢ <;>
+    exact ⟨fun r _ _ _ _ => by update_simp [hys], by update_simp [hya], by update_simp [hya],
+      by omega, by omega, by omega, by simp only [mergeSize, hyl, hyr', hout]; omega,
+      fun q hq => by
+        rw [hout, ha] at hq
+        simp [hyv, hyr, show q ≠ a from fun h => by simp [h] at hq]⟩
 
 private theorem LocalMergeContents.emit {keys : List ℕ} {base i : ℕ} {side : Bool}
     {L R U V emitted : List ℕ} {x y : MachineState (3 * keys.length)}
@@ -633,58 +520,33 @@ private theorem LocalMergeContents.emit {keys : List ℕ} {base i : ℕ} {side :
     (hl : localPos (y.addr left) + U.length = localPos (x.addr left) + L.length)
     (hr : localPos (y.addr right) + V.length = localPos (x.addr right) + R.length) :
     LocalMergeContents keys base U V (emitted ++ [i]) y := by
-  -- Derive updated run counts and output bounds from the emission frame.
+  have hlc : y.scalars lcount = U.length :=
+    Nat.add_left_cancel (hl.symm ▸ h.left_count ▸ he.frame.left_end)
+  have hrc : y.scalars rcount = V.length :=
+    Nat.add_left_cancel (hr.symm ▸ h.right_count ▸ he.frame.right_end)
+  have htotal : localPos (y.addr out) + (U.length + V.length) =
+      localPos (x.addr out) + (L.length + R.length) := by
+    simpa only [mergeSize, hlc, hrc, h.left_count, h.right_count] using he.frame.out_end
   have hlo := h.output_cursor
-  have hout := he.out_cursor
-  have hlc : y.scalars lcount = U.length := by
-    have hend := he.frame.left_end
-    rw [h.left_count, ← hl] at hend
-    exact Nat.add_left_cancel hend
-  have hrc : y.scalars rcount = V.length := by
-    have hend := he.frame.right_end
-    rw [h.right_count, ← hr] at hend
-    exact Nat.add_left_cancel hend
-  have htotal := he.frame.out_end
-  rw [mergeSize, mergeSize, hlc, hrc, h.left_count, h.right_count] at htotal
-  have hstepL : localPos (x.addr left) ≤ localPos (y.addr left) := by
-    rw [he.left_cursor]
-    omega
-  have hstepR : localPos (x.addr right) ≤ localPos (y.addr right) := by
-    rw [he.right_cursor]
-    omega
-  have hb : base ≤ localPos (x.addr out) := by
-    rw [hlo]
-    omega
-  have hend : localPos (y.addr out) ≤ localPos (x.addr out) + (L.length + R.length) := by omega
+  have hstepL : localPos (x.addr left) ≤ localPos (y.addr left) :=
+    he.left_cursor ▸ Nat.le_add_right _ _
+  have hstepR : localPos (x.addr right) ≤ localPos (y.addr right) :=
+    he.right_cursor ▸ Nat.le_add_right _ _
   obtain ⟨a, k, ha, hk, hv, hq⟩ := he.stored
-  -- Re-establish each slice invariant using `he.frame.mem`.
-  refine ⟨?_, h.keys_separate, ?_, ?_, ?_, ?_, hlc, hrc, h.left_lo.trans hstepL,
-    h.right_lo.trans hstepR, ?_, ?_, htotal.symm ▸ h.output_room⟩
-  · intro j
-    have hjLt := j.isLt
-    have hsep := h.keys_separate
-    have hltOut : j.val < localPos (x.addr out) := by omega
-    exact (he.frame.mem _ (Or.inl hltOut)).1.trans (h.keys_mem j)
-  · apply hleft.frame
-    intro p hp₁ hp₂
-    apply he.frame.mem
-    rcases h.left_separate with h₁ | h₂
-    · exact Or.inl (hp₂.trans_le (hl.trans_le (h₁.trans hb)))
-    · exact Or.inr (hend.trans (h₂.trans (hstepL.trans hp₁)))
-  · apply hright.frame
-    intro p hp₁ hp₂
-    apply he.frame.mem
-    rcases h.right_separate with h₁ | h₂
-    · exact Or.inl (hp₂.trans_le (hr.trans_le (h₁.trans hb)))
-    · exact Or.inr (hend.trans (h₂.trans (hstepR.trans hp₁)))
-  · rw [← hk]
-    exact (h.output_entries.frame (fun a _ hlt =>
-      he.frame.mem a (Or.inl (hlo.symm ▸ hlt)))).snoc (ha.trans hlo) (hv.trans hk.symm) hq
-  · rw [hout, hlo, List.length_append, List.length_singleton, Nat.add_assoc]
-  · rw [hl, htotal]
-    exact h.left_separate.imp_right (fun hs => hs.trans hstepL)
-  · rw [hr, htotal]
-    exact h.right_separate.imp_right (fun hs => hs.trans hstepR)
+  refine ⟨fun j => (he.frame.mem _ (Or.inl (lt_of_lt_of_le j.isLt
+      (h.keys_separate.trans (hlo ▸ Nat.le_add_right _ _))))).1.trans (h.keys_mem j),
+    h.keys_separate,
+    hleft.frame fun p hp₁ hp₂ => he.frame.mem p
+      (h.left_separate.imp (fun h₁ => by omega) (fun h₂ => by omega)),
+    hright.frame fun p hp₁ hp₂ => he.frame.mem p
+      (h.right_separate.imp (fun h₁ => by omega) (fun h₂ => by omega)),
+    hk ▸ (h.output_entries.frame fun a _ hlt =>
+      he.frame.mem a (Or.inl (hlo.symm ▸ hlt))).snoc (ha.trans hlo) (hv.trans hk.symm) hq,
+    by rw [he.out_cursor, hlo, List.length_append, List.length_singleton, Nat.add_assoc],
+    hlc, hrc, h.left_lo.trans hstepL, h.right_lo.trans hstepR,
+    hl.symm ▸ htotal.symm ▸ h.left_separate.imp_right (·.trans hstepL),
+    hr.symm ▸ htotal.symm ▸ h.right_separate.imp_right (·.trans hstepR),
+    htotal.symm ▸ h.output_room⟩
 
 /-- Postcondition of `compareHeads`: loads `rkey`, `lvalue`, and `rvalue` within a read frame. -/
 private structure LocalCompareSpec {n : ℕ} (ki kj : Fin (3 * n))
@@ -708,29 +570,21 @@ private theorem localCompare_both {n : ℕ} {x : MachineState (3 * n)} {a ki kj 
   let a₁ := (Op.loadAddr rkey right).eval x
   let a₂ := (Op.loadData lvalue lkey).eval a₁
   let y := (Op.loadData rvalue rkey).eval a₂
-  have hb₁ := both_loadAddr rkey right x hr ha h1
   have h₁ : a₁.addr lkey = some ki := by
     simp [a₁, Op.eval, hr, Function.update_of_ne (by decide : lkey ≠ rkey), hl]
-  have h₂ : a₁.addr rkey = some kj := by
-    simp [a₁, Op.eval, hr, hj]
-  have hb₂ := both_loadData lvalue lkey a₁ h₁
-  have h₃ : a₂.addr rkey = some kj := by
-    simp [a₂, Op.eval, h₁, h₂]
-  have hb₃ := both_loadData rvalue rkey a₂ h₃
+  have h₂ : a₁.addr rkey = some kj := by simp [a₁, Op.eval, hr, hj]
+  have h₃ : a₂.addr rkey = some kj := by simp [a₂, Op.eval, h₁, h₂]
   have hf := ((localLoadRef_frame x right rkey (Or.inr rfl)).trans
     (localLoadData_frame a₁ lkey lvalue (Or.inl rfl))).trans
     (localLoadData_frame a₂ rkey rvalue (Or.inr rfl))
-  have hy : y = { a₂ with scalars := Function.update a₂.scalars rvalue (a₂.values kj) } := by
-    simp only [y, Op.eval, h₃, Option.elim_some]
-  have ha₂ : a₂ = { a₁ with scalars := Function.update a₁.scalars lvalue (a₁.values ki) } := by
-    simp only [a₂, Op.eval, h₁, Option.elim_some]
-  have ha₁ : a₁.values = x.values := by
-    simp only [a₁, Op.eval, hr, Option.elim_some]
-  refine ⟨y, hb₁.seq (hb₂.seq hb₃), hf, hy ▸ ha₂ ▸ h₁, hy ▸ h₃, ?_, ?_⟩
-  · rw [hy, ha₂, ha₁]
-    simp [Function.update_of_ne (by decide : lvalue ≠ rvalue)]
-  · rw [hy, ha₂, ha₁]
-    simp
+  exact ⟨y, (both_loadAddr rkey right x hr ha h1).seq
+      ((both_loadData lvalue lkey a₁ h₁).seq (both_loadData rvalue rkey a₂ h₃)),
+    hf, by simp [y, a₂, Op.eval, h₂, h₁], by simp [y, Op.eval, h₃],
+    by simp [y, a₂, a₁, Op.eval, hr, hj, hl,
+         Function.update_of_ne (by decide : lkey ≠ rkey),
+         Function.update_of_ne (by decide : lvalue ≠ rvalue)],
+    by simp [y, a₂, a₁, Op.eval, hr, hj, hl,
+         Function.update_of_ne (by decide : lkey ≠ rkey)]⟩
 
 private theorem localEmitSide_both {keys : List ℕ} {base i : ℕ}
     {L R emitted : List ℕ} {x : MachineState (3 * keys.length)} (side : Bool)
@@ -743,43 +597,31 @@ private theorem localEmitSide_both {keys : List ℕ} {base i : ℕ}
       LocalEmission x y side i ∧ LocalMergeContents keys base L R (emitted ++ [i]) y := by
   have hroom := h.output_room
   have hlen : (if side then L else i :: L).length + (if side then i :: R else R).length =
-      L.length + R.length + 1 := by
-    cases side <;> simp <;> omega
-  have houtLt : localPos (x.addr out) < 3 * keys.length := by omega
-  obtain ⟨a, ha, haval⟩ := localPos_some houtLt
-  have haLo : keys.length ≤ a.val := by
-    rw [haval, h.output_cursor]
-    have hsep := h.keys_separate
-    omega
+      L.length + R.length + 1 := by cases side <;> simp <;> omega
+  have hlo := h.output_cursor
+  have hsep := h.keys_separate
+  obtain ⟨a, ha, haval⟩ := localPos_some (by omega : localPos (x.addr out) < 3 * keys.length)
   have ⟨p, hp, hpLo, hv, hc, hle⟩ : ∃ p, x.addr (localSideHead side) = some p ∧
       keys.length ≤ p.val ∧ x.values p = i ∧ 0 < (x.scalars (localSideCount side) : ℕ) ∧
       x.scalars (localSideCount side) ≤ 5 * keys.length + 2 := by
     cases side <;> simp only [localSideCount, Bool.false_eq_true, ↓reduceIte]
     · obtain ⟨p, _, hp, _, hv, _⟩ := h.left_entries.head
-      have hcnt : x.scalars lcount = L.length + 1 := by
-        simpa only [Bool.false_eq_true, ↓reduceIte, List.length_cons] using h.left_count
-      exact ⟨p, hp, by simpa [hp, localPos] using h.left_lo, hv,
-        hcnt ▸ Nat.succ_pos _, hcnt ▸ by omega⟩
+      have hcnt : x.scalars lcount = L.length + 1 := by simpa using h.left_count
+      exact ⟨p, hp, by simpa [hp] using h.left_lo, hv,
+        by simp only [hcnt]; omega, by simp only [hcnt]; omega⟩
     · obtain ⟨p, _, hp, _, hv, _⟩ := h.right_entries.head
-      have hcnt : x.scalars rcount = R.length + 1 := by
-        simpa only [↓reduceIte, List.length_cons] using h.right_count
-      exact ⟨p, hp, by simpa [hp, localPos] using h.right_lo, hv,
-        hcnt ▸ Nat.succ_pos _, hcnt ▸ by omega⟩
-  obtain ⟨y, hy, he⟩ := localEmit_both side ha haLo hp hpLo hk (hv.trans hi.symm) h1 h2 hc hle
+      have hcnt : x.scalars rcount = R.length + 1 := by simpa using h.right_count
+      exact ⟨p, hp, by simpa [hp] using h.right_lo, hv,
+        by simp only [hcnt]; omega, by simp only [hcnt]; omega⟩
+  obtain ⟨y, hy, he⟩ := localEmit_both side ha (by omega) hp hpLo hk (hv.trans hi.symm) h1 h2 hc hle
   rw [hi] at he
   have hL := he.left_cursor
   have hR := he.right_cursor
   cases side <;> simp only [Bool.false_eq_true, ite_false, ite_true, Nat.add_zero] at hL hR h
   · exact ⟨y, hy, he, h.emit he (hL.symm ▸ h.left_entries.tail) (hR.symm ▸ h.right_entries)
-      (by
-        rw [hL, List.length_cons]
-        omega)
-      (by rw [hR])⟩
+      (by simp only [hL, List.length_cons]; omega) (by rw [hR])⟩
   · exact ⟨y, hy, he, h.emit he (hL.symm ▸ h.left_entries) (hR.symm ▸ h.right_entries.tail)
-      (by rw [hL])
-      (by
-        rw [hR, List.length_cons]
-        omega)⟩
+      (by rw [hL]) (by simp only [hR, List.length_cons]; omega)⟩
 
 /-- Boolean comparator `keys[a] ≤ keys[b]` used by `List.merge` for stable merging. -/
 abbrev localKeyLE (keys : List ℕ) (a b : ℕ) : Bool :=
@@ -800,70 +642,60 @@ private theorem localMergeStep_both {keys : List ℕ} {base : ℕ}
     (hp : 0 < x.scalars lcount) :
     ∃ y, BothWithin keys.length mergeStep x y 13 16 ∧ LocalMergeFrame x y ∧
       mergeSize y + 1 = mergeSize x ∧ LocalMergeModel keys base goal y := by
-  -- Phase 1: unpack the non-empty left run and load its key reference into `lkey`.
   obtain ⟨L, R, emitted, hc, he⟩ := h.runs
   cases L with
   | nil => exact (Nat.lt_irrefl _ (hc.left_count ▸ hp)).elim
   | cons i L =>
     obtain ⟨p, ki, hpi, hki, _, hri⟩ := hc.left_entries.head
-    have hpLo : keys.length ≤ p.val := by simpa [hpi, localPos] using hc.left_lo
     let a := (Op.loadAddr lkey left).eval x
-    have ha := both_loadAddr lkey left x hpi hpLo ho
+    have ha := both_loadAddr lkey left x hpi (by simpa [hpi] using hc.left_lo) ho
     have haf := localLoadRef_frame x left lkey (Or.inl rfl)
     have hca := hc.read haf
-    have haz : a.scalars zero = 0 := (haf.scalar zero (by decide) (by decide)).trans hz
-    have hao : a.scalars one = 1 := (haf.scalar one (by decide) (by decide)).trans ho
-    have hat : a.scalars two = 2 := (haf.scalar two (by decide) (by decide)).trans ht
+    have hao := (haf.scalar one (by decide) (by decide)).trans ho
+    have hat := (haf.scalar two (by decide) (by decide)).trans ht
     have hai : a.addr lkey = some ki := by simp [a, Op.eval, hpi, hri]
-    -- Phase 2: if the right run is empty, emit from the left; otherwise compare heads.
     cases R with
     | nil =>
       obtain ⟨y, hy, hyf, hout⟩ := localEmitSide_both false hca hai hki hao hat
-      have hnt : ¬a.scalars zero < a.scalars rcount := by
-        rw [haz, hca.right_count]
-        simp
-      refine ⟨y, (ha.seq (BothWithin.branch_neg hnt hy)).mono (by decide) (by decide),
+      exact ⟨y, (ha.seq (BothWithin.branch_neg (by simp [hca.right_count]) hy)).mono
+          (by decide) (by decide),
         haf.frame.trans hyf.frame, hyf.decreases.trans haf.size,
         ⟨L, [], emitted ++ [i], hout, by simpa [List.append_assoc] using he⟩⟩
     | cons j R =>
       have hmem (u : ℕ) (hu : u ∈ (i :: L) ++ (j :: R)) : u < keys.length :=
         hindex u (he ▸ List.mem_append_right _ ((List.merge_perm_append _).symm.subset hu))
-      have hi := hmem i (List.mem_append_left _ List.mem_cons_self)
-      have hj := hmem j (List.mem_append_right _ List.mem_cons_self)
       have htest : a.scalars zero < a.scalars rcount := by
-        rw [haz, hca.right_count]
-        simp
+        simpa only [a, (haf.scalar zero (by decide) (by decide)).trans hz, hca.right_count,
+          List.length_cons] using Nat.zero_lt_succ R.length
       obtain ⟨q, kj, hqj, hkj, _, hrj⟩ := hca.right_entries.head
-      have hqLo : keys.length ≤ q.val := by simpa [hqj, localPos] using hca.right_lo
-      obtain ⟨b, hb, hcmpSpec⟩ := localCompare_both hai hqj hqLo hrj hao
-      have hbf := hcmpSpec.read
-      have hcb := hca.read hbf
-      have hbo : b.scalars one = 1 := (hbf.scalar one (by decide) (by decide)).trans hao
-      have hbt : b.scalars two = 2 := (hbf.scalar two (by decide) (by decide)).trans hat
+      obtain ⟨b, hb, hcmpSpec⟩ :=
+        localCompare_both hai hqj (by simpa [hqj] using hca.right_lo) hrj hao
+      have hbo := (hcmpSpec.read.scalar one (by decide) (by decide)).trans hao
+      have hbt := (hcmpSpec.read.scalar two (by decide) (by decide)).trans hat
       have hleft : b.scalars lvalue = keys.getD i 0 := by
-        rw [hcmpSpec.lvalue_eq, hca.keys_mem.getD (hki.symm ▸ hi), hki]
+        rw [hcmpSpec.lvalue_eq, hca.keys_mem.getD (hki.symm ▸ hmem i (by simp)), hki]
       have hright : b.scalars rvalue = keys.getD j 0 := by
-        rw [hcmpSpec.rvalue_eq, hca.keys_mem.getD (hkj.symm ▸ hj), hkj]
-      -- Phase 3: break ties in favor of the left run to preserve stability.
+        rw [hcmpSpec.rvalue_eq, hca.keys_mem.getD (hkj.symm ▸ hmem j (by simp)), hkj]
+      have hfr := haf.trans hcmpSpec.read
+      rw [List.cons_merge_cons] at he
       by_cases hcmp : keys.getD j 0 < keys.getD i 0
-      · obtain ⟨y, hy, hyf, hout⟩ := localEmitSide_both true hcb hcmpSpec.rkey_eq hkj hbo hbt
-        have hbtest : b.scalars rvalue < b.scalars lvalue := by rwa [hleft, hright]
-        refine ⟨y, (ha.seq (BothWithin.branch_pos htest
-          (hb.seq (BothWithin.branch_pos hbtest hy)))).mono (by decide) (by decide),
-          (haf.trans hbf).frame.trans hyf.frame, hyf.decreases.trans (haf.trans hbf).size,
-          ⟨i :: L, R, emitted ++ [j], hout, ?_⟩⟩
-        rw [List.cons_merge_cons] at he
-        simpa only [localKeyLE, decide_eq_false (Nat.not_le_of_gt hcmp), Bool.false_eq_true,
-          ite_false, List.append_assoc, List.singleton_append] using he
-      · obtain ⟨y, hy, hyf, hout⟩ := localEmitSide_both false hcb hcmpSpec.lkey_eq hki hbo hbt
-        have hbtest : ¬b.scalars rvalue < b.scalars lvalue := by rwa [hleft, hright]
-        refine ⟨y, ha.seq (BothWithin.branch_pos htest
-          (hb.seq (BothWithin.branch_neg hbtest hy))),
-          (haf.trans hbf).frame.trans hyf.frame, hyf.decreases.trans (haf.trans hbf).size,
-          ⟨L, j :: R, emitted ++ [i], hout, ?_⟩⟩
-        rw [List.cons_merge_cons] at he
-        simpa only [localKeyLE, decide_eq_true (Nat.le_of_not_gt hcmp), ite_true,
-          List.append_assoc, List.singleton_append] using he
+      · obtain ⟨y, hy, hyf, hout⟩ :=
+          localEmitSide_both true (hca.read hcmpSpec.read) hcmpSpec.rkey_eq hkj hbo hbt
+        exact ⟨y, (ha.seq (BothWithin.branch_pos htest
+            (hb.seq (BothWithin.branch_pos (by rwa [hleft, hright]) hy)))).mono
+            (by decide) (by decide),
+          hfr.frame.trans hyf.frame, hyf.decreases.trans hfr.size,
+          ⟨i :: L, R, emitted ++ [j], hout, by
+            simpa only [localKeyLE, decide_eq_false (Nat.not_le_of_gt hcmp),
+              Bool.false_eq_true, ite_false, List.append_assoc, List.singleton_append] using he⟩⟩
+      · obtain ⟨y, hy, hyf, hout⟩ :=
+          localEmitSide_both false (hca.read hcmpSpec.read) hcmpSpec.lkey_eq hki hbo hbt
+        exact ⟨y, ha.seq (BothWithin.branch_pos htest
+            (hb.seq (BothWithin.branch_neg (by rwa [hleft, hright]) hy))),
+          hfr.frame.trans hyf.frame, hyf.decreases.trans hfr.size,
+          ⟨L, j :: R, emitted ++ [i], hout, by
+            simpa only [localKeyLE, decide_eq_true (Nat.le_of_not_gt hcmp), ite_true,
+              List.append_assoc, List.singleton_append] using he⟩⟩
 
 /-- Execute one right-run drain step `drainRight` after the left run is exhausted. -/
 private theorem localDrainStep_both {keys : List ℕ} {base : ℕ}
@@ -878,16 +710,13 @@ private theorem localDrainStep_both {keys : List ℕ} {base : ℕ}
   | nil => exact (Nat.lt_irrefl _ (hc.right_count ▸ hp)).elim
   | cons j R =>
     obtain ⟨p, ki, hpi, hki, _, hri⟩ := hc.right_entries.head
-    have hpLo : keys.length ≤ p.val := by simpa [hpi, localPos] using hc.right_lo
-    let a := (Op.loadAddr rkey right).eval x
-    have ha := both_loadAddr rkey right x hpi hpLo ho
+    have ha := both_loadAddr rkey right x hpi (by simpa [hpi, localPos] using hc.right_lo) ho
     have haf := localLoadRef_frame x right rkey (Or.inr rfl)
-    have hca := hc.read haf
-    have hao : a.scalars one = 1 := (haf.scalar one (by decide) (by decide)).trans ho
-    have hat : a.scalars two = 2 := (haf.scalar two (by decide) (by decide)).trans ht
-    have hai : a.addr rkey = some ki := by simp [a, Op.eval, hpi, hri]
-    obtain ⟨y, hy, hyf, hout⟩ := localEmitSide_both true hca hai hki hao hat
-    refine ⟨y, ha.seq hy, haf.frame.trans hyf.frame, hyf.decreases.trans haf.size,
+    obtain ⟨y, hy, hyf, hout⟩ := localEmitSide_both true (hc.read haf)
+      (by simp [localSideItem, Op.eval, hpi, hri])
+      hki ((haf.scalar one (by decide) (by decide)).trans ho)
+      ((haf.scalar two (by decide) (by decide)).trans ht)
+    exact ⟨y, ha.seq hy, haf.frame.trans hyf.frame, hyf.decreases.trans haf.size,
       hout.left_count, ⟨[], R, emitted ++ [j], hout, by simpa [List.append_assoc] using he⟩⟩
 
 private theorem localMergeLoop_both {n : ℕ} (counter : Fin 11) (body : SortCode)
@@ -903,22 +732,16 @@ private theorem localMergeLoop_both {n : ℕ} (counter : Fin 11) (body : SortCod
   induction hn : mergeSize x using Nat.strong_induction_on generalizing x with
   | _ m ih =>
     by_cases hy : (x.scalars counter : ℕ) = 0
-    · have hlt : x.scalars counter < x.scalars one := by
-        rw [hy, h1]
-        decide
-      exact ⟨x, 1, 1, BothWithin.loopUntil_exit hlt,
+    · exact ⟨x, 1, 1, BothWithin.loopUntil_exit (by rw [hy, h1]; decide),
         LocalMergeFrame.refl x, hy, by omega, by omega, hx⟩
-    · have hpos := Nat.pos_of_ne_zero hy
-      have ht : ¬x.scalars counter < x.scalars one := by
-        rw [h1]
-        exact Nat.not_lt_of_ge hpos
-      obtain ⟨y, hy, hxy, hdecr, hyp⟩ := step x hx h1 h2 hpos
-      have ho := (hxy.scalars one (by decide) (by decide) (by decide) (by decide)).trans h1
-      have ht2 := (hxy.scalars two (by decide) (by decide) (by decide) (by decide)).trans h2
-      obtain ⟨z, tL, tW, hz, hyz, hstop, htL, htW, hzp⟩ :=
-        ih (mergeSize y) (by omega) y ho ht2 hyp rfl
-      exact ⟨z, 13 + tL + 2, 16 + tW + 2, BothWithin.loopUntil_iter ht hy hz, hxy.trans hyz,
-        hstop, by omega, by omega, hzp⟩
+    · obtain ⟨y, hyb, hxy, hdecr, hyp⟩ := step x hx h1 h2 (Nat.pos_of_ne_zero hy)
+      obtain ⟨z, tL, tW, hz, hyz, hstop, htL, htW, hzp⟩ := ih (mergeSize y) (by omega) y
+        ((hxy.scalars one (by decide) (by decide) (by decide) (by decide)).trans h1)
+        ((hxy.scalars two (by decide) (by decide) (by decide) (by decide)).trans h2) hyp rfl
+      exact ⟨z, 13 + tL + 2, 16 + tW + 2,
+        BothWithin.loopUntil_iter
+          (by rw [h1]; exact Nat.not_lt_of_ge (Nat.pos_of_ne_zero hy)) hyb hz,
+        hxy.trans hyz, hstop, by omega, by omega, hzp⟩
 
 /-- Postcondition after merging runs `L` and `R` into `base` and advancing `left` to the end of
 `R`. -/
@@ -953,48 +776,36 @@ theorem localMergeSuffix_both {keys : List ℕ} {base : ℕ}
   let goal := emitted ++ List.merge L R (localKeyLE keys)
   have hgoal : ∀ i ∈ goal, i < keys.length := fun i hi =>
     hindex i ((List.Perm.append_left emitted (List.merge_perm_append _)).subset hi)
-  -- Phase 1: run `mergeStep` until the left run is exhausted.
-  obtain ⟨a, tL₁, tW₁, ha, hxa, hla, htL₁, htW₁, hpa⟩ :=
-    localMergeLoop_both lcount mergeStep
-      (fun z => z.scalars zero = 0 ∧ LocalMergeModel keys base goal z)
-      (fun _ hy hone htwo hp => by
-        obtain ⟨z, hz', hf, hd, hm⟩ := localMergeStep_both hy.2 hgoal hy.1 hone htwo hp
-        exact ⟨z, hz', hf, hd,
-          (hf.scalars zero (by decide) (by decide) (by decide) (by decide)).trans hy.1, hm⟩)
-      x ho ht ⟨hz, ⟨L, R, emitted, h, rfl⟩⟩
-  have hao := (hxa.scalars one (by decide) (by decide) (by decide) (by decide)).trans ho
-  have hat := (hxa.scalars two (by decide) (by decide) (by decide) (by decide)).trans ht
-  -- Phase 2: drain any remaining entries from the right run.
-  obtain ⟨b, tL₂, tW₂, hb, hab, hrb, htL₂, htW₂, hpb⟩ :=
-    localMergeLoop_both rcount drainRight
-      (fun z => z.scalars lcount = 0 ∧ LocalMergeModel keys base goal z)
-      (fun _ hy hone htwo hp => by
-        obtain ⟨z, hz', hf, hd, hl, hm⟩ := localDrainStep_both hy.2 hone htwo hy.1 hp
-        exact ⟨z, hz'.mono (by decide) (by decide), hf, hd, hl, hm⟩)
-      a hao hat ⟨hla, hpa.2⟩
-  -- Phase 3: copy `right` to `left` and assemble the combined frame.
+  obtain ⟨a, tL₁, tW₁, ha, hxa, hla, htL₁, htW₁, hpa⟩ := localMergeLoop_both lcount mergeStep
+    (fun z => z.scalars zero = 0 ∧ LocalMergeModel keys base goal z)
+    (fun _ hy hone htwo hp => by
+      obtain ⟨z, hz', hf, hd, hm⟩ := localMergeStep_both hy.2 hgoal hy.1 hone htwo hp
+      exact ⟨z, hz', hf, hd,
+        (hf.scalars zero (by decide) (by decide) (by decide) (by decide)).trans hy.1, hm⟩)
+    x ho ht ⟨hz, ⟨L, R, emitted, h, rfl⟩⟩
+  obtain ⟨b, tL₂, tW₂, hb, hab, hrb, htL₂, htW₂, hpb⟩ := localMergeLoop_both rcount drainRight
+    (fun z => z.scalars lcount = 0 ∧ LocalMergeModel keys base goal z)
+    (fun _ hy hone htwo hp => by
+      obtain ⟨z, hz', hf, hd, hl, hm⟩ := localDrainStep_both hy.2 hone htwo hy.1 hp
+      exact ⟨z, hz'.mono (by decide) (by decide), hf, hd, hl, hm⟩)
+    a ((hxa.scalars one (by decide) (by decide) (by decide) (by decide)).trans ho)
+    ((hxa.scalars two (by decide) (by decide) (by decide) (by decide)).trans ht) ⟨hla, hpa.2⟩
   obtain ⟨L', R', emitted', hc, he⟩ := hpb.2.runs
   obtain rfl : L' = [] := List.length_eq_zero_iff.mp (hc.left_count.symm.trans hpb.1)
   obtain rfl : R' = [] := List.length_eq_zero_iff.mp (hc.right_count.symm.trans hrb)
-  have hout : emitted' = emitted ++ List.merge L R (localKeyLE keys) := by simpa [goal] using he
-  have hin : mergeSize x = L.length + R.length := by
-    rw [mergeSize, h.left_count, h.right_count]
-  have hfin : mergeSize b = 0 := by
-    simp [mergeSize, hpb.1, hrb]
   let y := (Op.copyAddr left right).eval b
   have hbframe := hxa.trans hab
-  have hyl : y.addr left = b.addr right := by update_simp [y, Op.eval]
   have hyo : y.addr out = b.addr out := by update_simp [y, Op.eval]
-  have hys : y.addr src = b.addr src := by update_simp [y, Op.eval]
-  have hyd : y.addr dst = b.addr dst := by update_simp [y, Op.eval]
-  refine ⟨y, ((ha.seq hb).seq (both_copyAddr left right b)).mono (by omega) (by omega),
-    hc.keys_mem, ?_, ?_, ?_, hyo.symm ▸ hbframe.mem,
-    hbframe.scalars, hys.trans hbframe.src, hyd.trans hbframe.dst⟩
-  · rw [← hout]
-    exact hc.output_entries
-  · rw [hyl]
-    simpa only [hrb, h.right_count, Nat.add_zero] using hbframe.right_end
-  · rw [hyo]
-    simpa only [hfin, hin, Nat.add_zero] using hbframe.out_end
+  exact ⟨y, ((ha.seq hb).seq (both_copyAddr left right b)).mono
+      (by simp only [mergeSize, h.left_count, h.right_count, hpb.1, hrb] at htL₁ htL₂ ⊢; omega)
+      (by simp only [mergeSize, h.left_count, h.right_count, hpb.1, hrb] at htW₁ htW₂ ⊢; omega),
+    hc.keys_mem, (by simpa [goal] using he : emitted' = _) ▸ hc.output_entries,
+    by rw [show y.addr left = b.addr right by update_simp [y, Op.eval]]
+       simpa only [hrb, h.right_count, Nat.add_zero] using hbframe.right_end,
+    by simpa only [hyo, mergeSize, hpb.1, hrb, h.left_count, h.right_count, Nat.add_zero] using
+      hbframe.out_end,
+    hyo.symm ▸ hbframe.mem, hbframe.scalars,
+    (by update_simp [y, Op.eval] : y.addr src = b.addr src).trans hbframe.src,
+    (by update_simp [y, Op.eval] : y.addr dst = b.addr dst).trans hbframe.dst⟩
 
 end Cslib.Algorithms.WordRAM.MergeSort.LocalRef.Internal

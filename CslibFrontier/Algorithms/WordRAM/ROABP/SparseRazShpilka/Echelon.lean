@@ -116,29 +116,17 @@ private theorem modPowAux_eq {p : ℕ} (hp : 1 < p) :
     · subst h0
       simpa using (Nat.mod_eq_of_lt hres).symm
     · simp only [h0, ↓reduceIte]
-      have hhalf : exp >>> 1 < exp := by
-        simp only [Nat.shiftRight_eq_div_pow, pow_one]
-        omega
       have hbit : exp &&& 1 = exp % 2 := Nat.and_one_is_mod exp
       have hdiv : exp >>> 1 = exp / 2 := by simp [Nat.shiftRight_eq_div_pow]
-      set res' := if exp &&& 1 = 1 then (res * base) % p else res
-      have hres' : res' < p := by
-        dsimp only [res']
+      have hres' : (if exp &&& 1 = 1 then res * base % p else res) < p := by
         split_ifs
-        · exact Nat.mod_lt _ (by omega)
-        · exact hres
-      change modPowAux p (base * base % p) (exp >>> 1) res' = res * base ^ exp % p
-      rw [ih (exp >>> 1) hhalf ((base * base) % p) res' hres', ← ZMod.natCast_eq_natCast_iff']
-      have hexp : exp = 2 * (exp / 2) + exp % 2 := (Nat.div_add_mod exp 2).symm
-      dsimp only [res']
-      rw [hbit, hdiv]
-      rcases Nat.mod_two_eq_zero_or_one exp with he | ho
-      · simp only [he, Nat.zero_ne_one, ↓reduceIte, Nat.cast_mul, ZMod.natCast_mod, Nat.cast_pow]
-        conv_rhs => rw [hexp, he, add_zero, mul_comm 2, pow_mul, sq]
-        ring
-      · simp only [ho, ↓reduceIte, Nat.cast_mul, ZMod.natCast_mod, Nat.cast_pow]
-        conv_rhs => rw [hexp, ho, pow_succ, mul_comm 2, pow_mul, sq]
-        ring
+        exacts [Nat.mod_lt _ (by omega), hres]
+      change modPowAux p (base * base % p) (exp >>> 1) _ = _
+      rw [ih (exp >>> 1) (by omega) _ _ hres', ← ZMod.natCast_eq_natCast_iff', hbit, hdiv]
+      rcases Nat.mod_two_eq_zero_or_one exp with h | h <;>
+        simp only [h, Nat.zero_ne_one, ↓reduceIte, Nat.cast_mul, ZMod.natCast_mod, Nat.cast_pow] <;>
+        · conv_rhs => rw [← Nat.div_add_mod exp 2, h, pow_add, mul_comm 2, pow_mul, sq]
+          ring
 
 theorem modPowAux_lt {p : ℕ} (hp : 1 < p) (base exp res : ℕ) (hres : res < p) :
     modPowAux p base exp res < p := by
@@ -149,16 +137,11 @@ private theorem zmod_mul_modPowAux_eq_one {p a : ℕ} (hprime : p.Prime)
     (ha0 : 0 < a) (hap : a < p) :
     (a : ZMod p) * ((modPowAux p a (p - 2) 1 : ℕ) : ZMod p) = 1 := by
   have : Fact p.Prime := ⟨hprime⟩
-  have hp1 : 1 < p := hprime.one_lt
-  rw [modPowAux_eq hp1 (p - 2) a 1 hp1, one_mul, ZMod.natCast_mod, Nat.cast_pow]
   have ha_ne : (a : ZMod p) ≠ 0 := by
-    intro h
-    have hdvd : p ∣ a := (ZMod.natCast_eq_zero_iff a p).mp h
-    exact (Nat.le_of_dvd ha0 hdvd).not_gt hap
-  have hexp : p - 2 + 1 = p - 1 := by
-    have := hprime.two_le
-    omega
-  rw [← pow_succ', hexp]
+    rw [ne_eq, ZMod.natCast_eq_zero_iff]
+    exact Nat.not_dvd_of_pos_of_lt ha0 hap
+  rw [modPowAux_eq hprime.one_lt _ a 1 hprime.one_lt, one_mul, ZMod.natCast_mod, Nat.cast_pow,
+    ← pow_succ', show p - 2 + 1 = p - 1 by have := hprime.two_le; omega]
   simpa only [ZMod.card] using FiniteField.pow_card_sub_one_eq_one (a : ZMod p) ha_ne
 
 /-! ## Pure functional model of online-echelon sparse Raz–Shpilka -/
@@ -255,19 +238,6 @@ theorem pivotCount_le (has : Fin w → ℕ) : pivotCount has ≤ w := by
   simpa only [Finset.card_univ, Fintype.card_fin] using
     Finset.card_filter_le (Finset.univ : Finset (Fin w)) (fun c => has c = 1)
 
-private theorem pivotCount_update_one {has : Fin w → ℕ} {piv : Fin w} (h0 : has piv = 0) :
-    pivotCount (Function.update has piv 1) = pivotCount has + 1 := by
-  have hmem : piv ∉ Finset.univ.filter fun c : Fin w => has c = 1 := by simp [h0]
-  have heq : (Finset.univ.filter fun c : Fin w => Function.update has piv 1 c = 1) =
-      insert piv (Finset.univ.filter fun c : Fin w => has c = 1) := by
-    ext c
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert]
-    by_cases hcp : c = piv
-    · subst hcp
-      simp
-    · simp [hcp]
-  rw [pivotCount, heq, Finset.card_insert_of_notMem hmem, pivotCount]
-
 theorem echelonShape_zero (hp : 0 < p) : EchelonShape p (EchelonState.zero w) where
   has_le _ := Nat.zero_le 1
   mat_lt _ _ := hp
@@ -276,32 +246,10 @@ theorem echelonShape_zero (hp : 0 < p) : EchelonShape p (EchelonState.zero w) wh
   inactive_zero _ _ _ := rfl
 
 theorem echelonShape_init (hp1 : 1 < p) (src : ℕ) :
-    EchelonShape p (EchelonState.init w src) where
-  has_le c := by
-    dsimp only [EchelonState.init]
-    split_ifs <;> omega
-  mat_lt i j := by
-    dsimp only [EchelonState.init, Matrix.of_apply]
-    split_ifs <;> omega
-  diag_one c hc := by
-    dsimp only [EchelonState.init] at hc ⊢
-    have hcs : c.val = src := by
-      by_cases h : c.val = src
-      · exact h
-      · simp [h] at hc
-    simp [hcs]
-  lower_zero c hc j hj := by
-    dsimp only [EchelonState.init] at hc ⊢
-    have hcs : c.val = src := by
-      by_cases h : c.val = src
-      · exact h
-      · simp [h] at hc
-    have hne : j.val ≠ src := by omega
-    simp [hne]
-  inactive_zero c hc j := by
-    dsimp only [EchelonState.init] at hc ⊢
-    have hne : c.val ≠ src := fun h => by simp [h] at hc
-    simp [hne]
+    EchelonShape p (EchelonState.init w src) := by
+  refine ⟨fun c => ?_, fun i j => ?_, fun c hc => ?_, fun c hc j hj => ?_, fun c hc j => ?_⟩ <;>
+  · dsimp only [EchelonState.init, Matrix.of_apply] at *
+    split_ifs at * <;> omega
 
 theorem reduceRowStep_lt {st : EchelonState w}
     {row : Fin w → ℕ} (hrow : ∀ j, row j < p) (c : Fin w) :
@@ -325,105 +273,51 @@ structure ReduceRowSpec (p : ℕ) {w : ℕ} (st : EchelonState w)
     ∀ j : Fin w, (row j : ZMod p) =
       (r j : ZMod p) + ∑ c : Fin w, lam c * (st.mat c j : ZMod p)
 
-private theorem reduceRowStep_self_zero {st : EchelonState w}
-    (hsh : EchelonShape p st) {r₀ : Fin w → ℕ} (hr_lt : ∀ j, r₀ j < p)
-    {c₀ : Fin w} (hc0 : st.has c₀ = 1) :
-    reduceRowStep p st r₀ c₀ c₀ = 0 := by
-  simp only [reduceRowStep, hc0, ↓reduceIte, hsh.diag_one c₀ hc0, mul_one]
-  by_cases hrz : r₀ c₀ = 0
-  · simp [hrz]
-  · have hlt : r₀ c₀ < p := hr_lt c₀
-    have hmod : (p - r₀ c₀) % p = p - r₀ c₀ := Nat.mod_eq_of_lt (by omega)
-    have hsum : r₀ c₀ + (p - r₀ c₀) = p := Nat.add_sub_of_le hlt.le
-    rw [hmod, hsum, Nat.mod_self]
-
-private theorem reduceRowStep_cast_zmod {st : EchelonState w} {r₀ : Fin w → ℕ}
-    (hr_lt : ∀ j, r₀ j < p) {c₀ : Fin w} (hc0 : st.has c₀ = 1) (j : Fin w) :
-    (reduceRowStep p st r₀ c₀ j : ZMod p) =
-      (r₀ j : ZMod p) - (r₀ c₀ : ZMod p) * (st.mat c₀ j : ZMod p) := by
-  simp only [reduceRowStep, hc0, ↓reduceIte, ZMod.natCast_mod, Nat.cast_add, Nat.cast_mul]
-  rw [Nat.cast_sub (hr_lt c₀).le, ZMod.natCast_self, zero_sub]
-  ring
-
-private theorem sum_update_mul_mat {st : EchelonState w} {lam : Fin w → ZMod p}
-    {c₀ : Fin w} (hlam0 : lam c₀ = 0) (v : ZMod p) (j : Fin w) :
-    (∑ c : Fin w, Function.update lam c₀ v c * (st.mat c j : ZMod p)) =
-      v * (st.mat c₀ j : ZMod p) + ∑ c : Fin w, lam c * (st.mat c j : ZMod p) := by
-  rw [← Finset.add_sum_erase _ _ (Finset.mem_univ c₀), Function.update_self]
-  conv_rhs =>
-    rw [← Finset.add_sum_erase _ _ (Finset.mem_univ c₀), hlam0, zero_mul, zero_add]
-  congr 1
-  refine Finset.sum_congr rfl fun c hc => ?_
-  rw [Function.update_of_ne (Finset.ne_of_mem_erase hc)]
-
-private theorem foldl_reduceRowStep_spec {st : EchelonState w}
+theorem reduceRowNat_spec {st : EchelonState w}
     (hsh : EchelonShape p st) {row : Fin w → ℕ} (hrow : ∀ j, row j < p) :
-    ∀ k ≤ w,
-      ReduceRowSpec p st row (((List.finRange w).take k).foldl (reduceRowStep p st) row) k := by
+    ReduceRowSpec p st row (reduceRowNat p st row) w := by
+  suffices h : ∀ k ≤ w,
+      ReduceRowSpec p st row (((List.finRange w).take k).foldl (reduceRowStep p st) row) k by
+    simpa only [reduceRowNat, List.take_of_length_le (show (List.finRange w).length ≤ w by simp)]
+      using h w le_rfl
   intro k
   induction k with
   | zero =>
-    intro _
-    exact ⟨hrow, fun c hc => absurd hc (Nat.not_lt_zero _),
-      ⟨fun _ => 0, fun _ _ => rfl, fun j => by simp⟩⟩
+    exact fun _ => ⟨hrow, fun _ hc => absurd hc (Nat.not_lt_zero _), 0, fun _ _ => rfl,
+      fun _ => by simp⟩
   | succ k ih =>
     intro hk
     have hklt : k < w := by omega
     obtain ⟨hr_lt, hr_zero, lam, hlam_supp, hlam_eq⟩ := ih (Nat.le_of_succ_le hk)
     let c₀ : Fin w := ⟨k, hklt⟩
-    have htake : (List.finRange w).take (k + 1) = (List.finRange w).take k ++ [c₀] := by
-      rw [List.take_succ_eq_append_getElem (by simp [hklt])]
-      simp [c₀]
     set r₀ := ((List.finRange w).take k).foldl (reduceRowStep p st) row
-    rw [htake, List.foldl_append, List.foldl_cons, List.foldl_nil]
+    rw [List.take_succ_eq_append_getElem (by simp [hklt]), List.foldl_append, List.foldl_cons,
+      List.foldl_nil]
+    simp only [List.getElem_finRange, Fin.cast_mk]
     change ReduceRowSpec p st row (reduceRowStep p st r₀ c₀) (k + 1)
-    -- Verify residue bounds, elimination of active columns `< k + 1`, and updated combination.
-    refine ⟨reduceRowStep_lt hr_lt c₀, ?_, ?_⟩
-    · intro c hc hhas
-      by_cases hc0 : st.has c₀ = 1
+    by_cases hc0 : st.has c₀ = 1
+    · refine ⟨reduceRowStep_lt hr_lt c₀, fun c hc hhas => ?_,
+        Function.update lam c₀ (r₀ c₀ : ZMod p), fun c hc => ?_, fun j => ?_⟩
       · by_cases hcc : c = c₀
         · subst hcc
-          exact reduceRowStep_self_zero hsh hr_lt hc0
-        · have hclt : c.val < k := by
-            have : c.val ≠ k := fun h => hcc (Fin.ext h)
-            omega
-          simp [reduceRowStep, hc0, hr_zero c hclt hhas, hsh.lower_zero c₀ hc0 c hclt]
-      · have hclt : c.val < k := by
-          have : c.val ≠ k := fun h => hc0 ((Fin.ext h.symm : c₀ = c) ▸ hhas)
-          omega
-        simp [reduceRowStep, hc0, hr_zero c hclt hhas]
-    · by_cases hc0 : st.has c₀ = 1
-      · refine ⟨Function.update lam c₀ (r₀ c₀ : ZMod p), ?_, fun j => ?_⟩
-        · intro c hc
-          by_cases hcc : c = c₀
-          · subst hcc
-            rcases hc with hge | hz
-            · exact absurd (Nat.lt_succ_self k) (Nat.not_lt.mpr hge)
-            · omega
-          · rw [Function.update_of_ne hcc]
-            apply hlam_supp
-            rcases hc with hge | hz
-            · exact Or.inl (by omega)
-            · exact Or.inr hz
-        · rw [hlam_eq j, reduceRowStep_cast_zmod hr_lt hc0 j,
-            sum_update_mul_mat (hlam_supp c₀ (Or.inl le_rfl))]
-          ring
-      · refine ⟨lam, fun c hc => hlam_supp c ?_, fun j => ?_⟩
-        · rcases hc with hge | hz
-          · by_cases hcc : c = c₀
-            · subst hcc
-              exact Or.inl le_rfl
-            · exact Or.inl (by omega)
-          · exact Or.inr hz
-        · simp only [reduceRowStep, hc0, ↓reduceIte]
-          exact hlam_eq j
-
-theorem reduceRowNat_spec {st : EchelonState w}
-    (hsh : EchelonShape p st) {row : Fin w → ℕ} (hrow : ∀ j, row j < p) :
-    ReduceRowSpec p st row (reduceRowNat p st row) w := by
-  have h := foldl_reduceRowStep_spec hsh hrow w le_rfl
-  have htake : (List.finRange w).take w = List.finRange w := List.take_of_length_le (by simp)
-  simpa only [reduceRowNat, htake] using h
+          simp only [reduceRowStep, hc0, ↓reduceIte, hsh.diag_one c₀ hc0, mul_one,
+            Nat.add_mod_mod, Nat.add_sub_of_le (hr_lt c₀).le, Nat.mod_self]
+        · simp [reduceRowStep, hc0, hr_zero c (by grind) hhas, hsh.lower_zero c₀ hc0 c (by grind)]
+      · simp only [Function.update_apply]
+        split_ifs <;> [grind; exact hlam_supp c (by grind)]
+      · rw [hlam_eq j]
+        conv_rhs =>
+          rw [← Finset.add_sum_erase _ _ (Finset.mem_univ c₀), Function.update_self,
+            Finset.sum_congr rfl fun c hc => by
+              rw [Function.update_of_ne (Finset.ne_of_mem_erase hc)]]
+        conv_lhs => rw [← Finset.add_sum_erase _ _ (Finset.mem_univ c₀),
+          hlam_supp c₀ (Or.inl le_rfl), zero_mul, zero_add]
+        simp only [reduceRowStep, hc0, ↓reduceIte, ZMod.natCast_mod, Nat.cast_add, Nat.cast_mul,
+          Nat.cast_sub (hr_lt c₀).le, ZMod.natCast_self, zero_sub]
+        ring
+    · simp only [reduceRowStep, hc0, ↓reduceIte]
+      exact ⟨hr_lt, fun c hc hhas => hr_zero c (by grind) hhas,
+        lam, fun c hc => hlam_supp c (by grind), hlam_eq⟩
 
 private theorem firstNonzero?_eq_none_iff (r : Fin w → ℕ) :
     firstNonzero? w r = none ↔ ∀ j : Fin w, r j = 0 := by
@@ -433,42 +327,11 @@ private theorem firstNonzero?_eq_none_iff (r : Fin w → ℕ) :
 private theorem firstNonzero?_eq_some_spec {r : Fin w → ℕ} {piv : Fin w}
     (h : firstNonzero? w r = some piv) :
     r piv ≠ 0 ∧ ∀ j : Fin w, j.val < piv.val → r j = 0 := by
-  unfold firstNonzero? at h
-  obtain ⟨h1, pfx, sfx, heq, hfalse⟩ := List.find?_eq_some_iff_append.mp h
-  refine ⟨of_decide_eq_true h1, fun j hj => ?_⟩
-  by_contra hne
-  have hjmem : j ∈ pfx := by
-    have hjfin : j ∈ List.finRange w := List.mem_finRange j
-    rw [heq] at hjfin
-    simp only [List.mem_append, List.mem_cons] at hjfin
-    rcases hjfin with hjp | rfl | hjs
-    · exact hjp
-    · omega
-    · have hpfx_len : pfx.length = piv.val := by
-        have hlt : pfx.length < (List.finRange w).length := by
-          rw [heq]
-          simp
-        have hget' : (List.finRange w)[pfx.length]'hlt = piv := by simp [heq]
-        simp only [List.getElem_finRange] at hget'
-        exact congrArg Fin.val hget'
-      obtain ⟨idx, hidx_lt, hidx_eq⟩ := List.mem_iff_getElem.mp hjs
-      have hlt2 : pfx.length + 1 + idx < (List.finRange w).length := by
-        rw [heq]
-        simp
-        omega
-      have hget2 : (List.finRange w)[pfx.length + 1 + idx]'hlt2 = j := by
-        have hidx_bound : pfx.length + 1 + idx < (pfx ++ piv :: sfx).length := by
-          simp
-          omega
-        have hget_app : (pfx ++ piv :: sfx)[pfx.length + 1 + idx]'hidx_bound = sfx[idx] := by
-          rw [List.getElem_append_right (by omega)]
-          have hsub : pfx.length + 1 + idx - pfx.length = idx + 1 := by omega
-          simp [hsub]
-        simpa [heq, hidx_eq] using hget_app
-      simp only [List.getElem_finRange] at hget2
-      have hval : pfx.length + 1 + idx = j.val := congrArg Fin.val hget2
-      omega
-  exact hne (by simpa using hfalse j hjmem)
+  obtain ⟨h1, idx, hidx, heq, hbefore⟩ := List.find?_eq_some_iff_getElem.mp h
+  simp only [List.length_finRange, List.getElem_finRange, decide_eq_true_eq] at h1 hidx heq hbefore
+  refine ⟨h1, fun j hj => ?_⟩
+  have hval : idx = piv.val := congrArg Fin.val heq
+  simpa using hbefore j.val (by omega)
 
 private theorem echelonShape_insertPivot (hprime : p.Prime) {st : EchelonState w}
     (hsh : EchelonShape p st) {r : Fin w → ℕ} {piv : Fin w} (hr_lt : ∀ j, r j < p)
@@ -477,46 +340,27 @@ private theorem echelonShape_insertPivot (hprime : p.Prime) {st : EchelonState w
       { has := Function.update st.has piv 1
         mat := Matrix.of fun i j =>
           if i = piv then (r j * modPowAux p (r piv) (p - 2) 1) % p else st.mat i j } := by
-  have hp1 : 1 < p := hprime.one_lt
-  have hinv_mul : (r piv : ZMod p) * (modPowAux p (r piv) (p - 2) 1 : ZMod p) = 1 :=
-    zmod_mul_modPowAux_eq_one hprime (Nat.pos_of_ne_zero hrpiv_ne) (hr_lt piv)
-  refine ⟨?_, ?_, ?_, ?_, ?_⟩
-  · intro c
-    by_cases hc : c = piv
-    · rw [hc]
-      simp
-    · simpa [Function.update_of_ne hc] using hsh.has_le c
-  · intro i j
-    simp only [Matrix.of_apply]
+  have hinv_mul := zmod_mul_modPowAux_eq_one hprime (Nat.pos_of_ne_zero hrpiv_ne) (hr_lt piv)
+  refine ⟨fun c => ?_, fun i j => ?_, fun c hc => ?_, fun c hc j hj => ?_, fun c hc j => ?_⟩
+  · by_cases hc : c = piv <;> simp [hc, hsh.has_le c]
+  · simp only [Matrix.of_apply]
     split_ifs
-    · exact Nat.mod_lt _ hprime.pos
-    · exact hsh.mat_lt i j
-  · intro c hc
-    by_cases hcp : c = piv
+    exacts [Nat.mod_lt _ hprime.pos, hsh.mat_lt i j]
+  · by_cases hcp : c = piv
     · subst hcp
       simp only [Matrix.of_apply, ↓reduceIte]
-      have h1 : ((r c * modPowAux p (r c) (p - 2) 1 % p : ℕ) : ZMod p) = ((1 : ℕ) : ZMod p) := by
-        simpa only [ZMod.natCast_mod, Nat.cast_mul, Nat.cast_one] using hinv_mul
-      have hmod := (ZMod.natCast_eq_natCast_iff' _ _ _).mp h1
-      rw [Nat.mod_mod, Nat.mod_eq_of_lt hp1] at hmod
-      exact hmod
-    · simp only [Function.update_of_ne hcp] at hc
-      simp only [Matrix.of_apply, hcp, ↓reduceIte]
+      simpa only [Nat.mod_mod, Nat.mod_eq_of_lt hprime.one_lt] using
+        (ZMod.natCast_eq_natCast_iff' ((r c * modPowAux p (r c) (p - 2) 1) % p) 1 p).mp
+          (by simpa only [ZMod.natCast_mod, Nat.cast_mul, Nat.cast_one] using hinv_mul)
+    · simp only [Function.update_of_ne hcp, Matrix.of_apply, hcp, ↓reduceIte] at hc ⊢
       exact hsh.diag_one c hc
-  · intro c hc j hj
-    by_cases hcp : c = piv
+  · by_cases hcp : c = piv
     · subst hcp
       simp only [Matrix.of_apply, ↓reduceIte, hr_before j hj, zero_mul, Nat.zero_mod]
-    · simp only [Function.update_of_ne hcp] at hc
-      simp only [Matrix.of_apply, hcp, ↓reduceIte]
+    · simp only [Function.update_of_ne hcp, Matrix.of_apply, hcp, ↓reduceIte] at hc ⊢
       exact hsh.lower_zero c hc j hj
-  · intro c hc j
-    dsimp only at hc ⊢
-    have hcp : c ≠ piv := fun h => by
-      rw [h, Function.update_self] at hc
-      exact Nat.one_ne_zero hc
-    simp only [Function.update_of_ne hcp] at hc
-    simp only [Matrix.of_apply, hcp, ↓reduceIte]
+  · have hcp : c ≠ piv := by rintro rfl; simp at hc
+    simp only [Function.update_of_ne hcp, Matrix.of_apply, hcp, ↓reduceIte] at hc ⊢
     exact hsh.inactive_zero c hc j
 
 theorem echelonShape_insertRowNat (hprime : p.Prime) {st : EchelonState w}
@@ -536,10 +380,16 @@ theorem echelonShape_insertRowNat (hprime : p.Prime) {st : EchelonState w}
   | some piv =>
     obtain ⟨hrpiv_ne, hr_before⟩ := firstNonzero?_eq_some_spec hfn
     have hpiv0 : st.has piv = 0 := by
-      have hle := hsh.has_le piv
+      have := hsh.has_le piv
       by_contra hne
       exact hrpiv_ne (hr_zero piv piv.isLt (by omega))
-    have hcnt := pivotCount_update_one hpiv0
+    have hcnt : pivotCount (Function.update st.has piv 1) = pivotCount st.has + 1 := by
+      have hmem : piv ∉ Finset.univ.filter fun c : Fin w => st.has c = 1 := by simp [hpiv0]
+      rw [pivotCount,
+        show (Finset.univ.filter fun c : Fin w => Function.update st.has piv 1 c = 1) =
+          insert piv (Finset.univ.filter fun c : Fin w => st.has c = 1) by
+        ext c
+        by_cases h : c = piv <;> simp [h], Finset.card_insert_of_notMem hmem, pivotCount]
     dsimp only [insertRowNat]
     rw [hfn]
     dsimp only
@@ -570,56 +420,24 @@ theorem accumGroupNat_spec (hp : 0 < p) (currU : Matrix (Fin w) (Fin w) ℕ)
   | nil =>
     exact ⟨fun _ _ => hp, fun _ _ => by simp [accumGroupNat]⟩
   | append_singleton terms t ih =>
-    have ht_prev : ∀ x ∈ terms, x.InBounds w :=
-      fun x hx => ht x (List.mem_append_left _ hx)
     have ht_cur : t.InBounds w := ht t (List.mem_append_right _ List.mem_cons_self)
-    obtain ⟨hprev_lt, hprev_eq⟩ := ih ht_prev
-    have hstep : accumGroupNat p currU (terms ++ [t]) =
-        Matrix.of fun u j =>
-          if t.col = j.val then
-            if hrow : t.row < w then
-              (accumGroupNat p currU terms u j +
-                (currU u ⟨t.row, hrow⟩ * t.coeff) % p) % p
-            else accumGroupNat p currU terms u j
-          else accumGroupNat p currU terms u j := by
-      simp [accumGroupNat]
-    rw [hstep]
-    refine ⟨?_, ?_⟩
-    · intro u j
-      simp only [Matrix.of_apply]
-      split_ifs
-      · exact Nat.mod_lt _ hp
-      · exact hprev_lt u j
-      · exact hprev_lt u j
-    · intro u j
-      simp only [Matrix.of_apply, ht_cur.row_lt, ↓reduceDIte]
-      have hterm_sum :
-          (∑ q : Fin w, (currU u q : ZMod p) *
-            (((terms ++ [t]).map fun x =>
-              if x.row = q.val ∧ x.col = j.val then (x.coeff : ZMod p) else 0).sum)) =
-          (∑ q : Fin w, (currU u q : ZMod p) *
-            ((terms.map fun x =>
-              if x.row = q.val ∧ x.col = j.val then (x.coeff : ZMod p) else 0).sum)) +
-          if t.col = j.val then
-            (currU u ⟨t.row, ht_cur.row_lt⟩ : ZMod p) * (t.coeff : ZMod p)
-          else 0 := by
-        simp_rw [List.map_append, List.map_singleton, List.sum_append, List.sum_singleton, mul_add]
-        rw [Finset.sum_add_distrib]
-        congr 1
-        by_cases hj : t.col = j.val
-        · simp only [hj, and_true, ↓reduceIte]
-          rw [Finset.sum_eq_single ⟨t.row, ht_cur.row_lt⟩]
-          · simp
-          · intro q _ hq
-            have hne : t.row ≠ q.val := fun h => hq (Fin.ext h.symm)
-            simp [hne]
-          · simp
-        · simp [hj]
-      rw [hterm_sum, ← hprev_eq u j]
+    obtain ⟨hprev_lt, hprev_eq⟩ := ih fun x hx => ht x (List.mem_append_left _ hx)
+    simp only [accumGroupNat, List.foldl_append, List.foldl_cons, List.foldl_nil, Matrix.of_apply]
+    refine ⟨fun u j => ?_, fun u j => ?_⟩
+    · split_ifs
+      exacts [Nat.mod_lt _ hp, hprev_lt u j, hprev_lt u j]
+    · simp only [ht_cur.row_lt, ↓reduceDIte]
+      simp_rw [List.map_append, List.map_singleton, List.sum_append, List.sum_singleton, mul_add]
+      rw [Finset.sum_add_distrib, ← hprev_eq u j]
       by_cases hj : t.col = j.val
-      · simp only [hj, ↓reduceIte]
-        rw [ZMod.natCast_mod, Nat.cast_add, ZMod.natCast_mod, Nat.cast_mul]
-      · simp only [hj, ↓reduceIte, add_zero]
+      · simp only [hj, and_true, ↓reduceIte, ZMod.natCast_mod, Nat.cast_add, Nat.cast_mul]
+        congr 1
+        rw [Finset.sum_eq_single ⟨t.row, ht_cur.row_lt⟩
+          (fun q _ hq => by simp [show t.row ≠ q.val from fun h => hq (Fin.ext h.symm)])
+          (by simp)]
+        simp
+      · simp only [hj, and_false, ↓reduceIte, mul_zero, Finset.sum_const_zero, add_zero]
+        rfl
 
 theorem echelonShape_processGroupNat (hprime : p.Prime)
     {currU : Matrix (Fin w) (Fin w) ℕ} {g : List GroupedCellTerm}
@@ -676,25 +494,16 @@ structure GhostBasisInv {p n w : ℕ} (S : Set (Fin n)) (st : EchelonState w)
 
 private theorem insertRowNat_zero_row {st : EchelonState w} :
     insertRowNat p st (fun _ => 0) = st := by
-  have hred : reduceRowNat p st (fun _ => 0) = fun _ => 0 := by
-    have hstep : ∀ (xs : List (Fin w)),
-        xs.foldl (reduceRowStep p st) (fun _ => 0) = fun _ => 0 := by
-      intro xs
-      induction xs with
-      | nil => rfl
-      | cons c cs ih =>
-        have h0 : reduceRowStep p st (fun _ => 0) c = fun _ => 0 := by
-          funext j
-          unfold reduceRowStep
-          split_ifs
-          · simp
-          · rfl
-        rw [List.foldl_cons, h0, ih]
-    exact hstep (List.finRange w)
-  simp only [insertRowNat, hred]
-  have hnone : firstNonzero? w (fun _ => 0) = none :=
-    (firstNonzero?_eq_none_iff _).mpr fun _ => rfl
-  rw [hnone]
+  have hred : ∀ xs : List (Fin w), xs.foldl (reduceRowStep p st) (fun _ => 0) = fun _ => 0 := by
+    intro xs
+    induction xs with
+    | nil => rfl
+    | cons c cs ih =>
+      have h0 : reduceRowStep p st (fun _ => 0) c = fun _ => 0 := funext fun j => by
+        unfold reduceRowStep
+        split_ifs <;> simp
+      rw [List.foldl_cons, h0, ih]
+  simp [insertRowNat, reduceRowNat, hred, (firstNonzero?_eq_none_iff _).mpr fun _ => rfl]
 
 private theorem coeff_eq_zero_of_add_smul_eq_zero [Fact p.Prime]
     {S : Set (MvPolynomial (Fin n) (ZMod p))}
@@ -702,10 +511,9 @@ private theorem coeff_eq_zero_of_add_smul_eq_zero [Fact p.Prime]
     (hv : v ∈ Submodule.span (ZMod p) S) (hq : q ∉ Submodule.span (ZMod p) S)
     (h : v + c • q = 0) : c = 0 := by
   by_contra hne
-  have h1 : c • q = -v := eq_neg_of_add_eq_zero_right h
   have hq_eq : q = (-c⁻¹) • v := by
     calc q = c⁻¹ • (c • q) := by rw [smul_smul, inv_mul_cancel₀ hne, one_smul]
-      _ = (-c⁻¹) • v := by rw [h1, smul_neg, neg_smul]
+      _ = (-c⁻¹) • v := by rw [eq_neg_of_add_eq_zero_right h, smul_neg, neg_smul]
   exact hq (hq_eq ▸ Submodule.smul_mem _ _ hv)
 
 private theorem linearIndependent_insertPivot [Fact p.Prime]
@@ -721,64 +529,44 @@ private theorem linearIndependent_insertPivot [Fact p.Prime]
       (fun c : {c : Fin w // Function.update has piv 1 c = 1} =>
         if c.val = piv then rpiv • qpoly else b c.val + lam c.val • qpoly) := by
   let has' := Function.update has piv 1
-  let b' : Fin w → MvPolynomial (Fin n) (ZMod p) := fun c =>
-    if c = piv then rpiv • qpoly else b c + lam c • qpoly
   rw [Fintype.linearIndependent_iff]
   intro α hα
   let pivSub : {c : Fin w // has' c = 1} := ⟨piv, by simp [has']⟩
-  have hne_piv : ∀ c : {c : Fin w // has c = 1}, c.val ≠ piv := fun c h => by
-    have hcp := c.property
-    rw [h, hpiv0] at hcp
-    exact Nat.zero_ne_one hcp
+  have hne_piv : ∀ c : {c : Fin w // has c = 1}, c.val ≠ piv :=
+    fun c h => absurd (h ▸ c.property) (by omega)
   let oldToNew : {c : Fin w // has c = 1} → {c : Fin w // has' c = 1} :=
     fun c => ⟨c.val, by simp [has', hne_piv c, c.property]⟩
-  -- Separate the new pivot `pivSub` from the old active indices and split off the `qpoly` term.
-  have hbij : (∑ c ∈ Finset.univ.erase pivSub, α c • b' c.val) =
-      ∑ c : {c : Fin w // has c = 1}, α (oldToNew c) • b' (oldToNew c).val := by
-    refine (Finset.sum_bij (fun c _ => oldToNew c) ?_ ?_ ?_ fun _ _ => rfl).symm
-    · intro c _
-      exact Finset.mem_erase.mpr
-        ⟨fun heq => hne_piv c (congrArg Subtype.val heq), Finset.mem_univ _⟩
-    · intro _ _ _ _ h
-      exact Subtype.ext (congrArg (fun x : {c : Fin w // has' c = 1} => x.val) h)
-    · intro c hc
-      have hne : c.val ≠ piv := fun h => (Finset.mem_erase.mp hc).left (Subtype.ext h)
-      have hc1 : has c.val = 1 := by
-        have hcp := c.property
-        simpa [has', hne] using hcp
-      exact ⟨⟨c.val, hc1⟩, Finset.mem_univ _, Subtype.ext rfl⟩
-  rw [← Finset.add_sum_erase _ _ (Finset.mem_univ pivSub), hbij] at hα
-  have hα' :
-      (∑ c : {c : Fin w // has c = 1}, α (oldToNew c) • b c.val) +
-        (α pivSub * rpiv + ∑ c : {c : Fin w // has c = 1}, α (oldToNew c) * lam c.val) • qpoly =
-        0 := by
-    have h1 : ∀ c : {c : Fin w // has c = 1},
-        α (oldToNew c) • b' (oldToNew c).val =
-          α (oldToNew c) • b c.val + (α (oldToNew c) * lam c.val) • qpoly := fun c => by
-      simp [b', oldToNew, hne_piv c, smul_add, smul_smul]
-    simp_rw [h1, Finset.sum_add_distrib, ← Finset.sum_smul] at hα
-    have hpiv_term : α pivSub • b' pivSub.val = (α pivSub * rpiv) • qpoly := by
-      simp [b', pivSub, smul_smul]
-    rw [hpiv_term] at hα
+  have hbij : (∑ c ∈ Finset.univ.erase pivSub,
+        α c • (if c.val = piv then rpiv • qpoly else b c.val + lam c.val • qpoly)) =
+      ∑ c : {c : Fin w // has c = 1},
+        (α (oldToNew c) • b c.val + (α (oldToNew c) * lam c.val) • qpoly) :=
+    (Finset.sum_bij (fun c _ => oldToNew c)
+      (fun c _ => Finset.mem_erase.mpr
+        ⟨fun h => hne_piv c (congrArg Subtype.val h), Finset.mem_univ _⟩)
+      (fun _ _ _ _ h => Subtype.ext (congrArg (fun x : {c : Fin w // has' c = 1} => x.val) h))
+      (fun c hc => ⟨⟨c.val, by
+        simpa [has', show c.val ≠ piv from fun h => (Finset.mem_erase.mp hc).1 (Subtype.ext h)]
+          using c.property⟩, Finset.mem_univ _, Subtype.ext rfl⟩)
+      (fun c _ => by simp [oldToNew, hne_piv c, smul_add, smul_smul])).symm
+  rw [← Finset.add_sum_erase _ _ (Finset.mem_univ pivSub), hbij, Finset.sum_add_distrib,
+    ← Finset.sum_smul] at hα
+  have hα' : (∑ c : {c : Fin w // has c = 1}, α (oldToNew c) • b c.val) +
+      (α pivSub * rpiv +
+        ∑ c : {c : Fin w // has c = 1}, α (oldToNew c) * lam c.val) • qpoly = 0 := by
+    simp only [pivSub, ↓reduceIte, smul_smul] at hα
     rw [add_smul, ← hα]
     abel
-  -- Since `qpoly ∉ span spanSet`, its scalar coefficient vanishes, then `hb_ind` kills all others.
-  have hmem_span : (∑ c : {c : Fin w // has c = 1}, α (oldToNew c) • b c.val) ∈
-      Submodule.span (ZMod p) spanSet :=
-    Submodule.sum_mem _ fun c _ => Submodule.smul_mem _ _ (hb_span c.val c.property)
-  have hqcoeff0 := coeff_eq_zero_of_add_smul_eq_zero hmem_span hq_ind hα'
+  have hqcoeff0 := coeff_eq_zero_of_add_smul_eq_zero
+    (Submodule.sum_mem _ fun c _ => Submodule.smul_mem _ _ (hb_span c.val c.property)) hq_ind hα'
   rw [hqcoeff0, zero_smul, add_zero] at hα'
   have hold0 : ∀ c : {c : Fin w // has c = 1}, α (oldToNew c) = 0 :=
-    Fintype.linearIndependent_iff.mp hb_ind (fun c => α (oldToNew c)) hα'
+    Fintype.linearIndependent_iff.mp hb_ind _ hα'
   have hpiv0_α : α pivSub = 0 :=
     (mul_eq_zero.mp (by simpa [hold0] using hqcoeff0)).resolve_right hrpiv_ne
   intro c
   by_cases hcp : c.val = piv
   · exact (Subtype.ext hcp : c = pivSub) ▸ hpiv0_α
-  · have hc1 : has c.val = 1 := by
-      have hprop := c.property
-      simpa [has', hcp] using hprop
-    exact (Subtype.ext rfl : c = oldToNew ⟨c.val, hc1⟩) ▸ hold0 ⟨c.val, hc1⟩
+  · exact (Subtype.ext rfl : c = oldToNew ⟨c.val, by simpa [has', hcp] using c.property⟩) ▸ hold0 _
 
 private theorem sum_insertPivot_eq [Fact p.Prime]
     {st : EchelonState w} (hhas_le : ∀ c, st.has c ≤ 1)
@@ -794,44 +582,22 @@ private theorem sum_insertPivot_eq [Fact p.Prime]
           ((if c = piv then (r j * inv) % p else st.mat c j : ℕ) : ZMod p) •
             (if c = piv then (r piv : ZMod p) • qpoly else b c + lam c • qpoly)
         else 0 := by
-  rw [hlam_eq, add_smul, Finset.sum_smul]
+  rw [hlam_eq, add_smul, Finset.sum_smul, add_left_comm, ← Finset.sum_add_distrib]
+  rw [← Finset.add_sum_erase _ _ (Finset.mem_univ piv), hpiv0]
+  simp only [Nat.zero_ne_one, ↓reduceIte, hlam_zero piv hpiv0, zero_mul, zero_smul, add_zero,
+    zero_add]
   conv_rhs => rw [← Finset.add_sum_erase _ _ (Finset.mem_univ piv)]
-  have hpiv_rhs :
-      (if Function.update st.has piv 1 piv = 1 then
-          ((if piv = piv then (r j * inv) % p else st.mat piv j : ℕ) : ZMod p) •
-            (if piv = piv then (r piv : ZMod p) • qpoly else b piv + lam piv • qpoly)
-        else 0) = (r j : ZMod p) • qpoly := by
-    simp only [Function.update_self, ↓reduceIte, ZMod.natCast_mod, Nat.cast_mul, smul_smul]
+  congr 1
+  · simp only [Function.update_self, ↓reduceIte, ZMod.natCast_mod, Nat.cast_mul, smul_smul]
     congr 1
-    calc (r j : ZMod p) * (inv : ZMod p) * (r piv : ZMod p)
-        = (r j : ZMod p) * ((r piv : ZMod p) * (inv : ZMod p)) := by ring
-      _ = (r j : ZMod p) := by rw [hinv_mul, mul_one]
-  rw [hpiv_rhs]
-  have hrest :
-      (∑ c ∈ Finset.univ.erase piv,
-        if Function.update st.has piv 1 c = 1 then
-          ((if c = piv then (r j * inv) % p else st.mat c j : ℕ) : ZMod p) •
-            (if c = piv then (r piv : ZMod p) • qpoly else b c + lam c • qpoly)
-        else 0) =
-      (∑ c : Fin w, if st.has c = 1 then (st.mat c j : ZMod p) • b c else 0) +
-        ∑ c : Fin w, (lam c * (st.mat c j : ZMod p)) • qpoly := by
-    rw [← Finset.sum_add_distrib, ← Finset.add_sum_erase _ _ (Finset.mem_univ piv)]
-    have hpiv_lhs :
-        ((if st.has piv = 1 then (st.mat piv j : ZMod p) • b piv else 0) +
-          (lam piv * (st.mat piv j : ZMod p)) • qpoly) = 0 := by
-      simp [hpiv0, hlam_zero piv hpiv0]
-    rw [hpiv_lhs, zero_add]
-    refine Finset.sum_congr rfl fun c hc => ?_
+    linear_combination -(r j : ZMod p) * hinv_mul
+  · refine Finset.sum_congr rfl fun c hc => ?_
     have hne : c ≠ piv := Finset.ne_of_mem_erase hc
     simp only [Function.update_of_ne hne, hne, ↓reduceIte]
     by_cases h1 : st.has c = 1
     · simp only [h1, ↓reduceIte, smul_add, smul_smul, mul_comm]
-    · have hc0 : st.has c = 0 := by
-        have := hhas_le c
-        omega
-      simp [h1, hlam_zero c hc0]
-  rw [hrest]
-  abel
+    · have := hhas_le c
+      simp [h1, hlam_zero c (by omega)]
 
 private theorem ghostBasisInv_insertRow (hprime : p.Prime) {S : Set (Fin n)}
     {st : EchelonState w}
@@ -849,75 +615,55 @@ private theorem ghostBasisInv_insertRow (hprime : p.Prime) {S : Set (Fin n)}
   obtain ⟨hr_lt, hr_zero, lam, hlam_supp, hlam_eq⟩ := reduceRowNat_spec hsh hrow
   have hlam_zero : ∀ c, st.has c = 0 → lam c = 0 := fun c hc => hlam_supp c (Or.inr hc)
   set r := reduceRowNat p st row
-  have hsub : Submodule.span (ZMod p) spanSet ≤ Submodule.span (ZMod p) (insert qpoly spanSet) :=
-    Submodule.span_mono (Set.subset_insert _ _)
+  have hsub := Submodule.span_mono (R := ZMod p) (Set.subset_insert qpoly spanSet)
   have hq_mem : qpoly ∈ Submodule.span (ZMod p) (insert qpoly spanSet) :=
     Submodule.subset_span (Set.mem_insert _ _)
   cases hfn : firstNonzero? w r with
   | none =>
-    -- Dependent row: absorb `lam c • qpoly` into the existing ghost basis without adding a pivot.
     have hr0 : ∀ j, r j = 0 := (firstNonzero?_eq_none_iff r).mp hfn
     dsimp only [insertRowNat]
     rw [hfn]
     refine ⟨hsh, fun c => b c + lam c • qpoly,
       fun c hc => Subalgebra.add_mem _ (hb.supported c hc) (Subalgebra.smul_mem _ hq_supp _),
       fun c hc => Submodule.add_mem _ (hsub (hb.mem_span c hc)) (Submodule.smul_mem _ _ hq_mem),
-      ?_, fun j => ?_⟩
-    · rw [Fintype.linearIndependent_iff]
-      intro α hα
-      have hsplit :
-          (∑ c : {c : Fin w // st.has c = 1}, α c • b c.val) +
-            (∑ c : {c : Fin w // st.has c = 1}, α c * lam c.val) • qpoly = 0 := by
+      Fintype.linearIndependent_iff.mpr fun α hα => ?_, fun j => ?_⟩
+    · have hsplit : (∑ c : {c : Fin w // st.has c = 1}, α c • b c.val) +
+          (∑ c : {c : Fin w // st.has c = 1}, α c * lam c.val) • qpoly = 0 := by
         simpa only [smul_add, Finset.sum_add_distrib, smul_smul, ← Finset.sum_smul] using hα
-      have hmem_span : (∑ c : {c : Fin w // st.has c = 1}, α c • b c.val) ∈
-          Submodule.span (ZMod p) spanSet :=
-        Submodule.sum_mem _ fun c _ => Submodule.smul_mem _ _ (hb.mem_span c.val c.property)
-      have hcoeff0 := coeff_eq_zero_of_add_smul_eq_zero hmem_span hq_ind hsplit
-      rw [hcoeff0, zero_smul, add_zero] at hsplit
+      rw [coeff_eq_zero_of_add_smul_eq_zero (Submodule.sum_mem _ fun c _ =>
+        Submodule.smul_mem _ _ (hb.mem_span c.val c.property)) hq_ind hsplit,
+        zero_smul, add_zero] at hsplit
       exact Fintype.linearIndependent_iff.mp hb.linearIndependent α hsplit
     · rw [hb.target_eq j, hlam_eq j, hr0 j, Nat.cast_zero, zero_add, Finset.sum_smul,
         ← Finset.sum_add_distrib]
       refine Finset.sum_congr rfl fun c _ => ?_
       by_cases hc : st.has c = 1
       · simp only [hc, ↓reduceIte, smul_add, smul_smul, mul_comm]
-      · have hc0 : st.has c = 0 := by
-          have := hsh.has_le c
-          omega
-        simp [hc, hlam_zero c hc0]
+      · simp [hc, hlam_zero c (by have := hsh.has_le c; omega)]
   | some piv =>
-    -- Independent row: normalize at `piv` and extend the ghost basis with `(r piv) • qpoly`.
     obtain ⟨hrpiv_ne, hr_before⟩ := firstNonzero?_eq_some_spec hfn
-    have hpiv0 : st.has piv = 0 := by
-      have hle := hsh.has_le piv
-      by_contra hne
-      exact hrpiv_ne (hr_zero piv piv.isLt (by omega))
-    have hinv_mul : (r piv : ZMod p) * (modPowAux p (r piv) (p - 2) 1 : ZMod p) = 1 :=
-      zmod_mul_modPowAux_eq_one hprime (Nat.pos_of_ne_zero hrpiv_ne) (hr_lt piv)
-    have hrpiv_zmod_ne : (r piv : ZMod p) ≠ 0 := fun h =>
-      (Nat.le_of_dvd (Nat.pos_of_ne_zero hrpiv_ne)
-        ((ZMod.natCast_eq_zero_iff (r piv) p).mp h)).not_gt (hr_lt piv)
+    have hpiv0 : st.has piv = 0 := by_contra fun hne =>
+      hrpiv_ne (hr_zero piv piv.isLt (by have := hsh.has_le piv; omega))
+    have hinv_mul := zmod_mul_modPowAux_eq_one hprime (Nat.pos_of_ne_zero hrpiv_ne) (hr_lt piv)
     dsimp only [insertRowNat]
     rw [hfn]
     refine ⟨echelonShape_insertPivot hprime hsh hr_lt hrpiv_ne hr_before,
       fun c => if c = piv then (r piv : ZMod p) • qpoly else b c + lam c • qpoly,
       fun c hc => ?_, fun c hc => ?_,
-      linearIndependent_insertPivot hpiv0 hrpiv_zmod_ne hb.mem_span hb.linearIndependent hq_ind,
+      linearIndependent_insertPivot hpiv0 (left_ne_zero_of_mul_eq_one hinv_mul) hb.mem_span
+        hb.linearIndependent hq_ind,
       fun j => by
         dsimp only [Matrix.of_apply]
         rw [hb.target_eq j]
         exact sum_insertPivot_eq hsh.has_le hpiv0 hinv_mul hlam_zero (hlam_eq j)⟩
-    · by_cases hcp : c = piv
-      · subst hcp
-        simpa using Subalgebra.smul_mem _ hq_supp (r c : ZMod p)
-      · simp only [Function.update_of_ne hcp] at hc
-        simpa [hcp] using
-          Subalgebra.add_mem _ (hb.supported c hc) (Subalgebra.smul_mem _ hq_supp _)
-    · by_cases hcp : c = piv
-      · subst hcp
-        simpa using Submodule.smul_mem _ _ hq_mem
-      · simp only [Function.update_of_ne hcp] at hc
-        simpa [hcp] using
-          Submodule.add_mem _ (hsub (hb.mem_span c hc)) (Submodule.smul_mem _ _ hq_mem)
+    · split_ifs with hcp
+      exacts [Subalgebra.smul_mem _ hq_supp _,
+        Subalgebra.add_mem _ (hb.supported c (by simpa [hcp] using hc))
+          (Subalgebra.smul_mem _ hq_supp _)]
+    · split_ifs with hcp
+      exacts [Submodule.smul_mem _ _ hq_mem,
+        Submodule.add_mem _ (hsub (hb.mem_span c (by simpa [hcp] using hc)))
+          (Submodule.smul_mem _ _ hq_mem)]
 
 private theorem sum_fin_lt_succ {M : Type*} [AddCommMonoid M] {m k : ℕ} (hk : k < m)
     (f : Fin m → M) :
@@ -925,53 +671,6 @@ private theorem sum_fin_lt_succ {M : Type*} [AddCommMonoid M] {m k : ℕ} (hk : 
       (∑ i : Fin m, if i.val < k then f i else 0) + f ⟨k, hk⟩ := by
   simpa only [Finset.sum_filter, and_true, ↓reduceIte] using
     Fin.sum_filter_val_lt_succ hk (fun _ => True) f
-
-private theorem rowSet_insert_eq {l m : ℕ} {currHas : Fin w → ℕ}
-    {baseSet : Set ({u : Fin w // currHas u = 1} × Fin l)} {g₀ : Fin l}
-    {hmlt : m < w} (hu1 : currHas ⟨m, hmlt⟩ = 1) :
-    insert ((⟨⟨m, hmlt⟩, hu1⟩ : {u : Fin w // currHas u = 1}), g₀)
-        (baseSet ∪ {pair | pair.snd = g₀ ∧ pair.fst.val.val < m}) =
-      baseSet ∪ {pair | pair.snd = g₀ ∧ pair.fst.val.val < m + 1} := by
-  ext pair
-  simp only [Set.mem_insert_iff, Set.mem_union, Set.mem_ofPred_eq]
-  constructor
-  · rintro (rfl | h | ⟨hg, hu⟩)
-    · exact Or.inr ⟨rfl, Nat.lt_succ_self m⟩
-    · exact Or.inl h
-    · exact Or.inr ⟨hg, Nat.lt_succ_of_lt hu⟩
-  · rintro (h | ⟨hg, hu⟩)
-    · exact Or.inr (Or.inl h)
-    · rcases Nat.lt_succ_iff_lt_or_eq.mp hu with hlt | heq
-      · exact Or.inr (Or.inr ⟨hg, hlt⟩)
-      · exact Or.inl (Prod.ext (Subtype.ext (Fin.ext heq)) hg)
-
-private theorem rowSet_skip_inactive {l m : ℕ} {currHas : Fin w → ℕ}
-    {baseSet : Set ({u : Fin w // currHas u = 1} × Fin l)} {g₀ : Fin l}
-    {hmlt : m < w} (hu0 : currHas ⟨m, hmlt⟩ = 0) :
-    baseSet ∪ {pair | pair.snd = g₀ ∧ pair.fst.val.val < m + 1} =
-      baseSet ∪ {pair | pair.snd = g₀ ∧ pair.fst.val.val < m} := by
-  ext pair
-  simp only [Set.mem_union, Set.mem_ofPred_eq]
-  refine or_congr_right (and_congr_right fun _ => ?_)
-  have hne : pair.fst.val.val ≠ m := fun h => by
-    have h1 := pair.fst.property
-    have hval : pair.fst.val = ⟨m, hmlt⟩ := Fin.ext h
-    rw [hval, hu0] at h1
-    exact Nat.zero_ne_one h1
-  omega
-
-private theorem accumGroupNat_row_eq_zero_of_inactive (hp : 0 < p)
-    {curr : EchelonState w} (hsh : EchelonShape p curr)
-    {terms : List GroupedCellTerm} (hterms : ∀ t ∈ terms, t.InBounds w)
-    {u₀ : Fin w} (hu0 : curr.has u₀ = 0) :
-    (fun j => accumGroupNat p curr.mat terms u₀ j) = fun _ => 0 := by
-  obtain ⟨hW_lt, hW_eq⟩ := accumGroupNat_spec hp curr.mat terms hterms
-  funext j
-  have hz : (accumGroupNat p curr.mat terms u₀ j : ZMod p) = 0 := by
-    rw [hW_eq u₀ j]
-    exact Finset.sum_eq_zero fun q _ => by
-      rw [hsh.inactive_zero u₀ hu0 q, Nat.cast_zero, zero_mul]
-  exact Nat.eq_zero_of_dvd_of_lt ((ZMod.natCast_eq_zero_iff _ _).mp hz) (hW_lt u₀ j)
 
 private theorem processGroupNat_spec {l : ℕ} (hprime : p.Prime)
     {S : Set (Fin n)} {v : Fin n} {curr : EchelonState w} (hsh : EchelonShape p curr)
@@ -993,76 +692,61 @@ private theorem processGroupNat_spec {l : ℕ} (hprime : p.Prime)
       (qBasis '' (baseSet ∪ {pair | pair.snd = g₀})) := by
   have : Fact p.Prime := ⟨hprime⟩
   set W := accumGroupNat p curr.mat terms
-  have hW_lt : ∀ u j, W u j < p := (accumGroupNat_spec hprime.pos curr.mat terms hterms).1
+  obtain ⟨hW_lt, hW_eq⟩ := accumGroupNat_spec hprime.pos curr.mat terms hterms
   let rowSet (m : ℕ) : Set ({u : Fin w // curr.has u = 1} × Fin l) :=
     baseSet ∪ {pair | pair.snd = g₀ ∧ pair.fst.val.val < m}
   let rowTarget (m : ℕ) (j : Fin w) : MvPolynomial (Fin n) (ZMod p) :=
     baseTarget j +
       ∑ u : Fin w, if u.val < m then
         (if curr.has u = 1 then (W u j : ZMod p) • qFull g₀ u else 0) else 0
-  -- Induct over the `w` rows of `W`: active rows extend the ghost basis, inactive rows are zero.
-  have hrowLoop : ∀ m ≤ w,
+  suffices hrowLoop : ∀ m ≤ w,
       GhostBasisInv (insert v S)
         (((List.finRange w).take m).foldl (fun st u => insertRowNat p st (fun j => W u j)) st₀)
-        (rowTarget m) (qBasis '' rowSet m) := by
-    intro m
-    induction m with
-    | zero =>
-      intro _
-      have hset : rowSet 0 = baseSet := by
-        ext pair
-        simp [rowSet]
-      have htar : rowTarget 0 = baseTarget := by
-        funext j
-        simp [rowTarget]
-      simpa [hset, htar] using hprev
-    | succ m ihm =>
-      intro hm
-      have hmlt : m < w := by omega
-      have hih := ihm (Nat.le_of_succ_le hm)
-      let u₀ : Fin w := ⟨m, hmlt⟩
-      have htake_u : (List.finRange w).take (m + 1) = (List.finRange w).take m ++ [u₀] := by
-        rw [List.take_succ_eq_append_getElem (by simp [hmlt])]
-        simp [u₀]
-      rw [htake_u, List.foldl_append, List.foldl_cons, List.foldl_nil]
-      by_cases hu1 : curr.has u₀ = 1
-      · let x₀ : {u : Fin w // curr.has u = 1} × Fin l := (⟨u₀, hu1⟩, g₀)
-        have hx_notMem : x₀ ∉ rowSet m := by
-          rintro (h1 | ⟨_, h2⟩)
-          · exact hdisj ⟨u₀, hu1⟩ h1
-          · exact (Nat.lt_irrefl m) h2
-        have hstep := ghostBasisInv_insertRow hprime (hW_lt u₀)
-          (hq_eq ⟨u₀, hu1⟩ g₀ ▸ hq_supp g₀ u₀ hu1) (hq_ind.notMem_span_image hx_notMem) hih
-        have hset_eq : insert (qBasis x₀) (qBasis '' rowSet m) = qBasis '' rowSet (m + 1) := by
-          rw [← Set.image_insert_eq]
-          exact congrArg (qBasis '' ·) (rowSet_insert_eq hu1)
-        have htar_eq : (fun j => rowTarget m j + (W u₀ j : ZMod p) • qBasis x₀) =
-            rowTarget (m + 1) := by
-          funext j
-          simp only [rowTarget, hq_eq, x₀, sum_fin_lt_succ hmlt, u₀, hu1, ↓reduceIte]
-          rw [add_assoc]
-        rwa [hset_eq, htar_eq] at hstep
-      · have hu0 : curr.has u₀ = 0 := by
-          have := hsh.has_le u₀
-          omega
-        have hW0 : (fun j => W u₀ j) = fun _ => 0 :=
-          accumGroupNat_row_eq_zero_of_inactive hprime.pos hsh hterms hu0
-        rw [hW0, insertRowNat_zero_row]
-        have hset_eq : rowSet (m + 1) = rowSet m := rowSet_skip_inactive hu0
-        have htar_eq : rowTarget (m + 1) = rowTarget m := by
-          funext j
-          simp only [rowTarget, sum_fin_lt_succ hmlt, u₀, hu0, zero_ne_one, ↓reduceIte, add_zero]
-        simpa only [hset_eq, htar_eq] using hih
-  have hres := hrowLoop w le_rfl
-  have htake_w : (List.finRange w).take w = List.finRange w := List.take_of_length_le (by simp)
-  have hset_w : rowSet w = baseSet ∪ {pair | pair.snd = g₀} := by
-    ext pair
-    simp [rowSet]
-  have htar_w : rowTarget w = fun j => baseTarget j +
-      ∑ u : Fin w, if curr.has u = 1 then (W u j : ZMod p) • qFull g₀ u else 0 := by
-    funext j
-    simp [rowTarget]
-  simpa only [processGroupNat, insertAllRowsNat, htake_w, hset_w, htar_w] using hres
+        (rowTarget m) (qBasis '' rowSet m) by
+    simpa only [processGroupNat, insertAllRowsNat, rowSet, rowTarget, Fin.is_lt, and_true,
+      ↓reduceIte, List.take_of_length_le (show (List.finRange w).length ≤ w by simp)]
+      using hrowLoop w le_rfl
+  intro m
+  induction m with
+  | zero =>
+    exact fun _ => by
+      simpa only [List.take_zero, List.foldl_nil, rowSet, rowTarget, Nat.not_lt_zero, and_false,
+        ↓reduceIte, Finset.sum_const_zero, add_zero, Set.ofPred_false, Set.union_empty] using hprev
+  | succ m ihm =>
+    intro hm
+    have hmlt : m < w := by omega
+    let u₀ : Fin w := ⟨m, hmlt⟩
+    rw [List.take_succ_eq_append_getElem (by simp [hmlt]), List.foldl_append, List.foldl_cons,
+      List.foldl_nil]
+    simp only [List.getElem_finRange, Fin.cast_mk]
+    by_cases hu1 : curr.has u₀ = 1
+    · let x₀ : {u : Fin w // curr.has u = 1} × Fin l := (⟨u₀, hu1⟩, g₀)
+      have hx_notMem : x₀ ∉ rowSet m := fun h => h.elim (hdisj _) fun ⟨_, h2⟩ => Nat.lt_irrefl m h2
+      have hset_eq : insert (qBasis x₀) (qBasis '' rowSet m) = qBasis '' rowSet (m + 1) :=
+        (Set.image_insert_eq ..).symm.trans <| congrArg _ <| Set.ext fun ⟨⟨u, hu⟩, g⟩ => by
+          simp only [rowSet, x₀, u₀, Set.mem_insert_iff, Set.mem_union, Set.mem_ofPred_eq,
+            Prod.mk.injEq, Subtype.mk.injEq, Fin.ext_iff]
+          grind
+      have hstep := ghostBasisInv_insertRow hprime (hW_lt u₀)
+        (hq_eq _ g₀ ▸ hq_supp g₀ u₀ hu1) (hq_ind.notMem_span_image hx_notMem) (ihm (by omega))
+      rwa [hset_eq, show (fun j => rowTarget m j + (W u₀ j : ZMod p) • qBasis x₀) =
+          rowTarget (m + 1) from funext fun j => by
+          simp only [rowTarget, hq_eq, x₀, sum_fin_lt_succ hmlt, u₀, hu1, ↓reduceIte, add_assoc]]
+        at hstep
+    · have hu0 : curr.has u₀ = 0 := by have := hsh.has_le u₀; omega
+      have hW0 : (fun j => W u₀ j) = fun _ => 0 := funext fun j =>
+        Nat.eq_zero_of_dvd_of_lt ((ZMod.natCast_eq_zero_iff _ _).mp <| by
+          rw [hW_eq u₀ j]
+          exact Finset.sum_eq_zero fun q _ => by
+            rw [hsh.inactive_zero u₀ hu0 q, Nat.cast_zero, zero_mul]) (hW_lt u₀ j)
+      have hset_eq : rowSet (m + 1) = rowSet m := Set.ext fun ⟨⟨u, hu⟩, g⟩ => by
+        have : u.val ≠ m := fun h => absurd ((Fin.ext h : u = u₀) ▸ hu) (by omega)
+        simp only [rowSet, Set.mem_union, Set.mem_ofPred_eq]
+        grind
+      rw [hW0, insertRowNat_zero_row]
+      simpa only [hset_eq, show rowTarget (m + 1) = rowTarget m from funext fun j => by
+        simp only [rowTarget, sum_fin_lt_succ hmlt, u₀, hu0, zero_ne_one, ↓reduceIte, add_zero]]
+        using ihm (by omega)
 
 /-- Multivariate layer matrix reconstructed from grouped compressed terms and distinct exponents
 over any commutative semiring `R`. -/
@@ -1074,21 +758,6 @@ over any commutative semiring `R`. -/
       (((groups g).map fun t =>
         if t.row = r.val ∧ t.col = c.val then (t.coeff : R) else 0).sum •
         (X v : MvPolynomial (Fin n) R) ^ exps[g.val])
-
-private theorem groupSet_union_singleton {α : Type*} {l k : ℕ} (hklt : k < l) :
-    ({pair : α × Fin l | pair.snd.val < k} ∪ {pair | pair.snd = ⟨k, hklt⟩}) =
-      {pair : α × Fin l | pair.snd.val < k + 1} := by
-  ext pair
-  simp only [Set.mem_union, Set.mem_ofPred_eq]
-  constructor
-  · rintro (h | h)
-    · exact Nat.lt_succ_of_lt h
-    · rw [h]
-      exact Nat.lt_succ_self k
-  · intro h
-    rcases Nat.lt_succ_iff_lt_or_eq.mp h with hlt | heq
-    · exact Or.inl hlt
-    · exact Or.inr (Fin.ext heq)
 
 theorem processLayerNat_spec (hprime : p.Prime)
     {S : Set (Fin n)} {v : Fin n} (hv : v ∉ S)
@@ -1102,20 +771,16 @@ theorem processLayerNat_spec (hprime : p.Prime)
         vec q * groupedLayerMvMatrix (ZMod p) n w v exps groups q j) Set.univ := by
   have : Fact p.Prime := ⟨hprime⟩
   obtain ⟨hsh, b, hb⟩ := hinv
-  let active : Type := {u : Fin w // curr.has u = 1}
-  let qFull : Fin exps.length → Fin w → MvPolynomial (Fin n) (ZMod p) :=
-    fun g u => b u * (X v : MvPolynomial (Fin n) (ZMod p)) ^ exps[g.val]
-  let qBasis : active × Fin exps.length → MvPolynomial (Fin n) (ZMod p) :=
-    fun pair => qFull pair.snd pair.fst.val
-  let eAct : active ≃ Fin (Fintype.card active) := Fintype.equivFin active
-  -- Active-exponent independence establishes linear independence of `qBasis`.
+  let active := {u : Fin w // curr.has u = 1}
+  let qFull (g : Fin exps.length) u := b u * (X v : MvPolynomial (Fin n) (ZMod p)) ^ exps[g.val]
+  let qBasis (pair : active × Fin exps.length) := qFull pair.snd pair.fst.val
   have hq_ind : LinearIndependent (ZMod p) qBasis := by
-    have hq_ind_fin := linearIndependent_mul_X_pow_of_notMem hv
-      (fun i => hb.supported (eAct.symm i).val (eAct.symm i).property)
-      (hb.linearIndependent.comp eAct.symm eAct.symm.injective) hexps
-    let eProd : active × Fin exps.length ≃ Fin (Fintype.card active) × Fin exps.length :=
-      Equiv.prodCongr eAct (Equiv.refl _)
-    simpa [qBasis, qFull, eProd, Function.comp_def] using hq_ind_fin.comp eProd eProd.injective
+    let eAct := Fintype.equivFin active
+    simpa [qBasis, qFull, Function.comp_def] using
+      (linearIndependent_mul_X_pow_of_notMem hv
+        (fun i => hb.supported (eAct.symm i).val (eAct.symm i).property)
+        (hb.linearIndependent.comp eAct.symm eAct.symm.injective) hexps).comp
+        (Equiv.prodCongr eAct (Equiv.refl _)) (Equiv.prodCongr eAct (Equiv.refl _)).injective
   have hq_supp : ∀ g u, curr.has u = 1 → qFull g u ∈ supported (ZMod p) (insert v S) :=
     fun _ u hu => Subalgebra.mul_mem _
       (MvPolynomial.supported_mono (Set.subset_insert v S) (hb.supported u hu))
@@ -1125,66 +790,41 @@ theorem processLayerNat_spec (hprime : p.Prime)
     ∑ g : Fin exps.length, if g.val < k then
       ∑ u : Fin w, if curr.has u = 1 then
         (accumGroupNat p curr.mat (groups g) u j : ZMod p) • qFull g u else 0 else 0
-  -- Induct over exponent groups `0 .. exps.length`.
   have hgroupLoop : ∀ k ≤ exps.length,
       GhostBasisInv (insert v S)
         (((List.ofFn groups).take k).foldl (processGroupNat p curr.mat) (EchelonState.zero w))
         (groupTarget k) (qBasis '' groupSet k) := by
     intro k
     induction k with
-    | zero =>
-      intro _
-      simp only [List.take_zero, List.foldl_nil]
-      refine ⟨echelonShape_zero hprime.pos, fun _ => 0,
-        fun _ h => by simp [EchelonState.zero] at h,
-        fun _ h => by simp [EchelonState.zero] at h,
-        Fintype.linearIndependent_iff.mpr fun _ _ c => by
-          have h := c.property
-          simp [EchelonState.zero] at h,
-        fun j => by simp [groupTarget, EchelonState.zero]⟩
+    | zero => exact fun _ => ⟨echelonShape_zero hprime.pos, 0,
+      fun _ h => by simp [EchelonState.zero] at h, fun _ h => by simp [EchelonState.zero] at h,
+      Fintype.linearIndependent_iff.mpr fun _ _ c => by simpa [EchelonState.zero] using c.property,
+      fun _ => by simp [groupTarget, EchelonState.zero]⟩
     | succ k ih =>
       intro hk
       have hklt : k < exps.length := by omega
-      let g₀ : Fin exps.length := ⟨k, hklt⟩
-      have htake : (List.ofFn groups).take (k + 1) = (List.ofFn groups).take k ++ [groups g₀] := by
-        rw [List.take_succ_eq_append_getElem (by simp [hklt])]
-        simp [g₀]
-      have hstep := processGroupNat_spec hprime hsh (g₀ := g₀) (fun _ _ => rfl) hq_supp hq_ind
-        (hgroups g₀)
-        (fun _ h => Nat.lt_irrefl k (show k < k from h))
-        (ih (Nat.le_of_succ_le hk))
-      have htar_k1 : (fun j => groupTarget k j +
-          ∑ u : Fin w, if curr.has u = 1 then
-            (accumGroupNat p curr.mat (groups g₀) u j : ZMod p) • qFull g₀ u else 0) =
-          groupTarget (k + 1) := by
-        funext j
-        simp only [groupTarget, sum_fin_lt_succ hklt, g₀]
-      have hset_k1 : groupSet k ∪ {pair | pair.snd = g₀} = groupSet (k + 1) :=
-        groupSet_union_singleton hklt
-      rw [htake, List.foldl_append, List.foldl_cons, List.foldl_nil]
-      simpa only [active, hset_k1, htar_k1] using hstep
-  -- Match the final group sum to the matrix-vector product `vec * groupedLayerMvMatrix`.
-  have hfinal := hgroupLoop exps.length le_rfl
-  have htake_all : (List.ofFn groups).take exps.length = List.ofFn groups :=
-    List.take_of_length_le (by simp)
-  dsimp only [processLayerNat]
-  rw [htake_all] at hfinal
-  obtain ⟨hsh', b', hb'⟩ := hfinal
+      rw [List.take_succ_eq_append_getElem (by simp [hklt]), List.foldl_append, List.foldl_cons,
+        List.foldl_nil]
+      simpa only [List.getElem_ofFn, active, groupTarget, sum_fin_lt_succ hklt,
+          show groupSet k ∪ {p | p.snd = ⟨k, hklt⟩} = groupSet (k + 1) from Set.ext fun ⟨_, g⟩ => by
+            simp only [groupSet, Set.mem_union, Set.mem_ofPred_eq, Fin.ext_iff]; omega] using
+        processGroupNat_spec hprime hsh (g₀ := ⟨k, hklt⟩) (fun _ _ => rfl) hq_supp hq_ind
+          (hgroups ⟨k, hklt⟩) (fun _ h => Nat.lt_irrefl k h) (ih (by omega))
+  obtain ⟨hsh', b', hb'⟩ : GhostBasisInv (insert v S) (processLayerNat p curr (List.ofFn groups))
+      (groupTarget exps.length) (qBasis '' groupSet exps.length) := by
+    simpa only [processLayerNat, List.take_of_length_le (Nat.le_of_eq (List.length_ofFn ..))]
+      using hgroupLoop exps.length le_rfl
   refine ⟨hsh', b', hb'.supported, fun _ _ => Submodule.subset_span (Set.mem_univ _),
     hb'.linearIndependent, fun j => ?_⟩
   rw [← hb'.target_eq j]
   simp only [groupTarget, Fin.is_lt, ↓reduceIte, groupedLayerMvMatrix, Matrix.of_apply, qFull]
   simp_rw [hb.target_eq, Finset.mul_sum, Finset.sum_mul]
   rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun g _ => ?_
-  have hWg := (accumGroupNat_spec hprime.pos curr.mat (groups g) (hgroups g)).right
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun u _ => ?_
+  refine Finset.sum_congr rfl fun g _ => Finset.sum_comm.trans <| Finset.sum_congr rfl fun u _ => ?_
   by_cases hu : curr.has u = 1
-  · simp only [hu, ↓reduceIte, hWg u j, Finset.sum_smul]
-    refine Finset.sum_congr rfl fun q _ => ?_
-    simp only [smul_eq_C_mul, map_mul]
-    ring
+  · simp only [hu, ↓reduceIte, (accumGroupNat_spec hprime.pos _ _ (hgroups g)).2 u j,
+      Finset.sum_smul, smul_eq_C_mul, map_mul]
+    exact Finset.sum_congr rfl fun q _ => by ring
   · simp [hu]
 
 theorem ghostBasisInv_init {src : ℕ} (hprime : p.Prime)
@@ -1195,28 +835,19 @@ theorem ghostBasisInv_init {src : ℕ} (hprime : p.Prime)
     fun _ _ => one_mem _, fun _ _ => Submodule.subset_span (Set.mem_univ _), ?_, fun j => ?_⟩
   · rw [Fintype.linearIndependent_iff]
     intro α hα c
-    have huniq : ∀ x : {c : Fin w // (EchelonState.init w src).has c = 1},
-        x = ⟨⟨src, hsrc_lt⟩, by simp [EchelonState.init]⟩ := fun x => by
-      have hx := x.property
-      dsimp only [EchelonState.init] at hx
-      have hxv : x.val.val = src := by
-        by_cases h : x.val.val = src
-        · exact h
-        · simp [h] at hx
-      exact Subtype.ext (Fin.ext hxv)
-    rw [Finset.sum_eq_single c (fun x _ hxc => (hxc ((huniq x).trans (huniq c).symm)).elim)
-      (fun hc => (hc (Finset.mem_univ c)).elim)] at hα
+    have huniq : ∀ x : {c : Fin w // (EchelonState.init w src).has c = 1}, x = c := fun x =>
+      Subtype.ext (Fin.ext (by
+        have hx := x.property
+        have hc := c.property
+        simp only [EchelonState.init] at hx hc
+        grind))
+    rw [Finset.sum_eq_single c (fun x _ h => (h (huniq x)).elim) (by simp)] at hα
     simpa [smul_eq_C_mul] using hα
-  · rw [Finset.sum_eq_single ⟨src, hsrc_lt⟩]
-    · by_cases hj : (⟨src, hsrc_lt⟩ : Fin w) = j
-      · subst hj
-        simp [EchelonState.init]
-      · have hne : j.val ≠ src := fun h => hj (Fin.ext h.symm)
-        simp [hj, hne, EchelonState.init]
-    · intro c _ hc
-      have hne : c.val ≠ src := fun h => hc (Fin.ext h)
-      simp [EchelonState.init, hne]
-    · simp
+  · rw [Finset.sum_eq_single ⟨src, hsrc_lt⟩
+      (fun c _ hc => by simp [EchelonState.init, show c.val ≠ src from fun h => hc (Fin.ext h)])
+      (by simp)]
+    by_cases hj : (⟨src, hsrc_lt⟩ : Fin w) = j <;>
+      simp_all [EchelonState.init, Fin.ext_iff, eq_comm]
 
 end GhostBasisSection
 
@@ -1230,15 +861,9 @@ theorem mem_activeStates_iff (inst : ModSparseROABP) (x : ℕ) :
       x = inst.src ∨ x = inst.snk ∨ ∃ L ∈ inst.layers, ∃ t ∈ L, x = t.row ∨ x = t.col := by
   simp only [ModSparseROABP.activeStates, List.mem_eraseDupsBy_eq, List.mem_cons,
     List.mem_flatMap, List.mem_flatten, List.not_mem_nil, or_false]
-  constructor
-  · rintro (rfl | rfl | ⟨t, ⟨L, hL, ht⟩, htc⟩)
-    · exact Or.inl rfl
-    · exact Or.inr (Or.inl rfl)
-    · exact Or.inr (Or.inr ⟨L, hL, t, ht, htc⟩)
-  · rintro (rfl | rfl | ⟨L, hL, t, ht, htc⟩)
-    · exact Or.inl rfl
-    · exact Or.inr (Or.inl rfl)
-    · exact Or.inr (Or.inr ⟨t, ⟨L, hL, ht⟩, htc⟩)
+  exact or_congr_right (or_congr_right
+    ⟨fun ⟨t, ⟨L, hL, ht⟩, htc⟩ => ⟨L, hL, t, ht, htc⟩,
+     fun ⟨L, hL, t, ht, htc⟩ => ⟨t, ⟨L, hL, ht⟩, htc⟩⟩)
 
 theorem activeStates_src_lt (inst : ModSparseROABP) :
     inst.activeStates.idxOf inst.src < inst.activeStates.length :=
@@ -1264,32 +889,19 @@ theorem list_sum_partition_by_key {α β M : Type*} [DecidableEq β] [AddCommMon
         (keys.map fun k => ((L.filter fun a => decide (key a = k)).map f).sum).sum := by
   intro L
   induction L with
-  | nil =>
-    intro _
-    simp only [List.map_nil, List.sum_nil, List.filter_nil]
-    symm
-    exact List.sum_eq_zero fun x hx => by
-      obtain ⟨_, _, rfl⟩ := List.mem_map.mp hx
-      rfl
+  | nil => exact fun _ => by simp [List.sum_eq_zero]
   | cons a as ih =>
     intro hmem
-    have ha_mem : key a ∈ keys := hmem a List.mem_cons_self
-    have has_mem : ∀ x ∈ as, key x ∈ keys := fun x hx => hmem x (List.mem_cons_of_mem a hx)
-    simp only [List.map_cons, List.sum_cons, ih has_mem]
-    have hsplit : (keys.map fun k =>
-        (((a :: as).filter fun x => decide (key x = k)).map f).sum) =
-      keys.map fun k =>
-        (if k = key a then f a else 0) +
-          ((as.filter fun x => decide (key x = k)).map f).sum := by
-      refine List.map_congr_left fun k _ => ?_
-      simp only [List.filter_cons]
-      by_cases hka : k = key a
-      · subst hka
-        simp
-      · have hne : key a ≠ k := Ne.symm hka
-        simp [hka, hne]
-    rw [hsplit, List.sum_map_add,
-      List.sum_map_ite_eq_of_nodup hkeys (key a) (fun _ => f a), ite_eq_left ha_mem]
+    simp only [List.map_cons, List.sum_cons, ih fun x hx => hmem x (List.mem_cons_of_mem a hx)]
+    conv_rhs =>
+      rw [List.map_congr_left (g := fun k => (if k = key a then f a else 0) +
+          ((as.filter fun x => decide (key x = k)).map f).sum) fun k _ => by
+        by_cases hka : k = key a
+        · subst hka
+          simp
+        · simp [hka, Ne.symm hka]]
+    rw [List.sum_map_add, List.sum_map_ite_eq_of_nodup hkeys (key a) (fun _ => f a),
+      ite_eq_left (hmem a List.mem_cons_self)]
 
 theorem sum_group_lengths_eq (p : ℕ) (states : List ℕ) (L : List SparseNatCellTerm) :
     ((groupedLayerTerms p states L).map List.length).sum = L.length := by
