@@ -63,30 +63,12 @@ theorem decodeConcatVectorAt_eq_some_iff {x : Fin N → F}
       2 * hammingDist (concat inner (p.encodeVectorAt x m).get) y < d * (n - k + 1) := by
   let tx := fun a : Fin k → F => (p.encodeVectorAt x a).get
   let data := fun x : Fin n → F => x ∘ Fin.castLE p.data_le
-  let C := {c | tx (data c) = c}
   let outer := fun E w => (p.candidateVectorAt x E w).get
-  have read (a) : data (tx a) = a := p.encodeVectorAt_systematic x a
-  have mem : tx m ∈ C := congrArg tx (read m)
-  have correct : ∀ E w c, c ∈ C →
-      2 * (disagreementsOutside E w c).card + E.card < n - k + 1 → outer E w = c := by
-    intro E w c hc hb
-    change tx (data c) = c at hc
-    have he := p.candidateVectorAt_eq hi hne (data c) (w := w) (E := E) (by
-      change 2 * (disagreementsOutside E w (tx (data c))).card + E.card ≤ n - k
-      rw [hc]
-      exact Nat.le_of_lt_succ hb)
-    exact he.trans hc
   dsimp only [decodeConcatVectorAt]
   rw [funext (Vector.get_ofFn _)]
-  change (gmdDecode inner dec C outer d (n - k + 1) y).map data = some m ↔ _
-  constructor
-  · intro h
-    obtain ⟨c, hc, rfl⟩ := Option.map_eq_some_iff.mp h
-    obtain ⟨hm, hy⟩ := gmdDecode_sound hc
-    change tx (data c) = c at hm
-    change 2 * hammingDist (concat inner (tx (data c))) y < _
-    rwa [hm]
-  · intro h
-    rw [gmdDecode_eq hinner hd correct mem h, Option.map_some, read]
+  apply gmdDecode_map_eq_some_iff (enc := tx) (read := data) (outer := outer)
+    (p.encodeVectorAt_systematic x) hinner hd
+  intro E w a hb
+  exact p.candidateVectorAt_eq hi hne a (Nat.le_of_lt_succ hb)
 
 end Cslib.Code.ReedSolomonLayout

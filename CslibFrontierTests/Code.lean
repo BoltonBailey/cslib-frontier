@@ -20,7 +20,7 @@ import CslibFrontier.Foundations.Data.Code.HammingCode
 import CslibFrontier.Foundations.Data.Code.HardDecision
 import CslibFrontier.Foundations.Data.Code.LinearConcatenation
 import CslibFrontier.Foundations.Data.Code.ReedMuller
-import CslibFrontier.Foundations.Data.Code.ReedSolomonLayout.Concatenated
+import CslibFrontier.Foundations.Data.Code.ReedSolomonLayout.Transmission
 import CslibFrontier.Foundations.Data.Code.ShortenedReedSolomon
 import CslibFrontier.Foundations.Data.Code.Singleton
 import CslibFrontier.Foundations.Data.Code.SystematicCyclic
@@ -67,6 +67,9 @@ instance : Fact (Nat.Prime 7) := ⟨by decide⟩
 
 /-! ### Systematic transmission -/
 
+private theorem orderOf_three_mod_seven : orderOf (3 : ZMod 7) = 6 :=
+  (orderOf_eq_iff (by decide)).mpr ⟨by decide, by decide⟩
+
 open Cslib.Code.SystematicCyclic in
 /-- A nonbinary register distinguishes both the sign and the order of parity symbols. -/
 example :
@@ -101,13 +104,11 @@ The first data symbol is corrupted. The decoder uses only the first two roots. -
 example :
     bmForneyDecode (fun i : Fin 6 => (3 : ZMod 7) ^ i.rev.val) 1 1 ![0, 4, 2, 5, 5, 1] ∘
       (fun i : Fin 2 => (⟨1 + i.val, by omega⟩ : Fin 6)) = ![1, 2] := by
-  have ord : orderOf (3 : ZMod 7) = 6 :=
-    (orderOf_eq_iff (by decide)).mpr ⟨by decide, by decide⟩
-  refine SystematicReedSolomon.bmForneyDecode_message ord.ge ![1, 2]
+  refine SystematicReedSolomon.bmForneyDecode_message orderOf_three_mod_seven.ge ![1, 2]
     (by decide : 2 * 1 ≤ 3) (by decide) ?_
   have enc : SystematicReedSolomon.encode 6 (3 : ZMod 7) 3 ![1, 2] =
       ![0, 1, 2, 5, 5, 1] := by
-    rw [SystematicReedSolomon.encode_eq_iff (Or.inr ord) _ (by decide)]
+    rw [SystematicReedSolomon.encode_eq_iff (Or.inr orderOf_three_mod_seven) _ (by decide)]
     refine ⟨?_, by decide, by decide⟩
     apply (mem_reedSolomon_iff_syndromes_of_pow_eq_one (r := 3)
       (by decide +kernel) (by decide +kernel) _).mpr
@@ -128,10 +129,8 @@ example (a b : Fin 1 → ZMod 7) (w : Fin 7 → ZMod 7)
     (ha : (disagreementsOutside {5} w (SystematicReedSolomon.encode 7 3 2 a)).card ≤ 1)
     (hb : (disagreementsOutside {5} w (SystematicReedSolomon.encode 7 3 2 b)).card = 0) :
     a = b := by
-  have ord : orderOf (3 : ZMod 7) = 6 :=
-    (orderOf_eq_iff (by decide)).mpr ⟨by decide, by decide⟩
   apply SystematicReedSolomon.eq_of_errors_and_erasures (α := 3) (r := 2)
-    (by rw [ord]; decide) (by decide) (w := w) (E := {5})
+    (by rw [orderOf_three_mod_seven]; decide) (by decide) (w := w) (E := {5})
   rw [Finset.card_singleton, hb, Nat.add_zero]
   exact Nat.add_le_add_left ha 1
 
@@ -710,6 +709,57 @@ run_cmd do
     throwError "expected consecutive checks beyond the cube roots of unity"
   unless q.decodeConcatVectorAt loc inner dec 1 (concat inner ![0, 6, 5]) = some ![1] do
     throwError "expected correction of the first block"
+
+-- The systematic word checked above loses its leading zero and last parity symbol.
+private def shortened : ReedSolomonLayout 6 2 4 := ⟨3, by decide, by decide, by decide⟩
+private def powers (i : Fin 6) : ZMod 7 := 3 ^ i.rev.val
+
+example :
+    shortened.project (SystematicReedSolomon.encode 6 (3 : ZMod 7) shortened.parity ![1, 2]) =
+      ![1, 2, 5, 5] := by
+  rw [← shortened.encodeVectorAt_eq_project_encode (α := 3)
+    (by rw [orderOf_three_mod_seven]; decide)]
+  decide +kernel
+
+private def single (a : ZMod 7) (_ : Fin 1) := a
+
+private theorem single_distance (a b : ZMod 7) (h : a ≠ b) :
+    1 ≤ hammingDist (single a) (single b) := by
+  simp [single, hammingDist, h]
+
+private theorem single_nearest : Cslib.BitString.IsNearestDecoder single (fun w => w 0) := by
+  intro w a
+  have hw : single (w 0) = w := funext fun i => congrArg w (Subsingleton.elim _ i)
+  rw [hw, hammingDist_self]
+  exact Nat.zero_le _
+
+-- Seven positions repeat a locator, but the three active positions are distinct.
+private def padded : ReedSolomonLayout 7 1 3 := ⟨2, by decide, by decide, by decide⟩
+
+private theorem padded_encode (m : Fin 1 → ZMod 7) :
+    (padded.encodeVectorAt (fun i => 3 ^ i.rev.val) m).get =
+      padded.project (SystematicReedSolomon.encode 7 3 padded.parity m) :=
+  padded.encodeVectorAt_eq_project_encode (α := 3) (by rw [orderOf_three_mod_seven]; decide) m
+
+-- One error in the last position. The mathematical search omits the known zero prefix.
+example : padded.decodeConcat 3 single (fun w => w 0) 1 (concat single ![0, 0, 1]) =
+    some ![0] := by
+  rw [padded.decodeConcat_eq_some_iff (by rw [orderOf_three_mod_seven]; decide)
+    single_distance single_nearest, ← padded_encode]
+  decide +kernel
+
+-- The vector search sees the same locator twice and fails on that input.
+run_cmd do
+  unless padded.decodeConcatVectorAt (fun i => 3 ^ i.rev.val) single (fun w => w 0) 1
+      (concat single ![0, 0, 1]) = none do
+    throwError "expected rejection with a repeated locator"
+
+-- With all positions in one period the two threshold decoders agree even outside the radius.
+example (y : Fin 4 × Fin 1 → ZMod 7) :
+    shortened.decodeConcatVectorAt powers single (fun w => w 0) 1 y =
+      shortened.decodeConcat 3 single (fun w => w 0) 1 y :=
+  shortened.decodeConcatVectorAt_eq_decodeConcat orderOf_three_mod_seven.ge
+    single_distance single_nearest y
 
 end ShortenedLayout
 

@@ -192,4 +192,30 @@ theorem gmdDecode_eq (hinner : ∀ a b, a ≠ b → d ≤ hammingDist (inner a) 
     exact (hout E x x hx (by simpa [disagreementsOutside] using he)).symm.trans
       (hout E x c hc (by simpa [hz] using he))
 
+/-- With a systematic outer code, membership can be checked by extracting the
+message and re-encoding. Threshold decoding followed by extraction accepts precisely
+the messages inside the strict product bound. -/
+theorem gmdDecode_map_eq_some_iff {M : Type*} {enc : M → ι → A} {read : (ι → A) → M}
+    (hs : Function.LeftInverse read enc)
+    (hinner : ∀ a b, a ≠ b → d ≤ hammingDist (inner a) (inner b))
+    (hd : IsNearestDecoder inner dec)
+    (hout : ∀ E w m, 2 * (disagreementsOutside E w (enc m)).card + E.card < D →
+      outer E w = enc m) (m : M) (y : ι × κ → B) :
+    (gmdDecode inner dec {c | enc (read c) = c} outer d D y).map read = some m ↔
+      2 * hammingDist (concat inner (enc m)) y < d * D := by
+  constructor
+  · intro h
+    obtain ⟨c, hc, rfl⟩ := Option.map_eq_some_iff.mp h
+    obtain ⟨hm, hy⟩ := gmdDecode_sound hc
+    change enc (read c) = c at hm
+    rwa [hm]
+  · intro h
+    have mem : enc m ∈ {c | enc (read c) = c} := congrArg enc (hs m)
+    have correct : ∀ E w c, c ∈ {c | enc (read c) = c} →
+        2 * (disagreementsOutside E w c).card + E.card < D → outer E w = c := by
+      intro E w c hc hb
+      change enc (read c) = c at hc
+      exact (hout E w (read c) (by rwa [hc])).trans hc
+    rw [gmdDecode_eq hinner hd correct mem h, Option.map_some, hs m]
+
 end Cslib.Code
