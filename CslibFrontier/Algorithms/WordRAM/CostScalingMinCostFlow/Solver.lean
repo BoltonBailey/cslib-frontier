@@ -16,8 +16,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.WordRAM.Turing.ListOutput
 import CslibFrontier.Foundations.Data.List.RowMajorFinRange
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Cost-scaling solver, Word-RAM program, and polynomial-time Turing transfer
@@ -73,8 +71,7 @@ private theorem walkCost_scaledNetwork (M : CostNetwork V ℤ) :
   | [] => by simp [CostNetwork.walkCost]
   | a :: rs => by
     rw [CostNetwork.walkCost_cons, CostNetwork.walkCost_cons, resCost_scaledNetwork,
-      walkCost_scaledNetwork M rs]
-    ring
+      walkCost_scaledNetwork M rs, ← Int.mul_add]
 
 /-- **Exact optimality at `ε = 1` via Klein's negative-cycle theorem** ([Klein1967]):
 if a feasible flow `f` is `1`-optimal for `scaledNetwork M`, then `f` has minimum cost on `M`. -/
@@ -99,13 +96,10 @@ theorem isMinCost_of_scaled_one_optimal {M : CostNetwork V ℤ} {f : M.Flow} {π
             hopt a (Flow.pos_resCap_of_mem_isResCycle hc (List.mem_toFinset.mp ha))
   rw [sum_resReducedCost_isResCycle (scaledNetwork M) π hc, walkCost_scaledNetwork,
     mul_neg_one] at hlb
-  have hlen_z : (arcs.length : ℤ) ≤ (Fintype.card V : ℤ) := Int.ofNat_le.mpr hlen
-  have hle_neg1 : M.walkCost arcs ≤ -1 := by omega
-  have hmul : ((Fintype.card V + 1 : ℕ) : ℤ) * M.walkCost arcs ≤
-      -((Fintype.card V + 1 : ℕ) : ℤ) := by
-    nlinarith
-  push_cast at hlb hmul
-  omega
+  have hmul : ((Fintype.card V + 1 : ℕ) : ℤ) * M.walkCost arcs ≤ -((Fintype.card V + 1 : ℕ) : ℤ) :=
+    (Int.mul_le_mul_of_nonneg_left (Int.le_sub_one_of_lt hneg) (Int.natCast_nonneg _)).trans
+      (mul_neg_one _).le
+  exact Nat.not_lt_of_ge hlen (Int.ofNat_le.mp (neg_le_neg_iff.mp (hlb.trans hmul)))
 
 /-- **Complementary slackness at `ε = 1`** ([Schrijver2003], Section 12.2, Corollary 12.1a):
 any feasible flow `1`-optimal for `scaledNetwork M` admits exact complementary-slackness
@@ -173,58 +167,40 @@ theorem costScale_spec {n : ℕ} {M : CostNetwork (Fin n) ℤ} {C : ℕ}
       (∀ a : ResArc (Fin n),
         (resReducedCost (scaledNetwork M) (costScale M (ofFlow f₀)).snd a).natAbs ≤
           (24 * n + 1) * (n + 1) * C) := by
-  let Msc := scaledNetwork M
-  let f₀Sc : Msc.Flow := ⟨f₀.toFun, f₀.le_cap, f₀.balance_eq⟩
-  have hmax_le : Internal.maxScaledCost M ≤ (n + 1) * C := by
-    unfold Internal.maxScaledCost
-    refine Finset.sup_le fun p _ => ?_
+  let f₀Sc : (scaledNetwork M).Flow := ⟨f₀.toFun, f₀.le_cap, f₀.balance_eq⟩
+  have hmax_le : Internal.maxScaledCost M ≤ (n + 1) * C := Finset.sup_le fun p _ => by
     simp only [scaledNetwork, Fintype.card_fin, Int.natAbs_mul, Int.natAbs_natCast]
     exact Nat.mul_le_mul_left (n + 1) (hC p.fst p.snd)
-  have hpow_le : 2 ^ (Internal.maxScaledCost M).size - 1 ≤ 2 * Internal.maxScaledCost M :=
-    Internal.two_pow_size_sub_one_le (Internal.maxScaledCost M)
-  have hinit_opt := Internal.isEpsOptimal_init_zero_pi M f₀Sc
   obtain ⟨hex, hopt1, hpi_rng⟩ :=
-    Internal.costScaleLoop_spec (M := Msc) (Internal.maxScaledCost M).size f₀Sc (fun _ => 0)
-      hinit_opt
+    Internal.costScaleLoop_spec (M := scaledNetwork M) (Internal.maxScaledCost M).size f₀Sc
+      (fun _ => 0) (Internal.isEpsOptimal_init_zero_pi M f₀Sc)
   set res := costScale M (ofFlow f₀)
-  have hres_eq : res =
-      Internal.costScaleLoop Msc (Internal.maxScaledCost M).size
-        (2 ^ (Internal.maxScaledCost M).size) (ofFlow f₀Sc) (fun _ => 0) := rfl
-  rw [← hres_eq] at hex hopt1 hpi_rng
   let fSc := Internal.pseudoflowToFlow res.fst hex
   let f : M.Flow := ⟨fSc.toFun, fSc.le_cap, fSc.balance_eq⟩
-  have h1opt_f : ∀ a : ResArc (Fin n), 0 < f.resCap a →
-      -1 ≤ resReducedCost (scaledNetwork M) res.snd a := fun a ha => hopt1 a ha
   have hpi_abs : ∀ v, (res.snd v).natAbs ≤ 6 * n * (n + 1) * C := fun v => by
     obtain ⟨hlo, hhi⟩ := hpi_rng v
     simp only [zero_sub] at hlo hhi
-    have hnonpos : res.snd v ≤ 0 := by omega
-    have hnat : (res.snd v).natAbs ≤ 3 * (n - 1) * (2 ^ (Internal.maxScaledCost M).size - 1) := by
-      have habs : ((res.snd v).natAbs : ℤ) = -res.snd v := Int.ofNat_natAbs_of_nonpos hnonpos
-      have hcast : ((3 * (n - 1) * (2 ^ (Internal.maxScaledCost M).size - 1) : ℕ) : ℤ) =
-          ((3 * (n - 1) : ℕ) : ℤ) * ((2 ^ (Internal.maxScaledCost M).size - 1 : ℕ) : ℤ) := by
-        push_cast
-        ring
-      rw [← habs, ← hcast] at hhi
-      exact Int.ofNat_le.mp hhi
-    calc (res.snd v).natAbs
-        ≤ 3 * (n - 1) * (2 ^ (Internal.maxScaledCost M).size - 1) := hnat
-      _ ≤ 3 * n * (2 * ((n + 1) * C)) :=
-          Nat.mul_le_mul (by omega) (by omega)
-      _ = 6 * n * (n + 1) * C := by ring
-  refine ⟨f, rfl, isMinCost_of_scaled_one_optimal h1opt_f,
-    exists_compSlackness_of_scaled_one_optimal h1opt_f, h1opt_f,
-    fun v => (hpi_abs v).trans (by nlinarith), fun a => ?_⟩
+    rw [← Int.ofNat_natAbs_of_nonpos (neg_nonneg.mp hlo), ← Nat.cast_mul] at hhi
+    exact ((Int.ofNat_le.mp hhi).trans (Nat.mul_le_mul (Nat.mul_le_mul_left 3 (Nat.sub_le n 1))
+      ((Internal.two_pow_size_sub_one_le _).trans (Nat.mul_le_mul_left 2 hmax_le)))).trans
+      (by rw [← Nat.mul_assoc, Nat.mul_right_comm 3 n 2, ← Nat.mul_assoc])
+  refine ⟨f, rfl, isMinCost_of_scaled_one_optimal hopt1,
+    exists_compSlackness_of_scaled_one_optimal hopt1, hopt1,
+    fun v => (hpi_abs v).trans (Nat.mul_le_mul_right C (Nat.mul_le_mul_right (n + 1)
+      (Nat.mul_le_mul_right n (Nat.le_of_ble_eq_true rfl)))), fun a => ?_⟩
   have hrc_cost : ((scaledNetwork M).resCost a).natAbs ≤ (n + 1) * C :=
     CostNetwork.resCost_natAbs_le (scaledNetwork M) (fun u v => by
       simp only [scaledNetwork, Fintype.card_fin, Int.natAbs_mul, Int.natAbs_natCast]
       exact Nat.mul_le_mul_left (n + 1) (hC u v)) a
-  have h1 := Int.natAbs_sub_le ((scaledNetwork M).resCost a + res.snd a.src) (res.snd a.dst)
-  have h2 := Int.natAbs_add_le ((scaledNetwork M).resCost a) (res.snd a.src)
-  have hps := hpi_abs a.src
-  have hpd := hpi_abs a.dst
-  unfold resReducedCost
-  nlinarith
+  have htri : (resReducedCost (scaledNetwork M) res.snd a).natAbs ≤
+      (1 + 6 * n + 6 * n) * ((n + 1) * C) := by
+    rw [Nat.add_mul, Nat.add_mul, one_mul, ← Nat.mul_assoc]
+    exact (Int.natAbs_sub_le _ _).trans (Nat.add_le_add
+      ((Int.natAbs_add_le _ _).trans (Nat.add_le_add hrc_cost (hpi_abs a.src))) (hpi_abs a.dst))
+  exact htri.trans ((Nat.mul_le_mul_right ((n + 1) * C) (by
+    rw [Nat.add_assoc, ← Nat.add_mul, Nat.add_comm 1]
+    exact Nat.add_le_add_right (Nat.mul_le_mul_right n (Nat.le_of_ble_eq_true rfl)) 1)).trans
+    (Nat.mul_assoc (24 * n + 1) (n + 1) C).symm.le)
 
 /-- Complete two-phase executable solver on `inst : CostFlowInstance`: returns `none` if infeasible
 and `some (f, π)` (optimal flow matrix and `1`-optimal scaled potentials) if feasible. -/
@@ -356,11 +332,11 @@ private theorem length_answerWords_le (inst : CostFlowInstance) :
     inst.answerWords.length ≤ 1 + inst.n * inst.n + inst.n := by
   unfold CostFlowInstance.answerWords
   cases inst.solve with
-  | none => simp
+  | none => exact Nat.zero_le _
   | some res =>
     simp only [List.length_cons, List.length_append, List.length_flatMap_finRange,
       List.length_map, List.length_finRange]
-    omega
+    rw [Nat.add_comm _ 1, ← Nat.add_assoc]
 
 /-- **`O(n³ log(n(C + 1) + 2))` Word-RAM execution certificate (`ExecutesList`).** -/
 theorem program_spec (inst : CostFlowInstance) {w : ℕ}
@@ -380,36 +356,35 @@ theorem program_spec (inst : CostFlowInstance) {w : ℕ}
       have hans0 : inst.answerWords = [1] := by
         unfold CostFlowInstance.answerWords CostFlowInstance.solve
         simp [hn0]
-      exact ⟨y, (hx₁_ex.seq hbr).mono (by omega), hy_c, hy_out.trans hans0.symm⟩
+      exact ⟨y, (hx₁_ex.seq hbr).mono
+        ((Nat.le_of_ble_eq_true rfl : 17 + (1 + 3) ≤ 25).trans (Nat.le_add_left 25 _)),
+        hy_c, hy_out.trans hans0.symm⟩
     · obtain ⟨y, hy_ex, hy_c, hy_out⟩ := Internal.solveNonZeroCode_spec inst hw hin hn_pos hx₁_c
       have hbr := ExecWithin.branch_neg (cond := .eq Internal.rNOrig Internal.cZero)
         (pos := Internal.zeroNOutCode)
         (by
           simp only [Cond.holds_eq, hx₁_c.hrNOrig, hx₁_c.hcZero]
-          omega) hy_ex
-      exact ⟨y, (hx₁_ex.seq hbr).mono (by omega), hy_c,
-        hy_out.trans (answerWords_eq_solveNonZeroOutput hn_pos).symm⟩
+          exact Nat.ne_of_gt hn_pos) hy_ex
+      exact ⟨y, (hx₁_ex.seq hbr).mono (by
+        rw [Nat.add_comm 17, Nat.add_assoc]
+        exact Nat.add_le_add_left (Nat.le_of_ble_eq_true rfl) _),
+        hy_c, hy_out.trans (answerWords_eq_solveNonZeroOutput hn_pos).symm⟩
   obtain ⟨y, ⟨steps, hsteps, hex⟩, hy_c, hy_out⟩ := hsol
-  have hlen_ans := length_answerWords_le inst
-  have hfit :
-      Fits w (y.regs Internal.outBase + (outputList y.mem (y.regs Internal.outBase)).length) := by
+  have hfit : Fits w (y.regs Internal.outBase +
+      (outputList y.mem (y.regs Internal.outBase)).length) := by
     rw [hy_out, hy_c.houtBase]
-    exact Internal.fits_outAddr_add hw (by omega)
-  have hexL : ExecutesList w program (.init inst.encode) inst.answerWords (steps + 1) := by
-    have h := hex.executesList Internal.outBase hfit
-    rw [hy_out] at h
-    exact h
-  have hle_mcf : steps + 1 ≤ mcfTime inst.n inst.maxAbsCost := by
-    unfold mcfTime
-    have hcub : 1 ≤ (inst.n + 1) ^ 3 := Nat.one_le_pow 3 _ (Nat.succ_pos _)
-    have h4k : 4000 * (inst.n + 1) ^ 3 *
-          (Nat.log 2 ((inst.n + 1) * (inst.maxAbsCost + 1) + 2) + 1) ≤
-        50000 * (inst.n + 1) ^ 3 *
-          (Nat.log 2 ((inst.n + 1) * (inst.maxAbsCost + 1) + 2) + 1) := by
-      gcongr
-      decide
-    omega
-  exact ⟨steps + 1, hle_mcf, hexL⟩
+    exact Internal.fits_outAddr_add hw ((length_answerWords_le inst).trans (by
+      rw [Nat.add_comm 1, Nat.add_assoc, Nat.add_comm 1, ← Nat.add_assoc]
+      exact Nat.add_le_add_left (Nat.le_of_ble_eq_true rfl) _))
+  refine ⟨steps + 1, (Nat.add_le_add_right hsteps 1).trans ?_,
+    hy_out ▸ hex.executesList Internal.outBase hfit⟩
+  rw [mcfTime, Nat.add_assoc, Nat.add_assoc]
+  exact Nat.add_le_add
+    (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ (Nat.le_of_ble_eq_true rfl)))
+    ((Nat.add_le_add_left (Nat.le_mul_of_pos_right 26
+        (Nat.one_le_pow 3 (inst.n + 1) (Nat.succ_pos _))) _).trans
+      ((Nat.add_mul 500 26 ((inst.n + 1) ^ 3)).symm.le.trans
+        (Nat.mul_le_mul_right _ (Nat.le_of_ble_eq_true rfl : 500 + 26 ≤ 50000))))
 
 /-- Fixed-program `Program.ComputesListInTime` certificate for deterministic integer cost-scaling
 minimum-cost flow on `Basis.standard`. -/
@@ -433,92 +408,84 @@ theorem isRandFree_program : program.IsRandFree := by
   decide +kernel
 
 private theorem mem_encode_cap (inst : CostFlowInstance) (u v : Fin inst.n) :
-    inst.cap u v ∈ inst.encode := by
-  unfold CostFlowInstance.encode
-  apply List.mem_cons_of_mem
-  apply List.mem_append_left
-  apply List.mem_append_left
-  exact List.mem_flatMap.mpr
-    ⟨u, List.mem_finRange u, List.mem_map.mpr ⟨v, List.mem_finRange v, rfl⟩⟩
+    inst.cap u v ∈ inst.encode :=
+  List.mem_cons_of_mem _ (List.mem_append_left _ (List.mem_append_left _ (List.mem_flatMap.mpr
+    ⟨u, List.mem_finRange u, List.mem_map.mpr ⟨v, List.mem_finRange v, rfl⟩⟩)))
 
 private theorem mem_encode_cost (inst : CostFlowInstance) (u v : Fin inst.n) :
-    Signed.encode (inst.cost u v) ∈ inst.encode := by
-  unfold CostFlowInstance.encode
-  apply List.mem_cons_of_mem
-  apply List.mem_append_left
-  apply List.mem_append_right
-  exact List.mem_flatMap.mpr
-    ⟨u, List.mem_finRange u, List.mem_map.mpr ⟨v, List.mem_finRange v, rfl⟩⟩
+    Signed.encode (inst.cost u v) ∈ inst.encode :=
+  List.mem_cons_of_mem _ (List.mem_append_left _ (List.mem_append_right _ (List.mem_flatMap.mpr
+    ⟨u, List.mem_finRange u, List.mem_map.mpr ⟨v, List.mem_finRange v, rfl⟩⟩)))
 
 private theorem val_lt_two_pow_encLen {l : List ℕ} {x : ℕ} (hx : x ∈ l) :
-    x < 2 ^ (encList encNat l).length := by
-  have hsum :=
-    (List.le_sum_of_mem (List.mem_map_of_mem (f := fun v => (encNat v).length) hx)).trans
-      (sum_length_le_length_encList encNat l)
-  have hsize : x.size ≤ (encList encNat l).length := by
-    simpa only [encNat_apply, ← Nat.size_eq_bits_len] using hsum
-  exact lt_of_lt_of_le (Nat.lt_size_self x) (Nat.pow_le_pow_right (by decide) hsize)
+    x < 2 ^ (encList encNat l).length :=
+  lt_of_lt_of_le (Nat.lt_size_self x) (Nat.pow_le_pow_right (Nat.le_of_ble_eq_true rfl) (by
+    simpa only [encNat_apply, ← Nat.size_eq_bits_len] using
+      (List.le_sum_of_mem (List.mem_map_of_mem (f := fun v => (encNat v).length) hx)).trans
+        (sum_length_le_length_encList encNat l)))
 
 private theorem encLen_ge_encode_len (inst : CostFlowInstance) :
-    1 + 2 * inst.n * inst.n + inst.n ≤ (encCostFlowInstance inst).length := by
-  rw [← inst.length_encode]
-  exact length_le_length_encList encNat inst.encode
+    1 + 2 * inst.n * inst.n + inst.n ≤ (encCostFlowInstance inst).length :=
+  inst.length_encode ▸ length_le_length_encList encNat inst.encode
 
 private theorem n_le_encLen (inst : CostFlowInstance) :
-    inst.n ≤ (encCostFlowInstance inst).length := by
-  have h := encLen_ge_encode_len inst
-  omega
+    inst.n ≤ (encCostFlowInstance inst).length :=
+  (Nat.le_add_left _ _).trans (encLen_ge_encode_len inst)
 
 private theorem maxAbsCost_le_two_pow_encLen (inst : CostFlowInstance) :
     inst.maxAbsCost ≤ 2 ^ (encCostFlowInstance inst).length :=
-  Finset.sup_le fun p _ => by
-    have h1 : Signed.encode (inst.cost p.fst p.snd) < 2 ^ (encCostFlowInstance inst).length :=
-      val_lt_two_pow_encLen (mem_encode_cost inst p.fst p.snd)
-    have h2 : (inst.cost p.fst p.snd).natAbs ≤ Signed.encode (inst.cost p.fst p.snd) := by
-      unfold Signed.encode
-      split_ifs <;> omega
-    omega
+  Finset.sup_le fun p _ => (by
+    unfold Signed.encode
+    split_ifs
+    · exact (Nat.le_mul_of_pos_left _ (Nat.succ_pos 1)).trans (Nat.le_succ _)
+    · exact Nat.le_mul_of_pos_left _ (Nat.succ_pos 1) :
+      (inst.cost p.fst p.snd).natAbs ≤ Signed.encode (inst.cost p.fst p.snd)).trans
+    (val_lt_two_pow_encLen (mem_encode_cost inst p.fst p.snd)).le
+
+private theorem mul3_le {a b c P k1 k2 k3 : ℕ} (ha : a ≤ k1 * P) (hb : b ≤ k2 * P)
+    (hc : c ≤ k3 * P) : a * b * c ≤ (k1 * k2 * k3) * P ^ 3 := by
+  have h := Nat.mul_le_mul (Nat.mul_le_mul ha hb) hc
+  rwa [Nat.mul_mul_mul_comm k1 P k2 P, Nat.mul_mul_mul_comm (k1 * k2) (P * P) k3 P,
+    ← Nat.pow_two, ← pow_succ] at h
 
 private theorem wordBound_lt_two_pow_encLen (inst : CostFlowInstance) :
     inst.wordBound < 2 ^ (3 * (encCostFlowInstance inst).length + 16) := by
-  set L := (encCostFlowInstance inst).length
-  set P := 2 ^ L
-  have h2pos : 1 ≤ P := Nat.one_le_two_pow
-  have hn2 : inst.n ≤ P := (n_le_encLen inst).trans Nat.lt_two_pow_self.le
-  have hU : inst.maxCap ≤ P :=
-    Finset.sup_le fun p _ => (val_lt_two_pow_encLen (mem_encode_cap inst p.fst p.snd)).le
-  have hC : inst.maxAbsCost ≤ P := maxAbsCost_le_two_pow_encLen inst
-  have ht1 : 8 * (24 * inst.n + 2) * (inst.n + 2) * (inst.maxAbsCost + 2) ≤
-      8 * (26 * P) * (3 * P) * (3 * P) := by gcongr <;> omega
-  have ht2 : 16 * (inst.n + 1) ^ 2 * (inst.maxCap + 2) ≤ 16 * (2 * P) ^ 2 * (3 * P) := by
-    gcongr <;> omega
-  have hpow : 2 ^ (3 * L + 16) = 65536 * P ^ 3 := by
-    rw [pow_add, pow_mul']
-    ring
-  have hP3 : 1 ≤ P ^ 3 := Nat.one_le_pow 3 P h2pos
-  unfold CostFlowInstance.wordBound
-  rw [hpow]
-  nlinarith only [ht1, ht2, hP3]
+  set P := 2 ^ (encCostFlowInstance inst).length
+  have h1P : 1 ≤ P := Nat.one_le_two_pow
+  have hnP : inst.n ≤ P := (n_le_encLen inst).trans Nat.lt_two_pow_self.le
+  have hadd (c : ℕ) {a} (ha : a ≤ P) : a + c ≤ (c + 1) * P :=
+    (Nat.add_le_add ha (Nat.le_mul_of_pos_right c h1P)).trans
+      (by rw [Nat.succ_mul c, Nat.add_comm])
+  have ht1 := mul3_le ((Nat.mul_le_mul_left 8 ((Nat.add_le_add (Nat.mul_le_mul_left 24 hnP)
+      (Nat.mul_le_mul_left 2 h1P)).trans (Nat.add_mul 24 2 P).symm.le)).trans
+      (Nat.mul_assoc 8 26 P).symm.le) (hadd 2 hnP) (hadd 2 (maxAbsCost_le_two_pow_encLen inst))
+  have hcapP : inst.maxCap ≤ P := Finset.sup_le fun p _ =>
+    (val_lt_two_pow_encLen (mem_encode_cap inst p.fst p.snd)).le
+  have ht2 := mul3_le ((Nat.mul_le_mul_left 16 (hadd 1 hnP)).trans (Nat.mul_assoc 16 2 P).symm.le)
+    (hadd 1 hnP) (hadd 2 hcapP)
+  rw [Nat.mul_assoc 16, ← Nat.pow_two] at ht2
+  rw [CostFlowInstance.wordBound, pow_add, pow_mul', Nat.mul_comm _ (2 ^ 16)]
+  have hsum := Nat.add_le_add (Nat.add_le_add ht1 ht2)
+    (Nat.le_mul_of_pos_right 32 (Nat.one_le_pow 3 P h1P))
+  rw [← Nat.add_mul, ← Nat.add_mul] at hsum
+  exact Nat.lt_of_le_of_lt hsum
+    (Nat.mul_lt_mul_of_pos_right (by norm_num) (Nat.one_le_pow 3 P h1P))
 
 private theorem log_cost_le_encLen (inst : CostFlowInstance) :
     Nat.log 2 ((inst.n + 1) * (inst.maxAbsCost + 1) + 2) ≤
       2 * (encCostFlowInstance inst).length + 3 := by
-  set L := (encCostFlowInstance inst).length
-  have hL1 : 1 ≤ L := by
-    have h := encLen_ge_encode_len inst
-    omega
-  have h2ge2 : 2 ≤ 2 ^ L := by simpa using Nat.pow_le_pow_right (by decide : 1 ≤ 2) hL1
-  have hn2 : inst.n ≤ 2 ^ L := (n_le_encLen inst).trans Nat.lt_two_pow_self.le
-  have hC : inst.maxAbsCost ≤ 2 ^ L := maxAbsCost_le_two_pow_encLen inst
-  have harg : (inst.n + 1) * (inst.maxAbsCost + 1) + 2 < 2 ^ (2 * L + 3) := by
-    have hmul : (inst.n + 1) * (inst.maxAbsCost + 1) ≤ (2 * 2 ^ L) * (2 * 2 ^ L) := by
-      gcongr <;> omega
-    have hpow : 2 ^ (2 * L + 3) = 8 * (2 ^ L * 2 ^ L) := by
-      rw [pow_add, two_mul, pow_add]
-      ring
-    rw [hpow]
-    nlinarith only [hmul, h2ge2]
-  exact (Nat.log_lt_of_lt_pow (by omega) harg).le
+  set P := 2 ^ (encCostFlowInstance inst).length
+  have h1P : 1 ≤ P := Nat.one_le_two_pow
+  have h2P {a} (ha : a ≤ P) : a + 1 ≤ 2 * P :=
+    (Nat.add_le_add ha h1P).trans (Nat.two_mul P).symm.le
+  refine (Nat.log_lt_of_lt_pow (Nat.succ_ne_zero _) ?_).le
+  rw [pow_add, Nat.two_mul, pow_add, Nat.mul_comm _ (2 ^ 3)]
+  have h6 := Nat.add_le_add ((Nat.mul_le_mul (h2P ((n_le_encLen inst).trans Nat.lt_two_pow_self.le))
+      (h2P (maxAbsCost_le_two_pow_encLen inst))).trans (Nat.mul_mul_mul_comm 2 P 2 P).le)
+    (Nat.le_mul_of_pos_right 2 (Nat.mul_pos h1P h1P))
+  rw [← Nat.add_mul] at h6
+  exact Nat.lt_of_le_of_lt h6
+    (Nat.mul_lt_mul_of_pos_right (Nat.le_of_ble_eq_true rfl) (Nat.mul_pos h1P h1P))
 
 /-- **Unconditional multi-tape Turing-machine polynomial-time transfer:**
 minimum-cost flow (`CostFlowInstance.answerWords`) is computable in polynomial time on a
@@ -531,11 +498,11 @@ theorem turingComputableInPolyTime_costScaling :
     (show PolyBounded L (fun inst => 3 * L inst + 16) by growth_poly)
   have hallowed : ∀ inst : CostFlowInstance, Fits (width inst) inst.wordBound := fun inst =>
     lt_of_lt_of_le (wordBound_lt_two_pow_encLen inst)
-      (Nat.pow_le_pow_right (by decide) (hwidth_ge inst))
+      (Nat.pow_le_pow_right (Nat.le_of_ble_eq_true rfl) (hwidth_ge inst))
   have hfits : ∀ inst : CostFlowInstance, InputFits (width inst) inst.encode := fun inst =>
-    inputFits_of_length_encList_le (by
-      have hge : 3 * (encList encNat inst.encode).length + 16 ≤ width inst := hwidth_ge inst
-      omega)
+    inputFits_of_length_encList_le
+      ((Nat.le_mul_of_pos_left _ (Nat.succ_pos 2)).trans ((Nat.le_add_right _ 16).trans
+        (hwidth_ge inst)))
   have hencode : Turing.MultiTapeTM.ComputableInPolyTime CostFlowInstance.encode
       encCostFlowInstance (encList encNat) :=
     (Turing.MultiTapeTM.ComputableInPolyTime.id' (encIn := encCostFlowInstance)).of_enc_eq

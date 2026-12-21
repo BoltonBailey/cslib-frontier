@@ -13,7 +13,6 @@ import CslibFrontier.Algorithms.WordRAM.CostScalingMinCostFlow.Internal.Refine
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Nat.Size
-import Mathlib.Tactic.Linarith
 
 /-!
 # Internal outer cost-scaling loop and Phase-I feasibility network
@@ -75,69 +74,55 @@ theorem costScaleLoop_spec {n : ℕ} {M : CostNetwork (Fin n) ℤ} :
             (3 * (n - 1) : ℕ) * (((2 ^ k - 1 : ℕ) : ℤ))
   | 0, f₀, π₀, hopt => by
     simp only [costScaleLoop, pow_zero, Nat.sub_self, Nat.cast_zero, mul_zero]
-    refine ⟨fun v => ?_, fun a ha => hopt a ha, fun v => ⟨by omega, by omega⟩⟩
-    have hbal := f₀.balance_eq v
-    change M.balance v + (∑ u : Fin n, (f₀ u v : ℤ)) - (∑ w : Fin n, (f₀ v w : ℤ)) = 0
-    omega
+    exact ⟨fun v => sub_eq_zero.mpr (by
+        simp only [ofFlow]
+        rw [← f₀.balance_eq v, sub_add_cancel]),
+      fun a ha => hopt a ha, fun v => ⟨by rw [sub_self], by rw [sub_self]⟩⟩
   | k + 1, f₀, π₀, hopt => by
     have hgt1 : 1 < 2 ^ (k + 1) := by
-      have h1 : 1 ≤ 2 ^ k := Nat.one_le_two_pow
-      rw [pow_succ]
-      omega
+      rw [pow_succ, Nat.mul_two]
+      exact Nat.lt_of_lt_of_le (Nat.lt_add_of_pos_right (Nat.two_pow_pos k))
+        (Nat.add_le_add_right Nat.one_le_two_pow _)
     have hdiv : 2 ^ (k + 1) / 2 = 2 ^ k := by
-      rw [pow_succ, Nat.mul_div_cancel _ (by decide)]
-    have hpow_pos : 0 < 2 ^ k := Nat.two_pow_pos k
-    have hopt2 : IsEpsOptimal M f₀ π₀ (2 * ((2 ^ k : ℕ) : ℤ)) := by
-      intro a ha
-      have h := hopt a ha
-      rw [pow_succ'] at h
-      push_cast at h
-      exact h
-    obtain ⟨hex1, hopt1, _, _, _, hpi1⟩ := refinePhase_core_bounds hpow_pos hopt2
+      rw [pow_succ, Nat.mul_div_cancel _ (Nat.succ_pos 1)]
+    have hopt2 : IsEpsOptimal M f₀ π₀ (2 * ((2 ^ k : ℕ) : ℤ)) := fun a ha => by
+      simpa only [pow_succ', Nat.cast_mul, Nat.cast_ofNat] using hopt a ha
+    obtain ⟨hex1, hopt1, _, _, _, hpi1⟩ := refinePhase_core_bounds (Nat.two_pow_pos k) hopt2
     set st := refineLoop M (2 ^ k) (3 * n * n * n + n + 1) (initRefineState M (ofFlow f₀) π₀)
-    let f₁ : M.Flow := pseudoflowToFlow st.flow hex1
-    have hf₁_eq : ofFlow f₁ = st.flow := rfl
-    have hf₁_opt : IsEpsOptimal M f₁ st.pi ((2 ^ k : ℕ) : ℤ) := fun a ha => hopt1 a ha
-    obtain ⟨ih_ex, ih_opt, ih_pi⟩ := costScaleLoop_spec k f₁ st.pi hf₁_opt
+    obtain ⟨ih_ex, ih_opt, ih_pi⟩ :=
+      costScaleLoop_spec k (pseudoflowToFlow st.flow hex1) st.pi (fun a ha => hopt1 a ha)
     simp only [costScaleLoop, hgt1, ↓reduceIte, hdiv]
-    rw [← hf₁_eq]
-    refine ⟨ih_ex, ih_opt, fun v => ?_⟩
-    obtain ⟨hlo1, hhi1⟩ := hpi1 v
-    obtain ⟨hlo2, hhi2⟩ := ih_pi v
-    refine ⟨by linarith, ?_⟩
+    refine ⟨ih_ex, ih_opt, fun v => ⟨sub_add_sub_cancel (π₀ v) (st.pi v) _ ▸
+      add_nonneg (hpi1 v).1 (ih_pi v).1, ?_⟩⟩
     have hpow_sub : ((2 ^ (k + 1) - 1 : ℕ) : ℤ) = ((2 ^ k : ℕ) : ℤ) + ((2 ^ k - 1 : ℕ) : ℤ) := by
-      have h1 : 1 ≤ 2 ^ k := Nat.one_le_two_pow
-      have h2 : 2 ^ (k + 1) = 2 ^ k + 2 ^ k := by
-        rw [pow_succ]
-        omega
-      omega
+      rw [← Nat.cast_add, pow_succ, Nat.mul_two, Nat.add_sub_assoc Nat.one_le_two_pow]
     rw [hpow_sub, mul_add]
-    linarith
+    exact sub_add_sub_cancel (π₀ v) (st.pi v) _ ▸ add_le_add (hpi1 v).2 (ih_pi v).2
 
 theorem two_pow_size_sub_one_le (m : ℕ) : 2 ^ m.size - 1 ≤ 2 * m := by
   rcases Nat.eq_zero_or_pos m with rfl | hpos
-  · simp
+  · exact Nat.zero_le 0
   · have hs : 1 ≤ m.size := Nat.size_pos.mpr hpos
-    have h1 : 2 ^ (m.size - 1) ≤ m := by
-      have hlt : m.size - 1 < m.size := by omega
-      exact Nat.le_of_not_lt (Nat.size_le.not.mp (not_le_of_gt hlt))
+    have h1 : 2 ^ (m.size - 1) ≤ m := Nat.le_of_not_lt
+      (Nat.size_le.not.mp (not_le_of_gt (Nat.sub_lt (Nat.lt_of_lt_of_le Nat.zero_lt_one hs)
+        Nat.zero_lt_one)))
     have h2 : 2 ^ m.size = 2 * 2 ^ (m.size - 1) := by
       conv_lhs => rw [← Nat.sub_add_cancel hs, pow_succ']
-    omega
+    exact (Nat.sub_le _ 1).trans (h2 ▸ Nat.mul_le_mul_left 2 h1)
 
 theorem isEpsOptimal_init_zero_pi {n : ℕ} (M : CostNetwork (Fin n) ℤ)
     (f₀Sc : (scaledNetwork M).Flow) :
     IsEpsOptimal (scaledNetwork M) f₀Sc (fun _ => 0) ((2 ^ (maxScaledCost M).size : ℕ) : ℤ) := by
-  have hlt_pow : maxScaledCost M < 2 ^ (maxScaledCost M).size := Nat.lt_size_self _
   intro a _
   have ha_le : ((scaledNetwork M).resCost a).natAbs ≤ maxScaledCost M :=
     resCost_natAbs_le (scaledNetwork M) (fun u v =>
       Finset.le_sup (f := fun p : Fin n × Fin n => ((scaledNetwork M).cost p.fst p.snd).natAbs)
         (Finset.mem_univ (u, v))) a
-  have h1 : -(maxScaledCost M : ℤ) ≤ (scaledNetwork M).resCost a := by
-    rcases Int.natAbs_eq ((scaledNetwork M).resCost a) with hc | hc <;> omega
   simp only [resReducedCost, add_zero, sub_zero]
-  omega
+  exact (neg_le_neg (Int.ofNat_le.mpr (ha_le.trans (Nat.lt_size_self _).le))).trans
+    ((le_total 0 ((scaledNetwork M).resCost a)).elim
+      (fun h => (neg_nonpos.mpr (Int.natCast_nonneg _)).trans h)
+      (fun h => by rw [Int.ofNat_natAbs_of_nonpos h, neg_neg]))
 
 end CostScaleLoop
 
@@ -204,7 +189,7 @@ theorem phase1_cost_le_one (inst : CostFlowInstance) (u v : Fin (inst.n + 1)) :
     ((phase1Network inst).cost u v).natAbs ≤ 1 := by
   unfold phase1Network
   dsimp only
-  split_ifs <;> decide
+  split_ifs <;> exact Nat.le_of_ble_eq_true rfl
 
 theorem sum_fin_natCast_le_mul {m : ℕ} (g : Fin m → ℕ) (B : ℕ) (hg : ∀ a, g a ≤ B) :
     (∑ a : Fin m, (g a : ℤ)) ≤ (m * B : ℕ) := by
@@ -213,70 +198,51 @@ theorem sum_fin_natCast_le_mul {m : ℕ} (g : Fin m → ℕ) (B : ℕ) (hg : ∀
 
 theorem balanceCheck_of_flow (inst : CostFlowInstance) (f : inst.toCostNetwork.Flow) :
     balanceCheck inst = true := by
-  unfold balanceCheck
-  rw [decide_eq_true_eq]
+  rw [balanceCheck, decide_eq_true_eq]
   refine ⟨sum_balance_eq_zero_of_flow f, fun v => ?_⟩
-  have hbal := f.balance_eq v
-  simp only [CostFlowInstance.toCostNetwork] at hbal
+  have hbal : (∑ w : Fin inst.n, (f v w : ℤ)) - (∑ u : Fin inst.n, (f u v : ℤ)) =
+      inst.balance v := f.balance_eq v
   have hout_le : (∑ w : Fin inst.n, (f v w : ℤ)) ≤ ∑ w : Fin inst.n, (inst.cap v w : ℤ) :=
     Finset.sum_le_sum fun w _ => Int.ofNat_le.mpr (f.le_cap v w)
   have hin_le : (∑ u : Fin inst.n, (f u v : ℤ)) ≤ ∑ u : Fin inst.n, (inst.cap u v : ℤ) :=
     Finset.sum_le_sum fun u _ => Int.ofNat_le.mpr (f.le_cap u v)
-  have hout_nn : (0 : ℤ) ≤ ∑ w : Fin inst.n, (f v w : ℤ) :=
-    Finset.sum_nonneg fun _ _ => Int.natCast_nonneg _
-  have hin_nn : (0 : ℤ) ≤ ∑ u : Fin inst.n, (f u v : ℤ) :=
-    Finset.sum_nonneg fun _ _ => Int.natCast_nonneg _
-  exact ⟨fun _ => by omega, fun _ => by omega⟩
+  exact ⟨fun _ => (hbal ▸ sub_le_self _ (Finset.sum_nonneg fun _ _ => Int.natCast_nonneg _)).trans
+      hout_le,
+    fun _ => (by rw [← hbal, neg_sub] : -inst.balance v = _).trans_le
+      ((sub_le_self _ (Finset.sum_nonneg fun _ _ => Int.natCast_nonneg _)).trans hin_le)⟩
 
 private theorem phase1_totalCost_eq (inst : CostFlowInstance) (g : (phase1Network inst).Flow) :
     g.totalCost =
       -(∑ v : Fin inst.n,
         ((g (Fin.last inst.n) v.castSucc : ℤ) + (g v.castSucc (Fin.last inst.n) : ℤ))) := by
   unfold CostNetwork.Flow.totalCost
-  have hsplit : ∀ u : Fin (inst.n + 1),
-      (∑ v : Fin (inst.n + 1), g u v • (phase1Network inst).cost u v) =
-        (∑ v : Fin inst.n,
-          g u v.castSucc • (phase1Network inst).cost u v.castSucc) +
-        g u (Fin.last inst.n) • (phase1Network inst).cost u (Fin.last inst.n) := fun u =>
-    Fin.sum_univ_castSucc (fun v : Fin (inst.n + 1) => g u v • (phase1Network inst).cost u v)
-  rw [Finset.sum_congr rfl fun u _ => hsplit u, Finset.sum_add_distrib]
-  -- Evaluate total cost on artificial supply arcs `(last, v)` and demand arcs `(v, last)`.
+  rw [Finset.sum_congr rfl fun u _ => Fin.sum_univ_castSucc (fun v =>
+      g u v • (phase1Network inst).cost u v), Finset.sum_add_distrib]
   have hA : (∑ u : Fin (inst.n + 1), ∑ v : Fin inst.n,
       g u v.castSucc • (phase1Network inst).cost u v.castSucc) =
       -(∑ v : Fin inst.n, (g (Fin.last inst.n) v.castSucc : ℤ)) := by
-    rw [Fin.sum_univ_castSucc]
-    have h0 : (∑ u : Fin inst.n, ∑ v : Fin inst.n,
-        g u.castSucc v.castSucc • (phase1Network inst).cost u.castSucc v.castSucc) = 0 :=
-      Finset.sum_eq_zero fun u _ => Finset.sum_eq_zero fun v _ => by
-        simp [phase1Network, u.isLt, v.isLt]
-    rw [h0, zero_add, ← Finset.sum_neg_distrib]
+    rw [Fin.sum_univ_castSucc, Finset.sum_eq_zero fun u _ => Finset.sum_eq_zero fun v _ => by
+      simp [phase1Network, u.isLt, v.isLt], zero_add, ← Finset.sum_neg_distrib]
     refine Finset.sum_congr rfl fun v _ => ?_
-    have hcap := g.le_cap (Fin.last inst.n) v.castSucc
-    rw [phase1Network_cap_last_castSucc] at hcap
+    have hcap := phase1Network_cap_last_castSucc inst v ▸ g.le_cap (Fin.last inst.n) v.castSucc
     rw [phase1Network_cost_last_castSucc]
     by_cases hpos : 0 < inst.balance v
     · simp only [hpos, ↓reduceIte, nsmul_eq_mul, mul_neg_one]
     · simp only [hpos, ↓reduceIte] at hcap ⊢
-      have hg0 : g (Fin.last inst.n) v.castSucc = 0 := Nat.eq_zero_of_le_zero hcap
-      simp [hg0]
+      simp [Nat.eq_zero_of_le_zero hcap]
   have hB : (∑ u : Fin (inst.n + 1),
       g u (Fin.last inst.n) • (phase1Network inst).cost u (Fin.last inst.n)) =
       -(∑ v : Fin inst.n, (g v.castSucc (Fin.last inst.n) : ℤ)) := by
-    rw [Fin.sum_univ_castSucc]
-    have hrr : (phase1Network inst).cost (Fin.last inst.n) (Fin.last inst.n) = 0 := by
-      simp [phase1Network]
-    rw [hrr, nsmul_zero, add_zero, ← Finset.sum_neg_distrib]
+    rw [Fin.sum_univ_castSucc, show (phase1Network inst).cost (Fin.last inst.n) (Fin.last inst.n) =
+      0 by simp [phase1Network], nsmul_zero, add_zero, ← Finset.sum_neg_distrib]
     refine Finset.sum_congr rfl fun v _ => ?_
-    have hcap := g.le_cap v.castSucc (Fin.last inst.n)
-    rw [phase1Network_cap_castSucc_last] at hcap
+    have hcap := phase1Network_cap_castSucc_last inst v ▸ g.le_cap v.castSucc (Fin.last inst.n)
     rw [phase1Network_cost_castSucc_last]
     by_cases hneg : inst.balance v < 0
     · simp only [hneg, ↓reduceIte, nsmul_eq_mul, mul_neg_one]
     · simp only [hneg, ↓reduceIte] at hcap ⊢
-      have hg0 : g v.castSucc (Fin.last inst.n) = 0 := Nat.eq_zero_of_le_zero hcap
-      simp [hg0]
-  rw [hA, hB, Finset.sum_add_distrib]
-  omega
+      simp [Nat.eq_zero_of_le_zero hcap]
+  rw [hA, hB, Finset.sum_add_distrib, neg_add]
 
 /-- Extend a feasible flow on `inst.toCostNetwork` to a saturating circulation on
 `phase1Network inst`. -/
@@ -296,11 +262,7 @@ private theorem extendFlowToPhase1_le_cap (inst : CostFlowInstance) (f : inst.to
   dsimp only [extendFlowToPhase1Fn, phase1Network]
   split_ifs
   · exact f.le_cap _ _
-  · exact le_rfl
-  · exact le_rfl
-  · exact le_rfl
-  · exact le_rfl
-  · exact le_rfl
+  all_goals exact le_rfl
 
 theorem net_extend_of_lt {n : ℕ} (g : Fin (n + 1) → Fin (n + 1) → ℕ)
     (f : Fin n → Fin n → ℕ)
@@ -424,45 +386,40 @@ theorem phase1_saturated_of_feasible_minCost (inst : CostFlowInstance)
     (g : (phase1Network inst).Flow) (hgmin : g.IsMinCost) (f : inst.toCostNetwork.Flow) :
     Phase1Saturated inst g.toFun := by
   have hg_ext := hgmin (extendFlowToPhase1 inst f)
-  rw [phase1_totalCost_eq inst g, phase1_totalCost_eq inst (extendFlowToPhase1 inst f)] at hg_ext
-  have he1 : ∀ v : Fin inst.n,
-      (extendFlowToPhase1 inst f) (Fin.last inst.n) v.castSucc =
-        (phase1Network inst).cap (Fin.last inst.n) v.castSucc := fun v => by
+  rw [phase1_totalCost_eq inst g, phase1_totalCost_eq inst (extendFlowToPhase1 inst f),
+    neg_le_neg_iff] at hg_ext
+  have he1 (v : Fin inst.n) : (extendFlowToPhase1 inst f) (Fin.last inst.n) v.castSucc =
+      (phase1Network inst).cap (Fin.last inst.n) v.castSucc := by
     simp [extendFlowToPhase1, extendFlowToPhase1Fn_last_castSucc, phase1Network_cap_last_castSucc]
-  have he2 : ∀ v : Fin inst.n,
-      (extendFlowToPhase1 inst f) v.castSucc (Fin.last inst.n) =
-        (phase1Network inst).cap v.castSucc (Fin.last inst.n) := fun v => by
+  have he2 (v : Fin inst.n) : (extendFlowToPhase1 inst f) v.castSucc (Fin.last inst.n) =
+      (phase1Network inst).cap v.castSucc (Fin.last inst.n) := by
     simp [extendFlowToPhase1, extendFlowToPhase1Fn_castSucc_last, phase1Network_cap_castSucc_last]
-  have hcap_art : ∀ v : Fin inst.n,
-      (g (Fin.last inst.n) v.castSucc : ℤ) ≤
-        ((phase1Network inst).cap (Fin.last inst.n) v.castSucc : ℤ) ∧
-      (g v.castSucc (Fin.last inst.n) : ℤ) ≤
-        ((phase1Network inst).cap v.castSucc (Fin.last inst.n) : ℤ) := fun v =>
-    ⟨Nat.cast_le.mpr (g.le_cap (Fin.last inst.n) _),
-      Nat.cast_le.mpr (g.le_cap _ (Fin.last inst.n))⟩
-  have hle_pt : ∀ v : Fin inst.n,
+  have hle_pt (v : Fin inst.n) :
       (g (Fin.last inst.n) v.castSucc : ℤ) + (g v.castSucc (Fin.last inst.n) : ℤ) ≤
       ((extendFlowToPhase1 inst f) (Fin.last inst.n) v.castSucc : ℤ) +
-        ((extendFlowToPhase1 inst f) v.castSucc (Fin.last inst.n) : ℤ) := fun v => by
-    obtain ⟨h1, h2⟩ := hcap_art v
+        ((extendFlowToPhase1 inst f) v.castSucc (Fin.last inst.n) : ℤ) := by
     rw [he1 v, he2 v]
-    omega
-  have heq_sum :
-      (∑ x : Fin inst.n,
-        ((((extendFlowToPhase1 inst f) (Fin.last inst.n) x.castSucc : ℤ) +
-          ((extendFlowToPhase1 inst f) x.castSucc (Fin.last inst.n) : ℤ)) -
-         ((g (Fin.last inst.n) x.castSucc : ℤ) +
-          (g x.castSucc (Fin.last inst.n) : ℤ)))) = 0 := by
-    rw [Finset.sum_sub_distrib]
-    have hle_sum := Finset.sum_le_sum fun x (_ : x ∈ Finset.univ) => hle_pt x
-    omega
+    exact add_le_add (Int.ofNat_le.mpr (g.le_cap _ _)) (Int.ofNat_le.mpr (g.le_cap _ _))
+  have heq_sum : (∑ x : Fin inst.n,
+      ((((extendFlowToPhase1 inst f) (Fin.last inst.n) x.castSucc : ℤ) +
+        ((extendFlowToPhase1 inst f) x.castSucc (Fin.last inst.n) : ℤ)) -
+       ((g (Fin.last inst.n) x.castSucc : ℤ) + (g x.castSucc (Fin.last inst.n) : ℤ)))) = 0 := by
+    rw [Finset.sum_sub_distrib, sub_eq_zero]
+    exact le_antisymm hg_ext (Finset.sum_le_sum fun x _ => hle_pt x)
   intro v
-  have hterm0 := (Finset.sum_eq_zero_iff_of_nonneg (fun x _ => by
-      have h := hle_pt x
-      omega)).mp heq_sum v (Finset.mem_univ v)
-  obtain ⟨h1, h2⟩ := hcap_art v
-  rw [he1 v, he2 v] at hterm0
-  exact ⟨Nat.cast_injective (R := ℤ) (by omega), Nat.cast_injective (R := ℤ) (by omega)⟩
+  have hterm0 := (Finset.sum_eq_zero_iff_of_nonneg fun x _ => sub_nonneg.mpr (hle_pt x)).mp
+    heq_sum v (Finset.mem_univ v)
+  rw [he1 v, he2 v, sub_eq_zero] at hterm0
+  have h1 := g.le_cap (Fin.last inst.n) v.castSucc
+  have h2 := g.le_cap v.castSucc (Fin.last inst.n)
+  have hsum : g (Fin.last inst.n) v.castSucc + g v.castSucc (Fin.last inst.n) =
+      (phase1Network inst).cap (Fin.last inst.n) v.castSucc +
+        (phase1Network inst).cap v.castSucc (Fin.last inst.n) :=
+    Int.ofNat.inj (by simpa only [Int.ofNat_eq_natCast, Nat.cast_add] using hterm0.symm)
+  exact ⟨Nat.le_antisymm h1 (Nat.le_of_not_lt fun hlt =>
+      Nat.ne_of_lt (Nat.add_lt_add_of_lt_of_le hlt h2) hsum),
+    Nat.le_antisymm h2 (Nat.le_of_not_lt fun hlt =>
+      Nat.ne_of_lt (Nat.add_lt_add_of_le_of_lt h1 hlt) hsum)⟩
 
 end Phase1
 

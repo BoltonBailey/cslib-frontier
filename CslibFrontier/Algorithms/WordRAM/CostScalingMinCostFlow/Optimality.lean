@@ -14,8 +14,6 @@ public import CslibFrontier.Computability.WordRAM.Signed.Encoding
 import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Foundations.Data.List.RowMajorFinRange
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Problem instances, `ε`-optimality, arc fixing, and pseudoflow types for cost scaling
@@ -145,7 +143,7 @@ theorem length_encode (inst : CostFlowInstance) :
     inst.encode.length = 1 + 2 * inst.n * inst.n + inst.n := by
   simp only [encode, List.length_cons, List.length_append, List.length_flatMap_finRange,
     List.length_map, List.length_finRange]
-  ring
+  rw [← Nat.two_mul, ← Nat.mul_assoc, Nat.add_comm _ 1, ← Nat.add_assoc]
 
 theorem encode_injective : Function.Injective encode := by
   intro a b h
@@ -153,20 +151,8 @@ theorem encode_injective : Function.Injective encode := by
   rcases b with ⟨nb, capb, costb, balb⟩
   simp only [encode, List.cons.injEq] at h
   rcases h with ⟨rfl, hrest⟩
-  have hlen1 :
-      ((List.finRange na).flatMap fun u => (List.finRange na).map fun v => capa u v).length =
-      ((List.finRange na).flatMap fun u => (List.finRange na).map fun v => capb u v).length := by
-    simp
-  have hlen12 :
-      (((List.finRange na).flatMap fun u => (List.finRange na).map fun v => capa u v) ++
-       ((List.finRange na).flatMap fun u =>
-          (List.finRange na).map fun v => Signed.encode (costa u v))).length =
-      (((List.finRange na).flatMap fun u => (List.finRange na).map fun v => capb u v) ++
-       ((List.finRange na).flatMap fun u =>
-          (List.finRange na).map fun v => Signed.encode (costb u v))).length := by
-    simp
-  obtain ⟨h12, hbal⟩ := List.append_inj hrest hlen12
-  obtain ⟨hcap, hcost⟩ := List.append_inj h12 hlen1
+  obtain ⟨h12, hbal⟩ := List.append_inj hrest (by simp)
+  obtain ⟨hcap, hcost⟩ := List.append_inj h12 (by simp)
   have hcap_eq : capa = capb := funext fun u => funext fun v => flatMap_finRange_eq_imp hcap u v
   have hcost_eq : costa = costb := funext fun u => funext fun v =>
     Signed.encode_injective (flatMap_finRange_eq_imp hcost u v)
@@ -237,7 +223,8 @@ private theorem sum_resReducedCost_isResWalk {M : CostNetwork V ℤ}
   | u, v, a :: rest, ⟨hsrc, _, hrest⟩ => by
     have ih := sum_resReducedCost_isResWalk M' π hrest
     simp only [List.map_cons, List.sum_cons, CostNetwork.walkCost_cons, resReducedCost, hsrc]
-    omega
+    rw [ih, ← add_sub_assoc, add_comm (M'.walkCost rest), ← add_assoc, sub_add_cancel,
+      add_right_comm]
 
 /-- The sum of reduced costs `resReducedCost M' π` along any residual cycle `arcs` equals its
 unshifted walk cost `M'.walkCost arcs`, because vertex potentials telescope around the cycle. -/
@@ -247,19 +234,16 @@ theorem sum_resReducedCost_isResCycle {M : CostNetwork V ℤ}
     (arcs.map (resReducedCost M' π)).sum = M'.walkCost arcs := by
   cases arcs with
   | nil => exact hc.elim
-  | cons a rest =>
-    have h := sum_resReducedCost_isResWalk M' π hc.1
-    omega
+  | cons a rest => simpa only [add_sub_cancel_right] using sum_resReducedCost_isResWalk M' π hc.1
 
 private theorem sum_ge_of_forall_mem {α : Type*} {l : List α} {g : α → ℤ} {c : ℤ}
     (h : ∀ x ∈ l, c ≤ g x) : (l.length : ℤ) * c ≤ (l.map g).sum := by
   induction l with
   | nil => simp
   | cons x xs ih =>
-    have hx := h x List.mem_cons_self
-    have hxs := ih fun y hy => h y (List.mem_cons_of_mem x hy)
-    simp only [List.length_cons, Nat.cast_add, Nat.cast_one, List.map_cons, List.sum_cons]
-    nlinarith
+    simp only [List.length_cons, Nat.cast_add, Nat.cast_one, List.map_cons, List.sum_cons,
+      add_mul, one_mul, add_comm _ c]
+    exact add_le_add (h x List.mem_cons_self) (ih fun y hy => h y (List.mem_cons_of_mem x hy))
 
 private theorem isResCycle_length_le_card {M : CostNetwork V ℤ} {f : M.Flow}
     {arcs : List (ResArc V)} (hc : f.IsResCycle arcs) : arcs.length ≤ Fintype.card V := by
@@ -286,7 +270,13 @@ on `(u, v)`. -/
 theorem resReducedCost_flipArc (M : CostNetwork V ℤ) (π : V → ℤ) (a : ResArc V) :
     resReducedCost M π (flipArc a) = -resReducedCost M π a := by
   rcases a with ⟨u, v, b⟩
-  cases b <;> simp [flipArc, resReducedCost, CostNetwork.resCost] <;> omega
+  cases b
+  · simp only [flipArc, Bool.not_false, resReducedCost, CostNetwork.resCost, Bool.false_eq_true,
+      ↓reduceIte]
+    rw [neg_sub, sub_add_eq_sub_sub, sub_neg_eq_add, add_comm (π v)]
+  · simp only [flipArc, Bool.not_true, resReducedCost, CostNetwork.resCost, Bool.false_eq_true,
+      ↓reduceIte]
+    rw [neg_sub, sub_add_eq_sub_sub, sub_eq_add_neg (π v), add_comm (π v)]
 
 section ArcFixing
 
@@ -309,15 +299,10 @@ private theorem cut_sum_flow_diff_eq_zero [DecidableEq V] {M : CostNetwork V ℤ
     (f g : M.Flow) (S : Finset V) :
     (∑ x ∈ S, ∑ y ∈ Finset.univ \ S,
       (((g x y : ℤ) - (f x y : ℤ)) - ((g y x : ℤ) - (f y x : ℤ)))) = 0 := by
-  have htot : (∑ x ∈ S, ∑ y : V,
-      (((g x y : ℤ) - (f x y : ℤ)) - ((g y x : ℤ) - (f y x : ℤ)))) = 0 :=
-    Finset.sum_eq_zero fun x _ => by
-      have h1 := g.balance_eq x
-      have h2 := f.balance_eq x
-      simp only [Finset.sum_sub_distrib]
-      omega
   rw [← sum_sdiff_antisymm S (fun x y => (g x y : ℤ) - (f x y : ℤ))]
-  exact htot
+  refine Finset.sum_eq_zero fun x _ => ?_
+  simp only [Finset.sum_sub_distrib]
+  rw [sub_sub_sub_comm, g.balance_eq x, f.balance_eq x, sub_self]
 
 /-- Flow-difference reachability step between raw flow matrices `f` and `g`:
 either `g` carries strictly less flow than `f` on `(x, y)` or strictly more on `(y, x)`. -/
@@ -333,26 +318,26 @@ private theorem exists_path_of_diffRel_rev {M : CostNetwork V ℤ}
     Relation.ReflTransGen (flowDiffRel f.toFun g.toFun) u z
   have huS : u ∈ S := Finset.mem_filter.mpr ⟨Finset.mem_univ u, Relation.ReflTransGen.refl⟩
   have hvS : v ∈ Finset.univ \ S := Finset.mem_sdiff.mpr ⟨Finset.mem_univ v, by simp [S, hnr]⟩
-  have hnonneg : ∀ x ∈ S, ∀ y ∈ Finset.univ \ S,
-      0 ≤ ((g x y : ℤ) - (f x y : ℤ)) - ((g y x : ℤ) - (f y x : ℤ)) := fun x hx y hy => by
-    have hnot : ¬ flowDiffRel f.toFun g.toFun x y := fun hxy =>
-      (Finset.mem_sdiff.mp hy).2
-        (Finset.mem_filter.mpr ⟨Finset.mem_univ y, (Finset.mem_filter.mp hx).2.tail hxy⟩)
-    unfold flowDiffRel at hnot
-    omega
-  have hpos_uv : 0 < ((g u v : ℤ) - (f u v : ℤ)) - ((g v u : ℤ) - (f v u : ℤ)) := by
-    have hnot : ¬ flowDiffRel f.toFun g.toFun u v := fun huv =>
-      (Finset.mem_sdiff.mp hvS).2
-        (Finset.mem_filter.mpr ⟨Finset.mem_univ v, (Finset.mem_filter.mp huS).2.tail huv⟩)
-    unfold flowDiffRel at hnot hrev
-    omega
-  have hsum_pos :
-      0 < ∑ x ∈ S, ∑ y ∈ Finset.univ \ S,
-        (((g x y : ℤ) - (f x y : ℤ)) - ((g y x : ℤ) - (f y x : ℤ))) :=
+  have hnot_edge {x y} (hx : x ∈ S) (hy : y ∈ Finset.univ \ S) :
+      f x y ≤ g x y ∧ g y x ≤ f y x :=
+    let h := not_or.mp fun hxy : flowDiffRel f.toFun g.toFun x y => (Finset.mem_sdiff.mp hy).2
+      (Finset.mem_filter.mpr ⟨Finset.mem_univ y, (Finset.mem_filter.mp hx).2.tail hxy⟩)
+    ⟨not_lt.mp h.1, not_lt.mp h.2⟩
+  have hnonneg (x : V) (hx : x ∈ S) (y : V) (hy : y ∈ Finset.univ \ S) :
+      0 ≤ ((g x y : ℤ) - (f x y : ℤ)) - ((g y x : ℤ) - (f y x : ℤ)) :=
+    sub_nonneg.mpr ((sub_nonpos.mpr (Int.ofNat_le.mpr (hnot_edge hx hy).2)).trans
+      (sub_nonneg.mpr (Int.ofNat_le.mpr (hnot_edge hx hy).1)))
+  have hpos_uv : 0 < ((g u v : ℤ) - (f u v : ℤ)) - ((g v u : ℤ) - (f v u : ℤ)) :=
+    sub_pos.mpr (hrev.elim
+      (fun h => (sub_neg.mpr (Int.ofNat_lt.mpr h)).trans_le
+        (sub_nonneg.mpr (Int.ofNat_le.mpr (hnot_edge huS hvS).1)))
+      (fun h => (sub_nonpos.mpr (Int.ofNat_le.mpr (hnot_edge huS hvS).2)).trans_lt
+        (sub_pos.mpr (Int.ofNat_lt.mpr h))))
+  have hsum_pos : 0 < ∑ x ∈ S, ∑ y ∈ Finset.univ \ S,
+      (((g x y : ℤ) - (f x y : ℤ)) - ((g y x : ℤ) - (f y x : ℤ))) :=
     Finset.sum_pos' (fun x hx => Finset.sum_nonneg fun y hy => hnonneg x hx y hy)
       ⟨u, huS, Finset.sum_pos' (fun y hy => hnonneg u huS y hy) ⟨v, hvS, hpos_uv⟩⟩
-  have hzero := cut_sum_flow_diff_eq_zero f g S
-  omega
+  exact lt_irrefl 0 (cut_sum_flow_diff_eq_zero f g S ▸ hsum_pos)
 
 private theorem lift_diffPath_to_resWalk {M : CostNetwork V ℤ} {f g : M.Flow} :
     ∀ (p : List V) (x y : V),
@@ -370,32 +355,16 @@ private theorem lift_diffPath_to_resWalk {M : CostNetwork V ℤ} {f g : M.Flow} 
   | z :: w :: qs, x, y, hnd, hh, hl, harcs => by
     simp only [List.head?_cons, Option.some.injEq] at hh
     obtain rfl : z = x := hh
-    have hlast' : (w :: qs).getLast? = some y := by
-      simpa [List.getLast?_cons_cons] using hl
-    have hnd' : (w :: qs).Nodup := (List.nodup_cons.mp hnd).2
-    have hstep : flowDiffRel f.toFun g.toFun z w := harcs (z, w) (by simp)
-    have hrest_arcs : ∀ e ∈ (w :: qs).consecutivePairs, flowDiffRel f.toFun g.toFun e.fst e.snd :=
+    obtain ⟨rest, hwalk, hsrcs, hfres⟩ := lift_diffPath_to_resWalk (w :: qs) w y
+      (List.nodup_cons.mp hnd).2 rfl (by simpa [List.getLast?_cons_cons] using hl)
       fun e he => harcs e (List.mem_cons_of_mem _ he)
-    obtain ⟨rest, hwalk, hsrcs, hfres⟩ := lift_diffPath_to_resWalk (w :: qs) w y hnd' rfl hlast'
-      hrest_arcs
-    rcases hstep with hlt | hlt
-    · refine ⟨⟨z, w, true⟩ :: rest, ⟨rfl, ?_, hwalk⟩, by simpa using hsrcs, fun b hb => ?_⟩
-      · have hcap := f.le_cap z w
-        simp only [CostNetwork.Flow.resCap, ↓reduceIte]
-        omega
-      · rcases List.mem_cons.mp hb with rfl | hb'
-        · simp only [flipArc, Bool.not_true, CostNetwork.Flow.resCap, Bool.false_eq_true,
-            ↓reduceIte]
-          omega
-        · exact hfres b hb'
-    · refine ⟨⟨z, w, false⟩ :: rest, ⟨rfl, ?_, hwalk⟩, by simpa using hsrcs, fun b hb => ?_⟩
-      · simp only [CostNetwork.Flow.resCap, Bool.false_eq_true, ↓reduceIte]
-        omega
-      · rcases List.mem_cons.mp hb with rfl | hb'
-        · have hcap := g.le_cap w z
-          simp only [flipArc, Bool.not_false, CostNetwork.Flow.resCap, ↓reduceIte]
-          omega
-        · exact hfres b hb'
+    rcases harcs (z, w) (by simp) with hlt | hlt
+    · exact ⟨⟨z, w, true⟩ :: rest, ⟨rfl, Nat.sub_pos_of_lt (hlt.trans_le (f.le_cap z w)), hwalk⟩,
+        by simpa using hsrcs, fun b hb => (List.mem_cons.mp hb).elim
+          (fun h => h ▸ Nat.zero_lt_of_lt hlt) (hfres b)⟩
+    · exact ⟨⟨z, w, false⟩ :: rest, ⟨rfl, Nat.zero_lt_of_lt hlt, hwalk⟩,
+        by simpa using hsrcs, fun b hb => (List.mem_cons.mp hb).elim
+          (fun h => h ▸ Nat.sub_pos_of_lt (hlt.trans_le (g.le_cap w z))) (hfres b)⟩
 
 private theorem dropLast_nodup_not_mem_last {α : Type*} {p : List α} {y : α}
     (hnd : p.Nodup) (hl : p.getLast? = some y) :
@@ -422,12 +391,9 @@ private theorem resCycle_cons_of_path {M : CostNetwork V ℤ} {f g : M.Flow}
   classical
   obtain ⟨p, hnd, hh, hl, harcs⟩ := exists_nodup_list_of_reflTransGen hreach
   obtain ⟨rest, hwalk, hsrcs, hfres⟩ := lift_diffPath_to_resWalk p a₀.dst a₀.src hnd hh hl harcs
-  have hcyc : g.IsResCycle (a₀ :: rest) := by
-    refine ⟨⟨rfl, hcap, hwalk⟩, ?_⟩
-    simpa only [List.map_cons, hsrcs] using dropLast_nodup_not_mem_last hnd hl
-  have hlen := isResCycle_length_le_card hcyc
-  simp only [List.length_cons] at hlen
-  exact ⟨rest, hcyc, by omega, hfres⟩
+  have hcyc : g.IsResCycle (a₀ :: rest) := ⟨⟨rfl, hcap, hwalk⟩,
+    by simpa only [List.map_cons, hsrcs] using dropLast_nodup_not_mem_last hnd hl⟩
+  exact ⟨rest, hcyc, Nat.le_sub_of_add_le (isResCycle_length_le_card hcyc), hfres⟩
 
 private theorem exists_resCycle_of_flow_diff {M : CostNetwork V ℤ}
     {f g : M.Flow} {u v : V} (hne : g u v ≠ f u v) :
@@ -437,26 +403,18 @@ private theorem exists_resCycle_of_flow_diff {M : CostNetwork V ℤ}
       (∀ b ∈ rest, 0 < f.resCap (flipArc b)) ∧
       ((f u v < g u v ∧ a₀ = ⟨v, u, false⟩) ∨ (g u v < f u v ∧ a₀ = ⟨u, v, true⟩)) := by
   rcases Nat.lt_or_gt_of_ne hne with hlt | hgt
-  · have ha₀_cap : 0 < g.resCap ⟨u, v, true⟩ := by
-      have := f.le_cap u v
-      simp only [CostNetwork.Flow.resCap, ↓reduceIte]
-      omega
-    obtain ⟨rest, hcyc, hrest_le, hfres⟩ :=
-      resCycle_cons_of_path ha₀_cap (exists_path_of_diffRel_rev (Or.inl hlt))
+  · obtain ⟨rest, hcyc, hrest_le, hfres⟩ := resCycle_cons_of_path
+      (a₀ := ⟨u, v, true⟩) (Nat.sub_pos_of_lt (hlt.trans_le (f.le_cap u v)))
+      (exists_path_of_diffRel_rev (Or.inl hlt))
     exact ⟨⟨u, v, true⟩, rest, hcyc, hrest_le, hfres, Or.inr ⟨hlt, rfl⟩⟩
-  · have ha₀_cap : 0 < g.resCap ⟨v, u, false⟩ := by
-      simp only [CostNetwork.Flow.resCap, Bool.false_eq_true, ↓reduceIte]
-      omega
-    obtain ⟨rest, hcyc, hrest_le, hfres⟩ :=
-      resCycle_cons_of_path ha₀_cap (exists_path_of_diffRel_rev (Or.inr hgt))
+  · obtain ⟨rest, hcyc, hrest_le, hfres⟩ := resCycle_cons_of_path
+      (a₀ := ⟨v, u, false⟩) (Nat.zero_lt_of_lt hgt) (exists_path_of_diffRel_rev (Or.inr hgt))
     exact ⟨⟨v, u, false⟩, rest, hcyc, hrest_le, hfres, Or.inl ⟨hgt, rfl⟩⟩
 
 private theorem list_map_neg_sum {α : Type*} (g : α → ℤ) :
     ∀ l : List α, (l.map fun b => -g b).sum = -(l.map g).sum
   | [] => by simp
-  | b :: bs => by
-    simp only [List.map_cons, List.sum_cons, list_map_neg_sum g bs]
-    omega
+  | b :: bs => by simp only [List.map_cons, List.sum_cons, list_map_neg_sum g bs, neg_add]
 
 private theorem walkCost_le_of_epsOptimal_cycle {M : CostNetwork V ℤ}
     {f g : M.Flow} {π : V → ℤ} {ε : ℤ} (hε : 0 ≤ ε) (hopt : IsEpsOptimal M f π ε)
@@ -465,48 +423,34 @@ private theorem walkCost_le_of_epsOptimal_cycle {M : CostNetwork V ℤ}
     M.walkCost (a₀ :: rest) ≤
       resReducedCost M π a₀ + ((Fintype.card V - 1 : ℕ) : ℤ) * ε := by
   have hsum := sum_resReducedCost_isResCycle M π hcyc
-  have hlen : rest.length ≤ Fintype.card V - 1 := by
-    have h := isResCycle_length_le_card hcyc
-    simp only [List.length_cons] at h
-    omega
+  have hlen : rest.length ≤ Fintype.card V - 1 :=
+    Nat.le_sub_of_add_le (isResCycle_length_le_card hcyc)
   have hrest_le : (rest.map (resReducedCost M π)).sum ≤ (rest.length : ℤ) * ε := by
     have hneg : (rest.length : ℤ) * (-ε) ≤
-        (rest.map (fun b => -resReducedCost M π b)).sum := by
-      refine sum_ge_of_forall_mem fun b hb => ?_
-      have h1 := hopt (flipArc b) (hfres b hb)
-      rwa [resReducedCost_flipArc] at h1
-    rw [list_map_neg_sum] at hneg
-    nlinarith
-  have hlen_mul : (rest.length : ℤ) * ε ≤ ((Fintype.card V - 1 : ℕ) : ℤ) * ε :=
-    mul_le_mul_of_nonneg_right (Int.ofNat_le.mpr hlen) hε
+        (rest.map (fun b => -resReducedCost M π b)).sum :=
+      sum_ge_of_forall_mem fun b hb =>
+        resReducedCost_flipArc M π b ▸ hopt (flipArc b) (hfres b hb)
+    rw [list_map_neg_sum, mul_neg, neg_le_neg_iff] at hneg
+    exact hneg
   simp only [List.map_cons, List.sum_cons] at hsum
-  linarith
+  rw [← hsum]
+  exact Int.add_le_add_left
+    (hrest_le.trans (Int.mul_le_mul_of_nonneg_right (Int.ofNat_le.mpr hlen) hε)) _
 
 private theorem epsOptimal_arc_extreme_of_abs_gt {M : CostNetwork V ℤ}
     {f : M.Flow} {π : V → ℤ} {ε : ℤ} (hopt : IsEpsOptimal M f π ε) {u v : V}
     (hε_lt : ε < |reducedCost M π u v|) :
     (0 < reducedCost M π u v → f u v = 0) ∧
     (reducedCost M π u v < 0 → f u v = M.cap u v) := by
-  refine ⟨fun hpos => ?_, fun hneg => ?_⟩
-  · by_contra hne
-    have hcap : 0 < f.resCap ⟨v, u, false⟩ := by
-      simp only [CostNetwork.Flow.resCap, Bool.false_eq_true, ↓reduceIte]
-      omega
-    have hle := hopt ⟨v, u, false⟩ hcap
-    simp only [resReducedCost, CostNetwork.resCost, Bool.false_eq_true, ↓reduceIte] at hle
-    unfold reducedCost at hpos hε_lt
-    rw [abs_of_pos hpos] at hε_lt
-    omega
-  · by_contra hne
-    have hfle := f.le_cap u v
-    have hcap : 0 < f.resCap ⟨u, v, true⟩ := by
-      simp only [CostNetwork.Flow.resCap, ↓reduceIte]
-      omega
-    have hle := hopt ⟨u, v, true⟩ hcap
-    simp only [resReducedCost, CostNetwork.resCost, ↓reduceIte] at hle
-    unfold reducedCost at hneg hε_lt
-    rw [abs_of_neg hneg] at hε_lt
-    omega
+  refine ⟨fun hpos => by_contra fun hne => ?_, fun hneg => by_contra fun hne => ?_⟩
+  · have hle := hopt ⟨v, u, false⟩ (Nat.pos_of_ne_zero hne)
+    rw [show (⟨v, u, false⟩ : ResArc V) = flipArc ⟨u, v, true⟩ from rfl,
+      resReducedCost_flipArc] at hle
+    exact not_lt_of_ge (neg_le_neg_iff.mp hle) (show ε < reducedCost M π u v from
+      abs_of_pos hpos ▸ hε_lt)
+  · have hle : -ε ≤ reducedCost M π u v :=
+      hopt ⟨u, v, true⟩ (Nat.sub_pos_of_lt (Nat.lt_of_le_of_ne (f.le_cap u v) hne))
+    exact not_lt_of_ge (neg_le.mp hle) (show ε < -reducedCost M π u v from abs_of_neg hneg ▸ hε_lt)
 
 private theorem resReducedCost_first_of_flow_diff {M : CostNetwork V ℤ}
     {f g : M.Flow} {π : V → ℤ} {ε : ℤ} (hε : 0 ≤ ε)
@@ -516,30 +460,17 @@ private theorem resReducedCost_first_of_flow_diff {M : CostNetwork V ℤ}
     resReducedCost M π a₀ = -|reducedCost M π u v| := by
   obtain ⟨hf0, hfcap⟩ := epsOptimal_arc_extreme_of_abs_gt hopt hε_lt
   rcases hcase with ⟨hlt, rfl⟩ | ⟨hgt_f, rfl⟩
-  · have hrc_pos : 0 < reducedCost M π u v := by
-      by_contra hle
-      have hlt0 : reducedCost M π u v < 0 := by
-        rcases lt_or_eq_of_le (not_lt.mp hle) with h | h
-        · exact h
-        · rw [h, abs_zero] at hε_lt
-          omega
-      have hsat := hfcap hlt0
-      have hgle := g.le_cap u v
-      omega
-    rw [abs_of_pos hrc_pos]
-    simp only [resReducedCost, CostNetwork.resCost, Bool.false_eq_true, ↓reduceIte, reducedCost]
-    omega
-  · have hrc_neg : reducedCost M π u v < 0 := by
-      by_contra hge
-      have hgt0 : 0 < reducedCost M π u v := by
-        rcases lt_or_eq_of_le (not_lt.mp hge) with h | h
-        · exact h
-        · rw [← h, abs_zero] at hε_lt
-          omega
-      have hzero := hf0 hgt0
-      omega
-    rw [abs_of_neg hrc_neg]
-    simp only [resReducedCost, CostNetwork.resCost, ↓reduceIte, reducedCost, neg_neg]
+  · have hrc_pos : 0 < reducedCost M π u v := lt_of_not_ge fun hle =>
+      (lt_or_eq_of_le hle).elim (fun hlt0 => Nat.not_lt_of_ge (hfcap hlt0 ▸ g.le_cap u v) hlt)
+        fun h0 => not_lt_of_ge hε (by simpa only [h0, abs_zero] using hε_lt)
+    rw [abs_of_pos hrc_pos, show (⟨v, u, false⟩ : ResArc V) = flipArc ⟨u, v, true⟩ from rfl,
+      resReducedCost_flipArc]
+    rfl
+  · have hrc_neg : reducedCost M π u v < 0 := lt_of_not_ge fun hge =>
+      (lt_or_eq_of_le hge).elim (fun hgt0 => Nat.not_lt_zero _ (hf0 hgt0 ▸ hgt_f))
+        fun h0 => not_lt_of_ge hε (by simpa only [← h0, abs_zero] using hε_lt)
+    rw [abs_of_neg hrc_neg, neg_neg]
+    rfl
 
 /-- **Exact strongly polynomial arc-fixing theorem** ([Tardos1985]; [GoldbergTarjan1990]):
 on any network with at least two vertices, if `(f, π)` is `ε`-optimal (`0 ≤ ε`) and
@@ -552,16 +483,17 @@ theorem priceFixed_of_abs_reducedCost_gt {M : CostNetwork V ℤ}
     PriceFixed M f u v ∧
       (0 < reducedCost M π u v → f u v = 0) ∧
       (reducedCost M π u v < 0 → f u v = M.cap u v) := by
-  have hε_lt : ε < |reducedCost M π u v| := by
-    have h1 : (1 : ℤ) ≤ ((Fintype.card V - 1 : ℕ) : ℤ) := by omega
-    nlinarith
+  have h1 : (1 : ℤ) ≤ ((Fintype.card V - 1 : ℕ) : ℤ) := Int.ofNat_le.mpr (Nat.le_sub_of_add_le hn)
+  have hε_lt : ε < |reducedCost M π u v| :=
+    ((one_mul ε).symm.trans_le (Int.mul_le_mul_of_nonneg_right h1 hε)).trans_lt hgt
   obtain ⟨hf0, hfcap⟩ := epsOptimal_arc_extreme_of_abs_gt hopt hε_lt
   refine ⟨fun g hg => ?_, hf0, hfcap⟩
   by_contra hne
   obtain ⟨a₀, rest, hcyc, _, hfres, hcase⟩ := exists_resCycle_of_flow_diff hne
   have hwc := walkCost_le_of_epsOptimal_cycle hε hopt hcyc hfres
-  have ha₀ := resReducedCost_first_of_flow_diff hε hopt hε_lt hcase
-  exact ((CostNetwork.isMinCost_iff_not_exists_negCycle g).mp hg) ⟨a₀ :: rest, hcyc, by omega⟩
+  rw [resReducedCost_first_of_flow_diff hε hopt hε_lt hcase, neg_add_eq_sub] at hwc
+  exact ((CostNetwork.isMinCost_iff_not_exists_negCycle g).mp hg)
+    ⟨a₀ :: rest, hcyc, hwc.trans_lt (sub_neg.mpr hgt)⟩
 
 /-- **Cross-phase `2nε` persistence theorem** ([GoldbergTarjan1990]):
 if `(f, π)` is `ε`-optimal (`0 < ε`), `(g, π')` is `ε'`-optimal (`ε' ≤ ε`), and
@@ -572,25 +504,29 @@ theorem epsOptimal_agree_of_abs_reducedCost_ge {M : CostNetwork V ℤ}
     (hge : 2 * (Fintype.card V : ℤ) * ε ≤ |reducedCost M π u v|) :
     g u v = f u v := by
   have hcard_pos : 1 ≤ Fintype.card V := Fintype.card_pos_iff.mpr ⟨u⟩
-  have hε_lt : ε < |reducedCost M π u v| := by nlinarith
+  have hε_lt : ε < |reducedCost M π u v| := ((one_mul ε).symm.trans_lt
+    (Int.mul_lt_mul_of_pos_right (Int.ofNat_lt.mpr (Nat.lt_of_lt_of_le (Nat.le_of_ble_eq_true rfl)
+      (Nat.mul_le_mul_left 2 hcard_pos))) hε)).trans_le hge
   by_contra hne
   obtain ⟨a₀, rest, hcyc, _, hfres, hcase⟩ := exists_resCycle_of_flow_diff hne
   have hwc_ub := walkCost_le_of_epsOptimal_cycle hε.le hf hcyc hfres
   have hwc_lb : -(Fintype.card V : ℤ) * ε ≤ M.walkCost (a₀ :: rest) := by
-    have hsum := sum_resReducedCost_isResCycle M π' hcyc
-    have hlb := sum_ge_of_forall_mem (l := a₀ :: rest) (g := resReducedCost M π') (c := -ε')
-      fun b hb => hg b (Flow.pos_resCap_of_mem_isResCycle hcyc hb)
-    have hlen := isResCycle_length_le_card hcyc
-    rw [hsum] at hlb
-    have h1 : ((a₀ :: rest).length : ℤ) * (-ε) ≤ ((a₀ :: rest).length : ℤ) * (-ε') :=
-      mul_le_mul_of_nonneg_left (by omega) (Int.natCast_nonneg _)
-    have h2 : (Fintype.card V : ℤ) * (-ε) ≤ ((a₀ :: rest).length : ℤ) * (-ε) := by
-      nlinarith [Int.ofNat_le.mpr hlen]
-    nlinarith
-  have hcard_cast : ((Fintype.card V - 1 : ℕ) : ℤ) = (Fintype.card V : ℤ) - 1 := by omega
-  rw [hcard_cast] at hwc_ub
-  have ha₀ := resReducedCost_first_of_flow_diff hε.le hf hε_lt hcase
-  nlinarith
+    have hlb := sum_resReducedCost_isResCycle M π' hcyc ▸
+      sum_ge_of_forall_mem (l := a₀ :: rest) (g := resReducedCost M π') (c := -ε')
+        fun b hb => hg b (Flow.pos_resCap_of_mem_isResCycle hcyc hb)
+    have h2 : -(Fintype.card V : ℤ) * ε ≤ ((a₀ :: rest).length : ℤ) * (-ε) := by
+      rw [neg_mul, mul_neg, neg_le_neg_iff]
+      exact Int.mul_le_mul_of_nonneg_right (Int.ofNat_le.mpr (isResCycle_length_le_card hcyc)) hε.le
+    exact h2.trans ((Int.mul_le_mul_of_nonneg_left (neg_le_neg hε'le)
+      (Int.natCast_nonneg _)).trans hlb)
+  rw [Int.ofNat_sub hcard_pos, Nat.cast_one, resReducedCost_first_of_flow_diff hε.le hf hε_lt hcase,
+    sub_mul, one_mul] at hwc_ub
+  have hcomb := neg_mul (Fintype.card V : ℤ) ε ▸ hwc_lb.trans hwc_ub
+  have h3 := Int.add_le_add_left hcomb |reducedCost M π u v|
+  rw [← sub_eq_add_neg, ← add_assoc, add_neg_cancel, zero_add] at h3
+  have hle := sub_le_iff_le_add'.mp h3
+  rw [← add_sub_assoc, ← two_mul, ← mul_assoc] at hle
+  exact not_lt_of_ge hge (hle.trans_lt (sub_lt_self _ hε))
 
 end ArcFixing
 
@@ -633,32 +569,21 @@ private theorem succ_mod_pred {n : ℕ} (hn : 2 ≤ n) (u : Fin n) :
 theorem sharpCycleUnitFlow_balance_eq (n : ℕ) (hn : 2 ≤ n) (v : Fin n) :
     (∑ w : Fin n, ((if w.val = (v.val + 1) % n then 1 else 0 : ℕ) : ℤ)) -
       (∑ u : Fin n, ((if v.val = (u.val + 1) % n then 1 else 0 : ℕ) : ℤ)) = 0 := by
-  have hn0 : 0 < n := by omega
+  have hn0 : 0 < n := Nat.lt_of_lt_of_le (Nat.succ_pos 1) hn
   let nxt : Fin n := ⟨(v.val + 1) % n, Nat.mod_lt _ hn0⟩
   let prv : Fin n := ⟨(v.val + n - 1) % n, Nat.mod_lt _ hn0⟩
-  have hout : (∑ w : Fin n, ((if w.val = (v.val + 1) % n then 1 else 0 : ℕ) : ℤ)) = 1 := by
-    rw [Finset.sum_eq_single nxt]
-    · simp [nxt]
-    · intro w _ hne
-      have hval : w.val ≠ (v.val + 1) % n := fun h => hne (Fin.ext h)
-      simp [hval]
-    · intro h
-      exact absurd (Finset.mem_univ nxt) h
-  have hin : (∑ u : Fin n, ((if v.val = (u.val + 1) % n then 1 else 0 : ℕ) : ℤ)) = 1 := by
-    rw [Finset.sum_eq_single prv]
-    · have hmod : (prv.val + 1) % n = v.val := pred_mod_succ hn v
-      simp only [hmod, ↓reduceIte, Nat.cast_one]
-    · intro u _ hne
-      have hval : v.val ≠ (u.val + 1) % n := by
-        intro heq
-        apply hne
-        apply Fin.ext
+  have hout : (∑ w : Fin n, ((if w.val = (v.val + 1) % n then 1 else 0 : ℕ) : ℤ)) = 1 :=
+    Finset.sum_eq_single nxt (fun w _ hne => by
+        rw [ite_eq_right (fun h => hne (Fin.ext h)), Nat.cast_zero])
+      (fun h => absurd (Finset.mem_univ nxt) h) |>.trans (by simp [nxt])
+  have hin : (∑ u : Fin n, ((if v.val = (u.val + 1) % n then 1 else 0 : ℕ) : ℤ)) = 1 :=
+    Finset.sum_eq_single prv (fun u _ hne => by
+      rw [ite_eq_right (fun heq => hne (Fin.ext (by
         dsimp only [prv]
-        rw [heq]
-        exact (succ_mod_pred hn u).symm
-      simp only [hval, ↓reduceIte, Nat.cast_zero]
-    · intro h
-      exact absurd (Finset.mem_univ prv) h
+        rw [heq, succ_mod_pred hn u]))), Nat.cast_zero])
+      (fun h => absurd (Finset.mem_univ prv) h) |>.trans (by
+        have hmod : (prv.val + 1) % n = v.val := pred_mod_succ hn v
+        simp only [hmod, ↓reduceIte, Nat.cast_one])
   rw [hout, hin, sub_self]
 
 /-- Unit circulation around the cycle of `sharpCycleNetwork n ε`. -/
@@ -680,30 +605,23 @@ private theorem sharpCycle_reducedCost_eq_zero {n : ℕ} (hn : 2 ≤ n) (ε : �
   · have hv1 : v.val = 1 := by
       rw [hv, hu0, Nat.zero_add, Nat.mod_eq_of_lt (by omega)]
     have hv1_ne : v.val ≠ 0 := by omega
-    rw [ite_eq_left hu0, ite_eq_left hu0, ite_eq_right hv1_ne, hv1]
-    ring
+    rw [ite_eq_left hu0, ite_eq_left hu0, ite_eq_right hv1_ne, hv1, add_zero, sub_self]
   · rw [ite_eq_right hu0, ite_eq_right hu0]
     by_cases hu1 : u.val + 1 < n
     · have hv_eq : v.val = u.val + 1 := by rwa [Nat.mod_eq_of_lt hu1] at hv
-      have hv0 : v.val ≠ 0 := by omega
-      rw [ite_eq_right hv0, hv_eq]
+      rw [ite_eq_right (hv_eq ▸ Nat.succ_ne_zero _), hv_eq]
       have hcast : ((n - u.val : ℕ) : ℤ) = ((n - (u.val + 1) : ℕ) : ℤ) + 1 := by omega
-      rw [hcast]
-      ring
+      rw [hcast, add_mul, one_mul, add_comm (-ε), add_neg_cancel_right, sub_self]
     · have hun : u.val = n - 1 := by omega
       have hv0 : v.val = 0 := by
         rw [hv, hun, Nat.sub_add_cancel (by omega : 1 ≤ n), Nat.mod_self]
-      rw [ite_eq_left hv0, hun]
-      have hcast : ((n - (n - 1) : ℕ) : ℤ) = 1 := by omega
-      rw [hcast]
-      ring
+      rw [ite_eq_left hv0, hun, Nat.sub_sub_self (by omega : 1 ≤ n), Nat.cast_one, one_mul,
+        neg_add_cancel, sub_zero]
 
 private theorem sharpCycle_compSlackness_zero {n : ℕ} (hn : 2 ≤ n) (ε : ℤ) :
     (sharpCycleNetwork n ε).CompSlackness (sharpCycleZeroFlow n ε) (sharpCyclePotential n ε) := by
-  refine ⟨fun u v hlt => ?_, fun _ _ hpos => absurd hpos (by decide : ¬ 0 < (0 : ℕ))⟩
-  have hcap_pos : 0 < (sharpCycleNetwork n ε).cap u v := by
-    have h0 : sharpCycleZeroFlow n ε u v = 0 := rfl
-    omega
+  refine ⟨fun u v hlt => ?_, fun _ _ hpos => absurd hpos (Nat.not_lt_zero _)⟩
+  have hcap_pos : 0 < (sharpCycleNetwork n ε).cap u v := hlt
   have hv : v.val = (u.val + 1) % n := by
     by_contra hne
     simp [sharpCycleNetwork, hne] at hcap_pos
@@ -712,13 +630,11 @@ private theorem sharpCycle_compSlackness_zero {n : ℕ} (hn : 2 ≤ n) (ε : ℤ
 private theorem sharpCycle_compSlackness_unit {n : ℕ} (hn : 2 ≤ n) (ε : ℤ) :
     (sharpCycleNetwork n ε).CompSlackness (sharpCycleUnitFlow n hn ε)
       (sharpCyclePotential n ε) := by
-  refine ⟨fun u v hlt => ?_, fun u v hpos => ?_⟩
-  · have hsat : sharpCycleUnitFlow n hn ε u v = (sharpCycleNetwork n ε).cap u v := rfl
-    omega
-  · have hv : v.val = (u.val + 1) % n := by
-      by_contra hne
-      simp [sharpCycleUnitFlow, hne] at hpos
-    rw [sharpCycle_reducedCost_eq_zero hn ε hv]
+  refine ⟨fun u v hlt => absurd hlt (Nat.lt_irrefl _), fun u v hpos => ?_⟩
+  have hv : v.val = (u.val + 1) % n := by
+    by_contra hne
+    simp [sharpCycleUnitFlow, hne] at hpos
+  rw [sharpCycle_reducedCost_eq_zero hn ε hv]
 
 /-- **Sharpness of the `(n - 1) * ε` arc-fixing threshold:** on `sharpCycleNetwork n ε`
 (`n ≥ 2`, `0 < ε`), the zero flow is `ε`-optimal with `π = 0`, arc `(0, 1)` attains exact equality
@@ -732,31 +648,27 @@ theorem sharpCycle_boundary_witness (n : ℕ) (hn : 2 ≤ n) (ε : ℤ) (hε : 0
       (sharpCycleUnitFlow n hn ε).IsMinCost ∧
       sharpCycleUnitFlow n hn ε ⟨0, by omega⟩ ⟨1, by omega⟩ ≠
         sharpCycleZeroFlow n ε ⟨0, by omega⟩ ⟨1, by omega⟩ := by
-  have hv1 : (0 + 1) % n = 1 := by
-    rw [Nat.zero_add, Nat.mod_eq_of_lt (by omega : 1 < n)]
+  have hv1 : (0 + 1) % n = 1 := Nat.mod_eq_of_lt hn
+  have hnn : (0 : ℤ) ≤ ((n - 1 : ℕ) : ℤ) * ε := Int.mul_nonneg (Int.natCast_nonneg _) hε.le
   refine ⟨fun a ha => ?_, ?_,
     CostNetwork.isMinCost_of_compSlackness (sharpCycle_compSlackness_zero hn ε),
     CostNetwork.isMinCost_of_compSlackness (sharpCycle_compSlackness_unit hn ε), ?_⟩
   · rcases a with ⟨u, v, b⟩
     cases b
-    · exfalso
-      change 0 < sharpCycleZeroFlow n ε v u at ha
-      exact absurd ha (by decide : ¬ 0 < (0 : ℕ))
+    · exact absurd ha (Nat.not_lt_zero _)
     · have hv : v.val = (u.val + 1) % n := by
         by_contra hne
         simp [CostNetwork.Flow.resCap, sharpCycleNetwork, hne] at ha
       simp only [resReducedCost, CostNetwork.resCost, ↓reduceIte, sharpCycleNetwork, hv,
         add_zero, sub_zero]
       split_ifs
-      · have hnn : (0 : ℤ) ≤ ((n - 1 : ℕ) : ℤ) * ε := by nlinarith
-        omega
-      · omega
-  · have hnonneg : (0 : ℤ) ≤ ((n - 1 : ℕ) : ℤ) * ε := by nlinarith
-    simp only [reducedCost, sharpCycleNetwork, hv1, ↓reduceIte, add_zero, sub_zero]
-    exact abs_of_nonneg hnonneg
+      · exact (neg_nonpos.mpr hε.le).trans hnn
+      · exact le_rfl
+  · simp only [reducedCost, sharpCycleNetwork, hv1, ↓reduceIte, add_zero, sub_zero]
+    exact abs_of_nonneg hnn
   · change (if (1 : ℕ) = (0 + 1) % n then 1 else 0) ≠ 0
-    rw [hv1]
-    decide
+    rw [hv1, ite_eq_left rfl]
+    exact Nat.one_ne_zero
 
 end SharpCycle
 

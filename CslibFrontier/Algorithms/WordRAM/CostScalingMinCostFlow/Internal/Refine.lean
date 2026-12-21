@@ -8,10 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.CostScalingMinCostFlow.Internal.Discharge
-import CslibFrontier.Tactic.StrideOmega
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
+import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
 /-!
 # Internal outer `refine(ε)` loop invariant and phase bounds
@@ -83,15 +80,15 @@ private theorem sum_relCount_le {n : ℕ} {rel : Fin n → ℕ} (hb : ∀ v, rel
   calc (∑ v : Fin n, rel v)
       ≤ ∑ _ : Fin n, 3 * (n - 1) := Finset.sum_le_sum fun v _ => hb v
     _ = n * (3 * (n - 1)) := by simp
-    _ = 3 * n * (n - 1) := by ring
+    _ = 3 * n * (n - 1) := by rw [← Nat.mul_assoc, Nat.mul_comm n 3]
 
 private theorem sum_fin_add_of_eq_other {n : ℕ} {f₀ f₁ : Fin n → ℕ} {u : Fin n}
     (hother : ∀ v, v ≠ u → f₁ v = f₀ v) :
     (∑ v : Fin n, f₁ v) + f₀ u = (∑ v : Fin n, f₀ v) + f₁ u := by
   rw [← Finset.add_sum_erase Finset.univ f₁ (Finset.mem_univ u),
     ← Finset.add_sum_erase Finset.univ f₀ (Finset.mem_univ u),
-    Finset.sum_congr rfl fun v hv => hother v (Finset.mem_erase.mp hv).1]
-  ring
+    Finset.sum_congr rfl fun v hv => hother v (Finset.mem_erase.mp hv).1,
+    Nat.add_right_comm (f₁ u), Nat.add_comm (f₁ u), Nat.add_right_comm (f₀ u)]
 
 private theorem sum_relCount_ge_of_inc {n : ℕ} {rel₀ rel₁ : Fin n → ℕ} {u : Fin n}
     (hother : ∀ v, v ≠ u → rel₁ v = rel₀ v) (hinc : rel₀ u + 1 ≤ rel₁ u) :
@@ -161,11 +158,15 @@ theorem refineInv_to_dischargeInit {n : ℕ} {M : CostNetwork (Fin n) ℤ} {ε :
             relNot := fun _ => rfl
             nspBound := by simp }, ?_⟩
   unfold dischargeRank uWork
-  have h1 : 3 * (n - 1) - st.relCount u ≤ 3 * n := by omega
-  have h2 : (3 * (n - 1) - st.relCount u) * (2 * n + 1) ≤ 3 * n * (2 * n + 1) :=
-    Nat.mul_le_mul_right _ h1
-  have h3 : 2 * n - st.cur u ≤ 2 * n := Nat.sub_le _ _
-  split_ifs <;> nlinarith
+  have h2 := Nat.mul_le_mul_right (2 * n + 1)
+    ((Nat.sub_le (3 * (n - 1)) (st.relCount u)).trans (Nat.mul_le_mul_left 3 (Nat.sub_le n 1)))
+  have h1 : (if 0 < st.flow.excess u then 1 else 0) ≤ 1 := by
+    split_ifs
+    · exact le_rfl
+    · exact Nat.zero_le 1
+  rw [Nat.add_mul, one_mul, ← Nat.add_assoc (3 * n * (2 * n + 1))]
+  exact (Nat.add_le_add (Nat.add_le_add h2 (Nat.sub_le (2 * n) (st.cur u))) h1).trans
+    (Nat.le_add_right _ 2)
 
 theorem refineLoop_one_eq {n : ℕ} {M : CostNetwork (Fin n) ℤ} {ε : ℕ}
     {st : RefineState M} {u : Fin n} (hpos : st.pos < n) (hget : st.ord[st.pos]? = some u) :
@@ -226,20 +227,16 @@ theorem refine_step_inv {n : ℕ} {M : CostNetwork (Fin n) ℤ} {ε : ℕ} (hε 
     have hsum_eq : (∑ v : Fin n, res.relCount v) = ∑ v : Fin n, st.relCount v :=
       Finset.sum_congr rfl fun v _ =>
         if hvu : v = u then hvu ▸ hdis_inv.relNot hdid else hdis_inv.relOther v hvu
-    have hinv' := mkInv st.ord (st.pos + 1) hord_res (by omega)
-      (fun i hi x hgx => by
-        rcases Nat.lt_or_eq_of_le (Nat.le_of_lt_succ hi) with hi' | rfl
-        · exact hdis_inv.prefixInact hdid i hi' x hgx
-        · rw [hget, Option.some.injEq] at hgx
-          exact hgx ▸ hex_u_le)
-      (by
-        rw [hsum_eq]
-        exact Nat.le_trans hnsp_res (Nat.add_le_add_right hinv.nspBound 1))
+    have hinv' := mkInv st.ord (st.pos + 1) hord_res (Nat.succ_le_of_lt hpos)
+      (fun i hi x hgx => (Nat.lt_or_eq_of_le (Nat.le_of_lt_succ hi)).elim
+        (fun hi' => hdis_inv.prefixInact hdid i hi' x hgx)
+        (fun hi' => (Option.some.inj (hget.symm.trans (hi' ▸ hgx))) ▸ hex_u_le))
+      (hsum_eq.symm ▸ hnsp_res.trans (Nat.add_le_add_right hinv.nspBound 1))
     obtain ⟨htw1, htw2⟩ := htw_eq st.ord (st.pos + 1)
-    refine ⟨hinv', ?_, htw1, htw2,
-      by simp only [remRel, ← hres, hdid, Bool.false_eq_true, ↓reduceIte, hsum_eq]⟩
-    simp only [refineRank, ← hres, hsum_eq]
-    omega
+    exact ⟨hinv', by
+        simp only [refineRank, ← hres, hsum_eq]
+        exact Nat.add_lt_add_left (Nat.sub_lt_sub_left hpos (Nat.lt_succ_self _)) _,
+      htw1, htw2, by simp only [remRel, ← hres, hdid, Bool.false_eq_true, ↓reduceIte, hsum_eq]⟩
   · simp only [↓reduceIte]
     have hord_res : AdmissibleOrdered res.flow res.pi (moveToFront st.ord st.pos) := by
       simpa only [hdid, ↓reduceIte] using hdis_inv.ordOk
@@ -247,75 +244,65 @@ theorem refine_step_inv {n : ℕ} {M : CostNetwork (Fin n) ℤ} {ε : ℕ} (hε 
       sum_relCount_ge_of_inc hdis_inv.relOther (hdis_inv.relIf hdid)
     have hsum_le : (∑ v : Fin n, res.relCount v) ≤ 3 * n * (n - 1) :=
       sum_relCount_le hdis_inv.relBound
-    have hinv' := mkInv (moveToFront st.ord st.pos) 1 hord_res (by omega)
+    have hinv' := mkInv (moveToFront st.ord st.pos) 1 hord_res (Nat.zero_lt_of_lt hpos)
       (fun i hi x hgx => by
-        obtain rfl : i = 0 := by omega
-        rw [moveToFront_eq_cons hget] at hgx
-        simp only [List.getElem?_cons_zero, Option.some.injEq] at hgx
+        obtain rfl : i = 0 := Nat.eq_zero_of_le_zero (Nat.le_of_lt_succ hi)
+        rw [moveToFront_eq_cons hget, List.getElem?_cons_zero, Option.some.injEq] at hgx
         exact hgx ▸ hex_u_le)
-      (by stride_omega [hinv.nspBound])
+      ((hnsp_res.trans (Nat.add_le_add_right hinv.nspBound 1)).trans
+        ((Nat.add_le_add_right (Nat.add_le_add_left (Nat.le_sub_one_of_lt hpos) _) 1).trans
+          (Nat.add_le_add_right
+            (Nat.succ_mul _ (n - 1) ▸ Nat.mul_le_mul_right (n - 1) hsum_inc) 1)))
     obtain ⟨htw1, htw2⟩ := htw_eq (moveToFront st.ord st.pos) 1
-    refine ⟨hinv', ?_, htw1, htw2, ?_⟩
-    · unfold refineRank
-      rw [← hres]
-      stride_omega
-    · simp only [remRel, ← hres, hdid, ↓reduceIte]
-      omega
+    have hrem : (3 * n * (n - 1) - ∑ v : Fin n, res.relCount v) + 1 ≤
+        3 * n * (n - 1) - ∑ v : Fin n, st.relCount v :=
+      Nat.le_sub_of_add_le (by
+        rw [Nat.add_assoc, Nat.add_comm 1]
+        exact (Nat.add_le_add_left hsum_inc _).trans (Nat.sub_add_cancel hsum_le).le)
+    refine ⟨hinv', ?_, htw1, htw2, by simpa only [remRel, ← hres, hdid, ↓reduceIte] using hrem⟩
+    unfold refineRank
+    rw [← hres]
+    exact Nat.lt_of_lt_of_le
+      (Nat.add_lt_add_left (Nat.sub_lt (Nat.zero_lt_of_lt hpos) Nat.zero_lt_one) _)
+      (((Nat.succ_mul _ n ▸ Nat.mul_le_mul_right n hrem)).trans (Nat.le_add_right _ _))
 
 private theorem refineLoop_spec {n : ℕ} {M : CostNetwork (Fin n) ℤ} {ε : ℕ} (hε : 0 < ε)
     {f₀ : M.Flow} {π₀ : Fin n → ℤ} (hopt₀ : IsEpsOptimal M f₀ π₀ (2 * (ε : ℤ))) :
     ∀ (fuel : ℕ) (st : RefineState M),
       RefineInv M ε f₀ π₀ st → refineRank st ≤ fuel →
       RefineInv M ε f₀ π₀ (refineLoop M ε fuel st) ∧ (refineLoop M ε fuel st).pos = n
-  | 0, st, hinv, hrank => by
-    unfold refineRank at hrank
-    have hle := hinv.posLe
-    have hsub : n - st.pos ≤ 0 := Nat.le_of_add_left_le hrank
-    simp only [refineLoop]
-    exact ⟨hinv, by omega⟩
+  | 0, st, hinv, hrank => ⟨hinv, Nat.le_antisymm hinv.posLe (Nat.sub_eq_zero_iff_le.mp
+      (Nat.eq_zero_of_le_zero (Nat.le_of_add_left_le hrank)))⟩
   | fuel + 1, st, hinv, hrank => by
     rw [refineLoop_succ_eq]
     by_cases hpos : st.pos < n
-    · have hlen := admissibleOrdered_length_eq hinv.ordOk
-      have hget : st.ord[st.pos]? = some (st.ord[st.pos]'(hlen.symm ▸ hpos)) :=
-        List.getElem?_eq_getElem _
-      obtain ⟨hinv₁, hrank₁, _, _, _⟩ := refine_step_inv hε hopt₀ st hinv hpos hget
-      exact refineLoop_spec hε hopt₀ fuel _ hinv₁ (by omega)
+    · obtain ⟨hinv₁, hrank₁, _, _, _⟩ := refine_step_inv hε hopt₀ st hinv hpos
+        (List.getElem?_eq_getElem ((admissibleOrdered_length_eq hinv.ordOk).symm ▸ hpos))
+      exact refineLoop_spec hε hopt₀ fuel _ hinv₁
+        (Nat.le_of_lt_succ (Nat.lt_of_lt_of_le hrank₁ hrank))
     · rw [refineLoop_of_not_lt M ε st hpos 1, refineLoop_of_not_lt M ε st hpos fuel]
-      have hle := hinv.posLe
-      exact ⟨hinv, by omega⟩
+      exact ⟨hinv, Nat.le_antisymm hinv.posLe (not_lt.mp hpos)⟩
 
 theorem initRefineState_inv {n : ℕ} {M : CostNetwork (Fin n) ℤ} {ε : ℕ}
     {f₀ : M.Flow} {π₀ : Fin n → ℤ} :
     RefineInv M ε f₀ π₀ (initRefineState M (ofFlow f₀) π₀) ∧
       refineRank (initRefineState M (ofFlow f₀) π₀) ≤ 3 * n * n * n + n + 1 := by
   have h0opt := saturateNeg_zero_optimal M (ofFlow f₀) π₀
-  refine ⟨{ epsOpt := fun a ha => by
-              have h := h0opt a ha
-              dsimp only [initRefineState]
-              omega
-            ordOk := ⟨List.nodup_finRange n, List.mem_finRange, fun a ⟨hcap, hlt⟩ => by
-              have h := h0opt a hcap
-              dsimp only [initRefineState] at hlt
-              omega⟩
+  refine ⟨{ epsOpt := fun a ha =>
+              (neg_nonpos.mpr (Int.natCast_nonneg ε)).trans (neg_zero (G := ℤ) ▸ h0opt a ha)
+            ordOk := ⟨List.nodup_finRange n, List.mem_finRange, fun a ⟨hcap, hlt⟩ =>
+              absurd hlt (not_lt_of_ge (neg_zero (G := ℤ) ▸ h0opt a hcap))⟩
             posLe := Nat.zero_le n
-            prefixInact := fun _ hi => by
-              dsimp only [initRefineState] at hi
-              omega
+            prefixInact := fun _ hi => absurd hi (Nat.not_lt_zero _)
             curLe := fun _ => Nat.zero_le _
-            curInv := fun _ _ hj => by
-              dsimp only [initRefineState] at hj
-              omega
+            curInv := fun _ _ hj => absurd hj (Nat.not_lt_zero _)
             deficitEq := fun _ _ => rfl
             piTrack := fun _ => by simp
             relBound := fun _ => Nat.zero_le _
             nspBound := by simp }, ?_⟩
-  unfold refineRank
-  simp only [Finset.sum_const_zero, Nat.sub_zero]
-  have h1 : 3 * n * (n - 1) * n ≤ 3 * n * n * n := by
-    have hle : n - 1 ≤ n := Nat.sub_le n 1
-    gcongr
-  omega
+  simp only [refineRank, Finset.sum_const_zero, Nat.sub_zero]
+  exact (Nat.add_le_add_right (Nat.mul_le_mul_right n (Nat.mul_le_mul_left (3 * n)
+    (Nat.sub_le n 1))) n).trans (Nat.le_succ _)
 
 theorem refinePhase_inv {n : ℕ} {M : CostNetwork (Fin n) ℤ} {ε : ℕ} (hε : 0 < ε)
     {f₀ : M.Flow} {π₀ : Fin n → ℤ} (hopt : IsEpsOptimal M f₀ π₀ (2 * (ε : ℤ))) :
@@ -366,20 +353,25 @@ theorem refinePhase_core_bounds {n : ℕ} {M : CostNetwork (Fin n) ℤ} {ε : �
         Nat.mul_le_mul_right (n - 1) hsum_rel
       have h3 : 3 * n * (n - 1) * (n - 1) + n ≤ 3 * n ^ 3 := by
         rcases n with _ | _ | k
-        · omega
+        · exact Nat.zero_le _
         · simp
-        · have hpoly : 3 * (k + 2) * (k + 1) * (k + 1) + (k + 2) ≤ 3 * (k + 2) ^ 3 := by nlinarith
-          simpa using hpoly
-      omega
+        · set m := k + 2
+          have hsq : (k + 1) * (k + 1) + 1 ≤ m * m := by
+            have hm : m * m = (k + 1) * (k + 1) + (k + 1) + (k + 2) := by
+              rw [show m = (k + 1) + 1 from rfl, Nat.succ_mul (k + 1), Nat.mul_succ (k + 1)]
+            rw [hm, Nat.add_assoc]
+            exact Nat.add_le_add_left (Nat.le_add_left 1 _) _
+          have h3m : 3 * m * (k + 1) * (k + 1) + m ≤ 3 * m * ((k + 1) * (k + 1) + 1) := by
+            rw [Nat.mul_assoc (3 * m) (k + 1) (k + 1),
+              Nat.mul_add (3 * m) ((k + 1) * (k + 1)) 1, Nat.mul_one]
+            exact Nat.add_le_add_left (Nat.le_mul_of_pos_left m (Nat.succ_pos 2)) _
+          exact h3m.trans ((Nat.mul_le_mul_left (3 * m) hsq).trans (by
+            rw [pow_succ, Nat.pow_two, Nat.mul_assoc 3, ← Nat.mul_assoc m]))
+      exact (h1.trans (Nat.add_le_add_right h2 n)).trans h3
   have hpi : ∀ v, 0 ≤ π₀ v - st.pi v ∧ π₀ v - st.pi v ≤ (3 * (n - 1) : ℕ) * (ε : ℤ) := fun v => by
-    have htr := hinv.piTrack v
-    have hrb := hinv.relBound v
-    refine ⟨?_, ?_⟩
-    · have hnn : (0 : ℤ) ≤ (st.relCount v : ℤ) * (ε : ℤ) := by positivity
-      omega
-    · have hmul : (st.relCount v : ℤ) * (ε : ℤ) ≤ ((3 * (n - 1) : ℕ) : ℤ) * (ε : ℤ) :=
-        mul_le_mul_of_nonneg_right (Int.ofNat_le.mpr hrb) (Int.natCast_nonneg ε)
-      omega
+    rw [hinv.piTrack v, sub_sub_cancel]
+    exact ⟨Int.mul_nonneg (Int.natCast_nonneg _) (Int.natCast_nonneg _),
+      Int.mul_le_mul_of_nonneg_right (Int.ofNat_le.mpr (hinv.relBound v)) (Int.natCast_nonneg ε)⟩
   exact ⟨hex0, hinv.epsOpt, hinv.ordOk, hsum_rel, hnsp, hpi⟩
 
 end RefineInvariants

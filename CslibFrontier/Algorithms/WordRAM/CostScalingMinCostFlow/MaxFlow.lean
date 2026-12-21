@@ -10,10 +10,7 @@ module
 public import CslibFrontier.Algorithms.WordRAM.CostScalingMinCostFlow.Optimality
 public import CslibFrontier.Algorithms.WordRAM.CostScalingMinCostFlow.Solver
 import CslibFrontier.Algorithms.WordRAM.CostScalingMinCostFlow.Internal.Scaling
-import CslibFrontier.Tactic.Fits
 import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Exact `O(n³ log(n + 2))` maximum-flow specialization of cost scaling
@@ -71,66 +68,65 @@ variable {n : ℕ} (N : Network (Fin n))
 
 private theorem maxAbsCost_ofMaxFlowInstance_le_one :
     (ofMaxFlowInstance N).maxAbsCost ≤ 1 := by
-  unfold CostFlowInstance.maxAbsCost
   refine Finset.sup_le fun p _ => ?_
   dsimp only [ofMaxFlowInstance]
-  split_ifs <;> decide
+  split_ifs
+  · exact le_rfl
+  · exact Nat.zero_le 1
 
 private theorem inputFits_ofMaxFlowInstance {w : ℕ}
     (hw : Fits w (ofMaxFlowInstance N).wordBound) :
     InputFits w (ofMaxFlowInstance N).encode := by
   set M := ofMaxFlowInstance N
-  have hsq : (M.n + 1) ^ 2 = M.n * M.n + 2 * M.n + 1 := by ring
-  have htermU : 32 * (M.n * M.n + 2 * M.n + 1) ≤ M.wordBound := by
-    unfold CostFlowInstance.wordBound
-    have h1 : 16 * (M.n + 1) ^ 2 * 2 ≤ 16 * (M.n + 1) ^ 2 * (M.maxCap + 2) :=
-      Nat.mul_le_mul_left _ (by omega)
-    rw [hsq] at h1 ⊢
-    omega
+  have hU : 16 * (M.n + 1) ^ 2 * (M.maxCap + 2) ≤ M.wordBound :=
+    Nat.le_trans (Nat.le_add_left _ _) (Nat.le_add_right _ _)
+  have hC : 8 * (24 * M.n + 2) * (M.n + 2) * (M.maxAbsCost + 2) ≤ M.wordBound :=
+    Nat.le_trans (Nat.le_add_right _ _) (Nat.le_add_right _ _)
+  have h1sq : 1 ≤ (M.n + 1) ^ 2 := Nat.one_le_pow 2 _ (Nat.succ_pos _)
+  have hnsq : M.n ≤ (M.n + 1) ^ 2 :=
+    Nat.pow_two (M.n + 1) ▸ (Nat.le_succ _).trans (Nat.le_mul_of_pos_right _ (Nat.succ_pos _))
+  have hmnsq : M.n * M.n ≤ (M.n + 1) ^ 2 :=
+    Nat.pow_two (M.n + 1) ▸ Nat.mul_le_mul (Nat.le_succ _) (Nat.le_succ _)
   have hlen : M.encode.length ≤ M.wordBound := by
-    rw [M.length_encode]
-    have h2 : 2 * M.n * M.n = 2 * (M.n * M.n) := by ring
-    omega
+    rw [M.length_encode, Nat.mul_assoc]
+    have h4 : 1 + 2 * (M.n * M.n) + M.n ≤ 4 * (M.n + 1) ^ 2 := by
+      have hsum := Nat.add_le_add (Nat.add_le_add h1sq (Nat.mul_le_mul_left 2 hmnsq)) hnsq
+      have h4eq : (M.n + 1) ^ 2 + 2 * (M.n + 1) ^ 2 + (M.n + 1) ^ 2 = 4 * (M.n + 1) ^ 2 := by
+        rw [Nat.succ_mul 3, Nat.succ_mul 2, Nat.add_comm ((M.n + 1) ^ 2) (2 * _)]
+      exact h4eq ▸ hsum
+    have h4_32 : 4 * (M.n + 1) ^ 2 ≤ 16 * (M.n + 1) ^ 2 * (M.maxCap + 2) :=
+      (Nat.mul_le_mul_right _ (Nat.le_of_ble_eq_true rfl : 4 ≤ 16)).trans
+        (Nat.le_mul_of_pos_right _ (Nat.succ_pos _))
+    exact h4.trans (h4_32.trans hU)
   refine ⟨hw.of_le hlen, fun x hx => ?_⟩
   unfold CostFlowInstance.encode at hx
   rcases List.mem_cons.mp hx with rfl | hx
-  · fits
+  · exact hw.of_le ((M.length_encode ▸ Nat.le_add_left M.n _).trans hlen)
   · rcases List.mem_append.mp hx with hx | hx
     · rcases List.mem_append.mp hx with hx | hx
       · obtain ⟨u, _, hu⟩ := List.mem_flatMap.mp hx
         obtain ⟨v, _, rfl⟩ := List.mem_map.mp hu
-        have hcap := M.cap_le_maxCap u v
-        exact hw.of_le (by
-          unfold CostFlowInstance.wordBound
-          have h1 : 16 * 1 * (M.maxCap + 2) ≤ 16 * (M.n + 1) ^ 2 * (M.maxCap + 2) :=
-            Nat.mul_le_mul_right _ (by
-              rw [hsq]
-              omega)
-          omega)
+        exact hw.of_le (((M.cap_le_maxCap u v).trans (Nat.le_add_right _ 2)).trans
+          ((Nat.le_mul_of_pos_left _ (Nat.mul_pos (Nat.succ_pos 15) h1sq)).trans hU))
       · obtain ⟨u, _, hu⟩ := List.mem_flatMap.mp hx
         obtain ⟨v, _, rfl⟩ := List.mem_map.mp hu
-        have hc := M.cost_natAbs_le_maxAbsCost u v
-        have henc : Signed.encode (M.cost u v) ≤ 2 * M.maxAbsCost + 1 :=
-          Signed.encode_le_two_mul_add_one hc
-        exact hw.of_le (by
-          unfold CostFlowInstance.wordBound
-          have h1 : 8 * 2 * 2 * (M.maxAbsCost + 2) ≤
-              8 * (24 * M.n + 2) * (M.n + 2) * (M.maxAbsCost + 2) := by gcongr <;> omega
-          omega)
+        have henc : Signed.encode (M.cost u v) ≤ 2 * (M.maxAbsCost + 2) :=
+          (Signed.encode_le_two_mul_add_one (M.cost_natAbs_le_maxAbsCost u v)).trans (by
+            rw [Nat.mul_add]
+            exact Nat.add_le_add_left (Nat.le_of_ble_eq_true rfl) _)
+        have hcoef : 2 ≤ 8 * (24 * M.n + 2) * (M.n + 2) :=
+          ((Nat.le_of_ble_eq_true rfl : 2 ≤ 8).trans
+            (Nat.le_mul_of_pos_right _ (Nat.succ_pos _))).trans
+              (Nat.le_mul_of_pos_right _ (Nat.succ_pos _))
+        exact hw.of_le (henc.trans ((Nat.mul_le_mul_right _ hcoef).trans hC))
     · obtain ⟨v, _, rfl⟩ := List.mem_map.mp hx
-      have hbal : M.balance v = 0 := rfl
-      rw [hbal]
-      exact hw.of_le (by
-        have h0 : Signed.encode 0 = 0 := rfl
-        rw [h0]
-        omega)
+      exact hw.of_le (Nat.zero_le _)
 
 private theorem mcfTime_mono_cost {m C₁ C₂ : ℕ} (h : C₁ ≤ C₂) :
-    mcfTime m C₁ ≤ mcfTime m C₂ := by
-  unfold mcfTime
-  have hlog : Nat.log 2 ((m + 1) * (C₁ + 1) + 2) ≤ Nat.log 2 ((m + 1) * (C₂ + 1) + 2) :=
-    Nat.log_mono_right (by gcongr)
-  gcongr
+    mcfTime m C₁ ≤ mcfTime m C₂ :=
+  Nat.add_le_add_right (Nat.mul_le_mul_left _ (Nat.add_le_add_right
+    (Nat.log_mono_right (Nat.add_le_add_right
+      (Nat.mul_le_mul_left _ (Nat.add_le_add_right h 1)) 2)) 1)) _
 
 private theorem restrictMaxFlow_le_cap (g : (ofMaxFlowInstance N).toCostNetwork.Flow)
     (u v : Fin n) : g u.castSucc v.castSucc ≤ N.cap u v := by
@@ -149,9 +145,8 @@ private theorem flow_castSucc_balance_of_ne_t (g : (ofMaxFlowInstance N).toCostN
     have hne : v.val ≠ N.t.val := fun heq => hvt (Fin.ext heq)
     simpa [ofMaxFlowInstance, CostFlowInstance.toCostNetwork, v.isLt, hne] using
       g.le_cap v.castSucc (Fin.last n))
-  rw [hvr0] at hgb
-  simp only [Nat.cast_zero, add_zero] at hgb
-  omega
+  rw [hvr0, Nat.cast_zero, add_zero] at hgb
+  exact sub_eq_of_eq_add' (sub_eq_zero.mp hgb)
 
 private theorem restrictMaxFlow_conserve (g : (ofMaxFlowInstance N).toCostNetwork.Flow)
     (v : Fin n) (hvs : v ≠ N.s) (hvt : v ≠ N.t) :
@@ -162,8 +157,7 @@ private theorem restrictMaxFlow_conserve (g : (ofMaxFlowInstance N).toCostNetwor
     simpa [ofMaxFlowInstance, CostFlowInstance.toCostNetwork, v.isLt, hne] using
       g.le_cap (Fin.last n) v.castSucc)
   rw [hrv0, Nat.cast_zero] at hbal
-  have hcast : (∑ u : Fin n, (g u.castSucc v.castSucc : ℤ)) =
-      ∑ w : Fin n, (g v.castSucc w.castSucc : ℤ) := by omega
+  have hcast := (sub_eq_zero.mp hbal).symm
   rw [← Nat.cast_sum, ← Nat.cast_sum] at hcast
   exact Int.ofNat.inj hcast
 
@@ -224,7 +218,7 @@ private theorem extendMaxFlow_le_cap (hst : N.s ≠ N.t) (f : N.Flow) (hnonneg :
     have hv : f.value = (∑ w : Fin n, (f N.s w : ℤ)) -
         ∑ x : Fin n, (f x N.s : ℤ) := rfl
     have hcast : (f.value.toNat : ℤ) = f.value := Int.toNat_of_nonneg hnonneg
-    exact Nat.cast_le (α := ℤ).mp (by omega)
+    exact Int.ofNat_le.mp (hcast.symm ▸ (Int.sub_le_self _ hin).trans hout)
   dsimp only [extendMaxFlowFn, ofMaxFlowInstance, CostFlowInstance.toCostNetwork]
   by_cases hu : u.val < n
   · simp only [hu, ↓reduceDIte]
@@ -243,9 +237,8 @@ private theorem extendMaxFlow_le_cap (hst : N.s ≠ N.t) (f : N.Flow) (hnonneg :
       · simp only [hvs, hst, ne_eq, not_false_eq_true, and_self, ↓reduceIte]
         exact hval_le
       · simp [hvs]
-    · have hne : v.val ≠ N.s.val := by
-        have hs := N.s.isLt
-        omega
+    · have hne : v.val ≠ N.s.val :=
+        Nat.ne_of_gt (Nat.lt_of_lt_of_le N.s.isLt (Nat.le_of_not_lt hv))
       simp [hv, hne]
 
 private theorem extendMaxFlow_balance_eq (hst : N.s ≠ N.t) (f : N.Flow) (hnonneg : 0 ≤ f.value)
@@ -258,8 +251,7 @@ private theorem extendMaxFlow_balance_eq (hst : N.s ≠ N.t) (f : N.Flow) (hnonn
     exact sub_eq_zero.mpr Finset.sum_comm
   have ht_net : f.netOut N.t = -f.value := by
     have h1 := Fintype.sum_eq_add N.s N.t hst fun y hy => f.netOut_eq_zero hy.1 hy.2
-    have hs : f.netOut N.s = f.value := rfl
-    omega
+    exact eq_neg_of_add_eq_zero_right (h1.symm.trans htot_net)
   change (∑ w : Fin (n + 1), (extendMaxFlowFn N f x w : ℤ)) -
     (∑ u : Fin (n + 1), (extendMaxFlowFn N f u x : ℤ)) = 0
   by_cases hx : x.val < n
@@ -271,30 +263,22 @@ private theorem extendMaxFlow_balance_eq (hst : N.s ≠ N.t) (f : N.Flow) (hnonn
         f.netOut xv := rfl
     have hval_cast : (f.value.toNat : ℤ) = f.value := Int.toNat_of_nonneg hnonneg
     by_cases hxs : xv = N.s
-    · have hnet_s : f.netOut xv = f.value := hxs ▸ rfl
-      rw [ite_eq_right (fun h => hst (hxs ▸ Fin.ext h)), ite_eq_left (congrArg Fin.val hxs)]
-      simp only [Nat.cast_zero, add_zero]
-      omega
+    · rw [ite_eq_right (fun h => hst (hxs ▸ Fin.ext h)), ite_eq_left (congrArg Fin.val hxs),
+        Nat.cast_zero, add_zero, hval_cast, sub_add_eq_sub_sub, hnet_eq, hxs]
+      exact sub_self _
     · have hxs_val : x.val ≠ N.s.val := fun h => hxs (Fin.ext h)
       by_cases hxt : xv = N.t
-      · have hnet_t : f.netOut xv = -f.value := hxt ▸ ht_net
-        rw [ite_eq_left (congrArg Fin.val hxt), ite_eq_right hxs_val]
-        simp only [Nat.cast_zero, add_zero]
-        omega
-      · have hnet0 : f.netOut xv = 0 := f.netOut_eq_zero hxs hxt
-        rw [ite_eq_right (fun h => hxt (Fin.ext h)), ite_eq_right hxs_val]
-        simp only [Nat.cast_zero, add_zero]
-        omega
-  · have hx_last : x = Fin.last n := Fin.ext (by
-      simp only [Fin.val_last]
-      have hxlt := x.isLt
-      omega)
+      · rw [ite_eq_left (congrArg Fin.val hxt), ite_eq_right hxs_val, Nat.cast_zero, add_zero,
+          hval_cast, add_sub_right_comm, hnet_eq, hxt, ht_net]
+        exact neg_add_cancel _
+      · rw [ite_eq_right (fun h => hxt (Fin.ext h)), ite_eq_right hxs_val, Nat.cast_zero,
+          add_zero, add_zero, hnet_eq]
+        exact f.netOut_eq_zero hxs hxt
+  · have hx_last : x = Fin.last n :=
+      Fin.ext (Nat.le_antisymm (Nat.le_of_lt_succ x.isLt) (Nat.le_of_not_lt hx))
     subst hx_last
     have hll : extendMaxFlowFn N f (Fin.last n) (Fin.last n) = 0 := by
-      have hne : n ≠ N.s.val := by
-        have hs := N.s.isLt
-        omega
-      simp [extendMaxFlowFn, hne]
+      simp [extendMaxFlowFn, Nat.ne_of_gt N.s.isLt]
     rw [Fin.sum_univ_castSucc, Fin.sum_univ_castSucc]
     simp only [extendMaxFlowFn_last_castSucc, extendMaxFlowFn_castSucc_last, hll,
       Nat.cast_zero, add_zero]
@@ -322,17 +306,15 @@ private theorem isMaxFlow_restrictMaxFlow_of_isMinCost
   · have hval_f : (restrictMaxFlow N g).value = (g (Fin.last n) N.s.castSucc : ℤ) :=
       flow_castSucc_balance_of_ne_t N g hst
     by_cases hneg : h.value < 0
-    · rw [hval_f]
-      omega
+    · exact hval_f.symm ▸ hneg.le.trans (Int.natCast_nonneg _)
     · have hnonneg : 0 ≤ h.value := not_lt.mp hneg
       have hcmp := hgmin (extendMaxFlow N hst h hnonneg)
       rw [totalCost_ofMaxFlowInstance N hst g,
         totalCost_ofMaxFlowInstance N hst (extendMaxFlow N hst h hnonneg)] at hcmp
       have hext_rs : (extendMaxFlow N hst h hnonneg) (Fin.last n) N.s.castSucc = h.value.toNat := by
         simp [extendMaxFlow, extendMaxFlowFn]
-      have hcast : (h.value.toNat : ℤ) = h.value := Int.toNat_of_nonneg hnonneg
-      rw [hext_rs] at hcmp
-      linarith
+      rw [hext_rs, Int.toNat_of_nonneg hnonneg, neg_le_neg_iff] at hcmp
+      exact hval_f.symm ▸ hcmp
 
 /-- **Exact `O(n³ log(n + 2))` deterministic Word-RAM maximum flow via cost scaling:**
 running `program` on `ofMaxFlowInstance N` halts in `mcfTime (n + 1) 1` instructions

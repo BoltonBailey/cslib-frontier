@@ -10,9 +10,7 @@ module
 public import CslibFrontier.Algorithms.WordRAM.CostScalingMinCostFlow.Optimality
 import CslibFrontier.Foundations.Data.List.Finset
 import CslibFrontier.Foundations.Data.List.TakeQuantifiers
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
+import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
 /-!
 # Internal relabel-to-front `discharge` engine and `3(n - 1)` relabeling bound
@@ -75,15 +73,12 @@ section CoreDefs
     (h0 : ∀ v, f.excess v = 0) : M.Flow where
   toFun := f.toFun
   le_cap := f.le_cap
-  balance_eq v := by
-    have hv := h0 v
-    unfold Pseudoflow.excess at hv
-    omega
+  balance_eq v := sub_eq_of_eq_add (sub_eq_zero.mp (h0 v)).symm
 
 /-- Residual arc corresponding to slot `idx < 2 * n` leaving vertex `u`. -/
 @[expose] def slotArc {n : ℕ} (u : Fin n) (idx : ℕ) (hidx : idx < 2 * n) : ResArc (Fin n) :=
   if h : idx < n then ⟨u, ⟨idx, h⟩, true⟩
-  else ⟨u, ⟨idx - n, by omega⟩, false⟩
+  else ⟨u, ⟨idx - n, Nat.sub_lt_left_of_lt_add (not_lt.mp h) (Nat.two_mul n ▸ hidx)⟩, false⟩
 
 /-- Saturate every negative-reduced-cost residual arc of `(f, π)` on `M`, yielding a `0`-optimal
 pseudoflow. -/
@@ -119,8 +114,7 @@ pseudoflow. -/
     split_ifs with hf hxy hxy'
     · rcases hxy with ⟨rfl, rfl⟩
       simp only [Pseudoflow.resCap, hf, ↓reduceIte] at hδ
-      have hle := f.le_cap a.src a.dst
-      omega
+      exact (Nat.add_le_add_left hδ _).trans (Nat.add_sub_of_le (f.le_cap a.src a.dst)).le
     · exact f.le_cap x y
     · exact (Nat.sub_le _ _).trans (f.le_cap x y)
     · exact f.le_cap x y
@@ -213,25 +207,21 @@ variable {n : ℕ} {M : CostNetwork (Fin n) ℤ}
 
 theorem saturateNeg_zero_optimal (M : CostNetwork (Fin n) ℤ) (f : Pseudoflow M) (π : Fin n → ℤ) :
     (saturateNeg M f π).IsEpsOptimal π 0 := by
-  intro a ha
-  rcases a with ⟨u, v, b⟩
+  intro ⟨u, v, b⟩ ha
   cases b
   · simp only [Pseudoflow.resCap, Bool.false_eq_true, ↓reduceIte, saturateNeg] at ha
-    simp only [resReducedCost, CostNetwork.resCost, Bool.false_eq_true, ↓reduceIte, neg_zero]
+    rw [show (⟨u, v, false⟩ : ResArc (Fin n)) = flipArc ⟨v, u, true⟩ from rfl,
+      resReducedCost_flipArc, neg_zero]
     split_ifs at ha with hlt hgt
-    · unfold reducedCost at hlt
-      omega
-    · omega
-    · unfold reducedCost at hlt hgt
-      omega
+    · exact neg_nonneg.mpr hlt.le
+    · exact absurd ha (Nat.not_lt_zero _)
+    · exact neg_nonneg.mpr (not_lt.mp hgt)
   · simp only [Pseudoflow.resCap, ↓reduceIte, saturateNeg] at ha
-    simp only [resReducedCost, CostNetwork.resCost, ↓reduceIte, neg_zero]
+    rw [neg_zero]
     split_ifs at ha with hlt hgt
-    · omega
-    · unfold reducedCost at hgt
-      omega
-    · unfold reducedCost at hlt hgt
-      omega
+    · exact absurd (Nat.sub_self _ ▸ ha) (Nat.not_lt_zero _)
+    · exact hgt.le
+    · exact not_lt.mp hlt
 
 private theorem pseudoflow_sum_excess_eq_zero (f₀ : M.Flow) (f : Pseudoflow M) :
     (∑ v : Fin n, f.excess v) = 0 := by
@@ -243,16 +233,11 @@ private theorem pseudoflow_sum_excess_eq_zero (f₀ : M.Flow) (f : Pseudoflow M)
 theorem pseudoflow_excess_eq_zero_of_le_zero (f₀ : M.Flow) (f : Pseudoflow M)
     (hle : ∀ v, f.excess v ≤ 0) (v : Fin n) : f.excess v = 0 := by
   by_contra hne
-  have hlt : f.excess v < 0 := lt_of_le_of_ne (hle v) hne
-  have hneg : (∑ x : Fin n, f.excess x) < 0 := by
-    have hpos : 0 < ∑ x : Fin n, (-f.excess x) :=
-      Finset.sum_pos' (fun x _ => by
-        have := hle x
-        omega) ⟨v, Finset.mem_univ v, by omega⟩
-    rw [Finset.sum_neg_distrib] at hpos
-    omega
-  have h0 := pseudoflow_sum_excess_eq_zero f₀ f
-  omega
+  have hpos : 0 < ∑ x : Fin n, (-f.excess x) := Finset.sum_pos'
+    (fun x _ => neg_nonneg.mpr (hle x))
+    ⟨v, Finset.mem_univ v, neg_pos.mpr (lt_of_le_of_ne (hle v) hne)⟩
+  rw [Finset.sum_neg_distrib, pseudoflow_sum_excess_eq_zero f₀ f, neg_zero] at hpos
+  exact lt_irrefl 0 hpos
 
 theorem pseudoflow_excess_pushArc (f : Pseudoflow M) {a : ResArc (Fin n)} (hne : a.src ≠ a.dst)
     (δ : ℕ) (hδ : δ ≤ f.resCap a) (x : Fin n) :
@@ -261,91 +246,78 @@ theorem pseudoflow_excess_pushArc (f : Pseudoflow M) {a : ResArc (Fin n)} (hne :
   rcases a with ⟨u, v, b⟩
   dsimp only at hne ⊢
   cases b
-  · have hle_f : δ ≤ f.toFun v u := by
-      simpa [Pseudoflow.resCap] using hδ
-    have hcoe : ∀ p q : Fin n, ((pushArc f ⟨u, v, false⟩ δ hδ).toFun p q : ℤ) =
-        (f.toFun p q : ℤ) - (if p = v ∧ q = u then (δ : ℤ) else 0) := fun p q => by
+  · have hle_f : δ ≤ f.toFun v u := by simpa [Pseudoflow.resCap] using hδ
+    have hcoe (p q : Fin n) : ((pushArc f ⟨u, v, false⟩ δ hδ).toFun p q : ℤ) =
+        (f.toFun p q : ℤ) - (if p = v ∧ q = u then (δ : ℤ) else 0) := by
       simp only [pushArc, Bool.false_eq_true, ↓reduceIte]
       split_ifs with h
-      · rcases h with ⟨rfl, rfl⟩
-        omega
-      · omega
+      · exact Int.ofNat_sub (h.1 ▸ h.2 ▸ hle_f)
+      · exact (sub_zero _).symm
     unfold Pseudoflow.excess
     simp only [hcoe, Finset.sum_sub_distrib, sum_ite_and_fin_left, sum_ite_and_fin_right]
-    omega
-  · have hcoe : ∀ p q : Fin n, ((pushArc f ⟨u, v, true⟩ δ hδ).toFun p q : ℤ) =
-        (f.toFun p q : ℤ) + (if p = u ∧ q = v then (δ : ℤ) else 0) := fun p q => by
+    rw [← add_sub_assoc, sub_eq_add_neg _ (_ - _), neg_sub, ← add_sub_assoc, add_sub_right_comm,
+      sub_right_comm]
+  · have hcoe (p q : Fin n) : ((pushArc f ⟨u, v, true⟩ δ hδ).toFun p q : ℤ) =
+        (f.toFun p q : ℤ) + (if p = u ∧ q = v then (δ : ℤ) else 0) := by
       simp only [pushArc, ↓reduceIte]
-      split_ifs <;> omega
+      split_ifs
+      · exact Nat.cast_add _ _
+      · exact (add_zero _).symm
     unfold Pseudoflow.excess
     simp only [hcoe, Finset.sum_add_distrib, sum_ite_and_fin_left, sum_ite_and_fin_right]
-    omega
+    rw [← add_assoc, ← sub_sub, add_sub_right_comm, add_sub_right_comm]
 
 private theorem pushArc_resCap_pos_imp {f : Pseudoflow M} {a b : ResArc (Fin n)} {δ : ℕ}
     (hδ : δ ≤ f.resCap a) (hb : 0 < (pushArc f a δ hδ).resCap b) :
     0 < f.resCap b ∨ b = flipArc a := by
   rcases a with ⟨u, v, fa⟩
   rcases b with ⟨x, y, fb⟩
-  cases fa <;> cases fb
-  · simp only [Pseudoflow.resCap, pushArc, Bool.false_eq_true, ↓reduceIte] at hb ⊢
-    split_ifs at hb <;> omega
-  · simp only [Pseudoflow.resCap, pushArc, flipArc, Bool.not_false, Bool.false_eq_true,
-      ↓reduceIte] at hb ⊢
-    split_ifs at hb with h
-    · rcases h with ⟨rfl, rfl⟩
-      exact Or.inr rfl
+  cases fa <;> cases fb <;> simp only [Pseudoflow.resCap, pushArc, flipArc, Bool.not_false,
+    Bool.not_true, Bool.false_eq_true, ↓reduceIte] at hb ⊢
+  · split_ifs at hb
+    · exact Or.inl (Nat.lt_of_lt_of_le hb (Nat.sub_le _ _))
     · exact Or.inl hb
-  · simp only [Pseudoflow.resCap, pushArc, flipArc, Bool.not_true, Bool.false_eq_true,
-      ↓reduceIte] at hb ⊢
-    split_ifs at hb with h
-    · rcases h with ⟨rfl, rfl⟩
-      exact Or.inr rfl
+  · split_ifs at hb with h
+    · exact Or.inr (h.1 ▸ h.2 ▸ rfl)
     · exact Or.inl hb
-  · simp only [Pseudoflow.resCap, pushArc, ↓reduceIte] at hb ⊢
-    split_ifs at hb <;> omega
+  · split_ifs at hb with h
+    · exact Or.inr (h.1 ▸ h.2 ▸ rfl)
+    · exact Or.inl hb
+  · split_ifs at hb
+    · exact Or.inl (Nat.sub_pos_of_lt (Nat.lt_of_le_of_lt (Nat.le_add_right _ _)
+        (Nat.lt_of_sub_pos hb)))
+    · exact Or.inl hb
 
 private theorem pushArc_resCap_self {f : Pseudoflow M} {a : ResArc (Fin n)} {δ : ℕ}
     (hδ : δ ≤ f.resCap a) : (pushArc f a δ hδ).resCap a = f.resCap a - δ := by
   rcases a with ⟨u, v, b⟩
   cases b
   · simp [Pseudoflow.resCap, pushArc]
-  · simp only [Pseudoflow.resCap, pushArc, ↓reduceIte, and_self]
-    have hle := f.le_cap u v
-    simp only [Pseudoflow.resCap, ↓reduceIte] at hδ
-    omega
+  · simp only [Pseudoflow.resCap, pushArc, ↓reduceIte, and_self, Nat.sub_add_eq]
 
 private theorem pushArc_preserves_epsOptimal {f : Pseudoflow M} {π : Fin n → ℤ} {ε : ℤ}
     (hε : 0 ≤ ε) (hopt : f.IsEpsOptimal π ε) {a : ResArc (Fin n)} (hadm : f.IsAdmissible π a)
-    {δ : ℕ} (hδ : δ ≤ f.resCap a) : (pushArc f a δ hδ).IsEpsOptimal π ε := by
-  intro b hb
-  rcases pushArc_resCap_pos_imp hδ hb with hfb | rfl
-  · exact hopt b hfb
-  · rw [resReducedCost_flipArc]
-    have hneg := hadm.2
-    omega
+    {δ : ℕ} (hδ : δ ≤ f.resCap a) : (pushArc f a δ hδ).IsEpsOptimal π ε := fun b hb =>
+  (pushArc_resCap_pos_imp hδ hb).elim (hopt b) fun hfl => by
+    rw [hfl, resReducedCost_flipArc]
+    exact (neg_nonpos.mpr hε).trans (neg_nonneg.mpr hadm.2.le)
 
 private theorem pushArc_preserves_not_admissible {f : Pseudoflow M} {π : Fin n → ℤ}
     {a b : ResArc (Fin n)} (hadm : f.IsAdmissible π a) {δ : ℕ} (hδ : δ ≤ f.resCap a)
-    (hnb : ¬ f.IsAdmissible π b) : ¬ (pushArc f a δ hδ).IsAdmissible π b := by
-  intro ⟨hbcap, hbrc⟩
-  rcases pushArc_resCap_pos_imp hδ hbcap with hfb | rfl
-  · exact hnb ⟨hfb, hbrc⟩
-  · rw [resReducedCost_flipArc] at hbrc
-    have hneg := hadm.2
-    omega
+    (hnb : ¬ f.IsAdmissible π b) : ¬ (pushArc f a δ hδ).IsAdmissible π b := fun ⟨hbcap, hbrc⟩ =>
+  (pushArc_resCap_pos_imp hδ hbcap).elim (fun hfb => hnb ⟨hfb, hbrc⟩) fun hfl => by
+    rw [hfl, resReducedCost_flipArc] at hbrc
+    exact not_lt_of_gt (neg_pos.mpr hadm.2) hbrc
 
 private theorem pushArc_preserves_admissibleOrdered {f : Pseudoflow M} {π : Fin n → ℤ}
     {ord : List (Fin n)} (hord : AdmissibleOrdered f π ord) {a : ResArc (Fin n)}
     (hadm : f.IsAdmissible π a) {δ : ℕ} (hδ : δ ≤ f.resCap a) :
-    AdmissibleOrdered (pushArc f a δ hδ) π ord := by
-  refine ⟨hord.nodup, hord.mem, fun b hb => ?_⟩
-  rcases pushArc_resCap_pos_imp hδ hb.1 with hfb | rfl
-  · exact hord.idxOf_lt b ⟨hfb, hb.2⟩
-  · exfalso
-    have h1 := hb.2
-    rw [resReducedCost_flipArc] at h1
-    have hneg := hadm.2
-    omega
+    AdmissibleOrdered (pushArc f a δ hδ) π ord :=
+  ⟨hord.nodup, hord.mem, fun b hb => (pushArc_resCap_pos_imp hδ hb.1).elim
+    (fun hfb => hord.idxOf_lt b ⟨hfb, hb.2⟩) fun hfl => by
+      have h1 := hb.2
+      rw [hfl, resReducedCost_flipArc] at h1
+      exact absurd h1 (not_lt_of_gt (neg_pos.mpr hadm.2))⟩
 
 private theorem mem_slotArc_iff {u : Fin n} (a : ResArc (Fin n)) (hsrc : a.src = u) :
     ∃ (j : ℕ) (hj : j < 2 * n), slotArc u j hj = a := by
@@ -353,10 +325,10 @@ private theorem mem_slotArc_iff {u : Fin n} (a : ResArc (Fin n)) (hsrc : a.src =
   dsimp only at hsrc
   subst hsrc
   cases b
-  · refine ⟨n + v.val, by omega, ?_⟩
-    have hnot : ¬ n + v.val < n := by omega
-    simp only [slotArc, dite_eq_right hnot, Nat.add_sub_cancel_left, Fin.eta]
-  · refine ⟨v.val, by omega, ?_⟩
+  · refine ⟨n + v.val, Nat.two_mul n ▸ Nat.add_lt_add_left v.isLt n, ?_⟩
+    simp only [slotArc, dite_eq_right (Nat.not_lt_of_ge (Nat.le_add_right n v.val)),
+      Nat.add_sub_cancel_left, Fin.eta]
+  · refine ⟨v.val, Nat.lt_of_lt_of_le v.isLt (Nat.le_mul_of_pos_left n (Nat.succ_pos 1)), ?_⟩
     simp only [slotArc, dite_eq_left v.isLt, Fin.eta]
 
 theorem admissible_ne_endpoints {f : Pseudoflow M} {π : Fin n → ℤ} {ord : List (Fin n)}
@@ -416,16 +388,16 @@ private theorem moveToFront_idxOf_lt {ord : List (Fin n)} {pos : ℕ} {u : Fin n
   rw [List.idxOf_cons_ne _ hx.symm, List.idxOf_cons_ne _ hy.symm]
   by_cases hxA : x ∈ A <;> by_cases hyA : y ∈ A
   · rw [List.idxOf_append_of_mem hxA, List.idxOf_append_of_mem hyA] at hlt ⊢
-    omega
+    exact Nat.succ_lt_succ hlt
   · rw [List.idxOf_append_of_mem hxA, List.idxOf_append_of_notMem hyA]
-    have hxlt : A.idxOf x < A.length := List.idxOf_lt_length_iff.mpr hxA
-    omega
+    exact Nat.succ_lt_succ ((List.idxOf_lt_length_iff.mpr hxA).trans_le (Nat.le_add_right _ _))
   · rw [List.idxOf_append_of_notMem hxA, List.idxOf_append_of_mem hyA] at hlt
-    have hylt : A.idxOf y < A.length := List.idxOf_lt_length_iff.mpr hyA
-    omega
+    exact absurd hlt (Nat.not_lt_of_ge ((List.idxOf_lt_length_iff.mpr hyA).le.trans
+      (Nat.le_add_right _ _)))
   · rw [List.idxOf_append_of_notMem hxA, List.idxOf_append_of_notMem hyA] at hlt ⊢
     rw [List.idxOf_cons_ne _ hx.symm, List.idxOf_cons_ne _ hy.symm] at hlt
-    omega
+    exact Nat.succ_lt_succ (Nat.add_lt_add_left (Nat.lt_of_succ_lt_succ
+      (Nat.lt_of_add_lt_add_left (by simpa only [Nat.add_succ] using hlt))) _)
 
 private theorem relabel_preserves_invariants {ε : ℕ} {f : Pseudoflow M} {π : Fin n → ℤ}
     {ord : List (Fin n)} {pos : ℕ} {u : Fin n}
@@ -436,54 +408,48 @@ private theorem relabel_preserves_invariants {ε : ℕ} {f : Pseudoflow M} {π :
       AdmissibleOrdered f (relabelPi π u ε) (moveToFront ord pos) ∧
       ∀ a : ResArc (Fin n), a.src ≠ u → ¬ f.IsAdmissible π a →
         ¬ f.IsAdmissible (relabelPi π u ε) a := by
-  have hrc : ∀ a : ResArc (Fin n),
-      resReducedCost M (relabelPi π u ε) a =
-        resReducedCost M π a - (if a.src = u then (ε : ℤ) else 0) +
-          (if a.dst = u then (ε : ℤ) else 0) := fun a => by
+  have hrc (a : ResArc (Fin n)) : resReducedCost M (relabelPi π u ε) a =
+      resReducedCost M π a - (if a.src = u then (ε : ℤ) else 0) +
+        (if a.dst = u then (ε : ℤ) else 0) := by
     unfold resReducedCost relabelPi
-    by_cases hs : a.src = u <;> by_cases hd : a.dst = u <;> simp [hs, hd] <;> omega
+    by_cases hs : a.src = u <;> by_cases hd : a.dst = u
+    · simp only [hs, hd, ↓reduceIte, Function.update_self]
+      rw [← add_sub_assoc, sub_sub_sub_cancel_right, sub_add_cancel]
+    · simp only [hs, hd, ↓reduceIte, Function.update_self, Function.update_of_ne hd]
+      rw [← add_sub_assoc, sub_right_comm, add_zero]
+    · simp only [hs, hd, ↓reduceIte, Function.update_self, Function.update_of_ne hs]
+      rw [sub_zero, sub_eq_add_neg _ (π u - _), neg_sub, ← add_sub_assoc, add_sub_right_comm]
+    · simp only [hs, hd, ↓reduceIte, Function.update_of_ne hs, Function.update_of_ne hd,
+        sub_zero, add_zero]
   have hopt' : f.IsEpsOptimal (relabelPi π u ε) (ε : ℤ) := fun a ha => by
     rw [hrc a]
-    by_cases hs : a.src = u <;> by_cases hd : a.dst = u
-    · have h := hopt a ha
-      simp [hs, hd]
-      omega
-    · have h := hno_out a hs ha
-      simp [hs, hd]
-      omega
-    · have h := hopt a ha
-      simp [hs, hd]
-      omega
-    · have h := hopt a ha
-      simp [hs, hd]
-      omega
+    by_cases hs : a.src = u <;> by_cases hd : a.dst = u <;> simp only [hs, hd, ↓reduceIte,
+      sub_add_cancel, add_zero, sub_zero]
+    · exact hopt a ha
+    · exact zero_sub (ε : ℤ) ▸ sub_le_sub_right (hno_out a hs ha) (ε : ℤ)
+    · exact (hopt a ha).trans (le_add_of_nonneg_right (Int.natCast_nonneg ε))
+    · exact hopt a ha
   obtain ⟨hnd', hmem'⟩ := moveToFront_nodup_mem hord.nodup hord.mem hget
-  have hord' : AdmissibleOrdered f (relabelPi π u ε) (moveToFront ord pos) := by
-    refine ⟨hnd', hmem', fun a ⟨hacap, harc⟩ => ?_⟩
-    rw [hrc a] at harc
+  refine ⟨hopt', ⟨hnd', hmem', fun a ⟨hacap, harc⟩ => ?_⟩, fun a hne hna ⟨hacap, harc⟩ => ?_⟩
+  · rw [hrc a] at harc
     by_cases hd : a.dst = u
-    · exfalso
-      by_cases hs : a.src = u
-      · have h := hno_out a hs hacap
-        simp [hs, hd] at harc
-        omega
-      · have h := hopt a hacap
-        simp [hs, hd] at harc
-        omega
     · by_cases hs : a.src = u
-      · rw [moveToFront_eq_cons hget, hs, List.idxOf_cons_self,
-          List.idxOf_cons_ne _ (Ne.symm hd)]
-        omega
+      · simp only [hs, hd, ↓reduceIte, sub_add_cancel] at harc
+        exact absurd harc (not_lt_of_ge (hno_out a hs hacap))
+      · simp only [hs, hd, ↓reduceIte, sub_zero] at harc
+        exact absurd harc (not_lt_of_ge (neg_add_cancel (ε : ℤ) ▸
+          Int.add_le_add_right (hopt a hacap) (ε : ℤ)))
+    · by_cases hs : a.src = u
+      · rw [moveToFront_eq_cons hget, hs, List.idxOf_cons_self, List.idxOf_cons_ne _ (Ne.symm hd)]
+        exact Nat.zero_lt_succ _
       · simp only [hs, hd, ↓reduceIte, sub_zero, add_zero] at harc
         exact moveToFront_idxOf_lt hget hs hd (hord.idxOf_lt a ⟨hacap, harc⟩)
-  refine ⟨hopt', hord', fun a hne hna ⟨hacap, harc⟩ => ?_⟩
-  rw [hrc a] at harc
-  by_cases hd : a.dst = u
-  · have h := hopt a hacap
-    simp [hne, hd] at harc
-    omega
-  · simp only [hne, hd, ↓reduceIte, sub_zero, add_zero] at harc
-    exact hna ⟨hacap, harc⟩
+  · rw [hrc a] at harc
+    by_cases hd : a.dst = u
+    · simp only [hne, hd, ↓reduceIte, sub_zero] at harc
+      exact not_lt_of_ge (neg_add_cancel (ε : ℤ) ▸ Int.add_le_add_right (hopt a hacap) (ε : ℤ)) harc
+    · simp only [hne, hd, ↓reduceIte, sub_zero, add_zero] at harc
+      exact hna ⟨hacap, harc⟩
 
 end BasicInvariants
 
@@ -492,6 +458,9 @@ end BasicInvariants
 section Telescoping
 
 variable {n : ℕ} {M : CostNetwork (Fin n) ℤ}
+
+private theorem int_step_cancel {m a b a0 b0 c d : ℤ}
+    (h1 : c ≤ m + a - b) (h2 : -d ≤ -m + b0 - a0) : (a0 - a) - (b0 - b) ≤ d - c := by omega
 
 private theorem exists_deficit_path {f₀ : M.Flow} {f : Pseudoflow M} {u : Fin n}
     (hpos : 0 < f.excess u) :
@@ -505,28 +474,28 @@ private theorem exists_deficit_path {f₀ : M.Flow} {f : Pseudoflow M} {u : Fin 
   have hsum_pos : 0 < ∑ x ∈ S, f.excess x :=
     Finset.sum_pos'
       (fun x hx => not_lt.mp fun hlt => hnone x hlt (Finset.mem_filter.mp hx).2) ⟨u, huS, hpos⟩
-  have hex_diff : ∀ x : Fin n,
-      f.excess x = ∑ y : Fin n,
-        (((f.toFun y x : ℤ) - (f₀ y x : ℤ)) - ((f.toFun x y : ℤ) - (f₀ x y : ℤ))) := fun x => by
-    have h0 := f₀.balance_eq x
+  have hex_diff (x : Fin n) : f.excess x = ∑ y : Fin n,
+      (((f.toFun y x : ℤ) - (f₀ y x : ℤ)) - ((f.toFun x y : ℤ) - (f₀ x y : ℤ))) := by
     unfold Pseudoflow.excess
+    rw [← f₀.balance_eq x]
     simp only [Finset.sum_sub_distrib]
-    omega
+    rw [sub_eq_add_neg (_ - _) (_ - _), neg_sub, ← add_sub_assoc, sub_add_eq_add_sub,
+      sub_add_eq_add_sub (∑ y : Fin n, (f.toFun y x : ℤ)),
+      add_comm (∑ y : Fin n, (f.toFun y x : ℤ))]
   have hcut : (∑ x ∈ S, f.excess x) =
       ∑ x ∈ S, ∑ y ∈ Finset.univ \ S,
         (((f.toFun y x : ℤ) - (f₀ y x : ℤ)) - ((f.toFun x y : ℤ) - (f₀ x y : ℤ))) := by
     rw [Finset.sum_congr rfl fun x _ => hex_diff x]
     exact sum_sdiff_antisymm S (fun x y => (f.toFun y x : ℤ) - (f₀ y x : ℤ))
-  have hnonpos :
-      (∑ x ∈ S, ∑ y ∈ Finset.univ \ S,
-        (((f.toFun y x : ℤ) - (f₀ y x : ℤ)) - ((f.toFun x y : ℤ) - (f₀ x y : ℤ)))) ≤ 0 := by
-    refine Finset.sum_nonpos fun x hx => Finset.sum_nonpos fun y hy => ?_
-    have hnot : ¬ flowDiffRel f₀.toFun f.toFun x y := fun hxy =>
-      (Finset.mem_sdiff.mp hy).2
-        (Finset.mem_filter.mpr ⟨Finset.mem_univ y, (Finset.mem_filter.mp hx).2.tail hxy⟩)
-    unfold flowDiffRel at hnot
-    omega
-  omega
+  have hnonpos : (∑ x ∈ S, ∑ y ∈ Finset.univ \ S,
+      (((f.toFun y x : ℤ) - (f₀ y x : ℤ)) - ((f.toFun x y : ℤ) - (f₀ x y : ℤ)))) ≤ 0 :=
+    Finset.sum_nonpos fun x hx => Finset.sum_nonpos fun y hy => by
+      have hnot := not_or.mp fun hxy : flowDiffRel f₀.toFun f.toFun x y =>
+        (Finset.mem_sdiff.mp hy).2
+          (Finset.mem_filter.mpr ⟨Finset.mem_univ y, (Finset.mem_filter.mp hx).2.tail hxy⟩)
+      exact sub_nonpos.mpr ((sub_nonpos.mpr (Int.ofNat_le.mpr (not_lt.mp hnot.2))).trans
+        (sub_nonneg.mpr (Int.ofNat_le.mpr (not_lt.mp hnot.1))))
+  exact not_lt_of_ge (hcut ▸ hnonpos) hsum_pos
 
 private theorem step_potential_diff_le {ε : ℕ} {f₀ : M.Flow} {π₀ : Fin n → ℤ}
     (hopt₀ : IsEpsOptimal M f₀ π₀ (2 * (ε : ℤ))) {f : Pseudoflow M} {π : Fin n → ℤ}
@@ -535,28 +504,14 @@ private theorem step_potential_diff_le {ε : ℕ} {f₀ : M.Flow} {π₀ : Fin n
       c ≤ resReducedCost M π a) :
     (π₀ x - π x) - (π₀ y - π y) ≤ 2 * (ε : ℤ) - c := by
   rcases hrel with hlt | hlt
-  · have hf_cap : 0 < f.resCap ⟨x, y, true⟩ := by
-      have hcap := f₀.le_cap x y
-      simp only [Pseudoflow.resCap, ↓reduceIte]
-      omega
-    have hf0_cap : 0 < f₀.resCap ⟨y, x, false⟩ := by
-      simp only [CostNetwork.Flow.resCap, Bool.false_eq_true, ↓reduceIte]
-      omega
-    have h1 := hstep ⟨x, y, true⟩ rfl rfl hf_cap
-    have h2 := hopt₀ ⟨y, x, false⟩ hf0_cap
+  · have h1 := hstep ⟨x, y, true⟩ rfl rfl (Nat.sub_pos_of_lt (hlt.trans_le (f₀.le_cap x y)))
+    have h2 := hopt₀ ⟨y, x, false⟩ (Nat.zero_lt_of_lt hlt)
     simp only [resReducedCost, CostNetwork.resCost, ↓reduceIte, Bool.false_eq_true] at h1 h2
-    omega
-  · have hf_cap : 0 < f.resCap ⟨x, y, false⟩ := by
-      simp only [Pseudoflow.resCap, Bool.false_eq_true, ↓reduceIte]
-      omega
-    have hf0_cap : 0 < f₀.resCap ⟨y, x, true⟩ := by
-      have hcap := f.le_cap y x
-      simp only [CostNetwork.Flow.resCap, ↓reduceIte]
-      omega
-    have h1 := hstep ⟨x, y, false⟩ rfl rfl hf_cap
-    have h2 := hopt₀ ⟨y, x, true⟩ hf0_cap
+    exact int_step_cancel h1 h2
+  · have h1 := hstep ⟨x, y, false⟩ rfl rfl (Nat.zero_lt_of_lt hlt)
+    have h2 := hopt₀ ⟨y, x, true⟩ (Nat.sub_pos_of_lt (hlt.trans_le (f.le_cap y x)))
     simp only [resReducedCost, CostNetwork.resCost, ↓reduceIte, Bool.false_eq_true] at h1 h2
-    omega
+    exact int_step_cancel (m := -M.cost y x) h1 (by simpa only [neg_neg] using h2)
 
 private theorem path_potential_telescope {ε : ℕ} {f₀ : M.Flow} {π₀ : Fin n → ℤ}
     (hopt₀ : IsEpsOptimal M f₀ π₀ (2 * (ε : ℤ))) {f : Pseudoflow M} {π : Fin n → ℤ}
@@ -579,9 +534,11 @@ private theorem path_potential_telescope {ε : ℕ} {f₀ : M.Flow} {π₀ : Fin
     have ih := path_potential_telescope hopt₀ hopt (w :: qs) w y rfl hlast'
       fun e he => harcs e (List.mem_cons_of_mem _ he)
     simp only [List.length_cons, Nat.add_sub_cancel] at ih ⊢
-    have hcast : ((qs.length + 1 : ℕ) : ℤ) = (qs.length : ℤ) + 1 := by omega
-    rw [hcast]
-    nlinarith
+    rw [Nat.cast_add, Nat.cast_one, add_mul, one_mul, add_comm _ (3 * (ε : ℤ))]
+    have h2 : 2 * (ε : ℤ) - -(ε : ℤ) = 3 * (ε : ℤ) := by
+      rw [sub_neg_eq_add, show (3 : ℤ) = 2 + 1 from rfl, add_mul, one_mul]
+    rw [h2] at h1
+    exact sub_add_sub_cancel (π₀ z - π z) (π₀ w - π w) (π₀ y - π y) ▸ add_le_add h1 ih
 
 /-- Sharp first-arc path telescoping bound: right before relabeling active vertex `u`,
 `π₀ u - π u + ε ≤ 3 * (n - 1) * ε`. -/
@@ -593,9 +550,7 @@ private theorem relabel_potential_drop_le {ε : ℕ} {f₀ : M.Flow} {π₀ : Fi
     π₀ u - π u + (ε : ℤ) ≤ (3 * (n - 1) : ℕ) * (ε : ℤ) := by
   obtain ⟨w, hw_neg, hreach⟩ := exists_deficit_path (f₀ := f₀) hpos
   obtain ⟨p, hnd, hh, hl, harcs⟩ := exists_nodup_list_of_reflTransGen hreach
-  have huw : u ≠ w := fun heq => by
-    subst heq
-    omega
+  have huw : u ≠ w := fun heq => not_lt_of_gt hpos (heq ▸ hw_neg)
   have hlen : p.length ≤ n := by
     simpa [Fintype.card_fin] using hnd.length_le_card
   cases p with
@@ -613,19 +568,23 @@ private theorem relabel_potential_drop_le {ε : ℕ} {f₀ : M.Flow} {π₀ : Fi
         (fun arc hs _ hcap => hno_out arc hs hcap)
       have htail := path_potential_telescope hopt₀ hopt (v₁ :: qs) v₁ w rfl hlast'
         fun e he => harcs e (List.mem_cons_of_mem _ he)
-      have hpw : π w = π₀ w := hdef w hw_neg
+      rw [hdef w hw_neg, sub_self, sub_zero] at htail
+      rw [sub_zero] at hfirst
       simp only [List.length_cons, Nat.add_sub_cancel] at htail hlen
-      have hle_n : qs.length + 1 ≤ n - 1 := by omega
       have h1 : π₀ a - π a + (ε : ℤ) ≤ ((qs.length + 1 : ℕ) : ℤ) * (3 * (ε : ℤ)) := by
-        push_cast
-        linarith
-      have h2 : ((qs.length + 1 : ℕ) : ℤ) * (3 * (ε : ℤ)) ≤
-          ((n - 1 : ℕ) : ℤ) * (3 * (ε : ℤ)) :=
-        mul_le_mul_of_nonneg_right (Int.ofNat_le.mpr hle_n) (by positivity)
+        have hsum := Int.add_le_add_right (sub_add_cancel (π₀ a - π a) (π₀ v₁ - π v₁) ▸
+          add_le_add hfirst htail) (ε : ℤ)
+        have hrhs : 2 * (ε : ℤ) + (qs.length : ℤ) * (3 * (ε : ℤ)) + (ε : ℤ) =
+            ((qs.length + 1 : ℕ) : ℤ) * (3 * (ε : ℤ)) := by
+          rw [Nat.cast_add, Nat.cast_one, add_mul, one_mul, add_right_comm,
+            show (3 : ℤ) * (ε : ℤ) = 2 * (ε : ℤ) + (ε : ℤ) by
+              rw [show (3 : ℤ) = 2 + 1 from rfl, add_mul, one_mul], add_comm]
+        exact hrhs ▸ hsum
+      have h2 := Int.mul_le_mul_of_nonneg_right (Int.ofNat_le.mpr (Nat.le_sub_of_add_le hlen))
+        (Int.mul_nonneg (Int.natCast_nonneg 3) (Int.natCast_nonneg ε))
       have h3 : ((n - 1 : ℕ) : ℤ) * (3 * (ε : ℤ)) = (3 * (n - 1) : ℕ) * (ε : ℤ) := by
-        push_cast
-        ring
-      omega
+        rw [Nat.cast_mul, Nat.cast_ofNat, ← mul_assoc, mul_comm ((n - 1 : ℕ) : ℤ) 3]
+      exact (h1.trans h2).trans h3.le
 
 end Telescoping
 
@@ -743,16 +702,18 @@ private theorem pushArc_excess_other_ge {M : CostNetwork (Fin n) ℤ} (f : Pseud
     {a : ResArc (Fin n)} {u : Fin n} (ha_src : a.src = u) (hne : a.src ≠ a.dst)
     (δ : ℕ) (hδ : δ ≤ f.resCap a) {x : Fin n} (hxu : x ≠ u) :
     f.excess x ≤ (pushArc f a δ hδ).excess x := by
-  have hpush := pseudoflow_excess_pushArc f hne δ hδ x
-  rw [ite_eq_right (ha_src.symm ▸ hxu), sub_zero] at hpush
-  split_ifs at hpush <;> omega
+  rw [pseudoflow_excess_pushArc f hne δ hδ x, ite_eq_right (ha_src.symm ▸ hxu), sub_zero]
+  split_ifs
+  · exact le_add_of_nonneg_right (Int.natCast_nonneg δ)
+  · rw [add_zero]
 
 private theorem uWork_cur_succ {M : CostNetwork (Fin n) ℤ} (r : DischargeResult M) {u : Fin n}
     (hlt : r.cur u < 2 * n) (f' : Pseudoflow M) (nsp' : ℕ) :
     uWork u ⟨f', r.pi, Function.update r.cur u (r.cur u + 1), r.relCount, nsp', r.didRelabel⟩ + 1 =
       uWork u r := by
   simp only [uWork, Function.update_self]
-  omega
+  rw [Nat.add_assoc, Nat.sub_succ (2 * n)]
+  exact congrArg _ (Nat.succ_pred_eq_of_pos (Nat.sub_pos_of_lt hlt))
 
 private theorem no_admissible_out_of_cur_eq {M : CostNetwork (Fin n) ℤ} {f : Pseudoflow M}
     {π : Fin n → ℤ} {cur : Fin n → ℕ} {u : Fin n} (hcur_eq : cur u = 2 * n)
@@ -760,20 +721,18 @@ private theorem no_admissible_out_of_cur_eq {M : CostNetwork (Fin n) ℤ} {f : P
     (a : ResArc (Fin n)) (hs : a.src = u) (hcap : 0 < f.resCap a) :
     0 ≤ resReducedCost M π a := by
   obtain ⟨j, hj, hslot⟩ := mem_slotArc_iff a hs
-  have hna := hcurInv u j (hcur_eq ▸ hj) hj
-  rw [hslot] at hna
-  exact not_lt.mp fun hlt0 => hna ⟨hcap, hlt0⟩
+  exact not_lt.mp fun hlt0 => hcurInv u j (hcur_eq ▸ hj) hj (hslot.symm ▸ ⟨hcap, hlt0⟩)
 
 private theorem uWork_relabel_succ {M : CostNetwork (Fin n) ℤ} {ε : ℕ} (r : DischargeResult M)
     {u : Fin n} (hcur_eq : r.cur u = 2 * n) (hrel_lt : r.relCount u + 1 ≤ 3 * (n - 1)) :
     uWork u ⟨r.flow, relabelPi r.pi u ε, Function.update r.cur u 0,
       Function.update r.relCount u (r.relCount u + 1), r.nonsatPushes, true⟩ + 1 =
       uWork u r := by
-  unfold uWork
-  simp only [Function.update_self, hcur_eq, Nat.sub_self, Nat.sub_zero, add_zero]
-  have hsub : 3 * (n - 1) - r.relCount u = (3 * (n - 1) - (r.relCount u + 1)) + 1 := by omega
-  rw [hsub, Nat.add_mul, one_mul]
-  omega
+  simp only [uWork, Function.update_self, hcur_eq, Nat.sub_self, Nat.sub_zero, add_zero]
+  have hsub : 3 * (n - 1) - r.relCount u = (3 * (n - 1) - (r.relCount u + 1)) + 1 := by
+    rw [Nat.sub_succ]
+    exact (Nat.succ_pred_eq_of_pos (Nat.sub_pos_of_lt (Nat.lt_of_succ_le hrel_lt))).symm
+  rw [hsub, Nat.add_mul, one_mul, Nat.add_assoc]
 
 section StepProofs
 
@@ -794,10 +753,9 @@ private theorem pushArc_preserves_prefixInact {r : DischargeResult M}
   have hxa_dst : x ≠ a.dst := fun heq => by
     have hlt := hord_raw.idxOf_lt a ha_adm
     rw [ha_src, ← heq, hord_u, hord_x] at hlt
-    omega
-  have hxs : x ≠ a.src := ha_src.symm ▸ fun heq => by
-    rw [heq, hord_u] at hord_x
-    omega
+    exact Nat.not_lt_of_ge hi.le hlt
+  have hxs : x ≠ a.src :=
+    ha_src.symm ▸ fun heq => Nat.ne_of_lt hi (hord_x.symm.trans (heq ▸ hord_u))
   have hsame := pseudoflow_excess_pushArc r.flow hne_end δ hδ x
   rw [ite_eq_right hxs, ite_eq_right hxa_dst, sub_zero, add_zero] at hsame
   exact hsame.symm ▸ hinv.prefixInact hrel i hi x hgx
@@ -812,13 +770,12 @@ private theorem pushArc_preserves_curInv {r : DischargeResult M}
       then Function.update r.cur u (r.cur u + 1) else r.cur) x)
     (hj2 : j < 2 * n) :
     ¬ (pushArc r.flow (slotArc u (r.cur u) hlt) δ hδ).IsAdmissible r.pi (slotArc x j hj2) := by
-  have hprev : ∀ y k (_hk : k < r.cur y) (hk2 : k < 2 * n),
-      ¬ (pushArc r.flow (slotArc u (r.cur u) hlt) δ hδ).IsAdmissible r.pi (slotArc y k hk2) :=
-    fun y k hk hk2 => pushArc_preserves_not_admissible ha_adm hδ (hinv.curInv y k hk hk2)
+  have hprev (y : Fin n) (k : ℕ) (hk : k < r.cur y) (hk2 : k < 2 * n) :=
+    pushArc_preserves_not_admissible ha_adm hδ (hinv.curInv y k hk hk2)
   split_ifs at hj with hsat
   · refine curInv_update_succ hprev hlt (fun ⟨hcap', _⟩ => ?_) x j hj hj2
     rw [pushArc_resCap_self, hsat, Nat.sub_self] at hcap'
-    omega
+    exact Nat.not_lt_zero _ hcap'
   · exact hprev x j hj hj2
 
 private theorem discharge_push_step_inv (hget : ord₀[pos₀]? = some u)
@@ -829,8 +786,7 @@ private theorem discharge_push_step_inv (hget : ord₀[pos₀]? = some u)
     DischargeStepPost M ε f₀ π₀ ord₀ pos₀ u rel₀ nsp₀ r (discharge M ε u 1 r) := by
   set a := slotArc u (r.cur u) hlt
   set rcCap := r.flow.resCap a
-  have ha_adm : r.flow.IsAdmissible r.pi a := hadm
-  have hne_end : a.src ≠ a.dst := admissible_ne_endpoints hinv.ordOk ha_adm
+  have hne_end : a.src ≠ a.dst := admissible_ne_endpoints hinv.ordOk hadm
   have ha_src : a.src = u := by
     simp only [a, slotArc]
     split_ifs <;> rfl
@@ -842,50 +798,52 @@ private theorem discharge_push_step_inv (hget : ord₀[pos₀]? = some u)
   have hex_u : f'.excess u = r.flow.excess u - (δ : ℤ) := by
     simpa only [ha_src, ha_src ▸ hne_end, ↓reduceIte, add_zero] using
       pseudoflow_excess_pushArc r.flow hne_end δ (Nat.min_le_right _ _) u
-  have hex_u_nonneg : 0 ≤ f'.excess u :=
-    hex_u.symm ▸ sub_nonneg.mpr
-      (le_trans (Int.ofNat_le.mpr (Nat.min_le_left exNat rcCap)) (by omega))
+  have hex_u_nonneg : 0 ≤ f'.excess u := hex_u.symm ▸ sub_nonneg.mpr
+    ((Int.ofNat_le.mpr (Nat.min_le_left exNat rcCap)).trans (Int.toNat_of_nonneg hact.le).le)
+  have hex_u_zero (h : δ < rcCap) : f'.excess u = 0 := by
+    rw [hex_u, show δ = exNat from Nat.min_eq_left (Nat.le_of_not_gt fun hgt =>
+      Nat.ne_of_lt h (Nat.min_eq_right hgt.le)), Int.toNat_of_nonneg hact.le, sub_self]
   have hinv' : DischargeInv M ε f₀ π₀ ord₀ pos₀ u rel₀ nsp₀
       ⟨f', r.pi, cur', r.relCount, nsp', r.didRelabel⟩ :=
     { hinv with
-      epsOpt := pushArc_preserves_epsOptimal (Int.natCast_nonneg ε) hinv.epsOpt ha_adm
+      epsOpt := pushArc_preserves_epsOptimal (Int.natCast_nonneg ε) hinv.epsOpt hadm
         (Nat.min_le_right _ _)
-      ordOk := pushArc_preserves_admissibleOrdered hinv.ordOk ha_adm (Nat.min_le_right _ _)
-      prefixInact := fun hrel _ hi _ hgx =>
-        pushArc_preserves_prefixInact hget hinv ha_src ha_adm hne_end (Nat.min_le_right _ _)
-          hrel hi hgx
+      ordOk := pushArc_preserves_admissibleOrdered hinv.ordOk hadm (Nat.min_le_right _ _)
+      prefixInact := fun hrel _ hi _ hgx => pushArc_preserves_prefixInact hget hinv ha_src hadm
+        hne_end (Nat.min_le_right _ _) hrel hi hgx
       curLe := fun x => by
-        by_cases hsat : δ = rcCap <;>
-          simp [cur', hsat, curLe_update hinv.curLe (val := r.cur u + 1) (by omega), hinv.curLe]
-      curInv := pushArc_preserves_curInv hinv hlt ha_adm (Nat.min_le_right _ _)
-      deficitEq := fun w (hw : f'.excess w < 0) =>
-        hinv.deficitEq w (lt_of_le_of_lt (pushArc_excess_other_ge r.flow ha_src hne_end δ
-          (Nat.min_le_right _ _) fun heq => absurd (heq ▸ hex_u_nonneg) (not_le.mpr hw)) hw)
+        by_cases hsat : δ = rcCap <;> simp [cur', hsat,
+          curLe_update hinv.curLe (val := r.cur u + 1) (Nat.succ_le_of_lt hlt), hinv.curLe]
+      curInv := pushArc_preserves_curInv hinv hlt hadm (Nat.min_le_right _ _)
+      deficitEq := fun w (hw : f'.excess w < 0) => hinv.deficitEq w (lt_of_le_of_lt
+        (pushArc_excess_other_ge r.flow ha_src hne_end δ (Nat.min_le_right _ _)
+          fun heq => absurd (heq ▸ hex_u_nonneg) (not_le.mpr hw)) hw)
       nspBound := by
-        have hnsp := hinv.nspBound
-        have hnot_le : ¬ r.flow.excess u ≤ 0 := by omega
-        simp only [hnot_le, ↓reduceIte, add_zero] at hnsp
+        have hnsp : r.nonsatPushes ≤ nsp₀ := by
+          simpa only [ite_eq_right (not_le_of_gt hact), add_zero] using hinv.nspBound
         dsimp only [nsp']
-        split_ifs <;> omega }
-  have hr1 : discharge M ε u 1 r = ⟨f', r.pi, cur', r.relCount, nsp', r.didRelabel⟩ := by
-    simp only [discharge, hact, ↓reduceIte, hlt, ↓reduceDIte]
-    exact ite_eq_left hadm
-  rw [hr1]
+        by_cases hlt_rc : δ < rcCap
+        · simpa only [hlt_rc, (hex_u_zero hlt_rc).le, ↓reduceIte] using Nat.add_le_add_right hnsp 1
+        · exact (ite_eq_right hlt_rc).symm ▸ hnsp.trans (Nat.le_add_right _ _) }
+  rw [show discharge M ε u 1 r = ⟨f', r.pi, cur', r.relCount, nsp', r.didRelabel⟩ by
+    simpa only [discharge, hact, ↓reduceIte, hlt, ↓reduceDIte] using ite_eq_left hadm]
   by_cases hsat : δ = rcCap
   · have hcu : cur' = Function.update r.cur u (r.cur u + 1) := ite_eq_left hsat
     have huw : uWork u ⟨f', r.pi, cur', r.relCount, nsp', r.didRelabel⟩ + 1 = uWork u r :=
       hcu ▸ uWork_cur_succ r hlt f' nsp'
-    refine ⟨hinv', ?_, Or.inr (by omega), by omega, fun v hvu => by
-        change cur' v = r.cur v
-        rw [hcu, Function.update_of_ne hvu]⟩
-    simp only [dischargeRank, hact, ↓reduceIte]
-    split_ifs <;> omega
+    exact ⟨hinv', by
+        simp only [dischargeRank, hact, ↓reduceIte, ← huw]
+        exact Nat.lt_succ_of_le
+          (Nat.add_le_add_left (by split_ifs <;> exact Nat.le_of_ble_eq_true rfl) _),
+      Or.inr huw.le, (Nat.le_succ _).trans huw.le,
+      fun v hvu => (congrFun hcu v).trans (Function.update_of_ne hvu _ _)⟩
   · have hcu : cur' = r.cur := ite_eq_right hsat
-    have hnot_pos : ¬ 0 < f'.excess u := by omega
-    refine ⟨hinv', ?_, Or.inl (not_lt.mp hnot_pos), by simp [uWork, hcu],
-      fun v _ => congrFun hcu v⟩
-    simp only [dischargeRank, uWork, hcu, hact, hnot_pos, ↓reduceIte]
-    omega
+    have hnot_pos : ¬ 0 < f'.excess u := not_lt_of_ge
+      (hex_u_zero (Nat.lt_of_le_of_ne (Nat.min_le_right _ _) hsat)).le
+    exact ⟨hinv', by
+        simpa only [dischargeRank, uWork, hcu, hact, hnot_pos, ↓reduceIte, add_zero] using
+          Nat.lt_succ_self _,
+      Or.inl (not_lt.mp hnot_pos), by simp [uWork, hcu], fun v _ => congrFun hcu v⟩
 
 private theorem relabel_preserves_discharge_ord {r : DischargeResult M}
     (hget : ord₀[pos₀]? = some u)
@@ -921,12 +879,8 @@ private theorem discharge_relabel_step_inv (hε : 0 < ε)
   have hno_out := no_admissible_out_of_cur_eq hcur_eq hinv.curInv
   have hdrop := relabel_potential_drop_le hopt₀ hinv.epsOpt hinv.deficitEq hact hno_out
   have hrel_lt : r.relCount u + 1 ≤ 3 * (n - 1) := by
-    have htr := hinv.piTrack u
-    have hmul : ((r.relCount u + 1 : ℕ) : ℤ) * (ε : ℤ) ≤
-        ((3 * (n - 1) : ℕ) : ℤ) * (ε : ℤ) := by
-      push_cast at htr hdrop ⊢
-      linarith
-    exact Int.ofNat_le.mp (le_of_mul_le_mul_right hmul (Int.natCast_pos.mpr hε))
+    rw [hinv.piTrack u, sub_sub_cancel, ← add_one_mul, ← Nat.cast_one, ← Nat.cast_add] at hdrop
+    exact Int.ofNat_le.mp (Int.le_of_mul_le_mul_right hdrop (Int.natCast_pos.mpr hε))
   obtain ⟨hord', hopt', hna'⟩ := relabel_preserves_discharge_ord hget hinv hno_out
   have hinv' : DischargeInv M ε f₀ π₀ ord₀ pos₀ u rel₀ nsp₀
       ⟨r.flow, relabelPi r.pi u ε, Function.update r.cur u 0,
@@ -939,32 +893,27 @@ private theorem discharge_relabel_step_inv (hε : 0 < ε)
         by_cases hxu : x = u
         · subst hxu
           simp only [Function.update_self] at hj
-          omega
+          exact absurd hj (Nat.not_lt_zero _)
         · have hsrc_ne : (slotArc x j hj2).src ≠ u := by
             simp only [slotArc]
             split_ifs <;> exact hxu
           exact hna' _ hsrc_ne
             (hinv.curInv x j (by simpa only [Function.update_of_ne hxu] using hj) hj2)
       deficitEq := fun w hw => by
-        dsimp only at hw
-        have hwu : w ≠ u := fun heq => by
-          rw [heq] at hw
-          omega
+        have hwu : w ≠ u := fun heq => not_lt_of_gt hact (heq ▸ hw)
         simpa only [relabelPi, Function.update_of_ne hwu] using hinv.deficitEq w hw
       piTrack := fun v => by
         by_cases hvu : v = u
         · subst hvu
-          simp only [relabelPi, Function.update_self, hinv.piTrack v]
-          push_cast
-          ring
+          simp only [relabelPi, Function.update_self, hinv.piTrack v, Nat.cast_add, Nat.cast_one,
+            add_mul, one_mul, sub_sub]
         · simpa only [relabelPi, Function.update_of_ne hvu] using hinv.piTrack v
       relBound := fun v => by
         by_cases hvu : v = u
         · subst hvu
           simpa only [Function.update_self] using hrel_lt
         · simpa only [Function.update_of_ne hvu] using hinv.relBound v
-      relOther := fun v hvu => by
-        simpa only [Function.update_of_ne hvu] using hinv.relOther v hvu
+      relOther := fun v hvu => by simpa only [Function.update_of_ne hvu] using hinv.relOther v hvu
       relMono := by simpa only [Function.update_self] using Nat.le_succ_of_le hinv.relMono
       relIf := fun _ => by simpa only [Function.update_self] using Nat.succ_le_succ hinv.relMono
       relNot := fun h => by simp at h
@@ -975,11 +924,10 @@ private theorem discharge_relabel_step_inv (hε : 0 < ε)
     simp only [discharge, hact, ↓reduceIte, hlt, ↓reduceDIte]
   have huw := uWork_relabel_succ (ε := ε) r hcur_eq hrel_lt
   rw [hr1]
-  refine ⟨hinv', ?_, Or.inr (by omega), by omega, fun v hvu => by
-      simp only [Function.update_of_ne hvu]⟩
-  unfold dischargeRank
-  simp only [hact, ↓reduceIte]
-  omega
+  exact ⟨hinv', by
+      simp only [dischargeRank, hact, ↓reduceIte]
+      exact Nat.lt_of_succ_le (Nat.add_right_comm _ 1 1 ▸ congrArg (· + 1) huw).le,
+    Or.inr huw.le, (Nat.le_succ _).trans huw.le, fun v hvu => Function.update_of_ne hvu _ _⟩
 
 theorem discharge_step_inv (hε : 0 < ε) (hopt₀ : IsEpsOptimal M f₀ π₀ (2 * (ε : ℤ)))
     (hget : ord₀[pos₀]? = some u) (r : DischargeResult M)
@@ -995,13 +943,12 @@ theorem discharge_step_inv (hε : 0 < ε) (hopt₀ : IsEpsOptimal M f₀ π₀ (
         simp only [discharge, hact, ↓reduceIte, hlt, ↓reduceDIte, hadm]
       have huw := uWork_cur_succ r hlt r.flow r.nonsatPushes
       rw [hr1]
-      refine ⟨{ hinv with
-          curLe := curLe_update hinv.curLe (by omega)
-          curInv := curInv_update_succ hinv.curInv hlt hadm }, ?_, Or.inr (by omega), by omega,
-        fun v hvu => by simp only [Function.update_of_ne hvu]⟩
-      unfold dischargeRank
-      simp only [hact, ↓reduceIte]
-      omega
+      exact ⟨{ hinv with
+          curLe := curLe_update hinv.curLe (Nat.succ_le_of_lt hlt)
+          curInv := curInv_update_succ hinv.curInv hlt hadm },
+        by simp only [dischargeRank, hact, ↓reduceIte]
+           exact Nat.lt_of_succ_le (Nat.add_right_comm _ 1 1 ▸ congrArg (· + 1) huw).le,
+        Or.inr huw.le, (Nat.le_succ _).trans huw.le, fun v hvu => Function.update_of_ne hvu _ _⟩
   · exact discharge_relabel_step_inv hε hopt₀ hget r hinv hact hlt
 
 theorem discharge_spec (hε : 0 < ε) (hopt₀ : IsEpsOptimal M f₀ π₀ (2 * (ε : ℤ)))
@@ -1019,7 +966,8 @@ theorem discharge_spec (hε : 0 < ε) (hopt₀ : IsEpsOptimal M f₀ π₀ (2 * 
     rw [discharge_succ_eq]
     by_cases hact : 0 < r.flow.excess u
     · obtain ⟨hinv₁, hrank₁, _, _, _⟩ := discharge_step_inv hε hopt₀ hget r hinv hact
-      exact discharge_spec hε hopt₀ hget fuel _ hinv₁ (by omega)
+      exact discharge_spec hε hopt₀ hget fuel _ hinv₁
+        (Nat.le_of_lt_succ (Nat.lt_of_lt_of_le hrank₁ hrank))
     · rw [discharge_of_not_pos M ε u r hact 1, discharge_of_not_pos M ε u r hact fuel]
       exact ⟨hinv, not_lt.mp hact⟩
 
