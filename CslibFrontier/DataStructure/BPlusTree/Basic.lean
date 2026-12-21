@@ -8,9 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Data.List.SortedAssoc
+import CslibFrontier.DataStructure.MultiWay.Basic
 import CslibFrontier.Foundations.Data.List.FoldMax
+import CslibFrontier.Foundations.Data.List.FoldrRec
 import Mathlib.Algebra.BigOperators.Group.List.Basic
-import Mathlib.Order.Nat
 
 /-!
 # B+-trees
@@ -289,10 +290,8 @@ theorem leavesRest_cons : leavesRest ((k, c) :: rest) = c.leaves ++ leavesRest r
 
 /-- The leaves of a list of branches are those of its children, in order. -/
 @[simp] theorem leavesRest_eq_flatMap :
-    leavesRest rest = rest.flatMap fun e => e.child.leaves := by
-  induction rest with
-  | nil => rfl
-  | cons e _ ih => exact e.casesOn fun _ _ => by simp [leavesRest_cons, ih]
+    leavesRest rest = rest.flatMap fun e => e.child.leaves :=
+  ForMathlib.List.flatMap_eq_of_rec leavesRest rfl (fun ⟨_, _⟩ _ => rfl) rest
 
 /-- The entries of a leaf. -/
 @[simp] theorem toList_leaf : (leaf entries : BPlusTree α β).toList = entries := by
@@ -323,10 +322,13 @@ theorem heightRest_cons :
     heightRest ((k, c) :: rest) = max (c.height + 1) (heightRest rest) := rfl
 
 private theorem heightRest_eq_foldr :
-    heightRest rest = (rest.map fun e => e.child.height + 1).foldr max 0 := by
-  induction rest with
-  | nil => rfl
-  | cons e rest ih => exact congrArg (max (e.child.height + 1)) ih
+    heightRest rest = (rest.map fun e => e.child.height + 1).foldr max 0 :=
+  ForMathlib.List.foldr_map_eq_of_rec heightRest rfl (fun ⟨_, _⟩ _ => rfl) rest
+
+private theorem height_node_eq_foldr :
+    (node first rest).height =
+      max (first.height + 1) ((rest.map fun e => e.child.height + 1).foldr max 0) :=
+  congrArg (max _) heightRest_eq_foldr
 
 /-- A bound on the height contribution of a list of branches is a bound for every child. -/
 theorem heightRest_le_iff {n : ℕ} : heightRest rest ≤ n ↔ ∀ e ∈ rest, e.child.height + 1 ≤ n := by
@@ -343,10 +345,8 @@ theorem heightRest_le_iff {n : ℕ} : heightRest rest ≤ n ↔ ∀ e ∈ rest, 
 
 /-- Mapping a list of branches maps each child and keeps the separators. -/
 @[simp] theorem mapRest_eq_map (f : β → γ) :
-    mapRest f rest = rest.map fun e : Branch α β => (e.1, e.child.map f) := by
-  induction rest with
-  | nil => rfl
-  | cons e _ ih => exact e.casesOn fun _ _ => by simp [mapRest, ih]
+    mapRest f rest = rest.map fun e : Branch α β => (e.1, e.child.map f) :=
+  ForMathlib.List.map_eq_of_rec (mapRest f) rfl (fun ⟨_, _⟩ _ => rfl) rest
 
 /-- A leaf has no children. -/
 @[simp] theorem children_leaf : (leaf entries : BPlusTree α β).children = [] := rfl
@@ -368,12 +368,10 @@ variable {tr : BPlusTree α β}
 
 /-- A child of a node is smaller than the node: the measure for recursion into a child. -/
 theorem sizeOf_lt_of_mem_children {first c : BPlusTree α β} {rest : List (Branch α β)}
-    (hc : c ∈ (node first rest).children) : sizeOf c < sizeOf (node first rest) := by
-  simp only [children_node, List.mem_cons, List.mem_map] at hc
-  rcases hc with rfl | ⟨⟨a, c⟩, he, rfl⟩
-  · simp [node.sizeOf_spec]; omega
-  · have := List.sizeOf_lt_of_mem he
-    simp [Prod.mk.sizeOf_spec, node.sizeOf_spec] at this ⊢; omega
+    (hc : c ∈ (node first rest).children) : sizeOf c < sizeOf (node first rest) :=
+  MultiWay.sizeOf_lt_of_mem_children (child := Branch.child)
+    (by simp only [node.sizeOf_spec]; omega) (by simp only [node.sizeOf_spec]; omega)
+    (fun ⟨_, _⟩ _ => by simp only [Prod.mk.sizeOf_spec, Branch.child_mk]; omega) hc
 
 /-- Induction on B+-trees, with a hypothesis for the first child and for every child among the
 branches. This replaces the raw nested recursor in proofs. -/
@@ -415,8 +413,8 @@ theorem height_pos : 0 < tr.height := by
 /-- The trees of height `1` are the leaves. -/
 theorem height_eq_one_iff : tr.height = 1 ↔ ∃ entries, tr = .leaf entries := by
   cases tr with
-  | leaf entries => simp
-  | node first rest =>
+  | leaf _ => simp
+  | node first _ =>
     have := height_pos (tr := first)
     simp only [height_node, reduceCtorEq, exists_false, iff_false]; omega
 
@@ -446,31 +444,18 @@ theorem height_eq_one_iff : tr.height = 1 ↔ ∃ entries, tr = .leaf entries :=
 /-- Mapping over values preserves the height. -/
 @[simp] theorem height_map (f : β → γ) : (tr.map f).height = tr.height := by
   induction tr with
-  | leaf entries => simp
-  | node first rest ih₁ ih₂ =>
-    simp only [map_node, height_node, heightRest_eq_foldr, mapRest_eq_map, ih₁, List.map_map]
-    exact congrArg _ (congrArg _ (List.map_congr_left fun e he => by simp [ih₂ e he]))
-
-private theorem mem_children_cases {P : Prop} {c : BPlusTree α β} (hc : c ∈ tr.children)
-    (hfirst : ∀ fst rest, tr = .node fst rest → c = fst → P)
-    (hrest : ∀ fst rest (e : Branch α β), tr = .node fst rest → e ∈ rest → c = e.child → P) :
-    P := by
-  cases tr with
-  | leaf entries => nomatch hc
-  | node fst rest =>
-    rcases List.mem_cons.1 hc with rfl | hc
-    · exact hfirst c rest rfl rfl
-    · obtain ⟨e, he, rfl⟩ := List.mem_map.1 hc
-      exact hrest fst rest e rfl he rfl
+  | leaf _ => rfl
+  | node _ _ ih₁ ih₂ =>
+    rw [map_node, height_node_eq_foldr, height_node_eq_foldr, mapRest_eq_map]
+    exact MultiWay.nodeHeight_map_eq ih₁ ih₂
 
 /-- The entries of a child form a sublist of those of the tree. -/
 theorem toList_sublist_of_mem_children {c : BPlusTree α β} (hc : c ∈ tr.children) :
     c.toList.Sublist tr.toList :=
-  mem_children_cases hc (fun _ _ htr hc => htr ▸ hc ▸ toList_node ▸ List.sublist_append_left _ _)
-    fun _ _ _ htr he hc => htr ▸ hc ▸ toList_node ▸ List.flatMap_def.symm ▸
-      (List.sublist_flatten_of_mem
-        (List.mem_map_of_mem (f := fun e : Branch α β => e.child.toList) he)).trans
-        (List.sublist_append_right _ _)
+  match tr, hc with
+  | .node _ _, hc => toList_node.symm ▸
+      MultiWay.sublist_entries_of_mem_children (child := Branch.child)
+        BPlusTree.toList (fun e => e.child.toList) (fun _ _ => .refl _) hc
 
 /-- A child among the branches is lower than its node. -/
 theorem height_succ_le_of_mem_rest {first : BPlusTree α β} {rest : List (Branch α β)}
@@ -485,8 +470,9 @@ theorem height_first_succ_le {first : BPlusTree α β} {rest : List (Branch α �
 /-- A child is lower than its tree. -/
 theorem height_succ_le_of_mem_children {c : BPlusTree α β} (hc : c ∈ tr.children) :
     c.height + 1 ≤ tr.height :=
-  mem_children_cases hc (fun _ _ htr hc => htr ▸ hc ▸ height_first_succ_le)
-    fun _ _ _ htr he hc => htr ▸ hc ▸ height_succ_le_of_mem_rest he
+  match tr, hc with
+  | .node _ _, hc => height_node_eq_foldr.symm ▸
+      MultiWay.height_succ_le_nodeHeight_of_mem_children (child := Branch.child) BPlusTree.height hc
 
 /-! ### Inversion -/
 
@@ -501,9 +487,10 @@ theorem Balanced.height_of_mem_rest (h : Balanced (.node fst rest)) {e : Branch 
 
 /-- A balanced node is one higher than its first child. -/
 theorem Balanced.height_node (h : Balanced (.node fst rest)) :
-    (BPlusTree.node fst rest).height = fst.height + 1 := by
-  rw [BPlusTree.height_node]
-  exact max_eq_left (heightRest_le_iff.2 fun e he => by rw [h.height_of_mem_rest he])
+    (BPlusTree.node fst rest).height = fst.height + 1 :=
+  height_node_eq_foldr.trans <|
+    MultiWay.nodeHeight_eq_succ_of_forall_eq (child := Branch.child) BPlusTree.height
+      fun _ he => h.height_of_mem_rest he
 
 /-- The first child of a balanced node is balanced. -/
 theorem Balanced.first (h : Balanced (.node fst rest)) : Balanced fst :=
@@ -516,18 +503,17 @@ theorem Balanced.of_mem_rest (h : Balanced (.node fst rest)) {e : Branch α β}
 
 /-- A child of a balanced tree is exactly one lower. -/
 theorem Balanced.height_of_mem_children {c : BPlusTree α β} (h : Balanced tr)
-    (hc : c ∈ tr.children) : c.height + 1 = tr.height := by
-  refine mem_children_cases hc (fun _ _ htr hce => ?_) fun _ _ _ htr he hce => ?_
-  · subst htr hce
-    exact h.height_node.symm
-  · subst htr hce
-    rw [h.height_node, h.height_of_mem_rest he]
+    (hc : c ∈ tr.children) : c.height + 1 = tr.height :=
+  match tr, h, hc with
+  | .node _ _, .node _ _ heq, hc =>
+    (MultiWay.height_succ_eq_nodeHeight_of_mem_children (child := Branch.child) BPlusTree.height
+      heq hc).trans height_node_eq_foldr.symm
 
 /-- A child of a balanced tree is balanced. -/
 theorem Balanced.of_mem_children {c : BPlusTree α β} (h : Balanced tr) (hc : c ∈ tr.children) :
     Balanced c :=
-  mem_children_cases hc (fun _ _ htr hc => hc ▸ (htr ▸ h).first)
-    fun _ _ _ htr he hc => hc ▸ (htr ▸ h).of_mem_rest he
+  match h, hc with
+  | .node hf hr _, hc => MultiWay.forall_mem_children (child := Branch.child) hf hr hc
 
 /-- An occupied tree has at most `2 * t - 1` entries or separators at its root. -/
 theorem Occupied.width_le {c : BPlusTree α β} (h : Occupied t c) : c.width ≤ 2 * t - 1 :=
@@ -549,23 +535,18 @@ theorem Occupied.of_mem_rest (h : Occupied t (.node fst rest)) {e : Branch α β
 /-- A child of an occupied tree is occupied. -/
 theorem Occupied.of_mem_children {c : BPlusTree α β} (h : Occupied t tr)
     (hc : c ∈ tr.children) : Occupied t c :=
-  mem_children_cases hc (fun _ _ htr hc => hc ▸ (htr ▸ h).first)
-    fun _ _ _ htr he hc => hc ▸ (htr ▸ h).of_mem_rest he
+  match h, hc with
+  | .node _ _ hf hr, hc => MultiWay.forall_mem_children (child := Branch.child) hf hr hc
 
 /-- Every leaf of an occupied tree has at least `t - 1` entries. -/
 theorem Occupied.le_length_of_mem_leaves (h : Occupied t tr) :
     ∀ l ∈ tr.leaves, t - 1 ≤ l.length := by
   induction tr with
-  | leaf entries =>
-    have := h.le_width
-    simp only [leaves_leaf, List.mem_singleton, width_leaf] at this ⊢
-    rintro _ rfl
-    exact this
-  | node first rest ih₁ ih₂ =>
+  | leaf _ => simpa only [leaves_leaf, List.mem_singleton, forall_eq, width_leaf] using h.le_width
+  | node _ _ ih₁ ih₂ =>
     simp only [leaves_node, leavesRest_eq_flatMap, List.mem_append, List.mem_flatMap]
     rintro l (hl | ⟨e, he, hl⟩)
-    · exact ih₁ h.first l hl
-    · exact ih₂ e he (h.of_mem_rest he) l hl
+    exacts [ih₁ h.first l hl, ih₂ e he (h.of_mem_rest he) l hl]
 
 end Inversion
 
@@ -605,8 +586,8 @@ theorem Separated.lt_of_lt (h : Separated (.node fst rest)) {i j : Fin rest.leng
 
 /-- A child of a separated tree is separated. -/
 theorem Separated.of_mem_children (h : Separated tr) (hc : c ∈ tr.children) : Separated c :=
-  mem_children_cases hc (fun _ _ htr hc => hc ▸ (htr ▸ h).first)
-    fun _ _ _ htr he hc => hc ▸ (htr ▸ h).of_mem_rest he
+  match h, hc with
+  | .node hf hr _ _ _, hc => MultiWay.forall_mem_children (child := Branch.child) hf hr hc
 
 /-- Every child of a well-formed tree has sorted entries. -/
 theorem IsWF.sorted_of_mem_children (h : IsWF t tr) (hc : c ∈ tr.children) :
@@ -616,14 +597,9 @@ theorem IsWF.sorted_of_mem_children (h : IsWF t tr) (hc : c ∈ tr.children) :
 /-- An occupied, balanced, separated tree with sorted entries is well-formed when `2 ≤ t`: the
 occupancy of a non-root node implies the root rule. -/
 theorem Occupied.isWF (ht : 2 ≤ t) (ho : Occupied t c) (hb : Balanced c) (hp : Separated c)
-    (hs : c.toList.IsSortedAssoc) : IsWF t c where
-  two_le := ht
-  width_le := ho.width_le
-  width_pos _ := by have := ho.le_width; omega
-  occupied_of_mem_children _ hc := ho.of_mem_children hc
-  balanced := hb
-  separated := hp
-  sorted := hs
+    (hs : c.toList.IsSortedAssoc) : IsWF t c :=
+  ⟨ht, ho.width_le, fun _ => by have := ho.le_width; omega, fun _ => ho.of_mem_children, hb, hp,
+    hs⟩
 
 /-- Every subtree of a well-formed tree is well-formed: non-root occupancy implies the root rule
 when `2 ≤ t`. -/
@@ -641,41 +617,33 @@ variable {rest : List (Branch α β)} {t n : ℕ}
 
 /-- `occupiedRest` checks every child among the branches with `occupied`. -/
 @[simp] theorem occupiedRest_eq_all :
-    occupiedRest t rest = rest.all fun e => occupied t e.child := by
-  induction rest with
-  | nil => rfl
-  | cons e _ ih => exact e.casesOn fun _ _ => by simp [occupiedRest, ih]
+    occupiedRest t rest = rest.all fun e => occupied t e.child :=
+  ForMathlib.List.all_eq_of_rec (occupiedRest t) rfl (fun ⟨_, _⟩ _ => rfl) rest
 
 /-- `balancedRest n` checks that every child among the branches is balanced and of height `n`. -/
 @[simp] theorem balancedRest_eq_all :
-    balancedRest n rest = rest.all fun e => balanced e.child && e.child.height == n := by
-  induction rest with
-  | nil => rfl
-  | cons e _ ih => exact e.casesOn fun _ _ => by simp [balancedRest, ih, Bool.and_assoc]
+    balancedRest n rest = rest.all fun e => balanced e.child && e.child.height == n :=
+  ForMathlib.List.all_eq_of_rec (balancedRest n) rfl (fun ⟨_, _⟩ _ => rfl) rest
 
 /-- `occupied` decides `Occupied`. -/
 @[simp] theorem occupied_iff : occupied t tr = true ↔ Occupied t tr := by
   induction tr with
-  | leaf entries =>
+  | leaf _ =>
     simp only [occupied, Bool.and_eq_true, decide_eq_true_eq]
     exact ⟨fun h => .leaf h.1 h.2, fun h => ⟨h.le_width, h.width_le⟩⟩
-  | node first rest ih₁ ih₂ =>
+  | node _ _ ih₁ ih₂ =>
     rw [occupied, occupiedRest_eq_all]
-    simp only [Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, ih₁]
-    exact ⟨fun ⟨⟨⟨h₁, h₂⟩, h₃⟩, h₄⟩ => .node h₁ h₂ h₃ fun e he => (ih₂ e he).1 (h₄ e he),
-      fun h => ⟨⟨⟨h.le_width, h.width_le⟩, h.first⟩,
-        fun e he => (ih₂ e he).2 (h.of_mem_rest he)⟩⟩
+    exact (MultiWay.nodeOccupied_bool_iff ih₁ ih₂).trans
+      ⟨fun ⟨h₁, h₂, h₃, h₄⟩ => .node h₁ h₂ h₃ h₄, fun | .node h₁ h₂ h₃ h₄ => ⟨h₁, h₂, h₃, h₄⟩⟩
 
 /-- `balanced` decides `Balanced`. -/
 @[simp] theorem balanced_iff : balanced tr = true ↔ Balanced tr := by
   induction tr with
-  | leaf entries => exact ⟨fun _ => .leaf, fun _ => rfl⟩
-  | node first rest ih₁ ih₂ =>
+  | leaf _ => exact ⟨fun _ => .leaf, fun _ => rfl⟩
+  | node _ _ ih₁ ih₂ =>
     rw [balanced, balancedRest_eq_all]
-    simp only [Bool.and_eq_true, beq_iff_eq, List.all_eq_true, ih₁]
-    exact ⟨fun ⟨h₁, h₂⟩ => .node h₁ (fun e he => (ih₂ e he).1 (h₂ e he).1)
-        fun e he => (h₂ e he).2,
-      fun h => ⟨h.first, fun e he => ⟨(ih₂ e he).2 (h.of_mem_rest he), h.height_of_mem_rest he⟩⟩⟩
+    exact (MultiWay.nodeBalanced_bool_iff ih₁ ih₂).trans
+      ⟨fun ⟨h₁, h₂, h₃⟩ => .node h₁ h₂ h₃, fun | .node h₁ h₂ h₃ => ⟨h₁, h₂, h₃⟩⟩
 
 variable [LinearOrder α]
 
@@ -690,38 +658,27 @@ theorem belowLater_iff :
 
 /-- `separatedRest` checks every child among the branches with `separated`. -/
 @[simp] theorem separatedRest_eq_all :
-    separatedRest rest = rest.all fun e => separated e.child := by
-  induction rest with
-  | nil => rfl
-  | cons e _ ih => exact e.casesOn fun _ _ => by simp [separatedRest, ih]
+    separatedRest rest = rest.all fun e => separated e.child :=
+  ForMathlib.List.all_eq_of_rec separatedRest rfl (fun ⟨_, _⟩ _ => rfl) rest
 
 /-- `separated` decides `Separated`. -/
 @[simp] theorem separated_iff : separated tr = true ↔ Separated tr := by
   induction tr with
-  | leaf entries => exact ⟨fun _ => .leaf, fun _ => rfl⟩
-  | node first rest ih₁ ih₂ =>
-    rw [separated, separatedRest_eq_all]
-    simp only [Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq, ih₁, belowLater_iff]
-    exact ⟨fun ⟨⟨⟨⟨h₁, h₂⟩, h₃⟩, h₄⟩, h₅⟩ =>
-        .node h₁ (fun e he => (ih₂ e he).1 (h₂ e he)) h₃ h₄ h₅,
-      fun h => ⟨⟨⟨⟨h.first, fun e he => (ih₂ e he).2 (h.of_mem_rest he)⟩,
-        fun e he p hp => h.le_of_mem he hp⟩, h.pairwise⟩,
-        fun e he p hp => h.lt_of_mem_first he hp⟩⟩
+  | leaf _ => exact ⟨fun _ => .leaf, fun _ => rfl⟩
+  | node _ _ ih₁ ih₂ =>
+    simp only [separated, separatedRest_eq_all, Bool.and_eq_true, List.all_eq_true,
+      decide_eq_true_eq, ih₁, belowLater_iff, and_assoc]
+    exact ⟨fun ⟨h₁, h₂, h₃, h₄, h₅⟩ => .node h₁ (fun e he => (ih₂ e he).1 (h₂ e he)) h₃ h₄ h₅,
+      fun | .node h₁ h₂ h₃ h₄ h₅ => ⟨h₁, fun e he => (ih₂ e he).2 (h₂ e he), h₃, h₄, h₅⟩⟩
 
 /-- `isWF` decides `IsWF`. -/
 @[simp] theorem isWF_iff : isWF t tr = true ↔ IsWF t tr := by
   simp only [isWF, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq, List.all_eq_true,
-    occupied_iff, balanced_iff, separated_iff]
-  refine ⟨fun ⟨⟨⟨⟨⟨⟨h₁, h₂⟩, h₃⟩, h₄⟩, h₅⟩, h₆⟩, h₇⟩ =>
-    ⟨h₁, h₂, fun hne => ?_, h₄, h₅, h₆, h₇⟩, fun h =>
-    ⟨⟨⟨⟨⟨⟨h.two_le, h.width_le⟩, ?_⟩, h.occupied_of_mem_children⟩, h.balanced⟩, h.separated⟩,
-      h.sorted⟩⟩
-  · cases tr with
-    | leaf entries => exact absurd rfl (hne entries)
-    | node => simpa using h₃
-  · cases tr with
-    | leaf => simp
-    | node => exact Or.inr (h.width_pos nofun)
+    occupied_iff, balanced_iff, separated_iff, and_assoc]
+  exact ⟨fun ⟨h₁, h₂, h₃, h₄, h₅, h₆, h₇⟩ =>
+      ⟨h₁, h₂, by cases tr <;> simp_all, h₄, h₅, h₆, h₇⟩,
+    fun ⟨h₁, h₂, h₃, h₄, h₅, h₆, h₇⟩ =>
+      ⟨h₁, h₂, by cases tr <;> simp_all, h₄, h₅, h₆, h₇⟩⟩
 
 end Decidability
 

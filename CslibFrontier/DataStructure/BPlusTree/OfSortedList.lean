@@ -10,7 +10,8 @@ module
 public import CslibFrontier.DataStructure.BPlusTree.Height
 public import CslibFrontier.DataStructure.BPlusTree.Insert
 public import CslibFrontier.DataStructure.BPlusTree.Lookup
-public import CslibFrontier.DataStructure.BTree.OfSortedList
+public import CslibFrontier.DataStructure.MultiWay.OfSortedList
+import CslibFrontier.DataStructure.MultiWay.Basic
 
 /-!
 # Bulk loading of B+-trees
@@ -28,8 +29,8 @@ A level above the leaves is a first tree followed by `(separator, tree)` branche
 trees of one height. A round cuts the branches of a level into groups of `t - 1` to `2 * t - 1`
 branches with one branch between consecutive groups: each group becomes a node one level taller,
 and the separator of each branch between groups moves up, its child becoming the first child of
-the next node. This is the round of the classic loader `Cslib.DataStructure.BTree.ofSortedList`,
-and the group sizes are its `Cslib.DataStructure.BTree.groupSizes`. `packM` cuts a level by a list
+the next node. This instantiates the shared `Cslib.DataStructure.MultiWay` bulk-loading engine
+with group sizes `Cslib.DataStructure.MultiWay.groupSizes`. `packM` cuts a level by a list
 of sizes, and `buildM` runs rounds until at most `2 * t - 1` branches are left, which become the
 root. Below `2` the loader uses minimum degree `2`.
 
@@ -124,16 +125,9 @@ separators. With no sizes, all entries form one leaf. `visit` fires once per lea
 /-- Cut a level by a list of group sizes: the node over the first group, and the next level's
 branches, each a separator moved up with the node over the following group. The last group takes
 the remaining branches. `visit` fires once per node built. -/
-@[expose] def packM (visit : m Unit) (first : BPlusTree α β) (rest : List (Branch α β)) :
-    List ℕ → m (BPlusTree α β × List (Branch α β))
-  | [] => do visit; pure (.node first rest, [])
-  | s :: ss =>
-    match rest.drop s with
-    | [] => do visit; pure (.node first rest, [])
-    | (k, c) :: rest' => do
-      visit
-      let p ← packM visit c rest' ss
-      pure (.node first (rest.take s), (k, p.1) :: p.2)
+@[expose] def packM (visit : m Unit) (first : BPlusTree α β) (rest : List (Branch α β))
+    (ss : List ℕ) : m (BPlusTree α β × List (Branch α β)) :=
+  MultiWay.packLevelM .node Branch.child (fun e c => (e.1, c)) visit first rest ss
 
 /-- With no sizes left, the whole level is one node. -/
 @[simp] theorem packM_nil (visit : m Unit) (first : BPlusTree α β) (rest : List (Branch α β)) :
@@ -149,29 +143,21 @@ theorem packM_cons (visit : m Unit) (first : BPlusTree α β) (rest : List (Bran
       | (k, c) :: rest' => do
         visit
         let p ← packM visit c rest' ss
-        pure (.node first (rest.take s), (k, p.1) :: p.2)) := rfl
+        pure (.node first (rest.take s), (k, p.1) :: p.2)) := by
+  simp only [packM, MultiWay.packLevelM]
+  rcases rest.drop s with _ | ⟨⟨_, _⟩, _⟩ <;> rfl
 
 /-- Rounds of bulk loading at minimum degree `t`, at most `fuel` of them: a level with no
 branches is its first tree, a level with at most `2 * t - 1` branches becomes the root, and a
-longer one is cut by `Cslib.DataStructure.BTree.groupSizes` into the next level. Out of fuel, the
-level becomes one node. -/
-@[expose] def buildM (t : ℕ) (visit : m Unit) :
-    ℕ → BPlusTree α β → List (Branch α β) → m (BPlusTree α β)
-  | _, first, [] => pure first
-  | fuel, first, e :: es =>
-    if (e :: es).length ≤ 2 * t - 1 then do visit; pure (.node first (e :: es))
-    else
-      match fuel with
-      | 0 => do visit; pure (.node first (e :: es))
-      | fuel + 1 => do
-        let p ← packM visit first (e :: es)
-          (BTree.groupSizes t (e :: es).length (e :: es).length)
-        buildM t visit fuel p.1 p.2
+longer one is cut by `Cslib.DataStructure.MultiWay.groupSizes` into the next level. Out of fuel,
+the level becomes one node. -/
+@[expose] def buildM (t : ℕ) (visit : m Unit) (fuel : ℕ) (first : BPlusTree α β)
+    (rest : List (Branch α β)) : m (BPlusTree α β) :=
+  MultiWay.buildLevelM .node Branch.child (fun e c => (e.1, c)) t visit fuel first rest
 
 /-- A level with no branches is its first tree. -/
 @[simp] theorem buildM_nil (t : ℕ) (visit : m Unit) (fuel : ℕ) (first : BPlusTree α β) :
     buildM t visit fuel first [] = pure first := by
-  -- `buildM` matches on the fuel as well, so each fuel case unfolds by `rfl`
   cases fuel <;> rfl
 
 /-- A round of bulk loading on a level with branches. -/
@@ -184,9 +170,8 @@ theorem buildM_cons (t : ℕ) (visit : m Unit) (fuel : ℕ) (first : BPlusTree �
         | 0 => do visit; pure (.node first (e :: es))
         | fuel + 1 => do
           let p ← packM visit first (e :: es)
-            (BTree.groupSizes t (e :: es).length (e :: es).length)
+            (MultiWay.groupSizes t (e :: es).length (e :: es).length)
           buildM t visit fuel p.1 p.2) := by
-  -- `buildM` matches on the fuel as well, so each fuel case unfolds by `rfl`
   cases fuel <;> rfl
 
 /-- Bulk loading at minimum degree `t`, or `2` when `t` is below `2`: the bottom level cut by
@@ -224,33 +209,11 @@ private theorem map_leafLevelM (hf : IsMonadHom m n f) (visit : m Unit) (ss : Li
     (l : List (α × β)) : f (leafLevelM visit ss l) = leafLevelM (f visit) ss l := by
   cases ss <;> simp [leafLevelM, hf.map_bind, hf.map_pure, map_leafBranchesM hf]
 
-/-- A monad morphism commutes with cutting a level. -/
-private theorem map_packM (hf : IsMonadHom m n f) (visit : m Unit) (first : BPlusTree α β)
-    (rest : List (Branch α β)) (ss : List ℕ) :
-    f (packM visit first rest ss) = packM (f visit) first rest ss := by
-  induction ss generalizing first rest with
-  | nil => simp [packM_nil, hf.map_bind, hf.map_pure]
-  | cons s ss ih =>
-    rw [packM_cons, packM_cons]
-    split <;> simp [hf.map_bind, hf.map_pure, ih]
-
-/-- A monad morphism commutes with the rounds of bulk loading. -/
-private theorem map_buildM (hf : IsMonadHom m n f) (t : ℕ) (visit : m Unit) (fuel : ℕ)
-    (first : BPlusTree α β) (rest : List (Branch α β)) :
-    f (buildM t visit fuel first rest) = buildM t (f visit) fuel first rest := by
-  induction fuel generalizing first rest with
-  | zero =>
-    rcases rest with _ | ⟨e, es⟩ <;> simp only [buildM_nil, buildM_cons, hf.map_pure]
-    split <;> simp [hf.map_bind, hf.map_pure]
-  | succ fuel ih =>
-    rcases rest with _ | ⟨e, es⟩ <;> simp only [buildM_nil, buildM_cons, hf.map_pure]
-    split <;> simp [hf.map_bind, hf.map_pure, map_packM hf, ih]
-
 /-- A monad morphism commutes with bulk loading. -/
 theorem map_ofSortedListM (hf : IsMonadHom m n f) (t : ℕ) (visit : m Unit)
     (l : List (α × β)) :
     f (ofSortedListM t visit l) = ofSortedListM t (f visit) l := by
-  simp [ofSortedListM, hf.map_bind, map_leafLevelM hf, map_buildM hf]
+  simp only [ofSortedListM, buildM, hf.map_bind, map_leafLevelM hf, hf.map_buildLevelM]
 
 end Transfer
 
@@ -276,82 +239,23 @@ private def leafBranches (ss : List ℕ) (l : List (α × β)) : List (Branch α
 private def leafLevel (ss : List ℕ) (l : List (α × β)) : BPlusTree α β × List (Branch α β) :=
   Id.run (leafLevelM (pure ()) ss l)
 
-/-- Pure cutting of a level by a list of group sizes. -/
-private def pack (first : BPlusTree α β) (rest : List (Branch α β)) (ss : List ℕ) :
-    BPlusTree α β × List (Branch α β) :=
-  Id.run (packM (pure ()) first rest ss)
-
-/-- Pure rounds of bulk loading. -/
-private def build (t fuel : ℕ) (first : BPlusTree α β) (rest : List (Branch α β)) :
-    BPlusTree α β :=
-  Id.run (buildM t (pure ()) fuel first rest)
-
 private theorem leafBranches_nil (ss : List ℕ) :
     leafBranches ss ([] : List (α × β)) = [] := by
   simp [leafBranches]
 
 private theorem leafBranches_cons_cons (s : ℕ) (ss : List ℕ) (p : α × β) (l : List (α × β)) :
     leafBranches (s :: ss) (p :: l) =
-      (p.1, .leaf ((p :: l).take s)) :: leafBranches ss ((p :: l).drop s) :=
-  -- the `Id` binds reduce by `rfl`
-  rfl
+      (p.1, .leaf ((p :: l).take s)) :: leafBranches ss ((p :: l).drop s) := rfl
 
 private theorem leafLevel_cons (s : ℕ) (ss : List ℕ) (l : List (α × β)) :
     leafLevel (s :: ss) l = (.leaf (l.take s), leafBranches ss (l.drop s)) := rfl
 
-private theorem pack_nil (first : BPlusTree α β) (rest : List (Branch α β)) :
-    pack first rest [] = (.node first rest, []) := rfl
-
-private theorem pack_cons_of_drop_eq_nil {first : BPlusTree α β} {rest : List (Branch α β)}
-    {s : ℕ} (ss : List ℕ) (h : rest.drop s = []) :
-    pack first rest (s :: ss) = (.node first rest, []) := by
-  -- `pack` unfolds through `Id` to the `match` of `packM_cons`
-  simp only [pack, packM_cons, h]; rfl
-
-private theorem pack_cons_of_drop_eq_cons {first : BPlusTree α β} {rest : List (Branch α β)}
-    {s : ℕ} {k : α} {c : BPlusTree α β} {rest' : List (Branch α β)} (ss : List ℕ)
-    (h : rest.drop s = (k, c) :: rest') :
-    pack first rest (s :: ss) =
-      (.node first (rest.take s), (k, (pack c rest' ss).1) :: (pack c rest' ss).2) := by
-  -- `pack` unfolds through `Id` to the `match` of `packM_cons`
-  simp only [pack, packM_cons, h]; rfl
-
-private theorem build_nil (fuel : ℕ) (first : BPlusTree α β) :
-    build t fuel first [] = first := by
-  simp [build]
-
-private theorem build_of_length_le {fuel : ℕ} {first : BPlusTree α β}
-    {rest : List (Branch α β)} (hne : rest ≠ []) (h : rest.length ≤ 2 * t - 1) :
-    build t fuel first rest = .node first rest := by
-  obtain ⟨e, es, rfl⟩ := List.exists_cons_of_ne_nil hne
-  simp only [build, buildM_cons, h, ↓reduceIte]
-  -- `Id.run` of `visit; pure` with `visit := pure ()` is the node, by `Id` defeq
-  rfl
-
-private theorem build_zero_cons (first : BPlusTree α β) (e : Branch α β)
-    (es : List (Branch α β)) : build t 0 first (e :: es) = .node first (e :: es) := by
-  -- out of fuel, both branches of `buildM` build the node
-  simp only [build, buildM_cons]
-  split <;> rfl
-
-private theorem build_succ_of_lt {fuel : ℕ} {first : BPlusTree α β} {rest : List (Branch α β)}
-    (h : 2 * t - 1 < rest.length) :
-    build t (fuel + 1) first rest =
-      build t fuel (pack first rest (BTree.groupSizes t rest.length rest.length)).1
-        (pack first rest (BTree.groupSizes t rest.length rest.length)).2 := by
-  obtain ⟨e, es, rfl⟩ :=
-    List.exists_cons_of_ne_nil (List.ne_nil_of_length_pos (Nat.zero_lt_of_lt h))
-  simp only [build, buildM_cons, Nat.not_le.2 h, ↓reduceIte]
-  -- the remaining `match` on the fuel and the `Id` binds reduce by `rfl`
-  rfl
-
-private theorem ofSortedList_eq_build (l : List (α × β)) :
+private theorem ofSortedList_eq_buildLevel (l : List (α × β)) :
     ofSortedList t l =
-      build (max t 2) (leafLevel (chunkSizes (max t 2) l.length l.length) l).2.length
+      MultiWay.buildLevel .node Branch.child (fun e c => (e.1, c)) (max t 2)
+        (leafLevel (chunkSizes (max t 2) l.length l.length) l).2.length
         (leafLevel (chunkSizes (max t 2) l.length l.length) l).1
-        (leafLevel (chunkSizes (max t 2) l.length l.length) l).2 :=
-  -- both sides are `Id.run` of the same computation, by `Id` defeq
-  rfl
+        (leafLevel (chunkSizes (max t 2) l.length l.length) l).2 := rfl
 
 /-! ### Entries -/
 
@@ -362,8 +266,8 @@ private theorem toList_leafBranches (ss : List ℕ) (l : List (α × β)) :
   | cons s ss ih =>
     rcases l with _ | ⟨p, l⟩
     · simp [leafBranches_nil]
-    rw [leafBranches_cons_cons, List.flatMap_cons, ih, Branch.child_mk, toList_leaf,
-      List.take_append_drop]
+    · simp only [leafBranches_cons_cons, List.flatMap_cons, ih, Branch.child_mk, toList_leaf,
+        List.take_append_drop]
 
 private theorem toList_leafLevel (ss : List ℕ) (l : List (α × β)) :
     (leafLevel ss l).1.toList ++ ((leafLevel ss l).2.flatMap fun e => e.child.toList) = l := by
@@ -371,46 +275,11 @@ private theorem toList_leafLevel (ss : List ℕ) (l : List (α × β)) :
   | nil => simp [leafLevel, leafLevelM]
   | cons s ss => rw [leafLevel_cons, toList_leafBranches, toList_leaf, List.take_append_drop]
 
-/-- Cutting a level keeps its entries in order. -/
-private theorem toList_pack (first : BPlusTree α β) (rest : List (Branch α β)) (ss : List ℕ) :
-    (pack first rest ss).1.toList ++ ((pack first rest ss).2.flatMap fun e => e.child.toList) =
-      first.toList ++ rest.flatMap fun e => e.child.toList := by
-  induction ss generalizing first rest with
-  | nil => simp [pack_nil]
-  | cons s ss ih =>
-    rcases h : rest.drop s with _ | ⟨⟨k, c⟩, rest'⟩
-    · simp [pack_cons_of_drop_eq_nil ss h]
-    · rw [pack_cons_of_drop_eq_cons ss h]
-      conv_rhs => rw [← List.take_append_drop s rest, h]
-      simp only [toList_node, List.flatMap_cons, List.flatMap_append, List.append_assoc,
-        Branch.child_mk, ih c rest']
-
-/-- The first tree of a cut level starts with the entries of the level's first tree. -/
-private theorem toList_pack_fst (first : BPlusTree α β) (rest : List (Branch α β))
-    (ss : List ℕ) : ∃ l, (pack first rest ss).1.toList = first.toList ++ l := by
-  cases ss with
-  | nil => exact ⟨_, by rw [pack_nil, toList_node]⟩
-  | cons s ss =>
-    rcases h : rest.drop s with _ | ⟨⟨k, c⟩, rest'⟩
-    · exact ⟨_, by rw [pack_cons_of_drop_eq_nil ss h, toList_node]⟩
-    · exact ⟨_, by rw [pack_cons_of_drop_eq_cons ss h, toList_node]⟩
-
-/-- The rounds of bulk loading keep the entries of a level in order. -/
-private theorem toList_build (fuel : ℕ) (first : BPlusTree α β) (rest : List (Branch α β)) :
-    (build t fuel first rest).toList = first.toList ++ rest.flatMap fun e => e.child.toList := by
-  induction fuel generalizing first rest with
-  | zero => rcases rest with _ | ⟨e, es⟩ <;> simp [build_nil, build_zero_cons]
-  | succ fuel ih =>
-    rcases Nat.lt_or_ge (2 * t - 1) rest.length with h | h
-    · rw [build_succ_of_lt h, ih, toList_pack]
-    · rcases rest with _ | ⟨e, es⟩
-      · simp [build_nil]
-      rw [build_of_length_le (List.cons_ne_nil e es) h, toList_node]
-
 /-- Bulk loading keeps the entries in order, for every list and every `t`. -/
 @[simp] theorem toList_ofSortedList (t : ℕ) (l : List (α × β)) :
-    (ofSortedList t l).toList = l := by
-  rw [ofSortedList_eq_build, toList_build, toList_leafLevel]
+    (ofSortedList t l).toList = l :=
+  (MultiWay.toList_buildLevel BPlusTree.toList (fun _ : Branch α β => []) (fun _ _ => toList_node)
+    (fun _ _ => rfl) (fun _ _ => rfl) ..).trans (toList_leafLevel ..)
 
 /-- Bulk loading keeps the number of entries. -/
 @[simp] theorem size_ofSortedList (t : ℕ) (l : List (α × β)) :
@@ -421,9 +290,7 @@ private theorem toList_build (fuel : ℕ) (first : BPlusTree α β) (rest : List
 
 private theorem chunkSizes_of_le {fuel n : ℕ} (h : n ≤ 2 * t - 1) :
     chunkSizes t fuel n = [n] := by
-  cases fuel with
-  | zero => rfl
-  | succ fuel => simp only [chunkSizes, h, ↓reduceIte]
+  cases fuel <;> simp only [chunkSizes, h, ↓reduceIte]
 
 private theorem chunkSizes_succ_of_lt {fuel n : ℕ} (h : 2 * t - 1 < n) :
     chunkSizes t (fuel + 1) n =
@@ -438,7 +305,7 @@ private theorem sum_chunkSizes (t fuel n : ℕ) : (chunkSizes t fuel n).sum = n 
   | succ fuel ih =>
     rcases Nat.lt_or_ge (2 * t - 1) n with h | h
     · rw [chunkSizes_succ_of_lt h, List.sum_cons, ih]
-      split <;> omega
+      split_ifs <;> omega
     · simp [chunkSizes_of_le h]
 
 /-- At a minimum degree of at least `2`, the leaves of at least `t - 1` entries all have `t - 1`
@@ -450,65 +317,26 @@ private theorem chunkSizes_bounds (ht : 2 ≤ t) {fuel n : ℕ} (hn : t - 1 ≤ 
   | succ fuel ih =>
     rcases Nat.lt_or_ge (2 * t - 1) n with h | h
     · rw [chunkSizes_succ_of_lt h]
-      intro s hs
-      rcases List.mem_cons.1 hs with rfl | hs
-      · split <;> omega
-      · refine ih ?_ ?_ s hs <;> split <;> omega
-    · simp [chunkSizes_of_le h]; omega
+      exact List.forall_mem_cons.2 ⟨by split_ifs <;> omega,
+        ih (by split_ifs <;> omega) (by split_ifs <;> omega)⟩
+    · simp only [chunkSizes_of_le h, List.mem_singleton, forall_eq]; omega
 
 /-- At most `2 * t - 1` entries are loaded into a single leaf. -/
 private theorem ofSortedList_of_length_le {l : List (α × β)} (ht : 2 ≤ t)
     (h : l.length ≤ 2 * t - 1) : ofSortedList t l = .leaf l := by
-  rw [ofSortedList_eq_build, Nat.max_eq_left ht, chunkSizes_of_le h, leafLevel_cons,
+  rw [ofSortedList_eq_buildLevel, Nat.max_eq_left ht, chunkSizes_of_le h, leafLevel_cons,
     List.drop_length, leafBranches_nil, List.take_length]
-  exact build_nil _ _
+  exact MultiWay.buildLevel_nil ..
 
 /-- Below `2` the loader uses minimum degree `2`. -/
 private theorem ofSortedList_max (t : ℕ) (l : List (α × β)) :
     ofSortedList (max t 2) l = ofSortedList t l := by
   simp only [ofSortedList_def, ofSortedListM_def, Nat.max_assoc, Nat.max_self]
 
-/-- Cutting a level by a grouping gives one branch per size. -/
-private theorem length_pack {r : ℕ} {ss : List ℕ} {first : BPlusTree α β}
-    {rest : List (Branch α β)} (hg : BTree.IsGrouping t r ss) (hr : rest.length = r) :
-    (pack first rest ss).2.length = ss.length := by
-  induction hg generalizing first rest with
-  | last => rfl
-  | @cut s r ss _ _ _ ih =>
-    rcases hd : rest.drop s with _ | ⟨⟨k, c⟩, rest'⟩
-    · exact absurd (List.drop_eq_nil_iff.1 hd) (by omega)
-    · have := congrArg List.length hd
-      simp only [List.length_drop, List.length_cons] at this
-      rw [pack_cons_of_drop_eq_cons ss hd, List.length_cons, List.length_cons, ih (by omega)]
-
 /-! ### Shape -/
 
 /-- The separator of a branch is the first key of its child. -/
 private def HeadKey (e : Branch α β) : Prop := ∃ v l, e.child.toList = (e.1, v) :: l
-
-/-- Cutting a level of height `h` by a grouping gives a level of height `h + 1`. -/
-private theorem good_pack {h r : ℕ} {ss : List ℕ} {first : BPlusTree α β}
-    {rest : List (Branch α β)} (hg : BTree.IsGrouping t r ss) (hlen : rest.length = r)
-    (hf : Good t h first) (hr : ∀ e ∈ rest, Good t h e.child) :
-    Good t (h + 1) (pack first rest ss).1 ∧
-      ∀ e ∈ (pack first rest ss).2, Good t (h + 1) e.child := by
-  induction hg generalizing first rest with
-  | last h₁ h₂ =>
-    rw [pack_nil]
-    exact ⟨good_node hf hr (by omega) (by omega), by simp⟩
-  | @cut s r ss h₁ h₂ _ ih =>
-    rcases hd : rest.drop s with _ | ⟨⟨k, c⟩, rest'⟩
-    · exact absurd (List.drop_eq_nil_iff.1 hd) (by omega)
-    · rw [pack_cons_of_drop_eq_cons ss hd]
-      have hlen' := congrArg List.length hd
-      simp only [List.length_drop, List.length_cons] at hlen'
-      obtain ⟨hf', hr'⟩ := ih (first := c) (rest := rest') (by omega)
-        (hr _ (List.mem_of_mem_drop (hd ▸ List.mem_cons_self)))
-        (fun e he => hr e (List.mem_of_mem_drop (hd ▸ List.mem_cons_of_mem _ he)))
-      refine ⟨good_node hf (fun e he => hr e (List.mem_of_mem_take he))
-        (by rw [List.length_take]; omega) (by rw [List.length_take]; omega), ?_⟩
-      rintro e (_ | ⟨_, he⟩)
-      exacts [hf', hr' e he]
 
 /-- The shape of a root at minimum degree `t`: the fields of `IsWF` that do not mention the
 order. -/
@@ -520,40 +348,9 @@ private structure Shaped (t : ℕ) (tr : BPlusTree α β) : Prop where
 
 /-- A tree of a level has the shape of a root at a minimum degree of at least `2`. -/
 private theorem Good.shaped {h : ℕ} {c : BPlusTree α β} (ht : 2 ≤ t)
-    (hf : Good t h c) : Shaped t c where
-  width_le := hf.occupied.width_le
-  width_pos _ := by have := hf.occupied.le_width; omega
-  occupied_of_mem_children _ hc := hf.occupied.of_mem_children hc
-  balanced := hf.balanced
-
-/-- The rounds of bulk loading from a level build a tree of root shape, given fuel at least its
-number of branches. -/
-private theorem shaped_build {h fuel : ℕ} {first : BPlusTree α β} {rest : List (Branch α β)}
-    (ht : 2 ≤ t) (hf : Good t h first) (hr : ∀ e ∈ rest, Good t h e.child)
-    (hfuel : rest.length ≤ fuel) : Shaped t (build t fuel first rest) := by
-  induction fuel generalizing h first rest with
-  | zero =>
-    obtain rfl := List.eq_nil_of_length_eq_zero (Nat.le_zero.1 hfuel)
-    exact build_nil .. ▸ hf.shaped ht
-  | succ fuel ih =>
-    rcases Nat.lt_or_ge (2 * t - 1) rest.length with hlt | hle
-    · rw [build_succ_of_lt hlt]
-      have hg := BTree.isGrouping_groupSizes (t := t) (fuel := rest.length) (r := rest.length)
-        (by omega) le_rfl
-      obtain ⟨hf', hr'⟩ := good_pack hg rfl hf hr
-      exact ih hf' hr' (by rw [length_pack hg rfl]; have := hg.two_mul_length_lt ht; omega)
-    · rcases rest with _ | ⟨e, es⟩
-      · exact build_nil .. ▸ hf.shaped ht
-      · rw [build_of_length_le (List.cons_ne_nil e es) hle]
-        exact
-          { width_le := hle
-            width_pos := fun _ => by simp
-            occupied_of_mem_children := fun c hc => by
-              simp only [children_node, List.mem_cons, List.mem_map] at hc
-              rcases hc with rfl | ⟨e', he', rfl⟩
-              exacts [hf.occupied, (hr e' (List.mem_cons.mpr he')).occupied]
-            balanced := .node hf.balanced (fun e' he' => (hr e' he').balanced)
-              fun e' he' => (hr e' he').height_eq.trans hf.height_eq.symm }
+    (hf : Good t h c) : Shaped t c :=
+  ⟨hf.occupied.width_le, fun _ => by have := hf.occupied.le_width; omega,
+    fun _ => hf.occupied.of_mem_children, hf.balanced⟩
 
 /-- At a minimum degree of at least `2`, leaves of `t - 1` to `2 * t - 1` entries whose sizes add
 up to the number of entries are trees of the bottom level, each under its first key. -/
@@ -561,20 +358,17 @@ private theorem good_leafBranches (ht : 2 ≤ t) {ss : List ℕ} {l : List (α �
     (hss : ∀ s ∈ ss, t - 1 ≤ s ∧ s ≤ 2 * t - 1) (hsum : ss.sum = l.length) :
     ∀ e ∈ leafBranches ss l, Good t 1 e.child ∧ HeadKey e := by
   induction ss generalizing l with
-  | nil => rcases l with _ | ⟨p, l⟩ <;> simp [leafBranches_nil] at hsum ⊢
+  | nil => rcases l with _ | ⟨_, _⟩ <;> simp [leafBranches_nil] at hsum ⊢
   | cons s ss ih =>
     rcases l with _ | ⟨p, l⟩
     · simp [leafBranches_nil]
     · obtain ⟨h₁, h₂⟩ := hss s List.mem_cons_self
       rw [List.sum_cons] at hsum
-      intro e he
-      rcases List.mem_cons.1 (leafBranches_cons_cons s ss p l ▸ he) with rfl | he
-      · have hlen : ((p :: l).take s).length = s := by rw [List.length_take]; omega
-        refine ⟨⟨.leaf, rfl, .leaf (by omega) (by omega)⟩, ?_⟩
-        obtain ⟨s', rfl⟩ : ∃ s', s = s' + 1 := ⟨s - 1, by omega⟩
-        exact ⟨p.2, l.take s', by simp⟩
-      · exact ih (fun s hs => hss s (List.mem_cons_of_mem _ hs))
-          (by rw [List.length_drop]; omega) e he
+      refine List.forall_mem_cons.2 ⟨?_, ih (fun _ hs => hss _ (List.mem_cons_of_mem _ hs))
+        (by rw [List.length_drop]; omega)⟩
+      obtain ⟨s', rfl⟩ : ∃ s', s = s' + 1 := ⟨s - 1, by omega⟩
+      exact ⟨⟨.leaf, rfl, .leaf (by rw [List.length_take]; omega)
+        (by rw [List.length_take]; omega)⟩, p.2, l.take s', by simp⟩
 
 /-- At a minimum degree of at least `2`, more than `2 * t - 1` entries are cut into a bottom
 level of occupied leaves, each leaf after the first under its first key. -/
@@ -585,23 +379,33 @@ private theorem good_leafLevel (ht : 2 ≤ t) {l : List (α × β)}
         Good t 1 e.child ∧ HeadKey e := by
   obtain ⟨n, hn⟩ := Nat.exists_eq_succ_of_ne_zero ((Nat.zero_le _).trans_lt hlt).ne'
   rw [hn, chunkSizes_succ_of_lt (hn ▸ hlt), ← hn, leafLevel_cons]
-  generalize hsd : (if l.length < 3 * t - 2 then t - 1 else 2 * t - 1) = s
+  set s := if l.length < 3 * t - 2 then t - 1 else 2 * t - 1
   have hs : (t - 1 ≤ s ∧ s ≤ 2 * t - 1) ∧ t - 1 ≤ l.length - s := by
-    rw [← hsd]
-    split <;> omega
-  have hlen : (l.take s).length = s := by rw [List.length_take]; omega
+    dsimp only [s]
+    split_ifs <;> omega
+  have hlen : (l.take s).length = s := by
+    rw [List.length_take]
+    omega
   exact ⟨⟨.leaf, rfl, .leaf (by omega) (by omega)⟩,
     good_leafBranches (l := l.drop s) ht (chunkSizes_bounds (fuel := n) ht hs.2 (by omega))
       (by rw [sum_chunkSizes, List.length_drop])⟩
 
 /-- Bulk loading builds a tree of root shape at a minimum degree of at least `2`, for every
-list. -/
+list, instantiating `MultiWay.buildLevel_invariant` with the height-indexed invariant `Good t`. -/
 private theorem shaped_ofSortedList (ht : 2 ≤ t) (l : List (α × β)) :
     Shaped t (ofSortedList t l) := by
   rcases Nat.lt_or_ge (2 * t - 1) l.length with hlt | hle
-  · rw [ofSortedList_eq_build, Nat.max_eq_left ht]
+  · rw [ofSortedList_eq_buildLevel, Nat.max_eq_left ht]
     obtain ⟨hf, hr⟩ := good_leafLevel ht hlt
-    exact shaped_build ht hf (fun e he => (hr e he).1) le_rfl
+    exact MultiWay.buildLevel_invariant (P := Good t) (fun _ _ => rfl) good_node
+      (fun hg => hg.shaped ht)
+      (fun hne hle' hf' hr' =>
+        ⟨hle', fun _ => List.length_pos_of_ne_nil hne,
+          fun _ => MultiWay.forall_mem_children (child := Branch.child) hf'.occupied
+            fun e he => (hr' e he).occupied,
+          .node hf'.balanced (fun e he => (hr' e he).balanced)
+            fun e he => (hr' e he).height_eq.trans hf'.height_eq.symm⟩)
+      ht hf (fun e he => (hr e he).1) le_rfl
   · rw [ofSortedList_of_length_le ht hle]
     exact ⟨hle, fun hne => absurd rfl (hne l), by simp, .leaf⟩
 
@@ -619,73 +423,51 @@ variable [LinearOrder α]
 /-- A node whose children are separated, each branch under the first key of its child, and whose
 entries are sorted, is separated. -/
 private theorem separated_node {first : BPlusTree α β} {rest : List (Branch α β)}
-    (hf : Separated first) (hr : ∀ e ∈ rest, Separated e.child) (hk : ∀ e ∈ rest, HeadKey e)
+    (hf : Separated first) (hr : ∀ e ∈ rest, Separated e.child ∧ HeadKey e)
     (hs : (first.toList ++ rest.flatMap fun e => e.child.toList).IsSortedAssoc) :
     Separated (.node first rest) := by
   obtain ⟨-, hrs, hfr⟩ := List.isSortedAssoc_append_iff.1 hs
-  refine .node hf hr (fun e he p hp => ?_) ?_ fun e he p hp => ?_
-  · obtain ⟨v, l, hl⟩ := hk e he
-    have hc : e.child.toList.IsSortedAssoc :=
-      hrs.sublist (List.flatMap_def .. ▸ List.sublist_flatten_of_mem (List.mem_map_of_mem he))
-    rw [hl] at hc hp
-    rcases List.mem_cons.1 hp with rfl | hp
+  refine .node hf (fun e he => (hr e he).1) (fun e he p hp => ?_) ?_ fun e he p hp => ?_
+  · obtain ⟨v, l, hl⟩ := (hr e he).2
+    have hc : ((e.1, v) :: l).IsSortedAssoc :=
+      hl ▸ hrs.sublist (List.flatMap_def .. ▸ List.sublist_flatten_of_mem (List.mem_map_of_mem he))
+    rcases List.mem_cons.1 (hl ▸ hp) with rfl | hp
     exacts [le_rfl, ((List.isSortedAssoc_cons_iff.1 hc).1 p hp).le]
   · have hp := (List.pairwise_flatten.1 (List.flatMap_def .. ▸ hrs.pairwise)).2
     refine (List.pairwise_map.1 hp).imp_of_mem fun {a b} _ hb hab p hp => ?_
-    obtain ⟨v, l, hl⟩ := hk b hb
+    obtain ⟨v, _, hl⟩ := (hr b hb).2
     exact hab p hp (b.1, v) (hl ▸ List.mem_cons_self)
-  · obtain ⟨v, l, hl⟩ := hk e he
+  · obtain ⟨v, _, hl⟩ := (hr e he).2
     exact hfr p hp (e.1, v) (List.mem_flatMap.2 ⟨e, he, hl ▸ List.mem_cons_self⟩)
 
 /-- Cutting a level of separated trees with sorted entries, each branch under the first key of
 its child, gives such a level. -/
 private theorem separated_pack {first : BPlusTree α β} {rest : List (Branch α β)} (ss : List ℕ)
-    (hf : Separated first) (hr : ∀ e ∈ rest, Separated e.child) (hk : ∀ e ∈ rest, HeadKey e)
+    (hf : Separated first) (hr : ∀ e ∈ rest, Separated e.child ∧ HeadKey e)
     (hs : (first.toList ++ rest.flatMap fun e => e.child.toList).IsSortedAssoc) :
-    Separated (pack first rest ss).1 ∧
-      ∀ e ∈ (pack first rest ss).2, Separated e.child ∧ HeadKey e := by
+    Separated (MultiWay.packLevel .node Branch.child (fun e c => (e.1, c)) first rest ss).1 ∧
+      ∀ e ∈ (MultiWay.packLevel .node Branch.child (fun e c => (e.1, c)) first rest ss).2,
+        Separated e.child ∧ HeadKey e := by
   induction ss generalizing first rest with
-  | nil => exact ⟨pack_nil .. ▸ separated_node hf hr hk hs, by simp [pack_nil]⟩
+  | nil => exact ⟨separated_node hf hr hs, fun _ h => absurd h List.not_mem_nil⟩
   | cons s ss ih =>
     rcases hd : rest.drop s with _ | ⟨⟨k, c⟩, rest'⟩
-    · exact pack_cons_of_drop_eq_nil ss hd ▸ ⟨separated_node hf hr hk hs, by simp⟩
-    · rw [pack_cons_of_drop_eq_cons ss hd]
-      have hmem : ∀ e ∈ (k, c) :: rest', e ∈ rest := fun e he =>
-        List.mem_of_mem_drop (hd ▸ he)
+    · exact MultiWay.packLevel_cons_of_drop_eq_nil ss hd ▸
+        ⟨separated_node hf hr hs, fun _ h => absurd h List.not_mem_nil⟩
+    · have hmem : ∀ e ∈ (k, c) :: rest', e ∈ rest := fun _ he => List.mem_of_mem_drop (hd ▸ he)
       rw [← List.take_append_drop s rest, hd, List.flatMap_append, List.flatMap_cons,
         Branch.child_mk, ← List.append_assoc] at hs
       obtain ⟨hs₁, hs₂, -⟩ := List.isSortedAssoc_append_iff.1 hs
-      obtain ⟨hf', hr'⟩ := ih (first := c) (rest := rest')
-        (hr _ (hmem _ List.mem_cons_self))
-        (fun e he => hr e (hmem e (List.mem_cons_of_mem _ he)))
-        (fun e he => hk e (hmem e (List.mem_cons_of_mem _ he))) hs₂
-      refine ⟨separated_node hf (fun e he => hr e (List.mem_of_mem_take he))
-        (fun e he => hk e (List.mem_of_mem_take he)) hs₁, ?_⟩
-      rintro e (_ | ⟨_, he⟩)
-      · refine ⟨hf', ?_⟩
-        obtain ⟨v, l, hl⟩ := hk (k, c) (hmem _ List.mem_cons_self)
-        obtain ⟨l', hl'⟩ := toList_pack_fst c rest' ss
-        exact ⟨v, l ++ l', by rw [Branch.child_mk, hl', (hl : c.toList = (k, v) :: l)]; rfl⟩
-      · exact hr' e he
-
-/-- The rounds of bulk loading from a level of separated trees with sorted entries, each branch
-under the first key of its child, build a separated tree. -/
-private theorem separated_build (fuel : ℕ) {first : BPlusTree α β} {rest : List (Branch α β)}
-    (hf : Separated first) (hr : ∀ e ∈ rest, Separated e.child) (hk : ∀ e ∈ rest, HeadKey e)
-    (hs : (first.toList ++ rest.flatMap fun e => e.child.toList).IsSortedAssoc) :
-    Separated (build t fuel first rest) := by
-  induction fuel generalizing first rest with
-  | zero =>
-    rcases rest with _ | ⟨e, es⟩
-    exacts [by rwa [build_nil], build_zero_cons first e es ▸ separated_node hf hr hk hs]
-  | succ fuel ih =>
-    rcases Nat.lt_or_ge (2 * t - 1) rest.length with hlt | hle
-    · rw [build_succ_of_lt hlt]
-      obtain ⟨hf', hr'⟩ := separated_pack (BTree.groupSizes t rest.length rest.length) hf hr hk hs
-      exact ih hf' (fun e he => (hr' e he).1) (fun e he => (hr' e he).2) (by rwa [toList_pack])
-    · rcases rest with _ | ⟨e, es⟩
-      exacts [by rwa [build_nil],
-        build_of_length_le (List.cons_ne_nil e es) hle ▸ separated_node hf hr hk hs]
+      obtain ⟨hf', hr'⟩ := ih (hr _ (hmem _ List.mem_cons_self)).1
+        (fun e he => hr e (hmem e (List.mem_cons_of_mem _ he))) hs₂
+      rw [MultiWay.packLevel_cons_of_drop_eq_cons ss hd]
+      refine ⟨separated_node hf (fun e he => hr e (List.mem_of_mem_take he)) hs₁,
+        List.forall_mem_cons.2 ⟨⟨hf', ?_⟩, hr'⟩⟩
+      obtain ⟨v, l, hl⟩ := (hr (k, c) (hmem _ List.mem_cons_self)).2
+      obtain ⟨rs', hrs'⟩ := MultiWay.exists_packLevel_fst (mkNode := .node)
+        (child := Branch.child) (withChild := fun e c => (e.1, c)) c rest' ss
+      exact ⟨v, l ++ rs'.flatMap fun e => e.child.toList,
+        by rw [Branch.child_mk, hrs', toList_node, hl]; rfl⟩
 
 /-- A tree of the bottom level is a leaf, hence separated. -/
 private theorem Good.separated {c : BPlusTree α β} (h : Good t 1 c) : Separated c :=
@@ -696,19 +478,22 @@ private theorem Good.separated {c : BPlusTree α β} (h : Good t 1 c) : Separate
 theorem isWF_ofSortedList {l : List (α × β)} (ht : 2 ≤ t) (h : l.IsSortedAssoc) :
     IsWF t (ofSortedList t l) :=
   have hs := shaped_ofSortedList ht l
-  { two_le := ht
-    width_le := hs.width_le
-    width_pos := hs.width_pos
-    occupied_of_mem_children := hs.occupied_of_mem_children
-    balanced := hs.balanced
-    separated := by
-      rcases Nat.lt_or_ge (2 * t - 1) l.length with hlt | hle
-      · rw [ofSortedList_eq_build, Nat.max_eq_left ht]
-        obtain ⟨hf, hr⟩ := good_leafLevel ht hlt
-        exact separated_build _ hf.separated (fun e he => (hr e he).1.separated)
-          (fun e he => (hr e he).2) (by rwa [toList_leafLevel])
-      · exact ofSortedList_of_length_le ht hle ▸ .leaf
-    sorted := by rwa [toList_ofSortedList] }
+  ⟨ht, hs.width_le, hs.width_pos, hs.occupied_of_mem_children, hs.balanced, by
+    rcases Nat.lt_or_ge (2 * t - 1) l.length with hlt | hle
+    · rw [ofSortedList_eq_buildLevel, Nat.max_eq_left ht]
+      obtain ⟨hf, hr⟩ := good_leafLevel ht hlt
+      exact MultiWay.buildLevel_ind
+        (P := fun _ fst rs => Separated fst ∧ (∀ e ∈ rs, Separated e.child ∧ HeadKey e) ∧
+          (fst.toList ++ rs.flatMap fun e => e.child.toList).IsSortedAssoc)
+        (fun _ _ hp => hp.1) (fun _ _ _ _ _ hp => separated_node hp.1 hp.2.1 hp.2.2)
+        (fun _ fst rs _ hp =>
+          let ⟨hf', hr'⟩ := separated_pack _ hp.1 hp.2.1 hp.2.2
+          ⟨hf', hr', (MultiWay.toList_packLevel (withChild := fun e c => (e.1, c))
+            BPlusTree.toList (fun _ : Branch α β => []) (fun _ _ => toList_node)
+            (fun _ _ => rfl) (fun _ _ => rfl) fst rs _).symm ▸ hp.2.2⟩)
+        _ _ _ ⟨hf.separated, fun e he => ⟨(hr e he).1.separated, (hr e he).2⟩,
+          by rwa [toList_leafLevel]⟩
+    · exact ofSortedList_of_length_le ht hle ▸ .leaf, by rwa [toList_ofSortedList]⟩
 
 /-- Lookup in a bulk-loaded sorted list is lookup in the list, for every `t`. -/
 @[simp] theorem lookup_ofSortedList {l : List (α × β)} (h : l.IsSortedAssoc) (k : α) :
