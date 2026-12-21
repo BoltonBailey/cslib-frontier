@@ -628,60 +628,6 @@ private theorem mul_geom_bound_le {K : ℕ} (hK : 1 ≤ K) (B p : ℝ≥0∞) :
   rw [div_eq_mul_inv, div_eq_mul_inv, mul_add, ← mul_assoc (K : ℝ≥0∞) (B + 2)]
   exact add_le_add (mul_le_mul_left (mul_add_two_le hK B) p⁻¹) (nat_le_mul_of_one_le (c := 2) hK)
 
-private theorem loopExit_geom_lift {α β : Type} (hA : α → Prop) (hB' : β → Prop) (emb : α → β)
-    (emb_inj : Function.Injective emb) (Inv : α → Prop) {I Q : α → Prop} {μ_body : α → PMF α}
-    {T_body : α → ℝ≥0∞} {B_body p_exit : ℝ≥0∞} {K : ℕ} {x : α} {G_body : β → PMF β → ℝ≥0∞ → Prop}
-    (hcond : ∀ z, hB' (emb z) ↔ hA z) (hp_pos : 0 < p_exit)
-    (ih_body : ∀ z, I z → hA z → Inv z →
-      G_body (emb z) ((μ_body z).map emb) ((K : ℝ≥0∞) * T_body z) ∧ ∀ y ∈ (μ_body z).support, Inv y)
-    (hB : ∀ z, I z → hA z → T_body z ≤ B_body)
-    (hinv : ∀ z, I z → hA z → ∀ y ∈ (μ_body z).support, PMF.LoopStateInv hA I Q y)
-    (hp_exit : ∀ z, I z → hA z → p_exit ≤ (μ_body z).toOuterMeasure {y | ¬hA y})
-    (hx : PMF.LoopStateInv hA I Q x) (hinv_x : Inv x) :
-    let I' : β → Prop := fun z' => ∃ z, z' = emb z ∧ I z ∧ Inv z
-    let Q' : β → Prop := fun z' => ∃ z, z' = emb z ∧ Q z ∧ Inv z
-    let μ' : β → PMF β := Function.extend emb (fun z => (μ_body z).map emb) PMF.pure
-    let T' : β → ℝ≥0∞ := Function.extend emb (fun z => (K : ℝ≥0∞) * T_body z) (fun _ => 0)
-    (∀ z', I' z' → hB' z' → G_body z' (μ' z') (T' z')) ∧
-    (∀ z', I' z' → hB' z' → T' z' ≤ K * B_body) ∧
-    (∀ z', I' z' → hB' z' → ∀ y' ∈ (μ' z').support, PMF.LoopStateInv hB' I' Q' y') ∧
-    (∀ z', I' z' → hB' z' → p_exit ≤ (μ' z').toOuterMeasure {y' | ¬hB' y'}) ∧
-    PMF.LoopStateInv hB' I' Q' (emb x) ∧
-    PMF.loopExit hB' μ' (emb x) = (PMF.loopExit hA μ_body x).map emb ∧
-    ∀ y ∈ (PMF.loopExit hA μ_body x).support, Inv y := by
-  classical
-  intro I' Q' μ' T'
-  have hμ : ∀ z, μ' (emb z) = (μ_body z).map emb := fun z => emb_inj.extend_apply _ _ z
-  have hinv_I : ∀ z, I z → hA z → Inv z → ∀ y ∈ (μ_body z).support, Inv y :=
-    fun z hI hc hIz => (ih_body z hI hc hIz).2
-  have hinv' : ∀ z', I' z' → hB' z' → ∀ y' ∈ (μ' z').support, PMF.LoopStateInv hB' I' Q' y' := by
-    rintro z' ⟨z, rfl, hI, hIz⟩ hc y' hy'
-    rw [hμ z, PMF.mem_support_map_iff] at hy'
-    rcases hy' with ⟨y, hy, rfl⟩
-    have hyI := hinv_I z hI ((hcond z).mp hc) hIz y hy
-    rcases hinv z hI ((hcond z).mp hc) y hy with ⟨hyc, hyI'⟩ | ⟨hyc, hyQ⟩
-    · exact Or.inl ⟨(hcond y).mpr hyc, y, rfl, hyI', hyI⟩
-    · exact Or.inr ⟨mt (hcond y).mp hyc, y, rfl, hyQ, hyI⟩
-  have hpx' : ∀ z', I' z' → hB' z' → p_exit ≤ (μ' z').toOuterMeasure {y' | ¬hB' y'} := by
-    rintro z' ⟨z, rfl, hI, _⟩ hc
-    rw [hμ z, PMF.toOuterMeasure_map_apply]
-    simpa only [Set.preimage_ofPred_eq, hcond] using hp_exit z hI ((hcond z).mp hc)
-  have hst' : PMF.LoopStateInv hB' I' Q' (emb x) :=
-    hx.imp (fun ⟨hc, hI⟩ => ⟨(hcond x).mpr hc, x, rfl, hI, hinv_x⟩)
-      (fun ⟨hc, hQ⟩ => ⟨mt (hcond x).mp hc, x, rfl, hQ, hinv_x⟩)
-  refine ⟨fun z' ⟨z, hzeq, hI, hIz⟩ hc => ?_, fun z' ⟨z, hzeq, hI, _⟩ hc => ?_, hinv', hpx',
-    hst', PMF.loopExit_map (cond := hA) (cond' := hB') hcond (fun z _ => hμ z) x, fun y hy => ?_⟩
-  · subst hzeq
-    dsimp only [T']
-    rw [emb_inj.extend_apply _ _ z, hμ]
-    exact (ih_body z hI ((hcond z).mp hc) hIz).1
-  · subst hzeq
-    dsimp only [T']
-    rw [emb_inj.extend_apply _ _ z]
-    exact mul_le_mul_of_nonneg_left (hB z hI ((hcond z).mp hc)) (by positivity)
-  · obtain ⟨_, k, hk⟩ := PMF.mem_support_loopExit hp_pos hinv hp_exit hx hy
-    exact PMF.loopIter_support_of_preserves hinv hinv_I k hx hinv_x y hk
-
 private theorem expandCode_loop_geometric_inv {B' : Basis} {r r' w K : ℕ} {cond : Cond r}
     {body' : Code B' r'} {liftReg : Fin r → Fin r'} (emb : Data r → Data r')
     (emb_inj : Function.Injective emb) (Inv : Data r → Prop) (hK : 1 ≤ K)
@@ -700,10 +646,19 @@ private theorem expandCode_loop_geometric_inv {B' : Basis} {r r' w K : ℕ} {con
     ExecCodeDist w (.loop (cond.rename liftReg) body') (emb x)
       ((PMF.loopExit cond.Holds μ_body x).map emb) ((K : ℝ≥0∞) * ((B_body + 2) / p_exit + 2)) ∧
       ∀ y ∈ (PMF.loopExit cond.Holds μ_body x).support, Inv y := by
-  obtain ⟨hbody', hB', hinv', hpx', hx', heq, hsup⟩ := loopExit_geom_lift cond.Holds
-    (cond.rename liftReg).Holds emb emb_inj Inv (G_body := ExecCodeDist w body')
-    (hcond cond) hp_pos ih_body hB hinv hp_exit hx hinv_x
-  exact ⟨(ExecCodeDist.loop_geometric _ _ hp_pos hp_top hbody' hB' hinv' hpx' hx').congr_dist
+  obtain ⟨I', Q', μ', T', hbody', hT', hinv', hpx', hx', heq, hsup⟩ :=
+    PMF.loopExit_lift_of_injOn (cond := cond.Holds) (cond' := (cond.rename liftReg).Holds)
+      (Body := ExecCodeDist w body') emb Inv I Q emb_inj.injOn (fun z _ => hcond cond z)
+      (T_body' := fun z => (K : ℝ≥0∞) * T_body z) hp_pos
+      (fun z hI hc hIz => (ih_body z hI hc hIz).1)
+      (fun z hI hc _ => hinv z hI hc)
+      (fun z hI hc hIz => (ih_body z hI hc hIz).2)
+      (fun z hI hc _ => hp_exit z hI hc) hx hinv_x
+  have hB' : ∀ z', I' z' → (cond.rename liftReg).Holds z' → T' z' ≤ (K : ℝ≥0∞) * B_body := by
+    intro z' hIz' hcz'
+    obtain ⟨z, hIz, hcz, -, hTeq⟩ := hT' z' hIz' hcz'
+    exact hTeq ▸ mul_le_mul_of_nonneg_left (hB z hIz hcz) (by positivity)
+  exact ⟨(ExecCodeDist.loop_geometric I' Q' hp_pos hp_top hbody' hB' hinv' hpx' hx').congr_dist
     heq (mul_geom_bound_le hK B_body p_exit), hsup⟩
 
 /-- Lift sequential PMF composition through an injective state embedding `emb`. -/

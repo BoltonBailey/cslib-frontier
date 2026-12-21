@@ -14,6 +14,7 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.SupportTsum
 
@@ -60,6 +61,9 @@ guard-preserving state maps (`loopIter_map`, `loopExit_map`).
 * `Cslib.Probability.PMF.loopIter_map`, `Cslib.Probability.PMF.loopExit_map`,
   `Cslib.Probability.PMF.loopExit_map_inv`: pushforward along guard-preserving state maps
   commuting with the body kernel (unconditionally or under a `LoopStateInv` invariant).
+* `Cslib.Probability.PMF.loopExit_lift_of_proj`, `Cslib.Probability.PMF.loopExit_lift_of_injOn`:
+  lifting geometric `while`-loop exit kernels and invariants across guarded decoding projections
+  and injective embeddings.
 
 ## References
 
@@ -474,5 +478,133 @@ theorem loopExit_map {α : Type u} {β : Type v} {cond : α → Prop} {cond' : �
     loopExit cond' μ_body' (g a) = (loopExit cond μ_body a).map g :=
   loopExit_map_inv (fun _ _ _ v _ => loopStateInv_true v) (fun v _ => hcond v)
     (fun v _ hc => hμ v hc) (loopStateInv_true a)
+
+/-- Lift a geometric `while`-loop body kernel and invariant across a (possibly non-injective)
+decoding projection `dec : β → α` guarded by `Ok : β → Prop`. Produces lifted invariant predicates
+`I'`, `Q'` and body kernel `μ'` satisfying all geometric-loop premises, with
+`loopExit cond' μ' tgt` supported on `Ok` and pushing forward via `dec` to
+`loopExit cond μ_body (dec tgt)`. -/
+theorem loopExit_lift_of_proj {α : Type u} {β : Type v} {cond : α → Prop} {cond' : β → Prop}
+    {Body : β → PMF β → ℝ≥0∞ → Prop}
+    (dec : β → α) (Ok : β → Prop)
+    (hcond : ∀ {u}, Ok u → (cond' u ↔ cond (dec u)))
+    {I Q : α → Prop} {μ_body : α → PMF α} {T_body' : α → ℝ≥0∞}
+    {p_exit : ℝ≥0∞} {tgt : β}
+    (hp_pos : 0 < p_exit)
+    (ih_body : ∀ u, Ok u → I (dec u) → cond (dec u) →
+      ∃ μ', Body u μ' (T_body' (dec u)) ∧ (∀ v ∈ μ'.support, Ok v) ∧ μ'.map dec = μ_body (dec u))
+    (hinv : ∀ z, I z → cond z → ∀ y ∈ (μ_body z).support, LoopStateInv cond I Q y)
+    (hp_exit : ∀ z, I z → cond z → p_exit ≤ (μ_body z).toOuterMeasure {y | ¬cond y})
+    (hok : Ok tgt) (ha : LoopStateInv cond I Q (dec tgt)) :
+    ∃ (I' Q' : β → Prop) (μ' : β → PMF β),
+      (∀ u, I' u → cond' u → Body u (μ' u) (T_body' (dec u))) ∧
+      (∀ u, I' u → cond' u → I (dec u) ∧ cond (dec u)) ∧
+      (∀ u, I' u → cond' u → ∀ v ∈ (μ' u).support, LoopStateInv cond' I' Q' v) ∧
+      (∀ u, I' u → cond' u → p_exit ≤ (μ' u).toOuterMeasure {v | ¬cond' v}) ∧
+      LoopStateInv cond' I' Q' tgt ∧
+      (∀ v ∈ (loopExit cond' μ' tgt).support, Ok v) ∧
+      (loopExit cond' μ' tgt).map dec = loopExit cond μ_body (dec tgt) := by
+  classical
+  let I' (u : β) : Prop := I (dec u) ∧ Ok u
+  let Q' (u : β) : Prop := Q (dec u) ∧ Ok u
+  let μ' (u : β) : PMF β :=
+    if hu : I' u ∧ cond' u then
+      (ih_body u hu.1.2 hu.1.1 ((hcond hu.1.2).mp hu.2)).choose
+    else PMF.pure u
+  have hμ' {u} (hIu : I' u) (hcu : cond' u) :
+      Body u (μ' u) (T_body' (dec u)) ∧
+        (∀ v ∈ (μ' u).support, Ok v) ∧ (μ' u).map dec = μ_body (dec u) := by
+    have heq : μ' u = (ih_body u hIu.2 hIu.1 ((hcond hIu.2).mp hcu)).choose :=
+      dite_eq_left ⟨hIu, hcu⟩
+    simpa only [heq] using (ih_body u hIu.2 hIu.1 ((hcond hIu.2).mp hcu)).choose_spec
+  have liftInv {u : β} (hu : Ok u) (h : LoopStateInv cond I Q (dec u)) :
+      LoopStateInv cond' I' Q' u :=
+    h.elim (fun ⟨hc, hI⟩ => Or.inl ⟨(hcond hu).mpr hc, hI, hu⟩)
+      (fun ⟨hc, hQ⟩ => Or.inr ⟨mt (hcond hu).mp hc, hQ, hu⟩)
+  have hinv' : ∀ u, I' u → cond' u → ∀ v ∈ (μ' u).support, LoopStateInv cond' I' Q' v := by
+    intro u hIu hcu v hv
+    obtain ⟨-, hokv, hmap⟩ := hμ' hIu hcu
+    exact liftInv (hokv v hv) (hinv (dec u) hIu.1 ((hcond hIu.2).mp hcu) (dec v)
+      (hmap ▸ (PMF.mem_support_map_iff ..).mpr ⟨v, hv, rfl⟩))
+  have hp' : ∀ u, I' u → cond' u → p_exit ≤ (μ' u).toOuterMeasure {v | ¬cond' v} := by
+    intro u hIu hcu
+    obtain ⟨-, hokv, hmap⟩ := hμ' hIu hcu
+    refine (hp_exit (dec u) hIu.1 ((hcond hIu.2).mp hcu)).trans_eq ?_
+    rw [← hmap, PMF.toOuterMeasure_map_apply]
+    refine (PMF.toOuterMeasure_apply_eq_of_inter_support_eq _ ?_).symm
+    ext v
+    exact ⟨fun ⟨hv, hs⟩ => ⟨(not_congr (hcond (hokv v hs))).mp hv, hs⟩,
+      fun ⟨hv, hs⟩ => ⟨(not_congr (hcond (hokv v hs))).mpr hv, hs⟩⟩
+  have hxt := liftInv hok ha
+  refine ⟨I', Q', μ', fun u hIu hcu => (hμ' hIu hcu).1,
+    fun u hIu hcu => ⟨hIu.1, (hcond hIu.2).mp hcu⟩, hinv', hp', hxt,
+    fun v hv => (mem_support_loopExit hp_pos hinv' hp' hxt hv).1.2.2,
+    (loopExit_map_inv (g := dec) (cond := cond') (cond' := cond)
+      (I := I') (Q := Q') (μ_body := μ') (μ_body' := μ_body) hinv'
+      (fun u hu => (hcond (hu.elim (fun h => h.2.2) (fun h => h.2.2))).symm)
+      (fun u hIu hcu => (hμ' hIu hcu).2.2.symm) hxt).symm⟩
+
+/-- Lift a geometric `while`-loop body kernel and invariant along a state embedding `e : α → β`
+that is injective on `{z | Inv z}`. -/
+theorem loopExit_lift_of_injOn {α : Type u} {β : Type v} {cond : α → Prop} {cond' : β → Prop}
+    {Body : β → PMF β → ℝ≥0∞ → Prop}
+    (e : α → β) (Inv I Q : α → Prop) (he : Set.InjOn e {z | Inv z})
+    (hcond : ∀ z, Inv z → (cond' (e z) ↔ cond z))
+    {μ_body : α → PMF α} {T_body' : α → ℝ≥0∞} {p_exit : ℝ≥0∞} {a : α}
+    (hp_pos : 0 < p_exit)
+    (ih_body : ∀ z, I z → cond z → Inv z →
+      Body (e z) ((μ_body z).map e) (T_body' z))
+    (hinv : ∀ z, I z → cond z → Inv z →
+      ∀ y ∈ (μ_body z).support, LoopStateInv cond I Q y)
+    (hInv : ∀ z, I z → cond z → Inv z → ∀ y ∈ (μ_body z).support, Inv y)
+    (hp_exit : ∀ z, I z → cond z → Inv z → p_exit ≤ (μ_body z).toOuterMeasure {y | ¬cond y})
+    (ha : LoopStateInv cond I Q a) (hia : Inv a) :
+    ∃ (I' Q' : β → Prop) (μ' : β → PMF β) (T' : β → ℝ≥0∞),
+      (∀ u, I' u → cond' u → Body u (μ' u) (T' u)) ∧
+      (∀ u, I' u → cond' u → ∃ z, I z ∧ cond z ∧ Inv z ∧ T' u = T_body' z) ∧
+      (∀ u, I' u → cond' u → ∀ v ∈ (μ' u).support, LoopStateInv cond' I' Q' v) ∧
+      (∀ u, I' u → cond' u → p_exit ≤ (μ' u).toOuterMeasure {v | ¬cond' v}) ∧
+      LoopStateInv cond' I' Q' (e a) ∧
+      loopExit cond' μ' (e a) = (loopExit cond μ_body a).map e ∧
+      ∀ y ∈ (loopExit cond μ_body a).support, Inv y := by
+  classical
+  let Ok (u : β) : Prop := ∃ z, Inv z ∧ u = e z
+  let dec (u : β) : α := if hu : Ok u then hu.choose else a
+  have hdec {z : α} (hiz : Inv z) : dec (e z) = z := by
+    have hok : Ok (e z) := ⟨z, hiz, rfl⟩
+    rw [show dec (e z) = hok.choose from dite_eq_left hok]
+    exact he hok.choose_spec.1 hiz hok.choose_spec.2.symm
+  obtain ⟨I', Q', μ', hbody', hI', hinv', hp', hxt, hsup, hmap⟩ :=
+    loopExit_lift_of_proj (cond := cond) (cond' := cond') (Body := Body) dec Ok
+      (fun ⟨z, hiz, hz⟩ => by simpa only [hz, hdec hiz] using hcond z hiz)
+      (I := fun z => I z ∧ Inv z) (Q := fun z => Q z ∧ Inv z) (μ_body := μ_body)
+      (T_body' := T_body') hp_pos
+      (fun _ ⟨z, hiz, hz⟩ hI₁ hc => by
+        subst hz
+        rw [hdec hiz] at hI₁ hc ⊢
+        refine ⟨(μ_body z).map e, ih_body z hI₁.1 hc hiz,
+          fun _ hv => let ⟨y, hy, h⟩ := (PMF.mem_support_map_iff ..).mp hv
+            ⟨y, hInv z hI₁.1 hc hiz y hy, h.symm⟩, ?_⟩
+        rw [PMF.map_comp]
+        exact (map_congr_on_support _ _ id fun y hy =>
+          hdec (hInv z hI₁.1 hc hiz y hy)).trans (PMF.map_id _))
+      (fun z ⟨hIz, hiz⟩ hcz y hy => (hinv z hIz hcz hiz y hy).imp
+        (fun h => ⟨h.1, h.2, hInv z hIz hcz hiz y hy⟩)
+        (fun h => ⟨h.1, h.2, hInv z hIz hcz hiz y hy⟩))
+      (fun z hI₁ hc => hp_exit z hI₁.1 hc hI₁.2) ⟨a, hia, rfl⟩
+      (by
+        rw [hdec hia]
+        exact ha.imp (fun h => ⟨h.1, h.2, hia⟩) (fun h => ⟨h.1, h.2, hia⟩))
+  rw [hdec hia] at hmap
+  refine ⟨I', Q', μ', fun u => T_body' (dec u), hbody',
+    fun u hIu hcu => ⟨dec u, (hI' u hIu hcu).1.1, (hI' u hIu hcu).2, (hI' u hIu hcu).1.2, rfl⟩,
+    hinv', hp', hxt, ?_, fun y hy => by
+      obtain ⟨v, hv, rfl⟩ := (PMF.mem_support_map_iff ..).mp (hmap.symm ▸ hy)
+      obtain ⟨z, hiz, rfl⟩ := hsup v hv
+      rwa [hdec hiz]⟩
+  rw [← hmap, PMF.map_comp]
+  exact (map_congr_on_support _ _ id fun v hv => by
+    obtain ⟨z, hiz, rfl⟩ := hsup v hv
+    simp [hdec hiz]).trans (PMF.map_id _) |>.symm
 
 end Cslib.Probability.PMF

@@ -9,10 +9,9 @@ module
 
 public import CslibFrontier.Computability.WordRAM.AddressSpace.Randomized
 public import CslibFrontier.Computability.WordRAM.AddressSpace.Structured
-import CslibFrontier.Foundations.Analysis.ENNRealTsum
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Union
+import CslibFrontier.Probability.PMF.VisitSteps
 
 /-!
 # Flat distributional execution and subprogram assembly for address-space word RAMs
@@ -289,23 +288,30 @@ theorem expectedStepsWithin_le_expectedTime [DecidableEq ι] (w : ℕ) (p : Prog
     (s : State ι r) : expectedStepsWithin w p N (.next s) ≤ expectedTime w p s :=
   iSup_expectedStepsWithin w p s ▸ le_iSup (fun K => expectedStepsWithin w p K (.next s)) N
 
+private theorem sum_toOuterMeasure_runRand_succ [DecidableEq ι] (w : ℕ) (p : Program σ B r)
+    (E : Set (Outcome ι r)) (N : ℕ) (cfg : Outcome ι r) :
+    (∑ t ∈ Finset.range (N + 1), (runRand w p t cfg).eval.toOuterMeasure E) =
+      E.indicator 1 cfg +
+        ∑' cfg', (stepRand w p cfg).eval cfg' *
+          ∑ t ∈ Finset.range N, (runRand w p t cfg').eval.toOuterMeasure E :=
+  Cslib.Probability.PMF.sum_toOuterMeasure_range_succ
+    (step := fun c => (stepRand w p c).eval) (run := fun t c => (runRand w p t c).eval)
+    (by simp only [runRand, ProbComp.eval_pure])
+    (fun _ => by simp only [runRand, ProbComp.eval_bind]) N
+
 /-- One-step Bellman equation for `expectedStepsWithin` decrementing the horizon `N`. -/
 theorem expectedStepsWithin_next_succ [DecidableEq ι] (w : ℕ) (p : Program σ B r) (N : ℕ)
     (s : State ι r) :
     expectedStepsWithin w p (N + 1) (.next s) =
       1 + ∑' cfg', (stepRand w p (.next s)).eval cfg' * expectedStepsWithin w p N cfg' := by
-  rw [expectedStepsWithin, Finset.sum_range_succ', add_comm]
   have hmem : (Outcome.next s : Outcome ι r) ∈ (Outcome.haltedSet ι r)ᶜ := fun ⟨_, h⟩ => by cases h
-  simp only [runRand, ProbComp.eval_pure, PMF.toOuterMeasure_pure_apply, hmem, ↓reduceIte,
-    ProbComp.eval_bind, PMF.toOuterMeasure_bind_apply]
-  rw [← Summable.tsum_finsetSum (fun _ _ => CompleteLattice.summable)]
-  simp only [expectedStepsWithin, Finset.mul_sum]
+  simpa only [expectedStepsWithin, Set.indicator_of_mem hmem, Pi.one_apply] using
+    sum_toOuterMeasure_runRand_succ w p (Outcome.haltedSet ι r)ᶜ N (.next s)
 
 /-- At most `T` `Instr.rand` instructions are fetched in expectation within `T` steps. -/
 theorem expectedRandsWithin_le [DecidableEq ι] (w : ℕ) (p : Program σ B r) (T : ℕ)
     (s : State ι r) : expectedRandsWithin w p T s ≤ T :=
-  (Finset.sum_le_sum fun _ _ =>
-    Cslib.Probability.PMF.toOuterMeasure_le_one _ _).trans_eq (by simp)
+  Cslib.Probability.PMF.sum_toOuterMeasure_range_le _ _ T
 
 /-! ## Single-step helpers -/
 
@@ -371,31 +377,22 @@ private theorem op_eval_frontier_le [DecidableEq ι] {w : ℕ} {o : Op σ B r} {
 private theorem evalRand_frontier_le_max [DecidableEq ι] {w : ℕ} {p : Program σ B r}
     {pk : ι → ℕ} (hw : ∀ t, (σ t).canGrow = true → 2 ^ w - 1 ≤ pk t) :
     ∀ (n : ℕ) (s : State ι r), frontierOf s ≤ pk →
-      ∀ cfg ∈ (evalRand w p n s).support, cfg ≠ .fault → cfg.FrontierLe pk := by
-  intro n
-  induction n with
-  | zero =>
-    intro s hfr cfg hcfg _
+      ∀ cfg ∈ (evalRand w p n s).support, cfg ≠ .fault → cfg.FrontierLe pk
+  | 0, s, hfr, cfg, hcfg, _ => by
     rw [evalRand, runRand, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hcfg
     exact hcfg ▸ hfr
-  | succ n ih =>
-    intro s hfr cfg hcfg hnf
+  | n + 1, s, hfr, cfg, hcfg, hnf => by
     rw [evalRand, runRand, ProbComp.eval_bind, PMF.mem_support_bind_iff] at hcfg
     obtain ⟨mid, hmid, hrest⟩ := hcfg
     rcases stepRand_next_cases w p s with hf | ⟨fin, hs, hsr⟩ | ⟨s', hs, hsr⟩ |
         ⟨dst, src, hpc, hfit⟩
-    · simp only [hf, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hmid
-      subst hmid
-      simp only [runRand_faulted, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hrest
-      exact (hnf hrest).elim
-    · simp only [hsr, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hmid
-      subst hmid
-      simp only [runRand_halted, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hrest
+    · rw [hf, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hmid
+      exact (hnf (by simpa [hmid, runRand_faulted] using hrest)).elim
+    · rw [hsr, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hmid
       obtain ⟨_, rfl⟩ := step_eq_halt_iff.mp hs
-      exact hrest ▸ hfr
-    · simp only [hsr, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hmid
-      subst hmid
-      refine ih s' (fun t => ?_) cfg hrest hnf
+      exact (by simpa [hmid, runRand_halted] using hrest : cfg = .halt s.data.addressSpaces) ▸ hfr
+    · rw [hsr, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hmid
+      refine evalRand_frontier_le_max hw n s' (fun t => ?_) cfg (hmid ▸ hrest) hnf
       rcases hpc : p[s.pc]? with _ | (o | _ | _ | _ | _) <;> simp only [step, hpc] at hs
       all_goals try contradiction
       · cases hev : o.eval w s.data <;> simp only [hev] at hs
@@ -406,7 +403,7 @@ private theorem evalRand_frontier_le_max [DecidableEq ι] {w : ℕ} {p : Program
     · rw [show s = ⟨s.pc, s.data⟩ from rfl, eval_stepRand_rand hpc hfit,
         PMF.mem_support_map_iff] at hmid
       obtain ⟨j, _, rfl⟩ := hmid
-      exact ih ⟨s.pc + 1, s.data.set dst j.val⟩ hfr cfg hrest hnf
+      exact evalRand_frontier_le_max hw n ⟨s.pc + 1, s.data.set dst j.val⟩ hfr cfg hrest hnf
 
 /-- Every fault-free randomized execution at CPU width `w` keeps each growable address space's
 frontier at most `max (frontierOf s t) (2 ^ w - 1)` (because `Op.grow` checks
@@ -502,20 +499,16 @@ theorem expectedStepsWithin_le_of_pure [DecidableEq ι] {w N : ℕ} {p : Program
 theorem expectedRandsWithin_succ_of_next [DecidableEq ι] {w T : ℕ} {p : Program σ B r}
     {s s' : State ι r} (hs : step w p s = .next s') :
     expectedRandsWithin w p (T + 1) s = expectedRandsWithin w p T s' := by
-  let R : Set (Outcome ι r) :=
-    {cfg | ∃ u dst src, cfg = .next u ∧ p[u.pc]? = some (.rand dst src)}
-  have hnot : Outcome.next s ∉ R := by
+  have hnot : (Outcome.next s : Outcome ι r) ∉
+      {cfg | ∃ u dst src, cfg = .next u ∧ p[u.pc]? = some (.rand dst src)} := by
     rintro ⟨u, _, _, hu, hpc⟩
     cases hu
     simp [step, hpc] at hs
-  have hsr := stepRand_of_step_ne_fault hs (by simp)
-  have h0 : (evalRand w p 0 s).toOuterMeasure R = 0 := by
-    simp [evalRand, runRand, PMF.toOuterMeasure_pure_apply, hnot]
-  rw [expectedRandsWithin, Finset.sum_range_succ']
-  change (∑ t ∈ Finset.range T, (evalRand w p (t + 1) s).toOuterMeasure R) +
-    (evalRand w p 0 s).toOuterMeasure R = _
-  rw [h0, add_zero, expectedRandsWithin]
-  exact Finset.sum_congr rfl fun t _ => by simp [R, evalRand, runRand, hsr]
+  simpa only [expectedRandsWithin, evalRand, Set.indicator_of_notMem hnot, zero_add,
+      stepRand_of_step_ne_fault hs (by simp), ProbComp.eval_pure,
+      Cslib.Probability.PMF.tsum_pure_mul] using
+    sum_toOuterMeasure_runRand_succ w p
+      {cfg | ∃ u dst src, cfg = .next u ∧ p[u.pc]? = some (.rand dst src)} T (.next s)
 
 /-- One-step recurrence for `expectedRandsWithin` across a non-faulting `Instr.rand` step. -/
 theorem expectedRandsWithin_succ_of_rand [DecidableEq ι] {w T : ℕ} {p : Program σ B r}
@@ -524,18 +517,12 @@ theorem expectedRandsWithin_succ_of_rand [DecidableEq ι] {w T : ℕ} {p : Progr
     expectedRandsWithin w p (T + 1) s =
       1 + ∑' j : Fin (s.data.regs src + 1), (ProbComp.unifFin (s.data.regs src)).eval j *
         expectedRandsWithin w p T ⟨s.pc + 1, s.data.set dst j.val⟩ := by
-  let R : Set (Outcome ι r) :=
-    {cfg | ∃ u d sr, cfg = .next u ∧ p[u.pc]? = some (.rand d sr)}
-  have h0 : (evalRand w p 0 s).toOuterMeasure R = 1 := by
-    simp [evalRand, runRand, PMF.toOuterMeasure_pure_apply,
-      show Outcome.next s ∈ R from ⟨s, dst, src, rfl, hpc⟩]
-  rw [expectedRandsWithin, Finset.sum_range_succ', add_comm]
-  change (evalRand w p 0 s).toOuterMeasure R +
-    ∑ t ∈ Finset.range T, (evalRand w p (t + 1) s).toOuterMeasure R = _
-  rw [h0]
-  simp_rw [toOuterMeasure_evalRand_succ_rand hpc hfit]
-  rw [← Summable.tsum_finsetSum fun _ _ => CompleteLattice.summable]
-  simp only [expectedRandsWithin, Finset.mul_sum, R]
+  have hmem : (Outcome.next s : Outcome ι r) ∈
+      {cfg | ∃ u d sr, cfg = .next u ∧ p[u.pc]? = some (.rand d sr)} := ⟨s, dst, src, rfl, hpc⟩
+  simpa only [expectedRandsWithin, evalRand, Set.indicator_of_mem hmem, Pi.one_apply,
+      eval_stepRand_rand hpc hfit, Cslib.Probability.PMF.tsum_map_mul] using
+    sum_toOuterMeasure_runRand_succ w p
+      {cfg | ∃ u d sr, cfg = .next u ∧ p[u.pc]? = some (.rand d sr)} T (.next s)
 
 /-- Propagate `haltedReach` backward across a pure step to `.next`. -/
 theorem haltedReach_le_of_pure [DecidableEq ι] {w : ℕ} {p : Program σ B r}
@@ -549,23 +536,13 @@ theorem haltedReach_le_of_rand [DecidableEq ι] {w pc : ℕ} {p : Program σ B r
     {store : AddressSpaceStore ι} {x : Data ι r} {dst src : Fin r}
     (hp : p[pc]? = some (.rand dst src)) (hfit : Fits w (x.regs src)) :
     (∑' k : Fin (x.regs src + 1), (ProbComp.unifFin (x.regs src)).eval k *
-      haltedReach w p store (pc + 1) (x.set dst k.val)) ≤ haltedReach w p store pc x := by
-  have hsum (t : ℕ) : (∑' k : Fin (x.regs src + 1), (ProbComp.unifFin (x.regs src)).eval k *
-      evalRand w p t ⟨pc + 1, x.set dst k.val⟩ (.halt store)) =
-      evalRand w p (t + 1) ⟨pc, x⟩ (.halt store) := by
-    simp only [evalRand, runRand, ProbComp.eval_bind, eval_stepRand_rand hp hfit, PMF.bind_map,
-      PMF.bind_apply]
-    rfl
-  calc (∑' k, (ProbComp.unifFin (x.regs src)).eval k *
-        haltedReach w p store (pc + 1) (x.set dst k.val))
-      = ⨆ t : ℕ, ∑' k, (ProbComp.unifFin (x.regs src)).eval k *
-          evalRand w p t ⟨pc + 1, x.set dst k.val⟩ (.halt store) := by
-        simp_rw [haltedReach, ENNReal.mul_iSup]
-        exact ENNReal.tsum_iSup_of_monotone fun k _ _ ht =>
-          mul_le_mul_right (absorbing_mass_mono (fun m => runRand_halted w p m store) ht) _
-    _ = ⨆ t : ℕ, evalRand w p (t + 1) ⟨pc, x⟩ (.halt store) := by simp_rw [hsum]
-    _ ≤ ⨆ t : ℕ, evalRand w p t ⟨pc, x⟩ (.halt store) :=
-        iSup_le fun t => le_iSup (fun k => evalRand w p k ⟨pc, x⟩ (.halt store)) (t + 1)
+      haltedReach w p store (pc + 1) (x.set dst k.val)) ≤ haltedReach w p store pc x :=
+  Cslib.Probability.PMF.tsum_mul_iSup_le_iSup_of_step
+    (fun t => le_of_eq <| by
+      simp only [evalRand, runRand, ProbComp.eval_bind, eval_stepRand_rand hp hfit, PMF.bind_map,
+        PMF.bind_apply]
+      rfl)
+    (fun _ _ _ _ ht => absorbing_mass_mono (fun m => runRand_halted w p m store) ht)
 
 /-! ## Pure-trace collapse and assembly transfer for `CodeExecPeak` -/
 
@@ -591,21 +568,9 @@ theorem CodeExecPeak.expectedStepsWithin_assemble [DecidableEq ι] {w bound pc N
       (bound : ℝ≥0∞) + ⨆ (y : Data ι r) (_ : ∃ peak, mid y peak),
         expectedStepsWithin w p N (.next ⟨pc + c.size, y⟩) := by
   obtain ⟨k, y, peak, hk, hy, hrun, _⟩ := h.runRand_pure hp
-  have hprefix (j : ℕ) (hj : j ≤ bound) : expectedStepsWithin w p j (.next ⟨pc, x⟩) ≤
-      (bound : ℝ≥0∞) :=
-    (Finset.sum_le_sum fun _ _ => Cslib.Probability.PMF.toOuterMeasure_le_one _ _).trans <| by
-      simpa using hj
-  rcases le_total N k with hNk | hkN
-  · exact (hprefix N (hNk.trans hk)).trans le_self_add
-  · obtain ⟨m, rfl⟩ : ∃ m, N = k + m := ⟨N - k, by omega⟩
-    rw [expectedStepsWithin, Finset.sum_range_add]
-    refine add_le_add (hprefix k hk) ?_
-    have htail : ∑ j ∈ Finset.range m,
-        (runRand w p (k + j) (.next ⟨pc, x⟩)).eval.toOuterMeasure (Outcome.haltedSet ι r)ᶜ =
-        expectedStepsWithin w p m (.next ⟨pc + c.size, y⟩) :=
-      Finset.sum_congr rfl fun _ _ => by rw [runRand_add, hrun, pure_bind]
-    exact htail ▸ (expectedStepsWithin_mono w p _ (Nat.le_add_left m k)).trans
-      (le_iSup₂_of_le (i := y) (j := Exists.intro peak hy) le_rfl)
+  exact (Cslib.Probability.PMF.sum_toOuterMeasure_range_le_of_shift (k := k)
+      (fun j => by rw [runRand_add, hrun, pure_bind]) N).trans
+    (add_le_add (Nat.cast_le.mpr hk) (le_iSup₂_of_le (i := y) (j := ⟨peak, hy⟩) le_rfl))
 
 /-- Horizon-bounded safety and peak-frontier transfer for an assembled `CodeExecPeak` subprogram. -/
 theorem CodeExecPeak.safeWithin_assemble [DecidableEq ι] {w bound pc horizon : ℕ}
