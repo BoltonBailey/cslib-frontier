@@ -150,8 +150,7 @@ private theorem initInLayer_lt (x : List Bool) {m : ℕ} (hx : x.length + 2 ≤ 
       else
         ⟨⟨2 ^ (m + 1) + i.val, by have := pow_succ 2 m; have := pow_succ 2 (m + 1); omega⟩,
           ⟨0, Nat.two_pow_pos _⟩, none, none⟩ := by
-  dsimp only [initInLayer]
-  simp only [hi, ↓reduceDIte]
+  simp only [initInLayer, hi, ↓reduceDIte]
 
 private theorem initInLayer_ge (x : List Bool) {m : ℕ} (hx : x.length + 2 ≤ 2 ^ m)
     (inPos : Fin (2 ^ m) → Fin (x.length + 2)) (inSym : Fin (2 ^ m) → Option Bool)
@@ -161,23 +160,14 @@ private theorem initInLayer_ge (x : List Bool) {m : ℕ} (hx : x.length + 2 ≤ 
       ⟨⟨(inPos t).val, by
           have := (inPos t).isLt; have := pow_succ 2 m; have := pow_succ 2 (m + 1); omega⟩,
        ⟨t.val + 1, by have := pow_succ 2 m; omega⟩, inSym t, inSym t⟩ := by
-  dsimp only [initInLayer]
-  simp only [hi, ↓reduceDIte]
-
-private theorem pos_le_of_tapeRecKey_le {L : ℕ} {r₁ r₂ : TapeRec L}
-    (h : tapeRecKey r₁ ≤ tapeRecKey r₂) : r₁.pos.val ≤ r₂.pos.val := by
-  dsimp only [tapeRecKey] at h
-  have := r₂.time.isLt
-  nlinarith
+  simp only [initInLayer, hi, ↓reduceDIte]
 
 private theorem initInLayer_key_inj (x : List Bool) {m : ℕ} (hx : x.length + 2 ≤ 2 ^ m)
     (inPos : Fin (2 ^ m) → Fin (x.length + 2)) (inSym : Fin (2 ^ m) → Option Bool) :
     Function.Injective (tapeRecKey ∘ initInLayer x hx inPos inSym) := by
   intro a b hab
-  have hpos := le_antisymm (pos_le_of_tapeRecKey_le hab.le) (pos_le_of_tapeRecKey_le hab.symm.le)
-  have htime : (initInLayer x hx inPos inSym a).time.val =
-      (initInLayer x hx inPos inSym b).time.val :=
-    Nat.add_left_cancel ((congrArg (· * 2 ^ (m + 1) + _) hpos.symm).trans hab)
+  obtain ⟨hpos, htime⟩ := Nat.mul_add_inj_right (initInLayer x hx inPos inSym a).time.isLt
+    (initInLayer x hx inPos inSym b).time.isLt hab
   have hpow1 : 2 ^ (m + 1) = 2 ^ m * 2 := pow_succ 2 m
   dsimp only [initInLayer] at hpos htime
   split_ifs at hpos htime <;> dsimp only at hpos htime <;> exact Fin.ext (by omega)
@@ -199,53 +189,68 @@ private theorem eq_xorBitonicSort_of_layer_step {α κ : Type*} [LinearOrder κ]
     induction ℓ with
     | zero => exact fun _ => rfl
     | succ ℓ ih =>
-      intro hℓ
-      change layers (⟨ℓ, hℓ⟩ : Fin _).succ = _
-      rw [hstep ⟨ℓ, hℓ⟩, applyBitonicLayers_take_succ key d true (layers 0) ⟨ℓ, hℓ⟩]
-      exact congrArg _ (ih (Nat.le_of_succ_le hℓ))
-  exact (hrec _ le_rfl).trans (congrArg (fun l => applyBitonicLayers key d true l (layers 0))
+      exact fun hℓ => (hstep ⟨ℓ, hℓ⟩).trans <|
+        (congrArg _ (ih (Nat.le_of_succ_le hℓ))).trans
+          (applyBitonicLayers_take_succ key d true (layers 0) ⟨ℓ, hℓ⟩ _).symm
+  exact (hrec _ le_rfl).trans (congrArg (applyBitonicLayers key d true · (layers 0))
     (List.take_of_length_le (length_bitonicLayerParams d).le))
 
-/-- Key-injective `xorBitonicSort` yields a bijection on indices and strictly increasing keys. -/
-private theorem xorBitonicSort_strictMono_of_key_inj {α κ : Type*} [LinearOrder κ]
-    (key : α → κ) {d : ℕ} (arr : Fin (2 ^ d) → α) (hinj : Function.Injective (key ∘ arr)) :
-    let out := xorBitonicSort key d true arr
-    (∀ u, ∃ i, out u = arr i) ∧ (∀ i, ∃ u, out u = arr i) ∧ StrictMono (key ∘ out) := by
-  intro out
-  have hperm := xorBitonicSort_perm key d true arr
-  have h1 : ∀ u, ∃ i, out u = arr i := fun u =>
-    (List.mem_ofFn.1 (hperm.subset (List.mem_ofFn.2 ⟨u, rfl⟩))).imp fun _ h => h.symm
-  have hinj_out : Function.Injective out := List.nodup_ofFn.1 (hperm.nodup_iff.2
-    (List.nodup_ofFn.2 fun _ _ h => hinj (congrArg key h)))
-  refine ⟨h1, fun i => List.mem_ofFn.1 (hperm.symm.subset (List.mem_ofFn.2 ⟨i, rfl⟩)),
-    (monotone_xorBitonicSort key d arr).strictMono_of_injective fun u v h => ?_⟩
-  obtain ⟨iu, hiu⟩ := h1 u
-  obtain ⟨iv, hiv⟩ := h1 v
-  exact hinj_out (hiu.trans ((congrArg arr (hinj
-    (by simpa only [Function.comp_apply, ← hiu, ← hiv] using h))).trans hiv.symm))
-
-/-- Structural properties of initial/dummy (`i < 2 ^ m`) vs. read (`2 ^ m ≤ i`) records in
-`initInLayer`. -/
+/-- Structural properties of the sorted `initInLayer` array: surjectivity, distinctness of
+`time = 0` positions from predecessors, initial/read record dichotomy, and blankness at first
+occurrence of read-only positions. -/
 private theorem initInLayer_spec (x : List Bool) {m : ℕ} (hx : x.length + 2 ≤ 2 ^ m)
-    (inPos : Fin (2 ^ m) → Fin (x.length + 2)) (inSym : Fin (2 ^ m) → Option Bool)
-    (i : Fin (2 ^ (m + 1))) :
-    let r := initInLayer x hx inPos inSym i
-    (r.time.val = 0 → r.readSym = none ∧
-      (r.pos.val < x.length + 2 → r.writtenSym = inputSymAt x r.pos.val)) ∧
-    (r.time.val ≠ 0 → r.pos.val < x.length + 2 ∧ r.writtenSym = r.readSym ∧
-      ∃ t : Fin (2 ^ m), r.pos.val = (inPos t).val ∧ r.readSym = inSym t) := by
+    (inPos : Fin (2 ^ m) → Fin (x.length + 2)) (inSym : Fin (2 ^ m) → Option Bool) :
+    let out := xorBitonicSort tapeRecKey (m + 1) true (initInLayer x hx inPos inSym)
+    (∀ i, ∃ u, out u = initInLayer x hx inPos inSym i) ∧
+    (∀ (u : ℕ) (hu : u + 1 < 2 ^ (m + 1)),
+      (out ⟨u + 1, hu⟩).time.val = 0 → (out ⟨u + 1, hu⟩).pos ≠ (out ⟨u, by omega⟩).pos) ∧
+    (∀ u, ((out u).time.val = 0 → (out u).readSym = none ∧
+        ((out u).pos.val < x.length + 2 → (out u).writtenSym = inputSymAt x (out u).pos.val)) ∧
+      ((out u).time.val ≠ 0 → (out u).pos.val < x.length + 2 ∧
+        (out u).writtenSym = (out u).readSym ∧
+        ∃ t : Fin (2 ^ m), (out u).pos.val = (inPos t).val ∧ (out u).readSym = inSym t)) ∧
+    (∀ u : Fin (2 ^ (m + 1)), (out u).time.val ≠ 0 →
+      (∀ _ : 0 < u.val, (out u).pos ≠ (out ⟨u.val - 1, by omega⟩).pos) →
+      inputSymAt x (out u).pos.val = none) := by
+  intro out
   have hpow1 : 2 ^ (m + 1) = 2 ^ m * 2 := pow_succ 2 m
-  by_cases hi : i.val < 2 ^ m
-  · rw [initInLayer_lt x hx inPos inSym hi]
-    split_ifs with hp
-    · refine ⟨fun _ => ⟨rfl, fun _ => ?_⟩, fun h => absurd rfl h⟩
-      dsimp only [inputSymAt]
-      simp only [Nat.succ_ne_zero, ↓reduceDIte, show i.val + 1 < x.length + 1 by omega,
-        Nat.add_sub_cancel]
-    · exact ⟨fun _ => ⟨rfl, fun hlt => by dsimp only at hlt; omega⟩, fun h => absurd rfl h⟩
-  · rw [initInLayer_ge x hx inPos inSym hi]
-    exact ⟨fun h => absurd h (Nat.succ_ne_zero _),
-      fun _ => ⟨(inPos _).isLt, rfl, _, rfl, rfl⟩⟩
+  have hperm := xorBitonicSort_perm tapeRecKey (m + 1) true (initInLayer x hx inPos inSym)
+  have hsurj2 : ∀ i, ∃ u, out u = initInLayer x hx inPos inSym i :=
+    fun i => List.mem_ofFn.1 (hperm.symm.subset (List.mem_ofFn.2 ⟨i, rfl⟩))
+  have hnod : (List.ofFn (tapeRecKey ∘ out)).Nodup := by
+    simpa only [List.map_ofFn] using (hperm.map tapeRecKey).nodup_iff.2
+      (by simpa only [List.map_ofFn] using List.nodup_ofFn.2 (initInLayer_key_inj x hx inPos inSym))
+  have hstrict : StrictMono (tapeRecKey ∘ out) :=
+    (monotone_xorBitonicSort tapeRecKey (m + 1) _).strictMono_of_injective (List.nodup_ofFn.1 hnod)
+  refine ⟨hsurj2, fun u hu ht heq => ?_, fun u => ?_, fun u ht0 hd => ?_⟩
+  · have := @hstrict ⟨u, by omega⟩ ⟨u + 1, hu⟩ (Fin.mk_lt_mk.2 (Nat.lt_succ_self u))
+    simp only [Function.comp_apply, tapeRecKey, heq, ht] at this
+    omega
+  · obtain ⟨i, hi⟩ := List.mem_ofFn.1 (hperm.subset (List.mem_ofFn.2 ⟨u, rfl⟩))
+    rw [show out u = initInLayer x hx inPos inSym i from hi.symm]
+    by_cases hlt : i.val < 2 ^ m
+    · rw [initInLayer_lt x hx inPos inSym hlt]
+      split_ifs with hp
+      · exact ⟨fun _ => ⟨rfl, fun _ => by simp [inputSymAt, Nat.succ_lt_succ hp]⟩,
+          fun h => absurd rfl h⟩
+      · exact ⟨fun _ => ⟨rfl, fun h => by simp only at h; omega⟩, fun h => absurd rfl h⟩
+    · rw [initInLayer_ge x hx inPos inSym hlt]
+      exact ⟨fun h => absurd h (Nat.succ_ne_zero _), fun _ => ⟨(inPos _).isLt, rfl, _, rfl, rfl⟩⟩
+  · unfold inputSymAt
+    split_ifs with h0 hlt <;> try rfl
+    obtain ⟨u', hu'⟩ := hsurj2 ⟨(out u).pos.val - 1, by omega⟩
+    rw [initInLayer_lt _ _ _ _ (show (out u).pos.val - 1 < 2 ^ m by omega),
+      dite_eq_left (show (out u).pos.val - 1 < x.length by omega)] at hu'
+    have hlt' : u'.val < u.val := hstrict.lt_iff_lt.1 (by
+      simp only [Function.comp_apply, tapeRecKey, hu', Nat.sub_add_cancel (Nat.pos_of_ne_zero h0)]
+      omega)
+    have hpos_le {a b : Fin _} (h : a.val ≤ b.val) : (out a).pos.val ≤ (out b).pos.val := by
+      have hk := hstrict.monotone (Fin.le_def.2 h)
+      dsimp only [Function.comp_apply, tapeRecKey] at hk
+      nlinarith [(out b).time.isLt]
+    have h1 := hpos_le (a := u') (b := ⟨u.val - 1, by omega⟩) (show u'.val ≤ u.val - 1 by omega)
+    have h2 := hpos_le (a := ⟨u.val - 1, by omega⟩) (b := u) (Nat.sub_le _ _)
+    exact absurd (Fin.ext (by simp only [hu'] at h1; omega)) (hd (by omega))
 
 /-- **Input-tape Bitonic-sort equivalence:** all `2 ^ m` input reads agree with `inputSymAt x`
 if and only if there exists a valid `2 ^ (m + 1)`-wire Bitonic sorting trace `inLayer`. -/
@@ -253,106 +258,58 @@ theorem inRead_iff_exists_inputSortValid (x : List Bool) {m : ℕ} (hx : x.lengt
     (inPos : Fin (2 ^ m) → Fin (x.length + 2)) (inSym : Fin (2 ^ m) → Option Bool) :
     (∀ t : Fin (2 ^ m), inSym t = inputSymAt x (inPos t).val) ↔
       ∃ inLayer, InputSortValid x hx inPos inSym inLayer := by
+  obtain ⟨hsurj2, hne, hout, hblank⟩ := initInLayer_spec x hx inPos inSym
   set out := xorBitonicSort tapeRecKey (m + 1) true (initInLayer x hx inPos inSym)
   have hpow1 : 2 ^ (m + 1) = 2 ^ m * 2 := pow_succ 2 m
-  obtain ⟨hsurj1, hsurj2, hstrict⟩ : (∀ u, ∃ i, out u = initInLayer x hx inPos inSym i) ∧
-      (∀ i, ∃ u, out u = initInLayer x hx inPos inSym i) ∧ StrictMono (tapeRecKey ∘ out) :=
-    xorBitonicSort_strictMono_of_key_inj tapeRecKey _ (initInLayer_key_inj x hx inPos inSym)
-  have hout : ∀ u,
-      ((out u).time.val = 0 → (out u).readSym = none ∧
-        ((out u).pos.val < x.length + 2 → (out u).writtenSym = inputSymAt x (out u).pos.val)) ∧
-      ((out u).time.val ≠ 0 → (out u).pos.val < x.length + 2 ∧
-        (out u).writtenSym = (out u).readSym ∧
-        ∃ t : Fin (2 ^ m), (out u).pos.val = (inPos t).val ∧ (out u).readSym = inSym t) :=
-    fun u => (hsurj1 u).elim fun i hi => hi.symm ▸ initInLayer_spec x hx inPos inSym i
-  have hblank (u : Fin (2 ^ (m + 1))) (ht0 : (out u).time.val ≠ 0)
-      (hdiff : ∀ _ : 0 < u.val, (out ⟨u.val - 1, by omega⟩).pos ≠ (out u).pos) :
-      inputSymAt x (out u).pos.val = none := by
-    have hnot : ¬(0 < (out u).pos.val ∧ (out u).pos.val < x.length + 1) := fun ⟨h0, hlt⟩ => by
-      obtain ⟨u', hu'⟩ := hsurj2 ⟨(out u).pos.val - 1, by omega⟩
-      have hp : (out u').pos.val = (out u).pos.val ∧ (out u').time.val = 0 := by
-        rw [hu', initInLayer_lt x hx inPos inSym (show (out u).pos.val - 1 < 2 ^ m by omega),
-          dite_eq_left (show (out u).pos.val - 1 < x.length by omega)]
-        exact ⟨Nat.sub_add_cancel h0, rfl⟩
-      have hu'_lt : u'.val < u.val := hstrict.lt_iff_lt.1 (by
-        simp only [Function.comp_apply, tapeRecKey, hp.1, hp.2]
-        omega)
-      exact hdiff (by omega) (Fin.ext (le_antisymm (pos_le_of_tapeRecKey_le (hstrict.monotone
-        (Fin.le_def.2 (show u.val - 1 ≤ u.val by omega)))) (le_of_eq_of_le hp.1.symm
-          (pos_le_of_tapeRecKey_le (hstrict.monotone (show u' ≤ ⟨u.val - 1, by omega⟩ from
-            Fin.le_def.2 (Nat.le_sub_one_of_lt hu'_lt)))))))
-    dsimp only [inputSymAt]
-    split_ifs <;> first | rfl | omega
   refine ⟨fun hread => ?_, fun ⟨inLayer, hv⟩ => ?_⟩
-  · have hwr_eq : ∀ v, (out v).pos.val < x.length + 2 →
-        (out v).writtenSym = inputSymAt x (out v).pos.val := fun v hv =>
-      if ht : (out v).time.val = 0 then ((hout v).1 ht).2 hv
+  · have hwr (v) (hpos : (out v).pos.val < x.length + 2) :=
+      if ht : (out v).time.val = 0 then ((hout v).1 ht).2 hpos
       else let ⟨_, hwr, t, hpt, hrt⟩ := (hout v).2 ht
         hwr.trans (hrt.trans ((hread t).trans (congrArg _ hpt.symm)))
-    have hlast : applyBitonicLayers tapeRecKey (m + 1) true
-        ((bitonicLayerParams (m + 1)).take (Fin.last (numBitonicLayers (m + 1))).val)
-        (initInLayer x hx inPos inSym) = out := by
-      simp only [out, xorBitonicSort, Fin.val_last, ← length_bitonicLayerParams, List.take_length]
-    refine ⟨fun ℓ => applyBitonicLayers tapeRecKey (m + 1) true
-        ((bitonicLayerParams (m + 1)).take ℓ.val) (initInLayer x hx inPos inSym),
-      fun p => initInLayer_lt x hx inPos inSym p.isLt, fun t => by
-        simpa only [applyBitonicLayers, Fin.val_zero, List.take_zero, List.foldl_nil,
-          Nat.add_sub_cancel_left, Fin.eta] using initInLayer_ge x hx inPos inSym
+    let L (ℓ : Fin (numBitonicLayers (m + 1) + 1)) :=
+      applyBitonicLayers tapeRecKey (m + 1) true
+        ((bitonicLayerParams (m + 1)).take ℓ.val) (initInLayer x hx inPos inSym)
+    have hlast : L (Fin.last _) = out := eq_xorBitonicSort_of_layer_step tapeRecKey L fun ℓ =>
+      applyBitonicLayers_take_succ tapeRecKey (m + 1) true _ ℓ _
+    refine ⟨L, fun p => initInLayer_lt x hx inPos inSym p.isLt, fun t => by
+        simpa only [L, applyBitonicLayers, Fin.val_zero, List.take_zero, Nat.add_sub_cancel_left,
+          Fin.eta] using initInLayer_ge x hx inPos inSym
           (i := ⟨2 ^ m + t.val, by omega⟩) (Nat.not_lt.2 (Nat.le_add_right _ _)),
-      fun ℓ => applyBitonicLayers_take_succ tapeRecKey (m + 1) true _ ℓ _, ?_, ?_⟩
-    · exact hlast.symm ▸ if ht : (out ⟨0, Nat.two_pow_pos _⟩).time.val = 0 then ((hout _).1 ht).1
-      else let ⟨_, _, t, hpt, hrt⟩ := (hout _).2 ht
-        hrt.trans ((hread t).trans ((congrArg _ hpt.symm).trans
-          (hblank _ ht fun hu => absurd hu (Nat.lt_irrefl 0))))
-    · intro u hu
-      rw [hlast]
-      dsimp only
-      by_cases ht : (out ⟨u + 1, hu⟩).time.val = 0
-      · have hne : (out ⟨u + 1, hu⟩).pos ≠ (out ⟨u, by omega⟩).pos := fun heq => by
-          have hlt := hstrict (show (⟨u, by omega⟩ : Fin _) < ⟨u + 1, hu⟩ from Nat.lt_succ_self u)
-          simp only [Function.comp_apply, tapeRecKey, heq, ht] at hlt
-          omega
-        exact (ite_eq_right hne).symm ▸ ((hout _).1 ht).1
-      · obtain ⟨hpos_lt, _, t, hpt, hrt⟩ := (hout _).2 ht
-        rw [hrt, hread t, ← hpt]
-        split_ifs with hsame
-        · exact hsame ▸ (hwr_eq _ (hsame ▸ hpos_lt)).symm
-        · exact hblank _ ht fun _ => by simpa only [Nat.add_sub_cancel] using Ne.symm hsame
+      fun ℓ => applyBitonicLayers_take_succ tapeRecKey (m + 1) true _ ℓ _,
+      hlast.symm ▸ if ht : (out ⟨0, Nat.two_pow_pos _⟩).time.val = 0 then ((hout _).1 ht).1
+        else ((hout _).2 ht).2.1.symm.trans
+          ((hwr _ ((hout _).2 ht).1).trans (hblank _ ht (by simp))),
+      fun u hu => by
+        simp only [hlast]
+        by_cases ht : (out ⟨u + 1, hu⟩).time.val = 0
+        · simpa only [hne u hu ht, ↓reduceIte] using ((hout _).1 ht).1
+        · rw [← ((hout _).2 ht).2.1, hwr _ ((hout _).2 ht).1]
+          split_ifs with hsame
+          · exact hsame ▸ (hwr _ (hsame ▸ ((hout _).2 ht).1)).symm
+          · exact hblank _ ht fun _ => by simpa only [Nat.add_sub_cancel] using hsame⟩
   · have hlast : inLayer (Fin.last _) = out :=
       (eq_xorBitonicSort_of_layer_step tapeRecKey inLayer hv.layer_step).trans
-        (congrArg _ (funext fun i =>
-          if hi : i.val < 2 ^ m then
-            (hv.layer0_init ⟨i.val, hi⟩).trans (initInLayer_lt x hx inPos inSym hi).symm
-          else
-            ((Fin.ext (Nat.add_sub_cancel' (Nat.le_of_not_lt hi)) :
-              (⟨2 ^ m + (i.val - 2 ^ m), Nat.add_sub_of_le (Nat.le_of_not_lt hi) ▸ i.isLt⟩ : Fin _)
-                = i) ▸
-              hv.layer0_read ⟨i.val - 2 ^ m, Nat.sub_lt_left_of_lt_add (Nat.le_of_not_lt hi)
-                (by simpa only [hpow1, mul_two] using i.isLt)⟩).trans
-              (initInLayer_ge x hx inPos inSym hi).symm))
-    have hval : ∀ (u : ℕ) (hu : u < 2 ^ (m + 1)),
-        (out ⟨u, hu⟩).pos.val < x.length + 2 →
-        (out ⟨u, hu⟩).writtenSym = inputSymAt x (out ⟨u, hu⟩).pos.val := fun u => by
-      induction u with
-      | zero =>
-        exact fun hu hpos => if ht : (out ⟨0, hu⟩).time.val = 0 then ((hout _).1 ht).2 hpos
-          else ((hout _).2 ht).2.1.trans (by
-            rw [← hlast, hv.sorted_first, hlast,
-              hblank ⟨0, hu⟩ ht fun hu' => absurd hu' (Nat.lt_irrefl 0)])
-      | succ u ih =>
-        exact fun hu hpos => if ht : (out ⟨u + 1, hu⟩).time.val = 0 then ((hout _).1 ht).2 hpos
-          else ((hout _).2 ht).2.1.trans (by
-            rw [← hlast, hv.sorted_adj u hu, hlast]
-            split_ifs with hsame
-            · exact hsame ▸ ih (by omega) (hsame ▸ hpos)
-            · exact (hblank ⟨u + 1, hu⟩ ht fun _ => by
-                simpa only [Nat.add_sub_cancel] using Ne.symm hsame).symm)
+        (congrArg _ (funext fun i => if hi : i.val < 2 ^ m then
+          (hv.layer0_init ⟨i.val, hi⟩).trans (initInLayer_lt x hx inPos inSym hi).symm
+        else by
+          rw [initInLayer_ge x hx inPos inSym hi, ← hv.layer0_read ⟨i.val - 2 ^ m, by omega⟩]
+          exact congrArg (inLayer 0) (Fin.ext (Nat.add_sub_of_le (Nat.le_of_not_lt hi)).symm)))
+    have hval : ∀ (u : ℕ) (hu : u < 2 ^ (m + 1)), (out ⟨u, hu⟩).pos.val < x.length + 2 →
+        (out ⟨u, hu⟩).writtenSym = inputSymAt x (out ⟨u, hu⟩).pos.val := by
+      refine fun u => Nat.strong_induction_on u fun u ih hu hpos =>
+        if ht : (out ⟨u, hu⟩).time.val = 0 then ((hout _).1 ht).2 hpos
+        else ((hout _).2 ht).2.1.trans ?_
+      rcases u with _ | u
+      · exact (hlast ▸ hv.sorted_first).trans (hblank ⟨0, hu⟩ ht (by simp)).symm
+      · rw [← hlast, hv.sorted_adj u hu, hlast]
+        split_ifs with hsame
+        · exact hsame ▸ ih u (Nat.lt_succ_self u) (by omega) (hsame ▸ hpos)
+        · exact (hblank ⟨u + 1, hu⟩ ht fun _ => by simpa only [Nat.add_sub_cancel] using hsame).symm
     intro t
     obtain ⟨u, hu⟩ := hsurj2 ⟨2 ^ m + t.val, by omega⟩
-    have h1 := hval u.val u.isLt
-    rw [hu, initInLayer_ge x hx inPos inSym (Nat.not_lt.2 (Nat.le_add_right _ _))] at h1
-    simp only [Nat.add_sub_cancel_left] at h1
-    exact h1 (inPos t).isLt
+    rw [initInLayer_ge x hx inPos inSym (Nat.not_lt.2 (Nat.le_add_right _ _))] at hu
+    simpa only [hu, Nat.add_sub_cancel_left] using
+      hval u.val u.isLt (by simpa only [hu, Nat.add_sub_cancel_left] using (inPos t).isLt)
 
 /-! ### Part 2: Finite NTM lookup table and constant-width 3-CNF primitives -/
 
@@ -416,36 +373,20 @@ theorem time_le_two_pow_m_sub_one (n : ℕ) : tbl.c₁ * n + tbl.c₂ ≤ 2 ^ tb
   omega
 
 theorem two_pow_m_le (n : ℕ) : 2 ^ tbl.m n ≤ 2 * (tbl.c₁ + tbl.c₂ + 4) * (n + 2) := by
-  dsimp only [m]
-  rcases le_total 2 (tbl.c₁ * n + tbl.c₂ + n + 3).size with h | h
-  · rw [max_eq_right h]
-    set v := tbl.c₁ * n + tbl.c₂ + n + 3
-    have hsz : 2 ^ v.size ≤ 2 * v := by
-      have hv_pos : 0 < v := by dsimp only [v]; omega
-      obtain ⟨r, hr⟩ := Nat.exists_eq_add_one.mpr (Nat.size_pos.mpr hv_pos)
-      have hlt : 2 ^ r ≤ v := Nat.lt_size.mp (by omega)
-      rw [hr, pow_succ]
-      omega
-    dsimp only [v] at hsz
-    nlinarith
-  · rw [max_eq_left h]
+  rcases max_choice 2 (tbl.c₁ * n + tbl.c₂ + n + 3).size with h | h <;> rw [m, h]
+  · nlinarith
+  · obtain ⟨r, hr⟩ := Nat.exists_eq_add_one.mpr
+      (Nat.size_pos.mpr (by omega : 0 < tbl.c₁ * n + tbl.c₂ + n + 3))
+    have hlt : 2 ^ r ≤ tbl.c₁ * n + tbl.c₂ + n + 3 := Nat.lt_size.mp (by omega)
+    rw [hr, pow_succ]
     nlinarith
 
 theorem m_le_log2 (n : ℕ) :
     tbl.m n ≤ Nat.log2 (n + 2) + (tbl.c₁ + tbl.c₂ + 4).size + 3 := by
+  have := Nat.size_le.2 (lt_of_le_of_lt (by nlinarith : tbl.c₁ * n + tbl.c₂ + n + 3 ≤
+      (tbl.c₁ + tbl.c₂ + 4) * (n + 2))
+    ((Nat.mul_lt_mul'' (Nat.lt_size_self _) Nat.lt_log2_self).trans_eq (pow_add ..).symm))
   dsimp only [m]
-  have hbound : tbl.c₁ * n + tbl.c₂ + n + 3 ≤ (tbl.c₁ + tbl.c₂ + 4) * (n + 2) := by nlinarith
-  have h1 : (tbl.c₁ * n + tbl.c₂ + n + 3).size ≤ ((tbl.c₁ + tbl.c₂ + 4) * (n + 2)).size :=
-    Nat.size_le_size hbound
-  have h2 : (tbl.c₁ + tbl.c₂ + 4) * (n + 2) <
-      2 ^ ((tbl.c₁ + tbl.c₂ + 4).size + (Nat.log2 (n + 2) + 1)) := by
-    rw [pow_add]
-    have ha := Nat.lt_size_self (tbl.c₁ + tbl.c₂ + 4)
-    have hb : n + 2 < 2 ^ (Nat.log2 (n + 2) + 1) := by
-      rw [Nat.log2_eq_log_two]
-      exact Nat.lt_pow_succ_log_self (by omega) _
-    exact Nat.mul_lt_mul'' ha hb
-  have h3 := Nat.size_le.2 h2
   omega
 
 /-- Mixed-radix variable stride dimensions at input length `n`. -/
@@ -482,24 +423,9 @@ theorem rawVar_lt_maxRawVar (n : ℕ) {wire blk tape layer sub : ℕ}
     (hw : wire < 2 ^ (tbl.m n + 1)) (hb : blk < rBlk) (ht : tape < tbl.rTape)
     (hl : layer < tbl.rLay n) (hs : sub < tbl.rSub n) :
     tbl.rawVar n wire blk tape layer sub < tbl.maxRawVar n := by
-  dsimp only [rawVar, maxRawVar]
-  have h1 : wire * rBlk + blk < 2 ^ (tbl.m n + 1) * rBlk := by
-    have : (wire + 1) * rBlk ≤ 2 ^ (tbl.m n + 1) * rBlk := Nat.mul_le_mul_right _ hw
-    nlinarith
-  have h2 : (wire * rBlk + blk) * tbl.rTape + tape <
-      2 ^ (tbl.m n + 1) * rBlk * tbl.rTape := by
-    have : (wire * rBlk + blk + 1) * tbl.rTape ≤
-        2 ^ (tbl.m n + 1) * rBlk * tbl.rTape := Nat.mul_le_mul_right _ h1
-    nlinarith
-  have h3 : ((wire * rBlk + blk) * tbl.rTape + tape) * tbl.rLay n + layer <
-      2 ^ (tbl.m n + 1) * rBlk * tbl.rTape * tbl.rLay n := by
-    have : ((wire * rBlk + blk) * tbl.rTape + tape + 1) * tbl.rLay n ≤
-        2 ^ (tbl.m n + 1) * rBlk * tbl.rTape * tbl.rLay n := Nat.mul_le_mul_right _ h2
-    nlinarith
-  have h4 : (((wire * rBlk + blk) * tbl.rTape + tape) * tbl.rLay n + layer + 1) * tbl.rSub n ≤
-      2 ^ (tbl.m n + 1) * rBlk * tbl.rTape * tbl.rLay n * tbl.rSub n :=
-    Nat.mul_le_mul_right _ h3
-  nlinarith
+  have step : ∀ {a A b B : ℕ}, a < A → b < B → a * B + b < A * B :=
+    fun {a A b B} ha hb => by nlinarith [Nat.mul_le_mul_right B ha]
+  exact step (step (step (step hw hb) ht) hl) hs
 
 theorem varIdx_inj (n : ℕ) {w₁ w₂ b₁ b₂ t₁ t₂ l₁ l₂ s₁ s₂ : ℕ}
     (hb₁ : b₁ < rBlk) (hb₂ : b₂ < rBlk)
@@ -508,11 +434,7 @@ theorem varIdx_inj (n : ℕ) {w₁ w₂ b₁ b₂ t₁ t₂ l₁ l₂ s₁ s₂ 
     (hs₁ : s₁ < tbl.rSub n) (hs₂ : s₂ < tbl.rSub n)
     (heq : tbl.varIdx n w₁ b₁ t₁ l₁ s₁ = tbl.varIdx n w₂ b₂ t₂ l₂ s₂) :
     w₁ = w₂ ∧ b₁ = b₂ ∧ t₁ = t₂ ∧ l₁ = l₂ ∧ s₁ = s₂ := by
-  have hr : tbl.rawVar n w₁ b₁ t₁ l₁ s₁ = tbl.rawVar n w₂ b₂ t₂ l₂ s₂ := by
-    dsimp only [varIdx] at heq
-    omega
-  dsimp only [rawVar] at hr
-  obtain ⟨hr1, hs_eq⟩ := Nat.mul_add_inj_right hs₁ hs₂ hr
+  obtain ⟨hr1, hs_eq⟩ := Nat.mul_add_inj_right hs₁ hs₂ (Nat.add_left_cancel heq)
   obtain ⟨hr2, hl_eq⟩ := Nat.mul_add_inj_right hl₁ hl₂ hr1
   obtain ⟨hr3, ht_eq⟩ := Nat.mul_add_inj_right ht₁ ht₂ hr2
   obtain ⟨hw_eq, hb_eq⟩ := Nat.mul_add_inj_right hb₁ hb₂ hr3
@@ -521,16 +443,10 @@ theorem varIdx_inj (n : ℕ) {w₁ w₂ b₁ b₂ t₁ t₂ l₁ l₂ s₁ s₂ 
 /-- Every natural in `[2 ^ B, 2 ^ (B + 1) - 1]` has exact `encNat` bit length `B + 1`. -/
 private theorem length_encNat_eq_of_band {B v : ℕ} (hlo : 2 ^ B ≤ v) (hhi : v < 2 ^ (B + 1)) :
     (encNat v).length = B + 1 := by
-  have hlen : (encNat v).length = v.size := by
-    simpa only [encNat_apply] using Nat.size_eq_bits_len v
-  rw [hlen]
-  apply le_antisymm
-  · exact Nat.size_le.2 hhi
-  · by_contra hlt
-    push Not at hlt
-    have hv := Nat.lt_size_self v
-    have hpow : 2 ^ v.size ≤ 2 ^ B := Nat.pow_le_pow_right (by omega) (by omega)
-    omega
+  have := Nat.size_le.2 hhi
+  have := Nat.lt_size.2 hlo
+  rw [encNat_apply, Nat.size_eq_bits_len]
+  omega
 
 /-- Exact framed bit-length of any 3-literal clause whose variables all lie in `[2^B, 2^(B+1))`. -/
 @[expose] def clauseBitWidth (B : ℕ) : ℕ := 24 * B + 55
@@ -540,12 +456,10 @@ theorem length_frame_encClause_eq {B : ℕ} {l₀ l₁ l₂ : Literal ℕ}
     (h1 : 2 ^ B ≤ l₁.1 ∧ l₁.1 < 2 ^ (B + 1))
     (h2 : 2 ^ B ≤ l₂.1 ∧ l₂.1 < 2 ^ (B + 1)) :
     (delimit (encList (encProd encNat encBool) [l₀, l₁, l₂])).length = clauseBitWidth B := by
-  have e0 := length_encNat_eq_of_band h0.1 h0.2
-  have e1 := length_encNat_eq_of_band h1.1 h1.2
-  have e2 := length_encNat_eq_of_band h2.1 h2.2
   simp only [length_delimit, encList_cons, encList_nil, List.append_nil, List.length_append,
-    length_encProd, encBool_apply, List.length_singleton, e0, e1, e2, clauseBitWidth]
-  omega
+    length_encProd, encBool_apply, List.length_singleton, clauseBitWidth,
+    length_encNat_eq_of_band h0.1 h0.2, length_encNat_eq_of_band h1.1 h1.2,
+    length_encNat_eq_of_band h2.1 h2.2]; omega
 
 /-- Constant-width 3-literal clause constructors (padding 1- and 2-literal clauses to 3). -/
 @[expose] def tautCl (n : ℕ) : Clause ℕ :=
@@ -626,73 +540,56 @@ theorem length_frame_encClause_eq {B : ℕ} {l₀ l₁ l₂ : Literal ℕ}
   else tbl.tautCl n
 
 theorem tautCl_eval (n : ℕ) (σ : ℕ → Bool) : (tbl.tautCl n).eval σ = true := by
-  simp only [tautCl, Clause.eval_cons, Clause.eval_nil, Literal.eval_mk, Bool.or_false]
-  cases σ (tbl.padVar n) <;> rfl
+  simp [tautCl]
 
 theorem unitCl_eval_iff (σ : ℕ → Bool) (l : Literal ℕ) :
     (unitCl l).eval σ = true ↔ σ l.1 = l.2 := by
-  rcases l with ⟨v, b⟩
-  simp only [unitCl, Clause.eval_cons, Clause.eval_nil, Literal.eval_mk]
-  cases σ v <;> cases b <;> decide
+  simp only [unitCl, Clause.eval_cons, Clause.eval_nil, Literal.eval]
+  cases σ l.1 <;> cases l.2 <;> decide
 
 theorem binCl_eval_iff (σ : ℕ → Bool) (l₀ l₁ : Literal ℕ) :
     (binCl l₀ l₁).eval σ = true ↔ σ l₀.1 = l₀.2 ∨ σ l₁.1 = l₁.2 := by
-  rcases l₀ with ⟨v₀, b₀⟩
-  rcases l₁ with ⟨v₁, b₁⟩
-  simp only [binCl, Clause.eval_cons, Clause.eval_nil, Literal.eval_mk]
-  cases σ v₀ <;> cases b₀ <;> cases σ v₁ <;> cases b₁ <;> decide
+  simp only [binCl, Clause.eval_cons, Clause.eval_nil, Literal.eval]
+  cases σ l₀.1 <;> cases l₀.2 <;> cases σ l₁.1 <;> cases l₁.2 <;> decide
 
 theorem triCl_eval_iff (σ : ℕ → Bool) (l₀ l₁ l₂ : Literal ℕ) :
     (triCl l₀ l₁ l₂).eval σ = true ↔ σ l₀.1 = l₀.2 ∨ σ l₁.1 = l₁.2 ∨ σ l₂.1 = l₂.2 := by
-  simp only [triCl, Clause.eval_eq_true_iff, List.mem_cons, List.not_mem_nil, or_false]
-  exact ⟨fun ⟨_, h, hx⟩ => h.elim (· ▸ Or.inl hx) (·.elim (· ▸ Or.inr (Or.inl hx))
-    (· ▸ Or.inr (Or.inr hx))),
-    fun h => h.elim (⟨l₀, .inl rfl, ·⟩) (·.elim (⟨l₁, .inr (.inl rfl), ·⟩)
-      (⟨l₂, .inr (.inr rfl), ·⟩))⟩
+  simp only [triCl, Clause.eval_cons, Clause.eval_nil, Literal.eval]
+  cases σ l₀.1 <;> cases l₀.2 <;> cases σ l₁.1 <;> cases l₁.2 <;> cases σ l₂.1 <;> cases l₂.2 <;>
+    decide
+
+attribute [local simp] tautCl_eval unitCl_eval_iff binCl_eval_iff triCl_eval_iff
 
 theorem xorCl_eval_iff (n : ℕ) (σ : ℕ → Bool) (a b s : ℕ) :
     (∀ off < 4, (tbl.xorCl n a b s off).eval σ = true) ↔ σ s = (σ a ^^ σ b) := by
   rw [← Fin.forall_iff (p := fun off : Fin 4 => (tbl.xorCl n a b s off.val).eval σ = true)]
-  simp only [Fin.forall_fin_succ, IsEmpty.forall_iff, Fin.val_zero, Fin.val_succ, Nat.reduceAdd,
-    and_true, xorCl, Nat.reduceBEq, Bool.false_eq_true, ↓reduceIte, triCl_eval_iff]
-  cases σ a <;> cases σ b <;> cases σ s <;> decide
+  simp [Fin.forall_fin_succ, xorCl]; grind
 
 theorem xnorCl_eval_iff (n : ℕ) (σ : ℕ → Bool) (a b e : ℕ) :
     (∀ off < 4, (tbl.xnorCl n a b e off).eval σ = true) ↔ σ e = (σ a == σ b) := by
   rw [← Fin.forall_iff (p := fun off : Fin 4 => (tbl.xnorCl n a b e off.val).eval σ = true)]
-  simp only [Fin.forall_fin_succ, IsEmpty.forall_iff, Fin.val_zero, Fin.val_succ, Nat.reduceAdd,
-    and_true, xnorCl, Nat.reduceBEq, Bool.false_eq_true, ↓reduceIte, triCl_eval_iff]
-  cases σ a <;> cases σ b <;> cases σ e <;> decide
+  simp [Fin.forall_fin_succ, xnorCl]; grind
 
 theorem andCl_eval_iff (n : ℕ) (σ : ℕ → Bool) (a b o : ℕ) :
     (∀ off < 3, (tbl.andCl n a b o off).eval σ = true) ↔ σ o = (σ a && σ b) := by
   rw [← Fin.forall_iff (p := fun off : Fin 3 => (tbl.andCl n a b o off.val).eval σ = true)]
-  simp only [Fin.forall_fin_succ, IsEmpty.forall_iff, Fin.val_zero, Fin.val_succ, Nat.reduceAdd,
-    and_true, andCl, Nat.reduceBEq, Bool.false_eq_true, ↓reduceIte, binCl_eval_iff, triCl_eval_iff]
-  cases σ a <;> cases σ b <;> cases σ o <;> decide
+  simp [Fin.forall_fin_succ, andCl]; grind
 
 theorem orCl_eval_iff (n : ℕ) (σ : ℕ → Bool) (a b o : ℕ) :
     (∀ off < 3, (tbl.orCl n a b o off).eval σ = true) ↔ σ o = (σ a || σ b) := by
   rw [← Fin.forall_iff (p := fun off : Fin 3 => (tbl.orCl n a b o off.val).eval σ = true)]
-  simp only [Fin.forall_fin_succ, IsEmpty.forall_iff, Fin.val_zero, Fin.val_succ, Nat.reduceAdd,
-    and_true, orCl, Nat.reduceBEq, Bool.false_eq_true, ↓reduceIte, binCl_eval_iff, triCl_eval_iff]
-  cases σ a <;> cases σ b <;> cases σ o <;> decide
+  simp [Fin.forall_fin_succ, orCl]; grind
 
 theorem guardEqCl_eval_iff (n : ℕ) (σ : ℕ → Bool) (g : Literal ℕ) (a b : ℕ) :
     (∀ off < 2, (tbl.guardEqCl n g a b off).eval σ = true) ↔ (σ g.1 = !g.2 → σ a = σ b) := by
   rcases g with ⟨gv, gb⟩
-  rw [← Fin.forall_iff
-    (p := fun off : Fin 2 => (tbl.guardEqCl n (gv, gb) a b off.val).eval σ = true)]
-  simp only [Fin.forall_fin_succ, IsEmpty.forall_iff, Fin.val_zero, Fin.val_succ, Nat.reduceAdd,
-    and_true, guardEqCl, Nat.reduceBEq, Bool.false_eq_true, ↓reduceIte, triCl_eval_iff]
-  cases gb <;> cases σ gv <;> cases σ a <;> cases σ b <;> decide
+  rw [← Fin.forall_iff (p := fun o : Fin 2 => (tbl.guardEqCl n (gv, gb) a b o.val).eval σ = true)]
+  cases gb <;> simp [Fin.forall_fin_succ, guardEqCl] <;> grind
 
 theorem eqCl_eval_iff (n : ℕ) (σ : ℕ → Bool) (a b : ℕ) :
     (∀ off < 2, (tbl.eqCl n a b off).eval σ = true) ↔ σ a = σ b := by
   rw [← Fin.forall_iff (p := fun off : Fin 2 => (tbl.eqCl n a b off.val).eval σ = true)]
-  simp only [Fin.forall_fin_succ, IsEmpty.forall_iff, Fin.val_zero, Fin.val_succ, Nat.reduceAdd,
-    and_true, eqCl, Nat.reduceBEq, Bool.false_eq_true, ↓reduceIte, binCl_eval_iff]
-  cases σ a <;> cases σ b <;> decide
+  simp [Fin.forall_fin_succ, eqCl]; grind
 
 /-- Prefix-OR 1-hot equivalence for `oneHotCl`. -/
 theorem oneHotCl_eval_iff (n wire blkHot blkOr len : ℕ) (hlen : 1 ≤ len) (σ : ℕ → Bool) :
@@ -705,80 +602,43 @@ theorem oneHotCl_eval_iff (n wire blkHot blkOr len : ℕ) (hlen : 1 ≤ len) (σ
   constructor
   · intro h
     have h0 : O 0 = H 0 := by
-      have c0 := h 0 (by omega) 0 (by omega)
-      have c1 := h 0 (by omega) 1 (by omega)
-      simp only [oneHotCl, show 0 < len by omega, beq_self_eq_true, ↓reduceIte, Nat.reduceBEq,
-        Bool.false_eq_true, binCl_eval_iff] at c0 c1
-      cases hO : O 0 <;> cases hH : H 0 <;> simp_all [O, H]
-    have hstep : ∀ i (hi : i + 1 < len),
-        O (i + 1) = (O i || H (i + 1)) ∧ ¬(O i = true ∧ H (i + 1) = true) := fun i hi => by
-      have hne : (i + 1 == 0) = false := beq_eq_false_iff_ne.2 (Nat.succ_ne_zero i)
-      have c0 := h (i + 1) hi 0 (by omega)
-      have c1 := h (i + 1) hi 1 (by omega)
-      have c2 := h (i + 1) hi 2 (by omega)
-      have c3 := h (i + 1) hi 3 (by omega)
-      simp only [oneHotCl, hi, hne, ↓reduceIte, Nat.reduceBEq, Bool.false_eq_true,
-        Nat.add_sub_cancel, binCl_eval_iff, triCl_eval_iff] at c0 c1 c2 c3
-      cases hO1 : O (i + 1) <;> cases hO0 : O i <;> cases hH1 : H (i + 1) <;> simp_all [O, H]
+      have hc (c : Fin 2) := h 0 (by omega) c.val (by omega)
+      simp [Fin.forall_fin_succ, oneHotCl, show 0 < len by omega] at hc; grind
+    have hstep (i : ℕ) (hi : i + 1 < len) :
+        O (i + 1) = (O i || H (i + 1)) ∧ ¬(O i = true ∧ H (i + 1) = true) := by
+      have hc (c : Fin 4) := h (i + 1) hi c.val (by omega)
+      simp [Fin.forall_fin_succ, oneHotCl, hi] at hc; grind
     have hlast : O (len - 1) = true := by
       have c4 := h (len - 1) (by omega) 4 (by omega)
-      dsimp only [oneHotCl] at c4
-      rw [ite_eq_left (by omega : len - 1 < len)] at c4
-      by_cases h1 : len = 1
-      · subst h1
-        simpa only [Nat.sub_self, beq_self_eq_true, ↓reduceIte, Nat.reduceBEq,
-          Bool.false_eq_true, Nat.zero_add, Bool.and_self, unitCl_eval_iff] using c4
-      · simpa only [beq_eq_false_iff_ne.2 (by omega : len - 1 ≠ 0),
-          beq_iff_eq.2 (by omega : len - 1 + 1 = len), ↓reduceIte, Nat.reduceBEq,
-          Bool.false_eq_true, Bool.and_self, unitCl_eval_iff] using c4
-    have hO_iff : ∀ i < len, O i = true ↔ ∃ j ≤ i, H j = true := fun i => by
-      induction i with
-      | zero => exact fun _ => ⟨fun ho => ⟨0, le_rfl, h0 ▸ ho⟩,
-          fun ⟨j, hj, hH⟩ => h0.symm ▸ (show j = 0 by omega) ▸ hH⟩
-      | succ i ih =>
-        intro hi
-        rw [(hstep i hi).1, Bool.or_eq_true, ih (by omega)]
-        exact ⟨fun h => h.elim (fun ⟨j, hj, hH⟩ => ⟨j, by omega, hH⟩)
-            (fun hH => ⟨i + 1, le_rfl, hH⟩),
-          fun ⟨j, hj, hH⟩ => if hji : j ≤ i then .inl ⟨j, hji, hH⟩ else .inr (by
-            have : j = i + 1 := by omega
-            rwa [← this])⟩
-    obtain ⟨a0, ha0_le, ha0_H⟩ := (hO_iff (len - 1) (by omega)).1 hlast
-    have ha0_lt : a0 < len := by omega
-    have hno_two : ∀ j k, j < k → k < len → H j = true → H k = true → False := by
-      intro j k hjk hk hHj hHk
-      have hst := (hstep (k - 1) (by omega)).2
-      rw [Nat.sub_add_cancel (by omega)] at hst
-      exact hst ⟨(hO_iff (k - 1) (by omega)).2 ⟨j, by omega, hHj⟩, hHk⟩
-    refine ⟨⟨a0, ha0_lt⟩, fun i hi => Bool.eq_iff_iff.2 ?_, fun i hi => Bool.eq_iff_iff.2 ?_⟩
-    · rw [decide_eq_true_eq]
-      exact ⟨fun hHi => by
-          by_contra hne
-          rcases lt_or_gt_of_ne hne with hlt | hgt
-          · exact hno_two i a0 hlt ha0_lt hHi ha0_H
-          · exact hno_two a0 i hgt hi ha0_H hHi,
-        fun heq => heq ▸ ha0_H⟩
-    · rw [decide_eq_true_eq, hO_iff i hi]
-      exact ⟨fun ⟨j, hj, hHj⟩ => by
-          by_contra hlt
-          dsimp only at hlt
-          exact hno_two j a0 (by omega) ha0_lt hHj ha0_H,
-        fun hle => ⟨a0, hle, ha0_H⟩⟩
+      by_cases h1 : len = 1 <;>
+        simpa [oneHotCl, h1, show len - 1 < len by omega, Nat.sub_add_cancel hlen,
+          show len ≠ 1 → len - 1 ≠ 0 by omega, O] using c4
+    have hex : ∃ i, O i = true := ⟨len - 1, hlast⟩
+    set a := Nat.find hex
+    have hO_eq : ∀ i < len, O i = decide (a ≤ i) := fun i => by
+      induction i using Nat.strong_induction_on with | ind i ih =>
+      intro hi
+      rcases lt_trichotomy i a with hlt | heq | hgt
+      · simp [Nat.not_le_of_gt hlt, Bool.eq_false_iff.2 (Nat.find_min hex hlt)]
+      · simp [heq, a, Nat.find_spec hex]
+      · obtain ⟨j, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : i ≠ 0)
+        simp [Nat.le_of_lt hgt, (hstep j hi).1, ih j (Nat.lt_succ_self j) (by omega),
+          Nat.le_of_lt_succ hgt]
+    refine ⟨⟨a, Nat.lt_of_le_of_lt (Nat.find_min' hex hlast) (by omega)⟩, fun i hi => ?_, hO_eq⟩
+    rcases i with _ | i
+    · exact h0.symm.trans ((hO_eq 0 hi).trans (by simp [eq_comm]))
+    · obtain ⟨hs1, hs2⟩ := hstep i hi
+      simp only [hO_eq i (by omega), hO_eq (i + 1) hi] at hs1 hs2
+      cases hH : H (i + 1) <;> simp [H, hH] at hs1 hs2 ⊢ <;> omega
   · rintro ⟨a, hH, hO⟩ idx hidx csel _
-    have hHi : H idx = decide (idx = a.val) := hH idx hidx
-    have hOi : O idx = decide (a.val ≤ idx) := hO idx hidx
-    have ha := a.isLt
-    dsimp only [oneHotCl]
-    rw [ite_eq_left hidx]
-    by_cases h0 : idx = 0
-    · subst h0
-      simp only [beq_self_eq_true, ↓reduceIte]
-      split_ifs <;>
-        simp_all [binCl_eval_iff, unitCl_eval_iff, tautCl_eval, H, O] <;> omega
-    · have hOp : O (idx - 1) = decide (a.val ≤ idx - 1) := hO (idx - 1) (by omega)
-      simp only [beq_eq_false_iff_ne.2 h0, Bool.false_eq_true, ↓reduceIte]
-      split_ifs <;>
-        simp_all [binCl_eval_iff, triCl_eval_iff, unitCl_eval_iff, tautCl_eval, H, O] <;> omega
+    have ⟨_, _, _⟩ : a.val < len ∧ _ ∧ _ := ⟨a.isLt, hH idx hidx, hO idx hidx⟩
+    rcases idx with _ | idx
+    · simp only [oneHotCl, hidx, beq_self_eq_true, ↓reduceIte]
+      split_ifs <;> simp_all <;> omega
+    · have := hO idx (by omega)
+      simp only [oneHotCl, hidx, beq_eq_false_iff_ne.2 (Nat.succ_ne_zero _),
+        Bool.false_eq_true, ↓reduceIte, Nat.add_sub_cancel]
+      split_ifs <;> simp_all <;> omega
 
 end LinTable
 
