@@ -21,6 +21,7 @@ in a convex hull and an inequality of Gaussian mean widths.
 * `subset_convexHull_of_polytopeSupport_le` proves containment by strict separation.
 * `meanWidth_le_of_polytopeSupport_le` integrates the pointwise inequality.
 * `meanWidth_add` proves additivity on nonempty Minkowski sums.
+* `meanWidth_image_linearIsometry` allows changes of ambient dimension.
 * `meanWidth_image_neg` proves invariance under reflection.
 -/
 
@@ -69,25 +70,47 @@ theorem meanWidth_add {A B : Finset (EuclideanSpace ℝ (Fin k))} (hA : A.Nonemp
   simp only [meanWidth, dite_eq_left (hA.add hB), dite_eq_left hA, dite_eq_left hB, h,
     integral_add (integrable_support hA) (integrable_support hB), mul_add]
 
-/-- Reflection through the origin preserves Gaussian mean width. -/
-theorem meanWidth_image_neg (V : Finset (EuclideanSpace ℝ (Fin k))) :
-    meanWidth (V.image Neg.neg) = meanWidth V := by
-  obtain rfl | hV := V.eq_empty_or_nonempty
-  · simp
-  let e := LinearIsometryEquiv.neg ℝ (E := EuclideanSpace ℝ (Fin k))
-  have hmap : (stdGaussian _).map e = stdGaussian _ := stdGaussian_map e
-  let f (g : EuclideanSpace ℝ (Fin k)) := V.sup' hV (fun v => ⟪v, g⟫)
-  have h := integral_map (μ := stdGaussian _) (φ := e) (f := f) e.continuous.aemeasurable
-    (by rw [hmap]; exact (integrable_support hV).aestronglyMeasurable)
-  rw [hmap] at h
-  rw [meanWidth, dite_eq_left (hV.image _), meanWidth, dite_eq_left hV]
+local notation "E" => EuclideanSpace ℝ (Fin k)
+
+section
+variable {m : ℕ}
+local notation "F" => EuclideanSpace ℝ (Fin m)
+
+/-- Orthogonal projection to the coordinates of an isometrically embedded flat sends the
+ambient standard Gaussian to the intrinsic standard Gaussian. -/
+private theorem stdGaussian_map_adjoint_linearIsometry (L : E →ₗᵢ[ℝ] F) :
+    (stdGaussian F).map (L.toContinuousLinearMap.adjoint) = stdGaussian E := by
+  apply Measure.ext_of_charFun
+  ext t
+  calc
+    _ = charFun (stdGaussian F) (L t) := by
+      rw [charFun_apply, integral_map (by fun_prop) (by fun_prop), charFun_apply]
+      simp only [ContinuousLinearMap.adjoint_inner_left, LinearIsometry.coe_toContinuousLinearMap]
+    _ = _ := by simp [charFun_stdGaussian]
+
+/-- Linear isometric embeddings preserve mean width, including across different dimensions. -/
+theorem meanWidth_image_linearIsometry (L : E →ₗᵢ[ℝ] F) (A : Finset E) :
+    meanWidth (A.image L) = meanWidth A := by
+  rcases A.eq_empty_or_nonempty with rfl | hA
+  · simp [meanWidth]
+  let P := L.toContinuousLinearMap.adjoint
+  have hm : (stdGaussian F).map P = stdGaussian E := stdGaussian_map_adjoint_linearIsometry L
+  have h := integral_map (μ := stdGaussian F) (φ := P) (f := polytopeSupport hA)
+    P.continuous.aemeasurable (by rw [hm]; exact (integrable_support hA).aestronglyMeasurable)
+  rw [hm] at h
+  rw [meanWidth, dite_eq_left (hA.image _), meanWidth, dite_eq_left hA]
   congr 1
   convert! h.symm using 1
   congr 1
   funext g
-  simp [f, e, sup'_image]
+  simp [P, polytopeSupport, sup'_image, ContinuousLinearMap.adjoint_inner_right]
 
-local notation "E" => EuclideanSpace ℝ (Fin k)
+end
+
+/-- Reflection through the origin preserves Gaussian mean width. -/
+theorem meanWidth_image_neg (V : Finset E) :
+    meanWidth (V.image Neg.neg) = meanWidth V :=
+  meanWidth_image_linearIsometry (LinearIsometryEquiv.neg ℝ).toLinearIsometry V
 
 /-- Domination of support functions puts every vertex inside the larger convex hull. -/
 theorem subset_convexHull_of_polytopeSupport_le {A B : Finset E} (hA : A.Nonempty)
