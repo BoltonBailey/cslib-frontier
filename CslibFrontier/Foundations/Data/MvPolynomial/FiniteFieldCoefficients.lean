@@ -30,9 +30,12 @@ Adapted from [lean-canny](https://github.com/edemaine/lean-canny/blob/970f28a5ec
 
 ## Main results
 
-* `Polynomial.coeff_eq_neg_sum_eval`: coefficient extraction by finite-field evaluations.
-* `Polynomial.coeff_eq_neg_sum_range_eval`: the sum over prime-field natural representatives.
-* `MvPolynomial.coeff_eq_signed_sum_eval`: simultaneous multivariate coefficient extraction.
+* `Cslib.ForMathlib.Polynomial.coeff_eq_neg_sum_eval`: coefficient extraction by finite-field
+  evaluations.
+* `Cslib.ForMathlib.Polynomial.coeff_eq_neg_sum_range_eval`: the sum over prime-field natural
+  representatives.
+* `Cslib.ForMathlib.MvPolynomial.coeff_eq_signed_sum_eval`: simultaneous multivariate coefficient
+  extraction.
 -/
 
 public section
@@ -69,18 +72,18 @@ private theorem exponent_dvd_iff {m i k : ℕ} (hi : i < m) (hk : k < m) :
 
 end FiniteField
 
-namespace Polynomial
+namespace Cslib.ForMathlib.Polynomial
 
 /-- One field sum recovers any coefficient below the multiplicative period.
 The condition on `k` is independent of the actual degree, so coefficients
 above the degree are correctly recovered as zero. -/
-theorem coeff_eq_neg_sum_eval (P : Polynomial K) (k : ℕ)
+theorem coeff_eq_neg_sum_eval (P : _root_.Polynomial K) (k : ℕ)
     (hP : P.natDegree < Fintype.card K - 1)
     (hk : k < Fintype.card K - 1) :
     P.coeff k = -∑ x : K, P.eval x * x ^ (Fintype.card K - 1 - k) := by
   classical
   have hsum : (∑ x : K, P.eval x * x ^ (Fintype.card K - 1 - k)) = -P.coeff k := by
-    simp_rw [Polynomial.eval_eq_sum, Polynomial.sum, Finset.sum_mul]
+    simp_rw [_root_.Polynomial.eval_eq_sum, _root_.Polynomial.sum, Finset.sum_mul]
     rw [Finset.sum_comm]
     have hterm (i : ℕ) (hi : i ∈ P.support) :
         (∑ x : K, (P.coeff i * x ^ i) * x ^ (Fintype.card K - 1 - k)) =
@@ -88,17 +91,17 @@ theorem coeff_eq_neg_sum_eval (P : Polynomial K) (k : ℕ)
       simp_rw [mul_assoc, ← pow_add]
       rw [← Finset.mul_sum, FiniteField.sum_pow_positive _ (by omega)]
       simp only [FiniteField.exponent_dvd_iff
-        ((Polynomial.le_natDegree_of_mem_supp i hi).trans_lt hP) hk]
+        ((_root_.Polynomial.le_natDegree_of_mem_supp i hi).trans_lt hP) hk]
       split_ifs <;> simp
     rw [Finset.sum_congr rfl hterm]
     by_cases hmem : k ∈ P.support
     · simp only [Finset.sum_ite_eq', hmem, ↓reduceIte]
     · simp only [Finset.sum_ite_eq', hmem, ↓reduceIte,
-        Polynomial.notMem_support_iff.mp hmem, neg_zero]
+        _root_.Polynomial.notMem_support_iff.mp hmem, neg_zero]
   rw [hsum, neg_neg]
 
 /-- Least natural representatives enumerate the same extraction sum over a prime field. -/
-theorem coeff_eq_neg_sum_range_eval {p : ℕ} [Fact p.Prime] (P : Polynomial (ZMod p)) (k : ℕ)
+theorem coeff_eq_neg_sum_range_eval {p : ℕ} [Fact p.Prime] (P : _root_.Polynomial (ZMod p)) (k : ℕ)
     (hP : P.natDegree < p - 1) (hk : k < p - 1) :
     P.coeff k = -∑ z ∈ Finset.range p, P.eval (z : ZMod p) *
       (z : ZMod p) ^ (p - 1 - k) := by
@@ -109,23 +112,23 @@ theorem coeff_eq_neg_sum_range_eval {p : ℕ} [Fact p.Prime] (P : Polynomial (ZM
     _ = _ := congrArg Neg.neg
       (ZMod.sum_range_natCast (fun z : ZMod p => P.eval z * z ^ (p - 1 - k))).symm
 
-end Polynomial
+end Cslib.ForMathlib.Polynomial
 
-namespace MvPolynomial
+namespace Cslib.ForMathlib.MvPolynomial
 
 /-- Simultaneous multivariate coefficient extraction uses one grid sum, rather
 than an input-dependent nesting of coefficient-extraction procedures. This
 includes zero variables and coefficient indices outside the polynomial support. -/
-theorem coeff_eq_signed_sum_eval {n : ℕ} (P : MvPolynomial (Fin n) K) (β : Fin n →₀ ℕ)
+theorem coeff_eq_signed_sum_eval {n : ℕ} (P : _root_.MvPolynomial (Fin n) K) (β : Fin n →₀ ℕ)
     (hP : P.totalDegree < Fintype.card K - 1)
     (hβ : ∀ i, β i < Fintype.card K - 1) :
     P.coeff β = (-1 : K) ^ n * ∑ z : Fin n → K,
-      MvPolynomial.eval z P * ∏ i, z i ^ (Fintype.card K - 1 - β i) := by
+      _root_.MvPolynomial.eval z P * ∏ i, z i ^ (Fintype.card K - 1 - β i) := by
   classical
   have hsum : (∑ z : Fin n → K,
-      MvPolynomial.eval z P * ∏ i, z i ^ (Fintype.card K - 1 - β i)) =
+      _root_.MvPolynomial.eval z P * ∏ i, z i ^ (Fintype.card K - 1 - β i)) =
         P.coeff β * (-1 : K) ^ n := by
-    simp_rw [MvPolynomial.eval_eq', Finset.sum_mul]
+    simp_rw [_root_.MvPolynomial.eval_eq', Finset.sum_mul]
     rw [Finset.sum_comm]
     have hterm (e : Fin n →₀ ℕ) (he : e ∈ P.support) :
         (∑ z : Fin n → K, (P.coeff e * ∏ i, z i ^ e i) *
@@ -133,7 +136,7 @@ theorem coeff_eq_signed_sum_eval {n : ℕ} (P : MvPolynomial (Fin n) K) (β : Fi
           if e = β then P.coeff e * (-1 : K) ^ n else 0 := by
       have hei (i : Fin n) : e i < Fintype.card K - 1 :=
         ((Finsupp.single_eval_le_sum e rfl (fun _ => Nat.zero_le _) i).trans
-          (MvPolynomial.le_totalDegree he)).trans_lt hP
+          (_root_.MvPolynomial.le_totalDegree he)).trans_lt hP
       simp_rw [mul_assoc, ← Finset.prod_mul_distrib, ← pow_add]
       rw [← Finset.mul_sum,
         ← Fintype.prod_sum (fun (i : Fin n) (t : K) =>
@@ -152,8 +155,8 @@ theorem coeff_eq_signed_sum_eval {n : ℕ} (P : MvPolynomial (Fin n) K) (β : Fi
     by_cases hmem : β ∈ P.support
     · simp only [Finset.sum_ite_eq', hmem, ↓reduceIte]
     · simp only [Finset.sum_ite_eq', hmem, ↓reduceIte,
-        MvPolynomial.notMem_support_iff.mp hmem, zero_mul]
+        _root_.MvPolynomial.notMem_support_iff.mp hmem, zero_mul]
   rw [hsum, mul_left_comm, ← mul_pow]
   norm_num
 
-end MvPolynomial
+end Cslib.ForMathlib.MvPolynomial

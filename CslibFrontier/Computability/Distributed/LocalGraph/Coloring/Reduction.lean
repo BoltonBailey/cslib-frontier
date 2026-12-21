@@ -29,7 +29,7 @@ Reusable one-round deterministic `LOCAL` palette-reduction protocols on finite s
 ## Main definitions
 
 * `Cslib.Distributed.LocalGraph.greedyStep`, `greedyColorReduction`: one-round greedy
-  local-maximum color reduction (using `Finset.firstMissing`).
+  local-maximum color reduction (using `Cslib.ForMathlib.Finset.firstMissing`).
 * `Cslib.Distributed.LocalGraph.kwBound`, `kwCompress`, `kwCompressProtocol`: Kuhn–Wattenhofer
   palette bound `⌈m (Δ + 1) / (Δ + 2)⌉` and one-round disjoint-block compression protocol.
 
@@ -46,13 +46,15 @@ public section
 
 namespace Cslib.Distributed.LocalGraph
 
+open Cslib.ForMathlib.Finset (firstMissing firstMissing_lt firstMissing_notMem)
+
 /-! ### One-round greedy local-maximum reduction -/
 
 /-- One step of greedy local-maximum color reduction ([Hirvonen and Suomela][HirvonenSuomela2020],
 §4.5, Lemma 4.1, p. 69): a node whose color strictly exceeds every neighbor's color recolors to
-`Finset.firstMissing Δ nbrs`; all other nodes keep their color. -/
+`Cslib.ForMathlib.Finset.firstMissing Δ nbrs`; all other nodes keep their color. -/
 @[expose] def greedyStep (Δ own : ℕ) (nbrs : Finset ℕ) : ℕ :=
-  if ∀ b ∈ nbrs, b < own then Finset.firstMissing Δ nbrs else own
+  if ∀ b ∈ nbrs, b < own then firstMissing Δ nbrs else own
 
 private theorem mem_neighborImage_of_adj {V : Type*} {H : SimpleGraph V} [H.LocallyFinite]
     {f : V → ℕ} {u v : V} (huv : H.Adj u v) : f v ∈ (H.neighborFinset u).image f :=
@@ -72,8 +74,8 @@ theorem greedyStep_ne_of_adj {V : Type*} {H : SimpleGraph V} [H.LocallyFinite]
   unfold greedyStep
   split_ifs with hau hav
   · exact absurd (hau (f v) hfv_mem) (not_lt_of_gt (hav (f u) hfu_mem))
-  · exact fun heq => Finset.firstMissing_notMem (hcard u) (heq ▸ hfv_mem)
-  · exact fun heq => Finset.firstMissing_notMem (hcard v) (heq.symm ▸ hfu_mem)
+  · exact fun heq => firstMissing_notMem (hcard u) (heq ▸ hfv_mem)
+  · exact fun heq => firstMissing_notMem (hcard v) (heq.symm ▸ hfu_mem)
   · exact hf u v huv
 
 /-- On any graph `H` where every vertex has degree at most `Δ`, if `f` is proper on `H` and bounded
@@ -83,7 +85,7 @@ theorem greedyStep_lt {V : Type*} {H : SimpleGraph V} [H.LocallyFinite]
     greedyStep Δ (f u) ((H.neighborFinset u).image f) < max (q - 1) (Δ + 1) := by
   unfold greedyStep
   split_ifs with hau
-  · exact (Finset.firstMissing_lt Δ _).trans_le (le_max_right _ _)
+  · exact (firstMissing_lt Δ _).trans_le (le_max_right _ _)
   · push Not at hau
     obtain ⟨b, hb_mem, hb_le⟩ := hau
     obtain ⟨w, hw_mem, rfl⟩ := Finset.mem_image.1 hb_mem
@@ -170,7 +172,7 @@ color `own ≥ q` with `i = own - q` picks the first color in block
     let i := own - q
     let base := i * (Δ + 1)
     let localUsed := (nbrs.filter fun b => base ≤ b).image fun b => b - base
-    base + Finset.firstMissing Δ localUsed
+    base + firstMissing Δ localUsed
 
 /-- Kuhn–Wattenhofer one-round palette compression as a `BroadcastProtocol`. -/
 @[expose] def kwCompressProtocol (Δ m : ℕ) : BroadcastProtocol ℕ ℕ ℕ ℕ :=
@@ -196,10 +198,10 @@ theorem kwCompressProtocol_run {V : Type*} [Fintype V]
     Finset.card_image_le.trans
       ((Finset.card_filter_le _ _).trans
         (Finset.card_image_le.trans ((G.degree_le_maxDegree w).trans hΔ)))
-  have hnot_nbr (w base) (hmem : base + Finset.firstMissing Δ
+  have hnot_nbr (w base) (hmem : base + firstMissing Δ
       ((((G.neighborFinset w).image x).filter fun b => base ≤ b).image fun b => b - base) ∈
       (G.neighborFinset w).image x) : False :=
-    Finset.firstMissing_notMem (hcard_used w base) <| Finset.mem_image.2
+    firstMissing_notMem (hcard_used w base) <| Finset.mem_image.2
       ⟨_, Finset.mem_filter.2 ⟨hmem, Nat.le_add_right _ _⟩, Nat.add_sub_cancel_left _ _⟩
   refine ⟨fun u v huv => ?_, fun u => ?_⟩
   · rw [hrun u, hrun v]
@@ -214,7 +216,7 @@ theorem kwCompressProtocol_run {V : Type*} [Fintype V]
     · intro heq
       have h := congrArg (· / (Δ + 1)) heq
       simp [Nat.mul_comm _ (Δ + 1), Nat.mul_add_div,
-        Nat.div_eq_of_lt (Finset.firstMissing_lt _ _)] at h
+        Nat.div_eq_of_lt (firstMissing_lt _ _)] at h
       omega
   · rw [hrun u]
     dsimp only [kwCompress]
@@ -223,7 +225,7 @@ theorem kwCompressProtocol_run {V : Type*} [Fintype V]
     · have hlt_sum : x u < kwBound Δ m + kwBound Δ m / (Δ + 1) :=
         Nat.lt_of_lt_of_le (hm u) (le_kwBound_add_div Δ m)
       have hi_lt : x u - kwBound Δ m < kwBound Δ m / (Δ + 1) := by omega
-      refine (Nat.add_lt_add_left (Finset.firstMissing_lt _ _) _).trans_le ?_
+      refine (Nat.add_lt_add_left (firstMissing_lt _ _) _).trans_le ?_
       rw [← Nat.add_one_mul]
       exact (Nat.mul_le_mul_right (Δ + 1) hi_lt).trans (Nat.div_mul_le_self _ _)
 

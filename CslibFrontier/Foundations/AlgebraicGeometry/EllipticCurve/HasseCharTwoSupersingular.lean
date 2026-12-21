@@ -29,13 +29,15 @@ number `m` of such `x`. Manin's discriminant bound then applies to `S = 2 m - q`
 
 ## Main definitions
 
-* `WeierstrassCurve.Manin.CharTwo.Supersingular.curve`: the curve `Y² + a Y = X³ + b X + c`.
+* `Cslib.ForMathlib.WeierstrassCurve.Manin.CharTwo.Supersingular.curve`: the curve
+  `Y² + a Y = X³ + b X + c`.
 
 ## Main results
 
-* `WeierstrassCurve.Manin.CharTwo.Supersingular.natCard_point_curve`: `#E(F) = 1 + 2 m`.
-* `WeierstrassCurve.hasse_bound_of_isCharTwoJEqZeroNF`: Hasse's bound for the normal form with
-  `j = 0`.
+* `Cslib.ForMathlib.WeierstrassCurve.Manin.CharTwo.Supersingular.natCard_point_curve`:
+  `#E(F) = 1 + 2 m`.
+* `Cslib.ForMathlib.WeierstrassCurve.hasse_bound_of_isCharTwoJEqZeroNF`: Hasse's bound for the
+  normal form with `j = 0`.
 
 ## Implementation notes
 
@@ -55,12 +57,9 @@ noncomputable section
 
 open Cslib Polynomial
 
-namespace WeierstrassCurve.Manin.CharTwo
+namespace Cslib.ForMathlib.WeierstrassCurve.Manin.CharTwo
 
-open Cslib.ForMathlib.WeierstrassCurve (cubicPoly cubicPoly_pow_card natDegree_cubicPoly)
-open Cslib.ForMathlib.WeierstrassCurve.Manin (HasScaledBInvariants d d_some_of_x_eq
-  d_some_eq_sum_add_one nonsingular_map_of_equation sq_le_of_d_eq_one
-  X_sub_C_dvd_X_pow_card_sub_X)
+open _root_.WeierstrassCurve
 
 namespace Supersingular
 
@@ -358,9 +357,11 @@ private lemma hasse_bound_curve (ha : a ≠ 0) (b c : F) :
 
 end Supersingular
 
-end WeierstrassCurve.Manin.CharTwo
+end Cslib.ForMathlib.WeierstrassCurve.Manin.CharTwo
 
-namespace WeierstrassCurve
+namespace Cslib.ForMathlib.WeierstrassCurve
+
+open _root_.WeierstrassCurve
 
 variable {F : Type*} [Field F] [Fintype F] [CharP F 2]
 
@@ -383,4 +384,4 @@ theorem hasse_bound_of_isCharTwoJEqZeroNF (W : WeierstrassCurve F) [W.IsElliptic
   rw [eq_curve_of_isCharTwoJEqZeroNF W]
   exact Manin.CharTwo.Supersingular.hasse_bound_curve ha _ _
 
-end WeierstrassCurve
+end Cslib.ForMathlib.WeierstrassCurve

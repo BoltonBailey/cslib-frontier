@@ -26,9 +26,9 @@ Adapted from `UnityRootSeparation` and `UnityWeightedSum` in lean-canny at
 
 public section
 
-namespace Complex
+namespace Cslib.ForMathlib.Complex
 
-open Finset Polynomial
+open _root_.Complex Finset Polynomial
 open scoped BigOperators NNReal
 
 private theorem one_le_mul_norm_sub_one_of_pow_eq_one {ell : ℕ} (hell : ell ≠ 0)
@@ -117,4 +117,4 @@ theorem eq_of_weighted_sum_eq_of_pow_eq_one {ell R n : ℕ} (hell : ell ≠ 0)
   rw [show ‖(R : ℂ)‖₊ = (R : ℝ≥0) by apply NNReal.eq; simp] at h
   exact (not_lt_of_ge (by exact_mod_cast hR : (2 : ℝ≥0) * ell + 1 ≤ R)) h
 
-end Complex
+end Cslib.ForMathlib.Complex

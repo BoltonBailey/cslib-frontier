@@ -60,6 +60,7 @@ private lemma abs_entry_le_rectangle_max {V : Type*} (S T : Finset V) (D : V →
 namespace Cslib.LogSpaceDerandomization.FourthRootHierarchyParams
 open Matrix
 open Finset Cslib
+open Cslib.ForMathlib.Finset (abs_kthLargest_div_sub_div_le)
 open scoped BigOperators
 
 /-- Ordinary auxiliary-score regularity follows from its bounded root regularity.

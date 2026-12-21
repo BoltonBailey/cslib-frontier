@@ -45,6 +45,10 @@ public section
 
 namespace MvPolynomial.CriticalSystem
 
+open Cslib.ForMathlib.Polynomial (parameterExclusionExponent
+  eval₂_ne_zero_at_parameterExclusion)
+open Cslib.ForMathlib.Polynomial.Monic (separable_map_iff_resultant_derivative_ne_zero)
+
 section InitialSeparability
 
 open PurePower
@@ -100,7 +104,7 @@ theorem parametricValuePolynomial_resultant_derivative_ne_zero {n ell : ℕ} (he
   intro q
   let φ := Polynomial.eval₂RingHom (Int.castRingHom ℂ) 0
   have hm : q.Monic := parametricValuePolynomial_monic hell F hF
-  have hn := (hm.separable_map_iff_resultant_derivative_ne_zero φ).mp
+  have hn := (separable_map_iff_resultant_derivative_ne_zero hm φ).mp
     (parametricValuePolynomial_at_zero_separable hell F hF)
   intro h
   exact hn (by rw [h, map_zero])
@@ -112,16 +116,16 @@ theorem parametricValuePolynomial_at_parameterExclusion {n ell H : ℕ} (hell : 
     (hH : (parametricValuePolynomial hell F hF).bivariateCoeffNorm1 ≤ 2 ^ H) :
     let q := parametricValuePolynomial hell F hF
     let a : ℤ := 2 ^ (H + 1)
-    let u : ℝ := 2 ^ Polynomial.parameterExclusionExponent (ell ^ n) H
+    let u : ℝ := 2 ^ parameterExclusionExponent (ell ^ n) H
     let q' := q.map (Polynomial.eval₂RingHom (Int.castRingHom ℝ) u)
     q'.Separable ∧ q'.eval (a : ℝ) ≠ 0 := by
   intro q a u q'
   let φ := Polynomial.eval₂RingHom (Int.castRingHom ℝ) u
   have hm : q.Monic := parametricValuePolynomial_monic hell F hF
   have hd : q.natDegree ≤ ell ^ n := (parametricValuePolynomial_natDegree hell F hF).le
-  have ⟨hvalue, hres⟩ := Polynomial.eval₂_ne_zero_at_parameterExclusion hm.ne_zero
+  have ⟨hvalue, hres⟩ := eval₂_ne_zero_at_parameterExclusion hm.ne_zero
     (parametricValuePolynomial_resultant_derivative_ne_zero hell F hF) hd hH
-  refine ⟨(hm.separable_map_iff_resultant_derivative_ne_zero φ).mpr hres, ?_⟩
+  refine ⟨(separable_map_iff_resultant_derivative_ne_zero hm φ).mpr hres, ?_⟩
   have ha : φ (Polynomial.C a) = (a : ℝ) := Polynomial.eval₂_C _ _
   change (q.map φ).eval (a : ℝ) ≠ 0
   rw [← ha, Polynomial.eval_map, Polynomial.eval₂_at_apply]
@@ -130,7 +134,7 @@ theorem parametricValuePolynomial_at_parameterExclusion {n ell H : ℕ} (hell : 
 /-- The power-of-two parameter exponent derived from arity, pure-power degree, and an input
 coefficient-norm bound of `2 ^ b`. -/
 @[expose] def criticalParameterExponent (n ell b : ℕ) : ℕ :=
-  Polynomial.parameterExclusionExponent (ell ^ n) (parametricValueCoeffNormExponent n ell b)
+  parameterExclusionExponent (ell ^ n) (parametricValueCoeffNormExponent n ell b)
 
 /-- At parameter `2 ^ s`, the specialized lower relations and deformed objective share
 the symbolic coefficient norm allowance plus `s` bits. This is the specialization step

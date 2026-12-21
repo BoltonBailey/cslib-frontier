@@ -25,9 +25,9 @@ Adapted from `LeanCanny.CountingHierarchy.LargeSpecializationBounds` and
 
 public section
 
-namespace Polynomial
+namespace Cslib.ForMathlib.Polynomial
 
-open Finset
+open Finset _root_.Polynomial
 
 /-- A large integer substitution for the outer variable leaves a nonzero polynomial in the
 inner variable. The original bivariate norm bounds every polynomial row of inner coefficients. -/
@@ -51,7 +51,7 @@ theorem eval_C_ne_zero_of_bivariateCoeffNorm1_add_one_le {P : Polynomial (Polyno
       ((coeffNorm1_C _).trans_le (natAbs_coeff_le_coeffNorm1 _ _))
   have heval : row.eval a = (P.eval (C a)).coeff k := by
     change (evalRingHom a) (∑ i ∈ P.support, monomial i ((P.coeff i).coeff k)) = _
-    rw [map_sum, eval_eq_sum, Polynomial.sum, finsetSum_coeff]
+    rw [map_sum, eval_eq_sum, _root_.Polynomial.sum, finsetSum_coeff]
     exact sum_congr rfl fun i _ => by rw [coe_evalRingHom, eval_monomial, ← map_pow, coeff_mul_C]
   intro hz
   have hroot : row.eval₂ (Int.castRingHom ℝ) ((Int.castRingHom ℝ) a) = 0 := by
@@ -129,4 +129,4 @@ theorem eval₂_ne_zero_at_parameterExclusion {P : Polynomial (Polynomial ℤ)} 
     exclude hres (add_one_le_pow_two (resultant_le_pow_two hD hH)
       (Nat.succ_le_succ (le_max_left _ _)))⟩
 
-end Polynomial
+end Cslib.ForMathlib.Polynomial

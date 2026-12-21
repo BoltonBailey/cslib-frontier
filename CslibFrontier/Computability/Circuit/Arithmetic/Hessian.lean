@@ -55,11 +55,12 @@ This ports the Hessian application of the Algebraic library to the native circui
   Theory*][BurgisserClausenShokrollahi1997] for background on arithmetic circuits.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Circuits
 
 open MvPolynomial
+open Cslib.ForMathlib.LinearMap (rank_le_sum_of_mem_span)
 
 variable {C K ι : Type*} [Field K] [Fintype ι] [DecidableEq ι] {n g m : ℕ}
 
@@ -143,7 +144,7 @@ theorem Program.exists_hessian_residual [Finite ι] (p : Program (arithSignature
     rw [map_sub, map_sum]
     simp only [map_smul]
     rw [hcoeff, ← hsum, add_sub_cancel_left]
-  have h := LinearMap.rank_le_sum_of_mem_span residual family
+  have h := rank_le_sum_of_mem_span residual family
     (fun k => 2 * (p.lines k).op.mulCost) hresidual
     (fun k => rank_hessianInteraction_le point (p.lines k).op _)
   rw [← heq, ← Matrix.natCast_rank_eq_rank_toLin', ← Nat.cast_sum, ← Finset.mul_sum,

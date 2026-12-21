@@ -54,6 +54,8 @@ public section
 namespace Cslib.Algorithms.Lean.GreedyColoring
 
 open Cslib.ForMathlib.SimpleGraph
+open Cslib.ForMathlib.Finset (firstMissing firstMissing_lt firstMissing_notMem
+  mem_of_lt_firstMissing)
 
 variable {V : Type*} [DecidableEq V]
 
@@ -64,7 +66,7 @@ color at each vertex. Vertices outside `order` have color zero. -/
   | v :: order =>
     let color := greedy adj order
     let used := (order.toFinset.filter fun w => adj v w).image color
-    Function.update color v (Finset.firstMissing used.card used)
+    Function.update color v (firstMissing used.card used)
 
 /-- Greedy coloring leaves vertices outside its input list at color zero. -/
 theorem greedy_eq_zero_of_notMem {adj : V → V → Bool} {order : List V} {v : V}
@@ -100,13 +102,13 @@ private theorem greedy_spec :
         obtain ⟨w, hwo, hxw, heq⟩ := ih_min hx hm
         exact Finset.mem_image.mpr ⟨w, Finset.mem_filter.mpr
           ⟨List.mem_toFinset.mpr hwo, (hadj' x hx w hwo).mpr hxw⟩, heq⟩
-      have hfirst : Finset.firstMissing used.card used = greedy adj order x := by
+      have hfirst : firstMissing used.card used = greedy adj order x := by
         by_contra hne
         rcases lt_or_gt_of_ne hne with hlt | hlt
-        · exact Finset.firstMissing_notMem le_rfl (hmin _ hlt)
-        · exact hnot (Finset.mem_of_lt_firstMissing hlt)
+        · exact firstMissing_notMem le_rfl (hmin _ hlt)
+        · exact hnot (mem_of_lt_firstMissing hlt)
       have hstep : greedy adj (x :: order) = greedy adj order := by
-        change Function.update (greedy adj order) x (Finset.firstMissing used.card used) = _
+        change Function.update (greedy adj order) x (firstMissing used.card used) = _
         rw [hfirst, Function.update_eq_self]
       have hmem' {u} (hu : u ∈ x :: order) : u ∈ order :=
         (List.mem_cons.mp hu).elim (· ▸ hx) id
@@ -115,13 +117,13 @@ private theorem greedy_spec :
           obtain ⟨w, hwo, hxw, heq⟩ := ih_min (hmem' hu) (hstep ▸ hm)
           exact ⟨w, List.mem_cons_of_mem _ hwo, hxw, hstep.symm ▸ heq⟩,
         by rw [hstep, ih_dedup, List.dedup_cons_of_mem hx]⟩
-    · have hself : greedy adj (x :: order) x = Finset.firstMissing used.card used :=
+    · have hself : greedy adj (x :: order) x = firstMissing used.card used :=
         Function.update_self x _ _
       have hupd {v} (hv : v ∈ order) : greedy adj (x :: order) v = greedy adj order v :=
         Function.update_of_ne (show v ≠ x from fun h => hx (h ▸ hv)) _ _
       have hnew_ne {v} (hv : v ∈ order) (hxv : G.Adj x v) :
-          Finset.firstMissing used.card used ≠ greedy adj order v := fun heq =>
-        Finset.firstMissing_notMem (used := used) le_rfl (heq ▸ Finset.mem_image.mpr
+          firstMissing used.card used ≠ greedy adj order v := fun heq =>
+        firstMissing_notMem (used := used) le_rfl (heq ▸ Finset.mem_image.mpr
           ⟨v, Finset.mem_filter.mpr ⟨List.mem_toFinset.mpr hv,
             (hadj x List.mem_cons_self v (List.mem_cons_of_mem _ hv)).mpr hxv⟩, rfl⟩)
       refine ⟨?_, ?_, ?_⟩
@@ -133,7 +135,7 @@ private theorem greedy_spec :
         · exact hupd hu' ▸ hupd hv' ▸ ih_valid hu' hv' huv
       · intro u m hu hm
         rcases List.mem_cons.mp hu with rfl | hu
-        · obtain ⟨w, hw, heq⟩ := Finset.mem_image.mp (Finset.mem_of_lt_firstMissing (hself ▸ hm))
+        · obtain ⟨w, hw, heq⟩ := Finset.mem_image.mp (mem_of_lt_firstMissing (hself ▸ hm))
           obtain ⟨hwo, haw⟩ := Finset.mem_filter.mp hw
           have hwm := List.mem_toFinset.mp hwo
           exact ⟨w, List.mem_cons_of_mem _ hwm,
@@ -195,7 +197,7 @@ theorem exists_clique {order : List V}
         · intro u hu _
           exact ((hn u).mp hu).2
       · rw [Finset.card_insert_of_notMem hnv, greedy, Function.update_self]
-        exact (Finset.firstMissing_lt _ _).trans_le
+        exact (firstMissing_lt _ _).trans_le
           (Nat.add_le_add_right Finset.card_image_le 1)
     · obtain ⟨s, hs, hc, hbound⟩ := ih
         (fun u hu v hv => hadj u (List.mem_cons_of_mem _ hu) v (List.mem_cons_of_mem _ hv))

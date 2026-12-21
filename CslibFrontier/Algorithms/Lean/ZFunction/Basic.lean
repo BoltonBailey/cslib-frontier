@@ -54,6 +54,7 @@ public section
 namespace Cslib.Algorithms.Lean.ZFunction
 
 open Cslib.ForMathlib.List
+open Cslib.ForMathlib.Array (extendLcp extendLcp_eq_lcpLen)
 variable {α : Type*} [DecidableEq α]
 
 /-! ## Specification -/
@@ -86,7 +87,7 @@ private def zLoop (s : Array α) (i l r : ℕ) (z : Array ℕ) : Array ℕ :=
     if z.getD (i - l) 0 < r - i then
       zLoop s (i + 1) l r (z.push (z.getD (i - l) 0))
     else
-      let k := s.extendLcp 0 i (r - i)
+      let k := extendLcp s 0 i (r - i)
       zLoop s (i + 1) i (i + k) (z.push k)
   else
     z
@@ -167,7 +168,7 @@ private theorem zLoop_spec (s : Array α) (i l r : ℕ) (z : Array ℕ) (hi1 : 1
         grind
       · simp [Nat.sub_eq_zero_of_le (Nat.not_lt.mp hir)]
     have hext : k = lcpLen s.toList (s.toList.drop i) := by
-      simp [k, Array.extendLcp_eq_lcpLen, hh]
+      simp [k, extendLcp_eq_lcpLen, hh]
     have hlen := lcpLen_le_length_right s.toList (s.toList.drop i)
     simp only [List.length_drop, Array.length_toList] at hlen
     exact ih (by omega) (by omega) (by rw [Array.size_push, hz]) (z_push_getElem hz hzs hext)

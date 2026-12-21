@@ -53,6 +53,7 @@ public section
 namespace Turing.MultiTapePTM.ConfigurationGraph
 
 open MultiTapeNTM.ConfigurationGraph Matrix
+open Cslib.ForMathlib.Matrix (submatrix_pow_mulVec_of_closed)
 
 variable {k : ℕ} {State : Type} [Fintype State] (machine : MultiTapePTM k Bool State)
   (R : Type*) [Field R]
@@ -188,7 +189,7 @@ theorem compactCoinMatrix_pow_accept (c : ℕ) {w : List Bool}
     change (if bad (k := k) (State := State) B w.length (vertexID B v.val)
       then (1 : R) else 0) = FiniteCfg.acceptVec R V v
     simp only [hb, FiniteCfg.acceptVec]
-  have hp := Matrix.submatrix_pow_mulVec_of_closed (compactCoinMatrix machine R B w) e
+  have hp := submatrix_pow_mulVec_of_closed (compactCoinMatrix machine R B w) e
     hclosed (compactAcceptVec (k := k) (State := State) R B w.length) t
   rw [hmatrix, hreward] at hp
   have hv := congrFun hp ⟨machine.toNTM.initView w, hinit⟩

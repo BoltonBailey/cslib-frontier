@@ -27,7 +27,8 @@ The points are `a (β) + t ^ B • G (t)` for `β = 0, …, n ^ 2` and `t = 0, �
 (`logCurve`). For a nonzero `f = p (A x + b)` of the class, one of any `n ^ 2 + 1` values of `β`
 makes all coordinates of `u = A a (β) + b` nonzero (Lemma 1.6 of the source). Then
 `f (a (β) + x) = g (A x)` for the translate `g = p (X + u)`, and by Lemma 3.2 of the source
-(`MvPolynomial.finrank_iteratedPDerivSpan_homogeneousComponent_shift_le`) the partial derivatives
+(`Cslib.ForMathlib.MvPolynomial.finrank_iteratedPDerivSpan_homogeneousComponent_shift_le`) the
+partial derivatives
 of the lowest homogeneous component `h` of `g`, of degree `m` say, span a space of dimension at
 most `s`; so do those of `h (A x)`. Hence `h (A G (t))` is not divisible by `t ^ B`
 (`not_X_pow_dvd_aeval_logCurve`), while `f (a (β) + t ^ B • G (t))` is the sum of
@@ -66,7 +67,8 @@ open scoped Polynomial
 namespace Cslib.Circuits.Arithmetic
 
 open Finset MvPolynomial
-open Cslib.ForMathlib.MvPolynomial (linearSubst linearSubst_injective)
+open Cslib.ForMathlib.MvPolynomial (linearSubst linearSubst_injective
+  finrank_iteratedPDerivSpan_homogeneousComponent_shift_le)
 
 variable (F : Type*) [Field F] [CharZero F] (n : ℕ)
 

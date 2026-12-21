@@ -14,6 +14,7 @@ import CslibFrontier.Foundations.Combinatorics.Subsets.Geometric
 /-! Regression clients for the ingredients of low-discrepancy lifting. -/
 
 open Cslib Cslib.Communication Cslib.BitString Cslib.Probability Finset
+open Cslib.ForMathlib.Finset (sum_nonempty_powerset_pow_card_le_one)
 
 namespace DiscrepancyLiftingTests
 

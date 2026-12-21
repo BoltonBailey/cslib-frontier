@@ -16,23 +16,26 @@ import CslibFrontier.Foundations.Order.FiniteFixedPoint
 /-!
 # Computing the reflexive-transitive closure on a finite type
 
-For a decidable relation `r` on a finite type, `Relation.reflTransGenFinset r` is the finite set of
-pairs related by `Relation.ReflTransGen r`. It applies the closure rules (a reflexive pair, or an
-`r`-step followed by a pair already found) to the empty set once for each pair, which reaches the
-least fixed point (`OrderHom.iterate_card_bot_eq_lfp`).
+For a decidable relation `r` on a finite type, `Cslib.ForMathlib.Relation.reflTransGenFinset r` is
+the finite set of pairs related by `Relation.ReflTransGen r`. It applies the closure rules (a
+reflexive pair, or an `r`-step followed by a pair already found) to the empty set once for each
+pair, which reaches the least fixed point (`OrderHom.iterate_card_bot_eq_lfp`).
 
 ## Main definitions
 
-* `Relation.reflTransGenFinset`: the reflexive-transitive closure as a computable `Finset`.
+* `Cslib.ForMathlib.Relation.reflTransGenFinset`: the reflexive-transitive closure as a computable
+  `Finset`.
 
 ## Main results
 
-* `Relation.mem_reflTransGenFinset`: membership is `Relation.ReflTransGen r`.
+* `Cslib.ForMathlib.Relation.mem_reflTransGenFinset`: membership is `Relation.ReflTransGen r`.
 -/
 
 public section
 
-namespace Relation
+namespace Cslib.ForMathlib.Relation
+
+open _root_.Relation
 
 variable {α : Type*} (r : α → α → Prop)
 
@@ -82,4 +85,4 @@ theorem mem_reflTransGenFinset {a b : α} : (a, b) ∈ reflTransGenFinset r ↔ 
   rw [← Finset.mem_coe, hclosure, lfp_reflTransGenRule]
   rfl
 
-end Relation
+end Cslib.ForMathlib.Relation

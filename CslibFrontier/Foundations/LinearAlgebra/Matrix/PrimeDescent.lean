@@ -25,16 +25,18 @@ ensure that a finite subfamily of the rows spans the rational row space.
 
 ## Main results
 
-* `Matrix.mem_rowSpan_iff_annihilates_kernel` tests row membership on kernel vectors.
-* `Matrix.exists_bounded_row_denominator` clears coefficients with a common minor.
-* `Matrix.exists_prime_preserving_rowSpan` chooses one prime for all the row relations.
+* `Cslib.ForMathlib.Matrix.mem_rowSpan_iff_annihilates_kernel` tests row membership on kernel
+  vectors.
+* `Cslib.ForMathlib.Matrix.exists_bounded_row_denominator` clears coefficients with a common minor.
+* `Cslib.ForMathlib.Matrix.exists_prime_preserving_rowSpan` chooses one prime for all the row
+  relations.
 -/
 
 public section
 
-namespace Matrix
+namespace Cslib.ForMathlib.Matrix
 
-open Submodule
+open _root_.Matrix Submodule
 
 variable {m n : Type*}
 
@@ -73,7 +75,7 @@ theorem exists_bounded_row_denominator [Finite n]
       rw [range_vecMulLinear, hspan]
       exact subset_span ⟨j, rfl⟩
     choose C hC using fun j => LinearMap.mem_range.mp (h j)
-    have hQ : Q = Matrix.of C * T := Matrix.ext fun j k => congrFun (hC j).symm k
+    have hQ : Q = _root_.Matrix.of C * T := _root_.Matrix.ext fun j k => congrFun (hC j).symm k
     exact (congrArg rank hQ).trans_le (rank_mul_le_right _ _)
   obtain ⟨a, c, ha, _, hdet⟩ := exists_submatrix_det_ne_zero T
   -- A maximal minor of T uses every basis row.
@@ -143,4 +145,4 @@ theorem exists_prime_preserving_rowSpan [Finite n]
   rw [map_smul, ← Int.cast_smul_eq_zsmul K, ← Set.range_comp] at h
   exact (Submodule.smul_mem_iff _ hdK).mp (span_subset_span ℤ K _ h)
 
-end Matrix
+end Cslib.ForMathlib.Matrix

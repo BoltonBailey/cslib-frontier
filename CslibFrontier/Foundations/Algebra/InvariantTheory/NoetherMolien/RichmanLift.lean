@@ -45,7 +45,7 @@ The proof of `richman_invariant_ydeg_le_xdeg` lifts `x_r ↦ x_r, y_r ↦ y_r + 
 `Polynomial (ZMod p)` (`richmanLift`), notes that for `dx + 1 < p` the lifted coefficient
 polynomial has degree `< p` and vanishes on all of `ZMod p` (hence is identically zero), extracts
 its `T^1`-coefficient recurrence, and feeds that recurrence into `binomial_block_lift_injective`,
-which reduces to `Finset.eq_zero_of_sum_powersetCard_eq_zero`.
+which reduces to `Cslib.ForMathlib.Finset.eq_zero_of_sum_powersetCard_eq_zero`.
 -/
 
 public section
@@ -54,6 +54,8 @@ assert_not_exists Real
 assert_not_exists Complex
 
 namespace Cslib.Algebra.InvariantTheory
+
+open Cslib.ForMathlib.Finset (sum_sum_powersetCard_erase eq_zero_of_sum_powersetCard_eq_zero)
 
 open scoped BigOperators
 
@@ -475,7 +477,7 @@ private theorem binomial_block_lift_injective {m dx : ℕ} (c : Fin m → ℕ) (
     intro B hB
     have hBcard : B.card = dx + 1 := (Finset.mem_powersetCard.mp hB).right
     have hsplit : ∑ A ∈ B.powersetCard dx, v A = ∑ x ∈ B, v (B.erase x) := by
-      have h1 := Finset.sum_sum_powersetCard_erase v dx B
+      have h1 := sum_sum_powersetCard_erase v dx B
       rw [hBcard, Nat.add_sub_cancel_left, one_smul] at h1
       refine h1.symm.trans (Finset.sum_congr rfl fun x hx => ?_)
       have hcard : (B.erase x).card = dx := by
@@ -489,7 +491,7 @@ private theorem binomial_block_lift_injective {m dx : ℕ} (c : Fin m → ℕ) (
     simp only [α, Fintype.card_sigma, Fintype.card_fin]
     omega
   have hv0 : ∀ A ∈ (Finset.univ : Finset α).powersetCard dx, v A = 0 :=
-    Finset.eq_zero_of_sum_powersetCard_eq_zero (Nat.le_succ dx)
+    eq_zero_of_sum_powersetCard_eq_zero (Nat.le_succ dx)
       (by
         rw [Finset.card_univ]
         omega)

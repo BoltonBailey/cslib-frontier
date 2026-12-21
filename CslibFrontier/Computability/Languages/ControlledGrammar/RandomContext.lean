@@ -35,7 +35,7 @@ permitting set `Q` and a finite forbidding set `R` of nonterminals. Applying the
 
 ## Main results
 
-* `ContextFreeGrammar.toRandomContextGrammar_language`: empty permitting and
+* `Cslib.ForMathlib.ContextFreeGrammar.toRandomContextGrammar_language`: empty permitting and
   forbidding sets reduce random context semantics to Mathlib's `ContextFreeGrammar.language`.
 * `Cslib.Language.RandomContextGrammar.toMatrixGrammar_language`: language preservation of the
   matrix simulation.
@@ -142,15 +142,16 @@ end RandomContextGrammar
 open Classical in
 /-- View a Mathlib `ContextFreeGrammar` as an unconstrained random context grammar (all permitting
 and forbidding sets empty). -/
-noncomputable abbrev _root_.ContextFreeGrammar.toRandomContextGrammar
+noncomputable abbrev _root_.Cslib.ForMathlib.ContextFreeGrammar.toRandomContextGrammar
     (g : ContextFreeGrammar T) : RandomContextGrammar T where
   NT := g.NT
   initial := g.initial
   rules := g.rules.image fun r => ⟨r, ∅, ∅⟩
 
-@[simp] theorem _root_.ContextFreeGrammar.toRandomContextGrammar_produces_iff
+@[simp] theorem _root_.Cslib.ForMathlib.ContextFreeGrammar.toRandomContextGrammar_produces_iff
     (g : ContextFreeGrammar T) {u v : List (Symbol T g.NT)} :
-    g.toRandomContextGrammar.Produces u v ↔ g.Produces u v := by
+    (Cslib.ForMathlib.ContextFreeGrammar.toRandomContextGrammar g).Produces u v ↔
+      g.Produces u v := by
   classical
   rw [RandomContextGrammar.Produces, ContextFreeGrammar.Produces]
   constructor
@@ -163,12 +164,11 @@ noncomputable abbrev _root_.ContextFreeGrammar.toRandomContextGrammar
 
 /-- Unconstrained random context semantics (`permitting = ∅, forbidding = ∅`) reduces to
 `ContextFreeGrammar.language`. -/
-@[simp] theorem _root_.ContextFreeGrammar.toRandomContextGrammar_language
+@[simp] theorem _root_.Cslib.ForMathlib.ContextFreeGrammar.toRandomContextGrammar_language
     (g : ContextFreeGrammar T) :
-    g.toRandomContextGrammar.language = g.language := by
-  have h : g.toRandomContextGrammar.Produces = g.Produces := by
-    funext u v
-    exact propext (g.toRandomContextGrammar_produces_iff)
+    (Cslib.ForMathlib.ContextFreeGrammar.toRandomContextGrammar g).language = g.language := by
+  have h := funext₂ fun u v => propext
+    (Cslib.ForMathlib.ContextFreeGrammar.toRandomContextGrammar_produces_iff g (u := u) (v := v))
   ext w
   simp only [RandomContextGrammar.mem_language_iff, RandomContextGrammar.Derives,
     ContextFreeGrammar.mem_language_iff, ContextFreeGrammar.Derives, h]

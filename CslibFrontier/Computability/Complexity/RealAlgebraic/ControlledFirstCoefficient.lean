@@ -30,6 +30,8 @@ public section
 namespace Cslib.Complexity.RealAlgebraic.Controlled
 
 open Turing.MultiTapeTM MvPolynomial ComputableInPolyTime
+open Cslib.ForMathlib.MvPolynomial (eval₂_finSuccEquiv totalDegree_coeff_finSuccEquiv_le
+  coeffNorm1_coeff_finSuccEquiv_le)
 
 variable {α : Type} {n : α → ℕ} {enc : α ↪ List Bool} {a : ℕ}
   {P : (w : α) → MvPolynomial (Fin (n w + 1)) ℤ}

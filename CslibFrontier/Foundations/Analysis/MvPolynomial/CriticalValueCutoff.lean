@@ -30,6 +30,8 @@ public section
 namespace MvPolynomial.CriticalSystem
 
 open Polynomial
+open Cslib.ForMathlib.Polynomial (parameterExclusionExponent
+  coeffNorm1_eval_C_add_one_le_parameterExclusion)
 
 /-- A nonnegative integer input has a real zero exactly when the actual critical minimum
 is below the value cutoff at the chosen deformation parameter. -/

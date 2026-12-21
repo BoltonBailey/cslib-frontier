@@ -55,6 +55,7 @@ namespace Cslib.Circuits.Arithmetic.Separation.Laws
 
 open Finset Cslib.SLTower Cslib.PartyTensor Cslib.CoveringTower Prices TowerPlan Cut Poincare
   TwoCases
+open Cslib.ForMathlib.Fintype (sum_subtype_not_isDiag sum_sum_ite_eq_two_nsmul_sum_sym2)
 
 /-- A function on `U h` with the same value at the two ends of every near pair is constant: the
 near pairs connect `U h` (Appendix G.2, p. 43). -/
@@ -89,8 +90,8 @@ private theorem sum_pairs_le_of_poincareBound {K : Type} [Field K] {u : ℕ} (hu
   let f : Sym2 (U (l * u)) → ℝ := Sym2.lift ⟨(w · · ^ 2), fun p q => congrArg (· ^ 2) (hw.symm p q)⟩
   have h2 : ∑ k, ∑ g, w k (g * k) ^ 2 =
       2 * ∑ e : {q : Sym2 (U (l * u)) // ¬ q.IsDiag}, f e.val := by
-    rw [Fintype.sum_subtype_not_isDiag, two_mul, ← two_nsmul,
-      ← Fintype.sum_sum_ite_eq_two_nsmul_sum_sym2]
+    rw [sum_subtype_not_isDiag, two_mul, ← two_nsmul,
+      ← sum_sum_ite_eq_two_nsmul_sum_sym2]
     refine sum_congr rfl fun k _ => (Fintype.sum_equiv (Equiv.mulRight k) _ (w k · ^ 2)
       fun _ => rfl).trans (sum_congr rfl fun q _ => ?_)
     split_ifs with hkq
@@ -191,7 +192,7 @@ private theorem exists_vertexLaws_of_sum_pairs_le {K : Type} [Field K] {h : ℕ}
   have hcover (n : Sym2 (U h) → ℕ) (t : ℕ) (ht : √(b * (b - 1) / 2 *
       ∑ r, if r.IsDiag then 0 else (n r : ℝ) ^ 2) ≤ (a * q : ℕ) * t) :
       ∃ σ : Loads α R, ∀ r (hr : ¬ r.IsDiag), n r ≤ q * σ.val ⟨r, hr⟩ * t := by
-    rw [← Fintype.sum_subtype_not_isDiag, mul_sum, ← sum_congr rfl fun e _ =>
+    rw [← sum_subtype_not_isDiag, mul_sum, ← sum_congr rfl fun e _ =>
       (by simp only [α]; field_simp :
         (n e.val : ℝ) ^ 2 / α e = b * (b - 1) / 2 * (n e.val : ℝ) ^ 2)]
       at ht

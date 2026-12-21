@@ -32,6 +32,7 @@ public section
 namespace Cslib.LogSpaceDerandomization
 open Matrix
 open Finset Cslib
+open Cslib.ForMathlib.Finset (abs_kthLargest_div_sub_div_le)
 open scoped BigOperators
 
 variable {V : Type*}

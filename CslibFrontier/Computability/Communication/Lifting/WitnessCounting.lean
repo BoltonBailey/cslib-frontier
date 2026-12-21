@@ -28,6 +28,7 @@ public section
 namespace Cslib.Communication.Lifting
 
 open Finset
+open Cslib.ForMathlib.Finset (sum_nonempty_powerset_pow_card_le_one)
 
 /-- Coordinates and values of a bounded-size conditioning assignment. -/
 structure ConditioningAssignment {α : Type*} (U : Finset α) (m k : ℕ) where

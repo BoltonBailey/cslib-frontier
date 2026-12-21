@@ -14,7 +14,8 @@ public import Mathlib.Analysis.InnerProductSpace.Basic
 # The CHSH inequality for vectors
 
 For vectors `u₀, u₁, v₀, v₁` of norm at most `1` in a (semi-)inner product space,
-`Re⟨u₀, v₀⟩ + Re⟨u₀, v₁⟩ + Re⟨u₁, v₀⟩ - Re⟨u₁, v₁⟩ ≤ 2√2` (`chsh_re_inner_le`). The first two terms
+`Re⟨u₀, v₀⟩ + Re⟨u₀, v₁⟩ + Re⟨u₁, v₀⟩ - Re⟨u₁, v₁⟩ ≤ 2√2` (`Cslib.ForMathlib.chsh_re_inner_le`). The
+first two terms
 are at most `‖v₀ + v₁‖` and the last two at most `‖v₀ - v₁‖` by Cauchy–Schwarz, and the
 parallelogram law bounds `‖v₀ + v₁‖ + ‖v₀ - v₁‖` by `2√2`. Applied to the vectors `(A_x ⊗ 1) ψ`
 and `(1 ⊗ B_y) ψ` of a quantum strategy, or to the observables themselves in the GNS
@@ -23,19 +24,19 @@ pre-inner product space of a state, this is Tsirelson's inequality [Cirel'son][C
 Mathlib's `tsirelson_inequality` (`Mathlib.Algebra.Star.CHSH`) is the operator form of the same
 bound, for a CHSH tuple of self-adjoint involutions in an ordered `*`-algebra.
 
-The bound has an exact sum-of-squares form (`chsh_sos`): with `c = 1/√2`,
+The bound has an exact sum-of-squares form (`Cslib.ForMathlib.chsh_sos`): with `c = 1/√2`,
 
 `‖u₀ - c(v₀ + v₁)‖² + ‖u₁ - c(v₀ - v₁)‖² = ‖u₀‖² + ‖u₁‖² + ‖v₀‖² + ‖v₁‖² - √2 · CHSH`,
 
 where `CHSH` is the left-hand side above. So vectors that nearly attain `2√2` nearly satisfy
-`u₀ = c(v₀ + v₁)` and `u₁ = c(v₀ - v₁)` (`chsh_rigidity`): the robust form of the rigidity of the
-optimal CHSH strategy.
+`u₀ = c(v₀ + v₁)` and `u₁ = c(v₀ - v₁)` (`Cslib.ForMathlib.chsh_rigidity`): the robust form of the
+rigidity of the optimal CHSH strategy.
 
 ## Main results
 
-* `chsh_re_inner_le`: the CHSH inequality for vectors of norm at most `1`.
-* `chsh_sos`: the sum-of-squares identity.
-* `chsh_rigidity`: near-optimal vectors are close to the optimal configuration.
+* `Cslib.ForMathlib.chsh_re_inner_le`: the CHSH inequality for vectors of norm at most `1`.
+* `Cslib.ForMathlib.chsh_sos`: the sum-of-squares identity.
+* `Cslib.ForMathlib.chsh_rigidity`: near-optimal vectors are close to the optimal configuration.
 
 ## References
 
@@ -43,6 +44,8 @@ optimal CHSH strategy.
 -/
 
 public section
+
+namespace Cslib.ForMathlib
 
 /-- The **CHSH inequality for vectors**: for vectors `u₀, u₁, v₀, v₁` of norm at most `1` in an
 inner product space, `Re⟨u₀,v₀⟩ + Re⟨u₀,v₁⟩ + Re⟨u₁,v₀⟩ - Re⟨u₁,v₁⟩ ≤ 2√2`. -/
@@ -99,3 +102,5 @@ theorem chsh_rigidity {𝕜 E : Type*} [RCLike 𝕜] [SeminormedAddCommGroup E]
   have h2 : √2 * (2 * √2) = 4 := by
     rw [← mul_assoc, mul_comm √2 2, mul_assoc, Real.mul_self_sqrt zero_le_two]; norm_num
   nlinarith [Real.sqrt_nonneg 2]
+
+end Cslib.ForMathlib

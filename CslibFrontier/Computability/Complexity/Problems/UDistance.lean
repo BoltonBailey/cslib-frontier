@@ -211,7 +211,7 @@ theorem encUDistance_eq_encProd :
 private theorem edist_le_iff (k : ℕ) :
     I.graph.graph.edist I.graph.s I.graph.t ≤ k ↔
       Relation.RelatesWithinSteps I.graph.toSTCONInstance.Adj I.graph.s I.graph.t k :=
-  SimpleGraph.edist_le_iff_relatesWithinSteps
+  Cslib.ForMathlib.SimpleGraph.edist_le_iff_relatesWithinSteps
 
 /-- **Distance at most `K` is bounded directed connectivity** on the directed graph. -/
 theorem toBoundedSTCON_mem_iff : I.toBoundedSTCON ∈ BoundedSTCON ↔ I ∈ UDistanceAtMost :=

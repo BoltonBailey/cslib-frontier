@@ -28,6 +28,8 @@ public section
 
 namespace Cslib.LayeredDigraph.Subdivision
 
+open Cslib.ForMathlib.Quiver.Path (equivChain vertices_isChainFromTo vertices_injective)
+
 variable {V : Type*} [Fintype V] {G : LayeredDigraph V} {weight : V → ℕ} {bound : ℕ}
 
 omit [Fintype V] in
@@ -44,7 +46,7 @@ private theorem path_isChainFromTo {a b : Vertex V bound} (q : Path G weight bou
       (graph G weight bound).Adj a b := by
   let _ := toQuiver G weight bound
   rw [← nonempty_hom_eq_adj]
-  exact q.vertices_isChainFromTo
+  exact vertices_isChainFromTo q
 
 omit [Fintype V] in
 /-- Every chain of the subdivided graph is the vertex list of a path. -/
@@ -53,7 +55,7 @@ private theorem exists_path_vertices_eq {a b : Vertex V bound} {l : List (Vertex
     ∃ q : Path G weight bound a b, @Quiver.Path.vertices _ (toQuiver G weight bound) _ _ q = l := by
   let _ := toQuiver G weight bound
   rw [← nonempty_hom_eq_adj] at hl
-  obtain ⟨q, hq⟩ := (@Quiver.Path.equivChain _ (toQuiver G weight bound) _ a b).surjective ⟨l, hl⟩
+  obtain ⟨q, hq⟩ := (@equivChain _ (toQuiver G weight bound) _ a b).surjective ⟨l, hl⟩
   exact ⟨q, by simpa using congrArg Subtype.val hq⟩
 
 /-- Every breadth-first round of a subdivided min-isolating graph has exactly one successful
@@ -131,7 +133,7 @@ theorem isMinIsolating_iff_indexedPasses {ι : Type*} [Fintype ι]
     simpa only [E.apply_symm_apply] using hle (E p')
   · apply E.injective
     rw [E.apply_symm_apply]
-    apply Quiver.Path.vertices_injective
+    apply vertices_injective
     have hmin : (E p').length ≤ q.length := by
       have ho := (length_pathEquiv_le_iff hw s (root bound t) (Nat.zero_le _) p' (E.symm q)).mpr
         (isMinOn_univ_iff.mp hp' (E.symm q))

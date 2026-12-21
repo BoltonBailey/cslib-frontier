@@ -14,26 +14,28 @@ public import CslibFrontier.Foundations.Analysis.InnerProductSpace.Basic
 
 Let `v i`, `i ∈ s`, be vectors of squared norm at most `A > 0` whose pairwise inner products are
 at most `δ A`, and let `T` be a vector of squared norm at most `A` with `⟪T, v i⟫ ≥ γ A` for every
-`i ∈ s`, where `γ ≥ 0`. Then `#s * γ ^ 2 ≤ 1 + (#s - 1) * δ` (`card_mul_sq_le_of_inner_ge`). The
-bound is one-sided: pairs of strongly anticorrelated vectors are allowed. The proof is the
-Cauchy–Schwarz inequality for `T` and the sum `U = ∑ i ∈ s, v i`: on one side
-`⟪T, U⟫ ≥ #s γ A`, on the other `‖U‖ ^ 2 ≤ #s A + #s (#s - 1) δ A` by expanding the square
-(`norm_sum_sq_real`). This is the geometric argument behind the binary Johnson bound
+`i ∈ s`, where `γ ≥ 0`. Then `#s * γ ^ 2 ≤ 1 + (#s - 1) * δ`
+(`Cslib.ForMathlib.card_mul_sq_le_of_inner_ge`). The bound is one-sided: pairs of strongly
+anticorrelated vectors are allowed. The proof is the Cauchy–Schwarz inequality for `T` and the sum
+`U = ∑ i ∈ s, v i`: on one side `⟪T, U⟫ ≥ #s γ A`, on the other
+`‖U‖ ^ 2 ≤ #s A + #s (#s - 1) δ A` by expanding the square (`norm_sum_sq_real`). This is the
+geometric argument behind the binary Johnson bound
 (`Cslib.Code.card_mul_sq_sub_le_of_le_sum_signVal_mul_signVal`).
 
 If instead the pairwise inner products are at most `δ A` in absolute value and
 `|⟪T, v i⟫| ≥ γ A`, the same bound follows by replacing each `v i` with `± v i`, the sign of
-`⟪T, v i⟫` (`card_mul_sq_le_of_abs_inner_ge`), so `#s * (γ ^ 2 - δ) ≤ 1` when `δ ≥ 0`
-(`card_mul_sub_le_one_of_abs_inner_ge`): at most `1 / (γ ^ 2 - δ)` of the vectors correlate with
-`T` once `γ ^ 2 > δ`. This is a Cauchy–Schwarz form of the Gram-matrix argument of Kane and
-Williams ([KaneWilliams2016], `arXiv:1511.07860v1`, Lemma 6.1), stated here with explicit
-constants for vectors in any real inner product space.
+`⟪T, v i⟫` (`Cslib.ForMathlib.card_mul_sq_le_of_abs_inner_ge`), so `#s * (γ ^ 2 - δ) ≤ 1` when
+`δ ≥ 0` (`Cslib.ForMathlib.card_mul_sub_le_one_of_abs_inner_ge`): at most `1 / (γ ^ 2 - δ)` of the
+vectors correlate with `T` once `γ ^ 2 > δ`. This is a Cauchy–Schwarz form of the Gram-matrix
+argument of Kane and Williams ([KaneWilliams2016], `arXiv:1511.07860v1`, Lemma 6.1), stated here
+with explicit constants for vectors in any real inner product space.
 
 ## Main results
 
-* `card_mul_sq_le_of_inner_ge`: `#s * γ ^ 2 ≤ 1 + (#s - 1) * δ`, for one-sided bounds.
-* `card_mul_sq_le_of_abs_inner_ge`: the same for bounds in absolute value.
-* `card_mul_sub_le_one_of_abs_inner_ge`: `#s * (γ ^ 2 - δ) ≤ 1` for `δ ≥ 0`.
+* `Cslib.ForMathlib.card_mul_sq_le_of_inner_ge`: `#s * γ ^ 2 ≤ 1 + (#s - 1) * δ`, for one-sided
+  bounds.
+* `Cslib.ForMathlib.card_mul_sq_le_of_abs_inner_ge`: the same for bounds in absolute value.
+* `Cslib.ForMathlib.card_mul_sub_le_one_of_abs_inner_ge`: `#s * (γ ^ 2 - δ) ≤ 1` for `δ ≥ 0`.
 
 ## References
 
@@ -46,6 +48,8 @@ public section
 
 open Finset
 open scoped RealInnerProductSpace
+
+namespace Cslib.ForMathlib
 
 variable {V ι : Type*} [NormedAddCommGroup V] [InnerProductSpace ℝ V]
 
@@ -129,3 +133,5 @@ theorem card_mul_sub_le_one_of_abs_inner_ge (s : Finset ι) (v : ι → V) (T : 
   · simp
   · have h := card_mul_sq_le_of_abs_inner_ge hs v T hA hγ hT hv hδ hTv
     nlinarith
+
+end Cslib.ForMathlib

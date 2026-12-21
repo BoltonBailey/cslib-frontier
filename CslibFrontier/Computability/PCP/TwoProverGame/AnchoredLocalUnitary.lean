@@ -65,6 +65,7 @@ namespace Cslib.PCP.AnchoredDependency
 open Cslib.Probability.PMF
 open Quantum Matrix
 open ParallelRepetition (Revealed)
+open Cslib.ForMathlib.NormedSpace (norm_sub_div_le_normalized_add)
 open scoped unitInterval Kronecker
 
 variable {X Y A B ι κ U L R : Type*} {n m : ℕ}
@@ -125,7 +126,7 @@ theorem norm_right_sub_div_le {D E : Type*}
   let f := toEuclideanCLM (𝕜 := ℂ) ((1 : Matrix D D ℂ) ⊗ₖ U)
   have hf := (mem_unitaryGroup_iff_forall_norm_toEuclideanCLM _).mp
     (kronecker_mem_unitary (one_mem (unitaryGroup D ℂ)) hU)
-  exact NormedSpace.norm_sub_div_le_normalized_add (f.restrictScalars ℝ).toLinearMap hf v u hγ
+  exact norm_sub_div_le_normalized_add (f.restrictScalars ℝ).toLinearMap hf v u hγ
 
 private theorem localUnitaryErrorSq_one_le (v u : EuclideanSpace ℂ (ι × κ)) :
     localUnitaryErrorSq 1 v u ≤ 4 := by

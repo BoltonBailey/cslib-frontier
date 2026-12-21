@@ -34,8 +34,9 @@ input (`Cslib.Circuits.taylorOp`, `Cslib.Circuits.Program.linearize`).
 
 To see why this works, evaluate the circuit over the dual numbers `F[ε]`, where `ε² = 0`, at the
 input `ε x`. Because the operations are polynomials, a gate whose arguments are `z + ε v` takes
-the value `P(z) + ε ∑_a ∂_a P(z) v_a` (`MvPolynomial.snd_aeval_dualNumber`), where `z` is the
-value of the arguments on the zero input. So where the circuit takes the value `a + ε b` at
+the value `P(z) + ε ∑_a ∂_a P(z) v_a` (`Cslib.ForMathlib.MvPolynomial.snd_aeval_dualNumber`), where
+`z` is the value of the arguments on the zero input. So where the circuit takes the value `a + ε b`
+at
 `ε x`, the linearized circuit takes the value `a + b` at `x`
 (`Cslib.Circuits.Program.trace_linearize`). Over an infinite field a polynomial is determined by
 its values, so the polynomial computed at an output is the linear form `∑_j M_{ij} X_j`, whose
@@ -64,6 +65,7 @@ value at `ε x` is `ε (M x)_i`.
 @[expose] public section
 
 open MvPolynomial TrivSqZeroExt
+open Cslib.ForMathlib.MvPolynomial (fst_aeval_dualNumber snd_aeval_dualNumber)
 open scoped DualNumber Matrix
 
 namespace Cslib.Circuits

@@ -20,15 +20,17 @@ Counting pairs of seeds and nonzero kernel vectors gives an exact moment and a t
 
 ## Main results
 
-* `Matrix.sum_toeplitz_submatrix_nullity` counts nonzero kernel elements over all seeds.
-* `Matrix.card_toeplitz_submatrix_nullity_ge` bounds the number of deficient seeds.
+* `Cslib.ForMathlib.Matrix.sum_toeplitz_submatrix_nullity` counts nonzero kernel elements over all
+  seeds.
+* `Cslib.ForMathlib.Matrix.card_toeplitz_submatrix_nullity_ge` bounds the number of deficient
+  seeds.
 -/
 
 public section
 
-namespace Matrix
+namespace Cslib.ForMathlib.Matrix
 
-open Finset
+open _root_.Matrix Finset
 
 variable {K ι κ : Type*} [Field K] {m n : ℕ}
 
@@ -105,4 +107,4 @@ theorem card_toeplitz_submatrix_nullity_ge (r : ι ↪ Fin m) (c : κ ↪ Fin n)
   refine le_trans (sum_le_sum fun a ha => ?_) (sum_le_sum_of_subset (filter_subset _ _))
   exact Nat.sub_le_sub_right (Nat.pow_le_pow_right Fintype.card_pos (mem_filter.mp ha).2) _
 
-end Matrix
+end Cslib.ForMathlib.Matrix

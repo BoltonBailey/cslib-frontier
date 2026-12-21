@@ -30,8 +30,8 @@ of regular tree languages [ComonEtAl2008, GecsegSteinby1997]:
   decidable emptiness, inclusion, and language equivalence [ComonEtAl2008, §1.7; GecsegSteinby1997].
 * **Bottom-up NFTA with ε-transitions** (`EpsNFTA`, `EpsNFTA.Reaches`, `EpsNFTA.epsClosure`,
   `EpsNFTA.toNFTA`, `isRegular_iff_exists_epsNFTA`): computable ε-closure elimination (via
-  `Relation.reflTransGenFinset`) showing that ε-transitions do not increase the expressive power of
-  bottom-up finite tree automata [ComonEtAl2008, §1.1; GecsegSteinby1997].
+  `Cslib.ForMathlib.Relation.reflTransGenFinset`) showing that ε-transitions do not increase the
+  expressive power of bottom-up finite tree automata [ComonEtAl2008, §1.1; GecsegSteinby1997].
 * **Tree homomorphisms** (`TreeHom`, `TreeHom.apply`, `TreeHom.IsLinear`, `TreeHom.ofRelabeling`):
   * **Inverse homomorphism closure** (`TreeAutomaton.preimageHom`, `IsRegular.preimage_treeHom`):
     the preimage of any regular tree language under an arbitrary (possibly non-linear or erasing)
@@ -82,6 +82,8 @@ public section
 universe u v w
 
 namespace Cslib.Automata.Tree
+
+open Cslib.ForMathlib.Relation (reflTransGenFinset mem_reflTransGenFinset)
 
 /-! ### Reachable States and Decidable Emptiness, Inclusion, and Equivalence -/
 
@@ -207,17 +209,17 @@ inductive Reaches (E : EpsNFTA A) : RTree A → E.State → Prop
     t ∈ E.language ↔ ∃ q ∈ E.accept, E.Reaches t q := Iff.rfl
 
 /-- Computable ε-closure of a state `q`: the set of states reachable from `q` in zero or more
-ε-steps, computed via `Relation.reflTransGenFinset`. -/
+ε-steps, computed via `Cslib.ForMathlib.Relation.reflTransGenFinset`. -/
 @[expose] def epsClosure (E : EpsNFTA A) (q : E.State) : Finset E.State :=
   Finset.univ.filter fun q' =>
-    (q, q') ∈ Relation.reflTransGenFinset (fun x y => y ∈ E.eps x)
+    (q, q') ∈ reflTransGenFinset (fun x y => y ∈ E.eps x)
 
 /-- `q' ∈ E.epsClosure q` holds if and only if `q'` is reachable from `q` by a finite chain of
 ε-transitions. -/
 theorem mem_epsClosure_iff (E : EpsNFTA A) (q q' : E.State) :
     q' ∈ E.epsClosure q ↔ Relation.ReflTransGen (fun x y => y ∈ E.eps x) q q' := by
   simp only [epsClosure, Finset.mem_filter, Finset.mem_univ, true_and,
-    Relation.mem_reflTransGenFinset]
+    mem_reflTransGenFinset]
 
 /-- Computable ε-elimination converting an `EpsNFTA` into an equivalent ε-free `NFTA`
 [ComonEtAl2008, §1.1]. -/

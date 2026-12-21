@@ -56,6 +56,7 @@ public section
 namespace Cslib.Algorithms.Lean.SuffixArray
 
 open Cslib.ForMathlib.List
+open Cslib.ForMathlib.Array (extendLcp extendLcp_eq_add_lcpLen extendLcp_eq_lcpLen)
 variable {α : Type*}
 
 /-! ## Kasai et al.: the algorithm -/
@@ -144,7 +145,7 @@ def kasaiLoop (w : Array α) (sa rk : Array ℕ) (i h : ℕ) (lcp : Array ℕ) :
     if rk[i]! = 0 then
       kasaiLoop w sa rk (i + 1) h lcp
     else
-      let h' := w.extendLcp sa[rk[i]! - 1]! i h
+      let h' := extendLcp w sa[rk[i]! - 1]! i h
       kasaiLoop w sa rk (i + 1) (h' - 1) (lcp.set! rk[i]! h')
   else
     lcp
@@ -168,7 +169,7 @@ theorem kasaiLoop_of_rk_ne_zero (w : Array α) (sa rk : Array ℕ) {i : ℕ} (hi
     kasaiLoop w sa rk i h lcp =
       let h' := h + lcpLen (w.toList.drop (sa[rk[i]! - 1]! + h)) (w.toList.drop (i + h))
       kasaiLoop w sa rk (i + 1) (h' - 1) (lcp.set! rk[i]! h') := by
-  rw [kasaiLoop, ite_eq_left hi, ite_eq_right hr, Array.extendLcp_eq_add_lcpLen]
+  rw [kasaiLoop, ite_eq_left hi, ite_eq_right hr, extendLcp_eq_add_lcpLen]
 
 @[simp] theorem size_kasaiLoop (w : Array α) (sa rk : Array ℕ) (i h : ℕ) (lcp : Array ℕ) :
     (kasaiLoop w sa rk i h lcp).size = lcp.size := by
@@ -251,9 +252,9 @@ private theorem kasaiLoop_spec {w : Array α} {sa rk : Array ℕ}
       rw [getElem_lcpArray_of_pos _ _ _ (Nat.pos_of_ne_zero hr0)]
       simp only [Array.getElem_toList, hri]
     have hext : h' = (lcpArray w.toList sa.toList)[r]'(by simpa using hr) := by
-      change w.extendLcp sa[rk[i]! - 1]! i h = _
+      change extendLcp w sa[rk[i]! - 1]! i h = _
       rw [hrki, getElem!_pos sa (r - 1) hr1, hlcpr]
-      exact w.extendLcp_eq_lcpLen _ _ _ (hlcpr ▸ hh r hr hri)
+      exact extendLcp_eq_lcpLen w _ _ _ (hlcpr ▸ hh r hr hri)
     have hsize' : (lcp.set! rk[i]! h').size = w.size := by
       rwa [Array.set!_eq_setIfInBounds, Array.size_setIfInBounds]
     refine ih (by omega) hsize' (fun r' hr' hr'i => ?_) (fun r' hr' hr'd => ?_)

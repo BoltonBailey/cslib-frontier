@@ -73,6 +73,7 @@ public section
 namespace Complex.NumericalDiff
 
 open Real Filter Metric Finset Polynomial
+open Cslib.ForMathlib (exists_sub_interpolate_eq_iteratedDeriv)
 open scoped Topology Nat
 
 /-! ### Quadratic interpolation nodes and weights -/

@@ -54,6 +54,7 @@ public section
 namespace Cslib.Circuits.Waring
 
 open MvPolynomial
+open Cslib.ForMathlib.LinearMap (rank_smul_le)
 
 private abbrev Layer (d k : ℕ) := ↥(Finset.powersetCard k (Finset.univ : Finset (Fin d)))
 
@@ -102,7 +103,7 @@ variable {K : Type*} [Field K] [CharZero K] {d : ℕ}
 private theorem rank_feature_term_le (t : Term K d) (k : ℕ) :
     (feature K d k t.polynomial).rank ≤ 1 := by
   rw [Term.polynomial, ← smul_eq_C_mul, map_smul]
-  apply (LinearMap.rank_smul_le _ _).trans
+  apply (rank_smul_le _ _).trans
   change (Matrix.toLin' (catalecticant _ _ _)).rank ≤ 1
   rw [catalecticant_linearCombination_pow _ _ _ _ exponent_add_compl_sum,
     ← Matrix.natCast_rank_eq_rank_toLin']

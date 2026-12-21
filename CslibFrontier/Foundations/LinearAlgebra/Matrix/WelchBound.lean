@@ -46,7 +46,7 @@ For any finite family of unit vectors `v : ι → EuclideanSpace 𝕜 κ` (`[RCL
    Any family of unit vectors with constant off-diagonal overlap `α < 1` satisfies
    `N ≤ d * (d + 1) / 2` over `ℝ` ([LemmensSeidel1973], reusing `symLift 2` into `Sym κ 2`) and
    `N ≤ d ^ 2` over `ℂ` ([DelsarteGoethalsSeidel1975], mapping `v_i ↦ v_i v_iᴴ` into real
-   Hermitian coordinates), both via `Fintype.card_le_of_dotProduct_eq_ite`.
+   Hermitian coordinates), both via `Cslib.ForMathlib.Fintype.card_le_of_dotProduct_eq_ite`.
 
 ## Scope
 
@@ -81,6 +81,7 @@ scope of this module.
 public section
 
 open Matrix Finset
+open Cslib.ForMathlib.Fintype (card_le_of_dotProduct_eq_ite)
 open scoped BigOperators
 
 namespace Cslib.ForMathlib.Matrix
@@ -520,7 +521,7 @@ private theorem card_le_of_equiangular_gram {ι γ : Type*} [Fintype ι] [Decida
     have hcard_nonneg : (0 : ℝ) ≤ Fintype.card ι := Nat.cast_nonneg _
     have hα_sq : α ^ 2 < 1 := by nlinarith
     nlinarith [mul_nonneg hcard_nonneg (sq_nonneg α)]
-  exact Fintype.card_le_of_dotProduct_eq_ite P 1 (α ^ 2) hdot hdc hm
+  exact card_le_of_dotProduct_eq_ite P 1 (α ^ 2) hdot hdc hm
 
 /-- **Gerzon's bound for real equiangular lines** ([LemmensSeidel1973]): any family of unit vectors
 in `ℝ^d` with constant off-diagonal inner-product magnitude `α < 1` has cardinality at most

@@ -13,6 +13,7 @@ set_option linter.privateModule false
 noncomputable section
 open Finset Cslib Cslib.Probability Matrix Cslib.LogSpaceDerandomization
   Cslib.LogSpaceDerandomization.HierarchyParams
+open Cslib.ForMathlib.Finset (kthLargest_eq_zero_of_card_lt)
 open Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
 open scoped BigOperators
 attribute [local instance] Classical.propDecidable

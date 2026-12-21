@@ -23,25 +23,27 @@ Adapted from `DiscriminantSpecialization` in lean-canny at
 
 public section
 
-namespace Polynomial
+namespace Cslib.ForMathlib.Polynomial
+
+open _root_.Polynomial
 
 variable {R K : Type*} [CommRing R] [IsDomain R] [CharZero R] [Field K] [CharZero K]
 
 /-- Coefficient maps preserve the derivative resultant of a monic polynomial. -/
-theorem Monic.resultant_derivative_map {p : Polynomial R} (hp : p.Monic) (φ : R →+* K) :
+theorem Monic.resultant_derivative_map {p : _root_.Polynomial R} (hp : p.Monic) (φ : R →+* K) :
     φ (p.resultant p.derivative) = (p.map φ).resultant (p.map φ).derivative := by
   symm
-  simp only [Polynomial.natDegree_derivative, hp.natDegree_map φ]
-  rw [Polynomial.derivative_map]
-  exact Polynomial.resultant_map_map p p.derivative p.natDegree (p.natDegree - 1) φ
+  simp only [_root_.Polynomial.natDegree_derivative, hp.natDegree_map φ]
+  rw [_root_.Polynomial.derivative_map]
+  exact _root_.Polynomial.resultant_map_map p p.derivative p.natDegree (p.natDegree - 1) φ
 
 /-- A monic specialization is separable exactly when the original derivative resultant
 has nonzero image under the coefficient map. -/
-theorem Monic.separable_map_iff_resultant_derivative_ne_zero {p : Polynomial R} (hp : p.Monic)
-    (φ : R →+* K) : (p.map φ).Separable ↔ φ (p.resultant p.derivative) ≠ 0 := by
-  rw [hp.resultant_derivative_map φ]
+theorem Monic.separable_map_iff_resultant_derivative_ne_zero {p : _root_.Polynomial R}
+    (hp : p.Monic) (φ : R →+* K) : (p.map φ).Separable ↔ φ (p.resultant p.derivative) ≠ 0 := by
+  rw [Monic.resultant_derivative_map hp φ]
   refine ⟨resultant_ne_zero _ _, fun h => ?_⟩
   by_contra hsep
   exact h (resultant_eq_zero_iff.mpr ⟨Or.inl (hp.map φ).ne_zero, hsep⟩)
 
-end Polynomial
+end Cslib.ForMathlib.Polynomial

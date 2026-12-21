@@ -19,6 +19,7 @@ hypothesis on the field does not hold.
 namespace CslibFrontierTests.InclusionMatrix
 
 open Finset
+open Cslib.ForMathlib.Finset (eq_zero_of_sum_powersetCard_eq_zero)
 
 /-- Over `ℚ`, weights of the singletons of a three-element set vanishing on every pair vanish. -/
 example (a : Finset (Fin 3) → ℚ)

@@ -20,7 +20,7 @@ For self-adjoint contractions `A₀, A₁, B₀, B₁` of a star-ordered algebra
 
 (`Cslib.Quantum.AlgState.re_chsh_le`) [Cirel'son][Cirelson1980]. In the GNS pre-inner product space
 of `φ` the observables are vectors of norm at most `1` and `φ(A_x B_y) = ⟨A_x, B_y⟩_φ`, so this is
-the CHSH inequality for vectors (`chsh_re_inner_le`).
+the CHSH inequality for vectors (`Cslib.ForMathlib.chsh_re_inner_le`).
 
 The bound needs neither commutation of the `A_x` with the `B_y` nor involutions: it covers the
 observables `E_false - E_true` of arbitrary two-outcome measurements, which are only contractions.
@@ -39,6 +39,8 @@ sum of squares.
 public section
 
 namespace Cslib.Quantum.AlgState
+
+open Cslib.ForMathlib (chsh_re_inner_le)
 
 variable {A : Type*} [Ring A] [StarRing A] [PartialOrder A] [StarOrderedRing A] [Algebra ℂ A]
   [StarModule ℂ A] [SelfAdjointDecompose A]

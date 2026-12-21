@@ -13,6 +13,8 @@ import Mathlib.MeasureTheory.Group.Measure
 /-! Folding clients with trivial/nontrivial quotients, infinite densities, and Borel lattices. -/
 
 open MeasureTheory QuotientAddGroup
+open Cslib.ForMathlib.QuotientAddGroup (measurable_automorphize
+  map_withDensity_eq_withDensity_automorphize)
 open scoped ENNReal
 
 noncomputable section

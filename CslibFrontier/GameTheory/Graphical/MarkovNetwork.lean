@@ -125,6 +125,8 @@ public section
 namespace Cslib.GameTheory
 
 open Finset Function
+open Cslib.ForMathlib.Convexity.StdSimplex (pos_of_isMaxOn_shannonEntropy
+  exists_dual_exp_of_isMaxOn_shannonEntropy_fiber)
 
 /-! ### Private utilities on finite standard simplices -/
 
@@ -614,13 +616,13 @@ theorem exists_isPositiveLocalMarkovNetwork_of_exists_pos (G : SimpleGraph ι)
     (isClosed_eq hA_cont continuous_const).isCompact.exists_isMaxOn
       ⟨τ₀, (hmem_iff τ₀).mpr hτ₀_ln⟩ hH_cont.continuousOn
   have hτStar_pos : ∀ s : X, 0 < τStar.weights s := fun s =>
-    Convexity.StdSimplex.pos_of_isMaxOn_shannonEntropy (fun a b ha hb hab => by
+    pos_of_isMaxOn_shannonEntropy (fun a b ha hb hab => by
       change A (Convexity.convexCombPair a b ha hb hab τStar τ₀).weights = A σ.weights
       rw [Convexity.StdSimplex.weights_convexCombPair, FunLike.coe_add, FunLike.coe_smul,
         FunLike.coe_smul, map_add, map_smul, map_smul, hτStar_mem, (hmem_iff τ₀).mpr hτ₀_ln,
         ← add_smul, hab, one_smul]) hτStar_max (hτ₀_pos s)
   obtain ⟨η, Z, hZ, hfac⟩ :=
-    Convexity.StdSimplex.exists_dual_exp_of_isMaxOn_shannonEntropy_fiber A hτStar_pos
+    exists_dual_exp_of_isMaxOn_shannonEntropy_fiber A hτStar_pos
       (hτStar_mem ▸ hτStar_max)
   refine ⟨τStar, (hmem_iff τStar).mp hτStar_mem,
     fun i u => Real.exp (η (Pi.single ⟨i, u⟩ 1)), Z, fun _ _ => Real.exp_pos _, hZ, fun s => ?_⟩

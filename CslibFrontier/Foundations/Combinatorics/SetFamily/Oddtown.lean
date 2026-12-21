@@ -21,7 +21,7 @@ import Mathlib.Data.Rat.Cast.Order
 
 Two linear algebra bounds on families of subsets of a finite set `κ`, both obtained from the
 characteristic vectors of the sets, whose dot products are the intersection sizes, and the rank
-bound `Fintype.card_le_of_dotProduct_eq_ite`:
+bound `Cslib.ForMathlib.Fintype.card_le_of_dotProduct_eq_ite`:
 
 * **Oddtown**: if every set has odd size and any two distinct members meet in an even number of
   points, the family has at most `|κ|` members. Over `ZMod 2` the Gram matrix is the identity.
@@ -48,6 +48,7 @@ uniform case is formalized here.
 public section
 
 open Finset
+open Cslib.ForMathlib.Fintype (card_le_of_dotProduct_eq_ite)
 
 variable {ι κ : Type*} [Fintype ι] [Fintype κ] [DecidableEq κ]
 
@@ -68,7 +69,7 @@ theorem Fintype.card_le_of_odd_card_of_even_card_inter (A : ι → Finset κ)
     (hodd : ∀ i, Odd #(A i)) (heven : ∀ i j, i ≠ j → Even #(A i ∩ A j)) :
     Fintype.card ι ≤ Fintype.card κ := by
   classical
-  refine Fintype.card_le_of_dotProduct_eq_ite (K := ZMod 2) (fun i => charVec (ZMod 2) (A i)) 1 0
+  refine card_le_of_dotProduct_eq_ite (K := ZMod 2) (fun i => charVec (ZMod 2) (A i)) 1 0
     (fun i j => ?_) one_ne_zero (by simp)
   rw [charVec_dotProduct]
   split_ifs with h
@@ -81,7 +82,7 @@ theorem Fintype.card_le_of_card_eq_of_card_inter_eq (A : ι → Finset κ) {d c 
     (hcard : ∀ i, #(A i) = d) (hinter : ∀ i j, i ≠ j → #(A i ∩ A j) = c) :
     Fintype.card ι ≤ Fintype.card κ := by
   classical
-  refine Fintype.card_le_of_dotProduct_eq_ite (K := ℚ) (fun i => charVec ℚ (A i)) d c
+  refine card_le_of_dotProduct_eq_ite (K := ℚ) (fun i => charVec ℚ (A i)) d c
     (fun i j => ?_) (by exact_mod_cast hcd.ne') ?_
   · rw [charVec_dotProduct]
     split_ifs with h

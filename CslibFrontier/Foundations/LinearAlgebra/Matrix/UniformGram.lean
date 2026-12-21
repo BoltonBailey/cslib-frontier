@@ -28,16 +28,21 @@ summing over `j` forces `∑ g = 0`.
 
 ## Main results
 
-* `linearIndependent_of_dotProduct_eq_ite`: linear independence for uniform diagonal `d`.
-* `Fintype.card_le_of_dotProduct_eq_ite`: the resulting bound on the number of vectors.
-* `linearIndependent_of_dotProduct_eq_ite_diag`: linear independence for nonuniform diagonal
-  `d i > c ≥ 0` over a linearly ordered field (positive-definite Gram matrix).
-* `Fintype.card_le_of_dotProduct_eq_ite_diag`: the resulting nonuniform rank bound.
+* `Cslib.ForMathlib.linearIndependent_of_dotProduct_eq_ite`: linear independence for uniform
+  diagonal `d`.
+* `Cslib.ForMathlib.Fintype.card_le_of_dotProduct_eq_ite`: the resulting bound on the number of
+  vectors.
+* `Cslib.ForMathlib.linearIndependent_of_dotProduct_eq_ite_diag`: linear independence for
+  nonuniform diagonal `d i > c ≥ 0` over a linearly ordered field (positive-definite Gram matrix).
+* `Cslib.ForMathlib.Fintype.card_le_of_dotProduct_eq_ite_diag`: the resulting nonuniform rank
+  bound.
 -/
 
 public section
 
 open Finset
+
+namespace Cslib.ForMathlib
 
 variable {K ι κ : Type*} [Field K] [Fintype ι] [Fintype κ]
 
@@ -123,5 +128,7 @@ theorem Fintype.card_le_of_dotProduct_eq_ite_diag [LinearOrder K] [IsStrictOrder
     (hc : 0 ≤ c) (hd : ∀ i, c < d i) : Fintype.card ι ≤ Fintype.card κ := by
   have h := (linearIndependent_of_dotProduct_eq_ite_diag v d c hv hc hd).fintype_card_le_finrank
   rwa [Module.finrank_fintype_fun_eq_card] at h
+
+end Cslib.ForMathlib
 
 end

@@ -40,6 +40,8 @@ public section
 namespace Cslib.BitString
 
 open Finset Probability
+open Cslib.ForMathlib.Finset (sum_nonempty_powerset_pow_card_le_one
+  card_filter_card_lt_add_one_le_pow)
 
 variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 

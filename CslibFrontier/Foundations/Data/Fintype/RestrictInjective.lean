@@ -22,20 +22,22 @@ function along an injection is uniformly random.
 
 ## Main results
 
-* `Nat.card_subtype_comp_injective_mul`: the multiplicative form, with no finiteness hypotheses.
-* `Nat.card_subtype_comp_injective_div`: the proportion form, for finite `D` and `β`.
+* `Cslib.ForMathlib.Nat.card_subtype_comp_injective_mul`: the multiplicative form, with no
+  finiteness hypotheses.
+* `Cslib.ForMathlib.Nat.card_subtype_comp_injective_div`: the proportion form, for finite `D` and
+  `β`.
 -/
 
 public section
 
 open Function
 
-namespace Nat
+namespace Cslib.ForMathlib
 
 /-- For an injection `ι : A → D`, the functions `D → β` whose restriction along `ι` has the property
 `Q`, counted against all functions `A → β`, are as many as the functions `A → β` with `Q` counted
 against all functions `D → β`. -/
-theorem card_subtype_comp_injective_mul {A D β : Type*} (ι : A → D) (hι : Injective ι)
+theorem Nat.card_subtype_comp_injective_mul {A D β : Type*} (ι : A → D) (hι : Injective ι)
     (Q : (A → β) → Prop) :
     Nat.card {g : D → β // Q (g ∘ ι)} * Nat.card (A → β) =
       Nat.card {h : A → β // Q h} * Nat.card (D → β) := by
@@ -56,7 +58,7 @@ theorem card_subtype_comp_injective_mul {A D β : Type*} (ι : A → D) (hι : I
 /-- **Restrictions of uniform functions are uniform.** For an injection `ι : A → D`, the fraction
 of the functions `g : D → β` whose restriction `g ∘ ι` has the property `Q` equals the fraction of
 the functions `A → β` with `Q`. -/
-theorem card_subtype_comp_injective_div {A D β : Type*} [Finite D] [Finite β] [Nonempty β]
+theorem Nat.card_subtype_comp_injective_div {A D β : Type*} [Finite D] [Finite β] [Nonempty β]
     (ι : A → D) (hι : Injective ι) (Q : (A → β) → Prop) :
     (Nat.card {g : D → β // Q (g ∘ ι)} : ℝ) / Nat.card (D → β) =
       Nat.card {h : A → β // Q h} / Nat.card (A → β) := by
@@ -64,6 +66,6 @@ theorem card_subtype_comp_injective_div {A D β : Type*} [Finite D] [Finite β] 
   have hD : (Nat.card (D → β) : ℝ) ≠ 0 := Nat.cast_ne_zero.2 Nat.card_pos.ne'
   have hA : (Nat.card (A → β) : ℝ) ≠ 0 := Nat.cast_ne_zero.2 Nat.card_pos.ne'
   rw [div_eq_div_iff hD hA]
-  exact_mod_cast card_subtype_comp_injective_mul ι hι Q
+  exact_mod_cast Nat.card_subtype_comp_injective_mul ι hι Q
 
-end Nat
+end Cslib.ForMathlib

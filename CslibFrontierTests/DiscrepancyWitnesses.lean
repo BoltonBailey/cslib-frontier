@@ -18,6 +18,7 @@ import CslibFrontier.Computability.Communication.Lifting.SimulationTrace
 /-! Finite counting, threshold rounding and executed-trace regression clients. -/
 
 open Cslib.Communication.Lifting Cslib.Probability Finset
+open Cslib.ForMathlib.Finset (card_filter_card_lt_add_one_le_pow_of_card_le)
 
 /-- Empty assignment plus two choices of coordinate, each with two alphabet values. -/
 example : Fintype.card (ConditioningAssignment (univ : Finset (Fin 2)) 2 1) = 5 := by

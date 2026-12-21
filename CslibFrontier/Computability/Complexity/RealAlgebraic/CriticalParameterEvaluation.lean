@@ -33,6 +33,7 @@ namespace Cslib.Complexity.RealAlgebraic
 open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInPolyTime
 open MvPolynomial MvPolynomial.CriticalSystem
 open MvPolynomial.PurePower (multiplicationMatrixCharpolyCoeffNormExponent)
+open Cslib.ForMathlib.Polynomial (parameterExclusionExponent)
 
 variable {α : Type} {enc : α ↪ List Bool}
 
@@ -81,9 +82,9 @@ theorem multiplicationMatrixCharpolyCoeffNormExponent_polyTime
 polynomial-time computable from binary degree and norm bounds. -/
 @[fun_prop] theorem parameterExclusionExponent_polyTime {D H : α → ℕ}
     (hD : ComputableInPolyTime D enc encNat) (hH : ComputableInPolyTime H enc encNat) :
-    ComputableInPolyTime (fun w => Polynomial.parameterExclusionExponent (D w) (H w))
+    ComputableInPolyTime (fun w => parameterExclusionExponent (D w) (H w))
       enc encNat := by
-  polytime [Polynomial.parameterExclusionExponent]
+  polytime [parameterExclusionExponent]
 
 /-- The chosen parameter's exponent is polynomial-time computable from the source bounds. -/
 @[fun_prop] theorem criticalParameterExponent_polyTime {n ell b : α → ℕ}

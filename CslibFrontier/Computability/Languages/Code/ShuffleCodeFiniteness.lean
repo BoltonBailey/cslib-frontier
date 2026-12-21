@@ -106,7 +106,7 @@ theorem finite_of_isAntichain_oShuffle_two_of_isContextFree
   obtain ⟨S, hS⟩ : ∃ S : Finset α, ∀ w ∈ L, ∀ a ∈ w, a ∈ S := by
     obtain ⟨g, rfl⟩ := hL
     exact g.exists_finset_terminal
-  obtain ⟨p, -, hp⟩ := hL.pumping_lemma
+  obtain ⟨p, -, hp⟩ := Cslib.ForMathlib.Language.IsContextFree.pumping_lemma hL
   refine ((List.finite_length_lt S p).image (List.map Subtype.val)).subset fun w hw => ?_
   refine ⟨w.pmap Subtype.mk (hS w hw), List.length_pmap.trans_lt ?_, by simp [List.map_pmap]⟩
   by_contra hlen

@@ -33,6 +33,9 @@ public section
 
 namespace MvPolynomial
 
+open Cslib.ForMathlib.MvPolynomial (totalDegree_coeff_finSuccEquiv_le
+  coeffNorm1_coeff_finSuccEquiv_le)
+
 variable {m : ℕ} {R S : Type*} [CommRing R] [CommRing S]
 
 /-- The squared inverse equation for coefficient `k`, plus the squares of coefficients

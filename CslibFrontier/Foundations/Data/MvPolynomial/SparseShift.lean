@@ -20,8 +20,8 @@ Let `p` be a polynomial with `s` monomials over a field and `u` a point with all
 nonzero. Let `m` be such that the translate `g = p (X + u)` has no homogeneous component of degree
 less than `m`, and let `h` be the component of `g` of degree `m`; when `h ≠ 0` this is the *initial
 form* of `g`. Then the space of all partial derivatives of `h` has dimension at most `s`
-(`MvPolynomial.finrank_iteratedPDerivSpan_homogeneousComponent_shift_le`). This is Lemma 3.2 of
-[Bhargava and Sengupta][BhargavaSengupta2026].
+(`Cslib.ForMathlib.MvPolynomial.finrank_iteratedPDerivSpan_homogeneousComponent_shift_le`). This is
+Lemma 3.2 of [Bhargava and Sengupta][BhargavaSengupta2026].
 
 The proof uses the *correlated shifted partials* `(X + u) ^ β * ∂ ^ β g`, where the multiplier and
 the derivative are indexed by the same tuple `β` of variables. For a monomial `q`, the polynomial
@@ -44,10 +44,11 @@ members.
 
 ## Main results
 
-* `MvPolynomial.prod_X_mul_iteratedPDeriv_mem_restrictSupport`,
-  `MvPolynomial.prod_X_add_C_mul_iteratedPDeriv_shift_mem`: Lemma 3.1 of the source.
-* `MvPolynomial.finrank_iteratedPDerivSpan_homogeneousComponent_shift_le`: Lemma 3.2 of the
+* `Cslib.ForMathlib.MvPolynomial.prod_X_mul_iteratedPDeriv_mem_restrictSupport`,
+  `Cslib.ForMathlib.MvPolynomial.prod_X_add_C_mul_iteratedPDeriv_shift_mem`: Lemma 3.1 of the
   source.
+* `Cslib.ForMathlib.MvPolynomial.finrank_iteratedPDerivSpan_homogeneousComponent_shift_le`: Lemma
+  3.2 of the source.
 
 ## References
 
@@ -57,7 +58,9 @@ members.
 
 public section
 
-namespace MvPolynomial
+namespace Cslib.ForMathlib.MvPolynomial
+
+open _root_.MvPolynomial
 
 variable {σ R : Type*} [CommSemiring R]
 
@@ -158,7 +161,7 @@ theorem finrank_iteratedPDerivSpan_homogeneousComponent_shift_le {p : MvPolynomi
       w • ((↑) : b → MvPolynomial σ K) := funext fun x => by
     have hc : (∏ i, (X ((idx x).2 i) + C (u ((idx x).2 i)) : MvPolynomial σ K)).coeff 0 =
         ∏ i, u ((idx x).2 i) := by simp [← constantCoeff_eq]
-    rw [Cslib.ForMathlib.MvPolynomial.homogeneousComponent_mul (hstart x),
+    rw [homogeneousComponent_mul (hstart x),
       homogeneousComponent_iteratedPDeriv,
       Nat.sub_add_cancel (hk x), ← hh, show iteratedPDeriv (idx x).2 h = x from hidx x, hc]
     rfl
@@ -175,4 +178,4 @@ theorem finrank_iteratedPDerivSpan_homogeneousComponent_shift_le {p : MvPolynomi
 
 end Field
 
-end MvPolynomial
+end Cslib.ForMathlib.MvPolynomial

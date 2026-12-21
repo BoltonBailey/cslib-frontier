@@ -235,7 +235,7 @@ example : blockMat.rank ≤ 2 := by
       Submodule.span (ZMod 2) (Set.range fun i => (summand i).toLin') := by
     rw [blockMat_eq, map_add]
     exact Submodule.add_mem _ (Submodule.subset_span ⟨0, rfl⟩) (Submodule.subset_span ⟨1, rfl⟩)
-  have h := LinearMap.rank_le_sum_of_mem_span _ _ (fun _ => 1) hmem fun i => by
+  have h := Cslib.ForMathlib.LinearMap.rank_le_sum_of_mem_span _ _ (fun _ => 1) hmem fun i => by
     rw [← Matrix.natCast_rank_eq_rank_toLin', Nat.cast_le]
     fin_cases i
     · exact rank_vecMulVec_le (R := ZMod 2) ![1, 1, 0] ![1, 1, 0]

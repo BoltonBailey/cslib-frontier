@@ -13,26 +13,29 @@ public import Mathlib.Data.Finset.Card
 /-!
 # Bounded search for a missing natural number
 
-`Finset.firstMissing bound used` searches `{0, …, bound}` in increasing order for a number
-outside `used`, returning zero when the entire interval is occupied. If `used.card ≤ bound`,
-the search succeeds. This operation is shared by sequential and distributed graph coloring.
+`Cslib.ForMathlib.Finset.firstMissing bound used` searches `{0, …, bound}` in increasing order for
+a number outside `used`, returning zero when the entire interval is occupied. If
+`used.card ≤ bound`, the search succeeds. This operation is shared by sequential and distributed
+graph coloring.
 
 ## Main definitions
 
-* `Finset.firstMissing`: bounded smallest-unused-number search.
+* `Cslib.ForMathlib.Finset.firstMissing`: bounded smallest-unused-number search.
 
 ## Main results
 
-* `Finset.firstMissing_lt`: the result always lies in `{0, …, bound}`.
-* `Finset.firstMissing_notMem`: the result is missing whenever the bound is at least the
-  cardinality of the excluded set.
-* `Finset.mem_of_lt_firstMissing`: minimality characterization—every natural number below the
-  result lies in the excluded set.
+* `Cslib.ForMathlib.Finset.firstMissing_lt`: the result always lies in `{0, …, bound}`.
+* `Cslib.ForMathlib.Finset.firstMissing_notMem`: the result is missing whenever the bound is at
+  least the cardinality of the excluded set.
+* `Cslib.ForMathlib.Finset.mem_of_lt_firstMissing`: minimality characterization—every natural number
+  below the result lies in the excluded set.
 -/
 
 public section
 
-namespace Finset
+namespace Cslib.ForMathlib.Finset
+
+open _root_.Finset
 
 /-- The smallest natural number in `{0, …, bound}` not belonging to `used` (defaulting to `0` when
 all `bound + 1` values lie in `used`, which never occurs when `used.card ≤ bound`). -/
@@ -53,9 +56,9 @@ theorem firstMissing_notMem {bound : ℕ} {used : Finset ℕ} (hcard : used.card
   unfold firstMissing
   cases h : (List.range (bound + 1)).find? (fun c => decide (c ∉ used)) with
   | none =>
-    have hle := Finset.card_le_card (s := Finset.range (bound + 1)) fun c hc => by
-      simpa using List.find?_eq_none.1 h c (List.mem_range.2 (Finset.mem_range.1 hc))
-    rw [Finset.card_range] at hle
+    have hle := _root_.Finset.card_le_card (s := _root_.Finset.range (bound + 1)) fun c hc => by
+      simpa using List.find?_eq_none.1 h c (List.mem_range.2 (_root_.Finset.mem_range.1 hc))
+    rw [_root_.Finset.card_range] at hle
     omega
   | some c => simpa using List.find?_some h
 
@@ -74,4 +77,4 @@ theorem mem_of_lt_firstMissing {bound n : ℕ} {used : Finset ℕ}
     have := hbefore n hn
     simpa using this
 
-end Finset
+end Cslib.ForMathlib.Finset

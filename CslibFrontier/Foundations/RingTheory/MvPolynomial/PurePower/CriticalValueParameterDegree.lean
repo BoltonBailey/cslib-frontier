@@ -162,6 +162,7 @@ end MvPolynomial.PurePower
 namespace MvPolynomial.CriticalSystem
 
 open PurePower
+open Cslib.ForMathlib.MvPolynomial (eval₂_finSuccEquiv)
 
 /-- Critical lower relations with constant centers are affine in the deformation parameter. -/
 theorem criticalLower_hasParameterDegree {n : ℕ} (ell : ℕ) (a : Fin n → ℤ)

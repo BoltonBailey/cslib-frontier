@@ -34,7 +34,8 @@ Frankl–Wilson intersection theorem [FranklWilson1981]:
 * `Cslib.ForMathlib.Finset.rank_inclusionMatrix_eq_choose`,
   `Cslib.ForMathlib.Finset.rank_inclusionMatrix_zmod_eq_choose`:
   Gottlieb's full-row-rank theorem over any field where `1, …, k` are nonzero (and over `ZMod p`
-  when `k < p`), derived directly from `Finset.eq_zero_of_sum_powersetCard_eq_zero`.
+  when `k < p`), derived directly from
+  `Cslib.ForMathlib.Finset.eq_zero_of_sum_powersetCard_eq_zero`.
 * `Cslib.ForMathlib.Finset.rank_cumulInclusionMatrix_le`: for any field `K`, any `d`-uniform family
   `A : ι → Finset κ`, and `s ≤ d`, the cumulative inclusion matrix `Z*(A, s)` (with columns indexed
   by `{T : Finset κ // #T ≤ s}`) has `K`-rank at most `C(|κ|, s)` [Frankl1990], deduced from the

@@ -14,22 +14,25 @@ public import Mathlib.Combinatorics.SimpleGraph.Metric
 # Walks of a simple graph as steps of its adjacency relation
 
 A walk of length `n` from `u` to `v` in a simple graph is a chain of `n` steps of the adjacency
-relation (`SimpleGraph.exists_walk_length_eq_iff_relatesInSteps`). Hence the extended distance
-`SimpleGraph.edist` is at most `n` exactly when `v` is reached from `u` within `n` steps
-(`SimpleGraph.edist_le_iff_relatesWithinSteps`). This connects Mathlib's graph metric to the
-step-counted reachability `Relation.RelatesWithinSteps` that bounded connectivity uses.
+relation (`Cslib.ForMathlib.SimpleGraph.exists_walk_length_eq_iff_relatesInSteps`). Hence the
+extended distance `SimpleGraph.edist` is at most `n` exactly when `v` is reached from `u` within
+`n` steps (`Cslib.ForMathlib.SimpleGraph.edist_le_iff_relatesWithinSteps`). This connects Mathlib's
+graph metric to the step-counted reachability `Relation.RelatesWithinSteps` that bounded
+connectivity uses.
 
 ## Main results
 
-* `SimpleGraph.exists_walk_length_eq_iff_relatesInSteps`: walks of length `n` are chains of `n`
-  adjacency steps.
-* `SimpleGraph.edist_le_iff_relatesWithinSteps`: the distance is at most `n` exactly when there
-  is a chain of at most `n` adjacency steps.
+* `Cslib.ForMathlib.SimpleGraph.exists_walk_length_eq_iff_relatesInSteps`: walks of length `n` are
+  chains of `n` adjacency steps.
+* `Cslib.ForMathlib.SimpleGraph.edist_le_iff_relatesWithinSteps`: the distance is at most `n`
+  exactly when there is a chain of at most `n` adjacency steps.
 -/
 
 public section
 
-namespace SimpleGraph
+namespace Cslib.ForMathlib.SimpleGraph
+
+open _root_.SimpleGraph
 
 variable {V : Type*} {G : SimpleGraph V} {u v : V} {n : ℕ}
 
@@ -62,4 +65,4 @@ theorem edist_le_iff_relatesWithinSteps :
     obtain ⟨p, rfl⟩ := exists_walk_length_eq_iff_relatesInSteps.mpr h
     exact (edist_le p).trans (by exact_mod_cast hm)
 
-end SimpleGraph
+end Cslib.ForMathlib.SimpleGraph

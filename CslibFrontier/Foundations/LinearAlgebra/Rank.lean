@@ -22,10 +22,10 @@ a division ring.
 
 ## Main results
 
-* `LinearMap.rank_smul_le`: scalar multiplication does not increase rank.
-* `LinearMap.rank_le_sum_of_mem_span`: a rank budget for a finite span.
-* `Submodule.exists_linearIndependent_fin_comp`: every `Fin`-indexed family over a division ring
-  contains a `Fin`-indexed linearly independent subfamily with the same span.
+* `Cslib.ForMathlib.LinearMap.rank_smul_le`: scalar multiplication does not increase rank.
+* `Cslib.ForMathlib.LinearMap.rank_le_sum_of_mem_span`: a rank budget for a finite span.
+* `Cslib.ForMathlib.Submodule.exists_linearIndependent_fin_comp`: every `Fin`-indexed family over a
+  division ring contains a `Fin`-indexed linearly independent subfamily with the same span.
 
 ## References
 
@@ -36,7 +36,9 @@ a division ring.
 
 public section
 
-namespace LinearMap
+namespace Cslib.ForMathlib.LinearMap
+
+open _root_.LinearMap
 
 variable {K A B : Type*} [Field K] [AddCommGroup A] [Module K A]
   [AddCommGroup B] [Module K B]
@@ -56,7 +58,9 @@ theorem rank_le_sum_of_mem_span {ι : Type*} [Fintype ι] (f : A →ₗ[K] B)
   exact (rank_finsetSum_le Finset.univ _).trans
     (Finset.sum_le_sum fun i _ => (rank_smul_le (coefficients i) (family i)).trans (hbound i))
 
-end LinearMap
+end Cslib.ForMathlib.LinearMap
+
+namespace Cslib.ForMathlib
 
 /-- Every finite family `v : Fin h → V` over a division ring contains a `Fin`-indexed linearly
 independent subfamily `v ∘ a` with the same span. -/
@@ -72,3 +76,5 @@ theorem Submodule.exists_linearIndependent_fin_comp (K : Type*) {V : Type*} [Div
   refine ⟨Fintype.card κ, a ∘ e, ha.comp e.injective, ?_, hi.comp e e.injective⟩
   change Submodule.span K (Set.range ((v ∘ a) ∘ e)) = _
   rw [e.surjective.range_comp, hs]
+
+end Cslib.ForMathlib

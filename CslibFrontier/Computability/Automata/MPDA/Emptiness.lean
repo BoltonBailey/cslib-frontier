@@ -71,6 +71,8 @@ public section
 
 namespace Cslib.Automata.MPDA
 
+open Cslib.ForMathlib.Relation (reflTransGenFinset mem_reflTransGenFinset)
+
 variable {n : ℕ} {State Symbol Γ : Type*}
 
 /-! ## The closure rules of `WR` as a monotone map -/
@@ -216,12 +218,12 @@ a hole through a triple `(i, s, s)`. Reflexivity also lets `AddHole` (Algorithm 
 by the empty factor. -/
 @[expose] def holeSegments [DecidableEq Γ] (i : Fin n) : Finset (State × State) :=
   let ahs := M.atomicHoles i
-  Relation.reflTransGenFinset fun s s' => ∃ γ, ⟨s, γ, s'⟩ ∈ ahs
+  reflTransGenFinset fun s s' => ∃ γ, ⟨s, γ, s'⟩ ∈ ahs
 
 theorem mem_holeSegments [DecidableEq Γ] {i : Fin n} {s s' : State} :
     (s, s') ∈ M.holeSegments i ↔
       Relation.ReflTransGen (fun s s' => ∃ γ, ⟨s, γ, s'⟩ ∈ M.atomicHoles i) s s' :=
-  Relation.mem_reflTransGenFinset _
+  mem_reflTransGenFinset _
 
 end Holes
 

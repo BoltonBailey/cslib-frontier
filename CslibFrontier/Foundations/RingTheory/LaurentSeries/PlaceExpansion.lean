@@ -37,6 +37,7 @@ namespace Cslib.ForMathlib.IsDiscreteValuationRing
 
 open IsLocalRing Ideal
 open Cslib.ForMathlib.PowerSeries (exists_parameterExpansion)
+open Cslib.ForMathlib.Perfection (residueSection mk_residueSection)
 
 variable {A : Type*} [CommRing A] [IsDomain A] [IsDiscreteValuationRing A]
 
@@ -63,11 +64,11 @@ theorem exists_powerSeriesExpansion (p : ℕ) [CharP A p]
     refine PerfectRing.ofSurjective _ _ fun y => ?_
     obtain ⟨x, hx⟩ := (PerfectRing.bijective_frobenius (p := p)).2 (τ.symm y)
     exact ⟨τ x, (map_pow τ x p).symm.trans ((congrArg τ hx).trans (τ.apply_symm_apply y))⟩
-  let c := (Perfection.residueSection p (maximalIdeal S)).comp τ.toRingHom
+  let c := (residueSection p (maximalIdeal S)).comp τ.toRingHom
   have hs (b : ResidueField A) : r (c b) = b := by
-    change τ.symm (Ideal.Quotient.mk _ (Perfection.residueSection p _ (τ b))) = b
+    change τ.symm (Ideal.Quotient.mk _ (residueSection p _ (τ b))) = b
     exact (congrArg (fun y : S ⧸ maximalIdeal S => τ.symm y)
-      (Perfection.mk_residueSection p (maximalIdeal S) (τ b))).trans (τ.symm_apply_apply b)
+      (mk_residueSection p (maximalIdeal S) (τ b))).trans (τ.symm_apply_apply b)
   have hm : maximalIdeal S = Ideal.span {i π} := by
     refine (AdicCompletion.maximalIdeal_eq_map (R := A)).trans ?_
     change Ideal.map i (maximalIdeal A) = _

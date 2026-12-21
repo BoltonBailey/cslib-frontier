@@ -86,6 +86,7 @@ public section
 
 open Filter Set Cslib Cslib.Automata.Tree
 open Cslib.Logic.WordMSO (ExtLetter)
+open Cslib.ForMathlib.List (apply_foldr_iff_forall)
 
 namespace Cslib.Logic.S2S
 
@@ -270,7 +271,7 @@ private theorem realize_foldr_or (l : List (Formula α m n)) :
 
 @[simp] theorem realize_iInf {ι : Type*} (s : Finset ι) (φ : ι → Formula α m n) :
     (iInf s φ).Realize t v V ↔ ∀ i ∈ s, (φ i).Realize t v V := by
-  rw [iInf, List.apply_foldr_iff_forall (p := fun ψ => ψ.Realize t v V) (op := and) (init := top)
+  rw [iInf, apply_foldr_iff_forall (p := fun ψ => ψ.Realize t v V) (op := and) (init := top)
     (fun _ _ => realize_and) realize_top (s.toList.map φ)]
   simp only [List.mem_map, Finset.mem_toList, forall_exists_index, and_imp,
     forall_apply_eq_imp_iff₂]

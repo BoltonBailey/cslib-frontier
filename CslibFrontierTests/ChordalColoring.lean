@@ -103,6 +103,6 @@ example {k : ℕ} (c : (fan.induce {v | v ∈ ([1, 2, 3] : List (Fin 5))}).Color
   omega
 
 /-- Smaller colors are genuinely occupied, even when the exclusion set has a gap. -/
-example : Finset.firstMissing 4 {0, 1, 3, 4} = 2 := by decide
+example : Cslib.ForMathlib.Finset.firstMissing 4 {0, 1, 3, 4} = 2 := by decide
 
 end CslibFrontierTests.ChordalColoring

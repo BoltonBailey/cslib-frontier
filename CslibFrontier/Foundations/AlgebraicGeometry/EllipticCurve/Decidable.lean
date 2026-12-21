@@ -18,13 +18,17 @@ Provides `Decidable` instances for `WeierstrassCurve.Affine.Equation` and
 
 ## Main definitions
 
-* `WeierstrassCurve.Affine.instDecidableEquation`: decidability of `W.Equation x y`.
-* `WeierstrassCurve.Affine.instDecidableNonsingular`: decidability of `W.Nonsingular x y`.
+* `Cslib.ForMathlib.WeierstrassCurve.Affine.instDecidableEquation`: decidability of
+  `W.Equation x y`.
+* `Cslib.ForMathlib.WeierstrassCurve.Affine.instDecidableNonsingular`: decidability of
+  `W.Nonsingular x y`.
 -/
 
 public section
 
-namespace WeierstrassCurve.Affine
+namespace Cslib.ForMathlib.WeierstrassCurve.Affine
+
+open _root_.WeierstrassCurve
 
 variable {R : Type*} [CommRing R] (W : Affine R)
 
@@ -36,4 +40,4 @@ instance instDecidableEquation [DecidableEq R] (x y : R) : Decidable (W.Equation
 instance instDecidableNonsingular [DecidableEq R] (x y : R) : Decidable (W.Nonsingular x y) :=
   decidable_of_iff' _ (W.nonsingular_iff x y)
 
-end WeierstrassCurve.Affine
+end Cslib.ForMathlib.WeierstrassCurve.Affine

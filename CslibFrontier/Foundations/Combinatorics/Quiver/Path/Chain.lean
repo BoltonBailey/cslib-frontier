@@ -21,7 +21,9 @@ to the vertex lists used by reachability scans in #6747, preserving path identit
 
 public section
 
-namespace Quiver.Path
+namespace Cslib.ForMathlib.Quiver.Path
+
+open _root_.Quiver _root_.Quiver.Path
 
 variable {V : Type*} [Quiver V] {a b : V}
 
@@ -59,7 +61,7 @@ private theorem exists_vertices {l : List V}
 /-- Paths without parallel arrows, represented by vertex lists with checked endpoints. -/
 noncomputable def equivChain [∀ u v : V, Subsingleton (u ⟶ v)] (a b : V) :
     Path a b ≃ {l : List V // l.IsChainFromTo (fun u v => Nonempty (u ⟶ v)) a b} :=
-  Equiv.ofBijective (fun p => ⟨p.vertices, p.vertices_isChainFromTo⟩) ⟨
+  Equiv.ofBijective (fun p => ⟨p.vertices, vertices_isChainFromTo p⟩) ⟨
     fun _ _ h => vertices_injective (congrArg Subtype.val h),
     fun l => by obtain ⟨p, hp⟩ := exists_vertices l.property; exact ⟨p, Subtype.ext hp⟩⟩
 
@@ -67,4 +69,4 @@ noncomputable def equivChain [∀ u v : V, Subsingleton (u ⟶ v)] (a b : V) :
     (equivChain a b p).val = p.vertices := by
   simp [equivChain, Equiv.ofBijective]
 
-end Quiver.Path
+end Cslib.ForMathlib.Quiver.Path

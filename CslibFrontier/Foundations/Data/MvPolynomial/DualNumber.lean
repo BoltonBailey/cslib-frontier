@@ -15,14 +15,15 @@ public import Mathlib.Algebra.MvPolynomial.PDeriv
 # Multivariate polynomials at dual numbers
 
 Evaluating a multivariate polynomial at dual numbers computes its first-order Taylor expansion:
-the real part of `P(z + ε v)` is `P(z)` (`MvPolynomial.fst_aeval_dualNumber`) and its dual part is
-`∑_a ∂_a P(z) v_a` (`MvPolynomial.snd_aeval_dualNumber`). This is the multivariate analogue of
-`Polynomial.aeval_add_of_sq_eq_zero`.
+the real part of `P(z + ε v)` is `P(z)` (`Cslib.ForMathlib.MvPolynomial.fst_aeval_dualNumber`) and
+its dual part is `∑_a ∂_a P(z) v_a` (`Cslib.ForMathlib.MvPolynomial.snd_aeval_dualNumber`). This is
+the multivariate analogue of `Polynomial.aeval_add_of_sq_eq_zero`.
 
 ## Main results
 
-* `MvPolynomial.fst_aeval_dualNumber`: the real part of a polynomial at dual numbers.
-* `MvPolynomial.snd_aeval_dualNumber`: Taylor expansion over the dual numbers.
+* `Cslib.ForMathlib.MvPolynomial.fst_aeval_dualNumber`: the real part of a polynomial at dual
+  numbers.
+* `Cslib.ForMathlib.MvPolynomial.snd_aeval_dualNumber`: Taylor expansion over the dual numbers.
 -/
 
 public section
@@ -30,7 +31,9 @@ public section
 open TrivSqZeroExt
 open scoped DualNumber
 
-namespace MvPolynomial
+namespace Cslib.ForMathlib.MvPolynomial
+
+open _root_.MvPolynomial
 
 variable {σ R : Type*} [CommRing R]
 
@@ -44,7 +47,7 @@ theorem fst_aeval_dualNumber (P : MvPolynomial σ R) (u : σ → R[ε]) :
 theorem snd_aeval_dualNumber [Fintype σ] (P : MvPolynomial σ R) (u : σ → R[ε]) :
     (aeval u P).snd = ∑ a, eval (fun b => (u b).fst) (pderiv a P) * (u a).snd := by
   classical
-  induction P using MvPolynomial.induction_on with
+  induction P using _root_.MvPolynomial.induction_on with
   | C c => simp [algebraMap_eq_inl]
   | add P Q hP hQ => simp [hP, hQ, add_mul, Finset.sum_add_distrib]
   | mul_X P i hP =>
@@ -55,4 +58,4 @@ theorem snd_aeval_dualNumber [Fintype σ] (P : MvPolynomial σ R) (u : σ → R[
     rw [add_comm]
     exact congrArg (· + _) (Finset.sum_congr rfl fun a _ => mul_right_comm _ _ _)
 
-end MvPolynomial
+end Cslib.ForMathlib.MvPolynomial

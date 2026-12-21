@@ -660,7 +660,7 @@ end CslibFrontierTests.Montgomery
 /-! ## Variable change tests on affine Weierstrass points -/
 namespace CslibFrontierTests.VariableChange
 
-open WeierstrassCurve
+open WeierstrassCurve Cslib.ForMathlib.WeierstrassCurve
 
 theorem generic_variableChange_map_add {F : Type*} [Field F] [DecidableEq F]
     (C : VariableChange F) (W : WeierstrassCurve F) {x₁ y₁ x₂ y₂ x₃ y₃ : F}

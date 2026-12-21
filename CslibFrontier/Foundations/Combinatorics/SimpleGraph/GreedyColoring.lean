@@ -29,7 +29,7 @@ far. Hence `χ(G) ≤ Δ(G) + 1` (`Cslib.ForMathlib.SimpleGraph.chromaticNumber_
   `SimpleGraph (Fin n)` (with `@[expose]` on its underlying executable helpers
   `Cslib.ForMathlib.SimpleGraph.usedColors`, `Cslib.ForMathlib.SimpleGraph.greedyStage`, and
   `Cslib.ForMathlib.SimpleGraph.greedyColorNat` for cross-module kernel reduction, using
-  `Finset.firstMissing`).
+  `Cslib.ForMathlib.Finset.firstMissing`).
 
 ## Main results
 
@@ -50,6 +50,7 @@ public section
 namespace Cslib.ForMathlib.SimpleGraph
 
 open _root_.SimpleGraph
+open Cslib.ForMathlib.Finset (firstMissing firstMissing_lt firstMissing_notMem)
 
 section MaxDegree
 
@@ -103,7 +104,7 @@ by earlier neighbors. -/
   | k + 1 => fun j ↦
     if j.val = k then
       let used := usedColors G (greedyStage k) j
-      Finset.firstMissing used.card used
+      firstMissing used.card used
     else greedyStage k j
 
 /-- The greedy color assigned to vertex `i` in `ℕ`. -/
@@ -124,7 +125,7 @@ private theorem greedyStage_stable {k : ℕ} {j : Fin n} (h : j.val < k) :
 earlier adjacent vertices. -/
 theorem greedyColorNat_eq (i : Fin n) :
     greedyColorNat G i =
-      Finset.firstMissing (usedColors G (greedyColorNat G) i).card
+      firstMissing (usedColors G (greedyColorNat G) i).card
         (usedColors G (greedyColorNat G) i) := by
   have hcongr : usedColors G (greedyStage G i.val) i = usedColors G (greedyColorNat G) i :=
     Finset.image_congr fun j hj ↦
@@ -145,14 +146,14 @@ theorem card_usedColors_le (g : Fin n → ℕ) (i : Fin n) :
 /-- Every vertex's greedy color is at most its graph degree. -/
 theorem greedyColorNat_le_degree (i : Fin n) : greedyColorNat G i ≤ G.degree i := by
   rw [greedyColorNat_eq]
-  exact (Nat.lt_succ_iff.mp (Finset.firstMissing_lt _ _)).trans (card_usedColors_le G _ i)
+  exact (Nat.lt_succ_iff.mp (firstMissing_lt _ _)).trans (card_usedColors_le G _ i)
 
 private theorem greedyColorNat_ne_of_lt {i j : Fin n} (hij : i < j) (h : G.Adj i j) :
     greedyColorNat G i ≠ greedyColorNat G j := by
   intro heq
   have hmem : greedyColorNat G i ∈ usedColors G (greedyColorNat G) j :=
     Finset.mem_image.2 ⟨i, Finset.mem_filter.2 ⟨Finset.mem_univ _, hij, h⟩, rfl⟩
-  have hnot := Finset.firstMissing_notMem (used := usedColors G (greedyColorNat G) j) le_rfl
+  have hnot := firstMissing_notMem (used := usedColors G (greedyColorNat G) j) le_rfl
   rw [← greedyColorNat_eq, ← heq] at hnot
   exact hnot hmem
 

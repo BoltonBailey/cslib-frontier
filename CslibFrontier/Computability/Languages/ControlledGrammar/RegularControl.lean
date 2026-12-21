@@ -63,6 +63,8 @@ namespace Cslib.Language
 
 open Cslib.PostCorrespondence Cslib.Automata
 open Cslib.ForMathlib.Symbol Cslib.ForMathlib.ContextFreeRule
+open Cslib.ForMathlib.ContextFreeGrammar (toLabeledGrammar toLabeledGrammar_isContextFree
+  toLabeledGrammar_controlledLanguage_top_empty)
 
 variable {T : Type*}
 
@@ -111,18 +113,18 @@ namespace RegularControlledGrammar
 (`control = ⊤`, `ac = ∅`). -/
 @[expose] noncomputable def ofContextFree (g : ContextFreeGrammar T) :
     RegularControlledGrammar T where
-  grammar := g.toLabeledGrammar
+  grammar := toLabeledGrammar g
   control := ⊤
   isRegular_control := IsRegular.top
   ac := ∅
 
 @[simp] theorem ofContextFree_language (g : ContextFreeGrammar T) :
     (ofContextFree g).language = g.language :=
-  g.toLabeledGrammar_controlledLanguage_top_empty
+  toLabeledGrammar_controlledLanguage_top_empty g
 
 theorem ofContextFree_isContextFree (g : ContextFreeGrammar T) :
     (ofContextFree g).IsContextFree :=
-  g.toLabeledGrammar_isContextFree
+  toLabeledGrammar_isContextFree g
 
 theorem ofContextFree_withoutAC (g : ContextFreeGrammar T) :
     (ofContextFree g).WithoutAC := rfl
@@ -362,7 +364,7 @@ inductive DerivesFrom :
 /-- View a `ContextFreeGrammar` as an unconstrained programmed grammar
 (`success = Set.univ`, `failure = ∅`). -/
 noncomputable abbrev ofContextFree (g : ContextFreeGrammar T) : ProgrammedGrammar T where
-  grammar := g.toLabeledGrammar
+  grammar := toLabeledGrammar g
   success _ := Set.univ
   failure _ := ∅
 
@@ -384,13 +386,13 @@ private theorem derivesFrom_ofContextFree_iff (g : ContextFreeGrammar T)
     | single hp =>
       obtain ⟨r, hr, hrew⟩ := hp
       refine ⟨g.rules.equivFin ⟨r, hr⟩, .done ?_⟩
-      simpa [ofContextFree, ContextFreeGrammar.toLabeledGrammar] using
+      simpa [ofContextFree, toLabeledGrammar] using
         (toDomino_rewrites_iff r).mpr hrew
     | head hp _ ih =>
       obtain ⟨r, hr, hrew⟩ := hp
       obtain ⟨ℓ', h'⟩ := ih
       refine ⟨g.rules.equivFin ⟨r, hr⟩, .succ ?_ trivial h'⟩
-      simpa [ofContextFree, ContextFreeGrammar.toLabeledGrammar] using
+      simpa [ofContextFree, toLabeledGrammar] using
         (toDomino_rewrites_iff r).mpr hrew
 
 /-- An unconstrained programmed `ContextFreeGrammar` reproduces `ContextFreeGrammar.language`. -/

@@ -76,6 +76,7 @@ public section
 namespace Cslib.Code
 
 open Finset BitString
+open Cslib.ForMathlib (card_mul_sq_le_of_inner_ge)
 open scoped RealInnerProductSpace
 
 variable {X : Type*} [Fintype X]

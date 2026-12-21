@@ -22,6 +22,7 @@ has probability `2⁻ⁿ`; and a vocabulary with a nullary relation symbol, for 
 namespace CslibFrontierTests.RelationalZeroOneLaw
 
 open FirstOrder Language Structure Cslib.Logic.FO Filter
+open Cslib.ForMathlib.Nat (card_subtype_comp_injective_div)
 
 /-! ### The law for the language of graphs -/
 
@@ -116,7 +117,7 @@ theorem sentenceProb_irreflexive (n : ℕ) :
     exact forall_congr' fun a =>
       (not_congr (relMap_atomStructure y adj ![a, a])).trans (Bool.not_eq_true _).to_iff
   rw [Nat.card_congr (Equiv.subtypeEquivRight hev),
-    Nat.card_subtype_comp_injective_div ι hι (fun h : Fin n → Bool => ∀ a, h a = false)]
+    card_subtype_comp_injective_div ι hι (fun h : Fin n → Bool => ∀ a, h a = false)]
   have h1 : Nat.card {h : Fin n → Bool // ∀ a, h a = false} = 1 :=
     Nat.card_eq_one_iff_unique.2 ⟨⟨fun a b => Subtype.ext (funext fun u => by
       rw [a.property, b.property])⟩, ⟨⟨fun _ => false, fun _ => rfl⟩⟩⟩

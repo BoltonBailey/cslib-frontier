@@ -23,8 +23,10 @@ zero in [OpenAI, §6][OpenAI2026DepthFive].
 
 ## Main results
 
-* `MvPolynomial.rankMeasure_eq_rank_sliceMatrix`: the measure is the rank of a matrix.
-* `MvPolynomial.rankMeasure_map`: the measure is invariant under a field extension.
+* `Cslib.ForMathlib.MvPolynomial.rankMeasure_eq_rank_sliceMatrix`: the measure is the rank of a
+  matrix.
+* `Cslib.ForMathlib.MvPolynomial.rankMeasure_map`: the measure is invariant under a field
+  extension.
 
 ## References
 
@@ -34,9 +36,11 @@ zero in [OpenAI, §6][OpenAI2026DepthFive].
 
 public section
 
-open Finsupp Cslib.ForMathlib.MvPolynomial
+open Finsupp
 
-namespace MvPolynomial
+namespace Cslib.ForMathlib.MvPolynomial
+
+open _root_.MvPolynomial
 
 variable {K L σ : Type*} [Field K] [Field L] {s : σ → Prop} [DecidablePred s]
 
@@ -55,4 +59,4 @@ theorem rankMeasure_map [Finite σ] (f : K →+* L) (i j a b : ℕ) (g : MvPolyn
   rw [rankMeasure_eq_rank_sliceMatrix, rankMeasure_eq_rank_sliceMatrix,
     weightedHomogeneousComponent_map, sliceMatrix_mixedOp_map, Matrix.rank_map_of_field]
 
-end MvPolynomial
+end Cslib.ForMathlib.MvPolynomial

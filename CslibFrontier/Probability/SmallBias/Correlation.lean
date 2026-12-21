@@ -30,7 +30,7 @@ messages `x` with `|∑ z, signVal (T z) * signVal (r z ⬝ᵥ x)| ≥ γ |Z|` s
 `N * (γ ^ 2 - δ) ≤ 1`, so `N ≤ 1 / (γ ^ 2 - δ)` when `γ ^ 2 > δ`
 (`Cslib.BitString.card_le_abs_sum_signVal_mul_signVal_dotProduct_mul_le`). This is
 [KaneWilliams2016], Lemma 6.1 (label `uncorrAgreeLem`), with explicit constants; it follows from
-`card_mul_sub_le_one_of_abs_inner_ge` for the `±1` words in `EuclideanSpace ℝ Z`
+`Cslib.ForMathlib.card_mul_sub_le_one_of_abs_inner_ge` for the `±1` words in `EuclideanSpace ℝ Z`
 (`Cslib.BitString.signWord`).
 
 ## Main results
@@ -58,6 +58,7 @@ public section
 namespace Cslib.BitString
 
 open Finset Probability
+open Cslib.ForMathlib (card_mul_sub_le_one_of_abs_inner_ge)
 open scoped RealInnerProductSpace
 
 variable {ι Z : Type*} [Fintype ι] [DecidableEq ι] [Fintype Z]

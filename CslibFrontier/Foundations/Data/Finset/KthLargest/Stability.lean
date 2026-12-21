@@ -15,7 +15,9 @@ Both ranks use the same finite set. Signed, unbounded values and empty sets are
 allowed. Division retains its actual positive normalization rate.
 -/
 public section
-namespace Finset
+namespace Cslib.ForMathlib.Finset
+
+open _root_.Finset
 
 /-- Rank perturbations are bounded by the padded maximum absolute input error. -/
 theorem abs_kthLargest_sub_le_kthLargest_one {V : Type*} {k : ℕ} (hk : 0 < k)
@@ -47,4 +49,4 @@ theorem kthLargest_eq_zero_of_card_lt {V R : Type*} [LinearOrder R] [Zero R]
     exact (not_le_of_gt ((card_filter_le _ _).trans_lt hk)) hx
   simp [kthLargest, he]
 
-end Finset
+end Cslib.ForMathlib.Finset

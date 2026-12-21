@@ -45,6 +45,7 @@ public section
 namespace Cslib.Complexity.RealAlgebraic
 
 open Turing.MultiTapeTM
+open Cslib.ForMathlib.MvPolynomial (coeff_eq_signed_sum_eval)
 open scoped BigOperators
 
 /-- One total coefficient evaluator over a grid addressed by a single binary integer.
@@ -107,7 +108,7 @@ theorem multivariateCoefficientResidue_cast {p n : ℕ} [Fact p.Prime]
     Nat.cast_sub hp.one_lt.le, ZMod.natCast_self, Nat.cast_one, zero_sub, Nat.cast_sum, hterms,
     sum_gridPoint (p := p) (n := n)
       (fun z : Fin n → ZMod p => MvPolynomial.eval z P * ∏ i, z i ^ (p - 1 - e i))]
-  simpa only [ZMod.card] using (MvPolynomial.coeff_eq_signed_sum_eval P e
+  simpa only [ZMod.card] using (coeff_eq_signed_sum_eval P e
     (by simpa only [ZMod.card] using hP) (by simpa only [ZMod.card] using he)).symm
 
 /-- The natural output is the canonical representative of the actual coefficient. -/

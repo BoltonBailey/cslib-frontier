@@ -65,6 +65,7 @@ public section
 universe u v w w'
 
 open FirstOrder Language Structure
+open Cslib.ForMathlib.List (apply_foldr_map_univ_toList_iff)
 
 namespace Cslib.Logic.FO.FiniteVariable
 
@@ -152,7 +153,7 @@ private theorem apply_iInf_iff {β : Type*} [Finite β] {p : GenFormula Q L k �
     (hinf : ∀ φ ψ, p (φ ⊓ ψ) ↔ p φ ∧ p ψ) (htop : p ⊤) (f : β → GenFormula Q L k) :
     p (iInf f) ↔ ∀ b, p (f b) := by
   let := Fintype.ofFinite β
-  exact List.apply_foldr_map_univ_toList_iff hinf htop f
+  exact apply_foldr_map_univ_toList_iff hinf htop f
 
 /-! #### Semantics -/
 

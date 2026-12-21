@@ -20,7 +20,8 @@ import CslibFrontier.Computability.Distributed.LocalGraph.LubyMIS
   (`C₆ → C₃`, `bipartiteDoubleCover`, `K₃,₃`) alongside negative boundary witnesses (`C₄ → K₂`
   violating neighborhood injectivity, and a single-vertex port swap on `C₆` breaking `PortCovering`
   and enabling 1-round anonymous symmetry breaking).
-* `decide`-checked runs and boundary witnesses for `Finset.firstMissing`, `greedyColorReduction`,
+* `decide`-checked runs and boundary witnesses for `Cslib.ForMathlib.Finset.firstMissing`,
+  `greedyColorReduction`,
   `kwBound` / `kwCompressProtocol` (including fixed low colors, recolored high colors, and the
   `m = Δ + 1` fixed point), and `deltaPlusOneColoring` (on `cycleGraph 6`, on an irregular graph
   with degree-`0` and degree-`1` vertices below `Δ = 3`, and at `Δ = 0` on an edgeless graph).
@@ -44,6 +45,7 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.Distributed.LocalGraph
 
 open Cslib Cslib.Algorithms.Lean Cslib.Distributed.LocalGraph SimpleGraph
+open Cslib.ForMathlib.Finset (firstMissing)
 open scoped ENNReal
 
 /-! ### 1. `BroadcastProtocol`, `PortProtocol`, and covering-map boundary witnesses -/
@@ -170,11 +172,11 @@ example (P : PortProtocol Unit ℕ ℕ Bool) (Q : PortProtocol Unit ℕ ℕ (Fin
 
 /-! ### 2. Deterministic `(Δ + 1)`-coloring building blocks and boundary witnesses -/
 
--- `Finset.firstMissing` picks the smallest unused color in `{0, …, Δ}`.
+-- `Cslib.ForMathlib.Finset.firstMissing` picks the smallest unused color in `{0, …, Δ}`.
 example :
-    Finset.firstMissing 3 ({0, 2} : Finset ℕ) = 1 ∧
-    Finset.firstMissing 2 ({0, 1} : Finset ℕ) = 2 ∧
-    Finset.firstMissing 0 (∅ : Finset ℕ) = 0 := by
+    firstMissing 3 ({0, 2} : Finset ℕ) = 1 ∧
+    firstMissing 2 ({0, 1} : Finset ℕ) = 2 ∧
+    firstMissing 0 (∅ : Finset ℕ) = 0 := by
   decide
 
 /-- Monotone proper `6`-coloring `[0, 1, 2, 3, 4, 5]` of `C₆` (`Δ = 2`). -/

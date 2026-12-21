@@ -19,16 +19,17 @@ pair. It preserves sequencing without dropping or reinitializing the private sta
 ## Main results
 
 * `Cslib.IsMonadHom.stateT`: lift a monad morphism pointwise under `StateT`.
-* `StateT.foldlM_run`: running a list `foldlM` in `StateT σ m` folds the stateful step over pairs.
-* `StateT.foldlM_run_except`: running a list `foldlM` in `StateT σ (Except ε)` is a pure
-  `List.foldl` with `Except.bind`.
+* `Cslib.ForMathlib.StateT.foldlM_run`: running a list `foldlM` in `StateT σ m` folds the stateful
+  step over pairs.
+* `Cslib.ForMathlib.StateT.foldlM_run_except`: running a list `foldlM` in `StateT σ (Except ε)` is
+  a pure `List.foldl` with `Except.bind`.
 
 ## References
 
 Uses the upstream `Cslib.IsMonadHom` interface and Lean's `StateT`.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib
 
@@ -46,24 +47,24 @@ theorem IsMonadHom.stateT {m : Type u → Type v} {n : Type u → Type w}
 
 end Cslib
 
-namespace StateT
+namespace Cslib.ForMathlib.StateT
 
 universe u v
 
 /-- Running a monadic left fold in `StateT σ m` folds the stateful step over value-state pairs. -/
 theorem foldlM_run {m : Type u → Type v} [Monad m] {σ β γ : Type u}
-    (g : β → γ → StateT σ m β) (l : List γ) (b : β) (s : σ) :
+    (g : β → γ → _root_.StateT σ m β) (l : List γ) (b : β) (s : σ) :
     (l.foldlM g b).run s = l.foldlM (fun p c => (g p.1 c).run p.2) (b, s) := by
   induction l generalizing b s with
   | nil => rfl
   | cons c l ih =>
-    rw [List.foldlM_cons, StateT.run_bind, List.foldlM_cons]
+    rw [List.foldlM_cons, _root_.StateT.run_bind, List.foldlM_cons]
     exact bind_congr fun p => ih p.1 p.2
 
 /-- Running a fold in the state-and-exception monad `StateT σ (Except ε)` is a pure `List.foldl`
 chaining results with `Except.bind`. -/
-theorem foldlM_run_except {σ ε β γ : Type u} (g : β → γ → StateT σ (Except ε) β) (l : List γ)
-    (b : β) (s : σ) :
+theorem foldlM_run_except {σ ε β γ : Type u} (g : β → γ → _root_.StateT σ (Except ε) β)
+    (l : List γ) (b : β) (s : σ) :
     (l.foldlM g b).run s =
       l.foldl (fun acc c => acc.bind fun p => (g p.1 c).run p.2) (.ok (b, s)) := by
   have hsplit (l : List γ) (x : Except ε (β × σ)) :
@@ -78,7 +79,7 @@ theorem foldlM_run_except {σ ε β γ : Type u} (g : β → γ → StateT σ (E
   induction l generalizing b s with
   | nil => rfl
   | cons c l ih =>
-    rw [List.foldlM_cons, StateT.run_bind, List.foldl_cons]
+    rw [List.foldlM_cons, _root_.StateT.run_bind, List.foldl_cons]
     change _ = l.foldl _ ((g b c).run s)
     rw [hsplit]
     change Except.bind _ _ = Except.bind _ _
@@ -86,4 +87,4 @@ theorem foldlM_run_except {σ ε β γ : Type u} (g : β → γ → StateT σ (E
     funext p
     exact ih p.1 p.2
 
-end StateT
+end Cslib.ForMathlib.StateT

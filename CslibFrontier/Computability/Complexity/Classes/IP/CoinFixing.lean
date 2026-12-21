@@ -66,6 +66,7 @@ messages, each of length less than `t` (`Cslib.Complexity.Interaction.isBounded_
 namespace Cslib.Complexity.Interaction
 
 open Cslib.Probability _root_.Turing _root_.Turing.MultiTapeMachine
+open Cslib.ForMathlib.StateT (foldlM_run_except)
 
 section CoinFixing
 
@@ -268,7 +269,7 @@ theorem outcome_coinProgram (t : ℕ) (x r : List Bool) (h : History) :
     outcome (coinProgram M t x r) h = replayOutcome ((simulate M t x r h).map fun p =>
       (decide (p.1.tapes.output = [true]), p.2)) := by
   rw [outcome_eq_replay, coinProgram, replay, OracleComp.interpret_map, StateT.run_map, ← replay,
-    replay_foldlM, StateT.foldlM_run_except]
+    replay_foldlM, foldlM_run_except]
   simp only [replay_coinStep, simulate]
   rfl
 

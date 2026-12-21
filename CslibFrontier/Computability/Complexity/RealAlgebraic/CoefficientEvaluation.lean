@@ -44,6 +44,7 @@ public section
 namespace Cslib.Complexity.RealAlgebraic
 
 open Turing.MultiTapeTM
+open Cslib.ForMathlib.Polynomial (coeff_eq_neg_sum_range_eval)
 
 /-- Recover a natural coefficient residue by one finite-field Fourier sum.
 The sum is a specification of a counting computation, not an explicit list
@@ -83,7 +84,7 @@ theorem coefficientResidue_cast {p : ℕ} [Fact p.Prime]
   unfold coefficientResidue
   rw [ZMod.natCast_mod, Nat.cast_sub (Nat.mod_lt _ hp.pos).le,
     ZMod.natCast_self, ZMod.natCast_mod, zero_sub]
-  rw [Polynomial.coeff_eq_neg_sum_range_eval P k hP hk]
+  rw [coeff_eq_neg_sum_range_eval P k hP hk]
   congr 1
   rw [Nat.cast_sum]
   apply Finset.sum_congr rfl

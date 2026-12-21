@@ -19,15 +19,16 @@ group equivalence `(C • W).toAffine.Point ≃+ W.toAffine.Point`.
 
 ## Main definitions
 
-* `WeierstrassCurve.variableChangePointEquiv`: additive group equivalence between the affine
-  points of `C • W` and those of `W`, whose action on affine points is given by
-  `WeierstrassCurve.variableChangePointEquiv_some`.
+* `Cslib.ForMathlib.WeierstrassCurve.variableChangePointEquiv`: additive group equivalence between
+  the affine points of `C • W` and those of `W`, whose action on affine points is given by
+  `Cslib.ForMathlib.WeierstrassCurve.variableChangePointEquiv_some`.
 
 ## Main results
 
-* `WeierstrassCurve.variableChange_equation_iff`: characterizes `(C • W).toAffine.Equation x y`
-  in terms of `W.toAffine.Equation` at `(C.u ^ 2 * x + C.r, C.u ^ 3 * y + C.u ^ 2 * C.s * x + C.t)`.
-* `WeierstrassCurve.variableChange_nonsingular_iff`: characterizes
+* `Cslib.ForMathlib.WeierstrassCurve.variableChange_equation_iff`: characterizes
+  `(C • W).toAffine.Equation x y` in terms of `W.toAffine.Equation` at
+  `(C.u ^ 2 * x + C.r, C.u ^ 3 * y + C.u ^ 2 * C.s * x + C.t)`.
+* `Cslib.ForMathlib.WeierstrassCurve.variableChange_nonsingular_iff`: characterizes
   `(C • W).toAffine.Nonsingular x y` in terms of `W.toAffine.Nonsingular` at
   `(C.u ^ 2 * x + C.r, C.u ^ 3 * y + C.u ^ 2 * C.s * x + C.t)`.
 
@@ -39,7 +40,9 @@ group equivalence `(C • W).toAffine.Point ≃+ W.toAffine.Point`.
 
 public section
 
-namespace WeierstrassCurve
+namespace Cslib.ForMathlib.WeierstrassCurve
+
+open _root_.WeierstrassCurve
 
 variable {F : Type*} [Field F]
 
@@ -238,8 +241,8 @@ def variableChangePointEquiv [DecidableEq F] (C : VariableChange F) (W : Weierst
   right_inv := variableChangePointEquiv_right_inv C W
   map_add' := variableChangePointEquiv_map_add C W
 
-/-- Explicit coordinate formula for `WeierstrassCurve.variableChangePointEquiv` on affine
-points. -/
+/-- Explicit coordinate formula for `Cslib.ForMathlib.WeierstrassCurve.variableChangePointEquiv` on
+affine points. -/
 theorem variableChangePointEquiv_some [DecidableEq F] (C : VariableChange F)
     (W : WeierstrassCurve F) {x y : F} (h : (C • W).toAffine.Nonsingular x y) :
     variableChangePointEquiv C W (.some x y h) =
@@ -247,4 +250,4 @@ theorem variableChangePointEquiv_some [DecidableEq F] (C : VariableChange F)
         ((variableChange_nonsingular_iff C W x y).mp h) := by
   rfl
 
-end WeierstrassCurve
+end Cslib.ForMathlib.WeierstrassCurve

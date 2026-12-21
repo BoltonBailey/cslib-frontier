@@ -21,14 +21,17 @@ conjunction from a true formula.
 
 ## Main results
 
-* `List.apply_foldr_iff_forall`: a predicate distributing over `op` holds of a fold exactly when
-  it holds of every folded element.
-* `List.apply_foldr_map_univ_toList_iff`: the same for a fold over an enumeration of a finite type.
+* `Cslib.ForMathlib.List.apply_foldr_iff_forall`: a predicate distributing over `op` holds of a fold
+  exactly when it holds of every folded element.
+* `Cslib.ForMathlib.List.apply_foldr_map_univ_toList_iff`: the same for a fold over an enumeration
+  of a finite type.
 -/
 
 public section
 
-namespace List
+namespace Cslib.ForMathlib.List
+
+open _root_.List
 
 variable {α : Type*} {op : α → α → α} {init : α} {p : α → Prop}
 
@@ -50,4 +53,4 @@ theorem apply_foldr_map_univ_toList_iff {β : Type*} [Fintype β]
   simp only [mem_map, Finset.mem_toList, Finset.mem_univ, true_and, forall_exists_index,
     forall_apply_eq_imp_iff]
 
-end List
+end Cslib.ForMathlib.List

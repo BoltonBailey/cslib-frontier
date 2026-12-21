@@ -29,13 +29,15 @@ cardinality threshold also gives the elementary bound used in its min-entropy va
 
 ## Main results
 
-* `Finset.sum_nonempty_powerset_pow_card_le_one`: geometric subset weights.
-* `Finset.card_filter_card_lt_add_one_le_pow`: a small-subset count.
+* `Cslib.ForMathlib.Finset.sum_nonempty_powerset_pow_card_le_one`: geometric subset weights.
+* `Cslib.ForMathlib.Finset.card_filter_card_lt_add_one_le_pow`: a small-subset count.
 -/
 
 public section
 
-namespace Finset
+namespace Cslib.ForMathlib.Finset
+
+open _root_.Finset
 
 private theorem one_add_pow_le_two_of_mul_le_half {q : ℝ} {n : ℕ}
     (hq : 0 ≤ q) (hq1 : q ≤ 1) (hn : n * q ≤ 1 / 2) : (1 + q) ^ n ≤ 2 := by
@@ -52,11 +54,11 @@ private theorem one_add_pow_le_two_of_mul_le_half {q : ℝ} {n : ℕ}
 The empty ambient set is allowed. -/
 theorem sum_nonempty_powerset_pow_card_le_one {α : Type*} (s : Finset α) {q : ℝ}
     (hq : 0 ≤ q) (hq1 : q ≤ 1) (hs : s.card * q ≤ 1 / 2) :
-    ∑ t ∈ s.powerset.filter Finset.Nonempty, q ^ t.card ≤ 1 := by
+    ∑ t ∈ s.powerset.filter _root_.Finset.Nonempty, q ^ t.card ≤ 1 := by
   classical
   have hexp : (∑ t ∈ s.powerset, q ^ t.card) = (1 + q) ^ s.card := by
     simpa using (prod_one_add (f := fun _ : α => q) s).symm
-  have hsplit := sum_filter_add_sum_filter_not s.powerset Finset.Nonempty (fun t => q ^ t.card)
+  have hsplit := sum_filter_add_sum_filter_not s.powerset (·.Nonempty) (fun t => q ^ t.card)
   have hempty : (∑ t ∈ s.powerset with ¬ t.Nonempty, q ^ t.card) = 1 := by
     rw [sum_eq_single ∅]
     · simp
@@ -100,4 +102,4 @@ theorem card_filter_card_lt_add_one_le_pow_of_card_le {α : Type*} [Fintype α]
     simp only [Nat.lt_succ_iff, card_filter_card_le_eq_sum_choose, Fintype.card_fin]
     exact sum_le_sum fun j _ => Nat.choose_le_choose j hcard
 
-end Finset
+end Cslib.ForMathlib.Finset

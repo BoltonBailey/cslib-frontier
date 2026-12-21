@@ -21,6 +21,7 @@ public section
 namespace Cslib.LogSpaceDerandomization.DenseRowRecipe
 open Matrix
 open Finset Cslib
+open Cslib.ForMathlib.Finset (abs_kthLargest_div_sub_div_le)
 
 /-- Pointwise preparation stability with explicit absolute entry and full-rank errors.
 The same padded rank domain is used on both sides, even when it is empty. -/

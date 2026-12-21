@@ -20,13 +20,16 @@ with an explicitly enumerated ambient box.
 
 ## Main results
 
-* `Matrix.submatrix_mulVec_of_closed`: one multiplication commutes with restriction.
-* `Matrix.submatrix_pow_mulVec_of_closed`: so do all matrix powers.
+* `Cslib.ForMathlib.Matrix.submatrix_mulVec_of_closed`: one multiplication commutes with
+  restriction.
+* `Cslib.ForMathlib.Matrix.submatrix_pow_mulVec_of_closed`: so do all matrix powers.
 -/
 
 public section
 
-namespace Matrix
+namespace Cslib.ForMathlib.Matrix
+
+open _root_.Matrix
 
 variable {ι κ R : Type*} [Fintype ι] [Fintype κ] [Semiring R]
 
@@ -50,4 +53,4 @@ theorem submatrix_pow_mulVec_of_closed [DecidableEq ι] [DecidableEq κ]
   | succ t ih =>
     simp only [pow_succ', ← mulVec_mulVec, ih, submatrix_mulVec_of_closed M e hclosed]
 
-end Matrix
+end Cslib.ForMathlib.Matrix

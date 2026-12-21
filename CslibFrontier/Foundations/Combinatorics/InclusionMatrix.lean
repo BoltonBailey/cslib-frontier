@@ -23,13 +23,14 @@ The *inclusion matrix* `W_{t,s}` of a finite set `U` has its rows indexed by the
 subsets `A` of `U`, its columns by the `s`-element subsets `B`, and the entry `1` when `A ⊆ B`.
 **Gottlieb's theorem** [Gottlieb1966] says that for `t ≤ s` and `t + s ≤ #U` the matrix has full
 row rank over `ℚ`: a weighting `a` of the `t`-subsets whose sums `∑_{A ⊆ B, #A = t} a A` vanish for
-every `s`-subset `B` is zero (`Finset.eq_zero_of_sum_powersetCard_eq_zero`).
+every `s`-subset `B` is zero (`Cslib.ForMathlib.Finset.eq_zero_of_sum_powersetCard_eq_zero`).
 
 The theorem is proved here over any field in which the integers `1, …, s` are nonzero, so in
 characteristic zero and in every characteristic larger than `s`. Gottlieb states the rational
 case. The proof here, by induction on `U`, divides only by integers between `2` and `s`, so this
 mild generalization costs nothing. The induction splits the subsets by an element `x`
-(`Finset.sum_powersetCard_succ_insert`). Double counting (`Finset.sum_sum_powersetCard_erase`)
+(`Cslib.ForMathlib.Finset.sum_powersetCard_succ_insert`). Double counting
+(`Cslib.ForMathlib.Finset.sum_sum_powersetCard_erase`)
 gives the hypothesis for the weights `A ↦ a (insert x A)` of the `(t-1)`-subsets, up to the
 factor `s - t + 1`, which is the only division. Both halves then reduce to weightings of the
 smaller set with smaller parameters.
@@ -38,11 +39,12 @@ Impagliazzo, Pudlák and Sgall use the theorem to bound polynomial-calculus degr
 
 ## Main results
 
-* `Finset.sum_sum_powersetCard_erase`: each `t`-subset of `B` misses `#B - t` elements of `B`.
-* `Finset.sum_powersetCard_succ_insert`: the `(t+1)`-subsets of `insert x B` split by whether they
-  contain `x`.
-* `Finset.eq_zero_of_sum_powersetCard_eq_zero`: Gottlieb's theorem, over a field in which
-  `1, …, s` are nonzero.
+* `Cslib.ForMathlib.Finset.sum_sum_powersetCard_erase`: each `t`-subset of `B` misses `#B - t`
+  elements of `B`.
+* `Cslib.ForMathlib.Finset.sum_powersetCard_succ_insert`: the `(t+1)`-subsets of `insert x B` split
+  by whether they contain `x`.
+* `Cslib.ForMathlib.Finset.eq_zero_of_sum_powersetCard_eq_zero`: Gottlieb's theorem, over a field
+  in which `1, …, s` are nonzero.
 
 ## References
 
@@ -55,7 +57,7 @@ public section
 
 open Finset
 
-namespace Finset
+namespace Cslib.ForMathlib.Finset
 
 variable {α : Type*} [DecidableEq α]
 
@@ -106,7 +108,7 @@ theorem eq_zero_of_sum_powersetCard_eq_zero {U : Finset α} {t s : ℕ} (hts : t
     (ha : ∀ B ∈ U.powersetCard s, ∑ A ∈ B.powersetCard t, a A = 0) :
     ∀ A ∈ U.powersetCard t, a A = 0 := by
   classical
-  induction U using Finset.induction_on generalizing t s a with
+  induction U using _root_.Finset.induction_on generalizing t s a with
   | empty =>
     intro A hA
     obtain ⟨rfl, rfl⟩ : t = 0 ∧ s = 0 := by simp at hsum; omega
@@ -156,4 +158,4 @@ theorem eq_zero_of_sum_powersetCard_eq_zero {U : Finset α} {t s : ℕ} (hts : t
         ⟨subset_insert_iff.1 (by simpa [insert_erase hxA] using hAU), by simp [hxA, hAc]⟩)
     · exact ha' A (mem_powersetCard.2 ⟨(subset_insert_iff_of_notMem hxA).1 hAU, hAc⟩)
 
-end Finset
+end Cslib.ForMathlib.Finset

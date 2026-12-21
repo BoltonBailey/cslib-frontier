@@ -35,7 +35,8 @@ non-projective measurements; the constant `(4 + 2√2) √(√2 η)` comes from 
 derivation below rather than from the paper. Anticommuting `±1` observables are the Pauli `X`
 and `Z` of a qubit; this is the algebraic core of the self-test of the EPR pair.
 
-The proof is the sum-of-squares identity of the CHSH inequality (`chsh_sos`), read in the GNS
+The proof is the sum-of-squares identity of the CHSH inequality (`Cslib.ForMathlib.chsh_sos`),
+read in the GNS
 pre-inner product space of the state (`Cslib.Quantum.AlgState.chsh_rigidity`), and then the
 approximation calculus of `Cslib.Quantum.AlgState.Approx`:
 `A₀A₁ ≈ A₀X₁ = X₁A₀ ≈ X₁X₀` with `X₀ = c(B₀ + B₁)` and `X₁ = c(B₀ - B₁)`, because Alice's
@@ -76,7 +77,7 @@ theorem chsh_rigidity (φ : AlgState A) {A₀ A₁ B₀ B₁ : A} (hA₀ : IsSel
     φ.norm (A₀ - ((√2)⁻¹ : ℂ) • (B₀ + B₁)) ^ 2 + φ.norm (A₁ - ((√2)⁻¹ : ℂ) • (B₀ - B₁)) ^ 2 +
       (4 - (φ.norm A₀ ^ 2 + φ.norm A₁ ^ 2 + φ.norm B₀ ^ 2 + φ.norm B₁ ^ 2)) ≤ √2 * η := by
   simp only [norm, map_sub, map_smul, map_add]
-  exact _root_.chsh_rigidity (𝕜 := ℂ) (u₀ := φ.toPreGNS A₀) (u₁ := φ.toPreGNS A₁)
+  exact Cslib.ForMathlib.chsh_rigidity (𝕜 := ℂ) (u₀ := φ.toPreGNS A₀) (u₁ := φ.toPreGNS A₁)
     (v₀ := φ.toPreGNS B₀) (v₁ := φ.toPreGNS B₁) (η := η) (by
       simpa only [inner_toPreGNS, hA₀.star_eq, hA₁.star_eq, RCLike.re_to_complex,
         chshExpr, map_add, map_sub, Complex.add_re, Complex.sub_re] using h)

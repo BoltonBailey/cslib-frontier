@@ -23,13 +23,13 @@ import Mathlib.Tactic.Linarith
 This module formalizes two classical real-analysis theorems directly on top of Mathlib's Rolle's
 theorem (`exists_deriv_eq_zero`) and Lagrange interpolation (`Lagrange.interpolate`):
 
-* **Iterated Rolle's theorem** (`exists_iteratedDeriv_eq_zero_of_zeros`): if `g : ℝ → ℝ` is
-  `C^(n + 1)` on `[a, b]` and vanishes at `n + 2` or more distinct points in `[a, b]`, then
-  `iteratedDeriv (n + 1) g` vanishes at some point in the open interval `(a, b)`.
+* **Iterated Rolle's theorem** (`Cslib.ForMathlib.exists_iteratedDeriv_eq_zero_of_zeros`): if
+  `g : ℝ → ℝ` is `C^(n + 1)` on `[a, b]` and vanishes at `n + 2` or more distinct points in
+  `[a, b]`, then `iteratedDeriv (n + 1) g` vanishes at some point in the open interval `(a, b)`.
 * **Cauchy remainder theorem for Lagrange interpolation**
-  (`exists_sub_interpolate_eq_iteratedDeriv`): if `f : ℝ → ℝ` is `C^(s.card)` on `[a, b]`,
-  `v : ι → ℝ` is injective on `s : Finset ι` with all nodes `v i ∈ [a, b]`, and `x ∈ [a, b]`,
-  then there exists `ξ ∈ [a, b]` such that
+  (`Cslib.ForMathlib.exists_sub_interpolate_eq_iteratedDeriv`): if `f : ℝ → ℝ` is `C^(s.card)` on
+  `[a, b]`, `v : ι → ℝ` is injective on `s : Finset ι` with all nodes `v i ∈ [a, b]`, and
+  `x ∈ [a, b]`, then there exists `ξ ∈ [a, b]` such that
   `f x - (Lagrange.interpolate s v (f ∘ v)).eval x =`
   `iteratedDeriv s.card f ξ / (s.card)! * ∏ i ∈ s, (x - v i)`.
 
@@ -38,14 +38,17 @@ families, matching Mathlib's `Lagrange.interpolate` and `Lagrange.nodal` API.
 
 ## Main results
 
-* `exists_iteratedDeriv_eq_zero_of_zeros`: iterated Rolle's theorem on `[a, b]`.
-* `exists_sub_interpolate_eq_iteratedDeriv`: Cauchy remainder formula for Lagrange interpolation.
+* `Cslib.ForMathlib.exists_iteratedDeriv_eq_zero_of_zeros`: iterated Rolle's theorem on `[a, b]`.
+* `Cslib.ForMathlib.exists_sub_interpolate_eq_iteratedDeriv`: Cauchy remainder formula for Lagrange
+  interpolation.
 -/
 
 public section
 
 open Polynomial Finset
 open scoped Nat Polynomial
+
+namespace Cslib.ForMathlib
 
 /-- Helper for `exists_iteratedDeriv_eq_zero_of_zeros` on strictly increasing nodes. -/
 private theorem exists_iteratedDeriv_eq_zero_of_strictMono :
@@ -211,3 +214,5 @@ theorem exists_sub_interpolate_eq_iteratedDeriv {ι : Type*} [DecidableEq ι]
     refine ⟨ξ, Set.Ioo_subset_Icc_self hξ, ?_⟩
     have hfx : f x - p.eval x = c * w.eval x := (div_mul_cancel₀ _ hwx_ne).symm
     rw [hfx, hc_eq, Lagrange.eval_nodal]
+
+end Cslib.ForMathlib

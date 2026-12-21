@@ -14,14 +14,16 @@ import Mathlib.Data.Fintype.BigOperators
 /-!
 # Sums over ordered and over unordered pairs
 
-`Fintype.sum_sum_ite_eq_two_nsmul_sum_sym2`: summing a function of the unordered pair `s(a, b)`
-over the ordered pairs `(a, b)` of distinct elements counts every unordered pair that is not on
-the diagonal twice. `Fintype.sum_subtype_not_isDiag`: a sum over the unordered pairs off the
-diagonal, as a subtype, is a sum over all unordered pairs that leaves out the diagonal.
+`Cslib.ForMathlib.Fintype.sum_sum_ite_eq_two_nsmul_sum_sym2`: summing a function of the unordered
+pair `s(a, b)` over the ordered pairs `(a, b)` of distinct elements counts every unordered pair
+that is not on the diagonal twice. `Cslib.ForMathlib.Fintype.sum_subtype_not_isDiag`: a sum over
+the unordered pairs off the diagonal, as a subtype, is a sum over all unordered pairs that leaves
+out the diagonal.
 
 ## Main results
 
-* `Fintype.sum_sum_ite_eq_two_nsmul_sum_sym2`, `Fintype.sum_subtype_not_isDiag`.
+* `Cslib.ForMathlib.Fintype.sum_sum_ite_eq_two_nsmul_sum_sym2`,
+  `Cslib.ForMathlib.Fintype.sum_subtype_not_isDiag`.
 
 ## References
 
@@ -32,6 +34,8 @@ diagonal, as a subtype, is a sum over all unordered pairs that leaves out the di
 public section
 
 open Finset
+
+namespace Cslib.ForMathlib
 
 /-- A sum over the ordered pairs of distinct elements of a function of the unordered pair is twice
 the sum over the unordered pairs off the diagonal. -/
@@ -60,3 +64,5 @@ theorem Fintype.sum_subtype_not_isDiag {α M : Type*} [Fintype α] [DecidableEq 
     ∑ e : {q : Sym2 α // ¬ q.IsDiag}, f e = ∑ q : Sym2 α, if q.IsDiag then 0 else f q := by
   rw [← Finset.sum_subtype (univ.filter fun q : Sym2 α => ¬ q.IsDiag) (by simp) f, sum_filter]
   simp only [ite_not]
+
+end Cslib.ForMathlib

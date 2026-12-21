@@ -27,7 +27,8 @@ public section
 
 namespace Cslib.ForMathlib.MvPolynomial
 
-open _root_.MvPolynomial Finset Matrix
+open _root_.MvPolynomial Finset _root_.Matrix
+open Cslib.ForMathlib.Matrix (mem_rowSpan_iff_annihilates_kernel exists_prime_preserving_rowSpan)
 
 variable {ι σ : Type*} [Fintype ι]
 
@@ -70,7 +71,7 @@ private theorem exists_prime_preserving_linear_relations (P : ι → MvPolynomia
     simpa using (A.map (Int.castRingHom ℚ)).rank_le_card_height
   have hb' := lt_of_le_of_lt (Nat.mul_le_mul_left E (Nat.mul_le_mul (Nat.factorial_le hr)
     (Nat.pow_le_pow_right hB hr))) hb
-  obtain ⟨p, hp, hpb, hpE, hrow⟩ := A.exists_prime_preserving_rowSpan B b E
+  obtain ⟨p, hp, hpb, hpE, hrow⟩ := exists_prime_preserving_rowSpan A B b E
     (fun d i => hcoeff i d) hE hb'
   refine ⟨p, hp, hpb, hpE, ?_⟩
   have hu : (fun i => (u i : ℚ)) ∈ Submodule.span ℚ (Set.range (A.map (Int.castRingHom ℚ)).row) :=

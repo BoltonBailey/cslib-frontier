@@ -41,6 +41,7 @@ public section
 namespace Cslib.PCP.AnchoredDependency
 
 open Matrix Quantum Cslib.Probability.PMF
+open Cslib.ForMathlib.NormedSpace (norm_sub_normalize_le)
 open scoped unitInterval Kronecker ComplexOrder
 
 variable {X Y A B ι κ : Type*} {n : ℕ}
@@ -161,7 +162,7 @@ theorem norm_sub_normalized_checked_common_le (S : RepeatedStrategy) (j : Free) 
           ‖act ((1 : Matrix ι ι ℂ) ⊗ₖ W) (φN y) - φN none‖) / γ +
       |‖φ x y‖ / γ - 1| := by
   intro φ φN γ η
-  have h := NormedSpace.norm_sub_normalize_le
+  have h := norm_sub_normalize_le
     ((act (U ⊗ₖ V)).toLinearMap.restrictScalars ℝ) (φ none none) (φ x y)
   exact h.trans (add_le_add (div_le_div_of_nonneg_right
     (norm_sub_checked_common_le G α C S j t x y a b U V W hU hW hα) (norm_nonneg _)) le_rfl)

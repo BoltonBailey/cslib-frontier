@@ -25,11 +25,13 @@ equal characteristic.
 
 * `Cslib.ForMathlib.Perfection.quotientRingEquiv` : `Perfection.quotientMulEquiv` as a ring
   equivalence.
-* `Perfection.residueSection` : a ring homomorphism `R ⧸ I →+* R` for perfect `R ⧸ I`.
+* `Cslib.ForMathlib.Perfection.residueSection` : a ring homomorphism `R ⧸ I →+* R` for perfect
+  `R ⧸ I`.
 
 ## Main results
 
-* `Perfection.mk_residueSection` : `residueSection` is a section of the quotient map.
+* `Cslib.ForMathlib.Perfection.mk_residueSection` : `residueSection` is a section of the quotient
+  map.
 
 ## References
 
@@ -40,7 +42,9 @@ equal characteristic.
 
 public section
 
-namespace Perfection
+namespace Cslib.ForMathlib.Perfection
+
+open _root_.Perfection
 
 variable {R : Type*} [CommRing R] (p : ℕ) [Fact p.Prime] [CharP R p]
   (I : Ideal R) [IsAdicComplete I R]
@@ -54,14 +58,9 @@ private theorem charP_quotient : CharP (R ⧸ I) p :=
   (CharP.charP_iff_prime_eq_zero Fact.out).mpr <| by
     rw [← map_natCast (Ideal.Quotient.mk I), CharP.cast_eq_zero, map_zero]
 
-end Perfection
+section
 
-namespace Cslib.ForMathlib.Perfection
-
-open _root_.Perfection
-
-variable {R : Type*} [CommRing R] (p : ℕ) [Fact p.Prime] [CharP R p]
-  (I : Ideal R) [IsAdicComplete I R] [CharP (R ⧸ I) p]
+variable [CharP (R ⧸ I) p]
 
 /-- In equal characteristic, `Perfection.quotientMulEquiv` is additive, hence a ring
 equivalence. -/
@@ -69,20 +68,8 @@ noncomputable def quotientRingEquiv : Perfection R p ≃+* Perfection (R ⧸ I) 
   __ := quotientMulEquiv p I
   map_add' := map_add (map p (Ideal.Quotient.mk I))
 
-end Cslib.ForMathlib.Perfection
-
-namespace Perfection
-
-variable {R : Type*} [CommRing R] (p : ℕ) [Fact p.Prime] [CharP R p]
-  (I : Ideal R) [IsAdicComplete I R]
-
-section
-
-variable [CharP (R ⧸ I) p]
-
 @[simp] theorem toMulEquiv_quotientRingEquiv :
-    (Cslib.ForMathlib.Perfection.quotientRingEquiv p I :
-        Perfection R p ≃* Perfection (R ⧸ I) p) = quotientMulEquiv p I :=
+    (quotientRingEquiv p I : Perfection R p ≃* Perfection (R ⧸ I) p) = quotientMulEquiv p I :=
   MulEquiv.ext fun _ => rfl
 
 end
@@ -91,13 +78,12 @@ end
 quotient map. -/
 noncomputable def residueSection [PerfectRing (R ⧸ I) p] : (R ⧸ I) →+* R :=
   haveI := charP_quotient p I
-  (coeff R p 0).comp (((Cslib.ForMathlib.Perfection.quotientRingEquiv p I).symm : _ →+* _).comp
+  (coeff R p 0).comp (((quotientRingEquiv p I).symm : _ →+* _).comp
     (lift p _ _ (RingHom.id (R ⧸ I))))
 
 @[simp] theorem mk_residueSection [PerfectRing (R ⧸ I) p] (a : R ⧸ I) :
     Ideal.Quotient.mk I (residueSection p I a) = a :=
   haveI := charP_quotient p I
-  congrArg (coeff (R ⧸ I) p 0)
-    ((Cslib.ForMathlib.Perfection.quotientRingEquiv p I).apply_symm_apply _)
+  congrArg (coeff (R ⧸ I) p 0) ((quotientRingEquiv p I).apply_symm_apply _)
 
-end Perfection
+end Cslib.ForMathlib.Perfection

@@ -23,25 +23,27 @@ import Mathlib.LinearAlgebra.StdBasis
 On a finite standard simplex `Convexity.StdSimplex ℝ X`, Shannon entropy
 `τ ↦ ∑ s : X, Real.negMulLog (τ.weights s)` has infinite right derivative at `0⁺`, so any
 maximizer over a segment-closed set puts strictly positive mass on every coordinate charged by a
-feasible witness (`Convexity.StdSimplex.pos_of_isMaxOn_shannonEntropy`). On the linear fiber
-`{τ | A τ.weights = A τStar.weights}` of any linear map `A : (X → ℝ) →ₗ[ℝ] E`, every strictly
-positive Shannon-entropy maximizer admits an exponential-family (Gibbs) factorization
+feasible witness (`Cslib.ForMathlib.Convexity.StdSimplex.pos_of_isMaxOn_shannonEntropy`). On the
+linear fiber `{τ | A τ.weights = A τStar.weights}` of any linear map `A : (X → ℝ) →ₗ[ℝ] E`, every
+strictly positive Shannon-entropy maximizer admits an exponential-family (Gibbs) factorization
 `τStar.weights s = Real.exp (η (A (Pi.single s 1))) / Z`
-(`Convexity.StdSimplex.exists_dual_exp_of_isMaxOn_shannonEntropy_fiber`).
+(`Cslib.ForMathlib.Convexity.StdSimplex.exists_dual_exp_of_isMaxOn_shannonEntropy_fiber`).
 
 ## Main results
 
-* `Convexity.StdSimplex.pos_of_isMaxOn_shannonEntropy`: coordinate-wise strict positivity of a
-  Shannon-entropy maximizer on a segment-closed subset of the finite standard simplex.
-* `Convexity.StdSimplex.exists_dual_exp_of_isMaxOn_shannonEntropy_fiber`: exponential-family /
-  Gibbs factorization of a strictly positive Shannon-entropy maximizer on a linear fiber.
+* `Cslib.ForMathlib.Convexity.StdSimplex.pos_of_isMaxOn_shannonEntropy`: coordinate-wise strict
+  positivity of a Shannon-entropy maximizer on a segment-closed subset of the finite standard
+  simplex.
+* `Cslib.ForMathlib.Convexity.StdSimplex.exists_dual_exp_of_isMaxOn_shannonEntropy_fiber`:
+  exponential-family / Gibbs factorization of a strictly positive Shannon-entropy maximizer on a
+  linear fiber.
 -/
 
 public section
 
-namespace Convexity.StdSimplex
+namespace Cslib.ForMathlib.Convexity.StdSimplex
 
-open Finset
+open Finset _root_.Convexity _root_.Convexity.StdSimplex
 open scoped Topology
 
 /-- **Interiority of Shannon-entropy maximizers on convex simplex sets**: if `τStar` maximizes
@@ -51,7 +53,7 @@ positive mass under `τStar` (by the infinite right derivative of `Real.negMulLo
 theorem pos_of_isMaxOn_shannonEntropy {X : Type*} [Fintype X]
     {K : Set (StdSimplex ℝ X)} {τStar τ₀ : StdSimplex ℝ X}
     (hseg : ∀ (a b : ℝ) (ha : 0 ≤ a) (hb : 0 ≤ b) (hab : a + b = 1),
-      Convexity.convexCombPair a b ha hb hab τStar τ₀ ∈ K)
+      _root_.Convexity.convexCombPair a b ha hb hab τStar τ₀ ∈ K)
     (hmax : IsMaxOn (fun τ : StdSimplex ℝ X =>
       ∑ s : X, Real.negMulLog (τ.weights s)) K τStar)
     {s₀ : X} (hs₀ : 0 < τ₀.weights s₀) :
@@ -68,7 +70,7 @@ theorem pos_of_isMaxOn_shannonEntropy {X : Type*} [Fintype X]
     Real.exp_lt_one_iff.mpr (div_neg_of_neg_of_pos (by linarith) hs₀)
   have ht_lt_one : t < 1 := by dsimp [t]; linarith
   let τt : StdSimplex ℝ X :=
-    Convexity.convexCombPair (1 - t) t (by linarith) ht_pos.le (by ring) τStar τ₀
+    _root_.Convexity.convexCombPair (1 - t) t (by linarith) ht_pos.le (by ring) τStar τ₀
   have hrest_ge : (1 - t) * HStar ≤ ∑ s ∈ univ.erase s₀, Real.negMulLog (τt.weights s) := by
     have hH_erase : HStar = ∑ s ∈ univ.erase s₀, Real.negMulLog (τStar.weights s) := by
       dsimp only [HStar]
@@ -170,4 +172,4 @@ theorem exists_dual_exp_of_isMaxOn_shannonEntropy_fiber
   simp only [LinearMap.neg_apply, LinearMap.coe_comp, Function.comp_apply, LinearMap.inl_apply]
   real_log [hdual, hsplit]
 
-end Convexity.StdSimplex
+end Cslib.ForMathlib.Convexity.StdSimplex

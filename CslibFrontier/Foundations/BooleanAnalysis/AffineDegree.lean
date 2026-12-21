@@ -28,7 +28,7 @@ coefficients `μ A` of `r`, at the sets `A` of `k` elements, would satisfy
 `∑_{i ∈ B} cᵢ μ (B \ {i}) = 0` for every set `B` of `k + 1` elements. After rescaling `μ A` by
 `∏_{i ∈ A} cᵢ`, this says that a weighting of the `k`-sets lies in the kernel of the transposed
 inclusion matrix of `k`-sets against `(k+1)`-sets, which is zero by Gottlieb's theorem
-(`Finset.eq_zero_of_sum_powersetCard_eq_zero`) since `k + (k + 1) ≤ n`.
+(`Cslib.ForMathlib.Finset.eq_zero_of_sum_powersetCard_eq_zero`) since `k + (k + 1) ≤ n`.
 
 [ImpagliazzoPudlakSgall1999] state the lemma over `ℝ`. Here it holds over every field in which
 `(k + 1)!` is nonzero, so in characteristic zero and in every characteristic larger than `k + 1`,
@@ -55,6 +55,7 @@ The proof keeps every line of a refutation of degree `d` equal on the cube to `L
 public section
 
 open Finset
+open Cslib.ForMathlib.Finset (sum_sum_powersetCard_erase eq_zero_of_sum_powersetCard_eq_zero)
 
 namespace Cslib.BitString
 

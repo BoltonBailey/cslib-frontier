@@ -52,6 +52,7 @@ public section
 noncomputable section
 
 open MeasureTheory Module ProbabilityTheory
+open Cslib.ForMathlib.QuotientAddGroup (map_withDensity_eq_withDensity_automorphize)
 open scoped ENNReal RealInnerProductSpace
 
 namespace ZLattice
@@ -107,7 +108,7 @@ theorem map_gaussianWeight_eq_withDensity (s : ℝ) (hs : 0 < s) {F : Set E}
   have hc := covolume_pos L volume
   have hf : Measurable (fun x : E ↦ ENNReal.ofReal (gaussianWeight s x / s ^ finrank ℝ E)) :=
     ((continuous_gaussianWeight s).div_const _).measurable.ennreal_ofReal
-  rw [QuotientAddGroup.map_withDensity_eq_withDensity_automorphize hF hf,
+  rw [map_withDensity_eq_withDensity_automorphize hF hf,
     withDensity_smul_measure, ← withDensity_smul' _ _
       (ENNReal.inv_ne_top.mpr (ENNReal.ofReal_pos.mpr hc).ne')]
   refine congrArg _ (funext fun y => ?_)

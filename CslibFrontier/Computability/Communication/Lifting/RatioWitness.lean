@@ -27,6 +27,7 @@ public section
 namespace Cslib.Communication.Lifting
 
 open Finset BitString Probability
+open Cslib.ForMathlib.Finset (card_filter_card_lt_add_one_le_pow_of_card_le)
 
 variable {n m : ℕ}
 

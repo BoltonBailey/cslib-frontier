@@ -28,8 +28,8 @@ This turns a count of bad families into a count of bad random strings, which is 
 reduction that samples functions from its random bits needs.
 
 The proof is the library's count of functions by a property of their restriction along an
-injection (`Nat.card_subtype_comp_injective_mul`), applied to the positions of the tables
-(`BitString.tablePos`).
+injection (`Cslib.ForMathlib.Nat.card_subtype_comp_injective_mul`), applied to the positions of the
+tables (`BitString.tablePos`).
 
 ## Main definitions
 
@@ -50,6 +50,7 @@ public section
 namespace Cslib.BitString
 
 open Finset
+open Cslib.ForMathlib.Nat (card_subtype_comp_injective_mul)
 
 variable {n : ℕ}
 
@@ -129,7 +130,7 @@ theorem card_filter_decodeTables_mem_mul {B p : ℕ} {ℓ : Fin n → ℕ} (hℓ
       #S * 2 ^ p := by
   classical
   let c := Equiv.piCurry fun v (_ : BitString (ℓ v)) => Bool
-  have key := Nat.card_subtype_comp_injective_mul (tablePos hℓ hp) (tablePos hℓ hp).injective
+  have key := card_subtype_comp_injective_mul (tablePos hℓ hp) (tablePos hℓ hp).injective
     (· ∈ S.map c.symm.toEmbedding)
   simp only [Nat.card_eq_fintype_card, Fintype.card_subtype, filter_univ_mem, card_map,
     Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Fintype.card_sigma] at key

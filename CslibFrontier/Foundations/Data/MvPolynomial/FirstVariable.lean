@@ -24,7 +24,9 @@ Adapted from `FirstVariableCoefficients` in lean-canny at
 
 public section
 
-namespace MvPolynomial
+namespace Cslib.ForMathlib.MvPolynomial
+
+open _root_.MvPolynomial
 
 variable {n : ℕ} {R S : Type*} [CommSemiring R] [CommSemiring S]
 
@@ -35,7 +37,7 @@ theorem eval₂_finSuccEquiv (f : R →+* S) (y : S) (x : Fin n → S)
     (finSuccEquiv R n P).eval₂ (eval₂Hom f x) y = eval₂ f (Fin.cons y x) P := by
   have h : (Polynomial.eval₂RingHom (eval₂Hom f x) y).comp (finSuccEquiv R n).toRingHom =
       eval₂Hom f (Fin.cons y x) := by
-    apply MvPolynomial.ringHom_ext
+    apply _root_.MvPolynomial.ringHom_ext
     · intro c
       rw [eval₂Hom_C]
       change (finSuccEquiv R n (C c)).eval₂ (eval₂Hom f x) y = f c
@@ -70,4 +72,4 @@ theorem coeffNorm1_coeff_finSuccEquiv_le (P : MvPolynomial (Fin (n + 1)) ℤ) (i
       exact Finset.sum_le_sum_of_subset_of_nonneg (Finset.filter_subset _ _)
         (fun _ _ _ => Nat.zero_le _)
 
-end MvPolynomial
+end Cslib.ForMathlib.MvPolynomial

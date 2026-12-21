@@ -40,7 +40,7 @@ This module re-exports the one-round building blocks from
 ## Main definitions
 
 * `Cslib.Distributed.LocalGraph.greedyStep`, `greedyColorReduction`: one-round greedy
-  local-maximum color reduction (using `Finset.firstMissing`).
+  local-maximum color reduction (using `Cslib.ForMathlib.Finset.firstMissing`).
 * `Cslib.Distributed.LocalGraph.kwBound`, `kwCompress`, `kwCompressProtocol`: Kuhn–Wattenhofer
   palette bound `⌈m (Δ + 1) / (Δ + 2)⌉` and one-round disjoint-block compression protocol.
 * `Cslib.Distributed.LocalGraph.ColoringState`, `deltaPlusOneRounds`, `deltaPlusOneColoring`:

@@ -24,7 +24,7 @@ theory purely over `ℕ` and `ℚ` (without `Real`, enforced by `assert_not_exis
    subsets of a finite set `κ` whose distinct members pairwise meet in `lam` points satisfies
    `|ι| ≤ |κ|` (`majumdar_card_le_of_card_inter_eq`). When some set has size `lam`, complements are
    pairwise disjoint; otherwise the positive-definite nonuniform Gram bound
-   `Fintype.card_le_of_dotProduct_eq_ite_diag` in
+   `Cslib.ForMathlib.Fintype.card_le_of_dotProduct_eq_ite_diag` in
    `CslibFrontier.Foundations.LinearAlgebra.Matrix.UniformGram` yields `|ι| ≤ |κ|` directly. This
    generalizes the uniform Fisher inequality in
    `CslibFrontier.Foundations.Combinatorics.SetFamily.Oddtown`.
@@ -78,6 +78,7 @@ public section
 namespace Cslib.Combinatorics.Design
 
 open Finset
+open Cslib.ForMathlib.Fintype (card_le_of_dotProduct_eq_ite_diag)
 open scoped BigOperators
 
 /-! ### 1. Majumdar's nonuniform Fisher inequality -/
@@ -131,7 +132,7 @@ theorem majumdar_card_le_of_card_inter_eq {ι κ : Type*} [Fintype ι] [Fintype 
         card_univ, card_univ, hi₀] at hcard_le
       omega
     · push Not at hex
-      refine Fintype.card_le_of_dotProduct_eq_ite_diag (K := ℚ)
+      refine card_le_of_dotProduct_eq_ite_diag (K := ℚ)
         (fun i x => if x ∈ A i then 1 else 0) (fun i => ((A i).card : ℚ)) (lam : ℚ)
         (fun i j => ?_) (Nat.cast_nonneg lam)
         (fun i => Nat.cast_lt.mpr (lt_of_le_of_ne (hge_lam i) (Ne.symm (hex i))))

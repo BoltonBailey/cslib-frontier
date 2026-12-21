@@ -59,6 +59,7 @@ namespace Cslib.Circuits
 
 namespace Rational.LaurentReduction
 open Module
+open Cslib.ForMathlib.Submodule (exists_linearIndependent_fin_comp)
 open scoped BigOperators LaurentSeries PowerSeries
 noncomputable section
 
@@ -448,7 +449,7 @@ private theorem exists_projection_subspace {ι : Type*} [Finite ι]
       ∀ x ∈ U', IntegralVector x → P (reduce x) = 0 → reduce x = 0 := by
   classical
   obtain ⟨b⟩ := exists_integralFrame U
-  obtain ⟨k, a, ha, hs, hi⟩ := Submodule.exists_linearIndependent_fin_comp K
+  obtain ⟨k, a, ha, hs, hi⟩ := exists_linearIndependent_fin_comp K
     (fun j => P (reduce (b.vector j)))
   let b' := b.subframe a ha
   let U' := Submodule.span (F K) (Set.range (b.vector ∘ a))

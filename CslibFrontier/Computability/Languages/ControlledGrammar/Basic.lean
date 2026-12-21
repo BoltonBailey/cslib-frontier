@@ -48,8 +48,8 @@ sibling modules.
 * `Cslib.Language.LabeledGrammar.controlledDerives_top_empty_iff`,
   `Cslib.Language.LabeledGrammar.controlledLanguage_top_empty`: unconstrained controlled derivation
   without appearance checking coincides with the underlying grammar's derivation and language.
-* `ContextFreeGrammar.toLabeledGrammar_controlledLanguage_top_empty`: unconstrained labeled
-  derivation of a `ContextFreeGrammar` reproduces `ContextFreeGrammar.language`.
+* `Cslib.ForMathlib.ContextFreeGrammar.toLabeledGrammar_controlledLanguage_top_empty`: unconstrained
+  labeled derivation of a `ContextFreeGrammar` reproduces `ContextFreeGrammar.language`.
 
 ## References
 
@@ -242,7 +242,7 @@ end Cslib.Language
 
 /-! ### Labeled embedding of `ContextFreeGrammar` -/
 
-namespace ContextFreeGrammar
+namespace Cslib.ForMathlib.ContextFreeGrammar
 
 open Cslib.Language
 
@@ -256,16 +256,16 @@ noncomputable abbrev toLabeledGrammar (g : ContextFreeGrammar T) : LabeledGramma
   hasNonterminal ℓ := ⟨(g.rules.equivFin.symm ℓ).val.input, List.mem_singleton_self _⟩
 
 theorem toLabeledGrammar_isContextFree (g : ContextFreeGrammar T) :
-    g.toLabeledGrammar.IsContextFree :=
+    (toLabeledGrammar g).IsContextFree :=
   fun ℓ => Cslib.ForMathlib.ContextFreeRule.toDomino_isContextFree (g.rules.equivFin.symm ℓ).val
 
 @[simp] theorem toLabeledGrammar_toPhraseStructureGrammar (g : ContextFreeGrammar T) :
-    g.toLabeledGrammar.toPhraseStructureGrammar =
+    (toLabeledGrammar g).toPhraseStructureGrammar =
       Cslib.ForMathlib.ContextFreeGrammar.toPhraseStructureGrammar g := by
   classical
   simp only [PhraseStructureGrammar.mk.injEq, heq_eq_eq, true_and]
   ext d
-  change d ∈ g.toLabeledGrammar.toPhraseStructureGrammar.rules ↔
+  change d ∈ (toLabeledGrammar g).toPhraseStructureGrammar.rules ↔
     d ∈ (Cslib.ForMathlib.ContextFreeGrammar.toPhraseStructureGrammar g).rules
   rw [LabeledGrammar.mem_toPhraseStructureGrammar_rules, Finset.mem_image]
   constructor
@@ -277,9 +277,9 @@ theorem toLabeledGrammar_isContextFree (g : ContextFreeGrammar T) :
 /-- Unconstrained labeled derivation on a Mathlib `ContextFreeGrammar` reduces to
 `ContextFreeGrammar.language`. -/
 @[simp] theorem toLabeledGrammar_controlledLanguage_top_empty (g : ContextFreeGrammar T) :
-    g.toLabeledGrammar.controlledLanguage ⊤ ∅ = g.language := by
+    (toLabeledGrammar g).controlledLanguage ⊤ ∅ = g.language := by
   rw [LabeledGrammar.controlledLanguage_top_empty,
-    g.toLabeledGrammar_toPhraseStructureGrammar,
+    toLabeledGrammar_toPhraseStructureGrammar,
     Cslib.ForMathlib.ContextFreeGrammar.toPhraseStructureGrammar_language]
 
-end ContextFreeGrammar
+end Cslib.ForMathlib.ContextFreeGrammar

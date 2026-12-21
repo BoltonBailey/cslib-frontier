@@ -23,9 +23,10 @@ and gives the density of convolving an arbitrary s-finite measure with a measure
 
 ## Main results
 
-* `QuotientAddGroup.measurable_automorphize`: measurability of an ENNReal-valued orbit sum.
-* `QuotientAddGroup.map_withDensity_eq_withDensity_automorphize`: folding a density onto the
-  quotient using an actual fundamental domain.
+* `Cslib.ForMathlib.QuotientAddGroup.measurable_automorphize`: measurability of an ENNReal-valued
+  orbit sum.
+* `Cslib.ForMathlib.QuotientAddGroup.map_withDensity_eq_withDensity_automorphize`: folding a
+  density onto the quotient using an actual fundamental domain.
 * `Cslib.ForMathlib.MeasureTheory.isFundamentalDomain_op_iff`,
   `Cslib.ForMathlib.MeasureTheory.isAddFundamentalDomain_op_iff`:
   equivalence of fundamental domains for a subgroup and its opposite in a commutative group.
@@ -39,7 +40,9 @@ public section
 open MeasureTheory
 open scoped ENNReal
 
-namespace QuotientAddGroup
+namespace Cslib.ForMathlib.QuotientAddGroup
+
+open _root_.QuotientAddGroup
 
 variable {G : Type*} [AddGroup G] [MeasurableSpace G] {Γ : AddSubgroup G}
   [Countable Γ] [MeasurableConstVAdd Γ.op G]
@@ -48,7 +51,7 @@ variable {G : Type*} [AddGroup G] [MeasurableSpace G] {Γ : AddSubgroup G}
 quotient. No convergence or finiteness assumption is needed. -/
 theorem measurable_automorphize {f : G → ℝ≥0∞} (hf : Measurable f) :
     Measurable (automorphize (Γ := Γ) f) := by
-  apply measurable_from_quotient.mpr
+  apply _root_.QuotientAddGroup.measurable_from_quotient.mpr
   exact Measurable.tsum fun γ : Γ.op => hf.comp (measurable_const_vadd γ)
 
 /-- Pushing a density onto the quotient folds its translates into the existing automorphized
@@ -88,7 +91,7 @@ theorem map_withDensity_eq_withDensity_automorphize {μ : Measure G}
           (by simpa only [Set.mem_preimage, hcoset] using hx) _
       _ = 0 := tsum_zero
 
-end QuotientAddGroup
+end Cslib.ForMathlib.QuotientAddGroup
 
 namespace Cslib.ForMathlib.MeasureTheory
 

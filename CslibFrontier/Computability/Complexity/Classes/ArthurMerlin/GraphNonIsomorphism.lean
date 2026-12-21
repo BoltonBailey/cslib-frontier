@@ -79,6 +79,7 @@ protocol in `CslibFrontier.Computability.Complexity.Classes.IP.GraphNonIsomorphi
 namespace Cslib.Complexity
 
 open Finset Turing.MultiTapeTM Matrix
+open Cslib.ForMathlib.Matrix (reindex_perm_mul reindex_perm_one reindex_eq_iff)
 
 namespace GraphNonIsomorphism
 

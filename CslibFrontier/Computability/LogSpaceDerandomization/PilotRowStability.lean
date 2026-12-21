@@ -48,6 +48,7 @@ of correction stability; they do not construct approximate recursive child calls
 public section
 noncomputable section
 open Finset Cslib
+open Cslib.ForMathlib.Finset (abs_kthLargest_sub_le_kthLargest_one)
 open scoped BigOperators
 
 namespace Cslib.LogSpaceDerandomization.HierarchyParams.PilotRowRecipe

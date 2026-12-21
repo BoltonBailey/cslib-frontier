@@ -30,12 +30,13 @@ when `Y² + c Y = f(c)` has two solutions; over `x = 0` the curve has one point.
 
 ## Main definitions
 
-* `WeierstrassCurve.Manin.CharTwo.Ordinary.curve`: the curve `Y² + X Y = X³ + a X² + e`.
+* `Cslib.ForMathlib.WeierstrassCurve.Manin.CharTwo.Ordinary.curve`: the curve
+  `Y² + X Y = X³ + a X² + e`.
 
 ## Main results
 
-* `WeierstrassCurve.hasse_bound_of_isCharTwoJNeZeroNF`: Hasse's bound for the normal form with
-  `j ≠ 0`.
+* `Cslib.ForMathlib.WeierstrassCurve.hasse_bound_of_isCharTwoJNeZeroNF`: Hasse's bound for the
+  normal form with `j ≠ 0`.
 
 ## Implementation notes
 
@@ -55,13 +56,10 @@ noncomputable section
 
 open Cslib Polynomial
 
-namespace WeierstrassCurve.Manin.CharTwo.Ordinary
+namespace Cslib.ForMathlib.WeierstrassCurve.Manin.CharTwo.Ordinary
 
+open _root_.WeierstrassCurve
 open Cslib.ForMathlib.WeierstrassCurve.Affine (natCard_point_eq_one_add_equation)
-open Cslib.ForMathlib.WeierstrassCurve (cubicPoly cubicPoly_pow_card natDegree_cubicPoly)
-open Cslib.ForMathlib.WeierstrassCurve.Manin (HasScaledBInvariants d d_some_of_x_eq
-  d_some_eq_sum_add_one nonsingular_map_of_equation sq_le_of_d_eq_one
-  X_sub_C_dvd_X_pow_card_sub_X)
 
 section General
 
@@ -512,9 +510,11 @@ private lemma hasse_bound_curve (a : F) (he : e ≠ 0) :
 
 end Frobenius
 
-end WeierstrassCurve.Manin.CharTwo.Ordinary
+end Cslib.ForMathlib.WeierstrassCurve.Manin.CharTwo.Ordinary
 
-namespace WeierstrassCurve
+namespace Cslib.ForMathlib.WeierstrassCurve
+
+open _root_.WeierstrassCurve
 
 variable {F : Type*} [Field F] [Fintype F] [CharP F 2]
 
@@ -536,4 +536,4 @@ theorem hasse_bound_of_isCharTwoJNeZeroNF (W : WeierstrassCurve F) [W.IsElliptic
   rw [eq_curve_of_isCharTwoJNeZeroNF W]
   exact Manin.CharTwo.Ordinary.hasse_bound_curve _ he
 
-end WeierstrassCurve
+end Cslib.ForMathlib.WeierstrassCurve

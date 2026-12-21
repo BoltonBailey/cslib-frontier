@@ -28,6 +28,7 @@ public section
 namespace MvPolynomial.CriticalSystem
 
 open scoped BigOperators
+open Cslib.ForMathlib.Complex (eq_of_weighted_sum_eq_of_pow_eq_one)
 
 private theorem eval_potentialPolynomial_mul_of_pow_eq_one {S : Type*} [CommRing S] {n : ℕ}
     (ell : ℕ) (a z : Fin n → S) (hz : ∀ i, z i ^ ell = 1) :
@@ -60,7 +61,7 @@ theorem eq_of_eval_potentialPolynomial_eq_of_pow_eq_one {n ell : ℕ} (hell : 1 
     rw [Nat.cast_pow, pow_right_comm, ← Nat.cast_pow, pow_succ' (R : ℂ)]
   simp_rw [hweight, mul_assoc] at hs
   rw [← Finset.mul_sum, ← Finset.mul_sum] at hs
-  exact Complex.eq_of_weighted_sum_eq_of_pow_eq_one (by omega) hR hz hw
+  exact eq_of_weighted_sum_eq_of_pow_eq_one (by omega) hR hz hw
     (mul_left_cancel₀ (mod_cast (by omega : R ≠ 0)) hs)
 
 end MvPolynomial.CriticalSystem

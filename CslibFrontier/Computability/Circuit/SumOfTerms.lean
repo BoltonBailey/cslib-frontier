@@ -34,6 +34,8 @@ public section
 
 namespace Cslib.Circuits.SumOfTerms
 
+open Cslib.ForMathlib.LinearMap (rank_le_sum_of_mem_span)
+
 variable {T K V A B : Type*} [Field K] [AddCommGroup V] [Module K V]
   [AddCommGroup A] [Module K A] [AddCommGroup B] [Module K B] {n g : ℕ}
 
@@ -60,7 +62,7 @@ theorem rank_trace_le (p : Program (signature T) n g) (value : T → V)
       (fun i => ?_) (fun k ih => ?_)
     · simp [hinput]
     · exact step _ _ ih (Submodule.subset_span ⟨k, rfl⟩)
-  have h := LinearMap.rank_le_sum_of_mem_span _ family
+  have h := rank_le_sum_of_mem_span _ family
     (fun k => dictionaryCost weight (p.lines k).op) (hmem w) (fun k => ?_)
   · simpa only [← Nat.cast_sum, ← p.cost_eq_sum] using h
   · cases hop : (p.lines k).op with

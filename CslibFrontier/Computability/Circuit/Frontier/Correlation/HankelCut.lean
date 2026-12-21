@@ -33,6 +33,7 @@ the polar submatrix is a minor of a Toeplitz matrix after reversing columns.
 public section
 namespace Cslib.Circuits.Frontier
 open Matrix Set
+open Cslib.ForMathlib.Matrix (card_toeplitz_submatrix_nullity_ge)
 
 /-- Coefficients above the diagonal, with zero diagonal. -/
 @[expose] def hankelFormMatrix (n : ℕ) (z : Fin (n + n - 1) → Bool) :
@@ -90,7 +91,7 @@ theorem ncard_bad_hankel_seeds_le (X : Set (Fin n)) (hX : X.ncard ≤ n / 2) (t 
       rw [← M.cutRank_transpose_compl, cutRank_eq_rank, compl_compl, ht] at hz
       exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, by omega⟩
     · exact fun _ _ _ _ h => funext fun i => BitString.bitVal_zmod_two_injective (congrFun h i)
-  have hb := Matrix.card_toeplitz_submatrix_nullity_ge (K := ZMod 2) r c (t + 1)
+  have hb := card_toeplitz_submatrix_nullity_ge (K := ZMod 2) r c (t + 1)
   rw [ZMod.card, Set.fintypeCard_eq_ncard, Set.fintypeCard_eq_ncard] at hb
   have hxy : X.ncard + Xᶜ.ncard = n := (ncard_add_ncard_compl X).trans (Nat.card_fin n)
   have hpow : 2 ^ X.ncard - 1 ≤ 2 ^ Xᶜ.ncard :=
