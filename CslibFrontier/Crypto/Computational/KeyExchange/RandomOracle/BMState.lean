@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Computational.KeyExchange.RandomOracle.BMGoodViews
 
-import Mathlib.Tactic.Linarith
-
 /-!
 # Barak–Mahmoody Stop-on-Red Multi-Round Eavesdropper (`bmHeavyQueryEve`)
 
@@ -153,7 +151,7 @@ theorem bmPrefixState_ab_mono (P : ROMKeyAgreement Query Digest Msg Key)
     rcases Nat.eq_or_lt_of_le h12 with rfl | hlt
     · exact hab
     · have hprev := ih (Nat.le_of_lt_succ hlt) (Nat.le_of_succ_le hk₂) hab
-      simp [bmPrefixState, hprev]
+      simp only [bmPrefixState, hprev, ↓reduceIte]
 
 /-- Exact characterization `bmPrefixState = (E, ab) ↔ bmValid ∧ roAgreesCache H E`. -/
 theorem bmPrefixState_eq_iff (P : ROMKeyAgreement Query Digest Msg Key)
@@ -165,7 +163,7 @@ theorem bmPrefixState_eq_iff (P : ROMKeyAgreement Query Digest Msg Key)
   induction k generalizing E ab with
   | zero =>
     simp only [bmPrefixState, bmValid, Prod.mk.injEq]
-    exact ⟨fun ⟨h1, h2⟩ => ⟨⟨h1.symm, h2.symm⟩, fun _ _ h => by simp [← h1] at h⟩,
+    exact ⟨fun ⟨h1, h2⟩ => ⟨⟨h1.symm, h2.symm⟩, fun _ _ h => by cases h1.symm ▸ h⟩,
       fun ⟨⟨h1, h2⟩, _⟩ => ⟨h1.symm, h2.symm⟩⟩
   | succ k ih =>
     obtain ⟨hvPrev, hprevAg⟩ := (ih (Nat.le_of_succ_le hk)
@@ -192,7 +190,7 @@ theorem bmPrefixState_eq_iff (P : ROMKeyAgreement Query Digest Msg Key)
       have hPrevEq := (ih (Nat.le_of_succ_le hk) E_prev ab_prev).mpr ⟨hvPrev', hAgPrev⟩
       simp only [bmPrefixState, hPrevEq]
       rcases hcase with ⟨rfl, rfl, rfl⟩ | ⟨rfl, hvStep, rfl⟩
-      · simp
+      · simp only [↓reduceIte]
       · simp only [Bool.false_eq_true, ↓reduceIte, Prod.mk.injEq]
         have hE := (evePhaseLoop_eq_iff _ H _ _ _ hAgPrev).mpr ⟨hvStep, hAg⟩
         exact ⟨hE, congrArg _ hE⟩
@@ -252,8 +250,9 @@ theorem bmPrefix_fiber_partition (P : ROMKeyAgreement Query Digest Msg Key)
     rw [← Fintype.sum_prod_type']
     conv_rhs => rw [Finset.sum_comm]
     refine Finset.sum_congr rfl fun ⟨E, ab⟩ _ => ?_
-    by_cases hv : ∃ T, truncateTranscript hk T = T_k ∧ bmValid P δ T k hk E ab <;>
-      simp [hv]
+    by_cases hv : ∃ T, truncateTranscript hk T = T_k ∧ bmValid P δ T k hk E ab
+    · simp only [hv, true_and, ↓reduceIte]
+    · simp only [hv, false_and, ↓reduceIte, Finset.sum_const_zero]
   simp_rw [h1]
   rw [Finset.sum_comm]
   refine Finset.sum_congr rfl fun ⟨H, T, vA, vB⟩ _ => ?_
@@ -263,18 +262,18 @@ theorem bmPrefix_fiber_partition (P : ROMKeyAgreement Query Digest Msg Key)
       have hex : ∃ T', truncateTranscript hk T' = truncateTranscript hk T ∧
           bmValid P δ T' k hk (bmPrefixState P δ H T k hk).1
             (bmPrefixState P δ H T k hk).2 := ⟨T, rfl, hv⟩
-      simp [hex, hag]
+      simp only [hex, hag, and_self, ↓reduceIte]
     · rintro ⟨E, ab⟩ _ hne
       have hnot : ¬ ((∃ T', truncateTranscript hk T' = truncateTranscript hk T ∧
           bmValid P δ T' k hk E ab) ∧ roAgreesCache H E) := by
         rintro ⟨⟨T', hT', hvT⟩, hag⟩
         have hvx := (bmValid_congr_prefix P δ T' T k hk E ab hT').mp hvT
         exact hne ((bmPrefixState_eq_iff P δ H T k hk E ab).mpr ⟨hvx, hag⟩).symm
-      simp [hnot]
-    · simp
+      simp only [and_true, hnot, ↓reduceIte]
+    · exact fun h => absurd (Finset.mem_univ _) h
   · intro T_k _ hne
-    exact Finset.sum_eq_zero fun _ _ => by simp [Ne.symm hne]
-  · simp
+    exact Finset.sum_eq_zero fun _ _ => by simp only [Ne.symm hne, and_false, ↓reduceIte]
+  · exact fun h => absurd (Finset.mem_univ _) h
 
 /-- When `bmPrefixState` finishes a nonempty prefix `k > 0` with `ab = false`, `stop` is `false`
 and no uncached query is `δ`-heavy for `GViews`. -/
@@ -297,45 +296,32 @@ theorem bmPrefixState_not_ab_no_heavy (P : ROMKeyAgreement Query Digest Msg Key)
     intro E
     let pick := fun E' => if bmStop P ⟨m, hk⟩ (truncateTranscript hk T) E' then none
       else bmPick P δ ⟨m, hk⟩ (truncateTranscript hk T) E'
-    have hprevNotAb : (bmPrefixState P δ H T m (Nat.le_of_succ_le hk)).2 = false := by
-      by_contra h
-      have htr := bmPrefixState_ab_mono P δ H T (Nat.le_succ m) hk
-        (Bool.eq_true_of_not_eq_false h)
-      rw [hnotAb] at htr
-      cases htr
+    let Eprev := (bmPrefixState P δ H T m (Nat.le_of_succ_le hk)).1
+    have hprevNotAb : (bmPrefixState P δ H T m (Nat.le_of_succ_le hk)).2 = false :=
+      Bool.eq_false_iff.mpr fun h => by
+        simpa only [hnotAb, Bool.false_eq_true] using
+          bmPrefixState_ab_mono P δ H T (Nat.le_succ m) hk h
     have hstep : bmPrefixState P δ H T (m + 1) hk =
-        (evePhaseLoop pick H (Fintype.card Query)
-            (bmPrefixState P δ H T m (Nat.le_of_succ_le hk)).1,
+        (evePhaseLoop pick H (Fintype.card Query) Eprev,
           bmStop P ⟨m, hk⟩ (truncateTranscript hk T)
-            (evePhaseLoop pick H (Fintype.card Query)
-              (bmPrefixState P δ H T m (Nat.le_of_succ_le hk)).1)) := by
-      simp [bmPrefixState, hprevNotAb, pick]
-    have hEeq : evePhaseLoop pick H (Fintype.card Query)
-        (bmPrefixState P δ H T m (Nat.le_of_succ_le hk)).1 = E :=
-      congrArg Prod.fst hstep.symm
+            (evePhaseLoop pick H (Fintype.card Query) Eprev)) := by
+      simp only [bmPrefixState, hprevNotAb, Bool.false_eq_true, ↓reduceIte, pick, Eprev]
+    have hEeq : evePhaseLoop pick H (Fintype.card Query) Eprev = E := congrArg Prod.fst hstep.symm
     have hsf : bmStop P ⟨m, hk⟩ (truncateTranscript hk T) E = false := by
-      have h2 := congrArg Prod.snd hstep.symm
-      rw [hnotAb, hEeq] at h2
-      exact h2
-    have hhalted := evePhaseLoop_halted pick H (Fintype.card Query)
-      (bmPrefixState P δ H T m (Nat.le_of_succ_le hk)).1 (Nat.sub_le _ _)
-    rw [hEeq] at hhalted
-    constructor
-    · unfold bmStop at hsf
-      simpa [decide_eq_false_iff_not, not_lt] using hsf
-    · intro q hq
-      have hnone : E q = none := by simpa [roCacheDom, Option.isSome_iff_ne_none] using hq
-      by_contra hgt
-      push Not at hgt
-      have hex : ∃ q', E q' = none ∧
-          δ * bmPrefixGoodProb P (m + 1) hk E (truncateTranscript hk T) ≤
-            bmPrefixGoodQueryProb P (m + 1) hk E (truncateTranscript hk T) q' :=
-        ⟨q, hnone, hgt.le⟩
-      have hpick : bmPick P δ ⟨m, hk⟩ (truncateTranscript hk T) E =
-          some (Classical.choose hex) := by
-        unfold bmPick
-        simp [hex]
-      exact hhalted _ (by simp [pick, hsf, hpick]) (Classical.choose_spec hex).1
+      simpa only [hnotAb, hEeq] using congrArg Prod.snd hstep.symm
+    have hhalted := hEeq ▸ evePhaseLoop_halted pick H (Fintype.card Query) Eprev (Nat.sub_le _ _)
+    refine ⟨by simpa only [bmStop, decide_eq_false_iff_not, not_lt] using hsf, fun q hq => ?_⟩
+    have hnone : E q = none := by
+      simpa only [roCacheDom, mem_filter, mem_univ, true_and, Option.isSome_iff_ne_none,
+        not_not] using hq
+    by_contra hgt
+    have hex : ∃ q', E q' = none ∧
+        δ * bmPrefixGoodProb P (m + 1) hk E (truncateTranscript hk T) ≤
+          bmPrefixGoodQueryProb P (m + 1) hk E (truncateTranscript hk T) q' :=
+      ⟨q, hnone, (not_le.mp hgt).le⟩
+    exact hhalted _
+      (by simp only [pick, hsf, Bool.false_eq_true, ↓reduceIte, bmPick, dite_eq_left hex])
+      (Classical.choose_spec hex).1
 
 /-! ### Expected Query Bound (`bmHeavyQueryEve_expected_queries_le`) -/
 
@@ -355,7 +341,10 @@ theorem bmHeavyQueryEve_expected_queries_le (P : ROMKeyAgreement Query Digest Ms
       0 ≤ ∑ x, let (H, T, vA, vB) := x
         (μ x).toReal * prefixPot P (δ / 2) (bmPrefixState P δ H T k hk).1 vA vB := by
     induction k with
-    | zero => simp [prefixPot, bmPrefixState, roCacheDom]
+    | zero =>
+      simp only [prefixPot, bmPrefixState, roCacheDom, Option.isSome_none, Bool.false_eq_true,
+        filter_false, inter_empty, card_empty, Nat.cast_zero, mul_zero, sub_self,
+        Finset.sum_const_zero, le_rfl]
     | succ k ih =>
       refine (ih (Nat.le_of_succ_le hk)).trans ?_
       rw [bmPrefix_fiber_partition P δ k (Nat.le_of_succ_le hk)
@@ -379,31 +368,28 @@ theorem bmHeavyQueryEve_expected_queries_le (P : ROMKeyAgreement Query Digest Ms
               unfold bmPick at hp
               split_ifs at hp with hexq
               rcases Option.some.inj hp with rfl
-              nlinarith [show (1 / 2 : ℝ) * realPrefixCacheProb P (k + 1) hk E' (Fin.snoc T_k m) ≤
-                  bmPrefixGoodProb P (k + 1) hk E' (Fin.snoc T_k m) by
-                  simpa [bmStop, decide_eq_false_iff_not, not_lt] using Bool.eq_false_iff.mpr hs,
-                (Classical.choose_spec hexq).2,
-                bmPrefixGoodQueryProb_le_real P (k + 1) hk E' (Fin.snoc T_k m)
-                  (Classical.choose hexq)])
-            (Fintype.card Query) E).trans_eq (Finset.sum_congr rfl fun ⟨_, _, _, _⟩ _ => by
-              dsimp only
-              split_ifs with h
-              · simp only [h.2]
-              · rfl)
+              exact (mul_one_div δ 2 ▸ mul_assoc δ (1 / 2 : ℝ) _).le.trans
+                ((mul_le_mul_of_nonneg_left (by
+                    simpa only [bmStop, decide_eq_false_iff_not, not_lt] using
+                      Bool.eq_false_iff.mpr hs) hδ.le).trans
+                  ((Classical.choose_spec hexq).2.trans
+                    (bmPrefixGoodQueryProb_le_real P (k + 1) hk E' (Fin.snoc T_k m) _))))
+            (Fintype.card Query) E).trans_eq (Finset.sum_congr rfl fun ⟨_, _, _, _⟩ _ =>
+              ite_congr rfl (fun h => by simp only [h.2]) (fun _ => rfl))
       · exact le_rfl
   have hfinal := htele P.rounds le_rfl
-  have hpot_le : (∑ x, let (H, T, vA, vB) := x
-      (μ x).toReal * (((vA.queries ∪ vB.queries) ∩
-        roCacheDom (bmHeavyQueryEve P δ H T).1).card : ℝ)) ≤ (P.totalBudget : ℝ) :=
-    (Finset.sum_le_sum fun ⟨_, _, vA, vB⟩ _ => mul_le_mul_of_nonneg_left
-      (Nat.cast_le.mpr ((Finset.card_le_card Finset.inter_subset_left).trans
-        (card_union_queries_le vA vB))) ENNReal.toReal_nonneg).trans_eq
-      (by rw [← Finset.sum_mul, Cslib.Probability.PMF.sum_toReal μ, one_mul])
-  unfold bmHeavyQueryEve at hpot_le ⊢
+  unfold bmHeavyQueryEve
   simp only [prefixPot, mul_sub, Finset.sum_sub_distrib, mul_left_comm _ (δ / 2),
     ← Finset.mul_sum] at hfinal
-  rw [le_div_iff₀ hδ]
-  linarith
+  have hle : (δ / 2) * ∑ x, (μ x).toReal * ((roCacheDom (bmPrefixState P δ x.1 x.2.1
+      P.rounds le_rfl).1).card : ℝ) ≤ (P.totalBudget : ℝ) :=
+    (sub_nonneg.mp hfinal).trans <|
+      (Finset.sum_le_sum fun ⟨_, _, vA, vB⟩ _ => mul_le_mul_of_nonneg_left
+        (Nat.cast_le.mpr ((Finset.card_le_card Finset.inter_subset_left).trans
+          (card_union_queries_le vA vB))) ENNReal.toReal_nonneg).trans_eq
+        (by rw [← Finset.sum_mul, Cslib.Probability.PMF.sum_toReal μ, one_mul])
+  rw [div_mul_eq_mul_div, div_le_iff₀ two_pos] at hle
+  exact (le_div_iff₀ hδ).mpr ((mul_comm _ _).trans_le (hle.trans_eq (mul_comm _ _)))
 
 end ROMKeyAgreement
 

@@ -9,11 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Computational.KeyExchange
 public import CslibFrontier.Crypto.Computational.KeyExchange.RandomOracle.OracleLog
-public import Mathlib.Data.Fintype.BigOperators
 
-import CslibFrontier.Tactic.ENNRealToReal
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
+import CslibFrontier.Probability.PMF.Event
 
 /-!
 # Interactive Random-Oracle Key-Agreement Model and Disjoint-Run Factorization
@@ -417,12 +414,14 @@ private theorem extendRuns_eq_iff {P : ROMKeyAgreement Query Digest Msg Key}
   cases sp with
   | false =>
     rw [extendRuns, Prod.mk.injEq,
-      PartyRun.snoc_init_passive_iff vB (by simp [partyTurnBound, hsp]),
+      PartyRun.snoc_init_passive_iff vB
+        (by simp only [partyTurnBound, hsp, Bool.false_eq_true, ↓reduceIte]),
       PartyRun.snoc_init_eq_iff]
     exact and_assoc
   | true =>
     rw [extendRuns, Prod.mk.injEq,
-      PartyRun.snoc_init_passive_iff vA (by simp [partyTurnBound, hsp]),
+      PartyRun.snoc_init_passive_iff vA
+        (by simp only [partyTurnBound, hsp, Bool.true_eq_false, ↓reduceIte]),
       PartyRun.snoc_init_eq_iff]
     exact and_comm.trans and_assoc
 
@@ -515,10 +514,17 @@ private theorem prefix_apply_combine {A₀ B₀ L S₀ S₁ A B : Prop}
     @ite ℝ≥0∞ (A₀ ∧ B₀) dAB₀ 1 0 * u * v * @ite ℝ≥0∞ L dL x₀ 0 * @ite ℝ≥0∞ S₀ dS₀ 1 0 =
       @ite ℝ≥0∞ (A ∧ B) dAB 1 0 * (u * x₁) * (v * @ite ℝ≥0∞ S₁ dS₁ 1 0) := by
   subst hx
-  by_cases h1 : A₀ <;> by_cases h2 : B₀ <;> by_cases h3 : L <;> by_cases h4 : S₁ <;>
-    simp only [hS, hAg, h1, h2, h3, h4, ite_true, ite_false, and_self, and_false, false_and,
-      one_mul, zero_mul, mul_zero, mul_one]
-  exact mul_right_comm u v x₀
+  by_cases hAB : A₀ ∧ B₀
+  · by_cases hL : L
+    · have hAB' : A ∧ B := hAg.mpr ⟨hAB.1, hAB.2, hL⟩
+      by_cases hS1 : S₁
+      · simp only [hAB, hL, hAB', hS1, hS.mpr hS1, and_self, ↓reduceIte, one_mul, mul_one]
+        exact mul_right_comm u v x₀
+      · simp only [hAB, hL, hAB', hS1, hS.not.mpr hS1, ↓reduceIte, mul_zero]
+    · have hAB' : ¬ (A ∧ B) := fun h => hL (hAg.mp h).2.2
+      simp only [hAB, hL, hAB', ↓reduceIte, zero_mul, mul_zero]
+  · have hAB' : ¬ (A ∧ B) := fun h => hAB ⟨(hAg.mp h).1, (hAg.mp h).2.1⟩
+    simp only [hAB, hAB', ↓reduceIte, zero_mul]
 
 /-- Exact pointwise formula for `execPrefix`: the oracle enters only through agreement indicators
 with Alice's and Bob's logs, multiplying their independent intrinsic weights. -/
@@ -544,7 +550,8 @@ theorem execPrefix_apply (P : ROMKeyAgreement Query Digest Msg Key)
       List.not_mem_nil, false_implies, implies_true, and_self, ↓reduceIte, Finset.univ_eq_empty,
       Finset.prod_empty, mul_one, one_mul]
     by_cases ha : vA.state 0 = P.partyInit false <;>
-      by_cases hb : vB.state 0 = P.partyInit true <;> simp [ha, hb]
+      by_cases hb : vB.state 0 = P.partyInit true <;>
+      simp only [ha, hb, and_self, and_false, false_and, ↓reduceIte, one_mul, zero_mul, mul_zero]
   | succ k ih =>
     have hAgA := vA.roAgreesLog_snoc_init H
     have hAgB := vB.roAgreesLog_snoc_init H
@@ -554,20 +561,29 @@ theorem execPrefix_apply (P : ROMKeyAgreement Query Digest Msg Key)
     | false =>
       rw [eval_runLog_apply_eq_intrinsicWeight]
       simp only [Bool.false_eq_true, ↓reduceIte]
-      have hBnil := boundedLog_eq_nil_of_zero (by simp [partyTurnBound, hsp]) (vB.log (Fin.last k))
+      have hBnil := boundedLog_eq_nil_of_zero
+        (by simp only [partyTurnBound, Fin.val_last, hsp, Bool.false_eq_true, ↓reduceIte])
+        (vB.log (Fin.last k))
       refine prefix_apply_combine Iff.rfl ?_ _ _ _ _
         (congr_arg (fun d => @roIntrinsicWeight Query Digest _ _ _ d _ _ _) (Subsingleton.elim _ _))
-      rw [hAgA, hAgB, hBnil]; simp [roAgreesLog, BoundedLog.nil, activeLastLog]; tauto
+      rw [hAgA, hAgB, hBnil]
+      simp only [roAgreesLog, BoundedLog.nil, activeLastLog, List.not_mem_nil, false_implies,
+        implies_true, and_true]
+      exact ⟨fun ⟨⟨h1, h2⟩, h3⟩ => ⟨h1, h3, h2⟩, fun ⟨h1, h3, h2⟩ => ⟨⟨h1, h2⟩, h3⟩⟩
     | true =>
       rw [eval_runLog_apply_eq_intrinsicWeight]
       simp only [Bool.true_eq_false, ↓reduceIte]
-      have hAnil := boundedLog_eq_nil_of_zero (by simp [partyTurnBound, hsp]) (vA.log (Fin.last k))
+      have hAnil := boundedLog_eq_nil_of_zero
+        (by simp only [partyTurnBound, Fin.val_last, hsp, Bool.true_eq_false, ↓reduceIte])
+        (vA.log (Fin.last k))
       rw [mul_right_comm _ (partyRunWeight P false k (Nat.le_of_succ_le hk) (Fin.init T) vA.init)
         (partyRunWeight P true k (Nat.le_of_succ_le hk) (Fin.init T) vB.init)]
       refine (prefix_apply_combine Iff.rfl ?_ _ _ _ _
         (congr_arg (fun d => @roIntrinsicWeight Query Digest _ _ _ d _ _ _) (Subsingleton.elim _ _))
         ).trans (mul_right_comm _ _ _)
-      rw [hAgA, hAgB, hAnil]; simp [roAgreesLog, BoundedLog.nil, activeLastLog]
+      rw [hAgA, hAgB, hAnil]
+      simp only [roAgreesLog, BoundedLog.nil, activeLastLog, List.not_mem_nil, false_implies,
+        implies_true, and_true]
 
 /-! ### Full execution, KeyExchange bridge, and Disjoint-Run Factorization -/
 
@@ -621,8 +637,9 @@ theorem toKeyExchange_correct_iff (P : ROMKeyAgreement Query Digest Msg Key)
   constructor
   · intro h0; rw [h0, ENNReal.toReal_zero, add_zero] at hadd; exact hadd
   · intro h1
-    have hcr : ((jointFullLaw P).toOuterMeasure Sᶜ).toReal = 0 := by linarith
-    exact (ENNReal.toReal_eq_zero_iff _).mp hcr |>.resolve_right
+    rw [h1] at hadd
+    exact ((ENNReal.toReal_eq_zero_iff _).mp
+      (add_left_cancel (hadd.trans (add_zero 1).symm))).resolve_right
       (Cslib.Probability.PMF.toOuterMeasure_ne_top _ _)
 
 /-- Independent consistent weight `P_party(v | E_tab)` on transcript `T` under `complete E`. -/
@@ -663,28 +680,10 @@ theorem realRunWithCacheProb_eq_sum_H (P : ROMKeyAgreement Query Digest Msg Key)
   unfold realRunWithCacheProb
   rw [Cslib.Probability.PMF.toOuterMeasure_apply_toReal, Fintype.sum_prod_type]
   refine Finset.sum_congr rfl fun H _ => ?_
-  rw [Finset.sum_eq_single (T_k, vA, vB) (fun _ _ hy => by simp [hy])
+  rw [Finset.sum_eq_single (T_k, vA, vB)
+    (fun _ _ hy => by simp only [Set.mem_ofPred_eq, hy, and_false, ↓reduceIte])
     (fun h => absurd (Finset.mem_univ _) h)]
   simp only [Set.mem_ofPred_eq, and_true]
-
-private theorem partyRunWeight_le_one (P : ROMKeyAgreement Query Digest Msg Key)
-    (party : Bool) [DecidableEq Query] [DecidableEq Digest] [DecidableEq Msg]
-    [DecidableEq (P.partyState party)]
-    (k : ℕ) (hk : k ≤ P.rounds) (T : Fin k → Msg) (v : PartyRun P party k hk) :
-    partyRunWeight P party k hk T v ≤ 1 := by
-  have h1 : (if v.state 0 = P.partyInit party then (1 : ℝ≥0∞) else 0) ≤ 1 := by
-    split_ifs <;> simp
-  have h2 : (∏ r : Fin k,
-      let r' : Fin P.rounds := ⟨r.val, lt_of_lt_of_le r.isLt hk⟩
-      if P.speaker r' = party then
-        roIntrinsicWeight (P.partyStep party r' (v.state r.castSucc) (transcriptPrefix T r))
-          (T r, v.state r.succ) (v.log r).entries
-      else if v.state r.succ = v.state r.castSucc then 1 else 0) ≤ 1 := by
-    refine Finset.prod_le_one fun r _ => ?_
-    by_cases h1 : P.speaker ⟨r.val, lt_of_lt_of_le r.isLt hk⟩ = party
-    · simpa [h1] using roIntrinsicWeight_le_one _ _ _
-    · by_cases h2 : v.state r.succ = v.state r.castSucc <;> simp [h1, h2]
-  exact (mul_le_mul' h1 h2).trans_eq (one_mul 1)
 
 private theorem realRunWithCacheProb_eq (P : ROMKeyAgreement Query Digest Msg Key)
     [Fintype Query] [DecidableEq Query] [Fintype Digest] [Nonempty Digest] [DecidableEq Digest]
@@ -706,28 +705,25 @@ private theorem realRunWithCacheProb_eq (P : ROMKeyAgreement Query Digest Msg Ke
         (partyRunWeight P false k hk T vA * partyRunWeight P true k hk T vB) := by
     rw [PMF.toOuterMeasure_apply, tsum_prod', tsum_fintype, Finset.sum_mul]
     refine Finset.sum_congr rfl fun H _ => ?_
-    rw [tsum_eq_single (T, vA, vB) (fun x hx => by simp [Set.mem_ofPred_eq, hx])]
+    rw [tsum_eq_single (T, vA, vB)
+      (fun x hx => by
+        simp only [Set.indicator_apply, Set.mem_ofPred_eq, hx, and_false, ↓reduceIte])]
     simp only [Set.indicator_apply, Set.mem_ofPred_eq, and_true,
       Cslib.Probability.PMF.bind_map_prodMk_apply, execPrefix_apply]
-    by_cases h1 : roAgreesLog H vA.allLog <;>
-      by_cases h2 : roAgreesLog H vB.allLog <;>
-      by_cases h3 : roAgreesCache H E <;> simp [h1, h2, h3]
-  have hfin : (∑ H : Query → Digest,
-      if roAgreesLog H vA.allLog ∧ roAgreesLog H vB.allLog ∧ roAgreesCache H E then
-        PMF.uniformOfFintype (Query → Digest) H else 0) ≠ ⊤ :=
-    ENNReal.sum_ne_top.mpr fun _ _ => by split_ifs <;> simp
-  have hAfin := ne_top_of_le_ne_top ENNReal.one_ne_top (partyRunWeight_le_one P false k hk T vA)
-  have hBfin := ne_top_of_le_ne_top ENNReal.one_ne_top (partyRunWeight_le_one P true k hk T vB)
-  rw [hmeas]
-  ennreal_to_real
-  have hsum : (∑ H : Query → Digest,
-      if roAgreesLog H vA.allLog ∧ roAgreesLog H vB.allLog ∧ roAgreesCache H E then
-        (PMF.uniformOfFintype (Query → Digest) H).toReal else 0) =
-      ((PMF.uniformOfFintype (Query → Digest)).toOuterMeasure
-        {H | roAgreesLog H vA.allLog ∧ roAgreesLog H vB.allLog ∧ roAgreesCache H E}).toReal := by
-    rw [Cslib.Probability.PMF.toOuterMeasure_apply_toReal]
-    exact Finset.sum_congr rfl fun H _ => by simp only [Set.mem_ofPred_eq]; split_ifs <;> rfl
-  rw [hsum]; ring
+    by_cases h : roAgreesLog H vA.allLog ∧ roAgreesLog H vB.allLog ∧ roAgreesCache H E
+    · simp only [h, and_self, ↓reduceIte, one_mul]
+    · by_cases hE : roAgreesCache H E
+      · have hAB : ¬ (roAgreesLog H vA.allLog ∧ roAgreesLog H vB.allLog) := fun hab =>
+          h ⟨hab.1, hab.2, hE⟩
+        simp only [hE, and_true, hAB, ↓reduceIte, zero_mul, mul_zero]
+      · simp only [hE, and_false, ↓reduceIte, zero_mul]
+  rw [hmeas, ENNReal.toReal_mul, ENNReal.toReal_mul,
+    ENNReal.toReal_sum fun _ _ => by
+      split_ifs <;> [exact PMF.apply_ne_top _ _; exact ENNReal.zero_ne_top],
+    Cslib.Probability.PMF.toOuterMeasure_apply_toReal, mul_comm]
+  exact congrArg (_ * ·) (Finset.sum_congr rfl fun H _ => by
+    simp only [Set.mem_ofPred_eq]
+    split_ifs <;> simp only [ENNReal.toReal_zero])
 
 /-- **Disjoint-Run Factorization Lemma** (intermediate step toward issue #13735;
 [ImpagliazzoRudich1989], [BarakMahmoody2009]): for every pair of runs `(vA, vB)` whose query
@@ -745,8 +741,9 @@ theorem posterior_eq_prod_on_disjoint (P : ROMKeyAgreement Query Digest Msg Key)
   have hsub : roLogQueries vA.allLog ∩ roLogQueries vB.allLog ⊆ roCacheDom E :=
     (not_hasIntersection_iff_inter_subset _ _ _).mp hdisj
   rw [realRunWithCacheProb_eq, roAgreesLog_prod_factorization E vA.allLog vB.allLog hsub,
-    partyIndepWeight, partyIndepWeight]
-  ring
+    partyIndepWeight, partyIndepWeight,
+    mul_mul_mul_comm (partyRunWeight P false k hk T vA).toReal,
+    mul_left_comm (partyRunWeight P false k hk T vA).toReal]
 
 /-! ### Key-Recovery Inequality from Disjoint-Run Factorization -/
 
@@ -758,43 +755,56 @@ private theorem key_recovery_step_b {α K : Type*} [Fintype α] [DecidableEq K]
     let aTot := ∑ a, w a
     let pB := ∑ a, p a
     (∑ a, if kA a = kB then p a else 0) ≤
-      (if aTot = 0 then 0 else ((∑ a', if kA a' = kB then w a' else 0) / aTot) * pB) +
+      (if aTot = 0 then 0 else (∑ a', if kA a' = kB then w a' else 0) / aTot) * pB +
       (∑ a, if ¬ D a then p a else 0) +
-      (if aTot = 0 then 0 else ((∑ a', if ¬ D a' then w a' else 0) / aTot) * pB) := by
+      (if aTot = 0 then 0 else (∑ a', if ¬ D a' then w a' else 0) / aTot) * pB := by
   intro aTot pB
   have hsplit : (∑ a, if kA a = kB then p a else 0) ≤
       (∑ a, if D a ∧ kA a = kB then w a else 0) * u + (∑ a, if ¬ D a then p a else 0) := by
     rw [Finset.sum_mul, ← Finset.sum_add_distrib]
     exact Finset.sum_le_sum fun a _ => by
-      by_cases hD : D a <;> by_cases hk : kA a = kB <;> simp [hD, hk, hprod, hp]
+      by_cases hD : D a <;> by_cases hk : kA a = kB <;>
+        simp only [hD, hk, not_true_eq_false, not_false_eq_true, and_self, and_false, false_and,
+          ↓reduceIte, add_zero, zero_add, zero_mul, hprod, hp, le_rfl]
   by_cases ha0 : aTot = 0
   · have hw0 : ∀ a, w a = 0 := fun a =>
       (Finset.sum_eq_zero_iff_of_nonneg fun x _ => hw x).mp ha0 a (Finset.mem_univ a)
-    simp only [ha0, ↓reduceIte, zero_add, add_zero]
-    exact hsplit.trans_eq (by simp [hw0])
+    simp only [ha0, ↓reduceIte, zero_mul, zero_add, add_zero]
+    exact hsplit.trans_eq (by simp only [hw0, ite_self, Finset.sum_const_zero, zero_mul, zero_add])
   · have haPos : 0 < aTot := lt_of_le_of_ne (Finset.sum_nonneg fun a _ => hw a) (Ne.symm ha0)
     let WD := ∑ a, if D a then w a else 0
     let WI := ∑ a, if ¬ D a then w a else 0
     let Wmatch := ∑ a, if kA a = kB then w a else 0
     let WmatchD := ∑ a, if D a ∧ kA a = kB then w a else 0
     have hnn : ∀ (Q : α → Prop) [DecidablePred Q], 0 ≤ ∑ a, if Q a then w a else 0 := fun _ =>
-      Finset.sum_nonneg fun a _ => by split_ifs <;> simp [hw a]
+      Finset.sum_nonneg fun a _ => by split_ifs <;> [exact hw a; exact le_rfl]
+    have hle : ∀ (P₁ P₂ : α → Prop) [DecidablePred P₁] [DecidablePred P₂], (∀ a, P₁ a → P₂ a) →
+        (∑ a, if P₁ a then w a else 0) ≤ ∑ a, if P₂ a then w a else 0 := fun P₁ _ _ _ h =>
+      Finset.sum_le_sum fun a _ => by
+        by_cases h1 : P₁ a
+        · simp only [h1, h a h1, ↓reduceIte, le_rfl]
+        · split_ifs <;> [exact hw a; exact le_rfl]
     have hsumD : aTot = WD + WI := (Finset.sum_add_distrib.symm.trans
-      (Finset.sum_congr rfl fun a _ => by by_cases hD : D a <;> simp [hD])).symm
+      (Finset.sum_congr rfl fun a _ => by
+        by_cases hD : D a <;>
+          simp only [hD, not_true_eq_false, not_false_eq_true, ↓reduceIte,
+            add_zero, zero_add])).symm
     have hmain : WmatchD * u ≤ (Wmatch / aTot) * pB + (WI / aTot) * pB := by
       rw [← add_mul, ← add_div, div_mul_eq_mul_div, le_div_iff₀ haPos, mul_comm]
-      calc aTot * (WmatchD * u) = WD * (WmatchD * u) + WI * (WmatchD * u) := by rw [hsumD]; ring
+      calc aTot * (WmatchD * u) = WD * (WmatchD * u) + WI * (WmatchD * u) := by rw [hsumD, add_mul]
         _ ≤ WD * (Wmatch * u) + WI * (WD * u) := add_le_add
-            (mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_right (Finset.sum_le_sum fun a _ => by
-              by_cases hD : D a <;> by_cases hk : kA a = kB <;> simp [hD, hk, hw a]) hu) (hnn D))
-            (mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_right (Finset.sum_le_sum fun a _ => by
-              by_cases hD : D a <;> by_cases hk : kA a = kB <;> simp [hD, hk, hw a]) hu)
-              (hnn fun a => ¬ D a))
-        _ = (Wmatch + WI) * (WD * u) := by ring
+            (mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_right
+              (hle _ _ fun _ h => h.2) hu) (hnn D))
+            (mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_right
+              (hle _ _ fun _ h => h.1) hu) (hnn fun a => ¬ D a))
+        _ = (Wmatch + WI) * (WD * u) := by rw [add_mul, mul_left_comm WD Wmatch u]
         _ ≤ (Wmatch + WI) * pB := mul_le_mul_of_nonneg_left (by
-            rw [Finset.sum_mul]; exact Finset.sum_le_sum fun a _ => by
-              by_cases hD : D a <;> simp [hD, hprod, hp]) (add_nonneg (hnn _) (hnn _))
-    simp only [ha0, ↓reduceIte]; linarith
+            rw [Finset.sum_mul]
+            exact Finset.sum_le_sum fun a _ => by
+              by_cases hD : D a <;> simp only [hD, ↓reduceIte, zero_mul, hprod, hp, le_rfl])
+            (add_nonneg (hnn _) (hnn _))
+    simp only [ha0, ↓reduceIte]
+    exact hsplit.trans ((add_le_add hmain le_rfl).trans_eq (add_right_comm _ _ _))
 
 /-- Total independent Alice weight `a_tot(T, E)` for a full execution consistent with `(T, E)`. -/
 @[expose] noncomputable def aliceIndepTotal (P : ROMKeyAgreement Query Digest Msg Key)
@@ -847,30 +857,27 @@ private theorem eve_fiber_decomp (P : ROMKeyAgreement Query Digest Msg Key)
   simp only [Fintype.sum_prod_type]
   rw [Finset.sum_comm]
   refine Finset.sum_congr rfl fun T _ => ?_
-  have hpart : ∀ H, (∑ vA, ∑ vB, (fullPrefixLaw P P.rounds le_rfl (H, T, vA, vB)).toReal *
-        f T (eveCache H T) vA vB) =
-      ∑ E, if eveCache H T = E then ∑ vA, ∑ vB,
-        (fullPrefixLaw P P.rounds le_rfl (H, T, vA, vB)).toReal * f T E vA vB else 0 :=
-    fun H => by simp only [Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte]
-  simp_rw [hpart]; rw [Finset.sum_comm]
+  refine (Finset.sum_congr rfl fun H _ =>
+    (ite_eq_left_iff.mpr fun h => absurd (Finset.mem_univ (eveCache H T)) h).symm.trans
+      (Finset.sum_ite_eq Finset.univ (eveCache H T) fun E =>
+        ∑ vA, ∑ vB, (fullPrefixLaw P P.rounds le_rfl (H, T, vA, vB)).toReal *
+          f T E vA vB).symm).trans ?_
+  rw [Finset.sum_comm]
   refine Finset.sum_congr rfl fun E _ => ?_
   by_cases hv : eveValid T E
   · simp only [hv, ↓reduceIte]
-    have h1 : (∑ H, if eveCache H T = E then ∑ vA, ∑ vB,
-          (fullPrefixLaw P P.rounds le_rfl (H, T, vA, vB)).toReal * f T E vA vB else 0) =
-        ∑ H, ∑ vA, ∑ vB, (if roAgreesCache H E then
-          (fullPrefixLaw P P.rounds le_rfl (H, T, vA, vB)).toReal else 0) * f T E vA vB :=
-      Finset.sum_congr rfl fun H _ => by
-        by_cases h : eveCache H T = E
-        · simp [h, ((heve H T E).mp h).2]
-        · have hna : ¬ roAgreesCache H E := fun ha => h ((heve H T E).mpr ⟨hv, ha⟩)
-          simp [h, hna]
-    rw [h1, Finset.sum_comm]; refine Finset.sum_congr rfl fun vA _ => ?_
-    rw [Finset.sum_comm]; refine Finset.sum_congr rfl fun vB _ => ?_
-    rw [← Finset.sum_mul, realRunWithCacheProb_eq_sum_H P P.rounds le_rfl T E vA vB]
+    simp_rw [realRunWithCacheProb_eq_sum_H P P.rounds le_rfl T E, Finset.sum_mul]
+    conv_rhs =>
+      enter [2, vA]
+      rw [Finset.sum_comm]
+    conv_rhs => rw [Finset.sum_comm]
+    refine Finset.sum_congr rfl fun H _ => ?_
+    by_cases h : eveCache H T = E
+    · simp only [h, ((heve H T E).mp h).2, ↓reduceIte]
+    · simp only [h, show ¬ roAgreesCache H E from fun ha => h ((heve H T E).mpr ⟨hv, ha⟩),
+        ↓reduceIte, zero_mul, Finset.sum_const_zero]
   · simp only [hv, ↓reduceIte]
-    exact Finset.sum_eq_zero fun H _ => by
-      simp [show eveCache H T ≠ E from fun h => hv ((heve H T E).mp h).1]
+    exact Finset.sum_eq_zero fun H _ => ite_eq_right fun h => absurd ((heve H T E).mp h).1 hv
 
 /-- Per-fiber key-recovery inequality on `(T, E)`: Alice-Bob agreement on `(T, E)` is bounded by
 Eve's posterior recovery plus the real and independent intersection probabilities. -/
@@ -900,17 +907,15 @@ theorem eve_fiber_recovery_le (P : ROMKeyAgreement Query Digest Msg Key)
       (mul_nonneg ENNReal.toReal_nonneg (mul_nonneg ENNReal.toReal_nonneg ENNReal.toReal_nonneg))
       (fun _ => ENNReal.toReal_nonneg) (fun vA hD => by
         dsimp only [p, w, cE]
-        rw [posterior_eq_prod_on_disjoint P P.rounds le_rfl E T vA vB hD]; ring)
+        exact (posterior_eq_prod_on_disjoint P P.rounds le_rfl E T vA vB hD).trans
+          (by rw [mul_comm cE, mul_assoc]))
   simp only [Finset.sum_add_distrib, not_not, mul_ite, mul_one, mul_zero] at hsum ⊢
   rw [Finset.sum_comm (f := fun vA vB => if _ = _ then p vA vB else 0),
     Finset.sum_comm (f := fun vA vB => if HasIntersection _ _ _ then p vA vB else 0),
     Finset.sum_comm (f := fun vA vB => p vA vB * alicePosteriorKeyProb P E T _),
     Finset.sum_comm (f := fun vA vB => p vA vB * indepIntersectionCondProb P E T vB)]
   refine hsum.trans_eq (congr_arg₂ (· + ·) (congr_arg₂ (· + ·) ?_ rfl) ?_) <;>
-    refine Finset.sum_congr rfl fun vB _ => ?_ <;>
-    by_cases ha0 : aliceIndepTotal P E T = 0 <;>
-    simp [alicePosteriorKeyProb, indepIntersectionCondProb, show (∑ a', w a') =
-      aliceIndepTotal P E T from rfl, ha0, w, p, ← Finset.sum_mul, mul_comm]
+    exact Finset.sum_congr rfl fun vB _ => (mul_comm _ _).trans (Finset.sum_mul _ _ _)
 
 /-- Rewrites `P.agreementProb` as a full-space sum over `fullPrefixLaw P P.rounds le_rfl`. -/
 theorem agreementProb_eq_fullPrefixLaw_sum (P : ROMKeyAgreement Query Digest Msg Key)
@@ -931,7 +936,8 @@ theorem agreementProb_eq_fullPrefixLaw_sum (P : ROMKeyAgreement Query Digest Msg
   rw [agreementProb, ← hmap, PMF.toOuterMeasure_map_apply,
     Cslib.Probability.PMF.toOuterMeasure_apply_toReal]
   exact Finset.sum_congr rfl fun ⟨_, _, _, _⟩ _ => by
-    simp only [Set.mem_preimage, Set.mem_ofPred_eq]; split_ifs <;> simp
+    simp only [Set.mem_preimage, Set.mem_ofPred_eq]
+    split_ifs <;> simp only [mul_one, mul_zero]
 
 /-- **Key-Recovery Inequality** (intermediate step toward issue #13735;
 [ImpagliazzoRudich1989], [BarakMahmoody2009]): for any eavesdropper producing a deterministic cache
@@ -963,26 +969,26 @@ theorem eve_key_recovery_ge (P : ROMKeyAgreement Query Digest Msg Key)
     prEve ≥ P.agreementProb - prIntReal - prIntIndep := by
   classical
   intro μ prEve prIntReal prIntIndep
-  have hagr := agreementProb_eq_fullPrefixLaw_sum P
-  dsimp only [μ] at hagr
-  have htotal : P.agreementProb ≤ prEve + prIntReal + prIntIndep := by
-    rw [hagr]
-    dsimp only [prEve, prIntReal, prIntIndep]
-    rw [eve_fiber_decomp P eveCache eveValid heve (fun T _ vA vB =>
-        if P.aliceKey vA.lastState (List.ofFn T) = P.bobKey vB.lastState (List.ofFn T)
-        then 1 else 0),
-      eve_fiber_decomp P eveCache eveValid heve
-        (fun T E _ vB => alicePosteriorKeyProb P E T (P.bobKey vB.lastState (List.ofFn T))),
-      eve_fiber_decomp P eveCache eveValid heve (fun _ E vA vB =>
-        if HasIntersection vA.queries vB.queries (roCacheDom E) then 1 else 0),
-      eve_fiber_decomp P eveCache eveValid heve
-        (fun T E _ vB => indepIntersectionCondProb P E T vB), ← Finset.sum_add_distrib]
-    simp only [← Finset.sum_add_distrib]
-    exact Finset.sum_le_sum fun T _ => Finset.sum_le_sum fun E _ => by
-      by_cases hv : eveValid T E
-      · simp only [hv, ↓reduceIte]; exact eve_fiber_recovery_le P T E
-      · simp [hv]
-  linarith
+  refine sub_le_iff_le_add.mpr (sub_le_iff_le_add.mpr ((?_ : P.agreementProb ≤ _).trans_eq
+    (add_right_comm _ _ _)))
+  rw [agreementProb_eq_fullPrefixLaw_sum P]
+  dsimp only [prEve, prIntReal, prIntIndep, μ]
+  rw [eve_fiber_decomp P eveCache eveValid heve (fun T _ vA vB =>
+      if P.aliceKey vA.lastState (List.ofFn T) = P.bobKey vB.lastState (List.ofFn T) then 1 else 0),
+    eve_fiber_decomp P eveCache eveValid heve
+      (fun T E _ vB => alicePosteriorKeyProb P E T (P.bobKey vB.lastState (List.ofFn T))),
+    eve_fiber_decomp P eveCache eveValid heve (fun _ E vA vB =>
+      if HasIntersection vA.queries vB.queries (roCacheDom E) then 1 else 0),
+    eve_fiber_decomp P eveCache eveValid heve
+      (fun T E _ vB => indepIntersectionCondProb P E T vB),
+    ← Finset.sum_add_distrib, ← Finset.sum_add_distrib]
+  refine Finset.sum_le_sum fun T _ => ?_
+  rw [← Finset.sum_add_distrib, ← Finset.sum_add_distrib]
+  refine Finset.sum_le_sum fun E _ => ?_
+  by_cases hv : eveValid T E
+  · simp only [hv, ↓reduceIte]
+    exact eve_fiber_recovery_le P T E
+  · simp only [hv, ↓reduceIte, add_zero, le_rfl]
 
 end ROMKeyAgreement
 

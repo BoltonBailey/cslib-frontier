@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Computational.KeyExchange.RandomOracle.BMFail
 
 import CslibFrontier.Crypto.Computational.KeyExchange.RandomOracle.BMFailHit
-import Mathlib.Tactic.Ring
 
 /-!
 # Barak–Mahmoody Per-Turn and Total Failure Probability Bound
@@ -140,21 +139,23 @@ private theorem bmFailAt_rew_general (P : ROMKeyAgreement Query Digest Msg Key) 
           rw [← Finset.univ_inter (o.queries \ roCacheDom E), ← Finset.sum_ite_mem Finset.univ]
           exact Finset.sum_congr rfl fun q _ => by
             by_cases hqE : q ∈ roCacheDom E <;> by_cases hqo : q ∈ o.queries <;>
-              simp [mem_sdiff, hqE, hqo]
-        simp only [hG, ↓reduceIte, hR v o hG, Finset.mul_sum, hs]
+              simp only [mem_sdiff, hqE, hqo, not_true_eq_false, not_false_eq_true, and_self,
+                and_false, false_and, ↓reduceIte]
+        simp only [hG, ↓reduceIte, hR v o hG, hs, Finset.mul_sum]
         exact Finset.sum_congr rfl fun q _ => by
           by_cases hqE : q ∈ roCacheDom E
-          · simp [hqE]
+          · simp only [hqE, not_true_eq_false, ↓reduceIte, mul_zero]
           · by_cases hqo : q ∈ o.queries
-            · simp [hqE, hqo, pE, w, u]; ring
-            · simp [hqE, hqo]
-      · simp [hG]
+            · simp only [hqE, not_false_eq_true, ↓reduceIte, hqo, and_self, pE, w, u]
+              exact mul_right_comm _ _ _
+            · simp only [hqE, not_false_eq_true, ↓reduceIte, hqo, false_and, mul_zero]
+      · simp only [hG, and_false, ↓reduceIte, mul_zero, ite_self, Finset.sum_const_zero]
   rw [hinner, Finset.sum_comm, Finset.mul_sum, Finset.mul_sum]
   refine Finset.sum_congr rfl fun q _ => ?_
   by_cases hq : q ∈ roCacheDom E
-  · simp [hq]
+  · simp only [hq, not_true_eq_false, ↓reduceIte, mul_zero, Finset.sum_const_zero]
   · simp only [hq, not_false_eq_true, ↓reduceIte, Finset.mul_sum]
-    exact Finset.sum_congr rfl fun _ _ => by ring
+    exact Finset.sum_congr rfl fun _ _ => by rw [mul_assoc, mul_assoc]
 
 private theorem bmGood_side_party_le (P : ROMKeyAgreement Query Digest Msg Key) (party : Bool)
     [Fintype Query] [DecidableEq Query] [Fintype Digest] [Nonempty Digest] [DecidableEq Digest]
@@ -186,10 +187,10 @@ private theorem bmGood_side_party_le (P : ROMKeyAgreement Query Digest Msg Key) 
     refine (Finset.sum_congr rfl fun o _ => ?_).le.trans (h2.trans_eq ?_)
     · by_cases hqo : q ∈ o.queries
       · simp only [hqo, ↓reduceIte]
-        congr 1
-        exact Finset.sum_congr rfl fun _ _ =>
-          ite_congr (propext (not_congr hasIntersection_comm)) (fun _ => rfl) (fun _ => rfl)
-      · simp [hqo]
+        exact congrArg (partyIndepWeight P (!true) k hk E T_k o * ·)
+          (Finset.sum_congr rfl fun _ _ =>
+            ite_congr (propext (not_congr hasIntersection_comm)) (fun _ => rfl) (fun _ => rfl))
+      · simp only [hqo, ↓reduceIte]
     · exact congrArg (δ * ·) (sum_ite_not_hasIntersection_mul_comm
         PartyRun.queries PartyRun.queries (roCacheDom E) _ _)
 
@@ -222,41 +223,27 @@ private theorem bmGood_nonAdj_both_le (P : ROMKeyAgreement Query Digest Msg Key)
   have hS_p := bmGood_side_party_le P party r.val hk E T_k δ hnoHeavy
   have hS_o : ∀ q ∉ roCacheDom E,
       (∑ v : PartyRun P party r.val hk, if q ∈ v.queries then
-        w v * (∑ o : PartyRun P (!party) r.val hk, if Eadj v o then u o else 0) else 0) ≤
+        w v * (∑ o : PartyRun P (!party) r.val hk,
+          if ¬ HasIntersection o.queries v.queries (roCacheDom E) then u o else 0) else 0) ≤
       δ * ∑ o : PartyRun P (!party) r.val hk, ∑ v : PartyRun P party r.val hk,
-        if Eadj v o then u o * w v else 0 := fun q hq => by
-    have hpE := roAgreesCache_prob_toReal_pos E
-    have h1 := ((hnoHeavy q hq).trans_eq (congrArg (δ * ·)
-      (bmPrefixGoodProb_eq_graph P r.val hk E T_k))).trans_eq (mul_left_comm δ _ _)
+        if ¬ HasIntersection o.queries v.queries (roCacheDom E) then u o * w v else 0 := by
     cases party
-    · refine (le_of_mul_le_mul_left ((bmGood_side_query_sums_le P r.val hk E T_k q).1.trans h1)
-          hpE).trans_eq ?_
-      rw [Finset.sum_comm]
-      exact congrArg (δ * ·) (Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by
-        dsimp only [Eadj, w, u]
-        exact ite_congr rfl (fun _ => mul_comm _ _) (fun _ => rfl))
-    · refine (Finset.sum_congr rfl fun v _ => ?_).le.trans
-        ((le_of_mul_le_mul_left ((bmGood_side_query_sums_le P r.val hk E T_k q).2.trans h1)
-          hpE).trans_eq ?_)
-      · by_cases hqv : q ∈ v.queries <;> simp only [hqv, ↓reduceIte]
-        · congr 1
-          exact Finset.sum_congr rfl fun _ _ =>
-            ite_congr (propext (not_congr hasIntersection_comm)) (fun _ => rfl) (fun _ => rfl)
-      · exact congrArg (δ * ·) (Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by
-          dsimp only [Eadj, w, u]
-          exact ite_congr (propext (not_congr hasIntersection_comm)) (fun _ => rfl) (fun _ => rfl))
+    · exact bmGood_side_party_le P true r.val hk E T_k δ hnoHeavy
+    · exact bmGood_side_party_le P false r.val hk E T_k δ hnoHeavy
   refine ⟨bmGood_nonAdj_le w u (partyIndepWeight_nonneg P party _ _ _ _)
       (partyIndepWeight_nonneg P (!party) _ _ _ _) PartyRun.queries PartyRun.queries (roCacheDom E)
       Eadj (fun _ _ h => (not_not.mp h).imp fun q ⟨h1, h2, h3⟩ => ⟨mem_sdiff.mpr ⟨h1, h3⟩, h2⟩)
       P.totalBudget (hcard party) δ hδ hS_p, fun b => ?_⟩
-  rw [Finset.sum_comm]
-  refine (bmGood_nonAdj_le u w (partyIndepWeight_nonneg P (!party) _ _ _ _)
-      (partyIndepWeight_nonneg P party _ _ _ _) PartyRun.queries PartyRun.queries (roCacheDom E)
-      (fun b' a' => Eadj a' b')
-      (fun _ _ h => (not_not.mp h).imp fun q ⟨h1, h2, h3⟩ => ⟨mem_sdiff.mpr ⟨h2, h3⟩, h1⟩)
-      P.totalBudget (hcard (!party)) δ hδ hS_o b).trans_eq ?_
-  exact congrArg _ (Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by
-    simp [mul_comm])
+  have hB := bmGood_nonAdj_le u w (partyIndepWeight_nonneg P (!party) _ _ _ _)
+    (partyIndepWeight_nonneg P party _ _ _ _) PartyRun.queries PartyRun.queries (roCacheDom E)
+    (fun b' a' => ¬ HasIntersection b'.queries a'.queries (roCacheDom E))
+    (fun _ _ h => (not_not.mp h).imp fun q ⟨h1, h2, h3⟩ => ⟨mem_sdiff.mpr ⟨h1, h3⟩, h2⟩)
+    P.totalBudget (hcard (!party)) δ hδ hS_o b
+  refine (Finset.sum_congr rfl fun a _ => ite_congr (propext (not_congr (not_congr
+    hasIntersection_comm))) (fun _ => congrArg (w a * ·) (Finset.sum_congr rfl fun _ _ =>
+      ite_congr (propext (not_congr hasIntersection_comm)) (fun _ => rfl) (fun _ => rfl)))
+    (fun _ => rfl)).le.trans (hB.trans_eq (congrArg (((P.totalBudget : ℝ) * δ) * ·)
+      (sum_ite_not_hasIntersection_mul_comm PartyRun.queries PartyRun.queries (roCacheDom E) u w)))
 
 private theorem bmFailAt_query_sum_general (P : ROMKeyAgreement Query Digest Msg Key) (party : Bool)
     [Fintype Query] [DecidableEq Query] [Fintype Digest] [Nonempty Digest] [DecidableEq Digest]
@@ -296,7 +283,7 @@ private theorem bmFailAt_query_sum_general (P : ROMKeyAgreement Query Digest Msg
   calc _ ≤ ∑ q : Query, (roFirstQueryProb (P.partyStep party r s (List.ofFn T_k)) q).toReal *
           (c * ∑ o, if Eadj v o then u o else 0) := Finset.sum_le_sum fun q _ => by
         by_cases hq : q ∈ roCacheDom E
-        · simp [hq, mul_nonneg ENNReal.toReal_nonneg hfac_nn]
+        · simp only [hq, not_true_eq_false, ↓reduceIte, mul_nonneg ENNReal.toReal_nonneg hfac_nn]
         · simp only [hq, not_false_eq_true, ↓reduceIte]
           exact mul_le_mul_of_nonneg_left (bmGraph_query_cond_le w u Eadj
             (partyIndepWeight_nonneg P party _ _ _ _)
@@ -356,7 +343,11 @@ private theorem bmFailAt_fiber_core (P : ROMKeyAgreement Query Digest Msg Key) (
       rw [mul_left_comm ((P.stepBound r : ℝ) * c) pE, Finset.mul_sum]
       refine congrArg (pE * ·) (Finset.sum_congr rfl fun _ _ => ?_)
       rw [Finset.mul_sum, Finset.mul_sum, Finset.mul_sum, Finset.mul_sum]
-      exact Finset.sum_congr rfl fun _ _ => by split_ifs <;> ring]
+      exact Finset.sum_congr rfl fun _ _ => by
+        split_ifs
+        · simp only [mul_zero]
+        · rw [mul_assoc (P.stepBound r : ℝ), mul_left_comm c (w _),
+            mul_left_comm (P.stepBound r : ℝ) (w _)]]
   refine mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun v _ => mul_le_mul_of_nonneg_left
     (bmFailAt_query_sum_general P party r T_k E δ hδ hη hWE_p hnoHeavy
       v.lastState (P.partyStep_bounded party r _ _ hsp) v)
@@ -400,11 +391,12 @@ private theorem bmFailAt_fiber_party_le (P : ROMKeyAgreement Query Digest Msg Ke
     (fun vA vB => ∑ q ∈ S vA vB,
       (roFirstQueryProb (P.partyStep party r (activeState vA vB party) (List.ofFn T_k)) q).toReal)
     (fun H => (Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ =>
-      Finset.sum_congr rfl fun _ _ => by congr 1).trans
+      Finset.sum_congr rfl fun _ _ => by dsimp only; split_ifs <;> rfl).trans
       (execPrefix_hit_eq P party r hsp hb1 H T_k E))
   dsimp only at hfib
   refine (le_of_eq ((Finset.sum_congr rfl fun ⟨_, _, _, _⟩ _ => by
-    dsimp only; congr 1).trans hfib)).trans ?_
+    dsimp only
+    split_ifs <;> rfl).trans hfib)).trans ?_
   rw [bmPrefixGoodProb_eq_graph P r.val hk E T_k]
   have hpE := roAgreesCache_prob_toReal_pos E
   rw [bmPrefixGoodProb_eq_graph P r.val hk E T_k] at hpos
@@ -452,15 +444,16 @@ private theorem bmFailAt_fiber_le_goodProb (P : ROMKeyAgreement Query Digest Msg
   intro hk
   unfold bmPrefixGoodProb bmFailAtStepPred
   refine Finset.sum_le_sum fun ⟨H, T, vA, vB⟩ _ => ?_
-  by_cases hA : roAgreesCache H E <;> by_cases hT : truncateTranscript hk T = T_k
+  by_cases hA : roAgreesCache H E ∧ truncateTranscript hk T = T_k
   · by_cases h3 : HasIntersection (vA.truncate hk le_rfl).queries
         (vB.truncate hk le_rfl).queries (roCacheDom E)
-    · simp [hA, hT, h3]
-    · simp only [hA, hT, h3, not_false_eq_true, true_and, ↓reduceIte]
-      exact mul_le_of_le_one_right ENNReal.toReal_nonneg (by split_ifs <;> norm_num)
-  · simp [hA, hT]
-  · simp [hA, hT]
-  · simp [hA, hT]
+    · simp only [hA.1, hA.2, h3, not_true_eq_false, and_self, and_false, false_and, ↓reduceIte,
+        mul_zero, le_rfl]
+    · simp only [hA.1, hA.2, h3, not_false_eq_true, and_self, ↓reduceIte]
+      exact mul_le_of_le_one_right ENNReal.toReal_nonneg
+        (by split_ifs <;> first | exact le_rfl | exact zero_le_one)
+  · simp only [hA, ↓reduceIte]
+    exact (ite_eq_right fun h => absurd ⟨h.1, h.2.1⟩ hA).symm.le
 
 /-- Valid-fiber bound for `bmHeavyQueryEve_failAt_le` on a nonempty prefix (`0 < r.1`). -/
 private theorem bmFailAt_valid_fiber_le (P : ROMKeyAgreement Query Digest Msg Key)
@@ -488,23 +481,29 @@ private theorem bmFailAt_valid_fiber_le (P : ROMKeyAgreement Query Digest Msg Ke
   rcases hex with ⟨T, hT, hv⟩
   let H0 : Query → Digest := fun q => (E q).getD (Classical.choice inferInstance)
   have hst0 : bmPrefixState P δ H0 T r.val hk = (E, false) :=
-    (bmPrefixState_eq_iff P δ H0 T r.val hk E false).mpr ⟨hv, fun q d hq => by simp [H0, hq]⟩
+    (bmPrefixState_eq_iff P δ H0 T r.val hk E false).mpr
+      ⟨hv, fun q d hq => by simp only [H0, hq, Option.getD_some]⟩
   have hnoHeavy : ∀ q ∉ roCacheDom E,
       bmPrefixGoodQueryProb P r.val hk E T_k q ≤ δ * bmPrefixGoodProb P r.val hk E T_k := by
     have h := (bmPrefixState_not_ab_no_heavy P δ H0 T r.val hk0 hk (by rw [hst0])).2
-    simpa [hst0, hT] using h
+    simpa only [hst0, hT] using h
   refine (?_ : _ ≤ c * bmPrefixGoodProb P r.val hk E T_k).trans
     (mul_le_mul_of_nonneg_left (bmPrefixGoodProb_bounds P r.val hk E T_k).2 hc_nn)
   by_cases hpos : 0 < bmPrefixGoodProb P r.val hk E T_k
-  · have hfp := bmFailAt_fiber_party_le P (P.speaker r) r rfl hb1 T_k E δ hδ hη hpos hnoHeavy
-    refine (Finset.sum_le_sum fun ⟨H, T', vA, vB⟩ _ => ?_).trans hfp
-    have hlogA : (vA.truncate r.isLt le_rfl).log (Fin.last r.val) = vA.log r := rfl
-    have hlogB : (vB.truncate r.isLt le_rfl).log (Fin.last r.val) = vB.log r := rfl
-    by_cases hA : roAgreesCache H E <;> by_cases hTk : truncateTranscript hk T' = T_k <;>
-      by_cases h3 : HasIntersection (vA.truncate hk le_rfl).queries
-        (vB.truncate hk le_rfl).queries (roCacheDom E) <;>
-      cases hsp : P.speaker r <;>
-        simp [bmFailAtStepPred, hA, hTk, h3, activeTurnQueries, hlogA, hlogB, hsp]
+  · refine (Finset.sum_le_sum fun ⟨H, T', vA, vB⟩ _ => ?_).trans
+      (bmFailAt_fiber_party_le P (P.speaker r) r rfl hb1 T_k E δ hδ hη hpos hnoHeavy)
+    by_cases hAT : roAgreesCache H E ∧ truncateTranscript hk T' = T_k
+    · by_cases h3 : HasIntersection (vA.truncate hk le_rfl).queries
+          (vB.truncate hk le_rfl).queries (roCacheDom E)
+      · simp only [bmFailAtStepPred, hAT.1, hAT.2, h3, not_true_eq_false, and_self, and_false,
+          false_and, ↓reduceIte, mul_zero, le_rfl]
+      · cases hsp : P.speaker r <;>
+          simp only [bmFailAtStepPred, hAT.1, hAT.2, h3, not_false_eq_true, activeTurnQueries,
+            hsp, Bool.false_eq_true, Bool.true_eq_false, true_and, ↓reduceIte,
+            mul_ite, mul_one, mul_zero] <;>
+          exact le_of_eq (ite_congr rfl (fun _ => rfl) (fun _ => rfl))
+    · simp only [hAT, ↓reduceIte]
+      exact (ite_eq_right fun h => absurd ⟨h.1, h.2.1⟩ hAT).symm.le
   · have hG0 : bmPrefixGoodProb P r.val hk E T_k = 0 :=
       le_antisymm (not_lt.mp hpos) (bmPrefixGoodProb_bounds P r.val hk E T_k).1
     rw [hG0, mul_zero]
@@ -533,7 +532,8 @@ private theorem bmValid_prefix_prob_sum_eq_one (P : ROMKeyAgreement Query Digest
       split_ifs
       · unfold realPrefixCacheProb
         exact Finset.sum_congr rfl fun ⟨_, _, _, _⟩ _ => by
-          dsimp only; split_ifs <;> ring
+          dsimp only
+          split_ifs <;> [exact (mul_one _).symm; rfl]
       · rfl
 
 /-- Weighted sum of valid prefix-`k` fiber probabilities equals the scalar factor `c`. -/
@@ -546,12 +546,10 @@ theorem bmValid_prefix_const_prob_sum (P : ROMKeyAgreement Query Digest Msg Key)
       if ∃ T, truncateTranscript hk T = T_k ∧ bmValid P δ T k hk E ab then
         c * realPrefixCacheProb P k hk E T_k else 0) = c := by
   classical
-  have hpull : ∀ T_k E ab,
-      (if ∃ T, truncateTranscript hk T = T_k ∧ bmValid P δ T k hk E ab then
-        c * realPrefixCacheProb P k hk E T_k else 0) =
-      c * (if ∃ T, truncateTranscript hk T = T_k ∧ bmValid P δ T k hk E ab then
-        realPrefixCacheProb P k hk E T_k else 0) := fun _ _ _ => by split_ifs <;> ring
-  simp_rw [hpull, ← Finset.mul_sum]
+  have hmul : ∀ (p : Prop) [Decidable p] (x : ℝ),
+      (if p then c * x else 0) = c * if p then x else 0 := fun _ _ _ => by
+    split_ifs <;> simp only [mul_zero]
+  simp_rw [hmul, ← Finset.mul_sum]
   rw [bmValid_prefix_prob_sum_eq_one P δ k hk, mul_one]
 
 /-- Failure cannot occur on turn `0` because prior query sets are empty. -/
@@ -568,7 +566,8 @@ private theorem not_bmFailAt_of_turn_zero (P : ROMKeyAgreement Query Digest Msg 
   subst hr0
   rcases hf with ⟨_, _, hhit⟩
   cases hsp : P.speaker ⟨0, hr⟩ <;>
-    simp [hsp, partyRun_truncate_queries_zero] at hhit
+    simp only [hsp, Bool.true_eq_false, ↓reduceIte, partyRun_truncate_queries_zero,
+      empty_sdiff, notMem_empty, and_false, exists_false] at hhit
 
 /-- **Per-Turn Failure Bound**: on any turn `r` with `P.stepBound r ≤ 1`,
 `Pr[BMFailAt P δ r] ≤ P.stepBound r * (δ / (1 - 2 * η) ^ 2)`. -/
@@ -590,26 +589,14 @@ theorem bmHeavyQueryEve_failAt_le (P : ROMKeyAgreement Query Digest Msg Key)
     exact hc_nn
   · have hk0 : 0 < r.val := Nat.pos_of_ne_zero hr0
     let hk := Nat.le_of_lt r.isLt
-    have hL' : (∑ x, if BMFailAt P δ r x then (μ x).toReal else 0) =
-        ∑ T_k : Fin r.val → Msg, ∑ E : ROCache Query Digest, ∑ ab : Bool,
-          if ∃ T, truncateTranscript hk T = T_k ∧ bmValid P δ T r.val hk E ab then
-            ∑ x : (Query → Digest) × (Fin P.rounds → Msg) ×
-                PartyRun P false P.rounds le_rfl × PartyRun P true P.rounds le_rfl,
-              let (H, T, vA, vB) := x
-              if roAgreesCache H E ∧ truncateTranscript hk T = T_k then
-                (fullPrefixLaw P P.rounds le_rfl x).toReal *
-                  if ab = false ∧ bmFailAtStepPred P r E vA vB then 1 else 0
-              else 0 else 0 := by
-      have hpL := bmPrefix_fiber_partition P δ r.val hk (fun _ _ E ab vA vB =>
-        if ab = false ∧ bmFailAtStepPred P r E vA vB then 1 else 0)
-      refine ((Finset.sum_congr rfl fun ⟨H, T, vA, vB⟩ _ => by
-        unfold BMFailAt bmFailAtStepPred; dsimp only; split_ifs <;> ring).trans hpL).trans ?_
-      exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ =>
-        Finset.sum_congr rfl fun _ _ => by
-          split_ifs <;> [exact Finset.sum_congr rfl fun ⟨_, _, _, _⟩ _ => rfl; rfl]
-    rw [hL']
-    refine (Finset.sum_le_sum fun T_k _ => Finset.sum_le_sum fun E _ =>
-      Finset.sum_le_sum fun ab _ => ?_).trans_eq (bmValid_prefix_const_prob_sum P δ c r.val hk)
+    refine ((Finset.sum_congr rfl fun ⟨H, T, vA, vB⟩ _ => by
+      unfold BMFailAt bmFailAtStepPred
+      dsimp only
+      split_ifs <;> first | exact (mul_one _).symm | exact (mul_zero _).symm).trans
+      (bmPrefix_fiber_partition P δ r.val hk (fun _ _ E ab vA vB =>
+        if ab = false ∧ bmFailAtStepPred P r E vA vB then 1 else 0))).le.trans
+      ((Finset.sum_le_sum fun T_k _ => Finset.sum_le_sum fun E _ =>
+        Finset.sum_le_sum fun ab _ => ?_).trans_eq (bmValid_prefix_const_prob_sum P δ c r.val hk))
     by_cases hex : ∃ T, truncateTranscript hk T = T_k ∧ bmValid P δ T r.val hk E ab
     · simp only [hex, ↓reduceIte]
       cases ab with
@@ -619,9 +606,10 @@ theorem bmHeavyQueryEve_failAt_le (P : ROMKeyAgreement Query Digest Msg Key)
         exact mul_nonneg hc_nn ((bmPrefixGoodProb_bounds P r.val hk E T_k).1.trans
           (bmPrefixGoodProb_bounds P r.val hk E T_k).2)
       | false =>
-        exact (le_of_eq (Finset.sum_congr rfl fun ⟨_, _, _, _⟩ _ => by simp)).trans
-          (bmFailAt_valid_fiber_le P δ hδ hη r hb1 hk0 T_k E hex)
-    · simp [hex]
+        exact (Finset.sum_congr rfl fun ⟨_, _, _, _⟩ _ => by
+          dsimp only
+          simp only [true_and]).le.trans (bmFailAt_valid_fiber_le P δ hδ hη r hb1 hk0 T_k E hex)
+    · simp only [hex, ↓reduceIte, le_rfl]
 
 /-- **Total Failure Bound**: for any seminormal protocol `P`,
 `Pr[BMFail P δ] ≤ (P.totalBudget * δ) / (1 - 2 * P.totalBudget * δ) ^ 2`. -/
@@ -642,7 +630,7 @@ theorem bmHeavyQueryEve_fail_le (P : ROMKeyAgreement Query Digest Msg Key)
     by_cases hf : BMFail P δ x
     · simp only [hf, ↓reduceIte]
       rcases hf with ⟨r, _, hfr⟩
-      simpa [hfr] using Finset.single_le_sum
+      simpa only [hfr, ↓reduceIte] using Finset.single_le_sum
         (f := fun r : Fin P.rounds => if BMFailAt P δ r x then (μ x).toReal else 0)
         (fun _ _ => by split_ifs <;> [exact ENNReal.toReal_nonneg; exact le_rfl]) (mem_univ r)
     · simp only [hf, ↓reduceIte]

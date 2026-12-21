@@ -10,8 +10,6 @@ module
 public import CslibFrontier.Crypto.Computational.KeyExchange.RandomOracle.Model
 
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Generic Adaptive Eavesdropper Framework and Potential Bound
@@ -123,25 +121,14 @@ private theorem map_init_execPrefix (P : ROMKeyAgreement Query Digest Msg Key)
   refine congrArg (PMF.bind _) (funext fun ⟨T, vA, vB⟩ => ?_)
   dsimp only
   rw [PMF.map_comp]
-  have hfun : (Function.comp
-      (fun (x : (Fin (k + 1) → Msg) × P.PartyRun false (k + 1) hk × P.PartyRun true (k + 1) hk) =>
-        (Fin.init x.1, x.2.1.truncate (Nat.le_succ k) hk, x.2.2.truncate (Nat.le_succ k) hk))
-      fun p : (Msg × P.partyState (P.speaker ⟨k, hk⟩)) × List (Query × Digest) =>
-        let ((m, s'), raw) := p
-        let L : BoundedLog Query Digest (P.partyTurnBound (P.speaker ⟨k, hk⟩) ⟨k, hk⟩) :=
-          if hlen : raw.length ≤ P.partyTurnBound (P.speaker ⟨k, hk⟩) ⟨k, hk⟩ then
-            ⟨raw, hlen⟩ else BoundedLog.nil
-        (Fin.snoc T m, extendRuns vA vB (P.speaker ⟨k, hk⟩) s' L)) =
-      Function.const _ (T, vA, vB) := by
-    have htr : ∀ (sp : Bool) (s' : P.partyState sp)
-        (L : BoundedLog Query Digest (P.partyTurnBound sp ⟨k, hk⟩)),
-        (extendRuns vA vB sp s' L).1.truncate (Nat.le_succ k) hk = vA ∧
-        (extendRuns vA vB sp s' L).2.truncate (Nat.le_succ k) hk = vB := by
-      intro sp s' L; cases sp <;> simp [extendRuns, PartyRun.truncate_snoc]
-    funext ⟨⟨m, s'⟩, raw⟩
-    dsimp only [Function.comp_def, Function.const]
-    exact Prod.ext (by simp [Fin.init_snoc]) (Prod.ext (htr _ s' _).1 (htr _ s' _).2)
-  rw [hfun, PMF.map_const]
+  have htr : ∀ (sp : Bool) (s' : P.partyState sp)
+      (L : BoundedLog Query Digest (P.partyTurnBound sp ⟨k, hk⟩)),
+      (extendRuns vA vB sp s' L).1.truncate (Nat.le_succ k) hk = vA ∧
+      (extendRuns vA vB sp s' L).2.truncate (Nat.le_succ k) hk = vB := fun sp _ _ => by
+    cases sp <;> simp only [extendRuns, PartyRun.truncate_snoc, and_self]
+  exact (congrArg (PMF.map · _) (funext fun ⟨⟨m, s'⟩, raw⟩ =>
+    Prod.ext (Fin.init_snoc (α := fun _ : Fin (k + 1) => Msg) m T)
+      (Prod.ext (htr _ s' _).1 (htr _ s' _).2))).trans (PMF.map_const _ _)
 
 /-- Truncating `execPrefix m` down to length `k ≤ m` equals `execPrefix k`. -/
 theorem map_truncate_execPrefix (P : ROMKeyAgreement Query Digest Msg Key)
@@ -153,34 +140,14 @@ theorem map_truncate_execPrefix (P : ROMKeyAgreement Query Digest Msg Key)
   induction m with
   | zero =>
     obtain rfl : k = 0 := Nat.le_zero.mp hkm
-    have hid : (fun x : (Fin 0 → Msg) × PartyRun P false 0 hm × PartyRun P true 0 hm =>
-        let (T, vA, vB) := x
-        (truncateTranscript (le_refl 0) T, vA.truncate (le_refl 0) hm,
-          vB.truncate (le_refl 0) hm)) = id := funext fun ⟨_, _, _⟩ => rfl
-    rw [hid, PMF.map_id]
+    exact (congrArg (PMF.map · _) (funext fun ⟨_, _, _⟩ => rfl)).trans (PMF.map_id _)
   | succ m ih =>
     rcases Nat.eq_or_lt_of_le hkm with rfl | hlt
-    · have hid : (fun x : (Fin (m + 1) → Msg) ×
-          PartyRun P false (m + 1) hm × PartyRun P true (m + 1) hm =>
-          let (T, vA, vB) := x
-          (truncateTranscript le_rfl T, vA.truncate le_rfl hm, vB.truncate le_rfl hm)) = id :=
-        funext fun ⟨_, _, _⟩ => rfl
-      rw [hid, PMF.map_id]
+    · exact (congrArg (PMF.map · _) (funext fun ⟨_, _, _⟩ => rfl)).trans (PMF.map_id _)
     · have hkm' : k ≤ m := Nat.lt_succ_iff.mp hlt
-      have hcomp :
-          (fun x : (Fin (m + 1) → Msg) ×
-              PartyRun P false (m + 1) hm × PartyRun P true (m + 1) hm =>
-            let (T, vA, vB) := x
-            (truncateTranscript hkm T, vA.truncate hkm hm, vB.truncate hkm hm)) =
-          (fun x : (Fin m → Msg) × PartyRun P false m (Nat.le_of_succ_le hm) ×
-              PartyRun P true m (Nat.le_of_succ_le hm) =>
-            let (T, vA, vB) := x
-            (truncateTranscript hkm' T, vA.truncate hkm' (Nat.le_of_succ_le hm),
-              vB.truncate hkm' (Nat.le_of_succ_le hm))) ∘
-            (fun (T, vA, vB) =>
-              (Fin.init T, vA.truncate (Nat.le_succ m) hm, vB.truncate (Nat.le_succ m) hm)) :=
-        funext fun ⟨_, _, _⟩ => rfl
-      rw [hcomp, ← PMF.map_comp, map_init_execPrefix, ih hkm' (Nat.le_of_succ_le hm)]
+      exact (congrArg (PMF.map · _) (funext fun ⟨_, _, _⟩ => rfl)).trans
+        ((PMF.map_comp ..).symm.trans (by
+          rw [map_init_execPrefix, ih hkm' (Nat.le_of_succ_le hm)]))
 
 /-- Prefix queries of `party` are a subset of its full-execution queries. -/
 theorem PartyRun.truncate_queries_subset {P : ROMKeyAgreement Query Digest Msg Key} {party : Bool}
@@ -625,18 +592,11 @@ private theorem evePrefixOracleComp_eval_eq (P : ROMKeyAgreement Query Digest Ms
     have hcard_prev := Finset.card_le_card
       (evePhaseLoop_dom_subset (pick ⟨k, hk⟩ (truncateTranscript hk T)) H (Fintype.card Query)
         (evePrefixCache P pick H T k (Nat.le_of_succ_le hk)))
-    rw [evePrefixOracleComp, eval_runLog_bind_map_fst,
-      show ((ProbComp.eval ((evePrefixOracleComp P pick T k (Nat.le_of_succ_le hk) Q_max
-          (fun _ => none)).runLog fun q => pure (H q))).bind fun ((E', rem), _) =>
-            (ProbComp.eval ((evePhaseOracleComp (pick ⟨k, hk⟩ (truncateTranscript hk T))
-              rem E').runLog fun q => pure (H q))).map Prod.fst) =
-        ((ProbComp.eval ((evePrefixOracleComp P pick T k (Nat.le_of_succ_le hk) Q_max
-            (fun _ => none)).runLog fun q => pure (H q))).map Prod.fst).bind
-          fun (E', rem) => (ProbComp.eval ((evePhaseOracleComp (pick ⟨k, hk⟩
-            (truncateTranscript hk T)) rem E').runLog fun q => pure (H q))).map Prod.fst from by
-        rw [PMF.bind_map]; exact congrArg (PMF.bind _) (funext fun ⟨⟨_, _⟩, _⟩ => rfl),
-      ih (Nat.le_of_succ_le hk) (hcard_prev.trans hfit), PMF.pure_bind]
-    dsimp only
+    rw [evePrefixOracleComp, eval_runLog_bind_map_fst]
+    refine (PMF.bind_map _ Prod.fst fun (E', rem) =>
+      (ProbComp.eval ((evePhaseOracleComp (pick ⟨k, hk⟩ (truncateTranscript hk T))
+        rem E').runLog fun q => pure (H q))).map Prod.fst).symm.trans ?_
+    rw [ih (Nat.le_of_succ_le hk) (hcard_prev.trans hfit), PMF.pure_bind]
     dsimp only [evePrefixCache] at hfit ⊢
     rw [evePhaseOracleComp_eval_eq _ H (Fintype.card Query) _ _ (by omega) (Nat.sub_le _ _)]
     exact congrArg PMF.pure (Prod.ext rfl (by omega))
@@ -653,19 +613,12 @@ theorem eveTruncatedOracleComp_eq_of_card_le (P : ROMKeyAgreement Query Digest M
       PMF.pure (eveMultiRoundCache P pick H T) := by
   unfold eveTruncatedOracleComp
   unfold eveMultiRoundCache at hfit ⊢
-  rw [eval_runLog_bind_map_fst,
-    show ((ProbComp.eval ((evePrefixOracleComp P pick T P.rounds le_rfl Q_max
-        (fun _ => none)).runLog fun q => pure (H q))).bind fun ((E', _), _) =>
-          (ProbComp.eval ((pure E' : ProbOracleComp (ROSpec Query Digest)
-            (ROCache Query Digest)).runLog fun q => pure (H q))).map Prod.fst) =
-      ((ProbComp.eval ((evePrefixOracleComp P pick T P.rounds le_rfl Q_max
-        (fun _ => none)).runLog fun q => pure (H q))).map Prod.fst).map Prod.fst
-      from by
-        rw [PMF.map_comp]
-        dsimp only [PMF.map]
-        exact congrArg (PMF.bind _)
-          (funext fun ⟨⟨_, _⟩, _⟩ => by simp [eval_runLog_pure]),
-    evePrefixOracleComp_eval_eq P pick H T Q_max P.rounds le_rfl hfit, PMF.pure_map]
+  rw [eval_runLog_bind_map_fst]
+  simp only [eval_runLog_pure, PMF.pure_map]
+  change (ProbComp.eval ((evePrefixOracleComp P pick T P.rounds le_rfl Q_max
+    (fun _ => none)).runLog fun q => pure (H q))).map (Prod.fst ∘ Prod.fst) = _
+  rw [← PMF.map_comp, evePrefixOracleComp_eval_eq P pick H T Q_max P.rounds le_rfl hfit,
+    PMF.pure_map]
 
 /-! ### Prefix-Fiber Probabilities and Potential Submartingale -/
 
@@ -711,19 +664,22 @@ private theorem fiber_sum_split_query {α : Type*} [Fintype Query] [DecidableEq 
   by_cases hE : roAgreesCache H E
   · simp only [hE, ↓reduceIte]
     rw [Finset.sum_eq_single (H q)]
-    · simp [roAgreesCache_update H E q hE]
+    · simp only [roAgreesCache_update H E q hE, ↓reduceIte]
     · intro d _ hne
       have hnot : ¬ roAgreesCache H (Function.update E q (some d)) := fun h =>
-        hne (h q d (by simp)).symm
-      simp [hnot]
-    · intro h; exact absurd (Finset.mem_univ _) h
-  · simp only [hE, ↓reduceIte]; symm
+        hne (h q d (Function.update_self q (some d) E)).symm
+      simp only [hnot, ↓reduceIte]
+    · intro h
+      exact absurd (Finset.mem_univ _) h
+  · simp only [hE, ↓reduceIte]
+    symm
     exact Finset.sum_eq_zero fun d _ => by
       have hnot : ¬ roAgreesCache H (Function.update E q (some d)) := fun h => by
-        apply hE; intro y dy hy
-        have hne : y ≠ q := fun hq' => by rw [hq'] at hy; simp [hq] at hy
-        exact h y dy (by simpa [Function.update_of_ne hne] using hy)
-      simp [hnot]
+        apply hE
+        intro y dy hy
+        have hne : y ≠ q := fun hq' => by cases (hq' ▸ hy).symm.trans hq
+        exact h y dy ((Function.update_of_ne hne (some d) E).trans hy)
+      simp only [hnot, ↓reduceIte]
 
 /-- Split a full-execution prefix-fiber sum on `E0` by the answer `H q = d`. -/
 private theorem fullPrefix_fiber_split_query (P : ROMKeyAgreement Query Digest Msg Key)
@@ -760,15 +716,16 @@ private theorem fullPrefix_fiber_split_query (P : ROMKeyAgreement Query Digest M
     refine Finset.sum_congr rfl fun H _ => ?_
     simp only [Fintype.sum_prod_type]
     refine Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ =>
-      Finset.sum_congr rfl fun _ _ => by by_cases h1 : roAgreesCache H E0 <;> simp [h1]
+      Finset.sum_congr rfl fun _ _ => by
+        by_cases h1 : roAgreesCache H E0 <;> simp only [h1, true_and, false_and, ↓reduceIte]
   rw [hL, fiber_sum_split_query E0 q hq]
   refine Finset.sum_congr rfl fun d _ => Finset.sum_congr rfl fun H _ => ?_
   simp only [Fintype.sum_prod_type]
   refine Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ =>
     Finset.sum_congr rfl fun _ _ => ?_
   by_cases h1 : roAgreesCache H (Function.update E0 q (some d))
-  · simp [h1, h1 q d (by simp)]
-  · simp [h1]
+  · simp only [h1, h1 q d (Function.update_self q (some d) E0), true_and, ↓reduceIte]
+  · simp only [h1, false_and, ↓reduceIte]
 
 /-! ### Single-Phase Stopping-Time Bound -/
 
@@ -799,18 +756,12 @@ private theorem fullPrefix_fiber_split_query_and (P : ROMKeyAgreement Query Dige
   classical
   have h1 := fullPrefix_fiber_split_query P k hk T_k E0 q hq
     (fun E x => if Q E x.1 x then w x else 0)
-  refine Eq.trans ?_ (h1.trans ?_)
-  · refine Finset.sum_congr rfl fun ⟨H, T, vA, vB⟩ _ => ?_
+  refine (Finset.sum_congr rfl fun ⟨H, T, vA, vB⟩ _ => by
     dsimp only
-    by_cases hE : roAgreesCache H E0 <;> by_cases hT : truncateTranscript hk T = T_k <;>
-      by_cases hQ : Q (Function.update E0 q (some (H q))) H (H, T, vA, vB) <;>
-      simp [hE, hT, hQ]
-  · refine Finset.sum_congr rfl fun d _ => Finset.sum_congr rfl fun ⟨H, T, vA, vB⟩ _ => ?_
-    dsimp only
-    by_cases hE : roAgreesCache H (Function.update E0 q (some d)) <;>
-      by_cases hT : truncateTranscript hk T = T_k <;>
-      by_cases hQ : Q (Function.update E0 q (some d)) H (H, T, vA, vB) <;>
-      simp [hE, hT, hQ]
+    simp only [← and_assoc, ite_and]).trans (h1.trans
+    (Finset.sum_congr rfl fun d _ => Finset.sum_congr rfl fun ⟨H, T, vA, vB⟩ _ => by
+      dsimp only
+      simp only [← and_assoc, ite_and]))
 
 /-- `evePhaseLoop_stopping_and_le` when the loop leaves `E0` unchanged for every oracle. -/
 private theorem evePhaseLoop_stopping_and_le_const (P : ROMKeyAgreement Query Digest Msg Key)
@@ -849,13 +800,13 @@ private theorem evePhaseLoop_stopping_and_le_const (P : ROMKeyAgreement Query Di
     rw [realPrefixCacheProb] at h1
     refine le_trans (le_of_eq (congrArg (lam * ·) ?_)) (h1.trans_eq ?_)
     · refine Finset.sum_congr rfl fun ⟨H, _, _, _⟩ _ => ?_
-      simp [hconst H, hS0]
+      simp only [hconst H, hS0, and_true]
     · refine Finset.sum_congr rfl fun ⟨H, _, _, _⟩ _ => ?_
-      simp [hconst H, hS0]
+      simp only [hconst H, hS0, and_true]
   · have h0 (H) : ¬ S (evePhaseLoop pick H fuel E0) := by
       rw [hconst H]
       exact hS0
-    simp [h0]
+    simp only [h0, and_false, ↓reduceIte, Finset.sum_const_zero, mul_zero, le_rfl]
 
 /-- Single-phase stopping-time bound for `evePhaseLoop`: if every extension `E` of `E0`
 satisfying `S` has conditional probability at least `lam` of `Bad` on its `(E, T_k)` fiber, then
@@ -898,12 +849,12 @@ theorem evePhaseLoop_stopping_and_le (P : ROMKeyAgreement Query Digest Msg Key)
     cases hp : pick E0 with
     | none =>
       exact evePhaseLoop_stopping_and_le_const P k hk T_k Bad S pick lam (fuel + 1) E0 hS
-        fun _ => by simp [evePhaseLoop, hp]
+        fun _ => by simp only [evePhaseLoop, hp]
     | some q =>
       by_cases hq : E0 q = none
       · have hstep (H : Query → Digest) : evePhaseLoop pick H (fuel + 1) E0 =
             evePhaseLoop pick H fuel (Function.update E0 q (some (H q))) := by
-          simp [evePhaseLoop, hp, hq]
+          simp only [evePhaseLoop, hp, hq, ↓reduceIte]
         have hih (d : Digest) := ih (Function.update E0 q (some d)) fun E hE hSE =>
           hS E (fun y d' hy => by
             have hne : y ≠ q := fun heq => by
@@ -933,7 +884,7 @@ theorem evePhaseLoop_stopping_and_le (P : ROMKeyAgreement Query Digest Msg Key)
             dsimp only
             split_ifs <;> rfl
       · exact evePhaseLoop_stopping_and_le_const P k hk T_k Bad S pick lam (fuel + 1) E0 hS
-          fun _ => by simp [evePhaseLoop, hp, hq]
+          fun _ => by simp only [evePhaseLoop, hp, hq, ↓reduceIte]
 
 /-- One-step change in the potential `|(Q_A ∪ Q_B) ∩ E| - δ * |E|` when querying uncached `q`. -/
 private theorem potential_step_diff [Fintype Query] [DecidableEq Query]
@@ -943,7 +894,9 @@ private theorem potential_step_diff [Fintype Query] [DecidableEq Query]
         δ * ((roCacheDom (Function.update E0 q (some d))).card : ℝ)) -
       (((Q ∩ roCacheDom E0).card : ℝ) - δ * ((roCacheDom E0).card : ℝ)) =
       (if q ∈ Q then (1 : ℝ) else 0) - δ := by
-  have hnm : q ∉ roCacheDom E0 := by simp [roCacheDom, hq]
+  have hnm : q ∉ roCacheDom E0 := by
+    simp only [roCacheDom, mem_filter, mem_univ, true_and, hq, Option.isSome_none,
+      Bool.false_eq_true, not_false_eq_true]
   have hc1 : (roCacheDom (Function.update E0 q (some d))).card = (roCacheDom E0).card + 1 := by
     rw [roCacheDom_update_some, Finset.card_insert_of_notMem hnm]
   have hc2 : ((Q ∩ roCacheDom (Function.update E0 q (some d))).card : ℝ) =
@@ -952,9 +905,10 @@ private theorem potential_step_diff [Fintype Query] [DecidableEq Query]
     by_cases hmem : q ∈ Q
     · rw [Finset.inter_insert_of_mem hmem,
         Finset.card_insert_of_notMem (fun h => hnm (mem_inter.mp h).2)]
-      simp [hmem]
-    · simp [Finset.inter_insert_of_notMem hmem, hmem]
-  rw [hc1, hc2, Nat.cast_add, Nat.cast_one]; ring
+      simp only [hmem, ↓reduceIte, Nat.cast_add, Nat.cast_one]
+    · simp only [Finset.inter_insert_of_notMem hmem, hmem, ↓reduceIte, add_zero]
+  rw [hc1, hc2, Nat.cast_add, Nat.cast_one, mul_add, mul_one, ← sub_sub,
+    add_sub_right_comm ((Q ∩ roCacheDom E0).card : ℝ), add_sub_assoc, add_sub_cancel_left]
 
 /-- Potential `|(Q_A ∪ Q_B) ∩ dom(E)| - δ * |dom(E)|` for a cache and run pair. -/
 @[expose] noncomputable def prefixPot (P : ROMKeyAgreement Query Digest Msg Key)
@@ -1010,24 +964,18 @@ theorem evePhaseLoop_potential_submartingale (P : ROMKeyAgreement Query Digest M
           by_cases hc : roAgreesCache H E0 ∧ truncateTranscript hk T = T_k
           · simp only [hc, ↓reduceIte, true_and, prefixPot]
             rw [← mul_sub, potential_step_diff E0 q hq (H q) (vA.queries ∪ vB.queries) δ]
-            by_cases hmem : q ∈ vA.queries ∪ vB.queries <;> simp [hmem] <;> ring
-          · have hc' : ¬ (roAgreesCache H E0 ∧ truncateTranscript hk T = T_k ∧
-                q ∈ vA.queries ∪ vB.queries) := fun h => hc ⟨h.1, h.2.1⟩
-            simp only [hc, hc', ↓reduceIte, sub_self, mul_zero]
-        have hstep : (∑ x, let (H, T, vA, vB) := x
-              if roAgreesCache H E0 ∧ truncateTranscript hk T = T_k then
-                (μ x).toReal * prefixPot P δ E0 vA vB else 0) ≤
-            ∑ x, let (H, T, vA, vB) := x
-              if roAgreesCache H E0 ∧ truncateTranscript hk T = T_k then
-                (μ x).toReal * prefixPot P δ (Function.update E0 q (some (H q))) vA vB else 0 := by
-          linarith [hheavy E0 q hp hq, hdiff]
-        refine hstep.trans ?_
+            by_cases hmem : q ∈ vA.queries ∪ vB.queries <;>
+              simp only [hmem, ↓reduceIte, mul_sub, mul_one, mul_zero, mul_comm _ δ, μ]
+          · simp only [hc, ↓reduceIte, mul_zero, sub_zero]
+            exact (ite_eq_right fun (h : roAgreesCache H E0 ∧ truncateTranscript hk T = T_k ∧
+              q ∈ vA.queries ∪ vB.queries) => absurd ⟨h.1, h.2.1⟩ hc).symm
+        refine (sub_nonneg.mp (hdiff.symm ▸ sub_nonneg.mpr (hheavy E0 q hp hq))).trans ?_
         rw [fullPrefix_fiber_split_query P k hk T_k E0 q hq (fun E ⟨H, T, vA, vB⟩ =>
               (μ (H, T, vA, vB)).toReal * prefixPot P δ E vA vB),
           fullPrefix_fiber_split_query P k hk T_k E0 q hq (fun E ⟨H, T, vA, vB⟩ =>
             (μ (H, T, vA, vB)).toReal * prefixPot P δ (evePhaseLoop pick H fuel E) vA vB)]
         exact Finset.sum_le_sum fun d _ => ih (Function.update E0 q (some d))
-      · simp only [hq, ↓reduceIte]; exact le_rfl
+      · simp only [hq, ↓reduceIte, le_rfl]
 
 /-- Partition a full-execution expectation by the `(T_k, E_k)` fiber of `evePrefixCache`. -/
 private theorem evePrefix_fiber_partition (P : ROMKeyAgreement Query Digest Msg Key)
@@ -1065,26 +1013,31 @@ private theorem evePrefix_fiber_partition (P : ROMKeyAgreement Query Digest Msg 
           (μ x).toReal * g H T E vA vB else 0 := by
     rw [Finset.sum_comm]
     refine Finset.sum_congr rfl fun E _ => ?_
-    by_cases hv : ∃ T, truncateTranscript hk T = T_k ∧ evePrefixValid P pick T k hk E <;>
-      simp [hv]
-  simp_rw [h1]; rw [Finset.sum_comm]
+    by_cases hv : ∃ T, truncateTranscript hk T = T_k ∧ evePrefixValid P pick T k hk E
+    · simp only [hv, true_and, ↓reduceIte]
+    · simp only [hv, false_and, ↓reduceIte, Finset.sum_const_zero]
+  simp_rw [h1]
+  rw [Finset.sum_comm]
   refine Finset.sum_congr rfl fun ⟨H, T, vA, vB⟩ _ => ?_
   rw [Finset.sum_eq_single (truncateTranscript hk T)]
   · rw [Finset.sum_eq_single (evePrefixCache P pick H T k hk)]
     · have ⟨hv, hag⟩ := (evePrefixCache_eq_iff P pick H T k hk _).mp rfl
       have hex : ∃ T', truncateTranscript hk T' = truncateTranscript hk T ∧
           evePrefixValid P pick T' k hk (evePrefixCache P pick H T k hk) := ⟨T, rfl, hv⟩
-      simp [hex, hag]
+      simp only [hex, hag, and_self, ↓reduceIte]
     · intro E _ hne
       have hnot : ¬ ((∃ T', truncateTranscript hk T' = truncateTranscript hk T ∧
           evePrefixValid P pick T' k hk E) ∧ roAgreesCache H E) := by
         rintro ⟨⟨T', hT', hvT⟩, hag⟩
         have hvx := (evePrefixValid_depends_on_prefix P pick T' T k hk hT' E).mp hvT
         exact hne ((evePrefixCache_eq_iff P pick H T k hk E).mpr ⟨hvx, hag⟩).symm
-      simp [hnot]
-    · intro h; exact absurd (Finset.mem_univ _) h
-  · intro T_k _ hne; exact Finset.sum_eq_zero fun E _ => by simp [Ne.symm hne]
-  · intro h; exact absurd (Finset.mem_univ _) h
+      simp only [and_true, hnot, ↓reduceIte]
+    · intro h
+      exact absurd (Finset.mem_univ _) h
+  · intro T_k _ hne
+    exact Finset.sum_eq_zero fun E _ => by simp only [Ne.symm hne, and_false, ↓reduceIte]
+  · intro h
+    exact absurd (Finset.mem_univ _) h
 
 /-- Integrate a valid `(T_k, E)`-fiber upper bound `≤ B * realPrefixCacheProb P k hk E T_k` into
 a global full-execution expectation bound `≤ B`. -/
@@ -1125,18 +1078,13 @@ theorem evePrefix_expectation_le_of_fiber (P : ROMKeyAgreement Query Digest Msg 
                 (μ x).toReal * (1 : ℝ) else 0 else 0 := by
         refine Finset.sum_le_sum fun T_k _ => Finset.sum_le_sum fun E _ => ?_
         split_ifs with hex
-        · simpa [realPrefixCacheProb] using hfiber T_k E hex
+        · simpa only [realPrefixCacheProb, mul_one] using hfiber T_k E hex
         · exact le_rfl
     _ = B := by
-        simp_rw [show ∀ T_k E, (if ∃ T, truncateTranscript hk T = T_k ∧
-            evePrefixValid P pick T k hk E then B * ∑ x, let (H, T, _, _) := x
-              if roAgreesCache H E ∧ truncateTranscript hk T = T_k then
-                (μ x).toReal * (1 : ℝ) else 0 else 0) =
-            B * (if ∃ T, truncateTranscript hk T = T_k ∧ evePrefixValid P pick T k hk E then
-              ∑ x, let (H, T, _, _) := x
-                if roAgreesCache H E ∧ truncateTranscript hk T = T_k then
-                  (μ x).toReal * (1 : ℝ) else 0 else 0) from fun _ _ => by split_ifs <;> ring,
-          ← Finset.mul_sum]
+        have hmul : ∀ (p : Prop) [Decidable p] (x : ℝ),
+            (if p then B * x else 0) = B * if p then x else 0 := fun _ _ _ => by
+          split_ifs <;> simp only [mul_zero]
+        simp_rw [hmul, ← Finset.mul_sum]
         rw [← hZpart, mul_one]
 
 /-- Split a length-`k` transcript-prefix fiber sum by the next message `T k = m`. -/
@@ -1165,20 +1113,28 @@ theorem fullPrefix_fiber_split_msg (P : ROMKeyAgreement Query Digest Msg Key)
   · simp only [h1]
     rw [Finset.sum_eq_single (T ⟨k, hk⟩)]
     · have hsnoc : truncateTranscript hk T = Fin.snoc T_k (T ⟨k, hk⟩) := by
-        funext r; refine Fin.lastCases (by simp [truncateTranscript]) (fun j => ?_) r
-        simpa [truncateTranscript] using congrFun h1.2 j
-      simp [hsnoc]
+        funext r
+        refine Fin.lastCases (by simp only [truncateTranscript, Fin.val_last, Fin.snoc_last])
+          (fun j => ?_) r
+        simpa only [truncateTranscript, Fin.val_castSucc, Fin.snoc_castSucc] using congrFun h1.2 j
+      simp only [hsnoc, and_self, ↓reduceIte]
     · intro m _ hne
       have hnot : truncateTranscript hk T ≠ Fin.snoc T_k m := fun h => hne (by
-        simpa [truncateTranscript] using (congrFun h (Fin.last k)).symm)
-      simp [hnot]
-    · intro h; exact absurd (Finset.mem_univ _) h
-  · simp only [h1, ↓reduceIte]; symm
+        simpa only [truncateTranscript, Fin.val_last, Fin.snoc_last] using
+          (congrFun h (Fin.last k)).symm)
+      simp only [hnot, and_false, ↓reduceIte]
+    · intro h
+      exact absurd (Finset.mem_univ _) h
+  · simp only [h1, ↓reduceIte]
+    symm
     exact Finset.sum_eq_zero fun m _ => by
       have hnot : ¬ (roAgreesCache H E ∧ truncateTranscript hk T = Fin.snoc T_k m) := by
-        rintro ⟨hE, hT⟩; apply h1; refine ⟨hE, funext fun j => ?_⟩
-        simpa [truncateTranscript] using congrFun hT j.castSucc
-      simp [hnot]
+        rintro ⟨hE, hT⟩
+        apply h1
+        refine ⟨hE, funext fun j => ?_⟩
+        simpa only [truncateTranscript, Fin.val_castSucc, Fin.snoc_castSucc] using
+          congrFun hT j.castSucc
+      simp only [hnot, ↓reduceIte]
 
 /-- Inductive round-by-round potential nonnegativity for `adaptiveEve_expected_queries_le`. -/
 private theorem adaptiveEve_potential_nonneg (P : ROMKeyAgreement Query Digest Msg Key)
@@ -1199,7 +1155,9 @@ private theorem adaptiveEve_potential_nonneg (P : ROMKeyAgreement Query Digest M
   classical
   induction k with
   | zero =>
-    simp [prefixPot, evePrefixCache, roCacheDom]
+    simp only [prefixPot, evePrefixCache, roCacheDom, Option.isSome_none, Bool.false_eq_true,
+      filter_false, inter_empty, card_empty, Nat.cast_zero, mul_zero, sub_self,
+      Finset.sum_const_zero, le_rfl]
   | succ k ih =>
     refine (ih (Nat.le_of_succ_le hk)).trans ?_
     rw [evePrefix_fiber_partition P pick k (Nat.le_of_succ_le hk)
@@ -1246,26 +1204,18 @@ theorem adaptiveEve_expected_queries_le (P : ROMKeyAgreement Query Digest Msg Ke
   classical
   intro μ
   have hfinal := adaptiveEve_potential_nonneg P pick δ hheavy P.rounds le_rfl
-  have hsum1 : ∑ x, (μ x).toReal = 1 := Cslib.Probability.PMF.sum_toReal μ
-  have hupper : (∑ x, let (H, T, vA, vB) := x
-      (μ x).toReal * (((vA.queries ∪ vB.queries) ∩
-        roCacheDom (eveMultiRoundCache P pick H T)).card : ℝ)) ≤ (P.totalBudget : ℝ) :=
-    (Finset.sum_le_sum fun ⟨_, _, vA, vB⟩ _ => mul_le_mul_of_nonneg_left
-      (Nat.cast_le.mpr ((Finset.card_le_card Finset.inter_subset_left).trans
-        (card_union_queries_le vA vB))) ENNReal.toReal_nonneg).trans_eq
-      (by rw [← Finset.sum_mul, hsum1, one_mul])
-  unfold eveMultiRoundCache at hupper ⊢
-  dsimp only [μ, prefixPot] at hfinal hupper ⊢
-  simp only [mul_sub, Finset.sum_sub_distrib, ← mul_assoc] at hfinal
-  have hswap : (∑ x, (fullPrefixLaw P P.rounds le_rfl x).toReal * δ *
-        ((roCacheDom (evePrefixCache P pick x.1 x.2.1 P.rounds le_rfl)).card : ℝ)) =
-      δ * ∑ x, (fullPrefixLaw P P.rounds le_rfl x).toReal *
-        ((roCacheDom (evePrefixCache P pick x.1 x.2.1 P.rounds le_rfl)).card : ℝ) := by
-    rw [Finset.mul_sum]
-    exact Finset.sum_congr rfl fun _ _ => by ring
-  rw [hswap] at hfinal
-  rw [le_div_iff₀ hδ]
-  linarith
+  unfold eveMultiRoundCache
+  simp only [prefixPot, mul_sub, Finset.sum_sub_distrib, mul_left_comm _ δ,
+    ← Finset.mul_sum] at hfinal
+  have hle : δ * ∑ x, (μ x).toReal *
+      ((roCacheDom (evePrefixCache P pick x.1 x.2.1 P.rounds le_rfl)).card : ℝ) ≤
+      (P.totalBudget : ℝ) :=
+    (sub_nonneg.mp hfinal).trans <|
+      (Finset.sum_le_sum fun ⟨_, _, vA, vB⟩ _ => mul_le_mul_of_nonneg_left
+        (Nat.cast_le.mpr ((Finset.card_le_card Finset.inter_subset_left).trans
+          (card_union_queries_le vA vB))) ENNReal.toReal_nonneg).trans_eq
+        (by rw [← Finset.sum_mul, Cslib.Probability.PMF.sum_toReal μ, one_mul])
+  exact (le_div_iff₀ hδ).mpr ((mul_comm _ _).trans_le hle)
 
 end ROMKeyAgreement
 

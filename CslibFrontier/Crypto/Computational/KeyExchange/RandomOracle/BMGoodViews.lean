@@ -11,8 +11,6 @@ public import CslibFrontier.Crypto.Computational.KeyExchange.RandomOracle.Adapti
 
 import CslibFrontier.Crypto.Computational.KeyExchange.RandomOracle.BipartiteGraph
 import CslibFrontier.Probability.PMF.Expect
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Barak–Mahmoody Good-Views Graph Factorization and Independent-Intersection Bound
@@ -93,8 +91,10 @@ theorem execPrefix_marginal_sum (P : ROMKeyAgreement Query Digest Msg Key)
           (let (T', vA', vB') := y
            if T' = T_k then g vA' vB' else 0) := by
     simp only [Fintype.sum_prod_type]
-    rw [Finset.sum_eq_single T_k (fun T' _ hT' => by simp [hT']) (by simp)]
-    simp
+    rw [Finset.sum_eq_single T_k
+      (fun T' _ hT' => by simp only [hT', ↓reduceIte, mul_zero, Finset.sum_const_zero])
+      (fun h => absurd (Finset.mem_univ T_k) h)]
+    simp only [↓reduceIte]
   rw [hR, ← map_truncate_execPrefix P hk le_rfl H, Cslib.Probability.PMF.sum_map_mul]
   simp only [Fintype.sum_prod_type, mul_ite, mul_zero]
 
@@ -137,7 +137,7 @@ theorem prefix_fiber_eq_realRun_sum (P : ROMKeyAgreement Query Digest Msg Key)
         simp_rw [Finset.mul_sum, mul_ite, mul_zero, mul_assoc]
       rw [hpull, execPrefix_marginal_sum P k hk H T_k g]
       simp_rw [Finset.mul_sum, mul_assoc]
-    · simp [hE]
+    · simp only [hE, false_and, ↓reduceIte, Finset.sum_const_zero]
   simp_rw [hH]
   rw [Finset.sum_comm]
   refine Finset.sum_congr rfl fun vA _ => ?_
@@ -146,7 +146,9 @@ theorem prefix_fiber_eq_realRun_sum (P : ROMKeyAgreement Query Digest Msg Key)
   rw [realRunWithCacheProb_eq_sum_H, Finset.sum_mul]
   refine Finset.sum_congr rfl fun H _ => ?_
   simp only [fullPrefixLaw, Cslib.Probability.PMF.bind_map_prodMk_apply, ENNReal.toReal_mul]
-  split_ifs <;> ring
+  by_cases hE : roAgreesCache H E
+  · simp only [hE, ↓reduceIte]
+  · simp only [hE, ↓reduceIte, zero_mul]
 
 /-- Total probability of good (intersection-free outside `E`) runs on prefix fiber `(E, T_k)`. -/
 @[expose] noncomputable def bmPrefixGoodProb (P : ROMKeyAgreement Query Digest Msg Key)
@@ -252,41 +254,28 @@ private theorem bmPrefixGood_indicator_eq_graph (P : ROMKeyAgreement Query Diges
           partyIndepWeight P false k hk E T_k vA * partyIndepWeight P true k hk E T_k vB
         else 0 := by
   classical
-  have h1 := prefix_fiber_eq_realRun_sum P k hk T_k E
-    (fun vA vB => if ¬ HasIntersection vA.queries vB.queries (roCacheDom E) ∧ R vA vB then 1 else 0)
-  have hL : (∑ x : (Query → Digest) × (Fin P.rounds → Msg) ×
-        PartyRun P false P.rounds le_rfl × PartyRun P true P.rounds le_rfl,
-      let (H, T, vA, vB) := x
-      if roAgreesCache H E ∧ truncateTranscript hk T = T_k ∧
-          ¬ HasIntersection (vA.truncate hk le_rfl).queries
-              (vB.truncate hk le_rfl).queries (roCacheDom E) ∧
-          R (vA.truncate hk le_rfl) (vB.truncate hk le_rfl) then
-        (fullPrefixLaw P P.rounds le_rfl x).toReal else 0) =
-      ∑ x : (Query → Digest) × (Fin P.rounds → Msg) ×
-          PartyRun P false P.rounds le_rfl × PartyRun P true P.rounds le_rfl,
-        let (H, T, vA, vB) := x
-        if roAgreesCache H E ∧ truncateTranscript hk T = T_k then
-          (fullPrefixLaw P P.rounds le_rfl x).toReal *
-            (if ¬ HasIntersection (vA.truncate hk le_rfl).queries
-                (vB.truncate hk le_rfl).queries (roCacheDom E) ∧
-                R (vA.truncate hk le_rfl) (vB.truncate hk le_rfl) then 1 else 0) else 0 := by
-    refine Finset.sum_congr rfl fun ⟨H, T, vA, vB⟩ _ => ?_
-    dsimp only
-    by_cases hE : roAgreesCache H E <;> by_cases hT : truncateTranscript hk T = T_k <;>
-      by_cases hG : ¬ HasIntersection (vA.truncate hk le_rfl).queries
-        (vB.truncate hk le_rfl).queries (roCacheDom E) <;>
-      by_cases hR : R (vA.truncate hk le_rfl) (vB.truncate hk le_rfl) <;>
-      simp [hE, hT, hG, hR]
-  have h2 := hL.trans ((Finset.sum_congr rfl fun ⟨H, T, vA, vB⟩ _ => by
-    dsimp only
-    congr 1).trans h1)
-  rw [h2, Finset.mul_sum]
+  rw [(Finset.sum_congr rfl fun ⟨H, T, vA, vB⟩ _ => by
+      dsimp only
+      by_cases hET : roAgreesCache H E ∧ truncateTranscript hk T = T_k
+      · by_cases hGR : ¬ HasIntersection (vA.truncate hk le_rfl).queries
+            (vB.truncate hk le_rfl).queries (roCacheDom E) ∧
+            R (vA.truncate hk le_rfl) (vB.truncate hk le_rfl)
+        · rw [ite_eq_left ⟨hET.1, hET.2, hGR.1, hGR.2⟩, ite_eq_left hET, ite_eq_left hGR, mul_one]
+        · rw [ite_eq_right fun h => hGR ⟨h.2.2.1, h.2.2.2⟩, ite_eq_left hET, ite_eq_right hGR,
+            mul_zero]
+      · rw [ite_eq_right fun h => hET ⟨h.1, h.2.1⟩, ite_eq_right hET]).trans
+    (prefix_fiber_eq_realRun_sum P k hk T_k E
+      (fun vA vB => if ¬ HasIntersection vA.queries vB.queries (roCacheDom E) ∧ R vA vB
+        then 1 else 0)), Finset.mul_sum]
   refine Finset.sum_congr rfl fun vA _ => ?_
   rw [Finset.mul_sum]
   refine Finset.sum_congr rfl fun vB _ => ?_
-  by_cases hG : HasIntersection vA.queries vB.queries (roCacheDom E) <;>
-    by_cases hR : R vA vB <;>
-    simp [hG, hR, posterior_eq_prod_on_disjoint P k hk E T_k vA vB, mul_assoc]
+  by_cases hG : HasIntersection vA.queries vB.queries (roCacheDom E)
+  · simp only [hG, not_true_eq_false, false_and, ↓reduceIte, mul_zero]
+  · by_cases hR : R vA vB
+    · simp only [hG, not_false_eq_true, hR, and_self, ↓reduceIte, mul_one,
+        posterior_eq_prod_on_disjoint P k hk E T_k vA vB hG, mul_assoc]
+    · simp only [hR, and_false, ↓reduceIte, mul_zero]
 
 /-- Exact bipartite-graph factorization of `bmPrefixGoodProb` using
 `posterior_eq_prod_on_disjoint`. -/
@@ -310,9 +299,8 @@ theorem bmPrefixGoodProb_eq_graph (P : ROMKeyAgreement Query Digest Msg Key)
     dsimp only
     simp only [and_true]
     split_ifs <;> rfl
-  · congr 1
-    exact Finset.sum_congr rfl fun vA _ => Finset.sum_congr rfl fun vB _ =>
-      ite_congr (by simp only [and_true]) (fun _ => rfl) (fun _ => rfl)
+  · exact congrArg (_ * ·) <| Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ =>
+      ite_congr (and_true _) (fun _ => rfl) (fun _ => rfl)
 
 /-- Relating Alice-side and Bob-side bipartite query weights to `bmPrefixGoodQueryProb`. -/
 theorem bmGood_side_query_sums_le (P : ROMKeyAgreement Query Digest Msg Key)
@@ -339,11 +327,10 @@ theorem bmGood_side_query_sums_le (P : ROMKeyAgreement Query Digest Msg Key)
     have h := bmPrefixGood_indicator_eq_graph P k hk E T_k
       (fun vA vB => q ∈ vA.queries ∪ vB.queries)
     refine Eq.trans ?_ (h.trans ?_)
-    · refine Finset.sum_congr rfl fun ⟨H, T, vA, vB⟩ _ => ?_
+    · refine Finset.sum_congr rfl fun ⟨_, _, _, _⟩ _ => ?_
       dsimp only
       split_ifs <;> rfl
-    · congr 1
-      exact Finset.sum_congr rfl fun vA _ => Finset.sum_congr rfl fun vB _ =>
+    · exact congrArg (pE * ·) <| Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ =>
         ite_congr rfl (fun _ => rfl) (fun _ => rfl)
   rw [hgraph]
   have hpE_nn : 0 ≤ pE := (roAgreesCache_prob_toReal_pos E).le
@@ -356,8 +343,8 @@ theorem bmGood_side_query_sums_le (P : ROMKeyAgreement Query Digest Msg Key)
     · rw [Finset.mul_sum]
       refine Finset.sum_le_sum fun vB _ => ?_
       by_cases hG : Eadj vA vB
-      · simp [hG, mem_union_left vB.queries hq]
-      · simp [hG]
+      · simp only [hG, mem_union_left vB.queries hq, and_self, ↓reduceIte, le_rfl]
+      · simp only [hG, false_and, ↓reduceIte, mul_zero, le_rfl]
     · exact Finset.sum_nonneg fun vB _ => by
         split_ifs
         · exact hwu vA vB
@@ -369,8 +356,8 @@ theorem bmGood_side_query_sums_le (P : ROMKeyAgreement Query Digest Msg Key)
     · rw [Finset.mul_sum]
       refine Finset.sum_le_sum fun vA _ => ?_
       by_cases hG : Eadj vA vB
-      · simp [hG, mem_union_right vA.queries hq, mul_comm]
-      · simp [hG]
+      · simp only [hG, mem_union_right vA.queries hq, and_self, ↓reduceIte, mul_comm, le_rfl]
+      · simp only [hG, false_and, ↓reduceIte, mul_zero, le_rfl]
     · exact Finset.sum_nonneg fun vA _ => by
         split_ifs
         · exact hwu vA vB
@@ -416,7 +403,7 @@ theorem bmGood_nonAdj_le {α β : Type*} [Fintype α] [Fintype β] [DecidableEq 
       exact Finset.sum_nonneg hterm
     · simp only [hG, not_false_eq_true, ↓reduceIte]
       obtain ⟨q, hqA, hqB⟩ := hinter a b hG
-      simpa [hqB] using Finset.single_le_sum hterm hqA
+      simpa only [hqB, ↓reduceIte] using Finset.single_le_sum hterm hqA
   calc _ ≤ ∑ b : β, ∑ q ∈ qA a \ Q,
             if q ∈ qB b then u b * (∑ a' : α, if Eadj a' b then w a' else 0) else 0 :=
           Finset.sum_le_sum fun b _ => hun b
@@ -459,7 +446,8 @@ theorem bmGood_indepIntersection_le (P : ROMKeyAgreement Query Digest Msg Key)
   have hswapWE : (∑ vB', ∑ vA, if Eadj vA vB' then u vB' * w vA else 0) =
       ∑ vA, ∑ vB', if Eadj vA vB' then w vA * u vB' else 0 := by
     rw [Finset.sum_comm]
-    exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by simp [mul_comm]
+    exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ =>
+      ite_congr rfl (fun _ => mul_comm _ _) (fun _ => rfl)
   have hA := bmGood_nonAdj_le w u (partyIndepWeight_nonneg P false _ _ _ _)
     (partyIndepWeight_nonneg P true _ _ _ _) PartyRun.queries PartyRun.queries (roCacheDom E) Eadj
     (fun _ _ h => (not_not.mp h).imp fun q ⟨h1, h2, h3⟩ => ⟨mem_sdiff.mpr ⟨h1, h3⟩, h2⟩)
@@ -487,7 +475,7 @@ theorem bmGood_indepIntersection_le (P : ROMKeyAgreement Query Digest Msg Key)
   unfold indepIntersectionCondProb aliceIndepTotal
   dsimp only
   split_ifs with ha0
-  · positivity
+  · exact mul_nonneg two_pos.le (mul_nonneg (Nat.cast_nonneg _) hδ)
   · have haPos : 0 < ∑ vA, w vA := lt_of_le_of_ne (Finset.sum_nonneg fun vA _ =>
       partyIndepWeight_nonneg P false _ _ _ _ vA) (Ne.symm ha0)
     have hsplit : (∑ vA, if HasIntersection vA.queries vB.queries (roCacheDom E) then w vA else 0) +
@@ -495,8 +483,8 @@ theorem bmGood_indepIntersection_le (P : ROMKeyAgreement Query Digest Msg Key)
         ∑ vA, w vA := by
       simp_rw [← Finset.sum_filter]
       exact Finset.sum_filter_add_sum_filter_not _ _ _
-    rw [div_le_iff₀ haPos]
-    linarith [hdB vB]
+    rw [div_le_iff₀ haPos, eq_sub_of_add_eq hsplit]
+    exact (sub_le_sub_left (hdB vB) _).trans_eq (by rw [sub_mul, one_mul, sub_sub_cancel])
 
 end ROMKeyAgreement
 
