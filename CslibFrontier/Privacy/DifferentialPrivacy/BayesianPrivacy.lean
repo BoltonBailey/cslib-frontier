@@ -85,14 +85,6 @@ universe u v
 
 variable {D : Type u} {R : Type v}
 
-private theorem nonneg_of_apply_le_exp_mul {α : Type*} {p q : PMF α} {ε : ℝ}
-    (h : ∀ a, p a ≤ ENNReal.ofReal (Real.exp ε) * q a) : 0 ≤ ε := by
-  have h1 : (1 : ℝ≥0∞) ≤ ENNReal.ofReal (Real.exp ε) := by
-    calc (1 : ℝ≥0∞) = ∑' a, p a := p.tsum_coe.symm
-      _ ≤ ∑' a, ENNReal.ofReal (Real.exp ε) * q a := tsum_le_tsum h
-      _ = ENNReal.ofReal (Real.exp ε) := by rw [ENNReal.tsum_mul_left, q.tsum_coe, mul_one]
-  exact Real.one_le_exp_iff.mp (ENNReal.one_le_ofReal.mp h1)
-
 private theorem closeTo_of_apply_le_exp_mul {α : Type*} {p q : PMF α} {ε : ℝ}
     (h : ∀ a, p a ≤ ENNReal.ofReal (Real.exp ε) * q a) :
     Probability.CloseTo p q (ENNReal.ofReal (1 - Real.exp (-ε))) := by

@@ -216,4 +216,14 @@ theorem dist_le' {dist : D → D → ℕ}
 
 end DifferentiallyPrivate
 
+/-- A pointwise likelihood-ratio bound `p a ≤ exp ε · q a` between two probability distributions
+forces `0 ≤ ε`. -/
+theorem nonneg_of_apply_le_exp_mul {α : Type*} {p q : PMF α} {ε : ℝ}
+    (h : ∀ a, p a ≤ ENNReal.ofReal (Real.exp ε) * q a) : 0 ≤ ε := by
+  have h1 : (1 : ℝ≥0∞) ≤ ENNReal.ofReal (Real.exp ε) := by
+    calc (1 : ℝ≥0∞) = ∑' a, p a := p.tsum_coe.symm
+      _ ≤ ∑' a, ENNReal.ofReal (Real.exp ε) * q a := tsum_le_tsum h
+      _ = ENNReal.ofReal (Real.exp ε) := by rw [ENNReal.tsum_mul_left, q.tsum_coe, mul_one]
+  exact Real.one_le_exp_iff.mp (ENNReal.one_le_ofReal.mp h1)
+
 end Cslib.Privacy

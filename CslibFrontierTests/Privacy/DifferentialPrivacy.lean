@@ -12,6 +12,7 @@ import CslibFrontier.Privacy.DifferentialPrivacy.Composition
 import CslibFrontier.Privacy.DifferentialPrivacy.DiscreteLaplace
 import CslibFrontier.Privacy.DifferentialPrivacy.ExponentialMechanism
 import CslibFrontier.Privacy.DifferentialPrivacy.FingerprintingLowerBound
+import CslibFrontier.Privacy.DifferentialPrivacy.InformationBounds
 import CslibFrontier.Privacy.DifferentialPrivacy.Laplace
 import CslibFrontier.Privacy.DifferentialPrivacy.RandomizedResponse
 import CslibFrontier.Privacy.DifferentialPrivacy.SmallUniverse
@@ -1081,3 +1082,90 @@ example :
   exact h
 
 end CslibFrontierTests.Privacy.BayesianPrivacy
+
+/-!
+# Pure DP KL divergence and mutual-information bounds
+
+* Concrete checks of `klDiv_le_of_apply_le`, `DifferentiallyPrivate.klDiv_le_of_pure`, and
+  `DifferentiallyPrivate.klDiv_add_klDiv_le_of_pure` on `randomizedResponseLaw (3 / 4)`
+  (`ε = ln 3 > 1`), exercising the non-constant output masses (`3 / 4` vs. `1 / 4`).
+* Mutual-information checks of `DifferentiallyPrivate.mutualInfo_le_div_log_two_of_pure` and
+  `DifferentiallyPrivate.mutualInfo_le_of_pure` on `Fin 1 → Bool` via
+  `randomizedResponseLaw (5 / 9)` (`ε = 1 / 4`, giving `< 1` bit) and on the empty-dataset
+  boundary `Fin 0 → Bool` (`≤ 0`).
+-/
+
+namespace CslibFrontierTests.Privacy.InformationBounds
+
+open Cslib Cslib.Privacy InformationTheory
+open scoped ENNReal unitInterval
+
+example :
+    let p34 : I := ⟨3 / 4, by norm_num, by norm_num⟩
+    let p59 : I := ⟨5 / 9, by norm_num, by norm_num⟩
+    let _ : MeasurableSpace Bool := ⊤
+    have _ : MeasurableSingletonClass Bool := ⟨fun _ => trivial⟩
+    randomizedResponseLaw p34 true true = ENNReal.ofReal (3 / 4) ∧
+    randomizedResponseLaw p34 false true = ENNReal.ofReal (1 / 4) ∧
+    klDiv (randomizedResponseLaw p34 true).toMeasure (randomizedResponseLaw p34 false).toMeasure ≤
+      ENNReal.ofReal (Real.log 3) ∧
+    klDiv (randomizedResponseLaw p34 true).toMeasure (randomizedResponseLaw p34 false).toMeasure ≤
+      ENNReal.ofReal (2 * Real.log 3 ^ 2) ∧
+    klDiv (randomizedResponseLaw p34 true).toMeasure (randomizedResponseLaw p34 false).toMeasure +
+      klDiv (randomizedResponseLaw p34 false).toMeasure (randomizedResponseLaw p34 true).toMeasure ≤
+      ENNReal.ofReal (2 * Real.log 3 * (1 - Real.exp (-Real.log 3))) ∧
+    Probability.PMF.mutualInfo ((Probability.PMF.uniformOfFintype (Fin 1 → Bool)).bind fun x =>
+      (randomizedResponseLaw p59 (x 0)).map (x, ·)) ≤ (1 / 4) / Real.log 2 ∧
+    Probability.PMF.mutualInfo ((Probability.PMF.uniformOfFintype (Fin 1 → Bool)).bind fun x =>
+      (randomizedResponseLaw p59 (x 0)).map (x, ·)) ≤ (3 / 2) * (1 / 4) * 1 ∧
+    Probability.PMF.mutualInfo ((Probability.PMF.uniformOfFintype (Fin 0 → Bool)).bind fun x =>
+      (PMF.pure true).map (x, ·)) ≤ 0 := by
+  intro p34 p59 _ _
+  have hm_true : randomizedResponseLaw p34 true true = ENNReal.ofReal (3 / 4) := by
+    simp [randomizedResponseLaw_apply, p34]
+  have hm_false : randomizedResponseLaw p34 false true = ENNReal.ofReal (1 / 4) := by
+    rw [randomizedResponseLaw_apply]
+    simp only [Bool.true_eq_false, ↓reduceIte, p34]
+    norm_num
+  have hdp3 : DifferentiallyPrivate (fun _ _ : Bool => True)
+      (randomizedResponseLaw p34) (Real.log 3) 0 := by
+    have h := differentiallyPrivate_randomizedResponseLaw (p := p34) (by norm_num) (by norm_num)
+    have hlog : |Real.log ((3 / 4 : ℝ) / (1 - 3 / 4))| = Real.log 3 := by
+      rw [show (3 / 4 : ℝ) / (1 - 3 / 4) = 3 by norm_num,
+        abs_of_nonneg (Real.log_nonneg (by norm_num))]
+    exact h.mono (le_of_eq hlog) le_rfl
+  have hkl1 := klDiv_le_of_apply_le
+    (DifferentiallyPrivate.iff_apply_le.mp hdp3 (x := true) (y := false) trivial)
+  have hkl2 := hdp3.klDiv_le_of_pure (x := true) (y := false) trivial trivial
+  have hkl_sum := hdp3.klDiv_add_klDiv_le_of_pure (x := true) (y := false) trivial trivial
+  have hdp_small : DifferentiallyPrivate HammingAdjacent
+      (fun x : Fin 1 → Bool => randomizedResponseLaw p59 (x 0)) (1 / 4) 0 := by
+    have h := (differentiallyPrivate_randomizedResponseLaw (p := p59)
+      (by norm_num) (by norm_num)).comp (Adj' := HammingAdjacent) (fun x : Fin 1 → Bool => x 0)
+      (fun _ _ _ => trivial)
+    refine h.mono ?_ le_rfl
+    rw [show ((p59 : ℝ) / (1 - p59)) = 5 / 4 by dsimp [p59]; norm_num,
+      abs_of_nonneg (Real.log_nonneg (by norm_num))]
+    linarith [Real.log_le_sub_one_of_pos (by norm_num : (0 : ℝ) < 5 / 4)]
+  have hmi_unrounded : Probability.PMF.mutualInfo
+      ((Probability.PMF.uniformOfFintype (Fin 1 → Bool)).bind fun x =>
+        (randomizedResponseLaw p59 (x 0)).map (x, ·)) ≤ (1 / 4) / Real.log 2 := by
+    simpa only [Fintype.card_fin, Nat.cast_one, one_mul] using
+      hdp_small.mutualInfo_le_div_log_two_of_pure (Probability.PMF.uniformOfFintype (Fin 1 → Bool))
+  have hmi1 : Probability.PMF.mutualInfo
+      ((Probability.PMF.uniformOfFintype (Fin 1 → Bool)).bind fun x =>
+        (randomizedResponseLaw p59 (x 0)).map (x, ·)) ≤ (3 / 2) * (1 / 4) * 1 := by
+    simpa only [Fintype.card_fin, Nat.cast_one] using
+      hdp_small.mutualInfo_le_of_pure (Probability.PMF.uniformOfFintype (Fin 1 → Bool))
+  have hmi0 : Probability.PMF.mutualInfo
+      ((Probability.PMF.uniformOfFintype (Fin 0 → Bool)).bind fun x =>
+        (PMF.pure true).map (x, ·)) ≤ 0 := by
+    have hconst : DifferentiallyPrivate HammingAdjacent
+        (fun _ : Fin 0 → Bool => PMF.pure true) 0 0 :=
+      DifferentiallyPrivate.of_apply_le fun _ _ _ _ => by
+        simp only [Real.exp_zero, ENNReal.ofReal_one, one_mul, le_rfl]
+    simpa only [Fintype.card_fin, Nat.cast_zero, mul_zero] using
+      hconst.mutualInfo_le_of_pure (Probability.PMF.uniformOfFintype (Fin 0 → Bool))
+  exact ⟨hm_true, hm_false, hkl1, hkl2, hkl_sum, hmi_unrounded, hmi1, hmi0⟩
+
+end CslibFrontierTests.Privacy.InformationBounds
