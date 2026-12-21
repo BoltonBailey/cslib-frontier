@@ -185,21 +185,6 @@ def faultCNF : CNF ℕ :=
 
 variable {N}
 
-private theorem length_foldl_faultyGate (m : ℕ → Bool → Bool) (gs : List (Op × List ℕ))
-    (vs : List Bool) : (gs.foldl (faultyGate m) vs).length = vs.length + gs.length := by
-  induction gs generalizing vs with
-  | nil => simp
-  | cons g gs ih => simp only [List.foldl_cons, ih, faultyGate]; simp; omega
-
-private theorem getD_foldl_faultyGate_of_lt (m : ℕ → Bool → Bool) (gs : List (Op × List ℕ))
-    (vs : List Bool) {w : ℕ} (hw : w < vs.length) :
-    (gs.foldl (faultyGate m) vs).getD w false = vs.getD w false := by
-  induction gs generalizing vs with
-  | nil => rfl
-  | cons g gs ih =>
-    rw [List.foldl_cons, ih _ (by simp [faultyGate]; omega), faultyGate,
-      List.getD_append _ _ _ _ hw]
-
 /-- The value of gate `i` among the gates `gs` evaluated after the values `vs`. -/
 private theorem getD_foldl_faultyGate (m : ℕ → Bool → Bool) (gs : List (Op × List ℕ))
     (vs : List Bool) (i : ℕ) (g : Op × List ℕ) (hg : gs[i]? = some g) :
@@ -233,10 +218,6 @@ private theorem getD_foldl_faultyGate (m : ℕ → Bool → Bool) (gs : List (Op
       exact ih _ i (by simpa using hg)
 
 variable {us x}
-
-private theorem length_faultySignals (m : ℕ → Bool → Bool) (u : BitString N.inputs)
-    (v : BitString N.regs) : (N.faultySignals m u v).length = N.signalCount := by
-  simp [faultySignals, length_foldl_faultyGate, signalCount]
 
 /-- Beyond the last signal, the faulty value is `0`. -/
 private theorem faultyValue_of_le (F : List Fault) {t j : ℕ} (hj : N.signalCount ≤ j) :

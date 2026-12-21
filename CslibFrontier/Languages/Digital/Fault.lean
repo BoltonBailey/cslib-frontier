@@ -8,6 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Languages.Digital.Cone
+import CslibFrontier.Foundations.Data.List.GetD
+import Mathlib.Data.List.GetD
 
 /-!
 # Fault injection into synchronous netlists
@@ -176,6 +178,48 @@ def faultySignals (m : ℕ → Bool → Bool) (u : BitString N.inputs) (x : BitS
   N.gates.foldl (faultyGate m)
     (List.ofFn (fun i => m i (u i)) ++ List.ofFn fun i => m (N.inputs + i) (x i))
 
+@[simp] theorem length_faultyGate (m : ℕ → Bool → Bool) (vs : List Bool) (g : Op × List ℕ) :
+    (faultyGate m vs g).length = vs.length + 1 := by
+  simp [faultyGate]
+
+@[simp] theorem length_foldl_faultyGate (m : ℕ → Bool → Bool) (gs : List (Op × List ℕ)) :
+    ∀ vs : List Bool, (gs.foldl (faultyGate m) vs).length = vs.length + gs.length := by
+  induction gs with
+  | nil => simp
+  | cons g gs ih =>
+    intro vs
+    simp [ih]
+    omega
+
+/-- The gates keep the values computed before them. -/
+theorem getD_foldl_faultyGate_of_lt (m : ℕ → Bool → Bool) (gs : List (Op × List ℕ)) :
+    ∀ (vs : List Bool) {j : ℕ}, j < vs.length →
+      (gs.foldl (faultyGate m) vs).getD j false = vs.getD j false := by
+  induction gs with
+  | nil => simp
+  | cons g gs ih =>
+    intro vs j hj
+    rw [List.foldl_cons, ih _ (by simp; omega), faultyGate, List.getD_append _ _ _ _ hj]
+
+@[simp] theorem length_faultySignals (m : ℕ → Bool → Bool) (u : BitString N.inputs)
+    (x : BitString N.regs) : (N.faultySignals m u x).length = N.signalCount := by
+  simp [faultySignals, signalCount]
+
+/-- An input or flip-flop output of a faulty cycle. -/
+theorem getD_faultySignals_of_lt (m : ℕ → Bool → Bool) (u : BitString N.inputs)
+    (x : BitString N.regs) {j : ℕ} (hj : j < N.inputs + N.regs) :
+    (N.faultySignals m u x).getD j false =
+      if h : j < N.inputs then m j (u ⟨j, h⟩)
+      else if h' : j - N.inputs < N.regs then m j (x ⟨j - N.inputs, h'⟩) else false := by
+  rw [faultySignals, getD_foldl_faultyGate_of_lt _ _ _ (by simpa using hj),
+    List.getD_ofFn_append]
+  split_ifs with h1 h2
+  · rfl
+  · simp only
+    congr 1
+    omega
+  · rfl
+
 /-- Without faults, the signals of one cycle. -/
 theorem faultySignals_id (u : BitString N.inputs) (x : BitString N.regs) :
     N.faultySignals (fun _ v => v) u x = N.signals u x := by
@@ -191,6 +235,11 @@ theorem faultySignals_id (u : BitString N.inputs) (x : BitString N.regs) :
 def faultyStep (m : ℕ → Bool → Bool) (u : BitString N.inputs) (x : BitString N.regs) :
     BitString N.regs :=
   fun i => (N.faultySignals m u x).getD (N.next.getD i 0) false
+
+/-- One faulty step with the identity map is the step. -/
+theorem faultyStep_id : N.faultyStep (fun _ v => v) = N.step := by
+  funext u x i
+  simp [faultyStep, step, faultySignals_id]
 
 /-- **The faulty run** with the faults `F` over the input sequence `us` from the state `x`. -/
 def faultyRun (F : List Fault) (us : ℕ → BitString N.inputs) (x : BitString N.regs) :
