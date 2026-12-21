@@ -148,9 +148,9 @@ theorem length_le_of_decSilentOptionBits_take {cap : ℕ} {raw x : List Bool}
   cases hw : raw.take (cap + 1) with
   | nil => simp [hw, decSilentOptionBits] at hx
   | cons _ tl =>
-    simp only [hw, decSilentOptionBits, Option.some.injEq] at hx
-    subst hx
-    rw [hw, List.length_cons] at htk
+    rw [hw] at hx htk
+    cases Option.some.inj hx
+    simp only [List.length_cons] at htk
     omega
 
 /-- Canonical word encoding of `MRAEState (List Bool) (List Bool) (List Bool) (List Bool)`. -/
@@ -175,37 +175,6 @@ end Codecs
 /-! ### 2. Strict oracle-PPT certificates for `gcmSivKdf128ToBlockCipher` & `256` -/
 
 section KdfEfficiency
-
-private theorem computableInPolyTime_encFixedBytes (k : ℕ) :
-    ComputableInPolyTime (encFixedBytes k) (encFixedBytes k) encBits :=
-  (ComputableInPolyTime.id' (encIn := encFixedBytes k)).of_enc_eq fun _ => rfl
-
-private theorem computableInPolyTime_finAppend (m n : ℕ) :
-    ComputableInPolyTime (fun p : FixedBytes m × FixedBytes n => Fin.append p.1 p.2)
-      (encProd (encFixedBytes m) (encFixedBytes n)) (encFixedBytes (m + n)) := by
-  have _ := computableInPolyTime_encFixedBytes m
-  have _ := computableInPolyTime_encFixedBytes n
-  have hbits : ComputableInPolyTime
-      (fun p : FixedBytes m × FixedBytes n => encFixedBytes m p.1 ++ encFixedBytes n p.2)
-      (encProd (encFixedBytes m) (encFixedBytes n)) encBits := by
-    realize_ppt
-  exact hbits.of_enc_eq fun p => by
-    simpa only [encBits_apply] using encFixedBytes_append p.1 p.2
-
-private theorem computableInPolyTime_gcmSivDeriveBlock (c : Fin 6) :
-    ComputableInPolyTime (fun nonce : FixedBytes 12 => gcmSivDeriveBlock nonce c)
-      (encFixedBytes 12) (encFixedBytes 16) := by
-  have _ := computableInPolyTime_finAppend 4 12
-  unfold gcmSivDeriveBlock
-  realize_ppt
-
-private theorem computableInPolyTime_gcmSivHalfBlock :
-    ComputableInPolyTime gcmSivHalfBlock (encFixedBytes 16) (encFixedBytes 8) := by
-  have _ := computableInPolyTime_encFixedBytes 16
-  have hbits : ComputableInPolyTime (fun blk : FixedBytes 16 => (encFixedBytes 16 blk).take 64)
-      (encFixedBytes 16) encBits := by
-    realize_ppt
-  exact hbits.of_enc_eq fun blk => encFixedBytes_take 8 (by decide) blk
 
 /-- Word-level realization of `gcmSivKdf128ToBlockCipher` using `fixedBytesOracleCodec 16 16` and
 `gcmSivKdf128Codec`. -/
@@ -246,26 +215,21 @@ private def gcmSivKdf256WordBody (nonce : FixedBytes 12) : FunctionOracleComp Un
   let kEncHi ← queryJoin16 4 5 nonce
   return encProd (encFixedBytes 16) (encFixedBytes 32) (kAuth, Fin.append kEncLo kEncHi)
 
-private def gcmSivKdf128WordHandler (req : Unit × List Bool) :
-    FunctionOracleComp Unit (List Bool) :=
+private def fixed12WordHandler (body : FixedBytes 12 → FunctionOracleComp Unit (List Bool))
+    (req : Unit × List Bool) : FunctionOracleComp Unit (List Bool) :=
   match decFixedBytes 12 req.2 with
   | none => pure []
-  | some nonce => gcmSivKdf128WordBody nonce
-
-private def gcmSivKdf256WordHandler (req : Unit × List Bool) :
-    FunctionOracleComp Unit (List Bool) :=
-  match decFixedBytes 12 req.2 with
-  | none => pure []
-  | some nonce => gcmSivKdf256WordBody nonce
+  | some nonce => body nonce
 
 private theorem gcmSivKdf128ToBlockCipherWord_eq_simulate (A : FunctionOracleComp Unit Bool) :
-    gcmSivKdf128ToBlockCipherWord A = ProbOracleComp.simulate gcmSivKdf128WordHandler A := by
+    gcmSivKdf128ToBlockCipherWord A =
+      ProbOracleComp.simulate (fixed12WordHandler gcmSivKdf128WordBody) A := by
   unfold gcmSivKdf128ToBlockCipherWord OracleCodec.toWord OracleCodec.adapt
     gcmSivKdf128ToBlockCipher
   rw [ProbOracleComp.simulate_simulate, ProbOracleComp.simulate_simulate]
   congr 1
   funext req
-  simp only [OracleCodec.functionOracle, gcmSivKdf128Codec, gcmSivKdf128WordHandler,
+  simp only [OracleCodec.functionOracle, gcmSivKdf128Codec, fixed12WordHandler,
     gcmSivKdf128WordBody, queryJoin16, queryHalfBlock]
   cases decFixedBytes 12 req.2 with
   | none => rfl
@@ -274,13 +238,14 @@ private theorem gcmSivKdf128ToBlockCipherWord_eq_simulate (A : FunctionOracleCom
       bind_assoc, bind_pure_comp, Functor.map_map]
 
 private theorem gcmSivKdf256ToBlockCipherWord_eq_simulate (A : FunctionOracleComp Unit Bool) :
-    gcmSivKdf256ToBlockCipherWord A = ProbOracleComp.simulate gcmSivKdf256WordHandler A := by
+    gcmSivKdf256ToBlockCipherWord A =
+      ProbOracleComp.simulate (fixed12WordHandler gcmSivKdf256WordBody) A := by
   unfold gcmSivKdf256ToBlockCipherWord OracleCodec.toWord OracleCodec.adapt
     gcmSivKdf256ToBlockCipher
   rw [ProbOracleComp.simulate_simulate, ProbOracleComp.simulate_simulate]
   congr 1
   funext req
-  simp only [OracleCodec.functionOracle, gcmSivKdf256Codec, gcmSivKdf256WordHandler,
+  simp only [OracleCodec.functionOracle, gcmSivKdf256Codec, fixed12WordHandler,
     gcmSivKdf256WordBody, queryJoin16, queryHalfBlock, joinBytes8Four, joinBytes8]
   cases decFixedBytes 12 req.2 with
   | none => rfl
@@ -290,98 +255,41 @@ private theorem gcmSivKdf256ToBlockCipherWord_eq_simulate (A : FunctionOracleCom
 
 private theorem isOraclePPTOn_queryHalfBlock (c : Fin 6) :
     IsOraclePPTOn (Operation := Unit) (encFixedBytes 12) (encFixedBytes 8) (queryHalfBlock c) := by
-  have _ := computableInPolyTime_gcmSivDeriveBlock c
-  have _ := computableInPolyTime_encFixedBytes 16
-  have hencQ : ComputableInPolyTime
-      (fun n : FixedBytes 12 => (fixedBytesOracleCodec 16 16).encodeQuery (gcmSivDeriveBlock n c))
-      (encFixedBytes 12) (encProd (encFinEnum Unit) encBits) := by
-    realize_ppt [fixedBytesOracleCodec]
-  have _ : ComputableInPolyTime (Decoder.fixedBytes 16).decode encBits (encFixedBytes 16) := by
-    have htake : ComputableInPolyTime
-        (fun w : List Bool => (w ++ List.replicate 128 false).take 128) encBits encBits := by
-      realize_ppt
-    exact htake.of_enc_eq fun w => by
-      simp [Decoder.fixedBytes, encFixedBytes_apply, bytesToBitsBE_bitsToFixedBytesBE]
-  have hdec : ComputableInPolyTime
-      (fun p : FixedBytes 12 × List Bool => (Decoder.fixedBytes 16).decode p.2)
-      (encProd (encFixedBytes 12) encBits) (encFixedBytes 16) := by
-    realize_ppt
-  exact (IsOraclePPTOn.queryWord (fixedBytesOracleCodec 16 16) hencQ (.const 128) hdec).map
-    computableInPolyTime_gcmSivHalfBlock
+  have _ : ComputableInPolyTime gcmSivHalfBlock (encFixedBytes 16) (encFixedBytes 8) :=
+    ComputableInPolyTime.fixedBytes_take' 8 (by decide) (ComputableInPolyTime.of_eq fun _ => rfl)
+  realize_ppt [queryHalfBlock, OracleCodec.queryWord, fixedBytesOracleCodec, gcmSivDeriveBlock]
 
 private theorem isOraclePPTOn_queryJoin16 (c0 c1 : Fin 6) :
     IsOraclePPTOn (Operation := Unit) (encFixedBytes 12) (encFixedBytes 16)
       (queryJoin16 c0 c1) := by
   have _ := isOraclePPTOn_queryHalfBlock c0
   have _ := isOraclePPTOn_queryHalfBlock c1
-  have _ := computableInPolyTime_finAppend 8 8
-  exact (isOraclePPTOn_queryHalfBlock c0).bind_with
-    (((isOraclePPTOn_queryHalfBlock c1).preprocess (by realize_ppt)).bind_with
-      (by realize_ppt [joinBytes8] : ComputableInPolyTime
-        (fun p : (FixedBytes 12 × FixedBytes 8) × FixedBytes 8 => joinBytes8 p.1.2 p.2)
-        _ (encFixedBytes 16)).isOraclePPTOn)
+  realize_ppt [queryJoin16, joinBytes8]
 
 private theorem isOraclePPTOn_gcmSivKdf128WordBody :
     IsOraclePPTOn (Operation := Unit) (encFixedBytes 12) encBits gcmSivKdf128WordBody := by
-  have hpair : ComputableInPolyTime
-      (fun p : (FixedBytes 12 × FixedBytes 16) × FixedBytes 16 => (p.1.2, p.2))
-      (encProd (encProd (encFixedBytes 12) (encFixedBytes 16)) (encFixedBytes 16))
-      (encProd (encFixedBytes 16) (encFixedBytes 16)) := by
-    realize_ppt
-  have hfin : ComputableInPolyTime
-      (fun p : (FixedBytes 12 × FixedBytes 16) × FixedBytes 16 =>
-        encProd (encFixedBytes 16) (encFixedBytes 16) (p.1.2, p.2))
-      (encProd (encProd (encFixedBytes 12) (encFixedBytes 16)) (encFixedBytes 16)) encBits :=
-    hpair.of_enc_eq fun _ => rfl
-  exact (isOraclePPTOn_queryJoin16 0 1).bind_with
-    (((isOraclePPTOn_queryJoin16 2 3).preprocess (by realize_ppt)).bind_with hfin.isOraclePPTOn)
+  have _ := isOraclePPTOn_queryJoin16 0 1
+  have _ := isOraclePPTOn_queryJoin16 2 3
+  realize_ppt [gcmSivKdf128WordBody]
 
 private theorem isOraclePPTOn_gcmSivKdf256WordBody :
     IsOraclePPTOn (Operation := Unit) (encFixedBytes 12) encBits gcmSivKdf256WordBody := by
-  have _ := computableInPolyTime_finAppend 16 16
-  have hpair : ComputableInPolyTime
-      (fun p : ((FixedBytes 12 × FixedBytes 16) × FixedBytes 16) × FixedBytes 16 =>
-        (p.1.1.2, Fin.append p.1.2 p.2))
-      (encProd (encProd (encProd (encFixedBytes 12) (encFixedBytes 16)) (encFixedBytes 16))
-        (encFixedBytes 16))
-      (encProd (encFixedBytes 16) (encFixedBytes 32)) := by
-    realize_ppt
-  have hfin : ComputableInPolyTime
-      (fun p : ((FixedBytes 12 × FixedBytes 16) × FixedBytes 16) × FixedBytes 16 =>
-        encProd (encFixedBytes 16) (encFixedBytes 32) (p.1.1.2, Fin.append p.1.2 p.2))
-      (encProd (encProd (encProd (encFixedBytes 12) (encFixedBytes 16)) (encFixedBytes 16))
-        (encFixedBytes 16)) encBits :=
-    hpair.of_enc_eq fun _ => rfl
-  exact (isOraclePPTOn_queryJoin16 0 1).bind_with
-    (((isOraclePPTOn_queryJoin16 2 3).preprocess (by realize_ppt)).bind_with
-      (((isOraclePPTOn_queryJoin16 4 5).preprocess (by realize_ppt)).bind_with hfin.isOraclePPTOn))
+  have _ := isOraclePPTOn_queryJoin16 0 1
+  have _ := isOraclePPTOn_queryJoin16 2 3
+  have _ := isOraclePPTOn_queryJoin16 4 5
+  realize_ppt [gcmSivKdf256WordBody]
 
 private theorem isOraclePPTOn_fixed12WordSimulate {α : Type} {input : α ↪ List Bool}
     {body : FixedBytes 12 → FunctionOracleComp Unit (List Bool)}
-    {handler : Unit × List Bool → FunctionOracleComp Unit (List Bool)}
     {A : α → FunctionOracleComp Unit Bool}
     (hbody : IsOraclePPTOn (Operation := Unit) (encFixedBytes 12) encBits body)
-    (hhandler : ∀ req, handler req = match decFixedBytes 12 req.2 with
-      | some nonce => body nonce
-      | none => pure [])
     (hA : IsOraclePPTOn input encBool A) :
-    IsOraclePPTOn input encBool (fun a => ProbOracleComp.simulate handler (A a)) := by
-  have hh : IsOraclePPTOn (encStatelessHandlerCall input (encFinEnum Unit)) encBits
-      (fun p : α × (Unit × List Bool) => handler p.2) := by
-    have hite : IsOraclePPTOn (encStatelessHandlerCall input (encFinEnum Unit)) encBits
-        (fun p : α × (Unit × List Bool) =>
-          if (decFixedBytes 12 p.2.2).isSome then
-            body ((decFixedBytes 12 p.2.2).getD 0)
-          else pure []) := by
-      have _ := hbody
-      have _ := ComputableInPolyTime.decFixedBytes 12
-      realize_ppt [encStatelessHandlerCall]
-    refine hite.congr fun p ExtState oracle ext => ?_
-    refine congrArg (fun prog => ProbOracleComp.runWith oracle prog ext) ?_
-    rw [hhandler]
-    cases decFixedBytes 12 p.2.2 <;> rfl
-  exact hA.isOraclePPTOn_simulate (handler := fun _ req => handler req)
-    (ComputableInPolyTime.id' (encIn := input)) hh
+    IsOraclePPTOn input encBool
+      (fun a => ProbOracleComp.simulate (fixed12WordHandler body) (A a)) :=
+  hA.isOraclePPTOn_simulate (operationEncoding := encFinEnum Unit)
+    (handler := fun _ => fixed12WordHandler body)
+    (ComputableInPolyTime.of_eq fun _ => rfl)
+    (by realize_ppt [fixed12WordHandler, encStatelessHandlerCall])
 
 /-- **Strict oracle-PPT certificate for `gcmSivKdf128ToBlockCipherWord`** (certifying
 `gcmSivKdf128ToBlockCipher`): preserves `IsOraclePPTOn` for every input encoding. -/
@@ -389,9 +297,7 @@ theorem isOraclePPTOn_gcmSivKdf128ToBlockCipherWord {α : Type} {input : α ↪ 
     {A : α → FunctionOracleComp Unit Bool} (hA : IsOraclePPTOn input encBool A) :
     IsOraclePPTOn input encBool (fun a => gcmSivKdf128ToBlockCipherWord (A a)) := by
   simpa only [← gcmSivKdf128ToBlockCipherWord_eq_simulate] using
-    isOraclePPTOn_fixed12WordSimulate (handler := gcmSivKdf128WordHandler)
-      isOraclePPTOn_gcmSivKdf128WordBody
-      (fun ⟨(), w⟩ => by simp only [gcmSivKdf128WordHandler]; cases decFixedBytes 12 w <;> rfl) hA
+    isOraclePPTOn_fixed12WordSimulate isOraclePPTOn_gcmSivKdf128WordBody hA
 
 /-- **Strict oracle-PPT certificate for `gcmSivKdf256ToBlockCipherWord`** (certifying
 `gcmSivKdf256ToBlockCipher`): preserves `IsOraclePPTOn` for every input encoding. -/
@@ -399,9 +305,7 @@ theorem isOraclePPTOn_gcmSivKdf256ToBlockCipherWord {α : Type} {input : α ↪ 
     {A : α → FunctionOracleComp Unit Bool} (hA : IsOraclePPTOn input encBool A) :
     IsOraclePPTOn input encBool (fun a => gcmSivKdf256ToBlockCipherWord (A a)) := by
   simpa only [← gcmSivKdf256ToBlockCipherWord_eq_simulate] using
-    isOraclePPTOn_fixed12WordSimulate (handler := gcmSivKdf256WordHandler)
-      isOraclePPTOn_gcmSivKdf256WordBody
-      (fun ⟨(), w⟩ => by simp only [gcmSivKdf256WordHandler]; cases decFixedBytes 12 w <;> rfl) hA
+    isOraclePPTOn_fixed12WordSimulate isOraclePPTOn_gcmSivKdf256WordBody hA
 
 end KdfEfficiency
 
@@ -416,37 +320,23 @@ private abbrev MRAEWordDec := Forgery (List Bool) (List Bool) (List Bool)
 private theorem computableInPolyTime_decodeEncQuery :
     ComputableInPolyTime decodeEncQuery encBits
       (encOption (encEncQuery encBits encBits encBits)) := by
-  have h : decodeEncQuery = fun word =>
-      let w₀ := undelimit word
-      let rest := dropDelimited word
-      let ad := undelimit rest
-      let nonce := dropDelimited rest
-      if delimit w₀ ++ delimit ad ++ nonce == word then some ⟨w₀, ad, nonce⟩ else none :=
-    funext decodeEncQuery_eq_ite
-  rw [h]
+  rw [funext decodeEncQuery_eq_ite]
   realize_ppt
 
 private theorem computableInPolyTime_decodeDecQuery :
     ComputableInPolyTime decodeDecQuery encBits
       (encOption (encForgery encBits encBits encBits)) := by
-  have h : decodeDecQuery = fun word =>
-      let w₀ := undelimit word
-      let rest := dropDelimited word
-      let ad := undelimit rest
-      let nonce := dropDelimited rest
-      if delimit w₀ ++ delimit ad ++ nonce == word then some ⟨w₀, ad, nonce⟩ else none :=
-    funext decodeDecQuery_eq_ite
-  rw [h]
+  rw [funext decodeDecQuery_eq_ite]
   realize_ppt
 
 private def mraeResourceBound (ctCap decCap : ℕ → ℕ) (word : List Bool) : ℕ :=
-  8 * ctCap (undelimit word).length + 4 * decCap (undelimit word).length + 8 * word.length + 32
+  4 * ctCap (undelimit word).length + decCap (undelimit word).length + 8 * word.length + 32
 
 private theorem mraeEncStep_bounds (ctCap decCap : ℕ → ℕ) (word ct : List Bool)
     (q : MRAEWordEnc) (st : MRAEWordState)
     (hword : delimit q.msg ++ delimit q.ad ++ q.nonce = word)
     (hct : ct.length ≤ ctCap q.msg.length) :
-    True ∧ (encSilentOption encBits (some ct)).length ≤ mraeResourceBound ctCap decCap word ∧
+    True ∧ (true :: ct).length ≤ mraeResourceBound ctCap decCap word ∧
       (encMRAEState ⟨true, q :: st.seenQueries, ⟨ct, q.ad, q.nonce⟩ :: st.log⟩).length ≤
         (encMRAEState st).length + mraeResourceBound ctCap decCap word := by
   have hmsg : q.msg = undelimit word := by
@@ -454,47 +344,48 @@ private theorem mraeEncStep_bounds (ctCap decCap : ℕ → ℕ) (word ct : List 
   have hqLen : (encEncQuery encBits encBits encBits q).length = word.length := by
     simpa [encEncQuery_apply, encBits_apply] using congrArg List.length hword
   have hadLen : (delimit q.ad).length + q.nonce.length ≤ word.length := by
-    rw [← hword]
-    simp
+    simp [← hword]
   rw [hmsg] at hct
-  refine ⟨trivial, by simp only [mraeResourceBound, encSilentOption_some, encBits_apply,
-    List.length_cons]; omega, ?_⟩
   have hfl : (encForgery encBits encBits encBits ⟨ct, q.ad, q.nonce⟩).length ≤
       2 * ctCap (undelimit word).length + 2 + word.length := by
     have hfa : (encForgery encBits encBits encBits ⟨ct, q.ad, q.nonce⟩).length =
         (delimit ct).length + (delimit q.ad).length + q.nonce.length := by
-      simp [encForgery_apply, encBits_apply, List.length_append, Nat.add_assoc]
+      simp [encForgery_apply, encBits_apply, Nat.add_assoc]
     rw [hfa, length_delimit]
     omega
-  enc_len [encMRAEState_apply, mraeResourceBound]
+  refine ⟨trivial, ?_, by enc_len [encMRAEState_apply, mraeResourceBound]⟩
+  simp only [mraeResourceBound, List.length_cons]
+  omega
 
-private theorem mraeDecOpt_bounds (ctCap decCap : ℕ → ℕ) (word : List Bool)
-    (st : MRAEWordState) (opt : Option (List Bool))
-    (hopt : ∀ m, opt = some m → m.length ≤ decCap (undelimit word).length) :
-    True ∧ (encSilentOption encBits opt).length ≤ mraeResourceBound ctCap decCap word ∧
-      (encMRAEState st).length ≤
-        (encMRAEState st).length + mraeResourceBound ctCap decCap word := by
-  refine ⟨trivial, ?_, Nat.le_add_right _ _⟩
+private theorem mraeFail_bounds (ctCap decCap : ℕ → ℕ) (word : List Bool) (st : MRAEWordState) :
+    True ∧ ([] : List Bool).length ≤ mraeResourceBound ctCap decCap word ∧
+      (encMRAEState ⟨false, st.seenQueries, st.log⟩).length ≤
+        (encMRAEState st).length + mraeResourceBound ctCap decCap word :=
+  ⟨trivial, by simp, by enc_len [encMRAEState_apply, mraeResourceBound]⟩
+
+private theorem length_encSilentOption_le {cap : ℕ} {opt : Option (List Bool)}
+    (h : ∀ m, opt = some m → m.length ≤ cap) :
+    (encSilentOption encBits opt).length ≤ cap + 1 := by
   cases opt with
   | none => simp [encSilentOption_none]
   | some m =>
-    have hm := hopt m rfl
-    enc_len [mraeResourceBound]
+    have := h m rfl
+    simp only [encSilentOption_some, encBits_apply, List.length_cons]
+    omega
 
 /-- Shared two-channel MRAE word-handler skeleton dispatching valid encryption queries to `encStep`
 and valid decryption queries to `decStep`. -/
 private def mraeTwoChannelWordHandler {Op Ctx : Type} (validMsg validNonce : List Bool → Bool)
     (encStep : Ctx → MRAEWordEnc → MRAEWordState →
       FunctionOracleComp Op (List Bool × MRAEWordState))
-    (decStep : Ctx → MRAEWordDec → MRAEWordState →
-      FunctionOracleComp Op (List Bool × MRAEWordState))
+    (decStep : Ctx → MRAEWordDec → FunctionOracleComp Op (List Bool))
     (ctx : Ctx) (req : Bool × List Bool) (st : MRAEWordState) :
     FunctionOracleComp Op (List Bool × MRAEWordState) :=
   if req.1 then
     match decodeDecQuery req.2 with
     | none => pure ([], st)
     | some q =>
-      if st.ok && validNonce q.nonce && decide (q ∉ st.log) then decStep ctx q st
+      if st.ok && validNonce q.nonce && decide (q ∉ st.log) then (·, st) <$> decStep ctx q
       else pure (encSilentOption encBits none, st)
   else
     match decodeEncQuery req.2 with
@@ -504,95 +395,31 @@ private def mraeTwoChannelWordHandler {Op Ctx : Type} (validMsg validNonce : Lis
         encStep ctx q st
       else pure (encSilentOption encBits none, ⟨false, st.seenQueries, st.log⟩)
 
-private structure MRAETwoChannelCall (Ctx : Type) where
-  ctx : Ctx
-  ch : Bool
-  word : List Bool
-  st : MRAEWordState
-
-private enc_structure encMRAETwoChannelCall (Ctx : Type) (encCtx : Ctx ↪ List Bool) :
-    MRAETwoChannelCall Ctx where
-  ctx : encCtx,
-  ch : encBool,
-  word : encBits,
-  st : encMRAEState
-
 private theorem isOraclePPTOn_mraeTwoChannelWordHandler {Op Ctx : Type} [Finite Op]
     [DecidableEq Op] (encCtx : Ctx ↪ List Bool) (validMsg validNonce : List Bool → Bool)
     (encStep : Ctx → MRAEWordEnc → MRAEWordState →
       FunctionOracleComp Op (List Bool × MRAEWordState))
-    (decStep : Ctx → MRAEWordDec → MRAEWordState →
-      FunctionOracleComp Op (List Bool × MRAEWordState))
+    (decStep : Ctx → MRAEWordDec → FunctionOracleComp Op (List Bool))
     (hVM : ComputableInPolyTime validMsg encBits encBool)
     (hVN : ComputableInPolyTime validNonce encBits encBool)
     (hEncStep : IsOraclePPTOn (Operation := Op)
       (encProd encCtx (encProd (encEncQuery encBits encBits encBits) encMRAEState))
       (encProd encBits encMRAEState) (fun p => encStep p.1 p.2.1 p.2.2))
     (hDecStep : IsOraclePPTOn (Operation := Op)
-      (encProd encCtx (encProd (encForgery encBits encBits encBits) encMRAEState))
-      (encProd encBits encMRAEState) (fun p => decStep p.1 p.2.1 p.2.2)) :
+      (encProd encCtx (encForgery encBits encBits encBits))
+      encBits (fun p => decStep p.1 p.2)) :
     IsOraclePPTOn (Operation := Op) (encHandlerCall encCtx encBool encMRAEState)
       (encProd encBits encMRAEState)
       (fun p => mraeTwoChannelWordHandler validMsg validNonce encStep decStep p.1 p.2.1 p.2.2) := by
   have _ := computableInPolyTime_decodeEncQuery
   have _ := computableInPolyTime_decodeDecQuery
-  have hEncArg : ComputableInPolyTime
-      (fun c : MRAETwoChannelCall Ctx => (c.ctx, ((decodeEncQuery c.word).getD ⟨[], [], []⟩, c.st)))
-      (encMRAETwoChannelCall Ctx encCtx)
-      (encProd encCtx (encProd (encEncQuery encBits encBits encBits) encMRAEState)) := by
-    realize_ppt
-  have _ : IsOraclePPTOn (Operation := Op) (encMRAETwoChannelCall Ctx encCtx)
-      (encProd encBits encMRAEState)
-      (fun c : MRAETwoChannelCall Ctx =>
-        encStep c.ctx ((decodeEncQuery c.word).getD ⟨[], [], []⟩) c.st) :=
-    hEncStep.preprocess hEncArg
-  have hDecArg : ComputableInPolyTime
-      (fun c : MRAETwoChannelCall Ctx => (c.ctx, ((decodeDecQuery c.word).getD ⟨[], [], []⟩, c.st)))
-      (encMRAETwoChannelCall Ctx encCtx)
-      (encProd encCtx (encProd (encForgery encBits encBits encBits) encMRAEState)) := by
-    realize_ppt
-  have _ : IsOraclePPTOn (Operation := Op) (encMRAETwoChannelCall Ctx encCtx)
-      (encProd encBits encMRAEState)
-      (fun c : MRAETwoChannelCall Ctx =>
-        decStep c.ctx ((decodeDecQuery c.word).getD ⟨[], [], []⟩) c.st) :=
-    hDecStep.preprocess hDecArg
-  have hcall : IsOraclePPTOn (Operation := Op) (encMRAETwoChannelCall Ctx encCtx)
-      (encProd encBits encMRAEState)
-      (fun c : MRAETwoChannelCall Ctx =>
-        if c.ch then
-          if (decodeDecQuery c.word).isSome then
-            let q := (decodeDecQuery c.word).getD ⟨[], [], []⟩
-            if c.st.ok && validNonce q.nonce && decide (q ∉ c.st.log) then decStep c.ctx q c.st
-            else pure (encSilentOption encBits none, c.st)
-          else pure ([], c.st)
-        else
-          if (decodeEncQuery c.word).isSome then
-            let q := (decodeEncQuery c.word).getD ⟨[], [], []⟩
-            if c.st.ok && validMsg q.msg && validNonce q.nonce &&
-                decide (q ∉ c.st.seenQueries) then
-              encStep c.ctx q c.st
-            else pure (encSilentOption encBits none, ⟨false, c.st.seenQueries, c.st.log⟩)
-          else pure ([], c.st)) := by
-    realize_ppt
-  have hprep := hcall.preprocess
-    (input := encHandlerCall encCtx encBool encMRAEState)
-    (prepare := fun p : Ctx × (Bool × List Bool) × MRAEWordState => ⟨p.1, p.2.1.1, p.2.1.2, p.2.2⟩)
-    (by realize_ppt [encHandlerCall])
-  refine hprep.congr fun p ExtState oracle ext => ?_
-  refine congrArg (fun prog => ProbOracleComp.runWith oracle prog ext) ?_
-  simp only [mraeTwoChannelWordHandler]
-  cases p.2.1.1
-  · simp only [Bool.false_eq_true, ↓reduceIte]
-    cases decodeEncQuery p.2.1.2 <;> rfl
-  · simp only [↓reduceIte]
-    cases decodeDecQuery p.2.1.2 <;> rfl
+  realize_ppt [mraeTwoChannelWordHandler, encHandlerCall]
 
 private theorem mraeTwoChannelWordHandler_preserve {Op Ctx : Type}
     (validMsg validNonce : List Bool → Bool)
     (encStep : Ctx → MRAEWordEnc → MRAEWordState →
       FunctionOracleComp Op (List Bool × MRAEWordState))
-    (decStep : Ctx → MRAEWordDec → MRAEWordState →
-      FunctionOracleComp Op (List Bool × MRAEWordState))
+    (decStep : Ctx → MRAEWordDec → FunctionOracleComp Op (List Bool))
     (ctCap decCap : ℕ → ℕ) (ctx : Ctx) (req : Bool × List Bool) (st : MRAEWordState)
     (result : List Bool × MRAEWordState)
     (hEncPres : ∀ q, delimit q.msg ++ delimit q.ad ++ q.nonce = req.2 →
@@ -600,11 +427,8 @@ private theorem mraeTwoChannelWordHandler_preserve {Op Ctx : Type}
       True ∧ result.1.length ≤ mraeResourceBound ctCap decCap req.2 ∧
         (encMRAEState result.2).length ≤
           (encMRAEState st).length + mraeResourceBound ctCap decCap req.2)
-    (hDecPres : ∀ q, delimit q.ct ++ delimit q.ad ++ q.nonce = req.2 →
-      result ∈ OracleComp.support (decStep ctx q st) →
-      True ∧ result.1.length ≤ mraeResourceBound ctCap decCap req.2 ∧
-        (encMRAEState result.2).length ≤
-          (encMRAEState st).length + mraeResourceBound ctCap decCap req.2)
+    (hDecLen : ∀ q reply, reply ∈ OracleComp.support (decStep ctx q) →
+      reply.length ≤ decCap q.ct.length + 1)
     (hresult : result ∈ OracleComp.support
       (mraeTwoChannelWordHandler validMsg validNonce encStep decStep ctx req st)) :
     True ∧ result.1.length ≤ mraeResourceBound ctCap decCap req.2 ∧
@@ -612,36 +436,50 @@ private theorem mraeTwoChannelWordHandler_preserve {Op Ctx : Type}
         (encMRAEState st).length + mraeResourceBound ctCap decCap req.2 := by
   rcases req with ⟨ch, word⟩
   unfold mraeTwoChannelWordHandler at hresult
-  cases ch
-  · simp only [Bool.false_eq_true, ↓reduceIte] at hresult
-    cases hd : decodeEncQuery word with
+  cases ch <;> simp only [Bool.false_eq_true, ↓reduceIte] at hresult
+  · cases hd : decodeEncQuery word with
     | none =>
       supp_cases hresult [hd]
       exact ⟨trivial, by simp, Nat.le_add_right _ _⟩
     | some q =>
       simp only [hd] at hresult
       split_ifs at hresult
-      · exact hEncPres q
-          (by simpa [encEncQuery_apply, encBits_apply] using
-            (decodeEncQuery_eq_some_iff word q).mp hd)
-          hresult
+      · exact hEncPres q (by simpa [encEncQuery_apply, encBits_apply] using
+          (decodeEncQuery_eq_some_iff word q).mp hd) hresult
       · supp_cases hresult
-        exact ⟨trivial, by simp [encSilentOption_none],
-          by enc_len [encMRAEState_apply, mraeResourceBound]⟩
-  · simp only [↓reduceIte] at hresult
-    cases hd : decodeDecQuery word with
+        exact mraeFail_bounds ctCap decCap word st
+  · cases hd : decodeDecQuery word with
     | none =>
       supp_cases hresult [hd]
       exact ⟨trivial, by simp, Nat.le_add_right _ _⟩
     | some q =>
       simp only [hd] at hresult
       split_ifs at hresult
-      · exact hDecPres q
-          (by simpa [encForgery_apply, encBits_apply] using
-            (decodeDecQuery_eq_some_iff word q).mp hd)
-          hresult
+      · supp_cases hresult with ⟨reply, hreply, rfl⟩
+        have hctw : q.ct = undelimit word := by
+          have hw : delimit q.ct ++ (delimit q.ad ++ q.nonce) = word := by
+            simpa [encForgery_apply, encBits_apply, List.append_assoc] using
+              (decodeDecQuery_eq_some_iff word q).mp hd
+          rw [← hw, undelimit_delimit_append]
+        have hlen := hctw ▸ hDecLen q reply hreply
+        refine ⟨trivial, ?_, Nat.le_add_right _ _⟩
+        simp only [mraeResourceBound]
+        omega
       · supp_cases hresult
         exact ⟨trivial, by simp [encSilentOption_none], Nat.le_add_right _ _⟩
+
+private def mraeTwoChannelTarget {Op ι : Type} {spec : ι → Type}
+    (codec : OracleCodec Op ι spec) (replyCap : ι → ℕ)
+    (decodeReply : (i : ι) → List Bool → spec i)
+    (handler : (q : MRAEWordEnc ⊕ MRAEWordDec) → StateT MRAEWordState (ProbOracleComp spec)
+      (Sum.elim (fun _ => Option (List Bool)) (fun _ => Option (List Bool)) q))
+    (A : FunctionOracleComp Bool Bool) : FunctionOracleComp Op Bool :=
+  codec.toWord replyCap decodeReply do
+    let res ← (OracleComp.interpret
+      (OracleComp.sumHandler
+        (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m))) handler)
+      (aeadTwoChannelCodec.adapt A)).run ⟨true, [], []⟩
+    return (res.2.ok && res.1)
 
 private theorem runWith_mraeTwoChannel_eq {Op ι : Type} {spec : ι → Type} {Ctx : Type}
     (codec : OracleCodec Op ι spec) (replyCap : ι → ℕ)
@@ -651,8 +489,7 @@ private theorem runWith_mraeTwoChannel_eq {Op ι : Type} {spec : ι → Type} {C
       (Sum.elim (fun _ => Option (List Bool)) (fun _ => Option (List Bool)) q))
     (encStep : Ctx → MRAEWordEnc → MRAEWordState →
       FunctionOracleComp Op (List Bool × MRAEWordState))
-    (decStep : Ctx → MRAEWordDec → MRAEWordState →
-      FunctionOracleComp Op (List Bool × MRAEWordState))
+    (decStep : Ctx → MRAEWordDec → FunctionOracleComp Op (List Bool))
     (ctx : Ctx) (A : FunctionOracleComp Bool Bool)
     (ExtState : Type) (oracle : Op × List Bool → StateT ExtState PMF (List Bool)) (ext : ExtState)
     (hEncOk : ∀ q st e,
@@ -672,19 +509,13 @@ private theorem runWith_mraeTwoChannel_eq {Op ι : Type} {spec : ι → Type} {C
           (fun i => ProbOracleComp.runWith oracle (codec.queryWord replyCap decodeReply i))
           (handler (Sum.inr q) st) e).map
           (fun x => (encSilentOption encBits x.1.1, x.1.2, x.2)) =
-        (ProbOracleComp.runWith oracle (decStep ctx q st) e).map
-          (fun x => (x.1.1, x.1.2, x.2)))
+        (ProbOracleComp.runWith oracle (decStep ctx q) e).map
+          (fun x => (x.1, st, x.2)))
     (hDecFail : ∀ q st,
       (st.ok && validNonce q.nonce && decide (q ∉ st.log)) ≠ true →
       handler (Sum.inr q) st = pure (none, st)) :
     ProbOracleComp.runWith oracle
-        (codec.toWord replyCap decodeReply
-          (do
-            let res ← (OracleComp.interpret
-              (OracleComp.sumHandler
-                (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m))) handler)
-              (aeadTwoChannelCodec.adapt A)).run ⟨true, [], []⟩
-            return (res.2.ok && res.1))) ext =
+        (mraeTwoChannelTarget codec replyCap decodeReply handler A) ext =
       ProbOracleComp.runWith oracle
         ((fun res => res.2.ok && res.1) <$>
           ((OracleComp.interpret
@@ -692,51 +523,110 @@ private theorem runWith_mraeTwoChannel_eq {Op ι : Type} {spec : ι → Type} {C
               (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
               (mraeTwoChannelWordHandler validMsg validNonce encStep decStep ctx))
             A).run ⟨true, [], []⟩)) ext := by
-  unfold OracleCodec.toWord OracleCodec.adapt
+  unfold mraeTwoChannelTarget OracleCodec.toWord OracleCodec.adapt
   simp only [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_pure,
     ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure, ProbOracleComp.runWith_map]
   rw [ProbOracleComp.runWith_simulate, ProbOracleComp.runWith_run_interpret,
-    ProbOracleComp.runWith_run_interpret, ProbOracleComp.runWith_simulate]
-  rw [PMF.map]
-  congr 1
-  congr 1
-  congr 1
+    ProbOracleComp.runWith_run_interpret, ProbOracleComp.runWith_simulate, PMF.map]
+  congr 3
   funext ⟨ch, word⟩ ⟨st, e⟩
   simp only [StateT.run, OracleCodec.functionOracle, aeadTwoChannelCodec, mraeTwoChannelWordHandler]
-  cases ch
-  · simp only [Bool.false_eq_true, ↓reduceIte]
-    cases hd : decodeEncQuery word with
+  cases ch <;> simp only [Bool.false_eq_true, ↓reduceIte]
+  · cases decodeEncQuery word with
     | none => simp only [Option.map_none, runWith_norm, pmf_norm]
     | some q =>
-      simp only [Option.map_some]
-      by_cases hcond : (st.ok && validMsg q.msg && validNonce q.nonce &&
-          decide (q ∉ st.seenQueries)) = true
-      · simp only [hcond, ↓reduceIte]
-        rw [ProbOracleComp.runWith_map, ProbOracleComp.runWith_query]
-        simp only [PMF.map_comp, Function.comp_def, Prod.map_apply, id_eq]
-        exact hEncOk q st e hcond
-      · simp only [hcond, Bool.false_eq_true, ↓reduceIte]
-        rw [ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, hEncFail q st hcond]
-        simp only [PMF.map_comp, Function.comp_def, Prod.map_apply, id_eq]
-        exact (congrArg (PMF.map _) (ProbOracleComp.runWith_pure _ _ _)).trans <| by
-          simp only [runWith_norm, pmf_norm]
-          rfl
-  · simp only [↓reduceIte]
-    cases hd : decodeDecQuery word with
+      simp only [Option.map_some, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
+        PMF.map_comp, Function.comp_def, Prod.map_apply, id_eq]
+      split_ifs with hcond
+      · exact hEncOk q st e hcond
+      · refine ((congrArg (PMF.map _)
+          ((congrArg (fun p => ProbOracleComp.runWith _ p e) (hEncFail q st hcond)).trans
+            (ProbOracleComp.runWith_pure _ _ _))).trans
+          (PMF.pure_map _ _)).trans ?_
+        rw [ProbOracleComp.runWith_pure, PMF.pure_map]
+        rfl
+  · cases decodeDecQuery word with
     | none => simp only [Option.map_none, runWith_norm, pmf_norm]
     | some q =>
-      simp only [Option.map_some]
-      by_cases hcond : (st.ok && validNonce q.nonce && decide (q ∉ st.log)) = true
-      · simp only [hcond, ↓reduceIte]
-        rw [ProbOracleComp.runWith_map, ProbOracleComp.runWith_query]
-        simp only [PMF.map_comp, Function.comp_def, Prod.map_apply, id_eq]
+      simp only [Option.map_some, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
+        PMF.map_comp, Function.comp_def, Prod.map_apply, id_eq]
+      split_ifs with hcond
+      · simp only [ProbOracleComp.runWith_map, PMF.map_comp, Function.comp_def, Prod.map_fst,
+          Prod.map_snd, id_eq]
         exact hDecOk q st e hcond
-      · simp only [hcond, Bool.false_eq_true, ↓reduceIte]
-        rw [ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, hDecFail q st hcond]
-        simp only [PMF.map_comp, Function.comp_def, Prod.map_apply, id_eq]
-        exact (congrArg (PMF.map _) (ProbOracleComp.runWith_pure _ _ _)).trans <| by
-          simp only [runWith_norm, pmf_norm]
-          rfl
+      · refine ((congrArg (PMF.map _)
+          ((congrArg (fun p => ProbOracleComp.runWith _ p e) (hDecFail q st hcond)).trans
+            (ProbOracleComp.runWith_pure _ _ _))).trans
+          (PMF.pure_map _ _)).trans ?_
+        rw [ProbOracleComp.runWith_pure, PMF.pure_map]
+        rfl
+
+private theorem isOraclePPTOn_mraeTwoChannelRun {Op ι α Ctx : Type} {spec : ι → Type}
+    [Finite Op] [DecidableEq Op]
+    {input : α ↪ List Bool} (encCtx : Ctx ↪ List Bool) (prepare : Ctx → α)
+    (codec : OracleCodec Op ι spec) (replyCap : ι → ℕ)
+    (decodeReply : (i : ι) → List Bool → spec i)
+    (validMsg validNonce : List Bool → Bool) (ctCap decCap : ℕ → ℕ)
+    (handler : Ctx → (q : MRAEWordEnc ⊕ MRAEWordDec) → StateT MRAEWordState (ProbOracleComp spec)
+      (Sum.elim (fun _ => Option (List Bool)) (fun _ => Option (List Bool)) q))
+    (encStep : Ctx → MRAEWordEnc → MRAEWordState →
+      FunctionOracleComp Op (List Bool × MRAEWordState))
+    (decStep : Ctx → MRAEWordDec → FunctionOracleComp Op (List Bool))
+    (hprepare : ComputableInPolyTime prepare encCtx input)
+    (hVM : ComputableInPolyTime validMsg encBits encBool)
+    (hVN : ComputableInPolyTime validNonce encBits encBool)
+    (hCtCap : ComputableInPolyTime ctCap encUnary encUnary)
+    (hDecCap : ComputableInPolyTime decCap encUnary encUnary)
+    (hEncStep : IsOraclePPTOn (Operation := Op)
+      (encProd encCtx (encProd (encEncQuery encBits encBits encBits) encMRAEState))
+      (encProd encBits encMRAEState) (fun p => encStep p.1 p.2.1 p.2.2))
+    (hDecStep : IsOraclePPTOn (Operation := Op)
+      (encProd encCtx (encForgery encBits encBits encBits))
+      encBits (fun p => decStep p.1 p.2))
+    (hEncPres : ∀ ctx word st result q, delimit q.msg ++ delimit q.ad ++ q.nonce = word →
+      result ∈ OracleComp.support (encStep ctx q st) →
+      True ∧ result.1.length ≤ mraeResourceBound ctCap decCap word ∧
+        (encMRAEState result.2).length ≤
+          (encMRAEState st).length + mraeResourceBound ctCap decCap word)
+    (hDecLen : ∀ ctx q reply, reply ∈ OracleComp.support (decStep ctx q) →
+      reply.length ≤ decCap q.ct.length + 1)
+    (hEncOk : ∀ {ExtState : Type} (ctx : Ctx)
+      (oracle : Op × List Bool → StateT ExtState PMF (List Bool)) q st e,
+      (st.ok && validMsg q.msg && validNonce q.nonce && decide (q ∉ st.seenQueries)) = true →
+      (ProbOracleComp.runWith
+          (fun i => ProbOracleComp.runWith oracle (codec.queryWord replyCap decodeReply i))
+          (handler ctx (Sum.inl q) st) e).map
+          (fun x => (encSilentOption encBits x.1.1, x.1.2, x.2)) =
+        (ProbOracleComp.runWith oracle (encStep ctx q st) e).map (fun x => (x.1.1, x.1.2, x.2)))
+    (hEncFail : ∀ ctx q st,
+      (st.ok && validMsg q.msg && validNonce q.nonce && decide (q ∉ st.seenQueries)) ≠ true →
+      handler ctx (Sum.inl q) st = pure (none, ⟨false, st.seenQueries, st.log⟩))
+    (hDecOk : ∀ {ExtState : Type} (ctx : Ctx)
+      (oracle : Op × List Bool → StateT ExtState PMF (List Bool)) q st e,
+      (st.ok && validNonce q.nonce && decide (q ∉ st.log)) = true →
+      (ProbOracleComp.runWith
+          (fun i => ProbOracleComp.runWith oracle (codec.queryWord replyCap decodeReply i))
+          (handler ctx (Sum.inr q) st) e).map
+          (fun x => (encSilentOption encBits x.1.1, x.1.2, x.2)) =
+        (ProbOracleComp.runWith oracle (decStep ctx q) e).map (fun x => (x.1, st, x.2)))
+    (hDecFail : ∀ ctx q st, (st.ok && validNonce q.nonce && decide (q ∉ st.log)) ≠ true →
+      handler ctx (Sum.inr q) st = pure (none, st))
+    {A : α → FunctionOracleComp Bool Bool} (hA : IsOraclePPTOn input encBool A) :
+    IsOraclePPTOn (Operation := Op) encCtx encBool fun ctx =>
+      mraeTwoChannelTarget codec replyCap decodeReply (handler ctx) (A (prepare ctx)) :=
+  ((hA.run_interpret_preprocess_open (prepare := prepare)
+    (initial := fun _ => (⟨true, [], []⟩ : MRAEWordState))
+    (resources := fun _ => mraeResourceBound ctCap decCap) hprepare
+    (isOraclePPTOn_mraeTwoChannelWordHandler encCtx validMsg validNonce encStep decStep
+      hVM hVN hEncStep hDecStep)
+    (.const _) (fun _ _ => True) (fun _ => trivial) (by realize_ppt [mraeResourceBound])
+    (fun ctx req st _ result hresult =>
+      mraeTwoChannelWordHandler_preserve validMsg validNonce encStep decStep ctCap decCap
+        ctx req st result (hEncPres ctx req.2 st result) (hDecLen ctx) hresult)).map
+    (by realize_ppt)).congr fun ctx ExtState oracle ext =>
+      (runWith_mraeTwoChannel_eq codec replyCap decodeReply validMsg validNonce (handler ctx)
+        encStep decStep ctx (A (prepare ctx)) ExtState oracle ext
+        (hEncOk ctx oracle) (hEncFail ctx) (hDecOk ctx oracle) (hDecFail ctx)).symm
 
 end SharedMRAEWordEngine
 
@@ -764,10 +654,9 @@ private def kdfEncStep {α : Type}
 
 private def kdfDecStep {α : Type}
     (inner : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
-    (keyCap : ℕ) (_ : α) (q : MRAEWordDec) (st : MRAEWordState) :
-    FunctionOracleComp Unit (List Bool × MRAEWordState) := do
+    (keyCap : ℕ) (_ : α) (q : MRAEWordDec) : FunctionOracleComp Unit (List Bool) := do
   let k' ← List.take keyCap <$> ProbOracleComp.query ((), q.nonce)
-  return (encSilentOption encBits (inner.decrypt k' q.ct q.ad q.nonce), st)
+  return encSilentOption encBits (inner.decrypt k' q.ct q.ad q.nonce)
 
 /-- **Strict oracle-PPT certificate for `mraeKdfReductionWord`** (certifying `mraeKdfReduction` on
 `List Bool`-carrier ciphers): preserves `IsOraclePPTOn` whenever `inner.encrypt`, `inner.decrypt`,
@@ -793,76 +682,28 @@ theorem isOraclePPTOn_mraeKdfReductionWord {α : Type} {input : α ↪ List Bool
       m.length ≤ decCap c.length)
     {A : α → FunctionOracleComp Bool Bool} (hA : IsOraclePPTOn input encBool A) :
     IsOraclePPTOn input encBool
-      (fun a => mraeKdfReductionWord inner validMsg validNonce keyCap (A a)) := by
-  have hEncStep : IsOraclePPTOn (Operation := Unit)
-      (encProd input (encProd (encEncQuery encBits encBits encBits) encMRAEState))
-      (encProd encBits encMRAEState) (fun p => kdfEncStep inner keyCap p.1 p.2.1 p.2.2) := by
-    let EIn := encProd input (encProd (encEncQuery encBits encBits encBits) encMRAEState)
-    have hq := IsOraclePPTOn.query_take (Operation := Unit) (input := EIn)
-      () (by realize_ppt : ComputableInPolyTime (fun p : α × MRAEWordEnc × MRAEWordState =>
-        p.2.1.nonce) EIn encBits) (.const keyCap)
-    have _ : ComputableInPolyTime
-        (fun p : (α × MRAEWordEnc × MRAEWordState) × List Bool =>
-          inner.encrypt p.2 p.1.2.1.msg p.1.2.1.ad p.1.2.1.nonce) (encProd EIn encBits) encBits :=
-      hEnc.comp (by realize_ppt : ComputableInPolyTime
-        (fun p : (α × MRAEWordEnc × MRAEWordState) × List Bool =>
-          ((p.2, p.1.2.1.msg), (p.1.2.1.ad, p.1.2.1.nonce))) (encProd EIn encBits) _)
-    exact hq.bind_with
-      (by realize_ppt : ComputableInPolyTime _ (encProd EIn encBits) _).isOraclePPTOn
-  have hDecStep : IsOraclePPTOn (Operation := Unit)
-      (encProd input (encProd (encForgery encBits encBits encBits) encMRAEState))
-      (encProd encBits encMRAEState) (fun p => kdfDecStep inner keyCap p.1 p.2.1 p.2.2) := by
-    let DIn := encProd input (encProd (encForgery encBits encBits encBits) encMRAEState)
-    have hq := IsOraclePPTOn.query_take (Operation := Unit) (input := DIn)
-      () (by realize_ppt : ComputableInPolyTime (fun p : α × MRAEWordDec × MRAEWordState =>
-        p.2.1.nonce) DIn encBits) (.const keyCap)
-    have _ : ComputableInPolyTime
-        (fun p : (α × MRAEWordDec × MRAEWordState) × List Bool =>
-          encSilentOption encBits (inner.decrypt p.2 p.1.2.1.ct p.1.2.1.ad p.1.2.1.nonce))
-        (encProd DIn encBits) encBits :=
-      (hDec.comp (by realize_ppt : ComputableInPolyTime
-        (fun p : (α × MRAEWordDec × MRAEWordState) × List Bool =>
-          ((p.2, p.1.2.1.ct), (p.1.2.1.ad, p.1.2.1.nonce)))
-        (encProd DIn encBits) _)).of_enc_eq fun _ => rfl
-    exact hq.bind_with
-      (by realize_ppt : ComputableInPolyTime _ (encProd DIn encBits) _).isOraclePPTOn
-  have hhandler := isOraclePPTOn_mraeTwoChannelWordHandler input validMsg validNonce
-    (kdfEncStep inner keyCap) (kdfDecStep inner keyCap) hVM hVN hEncStep hDecStep
-  have hrun := hA.run_interpret_preprocess_open (prepare := id)
-    (initial := fun _ => (⟨true, [], []⟩ : MRAEWordState))
-    (resources := fun _ => mraeResourceBound ctCap decCap)
-    (ComputableInPolyTime.id' (encIn := input)) hhandler (.const _)
-    (fun _ _ => True) (fun _ => trivial) (by realize_ppt [mraeResourceBound])
-    (fun a req st _ result hresult =>
-      mraeTwoChannelWordHandler_preserve validMsg validNonce (kdfEncStep inner keyCap)
-        (kdfDecStep inner keyCap) ctCap decCap a req st result
-        (fun q hword hsup => by
-          supp_cases hsup [kdfEncStep] with ⟨_, ⟨raw, _, rfl⟩, rfl⟩
-          exact mraeEncStep_bounds ctCap decCap req.2 _ q st hword
-            (hCtLen _ _ _ _ (List.length_take_le _ _)))
-        (fun q hword hsup => by
-          supp_cases hsup [kdfDecStep] with ⟨_, ⟨raw, _, rfl⟩, rfl⟩
-          have hctw : q.ct = undelimit req.2 := by
-            rw [← hword, List.append_assoc, undelimit_delimit_append]
-          exact mraeDecOpt_bounds ctCap decCap req.2 st _ fun m hm =>
-            hctw ▸ hDecLen _ _ _ _ m (List.length_take_le _ _) hm)
-        hresult)
-  refine (hrun.map (by realize_ppt : ComputableInPolyTime
-      (fun res : Bool × MRAEWordState => res.2.ok && res.1)
-      (encProd encBool encMRAEState) encBool)).congr fun a ExtState oracle ext => ?_
-  exact (runWith_mraeTwoChannel_eq wordKdfCodec (fun _ => keyCap) (fun _ w => w)
-    validMsg validNonce (mraeKdfHandler inner validMsg validNonce)
-    (kdfEncStep inner keyCap) (kdfDecStep inner keyCap) a (A a) ExtState oracle ext
-    (fun q st e hcond => by
-      simp only [mraeKdfHandler, hcond, ↓reduceIte, OracleCodec.queryWord, wordKdfCodec,
-        kdfEncStep, runWith_norm, pmf_norm]
-      rfl)
-    (fun q st hcond => ite_eq_right hcond)
-    (fun q st e hcond => by
-      simp only [mraeKdfHandler, hcond, ↓reduceIte, OracleCodec.queryWord, wordKdfCodec,
-        kdfDecStep, runWith_norm, pmf_norm]
-      rfl)
-    (fun q st hcond => ite_eq_right hcond)).symm
+      (fun a => mraeKdfReductionWord inner validMsg validNonce keyCap (A a)) :=
+  isOraclePPTOn_mraeTwoChannelRun input id wordKdfCodec (fun _ => keyCap) (fun _ w => w)
+    validMsg validNonce ctCap decCap (fun _ => mraeKdfHandler inner validMsg validNonce)
+    (kdfEncStep inner keyCap) (kdfDecStep inner keyCap) (ComputableInPolyTime.of_eq fun _ => rfl)
+    hVM hVN hCtCap hDecCap (by realize_ppt [kdfEncStep]) (by realize_ppt [kdfDecStep])
+    (fun _ word st result q hword hsup => by
+      supp_cases hsup [kdfEncStep] with ⟨_, ⟨raw, _, rfl⟩, rfl⟩
+      exact mraeEncStep_bounds ctCap decCap word _ q st hword
+        (hCtLen _ _ _ _ (List.length_take_le _ _)))
+    (fun _ q reply hsup => by
+      supp_cases hsup [kdfDecStep] with ⟨_, ⟨raw, _, rfl⟩, rfl⟩
+      exact length_encSilentOption_le fun m hm => hDecLen _ _ _ _ m (List.length_take_le _ _) hm)
+    (fun _ _ q st e hcond => by
+      simp only [mraeKdfHandler]
+      rw [ite_eq_left hcond]
+      simp [OracleCodec.queryWord, wordKdfCodec, kdfEncStep, runWith_norm, pmf_norm, PMF.map])
+    (fun _ _ _ hcond => ite_eq_right hcond)
+    (fun _ _ q st e hcond => by
+      simp only [mraeKdfHandler]
+      rw [ite_eq_left hcond]
+      simp [OracleCodec.queryWord, wordKdfCodec, kdfDecStep, runWith_norm, pmf_norm, PMF.map])
+    (fun _ _ _ hcond => ite_eq_right hcond) hA
 
 end MRAEKdfEfficiency
 
@@ -893,28 +734,16 @@ theorem isPPTOn_uniformFinFun {u : ℕ} {K' : Type} [Fintype K'] [Nonempty K']
     (hunif : ProbComp.eval sampleKey' = PMF.uniformOfFintype K') :
     IsPPTOn encUnit (encFinFun u encK') (fun _ : Unit => ProbComp.uniform (Fin u → K')) := by
   let defaultK : K' := Classical.arbitrary K'
-  have hrep : IsPPTOn encUnit (encList encK') (fun _ : Unit => OracleComp.replicate u sampleKey') :=
-    hsample.replicate (.const u)
   have hproj : ComputableInPolyTime
       (fun xs : List K' => fun i : Fin u => xs.getD i.val defaultK)
-      (encList encK') (encFinFun u encK') := by
-    have hstep : ∀ (n : ℕ) (f : Fin n → List K' → K'),
-        (∀ i, ComputableInPolyTime (f i) (encList encK') encK') →
-        ComputableInPolyTime (fun xs => List.ofFn (fun i => f i xs))
-          (encList encK') (encList encK') := by
-      intro n
-      induction n with
-      | zero => intro f _; simpa using (ComputableInPolyTime.const ([] : List K'))
-      | succ n ih =>
-        intro f hf
-        have _ := hf 0
-        have _ := ih (fun i => f i.succ) (fun i => hf i.succ)
-        simpa only [List.ofFn_succ] using (by realize_ppt : ComputableInPolyTime
-          (fun xs => f 0 xs :: List.ofFn (fun i : Fin n => f i.succ xs))
-          (encList encK') (encList encK'))
-    exact (hstep u (fun i xs => xs.getD i.val defaultK) (fun i => by realize_ppt)).of_enc_eq
-      fun _ => rfl
-  refine (hrep.map hproj).congr fun _ => ?_
+      (encList encK') (encFinFun u encK') :=
+    (by realize_ppt : ComputableInPolyTime
+      (fun xs : List K' => (List.range u).map fun i => xs.getD i defaultK)
+      (encList encK') (encList encK')).of_enc_eq fun xs => by
+        rw [encFinFun_apply]
+        congr 1
+        refine List.ext_getElem (by simp) fun i hi _ => by simp
+  refine ((hsample.replicate (.const u)).map hproj).congr fun _ => ?_
   rw [ProbComp.eval_uniform, ProbComp.eval_map, ProbComp.eval_replicate_iid, hunif,
     Probability.PMF.iid_uniformOfFintype, PMF.map_comp]
   have hid : ((fun xs : List K' => fun i : Fin u => xs.getD i.val defaultK) ∘ List.ofFn) = id :=
@@ -923,34 +752,25 @@ theorem isPPTOn_uniformFinFun {u : ℕ} {K' : Type} [Fintype K'] [Nonempty K']
 
 private theorem computableInPolyTime_nonceIdx {u : ℕ} (nonces : Fin u ↪ List Bool) :
     ComputableInPolyTime (nonceIdx nonces) encBits (encSilentOption (encFinEnum (Fin u))) := by
-  have hstep : ∀ (ls : List (Fin u)),
-      ComputableInPolyTime (fun w : List Bool => ls.find? fun i => decide (nonces i = w))
-        encBits (encSilentOption (encFinEnum (Fin u))) := by
-    intro ls
-    induction ls with
-    | nil => exact ComputableInPolyTime.const none
-    | cons a tl ih =>
-      refine (by realize_ppt : ComputableInPolyTime
-        (fun w : List Bool => if nonces a == w then some a else
-          tl.find? fun i => decide (nonces i = w))
-        encBits (encSilentOption (encFinEnum (Fin u)))).of_enc_eq fun w => ?_
-      simp only [List.find?_cons]
-      by_cases h : nonces a = w <;> simp [h]
-  exact hstep (List.finRange u)
+  have _ : ComputableInPolyTime (fun i : Fin u => nonces i) (encFinEnum (Fin u)) encBits :=
+    (by realize_ppt : ComputableInPolyTime (fun i : Fin u => (List.ofFn nonces).getD i.val [])
+      (encFinEnum (Fin u)) encBits).of_enc_eq fun i => by
+        simp [List.getD_eq_getElem?_getD, i.isLt]
+  realize_ppt [nonceIdx]
+
+private def finFunLookup {u : ℕ} {K' : Type} (keys : Fin u → K') (i : Fin u) : K' := keys i
 
 private theorem computableInPolyTime_finFunLookup {u : ℕ} {K' : Type}
     (encK' : K' ↪ List Bool) (defaultK : K') :
-    ComputableInPolyTime (fun p : (Fin u → K') × Fin u => p.1 p.2)
+    ComputableInPolyTime (fun p : (Fin u → K') × Fin u => finFunLookup p.1 p.2)
       (encProd (encFinFun u encK') (encFinEnum (Fin u))) encK' := by
   have _ : ComputableInPolyTime (fun keys : Fin u → K' => List.ofFn keys)
       (encFinFun u encK') (encList encK') :=
-    (ComputableInPolyTime.id' (encIn := encFinFun u encK')).of_enc_eq fun _ => rfl
-  have _ : ComputableInPolyTime (fun i : Fin u => i.val) (encFinEnum (Fin u)) encUnary := by
-    realize_ppt
+    ComputableInPolyTime.of_eq fun _ => rfl
   refine (by realize_ppt : ComputableInPolyTime
     (fun p : (Fin u → K') × Fin u => (List.ofFn p.1).getD p.2.val defaultK)
     (encProd (encFinFun u encK') (encFinEnum (Fin u))) encK').of_enc_eq fun ⟨keys, i⟩ => ?_
-  simp [List.getD_eq_getElem?_getD, i.isLt]
+  simp [finFunLookup, List.getD_eq_getElem?_getD, i.isLt]
 
 private theorem computableInPolyTime_decSilentOptionBits :
     ComputableInPolyTime decSilentOptionBits encBits (encSilentOption encBits) := by
@@ -964,37 +784,36 @@ private def hybridEncStep {u : ℕ} {α K' : Type}
     (sampleCt : List Bool → ProbComp (List Bool)) (nonces : Fin u ↪ List Bool) (j : Fin u)
     (ctCap : ℕ → ℕ) (ctx : α × (Fin u → K')) (q : MRAEWordEnc) (st : MRAEWordState) :
     FunctionOracleComp Bool (List Bool × MRAEWordState) :=
-  if (nonceIdx nonces q.nonce).isSome then
-    let i := (nonceIdx nonces q.nonce).getD j
+  match nonceIdx nonces q.nonce with
+  | none => pure ([], ⟨false, st.seenQueries, st.log⟩)
+  | some i =>
     if i.val < j.val then do
       let ct ← ProbOracleComp.sample (sampleCt q.msg)
       return (true :: ct, ⟨true, q :: st.seenQueries, ⟨ct, q.ad, q.nonce⟩ :: st.log⟩)
     else if i = j then do
       let raw ← List.take (ctCap q.msg.length + 1) <$>
         ProbOracleComp.query (false, encEncQuery encBits encBits encBits q)
-      return (if (decSilentOptionBits raw).isSome then
-        let ct := (decSilentOptionBits raw).getD []
-        (true :: ct, ⟨true, q :: st.seenQueries, ⟨ct, q.ad, q.nonce⟩ :: st.log⟩)
-      else ([], ⟨false, st.seenQueries, st.log⟩))
+      return match decSilentOptionBits raw with
+        | some ct => (true :: ct, ⟨true, q :: st.seenQueries, ⟨ct, q.ad, q.nonce⟩ :: st.log⟩)
+        | none => ([], ⟨false, st.seenQueries, st.log⟩)
     else
-      let ct := inner.encrypt (ctx.2 i) q.msg q.ad q.nonce
+      let ct := inner.encrypt (finFunLookup ctx.2 i) q.msg q.ad q.nonce
       pure (true :: ct, ⟨true, q :: st.seenQueries, ⟨ct, q.ad, q.nonce⟩ :: st.log⟩)
-  else pure ([], ⟨false, st.seenQueries, st.log⟩)
 
 private def hybridDecStep {u : ℕ} {α K' : Type}
     (inner : NonceCipher K' (List Bool) (List Bool) (List Bool) (List Bool))
     (nonces : Fin u ↪ List Bool) (j : Fin u) (decCap : ℕ → ℕ)
-    (ctx : α × (Fin u → K')) (q : MRAEWordDec) (st : MRAEWordState) :
-    FunctionOracleComp Bool (List Bool × MRAEWordState) :=
-  if (nonceIdx nonces q.nonce).isSome then
-    let i := (nonceIdx nonces q.nonce).getD j
-    if i.val < j.val then pure ([], st)
+    (ctx : α × (Fin u → K')) (q : MRAEWordDec) :
+    FunctionOracleComp Bool (List Bool) :=
+  match nonceIdx nonces q.nonce with
+  | none => pure []
+  | some i =>
+    if i.val < j.val then pure []
     else if i = j then do
       let raw ← List.take (decCap q.ct.length + 1) <$>
         ProbOracleComp.query (true, encForgery encBits encBits encBits q)
-      return (encSilentOption encBits (decSilentOptionBits raw), st)
-    else pure (encSilentOption encBits (inner.decrypt (ctx.2 i) q.ct q.ad q.nonce), st)
-  else pure ([], st)
+      return encSilentOption encBits (decSilentOptionBits raw)
+    else pure (encSilentOption encBits (inner.decrypt (finFunLookup ctx.2 i) q.ct q.ad q.nonce))
 
 private theorem isOraclePPTOn_hybridEncStep {u : ℕ} {α K' : Type}
     (input : α ↪ List Bool) (encK' : K' ↪ List Bool) (defaultK : K')
@@ -1012,48 +831,10 @@ private theorem isOraclePPTOn_hybridEncStep {u : ℕ} {α K' : Type}
         (encProd (encEncQuery encBits encBits encBits) encMRAEState))
       (encProd encBits encMRAEState)
       (fun p => hybridEncStep inner sampleCt nonces j ctCap p.1 p.2.1 p.2.2) := by
-  let EIn := encProd (encProd input (encFinFun u encK'))
-    (encProd (encEncQuery encBits encBits encBits) encMRAEState)
   have _ := computableInPolyTime_nonceIdx nonces
   have _ := computableInPolyTime_decSilentOptionBits
-  have _ : ComputableInPolyTime (fun i : Fin u => i.val) (encFinEnum (Fin u)) encUnary := by
-    realize_ppt
-  have _ : IsOraclePPTOn (Operation := Bool) EIn (encProd encBits encMRAEState)
-      (fun p => do
-        let ct ← ProbOracleComp.sample (sampleCt p.2.1.msg)
-        return (true :: ct,
-          ⟨true, p.2.1 :: p.2.2.seenQueries, ⟨ct, p.2.1.ad, p.2.1.nonce⟩ :: p.2.2.log⟩)) :=
-    ((hSampleCt.preprocess (by realize_ppt)).isOraclePPTOn (Operation := Bool)).bind_with
-      (by realize_ppt : ComputableInPolyTime _ (encProd EIn encBits) _).isOraclePPTOn
-  have _ : IsOraclePPTOn (Operation := Bool) EIn (encProd encBits encMRAEState)
-      (fun p => do
-        let raw ← List.take (ctCap p.2.1.msg.length + 1) <$>
-          ProbOracleComp.query (false, encEncQuery encBits encBits encBits p.2.1)
-        return (if (decSilentOptionBits raw).isSome then
-          let ct := (decSilentOptionBits raw).getD []
-          (true :: ct,
-            ⟨true, p.2.1 :: p.2.2.seenQueries, ⟨ct, p.2.1.ad, p.2.1.nonce⟩ :: p.2.2.log⟩)
-        else ([], ⟨false, p.2.2.seenQueries, p.2.2.log⟩))) :=
-    (IsOraclePPTOn.query_take (Operation := Bool) (input := EIn) false
-      (by realize_ppt) (by realize_ppt)).bind_with
-      (by realize_ppt : ComputableInPolyTime _ (encProd EIn encBits) _).isOraclePPTOn
-  have _ : ComputableInPolyTime
-      (fun p : (α × (Fin u → K')) × MRAEWordEnc × MRAEWordState =>
-        p.1.2 ((nonceIdx nonces p.2.1.nonce).getD j)) EIn encK' :=
-    (computableInPolyTime_finFunLookup (u := u) encK' defaultK).comp
-      (by realize_ppt : ComputableInPolyTime
-        (fun p : (α × (Fin u → K')) × MRAEWordEnc × MRAEWordState =>
-          (p.1.2, (nonceIdx nonces p.2.1.nonce).getD j)) EIn _)
-  have _ : ComputableInPolyTime
-      (fun p : (α × (Fin u → K')) × MRAEWordEnc × MRAEWordState =>
-        inner.encrypt (p.1.2 ((nonceIdx nonces p.2.1.nonce).getD j)) p.2.1.msg p.2.1.ad
-          p.2.1.nonce) EIn encBits :=
-    hEnc.comp (by realize_ppt : ComputableInPolyTime
-      (fun p : (α × (Fin u → K')) × MRAEWordEnc × MRAEWordState =>
-        ((p.1.2 ((nonceIdx nonces p.2.1.nonce).getD j), p.2.1.msg), (p.2.1.ad, p.2.1.nonce)))
-      EIn _)
-  unfold hybridEncStep
-  realize_ppt
+  have _ := computableInPolyTime_finFunLookup (u := u) encK' defaultK
+  realize_ppt [hybridEncStep]
 
 private theorem isOraclePPTOn_hybridDecStep {u : ℕ} {α K' : Type}
     (input : α ↪ List Bool) (encK' : K' ↪ List Bool) (defaultK : K')
@@ -1065,47 +846,12 @@ private theorem isOraclePPTOn_hybridDecStep {u : ℕ} {α K' : Type}
       (encProd (encProd encK' encBits) (encProd encBits encBits)) (encSilentOption encBits))
     (hDecCap : ComputableInPolyTime decCap encUnary encUnary) :
     IsOraclePPTOn (Operation := Bool)
-      (encProd (encProd input (encFinFun u encK'))
-        (encProd (encForgery encBits encBits encBits) encMRAEState))
-      (encProd encBits encMRAEState)
-      (fun p => hybridDecStep inner nonces j decCap p.1 p.2.1 p.2.2) := by
-  let DIn := encProd (encProd input (encFinFun u encK'))
-    (encProd (encForgery encBits encBits encBits) encMRAEState)
+      (encProd (encProd input (encFinFun u encK')) (encForgery encBits encBits encBits))
+      encBits (fun p => hybridDecStep inner nonces j decCap p.1 p.2) := by
   have _ := computableInPolyTime_nonceIdx nonces
   have _ := computableInPolyTime_decSilentOptionBits
-  have _ : ComputableInPolyTime (fun i : Fin u => i.val) (encFinEnum (Fin u)) encUnary := by
-    realize_ppt
-  have _ : IsOraclePPTOn (Operation := Bool) DIn (encProd encBits encMRAEState)
-      (fun p => do
-        let raw ← List.take (decCap p.2.1.ct.length + 1) <$>
-          ProbOracleComp.query (true, encForgery encBits encBits encBits p.2.1)
-        return (encSilentOption encBits (decSilentOptionBits raw), p.2.2)) := by
-    have _ : ComputableInPolyTime
-        (fun p : ((α × (Fin u → K')) × MRAEWordDec × MRAEWordState) × List Bool =>
-          encSilentOption encBits (decSilentOptionBits p.2)) (encProd DIn encBits) encBits :=
-      (by realize_ppt : ComputableInPolyTime (fun p : _ × List Bool => decSilentOptionBits p.2)
-        (encProd DIn encBits) (encSilentOption encBits)).of_enc_eq fun _ => rfl
-    exact (IsOraclePPTOn.query_take (Operation := Bool) (input := DIn) true
-      (by realize_ppt) (by realize_ppt)).bind_with
-      (by realize_ppt : ComputableInPolyTime _ (encProd DIn encBits) _).isOraclePPTOn
-  have _ : ComputableInPolyTime
-      (fun p : (α × (Fin u → K')) × MRAEWordDec × MRAEWordState =>
-        p.1.2 ((nonceIdx nonces p.2.1.nonce).getD j)) DIn encK' :=
-    (computableInPolyTime_finFunLookup (u := u) encK' defaultK).comp
-      (by realize_ppt : ComputableInPolyTime
-        (fun p : (α × (Fin u → K')) × MRAEWordDec × MRAEWordState =>
-          (p.1.2, (nonceIdx nonces p.2.1.nonce).getD j)) DIn _)
-  have _ : ComputableInPolyTime
-      (fun p : (α × (Fin u → K')) × MRAEWordDec × MRAEWordState =>
-        encSilentOption encBits
-          (inner.decrypt (p.1.2 ((nonceIdx nonces p.2.1.nonce).getD j)) p.2.1.ct p.2.1.ad
-            p.2.1.nonce)) DIn encBits :=
-    (hDec.comp (by realize_ppt : ComputableInPolyTime
-      (fun p : (α × (Fin u → K')) × MRAEWordDec × MRAEWordState =>
-        ((p.1.2 ((nonceIdx nonces p.2.1.nonce).getD j), p.2.1.ct), (p.2.1.ad, p.2.1.nonce)))
-      DIn _)).of_enc_eq fun _ => rfl
-  unfold hybridDecStep
-  realize_ppt
+  have _ := computableInPolyTime_finFunLookup (u := u) encK' defaultK
+  realize_ppt [hybridDecStep]
 
 /-- **Strict oracle-PPT certificate for `mraeSingleNonceHybridWord`** (certifying
 `mraeSingleNonceHybrid` on `List Bool`-carrier ciphers): preserves `IsOraclePPTOn` whenever keys
@@ -1140,105 +886,78 @@ theorem isOraclePPTOn_mraeSingleNonceHybridWord {u : ℕ} {K' : Type} [Fintype K
     IsOraclePPTOn input encBool
       (fun a => mraeSingleNonceHybridWord inner sampleCt validMsg validNonce nonces j
         ctCap decCap (A a)) := by
-  let defaultK : K' := Classical.arbitrary K'
   let encStep := hybridEncStep (α := α) inner sampleCt nonces j ctCap
   let decStep := hybridDecStep (α := α) inner nonces j decCap
-  have hhandler := isOraclePPTOn_mraeTwoChannelWordHandler (encProd input (encFinFun u encK'))
-    validMsg validNonce encStep decStep hVM hVN
-    (isOraclePPTOn_hybridEncStep input encK' defaultK inner sampleCt nonces j ctCap hEnc
-      hSampleCt hCtCap)
-    (isOraclePPTOn_hybridDecStep input encK' defaultK inner nonces j decCap hDec hDecCap)
-  have hrun := hA.run_interpret_preprocess_open (prepare := Prod.fst)
-    (initial := fun _ => (⟨true, [], []⟩ : MRAEWordState))
-    (resources := fun _ => mraeResourceBound ctCap decCap)
-    (ComputableInPolyTime.fst input (encFinFun u encK')) hhandler (.const _)
-    (fun _ _ => True) (fun _ => trivial) (by realize_ppt [mraeResourceBound])
-    (fun ⟨a, keys⟩ req st _ result hresult =>
-      mraeTwoChannelWordHandler_preserve validMsg validNonce encStep decStep ctCap decCap
-        (a, keys) req st result
-        (fun q hword hsup => by
-          unfold encStep hybridEncStep at hsup
-          dsimp only at hsup
-          split_ifs at hsup
-          · supp_cases hsup with ⟨ct, hctSupp, rfl⟩
-            exact mraeEncStep_bounds ctCap decCap req.2 ct q st hword
-              (hSampleCtLen q.msg ct (ProbOracleComp.support_sample (sampleCt q.msg) ▸ hctSupp))
-          · supp_cases hsup with ⟨_, ⟨raw, _, rfl⟩, rfl⟩
-            cases hso : decSilentOptionBits (List.take (ctCap q.msg.length + 1) raw) with
-            | none =>
-              simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
-              exact ⟨trivial, by simp, by enc_len [encMRAEState_apply, mraeResourceBound]⟩
-            | some ct =>
-              simp only [Option.isSome_some, ↓reduceIte, Option.getD_some]
-              exact mraeEncStep_bounds ctCap decCap req.2 ct q st hword
-                (length_le_of_decSilentOptionBits_take hso)
-          · supp_cases hsup
-            exact mraeEncStep_bounds ctCap decCap req.2 _ q st hword
-              (hCtLen _ q.msg q.ad q.nonce)
-          · supp_cases hsup
-            exact ⟨trivial, by simp, by enc_len [encMRAEState_apply, mraeResourceBound]⟩)
-        (fun q hword hsup => by
-          unfold decStep hybridDecStep at hsup
-          dsimp only at hsup
-          have hctw : q.ct = undelimit req.2 := by
-            rw [← hword, List.append_assoc, undelimit_delimit_append]
-          split_ifs at hsup
-          · supp_cases hsup
-            exact ⟨trivial, by simp, Nat.le_add_right _ _⟩
-          · supp_cases hsup with ⟨_, ⟨raw, _, rfl⟩, rfl⟩
-            exact mraeDecOpt_bounds ctCap decCap req.2 st _ fun m hm =>
-              hctw ▸ length_le_of_decSilentOptionBits_take hm
-          · supp_cases hsup
-            exact mraeDecOpt_bounds ctCap decCap req.2 st _ fun m hm =>
-              hctw ▸ hDecLen _ q.ct q.ad q.nonce m hm
-          · supp_cases hsup
-            exact ⟨trivial, by simp, Nat.le_add_right _ _⟩)
-        hresult)
+  have hrun := isOraclePPTOn_mraeTwoChannelRun (encProd input (encFinFun u encK')) Prod.fst
+    aeadTwoChannelCodec
+    (Sum.elim (fun q => ctCap q.msg.length + 1) (fun q => decCap q.ct.length + 1))
+    (fun q w => match q with | .inl _ => decSilentOptionBits w | .inr _ => decSilentOptionBits w)
+    validMsg validNonce ctCap decCap
+    (fun ctx => mraeSingleNonceHandler inner sampleCt validMsg validNonce nonces j ctx.2)
+    encStep decStep (ComputableInPolyTime.fst input (encFinFun u encK')) hVM hVN hCtCap hDecCap
+    (isOraclePPTOn_hybridEncStep input encK' (Classical.arbitrary K') inner sampleCt nonces j
+      ctCap hEnc hSampleCt hCtCap)
+    (isOraclePPTOn_hybridDecStep input encK' (Classical.arbitrary K') inner nonces j decCap hDec
+      hDecCap)
+    (fun ⟨_, _⟩ word st result q hword hsup => by
+      cases hidx : nonceIdx nonces q.nonce <;> simp only [encStep, hybridEncStep, hidx] at hsup
+      · supp_cases hsup
+        exact mraeFail_bounds ctCap decCap word st
+      · split_ifs at hsup
+        · supp_cases hsup with ⟨ct, hctSupp, rfl⟩
+          exact mraeEncStep_bounds ctCap decCap word ct q st hword
+            (hSampleCtLen q.msg ct (ProbOracleComp.support_sample (sampleCt q.msg) ▸ hctSupp))
+        · supp_cases hsup with ⟨_, ⟨raw, _, rfl⟩, rfl⟩
+          cases hso : decSilentOptionBits (List.take (ctCap q.msg.length + 1) raw) with
+          | none => exact mraeFail_bounds ctCap decCap word st
+          | some ct =>
+            exact mraeEncStep_bounds ctCap decCap word ct q st hword
+              (length_le_of_decSilentOptionBits_take hso)
+        · supp_cases hsup
+          exact mraeEncStep_bounds ctCap decCap word _ q st hword (hCtLen _ q.msg q.ad q.nonce))
+    (fun ⟨_, _⟩ q reply hsup => by
+      cases hidx : nonceIdx nonces q.nonce <;> simp only [decStep, hybridDecStep, hidx] at hsup
+      · supp_cases hsup
+        exact Nat.zero_le _
+      · split_ifs at hsup <;> supp_cases hsup
+        · exact Nat.zero_le _
+        · exact length_encSilentOption_le fun _ hm => length_le_of_decSilentOptionBits_take hm
+        · exact length_encSilentOption_le fun m hm => hDecLen _ q.ct q.ad q.nonce m hm)
+    (fun ⟨_, _⟩ _ q st e hcond => by
+      simp only [mraeSingleNonceHandler, encStep, hybridEncStep]
+      rw [ite_eq_left hcond]
+      cases nonceIdx nonces q.nonce with
+      | none => simp [runWith_norm, pmf_norm, encSilentOption_none]
+      | some i =>
+        simp only
+        split_ifs
+        · simp [runWith_norm, pmf_norm, PMF.map]
+        · rw [ProbOracleComp.runWith_map, ProbOracleComp.runWith_query]
+          simp only [OracleCodec.queryWord, aeadTwoChannelCodec, Sum.elim_inl, runWith_norm,
+            pmf_norm, PMF.map]
+          exact congrArg (PMF.bind _) (funext fun ⟨raw, _⟩ => by
+            cases decSilentOptionBits (List.take (ctCap q.msg.length + 1) raw) <;>
+              simp [runWith_norm, pmf_norm, encSilentOption_none])
+        · simp [runWith_norm, pmf_norm, finFunLookup])
+    (fun _ _ _ hcond => ite_eq_right hcond)
+    (fun ⟨_, _⟩ _ q st e hcond => by
+      simp only [mraeSingleNonceHandler, decStep, hybridDecStep]
+      rw [ite_eq_left hcond]
+      cases nonceIdx nonces q.nonce <;> simp only <;> (try split_ifs) <;>
+        (try rw [ProbOracleComp.runWith_map, ProbOracleComp.runWith_query]) <;>
+        simp [OracleCodec.queryWord, aeadTwoChannelCodec, Sum.elim_inr, runWith_norm, pmf_norm,
+          PMF.map, encSilentOption_none, finFunLookup])
+    (fun _ _ _ hcond => ite_eq_right hcond) hA
   have hkeys : IsPPTOn input (encFinFun u encK') (fun _ : α => ProbComp.uniform (Fin u → K')) :=
     (isPPTOn_uniformFinFun encK' sampleKey' hsampleKey hunifKey).preprocess (.const ())
-  refine ((hkeys.isOraclePPTOn (Operation := Bool)).bind_with
-    (second := fun a keys => (fun res => res.2.ok && res.1) <$> (OracleComp.interpret
-      (OracleComp.sumHandler (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
-        (mraeTwoChannelWordHandler validMsg validNonce encStep decStep (a, keys)))
-      (A a)).run ⟨true, [], []⟩)
-    (hrun.map (by realize_ppt))).congr fun a ExtState oracle ext => ?_
-  unfold mraeSingleNonceHybridWord mraeSingleNonceHybrid
-  rw [OracleCodec.toWord, ProbOracleComp.simulate_bind, ProbOracleComp.simulate_sample,
-    ProbOracleComp.runWith_sample_bind, ProbOracleComp.runWith_sample_bind]
-  refine congrArg (PMF.bind (ProbComp.eval (ProbComp.uniform (Fin u → K'))))
-    (funext fun keys => (runWith_mraeTwoChannel_eq aeadTwoChannelCodec
+  exact ((hkeys.isOraclePPTOn (Operation := Bool)).bind_with
+    (second := fun a keys => mraeTwoChannelTarget aeadTwoChannelCodec
       (Sum.elim (fun q => ctCap q.msg.length + 1) (fun q => decCap q.ct.length + 1))
       (fun q w => match q with | .inl _ => decSilentOptionBits w | .inr _ => decSilentOptionBits w)
-      validMsg validNonce (mraeSingleNonceHandler inner sampleCt validMsg validNonce nonces j keys)
-      encStep decStep (a, keys) (A a) ExtState oracle ext
-      (fun q st e hcond => by
-        simp only [mraeSingleNonceHandler, hcond, ↓reduceIte, encStep, hybridEncStep]
-        cases nonceIdx nonces q.nonce with
-        | none => simp [runWith_norm, pmf_norm]
-        | some i =>
-          simp only [Option.isSome_some, ↓reduceIte, Option.getD_some]
-          split_ifs
-          · simp [runWith_norm, pmf_norm, Function.comp_def]
-          · rw [ProbOracleComp.runWith_map, ProbOracleComp.runWith_query]
-            simp only [OracleCodec.queryWord, Sum.elim_inl, ProbOracleComp.runWith_map,
-              ProbOracleComp.runWith_query, runWith_norm, pmf_norm, Function.comp_def, PMF.map]
-            refine congrArg (PMF.bind _) (funext fun ⟨raw, e'⟩ => ?_)
-            cases decSilentOptionBits (List.take (ctCap q.msg.length + 1) raw) <;>
-              simp [runWith_norm, pmf_norm]
-          · simp [runWith_norm, pmf_norm])
-      (fun q st hcond => ite_eq_right hcond)
-      (fun q st e hcond => by
-        simp only [mraeSingleNonceHandler, hcond, ↓reduceIte, decStep, hybridDecStep]
-        cases nonceIdx nonces q.nonce with
-        | none => simp [runWith_norm, pmf_norm]
-        | some i =>
-          simp only [Option.isSome_some, ↓reduceIte, Option.getD_some]
-          split_ifs
-          · simp [runWith_norm, pmf_norm]
-          · rw [ProbOracleComp.runWith_map, ProbOracleComp.runWith_query]
-            simp [OracleCodec.queryWord, aeadTwoChannelCodec, Sum.elim_inr, runWith_norm, pmf_norm]
-          · simp [runWith_norm, pmf_norm])
-      (fun q st hcond => ite_eq_right hcond)).symm)
+      (mraeSingleNonceHandler inner sampleCt validMsg validNonce nonces j keys) (A a))
+    hrun).of_eq fun a => by
+      simp [mraeTwoChannelTarget, mraeSingleNonceHybridWord, mraeSingleNonceHybrid,
+        OracleCodec.toWord]
 
 end SingleNonceHybridEfficiency
 

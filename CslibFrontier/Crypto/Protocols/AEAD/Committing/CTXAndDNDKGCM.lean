@@ -13,8 +13,8 @@ public import CslibFrontier.Crypto.Primitives.ByteString.LittleEndian
 public import CslibFrontier.Crypto.Protocols.AEAD.Committing.Hierarchy
 public import CslibFrontier.Init
 import CslibFrontier.Crypto.Game.Order
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
-import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
 
@@ -184,13 +184,11 @@ theorem correct_ctxCipher [DecidableEq CTag] (E : SplitTagAEAD K M D CBody Tag N
 theorem tidy_ctxCipher [DecidableEq CTag] (E : SplitTagAEAD K M D CBody Tag N)
     (hBodyTidy : ∀ k n c, E.encBody k n (E.decBody k n c) = c)
     (H : CtxInput K N D Tag → CTag) : (ctxCipher E H).Tidy := by
-  intro k ct d n m h
-  rcases ct with ⟨c, tstar⟩
+  intro k ⟨c, tstar⟩ d n m h
   simp only [ctxCipher] at h ⊢
   split_ifs at h with ht
-  · have hm : E.decBody k n c = m := Option.some.inj h
-    have hc : E.encBody k n m = c := by rw [← hm, hBodyTidy]
-    exact Prod.ext hc (by rw [hc, ht])
+  have hc : E.encBody k n m = c := by rw [← Option.some.inj h, hBodyTidy]
+  exact Prod.ext hc (by rw [hc, ht])
 
 /-- Deterministic collision extraction from any `CMT-4` (or `CMT-3`) collision of `ctxCipher E H`:
 the two `CtxInput` tuples are distinct and collide under `H`. -/
@@ -206,21 +204,12 @@ theorem ctx_hash_collision_of_isCMT4Collision [DecidableEq CTag]
       ⟨col.rhs.key, col.rhs.nonce, col.rhs.ad,
         E.computeTag col.rhs.key col.rhs.nonce col.rhs.ad col.ct.1⟩
     x₁ ≠ x₂ ∧ H x₁ = H x₂ := by
-  intro x₁ x₂
-  have h3 := isCMT3Collision_of_isCMT4Collision hcol
-  rcases h3 with ⟨_, _, _, _, hne, hd₁, hd₂⟩
-  simp only [ctxCipher] at hd₁ hd₂
-  split_ifs at hd₁ with h₁
-  · split_ifs at hd₂ with h₂
-    · refine ⟨?_, h₁.trans h₂.symm⟩
-      intro heq
-      apply hne
-      have hk := congrArg CtxInput.key heq
-      have hn := congrArg CtxInput.nonce heq
-      have ha := congrArg CtxInput.ad heq
-      exact Prod.ext hk (Prod.ext hn ha)
-    · simp at hd₂
-  · simp at hd₁
+  rcases isCMT3Collision_of_isCMT4Collision hcol with ⟨_, _, _, _, hne, hd₁, hd₂⟩
+  simp only [ctxCipher, Option.isSome_iff_ne_none, ne_eq, ite_eq_right_iff, reduceCtorEq,
+    imp_false, Decidable.not_not] at hd₁ hd₂
+  refine ⟨fun heq => hne ?_, hd₁.trans hd₂.symm⟩
+  rcases CtxInput.mk.inj heq with ⟨hk, hn, ha, _⟩
+  exact Prod.ext hk (Prod.ext hn ha)
 
 end TypedCTX
 
@@ -295,10 +284,9 @@ theorem tidy_ctxWordCipher
   intro k ct d n m h
   simp only [ctxWordCipher] at h ⊢
   split_ifs at h with hchk
-  · simp only [Bool.and_eq_true, beq_iff_eq] at hchk
-    have hm : E.decBody k n (undelimit ct) = m := Option.some.inj h
-    have hc : E.encBody k n m = undelimit ct := by rw [← hm, hBodyTidy]
-    rw [hc, hchk.2, hchk.1]
+  simp only [Bool.and_eq_true, beq_iff_eq] at hchk
+  have hc : E.encBody k n m = undelimit ct := by rw [← Option.some.inj h, hBodyTidy]
+  rw [hc, hchk.2, hchk.1]
 
 /-- Deterministic collision-pair extractor from a `CMTCollision` against `ctxWordCipher`. -/
 @[expose]
@@ -320,6 +308,12 @@ def ctxCMT4ToCollisionFinder {Param : Type}
     (adversary : CMTAdversary) : CollisionFinderFor Param :=
   fun n _ => ctxExtractPair (E n) <$> adversary n []
 
+private theorem isPPTOn_cmtAdversary {Param : Type} {encParam : Param ↪ List Bool}
+    {adversary : CMTAdversary} (hA : IsPPT encCMTCollision adversary) :
+    IsPPTOn (encProd encUnary encParam) encCMTCollision (fun p : ℕ × Param => adversary p.1 []) :=
+  IsPPTOn.preprocess hA (show ComputableInPolyTime (fun p : ℕ × Param => (p.1, ([] : List Bool)))
+    (encProd encUnary encParam) (encProd encUnary encBits) by realize_ppt)
+
 /-- Explicit uniform strict-PPT efficiency certificate for `ctxCMT4ToCollisionFinder`. -/
 theorem isPPTOn_ctxCMT4ToCollisionFinder {Param : Type} {encParam : Param ↪ List Bool}
     {E : ℕ → SplitTagAEAD (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)}
@@ -329,31 +323,24 @@ theorem isPPTOn_ctxCMT4ToCollisionFinder {Param : Type} {encParam : Param ↪ Li
     {adversary : CMTAdversary} (hA : IsPPT encCMTCollision adversary) :
     IsPPTOn (encProd encUnary encParam) (encProd encBits encBits)
       (fun p => ctxCMT4ToCollisionFinder (Param := Param) E adversary p.1 p.2) := by
-  have hprepA : ComputableInPolyTime (fun p : ℕ × Param => (p.1, ([] : List Bool)))
-      (encProd encUnary encParam) (encProd encUnary encBits) := by
-    realize_ppt
-  have hrunA : IsPPTOn (encProd encUnary encParam) encCMTCollision
-      (fun p : ℕ × Param => adversary p.1 []) :=
-    IsPPTOn.preprocess hA hprepA
-  have hprep₁ : ComputableInPolyTime
+  have hside (proj : CMTCollision (List Bool) (List Bool) (List Bool) (List Bool) →
+        CMTClaim (List Bool) (List Bool) (List Bool))
+      (hproj : ComputableInPolyTime
+        (fun q : (ℕ × Param) × CMTCollision (List Bool) (List Bool) (List Bool) (List Bool) =>
+          proj q.2)
+        (encProd (encProd encUnary encParam) encCMTCollision) encCMTClaim) :
+      ComputableInPolyTime
+        (fun q : (ℕ × Param) × CMTCollision (List Bool) (List Bool) (List Bool) (List Bool) =>
+          encCtxInput ⟨(proj q.2).key, (proj q.2).nonce, (proj q.2).ad,
+            (E q.1.1).computeTag (proj q.2).key (proj q.2).nonce (proj q.2).ad (undelimit q.2.ct)⟩)
+        (encProd (encProd encUnary encParam) encCMTCollision) encBits := by
+    have htag' := hTag.comp (show ComputableInPolyTime
       (fun q : (ℕ × Param) × CMTCollision (List Bool) (List Bool) (List Bool) (List Bool) =>
-        (⟨q.1.1, q.2.lhs.key, q.2.lhs.nonce, q.2.lhs.ad, undelimit q.2.ct⟩ : TagEvalInput))
-      (encProd (encProd encUnary encParam) encCMTCollision) encTagEvalInput := by
+        (⟨q.1.1, (proj q.2).key, (proj q.2).nonce, (proj q.2).ad, undelimit q.2.ct⟩ : TagEvalInput))
+      (encProd (encProd encUnary encParam) encCMTCollision) encTagEvalInput by realize_ppt)
     realize_ppt
-  have hprep₂ : ComputableInPolyTime
-      (fun q : (ℕ × Param) × CMTCollision (List Bool) (List Bool) (List Bool) (List Bool) =>
-        (⟨q.1.1, q.2.rhs.key, q.2.rhs.nonce, q.2.rhs.ad, undelimit q.2.ct⟩ : TagEvalInput))
-      (encProd (encProd encUnary encParam) encCMTCollision) encTagEvalInput := by
-    realize_ppt
-  have ht₁ := hTag.comp hprep₁
-  have ht₂ := hTag.comp hprep₂
-  have hpost : ComputableInPolyTime
-      (fun q : (ℕ × Param) × CMTCollision (List Bool) (List Bool) (List Bool) (List Bool) =>
-        ctxExtractPair (E q.1.1) q.2)
-      (encProd (encProd encUnary encParam) encCMTCollision) (encProd encBits encBits) := by
-    unfold ctxExtractPair
-    realize_ppt
-  exact hrunA.map_with hpost
+  exact (isPPTOn_cmtAdversary hA).map_with
+    ((hside CMTCollision.lhs (by realize_ppt)).prod (hside CMTCollision.rhs (by realize_ppt)))
 
 /-- Pointwise soundness of `ctxExtractPair`: every `CMT-4` collision of `ctxWordCipher (E n) (H d)`
 extracts a valid collision `(m₁, m₂)` of `H d`. -/
@@ -367,21 +354,13 @@ theorem isCollisionFor_ctxExtractPair {Param : Type}
     (col : CMTCollision (List Bool) (List Bool) (List Bool) (List Bool))
     (hcol : (ctxWordCipher E (H d)).IsCMT4Collision validKey validNonce col) :
     isCollisionFor H validHash n d (ctxExtractPair E col).1 (ctxExtractPair E col).2 = true := by
-  have h3 := isCMT3Collision_of_isCMT4Collision hcol
-  rcases h3 with ⟨hk₁, hk₂, hn₁, hn₂, hne, hd₁, hd₂⟩
-  simp only [ctxWordCipher] at hd₁ hd₂
-  split_ifs at hd₁ with h₁
-  · split_ifs at hd₂ with h₂
-    · simp only [Bool.and_eq_true, beq_iff_eq] at h₁ h₂
-      rw [isCollisionFor_eq_true_iff]
-      refine ⟨hValid _ _ _ _ hk₁ hn₁, hValid _ _ _ _ hk₂ hn₂, ?_, h₁.2.trans h₂.2.symm⟩
-      intro heq
-      have hctx := encCtxInput.injective heq
-      apply hne
-      exact Prod.ext (congrArg CtxInput.key hctx)
-        (Prod.ext (congrArg CtxInput.nonce hctx) (congrArg CtxInput.ad hctx))
-    · simp at hd₂
-  · simp at hd₁
+  rcases isCMT3Collision_of_isCMT4Collision hcol with ⟨hk₁, hk₂, hn₁, hn₂, hne, hd₁, hd₂⟩
+  simp only [ctxWordCipher, Option.isSome_iff_ne_none, ne_eq, ite_eq_right_iff, reduceCtorEq,
+    imp_false, not_not, Bool.and_eq_true, beq_iff_eq] at hd₁ hd₂
+  rw [isCollisionFor_eq_true_iff]
+  refine ⟨hValid _ _ _ _ hk₁ hn₁, hValid _ _ _ _ hk₂ hn₂, fun heq => hne ?_, hd₁.2.trans hd₂.2.symm⟩
+  rcases CtxInput.mk.inj (encCtxInput.injective heq) with ⟨hk, hn, ha, _⟩
+  exact Prod.ext hk (Prod.ext hn ha)
 
 /-- Pointwise mass bound at `true` for `ctxWordCipher` at every fixed setup parameter `d`. -/
 private theorem eval_cmt4_ctxWordCipher_true_le_collisionExperiment {Param : Type}
@@ -398,12 +377,9 @@ private theorem eval_cmt4_ctxWordCipher_true_le_collisionExperiment {Param : Typ
         (collisionExperiment H validHash (ctxCMT4ToCollisionFinder E adversary) n d) true := by
   simp only [cmt4Experiment, collisionExperiment, ctxCMT4ToCollisionFinder,
     ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_map, Function.comp_def]
-  change ((ProbComp.eval (adversary n [])).map _) true ≤
-    ((ProbComp.eval (adversary n [])).map _) true
-  refine Probability.PMF.map_true_mono _ fun col _ hcol => ?_
-  rw [isCMT4CollisionBool_eq_true_iff] at hcol
-  exact isCollisionFor_ctxExtractPair (E n) H validHash (validKey n) (validNonce n) n d
-    hValid col hcol
+  exact Probability.PMF.map_true_mono (ProbComp.eval (adversary n [])) fun col _ hcol =>
+    isCollisionFor_ctxExtractPair (E n) H validHash (validKey n) (validNonce n) n d hValid col
+      ((isCMT4CollisionBool_eq_true_iff ..).mp hcol)
 
 /-- Tight `1:1` concrete `CMT-4` reduction bound for `ctxWordCipher` at every fixed setup parameter
 `d`: the `CMT-4` winning probability against `ctxWordCipher (E n) (H d)` is at most the collision-
@@ -438,15 +414,11 @@ theorem succProbability_cmt4_ctxWordCipher_le_collisionGameFor {Param : Type}
     Game.succProbability (Game.withSetup (setup n) fun d =>
         (ctxWordCipher (E n) (H d)).cmt4Experiment (validKey n) (validNonce n) (adversary n [])) ≤
       Game.succProbability
-        (collisionGameFor setup H validHash (ctxCMT4ToCollisionFinder E adversary) n) := by
-  refine Game.succProbability_mono ?_
-  simp only [Game.withSetup, collisionGameFor, PMF.bind_apply]
-  refine tsum_le_tsum fun d => ?_
-  by_cases hd : (setup n) d = 0
-  · simp [hd]
-  · refine mul_le_mul_of_nonneg_left ?_ zero_le
-    exact eval_cmt4_ctxWordCipher_true_le_collisionExperiment E H validHash validKey validNonce
-      n d (hValid d ((PMF.mem_support_iff _ _).mpr hd)) adversary
+        (collisionGameFor setup H validHash (ctxCMT4ToCollisionFinder E adversary) n) :=
+  Game.succProbability_mono <|
+    Probability.PMF.bind_apply_mono_on_support (setup n) true fun d hd =>
+      eval_cmt4_ctxWordCipher_true_le_collisionExperiment E H validHash validKey validNonce
+        n d (hValid d hd) adversary
 
 /-- **Asymptotic setup-averaged `CMT-4` security of `ctxWordCipher`** under standard
 `CollisionResistantForOn` ([BonehShoup2023], Definition 8.2): whenever `H` is collision resistant
@@ -490,15 +462,9 @@ theorem cmt4_ctxWordCipher_of_collisionResistantForOn
     CMT4 (fun n => ctxWordCipher (E n) (H ())) validKey validNonce := by
   apply CMT4.of_negligible
   intro A hA
-  have hneg := negligible_cmt4_ctxWordCipher_of_collisionResistantForOn hCR hTag
-    (fun n _ _ k nv ad t hk hn => hValid n k nv ad t hk hn) A hA
-  have heq : ∀ n, Game.succProbability (Game.withSetup (PMF.pure ()) fun d =>
-      (ctxWordCipher (E n) (H d)).cmt4Experiment (validKey n) (validNonce n) (A n [])) =
-      Game.succProbability (ProbComp.eval
-        ((ctxWordCipher (E n) (H ())).cmt4Experiment (validKey n) (validNonce n) (A n []))) := by
-    intro n
-    simp [Game.withSetup]
-  exact hneg.congr heq
+  simpa only [Game.withSetup, PMF.pure_bind] using
+    negligible_cmt4_ctxWordCipher_of_collisionResistantForOn hCR hTag
+      (fun n _ _ k nv ad t hk hn => hValid n k nv ad t hk hn) A hA
 
 /-- Corollary: `ctxWordCipher` achieves `CMT3` under standard `CollisionResistantForOn`. -/
 theorem cmt3_ctxWordCipher_of_collisionResistantForOn
@@ -533,21 +499,11 @@ private theorem isPPT_ctxOmitADAdversary : IsPPT encCMTCollision ctxOmitADAdvers
 /-- Omitting associated data from the `CTX` hash refutes `CMT3` (and `CMT4`) even when the hash is
 injective (`H = id`). -/
 theorem not_cmt3_ctxOmitAD :
-    ¬ CMT3 (fun _ => ctxOmitADCipher) (fun _ _ => true) (fun _ _ => true) := by
-  intro h3
-  have hneg := h3.negligible ctxOmitADAdversary isPPT_ctxOmitADAdversary
-  have hone : ∀ n, Game.succProbability (ProbComp.eval
-      (cmt3Experiment ctxOmitADCipher (fun _ => true) (fun _ => true)
-        (ctxOmitADAdversary n []))) = 1 := by
-    intro n
-    have hcol : isCMT3CollisionBool ctxOmitADCipher (fun _ => true) (fun _ => true)
-        ⟨delimit [] ++ (delimit [] ++ []), ⟨[], [], []⟩, ⟨[], [true], []⟩⟩ = true := by
-      rw [isCMT3CollisionBool_eq_true_iff]
-      refine ⟨rfl, rfl, rfl, rfl, by decide, ?_, ?_⟩ <;> simp [ctxOmitADCipher]
-    rw [cmt3Experiment, ctxOmitADAdversary, ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_map,
-      hcol]
-    simp [Game.succProbability]
-  exact not_negligible_const one_ne_zero (hneg.congr hone)
+    ¬ CMT3 (fun _ => ctxOmitADCipher) (fun _ _ => true) (fun _ _ => true) := fun h3 =>
+  not_negligible_const one_ne_zero <|
+    (h3.negligible ctxOmitADAdversary isPPT_ctxOmitADAdversary).congr fun _ => by
+      simp [cmt3Experiment, ctxOmitADAdversary, isCMT3CollisionBool, ctxOmitADCipher,
+        ProbComp.eval_pure, Game.succProbability]
 
 end WordCTX
 
@@ -659,14 +615,12 @@ theorem tidy_dndkCipher {M D CBody Tag CTag : Type} [DecidableEq CTag]
     (hBodyTidy : ∀ k n c, inner.encBody k n (inner.decBody k n c) = c)
     (H : CtxInput (FixedBytes 32) (FixedBytes 12) D Tag → CTag) :
     (dndkCipher E inner H).Tidy := by
-  intro k ct d ⟨n₀, n₁⟩ m h
-  rcases ct with ⟨kc, c, tstar⟩
+  intro k ⟨kc, c, tstar⟩ d ⟨n₀, n₁⟩ m h
   simp only [dndkCipher] at h ⊢
   split_ifs at h with hchk
-  · have hm : inner.decBody (dndkDerive E k n₀).derivedKey n₁ c = m := Option.some.inj h
-    have hc : inner.encBody (dndkDerive E k n₀).derivedKey n₁ m = c := by rw [← hm, hBodyTidy]
-    rcases hchk with ⟨hkc, ht⟩
-    rw [hc, ht, hkc]
+  have hc : inner.encBody (dndkDerive E k n₀).derivedKey n₁ m = c := by
+    rw [← Option.some.inj h, hBodyTidy]
+  rw [hc, hchk.2, hchk.1]
 
 /-- **Direct `CMT-1` key-commitment reduction for `dndkCipher`**: every `CMT-1` collision against
 `dndkCipher E inner H` directly yields a collision `(k₁, n₁.1) ≠ (k₂, n₂.1)` of the key-commitment
@@ -683,12 +637,9 @@ theorem dndkKeyCommit_collision_of_cmt1 {M D CBody Tag CTag : Type} [DecidableEq
       (dndkDerive E col.lhs.key col.lhs.nonce.1).keyCommitment =
         (dndkDerive E col.rhs.key col.rhs.nonce.1).keyCommitment := by
   rcases hcol with ⟨_, _, _, _, hne, hd₁, hd₂⟩
-  simp only [dndkCipher] at hd₁ hd₂
-  split_ifs at hd₁ with h₁
-  · split_ifs at hd₂ with h₂
-    · exact ⟨fun heq => hne (congrArg Prod.fst heq), h₁.1.trans h₂.1.symm⟩
-    · simp at hd₂
-  · simp at hd₁
+  simp only [dndkCipher, Option.isSome_iff_ne_none, ne_eq, ite_eq_right_iff, reduceCtorEq,
+    imp_false, not_not] at hd₁ hd₂
+  exact ⟨fun heq => hne (congrArg Prod.fst heq), hd₁.1.trans hd₂.1.symm⟩
 
 /-- **Typed `CMT-4` collision dichotomy for `dndkCipher`**: every `CMT-4` collision against
 `dndkCipher E inner H` produces either a collision `(k₁, n₁.1) ≠ (k₂, n₂.1)` of the key-commitment
@@ -713,23 +664,15 @@ theorem dndkCipher_cmt4_dichotomy {M D CBody Tag CTag : Type} [DecidableEq CTag]
     ((col.lhs.key, col.lhs.nonce.1) ≠ (col.rhs.key, col.rhs.nonce.1) ∧
         dk₁.keyCommitment = dk₂.keyCommitment) ∨
       (x₁ ≠ x₂ ∧ H x₁ = H x₂) := by
-  intro dk₁ dk₂ x₁ x₂
-  have h3 := isCMT3Collision_of_isCMT4Collision hcol
-  rcases h3 with ⟨_, _, _, _, hne, hd₁, hd₂⟩
-  simp only [dndkCipher] at hd₁ hd₂
-  split_ifs at hd₁ with h₁
-  · split_ifs at hd₂ with h₂
-    · by_cases hkn : (col.lhs.key, col.lhs.nonce.1) = (col.rhs.key, col.rhs.nonce.1)
-      · right
-        refine ⟨fun hx => hne ?_, h₁.2.trans h₂.2.symm⟩
-        have hk : col.lhs.key = col.rhs.key := congrArg Prod.fst hkn
-        have hn₀ : col.lhs.nonce.1 = col.rhs.nonce.1 := congrArg Prod.snd hkn
-        have hn₁ : col.lhs.nonce.2 = col.rhs.nonce.2 := congrArg CtxInput.nonce hx
-        have ha : col.lhs.ad = col.rhs.ad := congrArg CtxInput.ad hx
-        exact Prod.ext hk (Prod.ext (Prod.ext hn₀ hn₁) ha)
-      · exact Or.inl ⟨hkn, h₁.1.trans h₂.1.symm⟩
-    · simp at hd₂
-  · simp at hd₁
+  rcases isCMT3Collision_of_isCMT4Collision hcol with ⟨_, _, _, _, hne, hd₁, hd₂⟩
+  simp only [dndkCipher, Option.isSome_iff_ne_none, ne_eq, ite_eq_right_iff, reduceCtorEq,
+    imp_false, not_not] at hd₁ hd₂
+  by_cases hkn : (col.lhs.key, col.lhs.nonce.1) = (col.rhs.key, col.rhs.nonce.1)
+  · refine Or.inr ⟨fun hx => hne ?_, hd₁.2.trans hd₂.2.symm⟩
+    rcases Prod.mk.inj hkn with ⟨hk, hn₀⟩
+    rcases CtxInput.mk.inj hx with ⟨_, hn₁, ha, _⟩
+    exact Prod.ext hk (Prod.ext (Prod.ext hn₀ hn₁) ha)
+  · exact Or.inl ⟨hkn, hd₁.1.trans hd₂.1.symm⟩
 
 /-- Word-level `DNDK-GCM` committing AEAD cipher over framed split nonces `delimit n₀ ++ n₁` and
 framed ciphertexts `delimit kc ++ delimit c ++ ctag`.
@@ -792,13 +735,11 @@ theorem tidy_dndkWordCipher
   intro k ct d nv m h
   simp only [dndkWordCipher] at h ⊢
   split_ifs at h with hchk
-  · simp only [Bool.and_eq_true, beq_iff_eq] at hchk
-    rcases hchk with ⟨⟨⟨_, hct⟩, hkc⟩, htag⟩
-    have hm : inner.decBody (deriveDK k (undelimit nv)) (dropDelimited nv)
-        (undelimit (dropDelimited ct)) = m := Option.some.inj h
-    have hc : inner.encBody (deriveDK k (undelimit nv)) (dropDelimited nv) m =
-        undelimit (dropDelimited ct) := by rw [← hm, hBodyTidy]
-    rw [hc, htag, hkc, hct]
+  simp only [Bool.and_eq_true, beq_iff_eq] at hchk
+  rcases hchk with ⟨⟨⟨_, hct⟩, hkc⟩, htag⟩
+  have hc : inner.encBody (deriveDK k (undelimit nv)) (dropDelimited nv) m =
+      undelimit (dropDelimited ct) := by rw [← Option.some.inj h, hBodyTidy]
+  rw [hc, htag, hkc, hct]
 
 /-- Input bundle for polynomial-time evaluation of a word-level key/commitment derivation family
 `derive n` on `(key, nonce₀)`. -/
@@ -867,13 +808,9 @@ theorem isPPTOn_dndkCMT4ToKCCollisionFinder {Param : Type} {encParam : Param ↪
     {adversary : CMTAdversary} (hA : IsPPT encCMTCollision adversary) :
     IsPPTOn (encProd encUnary encParam) (encProd encBits encBits)
       (fun p => dndkCMT4ToKCCollisionFinder (Param := Param) adversary p.1 p.2) := by
-  have hprepA : ComputableInPolyTime (fun p : ℕ × Param => (p.1, ([] : List Bool)))
-      (encProd encUnary encParam) (encProd encUnary encBits) := by
-    realize_ppt
-  have hrunA : IsPPTOn (encProd encUnary encParam) encCMTCollision
-      (fun p : ℕ × Param => adversary p.1 []) :=
-    IsPPTOn.preprocess hA hprepA
-  exact hrunA.map_with (by unfold dndkExtractKCPair; realize_ppt)
+  refine (isPPTOn_cmtAdversary hA).map_with ?_
+  unfold dndkExtractKCPair
+  realize_ppt
 
 /-- Explicit strict-PPT efficiency certificate for `dndkCMT4ToHashCollisionFinder`. -/
 theorem isPPTOn_dndkCMT4ToHashCollisionFinder {Param : Type} {encParam : Param ↪ List Bool}
@@ -891,65 +828,38 @@ theorem isPPTOn_dndkCMT4ToHashCollisionFinder {Param : Type} {encParam : Param �
     IsPPTOn (encProd encUnary encParam) (encProd encBits encBits)
       (fun p => dndkCMT4ToHashCollisionFinder (Param := Param) deriveDK deriveKC inner
         adversary p.1 p.2) := by
-  have hprepA : ComputableInPolyTime (fun p : ℕ × Param => (p.1, ([] : List Bool)))
-      (encProd encUnary encParam) (encProd encUnary encBits) := by
+  have hside (proj : CMTCollision (List Bool) (List Bool) (List Bool) (List Bool) →
+        CMTClaim (List Bool) (List Bool) (List Bool))
+      (hproj : ComputableInPolyTime
+        (fun q : (ℕ × Param) × CMTCollision (List Bool) (List Bool) (List Bool) (List Bool) =>
+          proj q.2)
+        (encProd (encProd encUnary encParam) encCMTCollision) encCMTClaim) :
+      ComputableInPolyTime
+        (fun q : (ℕ × Param) × CMTCollision (List Bool) (List Bool) (List Bool) (List Bool) =>
+          encCtxInput ⟨deriveKC q.1.1 (proj q.2).key (undelimit (proj q.2).nonce),
+            dropDelimited (proj q.2).nonce, (proj q.2).ad,
+            (inner q.1.1).computeTag
+              (deriveDK q.1.1 (proj q.2).key (undelimit (proj q.2).nonce))
+              (dropDelimited (proj q.2).nonce) (proj q.2).ad
+              (undelimit (dropDelimited q.2.ct))⟩)
+        (encProd (encProd encUnary encParam) encCMTCollision) encBits := by
+    have hkdf : ComputableInPolyTime
+        (fun q : (ℕ × Param) × CMTCollision (List Bool) (List Bool) (List Bool) (List Bool) =>
+          (⟨q.1.1, (proj q.2).key, undelimit (proj q.2).nonce⟩ : KdfEvalInput))
+        (encProd (encProd encUnary encParam) encCMTCollision) encKdfEvalInput := by realize_ppt
+    have hdk' := hDK.comp hkdf
+    have hkc' := hKC.comp hkdf
+    dsimp only [Function.comp_def] at hdk' hkc'
+    have htag' := hTag.comp (show ComputableInPolyTime
+      (fun q : (ℕ × Param) × CMTCollision (List Bool) (List Bool) (List Bool) (List Bool) =>
+        (⟨q.1.1, deriveDK q.1.1 (proj q.2).key (undelimit (proj q.2).nonce),
+          dropDelimited (proj q.2).nonce, (proj q.2).ad,
+          undelimit (dropDelimited q.2.ct)⟩ : TagEvalInput))
+      (encProd (encProd encUnary encParam) encCMTCollision) encTagEvalInput by realize_ppt)
+    dsimp only [Function.comp_def] at htag'
     realize_ppt
-  have hrunA : IsPPTOn (encProd encUnary encParam) encCMTCollision
-      (fun p : ℕ × Param => adversary p.1 []) :=
-    IsPPTOn.preprocess hA hprepA
-  have hdk₁ : ComputableInPolyTime
-      (fun q : (ℕ × Param) × CMTCollision (List Bool) (List Bool) (List Bool) (List Bool) =>
-        deriveDK q.1.1 q.2.lhs.key (undelimit q.2.lhs.nonce))
-      (encProd (encProd encUnary encParam) encCMTCollision) encBits :=
-    hDK.comp (show ComputableInPolyTime
-      (fun q : (ℕ × Param) × CMTCollision (List Bool) (List Bool) (List Bool) (List Bool) =>
-        (⟨q.1.1, q.2.lhs.key, undelimit q.2.lhs.nonce⟩ : KdfEvalInput))
-      _ encKdfEvalInput by realize_ppt)
-  have hdk₂ : ComputableInPolyTime
-      (fun q : (ℕ × Param) × CMTCollision (List Bool) (List Bool) (List Bool) (List Bool) =>
-        deriveDK q.1.1 q.2.rhs.key (undelimit q.2.rhs.nonce))
-      (encProd (encProd encUnary encParam) encCMTCollision) encBits :=
-    hDK.comp (show ComputableInPolyTime
-      (fun q : (ℕ × Param) × CMTCollision (List Bool) (List Bool) (List Bool) (List Bool) =>
-        (⟨q.1.1, q.2.rhs.key, undelimit q.2.rhs.nonce⟩ : KdfEvalInput))
-      _ encKdfEvalInput by realize_ppt)
-  have _ : ComputableInPolyTime
-      (fun q : (ℕ × Param) × CMTCollision (List Bool) (List Bool) (List Bool) (List Bool) =>
-        deriveKC q.1.1 q.2.lhs.key (undelimit q.2.lhs.nonce))
-      (encProd (encProd encUnary encParam) encCMTCollision) encBits :=
-    hKC.comp (show ComputableInPolyTime
-      (fun q : (ℕ × Param) × CMTCollision (List Bool) (List Bool) (List Bool) (List Bool) =>
-        (⟨q.1.1, q.2.lhs.key, undelimit q.2.lhs.nonce⟩ : KdfEvalInput))
-      _ encKdfEvalInput by realize_ppt)
-  have _ : ComputableInPolyTime
-      (fun q : (ℕ × Param) × CMTCollision (List Bool) (List Bool) (List Bool) (List Bool) =>
-        deriveKC q.1.1 q.2.rhs.key (undelimit q.2.rhs.nonce))
-      (encProd (encProd encUnary encParam) encCMTCollision) encBits :=
-    hKC.comp (show ComputableInPolyTime
-      (fun q : (ℕ × Param) × CMTCollision (List Bool) (List Bool) (List Bool) (List Bool) =>
-        (⟨q.1.1, q.2.rhs.key, undelimit q.2.rhs.nonce⟩ : KdfEvalInput))
-      _ encKdfEvalInput by realize_ppt)
-  have _ : ComputableInPolyTime
-      (fun q : (ℕ × Param) × CMTCollision (List Bool) (List Bool) (List Bool) (List Bool) =>
-        (inner q.1.1).computeTag (deriveDK q.1.1 q.2.lhs.key (undelimit q.2.lhs.nonce))
-          (dropDelimited q.2.lhs.nonce) q.2.lhs.ad (undelimit (dropDelimited q.2.ct)))
-      (encProd (encProd encUnary encParam) encCMTCollision) encBits :=
-    hTag.comp (show ComputableInPolyTime
-      (fun q : (ℕ × Param) × CMTCollision (List Bool) (List Bool) (List Bool) (List Bool) =>
-        (⟨q.1.1, deriveDK q.1.1 q.2.lhs.key (undelimit q.2.lhs.nonce),
-          dropDelimited q.2.lhs.nonce, q.2.lhs.ad, undelimit (dropDelimited q.2.ct)⟩ :
-          TagEvalInput)) _ encTagEvalInput by realize_ppt)
-  have _ : ComputableInPolyTime
-      (fun q : (ℕ × Param) × CMTCollision (List Bool) (List Bool) (List Bool) (List Bool) =>
-        (inner q.1.1).computeTag (deriveDK q.1.1 q.2.rhs.key (undelimit q.2.rhs.nonce))
-          (dropDelimited q.2.rhs.nonce) q.2.rhs.ad (undelimit (dropDelimited q.2.ct)))
-      (encProd (encProd encUnary encParam) encCMTCollision) encBits :=
-    hTag.comp (show ComputableInPolyTime
-      (fun q : (ℕ × Param) × CMTCollision (List Bool) (List Bool) (List Bool) (List Bool) =>
-        (⟨q.1.1, deriveDK q.1.1 q.2.rhs.key (undelimit q.2.rhs.nonce),
-          dropDelimited q.2.rhs.nonce, q.2.rhs.ad, undelimit (dropDelimited q.2.ct)⟩ :
-          TagEvalInput)) _ encTagEvalInput by realize_ppt)
-  exact hrunA.map_with (by unfold dndkExtractHashPair; realize_ppt)
+  exact (isPPTOn_cmtAdversary hA).map_with
+    ((hside CMTCollision.lhs (by realize_ppt)).prod (hside CMTCollision.rhs (by realize_ppt)))
 
 /-- Pointwise soundness dichotomy for `dndkWordCipher`: every `CMT-4` collision yields either a
 collision of the framed key-commitment map `w ↦ deriveKC (undelimit w) (dropDelimited w)` or a
@@ -971,32 +881,20 @@ theorem isCollisionFor_dndkExtract_or {ParamKC ParamH : Type}
       isCollisionFor H validHash n dH
         (dndkExtractHashPair deriveDK deriveKC inner col).1
         (dndkExtractHashPair deriveDK deriveKC inner col).2 = true := by
-  have h3 := isCMT3Collision_of_isCMT4Collision hcol
-  rcases h3 with ⟨hk₁, hk₂, hn₁, hn₂, hne, hd₁, hd₂⟩
-  simp only [dndkWordCipher] at hd₁ hd₂
-  split_ifs at hd₁ with h₁
-  · split_ifs at hd₂ with h₂
-    · simp only [Bool.and_eq_true, beq_iff_eq] at h₁ h₂
-      by_cases hkn : (col.lhs.key, undelimit col.lhs.nonce) = (col.rhs.key, undelimit col.rhs.nonce)
-      · right
-        rw [isCollisionFor_eq_true_iff]
-        refine ⟨hValidH _ _ _ _, hValidH _ _ _ _, fun heq => hne ?_, h₁.2.trans h₂.2.symm⟩
-        have hctx := encCtxInput.injective heq
-        have hk : col.lhs.key = col.rhs.key := congrArg Prod.fst hkn
-        have hn₀ : undelimit col.lhs.nonce = undelimit col.rhs.nonce := congrArg Prod.snd hkn
-        have hn₁' : dropDelimited col.lhs.nonce = dropDelimited col.rhs.nonce :=
-          congrArg CtxInput.nonce hctx
-        have hnv : col.lhs.nonce = col.rhs.nonce := by
-          rw [← h₁.1.1.1, ← h₂.1.1.1, hn₀, hn₁']
-        exact Prod.ext hk (Prod.ext hnv (congrArg CtxInput.ad hctx))
-      · left
-        rw [isCollisionFor_eq_true_iff]
-        refine ⟨hValidKC _ _ hk₁ hn₁, hValidKC _ _ hk₂ hn₂,
-          fun heq => hkn ((encProd encBits encBits).injective heq), ?_⟩
-        simpa [dndkExtractKCPair, encProd_apply, encBits_apply,
-          undelimit_delimit_append, dropDelimited_delimit_append] using h₁.1.2.trans h₂.1.2.symm
-    · simp at hd₂
-  · simp at hd₁
+  rcases isCMT3Collision_of_isCMT4Collision hcol with ⟨hk₁, hk₂, hn₁, hn₂, hne, hd₁, hd₂⟩
+  simp only [dndkWordCipher, Option.isSome_iff_ne_none, ne_eq, ite_eq_right_iff, reduceCtorEq,
+    imp_false, not_not, Bool.and_eq_true, beq_iff_eq] at hd₁ hd₂
+  by_cases hkn : (col.lhs.key, undelimit col.lhs.nonce) = (col.rhs.key, undelimit col.rhs.nonce)
+  · refine Or.inr <| (isCollisionFor_eq_true_iff ..).mpr
+      ⟨hValidH _ _ _ _, hValidH _ _ _ _, fun heq => hne ?_, hd₁.2.trans hd₂.2.symm⟩
+    rcases Prod.mk.inj hkn with ⟨hk, hn₀⟩
+    rcases CtxInput.mk.inj (encCtxInput.injective heq) with ⟨_, hn₁', ha, _⟩
+    exact Prod.ext hk (Prod.ext (by rw [← hd₁.1.1.1, ← hd₂.1.1.1, hn₀, hn₁']) ha)
+  · refine Or.inl <| (isCollisionFor_eq_true_iff ..).mpr
+      ⟨hValidKC _ _ hk₁ hn₁, hValidKC _ _ hk₂ hn₂,
+        fun heq => hkn ((encProd encBits encBits).injective heq), ?_⟩
+    simpa [dndkExtractKCPair, encProd_apply, encBits_apply,
+      undelimit_delimit_append, dropDelimited_delimit_append] using hd₁.1.2.trans hd₂.1.2.symm
 
 /-- Concrete two-branch `CMT-4` upper bound for `dndkWordCipher`: the `CMT-4` winning probability
 is at most the sum of the collision-finding probability against the key-commitment derivation
@@ -1021,31 +919,13 @@ theorem succProbability_cmt4_dndkWordCipher_le_add {ParamKC ParamH : Type}
       Game.succProbability (ProbComp.eval
         (collisionExperiment H validHash
           (dndkCMT4ToHashCollisionFinder deriveDK deriveKC inner adversary) n dH)) := by
-  have henn : ProbComp.eval
-        ((dndkWordCipher (deriveDK n) (deriveKC n) (inner n) (H dH)).cmt4Experiment
-          (validKey n) (validNonce n) (adversary n [])) true ≤
-      ProbComp.eval
-        (collisionExperiment (fun (_ : ParamKC) w => deriveKC n (undelimit w) (dropDelimited w))
-          validKC (dndkCMT4ToKCCollisionFinder adversary) n dKC) true +
-      ProbComp.eval
-        (collisionExperiment H validHash
-          (dndkCMT4ToHashCollisionFinder deriveDK deriveKC inner adversary) n dH) true := by
-    simp only [cmt4Experiment, collisionExperiment, dndkCMT4ToKCCollisionFinder,
-      dndkCMT4ToHashCollisionFinder, ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure,
-      PMF.bind_map, Function.comp_def]
-    simp only [PMF.map_apply, PMF.bind_apply, PMF.pure_apply, mul_ite, mul_one, mul_zero]
-    rw [← Summable.tsum_add CompleteLattice.summable CompleteLattice.summable]
-    refine Summable.tsum_le_tsum (fun col => ?_) CompleteLattice.summable CompleteLattice.summable
-    by_cases hcol :
-        (dndkWordCipher (deriveDK n) (deriveKC n) (inner n) (H dH)).isCMT4CollisionBool
-          (validKey n) (validNonce n) col = true
-    · rcases isCollisionFor_dndkExtract_or (deriveDK n) (deriveKC n) (inner n) H validKC
-        validHash (validKey n) (validNonce n) n dKC dH hValidKC hValidH col
-        ((isCMT4CollisionBool_eq_true_iff _ _ _ _).mp hcol) with hkc | hh
-      · simp [hcol, hkc]
-      · simp [hcol, hh]
-    · simp [hcol]
-  ennreal_to_nnreal [Game.succProbability] using henn
+  simp only [cmt4Experiment, collisionExperiment, dndkCMT4ToKCCollisionFinder,
+    dndkCMT4ToHashCollisionFinder, ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure,
+    ← PMF.bind_pure_comp, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
+  exact Game.succProbability_bind_pure_le_add (ProbComp.eval (adversary n [])) fun col _ hcol =>
+    isCollisionFor_dndkExtract_or (deriveDK n) (deriveKC n) (inner n) H validKC
+      validHash (validKey n) (validNonce n) n dKC dH hValidKC hValidH col
+      ((isCMT4CollisionBool_eq_true_iff ..).mp hcol)
 
 /-- **Genuine asymptotic `CMT-4` (and hence `CMT-3` and `CMT-1`) security of `dndkWordCipher`**:
 reduces `CMT-4` security to collision resistance of *both* the key-commitment derivation
@@ -1079,18 +959,10 @@ theorem cmt4_dndkWordCipher_of_collisionResistantForOn
   have hnegH := hCR_H.negligible
     (dndkCMT4ToHashCollisionFinder deriveDK (fun _ => deriveKC) inner A)
     (isPPTOn_dndkCMT4ToHashCollisionFinder hDK hKC hTag hA)
-  have hle : ∀ n, Game.succProbability (ProbComp.eval
-      ((dndkWordCipher (deriveDK n) deriveKC (inner n) (H ())).cmt4Experiment
-        (validKey n) (validNonce n) (A n []))) ≤
-      Game.succProbability (collisionGameFor (fun _ => PMF.pure ())
-        (fun () w => deriveKC (undelimit w) (dropDelimited w)) validKC
-        (dndkCMT4ToKCCollisionFinder A) n) +
-      Game.succProbability (collisionGameFor (fun _ => PMF.pure ()) H validHash
-        (dndkCMT4ToHashCollisionFinder deriveDK (fun _ => deriveKC) inner A) n) := fun n => by
-    have h := succProbability_cmt4_dndkWordCipher_le_add deriveDK (fun _ => deriveKC) inner H
+  simp only [collisionGameFor, Game.withSetup, PMF.pure_bind] at hnegKC hnegH
+  negligible using fun n =>
+    succProbability_cmt4_dndkWordCipher_le_add deriveDK (fun _ => deriveKC) inner H
       validKC validHash validKey validNonce n () () (hValidKC n) (hValidH n) A
-    simpa [collisionGameFor, Game.withSetup] using h
-  negligible using hle
 
 /-- Corollary: `dndkWordCipher` achieves `CMT3` under collision resistance of `deriveKC` and `H`. -/
 theorem cmt3_dndkWordCipher_of_collisionResistantForOn
@@ -1145,25 +1017,18 @@ theorem cmt1_dndkWordCipher_of_collisionResistantForOn
       Game.succProbability (collisionGameFor (fun _ => PMF.pure ())
         (fun () w => deriveKC (undelimit w) (dropDelimited w)) validKC
         (dndkCMT4ToKCCollisionFinder A) n) := fun n => by
-    simp only [collisionGameFor, Game.withSetup, PMF.pure_bind]
     refine Game.succProbability_mono ?_
-    simp only [cmt1Experiment, collisionExperiment, dndkCMT4ToKCCollisionFinder,
-      ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_map, Function.comp_def]
-    change ((ProbComp.eval (A n [])).map _) true ≤ ((ProbComp.eval (A n [])).map _) true
-    refine Probability.PMF.map_true_mono _ fun col _ hcol => ?_
-    rw [isCMT1CollisionBool_eq_true_iff] at hcol
-    rcases hcol with ⟨hk₁, hk₂, hn₁, hn₂, hne, hd₁, hd₂⟩
-    simp only [dndkWordCipher] at hd₁ hd₂
-    split_ifs at hd₁ with h₁
-    · split_ifs at hd₂ with h₂
-      · simp only [Bool.and_eq_true, beq_iff_eq] at h₁ h₂
-        rw [isCollisionFor_eq_true_iff]
-        refine ⟨hValidKC n _ _ hk₁ hn₁, hValidKC n _ _ hk₂ hn₂,
-          fun heq => hne (congrArg Prod.fst ((encProd encBits encBits).injective heq)), ?_⟩
-        simpa [dndkExtractKCPair, encProd_apply, encBits_apply,
-          undelimit_delimit_append, dropDelimited_delimit_append] using h₁.1.2.trans h₂.1.2.symm
-      · simp at hd₂
-    · simp at hd₁
+    simp only [collisionGameFor, Game.withSetup, PMF.pure_bind, cmt1Experiment, collisionExperiment,
+      dndkCMT4ToKCCollisionFinder, ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure,
+      PMF.bind_map, Function.comp_def]
+    refine Probability.PMF.map_true_mono (ProbComp.eval (A n [])) fun col _ hcol => ?_
+    rcases (isCMT1CollisionBool_eq_true_iff ..).mp hcol with ⟨hk₁, hk₂, hn₁, hn₂, hne, hd₁, hd₂⟩
+    simp only [dndkWordCipher, Option.isSome_iff_ne_none, ne_eq, ite_eq_right_iff, reduceCtorEq,
+      imp_false, not_not, Bool.and_eq_true, beq_iff_eq] at hd₁ hd₂
+    refine (isCollisionFor_eq_true_iff ..).mpr ⟨hValidKC n _ _ hk₁ hn₁, hValidKC n _ _ hk₂ hn₂,
+      fun heq => hne (congrArg Prod.fst ((encProd encBits encBits).injective heq)), ?_⟩
+    simpa [dndkExtractKCPair, encProd_apply, encBits_apply,
+      undelimit_delimit_append, dropDelimited_delimit_append] using hd₁.1.2.trans hd₂.1.2.symm
   negligible using hle
 
 private def dndkConstDeriveAdversary
@@ -1187,27 +1052,13 @@ theorem not_cmt1_dndkWordCipher_constDerive
     (inner : SplitTagAEAD (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
     (H : List Bool → List Bool) :
     ¬ CMT1 (fun _ => dndkWordCipher (fun _ _ => []) (fun _ _ => []) inner H)
-        (fun _ _ => true) (fun _ _ => true) := by
-  intro h1
-  have hneg := h1.negligible (dndkConstDeriveAdversary inner H)
-    (isPPT_dndkConstDeriveAdversary inner H)
-  have hone : ∀ n, Game.succProbability (ProbComp.eval
-      ((dndkWordCipher (fun _ _ => []) (fun _ _ => []) inner H).cmt1Experiment
-        (fun _ => true) (fun _ => true) (dndkConstDeriveAdversary inner H n []))) = 1 := by
-    intro n
-    have hcol : (dndkWordCipher (fun _ _ => []) (fun _ _ => []) inner H).isCMT1CollisionBool
-        (fun _ => true) (fun _ => true)
-        ⟨delimit [] ++ delimit (inner.encBody [] [] []) ++
-            H (encCtxInput ⟨[], [], [], inner.computeTag [] [] [] (inner.encBody [] [] [])⟩),
-          ⟨[], [], delimit [] ++ []⟩, ⟨[true], [], delimit [] ++ []⟩⟩ = true := by
-      rw [isCMT1CollisionBool_eq_true_iff]
-      refine ⟨rfl, rfl, rfl, rfl, by simp, ?_, ?_⟩ <;>
-        simp [dndkWordCipher, List.append_assoc, undelimit_delimit_append,
-          dropDelimited_delimit_append]
-    rw [cmt1Experiment, dndkConstDeriveAdversary, ProbComp.eval_map, ProbComp.eval_pure,
-      PMF.pure_map, hcol]
-    simp [Game.succProbability]
-  exact not_negligible_const one_ne_zero (hneg.congr hone)
+        (fun _ _ => true) (fun _ _ => true) := fun h1 =>
+  not_negligible_const one_ne_zero <|
+    (h1.negligible (dndkConstDeriveAdversary inner H)
+      (isPPT_dndkConstDeriveAdversary inner H)).congr fun _ => by
+      simp [cmt1Experiment, dndkConstDeriveAdversary, isCMT1CollisionBool, dndkWordCipher,
+        List.append_assoc, undelimit_delimit_append, dropDelimited_delimit_append,
+        ProbComp.eval_pure, Game.succProbability]
 
 end DNDKGCM
 

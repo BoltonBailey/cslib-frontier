@@ -12,8 +12,8 @@ public import CslibFrontier.Crypto.Protocols.AEAD.Committing.Polyval
 public import CslibFrontier.Crypto.Protocols.MAC.GHASH
 public import CslibFrontier.Init
 import CslibFrontier.Crypto.Negligible.InversePolynomial
+import CslibFrontier.Foundations.Data.BitString.Neg
 import CslibFrontier.Tactic.RealizePPT
-import Mathlib.Tactic.Ring
 
 /-!
 # Defensive Counterexample Witnesses for Non-Committing and Variable-IV AEADs
@@ -130,9 +130,7 @@ theorem polyMacTag_eq (P : PolyMacParams K N F) (k : K) (ad : List F) (c₀ : F)
       c₀ * (P.hashKey k) ^ 2 +
         (ghash (P.hashKey k) ad * (P.hashKey k) ^ 2 +
           P.lengthBlock ad.length * P.hashKey k + P.tagMask k n) := by
-  have happ : ad ++ [c₀, P.lengthBlock ad.length] = (ad ++ [c₀]) ++ [P.lengthBlock ad.length] := by
-    simp
-  rw [polyMacTag, happ, ghash_concat, ghash_concat]
+  rw [polyMacTag, ← List.singleton_append, ← List.append_assoc, ghash_concat, ghash_concat]
   ring
 
 /-- 1-block polynomial-MAC AEAD `NonceCipher` parameterized by `PolyMacParams`. -/
@@ -156,13 +154,11 @@ theorem correct_polyMacCipher [DecidableEq F] (P : PolyMacParams K N F) :
 
 /-- `polyMacCipher P` is tidy. -/
 theorem tidy_polyMacCipher [DecidableEq F] (P : PolyMacParams K N F) : (polyMacCipher P).Tidy := by
-  intro k ct ad n m h
-  rcases ct with ⟨c₀, tag⟩
+  intro k ⟨c₀, tag⟩ ad n m h
   simp only [polyMacCipher] at h ⊢
   split_ifs at h with ht
-  · have hm : c₀ - P.streamMask k n = m := Option.some.inj h
-    have hc : m + P.streamMask k n = c₀ := by rw [← hm, sub_add_cancel]
-    exact Prod.ext hc (by rw [hc, ht])
+  have hc : m + P.streamMask k n = c₀ := by rw [← Option.some.inj h, sub_add_cancel]
+  exact Prod.ext hc (by rw [hc, ht])
 
 /-- Closed-form ciphertext block solving the linear tag-collision equation
 `polyMacTag P k₁ ad c₀ n = polyMacTag P k₂ ad c₀ n` whenever `(P.hashKey k₁)^2 ≠ (P.hashKey k₂)^2`.
@@ -182,21 +178,12 @@ theorem polyMacTag_collisionBlock_eq (P : PolyMacParams K N F)
     {k₁ k₂ : K} (hsq : (P.hashKey k₁) ^ 2 ≠ (P.hashKey k₂) ^ 2) (ad : List F) (n : N) :
     polyMacTag P k₁ ad (polyMacCollisionBlock P k₁ k₂ ad n) n =
       polyMacTag P k₂ ad (polyMacCollisionBlock P k₁ k₂ ad n) n := by
-  rw [polyMacTag_eq, polyMacTag_eq]
-  unfold polyMacCollisionBlock
+  rw [polyMacTag_eq, polyMacTag_eq, polyMacCollisionBlock]
   have hsub : (P.hashKey k₁) ^ 2 - (P.hashKey k₂) ^ 2 ≠ 0 := sub_ne_zero.mpr hsq
-  set h₁ := P.hashKey k₁
-  set h₂ := P.hashKey k₂
-  set c₁ := ghash h₁ ad * h₁ ^ 2 + P.lengthBlock ad.length * h₁ + P.tagMask k₁ n
-  set c₂ := ghash h₂ ad * h₂ ^ 2 + P.lengthBlock ad.length * h₂ + P.tagMask k₂ n
-  calc
-    (h₁ ^ 2 - h₂ ^ 2)⁻¹ * (c₂ - c₁) * h₁ ^ 2 + c₁
-        = (h₁ ^ 2 - h₂ ^ 2)⁻¹ * (c₂ - c₁) * ((h₁ ^ 2 - h₂ ^ 2) + h₂ ^ 2) + c₁ := by ring
-    _ = ((h₁ ^ 2 - h₂ ^ 2)⁻¹ * (h₁ ^ 2 - h₂ ^ 2)) * (c₂ - c₁) +
-          (h₁ ^ 2 - h₂ ^ 2)⁻¹ * (c₂ - c₁) * h₂ ^ 2 + c₁ := by ring
-    _ = (h₁ ^ 2 - h₂ ^ 2)⁻¹ * (c₂ - c₁) * h₂ ^ 2 + c₂ := by
-          rw [inv_mul_cancel₀ hsub]
-          ring
+  apply mul_left_cancel₀ hsub
+  dsimp only
+  simp only [mul_add, ← mul_assoc, mul_inv_cancel₀ hsub]
+  ring
 
 /-- **Explicit `CMT-1` break witness for polynomial-MAC AEADs over any field `F`**: for any two
 distinct valid keys `k₁ ≠ k₂` with `(P.hashKey k₁) ^ 2 ≠ (P.hashKey k₂) ^ 2`, any associated data
@@ -210,24 +197,18 @@ theorem isCMT1Collision_polyMacCipher [DecidableEq F] (P : PolyMacParams K N F)
     let c₀ := polyMacCollisionBlock P k₁ k₂ ad n
     let tag := polyMacTag P k₁ ad c₀ n
     (polyMacCipher P).IsCMT1Collision validKey validNonce
-      ⟨(c₀, tag), ⟨k₁, ad, n⟩, ⟨k₂, ad, n⟩⟩ := by
-  intro c₀ tag
-  have htag : polyMacTag P k₂ ad c₀ n = tag :=
-    (polyMacTag_collisionBlock_eq P hsq ad n).symm
-  refine ⟨hk₁, hk₂, hn, hn, hne, ?_, ?_⟩
-  · simp [polyMacCipher, tag]
-  · simp [polyMacCipher, htag]
+      ⟨(c₀, tag), ⟨k₁, ad, n⟩, ⟨k₂, ad, n⟩⟩ :=
+  ⟨hk₁, hk₂, hn, hn, hne, by simp [polyMacCipher],
+    by simp [polyMacCipher, (polyMacTag_collisionBlock_eq P hsq ad n).symm]⟩
 
 /-- In characteristic 2, squaring is injective, so `h₁ ≠ h₂` suffices for `h₁ ^ 2 ≠ h₂ ^ 2`. -/
 theorem sq_ne_sq_of_ne_charTwo [CharP F 2] {h₁ h₂ : F} (hne : h₁ ≠ h₂) : h₁ ^ 2 ≠ h₂ ^ 2 := by
   intro heq
-  have hsum : (h₁ - h₂) ^ 2 = 0 := by
-    have h2 : (2 : F) = 0 := CharP.cast_eq_zero F 2
-    calc
-      (h₁ - h₂) ^ 2 = h₁ ^ 2 - (2 : F) * h₁ * h₂ + h₂ ^ 2 := by ring
-      _ = h₁ ^ 2 + h₂ ^ 2 := by rw [h2]; ring
-      _ = (2 : F) * h₂ ^ 2 := by rw [heq]; ring
-      _ = 0 := by rw [h2, zero_mul]
+  have hsum : (h₁ - h₂) ^ 2 = (2 : F) * (h₂ ^ 2 - h₁ * h₂) := by
+    rw [sub_sq, heq]
+    ring
+  have h2 : (2 : F) = 0 := CharP.cast_eq_zero F 2
+  rw [h2, zero_mul] at hsum
   exact hne (sub_eq_zero.mp (eq_zero_of_pow_eq_zero hsum))
 
 /-- **Characteristic-2 `CMT-1` break witness** (covering `GF(2^128)`): any two distinct valid keys
@@ -287,12 +268,9 @@ theorem isCMT1Collision_ghash128Cipher {K N : Type}
     let c₀ := polyMacCollisionBlock P k₁ k₂ adF n
     let tag := polyMacTag P k₁ adF c₀ n
     (polyMacCipher P).IsCMT1Collision validKey validNonce
-      ⟨(c₀, tag), ⟨k₁, adF, n⟩, ⟨k₂, adF, n⟩⟩ := by
-  have hhF : (ghash128Params hashKey tagMask streamMask).hashKey k₁ ≠
-      (ghash128Params hashKey tagMask streamMask).hashKey k₂ :=
-    fun heq => hh (bf128.symm.injective heq)
-  exact isCMT1Collision_polyMacCipher_charTwo (ghash128Params hashKey tagMask streamMask)
-    hk₁ hk₂ hne hhF (ad.map bf128.symm) hn
+      ⟨(c₀, tag), ⟨k₁, adF, n⟩, ⟨k₂, adF, n⟩⟩ :=
+  isCMT1Collision_polyMacCipher_charTwo (ghash128Params hashKey tagMask streamMask)
+    hk₁ hk₂ hne (fun heq => hh (bf128.symm.injective heq)) (ad.map bf128.symm) hn
 
 /-- Word-level 1-bit polynomial-MAC AEAD family over `GF(2)` (`Bool` with XOR `+` and AND `*`):
 the first key bit `h = k.getD 0 false` is the polynomial MAC key, the second key bit
@@ -333,36 +311,21 @@ theorem not_cmt1_polyMacWordCipher :
     ¬ CMT1 (fun _ => polyMacWordCipher) (fun n k => decide (2 ≤ n ∧ k.length = n))
         (fun _ _ => true) := by
   intro h1
-  have hneg := h1.negligible polyMacWordCMT1Adversary isPPT_polyMacWordCMT1Adversary
-  have hev : ∀ᶠ n in Filter.atTop,
-      Game.succProbability (ProbComp.eval
-        (polyMacWordCipher.cmt1Experiment (fun k => decide (2 ≤ n ∧ k.length = n))
-          (fun _ => true) (polyMacWordCMT1Adversary n []))) = 1 := by
-    filter_upwards [Filter.eventually_ge_atTop 2] with n hn
-    have hlen : (false :: true :: List.replicate (n - 2) false).length = n := by
-      simp only [List.length_cons, List.length_replicate]
-      omega
-    have hlen2 : (true :: false :: List.replicate (n - 2) false).length = n := by
-      simp only [List.length_cons, List.length_replicate]
-      omega
-    have hne : (false :: true :: List.replicate (n - 2) false) ≠
-        (true :: false :: List.replicate (n - 2) false) := by
-      intro h
-      cases h
-    have hcol : polyMacWordCipher.isCMT1CollisionBool
-        (fun k => decide (2 ≤ n ∧ k.length = n)) (fun _ => true)
-        ⟨[true, true],
-          ⟨false :: true :: List.replicate (n - 2) false, [], []⟩,
-          ⟨true :: false :: List.replicate (n - 2) false, [], []⟩⟩ = true := by
-      rw [isCMT1CollisionBool_eq_true_iff]
-      refine ⟨decide_eq_true_eq.mpr ⟨hn, hlen⟩, decide_eq_true_eq.mpr ⟨hn, hlen2⟩, rfl, rfl, hne,
-        ?_, ?_⟩
-      · simp [polyMacWordCipher]
-      · simp [polyMacWordCipher]
-    rw [cmt1Experiment, polyMacWordCMT1Adversary, ProbComp.eval_map, ProbComp.eval_pure,
-      PMF.pure_map, hcol]
-    simp [Game.succProbability]
-  exact not_negligible_of_eventually_eq_one hev hneg
+  refine not_negligible_of_eventually_eq_one ?_
+    (h1.negligible polyMacWordCMT1Adversary isPPT_polyMacWordCMT1Adversary)
+  filter_upwards [Filter.eventually_ge_atTop 2] with n hn
+  have hcol : polyMacWordCipher.isCMT1CollisionBool
+      (fun k => decide (2 ≤ n ∧ k.length = n)) (fun _ => true)
+      ⟨[true, true],
+        ⟨false :: true :: List.replicate (n - 2) false, [], []⟩,
+        ⟨true :: false :: List.replicate (n - 2) false, [], []⟩⟩ = true := by
+    rw [isCMT1CollisionBool_eq_true_iff]
+    refine ⟨decide_eq_true_eq.mpr ⟨hn, by simp [show n - 2 + 1 + 1 = n by omega]⟩,
+      decide_eq_true_eq.mpr ⟨hn, by simp [show n - 2 + 1 + 1 = n by omega]⟩,
+      rfl, rfl, by simp, by simp [polyMacWordCipher], by simp [polyMacWordCipher]⟩
+  rw [cmt1Experiment, polyMacWordCMT1Adversary, ProbComp.eval_map, ProbComp.eval_pure,
+    PMF.pure_map, hcol]
+  simp [Game.succProbability]
 
 end GHash128Attack
 
@@ -416,25 +379,21 @@ private theorem ghash128_two (H a b : BitString 128) :
     ghash128 H [a, b] =
       bf128 (bf128.symm a * (bf128.symm H) ^ 2 +
         bf128.symm b * bf128.symm H) := by
-  have h2 : ([a, b] : List (BitString 128)) = [a] ++ [b] := rfl
-  rw [ghash128, ghashBits_def, h2, List.map_append, List.map_singleton, List.map_singleton,
-    ghash_concat, show [bf128.symm a] = [] ++ [bf128.symm a] from rfl,
-    ghash_concat, ghash_nil]
-  congr 1
-  ring
+  simp [ghash128, ghashBits_def, ghash_cons]
 
 private theorem ghash128_three (H a b c : BitString 128) :
     ghash128 H [a, b, c] =
       bf128 (bf128.symm a * (bf128.symm H) ^ 3 +
         bf128.symm b * (bf128.symm H) ^ 2 +
         bf128.symm c * bf128.symm H) := by
-  have h3 : ([a, b, c] : List (BitString 128)) = [a, b] ++ [c] := rfl
-  have h2 : ([a, b] : List (BitString 128)) = [a] ++ [b] := rfl
-  rw [ghash128, ghashBits_def, h3, List.map_append, List.map_singleton, ghash_concat,
-    h2, List.map_append, List.map_singleton, List.map_singleton, ghash_concat,
-    show [bf128.symm a] = [] ++ [bf128.symm a] from rfl, ghash_concat, ghash_nil]
-  congr 1
-  ring
+  simp [ghash128, ghashBits_def, ghash_cons, add_assoc]
+
+private theorem gcmHashInput_ofFn_128 (b : BitString 128) :
+    gcmHashInput [] (List.ofFn b) = [b, gcmLengthBlock 0 128] := by
+  rw [gcmHashInput, gcmBlocks_eq_toBlocks (dvd_zero _),
+    gcmBlocks_eq_toBlocks (by rw [List.length_ofFn]),
+    BitString.toBlocks_ofFn (by decide), List.length_nil, List.length_ofFn]
+  rfl
 
 /-- **Iwata–Ohashi–Minematsu Trap Witness 1 (96-bit vs 128-bit IV collision)**: for every nonzero
 GHASH key `H ≠ 0` and every 96-bit IV `iv₉₆`, there exists an explicit 128-bit IV `iv₁₂₈ ≠ iv₉₆`
@@ -443,27 +402,19 @@ theorem exists_gcmJ0_collision_len96_len128 {H : BitString 128} (hH : H ≠ 0)
     {iv₉₆ : List Bool} (h96 : iv₉₆.length = 96) :
     ∃ iv₁₂₈ : List Bool, iv₁₂₈.length = 128 ∧ iv₁₂₈ ≠ iv₉₆ ∧ gcmJ0 H iv₁₂₈ = gcmJ0 H iv₉₆ := by
   let h : BinaryField 128 := bf128.symm H
-  have hh : h ≠ 0 := fun hz => hH (by simpa [h] using congrArg bf128 hz)
-  have hh2 : h ^ 2 ≠ 0 := pow_ne_zero 2 hh
-  let target : BinaryField 128 := bf128.symm (gcmIv96Block iv₉₆)
-  let len128 : BinaryField 128 := bf128.symm (gcmLengthBlock 0 128)
-  let x : BitString 128 := bf128 ((target - len128 * h) * (h ^ 2)⁻¹)
-  have hlenx : (List.ofFn x).length = 128 := List.length_ofFn
-  have hne96 : (List.ofFn x).length ≠ 96 := by omega
-  refine ⟨List.ofFn x, hlenx, fun heq => by have := congrArg List.length heq; omega, ?_⟩
-  rw [gcmJ0_of_len_ne96 H hne96, gcmJ0_of_len96 H h96]
-  have hinp : gcmHashInput [] (List.ofFn x) = [x, gcmLengthBlock 0 128] := by
-    rw [gcmHashInput, gcmBlocks_eq_toBlocks (dvd_zero _),
-      gcmBlocks_eq_toBlocks (by rw [hlenx]),
-      BitString.toBlocks_ofFn (by decide), List.length_nil, hlenx]
-    rfl
-  rw [hinp, ghash128_two]
-  have hx : bf128.symm x = (target - len128 * h) * (h ^ 2)⁻¹ :=
-    bf128.symm_apply_apply _
-  rw [hx]
-  have hcalc : (target - len128 * h) * (h ^ 2)⁻¹ * h ^ 2 + len128 * h = target := by
-    rw [mul_assoc, inv_mul_cancel₀ hh2, mul_one, sub_add_cancel]
-  simpa [h, target, len128] using congrArg bf128 hcalc
+  have hh2 : h ^ 2 ≠ 0 := pow_ne_zero 2 fun hz => hH (by simpa [h] using congrArg bf128 hz)
+  let x : BitString 128 :=
+    bf128 ((bf128.symm (gcmIv96Block iv₉₆) - bf128.symm (gcmLengthBlock 0 128) * h) * (h ^ 2)⁻¹)
+  refine ⟨List.ofFn x, List.length_ofFn,
+    fun heq => absurd (by simpa only [List.length_ofFn, h96] using congrArg List.length heq)
+      (by decide), ?_⟩
+  rw [gcmJ0_of_len_ne96 H (List.length_ofFn.trans_ne (by decide)), gcmJ0_of_len96 H h96,
+    gcmHashInput_ofFn_128, ghash128_two]
+  simpa [x, h] using congrArg bf128 (by
+    rw [mul_assoc, inv_mul_cancel₀ hh2, mul_one, sub_add_cancel] :
+      (bf128.symm (gcmIv96Block iv₉₆) - bf128.symm (gcmLengthBlock 0 128) * h) * (h ^ 2)⁻¹ *
+          h ^ 2 + bf128.symm (gcmLengthBlock 0 128) * h =
+        bf128.symm (gcmIv96Block iv₉₆))
 
 /-- **Iwata–Ohashi–Minematsu Trap Witness 2 (two distinct non-96-bit IVs colliding in `J₀`)**: for
 every GHASH key `H` (including `H = 0`) and every 128-bit IV `iv₁`, there exists an explicit
@@ -478,36 +429,26 @@ theorem exists_gcmJ0_collision_non96 (H : BitString 128) (b₁ : BitString 128) 
   let len256 : BinaryField 128 := bf128.symm (gcmLengthBlock 0 256)
   let y₁ : BitString 128 := bf128 (x₁ + (len128 - len256) * h⁻¹)
   let iv₂ : List Bool := List.ofFn (0 : BitString 128) ++ List.ofFn y₁
-  have hlen1 : (List.ofFn b₁).length = 128 := List.length_ofFn
-  have hlen2 : iv₂.length = 256 := by
-    simp only [iv₂, List.length_append, List.length_ofFn]
-  refine ⟨iv₂, hlen2, fun heq => by have := congrArg List.length heq; omega, ?_⟩
-  rw [gcmJ0_of_len_ne96 H (by omega), gcmJ0_of_len_ne96 H (by omega)]
-  have hinp₁ : gcmHashInput [] (List.ofFn b₁) = [b₁, gcmLengthBlock 0 128] := by
-    rw [gcmHashInput, gcmBlocks_eq_toBlocks (dvd_zero _),
-      gcmBlocks_eq_toBlocks (by rw [hlen1]),
-      BitString.toBlocks_ofFn (by decide), List.length_nil, hlen1]
-    rfl
+  have hlen2 : iv₂.length = 256 := by simp only [iv₂, List.length_append, List.length_ofFn]
+  refine ⟨iv₂, hlen2,
+    fun heq => absurd (by simpa only [hlen2, List.length_ofFn] using congrArg List.length heq)
+      (by decide), ?_⟩
+  rw [gcmJ0_of_len_ne96 H (hlen2.trans_ne (by decide)),
+    gcmJ0_of_len_ne96 H (List.length_ofFn.trans_ne (by decide)), gcmHashInput_ofFn_128]
   have hinp₂ : gcmHashInput [] iv₂ = [0, y₁, gcmLengthBlock 0 256] := by
     rw [gcmHashInput, gcmBlocks_eq_toBlocks (dvd_zero _),
       gcmBlocks_eq_toBlocks (by rw [hlen2]; decide),
       BitString.toBlocks_append (by rw [List.length_ofFn]),
-      BitString.toBlocks_ofFn (by decide),
-      BitString.toBlocks_ofFn (by decide), List.length_nil, hlen2]
+      BitString.toBlocks_ofFn (by decide), BitString.toBlocks_ofFn (by decide), hlen2]
     rfl
-  rw [hinp₁, hinp₂, ghash128_two, ghash128_three]
+  rw [hinp₂, ghash128_two, ghash128_three]
   congr 1
-  have hy : bf128.symm y₁ = x₁ + (len128 - len256) * h⁻¹ := bf128.symm_apply_apply _
-  rw [map_zero, zero_mul, zero_add, hy]
+  simp only [map_zero, zero_mul, zero_add, y₁, AddEquiv.symm_apply_apply]
   change (x₁ + (len128 - len256) * h⁻¹) * h ^ 2 + len256 * h = x₁ * h ^ 2 + len128 * h
   by_cases hh : h = 0
   · simp [hh]
-  · calc
-      (x₁ + (len128 - len256) * h⁻¹) * h ^ 2 + len256 * h
-          = x₁ * h ^ 2 + (len128 - len256) * (h⁻¹ * h) * h + len256 * h := by ring
-      _ = x₁ * h ^ 2 + len128 * h := by
-            rw [inv_mul_cancel₀ hh]
-            ring
+  · rw [add_mul, mul_assoc, pow_two, ← mul_assoc h⁻¹, inv_mul_cancel₀ hh, one_mul]
+    ring
 
 /-- Parameters of a 1-block variable-IV GCM AEAD over `BitString 128`, where both the encryption
 keystream mask and authentication tag mask depend on the variable-length IV solely through
@@ -553,19 +494,7 @@ theorem gcmVarIvCipher_keystream_reuse_of_j0_eq {K : Type} (P : GCMVarIvParams K
     ((gcmVarIvCipher P).encrypt k m₁ ad₁ iv₁).1 + ((gcmVarIvCipher P).encrypt k m₂ ad₂ iv₂).1 =
       m₁ + m₂ := by
   simp only [gcmVarIvCipher, hj0]
-  have hself : P.streamMaskOfJ0 k (gcmJ0 (P.hashKey k) iv₂) +
-      P.streamMaskOfJ0 k (gcmJ0 (P.hashKey k) iv₂) = 0 := by
-    funext i
-    rw [Pi.add_apply]
-    change xor (P.streamMaskOfJ0 k (gcmJ0 (P.hashKey k) iv₂) i)
-      (P.streamMaskOfJ0 k (gcmJ0 (P.hashKey k) iv₂) i) = false
-    exact Bool.xor_self _
-  calc
-    (m₁ + P.streamMaskOfJ0 k (gcmJ0 (P.hashKey k) iv₂)) +
-        (m₂ + P.streamMaskOfJ0 k (gcmJ0 (P.hashKey k) iv₂))
-        = (m₁ + m₂) + (P.streamMaskOfJ0 k (gcmJ0 (P.hashKey k) iv₂) +
-            P.streamMaskOfJ0 k (gcmJ0 (P.hashKey k) iv₂)) := by abel
-    _ = m₁ + m₂ := by rw [hself, add_zero]
+  rw [add_add_add_comm, ← BitString.sub_eq_add (P.streamMaskOfJ0 k _), sub_self, add_zero]
 
 /-- **Authenticity collapse under non-96-bit `J₀` collision**: whenever two distinct IVs
 `iv₁ ≠ iv₂` collide in `gcmJ0 (P.hashKey k)`, any ciphertext `ct` encrypted under `(k, m, ad, iv₁)`
@@ -577,13 +506,11 @@ theorem gcmVarIvCipher_forgery_of_j0_eq {K : Type} (P : GCMVarIvParams K)
     let ct := (gcmVarIvCipher P).encrypt k m ad iv₁
     (⟨ct, ad, iv₂⟩ : Forgery (BitString 128 × BitString 128) (List (BitString 128)) (List Bool)) ≠
         ⟨ct, ad, iv₁⟩ ∧
-      (gcmVarIvCipher P).decrypt k ct ad iv₂ = some m := by
-  intro ct
-  refine ⟨fun h => hne (congrArg Forgery.nonce h).symm, ?_⟩
-  have henc : (gcmVarIvCipher P).encrypt k m ad iv₁ = (gcmVarIvCipher P).encrypt k m ad iv₂ := by
-    simp [gcmVarIvCipher, hj0]
-  rw [show ct = (gcmVarIvCipher P).encrypt k m ad iv₂ from henc]
-  exact correct_gcmVarIvCipher P k m ad iv₂
+      (gcmVarIvCipher P).decrypt k ct ad iv₂ = some m :=
+  ⟨fun h => hne (congrArg Forgery.nonce h).symm, by
+    have henc : (gcmVarIvCipher P).encrypt k m ad iv₁ = (gcmVarIvCipher P).encrypt k m ad iv₂ := by
+      simp [gcmVarIvCipher, hj0]
+    exact henc ▸ correct_gcmVarIvCipher P k m ad iv₂⟩
 
 /-- **Iwata–Ohashi–Minematsu random-key `J₀`-collision bound**: for any two distinct non-96-bit IVs
 `iv₁ ≠ iv₂` of bit length `< 2 ^ 64` whose padded GHASH inputs have at most `ℓ` blocks (including
@@ -596,29 +523,14 @@ theorem prob_gcmJ0_collision_le {ℓ : ℕ} {iv₁ iv₂ : List Bool}
     (h1len : (gcmHashInput [] iv₁).length ≤ ℓ) (h2len : (gcmHashInput [] iv₂).length ≤ ℓ) :
     (PMF.uniformOfFintype (BitString 128)).toOuterMeasure
         {H | gcmJ0 H iv₁ = gcmJ0 H iv₂} ≤ (ℓ : ℝ≥0∞) / 2 ^ 128 := by
-  let ivOf : Bool → List Bool := fun b => if b then iv₂ else iv₁
+  let ivOf : Bool → List Bool := fun b => bif b then iv₂ else iv₁
   have hduf := isDeltaUniversalHash_ghash128_gcmHashInput (ℓ := ℓ) (X := Bool)
     (fun _ => []) ivOf
     (fun b₁ b₂ _ h => by
-      cases b₁ <;> cases b₂
-      · rfl
-      · simp only [ivOf, Bool.false_eq_true, ↓reduceIte] at h
-        exact (hne h).elim
-      · simp only [ivOf, Bool.false_eq_true, ↓reduceIte] at h
-        exact (hne h.symm).elim
-      · rfl)
-    (fun _ => by decide)
-    (fun b => by cases b <;> simpa [ivOf])
-    (fun b => by cases b <;> simpa [ivOf])
-  have hcol := hduf.isUniversalHash false true (by decide)
-  have hset : {H : BitString 128 | gcmJ0 H iv₁ = gcmJ0 H iv₂} =
-      {H : BitString 128 |
-        ghash128 H (gcmHashInput [] (ivOf false)) =
-          ghash128 H (gcmHashInput [] (ivOf true))} := by
-    ext H
-    simp [ivOf, gcmJ0_of_len_ne96 H h1ne, gcmJ0_of_len_ne96 H h2ne]
-  rw [hset]
-  exact hcol
+      cases b₁ <;> cases b₂ <;> first | rfl | exact (hne h).elim | exact (hne h.symm).elim)
+    (fun _ => by decide) (fun b => by cases b <;> assumption) (fun b => by cases b <;> assumption)
+  simpa only [ivOf, Bool.cond_false, Bool.cond_true, gcmJ0_of_len_ne96 _ h1ne,
+    gcmJ0_of_len_ne96 _ h2ne] using hduf.isUniversalHash false true (by decide)
 
 end GCMNon96IvTrap
 

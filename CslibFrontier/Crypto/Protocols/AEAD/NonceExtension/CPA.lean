@@ -11,7 +11,7 @@ public import CslibFrontier.Crypto.Primitives.PRF.Finite
 public import CslibFrontier.Crypto.Protocols.AEAD.NonceExtension.Basic
 import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
-import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Multi-prefix IND-CPA reduction for subkey-derivation nonce extension
@@ -222,12 +222,10 @@ theorem isQueryBounded_kdfCPAReduction [DecidableEq N₁] [DecidableEq N₂]
     (validN₂ : N₂ → Bool) (b : Bool) {q₁ : ℕ}
     {A : ProbOracleComp (fun _ : MessagePair M × D × (N₁ × N₂) => Option C) Bool}
     (hA : PrefixBudgeted cpaQueryPrefix (fun _ => none) [] q₁ A) :
-    (kdfCPAReduction E valid validN₁ validN₂ b A).IsQueryBounded q₁ := by
-  let H := kdfCPASpec E valid validN₁ validN₂ b
-  exact isQueryBounded_kdfLoop cpaQueryPrefix (fun _ => none) H.okOf H.cacheOf H.guard H.onHit
-    H.onMiss H.onFail H.handler (fun guess st => pure (st.ok && guess)) H.hHandler H.hGuardOk
-    H.hHitCache H.hMissCache H.hFailOk (fun _ _ _ _ _ _ => .pure _ _) (fun _ _ _ => .pure _ _)
-    hA ⟨true, [], []⟩ (by simp)
+    (kdfCPAReduction E valid validN₁ validN₂ b A).IsQueryBounded q₁ :=
+  (kdfCPASpec E valid validN₁ validN₂ b).isQueryBounded (fun _ => none)
+    (fun guess st => pure (st.ok && guess)) (fun _ _ _ _ _ _ => .pure _ _) (fun _ _ _ => .pure _ _)
+    hA ⟨true, [], []⟩
 
 /-- Single-user IND-CPA hybrid reduction at prefix discovery slot `j`: translates an extended-nonce
 CPA adversary `A` into a single-user CPA adversary for `E`, forwarding only queries on the `j`-th
@@ -252,13 +250,9 @@ theorem isQueryBounded_hybridCPAReduction [DecidableEq N₁] [DecidableEq N₂]
     (validN₂ : N₂ → Bool) (sampleKey' : ProbComp K') (j : ℕ) {Q : ℕ}
     {A : ProbOracleComp (fun _ : MessagePair M × D × (N₁ × N₂) => Option C) Bool}
     (hQ : A.IsQueryBounded Q) :
-    (hybridCPAReduction E valid validN₁ validN₂ sampleKey' j A).IsQueryBounded Q := by
-  refine (ProbOracleComp.IsCostBounded.run_interpret (cost := fun _ => 1) ?_ hQ
-    (⟨true, [], []⟩ : HybridCPAState N₁ N₂ K')).bind_pure
-  rintro ⟨pair, d, n₁, n₂⟩ st
-  exact isQueryBounded_slotHandler_step
-    (st.ok && valid pair.msg₀ pair.msg₁ && validN₁ n₁ && validN₂ n₂ && decide ((n₁, n₂) ∉ st.seen))
-    st.slots n₁ j (pair, d, n₂) sampleKey' _ _ _ _ _
+    (hybridCPAReduction E valid validN₁ validN₂ sampleKey' j A).IsQueryBounded Q :=
+  (hybridCPASpec E valid validN₁ validN₂ sampleKey' j).isQueryBounded_run
+    (fun guess st => st.ok && guess) hQ ⟨true, [], []⟩
 
 /-! ### 3. Simulation equivalences and hybrid game analysis -/
 
@@ -280,17 +274,12 @@ private theorem eval_run_kdfCPAReduction [DecidableEq N₁] [DecidableEq N₂]
     (fun guess s => s.1 && guess) (fun _ _ _ => by simp [OracleComp.interpret_pure, pmf_norm])
     A ⟨true, [], []⟩ rfl
   · rintro ⟨pair, d, n₁, n₂⟩ st hcond
-    have hcond' : (st.ok && valid pair.msg₀ pair.msg₁ && (validN₁ n₁ && validN₂ n₂) &&
-        decide ((n₁, n₂) ∉ st.seen)) = true := by
-      simpa [kdfCPASpec, Bool.and_assoc] using hcond
     simp only [kdfCPASpec, cpaQueryPrefix_apply, NonceCipher.cpaOracle, validNoncePair,
-      extendNonceCipher, hcond', ↓reduceIte, ProbComp.eval_pure]
+      extendNonceCipher, Bool.and_assoc] at hcond ⊢
+    simp only [hcond, ↓reduceIte, ProbComp.eval_pure]
   · rintro ⟨pair, d, n₁, n₂⟩ st hcond
-    have hcond' : (st.ok && valid pair.msg₀ pair.msg₁ && (validN₁ n₁ && validN₂ n₂) &&
-        decide ((n₁, n₂) ∉ st.seen)) = false := by
-      simpa [kdfCPASpec, Bool.and_assoc] using hcond
-    simp only [kdfCPASpec, NonceCipher.cpaOracle, validNoncePair, hcond',
-      Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure]
+    simp only [kdfCPASpec, NonceCipher.cpaOracle, validNoncePair, Bool.and_assoc] at hcond ⊢
+    simp only [hcond, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure]
 
 private def lazyCPASpec [DecidableEq N₁] [DecidableEq N₂]
     (E : NonceCipher K' M D C N₂) (valid : M → M → Bool) (validN₁ : N₁ → Bool)
@@ -311,9 +300,7 @@ private def lazyCPASpec [DecidableEq N₁] [DecidableEq N₂]
 
 private theorem decide_lt_ite_eq_of_ne {a j : ℕ} (hne : a ≠ j) (bStar : Bool) :
     decide (a < j) = decide (a < if bStar then j + 1 else j) := by
-  cases bStar with
-  | false => rfl
-  | true => simp [le_iff_lt_or_eq, hne]
+  cases bStar <;> simp [le_iff_lt_or_eq, hne]
 
 private theorem decide_lt_ite_self (j : ℕ) (bStar : Bool) :
     decide (j < if bStar then j + 1 else j) = bStar := by
@@ -333,50 +320,37 @@ private theorem eval_cpaExperiment_hybridCPAReduction [DecidableEq N₁] [Decida
         ((lazyCPASpec E valid validN₁ validN₂ (if bStar then j + 1 else j)).oracle
           (ProbComp.eval sampleKey'))
         A ⟨true, [], []⟩).map fun (guess, st) => st.ok && guess := by
-  rw [NonceCipher.eval_cpaExperiment]
-  have hperKey (kStar : K') :=
-    runWith_slotReduction_eq (hybridCPASpec E valid validN₁ validN₂ sampleKey' j)
-      (lazyCPASpec E valid validN₁ validN₂ (if bStar then j + 1 else j)) kStar
-      (fillHybridCPAState kStar)
-      (fun st single => single.1 = true ∧ SlotListCoupled j st.slots Prod.mk single.2 st.seen)
-      (fun q s => ProbComp.eval (E.cpaOracle valid validN₂ kStar bStar q s))
-      rfl (fun _ _ => rfl) (fun _ => rfl)
-      (by
-        rintro ⟨pair, d, n₁, n₂⟩ st ⟨ok_s, seen_s⟩ idx k' ⟨rfl, hseen⟩ _ _ hne
-        exact ⟨⟨rfl, hseen.cons_ext _⟩, rfl, by simp [hybridCPASpec, lazyCPASpec,
-          fillHybridCPAState, decide_lt_ite_eq_of_ne hne bStar]⟩)
-      (by
-        rintro ⟨pair, d, n₁, n₂⟩ st ⟨ok_s, seen_s⟩ ⟨rfl, hseen⟩ hcond hlook
-        simp only [hybridCPASpec, Bool.and_eq_true, decide_eq_true_eq] at hcond
-        have hfresh₂ : n₂ ∉ seen_s := hseen.not_mem_of_lookupSlot hlook hcond.2
-        refine ⟨some (E.encrypt kStar (pair.select bStar) d n₂), (true, n₂ :: seen_s),
-          by simp [hybridCPASpec, NonceCipher.cpaOracle, hcond.1.1.1.2, hcond.1.2, hfresh₂],
-          ⟨rfl, hseen.cons_both hlook n₂⟩, rfl, ?_⟩
-        simp [hybridCPASpec, lazyCPASpec, fillHybridCPAState, decide_lt_ite_self])
-      (by
-        rintro ⟨pair, d, n₁, n₂⟩ st ⟨ok_s, seen_s⟩ ⟨rfl, hseen⟩ hcond hlook hlen
-        simp only [hybridCPASpec, Bool.and_eq_true, decide_eq_true_eq] at hcond
-        have hfresh₂ : n₂ ∉ seen_s := hseen.not_mem_of_length_eq hlen n₂
-        refine ⟨some (E.encrypt kStar (pair.select bStar) d n₂), (true, n₂ :: seen_s),
-          by simp [hybridCPASpec, NonceCipher.cpaOracle, hcond.1.1.1.2, hcond.1.2, hfresh₂],
-          ⟨rfl, hseen.cons_slot_target hlook hlen n₂⟩, rfl, ?_⟩
-        simp [hybridCPASpec, lazyCPASpec, fillHybridCPAState, decide_lt_ite_self])
-      (by
-        rintro ⟨pair, d, n₁, n₂⟩ st ⟨ok_s, seen_s⟩ ⟨rfl, hseen⟩ _ hlook hne k'
-        dsimp only [hybridCPASpec] at hne
-        exact ⟨⟨rfl, hseen.cons_slot_other hlook (some k') _⟩, rfl, by simp [hybridCPASpec,
-          lazyCPASpec, fillHybridCPAState, decide_lt_ite_eq_of_ne hne bStar]⟩)
-      (by rintro _ _ ⟨_, _⟩ ⟨rfl, hseen⟩ _; exact ⟨⟨rfl, hseen⟩, rfl, rfl⟩)
-      (fun guess st => st.ok && guess) (fun g s => s.1 && g) (fun guess st => st.ok && guess)
-      (fun _ _ _ h _ => by simp [h.1, fillHybridCPAState])
-      A ⟨true, [], []⟩ (true, []) ⟨rfl, .nil j Prod.mk⟩ rfl
-  simp only [hybridCPAReduction, hybridCPASpec, fillHybridCPAState, List.map_nil] at hperKey ⊢
-  simp_rw [hperKey, PMF.map]
-  exact bind_runWith_preKey_eq_lazy
-    (lazyCPASpec E valid validN₁ validN₂ (if bStar then j + 1 else j))
-    (ProbComp.eval sampleKey') j (fun guess st => PMF.pure (st.ok && guess))
-    (fun _ guess st => PMF.pure (st.ok && guess))
-    (fun _ _ _ _ _ => rfl) (fun _ _ _ => PMF.bind_const _ _) A ⟨true, [], []⟩ (Nat.zero_le j)
+  rw [NonceCipher.eval_cpaExperiment, PMF.map]
+  let L := lazyCPASpec E valid validN₁ validN₂ (if bStar then j + 1 else j)
+  refine bind_runWith_slotReduction_eq_lazy (hybridCPASpec E valid validN₁ validN₂ sampleKey' j) L
+    fillHybridCPAState
+    (fun st (s : Bool × List N₂) => s.1 = true ∧ SlotListCoupled j st.slots Prod.mk s.2 st.seen)
+    (fun kStar q s => ProbComp.eval (E.cpaOracle valid validN₂ kStar bStar q s))
+    rfl (fun _ _ _ => rfl) (fun _ _ => rfl)
+    (fun _ ⟨_, _, _, _⟩ _ _ _ _ ⟨hok, hs⟩ _ _ hne => ⟨⟨hok, hs.cons_ext _⟩, rfl, by
+      simp [hybridCPASpec, L, lazyCPASpec, fillHybridCPAState, decide_lt_ite_eq_of_ne hne bStar]⟩)
+    ?_ ?_
+    (fun _ ⟨_, _, _, _⟩ _ _ ⟨hok, hs⟩ _ hlook hne k' =>
+      ⟨⟨hok, hs.cons_slot_other hlook (some k') _⟩, rfl, by
+        simp [hybridCPASpec, L, lazyCPASpec, fillHybridCPAState,
+          decide_lt_ite_eq_of_ne (by simpa only [hybridCPASpec] using hne) bStar]⟩)
+    (fun _ _ _ _ h _ => ⟨h, rfl, rfl⟩)
+    (fun g st => st.ok && g) (fun _ g s => s.1 && g) (fun _ g st => st.ok && g)
+    (fun g st => PMF.pure (st.ok && g)) (fun _ _ _ _ h _ => by simp [h.1, fillHybridCPAState])
+    (fun _ _ _ _ _ => rfl) (fun _ _ _ => PMF.bind_const _ _)
+    A ⟨true, [], []⟩ (true, []) ⟨true, [], []⟩ ⟨rfl, .nil j Prod.mk⟩ rfl (fun _ => rfl) rfl
+  · rintro kStar ⟨pair, d, n₁, n₂⟩ st ⟨_, seen_s⟩ ⟨rfl, hs⟩ hc hlook
+    simp only [hybridCPASpec, Bool.and_eq_true, decide_eq_true_eq] at hc
+    exact ⟨some (E.encrypt kStar (pair.select bStar) d n₂), (true, n₂ :: seen_s),
+      by simp [hybridCPASpec, NonceCipher.cpaOracle, hc.1.1.1.2, hc.1.2,
+        hs.not_mem_of_lookupSlot hlook hc.2], ⟨rfl, hs.cons_both hlook n₂⟩, rfl,
+      by simp [hybridCPASpec, L, lazyCPASpec, fillHybridCPAState, decide_lt_ite_self]⟩
+  · rintro kStar ⟨pair, d, n₁, n₂⟩ st ⟨_, seen_s⟩ ⟨rfl, hs⟩ hc hlook hlen
+    simp only [hybridCPASpec, Bool.and_eq_true, decide_eq_true_eq] at hc
+    exact ⟨some (E.encrypt kStar (pair.select bStar) d n₂), (true, n₂ :: seen_s),
+      by simp [hybridCPASpec, NonceCipher.cpaOracle, hc.1.1.1.2, hc.1.2,
+        hs.not_mem_of_length_eq hlen n₂], ⟨rfl, hs.cons_slot_target hlook hlen n₂⟩, rfl,
+      by simp [hybridCPASpec, L, lazyCPASpec, fillHybridCPAState, decide_lt_ite_self]⟩
 
 private theorem eval_lazyCPAHybrid_endpoints [DecidableEq N₁] [DecidableEq N₂]
     [Fintype N₁] [Fintype K'] [Nonempty K']
@@ -398,21 +372,19 @@ private theorem eval_lazyCPAHybrid_endpoints [DecidableEq N₁] [DecidableEq N�
         A ⟨true, [], []⟩).map (fun (guess, st) => st.ok && guess) =
       ProbComp.eval (PRF.idealExperiment (kdfCPAReduction E valid validN₁ validN₂ b A)) := by
     rw [PRF.eval_idealExperiment_eq_runWith_memoize]
-    have hEq := (eval_lazy_eq_kdfLoop (lazyCPASpec E valid validN₁ validN₂ j)
-      (kdfCPASpec E valid validN₁ validN₂ b) (PMF.uniformOfFintype K')
-      (memoize fun _ : N₁ => PMF.uniformOfFintype K')
-      (fun guess st => PMF.pure (st.ok && guess)) (fun guess st => pure (st.ok && guess))
-      id (fun _ => True) q₁ rfl rfl rfl rfl
-      (fun cache n₁ h => by
-        simpa only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure] using
-          memoize_of_none (fun _ : N₁ => PMF.uniformOfFintype K') n₁ cache h)
-      (fun _ _ idx _ _ hidx => by simp [lazyCPASpec, kdfCPASpec, hbit idx hidx])
-      (fun _ st _ _ hlt => by simp [lazyCPASpec, kdfCPASpec, hbit st.cache.length hlt])
-      (fun _ => none)
-      (fun _ _ _ _ => ⟨by simp [ProbOracleComp.runWith_pure], fun _ _ => trivial⟩)
-      hA ⟨true, [], []⟩ rfl).1
-    rw [PMF.map_id] at hEq
-    simpa only [PMF.map, Function.comp_def, kdfCPAReduction, kdfCPASpec] using hEq
+    simpa only [PMF.map, Function.comp_def, kdfCPAReduction, kdfCPASpec] using
+      (PMF.map_id _).symm.trans (eval_lazy_eq_kdfLoop (lazyCPASpec E valid validN₁ validN₂ j)
+        (kdfCPASpec E valid validN₁ validN₂ b) (PMF.uniformOfFintype K')
+        (memoize fun _ : N₁ => PMF.uniformOfFintype K')
+        (fun guess st => PMF.pure (st.ok && guess)) (fun guess st => pure (st.ok && guess))
+        id (fun _ => True) q₁ rfl rfl rfl rfl
+        (fun cache n₁ h => by
+          simpa only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure] using
+            memoize_of_none (fun _ : N₁ => PMF.uniformOfFintype K') n₁ cache h)
+        (fun _ _ idx _ _ hidx => by simp [lazyCPASpec, kdfCPASpec, hbit idx hidx])
+        (fun _ st _ _ hlt => by simp [lazyCPASpec, kdfCPASpec, hbit st.cache.length hlt])
+        (fun _ => none) (fun _ _ _ _ => ⟨by simp [runWith_norm], fun _ _ => trivial⟩)
+        hA ⟨true, [], []⟩ rfl).1
   exact ⟨hwrap false 0 (fun _ _ => by simp), hwrap true q₁ (fun _ h => decide_eq_true h)⟩
 
 /-- **Multi-prefix IND-CPA security reduction for `extendNonceCipher`**: for any adaptive adversary
@@ -437,51 +409,21 @@ theorem cpaAdvantage_extendNonceCipher_le [Fintype K] [Nonempty K] [Fintype N₁
       ProbComp.eval ((extendNonceCipher kdf E).cpaExperiment (ProbComp.uniform K) valid
         (validNoncePair validN₁ validN₂) A b) =
       ProbComp.eval (PRF.realExperiment kdf (kdfCPAReduction E valid validN₁ validN₂ b A)) := by
-    rw [NonceCipher.eval_cpaExperiment, PRF.eval_realExperiment, ProbComp.eval_uniform]
-    exact congrArg (PMF.bind _) (funext fun k =>
-      (eval_run_kdfCPAReduction E valid validN₁ validN₂ b (kdf k) A).symm)
-  let H (j : ℕ) : Game :=
-    (ProbOracleComp.runWith
-      ((lazyCPASpec E valid validN₁ validN₂ j).oracle (PMF.uniformOfFintype K'))
-      A ⟨true, [], []⟩).map fun (guess, st) => st.ok && guess
+    simp only [NonceCipher.eval_cpaExperiment, PRF.eval_realExperiment, ProbComp.eval_uniform,
+      eval_run_kdfCPAReduction]
+    rfl
+  let H (j : ℕ) : Game := (ProbOracleComp.runWith
+    ((lazyCPASpec E valid validN₁ validN₂ j).oracle (PMF.uniformOfFintype K'))
+    A ⟨true, [], []⟩).map fun (g, st) => st.ok && g
   obtain ⟨hH0, hHq⟩ := eval_lazyCPAHybrid_endpoints E valid validN₁ validN₂ hA
-  change H 0 = _ at hH0
-  change H q₁ = _ at hHq
-  have hstep (j : ℕ) :
-      Game.advantage (H j) (H (j + 1)) =
-        E.cpaAdvantage sampleKey' valid validN₂
-          (hybridCPAReduction E valid validN₁ validN₂ sampleKey' j A) := by
-    simp only [NonceCipher.cpaAdvantage, eval_cpaExperiment_hybridCPAReduction, hSample,
-      Bool.false_eq_true, ↓reduceIte, H]
-  have hhyb : Game.advantage (H 0) (H q₁) ≤
-      ∑ j ∈ Finset.range q₁,
-        E.cpaAdvantage sampleKey' valid validN₂
-          (hybridCPAReduction E valid validN₁ validN₂ sampleKey' j A) :=
-    (Game.advantage_hybrid_le_sum H q₁).trans (by simp [hstep])
   rw [NonceCipher.cpaAdvantage, hreal false, hreal true]
-  have htri1 := Game.advantage_triangle
-    (ProbComp.eval (PRF.realExperiment kdf (kdfCPAReduction E valid validN₁ validN₂ false A)))
-    (H 0)
-    (ProbComp.eval (PRF.realExperiment kdf (kdfCPAReduction E valid validN₁ validN₂ true A)))
-  have htri2 := Game.advantage_triangle (H 0) (H q₁)
-    (ProbComp.eval (PRF.realExperiment kdf (kdfCPAReduction E valid validN₁ validN₂ true A)))
-  have hright : Game.advantage (H q₁)
-      (ProbComp.eval (PRF.realExperiment kdf (kdfCPAReduction E valid validN₁ validN₂ true A))) =
-      PRF.advantage kdf (kdfCPAReduction E valid validN₁ validN₂ true A) := by
-    rw [hHq, Game.advantage_comm]
-  rw [hH0] at htri1
-  rw [hright] at htri2
-  calc Game.advantage _ _
-      ≤ PRF.advantage kdf (kdfCPAReduction E valid validN₁ validN₂ false A) +
-          (PRF.advantage kdf (kdfCPAReduction E valid validN₁ validN₂ true A) +
-            Game.advantage (H 0) (H q₁)) := by
-        refine htri1.trans (add_le_add le_rfl ?_)
-        rw [← hH0]
-        simpa only [add_comm] using htri2
-    _ = PRF.advantage kdf (kdfCPAReduction E valid validN₁ validN₂ false A) +
-          PRF.advantage kdf (kdfCPAReduction E valid validN₁ validN₂ true A) +
-          Game.advantage (H 0) (H q₁) := (add_assoc _ _ _).symm
-    _ ≤ _ := add_le_add le_rfl hhyb
+  refine ((Game.advantage_triangle _ (H 0) _).trans
+    (add_le_add le_rfl (Game.advantage_triangle (H 0) (H q₁) _))).trans ?_
+  rw [add_comm (Game.advantage (H 0) (H q₁)), ← add_assoc]
+  refine add_le_add (le_of_eq ?_) ((Game.advantage_hybrid_le_sum H q₁).trans
+    (by simp [NonceCipher.cpaAdvantage, eval_cpaExperiment_hybridCPAReduction, hSample, H]))
+  rw [Game.advantage_comm (H q₁)]
+  simp only [PRF.advantage, show H 0 = _ from hH0, show H q₁ = _ from hHq]
 
 /-! ### 4. Concrete finite IND-CPA non-vacuity witness -/
 
@@ -493,9 +435,8 @@ private def otpCipher : NonceCipher Bool Bool Unit Bool Unit where
   encrypt k m _ _ := xor m k
   decrypt k c _ _ := some (xor c k)
 
-private theorem otpCipher_correct : otpCipher.Correct := by
-  intro k m _ _
-  cases k <;> cases m <;> rfl
+private theorem otpCipher_correct : otpCipher.Correct :=
+  fun k m _ _ => by cases k <;> cases m <;> rfl
 
 private theorem runWith_otpCipher_of_mem_seen (k b ok : Bool) (seen : List Unit) (hseen : () ∈ seen)
     (prog : ProbOracleComp (fun _ : MessagePair Bool × Unit × Unit => Option Bool) Bool) :
@@ -506,74 +447,38 @@ private theorem runWith_otpCipher_of_mem_seen (k b ok : Bool) (seen : List Unit)
   induction prog using ProbOracleComp.induction generalizing ok seen with
   | pure _ => rfl
   | sample_bind _ _ ih =>
-    simp only [ProbOracleComp.runWith_sample_bind]
-    exact congrArg (PMF.bind _) (funext fun r => ih r ok seen hseen)
+    simpa only [runWith_norm] using congrArg (PMF.bind _) (funext fun r => ih r ok seen hseen)
   | query_bind q _ ih =>
     rcases q with ⟨_, _, ⟨⟩⟩
-    simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, NonceCipher.cpaOracle,
-      hseen, not_true_eq_false, decide_false, Bool.and_false, Bool.false_eq_true, ↓reduceIte,
-      ProbComp.eval_pure, PMF.pure_bind]
-    exact ih none false seen hseen
+    simpa only [runWith_norm, pmf_norm, NonceCipher.cpaOracle, hseen, not_true_eq_false,
+      decide_false, Bool.and_false, Bool.false_eq_true, ↓reduceIte] using ih none false seen hseen
 
 private theorem cpaAdvantage_otpCipher_eq_zero
     (B : ProbOracleComp (fun _ : MessagePair Bool × Unit × Unit => Option Bool) Bool) :
     otpCipher.cpaAdvantage (ProbComp.uniform Bool) (fun _ _ => true) (fun _ => true) B = 0 := by
-  have hgen : ∀ prog : ProbOracleComp (fun _ : MessagePair Bool × Unit × Unit => Option Bool) Bool,
-      ((PMF.uniformOfFintype Bool).bind fun k =>
-        ProbOracleComp.runWith
-          (fun q s => ProbComp.eval (otpCipher.cpaOracle (fun _ _ => true) (fun _ => true)
-            k false q s)) prog (true, [])) =
-      ((PMF.uniformOfFintype Bool).bind fun k =>
-        ProbOracleComp.runWith
-          (fun q s => ProbComp.eval (otpCipher.cpaOracle (fun _ _ => true) (fun _ => true)
-            k true q s)) prog (true, [])) := by
-    intro prog
-    induction prog using ProbOracleComp.induction with
-    | pure _ => rfl
-    | sample_bind _ _ ih =>
-      simp only [ProbOracleComp.runWith_sample_bind]
-      rw [PMF.bind_comm]
-      symm
-      rw [PMF.bind_comm]
-      exact congrArg (PMF.bind _) (funext fun r => (ih r).symm)
-    | query_bind q cont _ =>
-      rcases q with ⟨pair, ⟨⟩, ⟨⟩⟩
-      let tail (c : Bool) :=
-        ProbOracleComp.runWith (fun _ s => PMF.pure (none, (false, s.2))) (cont (some c))
-          (true, [()])
-      have hside (b : Bool) :
-          ((PMF.uniformOfFintype Bool).bind fun k =>
-            ProbOracleComp.runWith
-              (fun q' s => ProbComp.eval (otpCipher.cpaOracle (fun _ _ => true) (fun _ => true)
-                k b q' s)) (ProbOracleComp.query (pair, (), ()) >>= cont) (true, [])) =
-            (PMF.uniformOfFintype Bool).bind tail := by
-        have hstep (k : Bool) :
-            ProbOracleComp.runWith
-              (fun q' s => ProbComp.eval (otpCipher.cpaOracle (fun _ _ => true) (fun _ => true)
-                k b q' s)) (ProbOracleComp.query (pair, (), ()) >>= cont) (true, []) =
-              tail (xor (pair.select b) k) := by
-          simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
-            NonceCipher.cpaOracle, otpCipher, List.not_mem_nil, not_false_eq_true, decide_true,
-            Bool.and_self, ↓reduceIte, ProbComp.eval_pure, PMF.pure_bind]
-          exact runWith_otpCipher_of_mem_seen k b true [()] List.mem_cons_self (cont _)
-        simp_rw [hstep]
-        let e : Bool ≃ Bool :=
-          ⟨xor (pair.select b), xor (pair.select b),
-            fun x => by cases pair.select b <;> cases x <;> rfl,
-            fun x => by cases pair.select b <;> cases x <;> rfl⟩
-        have hmap : (PMF.uniformOfFintype Bool).map e = PMF.uniformOfFintype Bool :=
-          PMF.uniformOfFintype_map_equiv e
-        conv_rhs => rw [← hmap, PMF.bind_map]
-        rfl
-      rw [hside false, hside true]
-  have hexp :
-      ProbComp.eval (otpCipher.cpaExperiment (ProbComp.uniform Bool) (fun _ _ => true)
-        (fun _ => true) B false) =
-      ProbComp.eval (otpCipher.cpaExperiment (ProbComp.uniform Bool) (fun _ _ => true)
-        (fun _ => true) B true) := by
-    simp only [NonceCipher.eval_cpaExperiment, ProbComp.eval_uniform]
-    rw [← PMF.map_bind, ← PMF.map_bind, hgen B]
-  rw [NonceCipher.cpaAdvantage, hexp, Game.advantage_self]
+  rw [NonceCipher.cpaAdvantage, NonceCipher.eval_cpaExperiment, NonceCipher.eval_cpaExperiment,
+    ProbComp.eval_uniform, ← PMF.map_bind, ← PMF.map_bind]
+  refine (congrArg (Game.advantage _) (congrArg (PMF.map _) ?_)).trans (Game.advantage_self _)
+  induction B using ProbOracleComp.induction with
+  | pure _ => rfl
+  | sample_bind _ _ ih =>
+    simp only [runWith_norm]
+    rw [PMF.bind_comm]
+    conv_rhs => rw [PMF.bind_comm]
+    exact congrArg (PMF.bind _) (funext ih)
+  | query_bind q _ _ =>
+    rcases q with ⟨⟨m₀, m₁⟩, ⟨⟩, ⟨⟩⟩
+    have hstep (k b : Bool) : ProbComp.eval (otpCipher.cpaOracle (fun _ _ => true) (fun _ => true)
+        k b (⟨m₀, m₁⟩, (), ()) (true, [])) =
+        PMF.pure (some (xor (MessagePair.select ⟨m₀, m₁⟩ b) k), (true, [()])) := by
+      simp [NonceCipher.cpaOracle, otpCipher]
+    have hinv (b : Bool) : xor (xor m₀ m₁) (xor (xor m₀ m₁) b) = b := by
+      cases m₀ <;> cases m₁ <;> cases b <;> rfl
+    simp_rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, hstep, PMF.pure_bind,
+      runWith_otpCipher_of_mem_seen _ _ true [()] List.mem_cons_self]
+    relabel_uniform (⟨xor (xor m₀ m₁), xor (xor m₀ m₁), hinv, hinv⟩ : Bool ≃ Bool) with k
+    congr 3
+    cases m₀ <;> cases m₁ <;> cases k <;> rfl
 
 /-- Non-vacuity witness exercising `correct_extendNonceCipher`,
 `PrefixBudgeted.of_queriesSatisfy_finset`, and `cpaAdvantage_extendNonceCipher_le` on the

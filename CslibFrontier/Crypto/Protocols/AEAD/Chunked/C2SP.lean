@@ -10,12 +10,11 @@ module
 public import CslibFrontier.Crypto.Computational.MAC
 public import CslibFrontier.Crypto.Primitives.ByteString
 public import CslibFrontier.Crypto.Protocols.AEAD.Chunked
-import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Crypto.Primitives.ByteString.BigEndian
 import CslibFrontier.Foundations.Data.List.Append
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.RealizeOraclePPT
 
 /-!
 # Concrete C2SP chunked AEAD instantiations (`age`, Cobblestone, and FLOE)
@@ -136,6 +135,27 @@ namespace Cslib.Crypto.Protocols.AEAD
 open Cslib Cslib.Crypto Probability Turing.MultiTapeTM
 open scoped NNReal
 
+private theorem natToFixedBytesBE_injective {k i₁ i₂ : ℕ}
+    (h₁ : i₁ < 256 ^ k) (h₂ : i₂ < 256 ^ k)
+    (h : natToFixedBytesBE k i₁ = natToFixedBytesBE k i₂) : i₁ = i₂ := by
+  have hos := congrArg (fun x : FixedBytes k => os2ip x.toList) h
+  simpa only [os2ip_natToFixedBytesBE, Nat.mod_eq_of_lt h₁, Nat.mod_eq_of_lt h₂] using hos
+
+private theorem beFinalBytes_injective {k i₁ i₂ : ℕ} {b₁ b₂ : Bool}
+    (h₁ : i₁ < 256 ^ k) (h₂ : i₂ < 256 ^ k)
+    (heq : (fun j : Fin (k + 1) =>
+        if h : j.val < k then natToFixedBytesBE k i₁ ⟨j.val, h⟩
+        else if b₁ then (0x01 : Byte) else 0x00) =
+      (fun j : Fin (k + 1) =>
+        if h : j.val < k then natToFixedBytesBE k i₂ ⟨j.val, h⟩
+        else if b₂ then (0x01 : Byte) else 0x00)) :
+    i₁ = i₂ ∧ b₁ = b₂ := by
+  have hlast := congrFun heq ⟨k, Nat.lt_succ_self k⟩
+  simp only [lt_irrefl, ↓reduceDIte] at hlast
+  refine ⟨natToFixedBytesBE_injective h₁ h₂ (funext fun j => ?_),
+    by cases b₁ <;> cases b₂ <;> simp_all⟩
+  simpa [j.isLt] using congrFun heq ⟨j.val, by omega⟩
+
 /-! ### Concrete instantiation 1: `c2sp.org/age` STREAM payload and header MAC -/
 
 /-- `age` STREAM chunk size in bytes: 64 KiB (`65536` bytes, [C2SPAge], §Payload). -/
@@ -164,19 +184,8 @@ theorem ageStreamNonce_last (chunkIndex : ℕ) (isFinal : Bool) :
 theorem ageStreamNonce_injective {i₁ i₂ : ℕ} {b₁ b₂ : Bool}
     (h₁ : i₁ < ageMaxChunks) (h₂ : i₂ < ageMaxChunks)
     (heq : ageStreamNonce i₁ b₁ = ageStreamNonce i₂ b₂) :
-    i₁ = i₂ ∧ b₁ = b₂ := by
-  have hlast := congrFun heq ⟨11, by decide⟩
-  simp only [ageStreamNonce_last] at hlast
-  have hb : b₁ = b₂ := by cases b₁ <;> cases b₂ <;> simp_all
-  have hpref : natToFixedBytesBE 11 i₁ = natToFixedBytesBE 11 i₂ := by
-    funext j
-    have hj := congrFun heq ⟨j.val, by omega⟩
-    simpa [ageStreamNonce, j.isLt] using hj
-  have hos := congrArg (fun x : FixedBytes 11 => os2ip x.toList) hpref
-  simp only [os2ip_natToFixedBytesBE] at hos
-  have hpow : (256 : ℕ) ^ 11 = ageMaxChunks := by decide
-  rw [hpow, Nat.mod_eq_of_lt h₁, Nat.mod_eq_of_lt h₂] at hos
-  exact ⟨hos, hb⟩
+    i₁ = i₂ ∧ b₁ = b₂ :=
+  beFinalBytes_injective (by simpa [ageMaxChunks] using h₁) (by simpa [ageMaxChunks] using h₂) heq
 
 /-- Plaintext chunk validity rule for `c2sp.org/age` STREAM ([C2SPAge], §Payload): non-final chunks
 are full 64 KiB; the final chunk is at most 64 KiB and MUST NOT be empty unless the whole payload
@@ -207,15 +216,14 @@ theorem ageStreamConfig_framingInjective : ageStreamConfig.FramingInjective :=
 theorem ageStreamConfig_validChunks_nonempty_last {chunks : List (List Byte)}
     (hvalid : ageStreamConfig.validChunks chunks = true) (hgt : 1 < chunks.length) :
     chunks[chunks.length - 1]'(by omega) ≠ [] := by
-  obtain ⟨_, _, hall⟩ := (ageStreamConfig.validChunks_eq_true chunks).mp hvalid
-  have hlast := hall (chunks.length - 1) (by omega)
-  have hfin : (chunks.length - 1 + 1 == chunks.length) = true := by
-    simp [Nat.sub_add_cancel (show 1 ≤ chunks.length by omega)]
-  have hne0 : chunks.length - 1 ≠ 0 := by omega
-  simp only [ageStreamConfig, ageStreamChunkValid, hfin, ↓reduceIte, Bool.and_eq_true,
-    Bool.or_eq_true, decide_eq_true_eq, hne0, false_or, Bool.not_eq_true',
+  have hlast := ((ageStreamConfig.validChunks_eq_true chunks).mp hvalid).2.2
+    (chunks.length - 1) (by omega)
+  simp only [ageStreamConfig, ageStreamChunkValid,
+    show (chunks.length - 1 + 1 == chunks.length) = true by
+      simp [Nat.sub_add_cancel (by omega : 1 ≤ chunks.length)],
+    ↓reduceIte, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq, Bool.not_eq_true',
     List.isEmpty_eq_false_iff] at hlast
-  exact hlast.2
+  exact hlast.2.resolve_left (by omega)
 
 /-- **Single-key `c2sp.org/age` STREAM ciphertext-integrity reduction ([C2SPAge], §Payload):** for
 any `NonceCipher` over 12-byte nonces (such as ChaCha20-Poly1305) whose `validNonce` accepts every
@@ -306,17 +314,9 @@ theorem AgeStanza.valid_eq_true (s : AgeStanza) :
   simp only [AgeStanza.valid, Bool.and_eq_true, Bool.not_eq_true', List.isEmpty_eq_false_iff,
     List.all_eq_true, beq_iff_eq, decide_eq_true_eq, and_assoc]
 
-private theorem not_mem_sp_of_all_isVChar {a : List Byte}
-    (h : ∀ b ∈ a, AgeStanza.isVChar b = true) : (0x20 : Byte) ∉ a :=
-  fun hm => absurd (h _ hm) (by decide)
-
-private theorem not_mem_lf_of_all_isVChar {a : List Byte}
-    (h : ∀ b ∈ a, AgeStanza.isVChar b = true) : (0x0A : Byte) ∉ a :=
-  fun hm => absurd (h _ hm) (by decide)
-
-private theorem not_mem_lf_of_all_isBase64Char {l : List Byte}
-    (h : ∀ b ∈ l, AgeStanza.isBase64Char b = true) : (0x0A : Byte) ∉ l :=
-  fun hm => absurd (h _ hm) (by decide)
+private theorem not_mem_of_all_false {p : Byte → Bool} {x : Byte} {l : List Byte}
+    (hp : p x = false) (h : ∀ b ∈ l, p b = true) : x ∉ l :=
+  fun hm => by simp [h x hm] at hp
 
 /-- The authenticated body of a `c2sp.org/age` v1 header ([C2SPAge], §Header): version line
 `age-encryption.org/v1\n`, one or more recipient stanzas, and the footer prefix `---`. -/
@@ -343,10 +343,10 @@ private theorem lf_not_mem_intercalate_sp {xs : List (List Byte)}
   | [] => simp
   | [a] => simpa using h a List.mem_cons_self
   | a :: b :: rest =>
-    have hrec := lf_not_mem_intercalate_sp fun x hx => h x (List.mem_cons_of_mem _ hx)
     simp only [List.intercalate, List.intersperse_cons_cons, List.flatten_cons, List.mem_append,
       List.mem_singleton, not_or]
-    exact ⟨h a List.mem_cons_self, by decide, hrec⟩
+    exact ⟨h a List.mem_cons_self, by decide,
+      lf_not_mem_intercalate_sp fun x hx => h x (List.mem_cons_of_mem _ hx)⟩
 
 private theorem intercalate_sp_inj {xs ys : List (List Byte)}
     (hxs : xs ≠ []) (hys : ys ≠ [])
@@ -354,29 +354,22 @@ private theorem intercalate_sp_inj {xs ys : List (List Byte)}
     (heq : List.intercalate [(0x20 : Byte)] xs = List.intercalate [(0x20 : Byte)] ys) :
     xs = ys := by
   match xs, ys with
-  | [], _ => exact absurd rfl hxs
-  | _, [] => exact absurd rfl hys
+  | [], _ | _, [] => contradiction
   | [a], [b] => simpa using heq
-  | [a], b :: c :: rest =>
-    exfalso
-    have hmem : (0x20 : Byte) ∈ List.intercalate [(0x20 : Byte)] [a] :=
-      heq ▸ by simp [List.intercalate]
-    exact hx a List.mem_cons_self (by simpa using hmem)
-  | a :: c :: rest, [b] =>
-    exfalso
-    have hmem : (0x20 : Byte) ∈ List.intercalate [(0x20 : Byte)] [b] :=
-      heq.symm ▸ by simp [List.intercalate]
-    exact hy b List.mem_cons_self (by simpa using hmem)
+  | [a], b :: c :: _ =>
+    exact False.elim (hx a List.mem_cons_self <| by
+      simpa [List.intercalate] using
+        (congrArg ((0x20 : Byte) ∈ ·) heq).mpr (by simp [List.intercalate]))
+  | a :: c :: _, [b] =>
+    exact False.elim (hy b List.mem_cons_self <| by
+      simpa [List.intercalate] using
+        (congrArg ((0x20 : Byte) ∈ ·) heq).mp (by simp [List.intercalate]))
   | a :: c :: r₁, b :: d :: r₂ =>
-    simp only [List.intercalate, List.intersperse_cons_cons, List.flatten_cons,
-      List.singleton_append] at heq
-    obtain ⟨rfl, htail⟩ :=
-      (List.append_cons_inj_of_notMem_prefix (hx a List.mem_cons_self)
-        (hy b List.mem_cons_self)).mp heq
-    have hrec := intercalate_sp_inj (List.cons_ne_nil c r₁) (List.cons_ne_nil d r₂)
+    obtain ⟨rfl, htail⟩ := (List.append_cons_inj_of_notMem_prefix (hx a List.mem_cons_self)
+      (hy b List.mem_cons_self)).mp (by simpa [List.intercalate] using heq)
+    exact congrArg (a :: ·) (intercalate_sp_inj (List.cons_ne_nil c r₁) (List.cons_ne_nil d r₂)
       (fun x h => hx x (List.mem_cons_of_mem _ h))
-      (fun y h => hy y (List.mem_cons_of_mem _ h)) htail
-    exact congrArg (a :: ·) hrec
+      (fun y h => hy y (List.mem_cons_of_mem _ h)) htail)
 
 /-- Serialize one `AgeStanza` to its exact wire bytes (`"-> " || args || "\n" || body`). -/
 @[expose]
@@ -400,88 +393,66 @@ private theorem encodeBodyLines_append_inj {f₁ f₂ : List (List Byte)} {fin�
     (heq : (f₁.flatMap fun l => l ++ [0x0A]) ++ fin₁ ++ (0x0A : Byte) :: r₁ =
       (f₂.flatMap fun l => l ++ [0x0A]) ++ fin₂ ++ (0x0A : Byte) :: r₂) :
     f₁ = f₂ ∧ fin₁ = fin₂ ∧ r₁ = r₂ := by
-  induction f₁ generalizing f₂ with
-  | nil =>
-    cases f₂ with
-    | nil =>
-      simp only [List.flatMap_nil, List.nil_append] at heq
-      obtain ⟨rfl, rfl⟩ := (List.append_cons_inj_of_notMem_prefix hfin₁.2 hfin₂.2).mp heq
-      exact ⟨rfl, rfl, rfl⟩
-    | cons l ls =>
-      simp only [List.flatMap_nil, List.nil_append, List.flatMap_cons, List.append_assoc,
-        List.singleton_append] at heq
-      obtain ⟨hl, _⟩ :=
-        (List.append_cons_inj_of_notMem_prefix hfin₁.2 (hf₂ l List.mem_cons_self).2).mp heq
-      have hlen1 : fin₁.length < 64 := hfin₁.1
-      have hlen2 : l.length = 64 := (hf₂ l List.mem_cons_self).1
-      rw [hl] at hlen1; omega
-  | cons l₁ ls₁ ih =>
-    cases f₂ with
-    | nil =>
-      simp only [List.flatMap_nil, List.nil_append, List.flatMap_cons, List.append_assoc,
-        List.singleton_append] at heq
-      obtain ⟨hl, _⟩ :=
-        (List.append_cons_inj_of_notMem_prefix (hf₁ l₁ List.mem_cons_self).2 hfin₂.2).mp heq
-      have hlen1 : l₁.length = 64 := (hf₁ l₁ List.mem_cons_self).1
-      have hlen2 : fin₂.length < 64 := hfin₂.1
-      rw [hl] at hlen1; omega
-    | cons l₂ ls₂ =>
-      simp only [List.flatMap_cons, List.append_assoc, List.singleton_append] at heq
-      obtain ⟨rfl, htail⟩ := (List.append_cons_inj_of_notMem_prefix (hf₁ l₁ List.mem_cons_self).2
-        (hf₂ l₂ List.mem_cons_self).2).mp heq
-      obtain ⟨rfl, rfl, rfl⟩ := ih (fun l h => hf₁ l (List.mem_cons_of_mem _ h))
-        (fun l h => hf₂ l (List.mem_cons_of_mem _ h)) (by simpa [List.append_assoc] using htail)
-      exact ⟨rfl, rfl, rfl⟩
+  match f₁, f₂ with
+  | [], [] =>
+    exact ⟨rfl, (List.append_cons_inj_of_notMem_prefix hfin₁.2 hfin₂.2).mp (by simpa using heq)⟩
+  | [], l :: _ =>
+    obtain ⟨hl, _⟩ := (List.append_cons_inj_of_notMem_prefix hfin₁.2
+      (hf₂ l List.mem_cons_self).2).mp (by simpa [List.append_assoc] using heq)
+    linarith [congrArg List.length hl, hfin₁.1, (hf₂ l List.mem_cons_self).1]
+  | l :: _, [] =>
+    obtain ⟨hl, _⟩ := (List.append_cons_inj_of_notMem_prefix
+      (hf₁ l List.mem_cons_self).2 hfin₂.2).mp (by simpa [List.append_assoc] using heq)
+    linarith [congrArg List.length hl, (hf₁ l List.mem_cons_self).1, hfin₂.1]
+  | l₁ :: ls₁, l₂ :: ls₂ =>
+    obtain ⟨rfl, htail⟩ := (List.append_cons_inj_of_notMem_prefix
+      (hf₁ l₁ List.mem_cons_self).2 (hf₂ l₂ List.mem_cons_self).2).mp
+        (by simpa [List.append_assoc] using heq)
+    obtain ⟨rfl, rfl, rfl⟩ := encodeBodyLines_append_inj
+      (fun l h => hf₁ l (List.mem_cons_of_mem _ h)) (fun l h => hf₂ l (List.mem_cons_of_mem _ h))
+      hfin₁ hfin₂ (by simpa [List.append_assoc] using htail)
+    exact ⟨rfl, rfl, rfl⟩
 
 private theorem encodeAgeStanzas_inj {ss₁ ss₂ : List AgeStanza}
     (h₁ : ∀ s ∈ ss₁, s.valid = true) (h₂ : ∀ s ∈ ss₂, s.valid = true)
     (heq : ss₁.flatMap encodeAgeStanza ++ ([0x2D, 0x2D, 0x2D] : List Byte) =
       ss₂.flatMap encodeAgeStanza ++ ([0x2D, 0x2D, 0x2D] : List Byte)) : ss₁ = ss₂ := by
-  induction ss₁ generalizing ss₂ with
-  | nil =>
-    cases ss₂ with
-    | nil => rfl
-    | cons s₂ _ =>
-      have h1 := congrArg (fun l => l[1]?) heq
-      simp [encodeAgeStanza] at h1
-  | cons s₁ rest₁ ih =>
-    cases ss₂ with
-    | nil =>
-      have h1 := congrArg (fun l => l[1]?) heq
-      simp [encodeAgeStanza] at h1
-    | cons s₂ rest₂ =>
-      have hv₁ := (AgeStanza.valid_eq_true s₁).mp (h₁ s₁ List.mem_cons_self)
-      have hv₂ := (AgeStanza.valid_eq_true s₂).mp (h₂ s₂ List.mem_cons_self)
-      simp only [List.flatMap_cons, encodeAgeStanza, List.append_assoc] at heq
-      have hstrip := List.append_cancel_left heq
-      simp only [List.singleton_append] at hstrip
-      obtain ⟨hargsEq, hbody⟩ := (List.append_cons_inj_of_notMem_prefix
-        (lf_not_mem_intercalate_sp fun a h => not_mem_lf_of_all_isVChar (hv₁.2.1 a h).2)
-        (lf_not_mem_intercalate_sp fun a h => not_mem_lf_of_all_isVChar (hv₂.2.1 a h).2)).mp hstrip
-      have hargs : s₁.args = s₂.args := intercalate_sp_inj hv₁.1 hv₂.1
-        (fun a h => not_mem_sp_of_all_isVChar (hv₁.2.1 a h).2)
-        (fun a h => not_mem_sp_of_all_isVChar (hv₂.2.1 a h).2) hargsEq
-      obtain ⟨hfull, hfin, hrest⟩ := encodeBodyLines_append_inj
-        (fun l hl => ⟨(hv₁.2.2.1 l hl).1, not_mem_lf_of_all_isBase64Char (hv₁.2.2.1 l hl).2⟩)
-        (fun l hl => ⟨(hv₂.2.2.1 l hl).1, not_mem_lf_of_all_isBase64Char (hv₂.2.2.1 l hl).2⟩)
-        ⟨hv₁.2.2.2.1, not_mem_lf_of_all_isBase64Char hv₁.2.2.2.2⟩
-        ⟨hv₂.2.2.2.1, not_mem_lf_of_all_isBase64Char hv₂.2.2.2.2⟩
-        (by simpa [List.append_assoc] using hbody)
-      have hsEq : s₁ = s₂ := by cases s₁; cases s₂; simp_all
-      subst hsEq
-      exact congrArg (s₁ :: ·) (ih (fun s h => h₁ s (List.mem_cons_of_mem _ h))
-        (fun s h => h₂ s (List.mem_cons_of_mem _ h)) hrest)
+  match ss₁, ss₂ with
+  | [], [] => rfl
+  | [], _ :: _ | _ :: _, [] => exact absurd (congrArg (·[1]?) heq) (by simp [encodeAgeStanza])
+  | ⟨a₁, f₁, fin₁⟩ :: rest₁, ⟨a₂, f₂, fin₂⟩ :: rest₂ =>
+    obtain ⟨hne₁, ha₁, hf₁, hfinL₁, hfinB₁⟩ :=
+      (AgeStanza.valid_eq_true _).mp (h₁ _ List.mem_cons_self)
+    obtain ⟨hne₂, ha₂, hf₂, hfinL₂, hfinB₂⟩ :=
+      (AgeStanza.valid_eq_true _).mp (h₂ _ List.mem_cons_self)
+    simp only [List.flatMap_cons, encodeAgeStanza, List.append_assoc] at heq
+    obtain ⟨hargsEq, hbody⟩ := (List.append_cons_inj_of_notMem_prefix
+      (lf_not_mem_intercalate_sp fun a h => not_mem_of_all_false (by decide) (ha₁ a h).2)
+      (lf_not_mem_intercalate_sp fun a h => not_mem_of_all_false (by decide) (ha₂ a h).2)).mp
+        (by simpa only [List.singleton_append] using List.append_cancel_left heq)
+    obtain rfl := intercalate_sp_inj hne₁ hne₂
+      (fun a h => not_mem_of_all_false (by decide) (ha₁ a h).2)
+      (fun a h => not_mem_of_all_false (by decide) (ha₂ a h).2) hargsEq
+    obtain ⟨rfl, rfl, hrest⟩ := encodeBodyLines_append_inj
+      (fun l hl => ⟨(hf₁ l hl).1, not_mem_of_all_false (by decide) (hf₁ l hl).2⟩)
+      (fun l hl => ⟨(hf₂ l hl).1, not_mem_of_all_false (by decide) (hf₂ l hl).2⟩)
+      ⟨hfinL₁, not_mem_of_all_false (by decide) hfinB₁⟩
+      ⟨hfinL₂, not_mem_of_all_false (by decide) hfinB₂⟩
+      (by simpa [List.append_assoc] using hbody)
+    exact congrArg (⟨a₁, f₁, fin₁⟩ :: ·) (encodeAgeStanzas_inj
+      (fun s h => h₁ s (List.mem_cons_of_mem _ h)) (fun s h => h₂ s (List.mem_cons_of_mem _ h))
+      hrest)
 
 /-- **Injectivity of `c2sp.org/age` v1 header ABNF serialization ([C2SPAge], §Header):** distinct
 well-formed `AgeHeaderBody` values serialize to distinct MAC inputs. -/
 theorem encodeAgeHeaderBody_injective {h₁ h₂ : AgeHeaderBody}
     (hv₁ : h₁.valid = true) (hv₂ : h₂.valid = true)
     (heq : encodeAgeHeaderBody h₁ = encodeAgeHeaderBody h₂) : h₁ = h₂ := by
-  have hv₁' := (AgeHeaderBody.valid_eq_true h₁).mp hv₁
-  have hv₂' := (AgeHeaderBody.valid_eq_true h₂).mp hv₂
-  cases h₁; cases h₂
+  rcases h₁ with ⟨ss₁⟩
+  rcases h₂ with ⟨ss₂⟩
   simp only [encodeAgeHeaderBody, List.append_assoc] at heq
-  exact congrArg AgeHeaderBody.mk (encodeAgeStanzas_inj hv₁'.2 hv₂'.2 (List.append_cancel_left heq))
+  exact congrArg AgeHeaderBody.mk (encodeAgeStanzas_inj ((AgeHeaderBody.valid_eq_true _).mp hv₁).2
+    ((AgeHeaderBody.valid_eq_true _).mp hv₂).2 (List.append_cancel_left heq))
 
 /-- Typed `age` header-MAC forgery experiment over an arbitrary byte-level MAC `(keyGen, sign,
 verify)`: the adversary queries well-formed `AgeHeaderBody` values to be tagged (invalid headers
@@ -529,21 +500,16 @@ private theorem ageHeaderForge_step {SK Tag : Type} [Inhabited Tag]
         (fun m s => ProbComp.eval (ProbOracleComp.logOracle (Signer.ofSign sign sk) m s))
         (if hdr.valid then ProbOracleComp.query (encodeAgeHeaderBody hdr) else pure default)
         (encLog log) := by
-  dsimp only
   cases hv : hdr.valid
   · simp only [ProbOracleComp.logOracle, Signer.restrict_apply, hv, Bool.false_eq_true,
-      ↓reduceIte, ProbComp.eval_pure, PMF.mem_support_pure_iff, Prod.mk.injEq, PMF.pure_map,
-      ProbOracleComp.runWith_pure]
+      ↓reduceIte, runWith_norm, pmf_norm, PMF.mem_support_pure_iff, Prod.mk.injEq]
     exact ⟨fun _ _ h => h.2 ▸ hlog, trivial⟩
   · simp only [ProbOracleComp.logOracle, Signer.restrict_apply, Signer.ofSign_apply, hv,
-      ↓reduceIte, ProbComp.eval_map, PMF.mem_support_map_iff, ProbOracleComp.runWith_query,
-      PMF.map_comp, Function.comp_def]
+      ↓reduceIte, runWith_norm, pmf_norm, PMF.mem_support_map_iff, Function.comp_def]
     refine ⟨?_, by simp [List.map_append]⟩
-    rintro t log' ⟨t', _, hpair⟩ p hp
+    rintro _ _ ⟨_, _, hpair⟩ p hp
     rcases Prod.mk.inj hpair with ⟨rfl, rfl⟩
-    rcases List.mem_append.mp hp with hold | hnew
-    · exact hlog p hold
-    · exact (List.mem_singleton.mp hnew) ▸ hv
+    exact (List.mem_append.mp hp).elim (hlog p) fun h => List.mem_singleton.mp h ▸ hv
 
 /-- **Typed `age` header-MAC integrity binding:** any adversary forging a fresh well-formed
 `AgeHeaderBody` under a byte-level MAC (such as HMAC-SHA-256 with the HKDF-derived header key)
@@ -557,49 +523,29 @@ theorem eval_ageHeaderForgeExperiment_true_le {SK Tag : Type} [Inhabited Tag]
         (fun _ sk m t => verify sk m t) freshMessage
         (ageHeaderToTypedMACForger adversary))) true := by
   simp only [ageHeaderForgeExperiment, eval_forgeExperiment_eq, ageHeaderToTypedMACForger,
-    ProbOracleComp.runLogWith, ProbOracleComp.eval_runState]
+    ProbOracleComp.runLogWith, ProbOracleComp.eval_runState, runWith_norm, pmf_norm]
   refine Probability.PMF.bind_apply_mono_on_support _ true fun ⟨_, sk⟩ _ => ?_
-  dsimp only
-  rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_interpret_sumHandler]
-  let encLog (log : List (AgeHeaderBody × Tag)) : List (List Byte × Tag) :=
-    log.map fun p => (encodeAgeHeaderBody p.1, p.2)
-  have hMap := ProbOracleComp.runWith_map_state_of_invariant _ _ encLog
+  have hStep := ageHeaderForge_step sign sk
+  have hMap := ProbOracleComp.runWith_map_state_of_invariant _ _
+    (List.map fun p : AgeHeaderBody × Tag => (encodeAgeHeaderBody p.1, p.2))
     (fun log => ∀ p ∈ log, p.1.valid = true)
-    (fun q s hs a s' h => (ageHeaderForge_step sign sk q s hs).1 a s' h)
-    (fun q s hs => (ageHeaderForge_step sign sk q s hs).2) adversary [] (by simp)
-  simp only [encLog, List.map_nil] at hMap
-  rw [← hMap, PMF.map]
-  simp only [PMF.map_bind, PMF.bind_map, ProbOracleComp.runWith_pure, PMF.pure_map,
-    Function.comp_def]
+    (fun q s hs a s' h => (hStep q s hs).1 a s' h) (fun q s hs => (hStep q s hs).2)
+    adversary [] (by simp)
+  simp only [List.map_nil] at hMap
+  rw [← hMap]
+  simp only [PMF.map, pmf_norm, Function.comp_def]
   refine Probability.PMF.bind_apply_mono_on_support _ true fun ⟨⟨hdr, tag⟩, log⟩ hmem => ?_
   have hLogValid := ProbOracleComp.runWith_invariant _ (fun log => ∀ p ∈ log, p.1.valid = true)
-    (fun q s hs a s' h => (ageHeaderForge_step sign sk q s hs).1 a s' h)
-    adversary [] (by simp) (hdr, tag) log hmem
-  dsimp only
+    (fun q s hs a s' h => (hStep q s hs).1 a s' h) adversary [] (by simp) (hdr, tag) log hmem
   cases hv : hdr.valid
-  · simp
-  · simp only [Bool.true_and, freshMessage, PMF.pure_apply]
-    by_cases hwin :
-        (verify sk (encodeAgeHeaderBody hdr) tag && decide (hdr ∉ log.map Prod.fst)) = true
-    · simp only [hwin, ↓reduceIte]
-      simp only [Bool.and_eq_true, decide_eq_true_eq] at hwin
-      have hfresh : encodeAgeHeaderBody hdr ∉
-          List.map Prod.fst (List.map (fun p : AgeHeaderBody × Tag =>
-            (encodeAgeHeaderBody p.1, p.2)) log) := by
-        intro hmemE
-        rw [List.map_map] at hmemE
-        obtain ⟨⟨h', t'⟩, hp, heq⟩ := List.mem_map.mp hmemE
-        have hheq := encodeAgeHeaderBody_injective (hLogValid _ hp) hv heq
-        exact hwin.2 (hheq ▸ List.mem_map_of_mem (f := Prod.fst) hp)
-      split_ifs with h
-      · exact le_refl _
-      · exfalso
-        apply h
-        symm
-        simp only [Bool.and_eq_true, decide_eq_true_eq]
-        exact ⟨hwin.1, hfresh⟩
-    · have hwinF := Bool.eq_false_iff.mpr hwin
-      simp only [hwinF, reduceCtorEq, ↓reduceIte, zero_le]
+  · simp [PMF.pure_apply]
+  · have hmemEq : encodeAgeHeaderBody hdr ∈
+        List.map Prod.fst (log.map fun p => (encodeAgeHeaderBody p.1, p.2)) ↔
+        hdr ∈ log.map Prod.fst := by
+      simp only [List.map_map, List.mem_map, Function.comp_def]
+      exact ⟨fun ⟨p, hp, heq⟩ => ⟨p, hp, encodeAgeHeaderBody_injective (hLogValid p hp) hv heq⟩,
+        fun ⟨p, hp, heq⟩ => ⟨p, hp, congrArg encodeAgeHeaderBody heq⟩⟩
+    simp only [freshMessage, Bool.true_and, hmemEq, le_rfl]
 
 /-- Word-level `age` header framing: prepends a fixed header prefix (such as the version line) and
 appends a fixed footer prefix (such as `"---"`) to a recipient-stanza word. -/
@@ -653,16 +599,7 @@ theorem isOraclePPT_ageHeaderToMACForger {hdrPrefix hdrSuffix : ℕ → List Boo
     {adversary : Forger} (hadv : IsOraclePPT (encProd encBits encBits) adversary) :
     IsOraclePPT (encProd encBits encBits)
       (ageHeaderToMACForger hdrPrefix hdrSuffix tagBound adversary) := by
-  have hinner : IsOraclePPTOn (encProd encUnary encBits) (encProd encBits encBits)
-      (fun p : ℕ × List Bool => OracleComp.interpret
-        (OracleComp.sumHandler (fun k => ProbOracleComp.sample (ProbComp.unifFin k))
-          (fun req : Unit × List Bool => List.take (tagBound p.1) <$>
-            ProbOracleComp.query ((), frameHeaderWord hdrPrefix hdrSuffix p.1 req.2)))
-        (adversary p.1 p.2)) :=
-    hadv.on.interpret_preprocess_open (operationEncoding := encUnit) (by realize_ppt)
-      (by realize_ppt [frameHeaderWord])
-  exact (hinner.map_with (f := fun p out => (frameHeaderWord hdrPrefix hdrSuffix p.1 out.1, out.2))
-    (by realize_ppt [frameHeaderWord])).isOraclePPT
+  realize_oracle_ppt [ageHeaderToMACForger, frameHeaderWord]
 
 /-- Exact game equality between `ageHeaderWordGame` and `M.eufCmaGame` on `ageHeaderToMACForger`
 whenever `tagBound n` bounds the length of tags produced by `M.sign` on `M.msgLen n`-bit inputs. -/
@@ -674,44 +611,28 @@ theorem eval_ageHeaderWordGame_eq_eufCmaGame (M : MACScheme)
     ProbComp.eval (ageHeaderWordGame M hdrPrefix hdrSuffix adversary n) =
       ProbComp.eval (M.eufCmaGame
         (ageHeaderToMACForger hdrPrefix hdrSuffix tagBound adversary) n) := by
-  simp only [ageHeaderWordGame, MACScheme.eufCmaGame, ageHeaderToMACForger, ProbComp.eval_bind,
-    ProbComp.eval_pure]
+  simp only [ageHeaderWordGame, MACScheme.eufCmaGame, ageHeaderToMACForger, runWith_norm, pmf_norm]
   refine Probability.PMF.bind_congr_on_support _ _ _ fun sk hsk => ?_
-  rw [ProbOracleComp.eval_run_interpret_eq_runWith, ProbOracleComp.eval_run_interpret_eq_runWith,
-    ProbOracleComp.runWith_map, ProbOracleComp.runWith_interpret_sumHandler]
-  have hMap := ProbOracleComp.runWith_map_state
-    (fun (req : Unit × List Bool) (log : List (List Bool)) =>
-      ProbComp.eval (if (frameHeaderWord hdrPrefix hdrSuffix n req.2).length == M.msgLen n then do
-          let tag ← M.sign sk (frameHeaderWord hdrPrefix hdrSuffix n req.2)
-          return (tag, req.2 :: log)
-        else return ([], log)))
-    (fun (req : Unit × List Bool) =>
-      ProbOracleComp.runWith (fun q s => ProbComp.eval (M.signingOracle n sk q s))
-        (List.take (tagBound n) <$>
-          ProbOracleComp.query ((), frameHeaderWord hdrPrefix hdrSuffix n req.2)))
-    (List.map (frameHeaderWord hdrPrefix hdrSuffix n))
-    (fun req log => by
-      simp only [ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
-        MACScheme.signingOracle, SignatureScheme.signingOracleOn]
-      split_ifs with hlen
-      · simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, PMF.pure_map]
-        refine Probability.PMF.bind_congr_on_support _ _ _ fun tag htagSup => ?_
-        have hle := htag sk hsk _ (beq_iff_eq.mp hlen) tag htagSup
-        simp [List.take_of_length_le hle]
-      · simp [pmf_norm])
-    (adversary n []) []
-  simp only [List.map_nil] at hMap
-  rw [← hMap, PMF.map_comp, PMF.bind_map]
-  refine Probability.PMF.bind_congr_on_support _ _ _ fun ⟨⟨body, tag⟩, log⟩ _ => ?_
-  have hmem : (log.map (frameHeaderWord hdrPrefix hdrSuffix n)).contains
-      (frameHeaderWord hdrPrefix hdrSuffix n body) = log.contains body := by
-    rw [Bool.eq_iff_iff]
-    simp only [List.contains_iff_mem, List.mem_map]
-    exact ⟨fun ⟨b, hb, heq⟩ =>
-        (List.append_cancel_right (List.append_cancel_left
-          (by simpa only [frameHeaderWord, List.append_assoc] using heq))) ▸ hb,
-      fun h => ⟨body, h, rfl⟩⟩
-  simp only [Function.comp_def, Prod.map_apply, id_eq, hmem]
+  have hinj : Function.Injective (frameHeaderWord hdrPrefix hdrSuffix n) := fun _ _ h =>
+    List.append_cancel_right (List.append_cancel_left
+      (by simpa only [frameHeaderWord, List.append_assoc] using h))
+  refine (Probability.PMF.bind_congr_on_support _ _
+    ((fun p : (List Bool × List Bool) × List (List Bool) =>
+      PMF.pure ((frameHeaderWord hdrPrefix hdrSuffix n p.1.1).length == M.msgLen n &&
+        !p.2.contains (frameHeaderWord hdrPrefix hdrSuffix n p.1.1) &&
+        M.verify sk (frameHeaderWord hdrPrefix hdrSuffix n p.1.1) p.1.2)) ∘
+      fun (a, s') => (a, s'.map (frameHeaderWord hdrPrefix hdrSuffix n)))
+    fun ⟨⟨body, tag⟩, log⟩ _ => by
+      simp [List.contains_eq_mem, List.mem_map_of_injective hinj]).trans ?_
+  rw [← PMF.bind_map]
+  refine congrArg (PMF.bind · _) (ProbOracleComp.runWith_map_state _ _
+    (List.map (frameHeaderWord hdrPrefix hdrSuffix n)) (fun req log => ?_) (adversary n []) [])
+  simp only [MACScheme.signingOracle, SignatureScheme.signingOracleOn]
+  split_ifs with hlen
+  · simp only [pmf_norm, Prod.map_apply, id_eq]
+    exact Probability.PMF.bind_congr_on_support _ _ _ fun tag htagSup => by
+      simp [List.take_of_length_le (htag sk hsk _ (beq_iff_eq.mp hlen) tag htagSup)]
+  · simp [pmf_norm]
 
 /-- **Certified fixed-total-length prefix/suffix word-framing EUF-CMA binding:** under
 `MACScheme.EUFCMA` and polynomial-time header/footer framing, every strict oracle-PPT adversary has
@@ -726,12 +647,12 @@ theorem ageHeaderWordUnforgeable_of_eufCma {M : MACScheme} (hMAC : M.EUFCMA)
       (fun _ _ => PMF.pure false)
       (IsOraclePPT (encProd encBits encBits)) := by
   obtain ⟨tagBound, htagPoly, htagBound⟩ := M.exists_tag_length_bound_of_length_eq
-  refine Game.Indistinguishable.of_succProbability_reduction hMAC
+  exact Game.Indistinguishable.of_succProbability_reduction hMAC
     (ageHeaderToMACForger hdrPrefix hdrSuffix tagBound)
     (fun _ hadv => isOraclePPT_ageHeaderToMACForger hpre hsuf htagPoly hadv)
-    fun adversary _ n => ?_
-  rw [eval_ageHeaderWordGame_eq_eufCmaGame M hdrPrefix hdrSuffix tagBound adversary n
-    (htagBound n)]
+    fun adversary _ n => by
+      rw [eval_ageHeaderWordGame_eq_eufCmaGame M hdrPrefix hdrSuffix tagBound adversary n
+        (htagBound n)]
 
 /-! ### Concrete instantiation 2: `c2sp.org/chunked-encryption` (Cobblestone) -/
 
@@ -755,22 +676,11 @@ theorem cobblestoneNonce_injective (baseNonce : FixedBytes 12) {i₁ i₂ : ℕ}
     (h₁ : i₁ < 2 ^ 96) (h₂ : i₂ < 2 ^ 96)
     (heq : cobblestoneNonce baseNonce i₁ = cobblestoneNonce baseNonce i₂) :
     i₁ = i₂ := by
-  have hbe : natToFixedBytesBE 12 i₁ = natToFixedBytesBE 12 i₂ := by
-    funext j
-    have hj := congrArg Fin.val (congrFun heq j)
-    simp only [cobblestoneNonce] at hj
-    apply Fin.ext
-    simpa [← Nat.xor_assoc] using congrArg ((baseNonce j).val ^^^ ·) hj
-  have hos := congrArg (fun x : FixedBytes 12 => os2ip x.toList) hbe
-  simp only [os2ip_natToFixedBytesBE] at hos
-  have hpow : (256 : ℕ) ^ 12 = 2 ^ 96 := by decide
-  rw [hpow, Nat.mod_eq_of_lt h₁, Nat.mod_eq_of_lt h₂] at hos
-  exact hos
-
-private theorem os2ip_replicate_zero (k : ℕ) : os2ip (List.replicate k (0 : Byte)) = 0 := by
-  induction k with
-  | zero => rfl
-  | succ k ih => simp [List.replicate_succ, ih]
+  refine natToFixedBytesBE_injective (k := 12)
+    (by simpa only [show (256 : ℕ) ^ 12 = 2 ^ 96 by decide] using h₁)
+    (by simpa only [show (256 : ℕ) ^ 12 = 2 ^ 96 by decide] using h₂) (funext fun j => Fin.ext ?_)
+  have hj := congrArg Fin.val (congrFun heq j)
+  simpa [cobblestoneNonce, ← Nat.xor_assoc] using congrArg ((baseNonce j).val ^^^ ·) hj
 
 /-- **7-byte base-nonce prefix invariance ([C2SPChunkedEncryption], §§AEAD usage and Security
 analysis):** for every chunk index `i < 2 ^ 40` (in particular every valid Cobblestone index
@@ -779,32 +689,9 @@ analysis):** for every chunk index `i < 2 ^ 40` (in particular every valid Cobbl
 theorem cobblestoneNonce_prefix_invariant (baseNonce : FixedBytes 12) {i : ℕ}
     (hi : i < 2 ^ 40) (j : Fin 12) (hj : j.val < 7) :
     cobblestoneNonce baseNonce i j = baseNonce j := by
-  let bs := (natToFixedBytesBE 12 i).toList
-  have hlen : bs.length = 12 := FixedBytes.length_toList _
-  have hsplit : bs.take 7 ++ bs.drop 7 = bs := List.take_append_drop 7 bs
-  have hos : os2ip bs = i := by
-    rw [os2ip_natToFixedBytesBE, Nat.mod_eq_of_lt (lt_of_lt_of_le hi (by decide))]
-  have hdropLen : (bs.drop 7).length = 5 := by simp [List.length_drop, hlen]
-  have happ := os2ip_append (bs.take 7) (bs.drop 7)
-  rw [hsplit, hos, hdropLen] at happ
-  have hlt5 : i < 256 ^ 5 := by simpa only [show (256 : ℕ) ^ 5 = 2 ^ 40 by decide] using hi
-  have htake0 : os2ip (bs.take 7) = 0 := by
-    by_contra hne
-    have hpos : 1 ≤ os2ip (bs.take 7) := Nat.pos_of_ne_zero hne
-    have hmul : 1 * 256 ^ 5 ≤ os2ip (bs.take 7) * 256 ^ 5 := Nat.mul_le_mul_right _ hpos
-    rw [one_mul] at hmul
-    omega
-  have htakeEq : bs.take 7 = List.replicate 7 (0 : Byte) :=
-    os2ip_injective_of_length_eq (by simp [List.length_take, hlen])
-      (htake0.trans (os2ip_replicate_zero 7).symm)
-  have hbyte0 : natToFixedBytesBE 12 i j = 0 := by
-    have hget := congrArg (fun l => l[j.val]?) htakeEq
-    have hlt7 : j.val < (bs.take 7).length := by simp [List.length_take, hlen]; omega
-    simp only [List.getElem?_take_of_lt hj, bs, FixedBytes.toList, List.getElem?_ofFn, j.isLt,
-      ↓reduceDIte, List.getElem?_replicate, hj, ↓reduceIte, Option.some.injEq] at hget
-    exact hget
-  apply Fin.ext
-  simp [cobblestoneNonce, hbyte0]
+  have hlt : i < 2 ^ (8 * (12 - 1 - j.val)) :=
+    lt_of_lt_of_le hi (Nat.pow_le_pow_right (by decide) (by omega))
+  exact Fin.ext (by simp [cobblestoneNonce, natToFixedBytesBE, Nat.div_eq_of_lt hlt])
 
 /-- Plaintext chunk validity rule for Cobblestone ([C2SPChunkedEncryption], §Message chunking):
 non-final chunks have exact length `16384` (16 KiB), and the final chunk has strictly shorter
@@ -919,13 +806,7 @@ theorem length_cobblestoneChunk (msg : List Byte) :
   fun_induction cobblestoneChunk msg with
   | case1 msg hlt => simp [Nat.div_eq_of_lt hlt]
   | case2 msg hge ih =>
-    have hle : cobblestoneChunkSize ≤ msg.length := Nat.le_of_not_lt hge
-    have hpos : 0 < cobblestoneChunkSize := by decide
-    have hdiv : msg.length / cobblestoneChunkSize =
-        (msg.length - cobblestoneChunkSize) / cobblestoneChunkSize + 1 := by
-      conv_lhs => rw [← Nat.sub_add_cancel hle]
-      rw [Nat.add_div_right _ hpos]
-    simp only [List.length_cons, ih, List.length_drop, hdiv]
+    simp [ih, Nat.div_eq_sub_div (by decide) (Nat.le_of_not_lt hge)]
 
 /-- `cobblestoneChunk msg` produces a valid Cobblestone chunk list whenever
 `msg.length / 16384 < 2 ^ 38`. -/
@@ -933,30 +814,16 @@ theorem cobblestoneChunk_validChunks (baseNonce : FixedBytes 12) (msg : List Byt
     (hlen : msg.length / cobblestoneChunkSize < cobblestoneMaxChunks) :
     (cobblestoneConfig baseNonce).validChunks (cobblestoneChunk msg) = true := by
   rw [ChunkConfig.validChunks_eq_true]
-  refine ⟨fun hnil => by have := congrArg List.length hnil; simp at this,
-    by simp [cobblestoneConfig]; omega, ?_⟩
+  refine ⟨List.ne_nil_of_length_pos (by simp),
+    by simpa [cobblestoneConfig] using Nat.succ_le_of_lt hlen, ?_⟩
   clear hlen
   fun_induction cobblestoneChunk msg with
   | case1 msg hlt =>
-    intro i hi
-    have hi0 : i = 0 := by simp at hi; omega
-    subst hi0
-    simp [cobblestoneConfig, cobblestoneChunkValid, hlt]
+    rintro (_ | _) hi <;> simp [cobblestoneConfig, cobblestoneChunkValid, hlt] at hi ⊢
   | case2 msg hge ih =>
-    intro i hi
-    cases i with
-    | zero =>
-      have hlenPos : 0 < (cobblestoneChunk (msg.drop cobblestoneChunkSize)).length := by simp
-      have hnotFin : (0 + 1 == (cobblestoneChunk (msg.drop cobblestoneChunkSize)).length + 1) =
-          false := by simp only [beq_eq_false_iff_ne]; omega
-      simp only [List.length_cons, hnotFin, List.getElem_cons_zero, cobblestoneConfig,
-        cobblestoneChunkValid, Bool.false_eq_true, ↓reduceIte, beq_iff_eq, List.length_take]
-      have : cobblestoneChunkSize ≤ msg.length := Nat.le_of_not_lt hge
-      omega
-    | succ i =>
-      have hi' : i < (cobblestoneChunk (msg.drop cobblestoneChunkSize)).length := by
-        simpa using hi
-      simpa [cobblestoneConfig, cobblestoneChunkValid] using ih i hi'
+    rintro (_ | i) hi
+    · simp [cobblestoneConfig, cobblestoneChunkValid, Nat.le_of_not_lt hge]
+    · simpa [cobblestoneConfig, cobblestoneChunkValid] using ih i (by simpa using hi)
 
 /-- **Uniqueness of Cobblestone chunking ([C2SPChunkedEncryption], §Message chunking):**
 `cobblestoneChunk` is the unique valid Cobblestone chunking of any byte string `msg`. -/
@@ -970,24 +837,18 @@ theorem cobblestoneChunk_unique (baseNonce : FixedBytes 12) {chunks : List (List
   | cons c rest ih =>
     cases rest with
     | nil =>
-      have h0 := hall 0 (by simp)
-      simp only [List.length_singleton, Nat.reduceAdd, beq_self_eq_true, List.getElem_cons_zero,
-        cobblestoneConfig, cobblestoneChunkValid, ↓reduceIte, decide_eq_true_eq] at h0
+      have h0 : c.length < cobblestoneChunkSize := by
+        simpa [cobblestoneConfig, cobblestoneChunkValid] using hall 0 (by simp)
       simp [cobblestoneChunk, h0]
     | cons c' rest' =>
       have h0 := hall 0 (by simp)
-      have hnotFin : (0 + 1 == (c :: c' :: rest').length) = false := by
-        simp only [List.length_cons, beq_eq_false_iff_ne]; omega
-      simp only [hnotFin, List.getElem_cons_zero, cobblestoneConfig, cobblestoneChunkValid,
-        Bool.false_eq_true, ↓reduceIte, beq_iff_eq] at h0
-      have hge : ¬ ((c ++ (c' :: rest').flatten).length < cobblestoneChunkSize) := by
-        simp [h0]
-      have hrec := ih (List.cons_ne_nil _ _) fun i hi => by
-        simpa [cobblestoneConfig, cobblestoneChunkValid] using hall (i + 1) (Nat.succ_lt_succ hi)
-      rw [List.flatten_cons, cobblestoneChunk]
-      simp only [hge, ↓reduceDIte]
-      rw [List.take_left' h0, List.drop_left' h0]
-      exact congrArg (c :: ·) hrec
+      simp only [List.length_cons, List.getElem_cons_zero, cobblestoneConfig, cobblestoneChunkValid,
+        show (0 + 1 == rest'.length + 1 + 1) = false by simp, Bool.false_eq_true, ↓reduceIte,
+        beq_iff_eq] at h0
+      rw [List.flatten_cons, cobblestoneChunk, dite_eq_right (by simp [h0]),
+        List.take_left' h0, List.drop_left' h0]
+      exact congrArg (c :: ·) (ih (List.cons_ne_nil _ _) fun i hi => by
+        simpa [cobblestoneConfig, cobblestoneChunkValid] using hall (i + 1) (Nat.succ_lt_succ hi))
 
 /-- Fixed HKDF-Expand domain-separation prefix for Cobblestone ([C2SPChunkedEncryption],
 §Key derivation): `"c2sp.org/chunked-encryption@v1+"`. -/
@@ -1012,11 +873,9 @@ theorem cobblestoneHKDFInfo_injective {aead₁ aead₂ salt₁ salt₂ ctx₁ ct
     (heq : cobblestoneHKDFInfo aead₁ salt₁ ctx₁ = cobblestoneHKDFInfo aead₂ salt₂ ctx₂) :
     aead₁ = aead₂ ∧ salt₁ = salt₂ ∧ ctx₁ = ctx₂ := by
   simp only [cobblestoneHKDFInfo, List.append_assoc] at heq
-  have h1 := List.append_cancel_left heq
-  simp only [List.singleton_append] at h1
-  obtain ⟨rfl, hrest⟩ := (List.append_cons_inj_of_notMem_prefix ha₁ ha₂).mp h1
-  obtain ⟨rfl, rfl⟩ := List.append_inj hrest hs
-  exact ⟨rfl, rfl, rfl⟩
+  obtain ⟨rfl, hrest⟩ := (List.append_cons_inj_of_notMem_prefix ha₁ ha₂).mp
+    (by simpa only [List.singleton_append] using List.append_cancel_left heq)
+  exact ⟨rfl, List.append_inj hrest hs⟩
 
 /-! ### Concrete instantiation 3: `c2sp.org/FLOE` segment AAD framing -/
 
@@ -1038,20 +897,8 @@ positions `< 2 ^ 40`, [C2SPFLOE], §Implementation). -/
 theorem floeAAD_injective {p₁ p₂ : ℕ} {b₁ b₂ : Bool}
     (h₁ : p₁ < 2 ^ 64) (h₂ : p₂ < 2 ^ 64)
     (heq : floeAAD p₁ b₁ = floeAAD p₂ b₂) :
-    p₁ = p₂ ∧ b₁ = b₂ := by
-  have hlast := congrFun heq ⟨8, by decide⟩
-  have hb : b₁ = b₂ := by
-    simp only [floeAAD, show ¬ (8 < 8) by decide, ↓reduceDIte] at hlast
-    cases b₁ <;> cases b₂ <;> simp_all
-  have hpref : natToFixedBytesBE 8 p₁ = natToFixedBytesBE 8 p₂ := by
-    funext j
-    have hj := congrFun heq ⟨j.val, by omega⟩
-    simpa [floeAAD, j.isLt] using hj
-  have hos := congrArg (fun x : FixedBytes 8 => os2ip x.toList) hpref
-  simp only [os2ip_natToFixedBytesBE] at hos
-  have hpow : (256 : ℕ) ^ 8 = 2 ^ 64 := by decide
-  rw [hpow, Nat.mod_eq_of_lt h₁, Nat.mod_eq_of_lt h₂] at hos
-  exact ⟨hos, hb⟩
+    p₁ = p₂ ∧ b₁ = b₂ :=
+  beFinalBytes_injective (by omega) (by omega) heq
 
 /-- Single-epoch Layer-A `ChunkConfig` for `c2sp.org/FLOE` parameterized by segment plaintext
 capacity `segPlaintextLen` and per-segment nonce schedule `nonce`. This models FLOE's 9-byte
@@ -1097,70 +944,21 @@ private example :
     ageStreamNonce 0 true ≠ ageStreamNonce 1 false ∧
     (ageStreamNonce 256 true).toList = [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1] := by
   refine ⟨fun h => Bool.noConfusion (ageStreamNonce_injective (by decide) (by decide) h).2,
-    fun h => Bool.noConfusion (ageStreamNonce_injective (by decide) (by decide) h).2, ?_⟩
-  have h11 : (natToFixedBytesBE 11 256).toList = [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0] :=
-    Option.some.inj ((i2osp_eq_natToFixedBytesBE (by decide)).symm.trans (by decide))
-  refine List.ext_getElem (by simp [FixedBytes.length_toList]) fun i hi _ => ?_
-  have hi12 : i < 12 := by simpa using hi
-  by_cases h11i : i < 11
-  · have hget := congrArg (fun l => l[i]?) h11
-    simp only [FixedBytes.toList, List.getElem?_ofFn, h11i, ↓reduceDIte] at hget
-    have hget' : (ageStreamNonce 256 true).toList[i]? = ([0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1] :
-        List Byte)[i]? := by
-      simp only [FixedBytes.toList, List.getElem?_ofFn, hi12, ↓reduceDIte, ageStreamNonce, h11i]
-      rw [hget]
-      interval_cases i <;> decide
-    exact Option.some.inj (by simpa [hi12] using hget')
-  · have hiEq : i = 11 := by omega
-    subst hiEq; rfl
+    fun h => Bool.noConfusion (ageStreamNonce_injective (by decide) (by decide) h).2, by decide⟩
 
 -- Cobblestone XOR nonce: concrete 12-byte big-endian XOR output and 7-byte prefix invariance.
 private example :
     (cobblestoneNonce witnessBaseNonce 0x0102).toList =
       [0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0a, 0x0e] ∧
-    cobblestoneNonce witnessBaseNonce 0 ≠ cobblestoneNonce witnessBaseNonce 1 := by
-  refine ⟨?_, fun h => by
+    cobblestoneNonce witnessBaseNonce 0 ≠ cobblestoneNonce witnessBaseNonce 1 :=
+  ⟨by decide, fun h => by
     have := cobblestoneNonce_injective witnessBaseNonce (by decide) (by decide) h; omega⟩
-  have hbase : witnessBaseNonce.toList =
-      [0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c] :=
-    Option.some.inj ((i2osp_eq_natToFixedBytesBE (by decide)).symm.trans (by decide))
-  have hctr : (natToFixedBytesBE 12 0x0102).toList =
-      [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01, 0x02] :=
-    Option.some.inj ((i2osp_eq_natToFixedBytesBE (by decide)).symm.trans (by decide))
-  refine List.ext_getElem (by simp [FixedBytes.length_toList]) fun i hi _ => ?_
-  have hi12 : i < 12 := by simpa using hi
-  have hb := congrArg (fun l => l[i]?) hbase
-  have hc := congrArg (fun l => l[i]?) hctr
-  simp only [FixedBytes.toList, List.getElem?_ofFn, hi12, ↓reduceDIte] at hb hc
-  have hget : (cobblestoneNonce witnessBaseNonce 0x0102).toList[i]? =
-      ([0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0a, 0x0e] :
-        List Byte)[i]? := by
-    simp only [FixedBytes.toList, List.getElem?_ofFn, hi12, ↓reduceDIte, cobblestoneNonce]
-    interval_cases i <;> simp_all
-  exact Option.some.inj (by simpa [hi12] using hget)
 
 -- FLOE 9-byte segment AAD: concrete big-endian position + finality byte layout.
 private example :
     (floeAAD 0x0102 true).toList = [0, 0, 0, 0, 0, 0, 1, 2, 1] ∧
     (floeAAD 0x0102 false).toList = [0, 0, 0, 0, 0, 0, 1, 2, 0] := by
-  have h8 : (natToFixedBytesBE 8 0x0102).toList = [0, 0, 0, 0, 0, 0, 1, 2] :=
-    Option.some.inj ((i2osp_eq_natToFixedBytesBE (by decide)).symm.trans (by decide))
-  have hfloe (b : Bool) : (floeAAD 0x0102 b).toList =
-      [0, 0, 0, 0, 0, 0, 1, 2, if b then 1 else 0] := by
-    refine List.ext_getElem (by simp [FixedBytes.length_toList]) fun i hi _ => ?_
-    have hi9 : i < 9 := by simpa using hi
-    by_cases h8i : i < 8
-    · have hget := congrArg (fun l => l[i]?) h8
-      simp only [FixedBytes.toList, List.getElem?_ofFn, h8i, ↓reduceDIte] at hget
-      have hget' : (floeAAD 0x0102 b).toList[i]? =
-          ([0, 0, 0, 0, 0, 0, 1, 2, if b then 1 else 0] : List Byte)[i]? := by
-        simp only [FixedBytes.toList, List.getElem?_ofFn, hi9, ↓reduceDIte, floeAAD, h8i]
-        rw [hget]
-        interval_cases i <;> rfl
-      exact Option.some.inj (by simpa [hi9] using hget')
-    · have hiEq : i = 8 := by omega
-      subst hiEq; cases b <;> rfl
-  exact ⟨hfloe true, hfloe false⟩
+  decide
 
 -- Empty-payload vs. empty-final-chunk boundary contrast between `age` STREAM and Cobblestone.
 private example :

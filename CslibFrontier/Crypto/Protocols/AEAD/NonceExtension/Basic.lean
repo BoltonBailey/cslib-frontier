@@ -220,20 +220,13 @@ theorem PrefixBudgeted.mono {N₁ Q α : Type} {spec : Q → Type}
     PrefixBudgeted prefixOf outPrefix seen' b' prog := by
   induction h generalizing seen' b' with
   | pureSeen ha => exact .pureSeen fun p hp => hsub p (ha p hp)
-  | pureFresh =>
-    cases b' with
-    | zero => omega
-    | succ _ => exact .pureFresh
+  | pureFresh => exact (Nat.exists_eq_succ_of_ne_zero (n := b') (by omega)).choose_spec ▸ .pureFresh
   | sample _ ih => exact .sample fun r => ih r hsub hle
   | querySeen hmem _ ih => exact .querySeen (hsub _ hmem) fun r => ih r hsub hle
   | queryFresh _ ih =>
-    cases b' with
-    | zero => omega
-    | succ _ =>
-      refine .queryFresh fun r => ih r (fun p hp => ?_) (Nat.le_of_succ_le_succ hle)
-      rcases List.mem_cons.mp hp with rfl | htail
-      · exact List.mem_cons_self
-      · exact List.mem_cons_of_mem _ (hsub p htail)
+    obtain ⟨_, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (n := b') (by omega)
+    exact .queryFresh fun r => ih r (fun p hp =>
+      (List.mem_cons.mp hp).elim (· ▸ .head _) (.tail _ <| hsub p ·)) (Nat.le_of_succ_le_succ hle)
 
 /-- Prepending any private `ProbComp` sample preserves `PrefixBudgeted`. -/
 theorem PrefixBudgeted.sample_bind {N₁ Q α β : Type} {spec : Q → Type}
@@ -245,50 +238,39 @@ theorem PrefixBudgeted.sample_bind {N₁ Q α β : Type} {spec : Q → Type}
   | pure b => exact h b
   | liftBind k f ih => exact PrefixBudgeted.sample ih
 
+private theorem PrefixBudgeted.of_isQueryBounded_aux {N₁ Q α : Type} {spec : Q → Type}
+    (prefixOf : Q → N₁) (outPrefix : α → Option N₁) {q d : ℕ} {prog : ProbOracleComp spec α}
+    (hpure : ∀ (a : α) (seen : List N₁) (b : ℕ),
+      PrefixBudgeted prefixOf outPrefix seen (b + d) (pure a : ProbOracleComp spec α))
+    (hq : prog.IsQueryBounded q) (seen : List N₁) :
+    PrefixBudgeted prefixOf outPrefix seen (q + d) prog := by
+  induction hq generalizing seen with
+  | pure a _ => exact hpure a seen _
+  | liftBind req _ _ _ ih =>
+    cases req with
+    | inl _ =>
+      rw [← ProbOracleComp.sample_unifFin]
+      simpa only [Sum.elim_inl, add_zero] using PrefixBudgeted.sample fun r => ih r seen
+    | inr req' =>
+      simpa only [ProbOracleComp.query, Sum.elim_inr, Nat.add_right_comm] using
+        PrefixBudgeted.queryFresh (prefixOf := prefixOf) (outPrefix := outPrefix) (q := req')
+          fun r => ih r (prefixOf req' :: seen)
+
 /-- Every `q`-query-bounded program with `outPrefix = fun _ => none` touches at most `q` distinct
 prefixes. -/
 theorem PrefixBudgeted.of_isQueryBounded {N₁ Q α : Type} {spec : Q → Type}
     (prefixOf : Q → N₁) {q : ℕ} {prog : ProbOracleComp spec α} (hq : prog.IsQueryBounded q) :
-    PrefixBudgeted prefixOf (fun _ => none) [] q prog := by
-  have hgen : ∀ seen, PrefixBudgeted prefixOf (fun _ => none) seen q prog := by
-    induction hq with
-    | pure _ _ => intro _; exact .pureSeen fun _ h => by cases h
-    | liftBind req cont n _ ih =>
-      intro seen
-      cases req with
-      | inl k =>
-        rw [← ProbOracleComp.sample_unifFin]
-        simpa only [Sum.elim_inl, add_zero] using PrefixBudgeted.sample fun r => ih r seen
-      | inr req' =>
-        change PrefixBudgeted prefixOf (fun _ => none) seen
-          (n + Sum.elim (fun _ => 0) (fun _ => 1) (Sum.inr req'))
-          (ProbOracleComp.query req' >>= cont)
-        simp only [Sum.elim_inr]
-        exact PrefixBudgeted.queryFresh fun r => ih r (prefixOf req' :: seen)
-  exact hgen []
+    PrefixBudgeted prefixOf (fun _ => none) [] q prog :=
+  PrefixBudgeted.of_isQueryBounded_aux (d := 0) prefixOf (fun _ => none)
+    (fun _ _ _ => .pureSeen fun _ h => nomatch h) hq []
 
 /-- Every `q`-query-bounded program with an arbitrary output-prefix extractor touches at most
 `q + 1` distinct prefixes in total (across queries and output). -/
 theorem PrefixBudgeted.of_isQueryBounded_succ {N₁ Q α : Type} {spec : Q → Type}
     (prefixOf : Q → N₁) (outPrefix : α → Option N₁) {q : ℕ} {prog : ProbOracleComp spec α}
     (hq : prog.IsQueryBounded q) :
-    PrefixBudgeted prefixOf outPrefix [] (q + 1) prog := by
-  have hgen : ∀ seen, PrefixBudgeted prefixOf outPrefix seen (q + 1) prog := by
-    induction hq with
-    | pure _ _ => intro _; exact .pureFresh
-    | liftBind req cont n _ ih =>
-      intro seen
-      cases req with
-      | inl k =>
-        rw [← ProbOracleComp.sample_unifFin]
-        simpa only [Sum.elim_inl, add_zero] using PrefixBudgeted.sample fun r => ih r seen
-      | inr req' =>
-        change PrefixBudgeted prefixOf outPrefix seen
-          (n + Sum.elim (fun _ => 0) (fun _ => 1) (Sum.inr req') + 1)
-          (ProbOracleComp.query req' >>= cont)
-        simp only [Sum.elim_inr]
-        exact PrefixBudgeted.queryFresh fun r => ih r (prefixOf req' :: seen)
-  exact hgen []
+    PrefixBudgeted prefixOf outPrefix [] (q + 1) prog :=
+  PrefixBudgeted.of_isQueryBounded_aux prefixOf outPrefix (fun _ _ _ => .pureFresh) hq []
 
 /-- Any program whose queries and reachable terminal outputs (`a ∈ OracleComp.support prog`) draw
 prefixes from a finite set `S : Finset N₁` satisfies `PrefixBudgeted` with budget `S.card`,
@@ -301,50 +283,31 @@ theorem PrefixBudgeted.of_queriesSatisfy_finset {N₁ Q α : Type}
     (hout : ∀ a ∈ OracleComp.support prog, ∀ p, outPrefix a = some p → p ∈ S) :
     PrefixBudgeted prefixOf outPrefix [] S.card prog := by
   classical
-  have hgen : ∀ (seen : List N₁),
+  have hgen (seen : List N₁) :
       PrefixBudgeted prefixOf outPrefix seen (S.filter (· ∉ seen)).card prog := by
-    induction prog using ProbOracleComp.induction with
+    induction prog using ProbOracleComp.induction generalizing seen with
     | pure a =>
-      intro seen
       by_cases hex : ∃ p, outPrefix a = some p ∧ p ∉ seen
       · obtain ⟨p, hp, hnot⟩ := hex
-        have hpos : 0 < (S.filter (· ∉ seen)).card :=
-          Finset.card_pos.mpr ⟨p, Finset.mem_filter.mpr ⟨hout a rfl p hp, hnot⟩⟩
-        obtain ⟨m, hm⟩ := Nat.exists_eq_succ_of_ne_zero hpos.ne'
-        rw [hm]
-        exact .pureFresh
-      · refine .pureSeen fun p hp => ?_
-        by_contra hnot
-        exact hex ⟨p, hp, hnot⟩
-    | sample_bind k cont ih =>
-      intro seen
+        exact Finset.card_erase_add_one (s := S.filter (· ∉ seen))
+          (Finset.mem_filter.mpr ⟨hout a rfl p hp, hnot⟩) ▸ .pureFresh
+      · exact .pureSeen fun p hp => Classical.byContradiction fun hnot => hex ⟨p, hp, hnot⟩
+    | sample_bind _ _ ih =>
       rw [ProbOracleComp.sample_unifFin] at hq
-      have hcont := (OracleComp.QueriesSatisfy.liftBind_iff.mp hq).2
-      change ∀ r, ProbOracleComp.QueriesSatisfy (fun q => prefixOf q ∈ S) (cont r) at hcont
-      refine .sample fun r => ih r (hcont r) (fun a ha => ?_) seen
-      exact hout a (OracleComp.mem_supportWith_bind_iff.mpr
-        ⟨r, by simp [ProbOracleComp.sample_unifFin], ha⟩)
-    | query_bind req' cont ih =>
-      intro seen
+      exact .sample fun r => ih r ((OracleComp.QueriesSatisfy.liftBind_iff.mp hq).2 r)
+        (fun a ha => hout a (OracleComp.mem_supportWith_bind_iff.mpr
+          ⟨r, by simp [ProbOracleComp.sample_unifFin], ha⟩)) seen
+    | query_bind req' _ ih =>
       obtain ⟨hreq, hcont⟩ := OracleComp.QueriesSatisfy.liftBind_iff.mp hq
-      change ∀ r, ProbOracleComp.QueriesSatisfy (fun q => prefixOf q ∈ S) (cont r) at hcont
-      have hout' (r : spec req') :
-          ∀ a ∈ OracleComp.support (cont r), ∀ p, outPrefix a = some p → p ∈ S := fun a ha =>
+      have hout' (r : spec req') a ha :=
         hout a (OracleComp.mem_supportWith_bind_iff.mpr ⟨r, by simp [ProbOracleComp.query], ha⟩)
       by_cases hmem : prefixOf req' ∈ seen
       · exact .querySeen hmem fun r => ih r (hcont r) (hout' r) seen
-      · have hmemF : prefixOf req' ∈ S.filter (· ∉ seen) :=
-          Finset.mem_filter.mpr ⟨hreq, hmem⟩
-        have hsub : S.filter (· ∉ prefixOf req' :: seen) =
-            (S.filter (· ∉ seen)).erase (prefixOf req') := by
-          ext x
-          simp only [Finset.mem_filter, Finset.mem_erase, List.mem_cons, not_or]
-          tauto
-        have hcard : (S.filter (· ∉ prefixOf req' :: seen)).card + 1 =
-            (S.filter (· ∉ seen)).card := by
-          rw [hsub, Finset.card_erase_add_one hmemF]
-        rw [← hcard]
-        exact .queryFresh fun r => ih r (hcont r) (hout' r) (prefixOf req' :: seen)
+      · exact ((Finset.ext fun x => by grind : S.filter (· ∉ prefixOf req' :: seen) =
+            (S.filter (· ∉ seen)).erase (prefixOf req')) ▸
+            Finset.card_erase_add_one (s := S.filter (· ∉ seen))
+              (Finset.mem_filter.mpr ⟨hreq, hmem⟩)) ▸
+          .queryFresh fun r => ih r (hcont r) (hout' r) (prefixOf req' :: seen)
   simpa only [List.not_mem_nil, not_false_eq_true, Finset.filter_true] using hgen []
 
 end PrefixBudget
@@ -386,11 +349,9 @@ theorem lookupSlot_lt {N₁ V : Type} [DecidableEq N₁] {slots : List (N₁ × 
   induction slots with
   | nil => cases h
   | cons hd tl ih =>
-    rcases hd with ⟨p, w⟩
-    unfold lookupSlot at h
-    split_ifs at h with hEq
-    · cases h
-      simp
+    simp only [lookupSlot] at h
+    split_ifs at h
+    · exact (Prod.mk.inj (Option.some.inj h)).1 ▸ Nat.lt_succ_self _
     · exact Nat.lt_succ_of_lt (ih h)
 
 /-- Discovery slot indices uniquely determine both the prefix and its stored value. -/
@@ -401,17 +362,12 @@ theorem lookupSlot_inj {N₁ V : Type} [DecidableEq N₁] {slots : List (N₁ ×
   induction slots with
   | nil => cases h₁
   | cons hd tl ih =>
-    rcases hd with ⟨p, w⟩
-    unfold lookupSlot at h₁ h₂
-    by_cases hp₁ : (n₁ == p) = true <;> by_cases hp₂ : (n₂ == p) = true
-    · simp only [hp₁, hp₂, ↓reduceIte, Option.some.injEq, Prod.mk.injEq] at h₁ h₂
-      exact ⟨(beq_iff_eq.mp hp₁).trans (beq_iff_eq.mp hp₂).symm, h₁.2.symm.trans h₂.2⟩
-    · simp only [hp₁, hp₂, ↓reduceIte, Option.some.injEq, Prod.mk.injEq] at h₁ h₂
-      exact absurd (lookupSlot_lt h₂) (by omega)
-    · simp only [hp₁, hp₂, ↓reduceIte, Option.some.injEq, Prod.mk.injEq] at h₁ h₂
-      exact absurd (lookupSlot_lt h₁) (by omega)
-    · simp only [hp₁, hp₂] at h₁ h₂
-      exact ih h₁ h₂
+    simp only [lookupSlot] at h₁ h₂
+    split_ifs at h₁ h₂
+    · simp_all
+    · exact absurd (lookupSlot_lt h₂) (by simp_all)
+    · exact absurd (lookupSlot_lt h₁) (by simp_all)
+    · exact ih h₁ h₂
 
 /-- Projecting the value from `lookupSlot` agrees with `List.lookup`. -/
 @[scoped grind =]
@@ -432,9 +388,8 @@ theorem lookupSlot_map_snd {N₁ V W : Type} [DecidableEq N₁] (f : V → W) (s
   induction slots with
   | nil => rfl
   | cons hd tl ih =>
-    rcases hd with ⟨p, w⟩
     simp only [List.map_cons, lookupSlot, List.length_map]
-    by_cases h : (n₁ == p) = true <;> simp [h, ih]
+    split_ifs <;> simp [ih]
 
 end PrefixSlots
 
@@ -451,40 +406,28 @@ private theorem mem_fst_of_lookup_eq_some {α β : Type} [DecidableEq α]
 /-- A prefix found by `lookupSlot` belongs to `slots.map Prod.fst`. -/
 theorem mem_fst_of_lookupSlot_eq_some {N₁ V : Type} [DecidableEq N₁]
     {slots : List (N₁ × V)} {n₁ : N₁} {idx : ℕ} {v : V}
-    (h : lookupSlot slots n₁ = some (idx, v)) : n₁ ∈ slots.map Prod.fst := by
-  have hl : slots.lookup n₁ = some v := by
-    rw [← lookupSlot_snd_eq_lookup, h]
-    rfl
-  exact mem_fst_of_lookup_eq_some hl
-
-/-- Any prefix occurring in `slots.map Prod.fst` is found by `lookupSlot`. -/
-theorem lookupSlot_ne_none_of_mem_fst {N₁ V : Type} [DecidableEq N₁]
-    {slots : List (N₁ × V)} {n₁ : N₁} (h : n₁ ∈ slots.map Prod.fst) :
-    lookupSlot slots n₁ ≠ none := by
-  intro hnone
-  have hl : slots.lookup n₁ = none := by
-    rw [← lookupSlot_snd_eq_lookup, hnone]
-    rfl
-  obtain ⟨⟨_, v⟩, hm, rfl⟩ := List.mem_map.mp h
-  exact absurd (List.lookup_eq_none_iff.mp hl _ hm) (by simp)
+    (h : lookupSlot slots n₁ = some (idx, v)) : n₁ ∈ slots.map Prod.fst :=
+  mem_fst_of_lookup_eq_some ((lookupSlot_snd_eq_lookup slots n₁).symm.trans (congrArg _ h))
 
 /-- Any prefix occurring in `slots.map Prod.fst` is found by `List.lookup`. -/
 theorem lookup_ne_none_of_mem_fst {N₁ V : Type} [DecidableEq N₁]
     {slots : List (N₁ × V)} {n₁ : N₁} (h : n₁ ∈ slots.map Prod.fst) :
-    slots.lookup n₁ ≠ none := by
-  intro hnone
+    slots.lookup n₁ ≠ none := fun hnone => by
   obtain ⟨⟨_, v⟩, hm, rfl⟩ := List.mem_map.mp h
   exact absurd (List.lookup_eq_none_iff.mp hnone _ hm) (by simp)
+
+/-- Any prefix occurring in `slots.map Prod.fst` is found by `lookupSlot`. -/
+theorem lookupSlot_ne_none_of_mem_fst {N₁ V : Type} [DecidableEq N₁]
+    {slots : List (N₁ × V)} {n₁ : N₁} (h : n₁ ∈ slots.map Prod.fst) :
+    lookupSlot slots n₁ ≠ none := fun hnone =>
+  lookup_ne_none_of_mem_fst h ((lookupSlot_snd_eq_lookup slots n₁).symm.trans (congrArg _ hnone))
 
 /-- Prepending a previously absent prefix `p` preserves existing `lookupSlot` entries. -/
 theorem lookupSlot_cons_of_none {N₁ V : Type} [DecidableEq N₁]
     {slots : List (N₁ × V)} {p n₁ : N₁} {idx : ℕ} {v w : V}
     (hp : lookupSlot slots p = none) (hn : lookupSlot slots n₁ = some (idx, v)) :
     lookupSlot ((p, w) :: slots) n₁ = some (idx, v) := by
-  have hne : n₁ ≠ p := fun h => by
-    rw [h, hp] at hn
-    cases hn
-  rw [lookupSlot_cons_ne hne, hn]
+  rw [lookupSlot_cons_ne (fun heq => by subst heq; exact nomatch hp.symm.trans hn), hn]
 
 /-- Filling `none` entries of `slots` with `kStar` commutes with `lookupSlot`. -/
 theorem lookupSlot_map_getD {N₁ K' : Type} [DecidableEq N₁] (slots : List (N₁ × Option K'))
@@ -503,11 +446,9 @@ theorem lookupSlot_cons_none_iff {N₁ K' : Type} [DecidableEq N₁]
   intro p i o hm
   by_cases hp : p = n₁
   · subst hp
-    rw [lookupSlot_cons_self] at hm
-    cases hm
-    exact hnew
-  · rw [lookupSlot_cons_ne hp] at hm
-    exact hnone p i o hm
+    simp only [lookupSlot_cons_self, Option.some.injEq, Prod.mk.injEq] at hm
+    exact hm.1 ▸ hm.2 ▸ hnew
+  · exact hnone p i o (lookupSlot_cons_ne hp o₀ slots ▸ hm)
 
 /-- Prepending `(n₁, g n₁)` preserves cache agreement with a deterministic function `g`. -/
 theorem lookup_cons_eq_g {N₁ K' : Type} [DecidableEq N₁] {cache : List (N₁ × K')} {g : N₁ → K'}
@@ -516,10 +457,8 @@ theorem lookup_cons_eq_g {N₁ K' : Type} [DecidableEq N₁] {cache : List (N₁
   intro x y hxy
   by_cases hxn : x = n₁
   · subst hxn
-    simp only [List.lookup_cons, beq_self_eq_true, Option.some.injEq] at hxy
-    exact hxy.symm
-  · simp only [List.lookup_cons, beq_eq_false_iff_ne.mpr hxn] at hxy
-    exact hinv x y hxy
+    simpa only [List.lookup_cons, beq_self_eq_true, Option.some.injEq, eq_comm] using hxy
+  · exact hinv x y (by simpa only [List.lookup_cons, beq_eq_false_iff_ne.mpr hxn] using hxy)
 
 /-- Unfolding `StateT.run` of `OracleComp.interpret` on a private uniform coin draw. -/
 private theorem run_interpret_sample_bind {Q₁ Q₂ S α : Type}
@@ -608,11 +547,10 @@ theorem isQueryBounded_kdfLoop {N₁ K' Q α β St : Type} [DecidableEq N₁] {s
       prog).run st) >>= fun (a, st') => finish a st').IsQueryBounded budget := by
   induction hbud generalizing st with
   | pureSeen ha =>
-    simp only [OracleComp.interpret_pure, StateT.run_pure, pure_bind]
-    exact hFinishSeen _ st _ _ ha hinv
+    simpa only [OracleComp.interpret_pure, StateT.run_pure, pure_bind] using
+      hFinishSeen _ st _ _ ha hinv
   | pureFresh =>
-    simp only [OracleComp.interpret_pure, StateT.run_pure, pure_bind]
-    exact hFinishFresh _ st _
+    simpa only [OracleComp.interpret_pure, StateT.run_pure, pure_bind] using hFinishFresh _ st _
   | sample _ ih =>
     rw [run_interpret_sample_bind, bind_assoc]
     exact ProbOracleComp.isCostBounded_sample_bind fun r => ih r st hinv
@@ -620,38 +558,27 @@ theorem isQueryBounded_kdfLoop {N₁ K' Q α β St : Type} [DecidableEq N₁] {s
     rename_i q _ _ _ _
     rw [run_interpret_query_bind, bind_assoc, hHandler]
     split_ifs with hcond
-    · have hok := hGuardOk q st hcond
-      cases hlook : (cacheOf st).lookup (prefixOf q) with
-      | none => exact absurd hlook (lookup_ne_none_of_mem_fst (hinv hok (prefixOf q) hmem))
-      | some k' =>
-        simp only [pure_bind]
-        exact ih _ _ fun _ p hp => by rw [hHitCache]; exact hinv hok p hp
-    · simp only [pure_bind]
-      exact ih _ _ fun h => by rw [hFailOk] at h; exact Bool.noConfusion h
+    · rcases hlook : (cacheOf st).lookup (prefixOf q) with _ | k'
+      · exact absurd hlook (lookup_ne_none_of_mem_fst (hinv (hGuardOk q st hcond) _ hmem))
+      · simpa only [pure_bind] using
+          ih _ _ fun _ p hp => (hHitCache q st k').symm ▸ hinv (hGuardOk q st hcond) p hp
+    · simpa only [pure_bind] using ih _ _ fun h => Bool.noConfusion (hFailOk q st ▸ h)
   | queryFresh _ ih =>
-    rename_i q _ _ budget' _
+    rename_i q _ _ _ _
     rw [run_interpret_query_bind, bind_assoc, hHandler]
     split_ifs with hcond
     · have hok := hGuardOk q st hcond
-      cases hlook : (cacheOf st).lookup (prefixOf q) with
-      | some k' =>
-        simp only [pure_bind]
-        refine (ih _ _ fun _ p hp => ?_).mono (Nat.le_succ _)
-        rw [hHitCache]
-        rcases List.mem_cons.mp hp with rfl | htail
-        · exact mem_fst_of_lookup_eq_some hlook
-        · exact hinv hok p htail
-      | none =>
-        rw [map_eq_bind_pure_comp, bind_assoc, Nat.add_comm budget' 1]
-        refine (ProbOracleComp.IsQueryBounded.query (prefixOf q)).bind fun k' => ?_
-        simp only [Function.comp_apply, pure_bind]
-        refine ih _ _ fun _ p hp => ?_
-        rw [hMissCache]
-        rcases List.mem_cons.mp hp with rfl | htail
-        · exact List.mem_cons_self
-        · exact List.mem_cons_of_mem _ (hinv hok p htail)
-    · simp only [pure_bind]
-      exact (ih _ _ fun h => by rw [hFailOk] at h; exact Bool.noConfusion h).mono (Nat.le_succ _)
+      rcases hlook : (cacheOf st).lookup (prefixOf q) with _ | k'
+      · rw [map_eq_bind_pure_comp, bind_assoc, Nat.add_comm _ 1]
+        exact (ProbOracleComp.IsQueryBounded.query _).bind fun k' => by
+          simpa only [Function.comp_apply, pure_bind] using ih _ _ fun _ p hp =>
+            (hMissCache q st k').symm ▸
+              (List.mem_cons.mp hp).elim (· ▸ .head _) (.tail _ <| hinv hok p ·)
+      · simpa only [pure_bind] using (ih _ _ fun _ p hp => (hHitCache q st k').symm ▸
+          (List.mem_cons.mp hp).elim (· ▸ mem_fst_of_lookup_eq_some hlook) (hinv hok p)).mono
+          (Nat.le_succ _)
+    · simpa only [pure_bind] using
+        (ih _ _ fun h => Bool.noConfusion (hFailOk q st ▸ h)).mono (Nat.le_succ _)
 
 /-- Shared one-query step bound for discovery-slot handlers (`hybridCPAHandler` and
 `slotIntCtxtHandler`). -/
@@ -671,21 +598,15 @@ theorem isQueryBounded_slotHandler_step {N₁ K' Q₂ R₂ α : Type} [Decidable
           let k' ← ProbOracleComp.sample sampleKey'
           return fNewSample k'
     else pure fFail).IsQueryBounded 1 := by
-  by_cases hcond : cond = true
-  · simp only [hcond, ↓reduceIte]
-    cases lookupSlot slots n₁ with
-    | some val =>
-      rcases val with ⟨idx, _ | k'⟩
+  cases cond
+  · exact .pure _ 1
+  · simp only [↓reduceIte]
+    rcases lookupSlot slots n₁ with _ | ⟨_, _ | _⟩
+    · split_ifs
       · exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query q₂)
-      · exact .pure _ 1
-    | none =>
-      by_cases hj : slots.length = j
-      · simp only [hj, ↓reduceIte]
-        exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query q₂)
-      · simp only [hj, ↓reduceIte]
-        exact (ProbOracleComp.isCostBounded_sample_bind fun _ => .pure _ 0).mono (Nat.zero_le 1)
-  · simp only [hcond, Bool.false_eq_true, ↓reduceIte]
-    exact .pure _ 1
+      · exact (ProbOracleComp.isCostBounded_sample_bind fun _ => .pure _ 0).mono (Nat.zero_le 1)
+    · exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query q₂)
+    · exact .pure _ 1
 
 /-- Specification of a lazy-sampling discovery-slot oracle parameterized by query prefix
 extraction, cache projection, admissibility guard, and hit/miss/fail transitions. -/
@@ -812,6 +733,41 @@ structure SlotHandlerSpec (N₁ K' Q₁ R₁ Q₂ R₂ St₁ : Type) [DecidableE
           return onNewSample q st k'
     else pure (onFail q st)
 
+/-- Query-budget bound for a `KdfHandlerSpec` reduction run on a `PrefixBudgeted` program. -/
+theorem KdfHandlerSpec.isQueryBounded {N₁ K' Q R α β St : Type} [DecidableEq N₁]
+    (H : KdfHandlerSpec N₁ K' Q R St) (outPrefix : α → Option N₁)
+    (finish : α → St → ProbOracleComp (fun _ : N₁ => K') β)
+    (hFinishSeen : ∀ a st (seen : List N₁) budget,
+      (∀ p, outPrefix a = some p → p ∈ seen) →
+      (H.okOf st = true → ∀ p ∈ seen, p ∈ (H.cacheOf st).map Prod.fst) →
+      (finish a st).IsQueryBounded budget)
+    (hFinishFresh : ∀ a st budget, (finish a st).IsQueryBounded (budget + 1))
+    {budget : ℕ} {prog : ProbOracleComp (fun _ : Q => R) α}
+    (hbud : PrefixBudgeted H.prefixOf outPrefix [] budget prog) (st₀ : St) :
+    (((OracleComp.interpret
+      (OracleComp.sumHandler
+        (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m))) H.handler)
+      prog).run st₀) >>= fun (a, st') => finish a st').IsQueryBounded budget :=
+  isQueryBounded_kdfLoop H.prefixOf outPrefix H.okOf H.cacheOf H.guard H.onHit H.onMiss H.onFail
+    H.handler finish H.hHandler H.hGuardOk H.hHitCache H.hMissCache H.hFailOk hFinishSeen
+    hFinishFresh hbud st₀ (by simp)
+
+/-- Query preservation for a `SlotHandlerSpec` reduction run: each query triggers at most one
+external single-user oracle query. -/
+theorem SlotHandlerSpec.isQueryBounded_run {N₁ K' Q₁ R₁ Q₂ R₂ α β St₁ : Type} [DecidableEq N₁]
+    {sampleKey' : ProbComp K'} {j : ℕ} (S : SlotHandlerSpec N₁ K' Q₁ R₁ Q₂ R₂ St₁ sampleKey' j)
+    (finish : α → St₁ → β) {Q : ℕ} {prog : ProbOracleComp (fun _ : Q₁ => R₁) α}
+    (hQ : prog.IsQueryBounded Q) (st₀ : St₁) :
+    (((OracleComp.interpret
+      (OracleComp.sumHandler
+        (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m))) S.handler)
+      prog).run st₀) >>= fun (a, st) => pure (finish a st)).IsQueryBounded Q := by
+  refine (ProbOracleComp.IsCostBounded.run_interpret (cost := fun _ => 1) (fun q st => ?_)
+    hQ st₀).bind_pure
+  rw [StateT.run, S.hHandler]
+  exact isQueryBounded_slotHandler_step (S.guard q st) (S.slotsOf st) (S.prefixOf q) j
+    (S.queryOf q) sampleKey' _ _ _ _ _
+
 section KdfDeterministic
 
 variable {N₁ K' Q R St S₀ : Type} [DecidableEq N₁]
@@ -838,28 +794,15 @@ private theorem kdfHandler_step_inv (q : Q) (st : St)
     step.map (fun (a, st') => (a, proj st')) = targetOracle q (proj st) := by
   dsimp only
   rw [H.hHandler]
-  cases hcond : H.guard q st with
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte, OracleComp.interpret_pure, pmf_norm,
-      PMF.mem_support_pure_iff, hTargetFail q st hcond]
-    refine ⟨fun _ st' heq => ?_, trivial⟩
-    have hst : st' = (H.onFail q st).2 := congrArg Prod.snd heq
-    exact hst.symm ▸ H.hFailCache q st ▸ hinv
-  | true =>
-    simp only [↓reduceIte, hTargetHit q st hcond]
-    cases hlook : (H.cacheOf st).lookup (H.prefixOf q) with
-    | some k' =>
-      rw [hinv (H.prefixOf q) k' hlook]
-      simp only [OracleComp.interpret_pure, pmf_norm, PMF.mem_support_pure_iff]
-      refine ⟨fun _ st' heq => ?_, trivial⟩
-      have hst : st' = (H.onHit q st (g (H.prefixOf q))).2 := congrArg Prod.snd heq
-      exact hst.symm ▸ H.hHitCache q st _ ▸ hinv
-    | none =>
-      simp only [OracleComp.interpret_map, ProbOracleComp.interpret_query, pmf_norm,
-        PMF.mem_support_pure_iff]
-      refine ⟨fun _ st' heq => ?_, congrArg PMF.pure (hMissProj q st (g (H.prefixOf q)))⟩
-      have hst : st' = (H.onMiss q st (g (H.prefixOf q))).2 := congrArg Prod.snd heq
-      exact hst.symm ▸ H.hMissCache q st _ ▸ lookup_cons_eq_g hinv
+  cases hcond : H.guard q st
+  · simpa [OracleComp.interpret_pure, pmf_norm, hTargetFail q st hcond, Prod.ext_iff,
+      H.hFailCache] using hinv
+  · simp only [↓reduceIte, hTargetHit q st hcond]
+    cases hlook : (H.cacheOf st).lookup (H.prefixOf q)
+    · simpa [OracleComp.interpret_map, ProbOracleComp.interpret_query, pmf_norm, Prod.ext_iff,
+        H.hMissCache, hMissProj] using lookup_cons_eq_g hinv
+    · simpa [hinv _ _ hlook, OracleComp.interpret_pure, pmf_norm, Prod.ext_iff,
+        H.hHitCache] using hinv
 
 /-- Shared deterministic-oracle evaluation for caching KDF reductions (`kdfCPAReduction` and
 `kdfIntCtxtReduction`): interpreting a `KdfHandlerSpec` and terminal finisher under a deterministic
@@ -880,16 +823,14 @@ theorem eval_run_kdfLoop_eq {α β : Type}
   let step := fun q st => OracleComp.interpret
     (OracleComp.sumHandler ProbComp.unifOracle fun x => PMF.pure (g x)) (H.handler q st)
   have hstep := kdfHandler_step_inv H g proj targetOracle hMissProj hTargetHit hTargetFail
-  have hinit : inv st₀ := fun _ _ h => nomatch (hInitCache ▸ h)
-  have hrun := eval_run_interpret_deterministic g H.handler prog st₀
-  have hsim := ProbOracleComp.runWith_map_state_of_invariant step targetOracle proj inv
-    (fun q st h => (hstep q st h).1) (fun q st h => (hstep q st h).2) prog st₀ hinit
-  simp only [OracleComp.interpret_bind, Probability.PMF.monad_bind_eq_bind, hrun]
-  rw [← hsim, PMF.map, PMF.bind_map]
-  refine Probability.PMF.bind_congr_on_support _ _ _ fun ⟨a, st⟩ hmem => ?_
-  have hinv_st := ProbOracleComp.runWith_invariant step inv (fun q st h => (hstep q st h).1)
-    prog st₀ hinit a st hmem
-  exact hFinish a st hinv_st
+  simp only [OracleComp.interpret_bind, Probability.PMF.monad_bind_eq_bind,
+    eval_run_interpret_deterministic]
+  rw [← ProbOracleComp.runWith_map_state_of_invariant step targetOracle proj inv
+    (fun q st h => (hstep q st h).1) (fun q st h => (hstep q st h).2) prog st₀
+    (fun _ _ h => nomatch (hInitCache ▸ h)), PMF.map, PMF.bind_map]
+  exact Probability.PMF.bind_congr_on_support _ _ _ fun ⟨a, st⟩ hmem =>
+    hFinish a st (ProbOracleComp.runWith_invariant step inv (fun q st h => (hstep q st h).1)
+      prog st₀ (fun _ _ h => nomatch (hInitCache ▸ h)) a st hmem)
 
 end KdfDeterministic
 
@@ -906,11 +847,9 @@ private theorem lookupSlot_cons_slot_key {cache : List (N₁ × K')} {p : N₁} 
   intro x y hxy
   by_cases hx : x = p
   · subst hx
-    rw [lookupSlot_cons_self] at hxy
-    cases hxy
-    exact hhead rfl
-  · rw [lookupSlot_cons_ne hx] at hxy
-    exact htail x y hxy
+    simp only [lookupSlot_cons_self, Option.some.injEq, Prod.mk.injEq] at hxy
+    exact hxy.2 ▸ hhead hxy.1
+  · exact htail x y (lookupSlot_cons_ne hx k' cache ▸ hxy)
 
 /-- Once more than `j` distinct prefixes have been discovered (with `kStar` stored at slot `j`),
 `L.preKeyOracle` and `L.oracle` induce identical output distributions. -/
@@ -930,23 +869,18 @@ private theorem runWith_preKey_eq_lazy_of_gt (kStar : K') (preFinish : α → St
     simpa only [runWith_norm, pmf_norm] using congrArg (PMF.bind _) (funext fun r => ih r st hgt hk)
   | query_bind q _ ih =>
     simp only [runWith_norm, pmf_norm, LazySlotSpec.preKeyOracle, LazySlotSpec.oracle]
-    cases hcond : L.guard q st with
-    | false =>
-      simpa only [Bool.false_eq_true, ↓reduceIte, PMF.pure_bind] using
+    cases L.guard q st
+    · simpa only [Bool.false_eq_true, ↓reduceIte, PMF.pure_bind] using
         ih _ _ (L.hFailCache q st ▸ hgt) (L.hFailCache q st ▸ hk)
-    | true =>
-      simp only [↓reduceIte]
-      cases lookupSlot (L.cacheOf st) (L.prefixOf q) with
-      | some val =>
-        rcases val with ⟨idx, k'⟩
-        simpa only [PMF.pure_bind] using
-          ih _ _ (L.hHitCache q st idx k' ▸ hgt) (L.hHitCache q st idx k' ▸ hk)
-      | none =>
-        have hne : (L.cacheOf st).length ≠ j := Nat.ne_of_gt hgt
-        simp only [hne, ↓reduceIte, PMF.bind_map, Function.comp_def]
+    · simp only [↓reduceIte]
+      rcases lookupSlot (L.cacheOf st) (L.prefixOf q) with _ | ⟨idx, k'⟩
+      · simp only [Nat.ne_of_gt hgt, ↓reduceIte, PMF.bind_map, Function.comp_def]
         exact congrArg (PMF.bind keyLaw) (funext fun k' =>
           ih _ _ (L.hMissCache q st _ k' ▸ Nat.lt_succ_of_lt hgt)
-            (L.hMissCache q st _ k' ▸ lookupSlot_cons_slot_key j (fun h => absurd h hne) hk))
+            (L.hMissCache q st _ k' ▸
+              lookupSlot_cons_slot_key j (fun h => absurd h (Nat.ne_of_gt hgt)) hk))
+      · simpa only [PMF.pure_bind] using
+          ih _ _ (L.hHitCache q st idx k' ▸ hgt) (L.hHitCache q st idx k' ▸ hk)
 
 /-- Pre-sampling slot `j`'s key from `keyLaw` and running `L.preKeyOracle` matches lazy sampling
 with `L.oracle` whenever at most `j` prefixes have been discovered so far. -/
@@ -970,30 +904,23 @@ theorem bind_runWith_preKey_eq_lazy (preFinish : K' → α → St → PMF β)
     exact ih r st hle
   | query_bind q _ ih =>
     simp only [runWith_norm, pmf_norm, LazySlotSpec.preKeyOracle, LazySlotSpec.oracle]
-    cases hcond : L.guard q st with
-    | false =>
-      simpa only [Bool.false_eq_true, ↓reduceIte, PMF.pure_bind] using
+    cases L.guard q st
+    · simpa only [Bool.false_eq_true, ↓reduceIte, PMF.pure_bind] using
         ih _ _ (L.hFailCache q st ▸ hle)
-    | true =>
-      simp only [↓reduceIte]
-      cases lookupSlot (L.cacheOf st) (L.prefixOf q) with
-      | some val =>
-        rcases val with ⟨idx, k'⟩
-        simpa only [PMF.pure_bind] using ih _ _ (L.hHitCache q st idx k' ▸ hle)
-      | none =>
-        by_cases heq : (L.cacheOf st).length = j
-        · simp only [heq, ↓reduceIte, PMF.pure_bind, PMF.bind_map, Function.comp_def]
-          refine congrArg (PMF.bind keyLaw) (funext fun kStar => ?_)
-          exact runWith_preKey_eq_lazy_of_gt L keyLaw j lazyFinish kStar (preFinish kStar)
-            (hFinishGt kStar) _ _ (L.hMissCache q st j kStar ▸ by simp [heq])
-            (L.hMissCache q st j kStar ▸ lookupSlot_cons_slot_key j (fun _ => rfl)
-              fun _ _ h => absurd (lookupSlot_lt h) (by omega))
+    · simp only [↓reduceIte]
+      rcases lookupSlot (L.cacheOf st) (L.prefixOf q) with _ | ⟨idx, k'⟩
+      · by_cases heq : (L.cacheOf st).length = j
+        · simp only [heq, ↓reduceIte, pmf_norm]
+          exact congrArg (PMF.bind keyLaw) (funext fun kStar =>
+            runWith_preKey_eq_lazy_of_gt L keyLaw j lazyFinish kStar (preFinish kStar)
+              (hFinishGt kStar) _ _ (L.hMissCache q st j kStar ▸ by simp [heq])
+              (L.hMissCache q st j kStar ▸ lookupSlot_cons_slot_key j (fun _ => rfl)
+                fun _ _ h => absurd (lookupSlot_lt h) (by omega)))
         · simp only [heq, ↓reduceIte, pmf_norm]
           rw [PMF.bind_comm]
-          pmf_swap with k'
-          refine ih _ _ ?_
-          rw [L.hMissCache]
-          exact Nat.lt_of_le_of_ne hle heq
+          exact congrArg (PMF.bind keyLaw) (funext fun k' =>
+            ih _ _ (L.hMissCache q st _ k' ▸ Nat.lt_of_le_of_ne hle heq))
+      · simpa only [PMF.pure_bind] using ih _ _ (L.hHitCache q st idx k' ▸ hle)
 
 end PreKeyBridge
 
@@ -1019,52 +946,50 @@ absent from `singleList`. -/
 theorem SlotListCoupled.not_mem_of_lookupSlot
     (h : SlotListCoupled j slots lift singleList extList)
     {n₁ : N₁} {x : α} (hlook : lookupSlot slots n₁ = some (j, none))
-    (hnot : lift n₁ x ∉ extList) : x ∉ singleList := fun hm => by
-  obtain ⟨n₁', hn₁', hmem⟩ := h x hm
-  exact hnot ((lookupSlot_inj hlook hn₁').1 ▸ hmem)
+    (hnot : lift n₁ x ∉ extList) : x ∉ singleList := fun hm =>
+  let ⟨_, hn₁', hmem⟩ := h x hm
+  hnot ((lookupSlot_inj hlook hn₁').1 ▸ hmem)
 
 /-- Before slot `j` has been assigned (`slots.length = j`), `singleList` contains no elements. -/
 theorem SlotListCoupled.not_mem_of_length_eq
     (h : SlotListCoupled j slots lift singleList extList)
-    (hlen : slots.length = j) (x : α) : x ∉ singleList := fun hm => by
-  obtain ⟨_, hn₁', _⟩ := h x hm
-  have := lookupSlot_lt hn₁'
-  omega
+    (hlen : slots.length = j) (x : α) : x ∉ singleList := fun hm =>
+  let ⟨_, hn₁', _⟩ := h x hm
+  Nat.lt_irrefl _ (hlen.symm ▸ lookupSlot_lt hn₁')
 
 /-- Prepending an arbitrary entry to `extList` preserves `SlotListCoupled`. -/
 theorem SlotListCoupled.cons_ext (h : SlotListCoupled j slots lift singleList extList) (y : β) :
-    SlotListCoupled j slots lift singleList (y :: extList) := fun z hz => by
-  obtain ⟨n₁, h₁, h₂⟩ := h z hz
-  exact ⟨n₁, h₁, List.mem_cons_of_mem _ h₂⟩
+    SlotListCoupled j slots lift singleList (y :: extList) := fun z hz =>
+  let ⟨n₁, h₁, h₂⟩ := h z hz
+  ⟨n₁, h₁, .tail _ h₂⟩
 
 /-- Prepending `(x, lift n₁ x)` to `(singleList, extList)` preserves `SlotListCoupled` when `n₁`
 occupies slot `j`. -/
 theorem SlotListCoupled.cons_both (h : SlotListCoupled j slots lift singleList extList)
     {n₁ : N₁} (hlook : lookupSlot slots n₁ = some (j, none)) (x : α) :
-    SlotListCoupled j slots lift (x :: singleList) (lift n₁ x :: extList) := fun z hz => by
-  rcases List.mem_cons.mp hz with rfl | htail
-  · exact ⟨n₁, hlook, List.mem_cons_self⟩
-  · obtain ⟨n₁', h₁, h₂⟩ := h z htail
-    exact ⟨n₁', h₁, List.mem_cons_of_mem _ h₂⟩
+    SlotListCoupled j slots lift (x :: singleList) (lift n₁ x :: extList) := fun z hz =>
+  (List.mem_cons.mp hz).elim (· ▸ ⟨n₁, hlook, .head _⟩) fun ht =>
+    let ⟨n₁', h₁, h₂⟩ := h z ht
+    ⟨n₁', h₁, .tail _ h₂⟩
 
 /-- Prepending a fresh non-target slot `(n₁, w)` and an entry `y` to `extList` preserves
 `SlotListCoupled`. -/
 theorem SlotListCoupled.cons_slot_other (h : SlotListCoupled j slots lift singleList extList)
     {n₁ : N₁} (hnone : lookupSlot slots n₁ = none) (w : Option K') (y : β) :
-    SlotListCoupled j ((n₁, w) :: slots) lift singleList (y :: extList) := fun z hz => by
-  obtain ⟨n₁', h₁, h₂⟩ := h z hz
-  exact ⟨n₁', lookupSlot_cons_of_none hnone h₁, List.mem_cons_of_mem _ h₂⟩
+    SlotListCoupled j ((n₁, w) :: slots) lift singleList (y :: extList) := fun z hz =>
+  let ⟨n₁', h₁, h₂⟩ := h z hz
+  ⟨n₁', lookupSlot_cons_of_none hnone h₁, .tail _ h₂⟩
 
 /-- Opening slot `j` with fresh prefix `n₁` (`slots.length = j`) and prepending `(x, lift n₁ x)`
 preserves `SlotListCoupled`. -/
 theorem SlotListCoupled.cons_slot_target (h : SlotListCoupled j slots lift singleList extList)
     {n₁ : N₁} (hnone : lookupSlot slots n₁ = none) (hlen : slots.length = j) (x : α) :
     SlotListCoupled j ((n₁, none) :: slots) lift (x :: singleList) (lift n₁ x :: extList) :=
-  fun z hz => by
-    rcases List.mem_cons.mp hz with rfl | htail
-    · exact ⟨n₁, hlen ▸ lookupSlot_cons_self n₁ none slots, List.mem_cons_self⟩
-    · obtain ⟨n₁', h₁, h₂⟩ := h z htail
-      exact ⟨n₁', lookupSlot_cons_of_none hnone h₁, List.mem_cons_of_mem _ h₂⟩
+  fun z hz =>
+    (List.mem_cons.mp hz).elim (· ▸ ⟨n₁, hlen ▸ lookupSlot_cons_self n₁ none slots, .head _⟩)
+      fun ht =>
+        let ⟨n₁', h₁, h₂⟩ := h z ht
+        ⟨n₁', lookupSlot_cons_of_none hnone h₁, .tail _ h₂⟩
 
 end SlotListCoupling
 
@@ -1107,54 +1032,39 @@ include hPrefix hFillGuard hFillCache hHit hSlot hNewQuery hNewSample hFail
 
 /-- Single-step coupling preservation and projection to `L.preKeyOracle` for a `SlotHandlerSpec`.
 -/
-private theorem slotHandler_step_sim (q : Q₁) (s : St₁ × St₂)
-    (hs : Inv s.1 s.2 ∧
-      ∀ n idx o, lookupSlot (S.slotsOf s.1) n = some (idx, o) → (o = none ↔ idx = j)) :
-    let joint := (ProbOracleComp.runWith oSingle (S.handler q s.1) s.2).map
+private theorem slotHandler_step_sim (q : Q₁) (s₁ : St₁) (s₂ : St₂) (hInv : Inv s₁ s₂)
+    (hNone : ∀ n idx o, lookupSlot (S.slotsOf s₁) n = some (idx, o) → (o = none ↔ idx = j)) :
+    let joint := (ProbOracleComp.runWith oSingle (S.handler q s₁) s₂).map
       fun ⟨⟨a, s₁⟩, s₂⟩ => (a, s₁, s₂)
     (∀ a s', (a, s') ∈ joint.support →
       Inv s'.1 s'.2 ∧
       ∀ n idx o, lookupSlot (S.slotsOf s'.1) n = some (idx, o) → (o = none ↔ idx = j)) ∧
     joint.map (fun (a, s') => (a, fill s'.1)) =
-      L.preKeyOracle (ProbComp.eval sampleKey') j kStar q (fill s.1) := by
-  rcases s with ⟨s₁, s₂⟩
-  rcases hs with ⟨hInv, hNone⟩
+      L.preKeyOracle (ProbComp.eval sampleKey') j kStar q (fill s₁) := by
   dsimp only [LazySlotSpec.preKeyOracle]
   rw [S.hHandler, hPrefix, hFillGuard, hFillCache, lookupSlot_map_getD]
-  cases hcond : S.guard q s₁ with
-  | false =>
-    obtain ⟨hI, hS, hP⟩ := hFail q s₁ s₂ hInv hcond
-    simp only [Bool.false_eq_true, ↓reduceIte, runWith_norm, pmf_norm, PMF.mem_support_pure_iff]
-    exact ⟨fun _ _ heq => (Prod.mk.inj heq).2.symm ▸ ⟨hI, hS ▸ hNone⟩, congrArg PMF.pure hP⟩
-  | true =>
-    simp only [↓reduceIte]
-    cases hlook : lookupSlot (S.slotsOf s₁) (S.prefixOf q) with
-    | some val =>
-      rcases val with ⟨idx, _ | k'⟩
-      · obtain rfl := (hNone _ idx none hlook).mp rfl
-        obtain ⟨r, s₂', hSingle, hI, hS, hP⟩ := hSlot q s₁ s₂ hInv hcond hlook
-        simp only [Option.map_some, Option.getD_none, runWith_norm, pmf_norm, hSingle,
-          PMF.mem_support_pure_iff]
-        exact ⟨fun _ _ heq => (Prod.mk.inj heq).2.symm ▸ ⟨hI, hS ▸ hNone⟩, congrArg PMF.pure hP⟩
-      · have hne : idx ≠ j := fun h => nomatch (hNone _ idx (some k') hlook).mpr h
-        obtain ⟨hI, hS, hP⟩ := hHit q s₁ s₂ idx k' hInv hcond hlook hne
-        simp only [Option.map_some, Option.getD_some, runWith_norm, pmf_norm,
-          PMF.mem_support_pure_iff]
-        exact ⟨fun _ _ heq => (Prod.mk.inj heq).2.symm ▸ ⟨hI, hS ▸ hNone⟩, congrArg PMF.pure hP⟩
-    | none =>
-      simp only [Option.map_none, List.length_map]
+  cases hcond : S.guard q s₁
+  · obtain ⟨hI, hS, hP⟩ := hFail q s₁ s₂ hInv hcond
+    simpa [runWith_norm, pmf_norm, hI, hS, hP] using hNone
+  · simp only [↓reduceIte]
+    rcases hlook : lookupSlot (S.slotsOf s₁) (S.prefixOf q) with _ | ⟨idx, _ | k'⟩
+    · simp only [Option.map_none, List.length_map]
       by_cases hlen : (S.slotsOf s₁).length = j
       · obtain ⟨r, s₂', hSingle, hI, hS, hP⟩ := hNewQuery q s₁ s₂ hInv hcond hlook hlen
-        simp only [hlen, ↓reduceIte, runWith_norm, pmf_norm, hSingle, PMF.mem_support_pure_iff]
-        exact ⟨fun _ _ heq => (Prod.mk.inj heq).2.symm ▸
-          ⟨hI, hS ▸ lookupSlot_cons_none_iff hNone (by simp [hlen])⟩, congrArg PMF.pure hP⟩
+        simpa [hlen, runWith_norm, pmf_norm, hSingle, hI, hS, hP] using
+          lookupSlot_cons_none_iff hNone (by simp [hlen])
       · have hNS := hNewSample q s₁ s₂ hInv hcond hlook hlen
         simp only [hlen, ↓reduceIte, runWith_norm, pmf_norm]
-        refine ⟨fun _ _ hmem => ?_, ?_⟩
-        · supp_cases hmem with ⟨k', _, rfl, rfl⟩
-          exact ⟨(hNS k').1, (hNS k').2.1 ▸ lookupSlot_cons_none_iff hNone (by simp [hlen])⟩
-        · rw [PMF.map]
-          exact congrArg (PMF.bind _) (funext fun k' => congrArg PMF.pure (hNS k').2.2)
+        refine ⟨fun _ _ hmem => ?_,
+          congrArg (PMF.bind _) (funext fun k' => congrArg PMF.pure (hNS k').2.2)⟩
+        supp_cases hmem with ⟨k', _, rfl, rfl⟩
+        exact ⟨(hNS k').1, (hNS k').2.1 ▸ lookupSlot_cons_none_iff hNone (by simp [hlen])⟩
+    · obtain rfl := (hNone _ idx none hlook).mp rfl
+      obtain ⟨r, s₂', hSingle, hI, hS, hP⟩ := hSlot q s₁ s₂ hInv hcond hlook
+      simpa [runWith_norm, pmf_norm, hSingle, hI, hS, hP] using hNone
+    · obtain ⟨hI, hS, hP⟩ := hHit q s₁ s₂ idx k' hInv hcond hlook
+        fun h => nomatch (hNone _ idx (some k') hlook).mpr h
+      simpa [runWith_norm, pmf_norm, hI, hS, hP] using hNone
 
 /-- Per-key coupling bridge equating a `SlotHandlerSpec` reduction run against single-user oracle
 `oSingle` to `L.preKeyOracle` (shared by `hybridCPAReduction` and `slotIntCtxtReduction`). -/
@@ -1179,22 +1089,88 @@ theorem runWith_slotReduction_eq {α β γ : Type}
     Inv s.1 s.2 ∧ ∀ n idx o, lookupSlot (S.slotsOf s.1) n = some (idx, o) → (o = none ↔ idx = j)
   have hstep := slotHandler_step_sim S L kStar fill Inv oSingle hPrefix hFillGuard hFillCache hHit
     hSlot hNewQuery hNewSample hFail
-  have hinit : fullInv (s₁₀, s₂₀) := ⟨hInitInv, fun _ _ _ h => nomatch (hInitSlots ▸ h)⟩
-  have hsim := ProbOracleComp.runWith_map_state_of_invariant joint
+  simp only [runWith_norm, pmf_norm]
+  rw [← ProbOracleComp.runWith_map_state_of_invariant joint
     (L.preKeyOracle (ProbComp.eval sampleKey') j kStar) (fun s => fill s.1) fullInv
-    (fun q s hs => (hstep q s hs).1) (fun q s hs => (hstep q s hs).2) prog (s₁₀, s₂₀) hinit
-  simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_run_interpret]
-  change (((ProbOracleComp.runWith joint prog (s₁₀, s₂₀)).map
-      fun ⟨a, st, s₂⟩ => ((a, st), s₂)).bind
-      fun ⟨⟨a, st⟩, s₂⟩ => ProbOracleComp.runWith oSingle (pure (finishSingle a st)) s₂).map
-      (fun (c, s₂) => winSingle c s₂) = _
-  rw [← hsim, PMF.map_comp, PMF.map_bind, PMF.bind_map, PMF.map]
-  refine Probability.PMF.bind_congr_on_support _ _ _ fun ⟨a, s₁, s₂⟩ hmem => ?_
-  have hc := ProbOracleComp.runWith_invariant joint fullInv (fun q s hs => (hstep q s hs).1)
-    prog (s₁₀, s₂₀) hinit a (s₁, s₂) hmem
-  simpa only [runWith_norm, pmf_norm] using congrArg PMF.pure (hWin a s₁ s₂ hc.1 hc.2)
+    (fun q s hs => (hstep q s.1 s.2 hs.1 hs.2).1) (fun q s hs => (hstep q s.1 s.2 hs.1 hs.2).2)
+    prog (s₁₀, s₂₀) ⟨hInitInv, fun _ _ _ h => nomatch (hInitSlots ▸ h)⟩, PMF.map, PMF.bind_map]
+  exact Probability.PMF.bind_congr_on_support _ _ _ fun ⟨a, s₁, s₂⟩ hmem =>
+    let hc := ProbOracleComp.runWith_invariant joint fullInv
+      (fun q s hs => (hstep q s.1 s.2 hs.1 hs.2).1) prog (s₁₀, s₂₀)
+      ⟨hInitInv, fun _ _ _ h => nomatch (hInitSlots ▸ h)⟩ a (s₁, s₂) hmem
+    congrArg PMF.pure (hWin a s₁ s₂ hc.1 hc.2)
 
 end SlotReductionPerKey
+
+/-- Key-averaged coupling bridge equating a `SlotHandlerSpec` reduction run against a random
+single-user key `sampleKey'` to a lazy `LazySlotSpec` oracle run (shared by `hybridCPAReduction`
+and `slotIntCtxtReduction`). -/
+theorem bind_runWith_slotReduction_eq_lazy {N₁ K' Q₁ R₁ Q₂ R₂ α β γ St₁ St₂ StPre : Type}
+    [DecidableEq N₁] {j : ℕ} {sampleKey' : ProbComp K'}
+    (S : SlotHandlerSpec N₁ K' Q₁ R₁ Q₂ R₂ St₁ sampleKey' j)
+    (L : LazySlotSpec N₁ K' Q₁ R₁ StPre) (fill : K' → St₁ → StPre)
+    (Inv : St₁ → St₂ → Prop) (oSingle : K' → Q₂ → StateT St₂ PMF R₂)
+    (hPrefix : L.prefixOf = S.prefixOf)
+    (hFillGuard : ∀ kStar q s₁, L.guard q (fill kStar s₁) = S.guard q s₁)
+    (hFillCache : ∀ kStar s₁,
+      L.cacheOf (fill kStar s₁) = (S.slotsOf s₁).map fun p => (p.1, p.2.getD kStar))
+    (hHit : ∀ kStar q s₁ s₂ idx k', Inv s₁ s₂ → S.guard q s₁ = true →
+      lookupSlot (S.slotsOf s₁) (S.prefixOf q) = some (idx, some k') → idx ≠ j →
+      Inv (S.onHit q s₁ idx k').2 s₂ ∧ S.slotsOf (S.onHit q s₁ idx k').2 = S.slotsOf s₁ ∧
+      ((S.onHit q s₁ idx k').1, fill kStar (S.onHit q s₁ idx k').2) =
+        L.onHit q (fill kStar s₁) idx k')
+    (hSlot : ∀ kStar q s₁ s₂, Inv s₁ s₂ → S.guard q s₁ = true →
+      lookupSlot (S.slotsOf s₁) (S.prefixOf q) = some (j, none) →
+      ∃ r s₂', oSingle kStar (S.queryOf q) s₂ = PMF.pure (r, s₂') ∧
+        Inv (S.onSlotQuery q s₁ r).2 s₂' ∧ S.slotsOf (S.onSlotQuery q s₁ r).2 = S.slotsOf s₁ ∧
+        ((S.onSlotQuery q s₁ r).1, fill kStar (S.onSlotQuery q s₁ r).2) =
+          L.onHit q (fill kStar s₁) j kStar)
+    (hNewQuery : ∀ kStar q s₁ s₂, Inv s₁ s₂ → S.guard q s₁ = true →
+      lookupSlot (S.slotsOf s₁) (S.prefixOf q) = none → (S.slotsOf s₁).length = j →
+      ∃ r s₂', oSingle kStar (S.queryOf q) s₂ = PMF.pure (r, s₂') ∧
+        Inv (S.onNewQuery q s₁ r).2 s₂' ∧
+        S.slotsOf (S.onNewQuery q s₁ r).2 = (S.prefixOf q, none) :: S.slotsOf s₁ ∧
+        ((S.onNewQuery q s₁ r).1, fill kStar (S.onNewQuery q s₁ r).2) =
+          L.onMiss q (fill kStar s₁) j kStar)
+    (hNewSample : ∀ kStar q s₁ s₂, Inv s₁ s₂ → S.guard q s₁ = true →
+      lookupSlot (S.slotsOf s₁) (S.prefixOf q) = none → (S.slotsOf s₁).length ≠ j →
+      ∀ k', Inv (S.onNewSample q s₁ k').2 s₂ ∧
+        S.slotsOf (S.onNewSample q s₁ k').2 = (S.prefixOf q, some k') :: S.slotsOf s₁ ∧
+        ((S.onNewSample q s₁ k').1, fill kStar (S.onNewSample q s₁ k').2) =
+          L.onMiss q (fill kStar s₁) (S.slotsOf s₁).length k')
+    (hFail : ∀ kStar q s₁ s₂, Inv s₁ s₂ → S.guard q s₁ = false →
+      Inv (S.onFail q s₁).2 s₂ ∧ S.slotsOf (S.onFail q s₁).2 = S.slotsOf s₁ ∧
+      ((S.onFail q s₁).1, fill kStar (S.onFail q s₁).2) = L.onFail q (fill kStar s₁))
+    (finishSingle : α → St₁ → γ) (winSingle : K' → γ → St₂ → β) (winPre : K' → α → StPre → β)
+    (lazyFinish : α → StPre → PMF β)
+    (hWin : ∀ kStar a s₁ s₂, Inv s₁ s₂ →
+      (∀ n idx o, lookupSlot (S.slotsOf s₁) n = some (idx, o) → (o = none ↔ idx = j)) →
+      winSingle kStar (finishSingle a s₁) s₂ = winPre kStar a (fill kStar s₁))
+    (hFinishGt : ∀ kStar a st, j < (L.cacheOf st).length →
+      (∀ x y, lookupSlot (L.cacheOf st) x = some (j, y) → y = kStar) →
+      PMF.pure (winPre kStar a st) = lazyFinish a st)
+    (hFinishLe : ∀ a st, (L.cacheOf st).length ≤ j →
+      ((ProbComp.eval sampleKey').bind fun kStar => PMF.pure (winPre kStar a st)) = lazyFinish a st)
+    (prog : ProbOracleComp (fun _ : Q₁ => R₁) α) (s₁₀ : St₁) (s₂₀ : St₂) (sp₀ : StPre)
+    (hInitInv : Inv s₁₀ s₂₀) (hInitSlots : S.slotsOf s₁₀ = [])
+    (hFillInit : ∀ kStar, fill kStar s₁₀ = sp₀) (hInitCache : L.cacheOf sp₀ = []) :
+    ((ProbComp.eval sampleKey').bind fun kStar =>
+      (ProbOracleComp.runWith (oSingle kStar)
+        (((OracleComp.interpret
+          (OracleComp.sumHandler
+            (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m))) S.handler)
+          prog).run s₁₀) >>= fun (a, st) => pure (finishSingle a st))
+        s₂₀).map (fun (c, s₂) => winSingle kStar c s₂)) =
+    (ProbOracleComp.runWith (L.oracle (ProbComp.eval sampleKey')) prog sp₀).bind
+      fun (a, sp) => lazyFinish a sp := by
+  have hperKey (kStar : K') := runWith_slotReduction_eq S L kStar (fill kStar) Inv (oSingle kStar)
+    hPrefix (hFillGuard kStar) (hFillCache kStar) (hHit kStar) (hSlot kStar)
+    (hNewQuery kStar) (hNewSample kStar) (hFail kStar) finishSingle (winSingle kStar)
+    (winPre kStar) (hWin kStar) prog s₁₀ s₂₀ hInitInv hInitSlots
+  simp_rw [hperKey, hFillInit, PMF.map]
+  exact bind_runWith_preKey_eq_lazy L (ProbComp.eval sampleKey') j lazyFinish
+    (fun kStar a st => PMF.pure (winPre kStar a st)) hFinishGt hFinishLe prog sp₀
+    (by simp [hInitCache])
 
 section LazyKdfBridge
 
@@ -1218,20 +1194,42 @@ include hPrefix hCache hGuard hFail hMemNone hHitEq hMissEq
 memoizing oracle `memOracle`. -/
 private theorem eval_lazy_step_eq_kdf (q : Q) (cont : R → ProbOracleComp (fun _ : Q => R) α)
     (st : St)
-    (hstep : ∀ r st',
-      (H.okOf st' = true →
-        (H.okOf st = true ∧ H.prefixOf q ∈ (H.cacheOf st).map Prod.fst ∧
-          H.cacheOf st' = H.cacheOf st) ∨
-        ∃ k', H.okOf st = true ∧ lookupSlot (H.cacheOf st) (H.prefixOf q) = none ∧
-          H.cacheOf st' = (H.prefixOf q, k') :: H.cacheOf st) →
-      let μ := (ProbOracleComp.runWith (L.oracle keyLaw) (cont r) st').bind
+    (hFailStep :
+      let r := H.onFail q st
+      let μ := (ProbOracleComp.runWith (L.oracle keyLaw) (cont r.1) r.2).bind
         fun (a, s) => lazyFinish a s
       μ.map proj =
         ((ProbOracleComp.runWith
           (fun q' (s : St × List (N₁ × K')) =>
             (ProbOracleComp.runWith memOracle (H.handler q' s.1) s.2).map
               fun ⟨⟨a, s₁⟩, s₂⟩ => (a, s₁, s₂))
-          (cont r) (st', H.cacheOf st')).bind fun (a, s₁, c) =>
+          (cont r.1) (r.2, H.cacheOf r.2)).bind fun (a, s₁, c) =>
+            (ProbOracleComp.runWith memOracle (kdfFinish a s₁) c).map Prod.fst) ∧
+      ∀ x ∈ μ.support, suppPred x)
+    (hHitStep : ∀ idx k', H.okOf st = true →
+      lookupSlot (H.cacheOf st) (H.prefixOf q) = some (idx, k') →
+      let r := H.onHit q st k'
+      let μ := (ProbOracleComp.runWith (L.oracle keyLaw) (cont r.1) r.2).bind
+        fun (a, s) => lazyFinish a s
+      μ.map proj =
+        ((ProbOracleComp.runWith
+          (fun q' (s : St × List (N₁ × K')) =>
+            (ProbOracleComp.runWith memOracle (H.handler q' s.1) s.2).map
+              fun ⟨⟨a, s₁⟩, s₂⟩ => (a, s₁, s₂))
+          (cont r.1) (r.2, H.cacheOf r.2)).bind fun (a, s₁, c) =>
+            (ProbOracleComp.runWith memOracle (kdfFinish a s₁) c).map Prod.fst) ∧
+      ∀ x ∈ μ.support, suppPred x)
+    (hMissStep : ∀ k', H.okOf st = true →
+      lookupSlot (H.cacheOf st) (H.prefixOf q) = none →
+      let r := H.onMiss q st k'
+      let μ := (ProbOracleComp.runWith (L.oracle keyLaw) (cont r.1) r.2).bind
+        fun (a, s) => lazyFinish a s
+      μ.map proj =
+        ((ProbOracleComp.runWith
+          (fun q' (s : St × List (N₁ × K')) =>
+            (ProbOracleComp.runWith memOracle (H.handler q' s.1) s.2).map
+              fun ⟨⟨a, s₁⟩, s₂⟩ => (a, s₁, s₂))
+          (cont r.1) (r.2, H.cacheOf r.2)).bind fun (a, s₁, c) =>
             (ProbOracleComp.runWith memOracle (kdfFinish a s₁) c).map Prod.fst) ∧
       ∀ x ∈ μ.support, suppPred x)
     (hboundHit : H.okOf st = true → (H.cacheOf st).length ≤ q₁)
@@ -1249,49 +1247,27 @@ private theorem eval_lazy_step_eq_kdf (q : Q) (cont : R → ProbOracleComp (fun 
     ∀ x ∈ μ.support, suppPred x := by
   dsimp only
   rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, ProbOracleComp.runWith_bind,
-    ProbOracleComp.runWith_query, PMF.bind_bind, PMF.map_bind, PMF.bind_bind]
-  have hlhs : L.oracle keyLaw q st =
-      if H.guard q st then
-        match lookupSlot (H.cacheOf st) (H.prefixOf q) with
-        | some (idx, k') => PMF.pure (L.onHit q st idx k')
-        | none => keyLaw.map (L.onMiss q st (H.cacheOf st).length)
-      else PMF.pure (H.onFail q st) := by
-    simp only [LazySlotSpec.oracle, hPrefix, hCache, hGuard, hFail]
-  have hrhs := H.hHandler q st
-  rw [hlhs, hrhs]
-  cases hcond : H.guard q st with
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_pure, PMF.pure_map,
-      PMF.pure_bind]
-    rw [← H.hFailCache q st]
-    exact hstep _ _ fun h => Bool.noConfusion (H.hFailOk q st ▸ h)
-  | true =>
-    have hok := H.hGuardOk q st hcond
-    simp only [↓reduceIte, ← lookupSlot_snd_eq_lookup]
-    cases hlook : lookupSlot (H.cacheOf st) (H.prefixOf q) with
-    | some val =>
-      rcases val with ⟨idx, k'⟩
-      have hidx : idx < q₁ := (lookupSlot_lt hlook).trans_le (hboundHit hok)
-      simp only [Option.map_some, hHitEq q st idx k' hcond hidx, ProbOracleComp.runWith_pure,
-        PMF.pure_map, PMF.pure_bind]
-      rw [← H.hHitCache q st k']
-      exact hstep _ _ fun _ => Or.inl ⟨hok, mem_fst_of_lookupSlot_eq_some hlook, H.hHitCache _ _ _⟩
-    | none =>
-      have hlt : (H.cacheOf st).length < q₁ := hboundMiss hok hlook
-      have hlookM : (H.cacheOf st).lookup (H.prefixOf q) = none := by
-        rw [← lookupSlot_snd_eq_lookup, hlook]
-        rfl
+    ProbOracleComp.runWith_query, PMF.bind_bind, PMF.map_bind, PMF.bind_bind,
+    LazySlotSpec.oracle, hPrefix, hCache, hGuard, hFail, H.hHandler q st]
+  cases hcond : H.guard q st
+  · simpa only [hcond, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_pure, PMF.pure_map,
+      PMF.pure_bind, ← H.hFailCache q st] using hFailStep
+  · have hok := H.hGuardOk q st hcond
+    simp only [hcond, ↓reduceIte, ← lookupSlot_snd_eq_lookup (H.cacheOf st) (H.prefixOf q)]
+    rcases hlook : lookupSlot (H.cacheOf st) (H.prefixOf q) with _ | ⟨idx, k'⟩
+    · have hlt := hboundMiss hok hlook
       simp only [Option.map_none, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
-        hMemNone _ _ hlookM, pmf_norm, Prod.map_apply, id_eq]
-      have hkStep (k' : K') :=
-        hstep (H.onMiss q st k').1 (H.onMiss q st k').2
-          fun _ => Or.inr ⟨k', hok, hlook, H.hMissCache q st k'⟩
-      refine ⟨congrArg (PMF.bind keyLaw) (funext fun k' => by
-        rw [hMissEq q st k' hcond hlt, ← PMF.map_bind, ← H.hMissCache q st k']
-        exact (hkStep k').1), fun x hmem => ?_⟩
-      obtain ⟨k', -, hk'⟩ := (PMF.mem_support_bind_iff _ _ _).mp hmem
-      rw [hMissEq q st k' hcond hlt] at hk'
-      exact (hkStep k').2 x hk'
+        hMemNone _ _ ((lookupSlot_snd_eq_lookup _ _).symm.trans (congrArg _ hlook)),
+        pmf_norm, Prod.map_apply, id_eq]
+      exact ⟨congrArg (PMF.bind keyLaw) (funext fun k' => by
+          rw [hMissEq q st k' hcond hlt, ← PMF.map_bind, ← H.hMissCache q st k']
+          exact (hMissStep k' hok hlook).1),
+        fun x hmem =>
+          let ⟨k', _, hk'⟩ := (PMF.mem_support_bind_iff _ _ _).mp hmem
+          (hMissStep k' hok hlook).2 x (hMissEq q st k' hcond hlt ▸ hk')⟩
+    · have hidx := (lookupSlot_lt hlook).trans_le (hboundHit hok)
+      simpa only [Option.map_some, hHitEq q st idx k' hcond hidx, ProbOracleComp.runWith_pure,
+        PMF.pure_map, PMF.pure_bind, ← H.hHitCache q st k'] using hHitStep idx k' hok hlook
 
 /-- Inductive budget-tracked version of `eval_lazy_eq_kdfLoop` over `PrefixBudgeted`. -/
 private theorem eval_lazy_eq_kdfLoop_aux (outPrefix : α → Option N₁)
@@ -1320,46 +1296,41 @@ private theorem eval_lazy_eq_kdfLoop_aux (outPrefix : α → Option N₁)
     hPrefix hCache hGuard hFail hMemNone hHitEq hMissEq
   induction hbud generalizing st with
   | pureSeen ha =>
-    simp only [ProbOracleComp.runWith_pure, PMF.pure_bind]
-    refine hFinish _ st (fun hok => Nat.le_of_add_right_le (hinv hok).2) fun p hp hok hnone => ?_
-    exact absurd hnone (lookupSlot_ne_none_of_mem_fst ((hinv hok).1 p (ha p hp)))
+    simpa only [runWith_norm, pmf_norm] using
+      hFinish _ st (fun hok => Nat.le_of_add_right_le (hinv hok).2) fun p hp hok hnone =>
+        absurd hnone (lookupSlot_ne_none_of_mem_fst ((hinv hok).1 p (ha p hp)))
   | pureFresh =>
-    simp only [ProbOracleComp.runWith_pure, PMF.pure_bind]
-    exact hFinish _ st (fun hok => Nat.le_of_add_right_le (hinv hok).2)
-      (fun _ _ hok _ => Nat.lt_of_add_right_lt (Nat.lt_of_succ_le (hinv hok).2))
+    simpa only [runWith_norm, pmf_norm] using
+      hFinish _ st (fun hok => Nat.le_of_add_right_le (hinv hok).2)
+        fun _ _ hok _ => Nat.lt_of_add_right_lt (Nat.lt_of_succ_le (hinv hok).2)
   | sample _ ih =>
     dsimp only
-    rw [ProbOracleComp.runWith_sample_bind, ProbOracleComp.runWith_sample_bind,
-      PMF.bind_bind, PMF.map_bind, PMF.bind_bind]
-    refine ⟨congrArg (PMF.bind _) (funext fun r => (ih r st hinv).1), fun x hmem => ?_⟩
-    obtain ⟨r, -, hr⟩ := (PMF.mem_support_bind_iff _ _ _).mp hmem
-    exact (ih r st hinv).2 x hr
+    rw [ProbOracleComp.runWith_sample_bind, ProbOracleComp.runWith_sample_bind, PMF.bind_bind,
+      PMF.map_bind, PMF.bind_bind]
+    exact ⟨congrArg (PMF.bind _) (funext fun r => (ih r st hinv).1), fun x hmem =>
+      let ⟨r, _, hr⟩ := (PMF.mem_support_bind_iff _ _ _).mp hmem
+      (ih r st hinv).2 x hr⟩
   | querySeen hmem _ ih =>
-    refine stepEq _ _ st (fun r st' htr => ih r st' fun hok' => ?_)
+    rename_i q _ _ _ _
+    exact stepEq q _ st (ih _ _ fun h => Bool.noConfusion (H.hFailOk q st ▸ h))
+      (fun _ k' hok _ => ih _ _ fun _ => (H.hHitCache q st k').symm ▸ hinv hok)
+      (fun _ hok hn => absurd hn (lookupSlot_ne_none_of_mem_fst ((hinv hok).1 _ hmem)))
       (fun hok => Nat.le_of_add_right_le (hinv hok).2)
-      (fun hok hnone => absurd hnone (lookupSlot_ne_none_of_mem_fst ((hinv hok).1 _ hmem)))
-    rcases htr hok' with ⟨hok, _, hcache⟩ | ⟨_, hok, hnone, _⟩
-    · exact hcache.symm ▸ hinv hok
-    · exact absurd hnone (lookupSlot_ne_none_of_mem_fst ((hinv hok).1 _ hmem))
+      (fun hok hn => absurd hn (lookupSlot_ne_none_of_mem_fst ((hinv hok).1 _ hmem)))
   | queryFresh _ ih =>
-    refine stepEq _ _ st (fun r st' htr => ih r st' fun hok' => ?_)
+    rename_i q _ _ _ _
+    exact stepEq q _ st (ih _ _ fun h => Bool.noConfusion (H.hFailOk q st ▸ h))
+      (fun _ k' hok hl => ih _ _ fun _ =>
+        ⟨fun p hp => (H.hHitCache q st k').symm ▸
+          (List.mem_cons.mp hp).elim (· ▸ mem_fst_of_lookupSlot_eq_some hl) ((hinv hok).1 p),
+          (H.hHitCache q st k').symm ▸ Nat.le_trans (Nat.le_succ _) (hinv hok).2⟩)
+      (fun k' hok _ => ih _ _ fun _ =>
+        ⟨fun p hp => (H.hMissCache q st k').symm ▸
+          (List.mem_cons.mp hp).elim (· ▸ .head _) (.tail _ <| (hinv hok).1 p ·),
+          by simpa only [H.hMissCache, List.length_cons, Nat.add_right_comm, Nat.add_assoc]
+            using (hinv hok).2⟩)
       (fun hok => Nat.le_of_add_right_le (hinv hok).2)
       (fun hok _ => Nat.lt_of_add_right_lt (Nat.lt_of_succ_le (hinv hok).2))
-    rcases htr hok' with ⟨hok, hmemQ, hcache⟩ | ⟨k', hok, _, hcache⟩
-    · refine ⟨fun p hp => ?_,
-        hcache.symm ▸ Nat.le_trans (Nat.le_succ _) (hinv hok).2⟩
-      rw [hcache]
-      rcases List.mem_cons.mp hp with rfl | htail
-      · exact hmemQ
-      · exact (hinv hok).1 p htail
-    · refine ⟨fun p hp => ?_, ?_⟩
-      · rw [hcache]
-        rcases List.mem_cons.mp hp with rfl | htail
-        · exact List.mem_cons_self
-        · exact List.mem_cons_of_mem _ ((hinv hok).1 p htail)
-      · have hle := (hinv hok).2
-        rw [hcache, List.length_cons]
-        omega
 
 /-- Shared ideal-PRF equivalence for `PrefixBudgeted` adversaries: running `L.oracle` and
 `lazyFinish` matches running the `KdfHandlerSpec` reduction against a memoizing oracle `memOracle`,
@@ -1388,8 +1359,7 @@ theorem eval_lazy_eq_kdfLoop (outPrefix : α → Option N₁)
     kdfFinish proj suppPred q₁ hPrefix hCache hGuard hFail hMemNone hHitEq hMissEq outPrefix
     hFinish hbud st₀ (fun _ => ⟨by simp, by simp [hInitCache]⟩)
   refine ⟨heq.trans ?_, hsupp⟩
-  simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_run_interpret, PMF.map_bind,
-    PMF.bind_map, hInitCache]
+  simp only [runWith_norm, pmf_norm, hInitCache]
   rfl
 
 end LazyKdfBridge

@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Primitives.PRF.Finite
 public import CslibFrontier.Crypto.Protocols.AEAD.NonceExtension.Basic
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
-import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Probability.Option
 
 /-!
@@ -292,37 +291,23 @@ theorem isQueryBounded_kdfIntCtxtReduction [DecidableEq C] [DecidableEq D] [Deci
       (Option (NonceCipher.Forgery C D (N₁ × N₂)))}
     (hA : PrefixBudgeted encQueryPrefix forgeryPrefix [] q₁ A) :
     (kdfIntCtxtReduction E validMsg validN₁ validN₂ A).IsQueryBounded q₁ := by
-  let H := kdfIntCtxtSpec (C := C) (D := D) E validMsg validN₁ validN₂
-  refine isQueryBounded_kdfLoop encQueryPrefix forgeryPrefix H.okOf H.cacheOf H.guard H.onHit
-    H.onMiss H.onFail H.handler (kdfIntCtxtFinish E validN₁ validN₂) H.hHandler H.hGuardOk
-    H.hHitCache H.hMissCache H.hFailOk
-    (fun a st seen budget ha hinv => by
-      cases a with
-      | none => exact .pure _ _
-      | some f =>
-        dsimp only [kdfIntCtxtFinish]
-        split_ifs with hcond
-        · have hok : st.ok = true := by
-            simp only [Bool.and_eq_true] at hcond
-            exact hcond.1.1.1
-          cases hlook : st.cache.lookup f.nonce.1 with
-          | none =>
-            exact absurd hlook (lookup_ne_none_of_mem_fst (hinv hok f.nonce.1 (ha _ rfl)))
-          | some _ => exact .pure _ _
-        · exact .pure _ _)
-    (fun a st budget => by
-      cases a with
-      | none => exact .pure _ _
-      | some f =>
-        dsimp only [kdfIntCtxtFinish]
-        split_ifs
-        · cases st.cache.lookup f.nonce.1 with
-          | some _ => exact .pure _ _
-          | none =>
-            exact ((OracleComp.isCostBounded_map_iff _ _ _).mpr
-              (ProbOracleComp.IsQueryBounded.query _)).mono (Nat.le_add_left 1 budget)
-        · exact .pure _ _)
-    hA ⟨true, [], [], []⟩ (by simp)
+  have hfin (a st b)
+      (hm : ∀ f, a = some f → st.ok = true → st.cache.lookup f.nonce.1 = none → 1 ≤ b) :
+      (kdfIntCtxtFinish E validN₁ validN₂ a st).IsQueryBounded b := by
+    rcases a with _ | f
+    · exact .pure _ _
+    · dsimp only [kdfIntCtxtFinish]
+      split_ifs with hc
+      · rcases hl : st.cache.lookup f.nonce.1 with _ | _
+        · exact ((OracleComp.isCostBounded_map_iff _ _ _).mpr (.query _)).mono
+            (hm f rfl (by simp_all) hl)
+        · exact .pure _ _
+      · exact .pure _ _
+  exact (kdfIntCtxtSpec (C := C) (D := D) E validMsg validN₁ validN₂).isQueryBounded forgeryPrefix
+    (kdfIntCtxtFinish E validN₁ validN₂)
+    (fun a st seen b ha hinv => hfin a st b fun f hf hok hl =>
+      absurd hl (lookup_ne_none_of_mem_fst (hinv hok _ (ha _ (by simp [hf])))))
+    (fun a st b => hfin a st (b + 1) fun _ _ _ _ => Nat.le_add_left 1 b) hA ⟨true, [], [], []⟩
 
 /-- Single-user INT-CTXT reduction at prefix discovery slot `j`: routes queries on the `j`-th
 distinct prefix encountered to the single-user `E` encryption oracle, simulates all other prefixes
@@ -350,15 +335,9 @@ theorem isQueryBounded_slotIntCtxtReduction [DecidableEq C] [DecidableEq D] [Dec
     {A : ProbOracleComp (fun _ : NonceCipher.EncQuery M D (N₁ × N₂) => Option C)
       (Option (NonceCipher.Forgery C D (N₁ × N₂)))}
     (hQ : A.IsQueryBounded Q) :
-    (slotIntCtxtReduction E validMsg validN₁ validN₂ sampleKey' j A).IsQueryBounded Q := by
-  refine (ProbOracleComp.IsCostBounded.run_interpret (cost := fun _ => 1) ?_ hQ
-    (⟨true, [], [], []⟩ : SlotIntCtxtState C D N₁ N₂ K')).bind_pure
-  intro q st
-  exact isQueryBounded_slotHandler_step
-    (st.ok && validMsg q.msg && validN₁ q.nonce.1 && validN₂ q.nonce.2 &&
-      decide ((q.nonce.1, q.nonce.2) ∉ st.seen))
-    st.slots q.nonce.1 j (⟨q.msg, q.ad, q.nonce.2⟩ : NonceCipher.EncQuery M D N₂) sampleKey'
-      _ _ _ _ _
+    (slotIntCtxtReduction E validMsg validN₁ validN₂ sampleKey' j A).IsQueryBounded Q :=
+  (slotIntCtxtSpec (C := C) (D := D) E validMsg validN₁ validN₂ sampleKey' j).isQueryBounded_run
+    (slotIntCtxtFinish validN₁ validN₂ j) hQ ⟨true, [], [], []⟩
 
 /-! ### 3. Simulation equivalences and slot decomposition -/
 
@@ -383,38 +362,23 @@ private theorem eval_run_kdfIntCtxtReduction [DecidableEq C] [DecidableEq D] [De
     (fun _ _ _ => rfl) ?_ ?_ (kdfIntCtxtFinish E validN₁ validN₂)
     ((extendNonceCipher (fun (_ : Unit) => g) E).intCtxtWins (validNoncePair validN₁ validN₂) ())
     ?_ A ⟨true, [], [], []⟩ rfl
-  · intro q st hcond
-    have hcond' : (st.ok && validMsg q.msg && (validN₁ q.nonce.1 && validN₂ q.nonce.2) &&
-        decide (q.nonce ∉ st.seen)) = true := by
-      simpa [kdfIntCtxtSpec, Bool.and_assoc] using hcond
+  · rintro ⟨m, d, n₁, n₂⟩ st hcond
     simp only [kdfIntCtxtSpec, encQueryPrefix, NonceCipher.intCtxtOracle, validNoncePair,
-      extendNonceCipher, hcond', ↓reduceIte, ProbComp.eval_pure]
-  · intro q st hcond
-    have hcond' : (st.ok && validMsg q.msg && (validN₁ q.nonce.1 && validN₂ q.nonce.2) &&
-        decide (q.nonce ∉ st.seen)) = false := by
-      simpa [kdfIntCtxtSpec, Bool.and_assoc] using hcond
-    simp only [kdfIntCtxtSpec, NonceCipher.intCtxtOracle, validNoncePair, hcond',
-      Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure]
-  · intro out st hinv_st
-    cases out with
-    | none => simp [kdfIntCtxtFinish, OracleComp.interpret_pure, pmf_norm]
-    | some f =>
-      dsimp only [kdfIntCtxtFinish, NonceCipher.intCtxtWins, validNoncePair, extendNonceCipher]
-      by_cases hc : (st.ok && validN₁ f.nonce.1 && validN₂ f.nonce.2 && decide (f ∉ st.log)) = true
-      · have hc' : (st.ok && (validN₁ f.nonce.1 && validN₂ f.nonce.2) &&
-            decide (f ∉ st.log)) = true := by simpa [Bool.and_assoc] using hc
-        simp only [hc, ↓reduceIte, hc', Bool.true_and]
-        cases hlook : st.cache.lookup f.nonce.1 with
-        | some k' =>
-          rw [hinv_st f.nonce.1 k' hlook]
-          simp [OracleComp.interpret_pure, pmf_norm]
-        | none =>
-          simp [OracleComp.interpret_map, ProbOracleComp.interpret_query, pmf_norm]
-      · have hc' : (st.ok && (validN₁ f.nonce.1 && validN₂ f.nonce.2) &&
-            decide (f ∉ st.log)) = false := by
-          simpa [Bool.and_assoc] using Bool.eq_false_iff.mpr hc
-        simp only [hc, Bool.false_eq_true, ↓reduceIte, hc', Bool.false_and,
-          OracleComp.interpret_pure, pmf_norm]
+      extendNonceCipher, Bool.and_assoc] at hcond ⊢
+    simp only [hcond, ↓reduceIte, ProbComp.eval_pure]
+  · rintro ⟨m, d, n₁, n₂⟩ st hcond
+    simp only [kdfIntCtxtSpec, NonceCipher.intCtxtOracle, validNoncePair, Bool.and_assoc] at hcond ⊢
+    simp only [hcond, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure]
+  · rintro (_ | f) st hinv_st
+    · simp [kdfIntCtxtFinish, OracleComp.interpret_pure, pmf_norm]
+    · dsimp only [kdfIntCtxtFinish, NonceCipher.intCtxtWins, validNoncePair, extendNonceCipher]
+      rw [← Bool.and_assoc st.ok (validN₁ f.nonce.1)]
+      cases st.ok && validN₁ f.nonce.1 && validN₂ f.nonce.2 && decide (f ∉ st.log)
+      · simp [OracleComp.interpret_pure, pmf_norm]
+      · simp only [↓reduceIte, Bool.true_and]
+        rcases hlook : st.cache.lookup f.nonce.1 with _ | k'
+        · simp [OracleComp.interpret_map, ProbOracleComp.interpret_query, pmf_norm]
+        · simp [hinv_st _ _ hlook, OracleComp.interpret_pure, pmf_norm]
 
 private def lazyIntCtxtSpec [DecidableEq N₁] [DecidableEq N₂]
     (E : NonceCipher K' M D C N₂) (validMsg : M → Bool) (validN₁ : N₁ → Bool)
@@ -469,6 +433,18 @@ private def preKeyWinsAtSlot [DecidableEq C] [DecidableEq D] [DecidableEq N₁] 
     st.ok && validN₁ f.nonce.1 && validN₂ f.nonce.2 && decide (f ∉ st.log) &&
       decide (targetIdx = j) && (E.decrypt kStar f.ct f.ad f.nonce.2).isSome
 
+private theorem decide_ite_some_eq_some {b : Bool} {a j : ℕ} :
+    decide ((if b then some a else none) = some j) = (b && decide (a = j)) := by
+  cases b <;> simp
+
+private theorem isSome_ite_some {b : Bool} {a : ℕ} :
+    (if b then some a else none).isSome = b := by
+  cases b <;> rfl
+
+private theorem eq_of_ite_some_eq_some {b : Bool} {a idx : ℕ}
+    (h : (if b then some a else none) = some idx) : idx = a := by
+  cases b <;> simp_all
+
 private theorem preKeyWinsAtSlot_eq_lazy_of_gt [DecidableEq C] [DecidableEq D] [DecidableEq N₁]
     [DecidableEq N₂] (E : NonceCipher K' M D C N₂) (validN₁ : N₁ → Bool) (validN₂ : N₂ → Bool)
     (keyLaw : PMF K') (j : ℕ) (kStar : K') (out : Option (NonceCipher.Forgery C D (N₁ × N₂)))
@@ -477,31 +453,20 @@ private theorem preKeyWinsAtSlot_eq_lazy_of_gt [DecidableEq C] [DecidableEq D] [
     PMF.pure (preKeyWinsAtSlot E validN₁ validN₂ j kStar out st) =
       (lazyIntCtxtWinSlot E validN₁ validN₂ keyLaw out st).map
         (fun opt => decide (opt = some j)) := by
-  dsimp only [preKeyWinsAtSlot, lazyIntCtxtWinSlot]
-  cases out with
-  | none => simp
-  | some f =>
-    by_cases hcond : (st.ok && validN₁ f.nonce.1 && validN₂ f.nonce.2 && decide (f ∉ st.log)) = true
-    · simp only [hcond, ↓reduceIte]
-      cases hlook : lookupSlot st.cache f.nonce.1 with
-      | some val =>
-        rcases val with ⟨idx, k'⟩
-        by_cases hidx : idx = j
-        · subst hidx
-          rw [hk f.nonce.1 k' hlook]
-          cases hdec : E.decrypt kStar f.ct f.ad f.nonce.2 <;> simp [hdec]
-        · cases hdec : E.decrypt k' f.ct f.ad f.nonce.2 <;> simp [hdec, hidx]
-      | none =>
-        have hne : st.cache.length ≠ j := Nat.ne_of_gt hgt
-        simp only [Bool.true_and, decide_eq_false hne, Bool.false_and, PMF.map_comp,
-          Function.comp_def]
-        rw [← PMF.map_const keyLaw false]
-        refine congrArg (PMF.map · keyLaw) (funext fun k' => ?_)
-        cases hdec : E.decrypt k' f.ct f.ad f.nonce.2 <;> simp [hne]
-    · have hf : (st.ok && validN₁ f.nonce.1 && validN₂ f.nonce.2 &&
-          decide (f ∉ st.log)) = false := Bool.eq_false_iff.mpr hcond
-      simp only [hf, Bool.false_and, Bool.false_eq_true, ↓reduceIte, PMF.pure_map]
-      rfl
+  rcases out with _ | f
+  · simp [preKeyWinsAtSlot, lazyIntCtxtWinSlot]
+  · dsimp only [preKeyWinsAtSlot, lazyIntCtxtWinSlot]
+    cases st.ok && validN₁ f.nonce.1 && validN₂ f.nonce.2 && decide (f ∉ st.log)
+    · simp
+    · rcases hlook : lookupSlot st.cache f.nonce.1 with _ | ⟨idx, k'⟩
+      · simp only [↓reduceIte, decide_eq_false (Nat.ne_of_gt hgt), Bool.false_and, PMF.map_comp,
+          Function.comp_def, decide_ite_some_eq_some, Bool.and_false, ← PMF.map_const keyLaw false,
+          Function.const_def]
+      · by_cases hidx : idx = j
+        · simp only [↓reduceIte, hidx, decide_true, Bool.true_and, PMF.pure_map,
+            decide_ite_some_eq_some, Bool.and_true, hk f.nonce.1 k' (hidx ▸ hlook)]
+        · simp only [↓reduceIte, decide_eq_false hidx, Bool.false_and, PMF.pure_map,
+            decide_ite_some_eq_some, Bool.and_false]
 
 private theorem bind_preKeyWinsAtSlot_eq_lazy_of_le [DecidableEq C] [DecidableEq D]
     [DecidableEq N₁] [DecidableEq N₂] (E : NonceCipher K' M D C N₂) (validN₁ : N₁ → Bool)
@@ -511,33 +476,16 @@ private theorem bind_preKeyWinsAtSlot_eq_lazy_of_le [DecidableEq C] [DecidableEq
     (keyLaw.bind fun kStar => PMF.pure (preKeyWinsAtSlot E validN₁ validN₂ j kStar out st)) =
       (lazyIntCtxtWinSlot E validN₁ validN₂ keyLaw out st).map
         (fun opt => decide (opt = some j)) := by
-  dsimp only [preKeyWinsAtSlot, lazyIntCtxtWinSlot]
-  cases out with
-  | none => simp [PMF.bind_const]
-  | some f =>
-    by_cases hcond : (st.ok && validN₁ f.nonce.1 && validN₂ f.nonce.2 && decide (f ∉ st.log)) = true
-    · simp only [hcond, ↓reduceIte]
-      cases hlook : lookupSlot st.cache f.nonce.1 with
-      | some val =>
-        rcases val with ⟨idx, k'⟩
-        have hne : idx ≠ j := Nat.ne_of_lt ((lookupSlot_lt hlook).trans_le hle)
-        simp only [Bool.true_and, decide_eq_false hne, Bool.false_and, PMF.bind_const]
-        cases E.decrypt k' f.ct f.ad f.nonce.2 <;> simp [hne]
-      | none =>
-        by_cases heq : st.cache.length = j
-        · simp only [Bool.true_and, heq, decide_true, PMF.map, PMF.bind_bind, PMF.pure_bind,
-            Function.comp_def]
-          refine congrArg (PMF.bind keyLaw) (funext fun k' => ?_)
-          cases E.decrypt k' f.ct f.ad f.nonce.2 <;> simp
-        · simp only [Bool.true_and, decide_eq_false heq, Bool.false_and, PMF.bind_const,
-            PMF.map_comp, Function.comp_def]
-          rw [← PMF.map_const keyLaw false]
-          refine congrArg (PMF.map · keyLaw) (funext fun k' => ?_)
-          cases E.decrypt k' f.ct f.ad f.nonce.2 <;> simp [heq]
-    · have hf : (st.ok && validN₁ f.nonce.1 && validN₂ f.nonce.2 &&
-          decide (f ∉ st.log)) = false := Bool.eq_false_iff.mpr hcond
-      simp only [hf, Bool.false_and, Bool.false_eq_true, ↓reduceIte, PMF.pure_map, PMF.bind_const]
-      rfl
+  rcases out with _ | f
+  · simp [preKeyWinsAtSlot, lazyIntCtxtWinSlot, PMF.bind_const]
+  · dsimp only [preKeyWinsAtSlot, lazyIntCtxtWinSlot]
+    cases st.ok && validN₁ f.nonce.1 && validN₂ f.nonce.2 && decide (f ∉ st.log)
+    · simp [PMF.bind_const]
+    · rcases hlook : lookupSlot st.cache f.nonce.1 with _ | ⟨idx, k'⟩
+      · simp only [↓reduceIte, Bool.true_and, PMF.map, pmf_norm, decide_ite_some_eq_some,
+          Bool.and_comm]
+      · simp only [↓reduceIte, decide_eq_false (Nat.ne_of_lt ((lookupSlot_lt hlook).trans_le hle)),
+          Bool.false_and, PMF.bind_const, PMF.pure_map, decide_ite_some_eq_some, Bool.and_false]
 
 private def fillSlotIntCtxtState (kStar : K') (st : SlotIntCtxtState C D N₁ N₂ K') :
     KdfIntCtxtState C D N₁ N₂ K' :=
@@ -553,38 +501,24 @@ private theorem slotIntCtxtFinish_wins_eq [DecidableEq C] [DecidableEq D] [Decid
       single.log st.log) :
     E.intCtxtWins validN₂ kStar (slotIntCtxtFinish validN₁ validN₂ j out st) single =
       preKeyWinsAtSlot E validN₁ validN₂ j kStar out (fillSlotIntCtxtState kStar st) := by
-  cases out with
-  | none => simp [slotIntCtxtFinish, preKeyWinsAtSlot]
-  | some f =>
-    rcases f with ⟨ct, ad, n₁, n₂⟩
-    let tidx := match lookupSlot st.slots n₁ with
-      | some (idx, _) => idx
-      | none => st.slots.length
-    have hidxEq : (match lookupSlot (fillSlotIntCtxtState kStar st).cache n₁ with
-        | some (idx, _) => idx | none => (fillSlotIntCtxtState kStar st).cache.length) = tidx := by
-      simp only [tidx, fillSlotIntCtxtState, lookupSlot_map_getD, List.length_map]
-      cases lookupSlot st.slots n₁ <;> rfl
-    dsimp only [preKeyWinsAtSlot, fillSlotIntCtxtState, slotIntCtxtFinish] at hidxEq ⊢
-    rw [hidxEq]
-    change E.intCtxtWins validN₂ kStar
-        (if st.ok && validN₁ n₁ && validN₂ n₂ && decide (⟨ct, ad, (n₁, n₂)⟩ ∉ st.log) &&
-            decide (tidx = j) then some ⟨ct, ad, n₂⟩ else none) single = _
-    by_cases hcond : (st.ok && validN₁ n₁ && validN₂ n₂ && decide (⟨ct, ad, (n₁, n₂)⟩ ∉ st.log) &&
-        decide (tidx = j)) = true
-    · simp only [hcond, ↓reduceIte, NonceCipher.intCtxtWins_some, Bool.true_and, hok_s]
-      have hparts := hcond
-      simp only [Bool.and_eq_true, decide_eq_true_eq] at hparts
-      have hfreshS : (⟨ct, ad, n₂⟩ : NonceCipher.Forgery C D N₂) ∉ single.log := by
-        cases hlook : lookupSlot st.slots n₁ with
-        | none => exact hlog.not_mem_of_length_eq (by simpa [tidx, hlook] using hparts.2) _
-        | some val =>
-          rcases val with ⟨idx, optK⟩
-          have hidx : idx = j := by simpa [tidx, hlook] using hparts.2
-          have hopt : optK = none := (hnone n₁ idx optK hlook).mpr hidx
-          exact hlog.not_mem_of_lookupSlot (hidx ▸ hopt ▸ hlook) hparts.1.2
-      simp [hparts.1.1.2, hfreshS]
-    · simp only [hcond, Bool.false_eq_true, ↓reduceIte, NonceCipher.intCtxtWins_none,
-        Bool.false_and]
+  rcases out with _ | ⟨ct, ad, n₁, n₂⟩
+  · simp [slotIntCtxtFinish, preKeyWinsAtSlot]
+  · dsimp only [preKeyWinsAtSlot, fillSlotIntCtxtState, slotIntCtxtFinish]
+    rw [lookupSlot_map_getD, List.length_map]
+    rcases hlook : lookupSlot st.slots n₁ with _ | ⟨idx, o⟩
+    · simp only [Option.map_none]
+      cases hc : st.ok && validN₁ n₁ && validN₂ n₂ && decide (⟨ct, ad, (n₁, n₂)⟩ ∉ st.log) &&
+          decide (st.slots.length = j)
+      · simp
+      · simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
+        simp [hok_s, hc.1.1.2, hlog.not_mem_of_length_eq hc.2]
+    · simp only [Option.map_some]
+      cases hc : st.ok && validN₁ n₁ && validN₂ n₂ && decide (⟨ct, ad, (n₁, n₂)⟩ ∉ st.log) &&
+          decide (idx = j)
+      · simp
+      · simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
+        simp [hok_s, hc.1.1.2, hlog.not_mem_of_lookupSlot (x := ⟨ct, ad, n₂⟩)
+          (hc.2 ▸ (hnone n₁ idx o hlook).mpr hc.2 ▸ hlook) hc.1.2]
 
 private theorem eval_intCtxtExperiment_slotIntCtxtReduction [DecidableEq C] [DecidableEq D]
     [DecidableEq N₁] [DecidableEq N₂] (E : NonceCipher K' M D C N₂) (validMsg : M → Bool)
@@ -602,62 +536,43 @@ private theorem eval_intCtxtExperiment_slotIntCtxtReduction [DecidableEq C] [Dec
   rw [NonceCipher.eval_intCtxtExperiment, PMF.map_bind]
   let liftF (n₁ : N₁) (f : NonceCipher.Forgery C D N₂) : NonceCipher.Forgery C D (N₁ × N₂) :=
     ⟨f.ct, f.ad, (n₁, f.nonce)⟩
-  have hperKey (kStar : K') :=
-    runWith_slotReduction_eq
-      (slotIntCtxtSpec (C := C) (D := D) E validMsg validN₁ validN₂ sampleKey' j)
-      (lazyIntCtxtSpec (C := C) (D := D) E validMsg validN₁ validN₂) kStar
-      (fillSlotIntCtxtState kStar)
-      (fun st (single : NonceCipher.IntCtxtState C D N₂) =>
-        single.ok = true ∧ SlotListCoupled j st.slots Prod.mk single.seen st.seen ∧
-        SlotListCoupled j st.slots liftF single.log st.log)
-      (fun q s => ProbComp.eval (E.intCtxtOracle validMsg validN₂ kStar q s))
-      rfl (fun _ _ => rfl) (fun _ => rfl)
-      (fun _ _ _ _ _ ⟨hok, hseen, hlog⟩ _ _ _ =>
-        ⟨⟨hok, hseen.cons_ext _, hlog.cons_ext _⟩, rfl, rfl⟩)
-      (by
-        rintro q st ⟨ok_s, seen_s, log_s⟩ ⟨rfl, hseen, hlog⟩ hcond hlook
-        simp only [slotIntCtxtSpec, Bool.and_eq_true, decide_eq_true_eq] at hcond
-        have hfresh₂ : q.nonce.2 ∉ seen_s := hseen.not_mem_of_lookupSlot hlook hcond.2
-        let c := E.encrypt kStar q.msg q.ad q.nonce.2
-        refine ⟨some c, ⟨true, q.nonce.2 :: seen_s, ⟨c, q.ad, q.nonce.2⟩ :: log_s⟩,
-          by simp [slotIntCtxtSpec, NonceCipher.intCtxtOracle, hcond.1.1.1.2, hcond.1.2, hfresh₂,
-            c],
-          ⟨rfl, hseen.cons_both hlook q.nonce.2, hlog.cons_both hlook ⟨c, q.ad, q.nonce.2⟩⟩,
-          rfl, rfl⟩)
-      (by
-        rintro q st ⟨ok_s, seen_s, log_s⟩ ⟨rfl, hseen, hlog⟩ hcond hlook hlen
-        simp only [slotIntCtxtSpec, Bool.and_eq_true, decide_eq_true_eq] at hcond
-        have hfresh₂ : q.nonce.2 ∉ seen_s := hseen.not_mem_of_length_eq hlen q.nonce.2
-        let c := E.encrypt kStar q.msg q.ad q.nonce.2
-        refine ⟨some c, ⟨true, q.nonce.2 :: seen_s, ⟨c, q.ad, q.nonce.2⟩ :: log_s⟩,
-          by simp [slotIntCtxtSpec, NonceCipher.intCtxtOracle, hcond.1.1.1.2, hcond.1.2, hfresh₂,
-            c],
-          ⟨rfl, hseen.cons_slot_target hlook hlen q.nonce.2,
-            hlog.cons_slot_target hlook hlen ⟨c, q.ad, q.nonce.2⟩⟩,
-          rfl, by simp [slotIntCtxtSpec, lazyIntCtxtSpec, fillSlotIntCtxtState, c]⟩)
-      (fun _ _ _ ⟨hok, hseen, hlog⟩ _ hlook _ k' =>
-        ⟨⟨hok, hseen.cons_slot_other hlook (some k') _, hlog.cons_slot_other hlook (some k') _⟩,
-          rfl, by simp [slotIntCtxtSpec, lazyIntCtxtSpec, fillSlotIntCtxtState]⟩)
-      (fun _ _ _ ⟨hok, hseen, hlog⟩ _ => ⟨⟨hok, hseen, hlog⟩, rfl, rfl⟩)
-      (slotIntCtxtFinish validN₁ validN₂ j)
-      (fun out single => E.intCtxtWins validN₂ kStar out single)
-      (fun out st => preKeyWinsAtSlot E validN₁ validN₂ j kStar out st)
-      (fun out st single hc hnone =>
-        slotIntCtxtFinish_wins_eq E validN₁ validN₂ j kStar out st single hc.1 hnone hc.2.2)
-      A ⟨true, [], [], []⟩ ⟨true, [], []⟩ ⟨rfl, .nil j Prod.mk, .nil j liftF⟩ rfl
-  simp only [slotIntCtxtReduction, slotIntCtxtSpec, fillSlotIntCtxtState, List.map_nil] at hperKey ⊢
-  simp_rw [hperKey, PMF.map]
-  exact bind_runWith_preKey_eq_lazy (lazyIntCtxtSpec (C := C) (D := D) E validMsg validN₁ validN₂)
-    (ProbComp.eval sampleKey') j
+  refine bind_runWith_slotReduction_eq_lazy
+    (slotIntCtxtSpec (C := C) (D := D) E validMsg validN₁ validN₂ sampleKey' j)
+    (lazyIntCtxtSpec (C := C) (D := D) E validMsg validN₁ validN₂) fillSlotIntCtxtState
+    (fun st (s : NonceCipher.IntCtxtState C D N₂) => s.ok = true ∧
+      SlotListCoupled j st.slots Prod.mk s.seen st.seen ∧
+      SlotListCoupled j st.slots liftF s.log st.log)
+    (fun kStar q s => ProbComp.eval (E.intCtxtOracle validMsg validN₂ kStar q s))
+    rfl (fun _ _ _ => rfl) (fun _ _ => rfl)
+    (fun _ _ _ _ _ _ ⟨hok, hs, hl⟩ _ _ _ => ⟨⟨hok, hs.cons_ext _, hl.cons_ext _⟩, rfl, rfl⟩)
+    ?_ ?_
+    (fun _ _ _ _ ⟨hok, hs, hl⟩ _ hlook _ k' =>
+      ⟨⟨hok, hs.cons_slot_other hlook (some k') _, hl.cons_slot_other hlook (some k') _⟩, rfl, rfl⟩)
+    (fun _ _ _ _ h _ => ⟨h, rfl, rfl⟩)
+    (slotIntCtxtFinish validN₁ validN₂ j) (fun kStar => E.intCtxtWins validN₂ kStar)
+    (preKeyWinsAtSlot E validN₁ validN₂ j)
     (fun out st => (lazyIntCtxtWinSlot E validN₁ validN₂ (ProbComp.eval sampleKey') out st).map
       fun opt => decide (opt = some j))
-    (fun kStar out st => PMF.pure (preKeyWinsAtSlot E validN₁ validN₂ j kStar out st))
-    (fun kStar out st hgt hk =>
-      preKeyWinsAtSlot_eq_lazy_of_gt E validN₁ validN₂ (ProbComp.eval sampleKey') j kStar out st
-        hgt hk)
-    (fun out st hle =>
-      bind_preKeyWinsAtSlot_eq_lazy_of_le E validN₁ validN₂ (ProbComp.eval sampleKey') j out st hle)
-    A ⟨true, [], [], []⟩ (Nat.zero_le j)
+    (fun kStar out st s hc hn =>
+      slotIntCtxtFinish_wins_eq E validN₁ validN₂ j kStar out st s hc.1 hn hc.2.2)
+    (preKeyWinsAtSlot_eq_lazy_of_gt E validN₁ validN₂ (ProbComp.eval sampleKey') j)
+    (bind_preKeyWinsAtSlot_eq_lazy_of_le E validN₁ validN₂ (ProbComp.eval sampleKey') j)
+    A ⟨true, [], [], []⟩ ⟨true, [], []⟩ ⟨true, [], [], []⟩
+    ⟨rfl, .nil j Prod.mk, .nil j liftF⟩ rfl (fun _ => rfl) rfl
+  · rintro kStar q st ⟨_, ss, ls⟩ ⟨rfl, hs, hl⟩ hc hlook
+    simp only [slotIntCtxtSpec, Bool.and_eq_true, decide_eq_true_eq] at hc
+    let c := E.encrypt kStar q.msg q.ad q.nonce.2
+    exact ⟨some c, ⟨true, q.nonce.2 :: ss, ⟨c, q.ad, q.nonce.2⟩ :: ls⟩,
+      by simp [slotIntCtxtSpec, NonceCipher.intCtxtOracle, hc.1.1.1.2, hc.1.2,
+        hs.not_mem_of_lookupSlot hlook hc.2, c],
+      ⟨rfl, hs.cons_both hlook _, hl.cons_both hlook _⟩, rfl, rfl⟩
+  · rintro kStar q st ⟨_, ss, ls⟩ ⟨rfl, hs, hl⟩ hc hlook hlen
+    simp only [slotIntCtxtSpec, Bool.and_eq_true, decide_eq_true_eq] at hc
+    let c := E.encrypt kStar q.msg q.ad q.nonce.2
+    exact ⟨some c, ⟨true, q.nonce.2 :: ss, ⟨c, q.ad, q.nonce.2⟩ :: ls⟩,
+      by simp [slotIntCtxtSpec, NonceCipher.intCtxtOracle, hc.1.1.1.2, hc.1.2,
+        hs.not_mem_of_length_eq hlen _, c],
+      ⟨rfl, hs.cons_slot_target hlook hlen _, hl.cons_slot_target hlook hlen _⟩, rfl, rfl⟩
 
 private theorem lazyIntCtxtWinSlot_eq_kdfFinish [DecidableEq C] [DecidableEq D] [DecidableEq N₁]
     [DecidableEq N₂] [Fintype K'] [Nonempty K']
@@ -671,41 +586,23 @@ private theorem lazyIntCtxtWinSlot_eq_kdfFinish [DecidableEq C] [DecidableEq D] 
       (ProbOracleComp.runWith (memoize fun _ : N₁ => PMF.uniformOfFintype K')
         (kdfIntCtxtFinish E validN₁ validN₂ out st) st.cache).map Prod.fst ∧
     ∀ idx, some idx ∈ μ.support → idx < q₁ := by
-  dsimp only [lazyIntCtxtWinSlot, kdfIntCtxtFinish]
-  cases out with
-  | none => simp [ProbOracleComp.runWith_pure, PMF.pure_map]
-  | some f =>
-    by_cases hc : (st.ok && validN₁ f.nonce.1 && validN₂ f.nonce.2 && decide (f ∉ st.log)) = true
-    · have hok : st.ok = true := by
-        simp only [Bool.and_eq_true] at hc
-        exact hc.1.1.1
-      simp only [hc, ↓reduceIte, ← lookupSlot_snd_eq_lookup]
-      cases hlook : lookupSlot st.cache f.nonce.1 with
-      | some val =>
-        rcases val with ⟨idx, k'⟩
-        have hidx : idx < q₁ := (lookupSlot_lt hlook).trans_le (hHit hok)
-        cases hdec : E.decrypt k' f.ct f.ad f.nonce.2 <;>
-          simp [hdec, ProbOracleComp.runWith_pure, PMF.pure_map, hidx]
-      | none =>
-        have hlt : st.cache.length < q₁ := hMiss f rfl hok hlook
-        have hlookM : st.cache.lookup f.nonce.1 = none := by
-          rw [← lookupSlot_snd_eq_lookup, hlook]
-          rfl
-        simp only [Option.map_none, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
-          memoize_of_none _ _ _ hlookM, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-          PMF.map_bind, PMF.pure_map, PMF.map_comp, Function.comp_def]
-        refine ⟨by
-          rw [PMF.map]
-          exact congrArg (PMF.bind _) (funext fun k' => by
-            cases hdec : E.decrypt k' f.ct f.ad f.nonce.2 <;> simp [hdec]), fun idx hmem => ?_⟩
-        obtain ⟨k', -, heq⟩ := (PMF.mem_support_map_iff _ _ _).mp hmem
-        by_cases hd : (E.decrypt k' f.ct f.ad f.nonce.2).isSome = true
-        · simp only [hd, ↓reduceIte, Option.some.injEq] at heq
-          omega
-        · simp only [hd, Bool.false_eq_true, ↓reduceIte] at heq
-          cases heq
-    · simp only [hc, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_pure, PMF.pure_map]
-      simp
+  rcases out with _ | f
+  · simp [lazyIntCtxtWinSlot, kdfIntCtxtFinish, runWith_norm]
+  · dsimp only [lazyIntCtxtWinSlot, kdfIntCtxtFinish]
+    cases hc : st.ok && validN₁ f.nonce.1 && validN₂ f.nonce.2 && decide (f ∉ st.log)
+    · simp [runWith_norm, pmf_norm]
+    · have hok : st.ok = true := by simp_all
+      simp only [↓reduceIte, ← lookupSlot_snd_eq_lookup]
+      rcases hlook : lookupSlot st.cache f.nonce.1 with _ | ⟨idx, k'⟩
+      · have hlookM := (lookupSlot_snd_eq_lookup st.cache f.nonce.1).symm.trans (congrArg _ hlook)
+        simp only [Option.map_none, runWith_norm, memoize_of_none _ _ _ hlookM,
+          PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, pmf_norm]
+        exact ⟨by simp only [PMF.map, pmf_norm, isSome_ite_some], fun idx hmem =>
+          let ⟨_, _, heq⟩ := (PMF.mem_support_map_iff _ _ _).mp hmem
+          eq_of_ite_some_eq_some heq ▸ hMiss f rfl hok hlook⟩
+      · exact ⟨by simp only [Option.map_some, runWith_norm, pmf_norm, isSome_ite_some],
+          fun idx hmem => eq_of_ite_some_eq_some ((PMF.mem_support_pure_iff _ _).mp hmem).symm ▸
+            (lookupSlot_lt hlook).trans_le (hHit hok)⟩
 
 private theorem eval_lazyIntCtxt_eq_ideal [DecidableEq C] [DecidableEq D] [DecidableEq N₁]
     [DecidableEq N₂] [Fintype N₁] [Fintype K'] [Nonempty K']
@@ -733,32 +630,26 @@ private theorem eval_lazyIntCtxt_eq_ideal [DecidableEq C] [DecidableEq D] [Decid
       simpa only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure] using
         memoize_of_none (fun _ : N₁ => PMF.uniformOfFintype K') n₁ cache h)
     (fun _ _ _ _ _ _ => rfl) (fun _ _ _ _ _ => rfl) forgeryPrefix
-    (fun out st hHit hMiss => by
-      obtain ⟨h1, h2⟩ := lazyIntCtxtWinSlot_eq_kdfFinish E validN₁ validN₂ q₁ out st hHit
+    (fun out st hHit hMiss =>
+      let ⟨h1, h2⟩ := lazyIntCtxtWinSlot_eq_kdfFinish E validN₁ validN₂ q₁ out st hHit
         (fun f hf hok hnone => hMiss f.nonce.1 (by simp [hf]) hok hnone)
-      exact ⟨h1, fun opt hmem idx hopt => h2 idx (hopt ▸ hmem)⟩)
+      ⟨h1, fun _ hmem idx hopt => h2 idx (hopt ▸ hmem)⟩)
     hA ⟨true, [], [], []⟩ rfl
-  refine ⟨heq.trans (PRF.eval_idealExperiment_eq_runWith_memoize _).symm,
+  exact ⟨heq.trans (PRF.eval_idealExperiment_eq_runWith_memoize _).symm,
     fun idx hmem => hsupp (some idx) hmem idx rfl⟩
 
 private theorem succProbability_isSome_eq_sum (μ : PMF (Option ℕ)) (q₁ : ℕ)
     (hsupp : ∀ idx, some idx ∈ μ.support → idx < q₁) :
     Game.succProbability (μ.map Option.isSome) =
       ∑ j ∈ Finset.range q₁, Game.succProbability (μ.map fun opt => decide (opt = some j)) := by
-  have henn : (μ.map Option.isSome) true =
-      ∑ j ∈ Finset.range q₁, (μ.map fun opt => decide (opt = some j)) true := by
-    have hpt (j : ℕ) : (μ.map fun opt => decide (opt = some j)) true = μ (some j) := by
-      simp [PMF.map_apply]
-    simp_rw [hpt]
-    rw [PMF.map_apply, tsum_option_eq]
-    simp only [Option.isSome_none, ↓reduceIte, Option.isSome_some]
-    rw [tsum_eq_sum fun idx hnot => by
-      by_contra hnz
-      exact hnot (Finset.mem_range.mpr (hsupp idx ((PMF.mem_support_iff μ (some idx)).mpr hnz)))]
-    simp
   apply NNReal.eq
-  simp only [Game.coe_succProbability, NNReal.coe_sum, henn,
-    ENNReal.toReal_sum fun _ _ => PMF.apply_ne_top _ _]
+  simp only [Game.coe_succProbability, NNReal.coe_sum, PMF.map_apply, eq_comm (a := true),
+    decide_eq_true_eq, tsum_ite_eq]
+  rw [tsum_option_eq, ← ENNReal.toReal_sum fun _ _ => PMF.apply_ne_top _ _]
+  simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte, Option.isSome_some, zero_add]
+  congr 1
+  exact tsum_eq_sum fun idx hnot => Classical.byContradiction fun hnz =>
+    hnot (Finset.mem_range.mpr (hsupp idx ((PMF.mem_support_iff μ (some idx)).mpr hnz)))
 
 /-- **Multi-prefix INT-CTXT security reduction for `extendNonceCipher`**: for any adaptive adversary
 `A` touching at most `q₁` distinct prefixes `n₁` across its encryption queries and candidate
@@ -780,41 +671,21 @@ theorem intCtxtAdvantage_extendNonceCipher_le [Fintype K] [Nonempty K] [Fintype 
         ∑ j ∈ Finset.range q₁,
           E.intCtxtAdvantage sampleKey' validMsg validN₂
             (slotIntCtxtReduction E validMsg validN₁ validN₂ sampleKey' j A) := by
-  have hreal :
-      ProbComp.eval ((extendNonceCipher kdf E).intCtxtExperiment (ProbComp.uniform K) validMsg
-        (validNoncePair validN₁ validN₂) A) =
-      ProbComp.eval
-        (PRF.realExperiment kdf (kdfIntCtxtReduction E validMsg validN₁ validN₂ A)) := by
-    rw [NonceCipher.eval_intCtxtExperiment, PRF.eval_realExperiment, ProbComp.eval_uniform]
-    exact congrArg (PMF.bind _) (funext fun k =>
-      (eval_run_kdfIntCtxtReduction E validMsg validN₁ validN₂ (kdf k) A).symm)
   obtain ⟨hideal, hsupp⟩ := eval_lazyIntCtxt_eq_ideal E validMsg validN₁ validN₂ hA
-  have hslot (j : ℕ) :
-      E.intCtxtAdvantage sampleKey' validMsg validN₂
-        (slotIntCtxtReduction E validMsg validN₁ validN₂ sampleKey' j A) =
-      Game.succProbability
-        (((ProbOracleComp.runWith
-          ((lazyIntCtxtSpec (C := C) (D := D) E validMsg validN₁ validN₂).oracle
-            (PMF.uniformOfFintype K'))
-          A ⟨true, [], [], []⟩).bind
-          fun (out, st) =>
-            lazyIntCtxtWinSlot E validN₁ validN₂ (PMF.uniformOfFintype K') out st).map
-          fun opt => decide (opt = some j)) := by
-    simp only [NonceCipher.intCtxtAdvantage, eval_intCtxtExperiment_slotIntCtxtReduction, hSample]
-  have hpart :
-      Game.succProbability
-          (ProbComp.eval (PRF.idealExperiment (kdfIntCtxtReduction E validMsg validN₁ validN₂ A))) =
-        ∑ j ∈ Finset.range q₁,
-          E.intCtxtAdvantage sampleKey' validMsg validN₂
-            (slotIntCtxtReduction E validMsg validN₁ validN₂ sampleKey' j A) := by
-    simp_rw [hslot, ← hideal]
-    exact succProbability_isSome_eq_sum _ q₁ hsupp
-  rw [NonceCipher.intCtxtAdvantage, hreal, ← hpart]
-  have htri := Game.advantage_triangle
-    (ProbComp.eval (PRF.realExperiment kdf (kdfIntCtxtReduction E validMsg validN₁ validN₂ A)))
+  rw [NonceCipher.intCtxtAdvantage,
+    show ProbComp.eval ((extendNonceCipher kdf E).intCtxtExperiment (ProbComp.uniform K) validMsg
+        (validNoncePair validN₁ validN₂) A) =
+      ProbComp.eval (PRF.realExperiment kdf (kdfIntCtxtReduction E validMsg validN₁ validN₂ A)) from
+      by simp only [NonceCipher.eval_intCtxtExperiment, PRF.eval_realExperiment,
+           ProbComp.eval_uniform, eval_run_kdfIntCtxtReduction]
+         rfl,
+    ← Game.advantage_pure_false]
+  refine (Game.advantage_triangle _
     (ProbComp.eval (PRF.idealExperiment (kdfIntCtxtReduction E validMsg validN₁ validN₂ A)))
-    (PMF.pure false)
-  simpa only [Game.advantage_pure_false, PRF.advantage] using htri
+    _).trans_eq ?_
+  simp only [Game.advantage_pure_false, PRF.advantage, ← hideal,
+    succProbability_isSome_eq_sum _ q₁ hsupp, NonceCipher.intCtxtAdvantage,
+    eval_intCtxtExperiment_slotIntCtxtReduction, hSample]
 
 /-! ### 4. Concrete single-prefix INT-CTXT non-vacuity witness -/
 
@@ -827,10 +698,8 @@ private def macCipher : NonceCipher Bool Unit Unit Bool Unit where
   encrypt k _ _ _ := k
   decrypt k c _ _ := if c == k then some () else none
 
-private theorem macCipher_correct : macCipher.Correct := by
-  intro k m _ _
-  cases m
-  simp [macCipher]
+private theorem macCipher_correct : macCipher.Correct :=
+  fun k ⟨⟩ _ _ => by simp [macCipher]
 
 private theorem runWith_macCipher_logged (k : Bool) (st : NonceCipher.IntCtxtState Bool Unit Unit)
     (hlog : (⟨k, (), ()⟩ : NonceCipher.Forgery Bool Unit Unit) ∈ st.log)
@@ -842,24 +711,15 @@ private theorem runWith_macCipher_logged (k : Bool) (st : NonceCipher.IntCtxtSta
       PMF.pure false := by
   induction prog using ProbOracleComp.induction generalizing st with
   | pure out =>
-    simp only [ProbOracleComp.runWith_pure, PMF.pure_map]
-    cases out with
-    | none => rfl
-    | some f =>
-      rcases f with ⟨c, ⟨⟩, ⟨⟩⟩
-      by_cases hck : c = k
-      · subst hck
-        simp [NonceCipher.intCtxtWins, hlog]
-      · simp [NonceCipher.intCtxtWins, macCipher, hck]
+    rcases out with _ | ⟨c, ⟨⟩, ⟨⟩⟩
+    · simp [runWith_norm]
+    · by_cases hck : c = k <;> simp [runWith_norm, NonceCipher.intCtxtWins, macCipher, hck, hlog]
   | sample_bind _ _ ih =>
-    simp only [ProbOracleComp.runWith_sample_bind, PMF.map_bind]
-    simp_rw [ih _ st hlog]
-    exact PMF.bind_const _ _
-  | query_bind q _ ih =>
-    simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, PMF.map_bind,
-      NonceCipher.intCtxtOracle]
+    simp only [runWith_norm, pmf_norm, ih _ st hlog, PMF.bind_const]
+  | query_bind _ _ ih =>
+    simp only [runWith_norm, pmf_norm, NonceCipher.intCtxtOracle]
     split_ifs <;> simp only [ProbComp.eval_pure, PMF.pure_bind]
-    · exact ih _ _ (List.mem_cons_of_mem _ hlog)
+    · exact ih _ _ (.tail _ hlog)
     · exact ih _ _ hlog
 
 private theorem intCtxtAdvantage_macCipher_le_half
@@ -867,55 +727,31 @@ private theorem intCtxtAdvantage_macCipher_le_half
       (Option (NonceCipher.Forgery Bool Unit Unit))) :
     macCipher.intCtxtAdvantage (ProbComp.uniform Bool) (fun _ => true) (fun _ => true) B ≤
       (1 : ℝ≥0) / 2 := by
-  have hbind : ∀ prog : ProbOracleComp (fun _ : NonceCipher.EncQuery Unit Unit Unit => Option Bool)
-      (Option (NonceCipher.Forgery Bool Unit Unit)),
-      ((PMF.uniformOfFintype Bool).bind fun k =>
-        (ProbOracleComp.runWith
-          (fun q s => ProbComp.eval (macCipher.intCtxtOracle (fun _ => true) (fun _ => true) k q s))
-          prog ⟨true, [], []⟩).map
-            (fun (out, st') => macCipher.intCtxtWins (fun _ => true) k out st')) true ≤
-        (1 : ℝ≥0∞) / 2 := by
-    intro prog
-    induction prog using ProbOracleComp.induction with
-    | pure out =>
-      cases out with
-      | none => simp [ProbOracleComp.runWith_pure]
-      | some f =>
-        rcases f with ⟨c, ⟨⟩, ⟨⟩⟩
-        simp only [ProbOracleComp.runWith_pure, PMF.pure_map, NonceCipher.intCtxtWins_some,
-          List.not_mem_nil, not_false_eq_true, decide_true, Bool.and_self, Bool.true_and,
-          macCipher, PMF.bind_apply, PMF.uniformOfFintype_apply, PMF.pure_apply, Fintype.card_bool,
-          Nat.cast_ofNat, tsum_bool]
-        cases c <;> simp [one_div]
-    | sample_bind k _ ih =>
-      simp_rw [ProbOracleComp.runWith_sample_bind, PMF.map_bind]
-      rw [PMF.bind_comm, PMF.bind_apply]
-      calc ∑' r : Fin (k + 1), (ProbComp.unifFin k).eval r * _
-          ≤ ∑' r : Fin (k + 1), (ProbComp.unifFin k).eval r * ((1 : ℝ≥0∞) / 2) :=
-            tsum_le_tsum fun r => mul_le_mul_right (ih r) _
-        _ = (∑' r : Fin (k + 1), (ProbComp.unifFin k).eval r) * ((1 : ℝ≥0∞) / 2) :=
-            ENNReal.tsum_mul_right
-        _ = (1 : ℝ≥0∞) / 2 := by rw [PMF.tsum_coe, one_mul]
-    | query_bind q cont _ =>
-      rcases q with ⟨⟨⟩, ⟨⟩, ⟨⟩⟩
-      have hstep (k : Bool) :
-          (ProbOracleComp.runWith
-            (fun q' s => ProbComp.eval
-              (macCipher.intCtxtOracle (fun _ => true) (fun _ => true) k q' s))
-            (ProbOracleComp.query ⟨(), (), ()⟩ >>= cont) ⟨true, [], []⟩).map
-              (fun (out, st') => macCipher.intCtxtWins (fun _ => true) k out st') =
-            PMF.pure false := by
-        simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
-          NonceCipher.intCtxtOracle, macCipher, List.not_mem_nil, not_false_eq_true, decide_true,
-          Bool.and_self, ↓reduceIte, ProbComp.eval_pure, PMF.pure_bind]
-        exact runWith_macCipher_logged k _ List.mem_cons_self (cont _)
-      simp_rw [hstep]
-      simp [PMF.bind_const]
-  rw [NonceCipher.intCtxtAdvantage, NonceCipher.eval_intCtxtExperiment, ProbComp.eval_uniform]
-  have hle := hbind B
-  rw [← NNReal.coe_le_coe]
-  simp only [Game.coe_succProbability, NNReal.coe_div, NNReal.coe_one, NNReal.coe_ofNat]
-  exact (ENNReal.toReal_mono (by simp) hle).trans_eq (by simp)
+  rw [NonceCipher.intCtxtAdvantage, NonceCipher.eval_intCtxtExperiment, ProbComp.eval_uniform,
+    ← NNReal.coe_le_coe, Game.coe_succProbability]
+  refine (ENNReal.toReal_mono (by simp) (?_ : _ ≤ (1 : ℝ≥0∞) / 2)).trans_eq (by simp)
+  induction B using ProbOracleComp.induction with
+  | pure out =>
+    rcases out with _ | ⟨c, ⟨⟩, ⟨⟩⟩
+    · simp [runWith_norm]
+    · simp only [runWith_norm, pmf_norm, NonceCipher.intCtxtWins_some, List.not_mem_nil,
+        not_false_eq_true, decide_true, Bool.and_self, Bool.true_and, macCipher, PMF.bind_apply,
+        PMF.uniformOfFintype_apply, PMF.pure_apply, Fintype.card_bool, Nat.cast_ofNat, tsum_bool]
+      cases c <;> simp [one_div]
+  | sample_bind _ _ ih =>
+    simp_rw [ProbOracleComp.runWith_sample_bind, PMF.map_bind]
+    rw [PMF.bind_comm, PMF.bind_apply]
+    exact (tsum_le_tsum fun r => mul_le_mul_right (ih r) _).trans_eq
+      (by rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul])
+  | query_bind q cont _ =>
+    rcases q with ⟨⟨⟩, ⟨⟩, ⟨⟩⟩
+    have hstep (k : Bool) : ProbComp.eval
+        (macCipher.intCtxtOracle (fun _ => true) (fun _ => true) k ⟨(), (), ()⟩ ⟨true, [], []⟩) =
+        PMF.pure (some k, ⟨true, [()], [⟨k, (), ()⟩]⟩) := by
+      simp [NonceCipher.intCtxtOracle, macCipher]
+    simp_rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, hstep, PMF.pure_bind]
+    simp [fun k => runWith_macCipher_logged k ⟨true, [()], [⟨k, (), ()⟩]⟩ List.mem_cons_self
+      (cont (some k)), PMF.bind_const]
 
 /-- Concrete single-prefix (`S = {false}`, `S.card = 1`) non-vacuity witness exercising
 `correct_extendNonceCipher`, `PrefixBudgeted.of_queriesSatisfy_finset` (with reachable outputs

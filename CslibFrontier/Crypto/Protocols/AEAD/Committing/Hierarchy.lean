@@ -7,8 +7,6 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-public import CslibFrontier.Computability.Probabilistic.Parameter
 public import CslibFrontier.Crypto.Computational.Encryption.NonceBased.Committing
 public import CslibFrontier.Init
 import CslibFrontier.Crypto.Game.Order
@@ -151,40 +149,29 @@ theorem context_ne_iff_claim_ne (lhs rhs : CMTClaim K D N) :
     (lhs.key, lhs.nonce, lhs.ad) ≠ (rhs.key, rhs.nonce, rhs.ad) ↔ lhs ≠ rhs := by
   rcases lhs with ⟨k₁, d₁, n₁⟩
   rcases rhs with ⟨k₂, d₂, n₂⟩
-  constructor <;> intro h heq <;> apply h
-  · cases heq
-    rfl
-  · simp only [Prod.mk.injEq] at heq
-    rcases heq with ⟨rfl, rfl, rfl⟩
-    rfl
+  simp only [ne_eq, Prod.mk.injEq, CMTClaim.mk.injEq]
+  exact ⟨fun h ⟨hk, hd, hn⟩ => h ⟨hk, hn, hd⟩, fun h ⟨hk, hn, hd⟩ => h ⟨hk, hd, hn⟩⟩
 
 /-- Every `CMT-1` collision is a `CMT-3` collision. -/
 theorem isCMT3Collision_of_isCMT1Collision {E : NonceCipher K M D C N}
     {validKey : K → Bool} {validNonce : N → Bool} {col : CMTCollision K D N C}
     (h : E.IsCMT1Collision validKey validNonce col) :
-    IsCMT3Collision E validKey validNonce col := by
-  rcases h with ⟨hk₁, hk₂, hn₁, hn₂, hne, hd₁, hd₂⟩
-  refine ⟨hk₁, hk₂, hn₁, hn₂, ?_, hd₁, hd₂⟩
-  intro heq
-  exact hne (congrArg Prod.fst heq)
+    IsCMT3Collision E validKey validNonce col :=
+  ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, fun heq => h.2.2.2.2.1 (congrArg Prod.fst heq), h.2.2.2.2.2⟩
 
 /-- Every `CMT-3` collision is a `CMT-4` collision. -/
 theorem IsCMT3Collision.isCMT4Collision {E : NonceCipher K M D C N}
     {validKey : K → Bool} {validNonce : N → Bool} {col : CMTCollision K D N C}
     (h : IsCMT3Collision E validKey validNonce col) :
     E.IsCMT4Collision validKey validNonce col := by
-  rw [isCMT4Collision_iff_ne_claim]
-  rcases h with ⟨hk₁, hk₂, hn₁, hn₂, hne, hd₁, hd₂⟩
-  exact ⟨hk₁, hk₂, hn₁, hn₂, (context_ne_iff_claim_ne col.lhs col.rhs).mp hne, hd₁, hd₂⟩
+  simpa only [IsCMT3Collision, isCMT4Collision_iff_ne_claim, context_ne_iff_claim_ne] using h
 
 /-- Every `CMT-4` collision is a `CMT-3` collision (by determinism of `E.decrypt`). -/
 theorem isCMT3Collision_of_isCMT4Collision {E : NonceCipher K M D C N}
     {validKey : K → Bool} {validNonce : N → Bool} {col : CMTCollision K D N C}
     (h : E.IsCMT4Collision validKey validNonce col) :
     IsCMT3Collision E validKey validNonce col := by
-  rw [isCMT4Collision_iff_ne_claim] at h
-  rcases h with ⟨hk₁, hk₂, hn₁, hn₂, hne, hd₁, hd₂⟩
-  exact ⟨hk₁, hk₂, hn₁, hn₂, (context_ne_iff_claim_ne col.lhs col.rhs).mpr hne, hd₁, hd₂⟩
+  simpa only [IsCMT3Collision, isCMT4Collision_iff_ne_claim, context_ne_iff_claim_ne] using h
 
 /-- For every deterministic `NonceCipher`, decryption-based `CMT-3` and `CMT-4` collisions
 coincide identically. -/
@@ -230,11 +217,9 @@ theorem cmt3Experiment_eq_cmt4Experiment [DecidableEq K] [DecidableEq D] [Decida
     (E : NonceCipher K M D C N) (validKey : K → Bool) (validNonce : N → Bool)
     (adversary : ProbComp (CMTCollision K D N C)) :
     cmt3Experiment E validKey validNonce adversary =
-      E.cmt4Experiment validKey validNonce adversary := by
-  simp only [cmt3Experiment, cmt4Experiment]
-  congr 1
-  funext col
-  exact isCMT3CollisionBool_eq_isCMT4CollisionBool E validKey validNonce col
+      E.cmt4Experiment validKey validNonce adversary :=
+  congrArg (· <$> adversary)
+    (funext (isCMT3CollisionBool_eq_isCMT4CollisionBool E validKey validNonce))
 
 /-- Concrete monotonicity bound: `CMT-1` winning probability is at most `CMT-3` winning
 probability. -/
@@ -242,17 +227,18 @@ theorem succProbability_cmt1Experiment_le_cmt3 [DecidableEq K] [DecidableEq D] [
     (E : NonceCipher K M D C N) (validKey : K → Bool) (validNonce : N → Bool)
     (adversary : ProbComp (CMTCollision K D N C)) :
     Game.succProbability (ProbComp.eval (E.cmt1Experiment validKey validNonce adversary)) ≤
-      Game.succProbability (ProbComp.eval (cmt3Experiment E validKey validNonce adversary)) := by
-  rw [cmt3Experiment_eq_cmt4Experiment]
-  exact succProbability_cmt1Experiment_le_cmt4 E validKey validNonce adversary
+      Game.succProbability (ProbComp.eval (cmt3Experiment E validKey validNonce adversary)) :=
+  cmt3Experiment_eq_cmt4Experiment E validKey validNonce adversary ▸
+    succProbability_cmt1Experiment_le_cmt4 E validKey validNonce adversary
 
 /-- Exact equality of `CMT-3` and `CMT-4` decryption-based winning probabilities. -/
 theorem succProbability_cmt4Experiment_eq_cmt3 [DecidableEq K] [DecidableEq D] [DecidableEq N]
     (E : NonceCipher K M D C N) (validKey : K → Bool) (validNonce : N → Bool)
     (adversary : ProbComp (CMTCollision K D N C)) :
     Game.succProbability (ProbComp.eval (E.cmt4Experiment validKey validNonce adversary)) =
-      Game.succProbability (ProbComp.eval (cmt3Experiment E validKey validNonce adversary)) := by
-  rw [cmt3Experiment_eq_cmt4Experiment]
+      Game.succProbability (ProbComp.eval (cmt3Experiment E validKey validNonce adversary)) :=
+  congrArg (Game.succProbability ∘ ProbComp.eval)
+    (cmt3Experiment_eq_cmt4Experiment E validKey validNonce adversary).symm
 
 end DecryptionHierarchy
 
@@ -298,23 +284,7 @@ theorem CMT4.cmt3
     {validKey validNonce : ℕ → List Bool → Bool}
     (h4 : CMT4 E validKey validNonce) :
     CMT3 E validKey validNonce := by
-  apply CMT3.of_negligible
-  intro A hA
-  have hneg := h4.negligible A hA
-  negligible using fun n => (succProbability_cmt4Experiment_eq_cmt3 (E n) (validKey n)
-    (validNonce n) (A n [])).ge
-
-/-- Context commitment (`CMT3`) implies key commitment (`CMT1`). -/
-theorem CMT3.cmt1
-    {E : ℕ → NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)}
-    {validKey validNonce : ℕ → List Bool → Bool}
-    (h3 : CMT3 E validKey validNonce) :
-    CMT1 E validKey validNonce := by
-  apply CMT1.of_negligible
-  intro A hA
-  have hneg := h3.negligible A hA
-  negligible using fun n =>
-    succProbability_cmt1Experiment_le_cmt3 (E n) (validKey n) (validNonce n) (A n [])
+  simpa only [CMT3, CMT4, cmt3Experiment_eq_cmt4Experiment] using h4
 
 /-- Context commitment (`CMT3`) implies full commitment (`CMT4`) for deterministic `NonceCipher`. -/
 theorem CMT3.cmt4
@@ -322,11 +292,15 @@ theorem CMT3.cmt4
     {validKey validNonce : ℕ → List Bool → Bool}
     (h3 : CMT3 E validKey validNonce) :
     CMT4 E validKey validNonce := by
-  apply CMT4.of_negligible
-  intro A hA
-  have hneg := h3.negligible A hA
-  negligible using fun n =>
-    (succProbability_cmt4Experiment_eq_cmt3 (E n) (validKey n) (validNonce n) (A n [])).le
+  simpa only [CMT3, CMT4, cmt3Experiment_eq_cmt4Experiment] using h3
+
+/-- Context commitment (`CMT3`) implies key commitment (`CMT1`). -/
+theorem CMT3.cmt1
+    {E : ℕ → NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)}
+    {validKey validNonce : ℕ → List Bool → Bool}
+    (h3 : CMT3 E validKey validNonce) :
+    CMT1 E validKey validNonce :=
+  h3.cmt4.cmt1
 
 /-- Exact equivalence between `CMT4` and `CMT3` for deterministic `NonceCipher` families. -/
 theorem cmt4_iff_cmt3
@@ -465,21 +439,17 @@ theorem isEncCMT4CollisionBool_eq_true_iff [DecidableEq K] [DecidableEq M] [Deci
 theorem IsEncCMT1Collision.isEncCMT3Collision {E : NonceCipher K M D C N}
     {validKey : K → Bool} {validNonce : N → Bool} {col : CMTEncCollision K M D N}
     (h : IsEncCMT1Collision E validKey validNonce col) :
-    IsEncCMT3Collision E validKey validNonce col := by
-  rcases h with ⟨hk₁, hk₂, hn₁, hn₂, hne, heq⟩
-  exact ⟨hk₁, hk₂, hn₁, hn₂, fun hc => hne (congrArg Prod.fst hc), heq⟩
+    IsEncCMT3Collision E validKey validNonce col :=
+  ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, fun hc => h.2.2.2.2.1 (congrArg Prod.fst hc), h.2.2.2.2.2⟩
 
 /-- Every encryption-based `CMT-3` collision is an encryption-based `CMT-4` collision. -/
 theorem IsEncCMT3Collision.isEncCMT4Collision {E : NonceCipher K M D C N}
     {validKey : K → Bool} {validNonce : N → Bool} {col : CMTEncCollision K M D N}
     (h : IsEncCMT3Collision E validKey validNonce col) :
-    IsEncCMT4Collision E validKey validNonce col := by
-  rcases h with ⟨hk₁, hk₂, hn₁, hn₂, hne, heq⟩
-  refine ⟨hk₁, hk₂, hn₁, hn₂, ?_, heq⟩
-  intro hc
-  apply hne
-  simp only [Prod.mk.injEq] at hc ⊢
-  exact ⟨hc.1, hc.2.1, hc.2.2.1⟩
+    IsEncCMT4Collision E validKey validNonce col :=
+  ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, fun hc => by
+    simp only [Prod.mk.injEq] at hc
+    exact h.2.2.2.2.1 (Prod.ext hc.1 (Prod.ext hc.2.1 hc.2.2.1)), h.2.2.2.2.2⟩
 
 /-- For any `Correct` cipher, encryption-based `CMT-4` and `CMT-3` collisions coincide: fixing
 `(k, n, d)` makes `E.encrypt k · d n` injective via `E.decrypt`. -/
@@ -488,19 +458,14 @@ theorem isEncCMT4Collision_iff_isEncCMT3Collision_of_correct {E : NonceCipher K 
     (col : CMTEncCollision K M D N) :
     IsEncCMT4Collision E validKey validNonce col ↔
       IsEncCMT3Collision E validKey validNonce col := by
-  constructor
-  · rintro ⟨hk₁, hk₂, hn₁, hn₂, hne, heq⟩
-    refine ⟨hk₁, hk₂, hn₁, hn₂, ?_, heq⟩
-    intro hc
-    simp only [Prod.mk.injEq] at hc
-    rcases hc with ⟨hk, hn, hd⟩
-    have hm : col.lhs.msg = col.rhs.msg := by
-      have h1 := hcorr col.lhs.key col.lhs.msg col.lhs.ad col.lhs.nonce
-      have h2 := hcorr col.rhs.key col.rhs.msg col.rhs.ad col.rhs.nonce
-      rw [heq, hk, hn, hd] at h1
-      exact Option.some.inj (h1.symm.trans h2)
-    exact hne (by simp [hk, hn, hd, hm])
-  · exact IsEncCMT3Collision.isEncCMT4Collision
+  refine ⟨fun ⟨hk₁, hk₂, hn₁, hn₂, hne, heq⟩ => ⟨hk₁, hk₂, hn₁, hn₂, fun hc => ?_, heq⟩,
+    IsEncCMT3Collision.isEncCMT4Collision⟩
+  simp only [Prod.mk.injEq] at hc
+  rcases hc with ⟨hk, hn, hd⟩
+  have h1 := hcorr col.lhs.key col.lhs.msg col.lhs.ad col.lhs.nonce
+  have h2 := hcorr col.rhs.key col.rhs.msg col.rhs.ad col.rhs.nonce
+  rw [heq, hk, hn, hd] at h1
+  exact hne (by simp [hk, hn, hd, Option.some.inj (h1.symm.trans h2)])
 
 /-- Typed encryption-based `CMT-1` experiment. -/
 @[expose]
@@ -526,17 +491,24 @@ def encCMT4Experiment [DecidableEq K] [DecidableEq M] [DecidableEq D] [Decidable
     (adversary : ProbComp (CMTEncCollision K M D N)) : ProbComp Bool :=
   isEncCMT4CollisionBool E validKey validNonce <$> adversary
 
+private theorem succProbability_map_le {α : Type} {f g : α → Bool}
+    (h : ∀ x, f x = true → g x = true) (adv : ProbComp α) :
+    Game.succProbability (ProbComp.eval (f <$> adv)) ≤
+      Game.succProbability (ProbComp.eval (g <$> adv)) :=
+  Game.succProbability_mono (by
+    simpa only [ProbComp.eval_map] using Probability.PMF.map_true_mono _ fun x _ => h x)
+
 /-- Concrete monotonicity: encryption-based `CMT-1` success is at most encryption-based `CMT-3`. -/
 theorem succProbability_encCMT1Experiment_le_encCMT3 [DecidableEq K] [DecidableEq D]
     [DecidableEq N] [DecidableEq C] (E : NonceCipher K M D C N)
     (validKey : K → Bool) (validNonce : N → Bool)
     (adversary : ProbComp (CMTEncCollision K M D N)) :
     Game.succProbability (ProbComp.eval (encCMT1Experiment E validKey validNonce adversary)) ≤
-      Game.succProbability (ProbComp.eval (encCMT3Experiment E validKey validNonce adversary)) := by
-  simp only [encCMT1Experiment, encCMT3Experiment, ProbComp.eval_map]
-  refine Game.succProbability_mono (Probability.PMF.map_true_mono _ fun col _ hcol => ?_)
-  rw [isEncCMT1CollisionBool_eq_true_iff] at hcol
-  exact (isEncCMT3CollisionBool_eq_true_iff E validKey validNonce col).mpr hcol.isEncCMT3Collision
+      Game.succProbability (ProbComp.eval (encCMT3Experiment E validKey validNonce adversary)) :=
+  succProbability_map_le (fun col h =>
+    (isEncCMT3CollisionBool_eq_true_iff E validKey validNonce col).mpr
+      ((isEncCMT1CollisionBool_eq_true_iff E validKey validNonce col).mp h).isEncCMT3Collision)
+    adversary
 
 /-- Concrete monotonicity: encryption-based `CMT-3` success is at most encryption-based `CMT-4`. -/
 theorem succProbability_encCMT3Experiment_le_encCMT4 [DecidableEq K] [DecidableEq M]
@@ -544,11 +516,11 @@ theorem succProbability_encCMT3Experiment_le_encCMT4 [DecidableEq K] [DecidableE
     (validKey : K → Bool) (validNonce : N → Bool)
     (adversary : ProbComp (CMTEncCollision K M D N)) :
     Game.succProbability (ProbComp.eval (encCMT3Experiment E validKey validNonce adversary)) ≤
-      Game.succProbability (ProbComp.eval (encCMT4Experiment E validKey validNonce adversary)) := by
-  simp only [encCMT3Experiment, encCMT4Experiment, ProbComp.eval_map]
-  refine Game.succProbability_mono (Probability.PMF.map_true_mono _ fun col _ hcol => ?_)
-  rw [isEncCMT3CollisionBool_eq_true_iff] at hcol
-  exact (isEncCMT4CollisionBool_eq_true_iff E validKey validNonce col).mpr hcol.isEncCMT4Collision
+      Game.succProbability (ProbComp.eval (encCMT4Experiment E validKey validNonce adversary)) :=
+  succProbability_map_le (fun col h =>
+    (isEncCMT4CollisionBool_eq_true_iff E validKey validNonce col).mpr
+      ((isEncCMT3CollisionBool_eq_true_iff E validKey validNonce col).mp h).isEncCMT4Collision)
+    adversary
 
 /-- For a `Correct` cipher, encryption-based `CMT-4` and `CMT-3` experiments have identical
 winning probability. -/
@@ -559,10 +531,10 @@ theorem succProbability_encCMT4Experiment_eq_encCMT3_of_correct [DecidableEq K] 
     Game.succProbability (ProbComp.eval (encCMT4Experiment E validKey validNonce adversary)) =
       Game.succProbability (ProbComp.eval (encCMT3Experiment E validKey validNonce adversary)) := by
   have hfun : isEncCMT4CollisionBool E validKey validNonce =
-      isEncCMT3CollisionBool E validKey validNonce := by
-    funext col
-    rw [Bool.eq_iff_iff, isEncCMT4CollisionBool_eq_true_iff, isEncCMT3CollisionBool_eq_true_iff]
-    exact isEncCMT4Collision_iff_isEncCMT3Collision_of_correct hcorr validKey validNonce col
+      isEncCMT3CollisionBool E validKey validNonce :=
+    funext fun col => Bool.eq_iff_iff.mpr <| by
+      simpa only [isEncCMT4CollisionBool_eq_true_iff, isEncCMT3CollisionBool_eq_true_iff] using
+        isEncCMT4Collision_iff_isEncCMT3Collision_of_correct hcorr validKey validNonce col
   simp only [encCMT4Experiment, encCMT3Experiment, hfun]
 
 /-- Deterministic translation from an encryption-based collision candidate to a decryption-based
@@ -590,14 +562,18 @@ theorem isCMT3Collision_iff_exists_encCMT3Collision {E : NonceCipher K M D C N}
     obtain ⟨m₁, hm₁⟩ := Option.isSome_iff_exists.mp hd₁
     obtain ⟨m₂, hm₂⟩ := Option.isSome_iff_exists.mp hd₂
     have he₁ := htidy _ _ _ _ _ hm₁
-    have he₂ := htidy _ _ _ _ _ hm₂
-    exact ⟨m₁, m₂, he₁, hk₁, hk₂, hn₁, hn₂, hne, he₁.trans he₂.symm⟩
+    exact ⟨m₁, m₂, he₁, hk₁, hk₂, hn₁, hn₂, hne, he₁.trans (htidy _ _ _ _ _ hm₂).symm⟩
   · rintro ⟨m₁, m₂, he₁, hk₁, hk₂, hn₁, hn₂, hne, heq⟩
-    refine ⟨hk₁, hk₂, hn₁, hn₂, hne, ?_, ?_⟩
-    · rw [← he₁, hcorr]
-      rfl
-    · rw [← he₁, heq, hcorr]
-      rfl
+    exact ⟨hk₁, hk₂, hn₁, hn₂, hne, by rw [← he₁, hcorr]; rfl, by rw [← he₁, heq, hcorr]; rfl⟩
+
+private theorem succProbability_encToDec_le {E : NonceCipher K M D C N}
+    {P : CMTEncCollision K M D N → Bool} {Q : CMTCollision K D N C → Bool}
+    (h : ∀ col, P col = true → Q (encToDecCMTCollision E col) = true)
+    (adversary : ProbComp (CMTEncCollision K M D N)) :
+    Game.succProbability (ProbComp.eval (P <$> adversary)) ≤
+      Game.succProbability (ProbComp.eval (Q <$> (encToDecCMTCollision E <$> adversary))) := by
+  rw [Functor.map_map]
+  exact succProbability_map_le h adversary
 
 /-- Concrete reduction: for a `Correct` cipher, `encToDecCMTCollision` turns every
 encryption-based `CMT-1` collision into a decryption-based `CMT-1` collision. -/
@@ -607,13 +583,12 @@ theorem succProbability_encCMT1Experiment_le_cmt1 [DecidableEq K] [DecidableEq C
     (adversary : ProbComp (CMTEncCollision K M D N)) :
     Game.succProbability (ProbComp.eval (encCMT1Experiment E validKey validNonce adversary)) ≤
       Game.succProbability (ProbComp.eval
-        (E.cmt1Experiment validKey validNonce (encToDecCMTCollision E <$> adversary))) := by
-  simp only [encCMT1Experiment, cmt1Experiment, Functor.map_map, ProbComp.eval_map]
-  refine Game.succProbability_mono (Probability.PMF.map_true_mono _ fun col _ hcol => ?_)
-  rw [isEncCMT1CollisionBool_eq_true_iff] at hcol
-  rcases hcol with ⟨hk₁, hk₂, hn₁, hn₂, hne, heq⟩
-  exact (isCMT1CollisionBool_eq_true_iff E validKey validNonce _).mpr
-    (IsCMT1Collision.of_encrypt_eq hcorr hk₁ hk₂ hn₁ hn₂ hne heq)
+        (E.cmt1Experiment validKey validNonce (encToDecCMTCollision E <$> adversary))) :=
+  succProbability_encToDec_le (fun col h => by
+    rcases (isEncCMT1CollisionBool_eq_true_iff E validKey validNonce col).mp h with
+      ⟨hk₁, hk₂, hn₁, hn₂, hne, heq⟩
+    exact (isCMT1CollisionBool_eq_true_iff E validKey validNonce _).mpr
+      (IsCMT1Collision.of_encrypt_eq hcorr hk₁ hk₂ hn₁ hn₂ hne heq)) adversary
 
 /-- Concrete reduction: for a `Correct` cipher, `encToDecCMTCollision` turns every
 encryption-based `CMT-3` collision into a decryption-based `CMT-3` collision. -/
@@ -623,13 +598,12 @@ theorem succProbability_encCMT3Experiment_le_cmt3 [DecidableEq K] [DecidableEq D
     (adversary : ProbComp (CMTEncCollision K M D N)) :
     Game.succProbability (ProbComp.eval (encCMT3Experiment E validKey validNonce adversary)) ≤
       Game.succProbability (ProbComp.eval
-        (cmt3Experiment E validKey validNonce (encToDecCMTCollision E <$> adversary))) := by
-  simp only [encCMT3Experiment, cmt3Experiment, Functor.map_map, ProbComp.eval_map]
-  refine Game.succProbability_mono (Probability.PMF.map_true_mono _ fun col _ hcol => ?_)
-  rw [isEncCMT3CollisionBool_eq_true_iff] at hcol
-  rcases hcol with ⟨hk₁, hk₂, hn₁, hn₂, hne, heq⟩
-  exact (isCMT3CollisionBool_eq_true_iff E validKey validNonce _).mpr
-    (IsCMT3Collision.of_encrypt_eq hcorr hk₁ hk₂ hn₁ hn₂ hne heq)
+        (cmt3Experiment E validKey validNonce (encToDecCMTCollision E <$> adversary))) :=
+  succProbability_encToDec_le (fun col h => by
+    rcases (isEncCMT3CollisionBool_eq_true_iff E validKey validNonce col).mp h with
+      ⟨hk₁, hk₂, hn₁, hn₂, hne, heq⟩
+    exact (isCMT3CollisionBool_eq_true_iff E validKey validNonce _).mpr
+      (IsCMT3Collision.of_encrypt_eq hcorr hk₁ hk₂ hn₁ hn₂ hne heq)) adversary
 
 /-- Concrete reduction: for a `Correct` cipher, `encToDecCMTCollision` turns every
 encryption-based `CMT-4` collision into a decryption-based `CMT-4` collision. -/
@@ -639,13 +613,12 @@ theorem succProbability_encCMT4Experiment_le_cmt4 [DecidableEq K] [DecidableEq M
     (adversary : ProbComp (CMTEncCollision K M D N)) :
     Game.succProbability (ProbComp.eval (encCMT4Experiment E validKey validNonce adversary)) ≤
       Game.succProbability (ProbComp.eval
-        (E.cmt4Experiment validKey validNonce (encToDecCMTCollision E <$> adversary))) := by
-  simp only [encCMT4Experiment, cmt4Experiment, Functor.map_map, ProbComp.eval_map]
-  refine Game.succProbability_mono (Probability.PMF.map_true_mono _ fun col _ hcol => ?_)
-  rw [isEncCMT4CollisionBool_eq_true_iff] at hcol
-  rcases hcol with ⟨hk₁, hk₂, hn₁, hn₂, hne, heq⟩
-  exact (isCMT4CollisionBool_eq_true_iff E validKey validNonce _).mpr
-    (IsCMT4Collision.of_encrypt_eq hcorr hk₁ hk₂ hn₁ hn₂ hne heq)
+        (E.cmt4Experiment validKey validNonce (encToDecCMTCollision E <$> adversary))) :=
+  succProbability_encToDec_le (fun col h => by
+    rcases (isEncCMT4CollisionBool_eq_true_iff E validKey validNonce col).mp h with
+      ⟨hk₁, hk₂, hn₁, hn₂, hne, heq⟩
+    exact (isCMT4CollisionBool_eq_true_iff E validKey validNonce _).mpr
+      (IsCMT4Collision.of_encrypt_eq hcorr hk₁ hk₂ hn₁ hn₂ hne heq)) adversary
 
 end EncryptionHierarchy
 
@@ -703,25 +676,18 @@ theorem isPPT_encToDecCMTAdversary
       encWordEncryptInput encBits)
     {adversary : CMTEncAdversary} (hA : IsPPT encCMTEncCollision adversary) :
     IsPPT encCMTCollision (encToDecCMTAdversary E adversary) := by
-  have hmap : ComputableInPolyTime
-      (fun p : (ℕ × List Bool) × CMTEncCollision (List Bool) (List Bool) (List Bool) (List Bool) =>
-        encToDecCMTCollision (E p.1.1) p.2)
-      (encProd (encProd encUnary encBits) encCMTEncCollision) encCMTCollision := by
-    have hprep : ComputableInPolyTime
-        (fun p : (ℕ × List Bool) ×
-            CMTEncCollision (List Bool) (List Bool) (List Bool) (List Bool) =>
-          (⟨p.1.1, p.2.lhs⟩ : WordEncryptInput))
-        (encProd (encProd encUnary encBits) encCMTEncCollision) encWordEncryptInput := by
-      realize_ppt
-    have hct : ComputableInPolyTime
-        (fun p : (ℕ × List Bool) ×
-            CMTEncCollision (List Bool) (List Bool) (List Bool) (List Bool) =>
-          (E p.1.1).encrypt p.2.lhs.key p.2.lhs.msg p.2.lhs.ad p.2.lhs.nonce)
-        (encProd (encProd encUnary encBits) encCMTEncCollision) encBits :=
-      hEnc.comp hprep
-    unfold encToDecCMTCollision
-    realize_ppt
-  exact hA.map_with hmap
+  have hct : ComputableInPolyTime
+      (fun p : (ℕ × List Bool) ×
+          CMTEncCollision (List Bool) (List Bool) (List Bool) (List Bool) =>
+        (E p.1.1).encrypt p.2.lhs.key p.2.lhs.msg p.2.lhs.ad p.2.lhs.nonce)
+      (encProd (encProd encUnary encBits) encCMTEncCollision) encBits :=
+    hEnc.comp (show ComputableInPolyTime
+      (fun p : (ℕ × List Bool) ×
+          CMTEncCollision (List Bool) (List Bool) (List Bool) (List Bool) =>
+        (⟨p.1.1, p.2.lhs⟩ : WordEncryptInput)) _ encWordEncryptInput by realize_ppt)
+  refine hA.map_with ?_
+  unfold encToDecCMTCollision
+  realize_ppt
 
 /-! ### 5. Strict separation witnesses (`CMT-1 ⇏ CMT-3` and `EncCMT-3 ⇏ EncCMT-4`) -/
 
@@ -748,13 +714,9 @@ theorem not_isCMT1Collision_keyOnlyCipher (validKey validNonce : List Bool → B
     (col : CMTCollision (List Bool) (List Bool) (List Bool) (List Bool)) :
     ¬ keyOnlyCipher.IsCMT1Collision validKey validNonce col := by
   rintro ⟨_, _, _, _, hne, hd₁, hd₂⟩
-  simp only [keyOnlyCipher] at hd₁ hd₂
-  split_ifs at hd₁ with h₁
-  · split_ifs at hd₂ with h₂
-    · simp only [Bool.and_eq_true, beq_iff_eq] at h₁ h₂
-      exact hne (h₁.2.symm.trans h₂.2)
-    · simp at hd₂
-  · simp at hd₁
+  simp only [keyOnlyCipher, Option.isSome_iff_ne_none, ne_eq, ite_eq_right_iff, reduceCtorEq,
+    imp_false, not_not, Bool.and_eq_true, beq_iff_eq] at hd₁ hd₂
+  exact hne (hd₁.2.symm.trans hd₂.2)
 
 /-- `keyOnlyCipher` satisfies `CMT1` unconditionally for every validity predicate. -/
 theorem cmt1_keyOnlyCipher (validKey validNonce : ℕ → List Bool → Bool) :
@@ -762,16 +724,10 @@ theorem cmt1_keyOnlyCipher (validKey validNonce : ℕ → List Bool → Bool) :
   apply CMT1.of_negligible
   intro A _
   have hzero : ∀ n, Game.succProbability (ProbComp.eval
-      (keyOnlyCipher.cmt1Experiment (validKey n) (validNonce n) (A n []))) = 0 := by
-    intro n
-    have hfalse :
-        keyOnlyCipher.isCMT1CollisionBool (validKey n) (validNonce n) = fun _ => false := by
-      funext col
-      cases h : keyOnlyCipher.isCMT1CollisionBool (validKey n) (validNonce n) col
-      · rfl
-      · exfalso
-        exact not_isCMT1Collision_keyOnlyCipher (validKey n) (validNonce n) col
-          ((isCMT1CollisionBool_eq_true_iff _ _ _ _).mp h)
+      (keyOnlyCipher.cmt1Experiment (validKey n) (validNonce n) (A n []))) = 0 := fun n => by
+    have hfalse : keyOnlyCipher.isCMT1CollisionBool (validKey n) (validNonce n) = fun _ => false :=
+      funext fun col => Bool.eq_false_iff.mpr fun h =>
+        not_isCMT1Collision_keyOnlyCipher _ _ col ((isCMT1CollisionBool_eq_true_iff ..).mp h)
     simp [cmt1Experiment, hfalse, ProbComp.eval_map, Game.succProbability]
   negligible using fun n => (hzero n).le
 
@@ -784,16 +740,11 @@ private theorem isPPT_keyOnlyCMT3Adversary : IsPPT encCMTCollision keyOnlyCMT3Ad
 /-- Strict separation `CMT-1 ⇏ CMT-3`: `keyOnlyCipher` satisfies `CMT1` (`cmt1_keyOnlyCipher`)
 while failing `CMT3` with probability `1` at every security parameter. -/
 theorem not_cmt3_keyOnlyCipher :
-    ¬ CMT3 (fun _ => keyOnlyCipher) (fun _ _ => true) (fun _ _ => true) := by
-  intro h3
-  have hneg := h3.negligible keyOnlyCMT3Adversary isPPT_keyOnlyCMT3Adversary
-  have hone : ∀ n, Game.succProbability (ProbComp.eval
-      (cmt3Experiment keyOnlyCipher (fun _ => true) (fun _ => true)
-        (keyOnlyCMT3Adversary n []))) = 1 := by
-    intro n
-    simp [cmt3Experiment, keyOnlyCMT3Adversary, isCMT3CollisionBool, keyOnlyCipher,
-      ProbComp.eval_pure, Game.succProbability]
-  exact not_negligible_const one_ne_zero (hneg.congr hone)
+    ¬ CMT3 (fun _ => keyOnlyCipher) (fun _ _ => true) (fun _ _ => true) := fun h3 =>
+  not_negligible_const one_ne_zero <|
+    (h3.negligible keyOnlyCMT3Adversary isPPT_keyOnlyCMT3Adversary).congr fun _ => by
+      simp [cmt3Experiment, keyOnlyCMT3Adversary, isCMT3CollisionBool, keyOnlyCipher,
+        ProbComp.eval_pure, Game.succProbability]
 
 /-- An intentionally *incorrect* cipher that outputs the context `(k, n, d)` while discarding the
 message `m`: it commits to `(k, n, d)` (zero encryption-based `CMT-3` collisions) yet admits

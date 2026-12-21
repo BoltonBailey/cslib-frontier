@@ -14,7 +14,6 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Combinators
 import CslibFrontier.Probability.Product.Split
-import CslibFrontier.Tactic.SuppCases
 
 /-!
 # RFC 8452 AES-GCM-SIV Per-Nonce Key-Derivation and Multi-Nonce MRAE Hybrid Reductions
@@ -162,16 +161,14 @@ theorem isQueryBounded_mraeKdfReduction [DecidableEq M] [DecidableEq C] [Decidab
         (fun _ : DecQuery C D N => Option M)) Bool} {Q : ℕ}
     (hQ : adversary.IsQueryBounded Q) :
     (mraeKdfReduction inner validMsg validNonce adversary).IsQueryBounded Q := by
-  have hstep : ∀ (q : EncQuery M D N ⊕ DecQuery C D N) (st : MRAEState M D C N),
-      (mraeKdfHandler inner validMsg validNonce q st).IsQueryBounded 1 := fun q st => by
-    cases q <;> simp only [mraeKdfHandler] <;> split_ifs
-    · exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _)
-    · exact OracleComp.IsCostBounded.pure _ 1
-    · exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _)
-    · exact OracleComp.IsCostBounded.pure _ 1
   unfold mraeKdfReduction
-  exact OracleComp.IsCostBounded.bind_pure
-    (ProbOracleComp.IsCostBounded.run_interpret hstep hQ ⟨true, [], []⟩)
+  refine OracleComp.IsCostBounded.bind_pure
+    (ProbOracleComp.IsCostBounded.run_interpret ?_ hQ (MRAEState.mk true [] []))
+  intro q st
+  cases q <;> simp only [StateT.run, mraeKdfHandler] <;> split_ifs <;>
+    first
+    | exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _)
+    | exact OracleComp.IsCostBounded.pure _ 1
 
 private theorem run_mraeKdfReduction_eq {K : Type} [DecidableEq M] [DecidableEq C] [DecidableEq D]
     [DecidableEq N] (kdf : K → N → K') (inner : NonceCipher K' M D C N) (validMsg : M → Bool)
@@ -272,11 +269,9 @@ theorem mraeAdvantage_gcmSivCipher128_le_indepKey
   have h1 := NNReal.coe_le_coe.mpr (mraeAdvantage_derivedKeyCipher_le_indepKey
     (gcmSivDeriveKeys128 (fun k => ⇑(P k))) (gcmSivSingleKeyCipher (fun k => ⇑(P k)))
     sampleCt validMsg validNonce adversary)
-  have h2 := prfAdvantage_gcmSivDeriveKeys128_le P
-    (isQueryBounded_mraeKdfReduction (gcmSivSingleKeyCipher (fun k => ⇑(P k)))
-      validMsg validNonce hQ)
   rw [NNReal.coe_add] at h1
-  exact h1.trans (add_le_add h2 le_rfl)
+  exact h1.trans (add_le_add (prfAdvantage_gcmSivDeriveKeys128_le P
+    (isQueryBounded_mraeKdfReduction _ validMsg validNonce hQ)) le_rfl)
 
 /-- **Per-nonce KDF step for RFC 8452 `AEAD_AES_256_GCM_SIV` MRAE**: same per-nonce key-derivation
 reduction with 6 block-cipher calls per nonce and switching term `(6 * Q).choose 2 / 2 ^ 128`
@@ -305,11 +300,9 @@ theorem mraeAdvantage_gcmSivCipher256_le_indepKey
   have h1 := NNReal.coe_le_coe.mpr (mraeAdvantage_derivedKeyCipher_le_indepKey
     (gcmSivDeriveKeys256 (fun k => ⇑(P k))) (gcmSivSingleKeyCipher (fun k => ⇑(P k)))
     sampleCt validMsg validNonce adversary)
-  have h2 := prfAdvantage_gcmSivDeriveKeys256_le P
-    (isQueryBounded_mraeKdfReduction (gcmSivSingleKeyCipher (fun k => ⇑(P k)))
-      validMsg validNonce hQ)
   rw [NNReal.coe_add] at h1
-  exact h1.trans (add_le_add h2 le_rfl)
+  exact h1.trans (add_le_add (prfAdvantage_gcmSivDeriveKeys256_le P
+    (isQueryBounded_mraeKdfReduction _ validMsg validNonce hQ)) le_rfl)
 
 end MRAEReduction
 
@@ -328,17 +321,18 @@ def nonceIdx {u : ℕ} [DecidableEq N] (nonces : Fin u ↪ N) (n : N) : Option (
 @[simp, scoped grind =]
 theorem nonceIdx_eq_some_iff {u : ℕ} [DecidableEq N] (nonces : Fin u ↪ N) (n : N) (i : Fin u) :
     nonceIdx nonces n = some i ↔ nonces i = n := by
+  unfold nonceIdx
   constructor
   · intro h
-    have hs := List.find?_some (by simpa [nonceIdx] using h)
+    have hs := List.find?_some h
     exact of_decide_eq_true hs
   · intro h
-    cases hf : nonceIdx nonces n with
+    cases hf : (List.finRange u).find? fun i => decide (nonces i = n) with
     | none =>
-      simp only [nonceIdx, List.find?_eq_none, decide_eq_true_eq] at hf
+      simp only [List.find?_eq_none, decide_eq_true_eq] at hf
       exact absurd h (hf i (List.mem_finRange i))
     | some j =>
-      have hs := List.find?_some (by simpa [nonceIdx] using hf)
+      have hs := List.find?_some hf
       exact congrArg some (nonces.injective ((of_decide_eq_true hs).trans h.symm))
 
 /-- Looking up `nonces i` returns `some i`. -/
@@ -483,42 +477,18 @@ theorem isQueryBounded_mraeSingleNonceHybrid {u : ℕ} [DecidableEq M] [Decidabl
     (hQ : adversary.IsQueryBounded Q) :
     (mraeSingleNonceHybrid inner sampleCt validMsg validNonce nonces j adversary).IsQueryBounded
       Q := by
-  have hstep : ∀ (keys : Fin u → K') (q : EncQuery M D N ⊕ DecQuery C D N)
-      (st : MRAEState M D C N),
-      (mraeSingleNonceHandler inner sampleCt validMsg validNonce nonces j keys q st).IsQueryBounded
-        1 := fun keys q st => by
-    cases q with
-    | inl eq =>
-      simp only [mraeSingleNonceHandler]
-      split_ifs
-      · cases nonceIdx nonces eq.nonce with
-        | none => exact OracleComp.IsCostBounded.pure _ 1
-        | some i =>
-          dsimp only
-          split_ifs
-          · exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-              ((ProbOracleComp.IsQueryBounded.sample _).mono (Nat.zero_le 1))
-          · exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-              (ProbOracleComp.IsQueryBounded.query _)
-          · exact OracleComp.IsCostBounded.pure _ 1
-      · exact OracleComp.IsCostBounded.pure _ 1
-    | inr dq =>
-      simp only [mraeSingleNonceHandler]
-      split_ifs
-      · cases nonceIdx nonces dq.nonce with
-        | none => exact OracleComp.IsCostBounded.pure _ 1
-        | some i =>
-          dsimp only
-          split_ifs
-          · exact OracleComp.IsCostBounded.pure _ 1
-          · exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-              (ProbOracleComp.IsQueryBounded.query _)
-          · exact OracleComp.IsCostBounded.pure _ 1
-      · exact OracleComp.IsCostBounded.pure _ 1
   unfold mraeSingleNonceHybrid
-  exact ProbOracleComp.isCostBounded_sample_bind fun keys =>
+  refine ProbOracleComp.isCostBounded_sample_bind fun keys =>
     OracleComp.IsCostBounded.bind_pure
-      (ProbOracleComp.IsCostBounded.run_interpret (hstep keys) hQ ⟨true, [], []⟩)
+      (ProbOracleComp.IsCostBounded.run_interpret ?_ hQ (MRAEState.mk true [] []))
+  intro q st
+  rcases q with q | q <;> simp only [StateT.run, mraeSingleNonceHandler] <;> split_ifs <;>
+    (try split) <;> (try split_ifs) <;>
+    first
+    | exact OracleComp.IsCostBounded.pure _ 1
+    | exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _)
+    | exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
+        ((ProbOracleComp.IsQueryBounded.sample _).mono (Nat.zero_le 1))
 
 /-- Hybrid `0` of `mraeMultiNonceHybridExperiment` equals `mraeIndepKeyRealExperiment`. -/
 theorem eval_mraeMultiNonceHybridExperiment_zero {u : ℕ} [DecidableEq M] [DecidableEq C]
@@ -538,22 +508,16 @@ theorem eval_mraeMultiNonceHybridExperiment_zero {u : ℕ} [DecidableEq M] [Deci
   refine congrArg (PMF.bind (PMF.uniformOfFintype (N → K'))) (funext fun f => ?_)
   dsimp only [Function.comp_apply]
   rw [PMF.map]
-  congr 1
-  congr 1
+  congr 2
   funext q st
-  cases q with
-  | inl eq =>
-    simp only [mraeMultiNonceHybridOracle, mraeRealOracle, derivedKeyCipher]
+  cases q <;> simp only [mraeMultiNonceHybridOracle, mraeRealOracle, derivedKeyCipher] <;>
     split_ifs with hcond
-    · obtain ⟨i, hi⟩ := hvalid eq.nonce (by simp only [Bool.and_eq_true] at hcond; exact hcond.1.2)
-      simp [(nonceIdx_eq_some_iff nonces eq.nonce i).mpr hi, hi]
-    · rfl
-  | inr dq =>
-    simp only [mraeMultiNonceHybridOracle, mraeRealOracle, derivedKeyCipher]
-    split_ifs with hcond
-    · obtain ⟨i, hi⟩ := hvalid dq.nonce (by simp only [Bool.and_eq_true] at hcond; exact hcond.1.2)
-      simp [(nonceIdx_eq_some_iff nonces dq.nonce i).mpr hi, hi]
-    · rfl
+  · obtain ⟨i, hi⟩ := hvalid _ (by simp only [Bool.and_eq_true] at hcond; exact hcond.1.2)
+    simp [(nonceIdx_eq_some_iff _ _ _).mpr hi, hi]
+  · rfl
+  · obtain ⟨i, hi⟩ := hvalid _ (by simp only [Bool.and_eq_true] at hcond; exact hcond.1.2)
+    simp [(nonceIdx_eq_some_iff _ _ _).mpr hi, hi]
+  · rfl
 
 /-- Hybrid `u` of `mraeMultiNonceHybridExperiment` equals `mraeIdealExperiment`. -/
 theorem eval_mraeMultiNonceHybridExperiment_u {u : ℕ} [DecidableEq M] [DecidableEq C]
@@ -568,50 +532,24 @@ theorem eval_mraeMultiNonceHybridExperiment_u {u : ℕ} [DecidableEq M] [Decidab
         adversary) =
       ProbComp.eval (mraeIdealExperiment (D := D) sampleCt validMsg validNonce adversary) := by
   simp only [mraeMultiNonceHybridExperiment, eval_mraeIdealExperiment, ProbComp.eval_bind,
-    ProbComp.eval_uniform, ProbComp.eval_pure]
-  have hfixed (keys : Fin u → K') :
-      (ProbOracleComp.runWith
-          (fun q st => ProbComp.eval
-            (mraeMultiNonceHybridOracle inner sampleCt validMsg validNonce nonces u keys q st))
-          adversary ⟨true, [], []⟩).map (fun (guess, st) => st.ok && guess) =
-        (ProbOracleComp.runWith
-          (fun q st => ProbComp.eval
-            (mraeIdealOracle (D := D) sampleCt validMsg validNonce q st))
-          adversary ⟨true, []⟩).map (fun (guess, st) => st.ok && guess) := by
-    let proj : MRAEState M D C N → MRAEIdealState M D N := fun st => ⟨st.ok, st.seenQueries⟩
-    have hsim := ProbOracleComp.runWith_map_state
-      (fun q st => ProbComp.eval
-        (mraeMultiNonceHybridOracle inner sampleCt validMsg validNonce nonces u keys q st))
-      (fun q st => ProbComp.eval (mraeIdealOracle (D := D) sampleCt validMsg validNonce q st))
-      proj (fun q st => by
-        cases q with
-        | inl eq =>
-          simp only [mraeMultiNonceHybridOracle, mraeIdealOracle, proj]
-          split_ifs with hcond
-          · obtain ⟨i, hi⟩ := hvalid eq.nonce
-              (by simp only [Bool.and_eq_true] at hcond; exact hcond.1.2)
-            simp [(nonceIdx_eq_some_iff nonces eq.nonce i).mpr hi, i.isLt, pmf_norm,
-              Function.comp_def]
-          · simp [pmf_norm]
-        | inr dq =>
-          simp only [mraeMultiNonceHybridOracle, mraeIdealOracle, proj]
-          split_ifs with hcond
-          · obtain ⟨i, hi⟩ := hvalid dq.nonce
-              (by simp only [Bool.and_eq_true] at hcond; exact hcond.1.2)
-            simp [(nonceIdx_eq_some_iff nonces dq.nonce i).mpr hi, i.isLt, pmf_norm]
-          · simp [pmf_norm])
-      adversary ⟨true, [], []⟩
-    simpa only [PMF.map_comp, Function.comp_def, proj] using
-      congrArg (PMF.map fun p : Bool × MRAEIdealState M D N => p.2.ok && p.1) hsim
-  trans (PMF.uniformOfFintype (Fin u → K')).bind fun _ =>
-    (ProbOracleComp.runWith
-      (fun q st => ProbComp.eval (mraeIdealOracle (D := D) sampleCt validMsg validNonce q st))
-      adversary ⟨true, []⟩).map fun (guess, st) => st.ok && guess
-  · exact congrArg (PMF.bind (PMF.uniformOfFintype (Fin u → K')))
-      (funext fun keys => by
-        rw [ProbOracleComp.eval_run_interpret_eq_runWith]
-        exact hfixed keys)
-  · exact PMF.bind_const _ _
+    ProbComp.eval_uniform, ProbComp.eval_pure, runWith_norm]
+  refine (congrArg (PMF.bind (PMF.uniformOfFintype (Fin u → K'))) (funext fun keys => ?_)).trans
+    (PMF.bind_const _ _)
+  have hsim := ProbOracleComp.runWith_map_state
+    (fun q st => ProbComp.eval
+      (mraeMultiNonceHybridOracle inner sampleCt validMsg validNonce nonces u keys q st))
+    (fun q st => ProbComp.eval (mraeIdealOracle (D := D) sampleCt validMsg validNonce q st))
+    (fun st => (⟨st.ok, st.seenQueries⟩ : MRAEIdealState M D N)) (fun q st => by
+      cases q <;> simp only [mraeMultiNonceHybridOracle, mraeIdealOracle] <;> split_ifs with hcond
+      · obtain ⟨i, hi⟩ := hvalid _ (by simp only [Bool.and_eq_true] at hcond; exact hcond.1.2)
+        simp [(nonceIdx_eq_some_iff _ _ _).mpr hi, i.isLt, pmf_norm, Function.comp_def]
+      · simp [pmf_norm]
+      · obtain ⟨i, hi⟩ := hvalid _ (by simp only [Bool.and_eq_true] at hcond; exact hcond.1.2)
+        simp [(nonceIdx_eq_some_iff _ _ _).mpr hi, i.isLt, pmf_norm]
+      · simp [pmf_norm])
+    adversary ⟨true, [], []⟩
+  simpa only [PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def] using
+    congrArg (PMF.map fun p : Bool × MRAEIdealState M D N => p.2.ok && p.1) hsim
 
 /-- Shared simulation engine for `mraeSingleNonceHandler` against any external single-nonce oracle
 `extOracle` (instantiated for both the real oracle at hybrid `j` and the ideal oracle at `j + 1`):
@@ -626,44 +564,29 @@ private theorem runWith_mraeSingleNonceHandler_eq {u : ℕ} {ESt : Type}
     (extOracle : (q : EncQuery M D N ⊕ DecQuery C D N) → StateT ESt PMF
       (Sum.elim (fun _ => Option C) (fun _ => Option M) q))
     (extOk : ESt → Bool) (inv : MRAEState M D C N → ESt → Prop) (est₀ : ESt)
+    (estNext : EncQuery M D N → C → ESt → ESt)
     (hinv₀ : inv ⟨true, [], []⟩ est₀)
     (hinv_ok : ∀ lst est, inv lst est → extOk est = true)
     (hinv_mono : ∀ lst est eq ct, inv lst est →
       inv ⟨true, eq :: lst.seenQueries, ⟨ct, eq.ad, eq.nonce⟩ :: lst.log⟩ est)
+    (hinv_ext : ∀ lst est eq ct, inv lst est →
+      inv ⟨true, eq :: lst.seenQueries, ⟨ct, eq.ad, eq.nonce⟩ :: lst.log⟩ (estNext eq ct est))
     (hinv_fail : ∀ lst est, inv lst est → inv ⟨false, lst.seenQueries, lst.log⟩ est)
-    (hEncJ_inv : ∀ eq lst est opt est', inv lst est →
-      (lst.ok && validMsg eq.msg && validNonce eq.nonce && decide (eq ∉ lst.seenQueries)) = true →
-      eq.nonce = nonces j → (opt, est') ∈ (extOracle (Sum.inl eq) est).support →
-      inv (match opt with
-        | some ct => ⟨true, eq :: lst.seenQueries, ⟨ct, eq.ad, eq.nonce⟩ :: lst.log⟩
-        | none => ⟨false, lst.seenQueries, lst.log⟩) est')
-    (hEncJ_step : ∀ eq lst est, inv lst est →
+    (hEncJ : ∀ eq lst est, inv lst est →
       (lst.ok && validMsg eq.msg && validNonce eq.nonce && decide (eq ∉ lst.seenQueries)) = true →
       eq.nonce = nonces j →
-      ((extOracle (Sum.inl eq) est).map fun (opt, est') =>
-        (opt, (match opt with
-          | some ct =>
-            ⟨extOk est' && true, eq :: lst.seenQueries, ⟨ct, eq.ad, eq.nonce⟩ :: lst.log⟩
-          | none => ⟨extOk est' && false, lst.seenQueries, lst.log⟩ : MRAEState M D C N))) =
-        if j.val < thresh then
-          (ProbComp.eval (sampleCt eq.msg)).map fun ct =>
-            (some ct, (⟨true, eq :: lst.seenQueries,
-              ⟨ct, eq.ad, eq.nonce⟩ :: lst.log⟩ : MRAEState M D C N))
-        else
-          PMF.pure (some (inner.encrypt (keys' j) eq.msg eq.ad eq.nonce),
-            (⟨true, eq :: lst.seenQueries,
-              ⟨inner.encrypt (keys' j) eq.msg eq.ad eq.nonce, eq.ad, eq.nonce⟩ :: lst.log⟩ :
-                MRAEState M D C N)))
-    (hDecJ_inv : ∀ dq lst est opt est', inv lst est →
-      (lst.ok && validNonce dq.nonce && decide (dq ∉ lst.log)) = true →
-      dq.nonce = nonces j → (opt, est') ∈ (extOracle (Sum.inr dq) est).support → inv lst est')
-    (hDecJ_step : ∀ dq lst est, inv lst est →
+      extOracle (Sum.inl eq) est =
+        PMF.map (β := Sum.elim (fun _ => Option C) (fun _ => Option M) (Sum.inl eq) × ESt)
+          (fun ct => (some ct, estNext eq ct est))
+          (if j.val < thresh then ProbComp.eval (sampleCt eq.msg)
+           else PMF.pure (inner.encrypt (keys' j) eq.msg eq.ad eq.nonce)))
+    (hDecJ : ∀ dq lst est, inv lst est →
       (lst.ok && validNonce dq.nonce && decide (dq ∉ lst.log)) = true →
       dq.nonce = nonces j →
-      ((extOracle (Sum.inr dq) est).map fun (opt, est') =>
-          (opt, (⟨extOk est' && lst.ok, lst.seenQueries, lst.log⟩ : MRAEState M D C N))) =
-        if j.val < thresh then PMF.pure (none, lst)
-        else PMF.pure (inner.decrypt (keys' j) dq.ct dq.ad dq.nonce, lst))
+      extOracle (Sum.inr dq) est =
+        PMF.pure (α := Sum.elim (fun _ => Option C) (fun _ => Option M) (Sum.inr dq) × ESt)
+          (if j.val < thresh then none
+           else inner.decrypt (keys' j) dq.ct dq.ad dq.nonce, est))
     (adversary : ProbOracleComp
       (Sum.elim (fun _ : EncQuery M D N => Option C)
         (fun _ : DecQuery C D N => Option M)) Bool) :
@@ -679,103 +602,78 @@ private theorem runWith_mraeSingleNonceHandler_eq {u : ℕ} {ESt : Type}
         (fun q st => ProbComp.eval
           (mraeMultiNonceHybridOracle inner sampleCt validMsg validNonce nonces thresh keys' q st))
         adversary ⟨true, [], []⟩).map (fun (b, st) => st.ok && b) := by
-  let rep : MRAEState M D C N → ESt → MRAEState M D C N :=
-    fun lst est => ⟨extOk est && lst.ok, lst.seenQueries, lst.log⟩
-  have hInvStep : ∀ q lst est, inv lst est → ∀ a lst' est',
-      ((a, lst'), est') ∈
-        (ProbOracleComp.runWith extOracle
-          ((mraeSingleNonceHandler inner sampleCt validMsg validNonce nonces j keys q).run lst)
-          est).support →
-      inv lst' est' := fun q lst est hinv a lst' est' hmem => by
-    cases q with
-    | inl eq =>
-      simp only [StateT.run, mraeSingleNonceHandler] at hmem
-      split_ifs at hmem with hcond
-      · cases hidx : nonceIdx nonces eq.nonce with
-        | none =>
-          supp_cases hmem [hidx, runWith_norm, pmf_norm]
-          exact hinv_fail _ _ hinv
-        | some i =>
-          by_cases heq : i = j
-          · subst heq
-            supp_cases hmem [hidx, Nat.lt_irrefl, ↓reduceIte, runWith_norm, pmf_norm] with
-              ⟨⟨opt, est''⟩, hsup, he⟩
-            obtain rfl : est'' = est' := congrArg Prod.snd he
-            cases opt <;>
-              exact (by simpa using congrArg (Prod.snd ∘ Prod.fst) he : _ = lst') ▸
-                hEncJ_inv eq lst est _ est'' hinv hcond
-                  ((nonceIdx_eq_some_iff _ _ _).mp hidx).symm hsup
-          · simp only [hidx, heq, ↓reduceIte] at hmem
-            split_ifs at hmem <;> supp_cases hmem [runWith_norm, pmf_norm] <;>
-              exact hinv_mono _ _ eq _ hinv
-      · supp_cases hmem [runWith_norm, pmf_norm]
-        exact hinv_fail _ _ hinv
-    | inr dq =>
-      simp only [StateT.run, mraeSingleNonceHandler] at hmem
-      split_ifs at hmem with hcond
-      · cases hidx : nonceIdx nonces dq.nonce with
-        | none =>
-          supp_cases hmem [hidx, runWith_norm, pmf_norm]
-          exact hinv
-        | some i =>
-          by_cases heq : i = j
-          · subst heq
-            supp_cases hmem [hidx, Nat.lt_irrefl, ↓reduceIte, runWith_norm, pmf_norm] with
-              ⟨⟨_, est''⟩, hsup, he⟩
-            rcases he with ⟨⟨rfl, rfl⟩, rfl⟩
-            exact hDecJ_inv dq lst est a est'' hinv hcond
-              ((nonceIdx_eq_some_iff _ _ _).mp hidx).symm hsup
-          · simp only [hidx, heq, ↓reduceIte] at hmem
-            split_ifs at hmem <;> supp_cases hmem [runWith_norm, pmf_norm] <;> exact hinv
-      · supp_cases hmem [runWith_norm, pmf_norm]
-        exact hinv
-  have hStepEq : ∀ q lst est, inv lst est →
-      (ProbOracleComp.runWith extOracle
-          ((mraeSingleNonceHandler inner sampleCt validMsg validNonce nonces j keys q).run lst)
-          est).map (fun ((a, lst'), est') => (a, rep lst' est')) =
-        ProbComp.eval
-          (mraeMultiNonceHybridOracle inner sampleCt validMsg validNonce nonces thresh keys' q
-            (rep lst est)) := fun q lst est hinv => by
-    have hok := hinv_ok lst est hinv
-    rw [show rep lst est = lst by simp [rep, hok]]
-    cases q <;>
-      simp only [StateT.run, mraeSingleNonceHandler, mraeMultiNonceHybridOracle] <;>
+  let rep (lst : MRAEState M D C N) (est : ESt) : MRAEState M D C N :=
+    ⟨extOk est && lst.ok, lst.seenQueries, lst.log⟩
+  let h1 q lst est := ProbOracleComp.runWith extOracle
+    ((mraeSingleNonceHandler inner sampleCt validMsg validNonce nonces j keys q).run lst) est
+  let h2 q st := ProbComp.eval
+    (mraeMultiNonceHybridOracle inner sampleCt validMsg validNonce nonces thresh keys' q st)
+  have hmap {α β : Type} (p : PMF α) (g : α → β) (l : α → MRAEState M D C N) (e : α → ESt)
+      (h : ∀ x, inv (l x) (e x)) :
+      (∀ (a : β) l' e', ((a, l'), e') ∈ (p.map fun x => ((g x, l x), e x)).support → inv l' e') ∧
+      (p.map fun x => ((g x, l x), e x)).map (fun ((a, l'), e') => (a, rep l' e')) =
+        p.map (fun x => (g x, l x)) :=
+    ⟨fun _ _ _ hm => by
+      obtain ⟨x, _, hx⟩ := (PMF.mem_support_map_iff _ _ _).mp hm
+      cases hx
+      exact h x,
+    by simp [PMF.map_comp, Function.comp_def, rep, fun x => hinv_ok _ _ (h x)]⟩
+  have hpure {α : Type} (x : α) (l : MRAEState M D C N) (e : ESt) (h : inv l e) := by
+    simpa only [PMF.pure_map] using
+      hmap (PMF.pure ()) (fun _ => x) (fun _ => l) (fun _ => e) fun _ => h
+  have hStep q lst est (hinv : inv lst est) :
+      (∀ a lst' est', ((a, lst'), est') ∈ (h1 q lst est).support → inv lst' est') ∧
+      (h1 q lst est).map (fun ((a, lst'), est') => (a, rep lst' est')) = h2 q (rep lst est) := by
+    rw [show rep lst est = lst by simp [rep, hinv_ok lst est hinv]]
+    rcases q with eq | dq <;>
+      simp only [h1, h2, StateT.run, mraeSingleNonceHandler, mraeMultiNonceHybridOracle] <;>
       split_ifs with hcond
-    · cases hidx : nonceIdx nonces _ with
-      | none => simp [rep, hok, runWith_norm, pmf_norm]
+    · cases hidx : nonceIdx nonces eq.nonce with
+      | none => simpa only [runWith_norm, pmf_norm] using hpure _ _ _ (hinv_fail _ _ hinv)
       | some i =>
         by_cases heq : i = j
         · subst heq
-          simp only [Nat.lt_irrefl, ↓reduceIte, runWith_norm, pmf_norm, Function.comp_def, rep]
-          refine (congrArg (fun f => PMF.map f (extOracle (Sum.inl _) est))
-            (funext fun ⟨opt, _⟩ => by cases opt <;> rfl)).trans
-            ((hEncJ_step _ lst est hinv hcond ((nonceIdx_eq_some_iff _ _ _).mp hidx).symm).trans ?_)
-          split_ifs <;> simp [pmf_norm, ProbComp.eval_pure]
+          simp only [Nat.lt_irrefl, ↓reduceIte, runWith_norm]
+          rw [hEncJ eq lst est hinv hcond ((nonceIdx_eq_some_iff _ _ _).mp hidx).symm, PMF.map_comp]
+          by_cases hlt : i.val < thresh
+          · simpa only [hlt, ↓reduceIte, Function.comp_def, Prod.map, id_eq, pmf_norm, PMF.map]
+              using hmap (sampleCt eq.msg).eval _ _ _ fun ct => hinv_ext lst est eq ct hinv
+          · simpa only [hlt, ↓reduceIte, Function.comp_def, Prod.map, id_eq, pmf_norm] using
+              hpure _ _ _ (hinv_ext lst est eq _ hinv)
         · simp only [heq, ↓reduceIte, hlt_iff i heq, hkeys_ne i heq]
-          split_ifs <;> simp [rep, hok, runWith_norm, pmf_norm, Function.comp_def]
-    · simp [rep, hok, runWith_norm, pmf_norm]
-    · cases hidx : nonceIdx nonces _ with
-      | none => simp [rep, hok, runWith_norm, pmf_norm]
+          split_ifs
+          · simpa only [runWith_norm, pmf_norm, PMF.map] using
+              hmap (sampleCt eq.msg).eval _ _ _ fun ct => hinv_mono lst est eq ct hinv
+          · simpa only [runWith_norm, pmf_norm] using hpure _ _ _ (hinv_mono _ _ _ _ hinv)
+    · simpa only [runWith_norm, pmf_norm] using hpure _ _ _ (hinv_fail _ _ hinv)
+    · cases hidx : nonceIdx nonces dq.nonce with
+      | none => simpa only [runWith_norm, pmf_norm] using hpure _ _ _ hinv
       | some i =>
         by_cases heq : i = j
         · subst heq
-          simp only [Nat.lt_irrefl, ↓reduceIte, runWith_norm, pmf_norm, Function.comp_def, rep]
-          refine (hDecJ_step _ lst est hinv hcond
-            ((nonceIdx_eq_some_iff _ _ _).mp hidx).symm).trans ?_
-          split_ifs <;> simp [ProbComp.eval_pure]
+          simp only [Nat.lt_irrefl, ↓reduceIte, runWith_norm]
+          rw [hDecJ dq lst est hinv hcond ((nonceIdx_eq_some_iff _ _ _).mp hidx).symm, PMF.pure_map]
+          by_cases hlt : i.val < thresh <;>
+            simpa only [hlt, ↓reduceIte, Prod.map, id_eq, pmf_norm] using hpure _ _ _ hinv
         · simp only [heq, ↓reduceIte, hlt_iff i heq, hkeys_ne i heq]
-          split_ifs <;> simp [rep, hok, runWith_norm, pmf_norm]
-    · simp [rep, hok, runWith_norm, pmf_norm]
-  have hmap := congrArg (PMF.map fun p : Bool × MRAEState M D C N => p.2.ok && p.1)
-    (ProbOracleComp.runWith_run_interpret_map_state_of_invariant
-      (mraeSingleNonceHandler inner sampleCt validMsg validNonce nonces j keys) extOracle
-      (fun q st => ProbComp.eval
-        (mraeMultiNonceHybridOracle inner sampleCt validMsg validNonce nonces thresh keys' q st))
-      rep inv hInvStep hStepEq adversary ⟨true, [], []⟩ est₀ hinv₀)
-  simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure, PMF.map_bind, PMF.pure_map,
-    PMF.map_comp, Function.comp_def, rep, Bool.and_assoc, hinv_ok _ _ hinv₀, Bool.true_and]
-    at hmap ⊢
-  simpa only [PMF.map, Function.comp_def] using hmap
+          split_ifs <;> simpa only [runWith_norm, pmf_norm] using hpure _ _ _ hinv
+    · simpa only [runWith_norm, pmf_norm] using hpure _ _ _ hinv
+  simpa only [h2, runWith_norm, pmf_norm, PMF.map, rep, Bool.and_assoc, hinv_ok _ _ hinv₀,
+    Bool.true_and] using
+    congrArg (PMF.map fun p : Bool × MRAEState M D C N => p.2.ok && p.1)
+      (ProbOracleComp.runWith_run_interpret_map_state_of_invariant _ extOracle h2 rep inv
+        (fun q lst est h => (hStep q lst est h).1) (fun q lst est h => (hStep q lst est h).2)
+        adversary ⟨true, [], []⟩ est₀ hinv₀)
+
+private theorem mraeSingleNonce_encCond [DecidableEq M] [DecidableEq D] [DecidableEq N]
+    {validMsg : M → Bool} {validNonce : N → Bool} {n₀ : N}
+    {eq : EncQuery M D N} {ok₁ ok₂ : Bool} {seen₁ seen₂ : List (EncQuery M D N)}
+    (hok : ok₂ = true) (hseen : seen₂ ⊆ seen₁)
+    (hcond : (ok₁ && validMsg eq.msg && validNonce eq.nonce && decide (eq ∉ seen₁)) = true)
+    (hqn : eq.nonce = n₀) :
+    (ok₂ && validMsg eq.msg && decide (eq.nonce = n₀) && decide (eq ∉ seen₂)) = true := by
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at hcond ⊢
+  exact ⟨⟨⟨hok, hcond.1.1.2⟩, hqn⟩, fun hm => hcond.2 (hseen hm)⟩
 
 /-- Running `mraeSingleNonceHybrid` in the single-nonce real MRAE experiment reproduces hybrid `j`
 of `mraeMultiNonceHybridExperiment`. -/
@@ -800,45 +698,32 @@ theorem eval_mraeRealExperiment_mraeSingleNonceHybrid {u : ℕ} [DecidableEq M]
   dsimp only [Function.comp_apply]
   rw [ProbOracleComp.eval_run_interpret_eq_runWith]
   let inv (lst est : MRAEState M D C N) : Prop :=
-    est.ok = true ∧ (∀ q ∈ est.seenQueries, q ∈ lst.seenQueries) ∧ (∀ d ∈ est.log, d ∈ lst.log)
+    est.ok = true ∧ est.seenQueries ⊆ lst.seenQueries ∧ est.log ⊆ lst.log
   exact runWith_mraeSingleNonceHandler_eq inner sampleCt validMsg validNonce nonces j keys
     (Function.update keys j k) j.val
     (fun i hi => Function.update_of_ne hi k keys) (fun _ _ => Iff.rfl)
     (fun q st => ProbComp.eval
       (inner.mraeRealOracle validMsg (fun n => decide (n = nonces j)) k q st))
-    MRAEState.ok inv ⟨true, [], []⟩ ⟨rfl, fun _ h => h, fun _ h => h⟩
-    (fun _ _ h => h.1)
-    (fun _ _ _ _ ⟨h1, h2, h3⟩ =>
-      ⟨h1, fun _ hx => List.mem_cons_of_mem _ (h2 _ hx),
-        fun _ hx => List.mem_cons_of_mem _ (h3 _ hx)⟩)
+    MRAEState.ok inv ⟨true, [], []⟩
+    (fun eq ct est => ⟨true, eq :: est.seenQueries, ⟨ct, eq.ad, eq.nonce⟩ :: est.log⟩)
+    ⟨rfl, List.Subset.refl _, List.Subset.refl _⟩ (fun _ _ h => h.1)
+    (fun _ _ eq _ ⟨h1, h2, h3⟩ =>
+      ⟨h1, List.subset_cons_of_subset eq h2, List.subset_cons_of_subset _ h3⟩)
+    (fun _ _ eq _ ⟨_, h2, h3⟩ =>
+      ⟨rfl, List.cons_subset_cons eq h2, List.cons_subset_cons _ h3⟩)
     (fun _ _ h => h)
-    (fun eq lst est opt est' ⟨hok, hseen, hlog⟩ hcond hqn hmem => by
-      have hcond' : (est.ok && validMsg eq.msg && decide (eq.nonce = nonces j) &&
-          decide (eq ∉ est.seenQueries)) = true := by
-        simp only [Bool.and_eq_true, decide_eq_true_eq] at hcond ⊢
-        exact ⟨⟨⟨hok, hcond.1.1.2⟩, hqn⟩, fun hm => hcond.2 (hseen eq hm)⟩
-      simp only [mraeRealOracle, hcond', ↓reduceIte, pmf_norm] at hmem
-      supp_cases hmem
-      exact ⟨rfl, fun _ hx => (List.mem_cons.mp hx).elim (· ▸ List.mem_cons_self)
-          (fun ht => List.mem_cons_of_mem _ (hseen _ ht)),
-        fun _ hx => (List.mem_cons.mp hx).elim (· ▸ List.mem_cons_self)
-          (fun ht => List.mem_cons_of_mem _ (hlog _ ht))⟩)
     (fun eq lst est ⟨hok, hseen, _⟩ hcond hqn => by
-      have hcond' : (est.ok && validMsg eq.msg && decide (eq.nonce = nonces j) &&
-          decide (eq ∉ est.seenQueries)) = true := by
-        simp only [Bool.and_eq_true, decide_eq_true_eq] at hcond ⊢
-        exact ⟨⟨⟨hok, hcond.1.1.2⟩, hqn⟩, fun hm => hcond.2 (hseen eq hm)⟩
-      simp only [mraeRealOracle, hcond', ↓reduceIte, Nat.lt_irrefl, pmf_norm, Function.update_self,
-        Bool.true_and, ProbComp.eval_pure])
-    (fun dq lst est opt est' ⟨hok, hseen, hlog⟩ _ _ hmem => by
-      simp only [mraeRealOracle, pmf_norm] at hmem
-      split_ifs at hmem <;> supp_cases hmem <;> exact ⟨hok, hseen, hlog⟩)
+      have hcond' := mraeSingleNonce_encCond hok hseen hcond hqn
+      simp only [mraeRealOracle]
+      rw [ite_eq_left hcond']
+      simp [pmf_norm])
     (fun dq lst est ⟨hok, _, hlog⟩ hcond hqn => by
       have hcond' : (est.ok && decide (dq.nonce = nonces j) && decide (dq ∉ est.log)) = true := by
         simp only [Bool.and_eq_true, decide_eq_true_eq] at hcond ⊢
-        exact ⟨⟨hok, hqn⟩, fun hm => hcond.2 (hlog dq hm)⟩
-      simp only [mraeRealOracle, hcond', ↓reduceIte, Nat.lt_irrefl, pmf_norm, Function.update_self]
-      simp [hok])
+        exact ⟨⟨hok, hqn⟩, fun hm => hcond.2 (hlog hm)⟩
+      simp only [mraeRealOracle]
+      rw [ite_eq_left hcond']
+      simp [pmf_norm])
     adversary
 
 /-- Running `mraeSingleNonceHybrid` in the single-nonce ideal MRAE experiment reproduces hybrid
@@ -861,37 +746,24 @@ theorem eval_mraeIdealExperiment_mraeSingleNonceHybrid {u : ℕ} [DecidableEq M]
   refine congrArg (PMF.bind (PMF.uniformOfFintype (Fin u → K'))) (funext fun keys => ?_)
   rw [ProbOracleComp.eval_run_interpret_eq_runWith]
   let inv (lst : MRAEState M D C N) (est : MRAEIdealState M D N) : Prop :=
-    est.ok = true ∧ (∀ q ∈ est.seenQueries, q ∈ lst.seenQueries)
+    est.ok = true ∧ est.seenQueries ⊆ lst.seenQueries
   exact runWith_mraeSingleNonceHandler_eq inner sampleCt validMsg validNonce nonces j keys keys
     (j.val + 1) (fun _ _ => rfl)
     (fun i hi => ⟨fun h => lt_of_le_of_ne (Nat.lt_succ_iff.mp h) (fun he => hi (Fin.ext he)),
       Nat.lt_succ_of_lt⟩)
     (fun q st => ProbComp.eval
       (mraeIdealOracle (D := D) sampleCt validMsg (fun n => decide (n = nonces j)) q st))
-    MRAEIdealState.ok inv ⟨true, []⟩ ⟨rfl, fun _ h => h⟩
-    (fun _ _ h => h.1)
-    (fun _ _ _ _ ⟨h1, h2⟩ => ⟨h1, fun _ hx => List.mem_cons_of_mem _ (h2 _ hx)⟩)
+    MRAEIdealState.ok inv ⟨true, []⟩ (fun eq _ est => ⟨true, eq :: est.seenQueries⟩)
+    ⟨rfl, List.Subset.refl _⟩ (fun _ _ h => h.1)
+    (fun _ _ eq _ ⟨h1, h2⟩ => ⟨h1, List.subset_cons_of_subset eq h2⟩)
+    (fun _ _ eq _ ⟨_, h2⟩ => ⟨rfl, List.cons_subset_cons eq h2⟩)
     (fun _ _ h => h)
-    (fun eq lst est opt est' ⟨hok, hseen⟩ hcond hqn hmem => by
-      have hcond' : (est.ok && validMsg eq.msg && decide (eq.nonce = nonces j) &&
-          decide (eq ∉ est.seenQueries)) = true := by
-        simp only [Bool.and_eq_true, decide_eq_true_eq] at hcond ⊢
-        exact ⟨⟨⟨hok, hcond.1.1.2⟩, hqn⟩, fun hm => hcond.2 (hseen eq hm)⟩
-      simp only [mraeIdealOracle, hcond', ↓reduceIte, pmf_norm] at hmem
-      supp_cases hmem
-      exact ⟨rfl, fun _ hx => (List.mem_cons.mp hx).elim (· ▸ List.mem_cons_self)
-        (fun ht => List.mem_cons_of_mem _ (hseen _ ht))⟩)
     (fun eq lst est ⟨hok, hseen⟩ hcond hqn => by
-      have hcond' : (est.ok && validMsg eq.msg && decide (eq.nonce = nonces j) &&
-          decide (eq ∉ est.seenQueries)) = true := by
-        simp only [Bool.and_eq_true, decide_eq_true_eq] at hcond ⊢
-        exact ⟨⟨⟨hok, hcond.1.1.2⟩, hqn⟩, fun hm => hcond.2 (hseen eq hm)⟩
-      simp only [mraeIdealOracle, hcond', ↓reduceIte, Nat.lt_succ_self, ProbComp.eval_bind,
-        ProbComp.eval_pure, pmf_norm, Bool.true_and, PMF.map, Function.comp_def])
-    (fun dq lst est opt est' ⟨hok, hseen⟩ _ _ hmem => by
-      supp_cases hmem [mraeIdealOracle, pmf_norm]
-      exact ⟨hok, hseen⟩)
-    (fun dq lst est ⟨hok, _⟩ _ _ => by simp [mraeIdealOracle, hok, pmf_norm])
+      have hcond' := mraeSingleNonce_encCond hok hseen hcond hqn
+      simp only [mraeIdealOracle]
+      rw [ite_eq_left hcond']
+      simp [pmf_norm, PMF.map])
+    (fun _ _ _ _ _ _ => by simp [mraeIdealOracle, pmf_norm])
     adversary
 
 /-- **Multi-nonce independent-key MRAE hybrid bound**: when all admissible nonces belong to a
@@ -915,19 +787,15 @@ theorem mraeIndepKeyAdvantage_le_sum_single {u : ℕ} [DecidableEq M] [Decidable
   let H : ℕ → PMF Bool := fun j =>
     ProbComp.eval (mraeMultiNonceHybridExperiment inner sampleCt validMsg validNonce nonces j
       adversary)
-  have h0 : H 0 = ProbComp.eval (mraeIndepKeyRealExperiment inner validMsg validNonce adversary) :=
-    eval_mraeMultiNonceHybridExperiment_zero inner sampleCt validMsg validNonce nonces hvalid
-      adversary
-  have hu : H u =
-      ProbComp.eval (mraeIdealExperiment (D := D) sampleCt validMsg validNonce adversary) :=
-    eval_mraeMultiNonceHybridExperiment_u inner sampleCt validMsg validNonce nonces hvalid
-      adversary
-  rw [← h0, ← hu]
+  rw [← eval_mraeMultiNonceHybridExperiment_zero inner sampleCt validMsg validNonce nonces hvalid
+      adversary,
+    ← eval_mraeMultiNonceHybridExperiment_u inner sampleCt validMsg validNonce nonces hvalid
+      adversary]
   refine (Game.advantage_hybrid_le_sum H u).trans (le_of_eq ?_)
   rw [← Fin.sum_univ_eq_sum_range (fun j => Game.advantage (H j) (H (j + 1)))]
-  refine Finset.sum_congr rfl fun j _ => ?_
-  simp only [H, mraeAdvantage, eval_mraeRealExperiment_mraeSingleNonceHybrid,
-    eval_mraeIdealExperiment_mraeSingleNonceHybrid]
+  exact Finset.sum_congr rfl fun j _ => by
+    simp only [H, mraeAdvantage, eval_mraeRealExperiment_mraeSingleNonceHybrid,
+      eval_mraeIdealExperiment_mraeSingleNonceHybrid]
 
 /-- **Per-nonce KDF + multi-nonce hybrid reduction for RFC 8452 `AEAD_AES_128_GCM_SIV` MRAE**:
 reduces `gcmSivCipher128 (fun k => ⇑(P k))` MRAE advantage over a static `u`-nonce schedule
@@ -959,11 +827,10 @@ theorem mraeAdvantage_gcmSivCipher128_le_sum_singleNonce {u : ℕ}
             (fun n => decide (n = nonces j))
             (mraeSingleNonceHybrid (gcmSivSingleKeyCipher (fun k => ⇑(P k))) sampleCt validMsg
               validNonce nonces j adversary) : ℝ) := by
-  have h1 := mraeAdvantage_gcmSivCipher128_le_indepKey P sampleCt validMsg validNonce hQ
-  have h2 := NNReal.coe_le_coe.mpr (mraeIndepKeyAdvantage_le_sum_single
+  refine (mraeAdvantage_gcmSivCipher128_le_indepKey P sampleCt validMsg validNonce hQ).trans
+    (add_le_add le_rfl ?_)
+  simpa only [NNReal.coe_sum] using NNReal.coe_le_coe.mpr (mraeIndepKeyAdvantage_le_sum_single
     (gcmSivSingleKeyCipher (fun k => ⇑(P k))) sampleCt validMsg validNonce nonces hvalid adversary)
-  rw [NNReal.coe_sum] at h2
-  exact h1.trans (add_le_add le_rfl h2)
 
 /-- **Per-nonce KDF + multi-nonce hybrid reduction for RFC 8452 `AEAD_AES_256_GCM_SIV` MRAE**:
 same KDF + multi-nonce hybrid reduction with 6 block-cipher KDF calls per nonce and switching term
@@ -992,11 +859,10 @@ theorem mraeAdvantage_gcmSivCipher256_le_sum_singleNonce {u : ℕ}
             (fun n => decide (n = nonces j))
             (mraeSingleNonceHybrid (gcmSivSingleKeyCipher (fun k => ⇑(P k))) sampleCt validMsg
               validNonce nonces j adversary) : ℝ) := by
-  have h1 := mraeAdvantage_gcmSivCipher256_le_indepKey P sampleCt validMsg validNonce hQ
-  have h2 := NNReal.coe_le_coe.mpr (mraeIndepKeyAdvantage_le_sum_single
+  refine (mraeAdvantage_gcmSivCipher256_le_indepKey P sampleCt validMsg validNonce hQ).trans
+    (add_le_add le_rfl ?_)
+  simpa only [NNReal.coe_sum] using NNReal.coe_le_coe.mpr (mraeIndepKeyAdvantage_le_sum_single
     (gcmSivSingleKeyCipher (fun k => ⇑(P k))) sampleCt validMsg validNonce nonces hvalid adversary)
-  rw [NNReal.coe_sum] at h2
-  exact h1.trans (add_le_add le_rfl h2)
 
 end MultiNonceHybrid
 
