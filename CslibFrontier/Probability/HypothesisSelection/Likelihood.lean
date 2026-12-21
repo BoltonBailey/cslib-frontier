@@ -11,21 +11,18 @@ public import CslibFrontier.Init
 public import CslibFrontier.Probability.Hellinger
 public import CslibFrontier.Probability.IID
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Analysis.SpecialFunctions.Log.Basic
 
 /-!
-# Likelihood-ratio Chernoff bounds and finite-family MLE
+# Finite-family maximum likelihood estimation in Hellinger distance
 
-This module proves the Bhattacharyya / likelihood-ratio Chernoff bound for discrete distributions
-and uses it to bound the Hellinger estimation error of maximum likelihood estimation (MLE) over a
-finite family of models, building on `CslibFrontier.Probability.Hellinger` (see [Canonne2022] and
-[Tsybakov2009] for background; the discrete finite-family likelihood-ratio Chernoff and MLE
-formulations below are proved in this library).
+This module bounds the Hellinger estimation error of maximum likelihood estimation (MLE) over a
+finite family of models, building on the likelihood-ratio Bhattacharyya and Hellinger Chernoff
+bounds in `CslibFrontier.Probability.Hellinger` (re-exported via `public import`; see
+[Canonne2022] and [Tsybakov2009] for background).
 
 ## Main definitions
 
@@ -35,16 +32,16 @@ formulations below are proved in this library).
 
 ## Main results
 
-* `Cslib.Probability.PMF.toOuterMeasure_le_bhattacharyya`: single-sample likelihood-ratio tail
-  bound `(p.toOuterMeasure {a | p a ≤ q a}).toReal ≤ bhattacharyya p q`.
-* `Cslib.Probability.PMF.toOuterMeasure_iid_le_bhattacharyya_pow`: `n`-fold i.i.d.
-  likelihood-ratio Chernoff bound
-  `((iid p n).toOuterMeasure {x | iid p n x ≤ iid q n x}).toReal ≤ bhattacharyya p q ^ n`.
-* `Cslib.Probability.PMF.toOuterMeasure_iid_le_exp_hellingerDist`: exponential Hellinger form
-  `≤ Real.exp (-n * hellingerDist p q ^ 2)`.
+* `Cslib.Probability.HypothesisSelection.mle_mem`,
+  `Cslib.Probability.HypothesisSelection.le_iid_mle`: membership and optimality of `mle`.
+* `Cslib.Probability.HypothesisSelection.mle_hellingerDist_gt_le_sum_bhattacharyya`: sharp
+  Bhattacharyya sum bound for MLE over a finite family.
 * `Cslib.Probability.HypothesisSelection.mle_hellingerDist_gt_le`,
-  `Cslib.Probability.HypothesisSelection.mleFin_hellingerDist_gt_le`: MLE over `M` candidate
-  models returns a model within Hellinger radius `r` except with probability at most
+  `Cslib.Probability.HypothesisSelection.mle_hellingerDist_ge_le`,
+  `Cslib.Probability.HypothesisSelection.mleFin_hellingerDist_gt_le`,
+  `Cslib.Probability.HypothesisSelection.mleFin_hellingerDist_ge_le`,
+  `Cslib.Probability.HypothesisSelection.mleFin_hellingerDist_ge_le_of_log`: MLE over `M`
+  candidate models returns a model within Hellinger radius `r` except with probability at most
   `(M - 1) * Real.exp (-n * r ^ 2)` when the true model lies in the family.
 
 ## References
@@ -56,116 +53,6 @@ formulations below are proved in this library).
 -/
 
 public section
-
-namespace Cslib.Probability.PMF
-
-open Finset
-open scoped BigOperators ENNReal
-
-variable {α : Type*}
-
-/-- Weighted single-sample likelihood-ratio bound: the `p`-probability of `{a | c * p a ≤ q a}`
-is at most `bhattacharyya p q / √c` for every `c > 0`. -/
-theorem toOuterMeasure_mul_le_bhattacharyya_div_sqrt (p q : PMF α) {c : ℝ} (hc : 0 < c) :
-    (p.toOuterMeasure {a | c * (p a).toReal ≤ (q a).toReal}).toReal ≤
-      bhattacharyya p q / Real.sqrt c := by
-  classical
-  let s : Set α := {a | c * (p a).toReal ≤ (q a).toReal}
-  rw [PMF.toOuterMeasure_apply]
-  ennreal_to_real
-  have hpt (a : α) :
-      s.indicator (fun x => (p x).toReal) a ≤
-        Real.sqrt ((p a).toReal * (q a).toReal) / Real.sqrt c := by
-    by_cases ha : a ∈ s
-    · rw [Set.indicator_of_mem ha]
-      have hcu : c * (p a).toReal ≤ (q a).toReal := ha
-      have hp0 : 0 ≤ (p a).toReal := ENNReal.toReal_nonneg
-      have hmul : c * ((p a).toReal * (p a).toReal) ≤ (p a).toReal * (q a).toReal := by
-        rw [mul_left_comm]
-        exact mul_le_mul_of_nonneg_left hcu hp0
-      have hsqrt := Real.sqrt_le_sqrt hmul
-      rw [Real.sqrt_mul hc.le, Real.sqrt_mul_self hp0, mul_comm] at hsqrt
-      exact (le_div_iff₀ (Real.sqrt_pos.mpr hc)).mpr hsqrt
-    · rw [Set.indicator_of_notMem ha]
-      exact div_nonneg (Real.sqrt_nonneg _) (Real.sqrt_nonneg _)
-  have hsum_ind : Summable (s.indicator fun a => (p a).toReal) :=
-    (PMF.summable_toReal p).indicator s
-  have hsum_rhs : Summable (fun a => Real.sqrt ((p a).toReal * (q a).toReal) / Real.sqrt c) :=
-    (summable_sqrt_toReal_mul p q).div_const _
-  calc ∑' a, s.indicator (fun a => (p a).toReal) a
-      ≤ ∑' a, Real.sqrt ((p a).toReal * (q a).toReal) / Real.sqrt c :=
-        Summable.tsum_le_tsum hpt hsum_ind hsum_rhs
-    _ = bhattacharyya p q / Real.sqrt c := by
-        rw [tsum_div_const, bhattacharyya_eq_tsum]
-
-/-- Single-sample likelihood-ratio Chernoff bound: `(p.toOuterMeasure {a | p a ≤ q a}).toReal ≤
-bhattacharyya p q`. -/
-theorem toOuterMeasure_le_bhattacharyya (p q : PMF α) :
-    (p.toOuterMeasure {a | p a ≤ q a}).toReal ≤ bhattacharyya p q := by
-  simpa [ENNReal.toReal_le_toReal (p.apply_ne_top _) (q.apply_ne_top _)] using
-    toOuterMeasure_mul_le_bhattacharyya_div_sqrt p q zero_lt_one
-
-/-- Real-valued form of the single-sample likelihood-ratio Chernoff bound. -/
-theorem toOuterMeasure_toReal_le_bhattacharyya (p q : PMF α) :
-    (p.toOuterMeasure {a | (p a).toReal ≤ (q a).toReal}).toReal ≤ bhattacharyya p q := by
-  simpa using toOuterMeasure_mul_le_bhattacharyya_div_sqrt p q zero_lt_one
-
-/-- Weighted `n`-fold i.i.d. likelihood-ratio Chernoff bound: for `c > 0`,
-`((iid p n).toOuterMeasure {x | c * (iid p n x).toReal ≤ (iid q n x).toReal}).toReal ≤
-bhattacharyya p q ^ n / √c`. -/
-theorem toOuterMeasure_iid_mul_le_bhattacharyya_pow_div_sqrt [Finite α]
-    (p q : PMF α) (n : ℕ) {c : ℝ} (hc : 0 < c) :
-    ((iid p n).toOuterMeasure {x | c * (iid p n x).toReal ≤ (iid q n x).toReal}).toReal ≤
-      bhattacharyya p q ^ n / Real.sqrt c :=
-  (toOuterMeasure_mul_le_bhattacharyya_div_sqrt (iid p n) (iid q n) hc).trans_eq
-    (by rw [bhattacharyya_iid])
-
-/-- The `n`-fold i.i.d. likelihood-ratio Chernoff bound:
-`((iid p n).toOuterMeasure {x | iid p n x ≤ iid q n x}).toReal ≤ bhattacharyya p q ^ n`. -/
-theorem toOuterMeasure_iid_le_bhattacharyya_pow [Finite α] (p q : PMF α) (n : ℕ) :
-    ((iid p n).toOuterMeasure {x | iid p n x ≤ iid q n x}).toReal ≤ bhattacharyya p q ^ n :=
-  (toOuterMeasure_le_bhattacharyya (iid p n) (iid q n)).trans_eq (bhattacharyya_iid p q n)
-
-/-- Product form of the `n`-fold i.i.d. likelihood-ratio Chernoff bound. -/
-theorem toOuterMeasure_iid_prod_le_bhattacharyya_pow [Finite α] (p q : PMF α) (n : ℕ) :
-    ((iid p n).toOuterMeasure {x | ∏ i, p (x i) ≤ ∏ i, q (x i)}).toReal ≤
-      bhattacharyya p q ^ n := by
-  simpa only [← iid_apply] using toOuterMeasure_iid_le_bhattacharyya_pow p q n
-
-/-- Real-valued product form of the `n`-fold i.i.d. likelihood-ratio Chernoff bound. -/
-theorem toOuterMeasure_iid_prod_toReal_le_bhattacharyya_pow [Finite α]
-    (p q : PMF α) (n : ℕ) :
-    ((iid p n).toOuterMeasure {x | ∏ i, (p (x i)).toReal ≤ ∏ i, (q (x i)).toReal}).toReal ≤
-      bhattacharyya p q ^ n := by
-  simpa only [← ENNReal.toReal_prod, ← iid_apply,
-    ENNReal.toReal_le_toReal ((iid p n).apply_ne_top _) ((iid q n).apply_ne_top _)] using
-    toOuterMeasure_iid_le_bhattacharyya_pow p q n
-
-/-- Exponential upper bound on the `n`-th power of the Bhattacharyya coefficient:
-`bhattacharyya p q ^ n ≤ Real.exp (-n * hellingerSq p q)`. -/
-theorem bhattacharyya_pow_le_exp_hellingerSq (p q : PMF α) (n : ℕ) :
-    bhattacharyya p q ^ n ≤ Real.exp (-(n : ℝ) * hellingerSq p q) := by
-  rw [hellingerSq_eq_one_sub_bhattacharyya]
-  simpa only [sub_sub_cancel, neg_mul] using Real.one_sub_pow_le_exp
-    (c := (n : ℝ) * (1 - bhattacharyya p q)) (by linarith [bhattacharyya_nonneg p q]) le_rfl
-
-/-- Exponential Hellinger form of the `n`-fold i.i.d. likelihood-ratio Chernoff bound in terms of
-`hellingerSq`. -/
-theorem toOuterMeasure_iid_le_exp_hellingerSq [Finite α] (p q : PMF α) (n : ℕ) :
-    ((iid p n).toOuterMeasure {x | iid p n x ≤ iid q n x}).toReal ≤
-      Real.exp (-(n : ℝ) * hellingerSq p q) :=
-  (toOuterMeasure_iid_le_bhattacharyya_pow p q n).trans
-    (bhattacharyya_pow_le_exp_hellingerSq p q n)
-
-/-- Exponential Hellinger form of the `n`-fold i.i.d. likelihood-ratio Chernoff bound in terms of
-`hellingerDist`: `((iid p n).toOuterMeasure {x | iid p n x ≤ iid q n x}).toReal ≤
-Real.exp (-n * hellingerDist p q ^ 2)`. -/
-theorem toOuterMeasure_iid_le_exp_hellingerDist [Finite α] (p q : PMF α) (n : ℕ) :
-    ((iid p n).toOuterMeasure {x | iid p n x ≤ iid q n x}).toReal ≤
-      Real.exp (-(n : ℝ) * hellingerDist p q ^ 2) := by
-  simpa only [hellingerDist_sq] using toOuterMeasure_iid_le_exp_hellingerSq p q n
-
-end Cslib.Probability.PMF
 
 namespace Cslib.Probability.HypothesisSelection
 

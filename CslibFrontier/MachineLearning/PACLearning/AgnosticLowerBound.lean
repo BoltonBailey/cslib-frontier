@@ -12,13 +12,8 @@ public import CslibFrontier.MachineLearning.PACLearning.VCDimension
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.DescFactorialExp
 import CslibFrontier.MachineLearning.PACLearning.VCLowerBound
-import CslibFrontier.Probability.Hellinger
-import CslibFrontier.Probability.IID
 import CslibFrontier.Probability.Minimax.Assouad
-import CslibFrontier.Probability.Minimax.LeCam
-import CslibFrontier.Probability.PMF.Coin
 import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Probability.Product
 import CslibFrontier.Tactic.RealLog
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -103,17 +98,6 @@ namespace Cslib.MachineLearning.PACLearning
 /-! ### Elementary analytic and finite-`PMF` helpers -/
 
 section Helpers
-
-private theorem one_sub_dist_ge_bhattacharyya_sq_div_two {β : Type*} [Fintype β]
-    (p q : PMF β) :
-    Cslib.Probability.PMF.bhattacharyya p q ^ 2 / 2 ≤ 1 - dist p q := by
-  set B := Cslib.Probability.PMF.bhattacharyya p q
-  have h := Cslib.Probability.PMF.dist_sq_le_hellingerSq_mul_two_sub p q
-  rw [Cslib.Probability.PMF.hellingerSq_eq_one_sub_bhattacharyya] at h
-  have hsq2 : dist p q ^ 2 ≤ (1 - B ^ 2 / 2) ^ 2 := by
-    nlinarith [Cslib.Probability.PMF.bhattacharyya_nonneg p q,
-      Cslib.Probability.PMF.bhattacharyya_le_one p q]
-  nlinarith [dist_nonneg (x := p) (y := q), Cslib.Probability.PMF.bhattacharyya_le_one p q]
 
 private theorem one_sub_sqrt_one_sub_le {u : ℝ} (hu0 : 0 ≤ u) (hu1 : u ≤ 1) :
     1 - Real.sqrt (1 - u) ≤ u := by
@@ -498,7 +482,8 @@ theorem agnostic_log_lower_bound_of_dom [Finite α] {C : ConceptClass α Bool}
         ≤ ENNReal.ofReal (((Measure.pi fun _ : Fin m => q₀.toMeasure) E₀).toReal +
             ((Measure.pi fun _ : Fin m => q₁.toMeasure) E₁).toReal) :=
           ENNReal.ofReal_le_ofReal
-            ((hbc_iid ▸ one_sub_dist_ge_bhattacharyya_sq_div_two _ _).trans hlecam)
+            ((hbc_iid ▸ Cslib.Probability.PMF.bhattacharyya_sq_div_two_le_one_sub_dist _ _).trans
+              hlecam)
       _ ≤ G q₀.toMeasure ω + G q₁.toMeasure ω := by
           rw [ENNReal.ofReal_add ENNReal.toReal_nonneg ENNReal.toReal_nonneg,
             ENNReal.ofReal_toReal (measure_ne_top _ _), ENNReal.ofReal_toReal (measure_ne_top _ _)]

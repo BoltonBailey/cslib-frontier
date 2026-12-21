@@ -11,12 +11,10 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.PropertyTesting.Distribution.Basic
 import CslibFrontier.Computability.PropertyTesting.Distribution.ClosenessLowerBound.SinglePairHellinger
 import CslibFrontier.Computability.PropertyTesting.Distribution.UniformityOddLowerBound
-import CslibFrontier.Foundations.Algebra.BigOperators.OneSubProd
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Chebyshev
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.Product.Estimator
-import CslibFrontier.Probability.StatisticalDistance.ClosedForm
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -383,53 +381,6 @@ private theorem card_sq_le_of_isClosenessTester_prod_small {m k' : ℕ} {ε : �
         have : 0 ≤ (k' : ℝ) ^ 3 * ε ^ 4 := by positivity
         nlinarith
 
-private theorem bhattacharyya_piFin {α : Type*} :
-    ∀ {m : ℕ} (p q : Fin m → PMF α),
-      bhattacharyya (piFin p) (piFin q) = ∏ i, bhattacharyya (p i) (q i)
-  | 0, _, _ => by
-    rw [Fin.prod_univ_zero, bhattacharyya_eq_tsum,
-      tsum_eq_single Fin.elim0 fun x hx => absurd (Subsingleton.elim x Fin.elim0) hx]
-    simp [piFin]
-  | m + 1, p, q => by
-    rw [Fin.prod_univ_succ, ← bhattacharyya_piFin (fun j => p j.succ) (fun j => q j.succ),
-      bhattacharyya_eq_tsum, bhattacharyya_eq_tsum, bhattacharyya_eq_tsum,
-      ← (Fin.consEquiv fun _ : Fin (m + 1) => α).tsum_eq]
-    have hpt (x : α × (Fin m → α)) :
-        Real.sqrt ((piFin p (Fin.cons x.1 x.2)).toReal * (piFin q (Fin.cons x.1 x.2)).toReal) =
-          Real.sqrt ((p 0 x.1).toReal * (q 0 x.1).toReal) *
-            Real.sqrt ((piFin (fun j => p j.succ) x.2).toReal *
-              (piFin (fun j => q j.succ) x.2).toReal) := by
-      simp only [piFin_apply, Fin.prod_univ_succ, Fin.cons_zero, Fin.cons_succ, ENNReal.toReal_mul]
-      rw [← Real.sqrt_mul (mul_nonneg ENNReal.toReal_nonneg ENNReal.toReal_nonneg)]
-      congr 1
-      ring
-    have hprod_sum := (summable_sqrt_toReal_mul (piFin p) (piFin q)).comp_injective
-      (Fin.consEquiv fun _ : Fin (m + 1) => α).injective
-    simp only [Function.comp_def, Fin.consEquiv_apply, hpt] at hprod_sum ⊢
-    exact (Summable.tsum_mul_tsum (summable_sqrt_toReal_mul (p 0) (q 0))
-      (summable_sqrt_toReal_mul (piFin fun j => p j.succ) (piFin fun j => q j.succ))
-      hprod_sum).symm
-
-private theorem hellingerSq_piFin_le_sum {α : Type*} {m : ℕ} (p q : Fin m → PMF α) :
-    hellingerSq (piFin p) (piFin q) ≤ ∑ i, hellingerSq (p i) (q i) := by
-  simp_rw [hellingerSq_eq_one_sub_bhattacharyya]
-  rw [bhattacharyya_piFin]
-  exact Finset.univ.one_sub_prod_le_sum_one_sub (fun i _ => bhattacharyya_nonneg (p i) (q i))
-    fun i _ => bhattacharyya_le_one (p i) (q i)
-
-private theorem abs_bind_bool_sub_le_sqrt_hellinger {α : Type*}
-    (p q : PMF α) (K : α → PMF Bool) :
-    |((p.bind K) true).toReal - ((q.bind K) true).toReal| ≤
-      Real.sqrt (2 * hellingerSq p q) := by
-  rw [← dist_bool]
-  calc dist (p.bind K) (q.bind K)
-      ≤ Real.sqrt 2 * hellingerDist (p.bind K) (q.bind K) :=
-        dist_le_sqrt_two_mul_hellingerDist _ _
-    _ ≤ Real.sqrt 2 * hellingerDist p q :=
-        mul_le_mul_of_nonneg_left (hellingerDist_bind_le p q K) (Real.sqrt_nonneg 2)
-    _ = Real.sqrt (2 * hellingerSq p q) := by
-        rw [hellingerDist_eq_sqrt_hellingerSq, ← Real.sqrt_mul (by norm_num)]
-
 private theorem cdvv_hellinger_lt_one_tenth {m : ℕ} {r a ℓ k : ℝ}
     (hr0 : 0 < r) (hr1 : r ≤ 1) (ha0 : 0 ≤ a) (hℓ0 : 0 ≤ ℓ) (hk0 : 0 ≤ k)
     (hka : k * a = 1) (hlt : 220 * (m : ℝ) * (k * ℓ) ^ 4 / r < (1 / 10 : ℝ) ^ 2) :
@@ -510,7 +461,7 @@ theorem card_sq_le_of_isClosenessTester_prod {m k' : ℕ}
         field_simp [hm_pos.ne', show (k' : ℝ) ≠ 0 by linarith]
         ring, div_lt_iff₀ (sq_pos_of_pos hm_pos)]
     nlinarith
-  linarith [hgap, abs_bind_bool_sub_le_sqrt_hellinger M₀ M₁ K,
+  linarith [hgap, abs_bind_bool_sub_le_sqrt_two_mul_hellingerSq M₀ M₁ K,
     cdvv_hellinger_lt_one_tenth hr0 hr1 ha0 hℓ0 hk_pos.le (mul_one_div_cancel hk_pos.ne') h220_lt]
 
 end Cslib.DistributionTesting.ClosenessLowerBound.Internal

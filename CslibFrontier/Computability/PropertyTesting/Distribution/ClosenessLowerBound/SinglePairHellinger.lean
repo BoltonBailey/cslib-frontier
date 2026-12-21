@@ -54,32 +54,6 @@ namespace Cslib.DistributionTesting.ClosenessLowerBound.Internal
 open Cslib.Probability.PMF Finset
 open scoped BigOperators Cslib.Probability.PMF ENNReal
 
-/-! ### Pointwise χ² bound on squared Hellinger distance -/
-
-/-- Pointwise χ² upper bound on squared Hellinger distance for arbitrary types. -/
-private theorem two_mul_hellingerSq_le_tsum_sq_div {α : Type*} (p q : PMF α)
-    (hq : ∀ a, (p a).toReal ≠ 0 → 0 < (q a).toReal)
-    (hsum : Summable fun a => ((p a).toReal - (q a).toReal) ^ 2 / (q a).toReal) :
-    2 * hellingerSq p q ≤ ∑' a, ((p a).toReal - (q a).toReal) ^ 2 / (q a).toReal := by
-  have hpt (a : α) : (Real.sqrt (p a).toReal - Real.sqrt (q a).toReal) ^ 2 ≤
-      ((p a).toReal - (q a).toReal) ^ 2 / (q a).toReal := by
-    by_cases hqa : (q a).toReal = 0
-    · have hpa : (p a).toReal = 0 := by_contra fun hne => by linarith [hq a hne]
-      simp [hpa, hqa]
-    · have hqpos : 0 < (q a).toReal := lt_of_le_of_ne ENNReal.toReal_nonneg (Ne.symm hqa)
-      rw [le_div_iff₀ hqpos]
-      have hdiff : (p a).toReal - (q a).toReal =
-          (Real.sqrt (p a).toReal - Real.sqrt (q a).toReal) *
-            (Real.sqrt (p a).toReal + Real.sqrt (q a).toReal) := by
-        nlinarith [Real.mul_self_sqrt (ENNReal.toReal_nonneg (a := p a)),
-          Real.mul_self_sqrt hqpos.le]
-      rw [hdiff, mul_pow]
-      refine mul_le_mul_of_nonneg_left ?_ (sq_nonneg _)
-      nlinarith [Real.sqrt_nonneg (p a).toReal, Real.sqrt_nonneg (q a).toReal,
-        Real.mul_self_sqrt hqpos.le]
-  rw [hellingerSq_eq_tsum, mul_div_cancel₀ _ two_ne_zero]
-  exact (hsum.of_nonneg_of_le (fun _ => sq_nonneg _) hpt).tsum_le_tsum hpt hsum
-
 /-! ### Per-pair heavy–light prior and weights -/
 
 /-- Per-pair prior on `Option Bool`: `none` (heavy) with probability `r`, and `some false` /
