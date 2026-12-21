@@ -28,6 +28,7 @@ read on its supply fields (`Geometry.localMapInput`).
   each site.
 * `Geometry.LocalPrivateFields`: the private strings of all sites placed at a position.
 * `Geometry.localMapInput`: the supply fields that one of these party maps reads.
+* `Geometry.foldLocalMaps`: sum products of owner and party factors at one position.
 
 ## Main results
 
@@ -109,6 +110,18 @@ private theorem localTable_eq_sum_localMaps
       (Fintype.prod_sigma (fun m : G.LocalMap first v => term m.1 (y m.1) m.2)).symm
 
 open scoped Classical in
+/-- Sum over the half-wire and private assignments at a position, multiplying
+one factor per old owner and one per local party map. The readers determine
+how physical or numbered tensors and fields are accessed. -/
+noncomputable def foldLocalMaps (w : Dart X T L d → ℕ)
+    (owner : G.FiberArgs w first v → {u // G.relocate first u = v} → R)
+    (party : G.FiberArgs w first v → G.LocalPrivateFields first width v →
+      G.LocalMap first v → R) : R :=
+  letI := fiberEnumeration (G := G) (w := w) first v
+  ∑ a : G.FiberArgs w first v, ∑ y : G.LocalPrivateFields first width v,
+    (∏ u, owner a u) * ∏ m, party a y m
+
+open scoped Classical in
 /-- A packed tensor is the sum, over the half-wires of the old tensors placed at its position
 and over the private strings of the sites there, of the entries of those old tensors times the
 entries of the local party maps on their supply fields. -/
@@ -116,12 +129,11 @@ theorem packedTensor_eq_sum_localMaps (O : G.BundleOrder) (w : Dart X T L d → 
     (original : (u : OldPosition X T L d) → G.OldArgs w u → R)
     (F : (m : G.Motif) → (p : Party) → BitString (targetWidth (O.demandAt w m) p) →
       SourceFields (width m) p → R) :
-    letI := fiberEnumeration (G := G) (w := w) first v
     packedTensor O w width pos next original F v z =
-      ∑ a : G.FiberArgs w first v, ∑ y : G.LocalPrivateFields first width v,
-        (∏ u : {u // G.relocate first u = v}, original u.val (a u)) *
-          ∏ m : G.LocalMap first v, partyMaps O w width F (extendArgs a) m.motif m.party
-            (G.localMapInput width pos next v z y m) := by
+      G.foldLocalMaps (first := first) width v w (fun a u => original u.val (a u))
+        (fun a y m => partyMaps O w width F (extendArgs a) m.motif m.party
+          (G.localMapInput width pos next v z y m)) := by
+  unfold foldLocalMaps
   refine sum_congr rfl fun a _ => ?_
   rw [G.localTable_eq_sum_localMaps width pos next v z, mul_sum]
 
