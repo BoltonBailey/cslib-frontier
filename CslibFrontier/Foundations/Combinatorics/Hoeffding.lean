@@ -13,7 +13,6 @@ public import Mathlib.Data.Fintype.Pi
 public import CslibFrontier.Foundations.Data.BitString.Sign
 public import CslibFrontier.Probability.BoundedDifferences
 import CslibFrontier.Probability.PMF.UniformBridge
-import Mathlib.Algebra.BigOperators.Ring.Finset
 
 /-!
 # Hoeffding's inequality for random bit strings
@@ -78,16 +77,13 @@ times the centred weighted sum `∑ i, a i * (x i - 1 / 2)` is `2 ^ |ι| ∏ i, 
 theorem sum_exp_mul_sum_mul_sub_half (a : ι → ℝ) (s : ℝ) :
     ∑ x : ι → Bool, exp (s * ∑ i, a i * (((x i).toNat : ℝ) - 1 / 2)) =
       2 ^ Fintype.card ι * ∏ i, cosh (s * a i / 2) := by
-  -- The term of a string is a product over the coordinates, and each coordinate contributes
-  -- `2 cosh (s a i / 2)`.
-  have hcoord (i : ι) :
-      ∑ c : Bool, exp (s * (a i * ((c.toNat : ℝ) - 1 / 2))) = 2 * cosh (s * a i / 2) := by
-    rw [Fintype.sum_bool, cosh_eq]
-    simp only [Bool.toNat_true, Bool.toNat_false, Nat.cast_one, Nat.cast_zero]
-    ring_nf
   simp_rw [mul_sum, exp_sum]
   rw [← Fintype.prod_sum (fun i (c : Bool) => exp (s * (a i * ((c.toNat : ℝ) - 1 / 2)))),
-    prod_congr rfl fun i _ => hcoord i, prod_mul_distrib, prod_const, card_univ]
+    ← card_univ, ← prod_const, ← prod_mul_distrib]
+  exact prod_congr rfl fun i _ => by
+    simp only [Fintype.sum_bool, Bool.toNat_true, Bool.toNat_false, Nat.cast_one, Nat.cast_zero,
+      cosh_eq]
+    ring_nf
 
 /-- **McDiarmid's inequality for random bit strings**, in counting form: if `f` has bounded
 differences `c` with `0 < ∑ i, c i ^ 2`, at most an `exp (-2 t² / ∑ i, c i ^ 2)` fraction of the
@@ -99,11 +95,10 @@ theorem card_filter_expect_add_le_le {f : (ι → Bool) → ℝ} {c : ι → ℝ
     (hc : 0 < ∑ i, c i ^ 2) {t : ℝ} (ht : 0 ≤ t) :
     (#{x : ι → Bool | (𝔼 y, f y) + t ≤ f x} : ℝ) ≤
       2 ^ Fintype.card ι * exp (-(2 * t ^ 2 / ∑ i, c i ^ 2)) := by
-  have h := hf.pi_ge_mean_add (fun _ => Probability.PMF.uniformOfFintype Bool) hc ht
-  rw [Probability.PMF.sum_pi_uniformOfFintype_toReal_mul] at h
-  simp only [neg_mul, neg_div] at h
-  simpa only [Fintype.card_bool, Nat.cast_ofNat] using
-    Probability.PMF.card_filter_pi_le_of_toOuterMeasure_le _ h
+  simpa only [Probability.PMF.sum_pi_uniformOfFintype_toReal_mul, neg_mul, neg_div,
+    Fintype.card_bool, Nat.cast_ofNat] using
+    Probability.PMF.card_filter_pi_le_of_toOuterMeasure_le _
+      (hf.pi_ge_mean_add (fun _ => Probability.PMF.uniformOfFintype Bool) hc ht)
 
 /-- The centred weighted bit sum has bounded differences `|a i|`. -/
 private theorem hasBoundedDifferences_sum_mul_sub_half (a : ι → ℝ) :
@@ -112,8 +107,7 @@ private theorem hasBoundedDifferences_sum_mul_sub_half (a : ι → ℝ) :
   Probability.hasBoundedDifferences_sum (α := fun _ => Bool)
     (score := fun i c => a i * ((c.toNat : ℝ) - 1 / 2)) (c := fun i => |a i|) fun i c d => by
     rw [← mul_sub, abs_mul]
-    refine mul_le_of_le_one_right (abs_nonneg _) ?_
-    cases c <;> cases d <;> norm_num
+    exact mul_le_of_le_one_right (abs_nonneg _) (by cases c <;> cases d <;> norm_num)
 
 /-- The centred weighted bit sum has mean `0` under independent uniform bits. -/
 private theorem sum_pi_uniform_mul_sum_mul_sub_half (a : ι → ℝ) :
@@ -121,9 +115,8 @@ private theorem sum_pi_uniform_mul_sum_mul_sub_half (a : ι → ℝ) :
       ((Probability.PMF.pi fun _ : ι => Probability.PMF.uniformOfFintype Bool) y).toReal *
         ∑ i, a i * (((y i).toNat : ℝ) - 1 / 2) = 0 := by
   rw [Probability.PMF.sum_pi_mul_sum (score := fun i (c : Bool) => a i * ((c.toNat : ℝ) - 1 / 2))]
-  refine sum_eq_zero fun i _ => ?_
-  simp only [Fintype.sum_bool, Probability.PMF.uniformOfFintype_apply, Fintype.card_bool]
-  norm_num
+  exact sum_eq_zero fun i _ => by
+    norm_num [Fintype.sum_bool, Probability.PMF.uniformOfFintype_apply]
 
 /-- **The weighted one-sided tail bound.** For weights `a` with `0 < ∑ i, a i ^ 2`, at most an
 `exp (-2 t² / ∑ i, a i ^ 2)` fraction of the bit strings `x` have centred weighted sum
@@ -133,12 +126,11 @@ theorem card_filter_le_sum_mul_sub_half_le (a : ι → ℝ) (ha : 0 < ∑ i, a i
     {t : ℝ} (ht : 0 ≤ t) :
     (#{x : ι → Bool | t ≤ ∑ i, a i * (((x i).toNat : ℝ) - 1 / 2)} : ℝ) ≤
       2 ^ Fintype.card ι * exp (-(2 * t ^ 2 / ∑ i, a i ^ 2)) := by
-  have h := (hasBoundedDifferences_sum_mul_sub_half a).pi_ge_mean_add
-    (fun _ => Probability.PMF.uniformOfFintype Bool) (by simpa only [sq_abs] using ha) ht
-  rw [sum_pi_uniform_mul_sum_mul_sub_half, zero_add] at h
-  simp only [sq_abs, neg_mul, neg_div] at h
-  simpa only [Fintype.card_bool, Nat.cast_ofNat] using
-    Probability.PMF.card_filter_pi_le_of_toOuterMeasure_le _ h
+  simpa only [sum_pi_uniform_mul_sum_mul_sub_half, zero_add, sq_abs, neg_mul, neg_div,
+    Fintype.card_bool, Nat.cast_ofNat] using
+    Probability.PMF.card_filter_pi_le_of_toOuterMeasure_le _
+      ((hasBoundedDifferences_sum_mul_sub_half a).pi_ge_mean_add
+        (fun _ => Probability.PMF.uniformOfFintype Bool) (by simpa only [sq_abs] using ha) ht)
 
 /-- The two-sided Hoeffding bound for a weighted bit sum, with upper bounds `c i` on the
 absolute weights satisfying `0 < ∑ i, c i ^ 2`. -/
@@ -149,12 +141,10 @@ theorem card_filter_le_abs_sum_mul_sub_half_le_of_abs_le (a c : ι → ℝ)
   have hdiff : Probability.HasBoundedDifferences
       (fun x : ι → Bool => ∑ i, a i * (((x i).toNat : ℝ) - 1 / 2)) c :=
     fun x i b => (hasBoundedDifferences_sum_mul_sub_half a x i b).trans (hc i)
-  have h := hdiff.pi_abs_sub_mean_ge (fun _ => Probability.PMF.uniformOfFintype Bool) hc_pos ht
-  rw [sum_pi_uniform_mul_sum_mul_sub_half] at h
-  simp only [sub_zero, neg_mul, neg_div] at h
-  have hcard := Probability.PMF.card_filter_pi_le_of_toOuterMeasure_le _ h
-  simp only [Fintype.card_bool, Nat.cast_ofNat] at hcard
-  linarith
+  simpa only [sum_pi_uniform_mul_sum_mul_sub_half, sub_zero, neg_mul, neg_div,
+    Fintype.card_bool, Nat.cast_ofNat, ← mul_assoc, mul_comm ((2 : ℝ) ^ Fintype.card ι) 2] using
+    Probability.PMF.card_filter_pi_le_of_toOuterMeasure_le _
+      (hdiff.pi_abs_sub_mean_ge (fun _ => Probability.PMF.uniformOfFintype Bool) hc_pos ht)
 
 /-- **Hoeffding's inequality for weighted bit sums.** For weights `a` with `0 < ∑ i, a i ^ 2`, at
 most a `2 exp (-2 t² / ∑ i, a i ^ 2)` fraction of the bit strings `x` have a centred weighted sum
@@ -180,10 +170,10 @@ theorem card_filter_le_abs_sum_mul_signVal_le (a : ι → ℝ) (ha : 0 < ∑ i, 
       ∑ i, -2 * a i * (((x i).toNat : ℝ) - 1 / 2) = ∑ i, a i * signVal (x i) :=
     sum_congr rfl fun i _ => by cases x i <;> norm_num <;> ring
   have hsq : ∑ i, (-2 * a i) ^ 2 = 2 * (2 * ∑ i, a i ^ 2) := by
-    rw [mul_sum, mul_sum]
-    exact sum_congr rfl fun i _ => by ring
+    simp only [mul_pow, ← mul_sum]
+    ring
   simpa only [hsum, hsq, mul_div_mul_left _ _ (two_ne_zero' ℝ)] using
-    card_filter_le_abs_sum_mul_sub_half_le (fun i => -2 * a i) (by rw [hsq]; positivity) ht
+    card_filter_le_abs_sum_mul_sub_half_le (fun i => -2 * a i) (hsq ▸ by positivity) ht
 
 /-- The signed indicator weights of `R`: `1` (if `c = true`) or `-1` (if `c = false`) on `R`, and
 `0` elsewhere. -/
@@ -197,8 +187,7 @@ private theorem card_filter_sub_half_eq_sum (R : Finset ι) (c : Bool) (x : ι �
       ∑ i, signedIndicator R c i * (((x i).toNat : ℝ) - 1 / 2) := by
   simp only [signedIndicator, ite_mul, zero_mul, sum_ite_mem, univ_inter, ← sum_boole]
   rw [div_eq_mul_inv, ← nsmul_eq_mul, ← sum_const, ← sum_sub_distrib]
-  refine sum_congr rfl fun i _ => ?_
-  cases c <;> cases x i <;> norm_num
+  exact sum_congr rfl fun i _ => by cases c <;> cases x i <;> norm_num
 
 private theorem sum_sq_signed_indicator (R : Finset ι) (c : Bool) :
     ∑ i, signedIndicator R c i ^ 2 = #R := by
@@ -209,13 +198,10 @@ deviation of `#{i ∈ R | x i = c}` from `|R| / 2` is `2 ^ |ι| cosh (s / 2) ^ |
 theorem sum_exp_mul_card_filter_sub_half (R : Finset ι) (c : Bool) (s : ℝ) :
     ∑ x : ι → Bool, exp (s * ((#{i ∈ R | x i = c} : ℝ) - #R / 2)) =
       2 ^ Fintype.card ι * cosh (s / 2) ^ #R := by
-  have hcosh (i : ι) : cosh (s * signedIndicator R c i / 2) =
-      if i ∈ R then cosh (s / 2) else 1 := by
-    unfold signedIndicator
-    split_ifs <;> simp [neg_div]
   simp_rw [card_filter_sub_half_eq_sum R c]
-  rw [sum_exp_mul_sum_mul_sub_half, prod_congr rfl fun i _ => hcosh i, prod_ite_mem, univ_inter,
-    prod_const]
+  rw [sum_exp_mul_sum_mul_sub_half, ← prod_const, ← univ_inter R, ← prod_ite_mem]
+  exact congrArg _ (prod_congr rfl fun i _ => by
+    cases c <;> by_cases hi : i ∈ R <;> simp [signedIndicator, hi, neg_div])
 
 /-- **The one-sided tail bound.** For a nonempty set `R`, at most an `exp (-2 t² / |R|)` fraction
 of the bit strings `x` have at least `|R| / 2 + t` coordinates in `R` equal to `c`. -/
@@ -225,7 +211,7 @@ theorem card_filter_le_card_filter_sub_half_le (R : Finset ι) (hR : R.Nonempty)
       2 ^ Fintype.card ι * exp (-(2 * t ^ 2 / #R)) := by
   simpa only [← card_filter_sub_half_eq_sum R c, sum_sq_signed_indicator R c] using
     card_filter_le_sum_mul_sub_half_le (signedIndicator R c)
-      (by rw [sum_sq_signed_indicator]; exact Nat.cast_pos.mpr hR.card_pos) ht
+      (sum_sq_signed_indicator R c ▸ Nat.cast_pos.mpr hR.card_pos) ht
 
 /-- **Hoeffding's inequality.** For a nonempty set `R`, at most a `2 exp (-2 t² / |R|)` fraction of
 the bit strings `x` have a number of true coordinates in `R` that differs from `|R| / 2` by at
@@ -236,7 +222,7 @@ theorem card_filter_le_abs_card_filter_sub_half_le (R : Finset ι) (hR : R.Nonem
       2 * 2 ^ Fintype.card ι * exp (-(2 * t ^ 2 / #R)) := by
   simpa only [← card_filter_sub_half_eq_sum R true, sum_sq_signed_indicator R true] using
     card_filter_le_abs_sum_mul_sub_half_le (signedIndicator R true)
-      (by rw [sum_sq_signed_indicator]; exact Nat.cast_pos.mpr hR.card_pos) ht
+      (sum_sq_signed_indicator R true ▸ Nat.cast_pos.mpr hR.card_pos) ht
 
 /-- **Agreement with a random Boolean function concentrates.** For a fixed `g : ι → Bool` on a
 nonempty finite domain `ι` and `t ≥ 0`, at most an `exp (-2 t² / |ι|)` fraction of the functions
@@ -246,25 +232,15 @@ Hoeffding's inequality (`card_filter_le_card_filter_sub_half_le`). -/
 theorem card_filter_add_le_card_agree_le [Nonempty ι] (g : ι → Bool) {t : ℝ} (ht : 0 ≤ t) :
     (#{f : ι → Bool | (Fintype.card ι : ℝ) / 2 + t ≤ #{x | g x = f x}} : ℝ) ≤
       2 ^ Fintype.card ι * exp (-(2 * t ^ 2 / Fintype.card ι)) := by
-  have h := card_filter_le_card_filter_sub_half_le (ι := ι) univ univ_nonempty false ht
-  let e : (ι → Bool) ≃ (ι → Bool) :=
-    { toFun := fun f x => f x ^^ g x
-      invFun := fun f x => f x ^^ g x
-      left_inv := fun f => by funext x; simp
-      right_inv := fun f => by funext x; simp }
-  have hagree (f : ι → Bool) :
-      #{x | g x = f x} = #{x ∈ (univ : Finset ι) | e f x = false} := by
-    refine congrArg _ (filter_congr fun x _ => ?_)
-    change g x = f x ↔ (f x ^^ g x) = false
-    cases f x <;> cases g x <;> simp
-  have hcard : #{f : ι → Bool | (Fintype.card ι : ℝ) / 2 + t ≤ #{x | g x = f x}} =
-      #{y : ι → Bool |
-        t ≤ (#{x ∈ (univ : Finset ι) | y x = false} : ℝ) - #(univ : Finset ι) / 2} := by
-    refine card_equiv e fun f => ?_
-    rw [mem_filter, mem_filter]
-    simp only [mem_univ, true_and, hagree, card_univ]
-    constructor <;> intro h <;> linarith
-  rw [hcard]
-  simpa only [card_univ] using h
+  have hsum (f : ι → Bool) :
+      (#{x | g x = f x} : ℝ) - (Fintype.card ι : ℝ) / 2 =
+        ∑ x, -signVal (g x) * (((f x).toNat : ℝ) - 1 / 2) := by
+    rw [← sum_boole, ← card_univ, div_eq_mul_inv, ← nsmul_eq_mul, ← sum_const, ← sum_sub_distrib]
+    exact sum_congr rfl fun x _ => by cases g x <;> cases f x <;> norm_num
+  have hsq : ∑ x : ι, (-signVal (g x)) ^ 2 = Fintype.card ι := by
+    simp [sq, signVal_mul_self]
+  simpa only [← hsum, le_sub_iff_add_le', hsq] using
+    card_filter_le_sum_mul_sub_half_le (fun x => -signVal (g x))
+      (hsq ▸ Nat.cast_pos.mpr Fintype.card_pos) ht
 
 end Cslib.BitString

@@ -20,11 +20,6 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.Int.Interval
 import CslibFrontier.Tactic.NatDegree
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.Fintype.Powerset
-import Mathlib.Data.Nat.Choose.Sum
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -102,31 +97,26 @@ export Cslib (subsetPairCount subsetPairCount_zero_right subsetPairCount_zero_le
 for `0 ≤ η ≤ 1`, `η ^ q * C_q ≤ (1 + 2 * η) ^ n`. -/
 theorem pow_mul_subsetPairCount_le {η : ℝ} (hη₀ : 0 ≤ η) (hη₁ : η ≤ 1) (n q : ℕ) :
     η ^ q * (subsetPairCount n q : ℝ) ≤ (1 + 2 * η) ^ n := by
-  rw [Cslib.subsetPairCount]
-  push_cast
-  rw [mul_sum]
-  calc ∑ s ∈ range (min q n + 1), η ^ q * ((2 : ℝ) ^ s * (n.choose s : ℝ))
-      ≤ ∑ s ∈ range (min q n + 1), (2 * η) ^ s * 1 ^ (n - s) * (n.choose s : ℝ) := by
+  rw [Cslib.subsetPairCount, Nat.cast_sum, mul_sum]
+  calc ∑ s ∈ range (min q n + 1), η ^ q * ↑(2 ^ s * n.choose s)
+      ≤ ∑ s ∈ range (min q n + 1), (2 * η) ^ s * (n.choose s : ℝ) := by
         refine sum_le_sum fun s hs => ?_
-        have hpow : η ^ q ≤ η ^ s := pow_le_pow_of_le_one hη₀ hη₁
-          ((Nat.le_of_lt_succ (mem_range.mp hs)).trans (min_le_left q n))
-        rw [mul_pow, one_pow, mul_one, mul_comm ((2 : ℝ) ^ s) (η ^ s), mul_assoc]
-        exact mul_le_mul_of_nonneg_right hpow (by positivity)
-    _ ≤ ∑ s ∈ range (n + 1), (2 * η) ^ s * 1 ^ (n - s) * (n.choose s : ℝ) :=
-        sum_le_sum_of_subset_of_nonneg (range_mono (Nat.succ_le_succ (min_le_right q n)))
-          fun _ _ _ => by positivity
+        rw [Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat, mul_pow, mul_comm ((2 : ℝ) ^ s) (η ^ s),
+          mul_assoc]
+        exact mul_le_mul_of_nonneg_right
+          (pow_le_pow_of_le_one hη₀ hη₁
+            ((Nat.le_of_lt_succ (mem_range.mp hs)).trans (min_le_left q n))) (by positivity)
+    _ ≤ ∑ s ∈ range (n + 1), (2 * η) ^ s * (n.choose s : ℝ) :=
+        sum_le_sum_of_subset_of_nonneg (range_mono (by omega)) fun _ _ _ => by positivity
     _ = (1 + 2 * η) ^ n := by
-        simpa only [add_comm (2 * η) 1] using (add_pow (2 * η) (1 : ℝ) n).symm
+        simpa only [add_comm (2 * η) 1, one_pow, mul_one] using (add_pow (2 * η) (1 : ℝ) n).symm
 
 /-- **Divided form of the weighted binomial bound** ([OpenAI2026ETH], equation (3.15), p. 25):
 for `0 < η ≤ 1`, `C_q ≤ (1 / η) ^ q * (1 + 2 * η) ^ n`. -/
 theorem subsetPairCount_le_one_div_pow_mul {η : ℝ} (hη₀ : 0 < η) (hη₁ : η ≤ 1) (n q : ℕ) :
     (subsetPairCount n q : ℝ) ≤ (1 / η) ^ q * (1 + 2 * η) ^ n := by
-  have h := mul_le_mul_of_nonneg_left (pow_mul_subsetPairCount_le hη₀.le hη₁ n q)
-    (by positivity : 0 ≤ (1 / η) ^ q)
-  have hcancel : (1 / η) ^ q * (η ^ q * (subsetPairCount n q : ℝ)) = subsetPairCount n q := by
-    rw [one_div_pow, one_div, inv_mul_cancel_left₀ (pow_pos hη₀ q).ne']
-  exact hcancel ▸ h
+  rw [one_div_pow, one_div, inv_mul_eq_div, le_div_iff₀' (pow_pos hη₀ q)]
+  exact pow_mul_subsetPairCount_le hη₀.le hη₁ n q
 
 /-- Specialization of `subsetPairCount_le_one_div_pow_mul` to `η = R / Q` for `1 ≤ R ≤ Q`
 ([OpenAI2026ETH], p. 26): `C_q ≤ (Q / R) ^ q * (1 + 2 * (R / Q)) ^ n`. -/
@@ -158,13 +148,9 @@ theorem card_Icc_neg_natCast (D : ℕ) : #(Icc (-(D : ℤ)) (D : ℤ)) = 2 * D +
 theorem boolean_dot_mem_Icc {α : Type*} [Fintype α] {w : α → ℤ} {D : ℕ}
     (hw : (∑ i : α, (w i).natAbs) ≤ D) (x : α → Bool) :
     (∑ i : α, w i * BitString.bitVal ℤ (x i)) ∈ Icc (-(D : ℤ)) (D : ℤ) := by
-  set z := ∑ i : α, w i * BitString.bitVal ℤ (x i)
-  have hcast : (z.natAbs : ℤ) ≤ D := by
-    exact_mod_cast (Int.natAbs_sum_le univ _).trans
-      ((sum_le_sum fun i _ => by cases x i <;> simp).trans hw)
-  have hle : z ≤ z.natAbs := Int.le_natAbs
-  have hneg : -z ≤ z.natAbs := by simpa only [Int.natAbs_neg] using (Int.le_natAbs (a := -z))
-  rw [mem_Icc]; omega
+  rw [mem_Icc, ← abs_le, Int.abs_eq_natAbs, Nat.cast_le]
+  exact (Int.natAbs_sum_le univ _).trans
+    ((sum_le_sum fun i _ => by cases x i <;> simp).trans hw)
 
 /-- Applying a `c`-row integer matrix whose rows have `ℓ₁`-norm at most `D` to a Boolean vector
 lands inside `intMeasurementBox D c`. -/
@@ -195,21 +181,6 @@ specializing `(Equiv.piCongrFiberwise fun _ => Equiv.refl _).symm`. -/
     piGroupEquiv group u i = u g ⟨i, hi⟩ := by
   subst hi
   rw [piGroupEquiv, Equiv.piCongrFiberwise_symm_apply, Equiv.refl_symm, Equiv.refl_apply]
-
-private def extendFromGroup {ι G R : Type*} [DecidableEq G] [Zero R] (group : ι → G) (g : G)
-    (ξ : {i : ι // group i = g} → R) (i : ι) : R :=
-  if h : group i = g then ξ ⟨i, h⟩ else 0
-
-private theorem piGroupEquiv_add_single {ι G R : Type*} [DecidableEq G] [AddMonoid R]
-    (group : ι → G) (x : ∀ h : G, {i : ι // group i = h} → R) (h : G)
-    (delta : {i : ι // group i = h} → R) :
-    piGroupEquiv group (x + Pi.single h delta) =
-      piGroupEquiv group x + extendFromGroup group h delta := by
-  funext i
-  simp only [Pi.add_apply, piGroupEquiv_apply_of_eq _ _ rfl, extendFromGroup]
-  by_cases hi : group i = h
-  · subst hi; simp only [Pi.single_eq_same, ↓reduceDIte]
-  · simp only [Pi.single_eq_of_ne hi, Pi.zero_apply, hi, ↓reduceDIte, add_zero]
 
 /-! ### 3. Definition 3.1 `(r, τ, D)`-replacement design interface -/
 
@@ -372,10 +343,9 @@ theorem card_measurementBox (t : Fin Q) :
 `∑_g c_{t,g} ≤ 2 τ n` ([OpenAI2026ETH], equation (3.12), p. 25). -/
 theorem card_measurementBox_le_rpow (t : Fin Q) :
     (#(M.measurementBox t) : ℝ) ≤ (2 * (D : ℝ) + 1) ^ (2 * τ * Fintype.card ι) := by
-  rw [M.card_measurementBox t, Nat.cast_pow, ← Real.rpow_natCast, Nat.cast_add, Nat.cast_mul,
-    Nat.cast_ofNat, Nat.cast_one]
-  exact Real.rpow_le_rpow_of_exponent_le (by linarith [Nat.cast_nonneg (α := ℝ) D])
-    (M.sum_numRows_le t)
+  simpa only [M.card_measurementBox t, Nat.cast_pow, Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat,
+    Nat.cast_one, ← Real.rpow_natCast] using
+    Real.rpow_le_rpow_of_exponent_le (le_add_of_nonneg_left (by positivity)) (M.sum_numRows_le t)
 
 /-- Evaluation of the rational replacement linear form `⟨P⃗_{f,v}(nodes t), x⟩` on `x : ι → ℚ`. -/
 @[expose] noncomputable def evalRowRat (t : Fin Q) (f : F) (v : κ f) (x : ι → ℚ) : ℚ :=
@@ -400,26 +370,6 @@ theorem evalRowRat_eq_of_eq_outside_group {t : Fin Q} {f : F} (hf : f ∈ s) (v 
     (fun k => by simp only [mul_sub, sum_sub_distrib, sub_eq_zero.mpr (hmeas k)])
   exact sub_eq_zero.mp (by simpa only [evalRowRat, mul_sub, sum_sub_distrib] using hker)
 
-private def ratLocalMeasureLinearMap (t : Fin Q) (g : Fin r) :
-    ({i : ι // M.varGroup t i = g} → ℚ) →ₗ[ℚ] (Fin (M.numRows t g) → ℚ) where
-  toFun ξ k := ∑ i : {i : ι // M.varGroup t i = g}, (M.matrix t g k i.val : ℚ) * ξ i
-  map_add' ξ₁ ξ₂ := funext fun k => by simp only [Pi.add_apply, mul_add, sum_add_distrib]
-  map_smul' c ξ := funext fun k => by
-    simp only [Pi.smul_apply, smul_eq_mul, RingHom.id_apply, mul_sum]
-    exact sum_congr rfl fun _ _ => by ring
-
-private theorem matrix_sum_extendFromGroup (t : Fin Q) (h : Fin r) (k : Fin (M.numRows t h))
-    (delta : {i : ι // M.varGroup t i = h} → ℚ) :
-    (∑ i : ι, (M.matrix t h k i : ℚ) * extendFromGroup (M.varGroup t) h delta i) =
-      M.ratLocalMeasureLinearMap t h delta k := by
-  simp only [ratLocalMeasureLinearMap, LinearMap.coe_mk, AddHom.coe_mk]
-  rw [M.sum_groupSubtype t h _
-    (fun i => (M.matrix t h k i : ℚ) * extendFromGroup (M.varGroup t) h delta i)
-    (fun i => by simp only [extendFromGroup, i.property, ↓reduceDIte])]
-  refine (sum_subset (subset_univ _) fun i _ hi => ?_).symm
-  have hne : M.varGroup t i ≠ h := fun hh => hi (mem_filter.mpr ⟨mem_univ i, hh⟩)
-  simp only [extendFromGroup, hne, ↓reduceDIte, mul_zero]
-
 /-- All-groups rational invariance ([OpenAI2026ETH], p. 22), derived via
 `Cslib.SharedSummaries.fiber_locality_of_kernel_shifts`: if `x, x' : ι → ℚ` agree on the assigned
 group `S_{t,σ_f(t)}` and have equal `C_{t,h}` measurements on all other groups `h ≠ σ_f(t)`, then
@@ -430,40 +380,40 @@ theorem evalRowRat_eq_of_eq_on_assigned_group {t : Fin Q} {f : F} (hf : f ∈ s)
     (hmeas : ∀ h, h ≠ M.factorGroup f t → ∀ k,
       ∑ i : ι, (M.matrix t h k i : ℚ) * x i = ∑ i : ι, (M.matrix t h k i : ℚ) * x' i) :
     M.evalRowRat t f v x = M.evalRowRat t f v x' := by
-  let g₀ := M.factorGroup f t
-  let xLoc := (piGroupEquiv (M.varGroup t)).symm x
-  let xLoc' := (piGroupEquiv (M.varGroup t)).symm x'
-  have hg₀ : xLoc g₀ = xLoc' g₀ := funext fun i => hassigned i.val i.property
-  have hsame : ∀ h, M.ratLocalMeasureLinearMap t h (xLoc h) =
-      M.ratLocalMeasureLinearMap t h (xLoc' h) := fun h => by
-    by_cases hh : h = g₀
-    · exact hh ▸ congrArg _ hg₀
-    · funext k
-      have hsupp (z : ι → ℚ) :
-          M.ratLocalMeasureLinearMap t h ((piGroupEquiv (M.varGroup t)).symm z h) k =
-            ∑ i : ι, (M.matrix t h k i : ℚ) * z i := by
-        rw [ratLocalMeasureLinearMap, LinearMap.coe_mk, AddHom.coe_mk,
-          M.sum_groupSubtype t h
-            (fun i => (M.matrix t h k i.val : ℚ) * (piGroupEquiv (M.varGroup t)).symm z h i)
-            (fun i => (M.matrix t h k i : ℚ) * z i) fun _ => rfl]
-        exact sum_subset (subset_univ _) fun i _ hi => by
-          rw [M.matrix_support t h k i fun hh' => hi (mem_filter.mpr ⟨mem_univ i, hh'⟩),
-            Int.cast_zero, zero_mul]
-      rw [hsupp x, hsupp x', hmeas h hh k]
-  have hloc := SharedSummaries.fiber_locality_of_kernel_shifts (A := ℚ)
-    (M.ratLocalMeasureLinearMap t)
-    (fun g u => if g = g₀ then M.evalRowRat t f v (piGroupEquiv (M.varGroup t) u) else 0)
+  let restrict (h : Fin r) (z : ι → ℚ) : ι → ℚ := fun i => if M.varGroup t i = h then z i else 0
+  have hmat (h : Fin r) (z : ι → ℚ) (k : Fin (M.numRows t h)) :
+      ∑ i : ι, (M.matrix t h k i : ℚ) * restrict h z i = ∑ i : ι, (M.matrix t h k i : ℚ) * z i :=
+    sum_congr rfl fun i _ => by
+      by_cases hi : M.varGroup t i = h <;> simp [restrict, hi, M.matrix_support t h k i]
+  let meas (h : Fin r) : (ι → ℚ) →ₗ[ℚ] (Fin (M.numRows t h) → ℚ) :=
+    { toFun := fun ξ k => ∑ i : ι, (M.matrix t h k i : ℚ) * ξ i
+      map_add' := fun _ _ => funext fun _ => by simp only [Pi.add_apply, mul_add, sum_add_distrib]
+      map_smul' := fun _ _ => funext fun _ => by
+        simp only [Pi.smul_apply, smul_eq_mul, RingHom.id_apply, mul_sum, mul_left_comm] }
+  have hg₀ : restrict (M.factorGroup f t) x = restrict (M.factorGroup f t) x' :=
+    funext fun i => by
+      by_cases hi : M.varGroup t i = M.factorGroup f t <;> simp [restrict, hi, hassigned i]
+  have hloc := SharedSummaries.fiber_locality_of_kernel_shifts (A := ℚ) meas
+    (fun g u =>
+      if g = M.factorGroup f t then M.evalRowRat t f v fun i => u (M.varGroup t i) i else 0)
     (fun g h hne base delta hdelta => by
       split_ifs with hgg
       · subst hgg
-        rw [piGroupEquiv_add_single]
-        have hker := M.kernel_zero t f hf v h hne (extendFromGroup (M.varGroup t) h delta)
-          (fun i hi => by simp only [extendFromGroup, hi, ↓reduceDIte])
-          (fun k => (M.matrix_sum_extendFromGroup t h k delta).trans (congrFun hdelta k))
-        simp only [evalRowRat, Pi.add_apply, mul_add, sum_add_distrib, hker, add_zero]
+        have hker := M.kernel_zero t f hf v h hne (restrict h delta)
+          (fun i hi => ite_eq_right hi)
+          (fun k => (hmat h delta k).trans (congrFun hdelta k))
+        dsimp only [restrict] at hker
+        simp only [evalRowRat, Pi.add_apply, Pi.single_apply, ite_apply, Pi.zero_apply,
+          mul_add, sum_add_distrib, hker, add_zero]
       · rfl)
-    g₀ xLoc xLoc' hsame hg₀
-  simpa only [↓reduceIte, xLoc, xLoc', Equiv.apply_symm_apply] using hloc
+    (M.factorGroup f t) (fun h => restrict h x) (fun h => restrict h x')
+    (fun h => by
+      obtain rfl | hh := eq_or_ne h (M.factorGroup f t)
+      · exact congrArg _ hg₀
+      · exact funext fun k => by
+          simp only [meas, LinearMap.coe_mk, AddHom.coe_mk, hmat, hmeas h hh k])
+    hg₀
+  simpa only [restrict, ↓reduceIte] using hloc
 
 /-- Boolean fiber-locality of `evalRow`: if two grouped Boolean assignments `u, u'` have the same
 integer measurements on every group and agree on `σ_f(t)`, then `evalRow` agrees on their glued
@@ -476,11 +426,11 @@ theorem evalRow_eq_of_same_measurements {t : Fin Q} {f : F} (hf : f ∈ s) (v : 
       M.evalRow t f v (piGroupEquiv (M.varGroup t) u') := by
   refine M.evalRowRat_eq_of_eq_on_assigned_group hf v
     (fun i hi => by simp only [piGroupEquiv_apply_of_eq _ _ hi, hsame]) fun h _ k => ?_
-  have hbit : ∀ b : Bool, (BitString.bitVal ℤ b : ℚ) = BitString.bitVal ℚ b := by
-    rintro (_ | _) <;> rfl
   have hm := congrArg (Int.cast : ℤ → ℚ) (congrFun (M.globalMeasure_piGroupEquiv t h u ▸
     M.globalMeasure_piGroupEquiv t h u' ▸ hmeas h) k)
-  simpa only [globalMeasure, Int.cast_sum, Int.cast_mul, hbit] using hm
+  simpa only [globalMeasure, Int.cast_sum, Int.cast_mul,
+    show ∀ b, (BitString.bitVal ℤ b : ℚ) = BitString.bitVal ℚ b from
+      BitString.map_bitVal (Int.castRingHom ℚ)] using hm
 
 /-- Replacement rows mapped into any commutative `ℚ`-algebra `A`. -/
 @[expose] noncomputable def rowIn (A : Type*) [CommRing A] [Algebra ℚ A]
@@ -532,18 +482,14 @@ theorem eval_targetPolynomial {ι F A : Type*} [Fintype ι] [DecidableEq ι] [Co
       ∑ x : ι → Bool, ∏ f ∈ s,
         MvPolynomial.eval
           (fun v => ∑ i : ι, (P f v i).eval t * BitString.bitVal A (x i)) (Φ f) := by
-  have hC : (Polynomial.evalRingHom t).comp Polynomial.C = RingHom.id A := by
-    ext
-    simp
+  have hC : (Polynomial.evalRingHom t).comp Polynomial.C = RingHom.id A :=
+    RingHom.ext fun _ => Polynomial.eval_C
   rw [← Polynomial.coe_evalRingHom, targetPolynomial, map_sum]
-  refine sum_congr rfl fun x _ => ?_
-  rw [map_prod]
-  refine prod_congr rfl fun f _ => ?_
-  rw [Polynomial.coe_evalRingHom, MvPolynomial.polynomial_eval_eval₂, hC]
-  congr 2
-  funext v
-  rw [← Polynomial.coe_evalRingHom, replacementEval, map_sum]
-  simp only [Polynomial.coe_evalRingHom, Polynomial.eval_mul, Polynomial.eval_C]
+  simp only [map_prod, Polynomial.coe_evalRingHom, MvPolynomial.polynomial_eval_eval₂, hC,
+    replacementEval]
+  simp_rw [← Polynomial.coe_evalRingHom, map_sum, Polynomial.coe_evalRingHom, Polynomial.eval_mul,
+    Polynomial.eval_C]
+  rfl
 
 /-- **At `T = 0`, `H(0) = Z`** ([OpenAI2026ETH], equations (3.1) and (3.3), p. 21): when every
 replacement row restores `δ_{scope f v}` at `T = 0`, `(targetPolynomial s Φ P).eval 0` equals
@@ -554,15 +500,9 @@ theorem eval_zero_targetPolynomial {ι F A : Type*} [Fintype ι] [DecidableEq ι
     (hzero : ∀ f ∈ s, ∀ v i, (P f v i).eval 0 = if i = scope f v then 1 else 0) :
     (targetPolynomial s Φ P).eval 0 = targetSum s scope Φ := by
   rw [eval_targetPolynomial, targetSum]
-  refine sum_congr rfl fun x _ => prod_congr rfl fun f hf => ?_
-  congr 2
+  refine sum_congr rfl fun x _ => prod_congr rfl fun f hf => congrArg (MvPolynomial.eval · (Φ f)) ?_
   funext v
-  have hsum : (∑ i : ι, (P f v i).eval 0 * BitString.bitVal A (x i)) =
-      ∑ i : ι, if i = scope f v then BitString.bitVal A (x i) else 0 :=
-    sum_congr rfl fun i _ => by
-      rw [hzero f hf v i]
-      split_ifs <;> simp
-  simp [hsum]
+  simp [hzero f hf]
 
 /-- Substituting univariate polynomials of degree at most `d₀` into a multivariate polynomial `p`
 gives a univariate polynomial of `natDegree` at most `p.totalDegree * d₀`. -/
@@ -591,11 +531,9 @@ theorem natDegree_targetPolynomial_le_of_liftedTotalDegree_le {ι F A : Type*} [
   have hprod : (∏ f ∈ s, MvPolynomial.eval₂ Polynomial.C (fun v => replacementEval (P f v) x)
         (Φ f)) = MvPolynomial.eval₂ Polynomial.C q (liftedFactorProduct s Φ) := by
     rw [liftedFactorProduct, ← MvPolynomial.coe_eval₂Hom, map_prod]
-    refine prod_congr rfl fun f hf => ?_
-    rw [MvPolynomial.coe_eval₂Hom, MvPolynomial.eval₂_rename]
-    congr 1
-    funext v
-    simp [q, hf]
+    exact prod_congr rfl fun f hf => by
+      simp only [MvPolynomial.coe_eval₂Hom, MvPolynomial.eval₂_rename, Function.comp_def, q,
+        ite_eq_left hf]
   rw [hprod]
   refine (natDegree_eval₂_polynomial_le _ q fun fv => ?_).trans (Nat.mul_le_mul_right d₀ hd)
   dsimp only [q]
@@ -643,10 +581,8 @@ theorem add_div_eq_jetOrder (dH : ℕ) {Q : ℕ} (hQ : 0 < Q) :
 /-- When `0 < Q`, `Q * jetOrder d_H Q` strictly exceeds `d_H` ([OpenAI2026ETH], eq. (3.5), p. 24).
 -/
 theorem lt_mul_jetOrder (dH : ℕ) {Q : ℕ} (hQ : 0 < Q) :
-    dH < Q * jetOrder dH Q := by
-  calc
-    dH < dH / Q * Q + Q := Nat.lt_div_mul_add hQ
-    _ = Q * jetOrder dH Q := by unfold jetOrder; ring
+    dH < Q * jetOrder dH Q :=
+  (Nat.lt_div_mul_add hQ).trans_eq (by simp only [jetOrder, mul_add, mul_one, mul_comm])
 
 /-- **Exact `Z = H(0)` recovery from confluent Taylor jets** ([OpenAI2026ETH], §3.4, p. 24):
 given `N` injective integer nodes (`0 < N`), jet order `0 < J`, and replacement rows over a
@@ -719,26 +655,15 @@ theorem sum_restricted_prod_eq_sum_measurement_fibers {B : Type*} [CommRing B]
       ∑ y ∈ M.measurementBox t,
         SharedSummaries.fiberContribution (M.localMeasure t) (M.restrictedLocalCube t E)
           (M.groupedFactor evalFactor t) representative y := by
-  have hbij : (∑ x ∈ univ.filter (fun x : ι → Bool => ∀ i ∈ E, x i = true),
-        ∏ f ∈ s, evalFactor f fun v => M.evalRow t f v x) =
-      ∑ u ∈ Fintype.piFinset (M.restrictedLocalCube t E),
-        ∏ g : Fin r, M.groupedFactor evalFactor t g u := by
-    refine (Finset.sum_nbij (piGroupEquiv (M.varGroup t))
-      (fun u hu => mem_filter.mpr ⟨mem_univ _, fun i hiE => by
-        rw [piGroupEquiv_apply_of_eq _ _ rfl]
-        exact (mem_filter.mp (Fintype.mem_piFinset.mp hu (M.varGroup t i))).2 ⟨i, rfl⟩ hiE⟩)
-      (fun _ _ _ _ h => (piGroupEquiv (M.varGroup t)).injective h)
-      (fun x hx => ?_)
-      fun u _ => M.prod_groupedFactor_eq evalFactor t u).symm
-    rw [mem_coe, mem_filter] at hx
-    exact ⟨(piGroupEquiv (M.varGroup t)).symm x,
-      mem_coe.mpr (Fintype.mem_piFinset.mpr fun g => mem_filter.mpr ⟨mem_univ _, fun i hiE =>
-        hx.2 i.val hiE⟩),
-      (piGroupEquiv (M.varGroup t)).apply_symm_apply x⟩
-  rw [hbij]
-  exact SharedSummaries.sum_prod_eq_sum_measurement_fibers (M.localMeasure t) (M.groupBox t)
+  rw [measurementBox,
+    ← SharedSummaries.sum_prod_eq_sum_measurement_fibers (M.localMeasure t) (M.groupBox t)
     (M.localMeasure_mem_groupBox t) (M.restrictedLocalCube t E) (M.groupedFactor evalFactor t)
-    (M.groupedFactor_locality evalFactor t) representative valid
+    (M.groupedFactor_locality evalFactor t) representative valid]
+  refine (Finset.sum_equiv (piGroupEquiv (M.varGroup t)) (fun u => ?_)
+    fun u _ => M.prod_groupedFactor_eq evalFactor t u).symm
+  simp only [Fintype.mem_piFinset, restrictedLocalCube, mem_filter, mem_univ, true_and,
+    piGroupEquiv_apply_of_eq _ _ rfl]
+  exact ⟨fun h i hi => h _ ⟨i, rfl⟩ hi, fun h g ⟨i, hi⟩ hiE => match g, hi with | _, rfl => h i hiE⟩
 
 /-- Target polynomial `H(T) ∈ A[T]` instantiated with `M.rowIn A`. -/
 @[expose] noncomputable def targetPoly {A : Type*} [CommRing A] [Algebra ℚ A]
@@ -750,8 +675,7 @@ theorem eval_zero_targetPoly {A : Type*} [CommRing A] [Algebra ℚ A]
     (Φ : ∀ f, MvPolynomial (κ f) A) :
     (M.targetPoly Φ).eval 0 = targetSum s scope Φ := by
   refine eval_zero_targetPolynomial s scope Φ (M.rowIn A) fun f hf v i => ?_
-  rw [rowIn, ← Polynomial.coeff_zero_eq_eval_zero, Polynomial.coeff_map,
-    Polynomial.coeff_zero_eq_eval_zero, M.row_eval_zero f hf v i]
+  rw [rowIn, ← map_zero (algebraMap ℚ A), Polynomial.eval_map_apply, M.row_eval_zero f hf v i]
   split_ifs <;> simp only [map_one, map_zero]
 
 /-- Degree bound `(M.targetPoly Φ).natDegree ≤ d * R` when `(liftedFactorProduct s Φ).totalDegree
@@ -775,21 +699,14 @@ theorem eval_nodes_targetPoly_eq_sum_measurement_fibers {A : Type*} [CommRing A]
         SharedSummaries.fiberContribution (M.localMeasure t) (M.restrictedLocalCube t ∅)
           (M.groupedFactor (fun f q => MvPolynomial.eval (algebraMap ℚ A ∘ q) (Φ f)) t)
           representative y := by
-  have hbit : ∀ b : Bool, BitString.bitVal A b = algebraMap ℚ A (BitString.bitVal ℚ b) := by
-    rintro (_ | _) <;> simp
-  have hfilt : (univ : Finset (ι → Bool)) =
-      univ.filter fun x : ι → Bool => ∀ i ∈ (∅ : Finset ι), x i = true := by
-    ext
-    simp
-  rw [targetPoly, eval_targetPolynomial, hfilt]
-  refine (sum_congr rfl fun x _ => prod_congr rfl fun f _ => ?_).trans
-    (M.sum_restricted_prod_eq_sum_measurement_fibers
-      (fun f q => MvPolynomial.eval (algebraMap ℚ A ∘ q) (Φ f)) t ∅ representative valid)
-  congr 2
+  rw [← M.sum_restricted_prod_eq_sum_measurement_fibers
+      (fun f q => MvPolynomial.eval (algebraMap ℚ A ∘ q) (Φ f)) t ∅ representative valid,
+    targetPoly, eval_targetPolynomial]
+  simp only [notMem_empty, IsEmpty.forall_iff, implies_true, filter_true]
+  refine sum_congr rfl fun x _ => prod_congr rfl fun f _ => congrArg (MvPolynomial.eval · (Φ f)) ?_
   funext v
-  simp only [Function.comp_apply, evalRow, evalRowRat, map_sum, map_mul, ← hbit, rowIn]
-  refine sum_congr rfl fun i _ => ?_
-  rw [show (M.nodes t : A) = algebraMap ℚ A (M.nodes t : ℚ) by simp, Polynomial.eval_map_apply]
+  simp only [Function.comp_apply, evalRow, evalRowRat, map_sum, map_mul, rowIn,
+    BitString.map_bitVal, ← map_intCast (algebraMap ℚ A), Polynomial.eval_map_apply]
 
 /-- Factor `Φ_{f, U}(x; z) ∈ Polynomial A` at node `t` after fixing `X⃗ = 1_U` in the Taylor
 correction ([OpenAI2026ETH], equations (3.8) and (3.11), pp. 24–25). -/
@@ -858,13 +775,9 @@ theorem two_mul_card_measurementBox_mul_sum_card_localCube (t : Fin Q) :
 theorem sum_card_localCube_le (t : Fin Q) :
     (∑ g : Fin r, Fintype.card (M.LocalCube t g)) ≤
       r * 2 ^ ((2 * Fintype.card ι) / r) := by
-  calc
-    (∑ g : Fin r, Fintype.card (M.LocalCube t g)) = ∑ g : Fin r, 2 ^ #(M.groupSet t g) :=
-      sum_congr rfl fun g _ => M.card_localCube t g
-    _ ≤ ∑ _g : Fin r, 2 ^ ((2 * Fintype.card ι) / r) :=
-      sum_le_sum fun g _ => Nat.pow_le_pow_right (by decide : 0 < 2) (M.card_groupSet_le_div t g)
-    _ = r * 2 ^ ((2 * Fintype.card ι) / r) := by
-      simp only [sum_const, card_univ, Fintype.card_fin, smul_eq_mul]
+  refine (sum_le_sum fun g _ => M.card_localCube t g ▸
+      Nat.pow_le_pow_right (by decide : 0 < 2) (M.card_groupSet_le_div t g)).trans_eq ?_
+  simp only [sum_const, card_univ, Fintype.card_fin, smul_eq_mul]
 
 /-- Per-pair Boolean-vector scan bound at node `t` ([OpenAI2026ETH], equation (3.12), p. 25):
 two scans of all `r` local cubes across every tuple in `M.measurementBox t` inspect at most
@@ -875,22 +788,16 @@ theorem singlePairScanBound_real (t : Fin Q) :
         (2 : ℝ) ^ (2 * (Fintype.card ι : ℝ) / r) := by
   have hgroup : (∑ g : Fin r, (Fintype.card (M.LocalCube t g) : ℝ)) ≤
       (r : ℝ) * (2 : ℝ) ^ (2 * (Fintype.card ι : ℝ) / r) := by
-    calc (∑ g : Fin r, (Fintype.card (M.LocalCube t g) : ℝ))
-        ≤ ∑ _g : Fin r, (2 : ℝ) ^ (2 * (Fintype.card ι : ℝ) / r) :=
-          sum_le_sum fun g _ => by
-            rw [M.card_localCube t g, Nat.cast_pow, Nat.cast_ofNat, ← Real.rpow_natCast]
-            exact Real.rpow_le_rpow_of_exponent_le (by norm_num) (M.card_groupSet_le_real t g)
-      _ = (r : ℝ) * (2 : ℝ) ^ (2 * (Fintype.card ι : ℝ) / r) := by
-          simp only [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
+    refine (sum_le_sum (g := fun _ => (2 : ℝ) ^ (2 * (Fintype.card ι : ℝ) / r))
+      fun g _ => ?_).trans_eq
+      (by simp only [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul])
+    rw [M.card_localCube t g, Nat.cast_pow, Nat.cast_ofNat, ← Real.rpow_natCast]
+    exact Real.rpow_le_rpow_of_exponent_le (by norm_num) (M.card_groupSet_le_real t g)
+  have hbox := M.card_measurementBox_le_rpow t
   calc 2 * (#(M.measurementBox t) : ℝ) * ∑ g : Fin r, (Fintype.card (M.LocalCube t g) : ℝ)
-      ≤ 2 * ((2 * (D : ℝ) + 1) ^ (2 * τ * Fintype.card ι) *
-          ((r : ℝ) * (2 : ℝ) ^ (2 * (Fintype.card ι : ℝ) / r))) := by
-        rw [mul_assoc]
-        exact mul_le_mul_of_nonneg_left
-          (mul_le_mul (M.card_measurementBox_le_rpow t) hgroup (by positivity) (by positivity))
-          zero_le_two
-    _ = 2 * (r : ℝ) * (2 * (D : ℝ) + 1) ^ (2 * τ * Fintype.card ι) *
-          (2 : ℝ) ^ (2 * (Fintype.card ι : ℝ) / r) := by ring
+      ≤ 2 * (2 * (D : ℝ) + 1) ^ (2 * τ * Fintype.card ι) *
+          ((r : ℝ) * (2 : ℝ) ^ (2 * (Fintype.card ι : ℝ) / r)) := by gcongr
+    _ = _ := by ring
 
 /-- **Total finite-domain examination bound across all `Q` nodes and `C_q` subset pairs**
 ([OpenAI2026ETH], Proposition 3.4, p. 25): summing the two-pass local-cube scan count over all
@@ -904,19 +811,10 @@ theorem domainExaminationBound_real (q : ℕ) :
         (2 * (D : ℝ) + 1) ^ (2 * τ * Fintype.card ι) *
         (2 : ℝ) ^ (2 * (Fintype.card ι : ℝ) / r) := by
   rw [card_subsetPairs_eq_subsetPairCount]
-  calc
-    (∑ t : Fin Q, (subsetPairCount (Fintype.card ι) q : ℝ) *
-        (2 * (#(M.measurementBox t) : ℝ) *
-          ∑ g : Fin r, (Fintype.card (M.LocalCube t g) : ℝ))) ≤
-        ∑ _t : Fin Q, (subsetPairCount (Fintype.card ι) q : ℝ) *
-          (2 * (r : ℝ) * (2 * (D : ℝ) + 1) ^ (2 * τ * Fintype.card ι) *
-            (2 : ℝ) ^ (2 * (Fintype.card ι : ℝ) / r)) :=
-      sum_le_sum fun t _ =>
-        mul_le_mul_of_nonneg_left (M.singlePairScanBound_real t) (Nat.cast_nonneg _)
-    _ = 2 * (Q : ℝ) * (r : ℝ) * (subsetPairCount (Fintype.card ι) q : ℝ) *
-          (2 * (D : ℝ) + 1) ^ (2 * τ * Fintype.card ι) *
-          (2 : ℝ) ^ (2 * (Fintype.card ι : ℝ) / r) := by
-      simp only [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]; ring
+  refine (sum_le_sum fun t _ =>
+    mul_le_mul_of_nonneg_left (M.singlePairScanBound_real t) (Nat.cast_nonneg _)).trans_eq ?_
+  simp only [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
+  ring
 
 end Design
 

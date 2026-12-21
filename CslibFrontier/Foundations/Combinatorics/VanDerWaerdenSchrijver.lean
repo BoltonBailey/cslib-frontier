@@ -13,9 +13,6 @@ public import Mathlib.Analysis.Convex.DoublyStochasticMatrix
 public import Mathlib.LinearAlgebra.Matrix.Permanent
 public import Mathlib.RingTheory.MvPolynomial.Homogeneous
 import CslibFrontier.Foundations.Data.Matrix.Permanent
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -100,9 +97,8 @@ noncomputable def gurvitsFactor (d : ℕ) : ℝ :=
 
 private theorem allOnes_cons (n : ℕ) :
     (Finsupp.equivFunOnFinite.symm (fun _ : Fin n => (1 : ℕ))).cons 1 =
-      Finsupp.equivFunOnFinite.symm (fun _ : Fin (n + 1) => (1 : ℕ)) := by
-  ext i
-  refine Fin.cases rfl (fun _ => rfl) i
+      Finsupp.equivFunOnFinite.symm (fun _ : Fin (n + 1) => (1 : ℕ)) :=
+  Finsupp.ext (Fin.cases rfl fun _ => rfl)
 
 private theorem weight_one_eq_sum {n : ℕ} (m : Fin n →₀ ℕ) :
     Finsupp.weight (1 : Fin n → ℕ) m = ∑ i : Fin n, m i := by
@@ -120,101 +116,63 @@ theorem gurvitsFactor_one : gurvitsFactor 1 = 1 := by
 theorem gurvitsFactor_succ (m : ℕ) :
     gurvitsFactor (m + 1) = ((m : ℝ) / (m + 1 : ℝ)) ^ m := by
   cases m with
-  | zero => simp only [Nat.zero_add, gurvitsFactor_one, Nat.cast_zero, zero_div, pow_zero]
+  | zero => simp [gurvitsFactor]
   | succ m =>
-    unfold gurvitsFactor
-    rw [ite_eq_right (show ¬ (m + 1 + 1 ≤ 1) by omega)]
+    rw [gurvitsFactor, ite_eq_right (by omega)]
     simp only [Nat.add_sub_cancel, Nat.cast_add, Nat.cast_one, add_sub_cancel_right]
 
 theorem gurvitsFactor_pos (d : ℕ) : 0 < gurvitsFactor d := by
   unfold gurvitsFactor
   split_ifs with h
-  · exact zero_lt_one
-  · have hd : (1 : ℝ) < d := Nat.one_lt_cast.2 (by omega)
+  · positivity
+  · have : (1 : ℝ) < d := Nat.one_lt_cast.2 (by omega)
     positivity
 
 /-- For `k ≥ 2`, `k * gurvitsFactor k = (k - 1) ^ (k - 1) / k ^ (k - 2)`. -/
 theorem mul_gurvitsFactor_eq {k : ℕ} (hk : 2 ≤ k) :
     (k : ℝ) * gurvitsFactor k = ((k - 1 : ℝ) ^ (k - 1)) / (k : ℝ) ^ (k - 2) := by
-  have hgf : gurvitsFactor k = ((k - 1 : ℝ) / (k : ℝ)) ^ (k - 1) := by
-    unfold gurvitsFactor
-    rw [ite_eq_right (show ¬ k ≤ 1 by omega)]
-  have hk_ne : (k : ℝ) ≠ 0 := Nat.cast_ne_zero.2 (by omega)
-  have hexp : k - 1 = (k - 2) + 1 := by omega
-  rw [hgf, div_pow, hexp, pow_succ (k : ℝ) (k - 2)]
+  rw [gurvitsFactor, ite_eq_right (by omega), div_pow,
+    show k - 1 = (k - 2) + 1 by omega, pow_succ (k : ℝ)]
+  have : (k : ℝ) ≠ 0 := Nat.cast_ne_zero.2 (by omega)
   field_simp
 
-private theorem gurvitsFactor_succ_le (m : ℕ) :
-    gurvitsFactor (m + 2) ≤ gurvitsFactor (m + 1) := by
-  cases m with
-  | zero =>
-    rw [gurvitsFactor_succ 1, gurvitsFactor_one]
+private theorem gurvitsFactor_succ_le : ∀ n : ℕ, gurvitsFactor (n + 1) ≤ gurvitsFactor n
+  | 0 => by simp [gurvitsFactor]
+  | 1 => by
+    rw [gurvitsFactor_succ, gurvitsFactor_one]
     norm_num
-  | succ m =>
-    rw [gurvitsFactor_succ (m + 2), gurvitsFactor_succ (m + 1)]
-    set a : ℝ := ((m + 1 : ℕ) : ℝ)
-    have ha : (0 : ℝ) < a := by positivity
-    have h1 : ((m + 2 : ℕ) : ℝ) = a + 1 := by
-      push_cast [a]
-      ring
-    have h2 : ((m + 2 : ℕ) : ℝ) + 1 = a + 2 := by
-      push_cast [a]
-      ring
-    have h3 : ((m + 1 : ℕ) : ℝ) + 1 = a + 1 := by
-      push_cast [a]
-      ring
-    rw [h2, h1, h3]
-    have hge2 : (-2 : ℝ) ≤ -1 / (a + 1) ^ 2 := by
-      have hsq : (1 : ℝ) ≤ (a + 1) ^ 2 := by nlinarith
-      have hdiv : 1 / (a + 1) ^ 2 ≤ 1 := (div_le_one (by positivity)).2 hsq
-      rw [neg_div]
-      linarith
-    have hbern : 1 + (m + 2 : ℝ) * (-1 / (a + 1) ^ 2) ≤ (1 + -1 / (a + 1) ^ 2) ^ (m + 2) := by
-      simpa only [Nat.cast_add, Nat.cast_ofNat] using one_add_mul_le_pow hge2 (m + 2)
-    have hbase : 1 + -1 / (a + 1) ^ 2 = a * (a + 2) / (a + 1) ^ 2 := by
-      field_simp
-      ring
-    have hlhs : 1 + (m + 2 : ℝ) * (-1 / (a + 1) ^ 2) = a / (a + 1) := by
-      have hm2 : (m + 2 : ℝ) = a + 1 := by
-        push_cast [a]
+  | m + 2 => by
+    rw [gurvitsFactor_succ, gurvitsFactor_succ]
+    set a : ℝ := m + 1
+    set x : ℝ := a / (a + 1)
+    set y : ℝ := (a + 1) / (a + 2)
+    have ha : 0 < a := by positivity
+    have hbern : x ≤ (x / y) ^ (m + 2) := by
+      have h1 : 1 + ((m + 2 : ℕ) : ℝ) * (-1 / (a + 1) ^ 2) ≤ (1 + -1 / (a + 1) ^ 2) ^ (m + 2) :=
+        one_add_mul_le_pow (by
+          have : 1 / (a + 1) ^ 2 ≤ 1 := (div_le_one (by positivity)).2 (by nlinarith)
+          rw [neg_div]
+          linarith) (m + 2)
+      convert h1 using 1
+      · simp only [x, a]
+        push_cast
+        field_simp
         ring
-      rw [hm2]
-      field_simp
+      · congr 1
+        simp only [x, y]
+        field_simp
+        ring
+    rw [div_pow, pow_succ', mul_div_assoc, le_mul_iff_one_le_right (by positivity),
+      one_le_div (by positivity)] at hbern
+    convert hbern using 2
+    all_goals
+      push_cast [x, y, a]
       ring
-    rw [hbase, hlhs] at hbern
-    have hpow : (a * (a + 2) / (a + 1) ^ 2) ^ (m + 2) =
-        (a ^ (m + 2) * (a + 2) ^ (m + 2)) / ((a + 1) ^ (m + 2) * (a + 1) ^ (m + 2)) := by
-      rw [div_pow, mul_pow, pow_right_comm, sq]
-    rw [hpow, le_div_iff₀ (by positivity)] at hbern
-    rw [div_pow, div_pow, div_le_div_iff₀ (by positivity) (by positivity)]
-    have hmul : a * ((a + 1) ^ (m + 2) * (a + 1) ^ (m + 2)) ≤
-        (a + 1) * (a ^ (m + 2) * (a + 2) ^ (m + 2)) := by
-      have hmul' := mul_le_mul_of_nonneg_left hbern (show (0 : ℝ) ≤ a + 1 by positivity)
-      have hcancel : (a + 1) * (a / (a + 1) * ((a + 1) ^ (m + 2) * (a + 1) ^ (m + 2))) =
-          a * ((a + 1) ^ (m + 2) * (a + 1) ^ (m + 2)) := by field_simp
-      linarith
-    have hfactor : a * ((a + 1) ^ (m + 2) * (a + 1) ^ (m + 2)) =
-        (a * (a + 1)) * ((a + 1) ^ (m + 2) * (a + 1) ^ (m + 1)) := by
-      rw [pow_succ (a + 1) (m + 1)]
-      ring
-    have hfactor2 : (a + 1) * (a ^ (m + 2) * (a + 2) ^ (m + 2)) =
-        (a * (a + 1)) * (a ^ (m + 1) * (a + 2) ^ (m + 2)) := by
-      rw [pow_succ a (m + 1)]
-      ring
-    rw [hfactor, hfactor2] at hmul
-    exact le_of_mul_le_mul_left hmul (by positivity)
 
 /-- `gurvitsFactor` is antitone on `ℕ`. -/
 theorem gurvitsFactor_anti {a b : ℕ} (hab : a ≤ b) :
-    gurvitsFactor b ≤ gurvitsFactor a := by
-  induction hab with
-  | refl => exact le_refl _
-  | @step m hle ih =>
-    cases m with
-    | zero =>
-      rw [gurvitsFactor_one]
-      rwa [gurvitsFactor_zero] at ih
-    | succ m => exact (gurvitsFactor_succ_le m).trans ih
+    gurvitsFactor b ≤ gurvitsFactor a :=
+  antitone_nat_of_succ_le gurvitsFactor_succ_le hab
 
 /-- Telescoping product of `gurvitsFactor (k + 1)` over `k < n` equals `n! / n^n`. -/
 theorem prod_gurvitsFactor_eq_factorial_div_pow (n : ℕ) :
@@ -222,16 +180,12 @@ theorem prod_gurvitsFactor_eq_factorial_div_pow (n : ℕ) :
   induction n with
   | zero => simp
   | succ n ih =>
-    rw [Fin.prod_univ_castSucc]
-    have hcast : ∀ i : Fin n, (i.castSucc).val = i.val := fun _ => rfl
-    simp_rw [hcast, ih, Fin.val_last, gurvitsFactor_succ]
+    simp only [Fin.prod_univ_castSucc, Fin.val_castSucc, Fin.val_last]
+    rw [ih, gurvitsFactor_succ]
     cases n with
     | zero => simp
     | succ n =>
-      have hfac : ((n + 1 + 1).factorial : ℝ) =
-          ((n + 1 + 1 : ℕ) : ℝ) * ((n + 1).factorial : ℝ) := by
-        rw [Nat.factorial_succ, Nat.cast_mul]
-      rw [hfac, div_pow, pow_succ ((n + 1 + 1 : ℕ) : ℝ) (n + 1)]
+      rw [Nat.factorial_succ (n + 1), Nat.cast_mul, div_pow, pow_succ ((n + 1 + 1 : ℕ) : ℝ)]
       push_cast
       field_simp
 
@@ -239,19 +193,16 @@ theorem prod_gurvitsFactor_eq_factorial_div_pow (n : ℕ) :
 
 private theorem isNonnegPoly_coeff_finSuccEquiv {n : ℕ} {p : MvPolynomial (Fin (n + 1)) ℝ}
     (hp : IsNonnegPoly p) (k : ℕ) :
-    IsNonnegPoly ((MvPolynomial.finSuccEquiv ℝ n p).coeff k) := fun d => by
-  rw [MvPolynomial.finSuccEquiv_coeff_coeff]
-  exact hp (d.cons k)
+    IsNonnegPoly ((MvPolynomial.finSuccEquiv ℝ n p).coeff k) := fun d =>
+  (MvPolynomial.finSuccEquiv_coeff_coeff d p k).symm ▸ hp (d.cons k)
 
 private theorem isHomogeneous_coeff_finSuccEquiv {n d : ℕ} {p : MvPolynomial (Fin (n + 1)) ℝ}
     (hdeg : p.IsHomogeneous d) (k : ℕ) :
     ((MvPolynomial.finSuccEquiv ℝ n p).coeff k).IsHomogeneous (d - k) := by
   intro m hm
   rw [MvPolynomial.finSuccEquiv_coeff_coeff] at hm
-  have hsum : Finsupp.weight (1 : Fin (n + 1) → ℕ) (m.cons k) = d := hdeg hm
-  rw [weight_one_eq_sum, Fin.sum_univ_succ] at hsum
-  simp only [Finsupp.cons_zero, Finsupp.cons_succ] at hsum
-  rw [weight_one_eq_sum]
+  have hsum := hdeg hm
+  simp only [weight_one_eq_sum, Fin.sum_univ_succ, Finsupp.cons_zero, Finsupp.cons_succ] at hsum ⊢
   omega
 
 private theorem aeval_smul_of_isHomogeneous {n d : ℕ} {p : MvPolynomial (Fin n) ℝ}
@@ -260,13 +211,9 @@ private theorem aeval_smul_of_isHomogeneous {n d : ℕ} {p : MvPolynomial (Fin n
   rw [MvPolynomial.aeval_def, MvPolynomial.aeval_def, MvPolynomial.eval₂_eq',
     MvPolynomial.eval₂_eq', Finset.mul_sum]
   refine Finset.sum_congr rfl fun m hm => ?_
-  have hmdeg : ∑ i : Fin n, m i = d := by
-    rw [← weight_one_eq_sum]
-    exact hdeg (MvPolynomial.mem_support_iff.1 hm)
-  have hprod : ∏ i : Fin n, (c * z i) ^ m i = c ^ d * ∏ i : Fin n, (z i) ^ m i := by
-    simp_rw [mul_pow]
-    rw [Finset.prod_mul_distrib, Finset.prod_pow_eq_pow_sum, hmdeg]
-  rw [hprod]
+  have hmdeg : ∑ i : Fin n, m i = d :=
+    weight_one_eq_sum m ▸ hdeg (MvPolynomial.mem_support_iff.1 hm)
+  simp only [mul_pow, Finset.prod_mul_distrib, Finset.prod_pow_eq_pow_sum, hmdeg]
   ring
 
 /-- For a homogeneous polynomial `p`, Hurwitz-stability on `{Re > 0}` is equivalent to being
@@ -274,20 +221,13 @@ nonzero and real-stable on `{Im > 0}` (via the `90°` rotation `z ↦ ±i z`). -
 theorem isHStable_iff_isRealStable_of_isHomogeneous {n d : ℕ} {p : MvPolynomial (Fin n) ℝ}
     (hdeg : p.IsHomogeneous d) :
     IsHStable p ↔ p ≠ 0 ∧ Cslib.ForMathlib.MvPolynomial.IsRealStable p := by
-  constructor
-  · intro hp
-    refine ⟨fun h0 => hp (fun _ => 1) (fun _ => by simp) (by simp [h0]), Or.inr fun w hw => ?_⟩
-    have hre : ∀ i, 0 < (-Complex.I * w i).re := fun i => by simp [hw i]
-    have hne := hp (fun i => -Complex.I * w i) hre
-    rw [aeval_smul_of_isHomogeneous hdeg] at hne
-    exact right_ne_zero_of_mul hne
-  · rintro ⟨hp0, rfl | hrs⟩
-    · exact absurd rfl hp0
-    · intro z hz
-      have him : ∀ i, 0 < (Complex.I * z i).im := fun i => by simp [hz i]
-      have hne := hrs (fun i => Complex.I * z i) him
-      rw [aeval_smul_of_isHomogeneous hdeg] at hne
-      exact right_ne_zero_of_mul hne
+  refine ⟨fun hp => ⟨fun h0 => hp (fun _ => 1) (fun _ => by simp) (by simp [h0]),
+      Or.inr fun w hw => right_ne_zero_of_mul <| aeval_smul_of_isHomogeneous hdeg (-Complex.I) w ▸
+        hp (fun i => -Complex.I * w i) fun i => by simp [hw i]⟩, ?_⟩
+  rintro ⟨hp0, rfl | hrs⟩
+  · exact absurd rfl hp0
+  · exact fun z hz => right_ne_zero_of_mul <| aeval_smul_of_isHomogeneous hdeg Complex.I z ▸
+      hrs (fun i => Complex.I * z i) fun i => by simp [hz i]
 
 /-- **Stability preservation under `p ↦ (∂_{x₀} p)|_{x₀ = 0}`:**
 If `p : MvPolynomial (Fin (n + 1)) ℝ` is homogeneous, H-stable, and has nonnegative coefficients,
@@ -309,20 +249,15 @@ theorem gurvits_step {n d D : ℕ} {p : MvPolynomial (Fin (n + 1)) ℝ}
     (hD : ∀ m, p.coeff m ≠ 0 → m 0 ≤ D) :
     gurvitsFactor D * p.capacity ≤
       ((MvPolynomial.finSuccEquiv ℝ n p).coeff 1).capacity := by
-  have hrs : Cslib.ForMathlib.MvPolynomial.IsRealStable p :=
-    ((isHStable_iff_isRealStable_of_isHomogeneous hdeg).1 hp).2
-  rcases Nat.eq_zero_or_pos D with rfl | hD_pos
-  · have hstep := MvPolynomial.capacity_step_of_degree_le hrs hp_nn (D := 1) le_rfl
-      (fun m hm => (hD m hm).trans (Nat.zero_le 1))
-    simpa only [gurvitsFactor_zero, Nat.sub_self, pow_zero] using hstep
-  · have hstep := MvPolynomial.capacity_step_of_degree_le hrs hp_nn hD_pos hD
-    have hfac : (((D - 1 : ℕ) : ℝ) / (D : ℝ)) ^ (D - 1) = gurvitsFactor D := by
-      unfold gurvitsFactor
-      split_ifs with h
-      · have hD1 : D = 1 := by omega
-        subst hD1; simp
-      · rw [Nat.cast_sub hD_pos, Nat.cast_one]
-    rwa [hfac] at hstep
+  have hrs := ((isHStable_iff_isRealStable_of_isHomogeneous hdeg).1 hp).2
+  cases D with
+  | zero =>
+    simpa only [gurvitsFactor_zero, Nat.sub_self, pow_zero] using
+      MvPolynomial.capacity_step_of_degree_le hrs hp_nn (D := 1) le_rfl
+        fun m hm => (hD m hm).trans (Nat.zero_le 1)
+  | succ D =>
+    simpa only [gurvitsFactor_succ, Nat.succ_eq_add_one, Nat.add_sub_cancel, Nat.cast_add,
+      Nat.cast_one] using MvPolynomial.capacity_step_of_degree_le hrs hp_nn D.succ_pos hD
 
 /-- **Gurvits's Master Theorem ("One Theorem for All") [Gurvits2008]:**
 For every homogeneous degree-`n` H-stable polynomial `p : MvPolynomial (Fin n) ℝ` with nonnegative
@@ -336,70 +271,38 @@ theorem gurvits_capacity_lower_bound :
       p.capacity * ∏ i : Fin n, gurvitsFactor (min (D i) (n - i.val)) ≤
         p.coeff (Finsupp.equivFunOnFinite.symm fun _ => 1)
   | 0, p, _, _, hp_nn, _, _ => by
-    rw [Finset.univ_eq_empty, Finset.prod_empty, mul_one]
-    have h0 : p.capacity ≤ MvPolynomial.eval Fin.elim0 p := by
-      simpa only [Finset.univ_eq_empty, Finset.prod_empty, div_one] using
-        MvPolynomial.capacity_le_div_prod hp_nn (x := Fin.elim0) (fun i => i.elim0)
-    have heval : MvPolynomial.eval Fin.elim0 p =
-        p.coeff (Finsupp.equivFunOnFinite.symm fun _ => 1) := by
-      rw [MvPolynomial.eval_eq']
-      have hall0 : (Finsupp.equivFunOnFinite.symm fun _ : Fin 0 => (1 : ℕ)) = 0 := by
-        ext i; exact i.elim0
-      by_cases hne : p = 0
-      · simp [hne]
-      · have hsub : p.support ⊆ {0} := fun d _ => Finset.mem_singleton.2 (by ext i; exact i.elim0)
-        rw [Finset.sum_subset hsub (fun d _ hd => by
-          simp only [MvPolynomial.notMem_support_iff.1 hd, zero_mul])]
-        simp only [Finset.sum_singleton, Finset.univ_eq_empty, Finset.prod_empty, mul_one, hall0]
-    exact heval ▸ h0
+    rw [Subsingleton.elim (Finsupp.equivFunOnFinite.symm fun _ => 1) 0,
+      ← MvPolynomial.constantCoeff_eq, ← MvPolynomial.eval_zero]
+    simpa only [Finset.univ_eq_empty, Finset.prod_empty, mul_one, div_one] using
+      MvPolynomial.capacity_le_div_prod hp_nn (x := 0) fun i => i.elim0
   | n + 1, p, D, hdeg, hp_nn, hp, hD => by
-    by_cases hcap0 : p.capacity = 0
-    · rw [hcap0, zero_mul]
+    rcases (MvPolynomial.capacity_nonneg hp_nn).eq_or_lt with hcap0 | hcap_pos
+    · rw [← hcap0, zero_mul]
       exact hp_nn _
-    have hcap_pos : 0 < p.capacity :=
-      lt_of_le_of_ne (MvPolynomial.capacity_nonneg hp_nn) (Ne.symm hcap0)
-    set q : MvPolynomial (Fin n) ℝ := (MvPolynomial.finSuccEquiv ℝ n p).coeff 1
+    let q : MvPolynomial (Fin n) ℝ := (MvPolynomial.finSuccEquiv ℝ n p).coeff 1
     have hD0 : ∀ d, p.coeff d ≠ 0 → d 0 ≤ min (D 0) (n + 1) := fun d hd =>
       le_min (hD 0 d hd) <|
         (Finset.single_le_sum (fun _ _ => Nat.zero_le _) (Finset.mem_univ 0)).trans_eq
-          (by rw [← weight_one_eq_sum]; exact hdeg hd)
-    have hstep := gurvits_step hdeg hp_nn hp hD0
-    have hq_cap_pos : 0 < q.capacity :=
-      lt_of_lt_of_le (mul_pos (gurvitsFactor_pos _) hcap_pos) hstep
-    have hq_ne : q ≠ 0 := by
-      intro hq0
-      have h := MvPolynomial.capacity_le_div_prod (isNonnegPoly_coeff_finSuccEquiv hp_nn 1)
-        (x := fun _ => (1 : ℝ)) (fun _ => zero_lt_one)
-      rw [show ((MvPolynomial.finSuccEquiv ℝ n p).coeff 1) = q from rfl, hq0, map_zero,
-        Finset.prod_const_one, div_one] at h
-      rw [hq0] at hq_cap_pos
-      linarith
-    have hq_hom : q.IsHomogeneous n := by
-      simpa only [Nat.add_sub_cancel] using isHomogeneous_coeff_finSuccEquiv hdeg 1
+          (weight_one_eq_sum d ▸ hdeg hd)
+    have hstep : gurvitsFactor (min (D 0) (n + 1)) * p.capacity ≤ q.capacity :=
+      gurvits_step hdeg hp_nn hp hD0
     have hq_nn : IsNonnegPoly q := isNonnegPoly_coeff_finSuccEquiv hp_nn 1
-    have hq_stable : IsHStable q := sliceDeriv_isHStable hdeg hp_nn hp hq_ne
-    have hq_D : ∀ i d, q.coeff d ≠ 0 → d i ≤ D i.succ := fun i d hd => by
-      rw [MvPolynomial.finSuccEquiv_coeff_coeff] at hd
-      simpa only [Finsupp.cons_succ] using hD i.succ (d.cons 1) hd
-    have hih := gurvits_capacity_lower_bound q (fun i => D i.succ) hq_hom hq_nn hq_stable hq_D
-    have hcoeff : q.coeff (Finsupp.equivFunOnFinite.symm fun _ => 1) =
-        p.coeff (Finsupp.equivFunOnFinite.symm fun _ => 1) := by
-      rw [MvPolynomial.finSuccEquiv_coeff_coeff, allOnes_cons]
-    rw [hcoeff] at hih
-    rw [Fin.prod_univ_succ, Fin.val_zero, Nat.sub_zero]
-    have hprod_pos : 0 ≤ ∏ i : Fin n, gurvitsFactor (min (D i.succ) (n - i.val)) :=
-      Finset.prod_nonneg fun _ _ => (gurvitsFactor_pos _).le
-    have hsub_eq : ∀ i : Fin n, n + 1 - i.succ.val = n - i.val := fun i => by
-      simp only [Fin.val_succ]; omega
-    simp_rw [hsub_eq]
-    calc p.capacity * (gurvitsFactor (min (D 0) (n + 1)) *
-            ∏ i : Fin n, gurvitsFactor (min (D i.succ) (n - i.val)))
-        = (gurvitsFactor (min (D 0) (n + 1)) * p.capacity) *
-            ∏ i : Fin n, gurvitsFactor (min (D i.succ) (n - i.val)) := by ring
-      _ ≤ q.capacity *
-            ∏ i : Fin n, gurvitsFactor (min (D i.succ) (n - i.val)) :=
-          mul_le_mul_of_nonneg_right hstep hprod_pos
-      _ ≤ p.coeff (Finsupp.equivFunOnFinite.symm fun _ => 1) := hih
+    have hq_ne : q ≠ 0 := fun hq0 => by
+      have h := MvPolynomial.capacity_le_div_prod hq_nn (x := fun _ => 1) fun _ => one_pos
+      have hpos := mul_pos (gurvitsFactor_pos (min (D 0) (n + 1))) hcap_pos
+      simp only [hq0, map_zero, Finset.prod_const_one, zero_div] at h hstep
+      linarith
+    have hih := gurvits_capacity_lower_bound q (fun i => D i.succ)
+      (isHomogeneous_coeff_finSuccEquiv hdeg 1) hq_nn (sliceDeriv_isHStable hdeg hp_nn hp hq_ne)
+      fun i d hd => by
+        rw [MvPolynomial.finSuccEquiv_coeff_coeff] at hd
+        simpa only [Finsupp.cons_succ] using hD i.succ (d.cons 1) hd
+    rw [MvPolynomial.finSuccEquiv_coeff_coeff, allOnes_cons] at hih
+    simp only [Fin.prod_univ_succ, Fin.val_zero, Nat.sub_zero, Fin.val_succ,
+      Nat.succ_sub_succ_eq_sub]
+    rw [← mul_assoc, mul_comm p.capacity]
+    exact (mul_le_mul_of_nonneg_right hstep
+      (Finset.prod_nonneg fun _ _ => (gurvitsFactor_pos _).le)).trans hih
 
 /-! ### Additional properties of `Matrix.rowLinearProd` -/
 
@@ -407,13 +310,12 @@ private theorem rowLinearProd_expand {n : ℕ} (A : Matrix (Fin n) (Fin n) ℝ) 
     Matrix.rowLinearProd A =
       ∑ f : Fin n → Fin n,
         MvPolynomial.monomial (∑ i : Fin n, Finsupp.single (f i) 1) (∏ i : Fin n, A i (f i)) := by
-  unfold Matrix.rowLinearProd
-  rw [Fintype.prod_sum]
+  rw [Matrix.rowLinearProd, Fintype.prod_sum]
   refine Finset.sum_congr rfl fun f _ => ?_
   rw [Finset.prod_mul_distrib, ← map_prod]
   have hX : ∏ i : Fin n, (MvPolynomial.X (f i) : MvPolynomial (Fin n) ℝ) =
       MvPolynomial.monomial (∑ i : Fin n, Finsupp.single (f i) 1) 1 :=
-    (MvPolynomial.monomial_sum_one Finset.univ (fun i => Finsupp.single (f i) 1)).symm
+    (MvPolynomial.monomial_sum_one Finset.univ fun i => Finsupp.single (f i) 1).symm
   rw [hX, MvPolynomial.C_mul_monomial, mul_one]
 
 /-- `Matrix.rowLinearProd A` is Hurwitz-stable when `A` is entrywise nonnegative with strictly
@@ -422,24 +324,16 @@ theorem rowLinearProd_isHStable {n : ℕ} {A : Matrix (Fin n) (Fin n) ℝ}
     (hA : ∀ i j, 0 ≤ A i j) (hrow : ∀ i, 0 < ∑ j, A i j) :
     IsHStable (Matrix.rowLinearProd A) := by
   intro z hz
-  unfold Matrix.rowLinearProd
-  rw [map_prod]
-  refine Finset.prod_ne_zero_iff.2 fun i _ => ?_
-  rw [map_sum]
-  intro hzero
-  have hre0 : (∑ j : Fin n, (A i j : ℂ) * z j).re = 0 := by
-    simp only [map_mul, MvPolynomial.aeval_C, MvPolynomial.aeval_X] at hzero
-    have h0 : ∑ j : Fin n, (A i j : ℂ) * z j = 0 := hzero
-    rw [h0, Complex.zero_re]
-  have hre_sum : (∑ j : Fin n, (A i j : ℂ) * z j).re = ∑ j : Fin n, A i j * (z j).re := by
-    simp only [Complex.re_sum, Complex.mul_re, Complex.ofReal_re, Complex.ofReal_im, zero_mul,
-      sub_zero]
-  rw [hre_sum] at hre0
+  rw [Matrix.rowLinearProd, map_prod]
+  refine Finset.prod_ne_zero_iff.2 fun i _ hzero => ?_
+  have hre0 : ∑ j : Fin n, A i j * (z j).re = 0 := by
+    simpa only [map_sum, map_mul, MvPolynomial.aeval_C, MvPolynomial.aeval_X,
+      Complex.coe_algebraMap, Complex.re_sum, Complex.mul_re, Complex.ofReal_re, Complex.ofReal_im,
+      zero_mul, sub_zero, Complex.zero_re] using congrArg Complex.re hzero
   obtain ⟨j₀, _, hj₀⟩ := Finset.exists_ne_zero_of_sum_ne_zero (hrow i).ne'
-  have hj₀_pos : 0 < A i j₀ := lt_of_le_of_ne (hA i j₀) hj₀.symm
-  have hsum_pos : 0 < ∑ j : Fin n, A i j * (z j).re :=
+  have hpos : 0 < ∑ j : Fin n, A i j * (z j).re :=
     Finset.sum_pos' (fun j _ => mul_nonneg (hA i j) (hz j).le)
-      ⟨j₀, Finset.mem_univ j₀, mul_pos hj₀_pos (hz j₀)⟩
+      ⟨j₀, Finset.mem_univ j₀, mul_pos (lt_of_le_of_ne (hA i j₀) hj₀.symm) (hz j₀)⟩
   linarith
 
 /-- Column-support degree bound for `Matrix.rowLinearProd A`. -/
@@ -451,17 +345,11 @@ theorem rowLinearProd_degree_le_card_col_support {n : ℕ} (A : Matrix (Fin n) (
   obtain ⟨f, _, hf⟩ := Finset.exists_ne_zero_of_sum_ne_zero hd
   rw [MvPolynomial.coeff_monomial] at hf
   split_ifs at hf with hfd
-  · have hprod_ne : ∀ i : Fin n, A i (f i) ≠ 0 := fun i hi =>
-      hf (Finset.prod_eq_zero (Finset.mem_univ i) hi)
-    have hdj : d j = (Finset.univ.filter fun i : Fin n => f i = j).card := by
-      have h := congrArg (fun g : Fin n →₀ ℕ => g j) hfd
-      rw [sum_apply] at h
-      rw [Finset.card_filter]
-      exact h.trans (Finset.sum_congr rfl fun i _ => by
-        rw [Finsupp.single_apply]; exact if_congr eq_comm rfl rfl)
-    rw [hdj]
-    refine Finset.card_le_card fun i hi => ?_
-    exact Finset.mem_filter.2 ⟨Finset.mem_univ i, (Finset.mem_filter.1 hi).2 ▸ hprod_ne i⟩
+  · rw [hfd, sum_apply, Finset.card_filter]
+    refine Finset.sum_le_sum fun i _ => ?_
+    have hne : A i (f i) ≠ 0 := Finset.prod_ne_zero_iff.1 hf i (Finset.mem_univ i)
+    rw [Finsupp.single_apply]
+    split_ifs <;> grind
   · exact absurd rfl hf
 
 end Cslib.VanDerWaerden
@@ -481,53 +369,32 @@ theorem gurvits_regular_permanent_lower_bound {n k : ℕ} (hk : 1 ≤ k)
   set B : Matrix (Fin n) (Fin n) ℝ := (1 / (k : ℝ)) • A.map (Nat.cast : ℕ → ℝ)
   have hB_ds : B ∈ doublyStochastic ℝ (Fin n) := by
     rw [mem_doublyStochastic_iff_sum]
-    refine ⟨fun i j => by
-        simp only [B, Matrix.smul_apply, Matrix.map_apply, smul_eq_mul]
-        positivity,
-      fun i => ?_, fun j => ?_⟩
-    · simp only [B, Matrix.smul_apply, Matrix.map_apply, smul_eq_mul, ← Finset.mul_sum,
-        ← Nat.cast_sum, hrow i]
-      field_simp
-    · simp only [B, Matrix.smul_apply, Matrix.map_apply, smul_eq_mul, ← Finset.mul_sum,
-        ← Nat.cast_sum, hcol j]
+    refine ⟨fun _ _ => mul_nonneg (by positivity) (Nat.cast_nonneg _), fun i => ?_, fun j => ?_⟩
+    all_goals
+      simp only [B, Matrix.smul_apply, Matrix.map_apply, smul_eq_mul, ← Finset.mul_sum,
+        ← Nat.cast_sum, hrow, hcol]
       field_simp
   have hB_deg : ∀ j d, (Matrix.rowLinearProd B).coeff d ≠ 0 → d j ≤ k := fun j d hd => by
     refine (rowLinearProd_degree_le_card_col_support B j hd).trans ?_
-    calc (Finset.univ.filter fun i : Fin n => B i j ≠ 0).card
-        = ∑ _i ∈ Finset.univ.filter (fun i : Fin n => B i j ≠ 0), 1 := by
-          rw [Finset.sum_const, smul_eq_mul, mul_one]
-      _ ≤ ∑ i ∈ Finset.univ.filter (fun i : Fin n => B i j ≠ 0), A i j :=
-          Finset.sum_le_sum fun i hi => by
-            have hne : B i j ≠ 0 := (Finset.mem_filter.1 hi).2
-            have hAne : A i j ≠ 0 := fun h0 => hne (by
-              simp only [B, Matrix.smul_apply, Matrix.map_apply, h0, Nat.cast_zero, smul_eq_mul,
-                mul_zero])
-            omega
-      _ ≤ ∑ i : Fin n, A i j := Finset.sum_le_univ_sum_of_nonneg fun _ => Nat.zero_le _
-      _ = k := hcol j
-  have hnn : IsNonnegPoly (Matrix.rowLinearProd B) :=
-    Matrix.rowLinearProd_coeff_nonneg (A := B) (fun i j => nonneg_of_mem_doublyStochastic hB_ds)
-  have hst := rowLinearProd_isHStable (A := B) (fun i j => nonneg_of_mem_doublyStochastic hB_ds)
-    (fun i => by rw [sum_row_of_mem_doublyStochastic hB_ds i]; exact zero_lt_one)
-  have hcap := Matrix.one_le_capacity_rowLinearProd hB_ds
+    rw [Finset.card_filter, ← hcol j]
+    refine Finset.sum_le_sum fun i _ => ?_
+    split_ifs with h
+    · exact Nat.pos_of_ne_zero fun h0 => h (by simp [B, h0])
+    · exact Nat.zero_le _
   have hmaster := gurvits_capacity_lower_bound (Matrix.rowLinearProd B) (fun _ => k)
-    (Matrix.rowLinearProd_isHomogeneous B) hnn hst hB_deg
-  rw [Matrix.rowLinearProd_coeff_ones] at hmaster
+    (Matrix.rowLinearProd_isHomogeneous B)
+    (Matrix.rowLinearProd_coeff_nonneg fun _ _ => nonneg_of_mem_doublyStochastic hB_ds)
+    (rowLinearProd_isHStable (fun _ _ => nonneg_of_mem_doublyStochastic hB_ds)
+      fun i => (sum_row_of_mem_doublyStochastic hB_ds i).symm ▸ one_pos)
+    hB_deg
   have hperm_B : B.permanent = (1 / (k : ℝ)) ^ n * (A.permanent : ℝ) := by
-    have hmap : (A.map (Nat.cast : ℕ → ℝ)).permanent = (A.permanent : ℝ) := by
-      unfold Matrix.permanent
-      simp only [Matrix.map_apply, Nat.cast_sum, Nat.cast_prod]
-    simp only [B, Matrix.permanent_smul, Fintype.card_fin, hmap]
-  rw [hperm_B] at hmaster
-  have hprod_nn : 0 ≤ ∏ i : Fin n, gurvitsFactor (min k (n - i.val)) :=
-    Finset.prod_nonneg fun _ _ => (gurvitsFactor_pos _).le
-  have hle_B : ∏ i : Fin n, gurvitsFactor (min k (n - i.val)) ≤
-      (1 / (k : ℝ)) ^ n * (A.permanent : ℝ) := by
-    simpa only [one_mul] using (mul_le_mul_of_nonneg_right hcap hprod_nn).trans hmaster
-  have hmul := mul_le_mul_of_nonneg_left hle_B (show (0 : ℝ) ≤ (k : ℝ) ^ n by positivity)
-  have hcancel : (k : ℝ) ^ n * ((1 / (k : ℝ)) ^ n * (A.permanent : ℝ)) = (A.permanent : ℝ) := by
-    rw [one_div, inv_pow, ← mul_assoc, mul_inv_cancel₀ (pow_ne_zero n hk_pos.ne'), one_mul]
-  rwa [hcancel] at hmul
+    rw [Matrix.permanent_smul, Fintype.card_fin]
+    simp only [Matrix.permanent, Matrix.map_apply, Nat.cast_sum, Nat.cast_prod]
+  rw [Matrix.rowLinearProd_coeff_ones, hperm_B] at hmaster
+  have hle := (one_mul _).symm.trans_le <|
+    (mul_le_mul_of_nonneg_right (Matrix.one_le_capacity_rowLinearProd hB_ds)
+      (Finset.prod_nonneg fun _ _ => (gurvitsFactor_pos _).le)).trans hmaster
+  rwa [one_div, inv_pow, ← div_eq_inv_mul, le_div_iff₀' (by positivity)] at hle
 
 /-- **Schrijver's permanent lower bound [Schrijver1998]:**
 For any `n × n` nonnegative integer matrix with all row and column sums equal to `k ≥ 2`,
@@ -535,30 +402,16 @@ For any `n × n` nonnegative integer matrix with all row and column sums equal t
 theorem schrijver_permanent_lower_bound {n k : ℕ} (hk : 2 ≤ k)
     {A : Matrix (Fin n) (Fin n) ℕ} (hrow : ∀ i, ∑ j, A i j = k) (hcol : ∀ j, ∑ i, A i j = k) :
     (((k - 1 : ℝ) ^ (k - 1)) / (k : ℝ) ^ (k - 2)) ^ n ≤ (A.permanent : ℝ) := by
-  have hgurv := gurvits_regular_permanent_lower_bound (show 1 ≤ k by omega) hrow hcol
-  have hprod : (gurvitsFactor k) ^ n ≤ ∏ i : Fin n, gurvitsFactor (min k (n - i.val)) := by
-    calc (gurvitsFactor k) ^ n
-        = ∏ _i : Fin n, gurvitsFactor k := by
-          rw [Finset.prod_const, Finset.card_univ, Fintype.card_fin]
-      _ ≤ ∏ i : Fin n, gurvitsFactor (min k (n - i.val)) :=
-          Finset.prod_le_prod₀ (fun _ _ => (gurvitsFactor_pos k).le)
-            fun i _ => gurvitsFactor_anti (min_le_left k _)
   rw [← mul_gurvitsFactor_eq hk, mul_pow]
-  exact (mul_le_mul_of_nonneg_left hprod (by positivity)).trans hgurv
+  refine (mul_le_mul_of_nonneg_left ?_ (by positivity)).trans
+    (gurvits_regular_permanent_lower_bound (by omega) hrow hcol)
+  simpa only [Finset.prod_const, Finset.card_univ, Fintype.card_fin] using
+    Finset.prod_le_prod₀ (s := Finset.univ) (fun _ _ => (gurvitsFactor_pos k).le)
+      fun i : Fin n => fun _ => gurvitsFactor_anti (min_le_left k _)
 
 end Matrix
 
 namespace Equiv
-
-private theorem card_filter_comp_equiv {ι κ : Type*} [Fintype ι] [Fintype κ]
-    (e : ι ≃ κ) (P : κ → Prop) [DecidablePred P] [DecidablePred fun i => P (e i)] :
-    (Finset.univ.filter fun i : ι => P (e i)).card = (Finset.univ.filter P).card :=
-  Finset.card_bij (fun i _ => e i)
-    (fun i hi => Finset.mem_filter.2 ⟨Finset.mem_univ _, (Finset.mem_filter.1 hi).2⟩)
-    (fun _ _ _ _ h => e.injective h)
-    (fun b hb => ⟨e.symm b, Finset.mem_filter.2 ⟨Finset.mem_univ _, by
-      simpa only [Equiv.apply_symm_apply] using (Finset.mem_filter.1 hb).2⟩,
-      Equiv.apply_symm_apply e b⟩)
 
 /-- **Schrijver's theorem for `k`-regular bipartite graphs [Schrijver1998]:**
 Every `k`-regular bipartite graph (`2 ≤ k`) on finite parts `α`, `β` (necessarily of equal size
@@ -570,55 +423,32 @@ theorem schrijver_card_filter_forall_rel_ge {α β : Type*} [Fintype α] [Fintyp
     (hleft : ∀ a : α, #{b : β | R a b} = k) (hright : ∀ b : β, #{a : α | R a b} = k) :
     (((k - 1 : ℝ) ^ (k - 1)) / (k : ℝ) ^ (k - 2)) ^ Fintype.card α ≤
       (#{e : α ≃ β | ∀ a, R a (e a)} : ℝ) := by
-  have hcard : Fintype.card α = Fintype.card β := by
-    have hmul : Fintype.card α * k = Fintype.card β * k := by
-      calc Fintype.card α * k
-          = ∑ a : α, #{b : β | R a b} := by
-            simp only [hleft, Finset.sum_const, Finset.card_univ, smul_eq_mul]
-        _ = ∑ a : α, ∑ b : β, if R a b then 1 else 0 := by
-            simp only [Finset.sum_boole, Nat.cast_id]
-        _ = ∑ b : β, ∑ a : α, if R a b then 1 else 0 := Finset.sum_comm
-        _ = ∑ b : β, #{a : α | R a b} := by
-            simp only [Finset.sum_boole, Nat.cast_id]
-        _ = Fintype.card β * k := by
-            simp only [hright, Finset.sum_const, Finset.card_univ, smul_eq_mul]
-    exact Nat.eq_of_mul_eq_mul_right (by omega) hmul
+  have hcard : Fintype.card α = Fintype.card β :=
+    Nat.eq_of_mul_eq_mul_right (show 0 < k by omega) <| by
+      have hsum : ∑ a : α, #{b : β | R a b} = ∑ b : β, #{a : α | R a b} := by
+        simp only [Finset.card_filter]
+        exact Finset.sum_comm
+      simpa only [hleft, hright, Finset.sum_const, Finset.card_univ, smul_eq_mul] using hsum
   set n := Fintype.card α
   let eα : Fin n ≃ α := (Fintype.equivFin α).symm
   let eβ : Fin n ≃ β := (Fintype.equivFinOfCardEq hcard.symm).symm
   let A : Matrix (Fin n) (Fin n) ℕ := Matrix.of fun i j => if R (eα i) (eβ j) then 1 else 0
-  have hle1 : ∀ i j, A i j ≤ 1 := fun i j => by
-    simp only [A, Matrix.of_apply]; split_ifs <;> omega
-  have hrow : ∀ i : Fin n, ∑ j : Fin n, A i j = k := fun i => by
-    simp only [A, Matrix.of_apply, Finset.sum_boole, Nat.cast_id]
-    exact (card_filter_comp_equiv eβ (fun b => R (eα i) b)).trans (hleft (eα i))
-  have hcol : ∀ j : Fin n, ∑ i : Fin n, A i j = k := fun j => by
-    simp only [A, Matrix.of_apply, Finset.sum_boole, Nat.cast_id]
-    exact (card_filter_comp_equiv eα (fun a => R a (eβ j))).trans (hright (eβ j))
+  have hrow (i : Fin n) : ∑ j : Fin n, A i j = k := by
+    simp only [A, Matrix.of_apply]
+    rw [eβ.sum_comp fun b => if R (eα i) b then 1 else 0, ← Finset.card_filter, hleft]
+  have hcol (j : Fin n) : ∑ i : Fin n, A i j = k := by
+    simp only [A, Matrix.of_apply]
+    rw [eα.sum_comp fun a => if R a (eβ j) then 1 else 0, ← Finset.card_filter, hright]
   have hperm_eq : A.permanent = #{e : α ≃ β | ∀ a, R a (e a)} := by
-    rw [Matrix.permanent_eq_card_filter_of_le_one hle1]
-    refine Finset.card_bij (fun σ _ => eα.symm.trans (σ.trans eβ)) ?_ ?_ ?_
-    · intro σ hσ
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hσ ⊢
-      intro a
-      have := hσ (eα.symm a)
-      simp only [A, Matrix.of_apply, Equiv.apply_symm_apply, ite_eq_left_iff,
-        Nat.zero_ne_one, imp_false, not_not] at this
-      simpa only [Equiv.trans_apply] using this
-    · intro σ₁ _ σ₂ _ heq
-      ext i
-      have := congrArg (fun e : α ≃ β => eβ.symm (e (eα i))) heq
-      simp only [Equiv.trans_apply, Equiv.symm_apply_apply] at this
-      exact congrArg Fin.val this
-    · intro e he
-      refine ⟨eα.trans (e.trans eβ.symm), ?_, ?_⟩
-      · simp only [Finset.mem_filter, Finset.mem_univ, true_and] at he ⊢
-        intro i
-        simp only [A, Matrix.of_apply, Equiv.trans_apply, Equiv.apply_symm_apply,
-          ite_eq_left (he (eα i))]
-      · ext a
-        simp only [Equiv.trans_apply, Equiv.apply_symm_apply]
-  have hsch := Matrix.schrijver_permanent_lower_bound (A := A) hk hrow hcol
-  rwa [hperm_eq] at hsch
+    have hle1 (i j : Fin n) : A i j ≤ 1 := by
+      dsimp only [A, Matrix.of_apply]
+      split_ifs <;> omega
+    rw [Matrix.permanent_eq_card_filter_of_le_one hle1, ← Fintype.card_subtype,
+      ← Fintype.card_subtype]
+    refine Fintype.card_congr (Equiv.subtypeEquiv (Equiv.equivCongr eα eβ) fun σ => ?_)
+    simp only [A, Matrix.of_apply, ite_eq_left_iff, Nat.zero_ne_one, imp_false, not_not,
+      Equiv.equivCongr, Equiv.coe_fn_mk, Equiv.trans_apply]
+    exact eα.forall_congr fun i => by rw [Equiv.symm_apply_apply]
+  simpa only [hperm_eq] using Matrix.schrijver_permanent_lower_bound (A := A) hk hrow hcol
 
 end Equiv

@@ -85,107 +85,79 @@ theorem isSunflower_empty_of_pairwise_disjoint {S : Finset (Finset α)}
 theorem IsSunflower.image_insert {S : Finset (Finset α)} {K : Finset α} (h : IsSunflower S K)
     (x : α) : IsSunflower (S.image (insert x)) (insert x K) := by
   refine ⟨forall_mem_image.2 fun s hs => insert_subset_insert x (h.subset_of_mem hs), ?_⟩
-  rintro _ hs' _ ht' hne
-  obtain ⟨s, hs, rfl⟩ := mem_image.1 hs'
-  obtain ⟨t, ht, rfl⟩ := mem_image.1 ht'
+  rw [coe_image]
+  rintro _ ⟨s, hs, rfl⟩ _ ⟨t, ht, rfl⟩ hne
   rw [← insert_inter_distrib, h.2 hs ht (ne_of_apply_ne _ hne)]
 
 private theorem containsSunflower_aux {p : ℕ} (hp : 2 ≤ p) :
     ∀ (w : ℕ) (F : Finset (Finset α)), (∀ s ∈ F, s.card ≤ w) →
       sunflowerBound p w < F.card → ContainsSunflower p F
   | 0, F, hF, hlarge => by
-    have : F ⊆ {∅} := fun s hs => mem_singleton.2 (card_eq_zero.1 (Nat.le_zero.1 (hF s hs)))
-    have := card_le_card this
-    simp only [sunflowerBound, pow_zero, Nat.factorial_zero, mul_one, card_singleton]
-      at hlarge this
-    omega
+    obtain ⟨s, hs, t, ht, hne⟩ := one_lt_card.1
+      (by simpa only [sunflowerBound, pow_zero, Nat.factorial_zero, mul_one] using hlarge)
+    exact absurd (by grind [card_eq_zero]) hne
   | w + 1, F, hF, hlarge => by
     classical
     -- A maximal subfamily of pairwise disjoint sets.
     obtain ⟨D, hDmax⟩ := (F.powerset.filter fun D : Finset (Finset α) =>
       (D : Set (Finset α)).Pairwise Disjoint).exists_maximal ⟨∅, by simp⟩
-    have hDF : D ⊆ F := mem_powerset.1 (mem_filter.1 hDmax.1).1
-    have hD : (D : Set (Finset α)).Pairwise Disjoint := (mem_filter.1 hDmax.1).2
-    have hmax : ∀ E ⊆ F, (E : Set (Finset α)).Pairwise Disjoint → D ⊆ E → E ⊆ D :=
-      fun E hE hEd hDE => hDmax.2 (mem_filter.2 ⟨mem_powerset.2 hE, hEd⟩) hDE
+    have ⟨hDF, hD⟩ : D ⊆ F ∧ (D : Set (Finset α)).Pairwise Disjoint := by
+      simpa only [mem_filter, mem_powerset] using hDmax.1
     by_cases hpD : p ≤ D.card
     · obtain ⟨S, hSD, hS⟩ := exists_subset_card_eq hpD
       exact ⟨S, hSD.trans hDF, hS, ∅, isSunflower_empty_of_pairwise_disjoint (hD.mono hSD)⟩
-    -- A set disjoint from the nonempty sets of `D` is in `D`.
-    set U := (D.erase ∅).biUnion id
-    have hmemD : ∀ s ∈ F, Disjoint s U → s ∈ D := by
-      intro s hs hdisj
-      by_contra hsD
-      refine hsD (hmax (insert s D) (insert_subset hs hDF) ?_ (subset_insert s D)
-        (mem_insert_self s D))
-      rw [coe_insert]
-      refine hD.insert fun t ht _ => ?_
-      by_cases ht0 : t = ∅
-      · subst ht0
-        exact ⟨disjoint_empty_right s, disjoint_empty_left s⟩
-      · have := hdisj.mono_right (subset_biUnion_of_mem id (mem_erase.2 ⟨ht0, ht⟩))
-        exact ⟨this, this.symm⟩
-    -- So every nonempty set of `F` meets `U`, which is small.
-    have hmeet : ∀ s ∈ F, s ≠ ∅ → ∃ x ∈ U, x ∈ s := by
-      intro s hs hne
-      by_contra! h
-      have hdisj : Disjoint s U := disjoint_left.2 fun x hxs hxU => h x hxU hxs
-      exact hne (disjoint_self.1 (hdisj.mono_right
-        (subset_biUnion_of_mem id (mem_erase.2 ⟨hne, hmemD s hs hdisj⟩))))
-    have hU : U.card ≤ (D.erase ∅).card * (w + 1) :=
-      card_biUnion_le_card_mul _ _ _ fun s hs => hF s (hDF (mem_of_mem_erase hs))
+    -- Every set of `F` disjoint from `U := D.biUnion id` lies in `D`.
+    set U := D.biUnion id
+    have hmemD : ∀ s ∈ F, Disjoint s U → s ∈ D := fun s hs hdisj =>
+      hDmax.2 (mem_filter.2 ⟨mem_powerset.2 (insert_subset hs hDF),
+        coe_insert s D ▸ hD.insert fun t ht _ =>
+          have h := hdisj.mono_right (subset_biUnion_of_mem id ht)
+          ⟨h, h.symm⟩⟩)
+        (subset_insert s D) (mem_insert_self s D)
     -- Some point of `U` lies in more than `sunflowerBound p w` sets of `F`.
     set B := sunflowerBound p w
-    have hB : 1 ≤ B := sunflowerBound_pos hp w
     obtain ⟨x, -, hx⟩ : ∃ x ∈ U, B < (F.filter (x ∈ ·)).card := by
       by_contra! h
-      have hcover : F ⊆ F.filter (· = ∅) ∪ U.biUnion fun x => F.filter (x ∈ ·) := fun s hs => by
-        by_cases hs0 : s = ∅
-        · exact mem_union_left _ (mem_filter.2 ⟨hs, hs0⟩)
-        · obtain ⟨x, hxU, hxs⟩ := hmeet s hs hs0
-          exact mem_union_right _ (mem_biUnion.2 ⟨x, hxU, mem_filter.2 ⟨hs, hxs⟩⟩)
-      have hF' : F.card ≤ (F.filter (· = ∅)).card + U.card * B :=
-        (card_le_card hcover).trans ((card_union_le _ _).trans (Nat.add_le_add_left
-          ((card_biUnion_le.trans (sum_le_card_nsmul _ _ _ h)).trans_eq (smul_eq_mul _ _)) _))
-      have hUB : U.card * B ≤ (D.erase ∅).card * ((w + 1) * B) :=
-        (Nat.mul_le_mul_right B hU).trans_eq (Nat.mul_assoc _ _ _)
+      have hcover : F.erase ∅ ⊆ U.biUnion fun x => F.filter (x ∈ ·) := fun s hs => by
+        obtain ⟨hs0, hsF⟩ := mem_erase.1 hs
+        obtain ⟨x, hxs, hxU⟩ := not_disjoint_iff.1 fun hd =>
+          hs0 (disjoint_self.1 (hd.mono_right (subset_biUnion_of_mem id (hmemD s hsF hd))))
+        exact mem_biUnion.2 ⟨x, hxU, mem_filter.2 ⟨hsF, hxs⟩⟩
+      have hU : U.card ≤ (D.erase ∅).card * (w + 1) :=
+        card_biUnion_le.trans <| (sum_erase _ card_empty).symm.trans_le <|
+          (sum_le_card_nsmul _ _ _ fun s hs => hF s (hDF (mem_of_mem_erase hs))).trans_eq
+            (smul_eq_mul _ _)
+      have hUB : (F.erase ∅).card ≤ (D.erase ∅).card * ((w + 1) * B) :=
+        ((card_le_card hcover).trans (card_biUnion_le_card_mul _ _ _ h)).trans
+          ((Nat.mul_le_mul_right B hU).trans_eq (Nat.mul_assoc _ _ _))
+      have hDk : F.card ≤ D.card * ((w + 1) * B) := by
+        by_cases hE : ∅ ∈ F
+        · rw [← card_erase_add_one hE, ← card_erase_add_one (hmemD ∅ hE (disjoint_empty_left U)),
+            Nat.add_mul, one_mul]
+          have : 1 ≤ (w + 1) * B := Nat.mul_pos w.succ_pos (sunflowerBound_pos hp w)
+          omega
+        · rw [erase_eq_of_notMem hE] at hUB
+          exact hUB.trans (Nat.mul_le_mul_right _ card_erase_le)
       have hsucc : sunflowerBound p (w + 1) = (p - 1) * ((w + 1) * B) := by
         simp only [B, sunflowerBound, pow_succ, Nat.factorial_succ]
         ring
-      -- The empty set, if present, lies in `D`, so at most `p - 1` sets are counted here.
-      have hed : (F.filter (· = ∅)).card + (D.erase ∅).card ≤ p - 1 := by
-        by_cases hE : ∅ ∈ F
-        · rw [card_erase_of_mem (hmemD ∅ hE (disjoint_empty_left _))]
-          simp only [filter_eq' F ∅, hE, ↓reduceIte, card_singleton]
-          omega
-        · simp only [filter_eq' F ∅, hE, ↓reduceIte, card_empty, zero_add]
-          exact card_erase_le.trans (by omega)
-      have h1 := Nat.mul_le_mul_right ((w + 1) * B) hed
-      rw [Nat.add_mul] at h1
-      have h2 := Nat.le_mul_of_pos_right (F.filter (· = ∅)).card
-        (Nat.mul_pos w.succ_pos hB : 0 < (w + 1) * B)
+      have := hDk.trans (Nat.mul_le_mul_right ((w + 1) * B) (show D.card ≤ p - 1 by omega))
       omega
     -- Remove `x`, apply the lemma for size `w`, and put `x` back.
-    set G := F.filter (x ∈ ·)
-    have hinj : Set.InjOn (fun s : Finset α => s.erase x) G := fun s hs t ht hst => by
-      rw [← insert_erase (mem_filter.1 hs).2, ← insert_erase (mem_filter.1 ht).2]
-      exact congrArg (insert x) hst
-    obtain ⟨S, hSG, hS, K, hSK⟩ := containsSunflower_aux hp w (G.image (·.erase x))
-      (forall_mem_image.2 fun t ht => by
-        rw [card_erase_of_mem (mem_filter.1 ht).2]
-        have := hF t (mem_filter.1 ht).1
-        omega)
-      (by rwa [card_image_of_injOn hinj])
-    have hxS : ∀ s ∈ S, x ∉ s := fun s hs => by
-      obtain ⟨t, -, rfl⟩ := mem_image.1 (hSG hs)
-      exact notMem_erase x t
-    refine ⟨S.image (insert x), forall_mem_image.2 fun s hs => ?_, ?_, insert x K,
-      hSK.image_insert x⟩
+    obtain ⟨S, hSG, hS, K, hSK⟩ := containsSunflower_aux hp w ((F.filter (x ∈ ·)).image (·.erase x))
+      (forall_mem_image.2 fun t ht =>
+        Nat.lt_succ_iff.1 ((card_erase_lt_of_mem (mem_filter.1 ht).2).trans_le
+          (hF t (mem_filter.1 ht).1)))
+      (by
+        rwa [card_image_of_injOn
+          (Set.LeftInvOn.injOn (f₁' := insert x) fun s hs => insert_erase (mem_filter.1 hs).2)])
+    refine ⟨S.image (insert x), forall_mem_image.2 fun s hs => ?_,
+      (card_image_of_injOn (Set.LeftInvOn.injOn (f₁' := (·.erase x)) fun s hs => ?_)).trans hS,
+      insert x K, hSK.image_insert x⟩
     · obtain ⟨t, ht, rfl⟩ := mem_image.1 (hSG hs)
       simpa only [insert_erase (mem_filter.1 ht).2] using (mem_filter.1 ht).1
-    · rw [card_image_of_injOn fun s hs t ht hst => by
-        rw [← erase_insert (hxS s hs), ← erase_insert (hxS t ht)]
-        exact congrArg (·.erase x) hst, hS]
+    · obtain ⟨u, -, rfl⟩ := mem_image.1 (hSG hs)
+      exact erase_insert (notMem_erase x u)
 
 /-- **The sunflower lemma** [Erdős and Rado][ErdosRado1960]. A family of more than
 `(p - 1) ^ w * w!` sets of at most `w` elements contains a sunflower with `p` petals. -/
@@ -195,8 +167,8 @@ theorem containsSunflower_of_forall_card_le (p w : ℕ) (F : Finset (Finset α))
   rcases Nat.lt_or_ge p 2 with hp | hp
   · -- At most one petal: any `p` sets with empty core will do.
     obtain ⟨S, hS, hcard⟩ := exists_subset_card_eq (show p ≤ F.card by omega)
-    exact ⟨S, hS, hcard, ∅, ⟨fun _ _ => empty_subset _, fun s hs t ht hne =>
-      absurd (card_le_one.1 (show S.card ≤ 1 by omega) s hs t ht) hne⟩⟩
+    exact ⟨S, hS, hcard, ∅, isSunflower_empty_of_pairwise_disjoint fun s hs t ht hne =>
+      absurd (card_le_one.1 (show S.card ≤ 1 by omega) s hs t ht) hne⟩
   exact containsSunflower_aux hp w F hF hlarge
 
 end Cslib

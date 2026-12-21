@@ -15,10 +15,7 @@ public import Mathlib.Data.Fintype.Card
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Logic.Equiv.Fin.Basic
 import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
-import Mathlib.Data.Fin.VecNotation
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -82,9 +79,7 @@ theorem two_ne_of_maj3_ne {a b c y : α} (h : maj3 a b c ≠ y) :
   unfold maj3 at h
   split_ifs at h with hab
   · exact Or.inl ⟨h, hab ▸ h⟩
-  · by_cases ha : a = y
-    · exact Or.inr (Or.inr ⟨ha ▸ Ne.symm hab, h⟩)
-    · exact Or.inr (Or.inl ⟨ha, h⟩)
+  · exact if ha : a = y then Or.inr (Or.inr ⟨ha ▸ Ne.symm hab, h⟩) else Or.inr (Or.inl ⟨ha, h⟩)
 
 /-- The splitting of `3 ^ (L + 1)` leaves into three blocks of `3 ^ L`. -/
 def tripleEquiv (L : ℕ) : Fin 3 × Fin (3 ^ L) ≃ Fin (3 ^ (L + 1)) :=
@@ -110,17 +105,15 @@ variable {Ω : Type*} [Fintype Ω] {w : Ω → ℝ}
 /-- Summing a product of one function of each of three coordinates over all triples. -/
 private theorem sum_fin_three_mul {β : Type*} [Fintype β] (f g h : β → ℝ) :
     ∑ U : Fin 3 → β, f (U 0) * g (U 1) * h (U 2) = (∑ b, f b) * (∑ b, g b) * ∑ b, h b := by
-  have := (Fintype.prod_sum (fun j : Fin 3 => ![f, g, h] j)).symm
-  simpa [Fin.prod_univ_three] using this
+  simpa [Fin.prod_univ_three] using (Fintype.prod_sum (fun j : Fin 3 => ![f, g, h] j)).symm
 
 /-- A majority tree of depth `0` is its single leaf. -/
 private theorem sum_majTree_zero_ne (w : Ω → ℝ) (val : Ω → α) (y : α) :
     ∑ V : Fin (3 ^ 0) → Ω with majTree 0 (val ∘ V) ≠ y, ∏ i, w (V i) =
       ∑ ω with val ω ≠ y, w ω := by
-  have : Subsingleton (Fin (3 ^ 0)) := inferInstanceAs (Subsingleton (Fin 1))
   rw [sum_filter, sum_filter]
   refine Fintype.sum_equiv (Equiv.funUnique (Fin 1) Ω) _ _ fun V => ?_
-  rw [Fintype.prod_subsingleton _ ⟨0, by simp⟩]
+  rw [show (∏ i : Fin (3 ^ 0), w (V i)) = w (V ⟨0, Nat.one_pos⟩) from Fin.prod_univ_one _]
   rfl
 
 /-- **One level of a majority tree** over weighted outcomes. If the subtrees of depth `L` miss `y`
@@ -134,57 +127,32 @@ theorem sum_majTree_succ_ne_le (hw : ∀ ω, 0 ≤ w ω) (val : Ω → α) (y : 
           (∑ ω, w ω) ^ 3 ^ L -
         2 * (∑ V : Fin (3 ^ L) → Ω with majTree L (val ∘ V) ≠ y, ∏ i, w (V i)) ^ 3 := by
   classical
-  set B := ∑ V : Fin (3 ^ L) → Ω with majTree L (val ∘ V) ≠ y, ∏ i, w (V i)
   set P : (Fin (3 ^ L) → Ω) → ℝ := fun U => ∏ k, w (U k)
-  set β : (Fin (3 ^ L) → Ω) → ℝ := fun U => if majTree L (val ∘ U) ≠ y then 1 else 0
-  have hβP : ∑ U, β U * P U = B := by
-    simp only [β, P, ite_mul, one_mul, zero_mul, B, sum_filter]
-  have hP0 (U) : 0 ≤ P U := prod_nonneg fun k _ => hw _
-  -- the three blocks of a tuple
+  set Q : (Fin (3 ^ L) → Ω) → ℝ := fun U => if majTree L (val ∘ U) ≠ y then P U else 0
   let e : (Fin (3 ^ (L + 1)) → Ω) ≃ (Fin 3 → Fin (3 ^ L) → Ω) :=
     (Equiv.arrowCongr (tripleEquiv L).symm (Equiv.refl Ω)).trans (Equiv.curry _ _ _)
-  have he (V : Fin (3 ^ (L + 1)) → Ω) (j k) : e V j k = V (tripleEquiv L (j, k)) := rfl
-  have hprod (V : Fin (3 ^ (L + 1)) → Ω) : ∏ i, w (V i) = ∏ j, P (e V j) := by
-    simp only [P, he, ← Fintype.prod_prod_type']
+  have hprod (V) : ∏ i, w (V i) = P (e V 0) * P (e V 1) * P (e V 2) := by
+    rw [← Fin.prod_univ_three (fun j => P (e V j)),
+      ← Fintype.prod_prod_type' (fun j k => w (e V j k))]
     exact (Fintype.prod_equiv (tripleEquiv L) _ _ fun _ => rfl).symm
-  -- at least two of three blocks miss, as an expression in their indicators
-  let two (U : Fin 3 → Fin (3 ^ L) → Ω) : ℝ :=
-    β (U 0) * β (U 1) + β (U 0) * β (U 2) + β (U 1) * β (U 2) - 2 * (β (U 0) * β (U 1) * β (U 2))
-  have htwo (V : Fin (3 ^ (L + 1)) → Ω) :
-      (if majTree (L + 1) (val ∘ V) ≠ y then (1 : ℝ) else 0) ≤ two (e V) := by
-    have hm : majTree (L + 1) (val ∘ V) = maj3 (majTree L (val ∘ e V 0))
-        (majTree L (val ∘ e V 1)) (majTree L (val ∘ e V 2)) := rfl
-    rw [hm]
-    by_cases h : maj3 (majTree L (val ∘ e V 0)) (majTree L (val ∘ e V 1))
-        (majTree L (val ∘ e V 2)) = y
-    · simp only [h, ne_eq, not_true_eq_false, ↓reduceIte, two, β]
-      split_ifs <;> norm_num
-    · simp only [h, ne_eq, not_false_eq_true, ↓reduceIte, two, β]
-      rcases two_ne_of_maj3_ne h with ⟨h₀, h₁⟩ | ⟨h₀, h₂⟩ | ⟨h₁, h₂⟩ <;> split_ifs <;> norm_num
   calc ∑ V : Fin (3 ^ (L + 1)) → Ω with majTree (L + 1) (val ∘ V) ≠ y, ∏ i, w (V i)
-      = ∑ V, (if majTree (L + 1) (val ∘ V) ≠ y then (1 : ℝ) else 0) * ∏ j, P (e V j) := by
-        rw [sum_filter]
-        exact sum_congr rfl fun V _ => by rw [hprod, ite_mul, one_mul, zero_mul]
-    _ ≤ ∑ V, two (e V) * ∏ j, P (e V j) :=
-        sum_le_sum fun V _ => mul_le_mul_of_nonneg_right (htwo V)
-          (prod_nonneg fun j _ => hP0 _)
-    _ = ∑ U, two U * ∏ j, P (U j) := e.sum_comp fun U => two U * ∏ j, P (U j)
-    _ = ∑ U : Fin 3 → Fin (3 ^ L) → Ω, ((β (U 0) * P (U 0)) * (β (U 1) * P (U 1)) * P (U 2) +
-          (β (U 0) * P (U 0)) * P (U 1) * (β (U 2) * P (U 2)) +
-          P (U 0) * (β (U 1) * P (U 1)) * (β (U 2) * P (U 2)) -
-          2 * ((β (U 0) * P (U 0)) * (β (U 1) * P (U 1)) * (β (U 2) * P (U 2)))) := by
-        refine sum_congr rfl fun U _ => ?_
-        rw [Fin.prod_univ_three]
-        ring
-    _ = 3 * B ^ 2 * (∑ ω, w ω) ^ 3 ^ L - 2 * B ^ 3 := by
-        have hT : ∑ U, P U = (∑ ω, w ω) ^ 3 ^ L := (Fintype.sum_pow w _).symm
-        have h₁ := sum_fin_three_mul (fun u => β u * P u) (fun u => β u * P u) P
-        have h₂ := sum_fin_three_mul (fun u => β u * P u) P (fun u => β u * P u)
-        have h₃ := sum_fin_three_mul P (fun u => β u * P u) (fun u => β u * P u)
-        have h₄ := sum_fin_three_mul (fun u => β u * P u) (fun u => β u * P u)
-          (fun u => β u * P u)
-        simp only [hβP, hT] at h₁ h₂ h₃ h₄
-        rw [sum_sub_distrib, sum_add_distrib, sum_add_distrib, ← mul_sum, h₁, h₂, h₃, h₄]
+      = ∑ U : Fin 3 → Fin (3 ^ L) → Ω,
+          if maj3 (majTree L (val ∘ U 0)) (majTree L (val ∘ U 1)) (majTree L (val ∘ U 2)) ≠ y
+          then P (U 0) * P (U 1) * P (U 2) else 0 := by
+        rw [sum_filter, ← e.sum_comp]
+        exact sum_congr rfl fun V _ => if_congr Iff.rfl (hprod V) rfl
+    _ ≤ ∑ U : Fin 3 → Fin (3 ^ L) → Ω,
+          (Q (U 0) * Q (U 1) * P (U 2) + Q (U 0) * P (U 1) * Q (U 2) +
+            P (U 0) * Q (U 1) * Q (U 2) - 2 * (Q (U 0) * Q (U 1) * Q (U 2))) := by
+        refine sum_le_sum fun U _ => ?_
+        have hP (j) : 0 ≤ P (U j) := prod_nonneg fun _ _ => hw _
+        have : 0 ≤ P (U 0) * P (U 1) * P (U 2) := mul_nonneg (mul_nonneg (hP 0) (hP 1)) (hP 2)
+        dsimp only [Q, maj3]
+        split_ifs <;> grind
+    _ = _ := by
+        rw [sum_sub_distrib, sum_add_distrib, sum_add_distrib, ← mul_sum,
+          sum_fin_three_mul, sum_fin_three_mul, sum_fin_three_mul, sum_fin_three_mul]
+        simp only [P, Q, ← sum_filter, ← Fintype.sum_pow]
         ring
 
 /-- **Amplification by majority trees** over weighted outcomes. If the outcomes `ω` with
@@ -199,16 +167,13 @@ theorem sum_majTree_ne_le (hw : ∀ ω, 0 ≤ w ω) (val : Ω → α) (y : α) {
     rw [sum_majTree_zero_ne]
     simpa using hρ
   | succ L ih =>
-    set B := ∑ V : Fin (3 ^ L) → Ω with majTree L (val ∘ V) ≠ y, ∏ i, w (V i)
-    set T := (∑ ω, w ω) ^ 3 ^ L
-    have hB0 : 0 ≤ B := sum_nonneg fun V _ => prod_nonneg fun i _ => hw _
-    have hT0 : 0 ≤ T := pow_nonneg (sum_nonneg fun ω _ => hw ω) _
-    have hX : 0 ≤ (3 * ρ) ^ (2 ^ L) / 3 * T := hB0.trans ih
-    calc _ ≤ 3 * B ^ 2 * T - 2 * B ^ 3 := sum_majTree_succ_ne_le hw val y L
-      _ ≤ 3 * (((3 * ρ) ^ (2 ^ L) / 3 * T) * ((3 * ρ) ^ (2 ^ L) / 3 * T) * T) := by
-          have := mul_le_mul ih ih hB0 hX
-          nlinarith [pow_nonneg hB0 3, mul_le_mul_of_nonneg_right this hT0]
-      _ = (3 * ρ) ^ (2 ^ (L + 1)) / 3 * (∑ ω, w ω) ^ (3 ^ (L + 1)) := by
+    have hB0 : 0 ≤ ∑ V : Fin (3 ^ L) → Ω with majTree L (val ∘ V) ≠ y, ∏ i, w (V i) :=
+      sum_nonneg fun _ _ => prod_nonneg fun _ _ => hw _
+    have hT0 : 0 ≤ (∑ ω, w ω) ^ 3 ^ L := pow_nonneg (sum_nonneg fun _ _ => hw _) _
+    calc _ ≤ _ := sum_majTree_succ_ne_le hw val y L
+      _ ≤ 3 * ((3 * ρ) ^ (2 ^ L) / 3 * (∑ ω, w ω) ^ 3 ^ L) ^ 2 * (∑ ω, w ω) ^ 3 ^ L :=
+          (sub_le_self _ (by positivity)).trans (by gcongr)
+      _ = _ := by
           rw [pow_succ 2 L, pow_mul, pow_succ 3 L, pow_mul]
           ring
 
@@ -232,46 +197,35 @@ theorem exists_forall_majTree_eq_of_sum {X : Type*} (hw : ∀ ω, 0 ≤ w ω) (h
     (h3 : 3 * ρ ≤ 1 / 2) {L : ℕ} (hS : #S ≤ 2 ^ (2 ^ L)) :
     ∃ V : Fin (3 ^ L) → Ω, ∀ x ∈ S, majTree L (val x ∘ V) = target x := by
   classical
-  by_contra hcon
-  push Not at hcon
-  have : Nonempty Ω := by
-    by_contra h
-    rw [not_nonempty_iff] at h
-    simp at hpos
-  obtain ⟨x₀, hx₀, -⟩ := hcon (fun _ => Classical.arbitrary Ω)
-  have hρ0 : 0 ≤ ρ := by
-    have := hρ x₀ hx₀
-    have h0 : 0 ≤ ∑ ω with val x₀ ω ≠ target x₀, w ω := sum_nonneg fun ω _ => hw ω
-    by_contra hneg
-    push Not at hneg
-    nlinarith
+  by_contra! hcon
+  obtain ⟨ω₀, -, -⟩ := exists_ne_zero_of_sum_ne_zero hpos.ne'
+  obtain ⟨x₀, hx₀, -⟩ := hcon fun _ => ω₀
+  have hρ0 : 0 ≤ ρ :=
+    nonneg_of_mul_nonneg_left ((sum_nonneg fun _ _ => hw _).trans (hρ x₀ hx₀)) hpos
   set T := (∑ ω, w ω) ^ (3 ^ L)
-  have hT : 0 < T := pow_pos hpos _
-  set P : (Fin (3 ^ L) → Ω) → ℝ := fun V => ∏ i, w (V i)
-  have hP0 (V) : 0 ≤ P V := prod_nonneg fun i _ => hw _
-  -- every tuple is wrong somewhere, so the wrong weights cover the total weight
-  have hcover : T ≤ ∑ x ∈ S, ∑ V : Fin (3 ^ L) → Ω with majTree L (val x ∘ V) ≠ target x, P V := by
-    rw [show T = ∑ V : Fin (3 ^ L) → Ω, P V from Fintype.sum_pow w _]
-    simp only [sum_filter]
-    rw [sum_comm]
-    refine sum_le_sum fun V _ => ?_
-    obtain ⟨x, hx, hne⟩ := hcon V
-    calc P V = if majTree L (val x ∘ V) ≠ target x then P V else 0 := by simp [hne]
-      _ ≤ ∑ x ∈ S, if majTree L (val x ∘ V) ≠ target x then P V else 0 :=
-          single_le_sum (f := fun x => if majTree L (val x ∘ V) ≠ target x then P V else 0)
-            (fun x _ => by split_ifs <;> simp [hP0]) hx
-  have hsum : T ≤ #S * ((3 * ρ) ^ (2 ^ L) / 3 * T) := by
-    calc T ≤ _ := hcover
-      _ ≤ ∑ _x ∈ S, (3 * ρ) ^ (2 ^ L) / 3 * T :=
-          sum_le_sum fun x hx => sum_majTree_ne_le hw (val x) (target x) (hρ x hx) L
-      _ = _ := by rw [sum_const, nsmul_eq_mul]
-  have hpow : (3 * ρ) ^ (2 ^ L) ≤ (1 / 2) ^ (2 ^ L) := by gcongr
-  have hS' : (#S : ℝ) * (1 / 2) ^ (2 ^ L) ≤ 1 := by
-    rw [one_div, inv_pow, ← div_eq_mul_inv, div_le_one (by positivity)]
-    exact_mod_cast hS
-  have h1 : (#S : ℝ) * (3 * ρ) ^ (2 ^ L) ≤ 1 :=
-    (mul_le_mul_of_nonneg_left hpow (by positivity)).trans hS'
-  nlinarith
+  have hT : 0 < T := pow_pos hpos (3 ^ L)
+  refine lt_irrefl T ?_
+  calc T = ∑ V : Fin (3 ^ L) → Ω, ∏ i, w (V i) := Fintype.sum_pow w _
+    _ ≤ ∑ V : Fin (3 ^ L) → Ω, ∑ x ∈ S,
+          if majTree L (val x ∘ V) ≠ target x then ∏ i, w (V i) else 0 :=
+        sum_le_sum fun V _ => (hcon V).elim fun x ⟨hx, hne⟩ => by
+          simpa only [hne, ne_eq, not_false_eq_true, ↓reduceIte] using
+            single_le_sum
+              (f := fun x => if majTree L (val x ∘ V) ≠ target x then ∏ i, w (V i) else 0)
+              (fun _ _ => by split_ifs <;> [exact prod_nonneg fun _ _ => hw _; exact le_rfl]) hx
+    _ = ∑ x ∈ S, ∑ V : Fin (3 ^ L) → Ω with majTree L (val x ∘ V) ≠ target x, ∏ i, w (V i) := by
+        rw [sum_comm]
+        simp only [sum_filter]
+    _ ≤ ∑ _x ∈ S, (3 * ρ) ^ (2 ^ L) / 3 * T :=
+        sum_le_sum fun x hx => sum_majTree_ne_le hw (val x) (target x) (hρ x hx) L
+    _ = (#S : ℝ) * (3 * ρ) ^ (2 ^ L) / 3 * T := by
+        rw [sum_const, nsmul_eq_mul, ← mul_assoc, mul_div_assoc']
+    _ ≤ (2 : ℝ) ^ (2 ^ L) * (1 / 2) ^ (2 ^ L) / 3 * T := by
+        gcongr
+        exact_mod_cast hS
+    _ < T := by
+        rw [← mul_pow, mul_one_div_cancel two_ne_zero, one_pow]
+        linarith
 
 /-- **One choice of randomness corrects a whole set.** Let a randomized procedure `val x`, for
 each `x` in a set `S` of at most `2 ^ (2 ^ L)` inputs, miss `target x` on at most a `ρ` fraction of
@@ -290,15 +244,8 @@ theorem exists_forall_majTree_eq {X Ω : Type*} [Fintype Ω] [Nonempty Ω]
 /-- The three-input majority error `q ↦ q² (3 - 2q)` is monotone on `[0, 1]`. -/
 private theorem majErr_mono {e a : ℝ} (he : 0 ≤ e) (hea : e ≤ a) (ha : a ≤ 1) :
     3 * e ^ 2 - 2 * e ^ 3 ≤ 3 * a ^ 2 - 2 * a ^ 3 := by
-  nlinarith [mul_nonneg (sub_nonneg.mpr hea) (mul_nonneg he (sub_nonneg.mpr (hea.trans ha))),
-    mul_nonneg (sub_nonneg.mpr hea) (mul_nonneg (he.trans hea) (sub_nonneg.mpr ha)),
-    mul_nonneg (sub_nonneg.mpr hea) (mul_nonneg he (sub_nonneg.mpr hea)),
-    mul_nonneg (sub_nonneg.mpr hea) (sub_nonneg.mpr ha)]
-
-/-- Near `1/2`, a majority level multiplies the advantage `c ≤ 1/4` by at least `11/8`. -/
-private theorem majErr_half_sub_le {c : ℝ} (h0 : 0 ≤ c) (h1 : c ≤ 1 / 4) :
-    3 * (1 / 2 - c) ^ 2 - 2 * (1 / 2 - c) ^ 3 ≤ 1 / 2 - 11 / 8 * c := by
-  nlinarith [mul_nonneg h0 (mul_nonneg h0 h0), mul_nonneg (mul_nonneg h0 h0) (sub_nonneg.mpr h1)]
+  have : 0 ≤ 2 * a * (1 - a) + 2 * e * (1 - e) + a * (1 - e) + e * (1 - a) := by nlinarith
+  nlinarith
 
 /-- Along the levels of a majority tree over a probability vector `w`, the advantage over `1/2`
 grows by `11/8` per level until it reaches `1/4`. -/
@@ -308,26 +255,19 @@ private theorem sum_majTree_ne_le_half_sub (hw : ∀ ω, 0 ≤ w ω) (hw1 : ∑ 
       1 / 2 - min (1 / 4) ((11 / 8) ^ L * ε) := by
   induction L with
   | zero =>
-    rw [sum_majTree_zero_ne]
-    have := min_le_right (1 / 4 : ℝ) ε
-    simp only [pow_zero, one_mul]
-    linarith
+    rw [sum_majTree_zero_ne, pow_zero, one_mul]
+    linarith [min_le_right (1 / 4 : ℝ) ε]
   | succ L ih =>
-    set B := ∑ V : Fin (3 ^ L) → Ω with majTree L (val ∘ V) ≠ y, ∏ i, w (V i)
     set c := min (1 / 4) ((11 / 8) ^ L * ε)
-    have hB0 : 0 ≤ B := sum_nonneg fun V _ => prod_nonneg fun i _ => hw _
     have hc0 : 0 ≤ c := le_min (by norm_num) (by positivity)
     have hc1 : c ≤ 1 / 4 := min_le_left _ _
-    have hstep := sum_majTree_succ_ne_le hw val y L
-    rw [hw1, one_pow, mul_one] at hstep
-    have hmono := majErr_mono hB0 ih (by linarith)
-    have hgrow := majErr_half_sub_le hc0 hc1
-    have hmin : min (1 / 4) ((11 / 8) ^ (L + 1) * ε) ≤ 11 / 8 * c := by
-      rcases min_choice (1 / 4 : ℝ) ((11 / 8) ^ L * ε) with h | h
-      · rw [show c = 1 / 4 from h]; exact (min_le_left _ _).trans (by norm_num)
-      · rw [show c = (11 / 8) ^ L * ε from h, pow_succ]
-        exact (min_le_right _ _).trans (le_of_eq (by ring))
-    linarith
+    have hstep := by simpa only [hw1, one_pow, mul_one] using sum_majTree_succ_ne_le hw val y L
+    have hmono := majErr_mono (sum_nonneg fun _ _ => prod_nonneg fun _ _ => hw _) ih (by linarith)
+    have hmin : min (1 / 4) ((11 / 8) ^ (L + 1) * ε) ≤ 11 / 8 * c :=
+      (mul_min_of_nonneg (1 / 4) ((11 / 8) ^ L * ε) (by norm_num : (0 : ℝ) ≤ 11 / 8)).symm ▸
+        min_le_min (by norm_num) (le_of_eq (by rw [pow_succ', mul_assoc]))
+    have hsq : 2 * c ^ 2 ≤ 1 / 8 := by nlinarith
+    nlinarith
 
 /-- **Valiant's amplification** [Valiant1984Majority] over a probability vector `w`, in the form
 of [ChukhinKulikovMihajlinSmal2026], Lemma 3.7 (printed p. 8; PDF p. 9). Let `val x` miss
@@ -343,22 +283,17 @@ theorem exists_forall_majTree_majTree_eq {X : Type*} (hw : ∀ ω, 0 ≤ w ω) (
       ∀ x ∈ S, majTree m₂ (fun i => majTree (m₁ + 1) (val x ∘ V i)) = target x := by
   have hε : 0 ≤ ε :=
     nonneg_of_mul_nonneg_right (by linarith : (0 : ℝ) ≤ (11 / 8) ^ m₁ * ε) (by positivity)
-  have hw' (U : Fin (3 ^ (m₁ + 1)) → Ω) : 0 ≤ ∏ i, w (U i) := prod_nonneg fun i _ => hw _
   have hw1' : ∑ U : Fin (3 ^ (m₁ + 1)) → Ω, ∏ i, w (U i) = 1 := by
     rw [← Fintype.sum_pow, hw1, one_pow]
-  refine exists_forall_majTree_eq_of_sum hw' (by rw [hw1']; norm_num) S
-    (fun x U => majTree (m₁ + 1) (val x ∘ U)) target (ρ := 5 / 32) (fun x hx => ?_) (by norm_num)
-    hS
+  refine exists_forall_majTree_eq_of_sum (fun _ => prod_nonneg fun _ _ => hw _)
+    (hw1'.symm ▸ zero_lt_one) S (fun x U => majTree (m₁ + 1) (val x ∘ U)) target (ρ := 5 / 32)
+    (fun x hx => ?_) (by norm_num) hS
   rw [hw1', mul_one]
-  have hm := sum_majTree_ne_le_half_sub hw hw1 (val x) (target x) hε (h x hx) m₁
-  rw [min_eq_left hm₁] at hm
-  have hstep := sum_majTree_succ_ne_le hw (val x) (target x) m₁
-  rw [hw1, one_pow, mul_one] at hstep
-  have h0 : 0 ≤ ∑ V : Fin (3 ^ m₁) → Ω with majTree m₁ (val x ∘ V) ≠ target x, ∏ i, w (V i) :=
-    sum_nonneg fun V _ => prod_nonneg fun i _ => hw _
-  have := majErr_mono h0 (show _ ≤ (1 / 4 : ℝ) by linarith) (by norm_num)
-  norm_num at this ⊢
-  linarith
+  have hm := (min_eq_left hm₁) ▸ sum_majTree_ne_le_half_sub hw hw1 (val x) (target x) hε (h x hx) m₁
+  have hstep := by
+    simpa only [hw1, one_pow, mul_one] using sum_majTree_succ_ne_le hw (val x) (target x) m₁
+  exact (hstep.trans (majErr_mono (a := 1 / 4) (sum_nonneg fun _ _ => prod_nonneg fun _ _ => hw _)
+    (hm.trans (by norm_num)) (by norm_num))).trans (by norm_num)
 
 end Weighted
 

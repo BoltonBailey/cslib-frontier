@@ -13,10 +13,7 @@ public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.List.Chain
 import CslibFrontier.Foundations.Data.List.FlatMapRange
 import CslibFrontier.Foundations.Data.List.NodupFlatMap
-import Mathlib.Algebra.BigOperators.Group.List.Basic
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.List.GetD
-import Mathlib.Data.List.Nodup
 
 /-!
 # Enumerating the tuples of bounded weight
@@ -118,36 +115,27 @@ theorem budgetTuples_cons (w : ℕ) (ws : List ℕ) (p : ℕ) :
 theorem mem_budgetTuples {ws : List ℕ} (hw : ∀ w ∈ ws, 0 < w) {p : ℕ} {β : List ℕ} :
     β ∈ budgetTuples ws p ↔ β.length = ws.length ∧ weight ws β < p := by
   induction ws generalizing p β with
-  | nil =>
-    simp only [budgetTuples_nil, weight_nil, List.length_nil, List.length_eq_zero_iff]
-    split_ifs with hp <;> simp [hp]
+  | nil => by_cases hp : 0 < p <;> simp [hp]
   | cons w ws ih =>
-    have ih' := @ih (fun w' hw' => hw w' (List.mem_cons_of_mem _ hw'))
-    rw [budgetTuples_cons]
-    simp only [List.mem_flatMap, List.mem_range, lt_ceilDiv_iff (hw w List.mem_cons_self),
-      List.mem_map]
-    refine ⟨?_, ?_⟩
-    · rintro ⟨b, hb, γ, hγ, rfl⟩
-      rw [ih'] at hγ
-      simp only [List.length_cons, weight_cons_cons, hγ.1, true_and]; omega
-    · rintro ⟨hlen, hwt⟩
-      rcases β with _ | ⟨b, γ⟩
-      · simp at hlen
-      · simp only [List.length_cons, Nat.add_right_cancel_iff, weight_cons_cons] at hlen hwt
-        exact ⟨b, by omega, γ, ih'.mpr ⟨hlen, by omega⟩, rfl⟩
+    cases β with
+    | nil => simp [budgetTuples_cons]
+    | cons b γ =>
+      simp only [budgetTuples_cons, List.mem_flatMap, List.mem_range,
+        lt_ceilDiv_iff (hw w List.mem_cons_self), List.mem_map, List.cons.injEq,
+        ih (fun _ h => hw _ (List.mem_cons_of_mem _ h)), ← and_assoc, exists_eq_right,
+        List.length_cons, Nat.add_right_cancel_iff, weight_cons_cons]
+      grind
 
 /-- Each entry of a tuple is at most its weight, for positive weights. -/
 theorem le_weight_of_mem : ∀ {ws β : List ℕ}, (∀ w ∈ ws, 0 < w) → β.length = ws.length →
     ∀ b ∈ β, b ≤ weight ws β
-  | [], [], _, _, b, hb => by simp at hb
-  | [], _ :: _, _, hl, _, _ => by simp at hl
+  | [], _, _, _, _, hb => by simp_all
   | _ :: _, [], _, hl, _, _ => by simp at hl
   | w :: ws, b' :: β, hw, hl, b, hb => by
-    rw [weight_cons_cons]
     rcases List.mem_cons.mp hb with rfl | hb
     · exact (Nat.le_mul_of_pos_left b (hw w List.mem_cons_self)).trans (Nat.le_add_right _ _)
-    · exact (le_weight_of_mem (fun w' hw' => hw w' (List.mem_cons_of_mem _ hw'))
-        (by simpa using hl) b hb).trans (Nat.le_add_left _ _)
+    · exact (le_weight_of_mem (fun _ h => hw _ (List.mem_cons_of_mem _ h))
+        (Nat.succ.inj hl) b hb).trans (Nat.le_add_left _ _)
 
 /-- **Every entry of a tuple of weight below `p` is below `p`**, for positive weights. -/
 theorem lt_of_mem_budgetTuples {ws : List ℕ} (hw : ∀ w ∈ ws, 0 < w) {p : ℕ} {β : List ℕ}
@@ -160,9 +148,7 @@ theorem nodup_budgetTuples (ws : List ℕ) (p : ℕ) : (budgetTuples ws p).Nodup
   induction ws generalizing p with
   | nil => by_cases hp : 0 < p <;> simp [hp]
   | cons w ws ih =>
-    rw [budgetTuples_cons]
-    exact List.nodup_flatMap_map List.nodup_range (fun _ => ih _)
-      (f := List.cons) fun _ _ _ _ h => List.cons.inj h
+    exact List.nodup_flatMap_map List.nodup_range (fun _ => ih _) fun _ _ _ _ => List.cons.inj
 
 /-! ### The successor walks the list -/
 
@@ -172,12 +158,11 @@ theorem head?_budgetTuples {ws : List ℕ} (hw : ∀ w ∈ ws, 0 < w) {p : ℕ} 
   induction ws generalizing p with
   | nil => simp [hp]
   | cons w ws ih =>
-    obtain ⟨k, hk⟩ := Nat.exists_eq_succ_of_ne_zero (Nat.pos_iff_ne_zero.mp
-      ((lt_ceilDiv_iff (hw w List.mem_cons_self)).mpr (by simpa using hp)))
-    rw [budgetTuples_cons, hk, List.range_succ_eq_map, List.flatMap_cons, List.head?_append,
-      List.head?_map, Nat.mul_zero, Nat.sub_zero,
-      ih (fun w' hw' => hw w' (List.mem_cons_of_mem _ hw')) hp]
-    rfl
+    have hih := ih (fun _ h => hw _ (List.mem_cons_of_mem _ h)) hp
+    rw [budgetTuples_cons, List.head?_flatMap_range
+      ((lt_ceilDiv_iff (hw w List.mem_cons_self)).mpr (by simpa))
+      (by simp [← List.head?_eq_none_iff, hih])]
+    simp [hih, List.replicate_succ]
 
 /-- **The last tuple has no successor.** -/
 theorem budgetNext_getLast? {ws : List ℕ} (hw : ∀ w ∈ ws, 0 < w) {p : ℕ} :
@@ -185,19 +170,17 @@ theorem budgetNext_getLast? {ws : List ℕ} (hw : ∀ w ∈ ws, 0 < w) {p : ℕ}
   induction ws generalizing p with
   | nil => exact fun _ _ => rfl
   | cons w ws ih =>
-    have hw0 : 0 < w := hw w List.mem_cons_self
-    have hws : ∀ w' ∈ ws, 0 < w' := fun w' hw' => hw w' (List.mem_cons_of_mem _ hw')
+    have hw0 := hw w List.mem_cons_self
+    have hws := fun w' hw' => hw w' (List.mem_cons_of_mem _ hw')
     intro x hx
-    rw [budgetTuples_cons] at hx
     rcases hn : p ⌈/⌉ w with _ | k
-    · simp [hn] at hx
+    · simp [budgetTuples_cons, hn] at hx
     · have hk : w * k < p := (lt_ceilDiv_iff hw0).mp (by omega)
-      have hne : (budgetTuples ws (p - w * k)).map (k :: ·) ≠ [] := by
-        simp [← List.head?_eq_none_iff, head?_budgetTuples hws (p := p - w * k) (by omega)]
-      rw [hn, List.getLast?_flatMap_range k.succ_pos hne, Nat.succ_sub_one, List.getLast?_map] at hx
+      rw [budgetTuples_cons, hn, List.getLast?_flatMap_range k.succ_pos
+        (by simp [← List.head?_eq_none_iff, head?_budgetTuples hws (p := p - w * k) (by omega)]),
+        Nat.succ_sub_one, List.getLast?_map] at hx
       obtain ⟨x', hx', rfl⟩ := Option.map_eq_some_iff.mp hx
-      have hnot : ¬ w * (k + 1) < p := fun h => by have := (lt_ceilDiv_iff hw0).mpr h; omega
-      simp only [budgetNext, ih hws x' hx', hnot, ↓reduceIte]
+      simp [budgetNext, ih hws x' hx', not_lt.mpr ((ceilDiv_le_iff_le_mul hw0).mp hn.le)]
 
 /-- **Each tuple is followed by its successor.** -/
 theorem isChain_budgetTuples {ws : List ℕ} (hw : ∀ w ∈ ws, 0 < w) (p : ℕ) :
@@ -205,20 +188,18 @@ theorem isChain_budgetTuples {ws : List ℕ} (hw : ∀ w ∈ ws, 0 < w) (p : ℕ
   induction ws generalizing p with
   | nil => by_cases hp : 0 < p <;> simp [hp]
   | cons w ws ih =>
-    have hw0 : 0 < w := hw w List.mem_cons_self
-    have hws : ∀ w' ∈ ws, 0 < w' := fun w' hw' => hw w' (List.mem_cons_of_mem _ hw')
-    rw [budgetTuples_cons]
+    have hw0 := hw w List.mem_cons_self
+    have hws := fun w' hw' => hw w' (List.mem_cons_of_mem _ hw')
     refine List.isChain_flatMap_range (fun b hb => ?_) (fun b _ => ?_) (fun b hb x hx y hy => ?_)
-    · have hb' := (lt_ceilDiv_iff hw0).mp hb
+    · have := (lt_ceilDiv_iff hw0).mp hb
       simp [← List.head?_eq_none_iff, head?_budgetTuples hws (p := p - w * b) (by omega)]
     · rw [List.isChain_map]
-      exact (ih hws (p - w * b)).imp fun _ _ hxy => by simp only [budgetNext, hxy]
+      exact (ih hws _).imp fun _ _ h => by simp [budgetNext, h]
     · have hb1 := (lt_ceilDiv_iff hw0).mp hb
-      obtain ⟨x', hx', rfl⟩ := Option.map_eq_some_iff.mp (by rwa [List.getLast?_map] at hx)
+      obtain ⟨x', hx', rfl⟩ := Option.map_eq_some_iff.mp (List.getLast?_map ▸ hx)
       rw [List.head?_map, head?_budgetTuples hws (by omega)] at hy
-      simp only [Option.map_some, Option.mem_def, Option.some.injEq] at hy
-      subst hy
-      simp only [budgetNext, budgetNext_getLast? hws x' hx', hb1, ↓reduceIte]
+      cases hy
+      simp [budgetNext, budgetNext_getLast? hws x' hx', hb1]
 
 /-! ### Tuples indexed by a finite type -/
 
@@ -240,19 +221,12 @@ private theorem weight_map (w β : M → ℕ) :
 
 variable {ms}
 
-/-- Reading back the values of a function at the coordinates `ms`. -/
-private theorem ofList_map (hcover : ∀ Z, Z ∈ ms) (β : M → ℕ) :
-    ofList ms (ms.map β) = β := by
-  funext Z
-  simp [ofList, List.getD_eq_getElem?_getD, hcover Z]
-
 /-- Listing the values of `ofList ms l` at the coordinates `ms` recovers `l`. -/
 private theorem map_ofList (hms : ms.Nodup) {l : List ℕ} (hl : l.length = ms.length) :
-    ms.map (ofList ms l) = l := by
-  apply List.ext_getElem (by simp [hl])
-  intro i h₁ h₂
-  simp only [List.getElem_map, ofList]
-  rw [List.Nodup.idxOf_getElem hms i (by simpa using h₁), List.getD_eq_getElem]
+    ms.map (ofList ms l) = l :=
+  List.ext_getElem (by simp [hl]) fun i h₁ h₂ => by
+    simp only [List.getElem_map, ofList, List.Nodup.idxOf_getElem hms i (by simpa using h₁),
+      List.getD_eq_getElem _ _ h₂]
 
 /-- **The sum over the tuples of weight below `p`** is the sum along `budgetTuples`, for positive
 weights and any duplicate-free list `ms` of all coordinates. The finite set is the mode budget
@@ -272,26 +246,20 @@ theorem sum_filter_weight_lt_eq [Fintype M] (hms : ms.Nodup) (hcover : ∀ Z, Z 
     (nodup_budgetTuples _ _).map_on fun l hl l' hl' h => by
       rw [← map_ofList hms (hlen l hl), ← map_ofList hms (hlen l' hl'), h]
   have hset : (L.map (ofList ms)).toFinset =
-      ({β ∈ Fintype.piFinset fun _ => Finset.range p | ∑ Z, w Z * β Z < p} :
-        Finset (M → ℕ)) := by
+      ({β ∈ Fintype.piFinset fun _ => Finset.range p | ∑ Z, w Z * β Z < p} : Finset (M → ℕ)) := by
     ext β
     simp only [List.mem_toFinset, List.mem_map, Finset.mem_filter, Fintype.mem_piFinset,
       Finset.mem_range]
-    refine ⟨?_, ?_⟩
-    · rintro ⟨l, hl, rfl⟩
-      have hwt := ((mem_budgetTuples hws).mp hl).2
-      rw [← map_ofList hms (hlen l hl), weight_map, ← hsum] at hwt
-      refine ⟨fun Z => ?_, hwt⟩
-      calc ofList ms l Z ≤ w Z * ofList ms l Z := Nat.le_mul_of_pos_left _ (hw Z)
-        _ ≤ ∑ Z', w Z' * ofList ms l Z' :=
-          Finset.single_le_sum (f := fun Z' => w Z' * ofList ms l Z') (fun _ _ => Nat.zero_le _)
-            (Finset.mem_univ Z)
-        _ < p := hwt
-    · rintro ⟨-, hβ⟩
-      exact ⟨ms.map β, (mem_budgetTuples hws).mpr ⟨by simp, by rwa [weight_map, ← hsum]⟩,
-        ofList_map hcover β⟩
-  rw [← hset, List.sum_toFinset _ hnodup, List.map_map]
-  rfl
+    refine ⟨?_, fun ⟨_, hβ⟩ => ⟨ms.map β,
+      (mem_budgetTuples hws).mpr ⟨by simp, by rwa [weight_map, ← hsum]⟩,
+      funext fun Z => by simp [ofList, List.getD_eq_getElem?_getD, hcover Z]⟩⟩
+    rintro ⟨l, hl, rfl⟩
+    have hwt := ((mem_budgetTuples hws).mp hl).2
+    rw [← map_ofList hms (hlen l hl), weight_map, ← hsum] at hwt
+    exact ⟨fun Z => lt_of_mem_budgetTuples hws hl
+      (by simpa only [map_ofList hms (hlen l hl)] using
+        List.mem_map_of_mem (f := ofList ms l) (hcover Z)), hwt⟩
+  simpa only [hset, List.map_map, Function.comp_def] using List.sum_toFinset f hnodup
 
 end Indexed
 

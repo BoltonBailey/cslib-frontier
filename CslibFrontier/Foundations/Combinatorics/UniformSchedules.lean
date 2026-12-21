@@ -11,9 +11,6 @@ public import CslibFrontier.Foundations.Combinatorics.BalancedSchedules
 public import Mathlib.Algebra.Order.BigOperators.Expect
 public import Mathlib.Logic.Equiv.Prod
 import Mathlib.Algebra.Order.Field.Basic
-import Mathlib.Data.Fintype.Pi
-import Mathlib.Data.Fintype.Prod
-import Mathlib.Data.Fintype.Sigma
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -68,35 +65,27 @@ private theorem expect_prod {X Y : Type*} [Fintype X] [Fintype Y] (f : X × Y �
 /-- Accessing one coordinate of a uniformly enumerated function gives a uniform label. -/
 theorem expect_schedule_apply (i : A) (f : L → ℚ) :
     (𝔼 a : A → L, f (a i)) = 𝔼 x, f x := by
-  calc
-    (𝔼 a : A → L, f (a i)) =
-        𝔼 p : L × ({j : A // j ≠ i} → L), f p.1 :=
-      Fintype.expect_equiv (Equiv.funSplitAt i L) _ _ (fun _ => rfl)
-    _ = 𝔼 x : L, 𝔼 _ : ({j : A // j ≠ i} → L), f x := expect_prod _
-    _ = 𝔼 x, f x := by simp only [Fintype.expect_const]
+  simpa only [Fintype.expect_const] using
+    (Fintype.expect_equiv (Equiv.funSplitAt i L) (fun a => f (a i)) (fun p => f p.1)
+      fun _ => rfl).trans (expect_prod _)
 
 /-- Distinct coordinates of a uniformly enumerated function give two independent uniform
 labels. The distinctness hypothesis is essential: a repeated coordinate is not resampled. -/
 theorem expect_schedule_apply_apply (i j : A) (hji : j ≠ i) (f : L → L → ℚ) :
     (𝔼 a : A → L, f (a i) (a j)) = 𝔼 x, 𝔼 y, f x y := by
-  calc
-    (𝔼 a : A → L, f (a i) (a j)) =
-        𝔼 p : L × ({k : A // k ≠ i} → L), f p.1 (p.2 ⟨j, hji⟩) :=
-      Fintype.expect_equiv (Equiv.funSplitAt i L) _ _ (fun _ => rfl)
-    _ = 𝔼 x : L, 𝔼 a : ({k : A // k ≠ i} → L), f x (a ⟨j, hji⟩) := expect_prod _
-    _ = 𝔼 x, 𝔼 y, f x y :=
-      Finset.expect_congr rfl fun x _ =>
-        expect_schedule_apply (A := {k : A // k ≠ i}) (L := L) ⟨j, hji⟩ (f x)
+  rw [Fintype.expect_equiv (Equiv.funSplitAt i L) (fun a => f (a i) (a j))
+      (fun p => f p.1 (p.2 ⟨j, hji⟩)) fun _ => rfl,
+    expect_prod]
+  exact Finset.expect_congr rfl fun x _ =>
+    expect_schedule_apply (A := {k : A // k ≠ i}) (L := L) ⟨j, hji⟩ (f x)
 
 /-- Exact collision average, retaining the diagonal case separately. -/
 theorem expect_schedule_collision [DecidableEq L] (i j : A) :
     (𝔼 a : A → L, if a i = a j then (1 : ℚ) else 0) =
       if i = j then 1 else 1 / (Fintype.card L : ℚ) := by
   split_ifs with hij
-  · subst j
-    simp only [↓reduceIte, Fintype.expect_const]
-  · rw [expect_schedule_apply_apply i j (Ne.symm hij)
-      (fun x y : L => if x = y then (1 : ℚ) else 0)]
+  · simp [hij]
+  · rw [expect_schedule_apply_apply i j (Ne.symm hij) (fun x y : L => if x = y then (1 : ℚ) else 0)]
     simp [NNRat.smul_def]
 
 /-- Exact finite-uniform occupancy variance. No independence is asserted for a repeated
@@ -104,21 +93,13 @@ source coordinate; its diagonal collision contributes one. -/
 theorem expect_potential [DecidableEq L] :
     (𝔼 a : A → L, potential a) =
       (Fintype.card A : ℚ) * (1 - 1 / (Fintype.card L : ℚ)) := by
-  have hrow (i : A) :
-      (∑ j : A, if i = j then (1 : ℚ) else 1 / (Fintype.card L : ℚ)) =
-        (Fintype.card A : ℚ) / Fintype.card L + 1 - 1 / (Fintype.card L : ℚ) := by
-    have hite (j : A) : (if i = j then (1 : ℚ) else 1 / (Fintype.card L : ℚ)) =
-        1 / (Fintype.card L : ℚ) +
-          if i = j then (1 - 1 / (Fintype.card L : ℚ)) else 0 := by
-      split_ifs <;> ring
-    simp_rw [hite]
-    simp only [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ,
-      nsmul_eq_mul, Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte]
-    ring
-  simp_rw [potential_eq_collisions_sub]
-  rw [Finset.expect_sub_distrib, Fintype.expect_const]
-  simp_rw [Finset.expect_sum_comm, expect_schedule_collision]
-  simp only [hrow, Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
+  have hite (i j : A) : (if i = j then (1 : ℚ) else 1 / (Fintype.card L : ℚ)) =
+      1 / (Fintype.card L : ℚ) + if i = j then 1 - 1 / (Fintype.card L : ℚ) else 0 := by
+    split_ifs <;> ring
+  simp_rw [potential_eq_collisions_sub, Finset.expect_sub_distrib, Fintype.expect_const,
+    Finset.expect_sum_comm, expect_schedule_collision, hite]
+  simp only [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
+    Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte]
   ring
 
 /-- The expected total group potential for a schedule family. Every variable has one whole
@@ -127,16 +108,10 @@ theorem expect_group_potential {T V G : Type*} [Fintype T] [DecidableEq T]
     [Fintype V] [DecidableEq V] [Fintype G] [DecidableEq G] [Nonempty G] :
     (𝔼 a : V → T → G, ∑ t, potential (fun v => a v t)) =
       (Fintype.card T : ℚ) * Fintype.card V * (1 - 1 / (Fintype.card G : ℚ)) := by
-  calc
-    (𝔼 a : V → T → G, ∑ t, potential (fun v => a v t)) =
-        𝔼 a : T → V → G, ∑ t, potential (a t) :=
-      Fintype.expect_equiv (Equiv.piComm (fun _ : V => fun _ : T => G)) _ _ (fun _ => rfl)
-    _ = ∑ t : T, 𝔼 a : T → V → G, potential (a t) := Finset.expect_sum_comm _ _ _
-    _ = ∑ _ : T, (Fintype.card V : ℚ) * (1 - 1 / (Fintype.card G : ℚ)) :=
-      Finset.sum_congr rfl fun t _ => (expect_schedule_apply t potential).trans expect_potential
-    _ = _ := by
-      simp only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
-      ring
+  rw [Fintype.expect_equiv (Equiv.piComm fun _ _ => G) (fun a => ∑ t, potential fun v => a v t)
+      (fun a => ∑ t, potential (a t)) fun _ => rfl, Finset.expect_sum_comm]
+  simp only [expect_schedule_apply _ potential, expect_potential, Finset.sum_const,
+    Finset.card_univ, nsmul_eq_mul, mul_assoc]
 
 /-- Exact average collision probability for two incidence labels. Only variable labels and
 factor labels are independently enumerated; incidences sharing either endpoint stay correlated. -/
@@ -146,15 +121,11 @@ theorem expect_incidence_collision {V F : Type*} [Fintype V] [DecidableEq V]
       if (a v, d f) = (a v', d f') then (1 : ℚ) else 0) =
       (if v = v' then 1 else 1 / (Fintype.card L : ℚ)) *
         (if f = f' then 1 else 1 / (Fintype.card L : ℚ)) := by
-  have hd (a : V → L) :
-      (𝔼 d : F → L, if (a v, d f) = (a v', d f') then (1 : ℚ) else 0) =
-        (if a v = a v' then (1 : ℚ) else 0) *
-          (if f = f' then 1 else 1 / (Fintype.card L : ℚ)) := by
-    by_cases h : a v = a v'
-    · simpa [h] using expect_schedule_collision f f'
-    · simp [h, Finset.expect_const_zero]
-  simp_rw [hd]
-  rw [← Finset.expect_mul, expect_schedule_collision]
+  have hmul (a : V → L) (d : F → L) :
+      (if (a v, d f) = (a v', d f') then (1 : ℚ) else 0) =
+        (if a v = a v' then 1 else 0) * (if d f = d f' then 1 else 0) := by
+    split_ifs <;> simp_all
+  simp_rw [hmul, ← Finset.mul_expect, ← Finset.expect_mul, expect_schedule_collision]
 
 /-- Upper bound `𝔼 Ξ ≤ |T| * |V|` on the expected total group potential (Lemma 4.5, p. 31). -/
 theorem expect_group_potential_le {T V G : Type*} [Fintype T] [DecidableEq T]
@@ -162,8 +133,7 @@ theorem expect_group_potential_le {T V G : Type*} [Fintype T] [DecidableEq T]
     (𝔼 a : V → T → G, ∑ t, potential (fun v => a v t)) ≤
       (Fintype.card T : ℚ) * Fintype.card V := by
   rw [expect_group_potential]
-  nlinarith [show (0 : ℚ) ≤ 1 / (Fintype.card G : ℚ) by positivity,
-    show (0 : ℚ) ≤ (Fintype.card T : ℚ) * Fintype.card V by positivity]
+  exact mul_le_of_le_one_right (by positivity) (sub_le_self 1 (by positivity))
 
 /-- The incidence label map `u_e = (a (varOf e), d (factorOf e))` assigning each incidence `e : A`
 the pair of schedules of its variable `varOf e` and its factor `factorOf e` (Section 4.4, p. 30). -/
@@ -183,23 +153,6 @@ theorem expect_incidenceLabel_collision {A V F L : Type*} [Fintype V] [Decidable
         (if factorOf e = factorOf e' then 1 else 1 / (Fintype.card L : ℚ)) :=
   expect_incidence_collision (varOf e) (varOf e') (factorOf e) (factorOf e')
 
-/-- Pointwise bound on the expected collision excess of two incidences `e, e' : A`:
-independent pairs (`varOf e ≠ varOf e'` and `factorOf e ≠ factorOf e'`) contribute `0`, while
-correlated pairs contribute at most `1` (p. 31). -/
-private theorem incidence_pair_excess_le {A V F L : Type*} [Fintype L] [Nonempty L]
-    [DecidableEq V] [DecidableEq F]
-    (varOf : A → V) (factorOf : A → F) (e e' : A) :
-    (if varOf e = varOf e' then 1 else 1 / (Fintype.card L : ℚ)) *
-        (if factorOf e = factorOf e' then 1 else 1 / (Fintype.card L : ℚ)) -
-      1 / (Fintype.card (L × L) : ℚ) ≤
-      (if varOf e' = varOf e then (1 : ℚ) else 0) +
-        (if factorOf e' = factorOf e then (1 : ℚ) else 0) := by
-  have hp_le_one : 1 / (Fintype.card L : ℚ) ≤ 1 :=
-    div_le_one_of_le₀ (by exact_mod_cast Fintype.card_pos) (by positivity)
-  rw [Fintype.card_prod, Nat.cast_mul, ← one_div_mul_one_div]
-  simp only [@eq_comm V (varOf e) (varOf e'), @eq_comm F (factorOf e) (factorOf e')]
-  split_ifs <;> nlinarith [show (0 : ℚ) ≤ 1 / (Fintype.card L : ℚ) by positivity]
-
 omit [DecidableEq A] in
 /-- **Lemma 4.5 expected incidence potential bound (p. 31)**: when each variable occurs in at
 most `b` incidences and each factor contains at most `w` incidences,
@@ -211,40 +164,28 @@ theorem expect_incidence_potential_le {V F : Type*} [Fintype V] [DecidableEq V]
     (hw : ∀ e : A, #{e' : A | factorOf e' = factorOf e} ≤ w) :
     (𝔼 a : V → L, 𝔼 d : F → L, potential (incidenceLabel varOf factorOf a d)) ≤
       (Fintype.card A : ℚ) * (b + w) := by
-  simp_rw [potential_eq_collisions_sub]
-  simp only [Finset.expect_sub_distrib, Fintype.expect_const]
-  simp_rw [Finset.expect_sum_comm, expect_incidenceLabel_collision]
-  have hconst :
-      (Fintype.card A : ℚ) ^ 2 / Fintype.card (L × L) =
-        ∑ _ : A, ∑ _ : A, (1 / (Fintype.card (L × L) : ℚ)) := by
-    simp only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
+  have hp : 1 / (Fintype.card L : ℚ) ≤ 1 :=
+    div_le_one_of_le₀ (by exact_mod_cast Fintype.card_pos) (by positivity)
+  have hconst : (Fintype.card A : ℚ) ^ 2 / Fintype.card (L × L) =
+      ∑ _ : A, ∑ _ : A, 1 / (Fintype.card L : ℚ) * (1 / Fintype.card L) := by
+    simp only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, Fintype.card_prod, Nat.cast_mul]
     ring
-  rw [hconst, ← Finset.sum_sub_distrib]
-  calc
-    (∑ e : A,
-        ((∑ e' : A,
-            (if varOf e = varOf e' then 1 else 1 / (Fintype.card L : ℚ)) *
-              (if factorOf e = factorOf e' then 1 else 1 / (Fintype.card L : ℚ))) -
-          ∑ _ : A, (1 / (Fintype.card (L × L) : ℚ)))) ≤
-      ∑ e : A,
-        ∑ e' : A,
-          ((if varOf e' = varOf e then (1 : ℚ) else 0) +
-            (if factorOf e' = factorOf e then (1 : ℚ) else 0)) := by
-      refine Finset.sum_le_sum fun e _ => ?_
-      rw [← Finset.sum_sub_distrib]
-      exact Finset.sum_le_sum fun e' _ => incidence_pair_excess_le varOf factorOf e e'
-    _ ≤ ∑ _ : A, ((b : ℚ) + w) := Finset.sum_le_sum fun e _ => by
-      rw [Finset.sum_add_distrib, ← Finset.sum_filter, ← Finset.sum_filter]
-      simp only [Finset.sum_const, nsmul_eq_mul, mul_one]
-      exact add_le_add (by exact_mod_cast hb e) (by exact_mod_cast hw e)
-    _ = (Fintype.card A : ℚ) * (b + w) := by
-      simp only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
+  simp_rw [potential_eq_collisions_sub, Finset.expect_sub_distrib, Fintype.expect_const,
+    Finset.expect_sum_comm, expect_incidenceLabel_collision, hconst, ← Finset.sum_sub_distrib]
+  refine (Finset.sum_le_sum (g := fun _ => (b : ℚ) + w) fun e _ =>
+    (Finset.sum_le_sum fun e' _ => ?_).trans (show (∑ e' : A,
+      ((if varOf e' = varOf e then (1 : ℚ) else 0) +
+        if factorOf e' = factorOf e then 1 else 0)) ≤ (b : ℚ) + w by
+      simp only [Finset.sum_add_distrib, Finset.sum_boole]
+      exact add_le_add (by exact_mod_cast hb e) (by exact_mod_cast hw e))).trans_eq (by
+    simp only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul])
+  simp only [@eq_comm V (varOf e), @eq_comm F (factorOf e)]
+  split_ifs <;> nlinarith [show (0 : ℚ) ≤ 1 / (Fintype.card L : ℚ) by positivity]
 
 /-- Any rational function on a nonempty finite type attains a value at most its uniform average. -/
 theorem exists_le_expect {Ω : Type*} [Fintype Ω] [Nonempty Ω] (f : Ω → ℚ) :
     ∃ ω : Ω, f ω ≤ 𝔼 ω', f ω' := by
-  obtain ⟨ω, _, hω⟩ := exists_le_of_expect_le univ_nonempty (f := f) le_rfl
-  exact ⟨ω, hω⟩
+  simpa using exists_le_of_expect_le univ_nonempty (f := f) le_rfl
 
 /-- Fixing one coordinate `i : A` of a schedule `a : A → L` can be done without increasing the
 conditional expectation over the remaining coordinates `{j : A // j ≠ i} → L` (Lemma 4.5, p. 31). -/
@@ -252,18 +193,9 @@ theorem exists_coord_expect_le (i : A) (f : (A → L) → ℚ) :
     ∃ x : L,
       (𝔼 a' : ({j : A // j ≠ i} → L), f ((Equiv.funSplitAt i L).symm (x, a'))) ≤
         𝔼 a : A → L, f a := by
-  have heq :
-      (𝔼 a : A → L, f a) =
-        𝔼 x : L, 𝔼 a' : ({j : A // j ≠ i} → L), f ((Equiv.funSplitAt i L).symm (x, a')) := by
-    calc
-      (𝔼 a : A → L, f a) =
-          𝔼 p : L × ({j : A // j ≠ i} → L), f ((Equiv.funSplitAt i L).symm p) :=
-        Fintype.expect_equiv (Equiv.funSplitAt i L) _ _ fun a =>
-          congrArg f ((Equiv.funSplitAt i L).symm_apply_apply a).symm
-      _ = 𝔼 x : L, 𝔼 a' : ({j : A // j ≠ i} → L),
-          f ((Equiv.funSplitAt i L).symm (x, a')) :=
-        expect_prod _
-  rw [heq]
+  rw [Fintype.expect_equiv (Equiv.funSplitAt i L) f (fun p => f ((Equiv.funSplitAt i L).symm p))
+      fun a => congrArg f ((Equiv.funSplitAt i L).symm_apply_apply a).symm,
+    expect_prod]
   exact exists_le_expect _
 
 omit [DecidableEq A] in
@@ -283,9 +215,8 @@ omit [DecidableEq A] in
 @[simp]
 theorem normalizeEmptyFactors_factorOf {F T G : Type*} [DecidableEq F]
     (factorOf : A → F) (g₀ : G) (d : F → T → G) (e : A) :
-    normalizeEmptyFactors factorOf g₀ d (factorOf e) = d (factorOf e) := by
-  have hex : ∃ e' : A, factorOf e' = factorOf e := ⟨e, rfl⟩
-  simp only [normalizeEmptyFactors, hex, ↓reduceIte]
+    normalizeEmptyFactors factorOf g₀ d (factorOf e) = d (factorOf e) :=
+  ite_eq_left_iff.mpr fun h => (h ⟨e, rfl⟩).elim
 
 omit [DecidableEq A] in
 @[simp]
@@ -331,47 +262,33 @@ theorem exists_balanced_schedules {T V F G : Type*}
         occupancy (fun v => a v t) g * Fintype.card G ≤ 2 * Fintype.card V) := by
   cases nonempty_fintype F
   rcases Nat.eq_zero_or_pos (b + w) with hbw0 | hbw
-  · have hb0 : b = 0 := by omega
-    have : IsEmpty A := ⟨fun e => by
-      have hpos : 0 < #{e' : A | varOf e' = varOf e} :=
-        Finset.card_pos.mpr ⟨e, Finset.mem_filter.mpr ⟨Finset.mem_univ _, rfl⟩⟩
-      have hle := hb e
-      omega⟩
+  · have : IsEmpty A := ⟨fun e => by
+      linarith [hb e, (Finset.card_pos (s := {e' : A | varOf e' = varOf e})).mpr
+        ⟨e, mem_filter.mpr ⟨mem_univ _, rfl⟩⟩]⟩
     obtain ⟨a, ha⟩ := exists_le_expect (fun a : V → T → G => ∑ t : T, potential (fun v => a v t))
-    have hpot : ∑ t : T, potential (fun v => a v t) ≤ (Fintype.card T : ℚ) * Fintype.card V :=
-      ha.trans expect_group_potential_le
-    refine ⟨a, fun _ _ => g₀, fun _ _ => rfl, fun u => ?_, fun t g => ?_⟩
-    · simp only [occupancy, Fintype.card_eq_zero, zero_mul, Nat.zero_le]
-    · refine occupancy_mul_card_le_of_variance_bound (fun v => a v t) (Fintype.card T) ?_
-        hgroupSize g
-      have hle := Finset.single_le_sum (fun t' _ => potential_nonneg (fun v => a v t'))
-        (Finset.mem_univ t)
-      have hTV : (0 : ℚ) ≤ (Fintype.card T : ℚ) * Fintype.card V := by positivity
-      linarith
-  · have hA : 0 < Fintype.card A :=
-      (show 0 < 2 * (b + w) * Fintype.card ((T → G) × (T → G)) ^ 2 by positivity).trans_le
-        hincidenceSize
-    let obj (p : (V → T → G) × (F → T → G)) : ℚ :=
+    refine ⟨a, fun _ _ => g₀, fun _ _ => rfl, fun _ => by simp [occupancy], fun t g =>
+      occupancy_mul_card_le_of_variance_bound (fun v => a v t) (Fintype.card T) ?_ hgroupSize g⟩
+    linarith [Finset.single_le_sum (fun t' _ => potential_nonneg (fun v => a v t')) (mem_univ t),
+      ha.trans expect_group_potential_le,
+      show (0 : ℚ) ≤ (Fintype.card T : ℚ) * Fintype.card V by positivity]
+  · have hA : 0 < Fintype.card A := lt_of_lt_of_le (by positivity) hincidenceSize
+    obtain ⟨⟨a, d₀⟩, hle⟩ := exists_le_expect fun p : (V → T → G) × (F → T → G) =>
       potential (incidenceLabel varOf factorOf p.1 p.2) / ((Fintype.card A : ℚ) * (b + w : ℕ)) +
         (∑ t : T, potential (fun v => p.1 v t)) / ((Fintype.card T : ℚ) * Fintype.card V)
-    obtain ⟨⟨a, d₀⟩, hle⟩ := exists_le_expect obj
-    have hpot : obj (a, d₀) ≤ 2 := hle.trans <| by
+    have hpot := hle.trans (show _ ≤ (2 : ℚ) by
       rw [expect_prod]
-      simp only [obj, Finset.expect_add_distrib, Fintype.expect_const]
-      refine (add_le_add (b := 1) (d := 1) ?_ ?_).trans_eq (by norm_num)
-      · simp_rw [div_eq_mul_inv, ← Finset.expect_mul, ← div_eq_mul_inv]
-        rw [div_le_one (by positivity)]
-        simpa only [Nat.cast_add] using expect_incidence_potential_le varOf factorOf hb hw
-      · simp_rw [div_eq_mul_inv, ← Finset.expect_mul, ← div_eq_mul_inv]
-        rw [div_le_one (by positivity)]
-        exact expect_group_potential_le
+      simp only [Finset.expect_add_distrib, Fintype.expect_const]
+      simp_rw [div_eq_mul_inv, ← Finset.expect_mul, ← div_eq_mul_inv]
+      refine (add_le_add
+        ((div_le_one (by positivity)).mpr <| by
+          simpa only [Nat.cast_add] using expect_incidence_potential_le varOf factorOf hb hw)
+        ((div_le_one (by positivity)).mpr expect_group_potential_le)).trans_eq (by norm_num))
     have hbounds := incidence_and_group_bounds
       (incidenceLabel varOf factorOf a d₀) (fun t v => a v t) (b + w)
       hA hbw Fintype.card_pos Fintype.card_pos hincidenceSize hgroupSize hpot
-    refine ⟨a, normalizeEmptyFactors factorOf g₀ d₀,
-      fun _ => normalizeEmptyFactors_of_not_exists factorOf g₀ d₀, ?_, hbounds.2⟩
-    rw [incidenceLabel_normalizeEmptyFactors]
-    exact hbounds.1
+    exact ⟨a, normalizeEmptyFactors factorOf g₀ d₀,
+      fun _ => normalizeEmptyFactors_of_not_exists factorOf g₀ d₀,
+      by simpa only [incidenceLabel_normalizeEmptyFactors] using hbounds.1, hbounds.2⟩
 
 /-! ### Explicit factor-scope incidence type `A = {(f, v) : f ∈ F, v ∈ I_f}` (eq. 4.1, p. 26) -/
 
@@ -415,25 +332,21 @@ theorem card_scopeIncidence {F V : Type*} [Fintype F]
 equals `#(scope e.factor)`. -/
 theorem ScopeIncidence.card_filter_factor_eq {F V : Type*} [Fintype F] [DecidableEq F]
     {scope : F → Finset V} (e : ScopeIncidence scope) :
-    #{e' : ScopeIncidence scope | e'.factor = e.factor} = #(scope e.factor) := by
-  symm
-  refine Finset.card_bij (fun v hv => ⟨e.factor, v, hv⟩)
-    (fun _ _ => mem_filter.2 ⟨mem_univ _, rfl⟩)
-    (fun _ _ _ _ h => congrArg ScopeIncidence.var h) ?_
-  rintro ⟨f', v', hv'⟩ he'
-  obtain rfl : f' = e.factor := (mem_filter.1 he').2
-  exact ⟨v', hv', rfl⟩
+    #{e' : ScopeIncidence scope | e'.factor = e.factor} = #(scope e.factor) :=
+  Finset.card_bij (fun e' _ => e'.var)
+    (fun e' he' => (mem_filter.1 he').2 ▸ e'.mem)
+    (fun _ h₁ _ h₂ h => ScopeIncidence.ext ((mem_filter.1 h₁).2.trans (mem_filter.1 h₂).2.symm) h)
+    fun v hv => ⟨⟨e.factor, v, hv⟩, mem_filter.2 ⟨mem_univ _, rfl⟩, rfl⟩
 
 /-- For each `e : ScopeIncidence scope`, the number of incidences sharing variable `e.var`
 equals `#{f : F | e.var ∈ scope f}`. -/
 theorem ScopeIncidence.card_filter_var_eq {F V : Type*} [Fintype F] [DecidableEq V]
     {scope : F → Finset V} (e : ScopeIncidence scope) :
-    #{e' : ScopeIncidence scope | e'.var = e.var} = #{f : F | e.var ∈ scope f} := by
-  refine Finset.card_bij (fun e' _ => e'.factor)
-    (fun e' he' => mem_filter.2 ⟨mem_univ _, (mem_filter.1 he').2 ▸ e'.mem⟩) ?_
+    #{e' : ScopeIncidence scope | e'.var = e.var} = #{f : F | e.var ∈ scope f} :=
+  Finset.card_bij (fun e' _ => e'.factor)
+    (fun e' he' => mem_filter.2 ⟨mem_univ _, (mem_filter.1 he').2 ▸ e'.mem⟩)
+    (fun _ h₁ _ h₂ h => ScopeIncidence.ext h ((mem_filter.1 h₁).2.trans (mem_filter.1 h₂).2.symm))
     fun f hf => ⟨⟨f, e.var, (mem_filter.1 hf).2⟩, mem_filter.2 ⟨mem_univ _, rfl⟩, rfl⟩
-  intro e₁ h₁ e₂ h₂ hEq
-  exact ScopeIncidence.ext hEq ((mem_filter.1 h₁).2.trans (mem_filter.1 h₂).2.symm)
 
 /-- A factor `f : F` has an incidence in `ScopeIncidence scope` iff `scope f` is nonempty. -/
 theorem ScopeIncidence.exists_factor_eq_iff {F V : Type*} (scope : F → Finset V) (f : F) :
@@ -469,13 +382,10 @@ theorem exists_balanced_schedules_of_scopes {T V F G : Type*}
         occupancy (fun v => a v t) g * Fintype.card G ≤ 2 * Fintype.card V) := by
   classical
   obtain ⟨a, d, hempty, hinc, hgrp⟩ :=
-    exists_balanced_schedules
-      (A := ScopeIncidence scope) ScopeIncidence.var ScopeIncidence.factor
+    exists_balanced_schedules ScopeIncidence.var ScopeIncidence.factor
       (fun e => e.card_filter_var_eq.le.trans (hb e.var))
       (fun e => e.card_filter_factor_eq.le.trans (hw e.factor))
       hincidenceSize hgroupSize g₀
-  refine ⟨a, d, fun f hf => hempty f ?_, hinc, hgrp⟩
-  rw [ScopeIncidence.exists_factor_eq_iff, hf]
-  exact Finset.not_nonempty_empty
+  exact ⟨a, d, fun f hf => hempty f (by simp [ScopeIncidence.exists_factor_eq_iff, hf]), hinc, hgrp⟩
 
 end Cslib.BalancedSchedules

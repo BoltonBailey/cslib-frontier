@@ -13,7 +13,6 @@ public import Mathlib.Data.Fintype.Perm
 public import Mathlib.LinearAlgebra.Matrix.Permanent
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogSum
 import CslibFrontier.Foundations.Data.Matrix.Permanent
-import CslibFrontier.Tactic.LinarithCast
 import Mathlib.GroupTheory.Perm.DomMulAct
 
 /-!
@@ -87,25 +86,21 @@ private theorem row_identity (s : Finset β) {k : β} (hk : k ∈ s) :
     Real.log #s + ∑ b ∈ univ.erase k, bregmanWeight #(s.erase b) =
       Fintype.card β * bregmanWeight #s := by
   set a := #(s.erase k) with ha
-  have hs : #s = a + 1 := by rw [ha, card_erase_of_mem hk]; have := card_pos.2 ⟨k, hk⟩; omega
-  have hsplit : ∑ b ∈ univ.erase k, bregmanWeight #(s.erase b) =
-      ∑ b ∈ s.erase k, bregmanWeight a + ∑ b ∈ sᶜ, bregmanWeight #s := by
-    rw [← sum_filter_add_sum_filter_not (univ.erase k) (· ∈ s)]
-    congr 1
-    · rw [filter_mem_eq_inter, erase_inter, univ_inter]
-      exact sum_congr rfl fun b hb => by
-        rw [card_erase_of_mem (mem_of_mem_erase hb), ha, card_erase_of_mem hk]
-    · rw [filter_notMem_eq_sdiff, erase_sdiff_comm, erase_eq_of_notMem (by simp [hk]),
-        ← compl_eq_univ_sdiff]
-      exact sum_congr rfl fun b hb => by rw [erase_eq_of_notMem (mem_compl.1 hb)]
-  rw [hsplit, sum_const, sum_const, nsmul_eq_mul, nsmul_eq_mul, ← ha]
-  have hcompl : (#sᶜ : ℝ) + #s = Fintype.card β := by
-    exact_mod_cast card_compl_add_card s
-  have h1 : (a : ℝ) * bregmanWeight a = Real.log a.factorial := mul_bregmanWeight a
-  have h2 : (#s : ℝ) * bregmanWeight #s = Real.log (#s).factorial := mul_bregmanWeight _
-  rw [hs, Nat.factorial_succ, Nat.cast_mul, Real.log_mul (by positivity) (by positivity)] at h2
-  rw [← hcompl, hs] at *
-  cast_linarith
+  have hs : #s = a + 1 := (card_erase_add_one hk).symm
+  have hpart : univ.erase k = s.erase k ∪ sᶜ := by
+    ext b
+    simp only [mem_erase, mem_univ, and_true, mem_union, mem_compl]
+    grind
+  rw [hpart, sum_union (disjoint_compl_right.mono_left (erase_subset _ _)),
+    sum_congr rfl (g := fun _ => bregmanWeight a) fun b hb => by
+      rw [card_erase_of_mem (mem_of_mem_erase hb), hs, Nat.add_sub_cancel],
+    sum_const, nsmul_eq_mul,
+    sum_congr rfl (g := fun _ => bregmanWeight #s) fun b hb => by
+      rw [erase_eq_of_notMem (mem_compl.1 hb)],
+    sum_const, nsmul_eq_mul, ← ha, mul_bregmanWeight,
+    ← card_compl_add_card s, Nat.cast_add, add_mul, mul_bregmanWeight, hs, Nat.factorial_succ,
+    Nat.cast_mul, Real.log_mul (by positivity) (by positivity)]
+  ring
 
 universe u v
 
@@ -114,113 +109,87 @@ private theorem log_card_le_sum_bregmanWeight :
     ∀ (n : ℕ) {α : Type u} {β : Type v} [Fintype α] [Fintype β] [DecidableEq α] [DecidableEq β]
       (R : α → β → Prop) [DecidableRel R], Fintype.card α = n →
       Real.log #{e : α ≃ β | ∀ a, R a (e a)} ≤
-        ∑ a, bregmanWeight #{b | R a b} := by
-  intro n
-  induction n with
-  | zero =>
-    intro α β _ _ _ _ R _ hn
+        ∑ a, bregmanWeight #{b | R a b}
+  | 0, α, _, _, _, _, _, _, _, hn => by
     have : IsEmpty α := Fintype.card_eq_zero_iff.1 hn
     refine (Real.log_nonpos (Nat.cast_nonneg _) ?_).trans
-      (sum_nonneg fun a _ => bregmanWeight_nonneg _)
-    exact_mod_cast card_le_one.2 fun e _ e' _ => Equiv.ext isEmptyElim
-  | succ n ih =>
-    intro α β _ _ _ _ R _ hn
-    obtain ⟨M, hM⟩ : ∃ M : Finset (α ≃ β),
-        M = ({e : α ≃ β | ∀ a, R a (e a)} : Finset (α ≃ β)) := ⟨_, rfl⟩
-    obtain ⟨s, hs⟩ : ∃ s : α → Finset β, s = fun a => ({b | R a b} : Finset β) := ⟨_, rfl⟩
-    have memM : ∀ e, e ∈ M ↔ ∀ a, R a (e a) := fun e => by simp [hM]
-    have mems : ∀ a b, b ∈ s a ↔ R a b := fun a b => by simp [hs]
-    rw [← hM, show (fun a => bregmanWeight #{b | R a b}) = fun a => bregmanWeight #(s a) by
-      rw [hs]]
-    rcases M.eq_empty_or_nonempty with hM0 | ⟨e₀, he₀⟩
-    · rw [hM0, card_empty, Nat.cast_zero, Real.log_zero]
-      exact sum_nonneg fun a _ => bregmanWeight_nonneg _
+      (sum_nonneg fun _ _ => bregmanWeight_nonneg _)
+    exact_mod_cast card_le_one.2 fun _ _ _ _ => Equiv.ext isEmptyElim
+  | n + 1, α, β, _, _, _, _, R, _, hn => by
+    generalize hM : ({e : α ≃ β | ∀ a, R a (e a)} : Finset (α ≃ β)) = M
+    have memM {e} : e ∈ M ↔ ∀ a, R a (e a) := by simp [← hM]
+    let s : α → Finset β := fun a => {b | R a b}
+    change Real.log #M ≤ ∑ a, bregmanWeight #(s a)
+    rcases M.eq_empty_or_nonempty with rfl | ⟨e₀, he₀⟩
+    · rw [card_empty, Nat.cast_zero, Real.log_zero]
+      exact sum_nonneg fun _ _ => bregmanWeight_nonneg _
     have hMpos : (0 : ℝ) < #M := by exact_mod_cast card_pos.2 ⟨e₀, he₀⟩
     have hβ : Fintype.card β = n + 1 := (Fintype.card_congr e₀).symm.trans hn
     -- Step A: the minor bound, from the induction hypothesis.
-    have hminor : ∀ i k, Real.log #{e ∈ M | e i = k} ≤
-        ∑ j ∈ univ.erase i, bregmanWeight #((s j).erase k) := by
-      intro i k
-      have hcard : Fintype.card {a // a ≠ i} = n := by
-        simp [Fintype.card_subtype_compl, hn]
-      have hIH := ih (fun (a : {a // a ≠ i}) (b : {b // b ≠ k}) => R a b) hcard
-      have hinj : #{e ∈ M | e i = k} ≤
-          #{e : {a // a ≠ i} ≃ {b // b ≠ k} | ∀ a : {a // a ≠ i}, R a (e a)} := by
-        have hiff : ∀ e : α ≃ β, e i = k → ∀ a, a ≠ i ↔ e a ≠ k := fun e he a => by
-          rw [← he]; exact e.injective.ne_iff.symm
+    have hminor (i : α) (e : α ≃ β) (he : e ∈ M) :
+        Real.log #{e' ∈ M | e' i = e i} ≤
+          ∑ j ∈ univ.erase i, bregmanWeight #((s j).erase (e i)) := by
+      set k := e i
+      have hinj : #{e' ∈ M | e' i = k} ≤
+          #{f : {a // a ≠ i} ≃ {b // b ≠ k} | ∀ a : {a // a ≠ i}, R a (f a)} := by
         rw [← card_attach]
         refine card_le_card_of_injOn
-          (fun e => e.val.subtypeEquiv (hiff e.val (mem_filter.1 e.property).2)) ?_ ?_
-        · intro e _
-          simp only [coe_filter, Set.mem_ofPred_eq, mem_univ, true_and]
-          exact fun a => (memM _).1 (mem_filter.1 e.property).1 a
-        · intro e _ e' _ h
-          refine Subtype.ext (Equiv.ext fun a => ?_)
-          by_cases ha : a = i
-          · rw [ha, (mem_filter.1 e.property).2, (mem_filter.1 e'.property).2]
-          · simpa using congrArg (fun f => (f ⟨a, ha⟩ : β)) h
-      have hlog : Real.log #{e ∈ M | e i = k} ≤
-          Real.log #{e : {a // a ≠ i} ≃ {b // b ≠ k} | ∀ a : {a // a ≠ i}, R a (e a)} := by
-        rcases Nat.eq_zero_or_pos #{e ∈ M | e i = k} with h0 | hpos
-        · rw [h0, Nat.cast_zero, Real.log_zero]; exact Real.log_natCast_nonneg _
-        · exact Real.log_le_log (by exact_mod_cast hpos) (by exact_mod_cast hinj)
-      refine hlog.trans (hIH.trans_eq ?_)
-      rw [sum_subtype (univ.erase i) (p := fun a => a ≠ i) (by simp)
-        (f := fun j => bregmanWeight #((s j).erase k))]
-      refine sum_congr rfl fun a _ => congrArg _ ?_
-      rw [← card_map (Function.Embedding.subtype _)]
-      congr 1
+          (fun e' => e'.val.subtypeEquiv fun a =>
+            ((mem_filter.mp e'.property).2 ▸ e'.val.injective.ne_iff (x := a) (y := i)).symm)
+          (fun e' _ => mem_coe.2 (mem_filter.2 ⟨mem_univ _,
+            fun a => memM.1 (mem_filter.mp e'.property).1 a⟩))
+          fun e₁ _ e₂ _ h => Subtype.ext (Equiv.ext fun a => by
+            by_cases ha : a = i
+            · rw [ha, (mem_filter.mp e₁.property).2, (mem_filter.mp e₂.property).2]
+            · exact congrArg (fun f => (f ⟨a, ha⟩ : β)) h)
+      refine (Real.log_le_log
+        (Nat.cast_pos.2 ((card_pos (s := {e' ∈ M | e' i = k})).2 ⟨e, mem_filter.2 ⟨he, rfl⟩⟩))
+        (by exact_mod_cast hinj)).trans
+        ((log_card_le_sum_bregmanWeight n (fun (a : {a // a ≠ i}) (b : {b // b ≠ k}) => R a b)
+          (by simp [Fintype.card_subtype_compl, hn])).trans_eq ?_)
+      rw [sum_subtype (univ.erase i) (p := fun a => a ≠ i) (by simp)]
+      refine sum_congr rfl fun a _ => congrArg bregmanWeight <|
+        (card_map (Function.Embedding.subtype _)).symm.trans (congrArg card ?_)
       ext b
-      simp [mems, and_comm]
+      simp [s, and_comm]
     -- Step B: the row bound, by the log-sum inequality.
-    have hrow : ∀ i, (#M : ℝ) * Real.log #M ≤
+    have hrow (i : α) : (#M : ℝ) * Real.log #M ≤
         #M * Real.log #(s i) + ∑ e ∈ M, Real.log #{e' ∈ M | e' i = e i} := by
-      intro i
-      have hmaps : ∀ e ∈ M, e i ∈ s i := fun e he => (mems i (e i)).2 ((memM e).1 he i)
+      have hmaps : ∀ e ∈ M, e i ∈ s i := fun e he => mem_filter.2 ⟨mem_univ _, memM.1 he i⟩
       have hfib : (#M : ℝ) = ∑ k ∈ s i, (#{e ∈ M | e i = k} : ℝ) := by
         exact_mod_cast card_eq_sum_card_fiberwise hmaps
-      have hspos : (0 : ℝ) < #(s i) := by exact_mod_cast card_pos.2 ⟨e₀ i, hmaps e₀ he₀⟩
       have hJ := Real.sum_mul_log_div_card_le (s i)
         (x := fun k => (#{e ∈ M | e i = k} : ℝ)) fun _ _ => Nat.cast_nonneg _
-      rw [← hfib, Real.log_div hMpos.ne' hspos.ne', mul_sub] at hJ
-      rw [← sub_le_iff_le_add']
-      refine hJ.trans_eq ?_
-      rw [← sum_fiberwise_of_maps_to (g := fun e : α ≃ β => e i) (t := s i) hmaps]
-      refine sum_congr rfl fun k _ => ?_
-      rw [sum_congr rfl fun e he => show Real.log (#{e' ∈ M | e' i = e i} : ℕ) =
-        Real.log (#{e' ∈ M | e' i = k} : ℕ) by rw [(mem_filter.1 he).2], sum_const, nsmul_eq_mul]
+      rw [← hfib, Real.log_div hMpos.ne' (Nat.cast_pos.2 (card_pos.2 ⟨e₀ i, hmaps e₀ he₀⟩)).ne',
+        mul_sub, sub_le_iff_le_add'] at hJ
+      refine hJ.trans_eq (congrArg _ ?_)
+      rw [← sum_fiberwise_of_maps_to hmaps]
+      exact sum_congr rfl fun k _ => by
+        rw [sum_congr rfl fun e he => by rw [(mem_filter.1 he).2], sum_const, nsmul_eq_mul]
     -- Step C: average over the rows and reindex.
-    have hswap : ∀ e ∈ M, ∑ i, ∑ j ∈ univ.erase i, bregmanWeight #((s j).erase (e i)) =
-        ∑ j, ∑ b ∈ univ.erase (e j), bregmanWeight #((s j).erase b) := by
-      intro e _
-      simp only [sum_erase_eq_sub (mem_univ _)]
-      rw [sum_sub_distrib, sum_sub_distrib, sum_comm]
-      congr 1
-      exact sum_congr rfl fun j _ => e.sum_comp fun b => bregmanWeight #((s j).erase b)
-    have hrowid : ∀ e ∈ M,
-        ∑ j, (Real.log #(s j) + ∑ b ∈ univ.erase (e j), bregmanWeight #((s j).erase b)) =
-          ((n + 1 : ℕ) : ℝ) * ∑ j, bregmanWeight #(s j) := by
-      intro e he
-      rw [mul_sum]
-      refine sum_congr rfl fun j _ => ?_
-      rw [row_identity (s j) ((mems j (e j)).2 ((memM e).1 he j)), hβ]
-    have hmain : ((n + 1 : ℕ) : ℝ) * (#M * Real.log #M) ≤
-        ((n + 1 : ℕ) : ℝ) * (#M * ∑ j, bregmanWeight #(s j)) := by
-      calc ((n + 1 : ℕ) : ℝ) * (#M * Real.log #M) = ∑ i : α, (#M : ℝ) * Real.log #M := by
-            rw [sum_const, card_univ, hn, nsmul_eq_mul]
-        _ ≤ ∑ i, (#M * Real.log #(s i) + ∑ e ∈ M, Real.log #{e' ∈ M | e' i = e i}) :=
-            sum_le_sum fun i _ => hrow i
-        _ ≤ ∑ i, (#M * Real.log #(s i) +
-              ∑ e ∈ M, ∑ j ∈ univ.erase i, bregmanWeight #((s j).erase (e i))) :=
-            sum_le_sum fun i _ => add_le_add le_rfl (sum_le_sum fun (e : α ≃ β) _ => hminor i (e i))
-        _ = ∑ e ∈ M, ∑ j,
-              (Real.log #(s j) + ∑ b ∈ univ.erase (e j), bregmanWeight #((s j).erase b)) := by
-            simp only [sum_add_distrib]
-            rw [sum_const (∑ j, Real.log (#(s j) : ℝ)), nsmul_eq_mul, ← mul_sum, sum_comm,
-              sum_congr rfl hswap]
-        _ = ∑ e ∈ M, ((n + 1 : ℕ) : ℝ) * ∑ j, bregmanWeight #(s j) := sum_congr rfl hrowid
-        _ = _ := by rw [sum_const, nsmul_eq_mul]; ring
-    exact le_of_mul_le_mul_left (le_of_mul_le_mul_left hmain (by positivity)) hMpos
+    refine le_of_mul_le_mul_left (le_of_mul_le_mul_left ?_ (by positivity : (0 : ℝ) < (n + 1 : ℕ)))
+      hMpos
+    calc ((n + 1 : ℕ) : ℝ) * (#M * Real.log #M) = ∑ _ : α, (#M : ℝ) * Real.log #M := by
+          rw [sum_const, card_univ, hn, nsmul_eq_mul]
+      _ ≤ ∑ i, (#M * Real.log #(s i) +
+            ∑ e ∈ M, ∑ j ∈ univ.erase i, bregmanWeight #((s j).erase (e i))) :=
+          sum_le_sum fun i _ =>
+            (hrow i).trans (add_le_add le_rfl (sum_le_sum fun e he => hminor i e he))
+      _ = ∑ e ∈ M, ∑ j,
+            (Real.log #(s j) + ∑ b ∈ univ.erase (e j), bregmanWeight #((s j).erase b)) := by
+          simp only [sum_add_distrib, sum_const, nsmul_eq_mul, ← mul_sum]
+          rw [sum_comm]
+          refine congrArg _ (sum_congr rfl fun e _ => ?_)
+          simp only [sum_erase_eq_sub (mem_univ _), sum_sub_distrib]
+          rw [sum_comm]
+          exact congrArg (· - _)
+            (sum_congr rfl fun j _ => e.sum_comp fun b => bregmanWeight #((s j).erase b))
+      _ = ∑ _ ∈ M, ∑ j, ((n + 1 : ℕ) : ℝ) * bregmanWeight #(s j) :=
+          sum_congr rfl fun e he => sum_congr rfl fun j _ => by
+            rw [row_identity (s j) (mem_filter.2 ⟨mem_univ _, memM.1 he j⟩), hβ]
+      _ = _ := by
+          rw [← mul_sum, sum_const, nsmul_eq_mul]
+          ring
 
 /-- **Brégman's theorem** (Minc's conjecture), logarithmic form: the number of bijections
 `e : α ≃ β` with `R a (e a)` for every `a` has logarithm at most `∑ a, log (d a)! / d a`, where
@@ -239,13 +208,12 @@ theorem card_filter_forall_rel_le_prod_factorial_rpow (R : α → β → Prop) [
       ∏ a, ((#{b | R a b} : ℕ).factorial : ℝ) ^ (1 / (#{b | R a b} : ℝ)) := by
   rcases Nat.eq_zero_or_pos #{e : α ≃ β | ∀ a, R a (e a)} with h0 | hpos
   · rw [h0, Nat.cast_zero]
-    exact prod_nonneg fun a _ => Real.rpow_nonneg (Nat.cast_nonneg _) _
-  have hP : (0 : ℝ) < #{e : α ≃ β | ∀ a, R a (e a)} := by exact_mod_cast hpos
-  rw [← Real.exp_log hP]
+    exact prod_nonneg fun _ _ => Real.rpow_nonneg (Nat.cast_nonneg _) _
+  rw [← Real.exp_log (Nat.cast_pos.2 hpos)]
   refine (Real.exp_le_exp.2 (log_card_filter_forall_rel_le_sum R)).trans_eq ?_
   rw [Real.exp_sum]
-  refine prod_congr rfl fun a _ => ?_
-  rw [Real.rpow_def_of_pos (by exact_mod_cast Nat.factorial_pos _), mul_one_div]
+  exact prod_congr rfl fun _ _ => by
+    rw [Real.rpow_def_of_pos (by positivity), mul_one_div]
 
 /-- **Equality in Brégman's theorem** for disjoint unions of complete bipartite graphs: when `a`
 and `b` are adjacent exactly if `f a = f b`, the bound of
@@ -257,19 +225,16 @@ theorem card_filter_forall_eq_eq_prod_factorial_rpow {ι : Type*} [DecidableEq �
   have hstab : #{e : α ≃ α | ∀ a, f a = f (e a)} =
       ∏ i ∈ univ.image f, (Fintype.card {a // f a = i}).factorial := by
     rw [← DomMulAct.stabilizer_card' f, ← Fintype.card_subtype]
-    refine Fintype.card_congr (Equiv.subtypeEquivRight fun σ => ?_)
-    simp only [funext_iff, Function.comp_apply]
-    exact forall_congr' fun a => eq_comm
+    exact Fintype.card_congr (Equiv.subtypeEquivRight fun σ => by
+      simp only [funext_iff, Function.comp_apply, eq_comm])
   rw [hstab, Finset.prod_comp
     (fun i => ((#{b | i = f b} : ℕ).factorial : ℝ) ^ (1 / (#{b | i = f b} : ℝ))) f]
   push_cast
   refine prod_congr rfl fun i hi => ?_
   obtain ⟨a, -, rfl⟩ := mem_image.1 hi
-  have hfib : #{x | f x = f a} = #{b | f a = f b} := by
-    congr 1; ext b; simp [eq_comm]
-  rw [Fintype.card_subtype, ← hfib, one_div]
-  rw [Real.rpow_inv_natCast_pow (Nat.cast_nonneg _)]
-  exact (card_pos.2 ⟨a, by simp⟩).ne'
+  have hfib : #{x | f x = f a} = #{b | f a = f b} := congrArg card (filter_congr fun _ _ => eq_comm)
+  rw [Fintype.card_subtype, ← hfib, one_div,
+    Real.rpow_inv_natCast_pow (Nat.cast_nonneg _) (card_pos.2 ⟨a, by simp⟩).ne']
 
 end Equiv
 
@@ -282,18 +247,12 @@ variable {n : Type*} [Fintype n] [DecidableEq n]
 `0! ^ (1 / 0) = 1`. -/
 theorem permanent_le_prod_factorial_rpow {A : Matrix n n ℕ} (hA : ∀ i j, A i j ≤ 1) :
     (A.permanent : ℝ) ≤ ∏ i, ((∑ j, A i j).factorial : ℝ) ^ (1 / ((∑ j, A i j : ℕ) : ℝ)) := by
-  have hrow : ∀ i, ∑ j, A i j = #{j | A i j = 1} := fun i => by
+  have hrow (i : n) : ∑ j, A i j = #{j | A i j = 1} := by
     rw [card_eq_sum_ones, sum_filter]
-    refine sum_congr rfl fun j _ => ?_
-    have := hA i j
-    split_ifs with h <;> omega
+    exact sum_congr rfl fun j _ => by grind
   rw [permanent_eq_card_filter_of_le_one hA]
-  have hperm : #{σ : Equiv.Perm n | ∀ i, A i (σ i) = 1} = #{e : n ≃ n | ∀ i, A i (e i) = 1} := by
-    convert rfl
-  rw [hperm]
-  refine (@Equiv.card_filter_forall_rel_le_prod_factorial_rpow n n _ _ _ _ (fun i j => A i j = 1)
-    fun _ _ => inferInstance).trans_eq (prod_congr rfl fun i _ => ?_)
-  rw [hrow i]
+  simp only [hrow]
+  convert Equiv.card_filter_forall_rel_le_prod_factorial_rpow (fun i j => A i j = 1)
 
 /-- **Brégman's theorem for regular 0/1 matrices**: if every row sum is `d`, then
 `per A ≤ d! ^ (n / d)`. For `d = 0` and nonempty `n` the two sides are `0` and `1`. -/
@@ -309,18 +268,12 @@ theorem permanent_le_factorial_rpow_card_div {A : Matrix n n ℕ} (hA : ∀ i j,
 theorem permanent_eq_prod_factorial_rpow_of_eq_ite {A : Matrix n n ℕ} {ι : Type*} [DecidableEq ι]
     (f : n → ι) (hA : ∀ i j, A i j = if f i = f j then 1 else 0) :
     (A.permanent : ℝ) = ∏ i, ((∑ j, A i j).factorial : ℝ) ^ (1 / ((∑ j, A i j : ℕ) : ℝ)) := by
-  have hle : ∀ i j, A i j ≤ 1 := fun i j => by rw [hA]; split_ifs <;> omega
-  have hrow : ∀ i, ∑ j, A i j = #{j | f i = f j} := fun i => by
+  have hrow (i : n) : ∑ j, A i j = #{j | f i = f j} := by
     simp only [hA, sum_boole, Nat.cast_id]
-  rw [permanent_eq_card_filter_of_le_one hle]
-  have hperm : #{σ : Equiv.Perm n | ∀ i, A i (σ i) = 1} =
-      #{e : n ≃ n | ∀ i, f i = f (e i)} := by
-    convert rfl using 2
-    ext σ
-    simp only [mem_filter, mem_univ, true_and, hA, ite_eq_left_iff, zero_ne_one, imp_false,
-      not_not]
-  rw [hperm, Equiv.card_filter_forall_eq_eq_prod_factorial_rpow f]
-  refine prod_congr rfl fun i _ => ?_
-  rw [hrow i]
+  rw [permanent_eq_card_filter_of_le_one (fun i j => by grind)]
+  simp only [hrow, ← Equiv.card_filter_forall_eq_eq_prod_factorial_rpow f]
+  congr 1
+  convert rfl using 2
+  exact filter_congr fun _ _ => forall_congr' fun _ => by grind
 
 end Matrix

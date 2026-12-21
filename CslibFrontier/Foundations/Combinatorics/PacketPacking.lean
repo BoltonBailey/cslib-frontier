@@ -9,7 +9,6 @@ module
 public import CslibFrontier.Foundations.Combinatorics.GreedySchedules
 public import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Foundations.Data.BitString.Binary
-import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.Ring
 
 /-!
@@ -165,17 +164,13 @@ theorem classIndex_lt_occupancy (e : E) :
 theorem classIndex_injective {e e' : E}
     (hlabel : pairLabel rowOf colOf ρ κ e = pairLabel rowOf colOf ρ κ e')
     (hindex : classIndex rowOf colOf ρ κ e = classIndex rowOf colOf ρ κ e') : e = e' := by
-  -- An earlier edge of the class has strictly fewer predecessors in it.
-  have key : ∀ {x y : E}, pairLabel rowOf colOf ρ κ x = pairLabel rowOf colOf ρ κ y → x < y →
-      classIndex rowOf colOf ρ κ x < classIndex rowOf colOf ρ κ y := fun hxy hlt =>
-    Finset.card_lt_card ⟨fun z hz => by
-        simp only [mem_filter, mem_univ, true_and] at hz ⊢
-        exact ⟨hz.1.trans hlt, hz.2.trans hxy⟩,
+  have key {x y : E} (hxy : pairLabel rowOf colOf ρ κ x = pairLabel rowOf colOf ρ κ y)
+      (hlt : x < y) : classIndex rowOf colOf ρ κ x < classIndex rowOf colOf ρ κ y :=
+    Finset.card_lt_card ⟨fun _ hz => mem_filter.mpr ⟨mem_univ _,
+        (mem_filter.mp hz).2.1.trans hlt, (mem_filter.mp hz).2.2.trans hxy⟩,
       fun h => by simpa using h (mem_filter.mpr ⟨mem_univ _, hlt, hxy⟩)⟩
-  rcases lt_trichotomy e e' with hlt | heq | hgt
-  · exact absurd hindex (key hlabel hlt).ne
-  · exact heq
-  · exact absurd hindex (key hlabel.symm hgt).ne'
+  exact le_antisymm (not_lt.mp fun h => hindex.not_gt (key hlabel.symm h))
+    (not_lt.mp fun h => hindex.not_lt (key hlabel h))
 
 /-- An edge is numbered below the largest class size. -/
 theorem classIndex_lt_maxLoad (e : E) : classIndex rowOf colOf ρ κ e < maxLoad rowOf colOf ρ κ :=
@@ -189,23 +184,18 @@ theorem maxLoad_le_numBlocks_mul : maxLoad rowOf colOf ρ κ ≤ numBlocks rowOf
   omega
 
 /-- Rounding up to whole blocks adds fewer than `2 ^ a` slots. -/
-theorem numBlocks_mul_le : numBlocks rowOf colOf ρ κ * 2 ^ a ≤ maxLoad rowOf colOf ρ κ + 2 ^ a := by
-  have h := Nat.div_mul_le_self (maxLoad rowOf colOf ρ κ + (2 ^ a - 1)) (2 ^ a)
-  rw [numBlocks]
-  generalize (maxLoad rowOf colOf ρ κ + (2 ^ a - 1)) / 2 ^ a * 2 ^ a = q at h ⊢
-  generalize 2 ^ a = L at h ⊢
-  omega
+theorem numBlocks_mul_le : numBlocks rowOf colOf ρ κ * 2 ^ a ≤ maxLoad rowOf colOf ρ κ + 2 ^ a :=
+  (Nat.div_mul_le_self _ _).trans (Nat.add_le_add_left (Nat.sub_le _ _) _)
 
 /-- A bound `B` on the class sizes, in the form `X_γ D ≤ B`, bounds the largest class. -/
 theorem maxLoad_mul_le {B : ℕ}
     (hocc : ∀ γ, occupancy (pairLabel rowOf colOf ρ κ) γ * r ^ (2 * a) ≤ B) :
     maxLoad rowOf colOf ρ κ * r ^ (2 * a) ≤ B := by
-  rcases Nat.eq_zero_or_pos (r ^ (2 * a)) with hD | hD
-  · simp [hD]
-  have hle : maxLoad rowOf colOf ρ κ ≤ B / r ^ (2 * a) := Finset.sup_le fun e _ =>
-    (Nat.le_div_iff_mul_le hD).2
-      ((Nat.mul_le_mul_right _ (classIndex_lt_occupancy rowOf colOf ρ κ e)).trans (hocc _))
-  exact (Nat.mul_le_mul_right _ hle).trans (Nat.div_mul_le_self _ _)
+  rcases (univ : Finset E).eq_empty_or_nonempty with hE | hE
+  · simp [maxLoad, hE]
+  obtain ⟨e, -, he⟩ := Finset.exists_mem_eq_sup univ hE fun e => classIndex rowOf colOf ρ κ e + 1
+  rw [maxLoad, he]
+  exact (Nat.mul_le_mul_right _ (classIndex_lt_occupancy rowOf colOf ρ κ e)).trans (hocc _)
 
 end Classes
 
@@ -262,19 +252,14 @@ private theorem orient_injective {α : Type*} [LinearOrder α] {x y x' y' : α} 
     (hs : (if x = y then b else decide (y < x)) = if x' = y' then b' else decide (y' < x')) :
     x = x' ∧ y = y' ∧ b = b' := by
   have hmm : (min x y, max x y) = (min x' y', max x' y') := by
-    have := congrArg (fun q : α × α => (min q.1 q.2, max q.1 q.2)) hp
-    cases b <;> cases b' <;> simpa using this
-  have hxy : (x, y) = (x', y') := by
-    rw [pair_eq_orient x y b, pair_eq_orient x' y' b', hs, hmm]
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj hxy
+    cases b <;> cases b' <;> simpa using congrArg (fun q : α × α => (min q.1 q.2, max q.1 q.2)) hp
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj <| (pair_eq_orient x y b).trans <| by
+    rw [pair_eq_orient x' y' b', hs, hmm]
   refine ⟨rfl, rfl, ?_⟩
   by_cases h : x = y
-  · simpa only [h, ↓reduceIte] using hs
-  · have hne : min x y ≠ max x y := ne_of_lt (min_lt_max.mpr h)
-    cases b <;> cases b' <;> first
-      | rfl
-      | exact absurd (Prod.mk.inj hp).1 hne
-      | exact absurd (Prod.mk.inj hp).1.symm hne
+  · simpa [h] using hs
+  · have hne := (min_lt_max.mpr h).ne
+    cases b <;> cases b' <;> simp_all
 
 /-- **The packing for given labels.** -/
 @[expose] def Packing.ofLabels : Packing rowOf colOf a r where
@@ -317,10 +302,6 @@ private theorem orient_injective {α : Type*} [LinearOrder α] {x y x' y' : α} 
       cases b <;> simp
     exact (pair_eq_orient _ _ _).trans (by rw [← hsort]; rfl)
 
-/-- The number of pairs of labels is `r ^ (2a)`. -/
-private theorem card_pairs : (r * r) ^ a = r ^ (2 * a) := by
-  rw [← sq, ← pow_mul]
-
 /-- **Lemma D.3 (1) from class sizes.** If every class has at most `2M / D` edges and
 `L D ≤ M`, then there are at most `3M / L` packets. -/
 theorem Packing.numPackets_ofLabels_mul_le
@@ -329,44 +310,10 @@ theorem Packing.numPackets_ofLabels_mul_le
     (Packing.ofLabels rowOf colOf ρ κ).numPackets * 2 ^ a ≤ 3 * Fintype.card E := by
   have hload := maxLoad_mul_le rowOf colOf ρ κ hocc
   have hblocks := Nat.mul_le_mul_right (r ^ (2 * a)) (numBlocks_mul_le rowOf colOf ρ κ)
-  change numBlocks rowOf colOf ρ κ * (r * r) ^ a * 2 ^ a ≤ _
-  rw [card_pairs, Nat.mul_right_comm]
+  dsimp only [Packing.ofLabels]
+  rw [← sq, ← pow_mul, Nat.mul_right_comm]
   rw [Nat.add_mul] at hblocks
   omega
-
-omit [LinearOrder E] in
-/-- Edges with a pair of labels in `S` number at most `|S|` times the class size bound. -/
-private theorem card_filter_mem_mul_le {α : Type*} [DecidableEq α] (γ : E → α)
-    (S : Finset α) {D B : ℕ} (hocc : ∀ u, occupancy γ u * D ≤ B) :
-    #{e | γ e ∈ S} * D ≤ #S * B := by
-  rw [Finset.card_eq_sum_card_fiberwise (f := γ) (s := ({e | γ e ∈ S} : Finset E)) (t := S)
-    (fun e he => (mem_filter.mp he).2), Finset.sum_mul, ← smul_eq_mul, ← Finset.sum_const]
-  refine Finset.sum_le_sum fun u hu => le_trans (Nat.mul_le_mul_right _ (le_of_eq ?_)) (hocc u)
-  rw [occupancy, Fintype.card_subtype]
-  exact congrArg Finset.card (Finset.ext fun e => by simp +contextual [hu])
-
-/-- The words in `[r]^a` with a given symbol in a given coordinate number `r ^ (a - 1)`. -/
-private theorem card_filter_apply_eq (i : Fin a) (σ : Fin r) :
-    #{f : Fin a → Fin r | f i = σ} * r = r ^ a := by
-  have h := Fintype.card_filter_piFinset_const_eq_of_mem (univ : Finset (Fin r)) i (mem_univ σ)
-  rw [Fintype.piFinset_univ] at h
-  rw [h, card_univ, Fintype.card_fin, Fintype.card_fin, ← pow_succ, Nat.sub_add_cancel i.pos]
-
-omit [LinearOrder E] in
-private theorem ports_ofLabels_le_aux (γ : E → (Fin a → Fin r) × (Fin a → Fin r))
-    (hocc : ∀ u, occupancy γ u * r ^ (2 * a) ≤ 2 * Fintype.card E)
-    (S : Finset ((Fin a → Fin r) × (Fin a → Fin r))) {i : Fin a} {σ : Fin r}
-    (hS : #S = #{f : Fin a → Fin r | f i = σ} * r ^ a) :
-    r * #{e | γ e ∈ S} ≤ 2 * Fintype.card E := by
-  have hD : 0 < r ^ (2 * a) := Nat.pow_pos (Fin.pos σ)
-  have h := card_filter_mem_mul_le γ S hocc
-  rw [hS] at h
-  refine Nat.le_of_mul_le_mul_right ?_ hD
-  calc r * #{e | γ e ∈ S} * r ^ (2 * a)
-      ≤ r * (#{f : Fin a → Fin r | f i = σ} * r ^ a * (2 * Fintype.card E)) := by
-        rw [Nat.mul_assoc]; exact Nat.mul_le_mul_left r h
-    _ = 2 * Fintype.card E * r ^ (2 * a) := by
-        rw [two_mul a, pow_add, ← card_filter_apply_eq i σ]; ring
 
 /-- From a bound on the class sizes, each symbol in each coordinate labels the row ends of at most
 `2M / r` edges. -/
@@ -376,13 +323,26 @@ theorem Packing.row_ports_ofLabels_le
     r * #{e | (Packing.ofLabels rowOf colOf ρ κ).rowLabel (rowOf e) i = σ} ≤
       2 * Fintype.card E := by
   let S : Finset ((Fin a → Fin r) × (Fin a → Fin r)) :=
-    ({f | f i = σ} : Finset (Fin a → Fin r)) ×ˢ (univ : Finset (Fin a → Fin r))
-  have hS : #S = #{f : Fin a → Fin r | f i = σ} * r ^ a := by
-    simp only [S, Finset.card_product, card_univ, Fintype.card_fun, Fintype.card_fin]
-  have hfilter : #{e | pairLabel rowOf colOf ρ κ e ∈ S} =
-      #{e | (Packing.ofLabels rowOf colOf ρ κ).rowLabel (rowOf e) i = σ} :=
-    congrArg Finset.card (Finset.filter_congr fun e _ => by simp [S, pairLabel, Packing.ofLabels])
-  exact hfilter ▸ ports_ofLabels_le_aux (pairLabel rowOf colOf ρ κ) hocc S hS
+    ({f : Fin a → Fin r | f i = σ} : Finset _) ×ˢ (univ : Finset (Fin a → Fin r))
+  have hS : #S * r = r ^ (2 * a) := by
+    have h := Fintype.card_filter_piFinset_const_eq_of_mem (univ : Finset (Fin r)) i (mem_univ σ)
+    simp only [S, Finset.card_product, Fintype.piFinset_univ, card_univ, Fintype.card_fun,
+      Fintype.card_fin] at h ⊢
+    rw [mul_right_comm, h, ← pow_succ, Nat.sub_add_cancel i.pos, ← pow_add, ← two_mul]
+  have hfib : #{e | (Packing.ofLabels rowOf colOf ρ κ).rowLabel (rowOf e) i = σ} * r ^ (2 * a) ≤
+      #S * (2 * Fintype.card E) := by
+    rw [Finset.card_eq_sum_card_fiberwise (f := pairLabel rowOf colOf ρ κ) (t := S)
+        (fun _ he => by simpa [S, pairLabel, Packing.ofLabels] using (mem_filter.mp he).2),
+      Finset.sum_mul]
+    refine (Finset.sum_le_sum fun u _ => (Nat.mul_le_mul_right _ <| by
+      simpa only [occupancy, Fintype.card_subtype] using
+        Finset.card_le_card (Finset.filter_subset_filter _ (Finset.filter_subset _ _))).trans
+      (hocc u)).trans_eq (by simp)
+  refine Nat.le_of_mul_le_mul_right ?_ (Nat.pow_pos (n := 2 * a) (Fin.pos σ))
+  rw [mul_assoc]
+  refine (Nat.mul_le_mul_left r hfib).trans_eq ?_
+  rw [← hS]
+  ring
 
 /-- From a bound on the class sizes, each symbol in each coordinate labels the column ends of at
 most `2M / r` edges. -/
@@ -391,14 +351,9 @@ theorem Packing.col_ports_ofLabels_le
     (i : Fin a) (σ : Fin r) :
     r * #{e | (Packing.ofLabels rowOf colOf ρ κ).colLabel (colOf e) i = σ} ≤
       2 * Fintype.card E := by
-  let S : Finset ((Fin a → Fin r) × (Fin a → Fin r)) :=
-    (univ : Finset (Fin a → Fin r)) ×ˢ ({f | f i = σ} : Finset (Fin a → Fin r))
-  have hS : #S = #{f : Fin a → Fin r | f i = σ} * r ^ a := by
-    simp only [S, Finset.card_product, card_univ, Fintype.card_fun, Fintype.card_fin, mul_comm]
-  have hfilter : #{e | pairLabel rowOf colOf ρ κ e ∈ S} =
-      #{e | (Packing.ofLabels rowOf colOf ρ κ).colLabel (colOf e) i = σ} :=
-    congrArg Finset.card (Finset.filter_congr fun e _ => by simp [S, pairLabel, Packing.ofLabels])
-  exact hfilter ▸ ports_ofLabels_le_aux (pairLabel rowOf colOf ρ κ) hocc S hS
+  refine Packing.row_ports_ofLabels_le colOf rowOf κ ρ (fun γ => ?_) i σ
+  simpa only [occupancy, Fintype.card_subtype, pairLabel, Prod.ext_iff, Prod.fst_swap,
+    Prod.snd_swap, and_comm] using hocc γ.swap
 
 end OfLabels
 
@@ -445,30 +400,25 @@ theorem potential_labels_le {Δ : ℕ} (hrow : ∀ v, #{e | rowOf e = v} ≤ Δ)
     potential (pairLabel rowOf colOf (rowLabels rowOf colOf a r) (colLabels rowOf colOf a r)) ≤
       2 * Fintype.card E * Δ := by
   let edge : E → C × R := fun e => (colOf e, rowOf e)
-  let slots : List (R ⊕ C) := (FinEnum.toList R).map Sum.inl ++ (FinEnum.toList C).map Sum.inr
   let assigned := partialLabels rowOf colOf a r
   obtain ⟨hscore, hfill, -⟩ := greedyLabelPassBy_spec (partialIncidencePotential edge)
     (fun a d v hv => (expect_partialIncidencePotential_update_variable edge a d v hv).le)
     (fun a d f hf => (expect_partialIncidencePotential_update_factor edge a d f hf).le)
-    (labelCandidates a r) mem_labelCandidates slots
+    (labelCandidates a r) mem_labelCandidates
+    ((FinEnum.toList R).map Sum.inl ++ (FinEnum.toList C).map Sum.inr)
     (fun _ => none, fun _ => none)
   have hvar (x) : completeLabels assigned.1 x = rowLabels rowOf colOf a r := funext fun v => by
-    obtain ⟨_, hw⟩ : ∃ w, assigned.1 v = some w := hfill (.inl v) (by simp [slots])
-    simp only [rowLabels, completeLabels, assigned, hw, Option.getD_some]
+    obtain ⟨_, hw⟩ : ∃ w, assigned.1 v = some w := hfill (.inl v) (by simp)
+    simp [rowLabels, completeLabels, assigned, hw]
   have hfac (y) : completeLabels assigned.2 y = colLabels rowOf colOf a r := funext fun w => by
-    obtain ⟨_, hw⟩ : ∃ u, assigned.2 w = some u := hfill (.inr w) (by simp [slots])
-    simp only [colLabels, completeLabels, assigned, hw, Option.getD_some]
-  have hexp := expect_incidence_potential_le (L := Fin a → Fin r) rowOf colOf
-    (fun e => hrow (rowOf e)) (fun e => hcol (colOf e))
-  unfold incidenceLabel at hexp
+    obtain ⟨_, hw⟩ : ∃ u, assigned.2 w = some u := hfill (.inr w) (by simp)
+    simp [colLabels, completeLabels, assigned, hw]
   change partialIncidencePotential edge assigned.1 assigned.2 ≤
     partialIncidencePotential edge (fun _ => none) (fun _ => none) at hscore
-  rw [partialIncidencePotential_eq_expect, partialIncidencePotential_eq_expect] at hscore
-  simp only [hvar, hfac, Fintype.expect_const] at hscore
+  simp only [partialIncidencePotential_eq_expect, hvar, hfac, Fintype.expect_const] at hscore
   simp only [completeLabels, Option.getD_none] at hscore
-  calc potential (pairLabel rowOf colOf (rowLabels rowOf colOf a r) (colLabels rowOf colOf a r))
-      ≤ (Fintype.card E : ℚ) * (Δ + Δ) := hscore.trans hexp
-    _ = 2 * Fintype.card E * Δ := by ring
+  exact (hscore.trans (expect_incidence_potential_le (L := Fin a → Fin r) rowOf colOf
+    (fun e => hrow _) (fun e => hcol _))).trans_eq (by ring)
 
 /-- **Class sizes of the chosen labels.** Under the size hypothesis `2 Δ D² ≤ M` of (D.6), where
 `D = r ^ (2a)` is the number of pairs of labels, every class has at most `2M / D` edges. -/
@@ -478,11 +428,10 @@ theorem occupancy_labels_mul_le {Δ : ℕ} (hrow : ∀ v, #{e | rowOf e = v} ≤
     occupancy (pairLabel rowOf colOf (rowLabels rowOf colOf a r) (colLabels rowOf colOf a r)) γ *
       r ^ (2 * a) ≤ 2 * Fintype.card E := by
   have hcard : Fintype.card ((Fin a → Fin r) × (Fin a → Fin r)) = r ^ (2 * a) := by
-    rw [Fintype.card_prod, Fintype.card_fun, Fintype.card_fin, Fintype.card_fin, ← pow_add,
-      two_mul]
+    simp [← pow_add, two_mul]
   rw [← hcard]
-  refine occupancy_mul_card_le_of_variance_bound _ Δ ?_ (hcard ▸ hM) γ
-  exact potential_labels_le rowOf colOf a r hrow hcol
+  exact occupancy_mul_card_le_of_variance_bound _ Δ (potential_labels_le rowOf colOf a r hrow hcol)
+    (hcard ▸ hM) γ
 
 end Labels
 
