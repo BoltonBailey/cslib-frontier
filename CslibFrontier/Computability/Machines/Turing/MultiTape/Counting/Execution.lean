@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Program
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-import Mathlib.Algebra.BigOperators.Group.List.Basic
 import Mathlib.Algebra.BigOperators.Fin
 
 /-!
@@ -176,30 +175,12 @@ theorem branchCount_succ (machine : MultiTapeCTM k Symbol State) (verdict : List
     machine.branchCount verdict (fuel + 1) cfg =
       ∑ index : Fin (machine.actions cfg).length,
         machine.branchCount verdict fuel ((machine.actions cfg)[index].apply cfg) := by
-  have hfilter (index : Fin (machine.actions cfg).length) :
-      ((machine.branches fuel ((machine.actions cfg)[index].apply cfg)).image
-        (List.cons index.val)).filter
-          (fun choices => (machine.runBranch cfg choices).any (fun final => verdict final.output)) =
-      ((machine.branches fuel ((machine.actions cfg)[index].apply cfg)).filter
-        (fun choices => (machine.runBranch ((machine.actions cfg)[index].apply cfg) choices).any
-          (fun final => verdict final.output))).image (List.cons index.val) := by
-    rw [Finset.filter_image]
-    congr 1
-    apply Finset.filter_congr
-    intro choices _
-    simp [runBranch_cons, step?]
-  unfold branchCount
-  simp only [branches, h, Finset.filter_biUnion, hfilter]
-  rw [Finset.card_biUnion]
-  · apply Finset.sum_congr rfl
-    intro index _
-    exact Finset.card_image_of_injective _ List.cons_injective
-  · intro left _ right _ hne
-    apply Finset.disjoint_left.mpr
-    intro choices hleft hright
-    obtain ⟨leftRest, _, hleft⟩ := Finset.mem_image.mp hleft
-    obtain ⟨rightRest, _, hright⟩ := Finset.mem_image.mp hright
-    exact hne (Fin.ext (List.cons.inj (hleft.trans hright.symm)).1)
+  rw [machine.branchCount_eq_indexed,
+    (machine.indexedStep input).branchCount_succ (fun c => verdict c.output) cfg fuel
+      (by simp [indexedStep, h])]
+  refine Fintype.sum_equiv (finCongr (List.length_map _)) _ _ fun i => ?_
+  simp only [indexedStep, List.getElem_map, finCongr_apply, Fin.val_cast, Fin.getElem_fin,
+    branchCount_eq_indexed]
 
 /-- The List interpretation counts exactly the native terminal branches. Filtering for actual
 halting is essential when the clock is insufficient or a branch is stuck. -/

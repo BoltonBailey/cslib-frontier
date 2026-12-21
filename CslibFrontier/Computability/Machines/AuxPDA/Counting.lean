@@ -13,8 +13,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Spa
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.ExtendTapes
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.ExtendTapesView
 import CslibFrontier.Foundations.Semantics.LTS.RelSeries
-public import Cslib.Foundations.Semantics.LTS.Basic
-import CslibFrontier.Foundations.Semantics.LTS.PartialStep
 
 /-!
 # Counting auxiliary pushdown automata
@@ -86,6 +84,8 @@ structure CountingAuxPDA (k : ℕ) (Symbol StackSym State : Type*) where
 
 namespace CountingAuxPDA
 
+open Cslib.LTS (IndexedPartialStep)
+
 variable {k : ℕ} {Symbol StackSym State : Type*} {input : List Symbol}
 
 /-- The ordered list of live transition occurrences at `cfg`; empty when halted. -/
@@ -142,8 +142,8 @@ theorem step?_of_halted (M : CountingAuxPDA k Symbol StackSym State)
 
 theorem runBranch_of_halted (M : CountingAuxPDA k Symbol StackSym State)
     {cfg : AuxPDA.Cfg k Symbol StackSym State input} (h : cfg.Halted) (choices : List ℕ) :
-    M.runBranch cfg choices = if choices = [] then some cfg else none := by
-  cases choices <;> simp [runBranch_cons, M.step?_of_halted h]
+    M.runBranch cfg choices = if choices = [] then some cfg else none :=
+  Cslib.LTS.foldlM_eq_if_nil_of_step_none M.step? (M.step?_of_halted h) choices
 
 theorem runBranch_append (M : CountingAuxPDA k Symbol StackSym State)
     (cfg : AuxPDA.Cfg k Symbol StackSym State input) (first second : List ℕ) :
@@ -169,31 +169,12 @@ theorem runBranch_unique_of_actions_length_le_one (M : CountingAuxPDA k Symbol S
     (hdet : ∀ cfg : AuxPDA.Cfg k Symbol StackSym State input, (M.actions cfg).length ≤ 1)
     {cfg x y : AuxPDA.Cfg k Symbol StackSym State input} {first second : List ℕ}
     (hx : M.runBranch cfg first = some x) (hy : M.runBranch cfg second = some y)
-    (hxh : x.Halted) (hyh : y.Halted) : first = second := by
-  induction first generalizing cfg second with
-  | nil =>
-    have he : cfg = x := Option.some.inj hx
-    subst cfg
-    by_cases hs : second = []
-    · exact hs.symm
-    · simp [M.runBranch_of_halted hxh, hs] at hy
-  | cons i rest ih =>
-    obtain ⟨next, hstep, hrest⟩ := Option.bind_eq_some_iff.mp hx
-    cases second with
-    | nil =>
-      have he : cfg = y := Option.some.inj hy
-      subst cfg
-      simp [M.step?_of_halted hyh] at hstep
-    | cons j tail =>
-      obtain ⟨next', hstep', htail⟩ := Option.bind_eq_some_iff.mp hy
-      have hi := ((M.step?_eq_some_iff _ _ _).mp hstep).choose
-      have hj := ((M.step?_eq_some_iff _ _ _).mp hstep').choose
-      have hle := hdet cfg
-      have he : i = j := by omega
-      subst j
-      rw [hstep] at hstep'
-      cases Option.some.inj hstep'
-      exact congrArg (List.cons i) (ih hrest htail)
+    (hxh : x.Halted) (hyh : y.Halted) : first = second :=
+  Cslib.LTS.foldlM_unique_of_step_unique M.step? (fun c a b _ _ ha hb => by
+    have ha' := ((M.step?_eq_some_iff c _ a).mp ha).1
+    have hb' := ((M.step?_eq_some_iff c _ b).mp hb).1
+    have hle := hdet c
+    omega) hx hy (M.step?_of_halted hxh) (M.step?_of_halted hyh)
 
 private theorem runningStep_iff (M : CountingAuxPDA k Symbol StackSym State)
     {cfg next : AuxPDA.Cfg k Symbol StackSym State input} :
@@ -226,58 +207,70 @@ def branches (M : CountingAuxPDA k Symbol StackSym State) :
           | none => ∅
           | some next => (M.branches fuel next).image (List.cons index.val)
 
+/-- The indexed partial-step transition system induced by `M` on `input`. -/
+private def indexedStep (M : CountingAuxPDA k Symbol StackSym State) (input : List Symbol) :
+    IndexedPartialStep (AuxPDA.Cfg k Symbol StackSym State input) where
+  halted cfg := cfg.tapes.state.isNone
+  nexts cfg := (M.actions cfg).map (fun act => act.apply? cfg)
+  nexts_of_halted h := by simp [M.actions_of_halted (Option.isNone_iff_eq_none.mp h)]
+
+private theorem step?_eq_indexed (M : CountingAuxPDA k Symbol StackSym State)
+    (cfg : AuxPDA.Cfg k Symbol StackSym State input) (index : ℕ) :
+    M.step? cfg index = (M.indexedStep input).step? cfg index := by
+  cases h : (M.actions cfg)[index]? <;> simp [step?, indexedStep, IndexedPartialStep.step?, h]
+
+private theorem runBranch_eq_indexed (M : CountingAuxPDA k Symbol StackSym State)
+    (cfg : AuxPDA.Cfg k Symbol StackSym State input) (choices : List ℕ) :
+    M.runBranch cfg choices = (M.indexedStep input).runBranch cfg choices :=
+  congrArg (fun f => choices.foldlM f cfg) (funext fun c => funext (M.step?_eq_indexed c))
+
+private theorem branches_eq_indexed (M : CountingAuxPDA k Symbol StackSym State)
+    (fuel : ℕ) (cfg : AuxPDA.Cfg k Symbol StackSym State input) :
+    M.branches fuel cfg = (M.indexedStep input).branches fuel cfg := by
+  induction fuel generalizing cfg with
+  | zero =>
+    cases hs : cfg.tapes.state <;> simp [branches, hs, indexedStep, IndexedPartialStep.branches]
+  | succ fuel ih => cases hs : cfg.tapes.state with
+    | none => simp [branches, hs, indexedStep, IndexedPartialStep.branches]
+    | some _ =>
+      ext choices
+      have hrun : (M.indexedStep input).halted cfg = false := by simp [indexedStep, hs]
+      have hnexts : (M.indexedStep input).nexts cfg =
+          (M.actions cfg).map (fun act => act.apply? cfg) := rfl
+      simp only [branches, hs, IndexedPartialStep.branches, hrun, Bool.false_eq_true, ↓reduceIte,
+        Finset.mem_biUnion, Finset.mem_univ, true_and, Fin.exists_iff, hnexts, List.length_map,
+        List.getElem_map]
+      refine exists_congr fun i => exists_congr fun hi => ?_
+      cases (M.actions cfg)[i].apply? cfg <;> simp [ih]
+
 theorem branches_of_halted (M : CountingAuxPDA k Symbol StackSym State)
     {cfg : AuxPDA.Cfg k Symbol StackSym State input} (h : cfg.Halted) (fuel : ℕ) :
-    M.branches fuel cfg = {[]} := by
-  cases fuel <;> simp [branches, h]
+    M.branches fuel cfg = {[]} :=
+  (M.branches_eq_indexed fuel cfg).trans
+    ((M.indexedStep input).branches_of_halted (Option.isNone_iff_eq_none.mpr h) fuel)
 
 @[simp]
 theorem nil_mem_branches (M : CountingAuxPDA k Symbol StackSym State)
     (cfg : AuxPDA.Cfg k Symbol StackSym State input) (fuel : ℕ) :
     [] ∈ M.branches fuel cfg ↔ cfg.Halted := by
-  cases hs : cfg.tapes.state with
-  | none => simp [M.branches_of_halted hs, AuxPDA.Cfg.Halted, Turing.Cfg.Halted, hs]
-  | some _ =>
-    cases fuel with
-    | zero => simp [branches, hs, AuxPDA.Cfg.Halted, Turing.Cfg.Halted]
-    | succ fuel =>
-      simp only [branches, hs, Finset.mem_biUnion, Finset.mem_univ, true_and, AuxPDA.Cfg.Halted,
-        Turing.Cfg.Halted, reduceCtorEq, iff_false, not_exists]
-      exact fun i => by cases (M.actions cfg)[i.val].apply? cfg <;> simp
+  rw [M.branches_eq_indexed, (M.indexedStep input).nil_mem_branches, indexedStep,
+    Option.isNone_iff_eq_none, AuxPDA.Cfg.Halted, Turing.Cfg.Halted]
 
 theorem cons_mem_branches (M : CountingAuxPDA k Symbol StackSym State)
     (cfg : AuxPDA.Cfg k Symbol StackSym State input) (fuel index : ℕ) (rest : List ℕ) :
     index :: rest ∈ M.branches (fuel + 1) cfg ↔
       ∃ next, M.step? cfg index = some next ∧ rest ∈ M.branches fuel next := by
-  cases hs : cfg.tapes.state with
-  | none =>
-    simp [M.branches_of_halted hs, M.step?_of_halted hs]
-  | some q =>
-    simp only [branches, hs, Finset.mem_biUnion, Finset.mem_univ, true_and, step?_eq_some_iff]
-    refine ⟨?_, fun ⟨_, ⟨hidx, hact⟩, hrest⟩ => ⟨⟨index, hidx⟩, by simpa [hact] using hrest⟩⟩
-    rintro ⟨i, hi⟩
-    cases hact : (M.actions cfg)[i.val].apply? cfg <;> rw [hact] at hi
-    · exact absurd hi (Finset.notMem_empty _)
-    · obtain ⟨r, hr, ⟨⟩⟩ := Finset.mem_image.mp hi
-      exact ⟨_, ⟨i.isLt, hact⟩, hr⟩
+  simpa only [branches_eq_indexed, step?_eq_indexed] using
+    (M.indexedStep input).cons_mem_branches cfg fuel index rest
 
 /-- `branches` enumerates precisely the first-halting occurrence traces within `fuel` steps. -/
 theorem mem_branches_iff (M : CountingAuxPDA k Symbol StackSym State)
     (cfg : AuxPDA.Cfg k Symbol StackSym State input) (fuel : ℕ) (choices : List ℕ) :
     choices ∈ M.branches fuel cfg ↔ choices.length ≤ fuel ∧
       ∃ final, M.runBranch cfg choices = some final ∧ final.Halted := by
-  induction fuel generalizing cfg choices with
-  | zero =>
-    cases choices with
-    | nil => simp
-    | cons index rest => cases hs : cfg.tapes.state <;> simp [branches, hs]
-  | succ fuel ih =>
-    cases choices with
-    | nil => simp
-    | cons index rest =>
-      simp only [cons_mem_branches, ih, List.length_cons, Nat.add_le_add_iff_right,
-        runBranch_cons, Option.bind_eq_some_iff]
-      aesop
+  simpa only [branches_eq_indexed, runBranch_eq_indexed, indexedStep, Option.isNone_iff_eq_none,
+    AuxPDA.Cfg.Halted, Turing.Cfg.Halted] using
+    (M.indexedStep input).mem_branches_iff cfg fuel choices
 
 /-- A path of running `toAuxPDA` steps can be replayed by occurrence indices. -/
 theorem exists_runBranch_of_runningPath (M : CountingAuxPDA k Symbol StackSym State)
@@ -295,11 +288,9 @@ theorem exists_runBranch_of_runPath (M : CountingAuxPDA k Symbol StackSym State)
   · obtain ⟨q, hhead, hlast, _, _⟩ := p.exists_running hhalt
     obtain ⟨indices, hrun, _⟩ := M.exists_runBranch_of_runningPath q
     exact ⟨indices, by simpa only [hhead, hlast] using hrun⟩
-  · let q : RelSeries (M.toAuxPDA.runningStepRel input) :=
-      ⟨p.length, p.toFun, fun j => ⟨fun hj => by
-        have he := p.last_eq_of_halted j.castSucc hj
-        exact hhalt (he.symm ▸ hj), p.step j⟩⟩
-    obtain ⟨indices, hrun, _⟩ := M.exists_runBranch_of_runningPath q
+  · obtain ⟨indices, hrun, _⟩ := M.exists_runBranch_of_runningPath
+      ⟨p.length, p.toFun, fun j =>
+        ⟨fun hj => hhalt (p.last_eq_of_halted j.castSucc hj ▸ hj), p.step j⟩⟩
     exact ⟨indices, hrun⟩
 
 /-- The displacement of a work head during a replay is at most the number of occurrences. -/
@@ -432,11 +423,8 @@ theorem branches_eq_singleton_of_actions_length_le_one
     M.branches fuel cfg = {trace} := by
   ext indices
   simp only [mem_branches_iff, Finset.mem_singleton]
-  constructor
-  · rintro ⟨_, final, hr, hf⟩
-    exact M.runBranch_unique_of_actions_length_le_one hdet hr hrun hf hh
-  · rintro rfl
-    exact ⟨hlen, out, hrun, hh⟩
+  exact ⟨fun ⟨_, _, hr, hf⟩ => M.runBranch_unique_of_actions_length_le_one hdet hr hrun hf hh,
+    fun h => h ▸ ⟨hlen, out, hrun, hh⟩⟩
 
 /-- Every branch from `cfg` halts within `fuel` steps, with no stuck configurations and no stack
 underflow on any reachable transition occurrence. -/
@@ -453,6 +441,28 @@ inductive HaltsWithin (M : CountingAuxPDA k Symbol StackSym State) :
         HaltsWithin M fuel nextCfg) :
       HaltsWithin M (fuel + 1) cfg
 
+private theorem haltsWithin_iff_indexed (M : CountingAuxPDA k Symbol StackSym State)
+    {fuel : ℕ} {cfg : AuxPDA.Cfg k Symbol StackSym State input} :
+    M.HaltsWithin fuel cfg ↔ (M.indexedStep input).HaltsWithin fuel cfg := by
+  refine ⟨fun h => ?_, fun h => ?_⟩
+  · induction h with
+    | halt hh => exact .halt (Option.isNone_iff_eq_none.mpr hh)
+    | @step _ c hne hval _ ih =>
+      exact .step (by simpa [indexedStep] using hne)
+        (fun i hi => by
+          have hi' : i < (M.actions c).length := by simpa [indexedStep] using hi
+          simpa [← step?_eq_indexed, step?, hi'] using hval ⟨i, hi'⟩)
+        (fun i t ht => ((M.step?_eq_some_iff c t i).mp (M.step?_eq_indexed c i ▸ ht)).elim
+          fun hi hact => ih ⟨i, hi⟩ t hact)
+  · induction h with
+    | halt hh => exact .halt (Option.isNone_iff_eq_none.mp hh)
+    | step hne hval _ ih =>
+      exact .step (by simpa [indexedStep] using hne)
+        (fun i => by
+          simpa [← step?_eq_indexed, step?, i.isLt] using hval i.val (by simp [indexedStep]))
+        (fun i t ht => ih i.val t
+          (M.step?_eq_indexed _ i.val ▸ (M.step?_eq_some_iff _ t i.val).mpr ⟨i.isLt, ht⟩))
+
 /-- A successful halting trace of a machine with at most one occurrence per configuration
 bounds every computation from its starting configuration. -/
 theorem haltsWithin_of_runBranch_of_actions_length_le_one
@@ -460,55 +470,31 @@ theorem haltsWithin_of_runBranch_of_actions_length_le_one
     (hdet : ∀ cfg : AuxPDA.Cfg k Symbol StackSym State input, (M.actions cfg).length ≤ 1)
     {cfg final : AuxPDA.Cfg k Symbol StackSym State input} {indices : List ℕ}
     (hrun : M.runBranch cfg indices = some final) (hhalt : final.Halted) :
-    M.HaltsWithin indices.length cfg := by
-  induction indices generalizing cfg with
-  | nil =>
-    obtain rfl : cfg = final := Option.some.inj hrun
-    exact .halt hhalt
-  | cons index rest ih =>
-    obtain ⟨next, hstep, hrest⟩ := Option.bind_eq_some_iff.mp hrun
-    obtain ⟨hindex, heffect⟩ := (M.step?_eq_some_iff _ _ _).mp hstep
-    have hsingle (i : Fin (M.actions cfg).length) : i.val = index := by
-      have hi := i.isLt
-      have hle := hdet cfg
-      omega
-    apply HaltsWithin.step
-    · intro hnil
-      simp [hnil] at hindex
-    · intro i
-      simp only [hsingle i, heffect, Option.isSome_some]
-    · intro i target htarget
-      simp only [hsingle i, heffect, Option.some.injEq] at htarget
-      exact htarget ▸ ih hrest
+    M.HaltsWithin indices.length cfg :=
+  M.haltsWithin_iff_indexed.mpr <|
+    (M.indexedStep input).haltsWithin_of_runBranch_of_length_le_one
+      (fun c => by simpa [indexedStep] using hdet c)
+      (M.runBranch_eq_indexed cfg indices ▸ hrun) (Option.isNone_iff_eq_none.mpr hhalt)
 
 /-- A counting-machine clock bounds every unlabelled `toAuxPDA` path from `cfg`. -/
 theorem HaltsWithin.paths_halted {M : CountingAuxPDA k Symbol StackSym State}
     {fuel : ℕ} {cfg : AuxPDA.Cfg k Symbol StackSym State input} (h : M.HaltsWithin fuel cfg) :
-    ∀ p : M.toAuxPDA.RunPath input, p.head = cfg → fuel ≤ p.length → p.last.Halted := by
-  induction h with
-  | halt hh =>
-    rintro p rfl _
-    exact p.last_eq_of_halted ⟨0, by omega⟩ hh ▸ hh
-  | @step fuel cfg nonempty _ next ih =>
-    rintro p rfl hlen
-    have hnext : 1 < p.length + 1 := by omega
-    have hlive : ¬p.head.Halted := fun hh => nonempty (M.actions_of_halted hh)
-    obtain ⟨index, hstep⟩ := (M.step_toAuxPDA_iff hlive).mp (p.step ⟨0, by omega⟩)
-    obtain ⟨hi, heq⟩ := (M.step?_eq_some_iff _ _ _).mp hstep
-    simpa using ih ⟨index, hi⟩ (p ⟨1, hnext⟩) heq (p.drop ⟨1, hnext⟩)
-      rfl (by simp only [RelSeries.drop_length]; omega)
+    ∀ p : M.toAuxPDA.RunPath input, p.head = cfg → fuel ≤ p.length → p.last.Halted :=
+    fun p hp hlen => by
+  by_contra hnhalt
+  obtain ⟨_, hrun, hilen⟩ := M.exists_runBranch_of_runningPath
+    ⟨p.length, p.toFun, fun j =>
+      ⟨fun hj => hnhalt (p.last_eq_of_halted j.castSucc hj ▸ hj), p.step j⟩⟩
+  exact hnhalt <| Option.isNone_iff_eq_none.mp <|
+    (M.haltsWithin_iff_indexed.mp h).halted_of_runBranch
+      (M.runBranch_eq_indexed _ _ ▸ hp ▸ hrun) (hilen ▸ hlen)
 
 /-- Enlarging a sufficient clock preserves `HaltsWithin`. -/
 theorem HaltsWithin.mono {M : CountingAuxPDA k Symbol StackSym State}
     {cfg : AuxPDA.Cfg k Symbol StackSym State input} {fuel larger : ℕ}
     (h : M.HaltsWithin fuel cfg) (hle : fuel ≤ larger) :
-    M.HaltsWithin larger cfg := by
-  induction h generalizing larger with
-  | halt halted => exact .halt halted
-  | @step fuel cfg nonempty valid next ih =>
-    obtain ⟨rest, rfl⟩ := Nat.exists_eq_add_of_le hle
-    exact Nat.add_right_comm fuel 1 rest ▸ .step nonempty valid fun index nextCfg hact =>
-      ih index nextCfg hact (Nat.le_add_right fuel rest)
+    M.HaltsWithin larger cfg :=
+  M.haltsWithin_iff_indexed.mpr ((M.haltsWithin_iff_indexed.mp h).mono hle)
 
 /-- A clock transfers along a configuration map that maps each action occurrence and
 its effect. An additional clock bounds the target continuation at each embedded source halt. -/
@@ -523,27 +509,15 @@ theorem haltsWithin_map_actions {m : ℕ} {First Second : Type*}
     (h : source.HaltsWithin fuel cfg)
     (hcontinuation : ∀ indices out, source.runBranch cfg indices = some out →
       out.Halted → target.HaltsWithin bound (embed out)) :
-    target.HaltsWithin (fuel + bound) (embed cfg) := by
-  induction h with
-  | @halt fuel cfg hh =>
-    exact (hcontinuation [] cfg rfl hh).mono (Nat.le_add_left _ _)
-  | @step fuel cfg hnonempty hvalid hnext ih =>
-    have hlive : ¬ cfg.Halted := fun hh => hnonempty (source.actions_of_halted hh)
-    have ha := actions_eq cfg hlive
-    have hlen : (target.actions (embed cfg)).length = (source.actions cfg).length := by simp [ha]
-    rw [Nat.succ_add]
-    refine .step (by simpa only [ha, ne_eq, List.map_eq_nil_iff] using hnonempty) ?_ ?_
-    · intro i
-      have hv := hvalid (i.cast hlen)
-      simpa only [ha, List.getElem_map, Fin.val_cast, apply_eq, Option.isSome_map] using hv
-    · intro i next hstep
-      have hmap : (((source.actions cfg)[(i.cast hlen).val]).apply? cfg).map embed =
-          some next := by
-        simpa only [ha, List.getElem_map, Fin.val_cast, apply_eq] using hstep
-      obtain ⟨next', hn, rfl⟩ := Option.map_eq_some_iff.mp hmap
-      refine ih (i.cast hlen) next' hn fun indices out hr hh => ?_
-      have hstep' := (source.step?_eq_some_iff cfg next' i.val).mpr ⟨(i.cast hlen).isLt, hn⟩
-      exact hcontinuation (i.val :: indices) out (by simp [runBranch_cons, hstep', hr]) hh
+    target.HaltsWithin (fuel + bound) (embed cfg) :=
+  target.haltsWithin_iff_indexed.mpr <|
+    (source.haltsWithin_iff_indexed.mp h).map embed
+      (fun c hc => by simp [indexedStep,
+        actions_eq c (Option.isSome_iff_ne_none.mp (Option.isNone_eq_false_iff.mp hc)),
+        Function.comp_def, apply_eq])
+      (fun indices out hr hh => target.haltsWithin_iff_indexed.mp
+        (hcontinuation indices out (source.runBranch_eq_indexed cfg indices ▸ hr)
+          (Option.isNone_iff_eq_none.mp hh)))
 
 
 section ExtendTapes
@@ -617,21 +591,14 @@ theorem runBranch_embedTapes (M : CountingAuxPDA k Alphabet StackSym Control)
     (e : Fin k ↪ Fin m) (extraTapes : Fin m → ℤ → Option Alphabet) (extraPos : Fin m → ℤ)
     (cfg : AuxPDA.Cfg k Alphabet StackSym Control word) (indices : List ℕ) :
     (M.extendTapes e).runBranch (cfg.embedTapes e extraTapes extraPos) indices =
-      (M.runBranch cfg indices).map (fun out => out.embedTapes e extraTapes extraPos) := by
-  have hstep (c : AuxPDA.Cfg k Alphabet StackSym Control word) (i : ℕ) :
-      (M.extendTapes e).step? (c.embedTapes e extraTapes extraPos) i =
-        (M.step? c i).map (fun out => out.embedTapes e extraTapes extraPos) := by
-    rw [step?, step?, actions_embedTapes, List.getElem?_map]
-    cases h : (M.actions c)[i]? with
-    | none => rfl
-    | some act => exact extendTapeAction_apply? e extraTapes extraPos c act
-  induction indices generalizing cfg with
-  | nil => rfl
-  | cons i rest ih =>
-    simp only [runBranch_cons, hstep]
-    cases hs : M.step? cfg i with
-    | none => rfl
-    | some next => exact ih next
+      (M.runBranch cfg indices).map (fun out => out.embedTapes e extraTapes extraPos) :=
+  Cslib.LTS.foldlM_map_of_step_map M.step? (M.extendTapes e).step?
+    (fun out => out.embedTapes e extraTapes extraPos) (fun c i => by
+      rw [step?, step?, actions_embedTapes, List.getElem?_map]
+      cases (M.actions c)[i]? with
+      | none => rfl
+      | some act => exact extendTapeAction_apply? e extraTapes extraPos c act)
+    cfg indices
 
 /-- Tape extension uses the same all-branches clock from the embedded configuration. -/
 theorem HaltsWithin.embedTapes {M : CountingAuxPDA k Alphabet StackSym Control}
@@ -707,43 +674,21 @@ theorem HaltsWithin.length_le {M : CountingAuxPDA k Symbol StackSym State}
     {cfg final : AuxPDA.Cfg k Symbol StackSym State input} {fuel : ℕ}
     (h : M.HaltsWithin fuel cfg) {choices : List ℕ}
     (hrun : M.runBranch cfg choices = some final) :
-    choices.length ≤ fuel := by
-  induction h generalizing choices final with
-  | halt halted =>
-    cases choices with
-    | nil => simp
-    | cons index rest => simp [runBranch_cons, M.step?_of_halted halted] at hrun
-  | @step fuel cfg nonempty _ next ih =>
-    cases choices with
-    | nil => simp
-    | cons index rest =>
-      obtain ⟨nextCfg, hstep, hrest⟩ := Option.bind_eq_some_iff.mp hrun
-      obtain ⟨hi, hact⟩ := (M.step?_eq_some_iff cfg nextCfg index).mp hstep
-      simpa only [List.length_cons, Nat.add_le_add_iff_right] using
-        ih ⟨index, hi⟩ nextCfg hact hrest
+    choices.length ≤ fuel :=
+  (M.haltsWithin_iff_indexed.mp h).length_le (M.runBranch_eq_indexed cfg choices ▸ hrun)
 
 /-- Increasing a sufficient clock does not change the finite set of terminal branches. -/
 theorem HaltsWithin.branches_eq {M : CountingAuxPDA k Symbol StackSym State}
     {cfg : AuxPDA.Cfg k Symbol StackSym State input} {fuel larger : ℕ}
     (h : M.HaltsWithin fuel cfg) (hle : fuel ≤ larger) :
     M.branches larger cfg = M.branches fuel cfg := by
-  ext choices
-  simp only [mem_branches_iff]
-  exact ⟨fun ⟨_, final, hrun, hhalt⟩ => ⟨h.length_le hrun, final, hrun, hhalt⟩,
-    fun ⟨hlen, hrun⟩ => ⟨hlen.trans hle, hrun⟩⟩
+  simpa only [branches_eq_indexed] using (M.haltsWithin_iff_indexed.mp h).branches_eq hle
 
 /-- A `HaltsWithin` clock guarantees at least one terminal branch. -/
 theorem HaltsWithin.branches_nonempty {M : CountingAuxPDA k Symbol StackSym State}
     {cfg : AuxPDA.Cfg k Symbol StackSym State input} {fuel : ℕ}
     (h : M.HaltsWithin fuel cfg) : (M.branches fuel cfg).Nonempty := by
-  induction h with
-  | halt halted => simp [M.branches_of_halted halted]
-  | @step fuel cfg nonempty valid next ih =>
-    have hlen : 0 < (M.actions cfg).length := List.length_pos_iff.mpr nonempty
-    obtain ⟨nextCfg, hact⟩ := Option.isSome_iff_exists.mp (valid ⟨0, hlen⟩)
-    obtain ⟨rest, hrest⟩ := ih ⟨0, hlen⟩ nextCfg hact
-    refine ⟨0 :: rest, (M.cons_mem_branches cfg fuel 0 rest).mpr ⟨nextCfg, ?_, hrest⟩⟩
-    exact (M.step?_eq_some_iff cfg nextCfg 0).mpr ⟨hlen, hact⟩
+  simpa only [branches_eq_indexed] using (M.haltsWithin_iff_indexed.mp h).branches_nonempty
 
 /-- Count terminal branches whose final output satisfies `verdict`. Failed replays (stuck states
 or stack underflow) are never counted. -/
@@ -752,11 +697,19 @@ def branchCount (M : CountingAuxPDA k Symbol StackSym State) (verdict : List Sym
   ((M.branches fuel cfg).filter fun choices =>
     (M.runBranch cfg choices).any (fun final => verdict final.tapes.output)).card
 
+private theorem branchCount_eq_indexed (M : CountingAuxPDA k Symbol StackSym State)
+    (verdict : List Symbol → Bool) (fuel : ℕ)
+    (cfg : AuxPDA.Cfg k Symbol StackSym State input) :
+    M.branchCount verdict fuel cfg =
+      (M.indexedStep input).branchCount (fun c => verdict c.tapes.output) fuel cfg := by
+  simp only [branchCount, IndexedPartialStep.branchCount, branches_eq_indexed, runBranch_eq_indexed]
+
 theorem HaltsWithin.branchCount_eq {M : CountingAuxPDA k Symbol StackSym State}
     {cfg : AuxPDA.Cfg k Symbol StackSym State input} {fuel larger : ℕ}
     (h : M.HaltsWithin fuel cfg) (hle : fuel ≤ larger) (verdict : List Symbol → Bool) :
     M.branchCount verdict larger cfg = M.branchCount verdict fuel cfg := by
-  simp only [branchCount, h.branches_eq hle]
+  simpa only [branchCount_eq_indexed] using
+    (M.haltsWithin_iff_indexed.mp h).branchCount_eq hle (fun c => verdict c.tapes.output)
 
 /-- A positive branch count within a sufficient clock is equivalent to existence of a halted
 unlabelled `toAuxPDA` run path realizing `verdict`. -/
@@ -766,16 +719,13 @@ theorem HaltsWithin.branchCount_pos_iff {M : CountingAuxPDA k Symbol StackSym St
     0 < M.branchCount verdict fuel cfg ↔
       ∃ p : M.toAuxPDA.RunPath input, p.head = cfg ∧ p.last.Halted ∧
         verdict p.last.tapes.output := by
-  refine ⟨fun hpos => ?_, fun ⟨p, hp, hh, hv⟩ => ?_⟩
-  · obtain ⟨indices, hmem⟩ := Finset.card_pos.mp hpos
-    obtain ⟨⟨_, final, hrun, hh⟩, hv⟩ :=
-      (Finset.mem_filter.mp hmem).imp_left (M.mem_branches_iff _ _ _).mp
-    obtain ⟨p, hhead, hlast⟩ := M.exists_runPath_of_runBranch hrun
-    exact ⟨p, hhead, hlast ▸ hh, by simpa [hlast, hrun] using hv⟩
-  · obtain ⟨indices, hi⟩ := M.exists_runBranch_of_runPath p
-    rw [hp] at hi
-    refine Finset.card_pos.mpr ⟨indices, Finset.mem_filter.mpr ⟨?_, by simpa [hi] using hv⟩⟩
-    exact (M.mem_branches_iff _ _ _).mpr ⟨h.length_le hi, _, hi, hh⟩
+  rw [M.branchCount_eq_indexed,
+    (M.haltsWithin_iff_indexed.mp h).branchCount_pos_iff (fun c => verdict c.tapes.output)]
+  refine ⟨fun ⟨_, _, hrun, hh, hv⟩ => ?_, fun ⟨p, hp, hh, hv⟩ => ?_⟩
+  · obtain ⟨p, hhead, hlast⟩ := M.exists_runPath_of_runBranch (M.runBranch_eq_indexed _ _ ▸ hrun)
+    exact ⟨p, hhead, hlast ▸ Option.isNone_iff_eq_none.mp hh, hlast ▸ hv⟩
+  · obtain ⟨i, hi⟩ := M.exists_runBranch_of_runPath p
+    exact ⟨i, p.last, M.runBranch_eq_indexed _ _ ▸ hp ▸ hi, Option.isNone_iff_eq_none.mpr hh, hv⟩
 
 /-- Complementary verdicts partition the terminal branches without counting stuck or underflowing
 traces. -/
@@ -784,11 +734,8 @@ theorem branchCount_add_not (M : CountingAuxPDA k Symbol StackSym State)
     (cfg : AuxPDA.Cfg k Symbol StackSym State input) :
     M.branchCount verdict fuel cfg + M.branchCount (fun out => !verdict out) fuel cfg =
       (M.branches fuel cfg).card := by
-  unfold branchCount
-  refine (congrArg (Nat.add _ ∘ Finset.card) (Finset.filter_congr fun choices hchoices => ?_)).trans
-    (Finset.card_filter_add_card_filter_not _)
-  obtain ⟨_, final, hrun, _⟩ := (M.mem_branches_iff cfg fuel choices).mp hchoices
-  simp [hrun]
+  simpa only [branchCount_eq_indexed, branches_eq_indexed] using
+    (M.indexedStep input).branchCount_add_not (fun c => verdict c.tapes.output) fuel cfg
 
 /-- Branch counts at a running configuration sum over transition occurrences (skipping any
 underflowing occurrences). -/
@@ -800,36 +747,14 @@ theorem branchCount_succ (M : CountingAuxPDA k Symbol StackSym State)
         match (M.actions cfg)[index.val].apply? cfg with
         | none => 0
         | some next => M.branchCount verdict fuel next := by
-  have hfilter (index : Fin (M.actions cfg).length) :
-      ((match (M.actions cfg)[index.val].apply? cfg with
-        | none => (∅ : Finset (List ℕ))
-        | some next => (M.branches fuel next).image (List.cons index.val)).filter
-          (fun choices => (M.runBranch cfg choices).any
-            (fun (final : AuxPDA.Cfg k Symbol StackSym State input) =>
-              verdict final.tapes.output))).card =
-      match (M.actions cfg)[index.val].apply? cfg with
-      | none => 0
-      | some next => M.branchCount verdict fuel next := by
-    cases hact : (M.actions cfg)[index.val].apply? cfg with
-    | none => simp
-    | some next =>
-      have hstep : M.step? cfg index.val = some next :=
-        (M.step?_eq_some_iff cfg next index.val).mpr ⟨index.isLt, hact⟩
-      rw [Finset.filter_image, Finset.card_image_of_injective _ List.cons_injective]
-      exact congrArg Finset.card
-        (Finset.filter_congr fun choices _ => by simp [runBranch_cons, hstep])
-  unfold branchCount
-  simp only [branches, h, Finset.filter_biUnion]
-  rw [Finset.card_biUnion]
-  · exact Finset.sum_congr rfl fun index _ => hfilter index
-  · intro left _ right _ hne
-    refine Finset.disjoint_left.mpr fun choices hleft hright => hne (Fin.ext ?_)
-    simp only [Finset.mem_filter] at hleft hright
-    split at hleft <;> split at hright <;>
-      try simp only [Finset.notMem_empty, false_and] at hleft hright
-    obtain ⟨_, _, rfl⟩ := Finset.mem_image.mp hleft.1
-    obtain ⟨_, _, h⟩ := Finset.mem_image.mp hright.1
-    exact (List.cons.inj h).1.symm
+  rw [M.branchCount_eq_indexed,
+    (M.indexedStep input).branchCount_succ (fun c => verdict c.tapes.output) cfg fuel
+      (by simp [indexedStep, h])]
+  refine Fintype.sum_equiv (finCongr (List.length_map _)) _ _ fun i => ?_
+  simp only [indexedStep, List.getElem_map, finCongr_apply, Fin.val_cast]
+  cases (M.actions cfg)[i.val].apply? cfg with
+  | none => rfl
+  | some next => exact (M.branchCount_eq_indexed verdict fuel next).symm
 
 /-- Accepting branch count under the standard `[true]` output convention. -/
 def acceptCount (M : CountingAuxPDA k Bool StackSym State)
@@ -917,12 +842,9 @@ lemma ofMultiTapeCTM_step? (M : MultiTapeCTM k Symbol State)
 lemma ofMultiTapeCTM_runBranch (M : MultiTapeCTM k Symbol State)
     (c : Turing.Cfg k Symbol State input) (s : List StackSym) (choices : List ℕ) :
     (ofMultiTapeCTM M).runBranch ⟨c, s⟩ choices =
-      (M.runBranch c choices).map (fun c' => ⟨c', s⟩) := by
-  induction choices generalizing c with
-  | nil => rfl
-  | cons i rest ih =>
-    simp only [runBranch_cons, MultiTapeCTM.runBranch_cons, ofMultiTapeCTM_step?]
-    cases M.step? c i <;> [rfl; exact ih _]
+      (M.runBranch c choices).map (fun c' => ⟨c', s⟩) :=
+  Cslib.LTS.foldlM_map_of_step_map M.step? (ofMultiTapeCTM M).step? (fun c' => ⟨c', s⟩)
+    (fun c' i => ofMultiTapeCTM_step? M c' s i) c choices
 
 theorem ofMultiTapeCTM_branches (M : MultiTapeCTM k Symbol State) (fuel : ℕ)
     (c : Turing.Cfg k Symbol State input) (s : List StackSym) :
@@ -936,23 +858,16 @@ theorem ofMultiTapeCTM_branches (M : MultiTapeCTM k Symbol State) (fuel : ℕ)
 theorem ofMultiTapeCTM_haltsWithin_iff (M : MultiTapeCTM k Symbol State) (fuel : ℕ)
     (c : Turing.Cfg k Symbol State input) (s : List StackSym) :
     (ofMultiTapeCTM M).HaltsWithin fuel ⟨c, s⟩ ↔ M.HaltsWithin fuel c := by
-  induction fuel generalizing c with
-  | zero => constructor <;> rintro ⟨hh⟩ <;> exact .halt hh
-  | succ fuel ih =>
-    have hlen_eq : ((ofMultiTapeCTM M).actions ⟨c, s⟩).length = (M.actions c).length := by
-      simp only [ofMultiTapeCTM_actions, List.length_map]
-    refine ⟨?_, ?_⟩
-    · rintro (⟨hh⟩ | ⟨hne, _, hnext⟩)
-      · exact .halt hh
-      · exact .step (by simpa only [ofMultiTapeCTM_actions, ne_eq, List.map_eq_nil_iff] using hne)
-          fun idx => (ih _).mp (hnext (idx.cast hlen_eq.symm) ⟨(M.actions c)[idx].apply c, s⟩
-            (by simp [ofMultiTapeCTM_actions, AuxPDA.Action.apply?]))
-    · rintro (⟨hh⟩ | ⟨hne, hnext⟩)
-      · exact .halt hh
-      · refine .step (by simpa only [ofMultiTapeCTM_actions, ne_eq, List.map_eq_nil_iff] using hne)
-          (fun _ => by simp [ofMultiTapeCTM_actions, AuxPDA.Action.apply?]) fun idx _ hact => ?_
-        obtain rfl : _ = _ := by simpa [ofMultiTapeCTM_actions, AuxPDA.Action.apply?] using hact
-        exact (ih _).mpr (hnext (idx.cast hlen_eq))
+  rw [haltsWithin_iff_indexed, M.haltsWithin_iff_indexed]
+  refine ⟨fun h => ?_, fun h => ?_⟩
+  · simpa only [Nat.add_zero] using h.map (target := M.indexedStep input) (bound := 0)
+      AuxPDA.Cfg.tapes (fun ⟨c', s'⟩ _ => by
+        simp [indexedStep, MultiTapeCTM.indexedStep, ofMultiTapeCTM_actions,
+          AuxPDA.Action.apply?, Function.comp_def]) (fun _ _ _ hh => .halt hh)
+  · simpa only [Nat.add_zero] using h.map (target := (ofMultiTapeCTM M).indexedStep input)
+      (bound := 0) (fun c' => ⟨c', s⟩) (fun c' _ => by
+        simp [indexedStep, MultiTapeCTM.indexedStep, ofMultiTapeCTM_actions,
+          AuxPDA.Action.apply?, Function.comp_def]) (fun _ _ _ hh => .halt hh)
 
 theorem ofMultiTapeCTM_acceptCount (M : MultiTapeCTM k Bool State) {input : List Bool}
     (fuel : ℕ) (c : Turing.Cfg k Bool State input) (s : List StackSym) :
