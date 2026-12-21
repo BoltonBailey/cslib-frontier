@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Languages.Probabilistic.RandomPermutation.Basic
 public import CslibFrontier.Languages.Probabilistic.UntilBad
+import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Probability.PMF.UniformSubset
 import CslibFrontier.Tactic.SuppCases
 
@@ -98,9 +100,8 @@ theorem complete_eq_of_extPerms_eq {c₁ c₂ : Cache α} (h : extPerms c₁ = e
 
 /-- `answer` returns a recorded answer and leaves the cache unchanged. -/
 theorem answer_of_cachedAnswer_eq_some {q : PermQuery α} {cache : Cache α} {a : α}
-    (h : cachedAnswer cache q = some a) : answer q cache = PMF.pure (a, cache) := by
-  rw [answer]
-  exact cacheStepPMF_of_some _ h
+    (h : cachedAnswer cache q = some a) : answer q cache = PMF.pure (a, cache) :=
+  cacheStepPMF_of_some _ h
 
 /-- On a query that misses the cache, `answer` samples a fresh answer uniformly and records it. -/
 theorem answer_of_cachedAnswer_eq_none {q : PermQuery α} {cache : Cache α}
@@ -129,12 +130,8 @@ theorem answer_forward_of_none {x : α} {cache : Cache α} (h : cache.lookup x =
       (if hne : (unusedRange cache).Nonempty then
         PMF.uniformOfFinset (unusedRange cache) hne
       else
-        PMF.uniformOfFintype α).map fun y => (y, (x, y) :: cache) := by
-  by_cases hne : (unusedRange cache).Nonempty
-  · rw [answer_of_cachedAnswer_eq_none (q := .forward x) h hne, dite_eq_left hne]
-    rfl
-  · rw [answer_of_cachedAnswer_eq_none_of_not_nonempty (q := .forward x) h hne, dite_eq_right hne]
-    rfl
+        PMF.uniformOfFintype α).map fun y => (y, (x, y) :: cache) :=
+  cacheStepPMF_of_none _ (q := .forward x) h
 
 /-- On an inverse cache hit `invLookup cache y = some x`, `answer` returns `PMF.pure (x, cache)`. -/
 theorem answer_inverse_of_some {y x : α} {cache : Cache α} (h : invLookup cache y = some x) :
@@ -148,29 +145,26 @@ theorem answer_inverse_of_none {y : α} {cache : Cache α} (h : invLookup cache 
       (if hne : (unusedDomain cache).Nonempty then
         PMF.uniformOfFinset (unusedDomain cache) hne
       else
-        PMF.uniformOfFintype α).map fun x => (x, (x, y) :: cache) := by
-  by_cases hne : (unusedDomain cache).Nonempty
-  · rw [answer_of_cachedAnswer_eq_none (q := .inverse y) h hne, dite_eq_left hne]
-    rfl
-  · rw [answer_of_cachedAnswer_eq_none_of_not_nonempty (q := .inverse y) h hne, dite_eq_right hne]
-    rfl
+        PMF.uniformOfFintype α).map fun x => (x, (x, y) :: cache) :=
+  cacheStepPMF_of_none _ (q := .inverse y) h
+
+omit [Fintype α] [Nonempty α] in
+private theorem mem_support_cacheStepPMF {onMiss : Cache α → PermQuery α → PMF α}
+    {q : PermQuery α} {cache : Cache α} {r : α × Cache α}
+    (h : r ∈ (cacheStepPMF onMiss q cache).support) :
+    (cachedAnswer cache q = some r.1 ∧ r.2 = cache) ∨
+      (cachedAnswer cache q = none ∧ r.2 = PermQuery.toCacheEntry ⟨q, r.1⟩ :: cache) := by
+  cases hc : cachedAnswer cache q <;> supp_cases h [cacheStepPMF, hc]
+  · exact Or.inr ⟨rfl, rfl⟩
+  · exact Or.inl ⟨rfl, rfl⟩
 
 /-- A supported `answer` step either answers from `cache` and leaves it unchanged, or misses and
 prepends the entry recording its answer. -/
 theorem mem_support_answer {q : PermQuery α} {cache : Cache α} {r : α × Cache α}
     (h : r ∈ (answer q cache).support) :
     (cachedAnswer cache q = some r.1 ∧ r.2 = cache) ∨
-      (cachedAnswer cache q = none ∧ r.2 = PermQuery.toCacheEntry ⟨q, r.1⟩ :: cache) := by
-  cases hc : cachedAnswer cache q with
-  | some a =>
-    supp_cases h [answer_of_cachedAnswer_eq_some hc]
-    exact Or.inl ⟨rfl, rfl⟩
-  | none =>
-    by_cases hne : (freshAnswers cache q).Nonempty
-    · supp_cases h [answer_of_cachedAnswer_eq_none hc hne]
-      exact Or.inr ⟨rfl, rfl⟩
-    · supp_cases h [answer_of_cachedAnswer_eq_none_of_not_nonempty hc hne]
-      exact Or.inr ⟨rfl, rfl⟩
+      (cachedAnswer cache q = none ∧ r.2 = PermQuery.toCacheEntry ⟨q, r.1⟩ :: cache) :=
+  mem_support_cacheStepPMF h
 
 /-- A supported `answer` step records its answer entry in the resulting cache. -/
 theorem toCacheEntry_mem_of_mem_support_answer {q : PermQuery α} {cache cache' : Cache α} {a : α}
@@ -186,21 +180,19 @@ theorem subset_of_mem_support_answer {q : PermQuery α} {cache cache' : Cache α
     ∀ e ∈ cache, e ∈ cache' := by
   rcases mem_support_answer h with ⟨_, h'⟩ | ⟨_, h'⟩ <;> dsimp only at h' <;> subst h'
   · exact fun _ he => he
-  · exact fun _ he => List.mem_cons_of_mem _ he
+  · exact fun _ => List.mem_cons_of_mem _
 
 /-- `answer` preserves `IsPartialBijection` on every supported transition. -/
 theorem answer_preserve_isPartialBijection (q : PermQuery α) (cache : Cache α)
     (hcache : IsPartialBijection cache) (a : α) (cache' : Cache α)
     (hmem : (a, cache') ∈ (answer q cache).support) :
     IsPartialBijection cache' := by
-  cases hq : cachedAnswer cache q with
-  | some b =>
-    supp_cases hmem [answer_of_cachedAnswer_eq_some hq]
-    exact hcache
-  | none =>
-    supp_cases hmem [answer_of_cachedAnswer_eq_none hq (hcache.freshAnswers_nonempty hq),
+  cases hq : cachedAnswer cache q
+  · supp_cases hmem [answer_of_cachedAnswer_eq_none hq (hcache.freshAnswers_nonempty hq),
       PMF.mem_support_uniformOfFinset_iff]
     exact hcache.cons_toCacheEntry hq ‹_›
+  · supp_cases hmem [answer_of_cachedAnswer_eq_some hq]
+    exact hcache
 
 /-- **Forgetful lazy bidirectional permutation oracle** ([BonehShoup2023], Section 4.7): return the
 cached image/preimage on a hit, and sample uniformly from all of `α` (with replacement) on a
@@ -255,14 +247,8 @@ misses and prepends the entry recording its answer. -/
 theorem mem_support_forgetfulAnswer {q : PermQuery α} {cache : Cache α} {r : α × Cache α}
     (h : r ∈ (forgetfulAnswer q cache).support) :
     (cachedAnswer cache q = some r.1 ∧ r.2 = cache) ∨
-      (cachedAnswer cache q = none ∧ r.2 = PermQuery.toCacheEntry ⟨q, r.1⟩ :: cache) := by
-  cases hc : cachedAnswer cache q with
-  | some a =>
-    supp_cases h [forgetfulAnswer_of_cachedAnswer_eq_some hc]
-    exact Or.inl ⟨rfl, rfl⟩
-  | none =>
-    supp_cases h [forgetfulAnswer_of_cachedAnswer_eq_none hc]
-    exact Or.inr ⟨rfl, rfl⟩
+      (cachedAnswer cache q = none ∧ r.2 = PermQuery.toCacheEntry ⟨q, r.1⟩ :: cache) :=
+  mem_support_cacheStepPMF h
 
 /-- Forgetful lazy handler instrumented with a `bad` flag that records whether a fresh draw fell
 outside `freshAnswers`: a forward draw collided with `ran(cache)` or an inverse draw collided with
@@ -292,12 +278,8 @@ noncomputable def exactWithBad (q : PermQuery α) :
 /-- Dropping the bad flag after one step of `forgetfulWithBad` recovers `forgetfulAnswer`. -/
 theorem forgetfulWithBad_map_fst (q : PermQuery α) (st : Cache α × Bool) :
     (forgetfulWithBad q st).map (fun (a, st') => (a, st'.1)) = forgetfulAnswer q st.1 := by
-  rcases st with ⟨cache, bad⟩
-  cases h : cachedAnswer cache q with
-  | some a => simp [forgetfulWithBad, forgetfulAnswer_of_cachedAnswer_eq_some h, h, PMF.pure_map]
-  | none =>
-    simp [forgetfulWithBad, forgetfulAnswer_of_cachedAnswer_eq_none h, h, PMF.map_comp,
-      Function.comp_def]
+  cases h : cachedAnswer st.1 q <;>
+    simp [forgetfulWithBad, forgetfulAnswer, cacheStepPMF, h, pmf_norm]
 
 /-- Dropping the final bad flag after running `program` under `forgetfulWithBad` recovers the run
 under `forgetfulAnswer`. -/
@@ -342,10 +324,8 @@ theorem exactWithBad_preserve_isPartialBijection (q : PermQuery α) (st : Cache 
     (hst : IsPartialBijection st.1) (a : α) (st' : Cache α × Bool)
     (hmem : (a, st') ∈ (exactWithBad q st).support) :
     IsPartialBijection st'.1 := by
-  rcases st with ⟨cache, bad⟩
-  rcases st' with ⟨cache', bad'⟩
-  rcases mem_support_exactWithBad hmem with
-    ⟨_, rfl, _⟩ | ⟨hq, hfresh, rfl, _⟩ | ⟨_, hmem', _⟩
+  rcases st, st' with ⟨⟨cache, bad⟩, ⟨cache', bad'⟩⟩
+  rcases mem_support_exactWithBad hmem with ⟨_, rfl, _⟩ | ⟨hq, hfresh, rfl, _⟩ | ⟨_, hmem', _⟩
   · exact hst
   · exact hst.cons_toCacheEntry hq hfresh
   · exact answer_preserve_isPartialBijection q cache hst a cache' hmem'
@@ -353,22 +333,21 @@ theorem exactWithBad_preserve_isPartialBijection (q : PermQuery α) (st : Cache 
 /-- Dropping the bad flag after one step of `exactWithBad` recovers `answer`. -/
 theorem exactWithBad_map_fst (q : PermQuery α) (st : Cache α × Bool) :
     (exactWithBad q st).map (fun (a, st') => (a, st'.1)) = answer q st.1 := by
-  rcases st with ⟨cache, bad⟩
-  cases hq : cachedAnswer cache q with
+  cases hq : cachedAnswer st.1 q with
   | some a => simp [exactWithBad, answer_of_cachedAnswer_eq_some hq, hq, PMF.pure_map]
   | none =>
-    simp only [exactWithBad, hq, Probability.PMF.monad_bind_eq_bind, PMF.map_bind]
-    by_cases hne : (freshAnswers cache q).Nonempty
+    simp only [exactWithBad, hq, pmf_norm]
+    by_cases hne : (freshAnswers st.1 q).Nonempty
     · have hans := answer_of_cachedAnswer_eq_none hq hne
       conv_rhs =>
         rw [hans, ← PMF.unifOn_rehash_eq (Finset.subset_univ _) Finset.univ_nonempty hne,
           PMF.map_bind]
-      congr 1 with a₀ : 1
-      by_cases ha₀ : a₀ ∈ freshAnswers cache q
-      · simp [ha₀, PMF.pure_map]
-      · simp [ha₀, hans, PMF.map_comp, Function.comp_def]
-    · have hnot : ∀ a₀, a₀ ∉ freshAnswers cache q := fun a₀ ha₀ => hne ⟨a₀, ha₀⟩
-      simp only [hnot, ↓reduceIte, PMF.map_comp, Function.comp_def, PMF.bind_const]
+      refine congrArg _ (funext fun a₀ => ?_)
+      by_cases ha₀ : a₀ ∈ freshAnswers st.1 q
+      · simp [ha₀, pmf_norm]
+      · simp [ha₀, hans, pmf_norm]
+    · have hnot : ∀ a₀, a₀ ∉ freshAnswers st.1 q := fun a₀ ha₀ => hne ⟨a₀, ha₀⟩
+      simp only [hnot, ↓reduceIte, pmf_norm, PMF.bind_const]
       exact PMF.map_id _
 
 /-- Dropping the final bad flag after running `program` under `exactWithBad` recovers the run
@@ -384,28 +363,23 @@ theorem run_interpret_exactWithBad_map_fst {β : Type}
 /-- `exactWithBad` and `forgetfulWithBad` are identical until `bad = true`. -/
 theorem identicalUntilBad_exactWithBad_forgetfulWithBad :
     IdenticalUntilBad (spec := PermOracleSpec α) exactWithBad forgetfulWithBad
-      (fun st : Cache α × Bool => st.2 = true) where
-  agree := by
-    rintro q ⟨cache, bad⟩ hst a ⟨cache', bad'⟩ hst'
-    obtain rfl : bad = false := Bool.eq_false_iff.mpr hst
-    obtain rfl : bad' = false := Bool.eq_false_iff.mpr hst'
-    cases hq : cachedAnswer cache q with
-    | some b => simp only [exactWithBad, forgetfulWithBad, hq]
-    | none =>
-      simp only [exactWithBad, forgetfulWithBad, hq, Probability.PMF.monad_bind_eq_bind,
-        PMF.bind_apply, PMF.map_apply]
-      refine tsum_congr fun a₀ => ?_
-      by_cases ha₀ : a₀ ∈ freshAnswers cache q
-      · simp [ha₀, PMF.pure_apply]
-      · have h0 : ((answer q cache).map fun p => (p.1, p.2, true)) (a, cache', false) = 0 :=
-          (PMF.apply_eq_zero_iff _ _).mpr fun h => by supp_cases h
-        simp [ha₀, h0]
-  absorb_first := by
-    rintro q ⟨cache, _⟩ rfl ⟨a, cache', bad'⟩ hp
-    rcases mem_support_exactWithBad hp with ⟨_, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> rfl
-  absorb_second := by
-    rintro q ⟨cache, _⟩ rfl ⟨a, cache', bad'⟩ hp
-    rcases mem_support_forgetfulWithBad hp with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> simp
+      (fun st : Cache α × Bool => st.2 = true) :=
+  IdenticalUntilBad.of_flag
+    (fun _ _ ⟨_, _, _⟩ hp => by
+      rcases mem_support_exactWithBad hp with ⟨_, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> rfl)
+    (fun _ _ ⟨_, _, _⟩ hp => by
+      rcases mem_support_forgetfulWithBad hp with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> simp)
+    fun q cache a cache' => by
+      cases hq : cachedAnswer cache q with
+      | some b => simp only [exactWithBad, forgetfulWithBad, hq]
+      | none =>
+        simp only [exactWithBad, forgetfulWithBad, hq, pmf_norm, PMF.bind_apply, PMF.map_apply]
+        refine tsum_congr fun a₀ => ?_
+        by_cases ha₀ : a₀ ∈ freshAnswers cache q
+        · simp [ha₀, PMF.pure_apply]
+        · have h0 : ((answer q cache).map fun p => (p.1, p.2, true)) (a, cache', false) = 0 :=
+            (PMF.apply_eq_zero_iff _ _).mpr fun h => by supp_cases h
+          simp [ha₀, h0]
 
 /-- One step of `forgetfulWithBad` from `(cache, false)` raises the bad flag with probability at
 most `cache.length * |α|⁻¹`. -/
@@ -416,14 +390,8 @@ theorem toOuterMeasure_bad_forgetfulWithBad_step_le (q : PermQuery α) (cache : 
   cases hq : cachedAnswer cache q with
   | some a => simp [forgetfulWithBad, hq, PMF.toOuterMeasure_pure_apply]
   | none =>
-    have hpre : (fun a : α => (a, (PermQuery.toCacheEntry ⟨q, a⟩ :: cache,
-        false || decide (a ∉ freshAnswers cache q)))) ⁻¹'
-        {x : α × (Cache α × Bool) | let (_, _, bad) := x; bad = true} =
-        {a : α | a ∉ freshAnswers cache q} := by
-      ext a
-      simp
-    simp only [forgetfulWithBad, hq]
-    rw [PMF.toOuterMeasure_map_apply, hpre, PMF.toOuterMeasure_uniformOfFintype]
+    simp only [forgetfulWithBad, hq, PMF.toOuterMeasure_map_apply, Set.preimage_ofPred_eq,
+      Bool.false_or, decide_eq_true_eq, PMF.toOuterMeasure_uniformOfFintype]
     gcongr
     exact Nat.cast_le.mpr (card_notMem_freshAnswers_le cache q)
 

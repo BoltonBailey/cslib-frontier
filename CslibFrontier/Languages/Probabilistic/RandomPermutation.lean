@@ -87,56 +87,50 @@ private theorem map_pair_apply {β γ : Type*} [DecidableEq β]
   classical
   rw [PMF.map_apply, tsum_eq_single c]
   · simp
-  · intro x hxc
-    exact ite_eq_right (fun h => hxc (Prod.mk.inj h).2.symm)
+  · exact fun _ hxc => ite_eq_right fun h => hxc (Prod.mk.inj h).2.symm
 
 /-- Answering one bidirectional query lazily and then completing the partial bijection has the exact
 same joint distribution on `(answer, π)` as completing first and evaluating `evalPerm π q`. -/
 theorem answer_complete (q : PermQuery α) (cache : Cache α) (hcache : IsPartialBijection cache) :
     (answer q cache).bind (fun (a, cache') => (complete cache').map (a, ·)) =
       (complete cache).map (fun π => (evalPerm π q, π)) := by
-  have hzero {c : Cache α} {π : Equiv.Perm α} (hc : (extPerms c).Nonempty)
-      (hπ : π ∉ extPerms c) : complete c π = 0 := by
-    simp [complete_of_nonempty hc, PMF.uniformOfFinset_apply, hπ]
   have hext_ne : (extPerms cache).Nonempty := extPerms_nonempty_iff.mpr hcache
   cases hq : cachedAnswer cache q with
   | some b =>
     rw [answer_of_cachedAnswer_eq_some hq, PMF.pure_bind]
     ext ⟨a, π⟩
-    rw [map_pair_apply, map_pair_apply]
+    rw [map_pair_apply, map_pair_apply, complete_of_nonempty hext_ne, PMF.uniformOfFinset_apply]
     by_cases hmem : π ∈ extPerms cache
     · rw [(mem_extPerms_iff.mp hmem).evalPerm_eq_of_cachedAnswer_eq_some hq]
-    · simp [hzero hext_ne hmem]
+    · simp [hmem]
   | none =>
     have hne := hcache.freshAnswers_nonempty hq
     rw [answer_of_cachedAnswer_eq_none hq hne]
     simp only [PMF.bind_map, Function.comp_def]
     ext ⟨a, π⟩
     rw [map_pair_apply, Probability.PMF.bind_apply_eq_of_unique _ (a₀ := a) fun b _ hba => by
-      rw [map_pair_apply, ite_eq_right fun h => hba h.symm], map_pair_apply, ite_eq_left rfl]
+      rw [map_pair_apply, ite_eq_right fun h => hba h.symm], map_pair_apply, ite_eq_left rfl,
+      complete_of_nonempty hext_ne, PMF.uniformOfFinset_apply, PMF.uniformOfFinset_apply]
     by_cases hπ : π ∈ extPerms cache ∧ a = evalPerm π q
     · obtain ⟨hπ_mem, rfl⟩ := hπ
       have ha := (mem_extPerms_iff.mp hπ_mem).evalPerm_mem_freshAnswers hq
-      have hcons_mem : π ∈ extPerms (PermQuery.toCacheEntry ⟨q, evalPerm π q⟩ :: cache) :=
-        mem_extPerms_iff.mpr (agreesWith_cons_toCacheEntry_iff.mpr
-          ⟨rfl, mem_extPerms_iff.mp hπ_mem⟩)
+      have hcons : π ∈ extPerms (PermQuery.toCacheEntry ⟨q, evalPerm π q⟩ :: cache) :=
+        mem_extPerms_iff.mpr
+          (agreesWith_cons_toCacheEntry_iff.mpr ⟨rfl, mem_extPerms_iff.mp hπ_mem⟩)
       have hcons_ne : (extPerms (PermQuery.toCacheEntry ⟨q, evalPerm π q⟩ :: cache)).Nonempty :=
-        ⟨π, hcons_mem⟩
-      rw [complete_of_nonempty hcons_ne, complete_of_nonempty hext_ne]
-      simp only [PMF.uniformOfFinset_apply, ha, hcons_mem, hπ_mem, ↓reduceIte]
-      rw [card_extPerms_eq_card_freshAnswers_mul hq ha, Nat.cast_mul,
+        ⟨π, hcons⟩
+      rw [complete_of_nonempty hcons_ne, PMF.uniformOfFinset_apply,
+        ite_eq_left ha, ite_eq_left hcons, ite_eq_left rfl, ite_eq_left hπ_mem,
+        card_extPerms_eq_card_freshAnswers_mul hq ha, Nat.cast_mul,
         ENNReal.mul_inv (Or.inl (Nat.cast_ne_zero.mpr hne.card_pos.ne'))
           (Or.inl (ENNReal.natCast_ne_top _))]
-    · have hrhs : (if a = evalPerm π q then complete cache π else 0) = 0 :=
-        ite_eq_right_iff.mpr fun h => hzero hext_ne fun hm => hπ ⟨hm, h⟩
-      rw [hrhs]
+    · rw [ite_eq_right_iff.mpr fun h => ite_eq_right fun hm => hπ ⟨hm, h⟩]
       by_cases ha : a ∈ freshAnswers cache q
-      · have hnot_cons : π ∉ extPerms (PermQuery.toCacheEntry ⟨q, a⟩ :: cache) := fun h => by
-          obtain ⟨h1, h2⟩ := agreesWith_cons_toCacheEntry_iff.mp (mem_extPerms_iff.mp h)
-          exact hπ ⟨mem_extPerms_iff.mpr h2, h1.symm⟩
-        rw [hzero (extPerms_nonempty_iff.mpr (hcache.cons_toCacheEntry hq ha)) hnot_cons,
-          mul_zero]
-      · simp [PMF.uniformOfFinset_apply, ha]
+      · rw [complete_of_nonempty (extPerms_nonempty_iff.mpr (hcache.cons_toCacheEntry hq ha)),
+          PMF.uniformOfFinset_apply, ite_eq_left ha, ite_eq_right fun h => by
+            obtain ⟨h1, h2⟩ := agreesWith_cons_toCacheEntry_iff.mp (mem_extPerms_iff.mp h)
+            exact hπ ⟨mem_extPerms_iff.mpr h2, h1.symm⟩, mul_zero]
+      · simp [ha]
 
 /-- **Eager/lazy equivalence for bidirectional permutations**: running an adaptive program against
 `answer` from any partial bijection `cache` and then completing `cache'` to a full permutation gives
@@ -152,13 +146,11 @@ theorem run_interpret_answer_complete {β : Type}
       let π ← complete cache
       (OracleComp.interpret (fun q => PMF.pure (evalPerm π q)) program).map (·, π)) := by
   simp only [PMF.monad_bind_eq_bind]
-  have h := OracleComp.run_interpret_simulation_of_invariant answer
+  refine (OracleComp.run_interpret_simulation_of_invariant answer
     (fun q π => (·, π) <$> PMF.pure (evalPerm π q)) complete IsPartialBijection
     answer_preserve_isPartialBijection
-    (fun q c hc => by
-      simpa only [pmf_norm, PMF.map] using answer_complete q c hc)
-    program cache hcache
-  refine h.trans (congrArg ((complete cache).bind) (funext fun π => ?_))
+    (fun q c hc => by simpa only [pmf_norm, PMF.map] using answer_complete q c hc)
+    program cache hcache).trans (congrArg ((complete cache).bind) (funext fun π => ?_))
   simpa only [PMF.monad_map_eq_map] using OracleComp.run_interpret_readOnly
     (fun q (π : Equiv.Perm α) => PMF.pure (evalPerm π q)) program π
 
@@ -188,18 +180,16 @@ theorem interpret_run_bidirDedupStep_uniformOfFintype {β : Type}
   | pure a => rfl
   | query_bind q cont ih =>
     rw [PFunctor.FreeM.bind_eq_bind]
-    simp only [interp_norm, StateT.run_bind, Probability.PMF.monad_bind_eq_bind]
-    cases h : cachedAnswer cache q with
-    | some a =>
-      rw [StateT.run, bidirDedupStep_of_cachedAnswer_eq_some h]
-      conv_rhs => rw [StateT.run, forgetfulAnswer_of_cachedAnswer_eq_some h]
-      simp only [interp_norm, pmf_norm]
-      exact ih a cache
-    | none =>
-      rw [StateT.run, bidirDedupStep_of_cachedAnswer_eq_none h]
-      conv_rhs => rw [StateT.run, forgetfulAnswer_of_cachedAnswer_eq_none h]
-      simp only [interp_norm, pmf_norm]
-      exact congrArg (PMF.bind _) (funext fun a => ih a (PermQuery.toCacheEntry ⟨q, a⟩ :: cache))
+    simp only [interp_norm, StateT.run_bind, Probability.PMF.monad_bind_eq_bind,
+      show (bidirDedupStep q).run cache = bidirDedupStep q cache from rfl,
+      show (forgetfulAnswer q).run cache = forgetfulAnswer q cache from rfl]
+    cases h : cachedAnswer cache q
+    · simp only [bidirDedupStep_of_cachedAnswer_eq_none h,
+        forgetfulAnswer_of_cachedAnswer_eq_none h, interp_norm, pmf_norm]
+      exact congrArg _ (funext fun a => ih a _)
+    · simp only [bidirDedupStep_of_cachedAnswer_eq_some h,
+        forgetfulAnswer_of_cachedAnswer_eq_some h, interp_norm, pmf_norm]
+      exact ih _ _
 
 /-- Interpreting `bidirDedup program` against i.i.d. uniform answers from `α` produces the exact
 same joint result and cache distribution as `(OracleComp.interpret forgetfulAnswer program).run []`.
@@ -220,12 +210,9 @@ theorem run_interpret_forgetfulAnswer_liftForward {β : Type}
   rw [liftForward, OracleComp.interpret_interpret]
   congr 2
   funext x c
-  cases h : c.lookup x with
-  | some y =>
-    simp [forgetfulAnswer_forward_of_some h, memoize_of_some, h]
-  | none =>
-    simp [forgetfulAnswer_forward_of_none h, memoize_of_none, h, PMF.map, Function.comp_def,
-      PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
+  cases h : c.lookup x
+  · simp [forgetfulAnswer_forward_of_none h, memoize_of_none, h, PMF.map, pmf_norm]
+  · simp [forgetfulAnswer_forward_of_some h, memoize_of_some, h]
 
 /-! ### Quadratic collision bound and bidirectional switching lemma -/
 
@@ -238,13 +225,20 @@ theorem toOuterMeasure_bad_forgetfulWithBad_le {β : Type}
       {x | let (_, _, bad) := x; bad = true} ≤
       (n * cache.length + n.choose 2 : ℕ) * (Fintype.card α : ℝ≥0∞)⁻¹ := by
   refine OracleComp.toOuterMeasure_bad_choose_two_le (bad := fun st : Cache α × Bool => st.2 = true)
-    (fun st : Cache α × Bool => st.1.length)
-    (Fintype.card α : ℝ≥0∞)⁻¹ ?_ ?_ hn Bool.false_ne_true
-  · intro q ⟨c, b⟩ hb
-    obtain rfl : b = false := Bool.eq_false_iff.mpr hb
-    exact toOuterMeasure_bad_forgetfulWithBad_step_le q c
+    (fun st : Cache α × Bool => st.1.length) (Fintype.card α : ℝ≥0∞)⁻¹ ?_ ?_ hn Bool.false_ne_true
+  · rintro q ⟨c, _ | _⟩ hb
+    · exact toOuterMeasure_bad_forgetfulWithBad_step_le q c
+    · exact (hb rfl).elim
   · rintro q ⟨c, b⟩ _ ⟨a, c', b'⟩ hp _
     rcases mem_support_forgetfulWithBad hp with ⟨_, rfl, _⟩ | ⟨_, rfl, _⟩ <;> simp
+
+private theorem toOuterMeasure_bad_forgetfulWithBad_nil_le {β : Type}
+    {program : OracleComp (PermOracleSpec α) β} {Q : ℕ} (hQ : IsQueryBounded program Q) :
+    ((OracleComp.interpret forgetfulWithBad program).run ([], false)).toOuterMeasure
+      {x | let (_, _, bad) := x; bad = true} ≤
+      (Q.choose 2 : ℝ≥0∞) * (Fintype.card α : ℝ≥0∞)⁻¹ := by
+  simpa only [List.length_nil, mul_zero, zero_add] using
+    toOuterMeasure_bad_forgetfulWithBad_le hQ []
 
 /-- **Bidirectional random-permutation switching inequality (`ℝ≥0∞`, one-sided)**: for any
 `Q`-query adaptive program, evaluating against a uniform permutation accepts within
@@ -257,16 +251,13 @@ theorem uniformPerm_bind_apply_le_forgetful {β γ : Type}
       OracleComp.interpret (fun q => PMF.pure (evalPerm π q)) program).bind next) c ≤
     ((((OracleComp.interpret forgetfulAnswer program).run []).map Prod.fst).bind next) c +
       (Q.choose 2 : ℝ≥0∞) * (Fintype.card α : ℝ≥0∞)⁻¹ := by
-  rw [uniform_interpret_eq_lazy,
-    ← run_interpret_exactWithBad_map_fst program [] false,
+  rw [uniform_interpret_eq_lazy, ← run_interpret_exactWithBad_map_fst program [] false,
     ← run_interpret_forgetfulWithBad_map_fst program [] false]
   simp only [pmf_norm]
-  have hdiff := identicalUntilBad_exactWithBad_forgetfulWithBad.bind_apply_le
-    program ([], false) (fun x => next x.1) c
-  rw [identicalUntilBad_exactWithBad_forgetfulWithBad.bad_eq] at hdiff
-  refine hdiff.trans (add_le_add le_rfl ?_)
-  have hbad := toOuterMeasure_bad_forgetfulWithBad_le hQ []
-  simpa only [List.length_nil, mul_zero, zero_add] using hbad
+  exact ((identicalUntilBad_exactWithBad_forgetfulWithBad.bind_apply_le program ([], false)
+    (fun x => next x.1) c).trans_eq
+    (by rw [identicalUntilBad_exactWithBad_forgetfulWithBad.bad_eq])).trans
+    (add_le_add le_rfl (toOuterMeasure_bad_forgetfulWithBad_nil_le hQ))
 
 /-- **Reverse bidirectional random-permutation switching inequality (`ℝ≥0∞`, one-sided)**: for any
 `Q`-query adaptive program, evaluating against `forgetfulAnswer` accepts within
@@ -279,15 +270,11 @@ theorem forgetfulAnswer_bind_apply_le_uniformPerm {β γ : Type}
       let π ← PMF.uniformOfFintype (Equiv.Perm α)
       OracleComp.interpret (fun q => PMF.pure (evalPerm π q)) program).bind next) c +
       (Q.choose 2 : ℝ≥0∞) * (Fintype.card α : ℝ≥0∞)⁻¹ := by
-  rw [uniform_interpret_eq_lazy,
-    ← run_interpret_exactWithBad_map_fst program [] false,
+  rw [uniform_interpret_eq_lazy, ← run_interpret_exactWithBad_map_fst program [] false,
     ← run_interpret_forgetfulWithBad_map_fst program [] false]
   simp only [pmf_norm]
-  have hdiff := identicalUntilBad_exactWithBad_forgetfulWithBad.symm.bind_apply_le
-    program ([], false) (fun x => next x.1) c
-  refine hdiff.trans (add_le_add le_rfl ?_)
-  have hbad := toOuterMeasure_bad_forgetfulWithBad_le hQ []
-  simpa only [List.length_nil, mul_zero, zero_add] using hbad
+  exact (identicalUntilBad_exactWithBad_forgetfulWithBad.symm.bind_apply_le program ([], false)
+    (fun x => next x.1) c).trans (add_le_add le_rfl (toOuterMeasure_bad_forgetfulWithBad_nil_le hQ))
 
 private theorem forgetfulWithBad_step_good (q : PermQuery α) (c c' : Cache α) (a : α)
     (hmem : (a, (c', false)) ∈ (forgetfulWithBad q (c, false)).support)
@@ -296,11 +283,9 @@ private theorem forgetfulWithBad_step_good (q : PermQuery α) (c c' : Cache α) 
       c'.length ≤ c.length + 1 := by
   rcases mem_support_forgetfulWithBad hmem with ⟨_, rfl, _⟩ | ⟨hq, rfl, hbad⟩
   · exact ⟨hp1, hp2, Nat.le_succ _⟩
-  · have hfresh : a ∈ freshAnswers c q := by simpa using hbad.symm
-    obtain ⟨h1, h2⟩ := lookup_and_invLookup_toCacheEntry_eq_none hq hfresh
+  · obtain ⟨h1, h2⟩ := lookup_and_invLookup_toCacheEntry_eq_none hq (by simpa using hbad.symm)
     exact ⟨List.pairwise_cons.mpr ⟨fun e he => (lookup_eq_none_iff.mp h1 e he).symm, hp1⟩,
-      List.pairwise_cons.mpr ⟨fun e he => (invLookup_eq_none_iff.mp h2 e he).symm, hp2⟩,
-      le_rfl⟩
+      List.pairwise_cons.mpr ⟨fun e he => (invLookup_eq_none_iff.mp h2 e he).symm, hp2⟩, le_rfl⟩
 
 private theorem forgetfulWithBad_pairwise_and_length_le {β : Type}
     {program : OracleComp (PermOracleSpec α) β} {n : ℕ}
@@ -312,20 +297,15 @@ private theorem forgetfulWithBad_pairwise_and_length_le {β : Type}
       c'.length ≤ c.length + n := by
   induction hn generalizing c with
   | pure b n =>
-    change (a, (c', false)) ∈ (PMF.pure (b, (c, false))).support at hmem
-    supp_cases hmem
+    supp_cases hmem [OracleComp.run_interpret_pure]
     exact ⟨hp1, hp2, Nat.le_add_right _ _⟩
   | liftBind q cont n _ ih =>
-    change (a, (c', false)) ∈
-      ((forgetfulWithBad q (c, false)).bind fun y =>
-        (OracleComp.interpret forgetfulWithBad (cont y.1)).run y.2).support at hmem
-    supp_cases hmem with ⟨⟨r, c₁, false | true⟩, hstep, hcont⟩
+    supp_cases hmem [interp_norm, pmf_norm] with ⟨⟨r, c₁, false | true⟩, hstep, hcont⟩
     · obtain ⟨hp1', hp2', hlen₁⟩ := forgetfulWithBad_step_good q c c₁ r hstep hp1 hp2
       obtain ⟨hp1'', hp2'', hlen₂⟩ := ih r hp1' hp2' hcont
       exact ⟨hp1'', hp2'', by omega⟩
-    · have hbad := bad_of_mem_support_run
-        identicalUntilBad_exactWithBad_forgetfulWithBad.absorb_second (cont r) rfl _ hcont
-      exact Bool.noConfusion hbad
+    · exact Bool.noConfusion (bad_of_mem_support_run
+        identicalUntilBad_exactWithBad_forgetfulWithBad.absorb_second (cont r) rfl _ hcont)
 
 /-- Any final-cache event `P` under `forgetfulAnswer` on a `Q`-query-bounded program has
 probability at most that of `(c.Pairwise (fun a b => a.1 ≠ b.1) ∧ c.Pairwise (fun a b => a.2 ≠ b.2)
@@ -339,35 +319,14 @@ theorem toOuterMeasure_forgetfulAnswer_le_pairwise_and_length_le_add {β : Type}
         {x | (x.2.Pairwise (fun a b => a.1 ≠ b.1) ∧
           x.2.Pairwise (fun a b => a.2 ≠ b.2) ∧ x.2.length ≤ Q) ∧ P x.2} +
       (Q.choose 2 : ℝ≥0∞) * (Fintype.card α : ℝ≥0∞)⁻¹ := by
-  classical
   rw [← run_interpret_forgetfulWithBad_map_fst program [] false,
     PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_map_apply]
-  have hbad := toOuterMeasure_bad_forgetfulWithBad_le hQ []
-  simp only [List.length_nil, mul_zero, zero_add] at hbad
-  refine le_trans ?_ (add_le_add le_rfl hbad)
-  set q := (OracleComp.interpret forgetfulWithBad program).run ([], false)
-  change q.toOuterMeasure ((fun x : β × (Cache α × Bool) => (x.1, x.2.1)) ⁻¹' {x | P x.2}) ≤
-    q.toOuterMeasure ((fun x : β × (Cache α × Bool) => (x.1, x.2.1)) ⁻¹'
-      {x | (x.2.Pairwise (fun a b => a.1 ≠ b.1) ∧
-        x.2.Pairwise (fun a b => a.2 ≠ b.2) ∧ x.2.length ≤ Q) ∧ P x.2}) +
-      q.toOuterMeasure {x | let (_, _, bad) := x; bad = true}
-  simp only [PMF.toOuterMeasure_apply, ← tsum_add]
-  refine tsum_le_tsum fun ⟨a, c, b⟩ => ?_
-  by_cases hmem : (a, (c, b)) ∈ q.support
-  · by_cases hP : P c
-    · cases b with
-      | false =>
-        obtain ⟨hp1, hp2, hlen⟩ := forgetfulWithBad_pairwise_and_length_le hQ
-          List.Pairwise.nil List.Pairwise.nil hmem
-        have hg : c.Pairwise (fun a b => a.1 ≠ b.1) ∧
-            c.Pairwise (fun a b => a.2 ≠ b.2) ∧ c.length ≤ Q :=
-          ⟨hp1, hp2, by simpa using hlen⟩
-        simp [hP, hg]
-      | true =>
-        simp [hP]
-    · simp [hP]
-  · have hz : q (a, (c, b)) = 0 := (PMF.apply_eq_zero_iff _ _).mpr hmem
-    simp [Set.indicator_apply, hz]
+  refine le_trans ?_ (add_le_add le_rfl (toOuterMeasure_bad_forgetfulWithBad_nil_le hQ))
+  refine (PMF.toOuterMeasure_mono _ ?_).trans (MeasureTheory.measure_union_le _ _)
+  rintro ⟨a, c, false | true⟩ ⟨hP, hmem⟩
+  · obtain ⟨hp1, hp2, hlen⟩ := forgetfulWithBad_pairwise_and_length_le hQ .nil .nil hmem
+    exact Or.inl ⟨⟨hp1, hp2, by simpa using hlen⟩, hP⟩
+  · exact Or.inr rfl
 
 /-- **Bidirectional random-permutation switching bound (`ℝ`, two-sided, [BonehShoup2023],
 Section 4.7)**: for any `Q`-query adaptive program, the output distributions under a uniform
@@ -382,18 +341,10 @@ theorem abs_sub_uniformPerm_forgetful_le {β γ : Type}
       (((((OracleComp.interpret forgetfulAnswer program).run []).map
         Prod.fst).bind next) c).toReal| ≤
       (Q.choose 2 : ℝ) * (Fintype.card α : ℝ)⁻¹ := by
-  rw [uniform_interpret_eq_lazy,
-    ← run_interpret_exactWithBad_map_fst program [] false,
-    ← run_interpret_forgetfulWithBad_map_fst program [] false]
-  simp only [pmf_norm]
-  have hdiff := identicalUntilBad_exactWithBad_forgetfulWithBad.abs_sub_le
-    program ([], false) (fun x => next x.1) c
-  rw [identicalUntilBad_exactWithBad_forgetfulWithBad.bad_eq] at hdiff
-  refine hdiff.trans ?_
-  have hbad := toOuterMeasure_bad_forgetfulWithBad_le hQ []
-  simp only [List.length_nil, mul_zero, zero_add] at hbad
-  have hne : (Fintype.card α : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-  ennreal_to_real using hbad
+  have h1 := uniformPerm_bind_apply_le_forgetful hQ next c
+  have h2 := forgetfulAnswer_bind_apply_le_uniformPerm hQ next c
+  ennreal_to_real at h1 h2
+  exact abs_sub_le_iff.mpr ⟨by linarith, by linarith⟩
 
 /-- **The ideal-experiment PRP/PRF switching lemma (`ℝ`, two-sided, [BonehShoup2023], Section 4.4.3,
 Attack Game 4.3 and Theorem 4.6)**: for any `Q`-query forward-only adaptive program
@@ -427,45 +378,10 @@ theorem uniformPerm_swap_eq_uniform (x₀ : α) :
     ((PMF.uniformOfFintype (Equiv.Perm α)).bind fun π =>
       (PMF.uniformOfFintype α).map fun y => Equiv.swap (π x₀) y * π) =
       PMF.uniformOfFintype (Equiv.Perm α) := by
-  ext σ
-  have hfiber (π : Equiv.Perm α) :
-      ((PMF.uniformOfFintype α).map fun y => Equiv.swap (π x₀) y * π) σ =
-        if Equiv.swap (π x₀) (σ x₀) * π = σ then (Fintype.card α : ℝ≥0∞)⁻¹ else 0 := by
-    have hinj (y : α) (hy : Equiv.swap (π x₀) y * π = σ) : y = σ x₀ := by
-      simpa [Equiv.Perm.mul_apply] using congrArg (fun p : Equiv.Perm α => p x₀) hy
-    split_ifs with h
-    · rw [Probability.PMF.map_apply_eq_of_unique _ (a₀ := σ x₀) h fun y _ hy => hinj y hy,
-        PMF.uniformOfFintype_apply]
-    · exact Probability.PMF.map_apply_eq_zero_of_forall_ne _ fun y _ hy => h (hinj y hy ▸ hy)
-  rw [PMF.bind_apply]
-  simp_rw [hfiber, PMF.uniformOfFintype_apply]
-  rw [ENNReal.tsum_mul_left, tsum_fintype]
-  have hcount :
-      (∑ π ∈ Finset.univ,
-        if Equiv.swap (π x₀) (σ x₀) * π = σ then (Fintype.card α : ℝ≥0∞)⁻¹ else 0) = 1 := by
-    let g : α → Equiv.Perm α := fun a => Equiv.swap a (σ x₀) * σ
-    have hg_inj : Function.Injective g := fun a₁ a₂ h => by
-      have hx := congrArg (fun p : Equiv.Perm α => p x₀) h
-      simpa [g] using hx
-    have hset : Finset.univ.filter (fun π : Equiv.Perm α => Equiv.swap (π x₀) (σ x₀) * π = σ) =
-        Finset.univ.image g := by
-      ext π
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_image]
-      constructor
-      · intro h
-        refine ⟨π x₀, ?_⟩
-        dsimp only [g]
-        have := congrArg (fun q : Equiv.Perm α => Equiv.swap (π x₀) (σ x₀) * q) h
-        simpa [← mul_assoc] using this.symm
-      · rintro ⟨a, rfl⟩
-        have hax : g a x₀ = a := by simp [g]
-        rw [hax]
-        simp [g, ← mul_assoc]
-    rw [← Finset.sum_filter, hset, Finset.sum_const, Finset.card_image_of_injective _ hg_inj,
-      Finset.card_univ, nsmul_eq_mul]
-    exact ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)
-      (ENNReal.natCast_ne_top _)
-  rw [hcount, mul_one]
+  let swap : Equiv.Perm α × α → Equiv.Perm α × α := fun p => (Equiv.swap (p.1 x₀) p.2 * p.1, p.1 x₀)
+  have hswap : Function.Involutive swap := fun ⟨π, y⟩ => by
+    simp [swap, Equiv.swap_comm, ← mul_assoc]
+  exact Probability.PMF.uniformOfFintype_bind_map_fst_equiv hswap.toPerm
 
 /-- Evaluating a uniformly random permutation at a fixed point `x₀` yields a uniformly random
 element of `α`. -/

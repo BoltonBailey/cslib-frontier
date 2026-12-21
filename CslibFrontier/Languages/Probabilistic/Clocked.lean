@@ -108,7 +108,7 @@ theorem attempt_bind (P : ClockedComp spec α) (f : α → ClockedComp spec β) 
       | none => Part.some none := by
   change OracleComp.interpret o (P k >>= fun a => f a k).run = _
   rw [OptionT.run_bind, Option.elimM, OracleComp.interpret_bind]
-  exact congrArg _ (funext fun r => by cases r <;> rfl)
+  exact congrArg _ (funext fun | some _ | none => rfl)
 
 @[simp] theorem attempt_query (q : ι) (k : ℕ) :
     attempt o (query q : ClockedComp spec (spec q)) k = (o q).map some := by
@@ -123,7 +123,7 @@ theorem attempt_rfindFrom_succ (p : ℕ → ClockedComp spec Bool) (k r i : ℕ)
   change OracleComp.interpret o
     (p i k >>= fun b => if b then pure i else rfindFrom p k r (i + 1)).run = _
   rw [OptionT.run_bind, Option.elimM, OracleComp.interpret_bind]
-  exact congrArg _ (funext fun x => by rcases x with _ | _ | _ <;> rfl)
+  exact congrArg _ (funext fun | none | some false | some true => rfl)
 
 theorem attempt_rfind (p : ℕ → ClockedComp spec Bool) (k : ℕ) :
     attempt o (rfind p) k = OracleComp.interpret o (rfindFrom p k k 0).run := rfl
@@ -147,7 +147,7 @@ theorem mem_eval_iff {P : ClockedComp spec α} (hP : Stable o P) {a : α} :
     obtain ⟨k, -, h⟩ := Part.mem_bind_iff.1 h
     obtain ⟨_ | b, hr, ha⟩ := Part.mem_bind_iff.1 h
     · simp at ha
-    · exact ⟨k, by simpa [show b = a by simpa [eq_comm] using ha] using hr⟩
+    · exact ⟨k, (show b = a by simpa [eq_comm] using ha) ▸ hr⟩
   · rintro ⟨k, hk⟩
     obtain ⟨j, hj, hjmin⟩ :=
       Nat.exists_least (P := (attempt o P · = .some (some a))) ⟨k, hP.mono hk le_rfl⟩
@@ -168,14 +168,12 @@ theorem Stable.bind {P : ClockedComp spec α} {f : α → ClockedComp spec β} (
       fun ⟨hjk, h₁⟩ => Or.inr ⟨hjk, by simp [h₁]⟩
 
 theorem Stable.map {P : ClockedComp spec α} (hP : Stable o P) (f : α → β) :
-    Stable o (f <$> P) := by
-  rw [← bind_pure_comp]
-  exact hP.bind fun a => .pure (f a)
+    Stable o (f <$> P) :=
+  bind_pure_comp f P ▸ hP.bind fun a => .pure (f a)
 
 theorem Stable.query (q : ι) : Stable o (query q : ClockedComp spec (spec q)) := by
   intro k a h j
-  rw [attempt_query, Part.mem_map_iff] at h
-  obtain ⟨_, ha, ⟨⟩⟩ := h
+  obtain ⟨_, ha, ⟨⟩⟩ := (Part.mem_map_iff _).1 (attempt_query o q k ▸ h)
   simp [Part.eq_some_iff.2 ha]
 
 section Rfind
@@ -194,7 +192,7 @@ private theorem mem_rfindFrom {n : ℕ} :
       exact ⟨by omega, by omega, fun m him hmn =>
         (Nat.eq_or_lt_of_le him).elim (· ▸ hx) fun hm => hlt m hm hmn, hn⟩
     · obtain rfl : i = n := by simpa [eq_comm] using h
-      exact ⟨le_rfl, by omega, fun _ him hmn => by omega, hx⟩
+      exact ⟨le_rfl, by omega, fun _ _ _ => by omega, hx⟩
 
 private theorem rfindFrom_eq_some {n : ℕ}
     (hlt : ∀ m < n, attempt o (p m) k = Part.some (some false))
@@ -226,7 +224,7 @@ private theorem rfindFrom_eq_some_or_none {n : ℕ}
 theorem Stable.rfind (hp : ∀ i, Stable o (p i)) : Stable o (rfind p) := by
   intro k n h j
   obtain ⟨-, hnk, hlt, hn⟩ := mem_rfindFrom (n := n) h
-  have hval : ∀ m ≤ n, some (decide (m = n)) ∈ attempt o (p m) k := fun m hm =>
+  have hval (m) (hm : m ≤ n) : some (decide (m = n)) ∈ attempt o (p m) k :=
     (Nat.eq_or_lt_of_le hm).elim (by simpa [·] using hn)
       fun hm => by simpa [hm.ne] using hlt m (Nat.zero_le _) hm
   rcases lt_or_ge j k with hjk | hjk
@@ -245,53 +243,46 @@ section Eval
 
 variable (o : (q : ι) → Part (spec q))
 
-@[simp] theorem eval_pure (a : α) : eval o (pure a : ClockedComp spec α) = Part.some a := by
-  ext b
-  simp [mem_eval_iff (.pure a), eq_comm]
+@[simp] theorem eval_pure (a : α) : eval o (pure a : ClockedComp spec α) = Part.some a :=
+  Part.ext fun _ => by simp [mem_eval_iff (.pure a), eq_comm]
 
 theorem eval_bind {P : ClockedComp spec α} {f : α → ClockedComp spec β} (hP : Stable o P)
     (hf : ∀ a, Stable o (f a)) : eval o (P >>= f) = (eval o P).bind fun a => eval o (f a) := by
   ext b
   simp only [mem_eval_iff (hP.bind hf), Part.mem_bind_iff, attempt_bind]
-  constructor
-  · rintro ⟨k, _ | a, hr, hb⟩
+  refine ⟨fun ⟨k, r, hr, hb⟩ => ?_, fun ⟨a, ha, hb⟩ => ?_⟩
+  · rcases r with _ | a
     · simp at hb
     · exact ⟨a, (mem_eval_iff hP).2 ⟨k, hr⟩, (mem_eval_iff (hf a)).2 ⟨k, hb⟩⟩
-  · rintro ⟨a, ha, hb⟩
-    obtain ⟨k₁, h₁⟩ := (mem_eval_iff hP).1 ha
+  · obtain ⟨k₁, h₁⟩ := (mem_eval_iff hP).1 ha
     obtain ⟨k₂, h₂⟩ := (mem_eval_iff (hf a)).1 hb
-    refine ⟨max k₁ k₂, some a, hP.mono h₁ (le_max_left _ _) ▸ Part.mem_some _, ?_⟩
-    simp [(hf a).mono h₂ (le_max_right _ _)]
+    exact ⟨max k₁ k₂, some a, hP.mono h₁ (le_max_left _ _) ▸ Part.mem_some _, by
+      simp [(hf a).mono h₂ (le_max_right _ _)]⟩
 
 theorem eval_map {P : ClockedComp spec α} (hP : Stable o P) (f : α → β) :
     eval o (f <$> P) = (eval o P).map f := by
   rw [← bind_pure_comp, eval_bind o (f := fun a => pure (f a)) hP fun a => .pure (f a)]
   simp [Part.bind_some_eq_map]
 
-@[simp] theorem eval_query (q : ι) : eval o (query q : ClockedComp spec (spec q)) = o q := by
-  ext a
-  simp [mem_eval_iff (.query q)]
+@[simp] theorem eval_query (q : ι) : eval o (query q : ClockedComp spec (spec q)) = o q :=
+  Part.ext fun _ => by simp [mem_eval_iff (.query q)]
 
 theorem eval_rfind {p : ℕ → ClockedComp spec Bool} (hp : ∀ i, Stable o (p i)) :
     eval o (rfind p) = Nat.rfind (fun i => eval o (p i) : ℕ →. Bool) := by
   ext n
-  refine (mem_eval_iff (.rfind hp)).trans (Iff.trans ?_ Nat.mem_rfind.symm)
-  constructor
+  refine (mem_eval_iff (.rfind hp)).trans (Iff.trans ⟨?_, ?_⟩ Nat.mem_rfind.symm)
   · rintro ⟨k, hk⟩
     obtain ⟨-, -, hlt, hn⟩ := mem_rfindFrom hk
-    exact ⟨(mem_eval_iff (hp n)).2 ⟨k, hn⟩, fun {m} hm =>
-      (mem_eval_iff (hp m)).2 ⟨k, hlt m (Nat.zero_le _) hm⟩⟩
+    exact ⟨(mem_eval_iff (hp n)).2 ⟨k, hn⟩, fun hm =>
+      (mem_eval_iff (hp _)).2 ⟨k, hlt _ (Nat.zero_le _) hm⟩⟩
   · rintro ⟨hn, hlt⟩
     obtain ⟨kn, hkn⟩ := (mem_eval_iff (hp n)).1 hn
     choose kf hkf using fun m : Fin n => (mem_eval_iff (hp m)).1 (hlt m.isLt)
-    let K := max (max (Finset.univ.sup kf) kn) (n + 1)
-    refine ⟨K, ?_⟩
+    refine ⟨max (max (Finset.univ.sup kf) kn) (n + 1), ?_⟩
     rw [attempt_rfind, rfindFrom_eq_some
       (fun m hm => (hp m).mono (hkf ⟨m, hm⟩) <|
-        (Finset.le_sup (f := kf) (Finset.mem_univ (⟨m, hm⟩ : Fin n))).trans <|
-          (le_max_left _ _).trans (le_max_left _ _))
-      ((hp n).mono hkn <| (le_max_right _ _).trans (le_max_left _ _))
-      (Nat.zero_le n) (by omega)]
+        (Finset.le_sup (f := kf) (Finset.mem_univ (⟨m, hm⟩ : Fin n))).trans (by omega))
+      ((hp n).mono hkn (by omega)) (Nat.zero_le n) (by omega)]
     exact Part.mem_some _
 
 end Eval

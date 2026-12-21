@@ -13,6 +13,7 @@ import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Languages.Probabilistic.Concentration
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Selecting a candidate by repeated trials
@@ -92,8 +93,7 @@ theorem selectFrom_support {α : Type} (values : List α) (trials : ℕ)
     (test : α → ProbComp Bool) (fallback : α) {chosen : α}
     (hchosen : chosen ∈ (eval (OracleComp.selectFrom values trials test fallback)).support) :
     chosen = fallback ∨ chosen ∈ values := by
-  simp only [OracleComp.selectFrom, bind_pure_comp, eval_map, PMF.mem_support_map_iff] at hchosen
-  obtain ⟨i, _, rfl⟩ := hchosen
+  supp_cases hchosen [OracleComp.selectFrom, bind_pure_comp] with ⟨i, -, rfl⟩
   cases hvalue : values[i]? with
   | none => simp
   | some _ => exact Or.inr (List.mem_of_getElem? hvalue)
@@ -104,11 +104,9 @@ theorem sampleBest_support {α : Type} (count trials : ℕ) (source : ProbComp �
     (test : α → ProbComp Bool) (fallback : α) {chosen : α}
     (hchosen : chosen ∈ (eval (OracleComp.sampleBest count trials source test fallback)).support) :
     chosen = fallback ∨ chosen ∈ (eval source).support := by
-  rw [OracleComp.sampleBest, eval_bind, PMF.mem_support_bind_iff] at hchosen
-  obtain ⟨values, hvalues, hchosen⟩ := hchosen
-  rcases selectFrom_support values trials test fallback hchosen with hdefault | hmem
-  · exact Or.inl hdefault
-  · exact Or.inr (((mem_support_replicate_iff count source values).mp hvalues).2 _ hmem)
+  supp_cases hchosen [OracleComp.sampleBest] with ⟨values, hvalues, hchosen⟩
+  exact (selectFrom_support values trials test fallback hchosen).imp_right
+    (((mem_support_replicate_iff count source values).mp hvalues).2 _)
 
 /-- Candidate selection keeps both indices within the elapsed count and the success count within
 the trial budget on every execution, regardless of statistical estimation errors. -/
@@ -118,8 +116,7 @@ theorem selectStep_bounded (trials : ℕ) (test : ℕ → ProbComp Bool) (i : �
     (hnext : (next', best', count') ∈
       (eval (OracleComp.selectStep trials test (next, best, count))).support) :
     next' = i + 1 ∧ best' ≤ i + 1 ∧ count' ≤ trials := by
-  rw [OracleComp.selectStep, eval_map, PMF.mem_support_map_iff] at hnext
-  obtain ⟨successes, hsuccesses, hupdate⟩ := hnext
+  supp_cases hnext [OracleComp.selectStep] with ⟨successes, hsuccesses, hupdate⟩
   have hbound := countTrue_le trials (test next) hsuccesses
   dsimp only [OracleComp.selectUpdate] at hupdate
   split_ifs at hupdate <;> simp_all <;> lia
@@ -135,31 +132,21 @@ private theorem SelectionInvariant.update {trials i : ℕ} {rate : ℕ → ℝ} 
     (successes : ℕ) (haccurate : |(successes : ℝ) / trials - rate i| ≤ ε) :
     SelectionInvariant trials rate ε (i + 1) (OracleComp.selectUpdate state successes) := by
   rcases state with ⟨next, best, count⟩
-  obtain ⟨hindex, hzero, hchosen, hall⟩ := hstate
+  obtain ⟨rfl, hzero, hchosen, hall⟩ := hstate
   obtain ⟨hlower, hupper⟩ := abs_le.mp haccurate
-  have htrials : (0 : ℝ) ≤ trials := by positivity
-  dsimp only [SelectionInvariant, OracleComp.selectUpdate] at hindex hzero hchosen hall ⊢
+  have hdiv {a b : ℕ} (h : a ≤ b) : (a : ℝ) / trials ≤ b / trials :=
+    div_le_div_of_nonneg_right (Nat.cast_le.mpr h) (Nat.cast_nonneg _)
+  dsimp only [SelectionInvariant, OracleComp.selectUpdate] at hzero hchosen hall ⊢
   split_ifs with hscore
-  · have hcompare : (count : ℝ) / trials ≤ successes / trials :=
-      div_le_div_of_nonneg_right (by exact_mod_cast hscore) htrials
-    refine ⟨by lia, by simp, fun _ => ⟨by lia, ?_⟩, ?_⟩
-    · simpa only [hindex] using (show (successes : ℝ) / trials ≤ rate i + ε by linarith)
-    · intro j hj
-      dsimp only
-      rcases Nat.lt_succ_iff_lt_or_eq.mp hj with hji | rfl
-      · linarith [hall j hji]
-      · linarith
-  · have hi : 0 < i := by
-      by_contra h
-      obtain ⟨rfl, rfl⟩ := hzero (by lia)
-      simp at hscore
-    have hcompare : (successes : ℝ) / trials ≤ count / trials :=
-      div_le_div_of_nonneg_right (by exact_mod_cast (show successes ≤ count by lia)) htrials
-    obtain ⟨hchosenIndex, hchosenRate⟩ := hchosen hi
-    refine ⟨by lia, by simp, fun _ => ⟨by lia, hchosenRate⟩, ?_⟩
-    intro j hj
+  · refine ⟨rfl, by simp, fun _ => ⟨by lia, by linarith⟩, fun j hj => ?_⟩
     rcases Nat.lt_succ_iff_lt_or_eq.mp hj with hji | rfl
-    exacts [hall j hji, by linarith]
+    · linarith [hall j hji, hdiv hscore]
+    · linarith
+  · obtain ⟨hidx, hrate⟩ := hchosen (by by_contra h; obtain ⟨rfl, rfl⟩ := hzero (by lia); lia)
+    refine ⟨rfl, by simp, fun _ => ⟨by lia, hrate⟩, fun j hj => ?_⟩
+    rcases Nat.lt_succ_iff_lt_or_eq.mp hj with hji | rfl
+    · exact hall j hji
+    · linarith [hdiv (show successes ≤ count by lia)]
 
 /-- If every empirical probability is accurate except with probability `error`, selection loses
 at most twice the tolerance relative to every candidate, except with probability `count * error`.
@@ -173,20 +160,16 @@ theorem selectBest_error_le (count trials : ℕ) (hcount : 0 < count)
       ¬ (chosen < count ∧ ∀ i < count,
         (eval (test i) true).toReal ≤ (eval (test chosen) true).toReal + 2 * ε)}).toReal ≤
       count * error := by
-  let rate := fun i => (eval (test i) true).toReal
-  have hrun := iterate_failure_toReal_le_mul count (OracleComp.selectStep trials test)
-    (0, 0, 0) (SelectionInvariant trials rate ε)
-    (by simp [SelectionInvariant]) herror (by
-      intro i hi state hstate
-      rw [OracleComp.selectStep, eval_map, PMF.toOuterMeasure_map_apply, hstate.1]
-      refine le_trans ?_ (hestimate i hi)
-      exact Probability.PMF.toOuterMeasure_toReal_mono _ fun successes hbad =>
-        by_contra fun h => hbad (hstate.update successes (lt_of_not_ge h).le))
   rw [OracleComp.selectBest, eval_map, PMF.toOuterMeasure_map_apply]
-  refine le_trans (Probability.PMF.toOuterMeasure_toReal_mono _ ?_) hrun
-  rintro ⟨next, best, count⟩ hbad ⟨_, _, hchosen, hall⟩
-  obtain ⟨hindex, hselected⟩ := hchosen hcount
-  exact hbad ⟨hindex, fun i hi => by linarith [hall i hi]⟩
+  refine le_trans ?_ <|
+    iterate_failure_toReal_le_mul count (OracleComp.selectStep trials test) (0, 0, 0)
+      (SelectionInvariant trials (fun i => (eval (test i) true).toReal) ε)
+      (by simp [SelectionInvariant]) herror fun i hi _ hstate => by
+        rw [OracleComp.selectStep, eval_map, PMF.toOuterMeasure_map_apply, hstate.1]
+        exact le_trans (Probability.PMF.toOuterMeasure_toReal_mono _ fun s hbad =>
+          by_contra fun h => hbad (hstate.update s (lt_of_not_ge h).le)) (hestimate i hi)
+  exact Probability.PMF.toOuterMeasure_toReal_mono _ fun ⟨_, _, _⟩ hbad ⟨_, _, hch, hall⟩ =>
+    let ⟨hidx, _⟩ := hch hcount; hbad ⟨hidx, fun i hi => by linarith [hall i hi]⟩
 
 /-- A polynomial trial budget selects within twice the requested inverse tolerance of the best
 candidate, with one exponentially small failure term per candidate. -/
@@ -210,21 +193,19 @@ theorem selectBest_test_error_le (count confidence inverseTolerance : ℕ)
       let chosen ← OracleComp.selectBest count ((confidence + 1) * inverseTolerance ^ 2) test
       test chosen) false).toReal ≤ (eval (test i) false).toReal + 2 / inverseTolerance +
         count * (1 / 2 : ℝ) ^ confidence := by
-  have hselect := selectBest_error_pow count confidence inverseTolerance (by lia) htolerance test
   have hfailure := Probability.PMF.toOuterMeasure_bind_failure_toReal_le
     (eval (OracleComp.selectBest count ((confidence + 1) * inverseTolerance ^ 2) test))
     (fun chosen => eval (test chosen))
     {chosen | chosen < count ∧ ∀ j < count,
       (eval (test j) true).toReal ≤ (eval (test chosen) true).toReal + 2 / inverseTolerance}
-    {false} (error := (eval (test i) false).toReal + 2 / inverseTolerance)
-    (by positivity) (by
-      intro chosen _ hgood
+    {false} (error := (eval (test i) false).toReal + 2 / inverseTolerance) (by positivity)
+    fun chosen _ hgood => by
       simp only [PMF.toOuterMeasure_apply_singleton]
       linarith [Probability.PMF.toReal_true_add_toReal_false (eval (test chosen)),
-        Probability.PMF.toReal_true_add_toReal_false (eval (test i)), hgood.2 i hi])
+        Probability.PMF.toReal_true_add_toReal_false (eval (test i)), hgood.2 i hi]
   simp only [Set.compl_ofPred, PMF.toOuterMeasure_apply_singleton] at hfailure
   rw [eval_bind]
-  linarith
+  linarith [selectBest_error_pow count confidence inverseTolerance (by lia) htolerance test]
 
 /-- Empirical selection from a nonempty list loses at most twice the estimation tolerance
 relative to every listed candidate, except for one small failure term per candidate. -/
@@ -240,13 +221,11 @@ theorem selectFrom_error_pow {α : Type} (values : List α) (hvalues : 0 < value
   simp only [OracleComp.selectFrom, bind_pure_comp, eval_map, PMF.toOuterMeasure_map_apply]
   refine le_trans ?_ (selectBest_error_pow values.length confidence inverseTolerance hvalues
     htolerance (fun i => test (values[i]?.getD fallback)))
-  apply Probability.PMF.toOuterMeasure_toReal_mono
-  rintro chosen hbad ⟨hchosen, hbest⟩
-  refine hbad ⟨?_, fun value hmem => ?_⟩
-  · simp only [List.getElem?_eq_getElem hchosen, Option.getD_some]
-    exact List.getElem_mem hchosen
-  · obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp hmem
-    simpa only [List.getElem?_eq_getElem hi, Option.getD_some] using hbest i hi
+  exact Probability.PMF.toOuterMeasure_toReal_mono _ fun chosen hbad ⟨hchosen, hbest⟩ =>
+    hbad ⟨by simpa only [List.getElem?_eq_getElem hchosen, Option.getD_some] using
+        List.getElem_mem hchosen,
+      fun value hmem => let ⟨i, hi, heq⟩ := List.mem_iff_getElem.mp hmem
+        by simpa only [heq, List.getElem?_eq_getElem hi, Option.getD_some] using hbest i hi⟩
 
 /-- A noticeable chance of drawing a good candidate can be amplified by sampling a pool and
 estimating every candidate. The two failure terms pay separately for discovery and selection. -/
@@ -260,34 +239,29 @@ theorem sampleBest_error_pow {α : Type} (source : ProbComp α) (test : α → P
         {chosen | ¬ threshold - 2 / inverseTolerance ≤ (eval (test chosen) true).toReal}).toReal ≤
       (((confidence + 1) * inverseSuccess ^ 2 : ℕ) + 1) * (1 / 2 : ℝ) ^ confidence := by
   let count := (confidence + 1) * inverseSuccess ^ 2
-  have hcount : 0 < count := by dsimp only [count]; positivity
-  have hdiscover := replicate_failure_pow source
-    (fun value => threshold ≤ (eval (test value) true).toReal) confidence inverseSuccess
-    hsuccess hgood
+  have hcount : 0 < count := by positivity
   have hselect := Probability.PMF.toOuterMeasure_bind_failure_toReal_le
     (eval (OracleComp.replicate count source))
     (fun values => eval (OracleComp.selectFrom values
       ((confidence + 1) * inverseTolerance ^ 2) test fallback))
     {values | ∃ value ∈ values, threshold ≤ (eval (test value) true).toReal}
     {chosen | ¬ threshold - 2 / inverseTolerance ≤ (eval (test chosen) true).toReal}
-    (error := count * (1 / 2 : ℝ) ^ confidence) (by positivity) (by
-      intro values hvalues hgood
-      have hlength := ((mem_support_replicate_iff count source values).mp hvalues).1
-      have h := selectFrom_error_pow values (by lia) confidence inverseTolerance htolerance
-        test fallback
-      rw [hlength] at h
-      refine le_trans (Probability.PMF.toOuterMeasure_toReal_mono _ ?_) h
-      intro chosen hbad hchosen
-      obtain ⟨value, hmem, hvalue⟩ := hgood
-      exact hbad (by linarith [hchosen.2 value hmem]))
+    (error := count * (1 / 2 : ℝ) ^ confidence) (by positivity)
+    fun values hvalues ⟨v, hmem, hv⟩ => by
+      have hlen := ((mem_support_replicate_iff count source values).mp hvalues).1
+      refine le_trans ?_ (hlen ▸ selectFrom_error_pow values (by lia) confidence inverseTolerance
+        htolerance test fallback)
+      exact Probability.PMF.toOuterMeasure_toReal_mono _ fun _ hbad hch =>
+        hbad (by linarith [hch.2 v hmem])
   simp only [Set.compl_ofPred] at hselect
-  change ((eval (OracleComp.sampleBest count _ source test fallback)).toOuterMeasure _).toReal ≤ _
   rw [OracleComp.sampleBest, eval_bind]
-  calc
-    _ ≤ _ := hselect
-    _ ≤ (1 / 2 : ℝ) ^ confidence + count * (1 / 2 : ℝ) ^ confidence := by
-      gcongr
-    _ = _ := by dsimp only [count]; push_cast; ring
+  have hdisc := replicate_failure_pow source
+    (fun value => threshold ≤ (eval (test value) true).toReal)
+    confidence inverseSuccess hsuccess hgood
+  have hring : (count : ℝ) * (1 / 2 : ℝ) ^ confidence + (1 / 2 : ℝ) ^ confidence =
+      (((confidence + 1) * inverseSuccess ^ 2 : ℕ) + 1) * (1 / 2 : ℝ) ^ confidence := by
+    dsimp only [count]; push_cast; ring
+  linarith
 
 end ProbComp
 

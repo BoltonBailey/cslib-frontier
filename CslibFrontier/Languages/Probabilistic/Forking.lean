@@ -12,9 +12,6 @@ public import CslibFrontier.Languages.Probabilistic.QueryCount
 public import CslibFrontier.Probability.Forking
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Presample
-import CslibFrontier.Languages.Probabilistic.Repeat
-import CslibFrontier.Probability.PMF
-import CslibFrontier.Probability.Product
 import CslibFrontier.Tactic.ENNRealToReal
 
 /-!
@@ -134,9 +131,7 @@ theorem runWithAnswers_bind {β : Type} (default : H) (program : OracleComp (fun
   | pure a => rfl
   | query_bind q cont ih =>
     rw [PFunctor.FreeM.bind_eq_bind, bind_assoc, runWithAnswers_query_bind, ih]
-    cases answers with
-    | nil => simp
-    | cons _ _ => rfl
+    cases answers <;> simp
 
 /-- Mapping a program's result maps the result of its run and keeps its queries. -/
 theorem runWithAnswers_map {β : Type} (default : H) (f : α → β)
@@ -144,8 +139,7 @@ theorem runWithAnswers_map {β : Type} (default : H) (f : α → β)
     runWithAnswers default (f <$> program) answers =
       (f (runWithAnswers default program answers).1,
         (runWithAnswers default program answers).2) := by
-  rw [← bind_pure_comp, runWithAnswers_bind]
-  simp only [runWithAnswers_pure, List.append_nil]
+  simp only [← bind_pure_comp, runWithAnswers_bind, runWithAnswers_pure, List.append_nil]
 
 /-- A program making at most `n` calls asks at most `n` queries on every list of answers. -/
 theorem IsQueryBounded.length_runWithAnswers_le (default : H)
@@ -228,14 +222,12 @@ private theorem eval_replicate_uniform [Fintype H] [Nonempty H] (q : ℕ) :
       (PMF.uniformOfFintype (Fin q → H)).map List.ofFn := by
   induction q with
   | zero =>
-    have hconst : (List.ofFn : (Fin 0 → H) → List H) = Function.const _ [] :=
-      funext fun _ => List.ofFn_zero
-    simp [replicate_zero, hconst]
+    simp [replicate_zero, show (List.ofFn : (Fin 0 → H) → List H) = Function.const _ [] from
+      funext fun _ => List.ofFn_zero]
   | succ q ih =>
     rw [replicate_succ, ← Probability.PMF.pi_uniformOfFintype, Probability.PMF.pi_fin_succ,
       Probability.PMF.pi_uniformOfFintype]
-    simp only [ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_uniform, ih, PMF.map_bind,
-      PMF.map_comp, Function.comp_def, List.ofFn_succ, Fin.cons_zero, Fin.cons_succ]
+    simp only [pmf_norm, ProbComp.eval_uniform, ih, List.ofFn_succ, Fin.cons_zero, Fin.cons_succ]
 
 /-- The lazy law of uniform answers is the law of `q` presampled uniform answers, for a program
 asking at most `q` queries: an instance of the presampling theorem
@@ -247,8 +239,7 @@ theorem interpret_uniform_eq [Fintype H] [Nonempty H] (default : H)
         (runWithAnswers default program (List.ofFn h)).1 := by
   have hp := congrArg (PMF.map Prod.fst) <| hq.probOracleComp.eval_presample (ProbComp.uniform H)
     default (fun v _ s => (pure (v, s) : ProbComp (H × Unit))) ()
-  simp only [eval_run_uniform, ProbComp.eval_bind, eval_replicate_uniform, eval_run_withSampleList,
-    PMF.bind_map, PMF.map_bind, PMF.map_comp, PMF.pure_map, Function.comp_def] at hp
+  simp only [eval_run_uniform, eval_replicate_uniform, eval_run_withSampleList, pmf_norm] at hp
   exact (PMF.map_id _).symm.trans hp.symm
 
 /-- Answer queries uniformly as they come, counting them in the state. -/
@@ -299,11 +290,10 @@ theorem run_interpret_countingUniform_eq [Fintype H] [Nonempty H] (default : H)
       (PMF.uniformOfFintype (Fin q → H)).map fun h =>
         ((runWithAnswers default program (List.ofFn h)).1,
           count + (runWithAnswers default program (List.ofFn h)).2.length) := by
-  have hp := hq.probOracleComp.eval_presample (ProbComp.uniform H) default
-    (fun v _ n => (pure (v, n + 1) : ProbComp (H × ℕ))) count
-  simp only [eval_run_counting, ProbComp.eval_bind, eval_replicate_uniform,
-    eval_run_withSampleList_count, PMF.bind_map, Function.comp_def] at hp
-  exact hp.symm
+  simpa only [eval_run_counting, eval_replicate_uniform, eval_run_withSampleList_count, pmf_norm,
+      PMF.map]
+    using (hq.probOracleComp.eval_presample (ProbComp.uniform H) default
+      (fun v _ n => (pure (v, n + 1) : ProbComp (H × ℕ))) count).symm
 
 /-! ### Forking -/
 
@@ -315,10 +305,9 @@ def validIndex (q count : ℕ) (position : Option ℕ) : Option (Fin q) :=
 /-- A valid index is a named position below `q` and below the number of queries made. -/
 theorem validIndex_eq_some {q count : ℕ} {position : Option ℕ} {j : Fin q}
     (h : validIndex q count position = some j) : position = some j.val ∧ j.val < count := by
-  cases position with
-  | none => simp [validIndex] at h
-  | some p =>
-    simp only [validIndex, Option.bind_some] at h
+  rcases position with _ | p
+  · simp [validIndex] at h
+  · simp only [validIndex, Option.bind_some] at h
     split_ifs at h with hp
     exact Option.some.inj h ▸ ⟨rfl, hp.2⟩
 
@@ -353,14 +342,11 @@ theorem le_add_sqrt_fork (first : PMF S)
       let s ← first
       let run ← (interpret countingUniform (program s)).run 0
       return (validIndex q run.2 run.1.1).isSome : PMF Bool) =
-      Forking.accept first (forkingAlgorithm default q program) by
-    exact this ▸ Forking.le_add_sqrt_fork first _
-  simp only [Forking.accept, forkingAlgorithm, Probability.PMF.monad_bind_eq_bind,
-    Probability.PMF.monad_pure_eq_pure]
-  refine congrArg _ (funext fun s => ?_)
-  rw [run_interpret_countingUniform_eq default (program s) (hq s), PMF.bind_map]
-  simp only [zero_add]
-  rfl
+      Forking.accept first (forkingAlgorithm default q program) from
+    this ▸ Forking.le_add_sqrt_fork first _
+  simp only [Forking.accept, forkingAlgorithm, pmf_norm]
+  exact congrArg _ (funext fun s => by
+    simp only [run_interpret_countingUniform_eq default (program s) (hq s), pmf_norm, zero_add])
 
 /-- The forking lemma for oracle programs (`le_add_sqrt_fork`) in the form a reduction uses it:
 if an event has probability at most `acc + ε`, where `acc` is the probability that the program
@@ -375,7 +361,7 @@ theorem toReal_le_add_sqrt_fork_of_le (first : PMF S)
       succ) (hsucc : succ ≠ ⊤) :
     p.toReal ≤ q / Fintype.card H + √(q * succ.toReal) + ε.toReal := by
   have h := le_add_sqrt_fork first program default hq
-  simp only [Probability.PMF.monad_bind_eq_bind, Probability.PMF.monad_pure_eq_pure] at h
+  simp only [pmf_norm] at h
   ennreal_to_real at hacc hfork
   linarith [Real.sqrt_le_sqrt (mul_le_mul_of_nonneg_left hfork (Nat.cast_nonneg q))]
 
@@ -397,16 +383,15 @@ theorem mem_support_fork {first : PMF S}
   obtain ⟨hidx, rfl⟩ := Prod.mk.inj hrun
   obtain ⟨hidx', rfl⟩ := Prod.mk.inj hrun'
   obtain ⟨hpos, hlt⟩ := validIndex_eq_some hidx
-  obtain ⟨hpos', -⟩ := validIndex_eq_some hidx'
   have htake : (runWithAnswers default (program s) (List.ofFn h)).2.take (j + 1) =
-      (runWithAnswers default (program s) (List.ofFn h')).2.take (j + 1) := by
-    refine take_runWithAnswers default (program s) (List.ext_getElem (by simp) fun i hi _ => ?_)
-    simp only [List.length_take, List.length_ofFn] at hi
-    simp only [List.getElem_take, List.getElem_ofFn]
-    exact hagree ⟨i, by omega⟩ (Fin.mk_lt_of_lt_val (by omega))
-  refine ⟨s, hs, h, h', hagree, hne, rfl, rfl, hpos, hpos', htake,
-    _, List.getElem?_eq_getElem hlt, ?_⟩
-  simpa only [List.getElem?_take, Nat.lt_succ_self, ite_true, List.getElem?_eq_getElem hlt] using
-    (congrArg (·[j.val]?) htake).symm
+      (runWithAnswers default (program s) (List.ofFn h')).2.take (j + 1) :=
+    take_runWithAnswers default (program s) (List.ext_getElem (by simp) fun i hi _ => by
+      simp only [List.length_take, List.length_ofFn] at hi
+      simp only [List.getElem_take, List.getElem_ofFn]
+      exact hagree ⟨i, by omega⟩ (Fin.mk_lt_of_lt_val (by omega)))
+  exact ⟨s, hs, h, h', hagree, hne, rfl, rfl, hpos, (validIndex_eq_some hidx').1, htake,
+    _, List.getElem?_eq_getElem hlt, by
+      simpa only [List.getElem?_take, Nat.lt_succ_self, ite_true,
+        List.getElem?_eq_getElem hlt] using (congrArg (·[j.val]?) htake).symm⟩
 
 end Cslib.OracleComp

@@ -118,14 +118,11 @@ inverse queries in `ran(cache)` are answered from `cache` without calling the un
 /-- One step of `bidirDedupStep` issues at most `1` underlying oracle query. -/
 theorem isQueryBounded_bidirDedupStep (q : PermQuery α) (cache : Cache α) :
     IsQueryBounded (bidirDedupStep q cache) 1 := by
-  cases h : cachedAnswer cache q with
-  | some a =>
-    rw [bidirDedupStep_of_cachedAnswer_eq_some h]
-    exact IsCostBounded.pure (a, cache) 1
-  | none =>
-    rw [bidirDedupStep_of_cachedAnswer_eq_none h]
+  cases h : cachedAnswer cache q
+  · rw [bidirDedupStep_of_cachedAnswer_eq_none h]
     simpa using (IsCostBounded.query (spec := PermOracleSpec α) q).bind
       fun a => IsCostBounded.pure (a, PermQuery.toCacheEntry ⟨q, a⟩ :: cache) 0
+  · exact bidirDedupStep_of_cachedAnswer_eq_some h ▸ IsCostBounded.pure (_, cache) 1
 
 /-- Running `bidirDedupStep` from any initial `cache` preserves `Q`-query bounds. -/
 theorem isQueryBounded_run_bidirDedupStep {β : Type}
@@ -151,20 +148,16 @@ theorem map_fst_interpret_bidirDedupStep_evalPerm {β : Type} (π : Equiv.Perm �
       ((OracleComp.interpret bidirDedupStep program).run cache)).map Prod.fst =
     OracleComp.interpret (fun q => PMF.pure (evalPerm π q)) program := by
   induction program using OracleComp.induction generalizing cache with
-  | pure a =>
-    simp [PMF.pure_map]
+  | pure a => simp [PMF.pure_map]
   | query_bind q cont ih =>
     rw [PFunctor.FreeM.bind_eq_bind]
     simp only [interp_norm, StateT.run_bind, Probability.PMF.monad_bind_eq_bind, PMF.pure_bind]
-    cases h : cachedAnswer cache q with
-    | some a =>
-      rw [StateT.run, bidirDedupStep_of_cachedAnswer_eq_some h]
-      simp only [interp_norm, pmf_norm, hcache.evalPerm_eq_of_cachedAnswer_eq_some h]
-      exact ih a hcache
-    | none =>
-      rw [StateT.run, bidirDedupStep_of_cachedAnswer_eq_none h]
-      simp only [interp_norm, pmf_norm]
+    cases h : cachedAnswer cache q
+    · simp only [StateT.run, bidirDedupStep_of_cachedAnswer_eq_none h, interp_norm, pmf_norm]
       exact ih (evalPerm π q) (agreesWith_cons_toCacheEntry_iff.mpr ⟨rfl, hcache⟩)
+    · simp only [StateT.run, bidirDedupStep_of_cachedAnswer_eq_some h, interp_norm, pmf_norm,
+        hcache.evalPerm_eq_of_cachedAnswer_eq_some h]
+      exact ih _ hcache
 
 /-- **Exact `evalPerm` equivalence for `bidirDedup`**: deduplicating a bidirectional permutation
 program does not change its output distribution against `evalPerm π`. -/
@@ -189,21 +182,19 @@ private theorem bidirDedupStep_transcript_inv {β σ : Type}
   induction program using OracleComp.induction generalizing cache s transcript with
   | pure a =>
     supp_cases hmem [OracleComp.run_interpret_pure]
-    exact ⟨rfl, List.nodup_nil, fun _ h => False.elim (List.not_mem_nil h)⟩
+    exact ⟨rfl, List.nodup_nil, fun _ h => (List.not_mem_nil h).elim⟩
   | query_bind q cont ih =>
     rw [PFunctor.FreeM.bind_eq_bind] at hmem
     simp only [interp_norm, StateT.run_bind, Probability.PMF.monad_bind_eq_bind] at hmem
-    have hstep : (bidirDedupStep q).run cache = bidirDedupStep q cache := rfl
     cases hq : cachedAnswer cache q with
     | some a =>
-      rw [hstep, bidirDedupStep_of_cachedAnswer_eq_some hq] at hmem
-      simp only [interp_norm, pmf_norm] at hmem
+      simp only [show (bidirDedupStep q).run cache = bidirDedupStep q cache from rfl,
+        bidirDedupStep_of_cachedAnswer_eq_some hq, interp_norm, pmf_norm] at hmem
       exact ih a hmem
     | none =>
-      rw [hstep, bidirDedupStep_of_cachedAnswer_eq_none hq] at hmem
-      supp_cases hmem [pmf_norm, OracleComp.interpret_bind, OracleComp.interpret_query,
-        OracleComp.interpret_pure, StateT.run_bind, StateT.run_pure] with
-        ⟨⟨a, s₁, tr₁⟩, hfirst, hrest⟩
+      rw [show (bidirDedupStep q).run cache = bidirDedupStep q cache from rfl,
+        bidirDedupStep_of_cachedAnswer_eq_none hq] at hmem
+      supp_cases hmem [pmf_norm, interp_norm] with ⟨⟨a, s₁, tr₁⟩, hfirst, hrest⟩
       supp_cases hfirst [StateT.run, OracleComp.withTranscript] with ⟨⟨a', _⟩, -, rfl, rfl, rfl⟩
       rw [OracleComp.run_interpret_withTranscript_append] at hrest
       supp_cases hrest with ⟨⟨⟨_, _⟩, _, fresh⟩, hfresh, ⟨rfl, rfl⟩, rfl, rfl⟩
@@ -211,26 +202,14 @@ private theorem bidirDedupStep_transcript_inv {β σ : Type}
       have hold (q' : PermQuery α) (hq' : q' ∈ fresh.map Sigma.fst) :
           q' ≠ q ∧ cachedAnswer cache q' = none := by
         have h := hmiss q' hq'
-        cases q' with
-        | forward x =>
-          obtain ⟨hne, h⟩ := List.forall_mem_cons.mp (lookup_eq_none_iff.mp h)
-          exact ⟨fun hEq => hne (by cases hEq; rfl), lookup_eq_none_iff.mpr h⟩
-        | inverse y =>
-          obtain ⟨hne, h⟩ := List.forall_mem_cons.mp (invLookup_eq_none_iff.mp h)
-          exact ⟨fun hEq => hne (by cases hEq; rfl), invLookup_eq_none_iff.mpr h⟩
-      refine ⟨?_, ?_, ?_⟩
-      · simp only [List.map_append, List.map_cons, List.map_nil, List.append_assoc,
-          List.singleton_append, hceq]
-      · rw [List.map_append, List.map_cons, List.map_nil, List.nodup_append]
-        refine ⟨hnodup, List.nodup_singleton _, fun q' hq' q'' hq'' => ?_⟩
-        rw [List.mem_singleton] at hq''
-        exact hq'' ▸ (hold q' hq').1
-      · intro q' hq'
-        rw [List.map_append, List.map_cons, List.map_nil, List.mem_append,
-          List.mem_singleton] at hq'
-        rcases hq' with hq' | rfl
-        · exact (hold q' hq').2
-        · exact hq
+        cases q' <;> simp only [cachedAnswer, lookup_eq_none_iff, invLookup_eq_none_iff,
+          List.forall_mem_cons] at h ⊢ <;>
+          exact ⟨fun hEq => h.1 (by cases hEq; rfl), h.2⟩
+      simp only [List.map_append, List.map_cons, List.map_nil, List.append_assoc,
+        List.singleton_append, List.nodup_append, List.nodup_singleton, List.mem_append,
+        List.mem_singleton, hceq]
+      exact ⟨trivial, ⟨hnodup, trivial, fun q' hq' _ hq'' => hq'' ▸ (hold q' hq').1⟩,
+        fun q' hq' => hq'.elim (fun h => (hold q' h).2) (· ▸ hq)⟩
 
 /-- Against any stateful handler `oracle`, the final deduplication cache after running
 `bidirDedupStep` from `cache` equals `transcript.map PermQuery.toCacheEntry ++ cache`. -/
@@ -299,10 +278,10 @@ theorem length_cache_le_of_mem_support_run_bidirDedupStep {β σ : Type}
   rw [← OracleComp.run_interpret_withTranscript oracle
     ((OracleComp.interpret bidirDedupStep program).run cache) s []] at hmem
   supp_cases hmem with ⟨⟨⟨_, _⟩, _, transcript⟩, htr, ⟨rfl, rfl⟩, rfl⟩
-  have hceq := cache_eq_of_mem_support_withTranscript_bidirDedupStep oracle program htr
-  have hlen := (isQueryBounded_run_bidirDedupStep hQ cache).length_transcript_le oracle htr
-  rw [hceq, List.length_append, List.length_map, Nat.add_comm]
-  exact Nat.add_le_add_left hlen cache.length
+  rw [cache_eq_of_mem_support_withTranscript_bidirDedupStep oracle program htr,
+    List.length_append, List.length_map, Nat.add_comm]
+  exact Nat.add_le_add_left
+    ((isQueryBounded_run_bidirDedupStep hQ cache).length_transcript_le oracle htr) cache.length
 
 /-- Against any stateful handler `oracle`, running `bidirDedup` on a `Q`-query-bounded program
 produces a cache of length at most `Q`. -/
@@ -336,20 +315,16 @@ theorem agreesWith_and_pairwise_of_mem_support_run_bidirDedupStep {β : Type} (�
   | query_bind q cont ih =>
     rw [PFunctor.FreeM.bind_eq_bind] at hmem
     simp only [interp_norm, StateT.run_bind, Probability.PMF.monad_bind_eq_bind] at hmem
-    cases hq : cachedAnswer cache q with
-    | some a =>
-      rw [StateT.run, bidirDedupStep_of_cachedAnswer_eq_some hq] at hmem
-      simp only [interp_norm, pmf_norm] at hmem
-      exact ih a hπ hp1 hmem
-    | none =>
-      rw [StateT.run, bidirDedupStep_of_cachedAnswer_eq_none hq] at hmem
-      simp only [interp_norm, pmf_norm] at hmem
+    cases hq : cachedAnswer cache q
+    · simp only [StateT.run, bidirDedupStep_of_cachedAnswer_eq_none hq,
+        interp_norm, pmf_norm] at hmem
       have hx : cache.lookup (PermQuery.toCacheEntry ⟨q, evalPerm π q⟩).1 = none := by
-        cases q with
-        | forward x => exact hq
-        | inverse y => exact hπ.lookup_symm_apply_eq_none hq
+        cases q <;> [exact hq; exact hπ.lookup_symm_apply_eq_none hq]
       exact ih (evalPerm π q) (agreesWith_cons_toCacheEntry_iff.mpr ⟨rfl, hπ⟩)
         (List.pairwise_cons.mpr ⟨fun e he => (lookup_eq_none_iff.mp hx e he).symm, hp1⟩) hmem
+    · simp only [StateT.run, bidirDedupStep_of_cachedAnswer_eq_some hq,
+        interp_norm, pmf_norm] at hmem
+      exact ih _ hπ hp1 hmem
 
 /-- Evaluating `bidirDedup` against `evalPerm π` produces a cache agreeing with `π` whose domain and
 range entries are both pairwise distinct. -/

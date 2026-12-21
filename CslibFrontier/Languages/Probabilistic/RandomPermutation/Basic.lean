@@ -101,8 +101,7 @@ theorem interpret_evalPerm_liftForward {α β : Type} (π : Equiv.Perm α)
     (program : OracleComp (fun _ : α => α) β) :
     OracleComp.interpret (fun q => PMF.pure (evalPerm π q)) (liftForward program) =
       OracleComp.interpret (fun x => PMF.pure (π x)) program := by
-  rw [liftForward, OracleComp.interpret_interpret]
-  simp
+  simp [liftForward, OracleComp.interpret_interpret]
 
 /-- Lifting a forward-only program preserves query bounds. -/
 theorem isQueryBounded_liftForward {α β : Type} {program : OracleComp (fun _ : α => α) β} {Q : ℕ}
@@ -270,21 +269,22 @@ to `(x, y) :: cache` when `x` and `y` are fresh. -/
 theorem AgreesWith.trans_swap_of_lookup_eq_none {cache : Cache α} {π : Equiv.Perm α}
     (hπ : AgreesWith cache π) {x y : α} (hx : cache.lookup x = none)
     (hy : invLookup cache y = none) :
-    AgreesWith ((x, y) :: cache) (π.trans (Equiv.swap (π x) y)) := by
-  refine (agreesWith_cons _ _ _).mpr ⟨by simp, fun e he => ?_⟩
-  have hne1 : e.2 ≠ π x := hπ e he ▸ fun h => lookup_eq_none_iff.mp hx e he (π.injective h)
-  simp [hπ e he, Equiv.swap_apply_of_ne_of_ne hne1 (invLookup_eq_none_iff.mp hy e he)]
+    AgreesWith ((x, y) :: cache) (π.trans (Equiv.swap (π x) y)) :=
+  (agreesWith_cons _ _ _).mpr ⟨by simp, fun e he => by
+    simp [hπ e he, Equiv.swap_apply_of_ne_of_ne
+      (hπ e he ▸ fun h => lookup_eq_none_iff.mp hx e he (π.injective h))
+      (invLookup_eq_none_iff.mp hy e he)]⟩
 
 /-- Pre-composing a permutation agreeing with `cache` by `Equiv.swap (π.symm y) x` extends
 agreement to `(x, y) :: cache` when `x` and `y` are fresh. -/
 theorem AgreesWith.swap_trans_of_invLookup_eq_none {cache : Cache α} {π : Equiv.Perm α}
     (hπ : AgreesWith cache π) {x y : α} (hx : cache.lookup x = none)
     (hy : invLookup cache y = none) :
-    AgreesWith ((x, y) :: cache) ((Equiv.swap (π.symm y) x).trans π) := by
-  refine (agreesWith_cons _ _ _).mpr ⟨by simp, fun e he => ?_⟩
-  have hne1 : e.1 ≠ π.symm y := fun h =>
-    invLookup_eq_none_iff.mp hy e he ((hπ e he).symm.trans (π.eq_symm_apply.mp h))
-  rw [Equiv.trans_apply, Equiv.swap_apply_of_ne_of_ne hne1 (lookup_eq_none_iff.mp hx e he), hπ e he]
+    AgreesWith ((x, y) :: cache) ((Equiv.swap (π.symm y) x).trans π) :=
+  (agreesWith_cons _ _ _).mpr ⟨by simp, fun e he => by
+    rw [Equiv.trans_apply, Equiv.swap_apply_of_ne_of_ne
+      (fun h => invLookup_eq_none_iff.mp hy e he ((hπ e he).symm.trans (π.eq_symm_apply.mp h)))
+      (lookup_eq_none_iff.mp hx e he), hπ e he]⟩
 
 /-- A cache is a partial bijection when at least one permutation on `α` extends it. -/
 @[expose] def IsPartialBijection (cache : Cache α) : Prop :=
@@ -346,11 +346,7 @@ theorem agreesWith_cons_toCacheEntry_iff {cache : Cache α} {π : Equiv.Perm α}
     {q : PermQuery α} {a : α} :
     AgreesWith (PermQuery.toCacheEntry ⟨q, a⟩ :: cache) π ↔
       evalPerm π q = a ∧ AgreesWith cache π := by
-  cases q with
-  | forward x => exact agreesWith_cons _ _ _
-  | inverse y =>
-    rw [agreesWith_cons]
-    exact and_congr_left' (π.symm_apply_eq.trans eq_comm).symm
+  cases q <;> simp [PermQuery.toCacheEntry, evalPerm, Equiv.eq_symm_apply, eq_comm]
 
 /-- Shared lookup-and-branch step for a bidirectional permutation cache in monad `m`: return
 `(a, cache)` on a hit `cachedAnswer cache q = some a`, and otherwise run `onMiss cache q` to draw
@@ -438,33 +434,24 @@ private lemma card_sdiff_map_ge {cache : Cache α} (proj : α × α → α) (s :
     (hs : Finset.univ \ (cache.map proj).toFinset ⊆ s) :
     Fintype.card α - cache.length ≤ s.card := by
   calc Fintype.card α - cache.length
-      ≤ Fintype.card α - (cache.map proj).toFinset.card := by
-        have h1 : (cache.map proj).toFinset.card ≤ cache.length := by
-          simpa using (cache.map proj).toFinset_card_le
-        omega
-    _ = (Finset.univ \ (cache.map proj).toFinset).card := by
-        rw [Finset.card_sdiff, Finset.inter_univ, Finset.card_univ]
-    _ ≤ s.card := Finset.card_le_card hs
+      ≤ Fintype.card α - (cache.map proj).toFinset.card :=
+        Nat.sub_le_sub_left (by simpa using (cache.map proj).toFinset_card_le) _
+    _ ≤ s.card := by
+        simpa [Finset.card_sdiff, Finset.card_univ] using Finset.card_le_card hs
 
 /-- The number of unused domain elements is at least `|α| - cache.length`. -/
 theorem card_unusedDomain_ge (cache : Cache α) :
-    Fintype.card α - cache.length ≤ (unusedDomain cache).card := by
-  refine card_sdiff_map_ge Prod.fst (unusedDomain cache) fun x hx => ?_
-  rw [Finset.mem_sdiff, List.mem_toFinset] at hx
-  rw [mem_unusedDomain_iff]
-  by_contra hne
-  obtain ⟨y, hy⟩ := Option.ne_none_iff_exists'.mp hne
-  exact hx.2 (List.mem_map.mpr ⟨(x, y), mem_of_lookup_eq_some hy, rfl⟩)
+    Fintype.card α - cache.length ≤ (unusedDomain cache).card :=
+  card_sdiff_map_ge Prod.fst _ fun _ hx => mem_unusedDomain_iff.mpr <|
+    lookup_eq_none_iff.mpr fun e he h1 => (Finset.mem_sdiff.mp hx).2 <|
+      List.mem_toFinset.mpr (List.mem_map.mpr ⟨e, he, h1⟩)
 
 /-- The number of unused range elements is at least `|α| - cache.length`. -/
 theorem card_unusedRange_ge (cache : Cache α) :
-    Fintype.card α - cache.length ≤ (unusedRange cache).card := by
-  refine card_sdiff_map_ge Prod.snd (unusedRange cache) fun y hy => ?_
-  rw [Finset.mem_sdiff, List.mem_toFinset] at hy
-  rw [mem_unusedRange_iff]
-  by_contra hne
-  obtain ⟨x, hx⟩ := Option.ne_none_iff_exists'.mp hne
-  exact hy.2 (List.mem_map.mpr ⟨(x, y), mem_of_invLookup_eq_some hx, rfl⟩)
+    Fintype.card α - cache.length ≤ (unusedRange cache).card :=
+  card_sdiff_map_ge Prod.snd _ fun _ hy => mem_unusedRange_iff.mpr <|
+    invLookup_eq_none_iff.mpr fun e he h2 => (Finset.mem_sdiff.mp hy).2 <|
+      List.mem_toFinset.mpr (List.mem_map.mpr ⟨e, he, h2⟩)
 
 /-- A permutation `π` belongs to `extPerms cache` iff `AgreesWith cache π`. -/
 @[simp] theorem mem_extPerms_iff {cache : Cache α} {π : Equiv.Perm α} :
@@ -472,9 +459,8 @@ theorem card_unusedRange_ge (cache : Cache α) :
   simp [extPerms]
 
 /-- Every permutation extends the empty cache. -/
-@[simp] theorem extPerms_nil : extPerms ([] : Cache α) = Finset.univ := by
-  ext π
-  simp
+@[simp] theorem extPerms_nil : extPerms ([] : Cache α) = Finset.univ :=
+  Finset.filter_true_of_mem fun _ _ => agreesWith_nil _
 
 /-- The extension finset `extPerms cache` is nonempty iff `cache` is a partial bijection. -/
 theorem extPerms_nonempty_iff {cache : Cache α} :
@@ -485,44 +471,43 @@ theorem extPerms_nonempty_iff {cache : Cache α} :
 nonempty. -/
 theorem IsPartialBijection.unusedRange_nonempty {cache : Cache α}
     (h : IsPartialBijection cache) {x : α} (hx : cache.lookup x = none) :
-    (unusedRange cache).Nonempty := by
-  obtain ⟨π, hπ⟩ := h
-  exact ⟨π x, mem_unusedRange_iff.mpr (hπ.invLookup_apply_eq_none hx)⟩
+    (unusedRange cache).Nonempty :=
+  let ⟨π, hπ⟩ := h
+  ⟨π x, mem_unusedRange_iff.mpr (hπ.invLookup_apply_eq_none hx)⟩
 
 /-- When `cache` is a partial bijection and `y` is outside its range, `unusedDomain cache` is
 nonempty. -/
 theorem IsPartialBijection.unusedDomain_nonempty {cache : Cache α}
     (h : IsPartialBijection cache) {y : α} (hy : invLookup cache y = none) :
-    (unusedDomain cache).Nonempty := by
-  obtain ⟨π, hπ⟩ := h
-  exact ⟨π.symm y, mem_unusedDomain_iff.mpr (hπ.lookup_symm_apply_eq_none hy)⟩
+    (unusedDomain cache).Nonempty :=
+  let ⟨π, hπ⟩ := h
+  ⟨π.symm y, mem_unusedDomain_iff.mpr (hπ.lookup_symm_apply_eq_none hy)⟩
 
 /-- Post-composing with `Equiv.swap y₁ y₂` bijects extensions of `(x, y₁) :: cache` onto
 extensions of `(x, y₂) :: cache` whenever `y₁, y₂ ∈ unusedRange cache`. -/
 private theorem card_extPerms_cons_eq_of_unusedRange {cache : Cache α} (x : α)
     {y₁ y₂ : α} (hy₁ : y₁ ∈ unusedRange cache) (hy₂ : y₂ ∈ unusedRange cache) :
-    (extPerms ((x, y₁) :: cache)).card = (extPerms ((x, y₂) :: cache)).card := by
-  refine Finset.card_equiv (Equiv.mulLeft (Equiv.swap y₁ y₂)) fun π => ?_
-  have hfix (e : α × α) (he : e ∈ cache) : Equiv.swap y₁ y₂ e.2 = e.2 :=
-    Equiv.swap_apply_of_ne_of_ne (invLookup_eq_none_iff.mp (mem_unusedRange_iff.mp hy₁) e he)
-      (invLookup_eq_none_iff.mp (mem_unusedRange_iff.mp hy₂) e he)
-  simp only [mem_extPerms_iff, agreesWith_cons, Equiv.coe_mulLeft, Equiv.Perm.mul_apply,
-    Equiv.swap_apply_eq_iff, Equiv.swap_apply_right]
-  exact and_congr_right' (forall₂_congr fun e he => by
-    rw [Equiv.Perm.mul_apply, Equiv.swap_apply_eq_iff, hfix e he])
+    (extPerms ((x, y₁) :: cache)).card = (extPerms ((x, y₂) :: cache)).card :=
+  Finset.card_equiv (Equiv.mulLeft (Equiv.swap y₁ y₂)) fun π => by
+    simp only [mem_extPerms_iff, agreesWith_cons, Equiv.coe_mulLeft, Equiv.Perm.mul_apply,
+      Equiv.swap_apply_eq_iff, Equiv.swap_apply_right]
+    refine and_congr_right' (forall₂_congr fun e he => ?_)
+    rw [Equiv.Perm.mul_apply, Equiv.swap_apply_eq_iff,
+      Equiv.swap_apply_of_ne_of_ne (invLookup_eq_none_iff.mp (mem_unusedRange_iff.mp hy₁) e he)
+        (invLookup_eq_none_iff.mp (mem_unusedRange_iff.mp hy₂) e he)]
 
 /-- Pre-composing with `Equiv.swap x₁ x₂` bijects extensions of `(x₁, y) :: cache` onto
 extensions of `(x₂, y) :: cache` whenever `x₁, x₂ ∈ unusedDomain cache`. -/
 private theorem card_extPerms_cons_eq_of_unusedDomain {cache : Cache α} (y : α)
     {x₁ x₂ : α} (hx₁ : x₁ ∈ unusedDomain cache) (hx₂ : x₂ ∈ unusedDomain cache) :
-    (extPerms ((x₁, y) :: cache)).card = (extPerms ((x₂, y) :: cache)).card := by
-  refine Finset.card_equiv (Equiv.mulRight (Equiv.swap x₁ x₂)) fun π => ?_
-  have hfix (e : α × α) (he : e ∈ cache) : Equiv.swap x₁ x₂ e.1 = e.1 :=
-    Equiv.swap_apply_of_ne_of_ne (lookup_eq_none_iff.mp (mem_unusedDomain_iff.mp hx₁) e he)
-      (lookup_eq_none_iff.mp (mem_unusedDomain_iff.mp hx₂) e he)
-  simp only [mem_extPerms_iff, agreesWith_cons, Equiv.coe_mulRight, Equiv.Perm.mul_apply,
-    Equiv.swap_apply_right]
-  exact and_congr_right' (forall₂_congr fun e he => by rw [Equiv.Perm.mul_apply, hfix e he])
+    (extPerms ((x₁, y) :: cache)).card = (extPerms ((x₂, y) :: cache)).card :=
+  Finset.card_equiv (Equiv.mulRight (Equiv.swap x₁ x₂)) fun π => by
+    simp only [mem_extPerms_iff, agreesWith_cons, Equiv.coe_mulRight, Equiv.Perm.mul_apply,
+      Equiv.swap_apply_right]
+    refine and_congr_right' (forall₂_congr fun e he => ?_)
+    rw [Equiv.Perm.mul_apply,
+      Equiv.swap_apply_of_ne_of_ne (lookup_eq_none_iff.mp (mem_unusedDomain_iff.mp hx₁) e he)
+        (lookup_eq_none_iff.mp (mem_unusedDomain_iff.mp hx₂) e he)]
 
 /-- The answers still available to a query that misses `cache`: `unusedRange cache` for a forward
 query and `unusedDomain cache` for an inverse query. -/
@@ -581,12 +566,10 @@ theorem IsPartialBijection.cons_toCacheEntry {cache : Cache α}
 /-- At most `cache.length` elements of `α` lie outside `freshAnswers cache q`. -/
 theorem card_notMem_freshAnswers_le (cache : Cache α) (q : PermQuery α) :
     (Finset.univ.filter fun a : α => a ∉ freshAnswers cache q).card ≤ cache.length := by
-  cases q with
-  | forward x =>
-    simpa [freshAnswers, invLookup, Option.ne_none_iff_isSome] using
+  cases q
+  · simpa [freshAnswers, invLookup, Option.ne_none_iff_isSome] using
       RandomOracle.card_filter_lookup_isSome_le (cache.map Prod.swap)
-  | inverse y =>
-    simpa [freshAnswers, Option.ne_none_iff_isSome] using
+  · simpa [freshAnswers, Option.ne_none_iff_isSome] using
       RandomOracle.card_filter_lookup_isSome_le cache
 
 /-- Partitioning `extPerms cache` by the answer `evalPerm π q` to a query `q` that misses `cache`
@@ -595,17 +578,15 @@ theorem card_extPerms_eq_card_freshAnswers_mul {cache : Cache α} {q : PermQuery
     (hq : cachedAnswer cache q = none) {a : α} (ha : a ∈ freshAnswers cache q) :
     (extPerms cache).card =
       (freshAnswers cache q).card * (extPerms (PermQuery.toCacheEntry ⟨q, a⟩ :: cache)).card := by
-  have hmaps : ∀ π ∈ extPerms cache, evalPerm π q ∈ freshAnswers cache q := fun π hπ =>
-    (mem_extPerms_iff.mp hπ).evalPerm_mem_freshAnswers hq
-  rw [Finset.card_eq_sum_card_fiberwise hmaps]
+  rw [Finset.card_eq_sum_card_fiberwise fun π hπ =>
+    (mem_extPerms_iff.mp hπ).evalPerm_mem_freshAnswers hq]
   have hfiber (a' : α) (ha' : a' ∈ freshAnswers cache q) :
       {π ∈ extPerms cache | evalPerm π q = a'}.card =
         (extPerms (PermQuery.toCacheEntry ⟨q, a⟩ :: cache)).card := by
-    have hset : {π ∈ extPerms cache | evalPerm π q = a'} =
-        extPerms (PermQuery.toCacheEntry ⟨q, a'⟩ :: cache) := by
+    rw [show {π ∈ extPerms cache | evalPerm π q = a'} =
+        extPerms (PermQuery.toCacheEntry ⟨q, a'⟩ :: cache) by
       ext π
-      simp only [Finset.mem_filter, mem_extPerms_iff, agreesWith_cons_toCacheEntry_iff, and_comm]
-    rw [hset]
+      simp only [Finset.mem_filter, mem_extPerms_iff, agreesWith_cons_toCacheEntry_iff, and_comm]]
     cases q with
     | forward x => exact card_extPerms_cons_eq_of_unusedRange x ha' ha
     | inverse y => exact card_extPerms_cons_eq_of_unusedDomain y ha' ha

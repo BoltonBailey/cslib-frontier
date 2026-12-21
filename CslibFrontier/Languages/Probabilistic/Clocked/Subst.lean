@@ -110,7 +110,7 @@ private theorem runWith_liftBind (R : (q : ι) → Part (Option (spec q))) (q : 
   change (OptionT.mk (R q) >>= fun v =>
     OracleComp.interpret (m := OptionT Part) (fun q => OptionT.mk (R q)) (cont v)).run = _
   rw [OptionT.run_bind, Option.elimM, OptionT.run_mk]
-  exact congrArg _ (funext fun r => by cases r <;> rfl)
+  exact congrArg _ (funext fun | some _ | none => rfl)
 
 private theorem interpret_liftBind (o : (q : ι) → Part (spec q)) (q : ι)
     (cont : spec q → OracleComp spec β) :
@@ -126,11 +126,9 @@ private theorem mem_interpret_of_runWith {R : (q : ι) → Part (Option (spec q)
   induction T with
   | pure b' => simpa using Option.some.inj (Part.mem_some_iff.1 h)
   | liftBind q cont ih =>
-    rw [runWith_liftBind] at h
-    rw [interpret_liftBind]
-    obtain ⟨_ | v, hr, h⟩ := Part.mem_bind_iff.1 h
+    obtain ⟨_ | v, hr, h⟩ := Part.mem_bind_iff.1 (runWith_liftBind R q cont ▸ h)
     · simp at h
-    · exact Part.mem_bind_iff.2 ⟨v, hR q v hr, ih v h⟩
+    · exact interpret_liftBind o q cont ▸ Part.mem_bind_iff.2 ⟨v, hR q v hr, ih v h⟩
 
 /-- A finished run stays finished when every finished answer stays the same. -/
 private theorem runWith_eq_of_mono {R R' : (q : ι) → Part (Option (spec q))}
@@ -139,10 +137,9 @@ private theorem runWith_eq_of_mono {R R' : (q : ι) → Part (Option (spec q))}
   induction T with
   | pure b' => exact congrArg Part.some (Part.mem_some_iff.1 h).symm
   | liftBind q cont ih =>
-    rw [runWith_liftBind] at h ⊢
-    obtain ⟨_ | v, hr, h⟩ := Part.mem_bind_iff.1 h
+    obtain ⟨_ | v, hr, h⟩ := Part.mem_bind_iff.1 (runWith_liftBind R q cont ▸ h)
     · simp at h
-    · rw [hR q v hr, Part.bind_some]
+    · rw [runWith_liftBind, hR q v hr, Part.bind_some]
       exact ih v h
 
 /-- If the run against `o` returns `b` and every answer of `R` to a defined query of `o` is that
@@ -154,8 +151,7 @@ private theorem runWith_eq_or {R : (q : ι) → Part (Option (spec q))}
   induction T with
   | pure b' => exact Or.inl (by rw [Part.mem_some_iff.1 h]; rfl)
   | liftBind q cont ih =>
-    rw [interpret_liftBind] at h
-    obtain ⟨v, hv, h⟩ := Part.mem_bind_iff.1 h
+    obtain ⟨v, hv, h⟩ := Part.mem_bind_iff.1 (interpret_liftBind o q cont ▸ h)
     rw [runWith_liftBind]
     rcases hR q v hv with hq | hq <;> rw [hq, Part.bind_some]
     exacts [ih v h, Or.inr rfl]
@@ -168,10 +164,9 @@ private theorem exists_mem_runWith {R : ℕ → (q : ι) → Part (Option (spec 
     {T : OracleComp spec β} {b : β} (h : b ∈ OracleComp.interpret o T) :
     ∃ j, some b ∈ runWith (R j) T := by
   induction T with
-  | pure b' => exact ⟨0, by rw [Part.mem_some_iff.1 h]; exact Part.mem_some _⟩
+  | pure b' => exact ⟨0, Part.mem_some_iff.1 h ▸ Part.mem_some _⟩
   | liftBind q cont ih =>
-    rw [interpret_liftBind] at h
-    obtain ⟨v, hv, h⟩ := Part.mem_bind_iff.1 h
+    obtain ⟨v, hv, h⟩ := Part.mem_bind_iff.1 (interpret_liftBind o q cont ▸ h)
     obtain ⟨j₁, h₁⟩ := ih v h
     obtain ⟨j₀, h₀⟩ := hex q v hv
     refine ⟨max j₀ j₁, ?_⟩
@@ -209,13 +204,12 @@ private theorem attempt_substFrom_succ (j r k : ℕ) :
       rw [OptionT.run_bind, Option.elimM, OracleComp.interpret_bind]
       exact congrArg _ (funext fun | none => rfl | some v => ih v)
   have hrun : OracleComp.interpret o (substRun P h k j).run = tryWith o P h k j := by
-    rw [substRun, OptionT.run_bind, Option.elimM, OracleComp.interpret_bind, hint]
-    change Part.bind _ _ = Part.map _ _
-    rw [← Part.bind_some_eq_map]
-    exact congrArg _ (funext fun r => by rcases r with _ | _ | _ <;> rfl)
+    rw [substRun, OptionT.run_bind, Option.elimM, OracleComp.interpret_bind, hint, tryWith,
+      ← Part.bind_some_eq_map]
+    exact congrArg _ (funext fun | none | some none | some (some _) => rfl)
   change OracleComp.interpret o ((substRun P h k j).run >>= _) = _
   rw [OracleComp.interpret_bind, hrun]
-  exact congrArg _ (funext fun x => by cases x <;> rfl)
+  exact congrArg _ (funext fun | some _ | none => rfl)
 
 variable {o P h}
 
@@ -224,12 +218,10 @@ private theorem mem_substFrom {j : ℕ} {a : α} :
       ∃ i < k + r, some a ∈ tryWith o P h i j
   | 0, k, hm => by simp [substFrom] at hm
   | r + 1, k, hm => by
-    rw [attempt_substFrom_succ] at hm
-    obtain ⟨_ | b, hx, hm⟩ := Part.mem_bind_iff.1 hm
+    obtain ⟨_ | b, hx, hm⟩ := Part.mem_bind_iff.1 (attempt_substFrom_succ o P h j r k ▸ hm)
     · obtain ⟨i, hi, h⟩ := mem_substFrom hm
       exact ⟨i, by omega, h⟩
-    · obtain rfl : b = a := by simpa [eq_comm] using hm
-      exact ⟨k, by omega, hx⟩
+    · exact ⟨k, by omega, Option.some.inj (Part.mem_some_iff.1 hm) ▸ hx⟩
 
 private theorem substFrom_eq_or {j : ℕ} {a : α}
     (ht : ∀ i, tryWith o P h i j = Part.some (some a) ∨ tryWith o P h i j = Part.some none) :
@@ -267,8 +259,8 @@ private theorem mem_attempt_of_mem_tryWith {i j : ℕ} {a : α} (ht : some a ∈
 private theorem tryWith_mono {i j j' : ℕ} {a : α} (ht : some a ∈ tryWith o P h i j)
     (hj : j ≤ j') : tryWith o P h i j' = Part.some (some a) := by
   obtain ⟨_ | _ | b, hr, ⟨⟩⟩ := (Part.mem_map_iff _).1 ht
-  rw [tryWith, runWith_eq_of_mono (fun q v hv => (hh q).mono hv hj) hr, Part.map_some]
-  rfl
+  exact (congrArg (Part.map Option.join)
+    (runWith_eq_of_mono (fun q v hv => (hh q).mono hv hj) hr)).trans rfl
 
 /-- Once `P` finishes with `a` against the composed handler, every try finishes with `a` or runs
 out of fuel. -/
@@ -276,11 +268,9 @@ private theorem tryWith_eq_or_of_mem (hP : Stable (fun q => eval o (h q)) P) {i�
     (ha : some a ∈ attempt (fun q => eval o (h q)) P i₀) (i j : ℕ) :
     tryWith o P h i j = Part.some (some a) ∨ tryWith o P h i j = Part.some none := by
   have hR (q v) (hv : v ∈ eval o (h q)) :=
-    let ⟨k, hk⟩ := (mem_eval_iff (hh q)).1 hv
-    (hh q k v hk j).imp_right And.right
+    let ⟨k, hk⟩ := (mem_eval_iff (hh q)).1 hv; (hh q k v hk j).imp_right And.right
   rcases (hP i₀ a ha i).imp_right And.right with e | e <;>
-    rcases runWith_eq_or hR (e ▸ Part.mem_some _) with e' | e' <;>
-    simp [tryWith, e']
+    rcases runWith_eq_or hR (e ▸ Part.mem_some _) with e' | e' <;> simp [tryWith, e']
 
 /-- Substitution preserves stability: if `P` is stable against the composed handler and every
 handler program is stable against `o`, then `P.subst h` is stable against `o`. -/
@@ -289,9 +279,8 @@ theorem Stable.subst (hP : Stable (fun q => eval o (h q)) P) : Stable o (P.subst
   obtain ⟨i, hij, hi⟩ := mem_substFrom ha
   have ht := tryWith_eq_or_of_mem hh hP (mem_attempt_of_mem_tryWith hh hi)
   rcases le_or_gt j j' with hjj | hjj
-  · exact Or.inl (substFrom_eq_some (ht · j') (tryWith_mono hh hi hjj) (Nat.zero_le i)
-      (by omega))
-  · exact (substFrom_eq_or (ht · j') j' 0).imp_right fun e => ⟨hjj, e⟩
+  · exact Or.inl (substFrom_eq_some (ht · j') (tryWith_mono hh hi hjj) (Nat.zero_le i) (by omega))
+  · exact (substFrom_eq_or (ht · j') j' 0).imp_right (⟨hjj, ·⟩)
 
 /-- **Substitution of a handler.** If `P` is stable against the composed handler and every
 handler program is stable against `o`, then `P.subst h` computes against `o` what `P` computes
@@ -300,15 +289,14 @@ theorem eval_subst (hP : Stable (fun q => eval o (h q)) P) :
     eval o (P.subst h) = eval (fun q => eval o (h q)) P := by
   ext a
   rw [mem_eval_iff (hP.subst hh), mem_eval_iff hP]
-  refine ⟨fun ⟨j, hj⟩ =>
-    let ⟨i, _, hi⟩ := mem_substFrom hj
-    ⟨i, mem_attempt_of_mem_tryWith hh hi⟩, fun ⟨i, hi⟩ => ?_⟩
+  refine ⟨fun ⟨_, hj⟩ => (mem_substFrom hj).imp fun _ h => mem_attempt_of_mem_tryWith hh h.2,
+    fun ⟨i, hi⟩ => ?_⟩
   obtain ⟨j, hj⟩ := exists_mem_runWith (R := fun j q => attempt o (h q) j)
     (fun q v hv => (mem_eval_iff (hh q)).1 hv) (fun q _ _ _ hjj' hv => (hh q).mono hv hjj') hi
   refine ⟨max j (i + 1), ?_⟩
   rw [attempt, subst, substFrom_eq_some (tryWith_eq_or_of_mem hh hP hi · _)
-    (tryWith_mono hh ((Part.mem_map_iff _).2 ⟨_, hj, rfl⟩) (le_max_left _ _)) (Nat.zero_le i)
-    (by omega)]
+    (tryWith_mono hh ((Part.mem_map_iff _).2 ⟨_, hj, rfl⟩) (le_max_left _ _))
+    (Nat.zero_le i) (by omega)]
   exact Part.mem_some _
 
 end Subst
