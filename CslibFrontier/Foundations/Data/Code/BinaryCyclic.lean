@@ -86,12 +86,16 @@ variable (hp : p ≠ 0)
   BitVec.ofFin ⟨modCode v.toNat p, modCode_lt hp _⟩
 
 /-- Append the remainder to the high message bits. -/
-def encode (hp : p ≠ 0) (m : BitVec k) : BitVec (k + p.log2) :=
+@[expose] def encode (hp : p ≠ 0) (m : BitVec k) : BitVec (k + p.log2) :=
   m ++ syndrome hp (m ++ 0#p.log2)
 
 /-- Reading the high bits recovers the message. -/
 theorem systematic (m : BitVec k) : (encode hp m).extractLsb' p.log2 k = m :=
   BitVec.extractLsb'_append_eq_left
+
+/-- The systematic bits distinguish messages for every nonzero generator. -/
+theorem encode_injective : Function.Injective (encode (k := k) hp) :=
+  Function.LeftInverse.injective (g := BitVec.extractLsb' p.log2 k) (systematic hp)
 
 /-- The syndrome is additive for bitwise XOR. -/
 private theorem syndrome_xor (a b : BitVec n) :
@@ -100,6 +104,13 @@ private theorem syndrome_xor (a b : BitVec n) :
   apply polyOfCode_injective
   simp only [syndrome, BitVec.toNat_xor, BitVec.toNat_ofFin, polyOfCode_xor,
     polyOfCode_modCode hp, add_modByMonic]
+
+/-- The systematic encoding is additive for bitwise XOR. -/
+theorem encode_xor (a b : BitVec k) : encode hp (a ^^^ b) = encode hp a ^^^ encode hp b := by
+  have shifted : (a ^^^ b) ++ 0#p.log2 = (a ++ 0#p.log2) ^^^ (b ++ 0#p.log2) := by
+    rw [BitVec.xor_append, BitVec.xor_self]
+  unfold encode
+  rw [shifted, syndrome_xor, BitVec.xor_append]
 
 /-- A word supported below the generator degree is its own remainder. -/
 theorem syndrome_low (k : ℕ) (r : BitVec p.log2) : syndrome hp (0#k ++ r) = r := by

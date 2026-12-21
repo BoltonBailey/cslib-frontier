@@ -6,6 +6,7 @@ Authors: Samuel Schlesinger
 
 import CslibFrontier.Foundations.Data.Code.BCHCode
 import CslibFrontier.Foundations.Data.Code.BerlekampWelch.Shortening
+import CslibFrontier.Foundations.Data.Code.BinaryCyclicSyndrome
 import CslibFrontier.Foundations.Data.Code.CyclicHamming
 import CslibFrontier.Foundations.Data.Code.CyclicReedSolomon
 import CslibFrontier.Foundations.Data.Code.ErasureDistance
@@ -731,6 +732,20 @@ example :
   have h := card_mul_sum_choose_le_of_two_mul_lt_minDist (β := fun _ : Fin 7 => Bool) (q := 2)
     (fun _ => rfl) (r := 1) (C := C) (lt_of_lt_of_le (by norm_num) hd)
   simp [hC, Finset.sum_range_succ] at h
+
+section BinaryPolynomial
+
+open Cslib.Code.BinaryCyclic Cslib.BitString
+
+-- Generator X² + X + 1 repeats a single bit three times. One error is correctable.
+example : Cslib.Code.TietavainenGolay.IsPerfectCode 1 (codewords (p := 7) (by decide) 1) :=
+  isPerfectCode_of_weight _ (by decide +kernel) (by decide +kernel)
+
+-- With only two repetitions, the word 01 is one flip from both encodings.
+example : ∀ m : BitVec 1, weight (equivBitVec.symm
+    (1#(1 + Nat.log2 3) ^^^ encode (by decide : 3 ≠ 0) m)) = 1 := by decide +kernel
+
+end BinaryPolynomial
 
 namespace Viterbi
 
