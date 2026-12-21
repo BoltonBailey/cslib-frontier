@@ -62,7 +62,7 @@ with both sides of size at least `K_n` and `log K_n = o(n)`.
 
 namespace Cslib.Circuits.Frontier
 
-open Set Filter Asymptotics
+open Set Filter Asymptotics Cslib.ForMathlib.Asymptotics
 open scoped Finset
 
 universe u v
@@ -241,14 +241,15 @@ private theorem logb_residual {q K v : ℝ} (hq : 1 < q) (hK : 0 < K) (hv : 0 �
 theorem isLittleO_logb_max_two {K : ℕ → ℕ}
     (hK : (fun n => Real.log (K n)) =o[atTop] fun n => (n : ℝ)) (q : ℝ) :
     (fun n => Real.logb q (max (K n) 2 : ℕ)) =o[atTop] fun n => (n : ℝ) :=
-  ((hK.norm_left.add (isLittleO_const_id_atTop _).natCast_atTop).of_eventually_le
+  IsLittleO.logb (IsLittleO.of_eventually_le
+    (hK.norm_left.add (isLittleO_const_id_atTop _).natCast_atTop)
     (Eventually.of_forall fun n =>
       Real.log_nonneg (by exact_mod_cast le_trans one_le_two (le_max_right (K n) 2)))
     (Eventually.of_forall fun n => by
       rcases le_total (K n) 2 with h | h
       · rw [max_eq_right h]; cast_linarith [norm_nonneg (Real.log (K n))]
       · rw [max_eq_left h]
-        linarith [Real.le_norm_self (Real.log (K n)), Real.log_nonneg one_le_two])).logb q
+        linarith [Real.le_norm_self (Real.log (K n)), Real.log_nonneg one_le_two])) q
 
 /-- If `1 + 2 log_q K ≤ n / 2`, then half of `n` coordinates carry at least `K` assignments:
 `K ≤ q ^ ⌊n / 2⌋`. -/

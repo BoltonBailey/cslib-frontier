@@ -77,7 +77,7 @@ public section
 
 namespace Cslib.Circuits
 
-open Set Filter Asymptotics
+open Set Filter Asymptotics Cslib.ForMathlib.Asymptotics
 
 universe u v
 
@@ -1059,8 +1059,8 @@ theorem eventually_slicing_surplus {r : ℕ} (hr : 2 ≤ r) {A : ℝ} (hA : 0 < 
   obtain ⟨η, hη, H⟩ := eventually_lt_of_frontier hA (r + 2) hSK.isLittleO_log
     hSK.isLittleO_deficit (β := fun _ => 0) (by simp) hε
   obtain ⟨C, hC⟩ := hlayout.exists_layout_componentwise hη
-  filter_upwards [H C, Cslib.ForMathlib.Asymptotics.IsLittleO.eventually_le_mul
-      ((isLittleO_sub_logb_ncard hSK.isLittleO_deficit).add (hSK.isLittleO_log.logb qU))
+  filter_upwards [H C, IsLittleO.eventually_le_mul
+      ((isLittleO_sub_logb_ncard hSK.isLittleO_deficit).add (IsLittleO.logb hSK.isLittleO_log qU))
       (div_pos hε (mul_pos two_pos hLpos)), hSK.eventually_rectangleFree,
     eventually_card_mul_sq_le_ncard hSK, eventually_ge_atTop 1] with
     n hn herrn hfreen hbign hn1 σ I Acc c hfan hdec

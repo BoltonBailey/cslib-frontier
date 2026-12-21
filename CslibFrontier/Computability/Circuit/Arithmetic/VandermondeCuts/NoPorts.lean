@@ -80,6 +80,7 @@ public section
 namespace Cslib.Circuits
 
 open Finset Real Filter
+open Cslib.ForMathlib.ProbabilityTheory (card_filter_sum_ge_le_bernstein)
 open scoped BigOperators
 
 /-! ### Biases and transport -/
@@ -257,7 +258,7 @@ private theorem exists_good_bias {K : Type*} [Field K] {d L : ℕ} (hd : 0 < d) 
       (P.abs_pairing_le j i).trans (Real.le_sqrt_of_sq_le (hR2 j i))
     have hR20 : 0 ≤ R2 := (sq_nonneg _).trans (hR2 j ⟨0, hd⟩)
     let f (i : Fin d) (ℓ : Fin (d ^ 2)) : ℝ := P.pairing j i * (μ - softplusEntropy (g ℓ))
-    have hB := ProbabilityTheory.card_filter_sum_ge_le_bernstein (G := Fin (d ^ 2)) f
+    have hB := card_filter_sum_ge_le_bernstein (G := Fin (d ^ 2)) f
       (b := √R2) (ε := t₀) (s2 := fun _ => 4 * R2 * E) (Real.sqrt_nonneg _)
       (fun _ => by positivity) ht₀
       (fun i => by

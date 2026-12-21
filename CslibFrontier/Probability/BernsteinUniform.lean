@@ -18,22 +18,24 @@ import CslibFrontier.Foundations.Probability.Reasonable
 For a uniformly random tuple `θ : ι → G` over a finite set `G`, the coordinates are independent.
 Bernstein's inequality (`ProbabilityTheory.measure_sum_ge_le_bernstein_pi`) then bounds the number
 of tuples on which a sum `∑ i, f i (θ i)` of centered coordinate functions is large
-(`ProbabilityTheory.card_filter_sum_ge_le_bernstein`): if `𝔼 g, f i g ≤ 0`, `f i g ≤ b` and
-`𝔼 g, f i g ^ 2 ≤ s2 i`, the fraction of tuples with `ε ≤ ∑ i, f i (θ i)` is at most
-`exp (-ε² / (2 (∑ i, s2 i + b ε / 3)))`.
+(`Cslib.ForMathlib.ProbabilityTheory.card_filter_sum_ge_le_bernstein`): if `𝔼 g, f i g ≤ 0`,
+`f i g ≤ b` and `𝔼 g, f i g ^ 2 ≤ s2 i`, the fraction of tuples with `ε ≤ ∑ i, f i (θ i)` is at
+most `exp (-ε² / (2 (∑ i, s2 i + b ε / 3)))`.
 
 ## Main results
 
-* `ProbabilityTheory.pi_uniformOn_univ`: independent uniform coordinates are uniform on tuples.
-* `ProbabilityTheory.card_filter_sum_ge_le_bernstein`: Bernstein's inequality for uniform tuples.
+* `Cslib.ForMathlib.ProbabilityTheory.pi_uniformOn_univ`: independent uniform coordinates are
+  uniform on tuples.
+* `Cslib.ForMathlib.ProbabilityTheory.card_filter_sum_ge_le_bernstein`: Bernstein's inequality for
+  uniform tuples.
 -/
 
 public section
 
-open MeasureTheory Finset Real
+open MeasureTheory Finset Real ProbabilityTheory
 open scoped BigOperators ENNReal
 
-namespace ProbabilityTheory
+namespace Cslib.ForMathlib.ProbabilityTheory
 
 variable {ι G : Type*} [Fintype ι] [DecidableEq ι] [Fintype G] [Nonempty G] [MeasurableSpace G]
   [DiscreteMeasurableSpace G]
@@ -78,4 +80,4 @@ theorem card_filter_sum_ge_le_bernstein [LinearOrder ι] (f : ι → G → ℝ) 
   congr 2
   simp
 
-end ProbabilityTheory
+end Cslib.ForMathlib.ProbabilityTheory

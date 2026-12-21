@@ -303,7 +303,7 @@ example : Basis.pairCount Basis.copyRel Basis.copyRel (true, true) (true, true) 
     Basis.andXorMatrix (true, false) (true, true) = true := by
   decide
 
-open Cslib.Circuits.Frontier.Hypergraph ProbabilityTheory in
+open Cslib.Circuits.Frontier.Hypergraph Cslib.ForMathlib.ProbabilityTheory in
 example :
     hyperCoeff 3 (18389141 / 100000000) (-19757453 / 100000000) = 26308698 / 5977679 ∧
     (4 : ℚ) < hyperCoeff 3 (17970677 / 100000000) (-18502061 / 100000000) ∧

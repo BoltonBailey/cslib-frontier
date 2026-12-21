@@ -62,7 +62,7 @@ public section
 
 namespace Cslib.Circuits.Frontier
 
-open Set Filter Asymptotics Matrix Cslib.Circuits.Frontier.Compiler
+open Set Filter Asymptotics Cslib.ForMathlib.Asymptotics Matrix Cslib.Circuits.Frontier.Compiler
 
 universe v
 
@@ -284,7 +284,7 @@ theorem eventually_lt_innerSize_u2_nondeterministic {p B_pair : ℝ}
     simpa only [Nat.card_eq_fintype_card, Fintype.card_bool, Nat.cast_ofNat] using
       isLittleO_sub_logb_ncard hSK.isLittleO_deficit
   have hK_o : (fun n : ℕ => (3 + A) * Real.logb 2 (K n)) =o[atTop] fun n => (n : ℝ) :=
-    (hSK.isLittleO_log.logb 2).const_mul_left (3 + A)
+    (IsLittleO.logb hSK.isLittleO_log 2).const_mul_left (3 + A)
   have herr_o := ((hdef_o.add hK_o).add hV_o).add
     (isLittleO_const_id_atTop (15 + |C₀| + 3 * ξ)).natCast_atTop
   filter_upwards [

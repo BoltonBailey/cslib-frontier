@@ -178,7 +178,7 @@ end Cslib.Complexity.Diagonal
 
 namespace Cslib.Complexity
 
-open _root_.Turing.MultiTapeTM Filter Diagonal
+open _root_.Turing.MultiTapeTM Filter Diagonal Cslib.ForMathlib.Asymptotics
 open scoped Asymptotics
 
 /-- The sharp parity time hierarchy on native counting multi-tape machines.
@@ -189,7 +189,7 @@ public theorem ParityTIME_ssubset_ParityTIME_of_isLittleO {f g : ℕ → ℕ}
     (hfg : (fun n => ((n + f n : ℕ) : ℝ)) =o[atTop] (fun n => (g n : ℝ))) :
     ParityTIME encBits f ⊂ ParityTIME encBits g := by
   have hev : ∀ᶠ n in atTop, n + f n ≤ g n := by
-    simpa only [one_mul, Nat.div_one] using hfg.eventually_nat_mul_le_div 1 1 Nat.one_pos
+    simpa only [one_mul, Nat.div_one] using IsLittleO.eventually_nat_mul_le_div hfg 1 1 Nat.one_pos
   obtain ⟨B, hB⟩ := Nat.exists_le_mul_add_of_eventually_le hev
   obtain ⟨overhead, hcount⟩ := exists_parityDiagonalCount_mem_SharpTIME hg
   let budget (e n : ℕ) := g n / (overhead e + 1)

@@ -27,6 +27,8 @@ public section
 
 namespace Turing.MultiTapeTM.ToTM2
 
+open Cslib.ForMathlib.StateTransition
+
 noncomputable section
 
 variable {k : ℕ} {State : Type}
@@ -141,16 +143,16 @@ def outputsInTime [Fintype State] (tm : MultiTapeTM k Bool State)
   let htail : StateTransition.EvalsToInTime (machine tm.q₀ tm.tr).step (encode d)
       (some (haltList (machine tm.q₀ tm.tr) (d.output.reverse.reverse ++ [])))
       (auxiliaryLength (store d) + d.output.reverse.length + 2 + 1) :=
-    StateTransition.EvalsToInTime.cons (step_encode_halt tm d hd)
+    EvalsToInTime.cons (step_encode_halt tm d hd)
       (cleanupEvals tm.q₀ tm.tr cfg rfl)
   let htail' : StateTransition.EvalsToInTime (machine tm.q₀ tm.tr).step (encode d)
       (some (haltList (machine tm.q₀ tm.tr) output))
       (auxiliaryLength (store d) + d.output.length + 3) := by
     simpa only [cfg, store, List.reverse_reverse, List.append_nil, List.length_reverse,
       Nat.add_assoc, Nat.reduceAdd, ho] using htail
-  (StateTransition.EvalsToInTime.trans (machine tm.q₀ tm.tr).step
+  EvalsToInTime.mono (StateTransition.EvalsToInTime.trans (machine tm.q₀ tm.tr).step
     u (auxiliaryLength (store d) + d.output.length + 3) _ _ _
-    (prefixEvals tm input hu.2 le_rfl) htail').mono (by
+    (prefixEvals tm input hu.2 le_rfl) htail') (by
       have ha := auxiliaryLength_run_time_le tm input u
       have hm : k * (u + 1) ≤ k * (t + 1) := Nat.mul_le_mul_left k (by omega)
       dsimp only [d] at *

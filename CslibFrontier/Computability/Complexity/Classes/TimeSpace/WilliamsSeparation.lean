@@ -92,7 +92,7 @@ public section
 
 namespace Cslib.Complexity
 
-open Turing.MultiTapeTM Filter Asymptotics
+open Turing.MultiTapeTM Filter Asymptotics Cslib.ForMathlib.Asymptotics
 
 /-! ### Extensions of the square-root-space inclusion -/
 
@@ -209,7 +209,7 @@ theorem DTIME_ssubset_DSPACE_of_isLittleO {t s : ℕ → ℕ} (hs : SpaceConstru
       (fun n => ((s n ^ 2 : ℕ) : ℝ))) :
     DTIME encBits t ⊂ DSPACE encBits s := by
   refine DTIME_ssubset_DSPACE_of_mul_log2_le_sq hs hlog fun c => ?_
-  filter_upwards [ho.eventually_nat_mul_le_div (2 * c) 1 Nat.one_pos,
+  filter_upwards [IsLittleO.eventually_nat_mul_le_div ho (2 * c) 1 Nat.one_pos,
     (tendsto_of_eventually_log2_le hlog).eventually_ge_atTop (2 * c + 1)] with n hn hsc
   set m := max n (t n) * (Nat.log2 (max n (t n)) + 1)
   have h1 : 2 * c * m ≤ s n ^ 2 := by simpa only [Nat.div_one] using hn

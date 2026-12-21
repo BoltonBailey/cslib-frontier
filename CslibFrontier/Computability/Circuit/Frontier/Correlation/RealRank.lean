@@ -29,8 +29,9 @@ for `U₂` circuits:
 
 * **Real-rank correlation bound** (`sq_correlation_quadForm_mul_le_rank_signMatrix`,
   `sq_correlation_quadForm_mul_le_rank_communicationMatrix_add_one`). Specializing
-  `Matrix.sq_sum_matrix_bilinear_mul_two_pow_rank_le` to `Communication.signMatrix ℝ (cutFun T X)`
-  gives `correlation S T ^ 2 * 2 ^ (Q + Qᵀ).cutRank X ≤ (signMatrix ℝ (cutFun T X)).rank` and, via
+  `Cslib.ForMathlib.Matrix.sq_sum_matrix_bilinear_mul_two_pow_rank_le` to
+  `Communication.signMatrix ℝ (cutFun T X)` gives
+  `correlation S T ^ 2 * 2 ^ (Q + Qᵀ).cutRank X ≤ (signMatrix ℝ (cutFun T X)).rank` and, via
   `Communication.rank_signMatrix_le`, `≤ (communicationMatrix ℝ (cutFun T X)).rank + 1`.
 * **`AND → XOR` separation** (`rank_signMatrix_andXorSet`, `rank_communicationMatrix_andXorSet`,
   `nonnegRank_communicationMatrix_andXorSet`). Across `{0, 1} | {2, 3}`, the `4`-bit `AND → XOR`
@@ -86,7 +87,7 @@ public section
 
 namespace Cslib.Circuits.Frontier
 
-open Set Matrix
+open Set Matrix Cslib.ForMathlib.Matrix
 open scoped Finset
 
 section CutMatrices
@@ -158,7 +159,7 @@ theorem sq_weightedSum_quadForm_mul_le_rank
     dsimp only [g, h, C]
     ring
   rw [hsum, neg_sq, (Q + Qᵀ).cutRank_eq_rank X]
-  refine (Matrix.sq_sum_matrix_bilinear_mul_two_pow_rank_le C Mz g h
+  refine (sq_sum_matrix_bilinear_mul_two_pow_rank_le C Mz g h
     (fun _ => by simp [g]) (fun _ => by simp [h])).trans_eq ?_
   rw [Matrix.rank_submatrix, (Fintype.sum_prod_type' _).symm.trans
       (Fintype.sum_equiv eZ _ _ fun x => by rw [hF]).symm,

@@ -22,14 +22,15 @@ import Mathlib.Tactic.Positivity
 Kernel-checked necessity counterexamples showing that dropping each structural hypothesis of the
 flagship probability theorems in:
 
-* `CslibFrontier.Probability.BernsteinUniform` (`ProbabilityTheory.card_filter_sum_ge_le_bernstein`)
+* `CslibFrontier.Probability.BernsteinUniform`
+  (`Cslib.ForMathlib.ProbabilityTheory.card_filter_sum_ge_le_bernstein`)
 * `CslibFrontier.Probability.FDivergence` (`Cslib.Probability.PMF.stdFDiv_mono_gen`)
 
 strictly breaks the conclusion while keeping every remaining hypothesis intact.
 
 ## Mapping from flagship theorems to counterexamples
 
-* `ProbabilityTheory.card_filter_sum_ge_le_bernstein`:
+* `Cslib.ForMathlib.ProbabilityTheory.card_filter_sum_ge_le_bernstein`:
   * Drop `hmean : ∀ i, 𝔼 g, f i g ≤ 0`: `bernstein_drop_mean_nonpos` (constant `1` on `Fin 1`).
   * Drop `hupper : ∀ i g, f i g ≤ b`: `bernstein_drop_upper_bound` (zero-mean spike on `Fin 5`
     with `b = 0`, `s2 = 4`, `ε = 4`).
@@ -50,14 +51,15 @@ public section
 
 namespace CslibFrontierTests.HypothesisTightness
 
-open Finset Real
+open Finset Real Cslib.ForMathlib.ProbabilityTheory
 open scoped BigOperators ENNReal
 
 /-! ### Bernstein's inequality for uniform tuples (`BernsteinUniform.lean`) -/
 
 /-- Necessity of `hmean : ∀ i, 𝔼 g, f i g ≤ 0` in
-`ProbabilityTheory.card_filter_sum_ge_le_bernstein`: for constant `f _ _ = 1`, `b = 1`, `s2 _ = 1`,
-and `ε = 1` on `Fin 1 → Fin 1`, all other hypotheses hold while `1 > exp (-3 / 8) * 1`. -/
+`Cslib.ForMathlib.ProbabilityTheory.card_filter_sum_ge_le_bernstein`: for constant `f _ _ = 1`,
+`b = 1`, `s2 _ = 1`, and `ε = 1` on `Fin 1 → Fin 1`, all other hypotheses hold while
+`1 > exp (-3 / 8) * 1`. -/
 theorem bernstein_drop_mean_nonpos :
     ∃ (f : Fin 1 → Fin 1 → ℝ) (b ε : ℝ) (s2 : Fin 1 → ℝ),
       0 ≤ b ∧ (∀ i, 0 ≤ s2 i) ∧ 0 ≤ ε ∧ (∀ i g, f i g ≤ b) ∧
@@ -82,13 +84,13 @@ theorem bernstein_drop_mean_nonpos :
       Real.exp_lt_one_iff.mpr (by norm_num)
     linarith
   exact ⟨f, 1, 1, s2, zero_le_one, fun _ => zero_le_one, zero_le_one, fun _ _ => le_rfl, hvar,
-    fun hmean => hfail (ProbabilityTheory.card_filter_sum_ge_le_bernstein f zero_le_one
+    fun hmean => hfail (card_filter_sum_ge_le_bernstein f zero_le_one
       (fun _ => zero_le_one) zero_le_one hmean (fun _ _ => le_rfl) hvar), hfail⟩
 
 /-- Necessity of `hupper : ∀ i g, f i g ≤ b` in
-`ProbabilityTheory.card_filter_sum_ge_le_bernstein`: on `Fin 1 → Fin 5`, the zero-mean skewed
-variable taking `4` at `0` and `-1` elsewhere has variance `4` (`s2 = 4`, `b = 0`, `ε = 4`), giving
-tail count `1 > exp (-2) * 5`. -/
+`Cslib.ForMathlib.ProbabilityTheory.card_filter_sum_ge_le_bernstein`: on `Fin 1 → Fin 5`, the
+zero-mean skewed variable taking `4` at `0` and `-1` elsewhere has variance `4` (`s2 = 4`, `b = 0`,
+`ε = 4`), giving tail count `1 > exp (-2) * 5`. -/
 theorem bernstein_drop_upper_bound :
     ∃ (f : Fin 1 → Fin 5 → ℝ) (b ε : ℝ) (s2 : Fin 1 → ℝ),
       0 ≤ b ∧ (∀ i, 0 ≤ s2 i) ∧ 0 ≤ ε ∧ (∀ i, 𝔼 g, f i g ≤ 0) ∧
@@ -136,12 +138,12 @@ theorem bernstein_drop_upper_bound :
       exact he2
     linarith
   exact ⟨f, 0, 4, s2, le_rfl, fun _ => by norm_num [s2], by norm_num, hmean, hvar,
-    fun hu => hfail (ProbabilityTheory.card_filter_sum_ge_le_bernstein f le_rfl
+    fun hu => hfail (card_filter_sum_ge_le_bernstein f le_rfl
       (fun _ => by norm_num [s2]) (by norm_num) hmean hu hvar), hfail⟩
 
 /-- Necessity of `hvar : ∀ i, 𝔼 g, f i g ^ 2 ≤ s2 i` in
-`ProbabilityTheory.card_filter_sum_ge_le_bernstein`: for a Rademacher `±1` coordinate on
-`Fin 1 → Bool` with `b = 1`, `s2 = 0`, and `ε = 1`, all other hypotheses hold while
+`Cslib.ForMathlib.ProbabilityTheory.card_filter_sum_ge_le_bernstein`: for a Rademacher `±1`
+coordinate on `Fin 1 → Bool` with `b = 1`, `s2 = 0`, and `ε = 1`, all other hypotheses hold while
 `1 > exp (-3 / 2) * 2`. -/
 theorem bernstein_drop_var_bound :
     ∃ (f : Fin 1 → Bool → ℝ) (b ε : ℝ) (s2 : Fin 1 → ℝ),
@@ -190,11 +192,12 @@ theorem bernstein_drop_var_bound :
       nlinarith [Real.exp_pos (3 / 2)]
     linarith
   exact ⟨f, 1, 1, s2, zero_le_one, fun _ => le_rfl, zero_le_one, hmean, hupper,
-    fun hv => hfail (ProbabilityTheory.card_filter_sum_ge_le_bernstein f zero_le_one
+    fun hv => hfail (card_filter_sum_ge_le_bernstein f zero_le_one
       (fun _ => le_rfl) zero_le_one hmean hupper hv), hfail⟩
 
-/-- Necessity of `hε : 0 ≤ ε` in `ProbabilityTheory.card_filter_sum_ge_le_bernstein`: for `f = 0`,
-`b = 0`, `s2 = 1`, and `ε = -1` on `Fin 1 → Fin 1`, all other hypotheses hold while
+/-- Necessity of `hε : 0 ≤ ε` in
+`Cslib.ForMathlib.ProbabilityTheory.card_filter_sum_ge_le_bernstein`: for `f = 0`, `b = 0`,
+`s2 = 1`, and `ε = -1` on `Fin 1 → Fin 1`, all other hypotheses hold while
 `1 > exp (-1 / 2) * 1`. -/
 theorem bernstein_drop_eps_nonneg :
     ∃ (f : Fin 1 → Fin 1 → ℝ) (b ε : ℝ) (s2 : Fin 1 → ℝ),
@@ -223,7 +226,7 @@ theorem bernstein_drop_eps_nonneg :
       Real.exp_lt_one_iff.mpr (by norm_num)
     linarith
   exact ⟨f, 0, -1, s2, le_rfl, fun _ => zero_le_one, hmean, fun _ _ => le_rfl, hvar,
-    fun hε => hfail (ProbabilityTheory.card_filter_sum_ge_le_bernstein f le_rfl
+    fun hε => hfail (card_filter_sum_ge_le_bernstein f le_rfl
       (fun _ => zero_le_one) hε hmean (fun _ _ => le_rfl) hvar), hfail⟩
 
 /-! ### Standard Csiszár `f`-divergence monotonicity (`FDivergence.lean`) -/

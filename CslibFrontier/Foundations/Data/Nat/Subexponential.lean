@@ -45,7 +45,7 @@ public section
 
 namespace Cslib
 
-open Filter Asymptotics
+open Filter Asymptotics Cslib.ForMathlib.Asymptotics
 
 /-- A function is subexponentially bounded when every fixed multiple of its upper binary
 logarithm is eventually at most the input. -/
@@ -65,7 +65,7 @@ theorem subexponentiallyBounded_iff_isLittleO {f : ℕ → ℕ} :
     simpa only [Real.norm_natCast] using
       (show (c : ℝ) * Nat.clog 2 (f n + 1) ≤ (n : ℝ) by exact_mod_cast hn)
   · intro hf c
-    simpa only [Nat.div_one] using hf.eventually_nat_mul_le_div c 1 Nat.one_pos
+    simpa only [Nat.div_one] using IsLittleO.eventually_nat_mul_le_div hf c 1 Nat.one_pos
 
 namespace SubexponentiallyBounded
 

@@ -33,7 +33,8 @@ programs (`IsBorderROABPInOrder`, `IsBorderROABP`, `IsAnyOrderBorderROABP` over 
    border `ROABP` of width `w` over `K⸨X⸩` (with **no** bound on Laurent pole order or `K⸨X⸩`-layer
    degrees) has split Hankel matrices `roabpHankel` of rank at most `w` over `K⸨X⸩` and therefore
    over `K` via `Approximates.exists_powerSeries_eq` and
-   `Matrix.rank_map_constantCoeff_le_rank_map_ofPowerSeries` (in `PowerSeriesHensel`).
+   `Cslib.ForMathlib.Matrix.rank_map_constantCoeff_le_rank_map_ofPowerSeries` (in
+   `PowerSeriesHensel`).
    Transferring these Hankel matrices to `nisanMatrix` of a homogeneous degree-`l.length`
    non-commutative polynomial and applying `NoncommABP.exists_width_eq_rank` reconstructs an
    *exact* `ROABP` over `K` of width at most `w` in the same variable order `l` and layer degrees
@@ -225,7 +226,7 @@ private theorem rank_roabpHankel_le_of_approximates {K : Type u} [Field K] {n : 
     ext u v
     simp only [Matrix.map_apply, roabpHankel, Matrix.of_apply, ← hg, MvPolynomial.coeff_map]
   rw [← hmap PowerSeries.constantCoeff hfps, ← hmap (HahnSeries.ofPowerSeries ℤ K) hQps]
-  exact Matrix.rank_map_constantCoeff_le_rank_map_ofPowerSeries _
+  exact Cslib.ForMathlib.Matrix.rank_map_constantCoeff_le_rank_map_ofPowerSeries _
 
 /-- Every split Hankel matrix of a polynomial `g` satisfying `IsBorderROABPInOrder w l g` has
 rank at most `w` (for any individual degree cutoff `δ`). -/

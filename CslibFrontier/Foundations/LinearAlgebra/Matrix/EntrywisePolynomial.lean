@@ -24,16 +24,16 @@ row because scaling the rows of each Hadamard power acts linearly on its column 
 
 ## Main results
 
-* `Matrix.rank_row_eval_le_choose`: row-dependent polynomial evaluation of degree at most `d`
-  produces a matrix of rank at most `(M.rank + d).choose d`.
-* `Matrix.rank_row_col_sign_le`: a product of row and column polynomials with a common
-  constant term on either side evaluates a sign test on an entrywise product. The cost
+* `Cslib.ForMathlib.Matrix.rank_row_eval_le_choose`: row-dependent polynomial evaluation of degree
+  at most `d` produces a matrix of rank at most `(M.rank + d).choose d`.
+* `Cslib.ForMathlib.Matrix.rank_row_col_sign_le`: a product of row and column polynomials with a
+  common constant term on either side evaluates a sign test on an entrywise product. The cost
   for degrees `s,t` is the product of the two homogeneous monomial counts at degree `s + t`.
 -/
 
-namespace Matrix
+namespace Cslib.ForMathlib.Matrix
 
-open Cslib.ForMathlib.Matrix
+open _root_.Matrix
 
 /-- Applying a polynomial of degree at most `d` to each row of a rank-`r` matrix gives rank
 at most `(r + d).choose d`. The polynomial may depend arbitrarily on the row, including
@@ -115,14 +115,14 @@ public theorem rank_row_col_sign_le {K α β : Type*} [Field K] [Finite β]
       · simpa [C, hc] using
           rank_outer_le_one (fun i => 2 * (p i).coeff 0 * c - 1) (fun _ : β => (1 : K))
     simpa [C, h] using rank_outer_le_one (fun i => 2 * (p i).coeff k) (fun j => (q j).coeff l)
-  refine (Cslib.ForMathlib.Matrix.rank_hadamard_le (C k l) (A k l)).trans ?_
+  refine (rank_hadamard_le (C k l) (A k l)).trans ?_
   refine (Nat.mul_le_mul_right _ hC).trans ?_
   have hA : A k l = Matrix.of fun i j =>
       (M.map fun x => x ^ (k + l)) i j * (G.map fun x => x ^ (k + l)) i j := by
     ext i j
     exact mul_pow (M i j) (G i j) (k + l)
   rw [one_mul, hA, Nat.multichoose_eq, Nat.multichoose_eq]
-  exact (Cslib.ForMathlib.Matrix.rank_hadamard_le _ _).trans
+  exact (rank_hadamard_le _ _).trans
     (Nat.mul_le_mul (rank_hadamardPow_le_choose M) (rank_hadamardPow_le_choose G))
 
-end Matrix
+end Cslib.ForMathlib.Matrix

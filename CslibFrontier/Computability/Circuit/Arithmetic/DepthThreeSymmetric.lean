@@ -25,17 +25,18 @@ and non-homogeneous depth-three circuits over every sufficiently large field, us
 symmetric polynomials `MvPolynomial.esymm (Fin n) K d`:
 
 1. **All-characteristic polytabloid partial-derivative lower bound
-   (`MvPolynomial.choose_sub_le_rank_partialDerivatives_esymm`):**
+   (`Cslib.ForMathlib.MvPolynomial.choose_sub_le_rank_partialDerivatives_esymm`):**
    Over arbitrary fields, the disjointness matrix of `k`-th order derivatives of `esymm (Fin n) K
    (2 * k)` can drop rank below `choose n k` in positive characteristic (e.g. over `ZMod 2`).
    Nevertheless, for any finite variable set `A` and distinct `a, b ∈ A`,
    `(pderiv a - pderiv b) e_{A, r + 2} = (X b - X a) * e_{A \ {a, b}, r}`.
    Iterating this identity over `k` disjoint pairs `(a_j, b_j)` places the polytabloid
    `∏ j, (X (b_j) - X (a_j))` inside `MvPolynomial.partialDerivatives k (esymm σ R (2 * k))` over
-   every commutative ring (`MvPolynomial.esymm_polytabloid_mem_partialDerivatives`). Pairing each
-   ballot `k`-subset `S` (counted as `choose n k - choose n (k - 1)` by André's reflection
-   principle) with the first `k` elements of `Sᶜ` yields polytabloids whose leading monomial `x^S`
-   strictly maximizes the coordinate-index sum, proving linear independence over every field `K` and
+   every commutative ring
+   (`Cslib.ForMathlib.MvPolynomial.esymm_polytabloid_mem_partialDerivatives`). Pairing each ballot
+   `k`-subset `S` (counted as `choose n k - choose n (k - 1)` by André's reflection principle) with
+   the first `k` elements of `Sᶜ` yields polytabloids whose leading monomial `x^S` strictly
+   maximizes the coordinate-index sum, proving linear independence over every field `K` and
    `choose n k - choose n (k - 1) ≤ (partialDerivatives k (esymm (Fin n) K (2 * k))).rank`.
 2. **Exponential homogeneous depth-three lower bound
    (`Cslib.Circuits.DepthThree.choose_sub_le_mul_cost_esymm`,
@@ -58,9 +59,11 @@ symmetric polynomials `MvPolynomial.esymm (Fin n) K d`:
 
 ## Main results
 
-* `MvPolynomial.esymm_polytabloid_mem_partialDerivatives`: every `k`-pair polytabloid lies in the
-  `k`-th order partial-derivative span of `esymm σ R (2 * k)` over any commutative ring `R`.
-* `MvPolynomial.choose_sub_le_rank_partialDerivatives_esymm`: all-characteristic lower bound
+* `Cslib.ForMathlib.MvPolynomial.esymm_polytabloid_mem_partialDerivatives`: every `k`-pair
+  polytabloid lies in the `k`-th order partial-derivative span of `esymm σ R (2 * k)` over any
+  commutative ring `R`.
+* `Cslib.ForMathlib.MvPolynomial.choose_sub_le_rank_partialDerivatives_esymm`: all-characteristic
+  lower bound
   `n.choose k - n.choose (k - 1) ≤ (partialDerivatives k (esymm (Fin n) K (2 * k))).rank`.
 * `Cslib.Circuits.DepthThree.choose_sub_le_mul_cost_esymm`,
   `Cslib.Circuits.DepthThree.two_pow_pred_le_cost_esymm`: all-characteristic exponential lower
@@ -86,9 +89,9 @@ symmetric polynomials `MvPolynomial.esymm (Fin n) K d`:
 
 public section
 
-namespace MvPolynomial
+namespace Cslib.ForMathlib.MvPolynomial
 
-open Finset
+open _root_.MvPolynomial Finset
 
 /-! ### Subset elementary symmetric polynomials and polytabloid derivatives -/
 
@@ -467,13 +470,13 @@ theorem choose_sub_le_rank_partialDerivatives_esymm {K : Type*} [Field K] {n k :
 
 end BallotRank
 
-end MvPolynomial
+end Cslib.ForMathlib.MvPolynomial
 
 /-! ### Exponential `DepthThree` lower bound vs. Ben-Or `(n + 1)`-gate upper bound -/
 
 namespace Cslib.Circuits.DepthThree
 
-open MvPolynomial Finset
+open MvPolynomial Cslib.ForMathlib.MvPolynomial Finset
 
 variable {K : Type*} [Field K]
 
@@ -487,7 +490,7 @@ theorem choose_sub_le_mul_cost_esymm {n k d m : ℕ} (hk : 1 ≤ k) (hn : 2 * k 
     n.choose k - n.choose (k - 1) ≤ d.choose k * c.program.cost SumOfTerms.termCost := by
   have h := rank_partialDerivatives_le_mul_cost c k j
   rw [hcompute] at h
-  exact_mod_cast (MvPolynomial.choose_sub_le_rank_partialDerivatives_esymm hk hn).trans h
+  exact_mod_cast (choose_sub_le_rank_partialDerivatives_esymm hk hn).trans h
 
 /-- **Exponential homogeneous depth-three lower bound on `esymm` (all characteristics):** for every
 `k ≥ 1` and every field `K`, any depth-three circuit of product fan-in at most `2 * k` (including

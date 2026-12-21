@@ -25,8 +25,10 @@ rank: an orthonormal basis of the column space decomposes any `M : Matrix (α �
 
 ## Main results
 
-* `Matrix.sq_sum_bilinear_mul_two_pow_rank_le_l2`: `ℓ²`-weighted Lindsey's lemma over `𝔽₂`.
-* `Matrix.sq_sum_matrix_bilinear_mul_two_pow_rank_le`: real-rank Lindsey's lemma over `𝔽₂`.
+* `Cslib.ForMathlib.Matrix.sq_sum_bilinear_mul_two_pow_rank_le_l2`: `ℓ²`-weighted Lindsey's lemma
+  over `𝔽₂`.
+* `Cslib.ForMathlib.Matrix.sq_sum_matrix_bilinear_mul_two_pow_rank_le`: real-rank Lindsey's lemma
+  over `𝔽₂`.
 
 ## References
 
@@ -35,9 +37,9 @@ rank: an orthonormal basis of the column space decomposes any `M : Matrix (α �
 
 public section
 
-namespace Matrix
+namespace Cslib.ForMathlib.Matrix
 
-open Finset
+open _root_.Matrix Finset
 
 variable {α β : Type*}
 
@@ -127,4 +129,4 @@ theorem sq_sum_matrix_bilinear_mul_two_pow_rank_le [Fintype α] [Fintype β] [De
         ring
     _ ≤ M.rank * (∑ p, ∑ q, M p q ^ 2) * 2 ^ Fintype.card α * 2 ^ Fintype.card β := by gcongr
 
-end Matrix
+end Cslib.ForMathlib.Matrix

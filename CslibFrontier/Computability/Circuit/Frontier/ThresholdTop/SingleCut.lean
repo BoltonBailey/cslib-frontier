@@ -345,7 +345,7 @@ theorem eventually_lt_innerSize_thresholdTree_quadForm_of_layoutBound {A : ℝ} 
   obtain ⟨C, hC⟩ := hlayout.exists_layout_componentwise hη
   set d : ℕ → ℝ := fun n => |e n| + 2 * |Real.logb 2 (L n)|
   have hd_o : d =o[atTop] fun n => (n : ℝ) :=
-    he.norm_left.add ((hL.logb 2).norm_left.const_mul_left 2)
+    he.norm_left.add ((IsLittleO.logb hL 2).norm_left.const_mul_left 2)
   filter_upwards [hM, IsLittleO.eventually_le_mul
       ((hd_o.const_mul_left (2 + 2 * (A + η))).add
         (isLittleO_const_id_atTop (2 * |C| + 2 * (A + η) + 1)).natCast_atTop)

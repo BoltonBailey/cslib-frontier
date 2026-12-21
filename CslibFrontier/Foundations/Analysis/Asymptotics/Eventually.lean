@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Analysis.Asymptotics.Defs
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -36,19 +35,20 @@ arbitrary filter, the floor-quotient bound handles both scaling and casting.
 * `Cslib.ForMathlib.Asymptotics.IsLittleO.of_forall_eventually_le`,
   `Cslib.ForMathlib.Asymptotics.isLittleO_natCast_of_forall_exists_add_mul`: construct `=o` from
   eventual `ε`-multiple or affine bounds on an eventually nonnegative function.
-* `Asymptotics.IsLittleO.eventually_nat_mul_le_div`: a fixed positive divisor preserves
-  eventual natural-number domination.
-* `Asymptotics.IsLittleO.logb`: changing from `Real.log` to `Real.logb b` preserves `=o`.
-* `Asymptotics.IsLittleO.of_eventually_le`: a nonnegative sequence eventually dominated by a `=o`
-  sequence is `=o`.
+* `Cslib.ForMathlib.Asymptotics.IsLittleO.eventually_nat_mul_le_div`: a fixed positive divisor
+  preserves eventual natural-number domination.
+* `Cslib.ForMathlib.Asymptotics.IsLittleO.logb`: changing from `Real.log` to `Real.logb b`
+  preserves `=o`.
+* `Cslib.ForMathlib.Asymptotics.IsLittleO.of_eventually_le`: a nonnegative sequence eventually
+  dominated by a `=o` sequence is `=o`.
 * `Cslib.ForMathlib.Asymptotics.IsLittleO.comp_nat_linear`: linear rescaling `n ↦ c * n + d`
   preserves `o(n)`.
-* `Asymptotics.eventually_const_le_mul`,
+* `Cslib.ForMathlib.Asymptotics.eventually_const_le_mul`,
   `Cslib.ForMathlib.Asymptotics.eventually_const_lt_mul`: every real constant `c` eventually
   satisfies `c ≤ δ * n` and `c < δ * n`.
 * `Cslib.ForMathlib.Asymptotics.exists_nat_mul_le_of_eventually`: upgrade an eventual bound
   `f n ≤ C * g n` to a global bound `f n ≤ K * g n` when `0 < g n` everywhere.
-* `Asymptotics.isLittleO_sqrt_natCast`: `√n = o(n)` as `n → ∞`.
+* `Cslib.ForMathlib.Asymptotics.isLittleO_sqrt_natCast`: `√n = o(n)` as `n → ∞`.
 -/
 
 public section
@@ -96,16 +96,12 @@ theorem IsLittleO.of_forall_eventually_le {α : Type*} {l : Filter α} {f g : α
   rw [Real.norm_of_nonneg hfx]
   exact hle.trans (mul_le_mul_of_nonneg_left (Real.le_norm_self _) hε.le)
 
-end Cslib.ForMathlib.Asymptotics
-
-namespace Asymptotics
-
 /-- A fixed positive divisor preserves eventual domination by a little-o upper clock. -/
 theorem IsLittleO.eventually_nat_mul_le_div {α : Type*} {l : Filter α} {small clock : α → ℕ}
     (h : (fun n => (small n : ℝ)) =o[l] (fun n => (clock n : ℝ)))
     (factor divisor : ℕ) (hdivisor : 0 < divisor) :
     ∀ᶠ n in l, factor * small n ≤ clock n / divisor := by
-  filter_upwards [Asymptotics.isLittleO_iff_nat_mul_le.mp h (factor * divisor)] with n hn
+  filter_upwards [_root_.Asymptotics.isLittleO_iff_nat_mul_le.mp h (factor * divisor)] with n hn
   rw [Nat.le_div_iff_mul_le hdivisor]
   simpa only [Real.norm_natCast, ← Nat.cast_mul, Nat.cast_le, Nat.mul_right_comm] using hn
 
@@ -119,19 +115,18 @@ theorem IsLittleO.logb {α : Type*} {l : Filter α} {f g : α → ℝ}
 theorem IsLittleO.of_eventually_le {α : Type*} {l : Filter α} {f g h : α → ℝ}
     (hgh : g =o[l] h) (hf0 : ∀ᶠ x in l, 0 ≤ f x) (hfg : ∀ᶠ x in l, f x ≤ g x) :
     f =o[l] h :=
-  (Cslib.ForMathlib.Asymptotics.IsBigO.of_eventually_le hf0 hfg).trans_isLittleO hgh
+  (IsBigO.of_eventually_le hf0 hfg).trans_isLittleO hgh
 
 /-- Every real constant `c` eventually satisfies `c ≤ δ * n` for any `δ > 0`. -/
 theorem eventually_const_le_mul (c : ℝ) {δ : ℝ} (hδ : 0 < δ) :
     ∀ᶠ n : ℕ in atTop, c ≤ δ * n :=
-  Cslib.ForMathlib.Asymptotics.IsLittleO.eventually_le_mul_of_nonneg
-    ((isLittleO_const_id_atTop c).natCast_atTop)
+  IsLittleO.eventually_le_mul_of_nonneg ((isLittleO_const_id_atTop c).natCast_atTop)
     (Eventually.of_forall fun _ => Nat.cast_nonneg _) hδ
 
 /-- `√n = o(n)` as `n → ∞`. -/
 theorem isLittleO_sqrt_natCast :
     (fun n : ℕ => √(n : ℝ)) =o[atTop] fun n => (n : ℝ) :=
-  Cslib.ForMathlib.Asymptotics.IsLittleO.of_forall_eventually_le
+  IsLittleO.of_forall_eventually_le
     (Eventually.of_forall fun _ => Real.sqrt_nonneg _) fun ε hε => by
       filter_upwards [eventually_const_le_mul 1 (sq_pos_of_pos hε)] with n hn
       refine Real.sqrt_le_iff.mpr ⟨by positivity, ?_⟩
@@ -141,12 +136,8 @@ theorem isLittleO_sqrt_natCast :
 /-- The integer square root of a sequence eventually bounded by its index is sublinear. -/
 theorem isLittleO_nat_sqrt_of_eventually_le {f : ℕ → ℕ} (hf : ∀ᶠ n in atTop, f n ≤ n) :
     (fun n ↦ (Nat.sqrt (f n) : ℝ)) =o[atTop] fun n ↦ (n : ℝ) :=
-  isLittleO_sqrt_natCast.of_eventually_le (Eventually.of_forall fun _ ↦ Nat.cast_nonneg _) <|
-    hf.mono fun _ hn ↦ Real.nat_sqrt_le_real_sqrt.trans (Real.sqrt_le_sqrt (by exact_mod_cast hn))
-
-end Asymptotics
-
-namespace Cslib.ForMathlib.Asymptotics
+  IsLittleO.of_eventually_le isLittleO_sqrt_natCast (Eventually.of_forall fun _ ↦ Nat.cast_nonneg _)
+    (hf.mono fun _ hn ↦ Real.nat_sqrt_le_real_sqrt.trans (Real.sqrt_le_sqrt (by exact_mod_cast hn)))
 
 /-- If `f =o[atTop] (fun n : ℕ => (n : ℝ))` and `0 < ε`, then eventually `f n ≤ ε * n`. -/
 theorem IsLittleO.eventually_le_mul {f : ℕ → ℝ} (hf : f =o[atTop] fun n => (n : ℝ)) {ε : ℝ}

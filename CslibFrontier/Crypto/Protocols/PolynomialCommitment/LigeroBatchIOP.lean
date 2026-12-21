@@ -124,6 +124,7 @@ namespace Cslib.Crypto.Protocols
 
 open Cslib.Code Cslib.Crypto.Protocols.BCS Cslib.Interactive Cslib.Interactive.Spec
   Cslib.OracleComp Cslib.Probability
+open Cslib.ForMathlib.Matrix (vecMul_eq_sum_smul_swap)
 open scoped BigOperators ENNReal Matrix Polynomial
 
 /-! ### Part 1: Weight-parameterized and curve-batched Ligero proximity reductions -/
@@ -303,7 +304,7 @@ theorem ligeroAffineProximityReduction_reedSolomon_rbrSound_johnson_exact
     (by simpa only [Fintype.card_fin] using hinterp)
     (by simpa only [Fintype.card_fin] using hroot)
     (forall_lt_interleaved_reedSolomon_of_not_mem hM)
-  simpa only [codeOfGenerator_reedSolomonGenerator, Matrix.vecMul_eq_sum_smul_swap, id_eq,
+  simpa only [codeOfGenerator_reedSolomonGenerator, vecMul_eq_sum_smul_swap, id_eq,
     Fintype.card_fin] using hbound
 
 /-- **Round-by-round soundness of full-vector `ligeroBatchProximityReduction` up to `1 - √ρ - η`
@@ -329,7 +330,7 @@ theorem ligeroAffineProximityReduction_reedSolomon_rbrSound_johnson_of_eta
     (by simpa only [Fintype.card_fin] using hkn) hη
     (by simpa only [Fintype.card_fin] using he)
     (forall_lt_interleaved_reedSolomon_of_not_mem hM)
-  simpa only [codeOfGenerator_reedSolomonGenerator, Matrix.vecMul_eq_sum_smul_swap, id_eq,
+  simpa only [codeOfGenerator_reedSolomonGenerator, vecMul_eq_sum_smul_swap, id_eq,
     Fintype.card_fin] using hbound
 
 /-- **Plain-model soundness of full-vector `ligeroBatchProximityReduction` up to `1 - √ρ - η`
@@ -369,7 +370,7 @@ theorem ligeroCurveProximityReduction_reedSolomon_rbrSound
   have hbound := toOuterMeasure_sum_pow_smul_reedSolomon_close_le hα
     (by simpa only [Fintype.card_fin] using hunique)
     (forall_lt_interleaved_reedSolomon_of_not_mem hM)
-  simpa only [codeOfGenerator_reedSolomonGenerator, Matrix.vecMul_eq_sum_smul_swap,
+  simpa only [codeOfGenerator_reedSolomonGenerator, vecMul_eq_sum_smul_swap,
     ligeroPowWeights_apply, Fintype.card_fin] using hbound
 
 /-- **Plain-model soundness of single-scalar `ligeroCurveProximityReduction` in the
@@ -408,7 +409,7 @@ theorem ligeroCurveProximityReduction_reedSolomon_rbrSound_johnson_exact
     (by simpa only [Fintype.card_fin] using hinterp)
     (by simpa only [Fintype.card_fin] using hroot)
     (forall_lt_interleaved_reedSolomon_of_not_mem hM)
-  simpa only [codeOfGenerator_reedSolomonGenerator, Matrix.vecMul_eq_sum_smul_swap,
+  simpa only [codeOfGenerator_reedSolomonGenerator, vecMul_eq_sum_smul_swap,
     ligeroPowWeights_apply, Fintype.card_fin] using hbound
 
 /-- **Round-by-round soundness of single-scalar `ligeroCurveProximityReduction` up to `1 - √ρ - η`
@@ -431,7 +432,7 @@ theorem ligeroCurveProximityReduction_reedSolomon_rbrSound_johnson_of_eta
     (by simpa only [Fintype.card_fin] using hkn) hη
     (by simpa only [Fintype.card_fin] using he)
     (forall_lt_interleaved_reedSolomon_of_not_mem hM)
-  simpa only [codeOfGenerator_reedSolomonGenerator, Matrix.vecMul_eq_sum_smul_swap,
+  simpa only [codeOfGenerator_reedSolomonGenerator, vecMul_eq_sum_smul_swap,
     ligeroPowWeights_apply, Fintype.card_fin] using hbound
 
 /-- **Plain-model soundness of single-scalar `ligeroCurveProximityReduction` up to `1 - √ρ - η`
@@ -782,7 +783,7 @@ theorem ligeroAffineEvalReduction_reedSolomon_rbrSound
   have hbound := toOuterMeasure_sum_smul_reedSolomon_close_le hα
     (by simpa only [Fintype.card_fin] using hunique)
     (forall_lt_interleaved_reedSolomon_of_not_mem hM)
-  simpa only [codeOfGenerator_reedSolomonGenerator, Matrix.vecMul_eq_sum_smul_swap, id_eq,
+  simpa only [codeOfGenerator_reedSolomonGenerator, vecMul_eq_sum_smul_swap, id_eq,
     Fintype.card_fin] using hbound
 
 /-- **Plain-model soundness of full-vector `ligeroBatchEvalReduction` across the Reed–Solomon
@@ -819,7 +820,7 @@ theorem ligeroCurveEvalReduction_reedSolomon_rbrSound
   have hbound := toOuterMeasure_sum_pow_smul_reedSolomon_close_le hα
     (by simpa only [Fintype.card_fin] using hunique)
     (forall_lt_interleaved_reedSolomon_of_not_mem hM)
-  simpa only [codeOfGenerator_reedSolomonGenerator, Matrix.vecMul_eq_sum_smul_swap,
+  simpa only [codeOfGenerator_reedSolomonGenerator, vecMul_eq_sum_smul_swap,
     ligeroPowWeights_apply, Fintype.card_fin] using hbound
 
 /-- **Plain-model soundness of single-scalar `ligeroBatchEvalReduction` across the Reed–Solomon
@@ -1305,7 +1306,7 @@ theorem rsAffineBatchProximityBCS_romSoundness_unique {F : Type}
       have hb := toOuterMeasure_sum_smul_reedSolomon_close_le hα
         (by simpa only [Fintype.card_fin] using hunique)
         (forall_lt_interleaved_reedSolomon_of_not_mem hM)
-      simpa only [Matrix.vecMul_eq_sum_smul_swap, id_eq, Fintype.card_fin, Nat.cast_pow,
+      simpa only [vecMul_eq_sum_smul_swap, id_eq, Fintype.card_fin, Nat.cast_pow,
         Nat.cast_ofNat] using hb)
     hdec defaultSym σ hMT hFS hV
   simpa only [Fintype.card_fun, Fintype.card_fin] using hbound
@@ -1346,7 +1347,7 @@ theorem rsAffineBatchProximityBCS_romSoundness_johnson_of_eta {F : Type}
         (by simpa only [Fintype.card_fin] using hk) hη
         (by simpa only [Fintype.card_fin] using he)
         (forall_lt_interleaved_reedSolomon_of_not_mem hM)
-      simpa only [Matrix.vecMul_eq_sum_smul_swap, id_eq, Fintype.card_fin] using hb)
+      simpa only [vecMul_eq_sum_smul_swap, id_eq, Fintype.card_fin] using hb)
     hdec defaultSym σ hMT hFS hV
   simpa only [Fintype.card_fun, Fintype.card_fin] using hbound
 
@@ -1381,7 +1382,7 @@ theorem rsCurveBatchProximityBCS_romSoundness_unique {F : Type}
       have hb := toOuterMeasure_sum_pow_smul_reedSolomon_close_le hα
         (by simpa only [Fintype.card_fin] using hunique)
         (forall_lt_interleaved_reedSolomon_of_not_mem hM)
-      simpa only [Matrix.vecMul_eq_sum_smul_swap, ligeroPowWeights_apply, Fintype.card_fin]
+      simpa only [vecMul_eq_sum_smul_swap, ligeroPowWeights_apply, Fintype.card_fin]
         using hb)
     hdec defaultSym σ hMT hFS hV
 
@@ -1421,7 +1422,7 @@ theorem rsCurveBatchProximityBCS_romSoundness_johnson_of_eta {F : Type}
         (by simpa only [Fintype.card_fin] using hk) hη
         (by simpa only [Fintype.card_fin] using he)
         (forall_lt_interleaved_reedSolomon_of_not_mem hM)
-      simpa only [Matrix.vecMul_eq_sum_smul_swap, ligeroPowWeights_apply, Fintype.card_fin]
+      simpa only [vecMul_eq_sum_smul_swap, ligeroPowWeights_apply, Fintype.card_fin]
         using hb)
     hdec defaultSym σ hMT hFS hV
 

@@ -109,7 +109,7 @@ public section
 
 namespace Cslib.Circuits.Frontier
 
-open Set Filter Asymptotics Real Matrix
+open Set Filter Asymptotics Cslib.ForMathlib.Asymptotics Real Matrix
 open Cslib.ForMathlib.Matrix (exists_bijective_submatrixRobust)
 open scoped Finset
 

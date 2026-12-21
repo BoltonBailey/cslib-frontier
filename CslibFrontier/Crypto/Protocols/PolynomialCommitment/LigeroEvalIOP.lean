@@ -151,6 +151,7 @@ public section
 namespace Cslib.Crypto.Protocols
 
 open Cslib.Code Cslib.Crypto Cslib.Crypto.Protocols.BCS Cslib.OracleComp Cslib.Probability
+open Cslib.ForMathlib.Matrix (vecMul_eq_sum_smul_swap)
 open scoped BigOperators ENNReal Matrix Polynomial
 
 /-! ### Part 1: Prover-committed column-oracle Ligero bilinear evaluation IOP -/
@@ -677,7 +678,7 @@ private lemma rowBound_affine_reedSolomon {F : Type} [Field F] [Fintype F] [Deci
   have hb := toOuterMeasure_sum_smul_reedSolomon_close_le hα
     (by simpa only [Fintype.card_fin] using hunique)
     (far_interleavedLinear_of_not_mem_ligeroProximityLang hM)
-  simpa only [Matrix.vecMul_eq_sum_smul_swap, Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat]
+  simpa only [vecMul_eq_sum_smul_swap, Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat]
     using hb
 
 private lemma rowBound_curve_reedSolomon {F : Type} [Field F] [Fintype F] [DecidableEq F]
@@ -691,7 +692,7 @@ private lemma rowBound_curve_reedSolomon {F : Type} [Field F] [Fintype F] [Decid
   have hb := toOuterMeasure_sum_pow_smul_reedSolomon_close_le hα
     (by simpa only [Fintype.card_fin] using hunique)
     (far_interleavedLinear_of_not_mem_ligeroProximityLang hM)
-  simpa only [Matrix.vecMul_eq_sum_smul_swap, ligeroPowWeights_apply, Fintype.card_fin] using hb
+  simpa only [vecMul_eq_sum_smul_swap, ligeroPowWeights_apply, Fintype.card_fin] using hb
 
 /-- **Two-channel BCS ROM straight-line knowledge soundness of affine-batched
 `rsAffineLigeroEvalIOP`** across the Reed–Solomon unique-decoding radius (`2 * e + k ≤ 2 ^ d`). -/

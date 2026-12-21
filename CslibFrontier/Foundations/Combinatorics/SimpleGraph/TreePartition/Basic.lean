@@ -22,40 +22,50 @@ finite *bag* `bag t ⊆ V` for every node `t`, such that
 3. the endpoints of every edge of `G` lie either in the same bag or in adjacent bags of `T`
 
 [Seese1985], [Wood2009]. The *width* of a tree partition with finitely many
-nodes is the largest bag size, and the *tree-partition-width* `SimpleGraph.treePartitionWidth G` is
-the least width of a tree partition of `G` with finitely many nodes. Following
+nodes is the largest bag size, and the *tree-partition-width*
+`Cslib.ForMathlib.SimpleGraph.treePartitionWidth G` is the least width of a tree partition of `G`
+with finitely many nodes. Following
 `CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposition.Basic`, we minimize over
-`Fin n`-indexed tree partitions in `ℕ∞` (`SimpleGraph.etreePartitionWidth`, equal to `⊤` iff `V` is
-infinite) and truncate to `ℕ`.
+`Fin n`-indexed tree partitions in `ℕ∞` (`Cslib.ForMathlib.SimpleGraph.etreePartitionWidth`, equal
+to `⊤` iff `V` is infinite) and truncate to `ℕ`.
 
 ## Main definitions
 
-* `SimpleGraph.TreePartition G ι`: a tree partition of `G` indexed by a tree on `ι`.
-* `SimpleGraph.TreePartition.width`: maximum bag cardinality on a finite index type.
-* `SimpleGraph.TreePartition.reindex`, `SimpleGraph.TreePartition.comap`,
-  `SimpleGraph.TreePartition.singleBag`, `SimpleGraph.TreePartition.ofIsTree`: index transport,
-  pullback along injective graph homomorphisms, the single-bag partition, and the singleton-bag
-  partition of a tree.
-* `SimpleGraph.etreePartitionWidth`, `SimpleGraph.treePartitionWidth`: extended (`ℕ∞`) and
-  truncated (`ℕ`) tree-partition-width.
-* `SimpleGraph.TreePartition.toTreeDecomposition`: the tree decomposition of width at most
-  `2 * P.width - 1` obtained by uniting each bag with its parent bag in the rooted index tree.
+* `Cslib.ForMathlib.SimpleGraph.TreePartition G ι`: a tree partition of `G` indexed by a tree on
+  `ι`.
+* `Cslib.ForMathlib.SimpleGraph.TreePartition.width`: maximum bag cardinality on a finite index
+  type.
+* `Cslib.ForMathlib.SimpleGraph.TreePartition.reindex`,
+  `Cslib.ForMathlib.SimpleGraph.TreePartition.comap`,
+  `Cslib.ForMathlib.SimpleGraph.TreePartition.singleBag`,
+  `Cslib.ForMathlib.SimpleGraph.TreePartition.ofIsTree`: index transport, pullback along injective
+  graph homomorphisms, the single-bag partition, and the singleton-bag partition of a tree.
+* `Cslib.ForMathlib.SimpleGraph.etreePartitionWidth`,
+  `Cslib.ForMathlib.SimpleGraph.treePartitionWidth`: extended (`ℕ∞`) and truncated (`ℕ`)
+  tree-partition-width.
+* `Cslib.ForMathlib.SimpleGraph.TreePartition.toTreeDecomposition`: the tree decomposition of width
+  at most `2 * P.width - 1` obtained by uniting each bag with its parent bag in the rooted index
+  tree.
 
 ## Main results
 
-* `SimpleGraph.etreePartitionWidth_le_of_hom`, `SimpleGraph.treePartitionWidth_le_of_hom`,
-  `SimpleGraph.treePartitionWidth_mono`, `SimpleGraph.Iso.treePartitionWidth_eq`: monotonicity
-  under injective homomorphisms and subgraphs, and isomorphism invariance.
-* `SimpleGraph.treePartitionWidth_eq_zero_iff`: for finite `V`, `G.treePartitionWidth = 0` iff
-  `IsEmpty V`.
-* `SimpleGraph.treePartitionWidth_le_one_iff`, `SimpleGraph.IsTree.treePartitionWidth_eq_one`: a
-  finite graph has tree-partition-width at most `1` iff it is acyclic (a forest), and every finite
-  tree has tree-partition-width `1`.
-* `SimpleGraph.treewidth_le_two_mul_treePartitionWidth_sub_one`: Seese's bound
-  `G.treewidth ≤ 2 * G.treePartitionWidth - 1` (`G.treewidth + 1 ≤ 2 * G.treePartitionWidth` when
+* `Cslib.ForMathlib.SimpleGraph.etreePartitionWidth_le_of_hom`,
+  `Cslib.ForMathlib.SimpleGraph.treePartitionWidth_le_of_hom`,
+  `Cslib.ForMathlib.SimpleGraph.treePartitionWidth_mono`,
+  `Cslib.ForMathlib.SimpleGraph.Iso.treePartitionWidth_eq`: monotonicity under injective
+  homomorphisms and subgraphs, and isomorphism invariance.
+* `Cslib.ForMathlib.SimpleGraph.treePartitionWidth_eq_zero_iff`: for finite `V`,
+  `treePartitionWidth G = 0` iff `IsEmpty V`.
+* `Cslib.ForMathlib.SimpleGraph.treePartitionWidth_le_one_iff`,
+  `Cslib.ForMathlib.SimpleGraph.IsTree.treePartitionWidth_eq_one`: a finite graph has
+  tree-partition-width at most `1` iff it is acyclic (a forest), and every finite tree has
+  tree-partition-width `1`.
+* `Cslib.ForMathlib.SimpleGraph.treewidth_le_two_mul_treePartitionWidth_sub_one`: Seese's bound
+  `G.treewidth ≤ 2 * treePartitionWidth G - 1` (`G.treewidth + 1 ≤ 2 * treePartitionWidth G` when
   `V` is nonempty) [Seese1985], [Wood2009].
-* `SimpleGraph.treePartitionWidth_top`: `(⊤ : SimpleGraph V).treePartitionWidth = (|V| + 1) / 2`,
-  witnessing tightness of Seese's bound on complete graphs.
+* `Cslib.ForMathlib.SimpleGraph.treePartitionWidth_top`:
+  `treePartitionWidth (⊤ : SimpleGraph V) = (|V| + 1) / 2`, witnessing tightness of Seese's bound
+  on complete graphs.
 
 ## References
 
@@ -65,7 +75,9 @@ infinite) and truncate to `ℕ`.
 
 public section
 
-namespace SimpleGraph
+namespace Cslib.ForMathlib.SimpleGraph
+
+open _root_.SimpleGraph
 
 universe uV uW uι uκ
 
@@ -93,30 +105,30 @@ namespace TreePartition
 variable {G : SimpleGraph V} {H : SimpleGraph W}
 
 /-- Two bags sharing a vertex are equal. -/
-theorem eq_of_mem_bag (P : G.TreePartition ι) {s t : ι} {v : V}
+theorem eq_of_mem_bag (P : TreePartition G ι) {s t : ι} {v : V}
     (hs : v ∈ P.bag s) (ht : v ∈ P.bag t) : s = t :=
   Classical.byContradiction fun hne => Finset.disjoint_left.mp (P.pairwise_disjoint hne) hs ht
 
 /-- The width of a tree partition with finitely many nodes: the largest bag cardinality. -/
-def width [Fintype ι] (P : G.TreePartition ι) : ℕ :=
+def width [Fintype ι] (P : TreePartition G ι) : ℕ :=
   Finset.univ.sup fun t => (P.bag t).card
 
-theorem width_le_iff [Fintype ι] (P : G.TreePartition ι) {k : ℕ} :
+theorem width_le_iff [Fintype ι] (P : TreePartition G ι) {k : ℕ} :
     P.width ≤ k ↔ ∀ t, (P.bag t).card ≤ k := by
   simp [width]
 
-theorem card_bag_le [Fintype ι] (P : G.TreePartition ι) (t : ι) :
+theorem card_bag_le [Fintype ι] (P : TreePartition G ι) (t : ι) :
     (P.bag t).card ≤ P.width :=
   P.width_le_iff.mp le_rfl t
 
 /-- Finitely many finite bags cover `V`, so a graph admitting a tree partition over a finite index
 type has a finite vertex type. -/
-theorem finite [Finite ι] (P : G.TreePartition ι) : Finite V :=
+theorem finite [Finite ι] (P : TreePartition G ι) : Finite V :=
   Set.finite_univ_iff.mp <| (Set.finite_iUnion fun t => (P.bag t).finite_toSet).subset fun v _ =>
     (P.exists_mem_bag v).elim fun t ht => Set.mem_iUnion.mpr ⟨t, ht⟩
 
 /-- Transport a tree partition along an equivalence of index types. -/
-def reindex (P : G.TreePartition ι) (e : ι ≃ κ) : G.TreePartition κ where
+def reindex (P : TreePartition G ι) (e : ι ≃ κ) : TreePartition G κ where
   tree := P.tree.comap e.symm
   isTree := (Iso.comap e.symm P.tree).symm.isTree_iff.mp P.isTree
   bag := P.bag ∘ e.symm
@@ -126,20 +138,20 @@ def reindex (P : G.TreePartition ι) (e : ι ≃ κ) : G.TreePartition κ where
     (P.adj_or_eq huv (e.symm a) (e.symm b) hu hv).imp (fun h => e.symm.injective h) id
 
 @[simp]
-theorem reindex_bag (P : G.TreePartition ι) (e : ι ≃ κ) (a : κ) :
+theorem reindex_bag (P : TreePartition G ι) (e : ι ≃ κ) (a : κ) :
     (P.reindex e).bag a = P.bag (e.symm a) := by
   unfold reindex
   rfl
 
 @[simp]
-theorem width_reindex [Fintype ι] [Fintype κ] (P : G.TreePartition ι) (e : ι ≃ κ) :
+theorem width_reindex [Fintype ι] [Fintype κ] (P : TreePartition G ι) (e : ι ≃ κ) :
     (P.reindex e).width = P.width :=
   le_antisymm ((P.reindex e).width_le_iff.mpr fun _ => P.card_bag_le _)
     (P.width_le_iff.mpr fun t => by simpa using (P.reindex e).card_bag_le (e t))
 
 /-- Pull a tree partition of `G` back along an injective graph homomorphism `H →g G`. -/
-noncomputable def comap (P : G.TreePartition ι) (f : H →g G) (hf : Function.Injective f) :
-    H.TreePartition ι where
+noncomputable def comap (P : TreePartition G ι) (f : H →g G) (hf : Function.Injective f) :
+    TreePartition H ι where
   tree := P.tree
   isTree := P.isTree
   bag t := (P.bag t).preimage f hf.injOn
@@ -151,18 +163,18 @@ noncomputable def comap (P : G.TreePartition ι) (f : H →g G) (hf : Function.I
     P.adj_or_eq (f.map_rel huv) s t (Finset.mem_preimage.mp hu) (Finset.mem_preimage.mp hv)
 
 @[simp]
-theorem mem_comap_bag (P : G.TreePartition ι) (f : H →g G) (hf : Function.Injective f)
+theorem mem_comap_bag (P : TreePartition G ι) (f : H →g G) (hf : Function.Injective f)
     {t : ι} {v : W} : v ∈ (P.comap f hf).bag t ↔ f v ∈ P.bag t := by
   simp only [comap, Finset.mem_preimage]
 
-theorem width_comap_le [Fintype ι] (P : G.TreePartition ι) (f : H →g G)
+theorem width_comap_le [Fintype ι] (P : TreePartition G ι) (f : H →g G)
     (hf : Function.Injective f) : (P.comap f hf).width ≤ P.width :=
   (P.comap f hf).width_le_iff.mpr fun t =>
     (Finset.card_le_card_of_injOn f (fun _ => (P.mem_comap_bag f hf).mp) hf.injOn).trans
       (P.card_bag_le t)
 
 /-- The single-bag tree partition of a finite graph, of width `Fintype.card V`. -/
-def singleBag [Fintype V] (G : SimpleGraph V) : G.TreePartition (Fin 1) where
+def singleBag [Fintype V] (G : SimpleGraph V) : TreePartition G (Fin 1) where
   tree := ⊥
   isTree := IsTree.of_subsingleton
   bag _ := Finset.univ
@@ -176,7 +188,7 @@ theorem width_singleBag [Fintype V] (G : SimpleGraph V) :
   simp [singleBag, width]
 
 /-- Every tree is a singleton-bag tree partition of itself [Wood2009]. -/
-def ofIsTree (hG : G.IsTree) : G.TreePartition V where
+def ofIsTree (hG : G.IsTree) : TreePartition G V where
   tree := G
   isTree := hG
   bag v := {v}
@@ -194,7 +206,7 @@ theorem width_ofIsTree [Fintype V] (hG : G.IsTree) : (ofIsTree hG).width = 1 := 
 /-- Pairing each bag of a tree partition `P` with its parent bag in the index tree (rooted at an
 arbitrary node) yields a tree decomposition of `G` on the same index tree, of width at most
 `2 * P.width - 1` [Seese1985]. -/
-noncomputable def toTreeDecomposition [DecidableEq V] (P : G.TreePartition ι) :
+noncomputable def toTreeDecomposition [DecidableEq V] (P : TreePartition G ι) :
     G.TreeDecomposition ι :=
   let r : ι := P.isTree.connected.nonempty.some
   let par : ι → ι := P.isTree.parent r
@@ -230,7 +242,7 @@ noncomputable def toTreeDecomposition [DecidableEq V] (P : G.TreePartition ι) :
             exact Adj.reachable hadj
       exact (hreach i₁ hi₁).trans (hreach i₂ hi₂).symm }
 
-theorem width_toTreeDecomposition_le [DecidableEq V] [Fintype ι] (P : G.TreePartition ι) :
+theorem width_toTreeDecomposition_le [DecidableEq V] [Fintype ι] (P : TreePartition G ι) :
     P.toTreeDecomposition.width ≤ 2 * P.width - 1 :=
   P.toTreeDecomposition.width_le_iff.mpr fun t =>
     (Finset.card_union_le _ _).trans <|
@@ -245,32 +257,32 @@ variable {G : SimpleGraph V} {H : SimpleGraph W}
 /-- The extended tree-partition-width of `G` in `ℕ∞`: the infimum of `P.width` over all tree
 partitions of `G` on `Fin n`, or `⊤` when `V` is infinite. -/
 noncomputable def etreePartitionWidth (G : SimpleGraph V) : ℕ∞ :=
-  ⨅ P : Σ n : ℕ, G.TreePartition (Fin n), (P.2.width : ℕ∞)
+  ⨅ P : Σ n : ℕ, TreePartition G (Fin n), (P.2.width : ℕ∞)
 
-theorem etreePartitionWidth_le_width [Fintype ι] (P : G.TreePartition ι) :
-    G.etreePartitionWidth ≤ P.width :=
+theorem etreePartitionWidth_le_width [Fintype ι] (P : TreePartition G ι) :
+    etreePartitionWidth G ≤ P.width :=
   (iInf_le _ ⟨_, P.reindex (Fintype.equivFin ι)⟩).trans_eq (by simp)
 
-theorem exists_width_eq_etreePartitionWidth (h : G.etreePartitionWidth ≠ ⊤) :
-    ∃ n, ∃ P : G.TreePartition (Fin n), (P.width : ℕ∞) = G.etreePartitionWidth :=
-  have : Nonempty (Σ n : ℕ, G.TreePartition (Fin n)) :=
+theorem exists_width_eq_etreePartitionWidth (h : etreePartitionWidth G ≠ ⊤) :
+    ∃ n, ∃ P : TreePartition G (Fin n), (P.width : ℕ∞) = etreePartitionWidth G :=
+  have : Nonempty (Σ n : ℕ, TreePartition G (Fin n)) :=
     not_isEmpty_iff.mp fun _ => h (iInf_of_empty _)
-  let ⟨⟨n, P⟩, hP⟩ := ciInf_mem fun P : Σ n : ℕ, G.TreePartition (Fin n) => (P.2.width : ℕ∞)
+  let ⟨⟨n, P⟩, hP⟩ := ciInf_mem fun P : Σ n : ℕ, TreePartition G (Fin n) => (P.2.width : ℕ∞)
   ⟨n, P, hP⟩
 
 theorem le_etreePartitionWidth_iff {k : ℕ∞} :
-    k ≤ G.etreePartitionWidth ↔ ∀ n (P : G.TreePartition (Fin n)), k ≤ P.width :=
+    k ≤ etreePartitionWidth G ↔ ∀ n (P : TreePartition G (Fin n)), k ≤ P.width :=
   ⟨fun h _ P => h.trans (etreePartitionWidth_le_width P), fun h => le_iInf fun P => h _ P.2⟩
 
-theorem etreePartitionWidth_le_card [Fintype V] : G.etreePartitionWidth ≤ Fintype.card V :=
+theorem etreePartitionWidth_le_card [Fintype V] : etreePartitionWidth G ≤ Fintype.card V :=
   (etreePartitionWidth_le_width (TreePartition.singleBag G)).trans_eq (by simp)
 
-theorem etreePartitionWidth_ne_top [Finite V] : G.etreePartitionWidth ≠ ⊤ := by
+theorem etreePartitionWidth_ne_top [Finite V] : etreePartitionWidth G ≠ ⊤ := by
   cases nonempty_fintype V
   exact ne_top_of_le_ne_top (ENat.natCast_ne_top _) etreePartitionWidth_le_card
 
-/-- `G.etreePartitionWidth = ⊤` if and only if `V` is infinite. -/
-theorem etreePartitionWidth_eq_top_iff : G.etreePartitionWidth = ⊤ ↔ Infinite V :=
+/-- `etreePartitionWidth G = ⊤` if and only if `V` is infinite. -/
+theorem etreePartitionWidth_eq_top_iff : etreePartitionWidth G = ⊤ ↔ Infinite V :=
   ⟨fun h => Classical.byContradiction fun hV =>
       @etreePartitionWidth_ne_top _ _ (not_infinite_iff_finite.mp hV) h,
     fun h => iInf_eq_top.mpr fun P => absurd P.2.finite (not_finite_iff_infinite.mpr h)⟩
@@ -278,65 +290,66 @@ theorem etreePartitionWidth_eq_top_iff : G.etreePartitionWidth = ⊤ ↔ Infinit
 /-- The *tree-partition-width* of `G` [Seese1985], [Wood2009]: the minimum width of a tree
 partition of `G` with finitely many nodes (truncated to `0` when `V` is infinite). -/
 noncomputable def treePartitionWidth (G : SimpleGraph V) : ℕ :=
-  G.etreePartitionWidth.toNat
+  (etreePartitionWidth G).toNat
 
-theorem coe_treePartitionWidth [Finite V] : (G.treePartitionWidth : ℕ∞) = G.etreePartitionWidth :=
+theorem coe_treePartitionWidth [Finite V] :
+    (treePartitionWidth G : ℕ∞) = etreePartitionWidth G :=
   ENat.natCast_toNat etreePartitionWidth_ne_top
 
-theorem treePartitionWidth_le_width [Finite V] [Fintype ι] (P : G.TreePartition ι) :
-    G.treePartitionWidth ≤ P.width :=
+theorem treePartitionWidth_le_width [Finite V] [Fintype ι] (P : TreePartition G ι) :
+    treePartitionWidth G ≤ P.width :=
   ENat.natCast_le_natCast.mp (coe_treePartitionWidth.trans_le (etreePartitionWidth_le_width P))
 
 theorem exists_width_eq_treePartitionWidth [Finite V] :
-    ∃ n, ∃ P : G.TreePartition (Fin n), P.width = G.treePartitionWidth :=
+    ∃ n, ∃ P : TreePartition G (Fin n), P.width = treePartitionWidth G :=
   let ⟨n, P, hP⟩ := exists_width_eq_etreePartitionWidth (G := G) etreePartitionWidth_ne_top
   ⟨n, P, ENat.natCast_inj.mp (hP.trans coe_treePartitionWidth.symm)⟩
 
 theorem le_treePartitionWidth_iff [Finite V] {k : ℕ} :
-    k ≤ G.treePartitionWidth ↔ ∀ n (P : G.TreePartition (Fin n)), k ≤ P.width :=
+    k ≤ treePartitionWidth G ↔ ∀ n (P : TreePartition G (Fin n)), k ≤ P.width :=
   ⟨fun h _ P => h.trans (treePartitionWidth_le_width P), fun h =>
     (exists_width_eq_treePartitionWidth (G := G)).elim fun n ⟨P, hP⟩ => hP ▸ h n P⟩
 
 theorem treePartitionWidth_le_iff [Finite V] {k : ℕ} :
-    G.treePartitionWidth ≤ k ↔ ∃ n, ∃ P : G.TreePartition (Fin n), P.width ≤ k :=
+    treePartitionWidth G ≤ k ↔ ∃ n, ∃ P : TreePartition G (Fin n), P.width ≤ k :=
   ⟨fun h => (exists_width_eq_treePartitionWidth (G := G)).elim fun n ⟨P, hP⟩ =>
       ⟨n, P, hP.trans_le h⟩,
     fun ⟨_, P, hP⟩ => (treePartitionWidth_le_width P).trans hP⟩
 
-theorem treePartitionWidth_le_card [Fintype V] : G.treePartitionWidth ≤ Fintype.card V :=
+theorem treePartitionWidth_le_card [Fintype V] : treePartitionWidth G ≤ Fintype.card V :=
   (treePartitionWidth_le_width (TreePartition.singleBag G)).trans_eq
     (TreePartition.width_singleBag G)
 
 /-- Extended tree-partition-width does not increase along injective graph homomorphisms. -/
 theorem etreePartitionWidth_le_of_hom (f : H →g G) (hf : Function.Injective f) :
-    H.etreePartitionWidth ≤ G.etreePartitionWidth :=
+    etreePartitionWidth H ≤ etreePartitionWidth G :=
   le_etreePartitionWidth_iff.mpr fun _ P =>
     (etreePartitionWidth_le_width (P.comap f hf)).trans
       (ENat.natCast_le_natCast.mpr (P.width_comap_le f hf))
 
 /-- Tree-partition-width does not increase along injective homomorphisms into a finite graph. -/
 theorem treePartitionWidth_le_of_hom [Finite V] (f : H →g G) (hf : Function.Injective f) :
-    H.treePartitionWidth ≤ G.treePartitionWidth :=
+    treePartitionWidth H ≤ treePartitionWidth G :=
   ENat.toNat_le_toNat (etreePartitionWidth_le_of_hom f hf) etreePartitionWidth_ne_top
 
 /-- Tree-partition-width is monotone under taking subgraphs. -/
 theorem treePartitionWidth_mono [Finite V] {G' : SimpleGraph V} (h : G' ≤ G) :
-    G'.treePartitionWidth ≤ G.treePartitionWidth :=
+    treePartitionWidth G' ≤ treePartitionWidth G :=
   treePartitionWidth_le_of_hom (Hom.ofLE h) Function.injective_id
 
 theorem Iso.etreePartitionWidth_eq (e : G ≃g H) :
-    G.etreePartitionWidth = H.etreePartitionWidth :=
+    etreePartitionWidth G = etreePartitionWidth H :=
   le_antisymm (etreePartitionWidth_le_of_hom e.toHom e.injective)
     (etreePartitionWidth_le_of_hom e.symm.toHom e.symm.injective)
 
 theorem Iso.treePartitionWidth_eq (e : G ≃g H) :
-    G.treePartitionWidth = H.treePartitionWidth :=
-  congrArg ENat.toNat e.etreePartitionWidth_eq
+    treePartitionWidth G = treePartitionWidth H :=
+  congrArg ENat.toNat (Iso.etreePartitionWidth_eq e)
 
 /-! ### Basic characterizations and Seese's treewidth lower bound -/
 
 /-- A finite graph has tree-partition-width `0` if and only if its vertex type is empty. -/
-theorem treePartitionWidth_eq_zero_iff [Finite V] : G.treePartitionWidth = 0 ↔ IsEmpty V := by
+theorem treePartitionWidth_eq_zero_iff [Finite V] : treePartitionWidth G = 0 ↔ IsEmpty V := by
   cases nonempty_fintype V
   exact ⟨fun h => ⟨fun v =>
       let ⟨_, P, hP⟩ := exists_width_eq_treePartitionWidth (G := G)
@@ -344,12 +357,12 @@ theorem treePartitionWidth_eq_zero_iff [Finite V] : G.treePartitionWidth = 0 ↔
       (Finset.card_pos.mpr ⟨v, ht⟩).not_ge ((P.card_bag_le t).trans (hP.trans h).le)⟩,
     fun _ => Nat.eq_zero_of_le_zero <| treePartitionWidth_le_card.trans (by simp)⟩
 
-theorem treePartitionWidth_pos [Finite V] [Nonempty V] : 0 < G.treePartitionWidth :=
+theorem treePartitionWidth_pos [Finite V] [Nonempty V] : 0 < treePartitionWidth G :=
   Nat.pos_of_ne_zero fun h => not_isEmpty_of_nonempty V (treePartitionWidth_eq_zero_iff.mp h)
 
 /-- **Forests are the graphs of tree-partition-width at most `1`**: for finite `V`,
-`G.treePartitionWidth ≤ 1` if and only if `G` is acyclic. -/
-theorem treePartitionWidth_le_one_iff [Finite V] : G.treePartitionWidth ≤ 1 ↔ G.IsAcyclic := by
+`treePartitionWidth G ≤ 1` if and only if `G` is acyclic. -/
+theorem treePartitionWidth_le_one_iff [Finite V] : treePartitionWidth G ≤ 1 ↔ G.IsAcyclic := by
   cases nonempty_fintype V
   refine ⟨fun h => ?_, fun hG => (isEmpty_or_nonempty V).elim
     (fun hE => (treePartitionWidth_eq_zero_iff.mpr hE).le.trans (Nat.zero_le 1)) fun _ =>
@@ -366,37 +379,37 @@ theorem treePartitionWidth_le_one_iff [Finite V] : G.treePartitionWidth ≤ 1 �
 
 /-- Every finite tree has tree-partition-width `1` [Wood2009]. -/
 theorem IsTree.treePartitionWidth_eq_one [Finite V] (hG : G.IsTree) :
-    G.treePartitionWidth = 1 :=
+    treePartitionWidth G = 1 :=
   have := hG.connected.nonempty
   le_antisymm (treePartitionWidth_le_one_iff.mpr hG.isAcyclic) treePartitionWidth_pos
 
 /-- **Seese's treewidth bound**: for every finite simple graph `G`,
-`G.treewidth ≤ 2 * G.treePartitionWidth - 1` [Seese1985], [Wood2009]. -/
+`G.treewidth ≤ 2 * treePartitionWidth G - 1` [Seese1985], [Wood2009]. -/
 theorem treewidth_le_two_mul_treePartitionWidth_sub_one [Finite V] (G : SimpleGraph V) :
-    G.treewidth ≤ 2 * G.treePartitionWidth - 1 := by
+    G.treewidth ≤ 2 * treePartitionWidth G - 1 := by
   classical
   obtain ⟨_, P, hP⟩ := exists_width_eq_treePartitionWidth (G := G)
   exact (treewidth_le_width P.toTreeDecomposition).trans (hP ▸ P.width_toTreeDecomposition_le)
 
-/-- Nonempty form of Seese's bound: `G.treewidth + 1 ≤ 2 * G.treePartitionWidth`
+/-- Nonempty form of Seese's bound: `G.treewidth + 1 ≤ 2 * treePartitionWidth G`
 [Seese1985], [Wood2009]. -/
 theorem treewidth_add_one_le_two_mul_treePartitionWidth [Finite V] [Nonempty V]
-    (G : SimpleGraph V) : G.treewidth + 1 ≤ 2 * G.treePartitionWidth :=
+    (G : SimpleGraph V) : G.treewidth + 1 ≤ 2 * treePartitionWidth G :=
   Nat.add_le_of_le_sub (Nat.mul_pos two_pos treePartitionWidth_pos)
-    G.treewidth_le_two_mul_treePartitionWidth_sub_one
+    (treewidth_le_two_mul_treePartitionWidth_sub_one G)
 
-/-- **Tree-partition-width of complete graphs**: `(⊤ : SimpleGraph V).treePartitionWidth` is
+/-- **Tree-partition-width of complete graphs**: `treePartitionWidth (⊤ : SimpleGraph V)` is
 `⌈|V| / 2⌉ = (Fintype.card V + 1) / 2`, witnessing tightness of Seese's bound for every even `|V|`.
 -/
 theorem treePartitionWidth_top [Fintype V] :
-    (⊤ : SimpleGraph V).treePartitionWidth = (Fintype.card V + 1) / 2 := by
+    treePartitionWidth (⊤ : SimpleGraph V) = (Fintype.card V + 1) / 2 := by
   classical
   set N := Fintype.card V
   set m := (N + 1) / 2
   refine le_antisymm ?_ (le_treePartitionWidth_iff.mpr fun _ P => ?_)
   · obtain ⟨A, -, hA⟩ := Finset.exists_subset_card_eq (s := (Finset.univ : Finset V)) (n := m)
       ((Finset.card_univ (α := V)).symm ▸ by omega)
-    let P₀ : (⊤ : SimpleGraph V).TreePartition Bool :=
+    let P₀ : TreePartition (⊤ : SimpleGraph V) Bool :=
       { tree := ⊤
         isTree := ⟨connected_top, fun _ c hc => by
           have := hc.three_le_length
@@ -434,4 +447,4 @@ theorem treePartitionWidth_top [Fintype V] :
       by simpa using Nat.mul_le_mul_right P.width hScard
     omega
 
-end SimpleGraph
+end Cslib.ForMathlib.SimpleGraph

@@ -43,7 +43,7 @@ shifted-Hankel construction and correlation bound are original to this library.
 
 public section
 namespace Cslib.Circuits.Frontier
-open Asymptotics Filter Set
+open Asymptotics Cslib.ForMathlib.Asymptotics Filter Set
 
 universe v
 

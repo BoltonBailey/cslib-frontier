@@ -43,7 +43,7 @@ public section
 
 namespace Cslib.Circuits.Frontier
 
-open Set Filter Asymptotics Real ThresholdTop.Internal
+open Set Filter Asymptotics Cslib.ForMathlib.Asymptotics Real ThresholdTop.Internal
 open scoped Finset
 
 universe u v
@@ -317,8 +317,8 @@ private theorem eventually_agreement_thresholdTop_le_of_rate {A : ℝ} (hA : 0 <
   set η : ℝ := A * ε₀ / 8 / B
   have hη : 0 < η := by positivity
   obtain ⟨C, hC⟩ := hlayout.exists_layout_componentwise hη
-  filter_upwards [hK, Cslib.ForMathlib.Asymptotics.IsLittleO.eventually_le_mul
-      (((isLittleO_log_affine (by positivity : (0 : ℝ) ≤ B) le_rfl).logb q).add
+  filter_upwards [hK, IsLittleO.eventually_le_mul
+      ((IsLittleO.logb (isLittleO_log_affine (by positivity : (0 : ℝ) ≤ B) le_rfl) q).add
         (isLittleO_const_id_atTop (|C| + A + η + 4)).natCast_atTop)
       (mul_pos two_pos (sub_pos.mpr hr))] with n hKn herrn t b hbiasn σ I g p T hfan hsize
   have hn := Nat.cast_nonneg (α := ℝ) n

@@ -18,8 +18,8 @@ stack, and resets finite control. Existing output is retained as a suffix.
 
 ## Main definitions
 
-* `StateTransition.EvalsToInTime.cons`, `.mono`: prepend one transition or enlarge the
-  clock of a bounded partial execution.
+* `Cslib.ForMathlib.StateTransition.EvalsToInTime.cons`, `.mono`: prepend one transition or
+  enlarge the clock of a bounded partial execution.
 * `Turing.MultiTapeTM.ToTM2.auxiliaryLength`: storage discarded by cleanup.
 * `Turing.MultiTapeTM.ToTM2.totalStackLength`: storage on all stacks, including input and output.
 
@@ -35,7 +35,9 @@ stack, and resets finite control. Existing output is retained as a suffix.
 
 public section
 
-namespace StateTransition.EvalsToInTime
+namespace Cslib.ForMathlib.StateTransition.EvalsToInTime
+
+open _root_.StateTransition
 
 /-- Prepend one transition to a bounded execution. -/
 def cons {α : Type} {f : α → Option α} {a b c : α} {n : ℕ}
@@ -55,9 +57,11 @@ def mono {α : Type} {f : α → Option α} {a c : α} {m n : ℕ}
     EvalsToInTime f a (some c) n :=
   ⟨h.toEvalsTo, h.steps_le_m.trans hmn⟩
 
-end StateTransition.EvalsToInTime
+end Cslib.ForMathlib.StateTransition.EvalsToInTime
 
 namespace Turing.MultiTapeTM.ToTM2
+
+open Cslib.ForMathlib.StateTransition (EvalsToInTime.cons EvalsToInTime.mono)
 
 noncomputable section
 
@@ -225,7 +229,7 @@ private def reverseEvals (v : Control k State) (store : ∀ s : Stack k, List (A
     have hs : (TM2.step (program q₀ transition)) ⟨some .reverse, v, store⟩ =
         some (haltList (machine q₀ transition) (store .output)) :=
       congrArg some (stepAux_reverse_nil q₀ transition v store ha hr)
-    StateTransition.EvalsToInTime.cons hs (.refl _ _)
+    EvalsToInTime.cons hs (.refl _ _)
   | b :: bs =>
     let store' := Function.update (Function.update store .reversed bs) .output (b :: store .output)
     have ha' : ∀ s ∈ auxiliaries k, store' s = [] := fun s hs => by
@@ -241,7 +245,7 @@ private def reverseEvals (v : Control k State) (store : ∀ s : Stack k, List (A
       have hout : store' .output = b :: store .output := by grind
       simp only [hrev, hout, List.append_eq, List.reverse_cons, List.append_assoc,
         List.singleton_append, List.length_cons])
-      (StateTransition.EvalsToInTime.cons hs hrec)
+      (EvalsToInTime.cons hs hrec)
 termination_by (store .reversed).length
 decreasing_by simp_wf; rw [hr]; exact Nat.lt_succ_self _
 
@@ -260,7 +264,7 @@ private def cleanEvals (v : Control k State) (store : ∀ s : Stack k, List (Alp
       change some (TM2.stepAux clean v store) = _
       rw [stepAux_clean, hb, poppedStore_eq_of_not_busy store hb]
       rfl
-    (StateTransition.EvalsToInTime.cons hs (reverseEvals q₀ transition _ store ha)).mono (by omega)
+    EvalsToInTime.mono (EvalsToInTime.cons hs (reverseEvals q₀ transition _ store ha)) (by omega)
   | true =>
     let store' := poppedStore (auxiliaries k) store
     have hs : (TM2.step (program q₀ transition)) ⟨some .clean, v, store⟩ =
@@ -282,7 +286,7 @@ private def cleanEvals (v : Control k State) (store : ∀ s : Stack k, List (Alp
             (List.append (α := Bool) (store .reversed).reverse (store .output))))
           (auxiliaryLength store' + (store .reversed).length + 2 + 1) := by
       rw [hrev, hout]
-    (hEq ▸ StateTransition.EvalsToInTime.cons hs hrec).mono (by
+    EvalsToInTime.mono (hEq ▸ EvalsToInTime.cons hs hrec) (by
       have hlt := auxiliaryLength_popped_lt store hb
       dsimp only [store'] at *
       omega)

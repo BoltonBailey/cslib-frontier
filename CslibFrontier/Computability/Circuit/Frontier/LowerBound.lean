@@ -74,7 +74,7 @@ for fan-in two with coefficient `L`, so that each layout theorem reads as one li
 
 namespace Cslib.Circuits.Frontier
 
-open Set Filter Asymptotics
+open Set Filter Asymptotics Cslib.ForMathlib.Asymptotics
 
 universe u v
 
@@ -162,7 +162,7 @@ private theorem eventually_lt_of_frontier_of_bound {A M : ℝ} (hA : 0 < A) (hM 
   set e : ℕ → ℝ := fun n => (n - Real.logb q (S n).ncard) + 4 * Real.logb q (K n) + β n +
     (|d| + 3)
   have he : e =o[atTop] fun n => (n : ℝ) :=
-    (((isLittleO_sub_logb_ncard hdense).add ((hK.logb q).const_mul_left 4)).add hβ).add
+    (((isLittleO_sub_logb_ncard hdense).add ((IsLittleO.logb hK q).const_mul_left 4)).add hβ).add
       (isLittleO_const_id_atTop _).natCast_atTop
   obtain ⟨η₀, hη₀, H⟩ := eventually_lt_of_demand hA hκ hε
   set η := min η₀ 1

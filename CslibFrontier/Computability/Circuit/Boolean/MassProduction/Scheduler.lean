@@ -31,8 +31,9 @@ entries with `k * r ≤ 2 ^ D * (2 + 3 ℓ b) + 2 k` serves every state with `2 
 The construction proceeds in five parts:
 
 1. **Sorting and prefix-OR synthesis helpers**: permutation reindexing
-   (`List.Perm.exists_equiv_ofFn`), sorted flag thresholds (`eq_true_iff_lt_card_of_sorted`,
-   `sort_flag_eq_true_iff`), and shared prefix disjunctions (`Synthesis.prefixOr`).
+   (`Cslib.ForMathlib.List.Perm.exists_equiv_ofFn`), sorted flag thresholds
+   (`eq_true_iff_lt_card_of_sorted`, `sort_flag_eq_true_iff`), and shared prefix disjunctions
+   (`Synthesis.prefixOr`).
 2. **Scheduler states** (`Scheduler.Good`, `Scheduler.initialSubstitution`,
    `Scheduler.finalOutput`): fixed-position record arrays holding request labels, targets, and
    accepted lines, together with initialization (`Scheduler.good_initial`) and final label sorting
@@ -68,8 +69,8 @@ constructor.
 ## Main results
 
 * `Cslib.Circuits.Synthesis.prefixOr`: all prefix disjunctions of `r` available functions.
-* `List.Perm.exists_equiv_ofFn`, `Cslib.Circuits.Boolean.sort_flag_eq_true_iff`: array
-  reindexing and sorted flag positions.
+* `Cslib.ForMathlib.List.Perm.exists_equiv_ofFn`, `Cslib.Circuits.Boolean.sort_flag_eq_true_iff`:
+  array reindexing and sorted flag positions.
 * `Cslib.Circuits.Boolean.MassProduction.Scheduler.good_initial`,
   `Cslib.Circuits.Boolean.MassProduction.Scheduler.clean_iff`,
   `Cslib.Circuits.Boolean.MassProduction.Scheduler.good_next`,
@@ -101,7 +102,7 @@ section Helpers
 open Finset
 
 /-- Permuted finite arrays differ by a permutation of their positions. -/
-theorem List.Perm.exists_equiv_ofFn {α : Type*} {n : ℕ} {f g : Fin n → α}
+theorem Cslib.ForMathlib.List.Perm.exists_equiv_ofFn {α : Type*} {n : ℕ} {f g : Fin n → α}
     (h : (List.ofFn f).Perm (List.ofFn g)) : ∃ σ : Equiv.Perm (Fin n), ∀ i, f i = g (σ i) := by
   classical
   have hf : (List.ofFn f).length = n := List.length_ofFn
@@ -572,8 +573,8 @@ theorem good_next [Fintype K] [DecidableEq K] (bits : K ≃+ BitString b)
       fun h => h ▸ ⟨he, fun e'' h'' => Bool.eq_false_iff.mpr fun hn => (hmin e'' hn).not_gt h''⟩⟩
   have hflag (i) : flag hk bits scalar menu x i = clean hk bits scalar menu x e i := by
     simp [flag, hchosen]
-  obtain ⟨σ, hσ⟩ := (sort_perm (fun record => toLex (record ∘ flagKey)) p false
-    (enriched hk bits scalar menu x)).exists_equiv_ofFn
+  obtain ⟨σ, hσ⟩ := Cslib.ForMathlib.List.Perm.exists_equiv_ofFn
+    (sort_perm (fun record => toLex (record ∘ flagKey)) p false (enriched hk bits scalar menu x))
   have hfront (j : Fin (arity p)) (hj : j.val < (arity p + 1) / 2) :
       IsClean (occupiedPoints (acceptedLines a T dirs)) P (menu e) (σ j) :=
     (hclean e (σ j)).mp <| by

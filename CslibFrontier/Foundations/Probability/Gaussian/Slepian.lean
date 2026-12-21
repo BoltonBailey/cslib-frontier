@@ -52,22 +52,25 @@ self-contained here; cf. [Vershynin2018, Proposition 2.1.2], which records the w
 
 ## Main definitions
 
-* `ProbabilityTheory.equicorrStraddle`: the threshold-`0` straddling probability of `k`
-  equicorrelated standard Gaussians with pairwise correlation `ρ`.
-* `ProbabilityTheory.qPolyMul`, `ProbabilityTheory.qPolyPow`, `ProbabilityTheory.qIntOdd`,
-  `ProbabilityTheory.qEquicorrUpperCert`: rational polynomial arithmetic for certifying even-power
-  Gaussian cdf integrals.
+* `Cslib.ForMathlib.ProbabilityTheory.equicorrStraddle`: the threshold-`0` straddling probability of
+  `k` equicorrelated standard Gaussians with pairwise correlation `ρ`.
+* `Cslib.ForMathlib.ProbabilityTheory.qPolyMul`, `Cslib.ForMathlib.ProbabilityTheory.qPolyPow`,
+  `Cslib.ForMathlib.ProbabilityTheory.qIntOdd`,
+  `Cslib.ForMathlib.ProbabilityTheory.qEquicorrUpperCert`: rational polynomial arithmetic for
+  certifying even-power Gaussian cdf integrals.
 
 ## Main results
 
-* `ProbabilityTheory.le_measureReal_forall_inner_le_of_le_inner`: Slepian's orthant comparison.
-* `ProbabilityTheory.measureReal_straddlesOn_le_equicorr`: straddling probability bound by
-  `equicorrStraddle s.card ρ` uniformly over all thresholds `t : ℝ`.
-* `ProbabilityTheory.continuousAt_equicorrStraddle`: continuity of `equicorrStraddle k` on
-  `(0, 1)`.
-* `ProbabilityTheory.equicorrStraddle_three`: `equicorrStraddle 3 ρ = 3 / (2 * π) * arccos ρ`.
-* `ProbabilityTheory.equicorrStraddle_le_of_poly`: rational polynomial + tail upper bound on
-  `equicorrStraddle k ρ` for `k ∈ {4, 5, 6, 7}`.
+* `Cslib.ForMathlib.ProbabilityTheory.le_measureReal_forall_inner_le_of_le_inner`: Slepian's
+  orthant comparison.
+* `Cslib.ForMathlib.ProbabilityTheory.measureReal_straddlesOn_le_equicorr`: straddling probability
+  bound by `equicorrStraddle s.card ρ` uniformly over all thresholds `t : ℝ`.
+* `Cslib.ForMathlib.ProbabilityTheory.continuousAt_equicorrStraddle`: continuity of
+  `equicorrStraddle k` on `(0, 1)`.
+* `Cslib.ForMathlib.ProbabilityTheory.equicorrStraddle_three`:
+  `equicorrStraddle 3 ρ = 3 / (2 * π) * arccos ρ`.
+* `Cslib.ForMathlib.ProbabilityTheory.equicorrStraddle_le_of_poly`: rational polynomial + tail
+  upper bound on `equicorrStraddle k ρ` for `k ∈ {4, 5, 6, 7}`.
 
 ## References
 
@@ -80,10 +83,10 @@ self-contained here; cf. [Vershynin2018, Proposition 2.1.2], which records the w
 
 public section
 
-open MeasureTheory Real Set Filter
+open MeasureTheory Real Set Filter ProbabilityTheory
 open scoped NNReal ENNReal RealInnerProductSpace Interval
 
-namespace ProbabilityTheory
+namespace Cslib.ForMathlib.ProbabilityTheory
 
 local notation "Φ" => cdf (gaussianReal 0 1)
 local notation "φ" => gaussianPDFReal 0 1
@@ -1452,4 +1455,4 @@ theorem equicorrStraddle_le_of_poly {k m_in m_out S_out : ℕ}
 
 end Bounds
 
-end ProbabilityTheory
+end Cslib.ForMathlib.ProbabilityTheory

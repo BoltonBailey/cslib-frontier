@@ -32,6 +32,7 @@ namespace Cslib.Complexity.Diagonal
 open Filter _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.Universal
 open WorkTranscriptRow (AcceptsBinaryTranscript acceptsBinaryTranscript_desc_iff)
 open Encoding (delimit undelimit undelimit_delimit_append length_delimit)
+open Cslib.ForMathlib.Asymptotics
 
 /-- Count accepted certificates on the input itself. The first framed word is the
 description envelope, which starts with a framed machine code and may contain padding.
@@ -139,7 +140,7 @@ public theorem parityDiagonal_div_notMem_ParityTIME_of_isLittleO {f g : ℕ → 
   apply parityDiagonal_notMem_ParityTIME
   · intro e c
     let A := overhead e + 1
-    filter_upwards [h.eventually_nat_mul_le_div (c * (e + 1)) A
+    filter_upwards [IsLittleO.eventually_nat_mul_le_div h (c * (e + 1)) A
       (Nat.succ_pos _), eventually_ge_atTop 1] with n hn hn1
     change c * f n + c ≤ g n / A / (e + 1)
     rw [Nat.le_div_iff_mul_le (Nat.succ_pos e)]
@@ -153,7 +154,7 @@ public theorem parityDiagonal_div_notMem_ParityTIME_of_isLittleO {f g : ℕ → 
   · intro C
     filter_upwards [eventually_ge_atTop (2 * C)] with e he
     let A := overhead e + 1
-    filter_upwards [h.eventually_nat_mul_le_div (8 * C) A
+    filter_upwards [IsLittleO.eventually_nat_mul_le_div h (8 * C) A
       (Nat.succ_pos _), eventually_ge_atTop 1] with n hn hn1
     let J := g n / A
     let L := J / (e + 1)

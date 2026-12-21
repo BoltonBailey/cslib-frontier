@@ -65,7 +65,7 @@ public section
 
 namespace Cslib.Circuits.Frontier
 
-open Set Filter Matrix Asymptotics
+open Set Filter Matrix Asymptotics Cslib.ForMathlib.Asymptotics
 
 universe v
 

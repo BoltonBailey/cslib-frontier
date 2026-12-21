@@ -27,7 +27,7 @@ Strict-module client tests exercising all 6 public theorems of
 
 namespace CslibFrontierTests.DepthThreeSymmetric
 
-open Cslib.Circuits Cslib.Circuits.DepthThree MvPolynomial
+open Cslib.Circuits Cslib.Circuits.DepthThree MvPolynomial Cslib.ForMathlib.MvPolynomial
 
 /-! ### Polytabloid membership and all-characteristic partial-derivative rank -/
 

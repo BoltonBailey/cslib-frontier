@@ -129,7 +129,7 @@ public section
 
 namespace Cslib.Circuits.Frontier
 
-open Finset Asymptotics Real
+open Finset Asymptotics Cslib.ForMathlib.Asymptotics Real
 open Cslib.ForMathlib.Finset (card_filter_card_ge_le)
 open Filter (atTop Tendsto eventually_ge_atTop)
 open scoped BigOperators
@@ -1278,7 +1278,7 @@ private theorem isLittleO_log_polyThreshold {p : ℕ} (hp : 2 ≤ p) {s : ℕ �
   have hdom : (fun n : ℕ => C * (s n : ℝ) ^ (1 / (p : ℝ)) + 3 * Real.log 2) =o[atTop]
       fun n : ℕ => (n : ℝ) :=
     (hsrpow.const_mul_left C).add (isLittleO_const_id_atTop (3 * Real.log 2)).natCast_atTop
-  exact hdom.of_eventually_le
+  exact IsLittleO.of_eventually_le hdom
     (hs1.mono fun n hn => Real.log_nonneg (by
       rw [polyThreshold]; exact_mod_cast hn.trans (Nat.le_add_right _ _)))
     (hs1.mono fun n hn => log_polyThreshold_le hp1 hn)
@@ -1388,7 +1388,7 @@ theorem exists_lowDegree_rectangleBias_family {p : ℕ} (hp : 2 ≤ p) {β : ℝ
       β * Real.log ((n : ℝ) + 1) + Real.log 8) =o[atTop] fun n : ℕ => (n : ℝ) :=
     (hlog_pt.add ((isLittleO_log_add 1).const_mul_left β)).add
       (isLittleO_const_id_atTop (Real.log 8)).natCast_atTop
-  refine hdom.of_eventually_le
+  refine IsLittleO.of_eventually_le hdom
     (Filter.Eventually.of_forall fun n => Real.log_nonneg (by dsimp only [K]; cast_linarith)) ?_
   filter_upwards [eventually_ge_atTop 1] with n _
   have hpt1 : (1 : ℝ) ≤ polyThreshold p (s n) := by

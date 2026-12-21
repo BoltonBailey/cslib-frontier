@@ -49,7 +49,7 @@ public section
 
 namespace Cslib.Circuits.Frontier
 
-open Set Filter Asymptotics Real
+open Set Filter Asymptotics Cslib.ForMathlib.Asymptotics Real
 open scoped Finset
 
 universe u v
@@ -546,9 +546,8 @@ theorem exists_halfspaceCombBias_family (t : ℕ) :
         exact_mod_cast (by omega : 2 ^ t + 3 * n + 2 ≤ 2 * (2 * (t + 1) * (n + 1) ^ 3 + 2 ^ t)))
   refine ⟨S, Eventually.of_forall hS, ?_, tendsto_one_div_add_atTop_nhds_zero_nat⟩
   set C : ℝ := ((2 * (t + 1) + 2 ^ t : ℕ) : ℝ)
-  refine ((isLittleO_const_id_atTop (Real.log C)).natCast_atTop.add
-    ((isLittleO_log_affine (α := (1 : ℝ)) (β := 1) zero_le_one le_rfl).const_mul_left 3)
-    ).of_eventually_le
+  refine IsLittleO.of_eventually_le ((isLittleO_const_id_atTop (Real.log C)).natCast_atTop.add
+      ((isLittleO_log_affine (α := (1 : ℝ)) (β := 1) zero_le_one le_rfl).const_mul_left 3))
     (Eventually.of_forall fun n => Real.log_nonneg (by
       exact_mod_cast Nat.add_pos_right (2 * (t + 1) * (n + 1) ^ 3) (Nat.pow_pos two_pos)))
     (Eventually.of_forall fun n =>

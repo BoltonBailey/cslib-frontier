@@ -19,14 +19,15 @@ variable and value, retaining the same partition of the visible variables.
 
 ## Main results
 
-* `Matrix.rank_weightedMarginal_le` bounds the resulting matrix rank by the original rank.
+* `Cslib.ForMathlib.Matrix.rank_weightedMarginal_le` bounds the resulting matrix rank by the
+  original rank.
 -/
 
 public section
 
-namespace Matrix
+namespace Cslib.ForMathlib.Matrix
 
-open Set
+open _root_.Matrix Set
 
 open Classical in
 /-- Summing out input coordinates with a product of scalar weights cannot increase the
@@ -88,4 +89,4 @@ theorem rank_weightedMarginal_le {ι κ U K : Type*} [Finite ι] [Fintype κ] [D
   rw [h]
   exact (rank_mul_le_right _ _).trans (rank_mul_le_left _ _)
 
-end Matrix
+end Cslib.ForMathlib.Matrix

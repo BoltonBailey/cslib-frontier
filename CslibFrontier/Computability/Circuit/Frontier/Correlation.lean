@@ -131,7 +131,7 @@ uniformity.
 
 namespace Cslib.Circuits.Frontier
 
-open Set Filter Asymptotics Matrix Real
+open Set Filter Asymptotics Cslib.ForMathlib.Asymptotics Matrix Real
 
 universe v
 

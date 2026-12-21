@@ -33,8 +33,8 @@ This module constructs six explicit `HyperDualCert` witnesses for bounded-fan-in
    (worst-case and average-case).
 
 Every numerical inequality is proved over `ℤ`, `ℚ`, and `ℝ` from `Real.cos_bound_ten`,
-`Real.pi_gt_d20`, `Real.pi_lt_d20`, and `ProbabilityTheory.equicorrStraddle_le_of_poly` without
-`native_decide`.
+`Real.pi_gt_d20`, `Real.pi_lt_d20`, and
+`Cslib.ForMathlib.ProbabilityTheory.equicorrStraddle_le_of_poly` without `native_decide`.
 
 ## Main results
 
@@ -46,7 +46,7 @@ public section
 
 namespace Cslib.Circuits.Frontier.Hypergraph
 
-open ProbabilityTheory Real Set
+open ProbabilityTheory Cslib.ForMathlib.ProbabilityTheory Real Set
 
 /-! ### Rational `π`, `cos`, and `arccos / π` upper bounds -/
 

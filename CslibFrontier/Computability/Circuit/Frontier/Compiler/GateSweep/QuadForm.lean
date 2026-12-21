@@ -78,7 +78,7 @@ public section
 
 namespace Cslib.Circuits.Frontier
 
-open Set Filter Asymptotics Matrix
+open Set Filter Asymptotics Cslib.ForMathlib.Asymptotics Matrix
 open scoped BigOperators
 
 /-- An `n × n` strict upper-triangular matrix over `𝔽₂` (chosen nonconstructively via

@@ -29,7 +29,8 @@ public section
 
 namespace Cslib.Circuits.Frontier.Hypergraph
 
-open MeasureTheory ProbabilityTheory Real Set Filter Cslib.Circuits
+open MeasureTheory ProbabilityTheory Cslib.ForMathlib.ProbabilityTheory Real Set Filter
+  Cslib.Circuits
 open scoped RealInnerProductSpace Interval
 
 /-! ### Limiting correlation functions and dual-LP certificate interface -/

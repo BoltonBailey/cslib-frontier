@@ -78,7 +78,8 @@ public section
 
 namespace Cslib.Circuits.Frontier.Hypergraph
 
-open Filter Asymptotics Real Set Cslib.Circuits Cslib.Circuits.Frontier
+open Filter Asymptotics Cslib.ForMathlib.Asymptotics Real Set Cslib.Circuits
+  Cslib.Circuits.Frontier
 
 universe u v
 
@@ -279,7 +280,7 @@ private theorem eventually_lt_of_hyperSupply {U : Type u} [Finite U] [Nontrivial
     ((n : ℝ) - Real.logb q (S n).ncard) / (1 - c_n) + errTerm r a b (Real.logb q (K n))
   have he : e =o[atTop] fun n => (n : ℝ) :=
     (((isLittleO_sub_logb_ncard hSK.isLittleO_deficit).const_mul_left (1 / (1 - c_n))).congr_left
-      fun n => by ring).add (isLittleO_errTerm r a b (hSK.isLittleO_log.logb q))
+      fun n => by ring).add (isLittleO_errTerm r a b (IsLittleO.logb hSK.isLittleO_log q))
   have hκ0 : 0 ≤ kappa a b := zero_le_one.trans ((le_max_left _ _).trans (le_max_left _ _))
   obtain ⟨η₀, hη₀, H⟩ := eventually_lt_of_demand hA hκ0 hε
   refine ⟨η₀ * (1 - c_n), mul_pos hη₀ h1c_n, fun C => ?_⟩

@@ -82,7 +82,7 @@ public section
 
 namespace Cslib.Circuits.Frontier
 
-open Set Filter Asymptotics
+open Set Filter Asymptotics Cslib.ForMathlib.Asymptotics
 open scoped BigOperators
 
 universe u v
@@ -518,7 +518,7 @@ theorem eventually_gateSweep_lt_innerSize {r : ℕ} (hr : 1 ≤ r) (k₀ : ℕ)
   have hDr_pos : (0 : ℝ) < (r : ℝ) + (2 : ℝ) ^ k₀ - k₀ - 1 := gateSweep_denom_pos hr k₀
   filter_upwards [eventually_not_decides_of_signalWidth_supply.{u, v} hr (b := 4) (by norm_num)
     (by positivity) hSK (eventually_exists_layout_signalWidth_le_gateSweep.{u, v} hr k₀
-      (hSK.isLittleO_log.logb (Nat.card U)) hε)] with n hn σ I Acc c hfan hdec
+      (IsLittleO.logb hSK.isLittleO_log (Nat.card U)) hε)] with n hn σ I Acc c hfan hdec
   exact lt_of_not_ge (hn σ I Acc c hfan hdec)
 
 private theorem scale_lower_bound {b a ε n s : ℝ} (hb : 0 < b)
@@ -779,7 +779,7 @@ theorem eventually_lt_innerSize_add_multiFanoutSize {U : Type u} [Finite U] [Non
   filter_upwards [eventually_not_decides_of_signalWidth_supply.{u, v} (by decide) (b := 5)
     (by norm_num) (by positivity) hSK
     (eventually_exists_layout_signalWidth_le_multiFanoutSize.{u, v} k₀
-      (hSK.isLittleO_log.logb (Nat.card U)) hε)] with n hn σ I Acc c hfan hdec
+      (IsLittleO.logb hSK.isLittleO_log (Nat.card U)) hε)] with n hn σ I Acc c hfan hdec
   exact lt_of_not_ge (hn σ I Acc c hfan hdec)
 
 /-- Concrete `k₀ = 4` low-reuse corollary: `c.innerSize + 12 * Compiler.multiFanoutSize c >
@@ -865,7 +865,7 @@ theorem eventually_four_div_lt_innerSize_of_nondeterministicDecides {r : ℕ} (h
   have hη : 0 < η := mul_pos (by norm_num) hδ
   obtain ⟨M, hM1, herr⟩ := eventually_signalWidth_err_le.{u, v} r 1
     (L₀ := 4 / (r + 1 : ℝ)) (a := 0) (C_const := ((3 * r + 2 : ℕ) : ℝ) + 1 / 4)
-    (by positivity) hη (hSK.isLittleO_log.logb (Nat.card U))
+    (by positivity) hη (IsLittleO.logb hSK.isLittleO_log (Nat.card U))
   filter_upwards [hSK.eventually_rectangleFree, eventually_card_mul_sq_le_ncard hSK,
     Cslib.ForMathlib.Asymptotics.IsLittleO.eventually_le_mul
       (isLittleO_sub_logb_ncard hSK.isLittleO_deficit) (show 0 < δ / (2 * 4) by positivity),

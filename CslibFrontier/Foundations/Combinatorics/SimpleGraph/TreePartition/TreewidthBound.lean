@@ -32,12 +32,12 @@ Rather than following Wood's Robertson–Seymour edge-separator recursion, this 
 self-contained rooted-tree LCA-closure and bottom-up greedy-cut induction directly on a tree
 decomposition, achieving the explicit bound
 
-`G.treePartitionWidth ≤ max 1 (8 * G.maxDegree * (G.treewidth + 1))`
+`treePartitionWidth G ≤ max 1 (8 * G.maxDegree * (G.treewidth + 1))`
 
 for every finite simple graph `G` (without restrictions on `G.treewidth` or `G.maxDegree`), and
-consequently `G.treePartitionWidth ≤ 8 * G.maxDegree * (G.treewidth + 1)` (strictly tighter than
+consequently `treePartitionWidth G ≤ 8 * G.maxDegree * (G.treewidth + 1)` (strictly tighter than
 Wood's `(35 / 4) Δ (tw + 1) - (5 / 2) (tw + 1)` for all `Δ ≥ 4`) and
-`G.treePartitionWidth ≤ 16 * G.maxDegree * G.treewidth` (strictly tighter than Ding–Oporowski's
+`treePartitionWidth G ≤ 16 * G.maxDegree * G.treewidth` (strictly tighter than Ding–Oporowski's
 `24 · tw · Δ` for all `Δ ≥ 1`) whenever `1 ≤ G.maxDegree` (since `1 ≤ G.maxDegree` forces an edge
 and hence `1 ≤ G.treewidth`).
 
@@ -66,14 +66,14 @@ bag contains `A`, by strong induction on `|U|`:
 All main results live in `Cslib.ForMathlib.SimpleGraph`:
 
 * `treePartitionWidth_le_of_treeDecomposition`: general bound
-  `G.treePartitionWidth ≤ 8 * Δ * (D.width + 1)` from any finite tree decomposition `D` and degree
+  `treePartitionWidth G ≤ 8 * Δ * (D.width + 1)` from any finite tree decomposition `D` and degree
   bound `Δ ≥ 1`.
 * `treePartitionWidth_le_max_one_eight_mul_maxDegree_mul_treewidth_add_one`:
-  `G.treePartitionWidth ≤ max 1 (8 * G.maxDegree * (G.treewidth + 1))`.
+  `treePartitionWidth G ≤ max 1 (8 * G.maxDegree * (G.treewidth + 1))`.
 * `treePartitionWidth_le_eight_mul_maxDegree_mul_treewidth_add_one`:
-  `G.treePartitionWidth ≤ 8 * G.maxDegree * (G.treewidth + 1)` when `1 ≤ G.maxDegree`.
+  `treePartitionWidth G ≤ 8 * G.maxDegree * (G.treewidth + 1)` when `1 ≤ G.maxDegree`.
 * `treePartitionWidth_le_sixteen_mul_maxDegree_mul_treewidth`:
-  `G.treePartitionWidth ≤ 16 * G.maxDegree * G.treewidth` when `1 ≤ G.maxDegree`.
+  `treePartitionWidth G ≤ 16 * G.maxDegree * G.treewidth` when `1 ≤ G.maxDegree`.
 
 ## References
 
@@ -838,7 +838,7 @@ private theorem mem_map_compVertsEmb {G : SimpleGraph V} {U Br : Finset V}
 open scoped Classical in
 private noncomputable abbrev gluedTreePartitionBag {G : SimpleGraph V} {U Br : Finset V}
     (nc : (G.induce ((U \ Br : Finset V) : Set V)).ConnectedComponent → ℕ)
-    (Pc : ∀ c, (G.induce (compVerts G U Br c : Set V)).TreePartition (Fin (nc c))) :
+    (Pc : ∀ c, TreePartition (G.induce (compVerts G U Br c : Set V)) (Fin (nc c))) :
     Option (Σ c : (G.induce ((U \ Br : Finset V) : Set V)).ConnectedComponent, Fin (nc c)) →
       Finset {v : V // v ∈ U}
   | none => Finset.univ.filter fun v => v.val ∈ Br
@@ -847,7 +847,7 @@ private noncomputable abbrev gluedTreePartitionBag {G : SimpleGraph V} {U Br : F
 open scoped Classical in
 private theorem gluedTreePartition_exists_mem_bag {G : SimpleGraph V} {U Br : Finset V}
     (nc : (G.induce ((U \ Br : Finset V) : Set V)).ConnectedComponent → ℕ)
-    (Pc : ∀ c, (G.induce (compVerts G U Br c : Set V)).TreePartition (Fin (nc c)))
+    (Pc : ∀ c, TreePartition (G.induce (compVerts G U Br c : Set V)) (Fin (nc c)))
     (v : {v : V // v ∈ U}) :
     ∃ a, v ∈ gluedTreePartitionBag nc Pc a := by
   rcases v with ⟨v, hvU⟩
@@ -863,7 +863,7 @@ open scoped Classical in
 private theorem gluedTreePartition_pairwise_disjoint {G : SimpleGraph V}
     {U Br : Finset V}
     (nc : (G.induce ((U \ Br : Finset V) : Set V)).ConnectedComponent → ℕ)
-    (Pc : ∀ c, (G.induce (compVerts G U Br c : Set V)).TreePartition (Fin (nc c)))
+    (Pc : ∀ c, TreePartition (G.induce (compVerts G U Br c : Set V)) (Fin (nc c)))
     {a b : Option (Σ c : (G.induce ((U \ Br : Finset V) : Set V)).ConnectedComponent, Fin (nc c))}
     (hab : a ≠ b) :
     Disjoint (gluedTreePartitionBag nc Pc a) (gluedTreePartitionBag nc Pc b) :=
@@ -884,7 +884,7 @@ private theorem gluedTreePartition_pairwise_disjoint {G : SimpleGraph V}
 open scoped Classical in
 private theorem gluedTreePartition_adj_or_eq {G : SimpleGraph V} {U Br : Finset V}
     (nc : (G.induce ((U \ Br : Finset V) : Set V)).ConnectedComponent → ℕ)
-    (Pc : ∀ c, (G.induce (compVerts G U Br c : Set V)).TreePartition (Fin (nc c)))
+    (Pc : ∀ c, TreePartition (G.induce (compVerts G U Br c : Set V)) (Fin (nc c)))
     (rc : ∀ c, Fin (nc c))
     (hrootc : ∀ c (v : {v : V // v ∈ compVerts G U Br c}),
       (∃ u ∈ Br, G.Adj u v.val) → v ∈ (Pc c).bag (rc c))
@@ -916,11 +916,11 @@ open scoped Classical in
 tree partitions `Pc` on the connected components of `U \ Br`. -/
 private noncomputable def gluedTreePartition [Fintype V] {G : SimpleGraph V} {U Br : Finset V}
     (nc : (G.induce ((U \ Br : Finset V) : Set V)).ConnectedComponent → ℕ)
-    (Pc : ∀ c, (G.induce (compVerts G U Br c : Set V)).TreePartition (Fin (nc c)))
+    (Pc : ∀ c, TreePartition (G.induce (compVerts G U Br c : Set V)) (Fin (nc c)))
     (rc : ∀ c, Fin (nc c))
     (hrootc : ∀ c (v : {v : V // v ∈ compVerts G U Br c}),
       (∃ u ∈ Br, G.Adj u v.val) → v ∈ (Pc c).bag (rc c)) :
-    (G.induce (U : Set V)).TreePartition
+    TreePartition (G.induce (U : Set V))
       (Option (Σ c : (G.induce ((U \ Br : Finset V) : Set V)).ConnectedComponent, Fin (nc c))) where
   tree := glueTrees (fun c => (Pc c).tree) rc
   isTree := glueTrees_isTree (fun c => (Pc c).tree) rc fun c => (Pc c).isTree
@@ -937,11 +937,11 @@ open scoped Classical in
 private theorem glueComponentPartitions [Finite V] {G : SimpleGraph V} {U A Br : Finset V} {W : ℕ}
     (hA : A ⊆ Br) (hBr_card : Br.card ≤ W)
     (hchild : ∀ c : (G.induce ((U \ Br : Finset V) : Set V)).ConnectedComponent,
-      ∃ (nc : ℕ) (Pc : (G.induce (compVerts G U Br c : Set V)).TreePartition (Fin nc))
+      ∃ (nc : ℕ) (Pc : TreePartition (G.induce (compVerts G U Br c : Set V)) (Fin nc))
         (rc : Fin nc),
         Pc.width ≤ W ∧
         ∀ v : {v : V // v ∈ compVerts G U Br c}, (∃ u ∈ Br, G.Adj u v.val) → v ∈ Pc.bag rc) :
-    ∃ (n : ℕ) (P : (G.induce (U : Set V)).TreePartition (Fin n)) (r' : Fin n),
+    ∃ (n : ℕ) (P : TreePartition (G.induce (U : Set V)) (Fin n)) (r' : Fin n),
       P.width ≤ W ∧ ∀ v : {v : V // v ∈ U}, v.val ∈ A → v ∈ P.bag r' := by
   classical
   have : Fintype V := Fintype.ofFinite V
@@ -1003,7 +1003,7 @@ private theorem exists_treePartition_induce [Fintype V] [Finite I]
     (D : G.TreeDecomposition I) (hXcard : ∀ t : I, (D.bag t).card ≤ k + 1)
     (hdeg : ∀ v : V, (G.neighborFinset v).card ≤ Δ) (hΔ : 1 ≤ Δ) (r : I) :
     ∀ (m : ℕ) (U A : Finset V), U.Nonempty → U.card ≤ m → A ⊆ U → A.card ≤ 4 * Δ * (k + 1) →
-      ∃ (n : ℕ) (P : (G.induce (U : Set V)).TreePartition (Fin n)) (r' : Fin n),
+      ∃ (n : ℕ) (P : TreePartition (G.induce (U : Set V)) (Fin n)) (r' : Fin n),
         P.width ≤ 8 * Δ * (k + 1) ∧ ∀ v : {v : V // v ∈ U}, v.val ∈ A → v ∈ P.bag r' := by
   classical
   have : Fintype I := Fintype.ofFinite I
@@ -1050,11 +1050,11 @@ end InductiveStep
 /-- **Tree-partition-width from a tree decomposition and degree bound** (matching the `O(Δ · tw)`
 order of [DingOporowski1995] and [Wood, Section 1, Theorem 1 and Section 2, Lemma 2][Wood2009]):
 if `G` has a finite tree decomposition `D` and every vertex of `G` has degree at most `Δ ≥ 1`, then
-`G.treePartitionWidth ≤ 8 * Δ * (D.width + 1)`. -/
+`treePartitionWidth G ≤ 8 * Δ * (D.width + 1)`. -/
 theorem treePartitionWidth_le_of_treeDecomposition {ι : Type*} [Fintype V] [Fintype ι]
     {G : SimpleGraph V} [DecidableRel G.Adj] (D : G.TreeDecomposition ι) {Δ : ℕ}
     (hdeg : ∀ v : V, G.degree v ≤ Δ) (hΔ : 1 ≤ Δ) :
-    G.treePartitionWidth ≤ 8 * Δ * (D.width + 1) := by
+    treePartitionWidth G ≤ 8 * Δ * (D.width + 1) := by
   classical
   rw [treePartitionWidth_le_iff]
   rcases isEmpty_or_nonempty V with hE | _
@@ -1070,10 +1070,10 @@ theorem treePartitionWidth_le_of_treeDecomposition {ι : Type*} [Fintype V] [Fin
 
 /-- **Ding–Oporowski / Wood upper bound on tree-partition-width** (following [DingOporowski1995]
 and [Wood, Section 1, Theorem 1][Wood2009]): every finite simple graph `G` satisfies
-`G.treePartitionWidth ≤ max 1 (8 * G.maxDegree * (G.treewidth + 1))`. -/
+`treePartitionWidth G ≤ max 1 (8 * G.maxDegree * (G.treewidth + 1))`. -/
 theorem treePartitionWidth_le_max_one_eight_mul_maxDegree_mul_treewidth_add_one [Fintype V]
     (G : SimpleGraph V) [DecidableRel G.Adj] :
-    G.treePartitionWidth ≤ max 1 (8 * G.maxDegree * (G.treewidth + 1)) := by
+    treePartitionWidth G ≤ max 1 (8 * G.maxDegree * (G.treewidth + 1)) := by
   by_cases hΔ : G.maxDegree = 0
   · refine (treePartitionWidth_le_one_iff.mpr fun u p hp => ?_).trans (le_max_left _ _)
     cases p with
@@ -1087,22 +1087,22 @@ theorem treePartitionWidth_le_max_one_eight_mul_maxDegree_mul_treewidth_add_one 
       (Nat.pos_of_ne_zero hΔ)).trans (hD ▸ le_max_right _ _)
 
 /-- For every finite simple graph `G` with `1 ≤ G.maxDegree`,
-`G.treePartitionWidth ≤ 8 * G.maxDegree * (G.treewidth + 1)` (cf. [DingOporowski1995];
+`treePartitionWidth G ≤ 8 * G.maxDegree * (G.treewidth + 1)` (cf. [DingOporowski1995];
 [Wood, Section 1, Theorem 1][Wood2009]). -/
 theorem treePartitionWidth_le_eight_mul_maxDegree_mul_treewidth_add_one [Fintype V]
     (G : SimpleGraph V) [DecidableRel G.Adj] (hΔ : 1 ≤ G.maxDegree) :
-    G.treePartitionWidth ≤ 8 * G.maxDegree * (G.treewidth + 1) := by
+    treePartitionWidth G ≤ 8 * G.maxDegree * (G.treewidth + 1) := by
   have h1 : 1 ≤ 8 * G.maxDegree * (G.treewidth + 1) := by nlinarith
   simpa only [max_eq_right h1] using
     treePartitionWidth_le_max_one_eight_mul_maxDegree_mul_treewidth_add_one G
 
 /-- For every finite simple graph `G` with `1 ≤ G.maxDegree`,
-`G.treePartitionWidth ≤ 16 * G.maxDegree * G.treewidth` (strictly refining the `24 * tw * Δ` bound
+`treePartitionWidth G ≤ 16 * G.maxDegree * G.treewidth` (strictly refining the `24 * tw * Δ` bound
 of [DingOporowski1995] and removing its `3 ≤ G.treewidth` requirement; see
 [Wood, Section 1, Theorem 1][Wood2009]). -/
 theorem treePartitionWidth_le_sixteen_mul_maxDegree_mul_treewidth [Fintype V]
     (G : SimpleGraph V) [DecidableRel G.Adj] (hΔ : 1 ≤ G.maxDegree) :
-    G.treePartitionWidth ≤ 16 * G.maxDegree * G.treewidth := by
+    treePartitionWidth G ≤ 16 * G.maxDegree * G.treewidth := by
   classical
   have : Nonempty V := by_contra fun h => by
     have := hΔ.trans (G.maxDegree_le_of_forall_degree_le 0 (not_nonempty_iff.mp h).elim)

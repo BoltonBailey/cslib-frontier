@@ -91,7 +91,7 @@ public section
 
 namespace Cslib.Circuits.Frontier
 
-open Set Matrix
+open Set Matrix Cslib.ForMathlib.Matrix
 
 namespace Network
 
@@ -186,7 +186,7 @@ private theorem rank_spectrumSign_le {α β : Type*} [Finite β]
       2 * ((spectrumProduct (D i)).eval (M i j * G i j) *
         (spectrumProduct (E j)).eval (M i j * G i j)) - 1).rank ≤
       spectrumRankBound r h a b := by
-  refine (M.rank_row_col_sign_le G (fun i => spectrumProduct (D i)) (fun j => spectrumProduct (E j))
+  refine (rank_row_col_sign_le M G (fun i => spectrumProduct (D i)) (fun j => spectrumProduct (E j))
     (fun i => (spectrumProduct_natDegree_le _).trans (hd i))
     (fun j => (spectrumProduct_natDegree_le _).trans (he j))
     (.inl ⟨1, fun _ => by simp [Polynomial.coeff_zero_eq_eval_zero, spectrumProduct,
@@ -272,7 +272,7 @@ theorem abs_correlation_quadForm_le_of_countSpectrumSecondMoment [Fintype ι] [D
   rw [show (Matrix.of fun (u : N.readIn L → Bool) (v : ↥(N.readIn L)ᶜ → Bool) =>
       F (ev.symm (u, v))) = Matrix.of fun u v => (p u).eval (M u v) from Matrix.ext fun u v =>
     congrArg (fun w => (p w).eval _) (congrArg Prod.fst (ev.apply_symm_apply _))]
-  exact Nat.cast_le.mpr ((M.rank_row_eval_le_choose p fun u =>
+  exact Nat.cast_le.mpr ((rank_row_eval_le_choose M p fun u =>
     ((Polynomial.natDegree_sub_le _ _).trans (max_le (by simp)
       ((Polynomial.natDegree_C_mul_le _ _).trans (spectrumProduct_natDegree_le _)))).trans
       (Finset.card_image_le.trans (hd u))).trans
@@ -402,7 +402,7 @@ theorem rank_weightedWitnessCount_le (L : Set (Compiler.Vertex c)) (w : Fin k �
   let N := (Compiler.network c I Acc).reindex (finSumFinEquiv (m := n) (n := k)).symm
   let F := fun z => ((N.feasibleCutStates L z).ncard : ℝ)
   simp_rw [weightedWitnessCount_eq c I Acc L w]
-  exact (Matrix.rank_weightedMarginal_le (N.readIn L) F w).trans (N.rank_cutMultiplicity L)
+  exact (rank_weightedMarginal_le (N.readIn L) F w).trans (N.rank_cutMultiplicity L)
 
 /-- **Scaled weighted witnesses.** Multiply the witness sum at a cut entry by the
 corresponding entry of `G`. Every nonzero sum must stay nonzero and land on its row or

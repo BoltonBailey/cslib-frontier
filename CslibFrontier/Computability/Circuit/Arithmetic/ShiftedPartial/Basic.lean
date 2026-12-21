@@ -37,7 +37,7 @@ Rather than ordinary iterated partial derivatives (which vanish on `p`-th powers
 2. **Laurent-series border semicontinuity (`Approximates.shiftedPartialDim_le`):**
    expressing `shiftedPartialDim` as the rank of the finite shifted-partial coefficient matrix
    reduces `Γ_{k, ℓ}^K(P) ≤ Γ_{k, ℓ}^{K⸨X⸩}(Q)` to `Approximates.exists_powerSeries_eq` and
-   `Matrix.rank_map_constantCoeff_le_rank_map_ofPowerSeries`.
+   `Cslib.ForMathlib.Matrix.rank_map_constantCoeff_le_rank_map_ofPowerSeries`.
 
 ## Main definitions
 
@@ -343,7 +343,7 @@ theorem Approximates.shiftedPartialDim_le {K : Type*} [Field K] {σ : Type*} [Fi
   rw [shiftedPartialDim_eq_rank_coeffMatrix (D := D) (le_max_left _ _),
       shiftedPartialDim_eq_rank_coeffMatrix (D := D) (le_max_right _ _),
       ← hP, ← hQ, ← map_shiftedPartialCoeffMatrix, ← map_shiftedPartialCoeffMatrix]
-  exact Matrix.rank_map_constantCoeff_le_rank_map_ofPowerSeries
+  exact Cslib.ForMathlib.Matrix.rank_map_constantCoeff_le_rank_map_ofPowerSeries
     (shiftedPartialCoeffMatrix k ℓ D Qps)
 
 end BorderSemicontinuity
