@@ -85,6 +85,9 @@ and fold recurring findings into sharper rules or deterministic `scripts/` check
 
 Finish duplication, plumbing, placement, and migrations before approval; optimize for faithful,
 reusable results over PR/issue counts; never retitle ambitious objectives into easier tasks.
+Keep repository Issues focused on concrete bugs, policy questions, and active roadmap or
+human-filed gaps; avoid opening bulk automated batch-tracking issues in the main repository
+(coordinate high-volume sweeps out-of-band or in PRs directly).
 Dispositions: **Completed** (full acceptance met; closing keyword only here), **Milestone
 completed** (link remaining objective), **Not planned** (preserve results/notes, remove from
 `ROADMAP.md`). Close duplicates linking canonical issue; distinguish math vs infra/refactor/doc PRs.

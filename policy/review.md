@@ -10,9 +10,12 @@ in a separate context; self-checks and coordinator summaries never count). One n
 unless expertise is missing. Never wait for human review or call agent review human. When one
 defect class appears, scan the whole PR and list every instance in one verdict.
 
-1. **`Quality pass:` (Q1–Q5).** On post-template library PRs (`scripts/check_quality_pass.py`),
-   check the author's newest `Quality pass:` block for completeness, currency at HEAD, and diff
-   consistency (pre-template/non-library PRs exempt).
+1. **`Quality pass:` (Q1–Q5) & PR descriptions.** On post-template library PRs
+   (`scripts/check_quality_pass.py`), check the initial `Quality pass:` block (or a reply comment
+   from the author) for completeness and diff consistency (pre-template/non-library PRs exempt).
+   Never require authors to repeatedly rewrite the PR description box on follow-up commits when the
+   updated code, docstrings, or reply comment already explain the changes (note stale PR prose as
+   non-blocking only).
 2. **Headlines first ([Faithful headlines](statements.md#faithful-headlines)).** Read the Lean
    statement *before* prose and open every named game, scheme, and predicate. Quote the abridged
    statement; compare name, docstring, PR title, and [results inventory](../results/README.md).
