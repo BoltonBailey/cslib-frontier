@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.Combinatorics.Additive.KelleyMekaRoth.Fo
 public import CslibFrontier.Init
 
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegreeMoments
+import CslibFrontier.Foundations.Data.BitString.Sign.BigOperators
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.SumRing
 
@@ -39,37 +40,6 @@ private noncomputable def convAvg (S Mheavy : Finset (Vec n M)) (x : Vec n M) : 
 
 private noncomputable def lpAvg (R : Finset (Vec n M)) (r : ℝ) (f : Vec n M → ℝ) : ℝ :=
   (avg R fun x => |f x| ^ r) ^ (1 / r)
-
-private lemma rademacher_symmetrization_pow {K : ℕ} {S : Finset (Vec n M)} (h : Vec n M → ℝ)
-    {m : ℕ} (ε : Fin K → Bool) :
-    ∑ s ∈ piPow K S, ∑ s' ∈ piPow K S,
-        ((1 / (K : ℝ)) * ∑ j : Fin K, (h (s j) - h (s' j)) * Cslib.BitString.signVal (ε j)) ^ m =
-      ∑ s ∈ piPow K S, ∑ s' ∈ piPow K S,
-        ((1 / (K : ℝ)) * ∑ j : Fin K, h (s j) - (1 / (K : ℝ)) * ∑ j : Fin K, h (s' j)) ^ m := by
-  set piS := piPow K S
-  rw [← sum_product', ← sum_product']
-  let sw : (Fin K → Vec n M) × (Fin K → Vec n M) → (Fin K → Vec n M) × (Fin K → Vec n M) :=
-    fun p => (fun j => if ε j then p.snd j else p.fst j, fun j => if ε j then p.fst j else p.snd j)
-  have hsw_mem : ∀ p ∈ piS ×ˢ piS, sw p ∈ piS ×ˢ piS := fun p hp => by
-    rcases mem_product.mp hp with ⟨h1, h2⟩
-    refine mem_product.mpr ⟨mem_piPow.mpr fun j => ?_, mem_piPow.mpr fun j => ?_⟩ <;>
-      · dsimp only [sw]
-        split_ifs <;> exact mem_piPow.mp ‹_› j
-  have hsw_inv : ∀ p, sw (sw p) = p := fun p =>
-    Prod.ext
-      (funext fun j => by
-        dsimp only [sw]
-        cases ε j <;> rfl)
-      (funext fun j => by
-        dsimp only [sw]
-        cases ε j <;> rfl)
-  refine (sum_bij (fun p _ => sw p) hsw_mem
-    (fun p₁ _ p₂ _ h => by rw [← hsw_inv p₁, ← hsw_inv p₂, h])
-    (fun p hp => ⟨sw p, hsw_mem p hp, hsw_inv p⟩) fun p _ => ?_).symm
-  congr 1
-  dsimp only [sw]
-  rw [← mul_sub, ← sum_sub_distrib]
-  exact congrArg _ (sum_congr rfl fun j _ => by cases ε j <;> simp [Cslib.BitString.signVal])
 
 private lemma avg_piPow_coord {K : ℕ} {S Mheavy : Finset (Vec n M)} (hS : S.Nonempty)
     (hK : 1 ≤ K) (x : Vec n M) (j : Fin K) :
@@ -155,8 +125,10 @@ private lemma khintchine_symmetrization_avg {S Mheavy : Finset (Vec n M)} (hS : 
         (1 / (2 : ℝ) ^ K) * ∑ ε : Fin K → Bool, ∑ s ∈ piS, ∑ s' ∈ piS,
           ((1 / (K : ℝ)) *
             ∑ j : Fin K, diffTerm s s' j * Cslib.BitString.signVal (ε j)) ^ (2 * q) by
+      dsimp only [piS, piPow, diffTerm]
       rw [sum_congr rfl fun ε _ =>
-          rademacher_symmetrization_pow (S := S) (m := 2 * q) (fun u => indSet Mheavy (x - u)) ε,
+          Cslib.BitString.sum_piFinset_rademacher_symmetrization_pow S
+            (fun u => indSet Mheavy (x - u)) (1 / (K : ℝ)) (2 * q) ε,
         sum_const, card_univ, nsmul_eq_mul, hcard_eps, ← mul_assoc,
         one_div_mul_cancel (by positivity), one_mul]]
     simp only [Fintype.expect_eq_sum_div_card, hcard_eps, mul_pow]

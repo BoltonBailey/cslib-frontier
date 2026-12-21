@@ -33,12 +33,10 @@ The proof runs an oblivious Rademacher adversary `f_t(x) = signVal (σ t) * G * 
 2. Against the hindsight optimum `u_σ = x₀ - (sign (∑ t, signVal (σ t)) * D / 2) • e`, the
    cumulative comparator term equals `-(D * G / 2) * |∑ t, signVal (σ t)|` up to a zero-mean `x₀`
    shift.
-3. The second and fourth moments of `S(σ) = ∑ t : Fin T, signVal (σ t)` are supplied directly by
-   `Cslib.BitString.expect_sq_sum_mul_signVal` (`𝔼 S² = T`) and
-   `Cslib.BitString.expect_sum_mul_signVal_pow_four_le` (`𝔼 S⁴ ≤ 3 T²`).
-4. Applying Cauchy–Schwarz twice yields the elementary Khintchine lower bound
-   `(∑ S²)³ ≤ (∑ |S|)² * (∑ S⁴)`, hence `√(T / 3) ≤ 𝔼 σ, |S(σ)|`.
-5. Averaging over `σ : Fin T → Bool` produces a realization `σ` and a point `u ∈ K` with
+3. The elementary Khintchine `L¹`–`L²` bound `2 ^ T * √(T / 3) ≤ ∑ σ, |∑ t, signVal (σ t)|`
+   is instantiated directly from `Cslib.BitString.two_pow_mul_sqrt_sum_sq_div_three_le_sum_abs`
+   in `CslibFrontier.Probability.BitString.Rademacher`.
+4. Averaging over `σ : Fin T → Bool` produces a realization `σ` and a point `u ∈ K` with
    `D * G * √T / (2 * √3) ≤ ∑ t, (f_{σ t} (x_t) - f_{σ t} u)`.
 
 (This elementary fourth-moment proof gives the constant `1 / (2 √3) ≈ 0.289` in place of the
@@ -77,65 +75,14 @@ open scoped RealInnerProductSpace BigOperators
 
 namespace Cslib.MachineLearning.OnlineLearning.OCO
 
-/-- Elementary Khintchine `L¹`/`L²` inequality for unweighted Rademacher sums via Cauchy–Schwarz and
-the exact second/fourth moments in `CslibFrontier.Probability.BitString.Rademacher`:
+/-- Elementary Khintchine `L¹`/`L²` inequality for unweighted Rademacher sums instantiated from
+`Cslib.BitString.two_pow_mul_sqrt_sum_sq_div_three_le_sum_abs`:
 `2 ^ T * √(T / 3) ≤ ∑ σ : Fin T → Bool, |∑ t : Fin T, signVal (σ t)|`. -/
 theorem khintchine_rademacher_abs_sum (T : ℕ) :
     (2 : ℝ) ^ T * Real.sqrt ((T : ℝ) / 3) ≤
       ∑ σ : Fin T → Bool, |∑ t : Fin T, signVal (σ t)| := by
-  rcases eq_or_ne T 0 with rfl | hT
-  · simp
-  have : 0 < T := Nat.pos_of_ne_zero hT
-  have hcard : (Fintype.card (Fin T → Bool) : ℝ) = (2 : ℝ) ^ T := by simp
-  set radSum : (Fin T → Bool) → ℝ := fun σ => ∑ t : Fin T, signVal (σ t)
-  set S1 : ℝ := ∑ σ : Fin T → Bool, |radSum σ|
-  set S2 : ℝ := ∑ σ : Fin T → Bool, radSum σ ^ 2
-  set S3 : ℝ := ∑ σ : Fin T → Bool, |radSum σ| ^ 3
-  set S4 : ℝ := ∑ σ : Fin T → Bool, radSum σ ^ 4
-  have hS2_eq : S2 = (2 : ℝ) ^ T * (T : ℝ) := by
-    have h := expect_sq_sum_mul_signVal (fun _ : Fin T => (1 : ℝ))
-    simp only [one_mul, one_pow, sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul, mul_one,
-      Fintype.expect_eq_sum_div_card, hcard] at h
-    exact (div_eq_iff (by positivity)).mp h |>.trans (mul_comm _ _)
-  have hS4_le : S4 ≤ (2 : ℝ) ^ T * (3 * (T : ℝ) ^ 2) := by
-    have h := expect_sum_mul_signVal_pow_four_le (fun _ : Fin T => (1 : ℝ))
-    have h2pos : (0 : ℝ) < (2 : ℝ) ^ T := by positivity
-    simp only [one_mul, one_pow, sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul, mul_one,
-      Fintype.expect_eq_sum_div_card, hcard, div_le_iff₀ h2pos] at h
-    linarith
-  have hS2_pos : 0 < S2 := by rw [hS2_eq]; positivity
-  have hcs1 : S2 ^ 2 ≤ S1 * S3 := by
-    have h := Finset.sum_mul_sq_le_sq_mul_sq (Finset.univ : Finset (Fin T → Bool))
-      (fun σ => Real.sqrt |radSum σ|) (fun σ => |radSum σ| * Real.sqrt |radSum σ|)
-    have hL : ∑ σ : Fin T → Bool,
-        Real.sqrt |radSum σ| * (|radSum σ| * Real.sqrt |radSum σ|) = S2 := by
-      refine Finset.sum_congr rfl fun σ _ => ?_
-      calc Real.sqrt |radSum σ| * (|radSum σ| * Real.sqrt |radSum σ|)
-          = |radSum σ| * (Real.sqrt |radSum σ| * Real.sqrt |radSum σ|) := by ring
-        _ = |radSum σ| * |radSum σ| := by rw [Real.mul_self_sqrt (abs_nonneg _)]
-        _ = radSum σ ^ 2 := by rw [← sq, sq_abs]
-    simpa only [hL, S1, S3, mul_pow, Real.sq_sqrt (abs_nonneg _), pow_succ _ 2] using h
-  have hcs2 : S3 ^ 2 ≤ S2 * S4 := by
-    simpa only [S3, S2, S4, pow_succ' _ 2, sq_abs, pow_mul _ 2 2] using
-      Finset.sum_mul_sq_le_sq_mul_sq (Finset.univ : Finset (Fin T → Bool))
-        (fun σ => |radSum σ|) (fun σ => radSum σ ^ 2)
-  have hholder : S2 ^ 3 ≤ S1 ^ 2 * S4 := by
-    refine le_of_mul_le_mul_left ?_ hS2_pos
-    calc S2 * S2 ^ 3 = (S2 ^ 2) ^ 2 := by ring
-      _ ≤ (S1 * S3) ^ 2 := pow_le_pow_left₀ (by positivity) hcs1 2
-      _ = S1 ^ 2 * S3 ^ 2 := by ring
-      _ ≤ S1 ^ 2 * (S2 * S4) := mul_le_mul_of_nonneg_left hcs2 (sq_nonneg _)
-      _ = S2 * (S1 ^ 2 * S4) := by ring
-  have hsq : ((2 : ℝ) ^ T * Real.sqrt ((T : ℝ) / 3)) ^ 2 ≤ S1 ^ 2 := by
-    have h3 : S2 ^ 3 ≤ S1 ^ 2 * ((2 : ℝ) ^ T * (3 * (T : ℝ) ^ 2)) :=
-      hholder.trans (mul_le_mul_of_nonneg_left hS4_le (sq_nonneg _))
-    rw [hS2_eq] at h3
-    rw [mul_pow, Real.sq_sqrt (by positivity)]
-    have hpos : (0 : ℝ) < (2 : ℝ) ^ T * (3 * (T : ℝ) ^ 2) := by positivity
-    nlinarith
-  have hsqrt := Real.sqrt_le_sqrt hsq
-  rwa [Real.sqrt_sq (by positivity),
-    Real.sqrt_sq (Finset.sum_nonneg fun _ _ => abs_nonneg _)] at hsqrt
+  simpa only [Fintype.card_fin, one_mul, one_pow, sum_const, card_univ, nsmul_eq_mul,
+    mul_one] using two_pow_mul_sqrt_sum_sq_div_three_le_sum_abs (fun _ : Fin T => (1 : ℝ))
 
 section LowerBound
 

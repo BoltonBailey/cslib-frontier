@@ -13,12 +13,10 @@ public import Mathlib.Algebra.BigOperators.Expect
 public import Mathlib.Analysis.InnerProductSpace.Basic
 public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.Analysis.SpecialFunctions.Exp
+import CslibFrontier.Foundations.Data.BitString.Sign.BigOperators
 import CslibFrontier.Foundations.Probability.Gaussian.ExpSq
 import CslibFrontier.Probability.KWiseIndependent
-import CslibFrontier.Probability.KWiseIndependent.TugOfWar
-import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Series
-import Mathlib.Probability.Moments.Basic
 
 /-!
 # Rademacher sums
@@ -27,11 +25,13 @@ A **Rademacher sum** is `Y = ∑ i, a i * signVal (x i)` for a uniformly random 
 that is, a weighted sum of independent uniform signs. This file proves the moment and
 moment-generating-function bounds used for random sign projections.
 
-* **Moments.** `𝔼 Y² = ∑ a²` and `𝔼 Y⁴ = 3 (∑ a²)² - 2 ∑ a⁴ ≤ 3 (∑ a²)²`. These are the tug-of-war
-  moments of `CslibFrontier.Probability.KWiseIndependent.TugOfWar` for the fully independent family
-  of
-  all functions `ι → Bool`. The second moment also holds for vector coefficients in a real inner
-  product space: `𝔼 ‖∑ i, signVal (x i) • v i‖² = ∑ i, ‖v i‖²`.
+* **Moments.** `𝔼 Y² = ∑ a²` and `𝔼 Y⁴ = 3 (∑ a²)² - 2 ∑ a⁴ ≤ 3 (∑ a²)²`, normalized from the
+  hypercube moment identities in `CslibFrontier.Foundations.Data.BitString.Sign.BigOperators`. The
+  second moment also holds for vector coefficients in a real inner product space:
+  `𝔼 ‖∑ i, signVal (x i) • v i‖² = ∑ i, ‖v i‖²`.
+* **Elementary Khintchine `L¹`–`L²` bound.** Two applications of Cauchy–Schwarz give
+  `(∑ f²)³ ≤ (∑ |f|)² (∑ f⁴)` (and the same for `𝔼`). Combined with `𝔼 Y² = ∑ a²` and
+  `𝔼 Y⁴ ≤ 3 (∑ a²)²`, this yields `√((∑ a²) / 3) ≤ 𝔼 |Y|`.
 * **Exponential moments.** The coordinates factor, so `𝔼 exp (s Y) = ∏ i, cosh (s a i)`. Since
   `cosh u ≤ exp (u² / 2)`, `Y` is sub-Gaussian: `𝔼 exp (s Y) ≤ exp (s² ∑ a² / 2)`.
 * **Gaussian comparison.** For `0 ≤ t` and `t ∑ a² < 1 / 2`,
@@ -51,6 +51,9 @@ moment-generating-function bounds used for random sign projections.
 
 * `Cslib.BitString.expect_sq_sum_mul_signVal`, `Cslib.BitString.expect_sum_mul_signVal_pow_four`,
   `Cslib.BitString.expect_sum_mul_signVal_pow_four_le`: the second and fourth moments.
+* `Cslib.BitString.sqrt_sum_sq_div_three_le_expect_abs_sum_mul_signVal`,
+  `Cslib.BitString.two_pow_mul_sqrt_sum_sq_div_three_le_sum_abs`: elementary Khintchine `L¹`–`L²`
+  lower bound for arbitrary real weights, in average and hypercube-sum forms.
 * `Cslib.BitString.expect_norm_sum_signVal_smul_sq`: the second moment of a vector Rademacher sum.
 * `Cslib.BitString.expect_sq_inv_sqrt_card_mul_sum_signVal`,
   `Cslib.BitString.expect_sq_inv_sqrt_card_mul_sum_signVal_le`: the normalized sum `∑ᵢ xᵢ / √n`
@@ -90,9 +93,10 @@ theorem signVal_sq (b : Bool) : signVal b ^ 2 = 1 := by
 
 /-- **The second moment of a Rademacher sum**: `𝔼 (∑ i, a i signVal (x i))² = ∑ i, a i ²`. -/
 theorem expect_sq_sum_mul_signVal (a : ι → ℝ) :
-    𝔼 x : ι → Bool, (∑ i, a i * signVal (x i)) ^ 2 = ∑ i, a i ^ 2 :=
-  (Probability.isKWiseIndependentHash_id 2).expect_sq_sum_mul_sign signVal_sq expect_bool_signVal
-    univ a
+    𝔼 x : ι → Bool, (∑ i, a i * signVal (x i)) ^ 2 = ∑ i, a i ^ 2 := by
+  simp_rw [Fintype.expect_eq_sum_div_card, mul_comm (a _), sum_signVal_mul_pow_two,
+    Fintype.card_fun, Fintype.card_bool, Nat.cast_pow, Nat.cast_ofNat]
+  exact mul_div_cancel_left₀ _ (by positivity)
 
 /-- **The second moment of a vector Rademacher sum**: for vectors `v i` in a real inner product
 space, `𝔼 ‖∑ i, signVal (x i) • v i‖² = ∑ i, ‖v i‖²`, because distinct signs are uncorrelated. -/
@@ -103,8 +107,9 @@ theorem expect_norm_sum_signVal_smul_sq {E : Type*} [NormedAddCommGroup E] [Inne
     split_ifs with hij
     · subst hij
       simp only [signVal_mul_self, Fintype.expect_const]
-    · exact (Probability.isKWiseIndependentHash_id (X := ι) (Y := Bool) 2).expect_sign_mul_sign
-        expect_bool_signVal hij
+    · simpa only [prod_pair hij, expect_bool_signVal, zero_mul, id_eq] using
+        (Probability.isKWiseIndependentHash_id (X := ι) (Y := Bool) 2).expect_prod
+          (T := {i, j}) card_le_two fun _ b => signVal b
   have hexp (x : ι → Bool) : ‖∑ i, signVal (x i) • v i‖ ^ 2 =
       ∑ i, ∑ j, signVal (x i) * signVal (x j) * inner ℝ (v i) (v j) := by
     rw [← real_inner_self_eq_norm_sq, sum_inner]
@@ -123,9 +128,10 @@ theorem expect_norm_sum_signVal_smul_sq {E : Type*} [NormedAddCommGroup E] [Inne
 /-- **The fourth moment of a Rademacher sum**:
 `𝔼 (∑ i, a i signVal (x i))⁴ = 3 (∑ i, a i ²)² - 2 ∑ i, a i ⁴`. -/
 theorem expect_sum_mul_signVal_pow_four (a : ι → ℝ) :
-    𝔼 x : ι → Bool, (∑ i, a i * signVal (x i)) ^ 4 = 3 * (∑ i, a i ^ 2) ^ 2 - 2 * ∑ i, a i ^ 4 :=
-  (Probability.isKWiseIndependentHash_id 4).expect_sum_mul_sign_pow_four signVal_sq
-    expect_bool_signVal univ a
+    𝔼 x : ι → Bool, (∑ i, a i * signVal (x i)) ^ 4 = 3 * (∑ i, a i ^ 2) ^ 2 - 2 * ∑ i, a i ^ 4 := by
+  simp_rw [Fintype.expect_eq_sum_div_card, mul_comm (a _), sum_signVal_mul_pow_four,
+    Fintype.card_fun, Fintype.card_bool, Nat.cast_pow, Nat.cast_ofNat]
+  exact mul_div_cancel_left₀ _ (by positivity)
 
 /-- The fourth moment of a Rademacher sum is at most that of a Gaussian with the same variance:
 `𝔼 (∑ i, a i signVal (x i))⁴ ≤ 3 (∑ i, a i ²)²`. -/
@@ -133,6 +139,80 @@ theorem expect_sum_mul_signVal_pow_four_le (a : ι → ℝ) :
     𝔼 x : ι → Bool, (∑ i, a i * signVal (x i)) ^ 4 ≤ 3 * (∑ i, a i ^ 2) ^ 2 := by
   rw [expect_sum_mul_signVal_pow_four]
   have : 0 ≤ ∑ i, a i ^ 4 := sum_nonneg fun i _ => by positivity
+  linarith
+
+omit [Fintype ι] [DecidableEq ι] in
+-- Littlewood `(1, 2, 4)` moment interpolation for finite sums:
+-- `(∑ x ∈ s, f x ^ 2) ^ 3 ≤ (∑ x ∈ s, |f x|) ^ 2 * ∑ x ∈ s, f x ^ 4`.
+private theorem sum_sq_cube_le_sq_sum_abs_mul_sum_pow_four {α : Type*} (s : Finset α) (f : α → ℝ) :
+    (∑ x ∈ s, f x ^ 2) ^ 3 ≤ (∑ x ∈ s, |f x|) ^ 2 * ∑ x ∈ s, f x ^ 4 := by
+  set S1 := ∑ x ∈ s, |f x|
+  set S2 := ∑ x ∈ s, f x ^ 2
+  set S3 := ∑ x ∈ s, |f x| ^ 3
+  set S4 := ∑ x ∈ s, f x ^ 4
+  have hS2 : 0 ≤ S2 := sum_nonneg fun _ _ => sq_nonneg _
+  rcases hS2.eq_or_lt with h0 | hpos
+  · rw [← h0, zero_pow (by norm_num)]
+    exact mul_nonneg (sq_nonneg _) (sum_nonneg fun _ _ => by positivity)
+  have hcs1 : S2 ^ 2 ≤ S1 * S3 := by
+    have h := sum_mul_sq_le_sq_mul_sq s (fun x => √|f x|) (fun x => |f x| * √|f x|)
+    have hL : ∑ x ∈ s, √|f x| * (|f x| * √|f x|) = S2 := sum_congr rfl fun x _ => by
+      calc √|f x| * (|f x| * √|f x|) = |f x| * (√|f x| * √|f x|) := by ring
+        _ = |f x| * |f x| := by rw [mul_self_sqrt (abs_nonneg _)]
+        _ = f x ^ 2 := by rw [← sq, sq_abs]
+    simpa only [hL, S1, S3, mul_pow, sq_sqrt (abs_nonneg _), pow_succ _ 2] using h
+  have hcs2 : S3 ^ 2 ≤ S2 * S4 := by
+    simpa only [S3, S2, S4, pow_succ' _ 2, sq_abs, pow_mul _ 2 2] using
+      sum_mul_sq_le_sq_mul_sq s (fun x => |f x|) (fun x => f x ^ 2)
+  refine le_of_mul_le_mul_left ?_ hpos
+  calc S2 * S2 ^ 3 = (S2 ^ 2) ^ 2 := by ring
+    _ ≤ (S1 * S3) ^ 2 := pow_le_pow_left₀ (sq_nonneg _) hcs1 2
+    _ = S1 ^ 2 * S3 ^ 2 := by ring
+    _ ≤ S1 ^ 2 * (S2 * S4) := mul_le_mul_of_nonneg_left hcs2 (sq_nonneg _)
+    _ = S2 * (S1 ^ 2 * S4) := by ring
+
+omit [Fintype ι] [DecidableEq ι] in
+-- Littlewood `(1, 2, 4)` moment interpolation for uniform averages:
+-- `(𝔼 x ∈ s, f x ^ 2) ^ 3 ≤ (𝔼 x ∈ s, |f x|) ^ 2 * 𝔼 x ∈ s, f x ^ 4`.
+private theorem expect_sq_cube_le_sq_expect_abs_mul_expect_pow_four {α : Type*} (s : Finset α)
+    (f : α → ℝ) :
+    (𝔼 x ∈ s, f x ^ 2) ^ 3 ≤ (𝔼 x ∈ s, |f x|) ^ 2 * 𝔼 x ∈ s, f x ^ 4 := by
+  simp only [expect_eq_sum_div_card]
+  rw [div_pow, div_pow, div_mul_div_comm, ← pow_succ]
+  exact div_le_div_of_nonneg_right (sum_sq_cube_le_sq_sum_abs_mul_sum_pow_four s f)
+    (by positivity)
+
+/-- **Elementary Khintchine `L¹`–`L²` lower bound**: for any real weights `a : ι → ℝ`,
+`√((∑ i, a i ^ 2) / 3) ≤ 𝔼 σ : ι → Bool, |∑ i, a i * signVal (σ i)|`, proved from Littlewood
+`(1, 2, 4)` interpolation and the second and fourth Rademacher moments. -/
+theorem sqrt_sum_sq_div_three_le_expect_abs_sum_mul_signVal (a : ι → ℝ) :
+    √((∑ i, a i ^ 2) / 3) ≤ 𝔼 σ : ι → Bool, |∑ i, a i * signVal (σ i)| := by
+  set V := ∑ i, a i ^ 2
+  have hE1 : 0 ≤ 𝔼 σ : ι → Bool, |∑ i, a i * signVal (σ i)| :=
+    expect_nonneg fun _ _ => abs_nonneg _
+  rcases (sum_nonneg fun i (_ : i ∈ univ) => sq_nonneg (a i)).eq_or_lt with hV0 | hVpos
+  · rw [show V = 0 from hV0.symm, zero_div, sqrt_zero]
+    exact hE1
+  have h3 : V ^ 3 ≤ (𝔼 σ : ι → Bool, |∑ i, a i * signVal (σ i)|) ^ 2 * (3 * V ^ 2) := by
+    have h124 := expect_sq_cube_le_sq_expect_abs_mul_expect_pow_four
+      (univ : Finset (ι → Bool)) fun σ => ∑ i, a i * signVal (σ i)
+    rw [expect_sq_sum_mul_signVal a] at h124
+    exact h124.trans (mul_le_mul_of_nonneg_left (expect_sum_mul_signVal_pow_four_le a)
+      (sq_nonneg _))
+  refine Real.sqrt_le_iff.mpr ⟨hE1, ?_⟩
+  rw [div_le_iff₀ (by norm_num : (0 : ℝ) < 3)]
+  have hle : V ^ 2 * V ≤ V ^ 2 * ((𝔼 σ : ι → Bool, |∑ i, a i * signVal (σ i)|) ^ 2 * 3) := by
+    linarith
+  exact le_of_mul_le_mul_left hle (sq_pos_of_pos hVpos)
+
+/-- Sum form of the elementary Khintchine `L¹`–`L²` lower bound:
+`2 ^ |ι| * √((∑ i, a i ^ 2) / 3) ≤ ∑ σ : ι → Bool, |∑ i, a i * signVal (σ i)|`. -/
+theorem two_pow_mul_sqrt_sum_sq_div_three_le_sum_abs (a : ι → ℝ) :
+    (2 : ℝ) ^ Fintype.card ι * √((∑ i, a i ^ 2) / 3) ≤
+      ∑ σ : ι → Bool, |∑ i, a i * signVal (σ i)| := by
+  have h := sqrt_sum_sq_div_three_le_expect_abs_sum_mul_signVal a
+  rw [Fintype.expect_eq_sum_div_card, Fintype.card_fun, Fintype.card_bool, Nat.cast_pow,
+    Nat.cast_ofNat, le_div_iff₀ (by positivity)] at h
   linarith
 
 /-- The normalized sum `∑ᵢ xᵢ / √n` of `n ≥ 1` uniform signs has second moment one. -/

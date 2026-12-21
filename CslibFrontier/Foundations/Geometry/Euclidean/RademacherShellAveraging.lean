@@ -11,8 +11,7 @@ public import CslibFrontier.Foundations.Data.BitString.Sign
 public import CslibFrontier.Init
 public import Mathlib.Analysis.InnerProductSpace.PiL2
 
-import CslibFrontier.Foundations.Data.BitString.Flip
-import CslibFrontier.Foundations.Data.BitString.Sign.Parity
+import CslibFrontier.Foundations.Data.BitString.Sign.BigOperators
 import CslibFrontier.Foundations.Data.Fin.CardFilter
 import CslibFrontier.Foundations.Data.Finset.OffDiag
 import CslibFrontier.Foundations.Data.Finset.SymmOffDiag
@@ -113,153 +112,6 @@ theorem norm_flipSignVec {d : ℕ} (σ : Fin d → Bool) (v : EuclideanSpace ℝ
   refine Finset.sum_congr rfl fun i _ => ?_
   simp only [flipSignVec_apply, mul_pow]
   rw [sq (signVal _), signVal_mul_self, one_mul]
-
-private theorem rademacher_alt_zero {n p : ℕ} (hp : p < n) (w : Fin n → ℝ) :
-    (∑ σ : Fin n → Bool,
-      (∏ k : Fin n, signVal (σ k)) * (∑ k : Fin n, signVal (σ k) * w k) ^ p) = 0 := by
-  simp_rw [Fintype.sum_pow, Finset.mul_sum]
-  rw [Finset.sum_comm]
-  refine Finset.sum_eq_zero fun f _ => ?_
-  have hcard : (Finset.univ.image f).card < (Finset.univ : Finset (Fin n)).card := by
-    calc (Finset.univ.image f).card ≤ (Finset.univ : Finset (Fin p)).card := Finset.card_image_le
-      _ = p := Fintype.card_fin p
-      _ < n := hp
-      _ = (Finset.univ : Finset (Fin n)).card := (Fintype.card_fin n).symm
-  obtain ⟨k₀, _, hk₀⟩ := Finset.exists_mem_notMem_of_card_lt_card hcard
-  have hnot : ∀ r : Fin p, f r ≠ k₀ := fun r hr =>
-    hk₀ (Finset.mem_image.mpr ⟨r, Finset.mem_univ _, hr⟩)
-  have hflip_sum : (∑ σ : Fin n → Bool,
-        (∏ k : Fin n, signVal (Function.update σ k₀ (!σ k₀) k)) *
-          ∏ r : Fin p, signVal (Function.update σ k₀ (!σ k₀) (f r)) * w (f r)) =
-      ∑ σ : Fin n → Bool,
-        (∏ k : Fin n, signVal (σ k)) * ∏ r : Fin p, signVal (σ (f r)) * w (f r) :=
-    sum_update_not k₀ fun σ =>
-      (∏ k : Fin n, signVal (σ k)) * ∏ r : Fin p, signVal (σ (f r)) * w (f r)
-  have hterm : ∀ σ : Fin n → Bool,
-      (∏ k : Fin n, signVal (Function.update σ k₀ (!σ k₀) k)) *
-          (∏ r : Fin p, signVal (Function.update σ k₀ (!σ k₀) (f r)) * w (f r)) =
-        -((∏ k : Fin n, signVal (σ k)) * ∏ r : Fin p, signVal (σ (f r)) * w (f r)) := fun σ => by
-    have hprod : (∏ k : Fin n, signVal (Function.update σ k₀ (!σ k₀) k)) =
-        -(∏ k : Fin n, signVal (σ k)) := by
-      rw [← signVal_parityOn Finset.univ, Cslib.parityOn_update_not (Finset.mem_univ k₀),
-        signVal_not, signVal_parityOn]
-    have hmon : (∏ r : Fin p, signVal (Function.update σ k₀ (!σ k₀) (f r)) * w (f r)) =
-        ∏ r : Fin p, signVal (σ (f r)) * w (f r) :=
-      Finset.prod_congr rfl fun r _ => by rw [Function.update_of_ne (hnot r)]
-    rw [hprod, hmon, neg_mul]
-  simp_rw [hterm, Finset.sum_neg_distrib] at hflip_sum
-  linarith
-
-private theorem ite_even_eq_one_add_prod_signVal {n : ℕ} (σ : Fin n → Bool) :
-    (if (Finset.univ.filter fun k : Fin n => σ k).card % 2 = 0 then (1 : ℝ) else 0) =
-      (1 + ∏ k : Fin n, signVal (σ k)) / 2 := by
-  rw [← signVal_parityOn Finset.univ σ, Cslib.parityOn]
-  rcases Nat.mod_two_eq_zero_or_one (Finset.univ.filter fun k : Fin n => σ k = true).card
-    with h | h <;> simp [h]
-
-private theorem sum_evenSign_rademacher_eq {n p : ℕ} (hp : p < n) (w : Fin n → ℝ) :
-    (∑ σ ∈ Finset.univ.filter (fun σ : Fin n → Bool =>
-        (Finset.univ.filter fun k => σ k).card % 2 = 0),
-        (∑ k : Fin n, signVal (σ k) * w k) ^ p) =
-      (1 / 2 : ℝ) * ∑ σ : Fin n → Bool, (∑ k : Fin n, signVal (σ k) * w k) ^ p := by
-  have hfilt : (∑ σ ∈ Finset.univ.filter (fun σ : Fin n → Bool =>
-        (Finset.univ.filter fun k => σ k).card % 2 = 0),
-        (∑ k : Fin n, signVal (σ k) * w k) ^ p) =
-      ∑ σ : Fin n → Bool,
-        (if (Finset.univ.filter fun k : Fin n => σ k).card % 2 = 0 then (1 : ℝ) else 0) *
-          (∑ k : Fin n, signVal (σ k) * w k) ^ p := by
-    rw [Finset.sum_filter]
-    exact Finset.sum_congr rfl fun σ _ => by split_ifs <;> simp only [one_mul, zero_mul]
-  have hterm : ∀ σ : Fin n → Bool,
-      (if (Finset.univ.filter fun k : Fin n => σ k).card % 2 = 0 then (1 : ℝ) else 0) *
-        (∑ k : Fin n, signVal (σ k) * w k) ^ p =
-      (1 / 2 : ℝ) * ((∑ k : Fin n, signVal (σ k) * w k) ^ p +
-        (∏ k : Fin n, signVal (σ k)) * (∑ k : Fin n, signVal (σ k) * w k) ^ p) :=
-    fun σ => by rw [ite_even_eq_one_add_prod_signVal]; ring
-  rw [hfilt]
-  simp_rw [hterm, ← Finset.mul_sum, Finset.sum_add_distrib, rademacher_alt_zero hp w, add_zero]
-
-private theorem card_bool_fun_real (n : ℕ) :
-    ((Finset.univ : Finset (Fin n → Bool)).card : ℝ) = (2 : ℝ) ^ n := by
-  simp only [Finset.card_univ, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
-    Nat.cast_pow, Nat.cast_ofNat]
-
-private theorem rademacher_step {n p : ℕ} (w : Fin (n + 1) → ℝ) :
-    (∑ σ : Fin (n + 1) → Bool, (∑ k : Fin (n + 1), signVal (σ k) * w k) ^ p) =
-      ∑ τ : Fin n → Bool,
-        ((w 0 + ∑ k : Fin n, signVal (τ k) * w k.succ) ^ p +
-          (-w 0 + ∑ k : Fin n, signVal (τ k) * w k.succ) ^ p) := by
-  rw [← Fintype.sum_equiv (Fin.consEquiv fun _ : Fin (n + 1) => Bool) _ _ (fun _ => rfl),
-    Fintype.sum_prod_type]
-  simp only [Fin.consEquiv_apply, Fin.sum_univ_succ, Fin.cons_zero, Fin.cons_succ]
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun τ _ => ?_
-  rw [Fintype.sum_bool]
-  simp only [signVal_false, signVal_true, one_mul, neg_one_mul]
-  ring
-
-private theorem rademacher_moment_two (n : ℕ) (w : Fin n → ℝ) :
-    (∑ σ : Fin n → Bool, (∑ k : Fin n, signVal (σ k) * w k) ^ 2) =
-      (2 : ℝ) ^ n * (∑ i : Fin n, w i ^ 2) := by
-  induction n with
-  | zero => simp only [Fin.sum_univ_zero, ne_eq, OfNat.ofNat_ne_zero, not_false_eq_true,
-      zero_pow, Finset.sum_const_zero, mul_zero]
-  | succ n ih =>
-    rw [rademacher_step, Fin.sum_univ_succ]
-    have hexp : ∀ τ : Fin n → Bool,
-        (w 0 + ∑ k : Fin n, signVal (τ k) * w k.succ) ^ 2 +
-          (-w 0 + ∑ k : Fin n, signVal (τ k) * w k.succ) ^ 2 =
-        2 * w 0 ^ 2 + 2 * (∑ k : Fin n, signVal (τ k) * w k.succ) ^ 2 := fun _ => by ring
-    simp_rw [hexp, Finset.sum_add_distrib, ← Finset.mul_sum]
-    have h0 : (∑ _τ : Fin n → Bool, w 0 ^ 2) = (2 : ℝ) ^ n * w 0 ^ 2 := by
-      simp only [Finset.sum_const, nsmul_eq_mul, card_bool_fun_real]
-    rw [h0, ih (fun i => w i.succ), pow_succ]
-    ring
-
-private theorem rademacher_moment_four (n : ℕ) (w : Fin n → ℝ) :
-    (∑ σ : Fin n → Bool, (∑ k : Fin n, signVal (σ k) * w k) ^ 4) =
-      (2 : ℝ) ^ n * (3 * (∑ i : Fin n, w i ^ 2) ^ 2 - 2 * (∑ i : Fin n, w i ^ 4)) := by
-  induction n with
-  | zero => simp only [Fin.sum_univ_zero, ne_eq, OfNat.ofNat_ne_zero, not_false_eq_true,
-      zero_pow, Finset.sum_const_zero, mul_zero, sub_self]
-  | succ n ih =>
-    rw [rademacher_step, Fin.sum_univ_succ (fun i => w i ^ 2), Fin.sum_univ_succ (fun i => w i ^ 4)]
-    have hexp : ∀ τ : Fin n → Bool,
-        (w 0 + ∑ k : Fin n, signVal (τ k) * w k.succ) ^ 4 +
-          (-w 0 + ∑ k : Fin n, signVal (τ k) * w k.succ) ^ 4 =
-        2 * w 0 ^ 4 +
-          12 * w 0 ^ 2 * (∑ k : Fin n, signVal (τ k) * w k.succ) ^ 2 +
-          2 * (∑ k : Fin n, signVal (τ k) * w k.succ) ^ 4 := fun _ => by ring
-    simp_rw [hexp, Finset.sum_add_distrib, ← Finset.mul_sum]
-    have h0 : (∑ _τ : Fin n → Bool, w 0 ^ 4) = (2 : ℝ) ^ n * w 0 ^ 4 := by
-      simp only [Finset.sum_const, nsmul_eq_mul, card_bool_fun_real]
-    rw [h0, rademacher_moment_two n (fun i => w i.succ), ih (fun i => w i.succ), pow_succ]
-    ring
-
-private theorem rademacher_moment_six (n : ℕ) (w : Fin n → ℝ) :
-    (∑ σ : Fin n → Bool, (∑ k : Fin n, signVal (σ k) * w k) ^ 6) =
-      (2 : ℝ) ^ n * (16 * (∑ i : Fin n, w i ^ 6) -
-        30 * (∑ i : Fin n, w i ^ 4) * (∑ i : Fin n, w i ^ 2) +
-        15 * (∑ i : Fin n, w i ^ 2) ^ 3) := by
-  induction n with
-  | zero => simp only [Fin.sum_univ_zero, ne_eq, OfNat.ofNat_ne_zero, not_false_eq_true,
-      zero_pow, Finset.sum_const_zero, mul_zero, sub_zero, add_zero]
-  | succ n ih =>
-    rw [rademacher_step, Fin.sum_univ_succ (fun i => w i ^ 2),
-      Fin.sum_univ_succ (fun i => w i ^ 4), Fin.sum_univ_succ (fun i => w i ^ 6)]
-    have hexp : ∀ τ : Fin n → Bool,
-        (w 0 + ∑ k : Fin n, signVal (τ k) * w k.succ) ^ 6 +
-          (-w 0 + ∑ k : Fin n, signVal (τ k) * w k.succ) ^ 6 =
-        2 * w 0 ^ 6 +
-          30 * w 0 ^ 4 * (∑ k : Fin n, signVal (τ k) * w k.succ) ^ 2 +
-          30 * w 0 ^ 2 * (∑ k : Fin n, signVal (τ k) * w k.succ) ^ 4 +
-          2 * (∑ k : Fin n, signVal (τ k) * w k.succ) ^ 6 := fun _ => by ring
-    simp_rw [hexp, Finset.sum_add_distrib, ← Finset.mul_sum]
-    have h0 : (∑ _τ : Fin n → Bool, w 0 ^ 6) = (2 : ℝ) ^ n * w 0 ^ 6 := by
-      simp only [Finset.sum_const, nsmul_eq_mul, card_bool_fun_real]
-    rw [h0, rademacher_moment_two n (fun i => w i.succ),
-      rademacher_moment_four n (fun i => w i.succ), ih (fun i => w i.succ), pow_succ]
-    ring
 
 end RademacherAndRoots
 
@@ -617,17 +469,10 @@ theorem sum_inner_sq_of_symm {d : ℕ} {S : Finset (EuclideanSpace ℝ (Fin d))}
 private theorem card_evenSign_bool_real (d : ℕ) (hd : 0 < d) :
     ((Finset.univ.filter fun σ : Fin d → Bool =>
       (Finset.univ.filter fun k => σ k).card % 2 = 0).card : ℝ) = (1 / 2 : ℝ) * (2 : ℝ) ^ d := by
-  have hfilt : (Finset.univ.filter fun σ : Fin d → Bool =>
-        (Finset.univ.filter fun k => σ k).card % 2 = 0) =
-      Finset.univ.filter (fun σ : Cslib.BitString d => Cslib.parity d σ = false) := by
-    ext σ
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Cslib.parity, Cslib.parityOn,
-      decide_eq_false_iff_not]
-    omega
-  rw [hfilt, Cslib.card_filter_parity_eq_false hd, Nat.cast_pow, Nat.cast_ofNat]
-  have h2d : (2 : ℝ) * (2 : ℝ) ^ (d - 1) = (2 : ℝ) ^ d := by
-    rw [← pow_succ', Nat.sub_add_cancel hd]
-  linarith
+  simpa only [pow_zero, Finset.sum_const, nsmul_eq_mul, mul_one, Finset.card_univ,
+    Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat] using
+    sum_evenSign_signVal_mul_pow_eq (p := 0) (by simpa only [Fintype.card_fin] using hd)
+      (fun _ : Fin d => (0 : ℝ))
 
 private theorem sum_coord_pow_sum {d : ℕ} (hd : 0 < d)
     {S : Finset (EuclideanSpace ℝ (Fin d))}
@@ -755,7 +600,8 @@ theorem sum_inner_four_of_fullSign_perm {d : ℕ} (hd : 2 ≤ d)
       ∑ v ∈ S, ∑ σ : Fin d → Bool, inner ℝ w (flipSignVec σ v) ^ 4 := by
     rw [Finset.sum_comm]
     simp_rw [fun σ => sum_flipSignVec_eq (hsign σ) (fun v => inner ℝ w v ^ 4), Finset.sum_const,
-      nsmul_eq_mul, card_bool_fun_real]
+      nsmul_eq_mul, Finset.card_univ, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
+      Nat.cast_pow, Nat.cast_ofNat]
   have hrad : ∀ v : EuclideanSpace ℝ (Fin d),
       (∑ σ : Fin d → Bool, inner ℝ w (flipSignVec σ v) ^ 4) =
         (2 : ℝ) ^ d * (3 * (∑ i : Fin d, w i ^ 2 * v i ^ 2) ^ 2 -
@@ -764,7 +610,7 @@ theorem sum_inner_four_of_fullSign_perm {d : ℕ} (hd : 2 ≤ d)
         inner ℝ w (flipSignVec σ v) = ∑ k : Fin d, signVal (σ k) * (w k * v k) := fun σ => by
       simp only [PiLp.inner_apply, RCLike.inner_apply, conj_trivial, flipSignVec_apply]
       exact Finset.sum_congr rfl fun k _ => by ring
-    simp_rw [hin, rademacher_moment_four d (fun k => w k * v k)]
+    simp_rw [hin, sum_signVal_mul_pow_four (fun k => w k * v k), Fintype.card_fin]
     congr 1; simp_rw [mul_pow]
   rw [Finset.sum_congr rfl (fun v _ => hrad v), ← Finset.mul_sum] at havg
   have h2d : (2 : ℝ) ^ d ≠ 0 := by positivity
@@ -796,7 +642,8 @@ private theorem sum_inner_pow_of_evenSign_rad {d p : ℕ} (hd : p < d)
       simp only [PiLp.inner_apply, RCLike.inner_apply, conj_trivial, flipSignVec_apply]
       exact Finset.sum_congr rfl fun k _ => by ring
     simp_rw [hin]
-    rw [sum_evenSign_rademacher_eq hd, hrad w v, hcardE]
+    rw [sum_evenSign_signVal_mul_pow_eq (by simpa only [Fintype.card_fin] using hd), hrad w v,
+      hcardE]
     ring
   rw [Finset.sum_congr rfl (fun v _ => hrad_sum v), ← Finset.mul_sum] at havg
   have hEne : (E.card : ℝ) ≠ 0 := by rw [hcardE]; positivity
@@ -820,7 +667,7 @@ theorem sum_inner_four_of_evenSign_perm {d : ℕ} (hd : 4 < d)
       (∑ σ : Fin d → Bool, (∑ k : Fin d, signVal (σ k) * (w k * v k)) ^ 4) =
         (2 : ℝ) ^ d *
           (3 * (∑ i : Fin d, w i ^ 2 * v i ^ 2) ^ 2 - 2 * ∑ i : Fin d, w i ^ 4 * v i ^ 4) := by
-    intro w v; rw [rademacher_moment_four d]; simp_rw [mul_pow]
+    intro w v; rw [sum_signVal_mul_pow_four, Fintype.card_fin]; simp_rw [mul_pow]
   rw [sum_inner_pow_of_evenSign_rad hd heven hrad w, Finset.sum_sub_distrib,
     ← Finset.mul_sum, ← Finset.mul_sum]
 
@@ -918,7 +765,7 @@ theorem sum_inner_six_of_evenSign_perm {d : ℕ} (hd : 6 < d)
         (2 : ℝ) ^ d * (16 * (∑ i : Fin d, w i ^ 6 * v i ^ 6) -
           30 * (∑ i : Fin d, w i ^ 4 * v i ^ 4) * (∑ i : Fin d, w i ^ 2 * v i ^ 2) +
           15 * (∑ i : Fin d, w i ^ 2 * v i ^ 2) ^ 3) := by
-    intro w v; rw [rademacher_moment_six d]; simp_rw [mul_pow]
+    intro w v; rw [sum_signVal_mul_pow_six, Fintype.card_fin]; simp_rw [mul_pow]
   rw [sum_inner_pow_of_evenSign_rad hd heven hrad u]
   conv_lhs =>
     simp only [Finset.sum_add_distrib, Finset.sum_sub_distrib, mul_assoc, ← Finset.mul_sum]
