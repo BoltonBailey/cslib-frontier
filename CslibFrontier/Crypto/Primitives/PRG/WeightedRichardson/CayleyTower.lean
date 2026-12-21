@@ -16,7 +16,6 @@ import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Richardson
 import CslibFrontier.Probability.SmallBias.Powering
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -107,9 +106,7 @@ theorem finMatProd_congr {a b : ℕ} (h : a = b) (F : Fin a → Matrix S S ℝ)
     (G : Fin b → Matrix S S ℝ) (hFG : ∀ i : Fin a, F i = G ⟨i.val, h ▸ i.isLt⟩) :
     finMatProd F = finMatProd G := by
   subst h
-  congr 1
-  funext i
-  exact hFG i
+  exact congrArg finMatProd (funext hFG)
 
 private theorem finMatProd_append {a b : ℕ} (F : Fin (a + b) → Matrix S S ℝ) :
     finMatProd F =
@@ -122,42 +119,32 @@ private theorem finMatProd_append {a b : ℕ} (F : Fin (a + b) → Matrix S S �
   | succ b ih =>
     rw [finMatProd_succ, finMatProd_succ (fun j : Fin (b + 1) => F ⟨a + j.val, by omega⟩),
       ← Matrix.mul_assoc]
-    congr 1
-    exact ih (fun i : Fin (a + b) => F i.castSucc)
+    exact congrArg (· * _) (ih fun i => F i.castSucc)
 
 /-- Trailing identity factors in `finMatProd` can be dropped. -/
 theorem finMatProd_eq_take_of_eq_one {m n : ℕ} (hmn : m ≤ n) (F : Fin n → Matrix S S ℝ)
     (h1 : ∀ i : Fin n, m ≤ i.val → F i = 1) :
     finMatProd F = finMatProd (fun i : Fin m => F ⟨i.val, i.isLt.trans_le hmn⟩) := by
-  induction n with
-  | zero =>
-    obtain rfl : m = 0 := Nat.eq_zero_of_le_zero hmn
-    rfl
-  | succ n ih =>
-    rcases Nat.eq_or_lt_of_le hmn with rfl | hlt
-    · exact finMatProd_congr rfl _ _ fun _ => rfl
-    · rw [finMatProd_succ, h1 (Fin.last n) (Nat.le_of_lt_succ hlt), mul_one]
-      exact ih (Nat.le_of_lt_succ hlt) (fun i => F i.castSucc) fun i hi => h1 i.castSucc hi
+  induction hmn with
+  | refl => exact finMatProd_congr rfl _ _ fun _ => rfl
+  | @step n hmn ih =>
+    rw [finMatProd_succ, h1 (Fin.last n) hmn, mul_one]
+    exact ih (fun i => F i.castSucc) fun i hi => h1 i.castSucc hi
 
 private theorem sum_abs_finMatProd_le {n : ℕ} (F : Fin n → Matrix S S ℝ) (α : Fin n → ℝ)
     (hα : ∀ i, 0 ≤ α i) (hF : ∀ i s, ∑ t, |F i s t| ≤ α i) (s : S) :
     ∑ t, |finMatProd F s t| ≤ ∏ i : Fin n, α i := by
   induction n generalizing s with
-  | zero =>
-    rw [finMatProd_zero, Fintype.prod_empty, sum_abs_one_apply]
+  | zero => rw [finMatProd_zero, Fintype.prod_empty, sum_abs_one_apply]
   | succ n ih =>
     rw [finMatProd_succ, Fin.prod_univ_castSucc]
-    exact sum_abs_mul_le (hα (Fin.last n))
-      (ih (fun i => F i.castSucc) (fun i => α i.castSucc)
-        (fun i => hα i.castSucc) (fun i => hF i.castSucc))
-      (hF (Fin.last n)) s
+    exact sum_abs_mul_le (hα _) (ih _ _ (fun _ => hα _) (fun _ => hF _)) (hF _) s
 
 private lemma lt_two_pow_succ_of_lt {d n : ℕ} (h : n < 2 ^ d) : n < 2 ^ (d + 1) :=
   h.trans (Nat.pow_lt_pow_right Nat.one_lt_two (Nat.lt_succ_self d))
 
-private lemma add_lt_two_pow_succ {d n : ℕ} (h : n < 2 ^ d) : 2 ^ d + n < 2 ^ (d + 1) := by
-  rw [pow_succ', two_mul]
-  exact Nat.add_lt_add_left h _
+private lemma add_lt_two_pow_succ {d n : ℕ} (h : n < 2 ^ d) : 2 ^ d + n < 2 ^ (d + 1) :=
+  (Nat.add_lt_add_left h _).trans_eq ((two_mul _).symm.trans (pow_succ' 2 d).symm)
 
 /-- Left half of a `Fin (2 ^ (d + 1))`-indexed family. -/
 private def leftHalf {α : Type*} {d : ℕ} (F : Fin (2 ^ (d + 1)) → α) (q : Fin (2 ^ d)) : α :=
@@ -169,11 +156,9 @@ private def rightHalf {α : Type*} {d : ℕ} (F : Fin (2 ^ (d + 1)) → α) (q :
 
 private theorem finMatProd_two_pow_succ {d : ℕ} (H : Fin (2 ^ (d + 1)) → Matrix S S ℝ) :
     finMatProd H = finMatProd (leftHalf H) * finMatProd (rightHalf H) := by
-  have h2 : 2 ^ (d + 1) = 2 ^ d + 2 ^ d := by
-    rw [pow_succ', two_mul]
-  let H' : Fin (2 ^ d + 2 ^ d) → Matrix S S ℝ := fun i => H (finCongr h2.symm i)
-  rw [finMatProd_congr h2 H H' fun _ => rfl, finMatProd_append H']
-  rfl
+  have h2 : 2 ^ (d + 1) = 2 ^ d + 2 ^ d := (pow_succ' 2 d).trans (two_mul _)
+  exact (finMatProd_congr h2 H (fun i => H (finCongr h2.symm i)) fun _ => rfl).trans
+    (finMatProd_append _)
 
 end MatrixProducts
 
@@ -205,41 +190,6 @@ section SignedMixing
 
 variable {V D S : Type*} [Fintype V] [Fintype D] [Fintype S]
 
-/-- Rewriting the `φ`-weighted row discrepancy of an expander-coupled matrix product as a sum
-over intermediate states `m` of single-step walk discrepancies. -/
-private theorem sum_expanderMatrixProd_mul (G : RotationMap V D) (A B : V → Matrix S S ℝ) (s : S)
-    (φ : S → ℝ) :
-    ∑ t : S, ((𝔼 v : V, 𝔼 i : D, (A v * B (G.neighbor v i)) s t) -
-        ∑ m : S, (𝔼 v : V, A v s m) * (𝔼 u : V, B u m t)) * φ t =
-      ∑ m : S, ((𝔼 v : V, A v s m * (G.walk ^ 1) (fun u => ∑ t : S, B u m t * φ t) v) -
-        (𝔼 v : V, A v s m) * (𝔼 u : V, ∑ t : S, B u m t * φ t)) := by
-  let f : S → V → ℝ := fun m v => A v s m
-  let g : S → V → ℝ := fun m u => ∑ t : S, B u m t * φ t
-  -- Step 1: Rewrite the expander-coupled sum as a sum of one-step walk inner products.
-  have h1 : ∑ t : S, (𝔼 v : V, 𝔼 i : D, (A v * B (G.neighbor v i)) s t) * φ t =
-      ∑ m : S, 𝔼 v : V, f m v * (G.walk ^ 1) (g m) v := by
-    have hstep (v : V) (i : D) :
-        ∑ t : S, (A v * B (G.neighbor v i)) s t * φ t = ∑ m : S, f m v * g m (G.neighbor v i) := by
-      sum_ring [Matrix.mul_apply, f, g]
-    simp_rw [Finset.expect_mul]
-    rw [← Finset.expect_sum_comm]
-    refine (Finset.expect_congr rfl fun v _ => ?_).trans (Finset.expect_sum_comm _ _ _)
-    rw [← Finset.expect_sum_comm]
-    refine (Finset.expect_congr rfl fun i _ => hstep v i).trans ?_
-    rw [Finset.expect_sum_comm]
-    exact Finset.sum_congr rfl fun m _ => by
-      rw [← Finset.mul_expect, pow_one, G.walk_apply]
-  -- Step 2: Rewrite the independent-product sum as products of expectations of `f m` and `g m`.
-  have h2 : ∑ t : S, (∑ m : S, (𝔼 v : V, A v s m) * (𝔼 u : V, B u m t)) * φ t =
-      ∑ m : S, (𝔼 v : V, f m v) * (𝔼 u : V, g m u) := by
-    simp_rw [Finset.sum_mul]
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun m _ => ?_
-    simp_rw [mul_assoc, ← Finset.mul_sum, Finset.expect_mul, ← Finset.expect_sum_comm]
-    rfl
-  simp_rw [sub_mul]
-  rw [Finset.sum_sub_distrib, h1, h2, ← Finset.sum_sub_distrib]
-
 /-- Single-coordinate rotation-map mixing bound: when `|g u| ≤ β` uniformly on `V`,
 `|𝔼 v, f v * (G.walk ^ 1) g v - (𝔼 v, f v) * (𝔼 u, g u)|` is at most
 `G.spectralExpansion * √(𝔼 v, f v ^ 2) * β`. -/
@@ -247,25 +197,20 @@ private theorem abs_walk_sub_expect_mul_le [Nonempty V] [Nonempty D] (G : Rotati
     (f g : V → ℝ) {β : ℝ} (hβ : 0 ≤ β) (hg : ∀ u, |g u| ≤ β) :
     |(𝔼 v : V, f v * (G.walk ^ 1) g v) - (𝔼 v : V, f v) * (𝔼 u : V, g u)| ≤
       G.spectralExpansion * √(𝔼 v : V, f v ^ 2) * β := by
-  have hvarf := sub_le_self (𝔼 v : V, f v ^ 2) (sq_nonneg (𝔼 v : V, f v))
-  have hvarg : 𝔼 u : V, g u ^ 2 - (𝔼 u : V, g u) ^ 2 ≤ β ^ 2 :=
+  have hlam := G.spectralExpansion_nonneg
+  have hfsq : 0 ≤ 𝔼 v : V, f v ^ 2 := Finset.expect_nonneg fun _ _ => sq_nonneg _
+  have hvf : 0 ≤ 𝔼 v : V, f v ^ 2 - (𝔼 v : V, f v) ^ 2 :=
+    sub_nonneg.mpr (Finset.sq_expect_le_expect_sq Finset.univ f)
+  have hvf_le := sub_le_self (𝔼 v : V, f v ^ 2) (sq_nonneg (𝔼 v : V, f v))
+  have hvg : 0 ≤ 𝔼 u : V, g u ^ 2 - (𝔼 u : V, g u) ^ 2 :=
+    sub_nonneg.mpr (Finset.sq_expect_le_expect_sq Finset.univ g)
+  have hvg_le : 𝔼 u : V, g u ^ 2 - (𝔼 u : V, g u) ^ 2 ≤ β ^ 2 :=
     (sub_le_self _ (sq_nonneg _)).trans <|
-      (Finset.expect_le_expect fun u _ => by
-        rw [← sq_abs (g u)]
-        exact pow_le_pow_left₀ (abs_nonneg _) (hg u) 2).trans_eq (Fintype.expect_const _)
-  have hvarf_nn := sub_nonneg.mpr (Finset.sq_expect_le_expect_sq Finset.univ f)
-  have hvarg_nn := sub_nonneg.mpr (Finset.sq_expect_le_expect_sq Finset.univ g)
-  have hlam_nn : 0 ≤ G.spectralExpansion := G.spectralExpansion_nonneg
-  have hfsq_nn : 0 ≤ 𝔼 v : V, f v ^ 2 := Finset.expect_nonneg fun _ _ => sq_nonneg _
-  refine abs_le_of_sq_le_sq ?_ (by positivity)
-  calc ((𝔼 v : V, f v * (G.walk ^ 1) g v) - (𝔼 v : V, f v) * (𝔼 u : V, g u)) ^ 2
-      ≤ G.spectralExpansion ^ (2 * 1) * (𝔼 v : V, f v ^ 2 - (𝔼 v : V, f v) ^ 2) *
-          (𝔼 u : V, g u ^ 2 - (𝔼 u : V, g u) ^ 2) := G.sq_expect_mul_walk_pow_sub_le 1 f g
-    _ ≤ G.spectralExpansion ^ 2 * (𝔼 v : V, f v ^ 2) * β ^ 2 := by
-        rw [mul_one]
-        gcongr
-    _ = (G.spectralExpansion * √(𝔼 v : V, f v ^ 2) * β) ^ 2 := by
-        rw [mul_pow, mul_pow, Real.sq_sqrt hfsq_nn]
+      (Finset.expect_le_expect fun u _ =>
+        sq_abs (g u) ▸ pow_le_pow_left₀ (abs_nonneg _) (hg u) 2).trans_eq (Fintype.expect_const _)
+  refine abs_le_of_sq_le_sq ((G.sq_expect_mul_walk_pow_sub_le 1 f g).trans ?_) (by positivity)
+  rw [mul_one, mul_pow, mul_pow, Real.sq_sqrt hfsq]
+  gcongr
 
 /-- Cauchy–Schwarz bound: `∑ m : S, √(𝔼 v, f m v ^ 2) ≤ √|S| * α` when `∑ m, |f m v| ≤ α`
 for every `v : V`. -/
@@ -275,21 +220,14 @@ private theorem sum_sqrt_expect_sq_le [Nonempty V] (f : S → V → ℝ) {α : �
   have hsum_sq : ∑ m : S, 𝔼 v : V, f m v ^ 2 ≤ α ^ 2 := by
     rw [← Finset.expect_sum_comm]
     refine (Finset.expect_le_expect fun v _ => ?_).trans_eq (Fintype.expect_const _)
-    calc ∑ m : S, f m v ^ 2
-        = ∑ m : S, |f m v| ^ 2 := Finset.sum_congr rfl fun _ _ => (sq_abs _).symm
-      _ ≤ (∑ m : S, |f m v|) ^ 2 := Finset.sum_sq_le_sq_sum_of_nonneg fun _ _ => abs_nonneg _
-      _ ≤ α ^ 2 := pow_le_pow_left₀ (Finset.sum_nonneg fun _ _ => abs_nonneg _) (hf v) 2
-  refine le_of_sq_le_sq ?_ (by positivity)
-  calc (∑ m : S, √(𝔼 v : V, f m v ^ 2)) ^ 2
-      ≤ (Fintype.card S : ℝ) * ∑ m : S, (√(𝔼 v : V, f m v ^ 2)) ^ 2 := by
-        simpa only [Finset.card_univ] using
-          sq_sum_le_card_mul_sum_sq (s := Finset.univ) (f := fun m : S => √(𝔼 v : V, f m v ^ 2))
-    _ = (Fintype.card S : ℝ) * ∑ m : S, 𝔼 v : V, f m v ^ 2 := by
-        congr 1
-        exact Finset.sum_congr rfl fun _ _ =>
-          Real.sq_sqrt (Finset.expect_nonneg fun _ _ => sq_nonneg _)
-    _ ≤ (Fintype.card S : ℝ) * α ^ 2 := by gcongr
-    _ = (√(Fintype.card S) * α) ^ 2 := by rw [mul_pow, Real.sq_sqrt (Nat.cast_nonneg _)]
+    exact (Finset.sum_congr rfl fun _ _ => (sq_abs _).symm).trans_le <|
+      (Finset.sum_sq_le_sq_sum_of_nonneg fun _ _ => abs_nonneg _).trans
+        (pow_le_pow_left₀ (Finset.sum_nonneg fun _ _ => abs_nonneg _) (hf v) 2)
+  have hcs := Real.sum_mul_le_sqrt_mul_sqrt Finset.univ (fun _ : S => (1 : ℝ))
+    fun m => √(𝔼 v : V, f m v ^ 2)
+  simp only [one_mul, one_pow, Finset.sum_const, Finset.card_univ, nsmul_eq_mul, mul_one,
+    Real.sq_sqrt (Finset.expect_nonneg fun _ _ => sq_nonneg _)] at hcs
+  exact hcs.trans <| mul_le_mul_of_nonneg_left (Real.sqrt_le_iff.mpr ⟨hα, hsum_sq⟩) (by positivity)
 
 /-- **Single-step signed matrix expander mixing**: for a `D`-regular rotation map `G` on `V`
 and matrix families `A, B : V → Matrix S S ℝ` with uniform row-`ℓ₁` bounds `α, β ≥ 0`, the
@@ -302,40 +240,33 @@ private theorem sum_abs_expanderMatrixProd_sub_le [Nonempty V] [Nonempty D]
         ∑ m : S, (𝔼 v : V, A v s m) * (𝔼 u : V, B u m t)| ≤
       G.spectralExpansion * √(Fintype.card S) * α * β := by
   classical
-  -- Step 1: Test the row discrepancy against its ±1 sign vector `φ`.
   let diff : S → ℝ := fun t =>
     (𝔼 v : V, 𝔼 i : D, (A v * B (G.neighbor v i)) s t) -
       ∑ m : S, (𝔼 v : V, A v s m) * (𝔼 u : V, B u m t)
   let φ : S → ℝ := fun t => if 0 ≤ diff t then 1 else -1
-  have hsum_eq : ∑ t : S, |diff t| = ∑ t : S, diff t * φ t :=
-    Finset.sum_congr rfl fun t _ => by
-      dsimp only [φ]
-      split_ifs with h
-      · rw [mul_one, abs_of_nonneg h]
-      · rw [mul_neg_one, abs_of_neg (lt_of_not_ge h)]
-  -- Step 2: Apply single-coordinate spectral mixing to each intermediate state `m : S`.
-  let f : S → V → ℝ := fun m v => A v s m
-  let g : S → V → ℝ := fun m u => ∑ t : S, B u m t * φ t
-  have hg_bd (m : S) (u : V) : |g m u| ≤ β :=
-    (abs_sum_le_sum_abs _ _).trans <|
-      (Finset.sum_le_sum fun t _ => by
-        rw [abs_mul]
-        refine mul_le_of_le_one_right (abs_nonneg _) ?_
-        dsimp only [φ]
-        split_ifs <;> norm_num).trans (hB u m)
-  -- Step 3: Aggregate across `m : S` by Cauchy–Schwarz.
-  have hcs := sum_sqrt_expect_sq_le f hα fun v => hA v s
-  have hlam_nn : 0 ≤ G.spectralExpansion := G.spectralExpansion_nonneg
+  have hφ (t : S) : |φ t| ≤ 1 := by
+    by_cases h : 0 ≤ diff t <;> simp [φ, h]
+  have hmul : ∑ t : S, |diff t| =
+      ∑ m : S, ((𝔼 v : V, A v s m * (G.walk ^ 1) (fun u => (B u *ᵥ φ) m) v) -
+        (𝔼 v : V, A v s m) * (𝔼 u : V, (B u *ᵥ φ) m)) := by
+    trans ∑ t : S, diff t * φ t
+    · refine Finset.sum_congr rfl fun t _ => ?_
+      by_cases h : 0 ≤ diff t
+      · simp [φ, h, abs_of_nonneg h]
+      · simp [φ, h, abs_of_neg (lt_of_not_ge h)]
+    · sum_ring [diff, Matrix.mul_apply, Matrix.mulVec, dotProduct, pow_one, G.walk_apply,
+        Fintype.expect_eq_sum_div_card]
+  have hlam := G.spectralExpansion_nonneg
   calc ∑ t : S, |diff t|
-      = ∑ m : S, ((𝔼 v : V, f m v * (G.walk ^ 1) (g m) v) - (𝔼 v : V, f m v) * (𝔼 u : V, g m u)) :=
-        hsum_eq.trans (sum_expanderMatrixProd_mul G A B s φ)
-    _ ≤ ∑ m : S, |(𝔼 v : V, f m v * (G.walk ^ 1) (g m) v) - (𝔼 v : V, f m v) * (𝔼 u : V, g m u)| :=
-        Finset.sum_le_sum fun _ _ => le_abs_self _
-    _ ≤ ∑ m : S, G.spectralExpansion * √(𝔼 v : V, f m v ^ 2) * β :=
-        Finset.sum_le_sum fun m _ => abs_walk_sub_expect_mul_le G (f m) (g m) hβ (hg_bd m)
-    _ = G.spectralExpansion * (∑ m : S, √(𝔼 v : V, f m v ^ 2)) * β := by
+      ≤ ∑ m : S, G.spectralExpansion * √(𝔼 v : V, A v s m ^ 2) * β :=
+        hmul.trans_le <| Finset.sum_le_sum fun m _ =>
+          (le_abs_self _).trans <| abs_walk_sub_expect_mul_le G (fun v => A v s m)
+            (fun u => (B u *ᵥ φ) m) hβ fun u => abs_mulVec_le_of_sum_abs_le (hB u) hφ m
+    _ = G.spectralExpansion * (∑ m : S, √(𝔼 v : V, A v s m ^ 2)) * β := by
         rw [Finset.mul_sum, Finset.sum_mul]
-    _ ≤ G.spectralExpansion * (√(Fintype.card S) * α) * β := by gcongr
+    _ ≤ G.spectralExpansion * (√(Fintype.card S) * α) * β := by
+        gcongr
+        exact sum_sqrt_expect_sq_le (fun m v => A v s m) hα fun v => hA v s
     _ = G.spectralExpansion * √(Fintype.card S) * α * β := by ring
 
 end SignedMixing
@@ -384,32 +315,26 @@ private theorem expect_cayleyTowerEval_prod {S : Type*} [Fintype S] [DecidableEq
           finMatProd (fun q => rightHalf F q
             (cayleyTowerEval (cayleyTowerInit T)
               ((cubeCayley (T (Fin.last d))).neighbor u i) q))) s t := by
-  let T' := cayleyTowerInit T
-  let G := cubeCayley (T (Fin.last d))
-  let A : BitString (n₀ + 2 * m * d) → Matrix S S ℝ := fun u =>
-    finMatProd fun q : Fin (2 ^ d) => leftHalf F q (cayleyTowerEval T' u q)
-  let B : BitString (n₀ + 2 * m * d) → Matrix S S ℝ := fun u =>
-    finMatProd fun q : Fin (2 ^ d) => rightHalf F q (cayleyTowerEval T' u q)
   let eShift : BitString (n₀ + 2 * m * (d + 1)) ≃
       BitString (n₀ + 2 * m * d) × Fin (2 ^ (2 * m)) :=
     (Equiv.arrowCongr (finCongr (towerSeed_succ n₀ m d)).symm (Equiv.refl Bool)).trans
       (bitStepEquiv (n₀ + 2 * m * d) m)
-  rw [Fintype.expect_equiv eShift
-    (fun v => finMatProd (fun q => F q (cayleyTowerEval T v q)) s t)
-    (fun p => (A p.fst * B (G.neighbor p.fst p.snd)) s t)
+  rw [Fintype.expect_equiv eShift _
+    (fun p => (finMatProd (fun q => leftHalf F q (cayleyTowerEval (cayleyTowerInit T) p.1 q)) *
+      finMatProd (fun q => rightHalf F q
+        (cayleyTowerEval (cayleyTowerInit T)
+          ((cubeCayley (T (Fin.last d))).neighbor p.1 p.2) q))) s t)
     (fun v => by
       rw [finMatProd_two_pow_succ]
-      refine congrArg (fun M : Matrix S S ℝ => M s t) (congrArg₂ (· * ·) ?_ ?_)
-      · refine finMatProd_congr rfl _ _ fun q => ?_
-        dsimp only [leftHalf, cayleyTowerEval, eShift, T']
-        rw [dite_eq_left q.isLt]
-        rfl
-      · refine finMatProd_congr rfl _ _ fun q => ?_
-        dsimp only [rightHalf, cayleyTowerEval, eShift, T', G]
-        rw [dite_eq_right (by omega : ¬ 2 ^ d + q.val < 2 ^ d)]
-        congr 2
-        exact Fin.ext (Nat.add_sub_cancel_left _ _))]
-  exact Fintype.expect_prod_type _
+      refine congrArg (fun M : Matrix S S ℝ => M s t) (congrArg₂ (· * ·)
+        (finMatProd_congr rfl _ _ fun q => by
+          simp only [leftHalf, cayleyTowerEval, eShift, dite_eq_left q.isLt]
+          rfl)
+        (finMatProd_congr rfl _ _ fun q => by
+          simp only [rightHalf, cayleyTowerEval, eShift,
+            dite_eq_right (by omega : ¬ 2 ^ d + q.val < 2 ^ d), Nat.add_sub_cancel_left]
+          rfl))),
+    Fintype.expect_prod_type]
 
 /-- **Recursive `d`-level signed matrix-product INW bound**: if every level of
 `T : CayleyTower n₀ m d` has `cubeCayley` spectral expansion at most `lam` (`0 ≤ lam`), and
@@ -427,83 +352,60 @@ theorem sum_abs_cayleyTowerProd_sub_le {S : Type*} [Fintype S] [DecidableEq S]
       ((2 : ℝ) ^ d - 1) * lam * √(Fintype.card S) * ∏ q : Fin (2 ^ d), α q := by
   induction d generalizing s with
   | zero =>
-    have hzero (t : S) :
-        (𝔼 v : BitString (n₀ + 2 * m * 0),
-          finMatProd (fun q : Fin (2 ^ 0) => F q (cayleyTowerEval T v q)) s t) =
-        finMatProd (fun q : Fin (2 ^ 0) => expectMatrix (F q)) s t := by
-      simp only [finMatProd_succ, finMatProd_zero, Matrix.one_mul, expectMatrix_apply,
-        cayleyTowerEval]
-      rfl
-    simp only [hzero, sub_self, abs_zero, sum_const_zero, pow_zero, zero_mul, le_refl]
+    simp only [finMatProd_succ, finMatProd_zero, Matrix.one_mul, expectMatrix_apply,
+      cayleyTowerEval, pow_zero, sub_self, zero_mul]
+    exact (Finset.sum_eq_zero fun _ _ => abs_eq_zero.mpr (sub_self _)).le
   | succ d ih =>
-    -- Step 1: Split into left and right halves of length `2 ^ d` and gather norm / IH bounds.
-    let T' := cayleyTowerInit T
-    let G := cubeCayley (T (Fin.last d))
-    let A (u : BitString (n₀ + 2 * m * d)) :=
-      finMatProd fun q => leftHalf F q (cayleyTowerEval T' u q)
-    let B (u : BitString (n₀ + 2 * m * d)) :=
-      finMatProd fun q => rightHalf F q (cayleyTowerEval T' u q)
-    let MA := expectMatrix A
-    let MB := expectMatrix B
+    let A u := finMatProd fun q => leftHalf F q (cayleyTowerEval (cayleyTowerInit T) u q)
+    let B u := finMatProd fun q => rightHalf F q (cayleyTowerEval (cayleyTowerInit T) u q)
     let PL := finMatProd fun q => expectMatrix (leftHalf F q)
     let PR := finMatProd fun q => expectMatrix (rightHalf F q)
-    have hPA (u x) := sum_abs_finMatProd_le (fun q => leftHalf F q (cayleyTowerEval T' u q))
-      (leftHalf α) (fun _ => hα _) (fun _ => hF _ _) x
-    have hPB (u x) := sum_abs_finMatProd_le (fun q => rightHalf F q (cayleyTowerEval T' u q))
-      (rightHalf α) (fun _ => hα _) (fun _ => hF _ _) x
-    have hαL_nn : 0 ≤ ∏ q, leftHalf α q := Finset.prod_nonneg fun _ _ => hα _
-    have hαR_nn : 0 ≤ ∏ q, rightHalf α q := Finset.prod_nonneg fun _ _ => hα _
-    have hMB_norm (x) := sum_abs_expectMatrix_le B hPB x
-    have hPL_norm (x) := sum_abs_finMatProd_le (fun q => expectMatrix (leftHalf F q))
-      (leftHalf α) (fun _ => hα _) (fun _ => sum_abs_expectMatrix_le (leftHalf F _) (hF _)) x
-    have hihL (x) := ih T' (fun r => hT r.castSucc) (leftHalf F) (leftHalf α)
-      (fun _ => hα _) (fun _ => hF _) x
-    have hihR (x) := ih T' (fun r => hT r.castSucc) (rightHalf F) (rightHalf α)
-      (fun _ => hα _) (fun _ => hF _) x
-    -- Step 2: Bound the top-level expander-mixing step and the two recursive hybrid terms.
-    have hmix_step : ∑ t : S, |(𝔼 u, 𝔼 i, (A u * B (G.neighbor u i)) s t) - (MA * MB) s t| ≤
-        lam * √(Fintype.card S) * (∏ q, leftHalf α q) * (∏ q, rightHalf α q) := by
-      refine (sum_abs_expanderMatrixProd_sub_le G A B hαL_nn hαR_nn hPA hPB s).trans ?_
-      have hG : G.spectralExpansion ≤ lam := hT (Fin.last d)
-      gcongr
-    have hterm2 := sum_abs_mul_le hαR_nn hihL hMB_norm s
-    have hpow_nn : 0 ≤ (2 : ℝ) ^ d - 1 := sub_nonneg.mpr (one_le_pow₀ one_le_two)
-    have hterm3 := sum_abs_mul_le (by positivity) hPL_norm hihR s
-    -- Step 3: Telescope `𝔼 (A * B) - PL * PR` through `MA * MB` and sum the three bounds.
-    have hmat : MA * MB - PL * PR = (MA - PL) * MB + PL * (MB - PR) := by
-      rw [sub_mul, mul_sub]
-      abel
-    have hprod_α : ∏ q : Fin (2 ^ (d + 1)), α q =
-        (∏ q : Fin (2 ^ d), leftHalf α q) * ∏ q : Fin (2 ^ d), rightHalf α q := by
-      have h2 : 2 ^ (d + 1) = 2 ^ d + 2 ^ d := (pow_succ' 2 d).trans (two_mul _)
-      rw [Fintype.prod_equiv (finCongr h2) α (fun q => α ((finCongr h2).symm q))
+    set pL := ∏ q, leftHalf α q
+    set pR := ∏ q, rightHalf α q
+    have hpL : 0 ≤ pL := Finset.prod_nonneg fun _ _ => hα _
+    have hpR : 0 ≤ pR := Finset.prod_nonneg fun _ _ => hα _
+    have hPA (u x) :=
+      sum_abs_finMatProd_le (fun q => leftHalf F q (cayleyTowerEval (cayleyTowerInit T) u q))
+        (leftHalf α) (fun _ => hα _) (fun _ => hF _ _) x
+    have hPB (u x) :=
+      sum_abs_finMatProd_le (fun q => rightHalf F q (cayleyTowerEval (cayleyTowerInit T) u q))
+        (rightHalf α) (fun _ => hα _) (fun _ => hF _ _) x
+    have h1 : ∑ t, |(𝔼 u, 𝔼 i, (A u * B ((cubeCayley (T (Fin.last d))).neighbor u i)) s t) -
+          (expectMatrix A * expectMatrix B) s t| ≤ lam * √(Fintype.card S) * pL * pR :=
+      (sum_abs_expanderMatrixProd_sub_le _ A B hpL hpR hPA hPB s).trans <| by
+        have := hT (Fin.last d)
+        gcongr
+    have h2 := sum_abs_mul_le hpR (ih _ (fun r => hT r.castSucc) (leftHalf F) (leftHalf α)
+      (fun _ => hα _) (fun _ => hF _)) (sum_abs_expectMatrix_le B hPB) s
+    have hpow : 0 ≤ (2 : ℝ) ^ d - 1 := sub_nonneg.mpr (one_le_pow₀ one_le_two)
+    have h3 := sum_abs_mul_le (by positivity)
+      (sum_abs_finMatProd_le (fun q => expectMatrix (leftHalf F q)) (leftHalf α)
+        (fun _ => hα _) fun _ => sum_abs_expectMatrix_le _ (hF _))
+      (ih _ (fun r => hT r.castSucc) (rightHalf F) (rightHalf α) (fun _ => hα _) (fun _ => hF _)) s
+    have htri : ∑ t, |(𝔼 v, finMatProd (fun q => F q (cayleyTowerEval T v q)) s t) -
+          finMatProd (fun q => expectMatrix (F q)) s t| ≤
+        (∑ t, |(𝔼 u, 𝔼 i, (A u * B ((cubeCayley (T (Fin.last d))).neighbor u i)) s t) -
+          (expectMatrix A * expectMatrix B) s t|) +
+        (∑ t, |((expectMatrix A - PL) * expectMatrix B) s t|) +
+        (∑ t, |(PL * (expectMatrix B - PR)) s t|) := by
+      simp only [← Finset.sum_add_distrib]
+      refine Finset.sum_le_sum fun t _ => ?_
+      rw [expect_cayleyTowerEval_prod T F s t, finMatProd_two_pow_succ]
+      change |𝔼 u, 𝔼 i, (A u * B ((cubeCayley (T (Fin.last d))).neighbor u i)) s t -
+          (PL * PR) s t| ≤ _
+      have hsub : (expectMatrix A * expectMatrix B - PL * PR) s t =
+          ((expectMatrix A - PL) * expectMatrix B + PL * (expectMatrix B - PR)) s t := by
+        rw [sub_mul, mul_sub, sub_add_sub_cancel]
+      exact (abs_sub_le _ ((expectMatrix A * expectMatrix B) s t) _).trans <| by
+        rw [← Matrix.sub_apply, hsub, Matrix.add_apply, add_assoc]
+        exact add_le_add le_rfl (abs_add_le _ _)
+    have hprod : ∏ q : Fin (2 ^ (d + 1)), α q = pL * pR := by
+      have h2d : 2 ^ (d + 1) = 2 ^ d + 2 ^ d := (pow_succ' 2 d).trans (two_mul _)
+      rw [Fintype.prod_equiv (finCongr h2d) α (fun q => α ((finCongr h2d).symm q))
         (fun q => congrArg α (Equiv.symm_apply_apply _ q).symm), Fin.prod_univ_add]
       rfl
-    let X : Matrix S S ℝ := fun x y => 𝔼 u, 𝔼 i, (A u * B (G.neighbor u i)) x y
-    calc ∑ t : S, |(𝔼 v : BitString (n₀ + 2 * m * (d + 1)),
-            finMatProd (fun q => F q (cayleyTowerEval T v q)) s t) -
-            finMatProd (fun q => expectMatrix (F q)) s t|
-        = ∑ t : S, |X s t - (PL * PR) s t| :=
-          Finset.sum_congr rfl fun t _ => by
-            rw [expect_cayleyTowerEval_prod T F s t, finMatProd_two_pow_succ]
-            rfl
-      _ ≤ ∑ t : S, (|X s t - (MA * MB) s t| + |((MA - PL) * MB) s t| + |(PL * (MB - PR)) s t|) :=
-          Finset.sum_le_sum fun t _ =>
-            (abs_sub_le (X s t) ((MA * MB) s t) ((PL * PR) s t)).trans <| by
-              rw [← Matrix.sub_apply (MA * MB) (PL * PR) s t, hmat, Matrix.add_apply, add_assoc]
-              exact add_le_add le_rfl (abs_add_le _ _)
-      _ = (∑ t : S, |X s t - (MA * MB) s t|) +
-            (∑ t : S, |((MA - PL) * MB) s t|) + (∑ t : S, |(PL * (MB - PR)) s t|) := by
-          simp only [Finset.sum_add_distrib]
-      _ ≤ lam * √(Fintype.card S) * (∏ q, leftHalf α q) * (∏ q, rightHalf α q) +
-            ((2 : ℝ) ^ d - 1) * lam * √(Fintype.card S) * (∏ q, leftHalf α q) *
-              (∏ q, rightHalf α q) +
-            (∏ q, leftHalf α q) *
-              (((2 : ℝ) ^ d - 1) * lam * √(Fintype.card S) * ∏ q, rightHalf α q) :=
-          add_le_add (add_le_add hmix_step hterm2) hterm3
-      _ = ((2 : ℝ) ^ (d + 1) - 1) * lam * √(Fintype.card S) * ∏ q : Fin (2 ^ (d + 1)), α q := by
-          rw [hprod_α, pow_succ']
-          ring
+    exact htri.trans <| (add_le_add (add_le_add h1 h2) h3).trans_eq (by
+      simp only [hprod, pow_succ']; ring)
 
 /-- **Unconditional existence of a small-bias `CayleyTower`**: for any `n₀, d` and `m ≥ 1`, there
 exists a `d`-level Boolean-cube Cayley expander tower with `2 * m` edge bits per level whose
@@ -511,27 +413,21 @@ spectral expansion at every level is at most `(n₀ + 2 * m * d : ℝ) / 2 ^ m`.
 theorem exists_cayleyTower (n₀ d : ℕ) {m : ℕ} (hm : m ≠ 0) :
     ∃ T : CayleyTower n₀ m d,
       ∀ r : Fin d, (cubeCayley (T r)).spectralExpansion ≤ (n₀ + 2 * m * d : ℝ) / 2 ^ m := by
-  have hex (r : Fin d) : ∃ s : Fin (2 ^ (2 * m)) → BitString (n₀ + 2 * m * r.val),
-      (cubeCayley s).spectralExpansion ≤ (n₀ + 2 * m * d : ℝ) / 2 ^ m := by
-    obtain ⟨g, hg⟩ := exists_isSmallBias_uniformOfFintype_map (n₀ + 2 * m * r.val) hm
-    let s : Fin (2 ^ (2 * m)) → BitString (n₀ + 2 * m * r.val) :=
-      g ∘ (BitString.equivFin (2 * m)).symm
-    have hs : IsSmallBias (((n₀ + 2 * m * r.val - 1 : ℕ) : ℝ) / 2 ^ m)
-        ((PMF.uniformOfFintype (Fin (2 ^ (2 * m)))).map s) := by
-      intro S hS
-      have h := hg S hS
-      rw [Cslib.BitString.bias_uniformOfFintype_map] at h ⊢
-      have heqv := Fintype.expect_equiv (BitString.equivFin (2 * m)).symm
-        (fun i => chi ℝ S (s i)) (fun x => chi ℝ S (g x)) fun _ => rfl
-      rw [heqv]
-      exact h
-    refine ⟨s, (spectralExpansion_cubeCayley_le s (by positivity) hs).trans ?_⟩
-    have hmul : 2 * m * r.val ≤ 2 * m * d := Nat.mul_le_mul_left _ r.isLt.le
-    have hle : n₀ + 2 * m * r.val - 1 ≤ n₀ + 2 * m * d := by omega
-    have hcast : ((n₀ + 2 * m * r.val - 1 : ℕ) : ℝ) ≤ (n₀ + 2 * m * d : ℝ) := by
-      exact_mod_cast hle
-    exact div_le_div_of_nonneg_right hcast (by positivity)
-  choose T hT using hex
-  exact ⟨T, hT⟩
+  suffices ∀ r : Fin d, ∃ s : Fin (2 ^ (2 * m)) → BitString (n₀ + 2 * m * r.val),
+      (cubeCayley s).spectralExpansion ≤ (n₀ + 2 * m * d : ℝ) / 2 ^ m from
+    Classical.axiomOfChoice this
+  intro r
+  obtain ⟨g, hg⟩ := exists_isSmallBias_uniformOfFintype_map (n₀ + 2 * m * r.val) hm
+  let s := g ∘ (BitString.equivFin (2 * m)).symm
+  have hs : IsSmallBias (((n₀ + 2 * m * r.val - 1 : ℕ) : ℝ) / 2 ^ m)
+      ((PMF.uniformOfFintype (Fin (2 ^ (2 * m)))).map s) := fun S hS => by
+    have h := hg S hS
+    rw [Cslib.BitString.bias_uniformOfFintype_map] at h ⊢
+    rwa [Fintype.expect_equiv (BitString.equivFin (2 * m)).symm (fun i => chi ℝ S (s i))
+      (fun x => chi ℝ S (g x)) fun _ => rfl]
+  refine ⟨s, (spectralExpansion_cubeCayley_le s (by positivity) hs).trans ?_⟩
+  have hle : n₀ + 2 * m * r.val - 1 ≤ n₀ + 2 * m * d :=
+    (Nat.sub_le _ 1).trans (Nat.add_le_add_left (Nat.mul_le_mul_left _ r.isLt.le) n₀)
+  exact div_le_div_of_nonneg_right (by exact_mod_cast hle) (by positivity)
 
 end Cslib.Crypto.PRG

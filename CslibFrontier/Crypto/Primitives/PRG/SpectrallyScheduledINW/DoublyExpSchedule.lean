@@ -16,7 +16,6 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson.Sampling
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.List.FoldlIdx
-import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -123,30 +122,23 @@ private theorem bijective_foldlIdx_of_bijective {δ : ℕ → Fin w → X → Fi
     ∀ (l : List X) (t : ℕ), Function.Bijective (fun s => l.foldlIdx δ s t)
   | [], _ => Function.bijective_id
   | a :: l, t => by
-    have h1 := bijective_foldlIdx_of_bijective hδ l (t + 1)
-    have h2 := hδ t a
-    simpa only [List.foldlIdx_cons, Function.comp_def] using h1.comp h2
+    simpa only [List.foldlIdx_cons, Function.comp_def] using
+      (bijective_foldlIdx_of_bijective hδ l (t + 1)).comp (hδ t a)
 
 private theorem bijective_stepAt_of_bijective {P : ReadOnceProgram L (Fin w) X}
     (hP : ∀ (i : Fin L) (x : X), Function.Bijective (fun s => P.step i s x))
     (t : ℕ) (x : X) : Function.Bijective (fun s => P.stepAt t s x) := by
-  dsimp only [ReadOnceProgram.stepAt]
-  split_ifs with ht
-  · exact hP ⟨t, ht⟩ x
-  · exact Function.bijective_id
+  by_cases ht : t < L
+  · simpa [ReadOnceProgram.stepAt, ht] using hP ⟨t, ht⟩ x
+  · simp [ReadOnceProgram.stepAt, ht]
 
 private theorem fnMat_append (δ : ℕ → Fin w → X → Fin w) (t : ℕ)
     (l₁ l₂ : List X) (s s'' : Fin w) :
     fnMat (fun u => (l₁ ++ l₂).foldlIdx δ u t) s s'' =
       ∑ m, fnMat (fun u => l₁.foldlIdx δ u t) s m *
         fnMat (fun u => l₂.foldlIdx δ u (t + l₁.length)) m s'' := by
-  simp only [fnMat, List.foldlIdx_append]
-  rw [Finset.sum_eq_single (l₁.foldlIdx δ s t)]
-  · simp
-  · intro m _ hm
-    simp [Ne.symm hm]
-  · intro h
-    exact absurd (mem_univ _) h
+  simp only [fnMat, List.foldlIdx_append, ite_mul, one_mul, zero_mul, sum_ite_eq, mem_univ,
+    ↓reduceIte]
 
 /-- Acceptance density of `P` under a distribution `g : S → Fin L → X` equals the bilinear pairing
 of its average transition row at `P.start` with the acceptance indicator. -/
@@ -156,21 +148,8 @@ private theorem dens_eval_eq_acceptSum {S : Type*} [Fintype S]
       ∑ j, (𝔼 s : S, fnMat (fun u => (List.ofFn (g s)).foldlIdx P.stepAt u 0) P.start j) *
         (if P.accept j = true then (1 : ℝ) else 0) := by
   rw [← Fintype.expect_boole]
-  symm
-  calc ∑ j, (𝔼 s : S, fnMat (fun u => (List.ofFn (g s)).foldlIdx P.stepAt u 0) P.start j) *
-          (if P.accept j = true then (1 : ℝ) else 0)
-      = ∑ j, 𝔼 s : S, fnMat (fun u => (List.ofFn (g s)).foldlIdx P.stepAt u 0) P.start j *
-          (if P.accept j = true then (1 : ℝ) else 0) :=
-        sum_congr rfl fun j _ => expect_mul ..
-    _ = 𝔼 s : S, ∑ j, fnMat (fun u => (List.ofFn (g s)).foldlIdx P.stepAt u 0) P.start j *
-          (if P.accept j = true then (1 : ℝ) else 0) :=
-        (expect_sum_comm ..).symm
-    _ = 𝔼 s : S, (if P.eval (g s) = true then (1 : ℝ) else 0) := by
-        refine expect_congr rfl fun s _ => ?_
-        rw [ReadOnceProgram.eval, ReadOnceProgram.finalState_eq]
-        simp only [fnMat, ite_mul, one_mul, zero_mul]
-        exact (Finset.sum_ite_eq univ ((List.ofFn (g s)).foldlIdx P.stepAt P.start 0)
-          (fun j => if P.accept j = true then (1 : ℝ) else 0)).trans (by simp)
+  simp only [expect_mul, ← expect_sum_comm, fnMat, ite_mul, one_mul, zero_mul, sum_ite_eq,
+    mem_univ, ↓reduceIte, ReadOnceProgram.eval, ReadOnceProgram.finalState_eq]
 
 section FintypeAlphabet
 
@@ -199,17 +178,8 @@ private theorem isDoublyStochastic_uniSymMat [Nonempty X] {δ : ℕ → Fin w �
 theorem uniSymMat_one_eq_stepAvgMat (P : ReadOnceProgram L (Fin w) X) {t : ℕ} (ht : t < L) :
     uniSymMat P.stepAt t 1 = stepAvgMat P ⟨t, ht⟩ := by
   funext s s'
-  let e : (Fin 1 → X) ≃ X :=
-    { toFun := fun u => u 0
-      invFun := fun x _ => x
-      left_inv := fun u => funext fun j => congrArg u (Fin.eq_zero j).symm
-      right_inv := fun _ => rfl }
-  rw [uniSymMat, stepAvgMat]
-  refine Fintype.expect_equiv e _ _ fun u => ?_
-  have h1 : (List.ofFn u).foldlIdx P.stepAt s t = P.step ⟨t, ht⟩ s (u 0) := by
-    simp [List.ofFn_succ, ReadOnceProgram.stepAt, ht]
-  simp only [fnMat, h1]
-  rfl
+  refine Fintype.expect_equiv (Equiv.funUnique (Fin 1) X) _ _ fun u => ?_
+  simp [fnMat, List.ofFn_succ, ReadOnceProgram.stepAt, ht]
 
 private theorem bilinearBound_uniSymMat_pow_two [Nonempty X] (P : ReadOnceProgram L (Fin w) X)
     (hperm : ∀ (i : Fin L) (x : X), Function.Bijective (fun s => P.step i s x))
@@ -218,20 +188,18 @@ private theorem bilinearBound_uniSymMat_pow_two [Nonempty X] (P : ReadOnceProgra
     ∀ (k t : ℕ), t + 2 ^ k ≤ L →
       BilinearBoundOnZeroSum (uniSymMat P.stepAt t (2 ^ k)) (ρ ^ (2 ^ k))
   | 0, t, ht => by
-    simp only [pow_zero, pow_one]
-    rw [uniSymMat_one_eq_stepAvgMat P (by omega)]
-    exact hmix ⟨t, by omega⟩
+    have ht' : t < L := by omega
+    simpa only [pow_zero, pow_one, uniSymMat_one_eq_stepAvgMat P ht'] using hmix ⟨t, ht'⟩
   | k + 1, t, ht => by
     have hsplit : 2 ^ (k + 1) = 2 ^ k + 2 ^ k := by rw [pow_succ, mul_two]
-    rw [hsplit] at ht
-    have ht1 : t + 2 ^ k ≤ L := (Nat.add_le_add_left (Nat.le_add_right _ _) t).trans ht
-    have ht2 : t + 2 ^ k + 2 ^ k ≤ L := by rwa [Nat.add_assoc]
-    rw [hsplit, uniSymMat_add, pow_add]
-    have hL := bilinearBound_uniSymMat_pow_two P hperm hρ hmix k t ht1
-    have hR := bilinearBound_uniSymMat_pow_two P hperm hρ hmix k (t + 2 ^ k) ht2
-    have hds := isDoublyStochastic_uniSymMat (bijective_stepAt_of_bijective hperm) t (2 ^ k)
+    rw [hsplit] at ht ⊢
+    rw [uniSymMat_add, pow_add]
     exact bilinearBoundOnZeroSum_matMul (pow_nonneg hρ _) (pow_nonneg hρ _)
-      (preservesLeftZeroSum_of_isDoublyStochastic hds) hL hR
+      (preservesLeftZeroSum_of_isDoublyStochastic
+        (isDoublyStochastic_uniSymMat (bijective_stepAt_of_bijective hperm) t (2 ^ k)))
+      (bilinearBound_uniSymMat_pow_two P hperm hρ hmix k t
+        ((Nat.add_le_add_left (Nat.le_add_right _ _) t).trans ht))
+      (bilinearBound_uniSymMat_pow_two P hperm hρ hmix k (t + 2 ^ k) (by rwa [Nat.add_assoc]))
 
 end FintypeAlphabet
 
@@ -241,17 +209,9 @@ private theorem genSymMat_base {X : Type} [Fintype X] {w : ℕ}
     (δ : ℕ → Fin w → X → Fin w) (t : ℕ) :
     genSymMat (Tower.base : Tower X 0 X) δ t = uniSymMat δ t (2 ^ 0) := by
   funext s s'
-  let e : X ≃ (Fin (2 ^ 0) → X) :=
-    { toFun := fun x _ => x
-      invFun := fun u => u ⟨0, Nat.one_pos⟩
-      left_inv := fun _ => rfl
-      right_inv := fun u => funext fun j => congrArg u (Fin.ext (Nat.lt_one_iff.1 j.isLt).symm) }
-  rw [genSymMat, uniSymMat]
-  refine Fintype.expect_equiv e _ _ fun x => ?_
-  have hfn : (Tower.base : Tower X 0 X).blocks x = e x := by
-    funext j
-    exact Tower.blocks_base x j
-  rw [hfn]
+  exact Fintype.expect_equiv (Equiv.funUnique (Fin 1) X).symm _ _ fun x => by
+    simp only [show (Tower.base : Tower X 0 X).blocks x = (Equiv.funUnique (Fin 1) X).symm x from
+      funext (Tower.blocks_base x)]
 
 section DoublyExpInduction
 
@@ -260,39 +220,20 @@ section DoublyExpInduction
 private theorem doublyExp_cross_bound {N : ℝ} (hN : 1 ≤ N) {d r : ℕ} (hr : 1 ≤ r)
     (hsmall : N ^ ((2 : ℝ) ^ (-(d + r + 2 : ℤ))) < 2) :
     6 * ((1 / 8 : ℝ) ^ (2 ^ r)) ≤ N ^ (-((2 : ℝ) ^ (-(d + 2 : ℤ)))) := by
-  have hNpos : 0 < N := by linarith
-  -- Raise `N ^ (2 ^ (-(d + r + 2))) < 2` to the `2 ^ r`-th power and invert.
-  have hexp : ((2 : ℝ) ^ (-(d + r + 2 : ℤ))) * (2 ^ r : ℕ) = (2 : ℝ) ^ (-(d + 2 : ℤ)) := by
-    rw [Nat.cast_pow, Nat.cast_ofNat, ← zpow_natCast (2 : ℝ) r,
-      ← zpow_add₀ (by norm_num : (2 : ℝ) ≠ 0)]
-    congr 1
-    omega
-  have hpow : N ^ ((2 : ℝ) ^ (-(d + 2 : ℤ))) < (2 : ℝ) ^ (2 ^ r) :=
-    calc N ^ ((2 : ℝ) ^ (-(d + 2 : ℤ)))
-        = N ^ (((2 : ℝ) ^ (-(d + r + 2 : ℤ))) * (2 ^ r : ℕ)) := by rw [hexp]
-      _ = (N ^ ((2 : ℝ) ^ (-(d + r + 2 : ℤ)))) ^ (2 ^ r) := by
-          rw [Real.rpow_mul hNpos.le, Real.rpow_natCast]
-      _ < 2 ^ (2 ^ r) :=
-          pow_lt_pow_left₀ hsmall (Real.rpow_nonneg hNpos.le _) (by positivity)
-  have hinv : ((1 / 2 : ℝ) ^ (2 ^ r)) < N ^ (-((2 : ℝ) ^ (-(d + 2 : ℤ)))) := by
-    rw [Real.rpow_neg hNpos.le, one_div, inv_pow]
-    exact inv_strictAnti₀ (Real.rpow_pos_of_pos hNpos _) hpow
-  -- Absorb the factor `6` into `(1 / 4) ^ (2 ^ r) ≤ 1 / 16`.
-  have h2r : 2 ≤ 2 ^ r := (show 2 = 2 ^ 1 by norm_num).trans_le (Nat.pow_le_pow_right (by omega) hr)
-  have h4pow : (16 : ℝ) ≤ (4 : ℝ) ^ (2 ^ r) :=
-    (show (16 : ℝ) = 4 ^ 2 by norm_num).trans_le (pow_le_pow_right₀ (by norm_num : (1 : ℝ) ≤ 4) h2r)
-  have h6 : 6 * ((1 / 4 : ℝ) ^ (2 ^ r)) ≤ 1 := by
-    rw [one_div, inv_pow, mul_inv_le_iff₀ (by positivity), one_mul]
-    linarith
-  have hsplit : (1 / 8 : ℝ) ^ (2 ^ r) = (1 / 4 : ℝ) ^ (2 ^ r) * (1 / 2 : ℝ) ^ (2 ^ r) := by
-    rw [← mul_pow]
-    norm_num
-  rw [hsplit]
-  calc 6 * ((1 / 4 : ℝ) ^ (2 ^ r) * (1 / 2 : ℝ) ^ (2 ^ r))
-      = (6 * (1 / 4 : ℝ) ^ (2 ^ r)) * (1 / 2 : ℝ) ^ (2 ^ r) := by ring
-    _ ≤ 1 * (1 / 2 : ℝ) ^ (2 ^ r) := mul_le_mul_of_nonneg_right h6 (by positivity)
-    _ = (1 / 2 : ℝ) ^ (2 ^ r) := one_mul _
-    _ ≤ N ^ (-((2 : ℝ) ^ (-(d + 2 : ℤ)))) := hinv.le
+  have hinv : (1 / 2 : ℝ) ^ (2 ^ r) < N ^ (-((2 : ℝ) ^ (-(d + 2 : ℤ)))) := by
+    rw [Real.rpow_neg (by linarith), one_div, inv_pow]
+    refine inv_strictAnti₀ (by positivity) ?_
+    rw [show (2 : ℝ) ^ (-(d + 2 : ℤ)) = (2 : ℝ) ^ (-(d + r + 2 : ℤ)) * (2 ^ r : ℕ) by
+      rw [Nat.cast_pow, Nat.cast_ofNat, ← zpow_natCast, ← zpow_add₀ two_ne_zero,
+        show -(d + r + 2 : ℤ) + r = -(d + 2 : ℤ) by omega],
+      Real.rpow_mul (by linarith), Real.rpow_natCast]
+    exact pow_lt_pow_left₀ hsmall (by positivity) (by positivity)
+  have h4 : (1 / 4 : ℝ) ^ (2 ^ r) ≤ (1 / 4 : ℝ) ^ 2 :=
+    pow_le_pow_of_le_one (by norm_num) (by norm_num)
+      (by simpa using Nat.pow_le_pow_right two_pos hr)
+  rw [show (1 / 8 : ℝ) = 1 / 4 * (1 / 2) by norm_num, mul_pow]
+  nlinarith [pow_nonneg (by norm_num : (0 : ℝ) ≤ 1 / 2) (2 ^ r),
+    Real.rpow_nonneg (by linarith : 0 ≤ N) (-((2 : ℝ) ^ (-(d + 2 : ℤ))))]
 
 /-- Algebraic budget step of the doubly-exponential schedule: each of the three error terms
 `λ_d`, `2 * (1 / 8) ^ (2 ^ k) * τ_{d+1}`, and `τ_{d+1} ^ 2` contributes at most `τ_d / 3`. -/
@@ -302,32 +243,16 @@ private theorem doublyExp_budget_step {N lam : ℝ} (hN : 1 ≤ N) {d k : ℕ} (
     lam + 2 * (1 / 8 : ℝ) ^ (2 ^ k) * ((1 / 3 : ℝ) * N ^ (-((2 : ℝ) ^ (-((d + 1) + 1 : ℤ))))) +
         ((1 / 3 : ℝ) * N ^ (-((2 : ℝ) ^ (-((d + 1) + 1 : ℤ))))) ^ 2 ≤
       (1 / 3 : ℝ) * N ^ (-((2 : ℝ) ^ (-(d + 1 : ℤ)))) := by
-  have hNpos : 0 < N := by linarith
-  have heq : (-((d + 1) + 1 : ℤ)) = -(d + 2 : ℤ) := by omega
-  rw [heq]
+  rw [show (-((d + 1) + 1 : ℤ)) = -(d + 2 : ℤ) by omega]
   set p : ℝ := N ^ (-((2 : ℝ) ^ (-(d + 2 : ℤ))))
-  set τ : ℝ := (1 / 3 : ℝ) * N ^ (-((2 : ℝ) ^ (-(d + 1 : ℤ))))
-  -- Single dyadic-exponent squaring identity `p * p = 3 * τ` drives both quadratic and cross terms.
-  have hp_sq : p * p = 3 * τ := by
-    dsimp only [p, τ]
-    rw [← Real.rpow_add hNpos]
-    have hexp : -((2 : ℝ) ^ (-(d + 2 : ℤ))) + -((2 : ℝ) ^ (-(d + 2 : ℤ))) =
-        -((2 : ℝ) ^ (-(d + 1 : ℤ))) := by
-      rw [← neg_add, ← two_mul, mul_comm, ← zpow_add_one₀ (by norm_num : (2 : ℝ) ≠ 0)]
-      have hz : -(d + 2 : ℤ) + 1 = -(d + 1 : ℤ) := by omega
-      rw [hz]
-    rw [hexp]
-    ring
-  have hidx : -((d : ℤ) + k + 2) = -((d : ℤ) + ((k + 1 : ℕ) : ℤ) + 1) := by
-    push_cast
-    omega
-  have hcross_raw : 6 * (1 / 8 : ℝ) ^ (2 ^ k) ≤ p :=
-    doublyExp_cross_bound hN hk (hidx ▸ hsmall)
-  have hp_nn : 0 ≤ p := by positivity
-  have hlam' : lam ≤ (1 / 3 : ℝ) * τ := by
-    dsimp only [τ]
-    linarith
-  nlinarith
+  set q : ℝ := N ^ (-((2 : ℝ) ^ (-(d + 1 : ℤ))))
+  have hp_sq : p * p = q := by
+    rw [← Real.rpow_add (by linarith), ← neg_add, ← two_mul, mul_comm, ← zpow_add_one₀ two_ne_zero,
+      show -(d + 2 : ℤ) + 1 = -(d + 1 : ℤ) by omega]
+  have hcross : 6 * (1 / 8 : ℝ) ^ (2 ^ k) ≤ p :=
+    doublyExp_cross_bound hN hk
+      ((show -((d : ℤ) + k + 2) = -((d : ℤ) + ((k + 1 : ℕ) : ℤ) + 1) by omega) ▸ hsmall)
+  nlinarith [show (0 : ℝ) ≤ p by positivity]
 
 variable {X : Type} [hFX₀ : Fintype X] [Nonempty X]
 
@@ -353,23 +278,15 @@ theorem bilinearBound_genSymMat_sub_uniSymMat_of_doublyExp {L w : ℕ}
     intro hFX d t _ _ _
     obtain rfl := Subsingleton.elim hFX hFX₀
     simp only [↓reduceIte, genSymMat_base]
-    have hzero : matSub (uniSymMat P.stepAt t (2 ^ 0)) (uniSymMat P.stepAt t (2 ^ 0)) =
-        fun _ _ => (0 : ℝ) := by
-      funext i j
-      simp [matSub]
-    rw [hzero]
+    rw [show matSub (uniSymMat P.stepAt t (2 ^ 0)) (uniSymMat P.stepAt t (2 ^ 0)) = fun _ _ => 0
+      from funext fun _ => funext fun _ => sub_self _]
     exact bilinearBoundOnZeroSum_zero
   | @step k V D hFV hFD hND prev G ih =>
-    intro hFVD d t ht hsmall hsched
+    intro hFVD d t ht hsmall ⟨hsched_prev, hG⟩
     obtain rfl := Subsingleton.elim hFVD (instFintypeProd V D)
-    have hNV : Nonempty V := prev.nonempty_seed
-    obtain ⟨hsched_prev, hG⟩ := hsched
-    -- Split the `2 ^ (k + 1)` window into two halves of length `2 ^ k` and invoke the IH.
-    have hidx_prev : -(((d + 1 : ℕ) : ℤ) + k + 1) = -((d : ℤ) + ((k + 1 : ℕ) : ℤ) + 1) := by
-      push_cast
-      omega
+    have : Nonempty V := prev.nonempty_seed
     have hsmall_prev : N ^ ((2 : ℝ) ^ (-(((d + 1 : ℕ) : ℤ) + k + 1))) < 2 :=
-      hidx_prev ▸ hsmall
+      (show -(((d + 1 : ℕ) : ℤ) + k + 1) = -((d : ℤ) + ((k + 1 : ℕ) : ℤ) + 1) by omega) ▸ hsmall
     have h2k : 2 ^ (k + 1) = 2 ^ k + 2 ^ k := by rw [pow_succ, mul_two]
     rw [h2k] at ht
     have ht1 : t + 2 ^ k ≤ L := (Nat.add_le_add_left (Nat.le_add_right _ _) t).trans ht
@@ -377,43 +294,28 @@ theorem bilinearBound_genSymMat_sub_uniSymMat_of_doublyExp {L w : ℕ}
     let f : V → Fin w → Fin w := fun v s => (List.ofFn (prev.blocks v)).foldlIdx P.stepAt s t
     let g : V → Fin w → Fin w := fun v s =>
       (List.ofFn (prev.blocks v)).foldlIdx P.stepAt s (t + 2 ^ k)
-    have hf : ∀ v, Function.Bijective (f v) := fun v =>
-      bijective_foldlIdx_of_bijective (bijective_stepAt_of_bijective hperm) _ _
-    have hg : ∀ v, Function.Bijective (g v) := fun v =>
-      bijective_foldlIdx_of_bijective (bijective_stepAt_of_bijective hperm) _ _
     have hgen_eq : genSymMat (prev.step G) P.stepAt t =
         inwStepMat G (fun v => fnMat (f v)) (fun v => fnMat (g v)) := by
       funext s s''
-      rw [genSymMat, inwStepMat, Fintype.expect_prod_type]
-      refine expect_congr rfl fun v _ => expect_congr rfl fun i _ => ?_
-      rw [Tower.ofFn_blocks_step, fnMat_append, List.length_ofFn]
-    have huni_eq : uniSymMat P.stepAt t (2 ^ (k + 1)) =
-        matMul (uniSymMat P.stepAt t (2 ^ k)) (uniSymMat P.stepAt (t + 2 ^ k) (2 ^ k)) := by
-      rw [h2k, uniSymMat_add]
-    -- Apply the width-free permutation composition recursion on `1^⊥`.
-    have hU₁_ds := isDoublyStochastic_uniSymMat (bijective_stepAt_of_bijective hperm) t (2 ^ k)
-    have hU₁_bd := bilinearBound_uniSymMat_pow_two P hperm (by norm_num : (0 : ℝ) ≤ 1 / 8) hmix
-      k t ht1
-    have hU₂_bd := bilinearBound_uniSymMat_pow_two P hperm (by norm_num : (0 : ℝ) ≤ 1 / 8) hmix
-      k (t + 2 ^ k) ht2
-    have hE₁ := ih (d + 1) t ht1 hsmall_prev hsched_prev
-    have hE₂ := ih (d + 1) (t + 2 ^ k) ht2 hsmall_prev hsched_prev
-    have hη_nn : 0 ≤ if k = 0 then (0 : ℝ) else
-        (1 / 3 : ℝ) * N ^ (-((2 : ℝ) ^ (-((d + 1) + 1 : ℤ)))) := by
-      split_ifs <;> positivity
-    have hrec := bilinearBound_inwStepMat_sub_target_perm G f g hf hg
+      simp only [genSymMat, inwStepMat, Fintype.expect_prod_type, Tower.ofFn_blocks_step,
+        fnMat_append, List.length_ofFn, f, g]
+    have hbij := bijective_stepAt_of_bijective hperm
+    have hrec := bilinearBound_inwStepMat_sub_target_perm G f g
+      (fun _ => bijective_foldlIdx_of_bijective hbij _ _)
+      (fun _ => bijective_foldlIdx_of_bijective hbij _ _)
       (uniSymMat P.stepAt t (2 ^ k)) (uniSymMat P.stepAt (t + 2 ^ k) (2 ^ k))
-      hU₁_ds (by positivity) hη_nn hU₁_bd hU₂_bd hE₁ hE₂
-    rw [hgen_eq, huni_eq]
+      (isDoublyStochastic_uniSymMat hbij t (2 ^ k)) (by positivity) (by split_ifs <;> positivity)
+      (bilinearBound_uniSymMat_pow_two P hperm (by norm_num) hmix k t ht1)
+      (bilinearBound_uniSymMat_pow_two P hperm (by norm_num) hmix k (t + 2 ^ k) ht2)
+      (ih (d + 1) t ht1 hsmall_prev hsched_prev)
+      (ih (d + 1) (t + 2 ^ k) ht2 hsmall_prev hsched_prev)
+    rw [hgen_eq, h2k, uniSymMat_add]
     simp only [Nat.add_eq_zero_iff, one_ne_zero, and_false, ↓reduceIte]
     refine bilinearBoundOnZeroSum_mono ?_ hrec
-    -- Close the doubly-exponential error budget for `k = 0` and `k ≥ 1`.
-    by_cases hk0 : k = 0
-    · subst hk0
-      simp only [↓reduceIte, mul_zero, ne_eq, OfNat.ofNat_ne_zero, not_false_eq_true, zero_pow,
+    rcases eq_or_ne k 0 with rfl | hk0
+    · simp only [↓reduceIte, mul_zero, ne_eq, OfNat.ofNat_ne_zero, not_false_eq_true, zero_pow,
         add_zero]
-      have hτpos : 0 ≤ N ^ (-((2 : ℝ) ^ (-(d + 1 : ℤ)))) := by positivity
-      linarith
+      linarith [Real.rpow_nonneg (by linarith : 0 ≤ N) (-((2 : ℝ) ^ (-(d + 1 : ℤ))))]
     · simp only [hk0, ↓reduceIte]
       exact doublyExp_budget_step hN (Nat.one_le_iff_ne_zero.mpr hk0) hsmall hG
 
@@ -431,47 +333,27 @@ theorem abs_dens_eval_blocks_sub_le_of_isStepMixing {k w : ℕ} {V : Type} [Fint
     |(dens {v : V | P.eval (T.blocks v) = true} : ℝ) -
         dens {u : Fin (2 ^ k) → X | P.eval u = true}| ≤
       Real.sqrt w / (6 * Real.sqrt N) := by
-  have hNV : Nonempty V := T.nonempty_seed
-  have hNpos : 0 < N := by linarith
-  -- Specialize the spectral induction at root depth `d = 0`.
-  have hidx0 : -(0 + k + 1 : ℤ) = -(k + 1 : ℤ) := by omega
-  have hbd := bilinearBound_genSymMat_sub_uniSymMat_of_doublyExp P hperm hmix hN T 0 0
-    (by simp) (hidx0.symm ▸ hsmall) hsched
+  have : Nonempty V := T.nonempty_seed
+  have hbij := bijective_stepAt_of_bijective hperm
   have hbd_root : BilinearBoundOnZeroSum (matSub (genSymMat T P.stepAt 0)
       (uniSymMat P.stepAt 0 (2 ^ k))) (1 / (3 * Real.sqrt N)) := by
-    refine bilinearBoundOnZeroSum_mono ?_ hbd
-    split_ifs with hk0
+    refine bilinearBoundOnZeroSum_mono ?_
+      (bilinearBound_genSymMat_sub_uniSymMat_of_doublyExp P hperm hmix hN T 0 0
+        (by simp) (by simpa using hsmall) hsched)
+    split_ifs
     · positivity
-    · have hneg1 : -(((0 : ℕ) : ℤ) + 1) = -1 := by decide
-      have hexp : N ^ (-((2 : ℝ) ^ (-(((0 : ℕ) : ℤ) + 1)))) = (Real.sqrt N)⁻¹ := by
-        rw [hneg1, zpow_neg_one, Real.rpow_neg hNpos.le, Real.sqrt_eq_rpow]
-        norm_num
-      rw [hexp]
+    · rw [show N ^ (-((2 : ℝ) ^ (-(((0 : ℕ) : ℤ) + 1)))) = (Real.sqrt N)⁻¹ by
+        rw [Real.rpow_neg (by linarith), Real.sqrt_eq_rpow]
+        norm_num]
       field_simp
       exact le_rfl
-  -- Convert the root `1^⊥`-operator bound into an acceptance-density error bound.
-  have hgen_ds : IsDoublyStochastic (genSymMat T P.stepAt 0) :=
-    isDoublyStochastic_expectMat (fun v =>
-      isDoublyStochastic_fnMat (bijective_foldlIdx_of_bijective
-        (bijective_stepAt_of_bijective hperm) _ _))
-  have huni_ds : IsDoublyStochastic (uniSymMat P.stepAt 0 (2 ^ k)) :=
-    isDoublyStochastic_uniSymMat (bijective_stepAt_of_bijective hperm) 0 (2 ^ k)
-  have hconv := abs_acceptProb_sub_le_of_bilinearBound (by positivity) hgen_ds huni_ds hbd_root
-    P.start P.accept
-  have hdens_eq :
-      (dens {v : V | P.eval (T.blocks v) = true} : ℝ) -
-        dens {u : Fin (2 ^ k) → X | P.eval u = true} =
-      ∑ j, (genSymMat T P.stepAt 0 P.start j - uniSymMat P.stepAt 0 (2 ^ k) P.start j) *
-        (if P.accept j = true then (1 : ℝ) else 0) := by
-    rw [dens_eval_eq_acceptSum P T.blocks, dens_eval_eq_acceptSum P (fun u => u)]
-    change (∑ j, genSymMat T P.stepAt 0 P.start j * (if P.accept j = true then (1 : ℝ) else 0)) -
-        ∑ j, uniSymMat P.stepAt 0 (2 ^ k) P.start j * (if P.accept j = true then (1 : ℝ) else 0) = _
-    sum_ring
-  rw [hdens_eq]
-  calc |∑ j, (genSymMat T P.stepAt 0 P.start j - uniSymMat P.stepAt 0 (2 ^ k) P.start j) *
-          (if P.accept j = true then (1 : ℝ) else 0)|
-      ≤ Real.sqrt w / 2 * (1 / (3 * Real.sqrt N)) := hconv
-    _ = Real.sqrt w / (6 * Real.sqrt N) := by ring
+  have hconv := abs_acceptProb_sub_le_of_bilinearBound (by positivity)
+    (isDoublyStochastic_expectMat fun _ =>
+      isDoublyStochastic_fnMat (bijective_foldlIdx_of_bijective hbij _ _))
+    (isDoublyStochastic_uniSymMat hbij 0 (2 ^ k)) hbd_root P.start P.accept
+  rw [dens_eval_eq_acceptSum P T.blocks, dens_eval_eq_acceptSum P (fun u => u), ← sum_sub_distrib]
+  simp_rw [← sub_mul]
+  exact hconv.trans_eq (by ring)
 
 /-- Width-`≤ N` `(1 / 6)`-fooling corollary of `abs_dens_eval_blocks_sub_le_of_isStepMixing`. -/
 theorem abs_dens_eval_blocks_sub_le_one_sixth_of_isStepMixing {k w : ℕ} {V : Type} [Fintype V]
@@ -484,15 +366,9 @@ theorem abs_dens_eval_blocks_sub_le_one_sixth_of_isStepMixing {k w : ℕ} {V : T
     (hmix : ∀ i : Fin (2 ^ k), BilinearBoundOnZeroSum (stepAvgMat P i) (1 / 8)) :
     |(dens {v : V | P.eval (T.blocks v) = true} : ℝ) -
         dens {u : Fin (2 ^ k) → X | P.eval u = true}| ≤ (1 : ℝ) / 6 := by
-  have h1 := abs_dens_eval_blocks_sub_le_of_isStepMixing T hN hsmall hsched P hperm hmix
-  have hsq : Real.sqrt w ≤ Real.sqrt N := Real.sqrt_le_sqrt hw
   have hNsq : 0 < Real.sqrt N := Real.sqrt_pos.mpr (by linarith)
-  calc |(dens {v : V | P.eval (T.blocks v) = true} : ℝ) -
-          dens {u : Fin (2 ^ k) → X | P.eval u = true}|
-      ≤ Real.sqrt w / (6 * Real.sqrt N) := h1
-    _ ≤ Real.sqrt N / (6 * Real.sqrt N) :=
-        div_le_div_of_nonneg_right hsq (by positivity)
-    _ = (1 : ℝ) / 6 := by field_simp
+  exact (abs_dens_eval_blocks_sub_le_of_isStepMixing T hN hsmall hsched P hperm hmix).trans <|
+    (div_le_div_of_nonneg_right (Real.sqrt_le_sqrt hw) (by positivity)).trans_eq (by field_simp)
 
 end DoublyExpInduction
 
@@ -555,29 +431,22 @@ theorem abs_dens_eval_blocksEquiv_sub_le_one_sixth_of_isBlockMixing
     (hperm : P.IsPermutation) (hmix : IsBlockMixing P b (1 / 8)) :
     |(dens {v : V | P.eval (blocksEquiv.symm (T.blocks v)) = true} : ℝ) -
         dens {u : BitString (2 ^ k * b) | P.eval u = true}| ≤ (1 : ℝ) / 6 := by
-  have hperm_blk : ∀ (i : Fin (2 ^ k)) (y : BitString b),
-      Function.Bijective (fun s => P.blocks.step i s y) := fun i y => by
-    dsimp only [ReadOnceProgram.blocks]
-    exact bijective_foldlIdx_of_bijective (bijective_stepAt_of_bijective hperm) (List.ofFn y)
-      (b * i)
-  have hmix_blk (i : Fin (2 ^ k)) : BilinearBoundOnZeroSum (stepAvgMat P.blocks i) (1 / 8) := by
-    have hi_le : (i.val + 1) * b ≤ 2 ^ k * b := Nat.mul_le_mul_right b i.isLt
-    have hmat : stepAvgMat P.blocks i = uniBitMat P.stepAt (i.val * b) b := by
-      funext s s'
-      simp only [stepAvgMat, uniBitMat, uniSymMat, ReadOnceProgram.blocks, Nat.mul_comm b i.val]
-    rw [hmat]
-    exact hmix i.val hi_le
   have hmain := abs_dens_eval_blocks_sub_le_one_sixth_of_isStepMixing T hN hw hsmall hsched
-    P.blocks hperm_blk hmix_blk
-  have h1 : (dens {v : V | P.blocks.eval (T.blocks v) = true} : ℝ) =
-      dens {v : V | P.eval (blocksEquiv.symm (T.blocks v)) = true} := by
-    simp only [ReadOnceProgram.eval_blocks]
+    P.blocks
+    (fun i y => bijective_foldlIdx_of_bijective (bijective_stepAt_of_bijective hperm)
+      (List.ofFn y) (b * i))
+    (fun i => by
+      have hmat : stepAvgMat P.blocks i = uniBitMat P.stepAt (i.val * b) b := by
+        funext _ _
+        simp only [stepAvgMat, uniBitMat, uniSymMat, ReadOnceProgram.blocks, Nat.mul_comm b i.val]
+      exact hmat ▸ hmix i.val (Nat.mul_le_mul_right b i.isLt))
   have h2 : (dens {u : Fin (2 ^ k) → BitString b | P.blocks.eval u = true} : ℝ) =
       dens {u : BitString (2 ^ k * b) | P.eval u = true} := by
     rw [← Fintype.expect_boole, ← Fintype.expect_boole]
-    exact Fintype.expect_equiv blocksEquiv.symm _ _ fun u => by
+    exact Fintype.expect_equiv blocksEquiv.symm _ _ fun _ => by
       simp only [ReadOnceProgram.eval_blocks]
-  rwa [h1, h2] at hmain
+  rw [← h2]
+  simpa only [ReadOnceProgram.eval_blocks] using hmain
 
 /-- `Generator.Secure` formulation of `abs_dens_eval_blocksEquiv_sub_le_one_sixth_of_isBlockMixing`.
 -/
@@ -589,11 +458,9 @@ theorem secure_bitGenerator_of_isBlockMixing
   rintro _ ⟨P, hP⟩
   rw [hP.adversary_eq, Generator.advantage, Generator.toReal_realExperiment_pure,
     Generator.toReal_idealExperiment_pure]
-  have h := abs_dens_eval_blocksEquiv_sub_le_one_sixth_of_isBlockMixing T hN hw hsmall hsched P
-    hP.isPermutation hP.isBlockMixing
-  rw [NNReal.coe_div, NNReal.coe_one, NNReal.coe_ofNat]
-  simp only [Tower.bitGenerator_apply]
-  convert h using 4
+  simpa [Tower.bitGenerator_apply] using
+    abs_dens_eval_blocksEquiv_sub_le_one_sixth_of_isBlockMixing T hN hw hsmall hsched P
+      hP.isPermutation hP.isBlockMixing
 
 end BinaryBlockMixing
 

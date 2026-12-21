@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import Cslib.Crypto.Primitives.PRG.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Search
 import CslibFrontier.Tactic.PolyTime
 
@@ -126,25 +125,15 @@ algorithm. It inverts `next` on states when `a` is coprime to `q` (`prev_next`).
 /-- The state update can be undone: `prev` recovers the state `s` from `a * s + b mod q`. -/
 theorem prev_next (P : LinearCongruential) (ha : P.a.Coprime P.q) {s : ℕ} (hs : s < P.q) :
     P.prev (P.next s) = s := by
-  have hq : 0 < P.q := by lia
+  have hq : 0 < P.q := Nat.zero_lt_of_lt hs
   have h₁ : P.next s + P.q - P.b % P.q ≡ P.a * s [MOD P.q] := by
-    refine Nat.ModEq.add_right_cancel' P.b ?_
-    have e : P.next s + P.q - P.b % P.q + P.b = P.next s + P.b / P.q * P.q + P.q := by
-      have := Nat.mod_lt P.b hq
-      have := Nat.div_add_mod' P.b P.q
-      lia
-    rw [e]
-    calc P.next s + P.b / P.q * P.q + P.q ≡ P.next s + 0 + 0 [MOD P.q] :=
-          ((Nat.ModEq.refl _).add (Nat.modEq_zero_iff_dvd.mpr (Nat.dvd_mul_left ..))).add
-            (Nat.modEq_zero_iff_dvd.mpr dvd_rfl)
-      _ ≡ P.a * s + P.b [MOD P.q] := by simpa [next] using Nat.mod_modEq _ _
+    refine Nat.ModEq.add_right_cancel' (P.b % P.q) ?_
+    rw [Nat.sub_add_cancel (le_trans (Nat.mod_lt P.b hq).le (Nat.le_add_left ..)),
+      Nat.ModEq, Nat.add_mod_right, next, Nat.mod_mod, Nat.add_mod_mod]
   refine Nat.ModEq.eq_of_lt_of_lt ?_ (Nat.mod_lt _ hq) hs
-  calc P.prev (P.next s) ≡ BinaryGcd.modInv P.a P.q * (P.next s + P.q - P.b % P.q) [MOD P.q] :=
-        Nat.mod_modEq _ _
-    _ ≡ BinaryGcd.modInv P.a P.q * (P.a * s) [MOD P.q] := h₁.mul_left _
-    _ = P.a * BinaryGcd.modInv P.a P.q * s := by ring
-    _ ≡ 1 * s [MOD P.q] := (BinaryGcd.mul_modInv_modEq_one hq ha).mul_right _
-    _ = s := one_mul s
+  have h₂ := (Nat.mod_modEq _ _).trans (h₁.mul_left (BinaryGcd.modInv P.a P.q))
+  rw [mul_left_comm, ← mul_assoc] at h₂
+  simpa only [one_mul, prev] using h₂.trans ((BinaryGcd.mul_modInv_modEq_one hq ha).mul_right s)
 
 /-- The test of [BonehShoup2023], p. 70, on numbers: given `(r, s')`, recover the state `s` before
 `s'` and accept when `s / w = r`. -/
@@ -183,12 +172,10 @@ theorem rangeTest_generator (P : LinearCongruential) (ha : P.a.Coprime P.q)
   have hinj : Function.Injective fun s : Fin P.q => (P.generator s).2 := fun s t h =>
     Fin.ext (P.eq_of_next_eq ha s.isLt t.isLt (congrArg Fin.val h))
   obtain ⟨t, ht⟩ := Finite.surjective_of_injective hinj y.2
-  have hprev : P.prev y.2 = t := ht ▸ P.prev_next ha t.isLt
-  rw [Generator.rangeTest, test, hprev]
-  refine decide_eq_decide.mpr ⟨?_, fun h => ⟨t, Prod.ext (Fin.ext h) ht⟩⟩
-  rintro ⟨s, rfl⟩
-  obtain rfl := hinj ht
-  rfl
+  rw [Generator.rangeTest, test, show P.prev y.2 = t from ht ▸ P.prev_next ha t.isLt,
+    decide_eq_decide]
+  exact ⟨fun ⟨s, hs⟩ => congrArg (·.1.val) (hinj ((congrArg Prod.snd hs).trans ht.symm) ▸ hs),
+    fun h => ⟨t, Prod.ext (Fin.ext h) ht⟩⟩
 
 /-- **The seed-recovery test has advantage exactly `1 - 1 / |R|` against `G_lcg`**
 ([BonehShoup2023], Section 3.7.1, p. 70): the test that recovers the state `s` from
@@ -201,39 +188,30 @@ theorem advantage_generator_test (P : LinearCongruential) [NeZero P.q] (ha : P.a
     P.generator.advantage (fun y => PMF.pure (P.test y.1 y.2)) =
       1 - 1 / (((P.q - 1) / P.w + 1 : ℕ) : ℝ) := by
   have hq : (P.q : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (NeZero.ne P.q)
-  have hadv : (fun y => PMF.pure (P.test y.1 y.2)) = P.generator.rangeAdversary :=
-    funext fun y => congrArg PMF.pure (P.rangeTest_generator ha y).symm
-  rw [hadv, Generator.advantage_rangeAdversary,
-    Nat.card_range_of_injective (P.generator_injective ha)]
-  simp only [Nat.card_eq_fintype_card, Fintype.card_prod, Fintype.card_fin]
-  push_cast; field_simp
+  rw [show (fun y => PMF.pure (P.test y.1 y.2)) = P.generator.rangeAdversary from
+    funext fun y => congrArg PMF.pure (P.rangeTest_generator ha y).symm,
+    Generator.advantage_rangeAdversary, Nat.card_range_of_injective (P.generator_injective ha)]
+  simp only [Nat.card_eq_fintype_card, Fintype.card_prod, Fintype.card_fin, Nat.cast_mul]
+  field_simp
 
 /-- Under `hshort`, a state is determined by its output and the output of its successor. -/
 theorem eq_of_div_eq_of_next_div_eq (P : LinearCongruential) (hw : 0 < P.w)
     (hshort : ∀ d d' : ℤ, |d| < P.w → |d'| < P.w → (P.q : ℤ) ∣ P.a * d - d' → d = 0)
     {s t : ℕ} (h₁ : s / P.w = t / P.w) (h₂ : P.next s / P.w = P.next t / P.w) :
     s = t := by
-  have hs := Nat.div_add_mod s P.w
-  have ht := Nat.div_add_mod t P.w
-  have hsl := Nat.mod_lt s hw
-  have htl := Nat.mod_lt t hw
-  have hn := Nat.div_add_mod (P.next s) P.w
-  have hn' := Nat.div_add_mod (P.next t) P.w
-  have hlt := Nat.mod_lt (P.next s) hw
-  have hlt' := Nat.mod_lt (P.next t) hw
-  have hk := Nat.div_add_mod (P.a * s + P.b) P.q
-  have hk' := Nat.div_add_mod (P.a * t + P.b) P.q
-  rw [h₁] at hs
-  rw [h₂] at hn
-  have hd : (s : ℤ) - t = 0 := hshort _ ((P.next s : ℤ) - P.next t)
-    (abs_lt.mpr (by lia))
-    (abs_lt.mpr (by lia))
-    ⟨((P.a * s + P.b) / P.q : ℕ) - ((P.a * t + P.b) / P.q : ℕ), by
-      unfold next
-      zify at hk hk'
-      push_cast
-      linear_combination hk' - hk⟩
-  lia
+  have hdiff {x y : ℕ} (h : x / P.w = y / P.w) : |(x : ℤ) - y| < P.w := by
+    have := Nat.mod_lt x hw
+    have := Nat.mod_lt y hw
+    rw [← Nat.div_add_mod x P.w, ← Nat.div_add_mod y P.w, h]
+    exact abs_lt.mpr (by simp only [Nat.cast_add, Nat.cast_mul]; omega)
+  have hmod (x : ℕ) : (P.q : ℤ) ∣ (P.a * x + P.b : ℤ) - P.next x := by
+    simpa only [next, Int.natCast_emod, Int.natCast_add, Int.natCast_mul] using
+      Int.modEq_iff_dvd.1 (Int.mod_modEq (P.a * x + P.b : ℤ) P.q)
+  have := hshort _ _ (hdiff h₁) (hdiff h₂) (by
+    simpa only [show P.a * ((s : ℤ) - t) - ((P.next s : ℤ) - P.next t) =
+        ((P.a * s + P.b : ℤ) - P.next s) - ((P.a * t + P.b : ℤ) - P.next t) by ring] using
+      dvd_sub (hmod s) (hmod t))
+  omega
 
 /-- The exhaustive search of [BonehShoup2023], p. 71, for a seed with first outputs `r₁`, `r₂`,
 `r₃`. The candidates are the `w` numbers `r₁ * w + e` with `e < w`, the numbers whose first output
@@ -250,16 +228,14 @@ theorem seedSearch_eq (P : LinearCongruential) (hw : 0 < P.w)
     (hshort : ∀ d d' : ℤ, |d| < P.w → |d'| < P.w → (P.q : ℤ) ∣ P.a * d - d' → d = 0)
     {s : ℕ} (hs : s < P.q) :
     P.seedSearch (s / P.w) (P.next s / P.w) (P.next (P.next s) / P.w) = s := by
-  let Q (e : ℕ) : Prop := s / P.w * P.w + e < P.q ∧
-    P.next (s / P.w * P.w + e) / P.w = P.next s / P.w ∧
-    P.next (P.next (s / P.w * P.w + e)) / P.w = P.next (P.next s) / P.w
-  have hdm : s / P.w * P.w + s % P.w = s := Nat.div_add_mod' s P.w
-  have hspec := Nat.findGreatest_spec (P := Q) (Nat.le_sub_one_of_lt (Nat.mod_lt _ hw))
-    ⟨by rw [hdm]; exact hs, by rw [hdm], by rw [hdm]⟩
-  have hle := Nat.findGreatest_le (P := Q) (P.w - 1)
-  dsimp only [Q] at hle
+  rw [seedSearch]
+  have hspec := Nat.findGreatest_spec (Nat.le_sub_one_of_lt (Nat.mod_lt s hw))
+    (P := fun e => s / P.w * P.w + e < P.q ∧ P.next (s / P.w * P.w + e) / P.w = P.next s / P.w ∧
+      P.next (P.next (s / P.w * P.w + e)) / P.w = P.next (P.next s) / P.w)
+    (by simpa [Nat.div_add_mod'] using hs)
   refine P.eq_of_div_eq_of_next_div_eq hw hshort ?_ hspec.2.1
-  rw [seedSearch, Nat.add_comm, Nat.add_mul_div_right _ _ hw, Nat.div_eq_of_lt (by lia),
+  rw [Nat.add_comm, Nat.add_mul_div_right _ _ hw,
+    Nat.div_eq_of_lt (lt_of_le_of_lt (Nat.findGreatest_le _) (Nat.sub_lt hw one_pos)),
     Nat.zero_add]
 
 /-- The search runs in time polynomial in `w` and in the length of the other inputs in binary: the
@@ -275,7 +251,7 @@ theorem computableInPolyTime_seedSearch {α : Type} {enc : α ↪ List Bool}
   have _ : ComputableInPolyTime (fun p : α × ℕ => decide (r₁ p.1 * (P p.1).w + p.2 < (P p.1).q))
       (encProd enc encUnary) encBool :=
     ComputableInPolyTime.binary_lt' (by polytime) (by polytime)
-  refine ComputableInPolyTime.binary_add' (by polytime)
+  exact ComputableInPolyTime.binary_add' (by polytime)
     (ComputableInPolyTime.unary_to_binary.comp
       (ComputableInPolyTime.findGreatest (by polytime) (by polytime)))
 
@@ -292,18 +268,12 @@ proof uses the first two outputs only. -/
 theorem seedSearch_java8 {s : ℕ} (hs : s < java8.q) :
     java8.seedSearch (s / java8.w) (java8.next s / java8.w)
       (java8.next (java8.next s) / java8.w) = s := by
-  refine java8.seedSearch_eq (by decide) (fun d d' hd hd' h => ?_) hs
-  have hd₁ := abs_lt.mp (by simpa [java8] using hd : |d| < 2 ^ 22)
-  have hd₂ := abs_lt.mp (by simpa [java8] using hd' : |d'| < 2 ^ 22)
-  obtain ⟨t, ht⟩ : (2 ^ 48 : ℤ) ∣ 0x5DEECE66D * d - d' := by simpa [java8] using h
-  have e₁ : 4824621 * d - 7847617 * d' = 0 :=
-    Int.eq_zero_of_abs_lt_dvd (m := 2 ^ 48)
-      ⟨7847617 * t - 703 * d, by linear_combination 7847617 * ht⟩
-      (abs_lt.mpr (by lia))
-  have e₂ : 24667315 * d + 18218081 * d' = 0 :=
-    Int.eq_zero_of_abs_lt_dvd (m := 2 ^ 48)
-      ⟨1632 * d - 18218081 * t, by linear_combination (-18218081) * ht⟩
-      (abs_lt.mpr (by lia))
+  refine java8.seedSearch_eq (by decide) (fun d d' hd hd' ⟨t, ht⟩ => ?_) hs
+  simp only [java8, Nat.cast_pow, Nat.cast_ofNat, abs_lt] at hd hd' ht
+  have e₁ : 4824621 * d - 7847617 * d' = 0 := Int.eq_zero_of_abs_lt_dvd (m := 2 ^ 48)
+    ⟨7847617 * t - 703 * d, by linear_combination 7847617 * ht⟩ (abs_lt.mpr (by lia))
+  have e₂ : 24667315 * d + 18218081 * d' = 0 := Int.eq_zero_of_abs_lt_dvd (m := 2 ^ 48)
+    ⟨1632 * d - 18218081 * t, by linear_combination (-18218081) * ht⟩ (abs_lt.mpr (by lia))
   lia
 
 end LinearCongruential

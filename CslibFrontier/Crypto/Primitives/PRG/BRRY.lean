@@ -19,8 +19,6 @@ import CslibFrontier.Crypto.Primitives.PRG.RegularWidth4INW.DyadicSpine
 import CslibFrontier.Foundations.Combinatorics.Expander.Cayley
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.Finset.Variance
-import Mathlib.Algebra.Order.BigOperators.Expect
-import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -148,22 +146,22 @@ parameter `p`: `Nat.log 2 (max 1 (s * 2 ^ p)) + 1` (equal to `BitString.smallBia
 
 private lemma stepHalfBits_le (s p : ℕ) : stepHalfBits s p ≤ p + Nat.clog 2 (s + 1) + 1 := by
   have hs : s * 2 ^ p < 2 ^ (p + Nat.clog 2 (s + 1) + 1) := by
-    have h1 : s * 2 ^ p ≤ 2 ^ Nat.clog 2 (s + 1) * 2 ^ p :=
-      Nat.mul_le_mul_right _ ((Nat.le_succ s).trans (Nat.le_pow_clog one_lt_two _))
-    rw [← pow_add, add_comm (Nat.clog 2 (s + 1)) p] at h1
+    have h1 : s * 2 ^ p ≤ 2 ^ (p + Nat.clog 2 (s + 1)) := by
+      rw [pow_add, mul_comm]
+      exact Nat.mul_le_mul_left _ ((Nat.le_succ s).trans (Nat.le_pow_clog one_lt_two _))
     exact h1.trans_lt (Nat.pow_lt_pow_right one_lt_two (Nat.lt_succ_self _))
-  have h1 : 1 < 2 ^ (p + Nat.clog 2 (s + 1) + 1) :=
-    Nat.one_lt_two_pow (Nat.succ_ne_zero _)
   have hlog : Nat.log 2 (max 1 (s * 2 ^ p)) ≤ p + Nat.clog 2 (s + 1) :=
-    Nat.lt_succ_iff.mp (Nat.log_lt_of_lt_pow (by positivity) (max_lt h1 hs))
-  simpa [stepHalfBits] using Nat.add_le_add_right hlog 1
+    Nat.lt_succ_iff.mp (Nat.log_lt_of_lt_pow (by positivity)
+      (max_lt (Nat.one_lt_two_pow (Nat.succ_ne_zero _)) hs))
+  exact Nat.add_le_add_right hlog 1
 
 private lemma two_mul_add_twelve_le_two_pow (p : ℕ) : 2 * p + 12 ≤ 2 ^ (2 * p + 4) := by
   induction p with
   | zero => decide
   | succ p ih =>
     have hpow : 2 ^ (2 * (p + 1) + 4) = 4 * 2 ^ (2 * p + 4) := by
-      rw [show 2 * (p + 1) + 4 = (2 * p + 4) + 2 by omega, pow_add]; ring
+      rw [show 2 * (p + 1) + 4 = (2 * p + 4) + 2 by omega, pow_add]
+      ring
     omega
 
 private lemma sq_succ_add_one_le_two_pow (j : ℕ) : (j + 1) ^ 2 + 1 ≤ 2 ^ (2 * j + 2) := by
@@ -171,7 +169,8 @@ private lemma sq_succ_add_one_le_two_pow (j : ℕ) : (j + 1) ^ 2 + 1 ≤ 2 ^ (2 
   | zero => decide
   | succ j ih =>
     have hpow : 2 ^ (2 * (j + 1) + 2) = 4 * 2 ^ (2 * j + 2) := by
-      rw [show 2 * (j + 1) + 2 = (2 * j + 2) + 2 by omega, pow_add]; ring
+      rw [show 2 * (j + 1) + 2 = (2 * j + 2) + 2 by omega, pow_add]
+      ring
     nlinarith
 
 private lemma seedLen_le_quad (p j : ℕ) : seedLen p j ≤ (2 * p + 12) * (j + 1) ^ 2 := by
@@ -179,12 +178,10 @@ private lemma seedLen_le_quad (p j : ℕ) : seedLen p j ≤ (2 * p + 12) * (j + 
   | zero => simp [seedLen]
   | succ j ih =>
     have hpow : seedLen p j + 1 ≤ 2 ^ (2 * p + 2 * j + 6) := by
-      have h1 : seedLen p j + 1 ≤ (2 * p + 12) * ((j + 1) ^ 2 + 1) := by nlinarith
       have h2 := Nat.mul_le_mul (two_mul_add_twelve_le_two_pow p) (sq_succ_add_one_le_two_pow j)
       rw [← pow_add, show 2 * p + 4 + (2 * j + 2) = 2 * p + 2 * j + 6 by omega] at h2
-      exact h1.trans h2
-    have hclog : Nat.clog 2 (seedLen p j + 1) ≤ 2 * p + 2 * j + 6 :=
-      (Nat.clog_le_iff_le_pow one_lt_two).2 hpow
+      nlinarith
+    have hclog := (Nat.clog_le_iff_le_pow one_lt_two).2 hpow
     have hstep := stepHalfBits_le (seedLen p j) p
     simp only [seedLen]
     nlinarith
@@ -192,24 +189,18 @@ private lemma seedLen_le_quad (p j : ℕ) : seedLen p j ≤ (2 * p + 12) * (j + 
 private lemma clog_seedLen_succ_le {p j k : ℕ} (hj : j ≤ k) :
     Nat.clog 2 (seedLen p j + 1) ≤ 4 + 3 * Nat.clog 2 (p + k + 2) := by
   refine (Nat.clog_le_iff_le_pow one_lt_two).2 ?_
-  set c := Nat.clog 2 (p + k + 2)
-  have hc : p + k + 2 ≤ 2 ^ c := Nat.le_pow_clog one_lt_two _
-  have hj1 : (j + 1) ^ 2 ≤ (k + 1) ^ 2 := Nat.pow_le_pow_left (by omega) 2
+  have hc : p + k + 2 ≤ 2 ^ Nat.clog 2 (p + k + 2) := Nat.le_pow_clog one_lt_two _
   have h1 : seedLen p j + 1 ≤ (2 * p + 12) * (k + 1) ^ 2 + 1 :=
-    Nat.add_le_add_right ((seedLen_le_quad p j).trans (Nat.mul_le_mul_left _ hj1)) 1
+    Nat.add_le_add_right ((seedLen_le_quad p j).trans
+      (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) 2))) 1
   have h2 : (2 * p + 12) * (k + 1) ^ 2 + 1 ≤ 16 * (p + k + 2) ^ 3 := by
-    have ha : 2 * p + 12 ≤ 12 * (p + k + 2) := by omega
-    have hb : (k + 1) ^ 2 ≤ (p + k + 2) ^ 2 := Nat.pow_le_pow_left (by omega) 2
-    have hmul := Nat.mul_le_mul ha hb
+    have hmul := Nat.mul_le_mul (show 2 * p + 12 ≤ 12 * (p + k + 2) by omega)
+      (Nat.pow_le_pow_left (by omega : k + 1 ≤ p + k + 2) 2)
     have hpos : 1 ≤ (p + k + 2) ^ 3 := Nat.one_le_pow _ _ (by omega)
     nlinarith
-  have h3 : 16 * (p + k + 2) ^ 3 ≤ 2 ^ (4 + 3 * c) := by
-    rw [pow_add, pow_mul]
-    have hcube : (p + k + 2) ^ 3 ≤ (2 ^ c) ^ 3 := Nat.pow_le_pow_left hc 3
-    have hcomm : (2 ^ c) ^ 3 = (2 ^ 3) ^ c := by rw [← pow_mul, ← pow_mul, mul_comm]
-    rw [hcomm] at hcube
-    have : 2 ^ 4 = 16 := by decide
-    nlinarith
+  have h3 : 16 * (p + k + 2) ^ 3 ≤ 2 ^ (4 + 3 * Nat.clog 2 (p + k + 2)) := by
+    rw [pow_add, mul_comm 3, pow_mul]
+    exact Nat.mul_le_mul (by decide) (Nat.pow_le_pow_left hc 3)
   exact h1.trans (h2.trans h3)
 
 /-- Explicit upper bound on the BRRY seed length at depth `k` and expansion parameter `p`:
@@ -238,19 +229,17 @@ theorem seedLen_brryParam_le (k w d : ℕ) :
     seedLen (brryParam k w d) k ≤
       1 + k * (8 * d + 24 * Nat.clog 2 (w + 1) + 14 * Nat.clog 2 (k + 2) + 10) := by
   set p := brryParam k w d
-  have hclog_pk : Nat.clog 2 (p + k + 2) ≤ p + Nat.clog 2 (k + 2) := by
-    refine (Nat.clog_le_iff_le_pow one_lt_two).2 ?_
-    rw [pow_add]
-    have h1 : p + k + 2 ≤ (p + 1) * (k + 2) := by nlinarith
-    have h2 := Nat.mul_le_mul (Nat.lt_two_pow_self (n := p)) (Nat.le_pow_clog one_lt_two (k + 2))
-    exact h1.trans h2
+  have hclog_pk : Nat.clog 2 (p + k + 2) ≤ p + Nat.clog 2 (k + 2) :=
+    (Nat.clog_le_iff_le_pow one_lt_two).2 <| by
+      rw [pow_add]
+      exact (show p + k + 2 ≤ (p + 1) * (k + 2) by nlinarith).trans
+        (Nat.mul_le_mul (Nat.lt_two_pow_self (n := p)) (Nat.le_pow_clog one_lt_two (k + 2)))
   have hk_mono : Nat.clog 2 (k + 1) ≤ Nat.clog 2 (k + 2) := Nat.clog_mono_right 2 (by omega)
-  have hbase := seedLen_le k p
   have hlin : 2 * p + 10 + 6 * Nat.clog 2 (p + k + 2) ≤
       8 * d + 24 * Nat.clog 2 (w + 1) + 14 * Nat.clog 2 (k + 2) + 10 := by
-    have hp_def : p = d + 3 * Nat.clog 2 (w + 1) + Nat.clog 2 (k + 1) := rfl
+    have : p = d + 3 * Nat.clog 2 (w + 1) + Nat.clog 2 (k + 1) := rfl
     omega
-  exact hbase.trans (Nat.add_le_add_left (Nat.mul_le_mul_left k hlin) 1)
+  exact (seedLen_le k p).trans (Nat.add_le_add_left (Nat.mul_le_mul_left k hlin) 1)
 
 private def splitStepEquiv (s p : ℕ) :
     BitString (stepHalfBits s p) × BitString (stepHalfBits s p) ≃
@@ -270,20 +259,17 @@ def cayleyStepMap (s p : ℕ) : BitString (2 * stepHalfBits s p) → BitString s
 /-- Under uniform seeds, `cayleyStepMap s p` is `2 ^ (-p)`-biased. -/
 theorem isSmallBias_cayleyStepMap (s p : ℕ) :
     IsSmallBias (((2 : ℝ) ^ p)⁻¹) ((PMF.uniformOfFintype _).map (cayleyStepMap s p)) := by
-  have hpow := BitString.isSmallBias_poweringWord s (Nat.two_pow_pos p)
   intro S hS
-  have h := hpow S hS
+  have h := BitString.isSmallBias_poweringWord s (Nat.two_pow_pos p) S hS
   rw [bias_uniformOfFintype_map] at h ⊢
-  change |𝔼 pr : BitString (stepHalfBits s p) × BitString (stepHalfBits s p),
-      chi ℝ S (BitString.ofList s (BitString.poweringWord
-        (BinaryField.fieldTable (stepHalfBits s p)) s (List.ofFn pr.1) (List.ofFn pr.2)))| ≤
-      1 / ((2 ^ p : ℕ) : ℝ) at h
   have he := Fintype.expect_equiv (splitStepEquiv s p)
     (fun pr => chi ℝ S (BitString.ofList s (BitString.poweringWord
       (BinaryField.fieldTable (stepHalfBits s p)) s (List.ofFn pr.1) (List.ofFn pr.2))))
     (fun e => chi ℝ S (cayleyStepMap s p e))
-    (fun pr => by simp only [cayleyStepMap, Equiv.symm_apply_apply])
-  simpa only [one_div, Nat.cast_pow, Nat.cast_ofNat, he] using h
+    (fun _ => by simp only [cayleyStepMap, Equiv.symm_apply_apply])
+  rw [← he]
+  simp only [one_div, Nat.cast_pow, Nat.cast_ofNat] at h
+  exact h
 
 /-! ### Section 2: Recursive BRRY generator definition -/
 
@@ -318,12 +304,8 @@ theorem brryGenerator_succ (j p : ℕ) (x : BitString (seedLen p j))
         Fin.append (brryGenerator j p x)
           (brryGenerator j p (x + cayleyStepMap (seedLen p j) p e))
           (i.cast (by rw [pow_succ, mul_two])) := by
-  dsimp only [brryGenerator, Generator.coe_mk, brryMap]
-  have hinv :
-      (Fin.appendEquiv (seedLen p j) (2 * stepHalfBits (seedLen p j) p)).symm
-        (Fin.append x e) = (x, e) :=
-    (Fin.appendEquiv (seedLen p j) (2 * stepHalfBits (seedLen p j) p)).symm_apply_apply (x, e)
-  rw [hinv]
+  simp only [brryGenerator, Generator.coe_mk, brryMap,
+    show Fin.append x e = Fin.appendEquiv _ _ (x, e) from rfl, Equiv.symm_apply_apply]
 
 /-! ### Section 3: Inductive error bound via pointwise backward telescoping -/
 
@@ -341,18 +323,14 @@ private lemma indicator_sum_collapse {w : ℕ} (μ h : Fin w → ℝ) (r : Fin w
       ∑ u : Fin w, μ u * h (r u) := by
   simp_rw [Finset.sum_mul, mul_assoc, ite_mul, one_mul, zero_mul]
   rw [Finset.sum_comm]
-  exact Finset.sum_congr rfl fun u _ => by
-    rw [← Finset.mul_sum, Finset.sum_ite_eq, ite_eq_left (mem_univ _)]
+  simp only [← Finset.mul_sum, Finset.sum_ite_eq, mem_univ, ↓reduceIte]
 
 private lemma detRun_cast_append {w n m : ℕ} (δ : ℕ → Fin w → Bool → Fin w) (t : ℕ)
     (y₁ y₂ : BitString m) (h : n = m + m) (v : Fin w) :
     Regular.detRun δ t (fun i : Fin n => Fin.append y₁ y₂ (i.cast h)) v =
       Regular.detRun δ (t + m) y₂ (Regular.detRun δ t y₁ v) := by
-  have heq : (List.ofFn fun i : Fin n => Fin.append y₁ y₂ (i.cast h)) =
-      List.ofFn (Fin.append y₁ y₂) := by
-    rw [List.ofFn_congr h]
-    simp only [Fin.cast_cast, Fin.cast_eq_self]
-  rw [Regular.detRun_eq_foldlIdx, heq, ← Regular.detRun_eq_foldlIdx, Regular.detRun_append]
+  rw [Regular.detRun_eq_foldlIdx, List.ofFn_congr h]
+  simp only [Fin.cast_cast, Fin.cast_eq_self, ← Regular.detRun_eq_foldlIdx, Regular.detRun_append]
 
 /-- Recursive expectation split for `genExp` at depth `j + 1` into the left-half `genExp` against
 `qMid = avgRun δ (t + 2 ^ j) (2 ^ j) q` plus the Cayley-step cross-correlation sum. -/
@@ -376,39 +354,29 @@ private theorem genExp_succ_decomp {w : ℕ} (p : ℕ) (δ : ℕ → Fin w → B
         𝔼 x : BitString s, 𝔼 e : BitString dBits,
           q (Regular.detRun δ t' (brryGenerator j p (x + cayleyStepMap s p e))
             (Regular.detRun δ t (brryGenerator j p x) u)) := by
-    let eApp : BitString s × BitString dBits ≃ BitString (seedLen p (j + 1)) :=
-      Fin.appendEquiv s dBits
-    rw [← Fintype.expect_equiv eApp
-        (fun pr => q (Regular.detRun δ t (brryGenerator (j + 1) p (eApp pr)) u)) _ fun _ => rfl,
+    change (𝔼 z : BitString (s + dBits), q (Regular.detRun δ t (brryGenerator (j + 1) p z) u)) = _
+    rw [← Fintype.expect_equiv (Fin.appendEquiv s dBits)
+        (fun pr => q (Regular.detRun δ t (brryGenerator (j + 1) p (Fin.append pr.1 pr.2)) u))
+        (fun z => q (Regular.detRun δ t (brryGenerator (j + 1) p z) u)) (fun _ => rfl),
       Fintype.expect_prod_type]
-    refine Finset.expect_congr rfl fun x _ => Finset.expect_congr rfl fun e _ => ?_
-    change q (Regular.detRun δ t (brryGenerator (j + 1) p (Fin.append x e)) u) = _
-    rw [brryGenerator_succ, detRun_cast_append]
-  have hterm1 : genExp p δ t j μ qMid = ∑ v : Fin w, (𝔼 x : BitString s, f v x) * qMid v := by
-    simp only [genExp, Finset.mul_expect, Finset.expect_mul]
-    rw [← Finset.expect_sum_comm, ← Finset.expect_sum_comm]
-    exact Finset.expect_congr rfl fun x _ =>
-      (indicator_sum_collapse μ qMid (fun u => Regular.detRun δ t (brryGenerator j p x) u)).symm
+    exact Finset.expect_congr rfl fun x _ => Finset.expect_congr rfl fun e _ => by
+      rw [brryGenerator_succ, detRun_cast_append]
+  have hterm1 : genExp p δ t j μ qMid = ∑ v : Fin w, 𝔼 x : BitString s, 𝔼 _ : BitString dBits,
+      f v x * qMid v := by
+    simp only [genExp, Finset.mul_expect, ← Finset.expect_sum_comm, Fintype.expect_const]
+    exact Finset.expect_congr rfl fun x _ => (indicator_sum_collapse μ qMid _).symm
   have hsum_in : genExp p δ t (j + 1) μ q =
       ∑ v : Fin w, 𝔼 x : BitString s, 𝔼 e : BitString dBits,
         f v x * q (Regular.detRun δ t' (brryGenerator j p (x + cayleyStepMap s p e)) v) := by
-    simp only [genExp, hsplit, Finset.mul_expect]
-    rw [← Finset.expect_sum_comm, ← Finset.expect_sum_comm]
-    refine Finset.expect_congr rfl fun x _ => ?_
-    rw [← Finset.expect_sum_comm, ← Finset.expect_sum_comm]
-    exact Finset.expect_congr rfl fun e _ =>
+    simp only [genExp, hsplit, Finset.mul_expect, ← Finset.expect_sum_comm]
+    exact Finset.expect_congr rfl fun x _ => Finset.expect_congr rfl fun e _ =>
       (indicator_sum_collapse μ
         (fun v => q (Regular.detRun δ t' (brryGenerator j p (x + cayleyStepMap s p e)) v))
         (fun u => Regular.detRun δ t (brryGenerator j p x) u)).symm
   rw [hsum_in, hterm1, ← Finset.sum_add_distrib]
   refine Finset.sum_congr rfl fun v _ => ?_
-  have hconst : (𝔼 x : BitString s, f v x) * qMid v =
-      𝔼 x : BitString s, 𝔼 e : BitString dBits, f v x * qMid v := by
-    simp only [Finset.expect_mul, Fintype.expect_const]
-  rw [hconst, ← Finset.expect_add_distrib]
-  exact Finset.expect_congr rfl fun x _ => by
-    rw [← Finset.expect_add_distrib]
-    exact Finset.expect_congr rfl fun e _ => by simp only [g]; ring
+  simp only [← Finset.expect_add_distrib, g]
+  exact Finset.expect_congr rfl fun _ _ => Finset.expect_congr rfl fun _ _ => by ring
 
 /-- Cayley-expander vector mixing bound summed across `w` intermediate states, delegating directly
 to `RegularWidth4INW.abs_expect_inner_neighbor_le` on `RotationMap.cubeCayley`. -/
@@ -425,58 +393,50 @@ private theorem abs_sum_cayley_mixing_le {w : ℕ} (s p : ℕ)
   set d := 2 ^ (2 * stepHalfBits s p)
   have : NeZero d := ⟨pow_ne_zero _ two_ne_zero⟩
   let eFin : Fin d ≃ BitString (2 * stepHalfBits s p) := (BitString.equivFin _).symm
-  let gen : Fin d → BitString s := cayleyStepMap s p ∘ eFin
-  let G : RotationMap (BitString s) (Fin d) := RotationMap.cubeCayley gen
+  let G : RotationMap (BitString s) (Fin d) := RotationMap.cubeCayley (cayleyStepMap s p ∘ eFin)
   have hlam : G.spectralExpansion ≤ ((2 : ℝ) ^ p)⁻¹ :=
-    RotationMap.spectralExpansion_cubeCayley_le gen (by positivity) fun S hS => by
-      have heq : bias ((PMF.uniformOfFintype (Fin d)).map gen) S =
-          bias ((PMF.uniformOfFintype _).map (cayleyStepMap s p)) S := by
-        rw [bias_uniformOfFintype_map, bias_uniformOfFintype_map]
-        exact Fintype.expect_equiv eFin _ _ fun _ => rfl
-      rw [heq]; exact isSmallBias_cayleyStepMap s p S hS
-  let F : BitString s → Fin w → ℝ := fun x v => f v x - 𝔼 x' : BitString s, f v x'
-  let H : BitString s → Fin w → ℝ := fun y v => g v y
+    RotationMap.spectralExpansion_cubeCayley_le _ (by positivity) fun S hS => by
+      have heq := Fintype.expect_equiv eFin
+        (fun i => chi ℝ S (cayleyStepMap s p (eFin i)))
+        (fun e => chi ℝ S (cayleyStepMap s p e)) fun _ => rfl
+      simpa only [bias_uniformOfFintype_map, Function.comp_apply, heq] using
+        isSmallBias_cayleyStepMap s p S hS
+  let F (x : BitString s) (v : Fin w) : ℝ := f v x - 𝔼 x' : BitString s, f v x'
   have hrew : (∑ v : Fin w,
       ((𝔼 x : BitString s, 𝔼 e : BitString (2 * stepHalfBits s p),
           f v x * g v (x + cayleyStepMap s p e)) -
         (𝔼 x : BitString s, f v x) * (𝔼 y : BitString s, g v y))) =
-      𝔼 x : BitString s, 𝔼 i : Fin d, ∑ v : Fin w, F x v * H (G.neighbor x i) v := by
-    conv_rhs =>
-      rw [Finset.expect_congr rfl fun x _ => Finset.expect_sum_comm _ _ _, Finset.expect_sum_comm]
+      𝔼 x : BitString s, 𝔼 i : Fin d, ∑ v : Fin w, F x v * g v (G.neighbor x i) := by
+    simp_rw [Finset.expect_sum_comm]
     refine Finset.sum_congr rfl fun v _ => ?_
-    have hshift : (𝔼 x : BitString s, 𝔼 i : Fin d, g v (G.neighbor x i)) =
-        𝔼 y : BitString s, g v y := by
-      have hw := G.expect_walk (g v)
-      simpa only [RotationMap.walk_apply] using hw
     have heStep : (𝔼 x : BitString s, 𝔼 e : BitString (2 * stepHalfBits s p),
         f v x * g v (x + cayleyStepMap s p e)) =
         𝔼 x : BitString s, 𝔼 i : Fin d, f v x * g v (G.neighbor x i) :=
       Finset.expect_congr rfl fun x _ => (Fintype.expect_equiv eFin _ _ fun _ => rfl).symm
+    have hshift : (𝔼 x : BitString s, 𝔼 i : Fin d, g v (G.neighbor x i)) = 𝔼 y, g v y :=
+      G.expect_walk (g v)
     rw [heStep]
-    simp only [F, H, sub_mul, Finset.expect_sub_distrib, ← Finset.mul_expect, hshift]
+    simp only [F, sub_mul, Finset.expect_sub_distrib, ← Finset.mul_expect, hshift]
   have hF_sq : 𝔼 x : BitString s, ∑ v : Fin w, F x v ^ 2 ≤ 1 := by
     rw [Finset.expect_sum_comm, ← hν1]
     refine Finset.sum_le_sum fun v _ => ?_
     rw [Fintype.expect_sub_expect_sq]
     exact (sub_le_self _ (sq_nonneg _)).trans <| Finset.expect_le_expect fun x _ => by
       nlinarith [hf0 v x, hf1 v x]
-  have hH_sq : 𝔼 y : BitString s, ∑ v : Fin w, H y v ^ 2 ≤ (w : ℝ) * B ^ 2 := by
-    calc 𝔼 y : BitString s, ∑ v : Fin w, g v y ^ 2
-        ≤ 𝔼 _ : BitString s, (w : ℝ) * B ^ 2 := Finset.expect_le_expect fun y _ => by
-          calc ∑ v : Fin w, g v y ^ 2 ≤ ∑ _ : Fin w, B ^ 2 := Finset.sum_le_sum fun v _ => by
-                rw [← sq_abs]; exact pow_le_pow_left₀ (abs_nonneg _) (hg v y) 2
-            _ = (w : ℝ) * B ^ 2 := by simp
-      _ = (w : ℝ) * B ^ 2 := Fintype.expect_const _
+  have hH_sq : 𝔼 y : BitString s, ∑ v : Fin w, g v y ^ 2 ≤ (w : ℝ) * B ^ 2 :=
+    (Finset.expect_le_expect fun y _ =>
+      (Finset.sum_le_sum fun v _ => show g v y ^ 2 ≤ B ^ 2 from
+        sq_abs (g v y) ▸ pow_le_pow_left₀ (abs_nonneg _) (hg v y) 2).trans_eq (by simp)).trans_eq
+      (Fintype.expect_const _)
   rw [hrew]
-  have hmix := RegularWidth4INW.abs_expect_inner_neighbor_le G F H fun v => Fintype.expect_balance _
   have hF_rt : √(𝔼 x : BitString s, ∑ v : Fin w, F x v ^ 2) ≤ 1 :=
     (Real.sqrt_le_sqrt hF_sq).trans_eq Real.sqrt_one
-  have hH_rt : √(𝔼 y : BitString s, ∑ v : Fin w, H y v ^ 2) ≤ √(w : ℝ) * B :=
-    (Real.sqrt_le_sqrt hH_sq).trans_eq
-      (by rw [Real.sqrt_mul (Nat.cast_nonneg w), Real.sqrt_sq hB])
-  calc |𝔼 x : BitString s, 𝔼 i : Fin d, ∑ v : Fin w, F x v * H (G.neighbor x i) v|
-      ≤ G.spectralExpansion * √(𝔼 x : BitString s, ∑ v : Fin w, F x v ^ 2) *
-          √(𝔼 y : BitString s, ∑ v : Fin w, H y v ^ 2) := hmix
+  have hH_rt : √(𝔼 y : BitString s, ∑ v : Fin w, g v y ^ 2) ≤ √(w : ℝ) * B :=
+    (Real.sqrt_le_sqrt hH_sq).trans_eq (by rw [Real.sqrt_mul (Nat.cast_nonneg w), Real.sqrt_sq hB])
+  calc _ ≤ G.spectralExpansion * √(𝔼 x : BitString s, ∑ v : Fin w, F x v ^ 2) *
+          √(𝔼 y : BitString s, ∑ v : Fin w, g v y ^ 2) :=
+        RegularWidth4INW.abs_expect_inner_neighbor_le G F (fun y v => g v y)
+          fun v => Fintype.expect_balance _
     _ ≤ ((2 : ℝ) ^ p)⁻¹ * 1 * (√(w : ℝ) * B) := by gcongr
     _ = √(w : ℝ) * ((2 : ℝ) ^ p)⁻¹ * B := by ring
 
@@ -493,71 +453,54 @@ private theorem abs_genExp_sub_uniExp_le {w : ℕ} (p : ℕ) (δ : ℕ → Fin w
         (𝔼 z : BitString (seedLen p 0), q (Regular.detRun δ t (brryGenerator 0 p z) u)) =
           Regular.avgRun δ t (2 ^ 0) q u := by
       rw [← Regular.expect_detRun_eq_avgRun]
-      refine Finset.expect_congr rfl fun z _ => congrArg q (congrArg (Regular.detRun δ t · u) ?_)
-      funext i
-      have hi : i = ⟨0, Nat.one_pos⟩ := Fin.ext (Nat.lt_one_iff.1 i.isLt)
-      subst hi; rfl
+      exact Finset.expect_congr rfl fun z _ => congrArg (fun x => q (Regular.detRun δ t x u)) <|
+        funext fun i => congrArg z (Fin.ext (Nat.lt_one_iff.1 i.isLt).symm)
     simp [genExp, uniExp, h0]
   | j + 1, t, μ, q, hμ0, hμ1 => by
     set s := seedLen p j
-    set dBits := 2 * stepHalfBits s p
     set t' := t + 2 ^ j
     let qMid : Fin w → ℝ := Regular.avgRun δ t' (2 ^ j) q
-    let f : Fin w → BitString s → ℝ := fun v x =>
+    let f v (x : BitString s) : ℝ :=
       ∑ u : Fin w, μ u * (if Regular.detRun δ t (brryGenerator j p x) u = v then 1 else 0)
-    let ν : Fin w → ℝ := fun v => 𝔼 x : BitString s, f v x
-    let g : Fin w → BitString s → ℝ := fun v y =>
-      q (Regular.detRun δ t' (brryGenerator j p y) v) - qMid v
-    have hf0 (v : Fin w) (x : BitString s) : 0 ≤ f v x :=
+    let ν v := 𝔼 x : BitString s, f v x
+    let g v (y : BitString s) : ℝ := q (Regular.detRun δ t' (brryGenerator j p y) v) - qMid v
+    have hf0 v x : 0 ≤ f v x :=
       Finset.sum_nonneg fun u _ => mul_nonneg (hμ0 u) (by split_ifs <;> norm_num)
-    have hf_sum (x : BitString s) : ∑ v : Fin w, f v x = 1 := by
-      simpa only [mul_one, hμ1] using indicator_sum_collapse μ (fun _ => (1 : ℝ))
+    have hf_sum x : ∑ v : Fin w, f v x = 1 := by
+      simpa only [mul_one, hμ1] using indicator_sum_collapse μ (fun _ => 1)
         (fun u => Regular.detRun δ t (brryGenerator j p x) u)
-    have hf1 (v : Fin w) (x : BitString s) : f v x ≤ 1 :=
-      (Finset.single_le_sum (f := fun v' => f v' x) (fun v' _ => hf0 v' x) (mem_univ v)).trans_eq
-        (hf_sum x)
-    have hν0 (v : Fin w) : 0 ≤ ν v := Finset.expect_nonneg fun x _ => hf0 v x
+    have hf1 v x : f v x ≤ 1 :=
+      (Finset.single_le_sum (fun v' _ => hf0 v' x) (mem_univ v)).trans_eq (hf_sum x)
+    have hν0 v : 0 ≤ ν v := Finset.expect_nonneg fun x _ => hf0 v x
     have hν1 : ∑ v : Fin w, ν v = 1 := by
-      rw [← Finset.expect_sum_comm]; simp_rw [hf_sum]; exact Fintype.expect_const 1
+      rw [← Finset.expect_sum_comm]
+      simp [hf_sum]
     have huni_split : uniExp δ t (j + 1) μ q = uniExp δ t j μ qMid :=
-      Finset.sum_congr rfl fun u _ => by
+      Finset.sum_congr rfl fun _ _ => by
         rw [show 2 ^ (j + 1) = 2 ^ j + 2 ^ j by rw [pow_succ, mul_two], Regular.avgRun_add]
-    have hright_eq : (∑ v : Fin w, ν v * 𝔼 y : BitString s, g v y) =
-        genExp p δ t' j ν q - uniExp δ t' j ν q := by
-      simp only [g, genExp, uniExp, qMid, ← Finset.sum_sub_distrib]
-      exact Finset.sum_congr rfl fun v _ => by
-        rw [Finset.expect_sub_distrib, Fintype.expect_const, mul_sub]
     have hdecomp : genExp p δ t (j + 1) μ q - uniExp δ t (j + 1) μ q =
         (genExp p δ t j μ qMid - uniExp δ t j μ qMid) +
         (genExp p δ t' j ν q - uniExp δ t' j ν q) +
-        ∑ v : Fin w, ((𝔼 x : BitString s, 𝔼 e : BitString dBits,
+        ∑ v : Fin w, ((𝔼 x : BitString s, 𝔼 e : BitString (2 * stepHalfBits s p),
             f v x * g v (x + cayleyStepMap s p e)) -
           (𝔼 x : BitString s, f v x) * (𝔼 y : BitString s, g v y)) := by
-      rw [genExp_succ_decomp p δ j t μ q, huni_split, ← hright_eq]
-      simp only [ν, Finset.sum_sub_distrib]; ring
+      rw [genExp_succ_decomp p δ j t μ q, huni_split]
+      simp only [genExp, uniExp, g, qMid, ν, Finset.expect_sub_distrib, Fintype.expect_const,
+        mul_sub, Finset.sum_sub_distrib]
+      ring
     have hT1 := abs_genExp_sub_uniExp_le p δ j t μ qMid hμ0 hμ1
     have hT2 := abs_genExp_sub_uniExp_le p δ j t' ν q hν0 hν1
-    have hWR_nonneg : 0 ≤ Regular.sliceWeight δ t' (2 ^ j) q := Regular.sliceWeight_nonneg _ _ _ _
+    have hWR_nn := Regular.sliceWeight_nonneg δ t' (2 ^ j) q
+    have hWL_nn := Regular.sliceWeight_nonneg δ t (2 ^ j) qMid
     have hT3 := abs_sum_cayley_mixing_le s p f g (Regular.sliceWeight δ t' (2 ^ j) q / 2)
       (by positivity) hf0 hf1 hν1
       fun v y => Regular.abs_detRun_sub_avgRun_le δ (2 ^ j) t' (brryGenerator j p y) q v
     have hW_add : Regular.sliceWeight δ t (2 ^ (j + 1)) q =
         Regular.sliceWeight δ t (2 ^ j) qMid + Regular.sliceWeight δ t' (2 ^ j) q := by
       rw [show 2 ^ (j + 1) = 2 ^ j + 2 ^ j by rw [pow_succ, mul_two], Regular.sliceWeight_add]
-    have hWL_nonneg : 0 ≤ Regular.sliceWeight δ t (2 ^ j) qMid := Regular.sliceWeight_nonneg _ _ _ _
-    have htri : |genExp p δ t (j + 1) μ q - uniExp δ t (j + 1) μ q| ≤
-        |genExp p δ t j μ qMid - uniExp δ t j μ qMid| +
-        |genExp p δ t' j ν q - uniExp δ t' j ν q| +
-        |∑ v : Fin w, ((𝔼 x : BitString s, 𝔼 e : BitString dBits,
-            f v x * g v (x + cayleyStepMap s p e)) -
-          (𝔼 x : BitString s, f v x) * (𝔼 y : BitString s, g v y))| := by
-      rw [hdecomp]; exact (abs_add_le _ _).trans (add_le_add (abs_add_le _ _) le_rfl)
-    have hscale : √(w : ℝ) * ((2 : ℝ) ^ p)⁻¹ * (Regular.sliceWeight δ t' (2 ^ j) q / 2) ≤
-        √(w : ℝ) * ((2 : ℝ) ^ p)⁻¹ * (Regular.sliceWeight δ t (2 ^ (j + 1)) q / 2) := by
-      gcongr; linarith
-    rw [hW_add] at hscale ⊢
-    rw [Nat.cast_succ]
-    nlinarith
+    have htri := hdecomp ▸ (abs_add_le _ _).trans (add_le_add (abs_add_le _ _) le_rfl)
+    rw [hW_add, Nat.cast_succ]
+    nlinarith [show 0 ≤ √(w : ℝ) * ((2 : ℝ) ^ p)⁻¹ by positivity]
 
 /-! ### Section 4: Headline BRRY PRG theorems -/
 
@@ -569,22 +512,15 @@ theorem abs_dens_eval_brryGenerator_sub_le_weight {k p w : ℕ}
     |(dens {z : BitString (seedLen p k) | P.eval (brryGenerator k p z) = true} : ℝ) -
       dens {y : BitString (2 ^ k) | P.eval y = true}| ≤
       √(w : ℝ) * (k : ℝ) * ((2 : ℝ) ^ p)⁻¹ * (Regular.totalWeight P / 2) := by
-  let μ : Fin w → ℝ := fun u => if u = P.start then 1 else 0
-  let q : Fin w → ℝ := fun s => if P.accept s then 1 else 0
-  have hμ0 (u : Fin w) : 0 ≤ μ u := by dsimp [μ]; split_ifs <;> norm_num
-  have hμ1 : ∑ u : Fin w, μ u = 1 := by simp [μ]
-  have hgen : genExp p P.stepAt 0 k μ q =
-      (dens {z : BitString (seedLen p k) | P.eval (brryGenerator k p z) = true} : ℝ) := by
-    simp only [genExp, μ, ite_mul, one_mul, zero_mul, Finset.sum_ite_eq', mem_univ, ↓reduceIte,
-      q, Regular.detRun_stepAt_eq_finalState]
-    exact Fintype.expect_boole (𝕜 := ℝ)
-      (fun z : BitString (seedLen p k) => P.eval (brryGenerator k p z) = true)
-  have huni : uniExp P.stepAt 0 k μ q =
+  have h := abs_genExp_sub_uniExp_le p P.stepAt k 0 (fun u => if u = P.start then 1 else 0)
+    (fun s => if P.accept s then 1 else 0) (fun _ => by split_ifs <;> norm_num) (by simp)
+  have huni : Regular.avgRun P.stepAt 0 (2 ^ k) (fun s => if P.accept s then 1 else 0) P.start =
       (dens {y : BitString (2 ^ k) | P.eval y = true} : ℝ) := by
-    simp only [uniExp, μ, ite_mul, one_mul, zero_mul, Finset.sum_ite_eq', mem_univ, ↓reduceIte, q]
     simpa only [Regular.valAt, Nat.sub_zero] using Regular.valAt_zero_start P
-  rw [← hgen, ← huni]
-  exact abs_genExp_sub_uniExp_le p P.stepAt k 0 μ q hμ0 hμ1
+  simp only [genExp, uniExp, ite_mul, one_mul, zero_mul, Finset.sum_ite_eq', mem_univ, ↓reduceIte,
+    Regular.detRun_stepAt_eq_finalState, huni] at h
+  rw [← Fintype.expect_boole]
+  exact h
 
 /-- **Distributional BRRY (2014) error bound** on the computable generator `brryGenerator`
 (distributional scope only; makes no claim about uniform logspace or `MultiTapeTM` evaluation
@@ -610,10 +546,7 @@ theorem secure_brryGenerator_regular (k p w : ℕ) :
   rintro _ ⟨P, hreg, rfl⟩
   rw [Generator.advantage, Generator.toReal_realExperiment_pure,
     Generator.toReal_idealExperiment_pure]
-  have h := abs_dens_eval_brryGenerator_sub_le (k := k) (p := p) hreg
-  simp only [NNReal.coe_div, NNReal.coe_mul, NNReal.coe_pow, NNReal.coe_ofNat,
-    NNReal.coe_natCast, Real.coe_sqrt]
-  exact_mod_cast h
+  simpa using abs_dens_eval_brryGenerator_sub_le (k := k) (p := p) hreg
 
 /-- **Distributional BRRY (2014) parameterized security bound** on the computable generator
 `brryGenerator` (distributional scope only; makes no claim about uniform logspace or `MultiTapeTM`
@@ -625,41 +558,27 @@ on `2 ^ k` bits, with seed length
 theorem secure_brryGenerator_regular_of_brryParam (k w d : ℕ) :
     (brryGenerator k (brryParam k w d)).Secure (IsRegularReadOnceTest w) ((2 ^ d)⁻¹) := by
   refine fun A hA => (secure_brryGenerator_regular k (brryParam k w d) w A hA).trans ?_
-  have hreal :
-      √(w : ℝ) * (w : ℝ) ^ 2 * (k : ℝ) / (4 * (2 : ℝ) ^ brryParam k w d) ≤
-        ((2 : ℝ) ^ d)⁻¹ := by
-    have hsqrt_le : √(w : ℝ) ≤ (w : ℝ) :=
-      (Real.sqrt_le_sqrt
-        (by exact_mod_cast Nat.le_self_pow two_ne_zero w : (w : ℝ) ≤ (w : ℝ) ^ 2)).trans
-        (by rw [Real.sqrt_sq (Nat.cast_nonneg w)])
-    have hw_pow : (w : ℝ) ≤ (2 : ℝ) ^ Nat.clog 2 (w + 1) := by
-      exact_mod_cast (Nat.le_succ w).trans (Nat.le_pow_clog one_lt_two (w + 1))
-    have hk_pow : (k : ℝ) ≤ (2 : ℝ) ^ Nat.clog 2 (k + 1) := by
-      exact_mod_cast (Nat.le_succ k).trans (Nat.le_pow_clog one_lt_two (k + 1))
-    have hnum : √(w : ℝ) * (w : ℝ) ^ 2 * (k : ℝ) ≤
-        (2 : ℝ) ^ (3 * Nat.clog 2 (w + 1)) * (2 : ℝ) ^ Nat.clog 2 (k + 1) := by
-      calc √(w : ℝ) * (w : ℝ) ^ 2 * (k : ℝ)
-          ≤ (w : ℝ) ^ 3 * (k : ℝ) := by
-            have := mul_le_mul_of_nonneg_right hsqrt_le (sq_nonneg (w : ℝ))
-            exact mul_le_mul_of_nonneg_right (this.trans_eq (by ring)) (Nat.cast_nonneg k)
-        _ ≤ ((2 : ℝ) ^ Nat.clog 2 (w + 1)) ^ 3 * (2 : ℝ) ^ Nat.clog 2 (k + 1) :=
-            mul_le_mul (pow_le_pow_left₀ (Nat.cast_nonneg w) hw_pow 3) hk_pow
-              (Nat.cast_nonneg k) (by positivity)
-        _ = (2 : ℝ) ^ (3 * Nat.clog 2 (w + 1)) * (2 : ℝ) ^ Nat.clog 2 (k + 1) := by
-            rw [← pow_mul, mul_comm 3]
-    rw [inv_eq_one_div, div_le_div_iff₀ (by positivity) (by positivity)]
-    have hden : (2 : ℝ) ^ brryParam k w d =
-        (2 : ℝ) ^ d * (2 : ℝ) ^ (3 * Nat.clog 2 (w + 1)) * (2 : ℝ) ^ Nat.clog 2 (k + 1) := by
-      simp only [brryParam, pow_add]
-    rw [hden]
+  have hsqrt : √(w : ℝ) ≤ (w : ℝ) :=
+    Real.sqrt_le_iff.mpr ⟨Nat.cast_nonneg w, by exact_mod_cast Nat.le_self_pow two_ne_zero w⟩
+  have hw_pow : (w : ℝ) ≤ (2 : ℝ) ^ Nat.clog 2 (w + 1) := by
+    exact_mod_cast (Nat.le_succ w).trans (Nat.le_pow_clog one_lt_two (w + 1))
+  have hk_pow : (k : ℝ) ≤ (2 : ℝ) ^ Nat.clog 2 (k + 1) := by
+    exact_mod_cast (Nat.le_succ k).trans (Nat.le_pow_clog one_lt_two (k + 1))
+  have hnum : √(w : ℝ) * (w : ℝ) ^ 2 * (k : ℝ) ≤
+      (2 : ℝ) ^ (3 * Nat.clog 2 (w + 1)) * (2 : ℝ) ^ Nat.clog 2 (k + 1) := by
+    rw [mul_comm 3, pow_mul]
+    calc √(w : ℝ) * (w : ℝ) ^ 2 * (k : ℝ) ≤ (w : ℝ) * (w : ℝ) ^ 2 * (k : ℝ) := by gcongr
+      _ = (w : ℝ) ^ 3 * (k : ℝ) := by ring
+      _ ≤ ((2 : ℝ) ^ Nat.clog 2 (w + 1)) ^ 3 * (2 : ℝ) ^ Nat.clog 2 (k + 1) := by gcongr
+  have hreal : √(w : ℝ) * (w : ℝ) ^ 2 * (k : ℝ) / (4 * (2 : ℝ) ^ brryParam k w d) ≤
+      ((2 : ℝ) ^ d)⁻¹ := by
+    rw [inv_eq_one_div, div_le_div_iff₀ (by positivity) (by positivity), brryParam, pow_add,
+      pow_add]
     nlinarith [mul_le_mul_of_nonneg_right hnum (by positivity : (0 : ℝ) ≤ (2 : ℝ) ^ d),
       show (0 : ℝ) ≤ (2 : ℝ) ^ d * (2 : ℝ) ^ (3 * Nat.clog 2 (w + 1)) *
         (2 : ℝ) ^ Nat.clog 2 (k + 1) by positivity]
-  have hnn : (NNReal.sqrt w * w ^ 2 * k / (4 * 2 ^ brryParam k w d) : ℝ≥0) ≤ (2 ^ d)⁻¹ := by
-    rw [← NNReal.coe_le_coe]
-    simpa only [NNReal.coe_div, NNReal.coe_mul, NNReal.coe_pow, NNReal.coe_ofNat,
-      NNReal.coe_natCast, Real.coe_sqrt, NNReal.coe_inv] using hreal
-  exact_mod_cast hnn
+  simpa only [← NNReal.coe_le_coe, NNReal.coe_div, NNReal.coe_mul, NNReal.coe_pow, NNReal.coe_ofNat,
+    NNReal.coe_natCast, Real.coe_sqrt, NNReal.coe_inv] using hreal
 
 end BRRY
 

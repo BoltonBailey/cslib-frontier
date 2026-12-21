@@ -15,7 +15,6 @@ import CslibFrontier.Crypto.Primitives.PRG.Game
 import CslibFrontier.Crypto.Primitives.PRG.Parallel.Concrete
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.UniformEval
-import CslibFrontier.Probability.Product
 import CslibFrontier.Tactic.ENNRealToReal
 
 /-!
@@ -99,16 +98,9 @@ private theorem realExperiment_sub_idealExperiment_le {ℓ n a m S : ℕ}
     (test : BooleanFunction m) (htest : complexity interpretation (single test) ≤ S) :
     ((generator D f).realExperiment (fun y => _root_.PMF.pure (test y)) true).toReal -
       (Generator.idealExperiment (fun y => _root_.PMF.pure (test y)) true).toReal ≤ ε := by
-  by_contra hgt
-  set diff : ℝ :=
-    ((generator D f).realExperiment (fun y => _root_.PMF.pure (test y)) true).toReal -
-      (Generator.idealExperiment (fun y => _root_.PMF.pure (test y)) true).toReal
-  have hεlt : ε < diff := lt_of_not_ge hgt
   obtain ⟨g, hg, hfg⟩ := exists_complexity_le_half_add_div_le_card_eq D f test hm le_rfl
-  have hmpos : (0 : ℝ) < m := Nat.cast_pos.2 hm
-  have hlt : 1 / 2 + ε / m < (#{x | g x = f x} : ℝ) / 2 ^ n :=
-    lt_of_lt_of_le (by gcongr) hfg
-  exact (hf g (by omega)).not_gt hlt
+  have hle := hfg.trans (hf g (by omega))
+  exact (div_le_div_iff_of_pos_right (Nat.cast_pos.2 hm)).1 (by linarith)
 
 /-- **Concrete Nisan–Wigderson circuit fooling**: whenever `0 < m k`, every De Morgan circuit of
 size at most `SMax k + 1 + m k * (2 ^ a k * (2 * a k + 3) + 1) + 1` agrees with `f k` on at most
@@ -132,30 +124,20 @@ theorem nwGenerator_indistinguishableWithin {ℓ n a m : ℕ → ℕ}
   rintro k S A ⟨hS, test, hcomp, hAeq⟩
   rw [← NNReal.coe_le_coe, ← Generator.advantage_eq_game, hAeq]
   rcases Nat.eq_zero_or_pos (m k) with hm0 | hm0
-  · have : Subsingleton (BitString (m k)) := by rw [hm0]; infer_instance
-    rw [Generator.advantage_eq_zero_of_subsingleton (generator (D k) (f k)) _]
-    exact NNReal.coe_nonneg _
-  · rw [Generator.advantage]
-    have h1 := realExperiment_sub_idealExperiment_le (D k) (f k) hm0
-      (fun g hg => hf k hm0 g (hg.trans (by omega))) test (hcomp.trans hS)
-    have h2 := realExperiment_sub_idealExperiment_le (D k) (f k) hm0
-      (fun g hg => hf k hm0 g (hg.trans (by omega))) (fun y => !test y)
-      ((complexity_not_le test).trans (Nat.add_le_add_right (hcomp.trans hS) 1))
-    have hnot : ∀ p : _root_.PMF (BitString (m k)),
+  · have : Subsingleton (BitString (m k)) := hm0 ▸ inferInstance
+    simp [Generator.advantage_eq_zero_of_subsingleton]
+  · have hbd (t : BooleanFunction (m k)) (ht : complexity interpretation (single t) ≤ SMax k + 1) :=
+      realExperiment_sub_idealExperiment_le (D k) (f k) hm0 (fun g hg => hf k hm0 g (by omega)) t ht
+    have h1 := hbd test (by omega)
+    have h2 := hbd (fun y => !test y) ((complexity_not_le test).trans (by omega))
+    have hnot (p : _root_.PMF (BitString (m k))) :
         ((p.bind fun y => _root_.PMF.pure (!test y)) true).toReal =
-          1 - ((p.bind fun y => _root_.PMF.pure (test y)) true).toReal := fun p => by
-      change ((p.map fun y => !test y) true).toReal = 1 - ((p.map test) true).toReal
-      rw [PMF.map_not_true]
+          1 - ((p.bind fun y => _root_.PMF.pure (test y)) true).toReal := by
+      rw [show (p.bind fun y => _root_.PMF.pure (!test y)) true =
+          1 - (p.bind fun y => _root_.PMF.pure (test y)) true from PMF.map_not_true p test]
       ennreal_to_real
-    have hnot_r := hnot (generator (D k) (f k)).outputDist
-    have hnot_i := hnot (PMF.uniformOfFintype (BitString (m k)))
-    change ((generator (D k) (f k)).realExperiment (fun y => _root_.PMF.pure (!test y))
-        true).toReal =
-      1 - ((generator (D k) (f k)).realExperiment (fun y => _root_.PMF.pure (test y))
-        true).toReal at hnot_r
-    change (Generator.idealExperiment (fun y => _root_.PMF.pure (!test y)) true).toReal =
-      1 - (Generator.idealExperiment (fun y => _root_.PMF.pure (test y)) true).toReal at hnot_i
-    rw [hnot_r, hnot_i] at h2
+    simp only [Generator.advantage, Generator.realExperiment, Generator.idealExperiment,
+      hnot] at h1 h2 ⊢
     exact abs_sub_le_iff.2 ⟨h1, by linarith⟩
 
 /-- **Concrete Nisan–Wigderson fooling from average-case hardness**: if `f k` is `IsAverageCaseHard`
@@ -177,9 +159,8 @@ theorem nwGenerator_averageCaseHard_indistinguishableWithin {ℓ n a m s : ℕ �
       (fun k _ => ε k) := by
   refine nwGenerator_indistinguishableWithin D f SMax ε fun k hm0 g hg => ?_
   have hs0 : 0 < s k := Nat.lt_of_lt_of_le (Nat.succ_pos _) (hs k hm0)
-  have h1 : 1 / (s k : ℝ) ≤ (ε k : ℝ) / m k := by
-    rw [div_le_div_iff₀ (Nat.cast_pos.2 hs0) (Nat.cast_pos.2 hm0)]
-    linarith [hslack k]
+  have h1 : 1 / (s k : ℝ) ≤ (ε k : ℝ) / m k :=
+    (div_le_div_iff₀ (Nat.cast_pos.2 hs0) (Nat.cast_pos.2 hm0)).2 (by linarith [hslack k])
   exact ((isAverageCaseHard_iff_of_pos hs0).1 (hf k hm0) g (hg.trans (hs k hm0))).trans
     (by linarith)
 
@@ -199,19 +180,15 @@ theorem tableGenerator_indistinguishableWithin_one_sixth :
         (fun k (S : ℕ) A => S ≤ SMax k ∧ IsCircuitTest S (A k))
         (fun _ _ => (1 / 6 : ℝ≥0)) := by
   obtain ⟨c, hc⟩ := exists_tableGenerator_fools
-  refine ⟨c, fun n SMax m f hhard => ?_⟩
-  rintro k S A ⟨hS, test, hcomp, hAeq⟩
+  refine ⟨c, fun n SMax m f hhard k S A ⟨hS, test, hcomp, hAeq⟩ => ?_⟩
   rw [← NNReal.coe_le_coe, ← Generator.advantage_eq_game, hAeq]
   rcases Nat.eq_zero_or_pos (m k) with hm0 | hm0
-  · have : Subsingleton (BitString (m k)) := by rw [hm0]; infer_instance
-    rw [Generator.advantage_eq_zero_of_subsingleton
-      (Generator.mk (tableGenerator (n k) (SMax k) (m k) (f k))) _]
-    norm_num
+  · have : Subsingleton (BitString (m k)) := hm0 ▸ inferInstance
+    simp [Generator.advantage_eq_zero_of_subsingleton]
   · rw [Generator.advantage_pure_eq]
     simp only [Generator.coe_mk]
-    have hlt := hc (n k) (SMax k) (m k) (f k) (hhard k hm0) test (hcomp.trans hS)
-    have h16 : (1 / 6 : ℝ) ≤ ↑((1 / 6 : ℝ≥0)) := by norm_num
-    exact hlt.le.trans h16
+    exact (hc (n k) (SMax k) (m k) (f k) (hhard k hm0) test (hcomp.trans hS)).le.trans
+      (by norm_num)
 
 /-! ### `0`-gate projection bias break for `generator D f` -/
 
@@ -225,30 +202,8 @@ theorem tableGenerator_indistinguishableWithin_one_sixth :
   rfl
 
 /-- `nwWireTest m i` is computed by a `0`-gate De Morgan circuit. -/
-theorem isCircuitTest_nwWireTest (m : ℕ) (i : Fin m) : IsCircuitTest 0 (nwWireTest m i) := by
-  refine ⟨fun y => y i, ?_, rfl⟩
-  exact (Synthesis.of_mem (s := inputs m) ⟨i, rfl⟩).complexity_le
-
-private theorem toReal_realExperiment_nwWireTest {ℓ n a m : ℕ} (D : Design ℓ n a m)
-    (f : BooleanFunction n) (i : Fin m) :
-    ((generator D f).realExperiment (nwWireTest m i) true).toReal =
-      (Finset.dens {x : Fin n → Bool | f x = true} : ℝ) := by
-  classical
-  have hlaw : (generator D f).realExperiment (nwWireTest m i) =
-      (PMF.uniformOfFintype (Fin n → Bool)).map f := by
-    simp only [Generator.realExperiment, Generator.outputDist, nwWireTest, _root_.PMF.bind_map,
-      Function.comp_def, generator_apply]
-    rw [D.uniformOfFintype_bind_eq i]
-    simp only [Design.restrict_extend, _root_.PMF.bind_const]
-    rfl
-  rw [hlaw, PMF.toReal_uniformOfFintype_map_apply_true]
-
-private theorem toReal_idealExperiment_nwWireTest (m : ℕ) (i : Fin m) :
-    (Generator.idealExperiment (nwWireTest m i) true).toReal = (1 / 2 : ℝ) := by
-  unfold nwWireTest
-  rw [Generator.idealExperiment, ← PMF.pi_uniformOfFintype]
-  change (((PMF.pi fun _ : Fin m => PMF.uniformOfFintype Bool).map (· i)) true).toReal = 1 / 2
-  rw [PMF.pi_map_eval, PMF.uniformOfFintype_bool_apply_toReal]
+theorem isCircuitTest_nwWireTest (m : ℕ) (i : Fin m) : IsCircuitTest 0 (nwWireTest m i) :=
+  ⟨fun y => y i, (Synthesis.of_mem (s := inputs m) ⟨i, rfl⟩).complexity_le, rfl⟩
 
 /-- **Exact `0`-gate projection advantage against Nisan–Wigderson**: for every design `D`, Boolean
 function `f`, and coordinate `i : Fin m`, the `0`-gate test `nwWireTest m i` achieves distinguishing
@@ -257,8 +212,19 @@ theorem advantage_nwGenerator_nwWireTest {ℓ n a m : ℕ} (D : Design ℓ n a m
     (f : BooleanFunction n) (i : Fin m) :
     (generator D f).advantage (nwWireTest m i) =
       |(Finset.dens {x : Fin n → Bool | f x = true} : ℝ) - 1 / 2| := by
-  rw [Generator.advantage, toReal_realExperiment_nwWireTest D f i,
-    toReal_idealExperiment_nwWireTest m i]
+  classical
+  have hreal : (generator D f).realExperiment (nwWireTest m i) =
+      (PMF.uniformOfFintype (Fin n → Bool)).map f := by
+    simp only [Generator.realExperiment, Generator.outputDist, nwWireTest, _root_.PMF.bind_map,
+      Function.comp_def, generator_apply]
+    rw [D.uniformOfFintype_bind_eq i]
+    simp only [Design.restrict_extend, _root_.PMF.bind_const]
+    rfl
+  have hideal : Generator.idealExperiment (nwWireTest m i) = PMF.uniformOfFintype Bool := by
+    rw [Generator.idealExperiment, ← PMF.pi_uniformOfFintype]
+    exact PMF.pi_map_eval _ i
+  rw [Generator.advantage, hreal, hideal, PMF.toReal_uniformOfFintype_map_apply_true,
+    PMF.uniformOfFintype_bool_apply_toReal]
 
 /-! ### `5`-gate block-equality break when two design blocks coincide -/
 
@@ -274,28 +240,10 @@ theorem advantage_nwGenerator_nwWireTest {ℓ n a m : ℕ} (D : Design ℓ n a m
 /-- `nwBlockEqTest m i j` is computed by a De Morgan circuit of size at most `5`. -/
 theorem isCircuitTest_nwBlockEqTest (m : ℕ) (i j : Fin m) :
     IsCircuitTest 5 (nwBlockEqTest m i j) := by
-  refine ⟨fun y => !(xor (y i) (y j)), ?_, rfl⟩
-  have hi : complexity interpretation (single fun y : BitString m => y i) ≤ 0 :=
-    (Synthesis.of_mem (s := inputs m) ⟨i, rfl⟩).complexity_le
-  have hj : complexity interpretation (single fun y : BitString m => y j) ≤ 0 :=
-    (Synthesis.of_mem (s := inputs m) ⟨j, rfl⟩).complexity_le
-  have hxor : complexity interpretation (single fun y : BitString m => xor (y i) (y j)) ≤ 4 := by
-    refine (complexity_xor_le (fun y : BitString m => y i) (fun y : BitString m => y j)).trans ?_
-    omega
-  exact (complexity_not_le _).trans (Nat.add_le_add_right hxor 1)
-
-private theorem block_eq_restrict_eq {ℓ n a m : ℕ} (D : Design ℓ n a m) {i j : Fin m}
-    (hblock : D.block i = D.block j) (z : Fin ℓ → Bool) :
-    D.restrict i z = D.restrict j z := by
-  funext k
-  simp only [Design.restrict_apply]
-  congr 1
-  have hord : ∀ {s₁ s₂ : Finset (Fin ℓ)} (hs : s₁ = s₂) {h₁ : #s₁ = n} {h₂ : #s₂ = n},
-      s₁.orderEmbOfFin h₁ k = s₂.orderEmbOfFin h₂ k := by
-    intro s₁ s₂ hs h₁ h₂
-    subst hs
-    rfl
-  exact hord hblock
+  have hwire (k : Fin m) : complexity interpretation (single fun y : BitString m => y k) ≤ 0 :=
+    (Synthesis.of_mem (s := inputs m) ⟨k, rfl⟩).complexity_le
+  exact ⟨_, (complexity_not_le _).trans (Nat.add_le_add_right
+    ((complexity_xor_le _ _).trans (by linarith [hwire i, hwire j])) 1), rfl⟩
 
 /-- **`5`-gate block-equality attack**: if two distinct blocks `i ≠ j` of design `D` coincide,
 then `nwBlockEqTest m i j` distinguishes `generator D f` from uniform with exact advantage `1 / 2`
@@ -304,33 +252,23 @@ theorem advantage_nwGenerator_nwBlockEqTest_of_block_eq {ℓ n a m : ℕ} (D : D
     (f : BooleanFunction n) {i j : Fin m} (hij : i ≠ j) (hblock : D.block i = D.block j) :
     (generator D f).advantage (nwBlockEqTest m i j) = 1 / 2 := by
   classical
+  have hord : ∀ {s₁ s₂ : Finset (Fin ℓ)}, s₁ = s₂ → ∀ {h₁ : #s₁ = n} {h₂ : #s₂ = n},
+      s₁.orderEmbOfFin h₁ = s₂.orderEmbOfFin h₂
+    | _, _, rfl, _, _ => rfl
+  have hall : ({z : BitString ℓ | (!(xor (generator D f z i) (generator D f z j))) = true} :
+      Finset (BitString ℓ)) = univ :=
+    eq_univ_of_forall fun z => by
+      simp [generator_apply, Design.restrict,
+        hord hblock (h₁ := D.card_block i) (h₂ := D.card_block j)]
+  have hfilt : (univ.filter fun y : BitString m => (!(xor (y i) (y j))) = true) =
+      univ.filter fun y : BitString m => parityOn {i, j} y = false :=
+    filter_congr fun y _ => by
+      simp only [parityOn_insert (notMem_singleton.2 hij), parityOn_singleton]
+      cases y i <;> cases y j <;> decide
   unfold nwBlockEqTest
   rw [Generator.advantage, Generator.toReal_realExperiment_pure,
-    Generator.toReal_idealExperiment_pure]
-  have hreal : (Finset.dens {z : BitString ℓ |
-      (!(xor (generator D f z i) (generator D f z j))) = true} : ℝ) = 1 := by
-    have hall : ({z : BitString ℓ |
-        (!(xor (generator D f z i) (generator D f z j))) = true} : Finset (BitString ℓ)) =
-        Finset.univ := by
-      ext z
-      rw [Finset.mem_filter]
-      refine ⟨fun ⟨hz, _⟩ => hz, fun hz => ⟨hz, ?_⟩⟩
-      rw [generator_apply, generator_apply, block_eq_restrict_eq D hblock z, Bool.xor_self]
-      rfl
-    rw [hall, Finset.dens_univ]
-    norm_num
-  have hideal : (Finset.dens {y : BitString m | (!(xor (y i) (y j))) = true} : ℝ) = 1 / 2 := by
-    have hfilt : (Finset.univ.filter fun y : BitString m => (!(xor (y i) (y j))) = true) =
-        Finset.univ.filter fun y : BitString m => parityOn {i, j} y = false := by
-      ext y
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-      rw [parityOn_insert (Finset.notMem_singleton.2 hij), parityOn_singleton]
-      cases y i <;> cases y j <;> decide
-    change (Finset.dens (Finset.univ.filter fun y : BitString m =>
-        (!(xor (y i) (y j))) = true) : ℝ) = 1 / 2
-    rw [hfilt, Cslib.dens_filter_parityOn_eq ⟨i, Finset.mem_insert_self i _⟩ false]
-    norm_num
-  rw [hreal, hideal]
+    Generator.toReal_idealExperiment_pure, hall, dens_univ, hfilt,
+    Cslib.dens_filter_parityOn_eq ⟨i, mem_insert_self i _⟩ false]
   norm_num
 
 end Cslib.Crypto.PRG.NisanWigderson

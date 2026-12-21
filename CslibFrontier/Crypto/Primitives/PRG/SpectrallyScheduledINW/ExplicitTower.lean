@@ -15,7 +15,6 @@ import CslibFrontier.Foundations.Combinatorics.Expander.ShearTranslation
 import CslibFrontier.Foundations.Data.BitString.ZModPow2
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -135,8 +134,7 @@ private def explicitMixingSeedEquiv :
 
 private theorem card_explicitMixingSeed (d r : ℕ) :
     Fintype.card (explicitMixingSeed a L d r) = 2 ^ (2 * explicitMixingHalfExp a L d r) := by
-  rw [Fintype.card_congr (explicitMixingSeedEquiv a L d r)]
-  simp [BitString]
+  simpa [BitString] using Fintype.card_congr (explicitMixingSeedEquiv a L d r)
 
 /-- Computable equivalence identifying the `ZMod (2 ^ m) × ZMod (2 ^ m)` vertex space of
 `shearTranslation (2 ^ m)` with the previous level's seed space `explicitMixingSeed a L (d + 1) r`.
@@ -167,61 +165,36 @@ def explicitMixingTower :
 
 end ExplicitConstruction
 
-private theorem one_sub_inv_pow_le_half {n : ℕ} (hn : 0 < n) :
-    ((1 : ℝ) - 1 / n) ^ n ≤ (1 : ℝ) / 2 := by
-  have hnR : (0 : ℝ) < n := Nat.cast_pos.mpr hn
-  have h1 : (1 : ℝ) - 1 / n ≤ Real.exp (-(1 / (n : ℝ))) := by
-    linarith [Real.add_one_le_exp (-(1 / (n : ℝ)))]
-  have hinv_le : 1 / (n : ℝ) ≤ 1 := (div_le_one hnR).mpr (by exact_mod_cast hn)
-  have h2 : ((1 : ℝ) - 1 / n) ^ n ≤ (Real.exp (-(1 / (n : ℝ)))) ^ n :=
-    pow_le_pow_left₀ (by linarith) h1 n
-  have h3 : (Real.exp (-(1 / (n : ℝ)))) ^ n = (Real.exp 1)⁻¹ := by
-    rw [← Real.exp_natCast_mul, ← Real.exp_neg]
-    congr 1
-    field_simp [hnR.ne']
-  have h5 : (Real.exp 1)⁻¹ ≤ (1 : ℝ) / 2 := by
-    rw [one_div]
-    exact inv_anti₀ (by norm_num) (by linarith [Real.exp_one_gt_d9])
-  exact h2.trans (h3.le.trans h5)
-
 private theorem one_sub_inv_8192_pow_le_half :
     ((1 : ℝ) - 1 / 8192) ^ 8192 ≤ (1 : ℝ) / 2 := by
-  simpa only [Nat.cast_ofNat] using one_sub_inv_pow_le_half (n := 8192) (by decide)
+  calc ((1 : ℝ) - 1 / 8192) ^ 8192
+      ≤ Real.exp (-(1 / 8192 : ℝ)) ^ 8192 :=
+        pow_le_pow_left₀ (by norm_num) (by linarith [Real.add_one_le_exp (-(1 / 8192 : ℝ))]) _
+    _ = (Real.exp 1)⁻¹ := by
+        rw [← Real.exp_natCast_mul, ← Real.exp_neg]
+        norm_num
+    _ ≤ 1 / 2 := by
+        rw [one_div]
+        exact inv_anti₀ (by norm_num) (by linarith [Real.exp_one_gt_d9])
 
 /-- Dyadic-exponent comparison: for `1 ≤ N ≤ 2 ^ L`, the ceiling exponent `L / 2 ^ (d + 1) + 1`
 yields `(1 / 2) ^ (L / 2 ^ (d + 1) + 1) ≤ N ^ (-(2 ^ (-(d + 1))))`. -/
 private theorem half_pow_div_add_one_le_rpow {L d : ℕ} {N : ℝ} (hN1 : 1 ≤ N)
     (hNL : N ≤ (2 : ℝ) ^ L) :
     ((1 : ℝ) / 2) ^ (L / 2 ^ (d + 1) + 1) ≤ N ^ (-((2 : ℝ) ^ (-(d + 1 : ℤ)))) := by
-  have hNpos : 0 < N := by linarith
-  have hnat : L ≤ (L / 2 ^ (d + 1) + 1) * 2 ^ (d + 1) := by
-    have hmod := Nat.div_add_mod L (2 ^ (d + 1))
-    have hltm := Nat.mod_lt L (by positivity : 0 < 2 ^ (d + 1))
-    rw [Nat.add_mul, Nat.one_mul, Nat.mul_comm]
-    omega
-  have hcast : (L : ℝ) ≤ ((L / 2 ^ (d + 1) + 1 : ℕ) : ℝ) * (2 : ℝ) ^ (d + 1) := by
-    exact_mod_cast hnat
-  have hz : -(d + 1 : ℤ) = -((d + 1 : ℕ) : ℤ) := by
-    push_cast
-    rfl
   have hdiv_le : (L : ℝ) * (2 : ℝ) ^ (-(d + 1 : ℤ)) ≤ (L / 2 ^ (d + 1) + 1 : ℕ) := by
-    rw [hz, zpow_neg, zpow_natCast]
-    have hpos : (0 : ℝ) < (2 : ℝ) ^ (d + 1) := by positivity
-    calc (L : ℝ) * ((2 : ℝ) ^ (d + 1))⁻¹
-        ≤ (((L / 2 ^ (d + 1) + 1 : ℕ) : ℝ) * (2 : ℝ) ^ (d + 1)) * ((2 : ℝ) ^ (d + 1))⁻¹ :=
-          mul_le_mul_of_nonneg_right hcast (by positivity)
-      _ = ((L / 2 ^ (d + 1) + 1 : ℕ) : ℝ) := by field_simp
+    rw [show -(d + 1 : ℤ) = -((d + 1 : ℕ) : ℤ) by omega, zpow_neg, zpow_natCast,
+      mul_inv_le_iff₀ (by positivity)]
+    exact_mod_cast (Nat.lt_mul_div_succ L (by positivity : 0 < 2 ^ (d + 1))).le.trans_eq
+      (Nat.mul_comm ..)
   calc ((1 : ℝ) / 2) ^ (L / 2 ^ (d + 1) + 1)
       = (2 : ℝ) ^ (-((L / 2 ^ (d + 1) + 1 : ℕ) : ℝ)) := by
           rw [one_div, inv_pow, ← Real.rpow_natCast, ← Real.rpow_neg (by norm_num)]
-    _ ≤ (2 : ℝ) ^ (-((L : ℝ) * (2 : ℝ) ^ (-(d + 1 : ℤ)))) :=
-          Real.rpow_le_rpow_of_exponent_le (by norm_num) (neg_le_neg hdiv_le)
-    _ = ((2 : ℝ) ^ L) ^ (-((2 : ℝ) ^ (-(d + 1 : ℤ)))) := by
+    _ ≤ ((2 : ℝ) ^ L) ^ (-((2 : ℝ) ^ (-(d + 1 : ℤ)))) := by
           rw [← Real.rpow_natCast (2 : ℝ) L, ← Real.rpow_mul (by norm_num), mul_neg]
-    _ ≤ N ^ (-((2 : ℝ) ^ (-(d + 1 : ℤ)))) := by
-          rw [Real.rpow_neg (by positivity), Real.rpow_neg hNpos.le]
-          exact inv_anti₀ (Real.rpow_pos_of_pos hNpos _)
-            (Real.rpow_le_rpow hNpos.le hNL (by positivity))
+          exact Real.rpow_le_rpow_of_exponent_le (by norm_num) (neg_le_neg hdiv_le)
+    _ ≤ N ^ (-((2 : ℝ) ^ (-(d + 1 : ℤ)))) :=
+          Real.rpow_le_rpow_of_nonpos (by linarith) hNL (neg_nonpos.2 (by positivity))
 
 /-- Every level of `explicitMixingTower a L` unconditionally meets the doubly-exponential spectral
 schedule for any `1 ≤ N ≤ 2 ^ L`. -/
@@ -231,36 +204,21 @@ theorem hasDoublyExpSchedule_explicitMixingTower (a L : ℕ) {N : ℝ} (hN1 : 1 
   | _, 0 => trivial
   | d, r + 1 => by
     refine ⟨hasDoublyExpSchedule_explicitMixingTower a L hN1 hNL (d + 1) r, ?_⟩
-    set m := explicitMixingHalfExp a L (d + 1) r
-    -- Bound the reindexed powered lazy shear-translation expander via
-    -- `(1 - 1 / 8192) ^ 8192 ≤ 1 / 2`.
-    have hre : ((((shearTranslation (2 ^ m)).lazy).pow (mixingStepPow L d)).reindex
-        (explicitMixingEquiv a L d r)).spectralExpansion ≤
-        (1 - (1 : ℝ) / 8192) ^ (mixingStepPow L d) := by
-      rw [spectralExpansion_reindex]
-      refine (spectralExpansion_pow_le _ _).trans ?_
-      exact pow_le_pow_left₀ (RotationMap.spectralExpansion_nonneg _)
-        (spectralExpansion_lazy_shearTranslation_le (2 ^ m)) _
-    have hpow : (1 - (1 : ℝ) / 8192) ^ (mixingStepPow L d) ≤
-        ((1 : ℝ) / 2) ^ (L / 2 ^ (d + 1) + 5) := by
-      rw [mixingStepPow, pow_mul]
-      exact pow_le_pow_left₀ (by positivity) one_sub_inv_8192_pow_le_half _
-    have hexp_split : L / 2 ^ (d + 1) + 5 = (L / 2 ^ (d + 1) + 1) + 4 := by omega
-    have hsplit : ((1 : ℝ) / 2) ^ (L / 2 ^ (d + 1) + 5) =
-        ((1 : ℝ) / 16) * ((1 : ℝ) / 2) ^ (L / 2 ^ (d + 1) + 1) := by
-      rw [hexp_split, pow_add]
-      ring
-    -- Compare `(1 / 16) * (1 / 2) ^ (L / 2 ^ (d + 1) + 1)` against
-    -- `(1 / 9) * N ^ (-(2 ^ (-(d + 1))))`.
-    calc ((((shearTranslation (2 ^ m)).lazy).pow (mixingStepPow L d)).reindex
-          (explicitMixingEquiv a L d r)).spectralExpansion
-        ≤ (1 - (1 : ℝ) / 8192) ^ (mixingStepPow L d) := hre
-      _ ≤ ((1 : ℝ) / 2) ^ (L / 2 ^ (d + 1) + 5) := hpow
-      _ = ((1 : ℝ) / 16) * ((1 : ℝ) / 2) ^ (L / 2 ^ (d + 1) + 1) := hsplit
-      _ ≤ ((1 : ℝ) / 16) * N ^ (-((2 : ℝ) ^ (-(d + 1 : ℤ)))) :=
-          mul_le_mul_of_nonneg_left (half_pow_div_add_one_le_rpow hN1 hNL) (by norm_num)
+    rw [spectralExpansion_reindex]
+    calc (((shearTranslation _).lazy).pow (mixingStepPow L d)).spectralExpansion
+        ≤ (1 - (1 : ℝ) / 8192) ^ (mixingStepPow L d) :=
+          (spectralExpansion_pow_le _ _).trans <|
+            pow_le_pow_left₀ (RotationMap.spectralExpansion_nonneg _)
+              (spectralExpansion_lazy_shearTranslation_le _) _
+      _ ≤ ((1 : ℝ) / 2) ^ (L / 2 ^ (d + 1) + 5) := by
+          rw [mixingStepPow, pow_mul]
+          exact pow_le_pow_left₀ (by positivity) one_sub_inv_8192_pow_le_half _
+      _ = ((1 : ℝ) / 16) * ((1 : ℝ) / 2) ^ (L / 2 ^ (d + 1) + 1) := by
+          rw [show L / 2 ^ (d + 1) + 5 = (L / 2 ^ (d + 1) + 1) + 4 by omega, pow_add]
+          ring
       _ ≤ ((1 : ℝ) / 9) * N ^ (-((2 : ℝ) ^ (-(d + 1 : ℤ)))) :=
-          mul_le_mul_of_nonneg_right (by norm_num) (by positivity)
+          mul_le_mul (by norm_num) (half_pow_div_add_one_le_rpow hN1 hNL)
+            (by positivity) (by norm_num)
 
 private theorem explicitMixingHalfExp_eq_sum (a L d r : ℕ) :
     explicitMixingHalfExp a L d r = a + ∑ j ∈ range r, 2 * mixingStepPow L (d + j) := by
@@ -268,38 +226,15 @@ private theorem explicitMixingHalfExp_eq_sum (a L d r : ℕ) :
   | zero => simp [explicitMixingHalfExp]
   | succ r ih =>
     rw [explicitMixingHalfExp, ih (d + 1), Finset.sum_range_succ']
-    simp only [Nat.add_zero]
-    have hcongr : ∑ j ∈ range r, 2 * mixingStepPow L (d + 1 + j) =
-        ∑ j ∈ range r, 2 * mixingStepPow L (d + (j + 1)) :=
-      sum_congr rfl fun j _ => by
-        congr 2
-        omega
-    rw [hcongr]
-    omega
+    simp only [Nat.add_zero, Nat.add_assoc, Nat.add_comm 1]
 
-private theorem sum_div_two_pow_le (L R : ℕ) :
-    ∑ j ∈ range R, ((L / 2 ^ (j + 1) : ℕ) : ℝ) ≤ L := by
-  have hgeom : ∀ m : ℕ, ∑ j ∈ range m, ((1 / 2 : ℝ) ^ (j + 1)) = 1 - (1 / 2 : ℝ) ^ m := by
-    intro m
-    induction m with
-    | zero => simp
-    | succ m ih =>
-      rw [Finset.sum_range_succ, ih, pow_succ]
-      ring
-  have h1 : ∑ j ∈ range R, ((L / 2 ^ (j + 1) : ℕ) : ℝ) ≤
-      ∑ j ∈ range R, (L : ℝ) * ((1 / 2 : ℝ) ^ (j + 1)) := by
-    refine sum_le_sum fun j _ => ?_
-    rw [one_div, inv_pow, ← div_eq_mul_inv]
-    simpa only [Nat.cast_pow, Nat.cast_ofNat] using
-      (Nat.cast_div_le (α := ℝ) (m := L) (n := 2 ^ (j + 1)))
-  calc ∑ j ∈ range R, ((L / 2 ^ (j + 1) : ℕ) : ℝ)
-      ≤ ∑ j ∈ range R, (L : ℝ) * ((1 / 2 : ℝ) ^ (j + 1)) := h1
-    _ = (L : ℝ) * ∑ j ∈ range R, ((1 / 2 : ℝ) ^ (j + 1)) := (mul_sum ..).symm
-    _ = (L : ℝ) * (1 - (1 / 2 : ℝ) ^ R) := by rw [hgeom R]
-    _ ≤ (L : ℝ) * 1 :=
-        mul_le_mul_of_nonneg_left
-          (by linarith [pow_nonneg (by norm_num : (0 : ℝ) ≤ 1 / 2) R]) (Nat.cast_nonneg L)
-    _ = L := mul_one _
+private theorem sum_div_two_pow_add_le (L R : ℕ) :
+    (∑ j ∈ range R, L / 2 ^ (j + 1)) + L / 2 ^ R ≤ L := by
+  induction R with
+  | zero => simp
+  | succ R ih =>
+    rw [Finset.sum_range_succ, pow_succ, ← Nat.div_div_eq_div_mul]
+    omega
 
 /-- **Explicit seed-length bound**: `explicitMixingTower a L 0 R` uses at most
 `2 * a + 32768 * (L + 5 * R)` seed bits (`O(log n)` when `a, R, L = O(log n)`). -/
@@ -308,42 +243,25 @@ theorem seedBits_explicitMixingTower_le (a L R : ℕ) :
   rw [Tower.seedBits_eq_logb_card, card_explicitMixingSeed, Nat.cast_pow, Nat.cast_ofNat,
     Real.logb_pow, Real.logb_self_eq_one (by norm_num : (1 : ℝ) < 2), mul_one,
     explicitMixingHalfExp_eq_sum]
-  push_cast
-  have hterm (j : ℕ) : (2 : ℝ) * (mixingStepPow L (0 + j) : ℝ) =
-      16384 * (((L / 2 ^ (j + 1) : ℕ) : ℝ) + 5) := by
-    simp only [mixingStepPow, Nat.zero_add]
-    push_cast
-    ring
-  have hrew : ∑ j ∈ range R, (2 * (mixingStepPow L (0 + j) : ℝ)) =
-      16384 * ((∑ j ∈ range R, ((L / 2 ^ (j + 1) : ℕ) : ℝ)) + 5 * R) := by
-    simp_rw [hterm, ← mul_sum, sum_add_distrib, sum_const, card_range, nsmul_eq_mul]
-    ring
-  have hsum : ∑ j ∈ range R, (2 * (mixingStepPow L (0 + j) : ℝ)) ≤
-      16384 * ((L : ℝ) + 5 * R) := by
-    rw [hrew]
-    linarith [sum_div_two_pow_le L R]
-  linarith
+  have hnat : ∑ j ∈ range R, 2 * mixingStepPow L (0 + j) ≤ 16384 * (L + 5 * R) := by
+    simp only [mixingStepPow, Nat.zero_add, ← mul_assoc, ← mul_sum, sum_add_distrib,
+      sum_const, card_range, smul_eq_mul]
+    have := (Nat.le_add_right _ _).trans (sum_div_two_pow_add_le L R)
+    omega
+  cast_linarith [hnat]
 
 /-- Small-exponent hypothesis `n ^ (2 ^ (-(R + 1))) < 2` derived from `n < 2 ^ L` and
 `L ≤ 2 ^ (R + 1)`. -/
-private theorem rpow_dyadic_lt_two_of_le_two_pow {n L R : ℕ} (hn : 1 ≤ n)
+private theorem rpow_dyadic_lt_two_of_le_two_pow {n L R : ℕ}
     (hn_lt : (n : ℝ) < (2 : ℝ) ^ L) (hRL : L ≤ 2 ^ (R + 1)) :
     (n : ℝ) ^ ((2 : ℝ) ^ (-(R + 1 : ℤ))) < 2 := by
-  have hnpos : (0 : ℝ) < n := Nat.cast_pos.mpr hn
-  have hz : -(R + 1 : ℤ) = -((R + 1 : ℕ) : ℤ) := by
-    push_cast
-    rfl
   have hexp_le : (L : ℝ) * (2 : ℝ) ^ (-(R + 1 : ℤ)) ≤ 1 := by
-    rw [hz, zpow_neg, zpow_natCast]
-    have hcast : (L : ℝ) ≤ (2 : ℝ) ^ (R + 1) := by exact_mod_cast hRL
-    have hpos : (0 : ℝ) < (2 : ℝ) ^ (R + 1) := by positivity
-    calc (L : ℝ) * ((2 : ℝ) ^ (R + 1))⁻¹
-        ≤ (2 : ℝ) ^ (R + 1) * ((2 : ℝ) ^ (R + 1))⁻¹ :=
-          mul_le_mul_of_nonneg_right hcast (by positivity)
-      _ = 1 := mul_inv_cancel₀ hpos.ne'
+    rw [show -(R + 1 : ℤ) = -((R + 1 : ℕ) : ℤ) by omega, zpow_neg, zpow_natCast,
+      mul_inv_le_iff₀ (by positivity), one_mul]
+    exact_mod_cast hRL
   calc (n : ℝ) ^ ((2 : ℝ) ^ (-(R + 1 : ℤ)))
       < ((2 : ℝ) ^ L) ^ ((2 : ℝ) ^ (-(R + 1 : ℤ))) :=
-        Real.rpow_lt_rpow hnpos.le hn_lt (by positivity)
+        Real.rpow_lt_rpow (Nat.cast_nonneg n) hn_lt (by positivity)
     _ = (2 : ℝ) ^ ((L : ℝ) * (2 : ℝ) ^ (-(R + 1 : ℤ))) := by
         rw [← Real.rpow_natCast (2 : ℝ) L, ← Real.rpow_mul (by norm_num)]
     _ ≤ (2 : ℝ) ^ (1 : ℝ) := Real.rpow_le_rpow_of_exponent_le (by norm_num) hexp_le
@@ -373,19 +291,13 @@ theorem explicitMixingTower_logSeed_fools_mixingPermROBP
             dens {u : BitString (2 ^ R * (2 * (c_b * explicitLogScale n))) |
               P.eval u = true}| ≤ (1 : ℝ) / 6 := by
   set L := explicitLogScale n
-  set T := explicitMixingTower (c_b * L) L 0 R
-  -- Seed-length bound follows from `seedBits_explicitMixingTower_le` and `R ≤ L`.
-  have hseed : T.seedBits ≤ ((2 * c_b + 196608 : ℕ) : ℝ) * L := by
-    have h1 := seedBits_explicitMixingTower_le (c_b * L) L R
-    cast_linarith [h1, hR_le]
-  -- Fooling bound follows from `hasDoublyExpSchedule_explicitMixingTower` and `rpow_dyadic_lt_two`.
-  refine ⟨hseed, fun {w} hw P hperm hmix => ?_⟩
   have hn_lt : (n : ℝ) < (2 : ℝ) ^ L := by exact_mod_cast lt_two_pow_explicitLogScale n
-  have hsmall := rpow_dyadic_lt_two_of_le_two_pow hn hn_lt hRL
-  exact abs_dens_eval_blocksEquiv_sub_le_one_sixth_of_isBlockMixing T (by exact_mod_cast hn)
-    (by exact_mod_cast hw) hsmall
-    (hasDoublyExpSchedule_explicitMixingTower (c_b * L) L (by exact_mod_cast hn) hn_lt.le 0 R)
-    P hperm hmix
+  refine ⟨by cast_linarith [seedBits_explicitMixingTower_le (c_b * L) L R, hR_le],
+    fun hw P hperm hmix => abs_dens_eval_blocksEquiv_sub_le_one_sixth_of_isBlockMixing _
+      (by exact_mod_cast hn) (by exact_mod_cast hw)
+      (rpow_dyadic_lt_two_of_le_two_pow hn_lt hRL)
+      (hasDoublyExpSchedule_explicitMixingTower (c_b * L) L (by exact_mod_cast hn) hn_lt.le 0 R)
+      P hperm hmix⟩
 
 /-- `Generator.Secure` formulation of `explicitMixingTower_logSeed_fools_mixingPermROBP`:
 the explicit `O(log n)`-seed tower `explicitMixingTower (c_b * L) L 0 R` (with
@@ -400,7 +312,7 @@ theorem secure_explicitMixingTower {c_b n R w : ℕ} (hn : 1 ≤ n) (hw : w ≤ 
   have hn_lt : (n : ℝ) < (2 : ℝ) ^ L := by exact_mod_cast lt_two_pow_explicitLogScale n
   exact secure_bitGenerator_of_isBlockMixing (explicitMixingTower (c_b * L) L 0 R)
     (by exact_mod_cast hn) (by exact_mod_cast hw)
-    (rpow_dyadic_lt_two_of_le_two_pow hn hn_lt hRL)
+    (rpow_dyadic_lt_two_of_le_two_pow hn_lt hRL)
     (hasDoublyExpSchedule_explicitMixingTower (c_b * L) L (by exact_mod_cast hn) hn_lt.le 0 R)
 
 end Cslib.Crypto.PRG.INW

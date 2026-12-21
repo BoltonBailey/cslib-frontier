@@ -12,7 +12,6 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.Substitution
 public import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
-import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.SuppCases
 
@@ -235,9 +234,8 @@ private theorem nextOutput_eq_eager (real : Bool) :
           evalWith (sumHandler ProbComp.unifOracle (eagerOracle L P)) (game c T A real s₀) := by
   rw [nextOutput, PMF.bind_comm]
   refine congrArg _ (funext fun P => congrArg _ (funext fun s₀ => ?_))
-  simp only [game, eagerOracle, evalWith_bind, chainCall, ProbOracleComp.query, evalWith_query,
-    ProbOracleComp.evalWith_sumHandler_simulate, evalWith_chainProg c (fun K x => P K x)]
-  cases real <;> simp [leakDist, PMF.bind_map, Function.comp_def, PMF.bind_const, step]
+  simp only [game, eagerOracle, runWith_norm, chainCall, evalWith_chainProg c (fun K x => P K x)]
+  cases real <;> simp [leakDist, pmf_norm, PMF.bind_const, step]
 
 /-- The lazy cipher, shared by the chain and the adversary. -/
 private noncomputable def lazyHandler :
@@ -252,26 +250,22 @@ private theorem lazy_map_fst (real : Bool) (s₀ : State Block) :
         evalWith (sumHandler ProbComp.unifOracle (eagerOracle L P)) (game c T A real s₀) := by
   rw [ProbOracleComp.runWith_map_fst_simulation_of_invariant (lazyHandler L)
     (fun q P => (eagerOracle L P q).map (·, P)) IdealCipher.complete
-    (fun st => ∀ k, IsPartialBijection (st k)) ?preserve ?step _ _
+    (fun st => ∀ k, IsPartialBijection (st k)) ?_ ?_ _ _
     (fun _ => isPartialBijection_nil), IdealCipher.complete_nil]
-  · refine congrArg _ (funext fun P => ?_)
-    rw [ProbOracleComp.runWith_readOnly (fun q P => eagerOracle L P q), PMF.map_comp]
-    exact PMF.map_id _
-  case preserve =>
-    rintro (q | r | q) st hst a st' hmem
+  · exact congrArg _ (funext fun P => by
+      simp [ProbOracleComp.runWith_readOnly (fun q P => eagerOracle L P q), pmf_norm, runWith_norm])
+  · rintro (q | r | q) st hst a st' hmem
     · exact IdealCipher.answer_preserve_isPartialBijection _ st hst a st' hmem
-    · obtain rfl : st' = st := Cslib.Probability.PMF.snd_eq_of_mem_support_lift hmem
+    · obtain rfl : st' = st := Probability.PMF.snd_eq_of_mem_support_lift hmem
       exact hst
     · exact IdealCipher.answer_preserve_isPartialBijection q st hst a st' hmem
-  case step =>
-    rintro (q | r | q) st hst
-    · simpa [lazyHandler, gameHandler, eagerOracle] using
+  · rintro (q | r | q) st hst
+    · simpa [lazyHandler, gameHandler, eagerOracle, sumHandler] using
         IdealCipher.answer_complete (q.key, .forward q.input) st hst
-    · simp only [lazyHandler, gameHandler, eagerOracle, sumHandler, StateT.lift,
-        Probability.PMF.monad_bind_eq_bind, Probability.PMF.monad_pure_eq_pure, PMF.bind_bind,
-        PMF.pure_bind, PMF.map]
+    · simp only [lazyHandler, gameHandler, eagerOracle, sumHandler, StateT.lift, pmf_norm, PMF.map]
       exact PMF.bind_comm _ _ _
-    · simpa [lazyHandler, gameHandler, eagerOracle] using IdealCipher.answer_complete q st hst
+    · simpa [lazyHandler, gameHandler, eagerOracle, sumHandler] using
+        IdealCipher.answer_complete q st hst
 
 /-- The real world: the lazy cipher, with the claimed keys and the bad flag recorded. -/
 private noncomputable def realHandler :
@@ -284,52 +278,31 @@ private theorem real_map_cache (real : Bool) (s₀ : State Block) :
     (ProbOracleComp.runWith (realHandler L) (game c T A real s₀) ChainState.init).map
         (fun x => (x.1, x.2.1.cache)) =
       ProbOracleComp.runWith (lazyHandler L) (game c T A real s₀) fun _ => [] := by
-  refine ProbOracleComp.runWith_map_state (realHandler L) (lazyHandler L)
-    (fun s => s.1.cache) ?_ _ _
+  refine ProbOracleComp.runWith_map_state (realHandler L) (lazyHandler L) (·.1.cache) ?_ _ _
   rintro (q | r | q) ⟨st, b⟩
   · simp only [realHandler, lazyHandler, gameHandler, sumHandler, chainStep, IdealCipher.answer]
-    rw [← RandomPermutation.exactWithBad_map_fst (.forward q.input) (st.cache q.key, _),
-      PMF.map_comp, PMF.map_comp]
-    rfl
+    rw [← RandomPermutation.exactWithBad_map_fst (.forward q.input)
+      (st.cache q.key, b || (decide (q.pos = 0) && !(st.cache q.key).isEmpty))]
+    simp only [pmf_norm]
   · simp [realHandler, lazyHandler, gameHandler, StateT.lift, PMF.map]
-  · simp only [realHandler, lazyHandler, gameHandler, sumHandler, advStep, PMF.map_comp,
-      Function.comp_def]
-    exact PMF.map_id _
+  · simp [realHandler, lazyHandler, gameHandler, advStep, pmf_norm, runWith_norm]
 
 /-! ### The hop -/
 
-omit [Fintype Block] [Nonempty Block] in
-/-- Both chain samplers keep a raised flag raised. -/
-private theorem isFlagMonotone_chainStep
-    (sample : PermQuery Block → StateT (Cache Block × Bool) PMF Block)
-    (hsample : ∀ q c, ∀ x ∈ (sample q (c, true)).support, x.2.2 = true)
-    (q : ChainQuery Block) (st : ChainState Block) :
-    ∀ x ∈ (chainStep sample q (st, true)).support, FlagBad x.2 := by
-  intro x hx
-  supp_cases hx [chainStep] with ⟨⟨a₀, c₀, b₀⟩, hx, rfl⟩
-  exact hsample _ _ _ hx
-
 private theorem isFlagMonotone_realHandler : IsFlagMonotone (realHandler (O := O) L) := by
   rintro (q | r | q) st x hx
-  · exact isFlagMonotone_chainStep _ (fun q c x hx =>
-      identicalUntilBad_exactWithBad_forgetfulWithBad.absorb_first q (c, true) rfl x hx) q st x hx
-  · rw [Cslib.Probability.PMF.snd_eq_of_mem_support_lift hx]
-  · supp_cases hx [realHandler, gameHandler, advStep] with ⟨⟨a₀, c₀⟩, -, rfl⟩
+  · supp_cases hx [realHandler, gameHandler, chainStep] with ⟨⟨_, _, _⟩, hx, rfl⟩
+    exact identicalUntilBad_exactWithBad_forgetfulWithBad.absorb_first _ (_, true) rfl _ hx
+  · exact (Probability.PMF.snd_eq_of_mem_support_lift hx).symm ▸ rfl
+  · supp_cases hx [realHandler, gameHandler, advStep]
     rfl
 
 private theorem isFlagMonotone_splitHandler : IsFlagMonotone (splitHandler (O := O) L) := by
   rintro (q | r | q) st x hx
-  · exact isFlagMonotone_chainStep _ (fun q c x hx =>
-      identicalUntilBad_exactWithBad_forgetfulWithBad.absorb_second q (c, true) rfl x hx) q st x hx
-  · rw [Cslib.Probability.PMF.snd_eq_of_mem_support_lift hx]
-  · by_cases hK : st.claimed q.1
-    · simp only [splitHandler, gameHandler, sumHandler, splitAdvStep, hK, ↓reduceIte] at hx
-      obtain ⟨_, -, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hx
-      rfl
-    · simp only [splitHandler, gameHandler, sumHandler, splitAdvStep, hK, Bool.false_eq_true,
-        ↓reduceIte, advStep] at hx
-      obtain ⟨_, -, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hx
-      rfl
+  · supp_cases hx [splitHandler, gameHandler, chainStep] with ⟨⟨_, _, _⟩, hx, rfl⟩
+    exact identicalUntilBad_exactWithBad_forgetfulWithBad.absorb_second _ (_, true) rfl _ hx
+  · exact (Probability.PMF.snd_eq_of_mem_support_lift hx).symm ▸ rfl
+  · supp_cases hx [splitHandler, gameHandler, splitAdvStep, advStep] <;> rfl
 
 /-- The real and the split world agree until the bad flag goes up. -/
 private theorem identicalUntilBad_real_split :
@@ -341,20 +314,19 @@ private theorem identicalUntilBad_real_split :
     refine tsum_congr fun ⟨a₀, c₀, b₀⟩ => ?_
     split_ifs with h
     · obtain rfl : b₀ = false := (congrArg (fun x => x.2.2) h).symm
-      generalize (false || (decide (q.pos = 0) && !(st.cache q.key).isEmpty)) = z
-      cases z
+      cases decide (q.pos = 0) && !(st.cache q.key).isEmpty
       · exact identicalUntilBad_exactWithBad_forgetfulWithBad.agree _ (_, false)
           Bool.noConfusion a₀ (c₀, false) Bool.noConfusion
-      · rw [(PMF.apply_eq_zero_iff _ _).mpr fun hx => Bool.noConfusion
-            (identicalUntilBad_exactWithBad_forgetfulWithBad.absorb_first _ (_, true) rfl _ hx),
-          (PMF.apply_eq_zero_iff _ _).mpr fun hx => Bool.noConfusion
-            (identicalUntilBad_exactWithBad_forgetfulWithBad.absorb_second _ (_, true) rfl _ hx)]
+      · have h0 {m : PMF (Block × (Cache Block × Bool))} (hm : ∀ x ∈ m.support, FlagBad x.2) :
+            m (a₀, c₀, false) = 0 :=
+          (PMF.apply_eq_zero_iff ..).mpr fun hx => Bool.noConfusion (hm _ hx)
+        simp only [Bool.false_or,
+          h0 (identicalUntilBad_exactWithBad_forgetfulWithBad.absorb_first _ (_, true) rfl),
+          h0 (identicalUntilBad_exactWithBad_forgetfulWithBad.absorb_second _ (_, true) rfl)]
     · rfl
   · rfl
-  · simp only [realHandler, splitHandler, gameHandler, sumHandler, splitAdvStep]
-    split_ifs with hK
-    · simp [advStep, hK, PMF.map_apply]
-    · rfl
+  · by_cases hK : st.claimed q.1 <;>
+      simp [realHandler, splitHandler, gameHandler, splitAdvStep, advStep, hK, PMF.map_apply]
 
 /-! ### The challenge in the split world -/
 
@@ -372,8 +344,7 @@ private theorem mask_update (st : ChainState Block) (K : Block × Block) (c : Ca
     mask (⟨Function.update st.cache K c, Function.update st.claimed K true⟩, b) =
       mask (⟨st.cache, Function.update st.claimed K true⟩, b) := by
   simp only [mask, Prod.mk.injEq, ChainState.mk.injEq, and_true]
-  funext K'
-  rcases eq_or_ne K' K with rfl | hK <;> simp [*]
+  exact funext fun K' => by rcases eq_or_ne K' K with rfl | hK <;> simp [*]
 
 /-- The split world's answers to the adversary do not read the caches of the chain's keys. -/
 private theorem splitAdvStep_map_mask (q : IdealCipher.Query (Block × Block) Block)
@@ -381,54 +352,32 @@ private theorem splitAdvStep_map_mask (q : IdealCipher.Query (Block × Block) Bl
     (splitAdvStep q s).map (fun x => (x.1, mask x.2)) = splitAdvStep q (mask s) := by
   rcases s with ⟨st, b⟩
   by_cases hK : st.claimed q.1
-  · simp [splitAdvStep, mask, hK, PMF.map_comp, Function.comp_def]
-  · simp only [splitAdvStep, mask, hK, ↓reduceIte, advStep, IdealCipher.answer, PMF.map_comp,
-      Function.comp_def, Bool.false_eq_true]
-    congr 1
-    funext x
-    simp only [Prod.mk.injEq, ChainState.mk.injEq, and_true, true_and]
-    funext K'
-    rcases eq_or_ne K' q.1 with rfl | hK' <;> simp [*]
+  · simp [splitAdvStep, mask, hK, pmf_norm]
+  · simp only [splitAdvStep, mask, hK, ↓reduceIte, advStep, IdealCipher.answer, pmf_norm,
+      Bool.false_eq_true]
+    refine congrArg (PMF.map · _) (funext fun x => Prod.ext rfl (Prod.ext ?_ rfl))
+    simp only [ChainState.mk.injEq, and_true]
+    exact funext fun K' => by rcases eq_or_ne K' q.1 with rfl | hK' <;> simp [*]
 
 /-- A run of the split world from a state with the flag up ends with the flag up. -/
 private theorem map_kill_of_flag {β : Type} (program : ProbOracleComp (GameSpec T Block O) β)
     (st : ChainState Block) :
     (ProbOracleComp.runWith (splitHandler L) program (st, true)).map kill = PMF.pure none :=
-  Cslib.Probability.PMF.map_eq_pure_iff.mpr fun x hx => by
+  Probability.PMF.map_eq_pure_iff.mpr fun x hx => by
     simp [kill, ProbOracleComp.runWith_invariant (splitHandler L) FlagBad
-      (fun q s hs a s' h => (isFlagMonotone_splitHandler L).absorb q s hs (a, s') h)
-      program _ rfl x.1 x.2 hx]
+      (fun q s hs _ _ => (isFlagMonotone_splitHandler L).absorb q s hs _) program _ rfl x.1 x.2 hx]
 
-private theorem splitHandler_inl (q : ChainQuery Block) :
-    splitHandler (T := T) (O := O) L (.inl q) = chainStep forgetfulWithBad q := rfl
-
-private theorem splitHandler_leak (r : Run T Block) (s : ChainState Block × Bool) :
-    splitHandler L (.inr (.inl r)) s = (leakDist L r).map (·, s) := rfl
-
-/-- The adversary's part of the game runs against `splitAdvStep`. -/
-private theorem runWith_splitHandler_simulate {β : Type}
-    (P : ProbOracleComp (IdealCipher.Spec (Block × Block) Block) β) (s : ChainState Block × Bool) :
-    ProbOracleComp.runWith (splitHandler (T := T) L)
-        (ProbOracleComp.simulate
-          (fun q => ProbOracleComp.query (spec := GameSpec T Block O) (.inr (.inr q))) P) s =
-      ProbOracleComp.runWith splitAdvStep P s := by
-  rw [ProbOracleComp.runWith_simulate]
-  congr 1
-  funext q s
-  exact ProbOracleComp.runWith_query _ _ _
-
-/-- The law of the adversary's output, or nothing once the flag is up, in the split world. -/
-private noncomputable def advGood {β : Type}
+/-- Up to the flag, the adversary's part of the split world does not read the cache of a key the
+chain has claimed. -/
+private theorem map_kill_runWith_splitAdvStep_update {β : Type}
     (P : ProbOracleComp (IdealCipher.Spec (Block × Block) Block) β)
-    (s : ChainState Block × Bool) : PMF (Option β) :=
-  (ProbOracleComp.runWith splitAdvStep P s).map kill
-
-/-- Up to the flag, the adversary's part of the split world does not read the chain's caches. -/
-private theorem map_kill_runWith_splitAdvStep {β : Type}
-    (P : ProbOracleComp (IdealCipher.Spec (Block × Block) Block) β) (s : ChainState Block × Bool) :
-    (ProbOracleComp.runWith splitAdvStep P s).map kill = advGood P (mask s) := by
-  rw [advGood, ← ProbOracleComp.runWith_map_state splitAdvStep splitAdvStep mask
-    splitAdvStep_map_mask P s,
+    (st : ChainState Block) (K : Block × Block) (c : Cache Block) (b : Bool) :
+    (ProbOracleComp.runWith splitAdvStep P
+        (⟨Function.update st.cache K c, Function.update st.claimed K true⟩, b)).map kill =
+      (ProbOracleComp.runWith splitAdvStep P
+        (mask (⟨st.cache, Function.update st.claimed K true⟩, b))).map kill := by
+  rw [← mask_update st K c b,
+    ← ProbOracleComp.runWith_map_state splitAdvStep splitAdvStep mask splitAdvStep_map_mask P,
     PMF.map_comp]
   rfl
 
@@ -438,41 +387,31 @@ through the cipher without raising the flag. -/
 private theorem map_kill_splitWorld (s₀ : State Block) :
     (ProbOracleComp.runWith (splitHandler L) (game c T A true s₀) ChainState.init).map kill =
       (ProbOracleComp.runWith (splitHandler L) (game c T A false s₀) ChainState.init).map kill := by
-  simp only [game]
-  rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_bind, PMF.map_bind, PMF.map_bind]
+  rw [game, game, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_bind,
+    PMF.map_bind, PMF.map_bind]
   refine congrArg _ (funext fun ⟨r, st, b⟩ => ?_)
   cases b
-  swap
+  · by_cases hK : (st.cache r.last.key).isEmpty
+    · have hstep : chainStep forgetfulWithBad ⟨0, r.last.key, c.next r.last.v 0⟩ (st, false) =
+          (PMF.uniformOfFintype Block).map fun y => (y, (⟨Function.update st.cache r.last.key
+            [(c.next r.last.v 0, y)], Function.update st.claimed r.last.key true⟩, false)) := by
+        simp [chainStep, List.isEmpty_iff.mp hK, forgetfulWithBad, cachedAnswer, pmf_norm,
+          PermQuery.toCacheEntry]
+      simp only [chainCall, runWith_norm, splitHandler, gameHandler, sumHandler, StateT.lift, hstep,
+        leakDist, pmf_norm, map_kill_runWith_splitAdvStep_update, PMF.bind_const, ↓reduceIte,
+        Bool.false_eq_true]
+      exact PMF.bind_comm _ _ _
+    · rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_bind, PMF.map_bind, PMF.map_bind,
+        Probability.PMF.bind_eq_pure_of_forall_mem_support (b := none),
+        Probability.PMF.bind_eq_pure_of_forall_mem_support (b := none)] <;>
+      · rintro ⟨_, st', b'⟩ hx
+        supp_cases hx [chainCall, runWith_norm, splitHandler, gameHandler, chainStep,
+          Bool.eq_false_iff.2 hK, decide_true, Bool.not_false, Bool.and_true, Bool.false_or]
+          with ⟨⟨_, _, b₀⟩, hx, -, rfl, rfl⟩
+        obtain rfl : b₀ = true :=
+          identicalUntilBad_exactWithBad_forgetfulWithBad.absorb_second _ (_, true) rfl _ hx
+        exact map_kill_of_flag L _ _
   · exact (map_kill_of_flag L _ st).trans (map_kill_of_flag L _ st).symm
-  by_cases hK : (st.cache r.last.key).isEmpty
-  · have hstep : chainStep forgetfulWithBad ⟨0, r.last.key, c.next r.last.v 0⟩ (st, false) =
-        (PMF.uniformOfFintype Block).map fun y => (y, (⟨Function.update st.cache r.last.key
-          [(c.next r.last.v 0, y)], Function.update st.claimed r.last.key true⟩, false)) := by
-      simp [chainStep, List.isEmpty_iff.mp hK, forgetfulWithBad, cachedAnswer, PMF.map_comp,
-        Function.comp_def, PermQuery.toCacheEntry]
-    simp only [ProbOracleComp.runWith_bind, chainCall, ProbOracleComp.runWith_query,
-      splitHandler_inl, hstep, PMF.bind_map, Function.comp_def, splitHandler_leak,
-      runWith_splitHandler_simulate, PMF.map_bind, map_kill_runWith_splitAdvStep, mask_update,
-      leakDist, PMF.bind_bind, PMF.bind_const, ↓reduceIte, Bool.false_eq_true]
-    exact PMF.bind_comm _ _ _
-  · have hflag : ∀ x ∈ (ProbOracleComp.runWith (splitHandler L)
-        (chainCall (spec := (fun _ : Run T Block => O × Block) ⊕ₒ
-          IdealCipher.Spec (Block × Block) Block) c 0 r.last) (st, false)).support,
-        x.2.2 = true := by
-      intro x hx
-      rw [chainCall, ProbOracleComp.runWith_query] at hx
-      supp_cases hx [splitHandler, gameHandler, chainStep] with ⟨⟨a₀, c₀, b₀⟩, hx, rfl⟩
-      have hK' : (st.cache r.last.key).isEmpty = false := by simpa using hK
-      have hx' : (a₀, c₀, b₀) ∈ (forgetfulWithBad (.forward (c.next r.last.v 0))
-          (st.cache r.last.key, true)).support := by
-        simpa [hK'] using hx
-      exact identicalUntilBad_exactWithBad_forgetfulWithBad.absorb_second _ (_, true) rfl _ hx'
-    rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_bind, PMF.map_bind, PMF.map_bind,
-      Cslib.Probability.PMF.bind_eq_pure_of_forall_mem_support,
-      Cslib.Probability.PMF.bind_eq_pure_of_forall_mem_support] <;>
-    · rintro ⟨y, st', b'⟩ hx
-      obtain rfl : b' = true := hflag _ hx
-      exact map_kill_of_flag L _ st'
 
 end Proofs
 
@@ -486,31 +425,20 @@ one key collide inside a request, or the adversary queries a key that the chain 
 theorem closeTo_nextOutput_splitWorld :
     CloseTo (nextOutput c T L A true) (nextOutput c T L A false)
       ((splitWorld c T L A true).toOuterMeasure {x | FlagBad x.2}) := by
-  have hnext (b : Bool) : nextOutput c T L A b =
-      (PMF.uniformOfFintype (State Block)).bind fun s₀ =>
-        (ProbOracleComp.runWith (realHandler L) (game c T A b s₀) ChainState.init).map
-          Prod.fst := by
-    rw [nextOutput_eq_eager]
-    refine congrArg _ (funext fun s₀ => ?_)
-    rw [← lazy_map_fst, ← real_map_cache, PMF.map_comp]
-    rfl
   let N (b : Bool) : PMF (α × Bool) := (PMF.uniformOfFintype (State Block)).bind fun s₀ =>
     (ProbOracleComp.runWith (realHandler L) (game c T A b s₀) ChainState.init).map
       fun x => (x.1, x.2.2)
   have hN (b : Bool) : (N b).map Prod.fst = nextOutput c T L A b := by
-    simp only [N, hnext, PMF.map_bind, PMF.map_comp]
-    rfl
-  have hgood (b : Bool) (a : α) : N b (a, false) =
-      ((PMF.uniformOfFintype (State Block)).bind fun s₀ =>
-        (ProbOracleComp.runWith (splitHandler L) (game c T A b s₀) ChainState.init).map kill)
-        (some a) := by
-    simp only [N, PMF.bind_apply, PMF.map_apply]
+    simp only [N, nextOutput_eq_eager, PMF.map_bind]
+    exact congrArg _ (funext fun s₀ => by simp only [← lazy_map_fst, ← real_map_cache, pmf_norm])
+  have hgood (b : Bool) (a : α) : N b (a, false) = ((splitWorld c T L A b).map kill) (some a) := by
+    simp only [N, splitWorld, PMF.map_bind, PMF.bind_apply, PMF.map_apply]
     refine tsum_congr fun s₀ => congrArg _ (tsum_congr fun ⟨a', st, b'⟩ => ?_)
-    cases b'
+    rcases b' with _ | _
     · by_cases ha : a = a'
       · subst ha
-        simpa [kill] using (identicalUntilBad_real_split L).run_apply (game c T A b s₀)
-          ChainState.init a (st, false) (show ¬FlagBad (st, false) from Bool.false_ne_true)
+        simp only [kill, Bool.false_eq_true, ↓reduceIte]
+        exact (identicalUntilBad_real_split L).run_apply _ _ a (st, false) Bool.false_ne_true
       · simp [kill, ha]
     · simp [kill]
   have hbad : (N true).toOuterMeasure {p | p.2 = true} =
@@ -518,9 +446,9 @@ theorem closeTo_nextOutput_splitWorld :
     simp only [N, splitWorld, PMF.toOuterMeasure_bind_apply, PMF.toOuterMeasure_map_apply]
     exact tsum_congr fun s₀ => congrArg _ ((identicalUntilBad_real_split L).bad_eq _ _)
   rw [← hN, ← hN, ← hbad]
-  refine (CloseTo.of_le_off_event {p | p.2 = true} fun p hp => ?_).map Prod.fst
+  refine (CloseTo.of_le_off_event {p | p.2 = true} fun p hb => ?_).map Prod.fst
   rcases p with ⟨a, _ | _⟩
-  · exact le_of_eq (by rw [hgood, hgood]; simp only [map_kill_splitWorld c L A])
-  · exact absurd rfl hp
+  · simp only [hgood, splitWorld, PMF.map_bind, map_kill_splitWorld, le_refl]
+  · exact absurd rfl hb
 
 end Cslib.CtrDrbg

@@ -13,7 +13,6 @@ public import CslibFrontier.Foundations.Data.BitString.Basic
 public import CslibFrontier.Foundations.Data.BitString.Parity
 public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField
 import CslibFrontier.Foundations.Data.BitString.Parity.SubsetSum
-import Mathlib.Data.Nat.Log
 import CslibFrontier.Foundations.Data.Nat.Log
 
 /-!
@@ -111,11 +110,10 @@ theorem bitPoly_eq_sum_mul (i : BitString ℓ) (x : F) :
 
 /-- The coefficients `1` where `i` is true and `0` elsewhere determine `i`. -/
 private theorem bitCoeff_injective :
-    Function.Injective fun (i : BitString ℓ) (t : Fin ℓ) => (if i t then 1 else 0 : F) := by
-  intro i i' h
-  funext t
-  have := congrFun h t
-  cases hi : i t <;> cases hi' : i' t <;> simp_all
+    Function.Injective fun (i : BitString ℓ) (t : Fin ℓ) => (if i t then 1 else 0 : F) :=
+  fun i i' h => funext fun t => by
+    have := congrFun h t
+    cases hi : i t <;> cases hi' : i' t <;> simp_all
 
 /-- **Each bit of `A_i(x)` is a parity of `i`.** For an additive encoding of `F` by bits, bit `c`
 of `bitPoly i x` is the parity of `i` on the exponents `t` for which bit `c` of `x ^ t` is set. In
@@ -147,11 +145,8 @@ theorem mem_bitPolyBlock {i : BitString ℓ} {p : Fin (n * q)} :
     p ∈ bitPolyBlock r num i ↔
       (finProdFinEquiv.symm p).2 = num (bitPoly i (r (finProdFinEquiv.symm p).1)) := by
   simp only [bitPolyBlock, mem_map, mem_univ, true_and, Function.Embedding.coeFn_mk]
-  constructor
-  · rintro ⟨j, rfl⟩
-    simp
-  · intro h
-    exact ⟨_, by rw [← h, Prod.mk.eta, Equiv.apply_symm_apply]⟩
+  exact ⟨fun ⟨_, h⟩ => by simp [← h],
+    fun h => ⟨_, by rw [← h, Prod.mk.eta, Equiv.apply_symm_apply]⟩⟩
 
 /-- Each block has one cell in each of the `n` rows. -/
 @[simp]
@@ -172,8 +167,7 @@ theorem card_bitPolyBlock_inter_le (hr : Function.Injective r) {i i' : BitString
     (card_polynomialBlock_inter_le (F := F) (bitCoeff_injective.ne h))
   · simp only [coe_inter, Set.mem_inter_iff, mem_coe, mem_bitPolyBlock, mem_polynomialBlock,
       ← bitPoly_eq_sum_mul] at hp ⊢
-    rw [hp.1, Equiv.symm_apply_apply]
-    exact ⟨rfl, num.injective (hp.1.symm.trans hp.2)⟩
+    exact ⟨by rw [hp.1, Equiv.symm_apply_apply], by rw [hp.2, Equiv.symm_apply_apply]⟩
   · simp only [Prod.mk.injEq, EmbeddingLike.apply_eq_iff_eq] at hpp'
     exact finProdFinEquiv.symm.injective (Prod.ext (hr hpp'.1) hpp'.2)
 
@@ -204,17 +198,16 @@ theorem Design.restrict_bitPolynomial {α : Type*} (i : Fin (2 ^ ℓ)) (z : Fin 
     (j : Fin n) :
     (Design.bitPolynomial ℓ r num).restrict i z j =
       z (finProdFinEquiv (j, num (bitPoly ((BitString.equivFin ℓ).symm i) (r j)))) := by
-  set f : Fin n → Fin (n * q) :=
-    fun j => finProdFinEquiv (j, num (bitPoly ((BitString.equivFin ℓ).symm i) (r j)))
-  have hmono : StrictMono f := fun j j' hjj' => by
-    simp only [f, Fin.lt_def, finProdFinEquiv_apply_val]
-    have := (num (bitPoly ((BitString.equivFin ℓ).symm i) (r j))).isLt
-    have : q * (j : ℕ) + q ≤ q * j' := Nat.mul_succ q j ▸ Nat.mul_le_mul_left q hjj'
-    omega
-  have hmem (j : Fin n) : f j ∈ (Design.bitPolynomial ℓ r num).block i := by
-    rw [Design.block_bitPolynomial, bitPolyBlock, mem_map]
-    exact ⟨j, mem_univ _, rfl⟩
-  rw [Design.restrict_apply, ← orderEmbOfFin_unique _ hmem hmono]
+  rw [Design.restrict_apply, ← orderEmbOfFin_unique
+    (f := fun j : Fin n => finProdFinEquiv (j, num (bitPoly ((BitString.equivFin ℓ).symm i) (r j))))
+    _ (fun j => by
+      rw [Design.block_bitPolynomial, bitPolyBlock, mem_map]
+      exact ⟨j, mem_univ _, rfl⟩)
+    fun j j' hjj' => by
+      simp only [Fin.lt_def, finProdFinEquiv_apply_val]
+      have := (num (bitPoly ((BitString.equivFin ℓ).symm i) (r j))).isLt
+      have : q * (j : ℕ) + q ≤ q * j' := Nat.mul_succ q j ▸ Nat.mul_le_mul_left q hjj'
+      omega]
 
 end Design
 
@@ -235,9 +228,9 @@ theorem le_two_pow_binaryFieldDegree (n : ℕ) : n ≤ 2 ^ binaryFieldDegree n :
 /-- The field has at most `2 n` elements, for `n ≥ 1`. -/
 theorem two_pow_binaryFieldDegree_le (hn : 1 ≤ n) : 2 ^ binaryFieldDegree n ≤ 2 * n := by
   rcases hn.eq_or_lt with rfl | hn
-  · simp [binaryFieldDegree, Nat.clog_one_right]
-  rw [binaryFieldDegree, max_eq_right (Nat.clog_pos one_lt_two hn)]
-  exact Nat.pow_clog_le_mul one_lt_two (by omega)
+  · simp [binaryFieldDegree]
+  · exact (congrArg (2 ^ ·) (max_eq_right (Nat.clog_pos one_lt_two hn))).trans_le
+      (Nat.pow_clog_le_mul one_lt_two (by omega))
 
 /-- The degree is at most `n`, for `n ≥ 1`. -/
 theorem binaryFieldDegree_le_self (hn : 1 ≤ n) : binaryFieldDegree n ≤ n :=
@@ -294,11 +287,9 @@ theorem Design.mem_block_binaryPolynomial_iff (i : BitString ℓ) (j : Fin n)
       ∀ c, (BitString.equivFin _).symm v c =
         parityOn {t : Fin ℓ | BinaryField.equivBits (binaryFieldDegree_ne_zero n)
           (binaryFieldPoints n j ^ (t : ℕ)) c = true} i := by
-  rw [Design.binaryPolynomial, Design.block_bitPolynomial, Equiv.symm_apply_apply,
-    mem_bitPolyBlock, Equiv.symm_apply_apply, binaryFieldNum, Equiv.trans_apply,
-    ← Equiv.symm_apply_eq, funext_iff]
-  refine forall_congr' fun c => ?_
-  rw [AddEquiv.toEquiv_eq_coe, AddEquiv.coe_toEquiv, bits_bitPoly_eq_parityOn]
+  simp only [Design.binaryPolynomial, Design.block_bitPolynomial, Equiv.symm_apply_apply,
+    mem_bitPolyBlock, binaryFieldNum, Equiv.trans_apply, ← Equiv.symm_apply_eq, funext_iff,
+    AddEquiv.toEquiv_eq_coe, AddEquiv.coe_toEquiv, bits_bitPoly_eq_parityOn]
 
 /-- **Reading a seed in block `i` of the binary instance.** Row `j` contributes the cell whose
 column `v` has the bits of `A_i(r_j)`. Bit `c` of `A_i(r_j)` is the parity of `i` on the exponents
@@ -313,8 +304,8 @@ theorem Design.restrict_binaryPolynomial {α : Type*} (i : BitString ℓ)
     (Design.binaryPolynomial n ℓ).restrict (BitString.equivFin ℓ i) z j =
       z (finProdFinEquiv (j, v)) := by
   have h := (Design.mem_block_binaryPolynomial_iff i j v).2 hv
-  rw [Design.binaryPolynomial, Design.block_bitPolynomial, mem_bitPolyBlock] at h
-  simp only [Equiv.symm_apply_apply] at h
+  simp only [Design.binaryPolynomial, Design.block_bitPolynomial, mem_bitPolyBlock,
+    Equiv.symm_apply_apply] at h
   rw [Design.binaryPolynomial, Design.restrict_bitPolynomial, Equiv.symm_apply_apply, ← h]
 
 /-- **The seed of the binary instance has at most `2 n²` bits.** -/
@@ -322,8 +313,6 @@ theorem Design.seedLength_binaryPolynomial_le (n : ℕ) :
     n * 2 ^ binaryFieldDegree n ≤ 2 * n ^ 2 := by
   rcases Nat.eq_zero_or_pos n with rfl | hn
   · simp
-  calc n * 2 ^ binaryFieldDegree n ≤ n * (2 * n) :=
-        Nat.mul_le_mul_left n (two_pow_binaryFieldDegree_le hn)
-    _ = 2 * n ^ 2 := by ring
+  · exact (Nat.mul_le_mul_left n (two_pow_binaryFieldDegree_le hn)).trans_eq (by ring)
 
 end Cslib.Crypto.PRG.NisanWigderson

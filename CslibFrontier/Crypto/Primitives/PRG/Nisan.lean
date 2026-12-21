@@ -16,7 +16,7 @@ import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson.Sampling
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.List.FoldlIdx
 import CslibFrontier.Probability.PairwiseIndependentHash.Mixing
-import Mathlib.Algebra.Order.BigOperators.Expect
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Nisan's generator for read-once branching programs
@@ -154,12 +154,9 @@ theorem blocks_apply_eq_foldl (h : ι → X → X) (k : ℕ) (x : X) (hs : Fin k
       Nat.add_sub_cancel, blocks]
     dsimp only
     by_cases hj : (j : ℕ) < 2 ^ k
-    · have hcast : j.cast (by rw [pow_succ, mul_two]) = Fin.castAdd (2 ^ k) ⟨j, hj⟩ :=
-        Fin.ext rfl
-      rw [hcast, Fin.append_left, ih, Nat.testBit_lt_two_pow hj]
-      simp only [Bool.false_eq_true, ↓reduceIte]
-      congr 1
-      funext y ℓ
+    · have hcast : j.cast (by rw [pow_succ, mul_two]) = Fin.castAdd (2 ^ k) ⟨j, hj⟩ := rfl
+      rw [hcast, Fin.append_left, ih, Nat.testBit_lt_two_pow hj, ite_eq_right Bool.false_ne_true]
+      refine congrArg (List.foldl · x _) <| funext₂ fun _ ℓ => ?_
       rw [Fin.val_succ, show k - (ℓ + 1) = k - 1 - ℓ by omega]
       rfl
     · have hj' : (j : ℕ) - 2 ^ k < 2 ^ k := by
@@ -168,15 +165,13 @@ theorem blocks_apply_eq_foldl (h : ι → X → X) (k : ℕ) (x : X) (hs : Fin k
         omega
       have hjeq : (j : ℕ) = 2 ^ k + (j - 2 ^ k) := by omega
       have hcast : j.cast (by rw [pow_succ, mul_two]) = Fin.natAdd (2 ^ k) ⟨j - 2 ^ k, hj'⟩ :=
-        Fin.ext (by simp; omega)
+        Fin.ext (by change (j : ℕ) = 2 ^ k + (j - 2 ^ k); exact hjeq)
       have htop : (j : ℕ).testBit k = true := by
         rw [hjeq, Nat.testBit_two_pow_add_eq, Nat.testBit_lt_two_pow hj', Bool.not_false]
       rw [hcast, Fin.append_right, ih, htop, ite_eq_left rfl]
-      congr 1
-      funext y ℓ
-      have hlow := Nat.testBit_two_pow_add_gt (by omega : k - 1 - (ℓ : ℕ) < k) ((j : ℕ) - 2 ^ k)
-      rw [← hjeq] at hlow
-      rw [Fin.val_succ, show k - (ℓ + 1) = k - 1 - ℓ by omega, hlow]
+      refine congrArg (List.foldl · _ _) <| funext₂ fun _ ℓ => ?_
+      rw [Fin.val_succ, show k - (ℓ + 1) = k - 1 - ℓ by omega,
+        ← Nat.testBit_two_pow_add_gt (by omega : k - 1 - ℓ < k), ← hjeq]
       rfl
 
 /-- Nisan's generator with the hash family `h` and `k` hash seeds: the seed is a block and `k` hash
@@ -202,19 +197,16 @@ private theorem prob_eq_expect {Ω : Type*} [Fintype Ω] (r : Ω → S) (s' : S)
     prob r s' = 𝔼 ω, if r ω = s' then 1 else 0 :=
   (Fintype.expect_boole _).symm
 
-private theorem prob_nonneg {Ω : Type*} [Fintype Ω] (r : Ω → S) (s' : S) : 0 ≤ prob r s' := by
-  unfold prob
-  positivity
+private theorem prob_nonneg {Ω : Type*} [Fintype Ω] (r : Ω → S) (s' : S) : 0 ≤ prob r s' :=
+  NNRat.cast_nonneg _
 
 variable [Fintype S]
 
 /-- Expectations of functions of the end state are averages over the end states. -/
 private theorem expect_comp_eq_sum {Ω : Type*} [Fintype Ω] (r : Ω → S) (f : S → ℝ) :
     𝔼 ω, f (r ω) = ∑ s', prob r s' * f s' := by
-  simp only [prob_eq_expect, expect_mul]
-  rw [← expect_sum_comm]
-  refine expect_congr rfl fun ω _ => ?_
-  simp only [ite_mul, one_mul, zero_mul, sum_ite_eq, mem_univ, ite_true]
+  simp only [prob_eq_expect, expect_mul, ← expect_sum_comm, ite_mul, one_mul, zero_mul, sum_ite_eq,
+    mem_univ, ↓reduceIte]
 
 private theorem sum_prob {Ω : Type*} [Fintype Ω] [Nonempty Ω] (r : Ω → S) :
     ∑ s', prob r s' = 1 := by
@@ -235,13 +227,13 @@ independent uniform letters. -/
 private theorem uniP_add [Fintype X] (δ : ℕ → S → X → S) (t a b : ℕ) (s s'' : S) :
     uniP δ t (a + b) s s'' = ∑ s', uniP δ t a s s' * uniP δ (t + a) b s' s'' := by
   rw [uniP, prob_eq_expect, ← Fintype.expect_equiv (Fin.appendEquiv a b)
-    (fun p => if (List.ofFn (Fin.append p.1 p.2)).foldlIdx δ s t = s'' then (1 : ℝ) else 0) _
-    fun _ => rfl, Fintype.expect_prod_type]
+      (fun p => if (List.ofFn (Fin.append p.1 p.2)).foldlIdx δ s t = s'' then (1 : ℝ) else 0)
+      _ (fun _ => rfl),
+    Fintype.expect_prod_type]
   simp only [List.ofFn_fin_append, List.foldlIdx_append, List.length_ofFn]
-  rw [expect_comp_eq_sum (fun u₁ : Fin a → X => (List.ofFn u₁).foldlIdx δ s t)
-    (fun s' => 𝔼 u₂ : Fin b → X,
-      if (List.ofFn u₂).foldlIdx δ s' (t + a) = s'' then (1 : ℝ) else 0)]
-  simp only [uniP, prob_eq_expect]
+  simpa only [uniP, prob_eq_expect] using
+    expect_comp_eq_sum (fun u₁ : Fin a → X => (List.ofFn u₁).foldlIdx δ s t)
+      (fun s' => 𝔼 u₂ : Fin b → X, if (List.ofFn u₂).foldlIdx δ s' (t + a) = s'' then 1 else 0)
 
 private theorem uniP_two_pow_succ [Fintype X] (δ : ℕ → S → X → S) (t k : ℕ) (s s'' : S) :
     uniP δ t (2 ^ (k + 1)) s s'' =
@@ -252,22 +244,8 @@ omit [Fintype S] in
 /-- With no hash seeds, the generator outputs one uniform letter. -/
 private theorem genP_zero [Fintype X] (h : ι → X → X) (δ : ℕ → S → X → S) (t : ℕ)
     (hs : Fin 0 → ι) (s s' : S) : genP h δ t 0 hs s s' = uniP δ t (2 ^ 0) s s' := by
-  let e : X ≃ (Fin (2 ^ 0) → X) :=
-    { toFun := fun x _ => x
-      invFun := fun u => u ⟨0, Nat.one_pos⟩
-      left_inv := fun _ => rfl
-      right_inv := fun u => funext fun j => congrArg u (Fin.ext (Nat.lt_one_iff.1 j.isLt).symm) }
   rw [genP, uniP, prob_eq_expect, prob_eq_expect]
-  exact Fintype.expect_equiv e _ _ fun _ => rfl
-
-/-- A probability split according to the state at an intermediate time. -/
-private theorem dens_filter_comp {Ω : Type*} [Fintype Ω] (r : Ω → S) (g : S → Ω → Prop)
-    [∀ s ω, Decidable (g s ω)] :
-    (dens {ω | g (r ω) ω} : ℝ) = ∑ s', (dens {ω | r ω = s' ∧ g s' ω} : ℝ) := by
-  simp only [← Fintype.expect_boole]
-  rw [← expect_sum_comm]
-  refine expect_congr rfl fun ω _ => ?_
-  simp only [ite_and, sum_ite_eq, mem_univ, ite_true]
+  exact Fintype.expect_equiv (Equiv.funUnique (Fin 1) X).symm _ _ fun _ => rfl
 
 /-- **Splitting a generated run**: with the first seed `i` and the remaining seeds `hs`, the run on
 the generated blocks splits at the intermediate state into the run on the blocks for `x` and the
@@ -277,10 +255,11 @@ private theorem genP_succ [Fintype X] (h : ι → X → X) (δ : ℕ → S → X
     genP h δ t (k + 1) (Fin.cons i hs) s s'' =
       ∑ s', (dens {x | (List.ofFn (blocks h k x hs)).foldlIdx δ s t = s' ∧
         (List.ofFn (blocks h k (h i x) hs)).foldlIdx δ s' (t + 2 ^ k) = s''} : ℝ) := by
-  rw [genP, prob]
-  simp only [ofFn_blocks_succ, Fin.tail_cons, Fin.cons_zero, List.foldlIdx_append, List.length_ofFn]
-  exact dens_filter_comp (fun x => (List.ofFn (blocks h k x hs)).foldlIdx δ s t)
-    (fun s' x => (List.ofFn (blocks h k (h i x) hs)).foldlIdx δ s' (t + 2 ^ k) = s'')
+  simp only [genP, prob, ofFn_blocks_succ, Fin.tail_cons, Fin.cons_zero, List.foldlIdx_append,
+    List.length_ofFn, ← Fintype.expect_boole]
+  rw [← expect_sum_comm]
+  refine expect_congr rfl fun x _ => ?_
+  simp only [ite_and, sum_ite_eq, mem_univ, ↓reduceIte]
 
 /-! ### The junction bound -/
 
@@ -288,8 +267,8 @@ omit [DecidableEq S] in
 /-- `∑ √(a s) ≤ √|S|` for a probability vector `a`. -/
 private theorem sum_sqrt_le (a : S → ℝ) (ha : ∀ s, 0 ≤ a s) (ha1 : ∑ s, a s = 1) :
     ∑ s, √(a s) ≤ √(Fintype.card S) := by
-  have := Real.sum_sqrt_mul_sqrt_le univ (fun _ => zero_le_one) ha
-  simpa only [Real.sqrt_one, one_mul, sum_const, card_univ, nsmul_eq_mul, mul_one, ha1] using this
+  simpa only [Real.sqrt_one, one_mul, sum_const, card_univ, nsmul_eq_mul, mul_one, ha1] using
+    Real.sum_sqrt_mul_sqrt_le univ (fun _ => zero_le_one) ha
 
 omit [DecidableEq S] in
 /-- **The junction bound for rectangles**: for families of sets `A s s'` and `B s' s''` of total
@@ -304,41 +283,35 @@ private theorem expect_sum_abs_filter_le [Fintype ι] [Fintype X] [DecidableEq X
       (A s s').dens * (B s' s'').dens)| ≤ Fintype.card S / √(Fintype.card X) := by
   have hrow (s : S) : ∑ s', ∑ s'', √((A s s').dens * (B s' s'').dens / Fintype.card X) ≤
       Fintype.card S / √(Fintype.card X) := by
-    calc ∑ s', ∑ s'', √((A s s').dens * (B s' s'').dens / Fintype.card X)
-        = (∑ s', √((A s s').dens) * ∑ s'', √((B s' s'').dens)) / √(Fintype.card X) := by
-          rw [sum_div]
-          refine sum_congr rfl fun s' _ => ?_
-          rw [mul_sum, sum_div]
-          refine sum_congr rfl fun s'' _ => ?_
-          rw [Real.sqrt_div (by positivity), Real.sqrt_mul (by positivity)]
-      _ ≤ (∑ s', √((A s s').dens) * √(Fintype.card S)) / √(Fintype.card X) := by
+    have hrew : ∑ s', ∑ s'', √((A s s').dens * (B s' s'').dens / Fintype.card X) =
+        (∑ s', √(A s s').dens * ∑ s'', √(B s' s'').dens) / √(Fintype.card X) := by
+      simp_rw [Real.sqrt_div (mul_nonneg (NNRat.cast_nonneg _) (NNRat.cast_nonneg _)),
+        Real.sqrt_mul (NNRat.cast_nonneg _), ← sum_div, ← mul_sum]
+    rw [hrew]
+    calc (∑ s', √(A s s').dens * ∑ s'', √(B s' s'').dens) / √(Fintype.card X)
+        ≤ (∑ s', √(A s s').dens * √(Fintype.card S)) / √(Fintype.card X) := by
           gcongr with s' _
-          exact sum_sqrt_le _ (fun _ => by positivity) (hB s')
+          exact sum_sqrt_le _ (fun _ => NNRat.cast_nonneg _) (hB s')
       _ ≤ (√(Fintype.card S) * √(Fintype.card S)) / √(Fintype.card X) := by
           rw [← sum_mul]
           gcongr
-          exact sum_sqrt_le _ (fun _ => by positivity) (hA s)
-      _ = Fintype.card S / √(Fintype.card X) := by
-          rw [Real.mul_self_sqrt (Nat.cast_nonneg _)]
-  calc 𝔼 i, ∑ s'', |∑ s, π s * ∑ s', ((dens {x ∈ A s s' | h i x ∈ B s' s''} : ℝ) -
-        (A s s').dens * (B s' s'').dens)|
-      ≤ 𝔼 i, ∑ s'', ∑ s, ∑ s', π s * |(dens {x ∈ A s s' | h i x ∈ B s' s''} : ℝ) -
+          exact sum_sqrt_le _ (fun _ => NNRat.cast_nonneg _) (hA s)
+      _ = Fintype.card S / √(Fintype.card X) := by rw [Real.mul_self_sqrt (Nat.cast_nonneg _)]
+  calc _ ≤ 𝔼 i, ∑ s'', ∑ s, ∑ s', π s * |(dens {x ∈ A s s' | h i x ∈ B s' s''} : ℝ) -
           (A s s').dens * (B s' s'').dens| := by
-        refine expect_le_expect fun i _ => sum_le_sum fun s'' _ => ?_
-        refine (abs_sum_le_sum_abs _ _).trans (sum_le_sum fun s _ => ?_)
+        refine expect_le_expect fun i _ => sum_le_sum fun s'' _ =>
+          (abs_sum_le_sum_abs _ _).trans (sum_le_sum fun s _ => ?_)
         rw [abs_mul, abs_of_nonneg (hπ s), ← mul_sum]
         exact mul_le_mul_of_nonneg_left (abs_sum_le_sum_abs _ _) (hπ s)
     _ = ∑ s, ∑ s', ∑ s'', π s * 𝔼 i, |(dens {x ∈ A s s' | h i x ∈ B s' s''} : ℝ) -
           (A s s').dens * (B s' s'').dens| := by
         simp only [expect_sum_comm, ← mul_expect]
-        exact sum_comm.trans (sum_congr rfl fun s _ => sum_comm)
-    _ ≤ ∑ s, ∑ s', ∑ s'', π s * √((A s s').dens * (B s' s'').dens / Fintype.card X) :=
-        sum_le_sum fun s _ => sum_le_sum fun s' _ => sum_le_sum fun s'' _ =>
-          mul_le_mul_of_nonneg_left (hh.expect_abs_dens_filter_apply_mem_sub_le _ _) (hπ s)
+        exact sum_comm.trans (sum_congr rfl fun _ _ => sum_comm)
     _ ≤ ∑ s, π s * (Fintype.card S / √(Fintype.card X)) :=
         sum_le_sum fun s _ => by
           simp only [← mul_sum]
-          exact mul_le_mul_of_nonneg_left (hrow s) (hπ s)
+          refine mul_le_mul_of_nonneg_left ((sum_le_sum fun s' _ => sum_le_sum fun s'' _ =>
+            hh.expect_abs_dens_filter_apply_mem_sub_le _ _).trans (hrow s)) (hπ s)
     _ = Fintype.card S / √(Fintype.card X) := by rw [← sum_mul, hπ1, one_mul]
 
 /-- **The junction bound**: a random member of a pairwise independent family correlates two runs,
@@ -375,28 +348,24 @@ private theorem sum_abs_step_le (π : S → ℝ) (G₁ U₁ G₂ U₂ : S → S 
       ∑ s', (∑ s, π s * (G₁ s s' - U₁ s s')) * G₂ s' s'' +
         ∑ s', (∑ s, π s * U₁ s s') * (G₂ s' s'' - U₂ s' s'') +
         ∑ s, π s * ∑ s', (C s s' s'' - G₁ s s' * G₂ s' s'') := by
-    simp only [sum_mul, mul_sum]
+    simp only [sum_mul]
     rw [sum_comm (s := univ) (t := univ) (f := fun s' s => π s * (G₁ s s' - U₁ s s') * G₂ s' s''),
-      sum_comm (s := univ) (t := univ)
-        (f := fun s' s => π s * U₁ s s' * (G₂ s' s'' - U₂ s' s'')),
-      ← sum_add_distrib, ← sum_add_distrib]
-    refine sum_congr rfl fun s _ => ?_
-    rw [← sum_sub_distrib, mul_sum, ← sum_add_distrib, ← sum_add_distrib]
-    exact sum_congr rfl fun s' _ => by ring
-  calc ∑ s'', |∑ s, π s * (∑ s', C s s' s'' - ∑ s', U₁ s s' * U₂ s' s'')|
-      ≤ ∑ s'', (∑ s', |∑ s, π s * (G₁ s s' - U₁ s s')| * G₂ s' s'' +
+      sum_comm (s := univ) (t := univ) (f := fun s' s => π s * U₁ s s' * (G₂ s' s'' - U₂ s' s''))]
+    sum_ring
+  calc _ ≤ ∑ s'', (∑ s', |∑ s, π s * (G₁ s s' - U₁ s s')| * G₂ s' s'' +
           |∑ s', (∑ s, π s * U₁ s s') * (G₂ s' s'' - U₂ s' s'')| +
-          |∑ s, π s * ∑ s', (C s s' s'' - G₁ s s' * G₂ s' s'')|) := by
-        refine sum_le_sum fun s'' _ => ?_
-        rw [key]
-        refine (abs_add_le _ _).trans (add_le_add ((abs_add_le _ _).trans (add_le_add ?_ le_rfl))
-          le_rfl)
-        exact (abs_sum_le_sum_abs _ _).trans_eq
-          (sum_congr rfl fun s' _ => by rw [abs_mul, abs_of_nonneg (hG₂ s' s'')])
+          |∑ s, π s * ∑ s', (C s s' s'' - G₁ s s' * G₂ s' s'')|) :=
+        sum_le_sum fun s'' _ => by
+          rw [key]
+          refine (abs_add_le _ _).trans (add_le_add ((abs_add_le _ _).trans (add_le_add ?_ le_rfl))
+            le_rfl)
+          exact (abs_sum_le_sum_abs _ _).trans_eq <|
+            sum_congr rfl fun s' _ => by rw [abs_mul, abs_of_nonneg (hG₂ s' s'')]
     _ = _ := by
-        rw [sum_add_distrib, sum_add_distrib, sum_comm]
+        simp only [sum_add_distrib]
         congr 2
-        exact sum_congr rfl fun s' _ => by rw [← mul_sum, hG₂1, mul_one]
+        rw [sum_comm]
+        simp only [← mul_sum, hG₂1, mul_one]
 
 /-- The induction step of `expect_sum_abs_le`. -/
 private theorem expect_sum_abs_succ_le [Fintype ι] [Fintype X] [Nonempty X] [DecidableEq X]
@@ -409,48 +378,41 @@ private theorem expect_sum_abs_succ_le [Fintype ι] [Fintype X] [Nonempty X] [De
         |∑ s, π s * (genP h δ t (k + 1) hs s s'' - uniP δ t (2 ^ (k + 1)) s s'')| ≤
       (2 ^ (k + 1) - 1) * (Fintype.card S / √(Fintype.card X)) := by
   have : Nonempty ι := hh.nonempty (Classical.arbitrary X) (Classical.arbitrary X)
-  have hρ : ∀ s', 0 ≤ ∑ s, π s * uniP δ t (2 ^ k) s s' := fun s' =>
-    sum_nonneg fun s _ => mul_nonneg (hπ s) (prob_nonneg _ _)
-  have hρ1 : ∑ s', ∑ s, π s * uniP δ t (2 ^ k) s s' = 1 := by
+  let ρ s' := ∑ s, π s * uniP δ t (2 ^ k) s s'
+  have hρ : ∀ s', 0 ≤ ρ s' := fun _ => sum_nonneg fun s _ => mul_nonneg (hπ s) (prob_nonneg _ _)
+  have hρ1 : ∑ s', ρ s' = 1 := by
+    simp only [ρ]
     rw [sum_comm]
     simp only [← mul_sum, uniP, sum_prob, mul_one, hπ1]
-  have ih₁ := ih t π hπ hπ1
-  have ih₂ := ih (t + 2 ^ k) (fun s' => ∑ s, π s * uniP δ t (2 ^ k) s s') hρ hρ1
-  have hJ (hs : Fin k → ι) := expect_junction_le hh
-    (fun s x => (List.ofFn (blocks h k x hs)).foldlIdx δ s t)
-    (fun s' y => (List.ofFn (blocks h k y hs)).foldlIdx δ s' (t + 2 ^ k)) π hπ hπ1
+  let C (hs : Fin k → ι) (i : ι) (s s' s'' : S) : ℝ :=
+    dens {x | (List.ofFn (blocks h k x hs)).foldlIdx δ s t = s' ∧
+      (List.ofFn (blocks h k (h i x) hs)).foldlIdx δ s' (t + 2 ^ k) = s''}
   rw [Fin.expect_univ_cons, expect_comm]
-  calc 𝔼 hs : Fin k → ι, 𝔼 i, ∑ s'', |∑ s, π s *
-        (genP h δ t (k + 1) (Fin.cons i hs) s s'' - uniP δ t (2 ^ (k + 1)) s s'')|
-      ≤ 𝔼 hs : Fin k → ι, 𝔼 i : ι,
+  calc _ ≤ 𝔼 hs : Fin k → ι, 𝔼 i : ι,
           (∑ s', |∑ s, π s * (genP h δ t k hs s s' - uniP δ t (2 ^ k) s s')| +
-            ∑ s'', |∑ s', (∑ s, π s * uniP δ t (2 ^ k) s s') *
-              (genP h δ (t + 2 ^ k) k hs s' s'' - uniP δ (t + 2 ^ k) (2 ^ k) s' s'')| +
-            ∑ s'', |∑ s, π s * ∑ s',
-              ((dens {x | (List.ofFn (blocks h k x hs)).foldlIdx δ s t = s' ∧
-                  (List.ofFn (blocks h k (h i x) hs)).foldlIdx δ s' (t + 2 ^ k) = s''} : ℝ) -
-                genP h δ t k hs s s' * genP h δ (t + 2 ^ k) k hs s' s'')|) := by
-        refine expect_le_expect fun hs _ => expect_le_expect fun i _ => ?_
-        simp only [genP_succ, uniP_two_pow_succ]
-        exact sum_abs_step_le π (genP h δ t k hs) (uniP δ t (2 ^ k))
-          (genP h δ (t + 2 ^ k) k hs) (uniP δ (t + 2 ^ k) (2 ^ k))
-          (fun s s' s'' => (dens {x | (List.ofFn (blocks h k x hs)).foldlIdx δ s t = s' ∧
-            (List.ofFn (blocks h k (h i x) hs)).foldlIdx δ s' (t + 2 ^ k) = s''} : ℝ))
-          (fun _ _ => prob_nonneg _ _) fun _ => sum_prob _
-    _ = 𝔼 hs : Fin k → ι,
-            ∑ s', |∑ s, π s * (genP h δ t k hs s s' - uniP δ t (2 ^ k) s s')| +
-          𝔼 hs : Fin k → ι, ∑ s'', |∑ s', (∑ s, π s * uniP δ t (2 ^ k) s s') *
-            (genP h δ (t + 2 ^ k) k hs s' s'' - uniP δ (t + 2 ^ k) (2 ^ k) s' s'')| +
-          𝔼 hs : Fin k → ι, 𝔼 i, ∑ s'', |∑ s, π s * ∑ s',
-            ((dens {x | (List.ofFn (blocks h k x hs)).foldlIdx δ s t = s' ∧
-                (List.ofFn (blocks h k (h i x) hs)).foldlIdx δ s' (t + 2 ^ k) = s''} : ℝ) -
-              genP h δ t k hs s s' * genP h δ (t + 2 ^ k) k hs s' s'')| := by
+            ∑ s'', |∑ s', ρ s' * (genP h δ (t + 2 ^ k) k hs s' s'' -
+              uniP δ (t + 2 ^ k) (2 ^ k) s' s'')| +
+            ∑ s'', |∑ s, π s * ∑ s', (C hs i s s' s'' -
+              genP h δ t k hs s s' * genP h δ (t + 2 ^ k) k hs s' s'')|) :=
+        expect_le_expect fun hs _ => expect_le_expect fun i _ => by
+          simp only [genP_succ, uniP_two_pow_succ]
+          exact sum_abs_step_le π _ _ _ _ (C hs i) (fun _ _ => prob_nonneg _ _) fun _ => sum_prob _
+    _ = (𝔼 hs, ∑ s', |∑ s, π s * (genP h δ t k hs s s' - uniP δ t (2 ^ k) s s')|) +
+          (𝔼 hs, ∑ s'', |∑ s', ρ s' * (genP h δ (t + 2 ^ k) k hs s' s'' -
+            uniP δ (t + 2 ^ k) (2 ^ k) s' s'')|) +
+          𝔼 hs, 𝔼 i, ∑ s'', |∑ s, π s * ∑ s', (C hs i s s' s'' -
+            genP h δ t k hs s s' * genP h δ (t + 2 ^ k) k hs s' s'')| := by
         simp only [expect_add_distrib, Fintype.expect_const]
     _ ≤ (2 ^ k - 1) * (Fintype.card S / √(Fintype.card X)) +
           (2 ^ k - 1) * (Fintype.card S / √(Fintype.card X)) +
           Fintype.card S / √(Fintype.card X) := by
         gcongr
-        exact (expect_le_expect fun hs _ => hJ hs).trans_eq (Fintype.expect_const _)
+        · exact ih t π hπ hπ1
+        · exact ih (t + 2 ^ k) ρ hρ hρ1
+        · exact (expect_le_expect fun hs _ => expect_junction_le hh
+            (fun s x => (List.ofFn (blocks h k x hs)).foldlIdx δ s t)
+            (fun s' y => (List.ofFn (blocks h k y hs)).foldlIdx δ s' (t + 2 ^ k))
+            π hπ hπ1).trans_eq (Fintype.expect_const _)
     _ = (2 ^ (k + 1) - 1) * (Fintype.card S / √(Fintype.card X)) := by ring
 
 /-- **The error bound in `ℓ¹`**: for every start distribution `π` and time `t`, the transition
@@ -462,10 +424,7 @@ private theorem expect_sum_abs_le [Fintype ι] [Fintype X] [Nonempty X] [Decidab
       𝔼 hs : Fin k → ι, ∑ s', |∑ s, π s * (genP h δ t k hs s s' - uniP δ t (2 ^ k) s s')| ≤
         (2 ^ k - 1) * (Fintype.card S / √(Fintype.card X)) := by
   induction k with
-  | zero =>
-    intro t π _ _
-    simp only [genP_zero, sub_self, mul_zero, sum_const_zero, abs_zero, expect_const_zero,
-      pow_zero, zero_mul, le_refl]
+  | zero => intro t π _ _; simp [genP_zero]
   | succ k ih => exact expect_sum_abs_succ_le hh δ k ih
 
 end Probability
@@ -476,12 +435,12 @@ end Probability
 the `ℓ¹` distance. -/
 private theorem abs_sum_mul_boole_le [Fintype S] (d : S → ℝ) (hd : ∑ s, d s = 0) (F : S → Bool) :
     |∑ s, d s * (if F s = true then 1 else 0)| ≤ (∑ s, |d s|) / 2 := by
-  have hsplit := sum_filter_add_sum_filter_not univ (fun s => F s = true) d
-  have habs := sum_filter_add_sum_filter_not univ (fun s => F s = true) fun s => |d s|
-  have h₁ := abs_sum_le_sum_abs d (univ.filter fun s => F s = true)
-  have h₂ := abs_sum_le_sum_abs d (univ.filter fun s => ¬F s = true)
+  have h1 := sum_filter_add_sum_filter_not univ (fun s => F s = true) d
+  have h2 := sum_filter_add_sum_filter_not univ (fun s => F s = true) fun s => |d s|
+  have ha := abs_sum_le_sum_abs d (univ.filter fun s => F s = true)
+  have hb := abs_sum_le_sum_abs d (univ.filter fun s => ¬F s = true)
   rw [show ∑ s ∈ univ.filter (fun s => ¬F s = true), d s =
-      -∑ s ∈ univ.filter (fun s => F s = true), d s by linarith, abs_neg] at h₂
+      -∑ s ∈ univ.filter (fun s => F s = true), d s by linarith, abs_neg] at hb
   simp only [mul_boole, ← sum_filter]; linarith
 
 /-- **Nisan's generator fools time-dependent transition functions** [Nisan1992]: for a pairwise
@@ -500,9 +459,9 @@ theorem abs_dens_foldlIdx_blocks_sub_le [Fintype ι] [Fintype X] [DecidableEq X]
   · have : IsEmpty (Fin (2 ^ k) → X) := ⟨fun u => IsEmpty.false (u ⟨0, by positivity⟩)⟩
     simp [dens, Fintype.card_eq_zero]
   have : Nonempty ι := hh.nonempty (Classical.arbitrary X) (Classical.arbitrary X)
-  have hbound := expect_sum_abs_le hh δ k 0 (fun s => if s₀ = s then (1 : ℝ) else 0)
-    (fun _ => ite_nonneg zero_le_one le_rfl) (by simp only [sum_ite_eq, mem_univ, ite_true])
-  simp only [boole_mul, sum_ite_eq, mem_univ, ite_true] at hbound
+  have hbound := expect_sum_abs_le hh δ k 0 (fun s => if s₀ = s then 1 else 0)
+    (fun _ => ite_nonneg zero_le_one le_rfl) (by simp)
+  simp only [boole_mul, sum_ite_eq, mem_univ, ↓reduceIte] at hbound
   have hgen : (dens {z : X × (Fin k → ι) |
       F ((List.ofFn (blocks h k z.1 z.2)).foldlIdx δ s₀) = true} : ℝ) =
       𝔼 hs : Fin k → ι, ∑ s', genP h δ 0 k hs s₀ s' * (if F s' = true then 1 else 0) := by
@@ -511,25 +470,21 @@ theorem abs_dens_foldlIdx_blocks_sub_le [Fintype ι] [Fintype X] [DecidableEq X]
       expect_comp_eq_sum (fun x => (List.ofFn (blocks h k x hs)).foldlIdx δ s₀)
         fun s' => if F s' = true then 1 else 0
   have huni : (dens {u : Fin (2 ^ k) → X | F ((List.ofFn u).foldlIdx δ s₀) = true} : ℝ) =
-      𝔼 _hs : Fin k → ι, ∑ s', uniP δ 0 (2 ^ k) s₀ s' * (if F s' = true then 1 else 0) := by
+      𝔼 _ : Fin k → ι, ∑ s', uniP δ 0 (2 ^ k) s₀ s' * (if F s' = true then 1 else 0) := by
     rw [Fintype.expect_const, ← Fintype.expect_boole]
     exact expect_comp_eq_sum (fun u : Fin (2 ^ k) → X => (List.ofFn u).foldlIdx δ s₀)
       fun s' => if F s' = true then 1 else 0
   rw [hgen, huni, ← expect_sub_distrib]
   calc |𝔼 hs : Fin k → ι, (∑ s', genP h δ 0 k hs s₀ s' * (if F s' = true then 1 else 0) -
         ∑ s', uniP δ 0 (2 ^ k) s₀ s' * (if F s' = true then 1 else 0))|
-      ≤ 𝔼 hs : Fin k → ι, (∑ s', |genP h δ 0 k hs s₀ s' - uniP δ 0 (2 ^ k) s₀ s'|) / 2 := by
-        refine (abs_expect_le _ _).trans (expect_le_expect fun hs _ => ?_)
-        rw [← sum_sub_distrib]
-        simp only [← sub_mul]
-        refine abs_sum_mul_boole_le _ ?_ F
-        rw [sum_sub_distrib]
-        simp only [genP, uniP, sum_prob, sub_self]
+      ≤ 𝔼 hs : Fin k → ι, (∑ s', |genP h δ 0 k hs s₀ s' - uniP δ 0 (2 ^ k) s₀ s'|) / 2 :=
+        (abs_expect_le _ _).trans <| expect_le_expect fun hs _ => by
+          simp only [← sum_sub_distrib, ← sub_mul]
+          exact abs_sum_mul_boole_le _ (by simp [sum_sub_distrib, genP, uniP, sum_prob]) F
     _ ≤ (2 ^ k - 1) * (Fintype.card S / √(Fintype.card X)) / 2 := by
         rw [← expect_div]
         gcongr
-    _ = (2 ^ k - 1) * Fintype.card S / (2 * √(Fintype.card X)) := by
-        rw [mul_div_assoc', div_div, mul_comm (√_) 2]
+    _ = (2 ^ k - 1) * Fintype.card S / (2 * √(Fintype.card X)) := by ring
 
 /-- **Most hash seeds of Nisan's generator are good**: for a pairwise independent family
 `h i : X → X` and every transition function `δ` with states `S`, the fraction of the hash seeds
@@ -551,25 +506,23 @@ theorem dens_hashSeeds_far_le [Fintype ι] [Fintype X] [DecidableEq X] [Fintype 
   rcases isEmpty_or_nonempty X with hX | hX
   · have : IsEmpty (Fin (2 ^ k) → X) := ⟨fun u => IsEmpty.false (u ⟨0, by positivity⟩)⟩
     simp [dens, Fintype.card_eq_zero, not_lt.2 hε.le]
-  have hbound (s : S) := expect_sum_abs_le hh δ k 0 (fun s₀ => if s = s₀ then (1 : ℝ) else 0)
-    (fun _ => ite_nonneg zero_le_one le_rfl) (by simp only [sum_ite_eq, mem_univ, ite_true])
-  simp only [boole_mul, sum_ite_eq, mem_univ, ite_true] at hbound
+  have hbound (s : S) := by
+    have := expect_sum_abs_le hh δ k 0 (fun s₀ => if s = s₀ then 1 else 0)
+      (fun _ => ite_nonneg zero_le_one le_rfl) (by simp)
+    simpa only [boole_mul, sum_ite_eq, mem_univ, ↓reduceIte] using this
   rw [← Fintype.expect_boole]
-  calc 𝔼 hs : Fin k → ι,
-        (if ∃ s, ε < ∑ s', |(dens {x : X | (List.ofFn (blocks h k x hs)).foldlIdx δ s = s'} : ℝ) -
-          dens {u : Fin (2 ^ k) → X | (List.ofFn u).foldlIdx δ s = s'}| then (1 : ℝ) else 0)
-      ≤ 𝔼 hs : Fin k → ι, ∑ s, (∑ s', |genP h δ 0 k hs s s' - uniP δ 0 (2 ^ k) s s'|) / ε := by
-        refine expect_le_expect fun hs _ => ?_
-        have hnn (s : S) : 0 ≤ (∑ s', |genP h δ 0 k hs s s' - uniP δ 0 (2 ^ k) s s'|) / ε :=
-          div_nonneg (sum_nonneg fun _ _ => abs_nonneg _) hε.le
-        split_ifs with hfar
-        · obtain ⟨s, hs⟩ := hfar
-          exact ((one_le_div hε).2 hs.le).trans (single_le_sum (fun s _ => hnn s) (mem_univ s))
-        · exact sum_nonneg fun s _ => hnn s
+  calc _ ≤ 𝔼 hs : Fin k → ι, ∑ s, (∑ s', |genP h δ 0 k hs s s' - uniP δ 0 (2 ^ k) s s'|) / ε :=
+        expect_le_expect fun hs _ => by
+          have hnn (s : S) : 0 ≤ (∑ s', |genP h δ 0 k hs s s' - uniP δ 0 (2 ^ k) s s'|) / ε :=
+            div_nonneg (sum_nonneg fun _ _ => abs_nonneg _) hε.le
+          split_ifs with hfar
+          · obtain ⟨s, hs⟩ := hfar
+            exact ((one_le_div hε).2 hs.le).trans (single_le_sum (fun s _ => hnn s) (mem_univ s))
+          · exact sum_nonneg fun s _ => hnn s
     _ = ∑ s, (𝔼 hs : Fin k → ι, ∑ s', |genP h δ 0 k hs s s' - uniP δ 0 (2 ^ k) s s'|) / ε := by
         rw [expect_sum_comm]
         simp only [expect_div]
-    _ ≤ ∑ _s : S, (2 ^ k - 1) * (Fintype.card S / √(Fintype.card X)) / ε :=
+    _ ≤ ∑ _ : S, (2 ^ k - 1) * (Fintype.card S / √(Fintype.card X)) / ε :=
         sum_le_sum fun s _ => div_le_div_of_nonneg_right (hbound s) hε.le
     _ = Fintype.card S * ((2 ^ k - 1) * Fintype.card S / √(Fintype.card X)) / ε := by
         rw [sum_const, card_univ, nsmul_eq_mul]
@@ -600,11 +553,11 @@ theorem secure_generator [Fintype ι] [Nonempty ι] [Fintype X] [Nonempty X] [De
   rw [Generator.advantage, Generator.toReal_realExperiment_pure,
     Generator.toReal_idealExperiment_pure]
   have hk : (1 : ℝ≥0) ≤ 2 ^ k := one_le_pow₀ one_le_two
-  have := abs_dens_eval_blocks_sub_le hh k P
-  rw [Fintype.card_fin] at this
-  simp only [NNReal.coe_div, NNReal.coe_mul, NNReal.coe_sub hk, NNReal.coe_pow, NNReal.coe_ofNat,
-    NNReal.coe_one, NNReal.coe_natCast, Real.coe_sqrt]
-  exact this
+  have h := abs_dens_eval_blocks_sub_le hh k P
+  rw [Fintype.card_fin] at h
+  simp only [generator_apply, NNReal.coe_div, NNReal.coe_mul, NNReal.coe_sub hk, NNReal.coe_pow,
+    NNReal.coe_ofNat, NNReal.coe_one, NNReal.coe_natCast, Real.coe_sqrt]
+  exact h
 
 end Nisan
 

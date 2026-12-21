@@ -14,9 +14,8 @@ public import CslibFrontier.Crypto.Primitives.PRG.WeightedRichardson.Constructio
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Crypto.Primitives.PRG.Nisan.Bits
 import CslibFrontier.Foundations.Data.Finset.Expect
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.GCongr
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -145,48 +144,29 @@ private theorem nat_le_two_pow_clog (n : ℕ) : n ≤ 2 ^ Nat.clog 2 n :=
 
 private theorem card_cutConfig_le_two_pow_clog (L k : ℕ) :
     Fintype.card (CutConfig L k) ≤ 2 ^ (k * Nat.clog 2 (L + 1)) := by
-  calc Fintype.card (CutConfig L k)
-      ≤ (L + 1) ^ k := card_cutConfig_le_pow L k
-    _ ≤ (2 ^ Nat.clog 2 (L + 1)) ^ k := Nat.pow_le_pow_left (nat_le_two_pow_clog (L + 1)) k
-    _ = 2 ^ (k * Nat.clog 2 (L + 1)) := by rw [← pow_mul, Nat.mul_comm]
+  rw [Nat.mul_comm, pow_mul]
+  exact (card_cutConfig_le_pow L k).trans (Nat.pow_le_pow_left (nat_le_two_pow_clog _) k)
 
 private theorem eight_mul_sq_le_two_pow {n : ℕ} (hn : 11 ≤ n) : 8 * n ^ 2 ≤ 2 ^ n := by
-  induction n with
-  | zero => omega
-  | succ n ih =>
-    by_cases hn11 : 11 ≤ n
-    · have hih := ih hn11
-      rw [pow_succ' 2 n]
-      nlinarith
-    · obtain rfl : n = 10 := by omega
-      norm_num
+  refine Nat.le_induction (by norm_num) (fun n hn ih => ?_) n hn
+  rw [pow_succ' 2 n]
+  nlinarith
 
 private theorem richardson_truncation_le {L t : ℕ} {δ₀ : ℝ} (hL : 1 ≤ L) (hδ₀ : 0 ≤ δ₀)
     (hsmall : 4 * (L : ℝ) * δ₀ ≤ ((2 * (L + 1) : ℕ) : ℝ)⁻¹) :
     (4 * (L : ℝ) * δ₀) ^ richardsonOrder L t ≤ ((2 : ℝ) ^ (t + 1))⁻¹ := by
   have hlog_pos : 1 ≤ Nat.log2 (2 * (L + 1)) := (Nat.le_log2 (by omega)).mpr (by omega)
-  have h2pow_le : 2 ^ Nat.log2 (2 * (L + 1)) ≤ 2 * (L + 1) := Nat.log2_self_le (by omega)
   have hk_mul : t + 1 ≤ richardsonOrder L t * Nat.log2 (2 * (L + 1)) := by
+    have := Nat.div_add_mod (t + 1) (Nat.log2 (2 * (L + 1)))
+    have := Nat.mod_lt (t + 1) hlog_pos
     dsimp only [richardsonOrder]
-    rw [Nat.add_mul, one_mul]
-    have hdiv := Nat.div_add_mod (t + 1) (Nat.log2 (2 * (L + 1)))
-    have hmod := Nat.mod_lt (t + 1) hlog_pos
-    rw [Nat.mul_comm] at hdiv
-    omega
+    nlinarith
   have hden : (2 : ℝ) ^ (t + 1) ≤ ((2 * (L + 1) : ℕ) : ℝ) ^ richardsonOrder L t := by
-    calc (2 : ℝ) ^ (t + 1)
-        ≤ (2 : ℝ) ^ (richardsonOrder L t * Nat.log2 (2 * (L + 1))) :=
-          pow_le_pow_right₀ one_le_two hk_mul
-      _ = ((2 : ℝ) ^ Nat.log2 (2 * (L + 1))) ^ richardsonOrder L t := by
-          rw [Nat.mul_comm, pow_mul]
-      _ ≤ ((2 * (L + 1) : ℕ) : ℝ) ^ richardsonOrder L t := by
-          gcongr
-          exact_mod_cast h2pow_le
-  calc (4 * (L : ℝ) * δ₀) ^ richardsonOrder L t
-      ≤ (((2 * (L + 1) : ℕ) : ℝ)⁻¹) ^ richardsonOrder L t :=
-        pow_le_pow_left₀ (by positivity) hsmall _
-    _ = (((2 * (L + 1) : ℕ) : ℝ) ^ richardsonOrder L t)⁻¹ := inv_pow _ _
-    _ ≤ ((2 : ℝ) ^ (t + 1))⁻¹ := inv_anti₀ (by positivity) hden
+    exact_mod_cast (Nat.pow_le_pow_right Nat.two_pos hk_mul).trans <| by
+      rw [Nat.mul_comm, pow_mul]
+      exact Nat.pow_le_pow_left (Nat.log2_self_le (by omega)) _
+  exact (pow_le_pow_left₀ (by positivity) hsmall _).trans <|
+    (inv_pow _ _).trans_le (inv_anti₀ (by positivity) hden)
 
 /-- Numerator absorption bound for `cayley_tower_error_le`: `(s₀ + 2) + 2 * (2 * M) * d ≤ 2 ^ M`. -/
 private theorem cayley_tower_num_le {s₀ L w t bW k d M : ℕ} (hL : 1 ≤ L) (ht : 1 ≤ t)
@@ -197,18 +177,14 @@ private theorem cayley_tower_num_le {s₀ L w t bW k d M : ℕ} (hL : 1 ≤ L) (
   have hclL : 1 ≤ Nat.clog 2 (L + 1) := Nat.clog_pos Nat.one_lt_two (by omega)
   have hcls : 2 ≤ Nat.clog 2 (s₀ + 4) :=
     (Nat.lt_clog_iff_pow_lt Nat.one_lt_two).mpr (by omega : 2 ^ 1 < s₀ + 4)
-  have hkm : 2 ≤ k * (Nat.clog 2 (L + 1) + bW + 1) := by nlinarith
-  have hM11 : 11 ≤ M := by omega
-  have h2md : 2 * (2 * M) * d ≤ 4 * M ^ 2 := by nlinarith
-  have h8 : 8 * M ^ 2 ≤ 2 ^ M := eight_mul_sq_le_two_pow hM11
-  have hpow1 : 2 ^ M = 2 ^ (M - 2) * 2 ^ 2 := by
-    rw [← pow_add, Nat.sub_add_cancel (by omega)]
-  have hs0_le : s₀ + 2 ≤ 2 ^ (M - 2) :=
+  have hM11 : 11 ≤ M := by nlinarith
+  have h8 := eight_mul_sq_le_two_pow hM11
+  have hpow : 2 ^ M = 2 ^ (M - 2) * 2 ^ 2 := by rw [← pow_add, Nat.sub_add_cancel (by omega)]
+  have hs0 : s₀ + 2 ≤ 2 ^ (M - 2) :=
     (by omega : s₀ + 2 ≤ s₀ + 4).trans <|
-      (nat_le_two_pow_clog (s₀ + 4)).trans (Nat.pow_le_pow_right Nat.zero_lt_two (by omega))
-  have hnat : s₀ + 2 + 2 * (2 * M) * d ≤ 2 ^ M :=
-    (Nat.add_le_add hs0_le h2md).trans (by omega : 2 ^ (M - 2) + 4 * M ^ 2 ≤ 2 ^ M)
-  exact_mod_cast hnat
+      (nat_le_two_pow_clog _).trans (Nat.pow_le_pow_right Nat.two_pos (by omega))
+  have h2md : 2 * (2 * M) * d ≤ 4 * M ^ 2 := by nlinarith [show d ≤ M by omega]
+  exact_mod_cast (show s₀ + 2 + 2 * (2 * M) * d ≤ 2 ^ M by omega)
 
 private theorem cayley_tower_error_le {s₀ L w t bW : ℕ} {S : Type} [Fintype S]
     (hL : 1 ≤ L) (ht : 1 ≤ t) (hSw : Fintype.card S ≤ w) :
@@ -219,47 +195,27 @@ private theorem cayley_tower_error_le {s₀ L w t bW : ℕ} {S : Type} [Fintype 
         2 ^ richardsonEdgeHalfBits s₀ L w t bW) *
       √(Fintype.card S) * (2 : ℝ) ^ (richardsonOrder L t - 1) *
       ((2 : ℝ) ^ bW) ^ richardsonOrder L t ≤ ((2 : ℝ) ^ (t + 1))⁻¹ := by
-  let k := richardsonOrder L t
-  let d := richardsonTowerDepth L t
-  let M : ℕ := t + k * (Nat.clog 2 (L + 1) + bW + 1) + d +
+  set k := richardsonOrder L t
+  set d := richardsonTowerDepth L t
+  set M : ℕ := t + k * (Nat.clog 2 (L + 1) + bW + 1) + d +
     Nat.clog 2 (w + 1) + Nat.clog 2 (s₀ + 4) + 6
-  -- Step 1: Bound each factor individually by a power of `2`.
-  have hnum_small : (((s₀ + 2 : ℕ) : ℝ) + 2 * ((2 * M : ℕ) : ℝ) * d) ≤ (2 : ℝ) ^ M :=
-    cayley_tower_num_le hL ht (Nat.succ_pos _) rfl
-  have hcut_le : (Fintype.card (CutConfig L k) : ℝ) ≤ (2 : ℝ) ^ (k * Nat.clog 2 (L + 1)) := by
+  have hnum := cayley_tower_num_le (k := k) (d := d) (M := M) hL ht (Nat.succ_pos _) rfl
+  have hcut : (Fintype.card (CutConfig L k) : ℝ) ≤ (2 : ℝ) ^ (k * Nat.clog 2 (L + 1)) := by
     exact_mod_cast card_cutConfig_le_two_pow_clog L k
-  have h2d_le : (2 : ℝ) ^ d - 1 ≤ (2 : ℝ) ^ d := sub_le_self _ zero_le_one
-  have hsqrt_le : √(Fintype.card S) ≤ (2 : ℝ) ^ Nat.clog 2 (w + 1) := by
-    have hSw' : (Fintype.card S : ℝ) ≤ (2 : ℝ) ^ Nat.clog 2 (w + 1) := by
-      exact_mod_cast (hSw.trans (Nat.le_succ w)).trans (nat_le_two_pow_clog (w + 1))
-    exact Real.sqrt_le_iff.mpr
-      ⟨by positivity, hSw'.trans (le_self_pow₀ (one_le_pow₀ one_le_two) (by decide))⟩
-  have h2k_le : (2 : ℝ) ^ (k - 1) ≤ (2 : ℝ) ^ k :=
-    pow_le_pow_right₀ one_le_two (Nat.sub_le k 1)
+  have hsqrt : √(Fintype.card S) ≤ (2 : ℝ) ^ Nat.clog 2 (w + 1) :=
+    Real.sqrt_le_iff.mpr ⟨by positivity,
+      (by exact_mod_cast (hSw.trans (Nat.le_succ w)).trans (nat_le_two_pow_clog _) :
+        (Fintype.card S : ℝ) ≤ (2 : ℝ) ^ Nat.clog 2 (w + 1)).trans
+        (le_self_pow₀ (one_le_pow₀ one_le_two) (by decide))⟩
   have h2d_nn : (0 : ℝ) ≤ (2 : ℝ) ^ d - 1 := sub_nonneg.mpr (one_le_pow₀ one_le_two)
-  -- Step 2: Combine all powers of `2` and compare the total exponent against `M`.
-  let e : ℕ := k * Nat.clog 2 (L + 1) + d + Nat.clog 2 (w + 1) + k + k * bW
-  have he : e + (t + 1) ≤ M := by
-    have hdist : k * (Nat.clog 2 (L + 1) + bW + 1) = k * Nat.clog 2 (L + 1) + k * bW + k := by
-      ring
-    dsimp only [e, M]
-    omega
-  calc (Fintype.card (CutConfig L k) : ℝ) * ((2 : ℝ) ^ d - 1) *
-        (((s₀ + 2 : ℕ) + 2 * ((2 * M : ℕ) : ℝ) * d) / 2 ^ (2 * M)) * √(Fintype.card S) *
-        (2 : ℝ) ^ (k - 1) * ((2 : ℝ) ^ bW) ^ k
-      ≤ (2 : ℝ) ^ (k * Nat.clog 2 (L + 1)) * (2 : ℝ) ^ d *
-          ((2 : ℝ) ^ M / (2 : ℝ) ^ (2 * M)) * (2 : ℝ) ^ Nat.clog 2 (w + 1) *
-          (2 : ℝ) ^ k * ((2 : ℝ) ^ bW) ^ k := by gcongr
-    _ = (2 : ℝ) ^ e / (2 : ℝ) ^ M := by
-        have hpow_e : (2 : ℝ) ^ e =
-            (2 : ℝ) ^ (k * Nat.clog 2 (L + 1)) * (2 : ℝ) ^ d *
-              (2 : ℝ) ^ Nat.clog 2 (w + 1) * (2 : ℝ) ^ k * (2 : ℝ) ^ (k * bW) := by
-          simp only [e, pow_add]
-        rw [two_mul M, pow_add (2 : ℝ) M M, hpow_e, ← pow_mul, Nat.mul_comm bW k]
-        field_simp
+  have h2d : (2 : ℝ) ^ d - 1 ≤ (2 : ℝ) ^ d := sub_le_self _ zero_le_one
+  have h2k : (2 : ℝ) ^ (k - 1) ≤ (2 : ℝ) ^ k := pow_le_pow_right₀ one_le_two (Nat.sub_le k 1)
+  calc _ ≤ (2 : ℝ) ^ (k * Nat.clog 2 (L + 1)) * (2 : ℝ) ^ d * ((2 : ℝ) ^ M / (2 : ℝ) ^ (2 * M)) *
+          (2 : ℝ) ^ Nat.clog 2 (w + 1) * (2 : ℝ) ^ k * ((2 : ℝ) ^ bW) ^ k := by gcongr
     _ ≤ ((2 : ℝ) ^ (t + 1))⁻¹ := by
-        rw [div_le_iff₀ (by positivity), inv_mul_eq_div, le_div_iff₀ (by positivity), ← pow_add]
-        exact pow_le_pow_right₀ one_le_two he
+        field_simp
+        simp only [← pow_mul, ← pow_add]
+        exact pow_le_pow_right₀ one_le_two (by dsimp only [M]; nlinarith)
 
 /-- Algebraic / non-uniform finite-function step for black-box Richardson–INW WPRG error reduction
 (this does not formalize logspace-uniform `MultiTapeTM` evaluation as in
@@ -288,54 +244,41 @@ theorem exists_richardsonINW_error_reduction {s₀ L w t bW : ℕ}
   let k := richardsonOrder L t
   let d := richardsonTowerDepth L t
   let m := richardsonEdgeHalfBits s₀ L w t bW
-  have hk1 : 1 ≤ k := Nat.succ_pos _
   have hkd : k ≤ 2 ^ d := nat_le_two_pow_clog k
-  have hm_ne : m ≠ 0 := by
-    dsimp only [m, richardsonEdgeHalfBits]
-    omega
-  obtain ⟨T, hT⟩ := exists_cayleyTower (s₀ + 2) d hm_ne
+  obtain ⟨T, hT⟩ :=
+    exists_cayleyTower (s₀ + 2) d (m := m) (by dsimp only [m, richardsonEdgeHalfBits]; omega)
   let W := base.richardsonINW hkd T
-  -- Step 1: Combine Richardson truncation and Cayley-tower mixing bounds to get row-`ℓ₁` error.
   have hrow : ∀ (S : Type) [Fintype S] [DecidableEq S], Fintype.card S ≤ w →
       ∀ (P : ReadOnceProgram L S Bool) (s : S),
         ∑ u : S, |W.intervalMatrix P 0 L s u - intervalProd (stepMatrix P) 0 L s u| ≤
           ((2 : ℝ) ^ t)⁻¹ := fun S _ _ hSw P s => by
     have hδ₀ : 0 ≤ δ₀ := (abs_nonneg _).trans (hbaseFool S hSw P)
-    have hmain := base.sum_abs_intervalMatrix_richardsonINW_sub_le hk1 hkd T
-      (one_le_pow₀ one_le_two) hbaseW hT (fun Q => hbaseFool S hSw Q) P s
-    have hhalf : ((2 : ℝ) ^ (t + 1))⁻¹ + ((2 : ℝ) ^ (t + 1))⁻¹ = ((2 : ℝ) ^ t)⁻¹ := by
-      rw [pow_succ', mul_inv]
-      ring
-    exact hmain.trans ((add_le_add (richardson_truncation_le hL hδ₀ hsmall)
-      (cayley_tower_error_le hL ht hSw)).trans_eq hhalf)
-  -- Step 2: Assemble the seed-space cardinality, `L₁`-weight, and acceptance-fooling bounds.
+    exact (base.sum_abs_intervalMatrix_richardsonINW_sub_le (Nat.succ_pos _) hkd T
+      (one_le_pow₀ one_le_two) hbaseW hT (fun Q => hbaseFool S hSw Q) P s).trans <|
+      (add_le_add (richardson_truncation_le hL hδ₀ hsmall)
+        (cayley_tower_error_le hL ht hSw)).trans_eq (by simp only [pow_succ', mul_inv]; ring)
   refine ⟨T, {
     spectralExpansion_le := hT
-    card_seed_le := ?_
-    l1Weight_le := ?_
+    card_seed_le := by
+      rw [Fintype.card_prod, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
+      refine (Nat.mul_le_mul_right _ (card_cutConfig_le_two_pow_clog L k)).trans_eq ?_
+      rw [← pow_add]
+      exact congrArg (2 ^ ·) (by dsimp only [k, d, m]; omega)
+    l1Weight_le :=
+      (base.l1Weight_richardsonINW_le (Nat.succ_pos _) hkd T (one_le_pow₀ one_le_two)
+        hbaseW).trans <| by
+        have hcut : (Fintype.card (CutConfig L k) : ℝ) ≤ (L + 1 : ℝ) ^ k := by
+          exact_mod_cast card_cutConfig_le_pow L k
+        have h2 : (2 : ℝ) ^ (k - 1) ≤ (2 : ℝ) ^ k := pow_le_pow_right₀ one_le_two (Nat.sub_le k 1)
+        calc _ ≤ (L + 1 : ℝ) ^ k * (2 : ℝ) ^ k * ((2 : ℝ) ^ bW) ^ k := by gcongr
+          _ = _ := by
+              simp only [Nat.cast_mul, Nat.cast_add, Nat.cast_one, Nat.cast_ofNat, mul_pow]
+              ring
     rowL1_le := hrow
     foolsWidth := fun S _ hSw P => by
       classical
       exact W.foolsProgram_of_sum_abs_intervalMatrix_le P (hrow S hSw P P.start)
   }⟩
-  · rw [Fintype.card_prod, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
-    calc Fintype.card (CutConfig L k) * 2 ^ (s₀ + 2 + 2 * m * d)
-        ≤ 2 ^ (k * Nat.clog 2 (L + 1)) * 2 ^ (s₀ + 2 + 2 * m * d) :=
-          Nat.mul_le_mul_right _ (card_cutConfig_le_two_pow_clog L k)
-      _ = 2 ^ (s₀ + k * Nat.clog 2 (L + 1) + 2 + 2 * m * d) := by
-          rw [← pow_add]
-          congr 1
-          omega
-  · refine (base.l1Weight_richardsonINW_le hk1 hkd T (one_le_pow₀ one_le_two) hbaseW).trans ?_
-    have hcut : (Fintype.card (CutConfig L k) : ℝ) ≤ (L + 1 : ℝ) ^ k := by
-      exact_mod_cast card_cutConfig_le_pow L k
-    have h2 : (2 : ℝ) ^ (k - 1) ≤ (2 : ℝ) ^ k := pow_le_pow_right₀ one_le_two (Nat.sub_le k 1)
-    calc (Fintype.card (CutConfig L k) : ℝ) * (2 : ℝ) ^ (k - 1) * ((2 : ℝ) ^ bW) ^ k
-        ≤ (L + 1 : ℝ) ^ k * (2 : ℝ) ^ k * ((2 : ℝ) ^ bW) ^ k := by gcongr
-      _ = ((2 * (L + 1) : ℕ) : ℝ) ^ k * ((2 : ℝ) ^ bW) ^ k := by
-          rw [← mul_pow]
-          push_cast
-          ring
 
 /-! ### Algebraic Nisan–Richardson WPRG instantiation -/
 
@@ -373,43 +316,37 @@ def nisanBaseWPRG (L w : ℕ) : WeightedPRG (BitString (nisanBaseSeedLen L w)) B
 width-`w` length-`L` Boolean ROBP with error at most `(8 * L * (L + 1))⁻¹`. -/
 theorem foolsWidth_nisanBaseWPRG {L w : ℕ} (hL : 1 ≤ L) :
     (nisanBaseWPRG L w).FoolsWidth w ((8 * L * (L + 1) : ℕ) : ℝ)⁻¹ := by
-  let r := Nat.clog 2 L
-  let a := Nat.clog 2 w
-  let n₀ := nisanBaseBlockLen L w
-  have hn₀_pos : 1 ≤ n₀ := by
-    dsimp only [n₀, nisanBaseBlockLen]
-    omega
+  set r := Nat.clog 2 L
+  set a := Nat.clog 2 w
+  set n₀ := nisanBaseBlockLen L w
   have hLL' : L ≤ 2 ^ r * n₀ :=
-    (nat_le_two_pow_clog L).trans (Nat.le_mul_of_pos_right _ hn₀_pos)
+    (nat_le_two_pow_clog L).trans
+      (Nat.le_mul_of_pos_right _ (by dsimp only [n₀, nisanBaseBlockLen]; omega))
   intro S _ hSw P
-  change ((WeightedPRG.ofGenerator fun z i =>
-      Nisan.bitGenerator n₀ r z (Fin.castLE hLL' i)).reindex _).FoolsProgram P _
-  rw [WeightedPRG.foolsProgram_reindex]
+  rw [show (nisanBaseWPRG L w).FoolsProgram P _ ↔
+    (WeightedPRG.ofGenerator fun z i =>
+      Nisan.bitGenerator n₀ r z (Fin.castLE hLL' i)).FoolsProgram P _
+    from WeightedPRG.foolsProgram_reindex ..]
   refine foolsProgram_truncate hLL' (Nisan.bitGenerator n₀ r) P ?_
   rw [WeightedPRG.FoolsProgram, WeightedPRG.evalExpect_ofGenerator, Fintype.expect_boole]
   refine (Nisan.abs_dens_eval_bitGenerator_sub_le n₀ r (padProgram (2 ^ r * n₀) P)).trans ?_
   have hsqrt : √((2 : ℝ) ^ n₀) = (2 : ℝ) ^ (3 * r + a + 4) := by
-    have hsq : (2 : ℝ) ^ n₀ = ((2 : ℝ) ^ (3 * r + a + 4)) ^ 2 := by
-      dsimp only [n₀, nisanBaseBlockLen]
-      rw [mul_comm, pow_mul]
-    rw [hsq]
-    exact Real.sqrt_sq (by positivity)
-  rw [hsqrt, div_le_iff₀ (by positivity), ← div_eq_inv_mul, le_div_iff₀ (by positivity)]
-  have hLr : (L : ℝ) ≤ (2 : ℝ) ^ r := by exact_mod_cast nat_le_two_pow_clog L
+    rw [show (2 : ℝ) ^ n₀ = ((2 : ℝ) ^ (3 * r + a + 4)) ^ 2 by rw [← pow_mul, mul_comm],
+      Real.sqrt_sq (by positivity)]
+  have hLr : (L : ℝ) ≤ (2 : ℝ) ^ r := by cast_linarith [nat_le_two_pow_clog L]
   have hL1 : (L + 1 : ℝ) ≤ 2 * (2 : ℝ) ^ r := by
-    rw [two_mul]
-    exact add_le_add hLr (one_le_pow₀ one_le_two)
+    cast_linarith [hLr, (one_le_pow₀ one_le_two : (1 : ℝ) ≤ 2 ^ r)]
   have hSw' : (Fintype.card S : ℝ) ≤ (2 : ℝ) ^ a := by
-    exact_mod_cast hSw.trans (nat_le_two_pow_clog w)
+    cast_linarith [hSw.trans (nat_le_two_pow_clog w)]
   have h2r_sub : (2 : ℝ) ^ r - 1 ≤ (2 : ℝ) ^ r := sub_le_self _ zero_le_one
   have h2r_nn : (0 : ℝ) ≤ (2 : ℝ) ^ r - 1 := sub_nonneg.mpr (one_le_pow₀ one_le_two)
-  calc ((2 : ℝ) ^ r - 1) * (Fintype.card S : ℝ) * ((8 * L * (L + 1) : ℕ) : ℝ)
-      = ((2 : ℝ) ^ r - 1) * (Fintype.card S : ℝ) * (8 * (L : ℝ) * (L + 1 : ℝ)) := by
-        push_cast
-        ring
-    _ ≤ (2 : ℝ) ^ r * (2 : ℝ) ^ a * (8 * (2 : ℝ) ^ r * (2 * (2 : ℝ) ^ r)) := by gcongr
+  rw [hsqrt]
+  field_simp
+  push_cast
+  calc ((2 : ℝ) ^ r - 1) * (Fintype.card S : ℝ) * (8 * (L : ℝ) * (L + 1 : ℝ))
+      ≤ (2 : ℝ) ^ r * (2 : ℝ) ^ a * (8 * (2 : ℝ) ^ r * (2 * (2 : ℝ) ^ r)) := by gcongr
     _ = (2 : ℝ) ^ (3 * r + a + 4) := by
-        rw [pow_add, pow_add, mul_comm 3 r, pow_mul]
+        simp only [pow_add, mul_comm 3 r, pow_mul]
         ring
     _ ≤ 2 * (2 : ℝ) ^ (3 * r + a + 4) := le_mul_of_one_le_left (by positivity) one_le_two
 
@@ -445,24 +382,16 @@ theorem exists_nisanRichardson_wprg {L w t : ℕ} (hL : 1 ≤ L) (ht : 1 ≤ t) 
         (richardsonTowerDepth L t),
       IsRichardsonINWReduction (Nat.le_pow_clog (by decide : 1 < 2) (richardsonOrder L t))
         (nisanBaseWPRG L w) w t (((2 * (L + 1) : ℕ) : ℝ) ^ richardsonOrder L t) τ := by
-  have hbaseW : ∀ y, |(nisanBaseWPRG L w).weight y| ≤ (2 : ℝ) ^ 0 := fun y => by
-    simp only [nisanBaseWPRG, WeightedPRG.reindex, WeightedPRG.ofGenerator, abs_one, pow_zero,
-      le_refl]
-  have hsmall :
-      4 * (L : ℝ) * ((8 * L * (L + 1) : ℕ) : ℝ)⁻¹ ≤ ((2 * (L + 1) : ℕ) : ℝ)⁻¹ := by
-    have hLpos : (0 : ℝ) < L := by exact_mod_cast hL
-    have hL1pos : (0 : ℝ) < (L + 1 : ℝ) := by positivity
-    push_cast
-    field_simp
-    nlinarith
   obtain ⟨τ, hτ⟩ := exists_richardsonINW_error_reduction (bW := 0) hL ht (nisanBaseWPRG L w)
-    hbaseW (foolsWidth_nisanBaseWPRG hL) hsmall
-  exact ⟨τ, {
-    spectralExpansion_le := hτ.spectralExpansion_le
-    card_seed_le := hτ.card_seed_le
-    l1Weight_le := by simpa only [pow_zero, one_pow, mul_one] using hτ.l1Weight_le
-    rowL1_le := hτ.rowL1_le
-    foolsWidth := hτ.foolsWidth
-  }⟩
+    (fun _ => by simp only [nisanBaseWPRG, WeightedPRG.reindex, WeightedPRG.ofGenerator,
+      abs_one, pow_zero, le_refl])
+    (foolsWidth_nisanBaseWPRG hL)
+    (by
+      have : (0 : ℝ) < L := Nat.cast_pos.mpr hL
+      push_cast
+      field_simp
+      nlinarith)
+  exact ⟨τ, { hτ with
+    l1Weight_le := by simpa only [pow_zero, one_pow, mul_one] using hτ.l1Weight_le }⟩
 
 end Cslib.Crypto.PRG

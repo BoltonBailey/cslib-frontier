@@ -19,7 +19,6 @@ import CslibFrontier.Foundations.Combinatorics.Expander.Mixing
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.List.FoldlIdx
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -179,24 +178,23 @@ noncomputable def errSum : {k : ℕ} → {V : Type} → Tower X k V → ℝ
 /-- The weighted spectral error sum is nonnegative. -/
 theorem errSum_nonneg {k : ℕ} {V : Type} (T : Tower X k V) : 0 ≤ T.errSum := by
   induction T with
-  | base => simp
-  | step prev G ih =>
+  | base => exact le_rfl
+  | step _ G ih =>
     rw [errSum_step]
-    have := G.spectralExpansion_nonneg
-    linarith
+    linarith [G.spectralExpansion_nonneg]
 
 /-- Every expander in the tower `T` has spectral expansion at most `lam`. -/
 def AllSpectralLe (lam : ℝ) : {k : ℕ} → {V : Type} → Tower X k V → Prop
   | _, _, .base => True
   | _, _, @Tower.step _ _ _ _ _ _ _ prev G => prev.AllSpectralLe lam ∧ G.spectralExpansion ≤ lam
 
-theorem allSpectralLe_base (lam : ℝ) : (Tower.base : Tower X 0 X).AllSpectralLe lam := by
+theorem allSpectralLe_base (lam : ℝ) : (Tower.base : Tower X 0 X).AllSpectralLe lam :=
   trivial
 
 theorem allSpectralLe_step_iff {k : ℕ} {V D : Type} [Fintype V] [Fintype D] [Nonempty D]
     {lam : ℝ} (prev : Tower X k V) (G : RotationMap V D) :
-    (prev.step G).AllSpectralLe lam ↔ prev.AllSpectralLe lam ∧ G.spectralExpansion ≤ lam := by
-  rfl
+    (prev.step G).AllSpectralLe lam ↔ prev.AllSpectralLe lam ∧ G.spectralExpansion ≤ lam :=
+  Iff.rfl
 
 /-- Uniform spectral bound: if every level has expansion at most `lam`, then
 `T.errSum ≤ (2 ^ k - 1) * lam`. -/
@@ -205,9 +203,8 @@ theorem errSum_le_of_allSpectralLe {k : ℕ} {V : Type} {lam : ℝ} (T : Tower X
   induction T with
   | base => simp
   | step prev G ih =>
-    obtain ⟨hprev, hG⟩ := (allSpectralLe_step_iff prev G).mp h
     rw [errSum_step, pow_succ]
-    linarith [ih hprev]
+    linarith [ih h.1, h.2]
 
 /-- Total seed length in bits: `log₂ |X| + ∑_{j=1}^k log₂ |D_j|`. -/
 noncomputable def seedBits [Fintype X] [Nonempty X] : {k : ℕ} → {V : Type} → Tower X k V → ℝ
@@ -233,17 +230,13 @@ theorem seedBits_eq_logb_card [hFX₀ : Fintype X] [Nonempty X] {k : ℕ} {V : T
     (T : Tower X k V) : T.seedBits = Real.logb 2 (Fintype.card V) := by
   revert ‹Fintype V›
   induction T with
-  | base =>
-    intro hFX
-    obtain rfl := Subsingleton.elim hFX hFX₀
-    rfl
-  | @step k V D hFV hFD hND prev G ih =>
+  | base => intro hFX; obtain rfl := Subsingleton.elim hFX hFX₀; rfl
+  | @step _ V D _ _ _ prev _ ih =>
     intro hFVD
     obtain rfl := Subsingleton.elim hFVD (instFintypeProd V D)
-    have : Nonempty V := prev.nonempty_seed
-    have hVpos : (Fintype.card V : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-    have hDpos : (Fintype.card D : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-    rw [seedBits_step, ih, Fintype.card_prod, Nat.cast_mul, Real.logb_mul hVpos hDpos]
+    have := prev.nonempty_seed
+    rw [seedBits_step, ih, Fintype.card_prod, Nat.cast_mul,
+      Real.logb_mul (by positivity) (by positivity)]
 
 end Tower
 
@@ -256,10 +249,8 @@ variable {V D S : Type*} [Fintype V] [Fintype D] [Nonempty D] [Fintype S]
 /-- For `h : V → ℝ` with values in `[0, 1]`, the variance `𝔼 h² - (𝔼 h)²` is at most `1 / 4`. -/
 private theorem variance_le_quarter {h : V → ℝ} (h0 : ∀ v, 0 ≤ h v) (h1 : ∀ v, h v ≤ 1) :
     𝔼 v, h v ^ 2 - (𝔼 v, h v) ^ 2 ≤ 1 / 4 := by
-  have hsq : 𝔼 v, h v ^ 2 ≤ 𝔼 v, h v :=
-    expect_le_expect fun v _ => by nlinarith [h0 v, h1 v]
-  have hquad : (𝔼 v, h v) - (𝔼 v, h v) ^ 2 ≤ 1 / 4 := by nlinarith [sq_nonneg (𝔼 v, h v - 1 / 2)]
-  linarith
+  nlinarith [expect_le_expect fun v (_ : v ∈ univ) => show h v ^ 2 ≤ h v by nlinarith [h0 v, h1 v],
+    sq_nonneg (𝔼 v, h v - 1 / 2)]
 
 omit [Nonempty D] in
 /-- Rewrites the single-step INW vs. independent transition discrepancy as the sum over middle
@@ -272,27 +263,15 @@ private theorem inwStep_sub_eq_sum_cov (G : RotationMap V D)
           ∑ m, (𝔼 v, A v s m) * (𝔼 u, B u m t)) * φ t) =
       ∑ m, (𝔼 v, (∑ s, π s * A v s m) * G.walk (fun u => ∑ t, B u m t * φ t) v -
         (𝔼 v, ∑ s, π s * A v s m) * (𝔼 u, ∑ t, B u m t * φ t)) := by
-  have h1 : (∑ s, π s * ∑ t, (𝔼 v, 𝔼 i, ∑ m, A v s m * B (G.neighbor v i) m t) * φ t) =
-      ∑ m, 𝔼 v, (∑ s, π s * A v s m) * G.walk (fun u => ∑ t, B u m t * φ t) v := by
-    trans 𝔼 v, 𝔼 i, ∑ m, ∑ s, ∑ t, π s * A v s m * (B (G.neighbor v i) m t * φ t)
-    · simp only [mul_sum, expect_mul, mul_expect, sum_mul, mul_assoc, ← expect_sum_comm]
-      refine expect_congr rfl fun v _ => expect_congr rfl fun i _ => ?_
-      exact (sum_congr rfl fun _ _ => sum_comm).trans sum_comm
-    · rw [← expect_sum_comm]
-      refine expect_congr rfl fun v _ => ?_
-      rw [expect_sum_comm]
-      refine sum_congr rfl fun m _ => ?_
-      simp only [walk_apply, mul_expect, sum_mul, mul_sum, mul_assoc]
-      exact expect_congr rfl fun _ _ => sum_comm
-  have h2 : (∑ s, π s * ∑ t, (∑ m, (𝔼 v, A v s m) * (𝔼 u, B u m t)) * φ t) =
-      ∑ m, (𝔼 v, ∑ s, π s * A v s m) * (𝔼 u, ∑ t, B u m t * φ t) := by
-    trans ∑ m, ∑ s, ∑ t, (𝔼 v, π s * A v s m) * (𝔼 u, B u m t * φ t)
-    · simp only [mul_sum, sum_mul, ← mul_expect, ← expect_mul, mul_assoc]
-      exact (sum_congr rfl fun _ _ => sum_comm).trans sum_comm
-    · refine (sum_congr rfl fun m _ => ?_).symm
-      simp only [expect_sum_comm, sum_mul, mul_sum]
-      exact sum_comm
-  simp only [sub_mul, mul_sub, sum_sub_distrib, h1, h2]
+  simp only [sub_mul, mul_sub, sum_sub_distrib]
+  congr 1
+  · simp only [walk_apply, mul_sum, expect_mul, mul_expect, sum_mul, mul_assoc, ← expect_sum_comm]
+    refine expect_congr rfl fun v _ => expect_congr rfl fun i _ => ?_
+    exact (sum_congr rfl fun _ _ => sum_comm).trans <| sum_comm.trans <|
+      sum_congr rfl fun _ _ => sum_comm
+  · simp only [expect_sum_comm, mul_sum, sum_mul, ← mul_expect, ← expect_mul, mul_assoc]
+    exact (sum_congr rfl fun _ _ => sum_comm).trans <| sum_comm.trans <|
+      sum_congr rfl fun _ _ => sum_comm
 
 /-- **Single-step ROBP expander-mixing bound for `[0, 1]`-valued tests**
 [ImpagliazzoNisanWigderson1994]: for any `D`-regular rotation map `G` on `V`, any initial
@@ -309,66 +288,46 @@ theorem abs_sum_indicator_inwStep_sub_le (G : RotationMap V D)
         ((𝔼 v, 𝔼 i, ∑ m, A v s m * B (G.neighbor v i) m t) -
           ∑ m, (𝔼 v, A v s m) * (𝔼 u, B u m t)) * φ t| ≤
       G.spectralExpansion * Real.sqrt (Fintype.card S) / 2 := by
-  let f : S → V → ℝ := fun m v => ∑ s, π s * A v s m
-  let g : S → V → ℝ := fun m u => ∑ t, B u m t * φ t
-  have hf0 (m : S) (v : V) : 0 ≤ f m v :=
-    sum_nonneg fun s _ => mul_nonneg (hπ0 s) (hA0 v s m)
-  have hf_sum (v : V) : ∑ m, f m v = 1 := by
-    simp only [f]
-    rw [sum_comm]
-    simp only [← mul_sum, hA1, mul_one, hπ1]
-  have hf1 (m : S) (v : V) : f m v ≤ 1 := by
-    have := single_le_sum (fun m' _ => hf0 m' v) (mem_univ m)
-    linarith [hf_sum v]
-  have hg0 (m : S) (u : V) : 0 ≤ g m u :=
-    sum_nonneg fun t _ => mul_nonneg (hB0 u m t) (hφ0 t)
-  have hg1 (m : S) (u : V) : g m u ≤ 1 := by
-    calc g m u ≤ ∑ t, B u m t * 1 :=
-          sum_le_sum fun t _ => mul_le_mul_of_nonneg_left (hφ1 t) (hB0 u m t)
-      _ = 1 := by simp [hB1]
-  -- Apply expander mixing on each `m`, then Cauchy–Schwarz across `m : S`
-  let vf : S → ℝ := fun m => 𝔼 v, f m v ^ 2 - (𝔼 v, f m v) ^ 2
-  let vg : S → ℝ := fun m => 𝔼 u, g m u ^ 2 - (𝔼 u, g m u) ^ 2
-  have hvf0 (m : S) : 0 ≤ vf m := sub_nonneg.2 (sq_expect_le_expect_sq univ (f m))
-  have hvg0 (m : S) : 0 ≤ vg m := sub_nonneg.2 (sq_expect_le_expect_sq univ (g m))
-  have hmix (m : S) :
-      |𝔼 v, f m v * G.walk (g m) v - (𝔼 v, f m v) * (𝔼 u, g m u)| ≤
-        G.spectralExpansion * (Real.sqrt (vf m) * Real.sqrt (vg m)) := by
-    have hsq := G.sq_expect_mul_walk_pow_sub_le 1 (f m) (g m)
-    simp only [pow_one, mul_one] at hsq
-    refine abs_le_of_sq_le_sq ?_ (by positivity)
-    rw [mul_pow, mul_pow, Real.sq_sqrt (hvf0 m), Real.sq_sqrt (hvg0 m), ← mul_assoc]
-    exact hsq
+  let f m v := ∑ s, π s * A v s m
+  let g m u := ∑ t, B u m t * φ t
+  let vf m := 𝔼 v, f m v ^ 2 - (𝔼 v, f m v) ^ 2
+  let vg m := 𝔼 u, g m u ^ 2 - (𝔼 u, g m u) ^ 2
+  have hf0 m v : 0 ≤ f m v := sum_nonneg fun s _ => mul_nonneg (hπ0 s) (hA0 v s m)
+  have hf_sum v : ∑ m, f m v = 1 := by
+    simp only [f]; rw [sum_comm]; simp only [← mul_sum, hA1, mul_one, hπ1]
+  have hf1 m v : f m v ≤ 1 :=
+    (single_le_sum (fun m' _ => hf0 m' v) (mem_univ m)).trans_eq (hf_sum v)
+  have hg0 m u : 0 ≤ g m u := sum_nonneg fun t _ => mul_nonneg (hB0 u m t) (hφ0 t)
+  have hg1 m u : g m u ≤ 1 :=
+    (sum_le_sum fun t _ => mul_le_mul_of_nonneg_left (hφ1 t) (hB0 u m t)).trans_eq (by simp [hB1])
+  have hvf0 m : 0 ≤ vf m := sub_nonneg.2 (sq_expect_le_expect_sq univ (f m))
+  have hvg0 m : 0 ≤ vg m := sub_nonneg.2 (sq_expect_le_expect_sq univ (g m))
   have hsum_vf : ∑ m, vf m ≤ 1 := by
     rcases isEmpty_or_nonempty V with hV | hV
     · simp [vf]
     · calc ∑ m, vf m ≤ ∑ m, 𝔼 v, f m v := sum_le_sum fun m _ => by
-              have h1 : 𝔼 v, f m v ^ 2 ≤ 𝔼 v, f m v :=
-                expect_le_expect fun v _ => by nlinarith [hf0 m v, hf1 m v]
-              have h2 : 0 ≤ (𝔼 v, f m v) ^ 2 := sq_nonneg _
-              dsimp only [vf]; linarith
-        _ = 𝔼 v, ∑ m, f m v := (expect_sum_comm _ _ _).symm
-        _ = 1 := by simp [hf_sum]
-  have hsum_vg : ∑ m, vg m ≤ (Fintype.card S : ℝ) / 4 := by
-    calc ∑ m, vg m ≤ ∑ _m : S, (1 / 4 : ℝ) :=
-          sum_le_sum fun m _ => variance_le_quarter (hg0 m) (hg1 m)
-      _ = (Fintype.card S : ℝ) / 4 := by
-          rw [sum_const, card_univ, nsmul_eq_mul]; ring
+              linarith [expect_le_expect fun v (_ : v ∈ univ) =>
+                show f m v ^ 2 ≤ f m v by nlinarith [hf0 m v, hf1 m v], sq_nonneg (𝔼 v, f m v)]
+        _ = 1 := by rw [← expect_sum_comm]; simp [hf_sum]
+  have hsum_vg : ∑ m, vg m ≤ (Fintype.card S : ℝ) / 4 :=
+    (sum_le_sum fun m _ => variance_le_quarter (hg0 m) (hg1 m)).trans_eq <| by
+      rw [sum_const, card_univ, nsmul_eq_mul]; ring
   rw [inwStep_sub_eq_sum_cov]
   calc |∑ m, (𝔼 v, f m v * G.walk (g m) v - (𝔼 v, f m v) * (𝔼 u, g m u))|
-      ≤ ∑ m, |𝔼 v, f m v * G.walk (g m) v - (𝔼 v, f m v) * (𝔼 u, g m u)| :=
-        abs_sum_le_sum_abs _ _
+      ≤ ∑ m, |𝔼 v, f m v * G.walk (g m) v - (𝔼 v, f m v) * (𝔼 u, g m u)| := abs_sum_le_sum_abs _ _
     _ ≤ ∑ m, G.spectralExpansion * (Real.sqrt (vf m) * Real.sqrt (vg m)) :=
-        sum_le_sum fun m _ => hmix m
-    _ = G.spectralExpansion * ∑ m, Real.sqrt (vf m) * Real.sqrt (vg m) := (mul_sum ..).symm
-    _ ≤ G.spectralExpansion * (Real.sqrt (∑ m, vf m) * Real.sqrt (∑ m, vg m)) :=
-        mul_le_mul_of_nonneg_left (Real.sum_sqrt_mul_sqrt_le univ hvf0 hvg0)
+        sum_le_sum fun m _ => abs_le_of_sq_le_sq (by
+          rw [mul_pow, mul_pow, Real.sq_sqrt (hvf0 m), Real.sq_sqrt (hvg0 m), ← mul_assoc]
+          simpa only [pow_one, mul_one] using G.sq_expect_mul_walk_pow_sub_le 1 (f m) (g m))
+          (by positivity)
+    _ ≤ G.spectralExpansion * (Real.sqrt (∑ m, vf m) * Real.sqrt (∑ m, vg m)) := by
+        rw [← mul_sum]
+        exact mul_le_mul_of_nonneg_left (Real.sum_sqrt_mul_sqrt_le univ hvf0 hvg0)
           G.spectralExpansion_nonneg
-    _ ≤ G.spectralExpansion * (Real.sqrt 1 * Real.sqrt ((Fintype.card S : ℝ) / 4)) := by
-        gcongr
+    _ ≤ G.spectralExpansion * (Real.sqrt 1 * Real.sqrt ((Fintype.card S : ℝ) / 4)) := by gcongr
     _ = G.spectralExpansion * Real.sqrt (Fintype.card S) / 2 := by
         rw [Real.sqrt_one, one_mul, Real.sqrt_div (Nat.cast_nonneg _),
-          show (4 : ℝ) = 2 ^ 2 by norm_num, Real.sqrt_sq (by norm_num : (0 : ℝ) ≤ 2)]
+          show Real.sqrt 4 = 2 by rw [show (4 : ℝ) = 2 ^ 2 by norm_num, Real.sqrt_sq (by norm_num)]]
         ring
 
 /-- **Single-step ROBP `ℓ¹` expander-mixing bound** [ImpagliazzoNisanWigderson1994]:
@@ -386,48 +345,37 @@ theorem l1_inwStep_sub_le (G : RotationMap V D)
   rcases isEmpty_or_nonempty V with hV | hV
   · simp only [univ_eq_empty, expect_empty, mul_zero, sum_const_zero, sub_self, abs_zero]
     positivity
-  let d : S → ℝ := fun t => ∑ s, π s *
-    ((𝔼 v, 𝔼 i, ∑ m, A v s m * B (G.neighbor v i) m t) -
-      ∑ m, (𝔼 v, A v s m) * (𝔼 u, B u m t))
+  let d t := ∑ s, π s * ((𝔼 v, 𝔼 i, ∑ m, A v s m * B (G.neighbor v i) m t) -
+    ∑ m, (𝔼 v, A v s m) * (𝔼 u, B u m t))
   have hd0 : ∑ t, d t = 0 := by
-    have hsum1 : ∀ s, ∑ t, 𝔼 v, 𝔼 i, ∑ m, A v s m * B (G.neighbor v i) m t = 1 := fun s => by
-      simp_rw [← expect_sum_comm]
-      have hin (v : V) (i : D) : ∑ t, ∑ m, A v s m * B (G.neighbor v i) m t = 1 := by
-        rw [sum_comm]
-        simp only [← mul_sum, hB1, mul_one, hA1]
-      simp [hin]
-    have hsum2 : ∀ s, ∑ t, ∑ m, (𝔼 v, A v s m) * (𝔼 u, B u m t) = 1 := fun s => by
-      rw [sum_comm]
-      have hin (m : S) : ∑ t, 𝔼 u, B u m t = 1 := by
-        rw [← expect_sum_comm]
-        simp [hB1]
-      have hA_exp : ∑ m, 𝔼 v, A v s m = 1 := by
-        rw [← expect_sum_comm]
-        simp [hA1]
-      simp only [← mul_sum, hin, mul_one, hA_exp]
-    simp only [d]
-    rw [sum_comm]
+    simp only [d]; rw [sum_comm]
     refine sum_eq_zero fun s _ => ?_
-    rw [← mul_sum, sum_sub_distrib, hsum1 s, hsum2 s, sub_self, mul_zero]
-  let φ : S → ℝ := fun t => if 0 ≤ d t then 1 else 0
-  have hφ0 (t : S) : 0 ≤ φ t := by dsimp only [φ]; split_ifs <;> norm_num
-  have hφ1 (t : S) : φ t ≤ 1 := by dsimp only [φ]; split_ifs <;> norm_num
+    rw [← mul_sum, sum_sub_distrib]
+    have h1 : ∑ t, 𝔼 v, 𝔼 i, ∑ m, A v s m * B (G.neighbor v i) m t = 1 := by
+      simp_rw [← expect_sum_comm]
+      have h (v : V) (i : D) : ∑ t, ∑ m, A v s m * B (G.neighbor v i) m t = 1 := by
+        rw [sum_comm]; simp only [← mul_sum, hB1, mul_one, hA1]
+      simp [h]
+    have h2 : ∑ t, ∑ m, (𝔼 v, A v s m) * (𝔼 u, B u m t) = 1 := by
+      rw [sum_comm]
+      simp only [← mul_sum, ← expect_sum_comm, hB1, hA1, Fintype.expect_const, mul_one]
+    rw [h1, h2, sub_self, mul_zero]
+  let φ t : ℝ := if 0 ≤ d t then 1 else 0
   have hl1 : ∑ t, |d t| = 2 * ∑ t, d t * φ t := by
-    have hterm (t : S) : |d t| = 2 * (d t * φ t) - d t := by
+    have hterm t : |d t| = 2 * (d t * φ t) - d t := by
       dsimp only [φ]
       split_ifs with hdt
       · rw [abs_of_nonneg hdt]; ring
       · rw [abs_of_neg (not_le.mp hdt)]; ring
-    simp_rw [hterm]
-    rw [sum_sub_distrib, ← mul_sum, hd0, sub_zero]
-  have hbound := abs_sum_indicator_inwStep_sub_le G A B π φ hπ0 hπ1 hA0 hA1 hB0 hB1 hφ0 hφ1
+    simp_rw [hterm, sum_sub_distrib, ← mul_sum, hd0, sub_zero]
+  have hbound := abs_sum_indicator_inwStep_sub_le G A B π φ hπ0 hπ1 hA0 hA1 hB0 hB1
+    (fun t => by dsimp only [φ]; split_ifs <;> norm_num)
+    (fun t => by dsimp only [φ]; split_ifs <;> norm_num)
   have hrew : ∑ t, d t * φ t = ∑ s, π s * ∑ t,
       ((𝔼 v, 𝔼 i, ∑ m, A v s m * B (G.neighbor v i) m t) -
         ∑ m, (𝔼 v, A v s m) * (𝔼 u, B u m t)) * φ t := by
     sum_ring [d]
-  rw [hl1, hrew]
-  have hle := (le_abs_self _).trans hbound
-  linarith
+  linarith [hl1, hrew, (le_abs_self _).trans hbound]
 
 end SingleStep
 
@@ -453,13 +401,7 @@ private theorem runMat_append [Fintype S] [DecidableEq S] (δ : ℕ → S → X 
     (l₁ l₂ : List X) (s s'' : S) :
     runMat δ t (l₁ ++ l₂) s s'' =
       ∑ s', runMat δ t l₁ s s' * runMat δ (t + l₁.length) l₂ s' s'' := by
-  simp only [runMat, List.foldlIdx_append]
-  rw [Finset.sum_eq_single (l₁.foldlIdx δ s t)]
-  · simp
-  · intro s' _ hs'
-    simp [Ne.symm hs']
-  · intro h
-    exact absurd (mem_univ _) h
+  simp only [runMat, List.foldlIdx_append, boole_mul, sum_ite_eq, mem_univ, ↓reduceIte]
 
 /-- Uniform transition matrix of `n` i.i.d. uniform letters from `X` starting at time `t`. -/
 private noncomputable def uniMat [Fintype X] [DecidableEq S] (δ : ℕ → S → X → S) (t n : ℕ)
@@ -499,14 +441,8 @@ private theorem uniMat_add [Fintype X] [Fintype S] [DecidableEq S] (δ : ℕ →
   rfl
 
 private theorem genMat_base [Fintype X] [DecidableEq S] (δ : ℕ → S → X → S) (t : ℕ) (s s' : S) :
-    genMat (Tower.base : Tower X 0 X) δ t s s' = uniMat δ t (2 ^ 0) s s' := by
-  let e : X ≃ (Fin (2 ^ 0) → X) :=
-    { toFun := fun x _ => x
-      invFun := fun u => u ⟨0, Nat.one_pos⟩
-      left_inv := fun _ => rfl
-      right_inv := fun u => funext fun j => congrArg u (Fin.ext (Nat.lt_one_iff.1 j.isLt).symm) }
-  rw [genMat, uniMat]
-  exact Fintype.expect_equiv e _ _ fun _ => rfl
+    genMat (Tower.base : Tower X 0 X) δ t s s' = uniMat δ t (2 ^ 0) s s' :=
+  Fintype.expect_equiv (Equiv.funUnique (Fin 1) X).symm _ _ fun _ => rfl
 
 /-- Right-multiplication by a row-stochastic matrix is `ℓ¹`-nonexpansive. -/
 private theorem l1_mul_stochastic_le [Fintype S] (v : S → ℝ) (M : S → S → ℝ)
@@ -514,10 +450,9 @@ private theorem l1_mul_stochastic_le [Fintype S] (v : S → ℝ) (M : S → S �
     ∑ t, |∑ s, v s * M s t| ≤ ∑ s, |v s| := by
   calc ∑ t, |∑ s, v s * M s t|
       ≤ ∑ t, ∑ s, |v s| * M s t := sum_le_sum fun t _ =>
-        (abs_sum_le_sum_abs _ _).trans_eq (sum_congr rfl fun s _ => by
-          rw [abs_mul, abs_of_nonneg (hM0 s t)])
-    _ = ∑ s, |v s| * ∑ t, M s t := by rw [sum_comm]; simp_rw [← mul_sum]
-    _ = ∑ s, |v s| := by simp [hM1]
+        (abs_sum_le_sum_abs _ _).trans_eq <| sum_congr rfl fun s _ => by
+          rw [abs_mul, abs_of_nonneg (hM0 s t)]
+    _ = ∑ s, |v s| := by rw [sum_comm]; simp [← mul_sum, hM1]
 
 /-- Algebraic triangle split for one INW induction step: decomposes `π (C - U₁ U₂)` into the
 expander-mixing error `π (C - P₁ P₂)`, the first-half error `π (P₁ - U₁) P₂`, and the second-half
@@ -537,18 +472,15 @@ private theorem l1_inw_step_split [Fintype S] (π : S → ℝ) (C P₁ P₂ U₁
     rw [sum_comm (s := univ) (t := univ) (f := fun m s => π s * (P₁ s m - U₁ s m) * P₂ m s''),
       sum_comm (s := univ) (t := univ) (f := fun m s => π s * U₁ s m * (P₂ m s'' - U₂ m s''))]
     sum_ring
-  calc ∑ s'', |∑ s, π s * (C s s'' - ∑ m, U₁ s m * U₂ m s'')|
-      ≤ ∑ s'', (|∑ s, π s * (C s s'' - ∑ m, P₁ s m * P₂ m s'')| +
+  calc _ ≤ ∑ s'', (|∑ s, π s * (C s s'' - ∑ m, P₁ s m * P₂ m s'')| +
           |∑ m, (∑ s, π s * (P₁ s m - U₁ s m)) * P₂ m s''| +
           |∑ m, (∑ s, π s * U₁ s m) * (P₂ m s'' - U₂ m s'')|) :=
         sum_le_sum fun s'' _ => by
           rw [hsplit s'']
           exact (abs_add_le _ _).trans (add_le_add (abs_add_le _ _) le_rfl)
-    _ = (∑ s'', |∑ s, π s * (C s s'' - ∑ m, P₁ s m * P₂ m s'')|) +
-        (∑ s'', |∑ m, (∑ s, π s * (P₁ s m - U₁ s m)) * P₂ m s''|) +
-        (∑ s'', |∑ m, (∑ s, π s * U₁ s m) * (P₂ m s'' - U₂ m s'')|) := by
-          rw [sum_add_distrib, sum_add_distrib]
-    _ ≤ _ := add_le_add (add_le_add le_rfl (l1_mul_stochastic_le _ P₂ hP₂0 hP₂1)) le_rfl
+    _ ≤ _ := by
+        simp only [sum_add_distrib]
+        exact add_le_add (add_le_add le_rfl (l1_mul_stochastic_le _ P₂ hP₂0 hP₂1)) le_rfl
 
 /-- Inductive core of `l1_foldlIdx_blocks_sub_le` for nonempty alphabets `X`. -/
 private theorem l1_genMat_sub_uniMat_le [hFX₀ : Fintype X] [Nonempty X] [Fintype S] [DecidableEq S]
@@ -562,50 +494,41 @@ private theorem l1_genMat_sub_uniMat_le [hFX₀ : Fintype X] [Nonempty X] [Finty
     intro hFX
     obtain rfl := Subsingleton.elim hFX hFX₀
     simp [genMat_base]
-  | @step k V D hFV hFD hND prev G ih =>
+  | @step k V D _ _ _ prev G ih =>
     intro hFVD
     obtain rfl := Subsingleton.elim hFVD (instFintypeProd V D)
-    set A : V → S → S → ℝ := fun v => runMat δ t (List.ofFn (prev.blocks v))
-    set B : V → S → S → ℝ := fun u => runMat δ (t + 2 ^ k) (List.ofFn (prev.blocks u))
-    set P₁ := genMat prev δ t
-    set P₂ := genMat prev δ (t + 2 ^ k)
+    let A v := runMat δ t (List.ofFn (prev.blocks v))
+    let B u := runMat δ (t + 2 ^ k) (List.ofFn (prev.blocks u))
     set U₁ := uniMat δ t (2 ^ k)
-    set U₂ := uniMat δ (t + 2 ^ k) (2 ^ k)
-    have hgen_step (s s'' : S) :
+    have hgen_step s s'' :
         genMat (prev.step G) δ t s s'' =
           𝔼 v : V, 𝔼 i : D, ∑ m, A v s m * B (G.neighbor v i) m s'' := by
       rw [genMat, Fintype.expect_prod_type]
-      refine expect_congr rfl fun v _ => expect_congr rfl fun i _ => ?_
-      rw [Tower.ofFn_blocks_step, runMat_append, List.length_ofFn]
-    have huni_step (s s'' : S) :
-        uniMat δ t (2 ^ (k + 1)) s s'' = ∑ m, U₁ s m * U₂ m s'' := by
-      rw [pow_succ, mul_two]
-      exact uniMat_add δ t (2 ^ k) (2 ^ k) s s''
-    have hmix := l1_inwStep_sub_le G A B π hπ0 hπ1
-      (fun _ _ _ => runMat_nonneg ..) (fun _ _ => sum_runMat ..)
-      (fun _ _ _ => runMat_nonneg ..) (fun _ _ => sum_runMat ..)
-    have hρ0 (m : S) : 0 ≤ ∑ s, π s * U₁ s m :=
+      exact expect_congr rfl fun v _ => expect_congr rfl fun i _ => by
+        rw [Tower.ofFn_blocks_step, runMat_append, List.length_ofFn]
+    have huni_step s s'' :
+        uniMat δ t (2 ^ (k + 1)) s s'' = ∑ m, U₁ s m * uniMat δ (t + 2 ^ k) (2 ^ k) m s'' := by
+      rw [pow_succ, mul_two, uniMat_add]
+    have hρ0 m : 0 ≤ ∑ s, π s * U₁ s m :=
       sum_nonneg fun s _ => mul_nonneg (hπ0 s) (uniMat_nonneg ..)
     have hρ1 : ∑ m, ∑ s, π s * U₁ s m = 1 := by
-      rw [sum_comm]
-      simp only [← mul_sum, U₁, sum_uniMat, mul_one, hπ1]
-    have hleft := ih t π hπ0 hπ1
-    have hright := ih (t + 2 ^ k) (fun m => ∑ s, π s * U₁ s m) hρ0 hρ1
-    calc ∑ s'', |∑ s, π s * (genMat (prev.step G) δ t s s'' - uniMat δ t (2 ^ (k + 1)) s s'')|
-        = ∑ s'', |∑ s, π s *
-            ((𝔼 v, 𝔼 i, ∑ m, A v s m * B (G.neighbor v i) m s'') - ∑ m, U₁ s m * U₂ m s'')| := by
-          simp_rw [hgen_step, huni_step]
-      _ ≤ (∑ s'', |∑ s, π s * ((𝔼 v, 𝔼 i, ∑ m, A v s m * B (G.neighbor v i) m s'') -
-              ∑ m, P₁ s m * P₂ m s'')|) +
-            (∑ m, |∑ s, π s * (P₁ s m - U₁ s m)|) +
-            (∑ s'', |∑ m, (∑ s, π s * U₁ s m) * (P₂ m s'' - U₂ m s'')|) :=
-          l1_inw_step_split π _ P₁ P₂ U₁ U₂ (fun _ _ => genMat_nonneg ..) (fun _ => sum_genMat ..)
+      rw [sum_comm]; simp only [← mul_sum, U₁, sum_uniMat, mul_one, hπ1]
+    simp_rw [hgen_step, huni_step]
+    calc _ ≤ (∑ s'', |∑ s, π s * ((𝔼 v, 𝔼 i, ∑ m, A v s m * B (G.neighbor v i) m s'') -
+              ∑ m, genMat prev δ t s m * genMat prev δ (t + 2 ^ k) m s'')|) +
+            (∑ m, |∑ s, π s * (genMat prev δ t s m - U₁ s m)|) +
+            (∑ s'', |∑ m, (∑ s, π s * U₁ s m) *
+              (genMat prev δ (t + 2 ^ k) m s'' - uniMat δ (t + 2 ^ k) (2 ^ k) m s'')|) :=
+          l1_inw_step_split π _ _ _ _ _ (fun _ _ => genMat_nonneg ..) (fun _ => sum_genMat ..)
       _ ≤ G.spectralExpansion * Real.sqrt (Fintype.card S) +
             Real.sqrt (Fintype.card S) * prev.errSum +
-            Real.sqrt (Fintype.card S) * prev.errSum :=
-          add_le_add (add_le_add hmix hleft) hright
-      _ = Real.sqrt (Fintype.card S) * (prev.step G).errSum := by
-          rw [Tower.errSum_step]; ring
+            Real.sqrt (Fintype.card S) * prev.errSum := by
+          gcongr
+          · exact l1_inwStep_sub_le G A B π hπ0 hπ1 (fun _ _ _ => runMat_nonneg ..)
+              (fun _ _ => sum_runMat ..) (fun _ _ _ => runMat_nonneg ..) (fun _ _ => sum_runMat ..)
+          · exact ih t π hπ0 hπ1
+          · exact ih (t + 2 ^ k) _ hρ0 hρ1
+      _ = Real.sqrt (Fintype.card S) * (prev.step G).errSum := by rw [Tower.errSum_step]; ring
 
 /-- **Recursive `k`-level `ℓ¹` fooling bound for the INW generator**
 [ImpagliazzoNisanWigderson1994]: for every tower `T : Tower X k V` over a nonempty finite
@@ -633,39 +556,28 @@ theorem abs_dens_foldlIdx_blocks_sub_le [Fintype X] [Nonempty X] [Fintype S]
       Real.sqrt (Fintype.card S) * T.errSum / 2 := by
   classical
   have : Nonempty V := T.nonempty_seed
-  have hl1 := l1_foldlIdx_blocks_sub_le T δ 0 (fun s => if s₀ = s then (1 : ℝ) else 0)
+  have hl1 := l1_foldlIdx_blocks_sub_le T δ 0 (fun s => if s₀ = s then 1 else 0)
     (fun _ => ite_nonneg zero_le_one le_rfl) (by simp)
-  simp only [boole_mul, sum_ite_eq, mem_univ, ite_true] at hl1
-  let d : S → ℝ := fun s' =>
-    (dens {v : V | (List.ofFn (T.blocks v)).foldlIdx δ s₀ = s'} : ℝ) -
-      dens {u : Fin (2 ^ k) → X | (List.ofFn u).foldlIdx δ s₀ = s'}
+  simp only [boole_mul, sum_ite_eq, mem_univ, ↓reduceIte] at hl1
+  let d s' : ℝ := (dens {v : V | (List.ofFn (T.blocks v)).foldlIdx δ s₀ = s'} : ℝ) -
+    dens {u : Fin (2 ^ k) → X | (List.ofFn u).foldlIdx δ s₀ = s'}
   have hd0 : ∑ s', d s' = 0 := by
-    simp only [d, sum_sub_distrib, ← Fintype.expect_boole]
-    have h1 : ∑ s', 𝔼 v : V, (if (List.ofFn (T.blocks v)).foldlIdx δ s₀ = s' then (1 : ℝ) else 0) =
-        1 := by
-      rw [← expect_sum_comm]
-      simp
-    have h2 : ∑ s', 𝔼 u : Fin (2 ^ k) → X,
-        (if (List.ofFn u).foldlIdx δ s₀ = s' then (1 : ℝ) else 0) = 1 := by
-      rw [← expect_sum_comm]
-      simp
-    linarith
-  have hacc_eq : (dens {v : V | F ((List.ofFn (T.blocks v)).foldlIdx δ s₀) = true} : ℝ) -
+    simp only [d, sum_sub_distrib, ← Fintype.expect_boole, ← expect_sum_comm, sum_ite_eq, mem_univ,
+      ↓reduceIte, Fintype.expect_const, sub_self]
+  have hacc : (dens {v : V | F ((List.ofFn (T.blocks v)).foldlIdx δ s₀) = true} : ℝ) -
       dens {u : Fin (2 ^ k) → X | F ((List.ofFn u).foldlIdx δ s₀) = true} =
       ∑ s' ∈ univ.filter (fun s' => F s' = true), d s' := by
     simp only [d, ← Fintype.expect_boole, sum_sub_distrib, ← expect_sum_comm]
     congr 1 <;> refine expect_congr rfl fun _ _ => ?_ <;> simp
-  have htwo : 2 * ∑ s' ∈ univ.filter (fun s' => F s' = true), d s' =
-      ∑ s', (if F s' = true then (1 : ℝ) else -1) * d s' := by
-    have hpt : ∀ s' : S, (if F s' = true then (1 : ℝ) else -1) * d s' =
-        2 * (if F s' = true then d s' else 0) - d s' := fun s' => by split_ifs <;> ring
-    simp_rw [hpt, sum_sub_distrib, ← mul_sum, ← sum_filter, hd0, sub_zero]
-  have habs_two : |2 * ∑ s' ∈ univ.filter (fun s' => F s' = true), d s'| ≤ ∑ s', |d s'| := by
-    rw [htwo]
-    refine (abs_sum_le_sum_abs _ _).trans_eq (sum_congr rfl fun s' _ => ?_)
-    split_ifs <;> simp
-  rw [abs_mul, abs_of_pos (by norm_num : (0 : ℝ) < 2)] at habs_two
-  rw [hacc_eq]
+  have habs : |2 * ∑ s' ∈ univ.filter (fun s' => F s' = true), d s'| ≤ ∑ s', |d s'| := by
+    rw [show 2 * ∑ s' ∈ univ.filter (fun s' => F s' = true), d s' =
+        ∑ s', (if F s' = true then (1 : ℝ) else -1) * d s' by
+      simp_rw [show ∀ s', (if F s' = true then (1 : ℝ) else -1) * d s' =
+          2 * (if F s' = true then d s' else 0) - d s' from fun _ => by split_ifs <;> ring,
+        sum_sub_distrib, ← mul_sum, ← sum_filter, hd0, sub_zero]]
+    exact (abs_sum_le_sum_abs _ _).trans_eq <| sum_congr rfl fun _ _ => by split_ifs <;> simp
+  rw [abs_mul, abs_of_pos two_pos] at habs
+  rw [hacc]
   linarith
 
 /-- **The INW generator fools read-once branching programs** [ImpagliazzoNisanWigderson1994]:
@@ -689,10 +601,8 @@ theorem abs_dens_eval_blocks_sub_le_of_allSpectralLe [Fintype X] [Nonempty X] [F
     |(dens {v : V | P.eval (T.blocks v) = true} : ℝ) -
         dens {u : Fin (2 ^ k) → X | P.eval u = true}| ≤
       ((2 ^ k : ℝ) - 1) * lam * Real.sqrt (Fintype.card S) / 2 := by
-  have h1 := abs_dens_eval_blocks_sub_le T P
-  have h2 := T.errSum_le_of_allSpectralLe hT
-  have hsq : 0 ≤ Real.sqrt (Fintype.card S) := Real.sqrt_nonneg _
-  nlinarith
+  nlinarith [abs_dens_eval_blocks_sub_le T P, T.errSum_le_of_allSpectralLe hT,
+    Real.sqrt_nonneg (Fintype.card S)]
 
 /-- **The INW generator is secure against read-once branching programs**
 [ImpagliazzoNisanWigderson1994]: no read-once branching program of width `w` and length `2 ^ k`
@@ -704,14 +614,7 @@ theorem secure_generator [Fintype X] [Nonempty X] {k : ℕ} {V : Type} [Fintype 
   rintro _ ⟨P, rfl⟩
   rw [Generator.advantage, Generator.toReal_realExperiment_pure,
     Generator.toReal_idealExperiment_pure]
-  have h := abs_dens_eval_blocks_sub_le T P
-  rw [Fintype.card_fin] at h
-  have hcoe : ((NNReal.sqrt w * Real.toNNReal T.errSum / 2 : ℝ≥0) : ℝ) =
-      Real.sqrt w * T.errSum / 2 := by
-    rw [NNReal.coe_div, NNReal.coe_mul, NNReal.coe_ofNat, Real.coe_sqrt, NNReal.coe_natCast,
-      Real.coe_toNNReal T.errSum T.errSum_nonneg]
-  rw [hcoe]
-  simpa only [Tower.generator_apply] using h
+  simpa [Real.coe_toNNReal T.errSum T.errSum_nonneg] using abs_dens_eval_blocks_sub_le T P
 
 end MultiLevel
 

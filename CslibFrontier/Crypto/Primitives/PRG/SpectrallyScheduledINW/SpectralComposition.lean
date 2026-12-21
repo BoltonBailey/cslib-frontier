@@ -126,129 +126,78 @@ mean-zero vectors `u, v ∈ 1^⊥`. -/
 
 theorem isDoublyStochastic_fnMat {h : Fin w → Fin w} (hh : Function.Bijective h) :
     IsDoublyStochastic (fnMat h) where
-  nonneg i j := by
-    dsimp only [fnMat]
-    split_ifs <;> norm_num
-  row_sum i := by simp [fnMat]
+  nonneg i j := by by_cases hij : h i = j <;> simp [fnMat, hij]
+  row_sum _ := by simp [fnMat]
   col_sum j := by
-    obtain ⟨i₀, hi₀⟩ := hh.2 j
-    rw [Finset.sum_eq_single i₀]
-    · simp [fnMat, hi₀]
-    · intro i _ hi
-      have hne : h i ≠ j := fun heq => hi (hh.1 (heq.trans hi₀.symm))
-      simp [fnMat, hne]
-    · intro hmem
-      exact absurd (mem_univ i₀) hmem
+    obtain ⟨i₀, rfl⟩ := hh.2 j
+    simp [fnMat, hh.1.eq_iff]
 
 theorem isDoublyStochastic_matMul {A B : Fin w → Fin w → ℝ}
     (hA : IsDoublyStochastic A) (hB : IsDoublyStochastic B) :
     IsDoublyStochastic (matMul A B) where
   nonneg i j := sum_nonneg fun m _ => mul_nonneg (hA.nonneg i m) (hB.nonneg m j)
-  row_sum i := by
-    simp only [matMul]
-    rw [sum_comm]
-    simp only [← mul_sum, hB.row_sum, mul_one, hA.row_sum]
-  col_sum j := by
-    simp only [matMul]
-    rw [sum_comm]
-    simp only [← sum_mul, hA.col_sum, one_mul, hB.col_sum]
+  row_sum i := (sum_comm (f := fun j m => A i m * B m j)).trans <| by
+    simp [← mul_sum, hB.row_sum, hA.row_sum]
+  col_sum j := (sum_comm (f := fun i m => A i m * B m j)).trans <| by
+    simp [← sum_mul, hA.col_sum, hB.col_sum]
 
 theorem preservesLeftZeroSum_of_isDoublyStochastic {M : Fin w → Fin w → ℝ}
-    (hM : IsDoublyStochastic M) : PreservesLeftZeroSum M := by
-  intro u hu
-  rw [sum_comm]
-  simp only [← mul_sum, hM.row_sum, mul_one, hu]
+    (hM : IsDoublyStochastic M) : PreservesLeftZeroSum M := fun u hu =>
+  (sum_comm (f := fun j i => u i * M i j)).trans (by simp [← mul_sum, hM.row_sum, hu])
 
 theorem preservesLeftZeroSum_matSub {A B : Fin w → Fin w → ℝ}
     (hA : PreservesLeftZeroSum A) (hB : PreservesLeftZeroSum B) :
-    PreservesLeftZeroSum (matSub A B) := by
-  intro u hu
-  have hrew : ∑ j, ∑ i, u i * matSub A B i j =
-      (∑ j, ∑ i, u i * A i j) - (∑ j, ∑ i, u i * B i j) := by
-    sum_ring [matSub]
-  rw [hrew, hA u hu, hB u hu, sub_self]
+    PreservesLeftZeroSum (matSub A B) := fun u hu => by
+  simp only [matSub, mul_sub, sum_sub_distrib, hA u hu, hB u hu, sub_self]
 
 theorem bilinearBoundOnZeroSum_mono {M : Fin w → Fin w → ℝ} {c₁ c₂ : ℝ}
-    (hle : c₁ ≤ c₂) (hM : BilinearBoundOnZeroSum M c₁) : BilinearBoundOnZeroSum M c₂ := by
-  intro u v hu hv
-  have h1 := hM u v hu hv
-  have hs : 0 ≤ Real.sqrt (∑ i, u i ^ 2) * Real.sqrt (∑ j, v j ^ 2) := by positivity
-  calc |∑ i, ∑ j, u i * M i j * v j|
-      ≤ c₁ * (Real.sqrt (∑ i, u i ^ 2) * Real.sqrt (∑ j, v j ^ 2)) := by
-        linarith [mul_assoc c₁ (Real.sqrt (∑ i, u i ^ 2)) (Real.sqrt (∑ j, v j ^ 2))]
-    _ ≤ c₂ * (Real.sqrt (∑ i, u i ^ 2) * Real.sqrt (∑ j, v j ^ 2)) :=
-        mul_le_mul_of_nonneg_right hle hs
-    _ = c₂ * Real.sqrt (∑ i, u i ^ 2) * Real.sqrt (∑ j, v j ^ 2) := by ring
+    (hle : c₁ ≤ c₂) (hM : BilinearBoundOnZeroSum M c₁) : BilinearBoundOnZeroSum M c₂ :=
+  fun u v hu hv => (hM u v hu hv).trans (by gcongr)
 
 theorem bilinearBoundOnZeroSum_zero :
-    BilinearBoundOnZeroSum (fun (_ _ : Fin w) => (0 : ℝ)) 0 := by
-  intro u v _ _
-  simp
+    BilinearBoundOnZeroSum (fun (_ _ : Fin w) => (0 : ℝ)) 0 := fun _ _ _ _ => by simp
 
 theorem bilinearBoundOnZeroSum_add {A B : Fin w → Fin w → ℝ} {c₁ c₂ : ℝ}
     (hA : BilinearBoundOnZeroSum A c₁) (hB : BilinearBoundOnZeroSum B c₂) :
-    BilinearBoundOnZeroSum (fun i j => A i j + B i j) (c₁ + c₂) := by
-  intro u v hu hv
-  have hrew : ∑ i, ∑ j, u i * (A i j + B i j) * v j =
-      (∑ i, ∑ j, u i * A i j * v j) + (∑ i, ∑ j, u i * B i j * v j) := by
-    simp only [mul_add, add_mul, sum_add_distrib]
-  rw [hrew]
-  calc |(∑ i, ∑ j, u i * A i j * v j) + (∑ i, ∑ j, u i * B i j * v j)|
-      ≤ |∑ i, ∑ j, u i * A i j * v j| + |∑ i, ∑ j, u i * B i j * v j| := abs_add_le _ _
-    _ ≤ c₁ * Real.sqrt (∑ i, u i ^ 2) * Real.sqrt (∑ j, v j ^ 2) +
-        c₂ * Real.sqrt (∑ i, u i ^ 2) * Real.sqrt (∑ j, v j ^ 2) :=
-        add_le_add (hA u v hu hv) (hB u v hu hv)
-    _ = (c₁ + c₂) * Real.sqrt (∑ i, u i ^ 2) * Real.sqrt (∑ j, v j ^ 2) := by ring
+    BilinearBoundOnZeroSum (fun i j => A i j + B i j) (c₁ + c₂) := fun u v hu hv => by
+  simp only [mul_add, add_mul, sum_add_distrib]
+  exact (abs_add_le _ _).trans (add_le_add (hA u v hu hv) (hB u v hu hv))
 
 theorem sqrt_sum_vecMul_sq_le_of_bilinearBound {M : Fin w → Fin w → ℝ} {c : ℝ}
     (hc : 0 ≤ c) (hpres : PreservesLeftZeroSum M) (hM : BilinearBoundOnZeroSum M c)
     {u : Fin w → ℝ} (hu : ∑ i, u i = 0) :
     Real.sqrt (∑ j, (∑ i, u i * M i j) ^ 2) ≤ c * Real.sqrt (∑ i, u i ^ 2) := by
   let y : Fin w → ℝ := fun j => ∑ i, u i * M i j
-  have hy0 : ∑ j, y j = 0 := hpres u hu
-  have hnn : 0 ≤ ∑ j, y j ^ 2 := sum_nonneg fun j _ => sq_nonneg _
-  have hform : ∑ j, y j ^ 2 = ∑ i, ∑ j, u i * M i j * y j := by
-    calc ∑ j, y j ^ 2 = ∑ j, (∑ i, u i * M i j) * y j :=
-          sum_congr rfl fun j _ => sq (y j)
-      _ = ∑ i, ∑ j, u i * M i j * y j := by sum_ring
-  have hle : ∑ j, y j ^ 2 ≤ c * Real.sqrt (∑ i, u i ^ 2) * Real.sqrt (∑ j, y j ^ 2) :=
-    hform.le.trans ((le_abs_self _).trans (hM u y hu hy0))
-  by_cases hzero : Real.sqrt (∑ j, y j ^ 2) = 0
-  · rw [hzero]
-    positivity
-  · have hpos : 0 < Real.sqrt (∑ j, y j ^ 2) :=
-      lt_of_le_of_ne (Real.sqrt_nonneg _) (Ne.symm hzero)
-    have hsq : Real.sqrt (∑ j, y j ^ 2) * Real.sqrt (∑ j, y j ^ 2) ≤
-        (c * Real.sqrt (∑ i, u i ^ 2)) * Real.sqrt (∑ j, y j ^ 2) := by
-      rwa [Real.mul_self_sqrt hnn]
-    exact le_of_mul_le_mul_right hsq hpos
+  have hform : ∑ j, y j ^ 2 = ∑ i, ∑ j, u i * M i j * y j :=
+    (sum_congr rfl fun j _ => sq (y j)).trans (by
+      change ∑ j, (∑ i, u i * M i j) * y j = ∑ i, ∑ j, u i * M i j * y j
+      sum_ring)
+  have hle : Real.sqrt (∑ j, y j ^ 2) ^ 2 ≤
+      c * Real.sqrt (∑ i, u i ^ 2) * Real.sqrt (∑ j, y j ^ 2) := by
+    rw [Real.sq_sqrt (by positivity)]
+    exact hform.le.trans ((le_abs_self _).trans (hM u y hu (hpres u hu)))
+  nlinarith [Real.sqrt_nonneg (∑ j, y j ^ 2), mul_nonneg hc (Real.sqrt_nonneg (∑ i, u i ^ 2))]
+
+/-- Factoring the bilinear form of a matrix product across the intermediate index. -/
+private theorem bilinear_matMul (P Q : Fin w → Fin w → ℝ) (u v : Fin w → ℝ) :
+    ∑ i, ∑ j, u i * matMul P Q i j * v j =
+      ∑ m, (∑ i, u i * P i m) * ∑ j, Q m j * v j := by
+  calc ∑ i, ∑ j, u i * matMul P Q i j * v j
+      = ∑ i, ∑ m, ∑ j, u i * P i m * (Q m j * v j) := sum_congr rfl fun i _ => by sum_ring [matMul]
+    _ = ∑ m, ∑ i, ∑ j, u i * P i m * (Q m j * v j) := sum_comm
+    _ = ∑ m, (∑ i, u i * P i m) * ∑ j, Q m j * v j := sum_congr rfl fun m _ => by sum_ring
 
 /-- Submultiplicativity of `BilinearBoundOnZeroSum` on `1^⊥`. -/
 theorem bilinearBoundOnZeroSum_matMul {A B : Fin w → Fin w → ℝ} {c₁ c₂ : ℝ}
     (hc₁ : 0 ≤ c₁) (hc₂ : 0 ≤ c₂)
     (hpres : PreservesLeftZeroSum A)
     (hA : BilinearBoundOnZeroSum A c₁) (hB : BilinearBoundOnZeroSum B c₂) :
-    BilinearBoundOnZeroSum (matMul A B) (c₁ * c₂) := by
-  intro u v hu hv
-  let y : Fin w → ℝ := fun m => ∑ i, u i * A i m
-  have hy0 : ∑ m, y m = 0 := hpres u hu
-  have hrew : ∑ i, ∑ j, u i * matMul A B i j * v j = ∑ m, ∑ j, y m * B m j * v j := by
-    calc ∑ i, ∑ j, u i * (∑ m, A i m * B m j) * v j
-        = ∑ i, ∑ j, ∑ m, u i * A i m * B m j * v j := by sum_ring
-      _ = ∑ m, ∑ i, ∑ j, u i * A i m * B m j * v j := by
-          calc _ = ∑ i, ∑ m, ∑ j, u i * A i m * B m j * v j :=
-                sum_congr rfl fun _ _ => sum_comm
-            _ = _ := sum_comm
-      _ = ∑ m, ∑ j, (∑ i, u i * A i m) * B m j * v j := by sum_ring
-  rw [hrew]
-  have h1 := hB y v hy0 hv
+    BilinearBoundOnZeroSum (matMul A B) (c₁ * c₂) := fun u v hu hv => by
+  rw [bilinear_matMul]
+  simp_rw [mul_sum, ← mul_assoc]
+  rw [mul_comm c₁ c₂, mul_assoc c₂ c₁]
   have h2 := sqrt_sum_vecMul_sq_le_of_bilinearBound hc₁ hpres hA hu
-  have hv_nn : 0 ≤ Real.sqrt (∑ j, v j ^ 2) := Real.sqrt_nonneg _
-  calc |∑ m, ∑ j, y m * B m j * v j|
-      ≤ c₂ * Real.sqrt (∑ m, y m ^ 2) * Real.sqrt (∑ j, v j ^ 2) := h1
-    _ ≤ c₂ * (c₁ * Real.sqrt (∑ i, u i ^ 2)) * Real.sqrt (∑ j, v j ^ 2) :=
-        mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_left h2 hc₂) hv_nn
-    _ = (c₁ * c₂) * Real.sqrt (∑ i, u i ^ 2) * Real.sqrt (∑ j, v j ^ 2) := by ring
+  exact (hB _ v (hpres u hu) hv).trans (by gcongr)
 
 /-- Spectral-to-fooling conversion: for two doubly-stochastic matrices `M₁, M₂` whose difference
 has `1^⊥`-operator norm at most `c`, any start state `s₀` and accepting predicate `acc` have
@@ -258,60 +207,36 @@ theorem abs_acceptProb_sub_le_of_bilinearBound {M₁ M₂ : Fin w → Fin w → 
     (hbound : BilinearBoundOnZeroSum (matSub M₁ M₂) c) (s₀ : Fin w) (acc : Fin w → Bool) :
     |∑ j, (M₁ s₀ j - M₂ s₀ j) * (if acc j = true then (1 : ℝ) else 0)| ≤
       Real.sqrt w / 2 * c := by
-  -- Center the start-state and acceptance indicators into `1^⊥`.
   have : Nonempty (Fin w) := ⟨s₀⟩
   let S : Finset (Fin w) := univ.filter fun j => acc j = true
   let u : Fin w → ℝ := fun i => (if i ∈ ({s₀} : Finset (Fin w)) then (1 : ℝ) else 0) -
-    (#({s₀} : Finset (Fin w)) : ℝ) / w
-  let v : Fin w → ℝ := fun j => (if j ∈ S then (1 : ℝ) else 0) - (#S : ℝ) / w
-  have hu0 : ∑ i, u i = 0 := by
-    simpa only [Fintype.card_fin] using
-      Fintype.sum_boole_mem_sub_card_div_card ({s₀} : Finset (Fin w))
-  have hv0 : ∑ j, v j = 0 := by
-    simpa only [Fintype.card_fin] using Fintype.sum_boole_mem_sub_card_div_card S
-  -- Row and column sums of `M₁ - M₂` vanish, so centering leaves the bilinear form unchanged.
+    (#({s₀} : Finset (Fin w)) : ℝ) / Fintype.card (Fin w)
+  let v : Fin w → ℝ := fun j => (if j ∈ S then (1 : ℝ) else 0) - (#S : ℝ) / Fintype.card (Fin w)
   have hrow (i : Fin w) : ∑ j, matSub M₁ M₂ i j = 0 := by
     simp only [matSub, sum_sub_distrib, hM₁.row_sum, hM₂.row_sum, sub_self]
-  have hcol (j : Fin w) : ∑ i, matSub M₁ M₂ i j = 0 := by
-    simp only [matSub, sum_sub_distrib, hM₁.col_sum, hM₂.col_sum, sub_self]
   have hform : ∑ i, ∑ j, u i * matSub M₁ M₂ i j * v j =
       ∑ j, (M₁ s₀ j - M₂ s₀ j) * (if acc j = true then (1 : ℝ) else 0) := by
-    have h1 (i : Fin w) : ∑ j, matSub M₁ M₂ i j * v j =
-        ∑ j, matSub M₁ M₂ i j * (if acc j = true then (1 : ℝ) else 0) := by
-      simp only [v, S, mem_filter, mem_univ, true_and, mul_sub, sum_sub_distrib, ← sum_mul, hrow i,
-        zero_mul, sub_zero]
-    calc ∑ i, ∑ j, u i * matSub M₁ M₂ i j * v j
-        = ∑ i, u i * ∑ j, matSub M₁ M₂ i j * v j := by sum_ring
-      _ = ∑ i, u i * ∑ j, matSub M₁ M₂ i j * (if acc j = true then (1 : ℝ) else 0) :=
-          sum_congr rfl fun i _ => by rw [h1 i]
-      _ = ∑ j, (∑ i, u i * matSub M₁ M₂ i j) * (if acc j = true then (1 : ℝ) else 0) := by
-          sum_ring
-      _ = ∑ j, (M₁ s₀ j - M₂ s₀ j) * (if acc j = true then (1 : ℝ) else 0) := by
-          refine sum_congr rfl fun j _ => congrArg (· * _) ?_
-          simp only [u, sub_mul, sum_sub_distrib, ← mul_sum, hcol j, mul_zero, sub_zero]
-          simp [matSub]
-  -- Combine the `1^⊥`-operator bound with the centered-indicator `ℓ²` norm bounds.
-  have hmain := hbound u v hu0 hv0
-  rw [hform] at hmain
-  have hsu : Real.sqrt (∑ i, u i ^ 2) ≤ 1 := by
-    refine (Real.sqrt_le_sqrt ?_).trans_eq Real.sqrt_one
-    have hu_sq : ∑ i, u i ^ 2 = (#({s₀} : Finset (Fin w)) : ℝ) -
-        (#({s₀} : Finset (Fin w)) : ℝ) ^ 2 / w := by
-      simpa only [Fintype.card_fin] using
-        Fintype.sum_sq_boole_mem_sub_card_div_card ({s₀} : Finset (Fin w))
-    rw [hu_sq, card_singleton, Nat.cast_one, one_pow]
-    linarith [show (0 : ℝ) ≤ 1 / w by positivity]
+    simp only [v, S, mem_filter, mem_univ, true_and, mul_sub, sum_sub_distrib, ← sum_mul,
+      ← mul_sum, hrow, mul_zero, zero_mul, sub_zero]
+    rw [sum_comm]
+    simp only [u, sub_mul, sum_sub_distrib, ← sum_mul, ← mul_sum, mem_singleton, ite_mul, one_mul,
+      zero_mul, sum_ite_eq', mem_univ, ↓reduceIte, matSub, hM₁.col_sum, hM₂.col_sum, sub_self,
+      mul_zero, sub_zero]
+  have hsu : Real.sqrt (∑ i, u i ^ 2) ≤ 1 := Real.sqrt_le_one.2 <| by
+    dsimp only [u]
+    rw [Fintype.sum_sq_boole_mem_sub_card_div_card]
+    simp only [card_singleton, Nat.cast_one, one_pow]
+    linarith [show (0 : ℝ) ≤ 1 / Fintype.card (Fin w) by positivity]
   have hsv : Real.sqrt (∑ j, v j ^ 2) ≤ Real.sqrt w / 2 :=
-    calc Real.sqrt (∑ j, v j ^ 2)
-        ≤ Real.sqrt ((w : ℝ) / 4) := Real.sqrt_le_sqrt (by
-          simpa only [Fintype.card_fin] using Fintype.sum_sq_boole_mem_sub_card_div_card_le S)
-      _ = Real.sqrt w / 2 := by
-          rw [Real.sqrt_div (Nat.cast_nonneg w), show (4 : ℝ) = 2 ^ 2 by norm_num,
-            Real.sqrt_sq (by norm_num : (0 : ℝ) ≤ 2)]
+    (Real.sqrt_le_sqrt (Fintype.sum_sq_boole_mem_sub_card_div_card_le S)).trans_eq <| by
+      rw [Fintype.card_fin, Real.sqrt_div (Nat.cast_nonneg w), show (4 : ℝ) = 2 ^ 2 by norm_num,
+        Real.sqrt_sq (by norm_num : (0 : ℝ) ≤ 2)]
   calc |∑ j, (M₁ s₀ j - M₂ s₀ j) * (if acc j = true then (1 : ℝ) else 0)|
-      ≤ c * Real.sqrt (∑ i, u i ^ 2) * Real.sqrt (∑ j, v j ^ 2) := hmain
-    _ ≤ c * 1 * (Real.sqrt w / 2) :=
-        mul_le_mul (mul_le_mul_of_nonneg_left hsu hc) hsv (Real.sqrt_nonneg _) (by positivity)
+      = |∑ i, ∑ j, u i * matSub M₁ M₂ i j * v j| := by rw [hform]
+    _ ≤ c * Real.sqrt (∑ i, u i ^ 2) * Real.sqrt (∑ j, v j ^ 2) :=
+        hbound u v (Fintype.sum_boole_mem_sub_card_div_card _)
+          (Fintype.sum_boole_mem_sub_card_div_card _)
+    _ ≤ c * 1 * (Real.sqrt w / 2) := by gcongr
     _ = Real.sqrt w / 2 * c := by ring
 
 end MatrixOps
@@ -341,37 +266,10 @@ theorem isDoublyStochastic_expectMat [Nonempty V] {A : V → Fin w → Fin w →
 theorem isDoublyStochastic_inwStepMat [Nonempty V] [Nonempty D]
     (G : RotationMap V D) {A B : V → Fin w → Fin w → ℝ}
     (hA : ∀ v, IsDoublyStochastic (A v)) (hB : ∀ v, IsDoublyStochastic (B v)) :
-    IsDoublyStochastic (inwStepMat G A B) where
-  nonneg i j := expect_nonneg fun v _ => expect_nonneg fun d _ =>
-    sum_nonneg fun m _ => mul_nonneg ((hA v).nonneg i m) ((hB _).nonneg m j)
-  row_sum i := by
-    simp only [inwStepMat, ← expect_sum_comm]
-    have hin (v : V) (d : D) : ∑ j, ∑ m, A v i m * B (G.neighbor v d) m j = 1 := by
-      rw [sum_comm]
-      simp only [← mul_sum, (hB _).row_sum, mul_one, (hA v).row_sum]
-    simp [hin]
-  col_sum j := by
-    simp only [inwStepMat, ← expect_sum_comm]
-    have hin (v : V) (d : D) : ∑ i, ∑ m, A v i m * B (G.neighbor v d) m j = 1 := by
-      rw [sum_comm]
-      simp only [← sum_mul, (hA v).col_sum, one_mul, (hB _).col_sum]
-    simp [hin]
-
-/-- One-step expander mixing inequality in absolute-value form for arbitrary real functions. -/
-private theorem abs_expect_mul_walk_sub_le [Nonempty D]
-    (G : RotationMap V D) (f h : V → ℝ) :
-    |𝔼 x, f x * G.walk h x - (𝔼 x, f x) * (𝔼 y, h y)| ≤
-      G.spectralExpansion *
-        (Real.sqrt (𝔼 x, f x ^ 2 - (𝔼 x, f x) ^ 2) *
-          Real.sqrt (𝔼 y, h y ^ 2 - (𝔼 y, h y) ^ 2)) := by
-  have hsq := G.sq_expect_mul_walk_pow_sub_le 1 f h
-  simp only [pow_one, mul_one] at hsq
-  have hlam := G.spectralExpansion_nonneg
-  refine abs_le_of_sq_le_sq ?_ (by positivity)
-  rw [mul_pow, mul_pow,
-    Real.sq_sqrt (sub_nonneg.2 (Finset.sq_expect_le_expect_sq univ f)),
-    Real.sq_sqrt (sub_nonneg.2 (Finset.sq_expect_le_expect_sq univ h)), ← mul_assoc]
-  exact hsq
+    IsDoublyStochastic (inwStepMat G A B) :=
+  isDoublyStochastic_expectMat fun v =>
+    isDoublyStochastic_expectMat fun d =>
+      isDoublyStochastic_matMul (hA v) (hB (G.neighbor v d))
 
 /-- Expander-mixing bound for a sum of one-step walk covariances across an index type `ι`. -/
 private theorem abs_sum_cov_walk_le {ι : Type*} [Fintype ι] [Nonempty D]
@@ -380,50 +278,34 @@ private theorem abs_sum_cov_walk_le {ι : Type*} [Fintype ι] [Nonempty D]
       G.spectralExpansion *
         Real.sqrt (∑ m, (𝔼 x, F m x ^ 2 - (𝔼 x, F m x) ^ 2)) *
         Real.sqrt (∑ m, (𝔼 y, H m y ^ 2 - (𝔼 y, H m y) ^ 2)) := by
-  have h1 : |∑ m, (𝔼 x, F m x * G.walk (H m) x - (𝔼 x, F m x) * (𝔼 y, H m y))| ≤
-      G.spectralExpansion * ∑ m,
-        Real.sqrt (𝔼 x, F m x ^ 2 - (𝔼 x, F m x) ^ 2) *
-          Real.sqrt (𝔼 y, H m y ^ 2 - (𝔼 y, H m y) ^ 2) := by
-    rw [mul_sum]
-    exact (abs_sum_le_sum_abs _ _).trans <|
-      sum_le_sum fun m _ => abs_expect_mul_walk_sub_le G (F m) (H m)
-  have h2 := mul_le_mul_of_nonneg_left
-    (Real.sum_sqrt_mul_sqrt_le univ
-      (fun m => sub_nonneg.2 (Finset.sq_expect_le_expect_sq univ (F m)))
-      (fun m => sub_nonneg.2 (Finset.sq_expect_le_expect_sq univ (H m))))
-    G.spectralExpansion_nonneg
-  exact (h1.trans h2).trans_eq (mul_assoc ..).symm
+  have hlam := G.spectralExpansion_nonneg
+  have hvar (g : V → ℝ) : 0 ≤ 𝔼 x, g x ^ 2 - (𝔼 x, g x) ^ 2 :=
+    sub_nonneg.2 (Finset.sq_expect_le_expect_sq univ g)
+  calc |∑ m, (𝔼 x, F m x * G.walk (H m) x - (𝔼 x, F m x) * (𝔼 y, H m y))|
+      ≤ ∑ m, G.spectralExpansion * (Real.sqrt (𝔼 x, F m x ^ 2 - (𝔼 x, F m x) ^ 2) *
+          Real.sqrt (𝔼 y, H m y ^ 2 - (𝔼 y, H m y) ^ 2)) := (abs_sum_le_sum_abs ..).trans <|
+        sum_le_sum fun m _ => abs_le_of_sq_le_sq
+          (by simpa [mul_pow, Real.sq_sqrt (hvar _), mul_assoc] using
+            G.sq_expect_mul_walk_pow_sub_le 1 (F m) (H m)) (by positivity)
+    _ ≤ _ := by
+        rw [← mul_sum, mul_assoc]
+        gcongr
+        exact Real.sum_sqrt_mul_sqrt_le univ (fun m => hvar (F m)) (fun m => hvar (H m))
 
 /-- Left multiplication by a permutation indicator matrix preserves `ℓ²` norm. -/
 private theorem sum_sq_vecMul_fnMat {f : Fin w → Fin w} (hf : Function.Bijective f)
     (u : Fin w → ℝ) :
     ∑ m, (∑ i, u i * fnMat f i m) ^ 2 = ∑ i, u i ^ 2 := by
-  set e := Equiv.ofBijective f hf
-  have hval (m : Fin w) : ∑ i, u i * fnMat f i m = u (e.symm m) := by
-    dsimp only [fnMat]
-    rw [Finset.sum_eq_single (e.symm m)]
-    · have he : f (e.symm m) = m := e.apply_symm_apply m
-      simp [he]
-    · intro i _ hi
-      have hne : f i ≠ m := fun h => hi (by
-        have he : e i = m := h
-        simpa only [Equiv.symm_apply_apply] using congrArg e.symm he)
-      simp [hne]
-    · intro hmem
-      exact absurd (mem_univ _) hmem
-  simp_rw [hval]
-  exact Equiv.sum_comp e.symm (fun i => u i ^ 2)
+  let e := Equiv.ofBijective f hf
+  simpa [fnMat, show ∀ i m, f i = m ↔ i = e.symm m from fun _ _ => e.eq_symm_apply.symm] using
+    Equiv.sum_comp e.symm (fun i => u i ^ 2)
 
 /-- Right multiplication by a permutation indicator matrix preserves `ℓ²` norm. -/
 private theorem sum_sq_mulVec_fnMat {g : Fin w → Fin w} (hg : Function.Bijective g)
     (v : Fin w → ℝ) :
     ∑ m, (∑ j, fnMat g m j * v j) ^ 2 = ∑ j, v j ^ 2 := by
-  set e := Equiv.ofBijective g hg
-  have hval (m : Fin w) : ∑ j, fnMat g m j * v j = v (e m) := by
-    dsimp only [fnMat]
-    simp [e]
-  simp_rw [hval]
-  exact Equiv.sum_comp e (fun j => v j ^ 2)
+  let e := Equiv.ofBijective g hg
+  simpa [fnMat, e] using Equiv.sum_comp e (fun j => v j ^ 2)
 
 /-- Expresses the bilinear form of `inwStepMat G A B - expectMat A * expectMat B` as a sum over
 intermediate states `m : Fin w` of expander walk covariances. -/
@@ -432,63 +314,14 @@ private theorem bilinear_inwStepMat_sub_expectMat (G : RotationMap V D)
     ∑ i, ∑ j, u i * matSub (inwStepMat G A B) (matMul (expectMat A) (expectMat B)) i j * v j =
       ∑ m, (𝔼 x, (∑ i, u i * A x i m) * G.walk (fun y => ∑ j, B y m j * v j) x -
         (𝔼 x, ∑ i, u i * A x i m) * (𝔼 y, ∑ j, B y m j * v j)) := by
-  let F : Fin w → V → ℝ := fun m x => ∑ i, u i * A x i m
-  let H : Fin w → V → ℝ := fun m y => ∑ j, B y m j * v j
-  -- Rewrite the expander-coupled bilinear term using `G.walk`.
-  have h1 : (∑ i, ∑ j, u i * inwStepMat G A B i j * v j) =
-      ∑ m, 𝔼 x, F m x * G.walk (H m) x := by
-    have hL : (∑ i, ∑ j, u i * inwStepMat G A B i j * v j) =
-        𝔼 x, 𝔼 d, ∑ m, ∑ i, ∑ j, u i * A x i m * (B (G.neighbor x d) m j * v j) := by
-      calc (∑ i, ∑ j, u i * (𝔼 x, 𝔼 d, ∑ m, A x i m * B (G.neighbor x d) m j) * v j)
-          = ∑ i, ∑ j, 𝔼 x, 𝔼 d, ∑ m, u i * A x i m * (B (G.neighbor x d) m j * v j) := by
-            refine sum_congr rfl fun i _ => sum_congr rfl fun j _ => ?_
-            rw [mul_expect, expect_mul]
-            refine expect_congr rfl fun x _ => ?_
-            rw [mul_expect, expect_mul]
-            refine expect_congr rfl fun d _ => by sum_ring
-        _ = 𝔼 x, 𝔼 d, ∑ i, ∑ j, ∑ m, u i * A x i m * (B (G.neighbor x d) m j * v j) := by
-            simp_rw [← expect_sum_comm]
-        _ = 𝔼 x, 𝔼 d, ∑ m, ∑ i, ∑ j, u i * A x i m * (B (G.neighbor x d) m j * v j) := by
-            refine expect_congr rfl fun x _ => expect_congr rfl fun d _ => ?_
-            calc _ = ∑ i, ∑ m, ∑ j, u i * A x i m * (B (G.neighbor x d) m j * v j) :=
-                  sum_congr rfl fun _ _ => sum_comm
-              _ = _ := sum_comm
-    have hR : (∑ m, 𝔼 x, F m x * G.walk (H m) x) =
-        𝔼 x, 𝔼 d, ∑ m, ∑ i, ∑ j, u i * A x i m * (B (G.neighbor x d) m j * v j) := by
-      rw [← expect_sum_comm]
-      refine expect_congr rfl fun x _ => ?_
-      calc (∑ m, F m x * G.walk (H m) x)
-          = ∑ m, 𝔼 d, ∑ i, ∑ j, u i * A x i m * (B (G.neighbor x d) m j * v j) := by
-            refine sum_congr rfl fun m _ => ?_
-            rw [walk_apply, mul_expect]
-            refine expect_congr rfl fun d _ => by sum_ring [F, H]
-        _ = 𝔼 d, ∑ m, ∑ i, ∑ j, u i * A x i m * (B (G.neighbor x d) m j * v j) :=
-            (expect_sum_comm ..).symm
-    rw [hL, hR]
-  -- Rewrite the independent-product bilinear term as a sum of products of expectations.
-  have h2 : (∑ i, ∑ j, u i * matMul (expectMat A) (expectMat B) i j * v j) =
-      ∑ m, (𝔼 x, F m x) * (𝔼 y, H m y) := by
-    have hL : (∑ i, ∑ j, u i * matMul (expectMat A) (expectMat B) i j * v j) =
-        ∑ m, ∑ i, ∑ j, (𝔼 x, u i * A x i m) * (𝔼 y, B y m j * v j) := by
-      calc (∑ i, ∑ j, u i * (∑ m, (𝔼 x, A x i m) * (𝔼 y, B y m j)) * v j)
-          = ∑ i, ∑ j, ∑ m, (𝔼 x, u i * A x i m) * (𝔼 y, B y m j * v j) := by
-            refine sum_congr rfl fun i _ => sum_congr rfl fun j _ => ?_
-            sum_ring [← mul_expect, ← expect_mul]
-        _ = ∑ i, ∑ m, ∑ j, (𝔼 x, u i * A x i m) * (𝔼 y, B y m j * v j) :=
-            sum_congr rfl fun _ _ => sum_comm
-        _ = ∑ m, ∑ i, ∑ j, (𝔼 x, u i * A x i m) * (𝔼 y, B y m j * v j) := sum_comm
-    have hR : (∑ m, (𝔼 x, F m x) * (𝔼 y, H m y)) =
-        ∑ m, ∑ i, ∑ j, (𝔼 x, u i * A x i m) * (𝔼 y, B y m j * v j) := by
-      sum_ring [F, H, expect_sum_comm]
-    rw [hL, hR]
-  calc ∑ i, ∑ j, u i * matSub (inwStepMat G A B) (matMul (expectMat A) (expectMat B)) i j * v j
-      = (∑ i, ∑ j, u i * inwStepMat G A B i j * v j) -
-        (∑ i, ∑ j, u i * matMul (expectMat A) (expectMat B) i j * v j) := by
-          simp_rw [matSub, mul_sub, sub_mul, sum_sub_distrib]
-    _ = (∑ m, 𝔼 x, F m x * G.walk (H m) x) - (∑ m, (𝔼 x, F m x) * (𝔼 y, H m y)) := by
-          rw [h1, h2]
-    _ = ∑ m, (𝔼 x, F m x * G.walk (H m) x - (𝔼 x, F m x) * (𝔼 y, H m y)) := by
-          rw [sum_sub_distrib]
+  simp only [matSub, mul_sub, sub_mul, sum_sub_distrib]
+  congr 1
+  · simp only [inwStepMat, walk_apply, mul_expect, expect_mul, ← expect_sum_comm]
+    exact expect_congr rfl fun x _ => expect_congr rfl fun d _ =>
+      bilinear_matMul (A x) (B (G.neighbor x d)) u v
+  · simp only [matMul, expectMat, mul_sum, sum_mul, expect_mul, mul_expect, ← expect_sum_comm]
+    exact expect_congr rfl fun x _ => expect_congr rfl fun y _ => by
+      simpa only [matMul, mul_sum, sum_mul] using bilinear_matMul (A y) (B x) u v
 
 /-- **Width-free single-step permutation expander-mixing bound**:
 for any `D`-regular rotation map `G` on `V` and any two families of bijective state maps
@@ -501,38 +334,23 @@ theorem bilinearBound_inwStepMat_sub_expectMat_perm [Nonempty D]
     BilinearBoundOnZeroSum
       (matSub (inwStepMat G (fun v => fnMat (f v)) (fun v => fnMat (g v)))
         (matMul (expectMat (fun v => fnMat (f v))) (expectMat (fun v => fnMat (g v)))))
-      G.spectralExpansion := by
-  intro u v _ _
+      G.spectralExpansion := fun u v _ _ => by
+  have hlam := G.spectralExpansion_nonneg
   rcases isEmpty_or_nonempty V with hV | hV
-  · have hz : ∑ i, ∑ j, u i * matSub
-        (inwStepMat G (fun x => fnMat (f x)) (fun x => fnMat (g x)))
-        (matMul (expectMat (fun x => fnMat (f x))) (expectMat (fun x => fnMat (g x)))) i j *
-        v j = 0 := by
-      simp [matSub, inwStepMat, matMul, expectMat]
-    rw [hz, abs_zero]
-    have hlam := G.spectralExpansion_nonneg
-    positivity
+  · simpa [matSub, inwStepMat, matMul, expectMat] using
+      mul_nonneg (mul_nonneg hlam (Real.sqrt_nonneg _)) (Real.sqrt_nonneg _)
   let F : Fin w → V → ℝ := fun m x => ∑ i, u i * fnMat (f x) i m
   let H : Fin w → V → ℝ := fun m y => ∑ j, fnMat (g y) m j * v j
-  let vf : Fin w → ℝ := fun m => 𝔼 x, F m x ^ 2 - (𝔼 x, F m x) ^ 2
-  let vh : Fin w → ℝ := fun m => 𝔼 y, H m y ^ 2 - (𝔼 y, H m y) ^ 2
-  -- Bound the total variance of `F` and `H` via permutation `ℓ²`-isometry.
-  have hsum_vf : ∑ m, vf m ≤ ∑ i, u i ^ 2 :=
-    calc ∑ m, vf m
-        ≤ ∑ m, 𝔼 x, F m x ^ 2 := sum_le_sum fun m _ =>
-          sub_le_self _ (sq_nonneg (𝔼 x, F m x))
-      _ = 𝔼 x, ∑ m, F m x ^ 2 := (expect_sum_comm _ _ _).symm
-      _ = ∑ i, u i ^ 2 := by simp [F, sum_sq_vecMul_fnMat (hf _)]
-  have hsum_vh : ∑ m, vh m ≤ ∑ j, v j ^ 2 :=
-    calc ∑ m, vh m
-        ≤ ∑ m, 𝔼 y, H m y ^ 2 := sum_le_sum fun m _ =>
-          sub_le_self _ (sq_nonneg (𝔼 y, H m y))
-      _ = 𝔼 y, ∑ m, H m y ^ 2 := (expect_sum_comm _ _ _).symm
-      _ = ∑ j, v j ^ 2 := by simp [H, sum_sq_mulVec_fnMat (hg _)]
-  -- Apply expander mixing per coordinate `m` and Cauchy–Schwarz across `m : Fin w`.
+  have hsum_vf : ∑ m, (𝔼 x, F m x ^ 2 - (𝔼 x, F m x) ^ 2) ≤ ∑ i, u i ^ 2 :=
+    (sum_le_sum fun m _ => sub_le_self _ (sq_nonneg _)).trans_eq <| by
+      rw [← expect_sum_comm]
+      simp [F, sum_sq_vecMul_fnMat (hf _)]
+  have hsum_vh : ∑ m, (𝔼 y, H m y ^ 2 - (𝔼 y, H m y) ^ 2) ≤ ∑ j, v j ^ 2 :=
+    (sum_le_sum fun m _ => sub_le_self _ (sq_nonneg _)).trans_eq <| by
+      rw [← expect_sum_comm]
+      simp [H, sum_sq_mulVec_fnMat (hg _)]
   rw [bilinear_inwStepMat_sub_expectMat]
   refine (abs_sum_cov_walk_le G F H).trans ?_
-  have hlam := G.spectralExpansion_nonneg
   gcongr
 
 /-- **Inductive permutation error recursion on `1^⊥`**: if the left and right ideal transition
@@ -555,39 +373,23 @@ theorem bilinearBound_inwStepMat_sub_target_perm [Nonempty V] [Nonempty D]
   set P₂ := expectMat (fun v => fnMat (g v))
   set E₁ := matSub P₁ U₁
   set E₂ := matSub P₂ U₂
-  -- Establish `1^⊥`-invariance and submultiplicative bounds on the four telescoping terms.
-  have hP₁ : IsDoublyStochastic P₁ :=
-    isDoublyStochastic_expectMat (fun v => isDoublyStochastic_fnMat (hf v))
-  have hpresE₁ : PreservesLeftZeroSum E₁ :=
-    preservesLeftZeroSum_matSub (preservesLeftZeroSum_of_isDoublyStochastic hP₁)
-      (preservesLeftZeroSum_of_isDoublyStochastic hU₁)
-  have hpresU₁ : PreservesLeftZeroSum U₁ := preservesLeftZeroSum_of_isDoublyStochastic hU₁
-  have hmix : BilinearBoundOnZeroSum (matSub M (matMul P₁ P₂)) G.spectralExpansion :=
-    bilinearBound_inwStepMat_sub_expectMat_perm G f g hf hg
-  have hE₁E₂ : BilinearBoundOnZeroSum (matMul E₁ E₂) (η * η) :=
-    bilinearBoundOnZeroSum_matMul hη hη hpresE₁ hE₁ hE₂
-  have hE₁U₂ : BilinearBoundOnZeroSum (matMul E₁ U₂) (η * α) :=
-    bilinearBoundOnZeroSum_matMul hη hα hpresE₁ hE₁ hU₂_bd
-  have hU₁E₂ : BilinearBoundOnZeroSum (matMul U₁ E₂) (α * η) :=
-    bilinearBoundOnZeroSum_matMul hα hη hpresU₁ hU₁_bd hE₂
-  -- Decompose `M - U₁ U₂ = (M - P₁ P₂) + E₁ E₂ + E₁ U₂ + U₁ E₂`.
+  have hpresU₁ := preservesLeftZeroSum_of_isDoublyStochastic hU₁
+  have hpresE₁ := preservesLeftZeroSum_matSub
+    (preservesLeftZeroSum_of_isDoublyStochastic
+      (isDoublyStochastic_expectMat fun v => isDoublyStochastic_fnMat (hf v)))
+    hpresU₁
   have hdecomp : matSub M (matMul U₁ U₂) = fun i j =>
       (matSub M (matMul P₁ P₂) i j + matMul E₁ E₂ i j) +
       (matMul E₁ U₂ i j + matMul U₁ E₂ i j) := by
     funext i j
-    simp only [matSub, matMul, E₁, E₂]
-    have hsum : ∑ m, P₁ i m * P₂ m j - ∑ m, U₁ i m * U₂ m j =
-        ∑ m, (P₁ i m - U₁ i m) * (P₂ m j - U₂ m j) +
-        (∑ m, (P₁ i m - U₁ i m) * U₂ m j + ∑ m, U₁ i m * (P₂ m j - U₂ m j)) := by
-      sum_ring
-    linarith
-  have hcomb := bilinearBoundOnZeroSum_add
-    (bilinearBoundOnZeroSum_add hmix hE₁E₂)
-    (bilinearBoundOnZeroSum_add hE₁U₂ hU₁E₂)
+    sum_ring [matSub, matMul, E₁, E₂]
   rw [hdecomp]
-  refine bilinearBoundOnZeroSum_mono ?_ hcomb
-  ring_nf
-  exact le_rfl
+  exact bilinearBoundOnZeroSum_mono (le_of_eq (by ring)) <|
+    bilinearBoundOnZeroSum_add
+      (bilinearBoundOnZeroSum_add (bilinearBound_inwStepMat_sub_expectMat_perm G f g hf hg)
+        (bilinearBoundOnZeroSum_matMul hη hη hpresE₁ hE₁ hE₂))
+      (bilinearBoundOnZeroSum_add (bilinearBoundOnZeroSum_matMul hη hα hpresE₁ hE₁ hU₂_bd)
+        (bilinearBoundOnZeroSum_matMul hα hη hpresU₁ hU₁_bd hE₂))
 
 end ExpanderComposition
 

@@ -14,11 +14,9 @@ public import CslibFrontier.Probability.PRG.PolarizingWalk
 public import CslibFrontier.Probability.SmallBias.Powering
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Computability.BranchingProgram.FourierGrowth
-import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.SmallBias.Fooling
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.UniformRelabel
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -165,39 +163,13 @@ private example {L : ℕ} (hL : 1 ≤ L) (π : Equiv.Perm (Fin L)) :
       IsUnknownOrderReadOnceTest 2 (fun x => PMF.pure (P.evalPerm π x)) ∧
       P.evalPerm π (fun _ => false) ≠ P.evalPerm π (fun i => decide (i = π ⟨0, hL⟩)) := by
   intro P
-  have hperm : P.IsPermutation := by
-    intro _ b
-    cases b
-    · exact Function.bijective_id
-    · refine ⟨fun u v huv => ?_, fun v => ⟨1 - v, ?_⟩⟩
-      · fin_cases u <;> fin_cases v <;> simp_all [P]
-      · fin_cases v <;> simp [P]
-  have hfold_false : ∀ (k : ℕ) (s : Fin 2) (f : Fin k → Bool),
-      (∀ i, f i = false) → Fin.foldl k (fun s i => if f i then 1 - s else s) s = s := by
-    intro k
-    induction k with
-    | zero => intro _ _ _; rfl
-    | succ k ih =>
-      intro s f hf
-      rw [Fin.foldl_succ_last, hf (Fin.last k)]
-      exact ih s (fun i => f i.castSucc) (fun i => hf i.castSucc)
-  have h0 : P.evalPerm π (fun _ => false) = false := by
-    have hs : P.finalState (fun i => (fun _ => false) (π i)) = 0 :=
-      hfold_false L 0 (fun _ => false) (fun _ => rfl)
-    rw [ReadOnceProgram.evalPerm, ReadOnceProgram.eval, hs]
-    rfl
-  have h1 : P.evalPerm π (fun i => decide (i = π ⟨0, hL⟩)) = true := by
-    obtain ⟨m, rfl⟩ := Nat.exists_eq_add_of_le' hL
-    have hs : P.finalState (fun i => decide (π i = π ⟨0, hL⟩)) = 1 := by
-      have h0eq : (⟨0, hL⟩ : Fin (m + 1)) = 0 := rfl
-      change Fin.foldl (m + 1) (fun s i => if decide (π i = π ⟨0, hL⟩) then 1 - s else s) 0 = 1
-      rw [Fin.foldl_succ]
-      simp only [Equiv.apply_eq_iff_eq, h0eq, decide_true, ↓reduceIte]
-      rw [hfold_false m (1 - 0) _ (fun i => by simp [Fin.succ_ne_zero])]
-      rfl
-    rw [ReadOnceProgram.evalPerm, ReadOnceProgram.eval, hs]
-    rfl
-  exact ⟨⟨P, π, hperm, rfl⟩, ⟨P, π, rfl⟩, by rw [h0, h1]; decide⟩
+  have hfold {k} {s : Fin 2} : Fin.foldl k (fun s _ => s) s = s :=
+    Nat.rec (Fin.foldl_zero ..) (fun _ ih => (Fin.foldl_succ ..).trans ih) k
+  refine ⟨⟨P, π, fun _ => Bool.rec Function.bijective_id
+    (Function.Involutive.bijective fun v => by fin_cases v <;> rfl), rfl⟩, ⟨P, π, rfl⟩, ?_⟩
+  obtain ⟨m, rfl⟩ := Nat.exists_eq_add_of_le' hL
+  simp [ReadOnceProgram.evalPerm, ReadOnceProgram.eval, ReadOnceProgram.finalState, P,
+    Fin.foldl_succ, show (⟨0, hL⟩ : Fin (m + 1)) = 0 from rfl, Fin.succ_ne_zero, hfold]
 
 namespace UnknownOrderROBP
 
@@ -241,63 +213,38 @@ claim about uniform `MultiTapeTM` evaluation complexity. -/
     Generator (BitString (polarizingSeedLen n B t ε)) (BitString n) :=
   polarizingBitGen (1 / (2 * t)) fun _ => poweringBits bits n
 
-private theorem one_le_polarizingSteps (n : ℕ) (t ε : ℝ) : 1 ≤ polarizingSteps n t ε :=
-  Nat.le_add_left 1 _
-
 private theorem polarizingSteps_ge {n : ℕ} (hn : 1 ≤ n) (t : ℝ) {ε : ℝ} (hε : 0 < ε) :
     64 * t ^ 2 * Real.log (2 * (n : ℝ) / ε) ≤ (polarizingSteps n t ε : ℝ) := by
-  unfold polarizingSteps
-  have hpos : (0 : ℝ) < 2 * (n : ℝ) / ε := by
-    have hnR : (0 : ℝ) < (n : ℝ) := by exact_mod_cast hn
-    positivity
-  have hlog : Real.log (2 * (n : ℝ) / ε) ≤ Real.log (max 1 (2 * (n : ℝ) / ε)) :=
-    Real.log_le_log hpos (le_max_right 1 _)
-  have hmul : 64 * t ^ 2 * Real.log (2 * (n : ℝ) / ε) ≤
-      64 * t ^ 2 * Real.log (max 1 (2 * (n : ℝ) / ε)) :=
-    mul_le_mul_of_nonneg_left hlog (by positivity)
-  have hceil : 64 * t ^ 2 * Real.log (max 1 (2 * (n : ℝ) / ε)) ≤
-      (Nat.ceil (64 * t ^ 2 * Real.log (max 1 (2 * (n : ℝ) / ε))) : ℝ) :=
-    Nat.le_ceil _
-  cast_linarith
+  have hlog := Real.log_le_log (div_pos (by cast_linarith) hε) (le_max_right 1 (2 * (n : ℝ) / ε))
+  have hceil := Nat.le_ceil (64 * t ^ 2 * Real.log (max 1 (2 * (n : ℝ) / ε)))
+  simp only [polarizingSteps]; cast_nlinarith [sq_nonneg t]
 
 /-- `polarizingHalfBits n B t ε` is always nonzero, enabling direct instantiation of
 `polarizingPoweringGen` via `exists_field_card_eq_two_pow` or `BinaryField.equivBits`. -/
 theorem polarizingHalfBits_ne_zero (n : ℕ) (B t ε : ℝ) :
-    polarizingHalfBits n B t ε ≠ 0 := by
-  unfold polarizingHalfBits
-  exact Nat.ne_of_gt (Nat.clog_pos one_lt_two (le_max_left 2 _))
+    polarizingHalfBits n B t ε ≠ 0 :=
+  Nat.ne_of_gt (Nat.clog_pos one_lt_two (le_max_left 2 _))
 
 private theorem bias_powering_le_polarizing (n : ℕ) {B t ε : ℝ}
     (hB : 0 ≤ B) (ht : 1 ≤ t) (hε : 0 < ε) :
     ((n - 1 : ℕ) : ℝ) / (2 : ℝ) ^ polarizingHalfBits n B t ε ≤ (1 / (2 * t)) / 16 ∧
       ((n - 1 : ℕ) : ℝ) / (2 : ℝ) ^ polarizingHalfBits n B t ε ≤
         ε / (2 * (polarizingSteps n t ε : ℝ) * (B + 1)) := by
-  set m := polarizingSteps n t ε
-  set k := polarizingHalfBits n B t ε
-  have hm_pos : (0 : ℝ) < (m : ℝ) := by exact_mod_cast one_le_polarizingSteps n t ε
-  have hpow_nat :
-      Nat.ceil (max (32 * (n : ℝ) * t) (2 * (n : ℝ) * (m : ℝ) * (B + 1) / ε)) ≤ 2 ^ k :=
+  have hpow_nat : Nat.ceil (max (32 * (n : ℝ) * t)
+      (2 * (n : ℝ) * (polarizingSteps n t ε : ℝ) * (B + 1) / ε)) ≤
+      2 ^ polarizingHalfBits n B t ε :=
     (le_max_right 2 _).trans (Nat.le_pow_clog one_lt_two _)
-  have hpow_real :
-      max (32 * (n : ℝ) * t) (2 * (n : ℝ) * (m : ℝ) * (B + 1) / ε) ≤ (2 : ℝ) ^ k :=
+  have hpow : max (32 * (n : ℝ) * t) (2 * (n : ℝ) * (polarizingSteps n t ε : ℝ) * (B + 1) / ε) ≤
+      (2 : ℝ) ^ polarizingHalfBits n B t ε :=
     (Nat.le_ceil _).trans (by exact_mod_cast hpow_nat)
-  have h1 : 32 * (n : ℝ) * t ≤ (2 : ℝ) ^ k := (le_max_left _ _).trans hpow_real
-  have h2 : 2 * (n : ℝ) * (m : ℝ) * (B + 1) / ε ≤ (2 : ℝ) ^ k := (le_max_right _ _).trans hpow_real
-  have hnm : ((n - 1 : ℕ) : ℝ) ≤ (n : ℝ) := by exact_mod_cast Nat.sub_le n 1
-  constructor
-  · calc ((n - 1 : ℕ) : ℝ) / (2 : ℝ) ^ k
-        ≤ (n : ℝ) / (2 : ℝ) ^ k := by gcongr
-      _ ≤ (1 / (2 * t)) / 16 := by
-          have hrhs : (1 / (2 * t)) / 16 = 1 / (32 * t) := by field_simp; ring
-          rw [hrhs, div_le_div_iff₀ (by positivity) (by positivity)]
-          linarith
-  · calc ((n - 1 : ℕ) : ℝ) / (2 : ℝ) ^ k
-        ≤ (n : ℝ) / (2 : ℝ) ^ k := by gcongr
-      _ ≤ ε / (2 * (m : ℝ) * (B + 1)) := by
-          rw [div_le_div_iff₀ (by positivity) (by positivity)]
-          have h2' : 2 * (n : ℝ) * (m : ℝ) * (B + 1) ≤ (2 : ℝ) ^ k * ε :=
-            (div_le_iff₀ hε).1 h2
-          linarith
+  have hnm : ((n - 1 : ℕ) : ℝ) ≤ (n : ℝ) := Nat.cast_le.2 (Nat.sub_le n 1)
+  have hm : (0 : ℝ) < polarizingSteps n t ε := Nat.cast_pos.2 (Nat.succ_pos _)
+  refine ⟨?_, ?_⟩
+  · rw [div_div, div_le_div_iff₀ (by positivity) (by positivity)]
+    nlinarith [(le_max_left _ _).trans hpow]
+  · rw [div_le_div_iff₀ (by positivity) (by positivity)]
+    nlinarith [(div_le_iff₀ hε).1 ((le_max_right _ _).trans hpow),
+      mul_pos hm (by linarith : (0 : ℝ) < B + 1)]
 
 private lemma map_uniformOfFintype_polarizingBitGen {n m s : ℕ} (α : ℝ)
     (stepGen : Fin m → BitString s → BitString n) :
@@ -307,25 +254,19 @@ private lemma map_uniformOfFintype_polarizingBitGen {n m s : ℕ} (α : ℝ)
 
 /-! ### Section 3: Explicit seed-length upper bounds -/
 
-private lemma clog_mul_le (a b : ℕ) : Nat.clog 2 (a * b) ≤ Nat.clog 2 a + Nat.clog 2 b := by
-  rw [Nat.clog_le_iff_le_pow one_lt_two, pow_add]
-  exact Nat.mul_le_mul (Nat.le_pow_clog one_lt_two a) (Nat.le_pow_clog one_lt_two b)
-
-private lemma clog_pow_two_mul_le (c a : ℕ) :
-    Nat.clog 2 (2 ^ c * a) ≤ c + Nat.clog 2 a := by
-  refine (clog_mul_le (2 ^ c) a).trans ?_
-  rw [Nat.clog_pow 2 c one_lt_two]
+private lemma clog_two_le_add_mul {x c d K : ℕ} (hx : x ≤ 2 ^ c * K ^ d) :
+    Nat.clog 2 x ≤ c + d * Nat.clog 2 K := by
+  rw [Nat.clog_le_iff_le_pow one_lt_two, pow_add, mul_comm d, pow_mul]
+  exact hx.trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (Nat.le_pow_clog one_lt_two K) d))
 
 /-- Upper bound on the step count:
 `polarizingSteps n t ε ≤ 64 * t² * log (max 1 (2n / ε)) + 2`. -/
 theorem polarizingSteps_le (n : ℕ) (t ε : ℝ) :
     (polarizingSteps n t ε : ℝ) ≤
       64 * t ^ 2 * Real.log (max 1 (2 * (n : ℝ) / ε)) + 2 := by
-  unfold polarizingSteps
-  have hnn : 0 ≤ 64 * t ^ 2 * Real.log (max 1 (2 * (n : ℝ) / ε)) :=
-    mul_nonneg (by positivity) (Real.log_nonneg (le_max_left 1 _))
-  have hlt := Nat.ceil_lt_add_one hnn
-  cast_linarith
+  have hlt := Nat.ceil_lt_add_one (mul_nonneg (by positivity : (0 : ℝ) ≤ 64 * t ^ 2)
+    (Real.log_nonneg (le_max_left 1 (2 * (n : ℝ) / ε))))
+  simp only [polarizingSteps]; cast_linarith
 
 /-- Explicit seed-length upper bound for the abstract `Powering`-backed polarizing PRG:
 for `1 ≤ n`, `0 ≤ B`, `1 ≤ t`, `0 < ε ≤ 1`,
@@ -336,64 +277,35 @@ theorem polarizingSeedLen_le {n : ℕ} (hn : 1 ≤ n) {B t ε : ℝ}
       (64 * t ^ 2 * Real.log (2 * (n : ℝ) / ε) + 2) *
         (18 + 4 * (Nat.clog 2
           (max 2 (n * Nat.ceil t * Nat.ceil (B + 1) * (Nat.ceil (1 / ε) + 1))) : ℝ)) := by
-  have hnR : (1 : ℝ) ≤ (n : ℝ) := by exact_mod_cast hn
-  have h2ne_ge1 : 1 ≤ 2 * (n : ℝ) / ε := (one_le_div hε0).2 (by linarith)
-  have hsteps_le : (polarizingSteps n t ε : ℝ) ≤ 64 * t ^ 2 * Real.log (2 * (n : ℝ) / ε) + 2 := by
-    simpa only [max_eq_right h2ne_ge1] using polarizingSteps_le n t ε
-  have hm_lin : (polarizingSteps n t ε : ℝ) ≤ 128 * t ^ 2 * (n : ℝ) / ε := by
-    have h1 := mul_le_mul_of_nonneg_left
-      (Real.log_le_sub_one_of_pos (by positivity : (0 : ℝ) < 2 * (n : ℝ) / ε))
-      (show (0 : ℝ) ≤ 64 * t ^ 2 by positivity)
-    nlinarith [show 64 * t ^ 2 * (2 * (n : ℝ) / ε - 1) =
-      128 * t ^ 2 * (n : ℝ) / ε - 64 * t ^ 2 by ring]
-  set invE : ℕ := Nat.ceil (1 / ε) + 1
-  set tN : ℕ := Nat.ceil t
-  set bN : ℕ := Nat.ceil (B + 1)
-  set K : ℕ := max 2 (n * tN * bN * invE)
-  set u : ℝ := (n : ℝ) * t * (1 / ε)
-  have hinvE : 1 / ε ≤ (invE : ℝ) :=
-    (Nat.le_ceil (1 / ε)).trans (by exact_mod_cast Nat.le_succ _)
-  have hbN : B + 1 ≤ (bN : ℝ) := Nat.le_ceil (B + 1)
-  have hK_ge : (n : ℝ) * (tN : ℝ) * (bN : ℝ) * (invE : ℝ) ≤ (K : ℝ) := by
-    exact_mod_cast le_max_right 2 (n * tN * bN * invE)
-  have hbase : u ≤ (n : ℝ) * (tN : ℝ) * (invE : ℝ) :=
-    mul_le_mul (mul_le_mul_of_nonneg_left (Nat.le_ceil t) (by positivity)) hinvE
-      (by positivity) (by positivity)
-  have hK_sq : u ^ 2 * (B + 1) ≤ (K : ℝ) ^ 2 :=
-    calc u ^ 2 * (B + 1)
-        ≤ ((n : ℝ) * (tN : ℝ) * (invE : ℝ)) ^ 2 * (bN : ℝ) ^ 2 :=
-          mul_le_mul (pow_le_pow_left₀ (by positivity) hbase 2) (by nlinarith)
-            (by linarith) (by positivity)
-      _ = ((n : ℝ) * (tN : ℝ) * (bN : ℝ) * (invE : ℝ)) ^ 2 := by ring
-      _ ≤ (K : ℝ) ^ 2 := pow_le_pow_left₀ (by positivity) hK_ge 2
-  have harg_le :
-      max (32 * (n : ℝ) * t) (2 * (n : ℝ) * (polarizingSteps n t ε : ℝ) * (B + 1) / ε) ≤
-        ((2 ^ 9 * (K * K) : ℕ) : ℝ) := by
-    have hcast : ((2 ^ 9 * (K * K) : ℕ) : ℝ) = 512 * (K : ℝ) ^ 2 := by
-      norm_num [Nat.cast_mul, sq]
-    rw [hcast]
-    refine max_le ?_ ?_
-    · have hnt_le_u : (n : ℝ) * t ≤ u :=
-        le_mul_of_one_le_right (by positivity) ((one_le_div hε0).2 hε1)
-      have hu1 : 1 ≤ u := by nlinarith
-      nlinarith [sq_nonneg u]
-    · calc 2 * (n : ℝ) * (polarizingSteps n t ε : ℝ) * (B + 1) / ε
-          ≤ 2 * (n : ℝ) * (128 * t ^ 2 * (n : ℝ) / ε) * (B + 1) / ε := by gcongr
-        _ = 256 * (u ^ 2 * (B + 1)) := by ring
-        _ ≤ 512 * (K : ℝ) ^ 2 := by nlinarith
-  have hhalf_le : polarizingHalfBits n B t ε ≤ 9 + 2 * Nat.clog 2 K := by
-    have hK2N : 2 ≤ K := le_max_left 2 _
-    calc polarizingHalfBits n B t ε
-        ≤ Nat.clog 2 (2 ^ 9 * (K * K)) :=
-          Nat.clog_mono_right 2 (max_le (by nlinarith) (Nat.ceil_le.2 harg_le))
-      _ ≤ 9 + Nat.clog 2 (K * K) := clog_pow_two_mul_le 9 (K * K)
-      _ ≤ 9 + (Nat.clog 2 K + Nat.clog 2 K) := Nat.add_le_add_left (clog_mul_le K K) 9
-      _ = 9 + 2 * Nat.clog 2 K := by omega
-  have hhalf_real : (2 * polarizingHalfBits n B t ε : ℝ) ≤ 18 + 4 * (Nat.clog 2 K : ℝ) := by
-    exact_mod_cast show 2 * polarizingHalfBits n B t ε ≤ 18 + 4 * Nat.clog 2 K by omega
-  have hlog_nn : 0 ≤ Real.log (2 * (n : ℝ) / ε) := Real.log_nonneg h2ne_ge1
+  have h2ne : 1 ≤ 2 * (n : ℝ) / ε := (one_le_div hε0).2 (by cast_linarith)
+  have hsteps : (polarizingSteps n t ε : ℝ) ≤ 64 * t ^ 2 * Real.log (2 * (n : ℝ) / ε) + 2 := by
+    simpa only [max_eq_right h2ne] using polarizingSteps_le n t ε
+  have hm_lin : (polarizingSteps n t ε : ℝ) ≤ 64 * t ^ 2 * (2 * (n : ℝ) / ε) := by
+    nlinarith [Real.log_le_sub_one_of_pos (zero_lt_one.trans_le h2ne), sq_nonneg t]
+  set K : ℕ := max 2 (n * Nat.ceil t * Nat.ceil (B + 1) * (Nat.ceil (1 / ε) + 1))
+  set u : ℝ := (n : ℝ) * t / ε
+  have huB : u * (B + 1) ≤ K :=
+    calc u * (B + 1) = (n : ℝ) * t * (B + 1) * (1 / ε) := by ring
+      _ ≤ (n : ℝ) * Nat.ceil t * Nat.ceil (B + 1) * (Nat.ceil (1 / ε) + 1) := by
+          gcongr <;> [exact Nat.le_ceil _; exact Nat.le_ceil _; linarith [Nat.le_ceil (1 / ε)]]
+      _ ≤ K := by exact_mod_cast le_max_right 2 _
+  have hK2 : 2 ≤ K := le_max_left 2 _
+  have huK : u ≤ K := (le_mul_of_one_le_right (by positivity) (by linarith)).trans huB
+  have hhalf : polarizingHalfBits n B t ε ≤ 9 + 2 * Nat.clog 2 K := by
+    refine clog_two_le_add_mul (max_le (by nlinarith) (Nat.ceil_le.2 ?_))
+    push_cast
+    have hnt : (n : ℝ) * t ≤ u := (le_div_iff₀ hε0).2 (mul_le_of_le_one_right (by positivity) hε1)
+    refine max_le (by cast_nlinarith) ?_
+    calc 2 * (n : ℝ) * (polarizingSteps n t ε : ℝ) * (B + 1) / ε
+        ≤ 2 * (n : ℝ) * (64 * t ^ 2 * (2 * (n : ℝ) / ε)) * (B + 1) / ε := by gcongr
+      _ = 256 * (u * (u * (B + 1))) := by ring
+      _ ≤ 256 * ((K : ℝ) * K) := by gcongr
+      _ ≤ 512 * (K : ℝ) ^ 2 := by nlinarith [sq_nonneg (K : ℝ)]
+  have hlog_nn : 0 ≤ Real.log (2 * (n : ℝ) / ε) := Real.log_nonneg h2ne
   simpa only [polarizingSeedLen, Nat.cast_mul, Nat.cast_ofNat] using
-    mul_le_mul hsteps_le hhalf_real (by positivity) (by positivity)
+    mul_le_mul hsteps
+      (by cast_linarith : (2 * polarizingHalfBits n B t ε : ℝ) ≤ 18 + 4 * Nat.clog 2 K)
+      (by positivity) (by positivity)
 
 /-- Explicit `O(w⁴ * log (n / ε) * log (n * w / ε))` seed-length bound for unknown-order
 width-`w` permutation ROBPs (`1 ≤ n`, `1 ≤ w`, `0 < ε ≤ 1`). -/
@@ -403,47 +315,26 @@ theorem polarizingSeedLen_permROBP_le {n w : ℕ} (hn : 1 ≤ n) (hw : 1 ≤ w)
       (64 * (w : ℝ) ^ 4 * Real.log (2 * (n : ℝ) / ε) + 2) *
         (22 + 8 * (Nat.clog 2 (max 2 (n * w * (Nat.ceil (1 / ε) + 1))) : ℝ)) := by
   set t : ℝ := max 1 ((w : ℝ) ^ 2 / 4)
-  have hwR : (1 : ℝ) ≤ (w : ℝ) := by exact_mod_cast hw
-  have ht_le : t ≤ (w : ℝ) ^ 2 := max_le (by nlinarith) (by nlinarith)
-  have hbase := polarizingSeedLen_le hn (B := 1) (t := t) (by norm_num) (le_max_left 1 _) hε0 hε1
-  have hceil_t : Nat.ceil t ≤ w * w := Nat.ceil_le.2 (by simpa [sq] using ht_le)
-  have hceil_B : Nat.ceil ((1 : ℝ) + 1) = 2 := by norm_num
-  set invE : ℕ := Nat.ceil (1 / ε) + 1
-  set M : ℕ := max 2 (n * w * invE)
-  have hprod_le :
-      max 2 (n * Nat.ceil t * Nat.ceil ((1 : ℝ) + 1) * invE) ≤ 2 * (M * M) := by
-    have hM2 : 2 ≤ M := le_max_left 2 _
-    have hM_ge : n * w * invE ≤ M := le_max_right 2 _
-    have hwM : w ≤ M :=
-      ((Nat.le_mul_of_pos_left w hn).trans (Nat.le_mul_of_pos_right _ (Nat.succ_pos _))).trans
-        hM_ge
-    refine max_le (by nlinarith) ?_
-    rw [hceil_B]
-    calc n * Nat.ceil t * 2 * invE
-        = 2 * (n * Nat.ceil t * invE) := by ring
-      _ ≤ 2 * (n * (w * w) * invE) := by gcongr
-      _ = 2 * ((n * w * invE) * w) := by ring
+  set M : ℕ := max 2 (n * w * (Nat.ceil (1 / ε) + 1))
+  have ht_le : t ≤ (w : ℝ) ^ 2 := max_le (by cast_nlinarith) (by cast_nlinarith)
+  have hceil_t : Nat.ceil t ≤ w * w := Nat.ceil_le.2 (ht_le.trans_eq (by rw [sq, Nat.cast_mul]))
+  have hM_ge : n * w * (Nat.ceil (1 / ε) + 1) ≤ M := le_max_right 2 _
+  have hwM : w ≤ M :=
+    (Nat.le_mul_of_pos_left w hn).trans ((Nat.le_mul_of_pos_right _ (Nat.succ_pos _)).trans hM_ge)
+  have hclog : Nat.clog 2
+      (max 2 (n * Nat.ceil t * Nat.ceil ((1 : ℝ) + 1) * (Nat.ceil (1 / ε) + 1))) ≤
+      1 + 2 * Nat.clog 2 M := by
+    refine clog_two_le_add_mul (max_le (by nlinarith [(le_max_left 2 _ : 2 ≤ M)]) ?_)
+    rw [show Nat.ceil ((1 : ℝ) + 1) = 2 by norm_num, pow_one, sq]
+    calc n * Nat.ceil t * 2 * (Nat.ceil (1 / ε) + 1)
+        ≤ n * (w * w) * 2 * (Nat.ceil (1 / ε) + 1) := by gcongr
+      _ = 2 * ((n * w * (Nat.ceil (1 / ε) + 1)) * w) := by ring
       _ ≤ 2 * (M * M) := by gcongr
-  have hclog_le :
-      Nat.clog 2 (max 2 (n * Nat.ceil t * Nat.ceil ((1 : ℝ) + 1) * invE)) ≤
-        1 + 2 * Nat.clog 2 M := by
-    calc Nat.clog 2 _
-        ≤ Nat.clog 2 (2 ^ 1 * (M * M)) := by
-            simpa only [pow_one] using Nat.clog_mono_right 2 hprod_le
-      _ ≤ 1 + Nat.clog 2 (M * M) := clog_pow_two_mul_le 1 (M * M)
-      _ ≤ 1 + (Nat.clog 2 M + Nat.clog 2 M) := Nat.add_le_add_left (clog_mul_le M M) 1
-      _ = 1 + 2 * Nat.clog 2 M := by omega
-  have hclog_real :
-      (Nat.clog 2 (max 2 (n * Nat.ceil t * Nat.ceil ((1 : ℝ) + 1) * invE)) : ℝ) ≤
-        1 + 2 * (Nat.clog 2 M : ℝ) := by exact_mod_cast hclog_le
   have hlog_nn : 0 ≤ Real.log (2 * (n : ℝ) / ε) :=
     Real.log_nonneg ((one_le_div hε0).2 (by cast_linarith))
-  have ht2_le : t ^ 2 ≤ (w : ℝ) ^ 4 := by
-    have := pow_le_pow_left₀ (by positivity) ht_le 2
-    linarith
-  have hf1 : 64 * t ^ 2 * Real.log (2 * (n : ℝ) / ε) + 2 ≤
-      64 * (w : ℝ) ^ 4 * Real.log (2 * (n : ℝ) / ε) + 2 := by gcongr
-  exact hbase.trans (mul_le_mul hf1 (by linarith) (by positivity) (by positivity))
+  have ht2 : t ^ 2 ≤ (w : ℝ) ^ 4 := by nlinarith [le_max_left 1 ((w : ℝ) ^ 2 / 4)]
+  exact (polarizingSeedLen_le hn zero_le_one (le_max_left 1 _) hε0 hε1).trans
+    (mul_le_mul (by gcongr) (by cast_linarith) (by positivity) (by positivity))
 
 /-- Explicit `O(log² (n / ε))` seed-length bound for unknown-order width-2 ROBPs
 (`1 ≤ n`, `0 < ε ≤ 1`). -/
@@ -451,39 +342,20 @@ theorem polarizingSeedLen_widthTwo_le {n : ℕ} (hn : 1 ≤ n) {ε : ℝ} (hε0 
     (polarizingSeedLen n 1 1 ε : ℝ) ≤
       (64 * Real.log (2 * (n : ℝ) / ε) + 2) *
         (22 + 4 * (Nat.clog 2 (max 2 (n * (Nat.ceil (1 / ε) + 1))) : ℝ)) := by
-  have hbase := polarizingSeedLen_le hn (B := 1) (t := 1) (by norm_num) le_rfl hε0 hε1
-  have hceil1 : Nat.ceil (1 : ℝ) = 1 := by norm_num
-  have hceil2 : Nat.ceil ((1 : ℝ) + 1) = 2 := by norm_num
-  set invE : ℕ := Nat.ceil (1 / ε) + 1
-  set M : ℕ := max 2 (n * invE)
-  have hprod_le : max 2 (n * Nat.ceil (1 : ℝ) * Nat.ceil ((1 : ℝ) + 1) * invE) ≤ 2 * M := by
-    rw [hceil1, hceil2]
-    have hM2 : 2 ≤ M := le_max_left 2 _
-    have hM_ge : n * invE ≤ M := le_max_right 2 _
-    refine max_le (by omega) ?_
-    have : n * 1 * 2 * invE = 2 * (n * invE) := by ring
-    omega
-  have hclog_le :
-      Nat.clog 2 (max 2 (n * Nat.ceil (1 : ℝ) * Nat.ceil ((1 : ℝ) + 1) * invE)) ≤
-        1 + Nat.clog 2 M := by
-    calc Nat.clog 2 _
-        ≤ Nat.clog 2 (2 ^ 1 * M) := by
-            simpa only [pow_one] using Nat.clog_mono_right 2 hprod_le
-      _ ≤ 1 + Nat.clog 2 M := clog_pow_two_mul_le 1 M
-  have hclog_real :
-      (Nat.clog 2 (max 2 (n * Nat.ceil (1 : ℝ) * Nat.ceil ((1 : ℝ) + 1) * invE)) : ℝ) ≤
-        1 + (Nat.clog 2 M : ℝ) := by exact_mod_cast hclog_le
+  set M : ℕ := max 2 (n * (Nat.ceil (1 / ε) + 1))
+  have hM2 : 2 ≤ M := le_max_left 2 _
+  have hclog : Nat.clog 2
+      (max 2 (n * Nat.ceil (1 : ℝ) * Nat.ceil ((1 : ℝ) + 1) * (Nat.ceil (1 / ε) + 1))) ≤
+      1 + 1 * Nat.clog 2 M := by
+    refine clog_two_le_add_mul (max_le (by simp only [pow_one]; omega) ?_)
+    rw [show Nat.ceil (1 : ℝ) = 1 by norm_num, show Nat.ceil ((1 : ℝ) + 1) = 2 by norm_num,
+      pow_one, pow_one, mul_one, mul_comm n 2, mul_assoc]
+    exact Nat.mul_le_mul_left 2 (le_max_right 2 _)
   have hlog_nn : 0 ≤ Real.log (2 * (n : ℝ) / ε) :=
     Real.log_nonneg ((one_le_div hε0).2 (by cast_linarith))
-  have hf2 :
-      18 + 4 * (Nat.clog 2 (max 2 (n * Nat.ceil (1 : ℝ) * Nat.ceil ((1 : ℝ) + 1) * invE)) : ℝ) ≤
-        22 + 4 * (Nat.clog 2 M : ℝ) := by linarith
-  have hbase' : (polarizingSeedLen n 1 1 ε : ℝ) ≤
-      (64 * Real.log (2 * (n : ℝ) / ε) + 2) *
-        (18 + 4 * (Nat.clog 2
-          (max 2 (n * Nat.ceil (1 : ℝ) * Nat.ceil ((1 : ℝ) + 1) * invE)) : ℝ)) := by
-    simpa only [one_pow, mul_one] using hbase
-  exact hbase'.trans (mul_le_mul_of_nonneg_left hf2 (by positivity))
+  have hbase := polarizingSeedLen_le hn zero_le_one le_rfl hε0 hε1
+  simp only [one_pow, mul_one] at hbase
+  exact hbase.trans (mul_le_mul_of_nonneg_left (by cast_linarith) (by positivity))
 
 /-! ### Section 4: Concrete `Powering`-backed Polarizing PRG theorems -/
 
@@ -512,30 +384,22 @@ theorem polarizingPRGOfField_fools_boundedFourierL1 {F : Type*} [Field F]
       Fools ((PMF.uniformOfFintype _).map (polarizingPoweringGen n B t ε bits)) ε f := by
   intro f hf hL1
   rcases eq_or_ne n 0 with rfl | hn
-  · rw [Fools, Probability.PMF.sum_map_mul]
-    have hconst : ∀ x : BitString 0, f x = f Fin.elim0 :=
-      fun x => congrArg f (Subsingleton.elim x Fin.elim0)
-    simp_rw [hconst, ← Finset.sum_mul, Probability.PMF.sum_toReal, one_mul,
-      Fintype.expect_const]
-    rw [sub_self, abs_zero]
-    exact hε.le
-  · have hB : 0 ≤ B := by
-      have h1 := (fourierLevelL1_nonneg
-        (f ∘ (PartialAssignment.empty : PartialAssignment (Fin n)).fill) 1).trans
-        (hL1 PartialAssignment.empty 1 le_rfl)
-      simp only [pow_one] at h1
-      nlinarith
-    unfold polarizingPoweringGen
-    change Fools
-      ((PMF.uniformOfFintype
-        (BitString (polarizingSteps n t ε * (2 * polarizingHalfBits n B t ε)))).map
-          (polarizingBitGen (1 / (2 * t)) _)) ε f
-    rw [map_uniformOfFintype_polarizingBitGen]
+  · simp only [Fools,
+      show ∀ x : BitString 0, f x = f Fin.elim0 from fun x => congrArg f (Subsingleton.elim _ _),
+      ← Finset.sum_mul, Probability.PMF.sum_toReal, one_mul, Fintype.expect_const, sub_self,
+      abs_zero, hε.le]
+  · have hB : 0 ≤ B :=
+      nonneg_of_mul_nonneg_left
+        ((fourierLevelL1_nonneg _ 1).trans (pow_one t ▸ hL1 PartialAssignment.empty 1 le_rfl))
+        (by linarith)
     have hbounds := bias_powering_le_polarizing n hB ht hε
-    exact fools_polarizingWalk_of_isSmallBias (Nat.pos_of_ne_zero hn)
-      (one_le_polarizingSteps n t ε) hf ht hε
-      (polarizingSteps_ge (Nat.pos_of_ne_zero hn) t hε) hbounds.1 hbounds.2
-      _ (fun _ => isSmallBias_poweringBits bits n) hL1
+    rw [show (PMF.uniformOfFintype _).map (polarizingPoweringGen n B t ε bits) =
+        (PMF.uniformOfFintype _).map
+          (polarizingWalk (1 / (2 * t)) fun _ => poweringBits bits n) from
+      map_uniformOfFintype_polarizingBitGen _ _]
+    exact fools_polarizingWalk_of_isSmallBias (Nat.pos_of_ne_zero hn) (Nat.le_add_left 1 _) hf ht hε
+      (polarizingSteps_ge (Nat.pos_of_ne_zero hn) t hε) hbounds.1 hbounds.2 _
+      (fun _ => isSmallBias_poweringBits bits n) hL1
 
 /-- **Concrete algebraic unknown-order permutation ROBP polarizing PRG** (step after
 [ChattopadhyayHatamiHosseiniLovett2019] and [ReingoldSteinkeVadhan2013]): given any additive
@@ -560,16 +424,14 @@ theorem polarizingPRGOfField_fools_permROBP {F : Type*} [Field F]
       Fools ((PMF.uniformOfFintype _).map G) ε (fun x => bitVal ℝ (P.evalPerm π x))) ∧
     G.Secure (IsUnknownOrderPermROBPTest w) ⟨ε, hε.le⟩ := by
   intro G
-  have hfools : ∀ (P : ReadOnceProgram n (Fin w) Bool) (π : Equiv.Perm (Fin n)),
-      P.IsPermutation →
-      Fools ((PMF.uniformOfFintype _).map G) ε (fun x => bitVal ℝ (P.evalPerm π x)) := by
-    intro P π hperm
-    refine polarizingPRGOfField_fools_boundedFourierL1 n (B := 1)
-      (t := max 1 ((w : ℝ) ^ 2 / 4)) (le_max_left 1 _) hε bits
-      (fun x => by cases P.evalPerm π x <;> simp [bitVal]) fun ρ k _ => ?_
-    rw [one_mul]
-    exact (fourierL1_restrict_permROBP_le_quarter hperm π ρ k).trans
-      (pow_le_pow_left₀ (by positivity) (le_max_right 1 _) k)
+  have hfools (P : ReadOnceProgram n (Fin w) Bool) (π : Equiv.Perm (Fin n))
+      (hperm : P.IsPermutation) :
+      Fools ((PMF.uniformOfFintype _).map G) ε (fun x => bitVal ℝ (P.evalPerm π x)) :=
+    polarizingPRGOfField_fools_boundedFourierL1 n (B := 1) (t := max 1 ((w : ℝ) ^ 2 / 4))
+      (le_max_left 1 _) hε bits (fun x => by cases P.evalPerm π x <;> simp [bitVal]) fun ρ k _ => by
+        rw [one_mul]
+        exact (fourierL1_restrict_permROBP_le_quarter hperm π ρ k).trans
+          (pow_le_pow_left₀ (by positivity) (le_max_right 1 _) k)
   refine ⟨hfools, ?_⟩
   rintro _ ⟨P, π, hperm, rfl⟩
   exact (advantage_pure_le_iff_fools G (P.evalPerm π) ε).2 (hfools P π hperm)
@@ -580,12 +442,11 @@ private theorem polarizingPRGOfField_fools_widthTwo_aux {F : Type*} [Field F]
     {State : Type*} [Fintype State] (hState : Fintype.card State ≤ 2)
     (P : ReadOnceProgram n State Bool) (π : Equiv.Perm (Fin n)) :
     Fools ((PMF.uniformOfFintype _).map (polarizingPoweringGen n 1 1 ε bits)) ε
-      (fun x => bitVal ℝ (P.evalPerm π x)) := by
-  refine polarizingPRGOfField_fools_boundedFourierL1 n (B := 1) (t := 1)
-    le_rfl hε bits
-    (fun x => by cases P.evalPerm π x <;> simp [bitVal]) fun ρ k hk => ?_
-  rw [one_pow, mul_one]
-  exact fourierL1_restrict_widthTwoROBP_le hState P π ρ hk
+      (fun x => bitVal ℝ (P.evalPerm π x)) :=
+  polarizingPRGOfField_fools_boundedFourierL1 n (B := 1) (t := 1) le_rfl hε bits
+    (fun x => by cases P.evalPerm π x <;> simp [bitVal]) fun ρ k hk => by
+      rw [one_pow, mul_one]
+      exact fourierL1_restrict_widthTwoROBP_le hState P π ρ hk
 
 /-- **Concrete algebraic unknown-order general width-2 ROBP polarizing PRG** (step after
 [ChattopadhyayHatamiHosseiniLovett2019] and [ForbesKelley2018]): given any additive finite-field

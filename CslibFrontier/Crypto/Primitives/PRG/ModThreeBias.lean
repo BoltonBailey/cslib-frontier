@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Primitives.PRG.ReadOnceBias
 public import CslibFrontier.Foundations.Data.BitString.Weight
 import CslibFrontier.Crypto.Primitives.PRG.Deterministic
-import Mathlib.Analysis.Complex.Norm
 
 /-!
 # A small-bias distribution that space-bounded automata distinguish
@@ -89,20 +88,15 @@ over the cube gives `(1 - z) ^ |S| (1 + z) ^ (n - |S|)`, one factor per coordina
 theorem sum_chi_mul_pow_weight (S : Finset ι) (z : R) :
     ∑ x : ι → Bool, chi R S x * z ^ weight x =
       (1 - z) ^ #S * (1 + z) ^ (Fintype.card ι - #S) := by
-  let g : ι → Bool → R := fun i b => (if i ∈ S then (-1 : R) ^ b.toNat else 1) * z ^ b.toNat
-  have hg (i : ι) : ∑ b, g i b = if i ∈ S then 1 - z else 1 + z := by
-    rw [Fintype.sum_bool]
-    split_ifs with hi <;> simp [g, hi] <;> ring
-  calc ∑ x : ι → Bool, chi R S x * z ^ weight x = ∑ x : ι → Bool, ∏ i, g i (x i) := by
-        refine sum_congr rfl fun x _ => ?_
-        rw [prod_mul_distrib, Fintype.prod_ite_mem,
-          prod_pow_eq_pow_sum univ (fun i => (x i).toNat) z, weight_eq_sum_toNat]
-        rfl
-    _ = ∏ i, ∑ b, g i b := (Fintype.prod_sum g).symm
-    _ = (1 - z) ^ #S * (1 + z) ^ (Fintype.card ι - #S) := by
-        simp_rw [hg]
-        rw [prod_ite, prod_const, prod_const, filter_univ_mem, filter_not, filter_univ_mem,
-          ← compl_eq_univ_sdiff, card_compl]
+  let g (i : ι) (b : Bool) : R := (if i ∈ S then (-1 : R) ^ b.toNat else 1) * z ^ b.toNat
+  rw [show ∑ x : ι → Bool, chi R S x * z ^ weight x = ∑ x, ∏ i, g i (x i) from
+      sum_congr rfl fun x _ => by
+        simp only [g, chi, prod_mul_distrib, Fintype.prod_ite_mem, prod_pow_eq_pow_sum,
+          weight_eq_sum_toNat],
+    ← Fintype.prod_sum]
+  simp only [show ∀ i, ∑ b, g i b = if i ∈ S then 1 - z else 1 + z from fun i => by
+      split_ifs with hi <;> simp [g, hi] <;> ring,
+    prod_ite, prod_const, filter_univ_mem, filter_not, ← compl_eq_univ_sdiff, card_compl]
 
 end Cslib.BitString
 
@@ -144,107 +138,68 @@ private noncomputable def cubeRoot : ℂ :=
 private theorem sqrt_three_mul_self : √3 * √3 = 3 :=
   Real.mul_self_sqrt (by norm_num)
 
-private theorem cubeRoot_sq : cubeRoot ^ 2 = ⟨-1 / 2, -(√3 / 2)⟩ := by
-  apply Complex.ext
-  · simp only [cubeRoot, sq, Complex.mul_re]
-    linear_combination (-1 / 4 : ℝ) * sqrt_three_mul_self
-  · simp only [cubeRoot, sq, Complex.mul_im]
-    ring
-
-private theorem cubeRoot_pow_three : cubeRoot ^ 3 = 1 := by
-  rw [pow_succ, cubeRoot_sq]
-  apply Complex.ext
-  · simp only [cubeRoot, Complex.mul_re, Complex.one_re]
-    linear_combination (1 / 4 : ℝ) * sqrt_three_mul_self
-  · simp only [cubeRoot, Complex.mul_im, Complex.one_im]
-    ring
+private theorem cubeRoot_sq : cubeRoot ^ 2 = starRingEnd ℂ cubeRoot := by
+  apply Complex.ext <;> simp only [cubeRoot, sq, Complex.mul_re, Complex.mul_im,
+    Complex.conj_re, Complex.conj_im]
+  · linear_combination (-1 / 4 : ℝ) * sqrt_three_mul_self
+  · ring
 
 private theorem one_add_cubeRoot_add_sq : 1 + cubeRoot + cubeRoot ^ 2 = 0 := by
   rw [cubeRoot_sq]
-  apply Complex.ext <;> simp only [cubeRoot, Complex.add_re, Complex.add_im, Complex.one_re,
-    Complex.one_im, Complex.zero_re, Complex.zero_im] <;> ring
+  exact Complex.ext (by simp [cubeRoot]; norm_num) (by simp [cubeRoot])
 
-/-- `1 + ω ^ m + ω ^ (2 m)` is `3` when `3` divides `m` and `0` otherwise. -/
+/-- `1 + ω ^ m + ω̄ ^ m` is `3` when `3` divides `m` and `0` otherwise. -/
 private theorem one_add_cubeRoot_pow_add (m : ℕ) :
-    1 + cubeRoot ^ m + (cubeRoot ^ 2) ^ m = if m % 3 = 0 then 3 else 0 := by
-  have h3 := cubeRoot_pow_three
-  have hsum := one_add_cubeRoot_add_sq
-  rw [← pow_mul, mul_comm, pow_mul, pow_eq_pow_mod m h3]
-  have hr : m % 3 < 3 := Nat.mod_lt _ (by norm_num)
-  generalize m % 3 = r at hr ⊢
-  interval_cases r
+    1 + cubeRoot ^ m + (starRingEnd ℂ cubeRoot) ^ m = if m % 3 = 0 then 3 else 0 := by
+  have h3 : cubeRoot ^ 3 = 1 := by linear_combination (cubeRoot - 1) * one_add_cubeRoot_add_sq
+  rw [← cubeRoot_sq, ← pow_mul, mul_comm, pow_mul, pow_eq_pow_mod m h3]
+  rcases (show m % 3 = 0 ∨ m % 3 = 1 ∨ m % 3 = 2 by omega) with h | h | h <;> rw [h]
   · norm_num
-  · simpa using hsum
-  · have h4 : (cubeRoot ^ 2) ^ 2 = cubeRoot := by
-      rw [← pow_mul, show 2 * 2 = 3 + 1 from rfl, pow_succ, h3, one_mul]
-    simp only [h4, OfNat.ofNat_ne_zero, ite_false]
-    linear_combination hsum
-
-private theorem norm_mk_of_mul_self_add (a b c : ℝ) (h : a * a + b * b = c) :
-    ‖(⟨a, b⟩ : ℂ)‖ = √c := by
-  rw [Complex.norm_def, Complex.normSq_mk, h]
+  · simpa using one_add_cubeRoot_add_sq
+  · simp only [OfNat.ofNat_ne_zero, ↓reduceIte]
+    linear_combination (cubeRoot ^ 2 - cubeRoot + 1) * one_add_cubeRoot_add_sq
 
 private theorem norm_one_sub_cubeRoot : ‖1 - cubeRoot‖ = √3 := by
-  rw [show (1 : ℂ) - cubeRoot = ⟨3 / 2, -(√3 / 2)⟩ from Complex.ext (by norm_num [cubeRoot])
-    (by norm_num [cubeRoot])]
-  exact norm_mk_of_mul_self_add _ _ _ (by linear_combination (1 / 4 : ℝ) * sqrt_three_mul_self)
+  rw [Complex.norm_def, Complex.normSq_apply]
+  congr 1
+  simp only [cubeRoot, Complex.sub_re, Complex.sub_im, Complex.one_re, Complex.one_im]
+  linear_combination (1 / 4 : ℝ) * sqrt_three_mul_self
 
 private theorem norm_one_add_cubeRoot : ‖1 + cubeRoot‖ = 1 := by
-  rw [show (1 : ℂ) + cubeRoot = ⟨1 / 2, √3 / 2⟩ from Complex.ext (by norm_num [cubeRoot])
-    (by norm_num [cubeRoot]), norm_mk_of_mul_self_add _ _ 1
-    (by linear_combination (1 / 4 : ℝ) * sqrt_three_mul_self), Real.sqrt_one]
-
-private theorem norm_one_sub_cubeRoot_sq : ‖1 - cubeRoot ^ 2‖ = √3 := by
-  rw [cubeRoot_sq, show (1 : ℂ) - ⟨-1 / 2, -(√3 / 2)⟩ = ⟨3 / 2, √3 / 2⟩ from
-    Complex.ext (by norm_num) (by norm_num)]
-  exact norm_mk_of_mul_self_add _ _ _ (by linear_combination (1 / 4 : ℝ) * sqrt_three_mul_self)
-
-private theorem norm_one_add_cubeRoot_sq : ‖1 + cubeRoot ^ 2‖ = 1 := by
-  rw [cubeRoot_sq, show (1 : ℂ) + ⟨-1 / 2, -(√3 / 2)⟩ = ⟨1 / 2, -(√3 / 2)⟩ from
-    Complex.ext (by norm_num) (by norm_num), norm_mk_of_mul_self_add _ _ 1
-    (by linear_combination (1 / 4 : ℝ) * sqrt_three_mul_self), Real.sqrt_one]
+  rw [Complex.norm_def, Real.sqrt_eq_one, Complex.normSq_apply]
+  simp only [cubeRoot, Complex.add_re, Complex.add_im, Complex.one_re, Complex.one_im]
+  linear_combination (1 / 4 : ℝ) * sqrt_three_mul_self
 
 /-- The roots-of-unity filter: three times the sum of a character over the words of weight
-divisible by three is the sum of the weight enumerator at `1`, `ω` and `ω²`. -/
-private theorem three_mul_sum_chi (n : ℕ) (S : Finset (Fin n)) :
-    3 * ∑ x ∈ modThreeWords n, chi ℂ S x =
-      (1 - 1) ^ #S * (1 + 1) ^ (n - #S) + (1 - cubeRoot) ^ #S * (1 + cubeRoot) ^ (n - #S) +
-        (1 - cubeRoot ^ 2) ^ #S * (1 + cubeRoot ^ 2) ^ (n - #S) := by
-  have h (z : ℂ) : ∑ x : Fin n → Bool, chi ℂ S x * z ^ weight x =
-      (1 - z) ^ #S * (1 + z) ^ (n - #S) := by
-    rw [sum_chi_mul_pow_weight, Fintype.card_fin]
-  have hfac (u a b : ℂ) : u + u * a + u * b = u * (1 + a + b) := by ring
-  rw [← h 1, ← h cubeRoot, ← h (cubeRoot ^ 2), ← sum_add_distrib, ← sum_add_distrib,
-    modThreeWords, sum_filter, mul_sum]
-  refine sum_congr rfl fun x _ => ?_
-  rw [one_pow, mul_one, hfac, one_add_cubeRoot_pow_add]
-  split_ifs <;> ring
-
-/-- For a nonempty set `S`, three times the sum of `χ_S` over the words of weight divisible by
-three has absolute value at most `2 √3 ^ |S|`. -/
-private theorem norm_three_mul_sum_chi_le (n : ℕ) {S : Finset (Fin n)} (hS : S.Nonempty) :
-    ‖3 * ∑ x ∈ modThreeWords n, chi ℂ S x‖ ≤ 2 * √3 ^ #S := by
-  rw [three_mul_sum_chi, sub_self, zero_pow hS.card_pos.ne', zero_mul, zero_add]
-  refine (norm_add_le _ _).trans (le_of_eq ?_)
-  simp only [norm_mul, norm_pow, norm_one_sub_cubeRoot, norm_one_add_cubeRoot,
-    norm_one_sub_cubeRoot_sq, norm_one_add_cubeRoot_sq, one_pow, mul_one]
-  ring
+divisible by three deviates from `2 ^ n` (for `S = ∅`) or `0` (for `S ≠ ∅`) by at most
+`2 √3 ^ |S|`. -/
+private theorem norm_three_mul_sum_chi_sub_le (n : ℕ) (S : Finset (Fin n)) :
+    ‖3 * ∑ x ∈ modThreeWords n, chi ℂ S x - (if S = ∅ then (2 : ℂ) ^ n else 0)‖ ≤
+      2 * √3 ^ #S := by
+  have h (z : ℂ) := Fintype.card_fin n ▸ sum_chi_mul_pow_weight (ι := Fin n) S z
+  have hsum : 3 * ∑ x ∈ modThreeWords n, chi ℂ S x - (if S = ∅ then (2 : ℂ) ^ n else 0) =
+      (1 - cubeRoot) ^ #S * (1 + cubeRoot) ^ (n - #S) +
+        starRingEnd ℂ ((1 - cubeRoot) ^ #S * (1 + cubeRoot) ^ (n - #S)) := by
+    have h0 : (1 - 1 : ℂ) ^ #S * (1 + 1) ^ (n - #S) = if S = ∅ then (2 : ℂ) ^ n else 0 :=
+      S.eq_empty_or_nonempty.elim (fun h => by simp [h, one_add_one_eq_two])
+        (fun h => by simp [h.ne_empty, zero_pow h.card_pos.ne'])
+    rw [map_mul, map_pow, map_pow, map_sub, map_add, map_one, sub_eq_iff_eq_add', ← h0, ← h 1,
+      ← h cubeRoot, ← h (starRingEnd ℂ cubeRoot), ← add_assoc, ← sum_add_distrib, ← sum_add_distrib,
+      modThreeWords, sum_filter, mul_sum]
+    refine sum_congr rfl fun x _ => ?_
+    have hfilt := one_add_cubeRoot_pow_add (weight x)
+    simp only [one_pow]
+    split_ifs at hfilt ⊢ <;> linear_combination -chi ℂ S x * hfilt
+  exact (hsum ▸ norm_add_le _ _).trans_eq (by
+    simp only [Complex.norm_conj, norm_mul, norm_pow, norm_one_sub_cubeRoot,
+      norm_one_add_cubeRoot, one_pow, mul_one]
+    ring)
 
 /-- Three times the number of words of weight divisible by three is within `2` of `2 ^ n`. -/
 theorem abs_three_mul_card_modThreeWords_sub_le (n : ℕ) :
     |3 * (#(modThreeWords n) : ℝ) - 2 ^ n| ≤ 2 := by
-  have h := three_mul_sum_chi n ∅
-  simp only [chi_empty, sum_const, card_empty, pow_zero, one_mul, Nat.sub_zero, nsmul_eq_mul,
-    mul_one] at h
-  have hc : ((3 * (#(modThreeWords n) : ℝ) - 2 ^ n : ℝ) : ℂ) =
-      (1 + cubeRoot) ^ n + (1 + cubeRoot ^ 2) ^ n := by
-    push_cast
-    rw [h, one_add_one_eq_two]
-    ring
-  rw [← Real.norm_eq_abs, ← Complex.norm_real, hc]
-  refine (norm_add_le _ _).trans_eq ?_
-  rw [norm_pow, norm_pow, norm_one_add_cubeRoot, norm_one_add_cubeRoot_sq, one_pow]
-  norm_num
+  rw [← Real.norm_eq_abs, ← Complex.norm_real]
+  simpa [chi_empty] using norm_three_mul_sum_chi_sub_le n ∅
 
 /-! ### Small bias -/
 
@@ -252,22 +207,20 @@ theorem abs_three_mul_card_modThreeWords_sub_le (n : ℕ) :
 `|bias S| (2 ^ n - 2) ≤ 2 √3 ^ |S|`. -/
 theorem abs_bias_modThreeGenerator_mul_le (n : ℕ) {S : Finset (Fin n)} (hS : S.Nonempty) :
     |bias (modThreeGenerator n).outputDist S| * (2 ^ n - 2) ≤ 2 * √3 ^ #S := by
-  set A := modThreeWords n
-  have hA : (0 : ℝ) < #A := by
-    exact_mod_cast card_pos.2 ⟨fun _ => false, mem_modThreeWords.2 (by simp [weight])⟩
-  have hbias : bias (modThreeGenerator n).outputDist S * #A = ∑ x ∈ A, chi ℝ S x := by
+  have hA : (0 : ℝ) < #(modThreeWords n) :=
+    Nat.cast_pos.2 (Fintype.card_coe _ ▸ Fintype.card_pos (α := modThreeWords n))
+  have hbias : bias (modThreeGenerator n).outputDist S * #(modThreeWords n) =
+      ∑ x ∈ modThreeWords n, chi ℝ S x := by
     rw [Generator.outputDist, bias_uniformOfFintype_map, Fintype.expect_eq_sum_div_card,
       Fintype.card_coe, div_mul_cancel₀ _ hA.ne']
-    exact sum_coe_sort A (chi ℝ S)
-  have hsum := norm_three_mul_sum_chi_le n hS
-  rw [← show ((3 * ∑ x ∈ A, chi ℝ S x : ℝ) : ℂ) = 3 * ∑ x ∈ A, chi ℂ S x by push_cast [chi]; rfl,
-    Complex.norm_real, Real.norm_eq_abs, abs_mul, abs_of_pos (by norm_num : (0 : ℝ) < 3), ← hbias,
-    abs_mul, abs_of_pos hA] at hsum
-  have hcard := (abs_le.mp (abs_three_mul_card_modThreeWords_sub_le n)).1
-  calc |bias (modThreeGenerator n).outputDist S| * (2 ^ n - 2)
-      ≤ |bias (modThreeGenerator n).outputDist S| * (3 * #A) :=
-        mul_le_mul_of_nonneg_left (by linarith) (abs_nonneg _)
-    _ ≤ 2 * √3 ^ #S := by linarith
+    exact sum_coe_sort (modThreeWords n) (chi ℝ S)
+  have hsum :
+      |3 * (bias (modThreeGenerator n).outputDist S * #(modThreeWords n))| ≤ 2 * √3 ^ #S := by
+    rw [hbias, ← Real.norm_eq_abs, ← Complex.norm_real]
+    simpa [hS.ne_empty, chi] using norm_three_mul_sum_chi_sub_le n S
+  rw [abs_mul, abs_mul, abs_of_pos (by norm_num : (0 : ℝ) < 3), abs_of_pos hA] at hsum
+  nlinarith [(abs_le.mp (abs_three_mul_card_modThreeWords_sub_le n)).1,
+    abs_nonneg (bias (modThreeGenerator n).outputDist S)]
 
 /-- `√3 / 2 < 1`: the bias bound `4 (√3 / 2) ^ n` decays exponentially. -/
 theorem sqrt_three_div_two_lt_one : √3 / 2 < 1 := by
@@ -281,16 +234,12 @@ theorem isSmallBias_modThreeGenerator (n : ℕ) :
   have h3 : 1 ≤ √3 := by nlinarith [Real.sqrt_nonneg 3, sqrt_three_mul_self]
   rcases Nat.lt_or_ge n 2 with hn | hn
   · refine (abs_bias_le_one _ _).trans ?_
-    interval_cases n
-    · norm_num
-    · rw [pow_one]; linarith
-  · have h4 : (2 : ℝ) ^ 2 ≤ 2 ^ n := pow_le_pow_right₀ (by norm_num) hn
-    have hpow : √3 ^ #S ≤ √3 ^ n := pow_le_pow_right₀ h3 (by simpa using card_le_univ S)
-    have hmul : |bias (modThreeGenerator n).outputDist S| * 2 ^ n ≤
-        |bias (modThreeGenerator n).outputDist S| * (2 * (2 ^ n - 2)) :=
-      mul_le_mul_of_nonneg_left (by linarith) (abs_nonneg _)
-    rw [div_pow, mul_div_assoc', le_div_iff₀ (by positivity)]
-    linarith [abs_bias_modThreeGenerator_mul_le n hS]
+    interval_cases n <;> simp only [pow_zero, pow_one, mul_one] <;> linarith
+  · rw [div_pow, mul_div_assoc', le_div_iff₀ (by positivity)]
+    nlinarith [abs_bias_modThreeGenerator_mul_le n hS,
+      abs_nonneg (bias (modThreeGenerator n).outputDist S),
+      pow_le_pow_right₀ (by norm_num : (1 : ℝ) ≤ 2) hn,
+      pow_le_pow_right₀ h3 (by simpa using card_le_univ S)]
 
 /-! ### The distinguisher -/
 
@@ -303,24 +252,16 @@ theorem isReadOnceTest_modThreeTest (n : ℕ) : IsReadOnceTest (2 ^ 2) (modThree
 with probability at most `1/3 + 2/(3 · 2 ^ n)`. -/
 theorem two_div_three_sub_le_advantage_modThreeTest (n : ℕ) :
     2 / 3 - 2 / (3 * 2 ^ n) ≤ (modThreeGenerator n).advantage (modThreeTest n) := by
-  have htest : modThreeTest n = fun y => PMF.pure (decide (weight y % 3 = 0)) := rfl
-  have hreal : ((modThreeGenerator n).realExperiment (modThreeTest n) true).toReal = 1 := by
-    have huniv : ({z | decide (weight (modThreeGenerator n z) % 3 = 0) = true} :
-        Finset (modThreeWords n)) = univ :=
-      eq_univ_of_forall fun z => by simp [mem_modThreeWords.1 z.property]
-    rw [htest, Generator.toReal_realExperiment_pure, huniv, dens_univ, NNRat.cast_one]
-  have hideal : (Generator.idealExperiment (modThreeTest n) true).toReal =
-      #(modThreeWords n) / 2 ^ n := by
-    rw [htest, Generator.toReal_idealExperiment_pure, nnratCast_dens]
-    simp [modThreeWords]
-  rw [Generator.advantage, hreal, hideal]
+  rw [Generator.advantage]
+  unfold modThreeTest
+  rw [Generator.toReal_realExperiment_pure, Generator.toReal_idealExperiment_pure,
+    filter_true_of_mem fun (z : modThreeWords n) _ => by simp [mem_modThreeWords.1 z.property],
+    dens_univ, NNRat.cast_one, nnratCast_dens]
   refine le_trans ?_ (le_abs_self _)
-  have hnn : 0 ≤ (2 ^ n + 2 - 3 * (#(modThreeWords n) : ℝ)) / (3 * 2 ^ n) :=
-    div_nonneg (by linarith [(abs_le.mp (abs_three_mul_card_modThreeWords_sub_le n)).2])
-      (by positivity)
-  have hkey : (1 - (#(modThreeWords n) : ℝ) / 2 ^ n) - (2 / 3 - 2 / (3 * 2 ^ n)) =
-      (2 ^ n + 2 - 3 * #(modThreeWords n)) / (3 * 2 ^ n) := by
-    field_simp; ring
+  have hcard : 3 * (#{x : Fin n → Bool | decide (weight x % 3 = 0) = true} : ℝ) - 2 ^ n ≤ 2 := by
+    simpa [modThreeWords] using (abs_le.mp (abs_three_mul_card_modThreeWords_sub_le n)).2
+  simp only [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat]
+  field_simp
   linarith
 
 /-- **The mod-3 distribution is not `(2, 0.666)`-pseudorandom** for `n ≥ 10`: a read-once
@@ -330,13 +271,9 @@ theorem not_secure_modThreeGenerator {n : ℕ} (hn : 10 ≤ n) :
     ¬ (modThreeGenerator n).Secure (IsReadOnceTest (2 ^ 2)) (666 / 1000) := by
   intro h
   have h1 := h _ (isReadOnceTest_modThreeTest n)
-  rw [show ((666 / 1000 : ℝ≥0) : ℝ) = 666 / 1000 by rw [NNReal.coe_div]; norm_num] at h1
-  have hpow : (3 : ℝ) * 2 ^ 10 ≤ 3 * 2 ^ n := by
-    gcongr
-    norm_num
-  have h3 : (2 : ℝ) / (3 * 2 ^ n) ≤ 2 / (3 * 2 ^ 10) :=
-    div_le_div_of_nonneg_left (by norm_num) (by positivity) hpow
-  norm_num at h3
+  have hpow : (2 : ℝ) ^ 10 ≤ 2 ^ n := pow_le_pow_right₀ one_le_two hn
+  have h3 : (2 : ℝ) / (3 * 2 ^ n) ≤ 2 / (3 * 2 ^ 10) := by gcongr
+  norm_num [NNReal.coe_div] at h1 h3
   linarith [two_div_three_sub_le_advantage_modThreeTest n]
 
 /-- **Small bias does not imply space-bounded pseudorandomness** ([Goldreich, Exercise

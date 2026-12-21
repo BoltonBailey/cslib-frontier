@@ -108,8 +108,11 @@ noncomputable def permLambdaMax (W : ℕ) : ℝ :=
 private theorem inv_eight_cube_lt_one {W : ℕ} (hW : 2 ≤ W) :
     1 / (8 * (W : ℝ) ^ 3) < 1 := by
   have hW' : (2 : ℝ) ≤ W := by cast_linarith [hW]
+  have hcube : (8 : ℝ) ≤ (W : ℝ) ^ 3 := by
+    have : (4 : ℝ) ≤ (W : ℝ) ^ 2 := by nlinarith
+    nlinarith
   rw [div_lt_one (by positivity)]
-  nlinarith [sq_nonneg ((W : ℝ) - 2)]
+  linarith
 
 private theorem permBeta_pos {W : ℕ} (hW : 2 ≤ W) : 0 < permBeta W :=
   Real.sqrt_pos.mpr (sub_pos.mpr (inv_eight_cube_lt_one hW))
@@ -137,8 +140,8 @@ private theorem permK_mono {W : ℕ} (hW : 2 ≤ W) {k₁ k₂ : ℕ} (hk : k₁
 
 private theorem permK_succ_eq {W : ℕ} (hW : 2 ≤ W) (k : ℕ) :
     permK W k + 1 + permBeta W * permK W (k + 1) = permK W (k + 1) := by
-  have hmul : permK W (k + 1) * (1 - permBeta W) = permK W k + 1 :=
-    div_mul_cancel₀ _ (one_sub_permBeta_pos hW).ne'
+  have h := div_mul_cancel₀ (permK W k + 1) (one_sub_permBeta_pos hW).ne'
+  rw [← permK] at h
   linarith
 
 private theorem inv_one_sub_permBeta_le {W : ℕ} (hW : 2 ≤ W) :
@@ -166,14 +169,11 @@ private theorem permK_add_one_le {W : ℕ} (hW : 2 ≤ W) (k : ℕ) :
     rw [pow_succ]
     linarith
 
-theorem permConst_pos {W : ℕ} (hW : 2 ≤ W) : 0 < permConst W := by
-  have h1 : 0 < Real.sqrt W := Real.sqrt_pos.mpr (by positivity)
-  have h2 : 0 < permK W (W - 1) := permK_pos hW (by omega)
-  unfold permConst
-  positivity
+theorem permConst_pos {W : ℕ} (hW : 2 ≤ W) : 0 < permConst W :=
+  mul_pos (div_pos (Real.sqrt_pos.mpr (by positivity)) two_pos) (permK_pos hW (by omega))
 
 theorem permLambdaMax_pos {W : ℕ} (hW : 2 ≤ W) : 0 < permLambdaMax W := by
-  have hC := permConst_pos hW
+  have := permConst_pos hW
   have : (0 : ℝ) < (W : ℝ) - 1 := by cast_linarith [hW]
   unfold permLambdaMax
   positivity
@@ -183,9 +183,9 @@ the fooling error at `lam = permLambdaMax W` is at most `#A * (W - #A) / (16 W�
 theorem permConst_mul_permLambdaMax {W : ℕ} (hW : 2 ≤ W) :
     permConst W * permLambdaMax W = 1 / (16 * (W : ℝ) ^ 4 * ((W : ℝ) - 1)) := by
   unfold permLambdaMax
-  have hC : permConst W ≠ 0 := (permConst_pos hW).ne'
-  have hW1 : (W : ℝ) - 1 ≠ 0 := sub_ne_zero.mpr (by cast_linarith [hW] : (W : ℝ) ≠ 1)
-  have hW0 : (W : ℝ) ≠ 0 := by positivity
+  have : permConst W ≠ 0 := (permConst_pos hW).ne'
+  have : (W : ℝ) - 1 ≠ 0 := sub_ne_zero.mpr (by cast_linarith [hW] : (W : ℝ) ≠ 1)
+  have : (W : ℝ) ≠ 0 := by positivity
   field_simp
 
 /-- Explicit upper bound `permConst W ≤ (W / 2) * (16 W³ + 1) ^ (W - 1)`. -/
@@ -202,8 +202,8 @@ theorem inv_le_permLambdaMax {W : ℕ} (hW : 2 ≤ W) :
     1 / (8 * (W : ℝ) ^ 5 * ((W : ℝ) - 1) * (16 * (W : ℝ) ^ 3 + 1) ^ (W - 1)) ≤
       permLambdaMax W := by
   unfold permLambdaMax
-  have hW1 : (0 : ℝ) < (W : ℝ) - 1 := by cast_linarith [hW]
-  have hC := permConst_pos hW
+  have : (0 : ℝ) < (W : ℝ) - 1 := by cast_linarith [hW]
+  have := permConst_pos hW
   refine one_div_le_one_div_of_le (by positivity) ?_
   calc 16 * (W : ℝ) ^ 4 * ((W : ℝ) - 1) * permConst W
       ≤ 16 * (W : ℝ) ^ 4 * ((W : ℝ) - 1) * ((W : ℝ) / 2 * (16 * (W : ℝ) ^ 3 + 1) ^ (W - 1)) :=
@@ -254,11 +254,10 @@ private theorem orbitFinset_subset_of_le {H₁ H₂ : Subgroup (Equiv.Perm (Fin 
   exact mem_orbitFinset.mpr ⟨g, hle hg, rfl⟩
 
 private theorem orbitFinset_disjoint_or_eq (H : Subgroup (Equiv.Perm (Fin W))) (u v : Fin W) :
-    Disjoint (orbitFinset H u) (orbitFinset H v) ∨ orbitFinset H u = orbitFinset H v := by
-  by_cases h : Disjoint (orbitFinset H u) (orbitFinset H v)
-  · exact Or.inl h
-  · obtain ⟨z, hzu, hzv⟩ := Finset.not_disjoint_iff.mp h
-    exact Or.inr ((orbitFinset_eq_of_mem hzu).symm.trans (orbitFinset_eq_of_mem hzv))
+    Disjoint (orbitFinset H u) (orbitFinset H v) ∨ orbitFinset H u = orbitFinset H v :=
+  or_iff_not_imp_left.mpr fun h =>
+    let ⟨_, hzu, hzv⟩ := Finset.not_disjoint_iff.mp h
+    (orbitFinset_eq_of_mem hzu).symm.trans (orbitFinset_eq_of_mem hzv)
 
 open Classical in
 /-- Number of orbits of `H ≤ S_W` on `Fin W`. -/
@@ -329,10 +328,9 @@ private theorem orbitCoRank_eq_zero_imp {H : Subgroup (Equiv.Perm (Fin W))}
     omega
   have heq := orbitFinset_eq_of_le_of_numOrbits_eq (bot_le : (⊥ : Subgroup _) ≤ H)
     (numOrbits_bot.trans hnum.symm)
-  refine Equiv.ext fun u => ?_
-  obtain ⟨k, hk, hku⟩ := mem_orbitFinset.mp (heq u ▸ mem_orbitFinset.mpr ⟨g, hg, rfl⟩)
-  rw [Subgroup.mem_bot.mp hk] at hku
-  exact hku.symm
+  exact Equiv.ext fun u => by
+    obtain ⟨k, hk, hku⟩ := mem_orbitFinset.mp (heq u ▸ mem_orbitFinset.mpr ⟨g, hg, rfl⟩)
+    exact (Subgroup.mem_bot.mp hk ▸ hku).symm
 
 /-- Orthogonal projection onto the subspace `V_{Orb(H)}` of functions constant on each orbit. -/
 private noncomputable def orbitProj (H : Subgroup (Equiv.Perm (Fin W))) (v : Fin W → ℝ) :
@@ -420,12 +418,9 @@ private theorem normSq_vecMulMat_expect_perm_le {S : Type*} [Fintype S] [Nonempt
     ∑ z : Fin W, vecMulMat v (fun u z => 𝔼 s : S, permMat (gs s) u z) z ^ 2 ≤
       ∑ z : Fin W, v z ^ 2 := by
   simp_rw [vecMulMat_expect_permMat]
-  calc ∑ z : Fin W, (𝔼 s : S, v ((gs s).symm z)) ^ 2
-      ≤ ∑ z : Fin W, 𝔼 s : S, v ((gs s).symm z) ^ 2 :=
-        sum_le_sum fun z _ => sq_expect_le_expect_sq univ _
-    _ = 𝔼 s : S, ∑ z : Fin W, v ((gs s).symm z) ^ 2 := (expect_sum_comm ..).symm
-    _ = ∑ z : Fin W, v z ^ 2 := by
-        simp_rw [Equiv.sum_comp (gs _).symm fun z => v z ^ 2, Fintype.expect_const]
+  exact (sum_le_sum fun _ _ => sq_expect_le_expect_sq univ _).trans_eq <| by
+    rw [← expect_sum_comm]
+    simp_rw [Equiv.sum_comp (gs _).symm fun z => v z ^ 2, Fintype.expect_const]
 
 private theorem orbitProj_vecMulMat_expect_perm {S : Type*} [Fintype S] [Nonempty S]
     {H : Subgroup (Equiv.Perm (Fin W))} (v : Fin W → ℝ) (gs : S → Equiv.Perm (Fin W))
@@ -568,7 +563,7 @@ private theorem innerBase_eq_evalPerm_mul (B : PermBlock W) (τ : Equiv.Perm (Fi
     ∀ (t : ℕ) (ht : t ≤ B.len),
       innerBase B τ t ht =
         Fin.foldl t (fun σ i => B.layer ⟨i.val, by omega⟩ false * σ) 1 * τ
-  | 0, _ => by simp [innerBase]
+  | 0, _ => Equiv.ext fun _ => by simp [innerBase]
   | t + 1, ht => by
     rw [innerBase, innerBase_eq_evalPerm_mul B τ t (Nat.le_of_lt ht), Fin.foldl_succ_last,
       ← mul_assoc]
@@ -591,20 +586,18 @@ private theorem inner_telescope (B : PermBlock W) (τ : Equiv.Perm (Fin W)) (x :
           Fin.foldl t (fun σ i => B.layer ⟨i.val, by omega⟩ (x ⟨i.val, by omega⟩) * σ) 1 * τ =
         Fin.foldl t (fun σ i =>
           (if x ⟨i.val, by omega⟩ then innerPi B τ ⟨i.val, by omega⟩ else 1) * σ) 1
-  | 0, _ => by
-    ext u
-    simp [innerBase]
+  | 0, _ => Equiv.ext fun _ => by simp [innerBase]
   | t + 1, ht => by
     simp only [Fin.foldl_succ_last, Fin.val_castSucc, Fin.val_last]
     rw [← inner_telescope B τ x t (Nat.le_of_lt ht)]
-    set γt := innerBase B τ t (Nat.le_of_lt ht)
-    set γt1 := innerBase B τ (t + 1) ht
-    have hstep : γt1.symm * B.layer ⟨t, ht⟩ (x ⟨t, ht⟩) * γt =
+    have hstep : (innerBase B τ (t + 1) ht).symm * B.layer ⟨t, ht⟩ (x ⟨t, ht⟩) *
+        innerBase B τ t (Nat.le_of_lt ht) =
         if x ⟨t, ht⟩ then innerPi B τ ⟨t, ht⟩ else 1 := by
       cases hx : x ⟨t, ht⟩
-      · change (B.layer ⟨t, ht⟩ false * γt)⁻¹ * B.layer ⟨t, ht⟩ false * γt = 1
+      · change (B.layer ⟨t, ht⟩ false * innerBase B τ t (Nat.le_of_lt ht))⁻¹ *
+          B.layer ⟨t, ht⟩ false * innerBase B τ t (Nat.le_of_lt ht) = 1
         simp [mul_inv_rev, mul_assoc]
-      · simp only [↓reduceIte, innerPi, γt, γt1]
+      · rfl
     rw [← hstep]
     exact Equiv.ext fun u => by simp [Equiv.Perm.mul_apply]
 
@@ -624,19 +617,16 @@ private theorem innerPi_eq_conjPerm {m : ℕ} (B : Fin m → PermBlock W) (j : F
       Fin.foldl k (fun σ i =>
         (if decide ((⟨i.val, by omega⟩ : Fin (B j).len) = t)
           then innerPi (B j) τ ⟨i.val, by omega⟩ else 1) * σ) 1 =
-      if t.val < k then innerPi (B j) τ t else 1 := fun k => by
+      if t.val < k then innerPi (B j) τ t else 1 := by
+    intro k
     induction k with
-    | zero =>
-      intro _
-      simp
+    | zero => exact fun _ => by simp
     | succ k ih =>
       intro hk
-      simp only [Fin.foldl_succ_last, Fin.val_castSucc, Fin.val_last]
-      rw [ih (Nat.le_of_lt hk)]
+      simp only [Fin.foldl_succ_last, Fin.val_castSucc, Fin.val_last, ih (Nat.le_of_lt hk)]
       rcases lt_trichotomy t.val k with h | h | h
       · simp [Fin.ext_iff, h.ne', h, show t.val < k + 1 by omega]
-      · have hfeq : (⟨k, hk⟩ : Fin (B j).len) = t := Fin.ext h.symm
-        simp [hfeq, h]
+      · simp [show (⟨k, hk⟩ : Fin (B j).len) = t from Fin.ext h.symm, h]
       · simp [Fin.ext_iff, h.ne, not_lt.mpr h.le, show ¬ t.val < k + 1 by omega]
   rw [conjPerm_eq_foldl_innerPi]
   simpa only [t.isLt, ↓reduceIte] using (hfold (B j).len le_rfl).symm
@@ -659,35 +649,30 @@ private theorem innerWalk_eq_expect (B : PermBlock W) (τ : Equiv.Perm (Fin W)) 
     simp only [innerWalk, Fin.foldl_zero, Fintype.expect_const]
     rfl
   | t + 1, ht, z => by
-    let e : Bool × BitString t ≃ BitString (t + 1) :=
-      Fin.snocEquiv (fun _ : Fin (t + 1) => Bool)
+    let e : Bool × BitString t ≃ BitString (t + 1) := Fin.snocEquiv (fun _ : Fin (t + 1) => Bool)
     rw [innerWalk]
     dsimp only
     rw [innerWalk_eq_expect B τ v t (Nat.le_of_lt ht) z,
       innerWalk_eq_expect B τ v t (Nat.le_of_lt ht) ((innerPi B τ ⟨t, ht⟩).symm z),
-      ← Fintype.expect_equiv e
-        (fun p => v ((Fin.foldl (t + 1) (fun σ i =>
-          (if e p i then innerPi B τ ⟨i.val, by omega⟩ else 1) * σ) 1).symm z)) _ (fun _ => rfl),
-      Fintype.expect_prod_type, Fintype.expect_bool]
+      ← Fintype.expect_equiv e _ _ (fun _ => rfl), Fintype.expect_prod_type, Fintype.expect_bool]
     have hcast (b : Bool) (x : BitString t) :
         Fin.foldl (t + 1) (fun σ i =>
           (if e (b, x) i then innerPi B τ ⟨i.val, by omega⟩ else 1) * σ) 1 =
         (if b then innerPi B τ ⟨t, ht⟩ else 1) *
           Fin.foldl t (fun σ i => (if x i then innerPi B τ ⟨i.val, by omega⟩ else 1) * σ) 1 := by
-      rw [Fin.foldl_succ_last]
-      simp only [e, Fin.snocEquiv_apply, Fin.snoc_last, Fin.snoc_castSucc, Fin.val_castSucc,
-        Fin.val_last]
+      simp only [Fin.foldl_succ_last, e, Fin.snocEquiv_apply, Fin.snoc_last, Fin.snoc_castSucc,
+        Fin.val_castSucc, Fin.val_last]
     simp only [hcast, Bool.false_eq_true, ↓reduceIte, one_mul]
     rfl
 
 private theorem innerWalk_end_eq_unif {m : ℕ} (B : Fin m → PermBlock W) (j : Fin m)
     (v : Fin W → ℝ) :
     innerWalk (B j) (cumBase B j.val (Nat.le_of_lt j.isLt)) v (B j).len le_rfl =
-      vecMulMat v (fun u z => 𝔼 x : BitString (B j).len, permMat (conjPerm B j x) u z) := by
-  funext z
-  rw [innerWalk_eq_expect, vecMulMat_expect_permMat]
-  exact expect_congr rfl fun x _ => congrArg (fun p => v (p.symm z))
-    (conjPerm_eq_foldl_innerPi B j x).symm
+      vecMulMat v (fun u z => 𝔼 x : BitString (B j).len, permMat (conjPerm B j x) u z) :=
+  funext fun z => by
+    rw [innerWalk_eq_expect, vecMulMat_expect_permMat]
+    exact expect_congr rfl fun x _ => congrArg (fun p => v (p.symm z))
+      (conjPerm_eq_foldl_innerPi B j x).symm
 
 private theorem innerWalk_normSq_drop (B : PermBlock W) (τ : Equiv.Perm (Fin W)) (v : Fin W → ℝ)
     (t : Fin B.len) :
@@ -698,15 +683,11 @@ private theorem innerWalk_normSq_drop (B : PermBlock W) (τ : Equiv.Perm (Fin W)
         innerWalk B τ v t.val (Nat.le_of_lt t.isLt) ((innerPi B τ t).symm z)) ^ 2 := by
   set w := innerWalk B τ v t.val (Nat.le_of_lt t.isLt)
   set π := innerPi B τ t
-  have hsym : ∑ z : Fin W, w (π.symm z) ^ 2 = ∑ z : Fin W, w z ^ 2 :=
-    Equiv.sum_comp π.symm fun z => w z ^ 2
   have hsum : (∑ z : Fin W, w z ^ 2) - (∑ z : Fin W, ((w z + w (π.symm z)) / 2) ^ 2) =
       (1 / 4 : ℝ) * (∑ z : Fin W, (w z - w (π.symm z)) ^ 2) +
         (1 / 2 : ℝ) * ((∑ z : Fin W, w z ^ 2) - ∑ z : Fin W, w (π.symm z) ^ 2) := by sum_ring
-  have hnext (z : Fin W) :
-      innerWalk B τ v (t.val + 1) t.isLt z ^ 2 = ((w z + w (π.symm z)) / 2) ^ 2 := rfl
-  simp_rw [hnext]
-  linarith [hsum, hsym]
+  change (∑ z : Fin W, w z ^ 2) - (∑ z : Fin W, ((w z + w (π.symm z)) / 2) ^ 2) = _
+  linarith [hsum, Equiv.sum_comp π.symm fun z => w z ^ 2]
 
 private theorem exists_monotone_gap {W k : ℕ} (hk2 : 2 ≤ k) (hk_le : k ≤ W)
     {a : Fin k → ℝ} (ha_span : 1 / Real.sqrt W ≤ a ⟨k - 1, by omega⟩ - a ⟨0, by omega⟩) :
@@ -717,19 +698,19 @@ private theorem exists_monotone_gap {W k : ℕ} (hk2 : 2 ≤ k) (hk_le : k ≤ W
   let f : ℕ → ℝ := fun n => if h : n < k then a ⟨n, h⟩ else 0
   have htel : ∑ i : Fin (k - 1), (a ⟨i.val + 1, by omega⟩ - a ⟨i.val, by omega⟩) =
       a ⟨k - 1, by omega⟩ - a ⟨0, by omega⟩ := by
-    have h1 : ∑ i : Fin (k - 1), (a ⟨i.val + 1, by omega⟩ - a ⟨i.val, by omega⟩) =
-        ∑ i ∈ range (k - 1), (f (i + 1) - f i) := by
-      rw [← Fin.sum_univ_eq_sum_range]
-      exact sum_congr rfl fun i _ => by
-        simp only [f, show i.val + 1 < k by omega, show i.val < k by omega, ↓reduceDIte]
-    rw [h1, Finset.sum_range_sub]
-    simp only [f, show k - 1 < k by omega, show 0 < k by omega, ↓reduceDIte]
+    have h1 := Finset.sum_range_sub f (k - 1)
+    rw [← Fin.sum_univ_eq_sum_range] at h1
+    simpa only [f, show k - 1 < k by omega, show 0 < k by omega, ↓reduceDIte] using
+      (sum_congr rfl fun i _ => by
+        simp only [f, show i.val + 1 < k by omega, show i.val < k by omega, ↓reduceDIte]).trans h1
   have hlt := Finset.sum_lt_sum_of_nonempty ⟨⟨0, by omega⟩, mem_univ _⟩ fun i _ => hall i
   rw [htel, sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul] at hlt
-  have hk_cast : ((k - 1 : ℕ) : ℝ) ≤ W := by exact_mod_cast (by omega : k - 1 ≤ W)
-  have hWne : (W : ℝ) ≠ 0 := by exact_mod_cast (by omega : W ≠ 0)
   have hbound : ((k - 1 : ℕ) : ℝ) * (1 / ((W : ℝ) * Real.sqrt W)) ≤ 1 / Real.sqrt W :=
-    (mul_le_mul_of_nonneg_right hk_cast (by positivity)).trans_eq (by field_simp)
+    (mul_le_mul_of_nonneg_right
+      (show ((k - 1 : ℕ) : ℝ) ≤ W by exact_mod_cast (by omega : k - 1 ≤ W))
+      (by positivity)).trans_eq (by
+        have : (W : ℝ) ≠ 0 := by exact_mod_cast (by omega : W ≠ 0)
+        field_simp)
   linarith
 
 private theorem exists_abs_ge_inv_sqrt_of_sum_sq_eq_one {W : ℕ} (hW : 2 ≤ W) (v : Fin W → ℝ)
@@ -737,12 +718,12 @@ private theorem exists_abs_ge_inv_sqrt_of_sum_sq_eq_one {W : ℕ} (hW : 2 ≤ W)
     ∃ u₀ : Fin W, 1 / Real.sqrt W ≤ |v u₀| := by
   by_contra hall
   push Not at hall
-  have hsq (u : Fin W) : v u ^ 2 < 1 / (W : ℝ) := by
-    have h2 : v u ^ 2 < (1 / Real.sqrt W) ^ 2 := by
-      nlinarith [hall u, abs_nonneg (v u), sq_abs (v u),
-        show (0 : ℝ) < 1 / Real.sqrt W by positivity]
-    rwa [div_pow, one_pow, Real.sq_sqrt (by positivity)] at h2
-  have hsum := Finset.sum_lt_sum_of_nonempty ⟨⟨0, by omega⟩, mem_univ _⟩ fun u _ => hsq u
+  have hsum := Finset.sum_lt_sum_of_nonempty ⟨⟨0, by omega⟩, mem_univ _⟩ fun u _ =>
+    show v u ^ 2 < 1 / (W : ℝ) by
+      have h2 : v u ^ 2 < (1 / Real.sqrt W) ^ 2 := by
+        nlinarith [hall u, abs_nonneg (v u), sq_abs (v u),
+          show (0 : ℝ) < 1 / Real.sqrt W by positivity]
+      rwa [div_pow, one_pow, Real.sq_sqrt (by positivity)] at h2
   rw [hv_norm, sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul,
     mul_one_div_cancel (Nat.cast_ne_zero.mpr (by omega))] at hsum
   exact lt_irrefl 1 hsum
@@ -764,32 +745,29 @@ private theorem exists_orbit_gap_cut {W : ℕ} (hW : 2 ≤ W)
   let a : Fin #O → ℝ := fun i => v (eO (σO i)).val
   have ha_mono : Monotone a := Tuple.monotone_sort (fun i => v (eO i).val)
   have hsum_a : ∑ i : Fin #O, a i = 0 := by
+    dsimp only [a]
     rw [Equiv.sum_comp σO (fun i => v (eO i).val), Equiv.sum_comp eO fun z => v z.val,
       Finset.sum_coe_sort O v, sum_orbitFinset_eq_zero_of_orbitProj hv_orth u₀]
-  have ha_min : a ⟨0, hk_pos⟩ ≤ 0 := by
-    by_contra hpos
-    linarith [Finset.sum_pos
-      (fun (i : Fin #O) _ => (lt_of_not_ge hpos).trans_le (ha_mono (Nat.zero_le i.val)))
-      ⟨⟨0, hk_pos⟩, mem_univ _⟩]
-  have ha_max : 0 ≤ a ⟨#O - 1, by omega⟩ := by
-    by_contra hneg
-    linarith [Finset.sum_neg
-      (fun (i : Fin #O) _ => (ha_mono (Nat.le_sub_one_of_lt i.isLt)).trans_lt (lt_of_not_ge hneg))
-      ⟨⟨#O - 1, by omega⟩, mem_univ _⟩]
+  have ha_min : a ⟨0, hk_pos⟩ ≤ 0 := by_contra fun h =>
+    (Finset.sum_pos (fun (i : Fin #O) _ => (lt_of_not_ge h).trans_le (ha_mono (Nat.zero_le i.val)))
+      ⟨⟨0, hk_pos⟩, mem_univ _⟩).ne' hsum_a
+  have ha_max : 0 ≤ a ⟨#O - 1, by omega⟩ := by_contra fun h =>
+    (Finset.sum_neg
+      (fun (i : Fin #O) _ => (ha_mono (Nat.le_sub_one_of_lt i.isLt)).trans_lt (lt_of_not_ge h))
+      ⟨⟨#O - 1, by omega⟩, mem_univ _⟩).ne hsum_a
   have ha_span : 1 / Real.sqrt W ≤ a ⟨#O - 1, by omega⟩ - a ⟨0, hk_pos⟩ := by
     let i₀ : Fin #O := σO.symm (eO.symm ⟨u₀, mem_orbitFinset_self G u₀⟩)
     have hi₀ : a i₀ = v u₀ := by simp only [a, Equiv.apply_symm_apply, i₀]
     rcases abs_cases (v u₀) with ⟨h, _⟩ | ⟨h, _⟩ <;>
       linarith [hu₀, h, hi₀, ha_mono (show (⟨0, hk_pos⟩ : Fin #O) ≤ i₀ from Nat.zero_le i₀.val),
         ha_mono (show i₀ ≤ (⟨#O - 1, by omega⟩ : Fin #O) from Nat.le_sub_one_of_lt i₀.isLt)]
-  have hk_ge2 : 2 ≤ #O := by
-    by_contra hlt
-    have : a ⟨#O - 1, by omega⟩ = a ⟨0, hk_pos⟩ := congrArg a (Fin.ext (by omega))
-    linarith [show (0 : ℝ) < 1 / Real.sqrt W by positivity]
+  have hk_ge2 : 2 ≤ #O := by_contra fun hlt => by
+    linarith [congrArg a (Fin.ext (by omega) : (⟨#O - 1, by omega⟩ : Fin #O) = ⟨0, hk_pos⟩),
+      show (0 : ℝ) < 1 / Real.sqrt W by positivity]
   obtain ⟨iGap, hiGap⟩ :=
     exists_monotone_gap hk_ge2 ((Finset.card_le_univ O).trans (by simp)) ha_span
-  set μ := (a ⟨iGap.val, by omega⟩ + a ⟨iGap.val + 1, by omega⟩) / 2
-  set g := (a ⟨iGap.val + 1, by omega⟩ - a ⟨iGap.val, by omega⟩) / 2
+  let μ := (a ⟨iGap.val, by omega⟩ + a ⟨iGap.val + 1, by omega⟩) / 2
+  let g := (a ⟨iGap.val + 1, by omega⟩ - a ⟨iGap.val, by omega⟩) / 2
   have hg_ge : 1 / (2 * (W : ℝ) * Real.sqrt W) ≤ g := by
     dsimp only [g]
     linarith [hiGap,
@@ -806,22 +784,21 @@ private theorem exists_orbit_gap_cut {W : ℕ} (hW : 2 ≤ W)
   · let idx : Fin #O := σO.symm (eO.symm ⟨z, hz⟩)
     have hval : v z = a idx := by simp only [a, Equiv.apply_symm_apply, idx]
     by_cases hle : idx.val ≤ iGap.val
-    · exact Or.inr (mem_filter.mpr ⟨hz, hval.trans_le ((ha_mono hle).trans_eq hμg_lo.symm)⟩)
-    · exact Or.inl (mem_filter.mpr ⟨hz,
-        hμg_hi.trans_le ((ha_mono (by omega : iGap.val + 1 ≤ idx.val)).trans_eq hval.symm)⟩)
+    · exact Or.inr (mem_filter.mpr ⟨hz, hval.trans_le
+        ((ha_mono (show idx ≤ ⟨iGap.val, by omega⟩ from hle)).trans_eq hμg_lo.symm)⟩)
+    · exact Or.inl (mem_filter.mpr ⟨hz, hμg_hi.trans_le
+        ((ha_mono (Fin.le_def.mpr (by dsimp only; omega :
+          (⟨iGap.val + 1, by omega⟩ : Fin #O).val ≤ idx.val))).trans_eq hval.symm)⟩)
   · linarith [(mem_filter.mp hzA).2, (mem_filter.mp hzB).2,
       lt_of_lt_of_le (by positivity : (0 : ℝ) < 1 / (2 * (W : ℝ) * Real.sqrt W)) hg_ge]
 
 private theorem finset_inv_mem_of_mapsTo {W : ℕ} {S : Finset (Fin W)} {p : Equiv.Perm (Fin W)}
     (hp : ∀ z ∈ S, p z ∈ S) : ∀ z ∈ S, p.symm z ∈ S := by
   have hmap : S.image p = S :=
-    Finset.eq_of_subset_of_card_le (fun y hy => by
-      obtain ⟨z, hz, rfl⟩ := mem_image.mp hy
-      exact hp z hz)
+    Finset.eq_of_subset_of_card_le (Finset.image_subset_iff.mpr hp)
       (by rw [Finset.card_image_of_injective _ p.injective])
   intro z hz
-  rw [← hmap] at hz
-  obtain ⟨y, hy, rfl⟩ := mem_image.mp hz
+  obtain ⟨y, hy, rfl⟩ := mem_image.mp (hmap.symm ▸ hz)
   simpa only [Equiv.symm_apply_apply] using hy
 
 private theorem perm_preserves_orbit_cut {W : ℕ} {G : Subgroup (Equiv.Perm (Fin W))}
@@ -895,7 +872,8 @@ private theorem exists_innerPi_crossing {W m : ℕ} (B : Fin m → PermBlock W)
   have hfold : ∀ (k : ℕ) (hk : k ≤ (B jStar).len),
       Fin.foldl k (fun σ i => (if xCross ⟨i.val, by omega⟩ then
         innerPi (B jStar) (cumBase B jStar.val (Nat.le_of_lt jStar.isLt)) ⟨i.val, by omega⟩
-        else 1) * σ) 1 zCross ∈ A := fun k => by
+        else 1) * σ) 1 zCross ∈ A := by
+    intro k
     induction k with
     | zero => exact fun _ => hzCrossA
     | succ k ih =>
@@ -921,17 +899,17 @@ private theorem innerWalk_drop_ge_sq_of_crossing {W m : ℕ} (B : Fin m → Perm
   classical
   set τ := cumBase B jStar.val (Nat.le_of_lt jStar.isLt)
   let L := (B jStar).len
-  let Wk : (t : ℕ) → t ≤ L → Fin W → ℝ := innerWalk (B jStar) τ vPre
+  let Wk := innerWalk (B jStar) τ vPre
   have hex_inner := exists_innerPi_crossing B jStar xCross zCross hzCrossA hcross_notA
   let tStarNat := Nat.find hex_inner
   obtain ⟨htStar_lt, uCross, huCrossA, huCross_notA⟩ := Nat.find_spec hex_inner
   let tStar : Fin L := ⟨tStarNat, htStar_lt⟩
-  have hinner_inG (t : Fin L) : innerPi (B jStar) τ t ∈ blockSubgroup B := by
-    rw [innerPi_eq_conjPerm B jStar t]
-    exact Subgroup.subset_closure ⟨jStar, _, rfl⟩
+  have hinner_inG (t : Fin L) : innerPi (B jStar) τ t ∈ blockSubgroup B :=
+    innerPi_eq_conjPerm B jStar t ▸ Subgroup.subset_closure ⟨jStar, _, rfl⟩
   have hwalk_sep : ∀ (t : ℕ) (ht : t ≤ tStarNat),
       (∀ z ∈ A, μ + g ≤ Wk t (ht.trans (Nat.le_of_lt htStar_lt)) z) ∧
-      (∀ z ∈ Bset, Wk t (ht.trans (Nat.le_of_lt htStar_lt)) z ≤ μ - g) := fun t => by
+      (∀ z ∈ Bset, Wk t (ht.trans (Nat.le_of_lt htStar_lt)) z ≤ μ - g) := by
+    intro t
     induction t with
     | zero => exact fun _ => ⟨hsepA, hsepB⟩
     | succ t ih =>
@@ -940,39 +918,35 @@ private theorem innerWalk_drop_ge_sq_of_crossing {W m : ℕ} (B : Fin m → Perm
       obtain ⟨hinvA, hinvB⟩ := perm_preserves_orbit_cut hBsub hO_part hAB_disj
         (hinner_inG ⟨t, by omega⟩)
         (fun z hz => by_contra fun hnot => Nat.find_min hex_inner ht ⟨by omega, z, hz, hnot⟩)
-      refine ⟨fun z hz => ?_, fun z hz => ?_⟩
-      · dsimp only [Wk, innerWalk]
-        linarith [ihA z hz, ihA _ (hinvA z hz)]
-      · dsimp only [Wk, innerWalk]
-        linarith [ihB z hz, ihB _ (hinvB z hz)]
+      exact ⟨fun z hz => by
+          dsimp only [Wk, innerWalk]
+          linarith [ihA z hz, ihA _ (hinvA z hz)],
+        fun z hz => by
+          dsimp only [Wk, innerWalk]
+          linarith [ihB z hz, ihB _ (hinvB z hz)]⟩
   obtain ⟨hwA, hwB⟩ := hwalk_sep tStarNat le_rfl
-  have huCross_B : innerPi (B jStar) τ tStar uCross ∈ Bset :=
+  have huCross_B :=
     (hO_part _ (perm_mem_orbitFinset (hinner_inG tStar) (hAsub huCrossA))).resolve_left huCross_notA
-  let f : ℕ → ℝ := fun k => if h : k ≤ L then ∑ z : Fin W, Wk k h z ^ 2 else 0
-  have hstep_eq (t : Fin L) : f t.val - f (t.val + 1) =
-      (1 / 4 : ℝ) * ∑ z : Fin W, (Wk t.val (Nat.le_of_lt t.isLt) z -
+  let f (k : ℕ) : ℝ := if h : k ≤ L then ∑ z : Fin W, Wk k h z ^ 2 else 0
+  have hstep_drop (t : Fin L) :
+      f t.val - f (t.val + 1) = (1 / 4 : ℝ) * ∑ z : Fin W, (Wk t.val (Nat.le_of_lt t.isLt) z -
         Wk t.val (Nat.le_of_lt t.isLt) ((innerPi (B jStar) τ t).symm z)) ^ 2 := by
     simp only [f, Nat.le_of_lt t.isLt, Nat.succ_le_of_lt t.isLt, ↓reduceDIte]
     exact innerWalk_normSq_drop (B jStar) τ vPre t
   set u' := innerPi (B jStar) τ tStar uCross
-  calc g ^ 2
-      ≤ (1 / 4 : ℝ) * (Wk tStarNat (Nat.le_of_lt htStar_lt) u' -
-          Wk tStarNat (Nat.le_of_lt htStar_lt) ((innerPi (B jStar) τ tStar).symm u')) ^ 2 := by
-        rw [Equiv.symm_apply_apply]
-        nlinarith [hwA uCross huCrossA, hwB u' huCross_B]
-    _ ≤ f tStar.val - f (tStar.val + 1) := by
-        rw [hstep_eq tStar]
-        exact mul_le_mul_of_nonneg_left
-          (Finset.single_le_sum (f := fun z : Fin W => (Wk tStarNat (Nat.le_of_lt htStar_lt) z -
-            Wk tStarNat (Nat.le_of_lt htStar_lt) ((innerPi (B jStar) τ tStar).symm z)) ^ 2)
-            (fun _ _ => sq_nonneg _) (mem_univ u')) (by norm_num)
-    _ ≤ ∑ t : Fin L, (f t.val - f (t.val + 1)) :=
-        Finset.single_le_sum (f := fun t : Fin L => f t.val - f (t.val + 1)) (fun t _ => by
-          rw [hstep_eq t]
-          exact mul_nonneg (by norm_num) (sum_nonneg fun _ _ => sq_nonneg _)) (mem_univ tStar)
-    _ = (∑ z : Fin W, vPre z ^ 2) - (∑ z : Fin W, Wk L le_rfl z ^ 2) := by
-        rw [Fin.sum_univ_eq_sum_range (f := fun k => f k - f (k + 1)), Finset.sum_range_sub']
-        simp only [f, Nat.zero_le, le_rfl, ↓reduceDIte, Wk, innerWalk]
+  have h1 : g ^ 2 ≤ f tStar.val - f (tStar.val + 1) := by
+    rw [hstep_drop tStar]
+    have hsingle := Finset.single_le_sum
+      (f := fun z : Fin W => (Wk tStarNat (Nat.le_of_lt htStar_lt) z -
+        Wk tStarNat (Nat.le_of_lt htStar_lt) ((innerPi (B jStar) τ tStar).symm z)) ^ 2)
+      (fun _ _ => sq_nonneg _) (mem_univ u')
+    rw [Equiv.symm_apply_apply] at hsingle
+    nlinarith [hwA uCross huCrossA, hwB u' huCross_B, hsingle]
+  exact (h1.trans (Finset.single_le_sum (f := fun t : Fin L => f t.val - f (t.val + 1))
+    (fun t _ => hstep_drop t ▸ mul_nonneg (by norm_num) (sum_nonneg fun _ _ => sq_nonneg _))
+    (mem_univ tStar))).trans_eq <| by
+      rw [Fin.sum_univ_eq_sum_range (f := fun k => f k - f (k + 1)), Finset.sum_range_sub']
+      simp only [f, Nat.zero_le, le_rfl, ↓reduceDIte, Wk, innerWalk, L]
 
 private theorem normSq_vecMulMat_sub_le_of_entrywise {W : ℕ} {η : ℝ} (hη : 0 ≤ η)
     {vPre : Fin W → ℝ} {Phat Pbar : Fin W → Fin W → ℝ}
@@ -984,37 +958,29 @@ private theorem normSq_vecMulMat_sub_le_of_entrywise {W : ℕ} {η : ℝ} (hη :
       2 * (W : ℝ) * η := by
   set vGen := vecMulMat vPre Phat
   set vUnif := vecMulMat vPre Pbar
-  have hdiff_normSq : ∑ z : Fin W, (vGen z - vUnif z) ^ 2 ≤ ((W : ℝ) * η) ^ 2 := by
-    have hcoord (z : Fin W) : (vGen z - vUnif z) ^ 2 ≤ (W : ℝ) * η ^ 2 := by
-      have hsub : vGen z - vUnif z = ∑ u : Fin W, vPre u * (Phat u z - Pbar u z) := by
-        simp only [vGen, vUnif, vecMulMat, ← sum_sub_distrib, mul_sub]
-      rw [hsub]
+  have hdiff_normSq : ∑ z : Fin W, (vGen z - vUnif z) ^ 2 ≤ ((W : ℝ) * η) ^ 2 :=
+    (sum_le_sum fun z _ => show (vGen z - vUnif z) ^ 2 ≤ (W : ℝ) * η ^ 2 by
+      rw [show vGen z - vUnif z = ∑ u : Fin W, vPre u * (Phat u z - Pbar u z) by
+        simp only [vGen, vUnif, vecMulMat, ← sum_sub_distrib, mul_sub]]
       have hmat : ∑ u : Fin W, (Phat u z - Pbar u z) ^ 2 ≤ (W : ℝ) * η ^ 2 :=
-        (sum_le_sum (g := fun _ => η ^ 2) fun u _ => by
-          rw [← sq_abs]
-          exact pow_le_pow_left₀ (abs_nonneg _) (hP_diff u z) 2).trans_eq (by
-            rw [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul])
-      exact (Finset.sum_mul_sq_le_sq_mul_sq univ vPre fun u => Phat u z - Pbar u z).trans
+        (sum_le_sum fun u _ => show (Phat u z - Pbar u z) ^ 2 ≤ η ^ 2 from
+          sq_abs (Phat u z - Pbar u z) ▸ pow_le_pow_left₀ (abs_nonneg _) (hP_diff u z) 2).trans_eq
+          (by simp)
+      exact (Finset.sum_mul_sq_le_sq_mul_sq univ vPre _).trans
         ((mul_le_mul hvPre_le1 hmat (sum_nonneg fun _ _ => sq_nonneg _) zero_le_one).trans_eq
-          (one_mul _))
-    exact (sum_le_sum fun z _ => hcoord z).trans_eq (by
-      rw [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
-      ring)
+          (one_mul _))).trans_eq (by simp; ring)
   have hsum_sq : ∑ z : Fin W, (vGen z + vUnif z) ^ 2 ≤ 4 := by
-    have h1 := sum_le_sum fun z (_ : z ∈ univ) =>
-      show (vGen z + vUnif z) ^ 2 ≤ 2 * vGen z ^ 2 + 2 * vUnif z ^ 2 by
-        nlinarith [sq_nonneg (vGen z - vUnif z)]
-    rw [sum_add_distrib, ← mul_sum, ← mul_sum] at h1
+    have h1 : ∑ z : Fin W, (vGen z + vUnif z) ^ 2 ≤
+        2 * ∑ z : Fin W, vGen z ^ 2 + 2 * ∑ z : Fin W, vUnif z ^ 2 := by
+      rw [mul_sum, mul_sum, ← sum_add_distrib]
+      exact sum_le_sum fun z _ => by nlinarith [sq_nonneg (vGen z - vUnif z)]
     linarith
   rw [← sum_sub_distrib, show ∑ z : Fin W, (vGen z ^ 2 - vUnif z ^ 2) =
       ∑ z : Fin W, (vGen z + vUnif z) * (vGen z - vUnif z) from sum_congr rfl fun _ _ => by ring]
-  have hrhs_sq : (∑ z : Fin W, (vGen z + vUnif z) * (vGen z - vUnif z)) ^ 2 ≤
-      (2 * (W : ℝ) * η) ^ 2 :=
-    (Finset.sum_mul_sq_le_sq_mul_sq univ (fun z => vGen z + vUnif z)
-      (fun z => vGen z - vUnif z)).trans
+  exact (le_abs_self _).trans <| abs_le_of_sq_le_sq
+    ((Finset.sum_mul_sq_le_sq_mul_sq univ _ _).trans
       ((mul_le_mul hsum_sq hdiff_normSq (sum_nonneg fun _ _ => sq_nonneg _) (by norm_num)).trans_eq
-        (by ring))
-  exact (le_abs_self _).trans (abs_le_of_sq_le_sq hrhs_sq (by positivity))
+        (by ring))) (by positivity)
 
 /-- **Gap-Cut Orbit Contraction**: if `v₀` has zero sum on every orbit of `G = blockSubgroup B`
 and every block approximates uniform within `1 / (16 W⁴)` entrywise, then
@@ -1033,18 +999,20 @@ private theorem normSq_sub_conjVec_ge_of_orbitProj_eq_zero {W m : ℕ} (hW : 2 �
     rw [conjVec_zero, show ∑ u : Fin W, v₀ u ^ 2 = 0 from hS0.symm] at hle
     rw [← hS0, mul_zero, zero_sub]
     linarith [hle, sum_nonneg fun u (_ : u ∈ univ) => sq_nonneg (conjVec B v₀ m le_rfl u)]
-  let v : Fin W → ℝ := fun u => v₀ u / Real.sqrt S2
+  let v u := v₀ u / Real.sqrt S2
   have hv_norm : ∑ u : Fin W, v u ^ 2 = 1 := by
     simp only [v, div_pow, ← sum_div, Real.sq_sqrt hS2_nn]
     exact div_self hSpos.ne'
   have hv_orth : orbitProj (blockSubgroup B) v = 0 := funext fun u => by
     simp only [orbitProj, Pi.zero_apply, v, ← sum_div,
       sum_orbitFinset_eq_zero_of_orbitProj horth u, zero_div]
-  have hscale_evol (j : ℕ) (hj : j ≤ m) (u : Fin W) :
+  have hscale_evol : ∀ (j : ℕ) (hj : j ≤ m) (u : Fin W),
       evolVec B v j hj u = evolVec B v₀ j hj u / Real.sqrt S2 := by
-    induction j generalizing u with
-    | zero => rfl
+    intro j
+    induction j with
+    | zero => exact fun _ _ => rfl
     | succ j ih =>
+      intro hj u
       simp only [evolVec, vecMulMat, ih (Nat.le_of_lt hj), div_mul_eq_mul_div, ← sum_div]
   suffices hunit : 1 / (8 * (W : ℝ) ^ 3) ≤ 1 - ∑ u : Fin W, conjVec B v m le_rfl u ^ 2 by
     have hsc : ∑ u : Fin W, conjVec B v m le_rfl u ^ 2 =
@@ -1066,10 +1034,10 @@ private theorem normSq_sub_conjVec_ge_of_orbitProj_eq_zero {W m : ℕ} (hW : 2 �
     (fun j hj x z hz => by_contra fun hnot => Nat.find_min hex_nat hj ⟨j.isLt, x, z, hz, hnot⟩)
     jStar.val le_rfl
   set vPre := conjVec B v jStar.val (Nat.le_of_lt hjStar_lt)
-  have hwalk_drop := innerWalk_drop_ge_sq_of_crossing B hg_nn (filter_subset _ O)
-    (filter_subset _ O) hO_part hAB_disj jStar xCross zCross hzCrossA hcross_notA vPre hsepA hsepB
-  rw [innerWalk_end_eq_unif B jStar vPre] at hwalk_drop
-  have hv_le1 (k : ℕ) (hk : k ≤ m) : ∑ z : Fin W, conjVec B v k hk z ^ 2 ≤ 1 := by
+  have hwalk_drop := innerWalk_end_eq_unif B jStar vPre ▸
+    innerWalk_drop_ge_sq_of_crossing B hg_nn (filter_subset _ O) (filter_subset _ O) hO_part
+      hAB_disj jStar xCross zCross hzCrossA hcross_notA vPre hsepA hsepB
+  have hv_le1 k hk : ∑ z : Fin W, conjVec B v k hk z ^ 2 ≤ 1 := by
     simpa only [conjVec_zero, hv_norm] using normSq_conjVec_anti_le B v (Nat.zero_le k) hk
   have hpert := (normSq_vecMulMat_sub_le_of_entrywise (η := 1 / (16 * (W : ℝ) ^ 4))
     (Pbar := fun u z => 𝔼 x : BitString (B jStar).len, permMat (conjPerm B jStar x) u z)
@@ -1079,7 +1047,7 @@ private theorem normSq_sub_conjVec_ge_of_orbitProj_eq_zero {W m : ℕ} (hW : 2 �
       simp_rw [permMat_conjPerm]
       exact heta jStar _ _).trans_eq
     (show 2 * (W : ℝ) * (1 / (16 * (W : ℝ) ^ 4)) = 1 / (8 * (W : ℝ) ^ 3) by
-      have hWne : (W : ℝ) ≠ 0 := by positivity
+      have : (W : ℝ) ≠ 0 := by positivity
       field_simp
       ring)
   linarith [hg_sq.trans hwalk_drop, hpert, hv_le1 jStar.val (Nat.le_of_lt hjStar_lt),
@@ -1190,27 +1158,24 @@ private theorem evolVec_normSq_drop_eq_sub_orbitProj {W m : ℕ} (B : Fin m → 
     (v₀ : Fin W → ℝ) (j : Fin m) :
     evolDrop B v₀ j = evolDrop B (fun u => v₀ u - orbitProj (blockSubgroup B) v₀ u) j := by
   set G := blockSubgroup B
-  let w₀ : Fin W → ℝ := fun u => v₀ u - orbitProj G v₀ u
+  let w₀ u := v₀ u - orbitProj G v₀ u
   have hshift_orth : ∀ (t : ℕ) (ht : t ≤ m),
       (∀ u : Fin W, conjVec B v₀ t ht u = conjVec B w₀ t ht u + orbitProj G v₀ u) ∧
-      orbitProj G (conjVec B w₀ t ht) = 0 := fun t => by
+      orbitProj G (conjVec B w₀ t ht) = 0 := by
+    intro t
     induction t with
-    | zero =>
-      exact fun _ => ⟨fun u => (sub_add_cancel _ _).symm, orbitProj_eq_zero_of_sub G v₀⟩
-    | succ t iht =>
+    | zero => exact fun _ => ⟨fun u => (sub_add_cancel _ _).symm, orbitProj_eq_zero_of_sub G v₀⟩
+    | succ t ih =>
       intro ht
-      obtain ⟨ihs, iho⟩ := iht (Nat.le_of_lt ht)
-      have hpo := (orbitProj_vecMulMat_expect_perm (H := G)
-        (conjVec B w₀ t (Nat.le_of_lt ht))
-        (fun s => conjPerm B ⟨t, ht⟩ ((B ⟨t, ht⟩).sample s))
-        fun _ => Subgroup.subset_closure ⟨⟨t, ht⟩, _, rfl⟩).1
-      have hfix := (orbitProj_vecMulMat_expect_perm (H := G) v₀
-        (fun s => conjPerm B ⟨t, ht⟩ ((B ⟨t, ht⟩).sample s))
-        fun _ => Subgroup.subset_closure ⟨⟨t, ht⟩, _, rfl⟩).2
+      obtain ⟨ihs, iho⟩ := ih (Nat.le_of_lt ht)
+      have hmem : ∀ s, conjPerm B ⟨t, ht⟩ ((B ⟨t, ht⟩).sample s) ∈ G := fun _ =>
+        Subgroup.subset_closure ⟨⟨t, ht⟩, _, rfl⟩
+      have hpo := (orbitProj_vecMulMat_expect_perm (conjVec B w₀ t (Nat.le_of_lt ht)) _ hmem).1
+      have hfix := (orbitProj_vecMulMat_expect_perm v₀ _ hmem).2
       refine ⟨fun u => ?_, by rw [conjVec_succ B w₀ ⟨t, ht⟩, hpo, iho]⟩
       rw [conjVec_succ B v₀ ⟨t, ht⟩, conjVec_succ B w₀ ⟨t, ht⟩, ← hfix]
       simp only [vecMulMat, ihs, add_mul, sum_add_distrib]
-  have hnorm (t : ℕ) (ht : t ≤ m) :
+  have hnorm t ht :
       ∑ u : Fin W, evolVec B v₀ t ht u ^ 2 =
         ∑ u : Fin W, evolVec B w₀ t ht u ^ 2 + ∑ u : Fin W, orbitProj G v₀ u ^ 2 := by
     obtain ⟨hs, ho⟩ := hshift_orth t ht
@@ -1228,36 +1193,22 @@ private theorem sum_sqrt_normSq_drop_split {W m : ℕ} (B : Fin m → PermBlock 
       totalSqrtDrop (sliceBlocks B tStar (m - tStar) (by omega))
         (evolVec B w₀ tStar htStar_le) := by
   set p := tStar - 1
-  have hm_eq : m = (p + 1) + (m - tStar) := by omega
-  let g : ℕ → ℝ := fun r => if h : r < m then Real.sqrt (evolDrop B w₀ ⟨r, h⟩) else 0
-  have hL : totalSqrtDrop B w₀ = ∑ r ∈ range m, g r := by
-    rw [← Fin.sum_univ_eq_sum_range]
+  let g (r : ℕ) : ℝ := if h : r < m then Real.sqrt (evolDrop B w₀ ⟨r, h⟩) else 0
+  have hL : totalSqrtDrop B w₀ = ∑ r ∈ range ((p + 1) + (m - tStar)), g r := by
+    rw [show (p + 1) + (m - tStar) = m by omega, ← Fin.sum_univ_eq_sum_range]
     exact sum_congr rfl fun j _ => by simp only [g, j.isLt, ↓reduceDIte]
-  rw [hL, congrArg (fun n => ∑ r ∈ range n, g r) hm_eq, Finset.sum_range_add,
-    Finset.sum_range_succ]
+  rw [hL, Finset.sum_range_add, Finset.sum_range_succ, ← Fin.sum_univ_eq_sum_range,
+    ← Fin.sum_univ_eq_sum_range]
   congr 1
   · congr 1
-    · rw [← Fin.sum_univ_eq_sum_range]
-      refine sum_congr rfl fun j _ => ?_
-      simp only [g, show j.val < m by omega, ↓reduceDIte, evolDrop]
-      rw [evolVec_sliceBlocks_zero B w₀ p (by omega) j.val (Nat.le_of_lt j.isLt),
-        evolVec_sliceBlocks_zero B w₀ p (by omega) (j.val + 1) j.isLt]
+    · refine sum_congr rfl fun j _ => ?_
+      simp only [g, show j.val < m by omega, ↓reduceDIte, evolDrop,
+        evolVec_sliceBlocks_zero B w₀ (tStar - 1) (by omega)]
     · simp only [g, show p < m by omega, ↓reduceDIte, p]
-  · rw [← Fin.sum_univ_eq_sum_range]
-    refine sum_congr rfl fun j _ => ?_
-    have hjlt : p + 1 + j.val < m := by omega
-    simp only [g, hjlt, ↓reduceDIte, evolDrop]
-    rw [evolVec_sliceBlocks B w₀ tStar (m - tStar) (by omega) j.val (Nat.le_of_lt j.isLt),
-      evolVec_sliceBlocks B w₀ tStar (m - tStar) (by omega) (j.val + 1) j.isLt]
-    have heq0 : evolVec B w₀ (p + 1 + j.val) (Nat.le_of_lt hjlt) =
-        evolVec B w₀ (tStar + j.val) (by omega) := by
-      congr 1
-      omega
-    have heq1 : evolVec B w₀ (p + 1 + j.val + 1) hjlt =
-        evolVec B w₀ (tStar + (j.val + 1)) (by omega) := by
-      congr 1
-      omega
-    rw [heq0, heq1]
+  · refine sum_congr rfl fun j _ => ?_
+    have hidx : p + 1 + j.val = tStar + j.val := by omega
+    simp only [g, hidx, show tStar + j.val < m by omega, ↓reduceDIte, evolDrop,
+      evolVec_sliceBlocks B w₀ tStar (m - tStar) (by omega), Nat.add_assoc]
 
 private theorem norm_evolVec_contraction_of_prefix_rank {W m : ℕ} (hW : 2 ≤ W)
     (B : Fin m → PermBlock W)
@@ -1279,14 +1230,12 @@ private theorem norm_evolVec_contraction_of_prefix_rank {W m : ℕ} (hW : 2 ≤ 
     have := numOrbits_le (blockSubgroup B)
     unfold orbitCoRank at hrank_eq
     omega
-  have horth_pre : orbitProj (blockSubgroup Bpre) w₀ = 0 := funext fun u => by
-    simpa only [orbitProj, orbitFinset_eq_of_le_of_numOrbits_eq hBpre_le hnum_eq u] using
-      congrFun hw_orth u
   have hsub41 := normSq_sub_conjVec_ge_of_orbitProj_eq_zero hW Bpre
-    (fun j => heta ⟨0 + j.val, by omega⟩) w₀ horth_pre
+    (fun j => heta ⟨0 + j.val, by omega⟩) w₀ (funext fun u => by
+      simpa only [orbitProj, orbitFinset_eq_of_le_of_numOrbits_eq hBpre_le hnum_eq u] using
+        congrFun hw_orth u)
   rw [normSq_conjVec, evolVec_sliceBlocks_zero B w₀ tStar (by omega) tStar le_rfl] at hsub41
-  exact (Real.sqrt_le_sqrt (by linarith : ∑ u : Fin W, evolVec B w₀ tStar htStar_le u ^ 2 ≤
-      (1 - 1 / (8 * (W : ℝ) ^ 3)) * ∑ u : Fin W, w₀ u ^ 2)).trans_eq
+  exact (Real.sqrt_le_sqrt (by linarith)).trans_eq
     (Real.sqrt_mul (by linarith [inv_eight_cube_lt_one hW]) _)
 
 /-- **Double Induction on Orbit Co-Rank `k = W - |Orb(G)|`**:
@@ -1305,12 +1254,11 @@ private theorem sum_sqrt_normSq_drop_le {W : ℕ} (hW : 2 ≤ W) :
   | zero =>
     intro m B _ hrank v₀
     have htriv (j : Fin m) : evolDrop B v₀ j = 0 := by
-      have h1 (s : (B j).Seed) : conjPerm B j ((B j).sample s) = 1 :=
-        orbitCoRank_eq_zero_imp (Nat.eq_zero_of_le_zero hrank)
-          (Subgroup.subset_closure ⟨j, _, rfl⟩)
+      have h1 s : conjPerm B j ((B j).sample s) = 1 :=
+        orbitCoRank_eq_zero_imp (Nat.eq_zero_of_le_zero hrank) (Subgroup.subset_closure ⟨j, _, rfl⟩)
       simp only [evolDrop, ← normSq_conjVec B v₀, conjVec_succ, h1, Fintype.expect_const,
         normSq_vecMulMat_permMat, sub_self]
-    simp_rw [totalSqrtDrop, htriv, Real.sqrt_zero, sum_const_zero, permK, zero_mul, le_refl]
+    simp [totalSqrtDrop, htriv, permK]
   | succ k ih_k =>
     intro m
     induction m using Nat.strong_induction_on with
@@ -1320,12 +1268,12 @@ private theorem sum_sqrt_normSq_drop_le {W : ℕ} (hW : 2 ≤ W) :
       · exact (ih_k m B heta hle_k v₀).trans
           (mul_le_mul_of_nonneg_right (permK_mono hW (Nat.le_succ k)) (Real.sqrt_nonneg _))
       · have hrank_eq : orbitCoRank (blockSubgroup B) = k + 1 := by omega
-        let w₀ : Fin W → ℝ := fun u => v₀ u - orbitProj (blockSubgroup B) v₀ u
+        let w₀ u := v₀ u - orbitProj (blockSubgroup B) v₀ u
         classical
         have hex_t : ∃ t : ℕ, ∃ ht : t ≤ m,
             orbitCoRank (blockSubgroup (sliceBlocks B 0 t (by omega))) = k + 1 :=
           ⟨m, le_rfl, (congrArg (fun C => orbitCoRank (blockSubgroup C))
-            (funext fun i => by simp [sliceBlocks])).trans hrank_eq⟩
+            (funext fun _ => by simp [sliceBlocks])).trans hrank_eq⟩
         let tStar := Nat.find hex_t
         obtain ⟨htStar_le, htStar_rank⟩ := Nat.find_spec hex_t
         have htStar_pos : 1 ≤ tStar := Nat.pos_of_ne_zero fun h0 => by
@@ -1377,7 +1325,7 @@ private theorem sum_sqrt_normSq_drop_le_sub_const {W m : ℕ} (hW : 2 ≤ W) (B 
       ∑ u : Fin W, (v₀ u - c) ^ 2 := by
     simp_rw [hsub]
     exact normSq_sub_orbitProj_le _ (fun z => v₀ z - c)
-  exact (sum_sqrt_normSq_drop_le hW (W - 1) m B heta (orbitCoRank_le (by omega : 1 ≤ W) _) v₀).trans
+  exact (sum_sqrt_normSq_drop_le hW (W - 1) m B heta (orbitCoRank_le (by omega) _) v₀).trans
     (mul_le_mul_of_nonneg_left (Real.sqrt_le_sqrt hle) (permK_nonneg hW (W - 1)))
 
 end PermBlock
@@ -1407,7 +1355,8 @@ private theorem permBlockOfSlice_evalPerm {X Vq : Type} [Fintype Vq] [Nonempty V
   have haux : ∀ (k : ℕ) (hk : k ≤ 2 ^ q),
       Fin.foldl k (fun σ i => (permBlockOfSlice bit Tq P hP start).layer
         ⟨i.val, Nat.lt_of_lt_of_le i.isLt hk⟩ (y ⟨i.val, by omega⟩) * σ) 1 u =
-      Fin.foldl k (fun s i => P.stepAt (start + i.val) s (y ⟨i.val, by omega⟩)) u := fun k => by
+      Fin.foldl k (fun s i => P.stepAt (start + i.val) s (y ⟨i.val, by omega⟩)) u := by
+    intro k
     induction k with
     | zero => exact fun _ => rfl
     | succ k ih =>
@@ -1420,22 +1369,16 @@ private theorem permBlockOfSlice_evalPerm {X Vq : Type} [Fintype Vq] [Nonempty V
 private theorem permBlockOfSlice_genMat {X Vq : Type} [Fintype Vq]
     [Nonempty Vq] (bit : X → Bool) {q L W : ℕ} (Tq : Tower X q Vq)
     (P : ReadOnceProgram L (Fin W) Bool) (hP : P.IsPermutation) (start : ℕ) (u v : Fin W) :
-    (permBlockOfSlice bit Tq P hP start).genMat u v = genBlockMat bit Tq P start u v := by
-  simp only [PermBlock.genMat, genBlockMat]
-  exact expect_congr rfl fun s _ => by
-    change (if (permBlockOfSlice bit Tq P hP start).evalPerm (projBlocks bit Tq s) u = v
-      then (1 : ℝ) else 0) = _
-    rw [permBlockOfSlice_evalPerm]
+    (permBlockOfSlice bit Tq P hP start).genMat u v = genBlockMat bit Tq P start u v :=
+  expect_congr rfl fun _ _ => congrArg (fun s => if s = v then (1 : ℝ) else 0)
+    (permBlockOfSlice_evalPerm bit Tq P hP start _ u)
 
 private theorem permBlockOfSlice_unifMat {X Vq : Type} [Fintype Vq]
     [Nonempty Vq] (bit : X → Bool) {q L W : ℕ} (Tq : Tower X q Vq)
     (P : ReadOnceProgram L (Fin W) Bool) (hP : P.IsPermutation) (start : ℕ) (u v : Fin W) :
-    (permBlockOfSlice bit Tq P hP start).unifMat u v = unifBlockMat P start (2 ^ q) u v := by
-  simp only [PermBlock.unifMat, unifBlockMat]
-  dsimp only [permBlockOfSlice]
-  exact expect_congr rfl fun y _ => by
-    change (if (permBlockOfSlice bit Tq P hP start).evalPerm y u = v then (1 : ℝ) else 0) = _
-    rw [permBlockOfSlice_evalPerm]
+    (permBlockOfSlice bit Tq P hP start).unifMat u v = unifBlockMat P start (2 ^ q) u v :=
+  expect_congr rfl fun _ _ => congrArg (fun s => if s = v then (1 : ℝ) else 0)
+    (permBlockOfSlice_evalPerm bit Tq P hP start _ u)
 
 /-- Weighted acceptance indicator along the `j`-th spine distribution. -/
 private noncomputable def spineStepTerm {W r : ℕ} {X V : Type} [Fintype X] [Fintype V]
@@ -1465,16 +1408,11 @@ private theorem spineReplacement_perm_step_pointwise {W r : ℕ}
             then (1 : ℝ) else 0) - Mgen a z)) * gR_raw x z := by
   intro μ step Mgen gR_raw
   set Sj := preimage P (sp.pref (j.val + 1)) mStar x S₀
-  let stepOf (a : Fin W) : Fin W :=
+  let stepOf a :=
     Regular.detRun P.stepAt (sp.pref j.val) (sliceBits x (sp.pref j.val) (2 ^ sp.exp j)) a
-  have hstep_run (a : Fin W) : stateRun P (sp.pref j.val) (sp.pref (j.val + 1)) a x = stepOf a := by
-    unfold stateRun
-    generalize hlen : sp.pref (j.val + 1) - sp.pref j.val = d
-    rw [sp.pref_succ j, Nat.add_sub_cancel_left] at hlen
-    subst hlen
-    rfl
-  let dvec (z : Fin W) : ℝ :=
-    ∑ a : Fin W, μ j.val a * ((if stepOf a = z then (1 : ℝ) else 0) - Mgen a z)
+  have hstep_run a : stateRun P (sp.pref j.val) (sp.pref (j.val + 1)) a x = stepOf a := by
+    rw [stateRun, sp.pref_succ j, Nat.add_sub_cancel_left]
+  let dvec z := ∑ a : Fin W, μ j.val a * ((if stepOf a = z then (1 : ℝ) else 0) - Mgen a z)
   have hsum_zero : ∑ z : Fin W, dvec z = 0 := by
     rw [sum_comm]
     refine sum_eq_zero fun a _ => ?_
@@ -1482,10 +1420,8 @@ private theorem spineReplacement_perm_step_pointwise {W r : ℕ}
     simp only [sum_ite_eq, mem_univ, ↓reduceIte, Mgen, genBlockMat, ← expect_sum_comm,
       Fintype.expect_const, sub_self, mul_zero]
   have hcenter : ∑ z : Fin W, dvec z * gR_raw x z = (∑ z : Fin W, dvec z * indVec Sj z) * h x := by
-    change ∑ z : Fin W, dvec z * (h x * (indVec Sj z - (#Sj : ℝ) / W)) = _
-    rw [show ∑ z : Fin W, dvec z * (h x * (indVec Sj z - (#Sj : ℝ) / W)) =
-        (∑ z : Fin W, dvec z * indVec Sj z) * h x -
-          (∑ z : Fin W, dvec z) * (h x * ((#Sj : ℝ) / W)) by sum_ring,
+    rw [show ∑ z : Fin W, dvec z * gR_raw x z = (∑ z : Fin W, dvec z * indVec Sj z) * h x -
+        (∑ z : Fin W, dvec z) * (h x * ((#Sj : ℝ) / W)) by sum_ring [gR_raw, centeredInd],
       hsum_zero, zero_mul, sub_zero]
   change _ = ∑ z : Fin W, dvec z * gR_raw x z
   rw [hcenter, spineStepTerm, spineStepTerm, ← sub_mul]
@@ -1498,9 +1434,8 @@ private theorem spineReplacement_perm_step_pointwise {W r : ℕ}
     rw [sum_comm]
     refine sum_congr rfl fun a _ => ?_
     rw [← mul_sum, sum_ite_eq, ite_eq_left (mem_univ _),
-      stateRun_trans P (sp.pref_mono (Nat.le_succ _) j.isLt) (sp.pref_le_mStar j.isLt),
-      hstep_run a]
-    simp [indVec, Sj, mem_preimage]
+      stateRun_trans P (sp.pref_mono (Nat.le_succ _) j.isLt) (sp.pref_le_mStar j.isLt), hstep_run]
+    simp [indVec, Sj]
   rw [hLterm]
   simp only [dvec, mul_sub, sum_sub_distrib, μ, spineDist, j.isLt, ↓reduceDIte, vecMulMat, Mgen,
     step, sub_mul, indVec, Sj, mem_preimage]
@@ -1519,26 +1454,22 @@ private theorem spineReplacement_perm_step_bound {W r : ℕ} (hW : 2 ≤ W) {lam
       (𝔼 v : V, spineStepTerm hbit T P sp v₀ S₀ h (j.val + 1) (projBlocks bit T v))| ≤
       lam * (Real.sqrt W / 2) *
         Real.sqrt ((∑ u : Fin W, μ j.val u ^ 2) - (∑ u : Fin W, μ (j.val + 1) u ^ 2)) := by
-  have : Nonempty X := hbit.nonempty
+  have := hbit.nonempty
   intro μ
   let step := towerStepAt T (sp.exp j) (sp.exp_lt j)
   let Bblock := permBlockOfSlice bit step.prev P hP (sp.pref j.val)
-  let Xv (u : step.V) : Fin W → ℝ :=
-    vecMulMat (μ j.val) (permMat (Bblock.evalPerm (projBlocks bit step.prev u)))
-  let fL (z : Fin W) (y : BitString (2 ^ sp.exp j)) : ℝ :=
-    ∑ a : Fin W, μ j.val a *
-      ((if Regular.detRun P.stepAt (sp.pref j.val) y a = z then (1 : ℝ) else 0) -
-        genBlockMat bit step.prev P (sp.pref j.val) a z)
-  let gR_raw : BitString (2 ^ r) → Fin W → ℝ := fun x z =>
-    h x * centeredInd (preimage P (sp.pref (j.val + 1)) mStar x S₀) z
-  let fR (z : Fin W) (y : BitString (2 ^ sp.exp j)) : ℝ :=
-    gR_raw (embedBits (2 ^ r) (sp.pref (j.val + 1)) (2 ^ sp.exp j) y) z
-  let F (u : step.V) (z : Fin W) : ℝ := fL z (projBlocks bit step.prev u)
-  let H (u : step.V) (z : Fin W) : ℝ := fR z (projBlocks bit step.prev u)
-  have hXv_mean (z : Fin W) : 𝔼 u : step.V, Xv u z = μ (j.val + 1) z := by
+  let Xv u := vecMulMat (μ j.val) (permMat (Bblock.evalPerm (projBlocks bit step.prev u)))
+  let fL (z : Fin W) (y : BitString (2 ^ sp.exp j)) := ∑ a : Fin W, μ j.val a *
+    ((if Regular.detRun P.stepAt (sp.pref j.val) y a = z then (1 : ℝ) else 0) -
+      genBlockMat bit step.prev P (sp.pref j.val) a z)
+  let gR_raw x z := h x * centeredInd (preimage P (sp.pref (j.val + 1)) mStar x S₀) z
+  let fR z y := gR_raw (embedBits (2 ^ r) (sp.pref (j.val + 1)) (2 ^ sp.exp j) y) z
+  let F u z := fL z (projBlocks bit step.prev u)
+  let H u z := fR z (projBlocks bit step.prev u)
+  have hXv_mean z : 𝔼 u : step.V, Xv u z = μ (j.val + 1) z := by
     simp only [Xv, vecMulMat, permMat, expect_sum_comm, ← mul_expect, μ, spineDist, j.isLt,
       ↓reduceDIte, genBlockMat, Bblock, step, permBlockOfSlice_evalPerm]
-  have hF_eq (u : step.V) (z : Fin W) : F u z = Xv u z - 𝔼 w : step.V, Xv w z := by
+  have hF_eq u z : F u z = Xv u z - 𝔼 w : step.V, Xv w z := by
     rw [hXv_mean z]
     simp only [F, fL, Xv, vecMulMat, permMat, mul_sub, sum_sub_distrib, μ, spineDist, j.isLt,
       ↓reduceDIte, step, Bblock, permBlockOfSlice_evalPerm]
@@ -1548,49 +1479,47 @@ private theorem spineReplacement_perm_step_bound {W r : ℕ} (hW : 2 ≤ W) {lam
     simp_rw [hF_eq, Fintype.expect_sub_expect_sq, hXv_mean]
     rw [sum_sub_distrib, ← expect_sum_comm]
     simp_rw [Xv, normSq_vecMulMat_permMat, Fintype.expect_const]
-  have hH_normSq : 𝔼 u : step.V, ∑ z : Fin W, H u z ^ 2 ≤ (W : ℝ) / 4 := by
-    refine (expect_le_expect fun u _ => ?_).trans_eq (Fintype.expect_const _)
-    simp only [H, fR, gR_raw, mul_pow, ← mul_sum]
-    exact (mul_le_mul (by
-        simpa only [sq_abs, one_pow] using pow_le_pow_left₀ (abs_nonneg _) (hbdd _) 2)
-      (sum_sq_centeredInd_le (by omega) _) (sum_nonneg fun _ _ => sq_nonneg _)
-      zero_le_one).trans_eq (one_mul _)
-  have hgR_dep : DependsOnInterval (sp.pref (j.val + 1)) mHi gR_raw := fun x y hxy => by
+  have hH_normSq : 𝔼 u : step.V, ∑ z : Fin W, H u z ^ 2 ≤ (W : ℝ) / 4 :=
+    (expect_le_expect fun _ _ => by
+      simp only [H, fR, gR_raw, mul_pow, ← mul_sum]
+      exact (mul_le_mul
+        (sq_abs (h _) ▸ pow_le_pow_left₀ (abs_nonneg _) (hbdd _) 2 |>.trans_eq (one_pow 2))
+        (sum_sq_centeredInd_le (by omega) _) (sum_nonneg fun _ _ => sq_nonneg _)
+        zero_le_one).trans_eq (one_mul _)).trans_eq (Fintype.expect_const _)
+  have hgR_dep : DependsOnInterval (sp.pref (j.val + 1)) mHi gR_raw := fun x y hxy =>
+    funext fun z => by
     have hpre : preimage P (sp.pref (j.val + 1)) mStar x S₀ =
         preimage P (sp.pref (j.val + 1)) mStar y S₀ := Finset.ext fun u => by
       simp only [mem_preimage, dependsOnInterval_stateRun P _ _ u x y fun i hlo hhi =>
         hxy i hlo (hhi.trans hm1)]
-    exact funext fun z => by
-      simp only [gR_raw,
-        hdep x y fun i hlo hhi => hxy i ((sp.pref_le_mStar j.isLt).trans hlo) hhi, hpre]
-  calc |_ - _|
-      = |𝔼 v : V, ∑ z : Fin W,
-          fL z (sliceBits (projBlocks bit T v) (sp.pref j.val) (2 ^ sp.exp j)) *
-          fR z (sliceBits (projBlocks bit T v) (sp.pref (j.val + 1)) (2 ^ sp.exp j))| := by
-        rw [← expect_sub_distrib]
-        refine congrArg abs (expect_congr rfl fun v _ => ?_)
-        set x := projBlocks bit T v
-        simp_rw [fL, fR,
-          (congrFun (dependsOnInterval_eq_comp_slice hgR_dep (sp.mHi_le_sibling j) x) _).symm]
-        exact spineReplacement_perm_step_pointwise hbit T P sp v₀ S₀ h j x
-    _ = |𝔼 u : step.V, 𝔼 e : step.D, ∑ z : Fin W, F u z * H (step.rotMap.neighbor u e) z| := by
-        refine congrArg abs ?_
-        rw [expect_sum_comm]
-        simp_rw [fun z => expect_spine_sibling_eq hbit T (hm1.trans_le hm2) sp j (fL z) (fR z)]
-        rw [← expect_sum_comm]
-        exact expect_congr rfl fun _ _ => (expect_sum_comm ..).symm
-    _ ≤ lam * Real.sqrt ((∑ z : Fin W, μ j.val z ^ 2) - (∑ z : Fin W, μ (j.val + 1) z ^ 2)) *
-          (Real.sqrt W / 2) :=
-        (hF_normSq ▸ abs_expect_inner_neighbor_le step.rotMap F H fun z => by
-          simp_rw [hF_eq]
-          exact Fintype.expect_balance fun u => Xv u z).trans <|
-          mul_le_mul (mul_le_mul_of_nonneg_right
-            (towerStepAt_allSpectralLe T hT (sp.exp j) (sp.exp_lt j)).2 (Real.sqrt_nonneg _))
-            ((Real.sqrt_le_sqrt hH_normSq).trans_eq (by
-              rw [Real.sqrt_div (by positivity), show (4 : ℝ) = 2 ^ 2 by norm_num,
-                Real.sqrt_sq (by norm_num)]))
-            (Real.sqrt_nonneg _) (mul_nonneg hlam0 (Real.sqrt_nonneg _))
-    _ = _ := by ring
+    simp only [gR_raw, hdep x y fun i hlo hhi => hxy i ((sp.pref_le_mStar j.isLt).trans hlo) hhi,
+      hpre]
+  have heq : (𝔼 v : V, spineStepTerm hbit T P sp v₀ S₀ h j.val (projBlocks bit T v)) -
+      (𝔼 v : V, spineStepTerm hbit T P sp v₀ S₀ h (j.val + 1) (projBlocks bit T v)) =
+      𝔼 u : step.V, 𝔼 e : step.D, ∑ z : Fin W, F u z * H (step.rotMap.neighbor u e) z := by
+    rw [← expect_sub_distrib, expect_congr rfl fun v _ => (by
+      simp_rw [fL, fR,
+        (congrFun (dependsOnInterval_eq_comp_slice hgR_dep (sp.mHi_le_sibling j) _) _).symm]
+      exact spineReplacement_perm_step_pointwise hbit T P sp v₀ S₀ h j _ :
+        spineStepTerm hbit T P sp v₀ S₀ h j.val (projBlocks bit T v) -
+          spineStepTerm hbit T P sp v₀ S₀ h (j.val + 1) (projBlocks bit T v) =
+          ∑ z : Fin W,
+            fL z (sliceBits (projBlocks bit T v) (sp.pref j.val) (2 ^ sp.exp j)) *
+            fR z (sliceBits (projBlocks bit T v) (sp.pref (j.val + 1)) (2 ^ sp.exp j))),
+      expect_sum_comm]
+    simp_rw [fun z => expect_spine_sibling_eq hbit T (hm1.trans_le hm2) sp j (fL z) (fR z)]
+    rw [← expect_sum_comm]
+    exact expect_congr rfl fun _ _ => (expect_sum_comm ..).symm
+  rw [heq]
+  refine ((hF_normSq ▸ abs_expect_inner_neighbor_le step.rotMap F H fun z => by
+    simp_rw [hF_eq]
+    exact Fintype.expect_balance fun u => Xv u z).trans <|
+    mul_le_mul (mul_le_mul_of_nonneg_right
+      (towerStepAt_allSpectralLe T hT (sp.exp j) (sp.exp_lt j)).2 (Real.sqrt_nonneg _))
+      ((Real.sqrt_le_sqrt hH_normSq).trans_eq (by
+        rw [Real.sqrt_div (by positivity), show (4 : ℝ) = 2 ^ 2 by norm_num,
+          Real.sqrt_sq (by norm_num)]))
+      (Real.sqrt_nonneg _) (mul_nonneg hlam0 (Real.sqrt_nonneg _))).trans_eq (by ring)
 
 private theorem spineReplacement_perm_heta {W r : ℕ} (hW : 2 ≤ W) {lam : ℝ}
     (hlam0 : 0 ≤ lam) (hlam_le : lam ≤ permLambdaMax W)
@@ -1604,20 +1533,20 @@ private theorem spineReplacement_perm_heta {W r : ℕ} (hW : 2 ≤ W) {lam : ℝ
       P hP (sp.pref j.val)
     |Bblock.genMat u v - Bblock.unifMat u v| ≤ 1 / (16 * (W : ℝ) ^ 4) := by
   intro Bblock
-  have hspec := towerStepAt_allSpectralLe T hT (sp.exp j) (sp.exp_lt j)
   have hentry := abs_genBlockMat_sub_unifBlockMat_le_of_spineReplacement
     (ClassPred := ReadOnceProgram.IsPermutation)
     (fun h => h.isRegular) (fun a h => padProgram_isPermutation h a)
     (fun st len s0 acc h => sliceProgram_isPermutation h st len s0 acc)
     hlam0 (permConst_pos hW).le (ih (sp.exp j) (sp.exp_lt j))
-    hbit (towerStepAt T (sp.exp j) (sp.exp_lt j)).prev hspec.1 P hP (sp.pref j.val) u v
+    hbit (towerStepAt T (sp.exp j) (sp.exp_lt j)).prev
+    (towerStepAt_allSpectralLe T hT (sp.exp j) (sp.exp_lt j)).1 P hP (sp.pref j.val) u v
   rw [permBlockOfSlice_genMat, permBlockOfSlice_unifMat]
   have hW1 : (0 : ℝ) < (W : ℝ) - 1 := by cast_linarith [hW]
-  have hC := permConst_pos hW
+  have := permConst_pos hW
   refine hentry.trans ((mul_le_mul_of_nonneg_left hlam_le (by positivity)).trans_eq ?_)
   rw [mul_assoc, permConst_mul_permLambdaMax hW]
-  have hW1ne : (W : ℝ) - 1 ≠ 0 := hW1.ne'
-  have hWne : (W : ℝ) ≠ 0 := by positivity
+  have : (W : ℝ) - 1 ≠ 0 := hW1.ne'
+  have : (W : ℝ) ≠ 0 := by positivity
   field_simp
 
 /-- **Spine replacement closure for permutation ROBPs (`SR(W, Perm_W, r, C_perm(W))`)**: for every
@@ -1630,59 +1559,57 @@ theorem spineReplacement_perm {W : ℕ} (hW : 2 ≤ W) {lam : ℝ}
   induction r using Nat.strong_induction_on with
   | ind r ih =>
     intro X V _ _ _ bit hbit T hT P hP mStar mHi hm0 hm1 hm2 v₀ S₀ h hdep hbdd
-    have : Nonempty X := hbit.nonempty
+    have := hbit.nonempty
     dsimp only
     set sp := mkDyadicSpine r mStar mHi hm1 hm2
     set μ := spineDist bit hbit T P sp v₀
-    let E : ℕ → ℝ := fun j => 𝔼 v : V, spineStepTerm hbit T P sp v₀ S₀ h j (projBlocks bit T v)
+    let E j := 𝔼 v : V, spineStepTerm hbit T P sp v₀ S₀ h j (projBlocks bit T v)
     have hE0 : E 0 =
         𝔼 v : V, (if stateRun P 0 mStar v₀ (projBlocks bit T v) ∈ S₀ then (1 : ℝ) else 0) *
           h (projBlocks bit T v) :=
-      expect_congr rfl fun v _ => congrArg (· * _) (by
+      expect_congr rfl fun _ _ => congrArg (· * _) (by
         simp only [spineDist, sp.pref_zero, ite_mul, one_mul, zero_mul, sum_ite_eq', mem_univ,
           ↓reduceIte])
     simp_rw [sub_mul]
     rw [expect_sub_distrib, ← hE0]
-    change |E 0 - E sp.len| ≤ permConst W * lam
     let Bseq : Fin sp.len → PermBlock W := fun j =>
       permBlockOfSlice bit (towerStepAt T (sp.exp j) (sp.exp_lt j)).prev P hP (sp.pref j.val)
-    have hμ_eq_evol (j : ℕ) (hj : j ≤ sp.len) :
+    have hμ_eq_evol : ∀ (j : ℕ) (hj : j ≤ sp.len),
         μ j = PermBlock.evolVec Bseq (fun u => if u = v₀ then 1 else 0) j hj := by
+      intro j
       induction j with
-      | zero => rfl
-      | succ j ihj =>
+      | zero => exact fun _ => rfl
+      | succ j ih =>
+        intro hj
         funext z
         simp only [μ, spineDist, Nat.lt_of_succ_le hj, ↓reduceDIte, PermBlock.evolVec, vecMulMat,
-          Bseq, ← ihj (Nat.le_of_lt hj), permBlockOfSlice_genMat]
-    have hnorm_e0 : ∑ u : Fin W, ((if u = v₀ then (1 : ℝ) else 0) - 1 / W) ^ 2 ≤ 1 := by
-      have hc := sum_sq_centeredInd (by omega : 0 < W) ({v₀} : Finset (Fin W))
-      simp only [centeredInd, indVec, mem_singleton, card_singleton, Nat.cast_one] at hc
-      linarith [hc, show (0 : ℝ) < 1 / W by positivity]
+          Bseq, ← ih (Nat.le_of_lt hj), permBlockOfSlice_genMat]
     have hsub42 : PermBlock.totalSqrtDrop Bseq (fun u => if u = v₀ then 1 else 0) ≤
-        permK W (W - 1) :=
-      (PermBlock.sum_sqrt_normSq_drop_le_sub_const hW Bseq
+        permK W (W - 1) := by
+      have hnorm : ∑ u : Fin W, ((if u = v₀ then (1 : ℝ) else 0) - 1 / W) ^ 2 ≤ 1 := by
+        have hc := sum_sq_centeredInd (by omega : 0 < W) ({v₀} : Finset (Fin W))
+        simp only [centeredInd, indVec, mem_singleton, card_singleton, Nat.cast_one] at hc
+        linarith [hc, show (0 : ℝ) < 1 / W by positivity]
+      exact (PermBlock.sum_sqrt_normSq_drop_le_sub_const hW Bseq
         (spineReplacement_perm_heta hW hlam0 hlam_le ih hbit T hT P hP sp)
         (fun u => if u = v₀ then 1 else 0) (1 / W)).trans
-        ((mul_le_mul_of_nonneg_left (Real.sqrt_le_sqrt hnorm_e0)
+        ((mul_le_mul_of_nonneg_left (Real.sqrt_le_sqrt hnorm)
           (permK_nonneg hW (W - 1))).trans_eq (by rw [Real.sqrt_one, mul_one]))
-    calc |E 0 - E sp.len|
-        = |∑ j : Fin sp.len, (E j.val - E (j.val + 1))| := by
-          rw [Fin.sum_univ_eq_sum_range (f := fun k => E k - E (k + 1)), Finset.sum_range_sub']
-      _ ≤ ∑ j : Fin sp.len, |E j.val - E (j.val + 1)| := abs_sum_le_sum_abs _ _
-      _ ≤ ∑ j : Fin sp.len, lam * (Real.sqrt W / 2) *
-            Real.sqrt (PermBlock.evolDrop Bseq (fun u => if u = v₀ then 1 else 0) j) :=
-          sum_le_sum fun j _ => by
-            simpa only [PermBlock.evolDrop, ← hμ_eq_evol j.val (Nat.le_of_lt j.isLt),
-              ← hμ_eq_evol (j.val + 1) j.isLt] using
-              spineReplacement_perm_step_bound hW hlam0 hbit T hT P hP hm1 hm2 sp v₀ S₀ h hdep
-                hbdd j
-      _ = lam * (Real.sqrt W / 2) *
-            PermBlock.totalSqrtDrop Bseq (fun u => if u = v₀ then 1 else 0) := (mul_sum ..).symm
-      _ ≤ lam * (Real.sqrt W / 2) * permK W (W - 1) :=
-          mul_le_mul_of_nonneg_left hsub42 (by positivity)
-      _ = permConst W * lam := by
-          unfold permConst
-          ring
+    change |E 0 - E sp.len| ≤ permConst W * lam
+    rw [show E 0 - E sp.len = ∑ j : Fin sp.len, (E j.val - E (j.val + 1)) by
+      rw [Fin.sum_univ_eq_sum_range (f := fun k => E k - E (k + 1)), Finset.sum_range_sub']]
+    refine ((abs_sum_le_sum_abs _ _).trans <| sum_le_sum
+      (g := fun j => lam * (Real.sqrt W / 2) *
+        Real.sqrt (PermBlock.evolDrop Bseq (fun u => if u = v₀ then 1 else 0) j))
+      fun j _ => by
+        simpa only [PermBlock.evolDrop, ← hμ_eq_evol j.val (Nat.le_of_lt j.isLt),
+          ← hμ_eq_evol (j.val + 1) j.isLt] using
+          spineReplacement_perm_step_bound hW hlam0 hbit T hT P hP hm1 hm2 sp v₀ S₀ h hdep
+            hbdd j).trans ?_
+    rw [← mul_sum]
+    refine (mul_le_mul_of_nonneg_left hsub42 (by positivity)).trans_eq ?_
+    unfold permConst
+    ring
 
 /-- **Self-Contained All-Width Permutation ROBP INW Bound**:
 for every width `W ≥ 2`, every `r : ℕ`, every `0 ≤ lam ≤ permLambdaMax W`, every balanced
@@ -1726,7 +1653,7 @@ theorem inw_fools_permutation_robp_bool {W r : ℕ} (hW : 2 ≤ W) {lam : ℝ}
     |(dens {v : V | P.eval (T.blocks v) = true} : ℝ) -
         dens {x : BitString (2 ^ r) | P.eval x = true}| ≤
       (#A : ℝ) * ((W : ℝ) - #A) * permConst W * lam := by
-  have : Nonempty V := T.nonempty_seed
+  have := T.nonempty_seed
   have h := inw_fools_permutation_robp hW hlam0 hlam_le isBalancedBit_id T hT P hP 0 (by simp)
     (fun u => if u = P.start then 1 else 0) (fun _ => by split_ifs <;> norm_num) (by simp)
   dsimp only at h ⊢

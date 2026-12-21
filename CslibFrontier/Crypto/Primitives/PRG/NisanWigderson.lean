@@ -14,7 +14,6 @@ public import Mathlib.Logic.Function.DependsOn
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Tactic.PMFSwap
 
 /-!
@@ -129,9 +128,7 @@ theorem Design.restrict_apply (i : Fin m) (z : Fin ℓ → α) (k : Fin n) :
 theorem Design.extend_apply_orderEmbOfFin (i : Fin m) (x : Fin n → α) (w : Fin ℓ → α)
     (k : Fin n) : D.extend i x w ((D.block i).orderEmbOfFin (D.card_block i) k) = x k := by
   rw [Design.extend, dite_eq_left (orderEmbOfFin_mem _ _ k)]
-  congr
-  rw [OrderIso.symm_apply_eq]
-  exact Subtype.ext (coe_orderIsoOfFin_apply _ _ k).symm
+  exact congrArg x ((OrderIso.symm_apply_eq _).2 (Subtype.ext (coe_orderIsoOfFin_apply _ _ k).symm))
 
 theorem Design.extend_apply_of_notMem (i : Fin m) (x : Fin n → α) (w : Fin ℓ → α) {k : Fin ℓ}
     (hk : k ∉ D.block i) : D.extend i x w k = w k :=
@@ -140,40 +137,32 @@ theorem Design.extend_apply_of_notMem (i : Fin m) (x : Fin n → α) (w : Fin �
 /-- Reading the `i`-th block of a string whose `i`-th block was overwritten by `x` gives `x`. -/
 @[simp]
 theorem Design.restrict_extend (i : Fin m) (x : Fin n → α) (w : Fin ℓ → α) :
-    D.restrict i (D.extend i x w) = x := by
-  ext
-  simp
+    D.restrict i (D.extend i x w) = x :=
+  funext fun _ => D.extend_apply_orderEmbOfFin ..
 
 /-- Overwriting the `i`-th block of `z` by its own bits gives `z`. -/
 @[simp]
-theorem Design.extend_restrict (i : Fin m) (z : Fin ℓ → α) : D.extend i (D.restrict i z) z = z := by
-  ext k
-  by_cases hk : k ∈ D.block i
-  · rw [Design.extend, dite_eq_left hk, Design.restrict_apply, orderEmbOfFin_orderIsoOfFin_symm]
-  · exact D.extend_apply_of_notMem i _ z hk
+theorem Design.extend_restrict (i : Fin m) (z : Fin ℓ → α) : D.extend i (D.restrict i z) z = z :=
+  funext fun k => by
+    by_cases hk : k ∈ D.block i <;> simp [Design.extend, hk, orderEmbOfFin_orderIsoOfFin_symm]
 
 /-- Overwriting the `i`-th block twice keeps only the second overwrite. -/
 @[simp]
 theorem Design.extend_extend (i : Fin m) (x y : Fin n → α) (w : Fin ℓ → α) :
-    D.extend i y (D.extend i x w) = D.extend i y w := by
-  ext k
-  by_cases hk : k ∈ D.block i <;> simp [Design.extend, hk]
+    D.extend i y (D.extend i x w) = D.extend i y w :=
+  funext fun k => by by_cases hk : k ∈ D.block i <;> simp [Design.extend, hk]
 
 /-- The positions of the `i`-th block lying in the `j`-th block are as many as the elements the
 two blocks share. -/
 theorem Design.card_overlap (i j : Fin m) : #(D.overlap i j) = #(D.block i ∩ D.block j) := by
   rw [← card_map ((D.block i).orderEmbOfFin (D.card_block i)).toEmbedding]
-  congr 1
-  ext p
+  refine congrArg Finset.card (Finset.ext fun p => ?_)
   simp only [Design.overlap, mem_map, mem_filter, mem_univ, true_and, mem_inter,
     RelEmbedding.coe_toEmbedding]
-  constructor
-  · rintro ⟨k, hk, rfl⟩
-    exact ⟨orderEmbOfFin_mem _ _ k, hk⟩
-  · rintro ⟨hi, hj⟩
+  exact ⟨fun ⟨k, hk, h⟩ => h ▸ ⟨orderEmbOfFin_mem _ _ k, hk⟩, fun ⟨hi, hj⟩ => by
     obtain ⟨k, rfl⟩ : p ∈ Set.range ((D.block i).orderEmbOfFin (D.card_block i)) := by
       simpa using hi
-    exact ⟨k, hj, rfl⟩
+    exact ⟨k, hj, rfl⟩⟩
 
 /-- For distinct blocks, at most `a` positions of the `i`-th block lie in the `j`-th block. -/
 theorem Design.card_overlap_le {i j : Fin m} (hij : i ≠ j) : #(D.overlap i j) ≤ a :=
@@ -182,23 +171,19 @@ theorem Design.card_overlap_le {i j : Fin m} (hij : i ≠ j) : #(D.overlap i j) 
 /-- With the bits outside the `i`-th block fixed to those of `w`, the bits in the `j`-th block
 depend on the bits `x` in the `i`-th block only through the positions in `D.overlap i j`. -/
 theorem Design.dependsOn_restrict_extend (i j : Fin m) (w : Fin ℓ → α) :
-    DependsOn (fun x : Fin n → α => D.restrict j (D.extend i x w)) (D.overlap i j) := by
-  intro x y hxy
-  ext k
-  simp only [Design.restrict_apply, Design.extend]
-  split_ifs with h
-  · exact hxy _ (by
-      simp only [Design.overlap, coe_filter, mem_univ, true_and, Set.mem_ofPred_eq,
-        orderEmbOfFin_orderIsoOfFin_symm, orderEmbOfFin_mem])
-  · rfl
+    DependsOn (fun x : Fin n → α => D.restrict j (D.extend i x w)) (D.overlap i j) :=
+  fun _ _ hxy => funext fun _ => by
+    simp only [Design.restrict_apply, Design.extend]
+    split_ifs with h
+    · exact hxy _ (by simp [Design.overlap, orderEmbOfFin_orderIsoOfFin_symm, orderEmbOfFin_mem])
+    · rfl
 
 /-- The map `(w, x) ↦ (D.extend i x w, D.restrict i w)`, swapping the `i`-th block of `w` with
 `x`, is an involution. -/
 private theorem Design.involutive_extend_restrict (i : Fin m) :
     Function.Involutive fun p : (Fin ℓ → α) × (Fin n → α) =>
-      (D.extend i p.2 p.1, D.restrict i p.1) := by
-  rintro ⟨w, x⟩
-  simp
+      (D.extend i p.2 p.1, D.restrict i p.1) :=
+  fun ⟨_, _⟩ => by simp
 
 end Design
 
@@ -258,8 +243,7 @@ theorem predictionExperiment_generator (D : Design ℓ n a m) (f : (Fin n → Bo
   simp only [Generator.predictionExperiment_eq_bind, Generator.outputDist, monad_bind_eq_bind,
     PMF.bind_map]
   rw [D.uniformOfFintype_bind_eq i]
-  simp only [Function.comp_apply, generator_apply, Design.restrict_extend]
-  rfl
+  simp [hardwiredExperiment, monad_bind_eq_bind]
 
 /-- **Hardwiring.** Some choice of the seed bits outside the `i`-th block keeps the probability
 that a predictor guesses bit `i` of the generator correctly. -/
@@ -267,9 +251,9 @@ theorem exists_predictionExperiment_le_hardwiredExperiment (D : Design ℓ n a m
     (f : (Fin n → Bool) → Bool) (i : Fin m) (predictor : Adversary (Fin i → Bool)) :
     ∃ w, (generator D f).predictionExperiment i predictor true ≤
       hardwiredExperiment D f i w predictor true := by
-  rw [predictionExperiment_generator]
-  obtain ⟨w, -, hw⟩ := exists_bind_apply_le (uniformOfFintype (Fin ℓ → Bool)) _ true
-  exact ⟨w, hw⟩
+  obtain ⟨w, -, hw⟩ := exists_bind_apply_le (uniformOfFintype (Fin ℓ → Bool))
+    (fun w => hardwiredExperiment D f i w predictor) true
+  exact ⟨w, (predictionExperiment_generator D f i predictor) ▸ hw⟩
 
 /-- **The Nisan–Wigderson reconstruction** [Arora and Barak, Chapter 20][AroraBarak09]. If `0 < m`
 and a test accepts outputs of the generator with probability at least `ε` more than uniform strings,
@@ -283,11 +267,11 @@ theorem exists_half_add_div_le_hardwiredExperiment (D : Design ℓ n a m)
     (hε : ε ≤ ((generator D f).realExperiment adversary true).toReal -
       (Generator.idealExperiment adversary true).toReal) :
     ∃ i w, 1 / 2 + ε / m ≤
-      (hardwiredExperiment D f i w (nextBitPredictor adversary i) true).toReal := by
-  obtain ⟨i, hi⟩ := (generator D f).exists_half_add_div_le_predictionExperiment adversary hm hε
-  obtain ⟨w, hw⟩ :=
+      (hardwiredExperiment D f i w (nextBitPredictor adversary i) true).toReal :=
+  let ⟨i, hi⟩ := (generator D f).exists_half_add_div_le_predictionExperiment adversary hm hε
+  let ⟨w, hw⟩ :=
     exists_predictionExperiment_le_hardwiredExperiment D f i (nextBitPredictor adversary i)
-  exact ⟨i, w, hi.trans (ENNReal.toReal_mono (PMF.apply_ne_top _ _) hw)⟩
+  ⟨i, w, hi.trans (ENNReal.toReal_mono (PMF.apply_ne_top _ _) hw)⟩
 
 /-- The hardwired experiment against the predictor built from a deterministic test, with the
 random choices of the predictor drawn first. -/
@@ -301,8 +285,7 @@ theorem hardwiredExperiment_nextBitPredictor_pure (D : Design ℓ n a m)
           (nextBitGuess test i r u (Fin.take i i.isLt.le (generator D f (D.extend i x w))) =
             f x)) := by
   simp only [hardwiredExperiment, nextBitPredictor_pure, monad_bind_eq_bind, ← PMF.bind_pure_comp,
-    PMF.bind_bind,
-    Function.comp_apply, PMF.pure_bind]
+    PMF.bind_bind, Function.comp_apply, PMF.pure_bind]
   pmf_swap
 
 /-- **The Nisan–Wigderson reconstruction for deterministic tests**, with explicit hardwiring. If
@@ -321,11 +304,10 @@ theorem exists_half_add_div_le_card_nextBitGuess_eq (D : Design ℓ n a m)
   rw [hardwiredExperiment_nextBitPredictor_pure] at h
   obtain ⟨r, -, hr⟩ := exists_bind_apply_le (uniformOfFintype Bool) _ true
   obtain ⟨u, -, hu⟩ := exists_bind_apply_le (uniformOfFintype (Fin m → Bool)) _ true
-  refine ⟨i, w, r, u, h.trans ?_⟩
-  calc _ ≤ _ := ENNReal.toReal_mono (PMF.apply_ne_top _ _) (hr.trans hu)
-    _ = _ := by
-      rw [toReal_uniformOfFintype_map_apply_true, dens_eq_card_div_card]
-      simp
+  refine ⟨i, w, r, u,
+    h.trans ((ENNReal.toReal_mono (PMF.apply_ne_top _ _) (hr.trans hu)).trans_eq ?_)⟩
+  rw [toReal_uniformOfFintype_map_apply_true, dens_eq_card_div_card]
+  simp
 
 /-- **The Nisan–Wigderson reconstruction for deterministic tests**, as a statement about
 functions. If `0 < m` and a deterministic test accepts outputs of the generator with probability
@@ -339,11 +321,11 @@ theorem exists_dependsOn_half_add_div_le_card_nextBitGuess_eq (D : Design ℓ n 
       (Generator.idealExperiment (fun y => PMF.pure (test y)) true).toReal) :
     ∃ (i : Fin m) (s : Fin i → Finset (Fin n)) (bit : Fin i → (Fin n → Bool) → Bool) (r : Bool)
       (u : Fin m → Bool), (∀ j, #(s j) ≤ a) ∧ (∀ j, DependsOn (bit j) (s j)) ∧
-      1 / 2 + ε / m ≤ (#{x | nextBitGuess test i r u (fun j => bit j x) = f x} : ℝ) / 2 ^ n := by
-  obtain ⟨i, w, r, u, h⟩ := exists_half_add_div_le_card_nextBitGuess_eq D f test hm hε
-  refine ⟨i, fun j => D.overlap i (Fin.castLE i.isLt.le j),
+      1 / 2 + ε / m ≤ (#{x | nextBitGuess test i r u (fun j => bit j x) = f x} : ℝ) / 2 ^ n :=
+  let ⟨i, w, r, u, h⟩ := exists_half_add_div_le_card_nextBitGuess_eq D f test hm hε
+  ⟨i, fun j => D.overlap i (Fin.castLE i.isLt.le j),
     fun j x => generator D f (D.extend i x w) (Fin.castLE i.isLt.le j), r, u,
-    fun j => D.card_overlap_le (Fin.ne_of_gt j.isLt), fun j => dependsOn_generator_extend D f _ _ w,
+    fun j => D.card_overlap_le (Fin.ne_of_gt j.isLt), fun _ => dependsOn_generator_extend D f _ _ w,
     h⟩
 
 end Cslib.Crypto.PRG.NisanWigderson
