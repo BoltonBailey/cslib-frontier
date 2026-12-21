@@ -60,5 +60,5 @@ register_result "dependence-system-lattice-gap-theorem" where
     stated for every E contained in all Dᵢ. Theorem 7.6(b) is stated as a proper inclusion \
     beyond m for a dependence system that is not an m-dependence system; for one that is no \
     n-dependence system with natural n, this gives a proper inclusion beyond every bound. \
-    Proposition 7.2 is stated for one family 𝔻ⱼ at a time. Not covered: the \
-    infix/outfix collapse of Example 7.2."
+    Proposition 7.2 is stated for one family 𝔻ⱼ at a time. The infix/outfix \
+    collapse of Example 7.2 is in the entry code-class-dependence-systems."

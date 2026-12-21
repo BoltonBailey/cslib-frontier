@@ -19,7 +19,8 @@ import Mathlib.Data.Set.Card.Arithmetic
 Jürgensen and Konstantinidis [JurgensenKonstantinidis1997, §7, pp. 565–566] build classes of
 languages from a family `𝔻 = (Dᵢ)_{i ∈ I}` of dependence systems: `L ∈ 𝓛_{m,𝔻}` if every subset
 of `L` with fewer than `m` elements is `Dᵢ`-independent for some `i`. For `𝔻 = {D_p, D_s}` and
-`m = n + 1` these are the `n`-ps-codes.
+`m = n + 1` these are the `n`-ps-codes (Example 7.1, `Cslib.Language.isNPSCode_iff_isMIndependent`
+in `CslibFrontier.Computability.Languages.Code.DependenceClasses`).
 
 The bounds in Proposition 7.1 and Theorem 7.5(b) here are natural numbers. The chapter
 also allows the countable bound ℵ₀ (p. 516). Testing all finite subsets is expressed here
