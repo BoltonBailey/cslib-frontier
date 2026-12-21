@@ -934,15 +934,6 @@ end Merkle
 
 section Witnesses
 
-private theorem succProbability_witnessSearch_pure_true {Params Witness : Type}
-    {p : Params} {Hard : Params → Witness → Bool} {w : Witness} (h : Hard p w = true) :
-    let g := Game.witnessSearch (PMF.pure p) id Hard (fun _ => pure w)
-    Game.succProbability g = 1 ∧ Game.advantage g (PMF.pure false) = 1 ∧ Pr[g] = 1 := by
-  intro g
-  have hg : g = PMF.pure true := by simp [g, Game.witnessSearch, h]
-  rw [hg, Game.advantage_pure_false]
-  simp [Game.succProbability]
-
 /-- Broken constant-digest universal accumulator accepting every membership and non-membership
 claim: satisfies all correctness and dynamic-update invariants yet fails both security games with
 probability `1`. -/
@@ -987,16 +978,25 @@ private def constUniversalForger : Unit → ProbComp (UniversalForgery ℕ Unit 
 
 private example :
     let g := constUniversalAccumulator.toDynamicAccumulator.memSoundnessGame constMemForger
-    Game.succProbability g = 1 ∧ Game.advantage g (PMF.pure false) = 1 ∧ Pr[g] = 1 :=
-  succProbability_witnessSearch_pure_true (by
-    simp [constUniversalAccumulator, DynamicAccumulator.isMemForgery,
-      DynamicAccumulator.IsMemForgery])
+    Game.succProbability g = 1 ∧ Game.advantage g (PMF.pure false) = 1 ∧ Pr[g] = 1 := by
+  have hg : constUniversalAccumulator.toDynamicAccumulator.memSoundnessGame constMemForger =
+      PMF.pure true :=
+    Game.witnessSearch_eq_pure_true (fun _ => ⟨∅, 0, ()⟩)
+      (fun _ _ => by
+        simp [constUniversalAccumulator, DynamicAccumulator.isMemForgery,
+          DynamicAccumulator.IsMemForgery])
+      (fun _ _ => ProbComp.eval_pure _)
+  simp [hg, Game.advantage_pure_false, Game.succProbability]
 
 private example :
     let g := constUniversalAccumulator.universalSoundnessGame constUniversalForger
-    Game.succProbability g = 1 ∧ Game.advantage g (PMF.pure false) = 1 ∧ Pr[g] = 1 :=
-  succProbability_witnessSearch_pure_true (by
-    simp [constUniversalAccumulator, UniversalAccumulator.isUniversalForgery])
+    Game.succProbability g = 1 ∧ Game.advantage g (PMF.pure false) = 1 ∧ Pr[g] = 1 := by
+  have hg : constUniversalAccumulator.universalSoundnessGame constUniversalForger =
+      PMF.pure true :=
+    Game.witnessSearch_eq_pure_true (fun _ => ⟨(), 0, (), ()⟩)
+      (fun _ _ => by simp [constUniversalAccumulator, UniversalAccumulator.isUniversalForgery])
+      (fun _ _ => ProbComp.eval_pure _)
+  simp [hg, Game.advantage_pure_false, Game.succProbability]
 
 /-- Ideal transparent universal accumulator storing the accumulated `Finset Elem` verbatim:
 non-vacuity witness satisfying all correctness, dynamic-update, and perfect-soundness
