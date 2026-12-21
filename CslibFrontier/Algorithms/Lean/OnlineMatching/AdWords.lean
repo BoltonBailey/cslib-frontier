@@ -15,13 +15,6 @@ public import Mathlib.Data.List.MinMax
 public import Mathlib.Order.Filter.Defs
 public import Mathlib.Topology.Defs.Filter
 import Mathlib.Analysis.SpecialFunctions.Complex.LogBounds
-import Mathlib.Order.Filter.AtTopBot.Basic
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Ring
-import Mathlib.Topology.Algebra.Order.Field
-import Mathlib.Topology.Order.Basic
 
 /-!
 # Online budgeted ad allocation (AdWords): Greedy and MSVV
@@ -190,23 +183,15 @@ structure IsDualFeasible (lp : LP κ ι) (α : κ → ℝ) (β : ι → ℝ) : P
 @[expose] def dualObj (lp : LP κ ι) (α : κ → ℝ) (β : ι → ℝ) : ℝ :=
   ∑ j, lp.budget j * β j + ∑ i, lp.demand i * α i
 
-private theorem dual_sum_split {lp : LP κ ι} (x : κ → ι → ℝ) (α : κ → ℝ) (β : ι → ℝ) :
-    ∑ i, ∑ j, (α i + lp.bid i j * β j) * x i j =
-      (∑ j, (∑ i, lp.bid i j * x i j) * β j) + ∑ i, (∑ j, x i j) * α i := by
-  simp_rw [add_mul, Finset.sum_add_distrib, ← Finset.mul_sum, mul_comm (α _),
-    mul_right_comm _ (β _)]
-  rw [add_comm, Finset.sum_comm]
-  simp_rw [Finset.sum_mul]
-
 private theorem dual_sum_le_dualObj {lp : LP κ ι} {x : κ → ι → ℝ} {α : κ → ℝ} {β : ι → ℝ}
     (hx : lp.IsPrimalFeasible x) (hd : lp.IsDualFeasible α β) :
     ∑ i, ∑ j, (α i + lp.bid i j * β j) * x i j ≤ lp.dualObj α β := by
-  rw [dual_sum_split, dualObj]
+  simp_rw [add_mul, Finset.sum_add_distrib, ← Finset.mul_sum, mul_right_comm _ (β _)]
+  rw [add_comm, Finset.sum_comm, dualObj]
+  simp_rw [← Finset.sum_mul, mul_comm (α _)]
   exact add_le_add
-    (Finset.sum_le_sum fun j _ =>
-      mul_le_mul_of_nonneg_right (hx.budget_le j) (hd.beta_nonneg j))
-    (Finset.sum_le_sum fun i _ =>
-      mul_le_mul_of_nonneg_right (hx.demand_le i) (hd.alpha_nonneg i))
+    (Finset.sum_le_sum fun j _ => mul_le_mul_of_nonneg_right (hx.budget_le j) (hd.beta_nonneg j))
+    (Finset.sum_le_sum fun i _ => mul_le_mul_of_nonneg_right (hx.demand_le i) (hd.alpha_nonneg i))
 
 /-- **Weak duality** for the AdWords LP relaxation Eq. (28.11)
 ([LahaiePennockSaberiVohra2007], §28.4.1, p. 708). -/
@@ -227,14 +212,11 @@ theorem complementarySlackness {lp : LP κ ι} {x : κ → ι → ℝ} {α : κ 
     (1 - β j) * lp.bid i j = α i ∧ ∀ k, (1 - β k) * lp.bid i k ≤ (1 - β j) * lp.bid i j := by
   have hpt (i' : κ) (j' : ι) : lp.bid i' j' * x i' j' ≤ (α i' + lp.bid i' j' * β j') * x i' j' :=
     mul_le_mul_of_nonneg_right (hd.bid_le i' j') (hx.nonneg i' j')
-  have hsum : ∑ i', ∑ j', lp.bid i' j' * x i' j' =
-      ∑ i', ∑ j', (α i' + lp.bid i' j' * β j') * x i' j' :=
-    le_antisymm (Finset.sum_le_sum fun i' _ => Finset.sum_le_sum fun j' _ => hpt i' j')
-      ((dual_sum_le_dualObj hx hd).trans_eq heq.symm)
-  have hi := (Finset.sum_eq_sum_iff_of_le fun i' _ =>
-    Finset.sum_le_sum fun j' _ => hpt i' j').mp hsum i (mem_univ i)
   have htight := mul_right_cancel₀ hxpos.ne'
-    ((Finset.sum_eq_sum_iff_of_le fun j' _ => hpt i j').mp hi j (mem_univ j))
+    ((Finset.sum_eq_sum_iff_of_le fun j' _ => hpt i j').mp
+      ((Finset.sum_eq_sum_iff_of_le fun i' _ => Finset.sum_le_sum fun j' _ => hpt i' j').mp
+        (le_antisymm (Finset.sum_le_sum fun i' _ => Finset.sum_le_sum fun j' _ => hpt i' j')
+          ((dual_sum_le_dualObj hx hd).trans_eq heq.symm)) i (mem_univ i)) j (mem_univ j))
   exact ⟨by linarith, fun k => by linarith [hd.bid_le i k]⟩
 
 end Core
@@ -267,29 +249,29 @@ theorem exists_unitPrimal_of_countLP {T : ℕ} {κ ι : Type*} [Fintype κ] [Dec
           (countLP bid budget queries).primalObj x := by
   let cnt : κ → ℕ := fun i => (univ.filter fun t : Fin T => queries t = i).card
   let y : Fin T → ι → ℝ := fun t j => x (queries t) j / (cnt (queries t) : ℝ)
-  have hcnt_pos (t : Fin T) : 0 < cnt (queries t) :=
-    Finset.card_pos.mpr ⟨t, mem_filter.mpr ⟨mem_univ t, rfl⟩⟩
-  have hx_zero (i : κ) (hci : cnt i = 0) (j : ι) : x i j = 0 :=
-    (Finset.sum_eq_zero_iff_of_nonneg fun j' _ => hx.nonneg i j').mp
-      (le_antisymm (by simpa [countLP, cnt, hci] using hx.demand_le i)
-        (Finset.sum_nonneg fun j' _ => hx.nonneg i j')) j (mem_univ j)
   have hsum_j (j : ι) : ∑ t : Fin T, bid (queries t) j * y t j = ∑ i : κ, bid i j * x i j := by
     rw [← Finset.sum_fiberwise_of_maps_to (g := queries) (t := univ) (fun _ _ => mem_univ _)]
     refine Finset.sum_congr rfl fun i _ => ?_
     rw [Finset.sum_congr rfl (g := fun _ => bid i j * (x i j / (cnt i : ℝ)))
       fun t ht => by simp only [y, (mem_filter.mp ht).2], Finset.sum_const, nsmul_eq_mul]
     rcases Nat.eq_zero_or_pos (cnt i) with h0 | hpos
-    · simp [hx_zero i h0 j, cnt, h0]
-    · have hne : (cnt i : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr hpos.ne'
-      simp only [cnt] at hne ⊢
-      field_simp [hne]
-  refine ⟨y, ⟨fun _ _ => div_nonneg (hx.nonneg _ _) (Nat.cast_nonneg _), fun t => ?_,
-    fun j => (hsum_j j).trans_le (hx.budget_le j)⟩, ?_⟩
-  · simp only [y, unit, ← Finset.sum_div]
-    exact (div_le_one (Nat.cast_pos.mpr (hcnt_pos t))).mpr (hx.demand_le (queries t))
-  · simp only [primalObj, unit, countLP]
-    rw [Finset.sum_comm, Finset.sum_comm (f := fun i j => bid i j * x i j)]
-    exact Finset.sum_congr rfl fun j _ => hsum_j j
+    · have hx0 : x i j = 0 := (Finset.sum_eq_zero_iff_of_nonneg fun j' _ => hx.nonneg i j').mp
+        (le_antisymm (by simpa [countLP, cnt, h0] using hx.demand_le i)
+          (Finset.sum_nonneg fun j' _ => hx.nonneg i j')) j (mem_univ j)
+      simp [hx0, cnt, h0]
+    · rw [show (univ.filter fun t : Fin T => queries t = i).card = cnt i from rfl,
+        mul_left_comm, mul_div_cancel₀ _ (Nat.cast_ne_zero.mpr hpos.ne')]
+  refine ⟨y, ⟨fun _ _ => div_nonneg (hx.nonneg _ _) (Nat.cast_nonneg _), fun t => by
+      simp only [y, unit, ← Finset.sum_div]
+      exact (div_le_one (Nat.cast_pos.mpr
+        (show 0 < cnt (queries t) from
+          Finset.card_pos.mpr ⟨t, mem_filter.mpr ⟨mem_univ t, rfl⟩⟩))).mpr
+        (hx.demand_le (queries t)),
+    fun j => (hsum_j j).trans_le (hx.budget_le j)⟩, by
+    simp only [primalObj, unit, countLP]
+    rw [Finset.sum_comm]
+    simp_rw [hsum_j]
+    exact Finset.sum_comm⟩
 
 end LP
 
@@ -302,12 +284,6 @@ toward the smallest advertiser in `[LinearOrder ι]`, or `none` if `S` is empty.
   letI := Classical.decRel (fun a b : ℝ => a < b)
   (S.sort (· ≤ ·)).argmax score
 
-private theorem argmaxOver_eq_none_iff {ι : Type*} [LinearOrder ι] (S : Finset ι)
-    (score : ι → ℝ) : argmaxOver S score = none ↔ S = ∅ := by
-  classical
-  simp only [argmaxOver, List.argmax_eq_none, List.eq_nil_iff_forall_not_mem,
-    Finset.mem_sort, Finset.eq_empty_iff_forall_notMem]
-
 private theorem argmaxOver_mem {ι : Type*} [LinearOrder ι] {S : Finset ι} {score : ι → ℝ}
     {j : ι} (h : argmaxOver S score = some j) : j ∈ S := by
   classical
@@ -318,15 +294,16 @@ private theorem le_of_argmaxOver_eq_some {ι : Type*} [LinearOrder ι] {S : Fins
     {score : ι → ℝ} {j k : ι} (h : argmaxOver S score = some j) (hk : k ∈ S) :
     score k ≤ score j := by
   classical
-  exact List.le_of_mem_argmax ((Finset.mem_sort (· ≤ ·)).mpr hk)
-    (by simpa [argmaxOver] using h)
+  exact List.le_of_mem_argmax ((Finset.mem_sort (· ≤ ·)).mpr hk) (by simpa [argmaxOver] using h)
 
 private theorem exists_argmaxOver_of_mem {ι : Type*} [LinearOrder ι] {S : Finset ι}
     {score : ι → ℝ} {k : ι} (hk : k ∈ S) :
     ∃ j, argmaxOver S score = some j ∧ score k ≤ score j := by
-  obtain ⟨j, hj⟩ := Option.ne_none_iff_exists'.mp
-    (mt (argmaxOver_eq_none_iff S score).mp (Finset.Nonempty.ne_empty ⟨k, hk⟩))
-  exact ⟨j, hj, le_of_argmaxOver_eq_some hj hk⟩
+  classical
+  cases h : argmaxOver S score with
+  | none => exact absurd ((List.argmax_eq_none (f := score)).mp (by simpa [argmaxOver] using h) ▸
+      (Finset.mem_sort (· ≤ ·)).mpr hk) List.not_mem_nil
+  | some j => exact ⟨j, rfl, le_of_argmaxOver_eq_some h hk⟩
 
 /-- Specification characterizing the exact tie-breaking choice `argmaxOver S score = some j`:
 `j ∈ S`, `score j` maximizes `score` on `S`, and every strictly smaller `k ∈ S` has strictly
@@ -337,27 +314,24 @@ theorem argmaxOver_eq_some_iff {ι : Type*} [LinearOrder ι] {S : Finset ι} {sc
       j ∈ S ∧ (∀ k ∈ S, score k ≤ score j) ∧ (∀ k ∈ S, k < j → score k < score j) := by
   classical
   set l := S.sort (· ≤ ·)
-  have hsorted : l.Pairwise (· < ·) :=
-    ((S.pairwise_sort (· ≤ ·)).and (S.sort_nodup (· ≤ ·))).imp fun h => lt_of_le_of_ne h.1 h.2
   have hle_of_idx {a b : ι} (ha : a ∈ S) (hb : b ∈ S) (hle : l.idxOf a ≤ l.idxOf b) : a ≤ b := by
     have ha' := List.idxOf_lt_length_of_mem ((Finset.mem_sort (· ≤ ·)).mpr ha)
     have hb' := List.idxOf_lt_length_of_mem ((Finset.mem_sort (· ≤ ·)).mpr hb)
     rcases hle.eq_or_lt with heq | hlt
-    · rw [← List.getElem_idxOf ha', ← List.getElem_idxOf hb']; exact le_of_eq (by congr 1)
-    · have hp := List.pairwise_iff_getElem.mp hsorted _ _ ha' hb' hlt
-      rw [List.getElem_idxOf ha', List.getElem_idxOf hb'] at hp
-      exact hp.le
+    · exact le_of_eq <| by
+        rw [← List.getElem_idxOf ha', ← List.getElem_idxOf hb']
+        congr 1
+    · simpa [List.getElem_idxOf ha', List.getElem_idxOf hb'] using
+        List.pairwise_iff_getElem.mp (S.pairwise_sort (· ≤ ·)) _ _ ha' hb' hlt
   refine ⟨fun h => ⟨argmaxOver_mem h, fun _ hk => le_of_argmaxOver_eq_some h hk,
-    fun k hk hkj => ?_⟩, fun ⟨hj, hmax, htie⟩ => ?_⟩
-  · by_contra hnot
-    exact (hle_of_idx (argmaxOver_mem h) hk
-      (List.index_of_argmax (by simpa [argmaxOver, l] using h) (le_of_not_gt hnot))).not_gt hkj
-  · obtain ⟨m, hm, hle_m⟩ := exists_argmaxOver_of_mem hj (score := score)
-    have hle := hle_of_idx (argmaxOver_mem hm) hj
-      (List.index_of_argmax (by simpa [argmaxOver, l] using hm) (hmax m (argmaxOver_mem hm)))
-    rcases hle.eq_or_lt with rfl | hlt
-    · exact hm
-    · exact absurd (htie m (argmaxOver_mem hm) hlt) (not_lt_of_ge hle_m)
+    fun k hk hkj => not_le.1 fun hge => (hle_of_idx (argmaxOver_mem h) hk
+      (List.index_of_argmax (by simpa [argmaxOver, l] using h) hge)).not_gt hkj⟩,
+    fun ⟨hj, hmax, htie⟩ => ?_⟩
+  obtain ⟨m, hm, hle_m⟩ := exists_argmaxOver_of_mem hj (score := score)
+  have hle := hle_of_idx (argmaxOver_mem hm) hj
+    (List.index_of_argmax (by simpa [argmaxOver, l] using hm) (hmax m (argmaxOver_mem hm)))
+  exact hle.eq_or_lt.elim (· ▸ hm) fun hlt =>
+    absurd (htie m (argmaxOver_mem hm) hlt) (not_lt_of_ge hle_m)
 
 /-- One-step outcome produced by an online allocation rule on a single arriving query. -/
 structure StepResult (ι : Type*) where
@@ -421,30 +395,37 @@ def spentAt {T : ℕ} {ι : Type*} [DecidableEq ι] (rule : AllocationRule ι)
       applyStep (spentAt rule b t.castSucc) (rule (spentAt rule b t.castSucc) (b t)) := by
   simp only [spentAt, Fin.val_succ, spentAux, Fin.val_castSucc, Fin.eta]
 
+@[local simp]
+private theorem applyStep_apply {ι : Type*} [DecidableEq ι] (spent : ι → ℝ) (res : StepResult ι)
+    (j : ι) :
+    applyStep spent res j = spent j + if res.choice = some j then res.payment else 0 := by
+  cases h : res.choice with
+  | none => simp [applyStep, h]
+  | some j₀ =>
+    by_cases hj : j = j₀
+    · subst hj
+      simp [applyStep, h]
+    · simp [applyStep, h, hj, Ne.symm hj]
+
 private theorem spentAt_succ_some {T : ℕ} {ι : Type*} [DecidableEq ι] {rule : AllocationRule ι}
     {b : Fin T → ι → ℝ} {t : Fin T} {j : ι} (hch : choiceAt rule b t = some j) :
     spentAt rule b t.succ j = spentAt rule b t.castSucc j + paymentAt rule b t := by
-  simp only [spentAt_succ, applyStep, choiceAt, paymentAt] at hch ⊢
-  simp [hch]
+  simp only [choiceAt] at hch
+  simp [paymentAt, hch]
 
 private theorem spentAt_mono {T : ℕ} {ι : Type*} [DecidableEq ι] {rule : AllocationRule ι}
     {b : Fin T → ι → ℝ} (hnonneg : ∀ t : Fin T, 0 ≤ paymentAt rule b t)
     {t₁ t₂ : Fin (T + 1)} (ht : t₁ ≤ t₂) (j : ι) :
     spentAt rule b t₁ j ≤ spentAt rule b t₂ j := by
   induction t₂ using Fin.induction with
-  | zero => obtain rfl := Fin.le_zero_iff.mp ht; exact le_rfl
+  | zero => rw [Fin.le_zero_iff.mp ht]
   | succ k ih =>
     rcases eq_or_lt_of_le ht with rfl | hlt
     · exact le_rfl
     · refine (ih (Fin.le_castSucc_iff.mpr hlt)).trans ?_
-      rw [spentAt_succ]
-      cases hch : (rule (spentAt rule b k.castSucc) (b k)).choice with
-      | none => simp [applyStep, hch]
-      | some j₀ =>
-        by_cases hj : j = j₀
-        · subst hj; simp only [applyStep, hch, Function.update_self]
-          exact le_add_of_nonneg_right (hnonneg k)
-        · simp [applyStep, hch, hj]
+      simp only [spentAt_succ, applyStep_apply]
+      split_ifs <;>
+        linarith [show 0 ≤ (rule (spentAt rule b k.castSucc) (b k)).payment from hnonneg k]
 
 private theorem spentAt_telescope {T : ℕ} {ι : Type*} [Fintype ι] [DecidableEq ι]
     (rule : AllocationRule ι) (b : Fin T → ι → ℝ) (f : ι → ℝ → ℝ) :
@@ -453,27 +434,19 @@ private theorem spentAt_telescope {T : ℕ} {ι : Type*} [Fintype ι] [Decidable
         match choiceAt rule b t with
         | none => 0
         | some j => f j (spentAt rule b t.succ j) - f j (spentAt rule b t.castSucc j) := by
-  let g : ℕ → ℝ := fun k =>
+  let g (k : ℕ) : ℝ :=
     if hk : k ≤ T then ∑ j, f j (spentAt rule b ⟨k, Nat.lt_succ_of_le hk⟩ j) else 0
-  have htele : g T - g 0 = ∑ t : Fin T, (g (t.val + 1) - g t.val) := by
-    rw [Fin.sum_univ_eq_sum_range (fun k => g (k + 1) - g k) T, Finset.sum_range_sub]
-  have hT : g T = ∑ j, f j (finalSpent rule b j) := by simp [g, finalSpent, Fin.last]
-  have h0 : g 0 = ∑ j, f j 0 := by simp [g]
-  rw [← hT, ← h0, htele]
+  rw [show ∑ j, f j (finalSpent rule b j) = g T by simp [g, finalSpent, Fin.last],
+    show ∑ j, f j 0 = g 0 by simp [g], ← Finset.sum_range_sub g T,
+    ← Fin.sum_univ_eq_sum_range (fun k => g (k + 1) - g k) T]
   refine Finset.sum_congr rfl fun t _ => ?_
-  have hstep : g (t.val + 1) - g t.val =
-      ∑ j, (f j (spentAt rule b t.succ j) - f j (spentAt rule b t.castSucc j)) := by
-    simp only [g, Nat.succ_le_of_lt t.isLt, t.isLt.le, ↓reduceDIte, ← Finset.sum_sub_distrib]
-    rfl
-  rw [hstep]
-  cases hch : choiceAt rule b t with
-  | none =>
-    simp only [choiceAt] at hch
-    exact Finset.sum_eq_zero fun j _ => by simp [spentAt_succ, applyStep, hch]
+  simp only [g, Nat.succ_le_of_lt t.isLt, t.isLt.le, ↓reduceDIte, ← Finset.sum_sub_distrib,
+    choiceAt]
+  change ∑ j, (f j (spentAt rule b t.succ j) - f j (spentAt rule b t.castSucc j)) = _
+  cases hch : (rule (spentAt rule b t.castSucc) (b t)).choice with
+  | none => exact Finset.sum_eq_zero fun j _ => by simp [hch]
   | some j₀ =>
-    simp only [choiceAt] at hch
-    exact Finset.sum_eq_single j₀
-      (fun j _ hj => by simp [spentAt_succ, applyStep, hch, hj])
+    exact Finset.sum_eq_single j₀ (fun j _ hj => by simp [hch, Ne.symm hj])
       fun hmem => absurd (mem_univ j₀) hmem
 
 /-- When an unallocated query always charges `0`, `revenue` equals the sum of per-step payments. -/
@@ -486,7 +459,7 @@ theorem revenue_eq_sum_paymentAt {T : ℕ} {ι : Type*} [Fintype ι] [DecidableE
   refine ht.trans (Finset.sum_congr rfl fun t _ => ?_)
   cases hch : choiceAt rule b t with
   | none => exact (hnone t hch).symm
-  | some j => dsimp only; rw [spentAt_succ_some hch]; ring
+  | some j => simp [spentAt_succ_some hch]
 
 /-! ### The four online allocation rules -/
 
@@ -574,25 +547,20 @@ private theorem StepSafe.spent_mem {T : ℕ} {ι : Type*} [DecidableEq ι]
   | zero => exact ⟨by simp, by simpa using hB j⟩
   | succ m ih =>
     have hs := hsafe (spentAt rule b m.castSucc) (b m) ih (hb m)
-    rw [spentAt_succ]
-    cases hch : (rule (spentAt rule b m.castSucc) (b m)).choice with
-    | none => simpa [applyStep, hch] using ih j
-    | some j₀ =>
-      simp only [hch] at hs
-      by_cases hj : j = j₀
-      · subst hj; simp only [applyStep, hch, Function.update_self]
-        exact ⟨add_nonneg (ih j).1 hs.1, hs.2⟩
-      · simpa [applyStep, hch, hj] using ih j
+    simp only [spentAt_succ, applyStep_apply]
+    split_ifs with hch
+    · simp only [hch] at hs
+      exact ⟨add_nonneg (ih j).1 hs.1, hs.2⟩
+    · simpa using ih j
 
 private theorem StepSafe.paymentAt_nonneg {T : ℕ} {ι : Type*} [DecidableEq ι]
     {budget : ι → ℝ} {rule : AllocationRule ι} (hsafe : StepSafe budget rule)
     (hB : ∀ j, 0 ≤ budget j) {b : Fin T → ι → ℝ} (hb : ∀ t j, 0 ≤ b t j) (t : Fin T) :
     0 ≤ paymentAt rule b t := by
   have hs := hsafe (spentAt rule b t.castSucc) (b t) (hsafe.spent_mem hB hb t.castSucc) (hb t)
-  change 0 ≤ (rule (spentAt rule b t.castSucc) (b t)).payment
-  cases hch : (rule (spentAt rule b t.castSucc) (b t)).choice with
-  | none => simp only [hch] at hs; linarith
-  | some j => simp only [hch] at hs; exact hs.1
+  cases hch : choiceAt rule b t <;> simp only [choiceAt] at hch
+  · exact (by simpa [paymentAt, hch] using hs : paymentAt rule b t = 0).ge
+  · exact (by simpa [paymentAt, hch] using hs : 0 ≤ paymentAt rule b t ∧ _).1
 
 /-- A safe rule reports zero payment on every unallocated query. -/
 theorem StepSafe.paymentAt_eq_zero_of_none {T : ℕ} {ι : Type*} [DecidableEq ι]
@@ -622,9 +590,8 @@ private theorem stepSafe_trunc {ι : Type*} [Fintype ι] [LinearOrder ι] {budge
       letI := Classical.decPred fun j : ι => s j < budget j
       match argmaxOver (univ.filter fun j => s j < budget j) (score s q) with
       | none => ⟨none, 0⟩
-      | some j => ⟨some j, min (q j) (budget j - s j)⟩ := by
+      | some j => ⟨some j, min (q j) (budget j - s j)⟩ := fun s q hs hq => by
   classical
-  intro s q hs hq
   dsimp only
   cases argmaxOver (univ.filter fun j => s j < budget j) (score s q) with
   | none => rfl
@@ -638,9 +605,8 @@ private theorem stepSafe_aon {ι : Type*} [Fintype ι] [LinearOrder ι] {budget 
       letI := Classical.decPred fun j : ι => s j + q j ≤ budget j
       match argmaxOver (univ.filter fun j => s j + q j ≤ budget j) (score s q) with
       | none => ⟨none, 0⟩
-      | some j => ⟨some j, q j⟩ := by
+      | some j => ⟨some j, q j⟩ := fun s q _ hq => by
   classical
-  intro s q _ hq
   dsimp only
   cases h : argmaxOver (univ.filter fun j => s j + q j ≤ budget j) (score s q) with
   | none => rfl
@@ -667,7 +633,10 @@ private theorem argmaxStep_choice_eq_some {ι : Type*} [LinearOrder ι] {S : Fin
         | some j => ⟨some j, pay j⟩).payment = pay j := by
   cases harg : argmaxOver S score with
   | none => simp [harg] at h
-  | some j₀ => simp only [harg] at h ⊢; cases h; exact ⟨rfl, rfl⟩
+  | some j₀ =>
+    simp only [harg, Option.some.injEq] at h
+    subst h
+    exact ⟨rfl, rfl⟩
 
 /-- `greedyTruncRule` satisfies the payment and budget contract. -/
 theorem stepSafe_greedyTrunc {ι : Type*} [Fintype ι] [LinearOrder ι] (budget : ι → ℝ) :
@@ -725,6 +694,23 @@ theorem msvvAllOrNothing_spent_mem {T : ℕ} {ι : Type*} [Fintype ι] [LinearOr
 
 /-! ### Greedy competitive ratios (NRTV §28.4.1, p. 709) -/
 
+private theorem aon_isDualFeasible {T : ℕ} {ι : Type*} [DecidableEq ι]
+    {rule : AllocationRule ι} {b : Fin T → ι → ℝ} {budget : ι → ℝ} {R : ℝ}
+    {α : Fin T → ℝ} {β₀ : ι → ℝ}
+    (hα : ∀ t, 0 ≤ α t) (hβ₀ : ∀ j, 0 ≤ β₀ j) (hbR : ∀ t j, b t j ≤ R * budget j)
+    (hmono : ∀ (t : Fin T) j, spentAt rule b t.castSucc j ≤ finalSpent rule b j)
+    (hfit : ∀ (t : Fin T) j, spentAt rule b t.castSucc j + b t j ≤ budget j →
+      b t j ≤ α t + b t j * β₀ j) :
+    (LP.unit b budget).IsDualFeasible α
+      (fun j => if (1 - R) * budget j < finalSpent rule b j then 1 else β₀ j) :=
+  ⟨hα, fun j => by
+    by_cases h : (1 - R) * budget j < finalSpent rule b j <;> simp [h, hβ₀ j],
+  fun t j => by
+    by_cases h : (1 - R) * budget j < finalSpent rule b j
+    · simp only [LP.unit, h, ↓reduceIte, mul_one]
+      linarith [hα t]
+    · simpa only [LP.unit, h, ↓reduceIte] using hfit t j (by linarith [hmono t j, hbR t j])⟩
+
 /-- Exact **`1 / 2`-competitive ratio** for capped-bid truncated **Greedy** against the offline
 fractional LP relaxation (28.11) ([LahaiePennockSaberiVohra2007], §28.4.1, p. 709). Requires only
 `0 ≤ b t j ≤ budget j` (no small-bid assumption and no assumption that `OPT` exhausts budgets). -/
@@ -736,41 +722,32 @@ theorem greedyTrunc_competitive {T : ℕ} {ι : Type*} [Fintype ι] [LinearOrder
   classical
   set rule := greedyTruncRule budget
   have hB0 : ∀ j, 0 ≤ budget j := fun j => (hB j).le
-  have hsafe : StepSafe budget rule := stepSafe_trunc fun s q j => min (q j) (budget j - s j)
+  have hsafe : StepSafe budget rule := stepSafe_greedyTrunc budget
   have hinv := hsafe.spent_mem hB0 hb0
-  have hpay_nonneg := hsafe.paymentAt_nonneg hB0 hb0
-  have hmono := hsafe.spentAt_le_final hB0 hb0
-  let α : Fin T → ℝ := paymentAt rule b
   let β : ι → ℝ := fun j => finalSpent rule b j / budget j
-  have hdual : (LP.unit b budget).IsDualFeasible α β := by
-    refine ⟨hpay_nonneg, fun j => div_nonneg (hinv _ j).1 (hB0 j), fun t j => ?_⟩
-    have hrem : min (b t j) (budget j - finalSpent rule b j) ≤ α t := by
-      rcases lt_or_ge (spentAt rule b t.castSucc j) (budget j) with hlt | hge
-      · have hmem : j ∈ univ.filter fun k => spentAt rule b t.castSucc k < budget k :=
-          mem_filter.mpr ⟨mem_univ j, hlt⟩
-        obtain ⟨jstar, _, hαeq, hle⟩ := argmaxStep_of_mem hmem
-          (score := fun k => min (b t k) (budget k - spentAt rule b t.castSucc k))
-          (pay := fun k => min (b t k) (budget k - spentAt rule b t.castSucc k))
-        exact (min_le_min_left (b t j) (sub_le_sub_left (hmono t j) _)).trans
-          (hle.trans_eq hαeq.symm)
-      · have hfeq : finalSpent rule b j = budget j :=
-          le_antisymm (hinv (Fin.last T) j).2 (hge.trans (hmono t j))
-        rw [hfeq, sub_self]
-        exact (min_le_right _ _).trans (hpay_nonneg t)
-    have hprod_le : b t j * (1 - β j) ≤ min (b t j) (budget j - finalSpent rule b j) := by
-      refine le_min (by nlinarith [hb0 t j, show 0 ≤ β j from div_nonneg (hinv _ j).1 (hB0 j)]) ?_
-      have hprod_eq : b t j * (1 - β j) =
-          (b t j / budget j) * (budget j - finalSpent rule b j) := by
-        simp only [β]; field_simp [(hB j).ne']
-      have hrem_nn : 0 ≤ budget j - finalSpent rule b j := sub_nonneg.mpr (hinv (Fin.last T) j).2
-      nlinarith [(div_le_one (hB j)).mpr (hbB t j)]
-    change b t j ≤ α t + b t j * β j; linarith
-  have hsumβ : ∑ j, budget j * β j = revenue rule b :=
-    Finset.sum_congr rfl fun j _ => mul_div_cancel₀ _ (hB j).ne'
-  have hdobj : (LP.unit b budget).dualObj α β = 2 * revenue rule b := by
-    change ∑ j, budget j * β j + ∑ t : Fin T, 1 * α t = _
-    simp_rw [one_mul]; linarith [hsafe.revenue_eq_sum hB0 hb0]
-  exact (LP.primalObj_le_dualObj hx hdual).trans_eq hdobj
+  have hfin (j : ι) : budget j * β j = finalSpent rule b j := mul_div_cancel₀ _ (hB j).ne'
+  refine (LP.primalObj_le_dualObj (α := paymentAt rule b) (β := β) hx
+    ⟨hsafe.paymentAt_nonneg hB0 hb0,
+      fun j => div_nonneg (hinv (Fin.last T) j).1 (hB0 j), fun t j => ?_⟩).trans_eq ?_
+  · have hβ0 : 0 ≤ β j := div_nonneg (hinv (Fin.last T) j).1 (hB0 j)
+    have hβ1 : β j ≤ 1 := (div_le_one (hB j)).mpr (hinv (Fin.last T) j).2
+    have hmono := hsafe.spentAt_le_final hB0 hb0 t j
+    rcases lt_or_ge (spentAt rule b t.castSucc j) (budget j) with hlt | hge
+    · have hmem : j ∈ univ.filter fun k => spentAt rule b t.castSucc k < budget k :=
+        mem_filter.mpr ⟨mem_univ j, hlt⟩
+      obtain ⟨_, _, hαeq, hle⟩ := argmaxStep_of_mem hmem
+        (score := fun k => min (b t k) (budget k - spentAt rule b t.castSucc k))
+        (pay := fun k => min (b t k) (budget k - spentAt rule b t.castSucc k))
+      have hmin : b t j * (1 - β j) ≤ min (b t j) (budget j - spentAt rule b t.castSucc j) :=
+        le_min (by nlinarith [hb0 t j]) (by nlinarith [hbB t j, hfin j])
+      change b t j ≤ paymentAt rule b t + b t j * β j
+      linarith [show paymentAt rule b t = _ from hαeq]
+    · have hβeq : β j = 1 := by nlinarith [hB j, hfin j]
+      change b t j ≤ paymentAt rule b t + b t j * β j
+      rw [hβeq, mul_one]
+      linarith [hsafe.paymentAt_nonneg hB0 hb0 t]
+  · simp only [LP.dualObj, LP.unit, one_mul, hfin]
+    linarith [show ∑ j, finalSpent rule b j = revenue rule b from rfl, hsafe.revenue_eq_sum hB0 hb0]
 
 /-- Exact **`(1 - R) / (2 - R)`-competitive ratio** for all-or-nothing **Greedy** against the
 offline fractional LP relaxation (28.11) ([LahaiePennockSaberiVohra2007], §28.4.1, p. 709) when all
@@ -787,31 +764,26 @@ theorem greedyAllOrNothing_competitive {T : ℕ} {ι : Type*} [Fintype ι] [Line
   classical
   set rule := greedyAllOrNothingRule budget
   have hB0 : ∀ j, 0 ≤ budget j := fun j => (hB j).le
-  have hsafe : StepSafe budget rule := stepSafe_aon fun _ q j => q j
+  have hsafe : StepSafe budget rule := stepSafe_greedyAllOrNothing budget
   have hinv := hsafe.spent_mem hB0 hb0
-  have hpay_nonneg := hsafe.paymentAt_nonneg hB0 hb0
-  have hmono := hsafe.spentAt_le_final hB0 hb0
-  let α : Fin T → ℝ := paymentAt rule b
   let β : ι → ℝ := fun j => if (1 - R) * budget j < finalSpent rule b j then 1 else 0
-  have hdual : (LP.unit b budget).IsDualFeasible α β := by
-    refine ⟨hpay_nonneg, fun j => by dsimp only [β]; split_ifs <;> norm_num, fun t j => ?_⟩
-    by_cases hhigh : (1 - R) * budget j < finalSpent rule b j
-    · change b t j ≤ α t + b t j * β j
-      simp only [β, hhigh, ↓reduceIte, mul_one]; linarith [hpay_nonneg t]
-    · have hmem : j ∈ univ.filter fun k => spentAt rule b t.castSucc k + b t k ≤ budget k :=
-        mem_filter.mpr ⟨mem_univ j, by linarith [hmono t j, hbR t j]⟩
-      obtain ⟨jstar, _, hαeq, hle⟩ := argmaxStep_of_mem hmem (score := b t) (pay := b t)
-      change b t j ≤ α t + b t j * β j
-      simpa [β, hhigh, show α t = b t jstar from hαeq] using hle
+  have hdual : (LP.unit b budget).IsDualFeasible (paymentAt rule b) β :=
+    aon_isDualFeasible (hsafe.paymentAt_nonneg hB0 hb0) (fun _ => le_rfl) hbR
+      (hsafe.spentAt_le_final hB0 hb0) fun t j hfit => by
+        have hmem : j ∈ univ.filter fun k => spentAt rule b t.castSucc k + b t k ≤ budget k :=
+          mem_filter.mpr ⟨mem_univ j, hfit⟩
+        obtain ⟨jstar, _, hαeq, hle⟩ := argmaxStep_of_mem hmem (score := b t) (pay := b t)
+        simpa [show paymentAt rule b t = b t jstar from hαeq] using hle
   have hsumβ : (1 - R) * ∑ j, budget j * β j ≤ revenue rule b := by
     rw [Finset.mul_sum]
     refine Finset.sum_le_sum fun j _ => ?_
-    dsimp only [β]; split_ifs with hhigh
+    dsimp only [β]
+    split_ifs
     · linarith
-    · simp only [mul_zero]; exact (hinv (Fin.last T) j).1
-  have hdual_eq : (LP.unit b budget).dualObj α β = ∑ j, budget j * β j + revenue rule b := by
-    change ∑ j, budget j * β j + ∑ t : Fin T, 1 * α t = _
-    simp only [one_mul, α, ← hsafe.revenue_eq_sum hB0 hb0]
+    · simpa [finalSpent] using (hinv (Fin.last T) j).1
+  have hdual_eq : (LP.unit b budget).dualObj (paymentAt rule b) β =
+      ∑ j, budget j * β j + revenue rule b := by
+    simp only [LP.dualObj, LP.unit, one_mul, hsafe.revenue_eq_sum hB0 hb0]
   have hrev_nn : 0 ≤ revenue rule b := Finset.sum_nonneg fun j _ => (hinv (Fin.last T) j).1
   nlinarith [mul_le_mul_of_nonneg_left (LP.primalObj_le_dualObj hx hdual) (sub_nonneg.mpr hR1)]
 
@@ -821,7 +793,8 @@ theorem tendsto_greedyAllOrNothing_factor :
     Filter.Tendsto (fun R : ℝ => (1 - R) / (2 - R)) (nhds 0) (nhds (1 / 2)) := by
   have hdiv := ((tendsto_const_nhds (x := (1 : ℝ))).sub (Filter.tendsto_id (x := nhds 0))).div
     ((tendsto_const_nhds (x := (2 : ℝ))).sub Filter.tendsto_id) (by norm_num)
-  norm_num at hdiv; exact hdiv
+  norm_num at hdiv
+  exact hdiv
 
 /-! ### Tight two-bidder worst-case example for Greedy (NRTV p. 709) -/
 
@@ -839,32 +812,28 @@ bidder 2 and query 2 to bidder 1. -/
   ![![0, 1], ![1, 0]]
 
 private theorem argmaxOver_fin2_zero {S : Finset (Fin 2)} {score : Fin 2 → ℝ}
-    (h0 : 0 ∈ S) (h1 : 1 ∈ S → score 1 ≤ score 0) : argmaxOver S score = some 0 := by
-  rw [argmaxOver_eq_some_iff]
-  refine ⟨h0, fun k hk => ?_, fun k _ hlt => absurd hlt (Fin.not_lt_zero k)⟩
-  fin_cases k
-  · exact le_rfl
-  · exact h1 hk
+    (h0 : 0 ∈ S) (h1 : 1 ∈ S → score 1 ≤ score 0) : argmaxOver S score = some 0 :=
+  argmaxOver_eq_some_iff.2 ⟨h0, Fin.cases (fun _ => le_rfl) (Fin.cases h1 (fun k => k.elim0)),
+    fun k _ hlt => absurd hlt (Fin.not_lt_zero k)⟩
 
 private theorem argmaxOver_fin2_one_of_notMem {S : Finset (Fin 2)} {score : Fin 2 → ℝ}
-    (h1 : 1 ∈ S) (h0 : 0 ∉ S) : argmaxOver S score = some 1 := by
-  rw [argmaxOver_eq_some_iff]
-  refine ⟨h1, fun k hk => ?_, fun k hk hlt => ?_⟩ <;> (fin_cases k; · exact absurd hk h0)
-  · exact le_rfl
-  · exact absurd hlt (lt_irrefl _)
+    (h1 : 1 ∈ S) (h0 : 0 ∉ S) : argmaxOver S score = some 1 :=
+  argmaxOver_eq_some_iff.2 ⟨h1,
+    Fin.cases (fun hk => absurd hk h0) (Fin.cases (fun _ => le_rfl) (fun k => k.elim0)),
+    Fin.cases (fun hk _ => absurd hk h0)
+      (Fin.cases (fun _ hlt => absurd hlt (lt_irrefl _)) (fun k => k.elim0))⟩
 
 private theorem revenue_fin2_diag {rule : AllocationRule (Fin 2)} {b : Fin 2 → Fin 2 → ℝ}
     {p₀ p₁ : ℝ} (h0 : rule 0 (b 0) = ⟨some 0, p₀⟩) (h1 : rule ![p₀, 0] (b 1) = ⟨some 1, p₁⟩) :
     revenue rule b = p₀ + p₁ := by
-  have hs1 : spentAt rule b 1 = ![p₀, 0] := by
-    funext j; change spentAt _ _ (Fin.succ 0) j = _; rw [spentAt_succ]
-    fin_cases j <;> simp [Fin.castSucc_zero, spentAt_zero, h0, applyStep, Function.update]
-  have hfin : finalSpent rule b = ![p₀, p₁] := by
-    funext j; change spentAt _ _ (Fin.succ 1) j = _
-    have hcs : (1 : Fin 2).castSucc = (1 : Fin 3) := rfl
-    rw [spentAt_succ, hcs, hs1, h1]
-    fin_cases j <;> simp [applyStep, Function.update]
-  simp only [revenue, hfin, Fin.sum_univ_two, Matrix.cons_val_zero, Matrix.cons_val_one]
+  have hs1 : spentAt rule b 1 = ![p₀, 0] := funext fun j => by
+    rw [show (1 : Fin 3) = Fin.succ 0 from rfl, spentAt_succ]
+    fin_cases j <;> simp [Fin.castSucc_zero, h0]
+  have hfin : finalSpent rule b = ![p₀, p₁] := funext fun j => by
+    rw [finalSpent, show Fin.last 2 = Fin.succ 1 from rfl, spentAt_succ,
+      show (1 : Fin 2).castSucc = (1 : Fin 3) from rfl, hs1, h1]
+    fin_cases j <;> simp
+  simp [revenue, hfin]
 
 /-- **Tightness of the `1/2` ratio for Greedy** ([LahaiePennockSaberiVohra2007], §28.4.1, p. 709):
 for `0 < ε < 2` with `B = ![2, 2]`, `b₁₁ = 2`, `b₁₂ = 2 - ε`, `b₂₁ = 2`, `b₂₂ = ε`:
@@ -882,56 +851,48 @@ theorem greedy_two_bidder_example {ε : ℝ} (hε0 : 0 < ε) (hε2 : ε < 2) :
       (ε ≤ 1 → ∀ x, (LP.unit (twoBidderBids ε) twoBidderBudget).IsPrimalFeasible x →
         (LP.unit (twoBidderBids ε) twoBidderBudget).primalObj x ≤ 4 - ε) := by
   classical
-  have hrev_t : revenue (greedyTruncRule twoBidderBudget) (twoBidderBids ε) = 2 + ε := by
-    refine revenue_fin2_diag ?_ ?_
-    · dsimp only [greedyTruncRule]
-      rw [argmaxOver_fin2_zero (mem_filter.mpr ⟨mem_univ 0, by norm_num [twoBidderBudget]⟩)
-        fun _ => by
-          simp only [twoBidderBids, twoBidderBudget, Pi.zero_apply, sub_zero,
-            Matrix.cons_val_zero, Matrix.cons_val_one, min_self]
-          exact min_le_of_left_le (by linarith)]
-      simp only [twoBidderBids, twoBidderBudget, Pi.zero_apply, Matrix.cons_val_zero, sub_zero,
-        min_self]
-    · dsimp only [greedyTruncRule]
-      rw [argmaxOver_fin2_one_of_notMem
-        (mem_filter.mpr ⟨mem_univ 1, by norm_num [twoBidderBudget]⟩)
-        (fun h => by have := (mem_filter.mp h).2; norm_num [twoBidderBudget] at this)]
-      simp only [twoBidderBids, twoBidderBudget, Matrix.cons_val_zero, Matrix.cons_val_one,
-        sub_zero, min_eq_left hε2.le]
-  have hrev_a : revenue (greedyAllOrNothingRule twoBidderBudget) (twoBidderBids ε) = 2 + ε := by
-    refine revenue_fin2_diag ?_ ?_
-    · dsimp only [greedyAllOrNothingRule]
-      rw [argmaxOver_fin2_zero
-        (mem_filter.mpr ⟨mem_univ 0, by norm_num [twoBidderBids, twoBidderBudget]⟩)
-        fun _ => by simp only [twoBidderBids, Matrix.cons_val_zero, Matrix.cons_val_one]; linarith]
-      rfl
-    · dsimp only [greedyAllOrNothingRule]
-      rw [argmaxOver_fin2_one_of_notMem
-        (mem_filter.mpr ⟨mem_univ 1, by
-          simp only [twoBidderBids, twoBidderBudget, Matrix.cons_val_zero, Matrix.cons_val_one]
-          linarith⟩)
-        (by simp [twoBidderBids, twoBidderBudget])]
-      rfl
-  have hfeas : (LP.unit (twoBidderBids ε) twoBidderBudget).IsPrimalFeasible twoBidderOptAlloc := by
-    refine ⟨fun i j => by fin_cases i <;> fin_cases j <;> norm_num [twoBidderOptAlloc],
-      fun i => by fin_cases i <;> norm_num [LP.unit, twoBidderOptAlloc, Fin.sum_univ_two],
+  refine ⟨revenue_fin2_diag
+      (by
+        dsimp only [greedyTruncRule]
+        rw [argmaxOver_fin2_zero (mem_filter.mpr ⟨mem_univ 0, by norm_num [twoBidderBudget]⟩)
+          fun _ => by
+            simp [twoBidderBids, twoBidderBudget,
+              min_le_of_left_le (show 2 - ε ≤ 2 by linarith)]]
+        simp [twoBidderBids, twoBidderBudget])
+      (by
+        dsimp only [greedyTruncRule]
+        rw [argmaxOver_fin2_one_of_notMem
+          (mem_filter.mpr ⟨mem_univ 1, by norm_num [twoBidderBudget]⟩)
+          (fun h => (lt_irrefl (2 : ℝ)) (by simpa [twoBidderBudget] using (mem_filter.mp h).2))]
+        simp [twoBidderBids, twoBidderBudget, min_eq_left hε2.le]),
+    revenue_fin2_diag
+      (by
+        dsimp only [greedyAllOrNothingRule]
+        rw [argmaxOver_fin2_zero (by simp [twoBidderBids, twoBidderBudget]) fun _ => by
+          simpa [twoBidderBids] using hε0.le]
+        rfl)
+      (by
+        dsimp only [greedyAllOrNothingRule]
+        rw [argmaxOver_fin2_one_of_notMem
+          (by simpa [twoBidderBids, twoBidderBudget] using hε2.le)
+          (by norm_num [twoBidderBids, twoBidderBudget])]
+        rfl),
+    ⟨fun i j => by fin_cases i <;> fin_cases j <;> norm_num [twoBidderOptAlloc],
+      fun i => by fin_cases i <;> norm_num [LP.unit, twoBidderOptAlloc],
       fun j => by
-        fin_cases j <;>
-          simp [LP.unit, twoBidderBids, twoBidderBudget, twoBidderOptAlloc, Fin.sum_univ_two]
-        linarith⟩
-  have hval : (LP.unit (twoBidderBids ε) twoBidderBudget).primalObj twoBidderOptAlloc = 4 - ε := by
-    simp [LP.primalObj, LP.unit, twoBidderBids, twoBidderOptAlloc, Fin.sum_univ_two]; ring
-  refine ⟨hrev_t, hrev_a, hfeas, hval, fun hε1 x hx => ?_⟩
-  let α : Fin 2 → ℝ := ![2 - ε, ε]
-  let β : Fin 2 → ℝ := ![1 - ε / 2, 0]
-  have hd : (LP.unit (twoBidderBids ε) twoBidderBudget).IsDualFeasible α β := by
-    refine ⟨fun i => by fin_cases i <;> simp [α] <;> linarith,
-      fun j => by fin_cases j <;> simp [β]; linarith,
+        fin_cases j <;> simp [LP.unit, twoBidderBids, twoBidderBudget, twoBidderOptAlloc]
+        linarith⟩,
+    by
+      simp [LP.primalObj, LP.unit, twoBidderBids, twoBidderOptAlloc]
+      ring,
+    fun hε1 x hx => ?_⟩
+  refine (LP.primalObj_le_dualObj (α := ![2 - ε, ε]) (β := ![1 - ε / 2, 0]) hx
+    ⟨fun i => by fin_cases i <;> simp <;> linarith,
+      fun j => by fin_cases j <;> dsimp <;> linarith,
       fun i j => by
-        fin_cases i <;> fin_cases j <;> simp [LP.unit, twoBidderBids, α, β] <;> linarith⟩
-  have hdobj : (LP.unit (twoBidderBids ε) twoBidderBudget).dualObj α β = 4 - ε := by
-    simp [LP.dualObj, LP.unit, twoBidderBudget, α, β, Fin.sum_univ_two]; ring
-  exact (LP.primalObj_le_dualObj hx hd).trans_eq hdobj
+        fin_cases i <;> fin_cases j <;> simp [LP.unit, twoBidderBids] <;> linarith⟩).trans_eq ?_
+  simp [LP.dualObj, LP.unit, twoBidderBudget]
+  ring
 
 /-- The ratio `(2 + ε) / (4 - ε)` of the two-bidder greedy revenue to its true optimum `4 - ε`
 converges to `1 / 2` as `ε → 0`. -/
@@ -939,7 +900,8 @@ theorem tendsto_two_bidder_ratio :
     Filter.Tendsto (fun ε : ℝ => (2 + ε) / (4 - ε)) (nhds 0) (nhds (1 / 2)) := by
   have hdiv := ((tendsto_const_nhds (x := (2 : ℝ))).add (Filter.tendsto_id (x := nhds 0))).div
     ((tendsto_const_nhds (x := (4 : ℝ))).sub Filter.tendsto_id) (by norm_num)
-  norm_num at hdiv; exact hdiv
+  norm_num at hdiv
+  exact hdiv
 
 /-! ### Exponential inequalities for the primal-dual MSVV proof -/
 
@@ -949,9 +911,8 @@ private theorem exp_sub_one_le_mul_exp (u : ℝ) : Real.exp u - 1 ≤ u * Real.e
   linarith
 
 private theorem exp_one_sub_exp_le (x : ℝ) : Real.exp 1 - Real.exp x ≤ Real.exp 1 * (1 - x) := by
-  have h : Real.exp x = Real.exp 1 * Real.exp (-(1 - x)) := by
-    rw [← Real.exp_add]; congr 1; ring
-  rw [h]
+  rw [show Real.exp x = Real.exp 1 * Real.exp (-(1 - x)) by
+    rw [← Real.exp_add, show (1 : ℝ) + -(1 - x) = x by ring]]
   nlinarith [Real.add_one_le_exp (-(1 - x)), Real.exp_pos 1]
 
 private theorem exp_one_sub_one_pos : 0 < Real.exp 1 - 1 :=
@@ -989,45 +950,27 @@ private theorem msvv_step_numerator_le {B s bid R : ℝ} (hB : 0 < B) (hsB : s �
   by_cases hfit : bid ≤ B - s
   · have hpay : pay = bid := min_eq_left hfit
     set u := bid / B
-    have hu0 : 0 ≤ u := div_nonneg hbid0 hB.le
-    have huR : u ≤ R := (div_le_iff₀ hB).mpr hbidR
-    have hsub1 : B * (Real.exp f' - Real.exp f) ≤ bid * Real.exp f * Real.exp u := by
-      have hstep : Real.exp f' - Real.exp f = Real.exp f * (Real.exp u - 1) := by
-        rw [show f' = f + u by simp only [f', f, hpay, u, add_div], Real.exp_add]; ring
-      rw [hstep]
-      have heq : B * (Real.exp f * (u * Real.exp u)) = bid * Real.exp f * Real.exp u := by
-        simp only [u]; field_simp [hB.ne']
-      exact (mul_le_mul_of_nonneg_left
-        (mul_le_mul_of_nonneg_left (exp_sub_one_le_mul_exp u) (Real.exp_pos f).le)
-        hB.le).trans_eq heq
-    have hbound2 : Real.exp 1 + Real.exp f * (Real.exp u - 1) ≤ Real.exp 1 * Real.exp u := by
-      nlinarith [Real.exp_le_exp.mpr hf_le, Real.one_le_exp hu0]
-    calc
-      bid * (Real.exp 1 - Real.exp f) + B * (Real.exp f' - Real.exp f)
-          ≤ bid * (Real.exp 1 - Real.exp f) + bid * Real.exp f * Real.exp u := by linarith
-      _ = bid * (Real.exp 1 + Real.exp f * (Real.exp u - 1)) := by ring
-      _ ≤ bid * (Real.exp 1 * Real.exp u) := mul_le_mul_of_nonneg_left hbound2 hbid0
-      _ ≤ pay * Real.exp 1 * Real.exp R := by
-          rw [hpay, mul_assoc]
-          exact mul_le_mul_of_nonneg_left
-            (mul_le_mul_of_nonneg_left (Real.exp_le_exp.mpr huR) (Real.exp_pos 1).le) hbid0
+    have hstep : B * (Real.exp f' - Real.exp f) ≤ bid * Real.exp f * Real.exp u := by
+      rw [show f' = f + u by simp only [f', f, hpay, u, add_div], Real.exp_add]
+      have := mul_le_mul_of_nonneg_left (exp_sub_one_le_mul_exp u)
+        (mul_nonneg hB.le (Real.exp_pos f).le)
+      have : B * (Real.exp f * (u * Real.exp u)) = bid * Real.exp f * Real.exp u := by
+        rw [← mul_assoc, ← mul_assoc, mul_right_comm B, mul_div_cancel₀ _ hB.ne']
+      linarith
+    rw [hpay]
+    nlinarith [mul_le_mul_of_nonneg_left
+        (show Real.exp 1 + Real.exp f * (Real.exp u - 1) ≤ Real.exp 1 * Real.exp u by
+          nlinarith [Real.exp_le_exp.mpr hf_le, Real.one_le_exp (div_nonneg hbid0 hB.le)]) hbid0,
+      Real.exp_le_exp.mpr ((div_le_iff₀ hB).mpr hbidR), mul_nonneg hbid0 (Real.exp_pos 1).le]
   · have hpay : pay = B - s := min_eq_right (le_of_not_ge hfit)
-    have hpay0 : 0 ≤ pay := by rw [hpay]; linarith
-    have hf' : f' = 1 := by simp only [f', hpay, add_sub_cancel, div_self hB.ne']
-    have hdiff_pay : B * (Real.exp 1 - Real.exp f) ≤ pay * Real.exp 1 := by
-      have hrem : 1 - f = pay / B := by simp only [f, hpay]; field_simp [hB.ne']
-      have h1 := mul_le_mul_of_nonneg_left (exp_one_sub_exp_le f) hB.le
-      rw [hrem] at h1
-      exact h1.trans_eq (by field_simp [hB.ne'])
-    have h1 := mul_le_mul_of_nonneg_right hbidR (sub_nonneg.mpr (Real.exp_le_exp.mpr hf_le))
-    have hR0 : 0 ≤ R := by nlinarith
-    rw [hf']
-    calc
-      bid * (Real.exp 1 - Real.exp f) + B * (Real.exp 1 - Real.exp f)
-          ≤ (R + 1) * (B * (Real.exp 1 - Real.exp f)) := by nlinarith
-      _ ≤ (R + 1) * (pay * Real.exp 1) := mul_le_mul_of_nonneg_left hdiff_pay (by linarith)
-      _ ≤ pay * Real.exp 1 * Real.exp R := by
-          nlinarith [Real.add_one_le_exp R, mul_nonneg hpay0 (Real.exp_pos 1).le]
+    have hdiff : B * (Real.exp 1 - Real.exp f) ≤ pay * Real.exp 1 := by
+      have hrem : B * (Real.exp 1 * (1 - f)) = pay * Real.exp 1 := by
+        rw [hpay, mul_comm (Real.exp 1), ← mul_assoc, mul_sub, mul_one, mul_div_cancel₀ _ hB.ne']
+      linarith [mul_le_mul_of_nonneg_left (exp_one_sub_exp_le f) hB.le]
+    rw [show f' = 1 by simp only [f', hpay, add_sub_cancel, div_self hB.ne']]
+    nlinarith [mul_le_mul_of_nonneg_left hdiff (by nlinarith : 0 ≤ R + 1),
+      Real.exp_le_exp.mpr hf_le, Real.add_one_le_exp R,
+      mul_nonneg (show 0 ≤ pay by rw [hpay]; linarith) (Real.exp_pos 1).le]
 
 /-! ### Continuous trade-off inequality (analogue of NRTV Lemma 28.4) and Theorem 28.3 -/
 
@@ -1056,12 +999,30 @@ private theorem msvvStepScore_nonneg {T : ℕ} {ι : Type*} [DecidableEq ι]
     (hB : ∀ j, 0 < budget j) (hb0 : ∀ t j, 0 ≤ b t j)
     (hinv : ∀ t j, spentAt rule b t j ≤ budget j) (t : Fin T) :
     0 ≤ msvvStepScore rule b budget t := by
-  simp only [msvvStepScore]
+  unfold msvvStepScore
   cases choiceAt rule b t with
   | none => exact le_rfl
   | some k =>
-    exact mul_nonneg
-      (msvvWeight_nonneg ((div_le_one (hB k)).mpr (hinv t.castSucc k))) (hb0 t k)
+    exact mul_nonneg (msvvWeight_nonneg ((div_le_one (hB k)).mpr (hinv t.castSucc k))) (hb0 t k)
+
+private theorem msvvStepScore_ge_of_mem {T : ℕ} {ι : Type*} [LinearOrder ι]
+    {rule : AllocationRule ι} {b : Fin T → ι → ℝ} {budget : ι → ℝ} {t : Fin T} {j : ι}
+    {S : Finset ι} {pay : ι → ℝ} (hB : 0 < budget j) (hb0 : 0 ≤ b t j)
+    (hmono : spentAt rule b t.castSucc j ≤ finalSpent rule b j)
+    (hrule : rule (spentAt rule b t.castSucc) (b t) =
+      match argmaxOver S (fun k => b t k * msvvWeight (spentAt rule b t.castSucc k / budget k)) with
+      | none => ⟨none, 0⟩
+      | some k => ⟨some k, pay k⟩)
+    (hj : j ∈ S) :
+    msvvWeight (finalSpent rule b j / budget j) * b t j ≤ msvvStepScore rule b budget t := by
+  obtain ⟨jstar, hch, _, hmax⟩ := argmaxStep_of_mem hj
+    (score := fun k => b t k * msvvWeight (spentAt rule b t.castSucc k / budget k)) (pay := pay)
+  have hchoice : choiceAt rule b t = some jstar := by
+    rw [choiceAt, hrule]
+    exact hch
+  simp only [msvvStepScore, hchoice]
+  linarith [mul_le_mul_of_nonneg_right
+    (msvvWeight_antitone (div_le_div_of_nonneg_right hmono hB.le)) hb0]
 
 private theorem msvvDualAlpha_nonneg {T : ℕ} {ι : Type*} [DecidableEq ι]
     {rule : AllocationRule ι} {b : Fin T → ι → ℝ} {budget : ι → ℝ}
@@ -1078,35 +1039,33 @@ private theorem msvvDualBeta_nonneg {ι : Type*} {budget spent : ι → ℝ}
 
 private theorem msvv_dual_sum_le {T : ℕ} {ι : Type*} [Fintype ι] [DecidableEq ι]
     {rule : AllocationRule ι} {b : Fin T → ι → ℝ} {budget : ι → ℝ} {R : ℝ}
-    (hB : ∀ j, 0 < budget j) (hb0 : ∀ t j, 0 ≤ b t j)
+    (hsafe : StepSafe budget rule) (hB : ∀ j, 0 < budget j) (hb0 : ∀ t j, 0 ≤ b t j)
     (hbR : ∀ t j, b t j ≤ R * budget j)
-    (hinv : ∀ t j, spentAt rule b t j ≤ budget j)
-    (hnone : ∀ t, choiceAt rule b t = none → paymentAt rule b t = 0)
     (hsome : ∀ t j, choiceAt rule b t = some j →
       paymentAt rule b t = min (b t j) (budget j - spentAt rule b t.castSucc j)) :
     ∑ j, budget j * msvvDualBeta budget (finalSpent rule b) j +
         ∑ t : Fin T, msvvDualAlpha rule b budget t ≤
       revenue rule b * (Real.exp 1 / (Real.exp 1 - 1)) * Real.exp R := by
-  let dualPot : ι → ℝ → ℝ := fun j s =>
-    budget j * ((Real.exp (s / budget j) - 1) / (Real.exp 1 - 1))
-  have htele := spentAt_telescope rule b dualPot
-  have hzero : ∑ j, dualPot j 0 = 0 := by simp [dualPot]
-  rw [hzero, sub_zero] at htele
-  change ∑ j, dualPot j (finalSpent rule b j) + ∑ t : Fin T, msvvDualAlpha rule b budget t ≤ _
-  rw [htele, add_comm, ← Finset.sum_add_distrib, revenue_eq_sum_paymentAt hnone,
+  have hB0 : ∀ j, 0 ≤ budget j := fun j => (hB j).le
+  have htele := spentAt_telescope rule b (fun j s => budget j * msvvDualBeta budget (fun _ => s) j)
+  simp only [msvvDualBeta, zero_div, Real.exp_zero, sub_self, mul_zero,
+    Finset.sum_const_zero, sub_zero] at htele
+  rw [show ∑ j, budget j * msvvDualBeta budget (finalSpent rule b) j =
+      ∑ j, budget j * ((Real.exp (finalSpent rule b j / budget j) - 1) / (Real.exp 1 - 1)) from rfl,
+    htele, add_comm, ← Finset.sum_add_distrib, hsafe.revenue_eq_sum hB0 hb0,
     Finset.sum_mul, Finset.sum_mul]
   refine Finset.sum_le_sum fun t _ => ?_
   cases hch : choiceAt rule b t with
-  | none => simp only [msvvDualAlpha, msvvStepScore, hch, zero_div, add_zero, hnone t hch,
-      zero_mul, le_refl]
+  | none => simp [msvvDualAlpha, msvvStepScore, hch, hsafe.paymentAt_eq_zero_of_none hB0 hb0 hch]
   | some j =>
     dsimp only
     rw [spentAt_succ_some hch, hsome t j hch]
-    simp only [msvvDualAlpha, msvvStepScore, dualPot, hch]
+    simp only [msvvDualAlpha, msvvStepScore, hch]
     rw [mul_div_right_comm, msvvWeight_eq_dual_factor]
     simp only [← mul_div_assoc, ← sub_div, ← add_div, div_mul_eq_mul_div]
     refine div_le_div_of_nonneg_right ?_ exp_one_sub_one_pos.le
-    linarith [msvv_step_numerator_le (hB j) (hinv t.castSucc j) (hb0 t j) (hbR t j),
+    linarith [msvv_step_numerator_le (hB j) (hsafe.spent_mem hB0 hb0 t.castSucc j).2
+        (hb0 t j) (hbR t j),
       mul_comm (Real.exp 1 - Real.exp (spentAt rule b t.castSucc j / budget j)) (b t j)]
 
 private theorem msvvDual_bid_le_of_score {T : ℕ} {ι : Type*} [DecidableEq ι]
@@ -1114,10 +1073,10 @@ private theorem msvvDual_bid_le_of_score {T : ℕ} {ι : Type*} [DecidableEq ι]
     (hscore : msvvWeight (finalSpent rule b j / budget j) * b t j ≤
       msvvStepScore rule b budget t) :
     b t j ≤ msvvDualAlpha rule b budget t + b t j * msvvDualBeta budget (finalSpent rule b) j := by
-  have hwant : b t j * (1 - msvvDualBeta budget (finalSpent rule b) j) ≤
-      msvvDualAlpha rule b budget t := by
-    rw [one_sub_msvvDualBeta, ← mul_div_assoc, msvvDualAlpha]
-    exact div_le_div_of_nonneg_right (by linarith) one_sub_exp_neg_one_pos.le
+  have := div_le_div_of_nonneg_right
+    (show b t j * msvvWeight (finalSpent rule b j / budget j) ≤ msvvStepScore rule b budget t by
+      linarith) one_sub_exp_neg_one_pos.le
+  rw [mul_div_assoc, ← one_sub_msvvDualBeta, ← msvvDualAlpha] at this
   linarith
 
 private theorem msvvTrunc_pointwise_le {T : ℕ} {ι : Type*} [Fintype ι] [LinearOrder ι]
@@ -1127,23 +1086,14 @@ private theorem msvvTrunc_pointwise_le {T : ℕ} {ι : Type*} [Fintype ι] [Line
       msvvStepScore (msvvTruncRule budget) b budget t := by
   classical
   set rule := msvvTruncRule budget
-  have hB0 : ∀ k, 0 ≤ budget k := fun k => (hB k).le
-  have hsafe : StepSafe budget rule :=
-    stepSafe_trunc fun s q k => q k * msvvWeight (s k / budget k)
-  have hinv := hsafe.spent_mem hB0 hb0
-  have hmono := hsafe.spentAt_le_final hB0 hb0 t j
+  have hsafe : StepSafe budget rule := stepSafe_msvvTrunc budget
+  have hinv := hsafe.spent_mem (fun k => (hB k).le) hb0
+  have hmono := hsafe.spentAt_le_final (fun k => (hB k).le) hb0 t j
   rcases lt_or_ge (spentAt rule b t.castSucc j) (budget j) with hlt | hge
-  · have hmem : j ∈ univ.filter (fun k => spentAt rule b t.castSucc k < budget k) :=
-      mem_filter.mpr ⟨mem_univ j, hlt⟩
-    obtain ⟨jstar, hch, _, hmax⟩ := argmaxStep_of_mem hmem
-      (score := fun k => b t k * msvvWeight (spentAt rule b t.castSucc k / budget k))
-      (pay := fun k => min (b t k) (budget k - spentAt rule b t.castSucc k))
-    simp only [msvvStepScore, show choiceAt rule b t = some jstar from hch]
-    have hanti := msvvWeight_antitone (div_le_div_of_nonneg_right hmono (hB0 j))
-    linarith [mul_le_mul_of_nonneg_right hanti (hb0 t j), hmax]
-  · have hfinal_eq : finalSpent rule b j = budget j :=
-      le_antisymm (hinv (Fin.last T) j).2 (hge.trans hmono)
-    rw [hfinal_eq, div_self (hB j).ne', msvvWeight, sub_self, Real.exp_zero, sub_self, zero_mul]
+  · exact msvvStepScore_ge_of_mem (hB j) (hb0 t j) hmono rfl (mem_filter.mpr ⟨mem_univ j, hlt⟩)
+  · rw [show finalSpent rule b j = budget j from
+        le_antisymm (hinv (Fin.last T) j).2 (hge.trans hmono),
+      div_self (hB j).ne', msvvWeight, sub_self, Real.exp_zero, sub_self, zero_mul]
     exact msvvStepScore_nonneg hB hb0 (fun t' k => (hinv t' k).2) t
 
 /-- **Continuous trade-off inequality** for **MSVV Algorithm 1** (truncated spend), the continuous
@@ -1162,21 +1112,16 @@ theorem msvvTrunc_tradeoff {T : ℕ} {ι : Type*} [Fintype ι] [LinearOrder ι]
             msvvWeight (spentAt (msvvTruncRule budget) b t.castSucc j / budget j) * b t j := by
   have hinv := msvvTrunc_spent_mem (b := b) (fun k => (hB k).le) hb0
   change _ ≤ ∑ t : Fin T, msvvStepScore (msvvTruncRule budget) b budget t
-  calc
-    ∑ j, msvvWeight (finalSpent (msvvTruncRule budget) b j / budget j) *
-          (∑ t : Fin T, b t j * x t j)
-        = ∑ t : Fin T, ∑ j,
-            (msvvWeight (finalSpent (msvvTruncRule budget) b j / budget j) * b t j) * x t j := by
-          simp_rw [Finset.mul_sum, mul_assoc]; exact Finset.sum_comm
-    _ ≤ ∑ t : Fin T, ∑ j, msvvStepScore (msvvTruncRule budget) b budget t * x t j :=
-        Finset.sum_le_sum fun t _ => Finset.sum_le_sum fun j _ =>
-          mul_le_mul_of_nonneg_right (msvvTrunc_pointwise_le hB hb0 t j) (hx.nonneg t j)
-    _ = ∑ t : Fin T, msvvStepScore (msvvTruncRule budget) b budget t * ∑ j, x t j := by
-        simp_rw [← Finset.mul_sum]
-    _ ≤ ∑ t : Fin T, msvvStepScore (msvvTruncRule budget) b budget t :=
-        Finset.sum_le_sum fun t _ =>
-          (mul_le_mul_of_nonneg_left (hx.demand_le t)
-            (msvvStepScore_nonneg hB hb0 (fun t' k => (hinv t' k).2) t)).trans_eq (mul_one _)
+  simp_rw [Finset.mul_sum]
+  rw [Finset.sum_comm]
+  refine Finset.sum_le_sum fun t _ => ?_
+  refine (Finset.sum_le_sum (g := fun j => msvvStepScore (msvvTruncRule budget) b budget t * x t j)
+    fun j _ => by
+      rw [← mul_assoc]
+      exact mul_le_mul_of_nonneg_right (msvvTrunc_pointwise_le hB hb0 t j) (hx.nonneg t j)).trans ?_
+  rw [← Finset.mul_sum]
+  exact (mul_le_mul_of_nonneg_left (hx.demand_le t)
+    (msvvStepScore_nonneg hB hb0 (fun t' k => (hinv t' k).2) t)).trans_eq (mul_one _)
 
 /-- **MSVV Algorithm 1 competitive-ratio upper bound (truncated spend)** — the revenue lower bound
 half of [LahaiePennockSaberiVohra2007], Theorem 28.3 (pp. 709–711) and Exercise 28.6 (p. 716).
@@ -1198,27 +1143,15 @@ theorem msvvTrunc_competitive {T : ℕ} {ι : Type*} [Fintype ι] [LinearOrder �
       revenue (msvvTruncRule budget) b := by
   classical
   set rule := msvvTruncRule budget
-  have hB0 : ∀ j, 0 ≤ budget j := fun j => (hB j).le
-  have hsafe : StepSafe budget rule :=
-    stepSafe_trunc fun s q k => q k * msvvWeight (s k / budget k)
-  have hinv := hsafe.spent_mem hB0 hb0
-  let α : Fin T → ℝ := msvvDualAlpha rule b budget
-  let β : ι → ℝ := msvvDualBeta budget (finalSpent rule b)
-  have hdual : (LP.unit b budget).IsDualFeasible α β :=
+  have hsafe : StepSafe budget rule := stepSafe_msvvTrunc budget
+  have hinv := hsafe.spent_mem (fun j => (hB j).le) hb0
+  refine msvv_rescale_le <| (LP.primalObj_le_dualObj hx
     ⟨msvvDualAlpha_nonneg hB hb0 fun t j => (hinv t j).2,
       msvvDualBeta_nonneg hB fun j => (hinv (Fin.last T) j).1,
-      fun t j => msvvDual_bid_le_of_score (msvvTrunc_pointwise_le hB hb0 t j)⟩
-  have hdual_le : (LP.unit b budget).dualObj α β ≤
-      revenue rule b * (Real.exp 1 / (Real.exp 1 - 1)) * Real.exp R := by
-    change ∑ j, budget j * β j + ∑ t : Fin T, 1 * α t ≤ _
-    simp_rw [one_mul]
-    exact msvv_dual_sum_le hB hb0 hbR (fun t j => (hinv t j).2)
-      (fun _ ht => hsafe.paymentAt_eq_zero_of_none hB0 hb0 ht)
-      (fun t j hch => (argmaxStep_choice_eq_some
-        (S := univ.filter fun k => spentAt rule b t.castSucc k < budget k)
-        (score := fun k => b t k * msvvWeight (spentAt rule b t.castSucc k / budget k))
-        (pay := fun k => min (b t k) (budget k - spentAt rule b t.castSucc k)) hch).2)
-  exact msvv_rescale_le ((LP.primalObj_le_dualObj hx hdual).trans hdual_le)
+      fun t j => msvvDual_bid_le_of_score (msvvTrunc_pointwise_le hB hb0 t j)⟩).trans ?_
+  simp only [LP.dualObj, LP.unit, one_mul]
+  exact msvv_dual_sum_le hsafe hB hb0 hbR fun _ _ hch =>
+    (argmaxStep_choice_eq_some (by simpa only [choiceAt, rule, msvvTruncRule] using hch)).2
 
 /-- **MSVV Algorithm 1 competitive-ratio upper bound (truncated spend)** lifted directly to the
 keyword-frequency LP relaxation (28.11) `countLP` (`demand i = #{t | queries t = i}`). -/
@@ -1255,93 +1188,54 @@ theorem msvvAllOrNothing_competitive {T : ℕ} {ι : Type*} [Fintype ι] [Linear
   classical
   set rule := msvvAllOrNothingRule budget
   have hB0 : ∀ j, 0 ≤ budget j := fun j => (hB j).le
-  have hsafe : StepSafe budget rule :=
-    stepSafe_aon fun s q k => q k * msvvWeight (s k / budget k)
+  have hsafe : StepSafe budget rule := stepSafe_msvvAllOrNothing budget
   have hinv := hsafe.spent_mem hB0 hb0
-  have hmono := hsafe.spentAt_le_final hB0 hb0
   let α : Fin T → ℝ := msvvDualAlpha rule b budget
   let βT : ι → ℝ := msvvDualBeta budget (finalSpent rule b)
   let β : ι → ℝ := fun j => if (1 - R) * budget j < finalSpent rule b j then 1 else βT j
-  have hα_nn : ∀ t, 0 ≤ α t := msvvDualAlpha_nonneg hB hb0 fun t j => (hinv t j).2
-  have hβT_nn : ∀ j, 0 ≤ βT j := msvvDualBeta_nonneg hB fun j => (hinv (Fin.last T) j).1
-  have hdual : (LP.unit b budget).IsDualFeasible α β := by
-    refine ⟨hα_nn, fun j => by dsimp only [β]; split_ifs; exacts [zero_le_one, hβT_nn j],
-      fun t j => ?_⟩
-    by_cases hhigh : (1 - R) * budget j < finalSpent rule b j
-    · change b t j ≤ α t + b t j * β j
-      simp only [β, hhigh, ↓reduceIte, mul_one]; linarith [hα_nn t]
-    · have hmem : j ∈ univ.filter fun k => spentAt rule b t.castSucc k + b t k ≤ budget k :=
-        mem_filter.mpr ⟨mem_univ j, by linarith [hmono t j, hbR t j]⟩
-      obtain ⟨jstar, hch, _, hmax⟩ := argmaxStep_of_mem hmem
-        (score := fun k => b t k * msvvWeight (spentAt rule b t.castSucc k / budget k))
-        (pay := b t)
-      change b t j ≤ α t + b t j * β j
-      simp only [β, hhigh, ↓reduceIte]
-      refine msvvDual_bid_le_of_score ?_
-      simp only [msvvStepScore, show choiceAt rule b t = some jstar from hch]
-      have hanti := msvvWeight_antitone (div_le_div_of_nonneg_right (hmono t j) (hB0 j))
-      linarith [mul_le_mul_of_nonneg_right hanti (hb0 t j), hmax]
+  have hdual : (LP.unit b budget).IsDualFeasible α β :=
+    aon_isDualFeasible (msvvDualAlpha_nonneg hB hb0 fun t j => (hinv t j).2)
+      (msvvDualBeta_nonneg hB fun k => (hinv (Fin.last T) k).1) hbR
+      (hsafe.spentAt_le_final hB0 hb0) fun t j hfit =>
+        msvvDual_bid_le_of_score <| msvvStepScore_ge_of_mem (hB j) (hb0 t j)
+          (hsafe.spentAt_le_final hB0 hb0 t j) rfl (mem_filter.mpr ⟨mem_univ j, hfit⟩)
   have hbase : ∑ j, budget j * βT j + ∑ t : Fin T, α t ≤
-      revenue rule b * (Real.exp 1 / (Real.exp 1 - 1)) * Real.exp R := by
-    refine msvv_dual_sum_le hB hb0 hbR (fun t j => (hinv t j).2)
-      (fun _ ht => hsafe.paymentAt_eq_zero_of_none hB0 hb0 ht)
-      (fun t j hch => ?_)
-    obtain ⟨harg, hpay⟩ := argmaxStep_choice_eq_some
-      (S := univ.filter fun k => spentAt rule b t.castSucc k + b t k ≤ budget k)
-      (score := fun k => b t k * msvvWeight (spentAt rule b t.castSucc k / budget k))
-      (pay := b t) hch
-    have hfit := (mem_filter.mp (argmaxOver_mem harg)).2
-    rw [show paymentAt rule b t = b t j from hpay, min_eq_left (by linarith)]
+      revenue rule b * (Real.exp 1 / (Real.exp 1 - 1)) * Real.exp R :=
+    msvv_dual_sum_le hsafe hB hb0 hbR fun t j hch => by
+      obtain ⟨harg, hpay⟩ := argmaxStep_choice_eq_some
+        (by simpa only [choiceAt, rule, msvvAllOrNothingRule] using hch)
+      rw [show paymentAt rule b t = b t j from hpay,
+        min_eq_left (by linarith [(mem_filter.mp (argmaxOver_mem harg)).2])]
   have hboost : (1 - R) * ∑ j, budget j * (β j - βT j) ≤
       R * (Real.exp 1 / (Real.exp 1 - 1)) * revenue rule b := by
     rw [Finset.mul_sum, revenue, Finset.mul_sum]
     refine Finset.sum_le_sum fun j _ => ?_
+    have hfin : 0 ≤ finalSpent rule b j ∧ finalSpent rule b j ≤ budget j := hinv (Fin.last T) j
     by_cases hhigh : (1 - R) * budget j < finalSpent rule b j
-    · simp only [β, hhigh, ↓reduceIte]
-      have hgap : Real.exp 1 - Real.exp (finalSpent rule b j / budget j) ≤ Real.exp 1 * R :=
-        (exp_one_sub_exp_le _).trans (by
-          have := (le_div_iff₀ (hB j)).mpr hhigh.le
-          nlinarith [Real.exp_pos 1])
-      have h1sub : 1 - βT j ≤ R * (Real.exp 1 / (Real.exp 1 - 1)) := by
-        rw [one_sub_msvvDualBeta, msvvWeight_eq_dual_factor, ← mul_div_assoc, mul_comm R]
-        exact div_le_div_of_nonneg_right hgap exp_one_sub_one_pos.le
-      have h1sub_nn : 0 ≤ 1 - βT j := by
-        rw [one_sub_msvvDualBeta]
-        exact div_nonneg (msvvWeight_nonneg ((div_le_one (hB j)).mpr (hinv (Fin.last T) j).2))
-          one_sub_exp_neg_one_pos.le
-      calc (1 - R) * (budget j * (1 - βT j))
-          = ((1 - R) * budget j) * (1 - βT j) := by ring
-        _ ≤ finalSpent rule b j * (1 - βT j) := mul_le_mul_of_nonneg_right hhigh.le h1sub_nn
-        _ ≤ R * (Real.exp 1 / (Real.exp 1 - 1)) * finalSpent rule b j :=
-            (mul_le_mul_of_nonneg_left h1sub (hinv (Fin.last T) j).1).trans_eq (mul_comm _ _)
+    · simp only [β, βT, hhigh, ↓reduceIte, one_sub_msvvDualBeta, msvvWeight_eq_dual_factor]
+      simp only [← mul_div_assoc, div_mul_eq_mul_div]
+      refine div_le_div_of_nonneg_right ?_ exp_one_sub_one_pos.le
+      have hsub : Real.exp 1 - Real.exp (finalSpent rule b j / budget j) ≤ R * Real.exp 1 :=
+        (exp_one_sub_exp_le _).trans
+          (by nlinarith [(le_div_iff₀ (hB j)).mpr hhigh.le, Real.exp_pos 1])
+      have hnn : 0 ≤ Real.exp 1 - Real.exp (finalSpent rule b j / budget j) :=
+        sub_nonneg.mpr (Real.exp_le_exp.mpr ((div_le_one (hB j)).mpr hfin.2))
+      nlinarith [mul_le_mul_of_nonneg_right hhigh.le hnn, mul_le_mul_of_nonneg_left hsub hfin.1]
     · simp only [β, hhigh, ↓reduceIte, sub_self, mul_zero]
       exact mul_nonneg
-        (mul_nonneg hR0 (div_nonneg (Real.exp_pos 1).le exp_one_sub_one_pos.le))
-        (hinv (Fin.last T) j).1
-  have hdual_split : (LP.unit b budget).dualObj α β =
-      (∑ j, budget j * βT j + ∑ t : Fin T, α t) + ∑ j, budget j * (β j - βT j) := by
-    change ∑ j, budget j * β j + ∑ t : Fin T, 1 * α t = _
-    simp_rw [one_mul, mul_sub, Finset.sum_sub_distrib]; ring
-  have h1R : 0 ≤ 1 - R := sub_nonneg.mpr hR1
-  have hrev_nn : 0 ≤ revenue rule b := Finset.sum_nonneg fun j _ => (hinv (Fin.last T) j).1
-  have hscaled : (1 - R) * (LP.unit b budget).primalObj x ≤
-      revenue rule b * (Real.exp 1 / (Real.exp 1 - 1)) * Real.exp R := by
-    calc
-      (1 - R) * (LP.unit b budget).primalObj x
-          ≤ (1 - R) * (LP.unit b budget).dualObj α β :=
-            mul_le_mul_of_nonneg_left (LP.primalObj_le_dualObj hx hdual) h1R
-      _ = (1 - R) * (∑ j, budget j * βT j + ∑ t : Fin T, α t) +
-            (1 - R) * ∑ j, budget j * (β j - βT j) := by rw [hdual_split, mul_add]
-      _ ≤ (1 - R) * (revenue rule b * (Real.exp 1 / (Real.exp 1 - 1)) * Real.exp R) +
-            R * (Real.exp 1 / (Real.exp 1 - 1)) * revenue rule b :=
-          add_le_add (mul_le_mul_of_nonneg_left hbase h1R) hboost
-      _ = revenue rule b * (Real.exp 1 / (Real.exp 1 - 1)) * ((1 - R) * Real.exp R + R) := by ring
-      _ ≤ revenue rule b * (Real.exp 1 / (Real.exp 1 - 1)) * Real.exp R :=
-          mul_le_mul_of_nonneg_left (by nlinarith [Real.one_le_exp hR0])
-            (mul_nonneg hrev_nn (div_nonneg (Real.exp_pos 1).le exp_one_sub_one_pos.le))
-  linarith [msvv_rescale_le hscaled,
-    show (1 - Real.exp (-1)) * Real.exp (-R) * ((1 - R) * (LP.unit b budget).primalObj x) =
-      (1 - Real.exp (-1)) * (1 - R) * Real.exp (-R) * (LP.unit b budget).primalObj x by ring]
+        (mul_nonneg hR0 (div_nonneg (Real.exp_pos 1).le exp_one_sub_one_pos.le)) hfin.1
+  have h1 := mul_le_mul_of_nonneg_left (LP.primalObj_le_dualObj hx hdual) (sub_nonneg.mpr hR1)
+  have h2 := mul_le_mul_of_nonneg_left hbase (sub_nonneg.mpr hR1)
+  have hc : 0 ≤ revenue rule b * (Real.exp 1 / (Real.exp 1 - 1)) :=
+    mul_nonneg (Finset.sum_nonneg fun j _ => (hinv (Fin.last T) j).1)
+      (div_nonneg (Real.exp_pos 1).le exp_one_sub_one_pos.le)
+  have hR : (1 - R) * Real.exp R + R ≤ Real.exp R := by nlinarith [Real.one_le_exp hR0]
+  rw [show (LP.unit b budget).dualObj α β = ∑ j, budget j * β j + ∑ t, α t by
+    simp [LP.dualObj, LP.unit]] at h1
+  simp only [mul_sub, Finset.sum_sub_distrib] at hboost
+  simpa [mul_assoc, mul_left_comm] using msvv_rescale_le
+    (a := (1 - R) * (LP.unit b budget).primalObj x)
+    (by nlinarith [mul_le_mul_of_nonneg_left hR hc])
 
 /-- **MSVV Algorithm 1 competitive-ratio upper bound (all-or-nothing spend)** lifted directly to the
 keyword-frequency LP relaxation (28.11) `countLP` (`demand i = #{t | queries t = i}`). -/
@@ -1388,72 +1282,48 @@ private theorem discretePhi_nonneg {k : ℕ} (hk : 0 < k) (s : ℕ) : 0 ≤ disc
   exact pow_le_one₀ (sub_nonneg.mpr ((div_le_one hkpos).mpr (by exact_mod_cast hk)))
     (sub_le_self _ (by positivity))
 
-private theorem sum_discretePhi_Icc_eq (k : ℕ) (hk : 0 < k) (j : ℕ) (hj : j ≤ k) :
-    (1 / (k : ℝ)) * ∑ i ∈ Finset.Icc 1 j, discretePhi k i =
+private theorem sum_discretePhi_range_eq (k : ℕ) (hk : 0 < k) (j : ℕ) (hj : j ≤ k) :
+    (1 / (k : ℝ)) * ∑ i ∈ Finset.range j, discretePhi k (i + 1) =
       (j : ℝ) / k + discretePhi k j - discretePhi k 0 := by
-  have hkne : (k : ℝ) ≠ 0 := (Nat.cast_pos.mpr hk).ne'
   induction j with
   | zero => simp
   | succ m ih =>
-    have hIcc : Finset.Icc 1 (m + 1) = insert (m + 1) (Finset.Icc 1 m) := by
-      ext x; simp only [Finset.mem_Icc, Finset.mem_insert]; omega
-    rw [hIcc, Finset.sum_insert (by simp), mul_add, ih (Nat.le_of_succ_le hj)]
+    rw [Finset.sum_range_succ, mul_add, ih (Nat.le_of_succ_le hj)]
     have hpow : (1 - 1 / (k : ℝ)) ^ (k - m) =
         (1 - 1 / (k : ℝ)) * (1 - 1 / (k : ℝ)) ^ (k - (m + 1)) := by
-      rw [← pow_succ']; congr 1; omega
+      rw [← pow_succ', show k - (m + 1) + 1 = k - m by omega]
     simp only [discretePhi, Nat.cast_add, Nat.cast_one, hpow]
-    field_simp [hkne]; ring
+    field_simp [(Nat.cast_pos.mpr hk).ne']
+    ring
 
 private theorem discretePhi_sum_w_le {k : ℕ} (hk : 0 < k) {s w : Fin (k + 1) → ℝ}
     (hw : ∀ i : Fin (k + 1), 0 < i.val → w i ≤ (∑ j : Fin (k + 1) with i ≤ j, s j) / k) :
     ∑ i : Fin (k + 1), discretePhi k i.val * w i ≤
       discretePhi k 0 * w 0 + (∑ j, (j.val : ℝ) / k * s j) +
         (∑ j, discretePhi k j.val * s j) - discretePhi k 0 * (∑ j, s j) := by
-  have huniv : (univ : Finset (Fin (k + 1))) =
-      insert 0 (univ.filter fun i : Fin (k + 1) => 0 < i.val) := by
-    ext i
-    simp only [Finset.mem_univ, Finset.mem_insert, Finset.mem_filter, true_and, true_iff,
-      Fin.ext_iff, Fin.val_zero]
-    omega
-  have hpos : ∑ i : Fin (k + 1) with 0 < i.val, discretePhi k i.val * w i ≤
-      (∑ j, (j.val : ℝ) / k * s j) + (∑ j, discretePhi k j.val * s j) -
-        discretePhi k 0 * (∑ j, s j) := by
-    calc
-      ∑ i : Fin (k + 1) with 0 < i.val, discretePhi k i.val * w i
-          ≤ (1 / (k : ℝ)) * ∑ i : Fin (k + 1) with 0 < i.val,
-              discretePhi k i.val * ∑ j : Fin (k + 1) with i ≤ j, s j := by
-            rw [Finset.mul_sum]
-            refine Finset.sum_le_sum fun i hi => ?_
-            have := mul_le_mul_of_nonneg_left (hw i (mem_filter.mp hi).2)
-              (discretePhi_nonneg hk i.val)
-            linarith [show discretePhi k i.val * ((∑ j with i ≤ j, s j) / k) =
-              1 / (k : ℝ) * (discretePhi k i.val * ∑ j with i ≤ j, s j) by ring]
-      _ = (1 / (k : ℝ)) * ∑ j : Fin (k + 1),
-            (∑ i ∈ Finset.Icc 1 j.val, discretePhi k i) * s j := by
-            congr 1
-            rw [Finset.sum_congr rfl fun i _ => by rw [Finset.mul_sum, Finset.sum_filter],
-              Finset.sum_comm]
-            refine Finset.sum_congr rfl fun j _ => ?_
-            rw [← Finset.sum_filter, Finset.filter_filter, ← Finset.sum_mul]
-            congr 1
-            let one : Fin (k + 1) := ⟨1, by omega⟩
-            change _ = ∑ i ∈ Finset.Icc one.val j.val, discretePhi k i
-            rw [← Fin.map_valEmbedding_Icc, Finset.sum_map]
-            refine Finset.sum_congr ?_ fun _ _ => rfl
-            ext i
-            simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_Icc,
-              Fin.le_def, one]
-            omega
-      _ = ∑ j : Fin (k + 1),
-            ((j.val : ℝ) / k + discretePhi k j.val - discretePhi k 0) * s j := by
-            rw [Finset.mul_sum]
-            refine Finset.sum_congr rfl fun j _ => ?_
-            rw [← mul_assoc, sum_discretePhi_Icc_eq k hk j.val (Nat.le_of_lt_succ j.isLt)]
-      _ = _ := by
-            simp_rw [sub_mul, add_mul, Finset.sum_sub_distrib, Finset.sum_add_distrib,
-              ← Finset.mul_sum]
-  conv_lhs => rw [huniv]
-  rw [Finset.sum_insert (by simp), Fin.val_zero]
+  rw [Fin.sum_univ_succ, Fin.val_zero]
+  have h1 : ∑ i : Fin k, discretePhi k i.succ.val * w i.succ ≤
+      ∑ j : Fin (k + 1), ((j.val : ℝ) / k + discretePhi k j.val - discretePhi k 0) * s j := by
+    refine (Finset.sum_le_sum fun i _ =>
+      (mul_le_mul_of_nonneg_left (hw i.succ (Nat.succ_pos _)) (discretePhi_nonneg hk _)).trans_eq
+        (by rw [Fin.val_succ, div_eq_inv_mul, ← one_div, mul_left_comm])).trans_eq ?_
+    simp_rw [Finset.mul_sum, Finset.sum_filter]
+    rw [Finset.sum_comm]
+    refine Finset.sum_congr rfl fun j _ => ?_
+    rw [← sum_discretePhi_range_eq k hk j.val (Nat.le_of_lt_succ j.isLt), ← Finset.sum_filter]
+    simp_rw [← mul_assoc]
+    rw [← Finset.sum_mul, ← Finset.mul_sum, Finset.sum_filter,
+      show ∑ i : Fin k, (if i.succ ≤ j then discretePhi k (i.val + 1) else 0) =
+        ∑ i ∈ Finset.range j.val, discretePhi k (i + 1) by
+          simp_rw [Fin.le_def, Fin.val_succ]
+          rw [Fin.sum_univ_eq_sum_range
+              (fun i => if i + 1 ≤ j.val then discretePhi k (i + 1) else 0) k,
+            ← Finset.sum_filter]
+          congr 1
+          ext i
+          simp only [mem_filter, mem_range]
+          omega]
+  simp_rw [sub_mul, add_mul, Finset.sum_sub_distrib, Finset.sum_add_distrib, ← Finset.mul_sum] at h1
   linarith
 
 /-- The exact discrete geometric-series step proving NRTV p. 710–711 from display (28.13)
@@ -1465,12 +1335,10 @@ theorem discretePhi_tradeoff {k : ℕ} (hk : 0 < k) {s w : Fin (k + 1) → ℝ}
     (hw : ∀ i : Fin (k + 1), w i ≤ (∑ j : Fin (k + 1) with i ≤ j, s j) / k) :
     (1 - 1 / (k : ℝ)) * discretePhi k 0 * (∑ i, s i) ≤
       ∑ i, (i.val : ℝ) / k * s i := by
-  have hpos := discretePhi_sum_w_le hk (fun i _ => hw i)
   have h0 := mul_le_mul_of_nonneg_left (hw 0) (discretePhi_nonneg hk 0)
   simp only [Fin.zero_le, filter_true] at h0
-  have : discretePhi k 0 * ((∑ j, s j) / k) = (1 / (k : ℝ)) * discretePhi k 0 * ∑ j, s j := by
-    ring
-  linarith
+  linarith [discretePhi_sum_w_le hk (fun i _ => hw i),
+    show discretePhi k 0 * ((∑ j, s j) / k) = (1 / (k : ℝ)) * discretePhi k 0 * ∑ j, s j by ring]
 
 /-- Exact error-free version of `discretePhi_tradeoff` when no budget is spent inside the empty
 zero-interval `(-1/k, 0]` (`w 0 = 0`): `Φ(0) * ∑ s_i ≤ ∑ (i / k) * s_i`. -/
@@ -1479,9 +1347,7 @@ theorem discretePhi_tradeoff_zero {k : ℕ} (hk : 0 < k) {s w : Fin (k + 1) → 
     (hw0 : w 0 = 0)
     (hw : ∀ i : Fin (k + 1), 0 < i.val → w i ≤ (∑ j : Fin (k + 1) with i ≤ j, s j) / k) :
     discretePhi k 0 * (∑ i, s i) ≤ ∑ i, (i.val : ℝ) / k * s i := by
-  have := discretePhi_sum_w_le hk hw
-  rw [hw0, mul_zero] at this
-  linarith
+  linarith [discretePhi_sum_w_le hk hw, show discretePhi k 0 * w 0 = 0 by simp [hw0]]
 
 /-- As the discretization `k → ∞`, `discretePhi k 0 = 1 - (1 - 1 / k) ^ k` converges to
 `1 - exp (-1)` ([LahaiePennockSaberiVohra2007], §28.4.1, p. 711). -/

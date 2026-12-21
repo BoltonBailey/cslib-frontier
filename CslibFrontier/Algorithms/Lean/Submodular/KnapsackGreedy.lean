@@ -15,13 +15,7 @@ public import Cslib.Algorithms.Lean.Query.Bounds
 public import Cslib.Foundations.Control.Monad.IsMonadHom
 public import Mathlib.Analysis.Complex.Exponential
 import CslibFrontier.Foundations.Data.List.EraseDups
-import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
-import Mathlib.Data.List.Sublists
-import Mathlib.Data.Nat.Choose.Sum
-import Mathlib.Data.Nat.Factorial.Basic
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Ring
 
 /-!
 # Knapsack-Constrained Monotone Submodular Maximization
@@ -343,85 +337,53 @@ end Algorithms
 
 section ScanAndSublists
 
-private theorem scanMax_mem {ι γ β : Type*} [LT β] [DecidableLT β]
-    (step : ι → γ × β) (score : γ → β → β) (best : γ) (bestVal : β) (xs : List ι) :
-    scanMax step score best bestVal xs = (best, bestVal) ∨
-      ∃ x ∈ xs, scanMax step score best bestVal xs = step x := by
-  induction xs generalizing best bestVal with
-  | nil => exact Or.inl rfl
-  | cons x xs ih =>
+private theorem scanMax_inv {ι γ β : Type*} [LT β] [DecidableLT β]
+    {step : ι → γ × β} {score : γ → β → β} (P : γ × β → Prop) :
+    ∀ {best : γ} {bestVal : β} {xs : List ι},
+      P (best, bestVal) → (∀ x ∈ xs, P (step x)) → P (scanMax step score best bestVal xs)
+  | _, _, [], hbest, _ => hbest
+  | _, _, x :: xs, hbest, hxs => by
     simp only [scanMax]
     split_ifs
-    · rcases ih (step x).1 (step x).2 with h | ⟨y, hy, h⟩
-      · exact Or.inr ⟨x, List.mem_cons_self, h⟩
-      · exact Or.inr ⟨y, List.mem_cons_of_mem x hy, h⟩
-    · exact (ih best bestVal).imp_right fun ⟨y, hy, h⟩ => ⟨y, List.mem_cons_of_mem x hy, h⟩
+    · exact scanMax_inv P (hxs x List.mem_cons_self) fun y hy => hxs y (List.mem_cons_of_mem x hy)
+    · exact scanMax_inv P hbest fun y hy => hxs y (List.mem_cons_of_mem x hy)
 
-private theorem scanMax_inv {ι γ β : Type*} [LT β] [DecidableLT β]
-    {step : ι → γ × β} {score : γ → β → β} {best : γ} {bestVal : β} {xs : List ι}
-    (P : γ × β → Prop) (hbest : P (best, bestVal)) (hxs : ∀ x ∈ xs, P (step x)) :
-    P (scanMax step score best bestVal xs) := by
-  rcases scanMax_mem step score best bestVal xs with h | ⟨x, hx, h⟩
-  · exact h ▸ hbest
-  · exact h ▸ hxs x hx
-
-private theorem le_scanMax {ι γ β : Type*} [LinearOrder β]
-    (step : ι → γ × β) (score : γ → β → β) (best : γ) (bestVal : β) (xs : List ι) :
-    score best bestVal ≤
-      score (scanMax step score best bestVal xs).1 (scanMax step score best bestVal xs).2 := by
-  induction xs generalizing best bestVal with
-  | nil => exact le_rfl
-  | cons x xs ih =>
+private theorem scanMax_le {ι γ β : Type*} [LinearOrder β]
+    (step : ι → γ × β) (score : γ → β → β) :
+    ∀ (best : γ) (bestVal : β) (xs : List ι),
+      score best bestVal ≤
+        score (scanMax step score best bestVal xs).1 (scanMax step score best bestVal xs).2 ∧
+      ∀ x ∈ xs, score (step x).1 (step x).2 ≤
+        score (scanMax step score best bestVal xs).1 (scanMax step score best bestVal xs).2
+  | _, _, [] => ⟨le_rfl, fun _ h => nomatch h⟩
+  | best, bestVal, c :: cs => by
     simp only [scanMax]
     split_ifs with hlt
-    · exact hlt.le.trans (ih (step x).1 (step x).2)
-    · exact ih best bestVal
-
-private theorem forall_le_scanMax {ι γ β : Type*} [LinearOrder β]
-    (step : ι → γ × β) (score : γ → β → β) (best : γ) (bestVal : β) (xs : List ι) :
-    ∀ x ∈ xs, score (step x).1 (step x).2 ≤
-      score (scanMax step score best bestVal xs).1 (scanMax step score best bestVal xs).2 := by
-  induction xs generalizing best bestVal with
-  | nil => intro _ h; cases h
-  | cons c cs ih =>
-    intro x hx
-    simp only [scanMax]
-    rcases List.mem_cons.mp hx with rfl | hx'
-    · split_ifs with hlt
-      · exact le_scanMax step score (step x).1 (step x).2 cs
-      · exact (not_lt.mp hlt).trans (le_scanMax step score best bestVal cs)
-    · split_ifs
-      · exact ih (step c).1 (step c).2 x hx'
-      · exact ih best bestVal x hx'
+    · have ⟨h1, h2⟩ := scanMax_le step score (step c).1 (step c).2 cs
+      exact ⟨hlt.le.trans h1, fun x hx => (List.mem_cons.mp hx).elim (· ▸ h1) (h2 x)⟩
+    · have ⟨h1, h2⟩ := scanMax_le step score best bestVal cs
+      exact ⟨h1, fun x hx => (List.mem_cons.mp hx).elim (· ▸ (not_lt.mp hlt).trans h1) (h2 x)⟩
 
 private theorem mem_cons_le_scanMax {ι β : Type*} [LinearOrder β]
     (g : ι → β) (score : ι → β → β) (best : ι) (xs : List ι) :
     ∀ x ∈ best :: xs, score x (g x) ≤
       score (scanMax (fun c => (c, g c)) score best (g best) xs).1
         (scanMax (fun c => (c, g c)) score best (g best) xs).2 := fun x hx =>
-  (List.mem_cons.mp hx).elim
-    (fun h => h ▸ le_scanMax (fun c => (c, g c)) score best (g best) xs)
-    (forall_le_scanMax (fun c => (c, g c)) score best (g best) xs x)
+  let ⟨h1, h2⟩ := scanMax_le (fun c => (c, g c)) score best (g best) xs
+  (List.mem_cons.mp hx).elim (· ▸ h1) (h2 x)
 
 private theorem scanMax_congr {ι γ β : Type*} [LT β] [DecidableLT β]
-    {step₁ step₂ : ι → γ × β} {score₁ score₂ : γ → β → β}
-    (best : γ) (bestVal : β) (xs : List ι)
-    (hstep : ∀ x ∈ xs, step₁ x = step₂ x)
-    (hscore_best : score₁ best bestVal = score₂ best bestVal)
-    (hscore_xs : ∀ x ∈ xs, score₁ (step₁ x).1 (step₁ x).2 = score₂ (step₁ x).1 (step₁ x).2) :
-    scanMax step₁ score₁ best bestVal xs = scanMax step₂ score₂ best bestVal xs := by
-  induction xs generalizing best bestVal with
-  | nil => rfl
-  | cons x xs ih =>
-    have hx := hstep x List.mem_cons_self
-    have hscx := hscore_xs x List.mem_cons_self
-    have hstep' : ∀ y ∈ xs, step₁ y = step₂ y := fun y hy => hstep y (List.mem_cons_of_mem x hy)
-    have hsc' : ∀ y ∈ xs, score₁ (step₁ y).1 (step₁ y).2 = score₂ (step₁ y).1 (step₁ y).2 :=
-      fun y hy => hscore_xs y (List.mem_cons_of_mem x hy)
-    simp only [scanMax, ← hx, hscore_best, hscx]
-    split_ifs
-    · exact ih (step₁ x).1 (step₁ x).2 hstep' hscx hsc'
-    · exact ih best bestVal hstep' hscore_best hsc'
+    {step₁ step₂ : ι → γ × β} {score₁ score₂ : γ → β → β} :
+    ∀ (best : γ) (bestVal : β) (xs : List ι),
+      (∀ x ∈ xs, step₁ x = step₂ x) → score₁ best bestVal = score₂ best bestVal →
+      (∀ x ∈ xs, score₁ (step₁ x).1 (step₁ x).2 = score₂ (step₁ x).1 (step₁ x).2) →
+      scanMax step₁ score₁ best bestVal xs = scanMax step₂ score₂ best bestVal xs
+  | _, _, [], _, _, _ => rfl
+  | best, bestVal, x :: xs, hstep, hscore_best, hscore_xs => by
+    simp only [scanMax, ← hstep x List.mem_cons_self, hscore_best, hscore_xs x List.mem_cons_self]
+    split_ifs <;> exact scanMax_congr _ _ xs (fun y hy => hstep y (List.mem_cons_of_mem x hy))
+      (by first | exact hscore_xs x List.mem_cons_self | exact hscore_best)
+      (fun y hy => hscore_xs y (List.mem_cons_of_mem x hy))
 
 variable {α : Type*} [DecidableEq α]
 
@@ -429,13 +391,10 @@ private theorem bestDensity_spec {β : Type*} [Field β] [LinearOrder β]
     (f : Finset α → β) (w : α → β) (S : Finset α) (valS : β) (c₀ : α) (cs : List α) :
     let p := bestDensity f w S valS c₀ cs
     p.1 ∈ c₀ :: cs ∧ p.2 = f (insert p.1 S) ∧
-    ∀ x ∈ c₀ :: cs, (f (insert x S) - valS) / w x ≤ (p.2 - valS) / w p.1 := by
-  have h : (bestDensity f w S valS c₀ cs).1 ∈ c₀ :: cs ∧
-      (bestDensity f w S valS c₀ cs).2 = f (insert (bestDensity f w S valS c₀ cs).1 S) :=
-    scanMax_inv (fun q => q.1 ∈ c₀ :: cs ∧ q.2 = f (insert q.1 S))
-      ⟨List.mem_cons_self, rfl⟩ fun _ hc => ⟨List.mem_cons_of_mem c₀ hc, rfl⟩
-  exact ⟨h.1, h.2,
-    mem_cons_le_scanMax (fun c => f (insert c S)) (fun x v => (v - valS) / w x) c₀ cs⟩
+    ∀ x ∈ c₀ :: cs, (f (insert x S) - valS) / w x ≤ (p.2 - valS) / w p.1 :=
+  let h := scanMax_inv (P := fun q => q.1 ∈ c₀ :: cs ∧ q.2 = f (insert q.1 S))
+    ⟨List.mem_cons_self, rfl⟩ fun _ hc => ⟨List.mem_cons_of_mem c₀ hc, rfl⟩
+  ⟨h.1, h.2, mem_cons_le_scanMax (fun c => f (insert c S)) (fun x v => (v - valS) / w x) c₀ cs⟩
 
 private theorem modularSum_insert_of_notMem {β : Type*} [AddCommMonoid β]
     (w : α → β) {S : Finset α} {x : α} (hx : x ∉ S) :
@@ -444,9 +403,9 @@ private theorem modularSum_insert_of_notMem {β : Type*} [AddCommMonoid β]
 
 private theorem disj_filter_ne_insert {S : Finset α} {rem : List α} {p : α}
     (hdisj : ∀ x ∈ rem, x ∉ S) :
-    ∀ x ∈ rem.filter (· ≠ p), x ∉ insert p S := fun x hx hmem => by
-  obtain ⟨hxm, hne⟩ := List.mem_filter.mp hx
-  exact (Finset.mem_insert.mp hmem).elim (by simpa using hne) (hdisj x hxm)
+    ∀ x ∈ rem.filter (· ≠ p), x ∉ insert p S := fun x hx hmem =>
+  let ⟨hxm, hne⟩ := List.mem_filter.mp hx
+  (Finset.mem_insert.mp hmem).elim (by simpa using hne) (hdisj x hxm)
 
 private theorem mem_seedFilt {β : Type*} [Field β] [LinearOrder β]
     {f : Finset α → β} {w : α → β} {B : β} {u : List α} {S₀ : Finset α} {x : α}
@@ -456,10 +415,10 @@ private theorem mem_seedFilt {β : Type*} [Field β] [LinearOrder β]
   exact ⟨hx.1.1.1, hx.1.1.2, hx.1.2, hx.2⟩
 
 private theorem subset_of_mem_sublistsLen_toFinset {k : ℕ} {u : List α} {S : Finset α}
-    (hS : S ∈ (u.sublistsLen k).map List.toFinset) : S ⊆ u.toFinset := by
-  obtain ⟨l, hl, rfl⟩ := List.mem_map.mp hS
-  exact fun _ hx => List.mem_toFinset.mpr
-    ((List.mem_sublistsLen.mp hl).1.subset (List.mem_toFinset.mp hx))
+    (hS : S ∈ (u.sublistsLen k).map List.toFinset) : S ⊆ u.toFinset :=
+  let ⟨_, hl, h⟩ := List.mem_map.mp hS
+  h ▸ fun _ hx =>
+    List.mem_toFinset.mpr ((List.mem_sublistsLen.mp hl).1.subset (List.mem_toFinset.mp hx))
 
 private theorem card_of_mem_sublistsLen_toFinset {k : ℕ} {u : List α} (hu : u.Nodup) {S : Finset α}
     (hS : S ∈ (u.sublistsLen k).map List.toFinset) : S.card = k := by
@@ -473,18 +432,17 @@ private theorem mem_sublistsLen_toFinset_of_subset {k : ℕ} {u : List α} (hu :
   have hlS : (u.filter (· ∈ S)).toFinset = S := Finset.ext fun x => by
     simp only [List.mem_toFinset, List.mem_filter, decide_eq_true_eq]
     exact ⟨And.right, fun hx => ⟨List.mem_toFinset.mp (hsub hx), hx⟩⟩
-  refine List.mem_map.mpr
-    ⟨u.filter (· ∈ S), List.mem_sublistsLen.mpr ⟨List.filter_sublist, ?_⟩, hlS⟩
-  rw [← List.toFinset_card_of_nodup (hu.filter _), hlS, hcard]
+  exact List.mem_map.mpr ⟨u.filter (· ∈ S), List.mem_sublistsLen.mpr
+    ⟨List.filter_sublist, by rw [← List.toFinset_card_of_nodup (hu.filter _), hlS, hcard]⟩, hlS⟩
 
 private theorem mem_smallSeeds_of_subset {β : Type*} [AddCommMonoid β] [LE β] [DecidableLE β]
     {w : α → β} {B : β} {u : List α} (hu : u.Nodup) {S : Finset α}
     (hsub : S ⊆ u.toFinset) (h1 : 1 ≤ S.card) (h2 : S.card ≤ 2) (hfeas : modularSum w S ≤ B) :
-    S ∈ smallSeeds w B u := by
-  refine List.mem_filter.mpr ⟨?_, decide_eq_true hfeas⟩
-  rcases Nat.le_succ_iff.mp h2 with hle1 | hc2
-  · exact List.mem_append_left _ (mem_sublistsLen_toFinset_of_subset hu hsub (by omega))
-  · exact List.mem_append_right _ (mem_sublistsLen_toFinset_of_subset hu hsub hc2)
+    S ∈ smallSeeds w B u :=
+  List.mem_filter.mpr ⟨(Nat.le_succ_iff.mp h2).elim
+    (fun h => List.mem_append_left _ (mem_sublistsLen_toFinset_of_subset hu hsub (by omega)))
+    (fun h => List.mem_append_right _ (mem_sublistsLen_toFinset_of_subset hu hsub h)),
+    decide_eq_true hfeas⟩
 
 private theorem mem_tripleSeeds_of_subset {β : Type*} [AddCommMonoid β] [LE β] [DecidableLE β]
     {w : α → β} {B : β} {u : List α} (hu : u.Nodup) {S₀ : Finset α}
@@ -499,81 +457,66 @@ end ScanAndSublists
 section Bridges
 
 private theorem readWeights_eq_of_mem {α β : Type*} [DecidableEq α] [Zero β]
-    (w : α → β) {u : List α} {x : α} (hx : x ∈ u) : readWeights w u x = w x := by
-  induction u with
-  | nil => cases hx
-  | cons a as ih =>
+    (w : α → β) : ∀ {u : List α} {x : α}, x ∈ u → readWeights w u x = w x
+  | [], _, hx => nomatch hx
+  | _ :: _, _, hx => by
     simp only [readWeights]
-    rcases List.mem_cons.mp hx with rfl | hmem
-    · simp
-    · split_ifs with hxa
-      · subst hxa; rfl
-      · exact ih hmem
-
-private theorem modularSum_congr_weight {α β : Type*} [AddCommMonoid β]
-    {w₁ w₂ : α → β} {S : Finset α} (h : ∀ x ∈ S, w₁ x = w₂ x) :
-    modularSum w₁ S = modularSum w₂ S :=
-  Finset.sum_congr rfl fun x hx => h x hx
+    split_ifs with hxa
+    · exact hxa ▸ rfl
+    · exact readWeights_eq_of_mem w ((List.mem_cons.mp hx).resolve_left hxa)
 
 private theorem filter_modularSum_congr_weight {α β : Type*} [DecidableEq α] [AddCommMonoid β]
     [LE β] [DecidableLE β] {w₁ w₂ : α → β} {B : β} {u : List α} {L : List (Finset α)}
     (hu : ∀ x ∈ u, w₁ x = w₂ x) (hL : ∀ S ∈ L, S ⊆ u.toFinset) :
     L.filter (fun S => modularSum w₁ S ≤ B) = L.filter (fun S => modularSum w₂ S ≤ B) :=
   List.filter_congr fun S hS => by
-    rw [modularSum_congr_weight fun x hx => hu x (List.mem_toFinset.mp (hL S hS hx))]
+    rw [show modularSum w₁ S = modularSum w₂ S from
+      Finset.sum_congr rfl fun x hx => hu x (List.mem_toFinset.mp (hL S hS hx))]
 
 private theorem densityGreedyLoop_congr_weight {α β : Type*} [DecidableEq α]
     [Field β] [LinearOrder β]
-    (f : Finset α → β) {w₁ w₂ : α → β} (B : β) (fuel : ℕ)
-    (S : Finset α) (valS wS : β) (rem : List α)
-    (hrem : ∀ x ∈ rem, w₁ x = w₂ x) :
-    densityGreedyLoop f w₁ B fuel S valS wS rem =
-      densityGreedyLoop f w₂ B fuel S valS wS rem := by
-  induction fuel generalizing S valS wS rem with
-  | zero => rfl
-  | succ fuel ih =>
-    cases rem with
-    | nil => rfl
-    | cons c₀ cs =>
-      have hscan : bestDensity f w₁ S valS c₀ cs = bestDensity f w₂ S valS c₀ cs :=
-        scanMax_congr c₀ (f (insert c₀ S)) cs (fun _ _ => rfl)
-          (by rw [hrem c₀ List.mem_cons_self])
-          (fun x hx => by rw [hrem x (List.mem_cons_of_mem c₀ hx)])
-      have hp_mem := (bestDensity_spec f w₁ S valS c₀ cs).1
-      rw [densityGreedyLoop, densityGreedyLoop]
-      dsimp only
-      rw [← hscan, hrem _ hp_mem]
-      split_ifs <;> exact ih _ _ _ _ fun x hx => hrem x (List.mem_filter.mp hx).1
+    (f : Finset α → β) {w₁ w₂ : α → β} (B : β) :
+    ∀ (fuel : ℕ) (S : Finset α) (valS wS : β) (rem : List α),
+      (∀ x ∈ rem, w₁ x = w₂ x) →
+      densityGreedyLoop f w₁ B fuel S valS wS rem =
+        densityGreedyLoop f w₂ B fuel S valS wS rem
+  | 0, _, _, _, _, _ => rfl
+  | _ + 1, _, _, _, [], _ => rfl
+  | fuel + 1, S, valS, wS, c₀ :: cs, hrem => by
+    have hscan : bestDensity f w₁ S valS c₀ cs = bestDensity f w₂ S valS c₀ cs :=
+      scanMax_congr c₀ (f (insert c₀ S)) cs (fun _ _ => rfl) (by rw [hrem c₀ List.mem_cons_self])
+        (fun x hx => by rw [hrem x (List.mem_cons_of_mem c₀ hx)])
+    simp only [densityGreedyLoop, ← hscan, hrem _ (bestDensity_spec f w₁ S valS c₀ cs).1]
+    split_ifs <;> exact densityGreedyLoop_congr_weight f B fuel _ _ _ _
+      fun x hx => hrem x (List.mem_filter.mp hx).1
 
 private theorem tripleSeedStep_congr_weight {α β : Type*} [DecidableEq α]
     [Field β] [LinearOrder β] (f : Finset α → β) {w₁ w₂ : α → β} (B : β) (u : List α)
     {S₀ : Finset α} (hu : ∀ x ∈ u, w₁ x = w₂ x) (hS₀ : S₀ ⊆ u.toFinset) :
     tripleSeedStep f w₁ B u S₀ = tripleSeedStep f w₂ B u S₀ := by
   have hw₀ : modularSum w₁ S₀ = modularSum w₂ S₀ :=
-    modularSum_congr_weight fun x hx => hu x (List.mem_toFinset.mp (hS₀ hx))
+    Finset.sum_congr rfl fun x hx => hu x (List.mem_toFinset.mp (hS₀ hx))
   have hcand : seedCand w₁ B u S₀ = seedCand w₂ B u S₀ :=
     List.filter_congr fun x hx => by rw [hw₀, hu x (List.mem_filter.mp hx).1]
-  have hfilt : seedFilt f w₁ B u S₀ = seedFilt f w₂ B u S₀ := by rw [seedFilt, seedFilt, hcand]
-  rw [tripleSeedStep, tripleSeedStep, hfilt, hw₀]
+  simp only [tripleSeedStep, seedFilt, hcand, hw₀]
   exact densityGreedyLoop_congr_weight f B _ S₀ (f S₀) (modularSum w₂ S₀) _
     fun x hx => hu x (mem_seedFilt hx).1
 
 section MonadicBridges
 
 private theorem readWeightsM_pure {α β : Type} {m : Type → Type*} [Monad m] [LawfulMonad m]
-    [DecidableEq α] [Zero β] (w : α → β) (u : List α) :
-    readWeightsM (fun x => (pure (w x) : m β)) u = pure (readWeights w u) := by
-  induction u with
-  | nil => rfl
-  | cons x xs ih => simp [readWeightsM, readWeights, ih]
+    [DecidableEq α] [Zero β] (w : α → β) : ∀ (u : List α),
+      readWeightsM (fun x => (pure (w x) : m β)) u = pure (readWeights w u)
+  | [] => rfl
+  | x :: xs => by simp [readWeightsM, readWeights, readWeightsM_pure w xs]
 
 private theorem map_readWeightsM {α β : Type} {m n : Type → Type*} [Monad m] [Monad n]
     [DecidableEq α] [Zero β] {φ : {γ : Type} → m γ → n γ} (hφ : IsMonadHom m n φ)
-    (getWeight : α → m β) (u : List α) :
-    φ (readWeightsM getWeight u) = readWeightsM (fun x => φ (getWeight x)) u := by
-  induction u with
-  | nil => exact hφ.map_pure _
-  | cons x xs ih => simp only [readWeightsM, hφ.map_bind, hφ.map_pure, ih]
+    (getWeight : α → m β) : ∀ (u : List α),
+      φ (readWeightsM getWeight u) = readWeightsM (fun x => φ (getWeight x)) u
+  | [] => hφ.map_pure _
+  | x :: xs => by
+    simp only [readWeightsM, hφ.map_bind, hφ.map_pure, map_readWeightsM hφ getWeight xs]
 
 private theorem evalPairM_pure {ι α β : Type} {m : Type → Type*} [Monad m] [LawfulMonad m]
     (f : Finset α → β) (toSet : ι → Finset α) (x : ι) :
@@ -588,52 +531,47 @@ private theorem map_evalPairM {ι α β : Type} {m n : Type → Type*} [Monad m]
 
 private theorem scanMaxM_pure {ι γ β : Type} {m : Type → Type*} [Monad m] [LawfulMonad m]
     [LT β] [DecidableLT β] {stepM : ι → m (γ × β)} {step : ι → γ × β}
-    (hstep : ∀ x, stepM x = pure (step x)) (score : γ → β → β)
-    (best : γ) (bestVal : β) (xs : List ι) :
-    scanMaxM stepM score best bestVal xs = pure (scanMax step score best bestVal xs) := by
-  induction xs generalizing best bestVal with
-  | nil => rfl
-  | cons x xs ih =>
+    (hstep : ∀ x, stepM x = pure (step x)) (score : γ → β → β) :
+    ∀ (best : γ) (bestVal : β) (xs : List ι),
+      scanMaxM stepM score best bestVal xs = pure (scanMax step score best bestVal xs)
+  | _, _, [] => rfl
+  | _, _, _ :: xs => by
     simp only [scanMaxM, scanMax, hstep, pure_bind]
-    split_ifs <;> exact ih _ _
+    split_ifs <;> exact scanMaxM_pure hstep score _ _ xs
 
 private theorem map_scanMaxM {ι γ β : Type} {m n : Type → Type*} [Monad m] [Monad n]
     [LT β] [DecidableLT β] {φ : {δ : Type} → m δ → n δ} (hφ : IsMonadHom m n φ)
-    (step : ι → m (γ × β)) (score : γ → β → β) (best : γ) (bestVal : β) (xs : List ι) :
-    φ (scanMaxM step score best bestVal xs) =
-      scanMaxM (fun x => φ (step x)) score best bestVal xs := by
-  induction xs generalizing best bestVal with
-  | nil => exact hφ.map_pure _
-  | cons x xs ih =>
+    (step : ι → m (γ × β)) (score : γ → β → β) :
+    ∀ (best : γ) (bestVal : β) (xs : List ι),
+      φ (scanMaxM step score best bestVal xs) =
+        scanMaxM (fun x => φ (step x)) score best bestVal xs
+  | _, _, [] => hφ.map_pure _
+  | _, _, _ :: xs => by
     simp only [scanMaxM, hφ.map_bind]
     congr 1 with p : 1
-    split_ifs <;> exact ih _ _
+    split_ifs <;> exact map_scanMaxM hφ step score _ _ xs
 
 variable {α β : Type} [DecidableEq α] [Field β] [LinearOrder β]
   {m n : Type → Type*} [Monad m] [Monad n]
 
 private theorem densityGreedyLoopM_pure [LawfulMonad m] (f : Finset α → β) (w : α → β)
-    (B : β) (fuel : ℕ) (S : Finset α) (valS wS : β) (rem : List α) :
-    densityGreedyLoopM (fun T => (pure (f T) : m β)) w B fuel S valS wS rem =
-      pure (densityGreedyLoop f w B fuel S valS wS rem) := by
-  induction fuel generalizing S valS wS rem with
-  | zero => rfl
-  | succ fuel ih =>
-    cases rem with
-    | nil => rfl
-    | cons c₀ cs =>
-      simp only [densityGreedyLoopM, densityGreedyLoop, bestDensity, pure_bind,
-        scanMaxM_pure (evalPairM_pure (m := m) f (insert · S))]
-      split_ifs <;> exact ih _ _ _ _
+    (B : β) : ∀ (fuel : ℕ) (S : Finset α) (valS wS : β) (rem : List α),
+      densityGreedyLoopM (fun T => (pure (f T) : m β)) w B fuel S valS wS rem =
+        pure (densityGreedyLoop f w B fuel S valS wS rem)
+  | 0, _, _, _, _ => rfl
+  | _ + 1, _, _, _, [] => rfl
+  | fuel + 1, S, _, _, _ :: _ => by
+    simp only [densityGreedyLoopM, densityGreedyLoop, bestDensity, pure_bind,
+      scanMaxM_pure (evalPairM_pure (m := m) f (insert · S))]
+    split_ifs <;> exact densityGreedyLoopM_pure f w B fuel _ _ _ _
 
 private theorem filterByGainM_pure [LawfulMonad m] (f : Finset α → β)
-    (S₀ : Finset α) (v₀ : β) (cs : List α) :
-    filterByGainM (fun T => (pure (f T) : m β)) S₀ v₀ cs =
-      pure (cs.filter (fun x => 3 * (f (insert x S₀) - v₀) ≤ v₀)) := by
-  induction cs with
-  | nil => rfl
-  | cons x xs ih =>
-    simp only [filterByGainM, List.filter_cons, pure_bind, ih]
+    (S₀ : Finset α) (v₀ : β) : ∀ (cs : List α),
+      filterByGainM (fun T => (pure (f T) : m β)) S₀ v₀ cs =
+        pure (cs.filter (fun x => 3 * (f (insert x S₀) - v₀) ≤ v₀))
+  | [] => rfl
+  | x :: xs => by
+    simp only [filterByGainM, List.filter_cons, pure_bind, filterByGainM_pure f S₀ v₀ xs]
     by_cases h : 3 * (f (insert x S₀) - v₀) ≤ v₀ <;> simp [h]
 
 private theorem tripleSeedStepM_pure [LawfulMonad m] (f : Finset α → β) (w : α → β)
@@ -647,17 +585,12 @@ private theorem tripleSeedStepM_pure [LawfulMonad m] (f : Finset α → β) (w :
     (f : Finset α → β) (w : α → β) (B : β) (xs : List α) :
     knapsackGreedyM (fun T => (pure (f T) : m β)) (fun x => pure (w x)) B xs =
       pure (knapsackGreedy f w B xs) := by
-  unfold knapsackGreedyM knapsackGreedyBodyM knapsackGreedy
-  simp only [readWeightsM_pure, pure_bind]
-  have hfilt : xs.eraseDups.filter (fun x => readWeights w xs.eraseDups x ≤ B) =
-      xs.eraseDups.filter (fun x => w x ≤ B) :=
-    List.filter_congr fun x hx => by rw [readWeights_eq_of_mem w hx]
-  rw [hfilt]
+  simp only [knapsackGreedyM, knapsackGreedyBodyM, knapsackGreedy, readWeightsM_pure, pure_bind]
+  rw [List.filter_congr fun x hx => by rw [readWeights_eq_of_mem w hx]]
   cases h : xs.eraseDups.filter (fun x => w x ≤ B) with
   | nil => rfl
   | cons c₀ cs =>
-    simp only [pure_bind, scanMaxM_pure (evalPairM_pure (m := m) f id), id,
-      densityGreedyLoopM_pure]
+    simp only [pure_bind, scanMaxM_pure (evalPairM_pure (m := m) f id), id, densityGreedyLoopM_pure]
     rw [densityGreedyLoop_congr_weight f B (c₀ :: cs).length ∅ (f ∅) 0 (c₀ :: cs)
       (w₁ := readWeights w xs.eraseDups) (w₂ := w) fun x hx =>
         readWeights_eq_of_mem w (List.mem_filter.mp (h ▸ hx)).1]
@@ -672,17 +605,13 @@ private theorem tripleSeedStepM_pure [LawfulMonad m] (f : Finset α → β) (w :
     (f : Finset α → β) (w : α → β) (B : β) (xs : List α) :
     sviridenkoGreedyM (fun T => (pure (f T) : m β)) (fun x => pure (w x)) B xs =
       pure (sviridenkoGreedy f w B xs) := by
-  unfold sviridenkoGreedyM sviridenkoGreedyBodyM sviridenkoGreedy
-  simp only [readWeightsM_pure, pure_bind]
+  simp only [sviridenkoGreedyM, sviridenkoGreedyBodyM, sviridenkoGreedy, readWeightsM_pure,
+    pure_bind, smallSeeds, tripleSeeds]
   set u := xs.eraseDups
-  have hu : ∀ x ∈ u, readWeights w u x = w x := fun _ hx => readWeights_eq_of_mem w hx
-  have hsmall : smallSeeds (readWeights w u) B u = smallSeeds w B u :=
-    filter_modularSum_congr_weight hu fun _ hS =>
-      (List.mem_append.mp hS).elim subset_of_mem_sublistsLen_toFinset
-        subset_of_mem_sublistsLen_toFinset
-  have htriples : tripleSeeds (readWeights w u) B u = tripleSeeds w B u :=
-    filter_modularSum_congr_weight hu fun _ => subset_of_mem_sublistsLen_toFinset
-  rw [hsmall, htriples]
+  have hu : ∀ x ∈ u, readWeights w u x = w x := fun _ => readWeights_eq_of_mem w
+  rw [filter_modularSum_congr_weight hu fun _ hS => (List.mem_append.mp hS).elim
+        subset_of_mem_sublistsLen_toFinset subset_of_mem_sublistsLen_toFinset,
+      filter_modularSum_congr_weight hu fun _ => subset_of_mem_sublistsLen_toFinset]
   split_ifs
   · rfl
   · simp only [pure_bind, scanMaxM_pure (evalPairM_pure (m := m) f id), id,
@@ -698,29 +627,24 @@ private theorem tripleSeedStepM_pure [LawfulMonad m] (f : Finset α → β) (w :
     (fun x => Id.run (getWeight x)) B xs
 
 private theorem map_densityGreedyLoopM {φ : {γ : Type} → m γ → n γ} (hφ : IsMonadHom m n φ)
-    (evalSet : Finset α → m β) (w : α → β) (B : β) (fuel : ℕ)
-    (S : Finset α) (valS wS : β) (rem : List α) :
-    φ (densityGreedyLoopM evalSet w B fuel S valS wS rem) =
-      densityGreedyLoopM (fun T => φ (evalSet T)) w B fuel S valS wS rem := by
-  induction fuel generalizing S valS wS rem with
-  | zero => exact hφ.map_pure _
-  | succ fuel ih =>
-    cases rem with
-    | nil => exact hφ.map_pure _
-    | cons c₀ cs =>
-      simp only [densityGreedyLoopM, hφ.map_bind]
-      congr 1 with v₀ : 1
-      simp only [map_scanMaxM hφ, map_evalPairM hφ]
-      congr 1 with p : 1
-      split_ifs <;> exact ih _ _ _ _
+    (evalSet : Finset α → m β) (w : α → β) (B : β) :
+    ∀ (fuel : ℕ) (S : Finset α) (valS wS : β) (rem : List α),
+      φ (densityGreedyLoopM evalSet w B fuel S valS wS rem) =
+        densityGreedyLoopM (fun T => φ (evalSet T)) w B fuel S valS wS rem
+  | 0, _, _, _, _ => hφ.map_pure _
+  | _ + 1, _, _, _, [] => hφ.map_pure _
+  | fuel + 1, _, _, _, _ :: _ => by
+    simp only [densityGreedyLoopM, hφ.map_bind, map_scanMaxM hφ, map_evalPairM hφ]
+    congr 1 with v₀ : 1
+    congr 1 with p : 1
+    split_ifs <;> exact map_densityGreedyLoopM hφ evalSet w B fuel _ _ _ _
 
 private theorem map_filterByGainM {φ : {γ : Type} → m γ → n γ} (hφ : IsMonadHom m n φ)
-    (evalSet : Finset α → m β) (S₀ : Finset α) (v₀ : β) (cs : List α) :
-    φ (filterByGainM evalSet S₀ v₀ cs) = filterByGainM (fun T => φ (evalSet T)) S₀ v₀ cs := by
-  induction cs with
-  | nil => exact hφ.map_pure _
-  | cons x xs ih =>
-    simp only [filterByGainM, hφ.map_bind, ih]
+    (evalSet : Finset α → m β) (S₀ : Finset α) (v₀ : β) : ∀ (cs : List α),
+      φ (filterByGainM evalSet S₀ v₀ cs) = filterByGainM (fun T => φ (evalSet T)) S₀ v₀ cs
+  | [] => hφ.map_pure _
+  | _ :: xs => by
+    simp only [filterByGainM, hφ.map_bind, map_filterByGainM hφ evalSet S₀ v₀ xs]
     congr 1 with vx : 1
     congr 1 with rest : 1
     split_ifs <;> exact hφ.map_pure _
@@ -729,11 +653,7 @@ private theorem map_tripleSeedStepM {φ : {γ : Type} → m γ → n γ} (hφ : 
     (evalSet : Finset α → m β) (w : α → β) (B : β) (u : List α) (S₀ : Finset α) :
     φ (tripleSeedStepM evalSet w B u S₀) =
       tripleSeedStepM (fun T => φ (evalSet T)) w B u S₀ := by
-  simp only [tripleSeedStepM, hφ.map_bind]
-  congr 1 with v₀ : 1
-  rw [map_filterByGainM hφ]
-  congr 1 with filt : 1
-  exact map_densityGreedyLoopM hφ evalSet w B filt.length S₀ v₀ (modularSum w S₀) filt
+  simp only [tripleSeedStepM, hφ.map_bind, map_filterByGainM hφ, map_densityGreedyLoopM hφ]
 
 private theorem map_knapsackGreedyBodyM {φ : {γ : Type} → m γ → n γ} (hφ : IsMonadHom m n φ)
     (evalSet : Finset α → m β) (w : α → β) (B : β) (u : List α) :
@@ -742,7 +662,7 @@ private theorem map_knapsackGreedyBodyM {φ : {γ : Type} → m γ → n γ} (h�
   unfold knapsackGreedyBodyM
   cases u.filter (fun x => w x ≤ B) with
   | nil => exact hφ.map_pure _
-  | cons c₀ cs =>
+  | cons _ _ =>
     simp only [hφ.map_bind, hφ.map_pure, map_scanMaxM hφ, map_evalPairM hφ,
       map_densityGreedyLoopM hφ]
 
@@ -750,8 +670,7 @@ private theorem map_sviridenkoGreedyBodyM {φ : {γ : Type} → m γ → n γ} (
     (evalSet : Finset α → m β) (w : α → β) (B : β) (u : List α) :
     φ (sviridenkoGreedyBodyM evalSet w B u) =
       sviridenkoGreedyBodyM (fun T => φ (evalSet T)) w B u := by
-  unfold sviridenkoGreedyBodyM
-  dsimp only
+  simp only [sviridenkoGreedyBodyM]
   split_ifs
   · exact hφ.map_pure _
   · simp only [hφ.map_bind, hφ.map_pure, map_scanMaxM hφ, map_evalPairM hφ, map_tripleSeedStepM hφ]
@@ -783,41 +702,36 @@ section Feasibility
 variable {α β : Type*} [DecidableEq α] [Field β] [LinearOrder β]
 
 /-- Combined subset, value-cache, and budget-feasibility invariant of `densityGreedyLoop`. -/
-private theorem densityGreedyLoop_spec (f : Finset α → β) (w : α → β) (B : β) (fuel : ℕ)
-    {S : Finset α} {valS wS : β} {rem : List α} :
-    S ⊆ (densityGreedyLoop f w B fuel S valS wS rem).1 ∧
-    (densityGreedyLoop f w B fuel S valS wS rem).1 ⊆ S ∪ rem.toFinset ∧
-    (valS = f S → (densityGreedyLoop f w B fuel S valS wS rem).2 =
-      f (densityGreedyLoop f w B fuel S valS wS rem).1) ∧
-    (wS = modularSum w S → wS ≤ B → (∀ x ∈ rem, x ∉ S) →
-      modularSum w (densityGreedyLoop f w B fuel S valS wS rem).1 ≤ B) := by
-  induction fuel generalizing S valS wS rem with
-  | zero => exact ⟨Finset.Subset.refl S, Finset.subset_union_left, id, fun hw hf _ => hw ▸ hf⟩
-  | succ fuel ih =>
-    cases rem with
-    | nil => exact ⟨Finset.Subset.refl S, Finset.subset_union_left, id, fun hw hf _ => hw ▸ hf⟩
-    | cons c₀ cs =>
-      simp only [densityGreedyLoop]
-      set p := bestDensity f w S valS c₀ cs
-      obtain ⟨hp_mem, hp_val, _⟩ := bestDensity_spec f w S valS c₀ cs
-      have hrem'_sub : ((c₀ :: cs).filter (· ≠ p.1)).toFinset ⊆ (c₀ :: cs).toFinset := fun x hx =>
-        List.mem_toFinset.mpr (List.mem_filter.mp (List.mem_toFinset.mp hx)).1
-      split_ifs with hfit
-      · obtain ⟨hsub1, hsub2, hval, hfeas⟩ := ih (S := insert p.1 S) (valS := p.2)
-          (wS := wS + w p.1) (rem := (c₀ :: cs).filter (· ≠ p.1))
-        refine ⟨(Finset.subset_insert p.1 S).trans hsub1, hsub2.trans ?_, fun _ => hval hp_val,
-          fun hw _ hdisj => hfeas ?_ hfit (disj_filter_ne_insert hdisj)⟩
-        · intro x hx
-          rcases Finset.mem_union.mp hx with hx1 | hx2
-          · rcases Finset.mem_insert.mp hx1 with rfl | hxS
-            · exact Finset.mem_union_right _ (List.mem_toFinset.mpr hp_mem)
-            · exact Finset.mem_union_left _ hxS
-          · exact Finset.mem_union_right _ (hrem'_sub hx2)
-        · rw [hw, modularSum_insert_of_notMem w (hdisj p.1 hp_mem)]
-      · obtain ⟨hsub1, hsub2, hval, hfeas⟩ :=
-          ih (S := S) (valS := valS) (wS := wS) (rem := (c₀ :: cs).filter (· ≠ p.1))
-        exact ⟨hsub1, hsub2.trans (Finset.union_subset_union_right hrem'_sub), hval,
-          fun hw hf hdisj => hfeas hw hf fun x hx => hdisj x (List.mem_filter.mp hx).1⟩
+private theorem densityGreedyLoop_spec (f : Finset α → β) (w : α → β) (B : β) :
+    ∀ (fuel : ℕ) {S : Finset α} {valS wS : β} {rem : List α},
+      S ⊆ (densityGreedyLoop f w B fuel S valS wS rem).1 ∧
+      (densityGreedyLoop f w B fuel S valS wS rem).1 ⊆ S ∪ rem.toFinset ∧
+      (valS = f S → (densityGreedyLoop f w B fuel S valS wS rem).2 =
+        f (densityGreedyLoop f w B fuel S valS wS rem).1) ∧
+      (wS = modularSum w S → wS ≤ B → (∀ x ∈ rem, x ∉ S) →
+        modularSum w (densityGreedyLoop f w B fuel S valS wS rem).1 ≤ B)
+  | 0, _, _, _, _ => ⟨Finset.Subset.refl _, Finset.subset_union_left, id, fun hw hf _ => hw ▸ hf⟩
+  | _ + 1, _, _, _, [] =>
+    ⟨Finset.Subset.refl _, Finset.subset_union_left, id, fun hw hf _ => hw ▸ hf⟩
+  | fuel + 1, S, valS, wS, c₀ :: cs => by
+    simp only [densityGreedyLoop]
+    set p := bestDensity f w S valS c₀ cs
+    obtain ⟨hp_mem, hp_val, _⟩ := bestDensity_spec f w S valS c₀ cs
+    have hrem'_sub : ((c₀ :: cs).filter (· ≠ p.1)).toFinset ⊆ (c₀ :: cs).toFinset := fun _ hx =>
+      List.mem_toFinset.mpr (List.mem_filter.mp (List.mem_toFinset.mp hx)).1
+    split_ifs with hfit
+    · obtain ⟨hsub1, hsub2, hval, hfeas⟩ := densityGreedyLoop_spec f w B fuel
+        (S := insert p.1 S) (valS := p.2) (wS := wS + w p.1) (rem := (c₀ :: cs).filter (· ≠ p.1))
+      exact ⟨(Finset.subset_insert p.1 S).trans hsub1, hsub2.trans (Finset.union_subset
+          (Finset.insert_subset (Finset.mem_union_right _ (List.mem_toFinset.mpr hp_mem))
+            Finset.subset_union_left) (hrem'_sub.trans Finset.subset_union_right)),
+        fun _ => hval hp_val, fun hw _ hdisj =>
+          hfeas (hw ▸ (modularSum_insert_of_notMem w (hdisj p.1 hp_mem)).symm) hfit
+            (disj_filter_ne_insert hdisj)⟩
+    · obtain ⟨hsub1, hsub2, hval, hfeas⟩ := densityGreedyLoop_spec f w B fuel
+        (S := S) (valS := valS) (wS := wS) (rem := (c₀ :: cs).filter (· ≠ p.1))
+      exact ⟨hsub1, hsub2.trans (Finset.union_subset_union_right hrem'_sub), hval,
+        fun hw hf hdisj => hfeas hw hf fun x hx => hdisj x (List.mem_filter.mp hx).1⟩
 
 /-- Shared specification of `knapsackGreedy` covering subset containment, budget feasibility,
 singletons, and the density greedy branch. -/
@@ -828,46 +742,41 @@ private theorem knapsackGreedy_spec (f : Finset α → β) (w : α → β) (B : 
     (0 ≤ B → modularSum w out ≤ B) ∧
     (∀ x ∈ feas, f {x} ≤ f out) ∧
     (feas ≠ [] → f (densityGreedyLoop f w B feas.length ∅ (f ∅) 0 feas).1 ≤ f out) := by
-  dsimp only
-  unfold knapsackGreedy
+  simp only [knapsackGreedy]
+  rw [← List.toFinset_eraseDups xs]
   cases h : xs.eraseDups.filter (fun x => w x ≤ B) with
   | nil =>
-    dsimp only
     exact ⟨Finset.empty_subset _, fun hB => by simpa [modularSum] using hB,
-      fun _ hx => (List.not_mem_nil hx).elim, fun hne => (hne rfl).elim⟩
+      (fun _ hx => nomatch hx), fun hne => (hne rfl).elim⟩
   | cons c₀ cs =>
     dsimp only
-    set feas := c₀ :: cs
-    have hfeas_mem : ∀ x ∈ feas, x ∈ xs.toFinset ∧ w x ≤ B := fun x hx => by
-      obtain ⟨hxu, hwx⟩ := List.mem_filter.mp (h ▸ hx)
-      exact ⟨List.toFinset_eraseDups xs ▸ List.mem_toFinset.mpr hxu, of_decide_eq_true hwx⟩
+    have hfeas : ∀ x ∈ c₀ :: cs, x ∈ xs.eraseDups.toFinset ∧ w x ≤ B := fun x hx =>
+      let ⟨hxu, hwx⟩ := List.mem_filter.mp (h ▸ hx)
+      ⟨List.mem_toFinset.mpr hxu, of_decide_eq_true hwx⟩
+    have hpt : ∀ x ∈ c₀ :: cs, ({x} : Finset α) ⊆ xs.eraseDups.toFinset ∧
+        modularSum w ({x} : Finset α) ≤ B ∧ f {x} = f {x} := fun x hx =>
+      ⟨Finset.singleton_subset_iff.mpr (hfeas x hx).1,
+        by simpa [modularSum] using (hfeas x hx).2, rfl⟩
     set sing := scanMax (fun S => (S, f S)) (fun _ v => v) {c₀} (f {c₀}) (cs.map ({·}))
-    set grd := densityGreedyLoop f w B feas.length ∅ (f ∅) 0 feas
-    have hsing_inv : sing.1 ⊆ xs.toFinset ∧ modularSum w sing.1 ≤ B ∧ sing.2 = f sing.1 := by
-      have h1 : ∀ x ∈ feas, ({x} : Finset α) ⊆ xs.toFinset ∧ modularSum w {x} ≤ B ∧
-          f {x} = f {x} := fun x hx =>
-        ⟨Finset.singleton_subset_iff.mpr (hfeas_mem x hx).1,
-          by simpa [modularSum] using (hfeas_mem x hx).2, rfl⟩
-      refine scanMax_inv (fun p => p.1 ⊆ xs.toFinset ∧ modularSum w p.1 ≤ B ∧ p.2 = f p.1)
-        (h1 c₀ List.mem_cons_self) fun S hS => ?_
-      obtain ⟨x, hx, rfl⟩ := List.mem_map.mp hS
-      exact h1 x (List.mem_cons_of_mem c₀ hx)
+    obtain ⟨hs_sub, hs_feas, hs_val⟩ : sing.1 ⊆ xs.eraseDups.toFinset ∧ modularSum w sing.1 ≤ B ∧
+        sing.2 = f sing.1 :=
+      scanMax_inv (fun p => p.1 ⊆ xs.eraseDups.toFinset ∧ modularSum w p.1 ≤ B ∧ p.2 = f p.1)
+        (hpt c₀ List.mem_cons_self) fun _ hS =>
+          let ⟨x, hx, hEq⟩ := List.mem_map.mp hS
+          hEq ▸ hpt x (List.mem_cons_of_mem c₀ hx)
     obtain ⟨_, hgrd_sub, hgrd_val, hgrd_feas⟩ :=
-      densityGreedyLoop_spec f w B feas.length (S := ∅) (valS := f ∅) (wS := 0) (rem := feas)
-    have hgrd_sub' : grd.1 ⊆ xs.toFinset := hgrd_sub.trans <| Finset.union_subset
-      (Finset.empty_subset _) fun x hx => (hfeas_mem x (List.mem_toFinset.mp hx)).1
-    have hgrd_feas' : 0 ≤ B → modularSum w grd.1 ≤ B := fun hB =>
-      hgrd_feas (by simp) hB (fun _ _ => Finset.notMem_empty _)
-    have hgrd_eq : grd.2 = f grd.1 := hgrd_val rfl
-    have hsing_ge : ∀ x ∈ feas, f {x} ≤ sing.2 := fun x hx =>
+      densityGreedyLoop_spec f w B (c₀ :: cs).length (S := ∅) (valS := f ∅) (wS := 0)
+        (rem := c₀ :: cs)
+    have hsing_ge : ∀ x ∈ c₀ :: cs, f {x} ≤ sing.2 := fun x hx =>
       mem_cons_le_scanMax f (fun _ v => v) {c₀} (cs.map ({·})) {x}
-        (by simpa only [feas, List.map_cons] using List.mem_map_of_mem (f := ({·})) hx)
+        (by simpa only [List.map_cons] using List.mem_map_of_mem (f := ({·})) hx)
     split_ifs with hlt
-    · refine ⟨hgrd_sub', hgrd_feas', fun x hx => (hsing_ge x hx).trans (hgrd_eq ▸ hlt.le),
-        fun _ => le_rfl⟩
-    · refine ⟨hsing_inv.1, fun _ => hsing_inv.2.1,
-        fun x hx => hsing_inv.2.2 ▸ hsing_ge x hx,
-        fun _ => hsing_inv.2.2 ▸ hgrd_eq ▸ not_lt.mp hlt⟩
+    · exact ⟨hgrd_sub.trans (Finset.union_subset (Finset.empty_subset _) fun x hx =>
+          (hfeas x (List.mem_toFinset.mp hx)).1),
+        fun hB => hgrd_feas (by simp) hB fun _ _ => Finset.notMem_empty _,
+        fun x hx => (hsing_ge x hx).trans (hgrd_val rfl ▸ hlt.le), fun _ => le_rfl⟩
+    · exact ⟨hs_sub, fun _ => hs_feas, fun x hx => hs_val ▸ hsing_ge x hx,
+        fun _ => hs_val ▸ hgrd_val rfl ▸ not_lt.mp hlt⟩
 
 /-- Shared specification of `sviridenkoGreedy` covering feasibility, `≤ 2`-element subsets, and
 size-`3` greedy extensions. -/
@@ -879,67 +788,50 @@ private theorem sviridenkoGreedy_spec (f : Finset α → β) (w : α → β) (B 
     (∀ S : Finset α, S ⊆ xs.toFinset → S.card ≤ 2 → modularSum w S ≤ B → f S ≤ f out) ∧
     (∀ S₀ : Finset α, S₀ ⊆ xs.toFinset → S₀.card = 3 → modularSum w S₀ ≤ B →
       f (tripleSeedStep f w B u S₀).1 ≤ f out) := by
-  dsimp only
-  unfold sviridenkoGreedy
-  dsimp only
+  simp only [sviridenkoGreedy]
+  rw [← List.toFinset_eraseDups xs]
   set u := xs.eraseDups
   have hu_nodup : u.Nodup := List.nodup_eraseDups (l := xs)
-  set small := smallSeeds w B u
-  set triples := tripleSeeds w B u
-  have hu_sub : ∀ S : Finset α, S ⊆ xs.toFinset ↔ S ⊆ u.toFinset := fun S => by
-    simp [u, List.toFinset_eraseDups]
   split_ifs with hempty
   · obtain ⟨hsmall_e, htriples_e⟩ := Bool.and_eq_true_iff.mp hempty
     rw [List.isEmpty_iff] at hsmall_e htriples_e
-    refine ⟨Finset.empty_subset _, fun hB => by simpa [modularSum] using hB, ?_, ?_⟩
-    · intro S hS_sub hS_card hS_feas
-      by_cases h0 : S.card = 0
-      · rw [Finset.card_eq_zero.mp h0]
-      · have hmem : S ∈ small := mem_smallSeeds_of_subset hu_nodup ((hu_sub S).mp hS_sub)
-          (Nat.pos_of_ne_zero h0) hS_card hS_feas
-        rw [hsmall_e] at hmem; cases hmem
-    · intro S₀ hS₀_sub hS₀_card hS₀_feas
-      have hmem : S₀ ∈ triples :=
-        mem_tripleSeeds_of_subset hu_nodup ((hu_sub S₀).mp hS₀_sub) hS₀_card hS₀_feas
-      rw [htriples_e] at hmem; cases hmem
-  · set best1 := scanMax (fun S => (S, f S)) (fun _ v => v) ∅ (f ∅) small
-    have hb1_inv : best1.1 ⊆ u.toFinset ∧ (0 ≤ B → modularSum w best1.1 ≤ B) ∧
-        best1.2 = f best1.1 :=
-      scanMax_inv (fun p => p.1 ⊆ u.toFinset ∧ (0 ≤ B → modularSum w p.1 ≤ B) ∧ p.2 = f p.1)
-        ⟨Finset.empty_subset _, fun hB => by simpa [modularSum] using hB, rfl⟩
-        fun S hS =>
-          ⟨(List.mem_append.mp (List.mem_filter.mp hS).1).elim
-            subset_of_mem_sublistsLen_toFinset subset_of_mem_sublistsLen_toFinset,
-            fun _ => of_decide_eq_true (List.mem_filter.mp hS).2, rfl⟩
-    set res := scanMax (tripleSeedStep f w B u) (fun _ v => v) best1.1 best1.2 triples
-    have hres_inv : res.1 ⊆ u.toFinset ∧ (0 ≤ B → modularSum w res.1 ≤ B) ∧ res.2 = f res.1 := by
-      refine scanMax_inv (fun p => p.1 ⊆ u.toFinset ∧ (0 ≤ B → modularSum w p.1 ≤ B) ∧
-        p.2 = f p.1) hb1_inv fun S₀ hS₀ => ?_
-      have hS₀_sub := subset_of_mem_sublistsLen_toFinset (List.mem_filter.mp hS₀).1
-      have hS₀_feas : modularSum w S₀ ≤ B := of_decide_eq_true (List.mem_filter.mp hS₀).2
-      obtain ⟨_, hp_sub, hp_val, hp_feas⟩ :=
+    exact ⟨Finset.empty_subset _, fun hB => by simpa [modularSum] using hB,
+      fun S hS_sub hS_card hS_feas => if h0 : S.card = 0 then (Finset.card_eq_zero.mp h0) ▸ le_rfl
+        else absurd (mem_smallSeeds_of_subset hu_nodup hS_sub (Nat.pos_of_ne_zero h0) hS_card
+          hS_feas) (hsmall_e ▸ List.not_mem_nil),
+      fun S₀ hS₀_sub hS₀_card hS₀_feas => absurd (mem_tripleSeeds_of_subset hu_nodup hS₀_sub
+        hS₀_card hS₀_feas) (htriples_e ▸ List.not_mem_nil)⟩
+  · let P (p : Finset α × β) : Prop :=
+      p.1 ⊆ u.toFinset ∧ (0 ≤ B → modularSum w p.1 ≤ B) ∧ p.2 = f p.1
+    set best1 := scanMax (fun S => (S, f S)) (fun _ v => v) ∅ (f ∅) (smallSeeds w B u)
+    have htr_val (S₀ : Finset α) :
+        (tripleSeedStep f w B u S₀).2 = f (tripleSeedStep f w B u S₀).1 :=
+      (densityGreedyLoop_spec f w B (seedFilt f w B u S₀).length).2.2.1 rfl
+    have hb1_inv : P best1 := scanMax_inv P
+      ⟨Finset.empty_subset _, fun hB => by simpa [modularSum] using hB, rfl⟩
+      fun _ hS => ⟨(List.mem_append.mp (List.mem_filter.mp hS).1).elim
+        subset_of_mem_sublistsLen_toFinset subset_of_mem_sublistsLen_toFinset,
+        fun _ => of_decide_eq_true (List.mem_filter.mp hS).2, rfl⟩
+    set res := scanMax (tripleSeedStep f w B u) (fun _ v => v) best1.1 best1.2 (tripleSeeds w B u)
+    have hres_inv : P res := scanMax_inv P hb1_inv fun S₀ hS₀ =>
+      let ⟨_, hp_sub, _, hp_feas⟩ :=
         densityGreedyLoop_spec f w B (seedFilt f w B u S₀).length (S := S₀) (valS := f S₀)
           (wS := modularSum w S₀) (rem := seedFilt f w B u S₀)
-      exact ⟨hp_sub.trans (Finset.union_subset hS₀_sub fun x hx =>
-          List.mem_toFinset.mpr (mem_seedFilt (List.mem_toFinset.mp hx)).1),
-        fun _ => hp_feas rfl hS₀_feas fun x hx => (mem_seedFilt hx).2.1, hp_val rfl⟩
-    have hb1_le_res : best1.2 ≤ res.2 :=
-      le_scanMax (tripleSeedStep f w B u) (fun _ v => v) best1.1 best1.2 triples
-    refine ⟨(hu_sub _).mpr hres_inv.1, hres_inv.2.1, ?_, ?_⟩
-    · intro S hS_sub hS_card hS_feas
-      rw [← hres_inv.2.2]
-      refine (mem_cons_le_scanMax f (fun _ v => v) ∅ small S ?_).trans hb1_le_res
-      by_cases h0 : S.card = 0
-      · rw [Finset.card_eq_zero.mp h0]; exact List.mem_cons_self
-      · exact List.mem_cons_of_mem ∅ (mem_smallSeeds_of_subset hu_nodup ((hu_sub S).mp hS_sub)
-          (Nat.pos_of_ne_zero h0) hS_card hS_feas)
-    · intro S₀ hS₀_sub hS₀_card hS₀_feas
-      rw [← hres_inv.2.2]
-      have hval := (densityGreedyLoop_spec f w B (seedFilt f w B u S₀).length
-        (S := S₀) (valS := f S₀) (wS := modularSum w S₀) (rem := seedFilt f w B u S₀)).2.2.1 rfl
-      rw [← hval]
-      exact forall_le_scanMax (tripleSeedStep f w B u) (fun _ v => v) best1.1 best1.2 triples S₀
-        (mem_tripleSeeds_of_subset hu_nodup ((hu_sub S₀).mp hS₀_sub) hS₀_card hS₀_feas)
+      ⟨hp_sub.trans (Finset.union_subset
+          (subset_of_mem_sublistsLen_toFinset (List.mem_filter.mp hS₀).1)
+          fun _ hx => List.mem_toFinset.mpr (mem_seedFilt (List.mem_toFinset.mp hx)).1),
+        fun _ => hp_feas rfl (of_decide_eq_true (List.mem_filter.mp hS₀).2)
+          fun _ hx => (mem_seedFilt hx).2.1,
+        htr_val S₀⟩
+    obtain ⟨hb1_le, htr_le⟩ := scanMax_le (tripleSeedStep f w B u) (fun _ v => v)
+      best1.1 best1.2 (tripleSeeds w B u)
+    exact ⟨hres_inv.1, hres_inv.2.1, fun S hS_sub hS_card hS_feas => hres_inv.2.2 ▸
+        (mem_cons_le_scanMax f (fun _ v => v) ∅ (smallSeeds w B u) S
+          (if h0 : S.card = 0 then (Finset.card_eq_zero.mp h0) ▸ List.mem_cons_self
+          else List.mem_cons_of_mem ∅ (mem_smallSeeds_of_subset hu_nodup hS_sub
+            (Nat.pos_of_ne_zero h0) hS_card hS_feas))).trans hb1_le,
+      fun S₀ hS₀_sub hS₀_card hS₀_feas => hres_inv.2.2 ▸ htr_val S₀ ▸
+        htr_le S₀ (mem_tripleSeeds_of_subset hu_nodup hS₀_sub hS₀_card hS₀_feas)⟩
 
 /-- The output of `knapsackGreedy` is a subset of the ground list `xs`. -/
 theorem knapsackGreedy_subset_toFinset (f : Finset α → β) (w : α → β) (B : β) (xs : List α) :
@@ -971,9 +863,8 @@ variable {α : Type*} [DecidableEq α]
 
 private theorem length_filter_ne_of_nodup {rem : List α} (hnodup : rem.Nodup)
     {e : α} (he : e ∈ rem) : (rem.filter (· ≠ e)).length = rem.length - 1 := by
-  have hfin : (rem.filter (· ≠ e)).toFinset = rem.toFinset.erase e := by
-    ext x
-    simp [and_comm]
+  have hfin : (rem.filter (· ≠ e)).toFinset = rem.toFinset.erase e :=
+    Finset.ext fun _ => by simp [and_comm]
   rw [← List.toFinset_card_of_nodup (hnodup.filter _), hfin,
     Finset.card_erase_of_mem (List.mem_toFinset.mpr he), List.toFinset_card_of_nodup hnodup]
 
@@ -989,31 +880,19 @@ private theorem sub_insert_le_one_sub_div_mul
     (hsum_le : modularSum w (OPT \ S) ≤ B') :
     f OPT - f (insert best S) ≤ (1 - w best / B') * (f OPT - f S) := by
   have hgain_nn : 0 ≤ f (insert best S) - f S := sub_nonneg.mpr (hmono (Finset.subset_insert _ _))
-  have h1 : f OPT - f S ≤ modularSum w (OPT \ S) * ((f (insert best S) - f S) / w best) := calc
-    f OPT - f S ≤ ∑ x ∈ OPT \ S, marginalGain f S x :=
-      hf.sub_le_sum_marginalGain_of_monotone hmono S OPT
-    _ ≤ ∑ x ∈ OPT \ S, w x * ((f (insert best S) - f S) / w best) :=
-      Finset.sum_le_sum fun x hx => by
-        have := (div_le_iff₀ (hw_opt x hx)).mp (hmax x hx)
-        linarith [show marginalGain f S x = f (insert x S) - f S from rfl]
-    _ = modularSum w (OPT \ S) * ((f (insert best S) - f S) / w best) := by
-      rw [← Finset.sum_mul, modularSum]
-  have h2 := mul_le_mul_of_nonneg_right hsum_le (div_nonneg hgain_nn hw_best.le)
-  have hmul := mul_le_mul_of_nonneg_left (h1.trans h2) (div_nonneg hw_best.le hB'.le)
+  have h1 : f OPT - f S ≤ modularSum w (OPT \ S) * ((f (insert best S) - f S) / w best) := by
+    rw [modularSum, Finset.sum_mul]
+    refine (hf.sub_le_sum_marginalGain_of_monotone hmono S OPT).trans
+      (Finset.sum_le_sum fun x hx => ?_)
+    have hle := (div_le_iff₀ (hw_opt x hx)).mp (hmax x hx)
+    simp only [marginalGain]
+    linarith
+  have hmul := mul_le_mul_of_nonneg_left
+    (h1.trans (mul_le_mul_of_nonneg_right hsum_le (div_nonneg hgain_nn hw_best.le)))
+    (div_nonneg hw_best.le hB'.le)
   have hrhs : w best / B' * (B' * ((f (insert best S) - f S) / w best)) =
       f (insert best S) - f S := by field_simp [hB'.ne', hw_best.ne']
   linarith
-
-private theorem exp_contraction_step {d₀ d₁ d₂ c wS w₀ B' : ℝ}
-    (hstep : d₂ ≤ (1 - c / B') * d₁) (hd₁ : 0 ≤ d₁)
-    (hinv : d₁ ≤ Real.exp (-(wS - w₀) / B') * d₀) :
-    d₂ ≤ Real.exp (-(wS + c - w₀) / B') * d₀ := calc
-  d₂ ≤ (1 - c / B') * d₁ := hstep
-  _ ≤ Real.exp (-(c / B')) * d₁ := mul_le_mul_of_nonneg_right (Real.one_sub_le_exp_neg _) hd₁
-  _ ≤ Real.exp (-(c / B')) * (Real.exp (-(wS - w₀) / B') * d₀) :=
-    mul_le_mul_of_nonneg_left hinv (Real.exp_pos _).le
-  _ = Real.exp (-(wS + c - w₀) / B') * d₀ := by
-    rw [← mul_assoc, ← Real.exp_add, show -(c / B') + -(wS - w₀) / B' = -(wS + c - w₀) / B' by ring]
 
 /-- Inductive exponential-invariant proof for `densityGreedyLoop`: either the output beats `f OPT`,
 or the first rejected element `e* ∈ rem` satisfies
@@ -1025,83 +904,71 @@ private theorem densityGreedyLoop_master
     (hw_opt : ∀ x ∈ OPT \ S₀, 0 < w x) :
     ∀ (fuel : ℕ) (S : Finset α) (rem : List α),
       fuel = rem.length → rem.Nodup → S₀ ⊆ S →
-      (∀ x ∈ rem, x ∉ S) → (∀ x ∈ rem, 0 < w x) →
-      (∀ x ∈ rem, modularSum w S₀ + w x ≤ B) →
-      OPT \ S ⊆ rem.toFinset →
-      (∀ _ : 0 < B - modularSum w S₀,
-        f OPT - f S ≤
-          Real.exp (-(modularSum w S - modularSum w S₀) / (B - modularSum w S₀)) *
-            (f OPT - f S₀)) →
+      (∀ x ∈ rem, x ∉ S) → (∀ x ∈ rem, 0 < w x) → OPT \ S ⊆ rem.toFinset →
+      f OPT - f S ≤
+        Real.exp (-(modularSum w S - modularSum w S₀) / (B - modularSum w S₀)) *
+          (f OPT - f S₀) →
       f OPT ≤ f (densityGreedyLoop f w B fuel S (f S) (modularSum w S) rem).1 ∨
         ∃ e ∈ rem,
           (1 - Real.exp (-1)) * f OPT + Real.exp (-1) * f S₀ ≤
             f (densityGreedyLoop f w B fuel S (f S) (modularSum w S) rem).1 +
-              marginalGain f S₀ e := by
-  intro fuel
-  induction fuel with
-  | zero =>
-    intro S rem hfuel _ _ _ _ _ hOPT_rem _
-    obtain rfl : rem = [] := List.eq_nil_of_length_eq_zero hfuel.symm
-    exact Or.inl <| by
+              marginalGain f S₀ e
+  | 0, _, [], _, _, _, _, _, hOPT_rem, _ => Or.inl <| by
       simpa [densityGreedyLoop] using hmono (Finset.sdiff_eq_empty_iff_subset.mp
         (Finset.subset_empty.mp (by simpa using hOPT_rem)))
-  | succ fuel ih =>
-    intro S rem hfuel hnodup hS₀S hdisj hw_rem hrem_feas hOPT_rem hinv
-    cases rem with
-    | nil => cases hfuel
-    | cons c₀ cs =>
-      have hB' : 0 < B - modularSum w S₀ := by
-        linarith [hw_rem c₀ List.mem_cons_self, hrem_feas c₀ List.mem_cons_self]
-      by_cases hdone : f OPT ≤ f S
-      · exact Or.inl (hdone.trans (hmono (densityGreedyLoop_spec f w B (fuel + 1)).1))
-      · push Not at hdone
-        set p := bestDensity f w S (f S) c₀ cs
-        obtain ⟨hp_mem, hp_val, hp_max⟩ := bestDensity_spec f w S (f S) c₀ cs
-        have hp_notS : p.1 ∉ S := hdisj p.1 hp_mem
-        have hsdiff_sub : OPT \ S ⊆ OPT \ S₀ := Finset.sdiff_subset_sdiff Finset.Subset.rfl hS₀S
-        have hsum_le : modularSum w (OPT \ S) ≤ B - modularSum w S₀ := by
-          have h1 : modularSum w (OPT \ S) ≤ modularSum w (OPT \ S₀) :=
-            Finset.sum_le_sum_of_subset_of_nonneg hsdiff_sub fun x hx _ => (hw_opt x hx).le
-          have h2 : modularSum w (OPT \ S₀) + modularSum w S₀ = modularSum w OPT := by
-            simp only [modularSum, Finset.sum_sdiff hS₀_sub]
-          linarith
-        have hstep := sub_insert_le_one_sub_div_mul hf hmono hB' (hw_rem p.1 hp_mem)
-          (fun x hx => hw_opt x (hsdiff_sub hx))
-          (fun x hx => hp_val ▸ hp_max x (List.mem_toFinset.mp (hOPT_rem hx))) hsum_le
-        have hexp_step := exp_contraction_step hstep (sub_nonneg.mpr hdone.le) (hinv hB')
-        rw [densityGreedyLoop]
-        dsimp only
-        split_ifs with hfit
-        · set rem' := (c₀ :: cs).filter (· ≠ p.1)
-          have hw_ins := modularSum_insert_of_notMem w hp_notS
-          have hlen' : fuel = rem'.length := by
-            have h1 : rem'.length = (c₀ :: cs).length - 1 := length_filter_ne_of_nodup hnodup hp_mem
-            simp only [List.length_cons] at hfuel h1; omega
-          have hOPT_rem' : OPT \ insert p.1 S ⊆ rem'.toFinset := fun x hx => by
-            obtain ⟨hxO, hxI⟩ := Finset.mem_sdiff.mp hx
-            exact List.mem_toFinset.mpr (List.mem_filter.mpr
-              ⟨List.mem_toFinset.mp (hOPT_rem (Finset.mem_sdiff.mpr
-                ⟨hxO, fun h => hxI (Finset.mem_insert_of_mem h)⟩)),
-                decide_eq_true fun h => hxI (h ▸ Finset.mem_insert_self p.1 S)⟩)
-          have hrec := ih (insert p.1 S) rem' hlen' (hnodup.filter _)
-            (hS₀S.trans (Finset.subset_insert p.1 S)) (disj_filter_ne_insert hdisj)
-            (fun x hx => hw_rem x (List.mem_filter.mp hx).1)
-            (fun x hx => hrem_feas x (List.mem_filter.mp hx).1) hOPT_rem'
-            (fun _ => by simpa only [hw_ins] using hexp_step)
-          rw [hp_val, ← hw_ins]
-          exact hrec.imp_right fun ⟨e, he, hb⟩ => ⟨e, (List.mem_filter.mp he).1, hb⟩
-        · right
-          refine ⟨p.1, hp_mem, ?_⟩
-          have hexp_le : Real.exp
-              (-(modularSum w S + w p.1 - modularSum w S₀) / (B - modularSum w S₀)) ≤
-              Real.exp (-1) := Real.exp_le_exp.mpr ((div_le_iff₀ hB').mpr (by linarith))
-          have hgap := hexp_step.trans
-            (mul_le_mul_of_nonneg_right hexp_le (sub_nonneg.mpr (hmono hS₀_sub)))
-          have hmg : f (insert p.1 S) - f S ≤ marginalGain f S₀ p.1 :=
-            hf.marginalGain_le p.1 hS₀S hp_notS
-          have hS_le := hmono (densityGreedyLoop_spec f w B fuel (S := S) (valS := f S)
-            (wS := modularSum w S) (rem := (c₀ :: cs).filter (· ≠ p.1))).1
-          linarith
+  | 0, _, _ :: _, hfuel, _, _, _, _, _, _ => nomatch hfuel
+  | _ + 1, _, [], hfuel, _, _, _, _, _, _ => nomatch hfuel
+  | fuel + 1, S, c₀ :: cs, hfuel, hnodup, hS₀S, hdisj, hw_rem, hOPT_rem, hinv => by
+    by_cases hdone : f OPT ≤ f S
+    · exact Or.inl (hdone.trans (hmono (densityGreedyLoop_spec f w B (fuel + 1)).1))
+    · push Not at hdone
+      simp only [densityGreedyLoop]
+      obtain ⟨hp_mem, hp_val, hp_max⟩ := bestDensity_spec f w S (f S) c₀ cs
+      set p := bestDensity f w S (f S) c₀ cs
+      set B' := B - modularSum w S₀
+      have hsdiff_sub : OPT \ S ⊆ OPT \ S₀ := Finset.sdiff_subset_sdiff Finset.Subset.rfl hS₀S
+      have hsum_le : modularSum w (OPT \ S) ≤ B' := by
+        simp only [B', modularSum] at hOPT_feas ⊢
+        linarith [Finset.sum_sdiff (f := w) hS₀_sub,
+          Finset.sum_le_sum_of_subset_of_nonneg hsdiff_sub fun x hx _ => (hw_opt x hx).le]
+      obtain ⟨x₀, hx₀⟩ : (OPT \ S).Nonempty := Finset.nonempty_of_ne_empty fun h =>
+        hdone.not_ge (hmono (Finset.sdiff_eq_empty_iff_subset.mp h))
+      have hB' : 0 < B' :=
+        (hw_opt x₀ (hsdiff_sub hx₀)).trans_le
+          ((Finset.single_le_sum (fun x hx => (hw_opt x (hsdiff_sub hx)).le) hx₀).trans hsum_le)
+      have hstep := sub_insert_le_one_sub_div_mul hf hmono hB' (hw_rem p.1 hp_mem)
+        (fun x hx => hw_opt x (hsdiff_sub hx))
+        (fun x hx => hp_val ▸ hp_max x (List.mem_toFinset.mp (hOPT_rem hx))) hsum_le
+      have hexp_step : f OPT - f (insert p.1 S) ≤
+          Real.exp (-(modularSum w S + w p.1 - modularSum w S₀) / B') * (f OPT - f S₀) :=
+        hstep.trans <| (mul_le_mul_of_nonneg_right (Real.one_sub_le_exp_neg _)
+          (sub_nonneg.mpr hdone.le)).trans <| (mul_le_mul_of_nonneg_left hinv
+          (Real.exp_pos _).le).trans_eq <| by
+            rw [← mul_assoc, ← Real.exp_add]
+            exact congrArg (Real.exp · * _) (by ring)
+      split_ifs with hfit
+      · have hw_ins := modularSum_insert_of_notMem w (hdisj p.1 hp_mem)
+        have hlen' : fuel = ((c₀ :: cs).filter (· ≠ p.1)).length := by
+          rw [length_filter_ne_of_nodup hnodup hp_mem, List.length_cons] at *
+          omega
+        have hOPT_rem' : OPT \ insert p.1 S ⊆ ((c₀ :: cs).filter (· ≠ p.1)).toFinset :=
+          fun x hx => by
+            rw [Finset.mem_sdiff, Finset.mem_insert, not_or] at hx
+            simpa [hx.2.1] using hOPT_rem (Finset.mem_sdiff.mpr ⟨hx.1, hx.2.2⟩)
+        rw [hp_val, ← hw_ins]
+        exact (densityGreedyLoop_master hf hmono hS₀_sub hOPT_feas hw_opt fuel (insert p.1 S) _
+          hlen' (hnodup.filter _) (hS₀S.trans (Finset.subset_insert p.1 S))
+          (disj_filter_ne_insert hdisj) (fun x hx => hw_rem x (List.mem_filter.mp hx).1)
+          hOPT_rem' (by simpa only [hw_ins] using hexp_step)).imp_right
+          fun ⟨e, he, hb⟩ => ⟨e, (List.mem_filter.mp he).1, hb⟩
+      · refine Or.inr ⟨p.1, hp_mem, ?_⟩
+        have hgap := hexp_step.trans (mul_le_mul_of_nonneg_right
+          (Real.exp_le_exp.mpr ((div_le_iff₀ hB').mpr (by linarith : _ ≤ -1 * B')))
+          (sub_nonneg.mpr (hmono hS₀_sub)))
+        have hmg : f (insert p.1 S) - f S ≤ marginalGain f S₀ p.1 :=
+          hf.marginalGain_le p.1 hS₀S (hdisj p.1 hp_mem)
+        linarith [hmono (densityGreedyLoop_spec f w B fuel (S := S) (valS := f S)
+            (wS := modularSum w S) (rem := (c₀ :: cs).filter (· ≠ p.1))).1]
 
 /-- **Monotone Submodular Generalization of Khuller–Moss–Naor `(1/2)(1 - 1/e)` Knapsack Guarantee**
 (generalizing [KhullerMossNaor1999], §2, Algorithm 1 and Theorem 3, author manuscript pp. 3–5):
@@ -1115,73 +982,55 @@ theorem half_one_sub_exp_neg_one_mul_le_knapsackGreedy
     {w : α → ℝ} {xs : List α} (hw : ∀ x ∈ xs, 0 < w x) {B : ℝ}
     {OPT : Finset α} (hOPT_sub : OPT ⊆ xs.toFinset) (hOPT_feas : modularSum w OPT ≤ B) :
     ((1 - Real.exp (-1)) / 2) * f OPT ≤ f (knapsackGreedy f w B xs) := by
-  have hOPT_nn : 0 ≤ f OPT := nonneg_of_empty_nonneg_of_monotone hf0 hmono OPT
   have hw_opt : ∀ x ∈ OPT, 0 < w x := fun x hx => hw x (List.mem_toFinset.mp (hOPT_sub hx))
-  have hOPT_each : ∀ x ∈ OPT, w x ≤ B := fun x hx =>
-    (show w x ≤ modularSum w OPT by
-      simpa [modularSum] using Finset.single_le_sum (fun y hy => (hw_opt y hy).le) hx).trans
-      hOPT_feas
-  have hcoef : (1 - Real.exp (-1)) / 2 ≤ 1 := by linarith [Real.exp_pos (-1)]
   obtain ⟨_, _, hsing, hgrd⟩ := knapsackGreedy_spec f w B xs
   set feas := xs.eraseDups.filter (fun x => w x ≤ B)
-  have hOPT_feas_sub : OPT \ ∅ ⊆ feas.toFinset := fun x hx => by
-    have hxO : x ∈ OPT := (Finset.mem_sdiff.mp hx).1
-    have hx_u : x ∈ xs.eraseDups := by
-      rw [← List.mem_toFinset, List.toFinset_eraseDups]; exact hOPT_sub hxO
-    exact List.mem_toFinset.mpr (List.mem_filter.mpr ⟨hx_u, decide_eq_true (hOPT_each x hxO)⟩)
+  have hOPT_feas_sub : OPT \ ∅ ⊆ feas.toFinset := fun x hx =>
+    let hxO : x ∈ OPT := (Finset.mem_sdiff.mp hx).1
+    List.mem_toFinset.mpr (List.mem_filter.mpr
+      ⟨List.mem_toFinset.mp (List.toFinset_eraseDups xs ▸ hOPT_sub hxO),
+        decide_eq_true ((Finset.single_le_sum (fun y hy => (hw_opt y hy).le) hxO).trans hOPT_feas)⟩)
   by_cases hnil : feas = []
-  · have hOPT_empty : OPT = ∅ := Finset.eq_empty_of_forall_notMem fun x hx => by
-      have := hOPT_feas_sub (Finset.mem_sdiff.mpr ⟨hx, Finset.notMem_empty x⟩)
-      simp [hnil] at this
-    rw [hOPT_empty]
-    have h0_le : f ∅ ≤ f (knapsackGreedy f w B xs) := hmono (Finset.empty_subset _)
-    nlinarith
-  · have hw_feas : ∀ x ∈ feas, 0 < w x := fun x hx => hw x <|
-      List.mem_toFinset.mp (List.toFinset_eraseDups xs ▸
-        List.mem_toFinset.mpr (List.mem_filter.mp hx).1)
-    have hfeas_le : ∀ x ∈ feas, modularSum w ∅ + w x ≤ B := fun x hx => by
-      simpa [modularSum] using (List.mem_filter.mp hx).2
-    have hmaster := densityGreedyLoop_master hf hmono (S₀ := ∅) (Finset.empty_subset OPT)
+  · rw [show OPT = ∅ from Finset.sdiff_empty (s := OPT) ▸
+      Finset.subset_empty.mp (by simpa [hnil] using hOPT_feas_sub)]
+    linarith [hmono (Finset.empty_subset (knapsackGreedy f w B xs)),
+      mul_nonneg (Real.exp_pos (-1)).le hf0]
+  · have hmaster := densityGreedyLoop_master hf hmono (S₀ := ∅) (Finset.empty_subset OPT)
       hOPT_feas (fun x hx => hw_opt x (Finset.mem_sdiff.mp hx).1) feas.length ∅ feas rfl
       ((List.nodup_eraseDups (l := xs)).filter _) (Finset.Subset.refl ∅)
-      (fun _ _ => Finset.notMem_empty _) hw_feas hfeas_le hOPT_feas_sub (fun _ => by simp)
+      (fun _ _ => Finset.notMem_empty _)
+      (fun x hx => hw x (List.mem_toFinset.mp (List.toFinset_eraseDups xs ▸
+        List.mem_toFinset.mpr (List.mem_filter.mp hx).1)))
+      hOPT_feas_sub (by simp)
     simp only [modularSum_empty] at hmaster
-    have hgrd_le := hgrd hnil
     rcases hmaster with hbeat | ⟨e, he_feas, hbound⟩
-    · nlinarith
-    · have he_sing : f {e} ≤ f (knapsackGreedy f w B xs) := hsing e he_feas
-      have hmg_eq : marginalGain f ∅ e = f {e} - f ∅ := by simp [marginalGain]
-      have hexp_mul_nn : 0 ≤ Real.exp (-1) * f ∅ := mul_nonneg (Real.exp_pos (-1)).le hf0
-      linarith
+    · have hopt_nn := nonneg_of_empty_nonneg_of_monotone hf0 hmono OPT
+      linarith [hgrd hnil, mul_nonneg (Real.exp_pos (-1)).le hopt_nn]
+    · have : marginalGain f ∅ e = f {e} - f ∅ := by simp [marginalGain]
+      linarith [hgrd hnil, hsing e he_feas, mul_nonneg (Real.exp_pos (-1)).le hf0]
 
 /-- Greedy `k`-element seed lemma: if `k ≤ OPT.card`, then `OPT` contains a `k`-element subset `S₀`
 such that every remaining element `e ∈ OPT \ S₀` satisfies
 `k * marginalGain f S₀ e ≤ f S₀ - f ∅`. -/
 private theorem exists_seed_card {f : Finset α → ℝ} (hf : IsSubmodular f) {OPT : Finset α} :
     ∀ k ≤ OPT.card,
-      ∃ S₀ ⊆ OPT, S₀.card = k ∧ ∀ e ∈ OPT \ S₀, (k : ℝ) * marginalGain f S₀ e ≤ f S₀ - f ∅ := by
-  intro k
-  induction k with
-  | zero => intro _; exact ⟨∅, Finset.empty_subset _, Finset.card_empty, fun _ _ => by simp⟩
-  | succ k ih =>
-    intro hk
-    obtain ⟨S₀, hS₀_sub, hS₀_card, hS₀_mg⟩ := ih (Nat.le_of_succ_le hk)
+      ∃ S₀ ⊆ OPT, S₀.card = k ∧ ∀ e ∈ OPT \ S₀, (k : ℝ) * marginalGain f S₀ e ≤ f S₀ - f ∅
+  | 0, _ => ⟨∅, Finset.empty_subset _, Finset.card_empty, fun _ _ => by simp⟩
+  | k + 1, hk => by
+    obtain ⟨S₀, hS₀_sub, hS₀_card, hS₀_mg⟩ := exists_seed_card hf k (Nat.le_of_succ_le hk)
     obtain ⟨y, hy_mem, hy_max⟩ := Finset.exists_max_image (OPT \ S₀) (marginalGain f S₀) <|
-      Finset.card_pos.mp (by rw [Finset.card_sdiff_of_subset hS₀_sub, hS₀_card]; omega)
+      Finset.card_pos.mp
+        ((Finset.card_sdiff_of_subset hS₀_sub).symm ▸ Nat.sub_pos_of_lt (hS₀_card ▸ hk))
     obtain ⟨hyO, hy_not⟩ := Finset.mem_sdiff.mp hy_mem
     refine ⟨insert y S₀, Finset.insert_subset hyO hS₀_sub,
       by rw [Finset.card_insert_of_notMem hy_not, hS₀_card], fun e he => ?_⟩
     obtain ⟨heO, he_not⟩ := Finset.mem_sdiff.mp he
     have he_sdiff : e ∈ OPT \ S₀ :=
       Finset.mem_sdiff.mpr ⟨heO, fun h => he_not (Finset.mem_insert_of_mem h)⟩
-    have hdim := hf.marginalGain_le e (Finset.subset_insert y S₀) he_not
+    have hmg := hf.marginalGain_le e (Finset.subset_insert y S₀) he_not
     have hmax : marginalGain f S₀ e ≤ f (insert y S₀) - f S₀ := hy_max e he_sdiff
-    have hih := hS₀_mg e he_sdiff
-    cast_nlinarith
-
-private theorem one_div_three_lt_exp_neg_one : (1 / 3 : ℝ) < Real.exp (-1) := by
-  rw [Real.exp_neg, one_div, inv_lt_inv₀ (by norm_num) (Real.exp_pos 1)]
-  exact Real.exp_one_lt_d9.trans (by norm_num)
+    push_cast
+    linarith [mul_le_mul_of_nonneg_left hmg (Nat.cast_nonneg k), hS₀_mg e he_sdiff]
 
 /-- **Sviridenko `(1 - 1/e)` Knapsack Submodular Maximization Theorem** ([Sviridenko2004], §2,
 Theorem 1, pp. 42–43): for every monotone submodular `f : Finset α → ℝ` with `0 ≤ f ∅`, strictly
@@ -1197,49 +1046,43 @@ theorem one_sub_exp_neg_one_mul_le_sviridenkoGreedy
     {w : α → ℝ} {xs : List α} (hw : ∀ x ∈ xs, 0 < w x) {B : ℝ}
     {OPT : Finset α} (hOPT_sub : OPT ⊆ xs.toFinset) (hOPT_feas : modularSum w OPT ≤ B) :
     (1 - Real.exp (-1)) * f OPT ≤ f (sviridenkoGreedy f w B xs) := by
-  have hOPT_nn : 0 ≤ f OPT := nonneg_of_empty_nonneg_of_monotone hf0 hmono OPT
   have hw_opt : ∀ x ∈ OPT, 0 < w x := fun x hx => hw x (List.mem_toFinset.mp (hOPT_sub hx))
-  have hcoef : 1 - Real.exp (-1) ≤ 1 := by linarith [Real.exp_pos (-1)]
   obtain ⟨_, _, hsmall, htriples⟩ := sviridenkoGreedy_spec f w B xs
   by_cases hcard : OPT.card ≤ 2
-  · have hOPT_le := hsmall OPT hOPT_sub hcard hOPT_feas
-    nlinarith
-  · push Not at hcard
-    obtain ⟨S₀, hS₀_sub, hS₀_card, hS₀_mg⟩ := exists_seed_card hf (OPT := OPT) 3 (by omega)
+  · linarith [hsmall OPT hOPT_sub hcard hOPT_feas,
+      mul_nonneg (Real.exp_pos (-1)).le (nonneg_of_empty_nonneg_of_monotone hf0 hmono OPT)]
+  · obtain ⟨S₀, hS₀_sub, hS₀_card, hS₀_mg⟩ := exists_seed_card hf (OPT := OPT) 3 (by omega)
     have hS₀_feas : modularSum w S₀ ≤ B :=
-      (Finset.sum_le_sum_of_subset_of_nonneg hS₀_sub fun x hx _ => (hw_opt x hx).le).trans
-        hOPT_feas
+      (Finset.sum_le_sum_of_subset_of_nonneg hS₀_sub fun x hx _ => (hw_opt x hx).le).trans hOPT_feas
     have hseed_le := htriples S₀ (hS₀_sub.trans hOPT_sub) hS₀_card hS₀_feas
-    set u := xs.eraseDups
-    set filt := seedFilt f w B u S₀
-    have hOPT_u : OPT ⊆ u.toFinset := by rwa [List.toFinset_eraseDups]
+    set filt := seedFilt f w B xs.eraseDups S₀
     have hOPT_filt : OPT \ S₀ ⊆ filt.toFinset := fun x hx => by
       obtain ⟨hxO, hx_notS₀⟩ := Finset.mem_sdiff.mp hx
-      have hwx : modularSum w S₀ + w x ≤ B := by
-        rw [← modularSum_insert_of_notMem w hx_notS₀]
+      simp only [filt, seedFilt, seedCand, List.mem_toFinset, List.mem_filter, decide_eq_true_eq]
+      refine ⟨⟨⟨List.mem_toFinset.mp (List.toFinset_eraseDups xs ▸ hOPT_sub hxO), hx_notS₀⟩,
+        ?_⟩, ?_⟩
+      · rw [← modularSum_insert_of_notMem w hx_notS₀]
         exact (Finset.sum_le_sum_of_subset_of_nonneg (Finset.insert_subset hxO hS₀_sub)
           fun y hy _ => (hw_opt y hy).le).trans hOPT_feas
-      have hmg : 3 * (f (insert x S₀) - f S₀) ≤ f S₀ := by
-        have := hS₀_mg x hx
+      · have := hS₀_mg x hx
         simp only [Nat.cast_ofNat, marginalGain] at this
         linarith
-      exact List.mem_toFinset.mpr (List.mem_filter.mpr
-        ⟨List.mem_filter.mpr ⟨List.mem_filter.mpr
-          ⟨List.mem_toFinset.mp (hOPT_u hxO), decide_eq_true hx_notS₀⟩,
-          decide_eq_true hwx⟩, decide_eq_true hmg⟩)
     have hmaster := densityGreedyLoop_master hf hmono hS₀_sub hOPT_feas
       (fun x hx => hw_opt x (Finset.mem_sdiff.mp hx).1) filt.length S₀ filt rfl
       ((((List.nodup_eraseDups (l := xs)).filter _).filter _).filter _) (Finset.Subset.refl S₀)
       (fun _ hx => (mem_seedFilt hx).2.1)
       (fun x hx => hw x (List.mem_toFinset.mp
         (List.toFinset_eraseDups xs ▸ List.mem_toFinset.mpr (mem_seedFilt hx).1)))
-      (fun _ hx => (mem_seedFilt hx).2.2.1) hOPT_filt (fun _ => by simp)
+      hOPT_filt (by simp)
     rcases hmaster with hbeat | ⟨e, he_filt, hbound⟩
-    · nlinarith
-    · have hmg_e : 3 * marginalGain f S₀ e ≤ f S₀ := (mem_seedFilt he_filt).2.2.2
-      have hS₀_nn : 0 ≤ f S₀ := nonneg_of_empty_nonneg_of_monotone hf0 hmono S₀
-      have hexp_gt := one_div_three_lt_exp_neg_one
-      nlinarith
+    · linarith [mul_nonneg (Real.exp_pos (-1)).le
+        (nonneg_of_empty_nonneg_of_monotone hf0 hmono OPT)]
+    · have hexp_gt : (1 / 3 : ℝ) < Real.exp (-1) := by
+        rw [Real.exp_neg, one_div, inv_lt_inv₀ (by norm_num) (Real.exp_pos 1)]
+        exact Real.exp_one_lt_d9.trans (by norm_num)
+      have hmg : 3 * marginalGain f S₀ e ≤ f S₀ := (mem_seedFilt he_filt).2.2.2
+      linarith [mul_le_mul_of_nonneg_right hexp_gt.le
+        (nonneg_of_empty_nonneg_of_monotone hf0 hmono S₀)]
 
 /-- **Concrete separation (`sviridenkoGreedy` beats `knapsackGreedy` and `1 - 1/e`)**:
 on 3 items with weights `(1, 10, 10)`, modular objective `(2, 10, 10)`, and budget `20`,
@@ -1262,53 +1105,43 @@ theorem exists_sviridenkoGreedy_beats_knapsackGreedy :
       (if (2 : Fin 3) ∈ S then g 2 else 0) := fun g S => by
     rw [show modularSum g S = ∑ i ∈ Finset.univ ∩ S, g i by simp [modularSum],
       ← Finset.sum_ite_mem, Fin.sum_univ_three]
-  have h10 : (1 : Fin 3) ≠ 0 := by decide
-  have h20 : (2 : Fin 3) ≠ 0 := by decide
   have hf_eq : ∀ S, f S = (if (0 : Fin 3) ∈ S then 2 else 0) +
-      (if (1 : Fin 3) ∈ S then 10 else 0) + (if (2 : Fin 3) ∈ S then 10 else 0) := fun S => by
-    simpa only [v, h10, h20, ↓reduceIte] using hmod v S
+      (if (1 : Fin 3) ∈ S then 10 else 0) + (if (2 : Fin 3) ∈ S then 10 else 0) :=
+    fun S => by simpa [v] using hmod v S
   have hw_eq : ∀ S, modularSum w S = (if (0 : Fin 3) ∈ S then 1 else 0) +
-      (if (1 : Fin 3) ∈ S then 10 else 0) + (if (2 : Fin 3) ∈ S then 10 else 0) := fun S => by
-    simpa only [w, h10, h20, ↓reduceIte] using hmod w S
-  have hv_nn : ∀ i : Fin 3, 0 ≤ v i := fun i => by fin_cases i <;> norm_num [v]
-  have hw_pos : ∀ x ∈ ([0, 1, 2] : List (Fin 3)), 0 < w x := fun x _ => by
-    fin_cases x <;> norm_num [w]
-  have hw_opt : modularSum w {1, 2} ≤ 20 := by rw [hw_eq]; norm_num
-  have hf_opt : f {1, 2} = 20 := by rw [hf_eq]; norm_num
+      (if (1 : Fin 3) ∈ S then 10 else 0) + (if (2 : Fin 3) ∈ S then 10 else 0) :=
+    fun S => by simpa [w] using hmod w S
+  have hw_opt : modularSum w {1, 2} ≤ 20 := by norm_num [hw_eq]
+  have hf_opt : f {1, 2} = 20 := by norm_num [hf_eq]
   have hkmn : f (knapsackGreedy f w 20 [0, 1, 2]) = 12 := by
-    have hnodup : ([0, 1, 2] : List (Fin 3)).eraseDups = [0, 1, 2] := by decide
-    have hfilt : ([0, 1, 2] : List (Fin 3)).filter (fun x => w x ≤ 20) = [0, 1, 2] := by
-      simp [w]; norm_num
-    have hsing : scanMax (fun S => (S, f S)) (fun _ v => v) {0} (f {0}) ([1, 2].map ({·})) =
-        ({1}, 10) := by simp only [List.map_cons, List.map_nil, scanMax, hf_eq]; norm_num
+    have hfilt : ([0, 1, 2] : List (Fin 3)).eraseDups.filter (fun x => w x ≤ 20) = [0, 1, 2] := by
+      rw [show ([0, 1, 2] : List (Fin 3)).eraseDups = [0, 1, 2] by decide]
+      norm_num [w]
     have hgrd : densityGreedyLoop f w 20 3 ∅ (f ∅) 0 [0, 1, 2] = ({0, 1}, 12) := by
-      rw [densityGreedyLoop]; simp only [bestDensity, scanMax, hf_eq, w, h10, h20, ↓reduceIte]
-      norm_num
-      rw [densityGreedyLoop]; simp only [bestDensity, scanMax, hf_eq, h10, h20, ↓reduceIte]
-      norm_num
-      rw [densityGreedyLoop]; simp only [bestDensity, scanMax, hf_eq, h20, ↓reduceIte]; norm_num
+      iterate 3
+        rw [densityGreedyLoop]
+        norm_num [bestDensity, scanMax, hf_eq, w]
       rw [densityGreedyLoop]
       exact Prod.ext (by decide) rfl
     unfold knapsackGreedy
-    rw [hnodup]; dsimp only; rw [hfilt]
-    simp only [List.length_cons, List.length_nil, hsing, hgrd]
-    norm_num; rw [hf_eq]; norm_num
+    rw [hfilt]
+    simp only [List.length_cons, List.length_nil, hgrd]
+    norm_num [scanMax, hf_eq]
   have hlt_e : (12 : ℝ) < (1 - Real.exp (-1)) * 20 := by
-    have hinv : Real.exp (-1) < 2 / 5 := by
-      rw [Real.exp_neg]
-      linarith [inv_strictAnti₀ (by norm_num : (0 : ℝ) < 5 / 2)
-        (lt_trans (by norm_num) Real.exp_one_gt_d9)]
-    linarith
-  have hsvir : f (sviridenkoGreedy f w 20 [0, 1, 2]) = 20 := by
-    have hge : 20 ≤ f (sviridenkoGreedy f w 20 [0, 1, 2]) :=
-      hf_opt ▸ (sviridenkoGreedy_spec f w 20 [0, 1, 2]).2.2.1 {1, 2} (by decide) (by decide) hw_opt
-    have hle : f (sviridenkoGreedy f w 20 [0, 1, 2]) ≤ 20 := by
+    rw [Real.exp_neg]
+    linarith [inv_strictAnti₀ (by norm_num : (0 : ℝ) < 5 / 2)
+      (lt_trans (by norm_num) Real.exp_one_gt_d9)]
+  have hsvir : f (sviridenkoGreedy f w 20 [0, 1, 2]) = 20 := le_antisymm
+    (by
       have hfeas := modularSum_sviridenkoGreedy_le f w (B := 20) (by norm_num) [0, 1, 2]
-      rw [hw_eq] at hfeas; rw [hf_eq]
-      split_ifs at hfeas ⊢ <;> linarith
-    exact le_antisymm hle hge
-  exact ⟨f, w, {1, 2}, isSubmodular_modularSum v, monotone_modularSum hv_nn, modularSum_empty v,
-    hw_pos, by decide, hw_opt, hf_opt, hkmn, by rw [hkmn, hf_opt]; exact hlt_e, hsvir⟩
+      rw [hw_eq] at hfeas
+      rw [hf_eq]
+      split_ifs at hfeas ⊢ <;> linarith)
+    (hf_opt ▸ (sviridenkoGreedy_spec f w 20 [0, 1, 2]).2.2.1 {1, 2} (by decide) (by decide) hw_opt)
+  exact ⟨f, w, {1, 2}, isSubmodular_modularSum v,
+    monotone_modularSum fun i => by fin_cases i <;> norm_num [v], modularSum_empty v,
+    fun x _ => by fin_cases x <;> norm_num [w], by decide, hw_opt, hf_opt, hkmn,
+    hkmn ▸ hf_opt ▸ hlt_e, hsvir⟩
 
 end Approximation
 
@@ -1365,51 +1198,39 @@ private theorem cost_liftM_zero {F G : Type → Type} {γ : Type}
     (p : FreeM F γ) : (p.liftM h).cost oracle wt = 0 := by
   induction p with
   | pure _ => rfl
-  | lift_bind op cont ih =>
+  | lift_bind _ _ ih =>
     simp only [FreeM.bind_eq_bind, FreeM.liftM_lift_bind, FreeM.cost_bind, hz, zero_add]
     exact ih _
 
 private theorem cost_scanMaxM_le {ι γ β : Type} {F : Type → Type} [LT β] [DecidableLT β]
     (oracle : {δ : Type} → F δ → δ) (wt : {δ : Type} → F δ → ℕ)
-    (step : ι → FreeM F (γ × β)) (score : γ → β → β)
-    (best : γ) (bestVal : β) (xs : List ι) {bound : ℕ}
-    (hstep : ∀ x ∈ xs, (step x).cost oracle wt ≤ bound) :
-    (scanMaxM step score best bestVal xs).cost oracle wt ≤ xs.length * bound := by
-  induction xs generalizing best bestVal with
-  | nil => simp [scanMaxM]
-  | cons x xs ih =>
-    simp only [scanMaxM, FreeM.cost_bind, List.length_cons, Nat.succ_mul]
-    have hx := hstep x List.mem_cons_self
-    have hxs : ∀ y ∈ xs, (step y).cost oracle wt ≤ bound :=
-      fun y hy => hstep y (List.mem_cons_of_mem x hy)
-    have h1 := ih ((step x).eval oracle).1 ((step x).eval oracle).2 hxs
-    have h2 := ih best bestVal hxs
-    split_ifs <;> omega
+    (step : ι → FreeM F (γ × β)) (score : γ → β → β) {bound : ℕ} :
+    ∀ (best : γ) (bestVal : β) (xs : List ι),
+      (∀ x ∈ xs, (step x).cost oracle wt ≤ bound) →
+      (scanMaxM step score best bestVal xs).cost oracle wt ≤ xs.length * bound
+  | _, _, [], _ => by simp [scanMaxM]
+  | _, _, x :: xs, hstep => by
+    simp only [scanMaxM, FreeM.cost_bind, List.length_cons, Nat.succ_mul, Nat.add_comm]
+    split_ifs <;> exact Nat.add_le_add (hstep x List.mem_cons_self)
+      (cost_scanMaxM_le oracle wt step score _ _ xs fun y hy => hstep y (List.mem_cons_of_mem x hy))
 
-private theorem sviridenko_poly_bound {n s t : ℕ} (hn3 : 3 ≤ n)
+private theorem sviridenko_poly_bound {n s t : ℕ} (hn : 1 ≤ n)
     (hs : s ≤ n.choose 1 + n.choose 2) (ht : t ≤ n.choose 3) :
     1 + s + t * (1 + (n - 3) + (n - 3) * (n - 2) / 2) ≤ n ^ 5 + n := by
-  have hch1 : n.choose 1 = n := Nat.choose_one_right n
-  have hch2 : 2 * n.choose 2 ≤ n ^ 2 := by
-    simpa [Nat.factorial] using
-      Nat.descFactorial_eq_factorial_mul_choose n 2 ▸ Nat.descFactorial_le_pow n 2
-  have hch3 : 6 * n.choose 3 ≤ n ^ 3 := by
-    simpa [Nat.factorial] using
-      Nat.descFactorial_eq_factorial_mul_choose n 3 ▸ Nat.descFactorial_le_pow n 3
-  have hper : 2 * (1 + (n - 3) + (n - 3) * (n - 2) / 2) ≤ n ^ 2 := by
-    have := Nat.mul_div_le ((n - 3) * (n - 2)) 2
-    have : n - 3 + 3 = n := by omega
-    have : n - 2 + 2 = n := by omega
-    nlinarith
-  have hprod : 12 * (t * (1 + (n - 3) + (n - 3) * (n - 2) / 2)) ≤ n ^ 5 := calc
-    12 * (t * (1 + (n - 3) + (n - 3) * (n - 2) / 2))
-        = (6 * t) * (2 * (1 + (n - 3) + (n - 3) * (n - 2) / 2)) := by ring
-    _ ≤ n ^ 3 * n ^ 2 := Nat.mul_le_mul ((Nat.mul_le_mul_left 6 ht).trans hch3) hper
-    _ = n ^ 5 := by ring
-  have h3 : 27 ≤ n ^ 3 := by have := Nat.pow_le_pow_left hn3 3; omega
-  have h2 : 9 ≤ n ^ 2 := by nlinarith
-  have h5 : n ^ 5 = n ^ 3 * n ^ 2 := by ring
-  nlinarith
+  rcases lt_or_ge n 3 with hn3 | hn3
+  · have : t = 0 := Nat.le_zero.mp (ht.trans (Nat.choose_eq_zero_of_lt hn3).le)
+    rcases (by omega : n = 1 ∨ n = 2) with rfl | rfl <;> norm_num at hs ⊢ <;> omega
+  · have hch (k : ℕ) : k.factorial * n.choose k ≤ n ^ k :=
+      Nat.descFactorial_eq_factorial_mul_choose n k ▸ Nat.descFactorial_le_pow n k
+    have hper : 2 * (1 + (n - 3) + (n - 3) * (n - 2) / 2) ≤ n ^ 2 := by
+      have := Nat.mul_div_le ((n - 3) * (n - 2)) 2
+      nlinarith [show n - 3 + 3 = n by omega, show n - 2 + 2 = n by omega]
+    have hprod := Nat.mul_le_mul
+      ((Nat.mul_le_mul_left 6 ht).trans (by simpa [Nat.factorial] using hch 3)) hper
+    rw [Nat.choose_one_right] at hs
+    nlinarith [show 2 * n.choose 2 ≤ n ^ 2 by simpa [Nat.factorial] using hch 2,
+      show 27 ≤ n ^ 3 from (by decide : 27 ≤ 3 ^ 3).trans (Nat.pow_le_pow_left hn3 3),
+      show n ^ 5 = n ^ 3 * n ^ 2 by ring]
 
 variable {α β : Type} [DecidableEq α] [Field β] [LinearOrder β]
 variable (oracle : {ι : Type} → ValueWeightQuery α β ι → ι)
@@ -1441,41 +1262,34 @@ private theorem eval_readWeightsM (u : List α) :
       map_readWeightsM (FreeM.isMonadHom_pure_eval oracle) (askWt (α := α) (β := β)) u
 
 omit [LinearOrder β] in
-private theorem countInl_readWeightsM (u : List α) :
-    SumQuery.countInl oracle (readWeightsM (askWt (α := α) (β := β)) u) = 0 := by
-  have h := map_readWeightsM
-    (FreeM.isMonadHom_liftM (m := FreeM (ValueWeightQuery α β)) (fun {_} q => SumQuery.liftInr q))
-    (fun x => FreeM.lift (.weight x)) u
-  simp only [FreeM.liftM_lift] at h
-  rw [show readWeightsM (askWt (α := α) (β := β)) u = _ from h.symm]
-  exact cost_liftM_zero oracle SumQuery.weightInl _ (fun _ => rfl) _
+private theorem countInl_readWeightsM : ∀ (u : List α),
+    SumQuery.countInl oracle (readWeightsM (askWt (α := α) (β := β)) u) = 0
+  | [] => rfl
+  | _ :: xs => by simp [readWeightsM, askWt, countInl_readWeightsM xs]
 
 omit [LinearOrder β] in
-private theorem countInr_readWeightsM (u : List α) :
-    SumQuery.countInr oracle (readWeightsM (askWt (α := α) (β := β)) u) = u.length := by
-  induction u with
-  | nil => rfl
-  | cons x xs ih => simp [readWeightsM, askWt, ih, Nat.add_comm]
+private theorem countInr_readWeightsM : ∀ (u : List α),
+    SumQuery.countInr oracle (readWeightsM (askWt (α := α) (β := β)) u) = u.length
+  | [] => rfl
+  | _ :: xs => by simp [readWeightsM, askWt, countInr_readWeightsM xs, Nat.add_comm]
 
 omit [DecidableEq α] [Field β] in
 private theorem countInl_scanMaxM_evalPairM {ι : Type} (toSet : ι → Finset α)
-    (score : ι → β → β) (best : ι) (bestVal : β) (xs : List ι) :
-    SumQuery.countInl oracle
-      (scanMaxM (evalPairM (askVal (α := α) (β := β)) toSet) score best bestVal xs) =
-      xs.length := by
-  induction xs generalizing best bestVal with
-  | nil => rfl
-  | cons x xs ih =>
+    (score : ι → β → β) : ∀ (best : ι) (bestVal : β) (xs : List ι),
+      SumQuery.countInl oracle
+        (scanMaxM (evalPairM (askVal (α := α) (β := β)) toSet) score best bestVal xs) = xs.length
+  | _, _, [] => rfl
+  | _, _, _ :: xs => by
     simp only [scanMaxM, evalPairM, askVal, SumQuery.countInl_bind, SumQuery.countInl_liftInl,
       SumQuery.countInl_pure, add_zero, List.length_cons]
-    split_ifs <;> rw [ih] <;> omega
+    split_ifs <;> rw [countInl_scanMaxM_evalPairM toSet score _ _ xs] <;> omega
 
-private theorem countInl_filterByGainM (S₀ : Finset α) (v₀ : β) (cs : List α) :
-    SumQuery.countInl oracle (filterByGainM (askVal (α := α) (β := β)) S₀ v₀ cs) = cs.length := by
-  induction cs with
-  | nil => rfl
-  | cons x xs ih =>
-    simp only [filterByGainM, askVal, SumQuery.countInl_bind, SumQuery.countInl_liftInl, ih]
+private theorem countInl_filterByGainM (S₀ : Finset α) (v₀ : β) : ∀ (cs : List α),
+    SumQuery.countInl oracle (filterByGainM (askVal (α := α) (β := β)) S₀ v₀ cs) = cs.length
+  | [] => rfl
+  | _ :: xs => by
+    simp only [filterByGainM, askVal, SumQuery.countInl_bind, SumQuery.countInl_liftInl,
+      countInl_filterByGainM S₀ v₀ xs]
     split_ifs <;> simp [Nat.add_comm]
 
 private theorem two_mul_countInl_densityGreedyLoopM (w : α → β) (B : β) :
@@ -1483,45 +1297,36 @@ private theorem two_mul_countInl_densityGreedyLoopM (w : α → β) (B : β) :
       fuel = rem.length → rem.Nodup →
       2 * SumQuery.countInl oracle
         (densityGreedyLoopM (askVal (α := α) (β := β)) w B fuel S valS wS rem) =
-        rem.length * (rem.length + 1) := by
-  intro fuel
-  induction fuel with
-  | zero =>
-    intro S valS wS rem hfuel _
-    rw [List.eq_nil_of_length_eq_zero hfuel.symm]; rfl
-  | succ fuel ih =>
-    intro S valS wS rem hfuel hnodup
-    cases rem with
-    | nil => cases hfuel
-    | cons c₀ cs =>
-      simp only [densityGreedyLoopM, askVal, SumQuery.countInl_bind, SumQuery.countInl_liftInl,
-        countInl_scanMaxM_evalPairM]
-      set v₀ := FreeM.eval oracle (askVal (α := α) (β := β) (insert c₀ S))
-      set p := (scanMaxM (evalPairM (askVal (α := α) (β := β)) (insert · S))
-        (fun x v => (v - valS) / w x) c₀ v₀ cs).eval oracle
-      have hp_eval : p = scanMax (fun c => (c, oracle (.inl (.value (insert c S)))))
-          (fun x v => (v - valS) / w x) c₀ v₀ cs :=
-        Id.pure_injective <| by
-          simpa [p, askVal, map_evalPairM, evalPairM_pure] using
-            (map_scanMaxM (FreeM.isMonadHom_pure_eval oracle)
-              (evalPairM (askVal (α := α) (β := β)) (insert · S))
-              (fun x v => (v - valS) / w x) c₀ v₀ cs).trans
-              (scanMaxM_pure (m := Id)
-                (evalPairM_pure (m := Id) (fun T => oracle (.inl (.value T))) (insert · S))
-                (fun x v => (v - valS) / w x) c₀ v₀ cs)
-      have hp_mem : p.1 ∈ c₀ :: cs := hp_eval ▸
-        scanMax_inv (fun q => q.1 ∈ c₀ :: cs) List.mem_cons_self
-          (fun c hc => List.mem_cons_of_mem c₀ hc)
-      have hlen' : fuel = ((c₀ :: cs).filter (· ≠ p.1)).length := by
-        have := length_filter_ne_of_nodup hnodup hp_mem
-        simp only [List.length_cons] at hfuel this; omega
-      have hcs_eq : cs.length = fuel := by simp only [List.length_cons] at hfuel; omega
-      split_ifs
-      · have hrec := ih (insert p.1 S) p.2 (wS + w p.1) ((c₀ :: cs).filter (· ≠ p.1))
-          hlen' (hnodup.filter _)
-        rw [← hlen'] at hrec; simp only [List.length_cons, hcs_eq]; nlinarith
-      · have hrec := ih S valS wS ((c₀ :: cs).filter (· ≠ p.1)) hlen' (hnodup.filter _)
-        rw [← hlen'] at hrec; simp only [List.length_cons, hcs_eq]; nlinarith
+        rem.length * (rem.length + 1)
+  | 0, _, _, _, [], _, _ => rfl
+  | 0, _, _, _, _ :: _, hfuel, _ => nomatch hfuel
+  | _ + 1, _, _, _, [], hfuel, _ => nomatch hfuel
+  | fuel + 1, S, valS, wS, c₀ :: cs, hfuel, hnodup => by
+    simp only [densityGreedyLoopM, askVal, SumQuery.countInl_bind, SumQuery.countInl_liftInl,
+      countInl_scanMaxM_evalPairM]
+    set v₀ := FreeM.eval oracle (askVal (α := α) (β := β) (insert c₀ S))
+    set p := (scanMaxM (evalPairM (askVal (α := α) (β := β)) (insert · S))
+      (fun x v => (v - valS) / w x) c₀ v₀ cs).eval oracle
+    have hp_eval : p = bestDensity (fun T => oracle (.inl (.value T))) w S valS c₀ cs :=
+      Id.pure_injective <| by
+        simpa [p, v₀, askVal, bestDensity, evalPairM,
+          scanMaxM_pure (m := Id) (step := fun c => (c, oracle (.inl (.value (insert c S)))))
+            (fun _ => rfl)] using
+          map_scanMaxM (FreeM.isMonadHom_pure_eval oracle)
+            (evalPairM (askVal (α := α) (β := β)) (insert · S)) (fun x v => (v - valS) / w x)
+            c₀ v₀ cs
+    have hp_mem : p.1 ∈ c₀ :: cs := hp_eval ▸ (bestDensity_spec _ w S valS c₀ cs).1
+    have hlen' : fuel = ((c₀ :: cs).filter (· ≠ p.1)).length := by
+      rw [length_filter_ne_of_nodup hnodup hp_mem, List.length_cons] at *
+      omega
+    have hrec : ∀ S' v' w', 2 * SumQuery.countInl oracle
+        (densityGreedyLoopM (askVal (α := α) (β := β)) w B fuel S' v' w'
+          ((c₀ :: cs).filter (· ≠ p.1))) = fuel * (fuel + 1) := fun S' v' w' =>
+      hlen' ▸ two_mul_countInl_densityGreedyLoopM w B fuel S' v' w' _ hlen' (hnodup.filter _)
+    simp only [List.length_cons] at hfuel ⊢
+    split_ifs
+    · nlinarith [hrec (insert p.1 S) p.2 (wS + w p.1)]
+    · nlinarith [hrec S valS wS]
 
 private theorem countInl_tripleSeedStepM_le (w : α → β) (B : β) {u : List α} (hu : u.Nodup)
     {S₀ : Finset α} (hS₀_sub : S₀ ⊆ u.toFinset) (hS₀_card : S₀.card = 3) :
@@ -1531,45 +1336,48 @@ private theorem countInl_tripleSeedStepM_le (w : α → β) (B : β) {u : List �
     countInl_filterByGainM]
   set cand := seedCand w B u S₀
   set v₀ := FreeM.eval oracle (askVal (α := α) (β := β) S₀)
-  have hrem_len : (u.filter (· ∉ S₀)).length = u.length - 3 := by
-    have hfin : (u.filter (· ∉ S₀)).toFinset = u.toFinset \ S₀ := by ext x; simp
+  have hcand_le : cand.length ≤ u.length - 3 := (List.length_filter_le _ _).trans <| by
+    have hfin : (u.filter (· ∉ S₀)).toFinset = u.toFinset \ S₀ := Finset.ext fun _ => by simp
     rw [← List.toFinset_card_of_nodup (hu.filter _), hfin,
       Finset.card_sdiff_of_subset hS₀_sub, List.toFinset_card_of_nodup hu, hS₀_card]
-  have hcand_le : cand.length ≤ u.length - 3 := (List.length_filter_le _ _).trans hrem_len.le
   set filt := (filterByGainM (askVal (α := α) (β := β)) S₀ v₀ cand).eval oracle
   have hfilt_eq : filt = cand.filter (fun x =>
-      3 * (oracle (.inl (.value (insert x S₀))) - v₀) ≤ v₀) :=
-    Id.pure_injective <| by
-      simpa [filt, askVal, filterByGainM_pure] using
-        map_filterByGainM (FreeM.isMonadHom_pure_eval oracle)
-          (askVal (α := α) (β := β)) S₀ v₀ cand
+      3 * (oracle (.inl (.value (insert x S₀))) - v₀) ≤ v₀) := Id.pure_injective <| by
+    simpa [filt, askVal, filterByGainM_pure] using
+      map_filterByGainM (FreeM.isMonadHom_pure_eval oracle) (askVal (α := α) (β := β)) S₀ v₀ cand
   have hfilt_le : filt.length ≤ u.length - 3 :=
     (hfilt_eq ▸ List.length_filter_le _ _).trans hcand_le
   have hloop_eq := two_mul_countInl_densityGreedyLoopM oracle w B filt.length S₀ v₀
     (modularSum w S₀) filt rfl (hfilt_eq ▸ ((hu.filter _).filter _).filter _)
-  have hprod : filt.length * (filt.length + 1) ≤ (u.length - 3) * (u.length - 2) := by
-    rcases Nat.lt_or_ge u.length 3 with hlt | hge
-    · have hf0 : filt.length = 0 := by omega
-      simp [hf0]
-    · exact Nat.mul_le_mul hfilt_le (by omega)
+  have hprod : filt.length * (filt.length + 1) ≤ (u.length - 3) * (u.length - 2) :=
+    if hlt : u.length < 3 then by simp [show filt.length = 0 by omega]
+    else Nat.mul_le_mul hfilt_le (by omega)
   omega
+
+omit [LinearOrder β] in
+private theorem countInr_readWeights_bind_liftInl {γ : Type} (xs : List α)
+    (body : ∀ {m : Type → Type 1} [Monad m], (Finset α → m β) → (α → β) → m γ)
+    (hmap : ∀ {m n : Type → Type 1} [Monad m] [Monad n] {φ : {δ : Type} → m δ → n δ},
+      IsMonadHom m n φ → ∀ evalSet w, φ (body evalSet w) = body (fun T => φ (evalSet T)) w) :
+    SumQuery.countInr oracle
+        (readWeightsM (askWt (α := α) (β := β)) xs.eraseDups >>=
+          fun w => body (askVal (α := α) (β := β)) w) =
+      xs.toFinset.card := by
+  rw [SumQuery.countInr_bind, countInr_readWeightsM, List.length_eraseDups]
+  have h := hmap
+    (FreeM.isMonadHom_liftM (m := FreeM (ValueWeightQuery α β)) (fun {_} => SumQuery.liftInl))
+    ValueQuery.ask (FreeM.eval oracle (readWeightsM (askWt (α := α) (β := β)) xs.eraseDups))
+  simp only [ValueQuery.ask, FreeM.liftM_lift] at h
+  rw [← h, SumQuery.countInr, cost_liftM_zero oracle SumQuery.weightInr _
+    (SumQuery.countInr_liftInl oracle), add_zero]
 
 /-- **Exact item-weight query count for `knapsackGreedyQuery`**: every distinct ground element's
 weight is read once (`xs.toFinset.card`). -/
 theorem countInr_knapsackGreedyQuery_eq (xs : List α) (B : β) :
-    SumQuery.countInr oracle (knapsackGreedyQuery xs B) = xs.toFinset.card := by
-  unfold knapsackGreedyQuery knapsackGreedyM
-  simp only [SumQuery.countInr_bind, countInr_readWeightsM, List.length_eraseDups]
-  have h := map_knapsackGreedyBodyM
-    (FreeM.isMonadHom_liftM (m := FreeM (ValueWeightQuery α β)) (fun {_} q => SumQuery.liftInl q))
-    ValueQuery.ask
-    (FreeM.eval oracle (readWeightsM (fun x => SumQuery.liftInr (.weight x)) xs.eraseDups))
-    B xs.eraseDups
-  simp only [ValueQuery.ask, FreeM.liftM_lift] at h
-  rw [← h]
-  simp only [SumQuery.countInr,
-    cost_liftM_zero oracle SumQuery.weightInr (fun {_} q => SumQuery.liftInl q)
-      (fun q => SumQuery.countInr_liftInl oracle q), add_zero]
+    SumQuery.countInr oracle (knapsackGreedyQuery xs B) = xs.toFinset.card :=
+  countInr_readWeights_bind_liftInl oracle xs
+    (fun evalSet w => knapsackGreedyBodyM evalSet w B xs.eraseDups)
+    (fun hφ evalSet w => map_knapsackGreedyBodyM hφ evalSet w B xs.eraseDups)
 
 /-- **Exact value-oracle query count for `knapsackGreedyQuery`** (original bound in the `FreeM`
 query model for the oracle transcription of [KhullerMossNaor1999] Algorithm 1, which the paper
@@ -1580,13 +1388,9 @@ theorem two_mul_countInl_knapsackGreedyQuery_eq (xs : List α) (B : β) :
     let m := (xs.eraseDups.filter (fun x => oracle (.inr (.weight x)) ≤ B)).length
     2 * SumQuery.countInl oracle (knapsackGreedyQuery xs B) =
       if m = 0 then 0 else (m + 1) * (m + 2) := by
-  unfold knapsackGreedyQuery knapsackGreedyM knapsackGreedyBodyM
-  simp only [SumQuery.countInl_bind, countInl_readWeightsM, zero_add, eval_readWeightsM]
-  have hfilt : xs.eraseDups.filter
-      (fun x => readWeights (fun y => oracle (.inr (.weight y))) xs.eraseDups x ≤ B) =
-      xs.eraseDups.filter (fun x => oracle (.inr (.weight x)) ≤ B) :=
-    List.filter_congr fun x hx => by rw [readWeights_eq_of_mem _ hx]
-  rw [hfilt]
+  simp only [knapsackGreedyQuery, knapsackGreedyM, knapsackGreedyBodyM,
+    SumQuery.countInl_bind, countInl_readWeightsM, zero_add, eval_readWeightsM]
+  rw [List.filter_congr fun x hx => by rw [readWeights_eq_of_mem _ hx]]
   cases h : xs.eraseDups.filter (fun x => oracle (.inr (.weight x)) ≤ B) with
   | nil => simp
   | cons c₀ cs =>
@@ -1612,42 +1416,27 @@ theorem countInl_knapsackGreedyQuery_le (xs : List α) (B : β) :
     (List.length_filter_le _ _).trans (List.length_eraseDups xs).le
   split_ifs at heq with hm0
   · omega
-  · have hm1 : 1 ≤ m := Nat.pos_of_ne_zero hm0
-    have h1 : (m + 1) * (m + 2) ≤ 2 * (m * (m + 2)) := by nlinarith
-    have h2 : m * (m + 2) ≤ xs.toFinset.card * (xs.toFinset.card + 2) :=
-      Nat.mul_le_mul hm_le (Nat.add_le_add_right hm_le 2)
-    omega
+  · have := Nat.mul_le_mul hm_le (Nat.add_le_add_right hm_le 2)
+    nlinarith [Nat.pos_of_ne_zero hm0]
 
 /-- Uniform `Cslib.Query.UpperBound`: `knapsackGreedyQuery · B` makes at most `n * (n + 3)` total
 value and weight queries on ground lists of length at most `n`. -/
 theorem knapsackGreedyQuery_upperBound (B : β) :
     UpperBound (fun xs : List α => knapsackGreedyQuery (β := β) xs B) List.length
       (fun n => n * (n + 3)) :=
-  UpperBound.of_pointwise
-    (fun _ _ h => Nat.mul_le_mul h (Nat.add_le_add_right h 3))
+  UpperBound.of_pointwise (fun _ _ h => Nat.mul_le_mul h (Nat.add_le_add_right h 3))
     fun oracle xs => by
       rw [← SumQuery.countInl_add_countInr]
-      have h1 := countInl_knapsackGreedyQuery_le oracle xs B
-      have h2 := countInr_knapsackGreedyQuery_eq oracle xs B
-      have hcard := List.toFinset_card_le xs
-      nlinarith
+      nlinarith [countInl_knapsackGreedyQuery_le oracle xs B,
+        countInr_knapsackGreedyQuery_eq oracle xs B, List.toFinset_card_le xs]
 
 /-- **Exact item-weight query count for `sviridenkoGreedyQuery`**: every distinct ground element's
 weight is read once (`xs.toFinset.card`). -/
 theorem countInr_sviridenkoGreedyQuery_eq (xs : List α) (B : β) :
-    SumQuery.countInr oracle (sviridenkoGreedyQuery xs B) = xs.toFinset.card := by
-  unfold sviridenkoGreedyQuery sviridenkoGreedyM
-  simp only [SumQuery.countInr_bind, countInr_readWeightsM, List.length_eraseDups]
-  have h := map_sviridenkoGreedyBodyM
-    (FreeM.isMonadHom_liftM (m := FreeM (ValueWeightQuery α β)) (fun {_} q => SumQuery.liftInl q))
-    ValueQuery.ask
-    (FreeM.eval oracle (readWeightsM (fun x => SumQuery.liftInr (.weight x)) xs.eraseDups))
-    B xs.eraseDups
-  simp only [ValueQuery.ask, FreeM.liftM_lift] at h
-  rw [← h]
-  simp only [SumQuery.countInr,
-    cost_liftM_zero oracle SumQuery.weightInr (fun {_} q => SumQuery.liftInl q)
-      (fun q => SumQuery.countInr_liftInl oracle q), add_zero]
+    SumQuery.countInr oracle (sviridenkoGreedyQuery xs B) = xs.toFinset.card :=
+  countInr_readWeights_bind_liftInl oracle xs
+    (fun evalSet w => sviridenkoGreedyBodyM evalSet w B xs.eraseDups)
+    (fun hφ evalSet w => map_sviridenkoGreedyBodyM hφ evalSet w B xs.eraseDups)
 
 /-- **Polynomial `O(n⁵)` value-oracle query bound for `sviridenkoGreedyQuery`** ([Sviridenko2004],
 Abstract p. 41, §1 p. 42, "O(n⁵) function value computations"): against every value and weight
@@ -1657,8 +1446,8 @@ claimed). -/
 theorem countInl_sviridenkoGreedyQuery_le (xs : List α) (B : β) :
     SumQuery.countInl oracle (sviridenkoGreedyQuery xs B) ≤
       xs.toFinset.card ^ 5 + xs.toFinset.card := by
-  unfold sviridenkoGreedyQuery sviridenkoGreedyM sviridenkoGreedyBodyM
-  simp only [SumQuery.countInl_bind, countInl_readWeightsM, zero_add]
+  simp only [sviridenkoGreedyQuery, sviridenkoGreedyM, sviridenkoGreedyBodyM,
+    SumQuery.countInl_bind, countInl_readWeightsM, zero_add]
   set u := xs.eraseDups
   set n := xs.toFinset.card
   have hu_len : u.length = n := List.length_eraseDups xs
@@ -1666,42 +1455,21 @@ theorem countInl_sviridenkoGreedyQuery_le (xs : List α) (B : β) :
   split_ifs with hempty
   · simp
   · simp only [SumQuery.countInl_bind, SumQuery.countInl_liftInl, countInl_scanMaxM_evalPairM,
-      SumQuery.countInl_pure, add_zero]
+      SumQuery.countInl_pure, add_zero, ← Nat.add_assoc]
     set w := FreeM.eval oracle (readWeightsM (askWt (α := α) (β := β)) u)
-    set small := smallSeeds w B u
-    set triples := tripleSeeds w B u
-    have hsmall_le : small.length ≤ n.choose 1 + n.choose 2 :=
-      (List.length_filter_le _ _).trans
-        (by simp [List.length_append, List.length_map, List.length_sublistsLen, hu_len])
-    have htriples_le : triples.length ≤ n.choose 3 :=
-      (List.length_filter_le _ _).trans
-        (by simp [List.length_map, List.length_sublistsLen, hu_len])
-    set best1 := (scanMaxM (evalPairM (askVal (α := α) (β := β)) id)
-      (fun _ v => v) ∅ (FreeM.eval oracle (askVal (α := α) (β := β) ∅)) small).eval oracle
-    have hscan_le : SumQuery.countInl oracle
-        (scanMaxM (tripleSeedStepM (fun S => SumQuery.liftInl (G := WeightQuery α β) (.value S))
-          w B u) (fun _ v => v) best1.1 best1.2 triples) ≤
-        triples.length * (1 + (n - 3) + (n - 3) * (n - 2) / 2) := by
-      simpa [SumQuery.countInl, hu_len] using cost_scanMaxM_le oracle SumQuery.weightInl
-        (tripleSeedStepM (askVal (α := α) (β := β)) w B u) (fun _ v => v) best1.1 best1.2 triples
-        (bound := 1 + (u.length - 3) + (u.length - 3) * (u.length - 2) / 2)
-        fun S₀ hS₀ => countInl_tripleSeedStepM_le oracle w B hu_nodup
-          (subset_of_mem_sublistsLen_toFinset (List.mem_filter.mp hS₀).1)
-          (card_of_mem_sublistsLen_toFinset hu_nodup (List.mem_filter.mp hS₀).1)
-    rcases lt_or_ge n 3 with hn3 | hn3
-    · have htriples0 : triples.length = 0 :=
-        Nat.le_zero.mp (htriples_le.trans (Nat.choose_eq_zero_of_lt hn3).le)
-      rw [htriples0, Nat.zero_mul] at hscan_le
-      match hn : n with
-      | 0 =>
-        have hu_nil : u = [] := List.eq_nil_of_length_eq_zero hu_len
-        exact absurd
-          (by simp [small, triples, hu_nil, List.sublistsLen, List.sublistsLenAux]) hempty
-      | 1 => norm_num at hsmall_le ⊢; omega
-      | 2 => norm_num at hsmall_le ⊢; omega
-      | k + 3 => omega
-    · have := sviridenko_poly_bound hn3 hsmall_le htriples_le
-      omega
+    have hsmall_le : (smallSeeds w B u).length ≤ n.choose 1 + n.choose 2 :=
+      (List.length_filter_le _ _).trans (by simp [List.length_sublistsLen, hu_len])
+    have htriples_le : (tripleSeeds w B u).length ≤ n.choose 3 :=
+      (List.length_filter_le _ _).trans (by simp [List.length_sublistsLen, hu_len])
+    refine (Nat.add_le_add_left (cost_scanMaxM_le oracle SumQuery.weightInl _ _ _ _ _ fun S₀ hS₀ =>
+      countInl_tripleSeedStepM_le oracle w B hu_nodup
+        (subset_of_mem_sublistsLen_toFinset (List.mem_filter.mp hS₀).1)
+        (card_of_mem_sublistsLen_toFinset hu_nodup (List.mem_filter.mp hS₀).1)) _).trans ?_
+    rw [hu_len]
+    by_cases hn0 : n = 0
+    · exact absurd (by simp [List.eq_nil_of_length_eq_zero (hu_len.trans hn0), List.sublistsLen,
+        List.sublistsLenAux]) hempty
+    · exact sviridenko_poly_bound (Nat.pos_of_ne_zero hn0) hsmall_le htriples_le
 
 /-- Uniform `Cslib.Query.UpperBound`: `sviridenkoGreedyQuery · B` makes at most `n ^ 5 + 2 * n`
 total value and weight queries on ground lists of length at most `n`. -/
@@ -1712,11 +1480,9 @@ theorem sviridenkoGreedyQuery_upperBound (B : β) :
     (fun _ _ h => Nat.add_le_add (Nat.pow_le_pow_left h 5) (Nat.mul_le_mul_left 2 h))
     fun oracle xs => by
       rw [← SumQuery.countInl_add_countInr]
-      have h1 := countInl_sviridenkoGreedyQuery_le oracle xs B
-      have h2 := countInr_sviridenkoGreedyQuery_eq oracle xs B
-      have hcard := List.toFinset_card_le xs
-      have hpow := Nat.pow_le_pow_left hcard 5
-      omega
+      linarith [Nat.pow_le_pow_left (List.toFinset_card_le xs) 5,
+        countInl_sviridenkoGreedyQuery_le oracle xs B,
+        countInr_sviridenkoGreedyQuery_eq oracle xs B, List.toFinset_card_le xs]
 
 end QueryAnalysis
 

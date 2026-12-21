@@ -191,26 +191,19 @@ mutual
         P.Derivable (.dotted ⟨A, pre, s :: suf, i, m⟩) →
         P.Derivable (.dotted ⟨A, pre ++ [s], suf, i, k⟩)
     | _, _, .leaf a, _, _, _, _, m, k, hmk, hk, hu, hstart => by
-      have hlen : k - m = 1 := by
+      obtain rfl : k = m + 1 := by
         have := congrArg List.length hu
         simp only [List.length_singleton, List.extract_eq_take_drop, List.length_take,
           List.length_drop] at this
         omega
-      have hk1 : k = m + 1 := by omega
-      subst hk1
-      have hwm : w[m]? = some a := by
-        have hm : m < w.length := by omega
-        have heq := List.extract_eq_singleton (l := w) (List.getElem?_eq_getElem hm)
-        rw [heq, List.singleton_inj] at hu
-        exact hu ▸ List.getElem?_eq_getElem hm
-      exact hP.scan hstart hwm
+      have hm : m < w.length := by omega
+      rw [List.extract_eq_singleton (List.getElem?_eq_getElem hm), List.singleton_inj] at hu
+      exact hP.scan hstart (hu ▸ List.getElem?_eq_getElem hm)
     | _, _, @ContextFreeGrammar.ParseTree.node _ _ B rhs hr _ children, _, _, _, _, m, k, hmk, hk,
-        hu, hstart => by
-      have hpred : P.Derivable (.dotted ⟨B, [], rhs ++ [], m, m⟩) := by
-        simpa using hP.pred hr rfl (hmk.trans hk) hstart
-      have hdone : P.Derivable (.dotted ⟨B, rhs, [], m, k⟩) := by
-        simpa using derivable_advance_forest hP children m k hmk hk hu hpred
-      exact hP.comp hstart hdone
+        hu, hstart =>
+      hP.comp hstart (by
+        simpa using derivable_advance_forest hP children m k hmk hk hu
+          (by simpa using hP.pred hr rfl (hmk.trans hk) hstart))
 
   private theorem derivable_advance_forest {P : ParsingSystem (EarleyItem T g.NT)}
       (hP : EarleyClosed g w P) :
@@ -220,90 +213,52 @@ mutual
         P.Derivable (.dotted ⟨A, pre, α ++ suf, i, m⟩) →
         P.Derivable (.dotted ⟨A, pre ++ α, suf, i, j⟩)
     | _, _, .nil, _, _, _, _, m, j, hmj, hj, hu, hstart => by
-      have hlen : j - m = 0 := by
+      obtain rfl : j = m := by
         have := congrArg List.length hu
         simp only [List.length_nil, List.extract_eq_take_drop, List.length_take,
           List.length_drop] at this
         omega
-      have heq : j = m := by omega
-      subst heq
       simpa using hstart
     | _, _, .cons (u := u₁) (v := u₂) head tail, _, _, _, _, m, j, hmj, hj, hu, hstart => by
-      have hlen : u₁.length + u₂.length = j - m := by
+      have hkj : m + u₁.length ≤ j := by
         have := congrArg List.length hu
         simp only [List.length_append, List.extract_eq_take_drop, List.length_take,
           List.length_drop] at this
         omega
-      set k := m + u₁.length
-      have hmk : m ≤ k := Nat.le_add_right m _
-      have hkj : k ≤ j := by omega
-      have hu₁ : u₁ = w.extract m k := by
-        have h1 := List.take_extract w hmk hkj
-        rw [← hu, show k - m = u₁.length by omega, List.take_left] at h1
-        exact h1
-      have hu₂ : u₂ = w.extract k j := by
-        have hcat := List.extract_append_extract w hmk hkj
-        rw [← hu₁, ← hu] at hcat
-        exact (List.append_cancel_left hcat).symm
-      have hstep := derivable_advance_tree hP head m k hmk (hkj.trans hj) hu₁ hstart
-      have hrest := derivable_advance_forest hP tail k j hkj hj hu₂ hstep
-      simpa [List.append_assoc] using hrest
+      have hu₁ : u₁ = w.extract m (m + u₁.length) := by
+        simpa [← hu] using List.take_extract w (Nat.le_add_right m _) hkj
+      simpa [List.append_assoc] using derivable_advance_forest hP tail _ j hkj hj
+        (List.append_cancel_left (as := u₁) (by
+          simpa [← hu₁, ← hu] using List.extract_append_extract w (Nat.le_add_right m _) hkj)).symm
+        (derivable_advance_tree hP head m _ (Nat.le_add_right m _) (hkj.trans hj) hu₁ hstart)
 end
 
 private theorem buEarley_init {r : ContextFreeRule T g.NT} (hr : r ∈ g.rules) {i : ℕ}
     (hi : i ≤ w.length) :
     ((buEarleySchema g).system w).Derivable (.dotted ⟨r.input, [], r.output, i, i⟩) :=
-  ParsingSystem.Derivable.deduce (P := (buEarleySchema g).system w)
-    (s := ⟨[], .dotted ⟨r.input, [], r.output, i, i⟩⟩) (BUEarleyStep.init hr hi) (by simp)
+  .deduce (s := ⟨[], _⟩) (BUEarleyStep.init hr hi) (by simp)
 
 private theorem earley_start {r : ContextFreeRule T g.NT} (hr : r ∈ g.rules)
     (hS : r.input = g.initial) :
     ((earleySchema g).system w).Derivable (.dotted ⟨g.initial, [], r.output, 0, 0⟩) :=
-  ParsingSystem.Derivable.deduce (P := (earleySchema g).system w)
-    (s := ⟨[], .dotted ⟨g.initial, [], r.output, 0, 0⟩⟩) (EarleyStep.start hr hS) (by simp)
+  .deduce (s := ⟨[], _⟩) (EarleyStep.start hr hS) (by simp)
 
 private theorem derivable_pair {P : ParsingSystem (EarleyItem T g.NT)} {a b c : EarleyItem T g.NT}
     (hs : ⟨[a, b], c⟩ ∈ P.steps) (ha : P.Derivable a) (hb : P.Derivable b) : P.Derivable c :=
-  ParsingSystem.Derivable.deduce hs fun x hx => by
-    rcases List.mem_cons.mp hx with rfl | hx
-    · exact ha
-    · exact List.mem_singleton.mp hx ▸ hb
+  .deduce hs fun _ hx => (List.mem_cons.mp hx).elim (· ▸ ha) (List.mem_singleton.mp · ▸ hb)
 
 private theorem buEarleyClosed (g : ContextFreeGrammar T) (w : List T) :
     EarleyClosed g w ((buEarleySchema g).system w) where
-  pred hr hB hj _ := by
-    subst hB
-    exact buEarley_init hr hj
-  scan {A α β a i j} h hwi :=
-    derivable_pair (P := (buEarleySchema g).system w)
-      (a := EarleyItem.dotted ⟨A, α, Symbol.terminal a :: β, i, j⟩) (b := EarleyItem.terminal a j)
-      (c := EarleyItem.dotted ⟨A, α ++ [Symbol.terminal a], β, i, j + 1⟩)
-      BUEarleyStep.scan h (.hyp ⟨a, j, rfl, hwi⟩)
-  comp {A B α β γ i k j} h₁ h₂ :=
-    derivable_pair (P := (buEarleySchema g).system w)
-      (a := EarleyItem.dotted ⟨A, α, Symbol.nonterminal B :: β, i, k⟩)
-      (b := EarleyItem.dotted ⟨B, γ, [], k, j⟩)
-      (c := EarleyItem.dotted ⟨A, α ++ [Symbol.nonterminal B], β, i, j⟩)
-      BUEarleyStep.complete h₁ h₂
+  pred hr hB hj _ := hB ▸ buEarley_init hr hj
+  scan h hwi := derivable_pair BUEarleyStep.scan h (.hyp ⟨_, _, rfl, hwi⟩)
+  comp h₁ h₂ := derivable_pair BUEarleyStep.complete h₁ h₂
 
 private theorem earleyClosed (g : ContextFreeGrammar T) (w : List T) :
     EarleyClosed g w ((earleySchema g).system w) where
-  pred {A B α β r i j} hr hB _ h :=
-    ParsingSystem.Derivable.deduce (P := (earleySchema g).system w)
-      (s := ⟨[EarleyItem.dotted ⟨A, α, Symbol.nonterminal B :: β, i, j⟩],
-        EarleyItem.dotted ⟨B, [], r.output, j, j⟩⟩) (EarleyStep.predict hr hB)
-      (fun _ hx => List.mem_singleton.mp hx ▸ h)
-  scan {A α β a i j} h hwi :=
-    derivable_pair (P := (earleySchema g).system w)
-      (a := EarleyItem.dotted ⟨A, α, Symbol.terminal a :: β, i, j⟩) (b := EarleyItem.terminal a j)
-      (c := EarleyItem.dotted ⟨A, α ++ [Symbol.terminal a], β, i, j + 1⟩)
-      EarleyStep.scan h (.hyp ⟨a, j, rfl, hwi⟩)
-  comp {A B α β γ i k j} h₁ h₂ :=
-    derivable_pair (P := (earleySchema g).system w)
-      (a := EarleyItem.dotted ⟨A, α, Symbol.nonterminal B :: β, i, k⟩)
-      (b := EarleyItem.dotted ⟨B, γ, [], k, j⟩)
-      (c := EarleyItem.dotted ⟨A, α ++ [Symbol.nonterminal B], β, i, j⟩)
-      EarleyStep.complete h₁ h₂
+  pred hr hB _ h :=
+    .deduce (s := ⟨[_], _⟩) (EarleyStep.predict hr hB) (fun _ hx => List.mem_singleton.mp hx ▸ h)
+  scan h hwi := derivable_pair EarleyStep.scan h (.hyp ⟨_, _, rfl, hwi⟩)
+  comp h₁ h₂ := derivable_pair EarleyStep.complete h₁ h₂
 
 /-! ## Bottom-up Earley correctness and refinement from CYK -/
 
@@ -316,28 +271,27 @@ private theorem buEarley_sound {x : EarleyItem T g.NT}
           g.Derives it.seen ((w.extract it.start it.stop).map .terminal) := by
   induction hx with
   | hyp h =>
-    obtain ⟨a, i, rfl, hwi⟩ := h
+    obtain ⟨_, _, rfl, hwi⟩ := h
     exact hwi
   | deduce hs _ ih =>
     cases hs with
     | init hr hi =>
-      refine ⟨by simpa using hr, le_rfl, hi, ?_⟩
-      simpa [List.extract_eq_take_drop] using ContextFreeGrammar.Derives.refl (g := g) []
+      exact ⟨by simpa using hr, le_rfl, hi, by
+        simpa [List.extract_eq_take_drop] using ContextFreeGrammar.Derives.refl (g := g) []⟩
     | scan =>
       obtain ⟨hr, hij, -, hα⟩ := ih _ List.mem_cons_self
       have hwi : w[_]? = some _ := ih _ (List.mem_cons_of_mem _ List.mem_cons_self)
-      obtain ⟨hj, _⟩ := List.getElem?_eq_some_iff.mp hwi
-      refine ⟨by simpa [List.append_assoc] using hr, Nat.le_succ_of_le hij, hj, ?_⟩
-      rw [← List.extract_append_extract w hij (Nat.le_succ _), List.extract_eq_singleton hwi,
-        List.map_append, List.map_singleton]
-      exact hα.append (.refl [.terminal _])
+      refine ⟨by simpa [List.append_assoc] using hr, Nat.le_succ_of_le hij,
+        (List.getElem?_eq_some_iff.mp hwi).1, ?_⟩
+      simpa [← List.extract_append_extract w hij (Nat.le_succ _), List.extract_eq_singleton hwi]
+        using hα.append (.refl [.terminal _])
     | complete =>
       obtain ⟨hrA, hik, -, hα⟩ := ih _ List.mem_cons_self
       obtain ⟨hrB, hkj, hj, hγ⟩ := ih _ (List.mem_cons_of_mem _ List.mem_cons_self)
       refine ⟨by simpa [List.append_assoc] using hrA, hik.trans hkj, hj, ?_⟩
       rw [← List.extract_append_extract w hik hkj, List.map_append]
-      rw [List.append_nil] at hrB
-      exact hα.append ((ContextFreeGrammar.Produces.single ⟨_, hrB, .input_output⟩).trans hγ)
+      exact hα.append
+        ((ContextFreeGrammar.Produces.single ⟨_, by simpa using hrB, .input_output⟩).trans hγ)
 
 /-- **Exact item invariant of bottom-up Earley**: `[A → α • β, i, j]` is derivable iff
 `A → α β ∈ g.rules`, `i ≤ j ≤ w.length`, and `α` derives `w.extract i j`. -/
@@ -345,10 +299,10 @@ theorem derivable_buEarley_dotted_iff {it : DottedItem T g.NT} :
     ((buEarleySchema g).system w).Derivable (.dotted it) ↔
       ⟨it.lhs, it.seen ++ it.todo⟩ ∈ g.rules ∧ it.start ≤ it.stop ∧ it.stop ≤ w.length ∧
         g.Derives it.seen ((w.extract it.start it.stop).map .terminal) := by
-  refine ⟨fun h => buEarley_sound h, fun ⟨hr, hij, hj, hder⟩ => ?_⟩
+  refine ⟨buEarley_sound, fun ⟨hr, hij, hj, hder⟩ => ?_⟩
   obtain ⟨f⟩ := ContextFreeGrammar.nonempty_parseForest_iff_derives.mpr hder
-  have hinit := buEarley_init (w := w) hr (hij.trans hj)
-  simpa using derivable_advance_forest (buEarleyClosed g w) f it.start it.stop hij hj rfl hinit
+  simpa using derivable_advance_forest (buEarleyClosed g w) f it.start it.stop hij hj rfl
+    (buEarley_init (w := w) hr (hij.trans hj))
 
 /-- **Parse-tree bridge for bottom-up Earley**: a completed item `[A → γ •, i, j]` is derivable
 iff `i ≤ j ≤ w.length` and there is a `ParseTree` of `g` rooted at `A` yielding `w.extract i j`. -/
@@ -359,29 +313,23 @@ theorem exists_derivable_buEarley_complete_iff_nonempty_parseTree {A : g.NT} {i 
   constructor
   · rintro ⟨γ, h⟩
     obtain ⟨hr, hij, hj, hder⟩ := derivable_buEarley_dotted_iff.mp h
-    rw [List.append_nil] at hr
     obtain ⟨f⟩ := ContextFreeGrammar.nonempty_parseForest_iff_derives.mpr hder
-    exact ⟨hij, hj, ⟨.node hr f⟩⟩
+    exact ⟨hij, hj, ⟨.node (by simpa using hr) f⟩⟩
   · rintro ⟨hij, hj, ⟨t⟩⟩
     cases t with
-    | @node _ rhs hr _ children =>
-      refine ⟨rhs, derivable_buEarley_dotted_iff.mpr ?_⟩
-      exact ⟨by simpa using hr, hij, hj, children.derives⟩
+    | node hr children =>
+      exact ⟨_, derivable_buEarley_dotted_iff.mpr ⟨by simpa using hr, hij, hj, children.derives⟩⟩
 
 /-- **Correctness of bottom-up Earley**: `(buEarleySchema g).language = g.language`. -/
 theorem language_buEarleySchema (g : ContextFreeGrammar T) :
     (buEarleySchema g).language = g.language := by
   ext w
-  change (∃ x, (∃ γ, x = EarleyItem.dotted ⟨g.initial, γ, [], 0, w.length⟩) ∧
-      ((buEarleySchema g).system w).Derivable x) ↔ w ∈ g.language
-  have heq : (∃ x, (∃ γ, x = EarleyItem.dotted ⟨g.initial, γ, [], 0, w.length⟩) ∧
-      ((buEarleySchema g).system w).Derivable x) ↔
-      ∃ γ, ((buEarleySchema g).system w).Derivable (.dotted ⟨g.initial, γ, [], 0, w.length⟩) :=
-    ⟨fun ⟨_, ⟨γ, rfl⟩, h⟩ => ⟨γ, h⟩, fun ⟨γ, h⟩ => ⟨_, ⟨γ, rfl⟩, h⟩⟩
-  rw [heq, exists_derivable_buEarley_complete_iff_nonempty_parseTree]
-  simp only [Nat.zero_le, le_rfl, true_and, List.extract_eq_take_drop, List.drop_zero,
-    Nat.sub_zero, List.take_length]
-  exact ContextFreeGrammar.nonempty_parseTree_initial_iff_mem_language
+  rw [show w ∈ (buEarleySchema g).language ↔
+      ∃ γ, ((buEarleySchema g).system w).Derivable (.dotted ⟨g.initial, γ, [], 0, w.length⟩) from
+      ⟨fun ⟨_, ⟨γ, rfl⟩, h⟩ => ⟨γ, h⟩, fun ⟨γ, h⟩ => ⟨_, ⟨γ, rfl⟩, h⟩⟩,
+    exists_derivable_buEarley_complete_iff_nonempty_parseTree]
+  simpa [List.extract_eq_take_drop] using
+    ContextFreeGrammar.nonempty_parseTree_initial_iff_mem_language (g := g) (w := w)
 
 /-- Simulation relation refining CYK items into completed dotted items of bottom-up Earley. -/
 @[expose] def cykToEarleyRel (G : ChomskyNormalFormGrammar T) :
@@ -395,55 +343,34 @@ independent primary-source verification against [SikkelNijholt1997]): for every 
 normal form, bottom-up Earley on `G.toCFG` simulates `cykSchema G` along `cykToEarleyRel G`. -/
 theorem simulates_cykSchema_buEarleySchema (G : ChomskyNormalFormGrammar T) (w : List T) :
     ((buEarleySchema G.toCFG).system w).Simulates (cykToEarleyRel G) ((cykSchema G).system w) := by
-  refine ⟨?_, ?_⟩
+  refine ⟨?_, fun s hs hants => ?_⟩
   · rintro _ ⟨a, i, rfl, hwi⟩
     exact ⟨.terminal a i, ⟨rfl, rfl⟩, .hyp ⟨a, i, rfl, hwi⟩⟩
-  · intro s hs hants
-    cases hs with
-    | @leaf A a i hr =>
-      obtain ⟨y, hrel, hy⟩ := hants _ List.mem_cons_self
-      cases y with
-      | dotted _ => cases hrel
-      | terminal a' i' =>
-        obtain ⟨rfl, rfl⟩ := hrel
-        have hwi : w[i]? = some a := buEarley_sound hy
-        obtain ⟨hi, _⟩ := List.getElem?_eq_some_iff.mp hwi
-        have hr' : ⟨A, [.terminal a]⟩ ∈ G.toCFG.rules :=
-          G.mem_toCFG_rules.mpr (Or.inl ⟨_, hr, rfl⟩)
-        have hinit := buEarley_init (w := w) hr' hi.le
-        refine ⟨.dotted ⟨A, [.terminal a], [], i, i + 1⟩, ⟨rfl, rfl, rfl, rfl⟩, ?_⟩
-        exact (buEarleyClosed G.toCFG w).scan hinit hwi
-    | @node A B C i k j hr hik hkj =>
-      obtain ⟨yB, hrelB, hyB⟩ := hants _ List.mem_cons_self
-      obtain ⟨yC, hrelC, hyC⟩ := hants _ (List.mem_cons_of_mem _ List.mem_cons_self)
-      cases yB with
-      | terminal _ _ => cases hrelB
-      | dotted itB =>
-        cases yC with
-        | terminal _ _ => cases hrelC
-        | dotted itC =>
-          obtain ⟨rfl, htB, rfl, rfl⟩ := hrelB
-          obtain ⟨rfl, htC, hstC, rfl⟩ := hrelC
-          cases itB with
-          | mk B' γB todoB i' k' =>
-            cases itC with
-            | mk C' γC todoC k'' j' =>
-              dsimp only at htB htC hstC
-              subst htB
-              subst htC
-              subst hstC
-              obtain ⟨-, -, hk, -⟩ := buEarley_sound hyB
-              have hr' : ⟨A, [.nonterminal B', .nonterminal C']⟩ ∈ G.toCFG.rules :=
-                G.mem_toCFG_rules.mpr (Or.inl ⟨_, hr, rfl⟩)
-              have h0 := buEarley_init (w := w) hr' (hik.le.trans hk)
-              have h1 := (buEarleyClosed G.toCFG w).comp h0 hyB
-              have h2 := (buEarleyClosed G.toCFG w).comp h1 hyC
-              exact ⟨.dotted ⟨A, [.nonterminal B', .nonterminal C'], [], i', j'⟩,
-                ⟨rfl, rfl, rfl, rfl⟩, h2⟩
-    | nil hn =>
-      have hr' : ⟨G.initial, []⟩ ∈ G.toCFG.rules := G.mem_toCFG_rules.mpr (Or.inr ⟨hn, rfl⟩)
-      exact ⟨.dotted ⟨G.initial, [], [], 0, 0⟩, ⟨rfl, rfl, rfl, rfl⟩,
-        buEarley_init (w := w) hr' (Nat.zero_le w.length)⟩
+  cases hs with
+  | @leaf A a i hr =>
+    obtain ⟨⟨a', i'⟩ | _, hrel, hy⟩ := hants _ List.mem_cons_self
+    · obtain ⟨rfl, rfl⟩ := hrel
+      have hwi : w[i]? = some a := buEarley_sound hy
+      exact ⟨.dotted ⟨A, [.terminal a], [], i, i + 1⟩, ⟨rfl, rfl, rfl, rfl⟩,
+        (buEarleyClosed G.toCFG w).scan
+          (buEarley_init (G.mem_toCFG_rules.mpr (.inl ⟨_, hr, rfl⟩))
+            (List.getElem?_eq_some_iff.mp hwi).1.le) hwi⟩
+    · exact hrel.elim
+  | @node A B C i k j hr hik _ =>
+    obtain ⟨_ | ⟨B', _, _, i', _⟩, hrelB, hyB⟩ := hants _ List.mem_cons_self
+    · exact hrelB.elim
+    obtain ⟨_ | ⟨C', _, _, _, j'⟩, hrelC, hyC⟩ :=
+      hants _ (List.mem_cons_of_mem _ List.mem_cons_self)
+    · exact hrelC.elim
+    obtain ⟨rfl, rfl, rfl, rfl⟩ := hrelB
+    obtain ⟨rfl, rfl, rfl, rfl⟩ := hrelC
+    exact ⟨.dotted ⟨A, [.nonterminal B', .nonterminal C'], [], i', j'⟩, ⟨rfl, rfl, rfl, rfl⟩,
+      (buEarleyClosed G.toCFG w).comp ((buEarleyClosed G.toCFG w).comp
+        (buEarley_init (G.mem_toCFG_rules.mpr (.inl ⟨_, hr, rfl⟩))
+          (hik.le.trans (buEarley_sound hyB).2.2.1)) hyB) hyC⟩
+  | nil hn =>
+    exact ⟨.dotted ⟨G.initial, [], [], 0, 0⟩, ⟨rfl, rfl, rfl, rfl⟩,
+      buEarley_init (G.mem_toCFG_rules.mpr (.inr ⟨hn, rfl⟩)) (Nat.zero_le w.length)⟩
 
 /-! ## Top-down filtering and Earley correctness -/
 
@@ -454,21 +381,11 @@ theorem isFiltering_earleySchema_buEarleySchema (g : ContextFreeGrammar T) (w : 
     ((earleySchema g).system w).IsFiltering ((buEarleySchema g).system w) := by
   refine ⟨subset_rfl, fun s hs hants => ?_⟩
   cases hs with
-  | start hr hS =>
-    simpa [hS] using buEarley_init (w := w) hr (Nat.zero_le w.length)
+  | start hr hS => simpa [hS] using buEarley_init (w := w) hr (Nat.zero_le w.length)
   | predict hr hB =>
-    have hpred := hants _ List.mem_cons_self
-    obtain ⟨-, -, hj, -⟩ := buEarley_sound hpred
-    simpa [hB] using buEarley_init (w := w) hr hj
-  | @scan A α β a i j =>
-    exact ParsingSystem.Derivable.deduce (P := (buEarleySchema g).system w)
-      (s := ⟨[EarleyItem.dotted ⟨A, α, Symbol.terminal a :: β, i, j⟩, EarleyItem.terminal a j],
-        EarleyItem.dotted ⟨A, α ++ [Symbol.terminal a], β, i, j + 1⟩⟩) BUEarleyStep.scan hants
-  | @complete A B α β γ i k j =>
-    exact ParsingSystem.Derivable.deduce (P := (buEarleySchema g).system w)
-      (s := ⟨[EarleyItem.dotted ⟨A, α, Symbol.nonterminal B :: β, i, k⟩,
-        EarleyItem.dotted ⟨B, γ, [], k, j⟩],
-        EarleyItem.dotted ⟨A, α ++ [Symbol.nonterminal B], β, i, j⟩⟩) BUEarleyStep.complete hants
+    simpa [hB] using buEarley_init (w := w) hr (buEarley_sound (hants _ List.mem_cons_self)).2.2.1
+  | scan => exact .deduce BUEarleyStep.scan hants
+  | complete => exact .deduce BUEarleyStep.complete hants
 
 private theorem earley_reach_of_derivable {x : EarleyItem T g.NT}
     (hx : ((earleySchema g).system w).Derivable x) :
@@ -488,28 +405,23 @@ private theorem earley_reach_of_derivable {x : EarleyItem T g.NT}
       obtain ⟨δ, hreach⟩ := ih _ List.mem_cons_self
       obtain ⟨hrA, hij, -, hα⟩ := buEarley_sound
         ((isFiltering_earleySchema_buEarleySchema g w).derivable (hants _ List.mem_cons_self))
-      have hstep : g.Produces ((w.take i).map .terminal ++ [.nonterminal A] ++ δ)
-          ((w.take i).map .terminal ++ (α ++ [.nonterminal B] ++ β) ++ δ) :=
-        ⟨⟨A, α ++ [.nonterminal B] ++ β⟩, by simpa [List.append_assoc] using hrA,
-          ContextFreeRule.rewrites_of_exists_parts _ _ _⟩
-      refine ⟨β ++ δ, (hreach.trans_produces hstep).trans ?_⟩
+      refine ⟨β ++ δ, (hreach.trans_produces ⟨⟨A, α ++ [.nonterminal B] ++ β⟩,
+        by simpa [List.append_assoc] using hrA,
+        ContextFreeRule.rewrites_of_exists_parts _ _ _⟩).trans ?_⟩
       rw [List.take_eq_take_append_extract w hij, List.map_append]
       simpa [List.append_assoc, List.singleton_append] using
         (hα.append_left ((w.take i).map .terminal)).append_right (.nonterminal B :: (β ++ δ))
-    | scan => exact ih _ List.mem_cons_self
-    | complete => exact ih _ List.mem_cons_self
+    | scan | complete => exact ih _ List.mem_cons_self
 
 private theorem list_append_eq_split {α : Type*} {u v pre suf : List α} {s : α}
     (h : u ++ v = pre ++ [s] ++ suf) :
     (∃ u₂, u = pre ++ [s] ++ u₂) ∨ (∃ v₁, pre = u ++ v₁ ∧ v = v₁ ++ [s] ++ suf) := by
   rw [List.append_assoc, List.singleton_append] at h
-  rcases List.append_eq_append_iff.mp h with ⟨c, rfl, hv⟩ | ⟨c, rfl, hu⟩
-  · exact Or.inr ⟨c, rfl, by simpa using hv⟩
-  · cases c with
-    | nil => exact Or.inr ⟨[], by simp, by simpa using hu.symm⟩
-    | cons _ c' =>
-      simp only [List.cons_append, List.cons.injEq] at hu
-      exact Or.inl ⟨c', by simp [hu.1]⟩
+  rcases List.append_eq_append_iff.mp h with ⟨c, rfl, hv⟩ | ⟨_ | ⟨_, c'⟩, rfl, hu⟩
+  · exact .inr ⟨c, rfl, by simpa using hv⟩
+  · exact .inr ⟨[], by simp, by simpa using hu.symm⟩
+  · simp only [List.cons_append, List.cons.injEq] at hu
+    exact .inl ⟨c', by simp [hu.1]⟩
 
 private theorem list_triple_eq_split {α : Type*} {p m q pre suf : List α} {s : α}
     (h : p ++ m ++ q = pre ++ [s] ++ suf) :
@@ -518,9 +430,9 @@ private theorem list_triple_eq_split {α : Type*} {p m q pre suf : List α} {s :
     (∃ a b, m = a ++ [s] ++ b ∧ pre = p ++ a) := by
   rcases list_append_eq_split h with ⟨r, hpm⟩ | ⟨q₁, hpre, hq⟩
   · rcases list_append_eq_split hpm with ⟨p₂, hp⟩ | ⟨a, hpre, hm⟩
-    · exact Or.inl ⟨p₂, hp⟩
-    · exact Or.inr (Or.inr ⟨a, r, hm, hpre⟩)
-  · exact Or.inr (Or.inl ⟨q₁, hpre, hq⟩)
+    · exact .inl ⟨p₂, hp⟩
+    · exact .inr (.inr ⟨a, r, hm, hpre⟩)
+  · exact .inr (.inl ⟨q₁, hpre, hq⟩)
 
 private def Predicted (g : ContextFreeGrammar T) (w : List T) (i : ℕ) (A : g.NT) : Prop :=
   (A = g.initial ∧ i = 0) ∨
@@ -542,20 +454,14 @@ private theorem predicted_of_derives {u : List (Symbol T g.NT)}
   induction hu with
   | refl =>
     intro pre suf A i heq hi hpre
-    cases pre with
-    | nil =>
-      simp only [List.nil_append, List.singleton_append, List.cons.injEq,
+    rcases pre with _ | ⟨_, _⟩
+    · simp only [List.nil_append, List.singleton_append, List.cons.injEq,
         Symbol.nonterminal.injEq] at heq
-      have hnil := ContextFreeGrammar.derives_map_terminal_iff (w := []).mp hpre
-      have hi0 : i = 0 := by
-        have := congrArg List.length hnil
-        simp only [List.length_map, List.length_take, List.map_nil, List.length_nil] at this
-        omega
-      exact Or.inl ⟨heq.1.symm, hi0⟩
-    | cons _ _ =>
-      have := congrArg List.length heq
-      simp only [List.length_append, List.length_cons] at this
-      omega
+      have := congrArg List.length (ContextFreeGrammar.derives_map_terminal_iff (w := []).mp hpre)
+      simp only [List.length_map, List.length_take, List.map_nil, List.length_nil] at this
+      exact .inl ⟨heq.1.symm, by omega⟩
+    · have := congrArg List.length heq
+      simp at this
   | tail _ hp ih =>
     intro pre suf A i heq hi hpre
     obtain ⟨r, hr, hrw⟩ := hp
@@ -563,34 +469,26 @@ private theorem predicted_of_derives {u : List (Symbol T g.NT)}
     rcases list_triple_eq_split heq with ⟨p₂, rfl⟩ | ⟨q₁, rfl, rfl⟩ | ⟨α, β, hrout, rfl⟩
     · exact ih (pre := pre) (suf := p₂ ++ [.nonterminal r.input] ++ q)
         (by simp [List.append_assoc]) hi hpre
-    · have hstep : g.Produces (p ++ [.nonterminal r.input] ++ q₁) (p ++ r.output ++ q₁) :=
-        ⟨r, hr, ContextFreeRule.rewrites_of_exists_parts r p q₁⟩
-      exact ih (pre := p ++ [.nonterminal r.input] ++ q₁) (suf := suf)
-        (by simp [List.append_assoc]) hi (hstep.trans_derives hpre)
-    · obtain ⟨x, y, hx, hy, hxy⟩ := hpre.append_split
+    · exact ih (pre := p ++ [.nonterminal r.input] ++ q₁) (suf := suf) (by simp [List.append_assoc])
+        hi (ContextFreeGrammar.Produces.trans_derives
+          ⟨r, hr, ContextFreeRule.rewrites_of_exists_parts r p q₁⟩ hpre)
+    · obtain ⟨_, _, hx, hy, hxy⟩ := hpre.append_split
       obtain ⟨u₁, u₂, hu12, rfl, rfl⟩ := List.map_eq_append_iff.mp hxy
-      set k := u₁.length
-      have hlen : u₁.length + u₂.length = i := by
+      have hki : u₁.length ≤ i := by
         have := congrArg List.length hu12
-        simp only [List.length_take, List.length_append] at this
+        simp at this
         omega
-      have hki : k ≤ i := by omega
-      have hu₁ : u₁ = w.take k := by
-        have h1 := congrArg (List.take k) hu12
-        rw [List.take_take, Nat.min_eq_left hki, List.take_left] at h1
-        exact h1.symm
-      have hu₂ : u₂ = w.extract k i := by
-        have h1 := List.take_eq_take_append_extract w hki
-        rw [hu12, hu₁] at h1
-        exact List.append_cancel_left h1
-      have hpredR : Predicted g w k r.input :=
-        ih rfl (hki.trans hi) (hu₁ ▸ hx)
-      have hinit : ((earleySchema g).system w).Derivable
-          (.dotted ⟨r.input, [], α ++ (.nonterminal A :: β), k, k⟩) := by
-        simpa [hrout, List.append_assoc] using derivable_init_of_predicted hpredR hr rfl
+      have hu₁ : u₁ = w.take u₁.length := by
+        simpa [List.take_take, Nat.min_eq_left hki] using (congrArg (List.take u₁.length) hu12).symm
+      have hu₂ : u₂ = w.extract u₁.length i := List.append_cancel_left (as := u₁)
+        (by rw [← hu12, List.take_eq_take_append_extract w hki, ← hu₁])
       obtain ⟨f⟩ := ContextFreeGrammar.nonempty_parseForest_iff_derives.mpr (hu₂ ▸ hy)
-      have hadv := derivable_advance_forest (earleyClosed g w) f k i hki hi rfl hinit
-      exact Or.inr ⟨r.input, α, β, k, by simpa using hadv⟩
+      have hinit : ((earleySchema g).system w).Derivable
+          (.dotted ⟨r.input, [], α ++ (.nonterminal A :: β), u₁.length, u₁.length⟩) := by
+        simpa [hrout, List.append_assoc] using
+          derivable_init_of_predicted (ih rfl (hki.trans hi) (hu₁ ▸ hx)) hr rfl
+      exact .inr ⟨r.input, α, β, u₁.length,
+        by simpa using derivable_advance_forest (earleyClosed g w) f _ i hki hi rfl hinit⟩
 
 /-- Exact Earley item invariant for `earleySchema g` (recorded under `earley-parsing-schema`
 awaiting independent primary-source verification against [Earley1970] and [SikkelNijholt1997]): for
@@ -609,13 +507,10 @@ theorem derivable_earley_dotted_iff {it : DottedItem T g.NT} :
       buEarley_sound ((isFiltering_earleySchema_buEarleySchema g w).derivable h)
     exact ⟨hr, hij, hj, earley_reach_of_derivable h, hder⟩
   · rintro ⟨hr, hij, hj, ⟨δ, hreach⟩, hder⟩
-    have hpred : Predicted g w it.start it.lhs :=
-      predicted_of_derives hreach rfl (hij.trans hj) (.refl _)
-    have hinit : ((earleySchema g).system w).Derivable
-        (.dotted ⟨it.lhs, [], it.seen ++ it.todo, it.start, it.start⟩) :=
-      derivable_init_of_predicted hpred hr rfl
     obtain ⟨f⟩ := ContextFreeGrammar.nonempty_parseForest_iff_derives.mpr hder
-    simpa using derivable_advance_forest (earleyClosed g w) f it.start it.stop hij hj rfl hinit
+    simpa using derivable_advance_forest (earleyClosed g w) f it.start it.stop hij hj rfl
+      (derivable_init_of_predicted
+        (predicted_of_derives hreach rfl (hij.trans hj) (.refl _)) hr rfl)
 
 /-- Language correctness of `earleySchema g` (recorded under `earley-parsing-schema` awaiting
 independent primary-source verification against [Earley1970] and [SikkelNijholt1997]):
@@ -623,23 +518,17 @@ independent primary-source verification against [Earley1970] and [SikkelNijholt1
 nullable (`ε`), left-recursive, and cyclic rules. -/
 theorem language_earleySchema (g : ContextFreeGrammar T) :
     (earleySchema g).language = g.language := by
-  apply le_antisymm
-  · rw [← language_buEarleySchema g]
-    exact ParsingSchema.language_le_of_filtering
-      (isFiltering_earleySchema_buEarleySchema g) (fun _ _ h => h)
-  · intro w hw
-    obtain ⟨t⟩ := ContextFreeGrammar.nonempty_parseTree_initial_iff_mem_language.mpr hw
-    cases t with
-    | @node _ rhs hr _ children =>
-      have hstart : ((earleySchema g).system w).Derivable
-          (.dotted ⟨g.initial, [], rhs ++ [], 0, 0⟩) := by
-        simpa using earley_start (w := w) hr rfl
-      have hfin : ((earleySchema g).system w).Derivable
-          (.dotted ⟨g.initial, rhs, [], 0, w.length⟩) := by
-        have hwext : w = w.extract 0 w.length := by simp [List.extract_eq_take_drop]
-        simpa using derivable_advance_forest (earleyClosed g w) children 0 w.length
-          (Nat.zero_le _) le_rfl hwext hstart
-      exact ⟨_, ⟨rhs, rfl⟩, hfin⟩
+  refine le_antisymm
+    (language_buEarleySchema g ▸ ParsingSchema.language_le_of_filtering
+      (isFiltering_earleySchema_buEarleySchema g) fun _ _ h => h)
+    fun w hw => ?_
+  obtain ⟨t⟩ := ContextFreeGrammar.nonempty_parseTree_initial_iff_mem_language.mpr hw
+  cases t with
+  | @node _ rhs hr _ children =>
+    refine ⟨_, ⟨rhs, rfl⟩, ?_⟩
+    simpa using derivable_advance_forest (earleyClosed g w) children (pre := []) (suf := []) 0
+      w.length (Nat.zero_le _) le_rfl (by simp [List.extract_eq_take_drop])
+      (by simpa using earley_start (w := w) hr rfl)
 
 /-- **Compatibility between Earley and executable CYK**: on every Chomsky normal form grammar,
 `earleySchema G.toCFG` recognizes `w` iff `Cslib.Algorithms.Lean.CYK.cyk G w = true`. -/
@@ -730,92 +619,62 @@ variable {g}
 
 private theorem mem_itemUniverse_of_derivable {w : List T} {it : DottedItem T g.NT}
     (h : ((earleySchema g).system w).Derivable (.dotted it)) : it ∈ itemUniverse g w := by
-  obtain ⟨hr, hij, hj, -, -⟩ := derivable_earley_dotted_iff.mp h
-  simp only [itemUniverse, Finset.mem_biUnion, Finset.mem_range, Finset.mem_image]
-  refine ⟨⟨it.lhs, it.seen ++ it.todo⟩, hr, it.seen.length, ?_, it.start, ?_, it.stop, ?_, ?_⟩
-  · simp only [List.length_append]
-    omega
-  · omega
-  · omega
-  · cases it
-    simp
+  cases it with
+  | mk lhs seen todo start stop =>
+    obtain ⟨hr, hij, hj, -, -⟩ := derivable_earley_dotted_iff.mp h
+    dsimp only at hij hj
+    simp only [itemUniverse, Finset.mem_biUnion, Finset.mem_range, Finset.mem_image]
+    exact ⟨⟨lhs, seen ++ todo⟩, hr, seen.length, by simp, start, by omega, stop, by omega, by simp⟩
 
 private theorem earleyStep_sound {w : List T} {C : Finset (DottedItem T g.NT)}
     (hC : ∀ it ∈ C, ((earleySchema g).system w).Derivable (.dotted it))
     {it : DottedItem T g.NT} (hit : it ∈ earleyStep g w C) :
     ((earleySchema g).system w).Derivable (.dotted it) := by
-  simp only [earleyStep, Finset.mem_union] at hit
-  rcases hit with (((h | h) | h) | h) | h
+  simp only [earleyStep, startItems, predictItems, scanItems, completeItems, Finset.mem_union,
+    Finset.mem_image, Finset.mem_filter, Finset.mem_biUnion] at hit
+  rcases hit with (((h | ⟨r, ⟨hr, hS⟩, rfl⟩) | ⟨⟨_, _, _ | ⟨_ | B, _⟩, _, _⟩, hsrc, hmem⟩) |
+      ⟨⟨_, _, _ | ⟨a | _, _⟩, _, _⟩, hsrc, hmem⟩) | ⟨⟨_, _, _ | ⟨_ | B, _⟩, _, _⟩, hsrc, hmem⟩ <;>
+    try exact absurd hmem (Finset.notMem_empty _)
   · exact hC it h
-  · simp only [startItems, Finset.mem_image, Finset.mem_filter] at h
-    obtain ⟨r, ⟨hr, hS⟩, rfl⟩ := h
-    exact earley_start hr hS
-  · simp only [predictItems, Finset.mem_biUnion] at h
-    rcases h with ⟨⟨lhs, seen, _ | ⟨_ | B, β⟩, start, stop⟩, hsrc, hmem⟩
-    · simp at hmem
-    · simp at hmem
-    · simp only [Finset.mem_image, Finset.mem_filter] at hmem
-      obtain ⟨r, ⟨hr, hB⟩, rfl⟩ := hmem
-      have hsrc' := hC _ hsrc
-      have hstop := (buEarley_sound
-        ((isFiltering_earleySchema_buEarleySchema g w).derivable hsrc')).2.2.1
-      exact (earleyClosed g w).pred hr hB hstop hsrc'
-  · simp only [scanItems, Finset.mem_biUnion] at h
-    rcases h with ⟨⟨lhs, seen, _ | ⟨a | _, β⟩, start, stop⟩, hsrc, hmem⟩
-    · simp at hmem
-    · dsimp only at hmem
-      split_ifs at hmem with hwa
-      · rw [Finset.mem_singleton] at hmem
-        subst hmem
-        exact (earleyClosed g w).scan (hC _ hsrc) hwa
-      · simp at hmem
-    · simp at hmem
-  · simp only [completeItems, Finset.mem_biUnion] at h
-    rcases h with ⟨⟨lhs, seen, _ | ⟨_ | B, β⟩, start, stop⟩, hsrc, hmem⟩
-    · simp at hmem
-    · simp at hmem
-    · simp only [Finset.mem_image, Finset.mem_filter] at hmem
-      obtain ⟨⟨dlhs, dseen, dtodo, dstart, dstop⟩, ⟨hdone, hB, hdtodo, hstart⟩, rfl⟩ := hmem
-      dsimp only at hB hdtodo hstart
-      subst hB
-      subst hdtodo
-      subst hstart
-      exact (earleyClosed g w).comp (hC _ hsrc) (hC _ hdone)
+  · exact earley_start hr hS
+  · simp only [Finset.mem_image, Finset.mem_filter] at hmem
+    obtain ⟨r, ⟨hr, hB⟩, rfl⟩ := hmem
+    exact (earleyClosed g w).pred hr hB
+      (buEarley_sound ((isFiltering_earleySchema_buEarleySchema g w).derivable
+        (hC _ hsrc))).2.2.1 (hC _ hsrc)
+  · dsimp only at hmem
+    split_ifs at hmem with hwa
+    · exact Finset.mem_singleton.mp hmem ▸ (earleyClosed g w).scan (hC _ hsrc) hwa
+    · exact absurd hmem (Finset.notMem_empty _)
+  · simp only [Finset.mem_image, Finset.mem_filter] at hmem
+    obtain ⟨⟨_, _, _, _, _⟩, ⟨hdone, rfl, rfl, rfl⟩, rfl⟩ := hmem
+    exact (earleyClosed g w).comp (hC _ hsrc) (hC _ hdone)
 
 private theorem subset_earleyStep (w : List T) (C : Finset (DottedItem T g.NT)) :
-    C ⊆ earleyStep g w C := by
-  intro x hx
-  simp [earleyStep, hx]
+    C ⊆ earleyStep g w C :=
+  fun _ hx => by simp [earleyStep, hx]
 
 private theorem closeChart_spec (w : List T) :
     ∀ fuel (C : Finset (DottedItem T g.NT)),
       (∀ it ∈ C, ((earleySchema g).system w).Derivable (.dotted it)) →
       (itemUniverse g w).card - C.card ≤ fuel →
       (∀ it ∈ closeChart g w fuel C, ((earleySchema g).system w).Derivable (.dotted it)) ∧
-        earleyStep g w (closeChart g w fuel C) = closeChart g w fuel C := by
-  intro fuel
-  induction fuel with
-  | zero =>
-    intro C hC hcard
-    simp only [closeChart]
-    have hsub : C ⊆ itemUniverse g w := fun it hit => mem_itemUniverse_of_derivable (hC it hit)
-    have hstep_sub : earleyStep g w C ⊆ itemUniverse g w :=
-      fun it hit => mem_itemUniverse_of_derivable (earleyStep_sound hC hit)
+        earleyStep g w (closeChart g w fuel C) = closeChart g w fuel C
+  | 0, C, hC, hcard => by
     have hCU : C = itemUniverse g w :=
-      Finset.eq_of_subset_of_card_le hsub (by omega)
-    refine ⟨hC, Finset.Subset.antisymm ?_ (subset_earleyStep w C)⟩
-    simpa [hCU] using hstep_sub
-  | succ fuel ih =>
-    intro C hC hcard
+      Finset.eq_of_subset_of_card_le (fun _ hit => mem_itemUniverse_of_derivable (hC _ hit))
+        (by omega)
+    exact ⟨hC, Finset.Subset.antisymm
+      (fun _ hit => hCU ▸ mem_itemUniverse_of_derivable (earleyStep_sound hC hit))
+      (subset_earleyStep w C)⟩
+  | fuel + 1, C, hC, hcard => by
     simp only [closeChart]
     split_ifs with heq
     · exact ⟨hC, heq⟩
-    · have hC' : ∀ it ∈ earleyStep g w C, ((earleySchema g).system w).Derivable (.dotted it) :=
-        fun _ hit => earleyStep_sound hC hit
-      have hss : C ⊂ earleyStep g w C :=
-        Finset.ssubset_iff_subset_ne.mpr ⟨subset_earleyStep w C, Ne.symm heq⟩
-      have hlt : C.card < (earleyStep g w C).card := Finset.card_lt_card hss
-      exact ih (earleyStep g w C) hC' (by omega)
+    · have hlt : C.card < (earleyStep g w C).card :=
+        Finset.card_lt_card (Finset.ssubset_iff_subset_ne.mpr ⟨subset_earleyStep w C, Ne.symm heq⟩)
+      exact closeChart_spec w fuel (earleyStep g w C) (fun _ hit => earleyStep_sound hC hit)
+        (by omega)
 
 private theorem mem_of_derivable_of_fixpoint {w : List T} {C : Finset (DottedItem T g.NT)}
     (hfix : earleyStep g w C = C) {x : EarleyItem T g.NT}
@@ -825,55 +684,39 @@ private theorem mem_of_derivable_of_fixpoint {w : List T} {C : Finset (DottedIte
     | .dotted it => it ∈ C := by
   induction hx with
   | hyp h =>
-    obtain ⟨a, i, rfl, hwi⟩ := h
+    obtain ⟨_, _, rfl, hwi⟩ := h
     exact hwi
   | deduce hs _ ih =>
     rw [← hfix]
     cases hs with
     | start hr hS =>
       simp only [earleyStep, startItems, Finset.mem_union, Finset.mem_image, Finset.mem_filter]
-      exact Or.inl (Or.inl (Or.inl (Or.inr ⟨_, ⟨hr, hS⟩, rfl⟩)))
+      exact .inl (.inl (.inl (.inr ⟨_, ⟨hr, hS⟩, rfl⟩)))
     | predict hr hB =>
-      have hsrc : _ ∈ C := ih _ List.mem_cons_self
       simp only [earleyStep, predictItems, Finset.mem_union, Finset.mem_biUnion]
-      exact Or.inl (Or.inl (Or.inr ⟨_, hsrc, by
-        simp only [Finset.mem_image, Finset.mem_filter]
-        exact ⟨_, ⟨hr, hB⟩, rfl⟩⟩))
+      exact .inl (.inl (.inr ⟨_, ih _ List.mem_cons_self,
+        Finset.mem_image.mpr ⟨_, Finset.mem_filter.mpr ⟨hr, hB⟩, rfl⟩⟩))
     | scan =>
-      have hsrc : _ ∈ C := ih _ List.mem_cons_self
-      have hwa : w[_]? = some _ := ih _ (List.mem_cons_of_mem _ List.mem_cons_self)
       simp only [earleyStep, scanItems, Finset.mem_union, Finset.mem_biUnion]
-      exact Or.inl (Or.inr ⟨_, hsrc, by simp [hwa]⟩)
+      exact .inl (.inr ⟨_, ih _ List.mem_cons_self,
+        by simp [show w[_]? = some _ from ih _ (List.mem_cons_of_mem _ List.mem_cons_self)]⟩)
     | complete =>
-      have hsrc : _ ∈ C := ih _ List.mem_cons_self
-      have hdone : _ ∈ C := ih _ (List.mem_cons_of_mem _ List.mem_cons_self)
       simp only [earleyStep, completeItems, Finset.mem_union, Finset.mem_biUnion]
-      exact Or.inr ⟨_, hsrc, by
-        simp only [Finset.mem_image, Finset.mem_filter]
-        exact ⟨_, ⟨hdone, rfl, rfl, rfl⟩, rfl⟩⟩
+      exact .inr ⟨_, ih _ List.mem_cons_self, Finset.mem_image.mpr
+        ⟨_, Finset.mem_filter.mpr
+          ⟨ih _ (List.mem_cons_of_mem _ List.mem_cons_self), rfl, rfl, rfl⟩, rfl⟩⟩
 
 private theorem card_itemUniverse_le (w : List T) :
     (itemUniverse g w).card ≤ itemUniverseBound g w := by
-  calc
-    (itemUniverse g w).card
-      ≤ ∑ r ∈ g.rules, ((Finset.range (r.output.length + 1)).biUnion fun k =>
-          (Finset.range (w.length + 1)).biUnion fun i =>
-            (Finset.range (w.length + 1)).image fun j =>
-              (⟨r.input, r.output.take k, r.output.drop k, i, j⟩ : DottedItem T g.NT)).card :=
-        Finset.card_biUnion_le
-    _ ≤ ∑ r ∈ g.rules, (r.output.length + 1) * (w.length + 1) * (w.length + 1) := by
-        refine Finset.sum_le_sum fun r _ => Finset.card_biUnion_le.trans ?_
-        calc
-          _ ≤ ∑ _k ∈ Finset.range (r.output.length + 1), (w.length + 1) * (w.length + 1) := by
-            refine Finset.sum_le_sum fun _ _ => Finset.card_biUnion_le.trans ?_
-            calc
-              _ ≤ ∑ _i ∈ Finset.range (w.length + 1), (w.length + 1) :=
-                Finset.sum_le_sum fun _ _ => Finset.card_image_le.trans (by simp)
-              _ = (w.length + 1) * (w.length + 1) := by simp
-          _ = (r.output.length + 1) * (w.length + 1) * (w.length + 1) := by
-            simp [Nat.mul_assoc]
-    _ = itemUniverseBound g w := by
-        simp [itemUniverseBound, Finset.sum_mul]
+  refine Finset.card_biUnion_le.trans
+    ((Finset.sum_le_sum (g := fun r => (r.output.length + 1) * (w.length + 1) * (w.length + 1))
+      fun r _ => ?_).trans_eq (by simp [itemUniverseBound, Finset.sum_mul]))
+  refine Finset.card_biUnion_le.trans
+    ((Finset.sum_le_sum (g := fun _ => (w.length + 1) * (w.length + 1)) fun _ _ => ?_).trans_eq
+      (by simp [Nat.mul_assoc]))
+  exact Finset.card_biUnion_le.trans
+    ((Finset.sum_le_sum (g := fun _ => w.length + 1) fun _ _ =>
+      Finset.card_image_le.trans (by simp)).trans_eq (by simp))
 
 /-- **Exactness of the finite Earley chart**: `earleyChart g w` contains precisely the dotted items
 derivable in `earleySchema g` on `w`. -/
@@ -882,7 +725,7 @@ theorem mem_earleyChart_iff_derivable (g : ContextFreeGrammar T) [DecidableEq g.
     it ∈ earleyChart g w ↔ ((earleySchema g).system w).Derivable (.dotted it) := by
   obtain ⟨hsound, hfix⟩ := closeChart_spec (g := g) w (itemUniverseBound g w) ∅
     (by simp) (by simpa using card_itemUniverse_le (g := g) w)
-  exact ⟨fun h => hsound it h, fun h => mem_of_derivable_of_fixpoint hfix h⟩
+  exact ⟨hsound it, mem_of_derivable_of_fixpoint hfix⟩
 
 /-- **Correctness of computable Earley recognition**: `earleyRecognize g w = true` iff
 `w ∈ g.language`, for every `ContextFreeGrammar` with decidable equality on terminals and
@@ -890,14 +733,10 @@ nonterminals (including nullable, left-recursive, and cyclic grammars). -/
 theorem earleyRecognize_eq_true_iff (g : ContextFreeGrammar T) [DecidableEq g.NT] (w : List T) :
     earleyRecognize g w = true ↔ w ∈ g.language := by
   rw [← language_earleySchema g]
-  change earleyRecognize g w = true ↔ (earleySchema g).Recognizes w
   simp only [earleyRecognize, decide_eq_true_eq, mem_earleyChart_iff_derivable,
-    ParsingSchema.Recognizes, earleySchema]
-  constructor
-  · rintro ⟨⟨lhs, seen, todo, start, stop⟩, hder, rfl, rfl, rfl, rfl⟩
-    exact ⟨_, ⟨seen, rfl⟩, hder⟩
-  · rintro ⟨_, ⟨γ, rfl⟩, hder⟩
-    exact ⟨⟨g.initial, γ, [], 0, w.length⟩, hder, rfl, rfl, rfl, rfl⟩
+    ParsingSchema.language, ParsingSchema.Recognizes, earleySchema]
+  exact ⟨fun ⟨⟨_, γ, _, _, _⟩, h, rfl, rfl, rfl, rfl⟩ => ⟨_, ⟨γ, rfl⟩, h⟩,
+    fun ⟨_, ⟨γ, rfl⟩, h⟩ => ⟨⟨g.initial, γ, [], 0, w.length⟩, h, rfl, rfl, rfl, rfl⟩⟩
 
 /-- Membership in the language of any context-free grammar with decidable equality on terminals
 and nonterminals is decidable, via Earley recognition. -/

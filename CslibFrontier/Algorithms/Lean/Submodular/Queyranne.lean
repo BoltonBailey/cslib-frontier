@@ -95,13 +95,10 @@ theorem IsSymmetric.posimodular {V β : Type*} [DecidableEq V] [Fintype V]
     [AddCommMonoid β] [Preorder β] {f : Finset V → β}
     (hf : IsSubmodular f) (hsym : IsSymmetric f) (A B : Finset V) :
     f (A \ B) + f (B \ A) ≤ f A + f B := by
-  have h := hf A Bᶜ
   have hu : A ∪ Bᶜ = (B \ A)ᶜ := by
-    ext x
-    simp only [Finset.mem_union, Finset.mem_compl, Finset.mem_sdiff]
-    tauto
-  rw [hsym B, hu, hsym (B \ A), ← Finset.sdiff_eq_inter_compl] at h
-  rwa [add_comm (f (A \ B))]
+    ext x; by_cases hA : x ∈ A <;> by_cases hB : x ∈ B <;> simp [hA, hB]
+  simpa only [hsym B, hu, hsym (B \ A), ← Finset.sdiff_eq_inter_compl, add_comm (f (A \ B))] using
+    hf A Bᶜ
 
 /-- `IsQOrderingFrom f A l`: ordering `l` after prefix `A`, each element `x` minimizes
 `f (insert y A) - f {y}` among remaining elements `y`, stated without subtraction as
@@ -125,12 +122,10 @@ structure IsQOrdering {V β : Type*} [DecidableEq V] [Fintype V] [Add β] [LE β
 private theorem pairLe_trans {β : Type*} [AddCommMonoid β] [LinearOrder β]
     [IsOrderedCancelAddMonoid β] {v₁ s₁ v₂ s₂ v₃ s₃ : β}
     (h12 : v₁ + s₂ ≤ v₂ + s₁) (h23 : v₂ + s₃ ≤ v₃ + s₂) :
-    v₁ + s₃ ≤ v₃ + s₁ := by
-  have hsum : (v₁ + s₃) + (v₂ + s₂) ≤ (v₃ + s₁) + (v₂ + s₂) := by
-    calc (v₁ + s₃) + (v₂ + s₂) = (v₁ + s₂) + (v₂ + s₃) := by ac_rfl
-      _ ≤ (v₂ + s₁) + (v₃ + s₂) := add_le_add h12 h23
-      _ = (v₃ + s₁) + (v₂ + s₂) := by ac_rfl
-  exact le_of_add_le_add_right hsum
+    v₁ + s₃ ≤ v₃ + s₁ :=
+  le_of_add_le_add_right <|
+    (by ac_rfl : (v₁ + s₃) + (v₂ + s₂) = (v₁ + s₂) + (v₂ + s₃)).trans_le <|
+      (add_le_add h12 h23).trans_eq (by ac_rfl : (v₂ + s₁) + (v₃ + s₂) = (v₃ + s₁) + (v₂ + s₂))
 
 section Inv
 
@@ -152,27 +147,19 @@ private theorem qInv_cons [AddCommMonoid β] [LinearOrder β] [IsOrderedCancelAd
     {l : List V} (hx : x ∉ A) (hdisj : ∀ z ∈ l, z ∉ A)
     (hma : ∀ y ∈ l, f (insert x A) + f {y} ≤ f (insert y A) + f {x})
     (hinv : QInv f C A last (x :: l)) :
-    QInv f C (insert x A) x l := by
-  intro y hy hyx
+    QInv f C (insert x A) x l := fun y hy hyx => by
   have hsame : qSameSide C (insert x A) y = qSameSide C A y := by
-    unfold qSameSide
-    rw [Finset.filter_insert, ite_eq_right fun h => hyx h.symm]
+    rw [qSameSide, Finset.filter_insert, ite_eq_right fun h => hyx h.symm]
+    rfl
   have hother : qOtherSide C (insert x A) y = insert x (qOtherSide C A y) := by
-    unfold qOtherSide
-    rw [Finset.filter_insert, ite_eq_left fun h => hyx h.symm]
+    rw [qOtherSide, Finset.filter_insert, ite_eq_left fun h => hyx h.symm]
+    rfl
   rw [hsame, hother]
   by_cases hxl : x ∈ C ↔ last ∈ C
-  · have hyl : ¬ (y ∈ C ↔ last ∈ C) := fun h => hyx (h.trans hxl.symm)
-    exact pairLe_trans (hf.insert_add_le x (Finset.filter_subset _ _) hx)
-      (hinv y (List.mem_cons_of_mem x hy) hyl)
-  · have hsameSwap : qSameSide C A y = qOtherSide C A x := by
-      unfold qSameSide qOtherSide
-      refine Finset.filter_congr fun a _ => ?_
-      tauto
-    have hotherSwap : qOtherSide C A y = qSameSide C A x := by
-      unfold qOtherSide qSameSide
-      refine Finset.filter_congr fun a _ => ?_
-      tauto
+  · exact pairLe_trans (hf.insert_add_le x (Finset.filter_subset _ _) hx)
+      (hinv y (List.mem_cons_of_mem x hy) fun h => hyx (h.trans hxl.symm))
+  · have hsameSwap : qSameSide C A y = qOtherSide C A x := Finset.filter_congr fun _ _ => by tauto
+    have hotherSwap : qOtherSide C A y = qSameSide C A x := Finset.filter_congr fun _ _ => by tauto
     rw [hsameSwap, hotherSwap, add_comm (f (insert y _))]
     exact (hma y hy).trans (pairLe_trans
       (hf.insert_add_le y (Finset.filter_subset _ _) (hdisj y hy)) (hinv x List.mem_cons_self hxl))
@@ -183,28 +170,17 @@ private theorem qInv_append [AddCommMonoid β] [LinearOrder β] [IsOrderedCancel
       (∀ z ∈ p ++ R, z ∉ A) → (p ++ R).Nodup → IsQOrderingFrom f A (p ++ R) →
       QInv f C A last (p ++ R) →
       QInv f C (p.toFinset ∪ A) (p.getLastD last) R
-  | [], A, last, R, _, _, _, hinv => by simpa using hinv
+  | [], _, _, _, _, _, _, hinv => by simpa using hinv
   | x :: p, A, last, R, hdisj, hnd, hord, hinv => by
     rw [List.cons_append] at hdisj hnd hord hinv
-    have hcons : IsQOrderingFrom f A (x :: (p ++ R)) := hord
     have hstep := qInv_cons hf C (hdisj x List.mem_cons_self)
-      (fun z hz => hdisj z (List.mem_cons_of_mem x hz)) hcons.1 hinv
-    have hdisj' : ∀ z ∈ p ++ R, z ∉ insert x A := by
-      intro z hz hzx
-      rcases Finset.mem_insert.mp hzx with rfl | hzA
-      · exact (List.nodup_cons.mp hnd).1 hz
-      · exact hdisj z (List.mem_cons_of_mem x hz) hzA
-    have h := qInv_append hf C p hdisj' (List.nodup_cons.mp hnd).2 hcons.2 hstep
-    have hset : p.toFinset ∪ insert x A = (x :: p).toFinset ∪ A := by
-      ext a
-      simp only [Finset.mem_union, Finset.mem_insert, List.mem_toFinset, List.mem_cons]
-      tauto
-    rwa [List.getLastD_cons, ← hset]
-
-private theorem qInv_empty [AddCommMonoid β] [Preorder β] (f : Finset V → β) (C : Finset V)
-    (last : V) (R : List V) : QInv f C ∅ last R := by
-  intro x _ _
-  simp [qSameSide, qOtherSide, add_comm]
+      (fun z hz => hdisj z (List.mem_cons_of_mem x hz)) hord.1 hinv
+    have hdisj' : ∀ z ∈ p ++ R, z ∉ insert x A := fun z hz hzx =>
+      (Finset.mem_insert.mp hzx).elim (fun h => (List.nodup_cons.mp hnd).1 (h ▸ hz))
+        (hdisj z (List.mem_cons_of_mem x hz))
+    have h := qInv_append hf C p hdisj' (List.nodup_cons.mp hnd).2 hord.2 hstep
+    simpa only [List.getLastD_cons, Finset.union_insert, Finset.insert_union,
+      List.toFinset_cons] using h
 
 end Inv
 
@@ -217,45 +193,28 @@ theorem pendentPair_le {V β : Type*} [DecidableEq V] [Fintype V]
     {p : List V} {s t : V} (hl : IsQOrdering f (p ++ [s, t])) {C : Finset V}
     (hsep : s ∈ C ↔ t ∉ C) :
     f {t} ≤ f C := by
-  have hnd := hl.nodup
   have hinv := qInv_append hf C (p ++ [s]) (A := ∅) (last := t) (R := [t])
     (fun _ _ => Finset.notMem_empty _)
-    (by simpa [List.append_assoc] using hnd)
+    (by simpa [List.append_assoc] using hl.nodup)
     (by simpa [List.append_assoc] using hl.isQOrderingFrom)
-    (qInv_empty f C t _)
+    (fun _ _ _ => by simp [qSameSide, qOtherSide, add_comm])
   rw [List.getLastD_concat, Finset.union_empty] at hinv
-  set A := (p ++ [s]).toFinset with hA
-  have htA : t ∉ A := by
-    rw [hA, List.mem_toFinset]
-    intro ht
-    have h := List.nodup_append.mp hnd
-    rcases List.mem_append.mp ht with ht | ht
-    · exact h.2.2 t ht t (by simp) rfl
-    · have hst : s ≠ t := by simpa using h.2.1
-      exact hst (List.mem_singleton.mp ht).symm
-  have hAt : A = {t}ᶜ := by
+  have htA : t ∉ p ++ [s] := fun ht =>
+    (List.nodup_append.mp (by simpa [List.append_assoc] using hl.nodup)).2.2
+      t ht t List.mem_cons_self rfl
+  have hAt : (p ++ [s]).toFinset = {t}ᶜ := by
     ext a
-    by_cases hat : a = t
-    · subst hat
-      simp [htA]
-    · have ha := hl.mem a
-      simp only [hA, List.mem_toFinset, Finset.mem_compl, Finset.mem_singleton, hat,
-        not_false_eq_true, iff_true]
-      simpa [hat] using ha
-  have hts : ¬ (t ∈ C ↔ s ∈ C) := by tauto
-  have hkey := hinv t List.mem_cons_self hts
+    simp only [List.mem_toFinset, Finset.mem_compl, Finset.mem_singleton]
+    exact ⟨fun ha hat => htA (hat ▸ ha), fun hat => by simpa [hat] using hl.mem a⟩
+  have hkey := hinv t List.mem_cons_self (by tauto)
   rw [hAt, hsym {t}] at hkey
-  have hrhs : f (insert t (qSameSide C {t}ᶜ t)) + f (qOtherSide C {t}ᶜ t) = f C + f C := by
-    have hs : insert t (qSameSide C {t}ᶜ t) = if t ∈ C then C else Cᶜ := by
-      ext a; by_cases hat : a = t <;> split_ifs with htC <;> simp [qSameSide, hat, htC]
-    have ho : qOtherSide C {t}ᶜ t = if t ∈ C then Cᶜ else C := by
-      ext a; by_cases hat : a = t <;> split_ifs with htC <;> simp [qOtherSide, hat, htC]
-    rw [hs, ho]
-    split_ifs <;> rw [hsym C]
-  rw [hrhs] at hkey
-  by_contra hlt
-  have hstrict := lt_of_not_ge hlt
-  exact absurd hkey (not_le.mpr (add_lt_add hstrict hstrict))
+  have hs : insert t (qSameSide C {t}ᶜ t) = if t ∈ C then C else Cᶜ := by
+    ext a; by_cases hat : a = t <;> split_ifs with htC <;> simp [qSameSide, hat, htC]
+  have ho : qOtherSide C {t}ᶜ t = if t ∈ C then Cᶜ else C := by
+    ext a; by_cases hat : a = t <;> split_ifs with htC <;> simp [qOtherSide, hat, htC]
+  rw [hs, ho] at hkey
+  split_ifs at hkey <;> rw [hsym C] at hkey <;>
+    exact not_lt.mp fun h => (add_lt_add h h).not_ge hkey
 
 end PendentPair
 
@@ -417,11 +376,8 @@ private theorem map_qSingletonsM
     (ask : Finset V → m β) (bs : List (Finset V)) :
     φ (qSingletonsM ask bs) = qSingletonsM (fun S => φ (ask S)) bs := by
   induction bs with
-  | nil => simp [qSingletonsM, hφ.map_pure]
-  | cons b bs ih =>
-    simp only [qSingletonsM, hφ.map_bind]
-    congr 1 with v : 1
-    simp only [ih, hφ.map_pure]
+  | nil => exact hφ.map_pure _
+  | cons b bs ih => simp only [qSingletonsM, hφ.map_bind, hφ.map_pure, ih]
 
 private theorem map_qScanM [DecidableEq V] [Add β] [LT β] [DecidableLT β]
     {φ : {γ : Type} → m γ → n γ} (hφ : IsMonadHom m n φ)
@@ -429,9 +385,8 @@ private theorem map_qScanM [DecidableEq V] [Add β] [LT β] [DecidableLT β]
     φ (qScanM ask A best sBest vBest cs) =
       qScanM (fun S => φ (ask S)) A best sBest vBest cs := by
   induction cs generalizing best sBest vBest with
-  | nil => simp [qScanM, hφ.map_pure]
+  | nil => exact hφ.map_pure _
   | cons c cs ih =>
-    rcases c with ⟨b, sb⟩
     simp only [qScanM, hφ.map_bind]
     congr 1 with vb : 1
     split_ifs <;> exact ih _ _ _
@@ -445,21 +400,16 @@ private theorem map_qSearchStepsM
     φ (qSearchStepsM ask k A prev c₀ cs) =
       qSearchStepsM (fun S => φ (ask S)) k A prev c₀ cs := by
   induction k generalizing A prev c₀ cs with
-  | zero =>
-    rcases c₀ with ⟨t, st⟩
-    simp [qSearchStepsM, hφ.map_pure]
+  | zero => exact hφ.map_pure _
   | succ k ih =>
     cases cs with
-    | nil =>
-      rcases c₀ with ⟨t, st⟩
-      simp [qSearchStepsM, hφ.map_pure]
+    | nil => exact hφ.map_pure _
     | cons c₁ cs' =>
-      simp only [qSearchStepsM, hφ.map_bind]
+      simp only [qSearchStepsM, hφ.map_bind, map_qScanM hφ]
       congr 1 with v₀ : 1
-      simp only [map_qScanM hφ]
       congr 1 with res : 1
       cases eraseBlock res.best (c₀ :: c₁ :: cs') with
-      | nil => simp [hφ.map_pure]
+      | nil => exact hφ.map_pure _
       | cons d₀ ds => exact ih _ _ _ _
 
 private theorem map_qSearchM
@@ -469,10 +419,7 @@ private theorem map_qSearchM
   simp only [qSearchM, hφ.map_bind, map_qSingletonsM hφ]
   congr 1 with cands : 1
   cases cands with
-  | nil =>
-    simp only [hφ.map_bind]
-    congr 1 with v : 1
-    exact hφ.map_pure _
+  | nil => simp only [hφ.map_bind, hφ.map_pure]
   | cons c₀ cs => exact map_qSearchStepsM hφ _ _ _ _ _ _
 
 private theorem map_queyranneRecM
@@ -482,12 +429,11 @@ private theorem map_queyranneRecM
       queyranneRecM (fun S => φ (ask S)) steps blocks := by
   induction steps generalizing blocks with
   | zero =>
-    rcases blocks with _ | ⟨_, _ | ⟨_, _⟩⟩ <;> simp only [queyranneRecM, hφ.map_bind] <;>
-      congr 1 with v : 1 <;> exact hφ.map_pure _
+    rcases blocks with _ | ⟨_, _ | ⟨_, _⟩⟩ <;> simp only [queyranneRecM, hφ.map_bind, hφ.map_pure]
   | succ steps ih =>
     rcases blocks with _ | ⟨_, _ | ⟨_, _⟩⟩ <;>
-      simp only [queyranneRecM, hφ.map_bind, map_qSearchM hφ] <;> congr 1 with p : 1
-    iterate 2 exact hφ.map_pure _
+      simp only [queyranneRecM, hφ.map_bind, hφ.map_pure, map_qSearchM hφ]
+    congr 1 with p : 1
     simp only [ih]
     congr 1 with q : 1
     split_ifs <;> exact hφ.map_pure _
@@ -528,17 +474,11 @@ private theorem BlockPart.eq_of_mem {V : Type} [DecidableEq V] [Fintype V]
 
 private theorem blockPart_singletons {V : Type} [DecidableEq V] [Fintype V]
     {u : List V} (hnd : u.Nodup) (hmem : ∀ v, v ∈ u) :
-    BlockPart (u.map ({·})) := by
-  refine ⟨?_, ?_, ?_⟩
-  · intro b hb
-    obtain ⟨v, _, rfl⟩ := List.mem_map.mp hb
-    exact Finset.singleton_nonempty v
-  · exact List.pairwise_map.mpr (hnd.imp fun {a b} hab => Finset.disjoint_singleton.mpr hab)
-  · apply Finset.eq_univ_of_forall
-    intro v
-    rw [Finset.mem_biUnion]
-    exact ⟨{v}, List.mem_toFinset.mpr (List.mem_map.mpr ⟨v, hmem v, rfl⟩),
-      Finset.mem_singleton_self v⟩
+    BlockPart (u.map ({·})) :=
+  ⟨fun _ hb => let ⟨v, _, hv⟩ := List.mem_map.mp hb; hv ▸ Finset.singleton_nonempty v,
+    List.pairwise_map.mpr (hnd.imp fun hab => Finset.disjoint_singleton.mpr hab),
+    Finset.eq_univ_of_forall fun v => Finset.mem_biUnion.mpr
+      ⟨{v}, List.mem_toFinset.mpr (List.mem_map.mpr ⟨v, hmem v, rfl⟩), Finset.mem_singleton_self v⟩⟩
 
 /-- Contracting two blocks present in a list of pairwise disjoint nonempty blocks preserves
 nonemptiness and pairwise disjointness. -/
@@ -547,48 +487,30 @@ theorem mergeBlocks_nonempty_disjoint {V : Type*} [DecidableEq V]
     {s t : Finset V} (hs : s ∈ blocks) (ht : t ∈ blocks) :
     (∀ b ∈ mergeBlocks s t blocks, b.Nonempty) ∧ (mergeBlocks s t blocks).Pairwise Disjoint := by
   have hnd := hdisj.nodup_of_notMem_bot fun h => (hne ∅ h).ne_empty rfl
-  have hsub : ∀ b ∈ (blocks.erase s).erase t, b ∈ blocks ∧ b ≠ s ∧ b ≠ t := by
-    intro b hb
-    have hb1 : b ∈ blocks.erase s := List.mem_of_mem_erase hb
-    have hb0 : b ∈ blocks := List.mem_of_mem_erase hb1
-    have hbt : b ≠ t := fun h => by
-      subst h
-      exact (hnd.erase s).not_mem_erase hb
-    have hbs : b ≠ s := fun h => by
-      subst h
-      exact hnd.not_mem_erase hb1
-    exact ⟨hb0, hbs, hbt⟩
-  refine ⟨?_, List.pairwise_cons.mpr ⟨?_, (hdisj.sublist List.erase_sublist).sublist
-    List.erase_sublist⟩⟩
-  · intro b hb
-    rcases List.mem_cons.mp hb with rfl | hb'
-    · exact (hne s hs).mono Finset.subset_union_left
-    · exact hne b (hsub b hb').1
-  · intro b hb
-    obtain ⟨hb0, hbs, hbt⟩ := hsub b hb
-    exact Finset.disjoint_union_left.mpr
-      ⟨hdisj.forall hs hb0 hbs.symm, hdisj.forall ht hb0 hbt.symm⟩
+  have hsub : ∀ b ∈ (blocks.erase s).erase t, b ∈ blocks ∧ b ≠ s ∧ b ≠ t := fun b hb => by
+    rw [(hnd.erase s).mem_erase_iff, hnd.mem_erase_iff] at hb
+    exact ⟨hb.2.2, hb.2.1, hb.1⟩
+  refine ⟨fun b hb => (List.mem_cons.mp hb).elim
+      (fun h => h ▸ (hne s hs).mono Finset.subset_union_left) (fun hb' => hne b (hsub b hb').1),
+    List.pairwise_cons.mpr ⟨fun b hb => ?_,
+      (hdisj.sublist List.erase_sublist).sublist List.erase_sublist⟩⟩
+  obtain ⟨hb0, hbs, hbt⟩ := hsub b hb
+  exact Finset.disjoint_union_left.mpr ⟨hdisj.forall hs hb0 hbs.symm, hdisj.forall ht hb0 hbt.symm⟩
 
 private theorem blockPart_mergeBlocks {V : Type} [DecidableEq V] [Fintype V]
     {blocks : List (Finset V)} (hp : BlockPart blocks)
     {s t : Finset V} (hs : s ∈ blocks) (ht : t ∈ blocks) :
     BlockPart (mergeBlocks s t blocks) := by
-  have hmd := mergeBlocks_nonempty_disjoint hp.nonempty hp.disjoint hs ht
-  refine ⟨hmd.1, hmd.2, ?_⟩
-  apply Finset.eq_univ_of_forall
-  intro v
-  obtain ⟨b, hb_list, hvb⟩ := hp.exists_mem v
+  obtain ⟨h1, h2⟩ := mergeBlocks_nonempty_disjoint hp.nonempty hp.disjoint hs ht
+  refine ⟨h1, h2, Finset.eq_univ_of_forall fun v => ?_⟩
+  obtain ⟨b, hb, hvb⟩ := hp.exists_mem v
   rw [Finset.mem_biUnion]
   by_cases hbs : b = s
-  · rw [hbs] at hvb
-    exact ⟨s ∪ t, List.mem_toFinset.mpr (by simp [mergeBlocks]),
-      Finset.mem_union_left _ hvb⟩
+  · exact ⟨s ∪ t, by simp [mergeBlocks], Finset.mem_union_left _ (hbs ▸ hvb)⟩
   · by_cases hbt : b = t
-    · rw [hbt] at hvb
-      exact ⟨s ∪ t, List.mem_toFinset.mpr (by simp [mergeBlocks]),
-        Finset.mem_union_right _ hvb⟩
-    · refine ⟨b, List.mem_toFinset.mpr (List.mem_cons_of_mem _ ?_), hvb⟩
-      exact (List.mem_erase_of_ne hbt).mpr ((List.mem_erase_of_ne hbs).mpr hb_list)
+    · exact ⟨s ∪ t, by simp [mergeBlocks], Finset.mem_union_right _ (hbt ▸ hvb)⟩
+    · exact ⟨b, List.mem_toFinset.mpr (List.mem_cons_of_mem _
+        ((List.mem_erase_of_ne hbt).mpr ((List.mem_erase_of_ne hbs).mpr hb))), hvb⟩
 
 /-- Contracting two distinct blocks present in `blocks` reduces the list length by `1`. -/
 theorem length_mergeBlocks {V : Type*} [DecidableEq V]
@@ -596,41 +518,28 @@ theorem length_mergeBlocks {V : Type*} [DecidableEq V]
     (hst : s ≠ t) :
     (mergeBlocks s t blocks).length + 1 = blocks.length := by
   have ht' : t ∈ blocks.erase s := (List.mem_erase_of_ne hst.symm).mpr ht
-  have hpos2 : 0 < (blocks.erase s).length := List.length_pos_of_mem ht'
-  have h1 := List.length_erase_of_mem ht'
-  have h2 := List.length_erase_of_mem hs
-  rw [h2] at hpos2
-  simp only [mergeBlocks, List.length_cons, h1, h2]
+  have hpos := List.length_pos_of_mem ht'
+  rw [List.length_erase_of_mem hs] at hpos
+  simp only [mergeBlocks, List.length_cons, List.length_erase_of_mem ht',
+    List.length_erase_of_mem hs]
   omega
 
 private theorem block_isNonTrivialCut {V : Type} [DecidableEq V] [Fintype V]
     {blocks : List (Finset V)} (hp : BlockPart blocks) (hlen : 2 ≤ blocks.length)
     {t : Finset V} (ht : t ∈ blocks) : IsNonTrivialCut t := by
   refine ⟨hp.nonempty t ht, fun htu => ?_⟩
-  have hnd := blockPart_nodup hp
-  obtain ⟨b, hb, hbt⟩ : ∃ b ∈ blocks, b ≠ t := by
-    cases blocks with
-    | nil => simp at hlen
-    | cons x xs =>
-      by_cases hxt : x = t
-      · subst hxt
-        cases xs with
-        | nil => simp at hlen
-        | cons y ys =>
-          refine ⟨y, List.mem_cons_of_mem x List.mem_cons_self, fun hy => ?_⟩
-          subst hy
-          exact (List.nodup_cons.mp hnd).1 List.mem_cons_self
-      · exact ⟨x, List.mem_cons_self, hxt⟩
-  have hdisj := hp.disjoint.forall hb ht hbt
-  obtain ⟨x, hx⟩ := hp.nonempty b hb
-  exact Finset.disjoint_left.mp hdisj hx (htu ▸ Finset.mem_univ x)
+  have hcard : 1 < blocks.toFinset.card :=
+    (List.toFinset_card_of_nodup (blockPart_nodup hp)).symm ▸ Nat.lt_of_lt_of_le Nat.one_lt_two hlen
+  obtain ⟨b, hb, hbt⟩ := Finset.exists_mem_ne hcard t
+  obtain ⟨x, hx⟩ := hp.nonempty b (List.mem_toFinset.mp hb)
+  exact Finset.disjoint_left.mp (hp.disjoint.forall (List.mem_toFinset.mp hb) ht hbt) hx
+    (htu ▸ Finset.mem_univ x)
 
 private def RespectsBlocks {V : Type} (blocks : List (Finset V)) (C : Finset V) : Prop :=
   ∀ b ∈ blocks, b ⊆ C ∨ Disjoint b C
 
 private theorem respectsBlocks_singletons {V : Type} (u : List V)
-    (C : Finset V) : RespectsBlocks (u.map ({·})) C := by
-  intro b hb
+    (C : Finset V) : RespectsBlocks (u.map ({·})) C := fun _ hb => by
   obtain ⟨v, _, rfl⟩ := List.mem_map.mp hb
   by_cases hv : v ∈ C
   · exact .inl (Finset.singleton_subset_iff.mpr hv)
@@ -640,19 +549,15 @@ private theorem respectsBlocks_mergeBlocks {V : Type} [DecidableEq V] [Fintype V
     {blocks : List (Finset V)} (hp : BlockPart blocks) {s t : Finset V}
     (hs : s ∈ blocks) (ht : t ∈ blocks) {C : Finset V}
     (hC : RespectsBlocks blocks C) (hsame : ¬ (s ⊆ C ↔ ¬ t ⊆ C)) :
-    RespectsBlocks (mergeBlocks s t blocks) C := by
-  intro b hb
+    RespectsBlocks (mergeBlocks s t blocks) C := fun b hb => by
+  have hnd : ∀ {a}, a ∈ blocks → Disjoint a C → ¬ a ⊆ C := fun ha hD hsub =>
+    let ⟨x, hx⟩ := hp.nonempty _ ha; Finset.disjoint_left.mp hD hx (hsub hx)
   rcases List.mem_cons.mp hb with rfl | hb'
-  · rcases hC s hs with hsC | hsdisj
-    · have htC : t ⊆ C := by tauto
-      exact .inl (Finset.union_subset hsC htC)
-    · have hsnot : ¬ s ⊆ C := fun hsC => by
-        obtain ⟨x, hx⟩ := hp.nonempty s hs
-        exact Finset.disjoint_left.mp hsdisj hx (hsC hx)
-      have htnot : ¬ t ⊆ C := by tauto
-      rcases hC t ht with htC | htdisj
-      · exact (htnot htC).elim
-      · exact .inr (Finset.disjoint_union_left.mpr ⟨hsdisj, htdisj⟩)
+  · rcases hC s hs with hsC | hsD <;> rcases hC t ht with htC | htD
+    · exact .inl (Finset.union_subset hsC htC)
+    · exact (hsame ⟨fun _ => hnd ht htD, fun _ => hsC⟩).elim
+    · exact (hsame ⟨fun h => (hnd hs hsD h).elim, fun h => (h htC).elim⟩).elim
+    · exact .inr (Finset.disjoint_union_left.mpr ⟨hsD, htD⟩)
   · exact hC b (List.mem_of_mem_erase (List.mem_of_mem_erase hb'))
 
 private def blockUnion {V : Type} [DecidableEq V] (blocks : List (Finset V))
@@ -661,9 +566,8 @@ private def blockUnion {V : Type} [DecidableEq V] (blocks : List (Finset V))
 
 private theorem blockUnion_union {V : Type} [DecidableEq V] (blocks : List (Finset V))
     (S T : Finset {b : Finset V // b ∈ blocks.toFinset}) :
-    blockUnion blocks (S ∪ T) = blockUnion blocks S ∪ blockUnion blocks T := by
-  ext v
-  simp [blockUnion, or_and_right, exists_or]
+    blockUnion blocks (S ∪ T) = blockUnion blocks S ∪ blockUnion blocks T :=
+  Finset.union_biUnion
 
 private theorem blockUnion_inter {V : Type} [DecidableEq V] [Fintype V]
     {blocks : List (Finset V)} (hp : BlockPart blocks)
@@ -671,13 +575,11 @@ private theorem blockUnion_inter {V : Type} [DecidableEq V] [Fintype V]
     blockUnion blocks (S ∩ T) = blockUnion blocks S ∩ blockUnion blocks T := by
   ext v
   simp only [blockUnion, Finset.mem_biUnion, Finset.mem_inter]
-  constructor
-  · rintro ⟨a, ⟨haS, haT⟩, hva⟩
-    exact ⟨⟨a, haS, hva⟩, ⟨a, haT, hva⟩⟩
-  · rintro ⟨⟨a, haS, hva⟩, ⟨b, hbT, hvb⟩⟩
-    obtain rfl := Subtype.ext (hp.eq_of_mem (List.mem_toFinset.mp a.property)
-      (List.mem_toFinset.mp b.property) hva hvb)
-    exact ⟨a, ⟨haS, hbT⟩, hva⟩
+  refine ⟨fun ⟨a, ⟨hS, hT⟩, hv⟩ => ⟨⟨a, hS, hv⟩, ⟨a, hT, hv⟩⟩,
+    fun ⟨⟨a, hS, hva⟩, ⟨b, hT, hvb⟩⟩ => ?_⟩
+  obtain rfl := Subtype.ext (hp.eq_of_mem (List.mem_toFinset.mp a.property)
+    (List.mem_toFinset.mp b.property) hva hvb)
+  exact ⟨a, ⟨hS, hT⟩, hva⟩
 
 private theorem blockUnion_compl {V : Type} [DecidableEq V] [Fintype V]
     {blocks : List (Finset V)} (hp : BlockPart blocks)
@@ -686,18 +588,14 @@ private theorem blockUnion_compl {V : Type} [DecidableEq V] [Fintype V]
   ext v
   simp only [blockUnion, Finset.mem_compl, Finset.mem_biUnion, not_exists, not_and]
   obtain ⟨b, hb, hvb⟩ := hp.exists_mem v
-  refine ⟨fun ⟨a, haS, hva⟩ c hcS hvc => haS ?_,
+  exact ⟨fun ⟨a, haS, hva⟩ c hcS hvc => haS <|
+      (Subtype.ext (hp.eq_of_mem (List.mem_toFinset.mp a.property)
+        (List.mem_toFinset.mp c.property) hva hvc)) ▸ hcS,
     fun h => ⟨⟨b, List.mem_toFinset.mpr hb⟩, fun hbS => h _ hbS hvb, hvb⟩⟩
-  rwa [Subtype.ext (hp.eq_of_mem (List.mem_toFinset.mp a.property)
-    (List.mem_toFinset.mp c.property) hva hvc)]
 
 @[simp] private theorem blockUnion_singleton {V : Type} [DecidableEq V] (blocks : List (Finset V))
     (b : {b : Finset V // b ∈ blocks.toFinset}) :
     blockUnion blocks {b} = b.val := by
-  simp [blockUnion]
-
-@[simp] private theorem blockUnion_empty {V : Type} [DecidableEq V] (blocks : List (Finset V)) :
-    blockUnion blocks ∅ = ∅ := by
   simp [blockUnion]
 
 @[simp] private theorem blockUnion_insert {V : Type} [DecidableEq V] (blocks : List (Finset V))
@@ -709,19 +607,14 @@ private theorem blockUnion_compl {V : Type} [DecidableEq V] [Fintype V]
 private theorem isSubmodular_blockUnion {V β : Type} [DecidableEq V] [Fintype V]
     [AddCommMonoid β] [Preorder β] {f : Finset V → β} (hf : IsSubmodular f)
     {blocks : List (Finset V)} (hp : BlockPart blocks) :
-    IsSubmodular (fun S => f (blockUnion blocks S)) := by
-  intro A B
-  dsimp only
-  rw [blockUnion_union, blockUnion_inter hp]
-  exact hf _ _
+    IsSubmodular (fun S => f (blockUnion blocks S)) := fun A B => by
+  simpa only [blockUnion_union, blockUnion_inter hp] using
+    hf (blockUnion blocks A) (blockUnion blocks B)
 
 private theorem isSymmetric_blockUnion {V β : Type} [DecidableEq V] [Fintype V]
     {f : Finset V → β} (hsym : IsSymmetric f) {blocks : List (Finset V)} (hp : BlockPart blocks) :
-    IsSymmetric (fun S => f (blockUnion blocks S)) := by
-  intro X
-  dsimp only
-  rw [blockUnion_compl hp]
-  exact hsym _
+    IsSymmetric (fun S => f (blockUnion blocks S)) := fun X => by
+  simpa only [blockUnion_compl hp] using hsym (blockUnion blocks X)
 
 private theorem blockUnion_filter_subset {V : Type} [DecidableEq V] [Fintype V]
     {blocks : List (Finset V)} (hp : BlockPart blocks) {C : Finset V}
@@ -730,15 +623,10 @@ private theorem blockUnion_filter_subset {V : Type} [DecidableEq V] [Fintype V]
   ext v
   simp only [blockUnion, Finset.mem_biUnion, Finset.mem_filter, Finset.mem_univ, true_and,
     Subtype.exists]
-  constructor
-  · rintro ⟨b, _, hbC, hvb⟩
-    exact hbC hvb
-  · intro hvC
-    obtain ⟨b, hb, hvb⟩ := hp.exists_mem v
-    refine ⟨b, List.mem_toFinset.mpr hb, ?_, hvb⟩
-    rcases hC b hb with hbC | hbdisj
-    · exact hbC
-    · exact False.elim (Finset.disjoint_left.mp hbdisj hvb hvC)
+  refine ⟨fun ⟨_, _, hbC, hvb⟩ => hbC hvb, fun hvC => ?_⟩
+  obtain ⟨b, hb, hvb⟩ := hp.exists_mem v
+  exact ⟨b, List.mem_toFinset.mpr hb,
+    (hC b hb).resolve_right fun hD => Finset.disjoint_left.mp hD hvb hvC, hvb⟩
 
 /-! ### Pure `Id.run` specifications for scan, search, and recursion -/
 
@@ -746,10 +634,7 @@ private theorem idRun_qSingletons {V β : Type} (f : Finset V → β) (bs : List
     Id.run (qSingletonsM (m := Id) (fun S => pure (f S)) bs) = bs.map fun b => (b, f b) := by
   induction bs with
   | nil => rfl
-  | cons b bs ih =>
-    change (b, f b) :: Id.run (qSingletonsM (m := Id) (fun S => pure (f S)) bs) = _
-    rw [ih]
-    rfl
+  | cons b bs ih => exact congrArg ((b, f b) :: ·) ih
 
 /-- When candidate keys are duplicate-free, `eraseBlock p cs` keeps exactly the entries of `cs`
 whose block differs from `p`. -/
@@ -759,36 +644,23 @@ theorem mem_eraseBlock_iff {V β : Type} [DecidableEq V] {p : Finset V} :
   | [], _, _ => by simp [eraseBlock]
   | (b, sb) :: cs, hnd, (x, sx) => by
     rw [List.map_cons, List.nodup_cons] at hnd
-    rw [eraseBlock]
-    by_cases hbp : b = p
+    simp only [eraseBlock]
+    split_ifs with hbp
     · subst hbp
-      simp only [↓reduceIte, List.mem_cons, Prod.mk.injEq, ne_eq]
-      constructor
-      · intro hx
-        refine ⟨.inr hx, fun hxp => ?_⟩
-        subst hxp
-        exact hnd.1 (List.mem_map.mpr ⟨(x, sx), hx, rfl⟩)
-      · rintro ⟨⟨rfl, rfl⟩ | hx, hne⟩
-        · exact absurd rfl hne
-        · exact hx
-    · simp only [hbp, ↓reduceIte, List.mem_cons, Prod.mk.injEq, ne_eq]
-      rw [mem_eraseBlock_iff hnd.2]
-      refine ⟨?_, ?_⟩
-      · rintro (⟨rfl, rfl⟩ | ⟨hx, hne⟩)
-        · exact ⟨.inl ⟨rfl, rfl⟩, hbp⟩
-        · exact ⟨.inr hx, hne⟩
-      · rintro ⟨⟨rfl, rfl⟩ | hx, hne⟩
-        · exact .inl ⟨rfl, rfl⟩
-        · exact .inr ⟨hx, hne⟩
+      exact ⟨fun hx => ⟨List.mem_cons_of_mem _ hx,
+          fun h => hnd.1 (List.mem_map.mpr ⟨(x, sx), hx, h⟩)⟩,
+        fun ⟨hx, hne⟩ => (List.mem_cons.mp hx).resolve_left fun h => hne (congrArg Prod.fst h)⟩
+    · simp only [List.mem_cons, mem_eraseBlock_iff hnd.2]
+      exact ⟨fun h => h.elim (fun h => ⟨.inl h, (Prod.mk.inj h).1 ▸ hbp⟩)
+          (fun ⟨hx, hne⟩ => ⟨.inr hx, hne⟩),
+        fun ⟨hx, hne⟩ => hx.imp id fun h => ⟨h, hne⟩⟩
 
 private theorem eraseBlock_eq_eraseP {V β : Type} [DecidableEq V] (p : Finset V)
     (cs : List (Finset V × β)) :
     eraseBlock p cs = cs.eraseP (fun c => decide (c.1 = p)) := by
   induction cs with
   | nil => rfl
-  | cons c cs ih =>
-    obtain ⟨b, sb⟩ := c
-    simp [eraseBlock, List.eraseP_cons, ih]
+  | cons c cs ih => simp [eraseBlock, List.eraseP_cons, ih]
 
 /-- Erasing a block present in `cs` reduces its length by `1`. -/
 theorem length_eraseBlock {V β : Type} [DecidableEq V] {p : Finset V}
@@ -801,9 +673,8 @@ theorem length_eraseBlock {V β : Type} [DecidableEq V] {p : Finset V}
 /-- `eraseBlock` preserves duplicate-freeness of candidate blocks. -/
 theorem nodup_fst_eraseBlock {V β : Type} [DecidableEq V] (p : Finset V)
     {cs : List (Finset V × β)} (hnd : (cs.map Prod.fst).Nodup) :
-    ((eraseBlock p cs).map Prod.fst).Nodup := by
-  rw [eraseBlock_eq_eraseP]
-  exact (List.eraseP_sublist.map Prod.fst).nodup hnd
+    ((eraseBlock p cs).map Prod.fst).Nodup :=
+  eraseBlock_eq_eraseP p cs ▸ (List.eraseP_sublist.map Prod.fst).nodup hnd
 
 private theorem qScan_spec {V β : Type} [DecidableEq V]
     [AddCommMonoid β] [LinearOrder β] [IsOrderedCancelAddMonoid β] (f : Finset V → β)
@@ -814,129 +685,87 @@ private theorem qScan_spec {V β : Type} [DecidableEq V]
       (res.best, res.bestVal) ∈ (best, sBest) :: cs ∧ res.bestVal = f res.best ∧
         res.unionVal = f (A ∪ res.best) ∧
         ∀ c ∈ (best, sBest) :: cs, res.unionVal + c.2 ≤ f (A ∪ c.1) + res.bestVal
-  | [], best, sBest, vBest, _, hsb, hvb => by
-    have hres :
-        Id.run (qScanM (m := Id) (fun S => pure (f S)) A best sBest vBest []) =
-          ⟨best, sBest, vBest⟩ := rfl
-    dsimp only
-    rw [hres]
-    refine ⟨List.mem_cons_self, hsb, hvb, fun c hc => ?_⟩
-    rcases List.mem_singleton.mp hc with rfl
-    rw [hvb]
+  | [], best, sBest, vBest, _, hsb, hvb =>
+    ⟨List.mem_cons_self, hsb, hvb, fun _ hc => (List.mem_singleton.mp hc) ▸ hvb ▸ le_rfl⟩
   | (b, sb) :: cs, best, sBest, vBest, hcs, hsb, hvb => by
     have hsb_b : sb = f b := hcs (b, sb) List.mem_cons_self
     have hcs' : ∀ c ∈ cs, c.2 = f c.1 := fun c hc => hcs c (List.mem_cons_of_mem _ hc)
-    have hrun :
-        Id.run (qScanM (m := Id) (fun S => pure (f S)) A best sBest vBest ((b, sb) :: cs)) =
+    have hrun : Id.run (qScanM (m := Id) (fun S => pure (f S)) A best sBest vBest ((b, sb) :: cs)) =
         if f (A ∪ b) + sBest < vBest + sb then
           Id.run (qScanM (m := Id) (fun S => pure (f S)) A b sb (f (A ∪ b)) cs)
-        else
-          Id.run (qScanM (m := Id) (fun S => pure (f S)) A best sBest vBest cs) := rfl
+        else Id.run (qScanM (m := Id) (fun S => pure (f S)) A best sBest vBest cs) := rfl
     dsimp only
     rw [hrun]
     split_ifs with hlt
     · have ih := qScan_spec f A cs b sb (f (A ∪ b)) hcs' hsb_b rfl
       refine ⟨List.mem_cons_of_mem _ ih.1, ih.2.1, ih.2.2.1, fun c hc => ?_⟩
       rcases List.mem_cons.mp hc with rfl | hc'
-      · rw [hvb] at hlt
-        exact pairLe_trans (ih.2.2.2 (b, sb) List.mem_cons_self) (le_of_lt hlt)
+      · exact pairLe_trans (ih.2.2.2 (b, sb) List.mem_cons_self) (le_of_lt (hvb ▸ hlt))
       · exact ih.2.2.2 c hc'
-    · have hge : vBest + sb ≤ f (A ∪ b) + sBest := le_of_not_gt hlt
-      have ih := qScan_spec f A cs best sBest vBest hcs' hsb hvb
-      refine ⟨?_, ih.2.1, ih.2.2.1, fun c hc => ?_⟩
-      · rcases List.mem_cons.mp ih.1 with heq | hmem
-        · rw [heq]
-          exact List.mem_cons_self
-        · exact List.mem_cons_of_mem _ (List.mem_cons_of_mem _ hmem)
-      · rcases List.mem_cons.mp hc with rfl | hc'
-        · exact ih.2.2.2 (best, sBest) List.mem_cons_self
-        · rcases List.mem_cons.mp hc' with rfl | hc''
-          · exact pairLe_trans (ih.2.2.2 (best, sBest) List.mem_cons_self) (by rwa [← hvb])
-          · exact ih.2.2.2 c (List.mem_cons_of_mem _ hc'')
+    · have ih := qScan_spec f A cs best sBest vBest hcs' hsb hvb
+      refine ⟨(List.mem_cons.mp ih.1).elim (· ▸ List.mem_cons_self)
+          (fun h => List.mem_cons_of_mem _ (List.mem_cons_of_mem _ h)),
+        ih.2.1, ih.2.2.1, fun c hc => ?_⟩
+      rcases List.mem_cons.mp hc with rfl | hc'
+      · exact ih.2.2.2 (best, sBest) List.mem_cons_self
+      · rcases List.mem_cons.mp hc' with rfl | hc''
+        · exact pairLe_trans (ih.2.2.2 (best, sBest) List.mem_cons_self) (hvb ▸ le_of_not_gt hlt)
+        · exact ih.2.2.2 c (List.mem_cons_of_mem _ hc'')
 
-private theorem qSearchSteps_spec {V β : Type} [DecidableEq V] [Fintype V]
+private theorem qSearchSteps_spec {V β : Type} [DecidableEq V]
     [AddCommMonoid β] [LinearOrder β] [IsOrderedCancelAddMonoid β]
-    (f : Finset V → β) {blocks : List (Finset V)} (hp : BlockPart blocks) :
+    (f : Finset V → β) {blocks : List (Finset V)} :
     ∀ (k : ℕ) (S_pref : Finset {b : Finset V // b ∈ blocks.toFinset})
       (prev : {b : Finset V // b ∈ blocks.toFinset})
       (c₀ : Finset V × β) (cs : List (Finset V × β)),
       cs.length = k →
-      prev ∈ S_pref →
       ((c₀ :: cs).map Prod.fst).Nodup →
       (∀ p ∈ c₀ :: cs, p.1 ∈ blocks.toFinset ∧ p.2 = f p.1) →
       (∀ b : {b : Finset V // b ∈ blocks.toFinset},
         b ∉ S_pref ↔ b.val ∈ (c₀ :: cs).map Prod.fst) →
       let res := Id.run (qSearchStepsM (m := Id) (fun S => pure (f S)) k
         (blockUnion blocks S_pref) prev.val c₀ cs)
-      res.fst ∈ blocks ∧ res.snd ∈ blocks ∧ res.fst ≠ res.snd ∧ res.sndVal = f res.snd ∧
-        ∃ q : List {b : Finset V // b ∈ blocks.toFinset},
+      res.sndVal = f res.snd ∧
+        ∃ (q p : List {b : Finset V // b ∈ blocks.toFinset})
+          (sP tP : {b : Finset V // b ∈ blocks.toFinset}),
           q.Nodup ∧ (∀ b, b ∉ S_pref ↔ b ∈ q) ∧
           IsQOrderingFrom (fun X => f (blockUnion blocks X)) S_pref q ∧
-          ((k = 0 ∧ ∃ tP : {b : Finset V // b ∈ blocks.toFinset},
-              q = [tP] ∧ res.fst = prev.val ∧ tP.val = res.snd) ∨
-           (1 ≤ k ∧ ∃ q₀ sP tP, q = q₀ ++ [sP, tP] ∧ sP.val = res.fst ∧ tP.val = res.snd))
-  | 0, S_pref, prev, (t, st), [], _, hprevS, _, hmem, hcover => by
-    have ht_mem : t ∈ blocks.toFinset := (hmem (t, st) List.mem_cons_self).1
-    have ht_eq : st = f t := (hmem (t, st) List.mem_cons_self).2
-    let tP : {b : Finset V // b ∈ blocks.toFinset} := ⟨t, ht_mem⟩
-    have hne : prev.val ≠ t := by
-      intro heq
-      have hpeq : prev = tP := Subtype.ext heq
-      have hnt : tP ∉ S_pref := (hcover tP).mpr (by simp [tP])
-      exact hnt (hpeq ▸ hprevS)
-    refine ⟨List.mem_toFinset.mp prev.property, List.mem_toFinset.mp ht_mem, hne, ht_eq, [tP],
-      List.nodup_singleton tP, fun b => ?_, ?_, .inl ⟨rfl, tP, rfl, rfl, rfl⟩⟩
-    · rw [hcover b]
-      simp [tP, Subtype.ext_iff]
-    · simp [IsQOrderingFrom]
-  | 0, _, _, _, _ :: _, hlen, _, _, _, _ => by simp at hlen
-  | k + 1, S_pref, prev, c₀, [], hlen, _, _, _, _ => by simp at hlen
-  | k + 1, S_pref, prev, c₀, c₁ :: cs, hlen, _, hnd, hmem, hcover => by
+          prev :: q = p ++ [sP, tP] ∧ sP.val = res.fst ∧ tP.val = res.snd
+  | 0, _, prev, (t, st), [], _, _, hmem, hcover =>
+    let tP : {b : Finset V // b ∈ blocks.toFinset} := ⟨t, (hmem (t, st) List.mem_cons_self).1⟩
+    ⟨(hmem (t, st) List.mem_cons_self).2, [tP], [], prev, tP, List.nodup_singleton tP,
+      fun b => by simpa [tP, Subtype.ext_iff] using hcover b,
+      by simp [IsQOrderingFrom], rfl, rfl, rfl⟩
+  | 0, _, _, _, _ :: _, hlen, _, _, _ => by simp at hlen
+  | _ + 1, _, _, _, [], hlen, _, _, _ => by simp at hlen
+  | k + 1, S_pref, prev, c₀, c₁ :: cs, hlen, hnd, hmem, hcover => by
     have hscan := qScan_spec f (blockUnion blocks S_pref) (c₁ :: cs) c₀.1 c₀.2
       (f (blockUnion blocks S_pref ∪ c₀.1))
-      (fun c hc => (hmem c (List.mem_cons_of_mem _ hc)).2)
-      (hmem c₀ List.mem_cons_self).2 rfl
+      (fun c hc => (hmem c (List.mem_cons_of_mem _ hc)).2) (hmem c₀ List.mem_cons_self).2 rfl
     set scanRes := Id.run (qScanM (m := Id) (fun S => pure (f S))
       (blockUnion blocks S_pref) c₀.1 c₀.2 (f (blockUnion blocks S_pref ∪ c₀.1)) (c₁ :: cs))
-    set best := scanRes.best
-    set sBest := scanRes.bestVal
-    have hbest_in : (best, sBest) ∈ c₀ :: c₁ :: cs := hscan.1
-    have hbest_mem : best ∈ blocks.toFinset := (hmem (best, sBest) hbest_in).1
-    let bP : {b : Finset V // b ∈ blocks.toFinset} := ⟨best, hbest_mem⟩
-    have hlen_er := length_eraseBlock (p := best) ⟨sBest, hbest_in⟩
-    cases her : eraseBlock best (c₀ :: c₁ :: cs) with
-    | nil =>
-      rw [her, List.length_nil] at hlen_er
-      simp at hlen_er
+    let bP : {b : Finset V // b ∈ blocks.toFinset} :=
+      ⟨scanRes.best, (hmem (scanRes.best, scanRes.bestVal) hscan.1).1⟩
+    have hlen_er := length_eraseBlock (p := scanRes.best) ⟨scanRes.bestVal, hscan.1⟩
+    cases her : eraseBlock scanRes.best (c₀ :: c₁ :: cs) with
+    | nil => simp [her] at hlen_er
     | cons d₀ ds =>
       have hds_len : ds.length = k := by
         simp only [her, List.length_cons] at hlen hlen_er
         omega
-      have hnd' : ((d₀ :: ds).map Prod.fst).Nodup := her ▸ nodup_fst_eraseBlock best hnd
-      have hsub_er : ∀ p ∈ d₀ :: ds, p ∈ c₀ :: c₁ :: cs ∧ p.1 ≠ best := by
-        intro p hp'
-        rw [← her] at hp'
-        exact (mem_eraseBlock_iff hnd).mp hp'
-      have hmem' : ∀ p ∈ d₀ :: ds, p.1 ∈ blocks.toFinset ∧ p.2 = f p.1 :=
-        fun p hp' => hmem p (hsub_er p hp').1
+      have hsub_er : ∀ p ∈ d₀ :: ds, p ∈ c₀ :: c₁ :: cs ∧ p.1 ≠ scanRes.best :=
+        fun p hp' => (mem_eraseBlock_iff hnd).mp (her ▸ hp')
       have hcover' : ∀ b : {b : Finset V // b ∈ blocks.toFinset},
-          b ∉ insert bP S_pref ↔ b.val ∈ (d₀ :: ds).map Prod.fst := by
-        intro b
+          b ∉ insert bP S_pref ↔ b.val ∈ (d₀ :: ds).map Prod.fst := fun b => by
         rw [Finset.mem_insert, not_or, hcover b, List.mem_map, List.mem_map]
-        constructor
-        · rintro ⟨hne, p, hp_mem, hpb⟩
-          refine ⟨p, ?_, hpb⟩
-          rw [← her]
-          exact (mem_eraseBlock_iff hnd).mpr ⟨hp_mem, fun he => hne (Subtype.ext (hpb ▸ he))⟩
-        · rintro ⟨p, hp_mem, hpb⟩
-          obtain ⟨hp_orig, hne⟩ := hsub_er p hp_mem
-          exact ⟨fun he => hne (hpb ▸ congrArg Subtype.val he), p, hp_orig, hpb⟩
-      have ih := qSearchSteps_spec f hp k (insert bP S_pref) bP d₀ ds hds_len
-        (Finset.mem_insert_self _ _) hnd' hmem' hcover'
-      have hunion : blockUnion blocks (insert bP S_pref) = blockUnion blocks S_pref ∪ best :=
-        blockUnion_insert blocks bP S_pref
-      have hstep :
-          Id.run (qSearchStepsM (m := Id) (fun S => pure (f S)) (k + 1)
+        exact ⟨fun ⟨hne, p, hp_mem, hpb⟩ => ⟨p, her ▸ (mem_eraseBlock_iff hnd).mpr
+            ⟨hp_mem, fun he => hne (Subtype.ext (hpb ▸ he))⟩, hpb⟩,
+          fun ⟨p, hp_mem, hpb⟩ => let ⟨hp_orig, hne⟩ := hsub_er p hp_mem
+            ⟨fun he => hne (hpb ▸ congrArg Subtype.val he), p, hp_orig, hpb⟩⟩
+      obtain ⟨hval, q', p', sP, tP, hq'nd, hq'cov, hq'ord, hq'tail, hsP, htP⟩ :=
+        qSearchSteps_spec f k (insert bP S_pref) bP d₀ ds hds_len
+          (her ▸ nodup_fst_eraseBlock _ hnd) (fun p hp' => hmem p (hsub_er p hp').1) hcover'
+      have hstep : Id.run (qSearchStepsM (m := Id) (fun S => pure (f S)) (k + 1)
             (blockUnion blocks S_pref) prev.val c₀ (c₁ :: cs)) =
           Id.run (qSearchStepsM (m := Id) (fun S => pure (f S)) k
             (blockUnion blocks (insert bP S_pref)) bP.val d₀ ds) := by
@@ -944,37 +773,23 @@ private theorem qSearchSteps_spec {V β : Type} [DecidableEq V] [Fintype V]
           | [] => QPendentPair.mk prev.val c₀.1 c₀.2
           | d₀' :: ds' => Id.run (qSearchStepsM (m := Id) (fun S => pure (f S)) k
               (blockUnion blocks S_pref ∪ scanRes.best) scanRes.best d₀' ds')) = _
-        rw [her]
-        simp only [hunion, bP, best]
+        rw [her, blockUnion_insert]
       dsimp only
       rw [hstep]
-      obtain ⟨h1, h2, h3, h4, q', hq'nd, hq'cov, hq'ord, hq'tail⟩ := ih
-      refine ⟨h1, h2, h3, h4, bP :: q', List.nodup_cons.mpr ⟨?_, hq'nd⟩, ?_, ?_, ?_⟩
-      · rw [← hq'cov bP]
-        simp
-      · intro b
-        rw [List.mem_cons, ← hq'cov b, Finset.mem_insert]
+      refine ⟨hval, bP :: q', prev :: p', sP, tP,
+        List.nodup_cons.mpr ⟨by simp [← hq'cov], hq'nd⟩, fun b => ?_, ⟨fun y hy => ?_, hq'ord⟩,
+        congrArg (prev :: ·) hq'tail, hsP, htP⟩
+      · rw [List.mem_cons, ← hq'cov b, Finset.mem_insert]
         by_cases hb : b = bP
         · subst hb
-          refine ⟨fun _ => .inl rfl, fun _ => ?_⟩
-          have hb_in : bP.val ∈ (c₀ :: c₁ :: cs).map Prod.fst :=
-            List.mem_map.mpr ⟨(best, sBest), hbest_in, rfl⟩
-          exact (hcover bP).mpr hb_in
+          exact ⟨fun _ => .inl rfl, fun _ =>
+            (hcover bP).mpr (List.mem_map.mpr ⟨(scanRes.best, scanRes.bestVal), hscan.1, rfl⟩)⟩
         · simp [hb]
-      · refine ⟨fun y hy => ?_, hq'ord⟩
-        have hy' : y ∉ insert bP S_pref := (hq'cov y).mpr hy
-        rw [Finset.mem_insert, not_or] at hy'
-        have hy_map : y.val ∈ (c₀ :: c₁ :: cs).map Prod.fst := (hcover y).mp hy'.2
-        obtain ⟨c, hc_mem, hc_eq⟩ := List.mem_map.mp hy_map
+      · obtain ⟨c, hc_mem, hc_eq⟩ := List.mem_map.mp
+          ((hcover y).mp (not_or.mp (by simpa using (hq'cov y).mpr hy)).2)
         have hc_all := hscan.2.2.2 c hc_mem
-        have hc2 : c.2 = f y.val := hc_eq ▸ (hmem c hc_mem).2
-        have hbP_eq : bP.val = best := rfl
-        rw [hscan.2.1, hscan.2.2.1, hc2, hc_eq] at hc_all
-        simpa only [blockUnion_insert, blockUnion_singleton, hbP_eq] using hc_all
-      · refine .inr ?_
-        rcases hq'tail with ⟨_, tP, rfl, hs_eq, ht_eq⟩ | ⟨_, q₀', sP', tP', rfl, hs_eq, ht_eq⟩
-        · exact ⟨by omega, [], bP, tP, rfl, hs_eq.symm, ht_eq⟩
-        · exact ⟨by omega, bP :: q₀', sP', tP', rfl, hs_eq, ht_eq⟩
+        rw [hscan.2.1, hscan.2.2.1, (hmem c hc_mem).2, hc_eq] at hc_all
+        simpa only [blockUnion_insert, blockUnion_singleton] using hc_all
 
 private theorem qSearch_spec {V β : Type} [DecidableEq V] [Fintype V]
     [AddCommMonoid β] [LinearOrder β] [IsOrderedCancelAddMonoid β]
@@ -986,55 +801,44 @@ private theorem qSearch_spec {V β : Type} [DecidableEq V] [Fintype V]
         (sP tP : {b : Finset V // b ∈ blocks.toFinset}),
         sP.val = res.fst ∧ tP.val = res.snd ∧
         IsQOrdering (fun X => f (blockUnion blocks X)) (p ++ [sP, tP]) := by
-  have hnd_list := blockPart_nodup hp
-  rw [hblocks, List.nodup_cons] at hnd_list
-  have hb₀_mem : b₀ ∈ blocks.toFinset := List.mem_toFinset.mpr (by simp [hblocks])
-  let b₀P : {b : Finset V // b ∈ blocks.toFinset} := ⟨b₀, hb₀_mem⟩
-  have hc_nd : (((b₁ :: bs).map fun b => (b, f b)).map Prod.fst).Nodup := by
-    simpa [List.map_map, Function.comp_def] using hnd_list.2
-  have hc_mem : ∀ p ∈ (b₁ :: bs).map fun b => (b, f b),
-      p.1 ∈ blocks.toFinset ∧ p.2 = f p.1 := by
-    intro p hp'
-    obtain ⟨b, hb, rfl⟩ := List.mem_map.mp hp'
-    exact ⟨List.mem_toFinset.mpr (by simp [hblocks, hb]), rfl⟩
+  have hnd_list := List.nodup_cons.mp (hblocks ▸ blockPart_nodup hp)
+  let b₀P : {b : Finset V // b ∈ blocks.toFinset} := ⟨b₀, List.mem_toFinset.mpr (by simp [hblocks])⟩
   have hcover : ∀ b : {b : Finset V // b ∈ blocks.toFinset},
-      b ∉ ({b₀P} : Finset _) ↔ b.val ∈ (((b₁ :: bs).map fun x => (x, f x)).map Prod.fst) := by
-    intro b
+      b ∉ ({b₀P} : Finset _) ↔
+        b.val ∈ (((b₁ :: bs).map fun x => (x, f x)).map Prod.fst) := fun b => by
     simp only [Finset.mem_singleton, List.map_map, Function.comp_def, List.map_id',
       Subtype.ext_iff, b₀P]
-    have hb : b.val ∈ b₀ :: b₁ :: bs := hblocks ▸ List.mem_toFinset.mp b.property
-    exact ⟨(List.mem_cons.mp hb).resolve_left, fun hb' heq => hnd_list.1 (heq ▸ hb')⟩
-  have hsteps := qSearchSteps_spec f hp bs.length {b₀P} b₀P (b₁, f b₁)
-    (bs.map fun b => (b, f b)) (by simp) (Finset.mem_singleton_self _)
-    (by simpa using hc_nd) (by simpa using hc_mem) (by simpa using hcover)
+    exact ⟨(List.mem_cons.mp (hblocks ▸ List.mem_toFinset.mp b.property)).resolve_left,
+      fun hb' heq => hnd_list.1 (heq ▸ hb')⟩
+  obtain ⟨hval, q, p, sP, tP, hq_nd, hq_cov, hq_ord, htail, hsP, htP⟩ :=
+    qSearchSteps_spec f bs.length {b₀P} b₀P (b₁, f b₁) (bs.map fun b => (b, f b)) (by simp)
+      (by simpa [List.map_map, Function.comp_def] using hnd_list.2)
+      (fun p hp' => by
+        obtain ⟨b, hb, rfl⟩ :=
+          List.mem_map.mp (show p ∈ (b₁ :: bs).map (fun b => (b, f b)) from hp')
+        exact ⟨List.mem_toFinset.mpr (by simp [hblocks, hb]), rfl⟩)
+      (by simpa using hcover)
   have hsearch_eq : Id.run (qSearchM (m := Id) (fun S => pure (f S)) b₀ b₁ bs) =
       Id.run (qSearchStepsM (m := Id) (fun S => pure (f S)) bs.length
         (blockUnion blocks {b₀P}) b₀P.val (b₁, f b₁) (bs.map fun b => (b, f b))) := by
     change (match Id.run (qSingletonsM (m := Id) (fun S => pure (f S)) (b₁ :: bs)) with
       | [] => QPendentPair.mk b₀ b₁ (f b₁)
-      | c₀ :: cs => Id.run (qSearchStepsM (m := Id) (fun S => pure (f S)) bs.length b₀ b₀ c₀ cs)) =
-      _
-    rw [idRun_qSingletons]
-    simp only [List.map_cons, blockUnion_singleton, b₀P]
+      | c₀ :: cs =>
+        Id.run (qSearchStepsM (m := Id) (fun S => pure (f S)) bs.length b₀ b₀ c₀ cs)) = _
+    simp only [idRun_qSingletons, List.map_cons, blockUnion_singleton, b₀P]
+  have hord : IsQOrdering (fun X => f (blockUnion blocks X)) (p ++ [sP, tP]) := htail ▸
+    ⟨List.nodup_cons.mpr ⟨by simp [← hq_cov], hq_nd⟩,
+      fun v => if hv : v = b₀P then hv ▸ List.mem_cons_self
+        else List.mem_cons_of_mem _ ((hq_cov v).mp (by simpa using hv)),
+      ⟨fun y _ => by
+        change f (blockUnion blocks {b₀P}) + f (blockUnion blocks {y}) ≤
+          f (blockUnion blocks {y}) + f (blockUnion blocks {b₀P})
+        exact le_of_eq (add_comm _ _), hq_ord⟩⟩
+  have hne : sP ≠ tP := by simpa using (List.nodup_append.mp hord.nodup).2.1
   dsimp only
   rw [hsearch_eq]
-  obtain ⟨h1, h2, h3, h4, q, hq_nd, hq_cov, hq_ord, hq_tail⟩ := hsteps
-  refine ⟨h1, h2, h3, h4, ?_⟩
-  have hfull_nd : (b₀P :: q).Nodup := List.nodup_cons.mpr ⟨by simp [← hq_cov], hq_nd⟩
-  have hfull_mem : ∀ v, v ∈ b₀P :: q := fun v => by
-    by_cases hv : v = b₀P
-    · subst hv; exact List.mem_cons_self
-    · exact List.mem_cons_of_mem _ ((hq_cov v).mp (by simpa using hv))
-  have hfull_ord : IsQOrderingFrom (fun X => f (blockUnion blocks X)) ∅ (b₀P :: q) := by
-    have hins : (insert b₀P ∅ : Finset {b : Finset V // b ∈ blocks.toFinset}) = {b₀P} := rfl
-    refine ⟨fun y _ => ?_, ?_⟩
-    · dsimp only
-      rw [hins, blockUnion_singleton]
-      exact le_of_eq (add_comm _ _)
-    · rwa [hins]
-  rcases hq_tail with ⟨_, tP, rfl, hs_eq, ht_eq⟩ | ⟨_, q₀, sP, tP, rfl, hs_eq, ht_eq⟩
-  · refine ⟨[], b₀P, tP, hs_eq.symm, ht_eq, ⟨hfull_nd, hfull_mem, hfull_ord⟩⟩
-  · refine ⟨b₀P :: q₀, sP, tP, hs_eq, ht_eq, ⟨hfull_nd, hfull_mem, hfull_ord⟩⟩
+  exact ⟨hsP ▸ List.mem_toFinset.mp sP.property, htP ▸ List.mem_toFinset.mp tP.property,
+    fun h => hne (Subtype.ext (hsP.trans (h.trans htP.symm))), hval, p, sP, tP, hsP, htP, hord⟩
 
 private theorem queyranneRec_spec {V β : Type} [DecidableEq V] [Fintype V]
     [AddCommMonoid β] [LinearOrder β] [IsOrderedCancelAddMonoid β]
@@ -1045,79 +849,55 @@ private theorem queyranneRec_spec {V β : Type} [DecidableEq V] [Fintype V]
       IsNonTrivialCut res.cut ∧ res.val = f res.cut ∧
         ∀ C : Finset V, IsNonTrivialCut C → RespectsBlocks blocks C → f res.cut ≤ f C
   | 0, blocks, hp, hlen => by
-    rcases blocks with _ | ⟨b₀, _ | ⟨b₁, bs⟩⟩
+    rcases blocks with _ | ⟨b₀, _ | ⟨b₁, _ | ⟨_, _⟩⟩⟩
     · simp at hlen
     · simp at hlen
-    · have hnil : bs = [] := by
-        simp only [List.length_cons] at hlen
-        exact List.eq_nil_of_length_eq_zero (by omega)
-      subst hnil
-      have hres : Id.run (queyranneRecM (m := Id) (fun S => pure (f S)) 0 [b₀, b₁]) =
-          ⟨b₁, f b₁⟩ := rfl
-      dsimp only
-      rw [hres]
+    · change IsNonTrivialCut b₁ ∧ f b₁ = f b₁ ∧
+        ∀ C : Finset V, IsNonTrivialCut C → RespectsBlocks [b₀, b₁] C → f b₁ ≤ f C
       refine ⟨block_isNonTrivialCut hp (by simp) (by simp), rfl, fun C hCnt hC => ?_⟩
       have hcov : ∀ v, v ∈ b₀ ∨ v ∈ b₁ := fun v => by simpa using hp.exists_mem v
       rcases hC b₀ (by simp) with hb₀C | hb₀D <;> rcases hC b₁ (by simp) with hb₁C | hb₁D
       · exact absurd (Finset.eq_univ_of_forall fun v => (hcov v).elim (@hb₀C v) (@hb₁C v)) hCnt.2
-      · have hCb₁ : C = b₁ᶜ := by
-          ext v
-          rw [Finset.mem_compl]
-          exact ⟨fun hvC hvb₁ => Finset.disjoint_left.mp hb₁D hvb₁ hvC,
-            fun hnb₁ => hb₀C ((hcov v).resolve_right hnb₁)⟩
-        rw [hCb₁, hsym b₁]
+      · rw [show C = b₁ᶜ from Finset.ext fun v =>
+          ⟨fun hvC => Finset.mem_compl.mpr fun hvb => Finset.disjoint_left.mp hb₁D hvb hvC,
+            fun hnb => hb₀C ((hcov v).resolve_right (Finset.mem_compl.mp hnb))⟩, hsym b₁]
       · rw [Finset.Subset.antisymm (fun v hvC => (hcov v).resolve_left
           fun hvb => Finset.disjoint_left.mp hb₀D hvb hvC) hb₁C]
       · exact absurd (Finset.eq_empty_iff_forall_notMem.mpr fun v hvC => (hcov v).elim
-          (Finset.disjoint_left.mp hb₀D · hvC) (Finset.disjoint_left.mp hb₁D · hvC))
-          hCnt.1.ne_empty
+          (Finset.disjoint_left.mp hb₀D · hvC) (Finset.disjoint_left.mp hb₁D · hvC)) hCnt.1.ne_empty
+    · simp at hlen
   | steps + 1, blocks, hp, hlen => by
     rcases blocks with _ | ⟨b₀, _ | ⟨b₁, bs⟩⟩
     · simp at hlen
     · simp at hlen
-    · have hsearch := qSearch_spec f hp b₀ b₁ bs rfl
-      set sr := Id.run (qSearchM (m := Id) (fun S => pure (f S)) b₀ b₁ bs)
-      obtain ⟨hs_mem, ht_mem, hst_ne, hst_val, p, sP, tP, hsP, htP, hord⟩ := hsearch
-      have hp' := blockPart_mergeBlocks hp hs_mem ht_mem
-      have hlen' : (mergeBlocks sr.fst sr.snd (b₀ :: b₁ :: bs)).length = steps + 2 := by
-        have := length_mergeBlocks hs_mem ht_mem hst_ne
-        omega
-      have ih := queyranneRec_spec hf hsym steps
-        (mergeBlocks sr.fst sr.snd (b₀ :: b₁ :: bs)) hp' hlen'
+    · set sr := Id.run (qSearchM (m := Id) (fun S => pure (f S)) b₀ b₁ bs)
+      obtain ⟨hs_mem, ht_mem, hst_ne, hst_val, p, sP, tP, hsP, htP, hord⟩ :=
+        qSearch_spec f hp b₀ b₁ bs rfl
+      have hlen' : (mergeBlocks sr.fst sr.snd (b₀ :: b₁ :: bs)).length = steps + 2 :=
+        Nat.add_right_cancel (m := 1) ((length_mergeBlocks hs_mem ht_mem hst_ne).trans hlen)
       set recRes := Id.run (queyranneRecM (m := Id) (fun S => pure (f S)) steps
         (mergeBlocks sr.fst sr.snd (b₀ :: b₁ :: bs)))
-      have ht_nontriv : IsNonTrivialCut sr.snd := block_isNonTrivialCut hp (by omega) ht_mem
-      have hsep_bound : ∀ C : Finset V, RespectsBlocks (b₀ :: b₁ :: bs) C →
-          (sr.fst ⊆ C ↔ ¬ sr.snd ⊆ C) → f sr.snd ≤ f C := by
-        intro C hC hsep
-        let X : Finset {b : Finset V // b ∈ (b₀ :: b₁ :: bs).toFinset} :=
-          Finset.univ.filter fun b => b.val ⊆ C
-        have hX_sep : sP ∈ X ↔ tP ∉ X := by
-          simp only [X, Finset.mem_filter, Finset.mem_univ, true_and, hsP, htP, hsep]
-        have hp_le := pendentPair_le (isSubmodular_blockUnion hf hp)
-          (isSymmetric_blockUnion hsym hp) hord hX_sep
-        have hX_eq : blockUnion (b₀ :: b₁ :: bs) X = C := blockUnion_filter_subset hp hC
-        have ht_eq : blockUnion (b₀ :: b₁ :: bs) {tP} = sr.snd := by
-          simp [blockUnion_singleton, htP]
-        simpa [hX_eq, ht_eq] using hp_le
-      change (let res := if recRes.val < sr.sndVal then recRes else ⟨sr.snd, sr.sndVal⟩
-        IsNonTrivialCut res.cut ∧ res.val = f res.cut ∧
-          ∀ C : Finset V, IsNonTrivialCut C → RespectsBlocks (b₀ :: b₁ :: bs) C → f res.cut ≤ f C)
+      have ih := queyranneRec_spec hf hsym steps _ (blockPart_mergeBlocks hp hs_mem ht_mem) hlen'
+      have hboth : ∀ C : Finset V, IsNonTrivialCut C → RespectsBlocks (b₀ :: b₁ :: bs) C →
+          f sr.snd ≤ f C ∨ f recRes.cut ≤ f C := fun C hCnt hC => by
+        by_cases hsep : sr.fst ⊆ C ↔ ¬ sr.snd ⊆ C
+        · left
+          have hp_le := pendentPair_le (isSubmodular_blockUnion hf hp)
+            (isSymmetric_blockUnion hsym hp) hord (C := Finset.univ.filter fun b => b.val ⊆ C)
+            (by simpa only [Finset.mem_filter, Finset.mem_univ, true_and, hsP, htP] using hsep)
+          simpa only [blockUnion_filter_subset hp hC, blockUnion_singleton, htP] using hp_le
+        · exact .inr (ih.2.2 C hCnt (respectsBlocks_mergeBlocks hp hs_mem ht_mem hC hsep))
+      have hrun : Id.run (queyranneRecM (m := Id) (fun S => pure (f S)) (steps + 1)
+            (b₀ :: b₁ :: bs)) =
+          if recRes.val < sr.sndVal then recRes else ⟨sr.snd, sr.sndVal⟩ := rfl
+      dsimp only
+      rw [hrun]
       split_ifs with hlt
-      · refine ⟨ih.1, ih.2.1, fun C hCnt hC => ?_⟩
-        by_cases hsep : sr.fst ⊆ C ↔ ¬ sr.snd ⊆ C
-        · have hle_t : f recRes.cut ≤ f sr.snd := by
-            rw [← ih.2.1, ← hst_val]
-            exact le_of_lt hlt
-          exact hle_t.trans (hsep_bound C hC hsep)
-        · exact ih.2.2 C hCnt (respectsBlocks_mergeBlocks hp hs_mem ht_mem hC hsep)
-      · have hle_rec : f sr.snd ≤ f recRes.cut := by
-          rw [← ih.2.1, ← hst_val]
-          exact le_of_not_gt hlt
-        refine ⟨ht_nontriv, hst_val, fun C hCnt hC => ?_⟩
-        by_cases hsep : sr.fst ⊆ C ↔ ¬ sr.snd ⊆ C
-        · exact hsep_bound C hC hsep
-        · exact hle_rec.trans (ih.2.2 C hCnt (respectsBlocks_mergeBlocks hp hs_mem ht_mem hC hsep))
+      · have hle : f recRes.cut ≤ f sr.snd := ih.2.1 ▸ hst_val ▸ le_of_lt hlt
+        exact ⟨ih.1, ih.2.1, fun C hCnt hC => (hboth C hCnt hC).elim hle.trans id⟩
+      · have hle : f sr.snd ≤ f recRes.cut := ih.2.1 ▸ hst_val ▸ le_of_not_gt hlt
+        exact ⟨block_isNonTrivialCut hp (by omega) ht_mem, hst_val,
+          fun C hCnt hC => (hboth C hCnt hC).elim id hle.trans⟩
 
 end Correctness
 
@@ -1137,21 +917,13 @@ theorem queyranne_spec {V β : Type} [DecidableEq V] [Fintype V]
     let res := queyranne f vs
     IsNonTrivialCut res.cut ∧ res.val = f res.cut ∧
       ∀ C : Finset V, IsNonTrivialCut C → f res.cut ≤ f C := by
-  have hu_nd : vs.eraseDups.Nodup := List.nodup_eraseDups (l := vs)
-  have hu_cov : ∀ v, v ∈ vs.eraseDups := fun v => (List.mem_eraseDups).mpr (hcov v)
-  have hp := blockPart_singletons hu_nd hu_cov
   have hcard : vs.eraseDups.length = Fintype.card V := by
-    rw [List.length_eraseDups]
-    have hset : vs.toFinset = Finset.univ := Finset.eq_univ_of_forall fun v =>
-      List.mem_toFinset.mpr (hcov v)
-    rw [hset, Finset.card_univ]
-  have hlen : (vs.eraseDups.map ({·} : V → Finset V)).length =
-      (vs.eraseDups.length - 2) + 2 := by
-    rw [List.length_map]
-    omega
-  have hrec := queyranneRec_spec hf hsym (vs.eraseDups.length - 2) _ hp hlen
-  refine ⟨hrec.1, hrec.2.1, fun C hCnt => ?_⟩
-  exact hrec.2.2 C hCnt (respectsBlocks_singletons vs.eraseDups C)
+    rw [List.length_eraseDups, Finset.eq_univ_of_forall fun v => List.mem_toFinset.mpr (hcov v),
+      Finset.card_univ]
+  have hrec := queyranneRec_spec hf hsym (vs.eraseDups.length - 2) _
+    (blockPart_singletons (List.nodup_eraseDups (l := vs)) fun v => List.mem_eraseDups.mpr (hcov v))
+    ((List.length_map _).trans (Nat.sub_add_cancel (hcard ▸ hV)).symm)
+  exact ⟨hrec.1, hrec.2.1, fun C hCnt => hrec.2.2 C hCnt (respectsBlocks_singletons _ C)⟩
 
 /-- **Real / ordered-monoid Stoer–Wagner global minimum cut** ([StoerWagner1997], via
 [Queyranne1998]): for symmetric nonnegative edge weights `W : V → V → β` in any ordered
@@ -1175,11 +947,8 @@ theorem queyranne_minCut_eq {V : Type} [DecidableEq V] [Fintype V]
     ↑(queyranne (cutWeight W) vs).val = minCut W := by
   obtain ⟨hnt, hval, hle⟩ := queyranne_cutWeight_spec hW.1 (fun _ _ => Nat.zero_le _) hV hcov
   obtain ⟨C, hCnt, hC⟩ := exists_minCut_achiever hV W
-  apply le_antisymm
-  · rw [hval, ← hC]
-    exact ENat.natCast_le_natCast.mpr (hle C hCnt)
-  · rw [hval]
-    exact minCut_le_cutWeight W hnt
+  exact le_antisymm (hval ▸ hC ▸ ENat.natCast_le_natCast.mpr (hle C hCnt))
+    (hval ▸ minCut_le_cutWeight W hnt)
 
 /-- Cut weight of a weighted hypergraph `(H, w)` across vertex subset `X`: total weight of all
 hyperedges `e ∈ H` having at least one vertex in `X` and at least one vertex outside `X`. -/
@@ -1190,52 +959,27 @@ hyperedges `e ∈ H` having at least one vertex in `X` and at least one vertex o
 /-- The hypergraph cut function is symmetric. -/
 theorem isSymmetric_hyperCutWeight {V β : Type*} [DecidableEq V] [Fintype V] [AddCommMonoid β]
     (H : Finset (Finset V)) (w : Finset V → β) :
-    IsSymmetric (hyperCutWeight H w) := by
-  intro X
-  unfold hyperCutWeight
-  refine Finset.sum_congr rfl fun e _ => ?_
-  by_cases h1 : (e ∩ X).Nonempty <;> by_cases h2 : (e ∩ Xᶜ).Nonempty <;> simp [h1, h2]
+    IsSymmetric (hyperCutWeight H w) := fun X =>
+  Finset.sum_congr rfl fun e _ => by
+    by_cases h1 : (e ∩ X).Nonempty <;> by_cases h2 : (e ∩ Xᶜ).Nonempty <;> simp [h1, h2]
 
 /-- Nonnegative hypergraph cut functions are submodular. -/
 theorem isSubmodular_hyperCutWeight {V β : Type*} [DecidableEq V] [Fintype V]
     [AddCommMonoid β] [PartialOrder β] [IsOrderedAddMonoid β]
     (H : Finset (Finset V)) {w : Finset V → β} (hw : ∀ e ∈ H, 0 ≤ w e) :
-    IsSubmodular (hyperCutWeight H w) := by
-  intro A B
-  unfold hyperCutWeight
-  rw [← Finset.sum_add_distrib, ← Finset.sum_add_distrib]
+    IsSubmodular (hyperCutWeight H w) := fun A B => by
+  simp only [hyperCutWeight, ← Finset.sum_add_distrib]
   refine Finset.sum_le_sum fun e he => ?_
   have hwe := hw e he
-  have h_union :
-      ((e ∩ (A ∪ B)).Nonempty ∧ (e ∩ (A ∪ B)ᶜ).Nonempty) →
-      ((e ∩ A).Nonempty ∧ (e ∩ Aᶜ).Nonempty) ∨ ((e ∩ B).Nonempty ∧ (e ∩ Bᶜ).Nonempty) := by
-    simp only [Finset.Nonempty, Finset.mem_inter, Finset.mem_compl, Finset.mem_union]
+  let P (X : Finset V) : Prop := (e ∩ X).Nonempty ∧ (e ∩ Xᶜ).Nonempty
+  have hP : (P (A ∪ B) → P A ∨ P B) ∧ (P (A ∩ B) → P A ∨ P B) ∧
+      (P (A ∪ B) → P (A ∩ B) → P A ∧ P B) := by
+    simp only [P, Finset.Nonempty, Finset.mem_inter, Finset.mem_compl, Finset.mem_union]
     grind
-  have h_inter :
-      ((e ∩ (A ∩ B)).Nonempty ∧ (e ∩ (A ∩ B)ᶜ).Nonempty) →
-      ((e ∩ A).Nonempty ∧ (e ∩ Aᶜ).Nonempty) ∨ ((e ∩ B).Nonempty ∧ (e ∩ Bᶜ).Nonempty) := by
-    simp only [Finset.Nonempty, Finset.mem_inter, Finset.mem_compl]
-    grind
-  have h_both :
-      ((e ∩ (A ∪ B)).Nonempty ∧ (e ∩ (A ∪ B)ᶜ).Nonempty) →
-      ((e ∩ (A ∩ B)).Nonempty ∧ (e ∩ (A ∩ B)ᶜ).Nonempty) →
-      ((e ∩ A).Nonempty ∧ (e ∩ Aᶜ).Nonempty) ∧ ((e ∩ B).Nonempty ∧ (e ∩ Bᶜ).Nonempty) := by
-    simp only [Finset.Nonempty, Finset.mem_inter, Finset.mem_compl, Finset.mem_union]
-    grind
-  split_ifs <;>
-    (try simp only [add_zero, zero_add]) <;>
-    first
-    | exact le_refl _
-    | exact hwe
-    | exact le_add_of_nonneg_right hwe
-    | exact add_nonneg hwe hwe
-    | (exfalso
-       rename_i hU hI hA hB
-       first
-       | exact hB (h_both hU hI).2
-       | exact hA (h_both hU hI).1
-       | exact (h_union hU).elim hA hB
-       | exact (h_inter hI).elim hA hB)
+  change (if P (A ∪ B) then w e else 0) + (if P (A ∩ B) then w e else 0) ≤
+    (if P A then w e else 0) + (if P B then w e else 0)
+  split_ifs with hU hI hA hB <;>
+    simp_all [le_add_of_nonneg_left, add_nonneg]
 
 /-- **Hypergraph global minimum cut** ([Queyranne1998]): `queyranne (hyperCutWeight H w) vs` finds
 a non-trivial cut of minimum total weight of crossing hyperedges. -/

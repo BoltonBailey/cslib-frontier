@@ -15,16 +15,12 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.St
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeLoops
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.List.ArgMin
 import CslibFrontier.Foundations.Data.List.Lookup
-import CslibFrontier.Foundations.Data.Nat.BinarySize
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
-import Mathlib.Logic.Equiv.Fin.Basic
 
 /-!
 # Polynomial-time Chu–Liu/Edmonds arborescence and branching solvers (`P`)
@@ -481,15 +477,9 @@ private theorem argMinStep_lt {pred : ℕ → Bool} {key : ℕ → ℤ} {n j : �
     (hj : j < n) (hacc : ∀ cur, acc = some cur → cur < n) :
     ∀ res, argMinStep pred key acc j = some res → res < n := by
   intro res hres
-  unfold argMinStep at hres
-  split_ifs at hres
-  · cases acc with
-    | none => exact (Option.some_injective _ hres) ▸ hj
-    | some c =>
-      simp only [Option.elim_some] at hres
-      split_ifs at hres <;>
-        exact (Option.some_injective _ hres) ▸ (by first | exact hj | exact hacc c rfl)
-  · exact hacc res hres
+  cases acc <;> simp only [argMinStep, Option.elim_none, Option.elim_some] at hres <;>
+    split_ifs at hres <;> simp only [Option.some.injEq] at hres
+  exacts [hres ▸ hj, hres ▸ hj, hres ▸ hacc _ rfl, hres ▸ hacc _ rfl]
 
 private theorem foldl_argMinStep_lt (pred : ℕ → Bool) (key : ℕ → ℤ) (n : ℕ)
     (l : List ℕ) (hl : ∀ j ∈ l, j < n) (acc : Option ℕ) (hacc : ∀ cur, acc = some cur → cur < n) :
@@ -507,16 +497,12 @@ private theorem computableInPolyTime_argMinRange {γ π : Type}
     (hkey : ComputableInPolyTime (fun p : π × ℕ => key p.1 p.2)
       (encProd encPar encUnary) encIntBin) :
     ComputableInPolyTime (fun x => argMinRange (bound x) (pred (par x)) (key (par x)))
-      encIn (encSilentOption encUnary) := by
-  let Q := encProd (encProd encPar (encSilentOption encUnary)) encUnary
-  have hstep : ComputableInPolyTime
-      (fun q : (π × Option ℕ) × ℕ => argMinStep (pred q.1.1) (key q.1.1) q.1.2 q.2)
-      Q (encSilentOption encUnary) := by polytime [argMinStep]
-  exact foldlWith_inv (encA := encUnary) (encB := encSilentOption encUnary)
+      encIn (encSilentOption encUnary) :=
+  foldlWith_inv (encA := encUnary) (encB := encSilentOption encUnary)
     (encL := encList encUnary) (encP := encPar)
     (par := par) (list := fun x => List.range (bound x)) (init := fun _ => none)
     (step := fun p acc j => argMinStep (pred p) (key p) acc j)
-    hpar (by fun_prop) (const none) hstep
+    hpar (by fun_prop) (const none) (by polytime [argMinStep])
     (fun x acc => ∀ res, acc = some res → res < bound x)
     (fun _ _ h => by simp at h)
     (fun _ _ _ hj hacc => argMinStep_lt (List.mem_range.mp hj) hacc)
@@ -529,18 +515,16 @@ private theorem computableInPolyTime_adjAt' {γ : Type} {encIn : γ ↪ List Boo
     (ha : ComputableInPolyTime a encIn (encList (encList encBool)))
     (hu : ComputableInPolyTime u encIn encUnary)
     (hw : ComputableInPolyTime w encIn encUnary) :
-    ComputableInPolyTime (fun x => adjAt (a x) (u x) (w x)) encIn encBool := by
-  unfold adjAt
-  exact listGetDWithInput (listGetDWithInput ha hu []) hw false
+    ComputableInPolyTime (fun x => adjAt (a x) (u x) (w x)) encIn encBool :=
+  listGetDWithInput (listGetDWithInput ha hu []) hw false
 
 private theorem computableInPolyTime_costAt' {γ : Type} {encIn : γ ↪ List Bool}
     {c : γ → List (List ℤ)} {u w : γ → ℕ}
     (hc : ComputableInPolyTime c encIn (encList (encList encIntBin)))
     (hu : ComputableInPolyTime u encIn encUnary)
     (hw : ComputableInPolyTime w encIn encUnary) :
-    ComputableInPolyTime (fun x => costAt (c x) (u x) (w x)) encIn encIntBin := by
-  unfold costAt
-  exact listGetDWithInput (listGetDWithInput hc hu []) hw 0
+    ComputableInPolyTime (fun x => costAt (c x) (u x) (w x)) encIn encIntBin :=
+  listGetDWithInput (listGetDWithInput hc hu []) hw 0
 
 attribute [local fun_prop] computableInPolyTime_adjAt' computableInPolyTime_costAt'
 
@@ -548,7 +532,7 @@ private theorem computableInPolyTime_selectParentsState :
     ComputableInPolyTime
       (fun s : ContractState => selectParentsList s.adj s.cost s.root)
       encContractState (encSilentOption (encList encUnary)) := by
-  have _ : ComputableInPolyTime
+  have harg : ComputableInPolyTime
       (fun q : ContractState × ℕ =>
         argMinRange q.1.adj.length (fun w => adjAt q.1.adj q.2 w && (w != q.2))
           (fun w => costAt q.1.cost q.2 w))
@@ -573,8 +557,8 @@ private theorem computableInPolyTime_followParent_iterate {γ : Type} {enc : γ 
     (hf : ComputableInPolyTime f enc (encList encUnary))
     (hx : ComputableInPolyTime x enc encUnary)
     (hk : ComputableInPolyTime k enc encUnary) :
-    ComputableInPolyTime (fun p => (followParent (f p))^[k p] (x p)) enc encUnary := by
-  refine ComputableInPolyTime.iterateWith hf hk hx (listGetDWithInput (fst _ _) (snd _ _) 0)
+    ComputableInPolyTime (fun p => (followParent (f p))^[k p] (x p)) enc encUnary :=
+  ComputableInPolyTime.iterateWith hf hk hx (listGetDWithInput (fst _ _) (snd _ _) 0)
     (bound := fun p => max (x p) (encList encUnary (f p)).length) (by growth_poly)
     fun p i _ => by
       simpa only [encUnary_apply, List.length_replicate] using followParent_iterate_le (f p) (x p) i
@@ -594,12 +578,14 @@ private theorem computableInPolyTime_findCycleList :
       (encProd (encProd encUnary encUnary) (encList encUnary)) (encSilentOption encUnary) := by
   polytime [findCycleList]
 
+@[local fun_prop]
 private theorem computableInPolyTime_cycleMaskWork :
     ComputableInPolyTime
       (fun w : ContractWork => cycleMaskList w.state.adj.length w.parent w.rep)
       encContractWork (encList encBool) := by
   polytime [cycleMaskList]
 
+@[local fun_prop]
 private theorem computableInPolyTime_otherCycleCostWork :
     ComputableInPolyTime
       (fun w : ContractWork =>
@@ -607,26 +593,27 @@ private theorem computableInPolyTime_otherCycleCostWork :
       encContractWork (encList encIntBin) := by
   polytime [otherCycleCostList]
 
+@[local fun_prop]
 private theorem computableInPolyTime_bestEntryWork :
     ComputableInPolyTime
       (fun w : ContractWork =>
         bestEntryList w.state.adj.length w.state.adj w.state.cost w.inCycle)
-      encContractWork (encList (encSilentOption encUnary)) := by
-  unfold bestEntryList
-  exact mapWithInput (by polytime)
+      encContractWork (encList (encSilentOption encUnary)) :=
+  mapWithInput (by polytime)
     (computableInPolyTime_argMinRange (encPar := encProd encContractWork encUnary)
       (par := fun q => q) (by polytime) (by polytime) (by polytime) (by polytime))
 
+@[local fun_prop]
 private theorem computableInPolyTime_bestExitWork :
     ComputableInPolyTime
       (fun w : ContractWork =>
         bestExitList w.state.adj.length w.state.adj w.state.cost w.inCycle w.other)
-      encContractWork (encList (encSilentOption encUnary)) := by
-  unfold bestExitList
-  exact mapWithInput (by polytime)
+      encContractWork (encList (encSilentOption encUnary)) :=
+  mapWithInput (by polytime)
     (computableInPolyTime_argMinRange (encPar := encProd encContractWork encUnary)
       (par := fun q => q) (by polytime) (by polytime) (by polytime) (by polytime))
 
+@[local fun_prop]
 private theorem computableInPolyTime_contractAdjWork :
     ComputableInPolyTime
       (fun w : ContractWork =>
@@ -635,6 +622,7 @@ private theorem computableInPolyTime_contractAdjWork :
       encContractWork (encList (encList encBool)) := by
   polytime [contractAdjList]
 
+@[local fun_prop]
 private theorem computableInPolyTime_contractCostWork :
     ComputableInPolyTime
       (fun w : ContractWork =>
@@ -647,48 +635,37 @@ private theorem computableInPolyTime_contractFromParent :
     ComputableInPolyTime
       (fun p : (ContractState × List ℕ) × ℕ => contractFromParent p.1.1 p.1.2 p.2)
       (encProd (encProd encContractState (encList encUnary)) encUnary) encContractState := by
-  have hw0 : ComputableInPolyTime
-      (fun p : (ContractState × List ℕ) × ℕ => ContractWork.mk p.1.1 p.1.2 p.2 [] [] [] [])
-      (encProd (encProd encContractState (encList encUnary)) encUnary) encContractWork := by
-    polytime
-  have hw1 : ComputableInPolyTime (fun w : ContractWork =>
-      ContractWork.mk w.state w.parent w.rep (cycleMaskList w.state.adj.length w.parent w.rep)
-        [] [] []) encContractWork encContractWork := by
-    have _ := computableInPolyTime_cycleMaskWork; polytime
-  have hw2 : ComputableInPolyTime (fun w : ContractWork =>
-      ContractWork.mk w.state w.parent w.rep w.inCycle
-        (otherCycleCostList w.state.adj.length w.state.cost w.parent w.inCycle) [] [])
-      encContractWork encContractWork := by
-    have _ := computableInPolyTime_otherCycleCostWork; polytime
-  have hw3 : ComputableInPolyTime (fun w : ContractWork =>
-      ContractWork.mk w.state w.parent w.rep w.inCycle w.other
-        (bestEntryList w.state.adj.length w.state.adj w.state.cost w.inCycle) [])
-      encContractWork encContractWork := by
-    have _ := computableInPolyTime_bestEntryWork; polytime
-  have hw4 : ComputableInPolyTime (fun w : ContractWork =>
-      ContractWork.mk w.state w.parent w.rep w.inCycle w.other w.bestEntry
-        (bestExitList w.state.adj.length w.state.adj w.state.cost w.inCycle w.other))
-      encContractWork encContractWork := by
-    have _ := computableInPolyTime_bestExitWork; polytime
-  have hfin : ComputableInPolyTime (fun w : ContractWork =>
-      ContractState.mk
-        (contractAdjList w.state.adj.length w.inCycle w.state.adj w.bestEntry w.bestExit
-          w.rep w.state.root)
-        (contractCostList w.state.adj.length w.inCycle w.state.cost w.other w.bestEntry
-          w.bestExit w.rep)
+  have hc {α : Type} {enc : α ↪ List Bool} {f : ContractWork → ContractWork} {g : α → ContractWork}
+      (hf : ComputableInPolyTime f encContractWork encContractWork)
+      (hg : ComputableInPolyTime g enc encContractWork) := hf.comp hg
+  simpa only [Function.comp_def, contractFromParent] using
+    ComputableInPolyTime.comp (encMid := encContractWork)
+      (by polytime : ComputableInPolyTime (fun w : ContractWork => ContractState.mk
+        (contractAdjList w.state.adj.length w.inCycle w.state.adj
+          w.bestEntry w.bestExit w.rep w.state.root)
+        (contractCostList w.state.adj.length w.inCycle w.state.cost
+          w.other w.bestEntry w.bestExit w.rep)
         w.state.root false none
         (⟨w.parent, w.inCycle, w.bestEntry, w.bestExit, w.rep⟩ :: w.state.stack))
-      encContractWork encContractState := by
-    have _ := computableInPolyTime_contractAdjWork
-    have _ := computableInPolyTime_contractCostWork
-    polytime
-  simpa only [Function.comp_def, contractFromParent] using
-    hfin.comp (hw4.comp (hw3.comp (hw2.comp (hw1.comp hw0))))
+        encContractWork encContractState)
+      (hc (f := fun w => { w with
+        bestExit := bestExitList w.state.adj.length w.state.adj w.state.cost w.inCycle w.other })
+        (by polytime)
+      (hc (f := fun w => { w with
+        bestEntry := bestEntryList w.state.adj.length w.state.adj w.state.cost w.inCycle })
+        (by polytime)
+      (hc (f := fun w => { w with
+        other := otherCycleCostList w.state.adj.length w.state.cost w.parent w.inCycle })
+        (by polytime)
+      (hc (f := fun w => { w with
+        inCycle := cycleMaskList w.state.adj.length w.parent w.rep }) (by polytime)
+        (by polytime : ComputableInPolyTime (fun p : (ContractState × List ℕ) × ℕ =>
+          ContractWork.mk p.1.1 p.1.2 p.2 [] [] [] [])
+          (encProd (encProd encContractState (encList encUnary)) encUnary) encContractWork)))))
 
 private theorem computableInPolyTime_contractStep :
-    ComputableInPolyTime contractStep encContractState encContractState := by
-  unfold contractStep
-  refine ite (by fun_prop) id' <|
+    ComputableInPolyTime contractStep encContractState encContractState :=
+  ite (by fun_prop) id' <|
     optionElimWithInput computableInPolyTime_selectParentsState (by fun_prop) <|
       optionElimWithInput
         (computableInPolyTime_findCycleList.comp (by fun_prop :
@@ -698,9 +675,8 @@ private theorem computableInPolyTime_contractStep :
 
 private theorem computableInPolyTime_expandLevelList :
     ComputableInPolyTime (fun p : List ℕ × ContractLevel => expandLevelList p.2 p.1)
-      (encProd (encList encUnary) encContractLevel) (encList encUnary) := by
-  unfold expandLevelList
-  refine mapWithInput (range.comp (by fun_prop)) <|
+      (encProd (encList encUnary) encContractLevel) (encList encUnary) :=
+  mapWithInput (range.comp (by fun_prop)) <|
     ite (by fun_prop)
       (optionElimWithInput (by fun_prop) (by fun_prop)
         (ite (by fun_prop) (by fun_prop) (by fun_prop)))
@@ -708,91 +684,33 @@ private theorem computableInPolyTime_expandLevelList :
 
 /-! ### Bit-length invariant and polynomial-time certificate for `edmondsTableAuxList` -/
 
-private theorem foldl_le_of_step {α : Type*} (step : ℕ → α → ℕ) (hstep : ∀ m x, m ≤ step m x) :
-    ∀ (l : List α) (u : ℕ), u ≤ l.foldl step u
-  | [], _ => le_rfl
-  | x :: l, u => (hstep u x).trans (foldl_le_of_step step hstep l _)
-
-private theorem maxNatAbsRow_le (row : List ℤ) :
-    ∀ acc z, z ∈ row → z.natAbs ≤ row.foldl (fun m (x : ℤ) => max m x.natAbs) acc := by
-  induction row with
-  | nil => simp
-  | cons a t ih =>
-    intro acc z hz
-    simp only [List.foldl_cons]
-    rcases List.mem_cons.mp hz with rfl | ht
-    · exact (le_max_right _ _).trans (foldl_le_of_step _ (fun m _ => le_max_left m _) t _)
-    · exact ih _ _ ht
-
-private theorem maxNatAbsTable_le (c : List (List ℤ)) :
-    ∀ acc row z, row ∈ c → z ∈ row →
-      z.natAbs ≤ c.foldl (fun m r => r.foldl (fun k (x : ℤ) => max k x.natAbs) m) acc := by
-  induction c with
-  | nil => simp
-  | cons r rs ih =>
-    intro acc row z hrow hz
-    simp only [List.foldl_cons]
-    rcases List.mem_cons.mp hrow with rfl | hrs
-    · exact (maxNatAbsRow_le row acc z hz).trans
-        (foldl_le_of_step _ (fun m y => foldl_le_of_step _ (fun k _ => le_max_left k _) y m) rs _)
-    · exact ih _ row z hrs hz
-
-private theorem maxNatAbsRow_size_le (B : ℕ) :
-    ∀ (r : List ℤ), (∀ z ∈ r, z.natAbs.size ≤ B) →
-      ∀ (acc : ℕ), acc.size ≤ B →
-        (r.foldl (fun k (x : ℤ) => max k x.natAbs) acc).size ≤ B
-  | [], _, _, hacc => hacc
-  | a :: t, hrow, _, hacc =>
-    maxNatAbsRow_size_le B t (fun z hz => hrow z (List.mem_cons_of_mem _ hz)) _
-      (max_rec' (fun k : ℕ => k.size ≤ B) hacc (hrow a List.mem_cons_self))
-
-private theorem maxNatAbsTable_size_le (c : List (List ℤ)) (B : ℕ)
-    (hB : ∀ row ∈ c, ∀ z ∈ row, z.natAbs.size ≤ B) (acc : ℕ) (hacc : acc.size ≤ B) :
-    (c.foldl (fun m r => r.foldl (fun k (x : ℤ) => max k x.natAbs) m) acc).size ≤ B := by
-  induction c generalizing acc with
-  | nil => exact hacc
-  | cons r rs ih =>
-    exact ih (fun row hr => hB row (List.mem_cons_of_mem _ hr)) _
-      (maxNatAbsRow_size_le B r (hB r List.mem_cons_self) acc hacc)
-
 private theorem costAt_natAbs_le {c : List (List ℤ)} {M : ℕ}
     (hc : ∀ row ∈ c, ∀ z ∈ row, z.natAbs ≤ M) (u w : ℕ) : (costAt c u w).natAbs ≤ M := by
   rcases List.getD_mem_or c u [] with hrow | hrow
-  · rcases List.getD_mem_or (c.getD u []) w 0 with hz | hz
-    · exact hc _ hrow _ hz
-    · simp only [costAt, hz, Int.natAbs_zero, Nat.zero_le]
+  · exact (List.getD_mem_or (c.getD u []) w 0).elim (hc _ hrow _)
+      fun hz => by simp only [costAt, hz, Int.natAbs_zero, Nat.zero_le]
   · simp only [costAt, hrow, List.getD_nil, Int.natAbs_zero, Nat.zero_le]
 
 private theorem list_sum_natAbs_le {M : ℕ} :
     ∀ l : List ℤ, (∀ z ∈ l, z.natAbs ≤ M) → l.sum.natAbs ≤ l.length * M
-  | [], _ => by simp
+  | [], _ => Nat.zero_le _
   | a :: l, h => by
+    have := h a List.mem_cons_self
+    have := list_sum_natAbs_le l fun z hz => h z (List.mem_cons_of_mem _ hz)
     simp only [List.sum_cons, List.length_cons, Nat.succ_mul]
-    have ha := h a List.mem_cons_self
-    have hl := list_sum_natAbs_le l fun z hz => h z (List.mem_cons_of_mem _ hz)
     omega
 
 private theorem otherCycleCostList_natAbs_le {n : ℕ} {c : List (List ℤ)} {f : List ℕ}
     {inCycle : List Bool} {M : ℕ} (hc : ∀ row ∈ c, ∀ z ∈ row, z.natAbs ≤ M) (x : ℕ) :
     ((otherCycleCostList n c f inCycle).getD x 0).natAbs ≤ n * M := by
-  have hlen : (otherCycleCostList n c f inCycle).length = n := by
-    simp [otherCycleCostList]
   by_cases hx : x < n
-  · rw [List.getD_eq_getElem _ _ (by rw [hlen]; exact hx)]
-    unfold otherCycleCostList
-    rw [List.getElem_map, List.getElem_range]
+  · rw [otherCycleCostList, List.getD_map_range _ _ hx]
     split_ifs
-    · have hs := list_sum_natAbs_le
-          (((List.range n).filter fun z => inCycle.getD z false && (z != x)).map fun z =>
-            costAt c z (f.getD z 0)) (fun v hv => by
-        obtain ⟨z, -, rfl⟩ := List.mem_map.mp hv
-        exact costAt_natAbs_le hc z _)
-      rw [List.length_map] at hs
-      have hfl : ((List.range n).filter fun z => inCycle.getD z false && (z != x)).length ≤ n :=
-        (List.length_filter_le _ _).trans (by simp)
-      exact hs.trans (Nat.mul_le_mul_right M hfl)
+    · refine (list_sum_natAbs_le _ fun v hv =>
+        (List.mem_map.mp hv).elim fun z h => h.2 ▸ costAt_natAbs_le hc z _).trans ?_
+      simpa using Nat.mul_le_mul_right M ((List.length_filter_le _ _).trans_eq List.length_range)
     · exact Nat.zero_le _
-  · rw [List.getD_eq_default _ _ (by rw [hlen]; exact Nat.le_of_not_lt hx)]
+  · rw [List.getD_eq_default _ _ (by simpa [otherCycleCostList] using Nat.le_of_not_lt hx)]
     exact Nat.zero_le _
 
 private theorem contractCostList_natAbs_le {n : ℕ} {inCycle : List Bool} {c : List (List ℤ)}
@@ -800,22 +718,20 @@ private theorem contractCostList_natAbs_le {n : ℕ} {inCycle : List Bool} {c : 
     (hc : ∀ row ∈ c, ∀ z ∈ row, z.natAbs ≤ M) (ho : ∀ x, (other.getD x 0).natAbs ≤ n * M) :
     ∀ row ∈ contractCostList n inCycle c other bEntry bExit x0,
       ∀ z ∈ row, z.natAbs ≤ (n + 1) * M := by
+  have hbase (u w : ℕ) : (costAt c u w).natAbs ≤ (n + 1) * M :=
+    (costAt_natAbs_le hc u w).trans (Nat.le_mul_of_pos_left _ (Nat.succ_pos n))
   intro row hrow z hz
-  unfold contractCostList at hrow
   obtain ⟨u, -, rfl⟩ := List.mem_map.mp hrow
   obtain ⟨w, -, rfl⟩ := List.mem_map.mp hz
   split_ifs
   · cases bExit.getD w none with
-    | none => exact (costAt_natAbs_le hc u w).trans (Nat.le_mul_of_pos_left _ (Nat.succ_pos n))
+    | none => exact hbase u w
     | some x =>
-      exact (Int.natAbs_add_le _ _).trans
-        (by simpa [Nat.succ_mul, Nat.add_comm] using
-          Nat.add_le_add (costAt_natAbs_le hc x w) (ho x))
+      exact (Int.natAbs_add_le _ _).trans (by
+        simpa [Nat.succ_mul, Nat.add_comm] using Nat.add_le_add (costAt_natAbs_le hc x w) (ho x))
   · exact Nat.zero_le _
-  · cases bEntry.getD u none with
-    | none => exact (costAt_natAbs_le hc u w).trans (Nat.le_mul_of_pos_left _ (Nat.succ_pos n))
-    | some y => exact (costAt_natAbs_le hc u y).trans (Nat.le_mul_of_pos_left _ (Nat.succ_pos n))
-  · exact (costAt_natAbs_le hc u w).trans (Nat.le_mul_of_pos_left _ (Nat.succ_pos n))
+  · cases bEntry.getD u none <;> exact hbase u _
+  · exact hbase u w
 
 private theorem encListBool_table_le (a : List (List Bool)) (n : ℕ)
     (h1 : a.length ≤ n) (h2 : ∀ r ∈ a, r.length ≤ n) :
@@ -846,94 +762,90 @@ private structure StateBoundInv (x : TableAuxInput) (M₀ i : ℕ) (s : Contract
 private theorem selectParentsList_bound (a : List (List Bool)) (c : List (List ℤ)) (r : ℕ)
     (f : List ℕ) (hf : selectParentsList a c r = some f) :
     f.length = a.length ∧ ∀ v ∈ f, v ≤ max r a.length := by
-  unfold selectParentsList at hf; dsimp only at hf
+  unfold selectParentsList at hf
+  dsimp only at hf
   split_ifs at hf
   obtain rfl := Option.some_injective _ hf
   refine ⟨by simp, fun v hv => ?_⟩
-  obtain ⟨o, ho, rfl⟩ := List.mem_map.mp hv
-  obtain ⟨idx, -, rfl⟩ := List.mem_map.mp ho
+  simp only [List.mem_map, List.mem_range] at hv
+  obtain ⟨_, ⟨idx, -, rfl⟩, rfl⟩ := hv
   split_ifs
-  · simp
+  · exact le_max_left _ _
   · cases harg : argMinRange a.length _ _ with
-    | none => simp
+    | none => exact Nat.zero_le _
     | some w =>
       exact (Nat.le_of_lt (foldl_argMinStep_lt _ _ a.length (List.range a.length)
-        (fun _ hj => List.mem_range.mp hj) none (fun _ h => by simp at h) w harg)).trans
+        (fun _ hj => List.mem_range.mp hj) none (fun _ h => nomatch h) w harg)).trans
         (le_max_right _ _)
-
-private theorem findCycleList_lt (n r : ℕ) (f : List ℕ) (x0 : ℕ)
-    (h : findCycleList n r f = some x0) : x0 < n := by
-  have hmem := List.mem_of_find?_eq_some h
-  exact List.mem_range.mp hmem
 
 /-- Shared bound for `bestEntryList` and `bestExitList`: a row of `n` arg-min lookups over
 `List.range n` has length `n` and entries at most `n`. -/
-private theorem argMinRangeList_bound (n : ℕ) (pred : ℕ → ℕ → Bool) (key : ℕ → ℕ → ℤ) :
+private theorem argMinRangeList_bound (n : ℕ) {pred : ℕ → ℕ → Bool} {key : ℕ → ℕ → ℤ} :
     ((List.range n).map fun u => argMinRange n (pred u) (key u)).length = n ∧
       ∀ o ∈ (List.range n).map (fun u => argMinRange n (pred u) (key u)), ∀ v, o = some v →
         v ≤ n := by
   refine ⟨by simp, fun o ho v hv => ?_⟩
   obtain ⟨u, -, rfl⟩ := List.mem_map.mp ho
   exact Nat.le_of_lt (foldl_argMinStep_lt _ _ n (List.range n)
-    (fun j hj => List.mem_range.mp hj) none (fun _ h => by simp at h) v hv)
+    (fun j hj => List.mem_range.mp hj) none (fun _ h => nomatch h) v hv)
 
 private theorem stateBoundInv_step (x : TableAuxInput) (M₀ i : ℕ) {s : ContractState}
     (hs : StateBoundInv x M₀ i s) :
     StateBoundInv x M₀ (i + 1) (contractStep s) := by
-  have hmono : ∀ row ∈ s.cost, ∀ z ∈ row, z.natAbs ≤ (x.adj.length + 1) ^ (i + 1) * M₀ :=
-    fun row hr z hz => (hs.cost_abs row hr z hz).trans
-      (Nat.mul_le_mul_right _ (Nat.pow_le_pow_right (Nat.succ_pos _) (Nat.le_succ i)))
-  have hlen_le := hs.stack_len.trans (Nat.le_succ i)
+  have hkeep {d res} (hres : ∀ f, res = some f →
+      f.length ≤ x.adj.length ∧ ∀ v ∈ f, v ≤ max x.root x.adj.length) :
+      StateBoundInv x M₀ (i + 1) ⟨s.adj, s.cost, s.root, d, res, s.stack⟩ :=
+    ⟨hs.adj_len, hs.root_eq, hs.adj_code,
+      fun row hr z hz => (hs.cost_abs row hr z hz).trans
+        (Nat.mul_le_mul_right _ (Nat.pow_le_pow_right (Nat.succ_pos _) (Nat.le_succ i))),
+      hs.cost_rows, hres, hs.stack_len.trans (Nat.le_succ i), hs.stack_bound⟩
   unfold contractStep
   split_ifs
-  · exact ⟨hs.adj_len, hs.root_eq, hs.adj_code, hmono, hs.cost_rows, hs.result_bound,
-      hlen_le, hs.stack_bound⟩
+  · exact hkeep hs.result_bound
   · cases hsel : selectParentsList s.adj s.cost s.root with
     | none =>
       simp only [Option.elim_none]
-      exact ⟨hs.adj_len, hs.root_eq, hs.adj_code, hmono, hs.cost_rows,
-        fun _ h => by simp at h, hlen_le, hs.stack_bound⟩
+      exact hkeep fun _ h => nomatch h
     | some f =>
-      have hf := selectParentsList_bound s.adj s.cost s.root f hsel
-      rw [hs.adj_len, hs.root_eq] at hf
+      have hf := hs.adj_len ▸ hs.root_eq ▸ selectParentsList_bound s.adj s.cost s.root f hsel
+      simp only [Option.elim_some]
       cases hcyc : findCycleList s.adj.length s.root f with
       | none =>
-        simp only [Option.elim_some, hcyc, Option.elim_none]
-        exact ⟨hs.adj_len, hs.root_eq, hs.adj_code, hmono, hs.cost_rows, fun g hg =>
-          Option.some_injective _ hg ▸ ⟨hf.1.le, hf.2⟩, hlen_le, hs.stack_bound⟩
+        simp only [Option.elim_none]
+        exact hkeep fun g hg => Option.some_injective _ hg ▸ ⟨hf.1.le, hf.2⟩
       | some x0 =>
-        have hx0 : x0 ≤ x.adj.length := Nat.le_of_lt (hs.adj_len ▸ findCycleList_lt _ _ _ _ hcyc)
-        have hn : s.adj.length = x.adj.length := hs.adj_len
-        simp only [Option.elim_some, hcyc, contractFromParent]
-        have hbe := argMinRangeList_bound s.adj.length
-          (fun u y => (cycleMaskList s.adj.length f x0).getD y false && adjAt s.adj u y)
-          (fun u y => costAt s.cost u y)
-        have hbx := argMinRangeList_bound s.adj.length
-          (fun w y => (cycleMaskList s.adj.length f x0).getD y false && adjAt s.adj y w)
-          (fun w y => costAt s.cost y w +
-            (otherCycleCostList s.adj.length s.cost f (cycleMaskList s.adj.length f x0)).getD y 0)
+        have hn := hs.adj_len
+        have hx0 : x0 ≤ x.adj.length :=
+          Nat.le_of_lt (hn ▸ List.mem_range.mp (List.mem_of_find?_eq_some hcyc))
+        simp only [Option.elim_some, contractFromParent, bestEntryList, bestExitList]
         refine ⟨by simp [contractAdjList, hn], hs.root_eq,
-          (encListBool_table_le _ x.adj.length (by simp [contractAdjList, hn]) fun r hr => by
-            obtain ⟨_, -, rfl⟩ := List.mem_map.mp hr; simp [hn]).trans (Nat.le_add_left _ _),
+          (encListBool_table_le _ x.adj.length (by simp [contractAdjList, hn])
+            (by simp [contractAdjList, hn])).trans (Nat.le_add_left _ _),
           fun row hrow z hz => by
             simpa [hn, pow_succ', Nat.mul_assoc] using contractCostList_natAbs_le
               hs.cost_abs (otherCycleCostList_natAbs_le hs.cost_abs) row hrow z hz,
-          Or.inr ⟨by simp [contractCostList, hn], fun row hr => by
-            obtain ⟨_, -, rfl⟩ := List.mem_map.mp hr; simp [hn]⟩,
-          fun _ h => by simp at h, Nat.succ_le_succ hs.stack_len, fun lvl hlvl => ?_⟩
-        rcases List.mem_cons.mp hlvl with rfl | hlvl'
-        · exact ⟨hf.1.le, hf.2, by simp [cycleMaskList, hn],
-            hn ▸ hbe.1.le, fun o ho v hv => hn ▸ hbe.2 o ho v hv,
-            hn ▸ hbx.1.le, fun o ho v hv => hn ▸ hbx.2 o ho v hv, hx0⟩
-        · exact hs.stack_bound lvl hlvl'
+          .inr ⟨by simp [contractCostList, hn], by simp [contractCostList, hn]⟩,
+          (fun _ h => nomatch h), Nat.succ_le_succ hs.stack_len, fun lvl hlvl =>
+            (List.mem_cons.mp hlvl).elim (fun h => h ▸ ⟨hf.1.le, hf.2, by simp [cycleMaskList, hn],
+              (argMinRangeList_bound s.adj.length).1.le.trans_eq hn,
+              fun o ho v hv => ((argMinRangeList_bound s.adj.length).2 o ho v hv).trans_eq hn,
+              (argMinRangeList_bound s.adj.length).1.le.trans_eq hn,
+              fun o ho v hv => ((argMinRangeList_bound s.adj.length).2 o ho v hv).trans_eq hn,
+              hx0⟩) (hs.stack_bound lvl)⟩
 
 private theorem stateBoundInv_iterate (x : TableAuxInput) :
-    let M₀ := x.cost.foldl (fun m r => r.foldl (fun k (z : ℤ) => max k z.natAbs) m) 0
-    ∀ i, StateBoundInv x M₀ i (contractStep^[i] ⟨x.adj, x.cost, x.root, false, none, []⟩)
-  | 0 => by
-    refine ⟨rfl, rfl, Nat.le_add_right _ _, fun row hr z hz => ?_, Or.inl rfl,
-      fun _ h => by simp at h, le_rfl, fun _ h => by simp at h⟩
-    simpa only [pow_zero, one_mul] using maxNatAbsTable_le x.cost 0 row z hr hz
+    ∀ i, StateBoundInv x (2 ^ (encTableAuxInput x).length - 1) i
+      (contractStep^[i] ⟨x.adj, x.cost, x.root, false, none, []⟩)
+  | 0 => ⟨rfl, rfl, Nat.le_add_right _ _, fun row hr z hz => by
+      have h1 : (encIntBin z).length ≤ (encList encIntBin row).length :=
+        SizedListEncoding.length_elem_le row z hz
+      have h2 : (encList encIntBin row).length ≤ (encTableAuxInput x).length :=
+        (SizedListEncoding.length_elem_le x.cost row hr).trans (encTableAuxInput_cost_length_le x)
+      rw [length_encIntBin] at h1
+      have hlt : z.natAbs < 2 ^ (encTableAuxInput x).length := Nat.size_le.mp (by omega)
+      simp only [pow_zero, Nat.one_mul]
+      omega,
+      .inl rfl, (fun _ h => nomatch h), le_rfl, (fun _ h => nomatch h)⟩
   | i + 1 => by
     rw [Function.iterate_succ_apply']
     exact stateBoundInv_step x _ i (stateBoundInv_iterate x i)
@@ -951,74 +863,61 @@ private theorem length_encContractState_le (x : TableAuxInput) {i : ℕ} (hi : i
     (encContractState (contractStep^[i] ⟨x.adj, x.cost, x.root, false, none, []⟩)).length ≤
       tableAuxStateBound (encTableAuxInput x).length := by
   set L := (encTableAuxInput x).length
-  set M₀ := x.cost.foldl (fun m r => r.foldl (fun k (z : ℤ) => max k z.natAbs) m) 0
-  have hinv := stateBoundInv_iterate x i
   have hfuel : x.fuel ≤ L := by
     simpa only [encUnary_apply, List.length_replicate] using encTableAuxInput_fuel_length_le x
   have hroot : x.root ≤ L := by
     simpa only [encUnary_apply, List.length_replicate] using encTableAuxInput_root_length_le x
   have hadj_in : (encList (encList encBool) x.adj).length ≤ L := encTableAuxInput_adj_length_le x
-  have hcost_in : (encList (encList encIntBin) x.cost).length ≤ L :=
-    encTableAuxInput_cost_length_le x
-  have hn : x.adj.length ≤ L :=
-    (SizedListEncoding.length_le (encA := encList encBool)
-      (encL := encList (encList encBool)) x.adj).trans hadj_in
-  have hM0_size : M₀.size ≤ L :=
-    maxNatAbsTable_size_le x.cost L (fun row hrow z hz => by
-      have h1 : (encIntBin z).length ≤ (encList encIntBin row).length :=
-        SizedListEncoding.length_elem_le row z hz
-      have h2 : (encList encIntBin row).length ≤ (encList (encList encIntBin) x.cost).length :=
-        SizedListEncoding.length_elem_le x.cost row hrow
-      rw [length_encIntBin] at h1; omega) 0 (by simp)
+  have hn : x.adj.length ≤ L := (SizedListEncoding.length_le (encA := encList encBool)
+    (encL := encList (encList encBool)) x.adj).trans hadj_in
+  have hinv : StateBoundInv x (2 ^ L - 1) i _ := stateBoundInv_iterate x i
   set s := contractStep^[i] ⟨x.adj, x.cost, x.root, false, none, []⟩
   have hadj_code : (encList (encList encBool) s.adj).length ≤ L + L * (6 * L + 1) :=
     hinv.adj_code.trans (Nat.add_le_add hadj_in (Nat.mul_le_mul hn (by omega)))
   have hcost_code : (encList (encList encIntBin) s.cost).length ≤
-      L + L * (2 * (L * (2 * (L * (L + 1) + 1 + L + 1) + 1)) + 1) := by
-    rcases hinv.cost_rows with heq_cost | ⟨hrows_len, hrows_each⟩
-    · exact heq_cost ▸ hcost_in.trans (Nat.le_add_right _ _)
-    · refine (length_encList_le_mul (encList encIntBin) (hrows_len ▸ hn)
-          (b := L * (2 * (L * (L + 1) + 1 + L + 1) + 1)) fun row hrow =>
-        length_encList_le_mul encIntBin (hrows_each row hrow ▸ hn)
-          (b := L * (L + 1) + 1 + L + 1) fun z hz => by
-          rw [length_encIntBin]
-          have hs1 : z.natAbs.size ≤ ((x.adj.length + 1) ^ i * M₀).size :=
-            Nat.size_le_size (hinv.cost_abs row hrow z hz)
-          have hs2 : ((x.adj.length + 1) ^ i * M₀).size ≤
-              ((x.adj.length + 1) ^ i).size + M₀.size := Nat.size_mul_le _ _
-          have hs3 : ((x.adj.length + 1) ^ i).size ≤ i * (x.adj.length + 1).size + 1 :=
-            Nat.size_pow_le _ _
-          have hs4 : (x.adj.length + 1).size ≤ L + 1 := (Nat.size_le_self _).trans (by omega)
-          have hmul : i * (x.adj.length + 1).size ≤ L * (L + 1) :=
-            Nat.mul_le_mul (hi.trans hfuel) hs4
-          omega).trans (Nat.le_add_left _ _)
+      L + L * (2 * (L * (2 * (L * (L + 1) + 1 + L + 1) + 1)) + 1) :=
+    hinv.cost_rows.elim
+      (fun h => h ▸ (encTableAuxInput_cost_length_le x).trans (Nat.le_add_right _ _))
+      fun ⟨hrows_len, hrows_each⟩ => (length_encList_le_mul (encList encIntBin) (hrows_len ▸ hn)
+        (b := L * (2 * (L * (L + 1) + 1 + L + 1) + 1)) fun row hrow =>
+          length_encList_le_mul encIntBin (hrows_each row hrow ▸ hn)
+            (b := L * (L + 1) + 1 + L + 1) fun z hz => by
+              rw [length_encIntBin]
+              have := Nat.size_le_size (hinv.cost_abs row hrow z hz)
+              have := Nat.size_mul_le ((x.adj.length + 1) ^ i) (2 ^ L - 1)
+              have := Nat.size_pow_le (x.adj.length + 1) i
+              have := Nat.size_le.mpr (Nat.sub_lt (Nat.two_pow_pos L) Nat.one_pos)
+              have : i * (x.adj.length + 1).size ≤ L * (L + 1) :=
+                Nat.mul_le_mul (hi.trans hfuel) ((Nat.size_le_self _).trans (by omega))
+              omega).trans (Nat.le_add_left _ _)
   have hroot_code : s.root ≤ L := hinv.root_eq ▸ hroot
   have hres_code : (encSilentOption (encList encUnary) s.result).length ≤ 1 + L * (2 * L + 1) := by
-    have := length_encOption_le (encList encUnary) (o := s.result) (b := L * (2 * L + 1))
-      fun f hf =>
-        let h := hinv.result_bound f hf
-        length_encList_unary_le (h.1.trans hn) fun v hv => (h.2 v hv).trans (max_le hroot hn)
-    omega
+    simpa only [Nat.add_comm] using length_encOption_le (encList encUnary) (o := s.result)
+      (b := L * (2 * L + 1)) fun f hf =>
+        length_encList_unary_le ((hinv.result_bound f hf).1.trans hn)
+          fun v hv => ((hinv.result_bound f hf).2 v hv).trans (max_le hroot hn)
+  have hopt {l : List (Option ℕ)} (h1 : l.length ≤ x.adj.length)
+      (h2 : ∀ o ∈ l, ∀ v, o = some v → v ≤ x.adj.length) :
+      (encList (encSilentOption encUnary) l).length ≤ L * (2 * (L + 1) + 1) :=
+    length_encList_le_mul (encSilentOption encUnary) (h1.trans hn) fun o ho =>
+      length_encOption_le encUnary fun v hv => by
+        simpa only [encUnary_apply, List.length_replicate] using (h2 o ho v hv).trans hn
   have hstack_code : (encList encContractLevel s.stack).length ≤
       L * (2 * (2 * (L * (2 * L + 1)) + 1 + (2 * (3 * L) + 1 +
         (2 * (L * (2 * (L + 1) + 1)) + 1 +
-        (2 * (L * (2 * (L + 1) + 1)) + 1 + L)))) + 1) := by
-    refine length_encList_le_mul encContractLevel (hinv.stack_len.trans (hi.trans hfuel))
-      fun lvl hlvl => ?_
-    obtain ⟨hp1, hp2, hic, hbe1, hbe2, hbx1, hbx2, hrep⟩ := hinv.stack_bound lvl hlvl
-    have c1 := length_encList_unary_le (hp1.trans hn) fun v hv =>
-      (hp2 v hv).trans (max_le hroot hn)
-    have c2 : (encList encBool lvl.inCycle).length ≤ 3 * L :=
-      (length_encList_le_mul encBool (hic.trans hn) (b := 1) fun _ _ => by
-        simp [encBool_apply]).trans (by omega)
-    have c3 := length_encList_le_mul (encSilentOption encUnary) (hbe1.trans hn) fun o ho =>
-      length_encOption_le encUnary fun v hv => by
-        simpa only [encUnary_apply, List.length_replicate] using (hbe2 o ho v hv).trans hn
-    have c4 := length_encList_le_mul (encSilentOption encUnary) (hbx1.trans hn) fun o ho =>
-      length_encOption_le encUnary fun v hv => by
-        simpa only [encUnary_apply, List.length_replicate] using (hbx2 o ho v hv).trans hn
-    have c5 : lvl.rep ≤ L := hrep.trans hn
-    enc_len [encContractLevel_apply]
+        (2 * (L * (2 * (L + 1) + 1)) + 1 + L)))) + 1) :=
+    length_encList_le_mul encContractLevel (hinv.stack_len.trans (hi.trans hfuel))
+      fun lvl hlvl => by
+        obtain ⟨hp1, hp2, hic, hbe1, hbe2, hbx1, hbx2, hrep⟩ := hinv.stack_bound lvl hlvl
+        have c1 :=
+          length_encList_unary_le (hp1.trans hn) fun v hv => (hp2 v hv).trans (max_le hroot hn)
+        have c2 : (encList encBool lvl.inCycle).length ≤ 3 * L := by
+          simpa [Nat.mul_comm] using length_encList_le_mul encBool (hic.trans hn) (b := 1)
+            fun _ _ => by simp [encBool_apply]
+        have c3 := hopt hbe1 hbe2
+        have c4 := hopt hbx1 hbx2
+        have c5 : lvl.rep ≤ L := hrep.trans hn
+        enc_len [encContractLevel_apply]
   enc_len [encContractState_apply, tableAuxStateBound, encAdjTable, encIntTable, encParentOption]
 
 private theorem expandLevelList_bound {n B : ℕ} {lvl : ContractLevel} {q : List ℕ}
@@ -1027,20 +926,20 @@ private theorem expandLevelList_bound {n B : ℕ} {lvl : ContractLevel} {q : Lis
     (hq : ∀ v ∈ q, v ≤ B) :
     (expandLevelList lvl q).length ≤ n ∧ ∀ v ∈ expandLevelList lvl q, v ≤ B := by
   refine ⟨by simp [expandLevelList, hic], fun v hv => ?_⟩
-  unfold expandLevelList at hv
   obtain ⟨idx, hidx, rfl⟩ := List.mem_map.mp hv
   split_ifs
   · cases lvl.bestExit.getD (q.getD lvl.rep 0) none with
     | none => exact List.getD_le_of_forall_le hp idx
     | some _ =>
       dsimp only [Option.elim_some]
-      split_ifs <;>
-        [exact List.getD_le_of_forall_le hq lvl.rep; exact List.getD_le_of_forall_le hp idx]
-  · rcases List.getD_mem_or lvl.bestEntry idx none with hmem | hdef
-    · cases h : lvl.bestEntry.getD idx none with
-      | none => exact (Nat.le_of_lt (lt_of_lt_of_le (List.mem_range.mp hidx) hic)).trans hnB
-      | some y => exact hbe _ hmem y h
-    · rw [hdef]; exact (Nat.le_of_lt (lt_of_lt_of_le (List.mem_range.mp hidx) hic)).trans hnB
+      split_ifs
+      · exact List.getD_le_of_forall_le hq lvl.rep
+      · exact List.getD_le_of_forall_le hp idx
+  · cases h : lvl.bestEntry.getD idx none with
+    | none => exact (Nat.le_of_lt ((List.mem_range.mp hidx).trans_le hic)).trans hnB
+    | some y =>
+      exact (List.getD_mem_or lvl.bestEntry idx none).elim (fun hm => hbe _ hm y h)
+        fun hdef => nomatch hdef.symm.trans h
   · exact List.getD_le_of_forall_le hq idx
 
 theorem computableInPolyTime_edmondsTableAuxList :
@@ -1052,45 +951,42 @@ theorem computableInPolyTime_edmondsTableAuxList :
       encTableAuxInput encContractState :=
     ComputableInPolyTime.iterate (by polytime) (by polytime)
       computableInPolyTime_contractStep (by growth_poly)
-      (fun x _ hi => length_encContractState_le x hi)
+        (fun x _ hi => length_encContractState_le x hi)
   refine optionMapWithInput (by polytime) ?_
   have hlist_f : ComputableInPolyTime
       (fun p : TableAuxInput × List ℕ =>
         (contractStep^[p.1.fuel] ⟨p.1.adj, p.1.cost, p.1.root, false, none, []⟩).stack)
-      (encProd encTableAuxInput (encList encUnary)) (encList encContractLevel) := by
-    have := hiter.comp (fst encTableAuxInput (encList encUnary)); polytime
+      (encProd encTableAuxInput (encList encUnary)) (encList encContractLevel) :=
+    (by polytime : ComputableInPolyTime ContractState.stack encContractState
+      (encList encContractLevel)).comp (hiter.comp (fst encTableAuxInput (encList encUnary)))
   have hL_adj (x : TableAuxInput) : x.adj.length ≤ (encTableAuxInput x).length :=
     (SizedListEncoding.length_le (encA := encList encBool)
       (encL := encList (encList encBool)) x.adj).trans (encTableAuxInput_adj_length_le x)
   refine foldl_inv (encA := encContractLevel) (encB := encList encUnary)
-    (encL := encList encContractLevel)
-    hlist_f (snd _ _) computableInPolyTime_expandLevelList
-    (fun p acc =>
-      (∀ v ∈ acc, v ≤ (encList encUnary p.2).length + (encTableAuxInput p.1).length) ∧
-        (acc = p.2 ∨ acc.length ≤ p.1.adj.length))
+    (encL := encList encContractLevel) hlist_f (snd _ _) computableInPolyTime_expandLevelList
+    (fun p acc => (∀ v ∈ acc, v ≤ (encList encUnary p.2).length + (encTableAuxInput p.1).length) ∧
+      (acc = p.2 ∨ acc.length ≤ p.1.adj.length))
     (fun p => ⟨fun v hv => by
       have h : (encUnary v).length ≤ (encList encUnary p.2).length :=
         SizedListEncoding.length_elem_le p.2 v hv
-      simp only [encUnary_apply, List.length_replicate] at h; omega, Or.inl rfl⟩)
+      simp only [encUnary_apply, List.length_replicate] at h
+      omega, .inl rfl⟩)
     (fun p acc lvl hlvl ⟨hacc, _⟩ => by
-      have hinv := stateBoundInv_iterate p.1 p.1.fuel
       have := hL_adj p.1
       have hL_root : p.1.root ≤ (encTableAuxInput p.1).length := by
         simpa only [encUnary_apply, List.length_replicate] using encTableAuxInput_root_length_le p.1
-      obtain ⟨_, hp2, hic, _, hbe2, _⟩ := hinv.stack_bound lvl hlvl
+      obtain ⟨_, hp2, hic, _, hbe2, _⟩ := (stateBoundInv_iterate p.1 p.1.fuel).stack_bound lvl hlvl
       have hs := expandLevelList_bound
         (B := (encList encUnary p.2).length + (encTableAuxInput p.1).length)
         (fun v hv => (hp2 v hv).trans (max_le (by omega) (by omega))) hic
         (fun o ho v hv => (hbe2 o ho v hv).trans (by omega)) (by omega) hacc
-      exact ⟨hs.2, Or.inr hs.1⟩)
+      exact ⟨hs.2, .inr hs.1⟩)
     (size := fun p => max (encList encUnary p.2).length
       ((encTableAuxInput p.1).length *
         (2 * ((encList encUnary p.2).length + (encTableAuxInput p.1).length) + 1)))
     (by growth_poly)
-    (fun p acc ⟨hacc, hlen⟩ => by
-      rcases hlen with rfl | hlen
-      · exact le_max_left _ _
-      · exact (length_encList_unary_le (hlen.trans (hL_adj p.1)) hacc).trans (le_max_right _ _))
+    fun p acc ⟨hacc, hlen⟩ => hlen.elim (· ▸ le_max_left _ _)
+      fun h => (length_encList_unary_le (h.trans (hL_adj p.1)) hacc).trans (le_max_right _ _)
 
 /-! ### Polynomial-time certificates for solvers and deciders -/
 
@@ -1176,9 +1072,10 @@ theorem computableInPolyTime_optimumBranchingList :
     ComputableInPolyTime optimumBranchingList encBranchingInstance (encList encUnary) := by
   polytime [optimumBranchingList]
 
+attribute [local fun_prop] computableInPolyTime_optimumBranchingList
+
 theorem computableInPolyTime_maxBranchingDecide :
     ComputableInPolyTime maxBranchingDecide encBranchingDecInstance encBool := by
-  have _ := computableInPolyTime_optimumBranchingList
   polytime [maxBranchingDecide]
 
 /-! ### Correctness equivalence and `P` membership -/
@@ -1220,405 +1117,341 @@ private theorem evalContractState_iterate (r : ℕ) :
     rw [Function.iterate_succ_apply]
     cases hsel : selectParentsList a c r with
     | none =>
-      rw [show contractStep ⟨a, c, r, false, none, st⟩ = ⟨a, c, r, true, none, st⟩ by
-        simp [contractStep, hsel], contractStep_of_done rfl fuel]
-      simp [runListAux, hsel]
+      simp only [contractStep, hsel, Option.elim_none, Bool.false_eq_true, ↓reduceIte,
+        contractStep_of_done (s := ⟨a, c, r, true, none, st⟩) rfl fuel, runListAux]
     | some f =>
       cases hcyc : findCycleList a.length r f with
       | none =>
-        rw [show contractStep ⟨a, c, r, false, none, st⟩ = ⟨a, c, r, true, some f, st⟩ by
-          simp [contractStep, hsel, hcyc], contractStep_of_done rfl fuel]
-        simp [runListAux, hsel, hcyc]
+        simp only [contractStep, hsel, hcyc, Option.elim_some, Option.elim_none, Bool.false_eq_true,
+          ↓reduceIte, contractStep_of_done (s := ⟨a, c, r, true, some f, st⟩) rfl fuel, runListAux]
       | some x0 =>
-        rw [show contractStep ⟨a, c, r, false, none, st⟩ =
-          contractFromParent ⟨a, c, r, false, none, st⟩ f x0 by simp [contractStep, hsel, hcyc]]
-        dsimp only [contractFromParent]
-        set inC := cycleMaskList a.length f x0
-        set other := otherCycleCostList a.length c f inC
-        set bE := bestEntryList a.length a c inC
-        set bX := bestExitList a.length a c inC other
-        have ih := evalContractState_iterate r fuel
-          (contractAdjList a.length inC a bE bX x0 r)
-          (contractCostList a.length inC c other bE bX x0)
-          (⟨f, inC, bE, bX, x0⟩ :: st)
-        simpa [runListAux, hsel, hcyc, Option.map_map, Function.comp_def, List.foldl_cons] using ih
+        simp only [contractStep, hsel, hcyc, Option.elim_some, Bool.false_eq_true, ↓reduceIte,
+          contractFromParent]
+        simpa only [runListAux, hsel, hcyc, Option.map_map, Function.comp_def,
+          List.foldl_cons] using evalContractState_iterate r fuel _ _ (_ :: st)
 
 private theorem edmondsTableAuxList_eq_runListAux (fuel r : ℕ) (a : List (List Bool))
     (c : List (List ℤ)) :
     edmondsTableAuxList fuel r a c = runListAux r fuel a c := by
-  have h := evalContractState_iterate r fuel a c []
-  simpa [edmondsTableAuxList] using h
+  simpa [edmondsTableAuxList] using evalContractState_iterate r fuel a c []
 
 @[instance_reducible] private def localFinEnum (n : ℕ) : FinEnum (Fin n) :=
   ⟨n, Equiv.refl (Fin n)⟩
 
-private theorem localFinEnum_toList (n : ℕ) :
-    @FinEnum.toList (Fin n) (localFinEnum n) = List.finRange n := by
-  change List.map (⇑(Equiv.refl (Fin n)).symm) (List.finRange n) = List.finRange n
-  simp
-
-private theorem map_val_finRange (n : ℕ) : (List.finRange n).map Fin.val = List.range n := by
+private theorem map_enumIdx_toList (V : Type*) [FinEnum V] :
+    (FinEnum.toList V).map (fun v => (FinEnum.equiv v).val) = List.range (FinEnum.card V) := by
+  change ((List.finRange (FinEnum.card V)).map FinEnum.equiv.symm).map
+    (fun v => (FinEnum.equiv v).val) = List.range (FinEnum.card V)
+  rw [List.map_map]
   apply List.ext_getElem <;> simp
 
-private theorem foldl_argMinStep_fin {n : ℕ} (pred : Fin n → Bool) (key : Fin n → ℤ)
+private theorem enumIdx_eq_iff {V : Type*} [FinEnum V] (a b : V) :
+    (FinEnum.equiv a).val = (FinEnum.equiv b).val ↔ a = b :=
+  Fin.val_inj.trans FinEnum.equiv.apply_eq_iff_eq
+
+private theorem enumIdx_beq {V : Type*} [FinEnum V] (a b : V) :
+    ((FinEnum.equiv a).val == (FinEnum.equiv b).val) = decide (a = b) :=
+  Bool.eq_iff_iff.mpr (by simp [enumIdx_eq_iff])
+
+private theorem foldl_argMinStep_map {V : Type*} (idx : V → ℕ) (pred : V → Bool) (key : V → ℤ)
     (predN : ℕ → Bool) (keyN : ℕ → ℤ)
-    (hpred : ∀ w : Fin n, pred w = predN w.val)
-    (hkey : ∀ w : Fin n, pred w = true → key w = keyN w.val) :
-    ∀ (l : List (Fin n)) (acc : Option (Fin n)), (∀ a, acc = some a → pred a = true) →
-      ((l.filter pred).foldl (List.argAux fun a b => key a < key b) acc).map Fin.val =
-        (l.map Fin.val).foldl (argMinStep predN keyN) (acc.map Fin.val)
+    (hpred : ∀ w : V, pred w = predN (idx w))
+    (hkey : ∀ w : V, pred w = true → key w = keyN (idx w)) :
+    ∀ (l : List V) (acc : Option V), (∀ a, acc = some a → pred a = true) →
+      ((l.filter pred).foldl (List.argAux fun a b => key a < key b) acc).map idx =
+        (l.map idx).foldl (argMinStep predN keyN) (acc.map idx)
   | [], _, _ => rfl
   | x :: xs, acc, hacc => by
-    simp only [List.map_cons, List.foldl_cons, argMinStep]
-    by_cases hx : pred x = true
-    · have hxn : predN x.val = true := (hpred x).symm.trans hx
-      rw [List.filter_cons_of_pos (by simp [hx])]
-      simp only [List.foldl_cons, hxn, ↓reduceIte]
-      have hstep : (List.argAux (fun a b => key a < key b) acc x).map Fin.val =
-          (acc.map Fin.val).elim (some x.val)
-            (fun cur => if decide (keyN x.val < keyN cur) then some x.val else some cur) := by
-        cases acc with
-        | none => rfl
-        | some a =>
-          have ha := hacc a rfl
-          simp only [List.argAux, Option.map_some, Option.elim_some, hkey x hx, hkey a ha]
-          by_cases hlt : keyN x.val < keyN a.val <;> simp [hlt]
-      have hacc' : ∀ b, List.argAux (fun a b => key a < key b) acc x = some b → pred b = true := by
-        intro b hb
-        cases acc with
-        | none =>
-          simp only [List.argAux, Option.some.injEq] at hb
-          exact hb ▸ hx
-        | some a =>
-          simp only [List.argAux] at hb
-          split_ifs at hb <;> simp only [Option.some.injEq] at hb
-          · exact hb ▸ hx
-          · exact hb ▸ hacc a rfl
-      rw [foldl_argMinStep_fin pred key predN keyN hpred hkey xs _ hacc', hstep]
-    · have hxf : pred x = false := Bool.eq_false_iff.mpr hx
-      have hxn : predN x.val = false := (hpred x).symm.trans hxf
-      rw [List.filter_cons_of_neg (by simp [hxf])]
-      simp only [hxn, Bool.false_eq_true, ↓reduceIte]
-      exact foldl_argMinStep_fin pred key predN keyN hpred hkey xs acc hacc
+    simp only [List.map_cons, List.foldl_cons, argMinStep, ← hpred x]
+    cases hx : pred x
+    · rw [List.filter_cons_of_neg (by simp [hx])]
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      exact foldl_argMinStep_map idx pred key predN keyN hpred hkey xs acc hacc
+    · simp only [List.filter_cons_of_pos hx, List.foldl_cons, ↓reduceIte]
+      cases acc with
+      | none =>
+        exact foldl_argMinStep_map idx pred key predN keyN hpred hkey xs (some x)
+          fun _ h => Option.some.inj h ▸ hx
+      | some a =>
+        simp only [List.argAux, Option.map_some, Option.elim_some, hkey x hx, hkey a (hacc a rfl)]
+        by_cases hlt : keyN (idx x) < keyN (idx a)
+        · simp only [hlt, decide_true, ↓reduceIte]
+          exact foldl_argMinStep_map idx pred key predN keyN hpred hkey xs (some x)
+            fun _ h => Option.some.inj h ▸ hx
+        · simp only [hlt, decide_false, Bool.false_eq_true, ↓reduceIte]
+          exact foldl_argMinStep_map idx pred key predN keyN hpred hkey xs (some a) hacc
 
-private theorem argMinRange_fin {n : ℕ} (pred : Fin n → Bool) (key : Fin n → ℤ)
+private theorem argMinRange_enum {V : Type*} [FinEnum V] (pred : V → Bool) (key : V → ℤ)
     (predN : ℕ → Bool) (keyN : ℕ → ℤ)
-    (hpred : ∀ w : Fin n, pred w = predN w.val)
-    (hkey : ∀ w : Fin n, pred w = true → key w = keyN w.val) :
-    (((List.finRange n).filter pred).argmin key).map Fin.val = argMinRange n predN keyN := by
-  have h := foldl_argMinStep_fin pred key predN keyN hpred hkey (List.finRange n) none
-    fun _ h => by simp at h
-  simpa [List.argmin, argMinRange, map_val_finRange] using h
+    (hpred : ∀ w : V, pred w = predN (FinEnum.equiv w).val)
+    (hkey : ∀ w : V, pred w = true → key w = keyN (FinEnum.equiv w).val) :
+    (((FinEnum.toList V).filter pred).argmin key).map (fun v => (FinEnum.equiv v).val) =
+      argMinRange (FinEnum.card V) predN keyN := by
+  simpa [List.argmin, argMinRange, map_enumIdx_toList] using
+    foldl_argMinStep_map (fun v => (FinEnum.equiv v).val) pred key predN keyN hpred hkey
+      (FinEnum.toList V) none fun _ h => by simp at h
 
-/-- Boolean adjacency relation on `Fin n × Fin n` read from row-major table `a`. -/
-private def tableAdj (n : ℕ) (a : List (List Bool)) (u w : Fin n) : Bool :=
-  adjAt a u.val w.val
+/-- Boolean adjacency relation on `V × V` read from row-major table `a` via `FinEnum.equiv`. -/
+private def enumAdj {V : Type*} [FinEnum V] (a : List (List Bool)) (u w : V) : Bool :=
+  adjAt a (FinEnum.equiv u).val (FinEnum.equiv w).val
 
-private theorem decide_congr_inst {p : Prop} (d₁ d₂ : Decidable p) :
-    @decide p d₁ = @decide p d₂ := by
-  cases Subsingleton.elim d₁ d₂
-  rfl
+/-- Integer arc cost on `V × V` read from row-major table `c` via `FinEnum.equiv`. -/
+private def enumCost {V : Type*} [FinEnum V] (c : List (List ℤ)) (u w : V) : ℤ :=
+  costAt c (FinEnum.equiv u).val (FinEnum.equiv w).val
 
-private theorem fin_val_beq {n : ℕ} (a b : Fin n) : (a.val == b.val) = decide (a = b) :=
-  Bool.eq_iff_iff.mpr (by simp [Fin.ext_iff])
+private theorem sum_range_filter_map {V : Type*} [FinEnum V] (p : ℕ → Bool) (g : ℕ → ℤ) :
+    (((List.range (FinEnum.card V)).filter p).map g).sum =
+      ∑ v ∈ Finset.univ.filter (fun v : V => p (FinEnum.equiv v).val = true),
+        g (FinEnum.equiv v).val := by
+  rw [← map_enumIdx_toList V, List.filter_map, List.map_map]
+  change (((FinEnum.toList V).filter (p ∘ fun v => (FinEnum.equiv v).val)).map
+    (fun v : V => g (FinEnum.equiv v).val)).sum = _
+  rw [← List.sum_toFinset _ ((FinEnum.nodup_toList (α := V)).filter _)]
+  congr 1
+  ext v
+  simp [FinEnum.mem_toList]
 
-private theorem sum_range_filter_map {n : ℕ} (p : ℕ → Bool) (g : ℕ → ℤ) :
-    (((List.range n).filter p).map g).sum =
-      ∑ v ∈ Finset.univ.filter (fun v : Fin n => p v.val = true), g v.val := by
-  rw [← map_val_finRange n, List.filter_map, List.map_map]
-  have hnd : ((List.finRange n).filter (p ∘ Fin.val)).Nodup := (List.nodup_finRange n).filter _
-  change (((List.finRange n).filter (p ∘ Fin.val)).map (fun v : Fin n => g v.val)).sum = _
-  rw [← List.sum_toFinset (fun v : Fin n => g v.val) hnd]
-  congr 1; ext v; simp
-
-private theorem selectParentsList_eq {n : ℕ} [FinEnum (Fin n)]
-    (htl : FinEnum.toList (Fin n) = List.finRange n)
-    {a : List (List Bool)} (ha : a.length = n) (c : List (List ℤ)) (r : Fin n) :
-    match selectParentsList a c r.val with
-    | none => ¬ ∀ v : Fin n, v ≠ r → candidates (tableAdj n a) v ≠ []
+private theorem selectParentsList_eq {V : Type*} [FinEnum V] {a : List (List Bool)}
+    (ha : a.length = FinEnum.card V) (c : List (List ℤ)) (r : V) :
+    match selectParentsList a c (FinEnum.equiv r).val with
+    | none => ¬ ∀ v : V, v ≠ r → candidates (enumAdj a) v ≠ []
     | some f =>
-      (∀ v : Fin n, v ≠ r → candidates (tableAdj n a) v ≠ []) ∧
-        f.length = n ∧ (∀ i < n, f.getD i 0 < n) ∧
-        ∀ v : Fin n, f.getD v.val 0 = (cheapestParent (tableAdj n a) (tableCost c) r v).val := by
-  have hcand_eq (v : Fin n) :
-      ((List.finRange n).filter fun w : Fin n => adjAt a v.val w.val && (w != v)) =
-        candidates (tableAdj n a) v := by
-    unfold candidates; rw [htl]
-    refine List.filter_congr fun w _ => ?_
-    simp only [tableAdj, _root_.bne, BEq.beq]
-    exact congrArg (adjAt a v.val w.val && ·) (congrArg not (decide_congr_inst _ _))
-  have harg (v : Fin n) :
-      ((candidates (tableAdj n a) v).argmin (tableCost c v)).map Fin.val =
-        argMinRange n (fun w => adjAt a v.val w && (w != v.val)) (fun w => costAt c v.val w) := by
-    rw [← hcand_eq v]
-    exact argMinRange_fin _ _ _ _
-      (fun w => congrArg (_ && ·) (Bool.eq_iff_iff.mpr (by simp [Fin.ext_iff]))) (fun _ _ => rfl)
-  unfold selectParentsList; dsimp only; rw [ha]
-  let fopt (v : ℕ) := if v == r.val then some r.val
-    else argMinRange n (fun w => adjAt a v w && (w != v)) (fun w => costAt c v w)
-  have hfopt (v : Fin n) : fopt v.val =
-      if v = r then some r.val
-      else ((candidates (tableAdj n a) v).argmin (tableCost c v)).map Fin.val := by
-    simp only [fopt, fin_val_beq, ← harg v]; split_ifs <;> simp_all
-  have hall_iff : ((List.range n).map fopt).all Option.isSome = true ↔
-      ∀ v : Fin n, v ≠ r → candidates (tableAdj n a) v ≠ [] := by
-    simp only [List.all_eq_true, List.mem_map, List.mem_range, forall_exists_index, and_imp,
-      forall_apply_eq_imp_iff₂]
-    refine ⟨fun h v hvr hnil => ?_, fun h k hk => ?_⟩
-    · have := h v.val v.isLt; rw [hfopt v, ite_eq_right (fun e => hvr e),
-        hnil] at this; simp at this
-    · rw [hfopt ⟨k, hk⟩]; by_cases hvr : (⟨k, hk⟩ : Fin n) = r
-      · simp [hvr]
-      · obtain ⟨m, hm⟩ := List.exists_argmin_eq_some (f := tableCost c ⟨k, hk⟩) (h ⟨k, hk⟩ hvr)
-        simp [hvr, hm]
+      (∀ v : V, v ≠ r → candidates (enumAdj a) v ≠ []) ∧
+        f.length = FinEnum.card V ∧
+        ∀ v : V, f.getD (FinEnum.equiv v).val 0 =
+          (FinEnum.equiv (cheapestParent (enumAdj a) (enumCost c) r v)).val := by
+  let fopt (v : ℕ) := if v == (FinEnum.equiv r).val then some (FinEnum.equiv r).val
+    else argMinRange (FinEnum.card V) (fun w => adjAt a v w && (w != v)) (fun w => costAt c v w)
+  have hfopt (v : V) : fopt (FinEnum.equiv v).val = if v = r then some (FinEnum.equiv r).val
+      else ((candidates (enumAdj a) v).argmin (enumCost c v)).map
+        (fun u => (FinEnum.equiv u).val) := by
+    have harg := argMinRange_enum (fun w => enumAdj a v w && (w != v)) (enumCost c v)
+      (fun w => adjAt a (FinEnum.equiv v).val w && (w != (FinEnum.equiv v).val))
+      (fun w => costAt c (FinEnum.equiv v).val w)
+      (fun w => by
+        simp only [enumAdj, _root_.bne, enumIdx_beq]
+        rfl) fun _ _ => rfl
+    simp only [fopt, enumIdx_beq, ← harg]
+    split_ifs <;> simp_all [candidates]
+  have hall_iff : ((List.range (FinEnum.card V)).map fopt).all Option.isSome = true ↔
+      ∀ v : V, v ≠ r → candidates (enumAdj a) v ≠ [] := by
+    rw [← map_enumIdx_toList V, List.map_map, List.all_eq_true]
+    simp only [List.mem_map, FinEnum.mem_toList, true_and, forall_exists_index,
+      forall_apply_eq_imp_iff, Function.comp_apply, hfopt]
+    refine forall_congr' fun v => ?_
+    by_cases hvr : v = r
+    · simp [hvr]
+    · simp [hvr, Option.isSome_iff_ne_none, List.argmin_eq_none]
+  unfold selectParentsList
+  dsimp only
+  rw [ha]
   split_ifs with hall
-  · have hcond := hall_iff.mp hall
-    have hval (v : Fin n) : (((List.range n).map fopt).map fun o => o.getD 0).getD v.val 0 =
-        (cheapestParent (tableAdj n a) (tableCost c) r v).val := by
-      rw [List.map_map, List.getD_map_range _ _ v.isLt]; dsimp only [Function.comp_apply]
-      rw [hfopt v]; unfold cheapestParent; by_cases hvr : v = r
-      · simp [hvr]
-      · obtain ⟨m, hm⟩ := List.exists_argmin_eq_some (f := tableCost c v) (hcond v hvr)
-        simp [hvr, hm]
-    exact ⟨hcond, by simp, fun i hi => by rw [hval ⟨i, hi⟩]; exact Fin.isLt _, hval⟩
+  · refine ⟨hall_iff.mp hall, by simp, fun v => ?_⟩
+    rw [List.map_map, List.getD_map_range _ _ (FinEnum.equiv v).isLt]
+    change (fopt (FinEnum.equiv v).val).getD 0 = _
+    rw [hfopt v]
+    unfold cheapestParent
+    by_cases hvr : v = r
+    · simp [hvr]
+    · obtain ⟨m, hm⟩ := List.exists_argmin_eq_some (f := enumCost c v) (hall_iff.mp hall v hvr)
+      simp [hvr, hm]
   · exact fun h => hall (hall_iff.mpr h)
 
-private theorem followParent_iterate_eq {n : ℕ} (f : List ℕ) (fV : Fin n → Fin n)
-    (hf : ∀ v : Fin n, f.getD v.val 0 = (fV v).val) (v : Fin n) :
-    ∀ k, (followParent f)^[k] v.val = (fV^[k] v).val
+private theorem followParent_iterate_eq {V : Type*} [FinEnum V] (f : List ℕ) (fV : V → V)
+    (hf : ∀ v : V, f.getD (FinEnum.equiv v).val 0 = (FinEnum.equiv (fV v)).val) (v : V) :
+    ∀ k, (followParent f)^[k] (FinEnum.equiv v).val = (FinEnum.equiv (fV^[k] v)).val
   | 0 => rfl
   | k + 1 => by
     rw [Function.iterate_succ_apply', Function.iterate_succ_apply',
       followParent_iterate_eq f fV hf v k, followParent, hf]
 
-private theorem findCycleList_eq {n : ℕ} [FinEnum (Fin n)]
-    (htl : FinEnum.toList (Fin n) = List.finRange n)
-    (hcard : FinEnum.card (Fin n) = n)
-    (f : List ℕ) (fV : Fin n → Fin n) (hf : ∀ v : Fin n, f.getD v.val 0 = (fV v).val) (r : Fin n) :
-    findCycleList n r.val f = (findCycle r fV).map Fin.val := by
+private theorem findCycleList_eq {V : Type*} [FinEnum V] (f : List ℕ) (fV : V → V)
+    (hf : ∀ v : V, f.getD (FinEnum.equiv v).val 0 = (FinEnum.equiv (fV v)).val) (r : V) :
+    findCycleList (FinEnum.card V) (FinEnum.equiv r).val f =
+      (findCycle r fV).map (fun v => (FinEnum.equiv v).val) := by
   unfold findCycleList findCycle
-  rw [htl, ← map_val_finRange n, List.find?_map]
-  congr 1; refine congrArg (fun p => (List.finRange n).find? p) (funext fun x => ?_)
-  apply Bool.eq_iff_iff.mpr
-  simp only [Function.comp_apply, hasCycleFromList, Bool.and_eq_true, bne_iff_ne,
-    List.any_eq_true, List.mem_range, beq_iff_eq, hcard, Fin.ext_iff, ne_eq]
-  simp only [followParent_iterate_eq f fV hf x]
+  rw [← map_enumIdx_toList V, List.find?_map]
+  congr 1
+  refine congrArg (FinEnum.toList V).find? (funext fun x => Bool.eq_iff_iff.mpr ?_)
+  simp only [Function.comp_apply, hasCycleFromList, map_enumIdx_toList, Bool.and_eq_true,
+    bne_iff_ne, List.any_eq_true, List.mem_range, beq_iff_eq, ne_eq,
+    followParent_iterate_eq f fV hf x, enumIdx_eq_iff]
 
-private theorem finset_erase_eq_of_dec {α : Type*} (d₁ d₂ : DecidableEq α) (s : Finset α)
-    (a : α) : @Finset.erase α d₁ s a = @Finset.erase α d₂ s a := by
-  cases Subsingleton.elim d₁ d₂; rfl
-
-private theorem cycleMaskList_eq {n : ℕ} [FinEnum (Fin n)]
-    (hcard : FinEnum.card (Fin n) = n)
-    (f : List ℕ) (fV : Fin n → Fin n) (hf : ∀ v : Fin n, f.getD v.val 0 = (fV v).val)
-    (x0 y : Fin n) :
-    (cycleMaskList n f x0.val).getD y.val false = true ↔ y ∈ cycleOf fV x0 := by
+private theorem cycleMaskList_eq {V : Type*} [FinEnum V] (f : List ℕ) (fV : V → V)
+    (hf : ∀ v : V, f.getD (FinEnum.equiv v).val 0 = (FinEnum.equiv (fV v)).val) (x0 y : V) :
+    (cycleMaskList (FinEnum.card V) f (FinEnum.equiv x0).val).getD (FinEnum.equiv y).val false =
+      decide (y ∈ cycleOf fV x0) := by
+  refine Bool.eq_iff_iff.mpr ?_
   unfold cycleMaskList
-  rw [List.getD_map_range _ _ y.isLt, List.any_eq_true, mem_cycleOf]
-  simp only [List.mem_range, beq_iff_eq, hcard, Fin.ext_iff, followParent_iterate_eq f fV hf x0]
+  rw [List.getD_map_range _ _ (FinEnum.equiv y).isLt,
+    List.any_eq_true, decide_eq_true_eq, mem_cycleOf]
+  simp only [List.mem_range, beq_iff_eq, followParent_iterate_eq f fV hf x0, enumIdx_eq_iff]
 
-private theorem otherCycleCostList_eq {n : ℕ} (c : List (List ℤ)) (f : List ℕ) (fV : Fin n → Fin n)
-    (inCycle : List Bool) (C : Finset (Fin n))
-    (hf : ∀ v : Fin n, f.getD v.val 0 = (fV v).val)
-    (hmask : ∀ y : Fin n, inCycle.getD y.val false = true ↔ y ∈ C)
-    {x : Fin n} (hx : x ∈ C) :
-    (otherCycleCostList n c f inCycle).getD x.val 0 = ∑ y ∈ C.erase x, tableCost c y (fV y) := by
+private theorem otherCycleCostList_eq {V : Type*} [FinEnum V] (c : List (List ℤ))
+    (f : List ℕ) (fV : V → V) (inCycle : List Bool) (C : Finset V)
+    (hf : ∀ v : V, f.getD (FinEnum.equiv v).val 0 = (FinEnum.equiv (fV v)).val)
+    (hin : ∀ y : V, inCycle.getD (FinEnum.equiv y).val false = decide (y ∈ C))
+    {x : V} (hx : x ∈ C) :
+    (otherCycleCostList (FinEnum.card V) c f inCycle).getD (FinEnum.equiv x).val 0 =
+      ∑ y ∈ C.erase x, enumCost c y (fV y) := by
   unfold otherCycleCostList
-  rw [List.getD_map_range _ _ x.isLt, (hmask x).mpr hx]
-  simp only [↓reduceIte, sum_range_filter_map]
+  rw [List.getD_map_range _ _ (FinEnum.equiv x).isLt, hin x]
+  simp only [hx, decide_true, ↓reduceIte, sum_range_filter_map (V := V)]
   refine Finset.sum_congr (by
-    ext y; simp only [Finset.mem_filter, Finset.mem_univ, true_and, Bool.and_eq_true, bne_iff_ne,
-      hmask, Finset.mem_erase, ne_eq, Fin.ext_iff, and_comm]) fun y _ => by
-    simp only [tableCost, hf y]
+    ext y
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Bool.and_eq_true, bne_iff_ne, hin,
+      decide_eq_true_eq, Finset.mem_erase, ne_eq, enumIdx_eq_iff, and_comm]) fun y _ => by
+    simp only [enumCost, hf y]
 
-private theorem contractAdjList_eq {n : ℕ} [FinEnum (Fin n)]
-    (htl : FinEnum.toList (Fin n) = List.finRange n)
-    {a : List (List Bool)} {inCycle : List Bool} {bEntry bExit : List (Option ℕ)}
-    {C : Finset (Fin n)} {x0 r : Fin n}
-    (hin : ∀ y : Fin n, inCycle.getD y.val false = decide (y ∈ C))
-    (hbe_some : ∀ u : Fin n, (bEntry.getD u.val none).isSome =
-      (List.finRange n).any fun y => decide (y ∈ C) && tableAdj n a u y)
-    (hbx_some : ∀ w : Fin n, (bExit.getD w.val none).isSome =
-      (List.finRange n).any fun x => decide (x ∈ C) && tableAdj n a x w) :
-    tableAdj n (contractAdjList n inCycle a bEntry bExit x0.val r.val) =
-      contractAdj (tableAdj n a) C x0 r := by
+private theorem contractAdjList_eq {V : Type*} [FinEnum V] {a : List (List Bool)}
+    {inCycle : List Bool} {bEntry bExit : List (Option ℕ)} {C : Finset V} {x0 r : V}
+    (hin : ∀ y : V, inCycle.getD (FinEnum.equiv y).val false = decide (y ∈ C))
+    (hbe : ∀ u : V, (bEntry.getD (FinEnum.equiv u).val none).isSome =
+      (FinEnum.toList V).any fun y => decide (y ∈ C) && enumAdj a u y)
+    (hbx : ∀ w : V, (bExit.getD (FinEnum.equiv w).val none).isSome =
+      (FinEnum.toList V).any fun x => decide (x ∈ C) && enumAdj a x w) :
+    enumAdj (contractAdjList (FinEnum.card V) inCycle a bEntry bExit
+        (FinEnum.equiv x0).val (FinEnum.equiv r).val) =
+      contractAdj (enumAdj a) C x0 r := by
   funext u w
-  change adjAt (contractAdjList n inCycle a bEntry bExit x0.val r.val) u.val w.val =
-    contractAdj (tableAdj n a) C x0 r u w
+  change adjAt (contractAdjList _ _ _ _ _ _ _) (FinEnum.equiv u).val (FinEnum.equiv w).val = _
   unfold adjAt contractAdjList contractAdj
-  rw [List.getD_map_range _ _ u.isLt, List.getD_map_range _ _ w.isLt,
-    htl, hin u, hin w, fin_val_beq, fin_val_beq, fin_val_beq, hbx_some w, hbe_some u]
-  have dec_congr (f : Fin n → Bool) :
-      (List.finRange n).any (fun y => decide (y ∈ C) && f y) =
-        (List.finRange n).any
-          (fun y => @decide (y ∈ C) (@Finset.decidableMem _ (fun a b => FinEnum.decEq a b) y C) &&
-            f y) :=
-    congrArg _ (funext fun y => congrArg (· && f y) (decide_congr_inst _ _))
-  by_cases huC : u ∈ C <;> by_cases hwC : w ∈ C
-  · simp only [huC, hwC, decide_true, ↓reduceIte]
-    by_cases hux : u = x0 <;> simp [hux]
-  · simp only [huC, hwC, decide_true, decide_false, Bool.not_false, Bool.true_and, ↓reduceIte]
-    by_cases hux : u = x0
-    · simp only [hux, decide_true, ↓reduceIte, not_false_eq_true, Bool.true_and]
-      exact dec_congr _
-    · simp [hux]
-  · simp only [huC, hwC, decide_false, decide_true, Bool.false_eq_true, ↓reduceIte]
-    by_cases hwx : w = x0
-    · simp only [hwx, decide_true, Bool.true_and]
-      exact dec_congr _
-    · simp [hwx]
-  · simp [huC, hwC, tableAdj]
+  rw [List.getD_map_range _ _ (FinEnum.equiv u).isLt,
+    List.getD_map_range _ _ (FinEnum.equiv w).isLt,
+    hin u, hin w, enumIdx_beq, enumIdx_beq, enumIdx_beq, hbx w, hbe u]
+  by_cases huC : u ∈ C <;> by_cases hwC : w ∈ C <;>
+    by_cases hux : u = x0 <;> by_cases hwx : w = x0 <;> simp [huC, hwC, hux, hwx, enumAdj]
 
-private theorem contractCostList_eq {n : ℕ} [FinEnum (Fin n)]
-    {a : List (List Bool)} {c : List (List ℤ)} {inCycle : List Bool} {other : List ℤ}
-    {bEntry bExit : List (Option ℕ)} {fV : Fin n → Fin n} {C : Finset (Fin n)} {x0 : Fin n}
-    (hin : ∀ y : Fin n, inCycle.getD y.val false = decide (y ∈ C))
-    (hother : ∀ {x : Fin n}, x ∈ C → other.getD x.val 0 = ∑ y ∈ C.erase x, tableCost c y (fV y))
-    (hbe : ∀ u : Fin n, bEntry.getD u.val none =
-      (bestEntry (tableAdj n a) (tableCost c) C u).map Fin.val)
-    (hbx : ∀ w : Fin n, bExit.getD w.val none =
-      (bestExit (tableAdj n a) (tableCost c) fV C w).map Fin.val) :
-    tableCost (contractCostList n inCycle c other bEntry bExit x0.val) =
-      contractCost (tableAdj n a) (tableCost c) fV C x0 := by
+private theorem contractCostList_eq {V : Type*} [FinEnum V] {a : List (List Bool)}
+    {c : List (List ℤ)} {inCycle : List Bool} {other : List ℤ} {bEntry bExit : List (Option ℕ)}
+    {fV : V → V} {C : Finset V} {x0 : V}
+    (hin : ∀ y : V, inCycle.getD (FinEnum.equiv y).val false = decide (y ∈ C))
+    (hother : ∀ {x : V}, x ∈ C →
+      other.getD (FinEnum.equiv x).val 0 = ∑ y ∈ C.erase x, enumCost c y (fV y))
+    (hbe : ∀ u : V, bEntry.getD (FinEnum.equiv u).val none =
+      (bestEntry (enumAdj a) (enumCost c) C u).map (fun y => (FinEnum.equiv y).val))
+    (hbx : ∀ w : V, bExit.getD (FinEnum.equiv w).val none =
+      (bestExit (enumAdj a) (enumCost c) fV C w).map (fun x => (FinEnum.equiv x).val)) :
+    enumCost (contractCostList (FinEnum.card V) inCycle c other bEntry bExit
+        (FinEnum.equiv x0).val) =
+      contractCost (enumAdj a) (enumCost c) fV C x0 := by
   funext u w
-  change costAt (contractCostList n inCycle c other bEntry bExit x0.val) u.val w.val =
-    contractCost (tableAdj n a) (tableCost c) fV C x0 u w
+  change costAt (contractCostList _ _ _ _ _ _ _) (FinEnum.equiv u).val (FinEnum.equiv w).val = _
   unfold costAt contractCostList contractCost
-  rw [List.getD_map_range _ _ u.isLt, List.getD_map_range _ _ w.isLt,
-    hin u, fin_val_beq, fin_val_beq]
+  rw [List.getD_map_range _ _ (FinEnum.equiv u).isLt,
+    List.getD_map_range _ _ (FinEnum.equiv w).isLt, hin u, enumIdx_beq, enumIdx_beq]
   by_cases huC : u ∈ C
   · simp only [huC, decide_true, ↓reduceIte]
     by_cases hux : u = x0
     · simp only [hux, decide_true, ↓reduceIte, hbx w]
-      cases hbo : bestExit (tableAdj n a) (tableCost c) fV C w with
+      cases hbo : bestExit (enumAdj a) (enumCost c) fV C w with
       | none => rfl
       | some x =>
-        have hxC : x ∈ C := by
-          have hm := (List.mem_filter.mp (List.argmin_mem hbo)).2
-          simpa using (Bool.and_eq_true _ _ |>.mp hm).1
-        simp only [Option.map_some, Option.elim_some, exitCost, tableCost, hother hxC,
-          finset_erase_eq_of_dec (instDecidableEqFin n) (fun a b => FinEnum.decEq a b) C x]
+        have hxC : x ∈ C := of_decide_eq_true
+          (Bool.and_eq_true _ _ |>.mp (List.mem_filter.mp (List.argmin_mem hbo)).2).1
+        simp only [Option.map_some, Option.elim_some, exitCost, enumCost, hother hxC]
     · simp [hux]
   · simp only [huC, decide_false, Bool.false_eq_true, ↓reduceIte]
     by_cases hwx : w = x0
     · simp only [hwx, decide_true, ↓reduceIte, hbe u]
-      cases bestEntry (tableAdj n a) (tableCost c) C u <;> rfl
-    · simp [hwx, tableCost]
+      cases bestEntry (enumAdj a) (enumCost c) C u <;> rfl
+    · simp [hwx, enumCost]
 
-private theorem expandLevelList_eq {n : ℕ} [FinEnum (Fin n)]
-    {a : List (List Bool)} {c : List (List ℤ)} {f qL : List ℕ} {inCycle : List Bool}
-    {bEntry bExit : List (Option ℕ)} {fV qV : Fin n → Fin n} {C : Finset (Fin n)} {x0 : Fin n}
-    (hic_len : inCycle.length = n)
-    (hin : ∀ y : Fin n, inCycle.getD y.val false = decide (y ∈ C))
-    (hf : ∀ v : Fin n, f.getD v.val 0 = (fV v).val)
-    (hq : ∀ v : Fin n, qL.getD v.val 0 = (qV v).val)
-    (hbe : ∀ u : Fin n, bEntry.getD u.val none =
-      (bestEntry (tableAdj n a) (tableCost c) C u).map Fin.val)
-    (hbx : ∀ w : Fin n, bExit.getD w.val none =
-      (bestExit (tableAdj n a) (tableCost c) fV C w).map Fin.val) :
-    ∀ v : Fin n, (expandLevelList ⟨f, inCycle, bEntry, bExit, x0.val⟩ qL).getD v.val 0 =
-      (expandParent (tableAdj n a) (tableCost c) fV C x0 qV v).val := by
+private theorem expandLevelList_eq {V : Type*} [FinEnum V] {a : List (List Bool)}
+    {c : List (List ℤ)} {f qL : List ℕ} {inCycle : List Bool} {bEntry bExit : List (Option ℕ)}
+    {fV qV : V → V} {C : Finset V} {x0 : V} (hic_len : inCycle.length = FinEnum.card V)
+    (hin : ∀ y : V, inCycle.getD (FinEnum.equiv y).val false = decide (y ∈ C))
+    (hf : ∀ v : V, f.getD (FinEnum.equiv v).val 0 = (FinEnum.equiv (fV v)).val)
+    (hq : ∀ v : V, qL.getD (FinEnum.equiv v).val 0 = (FinEnum.equiv (qV v)).val)
+    (hbe : ∀ u : V, bEntry.getD (FinEnum.equiv u).val none =
+      (bestEntry (enumAdj a) (enumCost c) C u).map (fun y => (FinEnum.equiv y).val))
+    (hbx : ∀ w : V, bExit.getD (FinEnum.equiv w).val none =
+      (bestExit (enumAdj a) (enumCost c) fV C w).map (fun x => (FinEnum.equiv x).val)) :
+    ∀ v : V, (expandLevelList ⟨f, inCycle, bEntry, bExit, (FinEnum.equiv x0).val⟩ qL).getD
+        (FinEnum.equiv v).val 0 =
+      (FinEnum.equiv (expandParent (enumAdj a) (enumCost c) fV C x0 qV v)).val := by
   intro v
   unfold expandLevelList expandParent
-  rw [List.getD_map_range _ _ (hic_len.symm ▸ v.isLt)]
+  rw [List.getD_map_range _ _ (hic_len.symm ▸ (FinEnum.equiv v).isLt)]
   dsimp only
-  rw [hin v, hq x0, hq v, hbx (qV x0), fin_val_beq (qV v) x0]
+  rw [hin v, hq x0, hq v, hbx (qV x0), enumIdx_beq]
   by_cases hvC : v ∈ C
   · simp only [hvC, decide_true, ↓reduceIte]
-    cases bestExit (tableAdj n a) (tableCost c) fV C (qV x0) with
+    cases bestExit (enumAdj a) (enumCost c) fV C (qV x0) with
     | none => exact hf v
     | some x =>
-      simp only [Option.map_some, Option.elim_some, fin_val_beq v x]
-      by_cases hvx : v = x
-      · simp [hvx]
-      · simp only [hvx, decide_false, Bool.false_eq_true, ↓reduceIte]; exact hf v
+      simp only [Option.map_some, Option.elim_some, enumIdx_beq]
+      split_ifs <;> simp_all
   · simp only [hvC, decide_false, Bool.false_eq_true, ↓reduceIte]
     by_cases hqvx : qV v = x0
     · simp only [hqvx, decide_true, ↓reduceIte, hbe v]
-      cases bestEntry (tableAdj n a) (tableCost c) C v <;> rfl
+      cases bestEntry (enumAdj a) (enumCost c) C v <;> rfl
     · simp [hqvx]
 
-private theorem runListAux_eq_edmondsAux {n : ℕ} [FinEnum (Fin n)]
-    (htl : FinEnum.toList (Fin n) = List.finRange n)
-    (hcard : FinEnum.card (Fin n) = n) (r : Fin n) :
-    ∀ (fuel : ℕ) (a : List (List Bool)) (c : List (List ℤ)), a.length = n →
-      match runListAux r.val fuel a c,
-          edmondsAux r fuel (tableAdj n a) (tableCost c) with
+private theorem runListAux_eq_edmondsAux {V : Type*} [FinEnum V] (r : V) :
+    ∀ (fuel : ℕ) (a : List (List Bool)) (c : List (List ℤ)), a.length = FinEnum.card V →
+      match runListAux (FinEnum.equiv r).val fuel a c,
+          edmondsAux r fuel (enumAdj a) (enumCost c) with
       | none, none => True
       | some pL, some pV =>
-        pL.length = n ∧ ∀ v : Fin n, pL.getD v.val 0 = (pV v).val
+        pL.length = FinEnum.card V ∧
+          ∀ v : V, pL.getD (FinEnum.equiv v).val 0 = (FinEnum.equiv (pV v)).val
       | _, _ => False
   | 0, _, _, _ => trivial
   | fuel + 1, a, c, ha_len => by
-    have hsel := selectParentsList_eq htl ha_len c r
+    have hsel := selectParentsList_eq ha_len c r
     unfold runListAux edmondsAux
-    cases hselL : selectParentsList a c r.val with
-    | none => rw [hselL] at hsel; dsimp only at hsel; simp only [hsel, ↓reduceIte]
+    cases hselL : selectParentsList a c (FinEnum.equiv r).val with
+    | none =>
+      rw [hselL] at hsel
+      simp only [hsel, ↓reduceIte]
     | some f =>
-      rw [hselL] at hsel; obtain ⟨hcond, hf_len, _, hf_eq⟩ := hsel
-      set fV := cheapestParent (tableAdj n a) (tableCost c) r
-      split_ifs; simp only [ha_len]
-      have hcyc := findCycleList_eq htl hcard f fV hf_eq r
-      cases hcycL : findCycleList n r.val f with
+      rw [hselL] at hsel
+      obtain ⟨hcond, hf_len, hf_eq⟩ := hsel
+      set fV := cheapestParent (enumAdj a) (enumCost c) r
+      split_ifs
+      simp only [ha_len]
+      have hcyc := findCycleList_eq f fV hf_eq r
+      cases hcycV : findCycle r fV with
       | none =>
-        rw [hcycL] at hcyc
-        have hcycV : findCycle r fV = none := by cases h : findCycle r fV <;> simp_all
-        rw [hcycV]; exact ⟨hf_len, hf_eq⟩
-      | some x0N =>
-        rw [hcycL] at hcyc
-        obtain ⟨x0, hx0V, rfl⟩ : ∃ x0 : Fin n, findCycle r fV = some x0 ∧ x0.val = x0N := by
-          cases h : findCycle r fV <;> simp_all
-        rw [hx0V]; dsimp only
+        simp only [hcyc, hcycV, Option.map_none]
+        exact ⟨hf_len, hf_eq⟩
+      | some x0 =>
+        simp only [hcyc, hcycV, Option.map_some]
         set C := cycleOf fV x0
-        set inCycle := cycleMaskList n f x0.val
-        set other := otherCycleCostList n c f inCycle
-        set bEntry := bestEntryList n a c inCycle
-        set bExit := bestExitList n a c inCycle other
-        set a' := contractAdjList n inCycle a bEntry bExit x0.val r.val
-        set c' := contractCostList n inCycle c other bEntry bExit x0.val
-        have hmask (y : Fin n) : inCycle.getD y.val false = true ↔ y ∈ C :=
-          cycleMaskList_eq hcard f fV hf_eq x0 y
-        have hin (y : Fin n) : inCycle.getD y.val false = decide (y ∈ C) :=
-          Bool.eq_iff_iff.mpr (by simpa using hmask y)
-        have hother {x : Fin n} (hx : x ∈ C) :
-            other.getD x.val 0 = ∑ y ∈ C.erase x, tableCost c y (fV y) :=
-          otherCycleCostList_eq c f fV inCycle C hf_eq hmask hx
-        have hbe (u : Fin n) :
-            bEntry.getD u.val none = (bestEntry (tableAdj n a) (tableCost c) C u).map Fin.val := by
+        set inCycle := cycleMaskList (FinEnum.card V) f (FinEnum.equiv x0).val
+        set other := otherCycleCostList (FinEnum.card V) c f inCycle
+        set bEntry := bestEntryList (FinEnum.card V) a c inCycle
+        set bExit := bestExitList (FinEnum.card V) a c inCycle other
+        have hin (y : V) : inCycle.getD (FinEnum.equiv y).val false = decide (y ∈ C) :=
+          cycleMaskList_eq f fV hf_eq x0 y
+        have hother {x : V} (hx : x ∈ C) :
+            other.getD (FinEnum.equiv x).val 0 = ∑ y ∈ C.erase x, enumCost c y (fV y) :=
+          otherCycleCostList_eq c f fV inCycle C hf_eq hin hx
+        have hbe (u : V) : bEntry.getD (FinEnum.equiv u).val none =
+            (bestEntry (enumAdj a) (enumCost c) C u).map (fun y => (FinEnum.equiv y).val) := by
           unfold bEntry bestEntryList bestEntry
-          rw [List.getD_map_range _ _ u.isLt, htl]
-          exact (argMinRange_fin _ _ _ _ (fun y => by
-            rw [tableAdj, hin]; exact congrArg (· && _) (decide_congr_inst _ _))
-            (fun _ _ => rfl)).symm
-        have hbx (w : Fin n) :
-            bExit.getD w.val none =
-              (bestExit (tableAdj n a) (tableCost c) fV C w).map Fin.val := by
+          rw [List.getD_map_range _ _ (FinEnum.equiv u).isLt]
+          exact (argMinRange_enum _ _ _ _ (fun y => by rw [enumAdj, hin]) fun _ _ => rfl).symm
+        have hbx (w : V) : bExit.getD (FinEnum.equiv w).val none =
+            (bestExit (enumAdj a) (enumCost c) fV C w).map (fun x => (FinEnum.equiv x).val) := by
           unfold bExit bestExitList bestExit
-          rw [List.getD_map_range _ _ w.isLt, htl]
-          refine (argMinRange_fin _ _ _ _ (fun x => by
-            rw [tableAdj, hin]; exact congrArg (· && _) (decide_congr_inst _ _))
-            fun x hx => ?_).symm
-          have hxC : x ∈ C := by
-            have h := (Bool.and_eq_true _ _ |>.mp hx).1
-            rw [decide_congr_inst _ inferInstance] at h; exact of_decide_eq_true h
-          simp only [exitCost, tableCost, hother hxC,
-            finset_erase_eq_of_dec _ (instDecidableEqFin n) C x]
-        have isSome_argmin (adj : Fin n → Bool) (key : Fin n → ℤ) (o : Option ℕ)
-            (ho : o = (((FinEnum.toList (Fin n)).filter fun y =>
-                @decide (y ∈ C) (@Finset.decidableMem _ (fun a b => FinEnum.decEq a b) y C) &&
-                  adj y).argmin key).map Fin.val) :
-            o.isSome = (List.finRange n).any fun y => decide (y ∈ C) && adj y := by
-          rw [ho, Option.isSome_map, htl, List.isSome_argmin_filter]
-          exact congrArg _ (funext fun y => congrArg (· && adj y) (decide_congr_inst _ _))
-        have hih := runListAux_eq_edmondsAux htl hcard r fuel a' c' (by simp [a', contractAdjList])
-        rw [contractAdjList_eq htl hin
-            (fun u => isSome_argmin (tableAdj n a u) _ _ (hbe u))
-            (fun w => isSome_argmin (fun x => tableAdj n a x w) _ _ (hbx w)),
+          rw [List.getD_map_range _ _ (FinEnum.equiv w).isLt]
+          refine (argMinRange_enum _ _ _ _ (fun x => by rw [enumAdj, hin]) fun x hx => ?_).symm
+          simp only [exitCost, enumCost,
+            hother (of_decide_eq_true (Bool.and_eq_true _ _ |>.mp hx).1)]
+        have hih := runListAux_eq_edmondsAux r fuel
+          (contractAdjList (FinEnum.card V) inCycle a bEntry bExit
+            (FinEnum.equiv x0).val (FinEnum.equiv r).val)
+          (contractCostList (FinEnum.card V) inCycle c other bEntry bExit (FinEnum.equiv x0).val)
+          (by simp [contractAdjList])
+        rw [contractAdjList_eq hin
+            (fun u => by rw [hbe u, Option.isSome_map, bestEntry, List.isSome_argmin_filter])
+            (fun w => by rw [hbx w, Option.isSome_map, bestExit, List.isSome_argmin_filter]),
           contractCostList_eq hin hother hbe hbx] at hih
-        cases hrL : runListAux r.val fuel a' c' <;>
-          cases hrV : edmondsAux r fuel (contractAdj (tableAdj n a) C x0 r)
-            (contractCost (tableAdj n a) (tableCost c) fV C x0) <;>
-          simp only [hrL, hrV] at hih ⊢
+        cases hrL : runListAux (FinEnum.equiv r).val fuel _ _ <;>
+          cases hrV : edmondsAux r fuel (contractAdj (enumAdj a) C x0 r)
+            (contractCost (enumAdj a) (enumCost c) fV C x0) <;> simp only [hrL, hrV] at hih ⊢
         · simp only [Option.map_none]
         · exact ⟨by simp [expandLevelList, inCycle, cycleMaskList],
             expandLevelList_eq (by simp [inCycle, cycleMaskList]) hin hf_eq hih.2 hbe hbx⟩
@@ -1629,67 +1462,64 @@ private theorem arcCost_parentDigraph_eq_sum_range {n : ℕ} {c : Fin n → Fin 
     (hp : ∀ v : Fin n, pL.getD v.val 0 = (p v).val) :
     arcCost (Digraph.parentDigraph r p) c =
       (((List.range n).filter fun v => v != r.val).map fun v => cL v (pL.getD v 0)).sum := by
-  rw [arcCost_parentDigraph, sum_range_filter_map]
-  refine Finset.sum_congr (by ext v; simp [Fin.ext_iff]) fun v _ => by rw [hc, hp v]
+  let _ := localFinEnum n
+  rw [arcCost_parentDigraph]
+  change _ = (((List.range (FinEnum.card (Fin n))).filter _).map _).sum
+  rw [sum_range_filter_map (V := Fin n)]
+  refine Finset.sum_congr (by
+    ext v
+    simp only [Finset.mem_erase, Finset.mem_univ, and_true, Finset.mem_filter, true_and,
+      bne_iff_ne, ne_eq]
+    exact Fin.val_inj.not.symm) fun v _ => by
+    change c v (p v) = cL v.val (pL.getD v.val 0)
+    rw [hc, hp v]
 
-/-- Shared core of the bounded-cost decision procedures: a list run `o` that matches a solver
-output `oV` satisfying the Chu–Liu/Edmonds specification on `G` decides whether `G` has a
-spanning in-arborescence rooted at `r` of cost at most `θ`. -/
-private theorem elim_decide_iff_of_spec {n : ℕ} {fi : Fintype (Fin n)}
-    {de : DecidableEq (Fin n)} {G : Digraph (Fin n)}
-    {c : Fin n → Fin n → ℤ} {r : Fin n} {cL : ℕ → ℕ → ℤ}
-    (hc : ∀ u w : Fin n, c u w = cL u.val w.val) {o : Option (List ℕ)}
-    {oV : Option (Fin n → Fin n)}
-    (ho : match o, oV with
-      | none, none => True
-      | some pL, some pV => pL.length = n ∧ ∀ v : Fin n, pL.getD v.val 0 = (pV v).val
-      | _, _ => False)
-    (hspec : (∀ p, oV = some p → IsInArborescenceParent G.Adj r p ∧
-        ∀ t, IsInArborescenceParent G.Adj r t →
-          @parentCost _ _ fi de _ c r p ≤ @parentCost _ _ fi de _ c r t) ∧
-      (oV = none → ∀ t, ¬ IsInArborescenceParent G.Adj r t)) (θ : ℤ) :
-    o.elim false (fun pL => decide ((((List.range n).filter fun v => v != r.val).map fun v =>
-        cL v (pL.getD v 0)).sum ≤ θ)) = true ↔
+/-- Shared core of the bounded-cost decision procedures: a list run `runListAux` matching a digraph
+`G` and cost `cV` decides whether `G` has a spanning in-arborescence rooted at `r` of cost `≤ θ`. -/
+private theorem runListAux_decide_iff {n : ℕ} {G : Digraph (Fin n)} [DecidableRel G.Adj]
+    {a : List (List Bool)} {c : List (List ℤ)} {cV : Fin n → Fin n → ℤ} {cL : ℕ → ℕ → ℤ}
+    (ha : a.length = n) (hG : ∀ u w : Fin n, adjAt a u.val w.val = decide (G.Adj u w))
+    (hc : ∀ u w : Fin n, costAt c u.val w.val = cV u w)
+    (hcL : ∀ u w : Fin n, cV u w = cL u.val w.val) (r : Fin n) (θ : ℤ) :
+    (runListAux r.val n a c).elim false (fun pL => decide ((((List.range n).filter
+        fun v => v != r.val).map fun v => cL v (pL.getD v 0)).sum ≤ θ)) = true ↔
       ∃ T : Digraph (Fin n), T.IsInArborescence r ∧ T ≤ G ∧
-        @arcCost (Fin n) ℤ (Fin.fintype n) _ T (Classical.decRel _) c ≤ θ := by
-  have hcost (t : Fin n → Fin n) : @parentCost _ _ fi de _ c r t =
-      @arcCost (Fin n) ℤ (Fin.fintype n) _ (Digraph.parentDigraph r t) (Classical.decRel _) c :=
-    (@arcCost_parentDigraph _ _ fi de _ r t c).symm.trans (arcCost_congr _ _ _ _ rfl c)
-  cases o <;> cases oV <;> simp only at ho
+        @arcCost (Fin n) ℤ (Fin.fintype n) _ T (Classical.decRel _) cV ≤ θ := by
+  let _ : FinEnum (Fin n) := localFinEnum n
+  have hrun := runListAux_eq_edmondsAux (V := Fin n) r n a c ha
+  rw [show (FinEnum.equiv r).val = r.val from rfl,
+    show enumAdj a = fun u w : Fin n => decide (G.Adj u w) from funext₂ hG,
+    show enumCost c = cV from funext₂ hc,
+    show edmondsAux r n (fun u w => decide (G.Adj u w)) cV = edmonds G cV r from rfl] at hrun
+  have hspec := edmonds_spec (G := G) (c := cV) (r := r)
+  have hcost (t : Fin n → Fin n) : @parentCost _ _ FinEnum.instFintype _ _ cV r t =
+      @arcCost (Fin n) ℤ (Fin.fintype n) _ (Digraph.parentDigraph r t) (Classical.decRel _) cV :=
+    (@arcCost_parentDigraph _ _ FinEnum.instFintype _ _ r t cV).symm.trans
+      (arcCost_congr _ _ _ _ rfl cV)
+  cases ho : runListAux r.val n a c <;> cases hoV : edmonds G cV r <;>
+    simp only [ho, hoV] at hrun
   · simp only [Option.elim_none, Bool.false_eq_true, false_iff, not_exists]
     rintro T ⟨hT, hTG, -⟩
     obtain ⟨t, htr, rfl⟩ := hT.exists_parentDigraph_eq
-    exact hspec.2 rfl t ((isInArborescenceParent_iff htr).mpr ⟨hT, hTG⟩)
+    exact hspec.2 hoV t ((isInArborescenceParent_iff htr).mpr ⟨hT, hTG⟩)
   · rename_i pL p
-    obtain ⟨hp, hmin⟩ := hspec.1 p rfl
-    rw [Option.elim_some, decide_eq_true_eq, ← arcCost_parentDigraph_eq_sum_range hc r p pL ho.2,
-      arcCost_congr _ (Fin.fintype n) _ (Classical.decRel _) rfl c]
+    obtain ⟨hp, hmin⟩ := hspec.1 p hoV
+    rw [Option.elim_some, decide_eq_true_eq, ← arcCost_parentDigraph_eq_sum_range hcL r p pL hrun.2,
+      arcCost_congr _ (Fin.fintype n) _ (Classical.decRel _) rfl cV]
     obtain ⟨hT, hTG⟩ := (isInArborescenceParent_iff hp.root).mp hp
     refine ⟨fun hle => ⟨_, hT, hTG, hle⟩, fun ⟨T, hT', hTG', hle⟩ => ?_⟩
     obtain ⟨t, htr, rfl⟩ := hT'.exists_parentDigraph_eq
-    have h := hmin t ((isInArborescenceParent_iff htr).mpr ⟨hT', hTG'⟩)
-    rw [hcost, hcost] at h
-    exact h.trans hle
-
-/-- `adjAt a` as the Boolean form of a relation `R` that it decides. -/
-private theorem tableAdj_eq_decide {n : ℕ} {a : List (List Bool)} {R : Fin n → Fin n → Prop}
-    [DecidableRel R] (h : ∀ u w, R u w ↔ adjAt a u.val w.val = true) :
-    tableAdj n a = fun u w => decide (R u w) := by
-  funext u w
-  simp [tableAdj, h]
+    exact (hcost p ▸ hcost t ▸ hmin t ((isInArborescenceParent_iff htr).mpr ⟨hT', hTG'⟩)).trans hle
 
 theorem minArborescenceDecide_eq_true_iff (d : ArborescenceDecInstance) :
     minArborescenceDecide d = true ↔ d ∈ minArborescenceDec := by
   unfold minArborescenceDecide minArborescenceDec edmondsList clampedRoot
   by_cases hr : d.inst.root < d.inst.adj.length
-  · let _ := localFinEnum d.inst.adj.length
-    have h := runListAux_eq_edmondsAux (localFinEnum_toList _) rfl ⟨d.inst.root, hr⟩
-      d.inst.adj.length d.inst.adj d.inst.cost rfl
-    rw [tableAdj_eq_decide (R := (tableDigraph d.inst.adj).Adj) fun _ _ => Iff.rfl] at h
-    simp only [show ((d.inst.root : ℤ) < d.inst.adj.length) by omega, decide_true, ↓reduceIte,
+  · simp only [show ((d.inst.root : ℤ) < d.inst.adj.length) by omega, decide_true, ↓reduceIte,
       edmondsTableAuxList_eq_runListAux, Set.mem_ofPred_eq, exists_prop_of_true hr]
-    exact elim_decide_iff_of_spec (c := tableCost d.inst.cost) (cL := costAt d.inst.cost)
-      (fun _ _ => rfl) h (edmonds_spec (r := (⟨d.inst.root, hr⟩ : Fin d.inst.adj.length))) _
+    exact runListAux_decide_iff (G := tableDigraph d.inst.adj) (cV := tableCost d.inst.cost)
+      rfl (fun u w => by cases h : adjAt d.inst.adj u.val w.val <;> simp [tableDigraph, h])
+      (fun _ _ => rfl) (fun _ _ => rfl) ⟨d.inst.root, hr⟩ _
   · simp [hr]
 
 theorem minArborescenceDec_mem_P :
@@ -1697,50 +1527,28 @@ theorem minArborescenceDec_mem_P :
   ⟨minArborescenceDecide, computableInPolyTime_minArborescenceDecide,
     fun d => (minArborescenceDecide_eq_true_iff d).symm⟩
 
-private theorem transposeBoolTable_adj {a : List (List Bool)} {n : ℕ} (ha : a.length = n)
-    (u w : Fin n) : tableAdj n (transposeBoolTable a) u w = tableAdj n a w u := by
-  have hu : u.val < a.length := ha.symm ▸ u.isLt
-  have hw : w.val < a.length := ha.symm ▸ w.isLt
-  unfold tableAdj adjAt transposeBoolTable
-  rw [List.getD_map_range _ _ hu, List.getD_map_range _ _ hw]
-  rfl
-
-private theorem transposeIntTable_cost {n : ℕ} (c : List (List ℤ)) (u w : Fin n) :
-    tableCost (transposeIntTable n c) u w = tableCost c w u := by
-  unfold tableCost costAt transposeIntTable
-  rw [List.getD_map_range _ _ u.isLt, List.getD_map_range _ _ w.isLt]
-  rfl
-
 private theorem arcCost_reverse {V β : Type*} [Fintype V] [AddCommMonoid β]
     (T : Digraph V) [DecidableRel T.Adj] [DecidableRel T.reverse.Adj] (c : V → V → β) :
-    arcCost T.reverse (fun u w => c w u) = arcCost T c := by
-  unfold arcCost
-  exact Finset.sum_equiv (Equiv.prodComm V V) (fun e => by simp [Digraph.reverse_adj])
-    (fun _ _ => rfl)
+    arcCost T.reverse (fun u w => c w u) = arcCost T c :=
+  Finset.sum_equiv (Equiv.prodComm V V) (fun _ => by simp [Digraph.reverse_adj]) fun _ _ => rfl
 
 theorem minOutArborescenceDecide_eq_true_iff (d : ArborescenceDecInstance) :
     minOutArborescenceDecide d = true ↔ d ∈ minOutArborescenceDec := by
   unfold minOutArborescenceDecide minOutArborescenceDec edmondsOutList clampedRoot
   by_cases hr : d.inst.root < d.inst.adj.length
-  · let _ := localFinEnum d.inst.adj.length
-    have h := runListAux_eq_edmondsAux (localFinEnum_toList _) rfl ⟨d.inst.root, hr⟩
-      d.inst.adj.length (transposeBoolTable d.inst.adj)
-      (transposeIntTable d.inst.adj.length d.inst.cost) (by simp [transposeBoolTable])
-    rw [tableAdj_eq_decide (R := (tableDigraph d.inst.adj).reverse.Adj) fun u w => by
-        change _ ↔ tableAdj _ _ u w = true; rw [transposeBoolTable_adj rfl]; rfl,
-      show tableCost (transposeIntTable _ d.inst.cost) = fun u w => tableCost d.inst.cost w u
-        from funext₂ (transposeIntTable_cost d.inst.cost)] at h
-    simp only [show ((d.inst.root : ℤ) < d.inst.adj.length) by omega, decide_true, ↓reduceIte,
+  · simp only [show ((d.inst.root : ℤ) < d.inst.adj.length) by omega, decide_true, ↓reduceIte,
       edmondsTableAuxList_eq_runListAux, Set.mem_ofPred_eq, exists_prop_of_true hr]
-    refine (elim_decide_iff_of_spec (G := (tableDigraph d.inst.adj).reverse)
-      (c := fun u w => tableCost d.inst.cost w u) (cL := fun u w => costAt d.inst.cost w u)
-      (r := ⟨d.inst.root, hr⟩) (fun _ _ => rfl) h
-      (edmondsOut_spec (G := tableDigraph d.inst.adj) (c := tableCost d.inst.cost)) _).trans
-      ⟨fun ⟨T, hT, hTG, hle⟩ => ⟨T.reverse, hT, fun _ _ h => hTG h, ?_⟩,
-        fun ⟨T, hT, hTG, hle⟩ => ⟨T.reverse, hT, fun _ _ h => hTG h, ?_⟩⟩
-    · exact (@arcCost_reverse _ _ _ _ T.reverse (Classical.decRel _) (Classical.decRel _)
-        _).symm.trans_le hle
-    · exact (@arcCost_reverse _ _ _ _ T (Classical.decRel _) (Classical.decRel _) _).trans_le hle
+    refine (runListAux_decide_iff (G := (tableDigraph d.inst.adj).reverse)
+      (cV := fun u w => tableCost d.inst.cost w u) (cL := fun u w => costAt d.inst.cost w u)
+      (by simp [transposeBoolTable])
+      (fun u w => by simp [adjAt, transposeBoolTable, tableDigraph, Digraph.reverse_adj])
+      (fun u w => by simp [costAt, transposeIntTable, tableCost])
+      (fun _ _ => rfl) ⟨d.inst.root, hr⟩ _).trans
+      ⟨fun ⟨T, hT, hTG, hle⟩ => ⟨T.reverse, hT, fun _ _ h => hTG h,
+        (@arcCost_reverse _ _ _ _ T.reverse (Classical.decRel _)
+          (Classical.decRel _) _).symm.trans_le hle⟩,
+       fun ⟨T, hT, hTG, hle⟩ => ⟨T.reverse, hT, fun _ _ h => hTG h,
+        (@arcCost_reverse _ _ _ _ T (Classical.decRel _) (Classical.decRel _) _).trans_le hle⟩⟩
   · simp [hr]
 
 theorem minOutArborescenceDec_mem_P :
@@ -1748,208 +1556,67 @@ theorem minOutArborescenceDec_mem_P :
   ⟨minOutArborescenceDecide, computableInPolyTime_minOutArborescenceDecide,
     fun d => (minOutArborescenceDecide_eq_true_iff d).symm⟩
 
-private def mapDigraph {α β : Type*} (φ : α ≃ β) (G : Digraph α) : Digraph β where
-  Adj x y := G.Adj (φ.symm x) (φ.symm y)
-
-private instance instDecidableRelMapDigraph {α β : Type*} (φ : α ≃ β) (G : Digraph α)
-    [DecidableRel G.Adj] : DecidableRel (mapDigraph φ G).Adj :=
-  fun x y => inferInstanceAs (Decidable (G.Adj (φ.symm x) (φ.symm y)))
-
-private theorem mapDigraph_symm {α β : Type*} (φ : α ≃ β) (G : Digraph α) :
-    mapDigraph φ.symm (mapDigraph φ G) = G := by
-  ext x y; simp [mapDigraph]
-
-private theorem isInArborescence_mapDigraph_fwd {α β : Type*} (φ : α ≃ β) {G : Digraph α} {r : α}
-    (h : G.IsInArborescence r) : (mapDigraph φ G).IsInArborescence (φ r) := by
-  have hwalk {a b : α} (hab : Relation.ReflTransGen G.Adj a b) :
-      Relation.ReflTransGen (mapDigraph φ G).Adj (φ a) (φ b) :=
-    hab.lift φ fun _ _ hxy => by simpa [Function.onFun, mapDigraph] using hxy
-  refine ⟨fun y hy => h.not_adj_root (φ.symm y) (by simpa [mapDigraph] using hy),
-    fun v hv => ?_, fun v => by simpa using hwalk (h.reachable (φ.symm v))⟩
-  obtain ⟨w, hw, hu⟩ := h.existsUnique_adj (φ.symm v) fun e => hv (φ.symm_apply_eq.mp e)
-  exact ⟨φ w, by simpa [mapDigraph] using hw, fun u hu' =>
-    φ.symm_apply_eq.mp (hu (φ.symm u) (by simpa [mapDigraph] using hu'))⟩
-
-private theorem isInArborescence_mapDigraph {α β : Type*} (φ : α ≃ β) {G : Digraph α} {r : α} :
-    (mapDigraph φ G).IsInArborescence (φ r) ↔ G.IsInArborescence r :=
-  ⟨fun h => by simpa [mapDigraph_symm] using isInArborescence_mapDigraph_fwd φ.symm h,
-    isInArborescence_mapDigraph_fwd φ⟩
-
-private theorem arcCost_mapDigraph {α β γ : Type*} [Fintype α] [Fintype β] [AddCommMonoid γ]
-    (φ : α ≃ β) (G : Digraph α) [DecidableRel G.Adj] [DecidableRel (mapDigraph φ G).Adj]
-    (c : β → β → γ) :
-    arcCost (mapDigraph φ G) c = arcCost G (fun u w => c (φ u) (φ w)) := by
-  unfold arcCost
-  symm
-  refine Finset.sum_equiv (φ.prodCongr φ) (fun e => ?_) (fun _ _ => rfl)
-  simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-  change G.Adj e.1 e.2 ↔ G.Adj (φ.symm (φ e.1)) (φ.symm (φ e.2))
-  simp
-
-private theorem superRootAdjList_getD (a : List (List Bool)) {u w : ℕ}
-    (hu : u < a.length + 1) (hw : w < a.length + 1) :
-    adjAt (superRootAdjList a) u w =
-      if u == a.length then false else if w == a.length then true else adjAt a w u := by
-  unfold adjAt superRootAdjList
-  rw [List.getD_map_range _ _ hu, List.getD_map_range _ _ hw]
-  rfl
-
-private theorem superRootWeightList_getD (n : ℕ) (wt : List (List ℤ)) {u w : ℕ}
-    (hu : u < n + 1) (hw : w < n + 1) :
-    costAt (superRootWeightList n wt) u w =
-      if u == n then 0 else if w == n then 0 else -costAt wt w u := by
-  unfold costAt superRootWeightList
-  rw [List.getD_map_range _ _ hu, List.getD_map_range _ _ hw]
-  rfl
-
 theorem maxBranchingDecide_eq_true_iff (d : BranchingDecInstance) :
     maxBranchingDecide d = true ↔ d ∈ maxBranchingDec := by
   classical
   set n := d.inst.adj.length
-  set adj' := superRootAdjList d.inst.adj
-  set wt' := superRootWeightList n d.inst.weight
-  set r : Fin (n + 1) := Fin.last n
-  let G' : Digraph (Fin (n + 1)) := ⟨fun u w => tableAdj (n + 1) adj' u w = true⟩
-  let e : Fin (n + 1) ≃ Option (Fin n) := finSuccEquivLast
-  have he_none : e r = none := by simp [e, r]
-  have hcase (u : Fin (n + 1)) : (∃ h : u.val < n, (u.val == n) = false ∧ e u = some ⟨u.val, h⟩) ∨
-      ((u.val == n) = true ∧ e u = none) := by
-    rcases Nat.lt_or_eq_of_le (Nat.le_of_lt_succ u.isLt) with hu | hu
-    · exact .inl ⟨hu, beq_false_of_ne hu.ne, by
-        simpa [e] using (finSuccEquivLast_castSucc ⟨u.val, hu⟩)⟩
-    · exact .inr ⟨beq_iff_eq.mpr hu, by rw [← he_none]; congr 1; exact Fin.ext hu⟩
-  have hsuper_adj (u w : Fin (n + 1)) :
-      G'.Adj u w ↔ (tableDigraph d.inst.adj).superRootDigraph.Adj (e u) (e w) := by
-    change adjAt adj' u.val w.val = true ↔ _
-    rw [superRootAdjList_getD d.inst.adj u.isLt w.isLt]
-    rcases hcase u with ⟨_, hu, heu⟩ | ⟨hu, heu⟩ <;>
-      rcases hcase w with ⟨_, hw, hew⟩ | ⟨hw, hew⟩ <;>
-      dsimp only [n] at hu hw <;>
-      simp [hu, hw, heu, hew, Digraph.superRootDigraph, tableDigraph]
-  have hsuper_cost (u w : Fin (n + 1)) :
-      tableCost wt' u w = superRootCost (tableCost d.inst.weight) (e u) (e w) := by
-    change costAt wt' u.val w.val = _
-    rw [superRootWeightList_getD n d.inst.weight u.isLt w.isLt]
-    rcases hcase u with ⟨_, hu, heu⟩ | ⟨hu, heu⟩ <;>
-      rcases hcase w with ⟨_, hw, hew⟩ | ⟨hw, hew⟩ <;>
-      simp [hu, hw, heu, hew, superRootCost, tableCost]
-  have hfeas : IsInArborescenceParent G'.Adj r (fun _ => r) :=
-    ⟨rfl, fun x hx => by
-      rw [hsuper_adj x r, he_none]
-      obtain ⟨v, hv⟩ := Option.ne_none_iff_exists'.mp fun h =>
-        hx (e.injective (h.trans he_none.symm))
-      rw [hv]; trivial, fun _ => ⟨1, rfl⟩⟩
-  let _ := localFinEnum (n + 1)
-  have hG'_adj : (fun u w : Fin (n + 1) => decide (G'.Adj u w)) = tableAdj (n + 1) adj' := by
-    funext u w; simp [G', Bool.decide_eq_true]
-  obtain ⟨pV, hpV⟩ : ∃ pV, @edmonds (Fin (n + 1)) ℤ (localFinEnum (n + 1)) _ _ G' _
-      (tableCost wt') r = some pV :=
-    Option.ne_none_iff_exists'.mp fun hnone => absurd hfeas (edmonds_spec.2 hnone _)
-  have hrun_eq := @runListAux_eq_edmondsAux (n + 1) (localFinEnum (n + 1))
-    (localFinEnum_toList (n + 1)) rfl r (n + 1) adj' wt' (by simp [adj', superRootAdjList, n])
-  have hpV' : @edmondsAux (Fin (n + 1)) ℤ (localFinEnum (n + 1)) _ _ r (n + 1)
-      (tableAdj (n + 1) adj') (tableCost wt') = some pV := by
-    rwa [← hG'_adj]
-  rw [hpV'] at hrun_eq
-  obtain ⟨pL, hpL_eq, _, hpL_val⟩ :
-      ∃ pL, edmondsTableAuxList (n + 1) n adj' wt' = some pL ∧
-        pL.length = n + 1 ∧ ∀ v : Fin (n + 1), pL.getD v.val 0 = (pV v).val := by
-    rw [edmondsTableAuxList_eq_runListAux]
-    cases hL : runListAux r.val (n + 1) adj' wt' with
-    | none => simp [hL] at hrun_eq
-    | some pL => exact ⟨pL, by simpa only [r, Fin.val_last] using hL, by
-        simp only [hL] at hrun_eq; exact hrun_eq⟩
-  obtain ⟨hT, hTG, hoptT⟩ := edmonds_optimal hpV
-  have hT_map_arb : (mapDigraph e (Digraph.parentDigraph r pV)).IsInArborescence none :=
-    he_none ▸ (isInArborescence_mapDigraph e).mpr hT
-  obtain ⟨hB_branch, hB_ext, hB_le⟩ := Digraph.restrictOption_spec hT_map_arb
-  set Bstar := Digraph.restrictOption (mapDigraph e (Digraph.parentDigraph r pV))
-  have hcost_neg (T : Digraph (Fin (n + 1))) (B : Digraph (Fin n))
-      (hext : mapDigraph e T = B.superRootExtend) :
-      @arcCost (Fin (n + 1)) ℤ FinEnum.instFintype _ T (Classical.decRel _) (tableCost wt') =
-        -@arcCost (Fin n) ℤ (Fin.fintype n) _ B (Classical.decRel _) (tableCost d.inst.weight) := by
-    calc _ = arcCost T (fun u w => superRootCost (tableCost d.inst.weight) (e u) (e w)) := by
-            unfold arcCost; exact Finset.sum_congr (by ext p; simp) fun p _ => hsuper_cost p.1 p.2
-      _ = arcCost (mapDigraph e T) (superRootCost (tableCost d.inst.weight)) :=
-            (arcCost_mapDigraph e _ _).symm
-      _ = @arcCost (Option (Fin n)) ℤ inferInstance _ B.superRootExtend (Classical.decRel _)
-            (superRootCost (tableCost d.inst.weight)) :=
-            arcCost_congr _ _ _ _ hext _
-      _ = -@arcCost (Fin n) ℤ (Fin.fintype n) _ B (Classical.decRel _)
-            (tableCost d.inst.weight) := by
-            rw [arcCost_superRootExtend B (tableCost d.inst.weight),
-              arcCost_congr _ (Fin.fintype n) _ (Classical.decRel _) rfl (tableCost d.inst.weight)]
-  have hneg_star : @arcCost (Fin (n + 1)) ℤ FinEnum.instFintype _
-      (Digraph.parentDigraph r pV) (Classical.decRel _) (tableCost wt') =
-      -@arcCost (Fin n) ℤ (Fin.fintype n) _ Bstar (Classical.decRel _)
-        (tableCost d.inst.weight) :=
-    hcost_neg _ Bstar hB_ext.symm
-  have hsum_eq : (((List.range n).filter fun v => (optimumBranchingList d.inst).getD v 0 != v).map
-      fun v => costAt d.inst.weight ((optimumBranchingList d.inst).getD v 0) v).sum =
-      @arcCost (Fin n) ℤ (Fin.fintype n) _ Bstar (Classical.decRel _)
-        (tableCost d.inst.weight) := by
-    have hopt_get (v : Fin n) : (optimumBranchingList d.inst).getD v.val 0 =
-        if pL.getD v.val 0 == n then v.val else pL.getD v.val 0 := by
-      unfold optimumBranchingList
-      change ((edmondsTableAuxList (n + 1) n adj' wt').elim [] _).getD v.val 0 = _
-      rw [hpL_eq, Option.elim_some, List.getD_map_range _ _ v.isLt]
-    have hno_loop (v : Fin n) : pL.getD v.val 0 ≠ v.val := fun h => by
-      have hself : pV v.castSucc = v.castSucc := Fin.ext ((hpL_val v.castSucc).symm.trans h)
-      have hadj : Bstar.Adj v v := by
-        simpa [Bstar, mapDigraph, e] using
-          show (Digraph.parentDigraph r pV).Adj v.castSucc v.castSucc from
-            ⟨Fin.ne_of_val_ne (by simpa [r] using v.isLt.ne), hself⟩
-      exact hB_branch.acyclic (Relation.TransGen.single hadj)
-    have hpar := arcCost_parentDigraph_eq_sum_range (c := tableCost wt') (cL := costAt wt')
-      (fun _ _ => rfl) r pV pL hpL_val
-    rw [arcCost_congr (T₁ := Digraph.parentDigraph r pV) FinEnum.instFintype _ _ _ rfl _]
-      at hneg_star
-    have hsum_parent :
-        (((List.range (n + 1)).filter fun v => v != r.val).map fun v =>
-            costAt wt' v (pL.getD v 0)).sum =
-          -(((List.range n).filter fun v => (optimumBranchingList d.inst).getD v 0 != v).map
-            fun v => costAt d.inst.weight ((optimumBranchingList d.inst).getD v 0) v).sum := by
-      rw [sum_range_filter_map, sum_range_filter_map,
-        show (Finset.univ.filter fun v : Fin (n + 1) => (v.val != r.val) = true) =
-          Finset.univ.map Fin.castSuccEmb by
-            ext v; simp only [Finset.mem_filter, Finset.mem_univ, true_and, bne_iff_ne, r,
-              Fin.val_last, Finset.mem_map, Fin.castSuccEmb_apply, Fin.ext_iff, Fin.val_castSucc]
-            exact ⟨fun h => ⟨⟨v.val, lt_of_le_of_ne (Nat.le_of_lt_succ v.isLt) h⟩, rfl⟩,
-              fun ⟨w, hw⟩ => hw ▸ w.isLt.ne⟩,
-        Finset.sum_map, Finset.sum_filter, ← Finset.sum_neg_distrib]
-      refine Finset.sum_congr rfl fun v _ => ?_
-      have hlt : pL.getD v.val 0 < n + 1 := by
-        simpa only [Fin.val_castSucc] using hpL_val v.castSucc ▸ (pV v.castSucc).isLt
-      change costAt wt' v.val (pL.getD v.val 0) = -if _ then _ else _
-      rw [superRootWeightList_getD n d.inst.weight (by omega) hlt,
-        show (v.val == n) = false from beq_false_of_ne v.isLt.ne, hopt_get v]
-      by_cases hpn : pL.getD v.val 0 = n
-      · simp only [hpn, beq_self_eq_true, ↓reduceIte, bne_self_eq_false, Bool.false_eq_true,
-          neg_zero]
-      · simp only [show (pL.getD v.val 0 == n) = false from beq_false_of_ne hpn,
-          Bool.false_eq_true, ↓reduceIte, bne_iff_ne, ne_eq, hno_loop v, not_false_eq_true]
-    omega
-  unfold maxBranchingDecide maxBranchingDec; dsimp only
-  change decide (d.threshold ≤ _) = true ↔ _
-  rw [hsum_eq, decide_eq_true_eq]
-  refine ⟨fun hth => ⟨Bstar, hB_branch, hB_le _ fun x y hxy => by
-      have := hTG hxy; change G'.Adj (e.symm x) (e.symm y) at this
-      rw [hsuper_adj] at this; simpa using this, by
-      rwa [arcCost_congr _ (Fin.fintype n) _ _ rfl _]⟩,
-    fun ⟨B₁, hB₁, hB₁G, hle₁⟩ => hle₁.trans ?_⟩
-  let T₁ := mapDigraph e.symm B₁.superRootExtend
-  have hcmp := hoptT T₁ (by
-      simpa [T₁, e, r] using (isInArborescence_mapDigraph e.symm).mpr
-        (Digraph.isBranching_iff_isInArborescence_superRootExtend.mp hB₁))
-    fun x y hxy => (hsuper_adj x y).mpr (Digraph.superRootExtend_le_superRootDigraph hB₁G
-      (by simpa [T₁, mapDigraph] using hxy))
-  have hrhs := hcost_neg T₁ B₁ (mapDigraph_symm e.symm B₁.superRootExtend)
-  rw [arcCost_congr (T₁ := Digraph.parentDigraph r pV) _ FinEnum.instFintype _
-      (Classical.decRel _) rfl _,
-    arcCost_congr (T₁ := T₁) _ FinEnum.instFintype _ (Classical.decRel _) rfl _,
-    hneg_star, hrhs] at hcmp
-  have hle_neg := neg_le_neg_iff.mp hcmp
-  rwa [arcCost_congr (T₁ := B₁) _ (Fin.fintype n) _ (Classical.decRel _) rfl _]
+  let _ : FinEnum (Fin n) := localFinEnum n
+  let _ : FinEnum (Option (Fin n)) := optionFinEnum (Fin n)
+  let G : Digraph (Fin n) := tableDigraph d.inst.adj
+  let w : Fin n → Fin n → ℤ := tableCost d.inst.weight
+  have hidx_none : (FinEnum.equiv (none : Option (Fin n))).val = n := rfl
+  have hidx_some (v : Fin n) : (FinEnum.equiv (some v : Option (Fin n))).val = v.val := rfl
+  have hadj : enumAdj (V := Option (Fin n)) (superRootAdjList d.inst.adj) =
+      fun u v => decide (G.superRootDigraph.Adj u v) := funext₂ fun u v => by
+    cases u <;> cases v <;> simp [enumAdj, adjAt, superRootAdjList, hidx_none, hidx_some, G,
+      Digraph.superRootDigraph, tableDigraph, Nat.ne_of_lt, n]
+  have hwt : enumCost (V := Option (Fin n)) (superRootWeightList n d.inst.weight) =
+      superRootCost w := funext₂ fun u v => by
+    cases u <;> cases v <;> simp [enumCost, costAt, superRootWeightList, hidx_none, hidx_some, w,
+      superRootCost, tableCost, Nat.ne_of_lt, n]
+  obtain ⟨pV, hpV⟩ := edmonds_superRootDigraph_isSome G w
+  have hrun := runListAux_eq_edmondsAux (V := Option (Fin n)) none (n + 1)
+    (superRootAdjList d.inst.adj) (superRootWeightList n d.inst.weight)
+    (show (superRootAdjList d.inst.adj).length = n + 1 by simp [superRootAdjList, n])
+  rw [hadj, hwt, show edmondsAux none (n + 1) _ _ = some pV from hpV, hidx_none] at hrun
+  cases hL : runListAux n (n + 1) (superRootAdjList d.inst.adj)
+      (superRootWeightList n d.inst.weight) with
+  | none => simp [hL] at hrun
+  | some pL =>
+    simp only [hL] at hrun
+    have hopt_get (v : Fin n) :
+        (optimumBranchingList d.inst).getD v.val 0 = (optimumBranchingParent G w v).val := by
+      dsimp only [optimumBranchingList, optimumBranchingParent, restrictParent]
+      rw [edmondsTableAuxList_eq_runListAux, hL, hpV, Option.elim_some,
+        List.getD_map_range _ _ v.isLt, ← hidx_some v, hrun.2 (some v)]
+      cases hp : pV (some v) with
+      | none => simp [restrictParent, hp, hidx_none, hidx_some, n]
+      | some u => simp [restrictParent, hp, hidx_some, Nat.ne_of_lt u.isLt, n]
+    have hsum : (((List.range n).filter fun v =>
+          (optimumBranchingList d.inst).getD v 0 != v).map fun v =>
+          costAt d.inst.weight ((optimumBranchingList d.inst).getD v 0) v).sum =
+        @arcCost (Fin n) ℤ FinEnum.instFintype _ (optimumBranching G w) _ w := by
+      refine (sum_range_filter_map (V := Fin n) _ _).trans ?_
+      dsimp only [arcCost]
+      refine Finset.sum_bij (fun v _ => (optimumBranchingParent G w v, v))
+        (fun v hv => by
+          rw [Finset.mem_filter, optimumBranching, Digraph.branchingDigraph_adj]
+          exact ⟨(@instFintypeProd _ _ FinEnum.instFintype FinEnum.instFintype).complete _,
+            fun h => bne_iff_ne.mp (Finset.mem_filter.mp hv).2
+              ((hopt_get v).trans (congrArg Fin.val h)), rfl⟩)
+        (fun _ _ _ _ h => (Prod.mk.inj h).2)
+        (fun ⟨u, v⟩ h => by
+          rw [Finset.mem_filter, optimumBranching, Digraph.branchingDigraph_adj] at h
+          exact ⟨v, Finset.mem_filter.mpr ⟨FinEnum.instFintype.complete _,
+            bne_iff_ne.mpr fun heq => h.2.1 (Fin.ext ((hopt_get v).symm.trans heq))⟩,
+            Prod.ext h.2.2 rfl⟩)
+        fun v _ => congrArg (fun x => costAt d.inst.weight x v.val) (hopt_get v)
+    obtain ⟨hB, hBG, hmax⟩ := optimumBranching_spec G w
+    dsimp only [maxBranchingDecide, maxBranchingDec, Set.mem_ofPred_eq]
+    rw [hsum, decide_eq_true_eq]
+    exact ⟨fun h => ⟨optimumBranching G w, hB, hBG, by rwa [arcCost_congr _ _ _ _ rfl w]⟩,
+      fun ⟨B, hB', hBG', hle⟩ => hle.trans <| (arcCost_congr _ _ _ _ rfl w).symm ▸
+        (hmax B hB' hBG').trans_eq (arcCost_congr _ _ _ _ rfl w)⟩
 
 theorem maxBranchingDec_mem_P :
     maxBranchingDec ∈ Cslib.Complexity.P encBranchingDecInstance :=

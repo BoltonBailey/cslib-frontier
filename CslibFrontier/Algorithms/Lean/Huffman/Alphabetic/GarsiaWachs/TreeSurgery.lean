@@ -107,16 +107,12 @@ private theorem depths_join (S : CodeTree (CodeTree α)) :
   induction S with
   | leaf t => simp [CodeTree.join, depths, CodeTree.leafDepths]
   | branch l r ihl ihr =>
-    rw [CodeTree.join, depths_branch, ihl, ihr]
-    simp only [CodeTree.leafDepths, List.map_append, List.flatten_append, List.map_flatten,
-      List.map_map, Function.comp_def]
-    congr 1
+    simp [CodeTree.join, depths_branch, ihl, ihr, CodeTree.leafDepths, List.map_map,
+      Function.comp_def, Nat.add_assoc]
 
 theorem depths_branch_leaf_map (a : α) (R : CodeTree α) (d : ℕ) :
     (depths (.branch (.leaf a) R)).map (· + d) = (d + 1) :: (depths R).map (· + (d + 1)) := by
-  rw [depths_branch, depths_leaf, List.map_append, List.map_map, List.map_map]
-  simp only [List.map_singleton, List.singleton_append, Function.comp_def, zero_add]
-  exact congrArg₂ List.cons (by omega) (List.map_congr_left fun _ _ => by omega)
+  simp [depths_branch, List.map_map, Function.comp_def, Nat.add_assoc, Nat.add_comm 1 d]
 
 theorem getElem_depths_branch_left (l r : CodeTree α) {i : ℕ}
     (hi : i < l.leaves.length)
@@ -195,21 +191,10 @@ theorem leafDepths_replaceLeaves (t : CodeTree α) (xs : List γ)
   | leaf _ =>
     rcases xs with _ | ⟨a, _ | ⟨_, _⟩⟩ <;> simp [replaceLeaves, depths, CodeTree.leafDepths] at h ⊢
   | branch l r ihl ihr =>
-    simp only [replaceLeaves, CodeTree.leafDepths, ihl, ihr, depths, List.map_append]
-    have hmap_succ (L : List (α × ℕ)) :
-        (L.map fun p => (p.1, p.2 + 1)).map Prod.snd = (L.map Prod.snd).map (· + 1) := by
-      simp [List.map_map, Function.comp_def]
-    rw [hmap_succ, hmap_succ]
-    have hlen₁ : (xs.take l.leaves.length).length =
-        ((l.leafDepths.map Prod.snd).map (· + 1)).length := by
-      simp only [CodeTree.leaves_branch, List.length_append] at h
-      have hl : l.leaves.length = l.leafDepths.length := by
-        rw [← CodeTree.map_fst_leafDepths, List.length_map]
-      simp only [List.length_take, List.length_map]
-      omega
+    rw [replaceLeaves, CodeTree.leafDepths, ihl, ihr, depths_branch]
     conv_rhs => rw [← List.take_append_drop l.leaves.length xs]
-    rw [List.zip_append hlen₁]
-    simp [List.zip_map_right, List.map_map, Function.comp_def, Prod.map_def]
+    rw [List.zip_append (by grind [length_depths, CodeTree.leaves_branch])]
+    simp [List.zip_map_right, Prod.map_def]
 
 /-- Cut `t` at depth `d`: every node at depth `d` becomes a leaf subtree in the returned skeleton,
 while any leaf already at depth `< d` remains `.leaf (.leaf a)`. -/
@@ -222,34 +207,23 @@ private theorem join_cutAtDepth (d : ℕ) (t : CodeTree α) :
     (cutAtDepth d t).join = t := by
   induction d generalizing t with
   | zero => rfl
-  | succ d ih =>
-    cases t with
-    | leaf _ => rfl
-    | branch l r => simp [cutAtDepth, CodeTree.join, ih]
+  | succ d ih => cases t <;> simp [cutAtDepth, CodeTree.join, ih]
 
 theorem cutAtDepth_spec (d : ℕ) (t : CodeTree α) :
     ∀ p ∈ (cutAtDepth d t).leafDepths, p.2 ≤ d ∧ (p.2 < d → ∃ a, p.1 = .leaf a) := by
   induction d generalizing t with
   | zero =>
-    intro p hp
-    simp only [cutAtDepth, CodeTree.leafDepths, List.mem_singleton] at hp
-    subst hp
-    exact ⟨le_rfl, fun h => absurd h (Nat.not_lt_zero _)⟩
+    simp only [cutAtDepth, CodeTree.leafDepths, List.mem_singleton, forall_eq]
+    exact ⟨le_rfl, (Nat.not_lt_zero _).elim⟩
   | succ d ih =>
     cases t with
     | leaf a =>
-      intro p hp
-      simp only [cutAtDepth, CodeTree.leafDepths, List.mem_singleton] at hp
-      subst hp
+      simp only [cutAtDepth, CodeTree.leafDepths, List.mem_singleton, forall_eq]
       exact ⟨Nat.zero_le _, fun _ => ⟨a, rfl⟩⟩
     | branch l r =>
-      intro p hp
-      simp only [cutAtDepth, CodeTree.leafDepths, List.mem_append, List.mem_map] at hp
-      rcases hp with ⟨q, hq, rfl⟩ | ⟨q, hq, rfl⟩
-      · obtain ⟨hle, hlt⟩ := ih l q hq
-        exact ⟨Nat.succ_le_succ hle, fun h => hlt (Nat.lt_of_succ_lt_succ h)⟩
-      · obtain ⟨hle, hlt⟩ := ih r q hq
-        exact ⟨Nat.succ_le_succ hle, fun h => hlt (Nat.lt_of_succ_lt_succ h)⟩
+      simp only [cutAtDepth, CodeTree.leafDepths, List.mem_append, List.mem_map]
+      rintro _ (⟨q, hq, rfl⟩ | ⟨q, hq, rfl⟩) <;>
+        exact ⟨Nat.succ_le_succ (ih _ q hq).1, fun h => (ih _ q hq).2 (Nat.lt_of_succ_lt_succ h)⟩
 
 /-- Total cost of `S.join` written directly as a sum over `S.leafDepths`. -/
 private theorem weightedPathLength_join_eq_sum {β : Type*} [AddCommMonoid β]
@@ -375,18 +349,10 @@ theorem length_forestDepths (d : ℕ) (U : List (CodeTree α)) :
     (forestDepths d U).length = (forestLeaves U).length := by
   simpa using length_flatDepths (U.map (·, d))
 
-private theorem sum_weight_eq_sum_forestLeaves {β : Type*} [AddCommMonoid β]
-    (L : List (CodeTree β)) :
-    (L.map (CodeTree.weight id)).sum = (forestLeaves L).sum := by
-  induction L with
-  | nil => simp
-  | cons t ts ih => simp [ih, CodeTree.weight_eq_sum_leaves]
-
 theorem depths_eq_flatDepths_cutAtDepth (d : ℕ) (T : CodeTree α) :
     depths T = flatDepths (cutAtDepth d T).leafDepths := by
   conv_lhs => rw [← join_cutAtDepth d T]
-  rw [depths_join]
-  rfl
+  exact depths_join _
 
 theorem leaves_eq_flatLeaves_cutAtDepth (d : ℕ) (T : CodeTree α) :
     T.leaves = flatLeaves (cutAtDepth d T).leafDepths := by
@@ -398,22 +364,17 @@ end TreeBasics
 
 /-! ## Uniform-depth slice replacement -/
 
-private theorem zip_replicate_eq_map_pair {α : Type*} (V : List α) (d : ℕ) :
-    V.zip (List.replicate V.length d) = V.map (·, d) := by
-  induction V with
-  | nil => rfl
-  | cons v vs ih => simp [List.replicate_succ, ih]
-
 private theorem sum_map_uniform_slice {β : Type*} [AddCommMonoid β]
     (d : ℕ) (W : List (CodeTree β)) :
     ((W.map (·, d)).map fun p => p.2 • p.1.weight id + p.1.weightedPathLength id).sum =
       d • (forestLeaves W).sum + forestWpl W := by
-  rw [← sum_weight_eq_sum_forestLeaves]
-  simp only [List.map_map, Function.comp_def, List.sum_map_add, forestWpl]
-  congr 1
   induction W with
   | nil => simp
-  | cons u us ih => simp [ih]
+  | cons u us ih =>
+    rw [List.map_cons, List.map_cons, List.sum_cons, ih]
+    simp only [forestLeaves_cons, List.sum_append, smul_add, forestWpl_cons,
+      CodeTree.weight_eq_sum_leaves, List.map_id]
+    ac_rfl
 
 /-- Workhorse uniform-depth slice replacement: given `cutAtDepth d T` whose `leafDepths` decomposes
 as `ldP ++ U.map (·, d) ++ ldQ`, replacing `U` by any same-length, same-total-weight list `V`
@@ -430,34 +391,24 @@ theorem replaceUniformSlice {β : Type*} [AddCommMonoid β]
         T'.weightedPathLength id = C₀ + forestWpl V ∧
         T.weightedPathLength id = C₀ + forestWpl U := by
   let S := cutAtDepth d T
-  let xs : List (CodeTree β) := ldP.map Prod.fst ++ V ++ ldQ.map Prod.fst
-  have hxs_len : xs.length = S.leaves.length := by
-    rw [← CodeTree.map_fst_leafDepths S, hld]
-    simp [xs, hlen]
-  let S' := replaceLeaves S xs hxs_len
-  -- Phase 1: show the replaced skeleton `S'` has leaf-depths `ldP ++ V.map (·, d) ++ ldQ`.
-  have hS'_ld : S'.leafDepths = ldP ++ V.map (·, d) ++ ldQ := by
-    rw [leafDepths_replaceLeaves]
-    have hds : depths S = ldP.map Prod.snd ++ List.replicate U.length d ++ ldQ.map Prod.snd := by
-      simp [S, depths, hld, List.map_map, Function.comp_def, List.map_const']
-    have hzip_self (L : List (CodeTree β × ℕ)) : (L.map Prod.fst).zip (L.map Prod.snd) = L := by
-      rw [← List.unzip_fst, ← List.unzip_snd, List.zip_unzip]
-    have hxs_assoc : xs = ldP.map Prod.fst ++ (V ++ ldQ.map Prod.fst) := by
-      simp [xs, List.append_assoc]
-    rw [hds, hxs_assoc, List.append_assoc, List.zip_append (by simp),
-      List.zip_append (by simp [hlen]), hzip_self ldP, hzip_self ldQ, ← hlen,
-      zip_replicate_eq_map_pair, ← List.append_assoc]
-  -- Phase 2: join `S'` and compare costs against `S.join = T` using `hsum`.
+  let L' := ldP ++ V.map (·, d) ++ ldQ
+  have hsnd : L'.map Prod.snd = depths S := by
+    simp [L', S, depths, hld, hlen, List.map_map, Function.comp_def, List.map_const']
+  have hxs_len : (L'.map Prod.fst).length = S.leaves.length := by
+    rw [List.length_map, ← List.length_map Prod.snd, hsnd, length_depths]
+  let S' := replaceLeaves S (L'.map Prod.fst) hxs_len
+  have hS'_ld : S'.leafDepths = L' := by
+    rw [leafDepths_replaceLeaves, ← hsnd, ← List.unzip_fst, ← List.unzip_snd, List.zip_unzip]
   refine ⟨S'.join, ?_, ?_,
     (ldP.map fun p => p.2 • p.1.weight id + p.1.weightedPathLength id).sum +
       d • (forestLeaves U).sum +
       (ldQ.map fun p => p.2 • p.1.weight id + p.1.weightedPathLength id).sum, ?_, ?_⟩
   · rw [CodeTree.leaves_join, ← CodeTree.map_fst_leafDepths S', hS'_ld]
-    simp [flatLeaves, forestLeaves, List.map_map, Function.comp_def]
+    simp [L', flatLeaves, forestLeaves, List.map_map, Function.comp_def]
   · rw [depths_join, hS'_ld]
-    simp [flatDepths, forestDepths, List.map_map, Function.comp_def]
+    simp [L', flatDepths, forestDepths, List.map_map, Function.comp_def]
   · rw [weightedPathLength_join_eq_sum id S', hS'_ld]
-    simp only [List.map_append, List.sum_append, sum_map_uniform_slice, hsum]
+    simp only [L', List.map_append, List.sum_append, sum_map_uniform_slice, hsum]
     ac_rfl
   · rw [← join_cutAtDepth d T, weightedPathLength_join_eq_sum id S, hld]
     simp only [List.map_append, List.sum_append, sum_map_uniform_slice]
@@ -565,56 +516,49 @@ private theorem splitInsert_le (U : CodeTree β) {X Y : List β} (z : β)
       U_L.weightedPathLength id + U_R.weightedPathLength id ≤ U.weightedPathLength id := by
   induction U generalizing X Y with
   | leaf a =>
-    rcases X with _ | ⟨x, xs⟩
-    · exact absurd rfl hX
-    · simp only [CodeTree.leaves_leaf, List.cons_append, List.cons.injEq,
+    cases X with
+    | nil => exact absurd rfl hX
+    | cons x xs =>
+      simp only [CodeTree.leaves_leaf, List.cons_append, List.cons.injEq,
         List.nil_eq, List.append_eq_nil_iff] at hXY
-      obtain ⟨rfl, rfl, rfl⟩ := hXY
+      rcases hXY with ⟨rfl, rfl, rfl⟩
       exact ⟨.leaf a, .leaf z, rfl, rfl, by simpa using hz, by simp⟩
   | branch A B ihA ihB =>
+    have hnnA : ∀ a ∈ A.leaves, 0 ≤ a := fun a ha => hnonneg a (by simp [ha])
+    have hnnB : ∀ a ∈ B.leaves, 0 ≤ a := fun a ha => hnonneg a (by simp [ha])
     simp only [CodeTree.leaves_branch] at hXY
-    have hnnA : ∀ a ∈ A.leaves, 0 ≤ a := fun a ha =>
-      hnonneg a (CodeTree.leaves_branch A B ▸ List.mem_append_left _ ha)
-    have hnnB : ∀ a ∈ B.leaves, 0 ≤ a := fun a ha =>
-      hnonneg a (CodeTree.leaves_branch A B ▸ List.mem_append_right _ ha)
-    have hcases : (∃ Y₁, A.leaves = X ++ Y₁ ∧ Y = Y₁ ++ B.leaves) ∨
-        (∃ X₂, X₂ ≠ [] ∧ X = A.leaves ++ X₂ ∧ B.leaves = X₂ ++ Y) := by
-      rcases List.append_eq_append_iff.mp hXY with ⟨_ | ⟨a, as⟩, h1, h2⟩ | ⟨Y₁, h1, h2⟩
-      · exact Or.inl ⟨[], by simpa using h1.symm, by simpa using h2.symm⟩
-      · exact Or.inr ⟨a :: as, List.cons_ne_nil _ _, h1, h2⟩
-      · exact Or.inl ⟨Y₁, h1, h2⟩
-    rcases hcases with ⟨Y₁, hA_split, hY_eq⟩ | ⟨X₂, hX₂_ne, hX_split, hB_split⟩
-    · -- Split lies within the left subtree `A`.
-      obtain ⟨A_L, A_R, hAL, hAR, hAR_wt, hAwpl⟩ := ihA hA_split hX hnnA hz
-      refine ⟨A_L, .branch A_R B, hAL, by simp [hAR, hY_eq], ?_, ?_⟩
-      · simp only [CodeTree.weight_branch]
-        exact add_le_add hAR_wt le_rfl
-      · simp only [CodeTree.weightedPathLength_branch]
-        have hle := add_le_add (add_le_add hAwpl (le_refl (B.weightedPathLength id)))
+    by_cases hle : X.length ≤ A.leaves.length
+    · have h1 := congrArg (List.take X.length) hXY
+      rw [List.take_append_of_le_length hle, List.take_left] at h1
+      have h2 := congrArg (List.drop X.length) hXY
+      rw [List.drop_append_of_le_length hle, List.drop_left] at h2
+      obtain ⟨A_L, A_R, hAL, hAR, hAR_wt, hAwpl⟩ :=
+        ihA ((List.take_append_drop X.length A.leaves).symm.trans (congrArg (· ++ _) h1)) hX hnnA hz
+      refine ⟨A_L, .branch A_R B, hAL, by simp [hAR, ← h2], add_le_add hAR_wt le_rfl, ?_⟩
+      simp only [CodeTree.weightedPathLength_branch]
+      simpa only [add_assoc, add_comm, add_left_comm] using
+        add_le_add (add_le_add hAwpl (le_refl (B.weightedPathLength id)))
           (add_le_add hAR_wt (le_refl (B.weight id)))
-        simpa only [add_assoc, add_comm, add_left_comm] using hle
-    · -- Split lies within the right subtree `B`.
-      have hz₂ : z ≤ X₂.getLast hX₂_ne := by
-        have hlast : X.getLast hX = X₂.getLast hX₂_ne :=
-          (by simp [hX_split] : X.getLast hX = (A.leaves ++ X₂).getLast (by simp [hX₂_ne])).trans
-            (List.getLast_append_right hX₂_ne)
-        exact hlast ▸ hz
-      obtain ⟨B_L, B_R, hBL, hBR, hBR_wt, hBwpl⟩ := ihB hB_split hX₂_ne hnnB hz₂
+    · have h1 := congrArg (List.take A.leaves.length) hXY
+      rw [List.take_left, List.take_append_of_le_length (by omega)] at h1
+      have h2 := congrArg (List.drop A.leaves.length) hXY
+      rw [List.drop_left, List.drop_append_of_le_length (by omega)] at h2
+      set X₂ := X.drop A.leaves.length
+      have hX₂ : X₂ ≠ [] := by simp [X₂]; omega
+      have hX_eq : X = A.leaves ++ X₂ :=
+        (List.take_append_drop A.leaves.length X).symm.trans (by rw [← h1])
+      obtain ⟨B_L, B_R, hBL, hBR, hBR_wt, hBwpl⟩ :=
+        ihB h2 hX₂ hnnB (by simpa only [hX_eq, List.getLast_append_right hX₂] using hz)
       have hBL_wt : B_L.weight id ≤ B.weight id := by
-        rw [CodeTree.weight_eq_sum_leaves, CodeTree.weight_eq_sum_leaves, hBL, hB_split,
+        rw [CodeTree.weight_eq_sum_leaves, CodeTree.weight_eq_sum_leaves, hBL, h2,
           List.map_id, List.map_id, List.sum_append]
-        exact le_add_of_nonneg_right
-          (List.sum_nonneg fun y hy => hnnB y (hB_split ▸ List.mem_append_right _ hy))
-      have hA_nn : 0 ≤ A.weight id := by
-        rw [CodeTree.weight_eq_sum_leaves, List.map_id]
-        exact List.sum_nonneg hnnA
-      refine ⟨.branch A B_L, B_R, by simp [hBL, hX_split], hBR, ?_, ?_⟩
-      · simp only [CodeTree.weight_branch]
-        exact hBR_wt.trans (le_add_of_nonneg_left hA_nn)
-      · simp only [CodeTree.weightedPathLength_branch]
-        have hle := add_le_add (add_le_add (le_refl (A.weightedPathLength id)) hBwpl)
+        exact le_add_of_nonneg_right (List.sum_nonneg fun y hy => hnnB y (by simp [h2, hy]))
+      refine ⟨.branch A B_L, B_R, by rw [CodeTree.leaves_branch, hBL, hX_eq], hBR,
+        hBR_wt.trans (le_add_of_nonneg_left (CodeTree.weight_nonneg hnnA)), ?_⟩
+      simp only [CodeTree.weightedPathLength_branch]
+      simpa only [add_assoc, add_comm, add_left_comm] using
+        add_le_add (add_le_add (le_refl (A.weightedPathLength id)) hBwpl)
           (add_le_add (le_refl (A.weight id)) hBL_wt)
-        simpa only [add_assoc, add_comm, add_left_comm] using hle
 
 /-- Insert a new leaf `z` immediately after prefix `X` in a forest `M` whose leaves are `X ++ B`
 (with `X` fitting inside the head tree of `M` whenever `X ≠ []`), increasing forest length by `1`
@@ -630,29 +574,26 @@ theorem insertAfterPrefix_le {M : List (CodeTree β)} {X B : List β} {z : β}
       forestWpl M' ≤ forestWpl M ∧
       ∀ hM : M ≠ [], ∃ hM' : M' ≠ [], (M'.getLast hM').weight id ≤ (M.getLast hM).weight id := by
   by_cases hX : X = []
-  · refine ⟨.leaf z :: M, rfl, by simpa [hX] using hM_flat, by simp, fun hM =>
+  · exact ⟨.leaf z :: M, rfl, by simpa [hX] using hM_flat, by simp, fun hM =>
       ⟨List.cons_ne_nil _ _, by rw [List.getLast_cons hM]⟩⟩
   · rcases M with _ | ⟨u₀, Ms⟩
     · exact absurd (List.append_eq_nil_iff.mp hM_flat.symm).1 hX
-    have hX_le := hhead u₀ Ms rfl hX
-    set Y := u₀.leaves.drop X.length
     have hflat' : u₀.leaves ++ forestLeaves Ms = X ++ B := by simpa using hM_flat
-    have hu₀_eq : u₀.leaves = X ++ Y := by
+    have hu₀_eq : u₀.leaves = X ++ u₀.leaves.drop X.length := by
       have ht := congrArg (List.take X.length) hflat'
-      rw [List.take_append_of_le_length hX_le, List.take_left] at ht
-      exact (List.take_append_drop X.length u₀.leaves).symm.trans (congrArg (· ++ Y) ht)
-    obtain ⟨u_L, u_R, huL, huR, huR_wt, hwpl⟩ :=
-      splitInsert_le u₀ z hu₀_eq hX
-        (fun a ha => hnn a (hflat' ▸ List.mem_append_left _ ha)) (hz hX)
-    have hYB : Y ++ forestLeaves Ms = B :=
-      List.append_cancel_left (as := X) (by simpa [hu₀_eq, List.append_assoc] using hflat')
-    refine ⟨u_L :: u_R :: Ms, rfl, ?_, ?_, fun _ => ⟨List.cons_ne_nil _ _, ?_⟩⟩
-    · simp [huL, huR, List.append_assoc, hYB]
-    · simp only [forestWpl_cons]
-      simpa only [add_assoc] using add_le_add hwpl (le_refl (forestWpl Ms))
-    · cases Ms with
-      | nil => simpa using huR_wt
-      | cons m ms => simp [List.getLast_cons (List.cons_ne_nil m ms)]
+      rw [List.take_append_of_le_length (hhead u₀ Ms rfl hX), List.take_left] at ht
+      exact (List.take_append_drop X.length u₀.leaves).symm.trans (congrArg (· ++ _) ht)
+    have hYB : u₀.leaves.drop X.length ++ forestLeaves Ms = B := by
+      have hd := congrArg (List.drop X.length) hflat'
+      rwa [List.drop_append_of_le_length (hhead u₀ Ms rfl hX), List.drop_left] at hd
+    obtain ⟨u_L, u_R, huL, huR, huR_wt, hwpl⟩ := splitInsert_le u₀ z hu₀_eq hX
+      (fun a ha => hnn a (hflat' ▸ List.mem_append_left _ ha)) (hz hX)
+    refine ⟨u_L :: u_R :: Ms, rfl, by simp [huL, huR, List.append_assoc, hYB],
+      by simpa [add_assoc] using add_le_add hwpl (le_refl (forestWpl Ms)),
+      fun _ => ⟨List.cons_ne_nil _ _, ?_⟩⟩
+    cases Ms with
+    | nil => simpa using huR_wt
+    | cons m ms => simp [List.getLast_cons (List.cons_ne_nil m ms)]
 
 end LeafInsertion
 
@@ -681,40 +622,27 @@ private theorem graftRightmost_spec {β : Type*} [AddCommMonoid β] (t : CodeTre
         t.weightedPathLength id + (d + 1) • y + x := by
   induction t generalizing d x with
   | leaf a =>
-    simp only [depths_leaf, CodeTree.leaves_leaf, List.length_singleton, Nat.sub_self,
-      List.getElem_singleton] at hd hx
-    subst hd
-    subst hx
+    subst hd hx
     simp [graftRightmost, depths_branch, add_comm]
   | branch l r _ ihr =>
     have h1r := r.one_le_length_leaves
-    have hlen_br : (CodeTree.branch l r).leaves.length = l.leaves.length + r.leaves.length := by
-      rw [CodeTree.leaves_branch, List.length_append]
-    have hsub :
-        (CodeTree.branch l r).leaves.length - 1 - l.leaves.length = r.leaves.length - 1 := by
-      omega
-    set dr := (depths r)[r.leaves.length - 1]'(by
-      rw [length_depths]
-      omega)
-    set xr := r.leaves[r.leaves.length - 1]'(by omega)
-    have hd_eq : d = dr + 1 := by
-      rw [← hd, getElem_depths_branch_right l r (by omega) (by omega)]
-      simp only [hsub, dr]
-    have hx_eq : x = xr := by
-      rw [← hx, getElem_leaves_branch_right l r (by omega) (by omega)]
-      simp only [hsub, xr]
+    have hne_d : depths r ≠ [] := List.ne_nil_of_length_pos (length_depths r ▸ h1r)
+    have hd_eq : d = (depths r)[r.leaves.length - 1]'(Nat.lt_of_lt_of_eq
+        (Nat.sub_lt h1r Nat.zero_lt_one) (length_depths r).symm) + 1 := by
+      rw [← hd, getElem_depths_branch_right l r (by grind [CodeTree.leaves_branch])
+        (by grind [CodeTree.leaves_branch])]
+      grind [CodeTree.leaves_branch]
+    have hx_eq : x = r.leaves[r.leaves.length - 1]'(Nat.sub_lt h1r Nat.zero_lt_one) := by
+      rw [← hx, getElem_leaves_branch_right l r (by grind [CodeTree.leaves_branch])
+        (by grind [CodeTree.leaves_branch])]
+      grind [CodeTree.leaves_branch]
     obtain ⟨hr_l, hr_d, hr_wt, hr_wpl⟩ := ihr rfl rfl
     refine ⟨by simp [graftRightmost, hr_l], ?_, by simp [graftRightmost, hr_wt, add_assoc], ?_⟩
-    · rw [hd_eq, graftRightmost, depths_branch, depths_branch, hr_d, List.map_append,
-        List.map_cons, List.map_cons, List.map_nil]
-      have hne_r : (depths r).map (· + 1) ≠ [] :=
-        List.ne_nil_of_length_pos (by
-          rw [List.length_map, length_depths]
-          omega)
-      rw [List.dropLast_append_of_ne_nil hne_r, List.map_dropLast, List.append_assoc]
+    · rw [hd_eq, graftRightmost, depths_branch, depths_branch, hr_d,
+        List.dropLast_append_of_ne_nil (by simp [hne_d])]
+      simp [List.map_dropLast, List.append_assoc]
     · rw [graftRightmost, CodeTree.weightedPathLength_branch, CodeTree.weightedPathLength_branch,
         hr_wpl, hr_wt, hd_eq, hx_eq]
-      dsimp only [xr]
       simp only [add_nsmul, one_nsmul]
       ac_rfl
 
@@ -727,63 +655,43 @@ private def deleteLeftmost {α : Type*} : CodeTree α → CodeTree α
 
 private theorem deleteLeftmost_spec {β : Type*} [AddCommMonoid β] [PartialOrder β]
     [IsOrderedAddMonoid β] (t : CodeTree β) (h2 : 2 ≤ t.leaves.length)
-    (hnn : ∀ a ∈ t.leaves, 0 ≤ a)
-    {d : ℕ} {y c : β}
-    (hd : (depths t)[0]'(by rw [length_depths]; omega) = d)
-    (hy : t.leaves[0]'(by omega) = y)
-    (hc : t.leaves[1]'(by omega) = c) :
+    (hnn : ∀ a ∈ t.leaves, 0 ≤ a) :
     ∃ S_wt : β,
-      c ≤ S_wt ∧
+      t.leaves[1]'(by omega) ≤ S_wt ∧
       (deleteLeftmost t).leaves = t.leaves.tail ∧
-      (deleteLeftmost t).weight id + y = t.weight id ∧
-      t.weightedPathLength id = (deleteLeftmost t).weightedPathLength id + d • y + S_wt := by
-  induction t generalizing d y c with
+      (deleteLeftmost t).weight id + t.leaves[0]'(by omega) = t.weight id ∧
+      t.weightedPathLength id =
+        (deleteLeftmost t).weightedPathLength id +
+          ((depths t)[0]'(by rw [length_depths]; omega)) • t.leaves[0]'(by omega) + S_wt := by
+  induction t with
   | leaf _ => simp at h2
   | branch l r ihl _ =>
     cases l with
     | leaf a =>
-      have hr_nn : ∀ b ∈ r.leaves, 0 ≤ b := fun b hb =>
-        hnn b (CodeTree.leaves_branch _ _ ▸ List.mem_append_right _ hb)
       have h1r := r.one_le_length_leaves
-      have hd1 : d = 1 := by
-        rw [← hd, getElem_depths_branch_left (.leaf a) r (by simp)]
-        rfl
-      have hya : y = a := by
-        rw [← hy]
-        rfl
-      have hcr : c = r.leaves[0]'(by omega) := by
-        rw [← hc]
-        simp [CodeTree.leaves_branch, CodeTree.leaves_leaf]
-      have hc_le : c ≤ r.weight id := by
-        rw [hcr, CodeTree.weight_eq_sum_leaves, List.map_id]
-        exact List.single_le_sum hr_nn _ (List.getElem_mem _)
-      refine ⟨r.weight id, hc_le, by simp [deleteLeftmost],
-        by simp [deleteLeftmost, hya, add_comm], ?_⟩
-      rw [deleteLeftmost, hd1, hya, one_nsmul, CodeTree.weightedPathLength_branch,
-        CodeTree.weightedPathLength_leaf, CodeTree.weight_leaf, zero_add, id_eq]
-      ac_rfl
-    | branch l₁ l₂ =>
-      have h2l : 2 ≤ (CodeTree.branch l₁ l₂).leaves.length :=
-        CodeTree.two_le_length_leaves_of_branch l₁ l₂
-      have hl_nn : ∀ a ∈ (CodeTree.branch l₁ l₂).leaves, 0 ≤ a := fun a ha =>
-        hnn a (CodeTree.leaves_branch _ _ ▸ List.mem_append_left _ ha)
-      have hlen_br : (CodeTree.branch (.branch l₁ l₂) r).leaves.length =
-          (CodeTree.branch l₁ l₂).leaves.length + r.leaves.length := by
-        rw [CodeTree.leaves_branch, List.length_append]
-      set dl := (depths (.branch l₁ l₂))[0]'(by rw [length_depths]; omega)
-      have hd0 : d = dl + 1 := by
-        rw [← hd, getElem_depths_branch_left (.branch l₁ l₂) r (by omega)]
-      have hy0 : (CodeTree.branch l₁ l₂).leaves[0]'(by omega) = y := by
-        rw [← hy, getElem_leaves_branch_left (.branch l₁ l₂) r (by omega)]
-      have hc1 : (CodeTree.branch l₁ l₂).leaves[1]'(by omega) = c := by
-        rw [← hc, getElem_leaves_branch_left (.branch l₁ l₂) r (by omega)]
-      obtain ⟨S_wt, hc_le, hl_leaves, hl_wt, hl_wpl⟩ := ihl h2l hl_nn rfl hy0 hc1
-      refine ⟨S_wt, hc_le, ?_, ?_, ?_⟩
-      · rw [deleteLeftmost, CodeTree.leaves_branch, CodeTree.leaves_branch, hl_leaves,
-          List.tail_append_of_ne_nil (List.ne_nil_of_length_pos (by omega))]
-      · rw [deleteLeftmost, CodeTree.weight_branch, CodeTree.weight_branch, ← hl_wt]
+      refine ⟨r.weight id, ?_, by simp [deleteLeftmost], by simp [deleteLeftmost, add_comm], ?_⟩
+      · rw [CodeTree.weight_eq_sum_leaves, List.map_id]
+        simpa using List.single_le_sum (fun b hb => hnn b (by simp [hb])) _
+          (List.getElem_mem (n := 0) (by omega))
+      · rw [getElem_depths_branch_left (.leaf a) r (i := 0) (by simp)]
+        simp only [deleteLeftmost, depths_leaf, List.getElem_cons_zero, zero_add, one_nsmul,
+          CodeTree.leaves_branch, CodeTree.leaves_leaf, List.cons_append, List.nil_append,
+          CodeTree.weightedPathLength_branch, CodeTree.weightedPathLength_leaf,
+          CodeTree.weight_leaf, id_eq]
         ac_rfl
-      · rw [deleteLeftmost, hd0, CodeTree.weightedPathLength_branch id (.branch l₁ l₂) r,
+    | branch l₁ l₂ =>
+      have h2l := CodeTree.two_le_length_leaves_of_branch l₁ l₂
+      obtain ⟨S_wt, hc_le, hl_leaves, hl_wt, hl_wpl⟩ :=
+        ihl h2l (fun a ha => hnn a (CodeTree.leaves_branch _ _ ▸ List.mem_append_left _ ha))
+      refine ⟨S_wt, getElem_leaves_branch_left (.branch l₁ l₂) r (i := 1) (by omega) ▸ hc_le,
+        by simp [deleteLeftmost, hl_leaves, List.tail_append_of_ne_nil (CodeTree.leaves_ne_nil _)],
+        ?_, ?_⟩
+      · rw [getElem_leaves_branch_left (.branch l₁ l₂) r (i := 0) (by omega), deleteLeftmost,
+          CodeTree.weight_branch, CodeTree.weight_branch, ← hl_wt]
+        ac_rfl
+      · rw [getElem_leaves_branch_left (.branch l₁ l₂) r (i := 0) (by omega),
+          getElem_depths_branch_left (.branch l₁ l₂) r (i := 0) (by omega),
+          deleteLeftmost, CodeTree.weightedPathLength_branch id (.branch l₁ l₂) r,
           CodeTree.weightedPathLength_branch id (deleteLeftmost (.branch l₁ l₂)) r,
           hl_wpl, ← hl_wt, succ_nsmul]
         ac_rfl
@@ -794,8 +702,7 @@ grafting `r.leaves 0` onto `l` and deleting it from `r` equalizes the depths of 
 without increasing `weightedPathLength`. -/
 private theorem levelRight_cross {β : Type*} [AddCommMonoid β] [PartialOrder β]
     [IsOrderedAddMonoid β] (l r : CodeTree β) {k : ℕ}
-    (heq_m : k + 1 = l.leaves.length)
-    (hnn_r : ∀ a ∈ r.leaves, 0 ≤ a)
+    (heq_m : k + 1 = l.leaves.length) (hnn_r : ∀ a ∈ r.leaves, 0 ≤ a)
     (hlt : (depths (.branch l r))[k]'(by
         rw [length_depths, CodeTree.leaves_branch, List.length_append]
         have := r.one_le_length_leaves
@@ -812,69 +719,50 @@ private theorem levelRight_cross {β : Type*} [AddCommMonoid β] [PartialOrder �
       (depths t')[k]? = (depths t')[k + 1]? := by
   have h1l := l.one_le_length_leaves
   have h1r := r.one_le_length_leaves
-  have hlen_br : (CodeTree.branch l r).leaves.length = l.leaves.length + r.leaves.length := by
-    rw [CodeTree.leaves_branch, List.length_append]
-  have hk_eq : k = l.leaves.length - 1 := by omega
-  have hsub0 : k + 1 - l.leaves.length = 0 := by omega
-  set dl := (depths l)[l.leaves.length - 1]'(by rw [length_depths]; omega)
-  set dr := (depths r)[0]'(by rw [length_depths]; omega)
-  have hlt_lr : dl < dr := by
+  have hlt_lr : (depths l)[l.leaves.length - 1]'(Nat.lt_of_lt_of_eq
+        (Nat.sub_lt h1l Nat.zero_lt_one) (length_depths l).symm) <
+      (depths r)[0]'(length_depths r ▸ h1r) := by
     rw [getElem_depths_branch_left l r (by omega),
       getElem_depths_branch_right l r (by omega) (by omega)] at hlt
-    simp only [hsub0] at hlt
-    simp only [hk_eq] at hlt
-    exact Nat.lt_of_succ_lt_succ hlt
+    grind
   have h2r : 2 ≤ r.leaves.length := by
     cases r with
-    | leaf _ => simp [dr] at hlt_lr
+    | leaf _ => simp at hlt_lr
     | branch r₁ r₂ => exact CodeTree.two_le_length_leaves_of_branch r₁ r₂
   set y := r.leaves[0]'(by omega)
   obtain ⟨hl'_leaves, hl'_depths, hl'_wt, hl'_wpl⟩ := graftRightmost_spec l y rfl rfl
-  obtain ⟨S_wt, hc_le, hr'_leaves, hr'_wt, hr'_wpl⟩ := deleteLeftmost_spec r h2r hnn_r rfl rfl rfl
+  obtain ⟨S_wt, hc_le, hr'_leaves, hr'_wt, hr'_wpl⟩ := deleteLeftmost_spec r h2r hnn_r
   have hx_le_S : l.leaves[l.leaves.length - 1]'(by omega) ≤ S_wt := by
-    have h' := hle (by rw [hlen_br]; omega)
+    have h' := hle (by grind [CodeTree.leaves_branch])
     rw [getElem_leaves_branch_left l r (by omega),
-      getElem_leaves_branch_right l r (by omega) (by omega)] at h'
-    have hsub1 : k + 2 - l.leaves.length = 1 := by omega
-    simp only [hsub1] at h'
-    simp only [hk_eq] at h'
+      getElem_leaves_branch_right l r (by omega) (by omega),
+      show l.leaves[k]'(by omega) = l.leaves[l.leaves.length - 1]'(by omega) by grind,
+      show r.leaves[k + 2 - l.leaves.length]'(by omega) = r.leaves[1]'(by omega) by grind] at h'
     exact h'.trans hc_le
   refine ⟨.branch (graftRightmost y l) (deleteLeftmost r), ?_, ?_, ?_⟩
   · rw [CodeTree.leaves_branch, CodeTree.leaves_branch, hl'_leaves, hr'_leaves,
       List.append_assoc, List.singleton_append]
-    cases hr : r.leaves with
-    | nil => simp [hr] at h2r
-    | cons a as => simp [y, hr]
+    dsimp only [y]
+    rw [← List.head_eq_getElem_zero r.leaves_ne_nil, List.cons_head_tail]
   · have hwt_eq : (graftRightmost y l).weight id + (deleteLeftmost r).weight id =
         l.weight id + r.weight id := by
       rw [hl'_wt, ← hr'_wt]
       dsimp only [y]
       ac_rfl
-    have hnsmul : (dl + 1) • y ≤ dr • y :=
-      nsmul_le_nsmul_left (hnn_r y (List.getElem_mem _)) (by omega)
+    have hnsmul := nsmul_le_nsmul_left (hnn_r y (List.getElem_mem _))
+      (show (depths l)[l.leaves.length - 1]'(by rw [length_depths]; omega) + 1 ≤
+        (depths r)[0]'(by rw [length_depths]; omega) by omega)
     rw [CodeTree.weightedPathLength_branch, CodeTree.weightedPathLength_branch, hwt_eq,
       hl'_wpl, hr'_wpl]
-    refine add_le_add ?_ le_rfl
-    calc l.weightedPathLength id + (dl + 1) • y + l.leaves[l.leaves.length - 1]'(by omega) +
-            (deleteLeftmost r).weightedPathLength id
-        = (l.weightedPathLength id + (deleteLeftmost r).weightedPathLength id) +
-            ((dl + 1) • y + l.leaves[l.leaves.length - 1]'(by omega)) := by
-              dsimp only [dl, y]
-              ac_rfl
-      _ ≤ (l.weightedPathLength id + (deleteLeftmost r).weightedPathLength id) +
-            (dr • y + S_wt) := add_le_add le_rfl (add_le_add hnsmul hx_le_S)
-      _ = l.weightedPathLength id +
-            ((deleteLeftmost r).weightedPathLength id + dr • y + S_wt) := by
-              dsimp only [dr, y]
-              ac_rfl
-  · have hlen_dl : ((depths l).dropLast.map (· + 1)).length = k := by
-      rw [List.length_map, List.length_dropLast, length_depths]
-      omega
+    have hsum := add_le_add
+      (le_refl (l.weightedPathLength id + (deleteLeftmost r).weightedPathLength id))
+      (add_le_add hnsmul hx_le_S)
+    exact add_le_add (by convert hsum using 1 <;> ac_rfl) le_rfl
+  · have hlen_dl : ((depths l).dropLast.map (· + 1)).length = k := by simp; omega
     rw [depths_branch, hl'_depths, List.map_append, List.append_assoc]
     conv_lhs => rw [List.getElem?_append_right (by omega), hlen_dl]
     conv_rhs => rw [List.getElem?_append_right (by omega), hlen_dl]
-    rw [Nat.sub_self, Nat.add_sub_cancel_left]
-    rfl
+    simp
 
 /-- If adjacent leaves `k, k + 1` satisfy `depths[k] < depths[k + 1]` and
 `ws[k] ≤ ws[k + 2]` (whenever `k + 2 < ws.length`), there is a tree `t'` with the same leaves,
@@ -892,65 +780,45 @@ private theorem levelRight_le {β : Type*} [AddCommMonoid β] [PartialOrder β] 
   induction t generalizing k with
   | leaf _ => simp at hk
   | branch l r ihl ihr =>
-    have hnn_l : ∀ a ∈ l.leaves, 0 ≤ a := fun a ha =>
-      hnn a (CodeTree.leaves_branch l r ▸ List.mem_append_left _ ha)
-    have hnn_r : ∀ a ∈ r.leaves, 0 ≤ a := fun a ha =>
-      hnn a (CodeTree.leaves_branch l r ▸ List.mem_append_right _ ha)
-    have hlen_l : ((depths l).map (· + 1)).length = l.leaves.length := by
-      rw [List.length_map, length_depths]
-    have hlen_br : (CodeTree.branch l r).leaves.length = l.leaves.length + r.leaves.length := by
-      rw [CodeTree.leaves_branch, List.length_append]
+    have hnn_r : ∀ a ∈ r.leaves, 0 ≤ a := fun a ha => hnn a (by simp [ha])
+    simp only [CodeTree.leaves_branch, List.length_append] at hk
     rcases lt_trichotomy (k + 1) l.leaves.length with hlt_m | heq_m | hgt_m
-    · -- Both `k` and `k + 1` lie in the left subtree `l`.
-      have hlt_l : (depths l)[k]'(by rw [length_depths]; omega) <
+    · have hlt_l : (depths l)[k]'(by rw [length_depths]; omega) <
           (depths l)[k + 1]'(by rw [length_depths]; omega) := by
         rw [getElem_depths_branch_left l r (by omega),
           getElem_depths_branch_left l r (by omega)] at hlt
         omega
-      have hle_l : ∀ h2 : k + 2 < l.leaves.length,
-          l.leaves[k]'(by omega) ≤ l.leaves[k + 2]'h2 := by
-        intro h2
-        have h' := hle (by rw [hlen_br]; omega)
-        rwa [getElem_leaves_branch_left l r (by omega), getElem_leaves_branch_left l r h2] at h'
-      obtain ⟨l', hl'_leaves, hl'_wpl, hl'_eq⟩ := ihl hlt_m hnn_l hlt_l hle_l
-      have hwt : l'.weight id = l.weight id := by
-        rw [CodeTree.weight_eq_sum_leaves, CodeTree.weight_eq_sum_leaves, hl'_leaves]
-      have hlen_l' : ((depths l').map (· + 1)).length = l.leaves.length := by
-        rw [List.length_map, length_depths, hl'_leaves]
+      obtain ⟨l', hl'_leaves, hl'_wpl, hl'_eq⟩ := ihl hlt_m (fun a ha => hnn a (by simp [ha])) hlt_l
+        fun h2 => by
+          have h' := hle (by simp; omega)
+          rwa [getElem_leaves_branch_left l r (by omega), getElem_leaves_branch_left l r h2] at h'
       refine ⟨.branch l' r, by simp [hl'_leaves], ?_, ?_⟩
-      · simp only [CodeTree.weightedPathLength_branch, hwt]
+      · simp only [CodeTree.weightedPathLength_branch,
+          CodeTree.weight_eq_of_leaves_perm id (List.Perm.of_eq hl'_leaves)]
         exact add_le_add (add_le_add hl'_wpl le_rfl) le_rfl
-      · rw [depths_branch, List.getElem?_append_left (by omega),
-          List.getElem?_append_left (by omega), List.getElem?_map, List.getElem?_map, hl'_eq]
-    · -- `k` and `k + 1` straddle the root branch between `l` and `r`.
-      exact levelRight_cross l r heq_m hnn_r hlt hle
-    · -- Both `k` and `k + 1` lie in the right subtree `r`.
-      set k' := k - l.leaves.length
-      have hk' : k' + 1 < r.leaves.length := by omega
+      · rw [depths_branch, List.getElem?_append_left (by simp [hl'_leaves]; omega),
+          List.getElem?_append_left (by simp [hl'_leaves]; omega),
+          List.getElem?_map, List.getElem?_map, hl'_eq]
+    · exact levelRight_cross l r heq_m hnn_r hlt hle
+    · set k' := k - l.leaves.length
       have hsub1 : k + 1 - l.leaves.length = k' + 1 := by omega
       have hlt_r : (depths r)[k']'(by rw [length_depths]; omega) <
           (depths r)[k' + 1]'(by rw [length_depths]; omega) := by
         rw [getElem_depths_branch_right l r (by omega) (by omega),
           getElem_depths_branch_right l r (by omega) (by omega)] at hlt
-        simp only [hsub1] at hlt
-        exact Nat.lt_of_succ_lt_succ hlt
-      have hle_r : ∀ h2 : k' + 2 < r.leaves.length,
-          r.leaves[k']'(by omega) ≤ r.leaves[k' + 2]'h2 := by
-        intro h2
-        have h' := hle (by rw [hlen_br]; omega)
+        grind
+      obtain ⟨r', hr'_leaves, hr'_wpl, hr'_eq⟩ := ihr (by omega) hnn_r hlt_r fun h2 => by
+        have h' := hle (by simp; omega)
         rw [getElem_leaves_branch_right l r (by omega) (by omega),
           getElem_leaves_branch_right l r (by omega) (by omega)] at h'
-        have hsub2 : k + 2 - l.leaves.length = k' + 2 := by omega
-        simpa only [hsub2] using h'
-      obtain ⟨r', hr'_leaves, hr'_wpl, hr'_eq⟩ := ihr hk' hnn_r hlt_r hle_r
-      have hwt : r'.weight id = r.weight id := by
-        rw [CodeTree.weight_eq_sum_leaves, CodeTree.weight_eq_sum_leaves, hr'_leaves]
+        simpa only [show k + 2 - l.leaves.length = k' + 2 by omega] using h'
       refine ⟨.branch l r', by simp [hr'_leaves], ?_, ?_⟩
-      · simp only [CodeTree.weightedPathLength_branch, hwt]
+      · simp only [CodeTree.weightedPathLength_branch,
+          CodeTree.weight_eq_of_leaves_perm id (List.Perm.of_eq hr'_leaves)]
         exact add_le_add (add_le_add le_rfl hr'_wpl) le_rfl
-      · rw [depths_branch, List.getElem?_append_right (by omega),
-          List.getElem?_append_right (by omega), hlen_l, List.getElem?_map, List.getElem?_map,
-          hsub1, hr'_eq]
+      · rw [depths_branch, List.getElem?_append_right (by simp; omega),
+          List.getElem?_append_right (by simp; omega), List.length_map, length_depths,
+          List.getElem?_map, List.getElem?_map, hsub1, hr'_eq]
 
 /-- **Step A0**: given an optimal alphabetic tree `T` on `ws` and an index `k` with
 `k + 1 < ws.length`, `k + 2 < ws.length → ws[k] ≤ ws[k + 2]`, and
@@ -965,71 +833,49 @@ theorem exists_equal_depth_optimal {β : Type*}
     ∃ T₁ : CodeTree β, IsAlphabeticOptimal id ws T₁ ∧ ∃ d' : ℕ,
       (depths T₁)[k]? = some (d' + 1) ∧ (depths T₁)[k + 1]? = some (d' + 1) := by
   have hT_leaves : T.leaves = ws := hopt.1
-  have hT_len : T.leaves.length = ws.length := by rw [hT_leaves]
-  have hT_dlen : (depths T).length = ws.length := by rw [length_depths, hT_len]
+  have hT_len : T.leaves.length = ws.length := congrArg List.length hT_leaves
+  have hT_dlen : (depths T).length = ws.length := by rw [length_depths, hT_leaves]
   have hmk : ∀ T₁ : CodeTree β, T₁.leaves = ws →
       T₁.weightedPathLength id ≤ T.weightedPathLength id →
       (depths T₁)[k]? = (depths T₁)[k + 1]? →
       ∃ T₁' : CodeTree β, IsAlphabeticOptimal id ws T₁' ∧ ∃ d' : ℕ,
-        (depths T₁')[k]? = some (d' + 1) ∧ (depths T₁')[k + 1]? = some (d' + 1) := by
-    intro T₁ hL hW hE
-    have hT₁_len : T₁.leaves.length = ws.length := by rw [hL]
-    have hT₁_dlen : (depths T₁).length = ws.length := by rw [length_depths, hT₁_len]
-    have hpos : 1 ≤ (depths T₁)[k]'(by omega) :=
-      pos_of_mem_depths_of_two_le (by omega) (List.getElem_mem _)
-    have hqk : (depths T₁)[k]? = some (((depths T₁)[k]'(by omega) - 1) + 1) := by
-      rw [List.getElem?_eq_getElem (by omega)]
-      congr 1
-      omega
-    exact ⟨T₁, ⟨hL, fun t' ht' => hW.trans (hopt.2 t' ht')⟩,
-      (depths T₁)[k]'(by omega) - 1, hqk, hE.symm.trans hqk⟩
-  rcases lt_trichotomy
-      ((depths T)[k]'(by omega))
-      ((depths T)[k + 1]'(by omega)) with hlt | heq | hgt
-  · -- Case 1: `depths[k] < depths[k + 1]`; equalize directly via `levelRight_le`.
-    obtain ⟨T₁, hL, hW, hE⟩ := levelRight_le T (by omega) (hT_leaves ▸ hnn) hlt
-      (fun h2 => by simpa only [hT_leaves] using hright (by omega))
+        (depths T₁')[k]? = some (d' + 1) ∧ (depths T₁')[k + 1]? = some (d' + 1) :=
+    fun T₁ hL hW hE => by
+      have hT₁_dlen : (depths T₁).length = ws.length := by rw [length_depths, hL]
+      have hpos : 1 ≤ (depths T₁)[k]'(by omega) :=
+        pos_of_mem_depths_of_two_le (hL.symm ▸ by omega) (List.getElem_mem _)
+      have hqk : (depths T₁)[k]? = some (((depths T₁)[k]'(by omega) - 1) + 1) := by
+        rw [List.getElem?_eq_getElem (by omega), Nat.sub_add_cancel hpos]
+      exact ⟨T₁, ⟨hL, fun t' ht' => hW.trans (hopt.2 t' ht')⟩, _, hqk, hE.symm.trans hqk⟩
+  rcases lt_trichotomy ((depths T)[k]'(by omega)) ((depths T)[k + 1]'(by omega)) with
+    hlt | heq | hgt
+  · obtain ⟨T₁, hL, hW, hE⟩ := levelRight_le T (hT_leaves.symm ▸ hk) (hT_leaves ▸ hnn) hlt
+      fun h2 => by simpa only [hT_leaves] using hright (hT_leaves ▸ h2)
     exact hmk T₁ (hL.trans hT_leaves) hW hE
-  · -- Case 2: already equal depth.
-    refine hmk T hT_leaves le_rfl ?_
+  · refine hmk T hT_leaves le_rfl ?_
     rw [List.getElem?_eq_getElem (by omega), List.getElem?_eq_getElem (by omega), heq]
-  · -- Case 3: `depths[k] > depths[k + 1]`; reflect via `mirror`, apply `levelRight_le`, reflect.
-    let M := mirror T
-    have hM_leaves : M.leaves = ws.reverse := by rw [leaves_mirror, hT_leaves]
-    have hM_len : M.leaves.length = ws.length := by rw [hM_leaves, List.length_reverse]
-    have hM_dlen : (depths M).length = ws.length := by rw [length_depths, hM_len]
+  · let M := mirror T
     let m := ws.length - 2 - k
-    have hm0 : T.leaves.length - 1 - m = k + 1 := by omega
-    have hm1 : T.leaves.length - 1 - (m + 1) = k := by omega
-    have hlt_M : (depths M)[m]'(by omega) < (depths M)[m + 1]'(by omega) := by
-      rw [getElem_mirror_depths, getElem_mirror_depths]
-      simpa only [hm0, hm1] using hgt
-    have hle_M : ∀ h2 : m + 2 < M.leaves.length,
-        M.leaves[m]'(by omega) ≤ M.leaves[m + 2]'h2 := by
-      intro h2
-      rw [getElem_mirror_leaves, getElem_mirror_leaves]
-      have hm0' : ws.length - 1 - m = k + 1 := by omega
-      have hm2' : ws.length - 1 - (m + 2) = k - 1 := by omega
-      have h' := hleft (by omega)
-      simp only [hT_leaves]
-      simpa only [hm0', hm2'] using h'
-    have hM_nn : ∀ a ∈ M.leaves, 0 ≤ a := fun a ha =>
-      hnn a (List.mem_reverse.mp (hM_leaves ▸ ha))
-    obtain ⟨M', hM'_leaves, hM'_wpl, hM'_eq⟩ := levelRight_le M (by omega) hM_nn hlt_M hle_M
-    let T₁ := mirror M'
-    have hT₁_leaves : T₁.leaves = ws := by
-      rw [leaves_mirror, hM'_leaves, hM_leaves, List.reverse_reverse]
-    have hT₁_wpl : T₁.weightedPathLength id ≤ T.weightedPathLength id := by
-      simpa [T₁, M, weightedPathLength_mirror] using hM'_wpl
+    have hM_leaves : M.leaves = ws.reverse := by rw [leaves_mirror, hT_leaves]
+    have hM_len : M.leaves.length = ws.length := by simp [hM_leaves]
+    obtain ⟨M', hM'_leaves, hM'_wpl, hM'_eq⟩ := levelRight_le M (k := m) (by omega)
+      (fun a ha => hnn a (List.mem_reverse.mp (hM_leaves ▸ ha)))
+      (by
+        rw [getElem_mirror_depths, getElem_mirror_depths]
+        simpa only [show T.leaves.length - 1 - m = k + 1 by omega,
+          show T.leaves.length - 1 - (m + 1) = k by omega] using hgt)
+      fun h2 => by
+        rw [getElem_mirror_leaves, getElem_mirror_leaves]
+        simpa only [hT_leaves, show ws.length - 1 - m = k + 1 by omega,
+          show ws.length - 1 - (m + 2) = k - 1 by omega] using hleft (by omega)
     have hM'_len : M'.leaves.length = ws.length := by rw [hM'_leaves, hM_len]
     have hM'_dlen : (depths M').length = ws.length := by rw [length_depths, hM'_len]
-    have hk0 : M'.leaves.length - 1 - k = m + 1 := by omega
-    have hk1 : M'.leaves.length - 1 - (k + 1) = m := by omega
-    have hT₁_eq : (depths T₁)[k]? = (depths T₁)[k + 1]? := by
-      rw [depths_mirror, List.getElem?_reverse (by omega), List.getElem?_reverse (by omega),
-        length_depths, hk0, hk1]
-      exact hM'_eq.symm
-    exact hmk T₁ hT₁_leaves hT₁_wpl hT₁_eq
+    refine hmk (mirror M') (by simp [leaves_mirror, hM'_leaves, hM_leaves])
+      (by simpa [M, weightedPathLength_mirror] using hM'_wpl) ?_
+    rw [depths_mirror, List.getElem?_reverse (by omega), List.getElem?_reverse (by omega),
+      length_depths, show M'.leaves.length - 1 - k = m + 1 by omega,
+      show M'.leaves.length - 1 - (k + 1) = m by omega]
+    exact hM'_eq.symm
 
 end DepthEqualization
 
@@ -1044,11 +890,10 @@ theorem eq_leaf_of_depth_zero {u : CodeTree α} {j : ℕ}
     u = .leaf (u.leaves[j]'hj) ∧ j = 0 := by
   cases u with
   | leaf a =>
-    simp only [CodeTree.leaves_leaf, List.length_singleton] at hj
-    obtain rfl : j = 0 := by omega
+    obtain rfl : j = 0 := by simp at hj; omega
     exact ⟨rfl, rfl⟩
   | branch l r =>
-    have hpos := pos_of_mem_depths_of_two_le (CodeTree.two_le_length_leaves_of_branch l r)
+    have := pos_of_mem_depths_of_two_le (CodeTree.two_le_length_leaves_of_branch l r)
       (List.getElem_mem (by rwa [length_depths]))
     omega
 
@@ -1060,19 +905,14 @@ theorem eq_branch_leaf_right_of_nonlast_depth_one {u : CodeTree α} {j : ℕ}
   cases u with
   | leaf _ => simp at hj
   | branch l r =>
-    have h1l := l.one_le_length_leaves
-    have hlen_br : (CodeTree.branch l r).leaves.length = l.leaves.length + r.leaves.length := by
-      rw [CodeTree.leaves_branch, List.length_append]
+    simp only [CodeTree.leaves_branch, List.length_append] at hj
     by_cases hlt : j < l.leaves.length
-    · have hdl : (depths l)[j]'(by rwa [length_depths]) = 0 := by
-        rw [getElem_depths_branch_left l r hlt] at hd
-        omega
-      obtain ⟨hl, hj0⟩ := eq_leaf_of_depth_zero hlt hdl
-      subst hj0
+    · rw [getElem_depths_branch_left l r hlt] at hd
+      obtain ⟨hl, rfl⟩ := eq_leaf_of_depth_zero hlt (by omega)
       cases l with
       | branch _ _ => simp at hl
-      | leaf a => exact ⟨rfl, r, rfl⟩
-    · have hpos := pos_of_mem_depths_of_two_le (by omega : 2 ≤ r.leaves.length)
+      | leaf _ => exact ⟨rfl, r, rfl⟩
+    · have := pos_of_mem_depths_of_two_le (by omega : 2 ≤ r.leaves.length)
         (List.getElem_mem (l := depths r) (n := j - l.leaves.length)
           (by rw [length_depths]; omega))
       rw [getElem_depths_branch_right l r (by omega) (by omega)] at hd
@@ -1084,24 +924,12 @@ theorem eq_branch_leaf_leaf_of_adj_depth_one {u : CodeTree α} {j : ℕ}
     (hd1 : (depths u)[j + 1]'(by rwa [length_depths]) = 1) :
     j = 0 ∧ u = .branch (.leaf (u.leaves[j]'(by omega))) (.leaf (u.leaves[j + 1]'hj)) := by
   obtain ⟨rfl, r, hu⟩ := eq_branch_leaf_right_of_nonlast_depth_one hj hd0
-  set a := u.leaves[0]'(by omega)
-  have h1r := r.one_le_length_leaves
-  have hdr : (depths r)[0]'(by rw [length_depths]; omega) = 0 := by
-    simp only [hu] at hd1
-    rw [getElem_depths_branch_right (.leaf a) r (by simp) (by simp; omega)
-      (hbr := by
-        rw [length_depths, CodeTree.leaves_branch, CodeTree.leaves_leaf,
-          List.length_append, List.length_singleton]
-        omega)] at hd1
-    simp only [CodeTree.leaves_leaf, List.length_singleton, Nat.sub_self] at hd1
-    omega
-  obtain ⟨hr, _⟩ := eq_leaf_of_depth_zero (by omega) hdr
-  refine ⟨rfl, ?_⟩
-  have h1 : u.leaves[1]'hj = r.leaves[0]'(by omega) := by
-    simp only [hu, CodeTree.leaves_branch, CodeTree.leaves_leaf, List.cons_append, List.nil_append,
-      List.getElem_cons_succ]
-  rw [h1, ← hr]
-  exact hu
+  generalize ha : u.leaves[0]'(by omega) = a at hu
+  subst hu
+  simp only [depths_branch, depths_leaf, List.map_cons, List.map_nil, List.cons_append,
+    List.nil_append, List.getElem_cons_succ, List.getElem_map] at hd1
+  obtain ⟨hr, -⟩ := eq_leaf_of_depth_zero (j := 0) (by simpa using hj) (by omega)
+  exact ⟨rfl, by simpa using congrArg (CodeTree.branch (.leaf a)) hr⟩
 
 theorem eq_branch_leaf_right_of_first_depth_one {u : CodeTree α}
     (hd0 : (depths u)[0]'(by
@@ -1112,13 +940,11 @@ theorem eq_branch_leaf_right_of_first_depth_one {u : CodeTree α}
       u = .branch (.leaf (u.leaves[0]'(by
         have := u.one_le_length_leaves
         omega))) r := by
-  have h2u : 1 < u.leaves.length := by
-    cases u with
-    | leaf _ => simp at hd0
-    | branch l r =>
-      have := CodeTree.two_le_length_leaves_of_branch l r
-      omega
-  exact (eq_branch_leaf_right_of_nonlast_depth_one h2u hd0).2
+  cases u with
+  | leaf _ => simp at hd0
+  | branch l r =>
+    exact (eq_branch_leaf_right_of_nonlast_depth_one
+      (by have := CodeTree.two_le_length_leaves_of_branch l r; omega) hd0).2
 
 theorem eq_branch_left_leaf_of_last_depth_one {u : CodeTree α}
     (hd : (depths u)[u.leaves.length - 1]'(by

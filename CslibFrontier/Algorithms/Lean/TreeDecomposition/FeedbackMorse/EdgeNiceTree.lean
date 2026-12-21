@@ -43,41 +43,25 @@ theorem sublist_idxOf_lt_iff {V : Type*} [DecidableEq V] {l₁ l₂ : List V}
   induction hsub with
   | slnil => simp at ha
   | @cons xs ys x h ih =>
-    obtain ⟨hx_not_ys, hys_nodup⟩ := List.nodup_cons.mp hnodup
-    have hax : a ≠ x := fun h' => hx_not_ys (h' ▸ h.subset ha)
-    have hbx : b ≠ x := fun h' => hx_not_ys (h' ▸ h.subset hb)
-    rw [List.idxOf_cons_ne ys hax.symm, List.idxOf_cons_ne ys hbx.symm]
-    exact (ih hys_nodup ha hb).trans ⟨Nat.succ_lt_succ, Nat.lt_of_succ_lt_succ⟩
+    obtain ⟨hx, hnd⟩ := List.nodup_cons.mp hnodup
+    simpa [List.idxOf_cons_ne _ (show x ≠ a from fun e => hx (e ▸ h.subset ha)),
+      List.idxOf_cons_ne _ (show x ≠ b from fun e => hx (e ▸ h.subset hb))] using ih hnd ha hb
   | @cons_cons xs ys x h ih =>
-    obtain ⟨hx_not_ys, hys_nodup⟩ := List.nodup_cons.mp hnodup
-    have hx_not_xs : x ∉ xs := fun hmem => hx_not_ys (h.subset hmem)
+    obtain ⟨hx, hnd⟩ := List.nodup_cons.mp hnodup
     rcases List.mem_cons.mp ha with rfl | ha' <;> rcases List.mem_cons.mp hb with rfl | hb'
     · simp
-    · have hba : b ≠ a := fun h' => hx_not_xs (h' ▸ hb')
-      rw [List.idxOf_cons_self, List.idxOf_cons_self,
-        List.idxOf_cons_ne xs hba.symm, List.idxOf_cons_ne ys hba.symm]
-      simp
-    · have hab : a ≠ b := fun h' => hx_not_xs (h' ▸ ha')
-      rw [List.idxOf_cons_self, List.idxOf_cons_self,
-        List.idxOf_cons_ne xs hab.symm, List.idxOf_cons_ne ys hab.symm]
-      simp
-    · have hax : a ≠ x := fun h' => hx_not_xs (h' ▸ ha')
-      have hbx : b ≠ x := fun h' => hx_not_xs (h' ▸ hb')
-      rw [List.idxOf_cons_ne xs hax.symm, List.idxOf_cons_ne xs hbx.symm,
-        List.idxOf_cons_ne ys hax.symm, List.idxOf_cons_ne ys hbx.symm]
-      exact ⟨fun hlt => Nat.succ_lt_succ ((ih hys_nodup ha' hb').mp (Nat.lt_of_succ_lt_succ hlt)),
-        fun hlt => Nat.succ_lt_succ ((ih hys_nodup ha' hb').mpr (Nat.lt_of_succ_lt_succ hlt))⟩
+    · simp [List.idxOf_cons_ne _ (show a ≠ b from fun e => hx (e ▸ h.subset hb'))]
+    · simp [List.idxOf_cons_ne _ (show b ≠ a from fun e => hx (e ▸ h.subset ha'))]
+    · simpa [List.idxOf_cons_ne _ (show x ≠ a from fun e => hx (e ▸ h.subset ha')),
+        List.idxOf_cons_ne _ (show x ≠ b from fun e => hx (e ▸ h.subset hb'))] using
+        ih hnd ha' hb'
 
 /-- Filtering `g.insertIdx i v` away from `v` recovers `g` whenever `v ∉ g` and `i ≤ g.length`. -/
 theorem filter_ne_insertIdx {V : Type*} [DecidableEq V] {g : List V} {v : V} (hv : v ∉ g)
     {i : ℕ} (hi : i ≤ g.length) : (g.insertIdx i v).filter (· ≠ v) = g := by
   rw [List.insertIdx_eq_take_append_cons_drop v hi, List.filter_append,
-    List.filter_cons_of_neg (by simp)]
-  have htake : (g.take i).filter (· ≠ v) = g.take i :=
-    List.filter_eq_self.mpr fun x hx => decide_eq_true fun h => hv (h ▸ List.mem_of_mem_take hx)
-  have hdrop : (g.drop i).filter (· ≠ v) = g.drop i :=
-    List.filter_eq_self.mpr fun x hx => decide_eq_true fun h => hv (h ▸ List.mem_of_mem_drop hx)
-  rw [htake, hdrop, List.take_append_drop]
+    List.filter_cons_of_neg (by simp), ← List.filter_append, List.take_append_drop]
+  exact List.filter_eq_self.mpr fun x hx => decide_eq_true fun h => hv (h ▸ hx)
 
 /-! ### Directed arc semantics on `SimpleGraph.EdgeNiceTree` -/
 
@@ -156,21 +140,18 @@ theorem DigraphValid.adj_mem_subtreeVerts {t : SimpleGraph.EdgeNiceTree V} (ht :
   induction t with
   | leaf => exact hab.elim
   | introduceVertex _ _ ih =>
-    obtain ⟨ha, hb, hne⟩ := ih ht.2 hab
-    exact ⟨Finset.mem_insert_of_mem ha, Finset.mem_insert_of_mem hb, hne⟩
-  | introduceEdge u v c ih =>
-    obtain ⟨hu, hv, hne_uv, _, hc⟩ := ht
-    rcases hab with hc_ab | ⟨rfl, rfl⟩
-    · exact ih hc hc_ab
-    · exact ⟨c.bag_subset_subtreeVerts hu, c.bag_subset_subtreeVerts hv, hne_uv⟩
+    exact (ih ht.2 hab).imp Finset.mem_insert_of_mem (And.imp_left Finset.mem_insert_of_mem)
+  | introduceEdge _ _ c ih =>
+    rcases hab with hab | ⟨rfl, rfl⟩
+    · exact ih ht.2.2.2.2 hab
+    · exact ⟨c.bag_subset_subtreeVerts ht.1, c.bag_subset_subtreeVerts ht.2.1, ht.2.2.1⟩
   | forget _ _ ih => exact ih ht.2 hab
   | join _ _ ihL ihR =>
-    obtain ⟨_, _, _, hl, hr⟩ := ht
-    rcases hab with hl_ab | hr_ab
-    · obtain ⟨ha, hb, hne⟩ := ihL hl hl_ab
-      exact ⟨Finset.mem_union_left _ ha, Finset.mem_union_left _ hb, hne⟩
-    · obtain ⟨ha, hb, hne⟩ := ihR hr hr_ab
-      exact ⟨Finset.mem_union_right _ ha, Finset.mem_union_right _ hb, hne⟩
+    exact hab.elim
+      (fun h => (ihL ht.2.2.2.1 h).imp (Finset.mem_union_left _)
+        (And.imp_left (Finset.mem_union_left _)))
+      (fun h => (ihR ht.2.2.2.2 h).imp (Finset.mem_union_right _)
+        (And.imp_left (Finset.mem_union_right _)))
 
 end Decidable
 
@@ -185,42 +166,33 @@ private def addArcList {V : Type*} :
   | [], t => t
   | (u, v) :: es, t => .introduceEdge u v (addArcList es t)
 
-private theorem addArcList_bag {V : Type*} [DecidableEq V] (es : List (V × V))
+@[local simp] private theorem addArcList_bag {V : Type*} [DecidableEq V] (es : List (V × V))
     (t : SimpleGraph.EdgeNiceTree V) : (addArcList es t).bag = t.bag := by
-  induction es with
-  | nil => rfl
-  | cons _ _ ih => exact ih
+  induction es <;> simp [addArcList, SimpleGraph.EdgeNiceTree.bag, *]
 
-private theorem addArcList_subtreeVerts {V : Type*} [DecidableEq V] (es : List (V × V))
-    (t : SimpleGraph.EdgeNiceTree V) : (addArcList es t).subtreeVerts = t.subtreeVerts := by
-  induction es with
-  | nil => rfl
-  | cons _ _ ih => exact ih
+@[local simp] private theorem addArcList_subtreeVerts {V : Type*} [DecidableEq V]
+    (es : List (V × V)) (t : SimpleGraph.EdgeNiceTree V) :
+    (addArcList es t).subtreeVerts = t.subtreeVerts := by
+  induction es <;> simp [addArcList, SimpleGraph.EdgeNiceTree.subtreeVerts, *]
 
 private theorem addArcList_size {V : Type*} (es : List (V × V)) (t : SimpleGraph.EdgeNiceTree V) :
     (addArcList es t).size = t.size + es.length := by
   induction es with
   | nil => simp [addArcList]
-  | cons _ _ ih =>
-    simp only [addArcList, SimpleGraph.EdgeNiceTree.size, List.length_cons, ih]
-    omega
+  | cons _ _ ih => simp [addArcList, SimpleGraph.EdgeNiceTree.size, ih]; omega
 
-private theorem addArcList_maxBagCard {V : Type*} [DecidableEq V] (es : List (V × V))
+@[local simp] private theorem addArcList_maxBagCard {V : Type*} [DecidableEq V] (es : List (V × V))
     (t : SimpleGraph.EdgeNiceTree V) : (addArcList es t).maxBagCard = t.maxBagCard := by
-  induction es with
-  | nil => rfl
-  | cons _ _ ih => exact ih
+  induction es <;> simp [addArcList, SimpleGraph.EdgeNiceTree.maxBagCard, *]
 
-private theorem addArcList_processedGraph_adj {V : Type*} (es : List (V × V))
+@[local simp] private theorem addArcList_processedGraph_adj {V : Type*} (es : List (V × V))
     (t : SimpleGraph.EdgeNiceTree V) (a b : V) :
     (processedGraph (addArcList es t)).Adj a b ↔ (processedGraph t).Adj a b ∨ (a, b) ∈ es := by
   induction es with
   | nil => simp [addArcList]
   | cons e _ ih =>
     rcases e with ⟨u, v⟩
-    simp only [addArcList, processedGraph, Digraph.sup_adj, ih, singleArc_adj, List.mem_cons,
-      Prod.mk.injEq]
-    tauto
+    simp [addArcList, ih, or_comm, or_assoc]
 
 private theorem addArcList_valid {V : Type*} [DecidableEq V] {es : List (V × V)}
     {t : SimpleGraph.EdgeNiceTree V} (hnodup : es.Nodup) (ht : DigraphValid t)
@@ -230,16 +202,10 @@ private theorem addArcList_valid {V : Type*} [DecidableEq V] {es : List (V × V)
   induction es with
   | nil => exact ht
   | cons e es ih =>
-    rcases e with ⟨u, v⟩
-    obtain ⟨hnot_mem, hnd⟩ := List.nodup_cons.mp hnodup
-    obtain ⟨hu, hv, hne, hnot_adj⟩ := hes (u, v) (by simp)
-    refine ⟨?_, ?_, hne, ?_, ih hnd fun p hp => hes p (List.mem_cons_of_mem _ hp)⟩
-    · rw [addArcList_bag]; exact hu
-    · rw [addArcList_bag]; exact hv
-    · rw [addArcList_processedGraph_adj]
-      rintro (hadj | hmem)
-      · exact hnot_adj hadj
-      · exact hnot_mem hmem
+    obtain ⟨hnm, hnd⟩ := List.nodup_cons.mp hnodup
+    obtain ⟨hu, hv, hne, hadj⟩ := hes e List.mem_cons_self
+    exact ⟨by simpa using hu, by simpa using hv, hne, by simp [hadj, hnm],
+      ih hnd fun p hp => hes p (List.mem_cons_of_mem _ hp)⟩
 
 /-- The arcs of `D` between `v` and the other vertices of `B`, in either direction. -/
 private noncomputable def introArcs {V : Type*} [DecidableEq V] (D : _root_.Digraph V) (v : V)
@@ -278,18 +244,17 @@ variable {V : Type*} [DecidableEq V] (D : _root_.Digraph V)
 
 @[simp] private theorem refineNiceTree_bag (T : SimpleGraph.NiceTree V) :
     (refineNiceTree D T).bag = T.bag := by
-  induction T <;> simp_all [refineNiceTree, SimpleGraph.NiceTree.bag,
-    SimpleGraph.EdgeNiceTree.bag, addArcList_bag]
+  induction T <;> simp [refineNiceTree, SimpleGraph.NiceTree.bag, SimpleGraph.EdgeNiceTree.bag, *]
 
 @[simp] private theorem refineNiceTree_subtreeVerts (T : SimpleGraph.NiceTree V) :
     (refineNiceTree D T).subtreeVerts = T.subtreeVerts := by
-  induction T <;> simp_all [refineNiceTree, SimpleGraph.NiceTree.subtreeVerts,
-    SimpleGraph.EdgeNiceTree.subtreeVerts, addArcList_subtreeVerts]
+  induction T <;> simp [refineNiceTree, SimpleGraph.NiceTree.subtreeVerts,
+    SimpleGraph.EdgeNiceTree.subtreeVerts, *]
 
 @[simp] private theorem refineNiceTree_maxBagCard (T : SimpleGraph.NiceTree V) :
     (refineNiceTree D T).maxBagCard = T.maxBagCard := by
-  induction T <;> simp_all [refineNiceTree, SimpleGraph.NiceTree.maxBagCard,
-    SimpleGraph.EdgeNiceTree.maxBagCard, addArcList_maxBagCard]
+  induction T <;> simp [refineNiceTree, SimpleGraph.NiceTree.maxBagCard,
+    SimpleGraph.EdgeNiceTree.maxBagCard, *]
 
 /-- Each node of `T` becomes at most `2 * M + 1` nodes, where `M` bounds the bag sizes of `T`. -/
 private theorem refineNiceTree_size_le {T : SimpleGraph.NiceTree V} {M : ℕ}
@@ -303,69 +268,53 @@ private theorem refineNiceTree_size_le {T : SimpleGraph.NiceTree V} {M : ℕ}
     simp only [refineNiceTree, addArcList_size, Finset.length_toList,
       SimpleGraph.EdgeNiceTree.size, SimpleGraph.NiceTree.size_introduce]
     nlinarith [ih hM.2]
-  | forget v child ih =>
-    simp only [SimpleGraph.NiceTree.maxBagCard, max_le_iff] at hM
+  | forget _ _ ih =>
     simp only [refineNiceTree, SimpleGraph.EdgeNiceTree.size, SimpleGraph.NiceTree.size_forget]
-    nlinarith [ih hM.2]
-  | join left right ihL ihR =>
-    simp only [SimpleGraph.NiceTree.maxBagCard, max_le_iff] at hM
+    nlinarith [ih (le_trans (le_max_right _ _) hM)]
+  | join _ _ ihL ihR =>
     simp only [refineNiceTree, SimpleGraph.EdgeNiceTree.size, SimpleGraph.NiceTree.size_join]
-    nlinarith [ihL hM.2.1, ihR hM.2.2]
+    nlinarith [ihL (le_trans (le_max_left _ _) (le_trans (le_max_right _ _) hM)),
+      ihR (le_trans (le_max_right _ _) (le_trans (le_max_right _ _) hM))]
 
 end RefineNiceTree
 
-/-- Inductive correctness of `refineNiceTree`: preserves bags, subtree vertices, and width, bounds
-size by `(2 * maxBagCard + 1) * T.size`, establishes `DigraphValid`, and ensures `processedGraph`
-equals the induced subdigraph of `D` on `T.subtreeVerts`. -/
+/-- Inductive correctness of `refineNiceTree`: establishes `DigraphValid` and ensures
+`processedGraph` equals the induced subdigraph of `D` on `T.subtreeVerts`. -/
 private theorem refineNiceTree_props {V : Type*} [DecidableEq V] {D : _root_.Digraph V}
     (hD : MorseDigraph.IsLoopless D) {T : SimpleGraph.NiceTree V} (hloc : T.LocalValid)
-    (hedge : ∀ ⦃a b : V⦄, (D.toSimpleGraphInclusive).Adj a b →
-      a ∈ T.subtreeVerts → b ∈ T.subtreeVerts → T.CoversFinset {a, b}) :
-    (refineNiceTree D T).bag = T.bag ∧
-    (refineNiceTree D T).subtreeVerts = T.subtreeVerts ∧
-    (refineNiceTree D T).maxBagCard = T.maxBagCard ∧
-    (refineNiceTree D T).size ≤ (2 * T.maxBagCard + 1) * T.size ∧
+    (hedge : SimpleGraph.NiceTree.EdgesCovered D.toSimpleGraphInclusive T) :
     (∀ a b : V, (processedGraph (refineNiceTree D T)).Adj a b ↔
       a ∈ T.subtreeVerts ∧ b ∈ T.subtreeVerts ∧ D.Adj a b) ∧
     DigraphValid (refineNiceTree D T) := by
-  refine ⟨refineNiceTree_bag D T, refineNiceTree_subtreeVerts D T, refineNiceTree_maxBagCard D T,
-    refineNiceTree_size_le D le_rfl, ?_⟩
-  change SimpleGraph.NiceTree.EdgesCovered _ T at hedge
   induction T with
   | leaf => simp [refineNiceTree, SimpleGraph.NiceTree.subtreeVerts]
   | introduce v child ih =>
     obtain ⟨hv, hloc⟩ := hloc
     obtain ⟨hadj, hval⟩ := ih hloc (hedge.of_introduce hv)
-    -- an arc between `v` and the child subtree has its other end in the child bag
-    have hB : ∀ {x : V}, x ∈ child.subtreeVerts → D.Adj v x ∨ D.Adj x v → x ∈ child.bag := by
-      intro x hx h
+    have hB {x : V} (hx : x ∈ child.subtreeVerts) (h : D.Adj v x ∨ D.Adj x v) : x ∈ child.bag := by
       have hxv : x ≠ v := fun e => hv (e ▸ hx)
       have hcov := hedge ((SimpleGraph.fromRel_adj _ _ _).2 ⟨hxv.symm, h⟩)
         (Finset.mem_insert_self _ _) (Finset.mem_insert_of_mem hx)
-      refine (Finset.mem_insert.1 ?_).resolve_left hxv
-      exact hcov.subset_bag_of_introduce hv (by simp) (by simp)
-    have hBs := child.bag_subset_subtreeVerts
+      exact (Finset.mem_insert.1
+        (hcov.subset_bag_of_introduce hv (by simp) (by simp))).resolve_left hxv
     refine ⟨fun a b => ?_, addArcList_valid (Finset.nodup_toList _) ⟨by simpa, hval⟩ ?_⟩
-    · rw [refineNiceTree, addArcList_processedGraph_adj]
-      simp only [processedGraph, hadj, Finset.mem_toList, mem_introArcs,
-        SimpleGraph.NiceTree.subtreeVerts, Finset.mem_insert]
-      constructor
-      · rintro (⟨ha, hb, hab⟩ | ⟨⟨rfl, hb⟩ | ⟨rfl, ha⟩, -, hab⟩)
-        exacts [⟨Or.inr ha, Or.inr hb, hab⟩, ⟨Or.inl rfl, Or.inr (hBs hb), hab⟩,
-          ⟨Or.inr (hBs ha), Or.inl rfl, hab⟩]
-      · rintro ⟨rfl | ha, rfl | hb, hab⟩
-        · exact (hD _ hab).elim
-        · exact Or.inr ⟨Or.inl ⟨rfl, hB hb (Or.inl hab)⟩, fun h => hv (h ▸ hb), hab⟩
-        · exact Or.inr ⟨Or.inr ⟨rfl, hB ha (Or.inr hab)⟩, fun h => hv (h ▸ ha), hab⟩
-        · exact Or.inl ⟨ha, hb, hab⟩
+    · have hBs := child.bag_subset_subtreeVerts
+      simp only [refineNiceTree, addArcList_processedGraph_adj, processedGraph, hadj,
+        Finset.mem_toList, mem_introArcs, SimpleGraph.NiceTree.subtreeVerts, Finset.mem_insert]
+      exact ⟨by rintro (⟨ha, hb, hab⟩ | ⟨⟨rfl, hb⟩ | ⟨rfl, ha⟩, -, hab⟩)
+                exacts [⟨.inr ha, .inr hb, hab⟩, ⟨.inl rfl, .inr (hBs hb), hab⟩,
+                  ⟨.inr (hBs ha), .inl rfl, hab⟩],
+        by rintro ⟨rfl | ha, rfl | hb, hab⟩
+           exacts [(hD _ hab).elim, .inr ⟨.inl ⟨rfl, hB hb (.inl hab)⟩, fun h => hv (h ▸ hb), hab⟩,
+             .inr ⟨.inr ⟨rfl, hB ha (.inr hab)⟩, fun h => hv (h ▸ ha), hab⟩, .inl ⟨ha, hb, hab⟩]⟩
     · rintro ⟨a, b⟩ hp
       obtain ⟨hend, hne, -⟩ := mem_introArcs.1 (Finset.mem_toList.1 hp)
       simp only [SimpleGraph.EdgeNiceTree.bag, processedGraph_introduceVertex, hadj,
         refineNiceTree_bag, Finset.mem_insert]
       rcases hend with ⟨rfl, hb⟩ | ⟨rfl, ha⟩
-      · exact ⟨Or.inl rfl, Or.inr hb, hne, fun h => hv h.1⟩
-      · exact ⟨Or.inr ha, Or.inl rfl, hne, fun h => hv h.2.1⟩
-  | forget v child ih =>
+      exacts [⟨.inl rfl, .inr hb, hne, fun h => hv h.1⟩,
+        ⟨.inr ha, .inl rfl, hne, fun h => hv h.2.1⟩]
+  | forget _ _ ih =>
     obtain ⟨hadj, hval⟩ := ih hloc.2 hedge.of_forget
     exact ⟨hadj, by simpa using hloc.1, hval⟩
   | join left right ihL ihR =>
@@ -375,22 +324,19 @@ private theorem refineNiceTree_props {V : Type*} [DecidableEq V] {D : _root_.Dig
     refine ⟨fun a b => ?_, by simp [hbag], by simpa using hdisj, fun u hu w hw => ?_, hvalL, hvalR⟩
     · simp only [refineNiceTree, processedGraph_join, Digraph.sup_adj, hadjL, hadjR,
         SimpleGraph.NiceTree.subtreeVerts, Finset.mem_union]
-      constructor
-      · rintro (⟨ha, hb, hab⟩ | ⟨ha, hb, hab⟩)
-        exacts [⟨Or.inl ha, Or.inl hb, hab⟩, ⟨Or.inr ha, Or.inr hb, hab⟩]
-      · rintro ⟨ha, hb, hab⟩
-        -- the bag covering the edge `{a, b}` lies on one side of the join
-        have hK : {a, b} ⊆ left.subtreeVerts ∨ {a, b} ⊆ right.subtreeVerts := by
-          rcases hedge ((SimpleGraph.fromRel_adj _ _ _).2 ⟨fun h => hD _ (h ▸ hab), Or.inl hab⟩)
-            (Finset.mem_union.2 ha) (Finset.mem_union.2 hb) with h | h | h
-          exacts [Or.inl (h.trans left.bag_subset_subtreeVerts),
-            Or.inl (SimpleGraph.NiceTree.coversFinset_subset_subtreeVerts h),
-            Or.inr (SimpleGraph.NiceTree.coversFinset_subset_subtreeVerts h)]
-        rcases hK with h | h
-        exacts [Or.inl ⟨h (by simp), h (by simp), hab⟩, Or.inr ⟨h (by simp), h (by simp), hab⟩]
-    · rw [refineNiceTree_bag] at hu hw
-      rw [hadjL, hadjR]
-      simp [left.bag_subset_subtreeVerts hu, left.bag_subset_subtreeVerts hw,
+      refine ⟨by rintro (⟨ha, hb, hab⟩ | ⟨ha, hb, hab⟩)
+                 exacts [⟨.inl ha, .inl hb, hab⟩, ⟨.inr ha, .inr hb, hab⟩],
+        fun ⟨ha, hb, hab⟩ => ?_⟩
+      rcases hedge ((SimpleGraph.fromRel_adj _ _ _).2 ⟨fun h => hD _ (h ▸ hab), Or.inl hab⟩)
+        (Finset.mem_union.2 ha) (Finset.mem_union.2 hb) with h | h | h
+      · exact .inl ⟨left.bag_subset_subtreeVerts (h (by simp)),
+          left.bag_subset_subtreeVerts (h (by simp)), hab⟩
+      · have hs := SimpleGraph.NiceTree.coversFinset_subset_subtreeVerts h
+        exact .inl ⟨hs (by simp), hs (by simp), hab⟩
+      · have hs := SimpleGraph.NiceTree.coversFinset_subset_subtreeVerts h
+        exact .inr ⟨hs (by simp), hs (by simp), hab⟩
+    · simp only [refineNiceTree_bag] at hu hw
+      simp [hadjL, hadjR, left.bag_subset_subtreeVerts hu, left.bag_subset_subtreeVerts hw,
         right.bag_subset_subtreeVerts (hbag ▸ hu), right.bag_subset_subtreeVerts (hbag ▸ hw)]
 
 /-- Root properties when refining a full `SimpleGraph.NiceTreeDecomposition` of
@@ -406,20 +352,16 @@ theorem refineNiceTree_decomposition {V : Type*} [Fintype V] [DecidableEq V]
     DigraphValid t ∧
     t.maxBagCard ≤ N.width + 1 ∧
     t.size ≤ (2 * N.width + 3) * N.size := by
-  obtain ⟨hbag, hsub, hmax, hsz, hadj, hval⟩ :=
+  obtain ⟨hadj, hval⟩ :=
     refineNiceTree_props hD N.localValid fun _ _ hab _ _ => N.exists_adj_mem_bag hab
-  have hmax_le : N.tree.maxBagCard ≤ N.width + 1 :=
+  have hmax : N.tree.maxBagCard ≤ N.width + 1 :=
     (SimpleGraph.NiceTreeDecomposition.width_le_iff N).mp le_rfl
-  refine ⟨hbag.trans N.bag_root, ?_, ?_, hval, hmax ▸ hmax_le, ?_⟩
+  refine ⟨by simp [N.bag_root], ?_, ?_, hval, by simpa using hmax,
+    (refineNiceTree_size_le D le_rfl).trans (Nat.mul_le_mul_right _ (by omega))⟩
   · ext v
-    rw [hsub]
-    exact ⟨fun _ => Finset.mem_univ v, fun _ => N.exists_mem_bag v⟩
+    simp [N.exists_mem_bag]
   · ext a b
-    rw [hadj]
-    exact ⟨fun h => h.2.2, fun hab => ⟨N.exists_mem_bag a, N.exists_mem_bag b, hab⟩⟩
-  · refine hsz.trans ?_
-    change (2 * N.tree.maxBagCard + 1) * N.tree.size ≤ (2 * N.width + 3) * N.tree.size
-    exact Nat.mul_le_mul_right _ (by omega)
+    simp [hadj, N.exists_mem_bag]
 
 end Refinement
 
@@ -430,80 +372,6 @@ section OrderSurgery
 private def insertAfter {V : Type*} [DecidableEq V] (u v : V) : List V → List V
   | [] => [v]
   | x :: xs => if x = u then x :: v :: xs else x :: insertAfter u v xs
-
-private theorem insertAfter_sublist {V : Type*} [DecidableEq V] (u v : V) (l : List V) :
-    l.Sublist (insertAfter u v l) := by
-  induction l with
-  | nil => exact List.nil_sublist _
-  | cons x xs ih =>
-    simp only [insertAfter]
-    split_ifs
-    · exact List.Sublist.cons_cons x (List.Sublist.cons v (List.Sublist.refl xs))
-    · exact List.Sublist.cons_cons x ih
-
-private theorem mem_insertAfter_of_mem {V : Type*} [DecidableEq V] {u : V} (v : V) {l : List V}
-    (hu : u ∈ l) (z : V) : z ∈ insertAfter u v l ↔ z = v ∨ z ∈ l := by
-  induction l with
-  | nil => simp at hu
-  | cons x xs ih =>
-    simp only [insertAfter]
-    split_ifs with hxu
-    · simp only [List.mem_cons]
-      tauto
-    · have hu_xs : u ∈ xs := (List.mem_cons.mp hu).resolve_left fun h => hxu h.symm
-      simp only [List.mem_cons, ih hu_xs]
-      tauto
-
-private theorem nodup_insertAfter {V : Type*} [DecidableEq V] {u v : V} {l : List V}
-    (hu : u ∈ l) (hnd : l.Nodup) (hv : v ∉ l) : (insertAfter u v l).Nodup := by
-  induction l with
-  | nil => simp at hu
-  | cons x xs ih =>
-    obtain ⟨hx_not, hnd_xs⟩ := List.nodup_cons.mp hnd
-    have hvx : v ≠ x := fun h => hv (h ▸ List.mem_cons_self)
-    have hv_xs : v ∉ xs := fun h => hv (List.mem_cons_of_mem x h)
-    simp only [insertAfter]
-    split_ifs with hxu
-    · refine List.nodup_cons.mpr ⟨?_, List.nodup_cons.mpr ⟨hv_xs, hnd_xs⟩⟩
-      rw [List.mem_cons]
-      exact not_or.mpr ⟨hvx.symm, hx_not⟩
-    · have hu_xs : u ∈ xs := (List.mem_cons.mp hu).resolve_left fun h => hxu h.symm
-      refine List.nodup_cons.mpr ⟨?_, ih hu_xs hnd_xs hv_xs⟩
-      rw [mem_insertAfter_of_mem v hu_xs]
-      exact not_or.mpr ⟨hvx.symm, hx_not⟩
-
-private theorem filter_insertAfter {V : Type*} [DecidableEq V] {X_s : Finset V} {u v : V}
-    {l : List V} (hnd : l.Nodup) (hv_not_l : v ∉ l) (hu_X : u ∈ X_s) (hu_l : u ∈ l) :
-    (insertAfter u v l).filter (· ∈ insert v X_s) =
-      insertAfter u v (l.filter (· ∈ X_s)) := by
-  induction l with
-  | nil => simp at hu_l
-  | cons x xs ih =>
-    obtain ⟨_, hnd_xs⟩ := List.nodup_cons.mp hnd
-    have hvx : x ≠ v := fun h => hv_not_l (h ▸ List.mem_cons_self)
-    have hv_xs : v ∉ xs := fun h => hv_not_l (List.mem_cons_of_mem x h)
-    simp only [insertAfter]
-    split_ifs with hxu
-    · subst hxu
-      have hfil_eq : xs.filter (· ∈ insert v X_s) = xs.filter (· ∈ X_s) := by
-        refine List.filter_congr fun y hy => ?_
-        have hyv : y ≠ v := fun h => hv_xs (h ▸ hy)
-        simp [hyv]
-      have hx_in : x ∈ insert v X_s := Finset.mem_insert_of_mem hu_X
-      have hv_in : v ∈ insert v X_s := Finset.mem_insert_self v X_s
-      rw [List.filter_cons_of_pos (by simp [hx_in]),
-        List.filter_cons_of_pos (by simp [hv_in]), hfil_eq,
-        List.filter_cons_of_pos (by simp [hu_X])]
-      simp [insertAfter]
-    · have hu_xs : u ∈ xs := (List.mem_cons.mp hu_l).resolve_left fun h => hxu h.symm
-      by_cases hxX : x ∈ X_s
-      · have hx_in : x ∈ insert v X_s := Finset.mem_insert_of_mem hxX
-        rw [List.filter_cons_of_pos (by simp [hx_in]),
-          List.filter_cons_of_pos (by simp [hxX]), ih hnd_xs hv_xs hu_xs]
-        simp [insertAfter, hxu]
-      · have hx_nin : x ∉ insert v X_s := by simp [hvx, hxX]
-        rw [List.filter_cons_of_neg (by simp [hx_nin]),
-          List.filter_cons_of_neg (by simp [hxX]), ih hnd_xs hv_xs hu_xs]
 
 /-- Insert a fresh isolated vertex `v` into a child ordering `π_s` so that its restriction to
 `insert v X_s` equals a given parent bag ordering `g'`. -/
@@ -524,88 +392,52 @@ theorem extendOrderIntro_props {V : Type*} [DecidableEq V] {W_s X_s : Finset V} 
       π_s.Sublist π_t ∧
       π_t.filter (· ∈ insert v X_s) = g' := by
   have hv_not_π : v ∉ π_s := fun h => hv_not_W ((hπ_s.2 v).mp h)
-  have hv_mem_g' : v ∈ g' := (hg'.2 v).mpr (Finset.mem_insert_self v X_s)
-  have hfil_ins : π_s.filter (· ∈ insert v X_s) = π_s.filter (· ∈ X_s) := by
-    refine List.filter_congr fun x hx => ?_
-    have hxv : x ≠ v := fun h => hv_not_π (h ▸ hx)
-    simp [hxv]
-  obtain ⟨g₁, g₂, hg'_eq, hv_not_g₁⟩ : ∃ g₁ g₂ : List V, g' = g₁ ++ v :: g₂ ∧ v ∉ g₁ := by
-    obtain ⟨g₁, g₂, heq⟩ := List.append_of_mem hv_mem_g'
-    refine ⟨g₁, g₂, heq, ?_⟩
-    have hnd_app : (g₁ ++ v :: g₂).Nodup := heq ▸ hg'.1
-    rw [List.nodup_append] at hnd_app
-    exact fun hv₁ => hnd_app.2.2 v hv₁ v List.mem_cons_self rfl
-  have hg'_nd : (g₁ ++ v :: g₂).Nodup := hg'_eq ▸ hg'.1
-  have herase_eq : g'.erase v = g₁ ++ g₂ := by
-    rw [hg'_eq, List.erase_append_right _ hv_not_g₁, List.erase_cons_head]
-  have hidx_eq : g'.idxOf v = g₁.length := by
-    rw [hg'_eq, List.idxOf_append_of_notMem hv_not_g₁, List.idxOf_cons_self, Nat.add_zero]
-  cases g₁ with
-  | nil =>
-    simp only [List.nil_append] at hg'_eq herase_eq
-    have h0 : g'.idxOf v = 0 := by simpa using hidx_eq
-    have hext : extendOrderIntro v g' π_s = v :: π_s := by simp [extendOrderIntro, h0]
-    dsimp only
-    rw [hext]
-    refine ⟨⟨List.nodup_cons.mpr ⟨hv_not_π, hπ_s.1⟩, fun x => ?_⟩,
-      List.Sublist.cons v (List.Sublist.refl π_s), ?_⟩
-    · simp [hπ_s.2]
-    · rw [List.filter_cons_of_pos (by simp), hfil_ins, hfil, herase_eq, hg'_eq]
-  | cons a as =>
-    let u := (a :: as).getLast (List.cons_ne_nil a as)
-    have hlen_pos : (a :: as).length = as.length + 1 := rfl
-    have hget : g'[as.length]? = some u := by
-      rw [hg'_eq]
-      have hlt : as.length < (a :: as).length := by simp
-      rw [List.getElem?_append_left hlt, List.getElem?_eq_getElem hlt]
-      congr 1
-      have hlast : (a :: as)[(a :: as).length - 1] = u := (List.getLast_eq_getElem _).symm
-      simpa using hlast
-    have hext : extendOrderIntro v g' π_s = insertAfter u v π_s := by
-      unfold extendOrderIntro
-      rw [hidx_eq, hlen_pos]
-      dsimp only
-      rw [hget]
-    dsimp only
-    rw [hext]
-    have hu_g1 : u ∈ a :: as := List.getLast_mem (List.cons_ne_nil a as)
-    have hu_g' : u ∈ g' := by rw [hg'_eq]; exact List.mem_append_left _ hu_g1
-    have huv : u ≠ v := fun h => hv_not_g₁ (h ▸ hu_g1)
-    have hu_X : u ∈ X_s := by
-      rcases Finset.mem_insert.mp ((hg'.2 u).mp hu_g') with rfl | hX
-      · exact (huv rfl).elim
-      · exact hX
-    have hu_π : u ∈ π_s := (hπ_s.2 u).mpr (hX_sub hu_X)
-    refine ⟨⟨nodup_insertAfter hu_π hπ_s.1 hv_not_π, fun z => ?_⟩,
-      insertAfter_sublist u v π_s, ?_⟩
-    · rw [mem_insertAfter_of_mem v hu_π, Finset.mem_insert, hπ_s.2]
-    · rw [filter_insertAfter hπ_s.1 hv_not_π hu_X hu_π, hfil, herase_eq, hg'_eq]
-      have hnd12 : ((a :: as) ++ g₂).Nodup :=
-        hg'_nd.sublist (List.Sublist.append (List.Sublist.refl (a :: as))
-          (List.Sublist.cons v (List.Sublist.refl g₂)))
-      suffices ∀ (xs : List V) (hne : xs ≠ []), (xs ++ g₂).Nodup →
-          insertAfter (xs.getLast hne) v (xs ++ g₂) = xs ++ v :: g₂ from
-        this (a :: as) (List.cons_ne_nil a as) hnd12
-      intro xs
-      induction xs with
-      | nil => intro hne; exact (hne rfl).elim
-      | cons x xs' ih =>
-        intro _ hnd_x
-        cases xs' with
-        | nil => simp [insertAfter]
-        | cons y ys' =>
-          have hx_not : x ∉ (y :: ys') ++ g₂ := (List.nodup_cons.mp hnd_x).1
-          have hnd_tail : ((y :: ys') ++ g₂).Nodup := (List.nodup_cons.mp hnd_x).2
-          have hlast_mem : ((y :: ys').getLast (List.cons_ne_nil y ys')) ∈ (y :: ys') ++ g₂ :=
-            List.mem_append_left _ (List.getLast_mem _)
-          have hne_x : x ≠ (y :: ys').getLast (List.cons_ne_nil y ys') :=
-            fun h => hx_not (h ▸ hlast_mem)
-          rw [List.getLast_cons (List.cons_ne_nil y ys')]
-          change (if x = (y :: ys').getLast (List.cons_ne_nil y ys') then
-              x :: v :: ((y :: ys') ++ g₂)
-            else x :: insertAfter ((y :: ys').getLast (List.cons_ne_nil y ys')) v
-              ((y :: ys') ++ g₂)) = x :: ((y :: ys') ++ v :: g₂)
-          simp only [hne_x, ↓reduceIte, ih (List.cons_ne_nil y ys') hnd_tail]
+  have hfil_ins {l : List V} (hv : v ∉ l) : l.filter (· ∈ insert v X_s) = l.filter (· ∈ X_s) :=
+    List.filter_congr fun x hx => by simp [show x ≠ v from fun e => hv (e ▸ hx)]
+  obtain ⟨g₁, g₂, rfl⟩ := List.append_of_mem ((hg'.2 v).mpr (Finset.mem_insert_self v X_s))
+  have hv_not_g₁ : v ∉ g₁ := fun h => (List.nodup_append.mp hg'.1).2.2 v h v List.mem_cons_self rfl
+  have herase : (g₁ ++ v :: g₂).erase v = g₁ ++ g₂ := by
+    rw [List.erase_append_right _ hv_not_g₁, List.erase_cons_head]
+  have hidx : (g₁ ++ v :: g₂).idxOf v = g₁.length := by
+    rw [List.idxOf_append_of_notMem hv_not_g₁, List.idxOf_cons_self, Nat.add_zero]
+  rcases List.eq_nil_or_concat g₁ with rfl | ⟨p, u, rfl⟩
+  · rw [show extendOrderIntro v ([] ++ v :: g₂) π_s = v :: π_s by simp [extendOrderIntro]]
+    refine ⟨⟨List.nodup_cons.mpr ⟨hv_not_π, hπ_s.1⟩, fun _ => by simp [hπ_s.2]⟩,
+      .cons v (.refl _), ?_⟩
+    rw [List.filter_cons_of_pos (by simp), hfil_ins hv_not_π, hfil, herase]
+    rfl
+  · simp only [List.concat_eq_append, List.append_assoc, List.singleton_append,
+      List.length_append, List.length_singleton] at hg' hv_not_g₁ herase hidx ⊢
+    have hu_X : u ∈ X_s := (Finset.mem_insert.mp ((hg'.2 u).mp (by simp))).resolve_left
+      fun e => hv_not_g₁ (by simp [e])
+    obtain ⟨l₁, l₂, hl_eq⟩ := List.append_of_mem ((hπ_s.2 u).mpr (hX_sub hu_X))
+    have hu_not_l₁ : u ∉ l₁ := fun h =>
+      (List.nodup_append.mp (hl_eq ▸ hπ_s.1)).2.2 u h u List.mem_cons_self rfl
+    have hins : ∀ l, u ∉ l → insertAfter u v (l ++ u :: l₂) = l ++ u :: v :: l₂ := fun l => by
+      induction l with
+      | nil => exact fun _ => by simp [insertAfter]
+      | cons x xs ih =>
+        intro h
+        simp only [List.mem_cons, not_or] at h
+        simp [insertAfter, Ne.symm h.1, ih h.2]
+    rw [show extendOrderIntro v (p ++ u :: v :: g₂) π_s = insertAfter u v π_s by
+      simp [extendOrderIntro, hidx], hl_eq, hins l₁ hu_not_l₁]
+    have hperm : (l₁ ++ u :: v :: l₂).Perm (v :: (l₁ ++ u :: l₂)) := by
+      simpa [List.append_assoc] using List.perm_middle (l₁ := l₁ ++ [u]) (l₂ := l₂) (a := v)
+    have hfil' : l₁.filter (· ∈ X_s) ++ u :: l₂.filter (· ∈ X_s) = p ++ u :: g₂ := by
+      simpa [hl_eq, hu_X, herase] using hfil
+    have hu_not_p : u ∉ p := fun h => (List.nodup_append.mp hg'.1).2.2 u h u List.mem_cons_self rfl
+    have hlen : (l₁.filter (· ∈ X_s)).length = p.length := by
+      have := congrArg (List.idxOf u) hfil'
+      simpa [List.idxOf_append_of_notMem, hu_not_l₁, hu_not_p] using this
+    obtain ⟨hp₁, hp₂⟩ := List.append_inj hfil' hlen
+    refine ⟨⟨hperm.nodup_iff.mpr (List.nodup_cons.mpr ⟨hl_eq ▸ hv_not_π, hl_eq ▸ hπ_s.1⟩),
+        fun z => by simp [hperm.mem_iff, ← hl_eq, hπ_s.2]⟩,
+      List.Sublist.append_left (.cons_cons u (.cons v (.refl _))) l₁, ?_⟩
+    rw [hl_eq] at hv_not_π
+    rw [List.filter_append, List.filter_cons_of_pos (by simp [hu_X]),
+      List.filter_cons_of_pos (by simp), hfil_ins (l := l₁) fun h => hv_not_π (by simp [h]),
+      hfil_ins (l := l₂) fun h => hv_not_π (by simp [h]), hp₁, (List.cons.inj hp₂).2]
 
 /-- Interleave two orderings `π₁` and `π₂` that agree on `X_t` (`g`) gap-by-gap along `g`. -/
 def mergeAlongBoundary {V : Type*} [DecidableEq V] (X_t : Finset V) :
@@ -627,19 +459,13 @@ private theorem takeWhile_dropWhile_not_mem_decomp {V : Type*} [DecidableEq V] {
   | nil => simp at hfil
   | cons a as ih =>
     by_cases ha : a ∈ X_t
-    · rw [List.filter_cons_of_pos (by simp [ha])] at hfil
-      obtain ⟨rfl, hfil'⟩ := List.cons.inj hfil
-      rw [List.takeWhile_cons_of_neg (by simp [ha]),
-        List.dropWhile_cons_of_neg (by simp [ha])]
-      exact ⟨rfl, fun _ h => (List.not_mem_nil h).elim, hfil'⟩
-    · rw [List.filter_cons_of_neg (by simp [ha])] at hfil
+    · simp only [ha, decide_true, List.filter_cons_of_pos, List.cons.injEq] at hfil
+      obtain ⟨rfl, rfl⟩ := hfil
+      simp [ha]
+    · simp only [ha, decide_false, Bool.false_eq_true, not_false_eq_true, decide_true,
+        List.filter_cons_of_neg, List.takeWhile_cons_of_pos, List.dropWhile_cons_of_pos] at hfil ⊢
       obtain ⟨heq, hnot, htail⟩ := ih hfil
-      rw [List.takeWhile_cons_of_pos (by simp [ha]),
-        List.dropWhile_cons_of_pos (by simp [ha])]
-      refine ⟨by rw [List.cons_append, ← heq], fun z hz => ?_, htail⟩
-      rcases List.mem_cons.mp hz with rfl | hz'
-      · exact ha
-      · exact hnot z hz'
+      exact ⟨congrArg (a :: ·) heq, fun z hz => (List.mem_cons.mp hz).elim (· ▸ ha) (hnot z), htail⟩
 
 theorem mergeAlongBoundary_props {V : Type*} [DecidableEq V] {X_t W₁ W₂ : Finset V}
     (hdisj : Disjoint (W₁ \ X_t) W₂)
@@ -651,115 +477,63 @@ theorem mergeAlongBoundary_props {V : Type*} [DecidableEq V] {X_t W₁ W₂ : Fi
       π₁.Sublist π ∧
       π₂.Sublist π ∧
       π.filter (· ∈ X_t) = g := by
-  suffices ∀ (gs π₁ π₂ : List V),
-      gs.Nodup → (∀ z ∈ gs, z ∈ X_t) →
-      π₁.Nodup → π₂.Nodup →
-      (∀ z ∈ π₁, z ∈ W₁) → (∀ z ∈ π₂, z ∈ W₂) →
-      π₁.filter (· ∈ X_t) = gs → π₂.filter (· ∈ X_t) = gs →
-      (let π := mergeAlongBoundary X_t gs π₁ π₂
-       π.Nodup ∧
-       (∀ z, z ∈ π ↔ z ∈ π₁ ∨ z ∈ π₂) ∧
-       π₁.Sublist π ∧
-       π₂.Sublist π ∧
-       π.filter (· ∈ X_t) = gs) by
-    obtain ⟨hnd, hmem, hsub₁, hsub₂, hfil⟩ :=
-      this g π₁ π₂ hg.1 (fun z hz => (hg.2 z).mp hz) hπ₁.1 hπ₂.1
-        (fun z hz => (hπ₁.2 z).mp hz) (fun z hz => (hπ₂.2 z).mp hz) hfil₁ hfil₂
-    refine ⟨⟨hnd, fun z => ?_⟩, hsub₁, hsub₂, hfil⟩
-    rw [hmem z, hπ₁.2, hπ₂.2, Finset.mem_union]
+  suffices ∀ (gs π₁ π₂ : List V), (∀ z ∈ gs, z ∈ X_t) → π₁.Nodup → π₂.Nodup →
+      (∀ z ∈ π₁, z ∉ X_t → z ∉ π₂) → π₁.filter (· ∈ X_t) = gs → π₂.filter (· ∈ X_t) = gs →
+      let π := mergeAlongBoundary X_t gs π₁ π₂
+      π.Nodup ∧ (∀ z, z ∈ π ↔ z ∈ π₁ ∨ z ∈ π₂) ∧ π₁.Sublist π ∧ π₂.Sublist π ∧
+        π.filter (· ∈ X_t) = gs by
+    obtain ⟨hnd, hmem, hsub₁, hsub₂, hfil⟩ := this g π₁ π₂ (fun z hz => (hg.2 z).mp hz) hπ₁.1 hπ₂.1
+      (fun z hz₁ hzX hz₂ => Finset.disjoint_left.mp hdisj
+        (Finset.mem_sdiff.mpr ⟨(hπ₁.2 z).mp hz₁, hzX⟩) ((hπ₂.2 z).mp hz₂)) hfil₁ hfil₂
+    exact ⟨⟨hnd, fun z => by simp [hmem z, hπ₁.2, hπ₂.2]⟩, hsub₁, hsub₂, hfil⟩
   intro gs
   induction gs with
   | nil =>
-    intro π₁ π₂ _ _ hnd₁ hnd₂ hW₁ hW₂ hf₁ hf₂
-    dsimp only [mergeAlongBoundary]
-    have hnot₁ : ∀ z ∈ π₁, z ∉ X_t := fun z hz hzX => by
-      have : z ∈ π₁.filter (· ∈ X_t) := List.mem_filter.mpr ⟨hz, decide_eq_true hzX⟩
-      rw [hf₁] at this; exact List.not_mem_nil this
-    have hdisj_list : List.Disjoint π₁ π₂ := fun z hz₁ hz₂ =>
-      Finset.disjoint_left.mp hdisj (Finset.mem_sdiff.mpr ⟨hW₁ z hz₁, hnot₁ z hz₁⟩) (hW₂ z hz₂)
-    refine ⟨List.Nodup.append hnd₁ hnd₂ hdisj_list,
-      fun _ => List.mem_append, List.sublist_append_left π₁ π₂,
-      List.sublist_append_right π₁ π₂, ?_⟩
-    rw [List.filter_append, hf₁, hf₂]; rfl
+    intro π₁ π₂ _ hnd₁ hnd₂ hd hf₁ hf₂
+    exact ⟨hnd₁.append hnd₂ fun z hz₁ hz₂ => hd z hz₁
+        (fun hx => List.not_mem_nil (hf₁ ▸ List.mem_filter.mpr ⟨hz₁, decide_eq_true hx⟩)) hz₂,
+      fun _ => List.mem_append, List.sublist_append_left _ _, List.sublist_append_right _ _,
+      by simp [mergeAlongBoundary, hf₁, hf₂]⟩
   | cons x gs ih =>
-    intro π₁ π₂ hnd_gs hgsX hnd₁ hnd₂ hW₁ hW₂ hf₁ hf₂
-    obtain ⟨_, hnd_gs'⟩ := List.nodup_cons.mp hnd_gs
-    have hxX : x ∈ X_t := hgsX x List.mem_cons_self
-    have hgsX' : ∀ z ∈ gs, z ∈ X_t := fun z hz => hgsX z (List.mem_cons_of_mem x hz)
+    intro π₁ π₂ hgsX hnd₁ hnd₂ hd hf₁ hf₂
     obtain ⟨heq₁, hnot₁, htail₁⟩ := takeWhile_dropWhile_not_mem_decomp hf₁
     obtain ⟨heq₂, hnot₂, htail₂⟩ := takeWhile_dropWhile_not_mem_decomp hf₂
+    dsimp only [mergeAlongBoundary]
     set A₁ := π₁.takeWhile (· ∉ X_t)
     set B₁ := (π₁.dropWhile (· ∉ X_t)).tail
     set A₂ := π₂.takeWhile (· ∉ X_t)
     set B₂ := (π₂.dropWhile (· ∉ X_t)).tail
-    have hnd₁' : (A₁ ++ x :: B₁).Nodup := heq₁ ▸ hnd₁
-    have hnd₂' : (A₂ ++ x :: B₂).Nodup := heq₂ ▸ hnd₂
-    obtain ⟨hndA₁, hnd_xB₁, hdisjA₁⟩ := List.nodup_append.mp hnd₁'
-    obtain ⟨hx_not_B₁, hndB₁⟩ := List.nodup_cons.mp hnd_xB₁
-    obtain ⟨hndA₂, hnd_xB₂, hdisjA₂⟩ := List.nodup_append.mp hnd₂'
-    obtain ⟨hx_not_B₂, hndB₂⟩ := List.nodup_cons.mp hnd_xB₂
-    have hW_B₁ : ∀ z ∈ B₁, z ∈ W₁ := fun z hz =>
-      hW₁ z (heq₁ ▸ List.mem_append_right _ (List.mem_cons_of_mem x hz))
-    have hW_B₂ : ∀ z ∈ B₂, z ∈ W₂ := fun z hz =>
-      hW₂ z (heq₂ ▸ List.mem_append_right _ (List.mem_cons_of_mem x hz))
-    have hW_A₁ : ∀ z ∈ A₁, z ∈ W₁ := fun z hz =>
-      hW₁ z (heq₁ ▸ List.mem_append_left _ hz)
-    have hW_A₂ : ∀ z ∈ A₂, z ∈ W₂ := fun z hz =>
-      hW₂ z (heq₂ ▸ List.mem_append_left _ hz)
-    obtain ⟨ih_nd, ih_mem, ih_sub₁, ih_sub₂, ih_fil⟩ :=
-      ih B₁ B₂ hnd_gs' hgsX' hndB₁ hndB₂ hW_B₁ hW_B₂ htail₁ htail₂
-    set M := mergeAlongBoundary X_t gs B₁ B₂
-    change (A₁ ++ A₂ ++ x :: M).Nodup ∧
-      (∀ z, z ∈ A₁ ++ A₂ ++ x :: M ↔ z ∈ π₁ ∨ z ∈ π₂) ∧
-      π₁.Sublist (A₁ ++ A₂ ++ x :: M) ∧
-      π₂.Sublist (A₁ ++ A₂ ++ x :: M) ∧
-      (A₁ ++ A₂ ++ x :: M).filter (· ∈ X_t) = x :: gs
-    have hdisj_A₁A₂ : List.Disjoint A₁ A₂ := fun z hz₁ hz₂ =>
-      Finset.disjoint_left.mp hdisj (Finset.mem_sdiff.mpr ⟨hW_A₁ z hz₁, hnot₁ z hz₁⟩) (hW_A₂ z hz₂)
-    have hx_not_M : x ∉ M := by
-      rw [ih_mem]
-      exact not_or.mpr ⟨hx_not_B₁, hx_not_B₂⟩
-    have hnd_xM : (x :: M).Nodup := List.nodup_cons.mpr ⟨hx_not_M, ih_nd⟩
-    have hdisj_A₁_xM : List.Disjoint A₁ (x :: M) := by
-      intro z hzA hzM
-      rcases List.mem_cons.mp hzM with rfl | hzM'
-      · exact hnot₁ z hzA hxX
-      · rcases (ih_mem z).mp hzM' with hzB₁ | hzB₂
-        · exact hdisjA₁ z hzA z (List.mem_cons_of_mem x hzB₁) rfl
-        · exact Finset.disjoint_left.mp hdisj
-            (Finset.mem_sdiff.mpr ⟨hW_A₁ z hzA, hnot₁ z hzA⟩) (hW_B₂ z hzB₂)
-    have hdisj_A₂_xM : List.Disjoint A₂ (x :: M) := by
-      intro z hzA hzM
-      rcases List.mem_cons.mp hzM with rfl | hzM'
-      · exact hnot₂ z hzA hxX
-      · rcases (ih_mem z).mp hzM' with hzB₁ | hzB₂
-        · exact Finset.disjoint_left.mp hdisj
-            (Finset.mem_sdiff.mpr ⟨hW_B₁ z hzB₁, fun hzX => by
-              have hmem_gs : z ∈ gs := htail₁ ▸ List.mem_filter.mpr ⟨hzB₁, decide_eq_true hzX⟩
-              exact hnot₂ z hzA (hgsX' z hmem_gs)⟩)
-            (hW_A₂ z hzA)
-        · exact hdisjA₂ z hzA z (List.mem_cons_of_mem x hzB₂) rfl
-    refine ⟨?_, ?_, ?_, ?_, ?_⟩
-    · rw [List.append_assoc]
-      exact List.Nodup.append hndA₁
-        (List.Nodup.append hndA₂ hnd_xM hdisj_A₂_xM)
-        (List.disjoint_append_right.mpr ⟨hdisj_A₁A₂, hdisj_A₁_xM⟩)
-    · intro z
-      rw [heq₁, heq₂]
+    rw [heq₁, List.nodup_append, List.nodup_cons] at hnd₁
+    obtain ⟨hndA₁, ⟨hxB₁, hndB₁⟩, hdisjA₁⟩ := hnd₁
+    rw [heq₂, List.nodup_append, List.nodup_cons] at hnd₂
+    obtain ⟨hndA₂, ⟨hxB₂, hndB₂⟩, hdisjA₂⟩ := hnd₂
+    obtain ⟨ih_nd, ih_mem, ih_sub₁, ih_sub₂, ih_fil⟩ := ih B₁ B₂
+      (fun z hz => hgsX z (List.mem_cons_of_mem _ hz)) hndB₁ hndB₂
+      (fun z hz₁ hzX hz₂ => hd z (heq₁ ▸ by simp [hz₁]) hzX (heq₂ ▸ by simp [hz₂])) htail₁ htail₂
+    have hdA₁ : ∀ z ∈ A₁, z ∉ π₂ := fun z hz => hd z (heq₁ ▸ by simp [hz]) (hnot₁ z hz)
+    have hdA₂ : ∀ z ∈ A₂, z ∉ π₁ := fun z hz hz₁ => hd z hz₁ (hnot₂ z hz) (heq₂ ▸ by simp [hz])
+    refine ⟨?_, fun z => ?_, ?_, ?_, ?_⟩
+    · simp only [List.nodup_append, List.nodup_cons, List.mem_append, List.mem_cons, ih_mem, not_or]
+      refine ⟨⟨hndA₁, hndA₂, fun z hz₁ _ hz₂ e => hdA₁ z hz₁ (heq₂ ▸ by simp [e ▸ hz₂])⟩,
+        ⟨⟨hxB₁, hxB₂⟩, ih_nd⟩, fun z hz w hw e => ?_⟩
+      subst e
+      rcases hz with hz | hz <;> rcases hw with rfl | hw | hw
+      exacts [hnot₁ _ hz (hgsX _ List.mem_cons_self), hdisjA₁ _ hz _ (.tail _ hw) rfl,
+        hdA₁ _ hz (heq₂ ▸ by simp [hw]), hnot₂ _ hz (hgsX _ List.mem_cons_self),
+        hdA₂ _ hz (heq₁ ▸ by simp [hw]), hdisjA₂ _ hz _ (.tail _ hw) rfl]
+    · rw [heq₁, heq₂]
       simp only [List.mem_append, List.mem_cons, ih_mem]
-      tauto
+      exact ⟨by rintro ((h | h) | rfl | h | h) <;> simp_all,
+        by rintro ((h | rfl | h) | (h | rfl | h)) <;> simp_all⟩
     · rw [heq₁, List.append_assoc]
-      exact List.Sublist.append (List.Sublist.refl A₁)
-        ((List.Sublist.cons_cons x ih_sub₁).trans (List.sublist_append_right A₂ (x :: M)))
+      exact List.Sublist.append (.refl A₁)
+        ((List.Sublist.cons_cons x ih_sub₁).trans (List.sublist_append_right A₂ _))
     · rw [heq₂, List.append_assoc]
-      exact (List.Sublist.append (List.Sublist.refl A₂) (List.Sublist.cons_cons x ih_sub₂)).trans
-        (List.sublist_append_right A₁ (A₂ ++ x :: M))
-    · have hfA₁ : A₁.filter (· ∈ X_t) = [] :=
-        List.filter_eq_nil_iff.mpr fun z hz => by simp [hnot₁ z hz]
-      have hfA₂ : A₂.filter (· ∈ X_t) = [] :=
-        List.filter_eq_nil_iff.mpr fun z hz => by simp [hnot₂ z hz]
-      rw [List.filter_append, List.filter_append, hfA₁, hfA₂, List.nil_append, List.nil_append,
-        List.filter_cons_of_pos (by simp [hxX]), ih_fil]
+      exact (List.Sublist.append (.refl A₂) (List.Sublist.cons_cons x ih_sub₂)).trans
+        (List.sublist_append_right A₁ _)
+    · have hfnil {l : List V} (h : ∀ z ∈ l, z ∉ X_t) : l.filter (· ∈ X_t) = [] :=
+        List.filter_eq_nil_iff.mpr fun z hz => by simp [h z hz]
+      simp [hfnil hnot₁, hfnil hnot₂, hgsX x List.mem_cons_self, ih_fil]
 
 end OrderSurgery
 

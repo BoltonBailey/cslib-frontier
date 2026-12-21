@@ -13,16 +13,8 @@ public import Mathlib.Analysis.Convex.Basic
 public import Mathlib.Combinatorics.Matroid.Rank.ENat
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Topology.Instances.Real.Lemmas
-import CslibFrontier.Foundations.Data.Finset.Update
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
-import Mathlib.Data.Fintype.Powerset
-import Mathlib.Data.Nat.Choose.Basic
-import Mathlib.Topology.Algebra.Monoid
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Multilinear Extension, Matroid Independence Polytope, and Deterministic Pipage Rounding
@@ -119,37 +111,23 @@ variable [CommRing β]
 
 /-- The subset weights sum to `1` for every vector `x`. -/
 theorem sum_subsetWeight (x : ι → β) : ∑ S : Finset ι, subsetWeight x S = 1 := by
-  have h := Finset.prod_add (f := x) (g := fun i => 1 - x i) (s := (Finset.univ : Finset ι))
-  have h1 : (∏ i ∈ (Finset.univ : Finset ι), (x i + (1 - x i))) = 1 := by simp
-  rw [h1, Finset.powerset_univ] at h
-  rw [h]
-  refine Finset.sum_congr rfl fun S _ => ?_
-  simp [subsetWeight, Finset.compl_eq_univ_sdiff]
+  simpa [subsetWeight, Finset.compl_eq_univ_sdiff] using
+    (Finset.prod_add x (fun i => 1 - x i) Finset.univ).symm
 
 /-- On the indicator vector of `S`, `subsetWeight` puts weight `1` on `S` and `0` elsewhere. -/
 theorem subsetWeight_indicator (S T : Finset ι) :
     subsetWeight (Set.indicator (S : Set ι) (1 : ι → β)) T = if T = S then 1 else 0 := by
   split_ifs with hTS
   · subst hTS
-    unfold subsetWeight
-    have h1 : ∏ i ∈ T, Set.indicator (T : Set ι) (1 : ι → β) i = 1 :=
-      Finset.prod_eq_one fun i hi => by simp [Set.indicator_of_mem, hi]
-    have h2 : ∏ i ∈ Tᶜ, (1 - Set.indicator (T : Set ι) (1 : ι → β) i) = 1 :=
-      Finset.prod_eq_one fun i hi => by
-        have hiT : i ∉ T := Finset.mem_compl.mp hi
-        simp [Set.indicator_of_notMem, hiT]
-    rw [h1, h2, one_mul]
+    rw [subsetWeight, Finset.prod_eq_one fun i hi => by simp [hi],
+      Finset.prod_eq_one fun i hi => by simp [Finset.mem_compl.mp hi], one_mul]
   · unfold subsetWeight
     by_cases hsub : T ⊆ S
-    · have hssub : T ⊂ S := hsub.ssubset_of_ne hTS
-      obtain ⟨i, hiS, hiT⟩ := Finset.exists_of_ssubset hssub
-      have h2 : ∏ k ∈ Tᶜ, (1 - Set.indicator (S : Set ι) (1 : ι → β) k) = 0 :=
-        Finset.prod_eq_zero (Finset.mem_compl.mpr hiT) (by simp [Set.indicator_of_mem, hiS])
-      rw [h2, mul_zero]
+    · obtain ⟨i, hiS, hiT⟩ := Finset.exists_of_ssubset (hsub.ssubset_of_ne hTS)
+      exact mul_eq_zero_of_right _
+        (Finset.prod_eq_zero (Finset.mem_compl.mpr hiT) (by simp [hiS]))
     · obtain ⟨i, hiT, hiS⟩ := Finset.not_subset.mp hsub
-      have h1 : ∏ k ∈ T, Set.indicator (S : Set ι) (1 : ι → β) k = 0 :=
-        Finset.prod_eq_zero hiT (by simp [Set.indicator_of_notMem, hiS])
-      rw [h1, zero_mul]
+      exact mul_eq_zero_of_left (Finset.prod_eq_zero hiT (by simp [hiS])) _
 
 /-- The multilinear extension agrees with `f` on every indicator vector `1_S`. -/
 @[simp] theorem multilinearExt_indicator (f : Finset ι → β) (S : Finset ι) :
@@ -159,29 +137,29 @@ theorem subsetWeight_indicator (S T : Finset ι) :
 /-- `multilinearExt f 0 = f ∅`. -/
 @[simp] theorem multilinearExt_zero (f : Finset ι → β) :
     multilinearExt f 0 = f ∅ := by
-  have h0 : (0 : ι → β) = Set.indicator ((∅ : Finset ι) : Set ι) (1 : ι → β) := by
-    ext i
-    simp
-  rw [h0, multilinearExt_indicator]
+  simpa [Set.indicator_empty, Pi.zero_def] using multilinearExt_indicator f (∅ : Finset ι)
 
 /-- `multilinearExt` of a constant set function is that constant. -/
 @[simp] theorem multilinearExt_const (c : β) (x : ι → β) :
     multilinearExt (fun _ : Finset ι => c) x = c := by
   simp [multilinearExt, ← Finset.mul_sum, sum_subsetWeight]
 
-private theorem subsetWeight_update_one_of_notMem (x : ι → β) {i : ι} {S : Finset ι} (hi : i ∉ S) :
-    subsetWeight (Function.update x i 1) S = 0 := by
-  unfold subsetWeight
-  have h2 : ∏ k ∈ Sᶜ, (1 - Function.update x i 1 k) = 0 :=
-    Finset.prod_eq_zero (Finset.mem_compl.mpr hi) (by simp)
-  rw [h2, mul_zero]
+private theorem subsetWeight_factor (x : ι → β) {i : ι} {S : Finset ι} (hi : i ∉ S) :
+    subsetWeight x (insert i S) = x i * ((∏ k ∈ S, x k) * ∏ k ∈ Sᶜ.erase i, (1 - x k)) ∧
+    subsetWeight x S = (1 - x i) * ((∏ k ∈ S, x k) * ∏ k ∈ Sᶜ.erase i, (1 - x k)) := by
+  have hc : (insert i S)ᶜ = Sᶜ.erase i := Finset.ext fun _ => by simp
+  refine ⟨by rw [subsetWeight, Finset.prod_insert hi, hc, mul_assoc], ?_⟩
+  rw [subsetWeight, ← Finset.mul_prod_erase Sᶜ _ (Finset.mem_compl.mpr hi)]
+  ring
 
-private theorem subsetWeight_update_zero_of_mem (x : ι → β) {i : ι} {S : Finset ι} (hi : i ∈ S) :
-    subsetWeight (Function.update x i 0) S = 0 := by
-  unfold subsetWeight
-  have h1 : ∏ k ∈ S, Function.update x i 0 k = 0 :=
-    Finset.prod_eq_zero hi (by simp)
-  rw [h1, zero_mul]
+private theorem subsetWeight_cofactor_update (x : ι → β) {i : ι} (t : β) {S : Finset ι}
+    (hi : i ∉ S) :
+    (∏ k ∈ S, Function.update x i t k) * ∏ k ∈ Sᶜ.erase i, (1 - Function.update x i t k) =
+      (∏ k ∈ S, x k) * ∏ k ∈ Sᶜ.erase i, (1 - x k) := by
+  congr 1
+  · exact Finset.prod_congr rfl fun k hk => Function.update_of_ne (fun h : k = i => hi (h ▸ hk)) t x
+  · exact Finset.prod_congr rfl fun k hk =>
+      by rw [Function.update_of_ne (Finset.ne_of_mem_erase hk)]
 
 /-- Pointwise affinity of `subsetWeight` in a single coordinate `i`. -/
 theorem subsetWeight_update (x : ι → β) (i : ι) (t : β) (S : Finset ι) :
@@ -189,37 +167,14 @@ theorem subsetWeight_update (x : ι → β) (i : ι) (t : β) (S : Finset ι) :
       t * subsetWeight (Function.update x i 1) S +
         (1 - t) * subsetWeight (Function.update x i 0) S := by
   by_cases hi : i ∈ S
-  · rw [subsetWeight_update_zero_of_mem x hi, mul_zero, add_zero]
-    unfold subsetWeight
-    have h1 : ∏ k ∈ S, Function.update x i t k = t * ∏ k ∈ S, Function.update x i 1 k := by
-      rw [← Finset.mul_prod_erase S _ hi, ← Finset.mul_prod_erase S _ hi,
-        Function.update_self, Function.update_self, one_mul]
-      congr 1
-      refine Finset.prod_congr rfl fun k hk => ?_
-      have hki : k ≠ i := (Finset.mem_erase.mp hk).1
-      rw [Function.update_of_ne hki, Function.update_of_ne hki]
-    have h2 : ∏ k ∈ Sᶜ, (1 - Function.update x i t k) =
-        ∏ k ∈ Sᶜ, (1 - Function.update x i 1 k) := by
-      refine Finset.prod_congr rfl fun k hk => ?_
-      have hki : k ≠ i := fun h => (Finset.mem_compl.mp hk) (h ▸ hi)
-      rw [Function.update_of_ne hki, Function.update_of_ne hki]
-    rw [h1, h2, mul_assoc]
-  · rw [subsetWeight_update_one_of_notMem x hi, mul_zero, zero_add]
-    unfold subsetWeight
-    have h1 : ∏ k ∈ S, Function.update x i t k = ∏ k ∈ S, Function.update x i 0 k := by
-      refine Finset.prod_congr rfl fun k hk => ?_
-      have hki : k ≠ i := fun h => hi (h ▸ hk)
-      rw [Function.update_of_ne hki, Function.update_of_ne hki]
-    have hiC : i ∈ Sᶜ := Finset.mem_compl.mpr hi
-    have h2 : ∏ k ∈ Sᶜ, (1 - Function.update x i t k) =
-        (1 - t) * ∏ k ∈ Sᶜ, (1 - Function.update x i 0 k) := by
-      rw [← Finset.mul_prod_erase Sᶜ _ hiC, ← Finset.mul_prod_erase Sᶜ _ hiC,
-        Function.update_self, Function.update_self, sub_zero, one_mul]
-      congr 1
-      refine Finset.prod_congr rfl fun k hk => ?_
-      have hki : k ≠ i := (Finset.mem_erase.mp hk).1
-      rw [Function.update_of_ne hki, Function.update_of_ne hki]
-    rw [h1, h2]
+  · have h := fun s => (subsetWeight_factor (Function.update x i s) (Finset.notMem_erase i S)).1
+    simp only [Finset.insert_erase hi, Function.update_self,
+      subsetWeight_cofactor_update x _ (Finset.notMem_erase i S)] at h
+    rw [h t, h 1, h 0]
+    ring
+  · have h := fun s => (subsetWeight_factor (Function.update x i s) hi).2
+    simp only [Function.update_self, subsetWeight_cofactor_update x _ hi] at h
+    rw [h t, h 1, h 0]
     ring
 
 /-- **Multilinearity in a single coordinate**:
@@ -237,124 +192,52 @@ theorem multilinearExt_update (f : Finset ι → β) (x : ι → β) (i : ι) (t
 theorem multilinearExt_update_eq_add (f : Finset ι → β) (x : ι → β) (i : ι) (t : β) :
     multilinearExt f (Function.update x i t) =
       multilinearExt f x + (t - x i) * multilinearPartial f x i := by
-  have hx : multilinearExt f x =
-      x i * multilinearExt f (Function.update x i 1) +
-        (1 - x i) * multilinearExt f (Function.update x i 0) := by
-    simpa only [Function.update_eq_self] using multilinearExt_update f x i (x i)
+  have hx := multilinearExt_update f x i (x i)
+  rw [Function.update_eq_self] at hx
   rw [multilinearExt_update, hx, multilinearPartial]
   ring
 
-private theorem subsetWeight_update_zero_eq_insert (x : ι → β) {i : ι} {S : Finset ι} (hi : i ∉ S) :
-    subsetWeight (Function.update x i 0) S = subsetWeight (Function.update x i 1) (insert i S) := by
-  unfold subsetWeight
-  have h1 : ∏ k ∈ insert i S, Function.update x i 1 k =
-      ∏ k ∈ S, Function.update x i 0 k := by
-    rw [Finset.prod_insert hi, Function.update_self, one_mul]
-    refine Finset.prod_congr rfl fun k hk => ?_
-    have hki : k ≠ i := fun h => hi (h ▸ hk)
-    rw [Function.update_of_ne hki, Function.update_of_ne hki]
-  have hiC : i ∈ Sᶜ := Finset.mem_compl.mpr hi
-  have hcompl : (insert i S)ᶜ = Sᶜ.erase i := by
-    ext k
-    simp [Finset.mem_compl, Finset.mem_erase]
-  have h2 : ∏ k ∈ Sᶜ, (1 - Function.update x i 0 k) =
-      ∏ k ∈ (insert i S)ᶜ, (1 - Function.update x i 1 k) := by
-    rw [← Finset.mul_prod_erase Sᶜ _ hiC, Function.update_self, sub_zero, one_mul, hcompl]
-    refine Finset.prod_congr rfl fun k hk => ?_
-    have hki : k ≠ i := (Finset.mem_erase.mp hk).1
-    rw [Function.update_of_ne hki, Function.update_of_ne hki]
+private theorem multilinearExt_eq_sum_notMem (f : Finset ι → β) (x : ι → β) (i : ι) :
+    multilinearExt f x =
+      ∑ S ∈ Finset.univ.filter (fun S : Finset ι => i ∉ S),
+        (x i * f (insert i S) + (1 - x i) * f S) *
+          ((∏ k ∈ S, x k) * ∏ k ∈ Sᶜ.erase i, (1 - x k)) := by
+  rw [multilinearExt,
+    ← Finset.sum_filter_add_sum_filter_not Finset.univ (fun S : Finset ι => i ∈ S)]
+  have himg : Finset.univ.filter (fun S : Finset ι => i ∈ S) =
+      (Finset.univ.filter (fun S : Finset ι => i ∉ S)).image (insert i) := by
+    ext T
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_image]
+    exact ⟨fun h => ⟨T.erase i, Finset.notMem_erase i T, Finset.insert_erase h⟩,
+      fun ⟨S, _, hST⟩ => hST ▸ Finset.mem_insert_self i S⟩
+  rw [himg, Finset.sum_image fun S₁ h₁ S₂ h₂ h => by
+    have := congrArg (·.erase i) h
+    simpa [Finset.erase_insert (Finset.mem_filter.mp h₁).2,
+      Finset.erase_insert (Finset.mem_filter.mp h₂).2] using this, ← Finset.sum_add_distrib]
+  refine Finset.sum_congr rfl fun S hS => ?_
+  obtain ⟨h1, h2⟩ := subsetWeight_factor x (Finset.mem_filter.mp hS).2
   rw [h1, h2]
-
-private theorem sum_insert_subsetWeight_update_zero (f : Finset ι → β) (x : ι → β) (i : ι) :
-    ∑ S : Finset ι, f (insert i S) * subsetWeight (Function.update x i 0) S =
-      multilinearExt f (Function.update x i 1) := by
-  unfold multilinearExt
-  rw [← Finset.sum_filter_add_sum_filter_not Finset.univ (fun S : Finset ι => i ∈ S),
-    ← Finset.sum_filter_add_sum_filter_not Finset.univ (fun S : Finset ι => i ∈ S)]
-  have hL1 : ∑ S ∈ Finset.univ.filter (fun S : Finset ι => i ∈ S),
-      f (insert i S) * subsetWeight (Function.update x i 0) S = 0 :=
-    Finset.sum_eq_zero fun S hS => by
-      rw [subsetWeight_update_zero_of_mem x (Finset.mem_filter.mp hS).2, mul_zero]
-  have hR2 : ∑ S ∈ Finset.univ.filter (fun S : Finset ι => i ∉ S),
-      f S * subsetWeight (Function.update x i 1) S = 0 :=
-    Finset.sum_eq_zero fun S hS => by
-      rw [subsetWeight_update_one_of_notMem x (Finset.mem_filter.mp hS).2, mul_zero]
-  rw [hL1, zero_add, hR2, add_zero]
-  refine Finset.sum_bij (fun S _ => insert i S)
-    (fun S _ => by simp)
-    (fun S₁ h₁ S₂ h₂ heq => by
-      have h1 : i ∉ S₁ := (Finset.mem_filter.mp h₁).2
-      have h2 : i ∉ S₂ := (Finset.mem_filter.mp h₂).2
-      have := congrArg (fun T => T.erase i) heq
-      simpa [Finset.erase_insert h1, Finset.erase_insert h2] using this)
-    (fun T hT => ⟨T.erase i, by simp, Finset.insert_erase (Finset.mem_filter.mp hT).2⟩)
-    (fun S hS => by rw [subsetWeight_update_zero_eq_insert x (Finset.mem_filter.mp hS).2])
-
-private theorem sum_erase_subsetWeight_update_one (f : Finset ι → β) (x : ι → β) (i : ι) :
-    ∑ S : Finset ι, f (S.erase i) * subsetWeight (Function.update x i 1) S =
-      multilinearExt f (Function.update x i 0) := by
-  unfold multilinearExt
-  rw [← Finset.sum_filter_add_sum_filter_not Finset.univ (fun S : Finset ι => i ∈ S),
-    ← Finset.sum_filter_add_sum_filter_not Finset.univ (fun S : Finset ι => i ∈ S)]
-  have hL2 : ∑ S ∈ Finset.univ.filter (fun S : Finset ι => i ∉ S),
-      f (S.erase i) * subsetWeight (Function.update x i 1) S = 0 :=
-    Finset.sum_eq_zero fun S hS => by
-      rw [subsetWeight_update_one_of_notMem x (Finset.mem_filter.mp hS).2, mul_zero]
-  have hR1 : ∑ S ∈ Finset.univ.filter (fun S : Finset ι => i ∈ S),
-      f S * subsetWeight (Function.update x i 0) S = 0 :=
-    Finset.sum_eq_zero fun S hS => by
-      rw [subsetWeight_update_zero_of_mem x (Finset.mem_filter.mp hS).2, mul_zero]
-  rw [hL2, add_zero, hR1, zero_add]
-  refine Finset.sum_bij (fun S _ => S.erase i)
-    (fun S _ => by simp)
-    (fun S₁ h₁ S₂ h₂ heq => by
-      have h1 : i ∈ S₁ := (Finset.mem_filter.mp h₁).2
-      have h2 : i ∈ S₂ := (Finset.mem_filter.mp h₂).2
-      have := congrArg (fun T => insert i T) heq
-      simpa [Finset.insert_erase h1, Finset.insert_erase h2] using this)
-    (fun T hT => ⟨insert i T, by simp, Finset.erase_insert (Finset.mem_filter.mp hT).2⟩)
-    (fun S hS => by
-      have hi : i ∈ S := (Finset.mem_filter.mp hS).2
-      have h := subsetWeight_update_zero_eq_insert x (Finset.notMem_erase i S)
-      rw [Finset.insert_erase hi] at h
-      rw [h])
+  ring
 
 /-- Setting coordinate `i` to `1` equals the multilinear extension of `S ↦ f (insert i S)`. -/
 theorem multilinearExt_update_one (f : Finset ι → β) (x : ι → β) (i : ι) :
     multilinearExt f (Function.update x i 1) =
       multilinearExt (fun S => f (insert i S)) x := by
-  have hx := multilinearExt_update (fun S => f (insert i S)) x i (x i)
-  rw [Function.update_eq_self] at hx
-  have h1 : multilinearExt (fun S => f (insert i S)) (Function.update x i 1) =
-      multilinearExt f (Function.update x i 1) := by
-    refine Finset.sum_congr rfl fun S _ => ?_
-    dsimp only
-    by_cases hi : i ∈ S
-    · rw [Finset.insert_eq_of_mem hi]
-    · rw [subsetWeight_update_one_of_notMem x hi, mul_zero, mul_zero]
-  have h0 : multilinearExt (fun S => f (insert i S)) (Function.update x i 0) =
-      multilinearExt f (Function.update x i 1) :=
-    sum_insert_subsetWeight_update_zero f x i
-  rw [hx, h1, h0]
+  rw [multilinearExt_eq_sum_notMem f _ i, multilinearExt_eq_sum_notMem _ _ i]
+  refine Finset.sum_congr rfl fun S hS => ?_
+  rw [Function.update_self, subsetWeight_cofactor_update x 1 (Finset.mem_filter.mp hS).2,
+    Finset.insert_idem]
   ring
 
 /-- Setting coordinate `i` to `0` equals the multilinear extension of `S ↦ f (S.erase i)`. -/
 theorem multilinearExt_update_zero (f : Finset ι → β) (x : ι → β) (i : ι) :
     multilinearExt f (Function.update x i 0) =
       multilinearExt (fun S => f (S.erase i)) x := by
-  have hx := multilinearExt_update (fun S => f (S.erase i)) x i (x i)
-  rw [Function.update_eq_self] at hx
-  have h0 : multilinearExt (fun S => f (S.erase i)) (Function.update x i 0) =
-      multilinearExt f (Function.update x i 0) := by
-    refine Finset.sum_congr rfl fun S _ => ?_
-    dsimp only
-    by_cases hi : i ∈ S
-    · rw [subsetWeight_update_zero_of_mem x hi, mul_zero, mul_zero]
-    · rw [Finset.erase_eq_of_notMem hi]
-  have h1 : multilinearExt (fun S => f (S.erase i)) (Function.update x i 1) =
-      multilinearExt f (Function.update x i 0) :=
-    sum_erase_subsetWeight_update_one f x i
-  rw [hx, h1, h0]
+  rw [multilinearExt_eq_sum_notMem f _ i, multilinearExt_eq_sum_notMem _ _ i]
+  refine Finset.sum_congr rfl fun S hS => ?_
+  have hi : i ∉ S := (Finset.mem_filter.mp hS).2
+  rw [Function.update_self, subsetWeight_cofactor_update x 0 hi,
+    Finset.erase_insert hi, Finset.erase_eq_of_notMem hi]
   ring
 
 /-- Marginal-gain expectation formula:
@@ -371,28 +254,16 @@ theorem multilinearSecondPartial_eq_sum (f : Finset ι → β) (x : ι → β) {
       ∑ S : Finset ι,
         (marginalGain f (insert j ((S.erase j).erase i)) i -
           marginalGain f ((S.erase j).erase i) i) * subsetWeight x S := by
-  unfold multilinearSecondPartial multilinearPartial
-  rw [multilinearExt_update_one, multilinearExt_update_zero,
-    multilinearExt_update_one, multilinearExt_update_zero,
-    multilinearExt_update_one, multilinearExt_update_zero,
-    multilinearExt_update_one, multilinearExt_update_zero]
+  simp only [multilinearSecondPartial, multilinearPartial, multilinearExt_update_one,
+    multilinearExt_update_zero]
   simp only [multilinearExt, ← Finset.sum_sub_distrib]
   refine Finset.sum_congr rfl fun S _ => ?_
   have h1 : insert i (insert j S) = insert i (insert j ((S.erase j).erase i)) := by
-    ext k; simp only [Finset.mem_insert, Finset.mem_erase]; tauto
+    ext k; by_cases hki : k = i <;> by_cases hkj : k = j <;> simp [hki, hkj]
   have h2 : (insert j S).erase i = insert j ((S.erase j).erase i) := by
-    ext k; simp only [Finset.mem_erase, Finset.mem_insert]
-    constructor
-    · rintro ⟨hki, rfl | hkS⟩
-      · exact Or.inl rfl
-      · by_cases hkj : k = j
-        · exact Or.inl hkj
-        · exact Or.inr ⟨hki, hkj, hkS⟩
-    · rintro (rfl | ⟨hki, _, hkS⟩)
-      · exact ⟨hij.symm, Or.inl rfl⟩
-      · exact ⟨hki, Or.inr hkS⟩
+    ext k; by_cases hki : k = i <;> by_cases hkj : k = j <;> simp [hki, hkj, hij, hij.symm]
   have h3 : insert i (S.erase j) = insert i ((S.erase j).erase i) := by
-    ext k; simp only [Finset.mem_insert, Finset.mem_erase]; tauto
+    ext k; by_cases hki : k = i <;> by_cases hkj : k = j <;> simp [hki, hkj]
   rw [h1, h2, h3]
   simp only [marginalGain]
   ring
@@ -402,24 +273,8 @@ theorem multilinearPartial_update_ne (f : Finset ι → β) (x : ι → β) {i j
     (hij : i ≠ j) (t : β) :
     multilinearPartial f (Function.update x j t) i =
       multilinearPartial f x i + (t - x j) * multilinearSecondPartial f x i j := by
-  have h1 : Function.update (Function.update x j t) i 1 =
-      Function.update (Function.update x i 1) j t := Function.update_comm hij.symm t 1 x
-  have h0 : Function.update (Function.update x j t) i 0 =
-      Function.update (Function.update x i 0) j t := Function.update_comm hij.symm t 0 x
-  have h11 : Function.update (Function.update x j 1) i 1 =
-      Function.update (Function.update x i 1) j 1 := Function.update_comm hij.symm 1 1 x
-  have h01 : Function.update (Function.update x j 1) i 0 =
-      Function.update (Function.update x i 0) j 1 := Function.update_comm hij.symm 1 0 x
-  have h10 : Function.update (Function.update x j 0) i 1 =
-      Function.update (Function.update x i 1) j 0 := Function.update_comm hij.symm 0 1 x
-  have h00 : Function.update (Function.update x j 0) i 0 =
-      Function.update (Function.update x i 0) j 0 := Function.update_comm hij.symm 0 0 x
-  unfold multilinearSecondPartial multilinearPartial
-  rw [h1, h0, h11, h01, h10, h00,
-    multilinearExt_update_eq_add f (Function.update x i 1) j t,
-    multilinearExt_update_eq_add f (Function.update x i 0) j t,
-    Function.update_of_ne hij.symm, Function.update_of_ne hij.symm]
-  simp only [multilinearPartial]
+  simp only [multilinearSecondPartial, multilinearPartial, Function.update_comm hij.symm,
+    multilinearExt_update_eq_add _ _ j t, Function.update_of_ne hij.symm]
   ring
 
 /-- Quadratic expansion of `F` along the swap direction `e_i - e_j` (`i ≠ j`):
@@ -428,17 +283,11 @@ theorem multilinearExt_swap_eq (f : Finset ι → β) (x : ι → β) {i j : ι}
     multilinearExt f (Function.update (Function.update x i (x i + t)) j (x j - t)) =
       multilinearExt f x + t * (multilinearPartial f x i - multilinearPartial f x j) -
         t ^ 2 * multilinearSecondPartial f x i j := by
-  have hstep1 := multilinearExt_update_eq_add f (Function.update x i (x i + t)) j (x j - t)
-  rw [Function.update_of_ne hij.symm] at hstep1
-  have hstep2 := multilinearExt_update_eq_add f x i (x i + t)
-  have hpart := multilinearPartial_update_ne f x hij.symm (x i + t)
-  -- Show symmetry of `multilinearSecondPartial`
   have hsymm : multilinearSecondPartial f x j i = multilinearSecondPartial f x i j := by
-    simp only [multilinearSecondPartial, multilinearPartial]
-    rw [Function.update_comm hij 1 1 x, Function.update_comm hij 1 0 x,
-      Function.update_comm hij 0 1 x, Function.update_comm hij 0 0 x]
+    simp only [multilinearSecondPartial, multilinearPartial, Function.update_comm hij]
     ring
-  rw [hstep1, hstep2, hpart, hsymm]
+  rw [multilinearExt_update_eq_add, Function.update_of_ne hij.symm, multilinearExt_update_eq_add,
+    multilinearPartial_update_ne f x hij.symm, hsymm]
   ring
 
 end RingProperties
@@ -480,20 +329,16 @@ theorem sub_multilinearExt_le_sum_partial {f : Finset ι → β} (hf : IsSubmodu
   have h1 : f O - multilinearExt f x = ∑ S : Finset ι, (f O - f S) * subsetWeight x S := by
     conv_lhs => rw [← mul_one (f O), ← sum_subsetWeight x]
     sum_ring [multilinearExt]
-  rw [h1]
-  calc ∑ S : Finset ι, (f O - f S) * subsetWeight x S
+  calc f O - multilinearExt f x
       ≤ ∑ S : Finset ι, (∑ i ∈ O, marginalGain f S i) * subsetWeight x S :=
-        Finset.sum_le_sum fun S _ => mul_le_mul_of_nonneg_right
+        h1 ▸ Finset.sum_le_sum fun S _ => mul_le_mul_of_nonneg_right
           (hf.sub_le_sum_marginalGain_full_of_monotone hmono S O) (subsetWeight_nonneg hx0 hx1 S)
     _ = ∑ i ∈ O, ∑ S : Finset ι, marginalGain f S i * subsetWeight x S := by
-        simp only [Finset.sum_mul]
-        exact Finset.sum_comm
-    _ ≤ ∑ i ∈ O, multilinearPartial f x i := by
-        refine Finset.sum_le_sum fun i _ => ?_
+        simpa only [Finset.sum_mul] using Finset.sum_comm
+    _ ≤ ∑ i ∈ O, multilinearPartial f x i := Finset.sum_le_sum fun i _ => by
         rw [multilinearPartial_eq_sum]
-        refine Finset.sum_le_sum fun S _ => mul_le_mul_of_nonneg_right ?_
-          (subsetWeight_nonneg hx0 hx1 S)
-        exact sub_le_sub_left (hmono (Finset.erase_subset i S)) _
+        exact Finset.sum_le_sum fun S _ => mul_le_mul_of_nonneg_right
+          (sub_le_sub_left (hmono (Finset.erase_subset i S)) _) (subsetWeight_nonneg hx0 hx1 S)
 
 /-- Lower bound on `multilinearSecondPartial` for monotone submodular `f`:
 `-(f {i} - f ∅) ≤ ∂_i ∂_j F(x)` on `[0, 1]^ι`. -/
@@ -501,17 +346,28 @@ theorem neg_sub_empty_le_multilinearSecondPartial {f : Finset ι → β} (hf : I
     (hmono : Monotone f) {x : ι → β} (hx0 : ∀ i, 0 ≤ x i) (hx1 : ∀ i, x i ≤ 1)
     {i j : ι} (hij : i ≠ j) :
     -(f {i} - f ∅) ≤ multilinearSecondPartial f x i j := by
-  rw [multilinearSecondPartial_eq_sum f x hij]
-  have hconst : -(f {i} - f ∅) = ∑ S : Finset ι, (-(f {i} - f ∅)) * subsetWeight x S := by
-    rw [← Finset.mul_sum, sum_subsetWeight, mul_one]
-  rw [hconst]
+  rw [multilinearSecondPartial_eq_sum f x hij, ← mul_one (-(f {i} - f ∅)), ← sum_subsetWeight x,
+    Finset.mul_sum]
   refine Finset.sum_le_sum fun S _ => mul_le_mul_of_nonneg_right ?_ (subsetWeight_nonneg hx0 hx1 S)
-  have hnonneg : 0 ≤ marginalGain f (insert j ((S.erase j).erase i)) i :=
-    marginalGain_nonneg_of_monotone hmono _ i
+  have hnonneg := marginalGain_nonneg_of_monotone hmono (insert j ((S.erase j).erase i)) i
   have hle : marginalGain f ((S.erase j).erase i) i ≤ f {i} - f ∅ := by
     simpa [marginalGain] using
       hf.marginalGain_le_of_monotone hmono i (Finset.empty_subset ((S.erase j).erase i))
   linarith
+
+omit [Fintype ι] [CommRing β] [LinearOrder β] [IsStrictOrderedRing β] in
+@[local simp] private theorem addOn_empty [Add β] (x : ι → β) (δ : β) : addOn x ∅ δ = x :=
+  funext fun _ => by simp [addOn]
+
+omit [Fintype ι] [CommRing β] [LinearOrder β] [IsStrictOrderedRing β] in
+private theorem addOn_insert [Add β] (x : ι → β) (a : ι) (I : Finset ι) (δ : β) :
+    addOn x (insert a I) δ = Function.update (addOn x I δ) a (x a + δ) :=
+  funext fun k => by by_cases h : k = a <;> simp [addOn, h]
+
+omit [Fintype ι] [CommRing β] [LinearOrder β] [IsStrictOrderedRing β] in
+private theorem addOn_of_notMem [Add β] (x : ι → β) {I : Finset ι} {a : ι} (ha : a ∉ I) (δ : β) :
+    addOn x I δ a = x a := by
+  simp [addOn, ha]
 
 private theorem multilinearPartial_addOn_ge {f : Finset ι → β} (hf : IsSubmodular f)
     (hmono : Monotone f) {x : ι → β} (hx0 : ∀ i, 0 ≤ x i) (hx1 : ∀ i, x i ≤ 1)
@@ -519,35 +375,20 @@ private theorem multilinearPartial_addOn_ge {f : Finset ι → β} (hf : IsSubmo
     multilinearPartial f x a - (J.card : β) * δ * (f {a} - f ∅) ≤
       multilinearPartial f (addOn x J δ) a := by
   induction J using Finset.induction with
-  | empty =>
-    have h0 : addOn x ∅ δ = x := by ext i; simp [addOn]
-    simp [h0]
+  | empty => simp
   | @insert j J' hj ih =>
     have haJ' : a ∉ J' := fun h => ha (Finset.mem_insert_of_mem h)
     have haj : a ≠ j := fun h => ha (h ▸ Finset.mem_insert_self j J')
     have hJ'1 : ∀ k ∈ J', x k + δ ≤ 1 := fun k hk => hJ1 k (Finset.mem_insert_of_mem hk)
-    have hupd : addOn x (insert j J') δ = Function.update (addOn x J' δ) j (x j + δ) := by
-      ext k
-      by_cases hkj : k = j
-      · subst hkj; simp [addOn]
-      · simp [addOn, hkj]
-    have hJ'0 : ∀ k, 0 ≤ addOn x J' δ k := fun k => by
-      unfold addOn; split_ifs <;> linarith [hx0 k]
-    have hJ'le1 : ∀ k, addOn x J' δ k ≤ 1 := fun k => by
-      unfold addOn; split_ifs with hk
-      · exact hJ'1 k hk
-      · exact hx1 k
-    have hstep : multilinearPartial f (addOn x (insert j J') δ) a =
-        multilinearPartial f (addOn x J' δ) a +
-          δ * multilinearSecondPartial f (addOn x J' δ) a j := by
-      rw [hupd, multilinearPartial_update_ne f (addOn x J' δ) haj (x j + δ)]
-      have hxj : addOn x J' δ j = x j := by simp [addOn, hj]
-      rw [hxj, add_sub_cancel_left]
+    have hJ'0 : ∀ k, 0 ≤ addOn x J' δ k := fun k => by unfold addOn; split_ifs <;> linarith [hx0 k]
+    have hJ'le1 : ∀ k, addOn x J' δ k ≤ 1 := fun k =>
+      if hk : k ∈ J' then by simpa [addOn, hk] using hJ'1 k hk
+      else by simpa [addOn, hk] using hx1 k
     have h2nd := neg_sub_empty_le_multilinearSecondPartial hf hmono hJ'0 hJ'le1 haj
     have hih := ih hJ'1 haJ'
-    rw [hstep, Finset.card_insert_of_notMem hj, Nat.cast_add, Nat.cast_one]
-    have hmul : δ * (-(f {a} - f ∅)) ≤ δ * multilinearSecondPartial f (addOn x J' δ) a j :=
-      mul_le_mul_of_nonneg_left h2nd hδ
+    simp only [addOn_insert, multilinearPartial_update_ne _ _ haj, addOn_of_notMem _ hj,
+      add_sub_cancel_left, Finset.card_insert_of_notMem hj, Nat.cast_add, Nat.cast_one]
+    have := mul_le_mul_of_nonneg_left h2nd hδ
     linarith
 
 /-- **Discrete directional step lower bound**: for monotone submodular `f`, `x ∈ [0, 1]^ι`,
@@ -561,37 +402,20 @@ theorem multilinearExt_addOn_sub_ge {f : Finset ι → β} (hf : IsSubmodular f)
     δ * (∑ i ∈ I, multilinearPartial f x i) - δ ^ 2 * ((I.card.choose 2 : ℕ) : β) * B ≤
       multilinearExt f (addOn x I δ) - multilinearExt f x := by
   induction I using Finset.induction with
-  | empty =>
-    have h0 : addOn x ∅ δ = x := by ext i; simp [addOn]
-    simp [h0]
+  | empty => simp
   | @insert a I' ha ih =>
     have hI'1 : ∀ i ∈ I', x i + δ ≤ 1 := fun i hi => hI1 i (Finset.mem_insert_of_mem hi)
-    have hI'B : ∀ i ∈ I', f {i} - f ∅ ≤ B := fun i hi => hB i (Finset.mem_insert_of_mem hi)
-    have hih := ih hI'1 hI'B
-    have hupd : addOn x (insert a I') δ = Function.update (addOn x I' δ) a (x a + δ) := by
-      ext k
-      by_cases hka : k = a
-      · subst hka; simp [addOn]
-      · simp [addOn, hka]
-    have hdiff : multilinearExt f (addOn x (insert a I') δ) - multilinearExt f (addOn x I' δ) =
-        δ * multilinearPartial f (addOn x I' δ) a := by
-      rw [hupd, multilinearExt_update_eq_add]
-      have hxa : addOn x I' δ a = x a := by simp [addOn, ha]
-      rw [hxa, add_sub_cancel_left, add_sub_cancel_left]
+    have hih := ih hI'1 fun i hi => hB i (Finset.mem_insert_of_mem hi)
     have hpart := multilinearPartial_addOn_ge hf hmono hx0 hx1 hδ hI'1 ha
-    have hBa : f {a} - f ∅ ≤ B := hB a (Finset.mem_insert_self a I')
-    have hcard : ((insert a I').card.choose 2 : β) =
-        (I'.card.choose 2 : β) + (I'.card : β) := by
-      rw [Finset.card_insert_of_notMem ha, Nat.choose_succ_succ, Nat.choose_one_right,
-        Nat.cast_add, add_comm]
     have hmul_part : δ * (multilinearPartial f x a - (I'.card : β) * δ * B) ≤
         δ * multilinearPartial f (addOn x I' δ) a := by
       refine mul_le_mul_of_nonneg_left ?_ hδ
-      have hI'δ : (0 : β) ≤ (I'.card : β) * δ := mul_nonneg (Nat.cast_nonneg _) hδ
-      have hmulB : (I'.card : β) * δ * (f {a} - f ∅) ≤ (I'.card : β) * δ * B :=
-        mul_le_mul_of_nonneg_left hBa hI'δ
+      have := mul_le_mul_of_nonneg_left (hB a (Finset.mem_insert_self a I'))
+        (mul_nonneg (Nat.cast_nonneg I'.card) hδ)
       linarith
-    rw [Finset.sum_insert ha, hcard]
+    rw [addOn_insert, multilinearExt_update_eq_add, addOn_of_notMem _ ha, add_sub_cancel_left,
+      Finset.sum_insert ha, Finset.card_insert_of_notMem ha, Nat.choose_succ_succ,
+      Nat.choose_one_right, Nat.cast_add]
     linarith
 
 /-- **Swap-direction convexity** ([CalinescuChekuriPalVondrak2011], Section 3.2):
@@ -603,35 +427,14 @@ theorem multilinearExt_swap_le_max {f : Finset ι → β} (hf : IsSubmodular f)
     multilinearExt f x ≤
       max (multilinearExt f (Function.update (Function.update x i (x i + a)) j (x j - a)))
         (multilinearExt f (Function.update (Function.update x i (x i + b)) j (x j - b))) := by
-  have h2nd : multilinearSecondPartial f x i j ≤ 0 :=
-    multilinearSecondPartial_nonpos hf hx0 hx1 hij
+  have h2nd := multilinearSecondPartial_nonpos hf hx0 hx1 hij
   rw [multilinearExt_swap_eq f x hij a, multilinearExt_swap_eq f x hij b]
-  set C := multilinearExt f x
-  set L := multilinearPartial f x i - multilinearPartial f x j
-  set A := -multilinearSecondPartial f x i j
-  have hA : 0 ≤ A := neg_nonneg.mpr h2nd
-  by_cases ha0 : a = 0
-  · subst ha0
-    exact le_max_of_le_left (by simp [C])
-  · by_cases hb0 : b = 0
-    · subst hb0
-      exact le_max_of_le_right (by simp [C])
-    · have ha_lt : a < 0 := lt_of_le_of_ne ha ha0
-      have hb_gt : 0 < b := lt_of_le_of_ne hb (Ne.symm hb0)
-      have hba : 0 < b - a := by linarith
-      set ga := C + a * L - a ^ 2 * multilinearSecondPartial f x i j
-      set gb := C + b * L - b ^ 2 * multilinearSecondPartial f x i j
-      have hcomb : b * ga + (-a) * gb = (b - a) * C + (b - a) * (-a * b) * A := by
-        simp only [ga, gb, A]; ring
-      have hnonneg : 0 ≤ (b - a) * (-a * b) * A :=
-        mul_nonneg (mul_nonneg hba.le (mul_nonneg (by linarith) hb_gt.le)) hA
-      have hle_max : b * ga + (-a) * gb ≤ (b - a) * max ga gb := by
-        have h1 : b * ga ≤ b * max ga gb := mul_le_mul_of_nonneg_left (le_max_left _ _) hb_gt.le
-        have h2 : (-a) * gb ≤ (-a) * max ga gb :=
-          mul_le_mul_of_nonneg_left (le_max_right _ _) (by linarith)
-        linarith
-      have hmul_le : (b - a) * C ≤ (b - a) * max ga gb := by linarith
-      exact le_of_mul_le_mul_left hmul_le hba
+  rcases le_total 0 (multilinearPartial f x i - multilinearPartial f x j) with hL | hL
+  · exact le_max_of_le_right (by
+      linarith [mul_nonneg hb hL, mul_nonpos_of_nonneg_of_nonpos (sq_nonneg b) h2nd])
+  · exact le_max_of_le_left (by
+      linarith [mul_nonneg_of_nonpos_of_nonpos ha hL,
+        mul_nonpos_of_nonneg_of_nonpos (sq_nonneg a) h2nd])
 
 end OrderedProperties
 
@@ -677,9 +480,8 @@ theorem indep_iff_matroidRk_eq_card (M : Matroid ι) (I : Finset ι) :
 
 theorem card_inter_le_matroidRk_of_indep [DecidableEq ι] {M : Matroid ι} {I : Finset ι}
     (hI : M.Indep (I : Set ι)) (S : Finset ι) : (S ∩ I).card ≤ matroidRk M S := by
-  have hSI_ind : M.Indep ((S ∩ I : Finset ι) : Set ι) :=
-    hI.subset (Finset.coe_subset.mpr Finset.inter_subset_right)
-  rw [← (indep_iff_matroidRk_eq_card M (S ∩ I)).mp hSI_ind]
+  rw [← (indep_iff_matroidRk_eq_card M (S ∩ I)).mp
+    (hI.subset (Finset.coe_subset.mpr Finset.inter_subset_right))]
   exact matroidRk_mono M Finset.inter_subset_left
 
 /-- The **matroid independence polytope**
@@ -697,50 +499,41 @@ theorem zero_mem_matroidPolytope (M : Matroid ι) :
   ⟨fun _ => le_rfl, fun S => by simp⟩
 
 theorem mem_matroidPolytope_le_one {M : Matroid ι} {x : ι → β}
-    (hx : x ∈ matroidPolytope M) (i : ι) : x i ≤ 1 := by
-  have h1 := hx.2 {i}
-  simp only [Finset.sum_singleton] at h1
-  have hrk : matroidRk M {i} ≤ 1 := (matroidRk_le_card M {i}).trans_eq (Finset.card_singleton i)
-  exact h1.trans (by exact_mod_cast hrk)
+    (hx : x ∈ matroidPolytope M) (i : ι) : x i ≤ 1 :=
+  (show x i ≤ (matroidRk M {i} : β) by simpa using hx.2 {i}).trans
+    (by exact_mod_cast (matroidRk_le_card M {i}).trans_eq (Finset.card_singleton i))
 
 /-- Every independent set `I` of `M` has its indicator vector in `matroidPolytope M`. -/
 theorem indicator_mem_matroidPolytope {M : Matroid ι} {I : Finset ι} (hI : M.Indep (I : Set ι)) :
     Set.indicator (I : Set ι) (1 : ι → β) ∈ matroidPolytope M := by
   classical
-  refine ⟨fun i => by
-    by_cases hi : i ∈ I <;> simp [Set.indicator, hi], fun S => ?_⟩
-  have hsum : ∑ i ∈ S, Set.indicator (I : Set ι) (1 : ι → β) i = ((S ∩ I).card : β) := by
-    simp [Set.indicator_apply]
-  rw [hsum]
-  exact_mod_cast card_inter_le_matroidRk_of_indep hI S
+  refine ⟨fun i => by by_cases hi : i ∈ I <;> simp [Set.indicator, hi], fun S => ?_⟩
+  simpa [Set.indicator_apply] using
+    (Nat.cast_le (α := β)).mpr (card_inter_le_matroidRk_of_indep hI S)
 
 /-- The matroid independence polytope is convex over any linearly ordered commutative ring. -/
 theorem convex_matroidPolytope (M : Matroid ι) :
-    Convex β (matroidPolytope (β := β) M) := by
-  intro x hx y hy a b ha hb hab
-  refine ⟨fun i => add_nonneg (mul_nonneg ha (hx.1 i)) (mul_nonneg hb (hy.1 i)), fun S => ?_⟩
-  calc ∑ i ∈ S, (a • x + b • y) i
-      = a * (∑ i ∈ S, x i) + b * (∑ i ∈ S, y i) := by
-          simp [Pi.add_apply, Pi.smul_apply, smul_eq_mul, Finset.sum_add_distrib, Finset.mul_sum]
-    _ ≤ a * (matroidRk M S : β) + b * (matroidRk M S : β) :=
-          add_le_add (mul_le_mul_of_nonneg_left (hx.2 S) ha)
-            (mul_le_mul_of_nonneg_left (hy.2 S) hb)
-    _ = (matroidRk M S : β) := by rw [← add_mul, hab, one_mul]
+    Convex β (matroidPolytope (β := β) M) := fun x hx y hy a b ha hb hab =>
+  ⟨fun i => add_nonneg (mul_nonneg ha (hx.1 i)) (mul_nonneg hb (hy.1 i)), fun S => by
+    have hsum : ∑ i ∈ S, (a • x + b • y) i = a * ∑ i ∈ S, x i + b * ∑ i ∈ S, y i := by
+      simp [Finset.sum_add_distrib, Finset.mul_sum]
+    have h1 := mul_le_mul_of_nonneg_left (hx.2 S) ha
+    have h2 := mul_le_mul_of_nonneg_left (hy.2 S) hb
+    have h3 : (a + b) * (matroidRk M S : β) = (matroidRk M S : β) := by rw [hab, one_mul]
+    linarith⟩
 
 end PolytopeProperties
 
 /-- Over `ℝ`, `matroidPolytope M` is closed. -/
 theorem isClosed_matroidPolytope (M : Matroid ι) :
     IsClosed (matroidPolytope (β := ℝ) M) := by
-  have h1 : IsClosed {x : ι → ℝ | ∀ i, 0 ≤ x i} := by
-    rw [show {x : ι → ℝ | ∀ i, 0 ≤ x i} = ⋂ i : ι, {x : ι → ℝ | 0 ≤ x i} by ext; simp]
-    exact isClosed_iInter fun i => isClosed_Ici.preimage (continuous_apply i)
-  have h2 : IsClosed {x : ι → ℝ | ∀ S : Finset ι, ∑ i ∈ S, x i ≤ (matroidRk M S : ℝ)} := by
-    rw [show {x : ι → ℝ | ∀ S : Finset ι, ∑ i ∈ S, x i ≤ (matroidRk M S : ℝ)} =
-        ⋂ S : Finset ι, {x : ι → ℝ | ∑ i ∈ S, x i ≤ (matroidRk M S : ℝ)} by ext; simp]
-    exact isClosed_iInter fun S =>
-      isClosed_Iic.preimage (by fun_prop : Continuous fun x : ι → ℝ => ∑ i ∈ S, x i)
-  exact h1.inter h2
+  have h := (isClosed_iInter fun i =>
+      (isClosed_Ici (a := (0 : ℝ))).preimage (continuous_apply i)).inter
+    (isClosed_iInter fun S => (isClosed_Iic (a := (matroidRk M S : ℝ))).preimage
+      (by fun_prop : Continuous fun x : ι → ℝ => ∑ i ∈ S, x i))
+  convert h using 1
+  ext
+  simp [matroidPolytope]
 
 /-- Over `ℝ`, `matroidPolytope M` is compact. -/
 theorem isCompact_matroidPolytope (M : Matroid ι) :
@@ -773,19 +566,19 @@ private noncomputable def pipageMeasure (M : Matroid ι) (x : ι → β) : ℕ :
   (fracCoords x).card + (Fintype.card (Finset ι) - (tightSets M x).card)
 
 omit [DecidableEq ι] [IsStrictOrderedRing β] in
-private theorem mem_fracCoords {x : ι → β} {i : ι} :
+@[local simp] private theorem mem_fracCoords {x : ι → β} {i : ι} :
     i ∈ fracCoords x ↔ x i ≠ 0 ∧ x i ≠ 1 := by
   classical
   simp [fracCoords]
 
 omit [DecidableEq ι] [LinearOrder β] [IsStrictOrderedRing β] in
-private theorem mem_tightSets {M : Matroid ι} {x : ι → β} {S : Finset ι} :
+@[local simp] private theorem mem_tightSets {M : Matroid ι} {x : ι → β} {S : Finset ι} :
     S ∈ tightSets M x ↔ ∑ k ∈ S, x k = (matroidRk M S : β) := by
   classical
   simp [tightSets]
 
 omit [DecidableEq ι] [LinearOrder β] [IsStrictOrderedRing β] in
-private theorem mem_onesSet {x : ι → β} {i : ι} : i ∈ onesSet x ↔ x i = 1 := by
+@[local simp] private theorem mem_onesSet {x : ι → β} {i : ι} : i ∈ onesSet x ↔ x i = 1 := by
   classical
   simp [onesSet]
 
@@ -794,16 +587,12 @@ private theorem mem_onesSet {x : ι → β} {i : ι} : i ∈ onesSet x ↔ x i =
 private theorem tight_union_and_inter {M : Matroid ι} {x : ι → β} (hx : x ∈ matroidPolytope M)
     {A B : Finset ι} (hA : A ∈ tightSets M x) (hB : B ∈ tightSets M x) :
     (A ∪ B) ∈ tightSets M x ∧ (A ∩ B) ∈ tightSets M x := by
-  rw [mem_tightSets] at hA hB ⊢
-  rw [mem_tightSets]
+  simp only [mem_tightSets] at hA hB ⊢
   have hsum : ∑ k ∈ A ∪ B, x k + ∑ k ∈ A ∩ B, x k = ∑ k ∈ A, x k + ∑ k ∈ B, x k :=
     Finset.sum_union_inter
   have hsub : (matroidRk M (A ∪ B) : β) + (matroidRk M (A ∩ B) : β) ≤
-      (matroidRk M A : β) + (matroidRk M B : β) := by
-    exact_mod_cast matroidRk_submod M A B
-  have hU := hx.2 (A ∪ B)
-  have hI := hx.2 (A ∩ B)
-  constructor <;> linarith
+      (matroidRk M A : β) + (matroidRk M B : β) := by exact_mod_cast matroidRk_submod M A B
+  constructor <;> linarith [hx.2 (A ∪ B), hx.2 (A ∩ B)]
 
 omit [DecidableEq ι] in
 /-- A tight set containing one fractional coordinate must contain a second distinct fractional
@@ -815,132 +604,87 @@ private theorem exists_other_frac_of_tight {M : Matroid ι} {x : ι → β}
   by_contra hnone
   push Not at hnone
   classical
-  set ones := (T.erase i).filter fun k => x k = 1
-  have hsum_erase : ∑ k ∈ T.erase i, x k = (ones.card : β) := by
-    have hsplit : ∑ k ∈ T.erase i, x k = ∑ k ∈ T.erase i, (if x k = 1 then (1 : β) else 0) := by
-      refine Finset.sum_congr rfl fun k hk => ?_
-      have hkT : k ∈ T := (Finset.mem_erase.mp hk).2
-      have hki : k ≠ i := (Finset.mem_erase.mp hk).1
-      have hnotfrac := hnone k hkT hki
-      rw [mem_fracCoords] at hnotfrac
-      by_cases h1 : x k = 1
-      · simp [h1]
-      · have h0 : x k = 0 := by tauto
-        simp [h0]
-    rw [hsplit, Finset.sum_boole]
-  have hsumT : x i + (ones.card : β) = (matroidRk M T : β) := by
+  set c := ((T.erase i).filter fun k => x k = 1).card
+  have hsum_erase : ∑ k ∈ T.erase i, x k = (c : β) := by
+    rw [← Finset.sum_boole]
+    refine Finset.sum_congr rfl fun k hk => ?_
+    have hnf := hnone k (Finset.mem_of_mem_erase hk) (Finset.ne_of_mem_erase hk)
+    by_cases h1 : x k = 1 <;> simp_all
+  have hsumT : x i + (c : β) = (matroidRk M T : β) := by
     rw [← hsum_erase, Finset.add_sum_erase T x hiT, ← mem_tightSets.mp hT]
   have hxi0 : 0 < x i := lt_of_le_of_ne (hx.1 i) (Ne.symm (mem_fracCoords.mp hifrac).1)
-  have hxi1 : x i < 1 := lt_of_le_of_ne (mem_matroidPolytope_le_one hx i)
-    (mem_fracCoords.mp hifrac).2
-  have hlt1 : (ones.card : β) < (matroidRk M T : β) := by linarith
-  have hlt2 : (matroidRk M T : β) < ((ones.card + 1 : ℕ) : β) := by
-    rw [Nat.cast_add, Nat.cast_one]; linarith
-  have hn1 : ones.card < matroidRk M T := Nat.cast_lt.mp hlt1
-  have hn2 : matroidRk M T < ones.card + 1 := Nat.cast_lt.mp hlt2
+  have hxi1 : x i < 1 :=
+    (mem_matroidPolytope_le_one hx i).lt_of_ne (mem_fracCoords.mp hifrac).2
+  have hn1 : c < matroidRk M T := Nat.cast_lt.mp (show (c : β) < (matroidRk M T : β) by linarith)
+  have hn2 : matroidRk M T < c + 1 := Nat.cast_lt.mp
+    (show (matroidRk M T : β) < ((c + 1 : ℕ) : β) by push_cast; linarith)
   omega
 
-/-- Single-direction swap step along `e_i - e_j` (`t > 0`) when no tight set separates `i`
-and `j`. -/
-private theorem exists_swap_pos_step {M : Matroid ι} {x : ι → β} (hx : x ∈ matroidPolytope M)
-    {i j : ι} (hij : i ≠ j) (hi : i ∈ fracCoords x) (hj : j ∈ fracCoords x)
-    (hnosep : ∀ S : Finset ι, S ∈ tightSets M x → (i ∈ S ↔ j ∈ S)) :
-    ∃ b : β, 0 < b ∧
-      let x' := Function.update (Function.update x i (x i + b)) j (x j - b)
-      x' ∈ matroidPolytope M ∧ pipageMeasure M x' < pipageMeasure M x := by
+omit [DecidableEq ι] in
+/-- Moving along any nonzero direction `d` supported on `fracCoords x` and orthogonal to every
+tight set yields `t > 0` with `x + t • d ∈ matroidPolytope M` and smaller `pipageMeasure`. -/
+private theorem exists_ray_step {M : Matroid ι} {x d : ι → β} (hx : x ∈ matroidPolytope M)
+    (hd_ne : ∃ i, d i ≠ 0) (hd_frac : ∀ k, d k ≠ 0 → k ∈ fracCoords x)
+    (hd_tight : ∀ S ∈ tightSets M x, ∑ k ∈ S, d k = 0) :
+    ∃ t : β, 0 < t ∧ (fun k => x k + t * d k) ∈ matroidPolytope M ∧
+      pipageMeasure M (fun k => x k + t * d k) < pipageMeasure M x := by
   classical
-  set fam : Finset (Finset ι) := Finset.univ.filter fun S : Finset ι => i ∈ S ∧ j ∉ S
-  have hfam_ne : fam.Nonempty := ⟨{i}, by simp [fam, hij.symm]⟩
-  let slack (S : Finset ι) : β := (matroidRk M S : β) - ∑ k ∈ S, x k
-  have hslack_pos : ∀ S ∈ fam, 0 < slack S := fun S hS => by
-    obtain ⟨hiS, hjS⟩ := (Finset.mem_filter.mp hS).2
-    have hnot : S ∉ tightSets M x := fun hT => hjS ((hnosep S hT).mp hiS)
-    have hne : ∑ k ∈ S, x k ≠ (matroidRk M S : β) := fun heq => hnot (mem_tightSets.mpr heq)
-    exact sub_pos.mpr (lt_of_le_of_ne (hx.2 S) hne)
-  set m := fam.inf' hfam_ne slack
-  obtain ⟨Sstar, hSstar_mem, hSstar_eq⟩ := Finset.exists_mem_eq_inf' hfam_ne slack
-  have hm_eq : m = slack Sstar := hSstar_eq
-  have hm_pos : 0 < m := hm_eq ▸ hslack_pos Sstar hSstar_mem
-  have hxj_pos : 0 < x j := lt_of_le_of_ne (hx.1 j) (Ne.symm (mem_fracCoords.mp hj).1)
-  set b := min (x j) m
-  have hb_pos : 0 < b := lt_min hxj_pos hm_pos
-  set x' := Function.update (Function.update x i (x i + b)) j (x j - b)
-  -- Helper: how sums over `S` change under `x ↦ x'`.
-  have hsum_change : ∀ S : Finset ι,
-      ∑ k ∈ S, x' k = (∑ k ∈ S, x k) + (if i ∈ S then b else 0) - (if j ∈ S then b else 0) := by
-    intro S
-    have hpt : ∀ k : ι, x' k = x k + (if k = i then b else 0) - (if k = j then b else 0) := by
-      intro k
-      by_cases hkj : k = j
-      · subst hkj; simp [x', hij.symm]
-      · by_cases hki : k = i
-        · subst hki; simp [x', hij]
-        · simp [x', hkj, hki]
-    simp_rw [hpt]
-    rw [Finset.sum_sub_distrib, Finset.sum_add_distrib]
-    simp
-  have hx'_mem : x' ∈ matroidPolytope M := by
-    refine ⟨fun k => ?_, fun S => ?_⟩
-    · by_cases hkj : k = j
-      · subst hkj; simp only [x', Function.update_self]; linarith [min_le_left (x k) m]
-      · by_cases hki : k = i
-        · subst hki; simp only [x', Function.update_of_ne hij, Function.update_self]
-          linarith [hx.1 k]
-        · simp only [x', Function.update_of_ne hkj, Function.update_of_ne hki]; exact hx.1 k
-    · rw [hsum_change S]
-      by_cases hiS : i ∈ S <;> by_cases hjS : j ∈ S
-      · simp only [hiS, hjS, ↓reduceIte, add_sub_cancel_right]; exact hx.2 S
-      · simp only [hiS, hjS, ↓reduceIte, sub_zero]
-        have hSfam : S ∈ fam := Finset.mem_filter.mpr ⟨Finset.mem_univ _, hiS, hjS⟩
-        have hbm : b ≤ slack S := (min_le_right _ _).trans (Finset.inf'_le slack hSfam)
-        linarith
-      · simp only [hiS, hjS, ↓reduceIte, add_zero]; linarith [hx.2 S]
-      · simp only [hiS, hjS, ↓reduceIte, add_zero, sub_zero]; exact hx.2 S
-  have hfrac_sub : fracCoords x' ⊆ fracCoords x := by
-    intro k hk
-    by_cases hkj : k = j
-    · exact hkj ▸ hj
-    · by_cases hki : k = i
-      · exact hki ▸ hi
-      · rw [mem_fracCoords] at hk ⊢
-        simpa [x', Function.update_of_ne hkj, Function.update_of_ne hki] using hk
-  have htight_sub : tightSets M x ⊆ tightSets M x' := by
-    intro S hS
-    rw [mem_tightSets, hsum_change S]
-    have hiff := hnosep S hS
-    rw [mem_tightSets] at hS
-    by_cases hiS : i ∈ S
-    · simp [hiS, hiff.mp hiS, hS]
-    · have hjS : j ∉ S := fun h => hiS (hiff.mpr h)
-      simp [hiS, hjS, hS]
-  have hfrac_le : (fracCoords x').card ≤ (fracCoords x).card := Finset.card_le_card hfrac_sub
-  have htight_le : (tightSets M x).card ≤ (tightSets M x').card := Finset.card_le_card htight_sub
-  have htight_card_le : (tightSets M x').card ≤ Fintype.card (Finset ι) :=
-    Finset.card_le_univ _
-  refine ⟨b, hb_pos, hx'_mem, ?_⟩
-  change (fracCoords x').card + (Fintype.card (Finset ι) - (tightSets M x').card) <
-    (fracCoords x).card + (Fintype.card (Finset ι) - (tightSets M x).card)
-  rcases min_cases (x j) m with ⟨hb_eq, _⟩ | ⟨hb_eq, _⟩
-  · -- `b = x j`, so `x' j = 0` and `fracCoords` strictly shrinks.
-    have hj_not : j ∉ fracCoords x' := by
-      rw [mem_fracCoords]
-      simp [x', b, hb_eq]
-    have hssub : fracCoords x' ⊂ fracCoords x :=
-      (Finset.ssubset_iff_of_subset hfrac_sub).mpr ⟨j, hj, hj_not⟩
-    have hlt := Finset.card_lt_card hssub
-    omega
-  · -- `b = m = slack Sstar`, so `Sstar` becomes tight and `tightSets` strictly grows.
-    obtain ⟨hiS, hjS⟩ := (Finset.mem_filter.mp hSstar_mem).2
-    have hSstar_not : Sstar ∉ tightSets M x := fun hT => hjS ((hnosep Sstar hT).mp hiS)
-    have hSstar_in : Sstar ∈ tightSets M x' := by
-      rw [mem_tightSets, hsum_change Sstar]
-      have hbm : b = slack Sstar := by rw [← hm_eq]; exact hb_eq
-      simp only [hiS, hjS, ↓reduceIte, sub_zero, hbm, slack]
-      ring
-    have hssub : tightSets M x ⊂ tightSets M x' :=
-      (Finset.ssubset_iff_of_subset htight_sub).mpr ⟨Sstar, hSstar_in, hSstar_not⟩
-    have hlt := Finset.card_lt_card hssub
-    omega
+  let bounds : Finset β :=
+    ((Finset.univ.filter fun k : ι => d k < 0).image fun k => x k / (-d k)) ∪
+    ((Finset.univ.filter fun S : Finset ι => 0 < ∑ k ∈ S, d k).image
+      fun S => ((matroidRk M S : β) - ∑ k ∈ S, x k) / ∑ k ∈ S, d k)
+  have hne : bounds.Nonempty := by
+    obtain ⟨i, hi⟩ := hd_ne
+    rcases lt_or_gt_of_ne hi with hlt | hgt
+    · exact ⟨_, Finset.mem_union_left _ <| Finset.mem_image_of_mem _ (a := i) (by simp [hlt])⟩
+    · exact ⟨_, Finset.mem_union_right _ <| Finset.mem_image_of_mem _ (a := {i}) (by simp [hgt])⟩
+  set t := bounds.min' hne with ht_def
+  have hsum : ∀ S : Finset ι, ∑ k ∈ S, (x k + t * d k) = (∑ k ∈ S, x k) + t * ∑ k ∈ S, d k :=
+    fun S => by rw [Finset.sum_add_distrib, ← Finset.mul_sum]
+  have ht_pos : 0 < t := (Finset.lt_min'_iff bounds hne).mpr fun r hr => by
+    rcases Finset.mem_union.mp hr with h1 | h2
+    · obtain ⟨k, hk, rfl⟩ := Finset.mem_image.mp h1
+      have hdk : d k < 0 := (Finset.mem_filter.mp hk).2
+      exact div_pos ((hx.1 k).lt_of_ne' (mem_fracCoords.mp (hd_frac k hdk.ne)).1) (neg_pos.mpr hdk)
+    · obtain ⟨S, hS, rfl⟩ := Finset.mem_image.mp h2
+      have hdS : 0 < ∑ k ∈ S, d k := (Finset.mem_filter.mp hS).2
+      exact div_pos (sub_pos.mpr
+        ((hx.2 S).lt_of_ne fun h => hdS.ne' (hd_tight S (mem_tightSets.mpr h)))) hdS
+  have hx'_mem : (fun k => x k + t * d k) ∈ matroidPolytope M := ⟨fun k => by
+    rcases lt_or_ge (d k) 0 with hdk | hdk
+    · have := (le_div_iff₀ (neg_pos.mpr hdk)).mp (Finset.min'_le bounds _
+        (Finset.mem_union_left _ (Finset.mem_image_of_mem _ (by simp [hdk]))))
+      linarith
+    · exact add_nonneg (hx.1 k) (mul_nonneg ht_pos.le hdk), fun S => by
+    rw [hsum S]
+    rcases lt_or_ge 0 (∑ k ∈ S, d k) with hdS | hdS
+    · have := (le_div_iff₀ hdS).mp (Finset.min'_le bounds _
+        (Finset.mem_union_right _ (Finset.mem_image_of_mem _ (by simp [hdS]))))
+      linarith
+    · linarith [hx.2 S, mul_nonpos_of_nonneg_of_nonpos ht_pos.le hdS]⟩
+  have hfrac_sub : fracCoords (fun k => x k + t * d k) ⊆ fracCoords x := fun k hk =>
+    if hdk : d k = 0 then by simpa [hdk] using hk else hd_frac k hdk
+  have htight_sub : tightSets M x ⊆ tightSets M (fun k => x k + t * d k) := fun S hS => by
+    simpa [hsum S, hd_tight S hS] using hS
+  refine ⟨t, ht_pos, hx'_mem, ?_⟩
+  rcases Finset.mem_union.mp (Finset.min'_mem bounds hne) with h1 | h2
+  · obtain ⟨k, hk, htk⟩ := Finset.mem_image.mp h1
+    have hdk : d k < 0 := (Finset.mem_filter.mp hk).2
+    have hk_not : k ∉ fracCoords (fun k => x k + t * d k) := by
+      rw [ht_def, ← htk]
+      simp [div_neg, div_mul_cancel₀ _ hdk.ne]
+    exact Nat.add_lt_add_of_lt_of_le
+      (Finset.card_lt_card <|
+        (Finset.ssubset_iff_of_subset hfrac_sub).mpr ⟨k, hd_frac k hdk.ne, hk_not⟩)
+      (Nat.sub_le_sub_left (Finset.card_le_card htight_sub) _)
+  · obtain ⟨S, hS, htS⟩ := Finset.mem_image.mp h2
+    have hdS : 0 < ∑ k ∈ S, d k := (Finset.mem_filter.mp hS).2
+    have hS_in : S ∈ tightSets M (fun k => x k + t * d k) := by
+      rw [mem_tightSets, hsum S, ht_def, ← htS, div_mul_cancel₀ _ hdS.ne', add_sub_cancel]
+    have hlt := Finset.card_lt_card ((Finset.ssubset_iff_of_subset htight_sub).mpr
+      ⟨S, hS_in, fun h => hdS.ne' (hd_tight S h)⟩)
+    exact Nat.add_lt_add_of_le_of_lt (Finset.card_le_card hfrac_sub)
+      (Nat.sub_lt_sub_left (hlt.trans_le (Finset.card_le_univ _)) hlt)
 
 /-- One pipage-rounding step produces two polytope points of strictly smaller `pipageMeasure`
 whose maximum dominates `multilinearExt f x` for every submodular `f`. -/
@@ -951,135 +695,61 @@ private theorem exists_pipageStep_pair {M : Matroid ι} {x : ι → β}
       ∀ (f : Finset ι → β), IsSubmodular f →
         multilinearExt f x ≤ max (multilinearExt f x₁) (multilinearExt f x₂) := by
   classical
+  have hpair : ∀ (d : ι → β), (∃ i, d i ≠ 0) → (∀ k, d k ≠ 0 → k ∈ fracCoords x) →
+      (∀ S ∈ tightSets M x, ∑ k ∈ S, d k = 0) →
+      ∃ a b : β, 0 < a ∧ 0 < b ∧
+        (fun k => x k + (-a) * d k) ∈ matroidPolytope M ∧
+        (fun k => x k + b * d k) ∈ matroidPolytope M ∧
+        pipageMeasure M (fun k => x k + (-a) * d k) < pipageMeasure M x ∧
+        pipageMeasure M (fun k => x k + b * d k) < pipageMeasure M x := fun d hne hf ht => by
+    obtain ⟨b, hb, hbm, hbl⟩ := exists_ray_step hx hne hf ht
+    obtain ⟨a, ha, ham, hal⟩ := exists_ray_step hx (d := -d)
+      (let ⟨i, hi⟩ := hne; ⟨i, neg_ne_zero.mpr hi⟩) (fun k hk => hf k (neg_ne_zero.mp hk))
+      (fun S hS => by simp [ht S hS])
+    have hneg : (fun k => x k + a * (-d) k) = fun k => x k + (-a) * d k := funext fun _ => by simp
+    exact ⟨a, b, ha, hb, hneg ▸ ham, hbm, hneg ▸ hal, hbl⟩
   set tightWithFrac := (tightSets M x).filter fun S => (S ∩ fracCoords x).Nonempty
   by_cases htwf : tightWithFrac.Nonempty
-  · -- Case 2: pick a minimum-cardinality tight set `T` containing a fractional coordinate.
-    obtain ⟨T, hT_mem, hT_min⟩ := Finset.exists_min_image tightWithFrac Finset.card htwf
-    obtain ⟨hT_tight, hT_frac⟩ := Finset.mem_filter.mp hT_mem
-    obtain ⟨i, hi_inter⟩ := hT_frac
+  · obtain ⟨T, hT_mem, hT_min⟩ := Finset.exists_min_image tightWithFrac Finset.card htwf
+    obtain ⟨hT_tight, i, hi_inter⟩ := Finset.mem_filter.mp hT_mem
     obtain ⟨hiT, hifrac⟩ := Finset.mem_inter.mp hi_inter
     obtain ⟨j, hjT, hji, hjfrac⟩ := exists_other_frac_of_tight hx hT_tight hiT hifrac
     have hij : i ≠ j := hji.symm
-    have hnosep : ∀ S : Finset ι, S ∈ tightSets M x → (i ∈ S ↔ j ∈ S) := by
-      intro S hS
-      have hST_tight : (S ∩ T) ∈ tightSets M x := (tight_union_and_inter hx hS hT_tight).2
-      constructor
-      · intro hiS
-        by_contra hjS
-        have hST_twf : S ∩ T ∈ tightWithFrac := Finset.mem_filter.mpr
-          ⟨hST_tight, ⟨i, Finset.mem_inter.mpr ⟨Finset.mem_inter.mpr ⟨hiS, hiT⟩, hifrac⟩⟩⟩
-        have hlt : (S ∩ T).card < T.card := Finset.card_lt_card <|
-          (Finset.ssubset_iff_of_subset Finset.inter_subset_right).mpr
-            ⟨j, hjT, fun h => hjS (Finset.mem_inter.mp h).1⟩
-        exact absurd (hT_min (S ∩ T) hST_twf) (not_le.mpr hlt)
-      · intro hjS
-        by_contra hiS
-        have hST_twf : S ∩ T ∈ tightWithFrac := Finset.mem_filter.mpr
-          ⟨hST_tight, ⟨j, Finset.mem_inter.mpr ⟨Finset.mem_inter.mpr ⟨hjS, hjT⟩, hjfrac⟩⟩⟩
-        have hlt : (S ∩ T).card < T.card := Finset.card_lt_card <|
-          (Finset.ssubset_iff_of_subset Finset.inter_subset_right).mpr
-            ⟨i, hiT, fun h => hiS (Finset.mem_inter.mp h).1⟩
-        exact absurd (hT_min (S ∩ T) hST_twf) (not_le.mpr hlt)
-    obtain ⟨b, hb_pos, hxb_mem, hxb_lt⟩ :=
-      exists_swap_pos_step hx hij hifrac hjfrac hnosep
-    obtain ⟨c, hc_pos, hxc_mem, hxc_lt⟩ :=
-      exists_swap_pos_step hx hij.symm hjfrac hifrac fun S hS => (hnosep S hS).symm
-    have hxc_eq : Function.update (Function.update x j (x j + c)) i (x i - c) =
-        Function.update (Function.update x i (x i + (-c))) j (x j - (-c)) := by
-      rw [Function.update_comm hij]
-      simp [sub_eq_add_neg]
-    refine ⟨_, _, hxc_mem, hxb_mem, hxc_lt, hxb_lt, fun f hf => ?_⟩
-    rw [hxc_eq]
-    exact multilinearExt_swap_le_max hf hx.1 (mem_matroidPolytope_le_one hx) hij
-      (neg_nonpos.mpr hc_pos.le) hb_pos.le
-  · -- Case 1: no tight set contains any fractional coordinate; move a single coordinate `i`.
-    rw [Finset.not_nonempty_iff_eq_empty] at htwf
-    obtain ⟨i, hifrac⟩ := hfrac
-    have hnot_tight : ∀ S : Finset ι, i ∈ S → S ∉ tightSets M x := fun S hiS hS => by
-      have hmem : S ∈ tightWithFrac := Finset.mem_filter.mpr
-        ⟨hS, ⟨i, Finset.mem_inter.mpr ⟨hiS, hifrac⟩⟩⟩
-      simp [htwf] at hmem
-    set fam : Finset (Finset ι) := Finset.univ.filter fun S : Finset ι => i ∈ S
-    have hfam_ne : fam.Nonempty := ⟨{i}, by simp [fam]⟩
-    let slack (S : Finset ι) : β := (matroidRk M S : β) - ∑ k ∈ S, x k
-    have hslack_pos : ∀ S ∈ fam, 0 < slack S := fun S hS => by
-      have hiS : i ∈ S := (Finset.mem_filter.mp hS).2
-      have hne : ∑ k ∈ S, x k ≠ (matroidRk M S : β) :=
-        fun heq => hnot_tight S hiS (mem_tightSets.mpr heq)
-      exact sub_pos.mpr (lt_of_le_of_ne (hx.2 S) hne)
-    set b := fam.inf' hfam_ne slack
-    obtain ⟨Sstar, hSstar_mem, hSstar_eq⟩ := Finset.exists_mem_eq_inf' hfam_ne slack
-    have hb_eq_slack : b = slack Sstar := hSstar_eq
-    have hb_pos : 0 < b := hb_eq_slack ▸ hslack_pos Sstar hSstar_mem
-    have hxi_pos : 0 < x i := lt_of_le_of_ne (hx.1 i) (Ne.symm (mem_fracCoords.mp hifrac).1)
-    set x_down := Function.update x i 0
-    set x_up := Function.update x i (x i + b)
-    have hsum_upd : ∀ (t : β) (S : Finset ι),
-        ∑ k ∈ S, Function.update x i t k =
-          (∑ k ∈ S, x k) + (if i ∈ S then t - x i else 0) := by
-      intro t S
-      by_cases hiS : i ∈ S
-      · simp only [hiS, ↓reduceIte]
-        exact Finset.sum_apply_update_eq_add_sub_of_mem hiS (fun _ v => v) x t
-      · simp only [hiS, ↓reduceIte, add_zero]
-        exact Finset.sum_congr rfl fun k hk =>
-          Function.update_of_ne (fun h : k = i => hiS (h ▸ hk)) t x
-    have hdown_mem : x_down ∈ matroidPolytope M := by
-      refine ⟨fun k => ?_, fun S => ?_⟩
-      · by_cases hki : k = i
-        · subst hki; simp [x_down]
-        · simp [x_down, Function.update_of_ne hki, hx.1 k]
-      · rw [hsum_upd 0 S]
-        split_ifs <;> linarith [hx.2 S, hx.1 i]
-    have hup_mem : x_up ∈ matroidPolytope M := by
-      refine ⟨fun k => ?_, fun S => ?_⟩
-      · by_cases hki : k = i
-        · subst hki; simp only [x_up, Function.update_self]; linarith
-        · simp [x_up, Function.update_of_ne hki, hx.1 k]
-      · rw [hsum_upd (x i + b) S]
-        split_ifs with hiS
-        · have hbm : b ≤ slack S :=
-            Finset.inf'_le slack (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hiS⟩)
-          linarith
-        · linarith [hx.2 S]
-    have htight_sub_upd : ∀ t : β, tightSets M x ⊆ tightSets M (Function.update x i t) := by
-      intro t S hS
-      have hiS : i ∉ S := fun hiS => hnot_tight S hiS hS
-      rw [mem_tightSets, hsum_upd t S]
-      simp only [hiS, ↓reduceIte, add_zero]
-      exact mem_tightSets.mp hS
-    have hfrac_sub_upd : ∀ t : β, fracCoords (Function.update x i t) ⊆ fracCoords x := by
-      intro t k hk
-      by_cases hki : k = i
-      · exact hki ▸ hifrac
-      · rw [mem_fracCoords] at hk ⊢
-        simpa [Function.update_of_ne hki] using hk
-    have hdown_lt : pipageMeasure M x_down < pipageMeasure M x := by
-      have hi_not : i ∉ fracCoords x_down := by rw [mem_fracCoords]; simp [x_down]
-      exact Nat.add_lt_add_of_lt_of_le
-        (Finset.card_lt_card
-          ((Finset.ssubset_iff_of_subset (hfrac_sub_upd 0)).mpr ⟨i, hifrac, hi_not⟩))
-        (Nat.sub_le_sub_left (Finset.card_le_card (htight_sub_upd 0)) _)
-    have hup_lt : pipageMeasure M x_up < pipageMeasure M x := by
-      have hiS : i ∈ Sstar := (Finset.mem_filter.mp hSstar_mem).2
-      have hSstar_in : Sstar ∈ tightSets M x_up := by
-        rw [mem_tightSets, hsum_upd (x i + b) Sstar]
-        simp only [hiS, ↓reduceIte, hb_eq_slack, slack]
-        ring
-      have hlt : (tightSets M x).card < (tightSets M x_up).card :=
-        Finset.card_lt_card ((Finset.ssubset_iff_of_subset (htight_sub_upd (x i + b))).mpr
-          ⟨Sstar, hSstar_in, hnot_tight Sstar hiS⟩)
-      exact Nat.add_lt_add_of_le_of_lt (Finset.card_le_card (hfrac_sub_upd (x i + b)))
-        (Nat.sub_lt_sub_left (hlt.trans_le (Finset.card_le_univ _)) hlt)
-    refine ⟨x_down, x_up, hdown_mem, hup_mem, hdown_lt, hup_lt, fun f _ => ?_⟩
-    have hd : multilinearExt f x_down = multilinearExt f x + (0 - x i) * multilinearPartial f x i :=
-      multilinearExt_update_eq_add f x i 0
-    have hu : multilinearExt f x_up =
-        multilinearExt f x + (x i + b - x i) * multilinearPartial f x i :=
-      multilinearExt_update_eq_add f x i (x i + b)
-    by_cases hgrad : 0 ≤ multilinearPartial f x i
-    · exact le_max_of_le_right (by rw [hu]; nlinarith)
-    · exact le_max_of_le_left (by rw [hd]; nlinarith)
+    have hdir {S a b} (hS : S ∈ tightSets M x) (haT : a ∈ T) (hbT : b ∈ T)
+        (haf : a ∈ fracCoords x) (haS : a ∈ S) : b ∈ S := by
+      by_contra hbS
+      exact (Finset.card_lt_card <|
+        (Finset.ssubset_iff_of_subset Finset.inter_subset_right).mpr
+          ⟨b, hbT, by simp [hbS]⟩).not_ge <| hT_min (S ∩ T) <| Finset.mem_filter.mpr
+            ⟨(tight_union_and_inter hx hS hT_tight).2, a, by simp [haS, haT, haf]⟩
+    let d : ι → β := fun k => (if k = i then 1 else 0) - (if k = j then 1 else 0)
+    obtain ⟨c, b, hc, hb, hxm, hxp, hxl, hxr⟩ := hpair d ⟨i, by simp [d, hij]⟩
+      (fun k hk => if hki : k = i then hki ▸ hifrac else if hkj : k = j then hkj ▸ hjfrac
+        else by simp [d, hki, hkj] at hk)
+      (fun S hS => by
+        have hiff : i ∈ S ↔ j ∈ S := ⟨hdir hS hiT hjT hifrac, hdir hS hjT hiT hjfrac⟩
+        simp [d, Finset.sum_sub_distrib, hiff])
+    have hupd : ∀ t : β, (fun k => x k + t * d k) =
+        Function.update (Function.update x i (x i + t)) j (x j - t) := fun t => funext fun k => by
+      by_cases hkj : k = j <;> by_cases hki : k = i <;>
+        simp [d, hkj, hki, hij, hij.symm, sub_eq_add_neg]
+    refine ⟨_, _, hxm, hxp, hxl, hxr, fun f hf => hupd (-c) ▸ hupd b ▸
+      multilinearExt_swap_le_max hf hx.1 (mem_matroidPolytope_le_one hx) hij
+        (neg_nonpos.mpr hc.le) hb.le⟩
+  · obtain ⟨i, hifrac⟩ := hfrac
+    have hnot_tight : ∀ S ∈ tightSets M x, i ∉ S := fun S hS hiS =>
+      htwf ⟨S, Finset.mem_filter.mpr ⟨hS, i, Finset.mem_inter.mpr ⟨hiS, hifrac⟩⟩⟩
+    let d : ι → β := fun k => if k = i then 1 else 0
+    obtain ⟨a, b, ha, hb, hxm, hxp, hxl, hxr⟩ := hpair d ⟨i, by simp [d]⟩
+      (fun k hk => if hki : k = i then hki ▸ hifrac else by simp [d, hki] at hk)
+      (fun S hS => by simp [d, hnot_tight S hS])
+    have hupd : ∀ t : β, (fun k => x k + t * d k) = Function.update x i (x i + t) := fun t =>
+      funext fun k => by by_cases hki : k = i <;> simp [d, hki]
+    refine ⟨_, _, hxm, hxp, hxl, hxr, fun f _ => ?_⟩
+    rw [hupd (-a), hupd b, multilinearExt_update_eq_add, multilinearExt_update_eq_add]
+    rcases le_total 0 (multilinearPartial f x i) with hgrad | hgrad
+    · exact le_max_of_le_right (by linarith [mul_nonneg hb.le hgrad])
+    · exact le_max_of_le_left (by linarith [mul_nonpos_of_nonneg_of_nonpos ha.le hgrad])
 
 private noncomputable def pipageRoundAux (f : Finset ι → β) (M : Matroid ι)
     (x : ι → β) (hx : x ∈ matroidPolytope M) : Finset ι :=
@@ -1111,43 +781,27 @@ private theorem pipageRoundAux_indep (f : Finset ι → β) (M : Matroid ι)
     (x : ι → β) (hx : x ∈ matroidPolytope M) :
     M.Indep ((pipageRoundAux f M x hx : Finset ι) : Set ι) := by
   fun_induction pipageRoundAux f M x hx with
-  | case1 x hx hfrac h x₁ x₂ hspec hle ih => exact ih
-  | case2 x hx hfrac h x₁ x₂ hspec hlt ih => exact ih
-  | case3 x hx hfrac =>
+  | case1 _ _ _ _ _ _ _ _ ih => exact ih
+  | case2 _ _ _ _ _ _ _ _ ih => exact ih
+  | case3 x hx _ =>
     rw [indep_iff_matroidRk_eq_card]
     have hsumI : ∑ i ∈ onesSet x, x i = ((onesSet x).card : β) := by
-      have : ∑ i ∈ onesSet x, x i = ∑ _i ∈ onesSet x, (1 : β) :=
-        Finset.sum_congr rfl fun i hi => mem_onesSet.mp hi
-      rw [this, Finset.sum_const, nsmul_eq_mul, mul_one]
-    have hle : (onesSet x).card ≤ matroidRk M (onesSet x) := by
-      have h := hx.2 (onesSet x)
-      rw [hsumI] at h
-      exact Nat.cast_le.mp h
-    exact Nat.le_antisymm (matroidRk_le_card M (onesSet x)) hle
+      simpa using Finset.sum_congr rfl fun i hi => show x i = (1 : β) from mem_onesSet.mp hi
+    exact Nat.le_antisymm (matroidRk_le_card M _) (Nat.cast_le.mp (hsumI ▸ hx.2 (onesSet x)))
 
 private theorem multilinearExt_le_pipageRoundAux {f : Finset ι → β} (hf : IsSubmodular f)
     (M : Matroid ι) (x : ι → β) (hx : x ∈ matroidPolytope M) :
     multilinearExt f x ≤ f (pipageRoundAux f M x hx) := by
   fun_induction pipageRoundAux f M x hx with
-  | case1 x hx hfrac h x₁ x₂ hspec hle ih =>
-    have hmax := hspec.2.2.2.2 f hf
-    rw [max_eq_right hle] at hmax
-    exact hmax.trans ih
-  | case2 x hx hfrac h x₁ x₂ hspec hlt ih =>
-    have hmax := hspec.2.2.2.2 f hf
-    rw [max_eq_left (le_of_not_ge hlt)] at hmax
-    exact hmax.trans ih
-  | case3 x hx hfrac =>
+  | case1 _ _ _ _ _ _ hspec hle ih => exact (max_eq_right hle ▸ hspec.2.2.2.2 f hf).trans ih
+  | case2 _ _ _ _ _ _ hspec hlt ih =>
+    exact (max_eq_left (le_of_not_ge hlt) ▸ hspec.2.2.2.2 f hf).trans ih
+  | case3 x _ hfrac =>
     have hx_ind : x = Set.indicator ((onesSet x : Finset ι) : Set ι) (1 : ι → β) := by
       ext i
       have hnot : i ∉ fracCoords x := fun hi => hfrac ⟨i, hi⟩
-      rw [mem_fracCoords] at hnot
-      by_cases h1 : x i = 1
-      · have hi : i ∈ onesSet x := mem_onesSet.mpr h1
-        simp [Set.indicator_of_mem, hi, h1]
-      · have h0 : x i = 0 := by tauto
-        have hi : i ∉ onesSet x := fun hm => h1 (mem_onesSet.mp hm)
-        simp [Set.indicator_of_notMem, hi, h0]
+      simp only [mem_fracCoords, not_and_or, not_not] at hnot
+      by_cases h1 : x i = 1 <;> simp_all
     conv_lhs => rw [hx_ind]
     rw [multilinearExt_indicator]
 

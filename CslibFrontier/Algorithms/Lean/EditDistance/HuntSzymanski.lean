@@ -108,10 +108,8 @@ private theorem map_pos_threshStepEntry (entries : List (ThreshEntry α)) (a : �
   have hpred : (fun i => decide ((entries.getD i ⟨0, []⟩).pos < j)) =
       (fun i => decide ((entries.map ThreshEntry.pos).getD i 0 < j)) := by
     funext i
-    by_cases hi : i < entries.length
-    · simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by simpa using hi)]
-    · have hle : entries.length ≤ i := Nat.le_of_not_lt hi
-      simp [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by simpa using hle)]
+    simp only [List.getD_eq_getElem?_getD, List.getElem?_map]
+    cases entries[i]? <;> rfl
   unfold threshStepEntry threshStep
   simp only [List.length_map, hpred]
   split_ifs <;> simp [List.map_set]
@@ -124,14 +122,15 @@ theorem length_threshStepEntry (entries : List (ThreshEntry α)) (a : α) (j : �
         (lowerBound (fun i => decide ((entries.getD i ⟨0, []⟩).pos < j)) 0 entries.length + 1) := by
   set k := lowerBound (fun i => decide ((entries.getD i ⟨0, []⟩).pos < j)) 0 entries.length
   have hle : k ≤ entries.length := by
-    have := (lowerBound_bounds (fun i => decide ((entries.getD i ⟨0, []⟩).pos < j))
-      0 entries.length).2
-    simpa only [Nat.max_eq_right (Nat.zero_le _)] using this
+    simpa only [Nat.max_eq_right (Nat.zero_le _)] using
+      (lowerBound_bounds (fun i => decide ((entries.getD i ⟨0, []⟩).pos < j)) 0 entries.length).2
   unfold threshStepEntry
   dsimp only
   by_cases h : k = entries.length
-  · rw [ite_eq_left h, List.length_append, List.length_singleton]; omega
-  · rw [ite_eq_right h, List.length_set]; omega
+  · rw [ite_eq_left h, List.length_append, List.length_singleton]
+    omega
+  · rw [ite_eq_right h, List.length_set]
+    omega
 
 /-- Entry-wise specification of `threshStepEntry entries a j`. -/
 theorem getElem_threshStepEntry (entries : List (ThreshEntry α)) (a : α) (j : ℕ)
@@ -147,45 +146,28 @@ theorem getElem_threshStepEntry (entries : List (ThreshEntry α)) (a : α) (j : 
   dsimp only
   set k := lowerBound (fun m => decide ((entries.getD m ⟨0, []⟩).pos < j)) 0 entries.length
   have hle : k ≤ entries.length := by
-    have := (lowerBound_bounds (fun m => decide ((entries.getD m ⟨0, []⟩).pos < j))
-      0 entries.length).2
-    simpa only [Nat.max_eq_right (Nat.zero_le _)] using this
+    simpa only [Nat.max_eq_right (Nat.zero_le _)] using
+      (lowerBound_bounds (fun m => decide ((entries.getD m ⟨0, []⟩).pos < j)) 0 entries.length).2
   have hlen : (threshStepEntry entries a j).length = max entries.length (k + 1) :=
     length_threshStepEntry entries a j
-  let w : List α := if k = 0 then [a] else (entries.getD (k - 1) ⟨0, []⟩).word ++ [a]
-  apply Option.some.inj
-  rw [← List.getElem?_eq_getElem hi]
-  by_cases hik : i = k
-  · subst hik
-    rw [dite_eq_left rfl]
-    by_cases heq : k = entries.length
-    · conv_lhs =>
-        rw [show threshStepEntry entries a j = entries ++ [⟨j, w⟩] from by
-          unfold threshStepEntry
-          dsimp only
-          exact ite_eq_left heq]
-      rw [List.getElem?_append_right (by omega), show k - entries.length = 0 by omega]
-      rfl
-    · conv_lhs =>
-        rw [show threshStepEntry entries a j = entries.set k ⟨j, w⟩ from by
-          unfold threshStepEntry
-          dsimp only
-          exact ite_eq_right heq]
-      rw [List.getElem?_set_self (by omega)]
-  · rw [dite_eq_right hik]
-    by_cases heq : k = entries.length
-    · conv_lhs =>
-        rw [show threshStepEntry entries a j = entries ++ [⟨j, w⟩] from by
-          unfold threshStepEntry
-          dsimp only
-          exact ite_eq_left heq]
-      rw [List.getElem?_append_left (by omega), List.getElem?_eq_getElem (by omega)]
-    · conv_lhs =>
-        rw [show threshStepEntry entries a j = entries.set k ⟨j, w⟩ from by
-          unfold threshStepEntry
-          dsimp only
-          exact ite_eq_right heq]
-      rw [List.getElem?_set_ne (Ne.symm hik), List.getElem?_eq_getElem (by omega)]
+  set w : List α := if k = 0 then [a] else (entries.getD (k - 1) ⟨0, []⟩).word ++ [a]
+  by_cases heq : k = entries.length
+  · have hstep : threshStepEntry entries a j = entries ++ [ThreshEntry.mk j w] := ite_eq_left heq
+    by_cases hik : i = k
+    · rw [dite_eq_left hik]
+      simp only [hstep, hik, heq, List.getElem_append_right le_rfl, Nat.sub_self,
+        List.getElem_singleton]
+    · rw [dite_eq_right hik]
+      simp only [hstep]
+      exact List.getElem_append_left (by omega)
+  · have hstep : threshStepEntry entries a j = entries.set k (ThreshEntry.mk j w) :=
+      ite_eq_right heq
+    by_cases hik : i = k
+    · rw [dite_eq_left hik]
+      simp only [hstep, hik, List.getElem_set_self]
+    · rw [dite_eq_right hik]
+      simp only [hstep]
+      exact List.getElem_set_ne (Ne.symm hik) _
 
 /-- Target position stored at index `i` after `threshStepEntry entries a j`. -/
 theorem pos_getElem_threshStepEntry (entries : List (ThreshEntry α)) (a : α) (j : ℕ)
@@ -200,10 +182,7 @@ theorem pos_getElem_threshStepEntry (entries : List (ThreshEntry α)) (a : α) (
         omega)).pos := by
   dsimp only
   rw [getElem_threshStepEntry entries a j i hi]
-  by_cases hik : i =
-      lowerBound (fun m => decide ((entries.getD m ⟨0, []⟩).pos < j)) 0 entries.length
-  · rw [dite_eq_left hik, dite_eq_left hik]
-  · rw [dite_eq_right hik, dite_eq_right hik]
+  split_ifs <;> rfl
 
 /-- Bisection specification for locating the first threshold position `≥ j` in a strictly
 increasing threshold-entry list. -/
@@ -214,6 +193,8 @@ theorem lowerBound_threshEntry_spec {entries : List (ThreshEntry α)} {j : ℕ}
     (∀ i (hi : i < entries.length), i < k → entries[i].pos < j) ∧
     (∀ i (hi : i < entries.length), k ≤ i → j ≤ entries[i].pos) := by
   let pred : ℕ → Bool := fun i => decide ((entries.getD i ⟨0, []⟩).pos < j)
+  have hpw := List.pairwise_iff_getElem.mp hsort
+  simp only [List.length_map, List.getElem_map] at hpw
   have hmono : ∀ m m', 0 ≤ m → m ≤ m' → m' < entries.length →
       pred m' = true → pred m = true := by
     intro m m' _ hmm' hm' ht
@@ -222,22 +203,13 @@ theorem lowerBound_threshEntry_spec {entries : List (ThreshEntry α)} {j : ℕ}
       Option.getD_some] at ht ⊢
     rcases eq_or_lt_of_le hmm' with rfl | hlt
     · exact ht
-    · have hpw := List.pairwise_iff_getElem.mp hsort m m' (by simpa using by omega)
-        (by simpa using hm') hlt
-      simp only [List.getElem_map] at hpw
+    · have := hpw m m' (by omega) hm' hlt
       omega
   obtain ⟨_, hk_le, hlt_seg, hge_seg⟩ := lowerBound_spec pred hmono
-  refine ⟨by simpa only [Nat.max_eq_right (Nat.zero_le _)] using hk_le, ?_, ?_⟩
-  · intro i hi hik
-    have h := hlt_seg i (Nat.zero_le _) hik
-    simp only [pred, decide_eq_true_eq, List.getD_eq_getElem?_getD,
-      List.getElem?_eq_getElem hi, Option.getD_some] at h
-    exact h
-  · intro i hi hki
-    have h := hge_seg i hki hi
-    simp only [pred, decide_eq_false_iff_not, not_lt, List.getD_eq_getElem?_getD,
-      List.getElem?_eq_getElem hi, Option.getD_some] at h
-    exact h
+  refine ⟨by simpa only [Nat.max_eq_right (Nat.zero_le _)] using hk_le, fun i hi hik => ?_,
+    fun i hi hki => ?_⟩
+  · simpa [pred, List.getD_eq_getElem?_getD, hi] using hlt_seg i (Nat.zero_le _) hik
+  · simpa [pred, List.getD_eq_getElem?_getD, hi] using hge_seg i hki hi
 
 /-- `threshStepEntry` preserves strict monotonicity of threshold positions. -/
 theorem pairwise_map_pos_threshStepEntry {entries : List (ThreshEntry α)} {a : α} {j : ℕ}
@@ -247,24 +219,20 @@ theorem pairwise_map_pos_threshStepEntry {entries : List (ThreshEntry α)} {a : 
   set k := lowerBound (fun i => decide ((entries.getD i ⟨0, []⟩).pos < j)) 0 entries.length
   have hlen : (threshStepEntry entries a j).length = max entries.length (k + 1) :=
     length_threshStepEntry entries a j
-  have hpos (i : ℕ) (hi : i < (threshStepEntry entries a j).length) :
-      (threshStepEntry entries a j)[i].pos = if h : i = k then j else (entries[i]'(by omega)).pos :=
-    pos_getElem_threshStepEntry entries a j i hi
+  have hpw := List.pairwise_iff_getElem.mp hsort
+  simp only [List.length_map, List.getElem_map] at hpw
   rw [List.pairwise_iff_getElem]
   intro p q hp hq hpq
   simp only [List.length_map] at hp hq
-  simp only [List.getElem_map, hpos p hp, hpos q hq]
+  simp only [List.getElem_map, pos_getElem_threshStepEntry entries a j p hp,
+    pos_getElem_threshStepEntry entries a j q hq]
   split_ifs with h1 h2
   · omega
-  · have hpw := List.pairwise_iff_getElem.mp hsort k q (by simpa using by omega)
-      (by simpa using by omega) (by omega)
+  · have := hpw k q (by omega) (by omega) (by omega)
     have := hge_ge k (by omega) le_rfl
-    simp only [List.getElem_map] at hpw
     omega
   · exact hlt_lt p (by omega) (by omega)
-  · have hpw := List.pairwise_iff_getElem.mp hsort p q (by simpa using by omega)
-      (by simpa using by omega) hpq
-    simpa only [List.getElem_map] using hpw
+  · exact hpw p q (by omega) (by omega) hpq
 
 private theorem sublist_append_singleton_cases {u z : List α} {a : α} (h : z <+ u ++ [a]) :
     z <+ u ∨ ∃ z', z = z' ++ [a] ∧ z' <+ u := by
@@ -277,20 +245,15 @@ private theorem sublist_take_append_singleton {y z : List α} {a : α} {j : ℕ}
     (h : z ++ [a] <+ y.take j) :
     ∃ p, p < j ∧ ∃ hp : p < y.length, y[p] = a ∧ z <+ y.take p := by
   induction j with
-  | zero =>
-    simp only [List.take_zero, List.sublist_nil] at h
-    exact absurd (congrArg List.length h) (by simp)
+  | zero => simp at h
   | succ j ih =>
     have hjlt : j < y.length := by omega
     rw [List.take_succ_eq_append_getElem hjlt] at h
     rcases sublist_append_singleton_cases h with h1 | ⟨z', hz', hsub⟩
     · obtain ⟨p, hp, hpy, hy, hzp⟩ := ih (by omega) h1
       exact ⟨p, by omega, hpy, hy, hzp⟩
-    · have hlen := congrArg List.length hz'
-      simp only [List.length_append, List.length_singleton] at hlen
-      have hpair := List.append_inj hz' (by omega)
-      have ha : y[j] = a := by simpa using hpair.2.symm
-      exact ⟨j, Nat.lt_succ_self j, hjlt, ha, hpair.1 ▸ hsub⟩
+    · obtain ⟨rfl, ha⟩ := List.append_inj hz' (by grind)
+      exact ⟨j, Nat.lt_succ_self j, hjlt, (List.singleton_inj.mp ha).symm, hsub⟩
 
 end ThresholdDefs
 
@@ -305,13 +268,7 @@ variable {α : Type*} [DecidableEq α]
 /-- `j` belongs to `matchList a y` iff `j < y.length` and `y[j] = a`. -/
 theorem mem_matchList_iff {a : α} {y : List α} {j : ℕ} :
     j ∈ matchList a y ↔ ∃ hj : j < y.length, y[j] = a := by
-  simp only [matchList, List.mem_reverse, List.mem_filter, List.mem_range, decide_eq_true_eq]
-  constructor
-  · rintro ⟨hj, hget⟩
-    rw [List.getElem?_eq_getElem hj, Option.some.injEq] at hget
-    exact ⟨hj, hget⟩
-  · rintro ⟨hj, hget⟩
-    exact ⟨hj, by rw [List.getElem?_eq_getElem hj, hget]⟩
+  simp [matchList, List.getElem?_eq_some_iff]
 
 /-- `matchList a y` is strictly decreasing. -/
 theorem pairwise_gt_matchList (a : α) (y : List α) : (matchList a y).Pairwise (· > ·) := by
@@ -340,23 +297,11 @@ theorem matchPairs_append_left (x₁ x₂ y : List α) :
 private theorem length_matchList_eq_card (a : α) (y : List α) :
     (matchList a y).length =
       ((Finset.univ : Finset (Fin y.length)).filter fun j => y[j] = a).card := by
-  rw [matchList, List.length_reverse]
-  have h1 : ((List.range y.length).filter fun j => decide (y[j]? = some a)).length =
-      ((Finset.range y.length).filter fun j => y[j]? = some a).card := by
-    rw [← List.toFinset_card_of_nodup (List.nodup_range.filter _)]
-    congr 1
-    ext j
-    simp [List.mem_range]
-  rw [h1]
-  refine Finset.card_bij (fun j hj => ⟨j, Finset.mem_range.mp (Finset.mem_filter.mp hj).1⟩)
-    (fun j hj => ?_) (fun _ _ _ _ h => congrArg Fin.val h) (fun j hj => ?_)
-  · obtain ⟨hjr, hget⟩ := Finset.mem_filter.mp hj
-    have hjlt : j < y.length := Finset.mem_range.mp hjr
-    rw [List.getElem?_eq_getElem hjlt, Option.some.injEq] at hget
-    exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, hget⟩
-  · have hja : y[j.val] = a := (Finset.mem_filter.mp hj).2
-    refine ⟨j.val, Finset.mem_filter.mpr ⟨Finset.mem_range.mpr j.isLt, ?_⟩, rfl⟩
-    rw [List.getElem?_eq_getElem j.isLt, hja]
+  rw [← List.toFinset_card_of_nodup ((pairwise_gt_matchList a y).imp ne_of_gt),
+    ← Finset.card_image_of_injective _ Fin.val_injective]
+  congr 1
+  ext j
+  simp [mem_matchList_iff, Fin.exists_iff]
 
 /-- `matchPairs x y` equals the cardinality of `{(i, j) | x[i] = y[j]}`. -/
 theorem matchPairs_eq_card (x y : List α) :
@@ -366,15 +311,12 @@ theorem matchPairs_eq_card (x y : List α) :
   rw [matchPairs, ← List.ofFn_getElem_eq_map x (fun a => (matchList a y).length), List.sum_ofFn]
   simp_rw [length_matchList_eq_card]
   rw [← Finset.card_sigma]
-  refine Finset.card_bij (fun p _ => (p.1, p.2)) (fun p hp => ?_)
-    (fun p₁ p₂ _ _ h => Sigma.ext (congrArg Prod.fst h) (heq_of_eq (congrArg Prod.snd h)))
-    (fun p hp => ?_)
-  · simp only [Finset.mem_sigma, Finset.mem_univ, true_and, Finset.mem_filter] at hp ⊢
-    exact hp.symm
-  · simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hp
-    refine ⟨⟨p.1, p.2⟩, ?_, rfl⟩
-    simp only [Finset.mem_sigma, Finset.mem_univ, true_and, Finset.mem_filter]
-    exact hp.symm
+  refine Finset.card_bij (fun p _ => (p.1, p.2))
+    (fun _ hp => by simpa [eq_comm] using hp)
+    (fun _ _ _ _ h => Sigma.ext (congrArg Prod.fst h) (heq_of_eq (congrArg Prod.snd h)))
+    (fun p hp => ⟨⟨p.1, p.2⟩, by
+      simp only [Finset.mem_sigma, Finset.mem_filter, Finset.mem_univ, true_and] at hp ⊢
+      exact hp.symm, rfl⟩)
 
 /-- The number of matching pairs is at most `|x| · |y|`. -/
 theorem matchPairs_le_mul (x y : List α) : matchPairs x y ≤ x.length * y.length := by
@@ -384,14 +326,10 @@ theorem matchPairs_le_mul (x y : List α) : matchPairs x y ≤ x.length * y.leng
 /-- The number of matching pairs is symmetric in `x` and `y`. -/
 theorem matchPairs_comm (x y : List α) : matchPairs x y = matchPairs y x := by
   rw [matchPairs_eq_card, matchPairs_eq_card]
-  refine Finset.card_bij (fun p _ => (p.2, p.1))
-    (fun p hp => by
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hp ⊢
-      exact hp.symm)
-    (fun p₁ p₂ _ _ h => Prod.ext (congrArg Prod.snd h) (congrArg Prod.fst h))
-    (fun p hp => ⟨(p.2, p.1), by
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hp ⊢
-      exact hp.symm, rfl⟩)
+  exact Finset.card_bij (fun p _ => (p.2, p.1))
+    (fun _ hp => by simpa [eq_comm] using hp)
+    (fun _ _ _ _ h => Prod.ext (congrArg Prod.snd h) (congrArg Prod.fst h))
+    (fun p hp => ⟨(p.2, p.1), by simpa [eq_comm] using hp, rfl⟩)
 
 /-- Every common subsequence of `x` and `y` matches each of its letters to a distinct pair, so
 `lcsLength x y ≤ matchPairs x y`. -/
@@ -399,29 +337,19 @@ theorem lcsLength_le_matchPairs (x y : List α) : lcsLength x y ≤ matchPairs x
   induction x with
   | nil => simp
   | cons a x ih =>
-    have hstep : lcsLength (a :: x) y ≤ lcsLength x y + if a ∈ y then 1 else 0 := by
-      obtain ⟨hx, hy, hlen⟩ := lcs_spec (a :: x) y
-      rw [← hlen]
-      cases hsub : lcs (a :: x) y with
-      | nil => simp
-      | cons c z =>
-        rw [hsub] at hx hy
-        by_cases hca : c = a
-        · subst hca
-          have ha_mem : c ∈ y := hy.subset List.mem_cons_self
-          have hle := length_le_lcsLength hx.of_cons_cons ((List.sublist_cons_self c z).trans hy)
-          simp only [ha_mem, ↓reduceIte, List.length_cons]
-          omega
-        · have hle := length_le_lcsLength (hx.of_cons_of_ne hca) hy
-          simp only [List.length_cons] at hle ⊢
-          omega
-    have hmatch : (if a ∈ y then 1 else 0) ≤ (matchList a y).length := by
-      split_ifs with h
-      · obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem h
-        exact List.length_pos_of_mem (mem_matchList_iff.mpr ⟨hj, rfl⟩)
-      · exact Nat.zero_le _
+    obtain ⟨hx, hy, hlen⟩ := lcs_spec (a :: x) y
+    generalize lcs (a :: x) y = z at hx hy hlen
     simp only [matchPairs, List.map_cons, List.sum_cons] at ih ⊢
-    omega
+    cases hx with
+    | cons _ hx' =>
+      have := length_le_lcsLength hx' hy
+      omega
+    | cons_cons _ hx' =>
+      obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem (hy.subset List.mem_cons_self)
+      have := List.length_pos_of_mem (mem_matchList_iff.mpr ⟨hj, rfl⟩)
+      have := length_le_lcsLength hx' ((List.sublist_cons_self _ _).trans hy)
+      simp only [List.length_cons] at hlen
+      omega
 
 /-! ## Row and full sparse traversal definitions -/
 
@@ -450,27 +378,17 @@ traversal. -/
 /-- Projecting target positions out of `huntSzymanskiTrace` yields `huntSzymanskiThresh`. -/
 theorem map_pos_huntSzymanskiTrace (x y : List α) :
     (huntSzymanskiTrace x y).map ThreshEntry.pos = huntSzymanskiThresh x y := by
-  suffices ∀ (xs : List α) (init : List (ThreshEntry α)),
-      (xs.foldl (fun entries a =>
-          (matchList a y).foldl (fun acc j => threshStepEntry acc a j) entries) init).map
-        ThreshEntry.pos =
-      xs.foldl (huntSzymanskiRow y) (init.map ThreshEntry.pos) from
-    this x []
-  intro xs
-  induction xs with
-  | nil => intro init; rfl
-  | cons a xs ih =>
-    intro init
-    simp only [List.foldl_cons]
-    rw [ih]
-    congr 1
-    unfold huntSzymanskiRow
-    generalize matchList a y = js
-    induction js generalizing init with
-    | nil => rfl
-    | cons j js ihj =>
-      simp only [List.foldl_cons]
-      rw [ihj, map_pos_threshStepEntry]
+  have hrow (acc : List (ThreshEntry α)) (b : α) :
+      huntSzymanskiRow y (acc.map ThreshEntry.pos) b =
+        ((matchList b y).foldl (fun e j => threshStepEntry e b j) acc).map ThreshEntry.pos :=
+    List.foldl_hom (l := matchList b y) (List.map ThreshEntry.pos) fun e j =>
+      (map_pos_threshStepEntry e b j).symm
+  cases x with
+  | nil => rfl
+  | cons a xs =>
+    simp only [huntSzymanskiTrace, huntSzymanskiThresh, List.foldl_cons]
+    exact (List.foldl_hom (l := xs) (List.map ThreshEntry.pos) hrow).symm.trans
+      (congrArg (xs.foldl (huntSzymanskiRow y)) (hrow [] a).symm)
 
 /-! ## Prefix-LCS characterization and row/match invariants -/
 
@@ -482,44 +400,35 @@ private def partialLcs (u : List α) (a : α) (y : List α) (bound j : ℕ) : �
 
 private theorem partialLcs_of_le (u : List α) (a : α) (y : List α) {bound j : ℕ} (h : j ≤ bound) :
     partialLcs u a y bound j = lcsLength u (y.take j) := by
-  unfold partialLcs
-  have hemp : Finset.Ico bound j = ∅ := Finset.Ico_eq_empty (by omega)
-  simp [hemp]
+  simp [partialLcs, Finset.Ico_eq_empty_of_le h]
 
 private theorem partialLcs_mono (u : List α) (a : α) (y : List α) (bound : ℕ) {j₁ j₂ : ℕ}
-    (h : j₁ ≤ j₂) : partialLcs u a y bound j₁ ≤ partialLcs u a y bound j₂ := by
-  unfold partialLcs
-  have hsub : y.take j₁ <+ y.take j₂ := (List.take_prefix_take_left h).sublist
-  exact max_le_max (lcsLength_mono_right hsub)
+    (h : j₁ ≤ j₂) : partialLcs u a y bound j₁ ≤ partialLcs u a y bound j₂ :=
+  max_le_max (lcsLength_mono_right (List.take_prefix_take_left h).sublist)
     (Finset.sup_mono (Finset.filter_subset_filter _ (Finset.Ico_subset_Ico_right h)))
 
 private theorem partialLcs_zero (u : List α) (a : α) (y : List α) {j : ℕ} (hj : j ≤ y.length) :
     partialLcs u a y 0 j = lcsLength (u ++ [a]) (y.take j) := by
   apply le_antisymm
-  · unfold partialLcs
-    refine max_le (lcsLength_mono_left (List.sublist_append_left u [a])) (Finset.sup_le ?_)
-    intro p hp
+  · refine max_le (lcsLength_mono_left (List.sublist_append_left u [a]))
+      (Finset.sup_le fun p hp => ?_)
     simp only [Finset.mem_filter, Finset.mem_Ico] at hp
     obtain ⟨⟨_, hpj⟩, hpy, hya⟩ := hp
-    have htake : y.take (p + 1) = y.take p ++ [a] := by
-      rw [List.take_succ_eq_append_getElem hpy, hya]
-    have hsub : y.take (p + 1) <+ y.take j := (List.take_prefix_take_left (by omega)).sublist
     have hge := lcsLength_append_ge u [a] (y.take p) [a]
-    have h1 : lcsLength [a] [a] = 1 := by simp [lcsLength_cons_cons]
-    rw [h1, ← htake] at hge
-    exact hge.trans (lcsLength_mono_right hsub)
+    rw [show lcsLength [a] [a] = 1 by simp [lcsLength_cons_cons],
+      show y.take p ++ [a] = y.take (p + 1) by
+        rw [List.take_succ_eq_append_getElem hpy, hya]] at hge
+    exact hge.trans (lcsLength_mono_right (List.take_prefix_take_left (by omega)).sublist)
   · obtain ⟨hx, hy, hlen⟩ := lcs_spec (u ++ [a]) (y.take j)
     rw [← hlen]
     rcases sublist_append_singleton_cases hx with hzu | ⟨z', hz', hzu⟩
     · exact (length_le_lcsLength hzu hy).trans (le_max_left _ _)
     · rw [hz'] at hy ⊢
       obtain ⟨p, hpj, hpy, hya, hzp⟩ := sublist_take_append_singleton hj hy
-      have hmem : p ∈ (Finset.Ico 0 j).filter fun p => ∃ hp : p < y.length, y[p] = a := by
-        simp only [Finset.mem_filter, Finset.mem_Ico]
-        exact ⟨⟨Nat.zero_le _, hpj⟩, hpy, hya⟩
       have hle : (z' ++ [a]).length ≤ lcsLength u (y.take p) + 1 := by
-        simpa [List.length_append] using Nat.add_le_add_right (length_le_lcsLength hzu hzp) 1
-      exact hle.trans ((Finset.le_sup (f := fun p => lcsLength u (y.take p) + 1) hmem).trans
+        simpa using Nat.add_le_add_right (length_le_lcsLength hzu hzp) 1
+      exact hle.trans ((Finset.le_sup (f := fun p => lcsLength u (y.take p) + 1)
+        (Finset.mem_filter.mpr ⟨Finset.mem_Ico.mpr ⟨Nat.zero_le _, hpj⟩, hpy, hya⟩)).trans
         (le_max_right _ _))
 
 private theorem partialLcs_congr_no_match (u : List α) (a : α) (y : List α) {b₁ b₂ : ℕ}
@@ -529,11 +438,8 @@ private theorem partialLcs_congr_no_match (u : List α) (a : α) (y : List α) {
   congr 2
   ext p
   simp only [Finset.mem_filter, Finset.mem_Ico]
-  constructor
-  · rintro ⟨⟨h1, h2⟩, hp, hya⟩
-    exact ⟨⟨by by_contra hlt; exact hno p h1 (by omega) hp hya, h2⟩, hp, hya⟩
-  · rintro ⟨⟨h1, h2⟩, hp, hya⟩
-    exact ⟨⟨by omega, h2⟩, hp, hya⟩
+  exact ⟨fun ⟨⟨h1, h2⟩, hp, hya⟩ => ⟨⟨not_lt.1 fun hlt => hno p h1 hlt hp hya, h2⟩, hp, hya⟩,
+    fun ⟨⟨h1, h2⟩, hp, hya⟩ => ⟨⟨by omega, h2⟩, hp, hya⟩⟩
 
 private theorem partialLcs_match_succ (u : List α) (a : α) (y : List α) {p j : ℕ}
     (hp : p < y.length) (hya : y[p] = a) (hpj : p < j) :
@@ -543,14 +449,7 @@ private theorem partialLcs_match_succ (u : List α) (a : α) (y : List α) {p j 
       insert p ((Finset.Ico (p + 1) j).filter (fun q => ∃ hq : q < y.length, y[q] = a)) := by
     ext q
     simp only [Finset.mem_filter, Finset.mem_Ico, Finset.mem_insert]
-    constructor
-    · rintro ⟨⟨h1, h2⟩, hq, hyq⟩
-      rcases eq_or_lt_of_le h1 with rfl | hlt
-      · exact Or.inl rfl
-      · exact Or.inr ⟨⟨hlt, h2⟩, hq, hyq⟩
-    · rintro (rfl | ⟨⟨h1, h2⟩, hq, hyq⟩)
-      · exact ⟨⟨le_rfl, hpj⟩, hp, hya⟩
-      · exact ⟨⟨by omega, h2⟩, hq, hyq⟩
+    grind
   rw [hico, Finset.sup_insert]
   omega
 
@@ -575,12 +474,8 @@ private theorem traceInv_relax_bound {u : List α} {a : α} {y : List α} {b₁ 
     (h : TraceInv u a y b₂ entries) : TraceInv u a y b₁ entries where
   sorted := h.sorted
   lt_len := h.lt_len
-  iff_le k hk j hj := by
-    rw [partialLcs_congr_no_match u a y hb hno j]
-    exact h.iff_le k hk j hj
-  le_len := by
-    rw [partialLcs_congr_no_match u a y hb hno y.length]
-    exact h.le_len
+  iff_le k hk j hj := by simpa [partialLcs_congr_no_match u a y hb hno j] using h.iff_le k hk j hj
+  le_len := by simpa [partialLcs_congr_no_match u a y hb hno y.length] using h.le_len
   word_spec k hk :=
     let ⟨h1, h2, h3, h4⟩ := h.word_spec k hk
     ⟨h1, h2, h3, fun hlt => h4 (lt_of_lt_of_le hlt hb)⟩
@@ -594,25 +489,18 @@ private theorem lowerBound_thresh_spec {u : List α} {a : α} {y : List α} {p :
     (∀ i (hi : i < entries.length), k ≤ i → p ≤ entries[i].pos) := by
   obtain ⟨hk_le', hlt_lt, hge_ge⟩ := lowerBound_threshEntry_spec (j := p) hinv.sorted
   set k := lowerBound (fun i => decide ((entries.getD i ⟨0, []⟩).pos < p)) 0 entries.length
-  have hfp : partialLcs u a y (p + 1) p = lcsLength u (y.take p) :=
-    partialLcs_of_le u a y (by omega)
-  have hk_eq : k = lcsLength u (y.take p) := by
-    apply le_antisymm
-    · cases hkz : k with
-      | zero => exact Nat.zero_le _
-      | succ k' =>
-        rw [← hfp]
-        exact (hinv.iff_le k' (by omega) p (by omega)).mpr (hlt_lt k' (by omega) (by omega))
-    · rcases eq_or_lt_of_le hk_le' with hkeq | hklt
-      · calc lcsLength u (y.take p) = partialLcs u a y (p + 1) p := hfp.symm
-          _ ≤ partialLcs u a y (p + 1) y.length := partialLcs_mono u a y (p + 1) (by omega)
-          _ ≤ entries.length := hinv.le_len
-          _ = k := hkeq.symm
-      · by_contra hgt
-        have h2 := (hinv.iff_le k hklt p (by omega)).mp (by rw [hfp]; omega)
-        have h3 := hge_ge k hklt le_rfl
-        omega
-  exact ⟨hk_le', hk_eq, hlt_lt, hge_ge⟩
+  have hfp := partialLcs_of_le u a y (by omega : p ≤ p + 1)
+  refine ⟨hk_le', le_antisymm ?_ ?_, hlt_lt, hge_ge⟩
+  · cases hkz : k with
+    | zero => exact Nat.zero_le _
+    | succ k' =>
+      exact hfp ▸ (hinv.iff_le k' (by omega) p (by omega)).mpr (hlt_lt k' (by omega) (by omega))
+  · rcases eq_or_lt_of_le hk_le' with hkeq | hklt
+    · exact hkeq ▸ hfp ▸ (partialLcs_mono u a y (p + 1) (by omega)).trans hinv.le_len
+    · by_contra hgt
+      have := (hinv.iff_le k hklt p (by omega)).mp (hfp ▸ (by omega))
+      have := hge_ge k hklt le_rfl
+      omega
 
 private theorem threshStepEntry_preserves {u : List α} {a : α} {y : List α} {p : ℕ}
     {entries : List (ThreshEntry α)} (hp : p < y.length) (hya : y[p] = a)
@@ -628,60 +516,43 @@ private theorem threshStepEntry_preserves {u : List α} {a : α} {y : List α} {
     getElem_threshStepEntry entries a p i hi
   have hw_spec : w.length = k + 1 ∧ w <+ u ++ [a] ∧ w <+ y.take (p + 1) := by
     dsimp only [w]
+    rw [List.take_succ_eq_append_getElem hp, hya]
     split_ifs with hkz
-    · refine ⟨by simp [hkz], List.sublist_append_right u [a], ?_⟩
-      rw [List.take_succ_eq_append_getElem hp, hya]
-      exact List.sublist_append_right (y.take p) [a]
+    · exact ⟨by simp [hkz], List.sublist_append_right u [a],
+        List.sublist_append_right (y.take p) [a]⟩
     · have hk'lt : k - 1 < entries.length := by omega
-      have hpos_lt : entries[k - 1].pos < p := hlt_lt (k - 1) hk'lt (by omega)
+      have hpos_lt := hlt_lt (k - 1) hk'lt (by omega)
       obtain ⟨h1, _, h3, h4⟩ := hinv.word_spec (k - 1) hk'lt
-      have hgetD : (entries.getD (k - 1) ⟨0, []⟩).word = entries[k - 1].word := by
-        simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hk'lt]
-      refine ⟨?_, hgetD ▸ (h4 (by omega)).append (List.Sublist.refl [a]), ?_⟩
-      · rw [hgetD, List.length_append, List.length_singleton, h1]
-        omega
-      · rw [hgetD, List.take_succ_eq_append_getElem hp, hya]
-        exact (h3.trans (List.take_prefix_take_left (by omega)).sublist).append
-          (List.Sublist.refl [a])
-  refine ⟨pairwise_map_pos_threshStepEntry hinv.sorted, ?_, ?_, ?_, ?_⟩
-  · intro e he
-    obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem he
+      simp only [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hk'lt, Option.getD_some]
+      exact ⟨by grind, (h4 (by omega)).append (.refl [a]),
+        (h3.trans (List.take_prefix_take_left (by omega)).sublist).append (.refl [a])⟩
+  refine ⟨pairwise_map_pos_threshStepEntry hinv.sorted, fun e he => ?_, fun i hi j hj => ?_, ?_,
+    fun i hi => ?_⟩
+  · obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem he
     rw [hget i hi]
     split_ifs
     · exact hp
     · exact hinv.lt_len _ (List.getElem_mem _)
-  · intro i hi j hj
-    rw [hget i hi]
+  · rw [hget i hi]
     by_cases hpj : p < j
     · rw [partialLcs_match_succ u a y hp hya hpj, ← hk_eq]
       split_ifs with hik
-      · subst hik
-        simp only [hpj, iff_true]
-        omega
+      · grind
       · by_cases hilt : i < k
         · have := hlt_lt i (by omega) hilt
-          simp only [show entries[i].pos < j by omega, iff_true]
-          omega
-        · have hiff := hinv.iff_le i (by omega) j hj
-          constructor
-          · intro hle
-            exact hiff.mp (by omega)
-          · intro hlt
-            have := hiff.mpr hlt
-            omega
+          grind
+        · have := hinv.iff_le i (by omega) j hj
+          grind
     · rw [partialLcs_of_le u a y (by omega : j ≤ p)]
       split_ifs with hik
-      · subst hik
-        have hmono := lcsLength_mono_right (x := u)
+      · have := lcsLength_mono_right (x := u)
           (List.take_prefix_take_left (l := y) (by omega : j ≤ p)).sublist
-        simp only [show ¬(p < j) by omega, iff_false]
-        omega
+        grind
       · rw [← partialLcs_of_le u a y (by omega : j ≤ p + 1)]
         exact hinv.iff_le i (by omega) j hj
   · rw [partialLcs_match_succ u a y hp hya hp, ← hk_eq, hlen]
     exact max_le (hinv.le_len.trans (le_max_left _ _)) (le_max_right _ _)
-  · intro i hi
-    rw [hget i hi]
+  · rw [hget i hi]
     split_ifs with hik
     · subst hik
       exact ⟨hw_spec.1, hw_spec.2.1, hw_spec.2.2, fun hlt => absurd hlt (Nat.lt_irrefl p)⟩
@@ -706,11 +577,10 @@ private theorem fold_matchList_preserves {u : List α} {a : α} {y : List α} :
       intro q h1 h2 hq hyq
       rcases List.mem_cons.mp ((hmem q h2).mp ⟨hq, hyq⟩) with rfl | hqjs
       · omega
-      · have := hgt q hqjs; omega
-    have hinv2 := threshStepEntry_preserves hp_lt_y hya (traceInv_relax_bound (by omega) hno hinv)
-    simp only [List.foldl_cons]
-    refine fold_matchList_preserves js p (threshStepEntry entries a p) hpw'
-      (fun q hq => hgt q hq) (fun q hqp => ?_) hinv2
+      · have := hgt q hqjs
+        omega
+    refine fold_matchList_preserves js p (threshStepEntry entries a p) hpw' hgt (fun q hqp => ?_)
+      (threshStepEntry_preserves hp_lt_y hya (traceInv_relax_bound (by omega) hno hinv))
     rw [hmem q (by omega)]
     simp only [List.mem_cons]
     exact ⟨fun h => h.resolve_left (by omega), Or.inr⟩
@@ -727,76 +597,43 @@ private structure OuterInv (u y : List α) (entries : List (ThreshEntry α)) : P
     entries[k].word <+ u ∧
     entries[k].word <+ y.take (entries[k].pos + 1)
 
-private theorem outerInv_nil (y : List α) : OuterInv ([] : List α) y [] where
-  sorted := List.Pairwise.nil
-  lt_len _ h := nomatch h
-  iff_le _ hk := nomatch hk
-  le_len := by simp
-  word_spec _ hk := nomatch hk
-
 private theorem outerInv_step {u y : List α} {a : α} {entries : List (ThreshEntry α)}
     (h : OuterInv u y entries) :
     OuterInv (u ++ [a]) y
       ((matchList a y).foldl (fun acc j => threshStepEntry acc a j) entries) := by
-  have hstart : TraceInv u a y y.length entries :=
-    { sorted := h.sorted
-      lt_len := h.lt_len
-      iff_le := fun k hk j hj => by
-        rw [partialLcs_of_le u a y hj]
-        exact h.iff_le k hk j hj
-      le_len := by
-        rw [partialLcs_of_le u a y le_rfl, List.take_length]
-        exact h.le_len
-      word_spec := fun k hk =>
-        let ⟨h1, h2, h3⟩ := h.word_spec k hk
-        ⟨h1, h2.trans (List.sublist_append_left u [a]), h3, fun _ => h2⟩ }
   have hend := fold_matchList_preserves (matchList a y) y.length entries
-    (pairwise_gt_matchList a y)
-    (fun q hq => (mem_matchList_iff.mp hq).1)
-    (fun q _ => mem_matchList_iff.symm)
-    hstart
-  exact
-    { sorted := hend.sorted
-      lt_len := hend.lt_len
-      iff_le := fun k hk j hj => by
-        rw [← partialLcs_zero u a y hj]
-        exact hend.iff_le k hk j hj
-      le_len := by
-        have hle := hend.le_len
-        rw [partialLcs_zero u a y le_rfl, List.take_length] at hle
-        exact hle
-      word_spec := fun k hk =>
-        let ⟨h1, h2, h3, _⟩ := hend.word_spec k hk
-        ⟨h1, h2, h3⟩ }
+    (pairwise_gt_matchList a y) (fun _ hq => (mem_matchList_iff.mp hq).1)
+    (fun _ _ => mem_matchList_iff.symm)
+    ⟨h.sorted, h.lt_len,
+      fun k hk j hj => by simpa [partialLcs_of_le u a y hj] using h.iff_le k hk j hj,
+      by simpa [partialLcs_of_le u a y le_rfl] using h.le_len,
+      fun k hk => let ⟨h1, h2, h3⟩ := h.word_spec k hk
+        ⟨h1, h2.trans (List.sublist_append_left u [a]), h3, fun _ => h2⟩⟩
+  exact ⟨hend.sorted, hend.lt_len,
+    fun k hk j hj => by simpa [partialLcs_zero u a y hj] using hend.iff_le k hk j hj,
+    by simpa [partialLcs_zero u a y le_rfl] using hend.le_len,
+    fun k hk => let ⟨h1, h2, h3, _⟩ := hend.word_spec k hk
+      ⟨h1, h2, h3⟩⟩
 
 private theorem outerInv_huntSzymanskiTrace (x y : List α) :
     OuterInv x y (huntSzymanskiTrace x y) := by
-  suffices ∀ (xs u : List α) (entries : List (ThreshEntry α)),
-      OuterInv u y entries →
-      OuterInv (u ++ xs) y
-        (xs.foldl (fun es a => (matchList a y).foldl (fun acc j => threshStepEntry acc a j) es)
-          entries) from
-    by simpa only [List.nil_append, huntSzymanskiTrace] using this x [] [] (outerInv_nil y)
-  intro xs
-  induction xs with
-  | nil => intro u entries h; simpa using h
-  | cons a xs ih =>
-    intro u entries h
-    simp only [List.foldl_cons]
-    simpa only [List.append_assoc, List.singleton_append] using
-      ih (u ++ [a]) _ (outerInv_step (a := a) h)
+  induction x using List.reverseRecOn with
+  | nil =>
+    exact ⟨.nil, (fun _ h => nomatch h), (fun _ hk => nomatch hk), by simp,
+      (fun _ hk => nomatch hk)⟩
+  | append_singleton u a ih =>
+    simpa only [huntSzymanskiTrace, List.foldl_append, List.foldl_cons, List.foldl_nil] using
+      outerInv_step (a := a) ih
 
 private theorem OuterInv.length_eq {x y : List α} {entries : List (ThreshEntry α)}
     (h : OuterInv x y entries) : entries.length = lcsLength x y := by
-  apply le_antisymm
-  · cases hlen : entries.length with
-    | zero => exact Nat.zero_le _
-    | succ k =>
-      have hk : k < entries.length := by omega
-      have hpos : entries[k].pos < y.length := h.lt_len _ (List.getElem_mem hk)
-      have hge := (h.iff_le k hk y.length le_rfl).mpr hpos
-      simpa only [List.take_length] using hge
-  · exact h.le_len
+  apply le_antisymm _ h.le_len
+  cases hlen : entries.length with
+  | zero => exact Nat.zero_le _
+  | succ k =>
+    have hk : k < entries.length := by omega
+    simpa only [List.take_length] using
+      (h.iff_le k hk y.length le_rfl).mpr (h.lt_len _ (List.getElem_mem hk))
 
 /-! ## Main correctness theorems -/
 
@@ -811,20 +648,13 @@ theorem huntSzymanskiThresh_spec (x y : List α) :
       (k + 1 ≤ lcsLength x (y.take j) ↔ (huntSzymanskiThresh x y)[k] < j) := by
   have h := outerInv_huntSzymanskiTrace x y
   have hmap := map_pos_huntSzymanskiTrace x y
-  refine ⟨hmap ▸ h.sorted, ?_, ?_, ?_⟩
+  refine ⟨hmap ▸ h.sorted, ?_, by simpa [← hmap] using h.length_eq, ?_⟩
   · intro j hj
-    rw [← hmap, List.mem_map] at hj
-    obtain ⟨e, he, rfl⟩ := hj
+    obtain ⟨e, he, rfl⟩ := List.mem_map.mp (hmap ▸ hj)
     exact h.lt_len e he
-  · rw [← hmap, List.length_map]
-    exact h.length_eq
   · intro k hk j hj
-    have hk' : k < (huntSzymanskiTrace x y).length := by
-      rwa [← hmap, List.length_map] at hk
-    have hget : (huntSzymanskiThresh x y)[k] = (huntSzymanskiTrace x y)[k].pos := by
-      simp [← hmap]
-    rw [hget]
-    exact h.iff_le k hk' j hj
+    have hk' : k < (huntSzymanskiTrace x y).length := by rwa [← hmap, List.length_map] at hk
+    simpa [← hmap] using h.iff_le k hk' j hj
 
 /-- **Hunt–Szymanski LCS length correctness.** The sparse threshold traversal computes the exact
 canonical `lcsLength x y`. -/
@@ -849,22 +679,14 @@ theorem huntSzymanskiLCS_spec (x y : List α) :
   have hlen := h.length_eq
   unfold huntSzymanskiLCS
   cases htr : huntSzymanskiTrace x y with
-  | nil =>
-    rw [htr] at hlen
-    simp only [List.getLast?_nil, Option.map_none, Option.getD_none, List.length_nil]
-    exact ⟨List.nil_sublist _, List.nil_sublist _, by simpa using hlen⟩
+  | nil => simp [← hlen, htr]
   | cons e es =>
-    have hlast_idx : (huntSzymanskiTrace x y).length - 1 < (huntSzymanskiTrace x y).length := by
+    have hlast : (huntSzymanskiTrace x y).length - 1 < (huntSzymanskiTrace x y).length := by
       simp [htr]
-    have hgetLast : (huntSzymanskiTrace x y).getLast? =
-        some ((huntSzymanskiTrace x y)[(huntSzymanskiTrace x y).length - 1]) := by
-      rw [List.getLast?_eq_getElem?]
-      exact List.getElem?_eq_getElem hlast_idx
-    rw [← htr, hgetLast]
+    obtain ⟨hw1, hw2, hw3⟩ := h.word_spec _ hlast
+    rw [← htr, List.getLast?_eq_getElem?, List.getElem?_eq_getElem hlast]
     simp only [Option.map_some, Option.getD_some]
-    obtain ⟨hw1, hw2, hw3⟩ := h.word_spec _ hlast_idx
     refine ⟨hw2, hw3.trans (List.take_sublist _ y), ?_⟩
-    rw [hw1]
     have : 1 ≤ (huntSzymanskiTrace x y).length := by simp [htr]
     omega
 

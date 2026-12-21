@@ -108,10 +108,7 @@ private theorem run_mono_step (k : ℕ) (p : Fin m) : I.run k p ≤ I.run (k + 1
   rw [run_succ]
   rcases I.step_cases (I.run k) with ⟨h, -⟩ | ⟨q, -, h⟩
   · rw [h]
-  · rw [h]
-    by_cases hpq : p = q
-    · subst hpq; rw [Function.update_self]; omega
-    · rw [Function.update_of_ne hpq]
+  · by_cases hpq : p = q <;> simp [h, hpq]
 
 private theorem run_mono {j k : ℕ} (hjk : j ≤ k) (p : Fin m) : I.run j p ≤ I.run k p := by
   induction k, hjk using Nat.le_induction with
@@ -121,7 +118,7 @@ private theorem run_mono {j k : ℕ} (hjk : j ≤ k) (p : Fin m) : I.run j p ≤
 private theorem run_le_finalState (k : ℕ) (p : Fin m) : I.run k p ≤ I.finalState p := by
   rcases le_total k I.totalLength with h | h
   · exact I.run_mono h p
-  · rw [I.run_fixed_of_le h I.step_run_fixed]; rfl
+  · exact le_of_eq (congrFun (I.run_fixed_of_le h I.step_run_fixed) p)
 
 private theorem turnsDown_run_mono {j k : ℕ} (hjk : j ≤ k) {p : Fin m} {r : Fin n}
     (h : I.TurnsDown (I.run j) r p) : I.TurnsDown (I.run k) r p := by
@@ -129,21 +126,20 @@ private theorem turnsDown_run_mono {j k : ℕ} (hjk : j ≤ k) {p : Fin m} {r : 
   | base => exact h
   | succ k _ ih =>
     rw [run_succ]
-    rcases I.step_cases (I.run k) with ⟨hfix, -⟩ | ⟨q, hq, hupd⟩
+    rcases I.step_cases (I.run k) with ⟨hfix, -⟩ | ⟨q, ⟨r', hr', hd⟩, hupd⟩
     · rwa [hfix]
     · rw [hupd]
       rcases ih with hnot | ⟨x, hx, hxp⟩
       · exact Or.inl hnot
-      · by_cases hxq : x = q
-        · subst hxq
-          obtain ⟨r', hr', hd⟩ := hq
-          rcases Option.some_injective _ (hr'.symm.trans hx) with rfl
+      · rcases eq_or_ne x q with rfl | hxq
+        · rcases Option.some.inj (hr'.symm.trans hx) with rfl
           rcases hd with hnot | ⟨y, hy, hyx⟩
-          · have : I.recvRank r' (some x) = I.recvRank r' none := List.idxOf_eq_length_iff.2 hnot
-            have := I.recvRank_le_recvRank_none r' (some p)
-            omega
-          · have hyx' : y ≠ x := fun e => hyx.ne (e ▸ rfl)
-            exact Or.inr ⟨y, by simpa only [target, Function.update_of_ne hyx'] using hy,
+          · exact absurd (hxp.trans_le (I.recvRank_le_recvRank_none r' (some p)))
+              (not_lt.2 (List.idxOf_eq_length_iff.2 hnot).ge)
+          · exact Or.inr ⟨y,
+              by
+                simpa only [target,
+                  Function.update_of_ne (fun e : y = x => hyx.ne (e ▸ rfl))] using hy,
               hyx.trans hxp⟩
         · exact Or.inr ⟨x, by simpa only [target, Function.update_of_ne hxq] using hx, hxp⟩
 
@@ -151,18 +147,13 @@ private theorem turnsDown_run_mono {j k : ℕ} (hjk : j ≤ k) {p : Fin m} {r : 
 `p`'s final outcome (`idxOf` when matched, `length` when unmatched), even with duplicate entries. -/
 theorem propRank_deferredAcceptance_eq_finalState (p : Fin m) :
     I.propRank p (I.deferredAcceptance p) = I.finalState p := by
-  refine le_antisymm (I.propRank_deferredAcceptance_le p) ?_
-  by_contra! hlt
+  refine le_antisymm (I.propRank_deferredAcceptance_le p) (not_lt.1 fun hlt => ?_)
   cases hd : I.deferredAcceptance p with
-  | none =>
-    rw [hd, propRank_none] at hlt
-    have := I.inv_finalState.le_length p
-    have := List.getElem?_eq_none_iff.1 (deferredAcceptance_apply I p ▸ hd)
-    omega
+  | none => exact not_lt.2 (I.inv_finalState.le_length p) (by simpa [hd] using hlt)
   | some r =>
-    rw [hd, propRank_some] at hlt
-    exact I.not_rejected_finalState p ⟨r, hd, I.inv_finalState.turnsDown p _ r hlt
-      (List.getElem?_idxOf (I.isIndividuallyRational_deferredAcceptance p r hd).1)⟩
+    exact I.not_rejected_finalState p ⟨r, hd,
+      I.inv_finalState.turnsDown p _ r (by simpa [hd] using hlt)
+        (List.getElem?_idxOf (I.isIndividuallyRational_deferredAcceptance p r hd).1)⟩
 
 /-! ### The blocking lemma for incomplete lists -/
 
@@ -173,10 +164,8 @@ private theorem recvRank_deferredAcceptance_lt {q : Fin m} {r : Fin n}
       I.recvRank r (some x) < I.recvRank r (some q) := by
   have hr_mem : r ∈ I.propPref q :=
     (I.propRank_some_lt_none_iff q r).1 (hq_lt.trans_le (I.propRank_le_propRank_none q _))
-  rcases I.inv_finalState.turnsDown q _ r (I.propRank_deferredAcceptance_eq_finalState q ▸ hq_lt)
-      (List.getElem?_idxOf hr_mem) with hnot | ⟨x, hx, hxq⟩
-  · exact absurd hqr hnot
-  · exact ⟨x, hx, hxq⟩
+  exact (I.inv_finalState.turnsDown q _ r (I.propRank_deferredAcceptance_eq_finalState q ▸ hq_lt)
+    (List.getElem?_idxOf hr_mem)).resolve_left (not_not.2 hqr)
 
 private theorem exists_last_change (B : Finset (Fin m)) {p₀ : Fin m} (hp₀ : p₀ ∈ B)
     (hpos : 0 < I.finalState p₀) :
@@ -218,93 +207,61 @@ theorem exists_isBlockingPair_of_lt {μ : PartialMatching m n}
   classical
   set D := I.deferredAcceptance
   let B : Finset (Fin m) := Finset.univ.filter fun q => I.propRank q (μ q) < I.propRank q (D q)
-  have hB : ∀ q, q ∈ B ↔ I.propRank q (μ q) < I.propRank q (D q) := fun q => by
-    simp only [B, Finset.mem_filter, Finset.mem_univ, true_and]
-  have hB_some : ∀ q ∈ B, ∃ r : Fin n, μ q = some r := fun q hq => by
-    cases h : μ q with
-    | none => exact absurd (h ▸ (hB q).1 hq) (not_lt.2 (I.propRank_le_propRank_none q _))
-    | some r => exact ⟨r, rfl⟩
-  have hmatch : ∀ q ∈ B, ∃ (r : Fin n) (x : Fin m),
-      μ q = some r ∧ D x = some r ∧ I.recvRank r (some x) < I.recvRank r (some q) := fun q hq => by
-    obtain ⟨r, hqr⟩ := hB_some q hq
-    obtain ⟨x, hxD, hxlt⟩ := I.recvRank_deferredAcceptance_lt (hqr ▸ (hB q).1 hq) (hrecIR q r hqr)
-    exact ⟨r, x, hqr, hxD, hxlt⟩
-  by_cases hnot : ∃ q ∈ B, ∃ (r : Fin n) (x : Fin m),
-      μ q = some r ∧ D x = some r ∧ I.recvRank r (some x) < I.recvRank r (some q) ∧ x ∉ B
-  · obtain ⟨q, hqB, r, x, hqr, hxD, hxlt, hxnot⟩ := hnot
-    have hxle : I.propRank x (D x) ≤ I.propRank x (μ x) := le_of_not_gt (mt (hB x).2 hxnot)
-    have hxq : x ≠ q := fun h => hxnot (h ▸ hqB)
-    have hprop_lt : I.propRank x (some r) < I.propRank x (μ x) :=
-      lt_of_le_of_ne (hxD ▸ hxle) fun heq => hxq (μ.inj
-        (I.eq_of_propRank_eq (I.isIndividuallyRational_deferredAcceptance x r hxD).1 heq) hqr)
-    exact ⟨x, q, r, hqr, hqr ▸ (hB q).1 hqB, hxle, hprop_lt, μ.eq_some_iff.2 hqr ▸ hxlt⟩
-  · -- Closed case: the map `q ↦ D.symm (μ q)` maps `B` injectively into `B`, hence onto `B`.
-    push Not at hnot
-    have hclosed : ∀ q ∈ B, ∃ x ∈ B, ∃ r : Fin n, μ q = some r ∧ D x = some r := fun q hq => by
-      obtain ⟨r, x, hqr, hxD, hxlt⟩ := hmatch q hq
-      exact ⟨x, hnot q hq r x hqr hxD hxlt, r, hqr, hxD⟩
-    have honto : ∀ p ∈ B, ∃ q ∈ B, ∃ r : Fin n, μ q = some r ∧ D p = some r := by
-      let f : {q // q ∈ B} → {p // p ∈ B} := fun q =>
-        ⟨(hclosed q.val q.property).choose, (hclosed q.val q.property).choose_spec.1⟩
-      have hfinj : Function.Injective f := by
-        rintro ⟨q₁, hq₁⟩ ⟨q₂, hq₂⟩ heq
-        obtain ⟨r₁, hμ₁, hD₁⟩ := (hclosed q₁ hq₁).choose_spec.2
-        obtain ⟨r₂, hμ₂, hD₂⟩ := (hclosed q₂ hq₂).choose_spec.2
-        rw [show (hclosed q₁ hq₁).choose = (hclosed q₂ hq₂).choose from congrArg Subtype.val heq]
-          at hD₁
-        exact Subtype.ext (μ.inj hμ₁ (Option.some_injective _ (hD₁.symm.trans hD₂) ▸ hμ₂))
-      intro p hp
-      obtain ⟨⟨q, hq⟩, hfq⟩ := (Finite.injective_iff_bijective.1 hfinj).2 ⟨p, hp⟩
-      obtain ⟨r, hμq, hDp⟩ := (hclosed q hq).choose_spec.2
-      exact ⟨q, hq, r, hμq, (show (hclosed q hq).choose = p from congrArg Subtype.val hfq) ▸ hDp⟩
-    have hq₀B : q₀ ∈ B := (hB q₀).2 hq₀
-    have hpos : 0 < I.finalState q₀ := by
-      have := I.propRank_deferredAcceptance_eq_finalState q₀ ▸ hq₀
-      omega
-    obtain ⟨t, _, p₀, hp₀B, hch, hfin⟩ := I.exists_last_change B hq₀B hpos
+  have hB (q : Fin m) : q ∈ B ↔ I.propRank q (μ q) < I.propRank q (D q) := by simp [B]
+  by_cases hclosed_all : ∀ q ∈ B, ∀ r x,
+      μ q = some r → D x = some r → I.recvRank r (some x) < I.recvRank r (some q) → x ∈ B
+  · have hclosed (q : Fin m) (hq : q ∈ B) : ∃ x ∈ B, ∃ r, μ q = some r ∧ D x = some r := by
+      cases h : μ q with
+      | none => exact absurd (h ▸ (hB q).1 hq) (not_lt.2 (I.propRank_le_propRank_none q _))
+      | some r =>
+        obtain ⟨x, hxD, hxlt⟩ := I.recvRank_deferredAcceptance_lt (h ▸ (hB q).1 hq) (hrecIR q r h)
+        exact ⟨x, hclosed_all q hq r x h hxD hxlt, r, rfl, hxD⟩
+    let f : B → B := fun ⟨q, hq⟩ => ⟨(hclosed q hq).choose, (hclosed q hq).choose_spec.1⟩
+    have hinj : Function.Injective f := fun ⟨q₁, hq₁⟩ ⟨q₂, hq₂⟩ heq => by
+      obtain ⟨r₁, hμ₁, hD₁⟩ := (hclosed q₁ hq₁).choose_spec.2
+      obtain ⟨r₂, hμ₂, hD₂⟩ := (hclosed q₂ hq₂).choose_spec.2
+      have hx : (hclosed q₁ hq₁).choose = (hclosed q₂ hq₂).choose := congrArg Subtype.val heq
+      exact Subtype.ext (μ.inj hμ₁ (Option.some.inj ((hx ▸ hD₁).symm.trans hD₂) ▸ hμ₂))
+    obtain ⟨t, ht, p₀, hp₀B, hch, hfin⟩ := I.exists_last_change B ((hB q₀).2 hq₀)
+      (lt_of_le_of_lt (Nat.zero_le _) (I.propRank_deferredAcceptance_eq_finalState q₀ ▸ hq₀))
     obtain ⟨_, hupd⟩ := I.run_succ_eq_update_of_ne hch
-    obtain ⟨q, hqB, r₀, hμq, hDp₀⟩ := honto p₀ hp₀B
-    have hqp : q ≠ p₀ := by
-      rintro rfl
-      exact lt_irrefl _ (hμq.trans hDp₀.symm ▸ (hB q).1 hqB)
-    have hrun_ne (y) (hy : y ≠ p₀) : I.run (t + 1) y = I.run t y := by
+    obtain ⟨⟨q, hqB⟩, hfq⟩ := (Finite.injective_iff_bijective.1 hinj).2 ⟨p₀, hp₀B⟩
+    obtain ⟨r₀, hμq, hDp₀⟩ := (hclosed q hqB).choose_spec.2
+    replace hDp₀ : D p₀ = some r₀ :=
+      (show (hclosed q hqB).choose = p₀ from congrArg Subtype.val hfq) ▸ hDp₀
+    have hqp : q ≠ p₀ := fun h => lt_irrefl _ (h ▸ hμq.trans hDp₀.symm ▸ (hB q).1 hqB)
+    have hrun_ne (y : Fin m) (hy : y ≠ p₀) : I.run (t + 1) y = I.run t y := by
       rw [hupd, Function.update_of_ne hy]
-    have hq_mem : r₀ ∈ I.propPref q :=
-      (I.propRank_some_lt_none_iff q r₀).1
-        ((hμq ▸ (hB q).1 hqB).trans_le (I.propRank_le_propRank_none q _))
+    have hq_mem : r₀ ∈ I.propPref q := (I.propRank_some_lt_none_iff q r₀).1
+      ((hμq ▸ (hB q).1 hqB).trans_le (I.propRank_le_propRank_none q _))
     have hk_q : (I.propPref q).idxOf r₀ < I.run t q := by
       simpa only [D, hμq, propRank_some, I.propRank_deferredAcceptance_eq_finalState q,
         ← hfin q hqB, hrun_ne q hqp] using (hB q).1 hqB
-    rcases (I.inv_run t).turnsDown q _ r₀ hk_q (List.getElem?_idxOf hq_mem) with
-      hnot_rec | ⟨x, hx, hxq⟩
-    · exact absurd (hrecIR q r₀ hμq) hnot_rec
-    have hxp : x ≠ p₀ := by
-      rintro rfl
-      have htd_p : I.TurnsDown (I.run (t + 1)) r₀ x :=
-        (I.inv_run (t + 1)).turnsDown x (I.run t x) r₀
-          (by rw [hupd, Function.update_self]; omega) hx
-      have htd_fin : I.TurnsDown I.finalState r₀ x := by
-        rw [show I.finalState = I.run I.totalLength from rfl]
-        rcases le_total (t + 1) I.totalLength with hle | hge
-        · exact I.turnsDown_run_mono hle htd_p
-        · exact I.run_fixed_of_le hge I.step_run_fixed ▸ htd_p
-      exact I.not_rejected_finalState x ⟨r₀, hDp₀, htd_fin⟩
-    have hx' : I.target (I.run (t + 1)) x = some r₀ := by
-      simpa only [target, hrun_ne x hxp] using hx
-    have hxB : x ∉ B := fun hxB => hxp <| I.target_finalState_inj x p₀ r₀
-      (show I.target I.finalState x = some r₀ by simpa only [target, hfin x hxB] using hx') hDp₀
-    have hxle : I.propRank x (D x) ≤ I.propRank x (μ x) := le_of_not_gt (mt (hB x).2 hxB)
-    have hxlt_state : I.run (t + 1) x < I.finalState x :=
-      lt_of_le_of_ne (I.run_le_finalState (t + 1) x) fun heq => hxp <|
-        I.target_finalState_inj x p₀ r₀ (by simpa only [target, heq] using hx') hDp₀
+    obtain ⟨x, hx, hxq⟩ := ((I.inv_run t).turnsDown q _ r₀ hk_q
+      (List.getElem?_idxOf hq_mem)).resolve_left (not_not.2 (hrecIR q r₀ hμq))
+    have hxp : x ≠ p₀ := fun h => I.not_rejected_finalState p₀ ⟨r₀, hDp₀,
+      I.turnsDown_run_mono ht ((I.inv_run (t + 1)).turnsDown p₀ (I.run t p₀) r₀
+        (by simp [hupd]) (h ▸ hx))⟩
+    have hx' : I.target (I.run (t + 1)) x = some r₀ := by simpa [target, hrun_ne x hxp] using hx
+    have hxne : I.run (t + 1) x ≠ I.finalState x := fun heq => hxp <|
+      I.target_finalState_inj x p₀ r₀ (by simpa only [target, heq] using hx') hDp₀
+    have hxle : I.propRank x (D x) ≤ I.propRank x (μ x) :=
+      le_of_not_gt fun h => hxne (hfin x ((hB x).2 h))
     have hxlt_rank : I.propRank x (some r₀) < I.propRank x (D x) := by
       rw [propRank_some, I.propRank_deferredAcceptance_eq_finalState x]
       obtain ⟨_, hka⟩ := List.getElem?_eq_some_iff.1 hx'
-      refine lt_of_le_of_lt (not_lt.1 fun hlt => ?_) hxlt_state
-      have hnot := List.not_of_lt_findIdx (p := fun y => y == r₀) (xs := I.propPref x) hlt
-      simp [hka] at hnot
+      exact lt_of_le_of_lt (not_lt.1 fun hlt => by
+        simpa [hka] using List.not_of_lt_findIdx (p := (· == r₀)) hlt)
+        (lt_of_le_of_ne (I.run_le_finalState (t + 1) x) hxne)
     exact ⟨x, q, r₀, hμq, hμq ▸ (hB q).1 hqB, hxle, hxlt_rank.trans_le hxle,
       μ.eq_some_iff.2 hμq ▸ hxq⟩
+  · push Not at hclosed_all
+    obtain ⟨q, hqB, r, x, hqr, hxD, hxlt, hxnot⟩ := hclosed_all
+    have hxle : I.propRank x (D x) ≤ I.propRank x (μ x) := le_of_not_gt (mt (hB x).2 hxnot)
+    have hprop_lt : I.propRank x (some r) < I.propRank x (μ x) :=
+      lt_of_le_of_ne (hxD ▸ hxle) fun heq => hxnot <| (μ.inj
+        (I.eq_of_propRank_eq (I.isIndividuallyRational_deferredAcceptance x r hxD).1 heq) hqr) ▸ hqB
+    exact ⟨x, q, r, hqr, hqr ▸ (hB q).1 hqB, hxle, hprop_lt, μ.eq_some_iff.2 hqr ▸ hxlt⟩
 
 /-! ### Weak Pareto optimality and coalitional strategy-proofness -/
 
@@ -328,23 +285,19 @@ theorem not_forall_mem_propRank_lt_of_isStable {J : IncompleteInstance m n} {C :
     (hC : C.Nonempty) {μ : PartialMatching m n} (hμ : J.IsStable μ) :
     ¬ ∀ p ∈ C, I.propRank p (μ p) < I.propRank p (I.deferredAcceptance p) := by
   intro h
-  have hrecIR : ∀ p r, μ p = some r → p ∈ I.recvPref r := fun p r hpr => by
-    rw [← hrecv]; exact (hμ.1 p r hpr).2
   obtain ⟨p₀, hp₀⟩ := hC
-  obtain ⟨x, -, r, -, -, hx, hbx⟩ := I.exists_isBlockingPair_of_lt hrecIR (h p₀ hp₀)
+  obtain ⟨x, -, r, -, -, hx, hbx⟩ :=
+    I.exists_isBlockingPair_of_lt (fun p r hpr => hrecv ▸ (hμ.1 p r hpr).2) (h p₀ hp₀)
   have hxC : x ∉ C := fun hxC => absurd (h x hxC) (not_lt_of_ge hx)
-  refine hμ.2 x r ⟨?_, ?_⟩
-  · simpa only [propRank, hprop x hxC] using hbx.1
-  · simpa only [recvRank, hrecv] using hbx.2
+  exact hμ.2 x r ⟨by simpa only [propRank, hprop x hxC] using hbx.1,
+    by simpa only [recvRank, hrecv] using hbx.2⟩
 
 theorem propRank_deferredAcceptance_le_of_isStable_updatePropPref (p : Fin m)
     (l : List (Fin n)) {μ : PartialMatching m n} (hμ : (I.updatePropPref p l).IsStable μ) :
-    I.propRank p (I.deferredAcceptance p) ≤ I.propRank p (μ p) := by
-  refine le_of_not_gt fun h =>
+    I.propRank p (I.deferredAcceptance p) ≤ I.propRank p (μ p) :=
+  le_of_not_gt fun h =>
     I.not_forall_mem_propRank_lt_of_isStable (J := I.updatePropPref p l) (C := {p}) rfl
-      (fun q hq => Function.update_of_ne hq _ _) ⟨p, rfl⟩ hμ ?_
-  rintro q rfl
-  exact h
+      (fun _ hq => Function.update_of_ne hq _ _) ⟨p, rfl⟩ hμ fun _ hq => hq ▸ h
 
 theorem propRank_deferredAcceptance_le_updatePropPref (p : Fin m) (l : List (Fin n)) :
     I.propRank p (I.deferredAcceptance p) ≤
@@ -385,17 +338,12 @@ private def liftMatching (μ : PartialMatching m n) : PartialMatching m (n + 1) 
         exact μ.inj hμp (heq ▸ hμq)
 
 private theorem liftMatching_symm_castSucc (μ : PartialMatching m n) (r : Fin n) :
-    (liftMatching μ).symm r.castSucc = μ.symm r := by
-  cases h : μ.symm r with
-  | none =>
-    cases hc : (liftMatching μ).symm r.castSucc with
-    | none => rfl
-    | some p =>
-      obtain ⟨r', hμp, hr⟩ := Option.map_eq_some_iff.1 ((liftMatching μ).eq_some_iff.1 hc)
-      exact absurd (h ▸ μ.eq_some_iff.2 (Fin.castSucc_injective _ hr ▸ hμp)) (by simp)
-  | some p =>
-    exact (liftMatching μ).eq_some_iff.2
-      (show (μ p).map Fin.castSucc = some r.castSucc by rw [μ.eq_some_iff.1 h, Option.map_some])
+    (liftMatching μ).symm r.castSucc = μ.symm r :=
+  Option.ext fun p => by
+    rw [(liftMatching μ).eq_some_iff, μ.eq_some_iff]
+    dsimp only [liftMatching]
+    rw [PartialMatching.ofInjOn_apply]
+    cases μ p <;> simp [(Fin.castSucc_injective n).eq_iff]
 
 private def restrictMatching (μ' : PartialMatching m (n + 1)) : PartialMatching m n :=
   PartialMatching.ofInjOn
@@ -419,28 +367,19 @@ private def restrictMatching (μ' : PartialMatching m (n + 1)) : PartialMatching
           exact μ'.inj (hrp ▸ hμp) (hrq ▸ hμq)
 
 private theorem restrictMatching_symm (μ' : PartialMatching m (n + 1)) (r : Fin n) :
-    (restrictMatching μ').symm r = μ'.symm r.castSucc := by
-  cases h : μ'.symm r.castSucc with
-  | none =>
-    cases hc : (restrictMatching μ').symm r with
-    | none => rfl
-    | some p =>
-      have hp := (restrictMatching μ').eq_some_iff.1 hc
-      dsimp only [restrictMatching, PartialMatching.ofInjOn_apply] at hp
-      cases hμp : μ' p with
-      | none => simp [hμp] at hp
-      | some r' =>
-        simp only [hμp] at hp
-        split_ifs at hp with hr'
-        have heq : r' = r.castSucc :=
-          Fin.ext (congrArg Fin.val (Option.some_injective (Fin n) hp) : r'.val = r.val)
-        have := μ'.eq_some_iff.2 (heq ▸ hμp)
-        rw [h] at this; exact absurd this (by simp)
-  | some p =>
-    refine (restrictMatching μ').eq_some_iff.2 ?_
-    dsimp only [restrictMatching, PartialMatching.ofInjOn_apply]
-    rw [μ'.eq_some_iff.1 h]
-    simp [r.isLt]
+    (restrictMatching μ').symm r = μ'.symm r.castSucc :=
+  Option.ext fun p => by
+    rw [(restrictMatching μ').eq_some_iff, μ'.eq_some_iff]
+    dsimp only [restrictMatching]
+    rw [PartialMatching.ofInjOn_apply]
+    cases μ' p with
+    | none => simp
+    | some r' =>
+      dsimp only
+      split_ifs with hr'
+      · simp [Fin.ext_iff]
+      · simp only [false_iff, Option.some.injEq, Fin.ext_iff, Fin.val_castSucc]
+        omega
 
 private theorem propRank_lt_of_castSucc {I : IncompleteInstance m n}
     {I' : IncompleteInstance m (n + 1)} (hE : ExtendsByReceiver I I')
@@ -449,12 +388,9 @@ private theorem propRank_lt_of_castSucc {I : IncompleteInstance m n}
     I.propRank p (some r) < I.propRank p o := by
   cases o with
   | none =>
-    rw [Option.map_none] at h
     exact (I.propRank_some_lt_none_iff p r).2
       ((hE.mem_propPref_castSucc_iff p r).1 ((I'.propRank_some_lt_none_iff p r.castSucc).1 h))
-  | some s =>
-    rw [Option.map_some] at h
-    exact (hE.propRank_castSucc_lt_iff p r s).1 h
+  | some s => exact (hE.propRank_castSucc_lt_iff p r s).1 h
 
 private theorem recvRank_castSucc {I : IncompleteInstance m n}
     {I' : IncompleteInstance m (n + 1)} (hE : ExtendsByReceiver I I') (r : Fin n)
@@ -487,19 +423,15 @@ theorem deferredAcceptance_recvRank_le {I : IncompleteInstance m n}
   | none => exact I.recvRank_le_recvRank_none r _
   | some p =>
     refine not_lt.1 fun hlt => ?_
-    have hD'p : I'.deferredAcceptance p = some r.castSucc :=
-      I'.deferredAcceptance.eq_some_iff.1 h
-    have hacc' : r.castSucc ∈ I'.propPref p :=
-      (I'.isIndividuallyRational_deferredAcceptance p r.castSucc hD'p).1
-    have hple : I'.propRank p (some r.castSucc) ≤
-        I'.propRank p ((I.deferredAcceptance p).map Fin.castSucc) :=
-      hD'p ▸ hE.deferredAcceptance_propRank_le p
+    have hD'p : I'.deferredAcceptance p = some r.castSucc := I'.deferredAcceptance.eq_some_iff.1 h
     have hplt : I'.propRank p (some r.castSucc) <
         I'.propRank p ((I.deferredAcceptance p).map Fin.castSucc) :=
-      lt_of_le_of_ne hple fun heq => by
-        obtain ⟨r₀, hDp, hr₀⟩ := Option.map_eq_some_iff.1 (I'.eq_of_propRank_eq hacc' heq)
-        have hsym := I.deferredAcceptance.eq_some_iff.2 (Fin.castSucc_injective _ hr₀ ▸ hDp)
-        exact lt_irrefl _ (hsym ▸ hlt)
+      lt_of_le_of_ne (hD'p ▸ hE.deferredAcceptance_propRank_le p) fun heq => by
+        obtain ⟨r₀, hDp, hr₀⟩ := Option.map_eq_some_iff.1
+          (I'.eq_of_propRank_eq
+            (I'.isIndividuallyRational_deferredAcceptance p r.castSucc hD'p).1 heq)
+        exact lt_irrefl _ ((I.deferredAcceptance.eq_some_iff.2
+          (Fin.castSucc_injective _ hr₀ ▸ hDp)) ▸ hlt)
     exact I.isStable_deferredAcceptance.2 p r ⟨hE.propRank_lt_of_castSucc hplt, hlt⟩
 
 /-- **Gale–Sotomayor comparative statics (receiver side, receiver-DA)** ([GaleSotomayor1985]):
@@ -509,38 +441,22 @@ theorem receiverDeferredAcceptance_recvRank_le {I : IncompleteInstance m n}
     {I' : IncompleteInstance m (n + 1)} (hE : ExtendsByReceiver I I') (r : Fin n) :
     I.recvRank r (I.receiverDeferredAcceptance.symm r) ≤
       I.recvRank r (I'.receiverDeferredAcceptance.symm r.castSucc) := by
-  by_contra hlt
-  push Not at hlt
+  refine not_lt.1 fun hlt => ?_
   let νr := restrictMatching I'.receiverDeferredAcceptance
-  have hpropIR : ∀ q p, νr.symm q = some p → q ∈ I.swap.recvPref p := by
-    intro q p hqp
-    rw [restrictMatching_symm] at hqp
-    have hIR' := I'.isStable_receiverDeferredAcceptance.1 p q.castSucc
-      (I'.receiverDeferredAcceptance.eq_some_iff.1 hqp)
-    exact (hE.mem_propPref_castSucc_iff p q).1 hIR'.1
-  have hlt_swap : I.swap.propRank r (νr.symm r) <
-      I.swap.propRank r (I.swap.deferredAcceptance r) := by
-    change I.recvRank r (νr.symm r) < I.recvRank r (I.swap.deferredAcceptance r)
-    rw [restrictMatching_symm]
-    exact hlt
-  obtain ⟨r_b, q, p, hνq, -, -, hbp⟩ :=
-    I.swap.exists_isBlockingPair_of_lt (μ := νr.symm) hpropIR hlt_swap
-  have hν'p : I'.receiverDeferredAcceptance p = some q.castSucc := by
-    rw [restrictMatching_symm] at hνq
-    exact I'.receiverDeferredAcceptance.eq_some_iff.1 hνq
-  have hp_mem : r_b.castSucc ∈ I'.propPref p :=
-    (hE.mem_propPref_castSucc_iff p r_b).2
-      ((I.propRank_some_lt_none_iff p r_b).1
-        (lt_of_lt_of_le hbp.2 (I.propRank_le_propRank_none p _)))
+  have hpropIR (q : Fin n) (p : Fin m) (hqp : νr.symm q = some p) : q ∈ I.swap.recvPref p :=
+    (hE.mem_propPref_castSucc_iff p q).1 (I'.isStable_receiverDeferredAcceptance.1 p q.castSucc
+      (I'.receiverDeferredAcceptance.eq_some_iff.1 (restrictMatching_symm _ q ▸ hqp))).1
+  obtain ⟨r_b, q, p, hνq, -, -, hbp⟩ := I.swap.exists_isBlockingPair_of_lt (μ := νr.symm) hpropIR
+    ((restrictMatching_symm _ r).symm ▸ hlt)
+  have hν'p : I'.receiverDeferredAcceptance p = some q.castSucc :=
+    I'.receiverDeferredAcceptance.eq_some_iff.1 (restrictMatching_symm _ q ▸ hνq)
   refine I'.isStable_receiverDeferredAcceptance.2 p r_b.castSucc ⟨?_, ?_⟩
   · rw [hν'p]
     have hq_symm : νr p = some q := (restrictMatching _).eq_some_iff.1 hνq
-    have h2 : I.propRank p (some r_b) < I.propRank p (some q) := by
+    exact (hE.propRank_castSucc_lt_iff p r_b q).2 <| by
       simpa only [swap_recvRank, PEquiv.symm_symm, hq_symm] using hbp.2
-    exact (hE.propRank_castSucc_lt_iff p r_b q).2 h2
   · have h1 : I.recvRank r_b (some p) < I.recvRank r_b (νr.symm r_b) := hbp.1
-    rw [restrictMatching_symm] at h1
-    simpa only [hE.recvRank_castSucc] using h1
+    simpa only [νr, hE.recvRank_castSucc, restrictMatching_symm] using h1
 
 /-- **Gale–Sotomayor comparative statics (proposer side, receiver-DA)** ([GaleSotomayor1985]):
 adding a receiver makes every proposer weakly better off under `receiverDeferredAcceptance`. -/
@@ -548,26 +464,16 @@ theorem receiverDeferredAcceptance_propRank_le {I : IncompleteInstance m n}
     {I' : IncompleteInstance m (n + 1)} (hE : ExtendsByReceiver I I') (p : Fin m) :
     I'.propRank p (I'.receiverDeferredAcceptance p) ≤
       I'.propRank p ((I.receiverDeferredAcceptance p).map Fin.castSucc) := by
-  by_contra hlt
-  push Not at hlt
   cases h : I.receiverDeferredAcceptance p with
-  | none =>
-    rw [h, Option.map_none] at hlt
-    exact absurd hlt (not_lt.2 (I'.propRank_le_propRank_none p _))
+  | none => exact I'.propRank_le_propRank_none p _
   | some r =>
-    rw [h, Option.map_some] at hlt
-    have hp_acc : p ∈ I.recvPref r := (I.isStable_receiverDeferredAcceptance.1 p r h).2
-    have hsym := I.receiverDeferredAcceptance.eq_some_iff.2 h
-    have hrle : I.recvRank r (some p) ≤
-        I.recvRank r (I'.receiverDeferredAcceptance.symm r.castSucc) :=
-      hsym ▸ hE.receiverDeferredAcceptance_recvRank_le r
+    refine not_lt.1 fun hlt => ?_
     have hrlt : I.recvRank r (some p) <
-        I.recvRank r (I'.receiverDeferredAcceptance.symm r.castSucc) := by
-      refine lt_of_le_of_ne hrle fun heq => ?_
-      have heq_opt := I.eq_of_recvRank_eq hp_acc heq
-      have hfp := I'.receiverDeferredAcceptance.eq_some_iff.1 heq_opt
-      rw [hfp] at hlt
-      exact lt_irrefl _ hlt
+        I.recvRank r (I'.receiverDeferredAcceptance.symm r.castSucc) :=
+      lt_of_le_of_ne (I.receiverDeferredAcceptance.eq_some_iff.2 h ▸
+        hE.receiverDeferredAcceptance_recvRank_le r) fun heq =>
+        lt_irrefl _ (I'.receiverDeferredAcceptance.eq_some_iff.1
+          (I.eq_of_recvRank_eq (I.isStable_receiverDeferredAcceptance.1 p r h).2 heq) ▸ hlt)
     exact I'.isStable_receiverDeferredAcceptance.2 p r.castSucc
       ⟨hlt, by simpa only [hE.recvRank_castSucc] using hrlt⟩
 
@@ -653,22 +559,18 @@ private theorem ne_none_of_two_by_two_cycle {m n : ℕ} {K : IncompleteInstance 
   | some q =>
     rcases (by simpa [hr0] using (hK.1 q r0 (μ.eq_some_iff.1 hsym0)).2 : q = p1 ∨ q = p0) with
       hqp1 | hqp0
-    · subst q
-      have hp1_eq : μ p1 = some r0 := μ.eq_some_iff.1 hsym0
+    · have hp1_eq : μ p1 = some r0 := hqp1 ▸ μ.eq_some_iff.1 hsym0
       have hsym1 : μ.symm r1 = none := by
         cases hr1_eq : μ.symm r1 with
         | none => rfl
         | some x =>
           rcases (by simpa [hr1] using (hK.1 x r1 (μ.eq_some_iff.1 hr1_eq)).2 :
               x = p0 ∨ x = p1) with hxp0 | hxp1
-          · subst x
-            exact absurd (h0 ▸ μ.eq_some_iff.1 hr1_eq) (by simp)
-          · subst x
-            exact absurd (Option.some_injective _ (hp1_eq ▸ μ.eq_some_iff.1 hr1_eq)) hrne
+          · exact absurd (h0 ▸ hxp0 ▸ μ.eq_some_iff.1 hr1_eq) (by simp)
+          · exact absurd (Option.some.inj (hp1_eq ▸ hxp1 ▸ μ.eq_some_iff.1 hr1_eq)) hrne
       exact hK.2 p1 r1 ⟨by simp [IncompleteInstance.propRank, hp1_eq, hp1, hrne.symm],
         hsym1 ▸ (K.recvRank_some_lt_none_iff r1 p1).2 (by simp [hr1])⟩
-    · subst q
-      exact absurd (h0 ▸ μ.eq_some_iff.1 hsym0) (by simp)
+    · exact absurd (h0 ▸ hqp0 ▸ μ.eq_some_iff.1 hsym0) (by simp)
 
 /-- With incomplete preference lists (where truncation is permitted), **Roth's impossibility**
 holds already at **`m ≥ 2, n ≥ 2`** (compare with `n ≥ 3` for complete lists in
@@ -681,186 +583,87 @@ theorem not_isStable_and_strategyProof {m n : ℕ} (hm : 2 ≤ m) (hn : 2 ≤ n)
   let p1 : Fin m := ⟨1, by omega⟩
   let r0 : Fin n := ⟨0, by omega⟩
   let r1 : Fin n := ⟨1, by omega⟩
-  have hpne : p0 ≠ p1 := fun h => by have := congrArg Fin.val h; simp [p0, p1] at this
-  have hrne : r0 ≠ r1 := fun h => by have := congrArg Fin.val h; simp [r0, r1] at this
+  have hpne : p0 ≠ p1 := by simp [p0, p1]
+  have hrne : r0 ≠ r1 := by simp [r0, r1]
   let I := truncationWitness m n hm hn
-  have hM := hs I
-  have hM0_ne : M I p0 ≠ none :=
-    ne_none_of_two_by_two_cycle hM hrne (p1 := p1)
-      (by simp [I, truncationWitness, p0, r0])
-      (by simp [I, truncationWitness, p1, r0, r1])
-      (by simp [I, truncationWitness, p0, p1, r0])
-      (by simp [I, truncationWitness, p0, p1, r1])
-  obtain ⟨r_init, h0_init⟩ := Option.ne_none_iff_exists'.1 hM0_ne
-  have hM_r0_eq : M I p0 = some r0 ∨ M I p0 = some r1 := by
-    have hmem := (hM.1 p0 r_init h0_init).1
-    rcases (by simpa [I, truncationWitness, p0, r0, r1] using hmem : r_init = r0 ∨ r_init = r1)
-      with rfl | rfl
-    · exact Or.inl h0_init
-    · exact Or.inr h0_init
-  rcases hM_r0_eq with h0 | h0
-  · -- Receiver `r0` truncates from `[p1, p0]` to `[p1]`, forcing `p1` as its partner.
-    let J := I.updateRecvPref r0 [p1]
-    have hJ := hs J
-    have hM_symm0 : (M I).symm r0 = some p0 := (M I).eq_some_iff.2 h0
-    have hJ_ne : (M J).symm r0 ≠ none :=
-      ne_none_of_two_by_two_cycle ((J.isStable_swap_iff (M J)).2 hJ) hpne.symm (p1 := r1)
+  have hp0 : I.propPref p0 = [r0, r1] := by simp [I, truncationWitness, p0, r0, r1]
+  have hp1 : I.propPref p1 = [r1, r0] := by simp [I, truncationWitness, p1, r0, r1]
+  have hr0 : I.recvPref r0 = [p1, p0] := by simp [I, truncationWitness, p0, p1, r0]
+  have hr1 : I.recvPref r1 = [p0, p1] := by simp [I, truncationWitness, p0, p1, r1]
+  obtain ⟨r_init, h0_init⟩ := Option.ne_none_iff_exists'.1
+    (ne_none_of_two_by_two_cycle (hs I) hrne (by simp [hp0]) hp1 hr0 hr1)
+  rcases (by simpa [hp0] using ((hs I).1 p0 r_init h0_init).1 : r_init = r0 ∨ r_init = r1) with
+    rfl | rfl
+  · let J := I.updateRecvPref r0 [p1]
+    obtain ⟨x, hx⟩ := Option.ne_none_iff_exists'.1
+      (ne_none_of_two_by_two_cycle ((J.isStable_swap_iff (M J)).2 (hs J)) hpne.symm
         (by simp [J, IncompleteInstance.updateRecvPref, IncompleteInstance.swap])
-        (by simp [J, IncompleteInstance.updateRecvPref, IncompleteInstance.swap,
-          Function.update_of_ne hrne.symm, I, truncationWitness, p0, p1, r1])
-        (by simp [J, IncompleteInstance.updateRecvPref, IncompleteInstance.swap, I,
-          truncationWitness, p1, r0, r1])
-        (by simp [J, IncompleteInstance.updateRecvPref, IncompleteInstance.swap, I,
-          truncationWitness, p0, r0, r1])
-    obtain ⟨x, hx⟩ := Option.ne_none_iff_exists'.1 hJ_ne
-    have hJ_symm0 : (M J).symm r0 = some p1 := by
-      have hx_acc := (hJ.1 x r0 ((M J).eq_some_iff.1 hx)).2
-      have hxp1 : x = p1 := by simpa [J, IncompleteInstance.updateRecvPref] using hx_acc
-      exact hxp1 ▸ hx
+        (by simp [J, IncompleteInstance.updateRecvPref, IncompleteInstance.swap, hrne.symm, hr1])
+        hp1 hp0)
+    have hxp1 : x = p1 := by
+      simpa [J, IncompleteInstance.updateRecvPref] using ((hs J).1 x r0 ((M J).eq_some_iff.1 hx)).2
     have hsp := hr I r0 [p1]
-    rw [hM_symm0, hJ_symm0] at hsp
-    have hrank_lt : I.recvRank r0 (some p1) < I.recvRank r0 (some p0) := by
-      simp [I, truncationWitness, p0, p1, r0, hpne.symm]
-    exact absurd hsp (not_le_of_gt hrank_lt)
-  · -- Proposer `p0` truncates from `[r0, r1]` to `[r0]`, forcing `r0` as its partner.
-    let J := I.updatePropPref p0 [r0]
-    have hJ := hs J
-    have hJ_ne : M J p0 ≠ none :=
-      ne_none_of_two_by_two_cycle hJ hrne (p1 := p1)
+    rw [(M I).eq_some_iff.2 h0_init, show (M J).symm r0 = some p1 from hxp1 ▸ hx] at hsp
+    exact not_le_of_gt
+      (by simp [hr0, hpne.symm] : I.recvRank r0 (some p1) < I.recvRank r0 (some p0)) hsp
+  · let J := I.updatePropPref p0 [r0]
+    obtain ⟨s, hs_eq⟩ := Option.ne_none_iff_exists'.1
+      (ne_none_of_two_by_two_cycle (hs J) hrne
         (by simp [J, IncompleteInstance.updatePropPref])
-        (by simp [J, IncompleteInstance.updatePropPref, Function.update_of_ne hpne.symm, I,
-          truncationWitness, p1, r0, r1])
-        (by simp [J, IncompleteInstance.updatePropPref, I, truncationWitness, p0, p1, r0])
-        (by simp [J, IncompleteInstance.updatePropPref, I, truncationWitness, p0, p1, r1])
-    obtain ⟨s, hs_eq⟩ := Option.ne_none_iff_exists'.1 hJ_ne
-    have hJ_0 : M J p0 = some r0 := by
-      have hs_acc := (hJ.1 p0 s hs_eq).1
-      have hsr0 : s = r0 := by simpa [J, IncompleteInstance.updatePropPref] using hs_acc
-      exact hsr0 ▸ hs_eq
+        (by simp [J, IncompleteInstance.updatePropPref, hpne.symm, hp1]) hr0 hr1)
+    have hsr0 : s = r0 := by
+      simpa [J, IncompleteInstance.updatePropPref] using ((hs J).1 p0 s hs_eq).1
     have hsp := hp I p0 [r0]
-    rw [h0, hJ_0] at hsp
-    have hrank_lt : I.propRank p0 (some r0) < I.propRank p0 (some r1) := by
-      simp [I, truncationWitness, p0, r0, r1, hrne]
-    exact absurd hsp (not_le_of_gt hrank_lt)
+    rw [h0_init, show M J p0 = some r0 from hsr0 ▸ hs_eq] at hsp
+    exact not_le_of_gt (by simp [hp0, hrne] : I.propRank p0 (some r0) < I.propRank p0 (some r1)) hsp
 
 /-- Sharp positive converse for incomplete lists: when `m ≤ 1` or `n ≤ 1`, proposer-proposing
 deferred acceptance is **also** strategy-proof for the receivers. -/
 theorem isReceiverStrategyProof_deferredAcceptance_of_le_one {m n : ℕ} (h : m ≤ 1 ∨ n ≤ 1) :
     IsReceiverStrategyProof (IncompleteInstance.deferredAcceptance (m := m) (n := n)) := by
+  have huniq_n1 {k : ℕ} (K : IncompleteInstance k 1) {μ ν : PartialMatching k 1}
+      (hμ : K.IsStable μ) (hν : K.IsStable ν) : μ = ν := by
+    have hle {α β : PartialMatching k 1} (hα : K.IsStable α) (hβ : K.IsStable β) :
+        K.recvRank 0 (α.symm 0) ≤ K.recvRank 0 (β.symm 0) := by
+      refine not_lt.1 fun hlt => ?_
+      cases hβ0 : β.symm 0 with
+      | none => exact not_lt.2 (K.recvRank_le_recvRank_none 0 _) (hβ0 ▸ hlt)
+      | some q =>
+        have hαq : α q = none := by
+          cases hαq' : α q with
+          | none => rfl
+          | some s =>
+            obtain rfl := Subsingleton.elim s 0
+            exact absurd (hβ0 ▸ (α.eq_some_iff.2 hαq' ▸ hlt)) (lt_irrefl _)
+        exact hα.2 q 0 ⟨hαq ▸ (K.propRank_some_lt_none_iff q 0).2
+            (hβ.1 q 0 (β.eq_some_iff.1 hβ0)).1, hβ0 ▸ hlt⟩
+    have hsym : μ.symm 0 = ν.symm 0 := by
+      have heq := le_antisymm (hle hμ hν) (hle hν hμ)
+      cases hμ0 : μ.symm 0 with
+      | some q =>
+        exact (K.eq_of_recvRank_eq (hμ.1 q 0 (μ.eq_some_iff.1 hμ0)).2 (hμ0 ▸ heq)).symm
+      | none =>
+        cases hν0 : ν.symm 0 with
+        | none => rfl
+        | some q =>
+          exact (K.eq_of_recvRank_eq (hν.1 q 0 (ν.eq_some_iff.1 hν0)).2 (hμ0 ▸ hν0 ▸ heq.symm))
+    ext p r
+    obtain rfl := Subsingleton.elim r 0
+    rw [← μ.eq_some_iff, ← ν.eq_some_iff, hsym]
+  have hda_eq (K : IncompleteInstance m n) :
+      K.deferredAcceptance = K.receiverDeferredAcceptance := by
+    rcases h with hm | hn
+    · rcases (show m = 0 ∨ m = 1 by omega) with rfl | rfl
+      · exact PEquiv.ext fun p => p.elim0
+      · exact PEquiv.symm_injective <| huniq_n1 K.swap
+          ((K.isStable_swap_iff _).2 K.isStable_deferredAcceptance)
+          ((K.isStable_swap_iff _).2 K.isStable_receiverDeferredAcceptance)
+    · rcases (show n = 0 ∨ n = 1 by omega) with rfl | rfl
+      · exact PEquiv.ext fun _ => Option.ext fun r => r.elim0
+      · exact huniq_n1 K K.isStable_deferredAcceptance K.isStable_receiverDeferredAcceptance
   intro I r l
-  rcases h with hm | hn
-  · rcases (show m = 0 ∨ m = 1 by omega) with rfl | rfl
-    · cases h1 : (I.deferredAcceptance.symm r) with
-      | none =>
-        cases h2 : ((I.updateRecvPref r l).deferredAcceptance.symm r) with
-        | none => exact le_rfl
-        | some p => exact p.elim0
-      | some p => exact p.elim0
-    · cases h1 : I.deferredAcceptance.symm r with
-      | some p =>
-        obtain rfl : p = 0 := Subsingleton.elim p 0
-        cases h2 : (I.updateRecvPref r l).deferredAcceptance.symm r with
-        | none =>
-          exact ((I.recvRank_some_lt_none_iff r 0).2
-            (I.isIndividuallyRational_deferredAcceptance 0 r
-              (I.deferredAcceptance.eq_some_iff.1 h1)).2).le
-        | some q =>
-          obtain rfl : q = 0 := Subsingleton.elim q 0
-          exact le_rfl
-      | none =>
-        cases h2 : (I.updateRecvPref r l).deferredAcceptance.symm r with
-        | none => exact le_rfl
-        | some q =>
-          obtain rfl : q = 0 := Subsingleton.elim q 0
-          by_cases hmem : (0 : Fin 1) ∈ I.recvPref r
-          · exfalso
-            have h0r : (I.updateRecvPref r l).deferredAcceptance 0 = some r :=
-              (I.updateRecvPref r l).deferredAcceptance.eq_some_iff.1 h2
-            have hr_mem : r ∈ I.propPref 0 :=
-              ((I.updateRecvPref r l).isIndividuallyRational_deferredAcceptance 0 r h0r).1
-            cases h0 : I.deferredAcceptance 0 with
-            | none =>
-              exact I.isStable_deferredAcceptance.2 0 r
-                ⟨h0 ▸ (I.propRank_some_lt_none_iff 0 r).2 hr_mem,
-                  h1 ▸ (I.recvRank_some_lt_none_iff r 0).2 hmem⟩
-            | some r' =>
-              have hne : r' ≠ r := fun e =>
-                absurd (h1 ▸ I.deferredAcceptance.eq_some_iff.2 (e ▸ h0)) (by simp)
-              have hlt_r' : I.propRank 0 (some r') < I.propRank 0 (some r) :=
-                not_le.1 fun hge => I.isStable_deferredAcceptance.2 0 r
-                  ⟨h0 ▸ lt_of_le_of_ne hge fun e =>
-                    hne (Option.some_injective _ (I.eq_of_propRank_eq hr_mem e)),
-                    h1 ▸ (I.recvRank_some_lt_none_iff r 0).2 hmem⟩
-              have hmem_r' : (0 : Fin 1) ∈ (I.updateRecvPref r l).recvPref r' := by
-                simpa only [IncompleteInstance.updateRecvPref, Function.update_of_ne hne] using
-                  (I.isIndividuallyRational_deferredAcceptance 0 r' h0).2
-              have hr'_none : (I.updateRecvPref r l).deferredAcceptance.symm r' = none := by
-                cases hx : (I.updateRecvPref r l).deferredAcceptance.symm r' with
-                | none => rfl
-                | some x =>
-                  obtain rfl : x = 0 := Subsingleton.elim x 0
-                  exact absurd (Option.some_injective _
-                    (h0r ▸ (I.updateRecvPref r l).deferredAcceptance.eq_some_iff.1 hx)) hne.symm
-              exact (I.updateRecvPref r l).isStable_deferredAcceptance.2 0 r'
-                ⟨h0r ▸ hlt_r',
-                  hr'_none ▸ ((I.updateRecvPref r l).recvRank_some_lt_none_iff r' 0).2 hmem_r'⟩
-          · rw [IncompleteInstance.recvRank_none, IncompleteInstance.recvRank_some,
-              List.idxOf_eq_length_iff.2 hmem]
-  · rcases (show n = 0 ∨ n = 1 by omega) with rfl | rfl
-    · exact r.elim0
-    · have hsr : ∀ (K : IncompleteInstance m 1),
-          K.deferredAcceptance = K.receiverDeferredAcceptance := fun K => by
-        refine K.isProposerOptimal_deferredAcceptance.unique
-          ⟨K.isStable_receiverDeferredAcceptance, fun ν hν p => ?_⟩
-        cases hνp : ν p with
-        | none => exact K.propRank_le_propRank_none p _
-        | some s =>
-          refine not_lt.1 fun hlt => ?_
-          have hs : s = 0 := Subsingleton.elim s 0
-          subst hs
-          have hmem : p ∈ K.recvPref 0 := (hν.1 p 0 hνp).2
-          have hsym := ν.eq_some_iff.2 hνp
-          have hopt := K.isReceiverOptimal_receiverDeferredAcceptance.2 ν hν 0
-          rw [hsym] at hopt
-          cases hR : K.receiverDeferredAcceptance.symm 0 with
-          | none =>
-            rw [hR] at hopt
-            have := (K.recvRank_some_lt_none_iff 0 p).2 hmem
-            omega
-          | some q =>
-            by_cases hqp : q = p
-            · subst hqp
-              have := K.receiverDeferredAcceptance.eq_some_iff.1 hR
-              rw [this] at hlt; exact lt_irrefl _ hlt
-            · have hnone : K.receiverDeferredAcceptance p = none := by
-                cases hRp : K.receiverDeferredAcceptance p with
-                | none => rfl
-                | some t =>
-                  have ht : t = 0 := Subsingleton.elim t 0
-                  subst ht
-                  have hqp' := K.receiverDeferredAcceptance.inj hRp
-                    (K.receiverDeferredAcceptance.eq_some_iff.1 hR)
-                  exact absurd hqp'.symm hqp
-              have hqlt : K.recvRank 0 (some q) < K.recvRank 0 (some p) :=
-                lt_of_le_of_ne (hR ▸ hopt) fun e =>
-                  hqp (Option.some_injective _ (K.eq_of_recvRank_eq
-                    (K.isStable_receiverDeferredAcceptance.1 q 0
-                      (K.receiverDeferredAcceptance.eq_some_iff.1 hR)).2 e)).symm
-              have hqm : (0 : Fin 1) ∈ K.propPref q :=
-                (K.isStable_receiverDeferredAcceptance.1 q 0
-                  (K.receiverDeferredAcceptance.eq_some_iff.1 hR)).1
-              have hνq : ν q = none := by
-                cases hνq' : ν q with
-                | none => rfl
-                | some t =>
-                  have ht : t = 0 := Subsingleton.elim t 0
-                  subst ht
-                  exact absurd (ν.inj hνq' hνp) hqp
-              exact hν.2 q 0 ⟨hνq ▸ (K.propRank_some_lt_none_iff q 0).2 hqm, hsym ▸ hqlt⟩
-      change I.recvRank r (I.deferredAcceptance.symm r) ≤
-        I.recvRank r ((I.updateRecvPref r l).deferredAcceptance.symm r)
-      rw [hsr I, hsr (I.updateRecvPref r l)]
-      exact isReceiverStrategyProof_receiverDeferredAcceptance I r l
+  rw [hda_eq I, hda_eq (I.updateRecvPref r l)]
+  exact isReceiverStrategyProof_receiverDeferredAcceptance I r l
 
 end PartialMatchingMechanism
 
