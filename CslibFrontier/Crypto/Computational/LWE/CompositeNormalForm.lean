@@ -25,8 +25,7 @@ import CslibFrontier.Foundations.MeasureTheory.Measure.TotalVariation.Integral
 import CslibFrontier.Foundations.MeasureTheory.Measure.TotalVariation.Mixture
 import CslibFrontier.Foundations.Probability.Gaussian.PeikertCoupling
 import CslibFrontier.Foundations.Probability.Gaussian.SuccessiveMinimum
-import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.ToMeasure
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.LinarithCast
@@ -126,18 +125,14 @@ theorem prob_extractInvertibleSubmatrix_default_fail_le {q n m₀ : ℕ} [NeZero
       {A | extractInvertibleSubmatrix m₀ n q A = none}).toReal ≤
       2 * Real.exp (-1) := by
   rcases Nat.eq_zero_or_pos n with rfl | hn
-  · have h0 : {A : Fin m₀ → Fin 0 → ZMod q | extractInvertibleSubmatrix m₀ 0 q A = none} = ∅ :=
-      Set.eq_empty_of_forall_notMem fun A h ↦ by simp [extractInvertibleSubmatrix_zero] at h
-    rw [h0]
-    simp only [measure_empty, ENNReal.toReal_zero]
+  · simp only [extractInvertibleSubmatrix_zero, reduceCtorEq, Set.ofPred_false, measure_empty,
+      ENNReal.toReal_zero]
     positivity
   · have hfail := prob_extractInvertibleSubmatrix_fail_le (n := n) hq (t₁ := 16) (t₂ := 4)
       (by norm_num) (by simp only [blprsPrefixM₁]; cast_linarith)
       (Nat.le_ceil (4 * Real.log (Real.log q))) hm₀
-    have hexp1 : Real.exp (-(16 : ℝ) * n / 16) ≤ Real.exp (-1) :=
-      Real.exp_le_exp.mpr (by cast_linarith)
-    have hexp2 : Real.exp (-(4 : ℝ) / 4) = Real.exp (-1) := by ring_nf
-    linarith
+    linarith [Real.exp_le_exp.mpr (show -(16 : ℝ) * n / 16 ≤ -1 by cast_linarith),
+      show Real.exp (-(4 : ℝ) / 4) = Real.exp (-1) by ring_nf]
 
 /-- Default abort probability of `extractInvertibleSubmatrix` is at most `3 / 4` (so success
 probability is at least `1 / 4`). -/
@@ -175,18 +170,17 @@ theorem smoothingParameter_gridLattice_le (n q : ℕ) [NeZero q] {ε : ℝ} (hε
     positivity
   · have hq_pos : (0 : ℝ) < q := Nat.cast_pos.mpr (NeZero.pos q)
     have : Nonempty (Fin n) := ⟨⟨0, hn⟩⟩
-    have : Nontrivial (EuclideanSpace ℝ (Fin n)) := inferInstance
     have : IsZLattice ℝ (intLattice (1 : Matrix (Fin n) (Fin n) ℤ)) :=
       isZLattice_intLattice (by simp)
     rw [gridLattice_eq_smul_intLattice (n := n) q,
       ZLattice.smoothingParameter_smul _ (inv_ne_zero hq_pos.ne') hε,
       abs_of_pos (inv_pos.mpr hq_pos), inv_mul_eq_div]
     refine div_le_div_of_nonneg_right ?_ hq_pos.le
-    have hmr := ZLattice.smoothingParameter_le_sqrt_log_mul_successiveMinimum
+    have hsm := ZLattice.smoothingParameter_le_sqrt_log_mul_successiveMinimum
       (intLattice (1 : Matrix (Fin n) (Fin n) ℤ)) ε hε
-    rw [finrank_euclideanSpace_fin] at hmr
-    exact hmr.trans <| mul_le_of_le_one_right (Real.sqrt_nonneg _)
-      (successiveMinimum_intLattice_one_le_one n)
+    rw [finrank_euclideanSpace_fin] at hsm
+    exact hsm.trans (mul_le_of_le_one_right (Real.sqrt_nonneg _)
+      (successiveMinimum_intLattice_one_le_one n))
 
 end GridSmoothing
 
@@ -206,11 +200,10 @@ private lemma measurable_unitCircleRep : Measurable unitCircleRep := by
 private lemma exists_int_unitCircleRep_coe (x : ℝ) :
     ∃ k : ℤ, unitCircleRep (x : UnitAddCircle) = x + k := by
   let : Fact ((0 : ℝ) < 1) := ⟨zero_lt_one⟩
-  have hcoe : ((unitCircleRep (x : UnitAddCircle) - x : ℝ) : UnitAddCircle) = 0 := by
-    have h1 : (unitCircleRep (x : UnitAddCircle) : UnitAddCircle) = (x : UnitAddCircle) :=
-      (AddCircle.measurableEquivIco (T := (1 : ℝ)) 0).symm_apply_apply (x : UnitAddCircle)
-    rw [AddCircle.coe_sub, h1, sub_self]
-  obtain ⟨k, hk⟩ := (AddCircle.coe_eq_zero_iff (1 : ℝ)).mp hcoe
+  obtain ⟨k, hk⟩ := (AddCircle.coe_eq_zero_iff (1 : ℝ)).mp <| show
+      ((unitCircleRep (x : UnitAddCircle) - x : ℝ) : UnitAddCircle) = 0 by
+    rw [AddCircle.coe_sub, show ((unitCircleRep (x : UnitAddCircle) : ℝ) : UnitAddCircle) = x from
+      (AddCircle.measurableEquivIco (T := (1 : ℝ)) 0).symm_apply_apply _, sub_self]
   exact ⟨k, by rw [zsmul_eq_mul, mul_one] at hk; linarith⟩
 
 private noncomputable def normalFormSample {n q : ℕ} (Abar : Matrix (Fin n) (Fin n) (ZMod q))
@@ -230,19 +223,17 @@ private lemma measurable_normalFormSample {n q : ℕ} [NeZero q]
 private lemma coe_div_zmod_eq {q : ℕ} [NeZero q] (m : ℕ) :
     (↑((m : ℝ) / (q : ℝ)) : UnitAddCircle) = ↑(((m : ZMod q).val : ℝ) / (q : ℝ)) := by
   have hq0 : (q : ℝ) ≠ 0 := by exact_mod_cast NeZero.ne q
-  have hsplit : (m : ℝ) / q = ((m : ZMod q).val : ℝ) / q + (((m / q : ℕ) : ℤ) : ℝ) := by
-    rw [ZMod.val_natCast, show (m : ℝ) = ((m % q : ℕ) : ℝ) + (q : ℝ) * ((m / q : ℕ) : ℝ) by
-      exact_mod_cast (by rw [add_comm]; exact (Nat.div_add_mod m q).symm),
-      add_div, mul_div_cancel_left₀ _ hq0, Int.cast_natCast]
-  have hz : ((((m / q : ℕ) : ℤ) : ℝ) : UnitAddCircle) = 0 :=
-    (AddCircle.coe_eq_zero_iff (1 : ℝ)).mpr ⟨(m / q : ℕ), by simp⟩
-  rw [hsplit, AddCircle.coe_add, hz, add_zero]
+  rw [ZMod.val_natCast, show (m : ℝ) / q = ((m % q : ℕ) : ℝ) / q + (((m / q : ℕ) : ℤ) : ℝ) by
+      rw [show (m : ℝ) = ((m % q : ℕ) : ℝ) + (q : ℝ) * ((m / q : ℕ) : ℝ) by
+        exact_mod_cast (add_comm (q * (m / q)) (m % q) ▸ (Nat.div_add_mod m q).symm),
+        add_div, mul_div_cancel_left₀ _ hq0, Int.cast_natCast],
+    AddCircle.coe_add, show (↑(((m / q : ℕ) : ℤ) : ℝ) : UnitAddCircle) = 0 from
+      (AddCircle.coe_eq_zero_iff (1 : ℝ)).mpr ⟨(m / q : ℕ), by simp⟩, add_zero]
 
 private lemma coe_div_dotProduct_eq {n q : ℕ} [NeZero q] (u v : Fin n → ZMod q) :
     (↑(((∑ i : Fin n, (u i).val * (v i).val : ℕ) : ℝ) / (q : ℝ)) : UnitAddCircle) =
       ↑(((dotProduct u v).val : ℝ) / (q : ℝ)) := by
   rw [coe_div_zmod_eq]
-  congr 3
   simp [dotProduct]
 
 private lemma normalFormSample_lwe_cancel {n q : ℕ} [NeZero q]
@@ -280,31 +271,30 @@ private lemma map_normalFormSample_unif {n q : ℕ} [NeZero q]
     {Abar : Matrix (Fin n) (Fin n) (ZMod q)} (hAbar : IsUnit Abar.det) (z : Fin n → ZMod q) :
     (unifTorusMeasure n q).map (normalFormSample Abar z) = unifTorusMeasure n q := by
   let e := negVecMulEquiv hAbar
-  have hmeas := measurable_normalFormSample Abar z
-  ext S hS
-  rw [Measure.map_apply hmeas hS, unifTorusMeasure, Measure.prod_apply (hmeas hS),
-    Measure.prod_apply hS, lintegral_fintype, lintegral_fintype]
-  simp_rw [PMF.toMeasure_apply_singleton _ _ (measurableSet_singleton _),
-    Cslib.Probability.PMF.uniformOfFintype_apply]
-  refine Fintype.sum_equiv e _ _ fun a ↦ congrArg (· * _) ?_
-  set c : UnitAddCircle := ↑(((∑ i : Fin n, (e a i).val * (z i).val : ℕ) : ℝ) / q)
-  have hset : Prod.mk a ⁻¹' (normalFormSample Abar z ⁻¹' S) =
-      (· + c) ⁻¹' (Prod.mk (e a) ⁻¹' S) := by
-    ext b; simp [normalFormSample, e, negVecMulEquiv, c]
-  rw [hset]
-  exact (measurePreserving_add_right (volume : Measure UnitAddCircle) c).measure_preimage
-    (hS.preimage measurable_prodMk_left).nullMeasurableSet
+  have hfib (a : Fin n → ZMod q) :
+      (volume : Measure UnitAddCircle).map (fun b ↦ normalFormSample Abar z (a, b)) =
+        (volume : Measure UnitAddCircle).map (Prod.mk (e a)) := by
+    let c : UnitAddCircle := ↑(((∑ i : Fin n, (e a i).val * (z i).val : ℕ) : ℝ) / (q : ℝ))
+    rw [show (fun b ↦ normalFormSample Abar z (a, b)) = Prod.mk (e a) ∘ (· + c) from rfl,
+      ← Measure.map_map measurable_prodMk_left (measurable_add_const c), map_add_right_eq_self]
+  rw [unifTorusMeasure, Measure.map_prod_eq_bind _ _ (measurable_normalFormSample Abar z),
+    show (fun a ↦ (volume : Measure UnitAddCircle).map fun b ↦ normalFormSample Abar z (a, b)) =
+        fun a ↦ (volume : Measure UnitAddCircle).map (Prod.mk (e a)) from funext hfib,
+    ← Measure.bind_map (f := e) (g := fun a' ↦ (volume : Measure UnitAddCircle).map (Prod.mk a'))
+      (measurable_of_countable _).aemeasurable (measurable_of_countable _).aemeasurable,
+    PMF.toMeasure_map _ _ (measurable_of_countable _),
+    Cslib.Probability.PMF.uniformOfFintype_map_equiv e, ← Measure.prod_eq_of_sfinite]
 
 private lemma map_normalFormSample_torusLWEMeasure {n q : ℕ} [NeZero q]
     {Abar : Matrix (Fin n) (Fin n) (ZMod q)} (hAbar : IsUnit Abar.det)
     (secret z' : Fin n → ZMod q) (α : ℝ) :
     (torusLWEMeasure q secret α).map (normalFormSample Abar (z' + Abar *ᵥ secret)) =
       torusLWEMeasure q z' α := by
-  let ψ₀ (s : Fin n → ZMod q) (a : Fin n → ZMod q) : UnitAddCircle :=
+  let ψ₀ (s a : Fin n → ZMod q) : UnitAddCircle :=
     ↑(((∑ i : Fin n, (a i).val * (s i).val : ℕ) : ℝ) / q)
-  have hmeas (s : Fin n → ZMod q) : Measurable fun p : (Fin n → ZMod q) × UnitAddCircle ↦
-      (p.1, ψ₀ s p.1 + p.2) := measurable_fst.prodMk
-    (((measurable_of_countable (f := ψ₀ s)).comp measurable_fst).add measurable_snd)
+  have hmeas (s) : Measurable fun p : (Fin n → ZMod q) × UnitAddCircle ↦ (p.1, ψ₀ s p.1 + p.2) :=
+    measurable_fst.prodMk
+      (((measurable_of_countable (f := ψ₀ s)).comp measurable_fst).add measurable_snd)
   dsimp only [torusLWEMeasure]
   rw [Measure.map_map (measurable_normalFormSample _ _) (hmeas secret),
     show normalFormSample Abar (z' + Abar *ᵥ secret) ∘ (fun p ↦ (p.1, ψ₀ secret p.1 + p.2)) =
@@ -315,6 +305,13 @@ private lemma map_normalFormSample_torusLWEMeasure {n q : ℕ} [NeZero q]
     PMF.toMeasure_map _ _ (measurable_of_countable _),
     Cslib.Probability.PMF.uniformOfFintype_map_equiv (negVecMulEquiv hAbar)]
 
+private lemma measurable_inr_pi_normalFormSample {m' n q : ℕ} [NeZero q]
+    (Abar : Matrix (Fin n) (Fin n) (ZMod q)) (z : Fin n → ZMod q) :
+    Measurable fun r : Fin m' → (Fin n → ZMod q) × UnitAddCircle ↦
+      Sum.inr (α := Unit) fun j ↦ normalFormSample Abar z (r j) :=
+  measurable_inr.comp <| measurable_pi_iff.mpr fun _ ↦
+    (measurable_normalFormSample Abar z).comp (measurable_pi_apply _)
+
 private lemma map_pi_normalFormSample {m' n q : ℕ} [NeZero q]
     (Abar : Matrix (Fin n) (Fin n) (ZMod q)) (z : Fin n → ZMod q)
     (μ : Measure ((Fin n → ZMod q) × UnitAddCircle)) [IsProbabilityMeasure μ] :
@@ -323,23 +320,14 @@ private lemma map_pi_normalFormSample {m' n q : ℕ} [NeZero q]
       (Measure.pi fun _ : Fin m' ↦ μ.map (normalFormSample Abar z)).map Sum.inr := by
   have hm : Measurable (fun (s₁ : Fin m' → _) (j : Fin m') ↦ normalFormSample Abar z (s₁ j)) :=
     measurable_pi_iff.mpr fun j ↦ (measurable_normalFormSample Abar z).comp (measurable_pi_apply j)
-  change Measure.map (Sum.inr ∘ fun (s₁ : Fin m' → _) (j : Fin m') ↦
-    normalFormSample Abar z (s₁ j)) _ = _
+  change (Measure.pi fun _ : Fin m' ↦ μ).map
+      (Sum.inr ∘ fun s₁ j ↦ normalFormSample Abar z (s₁ j)) = _
   rw [← Measure.map_map measurable_inr hm,
     Measure.pi_map_pi fun _ ↦ (measurable_normalFormSample Abar z).aemeasurable]
 
 end UnitCircleLiftAndAlgebra
 
 section ProductAndTotalVariationTools
-
-private lemma measure_map_countable_apply {γ δ : Type*}
-    [MeasurableSpace γ] [Countable γ] [MeasurableSingletonClass γ] [MeasurableSpace δ]
-    (ν : Measure γ) {g : γ → δ} (hg : Measurable g) {S : Set δ} (hS : MeasurableSet S) :
-    (ν.map g) S = ∑' c : γ, ν {c} * S.indicator (fun _ ↦ (1 : ℝ≥0∞)) (g c) := by
-  classical
-  rw [Measure.map_apply hg hS, ← lintegral_indicator_one (hg hS),
-    lintegral_countable' (f := (g ⁻¹' S).indicator 1)]
-  exact tsum_congr fun c ↦ by simp [Set.indicator_apply, mul_comm]
 
 private lemma bind_prod_map_kernel {α β γ δ : Type*}
     [MeasurableSpace α] [MeasurableSpace β] [MeasurableSpace γ] [MeasurableSpace δ]
@@ -349,40 +337,30 @@ private lemma bind_prod_map_kernel {α β γ δ : Type*}
     (f : γ → β → δ) (hf : ∀ c, Measurable (f c)) :
     (ν.prod μ).bind (fun p ↦ (κ p.1).map fun c ↦ f c p.2) =
       (ν.bind κ).bind fun c ↦ μ.map fun b ↦ f c b := by
-  classical
-  have hLHS (S : Set δ) (hS : MeasurableSet S) (p : α × β) :=
-    measure_map_countable_apply (κ p.1) (g := fun c ↦ f c p.2) (measurable_of_countable _) hS
-  have hm_c (c : γ) : Measurable (fun a : α ↦ (κ a) {c}) :=
-    (Measure.measurable_coe (measurableSet_singleton c)).comp hκ
-  have hm_term (S : Set δ) (hS : MeasurableSet S) (c : γ) :
-      Measurable (fun p : α × β ↦
-        (κ p.1) {c} * S.indicator (fun _ ↦ (1 : ℝ≥0∞)) (f c p.2)) :=
-    ((hm_c c).comp measurable_fst).mul ((measurable_one.indicator (hf c hS)).comp measurable_snd)
-  have hmap_meas : Measurable (fun p : α × β ↦ (κ p.1).map fun c ↦ f c p.2) :=
+  have hfu : Measurable fun q : γ × β ↦ f q.1 q.2 := measurable_from_prod_countable_right hf
+  have hbm : Measurable fun p : α × β ↦ (κ p.1).map fun c ↦ f c p.2 :=
     Measure.measurable_of_measurable_coe _ fun S hS ↦ by
-      simp_rw [hLHS S hS]
-      exact Measurable.tsum (hm_term S hS)
-  ext S hS
-  rw [Measure.bind_apply hS hmap_meas.aemeasurable,
-    Measure.bind_apply hS (measurable_of_countable _).aemeasurable]
-  simp_rw [hLHS S hS]
-  rw [lintegral_prod _ (Measurable.tsum (hm_term S hS)).aemeasurable]
-  have hinner (a : α) :
-      ∫⁻ b, ∑' c : γ, (κ a) {c} * S.indicator (fun _ ↦ (1 : ℝ≥0∞)) (f c b) ∂μ =
-        ∑' c : γ, (κ a) {c} * (μ.map fun b ↦ f c b) S := by
-    rw [lintegral_tsum (f := fun c b ↦ (κ a) {c} * S.indicator (fun _ ↦ (1 : ℝ≥0∞)) (f c b))
-      fun c ↦ (measurable_const.mul (measurable_one.indicator (hf c hS))).aemeasurable]
-    exact tsum_congr fun c ↦ by
-      rw [show (fun b ↦ (κ a) {c} * S.indicator (fun _ ↦ (1 : ℝ≥0∞)) (f c b)) =
-            fun b ↦ (κ a) {c} * (f c ⁻¹' S).indicator 1 b from rfl,
-        lintegral_const_mul _ (measurable_one.indicator (hf c hS)),
-        lintegral_indicator_one (hf c hS), Measure.map_apply (hf c) hS]
-  simp_rw [hinner]
-  rw [lintegral_tsum fun c ↦ ((hm_c c).mul_const _).aemeasurable,
-    lintegral_countable' (f := fun c ↦ (μ.map fun b ↦ f c b) S)]
-  exact tsum_congr fun c ↦ by
-    rw [lintegral_mul_const _ (hm_c c), ← Measure.bind_apply (measurableSet_singleton c)
-      hκ.aemeasurable, mul_comm]
+      have hpt (p : α × β) : ((κ p.1).map fun c ↦ f c p.2) S =
+          ∑' c : γ, κ p.1 {c} * S.indicator 1 (f c p.2) := by
+        classical
+        rw [Measure.map_apply (measurable_of_countable _) hS,
+          ← lintegral_indicator_one ((measurable_of_countable _) hS), lintegral_countable']
+        exact tsum_congr fun c ↦ by simp [Set.indicator_apply, mul_comm]
+      simp_rw [hpt]
+      exact Measurable.tsum fun c ↦
+        (((Measure.measurable_coe (measurableSet_singleton c)).comp hκ).comp measurable_fst).mul
+          ((measurable_one.indicator (hf c hS)).comp measurable_snd)
+  rw [Measure.prod_eq_of_sfinite, Measure.bind_bind Measurable.map_prodMk_left.aemeasurable
+      hbm.aemeasurable, Measure.bind_bind hκ.aemeasurable (measurable_of_countable _).aemeasurable]
+  refine Measure.bind_congr_right (.of_forall fun a ↦ ?_)
+  dsimp only
+  rw [Measure.bind_map measurable_prodMk_left.aemeasurable hbm.aemeasurable]
+  dsimp only
+  exact (Measure.map_prod_eq_bind μ (κ a) (f := fun q : β × γ ↦ f q.2 q.1)
+    (hfu.comp measurable_swap)).symm.trans <| by
+      rw [← Measure.prod_swap, Measure.map_map
+        (show Measurable fun q : β × γ ↦ f q.2 q.1 from hfu.comp measurable_swap) measurable_swap]
+      exact Measure.map_prod_eq_bind (κ a) μ hfu
 
 private lemma measurable_append {m₀ m' : ℕ} {X : Type*} [MeasurableSpace X] :
     Measurable (fun p : (Fin m₀ → X) × (Fin m' → X) ↦ Fin.append p.1 p.2) :=
@@ -402,14 +380,14 @@ private lemma map_split_pi {m₀ m' : ℕ} {X : Type*} [MeasurableSpace X]
     show (fun p : (Fin m₀ → X) × (Fin m' → X) ↦ Fin.append p.1 p.2) ⁻¹' Set.univ.pi s =
       (Set.univ.pi fun i ↦ s (Fin.castAdd m' i)) ×ˢ (Set.univ.pi fun j ↦ s (Fin.natAdd m₀ j)) by
       ext ⟨u, v⟩
-      simp only [Set.mem_preimage, Set.mem_pi, Set.mem_univ, forall_true_left, Set.mem_prod]
+      simp only [Set.mem_preimage, Set.mem_univ_pi, Set.mem_prod]
       exact ⟨fun h ↦ ⟨fun i ↦ by simpa using h (Fin.castAdd m' i),
         fun j ↦ by simpa using h (Fin.natAdd m₀ j)⟩, fun ⟨hu, hv⟩ ↦ Fin.addCases
         (fun i ↦ by simpa using hu i) (fun j ↦ by simpa using hv j)⟩,
     Measure.prod_prod, Measure.pi_pi, Measure.pi_pi, Fin.prod_univ_add]
 
 private lemma bind_uniform_prod_eq_sum {α β Y : Type*} [Fintype α] [Nonempty α]
-    [MeasurableSpace α] [MeasurableSingletonClass α] [MeasurableSpace β] [MeasurableSpace Y]
+    [MeasurableSpace α] [MeasurableSpace β] [MeasurableSpace Y]
     (R : Measure β) [IsProbabilityMeasure R]
     (K : α × β → Measure Y) (hK : Measurable K) :
     ((Cslib.Probability.PMF.uniformOfFintype α).toMeasure.prod R).bind K =
@@ -417,15 +395,15 @@ private lemma bind_uniform_prod_eq_sum {α β Y : Type*} [Fintype α] [Nonempty 
   ext S hS
   rw [Measure.bind_apply hS hK.aemeasurable,
     lintegral_prod (f := fun z ↦ K z S) ((Measure.measurable_coe hS).comp hK).aemeasurable,
-    lintegral_fintype]
-  simp only [sum_apply, smul_apply, PMF.toMeasure_apply_singleton _ _ (measurableSet_singleton _),
-    Cslib.Probability.PMF.uniformOfFintype_apply]
+    PMF.lintegral_toMeasure _ (show Measurable fun a ↦ ∫⁻ b, K (a, b) S ∂R from
+      ((Measure.measurable_coe hS).comp hK).lintegral_prod_right'),
+    tsum_fintype, sum_apply]
   refine Finset.sum_congr rfl fun a _ ↦ ?_
-  rw [Measure.bind_apply hS (f := fun b ↦ K (a, b))
-      (hK.comp (measurable_const.prodMk measurable_id)).aemeasurable,
-    mul_comm, ← ENNReal.coe_natCast (Fintype.card α),
-    ← ENNReal.coe_inv (by exact_mod_cast Fintype.card_ne_zero : (Fintype.card α : ℝ≥0) ≠ 0)]
-  rfl
+  rw [Cslib.Probability.PMF.uniformOfFintype_apply, smul_apply,
+    Measure.bind_apply hS (show Measurable fun b ↦ K (a, b) from
+      hK.comp (measurable_const.prodMk measurable_id)).aemeasurable,
+    ENNReal.smul_def, smul_eq_mul, ENNReal.coe_inv (Nat.cast_ne_zero.mpr Fintype.card_ne_zero),
+    ENNReal.coe_natCast]
 
 end ProductAndTotalVariationTools
 
@@ -561,36 +539,33 @@ private lemma measurable_kernelBranch {m₀ m' n q : ℕ} [NeZero q] (s : ℝ) (
   | none => exact measurable_const
   | some idx =>
       let Abar : Matrix (Fin n) (Fin n) (ZMod q) := Matrix.of fun i ↦ A₀ (idx i)
-      let c := fun samples : Fin (m₀ + m') → (Fin n → ZMod q) × UnitAddCircle ↦
+      let c (samples : Fin (m₀ + m') → (Fin n → ZMod q) × UnitAddCircle) :
+          EuclideanSpace ℝ (Fin n) :=
         WithLp.toLp 2 fun i ↦ unitCircleRep (samples (Fin.castAdd m' (idx i))).2
       have hc : Measurable c := (PiLp.continuous_toLp 2 _).measurable.comp <|
         measurable_pi_iff.mpr fun _ ↦
           measurable_unitCircleRep.comp (measurable_snd.comp (measurable_pi_apply _))
-      have hsum : (fun samples ↦ ((ZLattice.discreteGaussian (gridLattice n q) s hs
+      have hsum (samples) : ((ZLattice.discreteGaussian (gridLattice n q) s hs
           (c samples)).toMeasure.map fun w ↦ Sum.inr (α := Unit) fun j : Fin m' ↦
-            normalFormSample Abar (gridMod q w.val) (samples (Fin.natAdd m₀ j))) S) =
-          fun samples ↦ ∑' w : gridLattice n q,
+            normalFormSample Abar (gridMod q w.val) (samples (Fin.natAdd m₀ j))) S =
+          ∑' w : gridLattice n q,
             (ZLattice.discreteGaussian (gridLattice n q) s hs (c samples)) w *
               S.indicator 1 (Sum.inr fun j ↦
-                normalFormSample Abar (gridMod q w.val) (samples (Fin.natAdd m₀ j))) :=
-        funext fun samples ↦ by
-          simpa [Pi.one_def, PMF.toMeasure_apply_singleton _ _ (measurableSet_singleton _)] using
-            measure_map_countable_apply (ZLattice.discreteGaussian _ s hs (c samples)).toMeasure
-              (measurable_of_countable _) hS
-      change Measurable fun samples ↦ _
-      rw [hsum]
-      refine Measurable.tsum fun w ↦ ?_
-      have hm1 : Measurable fun samples ↦
-          (ZLattice.discreteGaussian (gridLattice n q) s hs (c samples)) w := by
-        simpa [Function.comp_def, PMF.toMeasure_apply_singleton _ _ (measurableSet_singleton w)]
-          using (Measure.measurable_coe (measurableSet_singleton w)).comp
-            ((measurable_discreteGaussian_toMeasure _ s hs).comp hc)
-      have hf_w : Measurable fun samples : Fin (m₀ + m') → (Fin n → ZMod q) × UnitAddCircle ↦
-          Sum.inr (α := Unit) fun j : Fin m' ↦
-            normalFormSample Abar (gridMod q w.val) (samples (Fin.natAdd m₀ j)) :=
-        measurable_inr.comp <| measurable_pi_iff.mpr fun _ ↦
-          (measurable_normalFormSample _ _).comp (measurable_pi_apply _)
-      exact hm1.mul (measurable_one.indicator (hf_w hS))
+                normalFormSample Abar (gridMod q w.val) (samples (Fin.natAdd m₀ j))) := by
+        rw [Measure.map_apply (measurable_of_countable _) hS,
+          ← lintegral_indicator_one ((measurable_of_countable _) hS),
+          PMF.lintegral_toMeasure _ (measurable_of_countable _)]
+        rfl
+      change Measurable fun samples ↦ ((ZLattice.discreteGaussian (gridLattice n q) s hs
+          (c samples)).toMeasure.map fun w ↦ Sum.inr (α := Unit) fun j : Fin m' ↦
+            normalFormSample Abar (gridMod q w.val) (samples (Fin.natAdd m₀ j))) S
+      simp_rw [hsum]
+      refine Measurable.tsum fun w ↦ .mul ?_ <| measurable_one.indicator <|
+        ((measurable_inr_pi_normalFormSample Abar (gridMod q w.val)).comp
+          (measurable_pi_iff.mpr fun _ ↦ measurable_pi_apply _)) hS
+      simpa [Function.comp_def, PMF.toMeasure_apply_singleton _ _ (measurableSet_singleton w)]
+        using (Measure.measurable_coe (measurableSet_singleton w)).comp
+          ((measurable_discreteGaussian_toMeasure _ s hs).comp hc)
 
 /-- Measurability of `compositeNormalFormKernel`. -/
 theorem measurable_compositeNormalFormKernel {m₀ m' n q : ℕ} [NeZero q] (s : ℝ) (hs : 0 < s) :
@@ -642,41 +617,33 @@ private lemma bind_pi_prefix_suffix_sum {m₀ m' n q : ℕ} [NeZero q] {β Y : T
   have hφ : Measurable (fun p : (Fin n → ZMod q) × β ↦ (p.1, ψ p.1 p.2)) :=
     measurable_fst.prodMk (measurable_from_prod_countable_right hψ)
   let eAP := (MeasurableEquiv.arrowProdEquivProdArrow (Fin n → ZMod q) β (Fin m₀)).symm
+  have hm_pre : Measurable fun p : (Fin m₀ → Fin n → ZMod q) × (Fin m₀ → β) ↦
+      fun i ↦ (p.1 i, ψ (p.1 i) (p.2 i)) :=
+    (measurable_pi_iff.mpr fun i ↦ hφ.comp (measurable_pi_apply i)).comp eAP.measurable
   have hpre_pi : Measure.pi (fun _ : Fin m₀ ↦ μ₀) =
       ((Cslib.Probability.PMF.uniformOfFintype (Fin m₀ → Fin n → ZMod q)).toMeasure.prod
         (Measure.pi fun _ : Fin m₀ ↦ ν₀)).map fun p i ↦ (p.1 i, ψ (p.1 i) (p.2 i)) := by
     rw [← Measure.pi_map_pi fun _ ↦ hφ.aemeasurable,
       (measurePreserving_arrowProdEquivProdArrow (Fin n → ZMod q) β (Fin m₀)
         (fun _ ↦ _) (fun _ ↦ ν₀)).symm.map_eq.symm,
-      ← Cslib.Probability.PMF.toMeasure_pi, Cslib.Probability.PMF.pi_uniformOfFintype]
-    rw [Measure.map_map (g := fun x i ↦ ((x i).1, ψ (x i).1 (x i).2)) (f := ⇑eAP)
-      (measurable_pi_iff.mpr fun i ↦ hφ.comp (measurable_pi_apply i)) eAP.measurable]
+      ← Cslib.Probability.PMF.toMeasure_pi, Cslib.Probability.PMF.pi_uniformOfFintype,
+      Measure.map_map (g := fun x i ↦ ((x i).1, ψ (x i).1 (x i).2)) (f := ⇑eAP)
+        (measurable_pi_iff.mpr fun i ↦ hφ.comp (measurable_pi_apply i)) eAP.measurable]
     rfl
-  have hm_pre : Measurable fun p : (Fin m₀ → Fin n → ZMod q) × (Fin m₀ → β) ↦
-      fun i ↦ (p.1 i, ψ (p.1 i) (p.2 i)) :=
-    (measurable_pi_iff.mpr fun i ↦ hφ.comp (measurable_pi_apply i)).comp eAP.measurable
-  have hm_tot : Measurable fun q : (Fin m₀ → Fin n → ZMod q) ×
-      ((Fin m₀ → β) × (Fin m' → (Fin n → ZMod q) × UnitAddCircle)) ↦
-      Fin.append (fun i ↦ (q.1 i, ψ (q.1 i) (q.2.1 i))) q.2.2 :=
-    measurable_append.comp ((hm_pre.prodMap measurable_id).comp
-      MeasurableEquiv.prodAssoc.symm.measurable)
-  have hcomp : Measure.pi (fun _ : Fin (m₀ + m') ↦ μ₀) =
-      ((Cslib.Probability.PMF.uniformOfFintype (Fin m₀ → Fin n → ZMod q)).toMeasure.prod
-        ((Measure.pi fun _ : Fin m₀ ↦ ν₀).prod (Measure.pi fun _ : Fin m' ↦ μ₀))).map
-        fun q ↦ Fin.append (fun i ↦ (q.1 i, ψ (q.1 i) (q.2.1 i))) q.2.2 := by
-    let μA := (Cslib.Probability.PMF.uniformOfFintype (Fin m₀ → Fin n → ZMod q)).toMeasure
-    have hm_fin : Measurable fun x : ((Fin m₀ → Fin n → ZMod q) × (Fin m₀ → β)) ×
-        (Fin m' → (Fin n → ZMod q) × UnitAddCircle) ↦
-        Fin.append (fun i ↦ (x.1.1 i, ψ (x.1.1 i) (x.1.2 i))) x.2 :=
-      measurable_append.comp (hm_pre.prodMap measurable_id)
-    rw [map_split_pi μ₀, hpre_pi,
-      Measure.map_map_prod_left _ _ hm_pre measurable_append]
-    dsimp only
-    rw [← (measurePreserving_prodAssoc μA (Measure.pi fun _ : Fin m₀ ↦ ν₀)
-        (Measure.pi fun _ : Fin m' ↦ μ₀)).symm.map_eq,
-      Measure.map_map hm_fin MeasurableEquiv.prodAssoc.symm.measurable]
-    rfl
-  rw [hcomp, Measure.bind_map hm_tot.aemeasurable hK.aemeasurable]
+  have hm_fin : Measurable fun x : ((Fin m₀ → Fin n → ZMod q) × (Fin m₀ → β)) ×
+      (Fin m' → (Fin n → ZMod q) × UnitAddCircle) ↦
+      Fin.append (fun i ↦ (x.1.1 i, ψ (x.1.1 i) (x.1.2 i))) x.2 :=
+    measurable_append.comp (hm_pre.prodMap measurable_id)
+  have hm_tot := hm_fin.comp MeasurableEquiv.prodAssoc.symm.measurable
+  rw [map_split_pi μ₀, hpre_pi, Measure.map_map_prod_left _ _ hm_pre measurable_append,
+    ← (measurePreserving_prodAssoc _ (Measure.pi fun _ : Fin m₀ ↦ ν₀)
+        (Measure.pi fun _ : Fin m' ↦ μ₀)).symm.map_eq]
+  change ((((Cslib.Probability.PMF.uniformOfFintype (Fin m₀ → Fin n → ZMod q)).toMeasure.prod
+      ((Measure.pi fun _ : Fin m₀ ↦ ν₀).prod (Measure.pi fun _ : Fin m' ↦ μ₀))).map
+      MeasurableEquiv.prodAssoc.symm).map
+        fun x ↦ Fin.append (fun i ↦ (x.1.1 i, ψ (x.1.1 i) (x.1.2 i))) x.2).bind K = _
+  rw [Measure.map_map hm_fin MeasurableEquiv.prodAssoc.symm.measurable,
+    Measure.bind_map hm_tot.aemeasurable hK.aemeasurable]
   exact bind_uniform_prod_eq_sum _ _ (hK.comp hm_tot)
 
 private lemma sum_abort_and_good {m₀ n q : ℕ} [NeZero q] {α : Type*} [MeasurableSpace α]
@@ -688,42 +655,33 @@ private lemma sum_abort_and_good {m₀ n q : ℕ} [NeZero q] {α : Type*} [Measu
       abortProb m₀ n q • Measure.dirac (Sum.inl ()) + (1 - abortProb m₀ n q) • μGood := by
   classical
   let w : ℝ≥0 := (Fintype.card (Fin m₀ → Fin n → ZMod q) : ℝ≥0)⁻¹
-  have hw : (w : ℝ≥0∞) = ((Fintype.card (Fin m₀ → Fin n → ZMod q) : ℝ≥0∞))⁻¹ := by
-    rw [ENNReal.coe_inv (by exact_mod_cast Fintype.card_ne_zero : (Fintype.card _ : ℝ≥0) ≠ 0),
-      ENNReal.coe_natCast]
+  have hw : (w : ℝ≥0∞) = (Fintype.card (Fin m₀ → Fin n → ZMod q) : ℝ≥0∞)⁻¹ := by
+    rw [ENNReal.coe_inv (Nat.cast_ne_zero.mpr Fintype.card_ne_zero), ENNReal.coe_natCast]
+  have hsmul (s : Finset (Fin m₀ → Fin n → ZMod q)) (ν : Measure (Unit ⊕ α))
+      (hν : ∀ A₀ ∈ s, μ A₀ = ν) : ∑ A₀ ∈ s, w • μ A₀ = ((s.card : ℝ≥0∞) * w) • ν := by
+    rw [Finset.sum_congr rfl fun A₀ h ↦ congrArg (w • ·) (hν A₀ h), Finset.sum_const,
+      ← smul_assoc, nsmul_eq_mul]
+    ext S hS
+    simp [ENNReal.smul_def, smul_eq_mul]
   set bad := Finset.univ.filter fun A₀ : Fin m₀ → Fin n → ZMod q ↦
     extractInvertibleSubmatrix m₀ n q A₀ = none
   set good := Finset.univ.filter fun A₀ : Fin m₀ → Fin n → ZMod q ↦
     extractInvertibleSubmatrix m₀ n q A₀ ≠ none
-  have hab : abortProb m₀ n q =
-      (bad.card : ℝ≥0∞) * (Fintype.card (Fin m₀ → Fin n → ZMod q) : ℝ≥0∞)⁻¹ := by
-    rw [abortProb, Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype]
+  have hab : (bad.card : ℝ≥0∞) * w = abortProb m₀ n q := by
+    rw [abortProb, Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype, hw]
     congr 2
-  have h1 : ∑ A₀ ∈ bad, w • μ A₀ = abortProb m₀ n q • Measure.dirac (Sum.inl ()) := by
-    rw [Finset.sum_congr rfl fun A₀ h ↦ congrArg (w • ·) (hNone A₀ (Finset.mem_filter.mp h).2),
-      Finset.sum_const, ← smul_assoc, nsmul_eq_mul]
-    ext S hS
-    simp only [smul_apply, ENNReal.smul_def, smul_eq_mul]
-    push_cast
-    rw [hab, hw]
-  have h2 : ∑ A₀ ∈ good, w • μ A₀ = (1 - abortProb m₀ n q) • μGood := by
-    have hcomp : good.card + bad.card = Fintype.card (Fin m₀ → Fin n → ZMod q) := by
-      rw [← Finset.card_univ, add_comm]
-      exact Finset.card_filter_add_card_filter_not _
-    have hsum : (good.card : ℝ≥0∞) * w + abortProb m₀ n q = 1 := by
-      rw [hab, hw, ← add_mul, ← Nat.cast_add, hcomp,
-        ENNReal.mul_inv_cancel (by exact_mod_cast Fintype.card_ne_zero) (ENNReal.natCast_ne_top _)]
-    have hab_le : abortProb m₀ n q ≤ 1 := Cslib.Probability.PMF.toOuterMeasure_le_one _ _
-    rw [Finset.sum_congr rfl fun A₀ h ↦ by
-        obtain ⟨idx, hi⟩ := Option.ne_none_iff_exists'.mp (Finset.mem_filter.mp h).2
-        exact congrArg (w • ·) (hGood A₀ idx hi),
-      Finset.sum_const, ← smul_assoc, nsmul_eq_mul]
-    ext S hS
-    simp only [smul_apply, ENNReal.smul_def, smul_eq_mul]
-    push_cast
-    rw [ENNReal.eq_sub_of_add_eq (hab_le.trans_lt ENNReal.one_lt_top).ne hsum]
+  have hgood_w : (good.card : ℝ≥0∞) * w = 1 - abortProb m₀ n q := by
+    refine ENNReal.eq_sub_of_add_eq
+      ((Cslib.Probability.PMF.toOuterMeasure_le_one _ _).trans_lt ENNReal.one_lt_top).ne ?_
+    rw [← hab, ← add_mul, ← Nat.cast_add, add_comm good.card,
+      Finset.card_filter_add_card_filter_not, Finset.card_univ, hw,
+      ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr Fintype.card_ne_zero) (ENNReal.natCast_ne_top _)]
   rw [← Finset.sum_filter_add_sum_filter_not Finset.univ
-    (fun A₀ ↦ extractInvertibleSubmatrix m₀ n q A₀ = none), h1, h2]
+      (fun A₀ ↦ extractInvertibleSubmatrix m₀ n q A₀ = none),
+    hsmul bad _ fun A₀ h ↦ hNone A₀ (Finset.mem_filter.mp h).2, hab,
+    hsmul good _ fun A₀ h ↦ by
+      obtain ⟨idx, hi⟩ := Option.ne_none_iff_exists'.mp (Finset.mem_filter.mp h).2
+      exact hGood A₀ idx hi, hgood_w]
 
 private lemma unif_good_branch_eq {m₀ m' n q : ℕ} [NeZero q] (s : ℝ) (hs : 0 < s)
     (A₀ : Fin m₀ → Fin n → ZMod q) {idx : Fin n → Fin m₀}
@@ -741,19 +699,15 @@ private lemma unif_good_branch_eq {m₀ m' n q : ℕ} [NeZero q] (s : ℝ) (hs :
         (WithLp.toLp 2 fun i ↦ unitCircleRep (b₀ (idx i)))).toMeasure :=
     (measurable_discreteGaussian_toMeasure _ s hs).comp <|
       (PiLp.continuous_toLp 2 _).measurable.comp
-        (measurable_pi_iff.mpr fun i ↦ measurable_unitCircleRep.comp (measurable_pi_apply (idx i)))
-  have hbr (p : (Fin m₀ → UnitAddCircle) × (Fin m' → (Fin n → ZMod q) × UnitAddCircle)) :
+      (measurable_pi_iff.mpr fun i ↦ measurable_unitCircleRep.comp (measurable_pi_apply (idx i)))
+  simp_rw [show ∀ p : (Fin m₀ → UnitAddCircle) × (Fin m' → (Fin n → ZMod q) × UnitAddCircle),
       compositeNormalFormKernel s hs (Fin.append (fun i ↦ (A₀ i, p.1 i)) p.2) =
         (ZLattice.discreteGaussian (gridLattice n q) s hs
           (WithLp.toLp 2 fun i ↦ unitCircleRep (p.1 (idx i)))).toMeasure.map
-          fun w ↦ Sum.inr fun j ↦ normalFormSample Abar (gridMod q w.val) (p.2 j) := by
-    simp [compositeNormalFormKernel, Abar, hsome, unitCircleRep, normalFormSample]
-  simp_rw [hbr]
-  rw [bind_prod_map_kernel _ _ _ hκ
-    (fun (w : ↥(gridLattice n q)) (r : Fin m' → (Fin n → ZMod q) × UnitAddCircle) ↦
-      Sum.inr fun j ↦ normalFormSample Abar (gridMod q w.val) (r j))
-    fun _ ↦ measurable_inr.comp (measurable_pi_iff.mpr fun _ ↦
-      (measurable_normalFormSample _ _).comp (measurable_pi_apply _))]
+          fun w ↦ Sum.inr fun j ↦ normalFormSample Abar (gridMod q w.val) (p.2 j) from fun _ ↦ by
+        simp [compositeNormalFormKernel, Abar, hsome, unitCircleRep, normalFormSample]]
+  rw [bind_prod_map_kernel _ _ _ hκ _ fun w ↦
+    measurable_inr_pi_normalFormSample Abar (gridMod q w.val)]
   simp_rw [map_pi_normalFormSample, map_normalFormSample_unif hAbar, Measure.bind_const]
   rw [Measure.bind_apply MeasurableSet.univ hκ.aemeasurable]
   simp
@@ -851,20 +805,15 @@ private lemma lweSecretMixture_neg {m' n q : ℕ} [NeZero q]
   simp [lweSecretMixture, torusLWEMeasure_neg]
 
 private lemma pi_dirac_zero (m₀ : ℕ) :
-    (Measure.pi fun _ : Fin m₀ ↦ Measure.dirac (0 : ℝ)) = Measure.dirac 0 := by
-  refine Measure.pi_eq fun t ht ↦ ?_
-  rw [Measure.dirac_apply' _ (MeasurableSet.univ_pi ht)]
-  by_cases hmem : (0 : Fin m₀ → ℝ) ∈ Set.univ.pi t
-  · rw [Set.indicator_of_mem hmem, Pi.one_apply]
-    symm
-    exact Finset.prod_eq_one fun i _ ↦ by
-      have hi : (0 : ℝ) ∈ t i := hmem i (Set.mem_univ i)
-      simp [Measure.dirac_apply' _ (ht i), hi]
-  · rw [Set.indicator_of_notMem hmem]
-    obtain ⟨i, hi⟩ := not_forall.mp (mt Set.mem_univ_pi.mpr hmem)
-    have hi0 : (0 : ℝ) ∉ t i := hi
-    symm
-    exact Finset.prod_eq_zero (Finset.mem_univ i) (by simp [Measure.dirac_apply' _ (ht i), hi0])
+    (Measure.pi fun _ : Fin m₀ ↦ Measure.dirac (0 : ℝ)) = Measure.dirac 0 :=
+  Measure.pi_eq fun t ht ↦ by
+    classical
+    simp only [Measure.dirac_apply' _ (MeasurableSet.univ_pi ht), Measure.dirac_apply' _ (ht _),
+      Set.indicator_apply, Pi.one_apply, Set.mem_univ_pi, Pi.zero_apply]
+    by_cases h : ∀ i, (0 : ℝ) ∈ t i
+    · simp [h]
+    · obtain ⟨i, hi⟩ := not_forall.mp h
+      rw [ite_eq_right h, Finset.prod_eq_zero (Finset.mem_univ i) (by simp [hi])]
 
 private lemma lwe_bind_first_factor {m₀ n q : ℕ} {α : ℝ} (hα : 0 ≤ α)
     (s : ℝ) (hs : 0 < s) (idx : Fin n → Fin m₀) (hidx : Function.Injective idx) :
@@ -913,11 +862,8 @@ private lemma lwe_good_branch_eq {m₀ m' n q : ℕ} [NeZero q] (secret : Fin n 
       (PiLp.continuous_toLp 2 _).measurable.comp
         (measurable_pi_iff.mpr fun _ ↦ measurable_pi_apply _)
   rw [funext <| compositeNormalFormKernel_lwe_branch_eq secret s hs A₀ hsome,
-    bind_prod_map_kernel _ _ _ hκ
-      (fun (w' : ↥(gridLattice n q)) (r : Fin m' → (Fin n → ZMod q) × UnitAddCircle) ↦
-        Sum.inr fun j ↦ normalFormSample Abar (gridMod q w'.val + Abar *ᵥ secret) (r j))
-      (fun _ ↦ measurable_inr.comp (measurable_pi_iff.mpr fun _ ↦
-        (measurable_normalFormSample _ _).comp (measurable_pi_apply _))),
+    bind_prod_map_kernel _ _ _ hκ _ fun w' ↦
+      measurable_inr_pi_normalFormSample Abar (gridMod q w'.val + Abar *ᵥ secret),
     lwe_bind_first_factor hα s hs idx hidx]
   exact congrArg (Measure.bind _) (funext fun w' ↦ by
     rw [map_pi_normalFormSample, map_normalFormSample_torusLWEMeasure hAbar secret])
@@ -998,11 +944,9 @@ theorem tvDist_bind_compositeNormalFormKernel_lwe_le {m₀ m' n q : ℕ} [NeZero
       Measure.bind_map (measurable_of_countable _).aemeasurable
         (measurable_of_countable _).aemeasurable]
   let c : ℝ≥0 := (1 - abortProb m₀ n q).toNNReal
-  have hc_coe : (c : ℝ≥0∞) = 1 - abortProb m₀ n q :=
-    ENNReal.coe_toNNReal (tsub_le_self.trans_lt ENNReal.one_lt_top).ne
   have hle : abortProb m₀ n q ≤ 1 := Cslib.Probability.PMF.toOuterMeasure_le_one _ _
   have hc_real : (c : ℝ) = 1 - (abortProb m₀ n q).toReal := by
-    change (1 - abortProb m₀ n q).toReal = 1 - (abortProb m₀ n q).toReal
+    change (1 - abortProb m₀ n q).toReal = _
     ennreal_to_real
   have _ : IsProbabilityMeasure μL := by
     dsimp only [μL]
@@ -1018,23 +962,27 @@ theorem tvDist_bind_compositeNormalFormKernel_lwe_le {m₀ m' n q : ℕ} [NeZero
   have _ : IsFiniteMeasure (abortProb m₀ n q •
       Measure.dirac (Sum.inl () : Unit ⊕ (Fin m' → (Fin n → ZMod q) × UnitAddCircle))) :=
     ⟨by simp [hle.trans_lt ENNReal.one_lt_top]⟩
-  have hμL_tv : tvDist μL (ZLattice.discreteGaussian L √(α ^ 2 + s ^ 2) hβ 0).toMeasure ≤
-      4 * ε := by
+  have _ : IsFiniteMeasure (c • μL.bind κ) := ⟨by simp⟩
+  have _ : IsFiniteMeasure
+      (c • (ZLattice.discreteGaussian L √(α ^ 2 + s ^ 2) hβ 0).toMeasure.bind κ) :=
+    ⟨by simp⟩
+  have hμL_tv :
+      tvDist μL (ZLattice.discreteGaussian L √(α ^ 2 + s ^ 2) hβ 0).toMeasure ≤ 4 * ε := by
     dsimp only [μL]
     split_ifs with h0
     · rw [discreteGaussian_width_eq L hβ hs (by simp [h0, hs.le]), tvDist_self]
       positivity
-    · exact tvDist_gaussianAddDiscreteMeasure_le L α s ε
-        (lt_of_le_of_ne hα (Ne.symm h0)) hs hε hη
+    · exact tvDist_gaussianAddDiscreteMeasure_le L α s ε (lt_of_le_of_ne hα (Ne.symm h0)) hs hε hη
   rw [lwe_bind_branch_eq secret hα hs]
   dsimp only [νIdeal]
-  rw [hId, ← hc_coe]
-  change tvDist (_ + c • μL.bind κ) (_ + c • _) ≤ _
+  rw [hId, ← ENNReal.coe_toNNReal (tsub_le_self.trans_lt ENNReal.one_lt_top).ne]
+  change tvDist (abortProb m₀ n q • Measure.dirac (Sum.inl ()) + c • μL.bind κ)
+      (abortProb m₀ n q • Measure.dirac (Sum.inl ()) +
+        c • (ZLattice.discreteGaussian L √(α ^ 2 + s ^ 2) hβ 0).toMeasure.bind κ) ≤ _
   refine (tvDist_add_le _ _ _ _).trans ?_
   rw [tvDist_self, zero_add, tvDist_nnreal_smul, hc_real]
   exact mul_le_mul_of_nonneg_left
-    ((tvDist_bind_left_le _ _ κ (measurable_of_countable _)).trans hμL_tv)
-    (hc_real ▸ c.coe_nonneg)
+    ((tvDist_bind_left_le _ _ κ (measurable_of_countable _)).trans hμL_tv) (hc_real ▸ c.coe_nonneg)
 
 /-- Idealized (`noncomputable`) distributional step toward `#16720` (after
 [BrakerskiLangloisPeikertRegevStehle2013], Lemma 2.12, p. 8; self-parameter specialization
@@ -1074,17 +1022,12 @@ private lemma integral_abort_good_mixture {m₀ m' n q : ℕ} [NeZero q]
       (1 - (abortProb m₀ n q).toReal) * ∫ y, D y ∂M := by
   let D_opt := Sum.elim (fun _ : Unit ↦ (0 : ℝ)) D
   have hD_opt_meas : Measurable D_opt := measurable_const.sumElim hD_meas
-  have hint (ρ : Measure (Unit ⊕ (Fin m' → (Fin n → ZMod q) × UnitAddCircle)))
-      [IsProbabilityMeasure ρ] : Integrable D_opt ρ :=
-    Integrable.of_bound hD_opt_meas.aestronglyMeasurable 1 <| ae_of_all ρ fun o ↦ by
-      cases o with
-      | inl _ => simp [D_opt]
-      | inr y =>
-          rw [show D_opt (Sum.inr y) = D y from rfl, Real.norm_eq_abs, abs_of_nonneg (hD01 y).1]
-          exact (hD01 y).2
+  have hInt (ρ) [IsProbabilityMeasure ρ] : Integrable D_opt ρ :=
+    Integrable.of_mem_Icc 0 1 hD_opt_meas.aemeasurable <| ae_of_all ρ fun o ↦ by
+      cases o with | inl _ => simp [D_opt] | inr y => exact hD01 y
   have hle : abortProb m₀ n q ≤ 1 := Cslib.Probability.PMF.toOuterMeasure_le_one _ _
-  rw [integral_add_measure ((hint _).smul_measure (hle.trans_lt ENNReal.one_lt_top).ne)
-      ((hint _).smul_measure (tsub_le_self.trans_lt ENNReal.one_lt_top).ne),
+  rw [integral_add_measure ((hInt _).smul_measure (hle.trans_lt ENNReal.one_lt_top).ne)
+      ((hInt _).smul_measure (tsub_le_self.trans_lt ENNReal.one_lt_top).ne),
     integral_smul_measure, integral_smul_measure,
     integral_dirac' _ _ hD_opt_meas.stronglyMeasurable,
     integral_map measurable_inr.aemeasurable hD_opt_meas.aestronglyMeasurable]
@@ -1125,28 +1068,26 @@ theorem distinguishing_advantage_compositeNormalFormKernel {m₀ m' n q : ℕ} [
   let μLWE_red := (Measure.pi fun _ : Fin (m₀ + m') ↦ torusLWEMeasure q secret α).bind
     (compositeNormalFormKernel s hs)
   have _ : IsProbabilityMeasure νIdeal := isProbabilityMeasure_abortMixture μTarget
-  have hD_opt_01 (o) : D_opt o ∈ Set.Icc (0 : ℝ) 1 := by
-    cases o with | inl _ => simp [D_opt] | inr y => exact hD01 y
   have htv_int : |∫ o, D_opt o ∂μLWE_red - ∫ o, D_opt o ∂νIdeal| ≤ (1 - p) * (2 * ε) := by
-    have h1 := abs_integral_sub_le_tvDist_div_two μLWE_red νIdeal
-      (measurable_const.sumElim hD_meas) hD_opt_01
-    have h2 := tvDist_bind_compositeNormalFormKernel_lwe_le (m₀ := m₀) (m' := m')
-      secret α s ε hs hε hη
-    linarith
+    linarith [abs_integral_sub_le_tvDist_div_two (f := D_opt) μLWE_red νIdeal
+        (measurable_const.sumElim hD_meas) fun o ↦
+          show D_opt o ∈ Set.Icc (0 : ℝ) 1 from by
+            cases o with | inl _ => simp [D_opt] | inr y => exact hD01 y,
+      tvDist_bind_compositeNormalFormKernel_lwe_le (m₀ := m₀) (m' := m') secret α s ε hs hε hη]
   have hUnif_int : ∫ o, D_opt o ∂((Measure.pi fun _ : Fin (m₀ + m') ↦ unifTorusMeasure n q).bind
       (compositeNormalFormKernel s hs)) = (1 - p) * ∫ y, D y ∂μUnif' := by
-    rw [bind_compositeNormalFormKernel_unif]
+    rw [bind_compositeNormalFormKernel_unif s hs]
     exact integral_abort_good_mixture D hD_meas hD01 μUnif'
   have hId_int : ∫ o, D_opt o ∂νIdeal = (1 - p) * ∫ y, D y ∂μTarget :=
     integral_abort_good_mixture D hD_meas hD01 μTarget
   have htri := abs_sub_le (∫ o, D_opt o ∂νIdeal) (∫ o, D_opt o ∂μLWE_red)
     (∫ o, D_opt o ∂((Measure.pi fun _ : Fin (m₀ + m') ↦ unifTorusMeasure n q).bind
       (compositeNormalFormKernel s hs)))
-  rw [abs_sub_comm (∫ o, D_opt o ∂νIdeal) (∫ o, D_opt o ∂μLWE_red)] at htri
-  have heq : |∫ o, D_opt o ∂νIdeal - ∫ o, D_opt o ∂((Measure.pi fun _ : Fin (m₀ + m') ↦
-        unifTorusMeasure n q).bind (compositeNormalFormKernel s hs))| =
-      (1 - p) * |∫ y, D y ∂μTarget - ∫ y, D y ∂μUnif'| := by
-    rw [hId_int, hUnif_int, ← mul_sub, abs_mul, abs_of_nonneg (by linarith)]
+  rw [abs_sub_comm (∫ o, D_opt o ∂νIdeal) (∫ o, D_opt o ∂μLWE_red),
+    hId_int, hUnif_int, ← mul_sub, abs_mul, abs_of_nonneg (by linarith)] at htri
+  rw [hId_int] at htv_int
+  dsimp only [μLWE_red] at htv_int htri
+  rw [hUnif_int]
   by_cases hadv : 2 * ε ≤ |∫ y, D y ∂μTarget - ∫ y, D y ∂μUnif'|
   · nlinarith
   · exact (by linarith : (|∫ y, D y ∂μTarget - ∫ y, D y ∂μUnif'| - 2 * ε) / 4 ≤ 0).trans

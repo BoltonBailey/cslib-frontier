@@ -16,10 +16,6 @@ import CslibFrontier.Crypto.Computational.Lattice.DualAttack
 import CslibFrontier.Foundations.Analysis.Lattice.QuotientMeasure
 import CslibFrontier.Foundations.Probability.Gaussian.Measure
 import Mathlib.MeasureTheory.Measure.Prokhorov
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Entropy regularization on the lattice torus
@@ -147,13 +143,13 @@ private theorem integrable_mul_bdd {b : G → ℝ} (hb : Measurable b) (h1 : ∀
   (integrable_cont u.continuous).mul_bdd hb.aestronglyMeasurable (.of_forall h1)
 
 private theorem lipschitz_integral_mul {b : G → ℝ} (hb : Measurable b) (h1 : ∀ z, |b z| ≤ 1) :
-    LipschitzWith 1 fun u : C(G, ℝ) => ∫ z, u z * b z ∂m := by
-  refine .mk_one fun u v => ?_
-  rw [dist_eq_norm, ← integral_sub (integrable_mul_bdd hb h1 u) (integrable_mul_bdd hb h1 v)]
-  refine (norm_integral_le_of_norm_le_const (C := dist u v) (.of_forall fun z => ?_)).trans
-    (by simp)
-  rw [← sub_mul, norm_mul, ← dist_eq_norm]
-  exact (mul_le_of_le_one_right dist_nonneg (h1 z)).trans (ContinuousMap.dist_apply_le_dist z)
+    LipschitzWith 1 fun u : C(G, ℝ) => ∫ z, u z * b z ∂m :=
+  .mk_one fun u v => by
+    rw [dist_eq_norm, ← integral_sub (integrable_mul_bdd hb h1 u) (integrable_mul_bdd hb h1 v)]
+    refine (norm_integral_le_of_norm_le_const (C := dist u v)
+      (.of_forall fun z => ?_)).trans (by simp)
+    rw [← sub_mul, norm_mul, ← dist_eq_norm]
+    exact (mul_le_of_le_one_right dist_nonneg (h1 z)).trans (ContinuousMap.dist_apply_le_dist z)
 
 private theorem lipschitz_integral : LipschitzWith 1 fun u : C(G, ℝ) => ∫ z, u z ∂m := by
   simpa using lipschitz_integral_mul (m := m) (b := fun _ => 1) measurable_const (by simp)
@@ -168,27 +164,28 @@ private theorem gibbs_ofDens (hu : ∀ z, 0 < u z) (hv : ∀ z, 0 < v z)
     0 ≤ ∫ z, u z * log (u z / v z) ∂m ∧
       (∫ z, u z * log (u z / v z) ∂m = 0 → ofDens m u = ofDens m v) := by
   have hcont : Continuous fun z => u z * log (u z / v z) := u.continuous.mul
-    (.log (u.continuous.div v.continuous fun z => (hv z).ne')
-      fun z => (div_pos (hu z) (hv z)).ne')
-  have hnn (z) : 0 ≤ u z * log (u z / v z) - (u z - v z) := by
-    rcases eq_or_ne (u z) (v z) with h | h
-    · simp [h, (hv z).ne']
-    · exact sub_nonneg.2 (sub_lt_mul_log (hu z) (hv z) h).le
+    (.log (u.continuous.div v.continuous fun z => (hv z).ne') fun z => (div_pos (hu z) (hv z)).ne')
+  have hnn (z) : 0 ≤ u z * log (u z / v z) - (u z - v z) :=
+    (eq_or_ne (u z) (v z)).elim (fun h => by simp [h, (hv z).ne'])
+      fun h => sub_nonneg.2 (sub_lt_mul_log (hu z) (hv z) h).le
   have hshift : ∫ z, u z * log (u z / v z) - (u z - v z) ∂m = ∫ z, u z * log (u z / v z) ∂m := by
     rw [integral_sub (integrable_cont hcont) (integrable_cont (by fun_prop)),
-      integral_sub (integrable_cont u.continuous) (integrable_cont v.continuous),
-      hmass, sub_self, sub_zero]
-  refine ⟨hshift ▸ integral_nonneg hnn, fun hzero => withDensity_congr_ae ?_⟩
-  filter_upwards [(integral_eq_zero_iff_of_nonneg hnn
-    (integrable_cont (by fun_prop))).1 (hshift.trans hzero)] with z hz
+      integral_sub (integrable_cont u.continuous) (integrable_cont v.continuous), hmass, sub_self,
+      sub_zero]
+  refine ⟨hshift ▸ integral_nonneg hnn, fun hzero => withDensity_congr_ae <|
+    ((integral_eq_zero_iff_of_nonneg hnn (integrable_cont (by fun_prop))).1
+      (hshift.trans hzero)).mono fun z hz => ?_⟩
+  dsimp only at hz ⊢
   rw [not_not.1 fun hne => (sub_pos.2 (sub_lt_mul_log (hu z) (hv z) hne)).ne' hz]
 
 private theorem ent_add_kl_ofDens (hu : ∀ z, 0 < u z) (hv : ∀ z, 0 < v z) :
     -∫ z, u z * log (u z) ∂m + ∫ z, u z * log (u z / v z) ∂m = -∫ z, u z * log (v z) ∂m := by
-  have hcont : Continuous fun z => u z * log (v z) :=
-    u.continuous.mul (v.continuous.log fun z => (hv z).ne')
   simp only [log_div (hu _).ne' (hv _).ne', mul_sub]
-  rw [integral_sub (integrable_cont (by fun_prop)) (integrable_cont hcont)]
+  rw [integral_sub
+    (integrable_cont (show Continuous fun z => u z * log (u z) from
+      continuous_mul_log.comp u.continuous))
+    (integrable_cont (show Continuous fun z => u z * log (v z) from
+      u.continuous.mul (v.continuous.log fun z => (hv z).ne')))]
   ring
 
 private theorem ent_mix (hu : ∀ z, 0 < u z) (hv : ∀ z, 0 < v z)
@@ -215,29 +212,24 @@ private theorem ent_mix (hu : ∀ z, 0 < u z) (hv : ∀ z, 0 < v z)
 
 private theorem continuousOn_kl_mix (hu : ∀ z, 0 < u z) (hv : ∀ z, 0 < v z) :
     ContinuousOn (fun t : ℝ => ∫ z, v z * log (v z / ((1 - t) * u z + t * v z)) ∂m)
-      (Set.Icc 0 1) := by
-  have hpos (p : Set.Icc (0 : ℝ) 1 × G) : 0 < (1 - p.1) * u p.2 + p.1 * v p.2 :=
-    mix_pos hu hv p.1.property _
-  have hquot : Continuous fun p : Set.Icc (0 : ℝ) 1 × G =>
-      v p.2 / ((1 - p.1) * u p.2 + p.1 * v p.2) :=
-    .div (by fun_prop) (by fun_prop) fun p => (hpos p).ne'
+      (Set.Icc 0 1) :=
   let T : C(Set.Icc (0 : ℝ) 1 × G, ℝ) :=
     ⟨fun p => v p.2 * log (v p.2 / ((1 - p.1) * u p.2 + p.1 * v p.2)),
-      .mul (by fun_prop) (hquot.log fun p => (div_pos (hv _) (hpos p)).ne')⟩
-  exact continuousOn_iff_continuous_domRestrict.2
-    (lipschitz_integral.continuous.comp T.curry.continuous)
+      .mul (by fun_prop) (.log (.div (by fun_prop) (by fun_prop)
+        fun p => (mix_pos hu hv p.1.property p.2).ne')
+        fun p => (div_pos (hv _) (mix_pos hu hv p.1.property p.2)).ne')⟩
+  continuousOn_iff_continuous_domRestrict.2 (lipschitz_integral.continuous.comp T.curry.continuous)
 
 variable [AddCommGroup G] [IsTopologicalAddGroup G]
 
 private theorem continuous_integral_sub (u : C(G, ℝ)) :
-    Continuous fun p : ProbabilityMeasure G × G => ∫ y, u (p.2 - y) ∂(p.1 : Measure G) := by
-  have hpair : Continuous fun p : ProbabilityMeasure G × C(G, ℝ) =>
-      ∫ y, p.2 y ∂(p.1 : Measure G) :=
-    continuous_prod_of_continuous_lipschitzWith' _ 1
-      (fun P => lipschitz_integral (m := (P : Measure G)))
-      ProbabilityMeasure.continuous_integral_of_compactSpace
-  let T : C(G × G, ℝ) := ⟨fun p => u (p.1 - p.2), by fun_prop⟩
-  exact hpair.comp (continuous_id.prodMap T.curry.continuous)
+    Continuous fun p : ProbabilityMeasure G × G => ∫ y, u (p.2 - y) ∂(p.1 : Measure G) :=
+  (continuous_prod_of_continuous_lipschitzWith'
+    (fun p : ProbabilityMeasure G × C(G, ℝ) => ∫ y, p.2 y ∂(p.1 : Measure G)) 1
+    (fun P => lipschitz_integral (m := (P : Measure G)))
+    ProbabilityMeasure.continuous_integral_of_compactSpace).comp
+    (continuous_id.prodMap
+      (⟨fun p : G × G => u (p.1 - p.2), by fun_prop⟩ : C(G × G, ℝ)).curry.continuous)
 
 private def convDens (u : C(G, ℝ)) (P : ProbabilityMeasure G) : C(G, ℝ) :=
   ⟨fun z => ∫ y, u (z - y) ∂(P : Measure G), (continuous_integral_sub u).comp (.prodMk_right P)⟩
@@ -248,9 +240,9 @@ private theorem continuous_convDens (u : C(G, ℝ)) : Continuous (convDens u) :=
 private theorem convDens_pos (hu : ∀ z, 0 < u z) (P : ProbabilityMeasure G) (z : G) :
     0 < convDens u P z := by
   obtain ⟨x, -, hmin⟩ := isCompact_univ.exists_isMinOn Set.univ_nonempty u.continuous.continuousOn
-  have hle : ∫ _, u x ∂(P : Measure G) ≤ ∫ y, u (z - y) ∂(P : Measure G) :=
-    integral_mono (integrable_const _) (integrable_cont (by fun_prop)) fun y => hmin trivial
-  exact (hu x).trans_le (by simpa [convDens] using hle)
+  exact (hu x).trans_le (by
+    simpa [convDens] using integral_mono (integrable_const (μ := (P : Measure G)) (u x))
+      (integrable_cont (m := (P : Measure G)) (by fun_prop)) fun y => hmin trivial)
 
 variable [SecondCountableTopology G] [m.IsAddLeftInvariant]
 
@@ -259,10 +251,10 @@ private theorem ofDens_conv (hu : ∀ z, 0 < u z) (P : ProbabilityMeasure G) :
   rw [ofDens, Measure.conv_comm,
     MeasureTheory.conv_withDensity_eq_withDensity_lintegral (by fun_prop), ofDens]
   refine congrArg _ (funext fun z => ?_)
-  have hsub : (fun y : G => ENNReal.ofReal (u (-y + z))) = fun y => ENNReal.ofReal (u (z - y)) :=
-    funext fun y => by rw [sub_eq_neg_add]
-  rw [hsub]
-  exact (ofReal_integral_eq_lintegral_ofReal (integrable_cont (by fun_prop))
+  rw [show (fun y : G => ENNReal.ofReal (u (-y + z))) = fun y => ENNReal.ofReal (u (z - y)) from
+    funext fun _ => by rw [sub_eq_neg_add]]
+  exact (ofReal_integral_eq_lintegral_ofReal
+    (integrable_cont (m := (P : Measure G)) (by fun_prop))
     (.of_forall fun _ => (hu _).le)).symm
 
 omit [IsProbabilityMeasure m] [CompactSpace G] [SecondCountableTopology G] in
@@ -273,16 +265,15 @@ private theorem ent_sub (y : G) :
 omit [m.IsAddLeftInvariant] in
 private theorem ent_concave (hu : ∀ z, 0 < u z) (P : ProbabilityMeasure G) :
     ∫ z, convDens u P z * log (convDens u P z) ∂m ≤
-      ∫ y, ∫ z, u (z - y) * log (u (z - y)) ∂m ∂(P : Measure G) := by
+      ∫ y, ∫ z, u (z - y) * log (u (z - y)) ∂m ∂(P : Measure G) :=
   let φ : C(G, ℝ) := ⟨fun z => u z * log (u z), continuous_mul_log.comp u.continuous⟩
-  have hjensen (z) : convDens u P z * log (convDens u P z) ≤ convDens φ P z :=
-    convexOn_mul_log.map_integral_le continuous_mul_log.continuousOn isClosed_Ici
-      (.of_forall fun _ => (hu _).le) (integrable_cont (by fun_prop))
-      (integrable_cont (f := fun y => φ (z - y)) (by fun_prop))
-  calc _ ≤ ∫ z, ∫ y, φ (z - y) ∂(P : Measure G) ∂m :=
-        integral_mono (integrable_cont (by fun_prop)) (integrable_cont (convDens φ P).continuous)
-          hjensen
-    _ = _ := integral_integral_swap (integrable_cont (by fun_prop))
+  (integral_mono (integrable_cont (continuous_mul_log.comp (convDens u P).continuous))
+    (integrable_cont (convDens φ P).continuous)
+    fun _ => convexOn_mul_log.map_integral_le continuous_mul_log.continuousOn isClosed_Ici
+      (.of_forall fun _ => (hu _).le) (integrable_cont (m := (P : Measure G)) (by fun_prop))
+      (integrable_cont (m := (P : Measure G)) (continuous_mul_log.comp (by fun_prop)))).trans_eq
+    (integral_integral_swap (integrable_cont (m := m.prod (P : Measure G))
+      (continuous_mul_log.comp (by fun_prop))))
 
 private theorem ent_convDens (hu : ∀ z, 0 < u z) (P : ProbabilityMeasure G) :
     ∫ z, convDens u P z * log (convDens u P z) ∂m ≤ ∫ z, u z * log (u z) ∂m :=
@@ -310,11 +301,9 @@ convolving `torusGaussian L τ` with a probability measure `P` on `E ⧸ L`. -/
 
 theorem isProbabilityMeasure_torusGaussian {τ : ℝ} (hτ : 0 < τ) :
     IsProbabilityMeasure (torusGaussian L τ) := by
-  have _ : IsProbabilityMeasure
-      (volume.withDensity fun x : E => ENNReal.ofReal (gaussianWeight τ x / τ ^ finrank ℝ E)) :=
-    isProbabilityMeasure_gaussianWeight τ hτ
-  exact ⟨by rw [torusGaussian, Measure.map_apply QuotientAddGroup.measurable_coe MeasurableSet.univ,
-    Set.preimage_univ, measure_univ]⟩
+  have _ := isProbabilityMeasure_gaussianWeight (E := E) τ hτ
+  unfold torusGaussian
+  infer_instance
 
 variable [DiscreteTopology L] [IsZLattice ℝ L]
 
@@ -455,6 +444,16 @@ private theorem mem_smoothedTorus_iff (hw : ∀ z, 0 < w z)
   simp only [smoothedTorus, he, ← ofDens_conv hw]
   exact ⟨fun ⟨P, hP, h⟩ => ⟨⟨P, hP⟩, h⟩, fun ⟨P, h⟩ => ⟨P, P.property, h⟩⟩
 
+omit [DiscreteTopology L] [IsZLattice ℝ L] in
+private theorem isProbabilityMeasure_of_mem_smoothedTorus (hτ : 0 < τ)
+    (hμ : μ ∈ smoothedTorus L τ) : IsProbabilityMeasure μ := by
+  have _ := isProbabilityMeasure_torusGaussian L hτ
+  obtain ⟨_, _, rfl⟩ := hμ
+  infer_instance
+
+private theorem abs_le_one_of_Icc {x : ℝ} (hx : x ∈ Set.Icc (0 : ℝ) 1) : |x| ≤ 1 :=
+  abs_le.2 ⟨by linarith [hx.1], hx.2⟩
+
 private theorem exists_torusGaussian_dens (hτ : 0 < τ) :
     ∃ w : C(E ⧸ L.toAddSubgroup, ℝ), (∀ z, 0 < w z) ∧
       (∀ z, w z ≤ ZLattice.gaussianMass (LinearMap.BilinForm.dualSubmodule (innerₗ E) L)
@@ -463,62 +462,47 @@ private theorem exists_torusGaussian_dens (hτ : 0 < τ) :
   let f : E ⧸ L.toAddSubgroup → ℝ := fun y =>
     ZLattice.covolume L volume / τ ^ finrank ℝ E *
       QuotientAddGroup.automorphize (gaussianWeight τ) y
-  have hf_cont : Continuous f :=
-    (QuotientAddGroup.isQuotientMap_mk L.toAddSubgroup).continuous_iff.2 <| by
+  refine ⟨⟨f, (QuotientAddGroup.isQuotientMap_mk L.toAddSubgroup).continuous_iff.2 <| by
       simpa only [Function.comp_def, f, ZLattice.automorphize_gaussianWeight_coe] using
-        ((ZLattice.continuous_gaussianMass L τ hτ).comp continuous_neg).const_mul _
-  refine ⟨⟨f, hf_cont⟩, fun y => ?_, fun y => ?_, ?_⟩
-  · induction y using QuotientAddGroup.induction_on with | H x
-    have hcov := ZLattice.covolume_pos L volume
-    have hmass := ZLattice.gaussianMass_pos L τ hτ (-x)
-    simpa only [ContinuousMap.coe_mk, f, ZLattice.automorphize_gaussianWeight_coe] using
-      mul_pos (div_pos hcov (pow_pos hτ _)) hmass
-  · induction y using QuotientAddGroup.induction_on with | H x
-    have habs := ZLattice.abs_gaussianMass_normalized_sub_one_le L τ hτ (-x)
-    simpa only [ContinuousMap.coe_mk, f, ZLattice.automorphize_gaussianWeight_coe] using
-      by linarith [(abs_sub_le_iff.1 habs).1]
-  · exact ZLattice.map_gaussianWeight_eq_withDensity L τ hτ (isAddFundamentalDomain_chooseBasis L)
+        ((ZLattice.continuous_gaussianMass L τ hτ).comp continuous_neg).const_mul _⟩,
+    fun y => QuotientAddGroup.induction_on y fun x => by
+      simpa only [ContinuousMap.coe_mk, f, ZLattice.automorphize_gaussianWeight_coe] using
+        mul_pos (div_pos (ZLattice.covolume_pos L volume) (pow_pos hτ _))
+          (ZLattice.gaussianMass_pos L τ hτ (-x)),
+    fun y => QuotientAddGroup.induction_on y fun x => by
+      simpa only [ContinuousMap.coe_mk, f, ZLattice.automorphize_gaussianWeight_coe] using by
+        linarith [(abs_sub_le_iff.1
+          (ZLattice.abs_gaussianMass_normalized_sub_one_le L τ hτ (-x))).1],
+    ZLattice.map_gaussianWeight_eq_withDensity L τ hτ (isAddFundamentalDomain_chooseBasis L)⟩
 
 private theorem exists_smoothed_ofDens (hτ : 0 < τ) (hμ : μ ∈ smoothedTorus L τ) :
     ∃ u : C(E ⧸ L.toAddSubgroup, ℝ), (∀ z, 0 < u z) ∧
       ∫ z, u z ∂torusHaar L = 1 ∧ μ = ofDens (torusHaar L) u := by
+  have _ := isProbabilityMeasure_of_mem_smoothedTorus hτ hμ
   obtain ⟨w, hw, -, he⟩ := exists_torusGaussian_dens (L := L) hτ
   obtain ⟨P, rfl⟩ := (mem_smoothedTorus_iff hw he).1 hμ
-  have _ : IsProbabilityMeasure (torusGaussian L τ) := isProbabilityMeasure_torusGaussian L hτ
-  have _ : IsProbabilityMeasure (ofDens (torusHaar L) (convDens w P)) := by
-    rw [← ofDens_conv hw, ← he]
-    infer_instance
   exact ⟨_, convDens_pos hw P, integral_eq_one (convDens_pos hw P), rfl⟩
 
 /-- For any two measures in `smoothedTorus L τ`, `torusKL L μ μ'` is finite and agrees with
 Mathlib's `InformationTheory.klDiv μ μ'`. -/
 theorem torusKL_eq_klDiv (hτ : 0 < τ) (hμ : μ ∈ smoothedTorus L τ) (hμ' : μ' ∈ smoothedTorus L τ) :
     μ ≪ μ' ∧ klDiv μ μ' ≠ ⊤ ∧ torusKL L μ μ' = (klDiv μ μ').toReal := by
+  have _ := isProbabilityMeasure_of_mem_smoothedTorus hτ hμ
+  have _ := isProbabilityMeasure_of_mem_smoothedTorus hτ hμ'
   obtain ⟨u, hu, -, rfl⟩ := exists_smoothed_ofDens hτ hμ
   obtain ⟨v, hv, -, rfl⟩ := exists_smoothed_ofDens hτ hμ'
-  have _ : IsProbabilityMeasure (torusGaussian L τ) := isProbabilityMeasure_torusGaussian L hτ
-  obtain ⟨P, _, hP⟩ := hμ
-  obtain ⟨Q, _, hQ⟩ := hμ'
-  have _ : IsProbabilityMeasure (ofDens (torusHaar L) u) := hP ▸ inferInstance
-  have _ : IsProbabilityMeasure (ofDens (torusHaar L) v) := hQ ▸ inferInstance
   have hfac : ofDens (torusHaar L) u =
       (ofDens (torusHaar L) v).withDensity fun z => ENNReal.ofReal (u z / v z) := by
     rw [ofDens, ofDens, ← withDensity_mul _ (by fun_prop) (by fun_prop)]
-    refine congrArg _ (funext fun z => ?_)
-    rw [Pi.mul_apply, ← ENNReal.ofReal_mul (hv z).le, mul_div_cancel₀ _ (hv z).ne']
+    exact congrArg _ (funext fun z => by
+      rw [Pi.mul_apply, ← ENNReal.ofReal_mul (hv z).le, mul_div_cancel₀ _ (hv z).ne'])
   have hac : ofDens (torusHaar L) u ≪ ofDens (torusHaar L) v :=
     hfac ▸ withDensity_absolutelyContinuous ..
-  have hrn : ∀ᵐ z ∂ofDens (torusHaar L) v,
-      ((ofDens (torusHaar L) u).rnDeriv (ofDens (torusHaar L) v) z).toReal = u z / v z := by
-    filter_upwards [hfac ▸ Measure.rnDeriv_withDensity (ofDens (torusHaar L) v)
-      (f := fun z => ENNReal.ofReal (u z / v z)) (by fun_prop)] with z hz
-    rw [hz, ENNReal.toReal_ofReal (div_pos (hu z) (hv z)).le]
-  have hrn' : ∀ᵐ z ∂ofDens (torusHaar L) u,
-      ((ofDens (torusHaar L) u).rnDeriv (ofDens (torusHaar L) v) z).toReal = u z / v z :=
-    hac hrn
   have hllr : llr (ofDens (torusHaar L) u) (ofDens (torusHaar L) v) =ᵐ[ofDens (torusHaar L) u]
       fun z => log (u z / v z) :=
-    hrn'.mono fun z hz => by simp only [llr, hz]
+    (hac.ae_eq (hfac ▸ Measure.rnDeriv_withDensity (ofDens (torusHaar L) v)
+      (f := fun z => ENNReal.ofReal (u z / v z)) (by fun_prop))).mono fun z hz => by
+      simp only [llr, hz, ENNReal.toReal_ofReal (div_pos (hu z) (hv z)).le]
   have hcont : Continuous fun z => log (u z / v z) :=
     (u.continuous.div v.continuous fun z => (hv z).ne').log fun z => (div_pos (hu z) (hv z)).ne'
   refine ⟨hac, klDiv_ne_top_iff.2 ⟨hac, (integrable_cont hcont).congr hllr.symm⟩, ?_⟩
@@ -529,34 +513,32 @@ private theorem exists_isMaxOn_torusGain (hτ : 0 < τ) (ha : Measurable a)
     (ha01 : ∀ z, a z ∈ Set.Icc (0 : ℝ) 1) :
     ∃ μ ∈ smoothedTorus L τ, IsMaxOn (torusGain L a θ) (smoothedTorus L τ) μ := by
   obtain ⟨w, hw, -, he⟩ := exists_torusGaussian_dens (L := L) hτ
-  have habs (z) : |a z| ≤ 1 := abs_le.2 ⟨by linarith [(ha01 z).1], (ha01 z).2⟩
   let φ : C(ℝ, ℝ) := ⟨_, continuous_mul_log⟩
-  have hacc : Continuous fun P : ProbabilityMeasure (E ⧸ L.toAddSubgroup) =>
-      ∫ z, convDens w P z * a z ∂torusHaar L :=
-    (lipschitz_integral_mul ha habs).continuous.comp (continuous_convDens w)
-  have hent : Continuous fun P : ProbabilityMeasure (E ⧸ L.toAddSubgroup) =>
-      ∫ z, convDens w P z * log (convDens w P z) ∂torusHaar L :=
-    lipschitz_integral.continuous.comp (φ.continuous_postcomp.comp (continuous_convDens w))
   have hcont : Continuous fun P : ProbabilityMeasure (E ⧸ L.toAddSubgroup) =>
       torusGain L a θ (ofDens (torusHaar L) (convDens w P)) := by
     simp only [torusGain_ofDens (convDens_pos hw _)]
-    exact hacc.sub (hent.const_mul θ)
+    exact ((lipschitz_integral_mul ha fun z => abs_le_one_of_Icc (ha01 z)).continuous.comp
+      (continuous_convDens w)).sub
+      ((lipschitz_integral.continuous.comp (φ.continuous_postcomp.comp
+        (continuous_convDens w))).const_mul θ)
   obtain ⟨P, -, hP⟩ := isCompact_univ.exists_isMaxOn Set.univ_nonempty hcont.continuousOn
-  refine ⟨_, (mem_smoothedTorus_iff hw he).2 ⟨P, rfl⟩, fun μ hμ => ?_⟩
-  obtain ⟨Q, rfl⟩ := (mem_smoothedTorus_iff hw he).1 hμ
-  exact hP trivial
+  exact ⟨_, (mem_smoothedTorus_iff hw he).2 ⟨P, rfl⟩, fun _ hμ =>
+    let ⟨_, hQ⟩ := (mem_smoothedTorus_iff hw he).1 hμ; hQ ▸ hP trivial⟩
 
 private theorem ent_le_conv_smoothed (hτ : 0 < τ) (hμ : μ ∈ smoothedTorus L τ)
     (P : Measure (E ⧸ L.toAddSubgroup)) (hP : IsProbabilityMeasure P) :
     μ ∗ P ∈ smoothedTorus L τ ∧ torusEnt L μ ≤ torusEnt L (μ ∗ P) := by
-  constructor
-  · obtain ⟨Q, _, rfl⟩ := hμ
-    exact ⟨Q ∗ P, inferInstance, Measure.conv_assoc ..⟩
-  · obtain ⟨u, hu, -, rfl⟩ := exists_smoothed_ofDens hτ hμ
-    have hconv : ofDens (torusHaar L) u ∗ P = ofDens (torusHaar L) (convDens u ⟨P, hP⟩) :=
-      ofDens_conv hu ⟨P, hP⟩
-    rw [hconv, torusEnt_ofDens hu]
-    exact (neg_le_neg (ent_convDens hu _)).trans_eq (torusEnt_ofDens (convDens_pos hu _)).symm
+  refine ⟨let ⟨Q, _, hQ⟩ := hμ; ⟨Q ∗ P, inferInstance, hQ ▸ Measure.conv_assoc ..⟩, ?_⟩
+  obtain ⟨u, hu, -, rfl⟩ := exists_smoothed_ofDens hτ hμ
+  let Q : ProbabilityMeasure (E ⧸ L.toAddSubgroup) := ⟨P, hP⟩
+  rw [show P = (Q : Measure _) from rfl, ofDens_conv hu Q, torusEnt_ofDens hu,
+    torusEnt_ofDens (convDens_pos hu Q)]
+  exact neg_le_neg (ent_convDens hu Q)
+
+private theorem map_add_mem_smoothedTorus (hτ : 0 < τ) (hμ : μ ∈ smoothedTorus L τ)
+    (y : E ⧸ L.toAddSubgroup) : μ.map (· + y) ∈ smoothedTorus L τ := by
+  have _ := isProbabilityMeasure_of_mem_smoothedTorus hτ hμ
+  simpa only [Measure.conv_dirac] using (ent_le_conv_smoothed hτ hμ (.dirac y) inferInstance).1
 
 private theorem ent_map_add_smoothed (hτ : 0 < τ) (hμ : μ ∈ smoothedTorus L τ)
     (y : E ⧸ L.toAddSubgroup) : torusEnt L (μ.map (· + y)) = torusEnt L μ := by
@@ -564,32 +546,27 @@ private theorem ent_map_add_smoothed (hτ : 0 < τ) (hμ : μ ∈ smoothedTorus 
   let P : ProbabilityMeasure (E ⧸ L.toAddSubgroup) := ⟨.dirac y, inferInstance⟩
   have _ : SFinite (ofDens (torusHaar L) u) :=
     inferInstanceAs (SFinite ((torusHaar L).withDensity _))
-  have htr : (ofDens (torusHaar L) u).map (· + y) = ofDens (torusHaar L) (convDens u P) :=
-    (Measure.conv_dirac ..).symm.trans (ofDens_conv hu P)
-  have hval (z) : convDens u P z = u (z - y) := integral_dirac ..
-  rw [htr, torusEnt_ofDens (convDens_pos hu P), torusEnt_ofDens hu]
-  simp only [hval, ent_sub]
+  rw [(Measure.conv_dirac ..).symm.trans (ofDens_conv hu P), torusEnt_ofDens (convDens_pos hu P),
+    torusEnt_ofDens hu]
+  simp only [show ∀ z, convDens u P z = u (z - y) from fun _ => integral_dirac .., ent_sub]
 
 private theorem le_ent_torusGaussian (hτ : 0 < τ) :
     -log (ZLattice.gaussianMass (LinearMap.BilinForm.dualSubmodule (innerₗ E) L) (1 / τ) 0) ≤
       torusEnt L (torusGaussian L τ) := by
   obtain ⟨w, hw, hρ, he⟩ := exists_torusGaussian_dens (L := L) hτ
-  have _ : IsProbabilityMeasure (torusGaussian L τ) := isProbabilityMeasure_torusGaussian L hτ
-  have _ : IsProbabilityMeasure (ofDens (torusHaar L) w) := he ▸ inferInstance
+  have _ : IsProbabilityMeasure (ofDens (torusHaar L) w) :=
+    he ▸ isProbabilityMeasure_torusGaussian L hτ
   rw [he, torusEnt_ofDens hw, neg_le_neg_iff]
-  calc ∫ z, w z * log (w z) ∂torusHaar L
-      ≤ ∫ z, w z * log (ZLattice.gaussianMass
-          (LinearMap.BilinForm.dualSubmodule (innerₗ E) L) (1 / τ) 0) ∂torusHaar L :=
-        integral_mono (integrable_cont (by fun_prop)) (integrable_cont (by fun_prop)) fun z =>
-          mul_le_mul_of_nonneg_left (log_le_log (hw z) (hρ z)) (hw z).le
-    _ = _ := by rw [integral_mul_const, integral_eq_one hw, one_mul]
+  exact (integral_mono (integrable_cont (continuous_mul_log.comp w.continuous))
+    (integrable_cont (show Continuous fun z => w z * log _ from w.continuous.mul continuous_const))
+    fun z => mul_le_mul_of_nonneg_left (log_le_log (hw z) (hρ z)) (hw z).le).trans_eq
+    (by rw [integral_mul_const, integral_eq_one hw, one_mul])
 
 private theorem mul_kl_le_of_isMaxOn (hτ : 0 < τ) (ha : Measurable a)
     (ha01 : ∀ z, a z ∈ Set.Icc (0 : ℝ) 1) (hθ : 0 < θ) (hμ : μ ∈ smoothedTorus L τ)
     (hmax : IsMaxOn (torusGain L a θ) (smoothedTorus L τ) μ) (hμ' : μ' ∈ smoothedTorus L τ)
     (hle : torusEnt L μ ≤ torusEnt L μ') :
     θ * torusKL L μ' μ ≤ ∫ z, a z ∂μ - ∫ z, a z ∂μ' := by
-  have habs (z) : |a z| ≤ 1 := abs_le.2 ⟨by linarith [(ha01 z).1], (ha01 z).2⟩
   obtain ⟨u, hu, hmass, rfl⟩ := exists_smoothed_ofDens hτ hμ
   obtain ⟨v, hv, hmass', rfl⟩ := exists_smoothed_ofDens hτ hμ'
   rw [torusEnt_ofDens hu, torusEnt_ofDens hv] at hle
@@ -604,8 +581,9 @@ private theorem mul_kl_le_of_isMaxOn (hτ : 0 < τ) (ha : Measurable a)
     have hacc : ∫ z, c z * a z ∂torusHaar L =
         (1 - t) * ∫ z, u z * a z ∂torusHaar L + t * ∫ z, v z * a z ∂torusHaar L := by
       simp only [c, ContinuousMap.coe_mk, add_mul, mul_assoc]
-      rw [integral_add ((integrable_mul_bdd ha habs u).const_mul _)
-        ((integrable_mul_bdd ha habs v).const_mul _), integral_const_mul, integral_const_mul]
+      rw [integral_add ((integrable_mul_bdd ha (fun z => abs_le_one_of_Icc (ha01 z)) u).const_mul _)
+        ((integrable_mul_bdd ha (fun z => abs_le_one_of_Icc (ha01 z)) v).const_mul _),
+        integral_const_mul, integral_const_mul]
     rw [torusGain_ofDens hu, torusGain_ofDens (u := c) (mix_pos hu hv ht'), hacc] at hgain
     refine le_of_mul_le_mul_left ?_ ht.1
     change t * (θ * ∫ z, v z * log (v z / c z) ∂torusHaar L) ≤ _
@@ -629,22 +607,17 @@ theorem entropy_regularization_max (hτ : 0 < τ) (ha : Measurable a)
           (∀ y, μ.map (· + y) ∈ smoothedTorus L τ ∧ torusEnt L μ ≤ torusEnt L (μ.map (· + y))) ∧
           ∀ P : Measure (E ⧸ L.toAddSubgroup), IsProbabilityMeasure P →
             μ ∗ P ∈ smoothedTorus L τ ∧ torusEnt L μ ≤ torusEnt L (μ ∗ P) := by
-  have _ : IsProbabilityMeasure (torusGaussian L τ) := isProbabilityMeasure_torusGaussian L hτ
   refine ⟨exists_isMaxOn_torusGain hτ ha ha01,
-    fun μ hμ hmax => ⟨?_, fun μ' => mul_kl_le_of_isMaxOn hτ ha ha01 hθ hμ hmax, ?_,
+    fun μ hμ hmax => ⟨?_, fun _ => mul_kl_le_of_isMaxOn hτ ha ha01 hθ hμ hmax,
+      fun y => ⟨map_add_mem_smoothedTorus hτ hμ y, (ent_map_add_smoothed hτ hμ y).ge⟩,
       ent_le_conv_smoothed hτ hμ⟩⟩
-  · have hstart : _ ≤ _ := hmax (torusGaussian_mem_smoothedTorus hτ)
-    obtain ⟨u, -, -, he⟩ := exists_smoothed_ofDens hτ hμ
-    obtain ⟨P, _, hP⟩ := hμ
-    have _ : IsProbabilityMeasure μ := hP ▸ inferInstance
-    have hac : μ ≪ torusHaar L :=
-      he.symm ▸ (withDensity_absolutelyContinuous _ _ : ofDens (torusHaar L) u ≪ torusHaar L)
-    unfold torusGain at hstart
-    linarith [mul_nonpos_of_nonneg_of_nonpos hθ.le (torusEnt_nonpos L hac),
-      mul_le_mul_of_nonneg_left (le_ent_torusGaussian (L := L) hτ) hθ.le]
-  · refine fun y => ⟨?_, (ent_map_add_smoothed hτ hμ y).ge⟩
-    have ⟨Q, _, hQ⟩ := hμ
-    simpa [hQ, Measure.conv_dirac] using (ent_le_conv_smoothed hτ hμ (.dirac y) inferInstance).1
+  have hstart : _ ≤ _ := hmax (torusGaussian_mem_smoothedTorus hτ)
+  have _ := isProbabilityMeasure_of_mem_smoothedTorus hτ hμ
+  obtain ⟨u, -, -, rfl⟩ := exists_smoothed_ofDens hτ hμ
+  unfold torusGain at hstart
+  linarith [mul_nonpos_of_nonneg_of_nonpos hθ.le
+      (torusEnt_nonpos L (μ := ofDens (torusHaar L) u) (withDensity_absolutelyContinuous _ _)),
+    mul_le_mul_of_nonneg_left (le_ent_torusGaussian (L := L) hτ) hθ.le]
 
 private theorem one_lt_gaussianMass_of_adv (hτ : 0 < τ) (ha : Measurable a)
     (ha01 : ∀ z, a z ∈ Set.Icc (0 : ℝ) 1) (hδ : 0 < δ)
@@ -652,11 +625,9 @@ private theorem one_lt_gaussianMass_of_adv (hτ : 0 < τ) (ha : Measurable a)
     1 < ZLattice.gaussianMass (LinearMap.BilinForm.dualSubmodule (innerₗ E) L) (1 / τ) 0 := by
   by_contra! hle
   obtain ⟨w, hw, hρ, he⟩ := exists_torusGaussian_dens (L := L) hτ
-  have habs (z) : |a z| ≤ 1 := abs_le.2 ⟨by linarith [(ha01 z).1], (ha01 z).2⟩
-  have hno : ∫ z, w z * a z ∂torusHaar L ≤ ∫ z, a z ∂torusHaar L :=
-    integral_mono (integrable_mul_bdd ha habs w)
-      (Integrable.of_bound ha.aestronglyMeasurable 1 (.of_forall habs)) fun z =>
-        mul_le_of_le_one_left (ha01 z).1 ((hρ z).trans hle)
+  have hno := integral_mono (integrable_mul_bdd ha (fun z => abs_le_one_of_Icc (ha01 z)) w)
+    (Integrable.of_mem_Icc (μ := torusHaar L) 0 1 ha.aemeasurable (.of_forall ha01))
+    fun z => mul_le_of_le_one_left (ha01 z).1 ((hρ z).trans hle)
   rw [he, integral_ofDens hw] at hadv
   linarith
 
@@ -665,18 +636,15 @@ private theorem integral_map_add_lt_of_isMaxOn (hτ : 0 < τ) (ha : Measurable a
     (hmax : IsMaxOn (torusGain L a θ) (smoothedTorus L τ) μ)
     {y : E ⧸ L.toAddSubgroup} (hne : μ.map (· + y) ≠ μ) :
     ∫ z, a z ∂μ.map (· + y) < ∫ z, a z ∂μ := by
-  have hmem : μ.map (· + y) ∈ smoothedTorus L τ := by
-    have _ := isProbabilityMeasure_torusGaussian L hτ
-    have ⟨Q, _, hQ⟩ := hμ
-    simpa [hQ, Measure.conv_dirac] using (ent_le_conv_smoothed hτ hμ (.dirac y) inferInstance).1
-  have hle : torusEnt L μ ≤ torusEnt L (μ.map (· + y)) := (ent_map_add_smoothed hτ hμ y).ge
+  have hmem := map_add_mem_smoothedTorus hτ hμ y
   have hkl : 0 < torusKL L (μ.map (· + y)) μ := by
     obtain ⟨u, hu, hmass, eu⟩ := exists_smoothed_ofDens hτ hμ
     obtain ⟨v, hv, hmass', ev⟩ := exists_smoothed_ofDens hτ hmem
     obtain ⟨hnn, hstrict⟩ := gibbs_ofDens hv hu (hmass'.trans hmass.symm)
     rw [← torusKL_ofDens hv hu, ← eu, ← ev] at hnn hstrict
     exact hnn.lt_of_ne' fun hzero => hne (hstrict hzero)
-  linarith [mul_kl_le_of_isMaxOn hτ ha ha01 hθ hμ hmax hmem hle, mul_pos hθ hkl]
+  linarith [mul_kl_le_of_isMaxOn hτ ha ha01 hθ hμ hmax hmem (ent_map_add_smoothed hτ hμ y).ge,
+    mul_pos hθ hkl]
 
 /-- Paper 3 Section 13.3: at `θ = δ / (2 * log ρ_{1/τ}(L*))`, every maximizer preserves advantage at
 least `δ / 2` and strictly beats every non-stabilizing translate. -/
@@ -692,13 +660,13 @@ theorem entropy_regularization_strict (hτ : 0 < τ) (ha : Measurable a)
       (LinearMap.BilinForm.dualSubmodule (innerₗ E) L) (1 / τ) 0) :=
     log_pos (one_lt_gaussianMass_of_adv hτ ha ha01 hδ hadv)
   have hpos : 0 < θ := hθ ▸ by positivity
+  obtain ⟨hkeep, -, -, -⟩ := (entropy_regularization_max hτ ha ha01 hadv hpos).2 μ hμ hmax
   have hhalf : δ / 2 = δ - θ * log (ZLattice.gaussianMass
       (LinearMap.BilinForm.dualSubmodule (innerₗ E) L) (1 / τ) 0) := by
     rw [hθ]
     field_simp
     ring
-  obtain ⟨hkeep, -, -, -⟩ := (entropy_regularization_max hτ ha ha01 hadv hpos).2 μ hμ hmax
-  exact ⟨hhalf ▸ hkeep, fun _ => integral_map_add_lt_of_isMaxOn hτ ha ha01 hpos hμ hmax⟩
+  exact ⟨hhalf.trans_le hkeep, fun _ => integral_map_add_lt_of_isMaxOn hτ ha ha01 hpos hμ hmax⟩
 
 /-- Paper 3 Section 13.3: for any `θ > 0`, modulo the stabilizer subgroup `H` of a maximizer `μ`,
 the translated acceptance mean `m(y + H) = ∫ a ∂(μ.map (· + y))` has a strict unique maximum at
@@ -709,17 +677,15 @@ theorem entropy_regularization_unique_max_quotient (hτ : 0 < τ) (ha : Measurab
     ∃ H : AddSubgroup (E ⧸ L.toAddSubgroup), (∀ y, y ∈ H ↔ μ.map (· + y) = μ) ∧
       ∃ m : (E ⧸ L.toAddSubgroup) ⧸ H → ℝ,
         (∀ y : E ⧸ L.toAddSubgroup, m y = ∫ z, a z ∂μ.map (· + y)) ∧ ∀ c ≠ 0, m c < m 0 := by
-  have hsame (y y' : E ⧸ L.toAddSubgroup) (h : -y + y' ∈ stabilizer μ) :
-      μ.map (· + y) = μ.map (· + y') := by
-    rw [← add_neg_cancel_left y y', add_comm y, ← map_add_map_add, h]
   refine ⟨stabilizer μ, fun _ => Iff.rfl,
-    Quotient.lift (fun y => ∫ z, a z ∂μ.map (· + y))
-      fun y y' h => by rw [hsame y y' (QuotientAddGroup.leftRel_apply.1 h)],
+    Quotient.lift (fun y => ∫ z, a z ∂μ.map (· + y)) fun y y' h => congrArg (∫ z, a z ∂·) <| by
+      rw [← add_neg_cancel_left y y', add_comm y, ← map_add_map_add,
+        QuotientAddGroup.leftRel_apply.1 h],
     fun _ => rfl, fun c hne => ?_⟩
   obtain ⟨y, rfl⟩ := QuotientAddGroup.mk_surjective c
-  have hlt := integral_map_add_lt_of_isMaxOn hτ ha ha01 hθ hμ hmax fun hfix =>
-    hne ((QuotientAddGroup.eq_zero_iff y).2 hfix)
-  exact hlt.trans_eq (congrArg (∫ z, a z ∂·) (stabilizer μ).zero_mem.symm)
+  exact (integral_map_add_lt_of_isMaxOn hτ ha ha01 hθ hμ hmax fun hfix =>
+    hne ((QuotientAddGroup.eq_zero_iff y).2 hfix)).trans_eq
+    (congrArg (∫ z, a z ∂·) (stabilizer μ).zero_mem.symm)
 
 /-- Paper 3 Section 5.2: if the two-sided advantage at width `τ` is at least `δ > 0`, there exists a
 Gaussian-smoothed measure `μ ∈ smoothedTorus L τ` with two-sided advantage at least `δ / 2` whose
@@ -729,39 +695,30 @@ theorem exists_smoothed_half_advantage (hτ : 0 < τ) (ha : Measurable a)
     (hadv : δ ≤ |∫ z, a z ∂torusGaussian L τ - ∫ z, a z ∂torusHaar L|) :
     ∃ μ ∈ smoothedTorus L τ, δ / 2 ≤ |∫ z, a z ∂μ - ∫ z, a z ∂torusHaar L| ∧
       ∀ y, μ.map (· + y) ≠ μ → ∫ z, a z ∂μ.map (· + y) ≠ ∫ z, a z ∂μ := by
-  have _ : IsProbabilityMeasure (torusGaussian L τ) := isProbabilityMeasure_torusGaussian L hτ
-  have hsub (ν : Measure (E ⧸ L.toAddSubgroup)) [IsProbabilityMeasure ν] :
-      ∫ z, (1 - a z) ∂ν = 1 - ∫ z, a z ∂ν := by
-    have habs (z) : |a z| ≤ 1 := abs_le.2 ⟨by linarith [(ha01 z).1], (ha01 z).2⟩
-    rw [integral_sub (integrable_const _)
-      (Integrable.of_bound ha.aestronglyMeasurable 1 (.of_forall habs)),
-      integral_const, probReal_univ, one_smul]
-  rcases le_abs'.1 hadv with hbelow | habove
-  · have ha' : Measurable fun z => 1 - a z := measurable_const.sub ha
-    have ha01' (z) : 1 - a z ∈ Set.Icc (0 : ℝ) 1 :=
-      ⟨by linarith [(ha01 z).2], by linarith [(ha01 z).1]⟩
-    have hadv' : δ ≤ ∫ z, (1 - a z) ∂torusGaussian L τ - ∫ z, (1 - a z) ∂torusHaar L := by
-      rw [hsub, hsub]
-      linarith
+  have hpos {b : E ⧸ L.toAddSubgroup → ℝ} (hb : Measurable b) (hb01 : ∀ z, b z ∈ Set.Icc (0 : ℝ) 1)
+      (h : δ ≤ ∫ z, b z ∂torusGaussian L τ - ∫ z, b z ∂torusHaar L) :
+      ∃ μ ∈ smoothedTorus L τ, δ / 2 ≤ ∫ z, b z ∂μ - ∫ z, b z ∂torusHaar L ∧
+        ∀ y, μ.map (· + y) ≠ μ → ∫ z, b z ∂μ.map (· + y) < ∫ z, b z ∂μ := by
     obtain ⟨μ, hμ, hmax⟩ := exists_isMaxOn_torusGain
       (θ := δ / (2 * log (ZLattice.gaussianMass
-        (LinearMap.BilinForm.dualSubmodule (innerₗ E) L) (1 / τ) 0))) hτ ha' ha01'
-    obtain ⟨hkeep, hstrict⟩ := entropy_regularization_strict hτ ha' ha01' hadv' hδ rfl hμ hmax
-    have ⟨P, _, hP⟩ := hμ
-    have _ : IsProbabilityMeasure μ := hP ▸ inferInstance
-    refine ⟨μ, hμ, ?_, fun y hne => ?_⟩
-    · rw [hsub, hsub] at hkeep
-      exact le_abs'.2 (.inl (by linarith))
-    · have _ : IsProbabilityMeasure (μ.map (· + y)) :=
-        ⟨by rw [Measure.map_apply (measurable_add_const y) MeasurableSet.univ,
-          Set.preimage_univ, measure_univ]⟩
-      have hlt := hstrict y hne
-      rw [hsub, hsub] at hlt
-      exact (by linarith : ∫ z, a z ∂μ < ∫ z, a z ∂μ.map (· + y)).ne'
-  · obtain ⟨μ, hμ, hmax⟩ := exists_isMaxOn_torusGain
-      (θ := δ / (2 * log (ZLattice.gaussianMass
-        (LinearMap.BilinForm.dualSubmodule (innerₗ E) L) (1 / τ) 0))) hτ ha ha01
-    obtain ⟨hkeep, hstrict⟩ := entropy_regularization_strict hτ ha ha01 habove hδ rfl hμ hmax
+        (LinearMap.BilinForm.dualSubmodule (innerₗ E) L) (1 / τ) 0))) hτ hb hb01
+    exact ⟨μ, hμ, entropy_regularization_strict hτ hb hb01 h hδ rfl hμ hmax⟩
+  rcases le_abs'.1 hadv with hbelow | habove
+  · have hsub (ν : Measure (E ⧸ L.toAddSubgroup)) [IsProbabilityMeasure ν] :
+        ∫ z, (1 - a z) ∂ν = 1 - ∫ z, a z ∂ν := by
+      rw [integral_sub (integrable_const _)
+          (Integrable.of_mem_Icc 0 1 ha.aemeasurable (.of_forall ha01)),
+        integral_const, probReal_univ, one_smul]
+    have _ := isProbabilityMeasure_torusGaussian L hτ
+    obtain ⟨μ, hμ, hkeep, hstrict⟩ := hpos (b := fun z => 1 - a z) (measurable_const.sub ha)
+      (fun z => ⟨by linarith [(ha01 z).2], by linarith [(ha01 z).1]⟩)
+      (by rw [hsub, hsub]; linarith)
+    have _ := isProbabilityMeasure_of_mem_smoothedTorus hτ hμ
+    refine ⟨μ, hμ, le_abs'.2 (.inl (by rw [hsub, hsub] at hkeep; linarith)), fun y hne => ?_⟩
+    have hlt := hstrict y hne
+    rw [hsub, hsub] at hlt
+    exact (by linarith : ∫ z, a z ∂μ < ∫ z, a z ∂μ.map (· + y)).ne'
+  · obtain ⟨μ, hμ, hkeep, hstrict⟩ := hpos ha ha01 habove
     exact ⟨μ, hμ, hkeep.trans (le_abs_self _), fun y hne => (hstrict y hne).ne⟩
 
 private def torusChar (d : LinearMap.BilinForm.dualSubmodule (innerₗ E) L) :
@@ -812,14 +769,15 @@ theorem exists_entropy_max_not_gaussian [Nontrivial E] (hτ : 0 < τ) :
   let d : LinearMap.BilinForm.dualSubmodule (innerₗ E) L := ⟨d₀, hd₀_mem⟩
   let a := Cslib.Crypto.dualTestMod L (d + d)
   let δ := exp (-Real.pi * τ ^ 2 * ‖((d + d : _) : E)‖ ^ 2) / 2
-  have h2d_ne : ((d + d : _) : E) ≠ 0 :=
-    show d₀ + d₀ ≠ 0 from (two_smul ℝ d₀).symm ▸ smul_ne_zero two_ne_zero hd₀_ne
   have ha : Measurable a := Cslib.Crypto.measurable_dualTestMod L (d + d)
-  have ha01 (z) : a z ∈ Set.Icc (0 : ℝ) 1 := by
-    induction z using QuotientAddGroup.induction_on with | H x
-    exact ⟨Cslib.Crypto.dualTest_nonneg _ x, Cslib.Crypto.dualTest_le_one _ x⟩
+  have ha01 (z) : a z ∈ Set.Icc (0 : ℝ) 1 := QuotientAddGroup.induction_on z fun x =>
+    ⟨Cslib.Crypto.dualTest_nonneg _ x, Cslib.Crypto.dualTest_le_one _ x⟩
   have hadv : δ ≤ ∫ z, a z ∂torusGaussian L τ - ∫ z, a z ∂torusHaar L :=
-    (Cslib.Crypto.dualTestMod_advantage L (d + d) h2d_ne
+    (Cslib.Crypto.dualTestMod_advantage L (d + d)
+      (show ((d + d : _) : E) ≠ 0 from by
+        change d₀ + d₀ ≠ 0
+        rw [← two_smul ℝ]
+        exact smul_ne_zero two_ne_zero hd₀_ne)
       (isAddFundamentalDomain_chooseBasis L) τ hτ).ge
   refine ⟨a, δ, ha, ha01, by positivity, hadv, fun θ hθ =>
     ⟨exists_isMaxOn_torusGain hτ ha ha01, fun μ hμ hmax γ _ hEq => ?_⟩⟩
@@ -827,13 +785,9 @@ theorem exists_entropy_max_not_gaussian [Nontrivial E] (hτ : 0 < τ) :
   let y : E ⧸ L.toAddSubgroup := QuotientAddGroup.mk y₀
   have hdy : ⟪d₀, y₀⟫ = 1 / 2 := by
     rw [real_inner_smul_right, real_inner_self_eq_norm_sq]
-    have hnorm : ‖d₀‖ ≠ 0 := norm_ne_zero_iff.2 hd₀_ne
-    field_simp
-  have hshift (z : E ⧸ L.toAddSubgroup) : a (z + y) = a z := by
-    induction z using QuotientAddGroup.induction_on with | H x
-    dsimp only [a, y]
-    rw [← QuotientAddGroup.mk_add, Cslib.Crypto.dualTestMod_mk, Cslib.Crypto.dualTestMod_mk,
-      Cslib.Crypto.dualTest, Cslib.Crypto.dualTest]
+    field_simp [norm_ne_zero_iff.2 hd₀_ne]
+  have hshift (z : E ⧸ L.toAddSubgroup) : a (z + y) = a z :=
+    QuotientAddGroup.induction_on z fun x => by
     change (1 + cos (2 * Real.pi * ⟪d₀ + d₀, x + y₀⟫)) / 2 =
       (1 + cos (2 * Real.pi * ⟪d₀ + d₀, x⟫)) / 2
     rw [inner_add_right, inner_add_left, inner_add_left, hdy,
@@ -845,22 +799,19 @@ theorem exists_entropy_max_not_gaussian [Nontrivial E] (hτ : 0 < τ) :
   have hhalf : torusChar d y = -1 := by
     change Complex.exp (2 * Real.pi * Complex.I * ⟪d₀, y₀⟫) = -1
     rw [hdy, show (2 * Real.pi * Complex.I * ((1 / 2 : ℝ) : ℂ)) = Real.pi * Complex.I by
-      push_cast
-      ring, Complex.exp_pi_mul_I]
+      push_cast; ring, Complex.exp_pi_mul_I]
   have hzero : ∫ z, torusChar d z ∂μ = 0 := by
     have hneg : ∫ z, torusChar d z ∂μ.map (· + y) = -∫ z, torusChar d z ∂μ := by
       rw [integral_map (by fun_prop) (continuous_torusChar d).aestronglyMeasurable]
       simp only [torusChar_add, hhalf, mul_neg, mul_one, integral_neg]
     rwa [hfix, eq_neg_iff_add_eq_zero, add_self_eq_zero] at hneg
   rw [hEq, integral_map QuotientAddGroup.measurable_coe.aemeasurable
-    (continuous_torusChar d).aestronglyMeasurable] at hzero
-  have hchar : ∫ x, torusChar d (QuotientAddGroup.mk x) ∂γ = charFun γ ((2 * Real.pi) • d₀) := by
-    rw [charFun_apply]
-    refine integral_congr_ae (.of_forall fun x => congrArg Complex.exp ?_)
-    rw [inner_smul_right, real_inner_comm x d₀]
-    push_cast
-    ring
-  rw [hchar, IsGaussian.charFun_eq] at hzero
+      (continuous_torusChar d).aestronglyMeasurable,
+    show ∫ x, torusChar d (QuotientAddGroup.mk x) ∂γ = charFun γ ((2 * Real.pi) • d₀) by
+      rw [charFun_apply]
+      exact integral_congr_ae (.of_forall fun x => congrArg Complex.exp <| by
+        rw [inner_smul_right, real_inner_comm x d₀]; push_cast; ring),
+    IsGaussian.charFun_eq] at hzero
   exact Complex.exp_ne_zero _ hzero
 
 end EntropyMax

@@ -83,7 +83,8 @@ namespace Cslib.Crypto.LWE.AdaptiveHybrids
 open MeasureTheory ProbabilityTheory Matrix Real
 open scoped ENNReal NNReal
 
-private instance instDiscreteMeasurableSpaceZMod (q : ℕ) : DiscreteMeasurableSpace (ZMod q) :=
+/-- Discrete measurable space on `ZMod q`. -/
+scoped instance instDiscreteMeasurableSpaceZMod (q : ℕ) : DiscreteMeasurableSpace (ZMod q) :=
   ⟨fun _ => trivial⟩
 
 private instance instMeasurableSingletonClassMatrix {m n α : Type*} [Finite m] [Finite n]
@@ -103,80 +104,45 @@ section MeasureHelpers
 
 variable {α β : Type*} [MeasurableSpace α] [MeasurableSpace β]
 
+open Classical in
+private theorem uniformOn_singleton_apply [DiscreteMeasurableSpace α]
+    {s : Set α} (a : α) : uniformOn s {a} = if a ∈ s then ((s.encard : ℝ≥0∞))⁻¹ else 0 := by
+  rw [uniformOn, cond_apply .of_discrete, Measure.count_apply .of_discrete]
+  by_cases ha : a ∈ s
+  · simp [ha]
+  · simp [ha, Set.inter_singleton_eq_empty.2 ha]
+
 /-- Pushing forward a finite uniform measure along a bijection on its support. -/
 private theorem uniformOn_map_bijOn [DiscreteMeasurableSpace α] [DiscreteMeasurableSpace β]
     {s : Set α} {t : Set β} {f : α → β} (hf : Set.BijOn f s t) :
     (uniformOn s).map f = uniformOn t := by
-  by_cases hs : s.Finite
-  · have ht : t.Finite := (hs.image f).subset (by rw [← hf.image_eq])
-    have hsA (A : Set β) : (s ∩ f ⁻¹' A).Finite := hs.subset Set.inter_subset_left
-    have htA (A : Set β) : (t ∩ A).Finite := ht.subset Set.inter_subset_left
-    refine Measure.ext fun A _ => ?_
-    rw [Measure.map_apply .of_discrete .of_discrete, uniformOn, uniformOn,
-      cond_apply hs.measurableSet, cond_apply ht.measurableSet,
-      Measure.count_apply_finite _ (hsA A), Measure.count_apply_finite _ (htA A),
-      Measure.count_apply_finite s hs, Measure.count_apply_finite t ht]
-    have hinter : (s ∩ f ⁻¹' A).ncard = (t ∩ A).ncard := by
-      refine Set.BijOn.ncard_eq ⟨fun x hx => ⟨hf.1 hx.1, hx.2⟩,
-        hf.2.1.mono Set.inter_subset_left, fun y hy => ?_⟩
-      obtain ⟨x, hx, rfl⟩ := hf.2.2 hy.1
-      exact ⟨x, ⟨hx, hy.2⟩, rfl⟩
-    have hcard' : (hs.toFinset.card : ℝ≥0∞) = (ht.toFinset.card : ℝ≥0∞) := by
-      rw [← Set.ncard_eq_toFinset_card s hs, ← Set.ncard_eq_toFinset_card t ht, hf.ncard_eq]
-    have hinter' : ((hsA A).toFinset.card : ℝ≥0∞) = ((htA A).toFinset.card : ℝ≥0∞) := by
-      rw [← Set.ncard_eq_toFinset_card _ (hsA A), ← Set.ncard_eq_toFinset_card _ (htA A), hinter]
-    rw [hcard', hinter']
-  · have ht : ¬t.Finite := fun ht => hs <|
-      (Set.Finite.of_finite_image (ht.subset (by rw [hf.image_eq])) hf.2.1)
-    rw [uniformOn_eq_zero.2 (Or.inl hs), uniformOn_eq_zero.2 (Or.inl ht), Measure.map_zero]
+  refine Measure.ext fun A _ => ?_
+  have himg : f '' (s ∩ f ⁻¹' A) = t ∩ A := by rw [Set.image_inter_preimage, hf.image_eq]
+  rw [Measure.map_apply .of_discrete .of_discrete, uniformOn, uniformOn,
+    cond_apply .of_discrete, cond_apply .of_discrete,
+    Measure.count_apply .of_discrete, Measure.count_apply .of_discrete,
+    Measure.count_apply .of_discrete, Measure.count_apply .of_discrete,
+    ← himg, ← hf.image_eq, hf.2.1.encard_image, (hf.2.1.mono Set.inter_subset_left).encard_image]
 
 /-- Product of two uniform measures on finite sets is uniform on the product set. -/
 private theorem uniformOn_prod [Countable α] [Countable β]
     [DiscreteMeasurableSpace α] [DiscreteMeasurableSpace β]
     {s : Set α} {t : Set β} (hs : s.Finite) (ht : t.Finite) :
     (uniformOn s).prod (uniformOn t) = uniformOn (s ×ˢ t) := by
-  have : SigmaFinite (uniformOn t) := by
-    rcases t.eq_empty_or_nonempty with rfl | hne
-    · rw [uniformOn_empty_meas]
-      infer_instance
-    · have := isProbabilityMeasure_uniformOn ht hne
-      infer_instance
-  refine Measure.ext_of_singleton fun p => ?_
-  rw [← Set.singleton_prod_singleton, Measure.prod_prod]
-  simp only [uniformOn, cond_apply hs.measurableSet, cond_apply ht.measurableSet,
-    cond_apply (hs.prod ht).measurableSet, Measure.count_apply_finite s hs,
-    Measure.count_apply_finite t ht, Measure.count_apply_finite (s ×ˢ t) (hs.prod ht)]
-  by_cases hp : p ∈ s ×ˢ t
-  · have h1 : s ∩ {p.1} = {p.1} := Set.inter_eq_right.2 (Set.singleton_subset_iff.2 hp.1)
-    have h2 : t ∩ {p.2} = {p.2} := Set.inter_eq_right.2 (Set.singleton_subset_iff.2 hp.2)
-    have h3 : s ×ˢ t ∩ {p.1} ×ˢ {p.2} = {p} := by
-      rw [Set.singleton_prod_singleton]
-      exact Set.inter_eq_right.2 (Set.singleton_subset_iff.2 hp)
-    rw [h1, h2, h3, Measure.count_singleton, Measure.count_singleton, Measure.count_singleton,
-      mul_one, mul_one, mul_one,
-      ← ENNReal.mul_inv (Or.inr (ENNReal.natCast_ne_top _)) (Or.inl (ENNReal.natCast_ne_top _)),
-      ← Nat.cast_mul, ← Finset.card_product]
-    congr 3
-    ext ⟨a, b⟩
-    simp [Set.Finite.mem_toFinset]
-  · have h3 : s ×ˢ t ∩ {p.1} ×ˢ {p.2} = ∅ := by
-      rw [Set.singleton_prod_singleton]
-      exact Set.disjoint_iff_inter_eq_empty.1 (Set.disjoint_singleton_right.2 hp)
-    rw [h3, measure_empty, mul_zero]
-    rcases not_and_or.1 hp with h1 | h2
-    · rw [Set.disjoint_iff_inter_eq_empty.1 (Set.disjoint_singleton_right.2 h1),
-        measure_empty, mul_zero, zero_mul]
-    · rw [Set.disjoint_iff_inter_eq_empty.1 (Set.disjoint_singleton_right.2 h2),
-        measure_empty, mul_zero, mul_zero]
+  refine Measure.ext_of_singleton fun ⟨a, b⟩ => ?_
+  rw [← Set.singleton_prod_singleton, Measure.prod_prod, Set.singleton_prod_singleton,
+    uniformOn_singleton_apply, uniformOn_singleton_apply, uniformOn_singleton_apply,
+    Set.mem_prod, Set.encard_prod, ENat.toENNReal_mul]
+  have hs' : (s.encard : ℝ≥0∞) ≠ ⊤ := by simpa [ENat.toENNReal_eq_top] using hs.encard_lt_top.ne
+  have ht' : (t.encard : ℝ≥0∞) ≠ ⊤ := by simpa [ENat.toENNReal_eq_top] using ht.encard_lt_top.ne
+  by_cases ha : a ∈ s <;> by_cases hb : b ∈ t <;>
+    simp [ha, hb, ENNReal.mul_inv (Or.inr ht') (Or.inl hs')]
 
 /-- Almost every point under `uniformOn s` lies in `s` when `s` is finite. -/
 private theorem ae_mem_uniformOn [DiscreteMeasurableSpace α] {s : Set α} (hs : s.Finite) :
     ∀ᵐ x ∂uniformOn s, x ∈ s := by
-  rw [ae_iff, uniformOn, cond_apply hs.measurableSet]
-  have hempty : s ∩ {a | a ∉ s} = ∅ := by
-    ext x
-    simp
-  rw [hempty, measure_empty, mul_zero]
+  rw [ae_iff, uniformOn_eq_zero_iff hs]
+  exact Set.inter_compl_self s
 
 /-- A probability measure on a finite type giving equal mass to all singletons is `uniformOn univ`.
 -/
@@ -185,27 +151,14 @@ private theorem eq_uniformOn_univ [Finite α] [DiscreteMeasurableSpace α] (μ :
     μ = uniformOn Set.univ := by
   have := Fintype.ofFinite α
   have : Nonempty α := nonempty_of_isProbabilityMeasure μ
-  let a₀ : α := Classical.arbitrary α
-  have hsum : (Fintype.card α : ℝ≥0∞) * μ {a₀} = 1 := by
-    calc (Fintype.card α : ℝ≥0∞) * μ {a₀}
-        = ∑ _a : α, μ {a₀} := by rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
-      _ = ∑ a : α, μ {a} := Finset.sum_congr rfl fun a _ => h a₀ a
-      _ = μ (⋃ a ∈ (Finset.univ : Finset α), {a}) := by
-          rw [measure_biUnion_finset (fun _ _ _ _ hxy => Set.disjoint_singleton.2 hxy)
-            (fun _ _ => .of_discrete)]
-      _ = μ Set.univ := by
-          congr 1
-          ext x
-          simp
-      _ = 1 := measure_univ
-  have hcard : (Fintype.card α : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.2 Fintype.card_ne_zero
-  have hμ : μ {a₀} = (Fintype.card α : ℝ≥0∞)⁻¹ := by
-    rw [← ENNReal.mul_left_inj hcard (ENNReal.natCast_ne_top _), mul_comm (μ {a₀}), hsum,
-      ENNReal.inv_mul_cancel hcard (ENNReal.natCast_ne_top _)]
   refine Measure.ext_of_singleton fun a => ?_
-  rw [h a a₀, hμ, uniformOn, cond_apply .univ, Set.univ_inter, Measure.count_singleton, mul_one,
-    Measure.count_apply_finite Set.univ Set.finite_univ, Set.Finite.toFinset_univ,
-    Finset.card_univ]
+  have hsum : μ {a} * (Fintype.card α : ℝ≥0∞) = 1 := by
+    rw [mul_comm, ← nsmul_eq_mul, ← Finset.card_univ, ← Finset.sum_const,
+      Finset.sum_congr rfl fun b _ => h a b, ← measure_biUnion_finset
+        (fun _ _ _ _ hne => Set.disjoint_singleton.2 hne) (fun _ _ => .of_discrete),
+      show (⋃ b ∈ (Finset.univ : Finset α), ({b} : Set α)) = Set.univ by ext; simp, measure_univ]
+  rw [uniformOn_univ, Measure.count_singleton, one_div]
+  exact ENNReal.eq_inv_of_mul_eq_one_left hsum
 
 end MeasureHelpers
 
@@ -307,12 +260,8 @@ theorem measurePreserving_roundModQ :
     ← measure_preimage_add_right _ (incl (b - a)) (roundModQ ⁻¹' {b})]
   congr 1 with x
   simp only [Set.mem_preimage, Set.mem_singleton_iff, roundModQ_add_incl]
-  constructor <;> intro h
-  · rw [h]
-    abel
-  · calc roundModQ x = roundModQ x + (b - a) - (b - a) := by abel
-      _ = b - (b - a) := by rw [h]
-      _ = a := by abel
+  exact ⟨fun h => by rw [h]; abel,
+    fun h => by rw [← add_sub_cancel_right (roundModQ x) (b - a), h]; abel⟩
 
 /-- The uniform sample distribution `ℛ_{k+1}` on `(ℤ_q^n)^k × ℝ/qℤ`. -/
 @[expose] noncomputable def uniformSample (k n q : ℕ) [NeZero q] : Measure (HybridSample k n q) :=
@@ -340,24 +289,28 @@ errors (Paper 4, Definition 1.1(c), where `w = α q`). -/
       (uniformOn (Set.univ : Set (ι → ZMod q))).prod (widthGaussian w))).map
     fun x l => ((x.2 l).1, (x.2 l).1 ⬝ᵥ x.1 + (round (x.2 l).2 : ℤ))
 
+/-- Measurability of the map constructing `m` rounded-Gaussian LWE samples from a secret and
+independent `(a_l, e_l)` pairs. -/
+theorem measurable_roundedLWE_map {ι : Type*} [Fintype ι] {m q : ℕ} :
+    Measurable fun x : (ι → ZMod q) × (Fin m → (ι → ZMod q) × ℝ) =>
+      fun l : Fin m => ((x.2 l).1, (x.2 l).1 ⬝ᵥ x.1 + (round (x.2 l).2 : ℤ)) := by
+  have : Countable (ZMod q) := by
+    cases q
+    · exact inferInstanceAs (Countable ℤ)
+    · infer_instance
+  exact Measurable.of_eval fun l =>
+    let hfst := measurable_fst.comp ((measurable_pi_apply l).comp measurable_snd)
+    hfst.prodMk <|
+      ((Measurable.of_discrete (f := fun p : (ι → ZMod q) × (ι → ZMod q) => p.1 ⬝ᵥ p.2)).comp
+        (hfst.prodMk measurable_fst)).add
+        ((Measurable.of_discrete (f := ((↑) : ℤ → ZMod q))).comp
+          (measurable_round.comp (measurable_snd.comp
+            ((measurable_pi_apply l).comp measurable_snd))))
+
 instance isProbabilityMeasure_roundedLWE {ι : Type*} [Fintype ι] (m q : ℕ) [NeZero q] (w : ℝ) :
     IsProbabilityMeasure (roundedLWE ι m q w) := by
-  have hmeas : Measurable (fun x : (ι → ZMod q) × (Fin m → (ι → ZMod q) × ℝ) =>
-      fun l : Fin m => ((x.2 l).1, (x.2 l).1 ⬝ᵥ x.1 + (round (x.2 l).2 : ℤ))) := by
-    refine Measurable.of_eval fun l => ?_
-    have hfst : Measurable fun x : (ι → ZMod q) × (Fin m → (ι → ZMod q) × ℝ) => (x.2 l).1 :=
-      measurable_fst.comp ((measurable_pi_apply l).comp measurable_snd)
-    have hdot : Measurable fun x : (ι → ZMod q) × (Fin m → (ι → ZMod q) × ℝ) =>
-        (x.2 l).1 ⬝ᵥ x.1 :=
-      (Measurable.of_discrete (f := fun p : (ι → ZMod q) × (ι → ZMod q) => p.1 ⬝ᵥ p.2)).comp
-        (hfst.prodMk measurable_fst)
-    have herr : Measurable fun x : (ι → ZMod q) × (Fin m → (ι → ZMod q) × ℝ) =>
-        ((round (x.2 l).2 : ℤ) : ZMod q) :=
-      (Measurable.of_discrete (f := ((↑) : ℤ → ZMod q))).comp
-        (measurable_round.comp
-          (measurable_snd.comp ((measurable_pi_apply l).comp measurable_snd)))
-    exact hfst.prodMk (hdot.add herr)
-  exact ⟨by rw [roundedLWE, Measure.map_apply hmeas .univ, Set.preimage_univ, measure_univ]⟩
+  unfold roundedLWE
+  infer_instance
 
 end Samples
 
@@ -403,13 +356,9 @@ private theorem blockTriangular_det_one {m α R : Type*} [Fintype m] [DecidableE
   have htri : M.BlockTriangular f := fun a b hlt => by
     rw [hM a b hlt.le, Matrix.one_apply_ne fun e => hlt.ne (by rw [e])]
   have hdiag (i) : M.toSquareBlock f i = 1 := ext fun a b => by
-    rw [Matrix.toSquareBlock_def, Matrix.toBlock_apply, hM a.val b.val
-      (b.property.trans a.property.symm).le, Matrix.one_apply, Matrix.one_apply]
-    by_cases hab : a = b
-    · subst hab
-      simp
-    · have hval : a.val ≠ b.val := fun h => hab (Subtype.ext h)
-      simp [hab, hval]
+    rw [Matrix.toSquareBlock_def, Matrix.toBlock_apply,
+      hM a.val b.val (b.property.trans a.property.symm).le, Matrix.one_apply, Matrix.one_apply]
+    simp [Subtype.ext_iff]
   simp only [htri.det, hdiag, det_one, Finset.prod_const_one]
 
 theorem blockUnitri_det {E} (hE : E ∈ BlockUnitri k n q) : E.det = 1 :=
@@ -468,22 +417,17 @@ omit [NeZero q] in
 theorem exists_subgroup_blockUnitri (k n q : ℕ) :
     ∃ G : Subgroup (GL ((Fin k × Fin n) ⊕ Unit) (ZMod q)),
       Units.val '' (G : Set _) = BlockUnitri k n q := by
-  have hone : (1 : Matrix _ _ (ZMod q)) ∈ BlockUnitri k n q := fun _ _ _ => rfl
   have hle_k (a : (Fin k × Fin n) ⊕ Unit) : blockIndex a ≤ k := by
-    rcases a with ⟨⟨i, hi⟩, _⟩ | ⟨⟩
-    · exact hi.le
-    · exact le_rfl
+    rcases a with ⟨⟨_, hi⟩, _⟩ | ⟨⟩ <;> simp only [blockIndex, Sum.elim_inl, Sum.elim_inr] <;> omega
   have hinv {E : GL _ (ZMod q)} (hE : E.val ∈ BlockUnitri k n q) :
       E⁻¹.val ∈ BlockUnitri k n q := by
     suffices ∀ d a b, k - blockIndex a = d → blockIndex b ≤ blockIndex a →
-        E⁻¹.val a b = (1 : Matrix _ _ (ZMod q)) a b from
-      fun a b hle => this (k - blockIndex a) a b rfl hle
+        E⁻¹.val a b = (1 : Matrix _ _ (ZMod q)) a b from fun a b => this _ a b rfl
     intro d
     induction d using Nat.strong_induction_on with
     | ind d ih =>
       intro a b hd hle
-      have hmul : (E.val * E⁻¹.val) a b = (1 : Matrix _ _ (ZMod q)) a b :=
-        congrFun₂ (Units.mul_inv E) a b
+      have hmul := congrFun₂ (Units.mul_inv E) a b
       rw [Matrix.mul_apply, Fintype.sum_eq_single a, hE a a le_rfl, Matrix.one_apply_eq,
         one_mul] at hmul
       · exact hmul
@@ -491,17 +435,12 @@ theorem exists_subgroup_blockUnitri (k n q : ℕ) :
         rcases le_or_gt (blockIndex c) (blockIndex a) with hbelow | habove
         · rw [hE a c hbelow, Matrix.one_apply_ne hc.symm, zero_mul]
         · have hcb : blockIndex b < blockIndex c := hle.trans_lt habove
-          have hlt : k - blockIndex c < d := by
-            have := hle_k c
-            omega
-          rw [ih (k - blockIndex c) hlt c b rfl hcb.le,
+          rw [ih (k - blockIndex c) (by have := hle_k c; omega) c b rfl hcb.le,
             Matrix.one_apply_ne (fun e => hcb.ne (by rw [e])), mul_zero]
-  refine ⟨⟨⟨⟨{E | E.val ∈ BlockUnitri k n q}, blockUnitri_mul_mem⟩, hone⟩, hinv⟩,
-    Set.Subset.antisymm ?_ fun E hE => ?_⟩
-  · rintro _ ⟨E, hE, rfl⟩
-    exact hE
-  · obtain ⟨U, rfl⟩ := (isUnit_iff_isUnit_det E).2 (blockUnitri_det hE ▸ isUnit_one)
-    exact ⟨U, hE, rfl⟩
+  refine ⟨⟨⟨⟨{E | E.val ∈ BlockUnitri k n q}, blockUnitri_mul_mem⟩, fun _ _ _ => rfl⟩, hinv⟩,
+    Set.ext fun E => ⟨fun ⟨_, hE, h⟩ => h ▸ hE, fun hE =>
+      let ⟨U, hU⟩ := (isUnit_iff_isUnit_det E).2 (blockUnitri_det hE ▸ isUnit_one)
+      ⟨U, show U.val ∈ BlockUnitri k n q from hU.symm ▸ hE, hU⟩⟩⟩
 
 instance isProbabilityMeasure_uniformOn_blockUnitri :
     IsProbabilityMeasure (uniformOn (BlockUnitri k n q)) :=
@@ -527,6 +466,12 @@ theorem measurable_actSample_pi {ρ : Type*} :
     (measurable_actSample (k := k) (n := n) (q := q)).comp
       (f := fun x : (ρ → HybridSample k n q) × _ => (x.1 l, x.2))
       (((measurable_pi_apply l).comp measurable_fst).prodMk measurable_snd)
+
+/-- Re-randomizing a probability measure yields a probability measure. -/
+instance isProbabilityMeasure_rerand {ρ : Type*} (μ : Measure (ρ → HybridSample k n q))
+    [IsProbabilityMeasure μ] : IsProbabilityMeasure (rerand μ) := by
+  unfold rerand
+  infer_instance
 
 /-- Composition law for the right action `actSample` on `BlockUnitri k n q`. -/
 theorem actSample_mul (ϱ : HybridSample k n q) {E E'} (hE' : E' ∈ BlockUnitri k n q) :
@@ -565,37 +510,33 @@ theorem roundSample_actSample {E} (hE : E ∈ BlockUnitri k n q) (ϱ : HybridSam
     roundSample (actSample ϱ E) =
       (ϱ.1 ᵥ* E.toBlocks₁₁,
         (ϱ.1 ᵥ* E.toBlocks₁₁) ⬝ᵥ (-fun a => E⁻¹ (.inl a) (.inr ())) + roundModQ ϱ.2) := by
-  obtain ⟨⟨u, U₀⟩, ⟨-, hU⟩, hEq⟩ := bijOn_borderMatrix.surjOn hE
-  subst hEq
+  obtain ⟨⟨u, U₀⟩, ⟨-, hU⟩, rfl⟩ := bijOn_borderMatrix.surjOn hE
   have hdet : U₀.det = 1 := by
     simpa only [borderMatrix, det_fromBlocks_zero₂₁, det_one, mul_one] using blockUnitri_det hE
   have hcancel : U₀ * U₀⁻¹ = 1 := mul_nonsing_inv _ (hdet ▸ isUnit_one)
-  have hinv : (borderMatrix (u, U₀))⁻¹ = borderMatrix (-(U₀⁻¹ *ᵥ u), U₀⁻¹) := by
-    refine inv_eq_right_inv ?_
-    have hcol : U₀ * (of fun a (_ : Unit) => (-(U₀⁻¹ *ᵥ u)) a) =
-        of fun a _ => (U₀ *ᵥ -(U₀⁻¹ *ᵥ u)) a := rfl
-    rw [borderMatrix, borderMatrix, fromBlocks_multiply, hcol, mulVec_neg, mulVec_mulVec, hcancel,
-      ← fromBlocks_one]
-    congr 1 <;> ext <;> simp
-  have hsec : (-fun a => borderMatrix (-(U₀⁻¹ *ᵥ u), U₀⁻¹) (.inl a) (.inr ())) = U₀⁻¹ *ᵥ u :=
-    neg_neg _
-  rw [hinv, hsec]
+  have hinv : (borderMatrix (u, U₀))⁻¹ = borderMatrix (-(U₀⁻¹ *ᵥ u), U₀⁻¹) :=
+    inv_eq_right_inv <| by
+      rw [borderMatrix, borderMatrix, fromBlocks_multiply,
+        show U₀ * (of fun a (_ : Unit) => (-(U₀⁻¹ *ᵥ u)) a) = of fun a _ => (U₀ *ᵥ -(U₀⁻¹ *ᵥ u)) a
+          from rfl, mulVec_neg, mulVec_mulVec, hcancel, ← fromBlocks_one]
+      congr 1 <;> ext <;> simp
+  rw [hinv]
   simp only [roundSample, actSample, borderMatrix, toBlocks_fromBlocks₁₁, fromBlocks_apply₁₂,
-    of_apply, roundModQ_add_incl, ← dotProduct_mulVec, mulVec_mulVec, hcancel, one_mulVec, add_comm]
+    of_apply, neg_neg, roundModQ_add_incl, ← dotProduct_mulVec, mulVec_mulVec, hcancel, one_mulVec,
+    add_comm]
 
 /-- For `k = 1`, re-randomization simply adds `⟨a, v⟩` to the last entry for a single uniform
 vector `v` (Paper 4, Section 3.1). -/
 theorem rerand_one {ρ : Type*} (μ : Measure (ρ → HybridSample 1 n q)) :
     rerand μ = (μ.prod (uniformOn Set.univ)).map
       fun x l => ((x.1 l).1, (x.1 l).2 + incl ((x.1 l).1 ⬝ᵥ (x.2 : Fin 1 × Fin n → ZMod q))) := by
-  have hcol : Set.BijOn (fun u => borderMatrix (u, 1)) Set.univ (BlockUnitri 1 n q) := by
-    refine ⟨fun u _ => borderMatrix_mem (fun _ _ _ => rfl) u, fun u _ u' _ he => ?_,
-      fun E hE => ?_⟩
-    · exact funext fun a => congrFun₂ he (.inl a) (.inr ())
-    · obtain ⟨⟨u, U₀⟩, ⟨-, hU⟩, hEq⟩ := bijOn_borderMatrix.surjOn hE
-      subst hEq
-      obtain rfl : U₀ = 1 := ext fun a b => hU a b (Subsingleton.elim b.1 a.1).le
-      exact ⟨u, trivial, rfl⟩
+  have hcol : Set.BijOn (fun u => borderMatrix (u, 1)) Set.univ (BlockUnitri 1 n q) :=
+    ⟨fun u _ => borderMatrix_mem (fun _ _ _ => rfl) u,
+      fun _ _ _ _ he => funext fun a => congrFun₂ he (.inl a) (.inr ()),
+      fun E hE => by
+        obtain ⟨⟨u, U₀⟩, ⟨-, hU⟩, rfl⟩ := bijOn_borderMatrix.surjOn hE
+        exact ⟨u, trivial, congrArg (borderMatrix ⟨u, ·⟩)
+          (ext fun a b => (hU a b (Subsingleton.elim b.1 a.1).le).symm)⟩⟩
   rw [rerand, ← uniformOn_map_bijOn hcol,
     Measure.map_map_prod_right _ _ .of_discrete measurable_actSample_pi]
   congr 1 with x l : 2
@@ -615,19 +556,14 @@ private noncomputable def withSecret
   ((x.1 l).1, (x.1 l).1 ⬝ᵥ x.2 + roundModQ (x.1 l).2)
 
 private theorem measurable_withSecret :
-    Measurable (withSecret (k := k) (n := n) (q := q) (m := m)) := by
-  refine Measurable.of_eval fun l => ?_
-  have hfst : Measurable fun x : (Fin m → HybridSample k n q) × (Fin k × Fin n → ZMod q) =>
-      (x.1 l).1 :=
-    measurable_fst.comp ((measurable_pi_apply l).comp measurable_fst)
-  have hdot : Measurable fun x : (Fin m → HybridSample k n q) × (Fin k × Fin n → ZMod q) =>
-      (x.1 l).1 ⬝ᵥ x.2 :=
-    (Measurable.of_discrete (f := fun p : (Fin k × Fin n → ZMod q) × _ => p.1 ⬝ᵥ p.2)).comp
-      (hfst.prodMk measurable_snd)
-  have hrd : Measurable fun x : (Fin m → HybridSample k n q) × (Fin k × Fin n → ZMod q) =>
-      roundModQ (x.1 l).2 :=
-    measurable_roundModQ.comp (measurable_snd.comp ((measurable_pi_apply l).comp measurable_fst))
-  exact hfst.prodMk (hdot.add hrd)
+    Measurable (withSecret (k := k) (n := n) (q := q) (m := m)) :=
+  Measurable.of_eval fun l =>
+    let hfst := measurable_fst.comp ((measurable_pi_apply l).comp measurable_fst)
+    hfst.prodMk <|
+      ((Measurable.of_discrete (f := fun p : (Fin k × Fin n → ZMod q) × _ => p.1 ⬝ᵥ p.2)).comp
+        (hfst.prodMk measurable_snd)).add
+        (measurable_roundModQ.comp (measurable_snd.comp
+          ((measurable_pi_apply l).comp measurable_fst)))
 
 private theorem map_roundSample_rerand_pi (β : Measure (AddCircle (q : ℝ)))
     [IsProbabilityMeasure β] :
@@ -655,11 +591,9 @@ private theorem map_roundSample_rerand_pi (β : Measure (AddCircle (q : ℝ)))
     simpa only [borderMatrix, det_fromBlocks_zero₂₁, det_one, mul_one] using
       blockUnitri_det (borderMatrix_mem hU 0)
   have hunit : IsUnit U₀ := (isUnit_iff_isUnit_det _).2 (hdet ▸ isUnit_one)
-  have hblk : MeasurePreserving (· ᵥ* U₀) (uniformOn .univ) (uniformOn .univ) :=
-    measurePreserving_uniformOn_univ (vecMul_injective_of_isUnit hunit)
-  have hsec : MeasurePreserving (U₀⁻¹ *ᵥ ·) (uniformOn .univ) (uniformOn .univ) :=
-    measurePreserving_uniformOn_univ (mulVec_injective_of_isUnit (isUnit_nonsing_inv_iff.2 hunit))
-  have hboth := (measurePreserving_pi _ _ fun _ : Fin m => hblk.prod (.id β)).prod hsec
+  have hboth := (measurePreserving_pi _ _ fun _ : Fin m =>
+      (measurePreserving_uniformOn_univ (vecMul_injective_of_isUnit hunit)).prod (.id β)).prod
+    (measurePreserving_uniformOn_univ (mulVec_injective_of_isUnit (isUnit_nonsing_inv_iff.2 hunit)))
   conv_rhs => rw [← hboth.map_eq, Measure.map_map measurable_withSecret hboth.measurable]
   congr 1 with x l : 2
   simp [withSecret, roundSample, actSample, borderMatrix, MeasurableEquiv.prodAssoc,
@@ -776,11 +710,11 @@ private theorem sum_lev {R : Type*} [AddCommMonoid R] (l : ℕ) (g : Fin k × Fi
   rw [Fintype.sum_prod_type]
   split_ifs with h
   · rw [Finset.sum_eq_single ⟨l, h⟩
-      (fun i _ hi => Finset.sum_eq_zero fun r _ => ite_eq_right fun e => hi (Fin.ext e.symm))
+      (fun i _ hi => Finset.sum_eq_zero fun _ _ => ite_eq_right fun e => hi (Fin.ext e.symm))
       (by simp)]
     simp
   · exact Finset.sum_eq_zero fun i _ =>
-      Finset.sum_eq_zero fun r _ => ite_eq_right fun e : l = i => h (e ▸ i.isLt)
+      Finset.sum_eq_zero fun _ _ => ite_eq_right fun e : l = i => h (e ▸ i.isLt)
 
 private theorem emb_mul {R : Type*} [CommSemiring R] {F : SublatticeFamily n ι}
     (h : ∀ a, F.lev a ≤ k) (v w : ι → Fin n → R) (a b : ι) :
@@ -790,23 +724,15 @@ private theorem emb_mul {R : Type*} [CommSemiring R] {F : SublatticeFamily n ι}
     Sum.elim_inr, ite_mul, zero_mul, sum_lev, Finset.univ_unique, Finset.sum_singleton]
   have ha := h a
   have hb := h b
-  by_cases e : F.lev a = F.lev b
-  · by_cases e' : F.lev a = k
-    · simp [← e, e']
-    · simp [← e, e', show F.lev a < k by omega, dotProduct]
-  · have e' := Ne.symm e
-    split_ifs <;> first | omega | simp
+  split_ifs <;> first | omega | simp [dotProduct]
 
 private theorem blocks_eq_fiber (F : SublatticeFamily n ι) (y : ι → ℝ) :
     F.blocks k q y = F.fiber k q fun b => (round (y b) : ℤ) := by
   ext a
   simp only [blocks, fiber, Set.mem_ofPred_eq, mulVec, dotProduct, res, of_apply, ite_mul,
     zero_mul, sum_lev]
-  refine ⟨fun h b hb => ?_, fun h i b hb => ?_⟩
-  · simpa [hb, mul_comm] using h ⟨_, hb⟩ b rfl
-  · obtain ⟨i, hi⟩ := i
-    subst hb
-    simpa [hi, mul_comm] using h b hi
+  exact ⟨fun h b hb => by simpa [hb, mul_comm] using h ⟨_, hb⟩ b rfl,
+    fun h ⟨i, hi⟩ b hb => by subst hb; simpa [hi, mul_comm] using h b hi⟩
 
 private theorem Valid.emb_mul_eq_one [DecidableEq ι] {F : SublatticeFamily n ι} (h : F.Valid k)
     (R : Type*) [CommRing R] :
@@ -822,10 +748,9 @@ private theorem Valid.emb_mul_eq_one [DecidableEq ι] {F : SublatticeFamily n ι
     · have hlt : F.lev b < k := e ▸ (h.lev_le a).lt_of_ne e'
       by_cases hab : a = b
       · subst hab
-        have hcast := congrArg (Int.cast : ℤ → R) (hw1 a hlt)
-        simpa [e', dotProduct, mul_comm] using hcast
-      · have hcast := congrArg (Int.cast : ℤ → R) (hw0 b a e.symm hlt (Ne.symm hab))
-        simpa [← e, e', hab, dotProduct, mul_comm] using hcast
+        simpa [e', dotProduct, mul_comm] using congrArg (Int.cast : ℤ → R) (hw1 a hlt)
+      · simpa [← e, e', hab, dotProduct, mul_comm] using
+          congrArg (Int.cast : ℤ → R) (hw0 b a e.symm hlt (Ne.symm hab))
   · rw [ite_eq_right e, ite_eq_right fun e' => e (by rw [e'])]
 
 /-- Every homomorphism on each primitive sublattice `Λ_i` (`i < k`) extends to `Λ` modulo `q`. -/
@@ -860,31 +785,21 @@ private theorem Valid.finite {F : SublatticeFamily n ι} (h : F.Valid k) : Finit
         ⟨fun a b => Subtype.ext (h.top a.val b.val (a.property.trans hjk) (b.property.trans hjk))⟩
       infer_instance
     · have hlt : j.val < k := Nat.lt_of_le_of_ne (Nat.lt_succ_iff.1 j.isLt) hjk
-      have hli : LinearIndependent ℚ (fun a : {a : ι // F.lev a = j.val} =>
-          (fun r => (F.u a.val r : ℚ))) := by
-        rw [linearIndependent_iff']
-        intro s g hg a ha
-        have hdot : (∑ b ∈ s, g b • (fun r => (F.u b.val r : ℚ))) ⬝ᵥ
-            (fun r => (w a.val r : ℚ)) = 0 := by
-          rw [hg, zero_dotProduct]
-        rw [sum_dotProduct] at hdot
-        have hterm (b : {a : ι // F.lev a = j.val}) :
-            (g b • (fun r => (F.u b.val r : ℚ))) ⬝ᵥ (fun r => (w a.val r : ℚ)) =
-              if b = a then g a else 0 := by
-          rw [smul_dotProduct, dotProduct_comm]
-          by_cases hba : b = a
-          · subst hba
-            have h1 : (fun r => (w b.val r : ℚ)) ⬝ᵥ (fun r => (F.u b.val r : ℚ)) = 1 := by
-              simpa [dotProduct] using congrArg (Int.cast : ℤ → ℚ)
-                (hw1 b.val (lt_of_eq_of_lt b.property hlt))
-            rw [ite_eq_left rfl, h1, smul_eq_mul, mul_one]
-          · have h0 : (fun r => (w a.val r : ℚ)) ⬝ᵥ (fun r => (F.u b.val r : ℚ)) = 0 := by
-              simpa [dotProduct] using congrArg (Int.cast : ℤ → ℚ)
-                (hw0 a.val b.val (a.property.trans b.property.symm) (lt_of_eq_of_lt a.property hlt)
-                  (fun e => hba (Subtype.ext e.symm)))
-            rw [ite_eq_right hba, h0, smul_eq_mul, mul_zero]
-        simpa [hterm, ha] using hdot
-      exact hli.finite
+      refine LinearIndependent.finite (R := ℚ) (f := fun a : {a : ι // F.lev a = j.val} =>
+          (fun r => (F.u a.val r : ℚ))) (linearIndependent_iff'.2 fun s g hg a ha => ?_)
+      have ha_lt : F.lev a.val < k := by rw [a.property]; exact hlt
+      have hdot := congrArg (· ⬝ᵥ fun r => (w a.val r : ℚ)) hg
+      rw [zero_dotProduct, sum_dotProduct, Finset.sum_eq_single a] at hdot
+      · have h1 : (fun r => (w a.val r : ℚ)) ⬝ᵥ (fun r => (F.u a.val r : ℚ)) = 1 := by
+          simpa [dotProduct] using congrArg (Int.cast : ℤ → ℚ) (hw1 a.val ha_lt)
+        simpa [smul_dotProduct, dotProduct_comm, h1] using hdot
+      · intro b _ hba
+        have h0 : (fun r => (w a.val r : ℚ)) ⬝ᵥ (fun r => (F.u b.val r : ℚ)) = 0 := by
+          simpa [dotProduct] using congrArg (Int.cast : ℤ → ℚ)
+            (hw0 a.val b.val (a.property.trans b.property.symm) ha_lt
+              (fun e => hba (Subtype.ext e.symm)))
+        simp [dotProduct_comm, h0]
+      · exact fun hna => absurd ha hna
   exact Finite.of_surjective (f := fun p : Σ j : Fin (k + 1), {a : ι // F.lev a = j.val} => p.2.val)
     fun a => ⟨⟨⟨F.lev a, Nat.lt_succ_of_le (h.lev_le a)⟩, ⟨a, rfl⟩⟩, rfl⟩
 
@@ -1041,45 +956,39 @@ theorem bind_sampleGiven_map_actSample {k n q : ℕ} [NeZero q] {ι : Type*} [Fi
       (∀ᵐ y ∂ν, ∀ a, F.lev a ≠ k → (round (y a) : ℝ) = y a) →
       ν.map (T *ᵥ ·) = ν' →
       (ν.bind (F.sampleGiven k q)).map (actSample · E) = ν'.bind (F.sampleGiven k q) := by
-  have hlow (a b) (ha : ¬F.lev a < k) : Z a b = 0 := by
-    by_contra h
-    have ⟨h1, h2⟩ := hZ a b h
+  have hlow (a b) (ha : ¬F.lev a < k) : Z a b = 0 := by_contra fun h => by
+    obtain ⟨h1, h2⟩ := hZ a b h
     have := hF.lev_le b
     omega
-  have hsq : Z * Z = 0 := ext fun a b => Finset.sum_eq_zero fun c _ => by
-    by_contra h
-    have := hZ a c (left_ne_zero_of_mul h)
-    have := hZ c b (right_ne_zero_of_mul h)
-    omega
+  have hsq : Z * Z = 0 := ext fun a b => Finset.sum_eq_zero fun c _ =>
+    by_contra fun h => hl.ne <|
+      (hZ c b (right_ne_zero_of_mul h)).1.symm.trans (hZ a c (left_ne_zero_of_mul h)).2
   have hinv : (1 + ((-Z).map (↑))ᵀ) * T = 1 := by
-    have hcast : Z.map (↑) * Z.map (↑) = (0 : Matrix ι ι ℝ) := by
-      change Z.map (Int.castRingHom ℝ) * Z.map (Int.castRingHom ℝ) = 0
+    have hcast : Z.map (Int.castRingHom ℝ) * Z.map (Int.castRingHom ℝ) = 0 := by
       rw [← Matrix.map_mul, hsq, Matrix.map_zero _ (map_zero _)]
-    simp [eT, add_mul, mul_add, Matrix.map_neg, ← transpose_mul, hcast]
+    simpa [eT, add_mul, mul_add, Matrix.map_neg, ← transpose_mul] using hcast
   have hdet : T.det = 1 :=
-    blockTriangular_det_one (fun a => OrderDual.toDual (F.lev a)) fun a b hle => by
-      have hZb : Z b a = 0 := by
-        by_contra h
-        have ⟨h1, h2⟩ := hZ b a h
-        have : F.lev a ≤ F.lev b := hle
+    blockTriangular_det_one (fun a => OrderDual.toDual (F.lev a))
+      fun a b (hle : F.lev a ≤ F.lev b) => by
+      have hZb : Z b a = 0 := by_contra fun h => by
+        obtain ⟨h1, h2⟩ := hZ b a h
         omega
       simp [eT, hZb]
   have hact {X : Matrix ι ι ℤ} (hX : ∀ a b, ¬F.lev a < k → X a b = 0) {y : ι → ℝ}
       (hy : ∀ a, F.lev a ≠ k → (round (y a) : ℝ) = y a) :
-      (1 + (X.map (↑))ᵀ) *ᵥ y = y + fun b => ((Xᵀ *ᵥ fun c => round (y c)) b : ℝ) := by
-    ext b
-    rw [add_mulVec, one_mulVec, Pi.add_apply, ← transpose_map,
-      round_mulVec (s := {c | F.lev c = k}) (fun c hc => hy c hc)
-        (fun c hc => hX c b (Eq.not_lt hc)), Pi.add_apply]
+      (1 + (X.map (↑))ᵀ) *ᵥ y = y + fun b => ((Xᵀ *ᵥ fun c => round (y c)) b : ℝ) :=
+    funext fun b => by
+      rw [add_mulVec, one_mulVec, Pi.add_apply, ← transpose_map,
+        round_mulVec (s := {c | F.lev c = k}) hy (fun c hc => hX c b (Eq.not_lt hc)), Pi.add_apply]
   have hinto {X : Matrix ι ι ℤ} (hX : ∀ a b, ¬F.lev a < k → X a b = 0) {y : ι → ℝ}
       (hy : ∀ a, F.lev a ≠ k → (round (y a) : ℝ) = y a) (a) (ha : F.lev a ≠ k) :
       (round (((1 + (X.map (↑))ᵀ) *ᵥ y) a) : ℝ) = ((1 + (X.map (↑))ᵀ) *ᵥ y) a := by
     rw [hact hX hy, Pi.add_apply, round_add_intCast, Int.cast_add, hy a ha]
   obtain ⟨w, hw⟩ := hF.exists_dual q
-  refine ⟨hdet, fun y => ⟨fun hy => eT ▸ hinto hlow hy, fun hy => ?_⟩,
+  refine ⟨hdet, fun y => ⟨fun hy => eT ▸ hinto hlow hy, fun hy => by
+      simpa only [mulVec_mulVec, hinv, one_mulVec] using
+        hinto (X := -Z) (fun a b ha => neg_eq_zero.2 (hlow a b ha)) hy⟩,
     F.periodMatrix k Z w, SublatticeFamily.periodMatrix_mem hl hZ, fun ν ν' hν himg => ?_⟩
-  · simpa only [mulVec_mulVec, hinv, one_mulVec] using
-      hinto (X := -Z) (fun a b ha => neg_eq_zero.2 (hlow a b ha)) hy
   have hmeasT : Measurable (T *ᵥ ·) :=
     Measurable.of_eval fun a => Finset.measurable_sum _ fun b _ =>
       measurable_const.mul (measurable_pi_apply b)
@@ -1087,13 +996,12 @@ theorem bind_sampleGiven_map_actSample {k n q : ℕ} [NeZero q] {ι : Type*} [Fi
     measurable_actSample.comp (measurable_id.prodMk measurable_const)
   rw [← himg, Measure.bind_map hmeasT.aemeasurable F.measurable_sampleGiven.aemeasurable,
     Measure.map_bind F.measurable_sampleGiven.aemeasurable hmeasAct.aemeasurable]
-  refine Measure.bind_congr_right ?_
-  filter_upwards [hν] with y hy
+  refine Measure.bind_congr_right (hν.mono fun y hy => ?_)
+  dsimp only
   rw [eT, hact hlow hy, hF.sampleGiven_add hw]
-  refine Measure.map_congr ?_
-  filter_upwards [Measure.quasiMeasurePreserving_fst.ae
-    (ae_mem_uniformOn (Set.toFinite (F.blocks k q y)))] with ϱ hϱ
-  exact SublatticeFamily.actSample_periodMatrix hlow (F.blocks_eq_fiber y ▸ hϱ)
+  exact Measure.map_congr ((Measure.quasiMeasurePreserving_fst.ae
+    (ae_mem_uniformOn (Set.toFinite (F.blocks k q y)))).mono fun _ hϱ =>
+      SublatticeFamily.actSample_periodMatrix hlow (F.blocks_eq_fiber y ▸ hϱ))
 
 end SublatticePeriodicity
 
