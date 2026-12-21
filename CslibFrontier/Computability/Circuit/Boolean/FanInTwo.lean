@@ -9,11 +9,8 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.DepthClasses
 public import CslibFrontier.Computability.Circuit.Boolean.Formula
-public import CslibFrontier.Computability.Circuit.MapLines
-public import CslibFrontier.Computability.Circuit.SimulationDepth
-import Mathlib.Algebra.BigOperators.Fin
-import CslibFrontier.Computability.Circuit.Program
-import CslibFrontier.Computability.Circuit.Simulation
+public import CslibFrontier.Computability.Circuit.Dedup
+import CslibFrontier.Computability.Circuit.SimulationDepth
 import CslibFrontier.Computability.Circuit.Unfolding
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Log
 
@@ -79,96 +76,64 @@ variable {n g m : ℕ}
 
 /-! ### Reading every wire once -/
 
-private theorem forall_get_dedup_ofFn_iff {α : Type*} [DecidableEq α] {k : ℕ} (w : Fin k → α)
-    (P : α → Prop) : (∀ j, P ((List.ofFn w).dedup.get j)) ↔ ∀ j, P (w j) := by
-  rw [← List.forall_mem_iff_get, ← List.forall_mem_ofFn_iff]
-  simp only [List.mem_dedup]
-
-private theorem exists_get_dedup_ofFn_iff {α : Type*} [DecidableEq α] {k : ℕ} (w : Fin k → α)
-    (P : α → Prop) : (∃ j, P ((List.ofFn w).dedup.get j)) ↔ ∃ j, P (w j) := by
-  rw [← List.exists_mem_iff_get]
-  simp [List.mem_dedup, List.mem_ofFn']
-
 /-- The line reading the distinct wires of `line`, each once. A conjunction or a disjunction does
 not depend on how often it reads a wire, so this keeps the value of the line. -/
-def dedupLine : Line signature n g → Line signature n g
-  | ⟨.not, w⟩ => ⟨.not, w⟩
-  | ⟨.and _, w⟩ => ⟨.and (List.ofFn w).dedup.length, (List.ofFn w).dedup.get⟩
-  | ⟨.or _, w⟩ => ⟨.or (List.ofFn w).dedup.length, (List.ofFn w).dedup.get⟩
+def dedupLine (line : Line signature n g) : Line signature n g :=
+  line.dedupWith
+    (match line.op with
+      | .not => .not
+      | .and _ => .and (List.ofFn line.wires).dedup.length
+      | .or _ => .or (List.ofFn line.wires).dedup.length)
+    (by obtain ⟨_ | _ | _, w⟩ := line <;> simp [List.ofFn_succ])
 
 /-- Reading every wire once keeps the value of a line. -/
 theorem eval_dedupLine (line : Line signature n g) (x : Fin n → Bool) (gates : Fin g → Bool) :
     (dedupLine line).eval interpretation x gates = line.eval interpretation x gates := by
-  obtain ⟨op, w⟩ := line
-  cases op with
-  | not => rfl
-  | and k =>
-    exact decide_eq_decide.2 (forall_get_dedup_ofFn_iff w fun a => Wire.elim x gates a = true)
-  | or k =>
-    exact decide_eq_decide.2 (exists_get_dedup_ofFn_iff w fun a => Wire.elim x gates a = true)
+  let P := (Wire.elim x gates · = true)
+  match line with
+  | ⟨.not, _⟩ => simp [dedupLine, Line.eval, interpretation, Line.dedupWith, List.ofFn_succ]
+  | ⟨.and _, _⟩ => exact decide_eq_decide.2 (Line.forall_wires_dedupWith_iff (σ := signature) _ P)
+  | ⟨.or _, _⟩ => exact decide_eq_decide.2 (Line.exists_wires_dedupWith_iff (σ := signature) _ P)
 
 /-- Reading every wire once makes no line deeper. -/
 theorem depth_dedupLine_le (line : Line signature n g) (depths : Wire n g → ℕ) :
-    (dedupLine line).depth depths ≤ line.depth depths := by
-  have hle (a : Fin (signature.Arity line.op)) : depths (line.wires a) ≤ line.depth depths - 1 :=
-    Nat.le_sub_one_of_lt (line.wireDepth_lt_depth depths a)
-  refine ((Line.depth_le_add_one_iff _ depths (d := line.depth depths - 1)).2 ?_).trans
-    (Nat.sub_add_cancel (line.depth_pos depths)).le
-  obtain ⟨op, w⟩ := line
-  cases op with
-  | not => exact hle
-  | and _ | or _ => exact (forall_get_dedup_ofFn_iff w fun a => depths a ≤ _).2 hle
+    (dedupLine line).depth depths ≤ line.depth depths :=
+  line.depth_dedupWith_le depths
 
 /-- A line reading every wire once reads at most all `n + g` wires. -/
 theorem arity_dedupLine_le (line : Line signature n g) :
-    signature.Arity (dedupLine line).op ≤ n + g := by
-  obtain ⟨op, w⟩ := line
-  cases op with
-  | not => exact (Fintype.card_pos_iff.2 ⟨w 0⟩).trans_eq Wire.card
-  | and _ | or _ => exact (List.nodup_dedup _).length_le_card.trans_eq Wire.card
-
-/-- The gates of a program reading every wire once read at most all wires. -/
-private theorem arity_lines_mapLines_dedupLine_le (p : Program signature n g) (k : Fin g) :
-    signature.Arity ((p.mapLines dedupLine).lines k).op ≤ n + g := by
-  induction p with
-  | empty => exact k.elim0
-  | @gate g p line ih =>
-    induction k using Fin.lastCases with
-    | last =>
-      rw [Program.mapLines_gate, Program.lines_gate_last, Line.mapWires_op]
-      exact (arity_dedupLine_le line).trans (Nat.le_succ _)
-    | cast k =>
-      rw [Program.mapLines_gate, Program.lines_gate_castSucc, Line.mapWires_op]
-      exact (ih k).trans (Nat.le_succ _)
+    signature.Arity (dedupLine line).op ≤ n + g :=
+  line.arity_dedupWith_le
 
 /-- The circuit whose gates read their distinct wires, each once. It computes the same function
 (`eval_dedup`) with the same size and no larger depth (`depth_dedup_le`), and its gates have
 fan-in at most the number of inputs and gates (`fanInAtMost_dedup`). -/
 def dedup (C : Circuit signature n m) : Circuit signature n m :=
-  C.mapLines dedupLine
+  C.dedupWith (fun line => (dedupLine line).op) fun line => by
+    obtain ⟨_ | _ | _, w⟩ := line <;> simp [dedupLine, List.ofFn_succ]
 
 /-- Reading every wire once keeps the size. -/
 @[simp] theorem size_dedup (C : Circuit signature n m) : (dedup C).size = C.size :=
-  rfl
+  C.size_dedupWith
 
 /-- Reading every wire once keeps the function computed. -/
 @[simp] theorem eval_dedup (C : Circuit signature n m) :
     (dedup C).eval interpretation = C.eval interpretation :=
-  Circuit.eval_mapLines eval_dedupLine C
+  C.eval_dedupWith eval_dedupLine
 
 /-- Reading every wire once makes no gate deeper. -/
 theorem depth_dedup_le (C : Circuit signature n m) : (dedup C).depth ≤ C.depth :=
-  Circuit.depth_mapLines_le depth_dedupLine_le C
+  C.depth_dedupWith_le
 
 /-- Every gate of `dedup C` reads at most all `n + C.size` wires. -/
 theorem arity_lines_dedup_le (C : Circuit signature n m) (k : Fin C.size) :
     signature.Arity ((dedup C).program.lines k).op ≤ n + C.size :=
-  arity_lines_mapLines_dedupLine_le C.program k
+  C.arity_lines_dedupWith_le k
 
 /-- **Fan-in reduction**: the gates of `dedup C` have fan-in at most the number of inputs and
 gates of `C`. -/
 theorem fanInAtMost_dedup (C : Circuit signature n m) : (dedup C).FanInAtMost (n + C.size) :=
-  Program.fanInAtMost_iff.2 (arity_lines_dedup_le C)
+  C.fanInAtMost_dedupWith
 
 /-- **Circuits to formulas in AC⁰** [Arora and Barak, Exercise 13.2][AroraBarak09]. An output of
 a circuit of unbounded fan-in with `n` inputs, `s` gates and depth `d` is computed by a formula
@@ -190,8 +155,7 @@ theorem exists_formula_size_add_leafSize_le (C : Circuit signature n m) (j : Fin
   refine ⟨F, fun x => by rw [Circuit.eval_toFormula, eval_dedup], hD, ?_⟩
   set r := max 2 S
   have hF : F.FanInAtMost r :=
-    (dedup C).fanInAtMost_toFormula j
-      (Program.fanInAtMost_iff.2 fun k => (arity_lines_dedup_le C k).trans (le_max_right _ _))
+    (dedup C).fanInAtMost_toFormula j ((fanInAtMost_dedup C).mono (le_max_right _ _))
   have hsize := Formula.size_lt_pow_depth hF (le_max_left _ _)
   have hleaf := Formula.leafSize_le_pow_depth hF
   have h10 : 1 ≤ 10 * S := by omega
@@ -267,20 +231,14 @@ theorem exists_deMorgan_simulation (C : Circuit signature n m) :
     ∃ D : Circuit Boolean.signature n m, D.eval Boolean.interpretation = C.eval interpretation ∧
       D.size ≤ C.size * (n + C.size) ∧
       D.depth ≤ max 1 (Nat.clog 2 (n + C.size)) * C.depth := by
-  refine ⟨(dedup C).simulate fun op => op.deMorganFormula.toCircuit, ?_, ?_, ?_⟩
-  · rw [Circuit.eval_simulate _ _ fun op => (Op.computes_deMorganFormula op).toCircuit, eval_dedup]
-  · rw [Circuit.size_simulate, Program.cost_eq_sum]
-    refine (Finset.sum_le_sum (g := fun _ => n + C.size) fun k _ => ?_).trans_eq
-      (by rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul, size_dedup])
-    rw [Formula.size_toCircuit]
-    have hk : 1 ≤ n + C.size := by have := k.pos; simp only [size_dedup] at this; omega
-    exact (Op.size_deMorganFormula_le _).trans
-      (max_le hk (arity_lines_dedup_le C k))
-  · refine (Circuit.depth_simulate_le _ _).trans
-      ((Circuit.depthWith_le_mul_depth _ fun k => ?_).trans
-        (Nat.mul_le_mul_left _ (depth_dedup_le C)))
-    exact (Formula.depth_toCircuit_le _).trans ((Op.depth_deMorganFormula_le _).trans
-      (max_le_max le_rfl (Nat.clog_mono_right 2 (arity_lines_dedup_le C k))))
+  obtain ⟨D, hDe, hDs, hDd⟩ := (dedup C).exists_simulation_of_fanInAtMost (fanInAtMost_dedup C)
+    (fun op => op.deMorganFormula.toCircuit) (fun op => (Op.computes_deMorganFormula op).toCircuit)
+    (fun op h hpos =>
+      (Formula.size_toCircuit _).trans_le (op.size_deMorganFormula_le.trans
+        (max_le (by rw [size_dedup] at hpos; omega) h)))
+    (fun op h => (Formula.depth_toCircuit_le _).trans
+      (op.depth_deMorganFormula_le.trans (max_le_max le_rfl (Nat.clog_mono_right 2 h))))
+  exact ⟨D, hDe.trans (eval_dedup C), hDs, hDd.trans (Nat.mul_le_mul_left _ (depth_dedup_le C))⟩
 
 end Unbounded
 

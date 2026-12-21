@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.Multiplicity
-import CslibFrontier.Computability.Circuit.Simulation
 import CslibFrontier.Computability.Circuit.Boolean.Simps
+import CslibFrontier.Computability.Circuit.SimulationDepth
 
 /-!
 # `MOD_q` gates from majority gates: ACⁱ[q] ⊆ TCⁱ
@@ -191,17 +191,11 @@ theorem exists_simulation_modGate {τ : Signature} {J : Interpretation τ Bool} 
     (C : Circuit extSignature n m) :
     ∃ E : Circuit τ n m, E.eval J = C.eval (extInterpretation (modGate q)) ∧
       E.size ≤ C.size * S (n + C.size) ∧ E.depth ≤ D (n + C.size) * C.depth := by
-  refine ⟨(multCircuit C).simulate impl, ?_, ?_, ?_⟩
-  · rw [Circuit.eval_simulate _ _ himpl,
-      eval_multCircuit (G := modCount q) (modGate_eq_modCount q)]
-  · rw [Circuit.size_simulate, Program.cost_eq_sum]
-    refine (Finset.sum_le_card_nsmul _ _ (S (n + C.size)) fun (k : Fin (multCircuit C).size) _ =>
-      (hs _).trans (hS (arity_lines_multCircuit_le C k))).trans_eq ?_
-    rw [Finset.card_univ, Fintype.card_fin, smul_eq_mul, size_multCircuit]
-  · exact (Circuit.depth_simulate_le _ _).trans
-      (((multCircuit C).depthWith_le_mul_depth fun k =>
-        (hd _).trans (hD (arity_lines_multCircuit_le C k))).trans
-        (Nat.mul_le_mul_left _ (depth_multCircuit_le C)))
+  obtain ⟨E, hEe, hEs, hEd⟩ := (multCircuit C).exists_simulation_of_fanInAtMost
+    (fanInAtMost_multCircuit C) impl himpl (fun op h _ => (hs op).trans (hS h))
+    (fun op h => (hd op).trans (hD h))
+  exact ⟨E, hEe.trans (eval_multCircuit (modGate_eq_modCount q) C), hEs,
+    hEd.trans (Nat.mul_le_mul_left _ (depth_multCircuit_le C))⟩
 
 /-- **Majority gates simulate `MOD_q` gates** [Vollmer, Chapter 4][Vollmer1999]: a circuit with
 `MOD_q` gates of `n` inputs, `s` gates and depth `d` has an equivalent circuit with majority gates

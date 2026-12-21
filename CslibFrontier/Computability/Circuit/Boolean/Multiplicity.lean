@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.FanInTwo
-import Mathlib.Algebra.BigOperators.Fin
 import CslibFrontier.Foundations.Data.List.Blocks
 
 /-!
@@ -161,18 +160,10 @@ theorem depth_multLine_le (line : Line extSignature n g) (depths : Wire n g → 
   cases op with
   | ac op => exact depth_dedupLine_le ⟨op, w⟩ depths
   | gate k =>
-    set line : Line extSignature n g := ⟨.gate k, w⟩
-    have hpos := line.depth_pos depths
-    have hle : ∀ a, depths (w a) ≤ line.depth depths - 1 := fun a => by
-      have : depths (w a) < line.depth depths := line.wireDepth_lt_depth depths a
-      omega
-    refine ((Line.depth_le_add_one_iff _ depths (d := line.depth depths - 1)).2 fun j => ?_).trans
-      (by omega)
-    have hj : j.val < (List.ofFn w).dedup.length := j.isLt
-    obtain ⟨a, ha⟩ := (List.mem_ofFn' _ _).1 (List.mem_dedup.1 (List.getElem_mem hj))
-    change depths (List.ofFn w).dedup[j.val] ≤ _
-    rw [← ha]
-    exact hle a
+    exact Line.depth_le_of_wires_subset (line := (⟨.gate k, w⟩ : Line extSignature n g))
+      depths fun j =>
+        let ⟨a, ha⟩ := (List.mem_ofFn' _ _).1 (List.mem_dedup.1 (List.getElem_mem j.isLt))
+        ⟨a, ha.symm⟩
 
 /-- A line reading its distinct wires reads at most all `n + g` wires. -/
 theorem arity_multLine_le (line : Line extSignature n g) :
@@ -180,7 +171,7 @@ theorem arity_multLine_le (line : Line extSignature n g) :
   obtain ⟨op, w⟩ := line
   cases op with
   | ac op => exact arity_dedupLine_le ⟨op, w⟩
-  | gate k => exact (List.nodup_dedup _).length_le_card.trans_eq Wire.card
+  | gate k => exact Line.length_dedup_ofFn_wires_le (⟨.gate k, w⟩ : Line extSignature n g)
 
 private theorem arity_lines_mapLines_multLine_le (p : Program extSignature n g) (k : Fin g) :
     multSignature.Arity ((p.mapLines multLine).lines k).op ≤ n + g :=

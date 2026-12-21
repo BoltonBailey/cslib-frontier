@@ -23,6 +23,7 @@ import CslibFrontier.Computability.Circuit.Boolean.NaturalProof.Williams
 import CslibFrontier.Computability.Circuit.Boolean.Simps
 import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.NEXPNotACC0
 import CslibFrontier.Computability.Circuit.Boolean.TCSubsetNC
+import CslibFrontier.Computability.Circuit.SimulationDepth
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Log
 import CslibFrontier.Tactic.PolyTime

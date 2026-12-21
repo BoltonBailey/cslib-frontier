@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Computability.Circuit.Boolean.IntThreshold
 import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Muroga
+import CslibFrontier.Computability.Circuit.SimulationDepth
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Log
 import Mathlib.Data.Nat.Size
 import Mathlib.Tactic.GCongr
@@ -143,80 +144,56 @@ theorem Op.depth_deMorganCircuit_le (op : Op) :
 
 variable {n g m : ℕ}
 
+private noncomputable def dedupOp (line : Line signature n g) : signature.Op :=
+  ⟨(List.ofFn line.wires).dedup.length,
+    fun i => lineWeight line (List.ofFn line.wires).dedup[i.val], line.op.threshold⟩
+
 /-- Deduplicate the argument wires of a real-weight threshold gate, aggregating repeated wires'
 real coefficients via `lineWeight`. Only wires already read by `line` appear, so circuit depth
 cannot increase. -/
 noncomputable def dedupLine (line : Line signature n g) : Line signature n g :=
-  let L := (List.ofFn line.wires).dedup
-  ⟨⟨L.length, fun i => lineWeight line (L.get i), line.op.threshold⟩, L.get⟩
+  line.dedupWith (dedupOp line) rfl
 
 /-- `dedupLine` preserves gate evaluation for arbitrary real weights and multiplicities. -/
 theorem eval_dedupLine (line : Line signature n g) (x : Fin n → Bool) (gates : Fin g → Bool) :
     (dedupLine line).eval interpretation x gates = line.eval interpretation x gates := by
   classical
-  set L := (List.ofFn line.wires).dedup
-  change decide (line.op.threshold ≤
-      ∑ i : Fin L.length, lineWeight line (L.get i) * (Wire.elim x gates (L.get i)).toNat) =
-    decide (line.op.threshold ≤
-      ∑ a : Fin line.op.arity, line.op.weight a * (Wire.elim x gates (line.wires a)).toNat)
-  congr 2
-  have hinj : Function.Injective L.get := List.nodup_iff_injective_get.mp (List.nodup_dedup _)
-  have hsum_range :
-      (∑ i : Fin L.length, lineWeight line (L.get i) * (Wire.elim x gates (L.get i)).toNat) =
-        ∑ wire : Wire n g, lineWeight line wire * (Wire.elim x gates wire).toNat := by
-    rw [← Finset.sum_image (f := fun wire => lineWeight line wire *
-          ((Wire.elim x gates wire).toNat : ℝ)) (g := L.get) (fun _ _ _ _ h => hinj h)]
-    refine Finset.sum_subset (subset_univ _) fun wire _ hnot => ?_
-    have hzero : lineWeight line wire = 0 := by
-      refine Finset.sum_eq_zero fun a ha => ?_
-      exfalso
-      have hmem : wire ∈ L := by
-        rw [← (mem_filter.mp ha).2]
-        exact List.mem_dedup.mpr (List.mem_ofFn.mpr ⟨a, rfl⟩)
-      obtain ⟨i, hi⟩ := List.mem_iff_get.mp hmem
-      exact hnot (mem_image.mpr ⟨i, mem_univ i, hi⟩)
-    rw [hzero, zero_mul]
-  exact hsum_range.trans
-    (sum_mul_comp_eq_sum_fiberwise line.op.weight line.wires
-      (fun wire => ((Wire.elim x gates wire).toNat : ℝ))).symm
+  exact congrArg (fun t => decide (line.op.threshold ≤ t)) <|
+    line.sum_mul_dedupWith (op := dedupOp line) (hop := rfl) line.op.weight
+      fun wire => ((Wire.elim x gates wire).toNat : ℝ)
 
 /-- `dedupLine` does not increase gate depth. -/
 theorem depth_dedupLine_le (line : Line signature n g) (depths : Wire n g → ℕ) :
-    (dedupLine line).depth depths ≤ line.depth depths := by
-  have hle (a : Fin line.op.arity) : depths (line.wires a) ≤ line.depth depths - 1 :=
-    Nat.le_sub_one_of_lt (line.wireDepth_lt_depth depths a)
-  refine ((Line.depth_le_add_one_iff _ depths (d := line.depth depths - 1)).2 ?_).trans
-    (Nat.sub_add_cancel (line.depth_pos depths)).le
-  intro i
-  have hmem : (List.ofFn line.wires).dedup.get i ∈ List.ofFn line.wires :=
-    List.mem_dedup.mp (List.get_mem _ _)
-  obtain ⟨a, ha⟩ := List.mem_ofFn.mp hmem
-  simpa only [dedupLine, ← ha] using hle a
+    (dedupLine line).depth depths ≤ line.depth depths :=
+  line.depth_dedupWith_le depths
 
 /-- Every deduplicated line reads at most all `n + g` distinct wires. -/
 theorem arity_dedupLine_le (line : Line signature n g) :
     (dedupLine line).op.arity ≤ n + g :=
-  (List.nodup_dedup _).length_le_card.trans_eq Wire.card
+  line.arity_dedupWith_le (op := dedupOp line) (hop := rfl)
 
 /-- Real-weight threshold circuit with repeated wires aggregated per gate. Preserves semantics
 (`eval_dedup`), gate count (`size_dedup`), and depth (`depth_dedup_le`), while bounding every
 gate's fan-in by `n + C.size` (`fanInAtMost_dedup`). -/
 noncomputable def dedup (C : Circuit signature n m) : Circuit signature n m :=
-  C.mapLines dedupLine
+  C.dedupWith dedupOp fun _ => rfl
 
+/-- Deduplicating wires keeps circuit size. -/
 @[simp] theorem size_dedup (C : Circuit signature n m) : (dedup C).size = C.size :=
-  Circuit.size_mapLines C
+  C.size_dedupWith (hop := fun _ => rfl)
 
+/-- Deduplicating wires keeps the Boolean function computed. -/
 @[simp] theorem eval_dedup (C : Circuit signature n m) :
     (dedup C).eval interpretation = C.eval interpretation :=
-  Circuit.eval_mapLines eval_dedupLine C
+  C.eval_dedupWith eval_dedupLine
 
+/-- Deduplicating wires does not increase circuit depth. -/
 theorem depth_dedup_le (C : Circuit signature n m) : (dedup C).depth ≤ C.depth :=
-  Circuit.depth_mapLines_le depth_dedupLine_le C
+  C.depth_dedupWith_le (hop := fun _ => rfl)
 
+/-- Every gate of `dedup C` has fan-in at most `n + C.size`. -/
 theorem fanInAtMost_dedup (C : Circuit signature n m) : (dedup C).FanInAtMost (n + C.size) :=
-  Program.fanInAtMost_iff.2
-    (Program.arity_lines_mapLines_le (B := id) monotone_id arity_dedupLine_le C.program)
+  C.fanInAtMost_dedupWith (hop := fun _ => rfl)
 
 /-- **Unrestricted-fan-in De Morgan simulation of real-weight threshold circuits**: any real-weight
 threshold circuit of `n` inputs, `s` gates, depth `d`, and arbitrary fan-in and real weights has an
@@ -229,23 +206,16 @@ theorem exists_deMorgan_simulation (C : Circuit signature n m) :
       D.size ≤ C.size * (70 * (n + C.size + 1) * ((n + C.size + 2) ^ 2 + 2) ^ 2) ∧
       D.depth ≤ (9 + 2 * Nat.clog 2 ((n + C.size + 2) ^ 2 + 2) +
         12 * Nat.clog 2 (n + C.size + 1)) * C.depth := by
-  refine ⟨(dedup C).simulate Op.deMorganCircuit, ?_, ?_, ?_⟩
-  · rw [Circuit.eval_simulate _ _ Op.computes_deMorganCircuit, eval_dedup]
-  · rw [Circuit.size_simulate, Program.cost_eq_sum]
-    refine (sum_le_sum (g := fun _ => 70 * (n + C.size + 1) * ((n + C.size + 2) ^ 2 + 2) ^ 2)
-      fun k _ => ?_).trans_eq
-      (by rw [sum_const, card_univ, Fintype.card_fin, smul_eq_mul, size_dedup])
-    have hk := Program.fanInAtMost_iff.1 (fanInAtMost_dedup C) k
-    exact (Op.size_deMorganCircuit_le _).trans (by gcongr)
-  · refine (Circuit.depth_simulate_le _ _).trans
-      (((dedup C).depthWith_le_mul_depth fun k => ?_).trans
-        (Nat.mul_le_mul_left _ (depth_dedup_le C)))
-    have hk : ((dedup C).program.lines k).op.arity ≤ n + C.size :=
-      Program.fanInAtMost_iff.1 (fanInAtMost_dedup C) k
-    have h1 := Nat.clog_mono_right 2
-      (Nat.add_le_add_right (Nat.pow_le_pow_left (Nat.add_le_add_right hk 2) 2) 2)
-    have h2 := Nat.clog_mono_right 2 (Nat.add_le_add_right hk 1)
-    exact (Op.depth_deMorganCircuit_le _).trans (by omega)
+  obtain ⟨D, hDe, hDs, hDd⟩ := (dedup C).exists_simulation_of_fanInAtMost
+    (S := 70 * (n + C.size + 1) * ((n + C.size + 2) ^ 2 + 2) ^ 2)
+    (D := 9 + 2 * Nat.clog 2 ((n + C.size + 2) ^ 2 + 2) + 12 * Nat.clog 2 (n + C.size + 1))
+    (fanInAtMost_dedup C) Op.deMorganCircuit Op.computes_deMorganCircuit
+    (fun op h _ => op.size_deMorganCircuit_le.trans (by gcongr))
+    (fun op (h : op.arity ≤ n + C.size) => op.depth_deMorganCircuit_le.trans <|
+      Nat.add_le_add
+        (Nat.add_le_add_left (Nat.mul_le_mul_left 2 (Nat.clog_mono_right 2 (by gcongr))) 9)
+        (Nat.mul_le_mul_left 12 (Nat.clog_mono_right 2 (by omega))))
+  exact ⟨D, hDe.trans (eval_dedup C), hDs, hDd.trans (Nat.mul_le_mul_left _ (depth_dedup_le C))⟩
 
 /-- **Arbitrary real-weight threshold circuits of depth `O((log n) ^ i)` lie in `NCⁱ⁺¹`**
 (zero fan-in or weight restriction). -/

@@ -27,6 +27,8 @@ lower bound on circuit size.
   frontier size plus the program cost under any weight bounding arities by `1 + w op`.
 * `Cslib.Circuits.Circuit.card_inputSupport_le_cost`: the same bound for the inputs supporting a
   circuit with `m` outputs, with `m` in place of the frontier size.
+* `Cslib.Circuits.Program.cost_le_mul_of_fanInAtMost`: if every operation of arity at most `r`
+  costs at most `b`, a program of fan-in at most `r` costs at most `g * b`.
 * `Cslib.Circuits.Circuit.card_inputSupport_le_size`: a circuit of fan-in `r` with `m` outputs has
   at most `m + (r - 1) size` supporting inputs.
 * `Cslib.Circuits.Circuit.essential_le_size`: the same bound for essential inputs of the computed
@@ -185,13 +187,14 @@ theorem Circuit.card_inputSupport_le_cost (c : Circuit σ n m) (w : σ.Op → �
     _ ≤ m + c.program.cost w :=
         Nat.add_le_add_right (Finset.card_image_le.trans_eq (Finset.card_fin m)) _
 
-private theorem Program.cost_le_of_fanInAtMost (p : Program σ n g) {r : ℕ} (h : p.FanInAtMost r) :
-    p.cost (fun op => max (r - 1) (σ.Arity op - 1)) ≤ (r - 1) * g := by
+/-- If every operation of arity at most `r` costs at most `b`, a program with fan-in at most `r`
+costs at most `g * b`. -/
+theorem Program.cost_le_mul_of_fanInAtMost {p : Program σ n g} {r b : ℕ} {cost : σ.Op → ℕ}
+    (hp : p.FanInAtMost r) (h : ∀ op, σ.Arity op ≤ r → cost op ≤ b) :
+    p.cost cost ≤ g * b := by
   induction p with
-  | empty => simp
-  | gate p line ih =>
-    rw [Program.cost_gate, Nat.mul_succ, max_eq_left (Nat.sub_le_sub_right h.2 1)]
-    exact Nat.add_le_add (ih h.1) le_rfl
+  | empty => exact Nat.zero_le _
+  | gate p line ih => exact (Nat.add_le_add (ih hp.1) (h _ hp.2)).trans_eq (Nat.succ_mul _ _).symm
 
 /-- A fan-in-`r` circuit has at most `m + (r - 1) * c.size`
 supporting inputs. -/
@@ -201,7 +204,8 @@ theorem Circuit.card_inputSupport_le_size
     (bounded : c.FanInAtMost r) :
     c.inputSupport.card ≤ m + (r - 1) * c.size :=
   (c.card_inputSupport_le_cost _ fun _ => by omega).trans
-    (Nat.add_le_add_left (c.program.cost_le_of_fanInAtMost bounded) _)
+    (Nat.add_le_add_left ((Program.cost_le_mul_of_fanInAtMost bounded fun _ h =>
+      max_le le_rfl (Nat.sub_le_sub_right h 1)).trans_eq (Nat.mul_comm _ _)) _)
 
 
 /-- If a circuit has fan-in at most `r`, computes `target`, and every input in

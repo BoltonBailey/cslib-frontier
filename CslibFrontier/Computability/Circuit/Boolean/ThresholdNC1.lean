@@ -12,8 +12,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Comparison
 public import CslibFrontier.Computability.Circuit.Boolean.FanInTwo
 public import CslibFrontier.Computability.Circuit.Boolean.Threshold
 public import CslibFrontier.Computability.Circuit.Boolean.WordConstant
-import CslibFrontier.Computability.Circuit.CompositionDepth
-import CslibFrontier.Computability.Circuit.Simulation
+import CslibFrontier.Computability.Circuit.SimulationDepth
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Log
 import CslibFrontier.Computability.Circuit.Boolean.Simps
 
@@ -224,22 +223,12 @@ theorem exists_deMorgan_simulation_of_fanInAtMost {F : ℕ} (C : Circuit signatu
       D.eval Boolean.interpretation = C.eval interpretation ∧
       D.size ≤ C.size * (4 + F + 40 * F * Nat.clog 2 (F + 1) +
         Nat.clog 2 (F + 1) * (20 * Nat.clog 2 (F + 1) + 6)) ∧
-      D.depth ≤ (2 + 23 * Nat.clog 2 (F + 1)) * C.depth := by
-  have hlines := Program.fanInAtMost_iff.1 hF
-  refine ⟨C.simulate Op.deMorganCircuit, Circuit.eval_simulate _ _ Op.computes_deMorganCircuit,
-    ?_, (Circuit.depth_simulate_le _ _).trans
-      (C.depthWith_le_mul_depth fun k => (Op.depth_deMorganCircuit_le _).trans ?_)⟩
-  · rw [Circuit.size_simulate, Program.cost_eq_sum]
-    refine (Finset.sum_le_sum (g := fun _ =>
-        4 + F + 40 * F * Nat.clog 2 (F + 1) +
-          Nat.clog 2 (F + 1) * (20 * Nat.clog 2 (F + 1) + 6)) fun k _ => ?_).trans_eq
-      (by rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul, Circuit.size])
-    have hk := hlines k
-    have := Nat.clog_mono_right 2 (Nat.add_le_add_right hk 1)
-    refine (Op.size_deMorganCircuit_le _).trans ?_
-    gcongr
-  · have := hlines k
-    gcongr
+      D.depth ≤ (2 + 23 * Nat.clog 2 (F + 1)) * C.depth :=
+  C.exists_simulation_of_fanInAtMost hF Op.deMorganCircuit Op.computes_deMorganCircuit
+    (fun op (h : op.arity ≤ F) _ =>
+      have := Nat.clog_mono_right 2 (Nat.add_le_add_right h 1)
+      (Op.size_deMorganCircuit_le op).trans (by gcongr))
+    (fun op (h : op.arity ≤ F) => (Op.depth_deMorganCircuit_le op).trans (by gcongr))
 
 end Threshold
 

@@ -124,12 +124,9 @@ theorem ConstDepthWires.of_multSimulation {τ : Signature} {J : Interpretation �
   have hsum : ∀ (cost : ∀ {k}, Circuit τ k 1 → ℕ),
       (∀ op, cost (impl op) ≤ S (Unbounded.multSignature.Arity op)) →
       (Unbounded.multCircuit C).program.cost (fun op => cost (impl op)) ≤
-        C.size * S (n + C.size) := fun cost hcost => by
-    rw [Program.cost_eq_sum]
-    refine (sum_le_card_nsmul _ _ (S (n + C.size))
-      fun (k : Fin (Unbounded.multCircuit C).size) _ =>
-        (hcost _).trans (hS (Unbounded.arity_lines_multCircuit_le C k))).trans_eq ?_
-    rw [card_univ, Fintype.card_fin, smul_eq_mul, Unbounded.size_multCircuit]
+        C.size * S (n + C.size) := fun cost hcost =>
+    Program.cost_le_mul_of_fanInAtMost (Unbounded.fanInAtMost_multCircuit C) fun op hop =>
+      (hcost op).trans (hS hop)
   have hmul : C.size * S (n + C.size) ≤ s n * S (n + s n) :=
     Nat.mul_le_mul hszC (hS (Nat.add_le_add_left hszC n))
   refine ⟨(Unbounded.multCircuit C).simulate impl, fun x =>

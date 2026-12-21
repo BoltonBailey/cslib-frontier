@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.CompositionDepth
 public import CslibFrontier.Computability.Circuit.Simulation
+import CslibFrontier.Computability.Circuit.FanIn
 
 /-!
 # The depth of a simulation
@@ -27,6 +28,8 @@ of a replacement.
 * `Cslib.Circuits.Circuit.depthWith_simulate_le`: weighted depth of a simulated circuit.
 * `Cslib.Circuits.Circuit.depth_simulate_le`: the depth of a simulated circuit.
 * `Cslib.Circuits.Circuit.exists_simulation_depth_le`: simulation with bounds on size and depth.
+* `Cslib.Circuits.Circuit.exists_simulation_of_fanInAtMost`: simulation of a fan-in-bounded circuit
+  with size and depth bounds conditioned on the fan-in bound.
 -/
 
 public section
@@ -112,5 +115,25 @@ theorem Circuit.exists_simulation_depth_le {I : Interpretation σ U} {J : Interp
   exact ⟨c.simulate impl, c.eval_simulate impl himpl,
     (c.size_simulate impl).trans_le (c.program.cost_mono hsize),
     (c.depth_simulate_le impl).trans (c.depthWith_mono hdepth)⟩
+
+/-- **Fan-in-bounded simulation**: if `c` has fan-in at most `F`, and every operation of `σ` of
+arity at most `F` is computed under `J` by a circuit `impl op` of size at most `S` (when
+`0 < c.size`) and depth at most `D`, then `c` has an equivalent circuit over `τ` with at most
+`c.size * S` gates and depth at most `D * c.depth`. -/
+theorem Circuit.exists_simulation_of_fanInAtMost {I : Interpretation σ U} {J : Interpretation τ U}
+    (c : Circuit σ n m) {F S D : ℕ} (hF : c.FanInAtMost F)
+    (impl : ∀ op : σ.Op, Circuit τ (σ.Arity op) 1)
+    (himpl : ∀ op, (impl op).Computes J (single (I op)))
+    (hsize : ∀ op, σ.Arity op ≤ F → 0 < c.size → (impl op).size ≤ S)
+    (hdepth : ∀ op, σ.Arity op ≤ F → (impl op).depth ≤ D) :
+    ∃ d : Circuit τ n m, d.eval J = c.eval I ∧ d.size ≤ c.size * S ∧ d.depth ≤ D * c.depth := by
+  refine ⟨c.simulate impl, c.eval_simulate impl himpl, ?_,
+    (c.depth_simulate_le impl).trans
+      (c.depthWith_le_mul_depth fun k => hdepth _ (Program.fanInAtMost_iff.1 hF k))⟩
+  obtain ⟨prog, outs⟩ := c
+  cases prog with
+  | empty => exact Nat.zero_le _
+  | gate p line =>
+    exact Program.cost_le_mul_of_fanInAtMost hF fun op hop => hsize op hop (Nat.succ_pos _)
 
 end Cslib.Circuits

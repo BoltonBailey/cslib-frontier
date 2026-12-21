@@ -18,6 +18,7 @@ import CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.DepthPr
 import CslibFrontier.Computability.Circuit.Boolean.Simps
 import CslibFrontier.Computability.Circuit.Boolean.ThresholdNC1
 import CslibFrontier.Computability.Circuit.Boolean.Unbounded.EvaluationTime
+import CslibFrontier.Computability.Circuit.SimulationDepth
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Log
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.GCongr
