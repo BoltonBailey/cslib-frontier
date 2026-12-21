@@ -15,11 +15,9 @@ import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Foundations.Data.Code.Johnson
 import CslibFrontier.Foundations.Data.Hamming
 import CslibFrontier.Foundations.Data.Polynomial.RingLagrange
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.EventBind
-import CslibFrontier.Probability.PMF.UniformBound
+import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.NatDegree
-import Mathlib.Tactic.LinearCombination
 
 /-!
 # Coset-Folding Correlated Agreement, Out-of-Domain DEEP Quotienting, and DEEP-ALI Soundness
@@ -147,13 +145,12 @@ private lemma exists_lift_weighted_agree_of_finCongr {F : Type*} [Field F] [Deci
       foldComp g ω f (finCongr (Nat.sub_add_cancel ha_pos) r) j = v' r j) :
     ∃ c ∈ reedSolomon (cosetPoint g ω (a * N)) (a * k),
       (∑ j ∈ D', pushWeight W j) ≤ ∑ i ∈ Finset.univ.filter (fun i => f i = c i), W i := by
-  let eqA := finCongr (Nat.sub_add_cancel ha_pos)
-  obtain ⟨c, hc_mem, _, hsum⟩ :=
-    exists_mem_reedSolomon_weighted_agree_lift hg ha hN hω f (fun r => v' (eqA.symm r))
-      (fun r => hv' (eqA.symm r)) W
-  exact ⟨c, hc_mem, (Finset.sum_le_sum_of_subset fun j hj =>
-    Finset.mem_filter.mpr ⟨Finset.mem_univ j, fun r => by
-      simpa only [eqA, Equiv.apply_symm_apply] using hagree j hj (eqA.symm r)⟩).trans hsum⟩
+  obtain ⟨c, hc_mem, _, hsum⟩ := exists_mem_reedSolomon_weighted_agree_lift hg ha hN hω f
+    (fun r => v' ((finCongr (Nat.sub_add_cancel ha_pos)).symm r)) (fun r => hv' _) W
+  exact ⟨c, hc_mem, (Finset.sum_le_sum_of_subset fun j hj => Finset.mem_filter.mpr
+    ⟨Finset.mem_univ j, fun r => by
+      simpa only [Equiv.apply_symm_apply] using
+        hagree j hj ((finCongr (Nat.sub_add_cancel ha_pos)).symm r)⟩).trans hsum⟩
 
 /-- **Standalone `a`-to-1 coset-folding soundness in the unique-decoding regime**
 (`2 * (e / a) + k ≤ N`, derived from [BenSassonCarmonIshaiKoppartySaraf2020, Theorems 1.5 and 6.1]
@@ -175,27 +172,22 @@ theorem toOuterMeasure_foldWord_reedSolomon_close_le_unique
           hammingDist (foldWord g ω f z) c' ≤ e / a} ≤
       (((a - 1) * N : ℕ) : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞) := by
   classical
-  have ha_pos : 0 < a := Nat.pos_of_ne_zero fun h => ha (by simp only [h, Nat.cast_zero])
+  have ha_pos : 0 < a := Nat.pos_of_ne_zero fun h => ha (by simp [h])
   rw [PMF.toOuterMeasure_uniformOfFintype, ← div_eq_mul_inv]
   refine ENNReal.div_le_div_right (Nat.cast_le.mpr (le_of_not_gt fun hgt => ?_)) _
-  obtain ⟨D', hD'_card, v', hv', hD'_agree⟩ :=
-    exists_correlatedAgreement_curve_unique (cosetPoint_pow_injective hg ha_pos hω)
-      (by simpa only [Fintype.card_fin] using huniq)
-      (fun r => foldComp g ω f (finCongr (Nat.sub_add_cancel ha_pos) r)) _
-      (by simpa only [Fintype.card_fin] using hgt)
-      fun z hz => by
-        rw [foldWord_eq_finCongr_sum g ω ha_pos f z]
-        exact (Finset.mem_filter.mp hz).2
+  obtain ⟨D', hD'_card, v', hv', hD'_agree⟩ := exists_correlatedAgreement_curve_unique
+    (cosetPoint_pow_injective hg ha_pos hω) (by simpa only [Fintype.card_fin] using huniq)
+    (fun r => foldComp g ω f (finCongr (Nat.sub_add_cancel ha_pos) r)) _
+    (by simpa only [Fintype.card_fin] using hgt) fun z hz => by
+      simpa only [Set.mem_ofPred_eq, foldWord_eq_finCongr_sum g ω ha_pos f z] using
+        (Finset.mem_filter.mp hz).2
   obtain ⟨c, hc_mem, hsum⟩ :=
     exists_lift_weighted_agree_of_finCongr hg ha hN hω ha_pos f (fun _ => 1) hv' hD'_agree
-  simp only [pushWeight, Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul,
-    mul_one, mul_comm D'.card a] at hsum hD'_card
-  have htot := Fintype.card_fin (a * N) ▸ card_filter_eq_add_hammingDist f c
-  have hlt := hfar c hc_mem
-  have hmul : a * (N - e / a) ≤ a * D'.card := Nat.mul_le_mul_left a hD'_card
-  have hdiv : a * (e / a) ≤ e := Nat.mul_div_le e a
-  have hsub : a * (N - e / a) = a * N - a * (e / a) := Nat.mul_sub a N (e / a)
-  omega
+  have h1 := (Nat.sub_le_sub_left (Nat.mul_div_le e a) (a * N)).trans <|
+    (Nat.mul_sub a N (e / a) ▸ Nat.mul_le_mul_left a (Fintype.card_fin N ▸ hD'_card)).trans <| by
+      simpa [pushWeight, mul_comm] using hsum
+  have h2 := Fintype.card_fin (a * N) ▸ card_filter_eq_add_hammingDist f c
+  exact absurd (hfar c hc_mem) (by omega)
 
 /-- **Standalone integer-weighted `a`-to-1 coset-folding correlated-agreement bound in the
 Guruswami–Sudan Johnson regime** (in the setting of
@@ -224,21 +216,18 @@ theorem toOuterMeasure_foldWord_reedSolomon_weighted_agree_le_johnson_exact
       (ProximityGap.johnsonCurveBound N m_GS (k - 1) D (a - 1) W_tot : ℝ≥0∞) /
         (Fintype.card F : ℝ≥0∞) := by
   classical
-  have ha_pos : 0 < a := Nat.pos_of_ne_zero fun h => ha (by simp only [h, Nat.cast_zero])
+  have ha_pos : 0 < a := Nat.pos_of_ne_zero fun h => ha (by simp [h])
   rw [PMF.toOuterMeasure_uniformOfFintype, ← div_eq_mul_inv]
   refine ENNReal.div_le_div_right (Nat.cast_le.mpr (le_of_not_gt fun hgt => ?_)) _
   obtain ⟨D', hD'_wt, v', hv', hD'_agree⟩ :=
-    exists_weighted_correlatedAgreement_curve_johnson
-      (W := pushWeight W) (M := a * M₀) (W_tot := W_tot) (B_W := B + 1)
-      (cosetPoint_pow_injective hg ha_pos hω) hk hm_GS (Nat.mul_pos ha_pos hM₀)
-      (pushWeight_le hW_le) ((sum_pushWeight W).trans_le hW_sum) hk_le
+    exists_weighted_correlatedAgreement_curve_johnson (W := pushWeight W) (M := a * M₀)
+      (W_tot := W_tot) (B_W := B + 1) (cosetPoint_pow_injective hg ha_pos hω) hk hm_GS
+      (Nat.mul_pos ha_pos hM₀) (pushWeight_le hW_le) ((sum_pushWeight W).trans_le hW_sum) hk_le
       (by simpa only [Fintype.card_fin] using hinterp) hroot
       (fun r => foldComp g ω f (finCongr (Nat.sub_add_cancel ha_pos) r)) _
-      (by simpa only [Fintype.card_fin] using hgt)
-      fun z hz => by
+      (by simpa only [Fintype.card_fin] using hgt) fun z hz => by
         obtain ⟨c', hc', hwt⟩ := (Finset.mem_filter.mp hz).2
-        rw [foldWord_eq_finCongr_sum g ω ha_pos f z]
-        exact ⟨c', hc', Nat.succ_le_of_lt hwt⟩
+        exact foldWord_eq_finCongr_sum g ω ha_pos f z ▸ ⟨c', hc', Nat.succ_le_of_lt hwt⟩
   obtain ⟨c, hc_mem, hsum⟩ :=
     exists_lift_weighted_agree_of_finCongr hg ha hN hω ha_pos f W hv' hD'_agree
   exact Nat.not_succ_le_self B (hD'_wt.trans (hsum.trans (hfar c hc_mem)))
@@ -266,18 +255,13 @@ theorem mul_deepQuotientPoly_add_eval {F : Type*} [Field F] (p : F[X]) (z : F) :
 theorem degree_deepQuotientPoly_lt {F : Type*} [Field F] {p : F[X]} {k : ℕ}
     (hp : p.degree < (k + 1 : ℕ)) (z : F) :
     (deepQuotientPoly p z).degree < k := by
-  have hsub : (Polynomial.X - Polynomial.C z) * deepQuotientPoly p z =
-      p - Polynomial.C (p.eval z) := eq_sub_of_add_eq (mul_deepQuotientPoly_add_eval p z)
-  have hlt : ((Polynomial.X - Polynomial.C z) * deepQuotientPoly p z).degree <
-      ((k + 1 : ℕ) : WithBot ℕ) :=
-    hsub ▸ (degree_sub_le _ _).trans_lt
-      (max_lt hp (degree_C_le.trans_lt (by exact_mod_cast Nat.succ_pos k)))
-  rw [degree_mul, degree_X_sub_C] at hlt
   rcases eq_or_ne (deepQuotientPoly p z) 0 with h0 | h0
   · simp [h0]
-  · rw [degree_eq_natDegree h0] at hlt ⊢
-    have : 1 + (deepQuotientPoly p z).natDegree < k + 1 := by exact_mod_cast hlt
-    exact_mod_cast (by omega : (deepQuotientPoly p z).natDegree < k)
+  · have hle : ((Polynomial.X - Polynomial.C z) * deepQuotientPoly p z).natDegree ≤ k := by
+      rw [eq_sub_of_add_eq (mul_deepQuotientPoly_add_eval p z)]
+      nat_degree
+    rw [natDegree_mul (X_sub_C_ne_zero z) h0, natDegree_X_sub_C] at hle
+    exact (degree_eq_natDegree h0).trans_lt (Nat.cast_lt.mpr (by omega))
 
 /-- **Word-level DEEP quotient oracle**: virtual evaluation word `s ↦ (f s - y) / (α s - z)`
 testing simultaneously that `f` comes from a low-degree polynomial `p` and that `p.eval z = y`
@@ -293,10 +277,10 @@ theorem deepQuotientWord_eval_eq {F ι : Type*} [Field F] {α : ι → F} (p : F
     deepQuotientWord α (fun s => p.eval (α s)) z (p.eval z) =
       fun s => (deepQuotientPoly p z).eval (α s) := by
   funext s
-  have hid := congrArg (Polynomial.eval (α s)) (mul_deepQuotientPoly_add_eval p z)
-  simp only [eval_add, eval_mul, eval_sub, eval_X, eval_C] at hid
-  rw [deepQuotientWord, div_eq_iff (sub_ne_zero.mpr (hz s))]
-  linear_combination -hid
+  rw [deepQuotientWord, div_eq_iff (sub_ne_zero.mpr (hz s)), mul_comm]
+  exact sub_eq_of_eq_add (by
+    simpa only [eval_add, eval_mul, eval_sub, eval_X, eval_C] using
+      (congrArg (Polynomial.eval (α s)) (mul_deepQuotientPoly_add_eval p z)).symm)
 
 /-- **Reed–Solomon completeness of DEEP quotienting**: if `deg(p) < k + 1` and `z` lies outside the
 evaluation domain `α`, then `deepQuotientWord α (fun s => p.eval (α s)) z (p.eval z)` belongs to
@@ -319,14 +303,12 @@ theorem exists_poly_of_deepQuotientWord_agree {F ι : Type*} [Field F] {α : ι 
   obtain ⟨q, hq_deg, rfl⟩ := mem_reedSolomon.mp hv
   refine ⟨(Polynomial.X - Polynomial.C z) * q + Polynomial.C y,
     (degree_add_le _ _).trans_lt (max_lt
-      (by
-        rw [degree_mul, degree_X_sub_C, add_comm]
-        exact WithBot.add_lt_add_right (by simp) hq_deg)
+      (by simpa only [degree_mul, degree_X_sub_C, add_comm, Nat.cast_add, Nat.cast_one] using
+        WithBot.add_lt_add_right (by simp : (1 : WithBot ℕ) ≠ ⊥) hq_deg)
       (degree_C_le.trans_lt (by exact_mod_cast Nat.succ_pos k))),
-    by simp, fun s hs => ?_⟩
-  have hdiv := (div_eq_iff (sub_ne_zero.mpr (hz s hs))).mp (hagree s hs)
-  simp only [eval_add, eval_mul, eval_sub, eval_X, eval_C]
-  linear_combination hdiv
+    by simp, fun s hs => by
+      simpa only [eval_add, eval_mul, eval_sub, eval_X, eval_C, mul_comm (α s - z)] using
+        eq_add_of_sub_eq ((div_eq_iff (sub_ne_zero.mpr (hz s hs))).mp (hagree s hs))⟩
 
 /-- Two polynomials of degree `< k` that agree on `D'` of size `≥ k` along an injective domain map
 `α : ι → F` are identical. -/
@@ -362,11 +344,10 @@ theorem mem_agreePolyList {F ι : Type*} [Field F] [Fintype F] [DecidableEq F] [
   classical
   simp only [agreePolyList, Finset.mem_filter, Finset.mem_map, Finset.mem_univ, true_and,
     coeffVecEquivPoly, Function.Embedding.coeFn_mk]
-  refine and_congr_left fun _ => ⟨fun ⟨v, hv⟩ => hv ▸ Polynomial.ofFn_degree_lt v, fun hp => ?_⟩
-  rcases eq_or_ne p 0 with rfl | hp0
-  · exact ⟨0, Polynomial.ofFn_zero k⟩
-  · exact ⟨Polynomial.toFn k p,
-      Polynomial.ofFn_comp_toFn_eq_id_of_natDegree_lt ((natDegree_lt_iff_degree_lt hp0).mpr hp)⟩
+  exact and_congr_left fun _ => ⟨fun ⟨v, hv⟩ => hv ▸ Polynomial.ofFn_degree_lt v, fun hp =>
+    (eq_or_ne p 0).elim (fun h0 => ⟨0, h0.symm ▸ Polynomial.ofFn_zero k⟩) fun hp0 =>
+      ⟨Polynomial.toFn k p,
+        Polynomial.ofFn_comp_toFn_eq_id_of_natDegree_lt ((natDegree_lt_iff_degree_lt hp0).mpr hp)⟩⟩
 
 private lemma card_inter_agree_lt {F ι : Type*} [Field F] [DecidableEq F]
     [Fintype ι] [DecidableEq ι] {α : ι → F} (hα : Function.Injective α) {k : ℕ}
@@ -387,12 +368,9 @@ theorem card_agreePolyList_le_one_of_unique {F ι : Type*} [Field F] [Fintype F]
   refine Finset.card_le_one.mpr fun p₁ hp₁ p₂ hp₂ => by_contra fun hne => ?_
   obtain ⟨hd₁, ha₁⟩ := mem_agreePolyList.mp hp₁
   obtain ⟨hd₂, ha₂⟩ := mem_agreePolyList.mp hp₂
+  have := ((Nat.add_le_add ha₁ ha₂).trans_eq (Finset.card_union_add_card_inter _ _).symm).trans
+    (Nat.add_le_add_right (card_le_univ _) _)
   have := card_inter_agree_lt hα w hd₁ hd₂ hne
-  have := Finset.card_union_add_card_inter
-    (Finset.univ.filter fun s : ι => p₁.eval (α s) = w s)
-    (Finset.univ.filter fun s : ι => p₂.eval (α s) = w s)
-  have := card_le_univ ((Finset.univ.filter fun s : ι => p₁.eval (α s) = w s) ∪
-    (Finset.univ.filter fun s : ι => p₂.eval (α s) = w s))
   omega
 
 /-- **Exact integer Johnson list-size bound for `agreePolyList`** ([Johnson1962], via
@@ -405,12 +383,12 @@ theorem card_agreePolyList_le_of_johnson {F ι : Type*} [Field F] [Fintype F] [D
     (agreePolyList α k w a).card ≤
       (Fintype.card ι * (a - (k - 1))) / (a ^ 2 - Fintype.card ι * (k - 1)) := by
   classical
-  refine (Nat.le_div_iff_mul_le (Nat.sub_pos_of_lt hjohnson)).mpr <|
+  exact (Nat.le_div_iff_mul_le (Nat.sub_pos_of_lt hjohnson)).mpr <|
     card_mul_sub_le_of_le_card_of_card_inter_le (agreePolyList α k w a)
       (fun p => Finset.univ.filter fun s : ι => p.eval (α s) = w s)
-      (fun _ hp => (mem_agreePolyList.mp hp).2)
-      (fun _ hp₁ _ hp₂ hne => (Nat.le_sub_iff_add_le hk).mpr <| card_inter_agree_lt hα w
-        (mem_agreePolyList.mp hp₁).1 (mem_agreePolyList.mp hp₂).1 hne)
+      (fun _ hp => (mem_agreePolyList.mp hp).2) fun _ hp₁ _ hp₂ hne =>
+        (Nat.le_sub_iff_add_le hk).mpr <| card_inter_agree_lt hα w
+          (mem_agreePolyList.mp hp₁).1 (mem_agreePolyList.mp hp₂).1 hne
 
 end DeepQuotient
 
@@ -459,16 +437,15 @@ theorem constraintDegBound_add_le {F : Type*} [CommSemiring F] {M : ℕ}
 @[simp]
 theorem constraintDegBound_neg {F : Type*} [CommRing F] {M : ℕ}
     (p : MvPolynomial (Option (Fin M)) F) (k : ℕ) :
-    constraintDegBound (-p) k = constraintDegBound p k := by
-  simp only [constraintDegBound, show (-p).support = p.support from Finset.ext fun _ => by
+    constraintDegBound (-p) k = constraintDegBound p k :=
+  congrArg (Finset.sup · _) <| Finset.ext fun _ => by
     rw [MvPolynomial.mem_support_iff, MvPolynomial.mem_support_iff, ← neg_one_smul F p,
-      AddMonoidAlgebra.coeff_smul_apply, neg_one_smul, neg_ne_zero]]
+      AddMonoidAlgebra.coeff_smul_apply, neg_one_smul, neg_ne_zero]
 
 theorem constraintDegBound_sub_le {F : Type*} [CommRing F] {M : ℕ}
     (p q : MvPolynomial (Option (Fin M)) F) (k : ℕ) :
     constraintDegBound (p - q) k ≤ max (constraintDegBound p k) (constraintDegBound q k) := by
-  rw [sub_eq_add_neg, ← constraintDegBound_neg q k]
-  exact constraintDegBound_add_le p (-q) k
+  simpa only [sub_eq_add_neg, constraintDegBound_neg] using constraintDegBound_add_le p (-q) k
 
 theorem constraintDegBound_mul_le {F : Type*} [CommSemiring F] {M : ℕ}
     (p q : MvPolynomial (Option (Fin M)) F) (k : ℕ) :
@@ -476,15 +453,12 @@ theorem constraintDegBound_mul_le {F : Type*} [CommSemiring F] {M : ℕ}
   refine Finset.sup_le fun μ hμ => ?_
   rw [MvPolynomial.mem_support_iff, MvPolynomial.coeff_mul] at hμ
   obtain ⟨⟨μ₁, μ₂⟩, hanti, hne⟩ := Finset.exists_ne_zero_of_sum_ne_zero hμ
-  let degFn : (Option (Fin M) →₀ ℕ) → ℕ := fun ν => ν none + k * ∑ u : Fin M, ν (some u)
-  have h₁ : degFn μ₁ ≤ constraintDegBound p k :=
-    Finset.le_sup (f := degFn) (MvPolynomial.mem_support_iff.mpr (left_ne_zero_of_mul hne))
-  have h₂ : degFn μ₂ ≤ constraintDegBound q k :=
-    Finset.le_sup (f := degFn) (MvPolynomial.mem_support_iff.mpr (right_ne_zero_of_mul hne))
   rw [← Finset.mem_antidiagonal.mp hanti]
-  simp only [FunLike.coe_add, Pi.add_apply, Finset.sum_add_distrib, mul_add]
-  dsimp only [degFn] at h₁ h₂
-  omega
+  simp only [FunLike.coe_add, Pi.add_apply, Finset.sum_add_distrib, mul_add, constraintDegBound]
+  let f (ν : Option (Fin M) →₀ ℕ) := ν none + k * ∑ u : Fin M, ν (some u)
+  refine (add_add_add_comm ..).le.trans (add_le_add
+    (Finset.le_sup (f := f) (MvPolynomial.mem_support_iff.mpr (left_ne_zero_of_mul hne)))
+    (Finset.le_sup (f := f) (MvPolynomial.mem_support_iff.mpr (right_ne_zero_of_mul hne))))
 
 /-- Extract the `j`-th degree-`B` chunk `∑_{t < B} coeff(p, j * B + t) X^t` of `p : F[X]`. -/
 @[expose] noncomputable def polyDegreeChunk {F : Type*} [Semiring F] (B : ℕ) (p : F[X])
@@ -496,7 +470,6 @@ theorem constraintDegBound_mul_le {F : Type*} [CommSemiring F] {M : ℕ}
 theorem degree_polyDegreeChunk_lt {F : Type*} [Semiring F] (k : ℕ) (p : F[X]) (j : ℕ) :
     (polyDegreeChunk (k + 1) p j).degree < (k + 1 : ℕ) := by
   classical
-  rw [polyDegreeChunk]
   exact Polynomial.ofFn_degree_lt _
 
 /-- **Exact degree-chunk decomposition**: any polynomial `p` of degree `< numChunks * (k + 1)`
@@ -506,40 +479,14 @@ theorem sum_X_pow_mul_polyDegreeChunk {F : Type*} [Semiring F] {numChunks k : �
     (∑ j : Fin numChunks, Polynomial.X ^ (j.val * (k + 1)) * polyDegreeChunk (k + 1) p j.val) =
       p := by
   classical
-  ext c
-  rw [finsetSum_coeff]
-  have hk1 : 0 < k + 1 := Nat.succ_pos k
-  have hiff (j : Fin numChunks) :
-      (j.val * (k + 1) ≤ c ∧ c - j.val * (k + 1) < k + 1) ↔ j.val = c / (k + 1) := by
-    refine ⟨fun ⟨hle, hrem⟩ => ?_, fun hj => ?_⟩
-    · rw [show c = (k + 1) * j.val + (c - j.val * (k + 1)) by rw [mul_comm, Nat.add_sub_of_le hle],
-        Nat.mul_add_div hk1, Nat.div_eq_of_lt hrem, add_zero]
-    · have := Nat.div_add_mod c (k + 1)
-      have := Nat.mod_lt c hk1
-      rw [hj, mul_comm]
-      omega
-  have hterm (j : Fin numChunks) :
-      (Polynomial.X ^ (j.val * (k + 1)) * polyDegreeChunk (k + 1) p j.val).coeff c =
-        if j.val = c / (k + 1) then p.coeff c else 0 := by
-    rw [coeff_X_pow_mul', polyDegreeChunk]
-    by_cases hle : j.val * (k + 1) ≤ c
-    · rw [ite_eq_left hle]
-      by_cases hrem : c - j.val * (k + 1) < k + 1
-      · rw [Polynomial.ofFn_coeff_eq_val_of_lt _ hrem, Nat.add_sub_of_le hle,
-          ite_eq_left ((hiff j).mp ⟨hle, hrem⟩)]
-      · rw [Polynomial.ofFn_coeff_eq_zero_of_ge _ (Nat.le_of_not_lt hrem),
-          ite_eq_right fun h => hrem ((hiff j).mpr h).2]
-    · rw [ite_eq_right hle, ite_eq_right fun h => hle ((hiff j).mpr h).1]
-  simp_rw [hterm]
-  by_cases hc : c < numChunks * (k + 1)
-  · have hlt : c / (k + 1) < numChunks :=
-      (Nat.div_lt_iff_lt_mul hk1).mpr (by simpa only [mul_comm] using hc)
-    simpa only [Fin.ext_iff, Finset.mem_univ, ↓reduceIte] using
-      Finset.sum_ite_eq' (Finset.univ : Finset (Fin numChunks)) ⟨c / (k + 1), hlt⟩
-        (fun _ => p.coeff c)
-  · rw [coeff_eq_zero_of_degree_lt (hp.trans_le (Nat.cast_le.mpr (Nat.le_of_not_lt hc)))]
-    exact Finset.sum_eq_zero fun j _ => ite_eq_right fun h =>
-      hc (by simpa only [mul_comm] using (Nat.div_lt_iff_lt_mul hk1).mp (h ▸ j.isLt))
+  simp only [polyDegreeChunk, Polynomial.ofFn_eq_sum_monomial, Finset.mul_sum, X_pow_mul_monomial]
+  rw [← Fintype.sum_prod_type', show (∑ x : Fin numChunks × Fin (k + 1), _) =
+      ∑ x, monomial (finProdFinEquiv x).val (p.coeff (finProdFinEquiv x).val) from
+    Finset.sum_congr rfl fun _ _ => by
+      simp only [finProdFinEquiv, Equiv.coe_fn_mk, add_comm, mul_comm],
+    Equiv.sum_comp finProdFinEquiv fun i => monomial i.val (p.coeff i.val)]
+  exact (Polynomial.sum_fin (fun n a => monomial n a) monomial_zero_right hp).trans
+    p.sum_monomial_eq
 
 /-- **Masked Algebraic Constraint System for DEEP-ALI**: specifies smooth FRI parameters `params`
 (fixing initial Reed–Solomon dimension `k = params.dim 0` and trace/chunk degree bound `< k + 1`),
@@ -614,10 +561,10 @@ theorem eval_evalMaskPoly (sys : DeepALISystem F w M c_num q_extra)
     (sys.evalMaskPoly m P).eval x =
       sys.evalConstraintPoint m x (fun u => (P (sys.maskCol u)).eval (sys.maskShift u * x)) := by
   change Polynomial.eval₂RingHom (RingHom.id F) x (sys.evalMaskPoly m P) = _
-  rw [evalMaskPoly, MvPolynomial.hom_eval₂, evalConstraintPoint, MvPolynomial.eval]
-  congr 1
-  · exact RingHom.ext fun _ => by simp
-  · exact funext fun | none => by simp | some _ => by simp
+  rw [evalMaskPoly, MvPolynomial.hom_eval₂, evalConstraintPoint, MvPolynomial.eval,
+    MvPolynomial.coe_eval₂Hom]
+  exact congrArg₂ (MvPolynomial.eval₂ · · _) (RingHom.ext fun _ => by simp)
+    (_root_.funext fun v => by cases v <;> simp)
 
 /-- **Tight univariate degree bound for `evalMaskPoly`**: when every `P i` has degree
 `< sys.params.dim 0 + 1`, `(sys.evalMaskPoly m P).natDegree` is at most
@@ -628,19 +575,18 @@ theorem natDegree_evalMaskPoly_le (sys : DeepALISystem F w M c_num q_extra)
     (sys.evalMaskPoly m P).natDegree ≤
       constraintDegBound (sys.constraintPoly m) (sys.params.dim 0) := by
   classical
-  have hterm (v : Option (Fin M)) :
-      (Option.elim' (Polynomial.X : F[X]) (fun u =>
-        (P (sys.maskCol u)).comp (Polynomial.C (sys.maskShift u) * Polynomial.X)) v).natDegree ≤
+  have hterm (v : Option (Fin M)) : (Option.elim' (Polynomial.X : F[X]) (fun u =>
+      (P (sys.maskCol u)).comp (Polynomial.C (sys.maskShift u) * Polynomial.X)) v).natDegree ≤
       Option.elim' 1 (fun _ => sys.params.dim 0) v := by
     cases v <;> dsimp only [Option.elim'] <;> nat_degree
-  rw [evalMaskPoly, MvPolynomial.eval₂_eq]
+  rw [evalMaskPoly, MvPolynomial.eval₂_eq, constraintDegBound]
   nat_degree
   rename_i μ hμ
   refine (Finset.sum_le_univ_sum_of_nonneg fun _ => Nat.zero_le _).trans ?_
-  rw [Fintype.sum_option, Option.elim'_none, mul_one]
-  simp only [Option.elim'_some, mul_comm _ (sys.params.dim 0), ← Finset.mul_sum]
-  exact Finset.le_sup (f := fun μ : Option (Fin M) →₀ ℕ =>
-    μ none + sys.params.dim 0 * ∑ u : Fin M, μ (some u)) hμ
+  simp only [Fintype.sum_option, Option.elim'_none, Option.elim'_some, mul_one,
+    mul_comm _ (sys.params.dim 0), ← Finset.mul_sum]
+  exact Finset.le_sup
+    (f := fun μ : Option (Fin M) →₀ ℕ => μ none + sys.params.dim 0 * ∑ u, μ (some u)) hμ
 
 /-- **Pointwise root-set characterization of zerofier divisibility**: when `zerofier m =
 ∏ x ∈ H, (X - C x)` for a subset `H : Finset F`, divisibility `zerofier m ∣ evalMaskPoly m P` holds
@@ -804,52 +750,41 @@ theorem deepALIGame_honest_eq_pure_true {F : Type} [Field F] [Fintype F] [Decida
     (sys : DeepALISystem F w M c_num q_extra) {P : Fin w → F[X]} (hP : sys.IsValidWitness P) :
     deepALIGame sys (honestDeepALIProver sys P) = PMF.pure true := by
   simp only [deepALIGame, honestDeepALIProver, PMF.pure_bind]
-  refine (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun β _ => ?_).trans
-    (PMF.bind_const _ _)
-  refine (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun z hz_supp => ?_).trans
-    (PMF.bind_const _ _)
+  refine PMF.bind_eq_pure_of_forall_mem_support fun β _ =>
+    PMF.bind_eq_pure_of_forall_mem_support fun z hz_supp => ?_
   have hz : z ∈ sys.oodDom := (PMF.mem_support_uniformOfFinset_iff _ _).mp hz_supp
-  let Q_comb := honestCombinedQuot sys P β
-  let op : DeepALIOpening F M q_extra :=
-    ⟨fun u => (P (sys.maskCol u)).eval (sys.maskShift u * z),
-     fun j => (polyDegreeChunk (sys.params.dim 0 + 1) Q_comb j.val).eval z⟩
-  have hQdeg : Q_comb.degree < ((q_extra + 1) * (sys.params.dim 0 + 1) : ℕ) := by
-    have hpos : 0 < (q_extra + 1) * (sys.params.dim 0 + 1) :=
-      Nat.mul_pos (Nat.succ_pos _) (Nat.succ_pos _)
-    nat_degree [Q_comb, honestCombinedQuot]
+  let op : DeepALIOpening F M q_extra := ⟨fun u => (P (sys.maskCol u)).eval (sys.maskShift u * z),
+    fun j => (polyDegreeChunk (sys.params.dim 0 + 1) (honestCombinedQuot sys P β) j.val).eval z⟩
+  have hQdeg : (honestCombinedQuot sys P β).degree <
+      ((q_extra + 1) * (sys.params.dim 0 + 1) : ℕ) := by
+    have := Nat.mul_pos (Nat.add_one_pos q_extra) (Nat.add_one_pos (sys.params.dim 0))
+    nat_degree [honestCombinedQuot]
     rename_i m _
     rw [natDegree_divByMonic _ (sys.hzerofier_monic m)]
     have := (sys.natDegree_evalMaskPoly_le m hP.1).trans_lt (sys.hquot_deg m)
     omega
   have hlink : sys.linkCheck β z op = true := by
-    simp only [DeepALISystem.linkCheck, decide_eq_true_eq, op]
     have hsum := congrArg (Polynomial.eval z) (sum_X_pow_mul_polyDegreeChunk hQdeg)
-    simp only [eval_finsetSum, eval_mul, eval_pow, eval_X] at hsum
-    rw [hsum]
-    simp only [Q_comb, honestCombinedQuot, eval_finsetSum]
+    simp only [DeepALISystem.linkCheck, decide_eq_true_eq, op, eval_finsetSum, eval_mul, eval_pow,
+      eval_X] at hsum ⊢
+    rw [hsum, honestCombinedQuot, eval_finsetSum]
     refine Finset.sum_congr rfl fun m _ => ?_
-    have hdiv := modByMonic_add_div (sys.evalMaskPoly m P) (sys.zerofier m)
-    rw [(modByMonic_eq_zero_iff_dvd (sys.hzerofier_monic m)).mpr (hP.2 m), zero_add] at hdiv
-    rw [eval_mul, eval_C]
-    congr 1
-    rw [div_eq_iff (sys.hood_zerofier z hz m), mul_comm, ← eval_mul, hdiv, sys.eval_evalMaskPoly]
-  have hrel : sys.params.batchCompletenessRel (M + q_extra)
-      (sys.batchStmt (fun i s => (P i).eval (sys.evalDom s))
-        (fun j s => (polyDegreeChunk (sys.params.dim 0 + 1) Q_comb j.val).eval (sys.evalDom s))
-        z op) () :=
-    ⟨deepQuotientWord_mem_reedSolomon (degree_polyDegreeChunk_lt _ _ 0) (sys.hood_coset z hz),
-      fun idx => Fin.addCases
+    obtain ⟨q, hq⟩ := hP.2 m
+    simp [hq, mul_divByMonic_cancel_left _ (sys.hzerofier_monic m), ← sys.eval_evalMaskPoly,
+      mul_div_cancel_left₀ _ (sys.hood_zerofier z hz m)]
+  rw [ite_eq_left hlink, iopInteractiveGame_ofCausal_eq]
+  refine (congrArg (PMF.map · _) (funext ?_)).trans (PMF.map_const _ true)
+  exact friSmoothBatchIOP_complete sys.params (M + q_extra) _ ()
+    ⟨deepQuotientWord_mem_reedSolomon (degree_polyDegreeChunk_lt (sys.params.dim 0) _ 0)
+        (sys.hood_coset z hz),
+      Fin.addCases
         (fun u => by
           simp only [DeepALISystem.batchStmt, Fin.addCases_left]
-          exact deepQuotientWord_mem_reedSolomon (hP.1 (sys.maskCol u)) (sys.hood_mask z hz u))
+          exact deepQuotientWord_mem_reedSolomon (hP.1 _) (sys.hood_mask z hz u))
         (fun j => by
           simp only [DeepALISystem.batchStmt, Fin.addCases_right]
-          exact deepQuotientWord_mem_reedSolomon (degree_polyDegreeChunk_lt _ _ j.succ.val)
-            (sys.hood_coset z hz)) idx⟩
-  rw [ite_eq_left hlink, iopInteractiveGame_ofCausal_eq]
-  exact (congrArg (PMF.map · _)
-    (funext <| friSmoothBatchIOP_complete sys.params (M + q_extra) _ () hrel)).trans
-    (PMF.map_const _ true)
+          exact deepQuotientWord_mem_reedSolomon
+            (degree_polyDegreeChunk_lt (sys.params.dim 0) _ j.succ.val) (sys.hood_coset z hz))⟩
 
 /-- Candidate polynomial list for trace column `i : Fin w` at agreement threshold `a`: equals
 `agreePolyList sys.evalDom (k + 1) (T i) a` when column `i` is referenced by at least one mask
@@ -881,9 +816,7 @@ theorem card_traceColCandList_le {F : Type} [Field F] [Fintype F] [DecidableEq F
     (hcard : (agreePolyList sys.evalDom (sys.params.dim 0 + 1) (T i) a).card ≤ L) :
     (traceColCandList sys T a i).card ≤ L := by
   unfold traceColCandList
-  split_ifs
-  · exact hcard
-  · simp only [Finset.card_singleton, hL1]
+  split_ifs <;> simp [hcard, hL1]
 
 private lemma degree_lt_of_mem_traceColCandList {F : Type} [Field F] [Fintype F] [DecidableEq F]
     {w M c_num q_extra : ℕ} {sys : DeepALISystem F w M c_num q_extra}
@@ -893,8 +826,7 @@ private lemma degree_lt_of_mem_traceColCandList {F : Type} [Field F] [Fintype F]
   rw [mem_traceColCandList] at hp
   split_ifs at hp
   · exact (mem_agreePolyList.mp hp).1
-  · rw [hp, degree_zero]
-    exact WithBot.bot_lt_coe _
+  · exact hp.symm ▸ WithBot.bot_lt_coe _
 
 /-- **Deterministic correlated-agreement extraction bridge from `batchStmt ∈ batchProximityLang` to
 candidate trace and quotient-chunk polynomials**: whenever `z ∈ sys.oodDom`,
@@ -924,43 +856,34 @@ theorem exists_polys_of_batchStmt_mem_proximityLang {F : Type} [Field F] [Fintyp
       (∀ j : Fin (q_extra + 1), (Q_poly j).eval z = op.quotVals j) := by
   classical
   obtain ⟨D', hD'_card, v₀, hv₀, v, hv, hagree⟩ := hmem
-  have hQ : ∀ j : Fin (q_extra + 1), ∃ qj : F[X],
-      qj.degree < (sys.params.dim 0 + 1 : ℕ) ∧ qj.eval z = op.quotVals j ∧
-      ∀ s ∈ D', Q_orc j s = qj.eval (sys.evalDom s) :=
-    Fin.cases
-      (exists_poly_of_deepQuotientWord_agree (fun s _ => sys.hood_coset z hz s) hv₀
-        fun s hs => (hagree s hs).1)
-      fun j => exists_poly_of_deepQuotientWord_agree (fun s _ => sys.hood_coset z hz s)
-        (hv (Fin.natAdd M j)) fun s hs => by
+  have hQ (j : Fin (q_extra + 1)) : ∃ qj : F[X], qj.degree < (sys.params.dim 0 + 1 : ℕ) ∧
+      qj.eval z = op.quotVals j ∧ ∀ s ∈ D', Q_orc j s = qj.eval (sys.evalDom s) :=
+    j.cases (exists_poly_of_deepQuotientWord_agree (fun s _ => sys.hood_coset z hz s) hv₀
+      fun s hs => (hagree s hs).1) fun j => exists_poly_of_deepQuotientWord_agree
+        (fun s _ => sys.hood_coset z hz s) (hv (Fin.natAdd M j)) fun s hs => by
           simpa only [DeepALISystem.batchStmt, Fin.addCases_right] using
             (hagree s hs).2 (Fin.natAdd M j)
-  have hmask : ∀ u : Fin M, ∃ pu : F[X],
-      pu.degree < (sys.params.dim 0 + 1 : ℕ) ∧ pu.eval (sys.maskShift u * z) = op.maskVals u ∧
-      ∀ s ∈ D', T (sys.maskCol u) s = pu.eval (sys.evalDom s) := fun u =>
-    exists_poly_of_deepQuotientWord_agree (fun s _ => sys.hood_mask z hz u s)
+  choose Q_poly hQ_deg hQ_eval hQ_ag using hQ
+  choose pm hpm_deg hpm_eval hpm_ag using fun u : Fin M =>
+    exists_poly_of_deepQuotientWord_agree (α := sys.evalDom) (fun s _ => sys.hood_mask z hz u s)
       (hv (Fin.castAdd q_extra u)) fun s hs => by
         simpa only [DeepALISystem.batchStmt, Fin.addCases_left] using
           (hagree s hs).2 (Fin.castAdd q_extra u)
-  choose Q_poly hQ_deg hQ_eval hQ_ag using hQ
-  choose pm hpm_deg hpm_eval hpm_ag using hmask
   let P : Fin w → F[X] := Function.extend sys.maskCol pm 0
-  have hP_mask : ∀ u : Fin M, P (sys.maskCol u) = pm u :=
-    Function.FactorsThrough.extend_apply
-      (fun u₁ u₂ hcol => eq_of_degree_lt_of_eval_eq_on sys.evalDom_injective
-        (hinterp_card.trans hD'_card) (hpm_deg u₁) (hpm_deg u₂) fun s hs =>
-          (hpm_ag u₁ s hs).symm.trans <| (congrArg (T · s) hcol).trans (hpm_ag u₂ s hs)) 0
+  have hP_mask : ∀ u : Fin M, P (sys.maskCol u) = pm u := Function.FactorsThrough.extend_apply
+    (fun u₁ u₂ hcol => eq_of_degree_lt_of_eval_eq_on sys.evalDom_injective
+      (hinterp_card.trans hD'_card) (hpm_deg u₁) (hpm_deg u₂) fun s hs =>
+        (hpm_ag u₁ s hs).symm.trans <| (congrArg (T · s) hcol).trans (hpm_ag u₂ s hs)) 0
   have hmem_ag {f : OracleTable sys.params.d F} {p : F[X]}
       (hdeg : p.degree < (sys.params.dim 0 + 1 : ℕ))
-      (hag : ∀ s ∈ D', f s = p.eval (sys.evalDom s)) :
-      p ∈ agreePolyList sys.evalDom (sys.params.dim 0 + 1) f (2 ^ sys.params.d - e) :=
+      (hag : ∀ s ∈ D', f s = p.eval (sys.evalDom s)) :=
     mem_agreePolyList.mpr ⟨hdeg, hD'_card.trans <| Finset.card_le_card fun s hs =>
       Finset.mem_filter.mpr ⟨Finset.mem_univ s, (hag s hs).symm⟩⟩
-  have hP_mem : P ∈ Fintype.piFinset (traceColCandList sys T (2 ^ sys.params.d - e)) := by
-    refine Fintype.mem_piFinset.mpr fun i => (mem_traceColCandList ..).mpr ?_
-    split_ifs with hi
-    · obtain ⟨u, rfl⟩ := hi
-      exact hP_mask u ▸ hmem_ag (hpm_deg u) (hpm_ag u)
-    · exact Function.extend_apply' _ _ _ hi
+  have hP_mem : P ∈ Fintype.piFinset (traceColCandList sys T (2 ^ sys.params.d - e)) :=
+    Fintype.mem_piFinset.mpr fun i => (mem_traceColCandList ..).mpr <| by
+      split_ifs with hi
+      · exact hi.elim fun u hu => hu ▸ hP_mask u ▸ hmem_ag (hpm_deg u) (hpm_ag u)
+      · exact Function.extend_apply' _ _ _ hi
   exact ⟨P, Q_poly, hP_mem, Fintype.mem_piFinset.mpr fun j => hmem_ag (hQ_deg j) (hQ_ag j),
     fun i => degree_lt_of_mem_traceColCandList (Fintype.mem_piFinset.mp hP_mem i), hQ_deg,
     fun u => hP_mask u ▸ hpm_eval u, hQ_eval⟩
@@ -1007,17 +930,14 @@ private lemma toOuterMeasure_zerofierProd_dvd_linkNumerator_le
         {β | zerofierProd sys ∣ linkNumerator sys P β} ≤
       (1 : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞) := by
   classical
-  let eSwap := (Equiv.funSplitAt m₀ F).trans (Equiv.prodComm _ _)
-  refine (PMF.toOuterMeasure_uniformOfFintype_cond_le eSwap (fun _ => True) _ (p_top := 0)
-    (p_bot := (1 : ℝ≥0∞) / Fintype.card F) (by simp) fun rest _ => ?_).trans_eq (zero_add _)
+  refine PMF.toOuterMeasure_uniformOfFintype_pi_le_of_update m₀ _ fun β => ?_
   rw [PMF.toOuterMeasure_uniformOfFintype, ← div_eq_mul_inv]
-  refine (ENNReal.div_le_div_right (Nat.cast_le.mpr
-    (Finset.card_le_one.mpr fun b₁ hb₁ b₂ hb₂ => by_contra fun hne => ?_)) _).trans_eq (by simp)
+  refine (ENNReal.div_le_div_right (Nat.cast_le.mpr <| Finset.card_le_one.mpr fun _ hb₁ _ hb₂ =>
+    by_contra fun hne => ?_) _).trans_eq (by simp)
   have hdvd := dvd_sub (Finset.mem_filter.mp hb₁).2 (Finset.mem_filter.mp hb₂).2
   rw [← zerofier_mul_cofactor sys m₀, linkNumerator, linkNumerator, ← Finset.sum_sub_distrib,
-    Finset.sum_eq_single m₀ (fun _ _ hm => by simp [eSwap, hm]) (by simp)] at hdvd
-  simp only [eSwap, Equiv.symm_trans_apply, Equiv.prodComm_symm, Equiv.prodComm_apply,
-    Prod.swap_prod_mk, Equiv.funSplitAt_symm_apply, ↓reduceDIte, ← sub_mul, ← C_sub] at hdvd
+    Finset.sum_eq_single m₀ (fun _ _ hm => by simp [hm]) (by simp)] at hdvd
+  simp only [Function.update_self, ← sub_mul, ← C_sub] at hdvd
   exact hnot_dvd <| (IsUnit.dvd_mul_left (isUnit_C.mpr (sub_ne_zero.mpr hne).isUnit)).mp <|
     (mul_dvd_mul_iff_right (monic_zerofierCofactor sys m₀).ne_zero).mp hdvd
 
@@ -1030,8 +950,7 @@ private lemma natDegree_linkDiff_le {F : Type} [Field F] {w M c_num q_extra : �
     (linkNumerator sys P β -
       assembleQuotPoly (sys.params.dim 0) Q_poly * zerofierProd sys).natDegree ≤
         sys.linkDegBound := by
-  have hpos : 0 < (q_extra + 1) * (sys.params.dim 0 + 1) :=
-    Nat.mul_pos (Nat.succ_pos _) (Nat.succ_pos _)
+  have := Nat.mul_pos (Nat.add_one_pos q_extra) (Nat.add_one_pos (sys.params.dim 0))
   rw [DeepALISystem.linkDegBound, ← natDegree_prod_of_monic _ _ fun m _ => sys.hzerofier_monic m]
   nat_degree [linkNumerator, assembleQuotPoly]
   · rename_i m _
@@ -1056,16 +975,13 @@ private lemma eval_linkDiff_eq_zero_of_linkCheck {F : Type} [Field F] [Decidable
     (linkNumerator sys P β -
       assembleQuotPoly (sys.params.dim 0) Q_poly * zerofierProd sys).eval z = 0 := by
   simp only [DeepALISystem.linkCheck, decide_eq_true_eq] at hlink
-  rw [eval_sub, eval_mul, sub_eq_zero, linkNumerator, assembleQuotPoly, eval_finsetSum,
-    eval_finsetSum]
-  simp only [eval_mul, eval_pow, eval_X, hQ_eval, ← hlink, Finset.sum_mul]
+  rw [eval_sub, eval_mul, sub_eq_zero, linkNumerator, assembleQuotPoly,
+    eval_finsetSum, eval_finsetSum]
+  simp only [eval_mul, eval_pow, eval_X, hQ_eval, ← hlink, Finset.sum_mul, eval_C,
+    sys.eval_evalMaskPoly, hP_eval]
   refine Finset.sum_congr rfl fun m _ => ?_
-  have hcof : (sys.zerofier m).eval z * (zerofierCofactor sys m).eval z =
-      (zerofierProd sys).eval z := by
-    simpa only [eval_mul] using congrArg (Polynomial.eval z) (zerofier_mul_cofactor sys m)
-  have hZ_ne : (sys.zerofier m).eval z ≠ 0 := sys.hood_zerofier z hz m
-  simp only [eval_C, sys.eval_evalMaskPoly, hP_eval, ← hcof]
-  field_simp
+  rw [← zerofier_mul_cofactor sys m, eval_mul]
+  field_simp [sys.hood_zerofier z hz m]
 
 /-- Master list-parameterized adaptive soundness theorem for `deepALIGame`: given candidate list cap
 `L ≥ 1` at agreement `2 ^ d - e ≥ k + 1` and batched FRI soundness budget `ε_fri` on statements
@@ -1094,56 +1010,49 @@ private lemma deepALIGame_le_of_listBound {F : Type} [Field F] [Fintype F] [Deci
   have hUnion {α β : Type} (p : PMF α) (S : Finset β) (P : β → α → Prop) {M c : ℕ} {d : ℝ≥0∞}
       (hM : S.card ≤ M) (hB : ∀ a ∈ S, p.toOuterMeasure {x | ¬ P a x} ≤ (c : ℝ≥0∞) / d) :
       p.toOuterMeasure {x | ∀ a ∈ S, P a x}ᶜ ≤ ((M * c : ℕ) : ℝ≥0∞) / d := by
-    refine ((MeasureTheory.measure_mono fun x hx => by simpa [not_forall] using hx).trans
-      (MeasureTheory.measure_biUnion_finset_le S fun a => {x | ¬ P a x})).trans ?_
-    refine (Finset.sum_le_card_nsmul S _ _ hB).trans ?_
+    refine ((MeasureTheory.measure_mono fun _ hx => by simpa [not_forall] using hx).trans <|
+      (MeasureTheory.measure_biUnion_finset_le S _).trans
+        (Finset.sum_le_card_nsmul S _ _ hB)).trans ?_
     rw [nsmul_eq_mul, mul_div_assoc', ← Nat.cast_mul]
     exact ENNReal.div_le_div_right (Nat.cast_le.mpr (Nat.mul_le_mul_right c hM)) d
+  have hpi {m} (f : Fin m → Finset F[X]) (hf : ∀ i, (f i).card ≤ L) :
+      (Fintype.piFinset f).card ≤ L ^ m := by
+    simpa [Fintype.card_piFinset] using Finset.prod_le_pow_card Finset.univ _ L fun i _ => hf i
   refine PMF.toOuterMeasure_bind_le adv.commitTrace _ {true} fun T => ?_
   let L_P := Fintype.piFinset (traceColCandList sys T (2 ^ sys.params.d - e))
-  have hLP_card : L_P.card ≤ L ^ w := by
-    simpa only [L_P, Fintype.card_piFinset, Finset.card_univ, Fintype.card_fin] using
-      Finset.prod_le_pow_card Finset.univ _ L fun i _ =>
-        card_traceColCandList_le sys T i hL1 (hlist (T i))
+  have hLP := hpi _ fun i => card_traceColCandList_le sys T i hL1 (hlist (T i))
+  have hdegP {P} (hP : P ∈ L_P) i :=
+    degree_lt_of_mem_traceColCandList (Fintype.mem_piFinset.mp hP i)
   refine (PMF.toOuterMeasure_bind_failure_le (PMF.uniformOfFintype _) _
     {β | ∀ P ∈ L_P, ¬ (zerofierProd sys ∣ linkNumerator sys P β)} {true} _
-    fun β _ hβ_good => ?_).trans (add_le_add ?_ le_rfl)
-  · refine PMF.toOuterMeasure_bind_le (adv.commitQuot T β) _ {true} fun Q_orc => ?_
-    let L_Q := Fintype.piFinset fun j =>
+    fun β _ hβ_good => PMF.toOuterMeasure_bind_le (adv.commitQuot T β) _ {true}
+      fun Q_orc => ?_).trans (add_le_add ?_ le_rfl)
+  · let L_Q := Fintype.piFinset fun j =>
       agreePolyList sys.evalDom (sys.params.dim 0 + 1) (Q_orc j) (2 ^ sys.params.d - e)
-    have hLQ_card : L_Q.card ≤ L ^ (q_extra + 1) := by
-      simpa only [L_Q, Fintype.card_piFinset, Finset.card_univ, Fintype.card_fin] using
-        Finset.prod_le_pow_card Finset.univ _ L fun j _ => hlist (Q_orc j)
-    let linkDiff (pq : (Fin w → F[X]) × (Fin (q_extra + 1) → F[X])) : F[X] :=
-      linkNumerator sys pq.1 β - assembleQuotPoly (sys.params.dim 0) pq.2 * zerofierProd sys
-    refine (PMF.toOuterMeasure_bind_failure_le
-      (PMF.uniformOfFinset sys.oodDom sys.hood_nonempty) _
-      {z | ∀ pq ∈ L_P ×ˢ L_Q, (linkDiff pq).eval z ≠ 0} {true} ε_fri
-      fun z hz_supp hz_good => ?_).trans (add_le_add ?_ le_rfl)
-    · have hz_ood := (PMF.mem_support_uniformOfFinset_iff _ _).mp hz_supp
-      refine PMF.toOuterMeasure_bind_le (adv.openOOD T β Q_orc z) _ {true} fun ⟨op, P_fri⟩ => ?_
-      by_cases hlink : sys.linkCheck β z op = true
-      · simp only [hlink, ↓reduceIte, PMF.toOuterMeasure_apply_singleton]
-        refine hfri _ (fun hmem =>
-          let ⟨P, Q_poly, hP_mem, hQ_mem, _, _, hP_eval, hQ_eval⟩ :=
-            exists_polys_of_batchStmt_mem_proximityLang sys hz_ood hinterp_card hmem
-          hz_good (P, Q_poly) (Finset.mem_product.mpr ⟨hP_mem, hQ_mem⟩)
-            (eval_linkDiff_eq_zero_of_linkCheck sys hz_ood hlink hP_eval hQ_eval)) P_fri
-      · simp [hlink]
-    · refine hUnion _ (L_P ×ˢ L_Q) _
-        (Finset.card_product L_P L_Q ▸ pow_add L w (q_extra + 1) ▸ Nat.mul_le_mul hLP_card hLQ_card)
-        fun pq hpq => ?_
-      obtain ⟨hP, hQ⟩ := Finset.mem_product.mp hpq
-      simp only [PMF.toOuterMeasure_uniformOfFinset, ← div_eq_mul_inv, Set.mem_ofPred_eq, not_not]
-      exact ENNReal.div_le_div_right (Nat.cast_le.mpr <|
-        (Polynomial.card_filter_eval_eq_zero_le (fun h0 =>
-          hβ_good pq.1 hP ⟨_, by rw [sub_eq_zero.mp h0, mul_comm]⟩) sys.oodDom).trans <|
-        natDegree_linkDiff_le sys
-          (fun i => degree_lt_of_mem_traceColCandList (Fintype.mem_piFinset.mp hP i))
-          (fun j => (mem_agreePolyList.mp (Fintype.mem_piFinset.mp hQ j)).1) β) _
-  · simpa only [mul_one] using hUnion _ L_P _ (c := 1) hLP_card fun P hP => by
-      obtain ⟨m₀, hm₀⟩ := not_forall.mp fun hall => hunsat
-        ⟨P, fun i => degree_lt_of_mem_traceColCandList (Fintype.mem_piFinset.mp hP i), hall⟩
+    refine (PMF.toOuterMeasure_bind_failure_le (PMF.uniformOfFinset sys.oodDom sys.hood_nonempty) _
+      {z | ∀ pq ∈ L_P ×ˢ L_Q, (linkNumerator sys pq.1 β -
+        assembleQuotPoly (sys.params.dim 0) pq.2 * zerofierProd sys).eval z ≠ 0} {true} ε_fri
+      fun z hz_supp hz_good => PMF.toOuterMeasure_bind_le (adv.openOOD T β Q_orc z) _ {true}
+        fun ⟨op, P_fri⟩ => by
+          dsimp only
+          split_ifs with hlink
+          · have hz_ood := (PMF.mem_support_uniformOfFinset_iff _ _).mp hz_supp
+            exact (PMF.toOuterMeasure_apply_singleton ..).trans_le <| hfri _ (fun hmem =>
+              let ⟨P, Q_poly, hP_mem, hQ_mem, _, _, hP_eval, hQ_eval⟩ :=
+                exists_polys_of_batchStmt_mem_proximityLang sys hz_ood hinterp_card hmem
+              hz_good (P, Q_poly) (Finset.mem_product.mpr ⟨hP_mem, hQ_mem⟩)
+                (eval_linkDiff_eq_zero_of_linkCheck sys hz_ood hlink hP_eval hQ_eval)) P_fri
+          · simp).trans (add_le_add ?_ le_rfl)
+    exact hUnion _ (L_P ×ˢ L_Q) _ (Finset.card_product L_P L_Q ▸ pow_add L w (q_extra + 1) ▸
+      Nat.mul_le_mul hLP (hpi _ fun j => hlist (Q_orc j))) fun pq hpq => by
+        obtain ⟨hP, hQ⟩ := Finset.mem_product.mp hpq
+        simp only [PMF.toOuterMeasure_uniformOfFinset, ← div_eq_mul_inv, Set.mem_ofPred_eq, not_not]
+        exact ENNReal.div_le_div_right (Nat.cast_le.mpr <| (Polynomial.card_filter_eval_eq_zero_le
+          (fun h0 => hβ_good pq.1 hP ⟨_, by rw [sub_eq_zero.mp h0, mul_comm]⟩) sys.oodDom).trans <|
+          natDegree_linkDiff_le sys (hdegP hP)
+            (fun j => (mem_agreePolyList.mp (Fintype.mem_piFinset.mp hQ j)).1) β) _
+  · simpa only [mul_one] using hUnion _ L_P _ (c := 1) hLP fun P hP => by
+      obtain ⟨m₀, hm₀⟩ := not_forall.mp fun hall => hunsat ⟨P, hdegP hP, hall⟩
       simpa only [not_not, Nat.cast_one] using
         toOuterMeasure_zerofierProd_dvd_linkNumerator_le sys hm₀
 
@@ -1198,21 +1107,15 @@ theorem deepALIGame_le_of_johnson_eta {F : Type} [Field F] [Fintype F] [Decidabl
           (friSmoothBatchJohnsonEtaCommitError sys.params η + α ^ sys.params.q) := by
   intro L
   let a : ℕ := ⌈α * (2 ^ sys.params.d : ℝ)⌉₊
-  have ha_le_n : a ≤ 2 ^ sys.params.d := Nat.ceil_le.mpr <| by
-    simpa only [Nat.cast_pow, Nat.cast_ofNat] using
-      mul_le_of_le_one_left (by positivity : (0 : ℝ) ≤ (2 ^ sys.params.d : ℝ)) hα_le
-  have hsub_eq : 2 ^ sys.params.d - (2 ^ sys.params.d - a) = a := Nat.sub_sub_self ha_le_n
+  have hsub : 2 ^ sys.params.d - (2 ^ sys.params.d - a) = a :=
+    Nat.sub_sub_self <| Nat.ceil_le.mpr (by simpa using hα_le)
   refine deepALIGame_le_of_listBound (e := 2 ^ sys.params.d - a) (L := L) sys hunsat
-    (le_max_left 1 _) (by rwa [hsub_eq]) (fun v => ?_) (fun stmt hfar P_fri => ?_) adv
-  · rw [hsub_eq]
-    refine (card_agreePolyList_le_of_johnson sys.evalDom_injective (Nat.succ_pos _)
-      (by simpa only [Fintype.card_fin, Nat.succ_sub_one, Nat.add_sub_cancel_right] using hjohnson)
-      v).trans ?_
-    simpa only [L, DeepALISystem.johnsonListBound, a, Fintype.card_fin, Nat.succ_sub_one,
-      Nat.add_sub_cancel_right, Nat.cast_pow, Nat.cast_ofNat] using le_max_right 1 _
-  · exact friSmoothBatchIOP_interactiveGame_le_of_johnson_eta sys.params (M + q_extra) hη hα_ge
+    (le_max_left 1 _) (by rwa [hsub]) (fun v => (card_agreePolyList_le_of_johnson
+      sys.evalDom_injective (Nat.succ_pos _) (by simpa [Fintype.card_fin, hsub, a] using hjohnson)
+      v).trans <| by simp [L, DeepALISystem.johnsonListBound, hsub, a])
+    (fun _ hfar => friSmoothBatchIOP_interactiveGame_le_of_johnson_eta sys.params _ hη hα_ge
       (by rwa [FRISmoothParams.batchCorrAgreeLang,
-        friBatchCorrAgreeLang_eq_proximityLang sys.params.initialCode (M + q_extra) hα_le]) P_fri
+        friBatchCorrAgreeLang_eq_proximityLang sys.params.initialCode _ hα_le])) adv
 
 end DeepALI
 

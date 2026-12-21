@@ -30,7 +30,6 @@ import CslibFrontier.Languages.Probabilistic.UniformNat.Residue
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
@@ -255,64 +254,35 @@ theorem thresholdPRF_combine_honest (d : F.Desc) {t : ℕ} (k : ZMod (F.order d)
     (hS : t < S.length) (hnodup : (S.map (Nat.cast : ℕ → ZMod (F.order d))).Nodup) :
     F.lagrangeCombine d 0 (S.map fun i => (i, shareAt F d k r i • h)) = k • h := by
   let _ : Fact (F.order d).Prime := ⟨F.prime_order d⟩
-  have hdeg : (Shamir.Polynomial.sharingPolynomial k
-      (Shamir.Polynomial.tailPolynomial t r)).degree < S.length :=
-    (Shamir.Polynomial.degree_sharingPolynomial_tailPolynomial_lt_succ k t r).trans_le
-      (by exact_mod_cast hS)
   simpa only [shareAt, Nat.cast_zero, Shamir.Polynomial.sharingPolynomial_eval,
-    zero_mul, add_zero] using F.lagrangeCombine_eval_smul d hnodup hdeg 0 h
+    zero_mul, add_zero] using F.lagrangeCombine_eval_smul d hnodup
+      ((Shamir.Polynomial.degree_sharingPolynomial_tailPolynomial_lt_succ k t r).trans_le
+        (by exact_mod_cast hS)) 0 h
 
 private noncomputable def evalCorrupt (d : F.Desc) (nodes : List ℕ) (k : ZMod (F.order d))
     (r : Fin nodes.length → ZMod (F.order d)) : Fin nodes.length → ZMod (F.order d) :=
   fun j => shareAt F d k r (nodes[j.val]'j.isLt)
-
-private theorem nodup_cons_zero_map {q : ℕ} {nodes : List ℕ}
-    (hnz : ∀ x ∈ nodes, (x : ZMod q) ≠ 0) (hnodup : (nodes.map (Nat.cast : ℕ → ZMod q)).Nodup) :
-    ((0 :: nodes).map (Nat.cast : ℕ → ZMod q)).Nodup := by
-  rw [List.map_cons, Nat.cast_zero, List.nodup_cons]
-  refine ⟨fun hmem => ?_, hnodup⟩
-  obtain ⟨x, hx, hx0⟩ := List.mem_map.mp hmem
-  exact hnz x hx hx0
 
 private theorem bijective_evalCorrupt (d : F.Desc) {nodes : List ℕ}
     (hnz : ∀ x ∈ nodes, (x : ZMod (F.order d)) ≠ 0)
     (hnodup : (nodes.map (Nat.cast : ℕ → ZMod (F.order d))).Nodup) (k : ZMod (F.order d)) :
     Function.Bijective (evalCorrupt F d nodes k) := by
   let _ : Fact (F.order d).Prime := ⟨F.prime_order d⟩
-  refine (Fintype.bijective_iff_injective_and_card _).mpr ⟨fun r₁ r₂ heq => ?_, rfl⟩
-  let p :=
-    Shamir.Polynomial.sharingPolynomial k (Shamir.Polynomial.tailPolynomial nodes.length r₁) -
-    Shamir.Polynomial.sharingPolynomial k (Shamir.Polynomial.tailPolynomial nodes.length r₂)
-  have hdeg : p.degree < ((0 :: nodes).length : WithBot ℕ) := by
-    have hlen : ((0 :: nodes).length : WithBot ℕ) = (nodes.length : WithBot ℕ) + 1 := by
-      rw [List.length_cons]
-      exact_mod_cast rfl
-    rw [hlen]
-    exact (Polynomial.degree_sub_le _ _).trans_lt (max_lt
-      (Shamir.Polynomial.degree_sharingPolynomial_tailPolynomial_lt_succ k nodes.length r₁)
-      (Shamir.Polynomial.degree_sharingPolynomial_tailPolynomial_lt_succ k nodes.length r₂))
-  have hnod : ((0 :: nodes).map (Nat.cast : ℕ → ZMod (F.order d))).Nodup := by
-    simpa using nodup_cons_zero_map hnz hnodup
-  have hinj : Function.Injective (fun idx : Fin (0 :: nodes).length =>
-      ((0 :: nodes)[idx] : ZMod (F.order d))) := fun a b hab => Fin.ext <|
-    (hnod.getElem_inj_iff (i := a.val) (hi := by simpa using a.isLt)
-      (j := b.val) (hj := by simpa using b.isLt)).mp
-      (by simpa only [List.getElem_map, Fin.getElem_fin] using hab)
-  have hp0 : p = 0 := by
-    by_cases h0 : p = 0
-    · exact h0
-    · refine Polynomial.eq_zero_of_natDegree_lt_card_of_eval_eq_zero p hinj (fun idx => ?_)
-        (by simpa [Fintype.card_fin] using (Polynomial.natDegree_lt_iff_degree_lt h0).mpr hdeg)
-      cases idx using Fin.cases with
-      | zero => simp [p, Shamir.Polynomial.sharingPolynomial_eval]
-      | succ j =>
-        have h := congrFun heq j
-        simp only [evalCorrupt, shareAt] at h
-        simp [p, h]
-  funext j
-  have hc := congrArg (fun f => f.coeff (j.val + 1)) (sub_eq_zero.mp hp0)
-  simpa only [Shamir.Polynomial.sharingPolynomial, Polynomial.coeff_add, Polynomial.coeff_C_succ,
-    zero_add, Polynomial.coeff_X_mul, Shamir.Polynomial.tailPolynomial_coeff] using hc
+  refine (Fintype.bijective_iff_injective_and_card _).mpr ⟨fun r₁ r₂ heq => funext fun j => ?_, rfl⟩
+  have hdeg (r : Fin nodes.length → ZMod (F.order d)) := (congrArg (Nat.cast : ℕ → WithBot ℕ)
+    (List.toFinset_card_of_nodup hnodup.of_map)).symm ▸
+      Shamir.Polynomial.tailPolynomial_degree_lt nodes.length r
+  have hinj : Set.InjOn (Nat.cast : ℕ → ZMod (F.order d)) nodes.toFinset := fun _ ha _ hb =>
+    List.inj_on_of_nodup_map hnodup (List.mem_toFinset.mp ha) (List.mem_toFinset.mp hb)
+  have ht := (Lagrange.eq_interpolate hinj (hdeg r₁)).trans
+    ((Lagrange.interpolate_eq_of_values_eq_on _ _ fun x hx => by
+      obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp (List.mem_toFinset.mp hx)
+      have hi' := congrFun heq ⟨i, hi⟩
+      simp only [evalCorrupt, shareAt, Shamir.Polynomial.sharingPolynomial_eval,
+        add_right_inj] at hi'
+      exact mul_left_cancel₀ (hnz _ (List.getElem_mem hi)) hi').trans
+    (Lagrange.eq_interpolate hinj (hdeg r₂)).symm)
+  simpa only [Shamir.Polynomial.tailPolynomial_coeff] using congrArg (fun f => f.coeff j.val) ht
 
 private theorem uniformOfFintype_map_evalCorrupt (d : F.Desc) {nodes : List ℕ}
     (hnz : ∀ x ∈ nodes, (x : ZMod (F.order d)) ≠ 0)
@@ -332,28 +302,19 @@ private theorem lagrangeCombine_shareAt_eq (d : F.Desc) {nodes : List ℕ}
   have hdeg : (Shamir.Polynomial.sharingPolynomial k
       (Shamir.Polynomial.tailPolynomial nodes.length r)).degree <
       ((0 :: nodes).length : WithBot ℕ) := by
-    have hc : ((0 :: nodes).length : WithBot ℕ) = (nodes.length : WithBot ℕ) + 1 := by
-      rw [List.length_cons]
-      exact_mod_cast rfl
-    rw [hc]
-    exact Shamir.Polynomial.degree_sharingPolynomial_tailPolynomial_lt_succ k nodes.length r
-  have hlist : (0, k • h) :: (nodes.map fun l => (l, shareAt F d k r l • h)) =
-      (0 :: nodes).map fun j : ℕ =>
-        (j, (Shamir.Polynomial.sharingPolynomial k
-          (Shamir.Polynomial.tailPolynomial nodes.length r)).eval (j : ZMod (F.order d)) • h) := by
-    simp [shareAt, Shamir.Polynomial.sharingPolynomial_eval]
-  rw [hlist]
-  exact F.lagrangeCombine_eval_smul d (nodup_cons_zero_map hnz hnodup) hdeg i h
+    simpa only [List.length_cons, Nat.cast_add, Nat.cast_one] using
+      Shamir.Polynomial.degree_sharingPolynomial_tailPolynomial_lt_succ k nodes.length r
+  simpa [shareAt, Shamir.Polynomial.sharingPolynomial_eval] using
+    F.lagrangeCombine_eval_smul d (by simpa [List.nodup_cons] using ⟨hnz, hnodup⟩) hdeg i h
 
 private theorem zip_ofFn_evalCorrupt (d : F.Desc) (nodes : List ℕ) (k : ZMod (F.order d))
     (r : Fin nodes.length → ZMod (F.order d)) (h : F.Carrier d) :
     (nodes.zip (List.ofFn fun j => (evalCorrupt F d nodes k r j).val)).map
         (fun lc => (lc.1, (lc.2 : ZMod (F.order d)) • h)) =
-      nodes.map fun l => (l, shareAt F d k r l • h) := by
-  refine List.ext_getElem (by simp) fun idx h₁ h₂ => ?_
-  have hidx : idx < nodes.length := by simpa using h₂
-  simp only [List.getElem_map, List.getElem_zip, List.getElem_ofFn, evalCorrupt,
-    ZMod.natCast_zmod_val]
+      nodes.map fun l => (l, shareAt F d k r l • h) :=
+  List.ext_getElem (by simp) fun _ _ _ => by
+    simp only [List.getElem_map, List.getElem_zip, List.getElem_ofFn, evalCorrupt,
+      ZMod.natCast_zmod_val]
 
 end ShamirCore
 
@@ -469,18 +430,6 @@ private structure SimCaller (F : PrimeOrderGroupFamily) where
 private enc_structure encSimCaller (F : PrimeOrderGroupFamily) : SimCaller F where
   ddh : F.encDDHInput, corruptShares : (encList encNat)
 
-private structure HandlerCtx (F : PrimeOrderGroupFamily) where
-  caller : SimCaller F
-  op : ThresholdPRFOp
-  payload : List Bool
-  cache : List (List Bool × RerandPair)
-
-private enc_structure encHandlerCtx (F : PrimeOrderGroupFamily) : HandlerCtx F where
-  caller : (encSimCaller F),
-  op : (encFinEnum ThresholdPRFOp),
-  payload : encBits,
-  cache : (encMemoCache encBits encRerandPair)
-
 attribute [local fun_prop] PrimeOrderGroupFamily.encDDHInput_secParam_polyTime
   PrimeOrderGroupFamily.encDDHInput_groupParameters_polyTime
   PrimeOrderGroupFamily.encDDHInput_leftPublic_polyTime
@@ -488,25 +437,20 @@ attribute [local fun_prop] PrimeOrderGroupFamily.encDDHInput_secParam_polyTime
   PrimeOrderGroupFamily.encDDHInput_candidateShared_polyTime
   encRerandPair_s_polyTime encRerandPair_t_polyTime encRerandPair_mk_polyTime
   encSimCaller_ddh_polyTime encSimCaller_corruptShares_polyTime encSimCaller_mk_polyTime
-  encHandlerCtx_caller_polyTime encHandlerCtx_op_polyTime
-  encHandlerCtx_payload_polyTime encHandlerCtx_cache_polyTime encHandlerCtx_mk_polyTime
 
 private noncomputable def sampleRerandPair (n : ℕ) (d : F.Desc) : ProbComp RerandPair := do
   let s ← F.sampleExp (n + (F.encDesc d).length) d
   let t ← F.sampleExp (n + (F.encDesc d).length) d
   return ⟨s, t⟩
 
-private def buildVerificationKeys (parties corrupt : F.Desc → List ℕ)
-    (d : F.Desc) (u : F.Carrier d) (σ : List ℕ) : List (List Bool) :=
-  (parties d).map fun i =>
-    F.encode d (F.lagrangeCombine d i
-      ((0, u) :: ((corrupt d).zip σ).map fun lc =>
-        (lc.1, (lc.2 : ZMod (F.order d)) • F.generator d)))
-
 private def evalPartialReply (corrupt : F.Desc → List ℕ) (d : F.Desc)
     (h y : F.Carrier d) (σ : List ℕ) (i : ℕ) : List Bool :=
   F.encode d (F.lagrangeCombine d i
     ((0, y) :: ((corrupt d).zip σ).map fun lc => (lc.1, (lc.2 : ZMod (F.order d)) • h)))
+
+private def buildVerificationKeys (parties corrupt : F.Desc → List ℕ)
+    (d : F.Desc) (u : F.Carrier d) (σ : List ℕ) : List (List Bool) :=
+  (parties d).map fun i => evalPartialReply F corrupt d (F.generator d) u σ i
 
 private noncomputable def rerandWordHandler (parties corrupt : F.Desc → List ℕ)
     (caller : SimCaller F) (req : ThresholdPRFOp × List Bool)
@@ -516,13 +460,12 @@ private noncomputable def rerandWordHandler (parties corrupt : F.Desc → List �
   let u := caller.ddh.leftPublic
   let v := caller.ddh.rightPublic
   let w := caller.ddh.candidateShared
-  match req with
-  | (.hash, x) => do
-    let (st, cache') ← memoize (fun _ => sampleRerandPair F caller.ddh.secParam d) x cache
+  if req.1 = .hash then do
+    let (st, cache') ← memoize (fun _ => sampleRerandPair F caller.ddh.secParam d) req.2 cache
     let hy := F.ddhFixedURerandomize d u v w st.s st.t
     return (F.encode d hy.1, cache')
-  | (.partialEval, payload) =>
-    match decodePartialQuery (parties d) payload with
+  else
+    match decodePartialQuery (parties d) req.2 with
     | none => return ([], cache)
     | some (i, x) => do
       let (st, cache') ← memoize (fun _ => sampleRerandPair F caller.ddh.secParam d) x cache
@@ -563,202 +506,28 @@ private theorem computableInPolyTime_evalPartialReply {α : Type} {enc : α ↪ 
     (hσ : ComputableInPolyTime σ enc (encList encNat))
     (hi : ComputableInPolyTime i enc encNat) :
     ComputableInPolyTime (fun a => evalPartialReply F corrupt (d a) (h a) (y a) (σ a) (i a))
-      enc encBits := by
-  have hpairs : ComputableInPolyTime
-      (fun a => ((0, y a) :: ((corrupt (d a)).zip (σ a)).map fun lc =>
-        (lc.1, (lc.2 : ZMod (F.order (d a))) • h a)).map fun s => (s.1, F.encode (d a) s.2))
-      enc (encList (encProd encNat encBits)) := by
-    have hzip : ComputableInPolyTime (fun a => (corrupt (d a)).zip (σ a))
-        enc (encList (encProd encNat encNat)) :=
-      (ComputableInPolyTime.zip encNat encNat).comp ((hcorrupt.comp hd).prod hσ)
-    have hmap : ComputableInPolyTime
-        (fun a => ((corrupt (d a)).zip (σ a)).map fun lc =>
+      enc encBits :=
+  PrimeOrderGroupFamily.computableInPolyTime_encode_lagrangeCombine hd hi
+    ((by realize_ppt : ComputableInPolyTime
+        (fun a => (0, F.encode (d a) (y a)) :: ((corrupt (d a)).zip (σ a)).map fun lc =>
           (lc.1, F.smul (d a, lc.2, F.encode (d a) (h a))))
-        enc (encList (encProd encNat encBits)) :=
-      ComputableInPolyTime.mapWith
-        (f := fun p : (F.Desc × List Bool) × (ℕ × ℕ) =>
-          let (desc, hWord) := p.1
-          let (node, coeff) := p.2
-          (node, F.smul (desc, coeff, hWord)))
-        (by realize_ppt) (hd.prod hh) hzip
-    have hwords : ComputableInPolyTime
-        (fun a => (0, F.encode (d a) (y a)) ::
-          ((corrupt (d a)).zip (σ a)).map fun lc =>
-            (lc.1, F.smul (d a, lc.2, F.encode (d a) (h a))))
-        enc (encList (encProd encNat encBits)) :=
-      ComputableInPolyTime.cons' ((ComputableInPolyTime.const 0).prod hy) hmap
-    exact hwords.of_enc_eq fun a => by
-      simp [List.map_map, Function.comp_def, F.smul_encode]
-  exact PrimeOrderGroupFamily.computableInPolyTime_encode_lagrangeCombine hd hi hpairs
-
-private theorem computableInPolyTime_buildVerificationKeys
-    {parties corrupt : F.Desc → List ℕ}
-    (hparties : ComputableInPolyTime parties F.encDesc (encList encNat))
-    (hcorrupt : ComputableInPolyTime corrupt F.encDesc (encList encNat)) :
-    ComputableInPolyTime
-      (fun caller : SimCaller F =>
-        buildVerificationKeys F parties corrupt caller.ddh.groupParameters
-          caller.ddh.leftPublic caller.corruptShares)
-      (encSimCaller F) (encList encBits) := by
-  have hstep : ComputableInPolyTime
-      (fun p : SimCaller F × ℕ =>
-        evalPartialReply F corrupt p.1.ddh.groupParameters
-          (F.generator p.1.ddh.groupParameters) p.1.ddh.leftPublic p.1.corruptShares p.2)
-      (encProd (encSimCaller F) encNat) encBits :=
-    computableInPolyTime_evalPartialReply F hcorrupt (by polytime)
-      (PrimeOrderGroupFamily.computableInPolyTime_encode_generator (by polytime))
-      (by polytime) (by polytime) (by polytime)
-  exact ComputableInPolyTime.mapWith hstep .id' (hparties.comp (by polytime))
+        enc (encList (encProd encNat encBits))).of_enc_eq fun a => by
+      simp [List.map_map, Function.comp_def, F.smul_encode])
 
 private theorem computableInPolyTime_prepareAdvInput
     {parties corrupt : F.Desc → List ℕ}
     (hparties : ComputableInPolyTime parties F.encDesc (encList encNat))
     (hcorrupt : ComputableInPolyTime corrupt F.encDesc (encList encNat)) :
     ComputableInPolyTime (prepareAdvInput F parties corrupt)
-      (encSimCaller F) (encThresholdPRFWordInput F) :=
-  encThresholdPRFWordInput_mk_polyTime F
-    (F.encDDHInput_secParam_polyTime (encSimCaller_ddh_polyTime F .id'))
-    (F.encDDHInput_groupParameters_polyTime (encSimCaller_ddh_polyTime F .id'))
-    (encSimCaller_corruptShares_polyTime F .id')
-    (computableInPolyTime_buildVerificationKeys F hparties hcorrupt)
-
-private theorem isPPTOn_sampleRerandPair {α : Type} {enc : α ↪ List Bool}
-    {n : α → ℕ} {d : α → F.Desc}
-    (hn : ComputableInPolyTime n enc encUnary)
-    (hd : ComputableInPolyTime d enc F.encDesc) :
-    IsPPTOn enc encRerandPair (fun a => sampleRerandPair F (n a) (d a)) := by
-  have hlen : ComputableInPolyTime (fun a => (F.encDesc (d a)).length) enc encUnary :=
-    (ComputableInPolyTime.encoding_length F.encDesc).comp hd
-  have _ := F.isPPTOn_sampleExp (hn.unary_add' hlen) hd
-  realize_ppt [sampleRerandPair]
-
-private theorem computableInPolyTime_ctxRerand {α : Type} {enc : α ↪ List Bool}
-    {ctx : α → HandlerCtx F} (hctx : ComputableInPolyTime ctx enc (encHandlerCtx F)) :
-    ComputableInPolyTime
-      (fun z : α × (RerandPair × List (List Bool × RerandPair)) =>
-        let c := (ctx z.1).caller.ddh
-        let (st, _) := z.2
-        let hy := F.ddhFixedURerandomize c.groupParameters c.leftPublic c.rightPublic
-          c.candidateShared st.s st.t
-        (F.encode c.groupParameters hy.1, F.encode c.groupParameters hy.2))
-      (encProd enc (encProd encRerandPair (encMemoCache encBits encRerandPair)))
-      (encProd encBits encBits) := by
-  have hddh : ComputableInPolyTime
-      (fun z : α × (RerandPair × List (List Bool × RerandPair)) => (ctx z.1).caller.ddh)
-      (encProd enc (encProd encRerandPair (encMemoCache encBits encRerandPair))) F.encDDHInput := by
-    have _ := hctx
-    polytime
-  have hst : ComputableInPolyTime
-      (fun z : α × (RerandPair × List (List Bool × RerandPair)) => z.2.1)
-      (encProd enc (encProd encRerandPair (encMemoCache encBits encRerandPair))) encRerandPair := by
-    polytime
-  exact PrimeOrderGroupFamily.computableInPolyTime_encode_ddhFixedURerandomize
-    (F.encDDHInput_groupParameters_polyTime hddh)
-    (F.encDDHInput_leftPublic_polyTime hddh)
-    (F.encDDHInput_rightPublic_polyTime hddh)
-    (F.encDDHInput_candidateShared_polyTime hddh)
-    (encRerandPair_s_polyTime hst) (encRerandPair_t_polyTime hst)
-
-private theorem isPPTOn_memoizeRerandPost {α : Type} {enc : α ↪ List Bool}
-    (ctx : α → HandlerCtx F) (hctx : ComputableInPolyTime ctx enc (encHandlerCtx F))
-    (key : α → List Bool) (hkey : ComputableInPolyTime key enc encBits)
-    (reply : α → RerandPair → List Bool)
-    (hreply : ComputableInPolyTime
-      (fun z : α × (RerandPair × List (List Bool × RerandPair)) => reply z.1 z.2.1)
-      (encProd enc (encProd encRerandPair (encMemoCache encBits encRerandPair))) encBits) :
-    IsPPTOn enc (encProd encBits (encMemoCache encBits encRerandPair))
-      (fun a => do
-        let c := ctx a
-        let (st, cache') ← memoize
-          (fun _ => sampleRerandPair F c.caller.ddh.secParam c.caller.ddh.groupParameters)
-          (key a) c.cache
-        return (reply a st, cache')) := by
-  have _ := hctx
-  have hmemo := IsPPTOn.memoize
-    (compute := fun a _ =>
-      sampleRerandPair F (ctx a).caller.ddh.secParam (ctx a).caller.ddh.groupParameters)
-    (query := key) (cache := fun a => (ctx a).cache)
-    (isPPTOn_sampleRerandPair F (by polytime) (by polytime)) hkey (by polytime)
-  exact (hmemo.map_with (f := fun a res => (reply a res.1, res.2))
-    (hreply.prod (by polytime))).congr fun a => by
-    simp only [ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map]
-    rfl
-
-private theorem isPPTOn_rerandHashBranch :
-    IsPPTOn (encHandlerCtx F) (encProd encBits (encMemoCache encBits encRerandPair))
-      (fun ctx => do
-        let d := ctx.caller.ddh.groupParameters
-        let (st, cache') ← memoize (fun _ => sampleRerandPair F ctx.caller.ddh.secParam d)
-          ctx.payload ctx.cache
-        let hy := F.ddhFixedURerandomize d ctx.caller.ddh.leftPublic ctx.caller.ddh.rightPublic
-          ctx.caller.ddh.candidateShared st.s st.t
-        return (F.encode d hy.1, cache')) :=
-  isPPTOn_memoizeRerandPost F id .id' (fun ctx => ctx.payload) (by polytime)
-    (fun ctx st =>
-      let c := ctx.caller.ddh
-      let hy := F.ddhFixedURerandomize c.groupParameters c.leftPublic c.rightPublic
-        c.candidateShared st.s st.t
-      F.encode c.groupParameters hy.1)
-    ((ComputableInPolyTime.fst _ _).comp (computableInPolyTime_ctxRerand F .id'))
-
-private theorem isPPTOn_rerandPartialBranch {parties corrupt : F.Desc → List ℕ}
-    (hparties : ComputableInPolyTime parties F.encDesc (encList encNat))
-    (hcorrupt : ComputableInPolyTime corrupt F.encDesc (encList encNat)) :
-    IsPPTOn (encHandlerCtx F) (encProd encBits (encMemoCache encBits encRerandPair))
-      (fun ctx =>
-        let d := ctx.caller.ddh.groupParameters
-        match decodePartialQuery (parties d) ctx.payload with
-        | none => return ([], ctx.cache)
-        | some (i, x) => do
-          let (st, cache') ← memoize (fun _ => sampleRerandPair F ctx.caller.ddh.secParam d)
-            x ctx.cache
-          let hy := F.ddhFixedURerandomize d ctx.caller.ddh.leftPublic ctx.caller.ddh.rightPublic
-            ctx.caller.ddh.candidateShared st.s st.t
-          return (evalPartialReply F corrupt d hy.1 hy.2 ctx.caller.corruptShares i, cache')) := by
-  let encP := encProd (encHandlerCtx F) (encProd encNat encBits)
-  let encS := encProd encP (encProd encRerandPair (encMemoCache encBits encRerandPair))
-  have hdec : ComputableInPolyTime
-      (fun ctx : HandlerCtx F => decodePartialQuery (parties ctx.caller.ddh.groupParameters)
-        ctx.payload) (encHandlerCtx F) (encSilentOption (encProd encNat encBits)) := by
-    have _ := hparties.comp (by polytime : ComputableInPolyTime
-      (fun p : HandlerCtx F × (ℕ × List Bool) => p.1.caller.ddh.groupParameters) encP F.encDesc)
-    have hraw := (PartialDecoder.ofDecoder (Decoder.pair Decoder.nat Decoder.bits)).computable.comp
-      (by polytime : ComputableInPolyTime
-        (fun ctx : HandlerCtx F => ctx.payload) (encHandlerCtx F) encBits)
-    exact (hraw.optionElimWithInput (body := fun ctx ix =>
-        if (parties ctx.caller.ddh.groupParameters).contains ix.1 then some ix else none)
-      (.const none) (by realize_ppt)).of_enc_eq fun ctx => by
-      simp only [decodePartialQuery]
-      cases h : (PartialDecoder.ofDecoder (Decoder.pair Decoder.nat Decoder.bits)).decode
-          ctx.payload <;> simp [h, Option.filter, Option.elim]
-  have hrerand := computableInPolyTime_ctxRerand F
-    (ComputableInPolyTime.fst (encHandlerCtx F) (encProd encNat encBits))
-  have hreply := computableInPolyTime_evalPartialReply F (enc := encS) hcorrupt
-    (d := fun z => z.1.1.caller.ddh.groupParameters) (by polytime)
-    ((ComputableInPolyTime.fst _ _).comp hrerand) ((ComputableInPolyTime.snd _ _).comp hrerand)
-    (σ := fun z => z.1.1.caller.corruptShares) (by polytime)
-    (i := fun z => z.1.2.1) (by polytime)
-  let reply (ctx : HandlerCtx F) (ix : ℕ × List Bool) (st : RerandPair) : List Bool :=
-    let c := ctx.caller.ddh
-    let hy := F.ddhFixedURerandomize c.groupParameters c.leftPublic c.rightPublic
-      c.candidateShared st.s st.t
-    evalPartialReply F corrupt c.groupParameters hy.1 hy.2 ctx.caller.corruptShares ix.1
-  let onSome (ctx : HandlerCtx F) (ix : ℕ × List Bool) :
-      ProbComp (List Bool × List (List Bool × RerandPair)) := do
-    let (st, cache') ← memoize
-      (fun _ => sampleRerandPair F ctx.caller.ddh.secParam ctx.caller.ddh.groupParameters)
-      ix.2 ctx.cache
-    return (reply ctx ix st, cache')
-  have hsome : IsPPTOn encP (encProd encBits (encMemoCache encBits encRerandPair))
-      (fun p => onSome p.1 p.2) :=
-    isPPTOn_memoizeRerandPost F (enc := encP) Prod.fst (by polytime) (fun p => p.2.2)
-      (by polytime) (fun p st => reply p.1 p.2 st) hreply
-  have hnone : IsPPTOn (encHandlerCtx F) (encProd encBits (encMemoCache encBits encRerandPair))
-      (fun ctx => pure ([], ctx.cache)) := (by polytime : ComputableInPolyTime
-        (fun ctx : HandlerCtx F => (([] : List Bool), ctx.cache)) _ _).isPPTOn
-  exact (IsPPTOn.optionElim hdec hnone (onSome := onSome) hsome).congr fun ctx => by
-    dsimp only [onSome, reply]
-    cases decodePartialQuery (parties ctx.caller.ddh.groupParameters) ctx.payload <;> rfl
+      (encSimCaller F) (encThresholdPRFWordInput F) := by
+  have _ := computableInPolyTime_evalPartialReply F
+    (enc := encProd (encSimCaller F) encNat) hcorrupt
+    (d := fun p => p.1.ddh.groupParameters) (by realize_ppt)
+    (h := fun p => F.generator p.1.ddh.groupParameters)
+    (PrimeOrderGroupFamily.computableInPolyTime_encode_generator (by realize_ppt))
+    (y := fun p => p.1.ddh.leftPublic) (by realize_ppt)
+    (σ := fun p => p.1.corruptShares) (by realize_ppt) (i := fun p => p.2) (by realize_ppt)
+  realize_ppt [prepareAdvInput, buildVerificationKeys]
 
 private theorem isPPTOn_rerandWordHandler {parties corrupt : F.Desc → List ℕ}
     (hparties : ComputableInPolyTime parties F.encDesc (encList encNat))
@@ -770,26 +539,40 @@ private theorem isPPTOn_rerandWordHandler {parties corrupt : F.Desc → List ℕ
       (fun inp =>
         let (caller, req, cache) := inp
         rerandWordHandler F parties corrupt caller req cache) := by
-  have hctx : IsPPTOn (encHandlerCtx F) (encProd encBits (encMemoCache encBits encRerandPair))
-      (fun ctx => rerandWordHandler F parties corrupt ctx.caller (ctx.op, ctx.payload) ctx.cache) :=
-    (IsPPTOn.cond (by realize_ppt : ComputableInPolyTime
-        (fun ctx : HandlerCtx F => decide (ctx.op = .hash)) (encHandlerCtx F) encBool)
-      (isPPTOn_rerandHashBranch F) (isPPTOn_rerandPartialBranch F hparties hcorrupt)).congr
-        fun ctx => by cases h : ctx.op <;> simp [rerandWordHandler]
-  have hmk : ComputableInPolyTime
-      (fun inp : SimCaller F × (ThresholdPRFOp × List Bool) × List (List Bool × RerandPair) =>
-        HandlerCtx.mk inp.1 inp.2.1.1 inp.2.1.2 inp.2.2)
-      (encHandlerCall (encSimCaller F) (encFinEnum ThresholdPRFOp)
-        (encMemoCache encBits encRerandPair)) (encHandlerCtx F) := by polytime
-  exact (hctx.preprocess hmk).congr fun ⟨_, ⟨_, _⟩, _⟩ => rfl
-
-private theorem length_encRerandPair_of_mem_support {n : ℕ} {d : F.Desc} {st : RerandPair}
-    (hst : st ∈ (ProbComp.eval (sampleRerandPair F n d)).support) :
-    (encRerandPair st).length ≤ 3 * (encNat (F.order d)).length + 1 := by
-  supp_cases hst [sampleRerandPair] with ⟨s, hs, t, ht, rfl⟩
-  have hs' := length_encNat_mono (F.lt_order_of_mem_support_sampleExp hs).le
-  have ht' := length_encNat_mono (F.lt_order_of_mem_support_sampleExp ht).le
-  enc_len [encRerandPair_apply, hs', ht']
+  have hpair : IsPPTOn (encProd encUnary F.encDesc) encRerandPair
+      (fun p => sampleRerandPair F p.1 p.2) := by
+    have _ := F.isPPTOn_sampleExp ((ComputableInPolyTime.fst _ _).unary_add'
+      ((ComputableInPolyTime.encoding_length F.encDesc).comp (.snd _ _))) (.snd _ _)
+    realize_ppt [sampleRerandPair]
+  have _ : IsPPTOn (encProd (encProd encUnary F.encDesc)
+      (encProd encBits (encMemoCache encBits encRerandPair)))
+      (encProd encRerandPair (encMemoCache encBits encRerandPair))
+      (fun p => memoize (fun _ => sampleRerandPair F p.1.1 p.1.2) p.2.1 p.2.2) :=
+    IsPPTOn.memoize (hpair.preprocess (by realize_ppt)) (by realize_ppt) (by realize_ppt)
+  have hddh := PrimeOrderGroupFamily.computableInPolyTime_encode_ddhFixedURerandomize
+    (enc := encProd F.encDDHInput encRerandPair) (d := fun p => p.1.groupParameters)
+    (u := fun p => p.1.leftPublic) (v := fun p => p.1.rightPublic)
+    (w := fun p => p.1.candidateShared) (σ := fun p => p.2.s) (τ := fun p => p.2.t)
+    (by realize_ppt) (by realize_ppt) (by realize_ppt)
+    (by realize_ppt) (by realize_ppt) (by realize_ppt)
+  have _ := (ComputableInPolyTime.fst encBits encBits).comp' hddh
+  have hddhP := hddh.comp (by realize_ppt : ComputableInPolyTime
+    (fun p : (SimCaller F × ℕ) × RerandPair => (p.1.1.ddh, p.2))
+    (encProd (encProd (encSimCaller F) encNat) encRerandPair) (encProd F.encDDHInput encRerandPair))
+  have _ := computableInPolyTime_evalPartialReply F hcorrupt
+    (d := fun p : (SimCaller F × ℕ) × RerandPair => p.1.1.ddh.groupParameters) (by realize_ppt)
+    ((ComputableInPolyTime.fst _ _).comp' hddhP) ((ComputableInPolyTime.snd _ _).comp' hddhP)
+    (σ := fun p => p.1.1.corruptShares) (by realize_ppt) (i := fun p => p.1.2) (by realize_ppt)
+  have _ : ComputableInPolyTime (fun p : F.Desc × List Bool => decodePartialQuery (parties p.1) p.2)
+      (encProd F.encDesc encBits) (encSilentOption (encProd encNat encBits)) :=
+    (((PartialDecoder.ofDecoder (Decoder.pair Decoder.nat Decoder.bits)).computable.comp
+      (.snd _ _)).optionElimWithInput
+      (body := fun p ix => if (parties p.1).contains ix.1 then some ix else none) (.const none)
+      (by realize_ppt)).of_enc_eq fun p => by
+        cases h : (PartialDecoder.ofDecoder (Decoder.pair Decoder.nat Decoder.bits)).decode p.2 <;>
+          simp [decodePartialQuery, h, Option.filter]
+  dsimp only [rerandWordHandler]
+  realize_ppt [encHandlerCall]
 
 private theorem rerandWordHandler_step_bound (parties corrupt : F.Desc → List ℕ)
     (caller : SimCaller F) (req : ThresholdPRFOp × List Bool)
@@ -799,36 +582,29 @@ private theorem rerandWordHandler_step_bound (parties corrupt : F.Desc → List 
     res.2 = cache ∨ ∃ e : List Bool × RerandPair, res.2 = e :: cache ∧
       (encProd encBits encRerandPair e).length ≤
         2 * req.2.length + 3 * (encNat (F.order caller.ddh.groupParameters)).length + 2 := by
-  have hmemo_step {x : List Bool} (hx : x.length ≤ req.2.length)
-      {st : RerandPair} {cache' : List (List Bool × RerandPair)}
-      (hmemo : (st, cache') ∈ (memoize (fun _ =>
+  suffices h : res.2 = cache ∨ ∃ (x : List Bool) (st : RerandPair), x.length ≤ req.2.length ∧
+      (st, res.2) ∈ (memoize (fun _ =>
         ProbComp.eval (sampleRerandPair F caller.ddh.secParam caller.ddh.groupParameters))
-        x cache).support) :
-      cache' = cache ∨ ∃ e : List Bool × RerandPair, cache' = e :: cache ∧
-        (encProd encBits encRerandPair e).length ≤
-          2 * req.2.length + 3 * (encNat (F.order caller.ddh.groupParameters)).length + 2 := by
-    rcases (RandomOracle.mem_support_memoize_iff _ _ _ _).mp hmemo with ⟨_, heq⟩ | ⟨_, hst, heq⟩
-    · exact Or.inl heq
-    · have hstLen := length_encRerandPair_of_mem_support F (st := st) hst
-      exact Or.inr ⟨(x, st), heq, by enc_len [hstLen, hx]⟩
-  rcases req with ⟨op, payload⟩
-  cases op with
-  | hash =>
-    supp_cases hres [rerandWordHandler, ProbComp.eval_memoize] with ⟨⟨st, cache'⟩, hmemo, rfl⟩
-    exact hmemo_step le_rfl hmemo
-  | partialEval =>
-    simp only [rerandWordHandler] at hres
+        x cache).support by
+    rcases h with h | ⟨x, st, hx, hmemo⟩
+    · exact Or.inl h
+    · rcases (RandomOracle.mem_support_memoize_iff _ _ _ _).mp hmemo with ⟨_, h⟩ | ⟨_, hst, h⟩
+      · exact Or.inl h
+      · supp_cases hst [sampleRerandPair] with ⟨s, hs, t, ht, rfl⟩
+        have hs' := length_encNat_mono (F.lt_order_of_mem_support_sampleExp hs).le
+        have ht' := length_encNat_mono (F.lt_order_of_mem_support_sampleExp ht).le
+        exact Or.inr ⟨(x, ⟨s, t⟩), h, by enc_len [encRerandPair_apply, hs', ht', hx]⟩
+  rcases req with ⟨_ | _, payload⟩
+  · supp_cases hres [rerandWordHandler, ProbComp.eval_memoize] with ⟨⟨st, cache'⟩, hmemo, rfl⟩
+    exact Or.inr ⟨payload, st, le_rfl, hmemo⟩
+  · simp only [rerandWordHandler, reduceCtorEq, ↓reduceIte] at hres
     cases hdec : decodePartialQuery (parties caller.ddh.groupParameters) payload with
-    | none =>
-      simp only [hdec, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hres
-      exact Or.inl (congrArg Prod.snd hres)
+    | none => exact Or.inl (congrArg Prod.snd (by simpa [hdec] using hres))
     | some ix =>
-      rcases ix with ⟨i, x⟩
-      have hxlen : x.length ≤ payload.length := by
-        rw [← ((decodePartialQuery_eq_some_iff _ _ _ _).mp hdec).1]
-        enc_len
       supp_cases hres [hdec, ProbComp.eval_memoize] with ⟨⟨st, cache'⟩, hmemo, rfl⟩
-      exact hmemo_step hxlen hmemo
+      exact Or.inr ⟨ix.2, st, by
+        rw [← ((decodePartialQuery_eq_some_iff _ _ _ _).mp hdec).1]
+        enc_len, hmemo⟩
 
 /-- **Uniform strict-PPT certificate for `thresholdPRFToDDHWord`**: whenever `parties` and `corrupt`
 are polynomial-time functions of `F.Desc` and `A` is uniform strict oracle-PPT, the DDH
@@ -841,31 +617,26 @@ theorem isPPT_thresholdPRFToDDHWord {parties corrupt : F.Desc → List ℕ}
   have _ : PolyBounded (fun p : SimCaller F × List Bool =>
       (encProd (encSimCaller F) encBits p).length)
       (fun p => (encNat (F.order p.1.ddh.groupParameters)).length) :=
-    (F.computableInPolyTime_order.comp (by polytime)).polyBounded_length
-  have hrun := hA.run_interpret_preprocess_of_cons_le
-    (operationEncoding := encFinEnum ThresholdPRFOp)
+    (F.computableInPolyTime_order.comp (by realize_ppt)).polyBounded_length
+  have _ := hA.run_interpret_preprocess_of_cons_le (operationEncoding := encFinEnum ThresholdPRFOp)
     (entryEncoding := encProd encBits encRerandPair)
     (entryBound := fun caller w =>
       2 * w.length + 3 * (encNat (F.order caller.ddh.groupParameters)).length + 2)
     (computableInPolyTime_prepareAdvInput F hparties hcorrupt)
     (isPPTOn_rerandWordHandler F hparties hcorrupt)
     (.const []) (by growth_poly) (rerandWordHandler_step_bound F parties corrupt)
-  have hcorLen : ComputableInPolyTime (fun x : F.DDHInput => (corrupt x.groupParameters).length)
-      F.encDDHInput encUnary :=
-    (ComputableInPolyTime.length_list encNat).comp (hcorrupt.comp (by polytime))
-  have hsample := (F.isPPTOn_sampleExp
-    ((F.encDDHInput_secParam_polyTime .id').unary_add' hcorLen)
-    (F.encDDHInput_groupParameters_polyTime .id')).replicate hcorLen
-  have hbind := hsample.bind_with
-    (second := fun x σ => Prod.fst <$> (OracleComp.interpret
+  have _ := F.isPPTOn_sampleExp (by realize_ppt : ComputableInPolyTime
+      (fun x : F.DDHInput => x.secParam + (corrupt x.groupParameters).length)
+      F.encDDHInput encUnary)
+    (F.encDDHInput_groupParameters_polyTime .id')
+  refine (by realize_ppt : IsPPTOn F.encDDHInput encBool fun x => do
+    let σ ← OracleComp.replicate (corrupt x.groupParameters).length
+      (F.sampleExp (x.secParam + (corrupt x.groupParameters).length) x.groupParameters)
+    let res ← (OracleComp.interpret
       (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
         (rerandWordHandler F parties corrupt ⟨x, σ⟩))
-      (A (prepareAdvInput F parties corrupt ⟨x, σ⟩))).run [])
-    ((hrun.preprocess (by polytime : ComputableInPolyTime
-      (fun p : F.DDHInput × List ℕ => SimCaller.mk p.1 p.2)
-      (encProd F.encDDHInput (encList encNat)) (encSimCaller F))).map
-      (ComputableInPolyTime.fst _ _))
-  exact hbind.congr fun ⟨⟨_, _, _, _⟩, _⟩ => by simp [thresholdPRFToDDHWord, ProbComp.eval_map]
+      (A (prepareAdvInput F parties corrupt ⟨x, σ⟩))).run []
+    return res.1).congr fun ⟨⟨_, _, _, _⟩, _⟩ => rfl
 
 end Reduction
 
@@ -898,16 +669,10 @@ private theorem evalCorrupt_input_eq (parties corrupt : F.Desc → List ℕ) (n 
         corruptShares := (corrupt d).map fun l => (shareAt F d α r l).val
         verificationKeys :=
           (parties d).map fun i => F.encode d (shareAt F d α r i • F.generator d) } := by
-  have hσ : (List.ofFn fun j => (evalCorrupt F d (corrupt d) α r j).val) =
-      (corrupt d).map fun l => (shareAt F d α r l).val :=
-    List.ext_getElem (by simp) fun idx h₁ h₂ => by simp [evalCorrupt]
-  have hvk : buildVerificationKeys F parties corrupt d (α • F.generator d)
-      (List.ofFn fun j => (evalCorrupt F d (corrupt d) α r j).val) =
-      (parties d).map fun i => F.encode d (shareAt F d α r i • F.generator d) := by
-    simp only [buildVerificationKeys, zip_ofFn_evalCorrupt,
-      lagrangeCombine_shareAt_eq F d hnz hnodup]
-  simp only [prepareAdvInput]
-  rw [hvk, hσ]
+  simp only [prepareAdvInput, buildVerificationKeys, evalPartialReply, zip_ofFn_evalCorrupt,
+    lagrangeCombine_shareAt_eq F d hnz hnodup]
+  congr 1
+  exact List.ext_getElem (by simp) fun _ _ _ => by simp [evalCorrupt]
 
 private theorem realFunctionOracle_map_eq_pairSimFunctionOracle (d : F.Desc)
     (parties corrupt : List ℕ) (hnz : ∀ x ∈ corrupt, (x : ZMod (F.order d)) ≠ 0)
@@ -919,30 +684,25 @@ private theorem realFunctionOracle_map_eq_pairSimFunctionOracle (d : F.Desc)
       thresholdPRFPairSimOracle F d parties corrupt
         (List.ofFn fun j => (evalCorrupt F d corrupt α r j).val) (F.ddhFixedURealLaw d α)
         req (cache.map fun e => (e.1, (e.2, α • e.2))) := by
-  have hlaw : ((PMF.uniformOfFintype (ZMod (F.order d))).map (· • F.generator d)).map
-      (fun h : F.Carrier d => (h, α • h)) = F.ddhFixedURealLaw d α := by
-    simp only [PrimeOrderGroupFamily.ddhFixedURealLaw, PMF.map, pmf_norm, smul_smul]
   have hm (x : List Bool) :=
     Cslib.memoize_map (m := PMF) (Function.Embedding.refl (List Bool))
       (fun h : F.Carrier d => (h, α • h))
       (fun _ => (PMF.uniformOfFintype (ZMod (F.order d))).map (· • F.generator d))
-      (fun _ => F.ddhFixedURealLaw d α) (fun _ => hlaw.symm) x cache
-  rcases req with ⟨op, payload⟩
-  cases op with
-  | hash =>
-    simpa only [thresholdPRFRealOracle, thresholdPRFPairSimOracle, Function.Embedding.refl_apply,
+      (fun _ => F.ddhFixedURealLaw d α)
+      (fun _ => by simp only [PrimeOrderGroupFamily.ddhFixedURealLaw, PMF.map, pmf_norm, smul_smul])
+      x cache
+  rcases req with ⟨_ | _, payload⟩
+  · simpa only [thresholdPRFRealOracle, thresholdPRFPairSimOracle, Function.Embedding.refl_apply,
       PMF.map, pmf_norm] using congrArg (PMF.map fun (hy, c) => (F.encode d hy.1, c)) (hm payload)
-  | partialEval =>
-    simp only [thresholdPRFRealOracle, thresholdPRFPairSimOracle]
+  · simp only [thresholdPRFRealOracle, thresholdPRFPairSimOracle]
     cases decodePartialQuery parties payload with
     | none => simp
     | some ix =>
-      rcases ix with ⟨i, x⟩
-      have hpost := congrArg (PMF.map fun (hy, c) =>
-        (F.encode d (F.lagrangeCombine d i
-          ((0, hy.2) :: corrupt.map fun l => (l, shareAt F d α r l • hy.1))), c)) (hm x)
-      simpa only [zip_ofFn_evalCorrupt, lagrangeCombine_shareAt_eq F d hnz hnodup α r i,
-        Function.Embedding.refl_apply, PMF.map, pmf_norm] using hpost
+      simpa only [zip_ofFn_evalCorrupt, lagrangeCombine_shareAt_eq F d hnz hnodup α r ix.1,
+        Function.Embedding.refl_apply, PMF.map, pmf_norm] using
+        congrArg (PMF.map fun p =>
+          (F.encode d (F.lagrangeCombine d ix.1
+            ((0, p.1.2) :: corrupt.map fun l => (l, shareAt F d α r l • p.1.1))), p.2)) (hm ix.2)
 
 private theorem exactRerandGameAt_real_eq_of_len (parties corrupt : F.Desc → List ℕ)
     (A : ThresholdPRFWordAdversary F) (n : ℕ) (d : F.Desc) {t : ℕ}
@@ -1005,11 +765,11 @@ private theorem exactRerandGameAt_random_eq_of_ne (parties corrupt : F.Desc → 
   conv_lhs => rw [← uniformOfFintype_map_evalCorrupt F d hnz hnodup α]
   rw [PMF.bind_map]
   refine congrArg (PMF.bind _) (funext fun r => ?_)
-  have hσ : (List.ofFn fun j => (evalCorrupt F d (corrupt d) α r j).val) =
-      (corrupt d).map fun l => (shareAt F d α r l).val :=
-    List.ext_getElem (by simp) fun idx h₁ h₂ => by simp [evalCorrupt]
   dsimp only [Function.comp_apply]
-  rw [evalCorrupt_input_eq F parties corrupt n d hnz hnodup α _ _ r, hσ]
+  rw [evalCorrupt_input_eq F parties corrupt n d hnz hnodup α _ _ r,
+    show (List.ofFn fun j => (evalCorrupt F d (corrupt d) α r j).val) =
+      (corrupt d).map fun l => (shareAt F d α r l).val from
+      List.ext_getElem (by simp) fun _ _ _ => by simp [evalCorrupt]]
 
 private theorem advantage_exactRerandGameAt_random_ideal_le (parties : F.Desc → List ℕ)
     (threshold : F.Desc → ℕ) (corrupt : F.Desc → List ℕ) (A : ThresholdPRFWordAdversary F)
@@ -1040,7 +800,7 @@ private theorem advantage_exactRerandGameAt_random_ideal_le (parties : F.Desc �
   simpa only [ZMod.card] using Game.advantage_bind_uniformOfFintype_of_ne_le (α * β)
     (fun γ => exactRerandGameAt F parties corrupt A n d
       (α • F.generator d) (β • F.generator d) (γ • F.generator d))
-    _ (fun γ hγ => exactRerandGameAt_random_eq_of_ne F parties corrupt A n d
+    _ (fun _ hγ => exactRerandGameAt_random_eq_of_ne F parties corrupt A n d
       hlen hnz hnodup α β hγ)
 
 private theorem closeTo_sampleRerandPair_ddhFixedURerandomizeLaw (n : ℕ) (d : F.Desc)
@@ -1050,10 +810,7 @@ private theorem closeTo_sampleRerandPair_ddhFixedURerandomizeLaw (n : ℕ) (d : 
         F.ddhFixedURerandomize d u v w st.s st.t)
       (F.ddhFixedURerandomizeLaw d u v w)
       ((2 / 2 ^ (n + (F.encDesc d).length) : ℝ≥0) : ℝ≥0∞) := by
-  set m := n + (F.encDesc d).length
-  have h1 : CloseTo ((ProbComp.eval (F.sampleExp m d)).map (Nat.cast : ℕ → ZMod (F.order d)))
-      (PMF.uniformOfFintype (ZMod (F.order d))) (1 / 2 ^ m : ℝ≥0) :=
-    (F.closeTo_uniform_sampleExp m d).symm
+  have h1 := (F.closeTo_uniform_sampleExp (n + (F.encDesc d).length) d).symm
   have htr := h1.bind (fun σ _ => h1.map (F.ddhFixedURerandomize d u v w σ))
   rw [← ENNReal.coe_add, ← add_div, one_add_one_eq_two] at htr
   simpa only [sampleRerandPair, PrimeOrderGroupFamily.ddhFixedURerandomizeLaw, PMF.map,
@@ -1075,35 +832,30 @@ private theorem closeTo_rerandWordHandler_step (parties corrupt : F.Desc → Lis
         (F.ddhFixedURerandomizeLaw d u v w) req (mapCache cache))
       ((2 / 2 ^ (caller.ddh.secParam + (F.encDesc d).length) : ℝ≥0) : ℝ≥0∞) := by
   intro d u v w mapCache
-  have hcloseMemo (x : List Bool) :
-      CloseTo
+  have hcloseMemo (x : List Bool) :=
+    show CloseTo
         ((ProbComp.eval (memoize (fun _ => sampleRerandPair F caller.ddh.secParam d) x cache)).map
           fun z => (F.ddhFixedURerandomize d u v w z.1.s z.1.t, mapCache z.2))
         (memoize (fun _ => F.ddhFixedURerandomizeLaw d u v w) x (mapCache cache))
-        ((2 / 2 ^ (caller.ddh.secParam + (F.encDesc d).length) : ℝ≥0) : ℝ≥0∞) := by
-    rw [ProbComp.eval_memoize, Cslib.memoize, Cslib.memoize]
-    dsimp only [mapCache]
-    rw [List.lookup_map_snd cache
-      (fun st : RerandPair => F.ddhFixedURerandomize d u v w st.s st.t) x]
-    cases cache.lookup x with
-    | some st => simpa only [Option.map_some, pmf_norm] using (CloseTo.refl _).mono zero_le
-    | none =>
-      simpa only [Option.map_none, mapCache, List.map_cons, PMF.map, pmf_norm] using
-        (closeTo_sampleRerandPair_ddhFixedURerandomizeLaw F caller.ddh.secParam d u v w).map
-          fun hy => (hy, (x, hy) :: mapCache cache)
-  rcases req with ⟨op, payload⟩
-  cases op with
-  | hash =>
-    simpa only [rerandWordHandler, thresholdPRFPairSimOracle, PMF.map, pmf_norm] using
+        ((2 / 2 ^ (caller.ddh.secParam + (F.encDesc d).length) : ℝ≥0) : ℝ≥0∞) from by
+      rw [ProbComp.eval_memoize, Cslib.memoize, Cslib.memoize,
+        List.lookup_map_snd cache (fun st : RerandPair => F.ddhFixedURerandomize d u v w st.s st.t)]
+      cases cache.lookup x with
+      | some _ => simpa only [Option.map_some, pmf_norm] using (CloseTo.refl _).mono zero_le
+      | none =>
+        simpa only [Option.map_none, mapCache, List.map_cons, PMF.map, pmf_norm] using
+          (closeTo_sampleRerandPair_ddhFixedURerandomizeLaw F caller.ddh.secParam d u v w).map
+            fun hy => (hy, (x, hy) :: mapCache cache)
+  rcases req with ⟨_ | _, payload⟩
+  · simpa only [rerandWordHandler, thresholdPRFPairSimOracle, ↓reduceIte, PMF.map, pmf_norm] using
       (hcloseMemo payload).map fun (hy, c) => (F.encode d hy.1, c)
-  | partialEval =>
-    simp only [rerandWordHandler, thresholdPRFPairSimOracle]
+  · simp only [rerandWordHandler, thresholdPRFPairSimOracle, reduceCtorEq, ↓reduceIte]
     cases decodePartialQuery (parties d) payload with
     | none => simpa only [pmf_norm] using (CloseTo.refl _).mono zero_le
     | some ix =>
-      rcases ix with ⟨i, x⟩
-      simpa only [evalPartialReply, PMF.map, pmf_norm] using (hcloseMemo x).map fun (hy, c) =>
-        (F.encode d (F.lagrangeCombine d i ((0, hy.2) :: ((corrupt d).zip caller.corruptShares).map
+      simpa only [evalPartialReply, PMF.map, pmf_norm] using (hcloseMemo ix.2).map fun (hy, c) =>
+        (F.encode d (F.lagrangeCombine d ix.1
+          ((0, hy.2) :: ((corrupt d).zip caller.corruptShares).map
           fun lc : ℕ × ℕ => (lc.1, (lc.2 : ZMod (F.order d)) • hy.1))), c)
 
 private theorem advantage_thresholdPRFToDDHWord_exactRerandGameAt_le
@@ -1117,43 +869,35 @@ private theorem advantage_thresholdPRFToDDHWord_exactRerandGameAt_le
       (exactRerandGameAt F parties corrupt A n d u v w) ≤
       1 / 2 ^ n + (2 * Q : ℝ≥0) / 2 ^ (n + (F.encDesc d).length) := by
   let exactCont (σ : List ℕ) : Game :=
-    let caller : SimCaller F := ⟨⟨⟨n, d, u, v⟩, w⟩, σ⟩
     (ProbOracleComp.runWith
       (thresholdPRFPairSimOracle F d (parties d) (corrupt d) σ (F.ddhFixedURerandomizeLaw d u v w))
-      (A (prepareAdvInput F parties corrupt caller)) []).map Prod.fst
-  let mid : Game :=
-    (ProbComp.eval (OracleComp.replicate (corrupt d).length
-      (F.sampleExp (n + (corrupt d).length) d))).bind exactCont
+      (A (prepareAdvInput F parties corrupt ⟨⟨⟨n, d, u, v⟩, w⟩, σ⟩)) []).map Prod.fst
   have h1 : Game.advantage
-      (ProbComp.eval (thresholdPRFToDDHWord F parties corrupt A n d u v w)) mid ≤
+      (ProbComp.eval (thresholdPRFToDDHWord F parties corrupt A n d u v w))
+      ((ProbComp.eval (OracleComp.replicate (corrupt d).length
+        (F.sampleExp (n + (corrupt d).length) d))).bind exactCont) ≤
       (2 * Q : ℝ≥0) / 2 ^ (n + (F.encDesc d).length) := by
-    simp only [thresholdPRFToDDHWord, mid, ProbOracleComp.eval_run_interpret_eq_runWith, pmf_norm]
+    simp only [thresholdPRFToDDHWord, ProbOracleComp.eval_run_interpret_eq_runWith, pmf_norm]
     peel_binds σ
     have : NeZero (F.order d) := ⟨(F.prime_order d).ne_zero⟩
     rw [PrimeOrderGroupFamily.sampleExp,
       ← ProbComp.sampleModIndex_eq_sampleModNat _ (F.prime_order d).pos] at σ_mem
     obtain ⟨v', rfl⟩ := ProbComp.exists_vector_of_mem_support_replicate_sampleModIndex σ_mem
-    let caller : SimCaller F := ⟨⟨⟨n, d, u, v⟩, w⟩, List.ofFn fun j => (v' j).val⟩
-    have hrun := ProbOracleComp.closeTo_runWith_map_of_isQueryBounded
-      (fun req cache => ProbComp.eval (rerandWordHandler F parties corrupt caller req cache))
-      (thresholdPRFPairSimOracle F d (parties d) (corrupt d) (List.ofFn fun j => (v' j).val)
-        (F.ddhFixedURerandomizeLaw d u v w))
-      (List.map fun e : List Bool × RerandPair =>
-        (e.1, F.ddhFixedURerandomize d u v w e.2.s e.2.t))
-      ((2 / 2 ^ (n + (F.encDesc d).length) : ℝ≥0) : ℝ≥0∞)
-      (closeTo_rerandWordHandler_step F parties corrupt caller)
-      (hQ _ List.length_ofFn fun c hc => by
-        obtain ⟨j, rfl⟩ := List.mem_ofFn.mp hc
-        exact ZMod.val_lt (v' j)) []
+    have hrun := ProbOracleComp.closeTo_runWith_map_of_isQueryBounded _ _ _ _
+      (closeTo_rerandWordHandler_step F parties corrupt
+        ⟨⟨⟨n, d, u, v⟩, w⟩, List.ofFn fun j => (v' j).val⟩)
+      (hQ _ List.length_ofFn fun _ hc =>
+        let ⟨j, hj⟩ := List.mem_ofFn.mp hc
+        hj ▸ ZMod.val_lt (v' j)) []
     rw [← ENNReal.coe_natCast, ← ENNReal.coe_mul] at hrun
     simpa only [exactCont, PMF.map_comp, PMF.map, Function.comp_def, List.map_nil,
       mul_comm (Q : ℝ≥0), div_mul_eq_mul_div, pmf_norm] using
       Game.advantage_map_le_of_closeTo hrun Prod.fst
-  have h2 : Game.advantage mid (exactRerandGameAt F parties corrupt A n d u v w) ≤ 1 / 2 ^ n := by
-    simpa only [mid, exactRerandGameAt, exactCont, PMF.bind_map, Function.comp_def] using
-      Game.advantage_bind_le_of_closeTo (F.closeTo_replicate_sampleExp n (corrupt d).length d)
-        exactCont
-  game_trans mid using [h1, h2]
+  rw [add_comm]
+  refine (Game.advantage_triangle _ _ _).trans (add_le_add h1 ?_)
+  simpa only [exactRerandGameAt, exactCont, PMF.bind_map, Function.comp_def] using
+    Game.advantage_bind_le_of_closeTo (F.closeTo_replicate_sampleExp n (corrupt d).length d)
+      exactCont
 
 /-- Concrete per-parameter advantage reduction bound for `thresholdPRFWordRealGame` vs.
 `thresholdPRFWordIdealGame` against `thresholdPRFToDDHWord`, given a per-group query budget `Q d`
@@ -1182,47 +926,44 @@ theorem advantage_thresholdPRFWordRealGame_idealGame_le (setup : ℕ → PMF F.D
       (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal +
       2 / 2 ^ n + 2 * ε := by
   let D := thresholdPRFToDDHWord F parties corrupt A
-  let exactReal : Game := (setup n).bind fun d =>
-    (F.ddhRealTupleLaw d).bind fun (u, v, w) => exactRerandGameAt F parties corrupt A n d u v w
-  let exactRand : Game := (setup n).bind fun d =>
-    (F.ddhRandomTupleLaw d).bind fun (u, v, w) => exactRerandGameAt F parties corrupt A n d u v w
-  have hreal_eq : thresholdPRFWordRealGame F setup parties threshold corrupt A n = exactReal :=
-    PMF.bind_congr_on_support (setup n) _ _ fun d hd => by
-      obtain ⟨hlen, hnz, hnodup⟩ := hvalid d hd
-      exact (exactRerandGameAt_real_eq_of_len F parties corrupt A n d hlen hnz hnodup).symm
-  have hsample (tupleLaw : (d : F.Desc) → PMF (F.Carrier d × F.Carrier d × F.Carrier d)) :
+  have hsample (law : (d : F.Desc) → PMF (F.Carrier d × F.Carrier d × F.Carrier d)) :
       Game.advantage
-        ((setup n).bind fun d => (tupleLaw d).bind fun (u, v, w) => ProbComp.eval (D n d u v w))
-        ((setup n).bind fun d => (tupleLaw d).bind fun (u, v, w) =>
+        ((setup n).bind fun d => (law d).bind fun (u, v, w) => ProbComp.eval (D n d u v w))
+        ((setup n).bind fun d => (law d).bind fun (u, v, w) =>
           exactRerandGameAt F parties corrupt A n d u v w) ≤ 1 / 2 ^ n + ε := by
     peel_binds d t
     rcases t with ⟨u, v, w⟩
-    refine (advantage_thresholdPRFToDDHWord_exactRerandGameAt_le F parties corrupt A n d u v w
+    exact (advantage_thresholdPRFToDDHWord_exactRerandGameAt_le F parties corrupt A n d u v w
       (Q d) (fun σ hσlen hσlt => hQ d d_mem _ rfl rfl hσlen hσlt
-        (by simp [prepareAdvInput, buildVerificationKeys]) (fun vk hvk => by
-          obtain ⟨i, _, rfl⟩ := List.mem_map.mp hvk
-          exact ⟨_, rfl⟩))).trans (add_le_add_right (hε d d_mem) _)
-  have hhop1 : Game.advantage exactReal (F.ddhRealGame setup D n) ≤ 1 / 2 ^ n + ε := by
-    rw [Game.advantage_comm]
-    simp only [PrimeOrderGroupFamily.ddhRealGame_eq, Game.withSetup, ← F.ddhRealTupleLaw_bind_eq,
-      pmf_norm]
-    exact hsample F.ddhRealTupleLaw
-  have hhop3 : Game.advantage (F.ddhRandomGame setup D n) exactRand ≤ 1 / 2 ^ n + ε := by
-    simp only [PrimeOrderGroupFamily.ddhRandomGame_eq,
-      Game.withSetup, ← F.ddhRandomTupleLaw_bind_eq,
-      pmf_norm]
-    exact hsample F.ddhRandomTupleLaw
-  have hhop4 : Game.advantage exactRand
+        (by simp [prepareAdvInput, buildVerificationKeys])
+        fun _ hvk => let ⟨_, _, h⟩ := List.mem_map.mp hvk; ⟨_, h⟩)).trans
+      (add_le_add_right (hε d d_mem) _)
+  have h1 : Game.advantage (thresholdPRFWordRealGame F setup parties threshold corrupt A n)
+      (F.ddhRealGame setup D n) ≤ 1 / 2 ^ n + ε := by
+    unfold thresholdPRFWordRealGame
+    rw [PMF.bind_congr_on_support (setup n) _ _ fun d hd =>
+      let ⟨hlen, hnz, hnodup⟩ := hvalid d hd
+      (exactRerandGameAt_real_eq_of_len F parties corrupt A n d hlen hnz hnodup).symm,
+      Game.advantage_comm]
+    simpa only [PrimeOrderGroupFamily.ddhRealGame_eq, Game.withSetup,
+      ← F.ddhRealTupleLaw_bind_eq, pmf_norm] using hsample F.ddhRealTupleLaw
+  have h3 : Game.advantage (F.ddhRandomGame setup D n)
+      ((setup n).bind fun d => (F.ddhRandomTupleLaw d).bind fun (u, v, w) =>
+        exactRerandGameAt F parties corrupt A n d u v w) ≤ 1 / 2 ^ n + ε := by
+    simpa only [PrimeOrderGroupFamily.ddhRandomGame_eq, Game.withSetup,
+      ← F.ddhRandomTupleLaw_bind_eq, pmf_norm] using hsample F.ddhRandomTupleLaw
+  have h4 : Game.advantage
+      ((setup n).bind fun d => (F.ddhRandomTupleLaw d).bind fun (u, v, w) =>
+        exactRerandGameAt F parties corrupt A n d u v w)
       (thresholdPRFWordIdealGame F setup parties threshold corrupt A n) ≤
       (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal := by
-    dsimp only [exactRand, thresholdPRFWordIdealGame]
-    simpa only [one_mul] using F.advantage_bind_le_mul_expected_inv_order (setup n) 1 _ _
-      fun d hd => by
+    simpa only [thresholdPRFWordIdealGame, one_mul] using
+      F.advantage_bind_le_mul_expected_inv_order (setup n) 1 _ _ fun d hd => by
         obtain ⟨hlen, hnz, hnodup⟩ := hvalid d hd
         simpa only [one_div, PrimeOrderGroupFamily.ddhFixedURandomLaw] using
           advantage_exactRerandGameAt_random_ideal_le F parties threshold corrupt A n d
             hlen hnz hnodup
-  game_trans using [hreal_eq, hhop1, le_rfl, hhop3, hhop4]
+  game_trans using [h1, le_rfl, h3, h4]
 
 /-- Polynomial query bound on `ThresholdPRFWordAdversary.IsOraclePPT` adversaries evaluated on
 valid threshold-PRF inputs. -/
@@ -1245,33 +986,23 @@ theorem exists_query_poly_bound {parties corrupt : F.Desc → List ℕ}
   obtain ⟨C, deg, hC⟩ := polynomiallyBounded_iff_le.mp (show PolynomiallyBounded (fun M : ℕ =>
       cA * (4 * M + 2 * (cc * (M + 1) ^ kc * (2 * (co * (M + 1) ^ ko) + 1)) +
         (cp * (M + 1) ^ kp * (2 * (ce * (M + 1) ^ ke) + 1)) + 10) ^ dA) by fun_prop)
-  refine ⟨C, deg, fun n' d' inp hsec hgrp hσlen hσlt hvklen hvkrng => ?_⟩
-  rcases inp with ⟨n, d, σ, vks⟩
-  obtain rfl : n = n' := hsec
-  obtain rfl : d = d' := hgrp
+  refine ⟨C, deg, fun _ _ ⟨n, d, σ, vks⟩ hsec hgrp hσlen hσlt hvklen hvkrng => ?_⟩
+  subst hsec hgrp
+  dsimp only at hσlen hσlt hvklen hvkrng
   set M := n + (F.encDesc d).length
   have hpow (k : ℕ) : ((F.encDesc d).length + 1) ^ k ≤ (M + 1) ^ k :=
     Nat.pow_le_pow_left (by omega) k
-  have hσ_enc : (encList encNat σ).length ≤
-      cc * (M + 1) ^ kc * (2 * (co * (M + 1) ^ ko) + 1) :=
-    length_encList_le_mul encNat
-      ((hσlen.le.trans ((length_le_length_encList encNat _).trans (hcor d))).trans
-        (Nat.mul_le_mul_left _ (hpow kc)))
-      fun c hc => ((length_encNat_mono (hσlt c hc).le).trans (hord d)).trans
-        (Nat.mul_le_mul_left _ (hpow ko))
-  have hvk_enc : (encList encBits vks).length ≤
-      cp * (M + 1) ^ kp * (2 * (ce * (M + 1) ^ ke) + 1) :=
-    length_encList_le_mul encBits
-      ((hvklen.le.trans ((length_le_length_encList encNat _).trans (hpart d))).trans
-        (Nat.mul_le_mul_left _ (hpow kp)))
-      fun b hb => by
-        obtain ⟨z, rfl⟩ := hvkrng b hb
-        simpa only [encBits_apply] using (helem d z).trans (Nat.mul_le_mul_left _ (hpow ke))
-  have hinp_len : (encThresholdPRFWordInput F ⟨n, d, σ, vks⟩).length + 1 ≤
-      4 * M + 2 * (cc * (M + 1) ^ kc * (2 * (co * (M + 1) ^ ko) + 1)) +
-        (cp * (M + 1) ^ kp * (2 * (ce * (M + 1) ^ ke) + 1)) + 10 := by
-    enc_len [encThresholdPRFWordInput_apply, hσ_enc, hvk_enc]
-  exact (hqA _).1.mono ((Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hinp_len _)).trans (hC M))
+  have hσ_enc := length_encList_le_mul encNat
+    ((hσlen.le.trans ((length_le_length_encList encNat _).trans (hcor d))).trans
+      (Nat.mul_le_mul_left _ (hpow kc)))
+    fun c hc => ((length_encNat_mono (hσlt c hc).le).trans (hord d)).trans
+      (Nat.mul_le_mul_left _ (hpow ko))
+  have hvk_enc := length_encList_le_mul encBits
+    ((hvklen.le.trans ((length_le_length_encList encNat _).trans (hpart d))).trans
+      (Nat.mul_le_mul_left _ (hpow kp)))
+    fun b hb => let ⟨z, hz⟩ := hvkrng b hb; hz ▸ (helem d z).trans (Nat.mul_le_mul_left _ (hpow ke))
+  exact (hqA _).1.mono ((Nat.mul_le_mul_left _ (Nat.pow_le_pow_left
+    (by enc_len [encThresholdPRFWordInput_apply, hσ_enc, hvk_enc]) _)).trans (hC M))
 
 /-- **Asymptotic word-level ROM threshold DDH-PRF pseudorandomness step under `DDH`** (original
 asymptotic formulation over `PrimeOrderGroupFamily` after [NaorPinkasReingold1999] and
@@ -1296,10 +1027,10 @@ theorem DDH.indistinguishable_thresholdPRFWord {setup : ℕ → PMF F.Desc} (hDD
   intro A hA
   obtain ⟨C, deg, hQ⟩ := exists_query_poly_bound F hparties hcorrupt hA
   obtain ⟨K, hK⟩ := exists_mul_pow_div_two_pow_add_le deg
-  have hD := hDDH _ (isPPT_thresholdPRFToDDHWord F hparties hcorrupt hA)
-  have hinv := hDDH.negligible_expected_inv_order
+  have _ := hDDH _ (isPPT_thresholdPRFToDDHWord F hparties hcorrupt hA)
+  have _ := hDDH.negligible_expected_inv_order
   let ε (n : ℕ) : ℝ≥0 := ((2 * C * K * (n + 1) ^ deg : ℕ) : ℝ≥0) / 2 ^ n
-  have hε_neg : Negligible ε := by
+  have _ : Negligible ε := by
     simpa only [ε, div_eq_mul_inv, one_div, one_mul] using
       negligible_one_div_two_pow.polynomiallyBounded_mul
         (show PolynomiallyBounded (fun n => 2 * C * K * (n + 1) ^ deg) by fun_prop)

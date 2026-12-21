@@ -13,8 +13,6 @@ public import CslibFrontier.Crypto.Protocols.PIR.Computational.Basic
 public import CslibFrontier.Crypto.Protocols.PIR.SingleServer
 public import CslibFrontier.Foundations.Data.BitString.Binary
 
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
@@ -24,7 +22,6 @@ import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
-import Mathlib.Data.Nat.Size
 
 /-!
 # Fixed-Shape Goldwasser–Micali Single-Server cPIR (Step Toward Kushilevitz–Ostrovsky 1997)
@@ -155,32 +152,24 @@ starting from `1 % N`. -/
 
 /-- Every output of `gmHomDotNat N` is strictly less than `N` whenever `0 < N`. -/
 theorem gmHomDotNat_lt {N : ℕ} (hN : 0 < N) (bits : List Bool) (cts : List ℕ) :
-    gmHomDotNat N bits cts < N := by
-  induction bits generalizing cts with
-  | nil => exact Nat.mod_lt 1 hN
-  | cons b bs ih =>
-    cases cts with
-    | nil => exact Nat.mod_lt 1 hN
-    | cons c cs =>
-      simp only [gmHomDotNat]
-      cases b
-      · exact ih cs
-      · exact Nat.mod_lt _ hN
+    gmHomDotNat N bits cts < N :=
+  match bits, cts with
+  | [], _ | _ :: _, [] => Nat.mod_lt 1 hN
+  | false :: bs, _ :: cs => gmHomDotNat_lt hN bs cs
+  | true :: _, _ :: _ => Nat.mod_lt _ hN
 
 private def gmHomDotFold (N : ℕ) (l : List (Bool × ℕ)) : ℕ :=
   l.foldl (fun acc bc => if bc.1 then bc.2 * acc % N else acc) (1 % N)
 
 private theorem gmHomDotNat_eq_gmHomDotFold (N : ℕ) (bits : List Bool) (cts : List ℕ) :
-    gmHomDotNat N bits cts = gmHomDotFold N (bits.zip cts).reverse := by
-  rw [gmHomDotFold, List.foldl_reverse]
-  induction bits generalizing cts with
-  | nil => rfl
-  | cons b bs ih =>
-    cases cts with
-    | nil => rfl
-    | cons c cs =>
-      simp only [gmHomDotNat, List.zip_cons_cons, List.foldr_cons, ih cs,
-        GoldwasserMicali.mulCiphertextsNat]
+    gmHomDotNat N bits cts = gmHomDotFold N (bits.zip cts).reverse :=
+  match bits, cts with
+  | [], _ | _ :: _, [] => rfl
+  | b :: bs, c :: cs => by
+    have ih := gmHomDotNat_eq_gmHomDotFold N bs cs
+    simp only [gmHomDotFold, List.foldl_reverse] at ih ⊢
+    simp only [gmHomDotNat, List.zip_cons_cons, List.foldr_cons, ih,
+      GoldwasserMicali.mulCiphertextsNat]
 
 /-- `gmHomDotNat` is polynomial-time on binary modulus `N`, Boolean list `bits`, and binary
 ciphertext list `cts`. -/
@@ -192,40 +181,24 @@ theorem computableInPolyTime_gmHomDotNat {γ : Type} {encIn : γ ↪ List Bool}
     (hcts : ComputableInPolyTime cts encIn (encList encNat)) :
     ComputableInPolyTime (fun x => gmHomDotNat (N x) (bits x) (cts x)) encIn encNat := by
   let E := encProd encNat (encList (encProd encBool encNat))
-  have hstep : ComputableInPolyTime
-      (fun (((m, acc), (b, c)) : (ℕ × ℕ) × (Bool × ℕ)) => if b then c * acc % m else acc)
-      (encProd (encProd encNat encNat) (encProd encBool encNat)) encNat := by
-    realize_ppt
-  have hfold : ComputableInPolyTime (fun p : ℕ × List (Bool × ℕ) => gmHomDotFold p.1 p.2) E
-      encNat := by
-    have h := ComputableInPolyTime.foldlWith_of_bounded_growth (encIn := E)
+  simpa only [Function.comp_def, gmHomDotNat_eq_gmHomDotFold, gmHomDotFold] using
+    (ComputableInPolyTime.foldlWith_of_bounded_growth (encIn := E) (encA := encProd encBool encNat)
       (encL := encList (encProd encBool encNat)) (encB := encNat)
-      (par := fun p : ℕ × List (Bool × ℕ) => p.1) (list := fun p => p.2)
-      (init := fun p => 1 % p.1)
+      (par := Prod.fst) (list := Prod.snd) (init := fun p => 1 % p.1)
       (step := fun m acc bc => if bc.1 then bc.2 * acc % m else acc)
-      (by realize_ppt) (by realize_ppt) (by realize_ppt) hstep (growth := fun p => (E p).length)
-      .self (fun p acc bc hbc => by
+      (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
+      (growth := fun p => (E p).length) .self fun p acc bc hbc => by
         have hmem := SizedListEncoding.length_elem_le (encA := encProd encBool encNat)
           (encL := encList (encProd encBool encNat)) p.2 bc hbc
         have hpair : (encNat bc.2).length ≤ (encProd encBool encNat bc).length := by enc_len
         have hlist : (encList (encProd encBool encNat) p.2).length ≤ (E p).length := by enc_len [E]
         split_ifs
         · simp only [encNat_apply, Nat.size_eq_bits_len] at hpair ⊢
-          have h1 : (bc.2 * acc % p.1).size ≤ (bc.2 * acc).size :=
-            Nat.size_le_size (Nat.mod_le _ _)
-          have h2 := Nat.size_mul_le bc.2 acc
+          have := Nat.size_le_size (Nat.mod_le (bc.2 * acc) p.1)
+          have := Nat.size_mul_le bc.2 acc
           omega
-        · omega)
-    simpa only [gmHomDotFold] using h
-  have hzip : ComputableInPolyTime (fun x => ((bits x).zip (cts x)).reverse) encIn
-      (encList (encProd encBool encNat)) :=
-    (ComputableInPolyTime.listReverse _).comp
-      ((ComputableInPolyTime.zip encBool encNat).comp (hbits.prod hcts))
-  simpa only [Function.comp_def, ← gmHomDotNat_eq_gmHomDotFold] using hfold.comp (hN.prod hzip)
-
-private theorem ciphertext_false_one {N : ℕ} (hN : N ≠ 0) (z : ℕ) :
-    GoldwasserMicali.ciphertext N z false 1 = 1 % N := by
-  simp [GoldwasserMicali.ciphertext, powMod_of_ne_zero hN]
+        · omega).comp (hN.prod ((ComputableInPolyTime.listReverse _).comp
+      ((ComputableInPolyTime.zip encBool encNat).comp (hbits.prod hcts))))
 
 /-- **Homomorphic XOR dot-product invariant**: under a valid `KeyDesc` `k`, if `cts` encrypts the
 bit list `es` entrywise with coprime randomness, then `gmHomDotNat k.modulus bits cts` is a valid
@@ -239,81 +212,45 @@ theorem gmHomDotNat_eq_ciphertext (k : GoldwasserMicali.KeyDesc) (bits es : List
       gmHomDotNat k.modulus bits cts =
         GoldwasserMicali.ciphertext k.modulus k.z (boolDot bits es) rF := by
   have hN : k.modulus ≠ 0 := Nat.ne_of_gt (lt_trans Nat.zero_lt_one k.one_lt_modulus)
-  induction es generalizing bits cts with
-  | nil =>
-    cases cts with
-    | nil =>
-      refine ⟨1, Nat.coprime_one_left _, ?_⟩
-      cases bits <;> simp [gmHomDotNat, boolDot, ciphertext_false_one hN]
-    | cons _ _ => simp at hlen
-  | cons e es' ih =>
-    cases cts with
-    | nil => simp at hlen
-    | cons c cs =>
-      cases bits with
-      | nil =>
-        exact ⟨1, Nat.coprime_one_left _, by simp [gmHomDotNat, boolDot, ciphertext_false_one hN]⟩
-      | cons b bs =>
-        have hlen' : cs.length = es'.length := by simpa using hlen
-        have hcts' : ∀ (j : ℕ) (hj : j < es'.length),
-            ∃ r : ℕ, r.Coprime k.modulus ∧
-              cs[j]'(hlen'.symm ▸ hj) = GoldwasserMicali.ciphertext k.modulus k.z es'[j] r :=
-          fun j hj => by simpa using hcts (j + 1) (Nat.succ_lt_succ hj)
-        obtain ⟨rRest, hrRest, hrest⟩ := ih bs cs hlen' hcts'
-        obtain ⟨r0, hr0, hc0⟩ := hcts 0 (Nat.zero_lt_succ _)
-        simp only [List.getElem_cons_zero] at hc0
-        cases b with
-        | false =>
-          exact ⟨rRest, hrRest, by simpa [gmHomDotNat, boolDot] using hrest⟩
-        | true =>
-          let zFactor := if e && boolDot bs es' then k.z else 1
-          refine ⟨zFactor * r0 * rRest, ?_, ?_⟩
-          · have hzF : zFactor.Coprime k.modulus := by
-              dsimp only [zFactor]
-              split_ifs
-              · exact k.coprime_z
-              · exact Nat.coprime_one_left _
-            exact (hzF.mul_left hr0).mul_left hrRest
-          · simp only [gmHomDotNat, boolDot, Bool.true_and, hc0, hrest]
-            exact GoldwasserMicali.mulCiphertextsNat_ciphertext hN k.z e (boolDot bs es') r0 rRest
-
-private theorem boolDot_replicate_false (bits : List Bool) (n : ℕ) :
-    boolDot bits (List.replicate n false) = false := by
-  induction n generalizing bits with
-  | zero => cases bits <;> rfl
-  | succ n ih =>
-    cases bits with
-    | nil => rfl
-    | cons b bs => simp [List.replicate_succ, boolDot, ih]
-
-private theorem oneHotBits_succ_zero (c : ℕ) :
-    oneHotBits (c + 1) 0 = true :: List.replicate c false := by
-  apply List.ext_getElem (by simp)
-  intro j hj _
-  rw [getElem_oneHotBits]
-  cases j <;> simp
-
-private theorem oneHotBits_succ_succ (c : ℕ) (j : Fin c) :
-    oneHotBits (c + 1) j.succ = false :: oneHotBits c j := by
-  apply List.ext_getElem (by simp)
-  intro i hi _
-  rw [getElem_oneHotBits]
-  cases i <;> simp [getElem_oneHotBits]
+  match bits, es, cts with
+  | [], [], [] | _ :: _, [], [] | [], _ :: _, _ :: _ =>
+    exact ⟨1, Nat.coprime_one_left _, by
+      simp [gmHomDotNat, boolDot, GoldwasserMicali.ciphertext, powMod_of_ne_zero hN]⟩
+  | _, [], _ :: _ | _, _ :: _, [] => simp at hlen
+  | b :: bs, e :: es', c :: cs =>
+    obtain ⟨rRest, hrRest, hrest⟩ := gmHomDotNat_eq_ciphertext k bs es' cs (by simpa using hlen)
+      fun j hj => by simpa using hcts (j + 1) (Nat.succ_lt_succ hj)
+    obtain ⟨r0, hr0, hc0⟩ := hcts 0 (Nat.zero_lt_succ _)
+    cases b with
+    | false => exact ⟨rRest, hrRest, by simpa [gmHomDotNat, boolDot] using hrest⟩
+    | true =>
+      refine ⟨(if e && boolDot bs es' then k.z else 1) * r0 * rRest,
+        ((by cases e && boolDot bs es' <;>
+            first | exact Nat.coprime_one_left _ | exact k.coprime_z :
+            Nat.Coprime (if e && boolDot bs es' then k.z else 1) k.modulus).mul_left hr0).mul_left
+          hrRest,
+        ?_⟩
+      simp only [List.getElem_cons_zero] at hc0
+      simpa only [gmHomDotNat, boolDot, Bool.true_and, ↓reduceIte, hc0, hrest] using
+        GoldwasserMicali.mulCiphertextsNat_ciphertext hN k.z e (boolDot bs es') r0 rRest
 
 /-- Plaintext Boolean inner product against a one-hot vector selects entry `j`. -/
 theorem boolDot_oneHotBits {c : ℕ} {bits : List Bool} (hbits : bits.length = c) (j : Fin c) :
     boolDot bits (oneHotBits c j) = bits[j.val]'(hbits.symm ▸ j.isLt) := by
+  let rec hfalse : ∀ n (bs : List Bool), boolDot bs (List.replicate n false) = false
+    | 0, bs => by cases bs <;> rfl
+    | n + 1, bs => by cases bs <;> simp [List.replicate_succ, boolDot, hfalse n]
   induction c generalizing bits with
   | zero => exact j.elim0
   | succ c ih =>
     cases bits with
     | nil => simp at hbits
     | cons b bs =>
-      have hbs : bs.length = c := by simpa using hbits
-      refine Fin.cases ?_ ?_ j
-      · simp [oneHotBits_succ_zero, boolDot, boolDot_replicate_false]
-      · intro j'
-        simp [oneHotBits_succ_succ, boolDot, ih hbs j']
+      refine Fin.cases ?_ (fun j' => ?_) j
+      · simp [oneHotBits, List.finRange_succ, boolDot, Function.comp_def, Fin.succ_ne_zero,
+          List.map_const', hfalse]
+      · simpa [oneHotBits, List.finRange_succ, boolDot, Function.comp_def, Fin.succ_inj,
+          (Fin.succ_ne_zero j').symm] using ih (by simpa using hbits) j'
 
 /-- **Homomorphic selection via one-hot Goldwasser–Micali query**: decrypting
 `gmHomDotNat k.modulus bits cts` recovers `bits[j]` whenever `cts` encrypts `oneHotBits c j`
@@ -328,13 +265,8 @@ theorem decryptNat_gmHomDotNat_oneHot (k : GoldwasserMicali.KeyDesc) {c : ℕ}
             ((oneHotBits c j)[idx]'(by simp [hidx])) r) :
     GoldwasserMicali.decryptNat k.p k.q (gmHomDotNat k.modulus bits cts) =
       bits[j.val]'(hbits.symm ▸ j.isLt) := by
-  have hlen' : cts.length = (oneHotBits c j).length := by simp [hlen]
-  have hcts' : ∀ (idx : ℕ) (hidx : idx < (oneHotBits c j).length),
-      ∃ r : ℕ, r.Coprime k.modulus ∧
-        cts[idx]'(hlen'.symm ▸ hidx) =
-          GoldwasserMicali.ciphertext k.modulus k.z (oneHotBits c j)[idx] r :=
+  obtain ⟨rF, hrF, heq⟩ := gmHomDotNat_eq_ciphertext k bits (oneHotBits c j) cts (by simp [hlen])
     fun idx hidx => hcts idx (by simpa using hidx)
-  obtain ⟨rF, hrF, heq⟩ := gmHomDotNat_eq_ciphertext k bits (oneHotBits c j) cts hlen' hcts'
   rw [heq, k.decryptNat_ciphertext hrF, boolDot_oneHotBits hbits j]
 
 /-! #### Internal Support & Correctness Helpers -/
@@ -347,17 +279,10 @@ private theorem support_encryptWord_spec {n N z : ℕ} {es : List Bool} {ct : Li
       List.Forall₂
         (fun b w => ∃ r : ℕ, r.Coprime N ∧ w = encNat (GoldwasserMicali.ciphertext N z b r))
         es ctList := by
-  simp only [GoldwasserMicali.encryptWord, GoldwasserMicali.encryptBits] at hct
-  rw [ProbComp.eval_map, PMF.mem_support_map_iff] at hct
-  obtain ⟨ctList, hctList, rfl⟩ := hct
-  refine ⟨ctList, rfl, ?_⟩
+  supp_cases hct [GoldwasserMicali.encryptWord, GoldwasserMicali.encryptBits] with
+    ⟨ctList, hctList, rfl⟩
   rw [ProbComp.mem_support_mapM_iff] at hctList
-  exact hctList.imp fun _ _ h => GoldwasserMicali.exists_of_mem_support_encrypt rfl h
-
-private theorem mul_lt_two_pow_double {p q B : ℕ} (hp : p.size ≤ B) (hq : q.size ≤ B) :
-    p * q < 2 ^ (2 * B) := by
-  calc p * q < 2 ^ B * 2 ^ B := Nat.mul_lt_mul'' (Nat.size_le.mp hp) (Nat.size_le.mp hq)
-    _ = 2 ^ (2 * B) := by rw [two_mul, pow_add]
+  exact ⟨ctList, rfl, hctList.imp fun _ _ h => GoldwasserMicali.exists_of_mem_support_encrypt rfl h⟩
 
 private theorem eval_run_eq_pure_of_keyGen {ι : Type} {P : SingleServerCPIR ι Bool}
     {gen : ℕ → ProbComp GoldwasserMicali.KeyDesc} {encode : ι → List Bool}
@@ -372,14 +297,11 @@ private theorem eval_run_eq_pure_of_keyGen {ι : Type} {P : SingleServerCPIR ι 
       P.reconstruct n i (encProd encNat encNat (k.p, k.q))
         (P.answer n x (encProd encBits encBits (encProd encNat encNat (k.modulus, k.z), ct))) =
         x i) :
-    P.IsCorrect := by
-  refine SingleServerCPIR.isCorrect_iff_forall_mem_support.mpr fun n x i b hb => ?_
-  rw [SingleServerCPIR.run_eq, hquery] at hb
-  supp_cases hb with ⟨rq, hrq, rfl⟩
-  obtain ⟨keys, hkeys, ct, hct, rfl⟩ := hrq
-  obtain ⟨k, hkeq⟩ := GoldwasserMicali.exists_of_mem_support_keyGen hkeys
-  rw [hkeq] at hct ⊢
-  exact hdet n x i k hct
+    P.IsCorrect :=
+  SingleServerCPIR.isCorrect_iff_forall_mem_support.mpr fun n x i _ hb => by
+    supp_cases hb [SingleServerCPIR.run_eq, hquery] with ⟨_, ⟨keys, hkeys, ct, hct, rfl⟩, rfl⟩
+    obtain ⟨k, rfl⟩ := GoldwasserMicali.exists_of_mem_support_keyGen hkeys
+    exact hdet n x i k hct
 
 private theorem eval_run_eq_pure_of_blumKeyGen {ι : Type} {P : SingleServerCPIR ι Bool}
     {gen : ℕ → ProbComp ModulusDesc} {encode : ι → List Bool}
@@ -395,13 +317,11 @@ private theorem eval_run_eq_pure_of_blumKeyGen {ι : Type} {P : SingleServerCPIR
       P.reconstruct n i (encProd encNat encNat (k.p, k.q))
         (P.answer n x (encProd encBits encBits (encProd encNat encNat (k.modulus, k.z), ct))) =
         x i) :
-    P.IsCorrect := by
-  refine SingleServerCPIR.isCorrect_iff_forall_mem_support.mpr fun n x i b hb => ?_
-  rw [SingleServerCPIR.run_eq, hquery] at hb
-  supp_cases hb with ⟨rq, hrq, rfl⟩
-  obtain ⟨keys, hkeys, ct, hct, rfl⟩ := hrq
-  supp_cases hkeys [GoldwasserMicali.blumKeyGen] with ⟨d, hd, rfl⟩
-  exact hdet n x i (GoldwasserMicali.KeyDesc.ofBlum d (hblum n d hd)) hct
+    P.IsCorrect :=
+  SingleServerCPIR.isCorrect_iff_forall_mem_support.mpr fun n x i _ hb => by
+    supp_cases hb [SingleServerCPIR.run_eq, hquery, GoldwasserMicali.blumKeyGen] with
+      ⟨_, ⟨_, ⟨d, hd, rfl⟩, ct, hct, rfl⟩, rfl⟩
+    exact hdet n x i (GoldwasserMicali.KeyDesc.ofBlum d (hblum n d hd)) hct
 
 private theorem isStatCorrect_of_textbookKeyGen {ι : Type} {P : SingleServerCPIR ι Bool}
     {gen : ℕ → ProbComp ModulusDesc} {encode : ι → List Bool}
@@ -418,38 +338,20 @@ private theorem isStatCorrect_of_textbookKeyGen {ι : Type} {P : SingleServerCPI
         x i) :
     P.IsStatCorrect (fun n => 1 / 2 ^ n) := by
   intro n x i
-  have hrun : ProbComp.eval (P.run n x i) =
-      ProbComp.eval (do
-        let keys ← GoldwasserMicali.textbookKeyGen gen n
-        let ct ← GoldwasserMicali.encryptWord n keys.1 (encode i)
-        return P.reconstruct n i keys.2
-          (P.answer n x (encProd encBits encBits (keys.1, ct)))) := by
-    simp [SingleServerCPIR.run_eq, hquery, pmf_norm]
-  rw [hrun, ProbComp.eval_bind, closeTo_pure_iff]
-  let bad : Set (List Bool × List Bool) :=
+  rw [SingleServerCPIR.run_eq, hquery, closeTo_pure_iff]
+  simp only [pmf_norm]
+  refine (Cslib.Probability.PMF.toOuterMeasure_bind_le_add _ _
     {keys | ¬ ∃ k : GoldwasserMicali.KeyDesc,
       keys = (encProd encNat encNat (k.modulus, k.z), encProd encNat encNat (k.p, k.q))}
-  refine (Cslib.Probability.PMF.toOuterMeasure_bind_le_add
-    (ProbComp.eval (GoldwasserMicali.textbookKeyGen gen n))
-    (fun keys => ProbComp.eval (do
-      let ct ← GoldwasserMicali.encryptWord n keys.1 (encode i)
-      return P.reconstruct n i keys.2
-        (P.answer n x (encProd encBits encBits (keys.1, ct)))))
-    bad {x i}ᶜ 0 ?_).trans ?_
-  · intro keys _ hnotbad
-    obtain ⟨k, hkeq⟩ := not_not.mp hnotbad
-    obtain ⟨hpk, hsk⟩ := Prod.ext_iff.mp hkeq
-    rw [nonpos_iff_eq_zero, PMF.toOuterMeasure_apply, tsum_eq_zero_iff]
-    intro out
-    by_cases hm : out ∈ ({x i}ᶜ : Set Bool)
-    · rw [Set.indicator_of_mem hm, PMF.apply_eq_zero_iff]
-      intro hout
-      supp_cases hout with ⟨ct, hct, hout_eq⟩
-      rw [hpk] at hct
-      exact hm (by rw [hout_eq, hsk, hpk, hdet n x i k hct]; rfl)
-    · exact Set.indicator_of_notMem hm _
-  · rw [add_zero]
-    exact GoldwasserMicali.toOuterMeasure_not_exists_keyDesc_textbookKeyGen_le gen n
+    {x i}ᶜ 0 fun keys _ hnotbad => ?_).trans
+    ((add_zero _).trans_le
+      (GoldwasserMicali.toOuterMeasure_not_exists_keyDesc_textbookKeyGen_le gen n))
+  obtain ⟨k, rfl⟩ := not_not.mp hnotbad
+  simp only [nonpos_iff_eq_zero, PMF.toOuterMeasure_apply, tsum_eq_zero_iff,
+    Set.indicator_apply_eq_zero, Set.mem_compl_iff, Set.mem_singleton_iff, PMF.apply_eq_zero_iff]
+  intro out hne hout
+  supp_cases hout with ⟨ct, hct, rfl⟩
+  exact hne (hdet n x i k hct)
 
 private theorem length_encryptWord_le {n N z B : ℕ} {es ct : List Bool}
     (hN_pos : 0 < N) (hN_lt : N < 2 ^ (2 * B))
@@ -457,16 +359,13 @@ private theorem length_encryptWord_le {n N z B : ℕ} {es ct : List Bool}
       (GoldwasserMicali.encryptWord n (encProd encNat encNat (N, z)) es)).support) :
     ct.length ≤ es.length * (4 * B + 1) := by
   obtain ⟨ctList, rfl, hfor⟩ := support_encryptWord_spec hct
-  have hmul4 : 2 * (2 * B) + 1 = 4 * B + 1 := by omega
-  have hmem : ∀ w ∈ ctList, (encBits w).length ≤ 2 * B := by
-    intro w hw
-    obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hw
-    obtain ⟨r, _, hweq⟩ := by
-      simpa only [List.get_eq_getElem] using
-        (List.forall₂_iff_get.mp hfor).2 j (hfor.length_eq.symm ▸ hj) hj
-    rw [encBits_apply, hweq]
-    exact length_encNat_le_of_lt_two_pow (lt_trans (Nat.mod_lt _ hN_pos) hN_lt)
-  simpa [hfor.length_eq.symm, hmul4] using length_encList_le encBits ctList hmem
+  refine (length_encList_le encBits ctList (b := 2 * B) fun w hw => ?_).trans_eq
+    (by rw [hfor.length_eq.symm, show 2 * (2 * B) + 1 = 4 * B + 1 by omega])
+  obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hw
+  obtain ⟨r, _, hweq⟩ := (List.forall₂_iff_get.mp hfor).2 j (hfor.length_eq.symm ▸ hj) hj
+  simp only [List.get_eq_getElem] at hweq
+  rw [encBits_apply, hweq]
+  exact length_encNat_le_of_lt_two_pow (lt_trans (Nat.mod_lt _ hN_pos) hN_lt)
 
 private theorem hasCommBound_of_blumKeyGen {ι : Type} {P : SingleServerCPIR ι Bool}
     {gen : ℕ → ProbComp ModulusDesc} {sizeBound bound : ℕ → ℕ} {encode : ι → List Bool}
@@ -484,12 +383,12 @@ private theorem hasCommBound_of_blumKeyGen {ι : Type} {P : SingleServerCPIR ι 
       q.length + (P.answer n x q).length ≤ bound n) :
     P.HasCommBound bound := by
   intro n x i sk q hsupp
-  rw [hquery] at hsupp
-  supp_cases hsupp with ⟨keys, hkeys, ct, hct, rfl, rfl⟩
-  supp_cases hkeys [GoldwasserMicali.blumKeyGen] with ⟨d, hd, rfl⟩
+  supp_cases hsupp [hquery, GoldwasserMicali.blumKeyGen] with ⟨_, ⟨d, hd, rfl⟩, ct, hct, rfl, rfl⟩
   obtain ⟨hp, hq⟩ := hupper n d hd
   exact hwire n x i (d.p * d.q) (d.p * d.q - 1) (lt_trans Nat.zero_lt_one d.one_lt_mul)
-    (mul_lt_two_pow_double hp hq) (GoldwasserMicali.length_blumPublicKey_le hp hq) hct
+    ((Nat.mul_lt_mul'' (Nat.size_le.mp hp) (Nat.size_le.mp hq)).trans_eq
+      (by rw [← pow_add, ← two_mul]))
+    (GoldwasserMicali.length_blumPublicKey_le hp hq) hct
 
 private theorem hasCommBound_of_textbookKeyGen {ι : Type} {P : SingleServerCPIR ι Bool}
     {gen : ℕ → ProbComp ModulusDesc} {sizeBound bound : ℕ → ℕ} {encode : ι → List Bool}
@@ -507,13 +406,13 @@ private theorem hasCommBound_of_textbookKeyGen {ι : Type} {P : SingleServerCPIR
       q.length + (P.answer n x q).length ≤ bound n) :
     P.HasCommBound bound := by
   intro n x i sk q hsupp
-  rw [hquery] at hsupp
-  supp_cases hsupp with ⟨keys, hkeys, ct, hct, rfl, rfl⟩
-  obtain ⟨d, hd, z_p, z_q, hkeq⟩ := GoldwasserMicali.exists_of_mem_support_textbookKeyGen hkeys
-  rw [hkeq] at hct ⊢
+  supp_cases hsupp [hquery] with ⟨keys, hkeys, ct, hct, rfl, rfl⟩
+  obtain ⟨d, hd, z_p, z_q, rfl⟩ := GoldwasserMicali.exists_of_mem_support_textbookKeyGen hkeys
   obtain ⟨hp, hq⟩ := hupper n d hd
   exact hwire n x i (d.p * d.q) (crtCombine d.p d.q (z_p % d.p) z_q (BinaryGcd.modInv d.p d.q))
-    (lt_trans Nat.zero_lt_one d.one_lt_mul) (mul_lt_two_pow_double hp hq)
+    (lt_trans Nat.zero_lt_one d.one_lt_mul)
+    ((Nat.mul_lt_mul'' (Nat.size_le.mp hp) (Nat.size_le.mp hq)).trans_eq
+      (by rw [← pow_add, ← two_mul]))
     (GoldwasserMicali.length_textbookPublicKey_le
       (lt_trans Nat.zero_lt_two d.two_lt_p) (lt_trans Nat.zero_lt_two d.two_lt_q) hp hq z_p z_q) hct
 
@@ -560,26 +459,17 @@ private theorem gmMatrixCPIR_reconstruct_answer_of_keyDesc
       ((gmMatrixCPIR keyGen r c).answer n x
         (encProd encBits encBits (encProd encNat encNat (k.modulus, k.z), ct))) = x idx := by
   obtain ⟨ctList, rfl, hfor⟩ := support_encryptWord_spec hct
-  have hlen_list : ctList.length = c := by simpa using hfor.length_eq.symm
-  have hcts_len : ((frames (encList encBits ctList)).map ofBits).length = c := by
-    simp [frames_encList, hlen_list]
-  have hcts_enc : ∀ (j : ℕ) (hj : j < c),
-      ∃ r : ℕ, r.Coprime k.modulus ∧
-        ((frames (encList encBits ctList)).map ofBits)[j]'(by simpa [hcts_len] using hj) =
-          GoldwasserMicali.ciphertext k.modulus k.z
-            ((oneHotBits c idx.2)[j]'(by simp [hj])) r := by
-    intro j hj
-    obtain ⟨r, hr, hct_j⟩ := by
-      simpa only [List.get_eq_getElem] using
-        (List.forall₂_iff_get.mp hfor).2 j (by simp [hj]) (by omega)
-    exact ⟨r, hr, by simp [frames_encList, hct_j]⟩
   simp only [gmMatrixCPIR, undelimit_encProd, dropDelimited_encProd, encBits_apply,
     ofBits_encNat, frames_encList, List.getD_eq_getElem?_getD, List.getElem?_map,
     List.getElem?_ofFn, idx.1.isLt, dite_true, Option.map_some, Option.getD_some,
     GoldwasserMicali.decrypt_encProd]
-  have hrow_len : (List.ofFn fun j : Fin c => x (idx.1, j)).length = c := List.length_ofFn
-  have hdec := decryptNat_gmHomDotNat_oneHot k hrow_len idx.2 hcts_len hcts_enc
-  simpa [frames_encList] using hdec
+  simpa [frames_encList] using decryptNat_gmHomDotNat_oneHot k
+    (List.length_ofFn (f := fun j : Fin c => x (idx.1, j))) idx.2
+    (by simpa [frames_encList] using hfor.length_eq.symm) fun j hj => by
+      obtain ⟨r, hr, hct_j⟩ := (List.forall₂_iff_get.mp hfor).2 j (by simp [hj])
+        (by simpa [hfor.length_eq.symm] using hj)
+      simp only [List.get_eq_getElem] at hct_j
+      exact ⟨r, hr, by simp [hct_j]⟩
 
 /-- **Perfect correctness of `gmMatrixCPIR` under `GoldwasserMicali.keyGen`**. -/
 theorem isCorrect_gmMatrixCPIR_keyGen (gen : ℕ → ProbComp GoldwasserMicali.KeyDesc) (r c : ℕ) :
@@ -652,30 +542,20 @@ private theorem gmMatrixCPIR_wire_le_of_pk
         (oneHotBits c idx.2))).support) :
     let q := encProd encBits encBits (encProd encNat encNat (N, z), ct)
     q.length + ((gmMatrixCPIR keyGen r c).answer n x q).length ≤ gmMatrixWireBound r c B := by
-  have hct_len : ct.length ≤ c * (4 * B + 1) := by
-    simpa [length_oneHotBits] using length_encryptWord_le hN_pos hN_lt hct
-  have hmul4 : 2 * (2 * B) + 1 = 4 * B + 1 := by omega
+  have hct_len : ct.length ≤ c * (4 * B + 1) :=
+    length_oneHotBits c idx.2 ▸ length_encryptWord_le hN_pos hN_lt hct
   have hans_len :
       ((gmMatrixCPIR keyGen r c).answer n x
         (encProd encBits encBits (encProd encNat encNat (N, z), ct))).length ≤
         r * (4 * B + 1) := by
-    simp only [gmMatrixCPIR, undelimit_encProd, dropDelimited_encProd, encBits_apply,
-      ofBits_encNat]
-    have hmem : ∀ w ∈ List.ofFn (fun a : Fin r =>
-        encNat (gmHomDotNat N (List.ofFn fun j : Fin c => x (a, j)) ((frames ct).map ofBits))),
-        (encBits w).length ≤ 2 * B := by
-      intro w hw
-      rw [List.mem_ofFn] at hw
-      obtain ⟨a, rfl⟩ := hw
-      exact length_encNat_le_of_lt_two_pow (lt_trans (gmHomDotNat_lt hN_pos _ _) hN_lt)
-    simpa [List.length_ofFn, hmul4] using length_encList_le encBits _ hmem
-  have hq_len :
-      (encProd encBits encBits (encProd encNat encNat (N, z), ct)).length =
-        2 * (encProd encNat encNat (N, z)).length + 1 + ct.length := by
-    enc_len
+    simp only [gmMatrixCPIR, undelimit_encProd, dropDelimited_encProd, encBits_apply, ofBits_encNat]
+    refine (length_encList_le encBits _ (b := 2 * B) fun _ hw => ?_).trans_eq
+      (by rw [List.length_ofFn, show 2 * (2 * B) + 1 = 4 * B + 1 by omega])
+    obtain ⟨a, rfl⟩ := List.mem_ofFn.mp hw
+    exact length_encNat_le_of_lt_two_pow (lt_trans (gmHomDotNat_lt hN_pos _ _) hN_lt)
   dsimp only
-  rw [hq_len, gmMatrixWireBound]
-  have hadd : (r + c) * (4 * B + 1) = r * (4 * B + 1) + c * (4 * B + 1) := Nat.add_mul ..
+  rw [length_encProd, encBits_apply, encBits_apply, gmMatrixWireBound, Nat.add_mul]
+  dsimp only
   omega
 
 /-- **Explicit wire-length communication bound for `gmMatrixCPIR` under `blumKeyGen`**: when prime
@@ -717,10 +597,9 @@ theorem gmMatrixWireBound_lt_itpir_communication {r B : ℕ} {S R Q A : Type}
     [Fintype S] [Unique S] [Fintype Q] [Fintype A]
     {P : Protocols.PIR.Scheme (Fin r × Fin r) S R Q A}
     (hcorr : P.IsCorrect) (hpriv : P.IsPrivate) (hr : 8 * B + 4 ≤ r) :
-    gmMatrixWireBound r r B < Protocols.PIR.communication S Q A := by
-  have hcard : Fintype.card (Fin r × Fin r) = r * r := by
-    simp [Fintype.card_prod, Fintype.card_fin]
-  exact (gmMatrixWireBound_lt_sq hr).trans_le (hcard ▸ P.card_le_communication hcorr hpriv)
+    gmMatrixWireBound r r B < Protocols.PIR.communication S Q A :=
+  (gmMatrixWireBound_lt_sq hr).trans_le
+    (by simpa [Fintype.card_prod, Fintype.card_fin] using P.card_le_communication hcorr hpriv)
 
 /-! ### Part C: Kushilevitz–Ostrovsky Section 3.2 — `d`-Dimensional Recursive cPIR -/
 
@@ -734,48 +613,30 @@ theorem gmMatrixWireBound_lt_itpir_communication {r B : ℕ} {S R Q A : Type}
     (multiOneHotBits idx).length = d * s := by
   simp [multiOneHotBits, List.length_flatMap]
 
-private theorem multiOneHotBits_succ {d s : ℕ} (idx : Fin (d + 1) → Fin s) :
-    multiOneHotBits idx = oneHotBits s (idx 0) ++ multiOneHotBits (Fin.tail idx) := by
-  simp [multiOneHotBits, List.finRange_succ, List.flatMap_map, Fin.tail]
+private theorem take_drop_flatMap_finRange {α : Type*} {L k : ℕ}
+    (g : Fin L → List α) (hlen : ∀ i : Fin L, (g i).length = k) (i : Fin L) :
+    (((List.finRange L).flatMap g).drop (i.val * k)).take k = g i := by
+  induction L with
+  | zero => exact i.elim0
+  | succ L ih =>
+    rw [List.finRange_succ, List.flatMap_cons, List.flatMap_map]
+    refine Fin.cases ?_ (fun j => ?_) i
+    · simpa only [Fin.val_zero, zero_mul, List.drop_zero] using List.take_left' (hlen 0)
+    · rw [show j.succ.val * k = (g 0).length + j.val * k by
+          rw [hlen 0, Fin.val_succ, add_mul, one_mul, add_comm],
+        ← List.drop_drop, List.drop_left' rfl]
+      exact ih (fun m => g m.succ) (fun m => hlen m.succ) j
 
 /-- Indexing into `multiOneHotBits idx` at block `k : Fin d` and offset `j : Fin s`. -/
 theorem getElem_multiOneHotBits {d s : ℕ} (idx : Fin d → Fin s) (k : Fin d) (j : Fin s)
     (h : k.val * s + j.val < (multiOneHotBits idx).length) :
     (multiOneHotBits idx)[k.val * s + j.val] = decide (j = idx k) := by
-  induction d with
-  | zero => exact Fin.elim0 k
-  | succ d ih =>
-    revert h
-    refine Fin.cases ?_ ?_ k
-    · intro _
-      simp only [Fin.val_zero, zero_mul, zero_add]
-      have hlen : j.val < (oneHotBits s (idx 0)).length := by simp
-      simp only [multiOneHotBits_succ, List.getElem_append_left hlen, getElem_oneHotBits,
-        Fin.ext_iff]
-    · intro k' h
-      have hlen0 : (oneHotBits s (idx 0)).length = s := length_oneHotBits s (idx 0)
-      have hge : (oneHotBits s (idx 0)).length ≤ k'.succ.val * s + j.val := by
-        rw [hlen0, Fin.val_succ, Nat.succ_mul]
-        omega
-      have hsub : k'.succ.val * s + j.val - (oneHotBits s (idx 0)).length =
-          k'.val * s + j.val := by
-        rw [hlen0, Fin.val_succ, Nat.succ_mul]
-        omega
-      have hlt' : k'.val * s + j.val < (multiOneHotBits (Fin.tail idx)).length := by
-        rw [length_multiOneHotBits]
-        have hk' := k'.isLt
-        have hj := j.isLt
-        nlinarith
-      calc (multiOneHotBits idx)[k'.succ.val * s + j.val]
-          = (oneHotBits s (idx 0) ++ multiOneHotBits (Fin.tail idx))[
-              k'.succ.val * s + j.val]'(by rwa [← multiOneHotBits_succ]) := by
-            simp only [multiOneHotBits_succ]
-        _ = (multiOneHotBits (Fin.tail idx))[
-              k'.succ.val * s + j.val - (oneHotBits s (idx 0)).length]'(by
-                rw [hsub]; exact hlt') := List.getElem_append_right hge
-        _ = (multiOneHotBits (Fin.tail idx))[k'.val * s + j.val]'hlt' := by simp only [hsub]
-        _ = decide (j = Fin.tail idx k') := ih (Fin.tail idx) k' hlt'
-        _ = decide (j = idx k'.succ) := rfl
+  have hslice := take_drop_flatMap_finRange (fun m => oneHotBits s (idx m))
+    (fun m => length_oneHotBits s (idx m)) k
+  rw [show (multiOneHotBits idx)[k.val * s + j.val] =
+      (((multiOneHotBits idx).drop (k.val * s)).take s)[j.val]'(by simp [multiOneHotBits, hslice])
+    from by simp [List.getElem_take, List.getElem_drop]]
+  simp [multiOneHotBits, hslice, getElem_oneHotBits, Fin.ext_iff]
 
 /-- Inductive server answer computation for Kushilevitz–Ostrovsky `d`-dimensional recursive cPIR
 over an `s ^ d`-bit hypercube database `x : (Fin d → Fin s) → Bool`, modulus `N`, ciphertext
@@ -822,37 +683,17 @@ exact length `L ^ d` (zero framing overhead). -/
       List.map_const', List.length_finRange, List.sum_replicate, smul_eq_mul]
     rw [pow_succ']
 
-private theorem take_drop_flatMap_finRange {α : Type*} {L k : ℕ}
-    (g : Fin L → List α) (hlen : ∀ i : Fin L, (g i).length = k) (i : Fin L) :
-    (((List.finRange L).flatMap g).drop (i.val * k)).take k = g i := by
-  induction L with
-  | zero => exact i.elim0
-  | succ L ih =>
-    rw [List.finRange_succ, List.flatMap_cons, List.flatMap_map]
-    refine Fin.cases ?_ ?_ i
-    · simp only [Fin.val_zero, zero_mul, List.drop_zero]
-      exact List.take_left' (hlen 0)
-    · intro j
-      have hmul : j.succ.val * k = (g 0).length + j.val * k := by
-        rw [hlen 0, Fin.val_succ, Nat.add_mul, one_mul, Nat.add_comm]
-      rw [hmul, ← List.drop_drop, List.drop_left' rfl]
-      exact ih (fun m => g m.succ) (fun m => hlen m.succ) j
-
 /-- Exact round-trip serialization: `unflattenAnswer L d (flattenAnswer L d f) = f`. -/
 @[simp] theorem unflattenAnswer_flattenAnswer (L : ℕ) :
     ∀ (d : ℕ) (f : (Fin d → Fin L) → Bool),
       unflattenAnswer L d (flattenAnswer L d f) = f
-  | 0, f => by
-    funext x
+  | 0, f => funext fun x => by
     simp [unflattenAnswer, flattenAnswer, Subsingleton.elim x Fin.elim0]
-  | d + 1, f => by
-    funext x
-    simp only [unflattenAnswer, flattenAnswer]
-    rw [take_drop_flatMap_finRange
-      (fun ℓ => flattenAnswer L d (fun g => f (Fin.cons ℓ g)))
-      (fun ℓ => length_flattenAnswer L d _) (x 0)]
-    rw [unflattenAnswer_flattenAnswer L d]
-    exact congrArg f (Fin.cons_self_tail x)
+  | d + 1, f => funext fun x => by
+    simp only [unflattenAnswer, flattenAnswer,
+      take_drop_flatMap_finRange (fun ℓ => flattenAnswer L d fun g => f (Fin.cons ℓ g))
+        (fun _ => length_flattenAnswer L d _) (x 0),
+      unflattenAnswer_flattenAnswer L d, Fin.cons_self_tail]
 
 /-- **Inductive algebraic correctness of Kushilevitz–Ostrovsky `d`-dimensional recursive cPIR**:
 for any valid `KeyDesc` `k` with `k.modulus ≤ 2 ^ L`, if each coordinate query `q m` encrypts
@@ -872,26 +713,18 @@ theorem gmRecReconstruct_gmRecAnswer (k : GoldwasserMicali.KeyDesc) {L s : ℕ}
   | d + 1, x, q, idx, hq_len, hq_enc => by
     let ct : (Fin d → Fin s) → ℕ :=
       fun tail => gmHomDotNat k.modulus (List.ofFn fun j : Fin s => x (Fin.cons j tail)) (q 0)
-    have hrec : ∀ ℓ : Fin L,
-        gmRecReconstruct k.p k.q L d
-          (fun g => gmRecAnswer k.modulus L s (d + 1) x q (Fin.cons ℓ g)) =
-          (ct (Fin.tail idx)).testBit ℓ.val := by
-      intro ℓ
-      have harg : (fun g => gmRecAnswer k.modulus L s (d + 1) x q (Fin.cons ℓ g)) =
-          gmRecAnswer k.modulus L s d (fun tail => (ct tail).testBit ℓ.val) (Fin.tail q) := by
-        funext g
-        simp [gmRecAnswer, ct]
-      rw [harg]
-      exact gmRecReconstruct_gmRecAnswer k hL d (fun tail => (ct tail).testBit ℓ.val)
-        (Fin.tail q) (Fin.tail idx) (fun m => hq_len m.succ) (fun m j hj => hq_enc m.succ j hj)
-    have hct_lt : ct (Fin.tail idx) < 2 ^ L :=
-      lt_of_lt_of_le (gmHomDotNat_lt (lt_trans Nat.zero_lt_one k.one_lt_modulus) _ _) hL
-    simp only [gmRecReconstruct, hrec, ← BitString.lowBits_eq_ofFn,
-      BitString.lsbValue_lowBits hct_lt]
-    have hbits_len : (List.ofFn fun j : Fin s => x (Fin.cons j (Fin.tail idx))).length = s :=
-      List.length_ofFn
-    have hdec := decryptNat_gmHomDotNat_oneHot k hbits_len (idx 0) (hq_len 0) (hq_enc 0)
-    simpa [ct, Fin.cons_self_tail] using hdec
+    have hrec (ℓ : Fin L) : gmRecReconstruct k.p k.q L d
+        (fun g => gmRecAnswer k.modulus L s (d + 1) x q (Fin.cons ℓ g)) =
+        (ct (Fin.tail idx)).testBit ℓ.val := by
+      simpa only [gmRecAnswer, Fin.cons_zero, Fin.tail_cons] using
+        gmRecReconstruct_gmRecAnswer k hL d (fun tail => (ct tail).testBit ℓ.val)
+          (Fin.tail q) (Fin.tail idx) (fun m => hq_len m.succ) (fun m => hq_enc m.succ)
+    simp only [gmRecReconstruct, hrec, ← BitString.lowBits_eq_ofFn]
+    rw [BitString.lsbValue_lowBits
+      (lt_of_lt_of_le (gmHomDotNat_lt (lt_trans Nat.zero_lt_one k.one_lt_modulus) _ _) hL)]
+    simpa [ct, Fin.cons_self_tail] using decryptNat_gmHomDotNat_oneHot k
+      (List.length_ofFn (f := fun j : Fin s => x (Fin.cons j (Fin.tail idx))))
+      (idx 0) (hq_len 0) (hq_enc 0)
 
 /-- Fixed-shape `d`-dimensional recursive single-server cPIR over an `s ^ d`-bit hypercube database
 `x : (Fin d → Fin s) → Bool` (step toward [KushilevitzOstrovsky1997], Section 3.2, tracked under
@@ -940,50 +773,31 @@ private theorem gmRecursiveCPIR_reconstruct_answer_of_keyDesc
         (encProd encBits encBits (encProd encNat encNat (k.modulus, k.z), ct))) = x idx := by
   obtain ⟨ctList, rfl, hfor⟩ := support_encryptWord_spec hct
   let cts : List ℕ := (frames (encList encBits ctList)).map ofBits
-  have hlen_list : ctList.length = d * s := by simpa using hfor.length_eq.symm
-  have hcts_len : cts.length = d * s := by simp [cts, frames_encList, hlen_list]
-  have hmul : ∀ m : Fin d, m.val * s + s ≤ d * s := fun m => by
+  have hmul (m : Fin d) : m.val * s + s ≤ d * s := by
     simpa [Nat.add_mul, one_mul] using Nat.mul_le_mul_right s m.isLt
-  have hblock_len : ∀ m : Fin d, ((cts.drop (m.val * s)).take s).length = s := fun m => by
-    have := hmul m; simp only [List.length_take, List.length_drop, hcts_len]; omega
-  have hblock_enc : ∀ (m : Fin d) (j : ℕ) (hj : j < s),
-      ∃ r : ℕ, r.Coprime k.modulus ∧
-        ((cts.drop (m.val * s)).take s)[j]'(by rw [hblock_len m]; exact hj) =
-          GoldwasserMicali.ciphertext k.modulus k.z
-            ((oneHotBits s (idx m))[j]'(by simp [hj])) r := by
-    intro m j hj
-    have hpos_ds : m.val * s + j < d * s := by have := hmul m; omega
-    have hpos_m : m.val * s + j < (multiOneHotBits idx).length := by simp [hpos_ds]
-    obtain ⟨r, hr, hct_pos⟩ := by
-      simpa only [List.get_eq_getElem] using
-        (List.forall₂_iff_get.mp hfor).2 (m.val * s + j) hpos_m (by omega)
-    refine ⟨r, hr, ?_⟩
-    have hbit : (multiOneHotBits idx)[m.val * s + j]'hpos_m =
-        (oneHotBits s (idx m))[j]'(by simp [hj]) := by
-      rw [getElem_multiOneHotBits idx m ⟨j, hj⟩ hpos_m, getElem_oneHotBits]
-      simp [Fin.ext_iff]
-    rw [← hbit]
-    simp [cts, frames_encList, hct_pos]
   dsimp only [gmRecursiveCPIR]
-  have hN : ofBits (undelimit (undelimit (encProd encBits encBits
-      (encProd encNat encNat (k.modulus, k.z), encList encBits ctList)))) = k.modulus := by
-    simp only [undelimit_encProd, encBits_apply, ofBits_encNat]
-  have hp : ofBits (undelimit (encProd encNat encNat (k.p, k.q))) = k.p := by
-    simp only [undelimit_encProd, ofBits_encNat]
-  have hq : ofBits (dropDelimited (encProd encNat encNat (k.p, k.q))) = k.q := by
-    simp only [dropDelimited_encProd, ofBits_encNat]
-  have hcts_eq : (frames (dropDelimited (encProd encBits encBits
-      (encProd encNat encNat (k.modulus, k.z), encList encBits ctList)))).map ofBits = cts := by
-    simp only [dropDelimited_encProd, encBits_apply, cts]
-  rw [hN, hp, hq, hcts_eq]
+  rw [undelimit_encProd, ofBits_encNat, dropDelimited_encProd, ofBits_encNat,
+    undelimit_encProd, encBits_apply, undelimit_encProd, ofBits_encNat,
+    dropDelimited_encProd, encBits_apply]
   change gmRecReconstruct k.p k.q k.modulus.size d
-    (unflattenAnswer k.modulus.size d
-      (flattenAnswer k.modulus.size d
-        (gmRecAnswer k.modulus k.modulus.size s d x
-          fun m => (cts.drop (m.val * s)).take s))) = x idx
+    (unflattenAnswer k.modulus.size d (flattenAnswer k.modulus.size d _)) = x idx
   rw [unflattenAnswer_flattenAnswer]
-  exact gmRecReconstruct_gmRecAnswer k (le_of_lt (Nat.size_le.mp le_rfl)) d x
-    (fun m => (cts.drop (m.val * s)).take s) idx hblock_len hblock_enc
+  refine gmRecReconstruct_gmRecAnswer k (le_of_lt (Nat.size_le.mp le_rfl)) d x
+    (fun m => (cts.drop (m.val * s)).take s) idx (fun m => ?_) fun m j hj => ?_
+  · have := hmul m
+    have hcts : cts.length = d * s := by simpa [cts, frames_encList] using hfor.length_eq.symm
+    simp only [List.length_take, List.length_drop, hcts]
+    omega
+  · have hpos : m.val * s + j < (multiOneHotBits idx).length :=
+      (Nat.add_lt_add_left hj _).trans_le ((hmul m).trans_eq (length_multiOneHotBits idx).symm)
+    obtain ⟨r, hr, hct_pos⟩ := (List.forall₂_iff_get.mp hfor).2 (m.val * s + j) hpos
+      (hfor.length_eq ▸ hpos)
+    simp only [List.get_eq_getElem] at hct_pos
+    exact ⟨r, hr, by
+      rw [← show (multiOneHotBits idx)[m.val * s + j]'hpos =
+          (oneHotBits s (idx m))[j]'(by simp [hj]) by
+        simp [getElem_multiOneHotBits idx m ⟨j, hj⟩ hpos, getElem_oneHotBits, Fin.ext_iff]]
+      simp [cts, frames_encList, hct_pos]⟩
 
 /-- **Perfect correctness of `gmRecursiveCPIR` under `GoldwasserMicali.keyGen`**. -/
 theorem isCorrect_gmRecursiveCPIR_keyGen (gen : ℕ → ProbComp GoldwasserMicali.KeyDesc)
@@ -1059,21 +873,16 @@ private theorem gmRecursiveCPIR_wire_le_of_pk
         (multiOneHotBits idx))).support) :
     let q := encProd encBits encBits (encProd encNat encNat (N, z), ct)
     q.length + ((gmRecursiveCPIR keyGen d s).answer n x q).length ≤ gmRecursiveWireBound d s B := by
-  have hct_len : ct.length ≤ d * s * (4 * B + 1) := by
-    simpa [length_multiOneHotBits] using length_encryptWord_le hN_pos hN_lt hct
+  have hct_len : ct.length ≤ d * s * (4 * B + 1) :=
+    length_multiOneHotBits idx ▸ length_encryptWord_le hN_pos hN_lt hct
   have hans_len :
       ((gmRecursiveCPIR keyGen d s).answer n x
-        (encProd encBits encBits (encProd encNat encNat (N, z), ct))).length ≤
-        (2 * B) ^ d := by
-    simp only [gmRecursiveCPIR, undelimit_encProd, encBits_apply, ofBits_encNat,
-      length_flattenAnswer]
-    exact Nat.pow_le_pow_left (Nat.size_le.mpr hN_lt) d
-  have hq_len :
-      (encProd encBits encBits (encProd encNat encNat (N, z), ct)).length =
-        2 * (encProd encNat encNat (N, z)).length + 1 + ct.length := by
-    enc_len
+        (encProd encBits encBits (encProd encNat encNat (N, z), ct))).length ≤ (2 * B) ^ d := by
+    simpa only [gmRecursiveCPIR, undelimit_encProd, encBits_apply, ofBits_encNat,
+      length_flattenAnswer] using Nat.pow_le_pow_left (Nat.size_le.mpr hN_lt) d
   dsimp only
-  rw [hq_len, gmRecursiveWireBound]
+  rw [length_encProd, encBits_apply, encBits_apply, gmRecursiveWireBound]
+  dsimp only
   omega
 
 /-- **Explicit wire-length communication bound for `gmRecursiveCPIR` under `blumKeyGen`**: when
@@ -1105,25 +914,13 @@ theorem hasCommBound_gmRecursiveCPIR_textbook {gen : ℕ → ProbComp ModulusDes
 theorem gmRecursiveWireBound_lt_pow {d s B : ℕ} (hd : 2 ≤ d)
     (hs : (12 * B + 3) + d * (4 * B + 1) + (2 * B) ^ d < s ^ (d - 1)) :
     gmRecursiveWireBound d s B < s ^ d := by
-  have hs_pos : 1 ≤ s := by
-    by_contra h0
-    have hs0 : s = 0 := by omega
-    subst hs0
-    rw [zero_pow (by omega)] at hs
+  have hs_pos : 1 ≤ s := Nat.pos_of_ne_zero fun h0 => by
+    rw [h0, zero_pow (by omega)] at hs
     omega
-  have hd_eq : d = (d - 1) + 1 := by omega
-  have hpow : s ^ d = s ^ (d - 1) * s := by
-    conv_lhs => rw [hd_eq, pow_succ]
-  have h1 : 12 * B + 3 ≤ (12 * B + 3) * s := Nat.le_mul_of_pos_right _ hs_pos
-  have h2 : (2 * B) ^ d ≤ (2 * B) ^ d * s := Nat.le_mul_of_pos_right _ hs_pos
-  have h3 : d * s * (4 * B + 1) = d * (4 * B + 1) * s := by ac_rfl
-  have hle : gmRecursiveWireBound d s B ≤
-      ((12 * B + 3) + d * (4 * B + 1) + (2 * B) ^ d) * s := by
-    simp only [gmRecursiveWireBound]
-    rw [Nat.add_mul, Nat.add_mul, h3]
-    omega
-  rw [hpow]
-  exact lt_of_le_of_lt hle (Nat.mul_lt_mul_of_pos_right hs hs_pos)
+  rw [show s ^ d = s ^ (d - 1) * s by rw [← pow_succ, Nat.sub_add_cancel (by omega)],
+    gmRecursiveWireBound]
+  nlinarith [Nat.mul_lt_mul_of_pos_right hs hs_pos, Nat.le_mul_of_pos_right (12 * B + 3) hs_pos,
+    Nat.le_mul_of_pos_right ((2 * B) ^ d) hs_pos]
 
 /-- Explicit threshold for sublinear `O(d * B * s)` recursive wire bounds (step toward #12909):
 for every `d ≥ 2` and prime bit-length cap `B`, there exists `S₀` such that for all `s ≥ S₀`,
@@ -1131,18 +928,11 @@ for every `d ≥ 2` and prime bit-length cap `B`, there exists `S₀` such that 
 -/
 theorem exists_gmRecursiveWireBound_lt {d : ℕ} (hd : 2 ≤ d) (B : ℕ) :
     ∃ S₀ : ℕ, ∀ s ≥ S₀, gmRecursiveWireBound d s B < s ^ d ∧
-      gmRecursiveWireBound d s B ≤ (d * (4 * B + 1) + 1) * s := by
-  refine ⟨(12 * B + 3) + d * (4 * B + 1) + (2 * B) ^ d + 1, fun s hs => ⟨?_, ?_⟩⟩
-  · have hs_pos : 1 ≤ s := by omega
-    have hs_le_pow : s ≤ s ^ (d - 1) :=
-      calc s = s ^ 1 := (pow_one s).symm
-        _ ≤ s ^ (d - 1) := Nat.pow_le_pow_right hs_pos (by omega)
-    exact gmRecursiveWireBound_lt_pow hd (lt_of_lt_of_le (by omega) hs_le_pow)
-  · have h3 : d * s * (4 * B + 1) = d * (4 * B + 1) * s := by ac_rfl
-    rw [gmRecursiveWireBound, h3, Nat.add_mul, one_mul]
-    generalize d * (4 * B + 1) * s = Y at *
-    generalize (2 * B) ^ d = X at *
-    omega
+      gmRecursiveWireBound d s B ≤ (d * (4 * B + 1) + 1) * s :=
+  ⟨(12 * B + 3) + d * (4 * B + 1) + (2 * B) ^ d + 1, fun s hs =>
+    ⟨gmRecursiveWireBound_lt_pow hd (lt_of_lt_of_le (by omega) (Nat.le_self_pow (by omega) s)), by
+      rw [gmRecursiveWireBound]
+      nlinarith⟩⟩
 
 /-- Pointwise framed wire-bound comparison against single-server IT-PIR (fixed-shape
 `d`-dimensional recursive GM step toward #12909): for `d ≥ 2` and
@@ -1155,10 +945,8 @@ theorem gmRecursiveWireBound_lt_itpir_communication {d s B : ℕ} {S R Q A : Typ
     (hcorr : P.IsCorrect) (hpriv : P.IsPrivate)
     (hd : 2 ≤ d)
     (hs : (12 * B + 3) + d * (4 * B + 1) + (2 * B) ^ d < s ^ (d - 1)) :
-    gmRecursiveWireBound d s B < Protocols.PIR.communication S Q A := by
-  have hcard : Fintype.card (Fin d → Fin s) = s ^ d := by
-    simp [Fintype.card_fin]
-  exact (gmRecursiveWireBound_lt_pow hd hs).trans_le
-    (hcard ▸ P.card_le_communication hcorr hpriv)
+    gmRecursiveWireBound d s B < Protocols.PIR.communication S Q A :=
+  (gmRecursiveWireBound_lt_pow hd hs).trans_le
+    (by simpa [Fintype.card_fin] using P.card_le_communication hcorr hpriv)
 
 end Cslib.Crypto.Protocols.PIR.Computational

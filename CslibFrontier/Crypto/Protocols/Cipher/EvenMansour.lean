@@ -14,22 +14,14 @@ public import CslibFrontier.Languages.Probabilistic.QueryCount
 public import CslibFrontier.Languages.Probabilistic.RandomPermutation
 public import CslibFrontier.Languages.Probabilistic.Sum
 public import Mathlib.Data.Fintype.Perm
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
-import CslibFrontier.Languages.Probabilistic.Simulation
-import CslibFrontier.Probability.BitString
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.EventCalculus
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPoint
-import CslibFrontier.Probability.Uniform
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.PMFSwap
-import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.UniformRelabel
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
-import CslibFrontier.Foundations.Data.List.Blocks
 
 /-!
 # The Even–Mansour cipher in the ideal-permutation model
@@ -196,23 +188,18 @@ def evenMansourEquiv (π : Equiv.Perm G) (k₀ k₁ : G) : Equiv.Perm G where
 
 /-- With zero whitening keys, the Even–Mansour cipher is the underlying permutation `π`. -/
 @[simp] theorem evenMansourEquiv_zero (π : Equiv.Perm G) :
-    evenMansourEquiv π 0 0 = π := by
-  ext x
-  simp
+    evenMansourEquiv π 0 0 = π := Equiv.ext fun _ => by simp
 
 /-- Composing two Even–Mansour wrappers with the same permutation adds the whitening keys. -/
 theorem evenMansourEquiv_evenMansourEquiv (π : Equiv.Perm G) (k₀ k₁ k₀' k₁' : G) :
     evenMansourEquiv (evenMansourEquiv π k₀ k₁) k₀' k₁' =
-      evenMansourEquiv π (k₀' + k₀) (k₁ + k₁') := by
-  ext x
-  simp [add_assoc]
+      evenMansourEquiv π (k₀' + k₀) (k₁ + k₁') := Equiv.ext fun _ => by simp [add_assoc]
 
 /-- The inverse of an Even–Mansour cipher with keys `(k₀, k₁)` and permutation `π` is an
 Even–Mansour cipher with keys `(-k₁, -k₀)` and inverse permutation `π.symm`. -/
 theorem evenMansourEquiv_symm (π : Equiv.Perm G) (k₀ k₁ : G) :
-    (evenMansourEquiv π k₀ k₁).symm = evenMansourEquiv π.symm (-k₁) (-k₀) := by
-  ext y
-  simp [sub_eq_add_neg]
+    (evenMansourEquiv π k₀ k₁).symm = evenMansourEquiv π.symm (-k₁) (-k₀) :=
+  Equiv.ext fun _ => by simp [sub_eq_add_neg]
 
 /-- Single-key Even–Mansour cipher (`k₀ = k₁ = k`, [DunkelmanKellerShamir2012]). -/
 abbrev singleKeyEvenMansourEquiv (π : Equiv.Perm G) (k : G) : Equiv.Perm G :=
@@ -369,23 +356,19 @@ def queryPermInverse {G : Type} (v : G) : OracleComp (EvenMansourSpec G) G :=
 
 theorem isCallBounded_queryCipherForward {G : Type} (x : G) :
     IsCallBounded (queryCipherForward x) 1 0 :=
-  ⟨IsCostBounded.query (spec := EvenMansourSpec G) (Sum.inl (.forward x)),
-    IsCostBounded.query (spec := EvenMansourSpec G) (Sum.inl (.forward x))⟩
+  ⟨.query (spec := EvenMansourSpec G) (.inl (.forward x)), .query _⟩
 
 theorem isCallBounded_queryCipherInverse {G : Type} (y : G) :
     IsCallBounded (queryCipherInverse y) 1 0 :=
-  ⟨IsCostBounded.query (spec := EvenMansourSpec G) (Sum.inl (.inverse y)),
-    IsCostBounded.query (spec := EvenMansourSpec G) (Sum.inl (.inverse y))⟩
+  ⟨.query (spec := EvenMansourSpec G) (.inl (.inverse y)), .query _⟩
 
 theorem isCallBounded_queryPermForward {G : Type} (u : G) :
     IsCallBounded (queryPermForward u) 0 1 :=
-  ⟨IsCostBounded.query (spec := EvenMansourSpec G) (Sum.inr (.forward u)),
-    IsCostBounded.query (spec := EvenMansourSpec G) (Sum.inr (.forward u))⟩
+  ⟨.query (spec := EvenMansourSpec G) (.inr (.forward u)), .query _⟩
 
 theorem isCallBounded_queryPermInverse {G : Type} (v : G) :
     IsCallBounded (queryPermInverse v) 0 1 :=
-  ⟨IsCostBounded.query (spec := EvenMansourSpec G) (Sum.inr (.inverse v)),
-    IsCostBounded.query (spec := EvenMansourSpec G) (Sum.inr (.inverse v))⟩
+  ⟨.query (spec := EvenMansourSpec G) (.inr (.inverse v)), .query _⟩
 
 /-- Deterministically evaluate a program against cipher permutation `E` and primitive permutation
 `π`. -/
@@ -558,13 +541,10 @@ theorem pure_evalTwoPerms {α : Type} (E π : Equiv.Perm G)
       OracleComp.interpret
         (sumHandler (fun q => PMF.pure (evalPerm E q)) (fun q => PMF.pure (evalPerm π q)))
         program := by
-  induction program with
+  induction program using OracleComp.induction with
   | pure a => rfl
-  | liftBind q cont ih =>
-    change PMF.pure (evalTwoPerms E π (OracleComp.query q >>= cont)) =
-      OracleComp.interpret
-        (sumHandler (fun q => PMF.pure (evalPerm E q)) (fun q => PMF.pure (evalPerm π q)))
-        (OracleComp.query q >>= cont)
+  | query_bind q cont ih =>
+    rw [PFunctor.FreeM.bind_eq_bind]
     cases q <;>
       · simp only [evalTwoPerms, interp_norm, pmf_norm, Id.run_bind]
         exact ih _
@@ -576,48 +556,37 @@ output distribution as running `idealLazyHandler` from `([], [])`. -/
 theorem evenMansourIdealGame_eq_lazy (program : OracleComp (EvenMansourSpec G) Bool) :
     evenMansourIdealGame program =
       (((OracleComp.interpret idealLazyHandler program).run ([], [])).map Prod.fst) := by
-  let sim (st : RandomPermutation.Cache G × RandomPermutation.Cache G) :
-      PMF (Equiv.Perm G × Equiv.Perm G) :=
-    (RandomPermutation.complete st.1).bind fun E => (RandomPermutation.complete st.2).map (E, ·)
-  let inv (st : RandomPermutation.Cache G × RandomPermutation.Cache G) : Prop :=
-    RandomPermutation.IsPartialBijection st.1 ∧ RandomPermutation.IsPartialBijection st.2
+  let sim (st : Cache G × Cache G) : PMF (Equiv.Perm G × Equiv.Perm G) :=
+    (complete st.1).bind fun E => (complete st.2).map (E, ·)
   let readH (q : PermQuery G ⊕ PermQuery G) (p : Equiv.Perm G × Equiv.Perm G) :
       PMF (EvenMansourSpec G q) :=
     sumHandler (fun q => PMF.pure (evalPerm p.1 q)) (fun q => PMF.pure (evalPerm p.2 q)) q
-  have hpres : ∀ q st, inv st →
-      ∀ a st', (a, st') ∈ (idealLazyHandler q st).support → inv st' := by
-    rintro (qe | qπ) ⟨c_e, c_π⟩ ⟨he, hπ⟩ a ⟨c_e', c_π'⟩ hmem
-    · obtain ⟨hmem₀, rfl⟩ := mem_support_idealLazyHandler_inl.mp hmem
-      exact ⟨RandomPermutation.answer_preserve_isPartialBijection qe c_e he a c_e' hmem₀, hπ⟩
-    · obtain ⟨hmem₀, rfl⟩ := mem_support_idealLazyHandler_inr.mp hmem
-      exact ⟨he, RandomPermutation.answer_preserve_isPartialBijection qπ c_π hπ a c_π' hmem₀⟩
-  have hstep : ∀ q st, inv st →
-      (do let (a, st') ← idealLazyHandler q st; (a, ·) <$> sim st') =
-      (do let p ← sim st; let y ← (·, p) <$> readH q p; pure y) := by
-    rintro (qe | qπ) ⟨c_e, c_π⟩ ⟨he, hπ⟩
-    · simpa only [pmf_norm, idealLazyHandler, sim, readH, sumHandler, PMF.map] using
-        congrArg (fun m : PMF (G × Equiv.Perm G) =>
-          m.bind fun (y, E) => (RandomPermutation.complete c_π).map fun π => (y, (E, π)))
-        (RandomPermutation.answer_complete qe c_e he)
-    · have h2 := congrArg
-        (fun m : PMF (G × Equiv.Perm G) =>
-          (RandomPermutation.complete c_e).bind fun E =>
-            m.map fun (v, π) => (v, (E, π)))
-        (RandomPermutation.answer_complete qπ c_π hπ)
-      simp only [pmf_norm, idealLazyHandler, sim, readH, sumHandler, PMF.map] at h2 ⊢
-      rw [← h2]
-      pmf_swap
-  have hsim' := congrArg (PMF.map Prod.fst)
+  have hsim := congrArg (PMF.map Prod.fst)
     (OracleComp.run_interpret_simulation_of_invariant idealLazyHandler
-      (fun q p => (·, p) <$> readH q p) sim inv hpres hstep program ([], [])
-      ⟨RandomPermutation.isPartialBijection_nil, RandomPermutation.isPartialBijection_nil⟩)
-  simp only [pmf_norm, sim, RandomPermutation.complete_nil, PMF.map, PMF.bind_const] at hsim'
-  refine Eq.trans ?_ hsim'.symm
-  simp only [evenMansourIdealGame, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
-  refine congrArg _ (funext fun E => congrArg _ (funext fun π => ?_))
-  rw [pure_evalTwoPerms]
-  simpa only [pmf_norm, readH, PMF.map] using
-    (congrArg (PMF.map Prod.fst) (OracleComp.run_interpret_readOnly readH program (E, π))).symm
+      (fun q p => (·, p) <$> readH q p) sim
+      (fun st => IsPartialBijection st.1 ∧ IsPartialBijection st.2)
+      (fun
+        | .inl qe, ⟨ce, _⟩, ⟨he, hπ⟩, _, ⟨_, _⟩, hm =>
+          let ⟨h₀, h⟩ := mem_support_idealLazyHandler_inl.mp hm
+          h ▸ ⟨answer_preserve_isPartialBijection qe ce he _ _ h₀, hπ⟩
+        | .inr qπ, ⟨_, cπ⟩, ⟨he, hπ⟩, _, ⟨_, _⟩, hm =>
+          let ⟨h₀, h⟩ := mem_support_idealLazyHandler_inr.mp hm
+          h ▸ ⟨he, answer_preserve_isPartialBijection qπ cπ hπ _ _ h₀⟩)
+      (fun
+        | .inl qe, ⟨ce, cπ⟩, ⟨he, _⟩ => by
+          simpa only [pmf_norm, idealLazyHandler, sim, readH, sumHandler, PMF.map] using
+            congrArg (fun m : PMF (G × Equiv.Perm G) =>
+              m.bind fun (y, E) => (complete cπ).map (y, E, ·)) (answer_complete qe ce he)
+        | .inr qπ, ⟨ce, cπ⟩, ⟨_, hπ⟩ => by
+          have h2 := congrArg (fun m : PMF (G × Equiv.Perm G) =>
+            (complete ce).bind fun E => m.map fun (v, π) => (v, E, π)) (answer_complete qπ cπ hπ)
+          simp only [pmf_norm, idealLazyHandler, sim, readH, sumHandler, PMF.map] at h2 ⊢
+          rw [← h2]
+          pmf_swap)
+      program ([], []) ⟨isPartialBijection_nil, isPartialBijection_nil⟩)
+  simp only [OracleComp.run_interpret_readOnly readH program] at hsim
+  simpa only [sim, complete_nil, readH, ← pure_evalTwoPerms, pmf_norm, PMF.map, PMF.bind_const,
+    evenMansourIdealGame] using hsim.symm
 
 /-- For any adversary `program` that queries only the cipher oracle (`liftLeft program`), the real
 Even–Mansour game is identically distributed to the ideal game. -/
@@ -680,10 +649,7 @@ noncomputable def preWhitenKeyRecoveryIdealGame (x : G) : Game := do
 probability `|G|⁻¹`. -/
 theorem preWhitenKeyRecoveryIdealGame_true_toReal (x : G) :
     (preWhitenKeyRecoveryIdealGame x true).toReal = (Fintype.card G : ℝ)⁻¹ := by
-  simp only [preWhitenKeyRecoveryIdealGame, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
-  rw [PMF.bind_apply_of_forall _ fun E => PMF.bind_apply_of_forall _ fun π =>
-      PMF.uniformOfFintype_bind_decide_eq_apply_true _,
-    ENNReal.toReal_inv, ENNReal.toReal_natCast]
+  simp [preWhitenKeyRecoveryIdealGame]
 
 /-- **2-query break of pre-whitening-only Even–Mansour** ([BonehShoup2023], Section 4.7):
 omitting post-whitening (`k₁ = 0`) allows a 2-query attack (`1` cipher query + `1` primitive query)
@@ -721,10 +687,7 @@ noncomputable def postWhitenKeyRecoveryIdealGame (x : G) : Game := do
 probability `|G|⁻¹`. -/
 theorem postWhitenKeyRecoveryIdealGame_true_toReal (x : G) :
     (postWhitenKeyRecoveryIdealGame x true).toReal = (Fintype.card G : ℝ)⁻¹ := by
-  simp only [postWhitenKeyRecoveryIdealGame, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
-  rw [PMF.bind_apply_of_forall _ fun E => PMF.bind_apply_of_forall _ fun π =>
-      PMF.uniformOfFintype_bind_decide_eq_apply_true _,
-    ENNReal.toReal_inv, ENNReal.toReal_natCast]
+  simp [postWhitenKeyRecoveryIdealGame]
 
 /-- **2-query break of post-whitening-only Even–Mansour** ([BonehShoup2023], Section 4.7):
 omitting pre-whitening (`k₀ = 0`) allows a 2-query attack (`1` cipher query + `1` primitive query)
@@ -783,11 +746,9 @@ output `y - k₁` distinct from every primitive query output `v` in `T_π`. -/
 theorem disjoint_of_isBadEvenMansourKey_eq_false {T_e T_π : List (G × G)} {k : G × G}
     (hgood : isBadEvenMansourKey T_e T_π k = false) {e p : G × G}
     (he : e ∈ T_e) (hp : p ∈ T_π) :
-    e.1 + k.1 ≠ p.1 ∧ e.2 - k.2 ≠ p.2 := by
-  have hnot : ¬isBadEvenMansourKey T_e T_π k = true := by simp [hgood]
-  rw [isBadEvenMansourKey_eq_true_iff] at hnot
-  push Not at hnot
-  exact hnot e he p hp
+    e.1 + k.1 ≠ p.1 ∧ e.2 - k.2 ≠ p.2 :=
+  not_or.mp fun h => Bool.false_ne_true <|
+    hgood.symm.trans ((isBadEvenMansourKey_eq_true_iff ..).mpr ⟨e, he, p, hp, h⟩)
 
 omit [DecidableEq G] in
 /-- When `e = (x, y)` is consistent with `evenMansourEquiv π k₀ k₁` (`π (x + k₀) + k₁ = y`) and
@@ -796,86 +757,44 @@ an input collision `x + k₀ = u`. -/
 theorem input_collision_iff_output_collision (π : Equiv.Perm G) (k : G × G) {e p : G × G}
     (he : evenMansourEquiv π k.1 k.2 e.1 = e.2) (hp : π p.1 = p.2) :
     e.1 + k.1 = p.1 ↔ e.2 - k.2 = p.2 := by
-  have he' : e.2 - k.2 = π (e.1 + k.1) := by
-    rw [← he, evenMansourEquiv_apply, add_sub_cancel_right]
-  rw [he', ← hp, π.injective.eq_iff]
+  rw [← π.injective.eq_iff, hp, ← he, evenMansourEquiv_apply, add_sub_cancel_right]
 
 /-- On a pair `(e, p)` consistent with `evenMansourEquiv π k.1 k.2` and `π`, `isBadKeyPair e p k`
 reduces to the input collision `decide (e.1 + k.1 = p.1)`. -/
 theorem isBadKeyPair_eq_decide_of_evenMansourEquiv (π : Equiv.Perm G) (k : G × G) {e p : G × G}
     (he : evenMansourEquiv π k.1 k.2 e.1 = e.2) (hp : π p.1 = p.2) :
-    isBadKeyPair e p k = decide (e.1 + k.1 = p.1) := by
-  rw [Bool.eq_iff_iff, isBadKeyPair_eq_true_iff, decide_eq_true_eq,
-    ← input_collision_iff_output_collision π k he hp, or_self]
+    isBadKeyPair e p k = decide (e.1 + k.1 = p.1) :=
+  Bool.eq_iff_iff.mpr (by simp [← input_collision_iff_output_collision π k he hp])
 
 /-- On transcripts `T_e` and `T_π` consistent with `evenMansourEquiv π k.1 k.2` and `π`,
 `isBadEvenMansourKey T_e T_π k` equals `isBadInputKey T_e T_π k.1`. -/
 theorem isBadEvenMansourKey_eq_isBadInputKey_of_evenMansourEquiv (π : Equiv.Perm G) (k : G × G)
     {T_e T_π : List (G × G)} (hT_e : ∀ e ∈ T_e, evenMansourEquiv π k.1 k.2 e.1 = e.2)
     (hT_π : ∀ p ∈ T_π, π p.1 = p.2) :
-    isBadEvenMansourKey T_e T_π k = isBadInputKey T_e T_π k.1 := by
-  rw [Bool.eq_iff_iff]
-  simp only [isBadEvenMansourKey, isBadInputKey, List.any_eq_true]
-  refine exists_congr fun e => and_congr_right fun he => ?_
-  refine exists_congr fun p => and_congr_right fun hp => ?_
-  rw [isBadKeyPair_eq_decide_of_evenMansourEquiv π k (hT_e e he) (hT_π p hp)]
+    isBadEvenMansourKey T_e T_π k = isBadInputKey T_e T_π k.1 :=
+  Bool.eq_iff_iff.mpr <| by
+    simp only [isBadEvenMansourKey, isBadInputKey, List.any_eq_true]
+    exact exists_congr fun e => and_congr_right fun he => exists_congr fun p =>
+      and_congr_right fun hp => by
+        rw [isBadKeyPair_eq_decide_of_evenMansourEquiv π k (hT_e e he) (hT_π p hp)]
 
 /-! ### Exact single-pair collision probabilities and multi-query union bounds -/
 
 variable [Fintype G]
 
-omit [DecidableEq G] in
-private theorem toOuterMeasure_uniformOfFintype_singleton_pred {p : G → Prop} [DecidablePred p]
-    (target : G) (htarget : ∀ k, p k ↔ k = target) :
-    (PMF.uniformOfFintype G).toOuterMeasure {k : G | decide (p k) = true} =
-      (Fintype.card G : ℝ≥0∞)⁻¹ := by
-  have hset : {k : G | decide (p k) = true} = {target} := Set.ext fun k => by simp [htarget k]
-  rw [hset, PMF.toOuterMeasure_apply_singleton, PMF.uniformOfFintype_apply]
-
-/-- Under a uniform key `k₀ ← G`, the probability of an input collision `x + k₀ = u` is exactly
-`|G|⁻¹`. -/
-private theorem toOuterMeasure_input_collision (x u : G) :
-    (PMF.uniformOfFintype G).toOuterMeasure {k₀ : G | decide (x + k₀ = u) = true} =
-      (Fintype.card G : ℝ≥0∞)⁻¹ :=
-  toOuterMeasure_uniformOfFintype_singleton_pred (-x + u) fun _ =>
-    ⟨fun h => by rw [← h, neg_add_cancel_left], fun h => by rw [h, add_neg_cancel_left]⟩
-
-/-- Under a uniform key `k₁ ← G`, the probability of an output collision `y - k₁ = v` is exactly
-`|G|⁻¹`. -/
-private theorem toOuterMeasure_output_collision (y v : G) :
-    (PMF.uniformOfFintype G).toOuterMeasure {k₁ : G | decide (y - k₁ = v) = true} =
-      (Fintype.card G : ℝ≥0∞)⁻¹ :=
-  toOuterMeasure_uniformOfFintype_singleton_pred (-v + y) fun _ => by
-    rw [← neg_inj, neg_sub, sub_eq_iff_eq_add]
-
-/-- Under uniform independent keys `(k₀, k₁) ← G × G`, the probability of an input collision
-`e.1 + k.1 = p.1` is `|G|⁻¹`. -/
-private theorem toOuterMeasure_prod_input_collision (e p : G × G) :
-    (PMF.uniformOfFintype (G × G)).toOuterMeasure {k : G × G | decide (e.1 + k.1 = p.1) = true} =
-      (Fintype.card G : ℝ≥0∞)⁻¹ := by
-  rw [← toOuterMeasure_input_collision e.1 p.1,
-    ← PMF.uniformOfFintype_prod_map_fst (α := G) (β := G), PMF.toOuterMeasure_map_apply]
-  rfl
-
-/-- Under uniform independent keys `(k₀, k₁) ← G × G`, the probability of an output collision
-`e.2 - k.2 = p.2` is `|G|⁻¹`. -/
-private theorem toOuterMeasure_prod_output_collision (e p : G × G) :
-    (PMF.uniformOfFintype (G × G)).toOuterMeasure {k : G × G | decide (e.2 - k.2 = p.2) = true} =
-      (Fintype.card G : ℝ≥0∞)⁻¹ := by
-  rw [← toOuterMeasure_output_collision e.2 p.2,
-    ← PMF.uniformOfFintype_prod_map_snd (α := G) (β := G), PMF.toOuterMeasure_map_apply]
-  rfl
-
 private theorem toOuterMeasure_isBadKeyPair_union_le {K : Type*} (μ : PMF K) (f₁ f₂ : K → G)
     (e p : G × G)
-    (h₁ : μ.toOuterMeasure {k | decide (e.1 + f₁ k = p.1) = true} = (Fintype.card G : ℝ≥0∞)⁻¹)
-    (h₂ : μ.toOuterMeasure {k | decide (e.2 - f₂ k = p.2) = true} = (Fintype.card G : ℝ≥0∞)⁻¹) :
+    (h₁ : μ.map f₁ = PMF.uniformOfFintype G) (h₂ : μ.map f₂ = PMF.uniformOfFintype G) :
     μ.toOuterMeasure {k | isBadKeyPair e p (f₁ k, f₂ k) = true} ≤
       2 * (Fintype.card G : ℝ≥0∞)⁻¹ := by
-  have hunion : {k | isBadKeyPair e p (f₁ k, f₂ k) = true} =
-      {k | decide (e.1 + f₁ k = p.1) = true} ∪ {k | decide (e.2 - f₂ k = p.2) = true} :=
-    Set.ext fun k => by simp only [isBadKeyPair, Bool.or_eq_true, Set.mem_ofPred_eq, Set.mem_union]
-  exact (hunion ▸ MeasureTheory.measure_union_le _ _).trans_eq (by rw [h₁, h₂, two_mul])
+  have hle₁ := PMF.toOuterMeasure_map_apply f₁ μ {k₀ | e.1 + k₀ = p.1} ▸ h₁ ▸
+    PMF.toOuterMeasure_uniformOfFintype_le_of_subsingleton (s := {k₀ | e.1 + k₀ = p.1})
+      fun _ ha _ hb => add_left_cancel (ha.trans hb.symm)
+  have hle₂ := PMF.toOuterMeasure_map_apply f₂ μ {k₁ | e.2 - k₁ = p.2} ▸ h₂ ▸
+    PMF.toOuterMeasure_uniformOfFintype_le_of_subsingleton (s := {k₁ | e.2 - k₁ = p.2})
+      fun _ ha _ hb => sub_right_inj.mp (ha.trans hb.symm)
+  exact (MeasureTheory.measure_mono fun k hk => by simpa [isBadKeyPair] using hk).trans
+    ((MeasureTheory.measure_union_le _ _).trans ((add_le_add hle₁ hle₂).trans_eq (two_mul _).symm))
 
 /-- For a single pair `(e, p)`, a uniform key pair `k ← G × G` satisfies `isBadKeyPair e p k` with
 probability at most `2 * |G|⁻¹`. -/
@@ -883,7 +802,7 @@ theorem toOuterMeasure_isBadKeyPair_le (e p : G × G) :
     (PMF.uniformOfFintype (G × G)).toOuterMeasure {k | isBadKeyPair e p k = true} ≤
       2 * (Fintype.card G : ℝ≥0∞)⁻¹ :=
   toOuterMeasure_isBadKeyPair_union_le (PMF.uniformOfFintype (G × G)) Prod.fst Prod.snd e p
-    (toOuterMeasure_prod_input_collision e p) (toOuterMeasure_prod_output_collision e p)
+    PMF.uniformOfFintype_prod_map_fst PMF.uniformOfFintype_prod_map_snd
 
 /-- For a single pair `(e, p)`, a single uniform key `k ← G` satisfies `isBadKeyPair e p (k, k)`
 with probability at most `2 * |G|⁻¹`. -/
@@ -891,7 +810,7 @@ theorem toOuterMeasure_isBadKeyPair_singleKey_le (e p : G × G) :
     (PMF.uniformOfFintype G).toOuterMeasure {k | isBadKeyPair e p (k, k) = true} ≤
       2 * (Fintype.card G : ℝ≥0∞)⁻¹ :=
   toOuterMeasure_isBadKeyPair_union_le (PMF.uniformOfFintype G) id id e p
-    (toOuterMeasure_input_collision e.1 p.1) (toOuterMeasure_output_collision e.2 p.2)
+    (PMF.map_id _) (PMF.map_id _)
 
 omit [AddGroup G] [DecidableEq G] in
 private theorem toOuterMeasure_any_any_le {K : Type*} (μ : PMF K)
@@ -902,24 +821,13 @@ private theorem toOuterMeasure_any_any_le {K : Type*} (μ : PMF K)
     μ.toOuterMeasure {k | (T_e.any fun e => T_π.any fun p => badPair e p k) = true} ≤
       (c : ℝ≥0∞) * T_e.length * T_π.length * (Fintype.card G : ℝ≥0∞)⁻¹ := by
   classical
-  have hset : {k | (T_e.any fun e => T_π.any fun p => badPair e p k) = true} =
-      ⋃ x ∈ T_e.toFinset ×ˢ T_π.toFinset, {k | badPair x.1 x.2 k = true} :=
-    Set.ext fun k => by
-      simp only [Set.mem_ofPred_eq, List.any_eq_true, Set.mem_iUnion, Finset.mem_product,
-        List.mem_toFinset, Prod.exists, exists_prop]
-      exact ⟨fun ⟨a, b, hab, c', d, hcd, h⟩ => ⟨a, b, c', d, ⟨hab, hcd⟩, h⟩,
-        fun ⟨a, b, c', d, ⟨hab, hcd⟩, h⟩ => ⟨a, b, hab, c', d, hcd, h⟩⟩
-  rw [hset]
-  calc μ.toOuterMeasure
-        (⋃ x ∈ T_e.toFinset ×ˢ T_π.toFinset, {k | badPair x.1 x.2 k = true})
-      ≤ ∑ x ∈ T_e.toFinset ×ˢ T_π.toFinset, μ.toOuterMeasure {k | badPair x.1 x.2 k = true} :=
-        MeasureTheory.measure_biUnion_finset_le _ _
-    _ ≤ (T_e.toFinset ×ˢ T_π.toFinset).card • ((c : ℝ≥0∞) * (Fintype.card G : ℝ≥0∞)⁻¹) :=
-        Finset.sum_le_card_nsmul _ _ _ fun x _ => hpair x.1 x.2
-    _ ≤ (T_e.length : ℝ≥0∞) * T_π.length * ((c : ℝ≥0∞) * (Fintype.card G : ℝ≥0∞)⁻¹) := by
-        rw [Finset.card_product, nsmul_eq_mul, Nat.cast_mul]
-        gcongr <;> exact List.toFinset_card_le _
-    _ = (c : ℝ≥0∞) * T_e.length * T_π.length * (Fintype.card G : ℝ≥0∞)⁻¹ := by ring
+  refine (MeasureTheory.measure_mono (t := ⋃ x ∈ T_e.toFinset ×ˢ T_π.toFinset,
+    {k | badPair x.1 x.2 k = true}) fun k hk => by simpa [and_assoc] using hk).trans <|
+    (MeasureTheory.measure_biUnion_finset_le _ _).trans <|
+    (Finset.sum_le_card_nsmul _ _ _ fun x _ => hpair x.1 x.2).trans ?_
+  rw [Finset.card_product, nsmul_eq_mul, Nat.cast_mul]
+  exact (mul_le_mul_of_nonneg_right (mul_le_mul' (Nat.cast_le.mpr T_e.toFinset_card_le)
+    (Nat.cast_le.mpr T_π.toFinset_card_le)) zero_le).trans_eq (by ac_rfl)
 
 omit [DecidableEq G] in
 private theorem toOuterMeasure_any_any_toReal_le {K : Type*} (μ : PMF K)
@@ -976,7 +884,11 @@ theorem toOuterMeasure_isBadInputKey_toReal_le (T_e T_π : List (G × G)) :
       (T_e.length : ℝ) * (T_π.length : ℝ) / (Fintype.card G : ℝ) := by
   simpa only [isBadInputKey, Nat.cast_one, one_mul] using
     toOuterMeasure_any_any_toReal_le _ (fun e p k₀ => decide (e.1 + k₀ = p.1)) 1
-      (fun e p => by simpa using (toOuterMeasure_input_collision e.1 p.1).le) T_e T_π
+      (fun e p => by
+        simpa [one_mul] using PMF.toOuterMeasure_uniformOfFintype_le_of_subsingleton (α := G)
+          (s := {k₀ | decide (e.1 + k₀ = p.1) = true}) fun a ha b hb =>
+            add_left_cancel ((decide_eq_true_iff.mp ha).trans (decide_eq_true_iff.mp hb).symm))
+      T_e T_π
 
 end BadKeys
 
@@ -1018,8 +930,9 @@ private theorem length_filterMap_eq_sum_cost {G : Type}
     (hstep : ∀ entry, (if (proj entry).isSome then 1 else 0) = cost entry.1)
     (T : Transcript (EvenMansourSpec G)) :
     (T.filterMap proj).length = (T.map fun entry => cost entry.1).sum := by
-  rw [List.length_filterMap_eq_countP, List.countP_eq_length_filter, List.length_filter_eq_sum]
-  simp only [hstep]
+  induction T with
+  | nil => rfl
+  | cons e tl ih => cases h : proj e <;> simp [← hstep e, h, ih, Nat.add_comm]
 
 /-- The length of `transcriptCipher T` equals the total `cipherCost` of `T`. -/
 @[simp] theorem length_transcriptCipher_eq_sum_cipherCost {G : Type}
@@ -1044,9 +957,8 @@ theorem IsCallBounded.length_transcriptCipher_le {G State γ : Type}
     {s s' : State} {result : γ} {T : Transcript (EvenMansourSpec G)}
     (hmem : (result, s', T) ∈
       ((OracleComp.interpret (withTranscript oracle) program).run (s, [])).support) :
-    (transcriptCipher T).length ≤ Q_e := by
-  rw [length_transcriptCipher_eq_sum_cipherCost]
-  exact h.1.transcript_cost_le oracle hmem
+    (transcriptCipher T).length ≤ Q_e :=
+  length_transcriptCipher_eq_sum_cipherCost T ▸ h.1.transcript_cost_le oracle hmem
 
 /-- Against any stateful bidirectional oracle, a supported run of `program` with
 `IsCallBounded program Q_e Q_π` records at most `Q_π` primitive permutation pairs. -/
@@ -1057,9 +969,8 @@ theorem IsCallBounded.length_transcriptPerm_le {G State γ : Type}
     {s s' : State} {result : γ} {T : Transcript (EvenMansourSpec G)}
     (hmem : (result, s', T) ∈
       ((OracleComp.interpret (withTranscript oracle) program).run (s, [])).support) :
-    (transcriptPerm T).length ≤ Q_π := by
-  rw [length_transcriptPerm_eq_sum_permCost]
-  exact h.2.transcript_cost_le oracle hmem
+    (transcriptPerm T).length ≤ Q_π :=
+  length_transcriptPerm_eq_sum_permCost T ▸ h.2.transcript_cost_le oracle hmem
 
 variable {G : Type} [AddGroup G] [DecidableEq G] [Fintype G]
 
@@ -1077,9 +988,9 @@ private theorem IsCallBounded.badKey_toReal_le {State γ K : Type}
         2 * (T_e.length : ℝ) * (T_π.length : ℝ) / (Fintype.card G : ℝ)) :
     (μ.toOuterMeasure {k | bad (transcriptCipher T) (transcriptPerm T) k = true}).toReal ≤
       2 * (Q_e : ℝ) * (Q_π : ℝ) / (Fintype.card G : ℝ) := by
-  have hlen_e := h.length_transcriptCipher_le oracle hmem
-  have hlen_π := h.length_transcriptPerm_le oracle hmem
-  exact (hbad (transcriptCipher T) (transcriptPerm T)).trans (by gcongr)
+  have := h.length_transcriptCipher_le oracle hmem
+  have := h.length_transcriptPerm_le oracle hmem
+  exact (hbad _ _).trans (by gcongr)
 
 /-- **Boneh–Shoup Theorem 4.14 bad-key union bound on call-bounded transcripts (two-key)**:
 against any stateful bidirectional oracle, on any supported transcript `T` of a distinguisher
@@ -1154,24 +1065,6 @@ noncomputable def realLazyHandler (k : G × G) (q : PermQuery G ⊕ PermQuery G)
   (RandomPermutation.answer (toPermQuery k q) cache).map fun (ans, cache') =>
     (fromPermAnswer k q ans, cache')
 
-omit [DecidableEq G] [Fintype G] [Nonempty G] in
-private theorem interpret_evalPerm_toPermProgram {α : Type} (π : Equiv.Perm G) (k : G × G)
-    (program : OracleComp (EvenMansourSpec G) α) :
-    OracleComp.interpret (fun q => PMF.pure (evalPerm π q)) (toPermProgram k program) =
-      PMF.pure (evalEvenMansour π k.1 k.2 program) := by
-  rw [toPermProgram, OracleComp.interpret_interpret, evalEvenMansour, pure_evalTwoPerms]
-  congr 1
-  funext q
-  rcases q with (x | y) | (u | v) <;>
-    simp [toPermQuery, fromPermAnswer, sumHandler, PMF.monad_map_eq_map]
-
-private theorem run_interpret_answer_toPermProgram {α : Type} (k : G × G)
-    (program : OracleComp (EvenMansourSpec G) α) (cache : RandomPermutation.Cache G) :
-    (OracleComp.interpret RandomPermutation.answer (toPermProgram k program)).run cache =
-      (OracleComp.interpret (realLazyHandler k) program).run cache := by
-  rw [toPermProgram, OracleComp.interpret_interpret]
-  congr 2
-
 /-- For a fixed key pair `k = (k₀, k₁)`, sampling a uniform permutation `π` and evaluating
 `evalEvenMansour π k.1 k.2 program` has the exact same distribution as running `realLazyHandler k`
 from the empty cache `[]`. -/
@@ -1179,8 +1072,17 @@ theorem realGameForKey_eq_lazy (k : G × G) (program : OracleComp (EvenMansourSp
     ((PMF.uniformOfFintype (Equiv.Perm G)).bind fun π =>
       PMF.pure (evalEvenMansour π k.1 k.2 program)) =
     (((OracleComp.interpret (realLazyHandler k) program).run []).map Prod.fst) := by
-  simpa only [PMF.monad_bind_eq_bind, interpret_evalPerm_toPermProgram,
-    run_interpret_answer_toPermProgram] using
+  have h1 (π : Equiv.Perm G) :
+      OracleComp.interpret (fun q => PMF.pure (evalPerm π q)) (toPermProgram k program) =
+        PMF.pure (evalEvenMansour π k.1 k.2 program) := by
+    rw [toPermProgram, OracleComp.interpret_interpret, evalEvenMansour, pure_evalTwoPerms]
+    exact congrArg (OracleComp.interpret · program) (funext fun
+      | .inl q | .inr q => by
+        cases q <;> simp [toPermQuery, fromPermAnswer, sumHandler, PMF.monad_map_eq_map])
+  have h2 : (OracleComp.interpret RandomPermutation.answer (toPermProgram k program)).run [] =
+      (OracleComp.interpret (realLazyHandler k) program).run [] :=
+    congrArg (StateT.run · []) (OracleComp.interpret_interpret ..)
+  simpa only [PMF.monad_bind_eq_bind, h1, h2] using
     RandomPermutation.uniform_interpret_eq_lazy (toPermProgram k program)
 
 /-- Map a primitive permutation pair `(u, v)` to the corresponding cipher pair `(u - k₀, v + k₁)`
@@ -1201,40 +1103,6 @@ omit [DecidableEq G] [Fintype G] [Nonempty G] in
 @[simp] theorem shiftPair_unshiftPair (k p : G × G) : shiftPair k (unshiftPair k p) = p := by
   simp only [unshiftPair, shiftPair, sub_add_cancel, add_sub_cancel_right, Prod.mk.eta]
 
-omit [AddGroup G] [Fintype G] [Nonempty G] in
-private theorem lookup_eq_some_iff_mem {cache : Cache G} (hc : IsPartialBijection cache)
-    {x y : G} :
-    cache.lookup x = some y ↔ (x, y) ∈ cache := by
-  refine ⟨mem_of_lookup_eq_some, fun hmem => ?_⟩
-  obtain ⟨π, hπ⟩ := hc
-  cases h : cache.lookup x with
-  | none => exact False.elim (lookup_eq_none_iff.mp h (x, y) hmem rfl)
-  | some y' => exact congrArg some ((hπ.apply_of_lookup_eq_some h).symm.trans (hπ (x, y) hmem))
-
-omit [AddGroup G] [Fintype G] [Nonempty G] in
-private theorem invLookup_eq_some_iff_mem {cache : Cache G} (hc : IsPartialBijection cache)
-    {y x : G} :
-    invLookup cache y = some x ↔ (x, y) ∈ cache := by
-  refine ⟨mem_of_invLookup_eq_some, fun hmem => ?_⟩
-  obtain ⟨π, hπ⟩ := hc
-  cases h : invLookup cache y with
-  | none => exact False.elim (invLookup_eq_none_iff.mp h (x, y) hmem rfl)
-  | some x' =>
-    exact congrArg some ((hπ.symm_apply_of_invLookup_eq_some h).symm.trans
-      (π.symm_apply_eq.mpr (hπ (x, y) hmem).symm))
-
-omit [AddGroup G] [Fintype G] [Nonempty G] in
-private theorem lookup_eq_none_iff_forall {cache : Cache G} {x : G} :
-    cache.lookup x = none ↔ ∀ y, (x, y) ∉ cache := by
-  rw [lookup_eq_none_iff]
-  exact ⟨fun h y hy => h (x, y) hy rfl, fun h ⟨a, b⟩ hab heq => h b (heq ▸ hab)⟩
-
-omit [AddGroup G] [Fintype G] [Nonempty G] in
-private theorem invLookup_eq_none_iff_forall {cache : Cache G} {y : G} :
-    invLookup cache y = none ↔ ∀ x, (x, y) ∉ cache := by
-  rw [invLookup_eq_none_iff]
-  exact ⟨fun h x hx => h (x, y) hx rfl, fun h ⟨a, b⟩ hab heq => h a (heq ▸ hab)⟩
-
 /-- Coupling invariant between the ideal caches `(c_e, c_π)` and the single real permutation cache
 `c` under key `k = (k₀, k₁)`: all three caches are partial bijections, `(c_e, c_π)` has not
 triggered `isBadEvenMansourKey`, and `c` contains exactly the key-shifted pairs of `c_e` together
@@ -1247,101 +1115,22 @@ structure CacheRel (k : G × G) (c_e c_π c : Cache G) : Prop where
   mem_iff : ∀ p : G × G, p ∈ c ↔ unshiftPair k p ∈ c_e ∨ p ∈ c_π
 
 omit [Fintype G] [Nonempty G] in
-private theorem cacheRel_nil (k : G × G) : CacheRel k [] [] [] where
-  partial_e := isPartialBijection_nil
-  partial_π := isPartialBijection_nil
-  partial_c := isPartialBijection_nil
-  good := rfl
-  mem_iff _ := by simp
-
-omit [Nonempty G] in
-private theorem CacheRel.map_unusedRange_subset_e {k : G × G} {c_e c_π c : Cache G}
-    (hrel : CacheRel k c_e c_π c) :
-    (unusedRange c).map (Equiv.addRight k.2).toEmbedding ⊆ unusedRange c_e := by
-  intro _ hz
-  obtain ⟨v, hv, rfl⟩ := Finset.mem_map.mp hz
-  rw [mem_unusedRange_iff, invLookup_eq_none_iff_forall] at hv ⊢
-  exact fun x hx => hv (x + k.1) ((hrel.mem_iff _).mpr (.inl (by simpa [unshiftPair] using hx)))
-
-omit [Nonempty G] in
-private theorem CacheRel.map_unusedDomain_subset_e {k : G × G} {c_e c_π c : Cache G}
-    (hrel : CacheRel k c_e c_π c) :
-    (unusedDomain c).map (Equiv.subRight k.1).toEmbedding ⊆ unusedDomain c_e := by
-  intro _ hz
-  obtain ⟨u, hu, rfl⟩ := Finset.mem_map.mp hz
-  rw [mem_unusedDomain_iff, lookup_eq_none_iff_forall] at hu ⊢
-  exact fun y hy => hu (y - k.2) ((hrel.mem_iff _).mpr (.inl (by simpa [unshiftPair] using hy)))
-
-omit [Nonempty G] in
-private theorem CacheRel.unusedRange_subset_π {k : G × G} {c_e c_π c : Cache G}
-    (hrel : CacheRel k c_e c_π c) :
-    unusedRange c ⊆ unusedRange c_π := by
-  intro v hv
-  rw [mem_unusedRange_iff, invLookup_eq_none_iff_forall] at hv ⊢
-  exact fun u hu => hv u ((hrel.mem_iff (u, v)).mpr (Or.inr hu))
-
-omit [Nonempty G] in
-private theorem CacheRel.unusedDomain_subset_π {k : G × G} {c_e c_π c : Cache G}
-    (hrel : CacheRel k c_e c_π c) :
-    unusedDomain c ⊆ unusedDomain c_π := by
-  intro u hu
-  rw [mem_unusedDomain_iff, lookup_eq_none_iff_forall] at hu ⊢
-  exact fun v hv => hu v ((hrel.mem_iff (u, v)).mpr (Or.inr hv))
-
-omit [Fintype G] [Nonempty G] in
-private theorem CacheRel.lookup_c_of_lookup_e {k : G × G} {c_e c_π c : Cache G}
-    (hrel : CacheRel k c_e c_π c) {x y : G} (h : c_e.lookup x = some y) :
-    c.lookup (x + k.1) = some (y - k.2) := by
-  rw [lookup_eq_some_iff_mem hrel.partial_c, hrel.mem_iff]
-  exact Or.inl (by simpa [unshiftPair] using mem_of_lookup_eq_some h)
-
-omit [Fintype G] [Nonempty G] in
-private theorem CacheRel.invLookup_c_of_invLookup_e {k : G × G} {c_e c_π c : Cache G}
-    (hrel : CacheRel k c_e c_π c) {y x : G} (h : invLookup c_e y = some x) :
-    invLookup c (y - k.2) = some (x + k.1) := by
-  rw [invLookup_eq_some_iff_mem hrel.partial_c, hrel.mem_iff]
-  exact Or.inl (by simpa [unshiftPair] using mem_of_invLookup_eq_some h)
-
-omit [Fintype G] [Nonempty G] in
-private theorem CacheRel.lookup_c_of_lookup_π {k : G × G} {c_e c_π c : Cache G}
-    (hrel : CacheRel k c_e c_π c) {u v : G} (h : c_π.lookup u = some v) :
-    c.lookup u = some v := by
-  rw [lookup_eq_some_iff_mem hrel.partial_c, hrel.mem_iff]
-  exact Or.inr (mem_of_lookup_eq_some h)
-
-omit [Fintype G] [Nonempty G] in
-private theorem CacheRel.invLookup_c_of_invLookup_π {k : G × G} {c_e c_π c : Cache G}
-    (hrel : CacheRel k c_e c_π c) {v u : G} (h : invLookup c_π v = some u) :
-    invLookup c v = some u := by
-  rw [invLookup_eq_some_iff_mem hrel.partial_c, hrel.mem_iff]
-  exact Or.inr (mem_of_invLookup_eq_some h)
-
-omit [Fintype G] [Nonempty G] in
 private theorem CacheRel.cons_cipher {k : G × G} {c_e c_π c : Cache G}
     (hrel : CacheRel k c_e c_π c) {x y : G} (hx : c_e.lookup x = none)
     (hy : invLookup c_e y = none) (hgood' : isBadEvenMansourKey ((x, y) :: c_e) c_π k = false) :
     c.lookup (x + k.1) = none ∧ invLookup c (y - k.2) = none ∧
       CacheRel k ((x, y) :: c_e) c_π ((x + k.1, y - k.2) :: c) := by
-  have hxc : c.lookup (x + k.1) = none := by
-    refine lookup_eq_none_iff_forall.mpr fun v hv => ?_
-    rcases (hrel.mem_iff (x + k.1, v)).mp hv with he | hπ
-    · simp only [unshiftPair, add_sub_cancel_right] at he
-      exact lookup_eq_none_iff_forall.mp hx (v + k.2) he
-    · exact (disjoint_of_isBadEvenMansourKey_eq_false hgood' List.mem_cons_self hπ).1 rfl
-  have hyc : invLookup c (y - k.2) = none := by
-    refine invLookup_eq_none_iff_forall.mpr fun u hu => ?_
-    rcases (hrel.mem_iff (u, y - k.2)).mp hu with he | hπ
-    · simp only [unshiftPair, sub_add_cancel] at he
-      exact invLookup_eq_none_iff_forall.mp hy (u - k.1) he
-    · exact (disjoint_of_isBadEvenMansourKey_eq_false hgood' List.mem_cons_self hπ).2 rfl
-  refine ⟨hxc, hyc,
-    { partial_e := hrel.partial_e.cons_of_lookup_eq_none hx hy
-      partial_π := hrel.partial_π
-      partial_c := hrel.partial_c.cons_of_lookup_eq_none hxc hyc
-      good := hgood'
-      mem_iff := fun ⟨u, v⟩ => by
-        simp only [List.mem_cons, hrel.mem_iff, unshiftPair, Prod.mk.injEq, eq_sub_iff_add_eq,
-          sub_eq_iff_eq_add, or_assoc] }⟩
+  have hd {p} (hp : p ∈ c_π) := disjoint_of_isBadEvenMansourKey_eq_false hgood' (.head _) hp
+  have hxc := lookup_eq_none_iff.mpr fun p hp h1 => ((hrel.mem_iff p).mp hp).elim
+    (fun he => lookup_eq_none_iff.mp hx _ he (by simp [unshiftPair, h1]))
+    fun hπ => (hd hπ).1 h1.symm
+  have hyc := invLookup_eq_none_iff.mpr fun p hp h2 => ((hrel.mem_iff p).mp hp).elim
+    (fun he => invLookup_eq_none_iff.mp hy _ he (by simp [unshiftPair, h2]))
+    fun hπ => (hd hπ).2 h2.symm
+  exact ⟨hxc, hyc, ⟨hrel.partial_e.cons_of_lookup_eq_none hx hy, hrel.partial_π,
+    hrel.partial_c.cons_of_lookup_eq_none hxc hyc, hgood', fun ⟨_, _⟩ => by
+      simp only [List.mem_cons, hrel.mem_iff, unshiftPair, Prod.mk.injEq, eq_sub_iff_add_eq,
+        sub_eq_iff_eq_add, or_assoc]⟩⟩
 
 omit [Fintype G] [Nonempty G] in
 private theorem CacheRel.cons_perm {k : G × G} {c_e c_π c : Cache G}
@@ -1349,96 +1138,31 @@ private theorem CacheRel.cons_perm {k : G × G} {c_e c_π c : Cache G}
     (hv : invLookup c_π v = none) (hgood' : isBadEvenMansourKey c_e ((u, v) :: c_π) k = false) :
     c.lookup u = none ∧ invLookup c v = none ∧
       CacheRel k c_e ((u, v) :: c_π) ((u, v) :: c) := by
-  have huc : c.lookup u = none := by
-    refine lookup_eq_none_iff_forall.mpr fun v' hv' => ?_
-    rcases (hrel.mem_iff (u, v')).mp hv' with he | hπ
-    · exact (disjoint_of_isBadEvenMansourKey_eq_false hgood' he List.mem_cons_self).1
-        (sub_add_cancel u k.1)
-    · exact lookup_eq_none_iff_forall.mp hu v' hπ
-  have hvc : invLookup c v = none := by
-    refine invLookup_eq_none_iff_forall.mpr fun u' hu' => ?_
-    rcases (hrel.mem_iff (u', v)).mp hu' with he | hπ
-    · exact (disjoint_of_isBadEvenMansourKey_eq_false hgood' he List.mem_cons_self).2
-        (add_sub_cancel_right v k.2)
-    · exact invLookup_eq_none_iff_forall.mp hv u' hπ
-  exact ⟨huc, hvc,
-    { partial_e := hrel.partial_e
-      partial_π := hrel.partial_π.cons_of_lookup_eq_none hu hv
-      partial_c := hrel.partial_c.cons_of_lookup_eq_none huc hvc
-      good := hgood'
-      mem_iff := fun p => by simp only [List.mem_cons, hrel.mem_iff, or_left_comm] }⟩
-
-omit [AddGroup G] in
-private theorem length_le_of_mem_answer_support {q : PermQuery G} {cache cache' : Cache G} {a : G}
-    (hmem : (a, cache') ∈ (RandomPermutation.answer q cache).support) :
-    cache'.length ≤ cache.length + 1 := by
-  rcases RandomPermutation.mem_support_answer hmem with ⟨_, h'⟩ | ⟨_, h'⟩ <;>
-    dsimp only at h' <;> subst h' <;> simp
-
-omit [Fintype G] [Nonempty G] in
-private theorem isBadEvenMansourKey_mono {c_e c_e' c_π c_π' : Cache G} {k : G × G}
-    (he : ∀ e ∈ c_e, e ∈ c_e') (hπ : ∀ p ∈ c_π, p ∈ c_π')
-    (hbad : isBadEvenMansourKey c_e c_π k = true) :
-    isBadEvenMansourKey c_e' c_π' k = true := by
-  rw [isBadEvenMansourKey_eq_true_iff] at hbad ⊢
-  obtain ⟨e, he_mem, p, hp_mem, hcol⟩ := hbad
-  exact ⟨e, he e he_mem, p, hπ p hp_mem, hcol⟩
-
-private theorem isBadEvenMansourKey_of_run_idealLazyHandler {α : Type}
-    (program : OracleComp (EvenMansourSpec G) α) {c_e c_π : Cache G} {k : G × G}
-    (hbad : isBadEvenMansourKey c_e c_π k = true) {res : α × (Cache G × Cache G)}
-    (hmem : res ∈ ((OracleComp.interpret idealLazyHandler program).run (c_e, c_π)).support) :
-    isBadEvenMansourKey res.2.1 res.2.2 k = true := by
-  refine OracleComp.run_interpret_invariant idealLazyHandler
-    (fun st => isBadEvenMansourKey st.1 st.2 k = true) ?_ program (c_e, c_π) hbad res.1 res.2 hmem
-  rintro (qe | qπ) ⟨ce, cπ⟩ hb ans ⟨ce', cπ'⟩ hstep
-  · obtain ⟨hmem₀, rfl⟩ := mem_support_idealLazyHandler_inl.mp hstep
-    exact isBadEvenMansourKey_mono (RandomPermutation.subset_of_mem_support_answer hmem₀)
-      (fun _ h => h) hb
-  · obtain ⟨hmem₀, rfl⟩ := mem_support_idealLazyHandler_inr.mp hstep
-    exact isBadEvenMansourKey_mono (fun _ h => h)
-      (RandomPermutation.subset_of_mem_support_answer hmem₀) hb
+  have hd {e} (he : e ∈ c_e) := disjoint_of_isBadEvenMansourKey_eq_false hgood' he (.head _)
+  have huc := lookup_eq_none_iff.mpr fun p hp h1 => ((hrel.mem_iff p).mp hp).elim
+    (fun he => (hd he).1 (by simp [unshiftPair, h1])) fun hπ => lookup_eq_none_iff.mp hu p hπ h1
+  have hvc := invLookup_eq_none_iff.mpr fun p hp h2 => ((hrel.mem_iff p).mp hp).elim
+    (fun he => (hd he).2 (by simp [unshiftPair, h2])) fun hπ => invLookup_eq_none_iff.mp hv p hπ h2
+  exact ⟨huc, hvc, ⟨hrel.partial_e, hrel.partial_π.cons_of_lookup_eq_none hu hv,
+    hrel.partial_c.cons_of_lookup_eq_none huc hvc, hgood',
+    fun _ => by simp only [List.mem_cons, hrel.mem_iff, or_left_comm]⟩⟩
 
 private theorem toOuterMeasure_run_idealLazyHandler_eq_zero_of_bad {α : Type}
     (program : OracleComp (EvenMansourSpec G) α) (P : α → Prop) {c_e c_π : Cache G} {k : G × G}
     (hbad : isBadEvenMansourKey c_e c_π k = true) :
     ((OracleComp.interpret idealLazyHandler program).run (c_e, c_π)).toOuterMeasure
       {res | P res.1 ∧ isBadEvenMansourKey res.2.1 res.2.2 k = false} = 0 :=
-  Probability.PMF.toOuterMeasure_eq_zero_of_forall_notMem_support _ fun _ hmem hS =>
-    Bool.false_ne_true
-      (hS.2.symm.trans (isBadEvenMansourKey_of_run_idealLazyHandler program hbad hmem))
-
-omit [AddGroup G] [DecidableEq G] [Fintype G] [Nonempty G] in
-private theorem toOuterMeasure_uniformOfFinset_bind {U : Finset G} (hU : U.Nonempty)
-    {β : Type} (H : G → PMF β) (S : Set β) :
-    ((PMF.uniformOfFinset U hU).bind H).toOuterMeasure S =
-      ∑ z ∈ U, (U.card : ℝ≥0∞)⁻¹ * (H z).toOuterMeasure S := by
-  classical
-  rw [PMF.toOuterMeasure_bind_apply,
-    tsum_eq_sum (s := U) fun z hz => by simp [PMF.uniformOfFinset_apply, hz]]
-  exact Finset.sum_congr rfl fun z hz => by simp [PMF.uniformOfFinset_apply, hz]
-
-omit [AddGroup G] [DecidableEq G] [Fintype G] [Nonempty G] in
-/-- Compare the uniform continuation sums after discarding bad samples and relabeling the
-remaining samples by an equivalence. -/
-private theorem sum_uniform_le_of_good (U V : Finset G) (e : G ≃ G) (bad : G → Bool)
-    (f g : G → ℝ≥0∞) (hsub : V.map e.toEmbedding ⊆ U)
-    (hzero : ∀ x, bad x = true → f x = 0)
-    (hgood : ∀ x ∈ U, bad x = false → e.symm x ∈ V ∧ f x ≤ g (e.symm x)) :
-    ∑ x ∈ U, (U.card : ℝ≥0∞)⁻¹ * f x ≤ ∑ y ∈ V, (V.card : ℝ≥0∞)⁻¹ * g y := by
-  have hcard : (U.card : ℝ≥0∞)⁻¹ ≤ (V.card : ℝ≥0∞)⁻¹ :=
-    ENNReal.inv_le_inv.mpr (Nat.cast_le.mpr (by simpa using Finset.card_le_card hsub))
-  have hout : ∀ x ∈ U, x ∉ V.map e.toEmbedding → (U.card : ℝ≥0∞)⁻¹ * f x = 0 := fun x hx hnot => by
-    cases hb : bad x
-    · exact (hnot (Finset.mem_map.mpr ⟨e.symm x, (hgood x hx hb).1, e.apply_symm_apply x⟩)).elim
-    · rw [hzero x hb, mul_zero]
-  rw [← Finset.sum_subset hsub hout, Finset.sum_map]
-  refine Finset.sum_le_sum fun y hy => ?_
-  simp only [Equiv.toEmbedding_apply]
-  cases hb : bad (e y)
-  · simpa only [Equiv.symm_apply_apply] using
-      mul_le_mul' hcard (hgood (e y) (hsub (Finset.mem_map_of_mem _ hy)) hb).2
-  · simp only [hzero (e y) hb, mul_zero, zero_le]
+  Probability.PMF.toOuterMeasure_eq_zero_of_forall_notMem_support _ fun res hmem hS =>
+    Bool.false_ne_true <| hS.2.symm.trans <| OracleComp.run_interpret_invariant idealLazyHandler
+      (fun st => isBadEvenMansourKey st.1 st.2 k = true)
+      (fun q ⟨_, _⟩ hb _ ⟨_, _⟩ hs =>
+        let ⟨e, he, p, hp, hc⟩ := (isBadEvenMansourKey_eq_true_iff ..).mp hb
+        (isBadEvenMansourKey_eq_true_iff ..).mpr <| match q with
+          | .inl _ => let ⟨h₀, h⟩ := mem_support_idealLazyHandler_inl.mp hs
+            ⟨e, subset_of_mem_support_answer h₀ _ he, p, h ▸ hp, hc⟩
+          | .inr _ => let ⟨h₀, h⟩ := mem_support_idealLazyHandler_inr.mp hs
+            ⟨e, h ▸ he, p, subset_of_mem_support_answer h₀ _ hp, hc⟩)
+      program (c_e, c_π) hbad res.1 res.2 hmem
 
 /-- Shared one-query lazy-permutation coupling step across forward/inverse cipher and primitive
 queries. -/
@@ -1468,30 +1192,36 @@ private theorem answer_step_good_le {α : Type}
     (((RandomPermutation.answer q_r c).map fun (ans, c') => (e ans, c')).bind fun p =>
       (OracleComp.interpret (realLazyHandler k) (cont p.1)).run p.2).toOuterMeasure
         {res | P res.1} := by
+  have hunif {U : Finset G} (hU : U.Nonempty) {β : Type} (H : G → PMF β) (S : Set β) :
+      ((PMF.uniformOfFinset U hU).bind H).toOuterMeasure S =
+        ∑ z ∈ U, (U.card : ℝ≥0∞)⁻¹ * (H z).toOuterMeasure S := by
+    simp [PMF.toOuterMeasure_bind_apply, tsum_fintype, PMF.uniformOfFinset_apply, ite_mul,
+      Finset.sum_ite_mem]
   cases hq_i : cachedAnswer c_i q_i with
   | some a =>
-    rw [RandomPermutation.answer_of_cachedAnswer_eq_some hq_i,
-      RandomPermutation.answer_of_cachedAnswer_eq_some (hhit a hq_i)]
-    simp only [PMF.pure_map, PMF.pure_bind, hmk_self, Equiv.apply_symm_apply]
-    exact ih a hrel
+    rw [answer_of_cachedAnswer_eq_some hq_i, answer_of_cachedAnswer_eq_some (hhit a hq_i)]
+    simpa only [PMF.pure_map, PMF.pure_bind, hmk_self, Equiv.apply_symm_apply] using ih a hrel
   | none =>
-    have hne_i := hc_i.freshAnswers_nonempty hq_i
-    rw [RandomPermutation.answer_of_cachedAnswer_eq_none hq_i hne_i]
-    simp only [PMF.map_comp, PMF.bind_map, Function.comp_def, toOuterMeasure_uniformOfFinset_bind]
+    rw [answer_of_cachedAnswer_eq_none hq_i (hc_i.freshAnswers_nonempty hq_i)]
+    simp only [PMF.map_comp, PMF.bind_map, Function.comp_def, hunif]
     by_cases hq_r : cachedAnswer c q_r = none
-    · have hne_r := hrel.partial_c.freshAnswers_nonempty hq_r
-      rw [RandomPermutation.answer_of_cachedAnswer_eq_none hq_r hne_r]
-      simp only [PMF.bind_map, Function.comp_def, toOuterMeasure_uniformOfFinset_bind]
-      refine sum_uniform_le_of_good _ _ e
-        (fun a => isBadEvenMansourKey (mkSt (PermQuery.toCacheEntry ⟨q_i, a⟩ :: c_i)).1
-          (mkSt (PermQuery.toCacheEntry ⟨q_i, a⟩ :: c_i)).2 k) _ _ hsub
-        (fun a hbad => toOuterMeasure_run_idealLazyHandler_eq_zero_of_bad (cont a) P hbad)
-        fun a ha hgood => ?_
-      obtain ⟨-, ha_r, hrel'⟩ := hcons hq_i a ha hgood
-      exact ⟨ha_r, by simpa only [Equiv.apply_symm_apply] using ih a hrel'⟩
-    · refine (le_of_eq (Finset.sum_eq_zero fun a ha => ?_)).trans zero_le
-      have hbad := Bool.eq_true_of_not_eq_false fun hgood => hq_r (hcons hq_i a ha hgood).1
-      rw [toOuterMeasure_run_idealLazyHandler_eq_zero_of_bad (cont a) P hbad, mul_zero]
+    · rw [answer_of_cachedAnswer_eq_none hq_r (hrel.partial_c.freshAnswers_nonempty hq_r)]
+      simp only [PMF.bind_map, Function.comp_def, hunif]
+      rw [← Finset.sum_subset hsub fun a ha hnot => by
+        cases hb : isBadEvenMansourKey _ _ k
+        · exact (hnot (Finset.mem_map.mpr
+            ⟨e.symm a, (hcons hq_i a ha hb).2.1, e.apply_symm_apply a⟩)).elim
+        · rw [toOuterMeasure_run_idealLazyHandler_eq_zero_of_bad (cont a) P hb, mul_zero],
+        Finset.sum_map]
+      refine Finset.sum_le_sum fun y hy => ?_
+      cases hb : isBadEvenMansourKey _ _ k
+      · simpa only [Equiv.toEmbedding_apply, Equiv.symm_apply_apply] using mul_le_mul'
+          (ENNReal.inv_le_inv.mpr (Nat.cast_le.mpr (by simpa using Finset.card_le_card hsub)))
+          (ih (e y) (hcons hq_i (e y) (hsub (Finset.mem_map_of_mem _ hy)) hb).2.2)
+      · simp [toOuterMeasure_run_idealLazyHandler_eq_zero_of_bad (cont (e y)) P hb]
+    · exact le_of_eq_of_le (Finset.sum_eq_zero fun a ha => by
+        rw [toOuterMeasure_run_idealLazyHandler_eq_zero_of_bad (cont a) P
+          (Bool.eq_true_of_not_eq_false fun hg => hq_r (hcons hq_i a ha hg).1), mul_zero]) zero_le
 
 /-- **Lazy coupling inequality**: starting from any cache triple `(c_e, c_π, c)` satisfying
 `CacheRel k c_e c_π c`, the probability that `idealLazyHandler` produces an output satisfying `P`
@@ -1505,159 +1235,59 @@ theorem run_idealLazyHandler_good_le_realLazyHandler {α : Type}
         P r ∧ isBadEvenMansourKey c_e' c_π' k = false} ≤
     ((OracleComp.interpret (realLazyHandler k) program).run c).toOuterMeasure
       {res | P res.1} := by
-  induction program generalizing c_e c_π c with
-  | pure a =>
-    change (PMF.pure (a, (c_e, c_π))).toOuterMeasure _ ≤ (PMF.pure (a, c)).toOuterMeasure _
-    by_cases hP : P a <;>
-      simp only [PMF.toOuterMeasure_pure_apply, hP, hrel.good, Set.mem_ofPred_eq, and_self,
-        false_and, ↓reduceIte, le_refl]
-  | liftBind q cont ih =>
-    change ((idealLazyHandler q (c_e, c_π)).bind fun p =>
-        (OracleComp.interpret idealLazyHandler (cont p.1)).run p.2).toOuterMeasure _ ≤
-      ((realLazyHandler k q c).bind fun p =>
-        (OracleComp.interpret (realLazyHandler k) (cont p.1)).run p.2).toOuterMeasure _
-    rcases q with (x | y) | (u | v)
-    · exact answer_step_good_le cont P k hrel ih (.forward x) (.forward (x + k.1)) c_e
-        hrel.partial_e (·, c_π) rfl (Equiv.subRight k.2).symm
-        (fun _ => hrel.lookup_c_of_lookup_e) hrel.map_unusedRange_subset_e
-        fun hx y hy hgood =>
-          let ⟨hxc, hyc, hrel'⟩ := hrel.cons_cipher hx (mem_unusedRange_iff.mp hy) hgood
-          ⟨hxc, mem_unusedRange_iff.mpr hyc, hrel'⟩
-    · exact answer_step_good_le cont P k hrel ih (.inverse y) (.inverse (y - k.2)) c_e
-        hrel.partial_e (·, c_π) rfl (Equiv.subRight k.1)
-        (fun _ => hrel.invLookup_c_of_invLookup_e) hrel.map_unusedDomain_subset_e
-        fun hy x hx hgood =>
-          let ⟨hxc, hyc, hrel'⟩ := hrel.cons_cipher (mem_unusedDomain_iff.mp hx) hy hgood
-          ⟨hyc, mem_unusedDomain_iff.mpr hxc, hrel'⟩
-    · exact answer_step_good_le cont P k hrel ih (.forward u) (.forward u) c_π
-        hrel.partial_π (c_e, ·) rfl (Equiv.refl G)
-        (fun _ => hrel.lookup_c_of_lookup_π)
-        (Finset.map_refl.trans_subset hrel.unusedRange_subset_π)
-        fun hu v hv hgood =>
-          let ⟨huc, hvc, hrel'⟩ := hrel.cons_perm hu (mem_unusedRange_iff.mp hv) hgood
-          ⟨huc, mem_unusedRange_iff.mpr hvc, hrel'⟩
-    · exact answer_step_good_le cont P k hrel ih (.inverse v) (.inverse v) c_π
-        hrel.partial_π (c_e, ·) rfl (Equiv.refl G)
-        (fun _ => hrel.invLookup_c_of_invLookup_π)
-        (Finset.map_refl.trans_subset hrel.unusedDomain_subset_π)
-        fun hv u hu hgood =>
-          let ⟨huc, hvc, hrel'⟩ := hrel.cons_perm (mem_unusedDomain_iff.mp hu) hv hgood
-          ⟨hvc, mem_unusedDomain_iff.mpr huc, hrel'⟩
-
-omit [AddGroup G] in
-private theorem length_proj_idealLazyHandler_le {α : Type}
-    (proj : Cache G × Cache G → Cache G) (cost : PermQuery G ⊕ PermQuery G → ℕ)
-    (hstep_le : ∀ q st ans st', (ans, st') ∈ (idealLazyHandler q st).support →
-      (proj st').length ≤ (proj st).length + cost q)
-    {program : OracleComp (EvenMansourSpec G) α} {Q : ℕ}
-    (h : IsCostBounded cost program Q) {st : Cache G × Cache G}
-    {res : α × (Cache G × Cache G)}
-    (hmem : res ∈ ((OracleComp.interpret idealLazyHandler program).run st).support) :
-    (proj res.2).length ≤ (proj st).length + Q := by
-  induction h generalizing st with
-  | pure a n =>
-    supp_cases hmem [OracleComp.interpret_pure, StateT.run_pure]
-    exact Nat.le_add_right _ _
-  | liftBind q cont n hcost ih =>
-    supp_cases hmem [OracleComp.interpret_bind, OracleComp.interpret_query, StateT.run_bind] with
-      ⟨⟨ans, st₁⟩, hstep, hcont⟩
-    dsimp only at hcont
-    have h1 := hstep_le q st ans st₁ hstep
-    have h2 := ih ans hcont
-    omega
-
-omit [AddGroup G] in
-private theorem length_fst_idealLazyHandler_le {α : Type}
-    {program : OracleComp (EvenMansourSpec G) α} {Q_e : ℕ}
-    (h : IsCostBounded cipherCost program Q_e) {c_e c_π : Cache G}
-    {res : α × (Cache G × Cache G)}
-    (hmem : res ∈ ((OracleComp.interpret idealLazyHandler program).run (c_e, c_π)).support) :
-    res.2.1.length ≤ c_e.length + Q_e :=
-  length_proj_idealLazyHandler_le Prod.fst cipherCost
-    (fun
-      | .inl _, ⟨_, _⟩, _, ⟨_, _⟩, hstep =>
-        length_le_of_mem_answer_support (mem_support_idealLazyHandler_inl.mp hstep).1
-      | .inr _, ⟨_, _⟩, _, ⟨_, _⟩, hstep =>
-        (mem_support_idealLazyHandler_inr.mp hstep).2 ▸ le_rfl)
-    h hmem
-
-omit [AddGroup G] in
-private theorem length_snd_idealLazyHandler_le {α : Type}
-    {program : OracleComp (EvenMansourSpec G) α} {Q_π : ℕ}
-    (h : IsCostBounded permCost program Q_π) {c_e c_π : Cache G}
-    {res : α × (Cache G × Cache G)}
-    (hmem : res ∈ ((OracleComp.interpret idealLazyHandler program).run (c_e, c_π)).support) :
-    res.2.2.length ≤ c_π.length + Q_π :=
-  length_proj_idealLazyHandler_le Prod.snd permCost
-    (fun
-      | .inl _, ⟨_, _⟩, _, ⟨_, _⟩, hstep =>
-        (mem_support_idealLazyHandler_inl.mp hstep).2 ▸ le_rfl
-      | .inr _, ⟨_, _⟩, _, ⟨_, _⟩, hstep =>
-        length_le_of_mem_answer_support (mem_support_idealLazyHandler_inr.mp hstep).1)
-    h hmem
-
-omit [AddGroup G] [DecidableEq G] [Fintype G] [Nonempty G] in
-private theorem beq_bool_eq_self_set {α : Type*} (p : α → Bool) (b : Bool) :
-    {x | (p x == b) = b} = {x | p x = true} :=
-  Set.ext fun x => by cases b <;> cases p x <;> simp
-
-private theorem evenMansourIdealGame_le_realLazy_add_bad
-    (program : OracleComp (EvenMansourSpec G) Bool) (b : Bool) (k : G × G) :
-    evenMansourIdealGame program b ≤
-      (((OracleComp.interpret (realLazyHandler k) program).run []).map Prod.fst) b +
-        (((OracleComp.interpret idealLazyHandler program).run ([], [])).map fun res =>
-          isBadEvenMansourKey res.2.1 res.2.2 k == b) b := by
-  simp only [evenMansourIdealGame_eq_lazy, Probability.PMF.map_apply_eq_toOuterMeasure,
-    beq_bool_eq_self_set]
-  refine ((MeasureTheory.measure_mono fun ⟨r, c_e', c_π'⟩ hr => ?_).trans
-    (MeasureTheory.measure_union_le _ _)).trans
-      (add_le_add (run_idealLazyHandler_good_le_realLazyHandler program (· = b) k (cacheRel_nil k))
-        le_rfl)
-  cases hbad : isBadEvenMansourKey c_e' c_π' k
-  · exact Or.inl ⟨hr, hbad⟩
-  · exact Or.inr hbad
-
-private theorem idealGame_apply_le_realGame_add_of_keyDist (keyDist : PMF (G × G))
-    {program : OracleComp (EvenMansourSpec G) Bool} {Q_e Q_π : ℕ}
-    (hcall : IsCallBounded program Q_e Q_π) {ε : ℝ≥0∞}
-    (hbad_le : ∀ c_e c_π : Cache G, c_e.length ≤ Q_e → c_π.length ≤ Q_π →
-      keyDist.toOuterMeasure {k | isBadEvenMansourKey c_e c_π k = true} ≤ ε)
-    (b : Bool) :
-    evenMansourIdealGame program b ≤
-      ((PMF.uniformOfFintype (Equiv.Perm G)).bind fun π =>
-        keyDist.bind fun k => PMF.pure (evalEvenMansour π k.1 k.2 program)) b + ε := by
-  let M_ideal := (OracleComp.interpret idealLazyHandler program).run ([], [])
-  have hreal : (keyDist.bind fun k =>
-      ((OracleComp.interpret (realLazyHandler k) program).run []).map Prod.fst) =
-      ((PMF.uniformOfFintype (Equiv.Perm G)).bind fun π =>
-        keyDist.bind fun k => PMF.pure (evalEvenMansour π k.1 k.2 program)) := by
-    pmf_hoist keyDist
-    simp_rw [← realGameForKey_eq_lazy]
-  have hbad : (keyDist.bind fun k =>
-      M_ideal.map fun res => isBadEvenMansourKey res.2.1 res.2.2 k == b) b ≤ ε := by
-    simp only [PMF.map, Function.comp_def]
-    rw [PMF.bind_comm]
-    refine Probability.PMF.bind_apply_le_on_support M_ideal fun res hmem => ?_
-    change (keyDist.map fun k => isBadEvenMansourKey res.2.1 res.2.2 k == b) b ≤ ε
-    rw [Probability.PMF.map_apply_eq_toOuterMeasure, beq_bool_eq_self_set]
-    exact hbad_le res.2.1 res.2.2
-      ((length_fst_idealLazyHandler_le hcall.1 hmem).trans (Nat.zero_add Q_e).le)
-      ((length_snd_idealLazyHandler_le hcall.2 hmem).trans (Nat.zero_add Q_π).le)
-  have hbind := Probability.PMF.bind_apply_le_add_on_support keyDist b fun k _ =>
-    evenMansourIdealGame_le_realLazy_add_bad program b k
-  rw [PMF.bind_const, hreal] at hbind
-  exact hbind.trans (add_le_add le_rfl hbad)
-
-private theorem advantage_le_of_forall_bool_le {g₁ g₂ : Game} {ε : ℝ≥0∞} (hε : ε ≠ ⊤)
-    (hle : ∀ b : Bool, g₂ b ≤ g₁ b + ε) :
-    (Game.advantage g₁ g₂ : ℝ) ≤ ε.toReal := by
-  have htoReal (b : Bool) : (g₂ b).toReal ≤ (g₁ b).toReal + ε.toReal := by
-    ennreal_to_real using hle b
-  have hsum (g : Game) : (g true).toReal + (g false).toReal = 1 := by
-    simpa only [Fintype.sum_bool] using PMF.sum_toReal g
-  rw [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability]
-  exact abs_sub_le_iff.mpr ⟨by linarith [htoReal false, hsum g₁, hsum g₂],
-    by linarith [htoReal true, hsum g₁, hsum g₂]⟩
+  have hmem_cached {c' : Cache G} (hc' : IsPartialBijection c') {q : PermQuery G} {a : G}
+      (hm : PermQuery.toCacheEntry ⟨q, a⟩ ∈ c') : cachedAnswer c' q = some a :=
+    let ⟨_, hπ⟩ := hc'
+    match h : cachedAnswer c' q with
+    | none => (match q, h, hm with
+      | .forward _, h, hm => lookup_eq_none_iff.mp h _ hm rfl
+      | .inverse _, h, hm => invLookup_eq_none_iff.mp h _ hm rfl).elim
+    | some _ => congrArg some ((hπ.evalPerm_eq_of_cachedAnswer_eq_some h).symm.trans
+        (agreesWith_cons_toCacheEntry_iff.mp ((agreesWith_cons ..).mpr ⟨hπ _ hm, hπ⟩)).1)
+  induction program using OracleComp.induction generalizing c_e c_π c with
+  | pure a => by_cases hP : P a <;> simp [hP, hrel.good]
+  | query_bind q cont ih =>
+    simp only [PFunctor.FreeM.bind_eq_bind, OracleComp.interpret_bind, OracleComp.interpret_query,
+      StateT.run_bind, PMF.monad_bind_eq_bind]
+    rcases q with qe | qπ
+    · let e : G ≃ G := qe.casesOn (fun _ => Equiv.addRight k.2) (fun _ => Equiv.subRight k.1)
+      have hEntry (a : G) : PermQuery.toCacheEntry ⟨toPermQuery k (.inl qe), e.symm a⟩ =
+          shiftPair k (PermQuery.toCacheEntry ⟨qe, a⟩) := by
+        cases qe <;> simp [e, toPermQuery, shiftPair, sub_eq_add_neg]
+      rw [show (realLazyHandler k (.inl qe)).run c =
+          (answer (toPermQuery k (.inl qe)) c).map fun (ans, c') => (e ans, c') from by
+        cases qe <;> rfl]
+      refine answer_step_good_le cont P k hrel ih qe (toPermQuery k (.inl qe)) c_e
+        hrel.partial_e (·, c_π) rfl e
+        (fun a ha => hmem_cached hrel.partial_c <| (hrel.mem_iff _).mpr <| .inl <|
+          hEntry a ▸ (unshiftPair_shiftPair k _).symm ▸ toCacheEntry_mem_of_cachedAnswer_eq_some ha)
+        (fun _ hz => by
+          obtain ⟨z, hz', rfl⟩ := Finset.mem_map.mp hz
+          cases qe <;> simp only [toPermQuery, freshAnswers, mem_unusedRange_iff,
+            mem_unusedDomain_iff, invLookup_eq_none_iff, lookup_eq_none_iff] at hz' ⊢ <;>
+            exact fun p hp h => hz' (shiftPair k p) ((hrel.mem_iff _).mpr (.inl (by simp [hp])))
+              (by simp [shiftPair, e, h]))
+        fun hq a ha hgood => by
+          have ⟨hxc, hyc, hrel'⟩ := hrel.cons_cipher
+            (lookup_and_invLookup_toCacheEntry_eq_none hq ha).1
+            (lookup_and_invLookup_toCacheEntry_eq_none hq ha).2 hgood
+          cases qe <;> simp only [PermQuery.toCacheEntry] at hxc hyc <;> exact ⟨‹_›,
+            by simp [e, toPermQuery, freshAnswers, ← sub_eq_add_neg, hxc, hyc],
+            by simpa [hEntry, shiftPair] using hrel'⟩
+    · refine answer_step_good_le cont P k hrel ih qπ qπ c_π hrel.partial_π (c_e, ·) rfl
+        (Equiv.refl G)
+        (fun a ha => hmem_cached hrel.partial_c <| (hrel.mem_iff _).mpr <| .inr <|
+          toCacheEntry_mem_of_cachedAnswer_eq_some ha)
+        (Finset.map_refl.trans_subset fun z hz => by
+          cases qπ <;> simp only [freshAnswers, mem_unusedRange_iff, mem_unusedDomain_iff,
+            invLookup_eq_none_iff, lookup_eq_none_iff] at hz ⊢ <;>
+            exact fun p hp => hz p ((hrel.mem_iff p).mpr (.inr hp)))
+        fun hq a ha hgood => by
+          have ⟨huc, hvc, hrel'⟩ := hrel.cons_perm
+            (lookup_and_invLookup_toCacheEntry_eq_none hq ha).1
+            (lookup_and_invLookup_toCacheEntry_eq_none hq ha).2 hgood
+          cases qπ <;> simp only [PermQuery.toCacheEntry] at huc hvc <;>
+            exact ⟨‹_›, by simp [freshAnswers, huc, hvc], hrel'⟩
 
 private theorem advantage_keyDist_evenMansourIdealGame_le (keyDist : PMF (G × G))
     {program : OracleComp (EvenMansourSpec G) Bool} {Q_e Q_π : ℕ}
@@ -1670,12 +1300,53 @@ private theorem advantage_keyDist_evenMansourIdealGame_le (keyDist : PMF (G × G
         keyDist.bind fun k => PMF.pure (evalEvenMansour π k.1 k.2 program))
       (evenMansourIdealGame program) : ℝ) ≤
       2 * (Q_e : ℝ) * (Q_π : ℝ) / (Fintype.card G : ℝ) := by
-  have hle (b : Bool) := idealGame_apply_le_realGame_add_of_keyDist keyDist hcall
-    (ε := 2 * Q_e * Q_π * (Fintype.card G : ℝ≥0∞)⁻¹)
-    (fun c_e c_π he hπ => (hbad c_e c_π).trans (by gcongr)) b
-  simpa [ENNReal.toReal_mul, ENNReal.toReal_inv, div_eq_mul_inv] using
-    advantage_le_of_forall_bool_le
-      (by simp [ENNReal.mul_eq_top, ENNReal.inv_eq_top, Fintype.card_ne_zero]) hle
+  let M_ideal := (OracleComp.interpret idealLazyHandler program).run ([], [])
+  let realK (k : G × G) : Game :=
+    ((OracleComp.interpret (realLazyHandler k) program).run []).map Prod.fst
+  let badK (k : G × G) : Game := M_ideal.map fun res => isBadEvenMansourKey res.2.1 res.2.2 k
+  let realG : Game := (PMF.uniformOfFintype (Equiv.Perm G)).bind fun π =>
+    keyDist.bind fun k => PMF.pure (evalEvenMansour π k.1 k.2 program)
+  have hreal : keyDist.bind realK = realG :=
+    (congrArg _ (funext fun k => (realGameForKey_eq_lazy k program).symm)).trans (PMF.bind_comm ..)
+  have hbad_avg : (keyDist.bind badK) true ≤ 2 * Q_e * Q_π * (Fintype.card G : ℝ≥0∞)⁻¹ := by
+    simp only [badK, PMF.map, Function.comp_def]
+    rw [PMF.bind_comm]
+    refine Probability.PMF.bind_apply_le_on_support M_ideal fun ⟨r, ce, cπ⟩ hmem => ?_
+    have hstep {q : PermQuery G} {c c' : Cache G} {a : G} (hm : (a, c') ∈ (answer q c).support) :
+        c'.length ≤ c.length + 1 :=
+      (mem_support_answer hm).elim (fun h => h.2 ▸ Nat.le_succ _)
+        (fun h => (congrArg List.length h.2).le)
+    have he : ce.length ≤ Q_e := by
+      simpa using hcall.1.measure_le idealLazyHandler (·.1.length)
+        (fun | .inl _, _, _, _, h => hstep (mem_support_idealLazyHandler_inl.mp h).1
+             | .inr _, _, _, _, h => (mem_support_idealLazyHandler_inr.mp h).2 ▸ le_rfl) hmem
+    have hπ : cπ.length ≤ Q_π := by
+      simpa using hcall.2.measure_le idealLazyHandler (·.2.length)
+        (fun | .inl _, _, _, _, h => (mem_support_idealLazyHandler_inl.mp h).2 ▸ le_rfl
+             | .inr _, _, _, _, h => hstep (mem_support_idealLazyHandler_inr.mp h).1) hmem
+    exact (Probability.PMF.map_apply_eq_toOuterMeasure keyDist (isBadEvenMansourKey ce cπ) true ▸
+      hbad ce cπ).trans (by gcongr)
+  have htoReal (b : Bool) : (evenMansourIdealGame program b).toReal ≤
+      (realG b).toReal + 2 * (Q_e : ℝ) * (Q_π : ℝ) / (Fintype.card G : ℝ) := by
+    have hpt (k : G × G) : evenMansourIdealGame program b ≤ realK k b + badK k true := by
+      simp only [evenMansourIdealGame_eq_lazy, realK, badK,
+        Probability.PMF.map_apply_eq_toOuterMeasure]
+      exact ((MeasureTheory.measure_mono fun ⟨r, ce, cπ⟩ hr =>
+        (Bool.eq_false_or_eq_true (isBadEvenMansourKey ce cπ k)).symm.imp (⟨hr, ·⟩) id).trans
+        (MeasureTheory.measure_union_le _ _)).trans (add_le_add
+          (run_idealLazyHandler_good_le_realLazyHandler program (· = b) k
+            ⟨isPartialBijection_nil, isPartialBijection_nil, isPartialBijection_nil, rfl,
+              fun _ => by simp⟩) le_rfl)
+    rw [div_eq_mul_inv]
+    ennreal_to_real using
+      ((ENNReal.tsum_mul_right.trans (by rw [keyDist.tsum_coe, one_mul])).symm.trans_le
+        ((tsum_le_tsum fun k => mul_le_mul_of_nonneg_left (hpt k) zero_le).trans_eq
+          (by simp only [mul_add, tsum_add, ← PMF.bind_apply, hreal]))).trans
+        (add_le_add (le_refl (realG b)) hbad_avg)
+  rw [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability, abs_sub_le_iff]
+  exact ⟨by linarith [htoReal false, Probability.PMF.toReal_true_add_toReal_false realG,
+    Probability.PMF.toReal_true_add_toReal_false (evenMansourIdealGame program)],
+    by linarith [htoReal true]⟩
 
 /-- **Deterministic Even–Mansour PRP security in the ideal-permutation model** ([BonehShoup2023],
 Section 4.7, Theorem 4.14; [EvenMansour1997]): for any deterministic (coin-free) adaptive
@@ -1806,14 +1477,6 @@ noncomputable def evenMansourProbIdealGame
   let π ← PMF.uniformOfFintype (Equiv.Perm G)
   evalProbTwoPerms E π program
 
-omit [AddGroup G] [Fintype G] [DecidableEq G] in
-private theorem interpret_evalTwoPermsQuery_eq_pure_evalTwoPerms {α : Type} (E π : Equiv.Perm G)
-    (program : OracleComp (EvenMansourSpec G) α) :
-    OracleComp.interpret (fun q => PMF.pure (evalTwoPermsQuery E π q)) program =
-      PMF.pure (evalTwoPerms E π program) := by
-  rw [pure_evalTwoPerms]
-  congr 1; funext q; cases q <;> rfl
-
 omit [AddGroup G] [DecidableEq G] in
 private theorem probGame_eq_coinLaw_bind {P : Type*} (μ : PMF P)
     (E π : P → Equiv.Perm G) (program : ProbOracleComp (EvenMansourSpec G) Bool) :
@@ -1821,7 +1484,12 @@ private theorem probGame_eq_coinLaw_bind {P : Type*} (μ : PMF P)
       (ProbOracleComp.coinLaw program).bind fun ω =>
         μ.bind fun p =>
           PMF.pure (evalTwoPerms (E p) (π p) (ProbOracleComp.fixCoins program ω)) := by
-  simpa only [evalProbTwoPerms, interpret_evalTwoPermsQuery_eq_pure_evalTwoPerms] using
+  have hq (p : P) (prog : OracleComp (EvenMansourSpec G) Bool) :
+      OracleComp.interpret (fun q => PMF.pure (evalTwoPermsQuery (E p) (π p) q)) prog =
+        PMF.pure (evalTwoPerms (E p) (π p) prog) := by
+    rw [pure_evalTwoPerms]
+    exact congrArg (OracleComp.interpret · prog) (funext fun | .inl _ | .inr _ => rfl)
+  simpa only [evalProbTwoPerms, hq] using
     ProbOracleComp.table_bind_interpret_eq_coinLaw_bind μ
       (fun p => evalTwoPermsQuery (E p) (π p)) program
 
@@ -1834,9 +1502,8 @@ theorem evenMansourProbRealGame_eq_coinLaw_bind
       (ProbOracleComp.coinLaw program).bind fun ω =>
         evenMansourRealGame (ProbOracleComp.fixCoins program ω) := by
   simpa only [evenMansourProbRealGame, evenMansourRealGame, evalEvenMansour, pmf_norm] using
-    probGame_eq_coinLaw_bind
-      ((PMF.uniformOfFintype (Equiv.Perm G)).bind fun π =>
-        (PMF.uniformOfFintype (G × G)).map fun k => (π, k))
+    probGame_eq_coinLaw_bind ((PMF.uniformOfFintype (Equiv.Perm G)).bind fun π =>
+      (PMF.uniformOfFintype (G × G)).map (π, ·))
       (fun p => evenMansourEquiv p.1 p.2.1 p.2.2) Prod.fst program
 
 /-- Coin-fixing decomposition of `singleKeyEvenMansourProbRealGame`: sampling `(π, k)`
@@ -1848,10 +1515,8 @@ theorem singleKeyEvenMansourProbRealGame_eq_coinLaw_bind
       (ProbOracleComp.coinLaw program).bind fun ω =>
         singleKeyEvenMansourRealGame (ProbOracleComp.fixCoins program ω) := by
   simpa only [singleKeyEvenMansourProbRealGame, singleKeyEvenMansourRealGame, evalEvenMansour,
-    pmf_norm] using
-    probGame_eq_coinLaw_bind
-      ((PMF.uniformOfFintype (Equiv.Perm G)).bind fun π =>
-        (PMF.uniformOfFintype G).map fun k => (π, k))
+    pmf_norm] using probGame_eq_coinLaw_bind ((PMF.uniformOfFintype (Equiv.Perm G)).bind fun π =>
+      (PMF.uniformOfFintype G).map (π, ·))
       (fun p => singleKeyEvenMansourEquiv p.1 p.2) Prod.fst program
 
 omit [AddGroup G] in
@@ -1864,10 +1529,8 @@ theorem evenMansourProbIdealGame_eq_coinLaw_bind
       (ProbOracleComp.coinLaw program).bind fun ω =>
         evenMansourIdealGame (ProbOracleComp.fixCoins program ω) := by
   simpa only [evenMansourProbIdealGame, evenMansourIdealGame, pmf_norm] using
-    probGame_eq_coinLaw_bind
-      ((PMF.uniformOfFintype (Equiv.Perm G)).bind fun E =>
-        (PMF.uniformOfFintype (Equiv.Perm G)).map fun π => (E, π))
-      Prod.fst Prod.snd program
+    probGame_eq_coinLaw_bind ((PMF.uniformOfFintype (Equiv.Perm G)).bind fun E =>
+      (PMF.uniformOfFintype (Equiv.Perm G)).map (E, ·)) Prod.fst Prod.snd program
 
 /-- **Even–Mansour PRP security in the ideal-permutation model** ([EvenMansour1997];
 [BonehShoup2023], Section 4.7, Theorem 4.14; [KatzLindell2020]): for any randomized adaptive
@@ -1879,10 +1542,11 @@ theorem advantage_evenMansourProbRealGame_evenMansourProbIdealGame_le
     {program : ProbOracleComp (EvenMansourSpec G) Bool} {Q_e Q_π : ℕ}
     (hcall : IsProbCallBounded program Q_e Q_π) :
     (Game.advantage (evenMansourProbRealGame program) (evenMansourProbIdealGame program) : ℝ) ≤
-      2 * (Q_e : ℝ) * (Q_π : ℝ) / (Fintype.card G : ℝ) := by
-  rw [evenMansourProbRealGame_eq_coinLaw_bind, evenMansourProbIdealGame_eq_coinLaw_bind]
-  exact Game.advantage_bind_le _ _ _ fun ω =>
-    advantage_evenMansourRealGame_evenMansourIdealGame_le (hcall.fixCoins ω)
+      2 * (Q_e : ℝ) * (Q_π : ℝ) / (Fintype.card G : ℝ) :=
+  evenMansourProbRealGame_eq_coinLaw_bind program ▸
+    evenMansourProbIdealGame_eq_coinLaw_bind program ▸
+    Game.advantage_bind_le _ _ _ fun ω =>
+      advantage_evenMansourRealGame_evenMansourIdealGame_le (hcall.fixCoins ω)
 
 /-- **Single-key Even–Mansour PRP security in the ideal-permutation model**
 ([DunkelmanKellerShamir2012]; [BonehShoup2023], Section 4.7): for any randomized adaptive
@@ -1895,19 +1559,13 @@ theorem advantage_singleKeyEvenMansourProbRealGame_evenMansourProbIdealGame_le
     (hcall : IsProbCallBounded program Q_e Q_π) :
     (Game.advantage (singleKeyEvenMansourProbRealGame program)
       (evenMansourProbIdealGame program) : ℝ) ≤
-      2 * (Q_e : ℝ) * (Q_π : ℝ) / (Fintype.card G : ℝ) := by
-  rw [singleKeyEvenMansourProbRealGame_eq_coinLaw_bind, evenMansourProbIdealGame_eq_coinLaw_bind]
-  exact Game.advantage_bind_le _ _ _ fun ω =>
-    advantage_singleKeyEvenMansourRealGame_evenMansourIdealGame_le (hcall.fixCoins ω)
+      2 * (Q_e : ℝ) * (Q_π : ℝ) / (Fintype.card G : ℝ) :=
+  singleKeyEvenMansourProbRealGame_eq_coinLaw_bind program ▸
+    evenMansourProbIdealGame_eq_coinLaw_bind program ▸
+    Game.advantage_bind_le _ _ _ fun ω =>
+      advantage_singleKeyEvenMansourRealGame_evenMansourIdealGame_le (hcall.fixCoins ω)
 
 end ProbOracleSecurity
-
-private theorem advantage_bitString_of_card_le {n Q_e Q_π : ℕ} {g₁ g₂ : Game}
-    (h : (Game.advantage g₁ g₂ : ℝ) ≤
-      2 * (Q_e : ℝ) * (Q_π : ℝ) / (Fintype.card (BitString n) : ℝ)) :
-    (Game.advantage g₁ g₂ : ℝ) ≤ 2 * (Q_e : ℝ) * (Q_π : ℝ) / (2 : ℝ) ^ n := by
-  simpa only [Fintype.card_pi, Fintype.card_fin, Fintype.card_bool, Finset.prod_const,
-    Finset.card_univ, Nat.cast_pow, Nat.cast_ofNat] using h
 
 /-- Specialization of `advantage_evenMansourProbRealGame_evenMansourProbIdealGame_le` to `n`-bit
 strings `BitString n`: the distinguishing advantage is at most `2 * Q_e * Q_π / 2 ^ n`. -/
@@ -1915,9 +1573,8 @@ theorem advantage_evenMansourProbRealGame_bitString_le {n Q_e Q_π : ℕ}
     {program : ProbOracleComp (EvenMansourSpec (BitString n)) Bool}
     (hcall : IsProbCallBounded program Q_e Q_π) :
     (Game.advantage (evenMansourProbRealGame program) (evenMansourProbIdealGame program) : ℝ) ≤
-      2 * (Q_e : ℝ) * (Q_π : ℝ) / (2 : ℝ) ^ n :=
-  advantage_bitString_of_card_le
-    (advantage_evenMansourProbRealGame_evenMansourProbIdealGame_le hcall)
+      2 * (Q_e : ℝ) * (Q_π : ℝ) / (2 : ℝ) ^ n := by
+  simpa [BitString.card] using advantage_evenMansourProbRealGame_evenMansourProbIdealGame_le hcall
 
 /-- Specialization of `advantage_singleKeyEvenMansourProbRealGame_evenMansourProbIdealGame_le` to
 `n`-bit strings `BitString n`: the distinguishing advantage is at most `2 * Q_e * Q_π / 2 ^ n`. -/
@@ -1926,8 +1583,8 @@ theorem advantage_singleKeyEvenMansourProbRealGame_bitString_le {n Q_e Q_π : �
     (hcall : IsProbCallBounded program Q_e Q_π) :
     (Game.advantage (singleKeyEvenMansourProbRealGame program)
       (evenMansourProbIdealGame program) : ℝ) ≤
-      2 * (Q_e : ℝ) * (Q_π : ℝ) / (2 : ℝ) ^ n :=
-  advantage_bitString_of_card_le
-    (advantage_singleKeyEvenMansourProbRealGame_evenMansourProbIdealGame_le hcall)
+      2 * (Q_e : ℝ) * (Q_π : ℝ) / (2 : ℝ) ^ n := by
+  simpa [BitString.card] using
+    advantage_singleKeyEvenMansourProbRealGame_evenMansourProbIdealGame_le hcall
 
 end Cslib.Crypto.EvenMansour

@@ -10,8 +10,6 @@ module
 public import CslibFrontier.Crypto.Protocols.ORAM.PathORAM.Core
 public import CslibFrontier.Init
 
-import CslibFrontier.Tactic.FinsetCard
-
 /-!
 # Post-Processing Coupling (Lemma 1) and Rooted-Subtree Characterization (Lemma 2)
 
@@ -92,9 +90,8 @@ private lemma postProcessPool_of_lt {L N : ℕ} {Val : Type*} (Z : ℕ)
 private lemma postProcessPool_of_eq {L N : ℕ} {Val : Type*} (Z : ℕ)
     (tree : PathNode L → List (Block N Val)) {v : PathNode L} (h : v.level.val = L) :
     postProcessPool Z tree v = tree v := by
-  have hlt : ¬ v.level.val < L := by omega
   rw [postProcessPool]
-  simp only [hlt, ↓reduceDIte]
+  simp [Nat.not_lt.mpr h.ge]
 
 /-- Bottom-up deterministic post-processing capping each bucket at `Z` and pushing excess up. -/
 @[expose] def postProcess {L N : ℕ} {Val : Type*} (Z : ℕ)
@@ -132,9 +129,8 @@ theorem subtreeOverflow_of_lt {L : ℕ} (Z : ℕ) (c : PathNode L → ℕ) {v : 
 theorem subtreeOverflow_of_eq {L : ℕ} (Z : ℕ) (c : PathNode L → ℕ) {v : PathNode L}
     (h : v.level.val = L) :
     subtreeOverflow Z c v = c v - Z := by
-  have hlt : ¬ v.level.val < L := by omega
   rw [subtreeOverflow]
-  simp only [hlt, ↓reduceDIte]
+  simp [Nat.not_lt.mpr h.ge]
 
 /-- Total stash overflow count produced by bottom-up post-processing on `c`. -/
 @[expose] def overflow {L : ℕ} (Z : ℕ) (c : PathNode L → ℕ) : ℕ :=
@@ -145,11 +141,9 @@ private lemma postProcessPool_drop_length {L N : ℕ} {Val : Type*} (Z : ℕ)
     ((postProcessPool Z tree v).drop Z).length =
       subtreeOverflow Z (fun u => (tree u).length) v := by
   induction v using PathNode.ind with
-  | leaf v hvL =>
-    rw [postProcessPool_of_eq Z tree hvL, subtreeOverflow_of_eq Z _ hvL, List.length_drop]
+  | leaf v hvL => simp [postProcessPool_of_eq Z tree hvL, subtreeOverflow_of_eq Z _ hvL]
   | node v hvL ihL ihR =>
-    rw [postProcessPool_of_lt Z tree hvL, subtreeOverflow_of_lt Z _ hvL,
-      List.length_drop, List.length_append, List.length_append, ihL, ihR]
+    simp [postProcessPool_of_lt Z tree hvL, subtreeOverflow_of_lt Z _ hvL, ihL, ihR, add_assoc]
 
 /-- When the input state has an empty stash, the post-processed stash length equals `overflow`. -/
 theorem postProcess_stash_length_eq_overflow {L N : ℕ} {Val : Type*} (Z : ℕ)
@@ -167,37 +161,19 @@ private lemma subtreeClosed_insert {L : ℕ} {v : PathNode L} (hvL : v.level.val
   have hdisj : Disjoint SL SR := Finset.disjoint_left.mpr fun u huL huR =>
     isAncestor_leftChild_disjoint_rightChild v hvL u
       ⟨hSL.isAncestor_root u huL, hSR.isAncestor_root u huR⟩
-  have hni : v ∉ SL ∪ SR := fun hm =>
-    (Finset.mem_union.mp hm).elim
-      (fun h => by
-        have ha := hSL.isAncestor_root v h
-        rw [isAncestor, decide_eq_true_eq] at ha
-        simp only [leftChild] at ha
-        omega)
-      (fun h => by
-        have ha := hSR.isAncestor_root v h
-        rw [isAncestor, decide_eq_true_eq] at ha
-        simp only [rightChild] at ha
-        omega)
-  refine ⟨hdisj, hni, ⟨fun u hu => ?_, fun u hu hne => ?_⟩⟩
-  · rcases Finset.mem_insert.mp hu with rfl | huLR
-    · exact isAncestor_refl _
-    · rcases Finset.mem_union.mp huLR with huL | huR
-      · exact isAncestor_trans (isAncestor_leftChild v hvL) (hSL.isAncestor_root u huL)
-      · exact isAncestor_trans (isAncestor_rightChild v hvL) (hSR.isAncestor_root u huR)
-  · rcases Finset.mem_insert.mp hu with rfl | huLR
-    · exact absurd rfl hne
-    · rcases Finset.mem_union.mp huLR with huL | huR
-      · by_cases he : u = leftChild v hvL
-        · subst he
-          rw [parentNode_leftChild]
-          exact Finset.mem_insert_self _ _
-        · exact Finset.mem_insert_of_mem (Finset.mem_union_left _ (hSL.closed_parent u huL he))
-      · by_cases he : u = rightChild v hvL
-        · subst he
-          rw [parentNode_rightChild]
-          exact Finset.mem_insert_self _ _
-        · exact Finset.mem_insert_of_mem (Finset.mem_union_right _ (hSR.closed_parent u huR he))
+  have hni : v ∉ SL ∪ SR := fun hm => (Finset.mem_union.mp hm).elim
+    (fun h => by simpa [isAncestor, leftChild] using hSL.isAncestor_root v h)
+    (fun h => by simpa [isAncestor, rightChild] using hSR.isAncestor_root v h)
+  refine ⟨hdisj, hni, ⟨fun u hu => (Finset.mem_insert.mp hu).elim (· ▸ isAncestor_refl _)
+      fun huLR => (Finset.mem_union.mp huLR).elim
+        (fun h => isAncestor_trans (isAncestor_leftChild v hvL) (hSL.isAncestor_root u h))
+        (fun h => isAncestor_trans (isAncestor_rightChild v hvL) (hSR.isAncestor_root u h)),
+    fun u hu hne => (Finset.mem_insert.mp hu).elim (absurd · hne) fun huLR =>
+      (Finset.mem_union.mp huLR).elim
+        (fun huL => if he : u = leftChild v hvL then by simp [he, parentNode_leftChild] else
+          Finset.mem_insert_of_mem (Finset.mem_union_left _ (hSL.closed_parent u huL he)))
+        (fun huR => if he : u = rightChild v hvL then by simp [he, parentNode_rightChild] else
+          Finset.mem_insert_of_mem (Finset.mem_union_right _ (hSR.closed_parent u huR he)))⟩⟩
 
 private lemma subtreeOverflow_ge_sub {L : ℕ} (Z : ℕ) (c : PathNode L → ℕ) (v : PathNode L) :
     ∀ S : Finset (PathNode L), SubtreeClosed v S →
@@ -205,51 +181,38 @@ private lemma subtreeOverflow_ge_sub {L : ℕ} (Z : ℕ) (c : PathNode L → ℕ
   induction v using PathNode.ind with
   | leaf v hvL =>
     intro S hScl
-    by_cases hSne : S.Nonempty
-    · have hvS : v ∈ S := hScl.mem_root hSne
-      have hS_eq : S = {v} := Finset.ext fun u =>
-        ⟨fun hu => by simpa using isAncestor_leaf_eq hvL (hScl.isAncestor_root u hu),
-         fun h => by
-           simp only [Finset.mem_singleton] at h
-           exact h ▸ hvS⟩
-      subst hS_eq
-      rw [subtreeOverflow_of_eq Z c hvL]
-      simp only [Finset.sum_singleton, Finset.card_singleton, mul_one]
+    rcases S.eq_empty_or_nonempty with rfl | hSne
+    · simp
+    · simp only [Finset.eq_singleton_iff_unique_mem.mpr ⟨hScl.mem_root hSne, fun u hu =>
+          isAncestor_leaf_eq hvL (hScl.isAncestor_root u hu)⟩,
+        subtreeOverflow_of_eq Z c hvL, Finset.sum_singleton, Finset.card_singleton, mul_one]
       omega
-    · simp [Finset.not_nonempty_iff_eq_empty.mp hSne]
   | node v hvL ihL ihR =>
     intro S hScl
-    by_cases hSne : S.Nonempty
-    · have hvS : v ∈ S := hScl.mem_root hSne
-      set SL := S.filter (isAncestor (leftChild v hvL) · = true)
+    rcases S.eq_empty_or_nonempty with rfl | hSne
+    · simp
+    · set SL := S.filter (isAncestor (leftChild v hvL) · = true)
       set SR := S.filter (isAncestor (rightChild v hvL) · = true)
-      have hcl_ch : ∀ (ch : PathNode L), ch.level.val = v.level.val + 1 →
-          SubtreeClosed ch (S.filter (isAncestor ch · = true)) := fun ch hch =>
+      have hcl_ch (ch : PathNode L) (hch : ch.level.val = v.level.val + 1) :
+          SubtreeClosed ch (S.filter (isAncestor ch · = true)) :=
         ⟨fun _ hu => (Finset.mem_filter.mp hu).2, fun u hu hune => by
           simp only [Finset.mem_filter] at hu ⊢
-          refine ⟨hScl.closed_parent u hu.1 fun heq => ?_, isAncestor_parent_of_ne hu.2 hune⟩
-          subst heq
-          have ha := hu.2
-          rw [isAncestor, decide_eq_true_eq] at ha
-          omega⟩
+          exact ⟨hScl.closed_parent u hu.1 fun heq => by simpa [isAncestor, heq, hch] using hu.2,
+            isAncestor_parent_of_ne hu.2 hune⟩⟩
       have hL := ihL SL (hcl_ch _ rfl)
       have hR := ihR SR (hcl_ch _ rfl)
       obtain ⟨hdisj, hv_notin, _⟩ := subtreeClosed_insert hvL (hcl_ch _ rfl) (hcl_ch _ rfl)
-      change Disjoint SL SR at hdisj
-      change v ∉ SL ∪ SR at hv_notin
       have hSunion : S = insert v (SL ∪ SR) := Finset.ext fun u => by
         simp only [Finset.mem_insert, Finset.mem_union, SL, SR, Finset.mem_filter]
         exact ⟨fun hu => if heq : u = v then Or.inl heq else Or.inr
-          (((isAncestor_sub_cases hvL).mp ⟨hScl.isAncestor_root u hu, heq⟩).elim
-            (fun h => Or.inl ⟨hu, h⟩) (fun h => Or.inr ⟨hu, h⟩)),
-          by rintro (rfl | ⟨hu, _⟩ | ⟨hu, _⟩) <;> assumption⟩
-      have hcard : S.card = 1 + SL.card + SR.card := by
-        rw [hSunion]
-        finset_card [SL, SR, {v}]
-      rw [subtreeOverflow_of_lt Z c hvL, hcard, hSunion, Finset.sum_insert hv_notin,
-        Finset.sum_union hdisj, Nat.mul_add, Nat.mul_add, mul_one]
+          (((isAncestor_sub_cases hvL).mp ⟨hScl.isAncestor_root u hu, heq⟩).imp
+            (⟨hu, ·⟩) (⟨hu, ·⟩)),
+          by rintro (rfl | ⟨hu, _⟩ | ⟨hu, _⟩) <;> [exact hScl.mem_root hSne; exact hu; exact hu]⟩
+      rw [subtreeOverflow_of_lt Z c hvL, hSunion, Finset.card_insert_of_notMem hv_notin,
+        Finset.card_union_of_disjoint hdisj, Finset.sum_insert hv_notin, Finset.sum_union hdisj,
+        Nat.mul_add, Nat.mul_add, mul_one]
+      dsimp only [SL, SR] at hL hR
       omega
-    · simp [Finset.not_nonempty_iff_eq_empty.mp hSne]
 
 private lemma exists_subtree_ge_subtreeOverflow {L : ℕ} (Z : ℕ) (c : PathNode L → ℕ)
     (v : PathNode L) :
@@ -259,31 +222,21 @@ private lemma exists_subtree_ge_subtreeOverflow {L : ℕ} (Z : ℕ) (c : PathNod
   | leaf v hvL =>
     rw [subtreeOverflow_of_eq Z c hvL]
     by_cases hpos : c v ≤ Z
-    · refine ⟨∅, fun h => by omega, ⟨fun _ h => by simp at h, fun _ h _ => by simp at h⟩, ?_⟩
-      simp only [Finset.card_empty, mul_zero, zero_add, Finset.sum_empty]
-      omega
-    · refine ⟨{v}, fun _ => Finset.singleton_nonempty v,
-        ⟨fun u hu => by
-          rw [Finset.mem_singleton.mp hu]
-          exact isAncestor_refl v,
-         fun u hu hne => absurd (Finset.mem_singleton.mp hu) hne⟩, ?_⟩
-      simp only [Finset.card_singleton, mul_one, Finset.sum_singleton]
-      omega
+    · exact ⟨∅, fun h => by omega, ⟨by simp, by simp⟩, by simp; omega⟩
+    · exact ⟨{v}, fun _ => Finset.singleton_nonempty v,
+        ⟨fun u hu => Finset.mem_singleton.mp hu ▸ isAncestor_refl v,
+          fun u hu => absurd (Finset.mem_singleton.mp hu)⟩, by simp; omega⟩
   | node v hvL ihL ihR =>
     rw [subtreeOverflow_of_lt Z c hvL]
     obtain ⟨SL, _, hSLcl, hSLsum⟩ := ihL
     obtain ⟨SR, _, hSRcl, hSRsum⟩ := ihR
     by_cases hpos : c v + subtreeOverflow Z c (leftChild v hvL) +
         subtreeOverflow Z c (rightChild v hvL) ≤ Z
-    · refine ⟨∅, fun h => by omega, ⟨fun _ h => by simp at h, fun _ h _ => by simp at h⟩, ?_⟩
-      simp only [Finset.card_empty, mul_zero, zero_add, Finset.sum_empty]
-      omega
+    · exact ⟨∅, fun h => by omega, ⟨by simp, by simp⟩, by simp; omega⟩
     · obtain ⟨hdisj, hv_notin, hcl⟩ := subtreeClosed_insert hvL hSLcl hSRcl
       refine ⟨insert v (SL ∪ SR), fun _ => Finset.insert_nonempty _ _, hcl, ?_⟩
-      have hcard : (insert v (SL ∪ SR)).card = 1 + SL.card + SR.card := by
-        finset_card [SL, SR, {v}]
-      rw [hcard, Finset.sum_insert hv_notin, Finset.sum_union hdisj,
-        Nat.mul_add, Nat.mul_add, mul_one]
+      rw [Finset.card_insert_of_notMem hv_notin, Finset.card_union_of_disjoint hdisj,
+        Finset.sum_insert hv_notin, Finset.sum_union hdisj, Nat.mul_add, Nat.mul_add, mul_one]
       omega
 
 /-- **Rooted-subtree overflow characterization** (`arXiv:1202.5150v3` §5.2, Lemma 2, p. 12):
@@ -292,18 +245,12 @@ subtree `T` has total block load strictly greater than `Z * T.card + R`. -/
 theorem postProcess_stash_gt_iff_exists_rootSubtree {L : ℕ} (Z : ℕ) (c : PathNode L → ℕ) (R : ℕ) :
     overflow Z c > R ↔ ∃ T : RootSubtree L, (∑ v ∈ T.nodes, c v) > Z * T.card + R := by
   rw [overflow]
-  constructor
-  · intro hgt
-    obtain ⟨S, hSne, hcl, hsum⟩ := exists_subtree_ge_subtreeOverflow Z c (rootNode L)
-    refine ⟨⟨S, hSne (by omega), fun v hv => ?_⟩, ?_⟩
-    · by_cases hvrt : v = rootNode L
-      · subst hvrt
-        rwa [show parentNode (rootNode L) = rootNode L by simp [parentNode, rootNode]]
-      · exact hcl.closed_parent v hv hvrt
-    · dsimp only [RootSubtree.card]
-      omega
-  · rintro ⟨T, hsum⟩
-    have hle := subtreeOverflow_ge_sub Z c (rootNode L) T.nodes T.subtreeClosed
+  refine ⟨fun hgt => ?_, fun ⟨T, hsum⟩ => ?_⟩
+  · obtain ⟨S, hSne, hcl, hsum⟩ := exists_subtree_ge_subtreeOverflow Z c (rootNode L)
+    exact ⟨⟨S, hSne (by omega), fun v hv => if hvrt : v = rootNode L then
+      by simpa [hvrt, parentNode, rootNode] using hv else hcl.closed_parent v hv hvrt⟩,
+      by dsimp only [RootSubtree.card]; omega⟩
+  · have := subtreeOverflow_ge_sub Z c (rootNode L) T.nodes T.subtreeClosed
     dsimp only [RootSubtree.card] at hsum
     omega
 
@@ -322,103 +269,73 @@ private structure CoupledStates {L N : ℕ} {Val : Type*} (Z : ℕ) (mem : Fin N
 
 private lemma sum_isAncestor_leaf {L : ℕ} {v : PathNode L} (hvL : v.level.val = L)
     (f : PathNode L → ℕ) : (∑ u : PathNode L, if isAncestor v u then f u else 0) = f v := by
-  rw [← Finset.add_sum_erase _ _ (Finset.mem_univ v),
-    show (if isAncestor v v = true then f v else 0) = f v by simp [isAncestor_refl]]
-  have h0 : (∑ u ∈ Finset.univ.erase v, if isAncestor v u then f u else 0) = 0 :=
-    Finset.sum_eq_zero fun u hu => ite_eq_right_iff.mpr fun hc =>
-      absurd (isAncestor_leaf_eq hvL hc) (Finset.mem_erase.mp hu).1
-  omega
+  simpa [isAncestor_refl] using Finset.sum_eq_single v
+    (fun u _ hne => ite_eq_right_iff.mpr fun hc => absurd (isAncestor_leaf_eq hvL hc) hne)
+    (fun h => absurd (Finset.mem_univ v) h)
 
 private lemma sum_isAncestor_split {L : ℕ} (v : PathNode L) (h : v.level.val < L)
     (f : PathNode L → ℕ) :
     (∑ u : PathNode L, if isAncestor v u then f u else 0) = f v +
       (∑ u : PathNode L, if isAncestor (leftChild v h) u then f u else 0) +
       (∑ u : PathNode L, if isAncestor (rightChild v h) u then f u else 0) := by
-  have h0 : ∀ c : PathNode L, c.level.val = v.level.val + 1 → isAncestor c v = false :=
-    fun c hc => Bool.eq_false_iff.mpr fun ha => by
-      rw [isAncestor, decide_eq_true_eq] at ha
-      omega
-  rw [← Finset.add_sum_erase _ _ (Finset.mem_univ v), add_assoc]
-  have hvv : (if isAncestor v v = true then f v else 0) = f v := by simp [isAncestor_refl]
-  rw [hvv]
-  congr 1
-  rw [← Finset.sum_add_distrib, ← Finset.add_sum_erase _ _ (Finset.mem_univ v)]
-  simp only [h0 (leftChild v h) rfl, h0 (rightChild v h) rfl, Bool.false_eq_true, ↓reduceIte,
-    add_zero, zero_add]
-  refine Finset.sum_congr rfl fun u hu => ?_
-  have hne := (Finset.mem_erase.mp hu).1
-  by_cases hL : isAncestor (leftChild v h) u = true
-  · have hR := Bool.eq_false_iff.mpr fun hc =>
-      isAncestor_leftChild_disjoint_rightChild v h u ⟨hL, hc⟩
-    simp [isAncestor_trans (isAncestor_leftChild v h) hL, hL, hR]
-  · have hLf := Bool.eq_false_iff.mpr hL
-    by_cases hR : isAncestor (rightChild v h) u = true
-    · simp [isAncestor_trans (isAncestor_rightChild v h) hR, hLf, hR]
-    · have hvf := Bool.eq_false_iff.mpr fun hc => by
-        rcases (isAncestor_sub_cases h).mp ⟨hc, hne⟩ with h1 | h2 <;> simp_all
-      simp [hvf, hLf, Bool.eq_false_iff.mpr hR]
+  rw [show f v = ∑ u : PathNode L, if u = v then f u else 0 by simp,
+    ← Finset.sum_add_distrib, ← Finset.sum_add_distrib]
+  refine Finset.sum_congr rfl fun u _ => ?_
+  by_cases huv : u = v
+  · subst huv
+    simp [isAncestor, leftChild, rightChild]
+  · by_cases hL : isAncestor (leftChild v h) u = true <;>
+      by_cases hR : isAncestor (rightChild v h) u = true
+    · exact absurd ⟨hL, hR⟩ (isAncestor_leftChild_disjoint_rightChild v h u)
+    · simp [huv, isAncestor_trans (isAncestor_leftChild v h) hL, hL, hR]
+    · simp [huv, isAncestor_trans (isAncestor_rightChild v h) hR, hL, hR]
+    · have hvf : isAncestor v u = false := Bool.eq_false_iff.mpr fun hc =>
+        ((isAncestor_sub_cases h).mp ⟨hc, huv⟩).elim hL hR
+      simp [huv, hvf, hL, hR]
 
 private lemma postProcessPool_mem_subtree {L N : ℕ} {Val : Type*} (Z : ℕ)
     (tree : PathNode L → List (Block N Val)) (v : PathNode L) :
     ∀ b ∈ postProcessPool Z tree v, ∃ u, isAncestor v u = true ∧ b ∈ tree u := by
   induction v using PathNode.ind with
-  | leaf v hvL =>
-    intro b hb
-    rw [postProcessPool_of_eq Z tree hvL] at hb
-    exact ⟨v, isAncestor_refl v, hb⟩
+  | leaf v hvL => exact fun b hb => ⟨v, isAncestor_refl v, postProcessPool_of_eq Z tree hvL ▸ hb⟩
   | node v hvL ihL ihR =>
     intro b hb
-    rw [postProcessPool_of_lt Z tree hvL] at hb
-    rcases List.mem_append.mp hb with hb' | hbR
-    · rcases List.mem_append.mp hb' with hbv | hbL
-      · exact ⟨v, isAncestor_refl v, hbv⟩
-      · obtain ⟨u, hu, hbu⟩ := ihL b (List.mem_of_mem_drop hbL)
-        exact ⟨u, isAncestor_trans (isAncestor_leftChild v hvL) hu, hbu⟩
-    · obtain ⟨u, hu, hbu⟩ := ihR b (List.mem_of_mem_drop hbR)
-      exact ⟨u, isAncestor_trans (isAncestor_rightChild v hvL) hu, hbu⟩
+    simp only [postProcessPool_of_lt Z tree hvL, List.mem_append] at hb
+    rcases hb with (hbv | hbL) | hbR
+    · exact ⟨v, isAncestor_refl v, hbv⟩
+    · exact (ihL b (List.mem_of_mem_drop hbL)).imp fun _ h =>
+        ⟨isAncestor_trans (isAncestor_leftChild v hvL) h.1, h.2⟩
+    · exact (ihR b (List.mem_of_mem_drop hbR)).imp fun _ h =>
+        ⟨isAncestor_trans (isAncestor_rightChild v hvL) h.1, h.2⟩
 
 private lemma postProcessPool_descendant_placed {L N : ℕ} {Val : Type*} (Z : ℕ)
     (tree : PathNode L → List (Block N Val)) (v : PathNode L) :
     ∀ u b, isAncestor v u = true → b ∈ tree u →
-      (∃ w, isAncestor v w = true ∧ isAncestor w u = true ∧ w ≠ v ∧
-        b ∈ (postProcessPool Z tree w).take Z) ∨ b ∈ postProcessPool Z tree v := by
+      (∃ w, isAncestor v w = true ∧ b ∈ (postProcessPool Z tree w).take Z) ∨
+        b ∈ postProcessPool Z tree v := by
   induction v using PathNode.ind with
   | leaf v hvL =>
-    intro u b hvu hbu
-    rw [postProcessPool_of_eq Z tree hvL]
-    exact Or.inr (by rwa [isAncestor_leaf_eq hvL hvu] at hbu)
+    exact fun u b hvu hbu =>
+      Or.inr (postProcessPool_of_eq Z tree hvL ▸ isAncestor_leaf_eq hvL hvu ▸ hbu)
   | node v hvL ihL ihR =>
     intro u b hvu hbu
     rw [postProcessPool_of_lt Z tree hvL]
-    have hch : ∀ {ch : PathNode L}, isAncestor v ch = true → ch.level.val = v.level.val + 1 →
-        isAncestor ch u = true →
-        ((∃ w, isAncestor ch w = true ∧ isAncestor w u = true ∧ w ≠ ch ∧
-          b ∈ (postProcessPool Z tree w).take Z) ∨ b ∈ postProcessPool Z tree ch) →
-        (∃ w, isAncestor v w = true ∧ isAncestor w u = true ∧ w ≠ v ∧
-          b ∈ (postProcessPool Z tree w).take Z) ∨ b ∈ (postProcessPool Z tree ch).drop Z := by
-      intro ch hvc hlev hcu hres
-      have hne : ch ≠ v := fun hc => by
-        subst hc
-        omega
-      rcases hres with ⟨w, hcw, hwu, _, hbw⟩ | hbch
-      · exact Or.inl ⟨w, isAncestor_trans hvc hcw, hwu,
-          fun hew => by
-            subst hew
-            exact hne (isAncestor_antisymm hvc hcw).symm,
-          hbw⟩
-      · by_cases hm : b ∈ (postProcessPool Z tree ch).take Z
-        · exact Or.inl ⟨ch, hvc, hcu, hne, hm⟩
-        · have htd := List.take_append_drop Z (postProcessPool Z tree ch)
-          rw [← htd] at hbch
-          exact Or.inr ((List.mem_append.mp hbch).resolve_left hm)
-    by_cases heq : u = v
-    · subst heq
-      exact Or.inr (List.mem_append_left _ (List.mem_append_left _ hbu))
-    · rcases (isAncestor_sub_cases hvL).mp ⟨hvu, heq⟩ with hLu | hRu
-      · exact (hch (isAncestor_leftChild v hvL) rfl hLu (ihL u b hLu hbu)).imp_right
-          (List.mem_append_left _ ∘ List.mem_append_right _)
-      · exact (hch (isAncestor_rightChild v hvL) rfl hRu (ihR u b hRu hbu)).imp_right
-          (List.mem_append_right _)
+    have hch {ch : PathNode L} (hvc : isAncestor v ch = true)
+        (hres : (∃ w, isAncestor ch w = true ∧ b ∈ (postProcessPool Z tree w).take Z) ∨
+          b ∈ postProcessPool Z tree ch) :
+        (∃ w, isAncestor v w = true ∧ b ∈ (postProcessPool Z tree w).take Z) ∨
+          b ∈ (postProcessPool Z tree ch).drop Z :=
+      hres.elim (fun ⟨w, hcw, hbw⟩ => Or.inl ⟨w, isAncestor_trans hvc hcw, hbw⟩) fun hbch =>
+        open Classical in
+        if hm : b ∈ (postProcessPool Z tree ch).take Z then Or.inl ⟨ch, hvc, hm⟩
+        else Or.inr ((List.mem_append.mp
+          ((List.take_append_drop Z (postProcessPool Z tree ch)).symm ▸ hbch)).resolve_left hm)
+    exact if heq : u = v then Or.inr (List.mem_append_left _ (List.mem_append_left _ (heq ▸ hbu)))
+      else ((isAncestor_sub_cases hvL).mp ⟨hvu, heq⟩).elim
+        (fun hLu => (hch (isAncestor_leftChild v hvL) (ihL u b hLu hbu)).imp_right
+          (List.mem_append_left _ ∘ List.mem_append_right _))
+        (fun hRu => (hch (isAncestor_rightChild v hvL) (ihR u b hRu hbu)).imp_right
+          (List.mem_append_right _))
 
 private lemma postProcessPool_countP_sum {L N : ℕ} {Val : Type*} (Z : ℕ)
     (tree : PathNode L → List (Block N Val)) (v : PathNode L) (q : Block N Val → Bool) :
@@ -433,66 +350,47 @@ private lemma postProcessPool_countP_sum {L N : ℕ} {Val : Type*} (Z : ℕ)
   | node v hvL ihL ihR =>
     rw [sum_isAncestor_split v hvL (fun u => ((postProcessPool Z tree u).take Z).countP q),
       sum_isAncestor_split v hvL (fun u => (tree u).countP q)]
-    have hcnt : ((postProcessPool Z tree v).take Z).countP q +
-        ((postProcessPool Z tree v).drop Z).countP q = (postProcessPool Z tree v).countP q := by
-      rw [← List.countP_append, List.take_append_drop]
-    have hpl : (postProcessPool Z tree v).countP q = (tree v).countP q +
-        ((postProcessPool Z tree (leftChild v hvL)).drop Z).countP q +
-        ((postProcessPool Z tree (rightChild v hvL)).drop Z).countP q := by
-      rw [postProcessPool_of_lt Z tree hvL]
-      simp [List.countP_append, add_assoc]
+    have hcnt := congrArg (List.countP q) (List.take_append_drop Z (postProcessPool Z tree v))
+    have hpl := congrArg (List.countP q) (postProcessPool_of_lt Z tree hvL)
+    simp only [List.countP_append] at hcnt hpl
     omega
 
 private lemma postProcess_coupled {L N : ℕ} {Val : Type*} (Z : ℕ) {mem : Fin N → Val}
     {st : PathORAMState L N Val} (hinv : ORAMInvariant none mem st) (hstash : st.stash = []) :
     CoupledStates Z mem (postProcess Z st) st := by
-  have hzInv : ORAMInvariant (some Z) mem (postProcess Z st) := by
-    refine ⟨fun _ hZ v => ?_, fun a => ?_, fun b hb => ?_, fun v b hb => ?_⟩
-    · cases hZ
-      exact List.length_take_le _ _
-    · have h4 := postProcessPool_countP_sum Z st.tree (rootNode L) (fun b => b.addr == a)
-      simp only [isAncestor_rootNode, ↓reduceIte] at h4
-      have h1 := hinv.count_eq_one a
-      rw [hstash, List.countP_nil, zero_add] at h1
-      dsimp only [postProcess]
-      rw [hstash, List.nil_append]
-      omega
-    · dsimp only [postProcess] at hb
-      rw [hstash, List.nil_append] at hb
-      obtain ⟨u, _, hbu⟩ := postProcessPool_mem_subtree Z st.tree (rootNode L) b
-        (List.mem_of_mem_drop hb)
-      exact (hinv.tree_mem u b hbu).2
-    · obtain ⟨u, hvu, hbu⟩ := postProcessPool_mem_subtree Z st.tree v b
-        (List.mem_of_mem_take hb)
-      have htr := hinv.tree_mem u b hbu
-      exact ⟨onPath_of_isAncestor hvu htr.1, htr.2⟩
-  refine ⟨hzInv, hinv, hstash, rfl, ?_, ?_⟩
-  · rintro a uInf uZ ⟨bI, hbI, rfl⟩ ⟨bZ, hbZ, hbZa⟩
-    obtain ⟨u', huZ, hbu'⟩ := postProcessPool_mem_subtree Z st.tree uZ bZ
-      (List.mem_of_mem_take hbZ)
-    rwa [← oramInv_bucket_eq hinv ⟨bZ, hbu', hbZa⟩ ⟨bI, hbI, rfl⟩]
-  · rintro a uInf v ⟨b, hb, rfl⟩ hvu hby
-    rcases postProcessPool_descendant_placed Z st.tree v uInf b hvu hb with
-      ⟨w, hvw, _, hne, hbw⟩ | hbv
-    · have hwb : inBucket (postProcess Z st) b.addr w := ⟨b, hbw, rfl⟩
-      rcases hby with hst | ⟨uZ, huZ, _, huv⟩
-      · exact False.elim (oramInv_not_stash_and_bucket hzInv hst hwb)
-      · have heq := oramInv_bucket_eq hzInv huZ hwb
-        subst heq
-        exact False.elim (hne (isAncestor_antisymm huv hvw))
-    · have hnt : b ∉ (postProcessPool Z st.tree v).take Z := fun hmem => by
-        have hvb : inBucket (postProcess Z st) b.addr v := ⟨b, hmem, rfl⟩
-        rcases hby with hst | ⟨uZ, huZ, hne', _⟩
-        · exact oramInv_not_stash_and_bucket hzInv hst hvb
-        · exact hne' (oramInv_bucket_eq hzInv huZ hvb)
-      have htd := List.take_append_drop Z (postProcessPool Z st.tree v)
-      rw [← htd] at hbv
-      have hdp := (List.mem_append.mp hbv).resolve_left hnt
-      by_contra hlt
-      dsimp only [postProcess] at hlt
-      rw [List.length_take] at hlt
-      rw [List.drop_eq_nil_of_le (by omega)] at hdp
-      simp at hdp
+  have hzInv : ORAMInvariant (some Z) mem (postProcess Z st) :=
+    ⟨fun _ hZ _ => Option.some.inj hZ ▸ List.length_take_le _ _,
+     fun a => by
+       have h4 := postProcessPool_countP_sum Z st.tree (rootNode L) (fun b => b.addr == a)
+       have h1 := hinv.count_eq_one a
+       simp only [isAncestor_rootNode, ↓reduceIte, hstash, List.countP_nil, zero_add] at h4 h1
+       simpa [postProcess, hstash] using h4.trans h1,
+     fun b hb => by
+       simp only [postProcess, hstash, List.nil_append] at hb
+       obtain ⟨u, _, hbu⟩ := postProcessPool_mem_subtree Z st.tree (rootNode L) b
+         (List.mem_of_mem_drop hb)
+       exact (hinv.tree_mem u b hbu).2,
+     fun v b hb => by
+       obtain ⟨u, hvu, hbu⟩ := postProcessPool_mem_subtree Z st.tree v b (List.mem_of_mem_take hb)
+       exact ⟨onPath_of_isAncestor hvu (hinv.tree_mem u b hbu).1, (hinv.tree_mem u b hbu).2⟩⟩
+  refine ⟨hzInv, hinv, hstash, rfl,
+    fun a uInf uZ ⟨bI, hbI, hI⟩ ⟨bZ, hbZ, hZ⟩ => by
+      obtain ⟨u', huZ, hbu'⟩ :=
+        postProcessPool_mem_subtree Z st.tree uZ bZ (List.mem_of_mem_take hbZ)
+      rwa [← oramInv_bucket_eq hinv ⟨bZ, hbu', hZ⟩ ⟨bI, hbI, hI⟩],
+    fun a uInf v ⟨b, hb, hba⟩ hvu hby => ?_⟩
+  subst hba
+  have hnb {w} (hvw : isAncestor v w = true) (hbw : b ∈ (postProcessPool Z st.tree w).take Z) :
+      False := hby.elim (fun hst => oramInv_not_stash_and_bucket hzInv hst ⟨b, hbw, rfl⟩)
+    fun ⟨uZ, huZ, hne, huv⟩ =>
+      hne (isAncestor_antisymm huv (oramInv_bucket_eq hzInv huZ ⟨b, hbw, rfl⟩ ▸ hvw))
+  rcases postProcessPool_descendant_placed Z st.tree v uInf b hvu hb with ⟨w, hvw, hbw⟩ | hbv
+  · exact False.elim (hnb hvw hbw)
+  · have hpos := List.length_pos_of_mem ((List.mem_append.mp
+      ((List.take_append_drop Z (postProcessPool Z st.tree v)).symm ▸ hbv)).resolve_left
+      (hnb (isAncestor_refl v)))
+    simp only [postProcess, List.length_take, List.length_drop] at hpos ⊢
+    omega
 
 /-- `initPathORAMState Z pm₀ mem₀` satisfies the capacity-`Z` Path ORAM invariant. -/
 theorem initPathORAMState_invariant {L N : ℕ} {Val : Type*} (Z : ℕ)
@@ -512,44 +410,27 @@ private lemma oramStep_coupled_anc {L N Z : ℕ} {Val : Type*} [Inhabited Val]
   set pm' := Function.update infSt.posMap op.addr newLeaf
   set zSt' := (oramStep (some Z) zSt op newLeaf).state
   set infSt' := (oramStep none infSt op newLeaf).state
-  have hpos' : zSt'.posMap = infSt'.posMap := by
-    simp only [zSt', infSt', oramStep, hc.posMap_eq]
-  have houtZ : ∀ v, onPath oldLeaf v = false → zSt'.tree v = zSt.tree v := fun v hv =>
-    oramStep_out (some Z) zSt op newLeaf (by rwa [hc.posMap_eq])
-  have houtI : ∀ v, onPath oldLeaf v = false → infSt'.tree v = infSt.tree v := fun v hv =>
-    oramStep_out none infSt op newLeaf hv
   dsimp only
   rintro a uI' uZ' ⟨bI, hbI, rfl⟩ ⟨bZ, hbZ, hbZa⟩
   by_cases huZ : onPath oldLeaf uZ' = true
-  · by_cases huI : onPath oldLeaf uI' = true
+  · have htrZ : onPath (pm' bI.addr) uZ' = true := by
+      simpa [hbZa, zSt', oramStep, hc.posMap_eq] using (hzInv'.tree_mem uZ' bZ hbZ).1
+    have htrI : onPath (pm' bI.addr) uI' = true := (hiInv'.tree_mem uI' bI hbI).1
+    refine isAncestor_of_onPath_of_le htrZ htrI ?_
+    by_cases huI : onPath oldLeaf uI' = true
     · dsimp only [infSt', oramStep] at hbI
-      rw [eq_pathNode_of_onPath huI] at hbI
-      have htr : onPath (pm' bI.addr) (pathNode oldLeaf uZ'.level) = true := by
-        have h := (hzInv'.tree_mem uZ' bZ hbZ).1
-        rw [hbZa, hpos'] at h
-        rwa [← eq_pathNode_of_onPath huZ]
-      have hle := (evictPath_spec (Val := Val) none oldLeaf pm' _ _ fun _ => by
-        simp only [oldLeaf, onPath_pathNode, ↓reduceIte]).deepest_none
-        rfl bI uI'.level (List.mem_finRange _) hbI uZ'.level (List.mem_finRange _) htr
-      exact isAncestor_total_of_ancestor (by rwa [isAncestor_leafNode_iff])
-        (by rwa [isAncestor_leafNode_iff]) hle
-    · have huIf := Bool.eq_false_iff.mpr huI
-      rw [houtI uI' huIf] at hbI
-      have htrZ := (hzInv'.tree_mem uZ' bZ hbZ).1
-      have htrI := (hiInv'.tree_mem uI' bI (by rwa [houtI uI' huIf])).1
-      rw [hbZa, hpos'] at htrZ
-      refine isAncestor_of_onPath_of_le htrZ htrI ?_
-      by_contra hgt
-      exact huI (onPath_of_isAncestor (isAncestor_of_onPath_of_le htrI htrZ (by omega)) huZ)
-  · rw [houtZ uZ' (Bool.eq_false_iff.mpr huZ)] at hbZ
-    have huIf : onPath oldLeaf uI' = false := Bool.eq_false_iff.mpr fun huI => by
-      obtain ⟨_, hqs, _⟩ | ⟨u0, hu0, hu0b⟩ :=
-        oramStep_src none infSt op newLeaf (Or.inr ⟨uI', huI, hbI⟩)
-      · rw [hc.infStash] at hqs
-        cases hqs
-      · exact huZ (onPath_of_isAncestor (hc.anc _ u0 uZ' hu0b ⟨bZ, hbZ, hbZa⟩) hu0)
-    rw [houtI uI' huIf] at hbI
-    exact hc.anc _ uI' uZ' ⟨bI, hbI, rfl⟩ ⟨bZ, hbZ, hbZa⟩
+      exact (evictPath_spec (Val := Val) none oldLeaf pm' _ _ fun _ => by
+          simp [oldLeaf]).deepest_none
+        rfl bI uI'.level (List.mem_finRange _) (eq_pathNode_of_onPath huI ▸ hbI)
+        uZ'.level (List.mem_finRange _) (eq_pathNode_of_onPath huZ ▸ htrZ)
+    · exact by_contra fun hgt => huI
+        (onPath_of_isAncestor (isAncestor_of_onPath_of_le htrI htrZ (by omega)) huZ)
+  · rw [oramStep_out (some Z) zSt op newLeaf (hc.posMap_eq.symm ▸ Bool.eq_false_iff.mpr huZ)] at hbZ
+    have huIf : onPath oldLeaf uI' = false := Bool.eq_false_iff.mpr fun huI =>
+      (oramStep_src none infSt op newLeaf (Or.inr ⟨uI', huI, hbI⟩)).elim
+        (fun ⟨_, hqs, _⟩ => by simp [hc.infStash] at hqs)
+        fun ⟨u0, hu0, hu0b⟩ => huZ (onPath_of_isAncestor (hc.anc _ u0 uZ' hu0b ⟨bZ, hbZ, hbZa⟩) hu0)
+    exact hc.anc _ uI' uZ' ⟨bI, oramStep_out none infSt op newLeaf huIf ▸ hbI, rfl⟩ ⟨bZ, hbZ, hbZa⟩
 
 private lemma oramStep_coupled_full {L N Z : ℕ} {Val : Type*} [Inhabited Val]
     {mem : Fin N → Val} {zSt infSt : PathORAMState L N Val} (hc : CoupledStates Z mem zSt infSt)
@@ -564,59 +445,44 @@ private lemma oramStep_coupled_full {L N Z : ℕ} {Val : Type*} [Inhabited Val]
   set pm' := Function.update infSt.posMap op.addr newLeaf
   set zSt' := (oramStep (some Z) zSt op newLeaf).state
   set infSt' := (oramStep none infSt op newLeaf).state
-  have houtZ : ∀ v, onPath oldLeaf v = false → zSt'.tree v = zSt.tree v := fun v hv =>
-    oramStep_out (some Z) zSt op newLeaf (by rwa [hc.posMap_eq])
-  have houtI : ∀ v, onPath oldLeaf v = false → infSt'.tree v = infSt.tree v := fun v hv =>
-    oramStep_out none infSt op newLeaf hv
   dsimp only
   rintro a uI' v ⟨bI, hbI, rfl⟩ hvu hby
   by_cases hv : onPath oldLeaf v = true
-  · have hvpos : ∀ q : Block N Val, q.addr = bI.addr →
-        onPath (pm' q.addr) (pathNode oldLeaf v.level) = true := fun q hq => by
-      rw [hq, ← eq_pathNode_of_onPath hv]
-      exact onPath_of_isAncestor hvu (hiInv'.tree_mem uI' bI hbI).1
-    dsimp only [zSt', oramStep]
-    rw [hc.posMap_eq, eq_pathNode_of_onPath hv]
+  · have hvpos : onPath (pm' bI.addr) (pathNode oldLeaf v.level) = true :=
+      eq_pathNode_of_onPath hv ▸ onPath_of_isAncestor hvu (hiInv'.tree_mem uI' bI hbI).1
+    dsimp only [zSt', oramStep, inStash, inBucket] at hby ⊢
+    rw [hc.posMap_eq] at hby ⊢
+    rw [eq_pathNode_of_onPath hv]
     have hby' := fun pool => (evictPath_spec (some Z) oldLeaf pm' pool
-      (fun u => if onPath oldLeaf u then [] else zSt.tree u)
-      fun _ => by simp only [onPath_pathNode, ↓reduceIte]).bypass_full Z rfl
-    rcases hby with ⟨bZ, hbZ, hbZa⟩ | ⟨uZ', ⟨bZ, hbZ, hbZa⟩, hne, huv⟩
-    · exact hby' _ bZ v.level (List.mem_finRange _) (hvpos bZ hbZa) (Or.inl (by
-        dsimp only [zSt', oramStep] at hbZ
-        rwa [hc.posMap_eq] at hbZ))
-    · have huv' := huv
-      rw [isAncestor, decide_eq_true_eq] at huv'
-      exact hby' _ bZ v.level (List.mem_finRange _) (hvpos bZ hbZa) (Or.inr
-        ⟨uZ'.level, List.mem_finRange _,
-          lt_of_le_of_ne huv'.1 fun he => hne (isAncestor_eq_of_level_eq huv he), by
-            dsimp only [zSt', oramStep] at hbZ
-            rwa [hc.posMap_eq, eq_pathNode_of_onPath (onPath_of_isAncestor huv hv)] at hbZ⟩)
-  · have huIf := Bool.eq_false_iff.mpr fun h => hv (onPath_of_isAncestor hvu h)
-    rw [houtI uI' huIf] at hbI
-    rw [houtZ v (Bool.eq_false_iff.mpr hv)]
-    have hdone : ∀ {bZ : Block N Val}, bZ.addr = bI.addr →
-        (bZ ∈ zSt'.stash ∨ ∃ u0, onPath (zSt.posMap op.addr) u0 = true ∧ bZ ∈ zSt'.tree u0) →
-        (zSt.tree v).length = Z := fun {bZ} hbZa hsrc => by
-      have hb := oramStep_src (some Z) zSt op newLeaf hsrc
-      rw [hbZa] at hb
-      rcases hb with h | ⟨u0, hu0, hb0⟩
-      · exact hc.full _ uI' v ⟨bI, hbI, rfl⟩ hvu (Or.inl h)
-      · rw [hc.posMap_eq] at hu0
-        have hu0I := hc.anc _ uI' u0 ⟨bI, hbI, rfl⟩ hb0
-        have hlt : u0.level.val < v.level.val := by
-          by_contra hge
-          exact hv (onPath_of_isAncestor (isAncestor_total_of_ancestor hvu hu0I (by omega)) hu0)
-        exact hc.full _ uI' v ⟨bI, hbI, rfl⟩ hvu (Or.inr ⟨u0, hb0,
-          fun heq => by
-            subst heq
-            omega,
-          isAncestor_total_of_ancestor hu0I hvu (Nat.le_of_lt hlt)⟩)
-    rcases hby with ⟨bZ, hbZ, hbZa⟩ | ⟨uZ', ⟨bZ, hbZ, hbZa⟩, hne, huv⟩
-    · exact hdone hbZa (Or.inl hbZ)
-    · by_cases huZ : onPath oldLeaf uZ' = true
-      · exact hdone hbZa (Or.inr ⟨uZ', by rwa [hc.posMap_eq], hbZ⟩)
-      · rw [houtZ uZ' (Bool.eq_false_iff.mpr huZ)] at hbZ
-        exact hc.full _ uI' v ⟨bI, hbI, rfl⟩ hvu (Or.inr ⟨uZ', ⟨bZ, hbZ, hbZa⟩, hne, huv⟩)
+      (fun u => if onPath oldLeaf u then [] else zSt.tree u) fun _ => by simp).bypass_full Z rfl
+    exact hby.elim
+      (fun ⟨bZ, hbZ, hbZa⟩ =>
+        hby' _ bZ v.level (List.mem_finRange _) (hbZa.symm ▸ hvpos) (Or.inl hbZ))
+      fun ⟨uZ', ⟨bZ, hbZ, hbZa⟩, hne, huv⟩ => hby' _ bZ v.level (List.mem_finRange _)
+        (hbZa.symm ▸ hvpos) (Or.inr ⟨uZ'.level, List.mem_finRange _,
+          lt_of_le_of_ne (by simpa [isAncestor] using huv : _ ∧ _).1
+            fun he => hne (isAncestor_eq_of_level_eq huv he),
+          eq_pathNode_of_onPath (onPath_of_isAncestor huv hv) ▸ hbZ⟩)
+  · rw [oramStep_out none infSt op newLeaf
+      (Bool.eq_false_iff.mpr fun h => hv (onPath_of_isAncestor hvu h))] at hbI
+    rw [oramStep_out (some Z) zSt op newLeaf (hc.posMap_eq.symm ▸ Bool.eq_false_iff.mpr hv)]
+    refine hc.full _ uI' v ⟨bI, hbI, rfl⟩ hvu ?_
+    have hsrc {bZ : Block N Val} (hbZa : bZ.addr = bI.addr)
+        (hs : bZ ∈ zSt'.stash ∨ ∃ u0, onPath (zSt.posMap op.addr) u0 = true ∧ bZ ∈ zSt'.tree u0) :
+        inStash zSt bI.addr ∨ ∃ u0, inBucket zSt bI.addr u0 ∧ u0 ≠ v ∧ isAncestor u0 v = true :=
+      (hbZa ▸ oramStep_src (some Z) zSt op newLeaf hs : inStash zSt bI.addr ∨ _).imp_right
+        fun ⟨u0, hu0, hb0⟩ =>
+          let hu0I := hc.anc _ uI' u0 ⟨bI, hbI, rfl⟩ hb0
+          let hlt : u0.level.val < v.level.val := by_contra fun hge =>
+            hv (onPath_of_isAncestor (isAncestor_total_of_ancestor hvu hu0I (by omega))
+              (by rwa [hc.posMap_eq] at hu0))
+          ⟨u0, hb0, fun h => hlt.ne (congrArg (·.level.val) h),
+            isAncestor_total_of_ancestor hu0I hvu hlt.le⟩
+    exact hby.elim (fun ⟨_, hbZ, hbZa⟩ => hsrc hbZa (Or.inl hbZ))
+      fun ⟨uZ', ⟨bZ, hbZ, hbZa⟩, hne, huv⟩ => if huZ : onPath oldLeaf uZ' = true then
+        hsrc hbZa (Or.inr ⟨uZ', hc.posMap_eq.symm ▸ huZ, hbZ⟩)
+      else Or.inr ⟨uZ', ⟨bZ, oramStep_out (some Z) zSt op newLeaf
+        (by simpa [oldLeaf, hc.posMap_eq] using Bool.eq_false_iff.mpr huZ) ▸ hbZ, hbZa⟩, hne, huv⟩
 
 private lemma oramStep_coupled_preserved {L N Z : ℕ} {Val : Type*} [Inhabited Val]
     {mem : Fin N → Val} {zSt infSt : PathORAMState L N Val} (hc : CoupledStates Z mem zSt infSt)
@@ -628,48 +494,32 @@ private lemma oramStep_coupled_preserved {L N Z : ℕ} {Val : Type*} [Inhabited 
         zRes.state infRes.state := by
   obtain ⟨hzOut, hzInv', _⟩ := oramStep_invariant_preserved hc.zInv op newLeaf
   obtain ⟨hiOut, hiInv', hiSt'⟩ := oramStep_invariant_preserved hc.infInv op newLeaf
-  have hpos' : (oramStep (some Z) zSt op newLeaf).state.posMap =
-      (oramStep none infSt op newLeaf).state.posMap := by
-    simp only [oramStep, hc.posMap_eq]
-  exact ⟨by rw [hc.posMap_eq], by rw [hzOut, hiOut],
-    ⟨hzInv', hiInv', hiSt' rfl, hpos',
+  exact ⟨congrFun hc.posMap_eq _, hzOut.trans hiOut.symm,
+    ⟨hzInv', hiInv', hiSt' rfl, by simp only [oramStep, hc.posMap_eq],
       oramStep_coupled_anc hc op newLeaf, oramStep_coupled_full hc op newLeaf⟩⟩
 
-private lemma inSub_le_one {L N : ℕ} {Val : Type*} {cap : Option ℕ} {mem : Fin N → Val}
-    {st : PathORAMState L N Val} (hinv : ORAMInvariant cap mem st) (v : PathNode L) (a : Fin N) :
-    (∑ u : PathNode L, if isAncestor v u then (st.tree u).countP (fun b => b.addr == a) else 0) ≤
-      1 := by
-  have huniq := hinv.count_eq_one a
-  have hle := Finset.sum_le_sum fun u (_ : u ∈ Finset.univ) =>
-    (by split_ifs <;> omega :
-      (if isAncestor v u then (st.tree u).countP (fun b => b.addr == a) else 0) ≤
-        (st.tree u).countP (fun b => b.addr == a))
-  omega
-
-private lemma inSub_eq_one_iff {L N : ℕ} {Val : Type*} {cap : Option ℕ} {mem : Fin N → Val}
+open Classical in
+private lemma inSub_eq_ite {L N : ℕ} {Val : Type*} {cap : Option ℕ} {mem : Fin N → Val}
     {st : PathORAMState L N Val} (hinv : ORAMInvariant cap mem st) (v : PathNode L) (a : Fin N) :
     (∑ u : PathNode L, if isAncestor v u then (st.tree u).countP (fun b => b.addr == a) else 0) =
-      1 ↔ ∃ u, isAncestor v u = true ∧ inBucket st a u := by
-  have hle1 := inSub_le_one hinv v a
-  constructor
-  · intro heq
-    have hne0 : (∑ u : PathNode L,
-        if isAncestor v u then (st.tree u).countP (fun b => b.addr == a) else 0) ≠ 0 := by
-      rw [heq]
-      omega
-    obtain ⟨u, _, hu⟩ := Finset.exists_ne_zero_of_sum_ne_zero hne0
-    split_ifs at hu with hvu
-    · obtain ⟨b, hb, hba⟩ := List.countP_pos_iff.mp (Nat.pos_of_ne_zero hu)
-      exact ⟨u, hvu, b, hb, by simpa using hba⟩
-    · exact absurd rfl hu
-  · rintro ⟨u, hvu, b, hb, hba⟩
-    have hpos := (List.countP_pos_iff (p := fun q : Block N Val => q.addr == a)).mpr
-      ⟨b, hb, by simp [hba]⟩
-    have hs := Finset.single_le_sum (f := fun w : PathNode L =>
+      if ∃ u, isAncestor v u = true ∧ inBucket st a u then 1 else 0 := by
+  split_ifs with h
+  · obtain ⟨u, hvu, b, hb, hba⟩ := h
+    have hpos : 0 < (st.tree u).countP (fun q => q.addr == a) :=
+      List.countP_pos_iff.mpr ⟨b, hb, by simp [hba]⟩
+    have hlo := Finset.single_le_sum (f := fun w : PathNode L =>
         if isAncestor v w then (st.tree w).countP (fun b => b.addr == a) else 0)
       (fun _ _ => Nat.zero_le _) (Finset.mem_univ u)
-    simp only [hvu, ↓reduceIte] at hs
+    have hhi := Finset.sum_le_sum (s := Finset.univ) fun w _ =>
+      show (if isAncestor v w then (st.tree w).countP (fun b => b.addr == a) else 0) ≤
+        (st.tree w).countP (fun b => b.addr == a) by split_ifs <;> omega
+    have := hinv.count_eq_one a
+    simp only [hvu, ↓reduceIte] at hlo
     omega
+  · exact Finset.sum_eq_zero fun u _ => by
+      split_ifs with hvu
+      · exact List.countP_eq_zero.mpr fun b hb => by simpa using fun hba => h ⟨u, hvu, b, hb, hba⟩
+      · rfl
 
 private def subtreeCount {L N : ℕ} {Val : Type*} (st : PathORAMState L N Val)
     (v : PathNode L) : ℕ :=
@@ -688,18 +538,11 @@ private lemma coupled_subtreeCount_le {L N Z : ℕ} {Val : Type*} {mem : Fin N �
     subtreeCount zSt v ≤ subtreeCount infSt v := by
   rw [subtreeCount_eq_sum_countP, subtreeCount_eq_sum_countP]
   refine Finset.sum_le_sum fun a _ => ?_
-  have hz1 := inSub_le_one hc.zInv v a
-  have hi1 := inSub_le_one hc.infInv v a
-  by_cases hz : (∑ u : PathNode L,
-      if isAncestor v u then (zSt.tree u).countP (fun b => b.addr == a) else 0) = 0
-  · omega
-  obtain ⟨uZ, hvuZ, hbuZ⟩ := (inSub_eq_one_iff hc.zInv v a).mp (by omega)
-  obtain ⟨_, hb, _⟩ | ⟨uI, hbuI⟩ := oramInv_exists_loc hc.infInv a
-  · rw [hc.infStash] at hb
-    cases hb
-  · have h1 := (inSub_eq_one_iff hc.infInv v a).mpr
-      ⟨uI, isAncestor_trans hvuZ (hc.anc a uI uZ hbuI hbuZ), hbuI⟩
-    omega
+  rw [inSub_eq_ite hc.zInv, inSub_eq_ite hc.infInv]
+  split_ifs with hz hi <;> try omega
+  obtain ⟨uZ, hvuZ, hbuZ⟩ := hz
+  exact (oramInv_exists_loc hc.infInv a).elim (fun ⟨_, hb, _⟩ => by simp [hc.infStash] at hb)
+    fun ⟨uI, hbuI⟩ => absurd ⟨uI, isAncestor_trans hvuZ (hc.anc a uI uZ hbuI hbuZ), hbuI⟩ hi
 
 private lemma coupled_subtreeCount_lt_full {L N Z : ℕ} {Val : Type*} {mem : Fin N → Val}
     {zSt infSt : PathORAMState L N Val} (hc : CoupledStates Z mem zSt infSt) (v : PathNode L)
@@ -707,67 +550,50 @@ private lemma coupled_subtreeCount_lt_full {L N Z : ℕ} {Val : Type*} {mem : Fi
     (zSt.tree v).length = Z := by
   rw [subtreeCount_eq_sum_countP, subtreeCount_eq_sum_countP] at hlt
   obtain ⟨a, _, ha⟩ := Finset.exists_lt_of_sum_lt hlt
-  have hz1 := inSub_le_one hc.zInv v a
-  have hi1 := inSub_le_one hc.infInv v a
-  obtain ⟨uI, hvuI, hbuI⟩ := (inSub_eq_one_iff hc.infInv v a).mp (by omega)
-  obtain hst | ⟨uZ, hbuZ⟩ := oramInv_exists_loc hc.zInv a
-  · exact hc.full a uI v hbuI hvuI (Or.inl hst)
-  · have hnot : isAncestor v uZ = false := Bool.eq_false_iff.mpr fun h => by
-      have := (inSub_eq_one_iff hc.zInv v a).mpr ⟨uZ, h, hbuZ⟩
-      omega
-    have huZI := hc.anc a uI uZ hbuI hbuZ
-    have hlt' : uZ.level.val < v.level.val := by
-      by_contra hge
-      have := isAncestor_total_of_ancestor hvuI huZI (by omega)
-      simp [this] at hnot
-    exact hc.full a uI v hbuI hvuI
-      (Or.inr ⟨uZ, hbuZ,
-        fun heq => by
-          subst heq
-          omega,
-        isAncestor_total_of_ancestor huZI hvuI (Nat.le_of_lt hlt')⟩)
+  rw [inSub_eq_ite hc.zInv, inSub_eq_ite hc.infInv] at ha
+  split_ifs at ha with hz _ hi <;> try omega
+  obtain ⟨uI, hvuI, hbuI⟩ := hi
+  refine hc.full a uI v hbuI hvuI <| (oramInv_exists_loc hc.zInv a).imp_right fun ⟨uZ, hbuZ⟩ => ?_
+  have huZI := hc.anc a uI uZ hbuI hbuZ
+  have hlt' : uZ.level.val < v.level.val := by_contra fun hge =>
+    hz ⟨uZ, isAncestor_total_of_ancestor hvuI huZI (by omega), hbuZ⟩
+  exact ⟨uZ, hbuZ, fun h => hlt'.ne (congrArg (·.level.val) h),
+    isAncestor_total_of_ancestor huZI hvuI hlt'.le⟩
 
 private lemma coupled_subtree_ind {L N Z : ℕ} {Val : Type*} {mem : Fin N → Val}
     {zSt infSt : PathORAMState L N Val} (hc : CoupledStates Z mem zSt infSt) (v : PathNode L) :
     (zSt.tree v).length = ((postProcess Z infSt).tree v).length ∧
       subtreeCount infSt v - subtreeCount zSt v =
         ((postProcessPool Z infSt.tree v).drop Z).length := by
-  have hfinish : ∀ u : PathNode L,
-      (zSt.tree u).length + (subtreeCount infSt u - subtreeCount zSt u) =
-        (postProcessPool Z infSt.tree u).length →
+  have hfinish (u : PathNode L)
+      (hs : (zSt.tree u).length + (subtreeCount infSt u - subtreeCount zSt u) =
+        (postProcessPool Z infSt.tree u).length) :
       (zSt.tree u).length = ((postProcess Z infSt).tree u).length ∧
         subtreeCount infSt u - subtreeCount zSt u =
-          ((postProcessPool Z infSt.tree u).drop Z).length := fun u hs => by
-    dsimp only [postProcess]
-    have hleV := coupled_subtreeCount_le hc u
-    have hzle := hc.zInv.bucket_le Z rfl u
-    by_cases hpos : 0 < subtreeCount infSt u - subtreeCount zSt u
-    · have heq := coupled_subtreeCount_lt_full hc u (by omega)
-      simp only [List.length_take, List.length_drop]
+          ((postProcessPool Z infSt.tree u).drop Z).length := by
+    have := coupled_subtreeCount_le hc u
+    have := hc.zInv.bucket_le Z rfl u
+    simp only [postProcess, List.length_take, List.length_drop]
+    rcases lt_or_ge (subtreeCount zSt u) (subtreeCount infSt u) with h | h
+    · have := coupled_subtreeCount_lt_full hc u h
       omega
-    · have hz0 : subtreeCount infSt u - subtreeCount zSt u = 0 := by omega
-      simp only [List.length_take, List.length_drop, hz0]
-      omega
+    · omega
   induction v using PathNode.ind with
   | leaf v hvL =>
     refine hfinish v ?_
-    have hle := coupled_subtreeCount_le hc v
-    have hsz0 : subtreeCount zSt v = (zSt.tree v).length := sum_isAncestor_leaf hvL _
-    have hsi0 : subtreeCount infSt v = (infSt.tree v).length := sum_isAncestor_leaf hvL _
-    rw [postProcessPool_of_eq Z infSt.tree hvL]
-    rw [hsz0, hsi0] at hle ⊢
+    have := coupled_subtreeCount_le hc v
+    simp only [postProcessPool_of_eq Z infSt.tree hvL, subtreeCount,
+      sum_isAncestor_leaf hvL] at this ⊢
     omega
   | node v hvL ihL ihR =>
     refine hfinish v ?_
     have hsz := sum_isAncestor_split v hvL (fun u => (zSt.tree u).length)
     have hsi := sum_isAncestor_split v hvL (fun u => (infSt.tree u).length)
-    change subtreeCount zSt v = _ + subtreeCount zSt _ + subtreeCount zSt _ at hsz
-    change subtreeCount infSt v = _ + subtreeCount infSt _ + subtreeCount infSt _ at hsi
-    have hleL := coupled_subtreeCount_le hc (leftChild v hvL)
-    have hleR := coupled_subtreeCount_le hc (rightChild v hvL)
-    have hleV := coupled_subtreeCount_le hc v
-    rw [postProcessPool_of_lt Z infSt.tree hvL, List.length_append, List.length_append,
-      ← ihL.2, ← ihR.2, hsz, hsi]
+    have := coupled_subtreeCount_le hc (leftChild v hvL)
+    have := coupled_subtreeCount_le hc (rightChild v hvL)
+    have := coupled_subtreeCount_le hc v
+    simp only [postProcessPool_of_lt Z infSt.tree hvL, List.length_append, ← ihL.2, ← ihR.2]
+    dsimp only [subtreeCount] at *
     omega
 
 private lemma coupled_counts_eq {L N Z : ℕ} {Val : Type*} {mem : Fin N → Val}
@@ -775,23 +601,15 @@ private lemma coupled_counts_eq {L N Z : ℕ} {Val : Type*} {mem : Fin N → Val
     (∀ v : PathNode L, (zSt.tree v).length = ((postProcess Z infSt).tree v).length) ∧
       zSt.stash.length = (postProcess Z infSt).stash.length := by
   refine ⟨fun v => (coupled_subtree_ind hc v).1, ?_⟩
-  have hre := (coupled_subtree_ind hc (rootNode L)).2
   have htot : ∀ {cap} {st : PathORAMState L N Val}, ORAMInvariant cap mem st →
       st.stash.length + subtreeCount st (rootNode L) = N := @fun _ st hi => by
     rw [length_eq_sum_countP, subtreeCount_eq_sum_countP, ← Finset.sum_add_distrib]
-    have hs1 : ∀ a : Fin N, st.stash.countP (fun b => b.addr == a) +
-        (∑ u : PathNode L,
-          if isAncestor (rootNode L) u then (st.tree u).countP (fun b => b.addr == a) else 0) =
-        1 := fun a => by
-      simpa [isAncestor_rootNode] using hi.count_eq_one a
-    simp [hs1]
-  have htz := htot hc.zInv
-  have hti := htot hc.infInv
-  have hinf0 : infSt.stash.length = 0 := by simp [hc.infStash]
-  have hpost : (postProcess Z infSt).stash.length =
-      ((postProcessPool Z infSt.tree (rootNode L)).drop Z).length := by
-    dsimp only [postProcess]
-    rw [hc.infStash, List.nil_append]
+    simpa [isAncestor_rootNode] using
+      Finset.sum_congr rfl fun a (_ : a ∈ Finset.univ) => hi.count_eq_one a
+  have := (coupled_subtree_ind hc (rootNode L)).2
+  have := htot hc.zInv
+  have := htot hc.infInv
+  simp only [postProcess, hc.infStash, List.nil_append, List.length_nil] at *
   omega
 
 /-- **Post-processing equivalence** (`arXiv:1202.5150v3` §5.1, Lemma 1, pp. 11–12): deterministic
@@ -810,30 +628,26 @@ theorem pathORAM_eq_postProcess_infORAM {L N Z q : ℕ} {Val : Type*} [Inhabited
         (zRes.finalState.tree v).length = ((postProcess Z infRes.finalState).tree v).length) ∧
       zRes.finalState.stash.length =
         overflow Z (fun v => (infRes.finalState.tree v).length) := by
-  have hc0 : CoupledStates Z mem₀ (initPathORAMState Z pm₀ mem₀) (initInfState pm₀ mem₀) :=
-    postProcess_coupled Z (initInfState_invariant pm₀ mem₀) rfl
-  suffices hrun : ∀ (q' : ℕ) (mem : Fin N → Val) (zSt infSt : PathORAMState L N Val),
-      CoupledStates Z mem zSt infSt → ∀ (ops' : Fin q' → ORAMOp N Val)
-      (fresh' : Fin q' → Fin (2 ^ L)),
-      let zR := oramRun (some Z) zSt ops' fresh'
-      let infR := oramRun none infSt ops' fresh'
-      zR.accesses = infR.accesses ∧ zR.outputs = infR.outputs ∧
-        CoupledStates Z (evalMem mem ops').finalMem zR.finalState infR.finalState by
-    obtain ⟨hp, hv, hc⟩ := hrun q mem₀ _ _ hc0 ops fresh
-    obtain ⟨htree, hstash⟩ := coupled_counts_eq hc
-    exact ⟨hp, hv, hc.posMap_eq, htree,
-      hstash.trans (postProcess_stash_length_eq_overflow Z _ hc.infStash)⟩
-  intro q'
-  induction q' with
-  | zero =>
-    intro _ _ _ hc _ _
-    exact ⟨rfl, rfl, hc⟩
-  | succ q' ih =>
-    intro mem zSt infSt hc ops' fresh'
-    dsimp only [oramRun, evalMem]
-    obtain ⟨hacc0, hout0, hc1⟩ := oramStep_coupled_preserved hc (ops' 0) (fresh' 0)
-    obtain ⟨hp, hv, hc'⟩ := ih _ _ _ hc1 (fun i => ops' i.succ) (fun i => fresh' i.succ)
-    exact ⟨funext (Fin.cases hacc0 fun j => congrFun hp j),
-      funext (Fin.cases hout0 fun j => congrFun hv j), hc'⟩
+  have hrun : ∀ {q'} {mem} {zSt infSt : PathORAMState L N Val}, CoupledStates Z mem zSt infSt →
+      ∀ (ops' : Fin q' → ORAMOp N Val) (fresh' : Fin q' → Fin (2 ^ L)),
+      (oramRun (some Z) zSt ops' fresh').accesses = (oramRun none infSt ops' fresh').accesses ∧
+      (oramRun (some Z) zSt ops' fresh').outputs = (oramRun none infSt ops' fresh').outputs ∧
+      CoupledStates Z (evalMem mem ops').finalMem
+        (oramRun (some Z) zSt ops' fresh').finalState
+        (oramRun none infSt ops' fresh').finalState := by
+    intro q'
+    induction q' with
+    | zero => exact fun hc _ _ => ⟨rfl, rfl, hc⟩
+    | succ q' ih =>
+      intro _ _ _ hc ops' fresh'
+      obtain ⟨hacc0, hout0, hc1⟩ := oramStep_coupled_preserved hc (ops' 0) (fresh' 0)
+      obtain ⟨hp, hv, hc'⟩ := ih hc1 (fun i => ops' i.succ) (fun i => fresh' i.succ)
+      exact ⟨funext (Fin.cases hacc0 fun j => congrFun hp j),
+        funext (Fin.cases hout0 fun j => congrFun hv j), hc'⟩
+  obtain ⟨hp, hv, hc⟩ :=
+    hrun (postProcess_coupled Z (initInfState_invariant pm₀ mem₀) rfl) ops fresh
+  obtain ⟨htree, hstash⟩ := coupled_counts_eq hc
+  exact ⟨hp, hv, hc.posMap_eq, htree,
+    hstash.trans (postProcess_stash_length_eq_overflow Z _ hc.infStash)⟩
 
 end Cslib.Crypto.Protocols.ORAM.PathORAM

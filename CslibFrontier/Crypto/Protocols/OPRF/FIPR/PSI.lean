@@ -10,12 +10,11 @@ module
 public import CslibFrontier.Crypto.Protocols.OPRF.FIPR.DDHOT
 public import CslibFrontier.Crypto.Protocols.OPRF.FIPR.PRF
 
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPi
-import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.GameHop
-import CslibFrontier.Tactic.PRHL
 
 /-!
 # OPRF-Based Private Set Intersection (FIPR '05)
@@ -157,20 +156,6 @@ open Cslib Cslib.Crypto Cslib.Crypto.Protocols.MPC Cslib.Crypto.Protocols.MPC.Co
 open Cslib.Probability
 open scoped ENNReal NNReal
 
-private theorem advantage_map_le_of_eq_of_not_bad {α β : Type} (p : PMF α) (f g : α → β)
-    (bad : α → Bool) (D : β → ProbComp Bool) (h : ∀ a, bad a = false → f a = g a) :
-    Game.advantage ((p.map f).bind fun r => ProbComp.eval (D r))
-        ((p.map g).bind fun r => ProbComp.eval (D r)) ≤
-      Game.succProbability (p.bind fun a => PMF.pure (bad a)) := by
-  rw [PMF.bind_map, PMF.bind_map]
-  rhl_prob_le
-  refine Game.PRHL.approx_mono (Game.PRHL.approxCoupled_bind_up_to_bad (fun a => bad a = true)
-    (Game.PRHL.rhl_rnd_eq p) fun a _ heq hnb => ?_) ?_
-  · rw [← heq, Function.comp_apply, Function.comp_apply, h a (Bool.eq_false_iff.mpr hnb)]
-    rhl_step
-  · rw [Game.coe_succProbability_ennreal, ← PMF.bind_pure_decide_apply_true]
-    simp
-
 /-! ### Batched OPRF oracle and sequential realization -/
 
 /-- Ideal memoryless oracle world of `oprfSpec K X Y` realizing `F`. -/
@@ -206,9 +191,7 @@ abbrev seqOPRFSchedule (t : ℕ) (K X Y : Type) : Schedule 2 (oprfSpec K X Y) :=
 
 private theorem oracleRounds_seqOPRFSchedule (t : ℕ) (K X Y : Type) :
     (seqOPRFSchedule t K X Y).oracleRounds = t := by
-  induction t with
-  | zero => rfl
-  | succ t ih => simpa [seqOPRFSchedule, List.replicate_succ, Schedule.oracleRounds] using ih
+  induction t <;> simp [seqOPRFSchedule, List.replicate_succ, Schedule.oracleRounds, *]
 
 /-- `t` sequential single-query OPRF steps driven by `query` and finalized by `output`. -/
 private def seqOPRFSteps {K X Y : Type} {Out : Fin 2 → Type} : (t : ℕ) → {State : Fin 2 → Type} →
@@ -240,12 +223,11 @@ private theorem evalWith_seqOPRFSteps {K X Y : Type} {Out : Fin 2 → Type} (F :
   induction t generalizing State with
   | zero => rfl
   | succ t ih =>
-    rw [seqOPRFSteps, Steps.evalWith_oracle]
-    simp only [oprfWorld, oprfFunctionality, Functionality.ofDeterministic, ProbComp.eval_pure,
-      PMF.pure_bind, ih, PMF.pure_map]
-    refine congrArg PMF.pure (funext fun i => Prod.ext (funext fun s => funext fun hs => ?_) rfl)
-    subst hs
-    rfl
+    simp only [seqOPRFSteps, Steps.evalWith_oracle, oprfWorld, oprfFunctionality,
+      Functionality.ofDeterministic, ProbComp.eval_pure, PMF.pure_bind, ih, PMF.pure_map]
+    exact congrArg PMF.pure (funext fun i => Prod.ext (funext fun _ => funext fun hs => by
+      cases hs
+      rfl) rfl)
 
 private theorem outputAt_seqOPRFSteps {K X Y : Type} {Out : Fin 2 → Type}
     (t : ℕ) {State : Fin 2 → Type}
@@ -292,29 +274,20 @@ theorem evalWith_seqBatchOPRF (t : ℕ) {K X Y : Type} (F : K → X → Y)
       PMF.pure (fun i => ⟨x i, (), seqOPRFReceived t i
         (oprfVecRoundAnswers i (batchOPRFAnswer (t := t) F x i))⟩,
         batchOPRFAnswer (t := t) F x) := by
-  have hq : ∀ i, (fun j => oprfAnswer F (fun s =>
-      Fin.cases (motive := fun s => (batchOPRFSpec t K X Y).Query () s × Unit →
-        (oprfSpec K X Y).Query () s) (fun st => st.1) (fun _ st => st.1 j) s (x s, ())) i) =
-      oprfVecRoundAnswers i (batchOPRFAnswer (t := t) F x i) := fun i => by
-    induction i using Fin.cases with
-    | zero => rfl
-    | succ i =>
-      fin_cases i
-      rfl
   rw [Protocol.evalWith_eq, seqBatchOPRF, ProbComp.eval_pi_pure, PMF.pure_bind]
-  simp only [evalWith_seqOPRFSteps, PMF.pure_map, hq]
-  exact congrArg PMF.pure (Prod.ext rfl (funext fun i =>
-    (outputAt_seqOPRFSteps t _ _ i _ _).trans (by induction i using Fin.cases <;> rfl)))
+  simp only [evalWith_seqOPRFSteps, PMF.pure_map]
+  refine congrArg PMF.pure (Prod.ext (funext fun i => ?_) (funext fun i =>
+    (outputAt_seqOPRFSteps t _ _ i _ _).trans (by fin_cases i <;> rfl)))
+  fin_cases i <;> rfl
 
 /-- Exact zero-error semi-honest privacy of `seqBatchOPRF` in `oprfWorld F` across all coalitions.
 -/
 theorem perfectSemiHonestPrivate_seqBatchOPRF (t : ℕ) {K X Y : Type} (F : K → X → Y) :
     PerfectSemiHonestPrivate (seqBatchOPRF t K X Y) (oprfWorld F)
-      (batchOPRFFunctionality (t := t) F) (seqBatchOPRFSim t K X Y) := by
-  intro I x
-  rw [eval_idealJoint, Protocol.realJoint, evalWith_seqBatchOPRF]
-  simp only [batchOPRFFunctionality, Functionality.ofDeterministic, seqBatchOPRFSim,
-    PMF.pure_map, ProbComp.eval_pure, PMF.pure_bind]
+      (batchOPRFFunctionality (t := t) F) (seqBatchOPRFSim t K X Y) := fun I x => by
+  simp only [eval_idealJoint, Protocol.realJoint, evalWith_seqBatchOPRF, batchOPRFFunctionality,
+    Functionality.ofDeterministic, seqBatchOPRFSim, PMF.pure_map, ProbComp.eval_pure,
+    PMF.pure_bind]
   rfl
 
 /-! ### Ideal two-party PSI functionality -/
@@ -359,12 +332,8 @@ abbrev oprfPSISchedule (mY : ℕ) (K X G : Type) : Schedule 2 (batchOPRFSpec mY 
 private theorem allReflOracleRounds_oprfPSISchedule (mY : ℕ) (K X G : Type) :
     AllReflOracleRounds (oprfPSISchedule mY K X G) := by
   intro r hr _ _ heq _
-  rcases List.mem_cons.mp hr with rfl | hr'
-  · cases heq
-    rfl
-  · rcases List.mem_cons.mp hr' with rfl | hr''
-    · cases heq
-    · cases hr''
+  simp only [oprfPSISchedule, List.mem_cons, List.not_mem_nil, or_false] at hr
+  rcases hr with rfl | rfl <;> cases heq; rfl
 
 /-- Receiver's local output from OPRF evaluations `evals` and sender message `(T, mX)`. -/
 @[expose] def oprfPSIReceiverOut {X G : Type} [DecidableEq X] [DecidableEq G] {mY : ℕ}
@@ -430,30 +399,24 @@ theorem evalWith_oprfPSIProtocolOf {K X G : Type} [DecidableEq X] [DecidableEq G
         (fun i => ⟨x i, oprfPSICoinsOf k i,
             oprfPSIReceived (fun j => F k (x 1 j)) ((x 0).image (F k), (x 0).card) i⟩,
           oprfPSIOutputs (F k) x) := by
-  rw [Protocol.evalWith_eq]
-  have hpi : ProbComp.eval (OracleComp.pi (oprfPSIProtocolOf mY sampleKey F).sampleCoins) =
-      (ProbComp.eval sampleKey).map oprfPSICoinsOf := by
-    rw [OracleComp.pi_succ, OracleComp.pi_succ, OracleComp.pi_zero]
-    simp only [ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_bind, PMF.map]
-    refine congrArg (ProbComp.eval sampleKey).bind (funext fun k => ?_)
+  rw [Protocol.evalWith_eq,
+    show ProbComp.eval (OracleComp.pi (oprfPSIProtocolOf mY sampleKey F).sampleCoins) =
+      (ProbComp.eval sampleKey).map oprfPSICoinsOf by
+    have h0 : (oprfPSIProtocolOf mY sampleKey F).sampleCoins 0 = sampleKey := rfl
     have h1 : (oprfPSIProtocolOf mY sampleKey F).sampleCoins (Fin.succ 0) = pure () := rfl
-    simp only [h1, ProbComp.eval_pure, PMF.pure_bind, Function.comp_def]
-    exact congrArg PMF.pure (funext fun i => by fin_cases i <;> rfl)
-  rw [hpi, PMF.bind_map, PMF.map]
-  congr 1
-  funext k
-  have hsteps : (oprfPSIProtocolOf mY sampleKey F).steps.evalWith (batchOPRFWorld F)
-        (fun i => (x i, oprfPSICoinsOf k i)) =
-      PMF.pure (oprfPSIReceived (fun j => F k (x 1 j)) ((x 0).image (F k), (x 0).card)) := by
-    dsimp only [oprfPSIProtocolOf]
-    rw [Steps.evalWith_oracle]
-    simp only [batchOPRFWorld, batchOPRFFunctionality, Functionality.ofDeterministic,
-      ProbComp.eval_pure, PMF.pure_bind, Steps.evalWith_message, Steps.evalWith_done, PMF.pure_map]
-    exact congrArg PMF.pure (funext fun i =>
-      Prod.ext (Round.received_oracle_ext fun s _ => by fin_cases s <;> rfl) rfl)
-  dsimp only [Function.comp_def]
-  rw [hsteps, PMF.pure_map]
-  exact congrArg PMF.pure (Prod.ext rfl (funext fun i => by fin_cases i <;> rfl))
+    rw [OracleComp.pi_succ, OracleComp.pi_succ, OracleComp.pi_zero]
+    simp only [h0, h1, ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure,
+      PMF.pure_bind, PMF.map, Function.comp_def]
+    exact congrArg (PMF.bind _) (funext fun k => congrArg PMF.pure (funext fun i => by
+      fin_cases i <;> rfl)), PMF.bind_map, PMF.map]
+  refine congrArg (PMF.bind _) (funext fun k => ?_)
+  simp only [Function.comp_def, oprfPSIProtocolOf, Steps.evalWith_oracle, batchOPRFWorld,
+    batchOPRFFunctionality, Functionality.ofDeterministic, ProbComp.eval_pure, PMF.pure_bind,
+    Steps.evalWith_message, Steps.evalWith_done, PMF.pure_map]
+  exact congrArg PMF.pure (Prod.ext (funext fun i =>
+    PartyView.ext rfl rfl (Prod.ext
+      (Round.received_oracle_ext fun s _ => by fin_cases s <;> rfl) rfl))
+    (funext fun i => by fin_cases i <;> rfl))
 
 /-- OPRF-PSI protocol instantiated with the unit-exponent Naor–Reingold PRF `nrUnitEval g`. -/
 noncomputable def oprfPSIProtocol {G : Type} [AddCommGroup G] [DecidableEq G]
@@ -490,10 +453,10 @@ theorem oprfPSI_subset_output {X G : Type} [DecidableEq X] [DecidableEq G] {mY :
     Xset ∩ Finset.univ.image y ⊆
       (oprfPSIReceiverOut y (fun j => f (y j)) (Xset.image f, Xset.card)).1 := by
   intro a ha
-  rcases Finset.mem_inter.mp ha with ⟨haX, haY⟩
-  rcases Finset.mem_image.mp haY with ⟨j, _, rfl⟩
-  exact Finset.mem_image.mpr ⟨j, Finset.mem_filter.mpr
-    ⟨Finset.mem_univ j, Finset.mem_image_of_mem f haX⟩, rfl⟩
+  simp only [oprfPSIReceiverOut, Finset.mem_inter, Finset.mem_image, Finset.mem_filter,
+    Finset.mem_univ, true_and] at ha ⊢
+  obtain ⟨haX, j, rfl⟩ := ha
+  exact ⟨j, ⟨_, haX, rfl⟩, rfl⟩
 
 /-- Exact correctness outside cross-collisions: if `¬ HasPSICrossCollision f Xset y`, then the
 receiver's computed output equals `(Xset ∩ Finset.univ.image y, Xset.card)` identically. -/
@@ -502,14 +465,12 @@ theorem oprfPSI_output_eq_of_no_cross_collision {X G : Type} [DecidableEq X] [De
     (hnc : ¬ HasPSICrossCollision f Xset y) :
     oprfPSIReceiverOut y (fun j => f (y j)) (Xset.image f, Xset.card) =
       (Xset ∩ Finset.univ.image y, Xset.card) := by
-  refine Prod.ext (Finset.Subset.antisymm ?_ (oprfPSI_subset_output f Xset y)) rfl
-  intro a ha
-  rcases Finset.mem_image.mp ha with ⟨j, hj, rfl⟩
-  rcases Finset.mem_filter.mp hj with ⟨_, hmem⟩
-  rcases Finset.mem_image.mp hmem with ⟨x, hxX, hfx⟩
-  refine Finset.mem_inter.mpr ⟨?_, Finset.mem_image_of_mem y (Finset.mem_univ j)⟩
-  by_contra hnot
-  exact hnc ⟨j, hnot, x, hxX, hfx.symm⟩
+  refine Prod.ext (Finset.Subset.antisymm (fun a ha => ?_) (oprfPSI_subset_output f Xset y)) rfl
+  simp only [oprfPSIReceiverOut, Finset.mem_image, Finset.mem_filter, Finset.mem_univ,
+    true_and] at ha
+  obtain ⟨j, ⟨x, hxX, hfx⟩, rfl⟩ := ha
+  exact Finset.mem_inter.mpr ⟨by_contra fun h => hnc ⟨j, h, x, hxX, hfx.symm⟩,
+    Finset.mem_image_of_mem y (Finset.mem_univ j)⟩
 
 /-- Full 2-party output equality outside cross-collisions. -/
 theorem oprfPSIOutputs_eq_psiAnswer_of_no_cross_collision {X G : Type} [DecidableEq X]
@@ -517,8 +478,7 @@ theorem oprfPSIOutputs_eq_psiAnswer_of_no_cross_collision {X G : Type} [Decidabl
     (hnc : ¬ HasPSICrossCollision f (x 0) (x 1)) : oprfPSIOutputs f x = psiAnswer x := by
   funext i
   fin_cases i
-  · rfl
-  · exact oprfPSI_output_eq_of_no_cross_collision f (x 0) (x 1) hnc
+  exacts [rfl, oprfPSI_output_eq_of_no_cross_collision f (x 0) (x 1) hnc]
 
 /-- Random-function birthday cross-collision bound: under a uniform random function
 `R : X → ZMod q` composed with an injective scalar map `c ↦ c • g`, the cross-collision
@@ -529,23 +489,21 @@ theorem rfPSI_crossCollision_prob_le {X G : Type} [Fintype X] [DecidableEq X] [D
     Game.succProbability ((PMF.uniformOfFintype (X → ZMod q)).bind fun R =>
         psiCrossCollisionTest Xset y (fun a => R a • g)) ≤
       ((mY * Xset.card : ℕ) : ℝ≥0) / (q : ℝ≥0) := by
-  have hq0 : (q : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr (NeZero.ne q)
-  rw [← ENNReal.coe_le_coe, Game.coe_succProbability_ennreal, ENNReal.coe_div hq0, div_eq_mul_inv,
-    ENNReal.coe_natCast, ENNReal.coe_natCast]
-  change ((PMF.uniformOfFintype (X → ZMod q)).map fun R =>
-      decide (HasPSICrossCollision (fun a => R a • g) Xset y)) true ≤ _
+  rw [Game.succProbability_le_iff_apply_true_le,
+    ENNReal.coe_div (Nat.cast_ne_zero.mpr (NeZero.ne q)), div_eq_mul_inv, ENNReal.coe_natCast,
+    ENNReal.coe_natCast]
   refine (PMF.map_true_le_sum (PMF.uniformOfFintype (X → ZMod q))
       ((Finset.univ : Finset (Fin mY)) ×ˢ Xset)
-      (F := fun p R => decide (y p.1 ∉ Xset ∧ R (y p.1) = R p.2)) fun R _ hcc => ?_).trans ?_
-  · rcases of_decide_eq_true hcc with ⟨j, hj, x, hx, heq⟩
-    exact ⟨(j, x), Finset.mem_product.mpr ⟨Finset.mem_univ j, hx⟩, decide_eq_true ⟨hj, hinj heq⟩⟩
-  · refine (Finset.sum_le_sum (g := fun _ => (q : ℝ≥0∞)⁻¹) fun p hp => ?_).trans_eq ?_
-    · by_cases hj : y p.1 ∉ Xset
+      (F := fun p R => decide (y p.1 ∉ Xset ∧ R (y p.1) = R p.2)) fun R _ hcc => by
+    rcases of_decide_eq_true hcc with ⟨j, hj, x, hx, heq⟩
+    exact ⟨(j, x), Finset.mem_product.mpr ⟨Finset.mem_univ j, hx⟩,
+      decide_eq_true ⟨hj, hinj heq⟩⟩).trans
+    ((Finset.sum_le_sum (g := fun _ => (q : ℝ≥0∞)⁻¹) fun p hp => by
+      by_cases hj : y p.1 ∉ Xset
       · have hne : y p.1 ≠ p.2 := fun h => hj (h ▸ (Finset.mem_product.mp hp).2)
         simpa only [hj, not_false_eq_true, true_and, ZMod.card, PMF.map, Function.comp_def] using
           (PMF.eval_uniformOfFintype_pi_eq_pair (α := ZMod q) hne).le
-      · simp [hj, PMF.map_apply]
-    · simp [Finset.card_product]
+      · simp [hj, PMF.map_apply]).trans_eq (by simp [Finset.card_product]))
 
 /-- Receiver output error probability of `oprfPSIProtocol` is bounded unconditionally by the
 `NRUnitKey` cross-collision probability. -/
@@ -557,13 +515,9 @@ theorem nrUnitPSI_error_prob_le_crossCollision {G : Type} [AddCommGroup G] [Deci
       Game.succProbability ((PMF.uniformOfFintype (NRUnitKey q L)).bind fun k =>
         psiCrossCollisionTest (x 0) (x 1) (nrUnitEval g k)) := by
   refine Game.succProbability_mono ?_
-  unfold oprfPSIProtocol
-  rw [evalWith_oprfPSIProtocolOf, ProbComp.eval_uniform, PMF.map_comp]
-  exact PMF.map_true_mono _ fun k _ hk => by
-    have hne : oprfPSIOutputs (nrUnitEval g k) x 1 ≠ psiAnswer x 1 := of_decide_eq_true hk
-    exact decide_eq_true <| by
-      by_contra hnc
-      exact hne (congrFun (oprfPSIOutputs_eq_psiAnswer_of_no_cross_collision _ x hnc) 1)
+  rw [oprfPSIProtocol, evalWith_oprfPSIProtocolOf, ProbComp.eval_uniform, PMF.map_comp]
+  exact PMF.map_true_mono _ fun k _ hk => decide_eq_true <| by_contra fun hnc =>
+    of_decide_eq_true hk (congrFun (oprfPSIOutputs_eq_psiAnswer_of_no_cross_collision _ x hnc) 1)
 
 /-- OPRF-PSI correctness error bound under `NRUnitKey`: receiver output error probability is at
 most the `NRUnitKey`-vs-RF advantage on `psiCrossCollisionTest` plus `(mY * (x 0).card) / q`. -/
@@ -579,14 +533,10 @@ theorem nrUnitPSI_error_prob_le {G : Type} [AddCommGroup G] [DecidableEq G]
         ((PMF.uniformOfFintype (BitString L → ZMod q)).bind fun R =>
           psiCrossCollisionTest (x 0) (x 1) (fun a => R a • g)) +
       ((mY * (x 0).card : ℕ) : ℝ≥0) / (q : ℝ≥0) := by
-  refine (nrUnitPSI_error_prob_le_crossCollision g x).trans ?_
-  have htri := Game.succProbability_le_add_of_advantage_le (le_refl (Game.advantage
-    ((PMF.uniformOfFintype (NRUnitKey q L)).bind fun k =>
-      psiCrossCollisionTest (x 0) (x 1) (nrUnitEval g k))
-    ((PMF.uniformOfFintype (BitString L → ZMod q)).bind fun R =>
-      psiCrossCollisionTest (x 0) (x 1) (fun a => R a • g))))
-  rw [add_comm] at htri
-  exact htri.trans (add_le_add le_rfl (rfPSI_crossCollision_prob_le hinj (x 0) (x 1)))
+  rw [add_comm]
+  exact (nrUnitPSI_error_prob_le_crossCollision g x).trans
+    ((Game.succProbability_le_add_of_advantage_le le_rfl).trans
+      (add_le_add (rfPSI_crossCollision_prob_le hinj (x 0) (x 1)) le_rfl))
 
 /-- Random-function function-test game over `F.Carrier d` for an arbitrary randomized test `test`.
 -/
@@ -626,10 +576,8 @@ private def psiReceiverTag {α G : Type} [DecidableEq α] [Zero G] {mY : ℕ}
 private theorem psiFirstIdx_isSome_of_mem_image {α : Type} [DecidableEq α] {mY : ℕ}
     (y : Fin mY → α) {a : α} (ha : a ∈ Finset.univ.image y) : (psiFirstIdx y a).isSome := by
   rcases Finset.mem_image.mp ha with ⟨j, _, rfl⟩
-  rw [Option.isSome_iff_ne_none]
-  intro hnone
-  have h := (List.find?_eq_none.mp hnone) j (List.mem_finRange j)
-  simp at h
+  exact Option.isSome_iff_ne_none.mpr fun h => by
+    simpa using List.find?_eq_none.mp h j (List.mem_finRange j)
 
 private theorem apply_of_psiFirstIdx_eq_some {α : Type} [DecidableEq α] {mY : ℕ}
     (y : Fin mY → α) {a : α} {j : Fin mY} (h : psiFirstIdx y a = some j) : y j = a :=
@@ -638,11 +586,8 @@ private theorem apply_of_psiFirstIdx_eq_some {α : Type} [DecidableEq α] {mY : 
 private theorem psiReceiverTag_of_fun {α G : Type} [DecidableEq α] [Zero G] {mY : ℕ}
     (y : Fin mY → α) (f : α → G) {z : α} (hz : z ∈ Finset.univ.image y) :
     psiReceiverTag y (fun j => f (y j)) z = f z := by
-  have hsome := psiFirstIdx_isSome_of_mem_image y hz
-  unfold psiReceiverTag
-  cases h : psiFirstIdx y z with
-  | none => simp [h] at hsome
-  | some j => simp [apply_of_psiFirstIdx_eq_some y h]
+  obtain ⟨j, hj⟩ := Option.isSome_iff_exists.mp (psiFirstIdx_isSome_of_mem_image y hz)
+  simp [psiReceiverTag, hj, apply_of_psiFirstIdx_eq_some y hj]
 
 section HybridPrivacy
 
@@ -704,16 +649,11 @@ theorem oprfPSI_senderView_eq_sim {K X : Type} [DecidableEq X] (mY : ℕ)
         (fun r => ({0} : Finset (Fin 2)).restrict r.1) =
       ProbComp.eval (oprfPSISimOf g q mY sampleKey F {0}
         (({0} : Finset (Fin 2)).restrict x) (({0} : Finset (Fin 2)).restrict (psiAnswer x))) := by
-  have h01 : ({0} : Finset (Fin 2)) ≠ {1} := by decide
-  rw [evalWith_oprfPSIProtocolOf, PMF.map_comp]
-  simp only [oprfPSISimOf, h01, ↓reduceDIte, ProbComp.eval_bind, ProbComp.eval_pure]
-  rw [PMF.map]
-  congr 1
-  funext k
-  dsimp only [Function.comp_def]
-  rw [restrict_singleton]
-  exact congrArg PMF.pure (congrArg singletonView
-    (PartyView.ext rfl rfl (oprfPSIReceived_zero_eq _ _ _ _)))
+  rw [evalWith_oprfPSIProtocolOf, PMF.map_comp, PMF.map]
+  simp only [oprfPSISimOf, show ({0} : Finset (Fin 2)) ≠ {1} by decide, ↓reduceDIte,
+    ProbComp.eval_bind, ProbComp.eval_pure, Function.comp_def, restrict_singleton]
+  exact congrArg (PMF.bind _) (funext fun _ =>
+    congrArg (PMF.pure ∘ singletonView) (PartyView.ext rfl rfl (oprfPSIReceived_zero_eq _ _ _ _)))
 
 private def psiImageEmb {α : Type} [DecidableEq α] {mY : ℕ} (y : Fin mY → α) :
     (Finset.univ.image y) ↪ Fin mY :=
@@ -728,11 +668,10 @@ private def psiImageEmb {α : Type} [DecidableEq α] {mY : ℕ} (y : Fin mY → 
 private lemma psiCanonIdx_eq_psiImageEmb {α : Type} [DecidableEq α] {mY : ℕ}
     (y : Fin mY → α) (j : Fin mY) :
     psiCanonIdx y j = psiImageEmb y ⟨y j, Finset.mem_image_of_mem y (Finset.mem_univ j)⟩ := by
-  have hsome := psiFirstIdx_isSome_of_mem_image y (Finset.mem_image_of_mem y (Finset.mem_univ j))
-  dsimp only [psiCanonIdx, psiImageEmb, Function.Embedding.coeFn_mk]
-  cases h : psiFirstIdx y (y j) with
-  | none => simp [h] at hsome
-  | some j₀ => exact Option.some.inj ((Option.some_get hsome).trans h).symm
+  obtain ⟨j₀, hj₀⟩ := Option.isSome_iff_exists.mp
+    (psiFirstIdx_isSome_of_mem_image y (Finset.mem_image_of_mem y (Finset.mem_univ j)))
+  change (psiFirstIdx y (y j)).getD j = (psiFirstIdx y (y j)).get _
+  simp [hj₀]
 
 private def psiDomainSplitEmb {α : Type} [DecidableEq α] (Xset Y : Finset α) :
     Y ⊕ (Xset \ Y : Finset α) ↪ α :=
@@ -753,65 +692,46 @@ theorem rfPSI_receiverView_eq_sim {X : Type} [Fintype X] [DecidableEq X] (mY : �
           ((x 0).image (fun a => R a • g), (x 0).card) 1⟩ :
           PartyView (PSIIn X mY) (oprfPSICoins K) (oprfPSISchedule mY K X G) 1)) =
       ProbComp.eval (psiReceiverSim g q mY K (x 1) (psiAnswer x 1)) := by
-  let Xset := x 0
-  let y := x 1
-  let Y := Finset.univ.image y
-  let Z := Xset ∩ Y
-  let D := Xset \ Y
-  have hcardD : Fintype.card D = Xset.card - Z.card :=
-    (Fintype.card_coe D).trans (Nat.eq_sub_of_add_eq (Finset.card_sdiff_add_card_inter Xset Y))
-  let eD : Fin (Xset.card - Z.card) ≃ D := (Fintype.equivFinOfCardEq hcardD).symm
+  let Y := Finset.univ.image (x 1)
+  let D := x 0 \ Y
+  let eD : Fin ((x 0).card - (x 0 ∩ Y).card) ≃ D := (Fintype.equivFinOfCardEq
+    ((Fintype.card_coe D).trans
+      (Nat.eq_sub_of_add_eq (Finset.card_sdiff_add_card_inter (x 0) Y)))).symm
   let build (rY : Y → ZMod q) (rD : D → ZMod q) :
       PartyView (PSIIn X mY) (oprfPSICoins K) (oprfPSISchedule mY K X G) 1 :=
-    let evals : Fin mY → G := fun j => rY ⟨y j, Finset.mem_image_of_mem y (Finset.mem_univ j)⟩ • g
-    ⟨y, (), oprfPSIReceived evals
-      (Z.image (psiReceiverTag y evals) ∪ Finset.univ.image (fun b : D => rD b • g), Xset.card) 1⟩
-  have hLHS : (PMF.uniformOfFintype (X → ZMod q)).map (fun R =>
-        (⟨y, (), oprfPSIReceived (K := K) (fun j => R (y j) • g)
-          (Xset.image (fun a => R a • g), Xset.card) 1⟩ :
-          PartyView (PSIIn X mY) (oprfPSICoins K) (oprfPSISchedule mY K X G) 1)) =
-      (PMF.uniformOfFintype (Y → ZMod q)).bind fun rY =>
-        (PMF.uniformOfFintype (D → ZMod q)).map fun rD => build rY rD := by
-    rw [show (fun R : X → ZMod q => (⟨y, (), oprfPSIReceived (K := K) (fun j => R (y j) • g)
-          (Xset.image (fun a => R a • g), Xset.card) 1⟩ :
-          PartyView (PSIIn X mY) (oprfPSICoins K) (oprfPSISchedule mY K X G) 1)) =
-        (fun f : Y ⊕ D → ZMod q => build (fun a => f (.inl a)) (fun b => f (.inr b))) ∘
-          (fun R s => R (psiDomainSplitEmb Xset Y s)) from funext fun R => PartyView.ext rfl rfl
-      (congrArg (fun T => oprfPSIReceived _ (T, Xset.card) 1) <| by
-        conv_lhs => rw [(Finset.sdiff_union_inter Xset Y).symm.trans (Finset.union_comm _ _)]
+    let evals : Fin mY → G :=
+      fun j => rY ⟨x 1 j, Finset.mem_image_of_mem (x 1) (Finset.mem_univ j)⟩ • g
+    ⟨x 1, (), oprfPSIReceived evals
+      ((x 0 ∩ Y).image (psiReceiverTag (x 1) evals) ∪ Finset.univ.image (fun b : D => rD b • g),
+        (x 0).card) 1⟩
+  trans (PMF.uniformOfFintype (X → ZMod q)).map
+      fun R => build (fun a => R a.val) (fun b => R b.val)
+  · refine congrArg (PMF.map · _) (funext fun R => PartyView.ext rfl rfl
+      (congrArg (fun T => oprfPSIReceived _ (T, (x 0).card) 1) <| by
+        conv_lhs => rw [(Finset.sdiff_union_inter (x 0) Y).symm.trans (Finset.union_comm _ _)]
         rw [Finset.image_union]
         refine congrArg₂ (· ∪ ·) (Finset.image_congr fun z hz =>
-            (psiReceiverTag_of_fun y (fun a => R a • g) (Finset.mem_inter.mp hz).2).symm) ?_
-        ext w
-        simp only [Finset.mem_image, Finset.mem_univ, true_and, Subtype.exists]
-        exact ⟨fun ⟨a, ha, h⟩ => ⟨a, ha, h⟩, fun ⟨a, ha, h⟩ => ⟨a, ha, h⟩⟩)]
-    rw [← PMF.map_comp, PMF.uniformOfFintype_pi_map_comp_embedding (psiDomainSplitEmb Xset Y),
-      PMF.map, ← PMF.uniformOfFintype_bind_bind_equiv
-        (Equiv.sumArrowEquivProdArrow Y D (ZMod q)).symm]
-    rfl
-  refine hLHS.trans (Eq.symm ?_)
-  change ProbComp.eval (psiReceiverSim g q mY K y (Z, Xset.card)) = _
+            (psiReceiverTag_of_fun (x 1) (fun a => R a • g) (Finset.mem_inter.mp hz).2).symm) ?_
+        exact Finset.ext fun w => by simp [D]))
+  refine (PMF.bind_uniformOfFintype_comp_prod
+      (g := fun R : X → ZMod q => (fun a : Y => R a.val, fun b : D => R b.val))
+      (by
+        rw [← PMF.uniformOfFintype_map_equiv (Equiv.sumArrowEquivProdArrow Y D (ZMod q)),
+          ← PMF.uniformOfFintype_pi_map_comp_embedding (psiDomainSplitEmb (x 0) Y), PMF.map_comp]
+        rfl)
+      (fun rY rD => PMF.pure (build rY rD))).trans (Eq.symm ?_)
+  change ProbComp.eval (psiReceiverSim g q mY K (x 1) (x 0 ∩ Y, (x 0).card)) = _
   simp only [psiReceiverSim, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure]
-  have hsim (v : Fin mY → ZMod q) (u : Fin (Xset.card - Z.card) → ZMod q) :
-      (⟨y, (), oprfPSIReceived (K := K) (fun j => v (psiCanonIdx y j) • g)
-        (Z.image (psiReceiverTag y fun j => v (psiCanonIdx y j) • g) ∪
-          Finset.univ.image (fun i => u i • g), Xset.card) 1⟩ :
-        PartyView (PSIIn X mY) (oprfPSICoins K) (oprfPSISchedule mY K X G) 1) =
-      build (fun a => v (psiImageEmb y a)) (fun b => u (eD.symm b)) := by
-    simp only [build, psiCanonIdx_eq_psiImageEmb]
-    refine PartyView.ext rfl rfl (congrArg (fun s => oprfPSIReceived _ (_ ∪ s, Xset.card) 1) ?_)
-    ext w
-    simp only [Finset.mem_image, Finset.mem_univ, true_and]
-    exact ⟨fun ⟨i, hi⟩ => ⟨eD i, by simpa using hi⟩, fun ⟨b, hb⟩ => ⟨eD.symm b, hb⟩⟩
-  have hu_eq (rY : Y → ZMod q) :
-      ((PMF.uniformOfFintype (Fin (Xset.card - Z.card) → ZMod q)).bind fun u =>
-          PMF.pure (build rY (fun b => u (eD.symm b)))) =
-        (PMF.uniformOfFintype (D → ZMod q)).map (build rY) := by
-    rw [← PMF.uniformOfFintype_pi_map_comp_embedding eD.symm.toEmbedding, PMF.map_comp, PMF.map]
-    rfl
-  simp_rw [hsim, hu_eq]
-  rw [← PMF.uniformOfFintype_pi_map_comp_embedding (psiImageEmb y), PMF.bind_map]
-  rfl
+  refine (congrArg (PMF.bind _) (funext fun v : Fin mY → ZMod q =>
+    (congrArg (PMF.bind _) (funext fun u => congrArg PMF.pure <| by
+      simp only [build, psiCanonIdx_eq_psiImageEmb]
+      refine PartyView.ext rfl rfl (congrArg (fun s => oprfPSIReceived _ (_ ∪ s, (x 0).card) 1) ?_)
+      exact Finset.ext fun w => by simpa [Finset.mem_image] using eD.exists_congr_left)).trans
+    (PMF.bind_uniformOfFintype_comp (PMF.uniformOfFintype_pi_map_comp_embedding eD.symm.toEmbedding)
+      (fun rD => PMF.pure (build (fun a => v (psiImageEmb (x 1) a)) rD))))).trans ?_
+  exact PMF.bind_uniformOfFintype_comp
+    (PMF.uniformOfFintype_pi_map_comp_embedding (psiImageEmb (x 1)))
+    (fun rY => (PMF.uniformOfFintype (D → ZMod q)).bind fun rD => PMF.pure (build rY rD))
 
 private theorem idealJoint_oprfPSISimOf_ne_receiver {K X : Type} [DecidableEq X] (mY : ℕ)
     (sampleKey : ProbComp K) (F : K → X → G) {I : Finset (Fin 2)} (h1 : I ≠ {1})
@@ -823,29 +743,22 @@ private theorem idealJoint_oprfPSISimOf_ne_receiver {K X : Type} [DecidableEq X]
          psiAnswer x) := by
   rw [eval_idealJoint]
   simp only [psiFunctionality, Functionality.ofDeterministic, ProbComp.eval_pure, PMF.pure_bind]
-  by_cases h0 : I = {0}
-  · subst h0
-    simp only [oprfPSISimOf, h1, ↓reduceDIte, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map,
-      PMF.bind_bind, PMF.pure_bind, Function.comp_def]
-    congr 1
-    funext k
-    refine congrArg PMF.pure (Prod.ext ?_ rfl)
-    rw [restrict_singleton]
-    exact congrArg singletonView (PartyView.ext rfl rfl (oprfPSIReceived_zero_eq _ _ _ _).symm)
-  · by_cases hu : I = Finset.univ
-    · subst hu
-      simp only [oprfPSISimOf, h1, h0, ↓reduceDIte, ProbComp.eval_bind, ProbComp.eval_pure,
-        PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
-      rfl
-    · have hemp : I = ∅ := by revert I h1 h0 hu; decide
-      subst hemp
-      simp only [oprfPSISimOf, h1, h0, hu, ↓reduceDIte, ProbComp.eval_pure, PMF.pure_map]
-      symm
-      rw [PMF.map]
-      refine Eq.trans ?_ (PMF.bind_const (ProbComp.eval sampleKey) _)
-      congr 1
-      funext k
-      exact congrArg PMF.pure (Prod.ext (funext fun i => nomatch i.property) rfl)
+  rcases (show I = {0} ∨ I = Finset.univ ∨ I = ∅ by revert I h1; decide) with rfl | rfl | rfl
+  · simp only [oprfPSISimOf, h1, ↓reduceDIte, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map,
+      PMF.bind_bind, PMF.pure_bind, Function.comp_def, restrict_singleton]
+    exact congrArg (PMF.bind _) (funext fun _ => congrArg PMF.pure (Prod.ext
+      (congrArg singletonView (PartyView.ext rfl rfl (oprfPSIReceived_zero_eq _ _ _ _).symm)) rfl))
+  · simp only [oprfPSISimOf, h1, show (Finset.univ : Finset (Fin 2)) ≠ {0} by decide, ↓reduceDIte,
+      ProbComp.eval_bind, ProbComp.eval_pure, PMF.map, PMF.bind_bind, PMF.pure_bind,
+      Function.comp_def]
+    rfl
+  · simp only [oprfPSISimOf, h1, show (∅ : Finset (Fin 2)) ≠ {0} by decide,
+      show (∅ : Finset (Fin 2)) ≠ Finset.univ by decide, ↓reduceDIte, ProbComp.eval_pure,
+      PMF.map, PMF.pure_bind, Function.comp_def]
+    symm
+    refine Eq.trans ?_ (PMF.bind_const (ProbComp.eval sampleKey) _)
+    exact congrArg (PMF.bind _) (funext fun _ =>
+      congrArg PMF.pure (Prod.ext (funext fun i => nomatch i.property) rfl))
 
 private theorem idealJoint_oprfPSISimOf_receiver {K X : Type} [Fintype X] [DecidableEq X] (mY : ℕ)
     (sampleKey : ProbComp K) (F : K → X → G) (x : (i : Fin 2) → PSIIn X mY i) :
@@ -855,16 +768,21 @@ private theorem idealJoint_oprfPSISimOf_receiver {K X : Type} [Fintype X] [Decid
           ((x 0).image (fun a => R a • g), (x 0).card) 1⟩ :
           PartyView (PSIIn X mY) (oprfPSICoins K) (oprfPSISchedule mY K X G) 1),
          psiAnswer x) := by
-  rw [eval_idealJoint]
-  simp only [psiFunctionality, Functionality.ofDeterministic, ProbComp.eval_pure, PMF.pure_bind,
-    oprfPSISimOf, ↓reduceDIte, ProbComp.eval_bind]
-  have h1 : (({1} : Finset (Fin 2)).restrict x ⟨1, by simp⟩) = x 1 := rfl
-  have h2 : (({1} : Finset (Fin 2)).restrict (psiAnswer x) ⟨1, by simp⟩) = psiAnswer x 1 := rfl
-  have hbind : (ProbComp.eval (psiReceiverSim g q mY K (x 1) (psiAnswer x 1))).bind
-        (fun a => PMF.pure (singletonView a)) =
-      (ProbComp.eval (psiReceiverSim g q mY K (x 1) (psiAnswer x 1))).map singletonView := rfl
-  rw [h1, h2, hbind, ← rfPSI_receiverView_eq_sim g q mY K x, PMF.map_comp, PMF.map_comp]
+  simp only [eval_idealJoint, psiFunctionality, Functionality.ofDeterministic, ProbComp.eval_pure,
+    PMF.pure_bind, oprfPSISimOf, ↓reduceDIte, ProbComp.eval_bind]
+  change ((ProbComp.eval (psiReceiverSim g q mY K (x 1) (psiAnswer x 1))).map singletonView).map
+      (·, psiAnswer x) = _
+  rw [← rfPSI_receiverView_eq_sim g q mY K x, PMF.map_comp, PMF.map_comp]
   rfl
+
+omit [AddCommGroup G] in
+private theorem realJoint_oprfPSIProtocolOf_receiver {K X : Type} [DecidableEq X] (mY : ℕ)
+    (sampleKey : ProbComp K) (F : K → X → G) (x : (i : Fin 2) → PSIIn X mY i) :
+    (oprfPSIProtocolOf mY sampleKey F).realJoint (batchOPRFWorld F) {1} x =
+      (ProbComp.eval sampleKey).map fun k => oprfPSIReceiverJoint (K := K) (F k) x := by
+  rw [Protocol.realJoint, evalWith_oprfPSIProtocolOf, PMF.map_comp]
+  exact congrArg (PMF.map · _) (funext fun _ => by
+    simp only [Function.comp_def, Prod.map_apply, id_eq, restrict_singleton, oprfPSIReceiverJoint])
 
 private theorem advantage_oprfPSIProtocolOf_ne_receiver_le {K X : Type} [DecidableEq X]
     (mY : ℕ) (sampleKey : ProbComp K) (F : K → X → G) {I : Finset (Fin 2)} (h1 : I ≠ {1})
@@ -875,20 +793,15 @@ private theorem advantage_oprfPSIProtocolOf_ne_receiver_le {K X : Type} [Decidab
         (oprfPSISimOf g q mY sampleKey F I) x D ≤
       Game.succProbability ((ProbComp.eval sampleKey).bind fun k =>
         psiCrossCollisionTest (x 0) (x 1) (F k)) := by
-  have hreal : (oprfPSIProtocolOf mY sampleKey F).realJoint (batchOPRFWorld F) I x =
-      (ProbComp.eval sampleKey).map fun k =>
-        (I.restrict fun i => ⟨x i, oprfPSICoinsOf k i,
-          oprfPSIReceived (fun j => F k (x 1 j)) ((x 0).image (F k), (x 0).card) i⟩,
-         oprfPSIOutputs (F k) x) := by
-    unfold Protocol.realJoint
-    rw [evalWith_oprfPSIProtocolOf, PMF.map_comp]
-    rfl
-  unfold semiHonestAdvantage
-  rw [ProbComp.eval_bind, idealJoint_oprfPSISimOf_ne_receiver g q mY sampleKey F h1 x, hreal]
-  exact advantage_map_le_of_eq_of_not_bad (ProbComp.eval sampleKey) _ _
-    (fun k => decide (HasPSICrossCollision (F k) (x 0) (x 1))) D
-    (fun k hk => Prod.ext rfl
-      (oprfPSIOutputs_eq_psiAnswer_of_no_cross_collision _ x (by simpa using hk)).symm)
+  rw [semiHonestAdvantage, ProbComp.eval_bind,
+    idealJoint_oprfPSISimOf_ne_receiver g q mY sampleKey F h1 x, Protocol.realJoint,
+    evalWith_oprfPSIProtocolOf, PMF.map_comp, PMF.bind_map, PMF.bind_map]
+  simpa only [psiCrossCollisionTest, Bool.false_eq_true, ↓reduceIte, Game.advantage_self,
+    add_zero] using Game.advantage_bind_split_bad (ProbComp.eval sampleKey)
+      (fun k => decide (HasPSICrossCollision (F k) (x 0) (x 1))) (fun _ => false) _ _
+      fun k hk _ => by
+        simp only [Function.comp_def, Prod.map_apply, id_eq,
+          oprfPSIOutputs_eq_psiAnswer_of_no_cross_collision _ x (by simpa using hk)]
 
 private theorem advantage_oprfPSISimOf_receiver_rf_le {K X : Type} [Fintype X] [DecidableEq X]
     (mY : ℕ) (hinj : Function.Injective fun c : ZMod q => c • g)
@@ -902,19 +815,14 @@ private theorem advantage_oprfPSISimOf_receiver_rf_le {K X : Type} [Fintype X] [
       ((PMF.uniformOfFintype (X → ZMod q)).bind fun R =>
         ProbComp.eval (D (oprfPSIReceiverJoint (K := K) (fun a => R a • g) x))) ≤
       ((mY * (x 0).card : ℕ) : ℝ≥0) / (q : ℝ≥0) := by
-  let Rlaw := PMF.uniformOfFintype (X → ZMod q)
-  have hrf : (Rlaw.bind fun R =>
-        ProbComp.eval (D (oprfPSIReceiverJoint (K := K) (fun a => R a • g) x))) =
-      (Rlaw.map fun R => oprfPSIReceiverJoint (K := K) (fun a => R a • g) x).bind
-        fun r => ProbComp.eval (D r) := by
-    rw [PMF.bind_map]
-    rfl
-  rw [idealJoint_oprfPSISimOf_receiver g q mY sampleKey F x, hrf]
+  rw [idealJoint_oprfPSISimOf_receiver g q mY sampleKey F x, PMF.bind_map]
   refine le_trans ?_ (rfPSI_crossCollision_prob_le hinj (x 0) (x 1))
-  exact advantage_map_le_of_eq_of_not_bad Rlaw _ _
-    (fun R => decide (HasPSICrossCollision (fun a => R a • g) (x 0) (x 1))) D
-    (fun R hR => Prod.ext rfl
-      (oprfPSIOutputs_eq_psiAnswer_of_no_cross_collision _ x (by simpa using hR)).symm)
+  simpa only [psiCrossCollisionTest, Bool.false_eq_true, ↓reduceIte, Game.advantage_self,
+    add_zero] using Game.advantage_bind_split_bad (PMF.uniformOfFintype (X → ZMod q))
+      (fun R => decide (HasPSICrossCollision (fun a => R a • g) (x 0) (x 1))) (fun _ => false) _ _
+      fun R hR _ => by
+        simp only [Function.comp_def, oprfPSIReceiverJoint,
+          oprfPSIOutputs_eq_psiAnswer_of_no_cross_collision _ x (by simpa using hR)]
 
 /-- RF-world full `idealJoint` semi-honest privacy across all four coalitions: advantage is at most
 `(mY * (x 0).card) / q` for every `I : Finset (Fin 2)`. -/
@@ -923,39 +831,22 @@ theorem semiHonestAdvantage_rfPSI_le {L mY : ℕ}
     (I : Finset (Fin 2)) (x : (i : Fin 2) → PSIIn (BitString L) mY i) :
     ∀ D, semiHonestAdvantage (rfPSIProtocol g q L mY) (batchOPRFWorld (fun R a => R a • g))
         psiFunctionality I (rfPSISim g q L mY I) x D ≤
-      ((mY * (x 0).card : ℕ) : ℝ≥0) / (q : ℝ≥0) := by
-  intro D
+      ((mY * (x 0).card : ℕ) : ℝ≥0) / (q : ℝ≥0) := fun D => by
   by_cases h1 : I = {1}
   · subst h1
-    have hreal : ((rfPSIProtocol g q L mY).realJoint (batchOPRFWorld (fun R a => R a • g)) {1}
-        x).bind (fun r => ProbComp.eval (D r)) =
-        (PMF.uniformOfFintype (BitString L → ZMod q)).bind fun R =>
-          ProbComp.eval
-            (D (oprfPSIReceiverJoint (K := BitString L → ZMod q) (fun a => R a • g) x)) := by
-      unfold Protocol.realJoint rfPSIProtocol
-      rw [evalWith_oprfPSIProtocolOf, ProbComp.eval_uniform, PMF.map_comp, PMF.bind_map]
-      congr 1
-      funext R
-      simp only [Function.comp_def, Prod.map_apply, id_eq, restrict_singleton, oprfPSIReceiverJoint]
-    unfold semiHonestAdvantage
-    rw [ProbComp.eval_bind, hreal]
-    exact advantage_oprfPSISimOf_receiver_rf_le g q mY hinj
-      (ProbComp.uniform (BitString L → ZMod q)) (fun R a => R a • g) x D
-  · exact (advantage_oprfPSIProtocolOf_ne_receiver_le g q mY
-      (ProbComp.uniform (BitString L → ZMod q)) (fun R a => R a • g) h1 x D).trans (by
-      rw [ProbComp.eval_uniform]
-      exact rfPSI_crossCollision_prob_le hinj (x 0) (x 1))
+    rw [semiHonestAdvantage, ProbComp.eval_bind, rfPSIProtocol,
+      realJoint_oprfPSIProtocolOf_receiver, ProbComp.eval_uniform, PMF.bind_map]
+    exact advantage_oprfPSISimOf_receiver_rf_le g q mY hinj _ _ x D
+  · exact (advantage_oprfPSIProtocolOf_ne_receiver_le g q mY _ _ h1 x D).trans
+      (by simpa only [ProbComp.eval_uniform] using rfPSI_crossCollision_prob_le hinj (x 0) (x 1))
 
 /-- Exact distributional law of the real corrupted-receiver joint view of `oprfPSIProtocol`. -/
 theorem realJoint_oprfPSI_receiver_eq {L mY : ℕ} (x : (i : Fin 2) → PSIIn (BitString L) mY i) :
     (oprfPSIProtocol g q L mY).realJoint (batchOPRFWorld (nrUnitEval g)) {1} x =
       (PMF.uniformOfFintype (NRUnitKey q L)).map fun k =>
         oprfPSIReceiverJoint (K := NRUnitKey q L) (nrUnitEval g k) x := by
-  unfold Protocol.realJoint oprfPSIProtocol
-  rw [evalWith_oprfPSIProtocolOf, ProbComp.eval_uniform, PMF.map_comp]
-  congr 1
-  funext k
-  simp only [Function.comp_def, Prod.map_apply, id_eq, restrict_singleton, oprfPSIReceiverJoint]
+  simpa only [oprfPSIProtocol, ProbComp.eval_uniform] using
+    realJoint_oprfPSIProtocolOf_receiver mY (ProbComp.uniform (NRUnitKey q L)) (nrUnitEval g) x
 
 /-- OPRF-hybrid semi-honest privacy of `oprfPSIProtocol` for every non-receiver coalition
 `I ≠ {1}`: bounded unconditionally by the `NRUnitKey` cross-collision probability. -/
@@ -964,10 +855,8 @@ theorem semiHonestAdvantage_oprfPSI_ne_receiver_le_crossCollision {L mY : ℕ}
     ∀ D, semiHonestAdvantage (oprfPSIProtocol g q L mY) (batchOPRFWorld (nrUnitEval g))
         psiFunctionality I (oprfPSISim g q L mY I) x D ≤
       Game.succProbability ((PMF.uniformOfFintype (NRUnitKey q L)).bind fun k =>
-        psiCrossCollisionTest (x 0) (x 1) (nrUnitEval g k)) := by
-  intro D
-  unfold oprfPSIProtocol oprfPSISim
-  simpa only [ProbComp.eval_uniform] using
+        psiCrossCollisionTest (x 0) (x 1) (nrUnitEval g k)) := fun D => by
+  simpa only [oprfPSIProtocol, oprfPSISim, ProbComp.eval_uniform] using
     advantage_oprfPSIProtocolOf_ne_receiver_le g q mY (ProbComp.uniform (NRUnitKey q L))
       (nrUnitEval g) h1 x D
 
@@ -985,9 +874,8 @@ theorem advantage_oprfPSI_ideal_rf_le {L mY : ℕ}
         fun r => ProbComp.eval (D r))
       ((PMF.uniformOfFintype (BitString L → ZMod q)).bind fun R =>
         ProbComp.eval (D (oprfPSIReceiverJoint (K := NRUnitKey q L) (fun a => R a • g) x))) ≤
-      ((mY * (x 0).card : ℕ) : ℝ≥0) / (q : ℝ≥0) := by
-  unfold oprfPSISim
-  exact advantage_oprfPSISimOf_receiver_rf_le g q mY hinj
+      ((mY * (x 0).card : ℕ) : ℝ≥0) / (q : ℝ≥0) :=
+  advantage_oprfPSISimOf_receiver_rf_le g q mY hinj
     (ProbComp.uniform (NRUnitKey q L)) (nrUnitEval g) x D
 
 /-- OPRF-hybrid semi-honest receiver (`I = {1}`) privacy of `oprfPSIProtocol`: bounded by the
@@ -1008,16 +896,11 @@ theorem semiHonestAdvantage_oprfPSI_receiver_le {L mY : ℕ}
         ((PMF.uniformOfFintype (BitString L → ZMod q)).bind fun R =>
           ProbComp.eval (D (oprfPSIReceiverJoint (K := NRUnitKey q L) (fun a => R a • g) x))) +
       ((mY * (x 0).card : ℕ) : ℝ≥0) / (q : ℝ≥0) := by
-  let gRF : Game := (PMF.uniformOfFintype (BitString L → ZMod q)).bind fun R =>
-    ProbComp.eval (D (oprfPSIReceiverJoint (K := NRUnitKey q L) (fun a => R a • g) x))
-  have hmid : Game.advantage
-      ((ProbComp.eval (idealJoint psiFunctionality {1} (oprfPSISim g q L mY {1}) x)).bind
-        fun r => ProbComp.eval (D r)) gRF ≤ ((mY * (x 0).card : ℕ) : ℝ≥0) / (q : ℝ≥0) :=
-    advantage_oprfPSI_ideal_rf_le g q hinj x D
-  unfold semiHonestAdvantage
-  rw [ProbComp.eval_bind, realJoint_oprfPSI_receiver_eq, PMF.bind_map, add_comm]
+  rw [semiHonestAdvantage, ProbComp.eval_bind, realJoint_oprfPSI_receiver_eq,
+    PMF.bind_map, add_comm]
   dsimp only [Function.comp_def]
-  game_trans gRF using [hmid, (Game.advantage_comm _ _).le]
+  exact (Game.advantage_triangle _ _ _).trans
+    (add_le_add (advantage_oprfPSI_ideal_rf_le g q hinj x D) (Game.advantage_comm _ _).le)
 
 end HybridPrivacy
 
@@ -1209,28 +1092,18 @@ private theorem setupSemiHonestAdvantage_oprfPSIGroupOT_eq (setup : PMF F.Desc) 
           I (x d) (composeDistinguisher (oprfPSISeqOPRFProtocol (F.generator d) (F.order d) L mY)
             (fun _ => fiprOPRFGroupOTSim (F.generator d) (F.order d) L B) I (x d) (D d))) := by
   unfold setupSemiHonestAdvantage
-  congr 1
-  · refine PMF.bind_congr_on_support setup _ _ fun d _ => ?_
-    let Dseq := composeDistinguisher (oprfPSISeqOPRFProtocol (F.generator d) (F.order d) L mY)
-      (fun _ => fiprOPRFGroupOTSim (F.generator d) (F.order d) L B) I (x d) (D d)
-    have h1 := eval_idealJoint_composeSim_bind
-      (oprfPSISeqOPRFProtocol (F.generator d) (F.order d) L mY) psiFunctionality I
-      (oprfPSISeqOPRFSim (F.generator d) (F.order d) L mY I)
-      (fun _ => fiprOPRFGroupOTSim (F.generator d) (F.order d) L B) (x d) (D d)
-    have h2 := eval_idealJoint_composeSim_bind
-      (oprfPSIProtocol (F.generator d) (F.order d) L mY) psiFunctionality I
-      (oprfPSISim (F.generator d) (F.order d) L mY I)
-      (fun _ => seqBatchOPRFSim mY (NRUnitKey (F.order d) L) (BitString L) (F.Carrier d)) (x d) Dseq
-    simpa only [oprfPSIGroupOTSim, Dseq, ProbComp.eval_bind] using h1.trans h2
-  · refine PMF.bind_congr_on_support setup _ _ fun d hd => ?_
-    exact (Protocol.bind_realJoint_compose
-      (P := oprfPSISeqOPRFProtocol (F.generator d) (F.order d) L mY)
-      (W₁ := oprfWorld (nrUnitEval (F.generator d))) (W₂ := otWorld (F.Carrier d))
+  congr 1 <;> refine PMF.bind_congr_on_support setup _ _ fun d hd => ?_
+  · simpa only [oprfPSIGroupOTSim, ProbComp.eval_bind] using
+      (eval_idealJoint_composeSim_bind
+        (oprfPSISeqOPRFProtocol (F.generator d) (F.order d) L mY) psiFunctionality I
+        (oprfPSISeqOPRFSim (F.generator d) (F.order d) L mY I) _ (x d) (D d)).trans
+        (eval_idealJoint_composeSim_bind
+          (oprfPSIProtocol (F.generator d) (F.order d) L mY) psiFunctionality I
+          (oprfPSISim (F.generator d) (F.order d) L mY I) _ (x d) _)
+  · exact (Protocol.bind_realJoint_compose (W₁ := oprfWorld (nrUnitEval (F.generator d)))
       (fun _ => perfectSemiHonestPrivate_fiprOPRFGroupOT (F.generator_ne_zero d) (hB d hd))
       I (x d) (D d)).trans (Protocol.bind_realJoint_compose
-        (P := oprfPSIProtocol (F.generator d) (F.order d) L mY)
         (W₁ := batchOPRFWorld (nrUnitEval (F.generator d)))
-        (W₂ := oprfWorld (nrUnitEval (F.generator d)))
         (fun _ => perfectSemiHonestPrivate_seqBatchOPRF mY (nrUnitEval (F.generator d)))
         I (x d) _)
 
@@ -1247,8 +1120,7 @@ theorem advantage_oprfPSIDDHOTProb_ne_receiver_le_crossCollision (setup : PMF F.
       Game.succProbability (setup.bind fun d =>
         (PMF.uniformOfFintype (NRUnitKey (F.order d) L)).bind fun k =>
           psiCrossCollisionTest (x d 0) (x d 1) (nrUnitEval (F.generator d) k)) +
-      if I = {0} then ((mY * (L * B) : ℕ) : ℝ≥0) * (2 / 2 ^ nSec) else 0 := by
-  intro D
+      if I = {0} then ((mY * (L * B) : ℕ) : ℝ≥0) * (2 / 2 ^ nSec) else 0 := fun D => by
   have hcomp := advantage_bind_compose_ddhOTProb_refl_le_add F (fun _ => setup) nSec
     (mY * (L * B)) (fun d => oprfPSIGroupOTProtocol (F.generator d) (F.order d) L B mY)
     (fun _ => psiFunctionality) I
@@ -1259,13 +1131,10 @@ theorem advantage_oprfPSIDDHOTProb_ne_receiver_le_crossCollision (setup : PMF F.
   rw [ite_eq_right hI] at hcomp
   refine hcomp.trans (add_le_add ?_ le_rfl)
   rw [setupSemiHonestAdvantage_oprfPSIGroupOT_eq F setup L B mY hB I x _]
-  rw [← ENNReal.coe_le_coe, Game.coe_succProbability_ennreal, PMF.bind_apply]
-  refine (Game.coe_advantage_bind_le_tsum setup _ _).trans (tsum_le_tsum fun d => ?_)
-  refine mul_le_mul_of_nonneg_left ?_ zero_le
-  simpa only [semiHonestAdvantage, ProbComp.eval_bind, Game.coe_succProbability_ennreal] using
-    ENNReal.coe_le_coe.mpr
-      (semiHonestAdvantage_oprfPSI_ne_receiver_le_crossCollision (F.generator d) (F.order d) hI
-        (x d) _)
+  exact Game.advantage_bind_le_succProbability_bind_on_support setup _ _ _ fun d _ => by
+    simpa only [semiHonestAdvantage, ProbComp.eval_bind] using
+      semiHonestAdvantage_oprfPSI_ne_receiver_le_crossCollision (F.generator d) (F.order d) hI
+        (x d) _
 
 /-- Concrete setup-averaged corrupted-receiver (`I = {1}`) reduction step for
 `oprfPSIDDHOTProbProtocol` (unrestricted `ProbComp` simulator, no `IsPPTOn` certificate; tracked
@@ -1323,47 +1192,16 @@ theorem advantage_oprfPSIDDHOTProb_receiver_le (setup : ℕ → PMF F.Desc) (nSe
   refine hcomp.trans (add_le_add ?_ le_rfl)
   rw [setupSemiHonestAdvantage_oprfPSIGroupOT_eq F (setup nSec) L B mY hB {1} (x nSec) _]
   unfold setupSemiHonestAdvantage
-  let Dbatch (d : F.Desc) :=
-    composeDistinguisher (oprfPSIProtocol (F.generator d) (F.order d) L mY)
-      (fun _ => seqBatchOPRFSim mY (NRUnitKey (F.order d) L) (BitString L) (F.Carrier d))
-      {1} (x nSec d)
-      (composeDistinguisher (oprfPSISeqOPRFProtocol (F.generator d) (F.order d) L mY)
-        (fun _ => fiprOPRFGroupOTSim (F.generator d) (F.order d) L B) {1} (x nSec d)
-        (composeDistinguisher (oprfPSIGroupOTProtocol (F.generator d) (F.order d) L B mY)
-          (fun _ => F.ddhOTProbSimAll nSec d) {1} (x nSec d) (D nSec d)))
-  let mid : Game := (setup nSec).bind fun d => nrFnIdealGame F d L fun f =>
-    ProbComp.eval (Dbatch d (oprfPSIReceiverJoint (K := NRUnitKey (F.order d) L) f (x nSec d)))
-  have hreal : ((setup nSec).bind fun d =>
-        ((oprfPSIProtocol (F.generator d) (F.order d) L mY).realJoint
-          (batchOPRFWorld (nrUnitEval (F.generator d))) {1} (x nSec d)).bind
-          fun r => ProbComp.eval (Dbatch d r)) =
-      (setup nSec).bind fun d => nrUnitFnRealGame F d L fun f =>
-        ProbComp.eval
-          (Dbatch d (oprfPSIReceiverJoint (K := NRUnitKey (F.order d) L) f (x nSec d))) :=
-    PMF.bind_congr_on_support (setup nSec) _ _ fun d _ => by
-      rw [realJoint_oprfPSI_receiver_eq, PMF.bind_map]
-      rfl
-  have hmid : Game.advantage ((setup nSec).bind fun d => (ProbComp.eval (idealJoint psiFunctionality
-        {1} (oprfPSISim (F.generator d) (F.order d) L mY {1}) (x nSec d))).bind
-        fun r => ProbComp.eval (Dbatch d r)) mid ≤
-      ((mY * maxX : ℕ) : ℝ≥0) * (∑' d, setup nSec d * (F.order d : ℝ≥0∞)⁻¹).toNNReal :=
-    F.advantage_bind_le_mul_expected_inv_order (setup nSec) ((mY * maxX : ℕ) : ℝ≥0) _ _
-      fun d hd => by
-        have : Fact (F.order d).Prime := ⟨F.prime_order d⟩
-        have hrf := advantage_oprfPSISimOf_receiver_rf_le (F.generator d) (F.order d) mY
-          (smul_left_injective (ZMod (F.order d)) (F.generator_ne_zero d))
-          (ProbComp.uniform (NRUnitKey (F.order d) L)) (nrUnitEval (F.generator d))
-          (x nSec d) (Dbatch d)
-        have hmul : ((mY * (x nSec d 0).card : ℕ) : ℝ≥0) ≤ ((mY * maxX : ℕ) : ℝ≥0) := by
-          exact_mod_cast Nat.mul_le_mul_left mY (hX d hd)
-        unfold oprfPSISim
-        exact hrf.trans (div_le_div_of_nonneg_right hmul zero_le)
-  change Game.advantage _ ((setup nSec).bind fun d =>
-      ((oprfPSIProtocol (F.generator d) (F.order d) L mY).realJoint
-        (batchOPRFWorld (nrUnitEval (F.generator d))) {1} (x nSec d)).bind
-        fun r => ProbComp.eval (Dbatch d r)) ≤ _
-  rw [hreal, add_comm]
-  game_trans mid using [hmid, le_rfl]
+  simp_rw [realJoint_oprfPSI_receiver_eq, PMF.bind_map]
+  dsimp only [Function.comp_def]
+  rw [add_comm]
+  refine (Game.advantage_triangle _ _ _).trans (add_le_add ?_ (Game.advantage_comm _ _).le)
+  exact F.advantage_bind_le_mul_expected_inv_order (setup nSec) ((mY * maxX : ℕ) : ℝ≥0) _ _
+    fun d hd => by
+      have : Fact (F.order d).Prime := ⟨F.prime_order d⟩
+      exact (advantage_oprfPSI_ideal_rf_le (F.generator d) (F.order d)
+        (smul_left_injective (ZMod (F.order d)) (F.generator_ne_zero d)) (x nSec d) _).trans
+        (div_le_div_of_nonneg_right (by exact_mod_cast Nat.mul_le_mul_left mY (hX d hd)) zero_le)
 
 end ProbDDHPSI
 

@@ -18,14 +18,12 @@ public import CslibFrontier.Crypto.Protocols.Threshold.ShareMap
 public import CslibFrontier.Languages.Probabilistic.Oracle.Run
 public import CslibFrontier.Languages.Probabilistic.Vector
 public import Mathlib.Data.FinEnum
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
 import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
+import CslibFrontier.Computability.Probabilistic.Vector
 import CslibFrontier.Crypto.Game.Linear
-import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
-import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -265,17 +263,8 @@ theorem Scheme.validShareMapBool_eq_true_iff (E : Scheme Party PK VK SK M AD C S
     (pk : PK) (vk : VK) (c : C) (d : AD) (shares : Party → Option Share) :
     E.validShareMapBool pk vk c d shares = true ↔ E.ValidShareMap pk vk c d shares := by
   simp only [Scheme.validShareMapBool, Scheme.ValidShareMap, Bool.and_eq_true, decide_eq_true_eq]
-  constructor
-  · rintro ⟨hcard, hall⟩
-    refine ⟨hcard, fun i σ hi => ?_⟩
-    have h := hall i
-    rw [hi] at h
-    exact h
-  · rintro ⟨hcard, hmem⟩
-    refine ⟨hcard, fun i => ?_⟩
-    cases h : shares i with
-    | none => rfl
-    | some σ => exact hmem i σ h
+  refine and_congr_right fun _ => ⟨fun hall i σ hi => by simpa [hi] using hall i, fun hmem i => ?_⟩
+  cases h : shares i <;> simp [hmem, h]
 
 /-- Coalition-indexed share validity: `J` has cardinality `E.threshold` and every `i ∈ J` passes
 `E.shareVerify`. -/
@@ -287,16 +276,11 @@ theorem Scheme.validShareMapBool_eq_true_iff (E : Scheme Party PK VK SK M AD C S
     (pk : PK) (vk : VK) (c : C) (d : AD) (J : Finset Party) (σ : Party → Share) :
     E.ValidShareMap pk vk c d (shareMap J σ) ↔ E.ValidShareSet pk vk c d J σ := by
   simp only [Scheme.ValidShareMap, Scheme.ValidShareSet, submittedParties_shareMap]
-  constructor
-  · rintro ⟨hcard, hmem⟩
-    exact ⟨hcard, fun i hi => hmem i (σ i) (by simp [shareMap, hi])⟩
-  · rintro ⟨hcard, hmem⟩
-    refine ⟨hcard, fun i s hi => ?_⟩
-    by_cases h : i ∈ J
-    · simp only [shareMap, h, ↓reduceIte, Option.some.injEq] at hi
-      subst hi
-      exact hmem i h
-    · simp [shareMap, h] at hi
+  refine and_congr_right fun _ => ⟨fun h i hi => h i (σ i) (by simp [hi]), fun h i s hi => ?_⟩
+  by_cases hm : i ∈ J
+  · simp only [shareMap, hm, ↓reduceIte, Option.some.injEq] at hi
+    exact hi ▸ h i hm
+  · simp [shareMap, hm] at hi
 
 /-- Correctness of a per-share-verifiable threshold decryption scheme (specializing
 [BonehShoup2023] Definition 22.11, printed p. 944 / PDF p. 958): for every key tuple from
@@ -341,16 +325,10 @@ theorem Scheme.toPKEOf_correct (E : Scheme Party PK VK SK M AD C Share)
     (hcorr : E.Correct) :
     (E.toPKEOf detShareDecrypt d J).Correct := by
   intro pair hpair m c hc
-  dsimp only [Scheme.toPKEOf] at hpair hc ⊢
-  simp only [ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hpair hc
+  simp only [Scheme.toPKEOf, ProbComp.eval_bind, ProbComp.eval_pure,
+    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hpair hc ⊢
   obtain ⟨keys, hkeys, rfl⟩ := hpair
-  have hcombine := (hcorr keys hkeys m d c hc).right J hJ
-    (fun i => detShareDecrypt keys.pk (keys.sk i) c d)
-  apply hcombine
-  intro i _
-  rw [hdet]
-  simp
+  exact (hcorr keys hkeys m d c hc).right J hJ _ fun i _ => by simp [hdet]
 
 end ToPKE
 
@@ -381,9 +359,7 @@ adversarially chosen ones), every share produced by an honest party's `shareDecr
     i ∈ E.verifiedParties pk vk c d shares ↔
       ∃ σ, shares i = some σ ∧ E.shareVerify pk vk i c d σ = true := by
   simp only [Scheme.verifiedParties, Finset.mem_filter, Finset.mem_univ, true_and]
-  cases h : shares i with
-  | none => simp
-  | some σ => simp
+  cases shares i <;> simp
 
 end AccurateBlaming
 
@@ -443,16 +419,9 @@ theorem Scheme.Correct.honest_consistency (E : Scheme Party PK VK SK M AD C Shar
       E.ValidShareMap keys.pk keys.vk c d (shareMap J₂ σ₂) ∧
       E.consistencyWin keys ⟨c, d, shareMap J₁ σ₁, shareMap J₂ σ₂⟩ = false := by
   obtain ⟨hver, hcomb⟩ := hcorr keys hkeys m d c hc
-  have hv₁ : E.ValidShareMap keys.pk keys.vk c d (shareMap J₁ σ₁) := by
-    rw [E.validShareMap_shareMap_iff]
-    exact ⟨hJ₁, fun i hi => hver i (σ₁ i) (hσ₁ i hi)⟩
-  have hv₂ : E.ValidShareMap keys.pk keys.vk c d (shareMap J₂ σ₂) := by
-    rw [E.validShareMap_shareMap_iff]
-    exact ⟨hJ₂, fun i hi => hver i (σ₂ i) (hσ₂ i hi)⟩
-  refine ⟨hv₁, hv₂, ?_⟩
-  have hc₁ : E.combine keys.pk keys.vk c d (shareMap J₁ σ₁) = some m := hcomb J₁ hJ₁ σ₁ hσ₁
-  have hc₂ : E.combine keys.pk keys.vk c d (shareMap J₂ σ₂) = some m := hcomb J₂ hJ₂ σ₂ hσ₂
-  simp [Scheme.consistencyWin, hc₁, hc₂]
+  refine ⟨(E.validShareMap_shareMap_iff ..).mpr ⟨hJ₁, fun i hi => hver i _ (hσ₁ i hi)⟩,
+    (E.validShareMap_shareMap_iff ..).mpr ⟨hJ₂, fun i hi => hver i _ (hσ₂ i hi)⟩, ?_⟩
+  simp [Scheme.consistencyWin, hcomb J₁ hJ₁ σ₁ hσ₁, hcomb J₂ hJ₂ σ₂ hσ₂]
 
 /-- Sample a table indexed by a finite type `Party` from `Party → ProbComp α` via
 `OracleComp.pi`. -/
@@ -467,13 +436,9 @@ theorem mem_support_samplePartyTable_iff {α : Type} (f : Party → ProbComp α)
       ∀ p : Party, g p ∈ (ProbComp.eval (f p)).support := by
   simp only [samplePartyTable, ProbComp.eval_bind, ProbComp.eval_pure,
     PMF.mem_support_bind_iff, PMF.mem_support_pure_iff, ProbComp.mem_support_pi_iff]
-  constructor
-  · rintro ⟨vec, hvec, rfl⟩ p
-    simpa using hvec (Fintype.equivFin Party p)
-  · intro hg
-    refine ⟨fun i => g ((Fintype.equivFin Party).symm i), fun i => hg _, ?_⟩
-    funext p
-    simp
+  exact ⟨fun ⟨_, hvec, h⟩ p => h ▸ by simpa using hvec (Fintype.equivFin Party p),
+    fun hg => ⟨fun i => g ((Fintype.equivFin Party).symm i), fun i => hg _,
+      funext fun p => by simp⟩⟩
 
 section CanonicalSubset
 
@@ -485,27 +450,18 @@ order. -/
 
 omit [Fintype Party] in
 theorem canonicalSubset_subset [FinEnum Party] (k : ℕ) (S : Finset Party) :
-    canonicalSubset k S ⊆ S := by
-  intro i hi
-  simp only [canonicalSubset, List.mem_toFinset] at hi
-  have hmem := List.mem_of_mem_take hi
-  simp only [List.mem_filter, decide_eq_true_eq] at hmem
-  exact hmem.right
+    canonicalSubset k S ⊆ S := fun _ hi =>
+  of_decide_eq_true (List.mem_filter.mp (List.mem_of_mem_take (List.mem_toFinset.mp hi))).2
 
 omit [Fintype Party] in
 theorem card_canonicalSubset_eq [FinEnum Party] (k : ℕ) {S : Finset Party} (hk : k ≤ S.card) :
     (canonicalSubset k S).card = k := by
-  have hnodup : (FinEnum.toList Party).Nodup := FinEnum.nodup_toList
-  have hfiltNodup : ((FinEnum.toList Party).filter (fun i => decide (i ∈ S))).Nodup :=
-    hnodup.filter _
-  have htakeNodup : (((FinEnum.toList Party).filter (fun i => decide (i ∈ S))).take k).Nodup :=
-    hfiltNodup.take
-  have htoFinset : ((FinEnum.toList Party).filter (fun i => decide (i ∈ S))).toFinset = S := by
-    ext i
-    simp [FinEnum.mem_toList]
-  have hfiltLen : ((FinEnum.toList Party).filter (fun i => decide (i ∈ S))).length = S.card := by
-    rw [← List.toFinset_card_of_nodup hfiltNodup, htoFinset]
-  rw [canonicalSubset, List.toFinset_card_of_nodup htakeNodup, List.length_take, hfiltLen]
+  have hfilt : ((FinEnum.toList Party).filter (fun i => decide (i ∈ S))).Nodup :=
+    FinEnum.nodup_toList.filter _
+  rw [canonicalSubset, List.toFinset_card_of_nodup hfilt.take, List.length_take,
+    ← List.toFinset_card_of_nodup hfilt,
+    show ((FinEnum.toList Party).filter (fun i => decide (i ∈ S))).toFinset = S from
+      Finset.ext fun i => by simp [FinEnum.mem_toList]]
   exact Nat.min_eq_left hk
 
 end CanonicalSubset
@@ -606,67 +562,6 @@ by simulating `typedShareOracle` and `honestShares` using the full key material 
   return ⟨RobustnessOut.ciphertext out, RobustnessOut.associatedData out,
     restrictShares (RobustnessOut.targetSet out) allShares, shareMap honestSet honestShares⟩
 
-private theorem restrictShares_validShareMap {E : Scheme Party PK VK SK M AD C Share}
-    {pk : PK} {vk : VK} {c : C} {d : AD} {allShares : Party → Option Share}
-    {targetSet : Finset Party}
-    (hcard : targetSet.card = E.threshold)
-    (hsub : targetSet ⊆ E.verifiedParties pk vk c d allShares) :
-    E.ValidShareMap pk vk c d (restrictShares targetSet allShares) := by
-  have hdom : submittedParties (restrictShares targetSet allShares) = targetSet := by
-    ext i
-    simp only [mem_submittedParties, restrictShares]
-    constructor
-    · intro hi
-      by_cases hmem : i ∈ targetSet
-      · exact hmem
-      · simp [hmem] at hi
-    · intro hmem
-      have hver := (E.mem_verifiedParties pk vk c d allShares i).mp (hsub hmem)
-      rcases hver with ⟨σ, hσ, _⟩
-      simp [hmem, hσ]
-  refine ⟨by rw [hdom, hcard], fun i σ hi => ?_⟩
-  by_cases hmem : i ∈ targetSet
-  · simp only [restrictShares, hmem, ↓reduceIte] at hi
-    rcases (E.mem_verifiedParties pk vk c d allShares i).mp (hsub hmem) with ⟨σ', hσ', hv⟩
-    rw [hi] at hσ'
-    cases hσ'
-    exact hv
-  · simp [restrictShares, hmem] at hi
-
-private theorem robustnessWin_imp_consistencyWin
-    {E : Scheme Party PK VK SK M AD C Share} [FinEnum Party] [DecidableEq M]
-    (hblame : E.AccurateBlaming) {keys : KeyMaterial Party PK VK SK}
-    (hkeys : keys ∈ (ProbComp.eval E.keyGen).support) {corrupt : Finset Party}
-    (hthresh : E.threshold ≤ (Finset.univ \ corrupt).card)
-    {out : RobustnessOut Party C AD Share} {honestShares : Party → Share}
-    (hhonest : ∀ i, honestShares i ∈
-      (ProbComp.eval (E.shareDecrypt keys.pk (keys.sk i)
-        out.ciphertext out.associatedData)).support)
-    (hw : E.robustnessWin keys corrupt out honestShares = true) :
-    E.consistencyWin keys
-      ⟨out.ciphertext, out.associatedData,
-        restrictShares out.targetSet
-          (fun i => if i ∈ corrupt then out.corruptShares i else some (honestShares i)),
-        shareMap (canonicalSubset E.threshold (Finset.univ \ corrupt)) honestShares⟩ = true := by
-  have hnoblame : ∀ i, E.shareVerify keys.pk keys.vk i out.ciphertext out.associatedData
-      (honestShares i) = true :=
-    fun i => hblame keys hkeys i out.ciphertext out.associatedData (honestShares i) (hhonest i)
-  have hblfalse : decide (∃ i : Party, i ∉ corrupt ∧
-      E.shareVerify keys.pk keys.vk i out.ciphertext out.associatedData
-        (honestShares i) = false) = false := by
-    simp [hnoblame]
-  simp only [Scheme.robustnessWin, hblfalse, Bool.false_or, Bool.and_eq_true,
-    decide_eq_true_eq] at hw
-  rcases hw with ⟨⟨hcard, hsub⟩, hne⟩
-  have hv₁ := restrictShares_validShareMap hcard hsub
-  have hv₂ : E.ValidShareMap keys.pk keys.vk out.ciphertext out.associatedData
-      (shareMap (canonicalSubset E.threshold (Finset.univ \ corrupt)) honestShares) := by
-    rw [E.validShareMap_shareMap_iff]
-    exact ⟨card_canonicalSubset_eq E.threshold hthresh, fun i _ => hnoblame i⟩
-  simp only [Scheme.consistencyWin, Bool.and_eq_true, decide_eq_true_eq,
-    E.validShareMapBool_eq_true_iff]
-  exact ⟨⟨hv₁, hv₂⟩, hne⟩
-
 /-- **Typed robustness-to-consistency bound** (original structural lemma, motivated by
 [BonehShoup2023] Section 22.3.4.1, printed p. 953 / PDF p. 967): under accurate blaming, an
 adversary's success probability in `robustnessExperiment` is at most the success probability of
@@ -678,32 +573,37 @@ theorem Scheme.AccurateBlaming.succProbability_robustnessExperiment_le
     Game.succProbability (ProbComp.eval (E.robustnessExperiment adversary)) ≤
       Game.succProbability (ProbComp.eval
         (E.consistencyExperiment (E.toConsistencyAdversary adversary))) := by
-  have hrob : ProbComp.eval (E.robustnessExperiment adversary) =
-      (ProbComp.eval E.keyGen).bind fun keys =>
-        (ProbComp.eval adversary.chooseCorrupt).bind fun corrupt =>
-          if E.threshold ≤ (Finset.univ \ corrupt).card then
-            (ProbComp.eval (ProbOracleComp.run (adversary.attack (keys.toView corrupt))
-              (typedShareOracle E keys corrupt))).bind fun out =>
-              (ProbComp.eval (samplePartyTable (fun i =>
-                E.shareDecrypt keys.pk (keys.sk i) out.ciphertext out.associatedData))).bind
-                fun honestShares => PMF.pure (E.robustnessWin keys corrupt out honestShares)
-          else PMF.pure false := by
-    rw [Scheme.robustnessExperiment, ProbComp.eval_bind]
-    pmf_swap with corrupt
-    by_cases h : E.threshold ≤ (Finset.univ \ corrupt).card
-    · simp only [h, ↓reduceIte, pmf_norm]
-    · simp only [h, ↓reduceIte, pmf_norm, PMF.bind_const]
-  rw [hrob]
-  simp only [Scheme.consistencyExperiment, Scheme.toConsistencyAdversary, pmf_norm]
-  refine Game.succProbability_bind_mono_on_support _ fun keys hkeys =>
-    Game.succProbability_bind_mono_on_support _ fun corrupt _ => ?_
+  simp only [Scheme.robustnessExperiment, Scheme.consistencyExperiment,
+    Scheme.toConsistencyAdversary, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind]
+  rw [PMF.bind_comm (ProbComp.eval E.keyGen)]
+  refine Game.succProbability_bind_mono_on_support _ fun corrupt _ => ?_
   by_cases hthresh : E.threshold ≤ (Finset.univ \ corrupt).card
-  · simp only [hthresh, ↓reduceIte]
-    refine Game.succProbability_bind_mono_on_support _ fun out _ =>
+  · simp only [hthresh, ↓reduceIte, pmf_norm]
+    refine Game.succProbability_bind_mono_on_support _ fun keys hkeys =>
+      Game.succProbability_bind_mono_on_support _ fun out _ =>
       Game.succProbability_bind_mono_on_support _ fun honestShares hhonest => ?_
-    have hmem := (mem_support_samplePartyTable_iff _ _).mp hhonest
+    have hnoblame : ∀ i, E.shareVerify keys.pk keys.vk i out.ciphertext out.associatedData
+        (honestShares i) = true := fun i =>
+      hblame keys hkeys i _ _ _ ((mem_support_samplePartyTable_iff _ _).mp hhonest i)
     by_cases hw : E.robustnessWin keys corrupt out honestShares = true
-    · simp [hw, robustnessWin_imp_consistencyWin hblame hkeys hthresh hmem hw]
+    · rw [hw]
+      simp only [Scheme.robustnessWin, hnoblame, Bool.true_eq_false, and_false, exists_false,
+        decide_false, Bool.false_or, Bool.and_eq_true, decide_eq_true_eq] at hw
+      obtain ⟨⟨hcard, hsub⟩, hne⟩ := hw
+      refine le_of_eq (congrArg (fun b => Game.succProbability (PMF.pure b)) ?_)
+      symm
+      simp only [Scheme.consistencyWin, Bool.and_eq_true, decide_eq_true_eq,
+        E.validShareMapBool_eq_true_iff, E.validShareMap_shareMap_iff]
+      refine ⟨⟨⟨by
+        rw [submittedParties_restrictShares, Finset.inter_eq_right.mpr fun i hi => by
+          obtain ⟨_, hσ, _⟩ := (E.mem_verifiedParties ..).mp (hsub hi)
+          simp [hσ], hcard], fun i σ hi => ?_⟩,
+        card_canonicalSubset_eq E.threshold hthresh, fun i _ => hnoblame i⟩, hne⟩
+      by_cases hmem : i ∈ out.targetSet
+      · simp only [restrictShares, hmem, ↓reduceIte] at hi
+        obtain ⟨_, hσ', hv⟩ := (E.mem_verifiedParties ..).mp (hsub hmem)
+        exact (Option.some.inj (hi.symm.trans hσ')) ▸ hv
+      · simp [restrictShares, hmem] at hi
     · simp [Game.succProbability, Bool.eq_false_iff.mpr hw]
   · simp [Game.succProbability, hthresh]
 
@@ -722,52 +622,30 @@ theorem Scheme.no_honest_blaming_iff_accurateBlaming
   let mkAdv (c : C) (d : AD) : TypedRobustnessAdversary Party PK VK SK C AD Share :=
     { chooseCorrupt := pure ∅
       attack := fun _ => pure ⟨c, d, fun _ => none, canonicalSubset E.threshold Finset.univ⟩ }
-  have hcard : E.threshold ≤ (Finset.univ \ (∅ : Finset Party)).card := by
-    simpa using E.threshold_le_card
-  have hzero_iff : ∀ c d,
+  have hzero (c : C) (d : AD) :
       Game.succProbability (ProbComp.eval (E.robustnessExperiment (mkAdv c d))) = 0 ↔
-        true ∉ (ProbComp.eval (E.robustnessExperiment (mkAdv c d))).support := by
-    intro c d
-    rw [Game.succProbability, ENNReal.toNNReal_eq_zero_iff]
-    simp [PMF.apply_ne_top, PMF.mem_support_iff]
-  constructor
-  · intro hblame c d
-    refine (hzero_iff c d).mpr fun hmem => ?_
-    simp only [Scheme.robustnessExperiment, mkAdv, ProbComp.eval_bind, ProbComp.eval_pure,
-      hcard, ↓reduceIte, ProbOracleComp.run_pure, pure_bind, PMF.mem_support_bind_iff,
-      PMF.mem_support_pure_iff] at hmem
-    rcases hmem with ⟨keys, hkeys, hs, hhs, hwin⟩
-    have hnoblame : ∀ j, E.shareVerify keys.pk keys.vk j c d (hs j) = true :=
-      fun j => hblame keys hkeys j c d (hs j) ((mem_support_samplePartyTable_iff _ _).mp hhs j)
-    have heq : restrictShares (canonicalSubset E.threshold Finset.univ)
-        (fun j => if j ∈ (∅ : Finset Party) then none else some (hs j)) =
-        shareMap (canonicalSubset E.threshold (Finset.univ \ ∅)) hs := by
-      funext j; by_cases hj : j ∈ canonicalSubset E.threshold Finset.univ <;>
+        ∀ keys ∈ (ProbComp.eval E.keyGen).support, ∀ hs : Party → Share,
+          (∀ j, hs j ∈ (ProbComp.eval (E.shareDecrypt keys.pk (keys.sk j) c d)).support) →
+          ∀ i, E.shareVerify keys.pk keys.vk i c d (hs i) = true := by
+    have heq (hs : Party → Share) : restrictShares (canonicalSubset E.threshold Finset.univ)
+        (fun j => some (hs j)) = shareMap (canonicalSubset E.threshold Finset.univ) hs :=
+      funext fun j => by by_cases hj : j ∈ canonicalSubset E.threshold Finset.univ <;>
         simp [restrictShares, shareMap, hj]
-    dsimp only [Scheme.robustnessWin] at hwin
-    rw [heq] at hwin
-    simp [hnoblame] at hwin
-  · intro hno keys hkeys i c d σ hσ
-    by_contra hbad
-    have hbad' : E.shareVerify keys.pk keys.vk i c d σ = false := Bool.eq_false_iff.mpr hbad
-    choose defaultShare hdefault using
-      fun j => (ProbComp.eval (E.shareDecrypt keys.pk (keys.sk j) c d)).support_nonempty
-    let hs : Party → Share := fun j => if j = i then σ else defaultShare j
-    have hhs : hs ∈ (ProbComp.eval (samplePartyTable
-        (fun j => E.shareDecrypt keys.pk (keys.sk j) c d))).support := by
-      rw [mem_support_samplePartyTable_iff]
-      intro j; by_cases hj : j = i <;> simp [hs, hj, hσ, hdefault]
-    have hwin : E.robustnessWin keys ∅
-        ⟨c, d, fun _ => none, canonicalSubset E.threshold Finset.univ⟩ hs = true := by
-      simp only [Scheme.robustnessWin, Finset.notMem_empty, not_false_eq_true, true_and,
-        Bool.or_eq_true, decide_eq_true_eq]
-      exact Or.inl ⟨i, by simp [hs, hbad']⟩
-    have hmem : true ∈ (ProbComp.eval (E.robustnessExperiment (mkAdv c d))).support := by
-      simp only [Scheme.robustnessExperiment, mkAdv, ProbComp.eval_bind, ProbComp.eval_pure,
-        hcard, ↓reduceIte, ProbOracleComp.run_pure, pure_bind, PMF.mem_support_bind_iff,
-        PMF.mem_support_pure_iff]
-      exact ⟨keys, hkeys, hs, hhs, hwin.symm⟩
-    exact (hzero_iff c d).mp (hno c d) hmem
+    rw [Game.succProbability, ENNReal.toNNReal_eq_zero_iff]
+    simp only [eq_false (PMF.apply_ne_top _ _), or_false, ← not_ne_iff, ← PMF.mem_support_iff]
+    simp only [Scheme.robustnessExperiment, mkAdv, Finset.sdiff_empty, Finset.card_univ,
+      E.threshold_le_card, ↓reduceIte, ProbOracleComp.run_pure, pure_bind, ProbComp.eval_bind,
+      ProbComp.eval_pure, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff,
+      mem_support_samplePartyTable_iff, eq_comm (a := true), Scheme.robustnessWin,
+      Finset.notMem_empty, not_false_eq_true, true_and, heq, ne_eq, not_true_eq_false,
+      decide_false, Bool.and_false, Bool.or_false, decide_eq_true_eq]
+    simp [Bool.not_eq_false]
+  refine ⟨fun hblame c d => (hzero c d).mpr fun keys hkeys hs hhs i =>
+      hblame keys hkeys i c d (hs i) (hhs i), fun hno keys hkeys i c d σ hσ => ?_⟩
+  choose dflt hdflt using
+    fun j => (ProbComp.eval (E.shareDecrypt keys.pk (keys.sk j) c d)).support_nonempty
+  simpa using (hzero c d).mp (hno c d) keys hkeys (fun j => if j = i then σ else dflt j)
+    (fun j => by by_cases hj : j = i <;> simp [hj, hσ, hdflt]) i
 
 end TypedGames
 
@@ -796,34 +674,18 @@ section Encodings
 @[simp] theorem decodeParty_encFinEnum (Party : Type) [FinEnum Party]
     (i : Party) :
     decodeParty Party (encFinEnum Party i) = some i := by
-  have hnodup : (FinEnum.toList Party).Nodup := FinEnum.nodup_toList
-  have hmem : i ∈ FinEnum.toList Party := FinEnum.mem_toList i
-  have huniq : ∀ j ∈ FinEnum.toList Party, (encFinEnum Party j == encFinEnum Party i) = true →
-      j = i := by
-    intro j _ hj
-    exact (encFinEnum Party).injective (beq_iff_eq.mp hj)
-  have hfind : ∃ x, (FinEnum.toList Party).find?
-      (fun j => encFinEnum Party j == encFinEnum Party i) = some x ∧ x = i := by
-    obtain ⟨x, hx⟩ : ∃ x, (FinEnum.toList Party).find?
-        (fun j => encFinEnum Party j == encFinEnum Party i) = some x := by
-      rw [← Option.isSome_iff_exists, List.find?_isSome]
-      exact ⟨i, hmem, by simp⟩
-    have hxmem := List.mem_of_find?_eq_some hx
-    have hxp := List.find?_some hx
-    exact ⟨x, hx, huniq x hxmem hxp⟩
-  rcases hfind with ⟨x, hx, rfl⟩
-  exact hx
+  unfold decodeParty
+  obtain ⟨x, hx⟩ := Option.isSome_iff_exists.mp
+    (List.find?_isSome (p := fun j => encFinEnum Party j == encFinEnum Party i) |>.mpr
+      ⟨i, FinEnum.mem_toList i, by simp⟩)
+  exact (encFinEnum Party).injective (beq_iff_eq.mp (by simpa using List.find?_some hx)) ▸ hx
 
 theorem computableInPolyTime_decodeParty (Party : Type) [FinEnum Party] :
     ComputableInPolyTime (decodeParty Party) encBits (encOption (encFinEnum Party)) := by
   have _ : ComputableInPolyTime (fun p : List Bool × Party => encFinEnum Party p.snd)
       (encProd encBits (encFinEnum Party)) encBits :=
     ComputableInPolyTime.encoding_comp (by realize_ppt)
-  refine ComputableInPolyTime.findWithInput (ComputableInPolyTime.const (FinEnum.toList Party))
-    ((by realize_ppt : ComputableInPolyTime
-      (fun p : List Bool × Party => decide (encFinEnum Party p.snd = p.fst))
-      (encProd encBits (encFinEnum Party)) encBool).of_enc_eq fun p => by
-        cases h : encFinEnum Party p.snd == p.fst <;> simp_all [beq_iff_eq])
+  realize_ppt [decodeParty]
 
 @[local fun_prop]
 theorem computableInPolyTime_mem_encFinset {Party : Type} [Fintype Party] [DecidableEq Party]
@@ -831,34 +693,24 @@ theorem computableInPolyTime_mem_encFinset {Party : Type} [Fintype Party] [Decid
     {encP : Party ↪ List Bool}
     (hS : ComputableInPolyTime S encIn (encFinset Party))
     (hi : ComputableInPolyTime i encIn encP) :
-    ComputableInPolyTime (fun a => decide (i a ∈ S a)) encIn encBool := by
-  have hS' : ComputableInPolyTime (fun a j => decide (j ∈ S a)) encIn (encPi encBool) :=
-    hS.of_enc_eq fun _ => rfl
-  exact ComputableInPolyTime.pi_apply' hS' hi
-
-private theorem computableInPolyTime_sdiff_univ_encFinset {Party : Type} [Fintype Party]
-    [DecidableEq Party] :
-    ComputableInPolyTime (fun S : Finset Party => Finset.univ \ S)
-      (encFinset Party) (encFinset Party) :=
-  ComputableInPolyTime.of_finite _
+    ComputableInPolyTime (fun a => decide (i a ∈ S a)) encIn encBool :=
+  ComputableInPolyTime.pi_apply' (hS.of_enc_eq fun _ => rfl) hi
 
 private theorem computableInPolyTime_canonicalSubset {Party : Type} [Fintype Party]
     [DecidableEq Party] [FinEnum Party] :
     ComputableInPolyTime (fun p : ℕ × Finset Party => canonicalSubset p.fst p.snd)
       (encProd encUnary (encFinset Party)) (encFinset Party) := by
-  have hfilt : ComputableInPolyTime
-      (fun p : ℕ × Finset Party => (FinEnum.toList Party).filter (fun i => decide (i ∈ p.snd)))
-      (encProd encUnary (encFinset Party)) (encList (encFinEnum Party)) := by realize_ppt
   have htake : ComputableInPolyTime
       (fun p : ℕ × Finset Party =>
         ((FinEnum.toList Party).filter (fun i => decide (i ∈ p.snd))).take p.fst)
-      (encProd encUnary (encFinset Party)) (encList (encFinEnum Party)) := by
-    exact (ComputableInPolyTime.takeUnary (encFinEnum Party)).comp (hfilt.prod (by realize_ppt))
+      (encProd encUnary (encFinset Party)) (encList (encFinEnum Party)) :=
+    (ComputableInPolyTime.takeUnary (encFinEnum Party)).comp
+      ((by realize_ppt : ComputableInPolyTime
+        (fun p : ℕ × Finset Party => (FinEnum.toList Party).filter (fun i => decide (i ∈ p.snd)))
+        _ (encList (encFinEnum Party))).prod (by realize_ppt))
   refine (ComputableInPolyTime.pi fun i =>
     (htake.anyWithInput (test := fun _ j => decide (j = i)) (by realize_ppt)).of_enc_eq
-      fun p => congrArg encBool (by
-        rw [Bool.eq_iff_iff]
-        simp [canonicalSubset]) :
+      fun p => congrArg encBool (by rw [Bool.eq_iff_iff]; simp [canonicalSubset]) :
     ComputableInPolyTime
       (fun p : ℕ × Finset Party => fun i : Party => decide (i ∈ canonicalSubset p.fst p.snd))
       (encProd encUnary (encFinset Party)) (encPi encBool)).of_enc_eq fun _ => rfl
@@ -1121,11 +973,8 @@ theorem ThresholdCPAAdversary.IsPPT.toCCAADAdversary
   refine ⟨hA.chooseCorrupt, ?_⟩
   have := hA.choose
   have := hA.guess
-  have hisEmpty : ComputableInPolyTime (fun bs : List Bool => bs.isEmpty) encBits encBool :=
+  have _ : ComputableInPolyTime (fun bs : List Bool => bs.isEmpty) encBits encBool :=
     (ComputableInPolyTime.listIsEmpty' encBool).comp ComputableInPolyTime.bitsToList
-  have htail : ComputableInPolyTime (fun bs : List Bool => bs.tail) encBits encBits :=
-    ComputableInPolyTime.listToBits.comp
-      ((ComputableInPolyTime.listTail encBool).comp ComputableInPolyTime.bitsToList)
   realize_ppt [ThresholdCPAAdversary.toCCAADAdversary, cpaReplyLimit]
 
 /-- Input encoding for `WordScheme.encrypt`: `(1ⁿ, pk, m, d)`. -/
@@ -1142,56 +991,27 @@ theorem eval_ccaADGameOn_toCCAADAdversary [FinEnum Party]
     ProbComp.eval (ccaADGameOn F valid (adversary.toCCAADAdversary c d) bit n) =
       ProbComp.eval (cpaGameOn F valid adversary bit n) := by
   simp only [ccaADGameOn, cpaGameOn, ThresholdCPAAdversary.toCCAADAdversary, ProbComp.eval_bind]
-  congr 1
-  funext corrupt
+  refine congrArg (PMF.bind _) (funext fun corrupt => ?_)
   by_cases hcard : corrupt.card < (F n).threshold
   · simp only [hcard, ↓reduceIte, ProbComp.eval_bind]
-    congr 1
-    funext keys
+    refine congrArg (PMF.bind _) (funext fun keys => ?_)
     simp only [runWith_norm, pmf_norm, ccaADOracle, undelimit_delimit_append,
       dropDelimited_delimit_append, encProd_apply, encBits_apply]
-    congr 1
-    funext choice
+    refine congrArg (PMF.bind _) (funext fun choice => ?_)
     by_cases hv : valid n choice.m₀ choice.m₁ = true
     · simp only [hv, ↓reduceIte, runWith_norm, pmf_norm]
-      ext out
-      simp only [PMF.bind_apply]
-      refine tsum_congr fun ct => ?_
-      by_cases hct : ct ∈ (ProbComp.eval ((F n).encrypt keys.pk
-          (if bit then choice.m₁ else choice.m₀) choice.associatedData)).support
-      · have hctlen := hlen n keys.pk (if bit then choice.m₁ else choice.m₀)
-          choice.associatedData ct hct
-        have hsize : (encEncryptInput (n, keys.pk, (if bit then choice.m₁ else choice.m₀),
-            choice.associatedData)).length + 1 ≤
-            2 * n + 2 * keys.pk.length + 2 * (choice.m₀.length + choice.m₁.length) +
-              2 * choice.associatedData.length + 20 := by
-          have hm : (if bit then choice.m₁ else choice.m₀).length ≤
-              choice.m₀.length + choice.m₁.length := by
-            cases bit <;> simp
-          simp only [encEncryptInput]
-          enc_len
-        have htake : List.take
-            (cpaReplyLimit c d n (keys.toView corrupt).pk.length choice.m₀.length choice.m₁.length
-              choice.associatedData.length)
-            (encOption encBits (some ct)) = encOption encBits (some ct) := by
-          rw [List.take_of_length_le]
-          simp only [encOption_some, List.length_cons, cpaReplyLimit, KeyMaterial.toView,
-            encBits_apply]
-          have hpow := Nat.mul_le_mul_left c (Nat.pow_le_pow_left hsize d)
-          omega
-        rw [htake]
-        simp only [encOption_some, List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte,
-          List.tail_cons, runWith_norm, pmf_norm]
-        congr 1
-        rw [← PMF.bind_apply _ (fun a : Bool × CCAADState => PMF.pure a.fst), PMF.bind_map]
-        simp only [Function.comp_def, PMF.bind_pure, encBits_apply]
-      · have hzero : (ProbComp.eval ((F n).encrypt keys.pk
-            (if bit then choice.m₁ else choice.m₀) choice.associatedData)) ct = 0 :=
-          not_not.mp ((not_congr (PMF.mem_support_iff _ _)).mp hct)
-        simp [hzero]
-    · have hvf : valid n choice.m₀ choice.m₁ = false := Bool.eq_false_iff.mpr hv
-      simp only [hvf, Bool.false_eq_true, ↓reduceIte, runWith_norm, pmf_norm,
-        List.take_nil, List.isEmpty_nil]
+      refine PMF.bind_congr_on_support _ _ _ fun ct hct => ?_
+      rw [List.take_of_length_le (by
+        have hm : (if bit then choice.m₁ else choice.m₀).length ≤
+            choice.m₀.length + choice.m₁.length := by cases bit <;> simp
+        simp only [encOption_some, List.length_cons, cpaReplyLimit, KeyMaterial.toView,
+          encBits_apply]
+        exact Nat.add_le_add_right ((hlen n keys.pk _ choice.associatedData ct hct).trans
+          (Nat.mul_le_mul_left c (Nat.pow_le_pow_left (by
+            simp only [encEncryptInput]
+            enc_len) d))) 1)]
+      simp [encOption_some, runWith_norm, pmf_norm]
+    · simp [Bool.eq_false_iff.mpr hv, runWith_norm, pmf_norm]
   · simp [hcard]
 
 /-- **Threshold AD-only CCA security implies threshold CPA security** under any challenge
@@ -1203,14 +1023,12 @@ theorem WordSchemeFamily.thresholdCPA_of_ccaAD [FinEnum Party]
       (fun ⟨n, pk, m, d⟩ => (F n).encrypt pk m d)) :
     F.ThresholdCPASecureOn valid := by
   obtain ⟨c, d, hlen⟩ := hencrypt.length_le
-  have hlen' : ∀ (k : ℕ) (pk m ad ct : List Bool),
-      ct ∈ (ProbComp.eval ((F k).encrypt pk m ad)).support →
-      ct.length ≤ c * ((encEncryptInput (k, pk, m, ad)).length + 1) ^ d :=
-    fun k pk m ad ct hct => hlen (k, pk, m, ad) ct hct
   intro adversary hA
-  have hsec := h (adversary.toCCAADAdversary c d) (hA.toCCAADAdversary c d)
-  simpa only [eval_ccaADGameOn_toCCAADAdversary F valid adversary false _ hlen',
-    eval_ccaADGameOn_toCCAADAdversary F valid adversary true _ hlen'] using hsec
+  simpa only [eval_ccaADGameOn_toCCAADAdversary F valid adversary false _
+      (fun k pk m ad => hlen (k, pk, m, ad)),
+    eval_ccaADGameOn_toCCAADAdversary F valid adversary true _
+      (fun k pk m ad => hlen (k, pk, m, ad))]
+    using h (adversary.toCCAADAdversary c d) (hA.toCCAADAdversary c d)
 
 /-! #### Attack Game 22.6 & Definition 22.14 (Consistent threshold decryption) -/
 
@@ -1367,35 +1185,18 @@ private theorem eval_wordShareOracle_eq_typed [FinEnum Party]
               return encOption encBits resp)
           program)
         (typedShareOracle E keys corrupt)) := by
-  have horacle : ∀ q s,
-      ProbComp.eval (wordShareOracle E keys corrupt q s) =
-        (ProbComp.eval
-          (match decodeParty Party (undelimit q.snd) with
-          | none => pure []
-          | some i =>
-            if decide (i ∈ corrupt) then pure []
-            else do
-              let σ ← E.shareDecrypt keys.pk (keys.sk i)
-                (undelimit (dropDelimited q.snd)) (dropDelimited (dropDelimited q.snd))
-              pure (encOption encBits (some σ)))).map (·, s) := by
-    intro q s
-    dsimp only [wordShareOracle]
-    cases decodeParty Party (undelimit q.snd) with
-    | none => simp [pmf_norm]
-    | some i =>
-      by_cases hi : i ∈ corrupt <;> simp [hi, pmf_norm]
-  simp only [runWith_norm, horacle, ProbOracleComp.runWith_memoryless, pmf_norm]
-  congr 1
-  funext q
-  cases q with
-  | inl m => simp
-  | inr req =>
-    simp only [OracleComp.sumHandler, typedShareOracle]
-    cases decodeParty Party (undelimit req.snd) with
-    | none => simp [runWith_norm, pmf_norm]
-    | some i =>
-      by_cases hi : i ∈ corrupt <;>
-        simp [hi, runWith_norm, pmf_norm, encOption_none, encOption_some]
+  simp only [runWith_norm, pmf_norm]
+  refine Eq.trans ?_ (by
+    simpa only [PMF.map_comp, Function.comp_def, PMF.map_id'] using
+      congrArg (PMF.map Prod.fst) (ProbOracleComp.runWith_memoryless (s := ()) _ program))
+  refine congrArg (fun f => (ProbOracleComp.runWith f program ()).map Prod.fst)
+    (funext fun q => funext fun s => ?_)
+  dsimp only [wordShareOracle]
+  cases decodeParty Party (undelimit q.snd) with
+  | none => simp [runWith_norm, pmf_norm]
+  | some i =>
+    by_cases hi : i ∈ corrupt <;>
+      simp [typedShareOracle, hi, runWith_norm, pmf_norm, encOption_none, encOption_some]
 
 /-- Equality of `robustnessGame` with the typed `robustnessExperiment` on `adversary.toTyped n`. -/
 theorem eval_robustnessGame_eq_robustnessExperiment [FinEnum Party] (F : WordSchemeFamily Party)
@@ -1404,58 +1205,13 @@ theorem eval_robustnessGame_eq_robustnessExperiment [FinEnum Party] (F : WordSch
       ProbComp.eval ((F n).robustnessExperiment (adversary.toTyped n)) := by
   simp only [robustnessGame, Scheme.robustnessExperiment, WordRobustnessAdversary.toTyped,
     ProbComp.eval_bind]
-  congr 1
-  funext corrupt
+  refine congrArg (PMF.bind _) (funext fun corrupt => ?_)
   by_cases hcard : (F n).threshold ≤ (Finset.univ \ corrupt).card
   · simp only [hcard, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure]
-    congr 1
-    funext keys
-    have heq := eval_wordShareOracle_eq_typed (F n) keys corrupt
-      (adversary.attack n (keys.toView corrupt))
-    conv_rhs => rw [← heq, PMF.bind_map]
+    refine congrArg (PMF.bind _) (funext fun keys => ?_)
+    conv_rhs => rw [← eval_wordShareOracle_eq_typed (F n) keys corrupt, PMF.bind_map]
     rfl
   · simp [hcard]
-
-private theorem isPPTOn_pi {α β : Type} {input : α ↪ List Bool}
-    {output : β ↪ List Bool} :
-    ∀ (k : ℕ) (f : Fin k → α → ProbComp β),
-      (∀ i, IsPPTOn input output (f i)) →
-      IsPPTOn input (encPi output) (fun a => OracleComp.pi (fun i => f i a))
-  | 0, _, _ =>
-    (ComputableInPolyTime.const (fun i : Fin 0 => i.elim0)).isPPTOn
-  | k + 1, f, hf => by
-    have hhead : IsPPTOn input output (f 0) := hf 0
-    have htail : IsPPTOn input (encPi output)
-        (fun a => OracleComp.pi (fun i : Fin k => f i.succ a)) :=
-      isPPTOn_pi k (fun i => f i.succ) (fun i => hf i.succ)
-    have hcons : ComputableInPolyTime
-        (fun p : (α × β) × (Fin k → β) => Fin.cons p.fst.snd p.snd)
-        (encProd (encProd input output) (encPi output)) (encPi output) := by
-      refine ComputableInPolyTime.pi fun i =>
-        Fin.cases (by simp only [Fin.cons_zero]; realize_ppt) (fun j => ?_) i
-      exact (ComputableInPolyTime.pi_apply output j).comp (by realize_ppt)
-    have hrun : IsPPTOn input (encPi output) (fun a => do
-        let head ← f 0 a
-        let tail ← OracleComp.pi (fun i : Fin k => f i.succ a)
-        pure (Fin.cons head tail)) := by
-      realize_ppt
-    exact hrun.congr fun a => by
-      simp [OracleComp.pi_succ, bind_pure_comp, ProbComp.eval_bind, ProbComp.eval_map]
-
-private theorem isPPTOn_samplePartyTable {Party α β : Type} [Fintype Party] {input : α ↪ List Bool}
-    {output : β ↪ List Bool} {f : Party → α → ProbComp β}
-    (hf : ∀ p, IsPPTOn input output (f p)) :
-    IsPPTOn input (encPi output) (fun a => samplePartyTable (fun p => f p a)) := by
-  have hfin : IsPPTOn input (encPi output)
-      (fun a => OracleComp.pi (fun i => f ((Fintype.equivFin Party).symm i) a)) :=
-    isPPTOn_pi (Fintype.card Party) (fun i a => f ((Fintype.equivFin Party).symm i) a)
-      (fun i => hf _)
-  have hmap : ComputableInPolyTime
-      (fun g : Fin (Fintype.card Party) → β =>
-        fun party : Party => g (Fintype.equivFin Party party))
-      (encPi output) (encPi output) :=
-    ComputableInPolyTime.pi fun party => ComputableInPolyTime.pi_apply output _
-  realize_ppt [samplePartyTable]
 
 /-- Input encoding for `WordScheme.shareDecrypt`: `(1ⁿ, pk, sk_i, c, d)`. -/
 abbrev encShareDecryptInput :
@@ -1480,41 +1236,15 @@ private theorem computableInPolyTime_toView :
         (caller.secParam, caller.keys.toView caller.corrupt))
       encRobustnessCaller (encProd encUnary encKeyView) := by
   refine (by realize_ppt : ComputableInPolyTime (fun c : RobustnessCaller Party => c.secParam)
-    encRobustnessCaller encUnary).prod ?_
-  refine encKeyView_mk_polyTime (by realize_ppt) (by realize_ppt)
-    (ComputableInPolyTime.pi fun i => ?_)
-  have hmem : ComputableInPolyTime (fun c : RobustnessCaller Party => decide (i ∈ c.corrupt))
+    encRobustnessCaller encUnary).prod
+    (encKeyView_mk_polyTime (by realize_ppt) (by realize_ppt) (ComputableInPolyTime.pi fun i => ?_))
+  have _ : ComputableInPolyTime (fun c : RobustnessCaller Party => decide (i ∈ c.corrupt))
       encRobustnessCaller encBool :=
     computableInPolyTime_mem_encFinset (by realize_ppt)
       (ComputableInPolyTime.const i (encOut := encFinite Party))
-  have hsk : ComputableInPolyTime (fun c : RobustnessCaller Party => c.keys.sk i)
-      encRobustnessCaller encBits :=
-    (ComputableInPolyTime.pi_apply encBits i).comp (by realize_ppt)
-  simpa only [decide_eq_true_eq, Function.comp_apply] using ComputableInPolyTime.ite hmem
-    ((ComputableInPolyTime.optionSome encBits).comp hsk) (ComputableInPolyTime.const none)
-
-private theorem isPPTOn_wordShareOracle_some [FinEnum Party] {F : WordSchemeFamily Party}
-    (hdec : IsPPTOn encShareDecryptInput encBits
-      (fun ⟨n, pk, sk, c, d⟩ => (F n).shareDecrypt pk sk c d))
-    (i : Party) :
-    IsPPTOn (encHandlerCall (encRobustnessCaller (Party := Party))
-        (encFinEnum Unit) (encFinEnum Unit))
-      (encProd encBits (encFinEnum Unit))
-      (fun call =>
-        if decide (i ∈ call.fst.corrupt) then pure ([], call.snd.snd)
-        else do
-          let σ ← (F call.fst.secParam).shareDecrypt call.fst.keys.pk (call.fst.keys.sk i)
-            (undelimit (dropDelimited call.snd.fst.snd))
-            (dropDelimited (dropDelimited call.snd.fst.snd))
-          pure (encOption encBits (some σ), call.snd.snd)) := by
-  have hmem : ComputableInPolyTime (fun S : Finset Party => decide (i ∈ S))
-      (encFinset Party) encBool :=
-    computableInPolyTime_mem_encFinset .id'
-      (ComputableInPolyTime.const i (encOut := encFinEnum Party))
-  have hsk : ComputableInPolyTime (fun f : Party → List Bool => f i)
-      (encPi encBits) encBits :=
-    ComputableInPolyTime.pi_apply encBits i
-  realize_ppt [encHandlerCall]
+  have _ : ComputableInPolyTime (fun c : RobustnessCaller Party => c.keys.sk i)
+      encRobustnessCaller encBits := (ComputableInPolyTime.pi_apply encBits i).comp (by realize_ppt)
+  realize_ppt
 
 private theorem isPPTOn_wordShareOracle [FinEnum Party] {F : WordSchemeFamily Party}
     (hdec : IsPPTOn encShareDecryptInput encBits
@@ -1524,32 +1254,12 @@ private theorem isPPTOn_wordShareOracle [FinEnum Party] {F : WordSchemeFamily Pa
       (encProd encBits (encFinEnum Unit))
       (fun call => wordShareOracle (F call.fst.secParam) call.fst.keys call.fst.corrupt
         call.snd.fst call.snd.snd) := by
-  let Call := RobustnessCaller Party × ((Unit × List Bool) × Unit)
-  let encCall : Call ↪ List Bool :=
-    encHandlerCall encRobustnessCaller (encFinEnum Unit) (encFinEnum Unit)
-  have hdp : ComputableInPolyTime
-      (fun call : Call => decodeParty Party (undelimit call.snd.fst.snd))
-      encCall (encOption (encFinEnum Party)) :=
-    (computableInPolyTime_decodeParty Party).comp (by realize_ppt [encCall])
-  let branch : Option Party → Call → ProbComp (List Bool × Unit) := fun choice call =>
-    match choice with
-    | none => pure ([], call.snd.snd)
-    | some i =>
-      if decide (i ∈ call.fst.corrupt) then pure ([], call.snd.snd)
-      else do
-        let σ ← (F call.fst.secParam).shareDecrypt call.fst.keys.pk (call.fst.keys.sk i)
-          (undelimit (dropDelimited call.snd.fst.snd))
-          (dropDelimited (dropDelimited call.snd.fst.snd))
-        pure (encOption encBits (some σ), call.snd.snd)
-  have hcases : IsOraclePPTOn (Operation := Empty) encCall (encProd encBits (encFinEnum Unit))
-      (fun call => ProbOracleComp.sample
-        (branch (decodeParty Party (undelimit call.snd.fst.snd)) call)) :=
-    IsOraclePPTOn.finite_cases
-      (tag := fun call => decodeParty Party (undelimit call.snd.fst.snd))
-      (branch := fun choice call => ProbOracleComp.sample (branch choice call)) hdp fun
-      | none => by realize_ppt [branch]
-      | some i => (isPPTOn_wordShareOracle_some hdec i).isOraclePPTOn
-  exact (IsOraclePPTOn.isPPTOn hcases).congr fun _ => rfl
+  have _ := computableInPolyTime_decodeParty Party
+  have _ : ComputableInPolyTime
+      (fun p : KeyMaterial Party (List Bool) (List Bool) (List Bool) × Party => p.1.sk p.2)
+      (encProd encKeyMaterial (encFinEnum Party)) encBits :=
+    ComputableInPolyTime.pi_apply' (by realize_ppt) (.snd _ _)
+  realize_ppt [encHandlerCall, wordShareOracle]
 
 private def consistencyExplProgram [FinEnum Party] (F : WordSchemeFamily Party)
     (adversary : WordRobustnessAdversary Party) (caller : RobustnessCaller Party) :
@@ -1567,72 +1277,6 @@ private def consistencyExplProgram [FinEnum Party] (F : WordSchemeFamily Party)
   return ⟨out.fst.ciphertext, out.fst.associatedData,
     restrictShares out.fst.targetSet allShares, shareMap honestSet honestShares⟩
 
-private theorem isPPTOn_consistencyRun [FinEnum Party] {F : WordSchemeFamily Party}
-    {adversary : WordRobustnessAdversary Party} (hA : adversary.IsPPT)
-    (hdec : IsPPTOn encShareDecryptInput encBits
-      (fun ⟨n, pk, sk, c, d⟩ => (F n).shareDecrypt pk sk c d)) :
-    IsPPTOn (encRobustnessCaller (Party := Party)) (encProd encRobustnessOut (encFinEnum Unit))
-      (fun caller => (OracleComp.interpret
-        (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
-          (wordShareOracle (F caller.secParam) caller.keys caller.corrupt))
-        (adversary.attack caller.secParam (caller.keys.toView caller.corrupt))).run ()) :=
-  hA.attack.run_interpret_preprocess_of_finite (operationEncoding := encFinEnum Unit)
-    computableInPolyTime_toView (isPPTOn_wordShareOracle hdec) (ComputableInPolyTime.const ())
-
-private theorem isPPTOn_consistencySample {F : WordSchemeFamily Party}
-    (hdec : IsPPTOn encShareDecryptInput encBits
-      (fun ⟨n, pk, sk, c, d⟩ => (F n).shareDecrypt pk sk c d)) :
-    IsPPTOn (encProd (encRobustnessCaller (Party := Party))
-        (encProd (encRobustnessOut (Party := Party)) (encFinEnum Unit)))
-      (encPi (Index := Party) encBits)
-      (fun co => samplePartyTable (fun i =>
-        (F co.fst.secParam).shareDecrypt co.fst.keys.pk (co.fst.keys.sk i)
-          co.snd.fst.ciphertext co.snd.fst.associatedData)) := by
-  refine isPPTOn_samplePartyTable fun i => ?_
-  have hsk : ComputableInPolyTime (fun f : Party → List Bool => f i) (encPi encBits) encBits :=
-    ComputableInPolyTime.pi_apply encBits i
-  realize_ppt
-
-private theorem computableInPolyTime_consistencyOut [FinEnum Party] {F : WordSchemeFamily Party}
-    (hthresh : ComputableInPolyTime (fun n => (F n).threshold) encUnary encUnary) :
-    ComputableInPolyTime
-      (fun p : (RobustnessCaller Party ×
-          (RobustnessOut Party (List Bool) (List Bool) (List Bool) × Unit)) ×
-          (Party → List Bool) =>
-        let allShares : Party → Option (List Bool) :=
-          fun i => if i ∈ p.fst.fst.corrupt then p.fst.snd.fst.corruptShares i else some (p.snd i)
-        let honestSet := canonicalSubset (F p.fst.fst.secParam).threshold
-          (Finset.univ \ p.fst.fst.corrupt)
-        (⟨p.fst.snd.fst.ciphertext, p.fst.snd.fst.associatedData,
-          restrictShares p.fst.snd.fst.targetSet allShares,
-          shareMap honestSet p.snd⟩ : ConsistencyOut Party (List Bool) (List Bool) (List Bool)))
-      (encProd (encProd (encRobustnessCaller (Party := Party))
-          (encProd (encRobustnessOut (Party := Party)) (encFinEnum Unit)))
-        (encPi (Index := Party) encBits))
-      encConsistencyOut := by
-  refine encConsistencyOut_mk_polyTime (by realize_ppt) (by realize_ppt) ?_ ?_
-  · refine ComputableInPolyTime.pi fun i => ?_
-    have hmem : ComputableInPolyTime (fun S : Finset Party => decide (i ∈ S))
-        (encFinset Party) encBool :=
-      computableInPolyTime_mem_encFinset .id'
-        (ComputableInPolyTime.const i (encOut := encFinite Party))
-    have hcs : ComputableInPolyTime (fun f : Party → Option (List Bool) => f i)
-        (encPartyOptionWords Party) (encOption encBits) :=
-      ComputableInPolyTime.pi_apply (encOption encBits) i
-    have hhs : ComputableInPolyTime (fun f : Party → List Bool => f i) (encPi encBits) encBits :=
-      ComputableInPolyTime.pi_apply encBits i
-    realize_ppt [restrictShares]
-  · refine ComputableInPolyTime.pi fun i => ?_
-    have := computableInPolyTime_canonicalSubset (Party := Party)
-    have := computableInPolyTime_sdiff_univ_encFinset (Party := Party)
-    have hmem : ComputableInPolyTime (fun S : Finset Party => decide (i ∈ S))
-        (encFinset Party) encBool :=
-      computableInPolyTime_mem_encFinset .id'
-        (ComputableInPolyTime.const i (encOut := encFinite Party))
-    have hhs : ComputableInPolyTime (fun f : Party → List Bool => f i) (encPi encBits) encBits :=
-      ComputableInPolyTime.pi_apply encBits i
-    realize_ppt [shareMap]
-
 private theorem isPPTOn_consistencyExplProgram [FinEnum Party] {F : WordSchemeFamily Party}
     {adversary : WordRobustnessAdversary Party} (hA : adversary.IsPPT)
     (hdec : IsPPTOn encShareDecryptInput encBits
@@ -1640,10 +1284,43 @@ private theorem isPPTOn_consistencyExplProgram [FinEnum Party] {F : WordSchemeFa
     (hthresh : ComputableInPolyTime (fun n => (F n).threshold) encUnary encUnary) :
     IsPPTOn (encRobustnessCaller (Party := Party)) encConsistencyOut
       (consistencyExplProgram F adversary) := by
+  have hmem (i : Party) : ComputableInPolyTime (fun S : Finset Party => decide (i ∈ S))
+      (encFinset Party) encBool :=
+    computableInPolyTime_mem_encFinset .id'
+      (ComputableInPolyTime.const i (encOut := encFinEnum Party))
+  have hrun := hA.attack.run_interpret_preprocess_of_finite (operationEncoding := encFinEnum Unit)
+    (stateEncoding := encFinEnum Unit)
+    (handler := fun caller => wordShareOracle (F caller.secParam) caller.keys caller.corrupt)
+    computableInPolyTime_toView (isPPTOn_wordShareOracle hdec) (ComputableInPolyTime.const ())
+  let encCO := encProd (encRobustnessCaller (Party := Party))
+    (encProd (encRobustnessOut (Party := Party)) (encFinEnum Unit))
+  have hsample : IsPPTOn encCO (encPi (Index := Party) encBits)
+      (fun co => samplePartyTable (fun i =>
+      (F co.fst.secParam).shareDecrypt co.fst.keys.pk (co.fst.keys.sk i)
+        co.snd.fst.ciphertext co.snd.fst.associatedData)) := by
+    have hpi := IsPPTOn.pi (input := encCO) (output := encBits)
+      (f := fun (j : Fin (Fintype.card Party)) co =>
+        (F co.fst.secParam).shareDecrypt co.fst.keys.pk
+          (co.fst.keys.sk ((Fintype.equivFin Party).symm j))
+          co.snd.fst.ciphertext co.snd.fst.associatedData) fun j => by
+      have _ := ComputableInPolyTime.pi_apply (Index := Party) encBits
+        ((Fintype.equivFin Party).symm j)
+      realize_ppt
+    rw [isPPTOn_iff_encoded] at hpi ⊢
+    exact hpi.congr fun co => by
+      simp [samplePartyTable, pmf_norm, PMF.map, encPi_apply, encFinFn_apply]
   unfold consistencyExplProgram
   simp only [bind_pure_comp]
-  exact (isPPTOn_consistencyRun hA hdec).bind_with
-    ((isPPTOn_consistencySample hdec).map_with (computableInPolyTime_consistencyOut hthresh))
+  refine hrun.bind_with (hsample.map_with (encConsistencyOut_mk_polyTime (by realize_ppt)
+    (by realize_ppt) (ComputableInPolyTime.pi fun i => ?_) (ComputableInPolyTime.pi fun i => ?_)))
+  · have _ := hmem i
+    have _ := ComputableInPolyTime.pi_apply (Index := Party) (encOption encBits) i
+    have _ := ComputableInPolyTime.pi_apply (Index := Party) encBits i
+    realize_ppt [restrictShares]
+  · have _ := computableInPolyTime_canonicalSubset (Party := Party)
+    have _ := hmem i
+    have _ := ComputableInPolyTime.pi_apply (Index := Party) encBits i
+    realize_ppt [shareMap]
 
 theorem WordRobustnessAdversary.IsPPT.toConsistencyAdversary [FinEnum Party]
     {F : WordSchemeFamily Party} {adversary : WordRobustnessAdversary Party}
@@ -1652,22 +1329,17 @@ theorem WordRobustnessAdversary.IsPPT.toConsistencyAdversary [FinEnum Party]
       (fun ⟨n, pk, sk, c, d⟩ => (F n).shareDecrypt pk sk c d))
     (hthresh : ComputableInPolyTime (fun n => (F n).threshold) encUnary encUnary) :
     (F.toConsistencyAdversary adversary).IsPPT := by
-  have houter : IsPPTOn (encProd encUnary encKeyMaterial) encConsistencyOut
+  have _ := hA.chooseCorrupt
+  have _ := isPPTOn_consistencyExplProgram hA hdec hthresh
+  refine (by realize_ppt : IsPPTOn (encProd encUnary encKeyMaterial) encConsistencyOut
       (fun p => do
         let corrupt ← adversary.chooseCorrupt p.fst
-        consistencyExplProgram F adversary ⟨p.fst, p.snd, corrupt⟩) := by
-    have := hA.chooseCorrupt
-    have := isPPTOn_consistencyExplProgram hA hdec hthresh
-    realize_ppt
-  refine houter.congr fun p => ?_
-  dsimp only [consistencyExplProgram, WordSchemeFamily.toConsistencyAdversary,
-    Scheme.toConsistencyAdversary, WordRobustnessAdversary.toTyped]
-  simp only [ProbComp.eval_bind, ProbComp.eval_pure]
-  congr 1
-  funext corrupt
-  have heq := eval_wordShareOracle_eq_typed (F p.fst) p.snd corrupt
-    (adversary.attack p.fst (p.snd.toView corrupt))
-  conv_rhs => rw [← heq, PMF.bind_map]
+        consistencyExplProgram F adversary ⟨p.fst, p.snd, corrupt⟩)).congr fun p => ?_
+  simp only [consistencyExplProgram, WordSchemeFamily.toConsistencyAdversary,
+    Scheme.toConsistencyAdversary, WordRobustnessAdversary.toTyped, ProbComp.eval_bind,
+    ProbComp.eval_pure]
+  refine congrArg (PMF.bind _) (funext fun corrupt => ?_)
+  conv_rhs => rw [← eval_wordShareOracle_eq_typed (F p.fst) p.snd corrupt, PMF.bind_map]
   rfl
 
 end

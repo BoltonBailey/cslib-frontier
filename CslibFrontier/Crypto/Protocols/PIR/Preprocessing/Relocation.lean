@@ -204,30 +204,25 @@ private theorem walk_of_step_eq_none {α : Type} {step : α → Option α} {c : 
   | 0 => rfl
   | _ + 1 => by simp [walk, h]
 
-private theorem walk_add {α : Type} (step : α → Option α) (a b : ℕ) (c : α) :
-    walk step (a + b) c = walk step b (walk step a c) := by
-  induction a generalizing c with
-  | zero => simp [walk]
-  | succ a ih =>
+private theorem walk_add {α : Type} (step : α → Option α) :
+    ∀ (a b : ℕ) (c : α), walk step (a + b) c = walk step b (walk step a c)
+  | 0, _, _ => by simp [walk]
+  | a + 1, b, c => by
     rw [Nat.succ_add, walk, walk]
     cases h : step c with
-    | some c' => exact ih c'
+    | some c' => exact walk_add step a b c'
     | none => exact (walk_of_step_eq_none h b).symm
 
 private theorem walk_inv_walk {α : Type} {f g : α → Option α}
-    (hfg : ∀ x y, f x = some y ↔ g y = some x) {c : α} (hc : g c = none) (k : ℕ) :
-    walk g k (walk f k c) = c := by
-  induction k with
-  | zero => rfl
-  | succ k ih =>
+    (hfg : ∀ x y, f x = some y ↔ g y = some x) {c : α} (hc : g c = none) :
+    ∀ k, walk g k (walk f k c) = c
+  | 0 => rfl
+  | k + 1 => by
     rw [walk_add f k 1 c]
-    generalize walk f k c = x at ih ⊢
-    cases hf : f x with
-    | some y =>
-      have hg : g y = some x := (hfg x y).mp hf
-      simp [walk, hf, hg, ih]
-    | none =>
-      rw [walk_of_step_eq_none hf 1, walk_add g k 1 x, ih, walk_of_step_eq_none hc 1]
+    cases hf : f (walk f k c) with
+    | some y => simp [walk, hf, (hfg _ _).mp hf, walk_inv_walk hfg hc k]
+    | none => simp [walk_of_step_eq_none hf 1, walk_add g k 1, walk_inv_walk hfg hc k,
+        walk_of_step_eq_none hc 1]
 
 private theorem step_walk_eq_none_of_le {α : Type} {step : α → Option α} {c : α} {k r : ℕ}
     (hkr : k ≤ r) (hk : step (walk step k c) = none) :
@@ -247,20 +242,16 @@ private theorem step_walk_eq_some_of_le {α : Type} {step : α → Option α} {c
 private theorem walk_injective_of_step_ne_none {α : Type} {f g : α → Option α}
     (hfg : ∀ x y, f x = some y ↔ g y = some x) {c : α} (hc : g c = none) {r : ℕ}
     (hr : f (walk f r c) ≠ none) :
-    ∀ i j : ℕ, i ≤ r + 1 → j ≤ r + 1 → walk f i c = walk f j c → i = j := by
-  have hstep : ∀ k ≤ r, g (walk f (k + 1) c) = some (walk f k c) := fun k hkr =>
-    (hfg _ _).mp (step_walk_eq_some_of_le hkr hr)
-  intro i
-  induction i with
-  | zero =>
-    rintro (_ | j) _ _ heq
-    · rfl
-    · exact nomatch (heq.symm ▸ hstep j (by omega)).symm.trans hc
-  | succ i ih =>
-    rintro (_ | j) hi hj heq
-    · exact nomatch (heq ▸ hstep i (by omega)).symm.trans hc
-    · have h := (heq ▸ hstep i (by omega)).symm.trans (hstep j (by omega))
-      exact congrArg Nat.succ (ih j (by omega) (by omega) (Option.some.inj h))
+    ∀ i j : ℕ, i ≤ r + 1 → j ≤ r + 1 → walk f i c = walk f j c → i = j
+  | 0, 0, _, _, _ => rfl
+  | 0, j + 1, _, hj, heq =>
+    nomatch (heq.symm ▸ (hfg _ _).mp (step_walk_eq_some_of_le (by omega) hr)).symm.trans hc
+  | i + 1, 0, hi, _, heq =>
+    nomatch (heq ▸ (hfg _ _).mp (step_walk_eq_some_of_le (by omega) hr)).symm.trans hc
+  | i + 1, j + 1, hi, hj, heq => congrArg Nat.succ <|
+    walk_injective_of_step_ne_none hfg hc hr i j (by omega) (by omega) <| Option.some.inj <|
+      (heq ▸ (hfg _ _).mp (step_walk_eq_some_of_le (by omega) hr)).symm.trans
+        ((hfg _ _).mp (step_walk_eq_some_of_le (by omega) hr))
 
 private theorem step_walk_eq_none_of_walk_mem {α : Type} {f g : α → Option α} {H : Finset α}
     (hfg : ∀ x y, f x = some y ↔ g y = some x) {c : α} (hc : g c = none) {k : ℕ}
@@ -268,13 +259,10 @@ private theorem step_walk_eq_none_of_walk_mem {α : Type} {f g : α → Option �
     (hmem : f (walk f k c) ≠ none → ∀ i ≤ k, walk f (i + d) c ∈ H) :
     f (walk f k c) = none := by
   by_contra hne
-  have hinj := walk_injective_of_step_ne_none hfg hc hne
-  let emb : Fin (k + 1) ↪ H :=
+  have hcard := Fintype.card_le_of_embedding (α := Fin (k + 1)) (β := H)
     ⟨fun i => ⟨walk f (i.val + d) c, hmem hne i.val (Nat.le_of_lt_succ i.isLt)⟩,
-      fun i j h => by
-        have := hinj (i.val + d) (j.val + d) (by omega) (by omega) (Subtype.ext_iff.mp h)
-        omega⟩
-  have hcard := Fintype.card_le_of_embedding emb
+      fun i j h => Fin.ext (Nat.add_right_cancel (walk_injective_of_step_ne_none hfg hc hne
+        (i.val + d) (j.val + d) (by omega) (by omega) (Subtype.ext_iff.mp h)))⟩
   simp only [Fintype.card_fin, Fintype.card_coe] at hcard
   omega
 
@@ -289,28 +277,23 @@ private theorem walk_eq_of_walk_ne {α : Type} {f f' : α → Option α} {c : α
     | some y => exact walk_eq_of_walk_ne hfc hff' k y (by simpa [walk, hf] using hne)
     | none => rfl
 
-private theorem exists_walk_eq_of_walk_eq {α : Type} {f f' : α → Option α} {c u : α}
-    (hf'c : f' c = some u) (hff' : ∀ x ≠ c, f' x = f x) :
+private theorem exists_walk_eq_of_walk_eq {α : Type} {f f' : α → Option α}
+    {c u : α} (hf'c : f' c = some u) (hff' : ∀ x ≠ c, f' x = f x) :
     ∀ (k : ℕ) (x : α), walk f k x = c →
       ∃ a ≤ k, ∀ b, walk f' (b + (a + 1)) x = walk f' b u
-  | k, x, hkx => by
+  | 0, x, h => ⟨0, le_rfl, fun b => by rw [Nat.add_zero, walk, show x = c from h, hf'c]⟩
+  | k + 1, x, h => by
     classical
     by_cases hxc : x = c
-    · subst hxc
-      exact ⟨0, Nat.zero_le k, fun b => by rw [Nat.add_zero, walk, hf'c]⟩
-    · cases k with
-      | zero => exact absurd hkx hxc
-      | succ k' =>
-        cases hf : f x with
-        | none =>
-          simp only [walk, hf] at hkx
-          exact absurd hkx hxc
-        | some y =>
-          have hky : walk f k' y = c := by simpa [walk, hf] using hkx
-          obtain ⟨a', ha', ih⟩ := exists_walk_eq_of_walk_eq hf'c hff' k' y hky
-          refine ⟨a' + 1, Nat.succ_le_succ ha', fun b => ?_⟩
+    · exact ⟨0, Nat.zero_le _, fun b => by rw [Nat.add_zero, walk, hxc, hf'c]⟩
+    · cases hf : f x with
+      | none => exact absurd (by simpa [walk, hf] using h) hxc
+      | some y =>
+        obtain ⟨a', ha', ih⟩ :=
+          exists_walk_eq_of_walk_eq hf'c hff' k y (by simpa [walk, hf] using h)
+        exact ⟨a' + 1, Nat.succ_le_succ ha', fun b => by
           rw [← Nat.add_assoc, walk, hff' x hxc, hf]
-          exact ih b
+          exact ih b⟩
 
 /-! ### Relocation Graph Edges and Chains (Definition 3.6, Facts 3.7–3.12, Lemma 3.9) -/
 
@@ -320,14 +303,6 @@ def hasEdge {m m' : ℕ} (s : RelocationState m m') (u v : Fin m') : Prop :=
   ∃ (t : ℕ) (ht : t < s.history.length) (hm : m + t < m'),
     s.history[t] = u ∧ s.perm ⟨m + t, hm⟩ = v
 
-private theorem idxOf?_getElem_of_nodup {α : Type} [BEq α] [LawfulBEq α] {l : List α}
-    (hnd : l.Nodup) {t : ℕ} (ht : t < l.length) :
-    l.idxOf? l[t] = some t := by
-  rw [List.idxOf?_eq_some_iff]
-  refine ⟨ht, rfl, fun j hj hjeq => ?_⟩
-  have := (hnd.getElem_inj_iff (hi := hj.trans ht) (hj := ht)).mp hjeq
-  omega
-
 /-- `inEdge? s v = some u` iff there is a directed edge from `u` to `v` in the relocation graph
 ([WangRen2025], Definition 3.6 and Lemma 3.9, p. 15). -/
 theorem inEdge?_eq_some_iff {m m' : ℕ} (s : RelocationState m m') (u v : Fin m') :
@@ -335,11 +310,10 @@ theorem inEdge?_eq_some_iff {m m' : ℕ} (s : RelocationState m m') (u v : Fin m
   simp only [inEdge?, hasEdge]
   split_ifs with hp
   · rw [List.getElem?_eq_some_iff]
-    refine ⟨fun ⟨ht, h⟩ => ?_, fun ⟨t, ht, _, h1, h2⟩ =>
-      ⟨by simpa [← h2] using ht, by simpa [← h2] using h1⟩⟩
-    have hlt := (Nat.add_sub_of_le hp).trans_lt (s.perm.symm v).isLt
-    exact ⟨(s.perm.symm v).val - m, ht, hlt, h,
-      s.perm.eq_symm_apply.mp (Fin.ext (Nat.add_sub_of_le hp))⟩
+    exact ⟨fun ⟨ht, h⟩ => ⟨(s.perm.symm v).val - m, ht,
+        (Nat.add_sub_of_le hp).trans_lt (s.perm.symm v).isLt, h,
+        s.perm.eq_symm_apply.mp (Fin.ext (Nat.add_sub_of_le hp))⟩,
+      fun ⟨_, ht, _, h1, h2⟩ => ⟨by simpa [← h2] using ht, by simpa [← h2] using h1⟩⟩
   · exact iff_of_false (by simp) fun ⟨_, _, _, _, h⟩ => hp (by simp [← h])
 
 /-- When `s.history.Nodup`, `outEdge? s u = some v` iff there is a directed edge from `u` to `v`
@@ -350,20 +324,17 @@ theorem outEdge?_eq_some_iff {m m' : ℕ} {s : RelocationState m m'} (hnd : s.hi
   simp only [outEdge?, hasEdge]
   cases hidx : s.history.idxOf? u with
   | none =>
-    dsimp only
-    simp only [reduceCtorEq, false_iff]
-    rintro ⟨t, ht, _, rfl, _⟩
-    exact List.idxOf?_eq_none_iff.mp hidx (List.getElem_mem ht)
+    exact iff_of_false (by simp) fun ⟨t, ht, _, hu, _⟩ =>
+      List.idxOf?_eq_none_iff.mp hidx (hu ▸ List.getElem_mem ht)
   | some idx =>
     dsimp only
     obtain ⟨hlt, rfl, _⟩ := List.idxOf?_eq_some_iff.mp hidx
-    have hti {t : ℕ} (ht : t < s.history.length) (heq : s.history[t] = s.history[idx]) :
-        idx = t := (hnd.getElem_inj_iff (hi := hlt) (hj := ht)).mp heq.symm
+    have hti {t} (ht : t < s.history.length) (h : s.history[t] = s.history[idx]) : idx = t :=
+      (hnd.getElem_inj_iff (hi := hlt) (hj := ht)).mp h.symm
     split_ifs with hmt
-    · refine ⟨fun h => ⟨idx, hlt, hmt, rfl, Option.some.inj h⟩, ?_⟩
-      rintro ⟨t, ht, _, heq, rfl⟩
-      cases hti ht heq
-      rfl
+    · exact ⟨fun h => ⟨idx, hlt, hmt, rfl, Option.some.inj h⟩, fun ⟨t, ht, _, heq, hperm⟩ => by
+        cases hti ht heq
+        exact congrArg some hperm⟩
     · exact iff_of_false (by simp) fun ⟨t, ht, hmt', heq, _⟩ => hmt (hti ht heq ▸ hmt')
 
 /-- **Lemma 3.9** of [WangRen2025] (p. 15): when `s.history.Nodup`, `outEdge?` and `inEdge?` are
@@ -379,10 +350,6 @@ private theorem mem_history_of_outEdge?_eq_some {m m' : ℕ} {s : RelocationStat
   by_contra hnot
   simp [outEdge?, List.idxOf?_eq_none_iff.mpr hnot] at h
 
-private theorem mem_history_of_inEdge?_eq_some {m m' : ℕ} {s : RelocationState m m'}
-    (hnd : s.history.Nodup) {u v : Fin m'} (h : inEdge? s u = some v) : v ∈ s.history :=
-  mem_history_of_outEdge?_eq_some ((outEdge?_eq_some_iff_inEdge?_eq_some hnd v u).mpr h)
-
 /-- **Fact 3.8** of [WangRen2025] (p. 15): any unconsumed position `u ∉ s.history` has no
 out-edge. -/
 private theorem outEdge?_eq_none_of_not_mem {m m' : ℕ} {s : RelocationState m m'} {u : Fin m'}
@@ -395,36 +362,20 @@ theorem outEdge?_eq_none_iff_not_mem {m m' : ℕ} {s : RelocationState m m'} (hv
     {u : Fin m'} : outEdge? s u = none ↔ u ∉ s.history := by
   refine ⟨fun h hu => ?_, outEdge?_eq_none_of_not_mem⟩
   obtain ⟨t, ht, rfl⟩ := List.getElem_of_mem hu
-  have hmt : m + t < m' := Nat.lt_of_lt_of_le (Nat.add_lt_add_left ht m) hv.2
-  simp [outEdge?, idxOf?_getElem_of_nodup hv.1 ht, hmt] at h
-
-private theorem inEdge?_eq_none_of_symm_lt {m m' : ℕ} (s : RelocationState m m') {c : Fin m'}
-    (hc : (s.perm.symm c).val < m) : inEdge? s c = none := by
-  have : ¬ m ≤ (s.perm.symm c).val := by omega
-  simp [inEdge?, this]
+  exact nomatch h.symm.trans ((outEdge?_eq_some_iff hv.1 _ _).mpr
+    ⟨t, ht, Nat.lt_of_lt_of_le (Nat.add_lt_add_left ht m) hv.2, rfl, rfl⟩)
 
 /-- **Fact 3.7** of [WangRen2025] (p. 15): for every logical element `e ∈ Fin m`, the initial
 position `s.perm (Fin.castLE hm e)` has no in-edge. -/
 theorem inEdge?_perm_castLE_eq_none {m m' : ℕ} (s : RelocationState m m') (e : Fin m)
     (hm : m ≤ m') : inEdge? s (s.perm (Fin.castLE hm e)) = none := by
-  apply inEdge?_eq_none_of_symm_lt
-  simp [e.isLt]
+  simp [inEdge?, Nat.not_le.mpr e.isLt]
 
 /-- Any position `c` with `m + s.history.length ≤ (s.perm.symm c).val` has no in-edge. -/
 private theorem inEdge?_eq_none_of_le_symm {m m' : ℕ} (s : RelocationState m m') {c : Fin m'}
     (hc : m + s.history.length ≤ (s.perm.symm c).val) : inEdge? s c = none := by
-  simp only [inEdge?]
-  split_ifs with hp
-  · exact List.getElem?_eq_none (by omega)
-  · rfl
-
-/-- If `inEdge? s c = none` and `m ≤ (s.perm.symm c).val`, then
-`m + s.history.length ≤ (s.perm.symm c).val`. -/
-private theorem le_symm_of_inEdge?_eq_none {m m' : ℕ} {s : RelocationState m m'} {c : Fin m'}
-    (hc : inEdge? s c = none) (hm : m ≤ (s.perm.symm c).val) :
-    m + s.history.length ≤ (s.perm.symm c).val := by
-  simp only [inEdge?, hm, ↓reduceIte, List.getElem?_eq_none_iff] at hc
-  omega
+  simp only [inEdge?, List.getElem?_eq_none (by omega : s.history.length ≤ (s.perm.symm c).val - m),
+    ite_self]
 
 /-- **Corollary 3.10** of [WangRen2025] (p. 15, forward direction): starting from a node `c` with
 no in-edge, walking forward along `outEdge?` for `k ≥ s.history.length` steps reaches a node with
@@ -446,39 +397,27 @@ theorem inEdge?_walk_eq_none {m m' : ℕ} {s : RelocationState m m'} (hnd : s.hi
   step_walk_eq_none_of_walk_mem (H := s.history.toFinset)
     (fun x y => (outEdge?_eq_some_iff_inEdge?_eq_some hnd y x).symm) hc
     (le_trans (List.toFinset_card_le s.history) hk) 1 le_rfl fun hne _ hi =>
-      List.mem_toFinset.mpr (mem_history_of_inEdge?_eq_some hnd (step_walk_eq_some_of_le hi hne))
+      List.mem_toFinset.mpr (mem_history_of_outEdge?_eq_some
+        ((outEdge?_eq_some_iff_inEdge?_eq_some hnd _ _).mpr (step_walk_eq_some_of_le hi hne)))
 
 private theorem walk_outEdge?_eq_endOfChain {m m' : ℕ} {s : RelocationState m m'}
     (hnd : s.history.Nodup) {c : Fin m'} (hc : inEdge? s c = none) {k : ℕ}
     (hk : s.history.length ≤ k) :
-    walk (outEdge? s) k c = endOfChain s c := by
-  have h0 := outEdge?_walk_eq_none hnd hc (le_rfl : s.history.length ≤ s.history.length)
-  rw [endOfChain, step_walk_eq_none_of_le hk h0,
-    step_walk_eq_none_of_le (Nat.le_succ s.history.length) h0]
-
-private theorem outEdge?_endOfChain_eq_none {m m' : ℕ} {s : RelocationState m m'}
-    (hnd : s.history.Nodup) {c : Fin m'} (hc : inEdge? s c = none) :
-    outEdge? s (endOfChain s c) = none :=
-  outEdge?_walk_eq_none hnd hc (Nat.le_succ _)
+    walk (outEdge? s) k c = endOfChain s c :=
+  let h0 := outEdge?_walk_eq_none hnd hc le_rfl
+  (step_walk_eq_none_of_le hk h0).trans (step_walk_eq_none_of_le (Nat.le_succ _) h0).symm
 
 /-- **Corollary 3.10** of [WangRen2025] (p. 15): in a valid state, the end of any chain starting at
 a node `c` with `inEdge? s c = none` lies outside `s.history`. -/
 theorem endOfChain_not_mem_history {m m' : ℕ} {s : RelocationState m m'} (hv : s.Valid)
     {c : Fin m'} (hc : inEdge? s c = none) : endOfChain s c ∉ s.history :=
-  (outEdge?_eq_none_iff_not_mem hv).mp (outEdge?_endOfChain_eq_none hv.1 hc)
+  (outEdge?_eq_none_iff_not_mem hv).mp (outEdge?_walk_eq_none hv.1 hc (Nat.le_succ _))
 
 /-- **Facts 3.11 and 3.12** of [WangRen2025] (p. 15): if `inEdge? s c = none`, walking forward to
 `endOfChain s c` and then backward via `startOfChain s` returns `c`. -/
 theorem startOfChain_endOfChain {m m' : ℕ} {s : RelocationState m m'} (hnd : s.history.Nodup)
     {c : Fin m'} (hc : inEdge? s c = none) : startOfChain s (endOfChain s c) = c :=
   walk_inv_walk (outEdge?_eq_some_iff_inEdge?_eq_some hnd) hc (s.history.length + 1)
-
-/-- Walking backward to `startOfChain s c` from a node `c` with `outEdge? s c = none` reaches a
-node with no in-edge. -/
-private theorem inEdge?_startOfChain_eq_none {m m' : ℕ} {s : RelocationState m m'}
-    (hnd : s.history.Nodup) {c : Fin m'} (hc : outEdge? s c = none) :
-    inEdge? s (startOfChain s c) = none :=
-  inEdge?_walk_eq_none hnd hc (Nat.le_succ _)
 
 /-- **Facts 3.11 and 3.12** of [WangRen2025] (p. 15): if `outEdge? s c = none`, walking backward to
 `startOfChain s c` and then forward via `endOfChain s` returns `c`. -/
@@ -494,8 +433,8 @@ theorem access_eq_some_iff {m m' : ℕ} (s : RelocationState m m') (c : Fin m') 
     access s c = some e ↔ s.perm (Fin.castLE hm e) = startOfChain s c := by
   simp only [access]
   split_ifs with hlt
-  · refine ⟨fun h => Option.some.inj h ▸ s.perm.apply_symm_apply (startOfChain s c), fun h => ?_⟩
-    exact congrArg some (Fin.ext (by simpa using congrArg (fun x => (s.perm.symm x).val) h.symm))
+  · exact ⟨fun h => Option.some.inj h ▸ s.perm.apply_symm_apply _, fun h =>
+      congrArg some (Fin.ext (by simpa using congrArg (fun x => (s.perm.symm x).val) h.symm))⟩
   · exact ⟨False.elim, fun h => hlt (by simp [← congrArg (fun x => (s.perm.symm x).val) h])⟩
 
 /-- **Fact 3.12** of [WangRen2025] (p. 15): `access s c = none` iff the chain containing `c`
@@ -554,62 +493,52 @@ theorem existsUnique_access_eq {m m' : ℕ} {s : RelocationState m m'} (hv : s.V
 `RelocationState.Valid`. -/
 theorem valid_relocate {m m' : ℕ} {s : RelocationState m m'} (hv : s.Valid) {c : Fin m'}
     (hc : c ∉ s.history) (hlen : m + s.history.length < m') :
-    (relocate s c).Valid := by
-  refine ⟨List.nodup_append.mpr ⟨hv.1, List.nodup_singleton c,
-    fun _ ha _ hb h => hc (List.mem_singleton.mp hb ▸ h ▸ ha)⟩, ?_⟩
-  simp only [relocate, List.length_append, List.length_singleton]
-  omega
+    (relocate s c).Valid :=
+  ⟨List.nodup_append.mpr ⟨hv.1, List.nodup_singleton c,
+      fun _ ha _ hb h => hc (List.mem_singleton.mp hb ▸ h ▸ ha)⟩,
+    by simpa [relocate, Nat.add_assoc] using Nat.succ_le_of_lt hlen⟩
 
 private theorem hasEdge_relocate_iff {m m' : ℕ} (s : RelocationState m m') (c x y : Fin m')
     (hlen : m + s.history.length < m') :
     hasEdge (relocate s c) x y ↔
       hasEdge s x y ∨ (x = c ∧ s.perm ⟨m + s.history.length, hlen⟩ = y) := by
   simp only [hasEdge, relocate, List.length_append, List.length_singleton]
-  constructor
-  · rintro ⟨t, ht, hmt, hx, hy⟩
-    by_cases hlt : t < s.history.length
-    · rw [List.getElem_append_left hlt] at hx
-      exact Or.inl ⟨t, hlt, hmt, hx, hy⟩
-    · obtain rfl : t = s.history.length := by omega
-      simp only [List.getElem_append_right le_rfl, Nat.sub_self, List.getElem_cons_zero] at hx
-      exact Or.inr ⟨hx.symm, hy⟩
-  · rintro (⟨t, ht, hmt, rfl, rfl⟩ | ⟨rfl, rfl⟩)
-    · exact ⟨t, by omega, hmt, List.getElem_append_left ht, rfl⟩
-    · exact ⟨s.history.length, by omega, hlen, by simp [List.getElem_append_right le_rfl], rfl⟩
+  refine ⟨fun ⟨t, ht, hmt, hx, hy⟩ => (Nat.lt_succ_iff_lt_or_eq.mp ht).elim
+    (fun hlt => Or.inl ⟨t, hlt, hmt, by simpa [List.getElem_append_left hlt] using hx, hy⟩)
+    (fun heq => Or.inr ⟨by simpa [heq, List.getElem_append_right le_rfl] using hx.symm, heq ▸ hy⟩),
+    ?_⟩
+  rintro (⟨t, ht, hmt, rfl, rfl⟩ | ⟨rfl, rfl⟩)
+  · exact ⟨t, by omega, hmt, List.getElem_append_left ht, rfl⟩
+  · exact ⟨s.history.length, by omega, hlen, by simp [List.getElem_append_right le_rfl], rfl⟩
 
 private theorem outEdge?_relocate_self {m m' : ℕ} {s : RelocationState m m'} (hv : s.Valid)
     {c : Fin m'} (hc : c ∉ s.history) (hlen : m + s.history.length < m') :
-    outEdge? (relocate s c) c = some (s.perm ⟨m + s.history.length, hlen⟩) := by
-  rw [outEdge?_eq_some_iff (valid_relocate hv hc hlen).1, hasEdge_relocate_iff s c c _ hlen]
-  exact Or.inr ⟨rfl, rfl⟩
+    outEdge? (relocate s c) c = some (s.perm ⟨m + s.history.length, hlen⟩) :=
+  (outEdge?_eq_some_iff (valid_relocate hv hc hlen).1 _ _).mpr <|
+    (hasEdge_relocate_iff s c c _ hlen).mpr (Or.inr ⟨rfl, rfl⟩)
 
 private theorem outEdge?_relocate_of_ne {m m' : ℕ} {s : RelocationState m m'} (hv : s.Valid)
     {c x : Fin m'} (hc : c ∉ s.history) (hlen : m + s.history.length < m') (hxc : x ≠ c) :
-    outEdge? (relocate s c) x = outEdge? s x := by
-  ext y
-  rw [outEdge?_eq_some_iff (valid_relocate hv hc hlen).1, outEdge?_eq_some_iff hv.1,
-    hasEdge_relocate_iff s c x y hlen]
-  simp [hxc]
+    outEdge? (relocate s c) x = outEdge? s x :=
+  Option.ext fun y => by
+    simp [outEdge?_eq_some_iff (valid_relocate hv hc hlen).1, outEdge?_eq_some_iff hv.1,
+      hasEdge_relocate_iff s c x y hlen, hxc]
 
 private theorem inEdge?_relocate_of_ne {m m' : ℕ} (s : RelocationState m m') (c : Fin m')
     (hlen : m + s.history.length < m') {y : Fin m'}
     (hy : y ≠ s.perm ⟨m + s.history.length, hlen⟩) :
-    inEdge? (relocate s c) y = inEdge? s y := by
-  ext x
-  rw [inEdge?_eq_some_iff, inEdge?_eq_some_iff, hasEdge_relocate_iff s c x y hlen]
-  simp [hy.symm]
+    inEdge? (relocate s c) y = inEdge? s y :=
+  Option.ext fun x => by simp [inEdge?_eq_some_iff, hasEdge_relocate_iff s c x y hlen, hy.symm]
 
 private theorem endOfChain_relocate_of_ne {m m' : ℕ} {s : RelocationState m m'} (hv : s.Valid)
     {c v₀ : Fin m'} (hc : c ∉ s.history) (hlen : m + s.history.length < m')
     (hv₀ : inEdge? s v₀ = none) (hne : endOfChain s v₀ ≠ c) :
     endOfChain (relocate s c) v₀ = endOfChain s v₀ := by
-  have hlen' : (relocate s c).history.length + 1 = s.history.length + 2 := by simp [relocate]
-  have hw : walk (outEdge? s) (s.history.length + 2) v₀ = endOfChain s v₀ :=
-    walk_outEdge?_eq_endOfChain hv.1 hv₀ (by omega)
-  rw [endOfChain, hlen',
+  have hw :=
+    walk_outEdge?_eq_endOfChain hv.1 hv₀ (by omega : s.history.length ≤ s.history.length + 2)
+  rw [endOfChain, show (relocate s c).history.length + 1 = s.history.length + 2 by simp [relocate],
     walk_eq_of_walk_ne (outEdge?_eq_none_of_not_mem hc)
-      (fun x hxc => outEdge?_relocate_of_ne hv hc hlen hxc) _ v₀ (hw ▸ hne),
-    hw]
+      (fun _ => outEdge?_relocate_of_ne hv hc hlen) _ v₀ (hw ▸ hne), hw]
 
 private theorem endOfChain_relocate_of_eq {m m' : ℕ} {s : RelocationState m m'} (hv : s.Valid)
     {c v₀ : Fin m'} (hc : c ∉ s.history) (hlen : m + s.history.length < m')
@@ -617,27 +546,20 @@ private theorem endOfChain_relocate_of_eq {m m' : ℕ} {s : RelocationState m m'
     (heq : endOfChain s v₀ = c) :
     endOfChain (relocate s c) v₀ = endOfChain s (s.perm ⟨m + s.history.length, hlen⟩) := by
   let u := s.perm ⟨m + s.history.length, hlen⟩
-  have hu_in : inEdge? s u = none := inEdge?_eq_none_of_le_symm s (by simp [u])
-  have hu_ne_c : endOfChain s u ≠ c := by
-    intro huc
-    have := congrArg (startOfChain s) (huc.trans heq.symm)
-    rw [startOfChain_endOfChain hv.1 hu_in, startOfChain_endOfChain hv.1 hv₀] at this
-    exact hv₀_ne this.symm
-  obtain ⟨a, _, ha⟩ := exists_walk_eq_of_walk_eq
-    (outEdge?_relocate_self hv hc hlen)
-    (fun x hxc => outEdge?_relocate_of_ne hv hc hlen hxc)
-    (s.history.length + 1) v₀ heq
-  have hv' : (relocate s c).Valid := valid_relocate hv hc hlen
-  have hv₀' : inEdge? (relocate s c) v₀ = none := by
-    rw [inEdge?_relocate_of_ne s c hlen hv₀_ne, hv₀]
-  have hstab : walk (outEdge? (relocate s c)) ((s.history.length + 1) + (a + 1)) v₀ =
-      endOfChain (relocate s c) v₀ :=
-    walk_outEdge?_eq_endOfChain hv'.1 hv₀' (by
-      simp only [relocate, List.length_append, List.length_singleton]; omega)
-  rw [← hstab, ha (s.history.length + 1)]
+  have hu_ne_c : endOfChain s u ≠ c := fun huc => hv₀_ne <|
+    (startOfChain_endOfChain hv.1 hv₀).symm.trans <|
+      (congrArg (startOfChain s) (heq.trans huc.symm)).trans
+        (startOfChain_endOfChain hv.1 (inEdge?_eq_none_of_le_symm s (by simp [u])))
+  obtain ⟨a, _, ha⟩ := exists_walk_eq_of_walk_eq (outEdge?_relocate_self hv hc hlen)
+    (fun _ => outEdge?_relocate_of_ne hv hc hlen) (s.history.length + 1) v₀ heq
+  rw [← walk_outEdge?_eq_endOfChain (valid_relocate hv hc hlen).1
+      (k := (s.history.length + 1) + (a + 1))
+      (by rw [inEdge?_relocate_of_ne s c hlen hv₀_ne, hv₀])
+      (by simpa only [relocate, List.length_append, List.length_singleton] using
+        Nat.le_add_right _ _),
+    ha (s.history.length + 1)]
   exact walk_eq_of_walk_ne (outEdge?_eq_none_of_not_mem hc)
-    (fun x hxc => outEdge?_relocate_of_ne hv hc hlen hxc)
-    (s.history.length + 1) u hu_ne_c
+    (fun _ => outEdge?_relocate_of_ne hv hc hlen) (s.history.length + 1) u hu_ne_c
 
 /-- **Lemma 3.15 (i)** of [WangRen2025] (p. 16): relocating an unconsumed physical position `c`
 leaves `locate` unchanged for every logical element `e` not currently located at `c`. -/
@@ -653,11 +575,11 @@ theorem locate_relocate_of_ne {m m' : ℕ} {s : RelocationState m m'} (hv : s.Va
 theorem locate_relocate_self_eq {m m' : ℕ} {s : RelocationState m m'} (hv : s.Valid)
     {c : Fin m'} (hc : c ∉ s.history) (hlen : m + s.history.length < m')
     {e : Fin m} (hm : m ≤ m') (heq : locate s e hm = c) :
-    locate (relocate s c) e hm = endOfChain s (s.perm ⟨m + s.history.length, hlen⟩) := by
-  refine endOfChain_relocate_of_eq hv hc hlen (inEdge?_perm_castLE_eq_none s e hm) ?_ heq
-  intro h
-  have := s.perm.injective h
-  fin_index
+    locate (relocate s c) e hm = endOfChain s (s.perm ⟨m + s.history.length, hlen⟩) :=
+  endOfChain_relocate_of_eq hv hc hlen (inEdge?_perm_castLE_eq_none s e hm)
+    (fun h => by
+      have := s.perm.injective h
+      fin_index) heq
 
 /-- Combined one-step equation for `locate (relocate s c) e hm` ([WangRen2025], Lemma 3.15,
 p. 16). -/
@@ -676,21 +598,8 @@ theorem locate_relocate {m m' : ℕ} {s : RelocationState m m'} (hv : s.Valid)
 private theorem access_endOfChain_perm_add_eq_none {m m' : ℕ} {s : RelocationState m m'}
     (hnd : s.history.Nodup) (hlen : m + s.history.length < m') :
     access s (endOfChain s (s.perm ⟨m + s.history.length, hlen⟩)) = none := by
-  let u := s.perm ⟨m + s.history.length, hlen⟩
-  have hu_in : inEdge? s u = none := inEdge?_eq_none_of_le_symm s (by simp [u])
-  simp only [access, startOfChain_endOfChain hnd hu_in, u, Equiv.symm_apply_apply]
-  have : ¬ m + s.history.length < m := by omega
-  simp [this]
-
-/-- **Lemma 3.15 (ii, Part b)** of [WangRen2025] (p. 16): if `locate s e hm = c`, then the new
-position `c' = locate (relocate s c) e hm` was empty prior to the relocation
-(`access s c' = none`). -/
-private theorem access_locate_relocate_self_eq_none {m m' : ℕ} {s : RelocationState m m'}
-    (hv : s.Valid) {c : Fin m'} (hc : c ∉ s.history) (hlen : m + s.history.length < m')
-    {e : Fin m} (hm : m ≤ m') (heq : locate s e hm = c) :
-    access s (locate (relocate s c) e hm) = none := by
-  rw [locate_relocate_self_eq hv hc hlen hm heq]
-  exact access_endOfChain_perm_add_eq_none hv.1 hlen
+  simp [access, startOfChain_endOfChain hnd
+    (inEdge?_eq_none_of_le_symm s (c := s.perm ⟨m + s.history.length, hlen⟩) (by simp))]
 
 /-- **Lemma 3.15 (ii)** of [WangRen2025] (p. 16): if `locate s e hm = c`, then after relocating
 `c`, the element `e` is moved to an unconsumed position `c' ∉ (relocate s c).history` that was
@@ -701,7 +610,7 @@ theorem relocate_destination_empty {m m' : ℕ} {s : RelocationState m m'} (hv :
     locate (relocate s c) e hm ∉ (relocate s c).history ∧
       access s (locate (relocate s c) e hm) = none :=
   ⟨locate_not_mem_history (valid_relocate hv hc hlen) e hm,
-    access_locate_relocate_self_eq_none hv hc hlen hm heq⟩
+    locate_relocate_self_eq hv hc hlen hm heq ▸ access_endOfChain_perm_add_eq_none hv.1 hlen⟩
 
 /-! ### Ideal Relocation Process and Security Experiments (Experiments 3.1–3.2, Lemma 3.16) -/
 
@@ -814,25 +723,6 @@ noncomputable def idealExperiment (m m' Q : ℕ) (c : Fin Q → Fin m')
 
 /-! ### Uniform Permutation and Prefix-Conditioning Lemmas -/
 
-private theorem uniformOfFintype_perm_bind_swap {α : Type} {m' k : ℕ} (hk : k < m')
-    (f : Equiv.Perm (Fin m') → Fin m' → PMF α)
-    (hf : ∀ π₁ π₂ : Equiv.Perm (Fin m'),
-      (∀ i : Fin m', i.val < k → π₁ i = π₂ i) → f π₁ = f π₂)
-    (j : {j : Fin m' // k ≤ j.val}) :
-    (PMF.uniformOfFintype (Equiv.Perm (Fin m'))).bind (fun π => f π (π j.val)) =
-      (PMF.uniformOfFintype (Equiv.Perm (Fin m'))).bind (fun π => f π (π ⟨k, hk⟩)) := by
-  let τ : Equiv.Perm (Fin m') := Equiv.swap ⟨k, hk⟩ j.val
-  relabel_uniform ← (fun π => π * τ) with π
-  have hpre : ∀ i : Fin m', i.val < k → (π * τ) i = π i := by
-    intro i hi
-    have hik : i ≠ ⟨k, hk⟩ := Fin.ne_of_lt hi
-    have hij : i ≠ j.val := by
-      have := j.property
-      exact Fin.ne_of_lt (by omega : i < j.val)
-    simp [τ, Equiv.Perm.mul_apply, Equiv.swap_apply_of_ne_of_ne hik hij]
-  rw [hf (π * τ) π hpre]
-  simp [τ, Equiv.Perm.mul_apply]
-
 private theorem uniformOfFintype_perm_bind_prefix {α : Type} {m' k : ℕ} (hk : k < m')
     (f : Equiv.Perm (Fin m') → Fin m' → PMF α)
     (hf : ∀ π₁ π₂ : Equiv.Perm (Fin m'),
@@ -843,7 +733,14 @@ private theorem uniformOfFintype_perm_bind_prefix {α : Type} {m' k : ℕ} (hk :
         (PMF.uniformOfFintype {j : Fin m' // k ≤ j.val}).bind (fun j => f π (π j.val))) := by
   intro
   rw [PMF.bind_comm (PMF.uniformOfFintype (Equiv.Perm (Fin m')))]
-  simp_rw [uniformOfFintype_perm_bind_swap hk f hf, PMF.bind_const]
+  symm
+  refine (congrArg _ (funext fun j => ?_)).trans (PMF.bind_const _ _)
+  relabel_uniform ← (fun π => π * Equiv.swap ⟨k, hk⟩ j.val) with π
+  rw [hf _ π fun i hi => by
+    have := j.property
+    simp [Equiv.Perm.mul_apply, Equiv.swap_apply_of_ne_of_ne
+      (Fin.ne_of_lt (show i < ⟨k, hk⟩ from hi)) (Fin.ne_of_lt (by omega : i < j.val))]]
+  simp [Equiv.Perm.mul_apply]
 
 /-! ### State-to-Ideal-Array Coupling -/
 
@@ -858,39 +755,21 @@ private theorem uniformOfFintype_perm_bind_prefix {α : Type} {m' k : ℕ} (hk :
     | some e => .elem e
     | none => .empty
 
-private theorem initIdealArray_eq_elem_iff {m m' : ℕ} (emb : Fin m ↪ Fin m') (p : Fin m')
-    (e : Fin m) :
-    initIdealArray emb p = .elem e ↔ emb e = p := by
-  simp only [initIdealArray]
-  cases h : (List.finRange m).find? (fun x => emb x == p) with
-  | none =>
-    exact ⟨(fun h' => nomatch h'), fun hep => by
-      simpa [hep] using List.find?_eq_none.mp h e (List.mem_finRange e)⟩
-  | some e' =>
-    have he' : emb e' = p := by simpa using List.find?_some h
-    exact ⟨fun h' => IdealCell.elem.inj h' ▸ he',
-      fun h' => congrArg IdealCell.elem (emb.injective (he'.trans h'.symm))⟩
-
 private theorem stateToIdealArray_init {m m' : ℕ} (perm : Equiv.Perm (Fin m')) (hm : m ≤ m') :
     stateToIdealArray (init (m := m) perm) =
       initIdealArray ((Fin.castLEEmb hm).trans perm.toEmbedding) := by
-  let emb : Fin m ↪ Fin m' := (Fin.castLEEmb hm).trans perm.toEmbedding
   ext p
-  have hstart : startOfChain (init (m := m) perm) p = p := by
-    simp [startOfChain, init, walk, inEdge?]
-  have hiff (e : Fin m) : access (init (m := m) perm) p = some e ↔ emb e = p := by
-    rw [access_eq_some_iff (init (m := m) perm) p e hm, hstart]
-    rfl
-  have hp : p ∉ (init (m := m) perm).history := by simp [init]
-  simp only [stateToIdealArray, hp, ↓reduceIte]
-  cases hacc : access (init (m := m) perm) p with
-  | some e => exact ((initIdealArray_eq_elem_iff emb p e).mpr ((hiff e).mp hacc)).symm
+  have hacc (e : Fin m) :
+      access (m := m) ⟨perm, []⟩ p = some e ↔ perm (Fin.castLE hm e) = p := by
+    simp [access_eq_some_iff _ p e hm, startOfChain, walk, inEdge?]
+  simp only [stateToIdealArray, init, List.not_mem_nil, ↓reduceIte, initIdealArray,
+    Function.Embedding.trans_apply, Fin.coe_castLEEmb, Equiv.coe_toEmbedding]
+  cases hfind : (List.finRange m).find? (fun e => perm (Fin.castLE hm e) == p) with
   | none =>
-    simp only [initIdealArray]
-    cases hfind : (List.finRange m).find? (fun e => emb e == p) with
-    | none => rfl
-    | some e =>
-      exact absurd ((hiff e).mpr (by simpa using List.find?_some hfind)) (by simp [hacc])
+    rw [Option.eq_none_iff_forall_ne_some.mpr fun e h =>
+      absurd ((hacc e).mp h) (by simpa using List.find?_eq_none.mp hfind e (List.mem_finRange e))]
+  | some e =>
+    rw [(hacc e).mpr (by simpa using List.find?_some hfind)]
 
 private theorem locate_init {m m' : ℕ} (perm : Equiv.Perm (Fin m')) (hm : m ≤ m') :
     (fun e => locate (init (m := m) perm) e hm) =
@@ -912,13 +791,15 @@ private theorem mem_emptyPositions_stateToIdealArray_iff {m m' : ℕ} {s : Reloc
   · cases hacc : access s p with
     | some e =>
       simp only [hp, not_false_eq_true, true_and, reduceCtorEq, false_iff, not_le]
-      exact Nat.lt_of_not_ge fun hle =>
-        nomatch hacc.symm.trans ((access_eq_none_iff s p).mpr (le_trans (Nat.le_add_right _ _) hle))
+      exact Nat.lt_of_not_ge fun hle => nomatch hacc.symm.trans
+        ((access_eq_none_iff s p).mpr (le_trans (Nat.le_add_right _ _) hle))
     | none =>
+      have hin : inEdge? s (startOfChain s p) = none :=
+        inEdge?_walk_eq_none hv.1 (outEdge?_eq_none_of_not_mem hp) (Nat.le_succ _)
+      have hge := (access_eq_none_iff s p).mp hacc
+      simp only [inEdge?, hge, ↓reduceIte, List.getElem?_eq_none_iff] at hin
       simp only [hp, not_false_eq_true, true_and, true_iff]
-      exact le_symm_of_inEdge?_eq_none
-        (inEdge?_startOfChain_eq_none hv.1 (outEdge?_eq_none_of_not_mem hp))
-        ((access_eq_none_iff s p).mp hacc)
+      omega
 
 /-- Bijection between spare indices `j ≥ m + s.history.length` and empty positions in
 `stateToIdealArray s`, given by `j ↦ endOfChain s (s.perm j)` ([WangRen2025], proof of
@@ -945,41 +826,6 @@ private def stepEquiv {m m' : ℕ} (s : RelocationState m m') (hv : s.Valid) :
       ((mem_emptyPositions_stateToIdealArray_iff hv w.val).mp w.property).1
     simp [endOfChain_startOfChain hv.1 (outEdge?_eq_none_of_not_mem hnot)]
 
-private theorem access_relocate_endOfChain_perm_add {m m' : ℕ} {s : RelocationState m m'}
-    (hv : s.Valid) {c : Fin m'} (hc : c ∉ s.history) (hlen : m + s.history.length < m')
-    (hm : m ≤ m') :
-    let c' := endOfChain s (s.perm ⟨m + s.history.length, hlen⟩)
-    c' ≠ c → access (relocate s c) c' = access s c := by
-  intro c' hc'c
-  have hv' : (relocate s c).Valid := valid_relocate hv hc hlen
-  have hc'_not_mem : c' ∉ s.history :=
-    endOfChain_not_mem_history hv (inEdge?_eq_none_of_le_symm s (by simp))
-  have hc'_not_mem' : c' ∉ (relocate s c).history := by simp [relocate, hc'_not_mem, hc'c]
-  refine Option.ext fun e => ?_
-  rw [access_eq_some_iff_locate_eq hv' hc'_not_mem' e hm,
-    access_eq_some_iff_locate_eq hv hc e hm]
-  refine ⟨fun h => ?_, locate_relocate_self_eq hv hc hlen hm⟩
-  by_contra hne
-  have heq : locate s e hm = c' := (locate_relocate_of_ne hv hc hlen hm hne).symm.trans h
-  exact nomatch
-    (heq ▸ access_locate hv e hm).symm.trans (access_endOfChain_perm_add_eq_none hv.1 hlen)
-
-private theorem access_relocate_of_ne {m m' : ℕ} {s : RelocationState m m'} (hv : s.Valid)
-    {c p : Fin m'} (hc : c ∉ s.history) (hp : p ∉ s.history)
-    (hlen : m + s.history.length < m') (hpc : p ≠ c)
-    (hpc' : p ≠ endOfChain s (s.perm ⟨m + s.history.length, hlen⟩)) (hm : m ≤ m') :
-    access (relocate s c) p = access s p := by
-  have hv' : (relocate s c).Valid := valid_relocate hv hc hlen
-  have hp' : p ∉ (relocate s c).history := by simp [relocate, hp, hpc]
-  refine Option.ext fun e => ?_
-  rw [access_eq_some_iff_locate_eq hv' hp' e hm, access_eq_some_iff_locate_eq hv hp e hm]
-  refine ⟨fun h => ?_, fun h => (locate_relocate_of_ne hv hc hlen hm (h ▸ hpc)).trans h⟩
-  by_contra hne
-  have heq_c : locate s e hm = c := by
-    by_contra hnec
-    exact hne ((locate_relocate_of_ne hv hc hlen hm hnec).symm.trans h)
-  exact hpc' (h.symm.trans (locate_relocate_self_eq hv hc hlen hm heq_c))
-
 private theorem stateToIdealArray_relocate {m m' : ℕ} {s : RelocationState m m'} (hv : s.Valid)
     {c : Fin m'} (hc : c ∉ s.history) (hlen : m + s.history.length < m')
     (hm : m ≤ m') :
@@ -989,90 +835,69 @@ private theorem stateToIdealArray_relocate {m m' : ℕ} {s : RelocationState m m
   intro c'
   have hc'_not_mem : c' ∉ s.history :=
     endOfChain_not_mem_history hv (inEdge?_eq_none_of_le_symm s (by simp))
+  have hacc {p : Fin m'} (hp : p ∉ s.history) (hpc : p ≠ c) :
+      access (relocate s c) p = if p = c' then access s c else access s p :=
+    Option.ext fun e => by
+      have hne_c' : locate s e hm ≠ c' := fun h =>
+        nomatch (h ▸ access_locate hv e hm).symm.trans
+          (access_endOfChain_perm_add_eq_none hv.1 hlen)
+      rw [access_eq_some_iff_locate_eq (valid_relocate hv hc hlen)
+          (by simp [relocate, hp, hpc]) e hm,
+        locate_relocate hv hc hlen e hm]
+      change (if locate s e hm = c then c' else locate s e hm) = p ↔ _
+      split_ifs <;> simp only [access_eq_some_iff_locate_eq hv hc e hm,
+        access_eq_some_iff_locate_eq hv hp e hm] <;> grind
   refine Prod.ext (funext fun p => ?_) ?_
   · by_cases hpc : p = c
-    · subst hpc
-      simp [stateToIdealArray, relocate, idealUpdate]
-    · by_cases hp_mem : p ∈ s.history
-      · have hpc' : p ≠ c' := fun h => hc'_not_mem (h ▸ hp_mem)
-        simp [stateToIdealArray, relocate, idealUpdate, hp_mem, hpc, hpc']
-      · have hp_not_mem' : p ∉ (relocate s c).history := by simp [relocate, hp_mem, hpc]
+    · simp [hpc, stateToIdealArray, relocate, idealUpdate]
+    · by_cases hp : p ∈ s.history
+      · simp [stateToIdealArray, relocate, idealUpdate, hp, hpc,
+          show p ≠ c' from fun h => hc'_not_mem (h ▸ hp)]
+      · have hp' : p ∉ (relocate s c).history := by simp [relocate, hp, hpc]
+        simp only [stateToIdealArray, idealUpdate, hp', hc, ↓reduceIte, hacc hp hpc]
         by_cases hpc' : p = c'
         · subst hpc'
-          have hacc : access (relocate s c) c' = access s c :=
-            access_relocate_endOfChain_perm_add hv hc hlen hm hpc
-          simp [stateToIdealArray, idealUpdate, hp_not_mem', hc, hpc, hacc]
-        · have hacc := access_relocate_of_ne hv hc hp_mem hlen hpc hpc' hm
-          simp [stateToIdealArray, idealUpdate, hp_not_mem', hp_mem, hpc, hpc', hacc]
+          simp [hpc]
+        · simp [hpc, hpc', stateToIdealArray, hp]
   · simp only [realStep, idealUpdate, stateToIdealArray, hc, ↓reduceIte]
-    cases hacc : access s c with
+    cases h : access s c with
     | none => rfl
     | some e =>
-      simp only [Option.map_some, Option.some.injEq]
-      exact locate_relocate_self_eq hv hc hlen hm
-        ((access_eq_some_iff_locate_eq hv hc e hm).mp hacc)
+      simpa only [Option.map_some, Option.some.injEq] using
+        locate_relocate_self_eq hv hc hlen hm ((access_eq_some_iff_locate_eq hv hc e hm).mp h)
 
 /-! ### Prefix-Invariance of Real Runs -/
-
-private theorem hasEdge_congr {m m' : ℕ} {π₁ π₂ : Equiv.Perm (Fin m')} {hist : List (Fin m')}
-    (hpre : ∀ i : Fin m', i.val < m + hist.length → π₁ i = π₂ i) :
-    hasEdge (m := m) ⟨π₁, hist⟩ = hasEdge (m := m) ⟨π₂, hist⟩ := by
-  ext u v
-  simp only [hasEdge]
-  refine exists_congr fun t => exists_congr fun _ =>
-    exists_congr fun hmt => and_congr_right fun _ => ?_
-  rw [hpre ⟨m + t, hmt⟩ (by dsimp; omega)]
-
-private theorem inEdge?_congr {m m' : ℕ} {π₁ π₂ : Equiv.Perm (Fin m')} {hist : List (Fin m')}
-    (hpre : ∀ i : Fin m', i.val < m + hist.length → π₁ i = π₂ i) :
-    inEdge? (m := m) ⟨π₁, hist⟩ = inEdge? (m := m) ⟨π₂, hist⟩ := by
-  ext v u
-  rw [inEdge?_eq_some_iff, inEdge?_eq_some_iff, hasEdge_congr hpre]
-
-private theorem outEdge?_congr {m m' : ℕ} {π₁ π₂ : Equiv.Perm (Fin m')} {hist : List (Fin m')}
-    (hpre : ∀ i : Fin m', i.val < m + hist.length → π₁ i = π₂ i) :
-    outEdge? (m := m) ⟨π₁, hist⟩ = outEdge? (m := m) ⟨π₂, hist⟩ := by
-  funext u
-  simp only [outEdge?]
-  cases hidx : hist.idxOf? u with
-  | none => rfl
-  | some idx =>
-    have hlt : idx < hist.length := (List.idxOf?_eq_some_iff.mp hidx).1
-    exact dite_congr rfl (fun hmt => congrArg some (hpre ⟨m + idx, hmt⟩ (by dsimp; omega)))
-      fun _ => rfl
-
-private theorem startOfChain_congr {m m' : ℕ} {π₁ π₂ : Equiv.Perm (Fin m')}
-    {hist : List (Fin m')} (hpre : ∀ i : Fin m', i.val < m + hist.length → π₁ i = π₂ i) :
-    startOfChain (m := m) ⟨π₁, hist⟩ = startOfChain (m := m) ⟨π₂, hist⟩ := by
-  funext c
-  simp only [startOfChain, inEdge?_congr hpre]
 
 private theorem endOfChain_congr {m m' : ℕ} {π₁ π₂ : Equiv.Perm (Fin m')} {hist : List (Fin m')}
     (hpre : ∀ i : Fin m', i.val < m + hist.length → π₁ i = π₂ i) :
     endOfChain (m := m) ⟨π₁, hist⟩ = endOfChain (m := m) ⟨π₂, hist⟩ := by
   funext c
-  simp only [endOfChain, outEdge?_congr hpre]
+  refine congrArg (fun f => walk f _ c) (funext fun u => ?_)
+  simp only [outEdge?]
+  cases hidx : hist.idxOf? u with
+  | none => rfl
+  | some idx =>
+    exact dite_congr rfl (fun hmt => congrArg some (hpre ⟨m + idx, hmt⟩
+      (Nat.add_lt_add_left (List.idxOf?_eq_some_iff.mp hidx).1 m))) fun _ => rfl
 
 private theorem locate_congr {m m' : ℕ} {π₁ π₂ : Equiv.Perm (Fin m')} {hist : List (Fin m')}
     (hpre : ∀ i : Fin m', i.val < m + hist.length → π₁ i = π₂ i)
     (e : Fin m) (hm : m ≤ m') :
     locate ⟨π₁, hist⟩ e hm = locate ⟨π₂, hist⟩ e hm := by
-  simp only [locate, endOfChain_congr hpre]
-  rw [hpre (Fin.castLE hm e) (by simp; omega)]
+  simp only [locate, endOfChain_congr hpre,
+    hpre (Fin.castLE hm e) (Nat.lt_of_lt_of_le e.isLt (Nat.le_add_right _ _))]
 
 private theorem access_congr {m m' : ℕ} {π₁ π₂ : Equiv.Perm (Fin m')} {hist : List (Fin m')}
     (hpre : ∀ i : Fin m', i.val < m + hist.length → π₁ i = π₂ i) (hm : m ≤ m') :
     access (m := m) ⟨π₁, hist⟩ = access ⟨π₂, hist⟩ := by
+  have hin : inEdge? (m := m) ⟨π₁, hist⟩ = inEdge? (m := m) ⟨π₂, hist⟩ := by
+    ext v u
+    simp only [inEdge?_eq_some_iff, hasEdge]
+    exact exists_congr fun t => exists_congr fun ht => exists_congr fun hmt =>
+      and_congr_right fun _ => by rw [hpre ⟨m + t, hmt⟩ (Nat.add_lt_add_left ht m)]
   ext c e
-  rw [access_eq_some_iff _ c e hm, access_eq_some_iff _ c e hm,
-    startOfChain_congr hpre, hpre (Fin.castLE hm e) (by simp; omega)]
-
-private theorem stateToIdealArray_congr {m m' : ℕ} {π₁ π₂ : Equiv.Perm (Fin m')}
-    {hist : List (Fin m')} (hpre : ∀ i : Fin m', i.val < m + hist.length → π₁ i = π₂ i)
-    (hm : m ≤ m') :
-    stateToIdealArray (m := m) ⟨π₁, hist⟩ = stateToIdealArray ⟨π₂, hist⟩ := by
-  ext p
-  simp only [stateToIdealArray, access_congr hpre hm]
+  rw [access_eq_some_iff _ c e hm, access_eq_some_iff _ c e hm, startOfChain, startOfChain, hin,
+    hpre (Fin.castLE hm e) (Nat.lt_of_lt_of_le e.isLt (Nat.le_add_right _ _))]
 
 private theorem realRunSteps_fst {m m' : ℕ} (s : RelocationState m m') (cs : List (Fin m'))
     (hm : m ≤ m') :
@@ -1099,35 +924,23 @@ private theorem realRunSteps_snd_congr {m m' : ℕ} {π₁ π₂ : Equiv.Perm (F
   induction cs generalizing hist with
   | nil => rfl
   | cons c cs ih =>
-    have hlen : (hist ++ [c]).length = hist.length + 1 := List.length_append ..
     simp only [List.length_cons] at hpre
-    have hacc := access_congr (m := m) (hist := hist) (fun i hi => hpre i (by omega)) hm
-    have hih := ih (hist ++ [c]) fun i hi => hpre i (by omega)
-    simp only [realRunSteps, realStep, relocate, hacc, hih]
+    have hlen : (hist ++ [c]).length = hist.length + 1 := by simp
+    simp only [realRunSteps, realStep, relocate,
+      access_congr (m := m) (hist := hist) (fun i hi => hpre i (by omega)) hm,
+      ih (hist ++ [c]) fun i hi => hpre i (by omega)]
     exact congrArg (· :: _) (Option.map_congr fun e _ =>
-      locate_congr (fun i hi => hpre i (by omega)) e hm)
+      locate_congr (hist := hist ++ [c]) (fun i hi => hpre i (by omega)) e hm)
 
 /-! ### Lemma 3.16 and Theorem 3.3: Perfect Security and Main Guarantee -/
 
-private theorem eval_idealRunSteps_append {m m' : ℕ} (A : Fin m' → IdealCell m)
-    (cs₁ cs₂ : List (Fin m')) :
-    (idealRunSteps A (cs₁ ++ cs₂)).eval =
-      (idealRunSteps A cs₁).eval.bind fun (A₁, outs₁) =>
-        (idealRunSteps A₁ cs₂).eval.map fun (A₂, outs₂) => (A₂, outs₁ ++ outs₂) := by
-  induction cs₁ generalizing A with
-  | nil =>
-    simp only [idealRunSteps, List.nil_append, pmf_norm, Prod.mk.eta]
-    exact (PMF.map_id _).symm
-  | cons c cs₁ ih =>
-    simp [idealRunSteps, ih, pmf_norm]
-
-private theorem eval_idealRunSteps_snoc {m m' : ℕ} (A : Fin m' → IdealCell m) (cs : List (Fin m'))
-    (c : Fin m') :
-    (idealRunSteps A (cs ++ [c])).eval =
-      (idealRunSteps A cs).eval.bind fun (A₁, outs) =>
-        (idealStep A₁ c).eval.map fun (A₂, out) => (A₂, outs ++ [out]) := by
-  rw [eval_idealRunSteps_append]
-  simp [idealRunSteps, PMF.map_comp, Function.comp_def]
+private theorem eval_idealRunSteps_snoc {m m' : ℕ} (A : Fin m' → IdealCell m) :
+    ∀ (cs : List (Fin m')) (c : Fin m'),
+      (idealRunSteps A (cs ++ [c])).eval =
+        (idealRunSteps A cs).eval.bind fun (A₁, outs) =>
+          (idealStep A₁ c).eval.map fun (A₂, out) => (A₂, outs ++ [out])
+  | [], _ => by simp [idealRunSteps, pmf_norm]
+  | _ :: cs, c => by simp [idealRunSteps, eval_idealRunSteps_snoc _ cs c, pmf_norm]
 
 private theorem eval_idealStep_stateToIdealArray {m m' : ℕ} (s : RelocationState m m')
     (hv : s.Valid) (c : Fin m') (hlen : m + s.history.length < m') :
@@ -1137,9 +950,9 @@ private theorem eval_idealStep_stateToIdealArray {m m' : ℕ} (s : RelocationSta
       (PMF.uniformOfFintype {j : Fin m' // m + s.history.length ≤ j.val}).map fun j =>
         idealUpdate (stateToIdealArray s) c (endOfChain s (s.perm j.val)) := by
   intro
-  let w := stepEquiv s hv ⟨⟨m + s.history.length, hlen⟩, le_rfl⟩
-  have hne : (emptyPositions (stateToIdealArray s)).Nonempty := ⟨w.val, w.property⟩
-  have : Nonempty (emptyPositions (stateToIdealArray s)) := ⟨w⟩
+  have hne : (emptyPositions (stateToIdealArray s)).Nonempty :=
+    ⟨_, (stepEquiv s hv ⟨⟨m + s.history.length, hlen⟩, le_rfl⟩).property⟩
+  have : Nonempty (emptyPositions (stateToIdealArray s)) := hne.to_subtype
   simp only [idealStep, hne, ↓reduceDIte, ProbComp.eval_bind, ProbComp.eval_uniform,
     ProbComp.eval_pure, PMF.map]
   exact (PMF.uniformOfFintype_bind_bijective (stepEquiv s hv).bijective fun _ => rfl).symm
@@ -1158,24 +971,6 @@ private noncomputable def idealJointPMF (m m' : ℕ) (cs : List (Fin m')) (hm : 
     (idealRunSteps (initIdealArray emb) cs).eval.map fun (A, outs) =>
       (A, ⇑emb, outs)
 
-private theorem realRunSteps_snoc_stateToIdealArray {m m' : ℕ} (perm : Equiv.Perm (Fin m'))
-    {cs : List (Fin m')} {c : Fin m'} (hnd_cs : cs.Nodup) (hc : c ∉ cs)
-    (hlt : m + cs.length < m') (hm : m ≤ m') :
-    (let s₀ := init (m := m) perm
-     let x := realRunSteps s₀ (cs ++ [c]) hm
-     (stateToIdealArray x.1, (fun e => locate s₀ e hm), x.2)) =
-    (let s : RelocationState m m' := ⟨perm, cs⟩
-     let outs := (realRunSteps (init (m := m) perm) cs hm).2
-     let u := perm ⟨m + cs.length, hlt⟩
-     let y := idealUpdate (stateToIdealArray s) c (endOfChain s u)
-     (y.1, (fun e => locate (init (m := m) perm) e hm), outs ++ [y.2])) := by
-  have hfst : (realRunSteps (init (m := m) perm) cs hm).1 = ⟨perm, cs⟩ := by
-    simpa [init] using realRunSteps_fst (init (m := m) perm) cs hm
-  obtain ⟨h₁, h₂⟩ :=
-    Prod.mk.inj (stateToIdealArray_relocate (s := ⟨perm, cs⟩) ⟨hnd_cs, hlt.le⟩ hc hlt hm)
-  simp only [realRunSteps_append (init (m := m) perm) cs [c] hm, hfst, realRunSteps, h₂]
-  exact Prod.ext h₁ rfl
-
 private theorem realJointPMF_eq_idealJointPMF {m m' : ℕ} (cs : List (Fin m')) (hm : m ≤ m')
     (hnd : cs.Nodup) (hlen : m + cs.length ≤ m') :
     realJointPMF m m' cs hm = idealJointPMF m m' cs hm := by
@@ -1188,44 +983,48 @@ private theorem realJointPMF_eq_idealJointPMF {m m' : ℕ} (cs : List (Fin m')) 
     rw [← Cslib.Probability.PMF.uniformOfFintype_perm_map_trans (Fin.castLEEmb hm), PMF.map_comp]
     rfl
   | append_singleton cs c ih =>
-    rw [List.nodup_append] at hnd
-    obtain ⟨hnd_cs, _, hdisj⟩ := hnd
+    obtain ⟨hnd_cs, _, hdisj⟩ := List.nodup_append.mp hnd
     have hc : c ∉ cs := fun hmc => hdisj c hmc c (List.mem_singleton_self c) rfl
-    have hlt : m + cs.length < m' := by
-      simp only [List.length_append, List.length_singleton] at hlen
-      omega
-    have hideal : idealJointPMF m m' (cs ++ [c]) hm =
-        (idealJointPMF m m' cs hm).bind fun (A, initPos, outs) =>
-          (idealStep A c).eval.map fun (A', out) => (A', initPos, outs ++ [out]) := by
-      simp only [idealJointPMF, eval_idealRunSteps_snoc, pmf_norm]
-    rw [hideal, ← ih hnd_cs (Nat.le_of_lt hlt)]
-    simp only [realJointPMF, pmf_norm]
-    rw [← PMF.bind_pure_comp]
-    simp only [Function.comp_def, realRunSteps_snoc_stateToIdealArray _ hnd_cs hc hlt hm]
-    let f : Equiv.Perm (Fin m') → Fin m' →
-        PMF ((Fin m' → IdealCell m) × (Fin m → Fin m') × List (Option (Fin m'))) :=
-      fun perm u =>
-        let s : RelocationState m m' := ⟨perm, cs⟩
-        let outs := (realRunSteps (init (m := m) perm) cs hm).2
-        let y := idealUpdate (stateToIdealArray s) c (endOfChain s u)
-        PMF.pure (y.1, (fun e => locate (init (m := m) perm) e hm), outs ++ [y.2])
-    have hf : ∀ π₁ π₂ : Equiv.Perm (Fin m'),
-        (∀ i : Fin m', i.val < m + cs.length → π₁ i = π₂ i) → f π₁ = f π₂ := by
-      intro π₁ π₂ hpre
-      ext u
-      have hloc : (fun e => locate (init (m := m) π₁) e hm) =
-          (fun e => locate (init (m := m) π₂) e hm) :=
-        funext fun e => locate_congr (fun i hi => hpre i (by simp at hi; omega)) e hm
-      simp only [f, stateToIdealArray_congr hpre hm, endOfChain_congr hpre, hloc]
-      simp only [init, realRunSteps_snd_congr [] cs hm (by simpa using hpre)]
-    change (PMF.uniformOfFintype (Equiv.Perm (Fin m'))).bind
-      (fun perm => f perm (perm ⟨m + cs.length, hlt⟩)) = _
-    rw [uniformOfFintype_perm_bind_prefix hlt f hf]
-    congr 1 with perm : 1
-    have hfst : (realRunSteps (init (m := m) perm) cs hm).1 = ⟨perm, cs⟩ := by
+    have hlt : m + cs.length < m' :=
+      Nat.lt_of_succ_le (by simpa [List.length_append, Nat.add_assoc] using hlen)
+    have hfst (perm : Equiv.Perm (Fin m')) :
+        (realRunSteps (init (m := m) perm) cs hm).1 = ⟨perm, cs⟩ := by
       simpa [init] using realRunSteps_fst (init (m := m) perm) cs hm
-    have hv : (⟨perm, cs⟩ : RelocationState m m').Valid := ⟨hnd_cs, Nat.le_of_lt hlt⟩
-    rw [hfst, eval_idealStep_stateToIdealArray ⟨perm, cs⟩ hv c hlt,
+    let f (perm : Equiv.Perm (Fin m')) (u : Fin m') :=
+      let y :=
+        idealUpdate (stateToIdealArray (m := m) ⟨perm, cs⟩) c (endOfChain (m := m) ⟨perm, cs⟩ u)
+      PMF.pure (y.1, fun e => locate (init (m := m) perm) e hm,
+        (realRunSteps (init (m := m) perm) cs hm).2 ++ [y.2])
+    rw [show realJointPMF m m' (cs ++ [c]) hm =
+          (PMF.uniformOfFintype (Equiv.Perm (Fin m'))).bind
+            fun perm => f perm (perm ⟨m + cs.length, hlt⟩) by
+        rw [realJointPMF, ← PMF.bind_pure_comp]
+        congr 1 with perm : 1
+        obtain ⟨h₁, h₂⟩ := Prod.mk.inj
+          (stateToIdealArray_relocate (s := ⟨perm, cs⟩) ⟨hnd_cs, hlt.le⟩ hc hlt hm)
+        simp only [realStep] at h₂
+        simp only [f, Function.comp_def, realRunSteps_append, hfst, realRunSteps, realStep,
+          idealUpdate, h₁, h₂],
+      uniformOfFintype_perm_bind_prefix hlt f fun π₁ π₂ hpre => funext fun u => by
+        simp only [f, endOfChain_congr hpre,
+          show stateToIdealArray (m := m) ⟨π₁, cs⟩ = stateToIdealArray ⟨π₂, cs⟩ from
+            funext fun p => by simp only [stateToIdealArray, access_congr hpre hm],
+          init,
+          show (fun e => locate (m := m) ⟨π₁, []⟩ e hm) =
+              fun e => locate (m := m) ⟨π₂, []⟩ e hm from
+            (locate_init π₁ hm).trans <|
+              (funext fun e => hpre (Fin.castLE hm e)
+                (Nat.lt_of_lt_of_le e.isLt (Nat.le_add_right _ _))).trans
+                (locate_init π₂ hm).symm,
+          realRunSteps_snd_congr [] cs hm (by simpa using hpre)],
+      show idealJointPMF m m' (cs ++ [c]) hm =
+          (realJointPMF m m' cs hm).bind fun (A, initPos, outs) =>
+            (idealStep A c).eval.map fun (A', out) => (A', initPos, outs ++ [out]) by
+        rw [ih hnd_cs hlt.le]
+        simp only [idealJointPMF, eval_idealRunSteps_snoc, pmf_norm]]
+    simp only [realJointPMF, pmf_norm]
+    congr 1 with perm : 1
+    rw [hfst, eval_idealStep_stateToIdealArray ⟨perm, cs⟩ ⟨hnd_cs, hlt.le⟩ c hlt,
       PMF.map_comp, ← PMF.bind_pure_comp]
     rfl
 
@@ -1238,14 +1037,12 @@ and the ideal relocation experiment (Experiment 3.2) have exactly equal output l
 of positions are not covered. -/
 theorem eval_realExperiment_eq_idealExperiment {m m' Q : ℕ} {c : Fin Q → Fin m'}
     (hc : Function.Injective c) (hQ : Q ≤ m' - m) (hm : m ≤ m') :
-    (realExperiment m m' Q c hm).eval = (idealExperiment m m' Q c hm).eval := by
-  have hnd : (List.ofFn c).Nodup := List.nodup_ofFn.mpr hc
-  have hlen : m + (List.ofFn c).length ≤ m' := by
-    simp only [List.length_ofFn]; omega
-  simpa [realJointPMF, idealJointPMF, realExperiment, idealExperiment,
-    pmf_norm, PMF.bind_pure_comp] using
+    (realExperiment m m' Q c hm).eval = (idealExperiment m m' Q c hm).eval :=
+  by simpa [realJointPMF, idealJointPMF, realExperiment, idealExperiment,
+      pmf_norm, PMF.bind_pure_comp] using
     congrArg (PMF.map fun (_, initPos, outs) => RelocationOutput.mk initPos outs)
-      (realJointPMF_eq_idealJointPMF (List.ofFn c) hm hnd hlen)
+      (realJointPMF_eq_idealJointPMF (List.ofFn c) hm (List.nodup_ofFn.mpr hc)
+        (by simpa only [List.length_ofFn, Nat.add_comm] using Nat.add_le_of_le_sub hm hQ))
 
 end Cslib.Crypto.Protocols.PIR.Preprocessing.Relocation
 
