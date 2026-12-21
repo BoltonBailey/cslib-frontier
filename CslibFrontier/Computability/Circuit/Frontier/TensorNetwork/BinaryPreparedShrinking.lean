@@ -49,6 +49,31 @@ def preparedMapSupply (h : step.PreparedHidden N term v)
   step.geometry.localMapInput term.width term.kept_pos (cyclicTag (zmodEquivFin (tagBits (2 ^ j))))
     _ (step.packedArguments term v bits) h.2 m
 
+section Absorbed
+
+variable (h : step.PreparedHidden N term v)
+  (bits : (a : Arc (n * 2 ^ tagBits (2 ^ j)) out r) →
+      BitString ((step.outputNumbering.network term.network).width a))
+  (m : step.geometry.LocalMap step.layout (step.outputNumbering.nodes.symm v))
+  (e : Incident m.party)
+
+/-- The actual private argument of an incident absorbed wire at this party. -/
+abbrev absorbedArgument (absorbed : firstGroup e.val = step.layout) :
+    Private step.layout (Prod.snd (Subtype.val (Sigma.fst m))) :=
+  ⟨e.val, absorbed, (internal_at e absorbed).trans (Sigma.snd m).property⟩
+
+/-- The full supply tuple reads the same hidden word, regardless of the incident end. -/
+theorem preparedMapSupply_absorbed (absorbed : firstGroup e.val = step.layout) :
+    step.preparedMapSupply N term v h bits m e =
+      h.2 m.fst (step.absorbedArgument v m e absorbed) := by
+  obtain ⟨⟨⟨motif, atSite⟩, owner⟩, ⟨p, here⟩⟩ := m
+  change SixPartyLayout.site step.layout p = atSite at here
+  subst atSite
+  simp only [preparedMapSupply, localMapInput, readFields]
+  rw [dite_eq_left absorbed]
+
+end Absorbed
+
 variable (S : ShrinkGrid K) (grid : S.SelectedGridTerm (step.inputNetwork N) term)
 
 /-- Produce the source word at the actual immediate record of the selected packed position. -/
