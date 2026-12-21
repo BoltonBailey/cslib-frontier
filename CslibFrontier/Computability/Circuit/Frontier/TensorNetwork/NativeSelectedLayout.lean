@@ -53,31 +53,6 @@ theorem accepted_width {K : Type*} {I : Type} [CommSemiring K] {S : ShrinkGrid K
   exact congrArg₂ Nat.add
     (congrArg (fun old => gridCopies old S.resolution S.power * S.power) demand.symm) val.symm
 
-/-- Every selected field fits the public bound propagated from the input widths. -/
-theorem selected_supply_le {K : Type*} [CommSemiring K] {S : ShrinkGrid K}
-    {n j r out R : ℕ} {A : Level n (2 ^ j) (shrinkBits j r)}
-    {B : Level (n * 2 ^ tagBits (2 ^ j)) out r} (step : ShrinkVertexStep A B) (N : A.Network K)
-    {pad} (term : step.geometry.PackedTerm (step.inputNetwork N) step.layout out pad)
-    (grid : S.SelectedGridTerm (step.inputNetwork N) term) (bounded : ∀ e, N.width e ≤ R)
-    (a : step.geometry.Motif) (e : Supply) : term.width a e ≤ (R + 1) * S.fieldFactor := by
-  rw [grid.width_eq]
-  exact S.supplyField_le term.order (step.inputNetwork N).width (fun arc => bounded _)
-    a (grid.direction a) e (grid.choice a)
-
-/-- Every numbered output width, including a padded slot, satisfies the selected field bound. -/
-theorem selected_output_le {K : Type*} [CommSemiring K] {S : ShrinkGrid K}
-    {n j r out R : ℕ} {A : Level n (2 ^ j) (shrinkBits j r)}
-    {B : Level (n * 2 ^ tagBits (2 ^ j)) out r} (step : ShrinkVertexStep A B) (N : A.Network K)
-    (term : step.geometry.PackedTerm (step.inputNetwork N) step.layout out
-      (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j)))))
-    (grid : S.SelectedGridTerm (step.inputNetwork N) term) (bounded : ∀ e, N.width e ≤ R) :
-    ∀ a, (step.outputNumbering.network term.network).width a ≤ (R + 1) * S.fieldFactor := by
-  intro a
-  change step.geometry.paddedWidth term.width (step.outputNumbering.edges.symm a) ≤ _
-  rw [show term.width = fun m => (grid.choice m).width from funext grid.width_eq]
-  exact S.paddedField_le term.order (step.inputNetwork N).width (fun _ => bounded _)
-    step.layout grid.direction grid.choice (step.outputNumbering.edges.symm a)
-
 /-- Append the layout pass to the graph admission run on a tape representing the given child.
 The new register bank takes only the public width tape address and the number of motifs. -/
 theorem selected_layout_exec {K : Type*} {I : Type} [CommSemiring K] {S : ShrinkGrid K}
@@ -112,7 +87,7 @@ theorem selected_layout_exec {K : Type*} {I : Type} [CommSemiring K] {S : Shrink
     change y.mem _ = _
     rw [Nat.mul_comm 8, tape]
     exact accepted_width step N term grid idx child i _ c _ (matchesRows i) demand payload
-  have maxWidth := selected_supply_le step N term grid bounded
+  have maxWidth := step.selected_supply_le N term grid bounded
   obtain ⟨final, layoutRun, frame, answer⟩ := NativeLayout.exec (term.width ∘ step.motifAt)
     input rfl rfl rows (fun i => maxWidth _) (by rwa [Nat.mul_comm 8]) big scores
   rw [cheaperLayout_comp_equiv, ← selected] at answer

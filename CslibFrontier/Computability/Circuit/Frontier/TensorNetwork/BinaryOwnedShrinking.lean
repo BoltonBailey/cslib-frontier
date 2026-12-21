@@ -33,9 +33,29 @@ variable {K : Type*} {n j r out : ℕ} {A : Level n (2 ^ j) (shrinkBits j r)}
   step.inputNumbering.network N
 
 variable [CommSemiring K]
-  (term : step.geometry.PackedTerm (step.inputNetwork N) step.layout out
+
+/-- Every selected field fits the public bound propagated from the input widths. -/
+theorem selected_supply_le {S : ShrinkGrid K} {R : ℕ}
+    {pad} (term : step.geometry.PackedTerm (step.inputNetwork N) step.layout out pad)
+    (grid : S.SelectedGridTerm (step.inputNetwork N) term) (bounded : ∀ e, N.width e ≤ R)
+    (a : step.geometry.Motif) (e : Supply) : term.width a e ≤ (R + 1) * S.fieldFactor := by
+  rw [grid.width_eq]
+  exact S.supplyField_le term.order (step.inputNetwork N).width (fun arc => bounded _)
+    a (grid.direction a) e (grid.choice a)
+
+variable (term : step.geometry.PackedTerm (step.inputNetwork N) step.layout out
     (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j)))))
   (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r)
+
+/-- Every numbered output width, including a padded slot, satisfies the selected field bound. -/
+theorem selected_output_le {S : ShrinkGrid K} {R : ℕ}
+    (grid : S.SelectedGridTerm (step.inputNetwork N) term) (bounded : ∀ e, N.width e ≤ R) :
+    ∀ a, (step.outputNumbering.network term.network).width a ≤ (R + 1) * S.fieldFactor := by
+  intro a
+  change step.geometry.paddedWidth term.width (step.outputNumbering.edges.symm a) ≤ _
+  rw [show term.width = fun m => (grid.choice m).width from funext grid.width_eq]
+  exact S.paddedField_le term.order (step.inputNetwork N).width (fun _ => bounded _)
+    step.layout grid.direction grid.choice (step.outputNumbering.edges.symm a)
 
 /-- Arguments of an original coefficient on the numbered darts before this step. -/
 @[expose] def originalArguments

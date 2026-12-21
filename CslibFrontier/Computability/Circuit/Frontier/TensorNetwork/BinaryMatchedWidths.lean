@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryV
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkGuessTape
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryOwnedShrinking
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryMotifOrder
-import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeSelectedLayout
 
 /-!
 # Physical words along a typed shrinking history
@@ -68,7 +67,7 @@ theorem MatchesGuessTape.width_le {K : Type*} [CommSemiring K] {S : ShrinkGrid K
     simpa only [List.length_nil, pow_zero, Nat.one_mul] using Nat.add_le_add_right (bound e) 1
   | cons step tail ih =>
     obtain ⟨term, _, _, grid, _, later⟩ := matched
-    have next := PlacementTable.NativeGraphAdmission.selected_output_le step N term grid bound
+    have next := step.selected_output_le N term grid bound
     intro e
     refine (ih later next e).trans ?_
     rw [List.length_cons, pow_succ, Nat.mul_assoc]
