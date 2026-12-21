@@ -13,11 +13,7 @@ public import Mathlib.Algebra.Group.Subgroup.Lattice
 public import Mathlib.Basic.Finite.Defs
 public import Mathlib.Data.Nat.Log
 public import Mathlib.SetTheory.Cardinal.Finite
-import Cslib.Computability.Circuit.Composition
 import CslibFrontier.Computability.Circuit.Pi
-import CslibFrontier.Computability.Circuit.Program
-import Mathlib.Data.Fin.Tuple.Basic
-import Mathlib.Data.Finset.Card
 import Mathlib.Data.Finset.Max
 import Mathlib.Tactic.Linarith
 

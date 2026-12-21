@@ -7,10 +7,9 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (test driver)
 
-public import CslibFrontier.Foundations.Combinatorics.TamariRotationLatticeTeoSethuramanAndStableRoommates
+public import CslibFrontier.Algorithms.Lean.StableMatching.Incomplete.TamariRotationLatticeTeoSethuramanAndStableRoommates
 public import Mathlib.Data.Fin.VecNotation
 import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.TypeStar
 
 assert_not_exists Real
 assert_not_exists Complex

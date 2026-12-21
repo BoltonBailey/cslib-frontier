@@ -7,7 +7,7 @@ Authors: Edward Lockhart, Samuel Schlesinger
 module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
-import CslibFrontier.Foundations.Algebra.Group.StraightLineProgram
+import CslibFrontier.Computability.Circuit.StraightLineProgram
 
 /-! # Collected results: Babai–Szemerédi reachability theorem -/
 

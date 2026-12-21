@@ -8,14 +8,12 @@ Authors: Edward Lockhart, Samuel Schlesinger, Anthropic, PBC, Aviv Bar Natan
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Foundations.Algebra.Group.StraightLineProgram
+import CslibFrontier.Computability.Circuit.StraightLineProgram
 import Mathlib.Data.Fintype.Perm -- shake: keep
 import CslibFrontier.Foundations.Algebra.Group.ZPowCoprime
 import Mathlib.Data.ZMod.Units -- shake: keep
 import Mathlib.RingTheory.Int.Basic
-import Mathlib.Tactic.NormNum
 import CslibFrontier.Foundations.Algebra.Negacyclic
-import Mathlib.Tactic.FinCases
 import CslibFrontier.Foundations.Algebra.BigOperators.WriteSteps
 import CslibFrontier.Foundations.Algebra.Polynomial.LagrangeInversion
 import Mathlib.RingTheory.Polynomial.Basic
