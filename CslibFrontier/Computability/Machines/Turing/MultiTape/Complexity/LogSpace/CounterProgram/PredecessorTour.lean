@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+import CslibFrontier.Foundations.Data.List.Append
 
 /-!
 # Tours of the predecessors of a state
@@ -16,23 +17,33 @@ A deterministic program on states `σ × κ`, a shared part and a node, of which
 The states from which the program reaches a state `y` form a tree, which a search traverses with
 one state and one candidate index, since a state determines its successor and its index among the
 predecessors of the successor. A start is identified by its position among the starts of the tree
-of its last state. So a run of the program is undone without a copy of the start. Searching a tree
-in this way is from [Cook and McKenzie][CookMcKenzie1987].
+of its last state. So a run of the program is undone without a copy of the start, and a move from
+a start to the last state that keeps only starts with at most `K` starts in their tree is undone
+from a token below `K`. Searching a tree in this way is from [Cook and McKenzie][CookMcKenzie1987].
 
 This file has the combinatorics of the search, without programs: the starts of a tree in search
-order and the steps of the search. The search as a procedure of a counter program with calls is
-not part of this file.
+order, the steps of the search, and the capped move as a partial bijection of shared parts
+(`Turing.CounterProgram.WithCalls.Tour.capMove`), so that tours nest: the move of one tour is a
+step of the next. The search as a procedure of a counter program with calls is not part of this
+file.
 
 ## Main definitions
 
 * `Turing.CounterProgram.WithCalls.Tour`: the program and its numbered predecessors.
 * `Turing.CounterProgram.WithCalls.Tour.marks`: the starts in the tree of a state, in search order.
 * `Turing.CounterProgram.WithCalls.Tour.Run`: the steps of the search.
+* `Turing.CounterProgram.WithCalls.Tour.Up`, `Turing.CounterProgram.WithCalls.Tour.Down`: the
+  capped move and its inverse.
+* `Turing.CounterProgram.WithCalls.Move`: moves of cursors by ports and tokens.
+* `Turing.CounterProgram.WithCalls.Tour.Hyp`: the facts about a tour that the search uses.
+* `Turing.CounterProgram.WithCalls.Tour.capMove`: the capped move as a move of shared parts.
 
 ## Main results
 
 * `Turing.CounterProgram.WithCalls.Tour.Sound.run_marks`: the search meets the starts in order.
 * `Turing.CounterProgram.WithCalls.Tour.Sound.nodup_marks`: the starts in a tree are distinct.
+* `Turing.CounterProgram.WithCalls.Tour.Sound.up_unique`: the capped move is a function.
+* `Turing.CounterProgram.WithCalls.Tour.capMove_valid`: the capped move is a partial bijection.
 
 ## References
 
@@ -431,6 +442,278 @@ theorem Sound.run_marks (hs : t.Sound L) (b : Bool) {h : ℕ} {z : σ × κ} (hz
           · exact .refl _
       simpa [Run.cons (.expand hm), rest_first] using
         Run.cons (.expand hm) (key _ (first_lt b _) (by unfold first; split <;> simp))
+
+/-! ### The capped move -/
+
+/-- The move from the start `x` to the last state `y` of its run, with token `q`: `y` is final,
+and the starts of the tree of `y` are at most `K`, of which `q` follow `x`. -/
+def Up (t : Tour σ κ) (h K : ℕ) (x y : σ × κ) (q : ℕ) : Prop :=
+  (∃ n, t.stepN n x = some y) ∧ t.step y = none ∧ t.final y.2 = true ∧
+    ∃ u v, t.marks true h y = u ++ x :: v ∧ v.length = q ∧ u.length + 1 + v.length ≤ K
+
+/-- The inverse move, from a state `y` and the token `q` to the start `x` in the tree of `y`;
+`Turing.CounterProgram.WithCalls.Tour.capMove` uses it at the last state. -/
+def Down (t : Tour σ κ) (h K : ℕ) (y x : σ × κ) (q : ℕ) : Prop :=
+  ∃ u v, t.marks true h y = u ++ x :: v ∧ v.length = q ∧ u.length + 1 + v.length ≤ K
+
+/-- The move is a function. -/
+theorem Sound.up_unique (hs : t.Sound L) {h K q q' : ℕ} {x y y' : σ × κ} (hx : L x)
+    (hb : t.Below h y) (hu : t.Up h K x y q) (hu' : t.Up h K x y' q') : y = y' ∧ q = q' := by
+  obtain ⟨⟨n, hn⟩, hy, -, u, v, hl, rfl, -⟩ := hu
+  obtain ⟨⟨n', hn'⟩, hy', -, u', v', hl', rfl, -⟩ := hu'
+  obtain rfl := stepN_end_unique hn hy hn' hy'
+  have hly := hs.legal_stepN hx hn
+  have hnd := hs.nodup_marks true hly hb
+  have hx' : x ∉ u' := fun hm => (List.nodup_append.1 (hl' ▸ hnd)).2.2 x hm x (by simp) rfl
+  rw [hl] at hnd
+  have hx : x ∉ u := fun hm => (List.nodup_append.1 hnd).2.2 x hm x (by simp) rfl
+  exact ⟨rfl, by rw [((List.append_cons_inj_of_notMem_prefix hx hx').1 (hl.symm.trans hl')).2]⟩
+
+end Tour
+
+/-! ### Moves of cursors -/
+
+/-- A move of cursors in `σ`: a port moves a cursor to another one with a token, and the token
+moves it back. -/
+structure Move (σ : Type*) where
+  /-- The forward move, from a port. -/
+  up : ℕ → σ → Option (ℕ × σ)
+  /-- The inverse move, from a token. -/
+  down : ℕ → σ → Option (ℕ × σ)
+
+namespace Move
+
+variable {σ : Type*}
+
+/-- A partial bijection with ports and tokens below `K` on cursors satisfying `Q`. -/
+structure Valid (M : Move σ) (K : ℕ) (Q : σ → Prop) : Prop where
+  up_eq {p q : ℕ} {x y : σ} : p < K → Q x → M.up p x = some (q, y) →
+    q < K ∧ Q y ∧ M.down q y = some (p, x)
+  down_eq {p q : ℕ} {x y : σ} : q < K → Q y → M.down q y = some (p, x) →
+    p < K ∧ Q x ∧ M.up p x = some (q, y)
+
+/-- The move in direction `d`: forward for `0`, inverse otherwise. -/
+def go (M : Move σ) (d a : ℕ) (x : σ) : Option (ℕ × σ) :=
+  if d = 0 then M.up a x else M.down a x
+
+/-- One more than the token or port of a move, or `0` if there is none. -/
+def tok : Option (ℕ × σ) → ℕ
+  | none => 0
+  | some (q, _) => q + 1
+
+/-- The cursor after a move, or `x` if there is none. -/
+def cur (x : σ) : Option (ℕ × σ) → σ
+  | none => x
+  | some (_, y) => y
+
+/-- A valid move keeps the cursors satisfying `Q`, with a token at most `K`. -/
+theorem Valid.go {M : Move σ} {K : ℕ} {Q : σ → Prop} (hM : M.Valid K Q) {d a : ℕ} {x : σ}
+    (ha : a < K) (hx : Q x) : tok (M.go d a x) ≤ K ∧ Q (cur x (M.go d a x)) := by
+  unfold Move.go
+  split
+  · rcases h : M.up a x with _ | ⟨q, y⟩
+    · exact ⟨Nat.zero_le _, hx⟩
+    · have := hM.up_eq ha hx h; exact ⟨this.1, this.2.1⟩
+  · rcases h : M.down a x with _ | ⟨p, y⟩
+    · exact ⟨Nat.zero_le _, hx⟩
+    · have := hM.down_eq ha hx h; exact ⟨this.1, this.2.1⟩
+
+end Move
+
+namespace Tour
+
+variable {σ κ : Type*}
+
+/-! ### The facts that the search uses -/
+
+/-- The facts about the tour that the search uses: legal states `L`, legal shared parts `Lb`,
+at most `Nc` candidates, starts `start p` for ports `p < K`, and a final `sink`. -/
+structure Hyp (t : Tour σ κ) (L : σ × κ → Prop) (Lb : σ → Prop) (start : ℕ → κ) (sink : κ)
+    (port : κ → ℕ) (K Nc h : ℕ) : Prop where
+  sound : t.Sound L
+  nc_le {z : σ × κ} : L z → t.nc z.2 ≤ Nc
+  idx_le {z : σ × κ} : L z → t.idx z.2 ≤ Nc
+  base {z : σ × κ} : L z → Lb z.1
+  start_legal {x : σ} {p : ℕ} : Lb x → p < K → L (x, start p)
+  start_mark {p : ℕ} : p < K → t.mark (start p) = true
+  port_start {z : σ × κ} : L z → t.mark z.2 = true → z.2 = start (port z.2) ∧ port z.2 < K
+  sink_legal {x : σ} : Lb x → L (x, sink)
+  sink_step {x : σ} : Lb x → t.step (x, sink) = none
+  sink_final : t.final sink = true
+  final_sink {y : σ × κ} : L y → t.final y.2 = true → y.2 = sink
+  port_eq {p : ℕ} : p < K → port (start p) = p
+  below {y : σ × κ} : L y → t.step y = none → t.Below h y
+  ends {x : σ × κ} : L x → ∃ n y, t.stepN n x = some y ∧ t.step y = none
+
+/-- The forward move ends with the token plus one and the last shared part, or fails and
+restores the shared part. -/
+def UpPost (t : Tour σ κ) (h K : ℕ) (Rb : List ℕ → σ → Prop) (start : ℕ → κ) (x : σ)
+    (p : ℕ) (g' : List ℕ) (v : ℕ) : Prop :=
+  (∃ y q, t.Up h K (x, start p) y q ∧ v = q + 1 ∧ Rb g' y.1) ∨
+    ((¬∃ y q, t.Up h K (x, start p) y q) ∧ v = 0 ∧ Rb g' x)
+
+/-- The inverse move ends with the port plus one and the shared part of the start, or fails and
+restores the shared part. -/
+def DownPost (t : Tour σ κ) (h K : ℕ) (Rb : List ℕ → σ → Prop) (sink : κ) (port : κ → ℕ)
+    (y : σ) (q : ℕ) (g' : List ℕ) (v : ℕ) : Prop :=
+  (∃ z, t.Down h K (y, sink) z q ∧ v = port z.2 + 1 ∧ Rb g' z.1) ∨
+    ((¬∃ z, t.Down h K (y, sink) z q) ∧ v = 0 ∧ Rb g' y)
+
+/-! ### The capped move as a move of cursors -/
+
+/-- The capped move of the tour as a move of shared parts: the port `p` moves `x` to the shared
+part of the last state of the run from `(x, start p)`, which is at the `sink`, with its token;
+the token moves back. `up` does not check `p < K`: a port of at least `K` is never reached by
+`down`, and `Turing.CounterProgram.WithCalls.Tour.capMove_up_of` assumes `p < K`. -/
+noncomputable def capMove (t : Tour σ κ) (h K : ℕ) (start : ℕ → κ) (sink : κ) : Move σ where
+  up p x := open Classical in
+    if hx : ∃ r : ℕ × σ, t.Up h K (x, start p) (r.2, sink) r.1 then some hx.choose else none
+  down q y := open Classical in
+    if hy : ∃ r : ℕ × σ, r.1 < K ∧ t.Down h K (y, sink) (r.2, start r.1) q then
+      some hy.choose
+    else none
+
+section CapMove
+
+variable {t : Tour σ κ} {L : σ × κ → Prop} {Lb : σ → Prop} {start : ℕ → κ} {sink : κ}
+  {port : κ → ℕ} {K Nc h : ℕ} (hT : t.Hyp L Lb start sink port K Nc h)
+include hT
+
+theorem capMove_up_of {p q : ℕ} {x : σ} {y : σ × κ} (hx : Lb x) (hp : p < K)
+    (hu : t.Up h K (x, start p) y q) : (t.capMove h K start sink).up p x = some (q, y.1) := by
+  have hy : y.2 = sink := hT.final_sink
+    (hT.sound.legal_stepN (hT.start_legal hx hp) hu.1.choose_spec) hu.2.2.1
+  have hex : ∃ r : ℕ × σ, t.Up h K (x, start p) (r.2, sink) r.1 :=
+    ⟨(q, y.1), by rw [← hy]; exact hu⟩
+  simp only [capMove, hex, dite_true]
+  have hc := hex.choose_spec
+  obtain ⟨h₁, h₂⟩ := hT.sound.up_unique (hT.start_legal hx hp)
+    (hT.below (hT.sound.legal_stepN (hT.start_legal hx hp) hc.1.choose_spec) hc.2.1) hc hu
+  rw [← h₂, ← h₁]
+
+theorem capMove_down_of {q : ℕ} {y : σ} {z : σ × κ} (hy : Lb y)
+    (hd : t.Down h K (y, sink) z q) :
+    (t.capMove h K start sink).down q y = some (port z.2, z.1) := by
+  obtain ⟨u, v, hl, hv, hK⟩ := hd
+  have hz := hT.sound.mem_marks (x := z) (hT.sink_legal hy) (by rw [hl]; simp)
+  have hzs := hT.port_start hz.2.1 hz.1
+  have hex : ∃ r : ℕ × σ, r.1 < K ∧ t.Down h K (y, sink) (r.2, start r.1) q :=
+    ⟨(port z.2, z.1), hzs.2, by rw [← hzs.1]; exact ⟨u, v, hl, hv, hK⟩⟩
+  simp only [capMove, hex, dite_true]
+  obtain ⟨hr, u', v', hl', hv', -⟩ := hex.choose_spec
+  have h' := List.append_inj' (hl'.symm.trans hl) (by simp [hv, hv'])
+  simp only [List.cons.injEq] at h'
+  rw [← h'.2.1]
+  simp [hT.port_eq hr]
+
+/-- The capped move is a partial bijection on the legal shared parts. -/
+theorem capMove_valid : (t.capMove h K start sink).Valid K Lb where
+  up_eq {p q x y} hp hx hu := by
+    simp only [capMove] at hu
+    split at hu
+    · next hex =>
+      have hs := hex.choose_spec
+      rw [Option.some_injective _ hu] at hs
+      obtain ⟨⟨n, hn⟩, -, -, u, v, hl, hv, hK⟩ := hs
+      have hyl := hT.sound.legal_stepN (hT.start_legal hx hp) hn
+      refine ⟨by omega, hT.base hyl, ?_⟩
+      simpa [hT.port_eq hp] using capMove_down_of hT (hT.base hyl) ⟨u, v, hl, hv, hK⟩
+    · cases hu
+  down_eq {p q x y} hq hy hd := by
+    simp only [capMove] at hd
+    split at hd
+    · next hex =>
+      have hs := hex.choose_spec
+      rw [Option.some_injective _ hd] at hs
+      obtain ⟨hp, u, v, hl, hv, hK⟩ := hs
+      obtain ⟨-, hz, n, -, hn⟩ := hT.sound.mem_marks (b := true) (h := h) (x := (x, start p))
+        (hT.sink_legal hy) (by rw [hl]; simp)
+      exact ⟨hp, hT.base hz, capMove_up_of hT (hT.base hz) hp
+        ⟨⟨n, hn⟩, hT.sink_step hy, hT.sink_final, u, v, hl, hv, hK⟩⟩
+    · cases hd
+
+/-- The postcondition of the forward move is that of the capped move. -/
+theorem UpPost.go {Rb : List ℕ → σ → Prop} {x : σ} {p v : ℕ} {g' : List ℕ} (hx : Lb x)
+    (hp : p < K) (h' : UpPost t h K Rb start x p g' v) :
+    Rb g' (Move.cur x ((t.capMove h K start sink).go 0 p x)) ∧
+      v = Move.tok ((t.capMove h K start sink).go 0 p x) := by
+  simp only [Move.go, ↓reduceIte]
+  rcases h' with ⟨y, q, hu, rfl, hRb⟩ | ⟨hn, rfl, hRb⟩
+  · simp only [capMove_up_of hT hx hp hu, Move.cur, Move.tok]; exact ⟨hRb, trivial⟩
+  · have : (t.capMove h K start sink).up p x = none := by
+      simp only [capMove]; rw [dite_eq_right]; rintro ⟨r, hr⟩; exact hn ⟨_, _, hr⟩
+    simp only [this, Move.cur, Move.tok]; exact ⟨hRb, trivial⟩
+
+/-- The postcondition of the inverse move is that of the capped move. -/
+theorem DownPost.go {Rb : List ℕ → σ → Prop} {y : σ} {q v : ℕ} {g' : List ℕ} (hy : Lb y)
+    (h' : DownPost t h K Rb sink port y q g' v) :
+    Rb g' (Move.cur y ((t.capMove h K start sink).go 1 q y)) ∧
+      v = Move.tok ((t.capMove h K start sink).go 1 q y) := by
+  simp only [Move.go, one_ne_zero, ↓reduceIte]
+  rcases h' with ⟨z, hd, rfl, hRb⟩ | ⟨hn, rfl, hRb⟩
+  · simp only [capMove_down_of hT hy hd, Move.cur, Move.tok]; exact ⟨hRb, trivial⟩
+  · have : (t.capMove h K start sink).down q y = none := by
+      simp only [capMove]; rw [dite_eq_right]; rintro ⟨r, -, hr⟩; exact hn ⟨_, hr⟩
+    simp only [this, Move.cur, Move.tok]; exact ⟨hRb, trivial⟩
+
+end CapMove
+
+/-- A finite-`κ` instance of `Turing.CounterProgram.WithCalls.Tour.Hyp` with one port: `start` is
+not injective beyond `K = 1`, and `step` is not `none` outside the legal shared parts. The capped
+move and its inverse succeed on it. -/
+private example :
+    let t : Tour Bool Bool :=
+      { step := fun
+          | (true, false) => some (true, true)
+          | (true, true) => none
+          | (false, k) => some (false, k)
+        pre := fun
+          | (true, true), 0 => some (true, false)
+          | _, _ => none
+        nc := fun b => if b then 1 else 0
+        idx := fun _ => 0
+        mark := fun b => !b
+        final := id }
+    let start : ℕ → Bool := fun p => p == 1
+    t.Hyp (fun z => z.1 = true) (fun x => x = true) start true (fun _ => 0) 1 1 2 ∧
+      (t.capMove 2 1 start true).up 0 true = some (0, true) ∧
+      (t.capMove 2 1 start true).down 0 true = some (0, true) := by
+  intro t start
+  have hT : t.Hyp (fun z => z.1 = true) (fun x => x = true) start true (fun _ => 0) 1 1 2 :=
+    { sound :=
+        { step_eq := by
+            rintro ⟨_ | _, _ | _⟩ ⟨_ | _, _ | _⟩ i hy hi hp <;> cases i <;> simp_all [t]
+          pre_eq := by rintro ⟨_ | _, _ | _⟩ ⟨_ | _, _ | _⟩ hx hs <;> simp_all [t]
+          pre_legal := by
+            rintro ⟨_ | _, _ | _⟩ ⟨_ | _, _ | _⟩ i hy hi hp <;> cases i <;> simp_all [t]
+          step_legal := by rintro ⟨_ | _, _ | _⟩ ⟨_ | _, _ | _⟩ hx hs <;> simp_all [t]
+          mark_nc := by rintro (_ | _) hm <;> simp_all [t] }
+      nc_le := by rintro ⟨_, _ | _⟩ _ <;> simp [t]
+      idx_le := fun _ => Nat.zero_le 1
+      base := id
+      start_legal := fun h _ => h
+      start_mark := fun hp => by rw [Nat.lt_one_iff.1 hp]; rfl
+      port_start := by rintro ⟨_, _ | _⟩ _ hm <;> simp_all [t, start]
+      sink_legal := id
+      sink_step := fun h => by subst h; rfl
+      sink_final := rfl
+      final_sink := by rintro ⟨_, _ | _⟩ _ hf <;> simp_all [t]
+      port_eq := fun hp => (Nat.lt_one_iff.1 hp).symm
+      below := by
+        rintro ⟨_, _ | _⟩ rfl hs
+        · cases hs
+        · refine Or.inr fun i hi x hp => ?_
+          obtain rfl : i = 0 := Nat.lt_one_iff.1 hi
+          simp only [t, Option.some.injEq] at hp
+          subst hp
+          exact Or.inl rfl
+      ends := by
+        rintro ⟨_, _ | _⟩ rfl
+        · exact ⟨1, (true, true), rfl, rfl⟩
+        · exact ⟨0, (true, true), rfl, rfl⟩ }
+  exact ⟨hT,
+    capMove_up_of hT rfl Nat.zero_lt_one ⟨⟨1, rfl⟩, rfl, rfl, [], [], rfl, rfl, by decide⟩,
+    capMove_down_of hT rfl ⟨[], [], rfl, rfl, by decide⟩⟩
 
 end Tour
 
