@@ -8,9 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Substitution.CopyLabels
-public import CslibFrontier.Computability.Complexity.Problems.CSP.IncidenceFlatMap
-public import CslibFrontier.Computability.Complexity.Problems.CSP.IncidenceRelabel
-import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.OccurrenceMaps
+import CslibFrontier.Computability.Complexity.Problems.CSP.IncidencePrefix
+public import CslibFrontier.Foundations.Data.List.FlatMapPositions -- shake: keep
+import CslibFrontier.Foundations.GroupTheory.Perm.Fin
 
 /-!
 # Actual copied occurrences in the exact replacement body
@@ -29,37 +29,41 @@ open Cslib.Logic.PL Cslib.Logic.PL.CSP
 variable {Src Rel : Type} {arity : Rel → ℕ} {sem : Rel → List Bool → Bool}
   {srcArity : Src → ℕ} {srcSem : Src → List Bool → Bool}
 
-/-- The local occurrence after the two existing variable renamings, at unchanged positions. -/
-private def instantiatedOccurrence {n : ℕ} {R : Set (Fin n → Bool)}
-    (g : PPGadget arity sem R) (B index : ℕ) (scope : List ℕ) (o : g.body.Occurrence) :
-    (instantiate B index scope g.template).Occurrence :=
-  CSP.relabelOccurrence g.template
-    (fun p => if p.1 then 2 * (B * index + p.2) + 1 else 2 * scope.getD p.2 0)
-    (CSP.relabelOccurrence g.body
-      (Sum.elim (fun i => (false, i.val)) (fun j => (true, j.val))) o)
+private theorem map_scope_length_replaceGadgets
+    (gadgets : ∀ r, PPGadget arity sem (booleanRelation srcArity srcSem r))
+    (B : ℕ) (F : CSP Src ℕ) :
+    (replaceGadgets B (fun r => (gadgets r).template) F).map (fun c => c.scope.length) =
+      F.flatMap fun row => (gadgets row.rel).body.map (fun c => c.scope.length) := by
+  simp only [replaceGadgets, List.map_flatMap, instantiate, PPGadget.template, CSP.relabel,
+    List.map_map, Function.comp_def, Constraint.relabel, List.length_map]
+  conv_rhs => rw [← List.zipIdx_map_fst 0 F, List.flatMap_map]
 
-/-- The existing template and instantiation renamings keep literal positive argument order. -/
-private theorem argumentSuccessor_instantiatedOccurrence {n : ℕ} {R : Set (Fin n → Bool)}
-    (g : PPGadget arity sem R) (B index : ℕ) (scope : List ℕ) (o : g.body.Occurrence) :
-    argumentSuccessor (instantiatedOccurrence g B index scope o) =
-      instantiatedOccurrence g B index scope (argumentSuccessor o) := by
-  unfold instantiatedOccurrence instantiate PPGadget.template
-  rw [argumentSuccessor_relabelOccurrence, argumentSuccessor_relabelOccurrence]
+private theorem take_template_length
+    (gadgets : ∀ r, PPGadget arity sem (booleanRelation srcArity srcSem r))
+    (F : CSP Src ℕ) (k : ℕ) :
+    ((F.take k).flatMap fun row => (gadgets row.rel).template).length =
+      ((F.take k).flatMap fun row => (gadgets row.rel).body.map (·.scope.length)).length := by
+  simp only [List.length_flatMap, PPGadget.template, CSP.relabel, List.length_map]
 
-private def replacementLocalOccurrence
+private theorem scope_len_replace
     (gadgets : ∀ r, PPGadget arity sem (booleanRelation srcArity srcSem r))
     (B : ℕ) (F : CSP Src ℕ) (i : Fin F.length)
-    (o : (gadgets F[i.val].rel).body.Occurrence) :
-    (instantiate B F.zipIdx[i.val].2 F.zipIdx[i.val].1.scope
-      (gadgets F.zipIdx[i.val].1.rel).template).Occurrence :=
-  let he : F.zipIdx[i.val] = (F[i.val], i.val) := by
-    simpa only [Nat.zero_add] using
-      (List.getElem_zipIdx (l := F) (i := i.val)
-        (show i.val < F.zipIdx.length from by
-          simpa only [List.length_zipIdx] using i.isLt))
-  (congrArg (fun entry : Constraint Src ℕ × ℕ =>
-    instantiate B entry.2 entry.1.scope (gadgets entry.1.rel).template) he).symm ▸
-      instantiatedOccurrence (gadgets F[i.val].rel) B i.val F[i.val].scope o
+    (o : (gadgets F[i.val].rel).body.Occurrence)
+    (hc : ((F.take i.val).flatMap fun row => (gadgets row.rel).template).length + o.constraint.val <
+      (replaceGadgets B (fun r => (gadgets r).template) F).length) :
+    ((replaceGadgets B (fun r => (gadgets r).template) F)[
+      ((F.take i.val).flatMap fun row => (gadgets row.rel).template).length +
+        o.constraint.val]'hc).scope.length =
+      (gadgets F[i.val].rel).body[o.constraint.val].scope.length := by
+  have hlen : ((F.take i.val).flatMap fun row => (gadgets row.rel).template).length +
+      o.constraint.val <
+      ((replaceGadgets B (fun r => (gadgets r).template) F).map (·.scope.length)).length := by
+    simpa only [List.length_map] using hc
+  rw [← List.getElem_map (f := fun c : Constraint Rel ℕ => c.scope.length) (h := hlen)]
+  refine Option.some.inj ?_
+  rw [← List.getElem?_eq_getElem, map_scope_length_replaceGadgets, take_template_length,
+    List.getElem?_eq_getElem (List.flatMap_prefix_add_lt F _ i.isLt (by simp)),
+    List.getElem_flatMap_prefix_add F _ i.isLt (by simp), List.getElem_map]
 
 /-- Copy an actual local occurrence through the exact original replacement operation. -/
 def replacementOccurrence
@@ -67,68 +71,14 @@ def replacementOccurrence
     (B : ℕ) (F : CSP Src ℕ) (i : Fin F.length)
     (o : (gadgets F[i.val].rel).body.Occurrence) :
     (replaceGadgets B (fun r => (gadgets r).template) F).Occurrence :=
-  CSP.flatMapOccurrence F.zipIdx
-    (fun ⟨⟨relation, scope⟩, i⟩ => instantiate B i scope (gadgets relation).template)
-    ⟨i.val, by simpa only [List.length_zipIdx] using i.isLt⟩
-    (replacementLocalOccurrence gadgets B F i o)
-
-private theorem incidenceEdgeIndex_cast {H K : CSP Rel ℕ} (h : H = K)
-    (o : H.Occurrence) : incidenceEdgeIndex (h ▸ o) = incidenceEdgeIndex o := by
-  cases h
-  rfl
-
-private theorem record_cast {H K : CSP Rel ℕ} (h : H = K) (o : H.Occurrence) :
-    (h ▸ o).record = o.record := by
-  cases h
-  rfl
-
-private theorem argumentSuccessor_cast {H K : CSP Rel ℕ} (h : H = K) (o : H.Occurrence) :
-    argumentSuccessor (h ▸ o) = h ▸ argumentSuccessor o := by
-  cases h
-  rfl
-
-private theorem argumentSuccessor_replacementLocalOccurrence
-    (gadgets : ∀ r, PPGadget arity sem (booleanRelation srcArity srcSem r))
-    (B : ℕ) (F : CSP Src ℕ) (i : Fin F.length)
-    (o : (gadgets F[i.val].rel).body.Occurrence) :
-    argumentSuccessor (replacementLocalOccurrence gadgets B F i o) =
-      replacementLocalOccurrence gadgets B F i (argumentSuccessor o) := by
-  unfold replacementLocalOccurrence
-  rw [argumentSuccessor_cast, argumentSuccessor_instantiatedOccurrence]
-
-private theorem record_replacementLocalOccurrence
-    (gadgets : ∀ r, PPGadget arity sem (booleanRelation srcArity srcSem r))
-    (B : ℕ) (F : CSP Src ℕ) (i : Fin F.length)
-    (o : (gadgets F[i.val].rel).body.Occurrence) :
-    (replacementLocalOccurrence gadgets B F i o).record =
-      (instantiatedOccurrence (gadgets F[i.val].rel) B i.val F[i.val].scope o).record := by
-  unfold replacementLocalOccurrence
-  exact record_cast _ _
-
-/-- The copied occurrence's edge index is the literal prefix offset used by the executed
-table. This identifies positions, without rank preservation assumptions about dense names. -/
-theorem incidenceEdgeIndex_replacementOccurrence
-    (gadgets : ∀ r, PPGadget arity sem (booleanRelation srcArity srcSem r))
-    (B : ℕ) (F : CSP Src ℕ) (i : Fin F.length)
-    (o : (gadgets F[i.val].rel).body.Occurrence) :
-    incidenceEdgeIndex (replacementOccurrence gadgets B F i o) =
-      occurrencePrefix (fun r => (gadgets r).template) F i.val + incidenceEdgeIndex o := by
-  unfold replacementOccurrence replaceGadgets
-  rw [incidenceEdgeIndex_flatMapOccurrence]
-  have hp : (CSP.vars ((F.zipIdx.take i.val).flatMap fun entry =>
-      instantiate B entry.2 entry.1.scope (gadgets entry.1.rel).template)).length =
-      occurrencePrefix (fun r => (gadgets r).template) F i.val := by
-    rw [CSP.vars, List.flatMap_assoc]
-    change ((F.zipIdx.take i.val).flatMap fun entry =>
-      (instantiate B entry.2 entry.1.scope (gadgets entry.1.rel).template).vars).length = _
-    simp only [instantiate, vars_relabel]
-    exact instantiatedPrefix_length B (fun r => (gadgets r).template) F i.val
-  rw [hp]
-  congr 1
-  unfold replacementLocalOccurrence
-  rw [incidenceEdgeIndex_cast]
-  unfold instantiatedOccurrence instantiate PPGadget.template
-  rw [incidenceEdgeIndex_relabelOccurrence, incidenceEdgeIndex_relabelOccurrence]
+  ⟨⟨((F.take i.val).flatMap fun row => (gadgets row.rel).template).length + o.constraint.val, by
+      rw [← List.length_map (f := fun c : Constraint Rel ℕ => c.scope.length)
+          (as := replaceGadgets B (fun r => (gadgets r).template) F),
+        map_scope_length_replaceGadgets, take_template_length]
+      exact List.flatMap_prefix_add_lt F _ i.isLt (by simp)⟩,
+    ⟨o.pos.val, by
+      rw [scope_len_replace]
+      exact o.pos.isLt⟩⟩
 
 /-- Copied constraints retain their actual local row position after the preceding bodies.
 This offset counts rows, independently of their arities or repeated relation records. -/
@@ -138,15 +88,7 @@ theorem replacementOccurrence_constraint
     (o : (gadgets F[i.val].rel).body.Occurrence) :
     (replacementOccurrence gadgets B F i o).constraint.val =
       ((F.take i.val).flatMap fun row => (gadgets row.rel).template).length + o.constraint.val := by
-  unfold replacementOccurrence replaceGadgets
-  rw [CSP.flatMapOccurrence_constraint]
-  congr 1
-  · generalize i.val = k
-    simp only [List.length_flatMap, instantiate, PPGadget.template, CSP.relabel, List.length_map]
-    conv_rhs => rw [← List.zipIdx_map_fst 0 F, List.map_take, List.map_map]
-    simp only [← List.map_take, Function.comp_def]
-  · exact congrArg CSP.OccurrenceRecord.constraint
-      (record_replacementLocalOccurrence gadgets B F i o)
+  rfl
 
 /-- Copied argument positions keep exactly their local scope indices. -/
 theorem replacementOccurrence_argument
@@ -154,9 +96,23 @@ theorem replacementOccurrence_argument
     (B : ℕ) (F : CSP Src ℕ) (i : Fin F.length)
     (o : (gadgets F[i.val].rel).body.Occurrence) :
     (replacementOccurrence gadgets B F i o).pos.val = o.pos.val := by
-  unfold replacementOccurrence replaceGadgets
-  rw [CSP.flatMapOccurrence_argument]
-  exact congrArg CSP.OccurrenceRecord.pos (record_replacementLocalOccurrence gadgets B F i o)
+  rfl
+
+/-- The copied occurrence's edge index is the literal prefix offset used by the executed
+table. This identifies positions, without rank preservation assumptions about dense names. -/
+theorem incidenceEdgeIndex_replacementOccurrence
+    (gadgets : ∀ r, PPGadget arity sem (booleanRelation srcArity srcSem r))
+    (B : ℕ) (F : CSP Src ℕ) (i : Fin F.length)
+    (o : (gadgets F[i.val].rel).body.Occurrence) :
+    incidenceEdgeIndex (replacementOccurrence gadgets B F i o) =
+      occurrencePrefix (fun r => (gadgets r).template) F i.val + incidenceEdgeIndex o := by
+  rw [incidenceEdgeIndex_eq_prefix, incidenceEdgeIndex_eq_prefix, replacementOccurrence_argument,
+    replacementOccurrence_constraint, CSP.vars, List.length_flatMap, List.map_take,
+    map_scope_length_replaceGadgets, take_template_length,
+    List.take_flatMap_prefix_add F _ i.isLt (by simp)]
+  simp only [List.sum_append, List.flatMap, List.sum_flatten, List.length_flatten, List.map_map,
+    Function.comp_def, occurrencePrefix, CSP.vars, List.map_take, PPGadget.template, CSP.relabel,
+    Constraint.relabel, List.length_map, Nat.add_assoc]
 
 /-- The actual copied occurrence map preserves the original positive scope successor.
 Neither local nor source scope names need to be distinct. -/
@@ -166,8 +122,8 @@ theorem argumentSuccessor_replacementOccurrence
     (o : (gadgets F[i.val].rel).body.Occurrence) :
     argumentSuccessor (replacementOccurrence gadgets B F i o) =
       replacementOccurrence gadgets B F i (argumentSuccessor o) := by
-  unfold replacementOccurrence replaceGadgets
-  rw [argumentSuccessor_flatMapOccurrence, argumentSuccessor_replacementLocalOccurrence]
+  refine CSP.Occurrence.eq_of_positions rfl ?_
+  simp only [argumentSuccessor, val_finRotate, replacementOccurrence, scope_len_replace]
 
 /-- The actual copied occurrence reads its original instantiated free or private name. -/
 theorem var_replacementOccurrence
@@ -177,14 +133,8 @@ theorem var_replacementOccurrence
     (replacementOccurrence gadgets B F i o).var =
       Sum.elim (fun a => 2 * F[i.val].scope.getD a.val 0)
         (fun j => 2 * (B * i.val + j.val) + 1) o.var := by
-  unfold replacementOccurrence replaceGadgets
-  rw [CSP.var_flatMapOccurrence]
-  refine (congrArg CSP.OccurrenceRecord.var
-    (record_replacementLocalOccurrence gadgets B F i o)).trans ?_
-  change (instantiatedOccurrence _ _ _ _ o).var = _
-  unfold instantiatedOccurrence instantiate PPGadget.template
-  rw [CSP.var_relabelOccurrence, CSP.var_relabelOccurrence]
-  cases o.var <;> rfl
+  simpa only [← incidenceEdgeIndex_replacementOccurrence gadgets B F i o,
+    getElem_vars_incidenceEdgeIndex] using getElem_vars_gadgetCopy gadgets B F i.isLt o
 
 /-- The typed copied occurrences exhaust the actual replacement body's occurrences. The
 existing public incidence-index inverse recovers the unique local positional source. -/
@@ -193,11 +143,10 @@ theorem exists_replacementOccurrence
     (B : ℕ) (F : CSP Src ℕ)
     (o : (replaceGadgets B (fun r => (gadgets r).template) F).Occurrence) :
     ∃ (i : Fin F.length) (p : (gadgets F[i.val].rel).body.Occurrence),
-      replacementOccurrence gadgets B F i p = o := by
-  obtain ⟨i, hi, p, hp⟩ := exists_gadgetCopy gadgets B F (incidenceEdgeIndex_lt_vars o)
-  refine ⟨⟨i, hi⟩, p, incidenceEdgeIndex_injective ?_⟩
-  rw [incidenceEdgeIndex_replacementOccurrence]
-  exact hp
+      replacementOccurrence gadgets B F i p = o :=
+  let ⟨i, hi, p, hp⟩ := exists_gadgetCopy gadgets B F (incidenceEdgeIndex_lt_vars o)
+  ⟨⟨i, hi⟩, p, incidenceEdgeIndex_injective
+    ((incidenceEdgeIndex_replacementOccurrence gadgets B F ⟨i, hi⟩ p).trans hp)⟩
 
 /-- Equality of copied constraint positions retains both the source copy and local body
 row. Repeated relation records and nullary rows are not identified. -/
@@ -210,15 +159,9 @@ theorem replacementOccurrence_constraint_eq_iff
       (replacementOccurrence gadgets B F k p).constraint ↔
         i.val = k.val ∧ o.constraint.val = p.constraint.val := by
   rw [Fin.ext_iff, replacementOccurrence_constraint, replacementOccurrence_constraint]
-  constructor
-  · exact List.flatMap_prefix_add_injective F (fun row => (gadgets row.rel).template)
-      i.isLt (by
-        simpa only [PPGadget.template, CSP.relabel, List.length_map] using o.constraint.isLt)
-      k.isLt (by
-        simpa only [PPGadget.template, CSP.relabel, List.length_map] using p.constraint.isLt)
-  · rintro ⟨hi, hp⟩
-    exact congrArg₂ (fun a b =>
-      ((F.take a).flatMap fun row => (gadgets row.rel).template).length + b) hi hp
+  exact ⟨List.flatMap_prefix_add_injective F (fun row => (gadgets row.rel).template) i.isLt
+      (by simp [PPGadget.template, CSP.relabel]) k.isLt (by simp [PPGadget.template, CSP.relabel]),
+    fun ⟨hi, hp⟩ => by rw [hp, hi]⟩
 
 /-- The exact replacement retains every copy/local occurrence identity. In particular
 coincident free labels and duplicate source rows never identify their indexed edges. -/
@@ -226,17 +169,10 @@ theorem replacementOccurrence_injective
     (gadgets : ∀ r, PPGadget arity sem (booleanRelation srcArity srcSem r))
     (B : ℕ) (F : CSP Src ℕ) :
     Function.Injective (fun p : (i : Fin F.length) × (gadgets F[i.val].rel).body.Occurrence =>
-      replacementOccurrence gadgets B F p.1 p.2) := by
-  rintro ⟨i, o⟩ ⟨k, p⟩ he
-  have hlocal (j : Fin F.length) (q : (gadgets F[j.val].rel).body.Occurrence) :
-      incidenceEdgeIndex q < (gadgets F[j.val].rel).template.vars.length := by
-    simpa only [PPGadget.template, vars_relabel, List.length_map] using
-      incidenceEdgeIndex_lt_vars q
-  have hpos := copyIndex_injective (fun r => (gadgets r).template) F i.isLt (hlocal i o)
-    k.isLt (hlocal k p) (by
-      simpa only [incidenceEdgeIndex_replacementOccurrence] using congrArg incidenceEdgeIndex he)
-  obtain rfl : i = k := Fin.ext hpos.1
-  exact congrArg (Sigma.mk i) (incidenceEdgeIndex_injective hpos.2)
+      replacementOccurrence gadgets B F p.1 p.2) := fun ⟨i, o⟩ ⟨k, p⟩ he => by
+  obtain ⟨hi, ho⟩ := (replacementOccurrence_constraint_eq_iff _ B F i k o p).mp (congrArg _ he)
+  obtain rfl : i = k := Fin.ext hi
+  exact congrArg (Sigma.mk i) (CSP.Occurrence.eq_of_positions ho (congrArg (fun q => q.pos.val) he))
 
 /-- Actual target occurrences correspond bijectively to their original copy/local positions.
 The inverse is proof-side finite choice; the executed compiler continues to use literal scans. -/
@@ -246,9 +182,9 @@ The inverse is proof-side finite choice; the executed compiler continues to use 
     ((i : Fin F.length) × (gadgets F[i.val].rel).body.Occurrence) ≃
       (replaceGadgets B (fun r => (gadgets r).template) F).Occurrence :=
   Equiv.ofBijective (fun p => replacementOccurrence gadgets B F p.1 p.2)
-    ⟨replacementOccurrence_injective gadgets B F, fun o => by
-      obtain ⟨i, p, hp⟩ := exists_replacementOccurrence gadgets B F o
-      exact ⟨⟨i, p⟩, hp⟩⟩
+    ⟨replacementOccurrence_injective gadgets B F, fun o =>
+      let ⟨i, p, hp⟩ := exists_replacementOccurrence gadgets B F o
+      ⟨⟨i, p⟩, hp⟩⟩
 
 /-- The forward copy/local coordinate map is exactly the original positional occurrence map. -/
 @[simp] theorem replacementOccurrenceEquiv_apply

@@ -9,12 +9,12 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.AtomProgram
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Atom
+import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.CertificateLookup
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.DoubleStar
 import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Restriction
 import CslibFrontier.Foundations.Data.List.EraseDups
 import CslibFrontier.Foundations.Data.List.IdxOfInjective
 import Mathlib.Data.List.Enum
-import Mathlib.Data.List.GetD
 import CslibFrontier.Tactic.FinIndex
 
 /-!
@@ -29,312 +29,129 @@ public section
 
 namespace Cslib.Complexity.CSP.OrderedBoundary
 
-open Cslib.Logic.PL Cslib.Logic.PL.CSP Graph.RotationSystem
+open Cslib.Logic.PL Cslib.Logic.PL.CSP Graph.RotationSystem Graph.RotationCertificate
 
 variable {Rel : Type}
 
 private abbrev finBoundary (r : Rel) (n : ℕ) : CSP (Option Rel) (Fin n) :=
   probeBody [⟨r, List.finRange n⟩] (List.finRange n)
 
-private theorem vars_finBoundary (r : Rel) (n : ℕ) :
-    (finBoundary r n).vars = List.finRange n ++ (List.finRange n).reverse := by
-  simp [finBoundary, probeBody, CSP.vars]
+private theorem getD_atomBoundaryCertificate_even (n : ℕ) (b : Bool) (i : Fin n) :
+    (atomBoundaryCertificate n).successor.getD (2 * (if b then n + i.rev.val else i.val)) 0 =
+      2 * (if b then i.val else n + i.rev.val) := by
+  have hi := i.isLt
+  have hri := i.rev.isLt
+  rw [getD_atomBoundaryCertificate, ite_eq_left (by cases b <;> simp <;> omega)]
+  cases b <;> simp only [atomBoundaryEntry, Fin.val_rev, Bool.false_eq_true, ↓reduceIte,
+    Nat.mul_mod_right, Nat.mul_div_right _ (by decide : 0 < 2)] <;> omega
 
-private theorem distinctVars_finBoundary (r : Rel) (n : ℕ) :
-    (finBoundary r n).distinctVars = List.finRange n := by
-  change selectDistinct (finBoundary r n).vars
-    (List.replicate (finBoundary r n).vars.length true) = _
-  rw [vars_finBoundary, selectDistinct_replicate_eq_eraseDups, List.eraseDups_append,
-    List.eraseDups_eq_self.mpr (List.nodup_finRange n)]
-  have hremoved : (List.finRange n).reverse.removeAll (List.finRange n) = [] :=
-    List.filter_eq_nil_iff.mpr fun v _ => by simp
-  simp [hremoved]
-
-private theorem numVars_finBoundary (r : Rel) (n : ℕ) : (finBoundary r n).numVars = n := by
-  rw [← length_distinctVars, distinctVars_finBoundary, List.length_finRange]
-
-private theorem occurrences_finBoundary (r : Rel) (n : ℕ) :
-    (finBoundary r n).occurrences =
-      (List.finRange n).map (fun i => ⟨0, i.val, i⟩) ++
-        (List.finRange n).map (fun i => ⟨1, i.val, i.rev⟩) := by
-  have ha : (List.finRange n).zipIdx.map (fun x => CSP.OccurrenceRecord.mk 0 x.2 x.1) =
-      (List.finRange n).map (fun i => ⟨0, i.val, i⟩) := by
-    apply List.ext_getElem
-    · simp
-    · intro i hi hj
-      simp
-  have hb : (List.finRange n).reverse.zipIdx.map (fun x => CSP.OccurrenceRecord.mk 1 x.2 x.1) =
-      (List.finRange n).map (fun i => ⟨1, i.val, i.rev⟩) := by
-    apply List.ext_getElem
-    · simp
-    · intro i hi hj
-      simp [Fin.rev, Nat.sub_sub, Nat.add_comm]
-  simpa [finBoundary, probeBody, CSP.occurrences, CSP.varCNF, Cslib.Logic.PL.occurrences,
-    ← List.map_reverse, List.zipIdx_map, List.map_map, Function.comp_def] using
-    congrArg₂ (· ++ ·) ha hb
-
-private theorem incidenceGraph_finBoundary (r : Rel) (n : ℕ) :
-    incidenceGraph (finBoundary r n) = doubleStarGraph n := by
-  apply Graph.ext
-  · rw [incidenceGraph_vertices, numVars_finBoundary]
-    rfl
-  · rw [incidenceGraph_edges, occurrences_finBoundary, distinctVars_finBoundary,
-      numVars_finBoundary, List.map_append, List.map_map, List.map_map]
-    simp [doubleStarGraph, Function.comp_def]
-
-private theorem getD_atomBoundary_body_even {n : ℕ} (i : Fin n) :
-    (Graph.RotationCertificate.ofRotation (doubleStarRotation n)).successor.getD
-      (2 * i.val) 0 = 2 * (n + i.rev.val) := by
-  have h := Graph.RotationCertificate.getD_ofRotation (doubleStarRotation n)
-    (doubleStarDartEquiv n ((i, false), false))
-  simpa [Graph.Dart.index, doubleStarRotation, doubleStarRotor,
-    doubleStarDartEquiv, val_doubleStarEdgeEquiv] using h
-
-private theorem getD_atomBoundary_probe_even {n : ℕ} (i : Fin n) :
-    (Graph.RotationCertificate.ofRotation (doubleStarRotation n)).successor.getD
-      (2 * (n + i.rev.val)) 0 = 2 * i.val := by
-  have h := Graph.RotationCertificate.getD_ofRotation (doubleStarRotation n)
-    (doubleStarDartEquiv n ((i, true), false))
-  simpa [Graph.Dart.index, doubleStarRotation, doubleStarRotor,
-    doubleStarDartEquiv, val_doubleStarEdgeEquiv] using h
-
-private theorem getD_atomBoundary_odd {n : ℕ} (b : Bool) (i : Fin n) :
-    (Graph.RotationCertificate.ofRotation (doubleStarRotation n)).successor.getD
-      (2 * ((if b then n else 0) + i.val) + 1) 0 =
+private theorem getD_atomBoundaryCertificate_odd (n : ℕ) (b : Bool) (i : Fin n) :
+    (atomBoundaryCertificate n).successor.getD (2 * ((if b then n else 0) + i.val) + 1) 0 =
       2 * ((if b then n else 0) + (finRotate n i).val) + 1 := by
-  have hi : ((finRotate n).symm i.rev).rev = finRotate n i := by
-    fin_index [val_finRotate_symm, val_finRotate]
-  cases b
-  · have h := Graph.RotationCertificate.getD_ofRotation (doubleStarRotation n)
-      (doubleStarDartEquiv n ((i, false), true))
-    simpa [Graph.Dart.index, doubleStarRotation, doubleStarRotor,
-      doubleStarDartEquiv, val_doubleStarEdgeEquiv] using h
-  · have h := Graph.RotationCertificate.getD_ofRotation (doubleStarRotation n)
-      (doubleStarDartEquiv n ((i.rev, true), true))
-    have hr : (doubleStarRotation n).rotate (doubleStarDartEquiv n ((i.rev, true), true)) =
-        doubleStarDartEquiv n ((((finRotate n).symm i.rev), true), true) := by
-      simp only [doubleStarRotation, Equiv.permCongr_apply, Equiv.symm_apply_apply]
-      rfl
-    rw [hr] at h
-    change (Graph.RotationCertificate.ofRotation (doubleStarRotation n)).successor.getD
-      (2 * (doubleStarEdgeEquiv n (i.rev, true)).val + 1) 0 =
-        2 * (doubleStarEdgeEquiv n (((finRotate n).symm i.rev), true)).val + 1 at h
-    rw [val_doubleStarEdgeEquiv, val_doubleStarEdgeEquiv, Fin.rev_rev, hi] at h
-    simpa only [ite_true] using h
+  have := i.isLt
+  rw [getD_atomBoundaryCertificate, ite_eq_left (by cases b <;> simp <;> omega), val_finRotate]
+  cases b <;> simp only [atomBoundaryEntry, Bool.false_eq_true, ↓reduceIte, Nat.zero_add] <;>
+    split_ifs <;> omega
 
 private theorem atomBoundaryCertificate_eq_ofRotation (n : ℕ) :
-    atomBoundaryCertificate n = Graph.RotationCertificate.ofRotation (doubleStarRotation n) := by
-  suffices hs : (atomBoundaryCertificate n).successor =
-      (Graph.RotationCertificate.ofRotation (doubleStarRotation n)).successor from
-    congrArg Graph.RotationCertificate.mk hs
-  apply List.ext_getElem
-  · rw [length_atomBoundaryCertificate, Graph.RotationCertificate.length_ofRotation]
-    simp [doubleStarGraph]
-    omega
-  · intro d hd hd'
-    have hwindow : d < 4 * n := by simpa only [length_atomBoundaryCertificate] using hd
-    rw [← List.getD_eq_getElem _ 0 hd, ← List.getD_eq_getElem _ 0 hd',
-      getD_atomBoundaryCertificate, ite_eq_left hwindow]
-    unfold atomBoundaryEntry
-    let e := d / 2
-    have he : e < 2 * n := by dsimp only [e]; omega
-    have hm := Nat.mod_lt d (by decide : 0 < 2)
-    by_cases hside : d % 2 = 0
-    · have hdval : d = 2 * e := by dsimp only [e]; omega
-      simp only [ite_eq_left hside]
-      by_cases hbody : e < n
-      · let i : Fin n := ⟨e, hbody⟩
-        have h := getD_atomBoundary_body_even i
-        rw [← hdval] at h
-        have hv : n + i.rev.val = 2 * n - 1 - e := by simp only [i, Fin.rev]; omega
-        rw [hv] at h
-        exact h.symm
-      · let i : Fin n := ⟨2 * n - 1 - e, by omega⟩
-        have hindex : 2 * (n + i.rev.val) = d := by simp only [i, Fin.rev]; omega
-        change 2 * (2 * n - 1 - e) =
-          (Graph.RotationCertificate.ofRotation (doubleStarRotation n)).successor.getD d 0
-        rw [← hindex, getD_atomBoundary_probe_even]
-    · have hdval : d = 2 * e + 1 := by dsimp only [e]; omega
-      simp only [ite_eq_right hside]
-      by_cases hbody : e < n
-      · let i : Fin n := ⟨e, hbody⟩
-        have h := getD_atomBoundary_odd false i
-        simp only [Bool.false_eq_true, ite_false, Nat.zero_add, i] at h
-        rw [← hdval] at h
-        simpa only [val_finRotate, i, e, ite_eq_left (show d / 2 < n from hbody),
-          Nat.sub_zero, Nat.zero_add] using h.symm
-      · let i : Fin n := ⟨e - n, by omega⟩
-        have hindex : 2 * (n + i.val) + 1 = d := by dsimp only [i]; omega
-        have h := getD_atomBoundary_odd true i
-        simp only [ite_true] at h
-        rw [hindex] at h
-        simpa only [val_finRotate, i, e, ite_eq_right (show ¬d / 2 < n from hbody)] using h.symm
-
-private def finBoundaryOccurrence (r : Rel) (n : ℕ) (b : Bool) (i : Fin n) :
-    (finBoundary r n).Occurrence :=
-  ⟨⟨if b then 1 else 0, by cases b <;> simp [finBoundary, probeBody]⟩,
-    ⟨i.val, by cases b <;> simp [finBoundary, probeBody]⟩⟩
-
-private theorem record_finBoundaryOccurrence (r : Rel) (n : ℕ) (b : Bool) (i : Fin n) :
-    (finBoundaryOccurrence r n b i).record =
-      ⟨if b then 1 else 0, i.val, if b then i.rev else i⟩ := by
-  cases b <;> simp [finBoundaryOccurrence, CSP.Occurrence.record, CSP.Occurrence.var,
-    finBoundary, probeBody, Fin.rev, Nat.sub_sub, Nat.add_comm]
-
-private theorem incidenceEdgeIndex_finBoundaryOccurrence (r : Rel) (n : ℕ)
-    (b : Bool) (i : Fin n) :
-    incidenceEdgeIndex (finBoundaryOccurrence r n b i) = (if b then n else 0) + i.val := by
-  rw [incidenceEdgeIndex, record_finBoundaryOccurrence, occurrences_finBoundary]
-  have ha : ((List.finRange n).map (fun i => CSP.OccurrenceRecord.mk 0 i.val i)).idxOf
-      ⟨0, i.val, i⟩ = i.val := by
-    rw [List.idxOf_map_injOn (List.finRange n) (fun i => CSP.OccurrenceRecord.mk 0 i.val i)
-      (fun _ _ _ _ h => Fin.ext (congrArg CSP.OccurrenceRecord.pos h)) (List.mem_finRange i),
-      List.idxOf_finRange]
-  have hb : ((List.finRange n).map (fun i => CSP.OccurrenceRecord.mk 1 i.val i.rev)).idxOf
-      ⟨1, i.val, i.rev⟩ = i.val := by
-    rw [List.idxOf_map_injOn (List.finRange n) (fun i => CSP.OccurrenceRecord.mk 1 i.val i.rev)
-      (fun _ _ _ _ h => Fin.ext (congrArg CSP.OccurrenceRecord.pos h)) (List.mem_finRange i),
-      List.idxOf_finRange]
-  cases b
-  · simp only [Bool.false_eq_true, ↓reduceIte]
-    have hm : CSP.OccurrenceRecord.mk 0 i.val i ∈
-        (List.finRange n).map (fun j : Fin n => CSP.OccurrenceRecord.mk 0 j.val j) :=
-      List.mem_map.mpr ⟨i, List.mem_finRange i, rfl⟩
-    rw [List.idxOf_append_of_mem hm, ha, Nat.zero_add]
-  · simp only [↓reduceIte]
-    rw [List.idxOf_append_of_notMem (by
-      simp only [List.mem_map, not_exists, not_and]
-      intro j _ he
-      exact Nat.zero_ne_one (congrArg CSP.OccurrenceRecord.constraint he)), hb]
-    simp
-
-private theorem argumentSuccessor_finBoundaryOccurrence (r : Rel) (n : ℕ)
-    (b : Bool) (i : Fin n) :
-    argumentSuccessor (finBoundaryOccurrence r n b i) =
-      finBoundaryOccurrence r n b (finRotate n i) := by
-  have hlen :
-      (finBoundary r n)[(finBoundaryOccurrence r n b i).constraint.val].scope.length = n := by
-    cases b <;> simp [finBoundaryOccurrence, finBoundary, probeBody]
-  refine CSP.Occurrence.eq_of_positions rfl ?_
-  change (finRotate _ (finBoundaryOccurrence r n b i).pos).val = (finRotate n i).val
-  rw [val_finRotate, val_finRotate]
-  change (if i.val + 1 =
-      (finBoundary r n)[(finBoundaryOccurrence r n b i).constraint.val].scope.length
-    then 0 else i.val + 1) = _
-  rw [hlen]
-
-private theorem argumentNextIndex_finBoundary (r : Rel) (n : ℕ) (b : Bool) (i : Fin n) :
-    argumentNextIndex (finBoundary r n) (if b then 1 else 0) i.val =
-      (if b then n else 0) + (finRotate n i).val := by
-  have h := argumentNextIndex_occurrence (finBoundaryOccurrence r n b i)
-  rw [argumentSuccessor_finBoundaryOccurrence, incidenceEdgeIndex_finBoundaryOccurrence] at h
-  exact h
-
-private theorem verifyArgumentOrder_finBoundary (r : Rel) (n : ℕ) :
-    verifyArgumentOrder (finBoundary r n) (atomBoundaryCertificate n) = true := by
-  simp only [verifyArgumentOrder, occurrences_finBoundary, List.zipIdx_append,
-    List.zipIdx_map, List.length_map, List.length_finRange, Nat.zero_add,
-    List.all_append, List.all_map, Bool.and_eq_true]
-  constructor
-  · apply List.all_eq_true.mpr
-    rw [List.forall_mem_zipIdx]
-    intro j hj
-    let i : Fin n := ⟨j, by simpa only [List.length_finRange] using hj⟩
-    rw [List.getElem_finRange, Nat.zero_add]
-    change decide ((atomBoundaryCertificate n).successor.getD (2 * j + 1) 0 =
-      2 * argumentNextIndex (finBoundary r n) 0 j + 1) = true
-    rw [decide_eq_true_eq]
-    have ha := argumentNextIndex_finBoundary r n false i
-    have ht := getD_atomBoundary_odd false i
-    simp only [Bool.false_eq_true, ite_false, Nat.zero_add] at ha ht
-    rw [ha, atomBoundaryCertificate_eq_ofRotation]
-    exact ht
-  · apply List.all_eq_true.mpr
-    rw [List.forall_mem_zipIdx]
-    intro j hj
-    let i : Fin n := ⟨j, by simpa only [List.length_finRange] using hj⟩
-    rw [List.getElem_finRange]
-    change decide ((atomBoundaryCertificate n).successor.getD (2 * (n + j) + 1) 0 =
-      2 * argumentNextIndex (finBoundary r n) 1 j + 1) = true
-    rw [decide_eq_true_eq]
-    have ha := argumentNextIndex_finBoundary r n true i
-    have ht := getD_atomBoundary_odd true i
-    simp only [ite_true] at ha ht
-    rw [ha, atomBoundaryCertificate_eq_ofRotation]
-    exact ht
+    ofRotation (doubleStarRotation n) = atomBoundaryCertificate n := by
+  refine (ofRotation_eq_iff _ _).mpr ⟨by
+    simp [length_atomBoundaryCertificate, doubleStarGraph, ← Nat.two_mul, ← Nat.mul_assoc],
+    fun d => ?_⟩
+  obtain ⟨⟨⟨i, b⟩, _ | _⟩, rfl⟩ := (doubleStarDartEquiv n).surjective d
+  · simpa [Graph.Dart.index, doubleStarRotation, doubleStarRotor, doubleStarDartEquiv,
+      val_doubleStarEdgeEquiv, apply_ite] using getD_atomBoundaryCertificate_even n b i
+  · cases b
+    · simpa [Graph.Dart.index, doubleStarRotation, doubleStarRotor, doubleStarDartEquiv,
+        val_doubleStarEdgeEquiv] using getD_atomBoundaryCertificate_odd n false i
+    · have h := getD_atomBoundaryCertificate_odd n true i.rev
+      rw [show (finRotate n i.rev).val = ((finRotate n).symm i).rev.val by
+        fin_index [val_finRotate_symm, val_finRotate]] at h
+      simpa [Graph.Dart.index, doubleStarRotation, doubleStarRotor, doubleStarDartEquiv,
+        val_doubleStarEdgeEquiv] using h
 
 private theorem verifyRotationCertificate_finBoundary (r : Rel) (n : ℕ) :
     verifyRotationCertificate (finBoundary r n) (atomBoundaryCertificate n) = true := by
-  rw [verifyRotationCertificate, incidenceGraph_finBoundary, Bool.and_eq_true]
-  refine ⟨?_, verifyArgumentOrder_finBoundary r n⟩
-  rw [atomBoundaryCertificate_eq_ofRotation]
-  apply (Graph.RotationCertificate.verifyGenusZero_eq_true_iff _ _).mpr
-  refine ⟨Graph.RotationCertificate.verifyRotation_ofRotation (doubleStarRotation n)
-    (doubleStarGraph_endpoints_declared n), ?_⟩
-  rw [Graph.RotationCertificate.decode_ofRotation (doubleStarRotation n)
-    (doubleStarGraph_endpoints_declared n)]
-  exact numericalGenusZero_doubleStarRotation _
+  set F := finBoundary r n
+  have hoccur : F.occurrences = (List.finRange n).map (fun i => ⟨0, i.val, i⟩) ++
+      (List.finRange n).map (fun i => ⟨1, i.val, i.rev⟩) := by
+    simpa [F, probeBody, CSP.occurrences, CSP.varCNF, Cslib.Logic.PL.occurrences,
+      ← List.map_reverse, List.zipIdx_map, List.map_map, Function.comp_def] using
+      congrArg₂ (· ++ ·) (List.ext_getElem (by simp) (by simp))
+        (List.ext_getElem (by simp) fun _ _ _ => by simp [Fin.rev, Nat.sub_sub, Nat.add_comm])
+  have hd : F.distinctVars = List.finRange n := by
+    rw [CSP.distinctVars, selectDistinct_replicate_eq_eraseDups]
+    simp [F, probeBody, CSP.vars, List.eraseDups_append,
+      List.eraseDups_eq_self.mpr (List.nodup_finRange n), List.removeAll]
+  have hn : F.numVars = n := by rw [← length_distinctVars, hd, List.length_finRange]
+  rw [verifyRotationCertificate, show incidenceGraph F = doubleStarGraph n from
+      Graph.ext ((incidenceGraph_vertices _).trans (congrArg (fun k => List.range (k + 2)) hn))
+        (by simp [incidenceGraph_edges, hoccur, hd, hn, doubleStarGraph, Function.comp_def]),
+    Bool.and_eq_true]
+  refine ⟨atomBoundaryCertificate_eq_ofRotation n ▸ (verifyGenusZero_eq_true_iff _ _).mpr
+    ⟨verifyRotation_ofRotation _ (doubleStarGraph_endpoints_declared n),
+      (decode_ofRotation _ (doubleStarGraph_endpoints_declared n)).symm ▸
+        numericalGenusZero_doubleStarRotation _⟩, ?_⟩
+  have hstep (b : Bool) (i : Fin n) :
+      (atomBoundaryCertificate n).successor.getD (2 * ((if b then n else 0) + i.val) + 1) 0 =
+        2 * argumentNextIndex F (if b then 1 else 0) i.val + 1 := by
+    let L (c : ℕ) := (List.finRange n).map fun j => (c, j.val)
+    have hidx (c : ℕ) : (L c).idxOf (c, (finRotate n i).val) = (finRotate n i).val := by
+      rw [List.idxOf_map_injOn _ _ (fun _ _ _ _ h => Fin.ext (Prod.mk.inj h).2)
+        (List.mem_finRange _), List.idxOf_finRange]
+    rw [getD_atomBoundaryCertificate_odd n b i, argumentNextIndex,
+      show scopeLength F (if b then 1 else 0) = n by cases b <;> simp [F, scopeLength, probeBody],
+      show (if i.val + 1 < n then i.val + 1 else 0) = (finRotate n i).val by
+        fin_index [val_finRotate],
+      show argumentPositions F = L 0 ++ L 1 by
+        simp [L, argumentPositions, hoccur, Function.comp_def]]
+    cases b <;> simp only [Bool.false_eq_true, ↓reduceIte, Nat.zero_add]
+    · rw [List.idxOf_append_of_mem (by simp [L] : (0, _) ∈ L 0), hidx 0]
+    · rw [List.idxOf_append_of_notMem (by simp [L]), List.length_map, List.length_finRange, hidx 1]
+  simp only [verifyArgumentOrder, hoccur, List.zipIdx_append, List.zipIdx_map, List.length_map,
+    List.length_finRange, Nat.zero_add, List.all_append, List.all_map, Bool.and_eq_true,
+    List.all_eq_true, List.forall_mem_zipIdx, List.getElem_finRange, Prod.map_apply, id_eq,
+    Function.comp_apply, decide_eq_true_eq]
+  exact ⟨fun j h => by simpa using hstep false ⟨j, h⟩, fun j h => by simpa using hstep true ⟨j, h⟩⟩
 
 /-- The list-funded deletion of the actual probe darts gives exactly the ordered-star body
 table. Variable corners take two steps; constraint corners take one. -/
 theorem restrictPrefix_atomBoundaryCertificate (n : ℕ) :
     restrictPrefix (2 * n) (atomBoundaryCertificate n) = atomBodyCertificate n := by
-  rw [atomBoundaryCertificate_eq_ofRotation]
-  have hlength : (Graph.RotationCertificate.ofRotation (doubleStarRotation n)).successor.length =
-      4 * n := by
-    rw [← atomBoundaryCertificate_eq_ofRotation, length_atomBoundaryCertificate]
-  suffices hs :
-      (restrictPrefix (2 * n)
-        (Graph.RotationCertificate.ofRotation (doubleStarRotation n))).successor =
-        (atomBodyCertificate n).successor by
-    exact congrArg Graph.RotationCertificate.mk hs
-  refine List.ext_getElem ?_ fun k hk hl => ?_
-  · rw [length_restrictPrefix, atomBodyCertificate, Graph.RotationCertificate.length_ofRotation]
-    simp [starGraph]
-  · have hlt : k < 2 * (starGraph n).edges.length := by
-      simpa only [length_restrictPrefix, starGraph, List.length_map, List.length_finRange] using hk
-    let d := (Graph.Dart.indexEquiv (starGraph n)).symm ⟨k, hlt⟩
-    obtain ⟨⟨i, b⟩, hd⟩ := (starDartEquiv n).surjective d
-    have hindex : d.index = k :=
-      congrArg Fin.val ((Graph.Dart.indexEquiv (starGraph n)).apply_symm_apply ⟨k, hlt⟩)
-    have hi : 2 * i.val + b.toNat = k :=
-      (congrArg (fun d : Graph.Dart (starGraph n) => d.index) hd).trans hindex
-    rw [← List.getD_eq_getElem _ 0 hk, ← List.getD_eq_getElem _ 0 hl, ← hi]
-    have hread := Graph.RotationCertificate.getD_ofRotation (starRotation n)
-      (starDartEquiv n (i, b))
-    have hii := i.isLt
-    cases b
-    · simp only [Bool.toNat_false, Nat.add_zero]
-      rw [getD_restrictPrefix_two _ _ _ (by omega) (by omega)
-        (by rw [getD_atomBoundary_body_even]; omega)
-        (by rw [getD_atomBoundary_body_even, getD_atomBoundary_probe_even]; omega),
-        getD_atomBoundary_body_even, getD_atomBoundary_probe_even]
-      simpa [atomBodyCertificate, Graph.Dart.index, starRotation, starRotor, starDartEquiv] using
-        hread.symm
-    · simp only [Bool.toNat_true]
-      have ht := getD_atomBoundary_odd false i
-      simp only [Bool.false_eq_true, ite_false, Nat.zero_add] at ht
-      rw [getD_restrictPrefix_one _ _ _ (by omega) (by omega)
-        (by rw [ht]; have h := (finRotate n i).isLt; omega), ht]
-      simpa [atomBodyCertificate, Graph.Dart.index, starRotation, starRotor, starDartEquiv] using
-        hread.symm
+  symm
+  refine (ofRotation_eq_iff (starRotation n) _).mpr ⟨by
+    simp [length_restrictPrefix, starGraph], fun d => ?_⟩
+  obtain ⟨⟨i, b⟩, rfl⟩ := (starDartEquiv n).surjective d
+  have hi := i.isLt
+  have hlen : 2 ≤ (atomBoundaryCertificate n).successor.length := by
+    rw [length_atomBoundaryCertificate]
+    omega
+  cases b
+  · have h₁ := getD_atomBoundaryCertificate_even n false i
+    have h₂ := getD_atomBoundaryCertificate_even n true i
+    simp only [Bool.false_eq_true, ↓reduceIte] at h₁ h₂
+    rw [← h₁] at h₂
+    rw [show (starDartEquiv n (i, false)).index = 2 * i.val from rfl,
+      getD_restrictPrefix_two _ _ _ (by omega) hlen (by omega) (by omega), h₂]
+    simp [Graph.Dart.index, starRotation, starRotor, starDartEquiv]
+  · have h₁ := getD_atomBoundaryCertificate_odd n false i
+    have hrot := (finRotate n i).isLt
+    simp only [Bool.false_eq_true, ↓reduceIte, Nat.zero_add] at h₁
+    rw [show (starDartEquiv n (i, true)).index = 2 * i.val + 1 from rfl,
+      getD_restrictPrefix_one _ _ _ (by omega) (by omega) (by omega), h₁]
+    simp [Graph.Dart.index, starRotation, starRotor, starDartEquiv]
 
 private def finAtomWitness (r : Rel) (n : ℕ) :
     Witness [⟨r, List.finRange n⟩] (List.finRange n) where
   certificate := atomBoundaryCertificate n
-  accepted := by
-    apply (verify_eq_true_iff _ _ _).mpr
-    constructor
-    · have hlen : (CSP.occurrences ([⟨r, List.finRange n⟩] : CSP Rel (Fin n))).length = n := by
-        rw [CSP.length_occurrences]
-        simp
-      rw [bodyCertificate, hlen, restrictPrefix_atomBoundaryCertificate]
-      simpa only [List.length_finRange] using
-        singleScopeCertificate_accepted r (List.finRange n) (List.nodup_finRange n)
-    · exact verifyRotationCertificate_finBoundary r n
-
-private theorem finAtomWitness_certificate (r : Rel) (n : ℕ) :
-    (finAtomWitness r n).certificate = atomBoundaryCertificate n := rfl
+  accepted := (verify_eq_true_iff _ _ _).mpr ⟨by
+    have hlen : (CSP.occurrences ([⟨r, List.finRange n⟩] : CSP Rel (Fin n))).length = n := by
+      rw [CSP.length_occurrences]
+      simp
+    rw [bodyCertificate, hlen, restrictPrefix_atomBoundaryCertificate]
+    simpa only [List.length_finRange] using
+      singleScopeCertificate_accepted r (List.finRange n) (List.nodup_finRange n),
+    verifyRotationCertificate_finBoundary r n⟩
 
 /-- Every literal original-language atom internally supplies the full ordered free-port
 boundary, at arbitrary arity. The actual PP body, original relation symbol and argument order
@@ -346,10 +163,8 @@ are retained. At arity zero both nullary centers use the separate point conventi
     let w := (finAtomWitness r (arity r)).relabel
       (Sum.inl : Fin (arity r) → Fin (arity r) ⊕ Fin 0) (fun _ _ _ _ h => Sum.inl.inj h)
     have h := w.accepted
-    have hc := (finAtomWitness r (arity r)).relabel_certificate
-      (Sum.inl : Fin (arity r) → Fin (arity r) ⊕ Fin 0) (fun _ _ _ _ h => Sum.inl.inj h)
-    rw [finAtomWitness_certificate] at hc
-    change w.certificate = atomBoundaryCertificate (arity r) at hc
+    have hc : w.certificate = atomBoundaryCertificate (arity r) :=
+      (finAtomWitness r (arity r)).relabel_certificate _ _
     rw [hc] at h
     change verify ([⟨r, List.ofFn Sum.inl⟩] : CSP Rel (Fin (arity r) ⊕ Fin 0))
       (List.ofFn Sum.inl) (atomBoundaryCertificate (arity r)) = true

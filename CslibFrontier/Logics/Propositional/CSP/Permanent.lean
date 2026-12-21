@@ -11,9 +11,6 @@ public import CslibFrontier.Logics.Propositional.CSP.ExactlyOne
 public import Mathlib.LinearAlgebra.Matrix.Permanent
 import CslibFrontier.Foundations.Data.List.Range
 import CslibFrontier.Foundations.Data.Nat.Div
-import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.Fintype.Perm
 
 /-!
 # The `0/1` permanent as an exactly-one instance
@@ -60,83 +57,50 @@ theorem mem_vars_permanentInstance {x : ℕ} :
     x ∈ (permanentInstance n r).vars ↔ ∃ i < n, ∃ j < n, r i j = true ∧ i * n + j = x := by
   simp only [permanentInstance, vars, List.flatMap_append, List.flatMap_map, List.mem_append,
     List.mem_flatMap, List.mem_map, List.mem_filter, List.mem_range]
-  constructor
-  · rintro (⟨i, hi, j, ⟨hj, hr⟩, rfl⟩ | ⟨j, hj, i, ⟨hi, hr⟩, rfl⟩) <;> exact ⟨i, hi, j, hj, hr, rfl⟩
-  · rintro ⟨i, hi, j, hj, hr, rfl⟩
-    exact Or.inl ⟨i, hi, j, ⟨hj, hr⟩, rfl⟩
+  exact ⟨fun h => h.elim (fun ⟨i, hi, j, ⟨hj, hr⟩, hx⟩ => ⟨i, hi, j, hj, hr, hx⟩)
+      (fun ⟨j, hj, i, ⟨hi, hr⟩, hx⟩ => ⟨i, hi, j, hj, hr, hx⟩),
+    fun ⟨i, hi, j, hj, hr, hx⟩ => .inl ⟨i, hi, j, ⟨hj, hr⟩, hx⟩⟩
 
-/-- The row constraints of the permanent instance. -/
-private theorem nodup_rows (n : ℕ) (r : ℕ → ℕ → Bool) :
-    ((List.range n).flatMap fun i =>
-      ((List.range n).filter (r i)).map fun j => i * n + j).Nodup := by
-  refine List.nodup_flatMap.mpr ⟨fun i _ => (List.nodup_range.filter _).map fun j j' h => ?_,
-    List.nodup_range.pairwise_of_forall_ne fun i hi i' hi' hne => ?_⟩
-  · simpa using h
-  · intro x hx hx'
-    simp only [List.mem_map, List.mem_filter, List.mem_range] at hx hx'
-    obtain ⟨j, ⟨hj, -⟩, rfl⟩ := hx
-    obtain ⟨j', ⟨hj', -⟩, h⟩ := hx'
-    exact hne ((Nat.mul_add_div_of_lt i' hj').symm.trans (h ▸ Nat.mul_add_div_of_lt i hj)).symm
-
-/-- The column constraints of the permanent instance. -/
-private theorem nodup_cols (n : ℕ) (r : ℕ → ℕ → Bool) :
-    ((List.range n).flatMap fun j =>
-      ((List.range n).filter fun i => r i j).map fun i => i * n + j).Nodup := by
-  refine List.nodup_flatMap.mpr ⟨fun j hj => (List.nodup_range.filter _).map fun i i' h => ?_,
-    List.nodup_range.pairwise_of_forall_ne fun j hj j' hj' hne => ?_⟩
-  · have hn : 0 < n := by have := List.mem_range.mp hj; omega
-    exact Nat.eq_of_mul_eq_mul_right hn (by simpa using h)
-  · intro x hx hx'
-    simp only [List.mem_map, List.mem_filter, List.mem_range] at hx hx' hj hj'
-    obtain ⟨i, ⟨hi, -⟩, rfl⟩ := hx
-    obtain ⟨i', ⟨hi', -⟩, h⟩ := hx'
-    exact hne ((Nat.mul_add_mod_of_lt hj').symm.trans (h ▸ Nat.mul_add_mod_of_lt hj)).symm
+private theorem nodup_flatMap_filter_range {n : ℕ} {p : ℕ → ℕ → Bool} {f : ℕ → ℕ → ℕ}
+    (hf : ∀ a₁ < n, ∀ b₁ < n, ∀ a₂ < n, ∀ b₂ < n, f a₁ b₁ = f a₂ b₂ → a₁ = a₂ ∧ b₁ = b₂) :
+    ((List.range n).flatMap fun a => ((List.range n).filter (p a)).map (f a)).Nodup := by
+  refine List.nodup_flatMap.mpr ⟨fun a ha => (List.nodup_map_iff_inj_on
+      (List.nodup_range.filter _)).mpr fun b₁ hb₁ b₂ hb₂ h => by grind,
+    List.nodup_range.pairwise_of_forall_ne fun a₁ ha₁ a₂ ha₂ hne x hx₁ hx₂ => by
+      simp only [List.mem_map, List.mem_filter, List.mem_range] at ha₁ ha₂ hx₁ hx₂
+      grind⟩
 
 /-- Every variable occurs at most twice: once in its row and once in its column. -/
 theorem count_vars_permanentInstance (n : ℕ) (r : ℕ → ℕ → Bool) (x : ℕ) :
     (permanentInstance n r).vars.count x ≤ 2 := by
   simp only [permanentInstance, vars, List.flatMap_append, List.flatMap_map, List.count_append]
-  have h1 := List.nodup_iff_count_le_one.mp (nodup_rows n r) x
-  have h2 := List.nodup_iff_count_le_one.mp (nodup_cols n r) x
-  omega
+  exact Nat.add_le_add
+    (List.nodup_iff_count_le_one.mp (nodup_flatMap_filter_range (n := n) (p := r)
+      fun _ _ _ hb₁ _ _ _ hb₂ h => Nat.mul_add_inj_right hb₁ hb₂ h) x)
+    (List.nodup_iff_count_le_one.mp (nodup_flatMap_filter_range (n := n) (p := fun j i => r i j)
+      fun _ ha₁ _ _ _ ha₂ _ _ h => (Nat.mul_add_inj_right ha₁ ha₂ h).symm) x)
 
 /-- The exactly-one conditions of the permanent instance on a set `S` of `true` variables: every
 row and every column has exactly one nonzero entry whose variable is in `S`. -/
 private theorem forall_mem_permanentInstance_iff {S : Finset ℕ} :
     (∀ c ∈ permanentInstance n r, (c.scope.filter fun v => v ∈ S).length = 1) ↔
-      (∀ i < n, ∃! j, j < n ∧ r i j = true ∧ i * n + j ∈ S) ∧
-        ∀ j < n, ∃! i, i < n ∧ r i j = true ∧ i * n + j ∈ S := by
+      (∀ i < n, ∃! j, j < n ∧ i * n + j ∈ S ∧ r i j = true) ∧
+        ∀ j < n, ∃! i, i < n ∧ i * n + j ∈ S ∧ r i j = true := by
   simp only [permanentInstance, List.forall_mem_append, List.forall_mem_map, List.mem_range,
     List.filter_map, List.length_map, List.filter_filter, List.length_filter_range_eq_one_iff,
     Function.comp_apply, Bool.and_eq_true, decide_eq_true_eq]
-  refine and_congr (forall₂_congr fun i _ => ?_) (forall₂_congr fun j _ => ?_) <;>
-    exact existsUnique_congr fun _ => by tauto
 
 /-- The permutation of an exact cover `S` of the rows and columns: column `j` goes to the row of
 its entry in `S`. -/
 private noncomputable def coverPerm {S : Finset ℕ}
-    (hrow : ∀ i < n, ∃! j, j < n ∧ r i j = true ∧ i * n + j ∈ S)
-    (hcol : ∀ j < n, ∃! i, i < n ∧ r i j = true ∧ i * n + j ∈ S) : Equiv.Perm (Fin n) :=
+    (hrow : ∀ i < n, ∃! j, j < n ∧ i * n + j ∈ S ∧ r i j = true)
+    (hcol : ∀ j < n, ∃! i, i < n ∧ i * n + j ∈ S ∧ r i j = true) : Equiv.Perm (Fin n) :=
   Equiv.ofBijective (fun j => ⟨(hcol j j.isLt).exists.choose, (hcol j j.isLt).exists.choose_spec.1⟩)
     (Finite.injective_iff_bijective.mp fun j j' h => by
-      have h' := congrArg Fin.val h
       have hj := (hcol j j.isLt).exists.choose_spec
       have hj' := (hcol j' j'.isLt).exists.choose_spec
-      simp only at h'
-      rw [← h'] at hj'
+      rw [← Fin.mk.inj h] at hj'
       exact Fin.ext ((hrow _ hj.1).unique ⟨j.isLt, hj.2⟩ ⟨j'.isLt, hj'.2⟩))
-
-private theorem coverPerm_spec {S : Finset ℕ}
-    (hrow : ∀ i < n, ∃! j, j < n ∧ r i j = true ∧ i * n + j ∈ S)
-    (hcol : ∀ j < n, ∃! i, i < n ∧ r i j = true ∧ i * n + j ∈ S) (j : Fin n) :
-    r (coverPerm hrow hcol j) j = true ∧ (coverPerm hrow hcol j : ℕ) * n + j ∈ S :=
-  (hcol j j.isLt).exists.choose_spec.2
-
-private theorem coverPerm_unique {S : Finset ℕ}
-    (hrow : ∀ i < n, ∃! j, j < n ∧ r i j = true ∧ i * n + j ∈ S)
-    (hcol : ∀ j < n, ∃! i, i < n ∧ r i j = true ∧ i * n + j ∈ S) {i : ℕ} (j : Fin n)
-    (hi : i < n) (h : r i j = true ∧ i * n + j ∈ S) : (coverPerm hrow hcol j : ℕ) = i :=
-  (hcol j j.isLt).unique ⟨(coverPerm hrow hcol j).isLt, coverPerm_spec hrow hcol j⟩ ⟨hi, h⟩
 
 /-- **The exactly-one partition function of the permanent instance is the permanent** of the
 `n × n` matrix with entries `r i j` in `{0, 1}`. -/
@@ -145,56 +109,36 @@ theorem partitionFunction_permanentInstance (n : ℕ) (r : ℕ → ℕ → Bool)
       (Matrix.of fun i j : Fin n => if r i j then 1 else 0 :
         Matrix (Fin n) (Fin n) ℕ).permanent := by
   classical
-  rw [partitionFunction_exactlyOne, Matrix.permanent,
-    Finset.filter_congr fun S _ => forall_mem_permanentInstance_iff]
-  simp only [Matrix.of_apply, Finset.prod_boole, Finset.mem_univ, true_implies, Finset.sum_boole,
-    Nat.cast_id]
-  set X := (permanentInstance n r).vars.toFinset
-  have hX : ∀ {x}, x ∈ X ↔ ∃ i < n, ∃ j < n, r i j = true ∧ i * n + j = x := fun {x} => by
-    rw [List.mem_toFinset, mem_vars_permanentInstance]
-  -- the support of a permutation: the variables `σ k * n + k`
+  simp only [partitionFunction_exactlyOne, Matrix.permanent, Matrix.of_apply, Finset.prod_boole,
+    Finset.mem_univ, true_implies, Finset.sum_boole, Nat.cast_id, forall_mem_permanentInstance_iff]
   let supp (σ : Equiv.Perm (Fin n)) : Finset ℕ := Finset.univ.image fun k => (σ k : ℕ) * n + k
-  have hsupp : ∀ (σ : Equiv.Perm (Fin n)) {i j : ℕ} (hi : i < n) (hj : j < n),
+  have hsupp (σ : Equiv.Perm (Fin n)) {i j : ℕ} (hj : j < n) :
       i * n + j ∈ supp σ ↔ (σ ⟨j, hj⟩ : ℕ) = i := by
-    intro σ i j hi hj
     simp only [supp, Finset.mem_image, Finset.mem_univ, true_and]
-    constructor
-    · rintro ⟨k, hk⟩
-      have hkj : k = ⟨j, hj⟩ := Fin.ext ((Nat.mul_add_mod_of_lt (a := σ k) k.isLt).symm.trans
-        (hk ▸ Nat.mul_add_mod_of_lt hj))
-      rw [← hkj]
-      exact (Nat.mul_add_div_of_lt _ k.isLt).symm.trans (hk ▸ Nat.mul_add_div_of_lt i hj)
-    · exact fun h => ⟨⟨j, hj⟩, by rw [h]⟩
-  symm
-  refine Finset.card_bij' (fun σ _ => supp σ)
-    (fun S hS => coverPerm (Finset.mem_filter.mp hS).2.1 (Finset.mem_filter.mp hS).2.2)
-    (fun σ hσ => ?_) (fun S hS => ?_) (fun σ hσ => ?_) (fun S hS => ?_)
-  · -- the support of a supported permutation is an exact cover
-    have hσ : ∀ k, r (σ k) k = true := by simpa using hσ
-    refine Finset.mem_filter.mpr ⟨Finset.mem_powerset.mpr fun x hx => ?_, fun i hi => ?_,
-      fun j hj => ?_⟩
-    · obtain ⟨k, -, rfl⟩ := Finset.mem_image.mp hx
-      exact hX.mpr ⟨σ k, (σ k).isLt, k, k.isLt, hσ k, rfl⟩
-    · refine ⟨σ.symm ⟨i, hi⟩, ⟨(σ.symm ⟨i, hi⟩).isLt, ?_, (hsupp σ hi (σ.symm ⟨i, hi⟩).isLt).mpr
-        (by simp)⟩, fun j ⟨hj, _, hjS⟩ => ?_⟩
-      · simpa using hσ (σ.symm ⟨i, hi⟩)
-      · rw [← show σ ⟨j, hj⟩ = ⟨i, hi⟩ from Fin.ext ((hsupp σ hi hj).mp hjS),
-          Equiv.symm_apply_apply]
-    · refine ⟨σ ⟨j, hj⟩, ⟨(σ ⟨j, hj⟩).isLt, hσ ⟨j, hj⟩, (hsupp σ (σ ⟨j, hj⟩).isLt hj).mpr rfl⟩,
-        fun i ⟨hi, _, hiS⟩ => ((hsupp σ hi hj).mp hiS).symm⟩
-  · -- the permutation of an exact cover is supported
-    simpa using fun k => (coverPerm_spec _ _ k).1
-  · -- the permutation of the support of `σ` is `σ`
-    have hσ : ∀ k, r (σ k) k = true := by simpa using hσ
-    exact Equiv.ext fun k => Fin.ext (coverPerm_unique _ _ k (σ k).isLt
-      ⟨hσ k, (hsupp σ (σ k).isLt k.isLt).mpr rfl⟩)
-  · -- the support of the permutation of an exact cover is the cover
-    obtain ⟨hSX, hrow, hcol⟩ := Finset.mem_filter.mp hS
-    ext x
-    refine ⟨fun hx => ?_, fun hx => ?_⟩
-    · obtain ⟨k, -, rfl⟩ := Finset.mem_image.mp hx
-      exact (coverPerm_spec hrow hcol k).2
-    · obtain ⟨i, hi, j, hj, hr, rfl⟩ := hX.mp (Finset.mem_powerset.mp hSX hx)
-      exact (hsupp _ hi hj).mpr (coverPerm_unique hrow hcol ⟨j, hj⟩ hi ⟨hr, hx⟩)
+    exact ⟨fun ⟨k, hk⟩ => (Nat.mul_add_inj_right k.isLt hj hk).elim
+        fun h1 h2 => (show k = ⟨j, hj⟩ from Fin.ext h2) ▸ h1,
+      fun h => ⟨⟨j, hj⟩, h ▸ rfl⟩⟩
+  refine Eq.symm <| Finset.card_bij (fun σ _ => supp σ) (fun σ hσ => ?_)
+    (fun σ₁ _ σ₂ _ h => Equiv.ext fun k => Fin.ext
+      ((hsupp σ₂ k.isLt).mp (h ▸ (hsupp σ₁ k.isLt).mpr rfl)).symm) (fun S hS => ?_)
+  · have hσ : ∀ k, r (σ k) k = true := by simpa using hσ
+    exact Finset.mem_filter.mpr ⟨Finset.mem_powerset.mpr <| Finset.image_subset_iff.mpr fun k _ =>
+        List.mem_toFinset.mpr
+          (mem_vars_permanentInstance.mpr ⟨σ k, (σ k).isLt, k, k.isLt, hσ k, rfl⟩),
+      fun i hi => ⟨σ.symm ⟨i, hi⟩, ⟨(σ.symm ⟨i, hi⟩).isLt,
+        (hsupp σ (σ.symm ⟨i, hi⟩).isLt).mpr (by simp), by simpa using hσ (σ.symm ⟨i, hi⟩)⟩,
+        fun j ⟨hj, hjS, _⟩ => congrArg Fin.val (σ.symm_apply_eq.mpr
+          (Fin.ext ((hsupp σ hj).mp hjS)).symm).symm⟩,
+      fun j hj => ⟨σ ⟨j, hj⟩, ⟨(σ ⟨j, hj⟩).isLt, (hsupp σ hj).mpr rfl, hσ _⟩,
+        fun i ⟨_, hiS, _⟩ => ((hsupp σ hj).mp hiS).symm⟩⟩
+  · obtain ⟨hSX, hrow, hcol⟩ := Finset.mem_filter.mp hS
+    exact ⟨coverPerm hrow hcol,
+      by simpa [coverPerm] using fun (k : Fin n) => (hcol k k.isLt).exists.choose_spec.2.2,
+      Finset.ext fun x => ⟨fun hx => (Finset.mem_image.mp hx).elim fun k ⟨_, hk⟩ =>
+          hk ▸ (hcol k k.isLt).exists.choose_spec.2.1,
+        fun hx => (mem_vars_permanentInstance.mp (List.mem_toFinset.mp
+            (Finset.mem_powerset.mp hSX hx))).elim fun i ⟨hi, j, hj, hr, h⟩ =>
+          h ▸ (hsupp _ hj).mpr ((hcol j hj).unique ⟨(coverPerm hrow hcol ⟨j, hj⟩).isLt,
+            (hcol j hj).exists.choose_spec.2⟩ ⟨hi, h ▸ hx, hr⟩)⟩⟩
 
 end Cslib.Logic.PL.CSP

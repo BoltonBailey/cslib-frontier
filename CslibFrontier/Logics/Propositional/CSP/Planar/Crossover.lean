@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Logics.Propositional.CSP.PrimitivePositive
 public import CslibFrontier.Foundations.Data.BitString.CyclicDifference
-import Mathlib.Tactic.FinCases
 
 /-!
 # Finite crossover gadgets
@@ -74,58 +73,30 @@ instance instDecidableStandardizedRelation (p q r : Bool) :
   unfold standardizedRelation
   infer_instance
 
-private theorem tuple_eq (x : Fin 4 → Bool) : x = ![x 0, x 1, x 2, x 3] := by
-  ext i
-  fin_cases i <;> rfl
+private theorem tuple_eq (x : Fin 4 → Bool) : x = ![x 0, x 1, x 2, x 3] :=
+  funext (Fin.cases rfl <| Fin.cases rfl <| Fin.cases rfl <| Fin.cases rfl fun i => i.elim0)
 
-private theorem complement_tuple (a b c d : Bool) :
-    (fun i => !(![a, b, c, d] i)) = ![!a, !b, !c, !d] := by
-  ext i
-  fin_cases i <;> rfl
+private theorem forall_fin4 {P : (Fin 4 → Bool) → Prop}
+    (h : ∀ a b c d : Bool, P ![a, b, c, d]) (x : Fin 4 → Bool) : P x :=
+  tuple_eq x ▸ h (x 0) (x 1) (x 2) (x 3)
 
 /-- The three optional complementary pairs exhaust the standardized condition. -/
 theorem isStandardizedInconsistent_iff (R : Set (Fin 4 → Bool)) :
     IsStandardizedInconsistent R ↔ ∃ p q r, R = standardizedRelation p q r := by
+  have hstd (p q r : Bool) : IsStandardizedInconsistent (standardizedRelation p q r) :=
+    ⟨forall_fin4 (by cases p <;> cases q <;> cases r <;> decide), fun _ => Or.inl,
+      forall_fin4 (by cases p <;> cases q <;> cases r <;> decide)⟩
+  refine ⟨fun ⟨hc, hin, hout⟩ => ?_, fun ⟨p, q, r, h⟩ => h ▸ hstd p q r⟩
   classical
-  constructor
-  · rintro ⟨hc, hin, hout⟩
-    refine ⟨decide (![false, false, false, true] ∈ R),
-      decide (![false, false, true, false] ∈ R),
-      decide (![false, false, true, true] ∈ R), ?_⟩
-    have hcomp (a b c d : Bool) :
-        ![a, b, c, d] ∈ R ↔ ![!a, !b, !c, !d] ∈ R := by
-      simpa only [complement_tuple] using hc ![a, b, c, d]
-    have h1 := hcomp false false false true
-    have h2 := hcomp false false true false
-    have h3 := hcomp false false true true
-    clear hc hcomp
-    ext x
-    rw [tuple_eq x]
-    generalize x 0 = a, x 1 = b, x 2 = c, x 3 = d
-    cases a <;> cases b <;> cases c <;> cases d <;>
-      simp_all only [standardizedRelation, cross, Set.mem_ofPred_eq,
-        Matrix.cons_val, Fin.isValue, decide_eq_true_eq,
-        Bool.not_false, Bool.not_true, Bool.false_eq_true, Bool.true_eq_false,
-        ne_eq, not_false_eq_true, not_true_eq_false, eq_self, true_and, false_and,
-        and_true, and_false, or_false,
-        false_or, iff_true, iff_false] <;>
-      first
-      | exact hin (by decide)
-      | intro h; have hh := hout _ h; simp at hh
-  · rintro ⟨p, q, r, rfl⟩
-    refine ⟨?_, ?_, ?_⟩
-    · intro x
-      rw [tuple_eq x, complement_tuple]
-      generalize x 0 = a, x 1 = b, x 2 = c, x 3 = d
-      cases a <;> cases b <;> cases c <;> cases d <;>
-        simp [standardizedRelation, cross]
-    · exact fun _ => Or.inl
-    · intro x hx
-      rcases hx with hx | ⟨h, _⟩
-      · by_cases h : x 0 = x 1
-        · exact Or.inl h
-        · exact Or.inr ⟨hx.1, h, hx.2⟩
-      · exact Or.inl h
+  have hnot : ∀ a b c d : Bool, (fun i => !(![a, b, c, d] i)) = ![!a, !b, !c, !d] := by decide
+  refine ⟨decide (![false, false, false, true] ∈ R), decide (![false, false, true, false] ∈ R),
+    decide (![false, false, true, true] ∈ R), Set.ext <| forall_fin4 fun a b c d => ?_⟩
+  cases a <;> cases b <;> cases c <;> cases d <;> first
+    | exact iff_of_true (hin (by decide)) (Or.inl (by decide))
+    | exact iff_of_false (mt (hout _) (by decide)) (mt ((hstd _ _ _).2.2 _) (by decide))
+    | solve | simp [standardizedRelation, cross]
+    | rw [hc, hnot]
+      simp [standardizedRelation, cross]
 
 end Cslib.BitString
 
@@ -164,8 +135,7 @@ inductive Symbol where
 /-- The ordered relation symbol reads its canonical tuple without changing any coordinate. -/
 theorem sem_relation (R : Set (Fin 4 → Bool)) [DecidablePred (· ∈ R)]
     (x : Fin 4 → Bool) : sem R .relation (List.ofFn x) = true ↔ x ∈ R := by
-  rw [tuple_eq x]
-  simp [sem, List.ofFn_succ]
+  simp [sem, List.ofFn_succ, ← tuple_eq]
 
 /-- The binary symbol has exactly disequality semantics in its original argument order. -/
 theorem sem_disequality (R : Set (Fin 4 → Bool)) [DecidablePred (· ∈ R)]
@@ -203,21 +173,8 @@ theorem figureOneARelation_standardized (p q r : Bool) :
     figureOneARelation (standardizedRelation p q r) =
       if p || q then nearCross else cross := by
   cases p <;> cases q <;> cases r <;>
-    simp only [Bool.false_or, Bool.true_or, Bool.false_eq_true, eq_self,
-      ite_false, ite_true] <;>
-    ext a <;> rw [tuple_eq a] <;>
-    generalize a 0 = w, a 1 = x, a 2 = y, a 3 = z <;>
-    cases w <;> cases x <;> cases y <;> cases z <;> decide
-
-/-- Under exactly the standardized hypothesis, the actual first figure defines CROSS
-or NEAR-CROSS. No planar expressibility premise or conclusion is used. -/
-theorem figureOneA_target (R : Set (Fin 4 → Bool)) [inst : DecidablePred (· ∈ R)]
-    (h : IsStandardizedInconsistent R) :
-    figureOneARelation R = cross ∨ figureOneARelation R = nearCross := by
-  obtain ⟨p, q, r, rfl⟩ := (isStandardizedInconsistent_iff R).mp h
-  cases Subsingleton.elim inst (instDecidableStandardizedRelation p q r)
-  rw [figureOneARelation_standardized]
-  cases p || q <;> simp
+    simp only [Bool.false_or, Bool.true_or, Bool.false_eq_true, ite_false, ite_true] <;>
+    exact Set.ext (forall_fin4 (by decide))
 
 /-- The exact first target can be selected by inspecting only `0001` and `0010` in `R`. -/
 theorem figureOneARelation_eq (R : Set (Fin 4 → Bool)) [inst : DecidablePred (· ∈ R)]
@@ -230,6 +187,14 @@ theorem figureOneARelation_eq (R : Set (Fin 4 → Bool)) [inst : DecidablePred (
   rw [figureOneARelation_standardized]
   cases p <;> cases q <;> simp [standardizedRelation, cross]
 
+/-- Under exactly the standardized hypothesis, the actual first figure defines CROSS
+or NEAR-CROSS. No planar expressibility premise or conclusion is used. -/
+theorem figureOneA_target (R : Set (Fin 4 → Bool)) [inst : DecidablePred (· ∈ R)]
+    (h : IsStandardizedInconsistent R) :
+    figureOneARelation R = cross ∨ figureOneARelation R = nearCross := by
+  rw [figureOneARelation_eq R h]
+  split_ifs <;> simp
+
 /-- Figure 1(a) with its explicitly identified CROSS or NEAR-CROSS target.
 The body still has exactly the four constraints displayed in the source. -/
 @[expose] def figureOneAStandardized (R : Set (Fin 4 → Bool)) [DecidablePred (· ∈ R)]
@@ -240,9 +205,7 @@ The body still has exactly the four constraints displayed in the source. -/
   numAux := 3
   body := figureOneABody
   wellFormed := by decide
-  correct a := by
-    rw [← figureOneARelation_eq R h]
-    rfl
+  correct a := Iff.of_eq (congrArg (a ∈ ·) (figureOneARelation_eq R h).symm)
 
 /-- The width-guarded NEAR-CROSS interpretation for Figure 1(b)'s single symbol. -/
 @[expose] def nearSem : Unit → List Bool → Bool
@@ -252,8 +215,7 @@ The body still has exactly the four constraints displayed in the source. -/
 /-- Figure 1(b)'s symbol reads NEAR-CROSS at precisely the canonical ordered tuple. -/
 theorem nearSem_relation (x : Fin 4 → Bool) :
     nearSem () (List.ofFn x) = true ↔ x ∈ nearCross := by
-  rw [tuple_eq x]
-  simp [nearSem, List.ofFn_succ]
+  simp [nearSem, List.ofFn_succ, ← tuple_eq]
 
 /-- Figure 1(b)'s two constraints; its one auxiliary is `m`. -/
 @[expose] def figureOneBBody : CSP Unit (Fin 4 ⊕ Fin 1) :=
@@ -263,9 +225,8 @@ theorem nearSem_relation (x : Fin 4 → Bool) :
 /-- Figure 1(b) defines precisely CROSS, with existential `m`. -/
 theorem figureOneB_correct (a : Fin 4 → Bool) :
     a ∈ cross ↔ ∃ b, figureOneBBody.eval nearSem (Sum.elim a b) = true := by
-  rw [tuple_eq a]
-  generalize a 0 = w, a 1 = x, a 2 = y, a 3 = z
-  cases w <;> cases x <;> cases y <;> cases z <;> decide
+  revert a
+  exact forall_fin4 (by decide)
 
 /-- The actual Figure 1(b) primitive-positive gadget from NEAR-CROSS to CROSS. -/
 @[expose] def figureOneB : PPGadget (fun _ : Unit => 4) nearSem cross where

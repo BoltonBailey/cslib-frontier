@@ -10,8 +10,6 @@ module
 public import CslibFrontier.Logics.Propositional.CSP.Table
 public import CslibFrontier.Logics.Propositional.CSP.Boolean
 public import CslibFrontier.Foundations.Data.BitString.DeltaMatroid.Composition
-import Mathlib.Data.List.OfFn
-import Mathlib.Logic.Equiv.Fin.Basic
 
 /-!
 # Even delta-matroid table relations
@@ -40,34 +38,33 @@ namespace Cslib.Logic.PL.CSP.Table
 
 open Cslib.BitString
 
+private theorem count_eq_one_iff {n : ℕ} (x : Fin n → Bool) :
+    (List.ofFn x).count true = 1 ↔ ∃ k, ∀ j, x j = decide (j = k) :=
+  ⟨fun h => (exists_listSingle_of_count_true h).elim fun k ⟨hk, he⟩ =>
+      ⟨⟨k, by simpa using hk⟩, fun j => (congrFun (List.ofFn_injective
+        ((listSingle_eq_ofFn ⟨k, by simpa using hk⟩).symm.trans (by simpa using he))) j).symm⟩,
+    fun ⟨k, hk⟩ => funext hk ▸ listSingle_eq_ofFn k ▸ count_true_listSingle k.isLt⟩
+
 /-- The guarded table relation is precisely the usual exactly-one relation. -/
 theorem booleanRelation_exactlyOne {V : Type*} (scope : List V) :
     booleanRelation arity sem (exactlyOne scope) = oneHotRelation (Fin scope.length) := by
   change {x : Fin scope.length → Bool | (exactlyOne scope).sem (List.ofFn x) = true} = _
   ext x
-  change (exactlyOne scope).sem (List.ofFn x) = true ↔ _
-  rw [sem_eq_true, wellFormed_exactlyOne]
-  simp only [true_and, exactlyOne, List.mem_map, List.mem_range]
-  refine ⟨?_, fun ⟨i, hi⟩ => ⟨i, i.isLt, (listSingle_eq_ofFn i).trans (congrArg List.ofFn hi)⟩⟩
-  rintro ⟨i, hi, he⟩
-  exact ⟨⟨i, hi⟩, List.ofFn_injective ((listSingle_eq_ofFn ⟨i, hi⟩).symm.trans he)⟩
+  simp only [Set.mem_ofPred_eq, sem_exactlyOne_eq_true, List.length_ofFn, true_and,
+    count_eq_one_iff, oneHotRelation, Set.mem_range, funext_iff]
+  exact exists_congr fun _ => forall_congr' fun _ => eq_comm
 
 /-- The new connector table is an even delta-matroid for every nonempty scope.
 Repeated names in the supplied scope do not change this local relation claim. -/
 theorem isEvenDeltaMatroid_exactlyOne {V : Type*} (scope : List V) (hne : scope ≠ []) :
-    IsEvenDeltaMatroid (booleanRelation arity sem (exactlyOne scope)) := by
-  rw [booleanRelation_exactlyOne]
-  change IsEvenDeltaMatroid (oneHotRelation (Fin scope.length))
-  let : Nonempty (Fin scope.length) := ⟨⟨0, List.length_pos_iff.mpr hne⟩⟩
-  exact isEvenDeltaMatroid_oneHotRelation
+    IsEvenDeltaMatroid (booleanRelation arity sem (exactlyOne scope)) :=
+  booleanRelation_exactlyOne scope ▸
+    @isEvenDeltaMatroid_oneHotRelation (Fin scope.length) _ _ ⟨⟨0, List.length_pos_iff.mpr hne⟩⟩
 
 /-- Zero connectors give the empty relation, excluded by the nonempty delta-matroid convention. -/
 theorem not_isDeltaMatroid_exactlyOne_nil {V : Type*} :
-    ¬ IsDeltaMatroid (booleanRelation arity sem (exactlyOne ([] : List V))) := by
-  rw [booleanRelation_exactlyOne]
-  intro h
-  obtain ⟨x, i, hi⟩ := h.nonempty
-  exact Fin.elim0 i
+    ¬ IsDeltaMatroid (booleanRelation arity sem (exactlyOne ([] : List V))) :=
+  fun h => (booleanRelation_exactlyOne ([] : List V) ▸ h.nonempty).elim fun _ ⟨i, _⟩ => Fin.elim0 i
 
 private theorem outside_mem {width : ℕ} {positions : List ℕ} {i : ℕ} :
     i ∈ outsidePositions width positions ↔ i < width ∧ i ∉ positions := by
@@ -75,8 +72,7 @@ private theorem outside_mem {width : ℕ} {positions : List ℕ} {i : ℕ} :
 
 private def outsideCoord {width : ℕ} (positions : List ℕ)
     (j : Fin (outsidePositions width positions).length) : Fin width :=
-  ⟨(outsidePositions width positions)[j],
-    (outside_mem.mp (List.getElem_mem j.isLt)).1⟩
+  ⟨(outsidePositions width positions)[j], (outside_mem.mp (List.getElem_mem j.isLt)).1⟩
 
 private def insideCoord {width : ℕ} {positions : List ℕ}
     (h : validPositions width positions = true) (j : Fin positions.length) : Fin width :=
@@ -85,82 +81,24 @@ private def insideCoord {width : ℕ} {positions : List ℕ}
 private noncomputable def splitEquiv {width : ℕ} {positions : List ℕ}
     (h : validPositions width positions = true) :
     Fin (outsidePositions width positions).length ⊕ Fin positions.length ≃ Fin width :=
-  Equiv.ofBijective (Sum.elim (outsideCoord positions) (insideCoord h)) (by
-    constructor
-    · intro i j he
-      rcases i with i | i <;> rcases j with j | j
-      · apply congrArg Sum.inl
-        apply (List.nodup_range.filter (fun i => !positions.contains i)).injective_get
-        exact congrArg Fin.val he
-      · have ho := (outside_mem.mp (List.getElem_mem i.isLt)).2
-        have he' : (outsidePositions width positions)[i] = positions[j] :=
-          congrArg Fin.val he
-        exact (ho (he'.symm ▸ List.getElem_mem j.isLt)).elim
-      · have ho := (outside_mem.mp (List.getElem_mem j.isLt)).2
-        have he' : positions[i] = (outsidePositions width positions)[j] :=
-          congrArg Fin.val he
-        exact (ho (he' ▸ List.getElem_mem i.isLt)).elim
-      · apply congrArg Sum.inr
-        apply (validPositions_eq_true.mp h).1.injective_get
-        exact congrArg Fin.val he
-    · intro i
-      by_cases hi : i.val ∈ positions
-      · obtain ⟨j, hj⟩ := List.mem_iff_get.mp hi
-        exact ⟨.inr j, Fin.ext hj⟩
-      · obtain ⟨j, hj⟩ := List.mem_iff_get.mp (outside_mem.mpr ⟨i.isLt, hi⟩)
-        exact ⟨.inl j, Fin.ext hj⟩)
-
-private theorem project_ofFn {width : ℕ} (positions : List ℕ) (x : Fin width → Bool) :
-    project (List.ofFn x) (outsidePositions width positions) =
-      List.ofFn (fun j => x (outsideCoord positions j)) := by
-  refine List.ext_getElem (by simp [project]) fun j hj hk => ?_
-  have hb := (outside_mem.mp (List.getElem_mem (by simpa using hk))).1
-  simp [project, outsideCoord, hb]
-
-private theorem deviations_eq_count {width : ℕ} {positions : List ℕ}
-    (h : validPositions width positions = true) (reference : List Bool) (x : Fin width → Bool) :
-    deviations reference (List.ofFn x) positions =
-      (List.ofFn (fun j => x (insideCoord h j) !=
-        reference.getD (positions[j]) false)).count true := by
-  have heq : List.ofFn (fun j => x (insideCoord h j) != reference.getD (positions[j]) false) =
-      positions.map (fun i => (List.ofFn x).getD i false != reference.getD i false) := by
-    rw [← List.ofFn_getElem_eq_map]
-    exact congrArg List.ofFn (funext fun j => by
-      simp [insideCoord, (validPositions_eq_true.mp h).2 _ (List.getElem_mem j.isLt)])
-  rw [heq]
-  simp [deviations, List.count_eq_countP, Function.comp_def]
-
-private theorem count_eq_zero_iff {n : ℕ} (x : Fin n → Bool) :
-    (List.ofFn x).count true = 0 ↔ ∀ i, x i = false := by
-  simp only [List.count_eq_zero, List.mem_ofFn, not_exists, Bool.not_eq_true]
-
-private theorem count_eq_one_iff {n : ℕ} (x : Fin n → Bool) :
-    (List.ofFn x).count true = 1 ↔ ∃ k, ∀ j, x j = decide (j = k) := by
-  constructor
-  · intro h
-    obtain ⟨k, hk, he⟩ := exists_listSingle_of_count_true h
-    have hk' : k < n := by simpa using hk
-    rw [List.length_ofFn, listSingle_eq_ofFn ⟨k, hk'⟩] at he
-    exact ⟨⟨k, hk'⟩, fun j => (congrFun (List.ofFn_injective he) j).symm⟩
-  · rintro ⟨k, hk⟩
-    rw [funext hk, ← listSingle_eq_ofFn]
-    exact count_true_listSingle k.isLt
+  Equiv.ofBijective (Sum.elim (outsideCoord positions) (insideCoord h)) <|
+    (Fintype.bijective_iff_injective_and_card _).mpr ⟨fun i j he => by
+      rcases i with i | i <;> rcases j with j | j <;>
+        simp only [Sum.elim_inl, Sum.elim_inr, outsideCoord, insideCoord, Fin.mk.injEq] at he
+      · exact congrArg Sum.inl ((List.nodup_range.filter _).injective_get he)
+      · exact ((outside_mem.mp (List.getElem_mem i.isLt)).2 (he ▸ List.getElem_mem j.isLt)).elim
+      · exact ((outside_mem.mp (List.getElem_mem j.isLt)).2
+          (he.symm ▸ List.getElem_mem i.isLt)).elim
+      · exact congrArg Sum.inr ((validPositions_eq_true.mp h).1.injective_get he),
+    by simp [length_outsidePositions_add h]⟩
 
 private def outputEquiv (n : ℕ) : Fin n ⊕ Unit ≃ Fin (n + 1) :=
   (Equiv.sumCongr (Equiv.refl _) finOneEquiv.symm).trans finSumFinEquiv
 
-private theorem mem_comp_starAt_iff {m n : ℕ} (R : Set ((Fin m ⊕ Fin n) → Bool))
-    (reference : Fin n → Bool) (x : (Fin m ⊕ Unit) → Bool) :
-    x ∈ comp R (starAt reference) ↔
-      ∃ z : Fin n → Bool, Sum.elim (fun j => x (.inl j)) z ∈ R ∧
-        (((List.ofFn (fun j => z j != reference j)).count true = 0 ∧
-            x (.inr ()) = false) ∨
-          ((List.ofFn (fun j => z j != reference j)).count true = 1 ∧
-            x (.inr ()) = true)) := by
-  change (∃ z, _ ∧ _) ↔ _
-  refine exists_congr fun z => ?_
-  rw [mem_starAt_iff, count_eq_zero_iff, count_eq_one_iff]
-  simp only [Sum.elim_inl, Sum.elim_inr, exists_and_right]
+private theorem ofFn_getD {α : Type*} {n : ℕ} {l : List Bool} (e : α ≃ Fin n) (h : l.length = n) :
+    List.ofFn (fun i : Fin n => l.getD (e (e.symm i)) false) = l :=
+  List.ext_getElem (by simp [h]) fun _ _ _ => by
+    rw [List.getElem_ofFn, e.apply_symm_apply, ← List.getElem_eq_getD]
 
 /-- Local contraction preserves the actual guarded declared-arity even delta-matroid relation.
 A feasible reference supplies compatibility with the star gadget. The selected positions must
@@ -171,88 +109,46 @@ theorem isEvenDeltaMatroid_contract {table : Table} {reference : List Bool}
     IsEvenDeltaMatroid (booleanRelation arity sem (contract table reference positions)) := by
   obtain ⟨hw, hr, hd, hb⟩ := canContract_eq_true.mp hc
   have href : reference.length = table.arity := wellFormed_eq_true.mp hw _ hr
-  have hp : validPositions table.arity positions = true :=
-    validPositions_eq_true.mpr ⟨hd, hb⟩
-  let m := (outsidePositions table.arity positions).length
-  let E := splitEquiv hp
-  let R : Set ((Fin m ⊕ Fin positions.length) → Bool) :=
-    {x | (fun i => x (E.symm i)) ∈ booleanRelation arity sem table}
+  let E := splitEquiv (validPositions_eq_true.mpr ⟨hd, hb⟩)
+  let R := {x | x ∘ E.symm ∈ booleanRelation arity sem table}
   let r : Fin positions.length → Bool := fun j => reference.getD positions[j] false
-  let C := comp R (starAt r)
-  have hnew : (contract table reference positions).arity = m + 1 := by
-    simpa only [m, href] using arity_contract hc
-  let F : Fin m ⊕ Unit ≃ Fin (contract table reference positions).arity :=
-    (outputEquiv m).trans (finCongr hnew.symm)
-  have hrow (y : Fin (contract table reference positions).arity → Bool) :
-      List.ofFn y = List.ofFn (fun j => y (F (.inl j))) ++ [y (F (.inr ()))] := by
-    rw [List.ofFn_congr hnew y]
-    exact List.ofFn_succ_last
-  have he : {y | (fun i => y (F i)) ∈ C} =
-      booleanRelation arity sem (contract table reference positions) := by
-    ext y
-    change (fun i => y (F i)) ∈ comp R (starAt r) ↔
-      (contract table reference positions).sem (List.ofFn y) = true
-    rw [mem_comp_starAt_iff, sem_contract_cases hc]
-    constructor
-    · rintro ⟨z, hz, hs⟩
-      let old : Fin table.arity → Bool :=
-        fun i => Sum.elim (fun j => y (F (.inl j))) z (E.symm i)
-      have hold := (sem_eq_true.mp hz).2
-      have ho : project (List.ofFn old) (outsidePositions reference.length positions) =
-          List.ofFn (fun j => y (F (.inl j))) := by
-        rw [href, project_ofFn]
-        exact congrArg List.ofFn (funext fun j =>
-          congrArg (Sum.elim (fun j => y (F (.inl j))) z) (E.symm_apply_apply (.inl j)))
-      have hdv : deviations reference (List.ofFn old) positions =
-          (List.ofFn (fun j => z j != r j)).count true := by
-        rw [deviations_eq_count hp]
-        refine congrArg (List.count true) (congrArg List.ofFn (funext fun j => ?_))
-        exact congrArg (· != r j)
-          (congrArg (Sum.elim (fun j => y (F (.inl j))) z) (E.symm_apply_apply (.inr j)))
-      refine ⟨List.ofFn old, hold, ?_⟩
-      rcases hs with ⟨hs, hconn⟩ | ⟨hs, hconn⟩ <;> [left; right] <;>
-        exact ⟨hdv.trans hs, by rw [ho, hrow, hconn]⟩
-    · rintro ⟨old, hold, hs⟩
-      have hlen : old.length = table.arity := wellFormed_eq_true.mp hw _ hold
-      let a : Fin table.arity → Bool := fun i => old.getD i false
-      have ha : List.ofFn a = old := List.ext_getElem (by simp [hlen]) fun j _ _ => by
-        simp only [List.getElem_ofFn]; exact (List.getElem_eq_getD false).symm
-      let z : Fin positions.length → Bool := fun j => a (insideCoord hp j)
-      have hproj : project old (outsidePositions reference.length positions) =
-          List.ofFn (fun j => a (outsideCoord positions j)) := by
-        rw [href, ← ha, project_ofFn]
-      have hdv : deviations reference old positions =
-          (List.ofFn (fun j => z j != r j)).count true := by
-        rw [← ha, deviations_eq_count hp]
-      have hout : ∀ j, a (outsideCoord positions j) = y (F (.inl j)) := by
-        have heq : List.ofFn (fun j => a (outsideCoord positions j)) =
-            List.ofFn (fun j => y (F (.inl j))) := by
-          rcases hs with ⟨_, heq⟩ | ⟨_, heq⟩ <;>
-            rw [hproj, hrow] at heq <;> exact (List.append_inj heq (by simp [m])).1
-        exact fun j => congrFun (List.ofFn_injective heq) j
-      refine ⟨z, ?_, ?_⟩
-      · change table.sem (List.ofFn (fun i =>
-          Sum.elim (fun j => y (F (.inl j))) z (E.symm i))) = true
-        have heq : (fun i => Sum.elim (fun j => y (F (.inl j))) z (E.symm i)) = a :=
-          funext (E.surjective.forall.mpr fun j => by
-            rw [E.symm_apply_apply]
-            rcases j with j | j
-            exacts [(hout j).symm, rfl])
-        rw [heq, ha]
-        exact sem_eq_true.mpr ⟨hw, hold⟩
-      · rcases hs with ⟨hs, heq⟩ | ⟨hs, heq⟩ <;> rw [hrow] at heq <;> [left; right] <;>
-          exact ⟨hdv.symm.trans hs,
-            List.singleton_injective ((List.append_inj heq (by simp [project, href, m])).2).symm⟩
-  have hne : C.Nonempty := by
-    let row := project reference (outsidePositions reference.length positions) ++ [false]
-    have hlen : row.length = (contract table reference positions).arity := by
-      simpa [row, project] using (arity_contract hc).symm
-    let y : Fin (contract table reference positions).arity → Bool := fun j => row[j]'(by omega)
-    have hy : List.ofFn y = row := List.ext_getElem (by simp [hlen]) fun j _ _ => by simp [y]
-    have hsem_y : (contract table reference positions).sem (List.ofFn y) = true :=
-      hy.symm ▸ sem_contract_reference hc
-    exact ⟨fun i => y (F i), (Set.ext_iff.mp he y).mpr hsem_y⟩
-  rw [← he]
-  exact ((hR.reindex E.symm).comp (isEvenDeltaMatroid_starAt r) hne).reindex F
+  have hnew : _ = (outsidePositions table.arity positions).length + 1 :=
+    (arity_contract hc).trans (href ▸ rfl)
+  let F := (outputEquiv _).trans (finCongr hnew.symm)
+  have hget (x : _ → Bool) j : (List.ofFn (x ∘ E.symm)).getD (E j : ℕ) false = x j := by
+    simp [List.getD_eq_getElem?_getD, (E j).isLt]
+  have hrows (P : List Bool → Prop) : (∃ old ∈ table.rows, P old) ↔
+      ∃ x ∈ R, P (List.ofFn (x ∘ E.symm)) :=
+    ⟨fun ⟨old, hold, hP⟩ => have ha := ofFn_getD E (wellFormed_eq_true.mp hw _ hold)
+      ⟨fun j => old.getD (E j) false, mem_relation_iff.mpr (ha.symm ▸ sem_eq_true.mpr ⟨hw, hold⟩),
+        ha.symm ▸ hP⟩,
+     fun ⟨_, hx, hP⟩ => ⟨_, (sem_eq_true.mp hx).2, hP⟩⟩
+  have hproj (x : _ → Bool) : project (List.ofFn (x ∘ E.symm))
+      (outsidePositions table.arity positions) = List.ofFn (x ∘ .inl) :=
+    (List.ofFn_getElem_eq_map ..).symm.trans (congrArg List.ofFn (funext fun j => hget x (.inl j)))
+  have hdv (x : _ → Bool) : deviations reference (List.ofFn (x ∘ E.symm)) positions =
+      (List.ofFn fun j => x (.inr j) != r j).count true := by
+    simpa only [deviations, List.count_eq_countP, List.countP_map, Function.comp_def,
+      beq_true] using
+      congrArg (List.count true) <| (List.ofFn_getElem_eq_map (l := positions) ..).symm.trans
+        (congrArg List.ofFn (funext fun j => congrArg (· != r j) (hget x (.inr j))))
+  have he : {y | (fun i => y (F i)) ∈ comp R (starAt r)} =
+      booleanRelation arity sem (contract table reference positions) := Set.ext fun y => by
+    have hrow : List.ofFn y = List.ofFn (fun j => y (F (.inl j))) ++ [y (F (.inr ()))] :=
+      (List.ofFn_congr hnew y).trans List.ofFn_succ_last
+    simp only [Set.mem_ofPred_eq, mem_relation_iff, sem_contract_cases hc, href, hrows, hrow,
+      hproj, hdv, List.append_singleton_inj, List.ofFn_inj, comp, mem_starAt_iff, Sum.elim_inl,
+      Sum.elim_inr, exists_and_right, ← count_eq_one_iff, List.count_eq_zero, List.mem_ofFn,
+      not_exists, Bool.not_eq_true]
+    exact ⟨fun ⟨z, hz, hs⟩ => ⟨Sum.elim (fun j => y (F (.inl j))) z, hz,
+        hs.imp (fun ⟨a, c⟩ => ⟨a, rfl, c.symm⟩) (fun ⟨a, c⟩ => ⟨a, rfl, c.symm⟩)⟩,
+      fun ⟨x, hx, hs⟩ => ⟨x ∘ .inr,
+        by rcases hs with ⟨_, h, _⟩ | ⟨_, h, _⟩ <;> rwa [← h, Sum.elim_comp_inl_inr],
+        hs.imp (fun ⟨a, _, c⟩ => ⟨a, c.symm⟩) (fun ⟨a, _, c⟩ => ⟨a, c.symm⟩)⟩⟩
+  have hy := ofFn_getD (.refl _) (by simpa [project] using (arity_contract hc).symm :
+    (project reference (outsidePositions reference.length positions) ++ [false]).length = _)
+  exact he ▸ ((hR.reindex E.symm).comp (isEvenDeltaMatroid_starAt r) ⟨_, Set.mem_ofPred_eq.mp <|
+    (Set.ext_iff.mp he _).mpr
+      (mem_relation_iff.mpr (hy.symm ▸ sem_contract_reference hc))⟩).reindex F
 
 end Cslib.Logic.PL.CSP.Table

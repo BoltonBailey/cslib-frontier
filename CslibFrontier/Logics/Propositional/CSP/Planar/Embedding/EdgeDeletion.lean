@@ -10,9 +10,8 @@ module
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Boundary
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.EdgeDeletion
 import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Restriction
+import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.CertificateLookup
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.EdgeDeletionGenus
-import CslibFrontier.Foundations.GroupTheory.Perm.CycleSurgery
-import Mathlib.Data.List.GetD
 
 /-!
 # Executable boundary restriction across one actual edge deletion
@@ -40,86 +39,45 @@ theorem getD_restrictPrefix_deleteLastEdge {G : Graph} {u v : ℕ}
   let c := RotationCertificate.ofRotation r
   let e := lastEdgeDartEquiv G u v
   let f := e.permCongr r.rotate
-  let b := r.deleteLastEdge.rotate d
   have hi : d.index < 2 * G.edges.length := (Dart.indexEquiv G d).isLt
-  have hb : b.index < 2 * G.edges.length := (Dart.indexEquiv G b).isLt
+  have hb : ((removeNone f).removeNone d).index < 2 * G.edges.length := (Dart.indexEquiv G _).isLt
   have hc : 3 ≤ c.successor.length := by
     have := d.1.isLt
     rw [RotationCertificate.length_ofRotation]
-    change 3 ≤ 2 * (G.edges ++ [(u, v)]).length
-    simp only [List.length_append, List.length_singleton]
+    simp [lastEdgeGraph]
     omega
   have hold (a : Dart G) : (e.symm (some (some a))).index = a.index := rfl
-  have hnone : 2 * G.edges.length ≤ (e.symm none).index := Nat.le_succ _
-  have hsome : 2 * G.edges.length ≤ (e.symm (some none)).index := Nat.le_add_right _ 0
-  have hstep (z : Option (Option (Dart G))) :
-      c.successor.getD (e.symm z).index 0 = (e.symm (f z)).index := by
-    rw [RotationCertificate.getD_ofRotation]
-    simp only [f, Equiv.permCongr_apply, Equiv.symm_apply_apply]
-  have one (h : f (some (some d)) = some (some b)) :
-      (restrictPrefix (2 * G.edges.length) c).successor.getD d.index 0 = b.index := by
-    have hs : c.successor.getD d.index 0 = b.index := by
-      simpa only [hold, h] using hstep (some (some d))
-    rw [getD_restrictPrefix_one c _ _ hi (by omega) (by rw [hs]; exact hb), hs]
-  have two (z : Option (Option (Dart G))) (hz : 2 * G.edges.length ≤ (e.symm z).index)
-      (h₁ : f (some (some d)) = z) (h₂ : f z = some (some b)) :
-      (restrictPrefix (2 * G.edges.length) c).successor.getD d.index 0 = b.index := by
-    have hs : c.successor.getD d.index 0 = (e.symm z).index := by
-      simpa only [hold, h₁] using hstep (some (some d))
-    have ht : c.successor.getD (c.successor.getD d.index 0) 0 = b.index := by
-      rw [hs]
-      simpa only [h₂, hold] using hstep z
-    rw [getD_restrictPrefix_two c _ _ hi (by omega) (by rw [hs]; exact hz)
-      (by rw [ht]; exact hb), ht]
-  have three (z w : Option (Option (Dart G)))
-      (hz : 2 * G.edges.length ≤ (e.symm z).index)
-      (hw : 2 * G.edges.length ≤ (e.symm w).index)
-      (h₁ : f (some (some d)) = z) (h₂ : f z = w) (h₃ : f w = some (some b)) :
-      (restrictPrefix (2 * G.edges.length) c).successor.getD d.index 0 = b.index := by
-    have hs : c.successor.getD d.index 0 = (e.symm z).index := by
-      simpa only [hold, h₁] using hstep (some (some d))
-    have ht : c.successor.getD (c.successor.getD d.index 0) 0 = (e.symm w).index := by
-      rw [hs]
-      exact (hstep z).trans (congrArg (fun a => (e.symm a).index) h₂)
-    have hu : c.successor.getD (c.successor.getD (c.successor.getD d.index 0) 0) 0 =
-        b.index := by
-      rw [ht]
-      simpa only [h₃, hold] using hstep w
-    rw [getD_restrictPrefix_three c _ _ hi hc (by rw [hs]; exact hz)
-      (by rw [ht]; exact hw) (by rw [hu]; exact hb), hu]
+  have hdel : 2 * G.edges.length ≤ (e.symm none).index ∧
+      2 * G.edges.length ≤ (e.symm (some none)).index := ⟨Nat.le_succ _, Nat.le_add_right _ 0⟩
+  have hstep (z) : c.successor.getD (e.symm z).index 0 = (e.symm (f z)).index :=
+    (RotationCertificate.getD_ofRotation r _).trans (by simp [f])
+  have s₁ : c.successor.getD d.index 0 = _ := hstep (some (some d))
+  have s₂ := s₁ ▸ hstep (f (some (some d)))
+  have s₃ := s₂ ▸ hstep (f (f (some (some d))))
+  change _ = ((removeNone f).removeNone d).index
   rcases Perm.removeNone_removeNone_paths f d with h | ⟨h, k⟩ | ⟨h, k⟩ |
     ⟨h, k, l⟩ | ⟨h, k, l⟩
-  · exact one h
-  · exact two none hnone h k
-  · exact two (some none) hsome h k
-  · exact three none (some none) hnone hsome h k l
-  · exact three (some none) none hsome hnone h k l
+  · rw [getD_restrictPrefix_one c _ _ hi (by omega) (by simpa only [s₁, h, hold] using hb),
+      s₁, h, hold]
+  · rw [getD_restrictPrefix_two c _ _ hi (by omega) (by simpa only [s₁, h] using hdel.1)
+      (by simpa only [s₂, h, k, hold] using hb), s₂, h, k, hold]
+  · rw [getD_restrictPrefix_two c _ _ hi (by omega) (by simpa only [s₁, h] using hdel.2)
+      (by simpa only [s₂, h, k, hold] using hb), s₂, h, k, hold]
+  · rw [getD_restrictPrefix_three c _ _ hi hc (by simpa only [s₁, h] using hdel.1)
+      (by simpa only [s₂, h, k] using hdel.2) (by simpa only [s₃, h, k, l, hold] using hb),
+      s₃, h, k, l, hold]
+  · rw [getD_restrictPrefix_three c _ _ hi hc (by simpa only [s₁, h] using hdel.2)
+      (by simpa only [s₂, h, k] using hdel.1) (by simpa only [s₃, h, k, l, hold] using hb),
+      s₃, h, k, l, hold]
 
 /-- Exact generated certificates agree, including the empty retained table. The scan's
 clock is the original certificate length, independent of binary labels and table values. -/
 theorem restrictPrefix_ofRotation_deleteLastEdge {G : Graph} {u v : ℕ}
     (r : RotationSystem (lastEdgeGraph G u v)) :
     restrictPrefix (2 * G.edges.length) (RotationCertificate.ofRotation r) =
-      RotationCertificate.ofRotation r.deleteLastEdge := by
-  apply congrArg RotationCertificate.mk
-  refine List.ext_getElem (by
-    change (restrictPrefix (2 * G.edges.length)
-      (RotationCertificate.ofRotation r)).successor.length =
-      (RotationCertificate.ofRotation r.deleteLastEdge).successor.length
-    rw [length_restrictPrefix, RotationCertificate.length_ofRotation]) ?_
-  intro i hi hj
-  change i <
-    (restrictPrefix (2 * G.edges.length) (RotationCertificate.ofRotation r)).successor.length at hi
-  change i < (RotationCertificate.ofRotation r.deleteLastEdge).successor.length at hj
-  change (restrictPrefix (2 * G.edges.length) (RotationCertificate.ofRotation r)).successor[i] =
-    (RotationCertificate.ofRotation r.deleteLastEdge).successor[i]
-  rw [← List.getD_eq_getElem
-    (restrictPrefix (2 * G.edges.length) (RotationCertificate.ofRotation r)).successor 0 hi,
-    ← List.getD_eq_getElem (RotationCertificate.ofRotation r.deleteLastEdge).successor 0 hj]
-  have hbound : i < 2 * G.edges.length := by rwa [length_restrictPrefix] at hi
-  let d := (Dart.indexEquiv G).symm ⟨i, hbound⟩
-  have hd : d.index = i := congrArg Fin.val ((Dart.indexEquiv G).apply_symm_apply ⟨i, hbound⟩)
-  rw [← hd, getD_restrictPrefix_deleteLastEdge, RotationCertificate.getD_ofRotation]
+      RotationCertificate.ofRotation r.deleteLastEdge :=
+  ((RotationCertificate.ofRotation_eq_iff r.deleteLastEdge _).mpr
+    ⟨length_restrictPrefix _ _, getD_restrictPrefix_deleteLastEdge r⟩).symm
 
 /-- The actual computed restriction passes the full numerical rotation checker. Source
 endpoint declaration and numerical genus suffice, including bridge splits and points. -/
@@ -129,9 +87,8 @@ theorem verifyGenusZero_restrictPrefix_deleteLastEdge {G : Graph} {u v : ℕ}
     (hr : r.NumericalGenusZero) :
     RotationCertificate.verifyGenusZero G
       (restrictPrefix (2 * G.edges.length) (RotationCertificate.ofRotation r)) = true := by
-  rw [restrictPrefix_ofRotation_deleteLastEdge]
-  apply (RotationCertificate.verifyGenusZero_eq_true_iff _ _).mpr
-  refine ⟨RotationCertificate.verifyRotation_ofRotation r.deleteLastEdge
+  rw [restrictPrefix_ofRotation_deleteLastEdge, RotationCertificate.verifyGenusZero_eq_true_iff]
+  refine ⟨RotationCertificate.verifyRotation_ofRotation _
     (endpoints_declared_deleteLastEdge hH), ?_⟩
   rw [RotationCertificate.decode_ofRotation _ (endpoints_declared_deleteLastEdge hH)]
   exact r.numericalGenusZero_deleteLastEdge hH hr

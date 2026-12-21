@@ -52,6 +52,10 @@ variable {Rel V : Type*} {F : CSP Rel V}
 @[expose] def pathArcs (w : Walk F) (time : Occurrence F → ℕ) : Finset (Arc F) :=
   w.steps.toFinset.biUnion fun s => {inArc time s, outArc time s}
 
+private theorem mem_pathArcs {w : Walk F} {time : Occurrence F → ℕ} {e : Arc F} :
+    e ∈ pathArcs w time ↔ ∃ s ∈ w.steps, e = inArc time s ∨ e = outArc time s := by
+  simp [pathArcs]
+
 section
 
 variable [DecidableEq V]
@@ -83,97 +87,56 @@ omit [DecidableEq V] in
 theorem linked_constraint {v : V} {ss : List (Occurrence F × Occurrence F)}
     (h : Walk.Linked v ss) {s : Occurrence F × Occurrence F} (hs : s ∈ ss) :
     let (input, output) := s
-    input.constraint = output.constraint := by
-  induction ss generalizing v with
-  | nil => simp at hs
-  | cons t ss ih =>
-    simp only [List.mem_cons] at hs
-    rcases hs with rfl | hs
-    · exact h.2.1
-    · exact ih h.2.2 hs
+    input.constraint = output.constraint :=
+  match hs with
+  | .head _ => h.2.1
+  | .tail _ hs => linked_constraint h.2.2 hs
 
 /-- A path graph retains exactly its actual supported incidences and copied nodes. -/
 theorem pathDAG_supported (w : Walk F) (time : Occurrence F → ℕ) :
-    (pathDAG w time).Supported := by
-  intro e he
-  exact ⟨mem_insert_of_mem (mem_image.mpr ⟨e, he, rfl⟩), mem_image.mpr ⟨e, he, rfl⟩⟩
+    (pathDAG w time).Supported :=
+  fun _ he => ⟨mem_insert_of_mem (mem_image_of_mem _ he), mem_image_of_mem _ he⟩
 
 /-- A stamped directed path determines a supported subgraph of its ambient DAG. -/
 theorem DirectedPath.subgraph {T : DAG F} {w : Walk F} {time : Occurrence F → ℕ}
     (hp : DirectedPath T w time) (hs : T.Supported) : (pathDAG w time).Subgraph T := by
-  have harcs : pathArcs w time ⊆ T.arcs := by
-    intro e hem
-    obtain ⟨s, hsm, he⟩ := mem_biUnion.mp hem
-    have hsm' := List.mem_toFinset.mp hsm
-    rcases (show e = inArc time s ∨ e = outArc time s from by
-      simpa only [mem_insert, mem_singleton] using he) with rfl | rfl
-    · exact hp.incoming s hsm'
-    · exact hp.outgoing s hsm'
-  refine ⟨?_, ?_, harcs⟩
-  · intro v hv
-    rcases mem_insert.mp hv with rfl | hv
-    · exact hp.start_mem
-    · obtain ⟨e, he, rfl⟩ := mem_image.mp hv
-      exact (hs e (harcs he)).1
-  · intro c hc
-    obtain ⟨e, he, rfl⟩ := mem_image.mp hc
-    exact (hs e (harcs he)).2
+  have harcs : pathArcs w time ⊆ T.arcs := fun e he => by
+    rcases mem_pathArcs.mp he with ⟨s, hsm, rfl | rfl⟩
+    exacts [hp.incoming s hsm, hp.outgoing s hsm]
+  exact ⟨insert_subset hp.start_mem (image_subset_iff.mpr fun e he => (hs e (harcs he)).1),
+    image_subset_iff.mpr fun e he => (hs e (harcs he)).2, harcs⟩
 
 /-- Every copied constraint of a directed path has precisely its incoming and outgoing arc. -/
 theorem DirectedPath.pairedCopies {T : DAG F} {w : Walk F} {time : Occurrence F → ℕ}
     (hp : DirectedPath T w time) : (pathDAG w time).PairedCopies := by
-  have hcopy : ∀ {d s}, s ∈ w.steps → d ∈ ({inArc time s, outArc time s} : Finset (Arc F)) →
-      d.copy = (inArc time s).copy := by
-    intro d s hs hd
-    rcases (show d = inArc time s ∨ d = outArc time s from by
-      simpa only [mem_insert, mem_singleton] using hd) with rfl | rfl
-    · rfl
-    · exact Eq.symm (Copy.ext (linked_constraint hp.walk.1 hs) rfl)
+  have hcopy {d s} (hs : s ∈ w.steps) (hd : d = inArc time s ∨ d = outArc time s) :
+      d.copy = (inArc time s).copy :=
+    hd.elim (· ▸ rfl) (· ▸ Copy.ext (linked_constraint hp.walk.1 hs).symm rfl)
   intro c hc
-  obtain ⟨e, hem, rfl⟩ := mem_image.mp hc
-  obtain ⟨s, hsm, he⟩ := mem_biUnion.mp hem
-  have hs := List.mem_toFinset.mp hsm
-  have hec := hcopy hs he
-  refine ⟨inArc time s, mem_biUnion.mpr ⟨s, hsm, (by simp)⟩,
-    outArc time s, mem_biUnion.mpr ⟨s, hsm, (by simp)⟩,
-    rfl, hec.symm, (hcopy (d := outArc time s) hs (by simp)).trans hec.symm, ?_, ?_⟩
-  · intro hh
-    have := congrArg Arc.incoming hh
-    contradiction
-  · intro d hdm hdc
-    obtain ⟨t, htm, hd⟩ := mem_biUnion.mp hdm
-    have ht := List.mem_toFinset.mp htm
-    obtain rfl := hp.copies_injective t ht s hs ((hcopy ht hd).symm.trans (hdc.trans hec))
-    simpa only [mem_insert, mem_singleton] using hd
+  obtain ⟨_, he, rfl⟩ := mem_image.mp hc
+  obtain ⟨s, hs, he⟩ := mem_pathArcs.mp he
+  rw [hcopy hs he]
+  refine ⟨inArc time s, mem_pathArcs.mpr ⟨s, hs, .inl rfl⟩, outArc time s,
+    mem_pathArcs.mpr ⟨s, hs, .inr rfl⟩, rfl, rfl, hcopy hs (.inr rfl), by simp [inArc, outArc],
+    fun d hd hdc => ?_⟩
+  obtain ⟨t, ht, hd⟩ := mem_pathArcs.mp hd
+  exact hp.copies_injective t ht s hs ((hcopy ht hd).symm.trans hdc) ▸ hd
 
 omit [DecidableEq V] in
 /-- Every variable-ended prefix remains a directed path certificate. -/
 theorem DirectedPath.take {T : DAG F} {w : Walk F} {time : Occurrence F → ℕ}
-    (hp : DirectedPath T w time) (n : ℕ) : DirectedPath T (w.take n) time where
-  walk := hp.walk.take n
-  start_mem := hp.start_mem
-  incoming s hs := hp.incoming s (List.mem_of_mem_take hs)
-  outgoing s hs := hp.outgoing s (List.mem_of_mem_take hs)
-  copies_injective s hs t ht :=
-    hp.copies_injective s (List.mem_of_mem_take hs) t (List.mem_of_mem_take ht)
+    (hp : DirectedPath T w time) (n : ℕ) : DirectedPath T (w.take n) time :=
+  ⟨hp.walk.take n, hp.start_mem, fun s hs => hp.incoming s (List.mem_of_mem_take hs),
+    fun s hs => hp.outgoing s (List.mem_of_mem_take hs),
+    fun s hs t ht => hp.copies_injective s (List.mem_of_mem_take hs) t (List.mem_of_mem_take ht)⟩
 
 /-- A path graph flips exactly the incidences of the existing positional walk. -/
 theorem pathDAG_flip (w : Walk F) (time : Occurrence F → ℕ) (f : OccurrenceLabeling F Bool) :
     (pathDAG w time).flip f = w.flip f := by
-  have he : (pathArcs w time).image Arc.occurrence = w.edges.toFinset := by
-    ext o
-    simp only [mem_image, pathArcs, mem_biUnion, List.mem_toFinset, mem_insert, mem_singleton,
-      Walk.edges, Walk.edgesOf, List.mem_flatMap]
-    constructor
-    · rintro ⟨e, ⟨s, hs, rfl | rfl⟩, rfl⟩
-      · exact ⟨s, hs, by simp [inArc]⟩
-      · exact ⟨s, hs, by simp [outArc]⟩
-    · rintro ⟨s, hs, ho⟩
-      simp only [List.mem_cons, List.not_mem_nil, or_false] at ho
-      rcases ho with rfl | rfl
-      · exact ⟨inArc time s, ⟨s, hs, Or.inl rfl⟩, rfl⟩
-      · exact ⟨outArc time s, ⟨s, hs, Or.inr rfl⟩, rfl⟩
-  exact congrArg (fun es => flipOn es f) he
+  refine congrArg (flipOn · f) (Finset.ext fun o => ?_)
+  simp only [pathDAG, mem_image, mem_pathArcs, List.mem_toFinset, Walk.edges, Walk.edgesOf,
+    List.mem_flatMap, List.mem_cons, List.not_mem_nil, or_false]
+  grind [inArc, outArc]
 
 omit [DecidableEq V] in
 /-- Corollary 36(2), on actual positional walk paths. -/
@@ -182,9 +145,8 @@ theorem DirectedPath.valid_flip {sem : Rel → List Bool → Bool}
     (hp : DirectedPath T w time) (h : T.IsFDAG sem f)
     (hM : EdgeInstance.EvenConstraints sem F) : ValidLabeling sem (w.flip f) := by
   classical
-  have hs := h.subgraph (hp.subgraph h.supported) (pathDAG_supported w time)
-  rw [← pathDAG_flip w time f]
-  exact hs.valid_flip_of_pairedCopies hM hp.pairedCopies
+  exact pathDAG_flip w time f ▸ (h.subgraph (hp.subgraph h.supported)
+    (pathDAG_supported w time)).valid_flip_of_pairedCopies hM hp.pairedCopies
 
 omit [DecidableEq V] in
 /-- Directed paths have valid flips at every variable-ended prefix, including the empty prefix. -/
@@ -202,11 +164,9 @@ theorem DirectedPath.isFWalk {sem : Rel → List Bool → Bool}
     (hp : DirectedPath T w time) (h : T.IsFDAG sem f)
     (hM : EdgeInstance.EvenConstraints sem F)
     (hi : Walk.InternallyConsistent f w.steps) (he : w.start ≠ w.finish) :
-    w.IsFWalk sem f := by
-  refine ⟨⟨hp.walk, hi, Walk.prefixValid_iff_forall_take.mpr ?_⟩, he⟩
-  intro n _
-  have hv := hp.valid_take h hM n
-  rwa [Walk.flip, Walk.edges, ← Walk.flipSteps_eq_flipOn f _ (hp.walk.take n).2] at hv
+    w.IsFWalk sem f :=
+  ⟨⟨hp.walk, hi, Walk.prefixValid_iff_forall_take.mpr fun n _ =>
+    Walk.flipSteps_eq_flipOn f _ (hp.walk.take n).2 ▸ hp.valid_take h hM n⟩, he⟩
 
 /-- Union of finite incidence subgraphs, retaining every isolated supported node. -/
 @[expose] def union (S U : DAG F) : DAG F :=
@@ -220,9 +180,7 @@ theorem DirectedPath.isFWalk {sem : Rel → List Bool → Bool}
 theorem supported_terminalPair {a b : Arc F} (hc : a.copy = b.copy) :
     (terminalPair a b).Supported := by
   intro e he
-  rcases (mem_insert.1 he).imp_right mem_singleton.1 with rfl | rfl
-  · exact ⟨mem_insert_self _ _, mem_singleton_self _⟩
-  · exact ⟨mem_insert_of_mem (mem_singleton_self _), mem_singleton.2 hc.symm⟩
+  rcases mem_insert.mp he with rfl | he <;> simp_all [terminalPair]
 
 /-- Two arcs of a supported graph give a terminal-pair subgraph. -/
 theorem terminalPair_subgraph {T : DAG F} {a b : Arc F} (hT : T.Supported)
@@ -233,10 +191,8 @@ theorem terminalPair_subgraph {T : DAG F} {a b : Arc F} (hT : T.Supported)
 /-- Uniting supported graphs preserves endpoint support. -/
 theorem Supported.union {S U : DAG F} (hs : S.Supported) (hu : U.Supported) :
     (S.union U).Supported := by
-  intro e he
-  rcases mem_union.mp he with he | he
-  · exact ⟨mem_union_left _ (hs e he).1, mem_union_left _ (hs e he).2⟩
-  · exact ⟨mem_union_right _ (hu e he).1, mem_union_right _ (hu e he).2⟩
+  simp only [Supported, DAG.union, mem_union] at hs hu ⊢
+  grind
 
 /-- Uniting two subgraphs of the same graph remains a subgraph. -/
 theorem Subgraph.union {S U T : DAG F} (hs : S.Subgraph T) (hu : U.Subgraph T) :
@@ -247,33 +203,22 @@ theorem Subgraph.union {S U T : DAG F} (hs : S.Subgraph T) (hu : U.Subgraph T) :
 theorem PairedCopies.union {S U : DAG F} (hs : S.PairedCopies) (hu : U.PairedCopies)
     (hss : S.Supported) (hus : U.Supported) (hd : Disjoint S.copies U.copies) :
     (S.union U).PairedCopies := by
-  unfold PairedCopies DAG.union
-  have hside : ∀ {A B : DAG F}, A.PairedCopies → B.Supported →
-      Disjoint A.copies B.copies → ∀ c ∈ A.copies,
-      ∃ a ∈ A.arcs ∪ B.arcs, ∃ b ∈ A.arcs ∪ B.arcs,
-        a.incoming = true ∧ a.copy = c ∧ b.copy = c ∧ a ≠ b ∧
-          ∀ e ∈ A.arcs ∪ B.arcs, e.copy = c → e = a ∨ e = b := by
-    intro A B hp hbs hdis c hc
-    obtain ⟨a, ha, b, hb, hi, hac, hbc, hab, hpair⟩ := hp c hc
-    refine ⟨a, mem_union_left _ ha, b, mem_union_left _ hb, hi, hac, hbc, hab, ?_⟩
-    intro e hem hec
-    rcases mem_union.mp hem with hem | hem
-    · exact hpair e hem hec
-    · exact (disjoint_left.mp hdis hc (hec ▸ (hbs e hem).2)).elim
   intro c hc
-  rcases mem_union.mp hc with hc | hc
-  · exact hside hs hus hd c hc
-  · simpa only [union_comm U.arcs S.arcs] using hside hu hss hd.symm c hc
+  wlog hcs : c ∈ S.copies generalizing S U
+  · have hcu := (mem_union.mp hc).resolve_left hcs
+    simpa only [DAG.union, union_comm U.arcs S.arcs] using
+      this hu hs hus hss hd.symm (mem_union_left _ hcu) hcu
+  obtain ⟨a, ha, b, hb, hi, hac, hbc, hab, hpair⟩ := hs c hcs
+  exact ⟨a, mem_union_left _ ha, b, mem_union_left _ hb, hi, hac, hbc, hab, fun e hem hec =>
+    (mem_union.mp hem).elim (fun h => hpair e h hec)
+      fun h => (disjoint_left.mp hd hcs (hec ▸ (hus e h).2)).elim⟩
 
 /-- Two distinct arcs at one terminal copy, at least one incoming, satisfy the two-arc
 property. -/
 theorem pairedCopies_terminalPair {a b : Arc F} (hi : a.incoming = true)
-    (hc : a.copy = b.copy) (hne : a ≠ b) : (terminalPair a b).PairedCopies := by
-  intro c hcm
-  have he : c = a.copy := mem_singleton.mp hcm
-  subst c
-  exact ⟨a, by simp [terminalPair], b, by simp [terminalPair], hi, rfl, hc.symm, hne,
-    fun e hem _ => by simpa only [terminalPair, mem_insert, mem_singleton] using hem⟩
+    (hc : a.copy = b.copy) (hne : a ≠ b) : (terminalPair a b).PairedCopies := fun _ hcm =>
+  mem_singleton.mp hcm ▸ ⟨a, mem_insert_self .., b, mem_insert_of_mem (mem_singleton_self _),
+    hi, rfl, hc.symm, hne, fun _ hem _ => (mem_insert.mp hem).imp_right mem_singleton.mp⟩
 
 /-- Corollary 36(1): flip two directed paths together with their incoming terminal ports.
 Only disjointness of their copied constraint nodes is needed by the stronger two-arc theorem;
@@ -290,21 +235,14 @@ theorem DirectedPath.valid_flip_meeting {sem : Rel → List Bool → Bool}
     (hzfresh : a.copy ∉ (pathDAG z timeZ).copies) :
     ValidLabeling sem
       ((((pathDAG w timeW).union (pathDAG z timeZ)).union (terminalPair a b)).flip f) := by
+  have hsu := (pathDAG_supported w timeW).union (pathDAG_supported z timeZ)
   have hterm := supported_terminalPair hcopy
-  have htsub := terminalPair_subgraph h.supported ha hb
-  have hsw := pathDAG_supported w timeW
-  have hsz := pathDAG_supported z timeZ
-  have hsu := hsw.union hsz
-  have hsub := Subgraph.union (Subgraph.union (hw.subgraph h.supported)
-    (hz.subgraph h.supported)) htsub
-  have hpair := (hw.pairedCopies.union hz.pairedCopies hsw hsz hd).union
-    (pairedCopies_terminalPair hai hcopy hne) hsu hterm (by
-      apply disjoint_left.mpr
-      intro c hc hct
-      have he : c = a.copy := mem_singleton.mp hct
-      subst c
-      exact (mem_union.mp hc).elim hwfresh hzfresh)
-  exact (h.subgraph hsub (hsu.union hterm)).valid_flip_of_pairedCopies hM hpair
+  exact (h.subgraph (((hw.subgraph h.supported).union (hz.subgraph h.supported)).union
+      (terminalPair_subgraph h.supported ha hb)) (hsu.union hterm)).valid_flip_of_pairedCopies hM
+    ((hw.pairedCopies.union hz.pairedCopies (pathDAG_supported w timeW)
+        (pathDAG_supported z timeZ) hd).union
+      (pairedCopies_terminalPair hai hcopy hne) hsu hterm
+      (disjoint_singleton_right.mpr (by simp [DAG.union, hwfresh, hzfresh])))
 
 end
 

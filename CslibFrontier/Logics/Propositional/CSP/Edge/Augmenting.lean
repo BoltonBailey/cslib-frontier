@@ -93,19 +93,22 @@ occurs in this routine; an exhausted clock returns its current labeling. -/
       (g', k + 1)
 
 omit [DecidableEq V] in
+private theorem exists_disagreement {f g : OccurrenceLabeling F Bool} {v : V}
+    (hf : Inconsistent f v) (hg : ¬ Inconsistent g v) :
+    ∃ o : Occurrence F, o.var = v ∧ f o ≠ g o := by
+  obtain ⟨o, p, hov, hpv, hop⟩ := hf
+  exact if ho : f o = g o then ⟨p, hpv, fun hp => hg ⟨o, p, hov, hpv, by grind⟩⟩ else ⟨o, hov, ho⟩
+
+omit [DecidableEq V] in
 /-- A new defect provides a first-phase exchange using the local even delta-matroid axiom. -/
 theorem exists_repairMove {sem : Rel → List Bool → Bool}
     (hM : EvenConstraints sem F) {f g : OccurrenceLabeling F Bool}
     (hf : ValidLabeling sem f) (hg : ValidLabeling sem g)
     {v : V} (hvf : ¬ Inconsistent f v) (hvg : Inconsistent g v) :
     ∃ a, RepairMove sem f g a := by
-  obtain ⟨o, p, hov, hpv, hgp⟩ := hvg
-  obtain ⟨a, hav, ha⟩ : ∃ a : Occurrence F, a.var = v ∧ g a ≠ f a := by
-    by_contra! hn
-    exact hgp ((hn o hov).trans
-      ((not_not.1 fun hh => hvf ⟨o, p, hov, hpv, hh⟩).trans (hn p hpv).symm))
+  obtain ⟨a, rfl, ha⟩ := exists_disagreement hvg hvf
   obtain ⟨b, hc, hne, hb, hv⟩ := exists_valid_exchange hM hg hf a ha
-  exact ⟨(a, b), hc, hne, ha, hb, hav.symm ▸ hvf, hav.symm ▸ ⟨o, p, hov, hpv, hgp⟩, hv⟩
+  exact ⟨(a, b), hc, hne, ha, hb, hvf, hvg, hv⟩
 
 /-- The clocked repair preserves validity and never increases defects. It removes two
 occurrence disagreements per exchange, and a clock at least the initial Hamming distance
@@ -118,20 +121,18 @@ theorem repair_spec (h : EdgeInstance F) {sem : Rel → List Bool → Bool}
       hammingDist f g' + 2 * k = hammingDist f g ∧ k ≤ fuel ∧
       (hammingDist f g ≤ fuel → defects g' ⊆ defects f) := by
   fun_induction repair sem f fuel g with
-  | case1 g => -- fuel exhausted
+  | case1 g =>
     exact ⟨hg, le_rfl, by simp, le_rfl,
       fun hd => hammingDist_eq_zero.mp (Nat.eq_zero_of_le_zero hd) ▸ Subset.rfl⟩
-  | case2 n g hs => -- no repair move
-    refine ⟨hg, le_rfl, by simp, Nat.zero_le _, fun _ v hvg => by_contra fun hvf => ?_⟩
-    obtain ⟨a, ha⟩ := exists_repairMove hM hf hg (mt mem_defects.mpr hvf) (mem_defects.mp hvg)
-    exact findPair_none hs a.1 a.2 ha
-  | case3 n g o p hs g' k hrep ih => -- repair move (o, p): flip and recurse
-    obtain ⟨hc, hne, ho, hp, hcf, hcg, hv⟩ := findPair_spec hs
-    obtain ⟨hv', hcard', hdist', hle', hsub'⟩ := hrep ▸ ih hv
-    have hd := hammingDist_flipOn_pair_add_two hne ho hp
-    rw [hammingDist_comm g f, hammingDist_comm (flipOn {o, p} g) f] at hd
-    have hcard := h.card_defects_flipOn_pair_le g hne hcg
-    exact ⟨hv', hcard'.trans hcard, by omega, by omega, fun hb => hsub' (by omega)⟩
+  | case2 n g hs =>
+    refine ⟨hg, le_rfl, by simp, Nat.zero_le _, fun _ v hvg => by_contra fun hvf =>
+      (exists_repairMove hM hf hg (mt mem_defects.mpr hvf) (mem_defects.mp hvg)).elim
+        fun a => findPair_none hs a.1 a.2⟩
+  | case3 n g o p hs g' k hrep ih =>
+    obtain ⟨_, hne, ho, hp, _, hcg, hv⟩ := findPair_spec hs
+    have hih := hrep ▸ ih hv
+    grind [hammingDist_flipOn_pair_add_two hne ho hp, hammingDist_comm,
+      h.card_defects_flipOn_pair_le g hne hcg]
 
 /-- Two fewer defects and containment provide a starting defect different from any specified
 variable. Only the start is excluded; the walk may end at that variable. -/
@@ -140,13 +141,10 @@ theorem exists_start_ne (h : EdgeInstance F) {sem : Rel → List Bool → Bool}
     (hf : ValidLabeling sem f) (hg : ValidLabeling sem g)
     (hlt : (defects g).card < (defects f).card) (x : V) :
     ∃ r, r ≠ x ∧ Inconsistent f r ∧ ¬ Inconsistent g r := by
-  have hp := h.card_defects_mod_two_eq hM hf hg
-  by_contra hn
-  have hcover : defects f ⊆ insert x (defects g) := fun v hv =>
-    mem_insert.mpr (or_iff_not_imp_left.mpr fun he =>
-      mem_defects.mpr (of_not_not fun hh => hn ⟨v, he, mem_defects.mp hv, hh⟩))
-  have := (card_le_card hcover).trans (card_insert_le x (defects g))
-  omega
+  by_contra! hn
+  have hcard := (card_le_card (s := defects f) (t := insert x (defects g)) fun v hv => by
+    grind [mem_defects]).trans (card_insert_le x (defects g))
+  grind [h.card_defects_mod_two_eq hM hf hg]
 
 /-- A second-phase move follows an incidence disagreement at the current endpoint. -/
 @[expose] def WalkMove (sem : Rel → List Bool → Bool)
@@ -176,15 +174,6 @@ first original defect reached. The scan and recursion contain no noncomputable c
       if Inconsistent f p.var then some w' else buildWalk sem f g n w'
 
 omit [DecidableEq V] in
-private theorem exists_disagreement {f g : OccurrenceLabeling F Bool} {v : V}
-    (hf : Inconsistent f v) (hg : ¬ Inconsistent g v) :
-    ∃ o : Occurrence F, o.var = v ∧ f o ≠ g o := by
-  obtain ⟨o, p, hov, hpv, hop⟩ := hf
-  by_cases ho : f o = g o
-  · exact ⟨p, hpv, fun hp => hg ⟨o, p, hov, hpv, by rwa [← ho, ← hp]⟩⟩
-  · exact ⟨o, hov, ho⟩
-
-omit [DecidableEq V] in
 /-- A defective current endpoint, consistent in the target, always admits an exchange. -/
 theorem exists_walkMove {sem : Rel → List Bool → Bool}
     (hM : EvenConstraints sem F) {g current : OccurrenceLabeling F Bool}
@@ -194,19 +183,6 @@ theorem exists_walkMove {sem : Rel → List Bool → Bool}
   obtain ⟨o, hov, ho⟩ := exists_disagreement hcv hgv
   obtain ⟨p, hcon, hne, hp, hv⟩ := exists_valid_exchange hM hc hg o ho
   exact ⟨(o, p), hov, hcon, hne, ho, hp, hv⟩
-
-omit [DecidableEq V] in
-private theorem other_endpoint_eq (h : EdgeInstance F)
-    {f g : OccurrenceLabeling F Bool} {o a : Occurrence F}
-    (hf : Inconsistent f o.var) (hg : ¬ Inconsistent g o.var) (ho : f o ≠ g o)
-    (ha : a.var = o.var) (hne : a ≠ o) : f a = g a := by
-  have hi := (h.inconsistent_iff f o).mp hf
-  have hj := not_not.mp (mt (h.inconsistent_iff g o).mpr hg)
-  rcases h.eq_or_eq_partner ha with he | he
-  · exact (hne he).elim
-  · subst a
-    cases hf0 : f o <;> cases hf1 : f (h.partner o) <;>
-      cases hg0 : g o <;> cases hg1 : g (h.partner o) <;> simp_all
 
 /-- The second-phase invariant. Already-used incidences agree with the target, so scans of
 remaining disagreements cannot reuse them. Once the first step is taken, every incidence of
@@ -227,51 +203,38 @@ private theorem WalkState.extend (h : EdgeInstance F)
     (hw : WalkState sem f g w) (hsub : defects g ⊆ defects f)
     {o p : Occurrence F} (hm : WalkMove sem g (w.flip f) w.finish (o, p)) :
     (w.snoc o p).IsFPrefix sem f ∧ p.var ≠ w.start ∧
+      hammingDist ((w.snoc o p).flip f) g + 2 = hammingDist (w.flip f) g ∧
       (¬ Inconsistent f p.var → WalkState sem f g (w.snoc o p)) := by
   obtain ⟨hov, hc, hne, ho, hp, hv⟩ := hm
   have hno : o ∉ w.edges := fun he => ho (hw.used_agrees o he)
   have hnp : p ∉ w.edges := fun he => hp (hw.used_agrees p he)
-  have hvar := h.var_ne_of_constraint_eq hc hne
   have hps : p.var ≠ w.start := by
-    by_cases he : w.steps = []
-    · have hfin : w.finish = w.start := by simp [Walk.finish, he, Walk.finishFrom]
-      exact fun hh => hvar (hov.trans (hfin.trans hh.symm))
-    · exact fun hh => hp (hw.start_cleared he p hh)
+    grind [Walk.finish, Walk.finishFrom, h.var_ne_of_constraint_eq hc hne, hw.start_cleared]
   have hvp := hw.prefix_valid.snoc hov hc hne hno hnp hw.internal_endpoint hv
   have hflip := Walk.flip_snoc w f o p hw.prefix_valid.1 hno hnp hne
-  have hflip_o : flipOn {o, p} (w.flip f) o = g o := by
-    cases hx : w.flip f o <;> cases hy : g o <;> simp_all [flipOn_apply]
-  have hflip_p : flipOn {o, p} (w.flip f) p = g p := by
-    cases hx : w.flip f p <;> cases hy : g p <;> simp_all [flipOn_apply]
-  have hused (a : Occurrence F) (ha : a ∈ (w.snoc o p).edges) :
-      (w.snoc o p).flip f a = g a := by
-    rw [hflip]
-    rw [Walk.snoc, Walk.edges, Walk.edgesOf_append] at ha
-    rcases List.mem_append.mp ha with ha | ha
-    · rw [flipOn_apply, ite_eq_right (by simp [ne_of_mem_of_not_mem ha hno,
-        ne_of_mem_of_not_mem ha hnp])]
-      exact hw.used_agrees a ha
-    · rcases List.mem_cons.mp ha with rfl | ha
-      exacts [hflip_o, List.mem_singleton.mp ha ▸ hflip_p]
-  refine ⟨hvp, hps, fun hpf =>
+  have ho' : (!w.flip f o) = g o := (Bool.eq_not_iff.mpr ho.symm).symm
+  have hp' : (!w.flip f p) = g p := (Bool.eq_not_iff.mpr hp.symm).symm
+  refine ⟨hvp, hps, hflip ▸ hammingDist_flipOn_pair_add_two hne ho hp, fun hpf =>
     ⟨hvp, ?_, Walk.finish_snoc w o p ▸ fun he => hpf (mem_defects.mp (hsub (mem_defects.mpr he))),
-      Or.inr (Walk.finish_snoc w o p ▸ hpf), hw.start_defect, hw.target_start, hused, ?_⟩⟩
+      Or.inr (Walk.finish_snoc w o p ▸ hpf), hw.start_defect, hw.target_start,
+      fun a ha => ?_, fun _ a ha => ?_⟩⟩
   · rw [Walk.finish_snoc, ← mem_defects, hvp.1.defects_flip h, Walk.finish_snoc]
-    change p.var ∈ defects f ∆ {w.start} ∆ {p.var}
-    simp [mem_symmDiff, mem_defects, hps, hpf]
-  · intro _ a ha
-    rw [hflip]
-    have hap : a ≠ p := fun he => hps (he ▸ ha)
+    simp [Walk.snoc, mem_symmDiff, mem_defects, hps, hpf]
+  · rw [hflip, flipOn_apply]
+    simp only [Walk.snoc, Walk.edges, Walk.edgesOf_append, List.mem_append,
+      show Walk.edgesOf [(o, p)] = [o, p] from rfl] at ha
+    have hua := hw.used_agrees a
+    grind [Walk.edges]
+  · rw [hflip, flipOn_apply]
     by_cases he : w.steps = []
-    · have hfin : w.finish = w.start := by simp [Walk.finish, he, Walk.finishFrom]
-      rcases eq_or_ne a o with rfl | heo
-      · exact hflip_o
-      · rw [flipOn_apply, ite_eq_right (by simp [heo, hap])]
-        exact other_endpoint_eq h (hov ▸ hw.endpoint_defect) (hov ▸ hw.target_endpoint)
-          ho (ha.trans (hov.trans hfin).symm) heo
-    · have hao : a ≠ o := fun hao => ho (hw.start_cleared he o (hao ▸ ha))
-      rw [flipOn_apply, ite_eq_right (by simp [hao, hap])]
-      exact hw.start_cleared he a ha
+    · have hfin : o.var = w.start := hov.trans (by simp [Walk.finish, he, Walk.finishFrom])
+      have hpart := h.eq_or_eq_partner (ha.trans hfin.symm)
+      have hinc := Bool.eq_not_iff.mpr ((h.inconsistent_iff (w.flip f) o).mp
+        (hov ▸ hw.endpoint_defect)).symm
+      have hcon := mt (h.inconsistent_iff g o).mpr (hov ▸ hw.target_endpoint)
+      grind [Walk.snoc]
+    · have hsc := And.intro (hw.start_cleared he a ha) (hw.start_cleared he o)
+      grind [Walk.snoc]
 
 /-- The second phase returns an augmenting prefix-valid incidence trail. Its clock counts
 exchanges, and each appended step removes exactly two remaining occurrence disagreements. -/
@@ -288,28 +251,21 @@ theorem buildWalk_spec (h : EdgeInstance F) {sem : Rel → List Bool → Bool}
     exact (hw.target_endpoint
       (hammingDist_eq_zero.mp (Nat.eq_zero_of_le_zero hclock) ▸ hw.endpoint_defect)).elim
   | succ n ih =>
-    match hs : findPair F (WalkMove sem g (w.flip f) w.finish) with
+    simp only [buildWalk]
+    cases hs : findPair F (WalkMove sem g (w.flip f) w.finish) with
     | none =>
-      obtain ⟨a, ha⟩ := exists_walkMove hM hg hw.prefix_valid.valid_flip
-        hw.endpoint_defect hw.target_endpoint
-      exact (findPair_none hs a.1 a.2 ha).elim
-    | some (o, p) =>
-      have hm := findPair_spec hs
-      obtain ⟨hov, hc, hne, ho, hp, hv⟩ := id hm
-      have hno : o ∉ w.edges := fun he => ho (hw.used_agrees o he)
-      have hnp : p ∉ w.edges := fun he => hp (hw.used_agrees p he)
-      have hd := (Walk.flip_snoc w f o p hw.prefix_valid.1 hno hnp hne ▸
-        hammingDist_flipOn_pair_add_two hne ho hp)
-      obtain ⟨hprefix, hps, hstate⟩ := hw.extend h hsub hm
+      exact (exists_walkMove hM hg hw.prefix_valid.valid_flip
+        hw.endpoint_defect hw.target_endpoint).elim fun a ha => (findPair_none hs a.1 a.2 ha).elim
+    | some p =>
+      obtain ⟨o, p⟩ := p
+      obtain ⟨hprefix, hps, hd, hstate⟩ := hw.extend h hsub (findPair_spec hs)
       by_cases hpf : Inconsistent f p.var
-      · exact ⟨w.snoc o p, 1, by simp only [buildWalk, hs, ite_eq_left hpf],
-          ⟨⟨hprefix, Walk.finish_snoc w o p ▸ hps.symm⟩, hw.start_defect,
-            Walk.finish_snoc w o p ▸ hpf⟩,
-          rfl, by simp [Walk.snoc], by omega, by omega⟩
-      · obtain ⟨w', k, hr, ha, hstart, hlen, hdist, hk⟩ := ih (hstate hpf) (by omega)
-        simp only [Walk.snoc, List.length_append, List.length_singleton] at hlen
-        exact ⟨w', k + 1, by simpa only [buildWalk, hs, ite_eq_right hpf] using hr, ha, hstart,
-          by omega, by omega, by omega⟩
+      · exact ⟨w.snoc o p, 1, by simp [hpf], ⟨⟨hprefix, Walk.finish_snoc w o p ▸ hps.symm⟩,
+          hw.start_defect, Walk.finish_snoc w o p ▸ hpf⟩, rfl, by simp [Walk.snoc],
+          by omega, by omega⟩
+      · obtain ⟨w', k, hr, ha, hstart, hlen, hdist, hk⟩ := ih (hstate hpf) (by grind)
+        exact ⟨w', k + 1, by simpa [hpf] using hr, ha, hstart,
+          by grind [Walk.snoc, List.length_append], by grind, by omega⟩
 
 /-- Start the second phase at a chosen original defect absent from the comparison labeling. -/
 theorem buildWalk_from_start (h : EdgeInstance F) {sem : Rel → List Bool → Bool}
@@ -319,43 +275,11 @@ theorem buildWalk_from_start (h : EdgeInstance F) {sem : Rel → List Bool → B
     ∃ w k, buildWalk sem f g (hammingDist f g) ⟨r, []⟩ = some w ∧
       w.IsAugmenting sem f ∧ w.start = r ∧ w.steps.length = k ∧
       hammingDist (w.flip f) g + 2 * k = hammingDist f g ∧ k ≤ hammingDist f g := by
-  have he : (⟨r, []⟩ : Walk F).flip f = f := by
-    simp [Walk.flip, Walk.edges, Walk.edgesOf]
-  have hw : WalkState sem f g ⟨r, []⟩ := {
-    prefix_valid := ⟨⟨trivial, List.nodup_nil⟩, trivial, hf⟩
-    endpoint_defect := by simpa only [he, Walk.finish, Walk.finishFrom] using hrf
-    target_endpoint := hrg
-    internal_endpoint := Or.inl rfl
-    start_defect := hrf
-    target_start := hrg
-    used_agrees := by simp [Walk.edges, Walk.edgesOf]
-    start_cleared := by simp }
+  have he : (⟨r, []⟩ : Walk F).flip f = f := by simp [Walk.flip, Walk.edges, Walk.edgesOf]
   simpa only [he, List.length_nil, Nat.zero_add] using
-    h.buildWalk_spec hM hg hsub (hammingDist f g) hw (by rw [he])
-
-private theorem repair_full_spec (h : EdgeInstance F) {sem : Rel → List Bool → Bool}
-    (hM : EvenConstraints sem F) {f g : OccurrenceLabeling F Bool}
-    (hf : ValidLabeling sem f) (hg : ValidLabeling sem g) :
-    let fixed := repair sem f (hammingDist f g) g
-    ValidLabeling sem fixed.1 ∧ (defects fixed.1).card ≤ (defects g).card ∧
-      hammingDist f fixed.1 + 2 * fixed.2 = hammingDist f g ∧ defects fixed.1 ⊆ defects f := by
-  obtain ⟨hvalid, hcard, hdist, -, hsub⟩ := h.repair_spec hM hf hg (hammingDist f g)
-  exact ⟨hvalid, hcard, hdist, hsub le_rfl⟩
-
-/-- Full Lemma 31 existence conclusion, obtained by the actual two phases. The specified
-variable is excluded only as the start. No solver or augmenting-walk assumption is used. -/
-theorem exists_augmentingWalk_start_ne (h : EdgeInstance F)
-    {sem : Rel → List Bool → Bool} (hM : EvenConstraints sem F)
-    {f g : OccurrenceLabeling F Bool} (hf : ValidLabeling sem f) (hg : ValidLabeling sem g)
-    (hlt : (defects g).card < (defects f).card) (x : V) :
-    ∃ w : Walk F, w.IsAugmenting sem f ∧ w.start ≠ x ∧
-      2 * w.steps.length ≤ hammingDist f g := by
-  obtain ⟨hvalid, hcard, hrepair, hsub⟩ := h.repair_full_spec hM hf hg
-  obtain ⟨r, hrx, hrf, hrg⟩ := h.exists_start_ne hM hf hvalid
-    (hcard.trans_lt hlt) x
-  obtain ⟨w, k, _, hw, hstart, hlen, hdist, _⟩ :=
-    h.buildWalk_from_start hM hf hvalid hsub r hrf hrg
-  exact ⟨w, hw, hstart ▸ hrx, by omega⟩
+    h.buildWalk_spec hM hg hsub (hammingDist f g) (w := ⟨r, []⟩)
+      ⟨⟨⟨trivial, List.nodup_nil⟩, trivial, hf⟩, he.symm ▸ hrf, hrg, .inl rfl, hrf, hrg,
+        by simp [Walk.edges, Walk.edgesOf], by simp⟩ (he ▸ le_rfl)
 
 /-- First original defect absent from the comparison labeling, excluding the specified start.
 Incidences are scanned in positional order; no arbitrary occurrence is chosen. -/
@@ -386,19 +310,28 @@ theorem augmentingWalk_spec (h : EdgeInstance F) {sem : Rel → List Bool → Bo
       w.start ≠ x ∧
       2 * ((repair sem f (hammingDist f g) g).2 + w.steps.length) ≤ hammingDist f g := by
   let fixed := repair sem f (hammingDist f g) g
-  obtain ⟨hvalid, hcard, hrepair, hsub⟩ := h.repair_full_spec hM hf hg
+  obtain ⟨hvalid, hcard, hrepair, -, hsub⟩ := h.repair_spec hM hf hg (hammingDist f g)
   cases hs : findStart F f fixed.1 x with
   | none =>
-    obtain ⟨_, hrx, ⟨o, p, rfl, hpr, hop⟩, hrg⟩ :=
-      h.exists_start_ne hM hf hvalid (hcard.trans_lt hlt) x
-    exact (List.find?_eq_none.mp hs o (mem_incidenceList o)
-      (decide_eq_true ⟨hrx, ⟨o, p, rfl, hpr, hop⟩, hrg⟩)).elim
+    obtain ⟨_, hrx, hrf, hrg⟩ := h.exists_start_ne hM hf hvalid (hcard.trans_lt hlt) x
+    exact hrf.elim fun o ⟨_, ho, _, _⟩ => (List.find?_eq_none.mp hs o (mem_incidenceList o)
+      (decide_eq_true ⟨ho.symm ▸ hrx, ho.symm ▸ hrf, ho.symm ▸ hrg⟩)).elim
   | some o =>
-    have hfind := List.find?_some (l := incidenceList F) hs
-    obtain ⟨hox, hof, hog⟩ := of_decide_eq_true hfind
+    obtain ⟨hox, hof, hog⟩ := of_decide_eq_true (List.find?_some (p := fun o => decide _) hs)
     obtain ⟨w, k, hw, ha, hstart, hlen, hdist, _⟩ :=
-      h.buildWalk_from_start hM hf hvalid hsub o.var hof hog
+      h.buildWalk_from_start hM hf hvalid (hsub le_rfl) o.var hof hog
     exact ⟨w, by simpa only [augmentingWalk, fixed, hs] using hw, ha, hstart ▸ hox, by omega⟩
+
+/-- Full Lemma 31 existence conclusion, obtained by the actual two phases. The specified
+variable is excluded only as the start. No solver or augmenting-walk assumption is used. -/
+theorem exists_augmentingWalk_start_ne (h : EdgeInstance F)
+    {sem : Rel → List Bool → Bool} (hM : EvenConstraints sem F)
+    {f g : OccurrenceLabeling F Bool} (hf : ValidLabeling sem f) (hg : ValidLabeling sem g)
+    (hlt : (defects g).card < (defects f).card) (x : V) :
+    ∃ w : Walk F, w.IsAugmenting sem f ∧ w.start ≠ x ∧
+      2 * w.steps.length ≤ hammingDist f g := by
+  obtain ⟨w, _, hw, hne, hlen⟩ := h.augmentingWalk_spec hM hf hg hlt x
+  exact ⟨w, hw, hne, by omega⟩
 
 /-- Nonoptimality is equivalent to existence of an augmenting walk, without assuming a solver. -/
 theorem exists_improvement_iff_exists_augmentingWalk (h : EdgeInstance F)
@@ -406,25 +339,18 @@ theorem exists_improvement_iff_exists_augmentingWalk (h : EdgeInstance F)
     {f : OccurrenceLabeling F Bool} (hf : ValidLabeling sem f) :
     (∃ g : OccurrenceLabeling F Bool,
       ValidLabeling sem g ∧ (defects g).card < (defects f).card) ↔
-      ∃ w : Walk F, w.IsAugmenting sem f := by
-  constructor
-  · rintro ⟨g, hg, hlt⟩
-    obtain ⟨x, _⟩ := card_pos.mp (Nat.zero_lt_of_lt hlt)
-    exact (h.exists_augmentingWalk_start_ne hM hf hg hlt x).imp fun _ hw => hw.1
-  · rintro ⟨w, hw⟩
-    have hd := hw.card_defects_flip_add_two h
-    exact ⟨w.flip f, hw.1.1.valid_flip, by omega⟩
+      ∃ w : Walk F, w.IsAugmenting sem f :=
+  ⟨fun ⟨_, hg, hlt⟩ => (card_pos.mp (Nat.zero_lt_of_lt hlt)).elim fun x _ =>
+      (h.exists_augmentingWalk_start_ne hM hf hg hlt x).imp fun _ hw => hw.1,
+    fun ⟨w, hw⟩ => ⟨w.flip f, hw.1.1.valid_flip, by grind [hw.card_defects_flip_add_two h]⟩⟩
 
 /-- An optimal valid labeling has no augmenting walk, and conversely. -/
 theorem isOptimalLabeling_iff_no_augmentingWalk (h : EdgeInstance F)
     {sem : Rel → List Bool → Bool} (hM : EvenConstraints sem F)
     {f : OccurrenceLabeling F Bool} :
-    IsOptimalLabeling sem f ↔ ValidLabeling sem f ∧ ¬ ∃ w : Walk F, w.IsAugmenting sem f := by
-  refine ⟨fun ⟨hf, hopt⟩ => ⟨hf, fun hw => ?_⟩,
-    fun ⟨hf, hn⟩ => ⟨hf, fun g hg => not_lt.mp fun hlt =>
-      hn ((h.exists_improvement_iff_exists_augmentingWalk hM hf).mp ⟨g, hg, hlt⟩)⟩⟩
-  obtain ⟨g, hg, hlt⟩ := (h.exists_improvement_iff_exists_augmentingWalk hM hf).mpr hw
-  exact (hopt g hg).not_gt hlt
+    IsOptimalLabeling sem f ↔ ValidLabeling sem f ∧ ¬ ∃ w : Walk F, w.IsAugmenting sem f :=
+  and_congr_right fun hf => by
+    simp only [← h.exists_improvement_iff_exists_augmentingWalk hM hf, not_exists, not_and, not_lt]
 
 end EdgeInstance
 

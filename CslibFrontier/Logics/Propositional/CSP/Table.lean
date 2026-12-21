@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Logics.Propositional.CSP
 public import CslibFrontier.Foundations.Data.BitString.List.Single
-import Mathlib.Data.List.Count
-import Mathlib.Data.List.Nodup
 
 /-!
 # Explicit Boolean relation tables
@@ -70,9 +68,7 @@ namespace Table
 /-- The executable semantics is precisely guarded row membership. -/
 @[simp] theorem sem_eq_true {table : Table} {row : List Bool} :
     table.sem row = true ↔ table.wellFormed = true ∧ row ∈ table.rows := by
-  simp only [sem, Bool.and_eq_true, decide_eq_true_eq, List.contains_iff_mem]
-  exact ⟨fun ⟨⟨hw, _⟩, hr⟩ => ⟨hw, hr⟩,
-    fun ⟨hw, hr⟩ => ⟨⟨hw, wellFormed_eq_true.mp hw row hr⟩, hr⟩⟩
+  grind [sem, wellFormed_eq_true]
 
 /-- Guard for distinct, in-range coordinate positions. Counting does not deduplicate the input. -/
 @[expose] def validPositions (width : ℕ) (positions : List ℕ) : Bool :=
@@ -82,9 +78,7 @@ namespace Table
 theorem validPositions_eq_true {width : ℕ} {positions : List ℕ} :
     validPositions width positions = true ↔
       positions.Nodup ∧ ∀ i ∈ positions, i < width := by
-  simp only [validPositions, List.all_eq_true, Bool.and_eq_true, decide_eq_true_eq]
-  exact ⟨fun h => ⟨List.nodup_iff_count_eq_one.mpr fun i hi => (h i hi).2, fun i hi => (h i hi).1⟩,
-    fun ⟨hd, hr⟩ i hi => ⟨hr i hi, List.count_eq_one_of_mem hd hi⟩⟩
+  simp [validPositions, List.nodup_iff_count_eq_one, forall_and, and_comm]
 
 /-- Outside coordinates in increasing original order. -/
 @[expose] def outsidePositions (width : ℕ) (positions : List ℕ) : List ℕ :=
@@ -104,13 +98,12 @@ theorem length_outsidePositions_add {width : ℕ} {positions : List ℕ}
     (h : validPositions width positions = true) :
     (outsidePositions width positions).length + positions.length = width := by
   obtain ⟨hd, hr⟩ := validPositions_eq_true.mp h
-  have heq : (outsidePositions width positions).toFinset =
-      Finset.range width \ positions.toFinset := by
-    ext i
-    simp [outsidePositions]
-  have ho : (outsidePositions width positions).Nodup := List.nodup_range.filter _
-  simpa only [← heq, List.toFinset_card_of_nodup ho, List.toFinset_card_of_nodup hd,
-    Finset.card_range] using Finset.card_sdiff_add_card_eq_card fun i hi =>
+  have heq :
+      (outsidePositions width positions).toFinset = Finset.range width \ positions.toFinset :=
+    Finset.ext fun _ => by simp [outsidePositions]
+  simpa only [← heq, List.toFinset_card_of_nodup (l := outsidePositions width positions)
+      (List.nodup_range.filter _), List.toFinset_card_of_nodup hd, Finset.card_range] using
+    Finset.card_sdiff_add_card_eq_card fun i hi =>
       Finset.mem_range.mpr (hr i (List.mem_toFinset.mp hi))
 
 /-- Read coordinates, with a total fallback for malformed indices. -/
@@ -132,10 +125,7 @@ theorem canContract_eq_true {table : Table} {reference : List Bool} {positions :
     table.canContract reference positions = true ↔
       table.wellFormed = true ∧ reference ∈ table.rows ∧ positions.Nodup ∧
         ∀ i ∈ positions, i < table.arity := by
-  simp only [canContract, Bool.and_eq_true, sem_eq_true, validPositions_eq_true]
-  refine ⟨fun ⟨⟨hw, hf⟩, hd, hp⟩ =>
-      ⟨hw, hf, hd, by rwa [wellFormed_eq_true.mp hw reference hf] at hp⟩,
-    fun ⟨hw, hf, hd, hp⟩ => ⟨⟨hw, hf⟩, hd, by rwa [wellFormed_eq_true.mp hw reference hf]⟩⟩
+  grind [canContract, sem_eq_true, validPositions_eq_true, wellFormed_eq_true]
 
 /-- Local contraction. Malformed data gives the empty nullary table. The implementation only
 ranges over the explicit reference row, never over an unchecked binary arity. -/
@@ -171,11 +161,8 @@ local width. Feasibility alone is insufficient for this conclusion. -/
 theorem arity_contract_lt {table : Table} {reference : List Bool} {positions : List ℕ}
     (h : canContract table reference positions = true) (htwo : 2 ≤ positions.length) :
     (contract table reference positions).arity < table.arity := by
-  obtain ⟨hw, hf, -⟩ := canContract_eq_true.mp h
   have := length_outsidePositions_add ((Bool.and_eq_true _ _).mp h).2
-  have := wellFormed_eq_true.mp hw reference hf
-  rw [arity_contract h]
-  omega
+  grind [canContract_eq_true, arity_contract, wellFormed_eq_true]
 
 /-- Every output row has the new declared width, including on malformed inputs. -/
 @[simp] theorem wellFormed_contract (table : Table) (reference : List Bool) (positions : List ℕ) :
@@ -190,9 +177,7 @@ theorem sem_contract_eq_true {table : Table} {reference row : List Bool} {positi
       ∃ old ∈ table.rows, deviations reference old positions ≤ 1 ∧
         project old (outsidePositions reference.length positions) ++
           [decide (deviations reference old positions = 1)] = row := by
-  rw [sem_eq_true]
-  simp only [wellFormed_contract, true_and]
-  simp [contract, h, and_assoc]
+  simp [contract, h, project, and_assoc]
 
 /-- The paper's two cases, stated without a numeric-to-Boolean connector conversion. -/
 theorem sem_contract_cases {table : Table} {reference row : List Bool} {positions : List ℕ}
@@ -204,15 +189,8 @@ theorem sem_contract_cases {table : Table} {reference row : List Bool} {position
         (deviations reference old positions = 1 ∧
           project old (outsidePositions reference.length positions) ++ [true] = row) := by
   rw [sem_contract_eq_true h]
-  constructor
-  · rintro ⟨old, ho, hd, hr⟩
-    rcases (by omega : deviations reference old positions = 0 ∨
-        deviations reference old positions = 1) with hc | hc
-    · exact ⟨old, ho, .inl ⟨hc, by simpa [hc] using hr⟩⟩
-    · exact ⟨old, ho, .inr ⟨hc, by simpa only [hc, decide_true] using hr⟩⟩
-  · rintro ⟨old, ho, ⟨hd, hr⟩ | ⟨hd, hr⟩⟩
-    · exact ⟨old, ho, by omega, by simpa [hd] using hr⟩
-    · exact ⟨old, ho, by omega, by simpa only [hd, decide_true] using hr⟩
+  refine exists_congr fun old => and_congr_right fun _ => ?_
+  rcases deviations reference old positions with _ | _ | _ <;> simp
 
 /-- The feasible reference has no internal deviations. -/
 @[simp] theorem deviations_self (reference : List Bool) (positions : List ℕ) :
@@ -223,9 +201,8 @@ theorem sem_contract_cases {table : Table} {reference row : List Bool} {position
 theorem sem_contract_reference {table : Table} {reference : List Bool} {positions : List ℕ}
     (h : canContract table reference positions = true) :
     (contract table reference positions).sem
-      (project reference (outsidePositions reference.length positions) ++ [false]) = true := by
-  exact (sem_contract_eq_true h).mpr
-    ⟨reference, (sem_eq_true.mp ((Bool.and_eq_true _ _).mp h).1).2, by simp, by simp⟩
+      (project reference (outsidePositions reference.length positions) ++ [false]) = true :=
+  (sem_contract_eq_true h).mpr ⟨reference, (canContract_eq_true.mp h).2.1, by simp, by simp⟩
 
 /-- Explicit exactly-one table. The scope's length supplies the output-size resource;
 its entries need not be distinct, since this constructs only a relation, not a CSP scope guard. -/
@@ -248,11 +225,10 @@ theorem sem_exactlyOne_eq_true {V : Type*} (scope : List V) (row : List Bool) :
     (exactlyOne scope).sem row = true ↔ row.length = scope.length ∧ row.count true = 1 := by
   rw [sem_eq_true, wellFormed_exactlyOne]
   simp only [true_and, exactlyOne, List.mem_map, List.mem_range]
-  refine ⟨?_, fun ⟨hw, hc⟩ => ?_⟩
-  · rintro ⟨index, hi, rfl⟩
-    exact ⟨by simp [BitString.listSingle], BitString.count_true_listSingle hi⟩
-  · obtain ⟨index, hi, hr⟩ := BitString.exists_listSingle_of_count_true hc
-    exact ⟨index, hw ▸ hi, hw ▸ hr⟩
+  exact ⟨fun ⟨_, hi, hr⟩ =>
+      hr ▸ ⟨by simp [BitString.listSingle], BitString.count_true_listSingle hi⟩,
+    fun ⟨hw, hc⟩ => (BitString.exists_listSingle_of_count_true hc).imp fun _ ⟨hi, hr⟩ =>
+      ⟨hw ▸ hi, hw ▸ hr⟩⟩
 
 /-- The connector relation is nonempty precisely when there is a connector. -/
 theorem rows_exactlyOne_ne_nil {V : Type*} (scope : List V) :
@@ -262,10 +238,8 @@ theorem rows_exactlyOne_ne_nil {V : Type*} (scope : List V) :
 /-- Exactly-one admits a satisfying row precisely when the scope supplies a connector. -/
 theorem exists_sem_exactlyOne {V : Type*} (scope : List V) :
     (∃ row, (exactlyOne scope).sem row = true) ↔ 0 < scope.length := by
-  refine ⟨fun ⟨_, hr⟩ => (rows_exactlyOne_ne_nil scope).mp
-      (List.ne_nil_of_mem (sem_eq_true.mp hr).2),
-    fun h => ⟨_, sem_eq_true.mpr ⟨wellFormed_exactlyOne scope,
-      List.mem_map.mpr ⟨0, List.mem_range.mpr h, rfl⟩⟩⟩⟩
+  rw [← rows_exactlyOne_ne_nil, ne_eq, List.eq_nil_iff_forall_not_mem]
+  simp
 
 end Table
 end Cslib.Logic.PL.CSP

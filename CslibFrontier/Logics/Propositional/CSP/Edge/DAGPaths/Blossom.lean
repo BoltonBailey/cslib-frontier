@@ -42,9 +42,9 @@ theorem IsFDAG.incoming_eq_of_parent {sem : Rel → List Bool → Bool}
     (hap : a.occurrence.var = p.occurrence.var) (hbp : b.occurrence.var = p.occurrence.var) :
     a = b := by
   have hport {c : Arc F} (hc : c ∈ T.arcs) (hci : c.incoming = true)
-      (hcv : c.occurrence.var = p.occurrence.var) : c.occurrence = hF.partner p.occurrence :=
-    (hF.eq_or_eq_partner hcv).resolve_left fun he => by
-      simpa [hci, hpo] using congrArg Arc.incoming (h.unique c hc p hp he)
+      (hcv : c.occurrence.var = p.occurrence.var) :=
+    (hF.eq_or_eq_partner hcv).resolve_left
+      (h.occurrence_ne_of_orientation_ne hc hp (by simp [hci, hpo]))
   exact h.unique a ha b hb ((hport ha hai hap).trans (hport hb hbi hbp).symm)
 
 /-- The source's two arms of a cycle. The one-based pivot is the common terminal copied
@@ -66,28 +66,19 @@ variable. Timestamps are attached to steps, so repeated original constraints rem
 
 /-- The cycle graph supports every generated incidence and its actual endpoints. -/
 theorem blossomDAG_supported [DecidableEq V] (w : Walk F) (times : List ℕ) (pivot : ℕ) :
-    (blossomDAG w times pivot).Supported := fun _ ha =>
-  have hm := List.mem_toFinset.mp ha
-  ⟨Finset.mem_insert_of_mem (List.mem_toFinset.mpr (List.mem_map_of_mem hm)),
-    List.mem_toFinset.mpr (List.mem_map_of_mem hm)⟩
+    (blossomDAG w times pivot).Supported := by
+  simp only [Supported, blossomDAG, Finset.mem_insert, List.mem_toFinset, List.mem_map]
+  exact fun _ ha => ⟨.inr ⟨_, ha, rfl⟩, _, ha, rfl⟩
 
 /-- Every generated arc uses one of the supplied step timestamps. -/
 theorem blossomArcs_time_mem {ss : List (Occurrence F × Occurrence F)} {ts : List ℕ}
     {pivot : ℕ} {a : Arc F} (ha : a ∈ blossomArcs ss ts pivot) : a.time ∈ ts := by
-  fun_induction blossomArcs ss ts pivot with
-  | case3 o p ss t ts pivot ih => -- (o, p) :: ss, t :: ts
-    simp only [List.mem_cons] at ha
-    rcases ha with rfl | rfl | ha
-    · exact List.mem_cons_self
-    · exact List.mem_cons_self
-    · exact List.mem_cons_of_mem _ (ih ha)
-  | _ => simp at ha -- no steps or no timestamps
+  fun_induction blossomArcs ss ts pivot <;> grind
 
 /-- Every copied constraint in the cycle graph retains its supplied timestamp. -/
 theorem blossomDAG_copy_time_mem [DecidableEq V] (w : Walk F) (times : List ℕ) (pivot : ℕ)
-    {c : Copy F} (hc : c ∈ (blossomDAG w times pivot).copies) : c.time ∈ times := by
-  obtain ⟨a, ha, rfl⟩ := List.mem_map.mp (List.mem_toFinset.mp hc)
-  exact blossomArcs_time_mem ha
+    {c : Copy F} (hc : c ∈ (blossomDAG w times pivot).copies) : c.time ∈ times :=
+  (List.mem_map.mp (List.mem_toFinset.mp hc)).elim fun _ ⟨ha, h⟩ => h ▸ blossomArcs_time_mem ha
 
 /-- Once the pivot has been passed, appending a cycle step adds a backward-oriented pair. -/
 theorem blossomArcs_append_after (ss : List (Occurrence F × Occurrence F)) (ts : List ℕ)
@@ -95,23 +86,10 @@ theorem blossomArcs_append_after (ss : List (Occurrence F × Occurrence F)) (ts 
     (s : Occurrence F × Occurrence F) (t : ℕ) :
     blossomArcs (ss ++ [s]) (ts ++ [t]) pivot =
       blossomArcs ss ts pivot ++ [⟨s.1, t, false⟩, ⟨s.2, t, true⟩] := by
-  induction ss generalizing ts pivot with
-  | nil =>
-    cases ts with
-    | nil =>
-      have he : pivot = 0 := by simpa using hp
-      subst pivot
-      rfl
-    | cons a ts => simp at hl
-  | cons p ss ih =>
-    cases ts with
-    | nil => simp at hl
-    | cons u ts =>
-      rcases p with ⟨a, b⟩
-      have hl' : ts.length = ss.length := by simpa using hl
-      have hp' : pivot - 1 ≤ ss.length := by simp only [List.length_cons] at hp; omega
-      simp only [List.cons_append, blossomArcs]
-      rw [ih ts (pivot - 1) hl' hp']
+  fun_induction blossomArcs ss ts pivot with
+  | case1 => simp [List.eq_nil_of_length_eq_zero hl, Nat.eq_zero_of_le_zero hp, blossomArcs]
+  | case2 => grind
+  | case3 _ _ _ _ _ _ ih => simp [blossomArcs, ih (by grind) (by grind)]
 
 /-- A computed cycle graph is a subgraph whenever its base and all its actual arcs are
 supported by the ambient graph. Copied-node support is inherited from those arcs. -/
@@ -119,34 +97,10 @@ theorem blossomDAG_subgraph_of_arcs [DecidableEq V] (w : Walk F) (times : List �
     {T : DAG F} (hbase : w.start ∈ T.vars) (hs : T.Supported)
     (ha : ∀ a ∈ blossomArcs w.steps times pivot, a ∈ T.arcs) :
     (blossomDAG w times pivot).Subgraph T := by
-  refine ⟨?_, ?_, fun a ham => ha a (List.mem_toFinset.mp ham)⟩
-  · intro v hv
-    rcases Finset.mem_insert.mp hv with rfl | hv
-    · exact hbase
-    · obtain ⟨a, ham, rfl⟩ := List.mem_map.mp (List.mem_toFinset.mp hv)
-      exact (hs a (ha a ham)).1
-  · intro c hc
-    obtain ⟨a, ham, rfl⟩ := List.mem_map.mp (List.mem_toFinset.mp hc)
-    exact (hs a (ha a ham)).2
-
-private theorem blossomArcs_reverse_zero
-    (time : Occurrence F → ℕ) (ss : List (Occurrence F × Occurrence F)) {e : Arc F}
-    (he : e ∈ blossomArcs (ss.reverse.map Prod.swap) ((ss.map fun s => time s.1).reverse) 0) :
-    ∃ s ∈ ss, e = inArc time s ∨ e = outArc time s := by
-  induction ss using List.reverseRecOn with
-  | nil => simp [blossomArcs] at he
-  | append_singleton ss s ih =>
-    rcases s with ⟨a, b⟩
-    simp only [List.reverse_append, List.reverse_singleton, List.map_append,
-      List.map_singleton, List.singleton_append] at he
-    change e ∈ outArc time (a, b) :: inArc time (a, b) ::
-      blossomArcs (ss.reverse.map Prod.swap) ((ss.map fun s => time s.1).reverse) 0 at he
-    simp only [List.mem_cons] at he
-    rcases he with rfl | rfl | he
-    · exact ⟨(a, b), List.mem_append_right _ (List.mem_singleton_self _), Or.inr rfl⟩
-    · exact ⟨(a, b), List.mem_append_right _ (List.mem_singleton_self _), Or.inl rfl⟩
-    · obtain ⟨s, hs, he⟩ := ih he
-      exact ⟨s, List.mem_append_left _ hs, he⟩
+  simp only [Subgraph, blossomDAG, Finset.subset_iff, Finset.mem_insert, List.mem_toFinset,
+    List.mem_map]
+  exact ⟨fun _ hv => hv.elim (· ▸ hbase) fun ⟨a, ham, h⟩ => h ▸ (hs a (ha a ham)).1,
+    fun _ ⟨a, ham, h⟩ => h ▸ (hs a (ha a ham)).2, fun a ham => ha a ham⟩
 
 /-- Every cycle arc comes from one of its two directed arms or the terminal incoming pair. -/
 theorem blossomArcs_meeting_mem (timeW timeZ : Occurrence F → ℕ)
@@ -159,17 +113,29 @@ theorem blossomArcs_meeting_mem (timeW timeZ : Occurrence F → ℕ)
       ∃ s ∈ zs, e = inArc timeZ s ∨ e = outArc timeZ s := by
   induction ss with
   | nil =>
-    change e ∈ ⟨a, t, true⟩ :: ⟨b, t, true⟩ :: _ at he
-    rcases by simpa only [List.mem_cons] using he with he | he | he
-    exacts [Or.inr (Or.inl he), Or.inr (Or.inr (Or.inl he)),
-      Or.inr (Or.inr (Or.inr (blossomArcs_reverse_zero timeZ zs he)))]
+    simp only [List.nil_append, List.map_nil, List.length_nil, Nat.zero_add, blossomArcs,
+      Nat.sub_self, List.mem_cons] at he
+    rcases he with rfl | rfl | he
+    · exact .inr (.inl rfl)
+    · exact .inr (.inr (.inl rfl))
+    · refine .inr (.inr (.inr (Exists.imp (fun _ => And.imp_left List.mem_reverse.mp) ?_)))
+      rw [← List.map_reverse] at he
+      generalize zs.reverse = rs at he ⊢
+      induction rs with
+      | nil => cases he
+      | cons s rs ih =>
+        rcases s with ⟨o, p⟩
+        simp only [List.map_cons, Prod.swap_prod_mk, blossomArcs, Nat.zero_sub, List.mem_cons] at he
+        rcases he with rfl | rfl | he
+        exacts [⟨_, List.mem_cons_self, .inr rfl⟩, ⟨_, List.mem_cons_self, .inl rfl⟩,
+          (ih he).imp fun _ h => ⟨List.mem_cons_of_mem _ h.1, h.2⟩]
   | cons s ss ih =>
     rcases s with ⟨o, p⟩
-    change e ∈ inArc timeW (o, p) :: outArc timeW (o, p) :: _ at he
-    rcases by simpa only [List.mem_cons] using he with rfl | rfl | he
-    · exact Or.inl ⟨(o, p), List.mem_cons_self, Or.inl rfl⟩
-    · exact Or.inl ⟨(o, p), List.mem_cons_self, Or.inr rfl⟩
-    · exact (ih he).imp_left fun ⟨s, hs, he⟩ => ⟨s, List.mem_cons_of_mem _ hs, he⟩
+    simp only [List.cons_append, List.map_cons, List.length_cons, blossomArcs,
+      Nat.add_sub_cancel, List.mem_cons] at he
+    rcases he with rfl | rfl | he
+    exacts [.inl ⟨_, List.mem_cons_self, .inl rfl⟩, .inl ⟨_, List.mem_cons_self, .inr rfl⟩,
+      (ih he).imp_left fun ⟨s, hs, h⟩ => ⟨s, List.mem_cons_of_mem _ hs, h⟩]
 
 /-- Two directed arms and their incoming meeting ports embed the computed cycle graph in
 the ambient DAG. The closed-trail and consistency requirements of a blossom are separate. -/
@@ -181,9 +147,7 @@ theorem blossomDAG_subgraph_meeting [DecidableEq V] {T : DAG F} {w z : Walk F}
       (w.steps.map (fun s => timeW s.1) ++ [t] ++ (z.steps.map fun s => timeZ s.1).reverse)
       (w.steps.length + 1)).Subgraph T := by
   refine blossomDAG_subgraph_of_arcs _ _ _ hw.start_mem hs fun e he => ?_
-  change e ∈ blossomArcs ((w.steps ++ [(a, b)]) ++ z.steps.reverse.map Prod.swap)
-    ((w.steps.map (fun s => timeW s.1) ++ [t]) ++ (z.steps.map fun s => timeZ s.1).reverse) _ at he
-  rw [List.append_assoc, List.append_assoc] at he
+  simp only [Walk.append, Walk.snoc, Walk.reverse, List.append_assoc, List.singleton_append] at he
   rcases blossomArcs_meeting_mem timeW timeZ w.steps z.steps a b t he with
     ⟨s, hs, rfl | rfl⟩ | rfl | rfl | ⟨s, hs, rfl | rfl⟩
   exacts [hw.incoming s hs, hw.outgoing s hs, ha, hb, hz.incoming s hs, hz.outgoing s hs]
