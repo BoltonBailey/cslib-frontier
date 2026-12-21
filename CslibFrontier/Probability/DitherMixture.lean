@@ -218,7 +218,8 @@ theorem abs_measureReal_pi_gaussianMixture_sub_le_of_coupling (μ : Measure T)
     rintro rfl
     simp only [NNReal.coe_zero] at hv
     linarith
-  rw [pi_gaussianMixture_eq_withDensity μ M₀ hv0, pi_gaussianMixture_eq_withDensity μ M₁ hv0,
+  rw [pi_gaussianMixture_eq_withDensity (fun _ => μ) M₀ hv0,
+    pi_gaussianMixture_eq_withDensity (fun _ => μ) M₁ hv0,
     volume_pi]
   -- per trace, the affinity is at least `1 - h`
   have hB (j : Fin N) :

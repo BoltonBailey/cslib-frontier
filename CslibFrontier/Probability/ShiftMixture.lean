@@ -109,7 +109,7 @@ to give the defender any gain against every test.
 
 * `Cslib.Probability.gaussianMixture_eq_withDensity`,
   `Cslib.Probability.pi_gaussianMixture_eq_withDensity`: explicit Lebesgue densities for one and
-  `N` independent mixture traces.
+  `N` independent mixture traces, each with its own mixing law.
 * `Cslib.Probability.klDiv_gaussianMixture_le`: joint convexity for shifted Gaussian traces;
   `Cslib.Probability.klDiv_gaussianMixture_cyclic_le`: under a cyclic delay the divergence is at
   most that of aligned traces.
@@ -230,14 +230,15 @@ theorem gaussianMixture_eq_withDensity (π : Measure T) [IsFiniteMeasure π] (m 
   refine Finset.sum_congr rfl fun τ _ => ?_
   rw [ENNReal.ofReal_mul measureReal_nonneg, ofReal_measureReal (measure_ne_top _ _)]
 
-/-- The law of `N` independent Gaussian mixture traces has the product density. -/
-theorem pi_gaussianMixture_eq_withDensity (π : Measure T) [IsFiniteMeasure π] {N : ℕ}
-    (m : Fin N → T → Fin d → ℝ) {v : ℝ≥0} (hv : v ≠ 0) :
-    Measure.pi (fun j => gaussianMixture π (m j) v) =
+/-- The law of `N` independent Gaussian mixture traces, trace `j` with its own mixing law `π j`,
+has the product density. -/
+theorem pi_gaussianMixture_eq_withDensity {N : ℕ} (π : Fin N → Measure T)
+    [∀ j, IsFiniteMeasure (π j)] (m : Fin N → T → Fin d → ℝ) {v : ℝ≥0} (hv : v ≠ 0) :
+    Measure.pi (fun j => gaussianMixture (π j) (m j) v) =
       volume.withDensity fun y =>
-        ENNReal.ofReal (∏ j, mixDensity (fun τ => π.real {τ}) (m j) v (y j)) := by
+        ENNReal.ofReal (∏ j, mixDensity (fun τ => (π j).real {τ}) (m j) v (y j)) := by
   have : ∀ j, SigmaFinite (volume.withDensity fun x =>
-      ENNReal.ofReal (mixDensity (fun τ => π.real {τ}) (m j) v x)) := fun j => by
+      ENNReal.ofReal (mixDensity (fun τ => (π j).real {τ}) (m j) v x)) := fun j => by
     rw [← gaussianMixture_eq_withDensity _ _ hv]
     infer_instance
   simp only [gaussianMixture_eq_withDensity _ _ hv]

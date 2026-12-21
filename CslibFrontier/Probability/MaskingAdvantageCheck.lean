@@ -160,8 +160,9 @@ theorem abs_measureReal_pi_gaussianMixture_components_sub_le_of_advantageBoundOk
   have hσ : (0 : ℝ) < σsq := by
     simp only [advantageBoundOk, Bool.and_eq_true, decide_eq_true_eq] at hok
     exact_mod_cast hok.1.1.1.1.1.1.2
-  exact (abs_measureReal_pi_gaussianMixture_components_sub_le μ ν hμ hσ hv hA hZ hτ hR hε s s'
-    B).trans (sqrt_exp_mul_residualCost_le_of_advantageBoundOk hok)
+  exact (abs_measureReal_pi_gaussianMixture_components_sub_le μ ν hμ hσ hv (fun _ => s)
+    (fun _ => s') (hA s) (hA s') hZ (fun _ => hτ s s') hR hε B).trans
+    (sqrt_exp_mul_residualCost_le_of_advantageBoundOk hok)
 
 /-! ### Synthetic checks -/
 
