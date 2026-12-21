@@ -19,19 +19,21 @@ the tuples.
 
 ## Main results
 
-* `Fin.append_comp_finAddFlip`: `Fin.append v u ∘ finAddFlip = Fin.append u v`.
+* `Cslib.ForMathlib.Fin.append_comp_finAddFlip`: `Fin.append v u ∘ finAddFlip = Fin.append u v`.
 -/
 
 public section
 
-namespace Fin
+namespace Cslib.ForMathlib.Fin
+
+open _root_.Fin
 
 /-- Reading `Fin.append v u` through `finAddFlip` gives `Fin.append u v`. -/
 theorem append_comp_finAddFlip {α : Type*} {m n : ℕ} (u : Fin m → α) (v : Fin n → α) :
-    Fin.append v u ∘ finAddFlip = Fin.append u v := by
+    _root_.Fin.append v u ∘ finAddFlip = _root_.Fin.append u v := by
   funext i
-  refine Fin.addCases (fun j => ?_) (fun j => ?_) i
+  refine _root_.Fin.addCases (fun j => ?_) (fun j => ?_) i
   · simp only [Function.comp_apply, finAddFlip_apply_castAdd, append_right, append_left]
   · simp only [Function.comp_apply, finAddFlip_apply_natAdd, append_right, append_left]
 
-end Fin
+end Cslib.ForMathlib.Fin

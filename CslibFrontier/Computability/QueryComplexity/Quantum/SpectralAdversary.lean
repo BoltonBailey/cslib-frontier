@@ -28,6 +28,7 @@ public section
 namespace Cslib.Quantum
 
 open Finset Function Matrix
+open Cslib.ForMathlib (two_mul_mul_le_of_sq_le_mul)
 open scoped RealInnerProductSpace Matrix.Norms.L2Operator
 
 section PhaseOracleSpecializations

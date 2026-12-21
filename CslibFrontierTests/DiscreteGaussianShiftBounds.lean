@@ -12,6 +12,7 @@ import Mathlib.Analysis.Real.Pi.Bounds
 /-! Uniform mass at an off-lattice center of `2ℤ`, a genuine dual gap, and dimension zero. -/
 
 open Module ProbabilityTheory MeasureTheory
+open Cslib.ForMathlib.ZLattice (eventually_gaussianMass_dual_sub_one_le)
 open scoped ENNReal RealInnerProductSpace
 
 noncomputable section
@@ -119,7 +120,7 @@ example {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
     (M : Submodule ℤ E) [DiscreteTopology M] [IsZLattice ℝ M] (ε : ℝ) (hε : 0 < ε) :
     ∀ᶠ s : ℝ in Filter.atTop, 0 < s ∧ ∀ c : E,
       |ZLattice.covolume M / s ^ finrank ℝ E * ZLattice.gaussianMass M s c - 1| ≤ ε := by
-  filter_upwards [ZLattice.eventually_gaussianMass_dual_sub_one_le M ε hε] with s hs
+  filter_upwards [eventually_gaussianMass_dual_sub_one_le M ε hε] with s hs
   exact ⟨hs.1, fun c ↦
     (ZLattice.abs_gaussianMass_normalized_sub_one_le M s hs.1 c).trans hs.2⟩
 

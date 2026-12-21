@@ -15,16 +15,19 @@ public import Mathlib.RingTheory.MvPolynomial.Symmetric.Defs
 # Partial derivatives of power sums
 
 The partial derivative of the power sum `psum σ R (d + 1) = ∑ j, X j ^ (d + 1)` along `X i` is
-`(d + 1) * X i ^ d` (`MvPolynomial.pderiv_psum_succ`).
+`(d + 1) * X i ^ d` (`Cslib.ForMathlib.MvPolynomial.pderiv_psum_succ`).
 
 ## Main results
 
-* `MvPolynomial.pderiv_psum_succ`: the gradient of a power sum is a scaled power map.
+* `Cslib.ForMathlib.MvPolynomial.pderiv_psum_succ`: the gradient of a power sum is a scaled power
+  map.
 -/
 
 public section
 
-namespace MvPolynomial
+namespace Cslib.ForMathlib.MvPolynomial
+
+open _root_.MvPolynomial
 
 variable {σ R : Type*} [CommSemiring R] [Fintype σ]
 
@@ -38,4 +41,4 @@ theorem pderiv_psum_succ (d : ℕ) (i : σ) :
   push_cast
   ring
 
-end MvPolynomial
+end Cslib.ForMathlib.MvPolynomial

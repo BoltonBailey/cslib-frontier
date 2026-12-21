@@ -60,6 +60,7 @@ namespace Cslib.Algorithms.PlantedClique
 
 open Finset Turing.MultiTapeTM Cslib.Algorithms.IntegerVector
 open Cslib.Probability Cslib.Probability.PlantedClique
+open Cslib.ForMathlib.SimpleGraph (recoverCliqueByDegree recoverCliqueByDegree_eq_of_overlap)
 open scoped ENNReal
 
 /-- Compute a rational approximation to the second adjacency eigenvector with fixed precision
@@ -139,7 +140,7 @@ private theorem toFinset_largestIndices_normalize {n : ℕ} (p : ℕ) (hp : 0 < 
 private theorem vertexSet_recoverApproximateEigenvectorInput (x : RecoveryInput)
     (hn : 0 < x.vertexCount) :
     vertexSet x.vertexCount (recoverApproximateEigenvectorInput x) =
-      x.graph.recoverCliqueByDegree x.cliqueSize
+      recoverCliqueByDegree x.graph x.cliqueSize
         (List.selectLargest
           (fun j => |(approximateSecondEigenvectorInput x).toEuclidean x.vertexCount j|)
           x.cliqueSize (List.finRange x.vertexCount)) := by
@@ -169,7 +170,7 @@ private theorem recoverCliqueByDegree_eq_of_scaled_approximation {n : ℕ}
     (v : EuclideanSpace ℝ (Fin n))
     (happrox : ∃ s : ℝ, (s = 1 ∨ s = -1) ∧
       ‖v - s • secondEigenvector G‖ ≤ 1 / 64) :
-    G.recoverCliqueByDegree S.card
+    recoverCliqueByDegree G S.card
       (List.selectLargest (fun i => |v i|) S.card (List.finRange n)) = S := by
   classical
   have hS : S.Nonempty := Finset.card_pos.mp (by omega)
@@ -210,7 +211,7 @@ private theorem recoverCliqueByDegree_eq_of_scaled_approximation {n : ℕ}
       _ ≤ 2 * S.card * ‖w - unitIndicator S‖ ^ 2 := hround
       _ ≤ 2 * S.card * (49 / 400) := mul_le_mul_of_nonneg_left hsq (by positivity)
       _ = _ := by ring
-  apply G.recoverCliqueByDegree_eq_of_overlap rfl hT hclique
+  apply recoverCliqueByDegree_eq_of_overlap G rfl hT hclique
   · have h : (4 : ℝ) * (((S \ T).card : ℝ) + 1) ≤ S.card := by linarith
     exact_mod_cast h
   · intro u hu

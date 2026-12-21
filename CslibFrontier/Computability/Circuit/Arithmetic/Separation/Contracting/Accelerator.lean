@@ -32,7 +32,8 @@ clause sum `Φ` of the code of the word (`Tape.runVal_eq_domainClauseSum`), made
 (`domainClauseSum_eq_clauseSumWith`), restricted to codes (`Tape.domainClauseSum_codeLits`) and
 with the input bits as variables (`clauseSum_withInputs`). As a monomial extension it has degree
 at most `n`, and at the indicator assignment of a word it takes the value of that word, since no
-other code lies below the code of a word (`MvPolynomial.eval_indicator_monomialExtension`,
+other code lies below the code of a word
+(`Cslib.ForMathlib.MvPolynomial.eval_indicator_monomialExtension`,
 `Tape.eq_wordCode`). It has at most `1600 B ^ 9` literals, so it is an affine projection of
 `G.poly m` (`GridComplete.isAffineProjection_clauseSum`, Corollary E.2). The letters other than the
 two of the words of instances are set to `0` (`Tape.letterSubst`), and Lemma K.2 (`lem_lowdeg`)
@@ -64,6 +65,8 @@ public section
 namespace Cslib.Circuits.Arithmetic.Separation.Contracting
 
 open Finset MvPolynomial Tape Interpreter
+open Cslib.ForMathlib.MvPolynomial (line coeff_line sum_coeff_line_eq_eval
+  totalDegree_monomialExtension_le eval_indicator_monomialExtension)
 
 section ClauseSum
 

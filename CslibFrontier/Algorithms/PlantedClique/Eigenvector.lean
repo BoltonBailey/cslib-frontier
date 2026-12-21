@@ -47,6 +47,7 @@ public section
 namespace Cslib.Algorithms.PlantedClique
 
 open Finset Matrix
+open Cslib.ForMathlib.SimpleGraph (recoverCliqueByDegree recoverCliqueByDegree_eq_of_overlap)
 open Cslib.ForMathlib.LinearMap.IsSymmetric (exists_sign_second_eigenvector_sub_sq_le_of_rank_two
   second_eigenvalue_bounds_of_rank_two)
 open scoped RealInnerProductSpace
@@ -81,7 +82,7 @@ noncomputable def eigenvectorApproximateSet (G : SimpleGraph (Fin n))
 `3 k / 4` degree threshold. This is an exact mathematical specification. -/
 noncomputable def recoverEigenvector (G : SimpleGraph (Fin n)) [DecidableRel G.Adj]
     (k : ℕ) : Finset (Fin n) :=
-  G.recoverCliqueByDegree k (eigenvectorApproximateSet G k)
+  recoverCliqueByDegree G k (eigenvectorApproximateSet G k)
 
 /-- The selected vector has unit norm whenever a second eigenvalue exists. -/
 theorem norm_secondEigenvector (G : SimpleGraph (Fin n)) [DecidableRel G.Adj]
@@ -231,7 +232,7 @@ theorem recoverEigenvector_eq_of_opNorm_le (G : SimpleGraph (Fin n)) [DecidableR
     recoverEigenvector G S.card = S := by
   have hS : S.Nonempty := Finset.card_pos.mp (by omega)
   have hmiss := eigenvectorApproximateSet_overlap G S hS hsparse hnoise
-  exact G.recoverCliqueByDegree_eq_of_overlap rfl
+  exact recoverCliqueByDegree_eq_of_overlap G rfl
     (card_eigenvectorApproximateSet G
       (by simpa only [Fintype.card_fin] using Finset.card_le_univ S)) hclique
     (by omega) (fun v hv => by have := hdegree v hv; omega)
@@ -250,7 +251,7 @@ theorem recoverFromApproximateSecondEigenvector_eq
     (hdegree : ∀ v ∉ S, 8 * (S.filter (G.Adj v)).card ≤ 5 * S.card)
     (v : EuclideanSpace ℝ (Fin n))
     (happrox : ∃ ε : ℝ, (ε = 1 ∨ ε = -1) ∧ ‖v - ε • secondEigenvector G‖ ≤ 1 / 64) :
-    G.recoverCliqueByDegree S.card
+    recoverCliqueByDegree G S.card
       (List.selectLargest (fun i => |v i|) S.card (List.finRange n)) = S := by
   classical
   have hS : S.Nonempty := Finset.card_pos.mp (by omega)
@@ -275,7 +276,7 @@ theorem recoverFromApproximateSecondEigenvector_eq
     intro i hi j hj
     exact List.weight_le_of_notMem_selectLargest (fun i => |v i|) S.card
       (List.finRange n) (List.mem_finRange i) hi hj
-  exact G.recoverCliqueByDegree_eq_of_overlap rfl hcard hclique
+  exact recoverCliqueByDegree_eq_of_overlap G rfl hcard hclique
     (by omega) (fun v hv => by have := hdegree v hv; omega)
 
 

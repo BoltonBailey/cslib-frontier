@@ -61,6 +61,7 @@ namespace Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp
 open Cslib.DataStructure
 open Cslib.DataStructure.WordRAM.Resizable
 open Finset
+open Cslib.ForMathlib.Function (update_update_apply_of_ne)
 
 namespace BlockPoolState
 
@@ -307,7 +308,7 @@ private theorem CoreValid.commitTopSwap_owner_maps (hv : bp.CoreValid) (ha1 : bp
     · obtain ⟨rfl, rfl⟩ := hS
       rw [Function.update_self, Function.update_self]
       exact (Equiv.swap_apply_left S D).symm.trans (congrArg (Equiv.swap S D) hslS.symm)
-    · rw [Function.update_update_apply_of_ne hS]
+    · rw [update_update_apply_of_ne hS]
       exact (Equiv.swap_apply_of_ne_of_ne
         (fun h => hS ⟨hm1.symm.trans (congrArg bp.blkMeta1 h),
           hm2.symm.trans (congrArg bp.blkMeta2 h)⟩)

@@ -106,6 +106,7 @@ bound `2 * exp (-π * ⌈log₂ n⌉²)` (Lemma 8.2(a)), its negligibility for f
 public section
 
 open Cslib.ForMathlib.ProbabilityTheory
+open Cslib.ForMathlib.MeasureTheory (measurable_round)
 
 namespace Cslib.Crypto.Regev
 

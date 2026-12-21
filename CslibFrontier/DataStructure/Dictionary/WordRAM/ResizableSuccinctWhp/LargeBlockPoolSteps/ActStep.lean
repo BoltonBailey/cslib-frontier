@@ -51,7 +51,8 @@ namespace Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp
 
 open Cslib.DataStructure
 open Cslib.DataStructure.WordRAM.Resizable
-open Function (update_apply update_self update_of_ne update_update_apply_of_ne)
+open Function (update_apply update_self update_of_ne)
+open Cslib.ForMathlib.Function (update_update_apply_of_ne)
 
 namespace BlockPoolState
 
@@ -355,7 +356,7 @@ private theorem CoreValid.promote_commit_coreValid (hv₁ : bp₁.CoreValid)
     · simpa [P_act, hP_m1] using hb
     · rw [Function.update_of_ne hPe] at ht1 ⊢
       obtain ⟨h1, h2, h3⟩ := hv₁.slab_bwd P hP ht1
-      rw [Function.update_update_apply_of_ne (by grind)]
+      rw [update_update_apply_of_ne (by grind)]
       exact ⟨h1, by grind [Function.update_apply], h3⟩
 
 private theorem CoreValid.promote_commit_toPhys (hv₁ : bp₁.CoreValid)
@@ -454,7 +455,7 @@ private theorem CoreValid.demote_tail_fwd (hv : bp.CoreValid)
     have hne_pair : ¬(b' = b ∧ (bp.head b' + k) % (6 * bp.K) = (bp.head b + cur') % (6 * bp.K)) :=
       fun ⟨he, hrke⟩ => hnew ⟨he, (circOffset_add_mod (hlt.trans (he ▸ hs.r_lt))).symm.trans
         ((he ▸ hrke) ▸ circOffset_add_mod (hs.cur'_lt_r.trans hs.r_lt))⟩
-    rw [Function.update_update_apply_of_ne hne_pair]
+    rw [update_update_apply_of_ne hne_pair]
     obtain ⟨ht_lt, hP_le, hm2_eq, hkind, hob_eq, hor_eq⟩ := hv.tail_fwd b' hb' k hge₁ hlt
     have hne_t : bp.tailRing b' ((bp.head b' + k) % (6 * bp.K)) ≠ bp.blkMeta2 P_act * bp.K + cur' :=
       fun heq => by
@@ -515,7 +516,7 @@ private theorem CoreValid.demote_tail_bwd (hv : bp.CoreValid)
         rw [he, hrke, circOffset_add_mod (hs.cur'_lt_r.trans hs.r_lt), hs.actCur] at hge
         omega
     rw [Function.update_of_ne hne_t, Function.update_of_ne hne_t,
-      Function.update_update_apply_of_ne hne_pair]
+      update_update_apply_of_ne hne_pair]
     exact ⟨hbo, hrko, by grind [hs.actCur], hlt', htro⟩
 
 private theorem CoreValid.demote_toPhys (hv : bp.CoreValid)
@@ -545,14 +546,14 @@ private theorem CoreValid.demote_toPhys (hv : bp.CoreValid)
       | rw [show loc' - bp.q b' * bp.K = bp.actCode b' - bp.K - 1 by omega, Function.update_self,
           Function.update_self, physOfTail, Nat.mul_add_div_of_lt _ hs.cur'_lt_K,
           Nat.mul_add_mod_of_lt hs.cur'_lt_K, hs.tbPhysBlk]
-      | exact congrArg _ (Function.update_update_apply_of_ne fun h => by
+      | exact congrArg _ (update_update_apply_of_ne fun h => by
           have := (circOffset_add_mod ((Nat.sub_lt_left_of_lt_add (not_lt.mp h1) hloc').trans
             hs.r_lt)).symm.trans (h.2 ▸ circOffset_add_mod (hs.cur'_lt_r.trans hs.r_lt))
           omega)
   · exact toPhys_eq_of_bkt_eq hK' (congrFun hq b') (hac_ne b' hbe)
       (fun _ => congrFun (congrFun hsl b') _) (fun _ _ => congrFun hab b') heff'
       (fun _ _ => (hpot' _).trans (htr ▸ hhd ▸
-        congrArg _ (Function.update_update_apply_of_ne (fun h => hbe h.1))))
+        congrArg _ (update_update_apply_of_ne (fun h => hbe h.1))))
 
 private theorem CoreValid.demote_step_spec.{u} (hv : bp.CoreValid)
     {b : ℕ} (hb : b < bp.M) (hc_gt : bp.K < bp.actCode b) :

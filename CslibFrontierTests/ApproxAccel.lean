@@ -25,6 +25,7 @@ namespace CslibFrontierTests.ApproxAccel
 
 open Cslib.Circuits.Arithmetic.Separation.Interpreter LaurentPolynomial
 open Cslib.ForMathlib.LaurentPolynomial
+open Cslib.ForMathlib.MvPolynomial (line)
 
 /-- The coefficients of a monomial. -/
 theorem coeff_T' (n i : ℤ) : (T n : ℤ[T;T⁻¹]).coeff i = if i = n then 1 else 0 := by
@@ -100,7 +101,7 @@ theorem coeff_pε (e : Fin 1 × Option Bool →₀ ℕ) (i : ℤ) (hi : i ≤ 0)
 /-- `orderGE_sum_coeff_sub` for `f = 1` and `p = 1 + ε X²`: the error term has degree `2`, above
 `n = 1 > d = 0`. -/
 example (w : List Bool) :
-    OrderGE 1 (∑ i ∈ Finset.range 1, (MvPolynomial.line (codeB ℤ[T;T⁻¹] 1 w) pε).coeff i -
+    OrderGE 1 (∑ i ∈ Finset.range 1, (line (codeB ℤ[T;T⁻¹] 1 w) pε).coeff i -
         algebraMap ℤ ℤ[T;T⁻¹] 1) :=
   orderGE_sum_coeff_sub (f := 1) (d := 0) (hp := coeff_pε) (hd := by simp) (hn := by norm_num)
     (hval := by simp)

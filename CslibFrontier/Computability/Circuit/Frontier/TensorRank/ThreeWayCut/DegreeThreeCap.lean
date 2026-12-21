@@ -36,6 +36,8 @@ namespace Cslib.Circuits.Frontier.TensorRank
 
 open Cslib.Circuits.Frontier.Gaussian Cslib.Circuits.Frontier.Multigraph
 open Cslib.ForMathlib.InnerProductGeometry (two_mul_sq_sub_one_le_inner le_sum_offDiag_inner)
+open Cslib.ForMathlib.ProbabilityTheory (measurableSet_convex_zero_three
+  measureReal_pi_prod_convex_zero_le)
 
 section DegreeThreeCap
 

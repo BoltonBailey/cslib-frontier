@@ -31,6 +31,7 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.PlantedClique
 
 open Cslib.Algorithms.PlantedClique Cslib.Algorithms.IntegerPower Cslib.Probability.PlantedClique
+open Cslib.ForMathlib.SimpleGraph (recoverCliqueByDegree)
 
 -- The three full runs are executable regression checks.
 set_option linter.hashCommand false
@@ -66,6 +67,6 @@ example : growingColumn? (signedAdjacency (sample (∅ : Finset (Fin 1)) (fun _ 
 
 /-- The default branch and cleanup also give a total answer on a single isolated vertex. -/
 example : recover (sample (∅ : Finset (Fin 1)) (fun _ => false)) 1 = ∅ := by
-  simp [recover, SimpleGraph.recoverCliqueByDegree, sample]
+  simp [recover, recoverCliqueByDegree, sample]
 
 end CslibFrontierTests.PlantedClique

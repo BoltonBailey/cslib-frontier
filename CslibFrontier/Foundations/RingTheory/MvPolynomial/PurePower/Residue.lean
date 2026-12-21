@@ -60,6 +60,7 @@ public section
 namespace MvPolynomial.PurePower
 
 open MvPolynomial
+open Cslib.ForMathlib.MvPolynomial (coeff_det_eq_of_totalDegree_sub_lt)
 open scoped BigOperators
 
 variable {S : Type*} [CommRing S] {n : ℕ}

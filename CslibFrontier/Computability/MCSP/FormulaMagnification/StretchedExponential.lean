@@ -61,6 +61,7 @@ public section
 namespace Cslib.Circuits.Boolean
 
 open Asymptotics Filter
+open Cslib.ForMathlib.Asymptotics.IsLittleO (eventually_mul_natCeil_two_rpow_le)
 
 /-- **Forward asymptotic formula magnification.** Suppose a language agreeing with
 `SuccinctMCSP` has formula leaf size `O(2 ^ (m ^ δ))`, and the `δ`th power of the reduction's
@@ -86,7 +87,7 @@ theorem eventually_exists_formula_separating_approxMCSP_of_isBigO
   obtain ⟨C, hC, hbound⟩ := hsize.exists_pos
   obtain ⟨M, hM⟩ := eventually_atTop.mp (hbound.bound.mono fun m hm => by
     simpa only [Real.norm_natCast, Real.norm_of_nonneg (Real.rpow_nonneg zero_le_two _)] using hm)
-  filter_upwards [hquery.eventually_mul_natCeil_two_rpow_le C hC.le 2 hε,
+  filter_upwards [eventually_mul_natCeil_two_rpow_le hquery C hC.le 2 hε,
     eventually_ge_atTop M] with n hn hnM
   let q := approxMCSPQueryEncLength n (s₂ n) (k n)
   let B := ⌈C * (2 : ℝ) ^ ((q : ℝ) ^ δ)⌉₊

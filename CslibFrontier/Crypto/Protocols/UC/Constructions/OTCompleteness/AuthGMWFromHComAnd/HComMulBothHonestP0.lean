@@ -42,6 +42,7 @@ public section
 namespace Cslib.Crypto.Protocols.UC
 
 open Cslib.BitString Cslib.Probability
+open Cslib.ForMathlib.Function (update_update_apply_of_ne)
 
 /-! ### Party-`0` coin lenses and coordinate-projection helpers -/
 
@@ -448,7 +449,7 @@ private theorem bh_startOT0_inv {c κ mId j : ℕ} {C : Finset (Fin 2)}
         hf1.2.2.2.1 _ fun _ ht => slotR_ne_slotMaskR hj ht]
       exact hs.rBitSlot hm'
     otDataImp := fun j' h => if hp : m = mId ∧ j' = j then ⟨hp.2 ▸ hj, hp.1 ▸ hrb⟩
-      else hs.otDataImp j' (by simpa only [Function.update_update_apply_of_ne hp] using h)
+      else hs.otDataImp j' (by simpa only [update_update_apply_of_ne hp] using h)
     otDataSlotR := fun hm' j' hj' t ht => by
       rw [hf2.2.2.2.1 _ fun _ ht' => slotMaskR_ne_slotMaskU hj' ht hj ht']
       by_cases hp : m = mId ∧ j' = j
@@ -456,7 +457,7 @@ private theorem bh_startOT0_inv {c κ mId j : ℕ} {C : Finset (Fin 2)}
         simpa using hf1.2.2.2.2 t ht ((hInv.hcom.capS 0).symm ▸ slotMaskR_lt hm hj ht)
       · rw [hf1.2.2.2.1 _ fun _ ht' he =>
           hp ⟨(slotMaskR_inj hj' ht hj ht' he).1, (slotMaskR_inj hj' ht hj ht' he).2.1⟩]
-        simpa only [Function.update_update_apply_of_ne hp] using hs.otDataSlotR hm' j' hj' t ht
+        simpa only [update_update_apply_of_ne hp] using hs.otDataSlotR hm' j' hj' t ht
     otDataSlotU := fun hm' j' hj' t ht => by
       by_cases hp : m = mId ∧ j' = j
       · rcases hp with ⟨rfl, rfl⟩
@@ -465,7 +466,7 @@ private theorem bh_startOT0_inv {c κ mId j : ℕ} {C : Finset (Fin 2)}
       · rw [hf2.2.2.2.1 _ fun _ ht' he =>
             hp ⟨(slotMaskU_inj hj' ht hj ht' he).1, (slotMaskU_inj hj' ht hj ht' he).2.1⟩,
           hf1.2.2.2.1 _ fun _ ht' => (slotMaskR_ne_slotMaskU hj ht' hj' ht).symm]
-        simpa only [Function.update_update_apply_of_ne hp] using hs.otDataSlotU hm' j' hj' t ht
+        simpa only [update_update_apply_of_ne hp] using hs.otDataSlotU hm' j' hj' t ht
     recvVImp := fun j' h => let r := hs.recvVImp j' h; ⟨r.1, hodExt m j' r.2.1, r.2.2⟩
     recvVSlotC := fun hm' j' hj' => hb1 ▸ hs.recvVSlotC hm' j' hj'
     recvVSlotV := fun hm' j' hj' t ht => hb1 ▸ hs.recvVSlotV hm' j' hj' t ht
@@ -657,7 +658,7 @@ private theorem bh_eff_chal_eq (p2 : Bool) {c κ mId j : ℕ} (hm : mId < c) (hj
     · have hd : (if is2 then sS'.chal2Data else sS'.chal1Data) m' j' =
           (if is2 then sS.chal2Data else sS.chal1Data) m' j' := by
         rcases eq_or_ne is2 p2 with rfl | hne
-        · cases is2 <;> exact Function.update_update_apply_of_ne fun h => hp ⟨rfl, h⟩
+        · cases is2 <;> exact update_update_apply_of_ne fun h => hp ⟨rfl, h⟩
         · cases is2 <;> cases p2 <;> first | rfl | exact absurd rfl hne
       have hg' : (bhChalLens isU is2 ⟨m', hm'⟩ ⟨j', hj'⟩).get ω' =
           (bhChalLens isU is2 ⟨m', hm'⟩ ⟨j', hj'⟩).get ω := by
@@ -728,18 +729,18 @@ private theorem bh_chal_inv (p2 : Bool) {c κ mId j : ℕ} {C : Finset (Fin 2)}
         chal1Iff := fun j' => if hp : m = mId ∧ j' = j then
             by simp only [bhChalState, hp.1, hp.2, Function.update_self, Option.isSome_some]
           else by
-            simp only [bhChalState, Function.update_update_apply_of_ne hp, hs.chal1Iff j']
+            simp only [bhChalState, update_update_apply_of_ne hp, hs.chal1Iff j']
         chal1Imp := fun j' e' y' a' h => if hp : m = mId ∧ j' = j then by
             rcases hp with ⟨rfl, rfl⟩
             rcases Prod.mk.inj (Option.some.inj
               (by simpa only [bhChalState, Function.update_self] using h)) with ⟨rfl, rfl, rfl⟩
             exact ⟨hod, hle, hly, hla⟩
           else (hInv.sess m).chal1Imp j' e' y' a'
-            (by simpa only [bhChalState, Function.update_update_apply_of_ne hp] using h) }
+            (by simpa only [bhChalState, update_update_apply_of_ne hp] using h) }
     · exact { hs with
         chal2Eq := fun j' => if hp : m = mId ∧ j' = j then
             by simp only [bhChalState, hp.1, hp.2, Function.update_self, Option.map_some]
-          else by simp only [bhChalState, Function.update_update_apply_of_ne hp,
+          else by simp only [bhChalState, update_update_apply_of_ne hp,
             (hInv.sess m).chal2Eq j']
         chal2Imp := fun j' e' y' a' h => if hp : m = mId ∧ j' = j then by
             rcases hp with ⟨rfl, rfl⟩
@@ -747,7 +748,7 @@ private theorem bh_chal_inv (p2 : Bool) {c κ mId j : ℕ} {C : Finset (Fin 2)}
               (by simpa only [bhChalState, Function.update_self] using h)) with ⟨rfl, rfl, rfl⟩
             exact ⟨hod, hrv rfl, hle, hly, hla⟩
           else (hInv.sess m).chal2Imp j' e' y' a'
-            (by simpa only [bhChalState, Function.update_update_apply_of_ne hp] using h) }
+            (by simpa only [bhChalState, update_update_apply_of_ne hp] using h) }
   · cases p2 <;> refine hmono.of_setOpenedPairLoop h0 (mulCheckReps κ) fun t ht ω => ?_
     · have hsp := bh_linYA1_spec h0 (hInv.sess mId) ht hod
         (bhEff (bhChalState false c κ mId j sS es ys as) sF ω) (es.getD t false)
@@ -1061,12 +1062,12 @@ theorem bh_step_verifyChal2 {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)} 
           { hInv.sess m with
             sessOkImp := fun j' h => if hp : m = mId ∧ j' = j then hp.1 ▸ hp.2 ▸ hrv
               else (hInv.sess m).sessOkImp j'
-                (by simpa only [ok', Function.update_update_apply_of_ne hp] using h) },
+                (by simpa only [ok', update_update_apply_of_ne hp] using h) },
           hInv.openSound, hInv.openTag.of_same rfl rfl rfl rfl rfl rfl⟩
     · exact bh_outer_abort 0 hInv (ok' false) sS.hyb.p1.check1Ok sS.hyb.p1.check2Ok
         (fun m j' h => if hp : m = mId ∧ j' = j then
             absurd (by simpa only [ok', hp.1, hp.2, Function.update_self] using h) (by decide)
-          else by simpa only [ok', Function.update_update_apply_of_ne hp] using h)
+          else by simpa only [ok', update_update_apply_of_ne hp] using h)
         (fun _ _ h => h) rfl (by
           simp only [hComMulSimNetP0, h0, ↓reduceIte, hg, hc2, hv]
           exact simEval_abortMul (hInv.capF_eq.symm ▸ hm) 0 _)

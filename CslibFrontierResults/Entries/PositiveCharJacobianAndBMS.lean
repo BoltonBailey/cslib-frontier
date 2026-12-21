@@ -25,10 +25,10 @@ register_result "bms-positive-char-jacobian-and-faithful-reductions" where
         pp. 21–22, 24, 26–28)" }
   ]
   theorems := [
-    MvPolynomial.algebraicIndependent_of_exists_jacobian_minor_ne_zero,
-    MvPolynomial.algebraicIndependent_iff_exists_jacobian_minor_ne_zero_of_charP,
-    MvPolynomial.exists_coordFreezeHom_aeval_eq_zero_iff,
-    MvPolynomial.exists_bmsVandermondeHom_aeval_eq_zero_iff
+    Cslib.ForMathlib.MvPolynomial.algebraicIndependent_of_exists_jacobian_minor_ne_zero,
+    Cslib.ForMathlib.MvPolynomial.algebraicIndependent_iff_exists_jacobian_minor_ne_zero_of_charP,
+    Cslib.ForMathlib.MvPolynomial.exists_coordFreezeHom_aeval_eq_zero_iff,
+    Cslib.ForMathlib.MvPolynomial.exists_bmsVandermondeHom_aeval_eq_zero_iff
   ]
   review := .agentReviewed
   reviewNote := "Independent non-author agent audit at 0d67ba64b39 on 2026-12-11 by \
@@ -63,7 +63,7 @@ register_result "multivariate-mason-stothers-radical-degree-bound" where
       locator := "Elem. Math. 55(3), pp. 93–94 (EMS Press open PDF)" }
   ]
   theorems := [
-    MvPolynomial.max_totalDegree_lt_sum_prime_totalDegree_of_three_term
+    Cslib.ForMathlib.MvPolynomial.max_totalDegree_lt_sum_prime_totalDegree_of_three_term
   ]
   review := .agentReviewed
   reviewNote := "Independent non-author agent audit at 0d67ba64b39 on 2026-12-11 by \

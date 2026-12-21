@@ -33,6 +33,7 @@ public section
 namespace Cslib.Algorithms.PlantedClique
 
 open Turing.MultiTapeTM
+open Cslib.ForMathlib.SimpleGraph (recoverCliqueByDegree)
 
 /-- Select the first `k` indices in stable descending order of absolute integer coordinate. -/
 @[expose] def largestIndices (k : ℕ) (v : List ℤ) : List ℕ :=
@@ -111,7 +112,7 @@ theorem toFinset_cleanup (x : RecoveryInput) (selected : List ℕ)
     (T : Finset (Fin x.vertexCount)) (hselected : selected.toFinset = T.image Fin.val)
     (hnodup : selected.Nodup) :
     (x.cleanup selected).toFinset =
-      (x.graph.recoverCliqueByDegree x.cliqueSize T).image Fin.val := by
+      (recoverCliqueByDegree x.graph x.cliqueSize T).image Fin.val := by
   have hcount (i : Fin x.vertexCount) : selected.countP (x.adjacent i) =
       (T.filter (x.graph.Adj i)).card := by
     have hc := hnodup.card_eq_countP (P := fun j => x.adjacent i j = true)
@@ -120,7 +121,7 @@ theorem toFinset_cleanup (x : RecoveryInput) (selected : List ℕ)
     exact Finset.card_image_of_injective _ Fin.val_injective
   ext i
   simp only [cleanup, List.mem_toFinset, List.mem_filter, List.mem_range, Finset.mem_image,
-    SimpleGraph.recoverCliqueByDegree, Finset.mem_filter, Finset.mem_univ, true_and,
+    recoverCliqueByDegree, Finset.mem_filter, Finset.mem_univ, true_and,
     decide_eq_true_eq]
   refine ⟨fun ⟨hi, hd⟩ => ⟨⟨i, hi⟩, hcount ⟨i, hi⟩ ▸ hd, rfl⟩, ?_⟩
   rintro ⟨v, hv, rfl⟩

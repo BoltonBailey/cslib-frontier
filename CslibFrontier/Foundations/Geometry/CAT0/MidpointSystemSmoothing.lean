@@ -42,6 +42,7 @@ public noncomputable section
 
 open Cslib.CAT0 MeasureTheory MeasureTheory.ProbabilityMeasure
   Cslib.ForMathlib.MeasureTheory.ProbabilityMeasure
+open Cslib.ForMathlib.Fin (append_comp_finAddFlip)
 open scoped NNReal
 
 namespace Cslib.CAT0.HadamardClass.MidpointGrid
@@ -63,7 +64,7 @@ private def swapBlocks (j n : ℕ) : Equiv.Perm (Fin (j + n)) :=
 
 private theorem append_swapBlocks {n j : ℕ} (x : Fin n → B) (u : Fin j → B) :
     Fin.append u x ∘ swapBlocks j n = suffixWord x u := by
-  exact congrArg (· ∘ Fin.cast (Nat.add_comm j n)) (Fin.append_comp_finAddFlip x u)
+  exact congrArg (· ∘ Fin.cast (Nat.add_comm j n)) (append_comp_finAddFlip x u)
 
 /-- The raw table of midpoint slices, including pairs of suffix settings with arbitrary
 separation. -/

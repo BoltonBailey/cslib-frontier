@@ -645,7 +645,7 @@ theorem not_isContextFree_anbncn {a b c : T} (hab : a ≠ b) (hbc : b ≠ c) :
   classical
   intro h
   let f (x : T) : Bool := decide (x = b)
-  have hmap := _root_.Language.IsContextFree.map f h
+  have hmap := IsContextFree.map f h
   have mapped : _root_.Language.map f ({w | ∃ n, w = List.replicate (n + 1) a ++
       List.replicate (n + 1) b ++ List.replicate (n + 1) c} : _root_.Language T) =
       aba false true := by

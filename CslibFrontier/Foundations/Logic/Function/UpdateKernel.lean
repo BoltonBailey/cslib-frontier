@@ -16,7 +16,7 @@ public import Mathlib.Logic.Function.Basic
 Updating the identity at `b` to `a` identifies just those two points without requiring
 distinctness, finiteness or injectivity (`Cslib.ForMathlib.Function.update_id_apply_eq_iff`), and
 updating entry `(a, b)` of a two-argument function leaves every other pair of arguments unchanged
-(`Function.update_update_apply_of_ne`).
+(`Cslib.ForMathlib.Function.update_update_apply_of_ne`).
 -/
 
 public section
@@ -32,10 +32,6 @@ theorem update_id_apply_eq_iff {α : Sort*} [DecidableEq α] (a b x y : α) :
   by_cases hx : x = b <;> by_cases hy : y = b <;>
     simp only [update_apply, hx, hy, ite_true, ite_false, id_eq] <;> grind
 
-end Cslib.ForMathlib.Function
-
-namespace Function
-
 /-- Updating entry `(a, b)` of a two-argument function leaves every other entry unchanged. -/
 theorem update_update_apply_of_ne {α β γ : Sort*} [DecidableEq α] [DecidableEq β]
     {f : α → β → γ} {a x : α} {b y : β} {val : γ} (h : ¬(x = a ∧ y = b)) :
@@ -45,4 +41,4 @@ theorem update_update_apply_of_ne {α β γ : Sort*} [DecidableEq α] [Decidable
     simp [show y ≠ b from fun hy => h ⟨rfl, hy⟩]
   · simp [hx]
 
-end Function
+end Cslib.ForMathlib.Function

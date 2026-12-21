@@ -47,6 +47,7 @@ public section
 namespace Cslib.Circuits.Arithmetic.Separation.Tape
 
 open Finset
+open Cslib.ForMathlib.Pi (oneHot)
 
 section Code
 
@@ -183,7 +184,7 @@ inductive CodeRule (Γ : Type) (N : ℕ) where
 theorem prod_codeLits (x : Fin N × Option Γ → Bool)
     (g : RunAssignment Γ S Q n t M) :
     (∏ r : CodeRule Γ N, if ∀ l ∈ codeLits (S := S) (Q := Q) (n := n) (t := t) (M := M) r,
-        Sum.elim x (Pi.oneHot g) l.1 = l.2 then (codeWeights r : F) else 1) =
+        Sum.elim x (oneHot g) l.1 = l.2 then (codeWeights r : F) else 1) =
       if IsWordCode x then 1 else 0 := by
   rw [← (CodeRule.equivSum Γ N).symm.prod_comp, Fintype.prod_sum_type]
   simp only [CodeRule.equivSum, Equiv.coe_fn_symm_mk]
@@ -198,7 +199,7 @@ theorem prod_codeLits (x : Fin N × Option Γ → Bool)
         simp [h'] at this
     · rintro ⟨p, y, y'⟩ _
       by_cases h : ∀ l ∈ codeLits (S := S) (Q := Q) (n := n) (t := t) (M := M)
-          (CodeRule.symbol p y y'), Sum.elim x (Pi.oneHot g) l.1 = l.2
+          (CodeRule.symbol p y y'), Sum.elim x (oneHot g) l.1 = l.2
       · refine (ite_eq_left h).trans ?_
         simp only [codeLits, List.forall_mem_cons, Sum.elim_inl] at h
         exact ite_eq_left (hx.unique p y y' h.1 h.2.1)

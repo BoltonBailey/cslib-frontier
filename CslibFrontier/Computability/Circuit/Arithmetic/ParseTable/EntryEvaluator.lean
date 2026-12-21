@@ -143,7 +143,7 @@ theorem polynomialEntryThreshold_eq (B : Module.Basis β (ZMod p) k) (u S H : �
       let W := (p ^ u - 1) * S
       let G := polynomialAmbient (∏ l, g l)
       if EntryInBox (p ^ u) S i.1.val μ j.1.val then
-        (FiniteField.torusWeight p (extendCoordinate W (B.coord j.2)) (algebraMap k _ 1)
+        (torusWeight p (extendCoordinate W (B.coord j.2)) (algebraMap k _ 1)
           (extendCoeffs W (single i.1.val (B i.2) * G ^ (p ^ u - 1)).coeff)
           (readExponent (p ^ u) (j.1.val - μ)) z).val else 0 := by
   classical
@@ -155,7 +155,7 @@ theorem polynomialEntryThreshold_eq (B : Module.Basis β (ZMod p) k) (u S H : �
   let G := polynomialAmbient (∏ l, g l)
   let V := single i.1.val (B i.2) * G ^ (q - 1)
   change _ = if EntryInBox q S i.1.val μ j.1.val then
-    (FiniteField.torusWeight p (extendCoordinate W (B.coord j.2)) (algebraMap k F 1)
+    (torusWeight p (extendCoordinate W (B.coord j.2)) (algebraMap k F 1)
       (extendCoeffs W V.coeff) θ z).val else 0
   by_cases h : EntryInBox q S i.1.val μ j.1.val
   · rw [polynomialEntryThreshold, ite_eq_left h, ite_eq_left h]
@@ -178,7 +178,7 @@ theorem polynomialEntryThreshold_eq (B : Module.Basis β (ZMod p) k) (u S H : �
         ← evaluateTorus_eq, show V = single i.1.val (B i.2) * G ^ (q - 1) from rfl,
         map_mul, map_pow, evaluateTorus_single, show G = polynomialAmbient (∏ l, g l) from rfl,
         evaluateTorus_polynomialAmbient, map_prod]
-    rw [FiniteField.torusWeight, map_one, one_mul, hmore]
+    rw [torusWeight, map_one, one_mul, hmore]
     congr 2
     have hn : (N : F) = -1 := by
       let := Fintype.ofFinite F

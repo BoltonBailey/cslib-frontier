@@ -33,9 +33,10 @@ Theorem 4.2][AutebertBerstelBoasson1997].
 * `Cslib.Language.IsContextFree.top`: the universal language over a finite alphabet is context-free.
 * `Cslib.Language.IsRegular.isContextFree`: every regular language over a finite alphabet is
   context-free.
-* `Language.IsContextFree.add`, `Language.IsContextFree.mul`, `Language.IsContextFree.kstar`,
-  `Language.IsContextFree.map`: closure of context-free languages under union, concatenation,
-  Kleene star, and letter maps [MateescuSalomaa1997Intro, §3.2].
+* `Cslib.Language.IsContextFree.add`, `Cslib.Language.IsContextFree.mul`,
+  `Cslib.Language.IsContextFree.kstar`, `Cslib.Language.IsContextFree.map`: closure of
+  context-free languages under union, concatenation, Kleene star, and letter maps
+  [MateescuSalomaa1997Intro, §3.2].
 
 ## References
 
@@ -326,12 +327,11 @@ theorem IsContextFree.inf_isRegular {α : Type*} {L R : _root_.Language α}
 
 end InterRegular
 
-end Cslib.Language
-
 /-! ### Closure under union, concatenation, Kleene star, and letter maps -/
 
-namespace Language
+section ClosureOps
 
+open _root_.Language (map_eq_image_lift)
 open scoped Computability
 
 variable {T T' : Type*}
@@ -393,30 +393,30 @@ private theorem combineCFG_derives_right {g₁ g₂ : ContextFreeGrammar T}
 
 open Classical in
 /-- Context-free languages are closed under union [MateescuSalomaa1997Intro, §3.2]. -/
-theorem IsContextFree.add {L₁ L₂ : Language T} (h₁ : L₁.IsContextFree) (h₂ : L₂.IsContextFree) :
-    (L₁ + L₂).IsContextFree := by
+theorem IsContextFree.add {L₁ L₂ : _root_.Language T} (h₁ : L₁.IsContextFree)
+    (h₂ : L₂.IsContextFree) : (L₁ + L₂).IsContextFree := by
   obtain ⟨g₁, rfl⟩ := h₁
   obtain ⟨g₂, rfl⟩ := h₂
   let initRules : Finset (ContextFreeRule T (Option (g₁.NT ⊕ g₂.NT))) :=
     {⟨none, [.nonterminal (some (.inl g₁.initial))]⟩,
       ⟨none, [.nonterminal (some (.inr g₂.initial))]⟩}
   have hinit : ∀ r ∈ initRules, r.input = none := by simp [initRules]
-  refine ⟨combineCFG g₁ g₂ initRules, ext fun w => ?_⟩
+  refine ⟨combineCFG g₁ g₂ initRules, _root_.Language.ext fun w => ?_⟩
   simp only [mem_combineCFG_language hinit, initRules, Finset.mem_insert, Finset.mem_singleton,
     exists_eq_or_imp, exists_eq_left, combineCFG_derives_left hinit,
-    combineCFG_derives_right hinit, mem_add]
+    combineCFG_derives_right hinit, _root_.Language.mem_add]
 
 open Classical in
 /-- Context-free languages are closed under concatenation [MateescuSalomaa1997Intro, §3.2]. -/
-theorem IsContextFree.mul {L₁ L₂ : Language T} (h₁ : L₁.IsContextFree) (h₂ : L₂.IsContextFree) :
-    (L₁ * L₂).IsContextFree := by
+theorem IsContextFree.mul {L₁ L₂ : _root_.Language T} (h₁ : L₁.IsContextFree)
+    (h₂ : L₂.IsContextFree) : (L₁ * L₂).IsContextFree := by
   obtain ⟨g₁, rfl⟩ := h₁
   obtain ⟨g₂, rfl⟩ := h₂
   let initRules : Finset (ContextFreeRule T (Option (g₁.NT ⊕ g₂.NT))) :=
     {⟨none, [.nonterminal (some (.inl g₁.initial)), .nonterminal (some (.inr g₂.initial))]⟩}
   have hinit : ∀ r ∈ initRules, r.input = none := by simp [initRules]
-  refine ⟨combineCFG g₁ g₂ initRules, ext fun w => ?_⟩
-  rw [mem_combineCFG_language hinit, mem_mul]
+  refine ⟨combineCFG g₁ g₂ initRules, _root_.Language.ext fun w => ?_⟩
+  rw [mem_combineCFG_language hinit, _root_.Language.mem_mul]
   simp only [initRules, Finset.mem_singleton, exists_eq_left]
   rw [← List.singleton_append, Cslib.ForMathlib.ContextFreeGrammar.derives_append_iff]
   constructor
@@ -446,7 +446,7 @@ private theorem mem_starCFG_rules {g₀ : ContextFreeGrammar T}
     or_assoc]
 
 /-- Context-free languages are closed under Kleene star [MateescuSalomaa1997Intro, §3.2]. -/
-theorem IsContextFree.kstar {L : Language T} (h : L.IsContextFree) : L∗.IsContextFree := by
+theorem IsContextFree.kstar {L : _root_.Language T} (h : L.IsContextFree) : L∗.IsContextFree := by
   obtain ⟨g₀, rfl⟩ := h
   have hcomp (w : List T) :
       (starCFG g₀).Derives [.nonterminal (some g₀.initial)] (w.map .terminal) ↔
@@ -456,8 +456,8 @@ theorem IsContextFree.kstar {L : Language T} (h : L.IsContextFree) : L∗.IsCont
       (fun r hr => mem_starCFG_rules.mpr (.inr (.inr ⟨r, hr, rfl⟩))) fun r hr _ hA => by
         rcases mem_starCFG_rules.mp hr with rfl | rfl | ⟨r₀, hr₀, rfl⟩ <;>
           first | exact ⟨r₀, hr₀, rfl⟩ | cases hA
-  refine ⟨starCFG g₀, ext fun w => ?_⟩
-  rw [ContextFreeGrammar.mem_language_iff, mem_kstar]
+  refine ⟨starCFG g₀, _root_.Language.ext fun w => ?_⟩
+  rw [ContextFreeGrammar.mem_language_iff, _root_.Language.mem_kstar]
   constructor
   · intro hder
     obtain ⟨k, hk⟩ := hder.relatesInSteps
@@ -488,15 +488,15 @@ theorem IsContextFree.kstar {L : Language T} (h : L.IsContextFree) : L∗.IsCont
           (((hcomp u).mpr (hS u List.mem_cons_self)).append (ih fun y hy => hS y (.tail _ hy)))
 
 /-- Context-free languages are closed under letter maps [MateescuSalomaa1997Intro, §3.2]. -/
-theorem IsContextFree.map (f : T → T') {L : Language T} (h : L.IsContextFree) :
+theorem IsContextFree.map (f : T → T') {L : _root_.Language T} (h : L.IsContextFree) :
     (L.map f).IsContextFree :=
-  map_eq_image_lift f L ▸ Cslib.Language.IsContextFree.image h (Hom.lift fun a => [f a])
+  map_eq_image_lift f L ▸ IsContextFree.image h (_root_.Language.Hom.lift fun a => [f a])
 
-end Language
+end ClosureOps
 
 /-! ### Universal language and inclusion of regular languages -/
 
-namespace Cslib.Language
+section TopAndRegular
 
 open scoped Computability
 
@@ -511,11 +511,13 @@ theorem IsContextFree.top {α : Type*} [Finite α] : (⊤ : _root_.Language α).
       by induction w with | nil => rfl | cons _ _ ih =>
         rw [List.map_cons, List.flatten_cons, List.singleton_append, ← ih],
       fun _ hy => (List.mem_map.mp hy).imp fun _ h => h.2⟩
-  exact htop ▸ (_root_.Language.IsContextFree.of_finite (Set.finite_range _)).kstar
+  exact htop ▸ IsContextFree.kstar (_root_.Language.IsContextFree.of_finite (Set.finite_range _))
 
 /-- Every regular language over a finite alphabet is context-free. -/
 theorem IsRegular.isContextFree {α : Type*} [Finite α] {L : _root_.Language α}
     (h : L.IsRegular) : L.IsContextFree := by
   simpa only [top_inf_eq] using IsContextFree.inf_isRegular IsContextFree.top h
+
+end TopAndRegular
 
 end Cslib.Language

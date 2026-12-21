@@ -14,11 +14,11 @@ import CslibFrontier.Tactic.FinsetCard
 /-!
 # Recovering a clique from an approximate vertex set
 
-`SimpleGraph.recoverCliqueByDegree G k T` retains the vertices with at least `3 k / 4`
-neighbors in `T`, expressed without truncated division. If `T` has the same size as a clique
-`S`, the missing vertices reduce each inside degree by at most their count plus one and
-increase each outside degree by at most their count. The recovery theorem states exactly
-the two inequalities needed to separate these degrees.
+`Cslib.ForMathlib.SimpleGraph.recoverCliqueByDegree G k T` retains the vertices with at least
+`3 k / 4` neighbors in `T`, expressed without truncated division. If `T` has the same size as a
+clique `S`, the missing vertices reduce each inside degree by at most their count plus one and
+increase each outside degree by at most their count. The recovery theorem states exactly the two
+inequalities needed to separate these degrees.
 
 The recovery theorem is a deterministic step used by the planted-clique algorithm; its degree
 and overlap assumptions are explicit.
@@ -26,10 +26,10 @@ and overlap assumptions are explicit.
 
 public section
 
-namespace SimpleGraph
+namespace Cslib.ForMathlib.SimpleGraph
 
 variable {V : Type*} [Fintype V] [DecidableEq V]
-variable (G : SimpleGraph V) [DecidableRel G.Adj]
+variable (G : _root_.SimpleGraph V) [DecidableRel G.Adj]
 
 /-- Keep the vertices having at least three quarters of `k` neighbors in `T`. -/
 @[expose] def recoverCliqueByDegree (k : ℕ) (T : Finset V) : Finset V :=
@@ -42,7 +42,7 @@ theorem recoverCliqueByDegree_eq_of_overlap {S T : Finset V} {k : ℕ}
     (hS : S.card = k) (hT : T.card = k) (hclique : G.IsClique (S : Set V))
     (hmiss : 4 * ((S \ T).card + 1) ≤ k)
     (hout : ∀ v ∉ S, 4 * ((S.filter (G.Adj v)).card + (S \ T).card) < 3 * k) :
-    G.recoverCliqueByDegree k T = S := by
+    recoverCliqueByDegree G k T = S := by
   ext v
   simp only [recoverCliqueByDegree, Finset.mem_filter, Finset.mem_univ, true_and]
   constructor
@@ -63,4 +63,4 @@ theorem recoverCliqueByDegree_eq_of_overlap {S T : Finset V} {k : ℕ}
       exact Finset.mem_filter.mpr ⟨hwT, hclique hvS hwS hwv.symm⟩
     finset_card
 
-end SimpleGraph
+end Cslib.ForMathlib.SimpleGraph

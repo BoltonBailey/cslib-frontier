@@ -146,6 +146,7 @@ namespace Query
 variable {S : DbSchema}
 
 open Expr (col lit binary)
+open Cslib.ForMathlib.Fin (append_comp_finAddFlip)
 
 /-! ### Selections -/
 
@@ -386,7 +387,7 @@ theorem join_comm (θ : Expr (n + m)) (q₁ : Query S n) (q₂ : Query S m) :
   refine EquivLevel.Rel.filterRows (ℓ := .bag) ?_ fun _ _ => rfl
   refine ((Cslib.ForMathlib.List.perm_map_swap_product ss rs).map _).symm.trans (List.Perm.of_eq ?_)
   simp only [Row.product, List.map_map]
-  exact List.map_congr_left fun ⟨s, r⟩ _ => (Fin.append_comp_finAddFlip r s).symm
+  exact List.map_congr_left fun ⟨s, r⟩ _ => (append_comp_finAddFlip r s).symm
 
 /-! ### `DISTINCT` -/
 

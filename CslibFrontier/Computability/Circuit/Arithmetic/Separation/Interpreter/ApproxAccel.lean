@@ -37,7 +37,7 @@ open Cslib.Circuits.Arithmetic.Separation.Interpreter.Tree
 section Values
 
 open LaurentPolynomial Cslib.ForMathlib.LaurentPolynomial
-open Cslib.ForMathlib.MvPolynomial (affineLineHom)
+open Cslib.ForMathlib.MvPolynomial (affineLineHom line sum_coeff_line_eq_eval)
 
 variable {A : Type} [CommRing A] {E : Type} [CommRing E] [Algebra A E]
 
@@ -68,7 +68,7 @@ private theorem orderGE_one : OrderGE 0 (1 : E[T;T⁻¹]) := by
 /-- **The parts of a small error stay small** at points whose coordinates have no poles. -/
 private theorem orderGE_line_coeff {σ : Type} {u : σ → E[T;T⁻¹]} (hu : ∀ i, OrderGE 0 (u i))
     {r : MvPolynomial σ E[T;T⁻¹]} (hr : ∀ d, OrderGE 1 (r.coeff d)) (i : ℕ) :
-    OrderGE 1 ((MvPolynomial.line u r).coeff i) := by
+    OrderGE 1 ((line u r).coeff i) := by
   classical
   have hpow : ∀ (l : σ) (k : ℕ), PolyOrderGE 0 ((Polynomial.C (u l) * Polynomial.X) ^ k) := by
     intro l k
@@ -89,7 +89,7 @@ private theorem orderGE_line_coeff {σ : Type} {u : σ → E[T;T⁻¹]} (hu : �
   refine OrderGE.list_sum fun x hx => ?_
   rw [List.mem_map] at hx
   obtain ⟨d, -, rfl⟩ := hx
-  simp only [MvPolynomial.line, affineLineHom, Pi.zero_apply, map_zero, zero_add,
+  simp only [line, affineLineHom, Pi.zero_apply, map_zero, zero_add,
     MvPolynomial.aeval_monomial, Polynomial.algebraMap_eq]
   exact ((polyOrdGE_C (hr d)).mul (hprod d)) i
 
@@ -108,7 +108,7 @@ theorem orderGE_sum_coeff_sub {N d n : ℕ} {f : MvPolynomial (Fin N × Option B
     (hd : f.totalDegree ≤ d) (hn : d < n) (w : List Bool) (a : A)
     (hval : MvPolynomial.eval (codeB E N w) f = algebraMap A E a) :
     OrderGE 1 (∑ i ∈ Finset.range n,
-        (MvPolynomial.line (codeB E[T;T⁻¹] N w) p).coeff i - algebraMap A E[T;T⁻¹] a) := by
+        (line (codeB E[T;T⁻¹] N w) p).coeff i - algebraMap A E[T;T⁻¹] a) := by
   classical
   obtain ⟨φ, hφ⟩ : ∃ φ, φ = algebraMap E E[T;T⁻¹] := ⟨_, rfl⟩
   have hdiff : ∀ e, OrderGE 1 ((p - MvPolynomial.map φ f).coeff e) := by
@@ -122,9 +122,9 @@ theorem orderGE_sum_coeff_sub {N d n : ℕ} {f : MvPolynomial (Fin N × Option B
     simp only [Function.comp_apply, codeB]
     split_ifs <;> simp
   have hf : ∑ i ∈ Finset.range n,
-      (MvPolynomial.line (codeB E[T;T⁻¹] N w) (MvPolynomial.map φ f)).coeff i =
+      (line (codeB E[T;T⁻¹] N w) (MvPolynomial.map φ f)).coeff i =
       algebraMap A E[T;T⁻¹] a := by
-    rw [MvPolynomial.sum_coeff_line_eq_eval _ _
+    rw [sum_coeff_line_eq_eval _ _
         ((Finset.sup_mono (MvPolynomial.support_map_subset φ f)).trans hd) hn, hu]
     have h1 : MvPolynomial.eval (φ ∘ codeB E N w) (MvPolynomial.map φ f) =
         φ (MvPolynomial.eval (codeB E N w) f) :=

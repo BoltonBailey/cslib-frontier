@@ -25,6 +25,7 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.PlantedCliqueEigenvector
 
 open Cslib.Algorithms.PlantedClique Cslib.Probability.PlantedClique
+open Cslib.ForMathlib.SimpleGraph (recoverCliqueByDegree)
 open Finset
 
 example (G : SimpleGraph (Fin 3)) [DecidableRel G.Adj] : ‖secondEigenvector G‖ = 1 :=
@@ -46,7 +47,7 @@ example {n : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel G.Adj] (S : Finset (Fi
     (hdegree : ∀ v ∉ S, 8 * (S.filter (G.Adj v)).card ≤ 5 * S.card)
     (v : EuclideanSpace ℝ (Fin n))
     (happrox : ∃ ε : ℝ, (ε = 1 ∨ ε = -1) ∧ ‖v - ε • secondEigenvector G‖ ≤ 1 / 64) :
-    G.recoverCliqueByDegree S.card
+    recoverCliqueByDegree G S.card
       (List.selectLargest (fun i => |v i|) S.card (List.finRange n)) = S :=
   recoverFromApproximateSecondEigenvector_eq G S hk hsparse hclique hnoise hdegree v happrox
 

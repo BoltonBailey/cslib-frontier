@@ -76,14 +76,14 @@ checked against original printings.
 
 ## Main definitions and results
 
-* `MvPolynomial.algebraicIndependent_of_exists_jacobian_minor_ne_zero`
-* `MvPolynomial.algebraicIndependent_iff_exists_jacobian_minor_ne_zero_of_charP`
-* `MvPolynomial.aeval_map_eq_zero_iff_of_max_algebraicIndependent`
-* `MvPolynomial.aeval_map_ne_zero_of_bounded_algebraicIndependent`
-* `MvPolynomial.exists_coordFreezeHom_aeval_eq_zero_iff`
-* `MvPolynomial.bmsVandermondeHom`
-* `MvPolynomial.exists_bmsVandermondeHom_aeval_eq_zero_iff`
-* `MvPolynomial.max_totalDegree_lt_sum_prime_totalDegree_of_three_term`
+* `Cslib.ForMathlib.MvPolynomial.algebraicIndependent_of_exists_jacobian_minor_ne_zero`
+* `Cslib.ForMathlib.MvPolynomial.algebraicIndependent_iff_exists_jacobian_minor_ne_zero_of_charP`
+* `Cslib.ForMathlib.MvPolynomial.aeval_map_eq_zero_iff_of_max_algebraicIndependent`
+* `Cslib.ForMathlib.MvPolynomial.aeval_map_ne_zero_of_bounded_algebraicIndependent`
+* `Cslib.ForMathlib.MvPolynomial.exists_coordFreezeHom_aeval_eq_zero_iff`
+* `Cslib.ForMathlib.MvPolynomial.bmsVandermondeHom`
+* `Cslib.ForMathlib.MvPolynomial.exists_bmsVandermondeHom_aeval_eq_zero_iff`
+* `Cslib.ForMathlib.MvPolynomial.max_totalDegree_lt_sum_prime_totalDegree_of_three_term`
 
 ## References
 
@@ -99,13 +99,9 @@ public section
 open Finset
 open scoped BigOperators Matrix
 
-namespace MvPolynomial
+namespace Cslib.ForMathlib.MvPolynomial
 
-open Cslib.ForMathlib.MvPolynomial (aeval_pderiv_eq_zero_of_jacobian_minor_ne_zero
-  algebraicIndependent_iff_exists_jacobian_minor_ne_zero eq_rename_some_of_forall_none_eq_zero
-  exists_jacobian_minor_ne_zero_of_separable_relations exists_max_algIndep_coord_extension
-  isUnit_iff_totalDegree_eq_zero_of_ne_zero jacobianMatrix pderiv_ne_zero_of_coeff_ne_zero
-  totalDegree_pow_of_noZeroDivisors)
+open _root_.MvPolynomial
 
 /-! ### Section 0: Total-Degree Additivity, Grading, and Partial-Derivative Helpers -/
 
@@ -240,7 +236,7 @@ private theorem exists_smaller_relation_of_forall_pderiv_eq_zero
     · exact ⟨q.coeff ν, rfl⟩
     · exact Fp.zero_mem
   have haeval_zero : aeval f (h_fam l₀) = 0 := by
-    refine eq_zero_of_pow_eq_zero (n := p) (MvPolynomial.ext _ _ fun μ => ?_)
+    refine eq_zero_of_pow_eq_zero (n := p) (_root_.MvPolynomial.ext _ _ fun μ => ?_)
     rw [AddMonoidAlgebra.coeff_zero, zero_apply]
     have hc_μ := congrArg (fun Q : MvPolynomial (Fin n) F => Q.coeff μ) htot_zero
     rw [AddMonoidAlgebra.coeff_zero, zero_apply, coeff_sum] at hc_μ
@@ -753,11 +749,11 @@ private theorem exists_eval_jacobian_minor_ne_zero_of_subset
         ∑ i ∈ B, ((f i).totalDegree - 1) := by
       rw [← Finset.sum_coe_sort B, ← eB.sum_comp]
     have hM_entry (i j : Fin r) : (M_minor i j).totalDegree ≤ (fB i).totalDegree - 1 :=
-      Cslib.ForMathlib.MvPolynomial.totalDegree_pderiv_le (fB i) (ι j)
+      totalDegree_pderiv_le (fB i) (ι j)
     total_degree [hsum_B.symm, Matrix.det_apply]
     exact (Equiv.sum_comp _ fun i => (fB i).totalDegree - 1).le
   obtain ⟨c, hc_mem, hc_eval_ne⟩ :=
-    Cslib.ForMathlib.MvPolynomial.exists_eval_ne_zero_of_totalDegree_lt_card hdet_ne
+    exists_eval_ne_zero_of_totalDegree_lt_card hdet_ne
       (hM_deg.trans_lt hS)
   exact ⟨eB, ι, c, hc_mem, hc_eval_ne⟩
 
@@ -866,7 +862,7 @@ theorem exists_coordFreezeHom_aeval_eq_zero_iff
       ext l k
       simp only [jacobianMatrix, M_minor, Matrix.submatrix_apply, id_eq, Matrix.of_apply,
         Matrix.map_apply, Φ]
-      rw [Cslib.ForMathlib.MvPolynomial.pderiv_aeval substFn (fB l) k, Finset.sum_eq_single (ι k)]
+      rw [pderiv_aeval substFn (fB l) k, Finset.sum_eq_single (ι k)]
       · rw [hsubst_ι k, pderiv_X, Pi.single_eq_same, mul_one]
       · intro j _ hjk
         have hp0 : pderiv k (substFn j) = 0 := by
@@ -878,7 +874,7 @@ theorem exists_coordFreezeHom_aeval_eq_zero_iff
       · intro hnot
         exact absurd (Finset.mem_univ _) hnot
     have heval_comp : (eval (c ∘ ι)).comp Φ.toRingHom = eval c := by
-      refine MvPolynomial.ringHom_ext (fun _ => by simp [Φ]) fun j => ?_
+      refine _root_.MvPolynomial.ringHom_ext (fun _ => by simp [Φ]) fun j => ?_
       simp only [RingHom.comp_apply, AlgHom.toRingHom_eq_coe, RingHom.coe_coe, Φ, aeval_X, eval_X]
       by_cases hj : j ∈ Set.range ι
       · obtain ⟨l, rfl⟩ := hj
@@ -904,7 +900,7 @@ section BMSVandermonde
 `X j ↦ c j + ∑ l : Fin r, v j ^ (l.val + 1) * X l`. -/
 @[expose] noncomputable def bmsVandermondeHom {F : Type*} [CommSemiring F] {n r : ℕ}
     (c v : Fin n → F) : MvPolynomial (Fin n) F →ₐ[F] MvPolynomial (Fin r) F :=
-  aeval fun j => C (c j) + ∑ l : Fin r, C (v j ^ (l.val + 1)) * MvPolynomial.X l
+  aeval fun j => C (c j) + ∑ l : Fin r, C (v j ^ (l.val + 1)) * X l
 
 private theorem sum_fin_succ_eq_choose (r : ℕ) :
     (∑ l : Fin r, (l.val + 1)) = r * (r + 1) / 2 := by
@@ -993,20 +989,20 @@ theorem exists_bmsVandermondeHom_aeval_eq_zero_iff
     exact mul_ne_zero hJsub_ne
       (mul_ne_zero hDX_ne (Matrix.det_vandermonde_ne_zero_iff.mpr X_injective)) hφ_Pv.symm
   obtain ⟨v, hv_mem, hv_eval_ne⟩ :=
-    Cslib.ForMathlib.MvPolynomial.exists_eval_ne_zero_of_totalDegree_lt_card hPv_ne
+    exists_eval_ne_zero_of_totalDegree_lt_card hPv_ne
       (hPv_deg.trans_lt hSv)
   let Φ_bms := bmsVandermondeHom (r := r) c v
   have hΦ_deg : ∀ i : Fin m, (Φ_bms (f i)).totalDegree ≤ (f i).totalDegree := fun i =>
-    Cslib.ForMathlib.MvPolynomial.totalDegree_aeval_le (fun _ => by total_degree) (f i)
+    totalDegree_aeval_le (fun _ => by total_degree) (f i)
   have hJ_det_ne : (jacobianMatrix fun l : Fin r => Φ_bms (fB l)).det ≠ 0 := by
     have heval0_comp : (eval (0 : Fin r → F)).comp Φ_bms.toRingHom = eval c :=
-      MvPolynomial.ringHom_ext (fun _ => by simp [Φ_bms, bmsVandermondeHom])
+      _root_.MvPolynomial.ringHom_ext (fun _ => by simp [Φ_bms, bmsVandermondeHom])
         (fun _ => by simp [Φ_bms, bmsVandermondeHom])
     have heval0_J : (jacobianMatrix fun l : Fin r => Φ_bms (fB l)).map (eval 0) =
         M_prod.map (eval v) := Matrix.ext fun i k => by
       simp only [Matrix.map_apply, jacobianMatrix, Matrix.of_apply, Φ_bms, bmsVandermondeHom,
         M_prod, V_poly, Matrix.mul_apply]
-      rw [Cslib.ForMathlib.MvPolynomial.pderiv_aeval _ (fB i) k, map_sum, map_sum]
+      rw [pderiv_aeval _ (fB i) k, map_sum, map_sum]
       refine Finset.sum_congr rfl fun j _ => ?_
       rw [map_mul, show pderiv k (C (c j) + ∑ l : Fin r, C (v j ^ (l.val + 1)) * X l) =
           C (v j ^ (k.val + 1)) by simp [pderiv_X, Pi.single_apply, Finset.sum_ite_eq'],
@@ -1310,5 +1306,5 @@ theorem max_totalDegree_lt_sum_prime_totalDegree_of_three_term
 
 end MasonStothers
 
-end MvPolynomial
+end Cslib.ForMathlib.MvPolynomial
 end

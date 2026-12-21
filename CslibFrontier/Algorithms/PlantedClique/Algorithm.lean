@@ -73,6 +73,7 @@ public section
 namespace Cslib.Algorithms.PlantedClique
 
 open Finset Matrix IntegerPower
+open Cslib.ForMathlib.SimpleGraph (recoverCliqueByDegree)
 
 variable {n : ℕ}
 
@@ -88,7 +89,7 @@ variable {n : ℕ}
 
 /-- Recover a planted clique using integer matrix powers, rounding, and degree cleanup. -/
 @[expose] def recover (G : SimpleGraph (Fin n)) [DecidableRel G.Adj] (k : ℕ) : Finset (Fin n) :=
-  G.recoverCliqueByDegree k (approximateSet (signedAdjacency G) k)
+  recoverCliqueByDegree G k (approximateSet (signedAdjacency G) k)
 
 /-- Recovery is unchanged when its adjacency decision procedure is normalized to classical
 decidability. This transports recovery events across graph representations without unfolding

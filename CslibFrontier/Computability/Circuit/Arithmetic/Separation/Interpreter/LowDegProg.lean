@@ -34,6 +34,7 @@ namespace Cslib.Circuits.Arithmetic.Separation.Interpreter
 
 open Finset
 open Cslib.Circuits.Arithmetic.Separation.Interpreter.Tree
+open Cslib.ForMathlib.MvPolynomial (line coeff_line)
 
 open MvPolynomial in
 /-- **Paper: Lemma K.2.** Let a polynomial over `R` in the variables (place, symbol), with `n`

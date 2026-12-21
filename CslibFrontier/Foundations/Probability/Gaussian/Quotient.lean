@@ -53,6 +53,7 @@ noncomputable section
 
 open MeasureTheory Module ProbabilityTheory
 open Cslib.ForMathlib.QuotientAddGroup (map_withDensity_eq_withDensity_automorphize)
+open Cslib.ForMathlib.ZLattice (eventually_gaussianMass_dual_sub_one_le)
 open scoped ENNReal RealInnerProductSpace
 
 namespace ZLattice

@@ -21,15 +21,15 @@ rounding and is useful when converting asymptotic circuit or formula bounds into
 
 ## Main results
 
-* `Asymptotics.IsLittleO.eventually_mul_natCeil_two_rpow_le`: absorb fixed factors and rounding
-  into any positive exponential rate.
+* `Cslib.ForMathlib.Asymptotics.IsLittleO.eventually_mul_natCeil_two_rpow_le`: absorb fixed factors
+  and rounding into any positive exponential rate.
 -/
 
 public section
 
 open Filter
 
-namespace Asymptotics.IsLittleO
+namespace Cslib.ForMathlib.Asymptotics.IsLittleO
 
 /-- If an exponent is little-o of the input, fixed factors and natural ceiling rounding can be
 absorbed into every positive exponential rate. The exponent itself need not be nonnegative. -/
@@ -41,7 +41,7 @@ theorem eventually_mul_natCeil_two_rpow_le {e : ℕ → ℝ}
   have ht : Tendsto (fun n : ℕ => (2 : ℝ) ^ (ε / 2 * (n : ℝ))) atTop atTop :=
     (tendsto_rpow_atTop_of_base_gt_one 2 one_lt_two).comp
       ((tendsto_const_mul_atTop_of_pos (half_pos hε)).mpr tendsto_natCast_atTop_atTop)
-  filter_upwards [Cslib.ForMathlib.Asymptotics.IsLittleO.eventually_le_mul he (half_pos hε),
+  filter_upwards [eventually_le_mul he (half_pos hε),
     ht.eventually_ge_atTop ((a : ℝ) * (C + 1))] with n he' ha
   have hpow : (2 : ℝ) ^ e n ≤ (2 : ℝ) ^ (ε / 2 * (n : ℝ)) :=
     Real.rpow_le_rpow_of_exponent_le one_le_two he'
@@ -56,4 +56,4 @@ theorem eventually_mul_natCeil_two_rpow_le {e : ℕ → ℝ}
     _ ≤ (2 : ℝ) ^ (ε / 2 * (n : ℝ)) * (2 : ℝ) ^ (ε / 2 * (n : ℝ)) := by gcongr
     _ = (2 : ℝ) ^ (ε * (n : ℝ)) := by rw [← Real.rpow_add two_pos, ← add_mul, add_halves]
 
-end Asymptotics.IsLittleO
+end Cslib.ForMathlib.Asymptotics.IsLittleO

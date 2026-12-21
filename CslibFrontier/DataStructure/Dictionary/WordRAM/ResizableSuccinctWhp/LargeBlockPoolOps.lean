@@ -81,6 +81,7 @@ namespace Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp
 open Cslib.DataStructure
 open Cslib.DataStructure.WordRAM.Resizable
 open Finset
+open Cslib.ForMathlib.Function (update_update_apply_of_ne)
 
 namespace BlockPoolState
 
@@ -1237,7 +1238,7 @@ private theorem Balanced.rawPostAppend_tailInv {bp : BlockPoolState} (hbal : bp.
         Function.update_self, Function.update_self]
       exact ⟨ht_lt, hdm.1, rfl, Or.inl ⟨hv.blkTag_top, hdm.2⟩, rfl, rfl⟩
     · have hk_old : k < bp.r b' := by grind [Function.update_apply]
-      rw [Function.update_update_apply_of_ne fun ⟨he, hrke⟩ =>
+      rw [update_update_apply_of_ne fun ⟨he, hrke⟩ =>
         hrk_not_live k (he ▸ hk_old) (he ▸ hrke)]
       have htf := hv.tail_fwd b' hb' k hge hk_old
       have hne_t := ht_not_live b' hb' k hge hk_old
@@ -1272,7 +1273,7 @@ private theorem Balanced.rawPostAppend_tailInv {bp : BlockPoolState} (hbal : bp.
           exact ⟨h2, hge⟩
       obtain ⟨hbo, hrko, hge, hlt', htr⟩ := hv.tail_bwd P hP_le_old off hoff hdo hor_old
       rw [Function.update_of_ne hte, Function.update_of_ne hte,
-        Function.update_update_apply_of_ne fun ⟨h1, h2⟩ =>
+        update_update_apply_of_ne fun ⟨h1, h2⟩ =>
           hrk_not_live _ (h1 ▸ hlt') ((add_circOffset_mod hrko).trans h2)]
       exact ⟨hbo, hrko, hge, by grind [Function.update_apply], htr⟩
 
@@ -1420,7 +1421,7 @@ theorem Balanced.rawPostAppend_spec {bp : BlockPoolState} (hbal : bp.Balanced)
       unfold bktCount at hloc'
       omega
     rw [hf.head, hf.tailRing,
-      Function.update_update_apply_of_ne fun ⟨he, hrke⟩ => hrk_not_live k (he ▸ hk_r) (he ▸ hrke)]
+      update_update_apply_of_ne fun ⟨he, hrke⟩ => hrk_not_live k (he ▸ hk_r) (he ▸ hrke)]
     have htf := hv.tail_fwd b' hb' k (Nat.le_of_not_lt h2) hk_r
     dsimp only at htf
     unfold physOfTail

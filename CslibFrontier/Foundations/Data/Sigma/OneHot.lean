@@ -15,22 +15,22 @@ import Mathlib.Tactic.Common
 # One-hot encodings of dependent functions
 
 The one-hot encoding of a function `g : ∀ d, E d` is the family of bits indexed by the pairs
-`⟨d, e⟩`, with bit `⟨d, e⟩` set exactly when `g d = e` (`Pi.oneHot`). It is injective
-(`Pi.oneHot_injective`), and its range consists of the families with exactly one set bit over
-each point (`Pi.exists_oneHot_eq_iff`).
+`⟨d, e⟩`, with bit `⟨d, e⟩` set exactly when `g d = e` (`Cslib.ForMathlib.Pi.oneHot`). It is
+injective (`Cslib.ForMathlib.Pi.oneHot_injective`), and its range consists of the families with
+exactly one set bit over each point (`Cslib.ForMathlib.Pi.exists_oneHot_eq_iff`).
 
 ## Main definitions
 
-* `Pi.oneHot`.
+* `Cslib.ForMathlib.Pi.oneHot`.
 
 ## Main results
 
-* `Pi.oneHot_injective`, `Pi.exists_oneHot_eq_iff`.
+* `Cslib.ForMathlib.Pi.oneHot_injective`, `Cslib.ForMathlib.Pi.exists_oneHot_eq_iff`.
 -/
 
 public section
 
-namespace Pi
+namespace Cslib.ForMathlib.Pi
 
 variable {D : Type*} {E : D → Type*} [∀ d, DecidableEq (E d)]
 
@@ -58,4 +58,4 @@ theorem exists_oneHot_eq_iff (a : (Σ d, E d) → Bool) :
     · exact decide_eq_false fun h' => Bool.false_ne_true (he.symm.trans (h' ▸ hg d))
     · exact decide_eq_true (hu d e he).symm
 
-end Pi
+end Cslib.ForMathlib.Pi

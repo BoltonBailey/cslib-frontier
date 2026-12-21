@@ -18,13 +18,15 @@ import Mathlib.Algebra.BigOperators.Ring.Finset
 
 ## Main definitions
 
-`torusWeight` applies a linear projection to a weighted character summand.
+`Cslib.ForMathlib.FiniteField.torusWeight` applies a linear projection to a weighted character
+summand.
 
 ## Main results
 
-`coeff_eq_card_torus_guesses` expresses the projected coefficient modulo a nonzero
-modulus as the number of pairs of a torus point and a binary guess below its weight.
-The coefficient extraction itself is `Cslib.ForMathlib.FiniteField.coeff_eq_sum_torusEval_of_box`.
+`Cslib.ForMathlib.FiniteField.coeff_eq_card_torus_guesses` expresses the projected coefficient
+modulo a nonzero modulus as the number of pairs of a torus point and a binary guess below its
+weight. The coefficient extraction itself is
+`Cslib.ForMathlib.FiniteField.coeff_eq_sum_torusEval_of_box`.
 
 ## References
 
@@ -34,9 +36,7 @@ The coefficient extraction itself is `Cslib.ForMathlib.FiniteField.coeff_eq_sum_
 
 public section
 
-namespace FiniteField
-
-open Cslib.ForMathlib.FiniteField (torusEval torusMonomial coeff_eq_sum_torusEval_of_box)
+namespace Cslib.ForMathlib.FiniteField
 
 variable {k ι : Type*} [Field k] [Fintype k] [DecidableEq k] [Fintype ι] [DecidableEq ι]
 
@@ -65,4 +65,4 @@ theorem coeff_eq_card_torus_guesses (p : ℕ) [NeZero p] [Algebra (ZMod p) k]
   rw [coeff_eq_sum_torusEval_of_box V j hbox, Finset.mul_sum, Finset.mul_sum, map_sum]
   rfl
 
-end FiniteField
+end Cslib.ForMathlib.FiniteField

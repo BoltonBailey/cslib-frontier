@@ -41,6 +41,7 @@ public section
 namespace Cslib.Crypto.Protocols.UC
 
 open Cslib.BitString Cslib.Probability
+open Cslib.ForMathlib.Function (update_update_apply_of_ne)
 
 /-! ### Party-`1` coin lens and shared helpers -/
 
@@ -806,7 +807,7 @@ theorem bh_step_respondChal2 {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
           check2OkImp := fun j' h => (em (m = mId ∧ j' = j)).elim
             (fun ⟨hm', hj'⟩ => hm' ▸ hj' ▸ hrv ▸ Option.isSome_some)
             (fun hmj => (hInv.sess m).check2OkImp j'
-              (by simpa only [upd, Function.update_update_apply_of_ne hmj] using h)) }),
+              (by simpa only [upd, update_update_apply_of_ne hmj] using h)) }),
         hInv.openSound.of_setOpenedB2Loop (mulCheckReps κ) hB2,
         hInv.openTag.of_opened_has_user (fun i _ _ hx hlt =>
           setOpenedB2Loop_opened_of_has_user hx hlt ..) rfl rfl rfl rfl⟩
@@ -814,7 +815,7 @@ theorem bh_step_respondChal2 {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
     exact bh_p1_abort ((hInv.sess mId).reqInB 1 sp ((hInv.sess mId).p1ReqSub sp hq1)).1 hInv
       sS.hyb.p1.check1Ok (upd false)
       (fun m j' h => (em (m = mId ∧ j' = j)).elim (fun hmj => by simp [upd, hmj.1, hmj.2] at h)
-        (fun hmj => by simpa only [upd, Function.update_update_apply_of_ne hmj] using h)) rfl
+        (fun hmj => by simpa only [upd, update_update_apply_of_ne hmj] using h)) rfl
       (by simp only [hComMulSimNetP1, h1, h0, ↓reduceIte, hg, hch, hrv, hcr, upd])
       (fun ω => by simp only [hComMulNetHandle, hComMulNetP1, mkRealState, mkP1, h1, ↓reduceIte,
         hg, hch, hrv, Option.map_some, upd, realOuterEval_pure,

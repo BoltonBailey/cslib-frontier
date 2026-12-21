@@ -39,6 +39,7 @@ public section
 namespace Cslib.Circuits.Arithmetic.Separation.LowDegree
 
 open Finset MvPolynomial
+open Cslib.ForMathlib.MvPolynomial (line coeff_zero_line)
 
 variable {F : Type*} [CommRing F] {σ : Type*} {s : ℕ}
 

@@ -38,6 +38,7 @@ namespace Cslib.DataStructure.Dictionary.SuccinctWhp
 open Cslib.DataStructure.Dictionary
 open Cslib.DataStructure.Dictionary.FeistelQuotient
 open Finset
+open Cslib.ForMathlib.Function (update_update_apply_of_ne)
 open scoped BigOperators
 
 private theorem bufDelete_self_checkSlot_none {cTab bChar id rKey : ℕ} {tr : BufTrie}
@@ -68,7 +69,7 @@ private theorem BufMapRel.untag_one {M tag b₀ loc₀ : ℕ} {bktCnt : ℕ → 
     · simp at hm
     · rw [Function.update_of_ne hrk] at hm
       exact absurd ((hrel.2 rk b loc).mp hm).2.2.2.symm hrk
-  · rw [Function.update_update_apply_of_ne hbl]
+  · rw [update_update_apply_of_ne hbl]
     rcases eq_or_ne rk (rKeyOf b₀ loc₀) with rfl | hrk
     · simp only [Function.update_self, reduceCtorEq, false_iff]
       exact fun ⟨hb, hloc, hst, heq⟩ => hbl (hinj b hb loc hloc hst heq)
@@ -158,17 +159,17 @@ theorem epochTickStage3_spec {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
         fun b _ loc _ => by
         by_cases hbl : b = b₀ ∧ loc = loc₀
         · simp [fs', FastState.oldEp, oldEp, hs3, hbl.1, hbl.2, inLiveTree, hst₀]
-        · simp [fs', FastState.oldEp, oldEp, Function.update_update_apply_of_ne hbl]
+        · simp [fs', FastState.oldEp, oldEp, update_update_apply_of_ne hbl]
       have hne_ep := curEp_ne_oldEp hc.curEp_or
       have hc' : CoreFastInv c U V n_max θ fs' dict :=
         { hc with
           locState_active := fun b hb loc hloc => by
             by_cases hbl : b = b₀ ∧ loc = loc₀
             · simp [fs', hbl.1, hbl.2]
-            · simpa only [fs', Function.update_update_apply_of_ne hbl] using
+            · simpa only [fs', update_update_apply_of_ne hbl] using
                 hc.locState_active b hb loc hloc
           locState_inactive := fun b loc hnot =>
-            (Function.update_update_apply_of_ne (fun ⟨rfl, rfl⟩ => hnot ⟨hb₀, hl₀⟩)).trans
+            (update_update_apply_of_ne (fun ⟨rfl, rfl⟩ => hnot ⟨hb₀, hl₀⟩)).trans
               (hc.locState_inactive b loc hnot)
           live_fp_inj := fun b hb l₁ hl₁ l₂ hl₂ hin₁ hin₂ hfeq =>
             hc.live_fp_inj b hb l₁ hl₁ l₂ hl₂ ((hinL_pres b hb l₁ hl₁).symm.trans hin₁)
@@ -180,7 +181,7 @@ theorem epochTickStage3_spec {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
             have h2_orig {b l} (h2 : 2 ≤ fs'.locState b l) : 2 ≤ fs.locState b l := by
               by_cases hbl : b = b₀ ∧ l = loc₀
               · simp [fs', hbl.1, hbl.2] at h2
-              · simpa only [fs', Function.update_update_apply_of_ne hbl] using h2
+              · simpa only [fs', update_update_apply_of_ne hbl] using h2
             exact hc.rKey_buf_inj b₁ hb₁ l₁ hl₁ b₂ hb₂ l₂ hl₂ (h2_orig h2₁) (h2_orig h2₂) hrkeq
           bufCur_valid := by
             obtain ⟨hi_c, hn_c, cm, hvc, hrc⟩ := hc.bufCur_valid
@@ -192,7 +193,7 @@ theorem epochTickStage3_spec {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
             · rcases hbl with ⟨rfl, rfl⟩
               rw [Function.update_self, Function.update_self, hst₀]
               omega
-            · rw [Function.update_update_apply_of_ne hbl]
+            · rw [update_update_apply_of_ne hbl]
           bufOld_valid := by
             dsimp only [fs', FastState.oldEp, oldEp]
             simp only [hs3, Nat.reduceLeDiff, ↓reduceIte, Function.update_self]

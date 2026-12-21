@@ -50,6 +50,8 @@ public section
 namespace Cslib.Circuits.Arithmetic
 
 open MvPolynomial Finset
+open Cslib.ForMathlib.MvPolynomial (monomialExtension)
+open Cslib.ForMathlib.Pi (oneHot oneHot_apply oneHot_injective exists_oneHot_eq_iff)
 
 variable {R : Type*} [CommSemiring R]
 
@@ -104,7 +106,7 @@ variable {ι D Θ : Type*} [Fintype D] [DecidableEq D] {E : D → Type*} [∀ d,
 `(⟨d, e⟩, b)` about `g` says `g d = e` (for `b = true`) or `g d ≠ e`. -/
 @[expose] def domainClauseSum (lits : Θ → List ((ι ⊕ Σ d, E d) × Bool)) (wt : Θ → R)
     (x : ι → Bool) : R :=
-  ∑ g : ∀ d, E d, ∏ κ, if ∀ l ∈ lits κ, Sum.elim x (Pi.oneHot g) l.1 = l.2 then wt κ else 1
+  ∑ g : ∀ d, E d, ∏ κ, if ∀ l ∈ lits κ, Sum.elim x (oneHot g) l.1 = l.2 then wt κ else 1
 
 /-- The clauses of `lits`, then one clause per point that no value is taken, then one per pair of
 bits that both are set. -/
@@ -128,12 +130,12 @@ theorem domainClauseSum_eq_clauseSumWith (lits : Θ → List ((ι ⊕ Σ d, E d)
     (x : ι → Bool) :
     domainClauseSum lits wt x = clauseSumWith (oneHotLits lits) (oneHotWeights wt) x := by
   unfold domainClauseSum clauseSumWith
-  refine sum_of_injOn Pi.oneHot Pi.oneHot_injective.injOn (fun _ _ => mem_univ _) ?_ ?_
+  refine sum_of_injOn oneHot oneHot_injective.injOn (fun _ _ => mem_univ _) ?_ ?_
   · intro a _ ha
     rw [Fintype.prod_sum_type, Fintype.prod_sum_type]
     -- `a` is no one-hot encoding: some point has no set bit, or two
     obtain ⟨d, hd⟩ := not_forall.1 fun h : ∀ d, ∃! e, a ⟨d, e⟩ = true =>
-      ha (by simpa using (Pi.exists_oneHot_eq_iff a).2 h)
+      ha (by simpa using (exists_oneHot_eq_iff a).2 h)
     by_cases hex : ∃ e, a ⟨d, e⟩ = true
     · obtain ⟨e, he⟩ := hex
       obtain ⟨e', he', hne⟩ : ∃ e', a ⟨d, e'⟩ = true ∧ e' ≠ e := by
@@ -158,17 +160,17 @@ theorem domainClauseSum_eq_clauseSumWith (lits : Θ → List ((ι ⊕ Σ d, E d)
   · intro g _
     rw [Fintype.prod_sum_type, Fintype.prod_sum_type]
     have h1 : (∏ d : D, if ∀ l ∈ oneHotLits lits (.inr (.inl d)),
-          Sum.elim x (Pi.oneHot g) l.1 = l.2 then oneHotWeights (E := E) wt (.inr (.inl d)) else 1)
+          Sum.elim x (oneHot g) l.1 = l.2 then oneHotWeights (E := E) wt (.inr (.inl d)) else 1)
           = 1 :=
       prod_eq_one fun d _ => ite_eq_right fun h => by
         simpa using h (.inr ⟨d, g d⟩, false) (by simp [oneHotLits])
     have h2 : (∏ q : (Σ d, E d) × (Σ d, E d),
-          if ∀ l ∈ oneHotLits lits (.inr (.inr q)), Sum.elim x (Pi.oneHot g) l.1 = l.2 then
+          if ∀ l ∈ oneHotLits lits (.inr (.inr q)), Sum.elim x (oneHot g) l.1 = l.2 then
             oneHotWeights (E := E) wt (.inr (.inr q)) else 1) = 1 :=
       prod_eq_one <| by
         rintro ⟨⟨d, e⟩, ⟨d', e'⟩⟩ _
         split_ifs with h
-        · simp only [oneHotLits, List.forall_mem_cons, Sum.elim_inr, Pi.oneHot_apply,
+        · simp only [oneHotLits, List.forall_mem_cons, Sum.elim_inr, oneHot_apply,
             decide_eq_true_eq] at h
           obtain ⟨rfl, rfl, -⟩ := h
           refine ite_eq_right fun ⟨hd, hne⟩ => ?_
@@ -182,7 +184,7 @@ theorem domainClauseSum_eq_clauseSumWith (lits : Θ → List ((ι ⊕ Σ d, E d)
 theorem domainClauseSum_sumElim {Θ' : Type*} [Fintype Θ'] (lits : Θ → List ((ι ⊕ Σ d, E d) × Bool))
     (wt : Θ → R) (lits' : Θ' → List ((ι ⊕ Σ d, E d) × Bool)) (wt' : Θ' → R) (x : ι → Bool) (c : R)
     (h : ∀ g : ∀ d, E d,
-      (∏ κ, if ∀ l ∈ lits' κ, Sum.elim x (Pi.oneHot g) l.1 = l.2 then wt' κ else 1) = c) :
+      (∏ κ, if ∀ l ∈ lits' κ, Sum.elim x (oneHot g) l.1 = l.2 then wt' κ else 1) = c) :
     domainClauseSum (Sum.elim lits lits') (Sum.elim wt wt') x = domainClauseSum lits wt x * c := by
   unfold domainClauseSum
   rw [sum_mul]

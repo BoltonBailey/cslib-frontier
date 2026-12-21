@@ -33,6 +33,8 @@ public section
 namespace Cslib.Circuits.Arithmetic.Separation.LowDegree
 
 open Finset MvPolynomial
+open Cslib.ForMathlib.MvPolynomial (line line_X coeff_zero_line)
+open Cslib.ForMathlib.Polynomial (coeff_mul_succ)
 
 variable {F : Type*} [CommRing F] {σ : Type*} {s : ℕ}
 
@@ -76,7 +78,7 @@ theorem lem_lowdeg_chains [Fintype σ] (l : ℕ → MvPolynomial σ F)
           fun i => MvPolynomial.constantCoeff (l a) * lb i +
           MvPolynomial.constantCoeff (l b) * la i, fun u m => ?_⟩
         have e' : l n = l a * l b := e
-        rw [e', map_mul (line u), Polynomial.coeff_mul_succ, coeff_zero_line, coeff_zero_line, Ha,
+        rw [e', map_mul (line u), coeff_mul_succ, coeff_zero_line, coeff_zero_line, Ha,
             Hb]
         have h1 : ∀ X : Fin s → F, ∑ h, (MvPolynomial.constantCoeff (l a) * κb h +
           MvPolynomial.constantCoeff (l b) * κa h + (if h = ⟨n, hn⟩ then 1 else 0)) * X h =

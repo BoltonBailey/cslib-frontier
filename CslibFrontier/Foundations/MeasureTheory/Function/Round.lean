@@ -17,12 +17,15 @@ import Mathlib.MeasureTheory.Function.Floor
 
 ## Main results
 
-* `MeasureTheory.measurable_round`: nearest-integer rounding `round : ℝ → ℤ` is measurable.
+* `Cslib.ForMathlib.MeasureTheory.measurable_round`: nearest-integer rounding `round : ℝ → ℤ` is
+  measurable.
 -/
 
 public section
 
-namespace MeasureTheory
+namespace Cslib.ForMathlib.MeasureTheory
+
+open _root_.MeasureTheory
 
 /-- Nearest-integer rounding `round : ℝ → ℤ` is measurable. -/
 @[fun_prop]
@@ -32,4 +35,4 @@ theorem measurable_round : Measurable (round : ℝ → ℤ) := by
   exact (measurable_of_countable (fun n : ℤ => (n + 1) / 2)).comp
     (Int.measurable_floor.comp (measurable_const_mul 2))
 
-end MeasureTheory
+end Cslib.ForMathlib.MeasureTheory

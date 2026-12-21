@@ -21,15 +21,15 @@ This module bounds determinants of matrices of multivariate polynomials: a deter
 entries of total degree at most `d` has total degree at most the matrix size times `d`
 (`Cslib.ForMathlib.MvPolynomial.totalDegree_det_le`), and perturbing each entry only below degree
 `d` preserves all coefficients at or above that maximal determinant degree
-(`MvPolynomial.coeff_det_eq_of_totalDegree_sub_lt`), adapted from
+(`Cslib.ForMathlib.MvPolynomial.coeff_det_eq_of_totalDegree_sub_lt`), adapted from
 [lean-canny](https://github.com/edemaine/lean-canny/blob/970f28a5ecefc1327402ade16c068aa4b1b2c183/LeanCanny/CountingHierarchy/DeterminantTopDegree.lean).
 
 ## Main results
 
 * `Cslib.ForMathlib.MvPolynomial.totalDegree_det_le`: total-degree bound for determinants of
   polynomial matrices.
-* `MvPolynomial.coeff_det_eq_of_totalDegree_sub_lt`: top-degree coefficient stability for
-  determinants of polynomial matrices under lower-degree entry perturbations.
+* `Cslib.ForMathlib.MvPolynomial.coeff_det_eq_of_totalDegree_sub_lt`: top-degree coefficient
+  stability for determinants of polynomial matrices under lower-degree entry perturbations.
 -/
 
 public section
@@ -46,12 +46,6 @@ theorem totalDegree_det_le {R σ ι : Type*} [CommRing R] [Fintype ι] [Decidabl
   rw [Matrix.det_apply]
   total_degree
 
-end Cslib.ForMathlib.MvPolynomial
-
-namespace MvPolynomial
-
-open Finset Fintype
-
 section Determinant
 
 open scoped BigOperators
@@ -66,16 +60,16 @@ theorem coeff_det_eq_of_totalDegree_sub_lt {n : ℕ}
     (_hN : ∀ i j, (N i j).totalDegree ≤ d)
     (hd : ∀ i j, (M i j - N i j).totalDegree < d)
     (e : σ →₀ ℕ) (he : n * d ≤ e.degree) : M.det.coeff e = N.det.coeff e := by
-  rw [Matrix.det_apply, Matrix.det_apply, MvPolynomial.coeff_sum, MvPolynomial.coeff_sum]
+  rw [Matrix.det_apply, Matrix.det_apply, coeff_sum, coeff_sum]
   refine Finset.sum_congr rfl fun π _ => ?_
   simp only [AddMonoidAlgebra.coeff_smul, smul_apply]
   congr 1
-  exact Cslib.ForMathlib.MvPolynomial.coeff_prod_eq_of_top_degree_eq Finset.univ
+  exact coeff_prod_eq_of_top_degree_eq Finset.univ
     (fun j => M (π j) j) (fun j => N (π j) j) (fun _ => d)
     (fun j _ => hM (π j) j)
-    (fun j _ m hm => Cslib.ForMathlib.MvPolynomial.coeff_eq_of_totalDegree_sub_lt (hd (π j) j) hm)
+    (fun j _ m hm => coeff_eq_of_totalDegree_sub_lt (hd (π j) j) hm)
     e (by simpa using he)
 
 end Determinant
 
-end MvPolynomial
+end Cslib.ForMathlib.MvPolynomial

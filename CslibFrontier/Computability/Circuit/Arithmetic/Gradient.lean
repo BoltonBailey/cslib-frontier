@@ -95,6 +95,8 @@ public section
 
 namespace Cslib.Circuits
 
+open Cslib.ForMathlib.MvPolynomial (pderiv_psum_succ)
+
 universe u
 
 variable {C : Type u} {n : ℕ}

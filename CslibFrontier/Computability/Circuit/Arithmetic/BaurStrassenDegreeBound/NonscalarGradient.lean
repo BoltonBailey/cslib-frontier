@@ -51,6 +51,7 @@ bound and Baur–Strassen's `Ω(n log d)` lower bound for a single power sum `�
 public section
 
 open MvPolynomial
+open Cslib.ForMathlib.MvPolynomial (pderiv_psum_succ)
 
 namespace Cslib.Circuits
 

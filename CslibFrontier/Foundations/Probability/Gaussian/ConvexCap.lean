@@ -29,7 +29,8 @@ standard Gaussian vectors `(X₁, X₂)` from
    (which has dimension `k ≤ 3`) and zero-padding its coordinates into `ℝ³` represents `y₀, y₁, y₂`
    and the orthogonal projection of `x` as vectors in `ℝ³`. Under `stdGaussian`, the projections
    onto any finite orthonormal family are independent `N(0, 1)` variables
-   (`ProbabilityTheory.stdGaussian_map_inner_pi`), matching the first `k` coordinates of `N(0, I₃)`.
+   (`Cslib.ForMathlib.ProbabilityTheory.stdGaussian_map_inner_pi`), matching the first `k`
+   coordinates of `N(0, I₃)`.
 2. **Cross-product cap inequality.** In the `(e₀, e₁, e₂)` coordinates, any convex combination
    `c = w₀ c₀ + w₁ c₁ + w₂ c₂` (`wᵢ ≥ 0`, `∑ wᵢ = 1`) has norm at most `1` and inner product at
    least `κ` with the normalized projection `v ∈ S²` of `x`. If `c · g₁ = c · g₂ = 0` for the two
@@ -45,25 +46,22 @@ standard Gaussian vectors `(X₁, X₂)` from
 
 ## Main results
 
-* `ProbabilityTheory.stdGaussian_map_inner_pi`: projections of `stdGaussian E` onto a finite
-  orthonormal family have law `Measure.pi (fun _ => gaussianReal 0 1)`.
-* `ProbabilityTheory.measurableSet_convex_zero_three`: measurability of the event that `(0, 0)` is
-  a convex combination of three continuous planar functions.
-* `ProbabilityTheory.measureReal_stdGaussian_prod_convex_zero_le`: the planar origin-in-triangle
-  probability is at most `1 - κ` under `(stdGaussian E).prod (stdGaussian E)`.
-* `ProbabilityTheory.measureReal_pi_prod_convex_zero_le`: coordinatewise `Measure.pi`
-  specialization.
+* `Cslib.ForMathlib.ProbabilityTheory.stdGaussian_map_inner_pi`: projections of `stdGaussian E`
+  onto a finite orthonormal family have law `Measure.pi (fun _ => gaussianReal 0 1)`.
+* `Cslib.ForMathlib.ProbabilityTheory.measurableSet_convex_zero_three`: measurability of the event
+  that `(0, 0)` is a convex combination of three continuous planar functions.
+* `Cslib.ForMathlib.ProbabilityTheory.measureReal_stdGaussian_prod_convex_zero_le`: the planar
+  origin-in-triangle probability is at most `1 - κ` under `(stdGaussian E).prod (stdGaussian E)`.
+* `Cslib.ForMathlib.ProbabilityTheory.measureReal_pi_prod_convex_zero_le`: coordinatewise
+  `Measure.pi` specialization.
 -/
 
 public section
 
-open MeasureTheory ProbabilityTheory Real Set
-open Cslib.ForMathlib.ProbabilityTheory
-  (integrable_planarGaussianRadialWeight integral_Ioi_planarGaussianRadialWeight
-    measureReal_prod_gaussianReal_polar planarGaussianRadialWeight)
+open MeasureTheory _root_.ProbabilityTheory Real Set
 open scoped NNReal ENNReal RealInnerProductSpace
 
-namespace ProbabilityTheory
+namespace Cslib.ForMathlib.ProbabilityTheory
 
 /-! ### Finite orthonormal families under `stdGaussian` -/
 
@@ -700,4 +698,4 @@ theorem measureReal_pi_prod_convex_zero_le {ι : Type*} [Fintype ι]
   exact (hmp.measureReal_preimage hSm.nullMeasurableSet).trans_le
     (measureReal_stdGaussian_prod_convex_zero_le hx hy₀ hy₁ hy₂ hnorm₀ hnorm₁ hnorm₂)
 
-end ProbabilityTheory
+end Cslib.ForMathlib.ProbabilityTheory

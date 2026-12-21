@@ -22,8 +22,8 @@ No minimum smoothing parameter or small-tail assumption is introduced as a defin
 
 ## Main results
 
-* `ZLattice.eventually_gaussianMass_dual_sub_one_le`: the dual-gap criterion is eventually
-  satisfiable for every full-rank discrete lattice and every positive error tolerance.
+* `Cslib.ForMathlib.ZLattice.eventually_gaussianMass_dual_sub_one_le`: the dual-gap criterion is
+  eventually satisfiable for every full-rank discrete lattice and every positive error tolerance.
 
 ## References
 
@@ -37,10 +37,10 @@ public section
 
 noncomputable section
 
-open Module Filter
+open Module Filter _root_.ZLattice
 open scoped RealInnerProductSpace Topology
 
-namespace ZLattice
+namespace Cslib.ForMathlib.ZLattice
 
 variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
 variable [FiniteDimensional ℝ E] [MeasurableSpace E] [BorelSpace E]
@@ -72,4 +72,4 @@ theorem eventually_gaussianMass_dual_sub_one_le (ε : ℝ) (hε : 0 < ε) :
   filter_upwards [eventually_gt_atTop (0 : ℝ), hevent] with s hs hwidth
   exact ⟨hs, gaussianMass_dual_sub_one_le_of_gap L s hs a ha hgap ε hε hwidth.le⟩
 
-end ZLattice
+end Cslib.ForMathlib.ZLattice

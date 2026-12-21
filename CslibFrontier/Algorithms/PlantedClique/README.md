@@ -238,7 +238,8 @@ the specification total.
 comparison between selected and unselected scores. Ties are handled by the same stable
 selection operation throughout the proof.
 
-**Clean up by degrees.** `recoverEigenvector` applies `SimpleGraph.recoverCliqueByDegree`.
+**Clean up by degrees.** `recoverEigenvector` applies
+`Cslib.ForMathlib.SimpleGraph.recoverCliqueByDegree`.
 The threshold is represented as the exact integer inequality
 $3k\le4|N(v)\cap W|$, avoiding truncated natural-number division.
 

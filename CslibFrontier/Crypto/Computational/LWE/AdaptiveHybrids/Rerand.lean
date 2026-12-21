@@ -81,6 +81,7 @@ public section
 namespace Cslib.Crypto.LWE.AdaptiveHybrids
 
 open MeasureTheory ProbabilityTheory Matrix Real
+open Cslib.ForMathlib.MeasureTheory (measurable_round)
 open scoped ENNReal NNReal
 
 /-- Discrete measurable space on `ZMod q`. -/

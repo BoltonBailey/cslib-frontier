@@ -447,6 +447,7 @@ namespace Section_FormulaMagnificationStretchedExponential
 namespace CslibFrontierTests.FormulaMagnificationStretchedExponential
 
 open Cslib Cslib.Circuits Cslib.Circuits.Boolean Asymptotics Filter
+open Cslib.ForMathlib.Asymptotics.IsLittleO (eventually_mul_natCeil_two_rpow_le)
 
 -- The exponent is chosen before the constants, and a large value at zero is harmless.
 example :
@@ -463,7 +464,7 @@ example :
   obtain ⟨δ, hδ, he⟩ := hp.exists_pos_rpow_isLittleO
   refine ⟨δ, hδ, fun C hC a => ?_⟩
   simpa only [p, one_div, inv_mul_eq_div] using
-    he.eventually_mul_natCeil_two_rpow_le C hC a (ε := 1 / 2) (by norm_num)
+    eventually_mul_natCeil_two_rpow_le he C hC a (ε := 1 / 2) (by norm_num)
 
 -- The ceiling really rounds 5 * 2^(-1) up to 3; negative exponents are allowed.
 example :
@@ -479,7 +480,7 @@ example :
       (tendsto_natCast_atTop_atTop (R := ℝ))
   refine ⟨hceil, ?_⟩
   simpa only [hceil, Nat.reduceMul, Nat.cast_ofNat, one_div, inv_mul_eq_div] using
-    he.eventually_mul_natCeil_two_rpow_le 5 (by norm_num) 3 (ε := 1 / 4) (by norm_num)
+    eventually_mul_natCeil_two_rpow_le he 5 (by norm_num) 3 (ε := 1 / 4) (by norm_num)
 
 -- A concrete polynomial schedule gives N^(3/2) separators, including an actual yes-table.
 example :

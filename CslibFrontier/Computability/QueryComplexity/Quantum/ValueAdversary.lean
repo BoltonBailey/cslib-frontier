@@ -74,6 +74,7 @@ public section
 namespace Cslib.Quantum
 
 open Finset
+open Cslib.ForMathlib (two_mul_mul_le_of_sq_le_mul)
 
 section QuerySlice
 

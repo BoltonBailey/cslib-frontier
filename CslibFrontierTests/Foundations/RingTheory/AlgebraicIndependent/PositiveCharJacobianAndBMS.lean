@@ -33,7 +33,10 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.Foundations.RingTheory.AlgebraicIndependent.PositiveCharJacobianAndBMS
 
 open MvPolynomial
-open Cslib.ForMathlib.MvPolynomial (jacobianMatrix)
+open Cslib.ForMathlib.MvPolynomial (algebraicIndependent_iff_exists_jacobian_minor_ne_zero_of_charP
+  algebraicIndependent_of_exists_jacobian_minor_ne_zero bmsVandermondeHom
+  exists_bmsVandermondeHom_aeval_eq_zero_iff exists_coordFreezeHom_aeval_eq_zero_iff jacobianMatrix
+  max_totalDegree_lt_sum_prime_totalDegree_of_three_term)
 
 private local instance : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
 private local instance : Fact (Nat.Prime 5) := ⟨by decide⟩

@@ -50,6 +50,7 @@ public section
 namespace Cslib.Circuits.Arithmetic.Separation.Tape
 
 open Finset
+open Cslib.ForMathlib.Pi (oneHot)
 
 variable {F : Type*} [CommSemiring F] {Γ S Q : Type} [DecidableEq Γ] [DecidableEq S]
   [DecidableEq Q]
@@ -150,13 +151,13 @@ namespace RunBit
 variable (x : Fin N × Option Γ → Bool) (g : RunAssignment Γ S Q n t M)
 
 @[simp] theorem elim_letter (τ : Fin t) (a : Letter S (Fin n) Γ) :
-    Sum.elim x (Pi.oneHot g) (letter τ a) = decide (g.letter τ = a) := rfl
+    Sum.elim x (oneHot g) (letter τ a) = decide (g.letter τ = a) := rfl
 @[simp] theorem elim_state (τ : Fin (t + 1)) (q : Q) :
-    Sum.elim x (Pi.oneHot g) (state τ q) = decide (g.state τ = q) := rfl
+    Sum.elim x (oneHot g) (state τ q) = decide (g.state τ = q) := rfl
 @[simp] theorem elim_place (z : Ch S (Fin n)) (τ : Fin (t + 1)) (m : Fin M) :
-    Sum.elim x (Pi.oneHot g) (place z τ m) = decide (g.place z τ = m) := rfl
+    Sum.elim x (oneHot g) (place z τ m) = decide (g.place z τ = m) := rfl
 @[simp] theorem elim_content (s : S) (p : Fin M) (y : Option Γ) :
-    Sum.elim x (Pi.oneHot g) (content s p y) = decide (g.content s p = y) := rfl
+    Sum.elim x (oneHot g) (content s p y) = decide (g.content s p = y) := rfl
 
 end RunBit
 
@@ -293,7 +294,7 @@ variable (i e : Q) (x : Fin N × Option Γ → Bool) (g : RunAssignment Γ S Q n
 /-- No forbidding clause in force has all its literals true. -/
 @[expose] def RespectsRules : Prop :=
   ∀ r : RunRule Γ S n t M, r.InForce →
-    ¬ ∀ l ∈ ruleLits (N := N) i e r, Sum.elim x (Pi.oneHot g) l.1 = l.2
+    ¬ ∀ l ∈ ruleLits (N := N) i e r, Sum.elim x (oneHot g) l.1 = l.2
 
 @[local simp] private theorem not_forall_mem_dite_singleton {α : Type*} {P : Prop} [Decidable P]
     {a : P → α} {R : α → Prop} :
@@ -355,7 +356,7 @@ end Rules
 theorem prod_stepLits [Fintype Γ] [Fintype S] [Fintype Q] (mu : Letter S (Fin n) Γ → Matrix Q Q F)
     (x : Fin N × Option Γ → Bool) (g : RunAssignment Γ S Q n t M) :
     (∏ r : RunStep Γ S Q n t, if ∀ l ∈ stepLits (M := M) (N := N) r,
-        Sum.elim x (Pi.oneHot g) l.1 = l.2 then mu r.letter r.src r.dst else 1) =
+        Sum.elim x (oneHot g) l.1 = l.2 then mu r.letter r.src r.dst else 1) =
       ∏ τ, mu (g.letter τ) (g.state τ.castSucc) (g.state τ.succ) := by
   rw [← (RunStep.equivProd Γ S Q n t).symm.prod_comp, Fintype.prod_prod_type]
   exact prod_congr rfl fun τ _ => (prod_eq_single (g.letter τ, g.state τ.castSucc, g.state τ.succ)
@@ -367,7 +368,7 @@ open scoped Classical in
 `0` otherwise. -/
 theorem prod_ruleLits [Fintype Γ] [Fintype S] (i e : Q) (x : Fin N × Option Γ → Bool)
     (g : RunAssignment Γ S Q n t M) :
-    (∏ r : RunRule Γ S n t M, if ∀ l ∈ ruleLits i e r, Sum.elim x (Pi.oneHot g) l.1 = l.2 then
+    (∏ r : RunRule Γ S n t M, if ∀ l ∈ ruleLits i e r, Sum.elim x (oneHot g) l.1 = l.2 then
       (if r.InForce then (0 : F) else 1) else 1) =
         if Good i e x g.letter g.state g.place g.content then 1 else 0 := by
   split_ifs with hg
@@ -390,6 +391,7 @@ public section
 namespace Cslib.Circuits.Arithmetic.Separation.Tape
 
 open Finset
+open Cslib.ForMathlib.Pi (oneHot)
 
 theorem Ch.card (S : Type) [Fintype S] (n : ℕ) :
     Fintype.card (Ch S (Fin n)) = 2 * Fintype.card S + n := by
@@ -489,6 +491,7 @@ public section
 namespace Cslib.Circuits.Arithmetic.Separation.Tape
 
 open Finset
+open Cslib.ForMathlib.Pi (oneHot)
 
 variable {F : Type*} [CommRing F] {Γ S Q : Type} [DecidableEq Γ] [DecidableEq S] {n t M N : ℕ}
 

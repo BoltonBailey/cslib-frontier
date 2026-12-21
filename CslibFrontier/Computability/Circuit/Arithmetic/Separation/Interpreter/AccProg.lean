@@ -273,6 +273,7 @@ theorem ht_accK : (accK M m N γ k lam).ht ≤ 3 * M + m + 4 := by
 end names
 
 open Cslib.Circuits.Arithmetic.Separation.LowDegree MvPolynomial in
+open Cslib.ForMathlib.MvPolynomial (line) in
 /-- **The program computes the part of degree at most `d` of a polynomial with a small circuit.** -/
 theorem accF_kv {M m N d s : ℕ} {p : MvPolynomial (Fin N × Option Bool) R}
     (hp : ComputedWithin p s) (hs : s ≤ 2 ^ M)

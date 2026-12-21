@@ -31,6 +31,7 @@ namespace Cslib.Algorithms.PlantedClique
 
 open Finset Matrix IntegerPower
 open Cslib.ForMathlib.LinearMap (half_sq_le_norm_apply_sq)
+open Cslib.ForMathlib.SimpleGraph (recoverCliqueByDegree_eq_of_overlap)
 open scoped RealInnerProductSpace
 
 variable {n : ℕ}
@@ -92,7 +93,7 @@ theorem recover_eq_of_opNorm_le (G : SimpleGraph (Fin n)) [DecidableRel G.Adj]
     recover G S.card = S := by
   have hS : S.Nonempty := Finset.card_pos.mp (by omega)
   have hmiss := approximateSet_overlap _ S hS (isHermitian_signedAdjacency G) hnoise
-  exact G.recoverCliqueByDegree_eq_of_overlap rfl
+  exact recoverCliqueByDegree_eq_of_overlap G rfl
     (card_approximateSet _ (by simpa only [Fintype.card_fin] using Finset.card_le_univ S)) hclique
     (by omega) (fun v hv => by have := hdegree v hv; omega)
 

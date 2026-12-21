@@ -21,15 +21,18 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.ClauseSum
 
 open Cslib.Circuits.Arithmetic MvPolynomial
+open Cslib.ForMathlib.MvPolynomial (totalDegree_monomialExtension_le
+  eval_indicator_monomialExtension)
+open Cslib.ForMathlib.Pi (oneHot exists_oneHot_eq_iff)
 
 /-- The one-hot encoding of `g : Unit → Fin 3` with `g () = 1` sets only the bit `⟨(), 1⟩`. -/
-example : Pi.oneHot (E := fun _ : Unit => Fin 3) (fun _ => 1) ⟨(), 1⟩ = true ∧
-    Pi.oneHot (E := fun _ : Unit => Fin 3) (fun _ => 1) ⟨(), 2⟩ = false := by
+example : oneHot (E := fun _ : Unit => Fin 3) (fun _ => 1) ⟨(), 1⟩ = true ∧
+    oneHot (E := fun _ : Unit => Fin 3) (fun _ => 1) ⟨(), 2⟩ = false := by
   decide
 
 /-- A family of bits on `Unit × Fin 3` with two set bits is no one-hot encoding. -/
-example : ¬ ∃ g, Pi.oneHot (E := fun _ : Unit => Fin 3) g = fun p => decide (p.2 ≠ 0) := by
-  rw [Pi.exists_oneHot_eq_iff]
+example : ¬ ∃ g, oneHot (E := fun _ : Unit => Fin 3) g = fun p => decide (p.2 ≠ 0) := by
+  rw [exists_oneHot_eq_iff]
   intro h
   obtain ⟨e, -, he⟩ := h ()
   have h1 := he 1 (by decide)
