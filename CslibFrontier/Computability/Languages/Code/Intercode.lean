@@ -32,6 +32,9 @@ languages of one-letter words.
 * `Cslib.Language.IsMIntercodeOfIndex`, `Cslib.Language.IsMIntercode`: `m`-intercodes of index `n`
   and `m`-intercodes.
 
+The separating witnesses `{00}` and `{01, 10}` are not given in the chapter, which states the
+separations of p. 555 without proof.
+
 ## Main results
 
 * `isIntercode_one_iff`: the intercodes of index `1` are the comma-free languages (p. 554).
@@ -48,6 +51,17 @@ languages of one-letter words.
   infix code (p. 555), for any two distinct letters `0, 1`; hence it is not comma-free, and
   `𝓛_{inter_1} ⊊ 𝓛_{inter_2}`.
 * `isMIntercode_one_iff`: `𝓛_{1-inter} = Q` (p. 555).
+* `IsMIntercode.isNCode_two`, `isNCode_two_not_isMIntercode_one`: `𝓛_{1-inter} ⊊ 𝓛_{2-code}`,
+  witnessed by `{00}` (p. 555).
+* `IsMIntercode.isBiprefix`, `isBiprefix_not_isMIntercode_two`: `𝓛_{2-inter} ⊊ 𝓛_b ∩ Q`,
+  witnessed by `{01, 10}` (p. 555).
+* `isNDependenceSystem_setOf_not_isMIntercodeOfIndex`, `isNDependenceSystem_setOf_not_isMIntercode`:
+  `D_{m-inter_n}` and `D_{m-inter}` are `(m + 1)`-dependence systems (p. 555).
+* `IsIntercode.isMIntercodeOfIndex`, `IsMIntercodeOfIndex.of_le`, `IsMIntercodeOfIndex.mono`,
+  `IsMIntercodeOfIndex.isMIntercode`, `IsMIntercode.of_le`: the inclusions drawn in Fig. 6.2.
+  Their properness is not formalized, except for the cases above and
+  `isIntercode_two_not_isInfixFree`; the chapter gives no witness family for
+  `𝓛_{inter_n} ⊊ 𝓛_{inter_{n+1}}` with `n ≥ 2`.
 * `isMIntercodeOfIndex_iff_isMIndependent` and `isMIntercodeOfIndex_iff`: `𝓛_{m-inter_n}` is
   `𝓛_{m+1,{D_{inter_n}}}`, and by Theorem 7.5(b) the hierarchy `𝓛_{m-inter_n}` collapses to
   `𝓛_{inter_n}` at `m = 2n + 1` (pp. 566–567, Fig. 6.2).
@@ -62,7 +76,7 @@ public section
 
 namespace Cslib.Language
 
-open Cslib.Combinatorics.Words (IsPrimitive)
+open Cslib.Combinatorics.Words (IsPrimitive isPrimitive_of_count_eq_one)
 open InformationTheory
 
 variable {α : Type*} {K L : Set (List α)} {n : ℕ}
@@ -79,6 +93,12 @@ index `n`* if it consists of nonempty words and no product of `n + 1` words of `
 theorem IsIntercode.anti (hK : IsIntercode n K) (hLK : L ⊆ K) : IsIntercode n L :=
   ⟨fun h => hK.1 (hLK h), fun us vs hus hvs huL hvL =>
     hK.2 us vs hus hvs (fun u hu => hLK (huL u hu)) (fun v hv => hLK (hvL v hv))⟩
+
+/-- The empty language is an intercode of every index. -/
+theorem isIntercode_empty (n : ℕ) : IsIntercode n (∅ : Set (List α)) :=
+  ⟨by simp, fun us _ hus _ huK => by
+    obtain ⟨u, _, rfl⟩ := List.exists_cons_of_length_eq_add_one hus
+    exact absurd (huK u (by simp)) (by simp)⟩
 
 /-- [JurgensenKonstantinidis1997, §6, p. 554]: the intercodes of index `1` are the comma-free
 codes. -/
@@ -386,9 +406,7 @@ theorem isMIntercode_one_iff : IsMIntercode 1 K ↔ ∀ w ∈ K, IsPrimitive w :
     exact hn.isPrimitive rfl
   · refine ⟨1, ?_⟩
     rcases Set.encard_le_one_iff_eq.mp hL with rfl | ⟨w, rfl⟩
-    · exact ⟨by simp, fun us vs hus _ huK => by
-        obtain ⟨u, us', rfl⟩ := List.exists_cons_of_length_eq_add_one hus
-        exact absurd (huK u (by simp)) (by simp)⟩
+    · exact isIntercode_empty 1
     · exact (isIntercode_singleton_iff one_ne_zero).mpr (h w (by simpa using hLK))
 
 /-- [JurgensenKonstantinidis1997, §7, p. 566]: `𝓛_{m-inter_n} = 𝓛_{m+1,{D_{inter_n}}}`. -/
@@ -410,5 +428,102 @@ theorem isMIntercodeOfIndex_iff {m : ℕ} (hm : 2 * n + 1 ≤ m) :
     isMIndependent_iff_exists_notMem (n := fun _ => 2 * n + 2)
       (fun _ => isNDependenceSystem_intercodeDependent n) (by simp; omega)]
   simp [intercodeDependent]
+
+/-- `𝓛_{m-inter} = 𝓛_{m+1,𝔻}` for the family `𝔻 = (D_{inter_n})_{n ∈ ℕ}`. This is the analogue
+for `m`-intercodes of the identity `𝓛_{m-inter_n} = 𝓛_{m+1,{D_{inter_n}}}` that
+[JurgensenKonstantinidis1997, §7, p. 566] states for a fixed index; the chapter does not state
+it. -/
+theorem isMIntercode_iff_isMIndependent {m : ℕ} :
+    IsMIntercode m K ↔ IsMIndependent (m + 1) (fun n => intercodeDependent (α := α) n) K := by
+  simp only [IsMIntercode, IsMIndependent, intercodeDependent, Set.mem_ofPred_eq, not_not]
+  refine forall₂_congr fun L _ => imp_congr_left ?_
+  rw [Nat.cast_add, Nat.cast_one]
+  exact (ENat.lt_add_one_iff (by simp)).symm
+
+/-- [JurgensenKonstantinidis1997, §6, p. 555]: `D_{m-inter_n}` is an `(m + 1)`-dependence
+system. -/
+theorem isNDependenceSystem_setOf_not_isMIntercodeOfIndex (m n : ℕ) :
+    IsNDependenceSystem (m + 1) {L : Set (List α) | ¬ IsMIntercodeOfIndex m n L} := by
+  simp_rw [isMIntercodeOfIndex_iff_isMIndependent]
+  exact isNDependenceSystem_setOf_not_isMIndependent ⟨(), fun h => h (isIntercode_empty n)⟩
+
+/-- [JurgensenKonstantinidis1997, §6, p. 555]: `D_{m-inter}` is an `(m + 1)`-dependence
+system. -/
+theorem isNDependenceSystem_setOf_not_isMIntercode (m : ℕ) :
+    IsNDependenceSystem (m + 1) {L : Set (List α) | ¬ IsMIntercode m L} := by
+  simp_rw [isMIntercode_iff_isMIndependent]
+  exact isNDependenceSystem_setOf_not_isMIndependent ⟨0, fun h => h (isIntercode_empty 0)⟩
+
+/-- [JurgensenKonstantinidis1997, Fig. 6.2]: `𝓛_{inter_n} ⊆ 𝓛_{m-inter_n}`. -/
+theorem IsIntercode.isMIntercodeOfIndex {m : ℕ} (hK : IsIntercode n K) :
+    IsMIntercodeOfIndex m n K :=
+  fun _ hL _ => hK.anti hL
+
+/-- [JurgensenKonstantinidis1997, Fig. 6.2]: `𝓛_{m-inter_n} ⊆ 𝓛_{m'-inter_n}` for `m' ≤ m`. -/
+theorem IsMIntercodeOfIndex.of_le {m m' : ℕ} (h : IsMIntercodeOfIndex m n K) (hm : m' ≤ m) :
+    IsMIntercodeOfIndex m' n K :=
+  fun L hL hc => h L hL (hc.trans (by exact_mod_cast hm))
+
+/-- [JurgensenKonstantinidis1997, Fig. 6.2]: `𝓛_{m-inter_n} ⊆ 𝓛_{m-inter_{n'}}` for `n ≤ n'`. -/
+theorem IsMIntercodeOfIndex.mono {m n' : ℕ} (h : IsMIntercodeOfIndex m n K) (hn : n ≤ n') :
+    IsMIntercodeOfIndex m n' K :=
+  fun L hL hc => (h L hL hc).mono hn
+
+/-- [JurgensenKonstantinidis1997, Fig. 6.2]: `𝓛_{m-inter_n} ⊆ 𝓛_{m-inter}`. -/
+theorem IsMIntercodeOfIndex.isMIntercode {m : ℕ} (h : IsMIntercodeOfIndex m n K) :
+    IsMIntercode m K :=
+  fun L hL hc => ⟨n, h L hL hc⟩
+
+/-- [JurgensenKonstantinidis1997, Fig. 6.2]: `𝓛_{m-inter} ⊆ 𝓛_{m'-inter}` for `m' ≤ m`. -/
+theorem IsMIntercode.of_le {m m' : ℕ} (h : IsMIntercode m K) (hm : m' ≤ m) : IsMIntercode m' K :=
+  fun L hL hc => h L hL (hc.trans (by exact_mod_cast hm))
+
+/-- [JurgensenKonstantinidis1997, §6, p. 555, and Fig. 6.2]: `𝓛_{1-inter} ⊆ 𝓛_{2-code}`, since
+`𝓛_{1-inter} = Q` (`isMIntercode_one_iff`). The inclusion is proper by
+`isNCode_two_not_isMIntercode_one`. -/
+theorem IsMIntercode.isNCode_two (h : IsMIntercode 1 K) : IsNCode 2 K :=
+  isNCode_two_setOf_isPrimitive.anti fun w hw => isMIntercode_one_iff.mp h w hw
+
+/-- [JurgensenKonstantinidis1997, §6, p. 555]: `𝓛_{1-inter} ⊊ 𝓛_{2-code}`, witnessed by `{00}`
+for any letter `0`. -/
+theorem isNCode_two_not_isMIntercode_one (a : α) :
+    IsNCode 2 ({[a, a]} : Set (List α)) ∧ ¬ IsMIntercode 1 ({[a, a]} : Set (List α)) := by
+  refine ⟨isNCode_two_iff.mpr ⟨by simp, by simp⟩, fun h => ?_⟩
+  exact (isMIntercode_one_iff.mp h _ rfl).2 1 (by simp) (by simp) (by simp)
+
+/-- [JurgensenKonstantinidis1997, §6, p. 555, and Fig. 6.2]: `𝓛_{2-inter} ⊆ 𝓛_b ∩ Q`: every
+`2`-intercode is a bifix code of primitive words. For distinct `x, y ∈ K`, the intercode `{x, y}`
+is prefix- and suffix-free. The inclusion is proper by `isBiprefix_not_isMIntercode_two`. -/
+theorem IsMIntercode.isBiprefix (h : IsMIntercode 2 K) :
+    IsBiprefix K ∧ ∀ w ∈ K, IsPrimitive w := by
+  have hpair {x y : List α} (hx : x ∈ K) (hy : y ∈ K) : ∃ n, IsIntercode n {x, y} :=
+    h {x, y} (Set.insert_subset_iff.mpr ⟨hx, by simpa using hy⟩)
+      ((Set.encard_insert_le _ _).trans (by simp; norm_num))
+  refine ⟨⟨fun x hx y hy hxy => ?_, fun x hx y hy hxy => ?_⟩,
+    isMIntercode_one_iff.mp (h.of_le one_le_two)⟩
+  · obtain ⟨n, hn⟩ := hpair hx hy
+    exact hn.isPrefixFree x (by simp) y (by simp) hxy
+  · obtain ⟨n, hn⟩ := hpair hx hy
+    exact hn.isSuffixFree x (by simp) y (by simp) hxy
+
+/-- [JurgensenKonstantinidis1997, §6, p. 555]: `𝓛_{2-inter} ⊊ 𝓛_b ∩ Q`, witnessed by `{01, 10}`
+for any two distinct letters `0 = a` and `1 = b`: it is a bifix code of primitive words, but
+`(01)ⁿ⁺¹ = 0 (10)ⁿ 1` shows that it is not an intercode of any index. -/
+theorem isBiprefix_not_isMIntercode_two {a b : α} (hab : a ≠ b) :
+    IsBiprefix ({[a, b], [b, a]} : Set (List α)) ∧
+      (∀ w ∈ ({[a, b], [b, a]} : Set (List α)), IsPrimitive w) ∧
+      ¬ IsMIntercode 2 ({[a, b], [b, a]} : Set (List α)) := by
+  classical
+  have hlen : ∀ w ∈ ({[a, b], [b, a]} : Set (List α)), w.length = 2 := by simp
+  refine ⟨⟨fun x hx y hy hxy => hxy.eq_of_length (by rw [hlen x hx, hlen y hy]),
+    fun x hx y hy hxy => hxy.eq_of_length (by rw [hlen x hx, hlen y hy])⟩, ?_, fun h => ?_⟩
+  · simp only [Set.mem_insert_iff, Set.mem_singleton_iff, forall_eq_or_imp, forall_eq]
+    exact ⟨isPrimitive_of_count_eq_one (a := a) (by simp [hab.symm]),
+      isPrimitive_of_count_eq_one (a := a) (by simp [hab.symm])⟩
+  obtain ⟨n, hn⟩ := h _ subset_rfl ((Set.encard_insert_le _ _).trans (by simp; norm_num))
+  exact hn.2 (List.replicate (n + 1) [a, b]) (List.replicate n [b, a]) (by simp) (by simp)
+    (fun u hu => by simp [List.eq_of_mem_replicate hu])
+    (fun u hu => by simp [List.eq_of_mem_replicate hu]) [a] [b] (by simp) (by simp)
+    (flatten_replicate_succ_append [a] [b] n)
 
 end Cslib.Language
