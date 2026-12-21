@@ -114,8 +114,11 @@ two words have the same remainder exactly when their difference is a codeword. -
 theorem syndrome_eq_iff_sub_mem_codewords (x y : BitString (k + p.log2)) :
     syndrome hp (equivBitVec x) = syndrome hp (equivBitVec y) ↔
       x - y ∈ codewords hp k := by
-  rw [syndrome_eq_iff_xor_mem_range hp, mem_codewords_iff, BitString.sub_eq_add,
+  rw [syndrome_eq_iff_encode_extract hp, mem_codewords_iff, BitString.sub_eq_add,
     ← equivBitVec_add]
+  refine ⟨fun h => ⟨_, h⟩, ?_⟩
+  rintro ⟨m, hm⟩
+  rw [← hm, systematic]
 
 /-- All remainder values are attainable. Thus perfectness is equivalent to a complete,
 unambiguous table of errors indexed by the `p.log2`-bit remainder. -/
