@@ -36,8 +36,6 @@ tail combined with an `m`-th moment peeling bound valid simultaneously on `G ∪
 
 * `Cslib.Circuits.Boolean.RossmanClique.isSpread_heavyTerms`: `heavyTerms` preserves spreadness up
   to a factor `1 / τ`.
-* `Cslib.Circuits.Boolean.RossmanClique.bernProb_uniform_petal_le_half`: extended Janson lower tail
-  for a uniform-size petal family.
 * `Cslib.Circuits.Boolean.RossmanClique.bernProb_pairJanson_bad_le`: moment-method paired Janson
   bound for `G ∪ E_X`.
 * `Cslib.Circuits.Boolean.RossmanClique.bernProb_heavy_witness_bad_le`: lower-tail witness bound
@@ -323,33 +321,6 @@ private theorem bernExpect_lightBad_pow_le {s E_X : Finset (Edge n)} {p γ M_lo 
   simpa only [empty_subset, ↓reduceIte, one_mul, card_empty, pow_zero] using
     haux m le_rfl ∅ (empty_subset s) (by simp)
 
-open scoped Classical in
-/-- Extended Janson lower tail for a uniform-size `e`-petal family `B` inside `s` whose nonempty
-extension sums are bounded by `M_lo`:
-`Pr[#(B.filter (· ⊆ G)) ≤ (#B * p ^ e) / 2] ≤ exp(-(#B * p ^ e) / (8 * (1 + 2 ^ e * M_lo)))`. -/
-theorem bernProb_uniform_petal_le_half {s : Finset (Edge n)} {B : Finset (Finset (Edge n))}
-    {p M_lo : ℝ} {e : ℕ}
-    (hp0 : 0 ≤ p) (hp1 : p ≤ 1) (hM0 : 0 ≤ M_lo)
-    (hBs : ∀ P ∈ B, P ⊆ s) (he : ∀ P ∈ B, P.card = e)
-    (hBlo : ∀ S : Finset (Edge n), S.Nonempty → extSum p B S ≤ M_lo) :
-    bernProb s p (fun G => ((B.filter (· ⊆ G)).card : ℝ) ≤ ((B.card : ℝ) * p ^ e) / 2) ≤
-      Real.exp (-((B.card : ℝ) * p ^ e) / (8 * (1 + (2 : ℝ) ^ e * M_lo))) := by
-  have hsum_eq : ∑ P ∈ B, p ^ P.card = (B.card : ℝ) * p ^ e := by
-    rw [sum_congr rfl fun P hP => by rw [he P hP], sum_const, nsmul_eq_mul]
-  rw [← hsum_eq]
-  refine bernProb_card_filter_subset_le_half hp0 hp1 (by positivity) hBs fun P hP => ?_
-  rw [← he P hP]
-  refine sum_pow_sdiff_le_two_pow_mul hp0 hM0 (fun Q hQ hQP => ?_) fun S _ ⟨Q, hQ⟩ => ?_
-  · simp only [mem_filter, mem_erase] at hQ
-    exact hQ.1.1 (eq_of_subset_of_card_le hQP (by rw [he Q hQ.1.2, he P hP]))
-  · simp only [mem_filter] at hQ
-    have hSn : S.Nonempty := ne_empty_iff_nonempty.mp fun h =>
-      hQ.1.2 (disjoint_iff_inter_eq_empty.mpr (by
-        rw [inter_comm]
-        exact hQ.2.trans h))
-    exact (extSum_mono_left hp0 ((filter_subset _ _).trans (erase_subset _ _)) S).trans
-      (hBlo S hSn)
-
 /-- **Paired Janson lemma**: outside a bad event of probability at most
 `exp (-μ / (8 * (1 + 2^e * M_lo))) + (2 ^ (2 * c + 4) * θ) ^ m`, if no heavy term holds in
 `G ∪ E_X`, then some petal `P ∈ B` satisfies `P ⊆ G` (hence `P ⊆ G ∪ E_X`) and
@@ -433,18 +404,15 @@ theorem bernProb_heavy_witness_bad_le {s : Finset (Edge n)} {p M_lo τ : ℝ} {e
   set B' := B.filter fun P => B₀ ∈ D P
   have hμ'_ge : τ * ((B.card : ℝ) * p ^ e) ≤ (B'.card : ℝ) * p ^ e := by
     nlinarith [(mem_filter.mp hB₀).2, pow_nonneg hp0 e]
-  have hzero : bernProb s p (fun G => ∀ P ∈ B, B₀ ∈ D P → ¬P ⊆ G) ≤
-      bernProb s p (fun G => ((B'.filter (· ⊆ G)).card : ℝ) ≤ ((B'.card : ℝ) * p ^ e) / 2) :=
-    bernProb_mono hp0 hp1 fun G _ hG => by
-      rw [filter_eq_empty_iff.mpr fun P hP hPG =>
-        hG P (mem_filter.mp hP).1 (mem_filter.mp hP).2 hPG, card_empty, Nat.cast_zero]
-      positivity
-  have hj := bernProb_uniform_petal_le_half hp0 hp1 hM0
-    (fun P hP => hBs P (mem_filter.mp hP).1)
-    (fun P hP => he P (mem_filter.mp hP).1)
+  have hcongr : bernProb s p (fun G => ∀ P ∈ B, B₀ ∈ D P → ¬P ⊆ G) =
+      bernProb s p (fun G => ∀ P ∈ B', ¬P ⊆ G) :=
+    bernProb_congr fun G _ => by simp only [B', mem_filter, and_imp]
+  have hj := bernProb_uniform_petal_forall_not_subset_le hp0 hp1 hM0
+    (fun P hP => hBs P (mem_filter.mp hP).1) (fun P hP => he P (mem_filter.mp hP).1)
     (fun S hS => (extSum_mono_left hp0 (filter_subset (fun P => B₀ ∈ D P) B) S).trans (hBlo S hS))
-  refine hzero.trans (hj.trans (Real.exp_le_exp.mpr ?_))
-  rw [div_le_div_iff_of_pos_right (by positivity)]
-  linarith
+  refine (hcongr ▸ hj).trans (Real.exp_le_exp.mpr ?_)
+  rw [div_le_div_iff₀ (by positivity) (by positivity)]
+  nlinarith [mul_nonneg (Nat.cast_nonneg B'.card) (pow_nonneg hp0 e),
+    show (0 : ℝ) < 1 + (2 : ℝ) ^ e * M_lo by positivity]
 
 end Cslib.Circuits.Boolean.RossmanClique

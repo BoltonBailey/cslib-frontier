@@ -12,14 +12,10 @@ public import Mathlib.Data.Finset.Powerset
 public import Mathlib.Data.Fintype.Powerset
 public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Basic.Real.Basic
+import CslibFrontier.Foundations.Combinatorics.BernoulliSubset
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Analysis.Complex.Exponential
 import Mathlib.Analysis.Complex.ExponentialBounds
-import Mathlib.Combinatorics.SetFamily.HarrisKleitman
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -124,78 +120,22 @@ theorem card_avoiders_mul_le_card_filter (x : ℕ → Finset U) (K : ℕ)
       (1 / 2 : ℝ) ^ #(x j \ x K) ≤ 1 / 2) :
     (#(avoiders x K) : ℝ) * (1 / 2) ^ (#(x K) + 1) ≤
       #((avoiders x K).filter (x K ⊆ ·)) := by
-  set s := x K
-  set C := (range K).filter (fun j => ¬ Disjoint (x j) s)
-  set D : Finset (Finset U) := univ.filter fun y => ∀ j < K, Disjoint (x j) s → ¬ x j ⊆ y
-  have hAD : avoiders x K ⊆ D := by
-    intro y hy
-    simp only [mem_filter, mem_univ, true_and, D] at hy ⊢
-    exact fun j hj _ => hy j hj
-  have hD : ∀ y, y ∈ D ↔ y \ s ∈ D := by
-    intro y
-    simp only [mem_filter, mem_univ, true_and, D]
-    refine forall₂_congr fun j _ => imp_congr_right fun hj => not_congr ?_
-    rw [subset_sdiff]
-    exact (and_iff_left hj).symm
-  have hDlow : IsLowerSet (D : Set (Finset U)) := by
-    intro a b hba ha
-    simp only [coe_filter, mem_univ, true_and, Set.mem_ofPred_eq, D] at ha ⊢
-    exact fun j hj hjs hsub => ha j hj hjs (hsub.trans hba)
-  -- the fraction of `D` containing `s`
-  have hDs : (#(D.filter (s ⊆ ·)) : ℝ) = #D * (1 / 2) ^ #s := by
-    have := card_filter_subset_mul_two_pow hD
-    rw [one_div, inv_pow, ← div_eq_mul_inv, eq_div_iff (by positivity)]
-    exact_mod_cast this
-  -- the overlapping pairs, by Harris–Kleitman
-  have hpair : ∀ j ∈ C, (#(D ∩ univ.filter (s ∪ x j ⊆ ·)) : ℝ) ≤
-      #D * (1 / 2) ^ #s * (1 / 2) ^ #(x j \ s) := by
-    intro j _
-    set B : Finset (Finset U) := univ.filter (s ∪ x j ⊆ ·)
-    have hup : IsUpperSet (B : Set (Finset U)) := fun a b hab ha => by
-      simp only [B, coe_filter, mem_univ, true_and, Set.mem_ofPred_eq] at ha ⊢
-      exact ha.trans hab
-    have hHK : (2 : ℝ) ^ Fintype.card U * #(D ∩ B) ≤ #D * #B := by
-      exact_mod_cast hDlow.card_inter_le_finset hup
-    have hcnt : (#B : ℝ) * 2 ^ (#s + #(x j \ s)) = 2 ^ Fintype.card U := by
-      rw [← card_union_of_disjoint disjoint_sdiff, union_sdiff_self_eq_union]
-      exact_mod_cast card_filter_subset_univ_mul_two_pow (s ∪ x j)
-    have hpow : (1 / 2 : ℝ) ^ #s * (1 / 2) ^ #(x j \ s) * 2 ^ (#s + #(x j \ s)) = 1 := by
-      rw [← pow_add, ← mul_pow]; norm_num
-    refine le_of_mul_le_mul_left (hHK.trans_eq ?_) (by positivity : (0 : ℝ) < 2 ^ Fintype.card U)
-    rw [← hcnt]
-    linear_combination -((#D : ℝ) * #B) * hpow
-  -- the subsets of `D` containing `s` either avoid all earlier sets or contain an overlapping one
-  have hcover : D.filter (s ⊆ ·) ⊆
-      (avoiders x K).filter (s ⊆ ·) ∪ C.biUnion fun j => D ∩ univ.filter (s ∪ x j ⊆ ·) := by
-    intro y hy
-    simp only [mem_filter, mem_univ, true_and, D] at hy
-    by_cases hA : ∀ k < K, ¬ x k ⊆ y
-    · exact mem_union_left _ (by simp only [mem_filter, mem_univ, true_and]; exact ⟨hA, hy.2⟩)
-    · push Not at hA
-      obtain ⟨k, hk, hsub⟩ := hA
-      have hdisj : ¬ Disjoint (x k) s := fun h => hy.1 k hk h hsub
-      refine mem_union_right _ (mem_biUnion.mpr ⟨k, ?_, ?_⟩)
-      · simp only [mem_filter, mem_range, C]; exact ⟨hk, hdisj⟩
-      · simp only [mem_inter, mem_filter, mem_univ, true_and, D]
-        exact ⟨hy.1, union_subset hy.2 hsub⟩
-  have hcard := card_le_card hcover
-  have hcard' : (#(D.filter (s ⊆ ·)) : ℝ) ≤ (#((avoiders x K).filter (s ⊆ ·)) : ℝ) +
-      ∑ j ∈ C, (#D : ℝ) * (1 / 2) ^ #s * (1 / 2) ^ #(x j \ s) := by
-    refine (Nat.cast_le.mpr hcard).trans ?_
-    refine (Nat.cast_le.mpr (card_union_le _ _)).trans ?_
-    push_cast
-    gcongr
-    refine (Nat.cast_le.mpr card_biUnion_le).trans ?_
-    push_cast
-    exact sum_le_sum hpair
-  rw [← mul_sum, hDs] at hcard'
-  have hpos : (0 : ℝ) ≤ #D * (1 / 2) ^ #s := by positivity
-  have hle : (#D : ℝ) * (1 / 2) ^ #s * (1 / 2) ≤ #((avoiders x K).filter (s ⊆ ·)) := by
-    cast_nlinarith [card_le_card hAD, mul_le_mul_of_nonneg_left hK hpos]
-  calc (#(avoiders x K) : ℝ) * (1 / 2) ^ (#s + 1)
-      = #(avoiders x K) * (1 / 2) ^ #s * (1 / 2) := by rw [pow_succ, mul_assoc]
-    _ ≤ #D * (1 / 2) ^ #s * (1 / 2) := by gcongr
-    _ ≤ _ := hle
+  have hstep := Cslib.Combinatorics.BernoulliSubset.bernProb_subset_and_forall_not_subset_ge
+    (s := (univ : Finset U)) (p := 1 / 2) (θ := 1 / 2) (by norm_num) (by norm_num)
+    x K (subset_univ _) hK
+  rw [Cslib.Combinatorics.BernoulliSubset.bernProb_half,
+    Cslib.Combinatorics.BernoulliSubset.bernProb_half, powerset_univ, card_univ] at hstep
+  have hfilt : (univ : Finset (Finset U)).filter (fun y => x K ⊆ y ∧ ∀ j < K, ¬x j ⊆ y) =
+      (avoiders x K).filter (x K ⊆ ·) := by
+    ext y
+    simp only [avoiders, mem_filter, mem_univ, true_and, and_comm]
+  rw [hfilt] at hstep
+  have hpos : (0 : ℝ) < (2 : ℝ) ^ Fintype.card U := by positivity
+  have hmul := mul_le_mul_of_nonneg_right hstep hpos.le
+  rw [div_mul_cancel₀ _ hpos.ne', mul_div_assoc', div_mul_cancel₀ _ hpos.ne'] at hmul
+  rw [pow_succ]
+  dsimp only [avoiders]
+  linarith
 
 /-- **The greedy Janson bound.** If each `x k` overlaps the earlier sets only a little, at most a
 `∏ₖ (1 - 2 ^ (-#(x k) - 1))` fraction of the subsets of `U` contain none of
@@ -205,23 +145,15 @@ theorem card_filter_forall_not_subset_le (x : ℕ → Finset U) (K : ℕ)
       (1 / 2 : ℝ) ^ #(x j \ x k) ≤ 1 / 2) :
     (#((univ : Finset (Finset U)).filter fun y => ∀ k < K, ¬ x k ⊆ y) : ℝ) ≤
       2 ^ Fintype.card U * ∏ k ∈ range K, (1 - (1 / 2 : ℝ) ^ (#(x k) + 1)) := by
-  induction K with
-  | zero => simp [Fintype.card_finset]
-  | succ K ih =>
-    have hstep := card_avoiders_mul_le_card_filter x K (hx K (Nat.lt_succ_self K))
-    have hsplit : avoiders x (K + 1) = (avoiders x K).filter (¬ x K ⊆ ·) := by
-      ext y
-      simp only [mem_filter, mem_univ, true_and, Nat.lt_succ_iff_lt_or_eq, or_imp, forall_and,
-        forall_eq]
-    have hsum := card_filter_add_card_filter_not (s := avoiders x K) (x K ⊆ ·)
-    have hfac : (0 : ℝ) ≤ 1 - (1 / 2 : ℝ) ^ (#(x K) + 1) := by
-      rw [sub_nonneg]; exact pow_le_one₀ (by norm_num) (by norm_num)
-    have ih' := ih fun k hk => hx k (Nat.lt_succ_of_lt hk)
-    change (#(avoiders x (K + 1)) : ℝ) ≤ _
-    rw [hsplit, prod_range_succ, ← mul_assoc]
-    calc (#((avoiders x K).filter (¬ x K ⊆ ·)) : ℝ)
-        ≤ #(avoiders x K) * (1 - (1 / 2 : ℝ) ^ (#(x K) + 1)) := by cast_nlinarith
-      _ ≤ _ := mul_le_mul_of_nonneg_right ih' hfac
+  have h := Cslib.Combinatorics.BernoulliSubset.bernProb_forall_not_subset_le_prod
+    (s := (univ : Finset U)) (p := 1 / 2) (θ := 1 / 2)
+    (by norm_num) (by norm_num) x K (fun _ _ => subset_univ _) hx
+  rw [Cslib.Combinatorics.BernoulliSubset.bernProb_half, powerset_univ, card_univ,
+    div_le_iff₀ (by positivity)] at h
+  refine h.trans_eq ?_
+  rw [mul_comm]
+  congr 1
+  exact prod_congr rfl fun k _ => by rw [pow_succ]; ring
 
 /-! ### Forbidding arbitrary patterns -/
 

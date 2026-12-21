@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.RossmanClique.Density
+public import CslibFrontier.Foundations.Combinatorics.BernoulliSubset
 import CslibFrontier.Foundations.Data.Finset.SumSubadd
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -17,7 +18,7 @@ import Mathlib.Tactic.Positivity
 # Extension-spread positive DNFs, pair DNFs, and reduction
 
 This module defines the gate approximators used in Rossman's constant-depth `k`-clique lower
-bound [Rossman2008]: purely positive DNFs (`PosDNF`), extension-spreadness (`extSum`, `weightSum`,
+bound [Rossman2008]: purely positive DNFs (`PosDNF`), extension-spreadness (`weightSum`,
 `IsSpread`), conditioned reduction (`reduceDNF`), pair DNFs (`PairDNF`, `PairTerm`,
 `SignedPairDNF`), well-formedness (`PairDNF.WellFormed`), and the planted-clique smallness
 invariants (`SmallOn`, `PairDNF.SmallOn`), together with the core fiberwise peeling bounds.
@@ -27,7 +28,8 @@ invariants (`SmallOn`, `PairDNF.SmallOn`), together with the core fiberwise peel
 * `Cslib.Circuits.Boolean.RossmanClique.PosDNF`: purely positive DNF of edge-set conjunctions.
 * `Cslib.Circuits.Boolean.RossmanClique.PosDNF.eval`: semantic evaluation of a `PosDNF`.
 * `Cslib.Circuits.Boolean.RossmanClique.PosDNF.BoundedIn`: width and support bound on a `PosDNF`.
-* `Cslib.Circuits.Boolean.RossmanClique.extSum`, `weightSum`, `IsSpread`: extension-sum spreadness.
+* `Cslib.Circuits.Boolean.RossmanClique.weightSum`, `IsSpread`: total weight and
+  extension-sum spreadness (using `Cslib.Combinatorics.BernoulliSubset.extSum`).
 * `Cslib.Circuits.Boolean.RossmanClique.reduceDNF`: conditioning a `PosDNF` modulo an edge set.
 * `Cslib.Circuits.Boolean.RossmanClique.PairDNF`, `PairTerm`, `SignedPairDNF`: paired DNF
   approximators and their signed Boolean wrappers.
@@ -36,8 +38,6 @@ invariants (`SmallOn`, `PairDNF.SmallOn`), together with the core fiberwise peel
 
 ## Main results
 
-* `Cslib.Circuits.Boolean.RossmanClique.sum_pow_sdiff_le_two_pow_mul`: fiberwise powerset peeling
-  bound for `p ^ #(A \ E)` sums.
 * `Cslib.Circuits.Boolean.RossmanClique.sum_sdiff_not_subset_le`, `sum_sdiff_all_le`: peeling
   bounds for `(p, γ)`-spread families.
 * `Cslib.Circuits.Boolean.RossmanClique.isSpread_reduceDNF`: reducing a `(p, γ)`-spread DNF modulo
@@ -52,7 +52,7 @@ public section
 
 namespace Cslib.Circuits.Boolean.RossmanClique
 
-open Finset Cslib.BitString.Graph
+open Finset Cslib.BitString.Graph Cslib.Combinatorics.BernoulliSubset
 
 variable {n : ℕ}
 
@@ -82,10 +82,6 @@ theorem PosDNF.eval_mono {D : PosDNF n} {G₁ G₂ : Finset (Edge n)} (h : G₁ 
 @[expose] def PosDNF.BoundedIn (E : Finset (Edge n)) (r : ℕ) (D : PosDNF n) : Prop :=
   ∀ A ∈ D, A.Nonempty ∧ A.card ≤ r ∧ A ⊆ E
 
-/-- Extension sum `∑_{A ∈ D, T ⊂ A} p ^ #(A \ T)`. -/
-@[expose] def extSum (p : ℝ) (D : PosDNF n) (T : Finset (Edge n)) : ℝ :=
-  ∑ A ∈ D.filter (T ⊂ ·), p ^ (A \ T).card
-
 /-- Total weight `∑_{A ∈ D} p ^ #A`. -/
 @[expose] def weightSum (p : ℝ) (D : PosDNF n) : ℝ :=
   ∑ A ∈ D, p ^ A.card
@@ -101,11 +97,6 @@ spread weights each strict superset `A ⊃ T` by `p ^ #(A \ T)` directly. -/
 theorem extSum_nonneg {p : ℝ} (hp0 : 0 ≤ p) (D : PosDNF n) (T : Finset (Edge n)) :
     0 ≤ extSum p D T :=
   sum_nonneg fun _ _ => pow_nonneg hp0 _
-
-/-- `extSum` is monotone in the DNF family when `0 ≤ p`. -/
-theorem extSum_mono_left {p : ℝ} (hp0 : 0 ≤ p) {D₁ D₂ : PosDNF n} (h : D₁ ⊆ D₂)
-    (T : Finset (Edge n)) : extSum p D₁ T ≤ extSum p D₂ T :=
-  sum_le_sum_of_subset_of_nonneg (filter_subset_filter _ h) fun _ _ _ => pow_nonneg hp0 _
 
 /-- A `(p, γ)`-spread family of nonempty terms has total weight at most `γ`. -/
 theorem weightSum_le_of_isSpread {p γ : ℝ} {D : PosDNF n} (hD : ∀ A ∈ D, A.Nonempty)
@@ -199,27 +190,6 @@ theorem sum_pow_sdiff_filter_subset_le (p : ℝ) (D : PosDNF n) (E : Finset (Edg
     sum_const, nsmul_eq_mul, mul_one]
   exact_mod_cast (card_le_card fun _ hA => mem_powerset.mpr (mem_filter.mp hA).2).trans_eq
     (card_powerset E)
-
-/-- Fiberwise peeling over `E.powerset`: if no member of `D'` is contained in `E` and every
-nonempty fiber `T = A ∩ E` has strict extension sum bounded by `M`, then
-`∑ A ∈ D', p ^ #(A \ E) ≤ 2 ^ #E * M`. -/
-theorem sum_pow_sdiff_le_two_pow_mul {p M : ℝ} (hp0 : 0 ≤ p) (hM0 : 0 ≤ M)
-    {D' : PosDNF n} {E : Finset (Edge n)} (hnsub : ∀ A ∈ D', ¬A ⊆ E)
-    (hbound : ∀ T ∈ E.powerset, (D'.filter (fun A => A ∩ E = T)).Nonempty → extSum p D' T ≤ M) :
-    ∑ A ∈ D', p ^ (A \ E).card ≤ (2 : ℝ) ^ E.card * M := by
-  rw [← sum_fiberwise_of_maps_to (g := fun A => A ∩ E) (t := E.powerset)
-    (fun _ _ => mem_powerset.mpr inter_subset_right)]
-  refine (sum_le_sum fun T hT => ?_).trans_eq
-    (by rw [sum_const, card_powerset, nsmul_eq_mul, Nat.cast_pow, Nat.cast_ofNat])
-  by_cases hne : (D'.filter (fun A => A ∩ E = T)).Nonempty
-  · rw [sum_congr (g := fun A => p ^ (A \ T).card) rfl fun A hA => by
-      rw [← (mem_filter.mp hA).2, sdiff_inter_self_left]]
-    refine (sum_le_sum_of_subset_of_nonneg (fun A hA => by
-      simp only [mem_filter] at hA ⊢
-      exact ⟨hA.1, Finset.ssubset_iff_subset_ne.mpr ⟨hA.2 ▸ inter_subset_left,
-        fun heq => hnsub A hA.1 (heq ▸ hA.2 ▸ inter_subset_right)⟩⟩)
-      fun _ _ _ => pow_nonneg hp0 _).trans (hbound T hT hne)
-  · simp [not_nonempty_iff_eq_empty.mp hne, hM0]
 
 /-- Peeling lemma: for a `(p, γ)`-spread family `D`, summing `p ^ #(A \ E)` over `A ∈ D` not
 contained in `E` gives at most `2 ^ #E * γ`. -/

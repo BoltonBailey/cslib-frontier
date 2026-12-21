@@ -63,7 +63,7 @@ public section
 
 namespace Cslib.Circuits.Boolean.RossmanClique
 
-open Finset Cslib.BitString.Graph
+open Finset Cslib.BitString.Graph Cslib.Combinatorics.BernoulliSubset
 
 variable {n : ℕ}
 

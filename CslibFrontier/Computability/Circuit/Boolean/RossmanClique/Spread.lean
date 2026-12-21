@@ -21,14 +21,13 @@ This umbrella module re-exports the four submodules implementing the gate approx
 combinatorial/probabilistic engines for Rossman's constant-depth `k`-clique lower
 bound [Rossman2008]:
 
-* `Spread.Basic`: positive DNFs (`PosDNF`), extension-spreadness (`extSum`, `weightSum`,
-  `IsSpread`), conditioned reduction (`reduceDNF`), pair DNFs (`PairDNF`, `PairTerm`,
-  `SignedPairDNF`), well-formedness (`PairDNF.WellFormed`), smallness (`SmallOn`,
-  `PairDNF.SmallOn`), and fiberwise powerset peeling bounds.
+* `Spread.Basic`: positive DNFs (`PosDNF`), extension-spreadness (`weightSum`, `IsSpread`, using
+  `Cslib.Combinatorics.BernoulliSubset.extSum`), conditioned reduction (`reduceDNF`), pair DNFs
+  (`PairDNF`, `PairTerm`, `SignedPairDNF`), well-formedness (`PairDNF.WellFormed`), smallness
+  (`SmallOn`, `PairDNF.SmallOn`), and spread peeling bounds.
 * `Spread.PairedJanson`: heavy/light splitting (`heavyTerms`), spreadness preservation
-  (`isSpread_heavyTerms`), the extended Janson lower tail (`bernProb_uniform_petal_le_half`),
-  the moment-method paired Janson bound (`bernProb_pairJanson_bad_le`), and heavy-term witness
-  bounds (`bernProb_heavy_witness_bad_le`).
+  (`isSpread_heavyTerms`), the moment-method paired Janson bound (`bernProb_pairJanson_bad_le`),
+  and heavy-term witness bounds (`bernProb_heavy_witness_bad_le`).
 * `Spread.Shrink`: vertex-subsampling DNF restriction (`restrictPosDNF`,
   `eval_restrictPosDNF_iff`) and the `m`-th moment shrink lemma (`shrinkConst`,
   `shrink_extSum_bad_prob_le`).

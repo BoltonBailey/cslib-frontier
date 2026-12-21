@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.RossmanClique.Spread.Basic
 import CslibFrontier.Foundations.Data.Finset.SumSubadd
-import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -59,7 +58,7 @@ public section
 
 namespace Cslib.Circuits.Boolean.RossmanClique
 
-open Finset Cslib.BitString.Graph
+open Finset Cslib.BitString.Graph Cslib.Combinatorics.BernoulliSubset
 
 variable {n : ℕ}
 
