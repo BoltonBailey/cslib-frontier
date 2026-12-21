@@ -76,55 +76,39 @@ def nnfOfDeMorgan {n : ℕ} : Formula signature n → DMFormula n
     | .and => .and (nnfOfDeMorgan (args 0)) (nnfOfDeMorgan (args 1))
     | .or => .or (nnfOfDeMorgan (args 0)) (nnfOfDeMorgan (args 1))
 
+private theorem gate_const_eq {n : ℕ} (c : Bool) (args : Fin 0 → Formula signature n) :
+    Formula.gate (Op.const c) args = Formula.const c :=
+  congrArg (Formula.gate _) (funext fun j => j.elim0)
+
 /-- Semantic preservation of `nnfOfDeMorgan`. -/
 theorem eval_nnfOfDeMorgan {n : ℕ} (F : Formula signature n) (x : BitString n) :
     (nnfOfDeMorgan F).eval x = F.eval interpretation x := by
   induction F with
-  | input i => simp [nnfOfDeMorgan]
+  | input _ => simp [nnfOfDeMorgan]
   | gate op args ih =>
     cases op with
-    | const c =>
-      have heq : Formula.gate (Op.const c) args = Formula.const c :=
-        congrArg (Formula.gate _) (funext fun j => j.elim0)
-      rw [heq, Formula.eval_const]
-      simp [nnfOfDeMorgan, Formula.const]
+    | const c => rw [gate_const_eq, Formula.eval_const]; rfl
     | not =>
-      rw [Formula.gate_not_eq, Formula.eval_not]
-      change (nnfOfDeMorgan (args 0)).dual.eval x = _
-      rw [DMFormula.eval_dual, ih 0]
-    | and =>
-      rw [Formula.gate_and_eq, Formula.eval_and]
-      change (DMFormula.and (nnfOfDeMorgan (args 0)) (nnfOfDeMorgan (args 1))).eval x = _
-      simp [ih 0, ih 1]
-    | or =>
-      rw [Formula.gate_or_eq, Formula.eval_or]
-      change (DMFormula.or (nnfOfDeMorgan (args 0)) (nnfOfDeMorgan (args 1))).eval x = _
-      simp [ih 0, ih 1]
+      dsimp only [nnfOfDeMorgan]
+      simp [Formula.gate_not_eq, ih 0]
+    | and | or =>
+      dsimp only [nnfOfDeMorgan]
+      simp [Formula.gate_and_eq, Formula.gate_or_eq, ih 0, ih 1]
 
 /-- Exact leaf-size preservation of `nnfOfDeMorgan`. -/
 theorem leafSize_nnfOfDeMorgan {n : ℕ} (F : Formula signature n) :
     (nnfOfDeMorgan F).leafSize = F.leafSize := by
   induction F with
-  | input i => simp [nnfOfDeMorgan]
+  | input _ => rfl
   | gate op args ih =>
     cases op with
-    | const c =>
-      have heq : Formula.gate (Op.const c) args = Formula.const c :=
-        congrArg (Formula.gate _) (funext fun j => j.elim0)
-      rw [heq]
-      simp [nnfOfDeMorgan, Formula.const]
+    | const c => rw [gate_const_eq]; rfl
     | not =>
-      rw [Formula.gate_not_eq, Formula.leafSize_not]
-      change (nnfOfDeMorgan (args 0)).dual.leafSize = _
-      rw [DMFormula.leafSize_dual, ih 0]
-    | and =>
-      rw [Formula.gate_and_eq, Formula.leafSize_and]
-      change (DMFormula.and (nnfOfDeMorgan (args 0)) (nnfOfDeMorgan (args 1))).leafSize = _
-      simp [ih 0, ih 1]
-    | or =>
-      rw [Formula.gate_or_eq, Formula.leafSize_or]
-      change (DMFormula.or (nnfOfDeMorgan (args 0)) (nnfOfDeMorgan (args 1))).leafSize = _
-      simp [ih 0, ih 1]
+      dsimp only [nnfOfDeMorgan]
+      simp [Formula.gate_not_eq, ih 0]
+    | and | or =>
+      dsimp only [nnfOfDeMorgan]
+      simp [Formula.gate_and_eq, Formula.gate_or_eq, ih 0, ih 1]
 
 /-- Token-level negation corresponding to `DMFormula.dual`. -/
 @[expose]
@@ -145,18 +129,9 @@ def negateNnfToks (toks : List NnfTok) : List NnfTok :=
 theorem nnfToTokens_dual {n : ℕ} (F : DMFormula n) :
     nnfToTokens F.dual = negateNnfToks (nnfToTokens F) := by
   induction F with
-  | const c => cases c <;> rfl
-  | lit i p => cases p <;> rfl
-  | and A B ihA ihB =>
-    simp only [DMFormula.dual, nnfToTokens, negateNnfToks, List.map_cons, List.map_append,
-      negateNnfTok] at ihA ihB ⊢
-    rw [ihA, ihB]
-    rfl
-  | or A B ihA ihB =>
-    simp only [DMFormula.dual, nnfToTokens, negateNnfToks, List.map_cons, List.map_append,
-      negateNnfTok] at ihA ihB ⊢
-    rw [ihA, ihB]
-    rfl
+  | const c | lit _ c => cases c <;> rfl
+  | and _ _ ihA ihB | or _ _ ihA ihB =>
+    simp [nnfToTokens, negateNnfToks, negateNnfTok, ihA, ihB]
 
 /-- Stack step converting canonical Polish-prefix `FormulaToken`s to `NnfTok` lists
 (right-to-left). -/
@@ -187,24 +162,16 @@ private theorem foldl_toNnfStep_eq {n : ℕ} (F : Formula signature n)
     (stk : List (List NnfTok)) :
     F.tokens.reverse.foldl toNnfStep stk = nnfToTokens (nnfOfDeMorgan F) :: stk := by
   induction F generalizing stk with
-  | input i => rfl
+  | input _ => rfl
   | gate op args ih =>
     cases op with
-    | const c =>
-      have heq : Formula.gate (Op.const c) args = Formula.const c :=
-        congrArg (Formula.gate _) (funext fun j => j.elim0)
-      rw [heq]
-      cases c <;> rfl
+    | const c => rw [gate_const_eq]; cases c <;> rfl
     | not =>
-      rw [Formula.gate_not_eq]
-      change (FormulaToken.not :: (args 0).tokens).reverse.foldl toNnfStep stk =
-        nnfToTokens (nnfOfDeMorgan (args 0)).dual :: stk
-      rw [List.reverse_cons, List.foldl_append, ih 0 stk, List.foldl_cons, List.foldl_nil]
-      simp only [toNnfStep, nnfToTokens_dual]
+      simp [Formula.tokens, nnfOfDeMorgan, List.foldl_append, ih 0 stk, toNnfStep,
+        nnfToTokens_dual]
     | and | or =>
-      simp only [Formula.tokens, nnfOfDeMorgan, List.reverse_cons, List.reverse_append,
-        List.foldl_append, ih 1 stk, ih 0 _, List.foldl_cons, List.foldl_nil]
-      rfl
+      simp [Formula.tokens, nnfOfDeMorgan, List.foldl_append, ih 1 stk, ih 0 _, toNnfStep,
+        nnfToTokens]
 
 /-- `formulaTokensToNnf F.tokens` produces `nnfToTokens (nnfOfDeMorgan F)`. -/
 theorem formulaTokensToNnf_eq {n : ℕ} (F : Formula signature n) :
@@ -223,42 +190,22 @@ theorem le_length_encDeMorganFormula (x : Σ n, Formula signature n) :
     | input _ => simp [Formula.tokens]
     | gate op args ih =>
       cases op with
-      | const c =>
-        have heq : Formula.gate (Op.const c) args = Formula.const c :=
-          congrArg (Formula.gate _) (funext fun j => j.elim0)
-        rw [heq]
-        simp [Formula.const, Formula.tokens]
+      | const c => rw [gate_const_eq]; simp [Formula.const, Formula.tokens]
       | not =>
-        rw [Formula.gate_not_eq, Formula.leafSize_not]
-        change (args 0).leafSize ≤ (FormulaToken.not :: (args 0).tokens).length
         have := ih 0
-        simp only [List.length_cons]
+        rw [Formula.gate_not_eq, Formula.leafSize_not]
+        simp [Formula.not, Formula.tokens]
         omega
-      | and =>
-        rw [Formula.gate_and_eq, Formula.leafSize_and]
-        change (args 0).leafSize + (args 1).leafSize ≤
-          (FormulaToken.and :: ((args 0).tokens ++ (args 1).tokens)).length
-        have h0 := ih 0
-        have h1 := ih 1
-        simp only [List.length_cons, List.length_append]
+      | and | or =>
+        have := ih 0
+        have := ih 1
+        simp [Formula.gate_and_eq, Formula.gate_or_eq, Formula.tokens]
         omega
-      | or =>
-        rw [Formula.gate_or_eq, Formula.leafSize_or]
-        change (args 0).leafSize + (args 1).leafSize ≤
-          (FormulaToken.or :: ((args 0).tokens ++ (args 1).tokens)).length
-        have h0 := ih 0
-        have h1 := ih 1
-        simp only [List.length_cons, List.length_append]
-        omega
-  have htoks_len : x.2.tokens.length ≤ (encFormula x.2).length := by
-    rw [encFormula_apply]
-    exact length_le_length_encList encFormulaToken x.2.tokens
-  have hsig : (encDeMorganFormula x).length =
-      2 * (encUnary x.1).length + 1 + (encFormula x.2).length := by
-    simp only [encDeMorganFormula, encSigma_apply, List.length_append, length_delimit]
-  have hunary : (encUnary x.1).length = x.1 := by
-    simp only [encUnary_apply, List.length_replicate]
-  have hleaf := hleaf_toks x.2
+  have htoks_len : x.2.tokens.length ≤ (encFormula x.2).length :=
+    encFormula_apply x.2 ▸ length_le_length_encList encFormulaToken x.2.tokens
+  have hsig : (encDeMorganFormula x).length = 2 * x.1 + 1 + (encFormula x.2).length := by
+    simp [encDeMorganFormula, encSigma_apply, length_delimit, encUnary_apply]
+  have := hleaf_toks x.2
   omega
 
 /-! ### Asymptotic parameter schedule and guarded subcubic predicate -/
@@ -297,20 +244,26 @@ theorem talGuardBool_eq_leafSize (q : ℕ) (x : Σ n, Formula signature n) :
   unfold talGuardBool
   rw [formulaTokensToNnf_eq, leafCountToks_nnfToTokens, leafSize_nnfOfDeMorgan, decide_eq_true_eq]
 
-/-- `2 * talK n ≤ log₂ (n + 4)`. -/
-theorem two_mul_talK_le_log (n : ℕ) :
-    2 * talK n ≤ Nat.log 2 (n + 4) := by
+private theorem mul_talK_le_log {c : ℕ} (hc2 : 2 ≤ c) (hc32 : c ≤ 32) (n : ℕ) :
+    c * talK n ≤ Nat.log 2 (n + 2 ^ c) := by
   unfold talK
   set ℓ := Nat.log 2 (n + 4)
-  have hℓ2 : 2 ≤ ℓ := Nat.le_log_of_pow_le (by decide) (show 2 ^ 2 ≤ n + 4 by omega)
-  set d := 32 * (Nat.log 2 (ℓ + 2) + 1)
-  have hd : 32 ≤ d := by dsimp [d]; omega
-  rcases le_total 1 (ℓ / d) with h | h
-  · rw [max_eq_right h]
-    have hdiv : ℓ / d ≤ ℓ / 32 := Nat.div_le_div_left hd (by omega)
-    omega
-  · rw [max_eq_left h]
-    omega
+  have hℓc : c ≤ Nat.log 2 (n + 2 ^ c) :=
+    Nat.le_log_of_pow_le (by decide) (Nat.le_add_left _ _)
+  have hℓ_le : ℓ ≤ Nat.log 2 (n + 2 ^ c) :=
+    Nat.log_mono_right (Nat.add_le_add_left (show 2 ^ 2 ≤ 2 ^ c from
+      Nat.pow_le_pow_right (by decide) hc2) n)
+  have hdiv : ℓ / (32 * (Nat.log 2 (ℓ + 2) + 1)) ≤ ℓ / 32 :=
+    Nat.div_le_div_left (Nat.le_mul_of_pos_right 32 (Nat.succ_pos _)) (by decide)
+  have h32 : 32 * (ℓ / 32) ≤ ℓ := Nat.mul_div_le ℓ 32
+  rcases le_total 1 (ℓ / (32 * (Nat.log 2 (ℓ + 2) + 1))) with h | h
+  · rw [max_eq_right h]; nlinarith only [hc32, hℓ_le, hdiv, h32]
+  · rw [max_eq_left h]; omega
+
+/-- `2 * talK n ≤ log₂ (n + 4)`. -/
+theorem two_mul_talK_le_log (n : ℕ) :
+    2 * talK n ≤ Nat.log 2 (n + 4) :=
+  mul_talK_le_log le_rfl (by decide) n
 
 /-- `2 ^ (2 * talK n) ≤ n + 4`. -/
 theorem two_pow_two_mul_talK_le (n : ℕ) :
@@ -318,29 +271,13 @@ theorem two_pow_two_mul_talK_le (n : ℕ) :
   (Nat.pow_le_pow_right (by decide) (two_mul_talK_le_log n)).trans
     (Nat.pow_log_le_self 2 (by omega))
 
-private theorem four_mul_talK_le_log16 (n : ℕ) :
-    4 * talK n ≤ Nat.log 2 (n + 16) := by
-  unfold talK
-  set ℓ := Nat.log 2 (n + 4)
-  have hℓ16 : 4 ≤ Nat.log 2 (n + 16) :=
-    Nat.le_log_of_pow_le (by decide) (show 2 ^ 4 ≤ n + 16 by omega)
-  have hℓ_le : ℓ ≤ Nat.log 2 (n + 16) := Nat.log_mono_right (by omega)
-  set d := 32 * (Nat.log 2 (ℓ + 2) + 1)
-  have hd : 32 ≤ d := by dsimp [d]; omega
-  rcases le_total 1 (ℓ / d) with h | h
-  · rw [max_eq_right h]
-    have hdiv : ℓ / d ≤ ℓ / 32 := Nat.div_le_div_left hd (by omega)
-    omega
-  · rw [max_eq_left h]
-    omega
-
 /-- `3 ^ (2 * talK n) ≤ n + 16`. -/
 theorem three_pow_two_mul_talK_le (n : ℕ) :
     3 ^ (2 * talK n) ≤ n + 16 := by
-  calc 3 ^ (2 * talK n) ≤ 4 ^ (2 * talK n) := Nat.pow_le_pow_left (by decide) _
-    _ = (2 ^ 2) ^ (2 * talK n) := by rfl
+  calc 3 ^ (2 * talK n) ≤ (2 ^ 2) ^ (2 * talK n) := Nat.pow_le_pow_left (by decide) _
     _ = 2 ^ (4 * talK n) := by rw [← pow_mul, show 2 * (2 * talK n) = 4 * talK n by ring]
-    _ ≤ 2 ^ Nat.log 2 (n + 16) := Nat.pow_le_pow_right (by decide) (four_mul_talK_le_log16 n)
+    _ ≤ 2 ^ Nat.log 2 (n + 16) :=
+        Nat.pow_le_pow_right (by decide) (mul_talK_le_log (by decide) (by decide) n)
     _ ≤ n + 16 := Nat.pow_log_le_self 2 (by omega)
 
 /-- `talK n ≤ n + 4`. -/
@@ -420,35 +357,16 @@ theorem bruteForceWeighted_le_sum (m : ℕ) (L : List WeightedNode) :
       intro W
       rw [Function.iterate_succ_apply']
       have hstep : ∀ l : List WeightedNode,
-          ((branchWeightedPass l).map (·.weight)).sum ≤ 2 * (l.map (·.weight)).sum := by
-        intro l
+          ((branchWeightedPass l).map (·.weight)).sum ≤ 2 * (l.map (·.weight)).sum := fun l => by
         induction l with
         | nil => simp [branchWeightedPass]
-        | cons a xs ihx =>
+        | cons a _ ihx =>
           simp only [branchWeightedPass, List.flatMap_cons, List.map_append, List.sum_append,
             List.map_cons, List.sum_cons] at ihx ⊢
-          cases hvs : a.vars <;> simp only [branchWeightedStep, hvs, List.map_cons, List.map_nil,
-            List.sum_cons, List.sum_nil, Nat.add_zero] <;> omega
-      have h1 := hstep (branchWeightedPass^[k] W)
-      have h2 := ih W
-      have hpow : (W.map (·.weight)).sum * 2 ^ (k + 1) =
-          2 * ((W.map (·.weight)).sum * 2 ^ k) := by
-        rw [pow_succ]
-        ring
-      omega
-  have hle : bruteForceWeighted m L ≤ ((branchWeightedPass^[m] L).map (·.weight)).sum := by
-    unfold bruteForceWeighted
-    have haux : ∀ l : List WeightedNode,
-        (l.map fun q => if evalNnfToks [] q.toks then q.weight else 0).sum ≤
-          (l.map (·.weight)).sum := by
-      intro l
-      induction l with
-      | nil => rfl
-      | cons a xs ih =>
-        simp only [List.map_cons, List.sum_cons]
-        split_ifs <;> omega
-    exact haux _
-  exact hle.trans (hinv m L)
+          cases hvs : a.vars <;> simp [branchWeightedStep, hvs] <;> omega
+      exact (hstep _).trans <|
+        (Nat.mul_le_mul_left 2 (ih W)).trans_eq (by rw [pow_succ]; ring)
+  exact (List.sum_le_sum fun q _ => by split_ifs <;> omega).trans (hinv m L)
 
 /-- Active formula node maintained across shrinkage rounds. -/
 structure FormulaNode where
