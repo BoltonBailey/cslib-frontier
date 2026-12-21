@@ -54,18 +54,16 @@ private theorem kernel_charge {Y : Type*} [AddCommGroup Y] [Module K Y] [Fintype
     (1 + if p then Nat.card K - 1 else 0) * Nat.card Y ≤ #{y | T y = 0} * Nat.card W := by
   rw [← Fintype.card_subtype, ← Nat.card_eq_fintype_card,
     ← AddSubgroup.card_ker_mul_card_range T.toAddMonoidHom, mul_left_comm]
-  apply Nat.mul_le_mul_left
-  change _ * Nat.card T.range ≤ _
+  refine Nat.mul_le_mul_left _ ?_
   have : Finite T.range := Finite.Set.finite_range T
   have hq : 0 < Nat.card K := Nat.card_pos
+  change _ * Nat.card T.range ≤ _
   rw [Module.natCard_eq_pow_finrank (K := K) (V := T.range),
     Module.natCard_eq_pow_finrank (K := K) (V := W)]
-  split
-  · rename_i hb
-    rw [show 1 + (Nat.card K - 1) = Nat.card K by omega, ← Nat.pow_succ']
+  split_ifs with hb
+  · rw [show 1 + (Nat.card K - 1) = Nat.card K by omega, ← Nat.pow_succ']
     exact Nat.pow_le_pow_right hq (Submodule.finrank_lt_finrank_of_lt (lt_of_le_of_ne h (hp hb)))
-  · rw [add_zero, one_mul]
-    exact Nat.pow_le_pow_right hq (Submodule.finrank_mono h)
+  · simpa using Nat.pow_le_pow_right hq (Submodule.finrank_mono h)
 
 variable [Fintype J]
 
@@ -84,16 +82,11 @@ private theorem mem_evalSum (M : I → U →ₗ[K] V) (e : J ↪ I) (x : J → X
     (hy : ∀ j, x j = 0 → y j = 0) :
     ∑ j, M (e j) (y j) ∈ (evalSum M e x).range := by
   classical
-  have : ∀ j, ∃ A : X →ₗ[K] U, A (x j) = y j := by
-    intro j
-    by_cases h : x j = 0
-    · exact ⟨0, (hy j h).symm⟩
-    obtain ⟨f, hf⟩ := Module.Projective.exists_dual_eq_one K h
-    exact ⟨f.smulRight (y j), by simp [hf]⟩
+  have (j : J) : ∃ A : X →ₗ[K] U, A (x j) = y j :=
+    if h : x j = 0 then ⟨0, (hy j h).symm⟩
+    else let ⟨f, hf⟩ := Module.Projective.exists_dual_eq_one K h; ⟨f.smulRight (y j), by simp [hf]⟩
   choose A hA using this
-  refine ⟨Function.extend e A 0, ?_⟩
-  change ∑ j, M (e j) ((Function.extend e A 0) (e j) (x j)) = _
-  simp only [e.injective.extend_apply, hA]
+  exact ⟨Function.extend e A 0, by simp [evalSum, e.injective.extend_apply, hA]⟩
 
 private theorem count_edge [Fintype (J → X)]
     [Fintype (I → X →ₗ[K] U)] [DecidableEq V] (M : I → U →ₗ[K] V) (e : J ↪ I)
@@ -107,49 +100,35 @@ private theorem count_edge [Fintype (J → X)]
   let s := (univ : Finset (J → X)).erase 0
   let f := evalSum M e (X := X)
   have hpart : ∑ x ∈ s with p x, #{A | f x A = 0} ≤ Fintype.card (I → X →ₗ[K] U) := by
-    generalize ht : s.filter p = t
-    rcases t.eq_empty_or_nonempty with rfl | h
-    · simp
-    apply Nat.le_of_mul_le_mul_right _ h.card_pos
+    rcases (s.filter p).eq_empty_or_nonempty with he | h
+    · simp [he]
+    refine Nat.le_of_mul_le_mul_right ?_ h.card_pos
     rw [mul_comm (Fintype.card _)]
-    apply sum_fiber_mul_le _ f
-    subst t
-    intro x hx
+    refine sum_fiber_mul_le _ f _ fun x hx => ?_
     have : Finite (f x).range := Finite.Set.finite_range (f x)
-    have hne := (mem_erase.mp (mem_filter.mp hx).1).1
-    obtain ⟨j, hj⟩ := Function.ne_iff.mp hne
-    have hsub : ((M (e j)).range : Set V) ⊆ (f x).range := by
-      rintro _ ⟨u, rfl⟩
-      have h := mem_evalSum M e x (fun l => if l = j then u else 0) (by
-        intro l hl
-        have hn : l ≠ j := fun he => hj (he ▸ hl)
-        simp [hn])
-      simpa [apply_ite, map_zero] using h
-    refine (card_le_card (filter_subset_filter p (subset_univ s))).trans ?_
-    rw [← Fintype.card_subtype, ← Nat.card_eq_fintype_card]
-    exact (hbig j).trans (Nat.card_le_card_of_injective
-      (Set.inclusion hsub) (Set.inclusion_injective hsub))
+    obtain ⟨j, hj⟩ := Function.ne_iff.mp (mem_erase.mp (mem_filter.mp hx).1).1
+    refine ((card_le_card (filter_subset_filter p (subset_univ s))).trans_eq
+      (by rw [← Fintype.card_subtype, ← Nat.card_eq_fintype_card])).trans
+      ((hbig j).trans (Nat.card_le_card_of_injective _
+        (Set.inclusion_injective (s := ((M (e j)).range : Set V)) fun _ ⟨u, hu⟩ =>
+          hu ▸ (by
+            simpa [apply_ite] using mem_evalSum M e x (fun l => if l = j then u else 0)
+              fun l hl => by simp [show l ≠ j from fun he => hj (he ▸ hl)]))))
   let m := Nat.card (Set.range fun y : J → U => ∑ j, M (e j) (y j))
   let n := Fintype.card (I → X →ₗ[K] U)
   have hfull : (∑ x ∈ s with ¬ p x, #{A | f x A = 0}) * m ≤ n * Nat.card (J → X) := by
     rw [mul_comm n, Nat.card_eq_fintype_card]
-    refine (sum_fiber_mul_le _ f m ?_).trans (Nat.mul_le_mul_right _ (card_le_univ _))
-    intro x hx
+    refine (sum_fiber_mul_le _ f m fun x hx => ?_).trans (Nat.mul_le_mul_right _ (card_le_univ _))
     have : Finite (f x).range := Finite.Set.finite_range (f x)
-    have hsub : (Set.range fun y : J → U => ∑ j, M (e j) (y j)) ⊆ (f x).range := by
-      rintro _ ⟨y, rfl⟩
-      exact mem_evalSum M e x y fun j hj => ((mem_filter.mp hx).2 ⟨j, hj⟩).elim
-    exact Nat.card_le_card_of_injective (Set.inclusion hsub) (Set.inclusion_injective hsub)
-  have hzero : #{A | f 0 A = 0} ≤ n := card_le_univ _
+    exact Nat.card_le_card_of_injective _
+      (Set.inclusion_injective (s := Set.range fun y : J → U => ∑ j, M (e j) (y j))
+        fun _ ⟨y, hy⟩ =>
+          hy ▸ mem_evalSum M e x y fun j hj => ((mem_filter.mp hx).2 ⟨j, hj⟩).elim)
   change (∑ x, #{A | f x A = 0}) * m ≤ 3 * n * Nat.card (J → X)
-  rw [← add_sum_erase _ _ (mem_univ 0), ← sum_filter_add_sum_filter_not s p,
-    add_mul, add_mul]
-  have h₀ := Nat.mul_le_mul hzero hsize
-  have h₁ := Nat.mul_le_mul hpart hsize
-  rw [mul_assoc]
-  refine (Nat.add_le_add h₀ (Nat.add_le_add h₁ hfull)).trans_eq ?_
-  unfold n
-  omega
+  rw [← add_sum_erase _ _ (mem_univ 0), ← sum_filter_add_sum_filter_not s p, add_mul, add_mul,
+    mul_assoc]
+  exact (Nat.add_le_add (Nat.mul_le_mul (card_le_univ _) hsize)
+    (Nat.add_le_add (Nat.mul_le_mul hpart hsize) hfull)).trans_eq (by dsimp [n]; omega)
 
 private theorem compress_finite
     [Finite K] [Finite I] [Finite E] [Finite U] [Finite X]
@@ -165,38 +144,33 @@ private theorem compress_finite
   let := Fintype.ofFinite E
   let := Fintype.ofFinite X
   have : Finite (X →ₗ[K] U) := Finite.of_injective (fun g : X →ₗ[K] U => (g : X → U))
-    (fun _ _ h => LinearMap.ext (congrFun h))
+    fun _ _ h => LinearMap.ext (congrFun h)
   let := Fintype.ofFinite (I → X →ₗ[K] U)
   let bad (A : I → X →ₗ[K] U) (e : E) :=
     Set.range (fun x : J → X => ∑ j, M (edge e j) (A (edge e j) (x j))) ≠
       Set.range (fun y : J → U => ∑ j, M (edge e j) (y j))
   let cost (A : I → X →ₗ[K] U) (e : E) := if bad A e then Nat.card K - 1 else 0
   have he (e : E) : ∑ A, cost A e ≤ ∑ _ : I → X →ₗ[K] U, (2 : ℕ) := by
-    have hc : ∑ A, (1 + cost A e) ≤ 3 * Fintype.card (I → X →ₗ[K] U) := by
-      apply Nat.le_of_mul_le_mul_right _ (Nat.card_pos (α := J → X))
-      have h := count_edge M (edge e) (hsize e) (hbig e)
-      simp only [Finset.card_filter] at h
-      rw [sum_comm, sum_mul] at h
-      rw [sum_mul]
-      refine le_trans (sum_le_sum fun A _ => ?_) h
-      let T := edgeSum fun j => (M (edge e j)).comp (A (edge e j))
-      let L := edgeSum fun j => M (edge e j)
-      have hsub : T.range ≤ L.range := by
-        rintro _ ⟨x, rfl⟩
-        exact ⟨fun j => A (edge e j) (x j), rfl⟩
-      have : Finite L.range := Finite.Set.finite_range L
-      have hp : bad A e → T.range ≠ L.range := fun hb h => hb (congrArg SetLike.coe h)
-      simpa only [Finset.card_filter] using! kernel_charge T L.range hsub (bad A e) hp
-    rw [sum_add_distrib, sum_const, card_univ, smul_eq_mul, mul_one] at hc
-    rw [sum_const, card_univ, smul_eq_mul]
+    have hc : ∑ A, (1 + cost A e) ≤ 3 * Fintype.card (I → X →ₗ[K] U) :=
+      Nat.le_of_mul_le_mul_right (by
+        have h := count_edge M (edge e) (hsize e) (hbig e)
+        simp only [Finset.card_filter] at h
+        rw [sum_comm, sum_mul] at h
+        rw [sum_mul]
+        refine (sum_le_sum fun A _ => ?_).trans h
+        let T := edgeSum fun j => (M (edge e j)).comp (A (edge e j))
+        let L := edgeSum fun j => M (edge e j)
+        have : Finite L.range := Finite.Set.finite_range L
+        simpa only [Finset.card_filter] using! kernel_charge T L.range
+          (fun _ ⟨x, hx⟩ => hx ▸ ⟨fun j => A (edge e j) (x j), rfl⟩)
+          (bad A e) fun hb h => hb (congrArg SetLike.coe h)) (Nat.card_pos (α := J → X))
+    simp only [sum_add_distrib, sum_const, card_univ, smul_eq_mul, mul_one] at hc ⊢
     omega
   have h := sum_le_sum (s := univ) fun e _ => he e
   rw [sum_comm, sum_comm (f := fun (_ : E) (_ : I → X →ₗ[K] U) => (2 : ℕ))] at h
   obtain ⟨A, _, hA⟩ := exists_le_of_sum_le univ_nonempty h
-  refine ⟨A, ?_⟩
   simp only [cost, ← sum_filter, sum_const, smul_eq_mul, card_univ] at hA
-  rw [Nat.card_eq_fintype_card, Fintype.card_subtype, Nat.card_eq_fintype_card (α := E), mul_comm 2]
-  exact hA
+  exact ⟨A, by simpa [Nat.card_eq_fintype_card, Fintype.card_subtype, mul_comm 2] using hA⟩
 
 /-- Compress a family of subspaces presented by `M i` using one linear map `A i` per vertex.
 Each edge is an embedding of the same position type `J`. Assume its original sum has size at most
@@ -218,10 +192,9 @@ public theorem exists_compression_preserving_edge_sums
   let inc (e : E) : J ↪ S :=
     ⟨fun j => ⟨edge e j, (e, j), rfl⟩, fun _ _ h => (edge e).injective (congrArg Subtype.val h)⟩
   obtain ⟨A, hA⟩ := compress_finite (fun i : S => M i.val) inc hsize hbig
-  let F := Function.extend (Subtype.val : S → I) A 0
-  have hf (e : E) (j : J) : F (edge e j) = A (inc e j) :=
+  have hf (e : E) (j : J) : Function.extend (Subtype.val : S → I) A 0 (edge e j) = A (inc e j) :=
     Subtype.val_injective.extend_apply A 0 (inc e j)
-  refine ⟨F, ?_⟩
+  refine ⟨Function.extend (Subtype.val : S → I) A 0, ?_⟩
   simp only [hf]
   exact hA
 

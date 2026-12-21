@@ -121,14 +121,11 @@ norms of the coordinates. -/
 theorem re_inner_apply_eq_sum (hT : T.IsSymmetric) (x : E) :
     RCLike.re ⟪x, T x⟫_𝕜 =
       ∑ i, hT.eigenvalues hN i * ‖⟪hT.eigenvectorBasis hN i, x⟫_𝕜‖ ^ 2 := by
-  have hx : T x = ∑ i, ((hT.eigenvalues hN i : 𝕜) * ⟪hT.eigenvectorBasis hN i, x⟫_𝕜) •
-      hT.eigenvectorBasis hN i := by
-    conv_lhs => rw [← (hT.eigenvectorBasis hN).sum_repr' x]
-    simp only [map_sum, map_smul, hT.apply_eigenvectorBasis, smul_smul, mul_comm]
-  rw [hx, inner_sum, map_sum]
-  refine Finset.sum_congr rfl fun i _ => ?_
-  rw [inner_smul_right, ← inner_conj_symm, mul_assoc, RCLike.conj_mul, ← RCLike.ofReal_pow,
-    ← RCLike.ofReal_mul, RCLike.ofReal_re, RCLike.norm_conj]
+  rw [show T x = T (∑ i, ⟪hT.eigenvectorBasis hN i, x⟫_𝕜 • hT.eigenvectorBasis hN i) by
+    rw [(hT.eigenvectorBasis hN).sum_repr' x]]
+  simp only [map_sum, map_smul, hT.apply_eigenvectorBasis, smul_smul, inner_sum, inner_smul_right,
+    mul_comm _ (hT.eigenvalues hN _ : 𝕜), ← inner_conj_symm _ x, mul_assoc, RCLike.conj_mul,
+    ← RCLike.ofReal_pow, ← RCLike.ofReal_mul, RCLike.ofReal_re, RCLike.norm_conj]
 
 end IsSymmetric
 
@@ -141,22 +138,15 @@ theorem pow_le_re_trace_pow (hT : T.IsPositive) {x : E} (hx : ‖x‖ = 1) {c : 
     (hcx : c ≤ RCLike.re ⟪x, T x⟫_𝕜) (j : ℕ) : c ^ j ≤ RCLike.re (trace 𝕜 E (T ^ j)) := by
   have hS := hT.isSymmetric
   rw [hS.re_trace_pow_eq_sum_eigenvalues rfl]
-  have hne : Nonempty (Fin (finrank 𝕜 E)) :=
-    Fin.pos_iff_nonempty.mp (Module.finrank_pos_iff_exists_ne_zero.mpr
-      ⟨x, norm_ne_zero_iff.mp (by simp [hx])⟩)
+  have : Nonempty (Fin (finrank 𝕜 E)) := Fin.pos_iff_nonempty.mp
+    (Module.finrank_pos_iff_exists_ne_zero.mpr ⟨x, norm_ne_zero_iff.mp (by simp [hx])⟩)
   obtain ⟨i, hi⟩ := Finite.exists_max (hS.eigenvalues rfl)
-  have hci : c ≤ hS.eigenvalues rfl i := by
-    refine hcx.trans ?_
-    rw [hS.re_inner_apply_eq_sum rfl]
-    calc ∑ k, hS.eigenvalues rfl k * ‖⟪hS.eigenvectorBasis rfl k, x⟫_𝕜‖ ^ 2
-        ≤ ∑ k, hS.eigenvalues rfl i * ‖⟪hS.eigenvectorBasis rfl k, x⟫_𝕜‖ ^ 2 :=
-          Finset.sum_le_sum fun k _ =>
-            mul_le_mul_of_nonneg_right (hi k) (sq_nonneg _)
-      _ = hS.eigenvalues rfl i := by
-          rw [← Finset.mul_sum, OrthonormalBasis.sum_sq_norm_inner_right, hx, one_pow, mul_one]
-  calc c ^ j ≤ hS.eigenvalues rfl i ^ j := pow_le_pow_left₀ hc hci j
-    _ ≤ ∑ k, hS.eigenvalues rfl k ^ j :=
-        Finset.single_le_sum (fun k _ => pow_nonneg (hT.nonneg_eigenvalues rfl k) j) (mem_univ i)
+  have hci : c ≤ hS.eigenvalues rfl i := hcx.trans <|
+    (hS.re_inner_apply_eq_sum rfl x ▸ Finset.sum_le_sum fun k _ =>
+      mul_le_mul_of_nonneg_right (hi k) (sq_nonneg _)).trans_eq
+    (by rw [← Finset.mul_sum, OrthonormalBasis.sum_sq_norm_inner_right, hx, one_pow, mul_one])
+  exact (pow_le_pow_left₀ hc hci j).trans (Finset.single_le_sum
+    (fun k _ => pow_nonneg (hT.nonneg_eigenvalues rfl k) j) (mem_univ i))
 
 /-- **Upper trace bound**: if the quadratic form of a positive operator is at most `s` on every
 unit vector, then `tr (T ^ j) ≤ dim E * s ^ j`, since every eigenvalue lies in `[0, s]`. -/
@@ -165,11 +155,9 @@ theorem re_trace_pow_le (hT : T.IsPositive) {s : ℝ}
     RCLike.re (trace 𝕜 E (T ^ j)) ≤ finrank 𝕜 E * s ^ j := by
   have hS := hT.isSymmetric
   rw [hS.re_trace_pow_eq_sum_eigenvalues rfl]
-  calc ∑ k, hS.eigenvalues rfl k ^ j ≤ ∑ _k : Fin (finrank 𝕜 E), s ^ j :=
-        Finset.sum_le_sum fun k _ => pow_le_pow_left₀ (hT.nonneg_eigenvalues rfl k)
-          ((hS.eigenvalues_eq_re_inner rfl k).trans_le
-            (hs _ (OrthonormalBasis.norm_eq_one _ _))) j
-    _ = finrank 𝕜 E * s ^ j := by simp
+  exact (Finset.sum_le_sum (g := fun _ => s ^ j) fun k _ => pow_le_pow_left₀
+    (hT.nonneg_eigenvalues rfl k) ((hS.eigenvalues_eq_re_inner rfl k).trans_le
+      (hs _ (OrthonormalBasis.norm_eq_one _ _))) j).trans_eq (by simp)
 
 end IsPositive
 

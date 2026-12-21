@@ -48,30 +48,18 @@ theorem mem_spanList_iff {p m : ℕ} [Fact (Nat.Prime p)]
     (vs : List (Fin m → ZMod p)) (x : Fin m → ZMod p) :
     x ∈ spanList vs ↔ x ∈ Submodule.span (ZMod p) (vs.toFinset : Set (Fin m → ZMod p)) := by
   induction vs generalizing x with
-  | nil =>
-      simp only [spanList, List.mem_singleton, List.toFinset_nil, Finset.coe_empty,
-        Submodule.span_empty, Submodule.mem_bot]
+  | nil => simp [spanList]
   | cons v vs ih =>
       simp only [spanList, List.mem_dedup, List.mem_flatMap, List.mem_map, List.mem_finRange,
-        true_and]
-      have hset : ((v :: vs).toFinset : Set (Fin m → ZMod p)) =
-          insert v (vs.toFinset : Set (Fin m → ZMod p)) := by
-        ext y
-        simp
-      rw [hset, Submodule.mem_span_insert]
-      constructor
-      · rintro ⟨u, hu, c, rfl⟩
-        exact ⟨(c.val : ZMod p), u, (ih u).mp hu, add_comm _ _⟩
-      · rintro ⟨a, y, hy, rfl⟩
-        refine ⟨y, (ih y).mpr hy, ⟨a.val, ZMod.val_lt a⟩, ?_⟩
-        simp only [ZMod.natCast_zmod_val, add_comm]
+        true_and, List.toFinset_cons, Finset.coe_insert, Submodule.mem_span_insert]
+      exact ⟨fun ⟨u, hu, c, h⟩ => ⟨(c.val : ZMod p), u, (ih u).1 hu, by rw [← h, add_comm]⟩,
+        fun ⟨a, y, hy, h⟩ => ⟨y, (ih y).2 hy, ⟨a.val, ZMod.val_lt a⟩, by
+          simp only [ZMod.natCast_zmod_val, h, add_comm]⟩⟩
 
 /-- `spanList vs` contains no duplicate elements. -/
 theorem spanList_nodup {p m : ℕ} [NeZero p] (vs : List (Fin m → ZMod p)) :
     (spanList vs).Nodup := by
-  cases vs with
-  | nil => simp [spanList]
-  | cons _ _ => exact List.nodup_dedup _
+  cases vs <;> simp [spanList, List.nodup_dedup]
 
 /-- Certifies `Module.finrank` of the `ZMod p`-span of `vs` from `(spanList vs).length = p ^ k`. -/
 theorem finrank_span_eq_of_spanList_length {p m k : ℕ} [Fact (Nat.Prime p)]
@@ -79,22 +67,14 @@ theorem finrank_span_eq_of_spanList_length {p m k : ℕ} [Fact (Nat.Prime p)]
     Module.finrank (ZMod p)
       ↥(Submodule.span (ZMod p) (vs.toFinset : Set (Fin m → ZMod p))) = k := by
   classical
-  have hcard_eq :
-      Fintype.card ↥(Submodule.span (ZMod p) (vs.toFinset : Set (Fin m → ZMod p))) =
-        (spanList vs).length := by
+  have hcard : Fintype.card ↥(Submodule.span (ZMod p) (vs.toFinset : Set (Fin m → ZMod p))) =
+      (spanList vs).length := by
     rw [Fintype.card_subtype, ← List.toFinset_card_of_nodup (spanList_nodup vs)]
-    congr 1
-    ext x
-    simp [mem_spanList_iff]
-  have hpow :
-      p ^ Module.finrank (ZMod p)
-          ↥(Submodule.span (ZMod p) (vs.toFinset : Set (Fin m → ZMod p))) = p ^ k := by
-    have hc := Module.card_eq_pow_finrank (K := ZMod p)
-      (V := ↥(Submodule.span (ZMod p) (vs.toFinset : Set (Fin m → ZMod p))))
-    rw [ZMod.card, hcard_eq] at hc
-    rw [← hc]
-    exact hlen
-  exact Nat.pow_right_injective (Nat.Prime.one_lt Fact.out) hpow
+    exact congrArg Finset.card (Finset.ext fun _ => by simp [mem_spanList_iff])
+  have hc := Module.card_eq_pow_finrank (K := ZMod p)
+    (V := ↥(Submodule.span (ZMod p) (vs.toFinset : Set (Fin m → ZMod p))))
+  rw [ZMod.card, hcard, hlen] at hc
+  exact Nat.pow_right_injective (Nat.Prime.one_lt Fact.out) hc.symm
 
 /-- Upper-triangular dual-functional criterion for linear independence over a ring without zero
 divisors: if a linearly ordered family `v : ι → M` admits linear functionals `φ : ι → M →ₗ[R] R`
@@ -107,22 +87,18 @@ theorem linearIndependent_of_upperTriangular {R M ι : Type*}
     (hupper : ∀ ⦃i j : ι⦄, i < j → φ i (v j) = 0) :
     LinearIndependent R v := by
   classical
-  rw [linearIndependent_iff']
-  intro s c hc i hi
-  by_contra hci
-  let S : Finset ι := s.filter fun j => c j ≠ 0
-  have hS : S.Nonempty := ⟨i, Finset.mem_filter.mpr ⟨hi, hci⟩⟩
-  let i₀ : ι := S.min' hS
+  refine linearIndependent_iff'.2 fun s c hc i hi => by_contra fun hci => ?_
+  have hS : (s.filter fun j => c j ≠ 0).Nonempty := ⟨i, Finset.mem_filter.2 ⟨hi, hci⟩⟩
+  set i₀ := (s.filter fun j => c j ≠ 0).min' hS
+  have hi₀ := Finset.mem_filter.1 (Finset.min'_mem _ hS)
   have hzero : ∑ j ∈ s, c j * φ i₀ (v j) = 0 := by
     simpa [map_sum, smul_eq_mul] using congrArg (φ i₀) hc
-  rw [Finset.sum_eq_single i₀ (fun j hj hne => ?_)
-      (fun h => absurd (Finset.mem_filter.mp (Finset.min'_mem S hS)).1 h)] at hzero
-  · exact (mul_eq_zero.mp hzero).elim (Finset.mem_filter.mp (Finset.min'_mem S hS)).2 (hdiag i₀)
-  · rcases lt_trichotomy j i₀ with hlt | rfl | hgt
-    · exact mul_eq_zero_of_left (by_contra fun hcj => not_lt_of_ge
-        (Finset.min'_le S j (Finset.mem_filter.mpr ⟨hj, hcj⟩)) hlt) _
-    · exact absurd rfl hne
-    · exact mul_eq_zero_of_right _ (hupper hgt)
+  rw [Finset.sum_eq_single i₀ (fun j hj hne => (lt_or_gt_of_ne hne).elim
+      (fun hlt => mul_eq_zero_of_left (by_contra fun hcj =>
+        not_lt_of_ge (Finset.min'_le _ j (Finset.mem_filter.2 ⟨hj, hcj⟩)) hlt) _)
+      (fun hgt => mul_eq_zero_of_right _ (hupper hgt)))
+    (fun h => absurd hi₀.1 h)] at hzero
+  exact (mul_eq_zero.1 hzero).elim hi₀.2 (hdiag i₀)
 
 /-- Upper-triangular pivot criterion for linear independence in `Fin m → K` over any division ring
 `K`: if `b r (j r) ≠ 0` for each `r` and `b s (j r) = 0` whenever `r < s`, then `b` is linearly

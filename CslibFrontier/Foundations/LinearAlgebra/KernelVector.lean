@@ -81,27 +81,25 @@ def firstFlags (b : Fin n → F) (i : Fin n) : F :=
   if b i ≠ 0 ∧ ∀ i' < i, b i' = 0 then 1 else 0
 
 /-- The flags of the zero vector are zero. -/
-theorem firstFlags_of_eq_zero {b : Fin n → F} (hb : b = 0) : firstFlags b = 0 := by
-  funext i
-  simp [firstFlags, hb]
+theorem firstFlags_of_eq_zero {b : Fin n → F} (hb : b = 0) : firstFlags b = 0 :=
+  funext fun _ => by simp [firstFlags, hb]
 
 /-- If `j` is the least index where `b` is nonzero, then `firstFlags b = Pi.single j 1`. -/
 theorem firstFlags_eq_single_of_min_ne_zero {b : Fin n → F} {j : Fin n} (hj : b j ≠ 0)
-    (hmin : ∀ i < j, b i = 0) : firstFlags b = Pi.single j 1 := by
-  funext i
+    (hmin : ∀ i < j, b i = 0) : firstFlags b = Pi.single j 1 := funext fun i => by
   rcases eq_or_ne i j with rfl | hij
   · rw [Pi.single_eq_same, firstFlags, ite_eq_left ⟨hj, hmin⟩]
   · rw [Pi.single_eq_of_ne hij, firstFlags, ite_eq_right]
-    exact fun ⟨hi, h⟩ => hij (le_antisymm (not_lt.1 fun h' => hj (h j h'))
-      (not_lt.1 fun h' => hi (hmin i h')))
+    exact fun ⟨hi, h⟩ => (lt_or_gt_of_ne hij).elim
+      (fun h' => hi (hmin i h')) (fun h' => hj (h j h'))
 
 /-- For `b ≠ 0`, `firstFlags b` is the indicator of the first index `j` with `b j ≠ 0`. -/
 theorem exists_firstFlags_eq_single {b : Fin n → F} (hb : b ≠ 0) :
     ∃ j, b j ≠ 0 ∧ (∀ i < j, b i = 0) ∧ firstFlags b = Pi.single j 1 := by
-  have hne : (univ.filter fun i => b i ≠ 0).Nonempty :=
-    let ⟨i, hi⟩ := Function.ne_iff.1 hb
-    ⟨i, mem_filter.2 ⟨mem_univ i, hi⟩⟩
-  set j := (univ.filter fun i => b i ≠ 0).min' hne
+  have hne : (univ.filter fun i => b i ≠ 0).Nonempty := by
+    obtain ⟨i, hi⟩ := Function.ne_iff.1 hb
+    exact ⟨i, mem_filter.2 ⟨mem_univ i, hi⟩⟩
+  let j := (univ.filter fun i => b i ≠ 0).min' hne
   have hj : b j ≠ 0 := (mem_filter.1 (min'_mem _ hne)).2
   have hlt : ∀ i < j, b i = 0 := fun i hi =>
     by_contra fun h => (min'_le _ i (mem_filter.2 ⟨mem_univ i, h⟩)).not_gt hi
@@ -112,11 +110,10 @@ or gives zero when `b = 0`. -/
 theorem sum_firstFlags_smul_eq {M : Type*} [AddCommMonoid M] [Module F M] (b : Fin n → F)
     (g : Fin n → M) :
     (b = 0 ∧ ∑ i, firstFlags b i • g i = 0) ∨
-      ∃ j, b j ≠ 0 ∧ (∀ i < j, b i = 0) ∧ ∑ i, firstFlags b i • g i = g j := by
-  by_cases hb : b = 0
-  · exact Or.inl ⟨hb, by simp [firstFlags_of_eq_zero hb]⟩
-  · obtain ⟨j, hj, hlt, hflags⟩ := exists_firstFlags_eq_single hb
-    exact Or.inr ⟨j, hj, hlt, by simp [hflags, Pi.single_apply]⟩
+      ∃ j, b j ≠ 0 ∧ (∀ i < j, b i = 0) ∧ ∑ i, firstFlags b i • g i = g j :=
+  if hb : b = 0 then Or.inl ⟨hb, by simp [firstFlags_of_eq_zero hb]⟩
+  else let ⟨j, hj, hlt, hflags⟩ := exists_firstFlags_eq_single hb
+    Or.inr ⟨j, hj, hlt, by simp [hflags, Pi.single_apply]⟩
 
 /-! ### The first nonzero entry as a value -/
 
@@ -139,8 +136,7 @@ private theorem firstFlags_smul {c : F} (hc : c ≠ 0) (u : Fin n → F) :
 theorem firstNonzero_smul (c : F) (u : Fin n → F) : firstNonzero (c • u) = c * firstNonzero u := by
   rcases eq_or_ne c 0 with rfl | hc
   · simp [firstNonzero, firstFlags]
-  · simp only [firstNonzero, firstFlags_smul hc, Pi.smul_apply, smul_eq_mul, mul_sum]
-    exact sum_congr rfl fun i _ => mul_left_comm _ _ _
+  · simp only [firstNonzero, firstFlags_smul hc, Pi.smul_apply, smul_eq_mul, mul_sum, mul_left_comm]
 
 /-- A vector `u` is `firstNonzero u` times its normalization `(firstNonzero u)⁻¹ • u`. -/
 theorem firstNonzero_smul_inv_smul {u : Fin n → F} :
@@ -211,31 +207,27 @@ private theorem SpansKernel.kernelStep {R : Set (Fin n → F)} {N : Fin n → Fi
       · rw [rowValues_eq_zero_of_pivot a' N hβ i, zero_div, zero_mul, sub_zero]
         exact rowValues_eq_zero_of_pivot a' N hβ i
       · rw [div_mul_cancel₀ _ hβ, rowValues, sub_self]
-    · simp only [Cslib.LinearAlgebra.kernelStep, pivotVec, dotProduct_sub, dotProduct_smul,
-        dotProduct_sum, smul_eq_mul, hN.dotProduct_eq_zero a' ha', sum_const_zero, mul_zero,
-        sub_zero]
+    · simp [Cslib.LinearAlgebra.kernelStep, pivotVec, dotProduct_sum,
+        hN.dotProduct_eq_zero a' ha']
   exists_eq_sum v hv := by
     obtain ⟨c, rfl⟩ := hN.exists_eq_sum v fun a' ha' => hv a' (Set.mem_insert_of_mem a ha')
     have hav : ∑ i, c i * rowValues a N i = 0 := by
       simpa [rowValues, dotProduct_sum, dotProduct_smul] using hv a (Set.mem_insert a R)
-    refine ⟨c, ?_⟩
-    simp only [Cslib.LinearAlgebra.kernelStep, smul_sub, sum_sub_distrib, smul_smul,
-      ← Finset.sum_smul, mul_div_assoc', ← sum_div, hav, zero_div, zero_smul, sub_zero]
+    exact ⟨c, by simp [Cslib.LinearAlgebra.kernelStep, smul_sub, sum_sub_distrib, smul_smul,
+      ← Finset.sum_smul, mul_div_assoc', ← sum_div, hav]⟩
 
 /-- After processing the first `k` rows, the family spans their common kernel. -/
 private theorem spansKernel_kernelBasisUpTo (A : Matrix (Fin r) (Fin n) F) (k : ℕ) :
     SpansKernel {a | ∃ l : Fin r, (l : ℕ) < k ∧ a = A l} (kernelBasisUpTo A k) := by
   induction k with
   | zero =>
-    have hset : {a | ∃ l : Fin r, (l : ℕ) < 0 ∧ a = A l} = ∅ :=
-      Set.eq_empty_of_forall_notMem fun _ ⟨_, hl, _⟩ => Nat.not_lt_zero _ hl
-    exact hset.symm ▸ spansKernel_single
+    exact (Set.eq_empty_of_forall_notMem (s := {a | ∃ l : Fin r, (l : ℕ) < 0 ∧ a = A l})
+      fun _ ⟨_, hl, _⟩ => by omega).symm ▸ spansKernel_single
   | succ k ih =>
     by_cases hk : k < r
     · rw [kernelBasisUpTo, dite_eq_left hk]
       convert ih.kernelStep (A ⟨k, hk⟩) using 1
       ext a
-      simp only [Set.mem_insert_iff, Set.mem_ofPred_eq]
       exact ⟨fun ⟨l, hl, h⟩ => (Nat.lt_succ_iff_lt_or_eq.1 hl).elim
           (fun h' => Or.inr ⟨l, h', h⟩) (fun h' => Or.inl (h.trans (congrArg A (Fin.ext h')))),
         fun h => h.elim (fun h' => ⟨⟨k, hk⟩, Nat.lt_succ_self k, h'⟩)
@@ -243,7 +235,6 @@ private theorem spansKernel_kernelBasisUpTo (A : Matrix (Fin r) (Fin n) F) (k : 
     · rw [kernelBasisUpTo, dite_eq_right hk]
       convert ih using 1
       ext a
-      simp only [Set.mem_ofPred_eq]
       exact ⟨fun ⟨l, _, h⟩ => ⟨l, by omega, h⟩, fun ⟨l, _, h⟩ => ⟨l, by omega, h⟩⟩
 
 /-- The final family spans the kernel of `A`. -/
@@ -276,10 +267,8 @@ theorem kernelVec_ne_zero (A : Matrix (Fin r) (Fin n) F) (h : ∃ v ≠ 0, A *�
   rcases sum_firstFlags_smul_eq (fun i => if kernelBasis A i = 0 then (0 : F) else 1)
       (kernelBasis A) with ⟨hb, -⟩ | ⟨j, hj, -, hsum⟩
   · exact absurd (sum_eq_zero fun i _ => by
-      have hi := congrFun hb i
-      simp only [Pi.zero_apply, ite_eq_left_iff, one_ne_zero, imp_false, not_not] at hi
-      rw [hi, smul_zero]) hv
-  · rw [kernelVec, hsum]
-    simpa using hj
+      have hi : kernelBasis A i = 0 := by simpa using congrFun hb i
+      simp [hi]) hv
+  · rw [kernelVec, hsum]; simpa using hj
 
 end Cslib.LinearAlgebra

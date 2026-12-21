@@ -159,17 +159,15 @@ private theorem card_filter_two_ite_lt {α : Type*} [DecidableEq α] {n : ℕ}
       (if r = p then a else if r = q then b else x r) ≠ y r).card <
       (Finset.univ.filter fun r : Fin n => x r ≠ y r).card := by
   refine Finset.card_lt_card ((Finset.ssubset_iff_of_subset fun r hr =>
-    Finset.mem_filter.mpr ⟨Finset.mem_univ r, ?_⟩).mpr ?_)
-  · by_cases hrp : r = p
-    · exact hrp ▸ hp
-    · by_cases hrq : r = q
-      · exact hrq ▸ hq
-      · simpa only [hrp, hrq, ↓reduceIte] using (Finset.mem_filter.mp hr).2
-  · rcases heq with h | h
-    · exact ⟨p, Finset.mem_filter.mpr ⟨Finset.mem_univ p, hp⟩, by
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and, not_not, ↓reduceIte, h]⟩
-    · exact ⟨q, Finset.mem_filter.mpr ⟨Finset.mem_univ q, hq⟩, by
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and, not_not, hpq.symm, ↓reduceIte, h]⟩
+    Finset.mem_filter.mpr ⟨Finset.mem_univ r, by
+      by_cases hrp : r = p
+      · exact hrp ▸ hp
+      · by_cases hrq : r = q
+        · exact hrq ▸ hq
+        · simpa only [hrp, hrq, ↓reduceIte] using (Finset.mem_filter.mp hr).2⟩).mpr ?_)
+  rcases heq with h | h
+  · exact ⟨p, by simp [hp], by simp [h]⟩
+  · exact ⟨q, by simp [hq], by simp [hpq.symm, h]⟩
 
 private theorem antitone_majorization_pinch_step {G : Type u} [AddCommGroup G] [LinearOrder G]
     [IsOrderedAddMonoid G] {n : ℕ} {x y : Fin n → G}
@@ -186,26 +184,24 @@ private theorem antitone_majorization_pinch_step {G : Type u} [AddCommGroup G] [
       vecSortDesc_eq_self_of_antitone hy] using hmaj
   have hlt_ne : (Finset.univ.filter fun r : Fin n => x r < y r).Nonempty := by
     by_contra hemp
-    have hle : ∀ r, y r ≤ x r := fun r => not_lt.mp fun h =>
-      hemp ⟨r, Finset.mem_filter.mpr ⟨Finset.mem_univ r, h⟩⟩
+    have hle : ∀ r, y r ≤ x r := fun r => not_lt.mp fun h => hemp ⟨r, by simp [h]⟩
     exact hxy (funext fun r =>
       ((Finset.sum_eq_sum_iff_of_le fun i _ => hle i).mp hmaj_sum r (Finset.mem_univ r)).symm)
   let q := (Finset.univ.filter fun r : Fin n => x r < y r).min' hlt_ne
   have hxq_lt_yq : x q < y q := (Finset.mem_filter.mp (Finset.min'_mem _ hlt_ne)).2
-  have hq_min : ∀ r, r < q → y r ≤ x r := fun r hrq => not_lt.mp fun h =>
-    not_le_of_gt hrq (Finset.min'_le _ r (Finset.mem_filter.mpr ⟨Finset.mem_univ r, h⟩))
+  have hq_min : ∀ r < q, y r ≤ x r := fun r hr => not_lt.mp fun h =>
+    not_le_of_gt hr (Finset.min'_le _ r (by simp [h]))
   have hgt_ne : (Finset.univ.filter fun r : Fin n => r < q ∧ y r < x r).Nonempty := by
     by_contra hemp
     exact not_le_of_gt (Finset.sum_lt_sum (fun i hi =>
-      (eq_or_lt_of_le (Finset.mem_Iic.mp hi)).elim (fun h => h ▸ hxq_lt_yq.le) fun hlt =>
-        not_lt.mp fun h => hemp ⟨i, Finset.mem_filter.mpr ⟨Finset.mem_univ i, hlt, h⟩⟩)
+      (eq_or_lt_of_le (Finset.mem_Iic.mp hi)).elim (· ▸ hxq_lt_yq.le) fun hlt =>
+        not_lt.mp fun h => hemp ⟨i, by simp [hlt, h]⟩)
       ⟨q, Finset.mem_Iic.mpr le_rfl, hxq_lt_yq⟩) (hmaj_le q)
   let p := (Finset.univ.filter fun r : Fin n => r < q ∧ y r < x r).max' hgt_ne
   have hpq : p < q := (Finset.mem_filter.mp (Finset.max'_mem _ hgt_ne)).2.1
   have hyp_lt_xp : y p < x p := (Finset.mem_filter.mp (Finset.max'_mem _ hgt_ne)).2.2
   have hmid : ∀ r, p < r → r < q → x r = y r := fun r hpr hrq => le_antisymm
-    (not_lt.mp fun h => not_le_of_gt hpr (Finset.le_max' _ r
-      (Finset.mem_filter.mpr ⟨Finset.mem_univ r, hrq, h⟩))) (hq_min r hrq)
+    (not_lt.mp fun h => not_le_of_gt hpr (Finset.le_max' _ r (by simp [hrq, h]))) (hq_min r hrq)
   let δ : G := min (x p - y p) (y q - x q)
   have hδpos : 0 < δ := lt_min (sub_pos.mpr hyp_lt_xp) (sub_pos.mpr hxq_lt_yq)
   have hbp : y p ≤ x p - δ := le_sub_comm.mp (min_le_left _ _)
@@ -214,68 +210,59 @@ private theorem antitone_majorization_pinch_step {G : Type u} [AddCommGroup G] [
   have hx'_anti : Antitone x' := fun i j hij => by
     rcases eq_or_lt_of_le hij with rfl | hlt
     · exact le_rfl
-    · by_cases hi : i < p
-      · simp only [x', hi.ne, (hi.trans hpq).ne, ↓reduceIte]
-        split_ifs with h1 h2
-        · exact (sub_le_self _ hδpos.le).trans (hx (h1 ▸ hij))
-        · exact hbq.trans ((hy hpq.le).trans (hyp_lt_xp.le.trans (hx hi.le)))
-        · exact hx hij
-      · by_cases hj : q < j
-        · simp only [x', (hpq.trans hj).ne', hj.ne', ↓reduceIte]
-          split_ifs with h1 h2
-          · exact (hx hj.le).trans (hxq_lt_yq.le.trans ((hy hpq.le).trans hbp))
-          · exact (hx hj.le).trans (le_add_of_nonneg_right hδpos.le)
-          · exact hx hij
-        · have hle_j : x' j ≤ y j := by
-            by_cases hjq : j = q
-            · simp only [x', hjq, hpq.ne', ↓reduceIte, hbq]
-            · simp only [x', ((not_lt.mp hi).trans_lt hlt).ne', hjq, ↓reduceIte,
-                hmid j ((not_lt.mp hi).trans_lt hlt) (lt_of_le_of_ne (not_lt.mp hj) hjq), le_rfl]
-          have hge_i : y i ≤ x' i := by
-            by_cases hip : i = p
-            · simp only [x', hip, ↓reduceIte, hbp]
-            · simp only [x', hip, (hlt.trans_le (not_lt.mp hj)).ne, ↓reduceIte,
-                hmid i (lt_of_le_of_ne (not_lt.mp hi) (Ne.symm hip))
-                  (hlt.trans_le (not_lt.mp hj)), le_rfl]
-          exact hle_j.trans ((hy hij).trans hge_i)
+    · by_cases hip : i = p
+      · subst hip
+        rcases lt_trichotomy j q with hjq | rfl | hqj
+        · simpa [x', hlt.ne', hjq.ne] using (hmid j hlt hjq).le.trans ((hy hij).trans hbp)
+        · simpa [x', hpq.ne'] using hbq.trans ((hy hpq.le).trans hbp)
+        · simpa [x', (hpq.trans hqj).ne', hqj.ne'] using
+            (hx hqj.le).trans (hxq_lt_yq.le.trans ((hy hpq.le).trans hbp))
+      · by_cases hjq : j = q
+        · subst hjq
+          rcases lt_or_gt_of_ne hip with hi | hi
+          · simpa [x', hi.ne, hpq.ne', hlt.ne] using
+              hbq.trans ((hy hpq.le).trans (hyp_lt_xp.le.trans (hx hi.le)))
+          · simpa [x', hip, hlt.ne, hpq.ne'] using
+              hbq.trans ((hy hij).trans (hmid i hi hlt).symm.le)
+        · refine le_trans ((eq_or_ne j p).elim
+              (fun h => by simpa [x', h] using sub_le_self (x p) hδpos.le)
+              (fun h => by simp [x', h, hjq])) (le_trans (hx hij) ?_)
+          exact (eq_or_ne i q).elim
+            (fun h => by simpa [x', h, hpq.ne'] using le_add_of_nonneg_right (a := x q) hδpos.le)
+            (fun h => by simp [x', hip, h])
   have hdiff_sum (s : Finset (Fin n)) :
       ∑ i ∈ s, x' i = (∑ i ∈ s, x i) - (if p ∈ s then δ else 0) + (if q ∈ s then δ else 0) := by
     rw [sum_two_ite hpq.ne s x (x p - δ) (x q + δ)]
     split_ifs <;> abel
   have hx'_maj : VecMajorizes x' y := by
-    refine ⟨fun k => ?_, by
-      simpa only [hdiff_sum, Finset.mem_univ, ↓reduceIte, sub_add_cancel] using hmaj_sum⟩
+    refine ⟨fun k => ?_, by simpa [hdiff_sum] using hmaj_sum⟩
     rw [vecSortDesc_eq_self_of_antitone hx'_anti, vecSortDesc_eq_self_of_antitone hy]
-    by_cases hpk : p ≤ k
-    · by_cases hqk : q ≤ k
-      · simpa only [hdiff_sum, Finset.mem_Iic, hpk, hqk, ↓reduceIte, sub_add_cancel] using hmaj_le k
-      · have hkq : k < q := lt_of_not_ge hqk
-        rcases le_total (x p - y p) (y q - x q) with hcase | hcase
-        · refine Finset.sum_le_sum fun i hi => ?_
-          have hiq : i < q := (Finset.mem_Iic.mp hi).trans_lt hkq
-          by_cases hip : i = p
-          · simp only [x', hip, ↓reduceIte, δ, min_eq_left hcase, sub_sub_cancel, le_rfl]
-          · simpa only [x', hip, hiq.ne, ↓reduceIte] using hq_min i hiq
-        · have htail : ∑ i ∈ Finset.Ioc k q, y i - ∑ i ∈ Finset.Ioc k q, x i = δ := by
-            rw [← Finset.sum_sub_distrib,
-              Finset.sum_eq_single_of_mem q (Finset.mem_Ioc.mpr ⟨hkq, le_rfl⟩) fun i hi hiq =>
-                sub_eq_zero.mpr (hmid i (hpk.trans_lt (Finset.mem_Ioc.mp hi).1)
-                  (lt_of_le_of_ne (Finset.mem_Ioc.mp hi).2 hiq)).symm]
-            exact (min_eq_right hcase).symm
-          have hqle := hmaj_le q
-          simp_rw [← Finset.Iic_union_Ioc_eq_Iic hkq.le,
-            Finset.sum_union (Finset.Iic_disjoint_Ioc le_rfl)] at hqle
-          rw [eq_add_of_sub_eq htail] at hqle
-          simp only [hdiff_sum, Finset.mem_Iic, hpk, hqk, ↓reduceIte, add_zero]
-          exact le_sub_iff_add_le.mpr (le_of_add_le_add_right (a := ∑ i ∈ Finset.Ioc k q, x i)
-            (by simpa only [add_assoc, add_comm δ] using hqle))
-    · simpa only [hdiff_sum, Finset.mem_Iic, hpk, show ¬ q ≤ k from fun h => hpk (hpq.le.trans h),
-        ↓reduceIte, sub_zero, add_zero] using hmaj_le k
+    by_cases hmidk : p ≤ k ∧ k < q
+    · rcases le_total (x p - y p) (y q - x q) with hcase | hcase
+      · refine Finset.sum_le_sum fun i hi => (eq_or_ne i p).elim
+          (fun h => by simp [x', h, δ, min_eq_left hcase])
+          (fun h => by
+            have hiq := (Finset.mem_Iic.mp hi).trans_lt hmidk.2
+            simpa [x', h, hiq.ne] using hq_min i hiq)
+      · have htail : ∑ i ∈ Finset.Ioc k q, y i = (∑ i ∈ Finset.Ioc k q, x i) + δ := by
+          rw [← sub_eq_iff_eq_add', ← Finset.sum_sub_distrib,
+            Finset.sum_eq_single_of_mem q (Finset.mem_Ioc.mpr ⟨hmidk.2, le_rfl⟩) fun i hi hiq =>
+              sub_eq_zero.mpr (hmid i (hmidk.1.trans_lt (Finset.mem_Ioc.mp hi).1)
+                (lt_of_le_of_ne (Finset.mem_Ioc.mp hi).2 hiq)).symm]
+          exact (min_eq_right hcase).symm
+        have hqle := hmaj_le q
+        simp_rw [← Finset.Iic_union_Ioc_eq_Iic hmidk.2.le,
+          Finset.sum_union (Finset.Iic_disjoint_Ioc le_rfl)] at hqle
+        simp only [hdiff_sum, Finset.mem_Iic, hmidk.1, hmidk.2.not_ge, ↓reduceIte, add_zero]
+        exact le_sub_iff_add_le.mpr (le_of_add_le_add_right (a := ∑ i ∈ Finset.Ioc k q, x i)
+          (by simpa only [htail, add_assoc, add_comm δ] using hqle))
+    · have hiff : p ≤ k ↔ q ≤ k :=
+        ⟨fun hp => not_lt.mp fun hk => hmidk ⟨hp, hk⟩, fun hq => hpq.le.trans hq⟩
+      simpa [hdiff_sum, hiff] using hmaj_le k
   exact ⟨p, q, δ, hpq, hδpos, hbp, hbq, hx'_anti, hx'_maj,
     card_filter_two_ite_lt hpq.ne hyp_lt_xp.ne' hxq_lt_yq.ne
       ((le_total (x p - y p) (y q - x q)).imp
-        (fun h => by simp only [δ, min_eq_left h, sub_sub_cancel])
-        (fun h => by simp only [δ, min_eq_right h, add_sub_cancel]))⟩
+        (fun h => by simp [δ, min_eq_left h]) (fun h => by simp [δ, min_eq_right h]))⟩
 
 /-! ### 1. Hardy–Littlewood–Pólya three-way majorization equivalence -/
 
@@ -313,17 +300,20 @@ private theorem isTTransformChain_step {F : Type u} [Ring F] [PartialOrder F] {n
   ⟨1, fun _ => i, fun _ => j, fun _ => t, fun _ => ⟨ht0, ht1⟩, by
     simp only [List.ofFn_succ, List.ofFn_zero, List.prod_cons, List.prod_nil, mul_one]⟩
 
+private theorem tTransformMat_one_mulVec {F : Type u} [CommRing F] {n : ℕ}
+    (i j : Fin n) (x : Fin n → F) :
+    tTransformMat i j 1 *ᵥ x = fun r => x (Equiv.swap i j r) :=
+  funext fun r => by simp [tTransformMat_mulVec_apply]
+
 private theorem isTTransformChain_of_perm {F : Type u} [CommRing F] [PartialOrder F]
     [IsOrderedRing F] {n : ℕ} (x : Fin n → F) (σ : Equiv.Perm (Fin n)) :
     IsTTransformChain x (fun i => x (σ i)) := by
   induction σ using Equiv.Perm.swap_induction_on generalizing x with
   | one => exact isTTransformChain_refl x
   | swap_mul τ a b _ ih =>
-    have hstep : IsTTransformChain x (fun i => x (Equiv.swap a b i)) := by
-      have heq : (fun i => x (Equiv.swap a b i)) = tTransformMat a b 1 *ᵥ x := funext fun r => by
-        rw [tTransformMat_mulVec_apply, sub_self, zero_mul, zero_add, one_mul]
-      exact heq ▸ isTTransformChain_step x a b zero_le_one le_rfl
-    exact isTTransformChain_trans hstep (ih (fun i => x (Equiv.swap a b i)))
+    exact isTTransformChain_trans
+      (tTransformMat_one_mulVec a b x ▸ isTTransformChain_step x a b zero_le_one le_rfl)
+      (ih fun i => x (Equiv.swap a b i))
 
 private theorem doublyStochastic_implies_vecMajorizes {F : Type u} [Field F] [LinearOrder F]
     [IsStrictOrderedRing F] {n : ℕ} {x y : Fin n → F} {M : Matrix (Fin n) (Fin n) F}
@@ -334,48 +324,33 @@ private theorem doublyStochastic_implies_vecMajorizes {F : Type u} [Field F] [Li
   have hN : N ∈ doublyStochastic F (Fin n) :=
     mul_mem (mul_mem permMatrix_mem_doublyStochastic hM) permMatrix_mem_doublyStochastic
   have hNy : vecSortDesc y = N *ᵥ vecSortDesc x := by
-    have h2 : x = (Tuple.sortDesc x)⁻¹.permMatrix F *ᵥ vecSortDesc x := funext fun i => by
-      simp only [Matrix.permMatrix_mulVec, Function.comp_apply, vecSortDesc,
-        Equiv.Perm.inv_def, Equiv.apply_symm_apply]
-    dsimp only [N]
-    rw [← Matrix.mulVec_mulVec, ← Matrix.mulVec_mulVec, ← h2, ← hy]
-    funext i
-    rw [Matrix.permMatrix_mulVec]
+    have h2 : (Tuple.sortDesc x)⁻¹.permMatrix F *ᵥ vecSortDesc x = x :=
+      funext fun i => by simp [Matrix.permMatrix_mulVec, vecSortDesc]
+    simp only [N, ← Matrix.mulVec_mulVec, h2, ← hy]
+    exact funext fun i => by simp [Matrix.permMatrix_mulVec, vecSortDesc]
   let c : Fin n → F := fun j => ∑ i ∈ Finset.Iic k, N i j
-  have hc0 : ∀ j, 0 ≤ c j := fun j => Finset.sum_nonneg fun i _ => hN.1 i j
-  have hc1 : ∀ j, c j ≤ 1 := fun j =>
-    (Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ _) fun i _ _ => hN.1 i j).trans_eq
-      (sum_col_of_mem_doublyStochastic hN j)
-  have hcsum : ∑ j, c j = ∑ j ∈ Finset.Iic k, (1 : F) := by
-    rw [Finset.sum_comm]
-    exact Finset.sum_congr rfl fun i _ => sum_row_of_mem_doublyStochastic hN i
-  have hy_part : ∑ i ∈ Finset.Iic k, vecSortDesc y i = ∑ j, c j * vecSortDesc x j := by
-    simp only [hNy, Matrix.mulVec, dotProduct, c, Finset.sum_mul]
-    rw [Finset.sum_comm]
-  have hkx : ∑ j, (c j - if j ≤ k then 1 else 0) * vecSortDesc x k = 0 := by
-    rw [← Finset.sum_mul, Finset.sum_sub_distrib, Finset.sum_ite, Finset.sum_const_zero, add_zero,
-      Finset.filter_ge_eq_Iic, hcsum, sub_self, zero_mul]
+  have hcsum : ∑ j, c j = ∑ _j ∈ Finset.Iic k, (1 : F) :=
+    Finset.sum_comm.trans (Finset.sum_congr rfl fun i _ => sum_row_of_mem_doublyStochastic hN i)
   have hdiff : (∑ i ∈ Finset.Iic k, vecSortDesc y i) - (∑ j ∈ Finset.Iic k, vecSortDesc x j) =
       ∑ j, (c j - if j ≤ k then 1 else 0) * (vecSortDesc x j - vecSortDesc x k) := by
+    have hy_part : ∑ i ∈ Finset.Iic k, vecSortDesc y i = ∑ j, c j * vecSortDesc x j := by
+      simp only [hNy, Matrix.mulVec, dotProduct, c, Finset.sum_mul]
+      rw [Finset.sum_comm]
     have hsplit : ∑ j ∈ Finset.Iic k, vecSortDesc x j =
         ∑ j, (if j ≤ k then (1 : F) else 0) * vecSortDesc x j := by
-      simp only [ite_mul, one_mul, zero_mul, ← Finset.sum_filter, Finset.filter_ge_eq_Iic]
-    rw [hy_part, hsplit]
-    have hexp : ∑ j, (c j - if j ≤ k then 1 else 0) * (vecSortDesc x j - vecSortDesc x k) =
-        (∑ j, (c j - if j ≤ k then 1 else 0) * vecSortDesc x j) -
-          ∑ j, (c j - if j ≤ k then 1 else 0) * vecSortDesc x k := by
-      rw [← Finset.sum_sub_distrib]
-      exact Finset.sum_congr rfl fun j _ => mul_sub _ _ _
-    rw [hexp, hkx, sub_zero, ← Finset.sum_sub_distrib]
-    exact Finset.sum_congr rfl fun j _ => (sub_mul _ _ _).symm
+      simp [ite_mul, ← Finset.sum_filter, Finset.filter_ge_eq_Iic]
+    simp only [hy_part, hsplit, mul_sub, sub_mul, Finset.sum_sub_distrib, ← Finset.sum_mul,
+      Finset.sum_ite, Finset.sum_const_zero, add_zero, Finset.filter_ge_eq_Iic, hcsum,
+      sub_self, sub_zero]
   have hle0 : ∑ j, (c j - if j ≤ k then 1 else 0) * (vecSortDesc x j - vecSortDesc x k) ≤ 0 :=
     Finset.sum_nonpos fun j _ => by
-      by_cases hjk : j ≤ k
-      · simp only [hjk, ↓reduceIte]
-        exact mul_nonpos_of_nonpos_of_nonneg (sub_nonpos.mpr (hc1 j))
+      split_ifs with hjk
+      · exact mul_nonpos_of_nonpos_of_nonneg (sub_nonpos.mpr <|
+          (Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ _) fun i _ _ => hN.1 i j
+            ).trans_eq (sum_col_of_mem_doublyStochastic hN j))
           (sub_nonneg.mpr (Tuple.antitone_sortDesc x hjk))
-      · simp only [hjk, ↓reduceIte, sub_zero]
-        exact mul_nonpos_of_nonneg_of_nonpos (hc0 j)
+      · rw [sub_zero]
+        exact mul_nonpos_of_nonneg_of_nonpos (Finset.sum_nonneg fun i _ => hN.1 i j)
           (sub_nonpos.mpr (Tuple.antitone_sortDesc x (le_of_not_ge hjk)))
   linarith
 
@@ -387,29 +362,30 @@ private theorem vecMajorizes_antitone_to_tTransformChain {F : Type u} [Field F] 
   · exact hxy ▸ isTTransformChain_refl y
   · obtain ⟨p, q, δ, hpq, hδpos, hbp, hbq, hx'_anti, hx'_maj, hlt⟩ :=
       antitone_majorization_pinch_step hx hy hmaj hxy
-    have hdiff_pos : 0 < x p - x q := by
-      have := hy hpq.le
-      linarith
+    have hdiff_pos : 0 < x p - x q := by have := hy hpq.le; linarith
     let t : F := δ / (x p - x q)
-    have ht0 : 0 ≤ t := (div_pos hδpos hdiff_pos).le
-    have ht1 : t ≤ 1 := (div_le_one hdiff_pos).mpr (by have := hy hpq.le; linarith)
     have hx'_eq : tTransformMat p q t *ᵥ x =
         fun i => if i = p then x p - δ else if i = q then x q + δ else x i := funext fun i => by
-      rw [tTransformMat_mulVec_apply]
       have hmul : t * (x p - x q) = δ := div_mul_cancel₀ δ hdiff_pos.ne'
-      by_cases hip : i = p
-      · subst hip
-        simp only [Equiv.swap_apply_left, ↓reduceIte]
-        linarith
-      · by_cases hiq : i = q
-        · subst hiq
-          simp only [Equiv.swap_apply_right, hip, ↓reduceIte]
-          linarith
-        · simp only [Equiv.swap_apply_of_ne_of_ne hip hiq, hip, hiq, ↓reduceIte]
-          ring
-    exact isTTransformChain_trans (isTTransformChain_step x p q ht0 ht1)
+      rw [tTransformMat_mulVec_apply]
+      split_ifs with h1 h2
+      · subst h1; simp only [Equiv.swap_apply_left]; linarith
+      · subst h2; simp only [Equiv.swap_apply_right]; linarith
+      · simp only [Equiv.swap_apply_of_ne_of_ne h1 h2]; ring
+    exact isTTransformChain_trans
+      (isTTransformChain_step x p q (div_pos hδpos hdiff_pos).le
+        ((div_le_one hdiff_pos).mpr (by have := hy hpq.le; linarith)))
       (hx'_eq ▸ vecMajorizes_antitone_to_tTransformChain hx'_anti hy hx'_maj)
 termination_by (Finset.univ.filter fun r : Fin n => x r ≠ y r).card
+
+private theorem isTTransformChain_implies_exists_doublyStochastic {F : Type u} [Field F]
+    [LinearOrder F] [IsStrictOrderedRing F] {n : ℕ} {x y : Fin n → F}
+    (h : IsTTransformChain x y) :
+    ∃ M : Matrix (Fin n) (Fin n) F, M ∈ doublyStochastic F (Fin n) ∧ y = M *ᵥ x := by
+  rcases h with ⟨m, is, js, ts, hts, hy⟩
+  refine ⟨_, Submonoid.list_prod_mem _ fun A hA => ?_, hy⟩
+  rcases List.mem_ofFn.mp hA with ⟨r, rfl⟩
+  exact tTransformMat_isDoublyStochastic (is r) (js r) (hts r).1 (hts r).2
 
 /-- **Hardy–Littlewood–Pólya Majorization Theorem (`T`-Transform Form):** over every linearly
 ordered field `F`, `VecMajorizes x y` iff `y` is obtained from `x` by a finite chain of elementary
@@ -417,23 +393,17 @@ pinching `T`-transforms ([HardyLittlewoodPolya1934], Section 2.19, Theorem 46;
 [MarshallOlkinArnold2011], Chapter 2). -/
 theorem vecMajorizes_iff_isTTransformChain {F : Type u} [Field F] [LinearOrder F]
     [IsStrictOrderedRing F] {n : ℕ} (x y : Fin n → F) :
-    VecMajorizes x y ↔ IsTTransformChain x y := by
-  constructor
-  · intro hmaj
-    have h1 : IsTTransformChain x (vecSortDesc x) := isTTransformChain_of_perm x (Tuple.sortDesc x)
-    have h2 : IsTTransformChain (vecSortDesc x) (vecSortDesc y) :=
-      vecMajorizes_antitone_to_tTransformChain (Tuple.antitone_sortDesc x)
-        (Tuple.antitone_sortDesc y) (vecMajorizes_sortDesc hmaj)
-    have h3 : IsTTransformChain (vecSortDesc y) y := by
-      have heq : y = fun i => vecSortDesc y ((Tuple.sortDesc y)⁻¹ i) := funext fun i => by
-        simp only [vecSortDesc, Function.comp_apply, Equiv.Perm.inv_def, Equiv.apply_symm_apply]
-      conv_rhs => rw [heq]
-      exact isTTransformChain_of_perm (vecSortDesc y) (Tuple.sortDesc y)⁻¹
-    exact isTTransformChain_trans (isTTransformChain_trans h1 h2) h3
-  · rintro ⟨m, is, js, ts, hts, hy⟩
-    refine doublyStochastic_implies_vecMajorizes (Submonoid.list_prod_mem _ fun A hA => ?_) hy
-    rcases List.mem_ofFn.mp hA with ⟨r, rfl⟩
-    exact tTransformMat_isDoublyStochastic (is r) (js r) (hts r).1 (hts r).2
+    VecMajorizes x y ↔ IsTTransformChain x y :=
+  ⟨fun hmaj => isTTransformChain_trans
+      (isTTransformChain_trans (isTTransformChain_of_perm x (Tuple.sortDesc x))
+        (vecMajorizes_antitone_to_tTransformChain (Tuple.antitone_sortDesc x)
+          (Tuple.antitone_sortDesc y) (vecMajorizes_sortDesc hmaj)))
+      (by
+        convert isTTransformChain_of_perm (vecSortDesc y) (Tuple.sortDesc y)⁻¹
+        simp [vecSortDesc]),
+    fun h =>
+      let ⟨_, hM, hy⟩ := isTTransformChain_implies_exists_doublyStochastic h
+      doublyStochastic_implies_vecMajorizes hM hy⟩
 
 /-- **Hardy–Littlewood–Pólya Majorization Theorem (Doubly Stochastic Form):** over every linearly
 ordered field `F`, `VecMajorizes x y` iff `y = M *ᵥ x` for a doubly stochastic matrix
@@ -442,16 +412,10 @@ ordered field `F`, `VecMajorizes x y` iff `y = M *ᵥ x` for a doubly stochastic
 theorem vecMajorizes_iff_exists_doublyStochastic {F : Type u} [Field F] [LinearOrder F]
     [IsStrictOrderedRing F] {n : ℕ} (x y : Fin n → F) :
     VecMajorizes x y ↔
-      ∃ M : Matrix (Fin n) (Fin n) F, M ∈ doublyStochastic F (Fin n) ∧ y = M *ᵥ x := by
-  constructor
-  · intro hmaj
-    rcases (vecMajorizes_iff_isTTransformChain x y).mp hmaj with ⟨m, is, js, ts, hts, hy⟩
-    refine ⟨(List.ofFn fun r : Fin m => tTransformMat (is r) (js r) (ts r)).prod,
-      Submonoid.list_prod_mem _ fun A hA => ?_, hy⟩
-    rcases List.mem_ofFn.mp hA with ⟨r, rfl⟩
-    exact tTransformMat_isDoublyStochastic (is r) (js r) (hts r).1 (hts r).2
-  · rintro ⟨_, hM, hy⟩
-    exact doublyStochastic_implies_vecMajorizes hM hy
+      ∃ M : Matrix (Fin n) (Fin n) F, M ∈ doublyStochastic F (Fin n) ∧ y = M *ᵥ x :=
+  ⟨fun h => isTTransformChain_implies_exists_doublyStochastic
+      ((vecMajorizes_iff_isTTransformChain x y).mp h),
+    fun ⟨_, hM, hy⟩ => doublyStochastic_implies_vecMajorizes hM hy⟩
 
 /-! ### 2. Karamata / Hardy–Littlewood–Pólya convex inequality and Schur convexity -/
 
@@ -466,15 +430,10 @@ theorem karamata_sum_le_of_convexOn {F : Type u} [Field F] [LinearOrder F]
     (hmaj : VecMajorizes x y) :
     ∑ i : Fin n, φ (y i) ≤ ∑ i : Fin n, φ (x i) := by
   rcases (vecMajorizes_iff_exists_doublyStochastic x y).mp hmaj with ⟨M, hM, rfl⟩
-  calc ∑ i : Fin n, φ ((M *ᵥ x) i)
-      ≤ ∑ i : Fin n, ∑ j : Fin n, M i j * φ (x j) := Finset.sum_le_sum fun i _ =>
-        hφ.map_sum_le (fun j _ => hM.1 i j) (sum_row_of_mem_doublyStochastic hM i)
-          (fun j _ => hx j)
-    _ = ∑ j : Fin n, (∑ i : Fin n, M i j) * φ (x j) := by
-        rw [Finset.sum_comm]
-        exact Finset.sum_congr rfl fun j _ => (Finset.sum_mul _ _ _).symm
-    _ = ∑ j : Fin n, φ (x j) := Finset.sum_congr rfl fun j _ => by
-        rw [sum_col_of_mem_doublyStochastic hM j, one_mul]
+  exact (Finset.sum_le_sum fun i _ =>
+    hφ.map_sum_le (fun j _ => hM.1 i j) (sum_row_of_mem_doublyStochastic hM i)
+      (fun j _ => hx j)).trans_eq <| Finset.sum_comm.trans <| Finset.sum_congr rfl fun j _ => by
+        rw [← Finset.sum_smul, sum_col_of_mem_doublyStochastic hM j, one_smul]
 
 /-- **Hardy–Littlewood–Pólya / Karamata Two-Way Convex Majorization Characterization:** over every
 linearly ordered field `F`, `VecMajorizes x y` iff `∑ i, φ (y i) ≤ ∑ i, φ (x i)` for every
@@ -487,29 +446,16 @@ theorem karamata_majorization_iff {F : Type u} [Field F] [LinearOrder F]
     VecMajorizes x y ↔
       ∀ φ : F → F, ConvexOn F Set.univ φ → ∑ i : Fin n, φ (y i) ≤ ∑ i : Fin n, φ (x i) := by
   refine ⟨fun hmaj φ hφ => karamata_sum_le_of_convexOn hφ (fun _ => Set.mem_univ _) hmaj,
-    fun hall => ?_⟩
-  have hsum_le : ∑ i, y i ≤ ∑ i, x i := hall id (convexOn_id convex_univ)
-  have hsum_ge : ∑ i, x i ≤ ∑ i, y i := by
-    have h := hall (fun u => -u)
-      ⟨convex_univ, fun _ _ _ _ _ _ _ _ _ => by simp only [smul_eq_mul]; linarith⟩
-    simp only [Finset.sum_neg_distrib] at h
-    linarith
-  refine ⟨fun k => ?_, le_antisymm hsum_le hsum_ge⟩
+    fun hall => ⟨fun k => ?_, le_antisymm (hall id (convexOn_id convex_univ))
+      (by simpa [Finset.sum_neg_distrib] using hall (-id) (concaveOn_id convex_univ).neg)⟩⟩
   let c : F := vecSortDesc x k
   let φk : F → F := fun u => max (u - c) 0
-  have hconv_k : ConvexOn F Set.univ φk :=
-    ⟨convex_univ, fun u _ v _ a b ha hb hab => by
-      simp only [φk, smul_eq_mul, max_le_iff]
-      refine ⟨?_, add_nonneg (mul_nonneg ha (le_max_right _ _))
-        (mul_nonneg hb (le_max_right _ _))⟩
-      have h1 := mul_le_mul_of_nonneg_left (le_max_left (u - c) 0) ha
-      have h2 := mul_le_mul_of_nonneg_left (le_max_left (v - c) 0) hb
-      have hc : c = (a + b) * c := by rw [hab, one_mul]
-      linarith⟩
   have hineq : ∑ i, φk (vecSortDesc y i) ≤ ∑ i, φk (vecSortDesc x i) := by
-    have h1 := Equiv.sum_comp (Tuple.sortDesc y) (fun i => φk (y i))
-    have h2 := Equiv.sum_comp (Tuple.sortDesc x) (fun i => φk (x i))
-    simpa only [vecSortDesc, Function.comp_apply, h1, h2] using hall φk hconv_k
+    simpa only [vecSortDesc, Function.comp_apply,
+      Equiv.sum_comp (Tuple.sortDesc y) (fun i => φk (y i)),
+      Equiv.sum_comp (Tuple.sortDesc x) (fun i => φk (x i))] using
+      hall φk (((convexOn_id convex_univ).sub (concaveOn_const c convex_univ)).sup
+        (convexOn_const 0 convex_univ))
   have hx_eval : ∑ i, φk (vecSortDesc x i) = ∑ i ∈ Finset.Iic k, (vecSortDesc x i - c) := by
     rw [← Finset.sum_filter_add_sum_filter_not Finset.univ (fun i : Fin n => i ≤ k),
       Finset.filter_ge_eq_Iic, Finset.sum_eq_zero fun i hi => max_eq_right
@@ -517,10 +463,11 @@ theorem karamata_majorization_iff {F : Type u} [Field F] [LinearOrder F]
       add_zero]
     exact Finset.sum_congr rfl fun i hi =>
       max_eq_left (sub_nonneg.mpr (Tuple.antitone_sortDesc x (Finset.mem_Iic.mp hi)))
-  have hy_lb : ∑ i ∈ Finset.Iic k, (vecSortDesc y i - c) ≤ ∑ i, φk (vecSortDesc y i) :=
-    (Finset.sum_le_sum fun i _ => le_max_left _ _).trans
-      (Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ _) fun _ _ _ => le_max_right _ _)
-  have hle := hy_lb.trans (hineq.trans_eq hx_eval)
+  have hle : ∑ i ∈ Finset.Iic k, (vecSortDesc y i - c) ≤
+      ∑ i ∈ Finset.Iic k, (vecSortDesc x i - c) :=
+    ((Finset.sum_le_sum fun _ _ => le_max_left _ _).trans
+      (Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ _) fun _ _ _ =>
+        le_max_right _ _)).trans (hineq.trans_eq hx_eval)
   simp only [Finset.sum_sub_distrib] at hle
   linarith
 
@@ -532,37 +479,24 @@ theorem isSchurConvexFn_iff_symm_pinch {F : Type u} {β : Type v} [Field F] [Lin
     IsSchurConvexFn Φ ↔
       (∀ (x : Fin n → F) (σ : Equiv.Perm (Fin n)), Φ (fun i => x (σ i)) = Φ x) ∧
       ∀ (x : Fin n → F) (i j : Fin n) (t : F),
-        0 ≤ t → t < 1 → Φ (tTransformMat i j t *ᵥ x) ≤ Φ x := by
-  constructor
-  · intro hS
-    refine ⟨fun x σ => ?_, fun x i j t ht0 ht1 =>
-      hS _ _ ((vecMajorizes_iff_isTTransformChain _ _).mpr
-        (isTTransformChain_step x i j ht0 ht1.le))⟩
-    have h1 := (vecMajorizes_iff_isTTransformChain x (fun i => x (σ i))).mpr
-      (isTTransformChain_of_perm x σ)
-    have h2 : VecMajorizes (fun i => x (σ i)) x := by
-      have heq : x = fun i => (fun j => x (σ j)) (σ⁻¹ i) := funext fun i => by
-        simp only [Equiv.Perm.inv_def, Equiv.apply_symm_apply]
-      conv_rhs => rw [heq]
-      exact (vecMajorizes_iff_isTTransformChain _ _).mpr (isTTransformChain_of_perm _ σ⁻¹)
-    exact le_antisymm (hS _ _ h1) (hS _ _ h2)
-  · rintro ⟨hsymm, hpinch⟩ x y hmaj
-    rcases (vecMajorizes_iff_isTTransformChain x y).mp hmaj with ⟨m, is, js, ts, hts, rfl⟩
-    clear hmaj
-    induction m with
-    | zero =>
-      simp only [List.ofFn_zero, List.prod_nil, Matrix.one_mulVec, le_rfl]
-    | succ m ih =>
-      rw [List.ofFn_succ, List.prod_cons, ← Matrix.mulVec_mulVec]
-      have hstep : ∀ z : Fin n → F, Φ (tTransformMat (is 0) (js 0) (ts 0) *ᵥ z) ≤ Φ z := fun z => by
-        rcases eq_or_lt_of_le (hts 0).2 with ht1 | ht1
-        · have heq : tTransformMat (is 0) (js 0) (ts 0) *ᵥ z =
-              fun r => z (Equiv.swap (is 0) (js 0) r) := funext fun r => by
-            rw [tTransformMat_mulVec_apply, ht1, sub_self, zero_mul, zero_add, one_mul]
-          rw [heq, hsymm z (Equiv.swap (is 0) (js 0))]
-        · exact hpinch z (is 0) (js 0) (ts 0) (hts 0).1 ht1
-      exact (hstep _).trans (ih (fun r => is r.succ) (fun r => js r.succ) (fun r => ts r.succ)
-        (fun r => hts r.succ))
+        0 ≤ t → t < 1 → Φ (tTransformMat i j t *ᵥ x) ≤ Φ x :=
+  ⟨fun hS => ⟨fun x σ => le_antisymm
+      (hS _ _ ((vecMajorizes_iff_isTTransformChain _ _).mpr (isTTransformChain_of_perm x σ)))
+      (hS _ _ ((vecMajorizes_iff_isTTransformChain _ _).mpr <| by
+        convert isTTransformChain_of_perm (fun j => x (σ j)) σ⁻¹
+        simp)),
+      fun x i j t ht0 ht1 => hS _ _ ((vecMajorizes_iff_isTTransformChain _ _).mpr
+        (isTTransformChain_step x i j ht0 ht1.le))⟩,
+    fun ⟨hsymm, hpinch⟩ x y hmaj => by
+      rcases (vecMajorizes_iff_isTTransformChain x y).mp hmaj with ⟨m, is, js, ts, hts, rfl⟩
+      clear hmaj
+      induction m with
+      | zero => simp
+      | succ m ih =>
+        rw [List.ofFn_succ, List.prod_cons, ← Matrix.mulVec_mulVec]
+        exact ((eq_or_lt_of_le (hts 0).2).elim
+          (fun ht1 => by rw [ht1, tTransformMat_one_mulVec, hsymm])
+          (hpinch _ (is 0) (js 0) (ts 0) (hts 0).1)).trans (ih _ _ _ (fun r => hts r.succ))⟩
 
 /-! ### 3. Muirhead's symmetric mean theorem and ordered-ring AM–GM -/
 
@@ -572,63 +506,47 @@ private theorem muirhead_pinch_le {F : Type u} [CommSemiring F] [LinearOrder F]
     let a' : Fin n → ℕ := fun i => if i = p then a p - δ else if i = q then a q + δ else a i
     muirheadSymSum a' x ≤ muirheadSymSum a x := by
   intro a'
-  have ha'_eq (i : Fin n) (hp : i ≠ p) (hq : i ≠ q) : a' i = a i := by
-    simp only [a', hp, hq, ↓reduceIte]
   have hswap (σ : Equiv.Perm (Fin n)) :
       (∏ i, x (σ i) ^ a' i) + (∏ i, x ((σ * Equiv.swap p q) i) ^ a' i) ≤
       (∏ i, x (σ i) ^ a i) + (∏ i, x ((σ * Equiv.swap p q) i) ^ a i) := by
     set u := x (σ p)
     set v := x (σ q)
-    set R := ∏ i ∈ (Finset.univ.erase p).erase q, x (σ i) ^ a i
-    have hσ_eq (i : Fin n) (hp : i ≠ p) (hq : i ≠ q) : (σ * Equiv.swap p q) i = σ i := by
-      simp only [Equiv.Perm.mul_apply, Equiv.swap_apply_of_ne_of_ne hp hq]
     have htail (e : Fin n → ℕ) (τ : Equiv.Perm (Fin n))
-        (he : ∀ i, i ≠ p → i ≠ q → e i = a i) (hτ : ∀ i, i ≠ p → i ≠ q → τ i = σ i) :
-        ∏ i, x (τ i) ^ e i = x (τ p) ^ e p * x (τ q) ^ e q * R := by
-      rw [prod_eq_mul_mul_erase hpq]
-      exact congrArg _ (Finset.prod_congr rfl fun i hi => by
-        rw [he i (Finset.ne_of_mem_erase (Finset.mem_of_mem_erase hi)) (Finset.ne_of_mem_erase hi),
-          hτ i (Finset.ne_of_mem_erase (Finset.mem_of_mem_erase hi)) (Finset.ne_of_mem_erase hi)])
-    rw [htail a σ (fun _ _ _ => rfl) (fun _ _ _ => rfl), htail a _ (fun _ _ _ => rfl) hσ_eq,
-      htail a' σ ha'_eq (fun _ _ _ => rfl), htail a' _ ha'_eq hσ_eq]
+        (h : ∀ i, i ≠ p → i ≠ q → x (τ i) ^ e i = x (σ i) ^ a i) :
+        ∏ i, x (τ i) ^ e i =
+          x (τ p) ^ e p * x (τ q) ^ e q * ∏ i ∈ (Finset.univ.erase p).erase q, x (σ i) ^ a i :=
+      (prod_eq_mul_mul_erase hpq _).trans <| congrArg _ <| Finset.prod_congr rfl fun i hi =>
+        h i (Finset.ne_of_mem_erase (Finset.mem_of_mem_erase hi)) (Finset.ne_of_mem_erase hi)
+    rw [htail a σ fun _ _ _ => rfl,
+      htail a _ fun _ hp hq => by simp [Equiv.swap_apply_of_ne_of_ne hp hq],
+      htail a' σ fun _ hp hq => by simp [a', hp, hq],
+      htail a' _ fun _ hp hq => by simp [a', hp, hq, Equiv.swap_apply_of_ne_of_ne hp hq]]
     simp only [a', ↓reduceIte, hpq.symm, Equiv.Perm.mul_apply, Equiv.swap_apply_left,
       Equiv.swap_apply_right, ← add_mul]
     refine mul_le_mul_of_nonneg_right ?_ (Finset.prod_nonneg fun i _ => pow_nonneg (hx _) _)
-    have h1 (z : F) : z ^ a p = z ^ a q * z ^ (a p - δ - a q) * z ^ δ := by
-      rw [← pow_add, ← pow_add, show a q + (a p - δ - a q) + δ = a p by omega]
-    have h2 (z : F) : z ^ (a p - δ) = z ^ a q * z ^ (a p - δ - a q) := by
-      rw [← pow_add, show a q + (a p - δ - a q) = a p - δ by omega]
-    have hrearr : u ^ (a p - δ - a q) * v ^ δ + v ^ (a p - δ - a q) * u ^ δ ≤
-        u ^ (a p - δ - a q) * u ^ δ + v ^ (a p - δ - a q) * v ^ δ :=
+    set d := a p - δ - a q
+    have hrearr : u ^ d * v ^ δ + v ^ d * u ^ δ ≤ u ^ d * u ^ δ + v ^ d * v ^ δ :=
       (le_total u v).elim
         (fun h => mul_add_mul_le_mul_add_mul (pow_le_pow_left₀ (hx _) h _)
           (pow_le_pow_left₀ (hx _) h _))
         (fun h => mul_add_mul_le_mul_add_mul' (pow_le_pow_left₀ (hx _) h _)
           (pow_le_pow_left₀ (hx _) h _))
-    calc u ^ (a p - δ) * v ^ (a q + δ) + v ^ (a p - δ) * u ^ (a q + δ)
-        = u ^ a q * v ^ a q *
-            (u ^ (a p - δ - a q) * v ^ δ + v ^ (a p - δ - a q) * u ^ δ) := by
-          simp_rw [h2, pow_add]
-          ring
-      _ ≤ u ^ a q * v ^ a q *
-            (u ^ (a p - δ - a q) * u ^ δ + v ^ (a p - δ - a q) * v ^ δ) :=
-          mul_le_mul_of_nonneg_left hrearr
-            (mul_nonneg (pow_nonneg (hx (σ p)) (a q)) (pow_nonneg (hx (σ q)) (a q)))
-      _ = u ^ a p * v ^ a q + v ^ a p * u ^ a q := by
-          simp_rw [h1]
-          ring
+    rw [show a p - δ = a q + d by omega, show a p = a q + d + δ by omega]
+    simp only [pow_add]
+    calc u ^ a q * u ^ d * (v ^ a q * v ^ δ) + v ^ a q * v ^ d * (u ^ a q * u ^ δ)
+        = u ^ a q * v ^ a q * (u ^ d * v ^ δ + v ^ d * u ^ δ) := by ring
+      _ ≤ u ^ a q * v ^ a q * (u ^ d * u ^ δ + v ^ d * v ^ δ) :=
+          mul_le_mul_of_nonneg_left hrearr (mul_nonneg (pow_nonneg (hx _) _) (pow_nonneg (hx _) _))
+      _ = u ^ a q * u ^ d * u ^ δ * v ^ a q + v ^ a q * v ^ d * v ^ δ * u ^ a q := by ring
   have hd (e : Fin n → ℕ) : muirheadSymSum e x + muirheadSymSum e x =
       ∑ σ : Equiv.Perm (Fin n),
         ((∏ i, x (σ i) ^ e i) + ∏ i, x ((σ * Equiv.swap p q) i) ^ e i) := by
     rw [Finset.sum_add_distrib]
     exact congrArg (muirheadSymSum e x + ·)
       (Equiv.sum_comp (Equiv.mulRight (Equiv.swap p q)) (fun τ => ∏ i, x (τ i) ^ e i)).symm
-  have hsum2 : muirheadSymSum a' x + muirheadSymSum a' x ≤
-      muirheadSymSum a x + muirheadSymSum a x := by
-    rw [hd a', hd a]
-    exact Finset.sum_le_sum fun σ _ => hswap σ
-  by_contra hgt
-  exact not_lt_of_ge hsum2 (add_lt_add (lt_of_not_ge hgt) (lt_of_not_ge hgt))
+  refine le_of_not_gt fun hgt => not_lt_of_ge ?_ (add_lt_add hgt hgt)
+  rw [hd a', hd a]
+  exact Finset.sum_le_sum fun σ _ => hswap σ
 
 private theorem vecMajorizes_antitone_nat_iff_int {n : ℕ} {a b : Fin n → ℕ}
     (ha : Antitone a) (hb : Antitone b) :
@@ -651,8 +569,6 @@ private theorem vecMajorizes_nat_antitone_muirhead_le {F : Type u} [CommSemiring
         (fun _ _ h => Int.ofNat_le.mpr (hb h))
         ((vecMajorizes_antitone_nat_iff_int ha hb).mp hmaj)
         (fun h => hab (funext fun i => Int.ofNat.inj (congrFun h i)))
-    have hδN : (δ.toNat : ℤ) = δ := Int.toNat_of_nonneg hδpos.le
-    have hδ_le_ap : δ.toNat ≤ a p := by omega
     let a' : Fin n → ℕ :=
       fun i => if i = p then a p - δ.toNat else if i = q then a q + δ.toNat else a i
     have ha'_cast (i : Fin n) : (a' i : ℤ) =
@@ -661,16 +577,16 @@ private theorem vecMajorizes_nat_antitone_muirhead_le {F : Type u} [CommSemiring
       split_ifs <;> omega
     have ha'_anti : Antitone a' := fun _ _ h =>
       Int.ofNat_le.mp (by simpa only [ha'_cast] using ha'Z_anti h)
-    have ha'_maj : VecMajorizes a' b := (vecMajorizes_antitone_nat_iff_int ha'_anti hb).mpr
-      (by simpa only [show (fun i => (a' i : ℤ)) = _ from funext ha'_cast] using ha'Z_maj)
-    have hf (c : Fin n → ℕ) : (Finset.univ.filter fun r => c r ≠ b r) =
-        Finset.univ.filter fun r => (c r : ℤ) ≠ (b r : ℤ) :=
-      Finset.filter_congr fun _ _ => by simp only [ne_eq, Int.ofNat_inj]
     have hcard : (Finset.univ.filter fun r => a' r ≠ b r).card <
         (Finset.univ.filter fun r => a r ≠ b r).card := by
-      simpa only [hf a', hf a, ha'_cast] using hltZ
-    exact (vecMajorizes_nat_antitone_muirhead_le ha'_anti hb ha'_maj hx).trans
-      (muirhead_pinch_le hpq.ne (by have := hb hpq.le; omega) hδ_le_ap hx)
+      simpa only [show ∀ c : Fin n → ℕ, (Finset.univ.filter fun r => c r ≠ b r) =
+          Finset.univ.filter fun r => (c r : ℤ) ≠ (b r : ℤ) from
+        fun _ => Finset.filter_congr fun _ _ => by simp only [ne_eq, Int.ofNat_inj],
+        ha'_cast] using hltZ
+    exact (vecMajorizes_nat_antitone_muirhead_le ha'_anti hb
+      ((vecMajorizes_antitone_nat_iff_int ha'_anti hb).mpr
+        (by simpa only [show (fun i => (a' i : ℤ)) = _ from funext ha'_cast] using ha'Z_maj))
+      hx).trans (muirhead_pinch_le hpq.ne (by have := hb hpq.le; omega) (by omega) hx)
 termination_by (Finset.univ.filter fun r : Fin n => a r ≠ b r).card
 decreasing_by exact hcard
 
@@ -700,16 +616,10 @@ theorem muirhead_symmetric_ineq_of_nonneg {F : Type u} [CommSemiring F] [LinearO
 private theorem antitone_sum_perm_le {n : ℕ} {a : Fin n → ℕ} (ha : Antitone a)
     (k : Fin n) (σ : Equiv.Perm (Fin n)) :
     (∑ i : Fin n, if σ i ≤ k then a i else 0) ≤ ∑ i ∈ Finset.Iic k, a i := by
-  let f : Fin n → ℕ := fun i => if i ≤ k then 1 else 0
-  have hf : Antitone f := fun i j hij => by
-    dsimp only [f]
-    split_ifs with h1 h2
-    · exact le_rfl
-    · exact absurd (hij.trans h1) h2
-    · exact Nat.zero_le _
-    · exact le_rfl
-  have h := (hf.monovary ha).sum_comp_perm_mul_le_sum_mul (σ := σ)
-  simpa only [f, ite_mul, one_mul, zero_mul, ← Finset.sum_filter, Finset.filter_ge_eq_Iic] using h
+  have hf : Antitone (fun i : Fin n => if i ≤ k then (1 : ℕ) else 0) := fun i j hij => by
+    dsimp only; split_ifs <;> grind
+  simpa only [ite_mul, one_mul, zero_mul, ← Finset.sum_filter, Finset.filter_ge_eq_Iic] using
+    (hf.monovary ha).sum_comp_perm_mul_le_sum_mul (σ := σ)
 
 /-- **R. F. Muirhead's Symmetric Mean Theorem ([Muirhead1903], Integer-Exponent Exact `iff`):**
 over every linearly ordered field `F`, `muirheadSymSum b x ≤ muirheadSymSum a x` holds for all
@@ -723,94 +633,63 @@ theorem muirhead_symmetric_ineq_iff {F : Type u} [Field F] [LinearOrder F] [IsSt
   refine ⟨fun hall => ?_, fun hmaj x hx =>
     muirhead_symmetric_ineq_of_nonneg hmaj fun i => (hx i).le⟩
   have hfact_pos : (0 : F) < (n.factorial : F) := Nat.cast_pos.mpr (Nat.factorial_pos n)
-  have hconst (c : Fin n → ℕ) (t : F) :
-      muirheadSymSum c (fun _ => t) = (n.factorial : F) * t ^ (∑ i, c i) := by
-    simp only [muirheadSymSum, Finset.prod_pow_eq_pow_sum, Finset.sum_const, Finset.card_univ,
-      Fintype.card_perm, Fintype.card_fin, nsmul_eq_mul]
-  have hpow (r : F) (hr : 0 < r) : r ^ (∑ i, b i) ≤ r ^ (∑ i, a i) :=
-    le_of_mul_le_mul_left (by simpa only [hconst] using hall (fun _ => r) fun _ => hr) hfact_pos
-  have hsum_eq : ∑ i, b i = ∑ i, a i := by
-    refine le_antisymm (not_lt.mp fun hgt =>
-      not_le_of_gt (pow_lt_pow_right₀ (by norm_num : (1 : F) < 2) hgt) (hpow 2 (by norm_num)))
-      (not_lt.mp fun hgt => ?_)
-    have hlt := inv_strictAnti₀ (pow_pos (by norm_num : (0 : F) < 2) _)
-      (pow_lt_pow_right₀ (by norm_num : (1 : F) < 2) hgt)
-    rw [← inv_pow, ← inv_pow] at hlt
-    exact not_le_of_gt hlt (hpow 2⁻¹ (inv_pos.mpr (by norm_num)))
+  have hpow (r : F) (hr : 0 < r) : r ^ (∑ i, b i) ≤ r ^ (∑ i, a i) := by
+    refine le_of_mul_le_mul_left ?_ hfact_pos
+    simpa [muirheadSymSum, Finset.prod_pow_eq_pow_sum, Fintype.card_perm] using
+      hall (fun _ => r) fun _ => hr
+  have hsum_eq : ∑ i, b i = ∑ i, a i := le_antisymm
+    ((pow_le_pow_iff_right₀ (by norm_num : (1 : F) < 2)).1 (hpow 2 (by norm_num)))
+    ((pow_le_pow_iff_right₀ (by norm_num : (1 : F) < 2)).1 <| by
+      have h := hpow 2⁻¹ (inv_pos.mpr (by norm_num))
+      rwa [inv_pow, inv_pow, inv_le_inv₀ (pow_pos (by norm_num) _) (pow_pos (by norm_num) _)] at h)
   refine ⟨fun k => ?_, hsum_eq⟩
   let t : F := (n.factorial + 1 : F)
   have ht1 : (1 : F) < t := by linarith
   let x : Fin n → F := fun i => if i ≤ k then t else 1
-  have hxpos : ∀ i, 0 < x i := fun i => by
-    dsimp only [x]
-    split_ifs <;> linarith
+  have hxpos : ∀ i, 0 < x i := fun i => by dsimp [x]; split_ifs <;> linarith
+  have hterm (c : Fin n → ℕ) (σ : Equiv.Perm (Fin n)) :
+      ∏ i, x (σ i) ^ c i = t ^ (∑ i, if σ i ≤ k then c i else 0) := by
+    rw [← Finset.prod_pow_eq_pow_sum]
+    exact Finset.prod_congr rfl fun i _ => by dsimp [x]; split_ifs <;> simp
+  have hlb : t ^ (∑ i ∈ Finset.Iic k, vecSortDesc b i) ≤ muirheadSymSum (vecSortDesc b) x := by
+    refine le_trans (le_of_eq ?_) <| Finset.single_le_sum
+      (f := fun σ : Equiv.Perm (Fin n) => ∏ i, x (σ i) ^ vecSortDesc b i)
+      (fun _ _ => Finset.prod_nonneg fun _ _ => pow_nonneg (hxpos _).le _) (Finset.mem_univ 1)
+    rw [hterm, ← Finset.filter_ge_eq_Iic, Finset.sum_filter]
+    simp only [Equiv.Perm.coe_one, id_eq]
+    congr 1
+  have hub : muirheadSymSum (vecSortDesc a) x ≤
+      (n.factorial : F) * t ^ (∑ i ∈ Finset.Iic k, vecSortDesc a i) :=
+    (Finset.sum_le_sum (g := fun _ => t ^ ∑ i ∈ Finset.Iic k, vecSortDesc a i) fun σ _ =>
+      hterm _ σ ▸ pow_le_pow_right₀ ht1.le (antitone_sum_perm_le (Tuple.antitone_sortDesc a) k σ)
+      ).trans_eq (by simp [Fintype.card_perm])
+  by_contra hgt
+  have hstrict := mul_lt_mul_of_pos_right (by linarith : (n.factorial : F) < t)
+    (pow_pos (lt_trans zero_lt_one ht1) (∑ i ∈ Finset.Iic k, vecSortDesc a i))
   have hineq : muirheadSymSum (vecSortDesc b) x ≤ muirheadSymSum (vecSortDesc a) x := by
     rw [muirheadSymSum_sortDesc, muirheadSymSum_sortDesc]
     exact hall x hxpos
-  have hterm (c : Fin n → ℕ) (σ : Equiv.Perm (Fin n)) :
-      ∏ i, x (σ i) ^ c i = t ^ (∑ i, if σ i ≤ k then c i else 0) := by
-    have hfac (i : Fin n) : x (σ i) ^ c i = t ^ (if σ i ≤ k then c i else 0) := by
-      dsimp only [x]
-      split_ifs <;> simp only [one_pow, pow_zero]
-    simp_rw [hfac, Finset.prod_pow_eq_pow_sum]
-  have hlb : t ^ (∑ i ∈ Finset.Iic k, vecSortDesc b i) ≤ muirheadSymSum (vecSortDesc b) x := by
-    have h1 := Finset.single_le_sum
-      (f := fun σ : Equiv.Perm (Fin n) => ∏ i, x (σ i) ^ vecSortDesc b i)
-      (fun σ _ => Finset.prod_nonneg fun i _ => pow_nonneg (hxpos _).le _) (Finset.mem_univ 1)
-    rw [hterm (vecSortDesc b) 1] at h1
-    refine le_trans (le_of_eq ?_) h1
-    rw [← Finset.filter_ge_eq_Iic, Finset.sum_filter]
-    congr 1
-  have hub : muirheadSymSum (vecSortDesc a) x ≤
-      (n.factorial : F) * t ^ (∑ i ∈ Finset.Iic k, vecSortDesc a i) := by
-    calc muirheadSymSum (vecSortDesc a) x
-        ≤ ∑ _σ : Equiv.Perm (Fin n), t ^ (∑ i ∈ Finset.Iic k, vecSortDesc a i) :=
-          Finset.sum_le_sum fun σ _ => by
-            rw [hterm]
-            exact pow_le_pow_right₀ ht1.le (antitone_sum_perm_le (Tuple.antitone_sortDesc a) k σ)
-      _ = (n.factorial : F) * t ^ (∑ i ∈ Finset.Iic k, vecSortDesc a i) := by
-          rw [Finset.sum_const, Finset.card_univ, Fintype.card_perm, Fintype.card_fin, nsmul_eq_mul]
-  by_contra hgt
-  have hpow_lt : t * t ^ (∑ i ∈ Finset.Iic k, vecSortDesc a i) ≤
-      t ^ (∑ i ∈ Finset.Iic k, vecSortDesc b i) :=
-    pow_succ' t _ ▸ pow_le_pow_right₀ ht1.le (Nat.lt_of_not_ge hgt)
-  have hstrict := mul_lt_mul_of_pos_right (by linarith : (n.factorial : F) < t)
-    (pow_pos (lt_trans zero_lt_one ht1) (∑ i ∈ Finset.Iic k, vecSortDesc a i))
-  linarith [hlb.trans (hineq.trans hub)]
+  linarith [hlb.trans (hineq.trans hub),
+    pow_succ' t _ ▸ pow_le_pow_right₀ ht1.le (Nat.lt_of_not_ge hgt)]
 
 private theorem prod_le_pow_of_sum_eq_mul {F : Type u} [CommRing F] [LinearOrder F]
     [IsStrictOrderedRing F] {n : ℕ} {y : Fin n → F} {c : F}
     (hy : ∀ i, 0 ≤ y i) (hsum : ∑ i, y i = (n : F) * c) :
     ∏ i, y i ≤ c ^ n ∧ ((∃ i, y i ≠ c) → ∏ i, y i < c ^ n) := by
   by_cases hall : ∀ i, y i = c
-  · simp only [hall, Finset.prod_const, Finset.card_fin, le_rfl, true_and]
-    rintro ⟨i, hi⟩
-    exact False.elim (hi rfl)
-  · have hsum_c : ∑ _i : Fin n, c = ∑ i, y i := by
-      rw [hsum, Finset.sum_const, Finset.card_fin, nsmul_eq_mul]
-    have hlt : ∃ p, y p < c := by
-      by_contra hnone
-      push Not at hnone
-      obtain ⟨j, hj⟩ := not_forall.mp hall
-      exact (Finset.sum_lt_sum (fun i _ => hnone i)
-        ⟨j, Finset.mem_univ j, lt_of_le_of_ne (hnone j) (Ne.symm hj)⟩).ne hsum_c
-    have hgt : ∃ q, c < y q := by
-      by_contra hnone
-      push Not at hnone
-      obtain ⟨j, hj⟩ := not_forall.mp hall
-      exact (Finset.sum_lt_sum (fun i _ => hnone i)
-        ⟨j, Finset.mem_univ j, lt_of_le_of_ne (hnone j) hj⟩).ne hsum_c.symm
-    rcases hlt with ⟨p, hp⟩
-    rcases hgt with ⟨q, hq⟩
+  · simp [hall]
+  · have hsum_c : ∑ _i : Fin n, c = ∑ i, y i := by simp [hsum]
+    obtain ⟨j, hj⟩ := not_forall.mp hall
+    obtain ⟨p, hp⟩ : ∃ p, y p < c := by
+      by_contra! h
+      exact (Finset.sum_lt_sum (fun i _ => h i)
+        ⟨j, Finset.mem_univ j, lt_of_le_of_ne (h j) (Ne.symm hj)⟩).ne hsum_c
+    obtain ⟨q, hq⟩ : ∃ q, c < y q := by
+      by_contra! h
+      exact (Finset.sum_lt_sum (fun i _ => h i)
+        ⟨j, Finset.mem_univ j, lt_of_le_of_ne (h j) hj⟩).ne hsum_c.symm
     have hpq : p ≠ q := fun h => lt_asymm hp (h ▸ hq)
-    have hcpos : 0 < c := lt_of_le_of_lt (hy p) hp
     let y' : Fin n → F := fun i => if i = p then c else if i = q then y p + y q - c else y i
-    have hy' : ∀ i, 0 ≤ y' i := fun i => by
-      dsimp only [y']
-      split_ifs
-      · exact hcpos.le
-      · linarith [hy p]
-      · exact hy i
     have hsum' : ∑ i, y' i = (n : F) * c := by
       rw [sum_two_ite hpq Finset.univ y c (y p + y q - c), hsum]
       simp only [Finset.mem_univ, ↓reduceIte]
@@ -818,24 +697,21 @@ private theorem prod_le_pow_of_sum_eq_mul {F : Type u} [CommRing F] [LinearOrder
     have hcard : (Finset.univ.filter fun i => y' i ≠ c).card <
         (Finset.univ.filter fun i => y i ≠ c).card :=
       card_filter_two_ite_lt hpq hp.ne hq.ne' (Or.inl rfl)
-    have hle' := (prod_le_pow_of_sum_eq_mul hy' hsum').1
-    have hpair : y p * y q < y' p * y' q := by
-      simp only [y', ↓reduceIte, hpq.symm]
-      nlinarith
+    have hle' := (prod_le_pow_of_sum_eq_mul
+      (fun i => by dsimp [y']; split_ifs <;> linarith [hy p, hy i]) hsum').1
     set R := ∏ i ∈ (Finset.univ.erase p).erase q, y i
-    have hprod_y : ∏ i, y i = y p * y q * R := prod_eq_mul_mul_erase hpq y
-    have hprod_y' : ∏ i, y' i = y' p * y' q * R := by
-      rw [prod_eq_mul_mul_erase hpq y']
-      congr 1
-      exact Finset.prod_congr rfl fun i hi => by
-        simp only [y', Finset.ne_of_mem_erase hi,
-          Finset.ne_of_mem_erase (Finset.mem_of_mem_erase hi), ↓reduceIte]
-    have hR : 0 ≤ R := Finset.prod_nonneg fun i _ => hy i
-    have hstrict : ∏ i, y i < c ^ n := by
-      rcases eq_or_lt_of_le hR with hR0 | hRpos
-      · rw [hprod_y, ← hR0, mul_zero]
-        exact pow_pos hcpos n
-      · exact (hprod_y ▸ hprod_y' ▸ mul_lt_mul_of_pos_right hpair hRpos).trans_le hle'
+    have hprod_y' : ∏ i, y' i = y' p * y' q * R := (prod_eq_mul_mul_erase hpq y').trans <|
+      congrArg _ <| Finset.prod_congr rfl fun i hi => by
+        simp [y', Finset.ne_of_mem_erase hi, Finset.ne_of_mem_erase (Finset.mem_of_mem_erase hi)]
+    have hstrict : ∏ i, y i < c ^ n :=
+      (eq_or_lt_of_le (show 0 ≤ R from Finset.prod_nonneg fun i _ => hy i)).elim
+        (fun hR0 => by
+          dsimp only [R] at hR0
+          rw [prod_eq_mul_mul_erase hpq y, ← hR0, mul_zero]
+          exact pow_pos (lt_of_le_of_lt (hy p) hp) n)
+        (fun hRpos => (prod_eq_mul_mul_erase hpq y ▸ hprod_y' ▸ mul_lt_mul_of_pos_right
+          (by simp only [y', ↓reduceIte, hpq.symm]; nlinarith : y p * y q < y' p * y' q)
+          hRpos).trans_le hle')
     exact ⟨hstrict.le, fun _ => hstrict⟩
 termination_by (Finset.univ.filter fun i : Fin n => y i ≠ c).card
 decreasing_by exact hcard
@@ -859,22 +735,16 @@ theorem ordered_ring_am_gm_eq_iff {F : Type u} [CommRing F] [LinearOrder F] [IsS
     (∏ i : Fin n, x i) * (n : F) ^ n = (∑ i : Fin n, x i) ^ n ↔ ∀ i j : Fin n, x i = x j := by
   constructor
   · intro heq i j
-    have hn : 0 < (n : F) := Nat.cast_pos.mpr (Fin.pos i)
-    have h := (prod_le_pow_of_sum_eq_mul (fun k => mul_nonneg (Nat.cast_nonneg n) (hx k))
-      (by rw [← Finset.mul_sum] : ∑ k, (n : F) * x k = (n : F) * ∑ k, x k)).2
     have hall : ∀ k, (n : F) * x k = ∑ r, x r := by
-      by_contra hne
-      push Not at hne
-      have hlt := h hne
+      by_contra! hne
+      have hlt := (prod_le_pow_of_sum_eq_mul (fun k => mul_nonneg (Nat.cast_nonneg n) (hx k))
+        (by rw [← Finset.mul_sum] : ∑ k, (n : F) * x k = (n : F) * ∑ k, x k)).2 hne
       rw [Finset.prod_mul_distrib, Finset.prod_const, Finset.card_fin, mul_comm] at hlt
       exact hlt.ne heq
-    have hmul : (n : F) * x i = (n : F) * x j := (hall i).trans (hall j).symm
-    exact mul_left_cancel₀ hn.ne' hmul
+    exact mul_left_cancel₀ (Nat.cast_pos.mpr (Fin.pos i)).ne' ((hall i).trans (hall j).symm)
   · intro hall
     rcases n with _ | m
-    · simp only [Finset.univ_eq_empty, Finset.prod_empty, Finset.sum_empty, pow_zero, mul_one]
-    · have hconst : ∀ i : Fin (m + 1), x i = x 0 := fun i => hall i 0
-      simp only [hconst, Finset.prod_const, Finset.sum_const, Finset.card_fin, nsmul_eq_mul,
-        mul_pow, mul_comm]
+    · simp
+    · simp [fun i : Fin (m + 1) => hall i 0, mul_pow, mul_comm]
 
 end Cslib.LinearAlgebra.Majorization

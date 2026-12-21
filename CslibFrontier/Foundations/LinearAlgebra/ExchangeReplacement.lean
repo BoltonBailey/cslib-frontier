@@ -19,19 +19,10 @@ public import Mathlib.Data.Nat.Factorial.Basic
 public import Mathlib.Data.Rat.Init
 import CslibFrontier.Foundations.Data.Finset.CardFilter
 import CslibFrontier.Tactic.NatDegree
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Algebra.BigOperators.Pi
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Fintype.Pi
-import Mathlib.Data.Fintype.Prod
 import Mathlib.Data.Nat.Factorial.BigOperators
-import Mathlib.Data.Nat.Choose.Sum
 import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
 import Mathlib.RingTheory.Polynomial.Pochhammer
-import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Auxiliary exchange matrices and low-degree polynomial replacement rows
@@ -157,7 +148,7 @@ theorem subsetSwap_subsetSwap {Q r : ℕ} (J₁ J₂ : Finset (Fin Q)) (u : AuxL
 @[simp]
 theorem subsetSwap_self {Q r : ℕ} (J : Finset (Fin Q)) (u : AuxLabel Q r) :
     subsetSwap J (subsetSwap J u) = u := by
-  ext s <;> by_cases hs : s ∈ J <;> simp [subsetSwap, hs]
+  rw [subsetSwap_subsetSwap, symmDiff_self, bot_eq_empty, subsetSwap_empty]
 
 @[simp]
 theorem slotSwap_self {Q r : ℕ} (s : Fin Q) (u : AuxLabel Q r) :
@@ -220,10 +211,8 @@ theorem subsetSwapMatrix_mul (Q r : ℕ) (K : Type*) [CommRing K] (J₁ J₂ : F
     subsetSwapMatrix Q r K J₁ * subsetSwapMatrix Q r K J₂ =
       subsetSwapMatrix Q r K (symmDiff J₁ J₂) := by
   ext u z
-  simp only [Matrix.mul_apply, subsetSwapMatrix, boole_mul]
-  rw [sum_ite_eq']
-  simp only [mem_univ, ↓reduceIte]
-  rw [subsetSwap_subsetSwap J₂ J₁ u, symmDiff_comm]
+  simp only [Matrix.mul_apply, subsetSwapMatrix, boole_mul, sum_ite_eq', mem_univ, ↓reduceIte,
+    subsetSwap_subsetSwap, symmDiff_comm]
 
 @[simp]
 theorem subsetSwapMatrix_mul_self (Q r : ℕ) (K : Type*) [CommRing K] (J : Finset (Fin Q)) :
@@ -243,10 +232,7 @@ theorem slotSwapMatrix_comm (Q r : ℕ) (K : Type*) [CommRing K] (s t : Fin Q) :
 theorem fullSwapMatrix_mul_subsetSwapMatrix (Q r : ℕ) (K : Type*) [CommRing K]
     (J : Finset (Fin Q)) :
     fullSwapMatrix Q r K * subsetSwapMatrix Q r K J = subsetSwapMatrix Q r K Jᶜ := by
-  rw [fullSwapMatrix, subsetSwapMatrix_mul]
-  congr 1
-  ext s
-  simp [mem_symmDiff]
+  rw [fullSwapMatrix, subsetSwapMatrix_mul, show symmDiff univ J = Jᶜ by ext; simp [mem_symmDiff]]
 
 @[simp]
 theorem fullSwapMatrix_mul_apply (Q r : ℕ) (K : Type*) [CommRing K]
@@ -309,48 +295,31 @@ def M0ScaledInt (Q r A₀ R : ℕ) : Matrix (AuxLabel Q r) (AuxLabel Q r) ℤ :=
 theorem eval_fallingTermPoly_add (A₀ q j : ℕ) :
     (fallingTermPoly A₀ j).eval ((A₀ + q : ℕ) : ℚ) =
       (-1 : ℚ) ^ A₀ * (-2 : ℚ) ^ j * (j.factorial : ℚ) * (q.choose j : ℚ) := by
-  unfold fallingTermPoly
-  rw [eval_mul, eval_C, eval_prod]
-  have hprod :
-      (∏ a ∈ range j, (C (2 : ℚ) * X - C (2 * ((A₀ : ℚ) + (a : ℚ)))).eval ((A₀ + q : ℕ) : ℚ)) =
-        (2 : ℚ) ^ j * ((j.factorial : ℚ) * (q.choose j : ℚ)) := by
-    have h1 :
-        (∏ a ∈ range j,
-            (C (2 : ℚ) * X - C (2 * ((A₀ : ℚ) + (a : ℚ)))).eval ((A₀ + q : ℕ) : ℚ)) =
-          ∏ a ∈ range j, ((2 : ℚ) * ((q : ℚ) - (a : ℚ))) := by
-      refine prod_congr rfl fun a _ => ?_
-      simp only [eval_sub, eval_mul, eval_C, eval_X, Nat.cast_add]
-      ring
-    rw [h1, prod_mul_distrib, prod_const, card_range, ← descPochhammer_eval_eq_prod_range,
-      descPochhammer_eval_eq_descFactorial, Nat.descFactorial_eq_factorial_mul_choose,
-      Nat.cast_mul]
-  rw [hprod, pow_add, show (-2 : ℚ) = -1 * 2 by norm_num, mul_pow]
+  have h1 :
+      (∏ a ∈ range j, (C (2 : ℚ) * X - C (2 * ((A₀ : ℚ) + a))).eval ((A₀ + q : ℕ) : ℚ)) =
+        ∏ a ∈ range j, ((2 : ℚ) * ((q : ℚ) - a)) :=
+    prod_congr rfl fun a _ => by simp only [eval_sub, eval_mul, eval_C, eval_X, Nat.cast_add]; ring
+  rw [fallingTermPoly, eval_mul, eval_C, eval_prod, h1, prod_mul_distrib, prod_const, card_range,
+    ← descPochhammer_eval_eq_prod_range, descPochhammer_eval_eq_descFactorial,
+    Nat.descFactorial_eq_factorial_mul_choose, Nat.cast_mul, pow_add,
+    show (-2 : ℚ) = -1 * 2 by norm_num, mul_pow]
   ring
 
 /-- On the interval `I = Finset.Ico A₀ (A₀ + R)`, the polynomial `fI A₀ R` evaluates to `(-1)^k`. -/
 theorem eval_fI_of_mem_Ico {A₀ R k : ℕ} (hk : k ∈ Ico A₀ (A₀ + R)) :
     (fI A₀ R).eval (k : ℚ) = (-1 : ℚ) ^ k := by
-  rw [mem_Ico] at hk
-  obtain ⟨q, rfl⟩ := Nat.exists_eq_add_of_le hk.1
-  have hq : q < R := by omega
-  rw [fI, Polynomial.eval_finsetSum]
-  have hterm :
-      ∀ j ∈ range R,
-        (C ((j.factorial : ℚ)⁻¹) * fallingTermPoly A₀ j).eval ((A₀ + q : ℕ) : ℚ) =
-          (-1 : ℚ) ^ A₀ * ((-2 : ℚ) ^ j * (q.choose j : ℚ)) := by
-    intro j _
-    rw [eval_mul, eval_C, eval_fallingTermPoly_add]
-    field_simp
-  rw [sum_congr rfl hterm, ← mul_sum]
-  have hsub :
-      ∑ j ∈ range R, (-2 : ℚ) ^ j * (q.choose j : ℚ) =
-        ∑ j ∈ range (q + 1), (-2 : ℚ) ^ j * (q.choose j : ℚ) := by
-    refine (sum_subset (range_mono (by omega)) fun j _ hj => ?_).symm
-    rw [mem_range, not_lt] at hj
-    simp [Nat.choose_eq_zero_of_lt (by omega : q < j)]
-  have hbin : ∑ j ∈ range (q + 1), (-2 : ℚ) ^ j * (q.choose j : ℚ) = (-1 : ℚ) ^ q := by
-    simpa [show (-2 : ℚ) + 1 = -1 by norm_num] using (add_pow (-2 : ℚ) 1 q).symm
-  rw [hsub, hbin, ← pow_add]
+  obtain ⟨q, rfl⟩ := Nat.exists_eq_add_of_le (mem_Ico.1 hk).1
+  have hq : q < R := by rw [mem_Ico] at hk; omega
+  rw [fI, Polynomial.eval_finsetSum,
+    show ∑ j ∈ range R, (C ((j.factorial : ℚ)⁻¹) * fallingTermPoly A₀ j).eval ((A₀ + q : ℕ) : ℚ) =
+        ∑ j ∈ range R, (-1 : ℚ) ^ A₀ * ((-2 : ℚ) ^ j * (q.choose j : ℚ)) from
+      sum_congr rfl fun j _ => by rw [eval_mul, eval_C, eval_fallingTermPoly_add]; field_simp,
+    ← mul_sum,
+    ← sum_subset (range_mono (by omega : q + 1 ≤ R)) fun j _ hj => by
+      simp [Nat.choose_eq_zero_of_lt (by rw [mem_range] at hj; omega : q < j)],
+    show ∑ j ∈ range (q + 1), (-2 : ℚ) ^ j * (q.choose j : ℚ) = (-1 : ℚ) ^ q by
+      simpa [show (-2 : ℚ) + 1 = -1 by norm_num] using (add_pow (-2 : ℚ) 1 q).symm,
+    ← pow_add]
 
 /-! ### 3. Explicit `{0, 1, -1}`-eigenbasis and Lemma 4.1 -/
 
@@ -384,16 +353,8 @@ theorem pairInd_swap {r : ℕ} (a b x y : Fin r) : pairInd a b y x = pairInd b a
 
 theorem pairBasis_swap {r : ℕ} (α δ x y : Fin r) :
     pairBasis α δ y x = pairSign α δ * pairBasis α δ x y := by
-  unfold pairBasis pairSign
-  rcases lt_trichotomy α δ with hlt | rfl | hgt
-  · have hne : α ≠ δ := ne_of_lt hlt
-    have hnot : ¬ δ < α := not_lt_of_gt hlt
-    simp [hne, hlt, hnot, pairInd_swap, add_comm]
-  · simp [pairInd_swap]
-  · have hne : α ≠ δ := ne_of_gt hgt
-    have hnot : ¬ α < δ := not_lt_of_gt hgt
-    simp only [hne, hnot, hgt, ↓reduceIte, pairInd_swap]
-    ring
+  simp only [pairBasis, pairSign, pairInd_swap]
+  split_ifs <;> grind
 
 theorem pairBasis_mem {r : ℕ} (α δ x y : Fin r) :
     pairBasis α δ x y = 0 ∨ pairBasis α δ x y = 1 ∨ pairBasis α δ x y = -1 := by
@@ -403,24 +364,9 @@ theorem pairBasis_mem {r : ℕ} (α δ x y : Fin r) :
 private theorem sum_pairInd_mul_pairInd {r : ℕ} (a b a' b' : Fin r) :
     (∑ x : Fin r, ∑ y : Fin r, pairInd a b x y * pairInd a' b' x y) =
       if a = a' ∧ b = b' then 1 else 0 := by
-  have h1 :
-      ∀ x : Fin r,
-        (∑ y : Fin r, pairInd a b x y * pairInd a' b' x y) =
-          if x = a then (if x = a' ∧ b = b' then 1 else 0) else 0 := by
-    intro x
-    simp only [pairInd]
-    have hsum :
-        (∑ y : Fin r, (if x = a ∧ y = b then (1 : ℤ) else 0) *
-            if x = a' ∧ y = b' then 1 else 0) =
-          ∑ y : Fin r, if y = b then (if x = a ∧ x = a' ∧ y = b' then 1 else 0) else 0 := by
-      refine sum_congr rfl fun y _ => ?_
-      split_ifs <;> omega
-    rw [hsum, sum_ite_eq']
-    simp only [mem_univ, ↓reduceIte]
-    split_ifs <;> omega
-  simp_rw [h1]
-  rw [sum_ite_eq']
-  simp
+  rw [← Fintype.sum_prod_type
+    (f := fun p : Fin r × Fin r => pairInd a b p.1 p.2 * pairInd a' b' p.1 p.2)]
+  simp [pairInd, ← Prod.mk.injEq, eq_comm]
 
 theorem sum_pairBasis_mul_pairBasis {r : ℕ} (α δ α' δ' : Fin r) :
     (∑ x : Fin r, ∑ y : Fin r, pairBasis α δ x y * pairBasis α' δ' x y) =
@@ -448,24 +394,17 @@ def antisymCount {Q r : ℕ} (β : AuxLabel Q r) : ℕ :=
 def eigenNormSq {Q r : ℕ} (β : AuxLabel Q r) : ℤ :=
   ∏ s : Fin Q, pairNormSq (β.1 s) (β.2 s)
 
-theorem eigenNormSq_pos {Q r : ℕ} (β : AuxLabel Q r) : 0 < eigenNormSq β := by
-  unfold eigenNormSq
-  induction (univ : Finset (Fin Q)) using Finset.induction_on with
-  | empty => simp
-  | insert s S hs ih =>
-    rw [prod_insert hs]
-    exact mul_pos (pairNormSq_pos (β.1 s) (β.2 s)) ih
+theorem eigenNormSq_pos {Q r : ℕ} (β : AuxLabel Q r) : 0 < eigenNormSq β :=
+  prod_pos fun s _ => pairNormSq_pos (β.1 s) (β.2 s)
 
 /-- Every entry of `eigenvecInt β` belongs to `{0, 1, -1}`. -/
 theorem eigenvecInt_mem {Q r : ℕ} (β u : AuxLabel Q r) :
-    eigenvecInt β u = 0 ∨ eigenvecInt β u = 1 ∨ eigenvecInt β u = -1 := by
-  unfold eigenvecInt
-  induction (univ : Finset (Fin Q)) using Finset.induction_on with
-  | empty => simp
-  | insert s S hs ih =>
-    rw [prod_insert hs]
-    rcases pairBasis_mem (β.1 s) (β.2 s) (u.1 s) (u.2 s) with h1 | h1 | h1 <;>
-      rcases ih with h2 | h2 | h2 <;> simp [h1, h2]
+    eigenvecInt β u = 0 ∨ eigenvecInt β u = 1 ∨ eigenvecInt β u = -1 :=
+  prod_induction (fun s => pairBasis (β.1 s) (β.2 s) (u.1 s) (u.2 s))
+    (fun x : ℤ => x = 0 ∨ x = 1 ∨ x = -1)
+    (fun _ _ ha hb => by
+      rcases ha with rfl | rfl | rfl <;> rcases hb with rfl | rfl | rfl <;> decide)
+    (Or.inr (Or.inl rfl)) fun s _ => pairBasis_mem (β.1 s) (β.2 s) (u.1 s) (u.2 s)
 
 theorem abs_eigenvecInt_le_one {Q r : ℕ} (β u : AuxLabel Q r) : |eigenvecInt β u| ≤ 1 := by
   rcases eigenvecInt_mem β u with h | h | h <;> simp [h]
@@ -473,20 +412,10 @@ theorem abs_eigenvecInt_le_one {Q r : ℕ} (β u : AuxLabel Q r) : |eigenvecInt 
 theorem eigenvecInt_slotSwap {Q r : ℕ} (s : Fin Q) (β u : AuxLabel Q r) :
     eigenvecInt β (slotSwap s u) = pairSign (β.1 s) (β.2 s) * eigenvecInt β u := by
   unfold eigenvecInt
-  rw [← mul_prod_erase univ _ (mem_univ s), ← mul_prod_erase univ _ (mem_univ s)]
-  have h_at_s :
-      pairBasis (β.1 s) (β.2 s) ((slotSwap s u).1 s) ((slotSwap s u).2 s) =
-        pairSign (β.1 s) (β.2 s) * pairBasis (β.1 s) (β.2 s) (u.1 s) (u.2 s) := by
-    simp only [slotSwap, subsetSwap, mem_singleton, ↓reduceIte]
-    exact pairBasis_swap (β.1 s) (β.2 s) (u.1 s) (u.2 s)
-  have h_rest :
-      (∏ t ∈ univ.erase s,
-          pairBasis (β.1 t) (β.2 t) ((slotSwap s u).1 t) ((slotSwap s u).2 t)) =
-        ∏ t ∈ univ.erase s, pairBasis (β.1 t) (β.2 t) (u.1 t) (u.2 t) := by
-    refine prod_congr rfl fun t ht => ?_
-    have hts : t ≠ s := ne_of_mem_erase ht
-    simp [slotSwap, subsetSwap, hts]
-  rw [h_at_s, h_rest, mul_assoc]
+  rw [← mul_prod_erase univ _ (mem_univ s), ← mul_prod_erase univ _ (mem_univ s), ← mul_assoc]
+  congr 1
+  · simpa [slotSwap, subsetSwap] using pairBasis_swap (β.1 s) (β.2 s) (u.1 s) (u.2 s)
+  · exact prod_congr rfl fun t ht => by simp [slotSwap, subsetSwap, ne_of_mem_erase ht]
 
 theorem slotSwapMatrix_mulVec_eigenvec (Q r : ℕ) (K : Type*) [CommRing K]
     (s : Fin Q) (β : AuxLabel Q r) :
@@ -502,14 +431,9 @@ theorem prod_pairSign_eq_neg_one_pow_antisymCount {Q r : ℕ} (β : AuxLabel Q r
 
 theorem eigenvecInt_fullSwap {Q r : ℕ} (β u : AuxLabel Q r) :
     eigenvecInt β (fullSwap u) = (-1 : ℤ) ^ antisymCount β * eigenvecInt β u := by
-  unfold eigenvecInt
-  have h1 :
-      (∏ s : Fin Q, pairBasis (β.1 s) (β.2 s) ((fullSwap u).1 s) ((fullSwap u).2 s)) =
-        ∏ s : Fin Q, (pairSign (β.1 s) (β.2 s) * pairBasis (β.1 s) (β.2 s) (u.1 s) (u.2 s)) := by
-    refine prod_congr rfl fun s _ => ?_
-    simp only [fullSwap, subsetSwap, mem_univ, ↓reduceIte]
-    exact pairBasis_swap (β.1 s) (β.2 s) (u.1 s) (u.2 s)
-  rw [h1, prod_mul_distrib, prod_pairSign_eq_neg_one_pow_antisymCount]
+  simp only [eigenvecInt, fullSwap_fst, fullSwap_snd]
+  rw [prod_congr rfl fun s _ => pairBasis_swap (β.1 s) (β.2 s) (u.1 s) (u.2 s),
+    prod_mul_distrib, prod_pairSign_eq_neg_one_pow_antisymCount]
 
 theorem fullSwapMatrix_mulVec_eigenvec (Q r : ℕ) (K : Type*) [CommRing K]
     (β : AuxLabel Q r) :
@@ -520,30 +444,18 @@ theorem fullSwapMatrix_mulVec_eigenvec (Q r : ℕ) (K : Type*) [CommRing K]
 
 theorem sum_one_sub_pairSign {Q r : ℕ} (β : AuxLabel Q r) :
     (∑ s : Fin Q, (1 - pairSign (β.1 s) (β.2 s))) = 2 * (antisymCount β : ℤ) := by
-  have hterm :
-      ∀ s : Fin Q, (1 - pairSign (β.1 s) (β.2 s)) = if β.2 s < β.1 s then (2 : ℤ) else 0 := by
-    intro s
-    unfold pairSign
-    split_ifs <;> omega
-  simp_rw [hterm]
-  rw [sum_ite, sum_const, sum_const_zero, add_zero, nsmul_eq_mul, mul_comm]
-  rfl
+  have h : ∀ s : Fin Q, 1 - pairSign (β.1 s) (β.2 s) = if β.2 s < β.1 s then 2 else 0 := fun s => by
+    unfold pairSign; split_ifs <;> omega
+  simp [h, antisymCount, sum_ite, mul_comm]
 
 theorem twoW0_mulVec_eigenvec (Q r : ℕ) (K : Type*) [CommRing K] (β : AuxLabel Q r) :
     (twoW0 Q r K).mulVec (eigenvec K β) = (2 * (antisymCount β : K)) • eigenvec K β := by
   ext u
-  have h1 :
-      (twoW0 Q r K).mulVec (eigenvec K β) u =
-        ∑ s : Fin Q, ((1 : K) - (pairSign (β.1 s) (β.2 s) : K)) * eigenvec K β u := by
-    simp [twoW0, Matrix.sum_mulVec, Matrix.sub_mulVec, slotSwapMatrix_mulVec_eigenvec, sub_mul]
-  rw [h1, ← sum_mul]
-  have hsum :
-      (∑ s : Fin Q, ((1 : K) - (pairSign (β.1 s) (β.2 s) : K))) =
-        2 * (antisymCount β : K) := by
-    have hZ := congrArg (Int.cast : ℤ → K) (sum_one_sub_pairSign β)
-    push_cast at hZ
-    exact hZ
-  rw [hsum, Pi.smul_apply, smul_eq_mul]
+  have hZ := congrArg (Int.cast : ℤ → K) (sum_one_sub_pairSign β)
+  push_cast at hZ
+  simp only [twoW0, Matrix.sum_mulVec, Matrix.sub_mulVec, Matrix.one_mulVec,
+    slotSwapMatrix_mulVec_eigenvec, Finset.sum_apply, Pi.sub_apply, Pi.smul_apply, smul_eq_mul,
+    ← hZ, sum_mul, sub_mul, one_mul]
 
 theorem W0_mulVec_eigenvec {Q r : ℕ} (β : AuxLabel Q r) :
     (W0 Q r).mulVec (eigenvec ℚ β) = (antisymCount β : ℚ) • eigenvec ℚ β := by
@@ -574,27 +486,16 @@ theorem fallingTermMatrix_map_mulVec_eigenvec (Q r A₀ j : ℕ) (β : AuxLabel 
     ((fallingTermMatrixInt Q r A₀ j).map (Int.cast : ℤ → ℚ)).mulVec (eigenvec ℚ β) =
       (fallingTermPoly A₀ j).eval (antisymCount β : ℚ) • eigenvec ℚ β := by
   ext u
-  have hZ := congrFun (fallingTermMatrixInt_mulVec_eigenvec Q r A₀ j β) u
-  simp only [Matrix.mulVec, dotProduct, Pi.smul_apply, smul_eq_mul] at hZ
-  have hQ := congrArg (Int.cast : ℤ → ℚ) hZ
-  push_cast at hQ
-  simp only [Matrix.mulVec, dotProduct, Matrix.map_apply, eigenvec, Pi.smul_apply, smul_eq_mul,
-    fallingTermPoly, eval_mul, eval_C, eval_prod, eval_sub, eval_X]
-  exact hQ
+  have hQ := congrArg (Int.cast : ℤ → ℚ)
+    (congrFun (fallingTermMatrixInt_mulVec_eigenvec Q r A₀ j β) u)
+  simpa [Matrix.mulVec, dotProduct, eigenvec, fallingTermPoly, eval_prod] using hQ
 
 theorem M0_mulVec_eigenvec {Q r A₀ R : ℕ} (β : AuxLabel Q r) :
     (M0 Q r A₀ R).mulVec (eigenvec ℚ β) =
       ((-1 : ℚ) ^ antisymCount β * (fI A₀ R).eval (antisymCount β : ℚ)) • eigenvec ℚ β := by
-  rw [M0, ← Matrix.mulVec_mulVec, Matrix.sum_mulVec]
-  have hsum :
-      (∑ j ∈ range R,
-          (((j.factorial : ℚ)⁻¹) •
-            (fallingTermMatrixInt Q r A₀ j).map (Int.cast : ℤ → ℚ)).mulVec (eigenvec ℚ β)) =
-        (fI A₀ R).eval (antisymCount β : ℚ) • eigenvec ℚ β := by
-    rw [fI, Polynomial.eval_finsetSum, sum_smul]
-    refine sum_congr rfl fun j _ => ?_
-    rw [Matrix.smul_mulVec, fallingTermMatrix_map_mulVec_eigenvec, eval_mul, eval_C, smul_smul]
-  rw [hsum, Matrix.mulVec_smul, fullSwapMatrix_mulVec_eigenvec, smul_smul,
+  simp only [M0, fI, Polynomial.eval_finsetSum, ← Matrix.mulVec_mulVec, Matrix.sum_mulVec,
+    Matrix.smul_mulVec, fallingTermMatrix_map_mulVec_eigenvec, ← sum_smul, eval_mul, eval_C,
+    smul_smul, Matrix.mulVec_smul, fullSwapMatrix_mulVec_eigenvec,
     mul_comm ((-1 : ℚ) ^ antisymCount β)]
 
 /-- When `antisymCount β ∈ Finset.Ico A₀ (A₀ + R)`, `M0 Q r A₀ R` fixes `eigenvec ℚ β`. -/
@@ -608,39 +509,19 @@ theorem M0_mulVec_eigenvec_of_mem_Ico {Q r A₀ R : ℕ} {β : AuxLabel Q r}
 theorem sum_eigenvecInt_mul_eigenvecInt {Q r : ℕ} (β β' : AuxLabel Q r) :
     (∑ u : AuxLabel Q r, eigenvecInt β u * eigenvecInt β' u) =
       if β = β' then eigenNormSq β else 0 := by
-  unfold eigenvecInt eigenNormSq
-  simp_rw [← prod_mul_distrib]
   let e : (Fin Q → Fin r × Fin r) ≃ AuxLabel Q r :=
-    { toFun := fun f => (fun s => (f s).1, fun s => (f s).2)
-      invFun := fun u s => (u.1 s, u.2 s)
-      left_inv := fun _ => rfl
-      right_inv := fun _ => rfl }
+    ⟨fun f => (fun s => (f s).1, fun s => (f s).2), fun u s => (u.1 s, u.2 s),
+      fun _ => rfl, fun _ => rfl⟩
   rw [← e.sum_comp]
-  let g : Fin Q → Fin r × Fin r → ℤ := fun s p =>
-    pairBasis (β.1 s) (β.2 s) p.1 p.2 * pairBasis (β'.1 s) (β'.2 s) p.1 p.2
-  have he :
-      ∀ f : Fin Q → Fin r × Fin r,
-        (∏ s : Fin Q,
-            pairBasis (β.1 s) (β.2 s) ((e f).1 s) ((e f).2 s) *
-              pairBasis (β'.1 s) (β'.2 s) ((e f).1 s) ((e f).2 s)) =
-          ∏ s : Fin Q, g s (f s) :=
-    fun _ => rfl
-  simp_rw [he]
-  rw [← Fintype.prod_sum g]
-  have hslot :
-      ∀ s : Fin Q,
-        (∑ p : Fin r × Fin r, g s p) =
-          if β.1 s = β'.1 s ∧ β.2 s = β'.2 s then pairNormSq (β.1 s) (β.2 s) else 0 := by
-    intro s
-    rw [Fintype.sum_prod_type, sum_pairBasis_mul_pairBasis]
-  simp_rw [hslot]
-  by_cases h : β = β'
-  · subst h
-    simp
+  simp only [eigenvecInt, eigenNormSq, ← prod_mul_distrib, e, Equiv.coe_fn_mk,
+    ← Fintype.prod_sum (fun s (p : Fin r × Fin r) =>
+      pairBasis (β.1 s) (β.2 s) p.1 p.2 * pairBasis (β'.1 s) (β'.2 s) p.1 p.2),
+    Fintype.sum_prod_type, sum_pairBasis_mul_pairBasis]
+  split_ifs with h
+  · simp [h]
   · obtain ⟨s, hs⟩ : ∃ s, ¬(β.1 s = β'.1 s ∧ β.2 s = β'.2 s) := by
       by_contra! hall
       exact h (Prod.ext (funext fun s => (hall s).1) (funext fun s => (hall s).2))
-    simp only [h, ↓reduceIte]
     exact prod_eq_zero (mem_univ s) (by simp [hs])
 
 /-- The square matrix whose `β`-th row is `eigenvec ℚ β`. -/
@@ -658,21 +539,13 @@ private theorem invNormDiag_mul_eigenMatrix_apply (Q r : ℕ) (β u : AuxLabel Q
 theorem invNormDiag_mul_eigenMatrix_mul_transpose (Q r : ℕ) :
     (invNormDiag Q r * eigenMatrix Q r) * (eigenMatrix Q r)ᵀ = 1 := by
   ext β β'
-  rw [Matrix.mul_apply]
-  have hrow :
-      ∀ u : AuxLabel Q r,
-        (invNormDiag Q r * eigenMatrix Q r) β u * (eigenMatrix Q r)ᵀ u β' =
-          (eigenNormSq β : ℚ)⁻¹ * ((eigenvecInt β u : ℚ) * (eigenvecInt β' u : ℚ)) := by
-    intro u
-    rw [invNormDiag_mul_eigenMatrix_apply, transpose_apply, eigenMatrix, eigenvec, eigenvec,
-      mul_assoc]
-  simp_rw [hrow, ← mul_sum]
   have horth := congrArg (Int.cast : ℤ → ℚ) (sum_eigenvecInt_mul_eigenvecInt β β')
   push_cast at horth
-  rw [horth, Matrix.one_apply]
-  split_ifs with h
-  · have hne : (eigenNormSq β : ℚ) ≠ 0 := by exact_mod_cast (eigenNormSq_pos β).ne'
-    exact inv_mul_cancel₀ hne
+  rw [Matrix.mul_apply]
+  simp only [invNormDiag_mul_eigenMatrix_apply, transpose_apply, eigenMatrix, eigenvec,
+    mul_assoc, ← mul_sum, horth, Matrix.one_apply]
+  split_ifs
+  · exact inv_mul_cancel₀ (Int.cast_ne_zero.mpr (eigenNormSq_pos β).ne')
   · simp
 
 theorem transpose_eigenMatrix_mul_invNormDiag_mul_eigenMatrix (Q r : ℕ) :
@@ -684,15 +557,13 @@ theorem eq_sum_eigenvec (Q r : ℕ) (ξ : AuxLabel Q r → ℚ) :
     ξ = ∑ β : AuxLabel Q r,
       ((eigenNormSq β : ℚ)⁻¹ * dotProduct (eigenvec ℚ β) ξ) • eigenvec ℚ β := by
   ext u
-  have h := congrFun (congrArg (fun A => A.mulVec ξ)
+  have h := congrFun (congrArg (·.mulVec ξ)
     (transpose_eigenMatrix_mul_invNormDiag_mul_eigenMatrix Q r)) u
-  rw [Matrix.one_mulVec] at h
-  rw [← h, ← Matrix.mulVec_mulVec]
+  rw [Matrix.one_mulVec, ← Matrix.mulVec_mulVec] at h
   simp only [Matrix.mulVec, dotProduct, transpose_apply, eigenMatrix,
     invNormDiag_mul_eigenMatrix_apply, Finset.sum_apply, Pi.smul_apply, smul_eq_mul, mul_assoc,
-    ← mul_sum]
-  refine sum_congr rfl fun β _ => ?_
-  ring
+    ← mul_sum] at h ⊢
+  exact h.symm.trans (sum_congr rfl fun β _ => by ring)
 
 /-- The set of basis indices `β : AuxLabel Q r` whose antisymmetric count `j(β)` lies outside the
 interval `I = Finset.Ico A₀ (A₀ + R)`. -/
@@ -741,14 +612,9 @@ theorem measurementMatrix_entry_mem (Q r A₀ R : ℕ) (β : measurementIndices 
 theorem measurementMatrix_mulVec_eq_zero_iff (Q r A₀ R : ℕ) (K : Type*) [CommRing K]
     (ξ : AuxLabel Q r → K) :
     (measurementMatrix Q r A₀ R K).mulVec ξ = 0 ↔
-      ∀ β : AuxLabel Q r, antisymCount β ∉ Ico A₀ (A₀ + R) → dotProduct (eigenvec K β) ξ = 0 := by
-  constructor
-  · intro h β hβ
-    have hmem : β ∈ measurementIndices Q r A₀ R := mem_filter.2 ⟨mem_univ β, hβ⟩
-    exact congrFun h ⟨β, hmem⟩
-  · intro h
-    ext ⟨β, hβ⟩
-    exact h β (mem_filter.1 hβ).2
+      ∀ β : AuxLabel Q r, antisymCount β ∉ Ico A₀ (A₀ + R) → dotProduct (eigenvec K β) ξ = 0 :=
+  ⟨fun h β hβ => congrFun h ⟨β, mem_filter.2 ⟨mem_univ β, hβ⟩⟩,
+    fun h => funext fun ⟨β, hβ⟩ => h β (mem_filter.1 hβ).2⟩
 
 /-- **Lemma 4.1 (Kernel invariance, p. 28)**: if `(measurementMatrix Q r A₀ R ℚ).mulVec ξ = 0`,
 then `M0 Q r A₀ R` fixes `ξ`. -/
@@ -760,10 +626,9 @@ theorem M0_mulVec_eq_self_of_measurementMatrix_mulVec_eq_zero {Q r A₀ R : ℕ}
   conv_rhs => rw [eq_sum_eigenvec Q r ξ]
   rw [Matrix.mulVec_sum]
   refine sum_congr rfl fun β _ => ?_
-  rw [Matrix.mulVec_smul]
   by_cases hβ : antisymCount β ∈ Ico A₀ (A₀ + R)
-  · rw [M0_mulVec_eigenvec_of_mem_Ico hβ]
-  · rw [hker β hβ, mul_zero, zero_smul, zero_smul]
+  · rw [Matrix.mulVec_smul, M0_mulVec_eigenvec_of_mem_Ico hβ]
+  · simp [hker β hβ]
 
 /-! ### 4. Mismatch support bound (Lemma 4.2, pp. 28–29) -/
 
@@ -776,56 +641,19 @@ across matrix products in `f_I(W_0)`. -/
 private def firstDiffSet {Q r : ℕ} (z y : AuxLabel Q r) : Finset (Fin Q) :=
   univ.filter (fun s => y.1 s ≠ z.1 s)
 
-private theorem firstDiffSet_self {Q r : ℕ} (z : AuxLabel Q r) :
-    firstDiffSet z z = ∅ := by
-  ext s; simp [firstDiffSet]
-
 private theorem firstDiffSet_fullSwap {Q r : ℕ} (u y : AuxLabel Q r) :
     firstDiffSet (fullSwap u) y = mismatchSet u y := by
   ext s; simp [firstDiffSet, mismatchSet]
-
-private theorem card_firstDiffSet_triangle {Q r : ℕ} (z w y : AuxLabel Q r) :
-    #(firstDiffSet z y) ≤ #(firstDiffSet z w) + #(firstDiffSet w y) :=
-  card_filter_le_add univ fun _ _ hs =>
-    or_iff_not_imp_left.mpr fun h1 h2 => hs (h2.trans (not_ne_iff.mp h1))
 
 /-- A matrix `A` has first-component disagreement bounded by `k` on all nonzero entries. -/
 private def HasFirstDiffBound (Q r : ℕ) (K : Type*) [CommRing K] (k : ℕ)
     (A : Matrix (AuxLabel Q r) (AuxLabel Q r) K) : Prop :=
   ∀ z y, A z y ≠ 0 → #(firstDiffSet z y) ≤ k
 
-private theorem hasFirstDiffBound_mono {Q r : ℕ} {K : Type*} [CommRing K] {k k' : ℕ}
-    {A : Matrix (AuxLabel Q r) (AuxLabel Q r) K} (h : HasFirstDiffBound Q r K k A) (hle : k ≤ k') :
-    HasFirstDiffBound Q r K k' A :=
-  fun z y hne => (h z y hne).trans hle
-
 private theorem hasFirstDiffBound_one (Q r : ℕ) (K : Type*) [CommRing K] (k : ℕ) :
-    HasFirstDiffBound Q r K k 1 := by
-  intro z y hne
+    HasFirstDiffBound Q r K k 1 := fun z y hne => by
   obtain rfl : z = y := by_contra fun h => hne (Matrix.one_apply_ne h)
-  simp [firstDiffSet_self]
-
-private theorem hasFirstDiffBound_slotSwapMatrix (Q r : ℕ) (K : Type*) [CommRing K] (s : Fin Q) :
-    HasFirstDiffBound Q r K 1 (slotSwapMatrix Q r K s) := by
-  intro z y hne
-  have hy : y = slotSwap s z := by
-    by_contra h
-    have h' : y ≠ subsetSwap {s} z := h
-    exact hne (by simp [slotSwapMatrix, subsetSwapMatrix, h'])
-  subst hy
-  have hsub : firstDiffSet z (slotSwap s z) ⊆ {s} := by
-    intro t ht
-    simp only [firstDiffSet, slotSwap, subsetSwap, mem_filter, mem_univ, true_and,
-      mem_singleton] at ht ⊢
-    by_contra hts
-    exact ht (by simp [hts])
-  exact (card_le_card hsub).trans (by simp)
-
-private theorem hasFirstDiffBound_add {Q r : ℕ} {K : Type*} [CommRing K] {k : ℕ}
-    {A B : Matrix (AuxLabel Q r) (AuxLabel Q r) K}
-    (hA : HasFirstDiffBound Q r K k A) (hB : HasFirstDiffBound Q r K k B) :
-    HasFirstDiffBound Q r K k (A + B) := fun z y hne =>
-  (em (A z y = 0)).elim (fun hAz => hB z y fun hBz => hne (by simp [hAz, hBz])) (hA z y)
+  simp [firstDiffSet]
 
 private theorem hasFirstDiffBound_sub {Q r : ℕ} {K : Type*} [CommRing K] {k : ℕ}
     {A B : Matrix (AuxLabel Q r) (AuxLabel Q r) K}
@@ -841,75 +669,61 @@ private theorem hasFirstDiffBound_smul {Q r : ℕ} {K : Type*} [CommRing K] {k :
 private theorem hasFirstDiffBound_sum {Q r : ℕ} {K : Type*} [CommRing K] {ι : Type*}
     (s : Finset ι) (k : ℕ) (f : ι → Matrix (AuxLabel Q r) (AuxLabel Q r) K)
     (hf : ∀ i ∈ s, HasFirstDiffBound Q r K k (f i)) :
-    HasFirstDiffBound Q r K k (∑ i ∈ s, f i) := by
-  classical
-  induction s using Finset.induction_on with
-  | empty => exact fun z y hne => absurd (by simp) hne
-  | insert i s hi ih =>
-    rw [sum_insert hi]
-    exact hasFirstDiffBound_add (hf i (mem_insert_self i s))
-      (ih fun j hj => hf j (mem_insert_of_mem hj))
-
-private theorem hasFirstDiffBound_mul {Q r : ℕ} {K : Type*} [CommRing K] {k₁ k₂ : ℕ}
-    {A B : Matrix (AuxLabel Q r) (AuxLabel Q r) K}
-    (hA : HasFirstDiffBound Q r K k₁ A) (hB : HasFirstDiffBound Q r K k₂ B) :
-    HasFirstDiffBound Q r K (k₁ + k₂) (A * B) := by
-  intro z y hne
-  rw [Matrix.mul_apply] at hne
-  obtain ⟨w, -, hw⟩ := exists_ne_zero_of_sum_ne_zero hne
-  have hAw : A z w ≠ 0 := left_ne_zero_of_mul hw
-  have hBw : B w y ≠ 0 := right_ne_zero_of_mul hw
-  exact (card_firstDiffSet_triangle z w y).trans (Nat.add_le_add (hA z w hAw) (hB w y hBw))
+    HasFirstDiffBound Q r K k (∑ i ∈ s, f i) := fun z y hne =>
+  let ⟨i, hi, hfi⟩ := exists_ne_zero_of_sum_ne_zero (by simpa [Matrix.sum_apply] using hne)
+  hf i hi z y hfi
 
 private theorem hasFirstDiffBound_fallingTermMatrixInt (Q r A₀ j : ℕ) :
     HasFirstDiffBound Q r ℤ j (fallingTermMatrixInt Q r A₀ j) := by
-  unfold fallingTermMatrixInt fallingProdMatrixInt
   refine hasFirstDiffBound_smul _ ?_
   induction j with
-  | zero =>
-    simp only [List.range_zero, List.map_nil, List.prod_nil]
-    exact hasFirstDiffBound_one Q r ℤ 0
+  | zero => exact hasFirstDiffBound_one Q r ℤ 0
   | succ j ih =>
-    rw [List.range_succ, List.map_append, List.map_singleton, List.prod_append,
-      List.prod_singleton]
-    refine hasFirstDiffBound_mul ih ?_
-    refine hasFirstDiffBound_sub ?_ (hasFirstDiffBound_smul _ (hasFirstDiffBound_one Q r ℤ 1))
-    exact hasFirstDiffBound_sum univ 1 _ fun s _ =>
-      hasFirstDiffBound_sub (hasFirstDiffBound_one Q r ℤ 1)
-        (hasFirstDiffBound_slotSwapMatrix Q r ℤ s)
+    rw [fallingProdMatrixInt, List.range_succ, List.map_append, List.map_singleton,
+      List.prod_append, List.prod_singleton]
+    have hfac : HasFirstDiffBound Q r ℤ 1 (twoW0 Q r ℤ - (2 * ((A₀ : ℤ) + j)) • 1) :=
+      hasFirstDiffBound_sub
+        (hasFirstDiffBound_sum univ 1 _ fun s _ => hasFirstDiffBound_sub
+          (hasFirstDiffBound_one Q r ℤ 1) fun z y hne => by
+            obtain rfl : y = slotSwap s z :=
+              by_contra fun h => hne (by simp [slotSwapMatrix, subsetSwapMatrix,
+                show y ≠ subsetSwap {s} z from h])
+            exact (card_le_card (t := {s}) fun t ht => by
+              simp only [firstDiffSet, slotSwap, subsetSwap, mem_filter, mem_univ, true_and,
+                mem_singleton] at ht ⊢
+              exact not_imp_not.mp (fun hts => by simp [hts]) ht).trans (by simp))
+        (hasFirstDiffBound_smul _ (hasFirstDiffBound_one Q r ℤ 1))
+    intro z y hne
+    rw [Matrix.mul_apply] at hne
+    obtain ⟨w, -, hw⟩ := exists_ne_zero_of_sum_ne_zero hne
+    exact (card_filter_le_add univ fun _ _ hs =>
+        or_iff_not_imp_left.mpr fun h1 h2 => hs (h2.trans (not_ne_iff.mp h1))).trans
+      (Nat.add_le_add (ih z w (left_ne_zero_of_mul hw)) (hfac w y (right_ne_zero_of_mul hw)))
+
+private theorem card_mismatchSet_le_of_fullSwap_sum {Q r A₀ R : ℕ} {K : Type*} [CommRing K]
+    (c : ℕ → K) (f : ℤ → K) (hf : f 0 = 0) {u y : AuxLabel Q r}
+    (hne : (fullSwapMatrix Q r K * ∑ j ∈ range R,
+      c j • (fallingTermMatrixInt Q r A₀ j).map f) u y ≠ 0) :
+    #(mismatchSet u y) ≤ R - 1 := by
+  rw [fullSwapMatrix_mul_apply] at hne
+  rw [← firstDiffSet_fullSwap]
+  exact hasFirstDiffBound_sum (range R) (R - 1) _ (fun j hj =>
+    hasFirstDiffBound_smul _ fun z w hzw =>
+      (hasFirstDiffBound_fallingTermMatrixInt Q r A₀ j z w fun h0 => hzw (by simp [h0, hf])).trans
+        (Nat.le_sub_one_of_lt (mem_range.1 hj))) (fullSwap u) y hne
 
 /-- **Lemma 4.2 (Mismatch support bound, pp. 28–29)**: if `M0 Q r A₀ R u y ≠ 0`, then
 `#{s : Fin Q | y.1 s ≠ u.2 s} ≤ R - 1`. -/
 theorem card_mismatchSet_le_of_M0_ne_zero {Q r A₀ R : ℕ} {u y : AuxLabel Q r}
     (hne : M0 Q r A₀ R u y ≠ 0) :
-    #(mismatchSet u y) ≤ R - 1 := by
-  rw [M0, fullSwapMatrix_mul_apply] at hne
-  have hbound :
-      HasFirstDiffBound Q r ℚ (R - 1)
-        (∑ j ∈ range R,
-          ((j.factorial : ℚ)⁻¹) • (fallingTermMatrixInt Q r A₀ j).map (Int.cast : ℤ → ℚ)) := by
-    refine hasFirstDiffBound_sum (range R) (R - 1) _ fun j hj => ?_
-    refine hasFirstDiffBound_smul _ fun z w hzw => ?_
-    exact (hasFirstDiffBound_fallingTermMatrixInt Q r A₀ j z w fun h0 => hzw (by simp [h0])).trans
-      (Nat.le_sub_one_of_lt (mem_range.1 hj))
-  rw [← firstDiffSet_fullSwap]
-  exact hbound (fullSwap u) y hne
+    #(mismatchSet u y) ≤ R - 1 :=
+  card_mismatchSet_le_of_fullSwap_sum _ Int.cast Int.cast_zero hne
 
 /-- Integer counterpart of Lemma 4.2 for `M0ScaledInt Q r A₀ R`. -/
 theorem card_mismatchSet_le_of_M0ScaledInt_ne_zero {Q r A₀ R : ℕ} {u y : AuxLabel Q r}
     (hne : M0ScaledInt Q r A₀ R u y ≠ 0) :
-    #(mismatchSet u y) ≤ R - 1 := by
-  rw [M0ScaledInt, fullSwapMatrix_mul_apply] at hne
-  have hbound :
-      HasFirstDiffBound Q r ℤ (R - 1)
-        (∑ j ∈ range R,
-          (((R - 1).factorial / j.factorial : ℕ) : ℤ) • fallingTermMatrixInt Q r A₀ j) := by
-    refine hasFirstDiffBound_sum (range R) (R - 1) _ fun j hj => ?_
-    exact hasFirstDiffBound_smul _
-      (hasFirstDiffBound_mono (hasFirstDiffBound_fallingTermMatrixInt Q r A₀ j)
-        (Nat.le_sub_one_of_lt (mem_range.1 hj)))
-  rw [← firstDiffSet_fullSwap]
-  exact hbound (fullSwap u) y hne
+    #(mismatchSet u y) ≤ R - 1 :=
+  card_mismatchSet_le_of_fullSwap_sum _ id rfl (by simpa [M0ScaledInt] using hne)
 
 /-! ### 5. Auxiliary polynomial replacement rows (Lemma 4.3, pp. 29–30) -/
 
@@ -936,10 +750,9 @@ theorem eval_mismatchAnnihilator_zero {Q r : ℕ} (u y : AuxLabel Q r) :
 theorem eval_mismatchAnnihilator_nodePoint_of_ne {Q r : ℕ} {u y : AuxLabel Q r} {s : Fin Q}
     (hne : y.1 s ≠ u.2 s) :
     (mismatchAnnihilator u y).eval (nodePoint s) = 0 := by
-  unfold mismatchAnnihilator
-  rw [eval_prod]
-  refine prod_eq_zero (mem_filter.2 ⟨mem_univ s, hne⟩) ?_
-  simp [inv_mul_cancel₀ (nodePoint_ne_zero s)]
+  rw [mismatchAnnihilator, eval_prod]
+  exact prod_eq_zero (mem_filter.2 ⟨mem_univ s, hne⟩)
+    (by simp [inv_mul_cancel₀ (nodePoint_ne_zero s)])
 
 theorem natDegree_mismatchAnnihilator_le {Q r : ℕ} (u y : AuxLabel Q r) :
     (mismatchAnnihilator u y).natDegree ≤ #(mismatchSet u y) := by
@@ -966,16 +779,12 @@ theorem mem_auxGroup {Q r : ℕ} {s : Fin Q} {g : Fin r} {y : AuxLabel Q r} :
   simp [auxGroup]
 
 theorem disjoint_auxGroup {Q r : ℕ} (s : Fin Q) {g₁ g₂ : Fin r} (hne : g₁ ≠ g₂) :
-    Disjoint (auxGroup (r := r) s g₁) (auxGroup (r := r) s g₂) := by
-  rw [Finset.disjoint_left]
-  intro y hy1 hy2
-  rw [mem_auxGroup] at hy1 hy2
-  exact hne (hy1.symm.trans hy2)
+    Disjoint (auxGroup (r := r) s g₁) (auxGroup (r := r) s g₂) :=
+  Finset.disjoint_left.2 fun _ h1 h2 => hne ((mem_auxGroup.1 h1).symm.trans (mem_auxGroup.1 h2))
 
 theorem biUnion_auxGroup {Q r : ℕ} (s : Fin Q) :
-    univ.biUnion (auxGroup (Q := Q) (r := r) s) = univ := by
-  ext y
-  simp [mem_biUnion]
+    univ.biUnion (auxGroup (Q := Q) (r := r) s) = univ :=
+  Finset.ext fun _ => by simp [mem_biUnion]
 
 /-- Restriction of a vector `ζ : AuxLabel Q r → K` to `auxGroup s g`, extended by zero outside
 `auxGroup s g` (Section 4.3, p. 29). -/
@@ -985,9 +794,8 @@ def auxGroupRestrict {Q r : ℕ} {K : Type*} [Zero K] (s : Fin Q) (g : Fin r)
 
 theorem sum_auxGroupRestrict {Q r : ℕ} {K : Type*} [AddCommMonoid K] (s : Fin Q)
     (ζ : AuxLabel Q r → K) :
-    (∑ g : Fin r, auxGroupRestrict s g ζ) = ζ := by
-  ext y
-  simp [auxGroupRestrict]
+    (∑ g : Fin r, auxGroupRestrict s g ζ) = ζ :=
+  funext fun _ => by simp [auxGroupRestrict]
 
 /-- **Equation (4.12) (p. 29)**: the measurement vector `C^B ζ` is the sum over `g : Fin r` of the
 restricted measurement vectors `C^B (ζ|_{S^B_{s, g}})`. -/
@@ -1044,25 +852,6 @@ theorem evalAuxReplacementRow_nodePoint (Q r A₀ R : ℕ) (u : AuxLabel Q r) (s
   simp only [auxGroup, mem_filter, mem_univ, true_and] at hy
   rw [eval_mismatchAnnihilator_nodePoint_of_ne hy, mul_zero, zero_mul]
 
-/-- **Lemma 4.3 (Restricted kernel vanishing, p. 29)**: for `g ≠ u.2 s`, if `ξ` is supported on
-`auxGroup s g` and `(measurementMatrix Q r A₀ R ℚ).mulVec ξ = 0`, then
-`⟨P⃗_u(nodePoint s), ξ⟩ = 0`. -/
-theorem evalAuxReplacementRow_nodePoint_eq_zero_of_kernel
-    (Q r A₀ R : ℕ) (u : AuxLabel Q r) (s : Fin Q) (g : Fin r) (hg : g ≠ u.2 s)
-    (ξ : AuxLabel Q r → ℚ) (hsupp : ∀ y, y ∉ auxGroup s g → ξ y = 0)
-    (hker : (measurementMatrix Q r A₀ R ℚ).mulVec ξ = 0) :
-    evalAuxReplacementRow Q r A₀ R u (nodePoint s) ξ = 0 := by
-  rw [evalAuxReplacementRow_nodePoint]
-  have hM : ((1 - M0 Q r A₀ R).mulVec ξ) u = 0 := by
-    rw [Matrix.sub_mulVec, Matrix.one_mulVec,
-      M0_mulVec_eq_self_of_measurementMatrix_mulVec_eq_zero hker, sub_self, Pi.zero_apply]
-  have hsum :
-      (∑ y ∈ auxGroup s (u.2 s),
-          M0 Q r A₀ R u y * (mismatchAnnihilator u y).eval (nodePoint s) * ξ y) = 0 := by
-    refine sum_eq_zero fun y hy => ?_
-    rw [hsupp y fun h => hg ((mem_auxGroup.1 h).symm.trans (mem_auxGroup.1 hy)), mul_zero]
-  rw [hM, hsum, add_zero]
-
 /-- **Lemma 4.3 (Determination by assigned group and measurements, p. 29)**: at `t = nodePoint s`,
 `⟨P⃗_u(nodePoint s), ζ⟩` is uniquely determined by `ζ` on `auxGroup s (u.2 s)` and
 `(measurementMatrix Q r A₀ R ℚ).mulVec ζ`. -/
@@ -1074,14 +863,26 @@ theorem evalAuxReplacementRow_nodePoint_eq_of_eq_on_auxGroup
     evalAuxReplacementRow Q r A₀ R u (nodePoint s) ζ₁ =
       evalAuxReplacementRow Q r A₀ R u (nodePoint s) ζ₂ := by
   rw [evalAuxReplacementRow_nodePoint, evalAuxReplacementRow_nodePoint]
-  have hker : (measurementMatrix Q r A₀ R ℚ).mulVec (ζ₁ - ζ₂) = 0 := by
-    rw [Matrix.mulVec_sub, hmeas, sub_self]
   have hdiff : ((1 - M0 Q r A₀ R).mulVec (ζ₁ - ζ₂)) u = 0 := by
+    have hker : (measurementMatrix Q r A₀ R ℚ).mulVec (ζ₁ - ζ₂) = 0 := by
+      rw [Matrix.mulVec_sub, hmeas, sub_self]
     rw [Matrix.sub_mulVec, Matrix.one_mulVec,
       M0_mulVec_eq_self_of_measurementMatrix_mulVec_eq_zero hker, sub_self, Pi.zero_apply]
   rw [Matrix.mulVec_sub, Pi.sub_apply, sub_eq_zero] at hdiff
   rw [hdiff]
   exact congrArg _ (sum_congr rfl fun y hy => by rw [hgroup y hy])
+
+/-- **Lemma 4.3 (Restricted kernel vanishing, p. 29)**: for `g ≠ u.2 s`, if `ξ` is supported on
+`auxGroup s g` and `(measurementMatrix Q r A₀ R ℚ).mulVec ξ = 0`, then
+`⟨P⃗_u(nodePoint s), ξ⟩ = 0`. -/
+theorem evalAuxReplacementRow_nodePoint_eq_zero_of_kernel
+    (Q r A₀ R : ℕ) (u : AuxLabel Q r) (s : Fin Q) (g : Fin r) (hg : g ≠ u.2 s)
+    (ξ : AuxLabel Q r → ℚ) (hsupp : ∀ y, y ∉ auxGroup s g → ξ y = 0)
+    (hker : (measurementMatrix Q r A₀ R ℚ).mulVec ξ = 0) :
+    evalAuxReplacementRow Q r A₀ R u (nodePoint s) ξ = 0 :=
+  (evalAuxReplacementRow_nodePoint_eq_of_eq_on_auxGroup Q r A₀ R u s ξ 0
+    (fun y hy => hsupp y fun h => hg ((mem_auxGroup.1 h).symm.trans (mem_auxGroup.1 hy)))
+    (by simp [hker])).trans (by simp [evalAuxReplacementRow])
 
 /-! ### 6. Common-denominator clearing (Lemma 4.6, p. 33) -/
 
@@ -1106,37 +907,30 @@ noncomputable def auxReplacementRowScaledInt (Q r A₀ R : ℕ) (u y : AuxLabel 
 theorem map_mismatchAnnihilatorScaledInt {Q r : ℕ} (u y : AuxLabel Q r) :
     (mismatchAnnihilatorScaledInt u y).map (Int.castRingHom ℚ) =
       (Q.factorial : ℚ) • mismatchAnnihilator u y := by
-  unfold mismatchAnnihilatorScaledInt mismatchAnnihilator
-  rw [Polynomial.map_mul, Polynomial.map_C, Polynomial.map_prod, eq_intCast]
-  push_cast
-  have hfac :
-      ∀ s ∈ mismatchSet u y,
-        Polynomial.map (Int.castRingHom ℚ) (C ((s.val : ℤ) + 1) - X) =
-          C ((s.val : ℚ) + 1) * (1 - C (nodePoint s)⁻¹ * X) := by
-    intro s _
+  have hfac : ∀ s ∈ mismatchSet u y,
+      Polynomial.map (Int.castRingHom ℚ) (C ((s.val : ℤ) + 1) - X) =
+        C ((s.val : ℚ) + 1) * (1 - C (nodePoint s)⁻¹ * X) := fun s _ => by
     rw [Polynomial.map_sub, Polynomial.map_C, Polynomial.map_X, eq_intCast]
     push_cast
     rw [mul_sub, mul_one, ← mul_assoc, ← C_mul,
-      show ((s.val : ℚ) + 1) * (nodePoint s)⁻¹ = 1 from mul_inv_cancel₀ (nodePoint_ne_zero s), C_1,
-      one_mul]
-  rw [prod_congr rfl hfac, prod_mul_distrib, ← map_prod C, ← mul_assoc, ← C_mul]
-  have hcompl :
-      (∏ s ∈ (mismatchSet u y)ᶜ, ((s.val : ℚ) + 1)) *
-          (∏ s ∈ mismatchSet u y, ((s.val : ℚ) + 1)) =
-        (Q.factorial : ℚ) := by
+      show ((s.val : ℚ) + 1) * (nodePoint s)⁻¹ = 1 from mul_inv_cancel₀ (nodePoint_ne_zero s),
+      C_1, one_mul]
+  have hcompl : (∏ s ∈ (mismatchSet u y)ᶜ, ((s.val : ℚ) + 1)) *
+      (∏ s ∈ mismatchSet u y, ((s.val : ℚ) + 1)) = (Q.factorial : ℚ) := by
     rw [prod_compl_mul_prod]
-    exact_mod_cast (Fin.prod_univ_eq_prod_range (fun i => i + 1) Q).trans
-      (Finset.prod_range_add_one_eq_factorial Q)
+    exact_mod_cast (Fin.prod_univ_eq_prod_range (· + 1) Q).trans (prod_range_add_one_eq_factorial Q)
+  rw [mismatchAnnihilatorScaledInt, mismatchAnnihilator, Polynomial.map_mul, Polynomial.map_C,
+    Polynomial.map_prod, eq_intCast, prod_congr rfl hfac, prod_mul_distrib, ← map_prod C,
+    ← mul_assoc, ← C_mul]
+  push_cast
   rw [hcompl, Algebra.smul_def, algebraMap_eq]
 
 theorem map_M0ScaledInt (Q r A₀ R : ℕ) :
     (M0ScaledInt Q r A₀ R).map (Int.cast : ℤ → ℚ) =
       ((R - 1).factorial : ℚ) • M0 Q r A₀ R := by
   ext u y
-  rw [M0, M0ScaledInt, Matrix.map_apply, Matrix.smul_apply, fullSwapMatrix_mul_apply,
-    fullSwapMatrix_mul_apply]
-  simp only [Matrix.sum_apply, Matrix.smul_apply, Matrix.map_apply, smul_eq_mul, Int.cast_sum,
-    Int.cast_mul, mul_sum]
+  simp only [M0, M0ScaledInt, Matrix.map_apply, Matrix.smul_apply, fullSwapMatrix_mul_apply,
+    Matrix.sum_apply, smul_eq_mul, Int.cast_sum, Int.cast_mul, mul_sum]
   refine sum_congr rfl fun j hj => ?_
   have hmul : (((R - 1).factorial / j.factorial : ℕ) : ℚ) * j.factorial = (R - 1).factorial := by
     exact_mod_cast Nat.div_mul_cancel
@@ -1150,23 +944,21 @@ theorem map_auxReplacementRowScaledInt (Q r A₀ R : ℕ) (u y : AuxLabel Q r) :
     (auxReplacementRowScaledInt Q r A₀ R u y).map (Int.castRingHom ℚ) =
       (commonDenom Q R : ℚ) • auxReplacementRow Q r A₀ R u y := by
   have hM0 : (M0ScaledInt Q r A₀ R u y : ℚ) = ((R - 1).factorial : ℚ) * M0 Q r A₀ R u y := by
-    have h := congrFun (congrFun (map_M0ScaledInt Q r A₀ R) u) y
-    simpa [Matrix.map_apply, Matrix.smul_apply, smul_eq_mul] using h
-  unfold auxReplacementRowScaledInt auxReplacementRow commonDenom
-  rw [Polynomial.map_add, Polynomial.map_mul, Polynomial.map_C, Polynomial.map_C, eq_intCast,
-    eq_intCast, map_mismatchAnnihilatorScaledInt]
-  rw [smul_add, Algebra.smul_def, Algebra.smul_def, Algebra.smul_def, algebraMap_eq]
+    simpa [Matrix.map_apply, Matrix.smul_apply] using
+      congrFun (congrFun (map_M0ScaledInt Q r A₀ R) u) y
+  rw [auxReplacementRowScaledInt, auxReplacementRow, commonDenom, Polynomial.map_add,
+    Polynomial.map_mul, Polynomial.map_C, Polynomial.map_C, eq_intCast, eq_intCast,
+    map_mismatchAnnihilatorScaledInt, smul_add, Algebra.smul_def, Algebra.smul_def,
+    Algebra.smul_def, algebraMap_eq]
   congr 1
   · rw [← C_mul]
     congr 1
-    push_cast
-    rw [hM0]
-    simp only [Matrix.sub_apply, Matrix.one_apply]
+    simp only [Nat.cast_mul, Int.cast_mul, Int.cast_sub, Int.cast_ite, Int.cast_natCast,
+      Int.cast_zero, hM0, Matrix.sub_apply, Matrix.one_apply]
     split_ifs <;> ring
   · rw [← mul_assoc, ← C_mul, ← mul_assoc, ← C_mul]
     congr 2
-    push_cast
-    rw [hM0]
+    simp only [Nat.cast_mul, hM0]
     ring
 
 end Cslib.LinearAlgebra

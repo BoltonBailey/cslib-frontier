@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 import Mathlib.LinearAlgebra.Dual.Lemmas
-import Mathlib.LinearAlgebra.Dimension.Constructions
 
 /-!
 # Sparsifying images of product maps
@@ -61,32 +60,20 @@ rows in `W`. This is the concrete finite-function version of `U ⊗ Kᴮ + Kᴬ 
   carrier := {m | ∃ l r : A → B → K,
     (∀ b, (fun a ↦ l a b) ∈ U) ∧ (∀ a, r a ∈ W) ∧ ∀ a b, m a b = l a b + r a b}
   zero_mem' := ⟨0, 0, fun _ ↦ U.zero_mem, fun _ ↦ W.zero_mem, fun _ _ ↦ (zero_add _).symm⟩
-  add_mem' := by
-    rintro m n ⟨l, r, hl, hr, hm⟩ ⟨l', r', hl', hr', hn⟩
-    refine ⟨l + l', r + r', fun b ↦ U.add_mem (hl b) (hl' b),
-      fun a ↦ W.add_mem (hr a) (hr' a), ?_⟩
-    intro a b
-    change m a b + n a b = (l a b + l' a b) + (r a b + r' a b)
-    rw [hm, hn]
-    exact add_add_add_comm _ _ _ _
-  smul_mem' := by
-    rintro c m ⟨l, r, hl, hr, hm⟩
-    refine ⟨c • l, c • r, fun b ↦ U.smul_mem c (hl b),
-      fun a ↦ W.smul_mem c (hr a), ?_⟩
-    intro a b
-    change c * m a b = c * l a b + c * r a b
-    rw [hm, mul_add]
+  add_mem' := fun ⟨l, r, hl, hr, hm⟩ ⟨l', r', hl', hr', hn⟩ =>
+    ⟨l + l', r + r', fun b ↦ U.add_mem (hl b) (hl' b), fun a ↦ W.add_mem (hr a) (hr' a),
+      fun a b ↦ by dsimp; rw [hm, hn]; exact add_add_add_comm ..⟩
+  smul_mem' := fun c _ ⟨l, r, hl, hr, hm⟩ =>
+    ⟨c • l, c • r, fun b ↦ U.smul_mem c (hl b), fun a ↦ W.smul_mem c (hr a),
+      fun a b ↦ by dsimp; rw [hm, mul_add]⟩
 
 /-- With zero column and row spaces, the slice space consists only of the zero matrix. -/
 @[simp] theorem sliceSpace_bot_bot :
-    sliceSpace (⊥ : Submodule K (A → K)) (⊥ : Submodule K (B → K)) = ⊥ := by
-  refine le_antisymm ?_ bot_le
-  rintro m ⟨l, r, hl, hr, heq⟩
-  rw [Submodule.mem_bot]
-  funext a b
-  rw [heq, congrFun ((Submodule.mem_bot K).mp (hl b)) a,
-    congrFun ((Submodule.mem_bot K).mp (hr a)) b]
-  exact zero_add 0
+    sliceSpace (⊥ : Submodule K (A → K)) (⊥ : Submodule K (B → K)) = ⊥ :=
+  le_antisymm (fun _ ⟨_, _, hl, hr, heq⟩ => (Submodule.mem_bot K).2 <|
+    funext fun a => funext fun b => by
+      simp [heq, congrFun ((Submodule.mem_bot K).mp (hl b)) a,
+        congrFun ((Submodule.mem_bot K).mp (hr a)) b]) bot_le
 
 /-- A separable matrix belongs to the slice space when its left factor belongs to `U`. -/
 theorem mul_mem_sliceSpace_left {U : Submodule K (A → K)} (W : Submodule K (B → K))
@@ -112,13 +99,9 @@ theorem mul_mem_sliceSpace_right (U : Submodule K (A → K)) {W : Submodule K (B
 theorem hasSliceDecomposition_span {ι : Type*} (π : A → B → X)
     (U : Submodule K (A → K)) (W : Submodule K (B → K)) (v : ι → X → K)
     (h : ∀ i, (fun a b ↦ v i (π a b)) ∈ sliceSpace U W) :
-    HasSliceDecomposition π U W (Submodule.span K (Set.range v)) := by
-  intro f hf
-  induction hf using Submodule.span_induction with
-  | mem f hf => obtain ⟨i, rfl⟩ := hf; exact h i
-  | zero => exact (sliceSpace U W).zero_mem
-  | add f g _ _ hf hg => exact (sliceSpace U W).add_mem hf hg
-  | smul c f _ hf => exact (sliceSpace U W).smul_mem c hf
+    HasSliceDecomposition π U W (Submodule.span K (Set.range v)) := fun _ hf =>
+  Submodule.span_induction (fun _ ⟨i, hi⟩ => hi ▸ h i) (sliceSpace U W).zero_mem
+    (fun _ _ _ _ => (sliceSpace U W).add_mem) (fun c _ _ => (sliceSpace U W).smul_mem c) hf
 
 /-- A slice decomposition remains valid after restricting or reparameterizing either input. -/
 theorem HasSliceDecomposition.comp {π : A → B → X} {U : Submodule K (A → K)}
@@ -142,13 +125,11 @@ private theorem exists_evaluation_set [Finite A] (U : Submodule K (A → K)) :
   let : Fintype A := Fintype.ofFinite A
   obtain ⟨ι, f, hf, hspan, hind⟩ := exists_linearIndependent' K (evaluation U)
   let : Fintype ι := Fintype.ofInjective f hf
-  refine ⟨univ.image f, Finset.card_image_le.trans ?_, fun a ↦ ?_⟩
-  · simpa only [card_univ, Subspace.dual_finrank_eq] using hind.fintype_card_le_finrank
-  · have ha : evaluation U a ∈ Submodule.span K (Set.range (evaluation U ∘ f)) :=
-      hspan ▸ Submodule.subset_span ⟨a, rfl⟩
-    refine Submodule.span_mono ?_ ha
-    rintro _ ⟨i, rfl⟩
-    exact ⟨f i, mem_image_of_mem f (mem_univ i), rfl⟩
+  refine ⟨univ.image f, Finset.card_image_le.trans
+      (by simpa only [card_univ, Subspace.dual_finrank_eq] using hind.fintype_card_le_finrank),
+    fun a ↦ Submodule.span_mono (s := Set.range (evaluation U ∘ f))
+      (by rintro _ ⟨i, rfl⟩; exact ⟨f i, mem_image_of_mem f (mem_univ i), rfl⟩)
+      (hspan ▸ Submodule.subset_span ⟨a, rfl⟩)⟩
 
 private theorem eq_zero_of_mem_sliceSpace {U : Submodule K (A → K)}
     {W : Submodule K (B → K)} {s : Finset A} {t : Finset B}
@@ -160,23 +141,18 @@ private theorem eq_zero_of_mem_sliceSpace {U : Submodule K (A → K)}
   obtain ⟨l, r, hl, hr, heq⟩ := hm
   let F : Module.Dual K U →ₗ[K] (B → K) :=
     LinearMap.pi fun b ↦ Module.Dual.eval K U ⟨fun a ↦ l a b, hl b⟩
-  have hspan : Submodule.span K (evaluation U '' (s : Set A)) ≤ W.comap F := by
-    refine Submodule.span_le.mpr ?_
-    rintro _ ⟨a, ha, rfl⟩
-    change l a ∈ W
-    have hlr : l a = -r a :=
-      funext fun b ↦ eq_neg_of_add_eq_zero_left ((heq a b).symm.trans (hrows a ha b))
-    rw [hlr]
-    exact W.neg_mem (hr a)
-  have hrowmem (a : A) : m a ∈ W := by
-    rw [funext (heq a)]
-    exact W.add_mem (hspan (hs a)) (hr a)
-  funext a b
-  let G : Module.Dual K W →ₗ[K] K := Module.Dual.eval K W ⟨m a, hrowmem a⟩
-  have hspan' : Submodule.span K (evaluation W '' (t : Set B)) ≤ LinearMap.ker G := by
-    refine Submodule.span_le.mpr ?_
-    rintro _ ⟨b', hb', rfl⟩
-    exact hcols b' hb' a
+  have hspan : Submodule.span K (evaluation U '' (s : Set A)) ≤ W.comap F :=
+    Submodule.span_le.mpr <| by
+      rintro _ ⟨a, ha, rfl⟩
+      change l a ∈ W
+      rw [show l a = -r a from funext fun b ↦
+        eq_neg_of_add_eq_zero_left ((heq a b).symm.trans (hrows a ha b))]
+      exact W.neg_mem (hr a)
+  have hrowmem (a : A) : m a ∈ W := funext (heq a) ▸ W.add_mem (hspan (hs a)) (hr a)
+  refine funext fun a => funext fun b => ?_
+  have hspan' : Submodule.span K (evaluation W '' (t : Set B)) ≤
+      LinearMap.ker (Module.Dual.eval K W ⟨m a, hrowmem a⟩) :=
+    Submodule.span_le.mpr <| by rintro _ ⟨b', hb', rfl⟩; exact hcols b' hb' a
   exact hspan' (ht b)
 
 /-- Select at most `dim U` rows and `dim W` columns. Their images cover every output except
@@ -195,26 +171,21 @@ theorem exists_image_cover_with_exceptions [Finite A] [Finite B] [Fintype X]
   obtain ⟨t, htcard, ht⟩ := exists_evaluation_set W
   let e := univ.filter fun x ↦ (∃ a b, π a b = x) ∧
     ¬(∃ a ∈ s, ∃ b, π a b = x) ∧ ¬(∃ b ∈ t, ∃ a, π a b = x)
-  have hdisjoint : Disjoint V (Pi.spanSubset K (e : Set X)) := by
-    refine Submodule.disjoint_def.mpr fun v hv he ↦ ?_
-    have hout : ∀ x ∉ e, v x = 0 := Pi.mem_spanSubset_iff.mp he
-    have hpull : (fun a b ↦ v (π a b)) = 0 :=
-      eq_zero_of_mem_sliceSpace hs ht (h v hv)
+  have hdisjoint : Disjoint V (Pi.spanSubset K (e : Set X)) :=
+    Submodule.disjoint_def.mpr fun v hv he ↦ by
+      have hout := Pi.mem_spanSubset_iff.mp he
+      have hpull : (fun a b ↦ v (π a b)) = 0 := eq_zero_of_mem_sliceSpace hs ht (h v hv)
         (fun a ha b ↦ hout _ fun hx ↦ (mem_filter.mp hx).2.2.1 ⟨a, ha, b, rfl⟩)
         (fun b hb a ↦ hout _ fun hx ↦ (mem_filter.mp hx).2.2.2 ⟨b, hb, a, rfl⟩)
-    funext x
-    by_cases hx : x ∈ e
-    · obtain ⟨a, b, rfl⟩ := (mem_filter.mp hx).2.1
-      exact congrFun (congrFun hpull a) b
-    · exact hout x hx
+      exact funext fun x => if hx : x ∈ e then
+        let ⟨a, b, hab⟩ := (mem_filter.mp hx).2.1; hab ▸ congrFun (congrFun hpull a) b
+      else hout x hx
   have hdim := Submodule.finrank_add_finrank_le_of_disjoint hdisjoint
   rw [Pi.dim_spanSubset, Set.ncard_coe_finset, Module.finrank_fintype_fun_eq_card] at hdim
-  refine ⟨s, t, e, hscard, htcard, by omega, fun x hx ↦ (mem_filter.mp hx).2.1, fun a b ↦ ?_⟩
-  by_cases hleft : ∃ a' ∈ s, ∃ b', π a' b' = π a b
-  · exact Or.inr (Or.inl hleft)
-  by_cases hright : ∃ b' ∈ t, ∃ a', π a' b' = π a b
-  · exact Or.inr (Or.inr hright)
-  exact Or.inl (mem_filter.mpr ⟨mem_univ _, ⟨a, b, rfl⟩, hleft, hright⟩)
+  refine ⟨s, t, e, hscard, htcard, by omega, fun x hx ↦ (mem_filter.mp hx).2.1, fun a b ↦
+    if hleft : ∃ a' ∈ s, ∃ b', π a' b' = π a b then Or.inr (Or.inl hleft)
+    else if hright : ∃ b' ∈ t, ∃ a', π a' b' = π a b then Or.inr (Or.inr hright)
+    else Or.inl (mem_filter.mpr ⟨mem_univ _, ⟨a, b, rfl⟩, hleft, hright⟩)⟩
 
 /-- **Image sparsification.** If the output function space pulls back into a two-sided slice
 space, the image is covered by rows and columns with total budget
@@ -233,17 +204,14 @@ theorem exists_image_cover [Finite A] [Finite B] [Fintype X]
   obtain ⟨s, t, e, hscard, htcard, hecard, heimage, hcover⟩ :=
     exists_image_cover_with_exceptions h
   choose a b hab using fun x : e ↦ heimage x x.property
-  refine ⟨s ∪ univ.image a, t, ?_, fun a₀ b₀ ↦ ?_⟩
-  · have hcard : (s ∪ univ.image a).card ≤ s.card + e.card := by
-      calc
-        (s ∪ univ.image a).card ≤ s.card + (univ.image a).card := card_union_le _ _
-        _ ≤ s.card + e.card := Nat.add_le_add_left (by
-          simpa only [card_univ, Fintype.card_coe] using card_image_le (f := a) (s := univ)) _
-    omega
-  · rcases hcover a₀ b₀ with he | ⟨a', ha', b', hab'⟩ | hright
-    · exact Or.inl ⟨a ⟨π a₀ b₀, he⟩, mem_union_right _ (mem_image_of_mem a (mem_univ _)),
-        b ⟨π a₀ b₀, he⟩, hab ⟨π a₀ b₀, he⟩⟩
-    · exact Or.inl ⟨a', mem_union_left _ ha', b', hab'⟩
-    · exact Or.inr hright
+  have hcard : (s ∪ univ.image a).card ≤ s.card + e.card :=
+    (card_union_le _ _).trans
+      (Nat.add_le_add_left (by simpa using card_image_le (f := a) (s := univ)) _)
+  refine ⟨s ∪ univ.image a, t, by omega, fun a₀ b₀ ↦ ?_⟩
+  rcases hcover a₀ b₀ with he | ⟨a', ha', b', hab'⟩ | hright
+  · exact Or.inl ⟨a ⟨π a₀ b₀, he⟩, mem_union_right _ (mem_image_of_mem a (mem_univ _)),
+      b ⟨π a₀ b₀, he⟩, hab ⟨π a₀ b₀, he⟩⟩
+  · exact Or.inl ⟨a', mem_union_left _ ha', b', hab'⟩
+  · exact Or.inr hright
 
 end Cslib.ImageSparsification

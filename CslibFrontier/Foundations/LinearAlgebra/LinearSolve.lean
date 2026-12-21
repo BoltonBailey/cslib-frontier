@@ -92,15 +92,11 @@ theorem mulVec_kernelVecAt (A : Matrix (Fin r) (Fin n) F) (j : Fin n) :
 entry `j`. -/
 theorem kernelVecAt_apply_self_eq_one_iff (A : Matrix (Fin r) (Fin n) F) (j : Fin n) :
     kernelVecAt A j j = 1 ↔ ∃ v, A *ᵥ v = 0 ∧ v j ≠ 0 := by
-  refine ⟨fun h => ⟨_, mulVec_kernelVecAt A j, h ▸ one_ne_zero⟩, ?_⟩
-  rintro ⟨v, hv, hvj⟩
+  refine ⟨fun h => ⟨_, mulVec_kernelVecAt A j, h ▸ one_ne_zero⟩, fun ⟨v, hv, hvj⟩ => ?_⟩
   obtain ⟨c, rfl⟩ := exists_eq_sum_kernelBasis A hv
   rcases sum_firstFlags_smul_eq (fun i => kernelBasis A i j) (kernelBasis A) with
     ⟨hb, -⟩ | ⟨i, hi, -, h⟩
-  · refine hvj.elim ?_
-    rw [Finset.sum_apply]
-    exact sum_eq_zero fun i _ => by
-      rw [Pi.smul_apply, show kernelBasis A i j = 0 from congrFun hb i, smul_zero]
+  · exact hvj.elim (by simp [Finset.sum_apply, fun i => congrFun hb i])
   · rw [kernelVecAt, Pi.smul_apply, kernelPivotAt, h, smul_eq_mul, inv_mul_cancel₀ hi]
 
 /-- When every kernel vector of `A` has entry `j` equal to zero, `kernelVecAt A j` is zero. -/
@@ -140,12 +136,10 @@ theorem vecMul_vecMulSolve (M : Matrix (Fin r) (Fin n) F) (b : Fin n → F)
     (h : ∃ w, w ᵥ* M = b) : vecMulSolve M b ᵥ* M = b := by
   obtain ⟨w, rfl⟩ := h
   set B := vecMulSolveMatrix M (w ᵥ* M) with hB
-  have hone : kernelVecAt B 0 0 = 1 := by
-    refine (kernelVecAt_apply_self_eq_one_iff B 0).2 ⟨Fin.cons (-1) w, ?_, by simp⟩
-    funext l
-    rw [hB, vecMulSolveMatrix_mulVec]
-    simp [Matrix.vecMul, dotProduct, mul_comm]
-  funext l
+  have hone : kernelVecAt B 0 0 = 1 :=
+    (kernelVecAt_apply_self_eq_one_iff B 0).2 ⟨Fin.cons (-1) w, funext fun l => by
+      simp [hB, vecMulSolveMatrix_mulVec, Matrix.vecMul, dotProduct, mul_comm], by simp⟩
+  refine funext fun l => ?_
   have hl := congrFun (mulVec_kernelVecAt B 0) l
   rw [hB, vecMulSolveMatrix_mulVec, ← hB, hone, mul_one, Pi.zero_apply] at hl
   simpa [Matrix.vecMul, dotProduct, vecMulSolve, ← hB, mul_comm, Finset.sum_neg_distrib] using
@@ -160,21 +154,13 @@ theorem vecMul_vecMulSolve_iff (M : Matrix (Fin r) (Fin n) F) (b : Fin n → F) 
 theorem vecMulSolve_eq_zero (M : Matrix (Fin r) (Fin n) F) (b : Fin n → F)
     (h : ¬ ∃ w, w ᵥ* M = b) : vecMulSolve M b = 0 := by
   have hz : kernelVecAt (vecMulSolveMatrix M b) 0 = 0 :=
-    kernelVecAt_eq_zero _ _ fun v hv => by
-      by_contra hv0
-      refine h ⟨fun k => -(v 0)⁻¹ * v k.succ, funext fun l => ?_⟩
-      have hl := congrFun hv l
-      rw [vecMulSolveMatrix_mulVec, Pi.zero_apply] at hl
-      have hs := eq_neg_of_add_eq_zero_right hl
-      simp only [Matrix.vecMul, dotProduct]
-      calc ∑ k, -(v 0)⁻¹ * v k.succ * M k l
-          = -(v 0)⁻¹ * ∑ k, M k l * v k.succ := by
-            rw [Finset.mul_sum]
-            exact Finset.sum_congr rfl fun k _ => by rw [mul_assoc, mul_comm (v k.succ)]
-        _ = b l := by
-          rw [hs, neg_mul_neg, mul_comm (b l), ← mul_assoc, inv_mul_cancel₀ hv0, one_mul]
-  funext k
-  simp [vecMulSolve, hz]
+    kernelVecAt_eq_zero _ _ fun v hv => by_contra fun hv0 =>
+      h ⟨fun k => -(v 0)⁻¹ * v k.succ, funext fun l => by
+        have hs := eq_neg_of_add_eq_zero_right (vecMulSolveMatrix_mulVec M b v l ▸ congrFun hv l)
+        simp only [Matrix.vecMul, dotProduct, mul_assoc, mul_comm (v _) (M _ _), ← Finset.mul_sum,
+          hs, neg_mul_neg]
+        rw [mul_comm (b l), ← mul_assoc, inv_mul_cancel₀ hv0, one_mul]⟩
+  exact funext fun _ => by simp [vecMulSolve, hz]
 
 /-- Reindexing row and column dimensions preserves `vecMulSolve` entrywise. -/
 theorem vecMulSolve_reindex {r₁ r₂ n₁ n₂ : ℕ} (hr : r₁ = r₂) (hn : n₁ = n₂)

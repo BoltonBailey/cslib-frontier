@@ -71,6 +71,11 @@ linearly independent. -/
   S ⊆ T ∧ Set.InjOn wt S ∧
     ∀ m ∈ T, m ∉ S → D m ∈ Submodule.span F (D '' {m' | m' ∈ S ∧ wt m' < wt m})
 
+private theorem mem_span_image_mono {s t : Set M} {x : A}
+    (hx : x ∈ Submodule.span F (D '' s)) (h : s ⊆ t) :
+    x ∈ Submodule.span F (D '' t) :=
+  Submodule.span_mono (Set.image_mono h) hx
+
 /-- To isolate `S` inside `T` it is enough that every `D m` with `m ∈ T \ S` is in the span of
 the vectors `D m'` with `m' ∈ T`, not necessarily in `S`, of strictly smaller weight. -/
 theorem Isolates.of_span_lt (hS : S ⊆ T) (hinj : Set.InjOn wt S)
@@ -84,8 +89,7 @@ theorem Isolates.of_span_lt (hS : S ⊆ T) (hinj : Set.InjOn wt S)
   rintro _ ⟨m', ⟨hm', hlt⟩, rfl⟩
   by_cases hm'S : m' ∈ S
   · exact Submodule.subset_span ⟨m', ⟨hm'S, hlt⟩, rfl⟩
-  · refine Submodule.span_mono (Set.image_mono ?_) (ih m' hlt hm' hm'S)
-    exact fun _ hx => ⟨hx.1, hx.2.trans hlt⟩
+  · exact mem_span_image_mono (ih m' hlt hm' hm'S) fun _ hx => ⟨hx.1, hx.2.trans hlt⟩
 
 /-- A weight that is injective on `T` isolates a subset of `T` with at most `Module.finrank F A`
 elements: go through `T` by increasing weight and keep the indices whose vector is not in the
@@ -93,9 +97,9 @@ span of the vectors kept before. -/
 theorem exists_isolates_of_injOn [FiniteDimensional F A] (hinj : Set.InjOn wt T) :
     ∃ S, S.card ≤ Module.finrank F A ∧ Isolates F wt D T S := by
   classical
-  suffices h : ∃ S ⊆ T, LinearIndepOn F D (S : Set M) ∧
+  suffices ∃ S ⊆ T, LinearIndepOn F D (S : Set M) ∧
       ∀ m ∈ T, m ∉ S → D m ∈ Submodule.span F (D '' {m' | m' ∈ S ∧ wt m' < wt m}) from
-    let ⟨S, hST, hli, hS⟩ := h
+    let ⟨S, hST, hli, hS⟩ := this
     ⟨S, by simpa using hli.linearIndependent.fintype_card_le_finrank, hST,
       hinj.mono (Finset.coe_subset.2 hST), hS⟩
   induction T using Finset.induction_on_max_value wt with
@@ -103,28 +107,25 @@ theorem exists_isolates_of_injOn [FiniteDimensional F A] (hinj : Set.InjOn wt T)
   | insert a T haT hmax ih =>
     rw [Finset.coe_insert] at hinj
     obtain ⟨S, hST, hli, hS⟩ := ih (hinj.mono (Set.subset_insert _ _))
-    have hlt (x : M) (hx : x ∈ T) : wt x < wt a := lt_of_le_of_ne (hmax x hx) fun h =>
-      haT (hinj (Set.mem_insert_of_mem _ hx) (Set.mem_insert _ _) h ▸ hx)
     by_cases ha : D a ∈ Submodule.span F (D '' (S : Set M))
-    · refine ⟨S, hST.trans (Finset.subset_insert _ _), hli, fun m hm hmS => ?_⟩
-      rcases Finset.mem_insert.1 hm with rfl | hm
-      · refine Submodule.span_mono (Set.image_mono ?_) ha
-        exact fun x hx => ⟨hx, hlt x (hST hx)⟩
-      · exact hS m hm hmS
+    · refine ⟨S, hST.trans (Finset.subset_insert _ _), hli, fun m hm hmS =>
+        (Finset.mem_insert.1 hm).elim (fun h => h ▸ mem_span_image_mono ha
+          fun x hx => ⟨hx, lt_of_le_of_ne (hmax x (hST hx)) fun heq =>
+            haT (hinj (Set.mem_insert_of_mem _ (hST hx)) (Set.mem_insert _ _) heq ▸ hST hx)⟩)
+          fun hm => hS m hm hmS⟩
     · refine ⟨insert a S, Finset.insert_subset_insert _ hST,
         Finset.coe_insert a S ▸ hli.insert ha, fun m hm hmS => ?_⟩
       rw [Finset.mem_insert, not_or] at hmS
-      refine Submodule.span_mono (Set.image_mono ?_)
-        (hS m ((Finset.mem_insert.1 hm).resolve_left hmS.1) hmS.2)
-      exact fun _ hx => ⟨Finset.mem_insert_of_mem hx.1, hx.2⟩
+      exact mem_span_image_mono (hS m ((Finset.mem_insert.1 hm).resolve_left hmS.1) hmS.2)
+        fun _ hx => ⟨Finset.mem_insert_of_mem hx.1, hx.2⟩
 
 /-- Isolation survives a change of weight that preserves the strict order of the weights on `T`
 and is injective on `S`. -/
 theorem Isolates.mono_weight {wt' : M → ℕ} (h : Isolates F wt D T S)
     (hlt : ∀ m ∈ T, ∀ m' ∈ T, wt m' < wt m → wt' m' < wt' m)
-    (hinj : Set.InjOn wt' S) : Isolates F wt' D T S := by
-  refine ⟨h.1, hinj, fun m hm hmS => Submodule.span_mono (Set.image_mono ?_) (h.2.2 m hm hmS)⟩
-  exact fun _ hm' => ⟨hm'.1, hlt m hm _ (h.1 hm'.1) hm'.2⟩
+    (hinj : Set.InjOn wt' S) : Isolates F wt' D T S :=
+  ⟨h.1, hinj, fun m hm hmS =>
+    mem_span_image_mono (h.2.2 m hm hmS) fun _ hm' => ⟨hm'.1, hlt m hm _ (h.1 hm'.1) hm'.2⟩⟩
 
 end Module
 
@@ -145,10 +146,9 @@ theorem exists_isolates_add [FiniteDimensional F A]
   obtain ⟨S, hcard, hSS, -, hS⟩ := exists_isolates_of_injOn (F := F) (D := D) hinj
   have hST : S₁ + S₂ ⊆ T₁ + T₂ := Finset.add_subset_add h₁.1 h₂.1
   refine ⟨S, hSS, hcard, .of_span_lt (hSS.trans hST) (hinj.mono (Finset.coe_subset.2 hSS))
-     fun m hm hmS => ?_⟩
+    fun m hm hmS => ?_⟩
   by_cases hmSS : m ∈ S₁ + S₂
-  · refine Submodule.span_mono (Set.image_mono ?_) (hS m hmSS hmS)
-    exact fun _ hx => ⟨hST (hSS hx.1), hx.2⟩
+  · exact mem_span_image_mono (hS m hmSS hmS) fun _ hx => ⟨hST (hSS hx.1), hx.2⟩
   obtain ⟨m₁, hm₁, m₂, hm₂, rfl⟩ := Finset.mem_add.1 hm
   rw [hD m₁ hm₁ m₂ hm₂]
   by_cases hm₁S : m₁ ∈ S₁
@@ -156,14 +156,16 @@ theorem exists_isolates_add [FiniteDimensional F A]
       (Submodule.apply_mem_span_image_of_mem_span (LinearMap.mulLeft F (D₁ m₁))
         (h₂.2.2 m₂ hm₂ fun h => hmSS (Finset.add_mem_add hm₁S h)))
     rintro _ ⟨_, ⟨m', ⟨hm', hlt⟩, rfl⟩, rfl⟩
-    exact Submodule.subset_span ⟨m₁ + m', ⟨Finset.add_mem_add hm₁ (h₂.1 hm'), by simpa using hlt⟩,
-      by rw [hD m₁ hm₁ m' (h₂.1 hm'), LinearMap.mulLeft_apply]⟩
+    exact Submodule.subset_span
+      ⟨m₁ + m', ⟨Finset.add_mem_add hm₁ (h₂.1 hm'), by simpa using hlt⟩,
+        hD m₁ hm₁ m' (h₂.1 hm')⟩
   · refine Submodule.span_le.2 ?_
       (Submodule.apply_mem_span_image_of_mem_span (LinearMap.mulRight F (D₂ m₂))
         (h₁.2.2 m₁ hm₁ hm₁S))
     rintro _ ⟨_, ⟨m', ⟨hm', hlt⟩, rfl⟩, rfl⟩
-    exact Submodule.subset_span ⟨m' + m₂, ⟨Finset.add_mem_add (h₁.1 hm') hm₂, by simpa using hlt⟩,
-      by rw [hD m' (h₁.1 hm') m₂ hm₂, LinearMap.mulRight_apply]⟩
+    exact Submodule.subset_span
+      ⟨m' + m₂, ⟨Finset.add_mem_add (h₁.1 hm') hm₂, by simpa using hlt⟩,
+        hD m' (h₁.1 hm') m₂ hm₂⟩
 
 end Algebra
 

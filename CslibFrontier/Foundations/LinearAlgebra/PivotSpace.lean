@@ -73,27 +73,17 @@ private theorem finrank_lowerZero [FiniteDimensional K M] (V : Submodule K (Fin 
     ext y
     simp only [LinearMap.mem_range, mem_pivotSpace, f, LinearMap.coe_comp, Function.comp_apply,
       Submodule.coe_subtype, LinearMap.coe_proj, Function.eval]
-    constructor
-    · rintro ⟨⟨v, hv⟩, rfl⟩
-      exact ⟨v, (mem_lowerZero.1 hv).1, fun j hj => (mem_lowerZero.1 hv).2 j hj, rfl⟩
-    · rintro ⟨v, hv, hlow, rfl⟩
-      exact ⟨⟨v, mem_lowerZero.2 ⟨hv, fun j hj => hlow j hj⟩⟩, rfl⟩
-  have hle : lowerZero V (m + 1) ≤ lowerZero V m := fun v hv =>
+    exact ⟨fun ⟨⟨v, hv⟩, h⟩ => ⟨v, (mem_lowerZero.1 hv).1, (mem_lowerZero.1 hv).2, h⟩,
+      fun ⟨v, hv, hlow, h⟩ => ⟨⟨v, mem_lowerZero.2 ⟨hv, hlow⟩⟩, h⟩⟩
+  have hle : lowerZero V (m + 1) ≤ lowerZero V m := fun _ hv =>
     mem_lowerZero.2 ⟨(mem_lowerZero.1 hv).1, fun j hj => (mem_lowerZero.1 hv).2 j (by omega)⟩
   have hker : LinearMap.ker f = (lowerZero V (m + 1)).comap (lowerZero V m).subtype := by
     ext ⟨v, hv⟩
     simp only [LinearMap.mem_ker, f, LinearMap.coe_comp, Function.comp_apply,
-      Submodule.coe_subtype, LinearMap.coe_proj, Function.eval, Submodule.mem_comap,
-      mem_lowerZero]
-    constructor
-    · intro h0
-      refine ⟨(mem_lowerZero.1 hv).1, fun j hj => ?_⟩
-      rcases Nat.lt_succ_iff_lt_or_eq.1 hj with hj | hj
-      · exact (mem_lowerZero.1 hv).2 j hj
-      · rw [show j = ⟨m, hm⟩ from Fin.ext hj]
-        exact h0
-    · rintro ⟨-, h⟩
-      exact h ⟨m, hm⟩ (Nat.lt_succ_self m)
+      Submodule.coe_subtype, LinearMap.coe_proj, Function.eval, Submodule.mem_comap, mem_lowerZero]
+    exact ⟨fun h0 => ⟨(mem_lowerZero.1 hv).1, fun j hj => (Nat.lt_succ_iff_lt_or_eq.1 hj).elim
+        ((mem_lowerZero.1 hv).2 j) (fun h => show v j = 0 from (Fin.ext h : j = ⟨m, hm⟩) ▸ h0)⟩,
+      fun ⟨_, h⟩ => h ⟨m, hm⟩ (Nat.lt_succ_self m)⟩
   have := LinearMap.finrank_range_add_finrank_ker f
   rw [hrange, hker, (Submodule.comapSubtypeEquivOfLe hle).finrank_eq] at this
   exact this.symm
@@ -101,34 +91,25 @@ private theorem finrank_lowerZero [FiniteDimensional K M] (V : Submodule K (Fin 
 /-- The dimensions of the pivot spaces of `V` add up to the dimension of `V`. -/
 theorem sum_finrank_pivotSpace [FiniteDimensional K M] (V : Submodule K (Fin r → M)) :
     ∑ i, finrank K (pivotSpace V i) = finrank K V := by
-  classical
-  have key : ∀ m ≤ r, finrank K (lowerZero V m) =
-      ∑ i ∈ Finset.univ.filter (fun i : Fin r => m ≤ (i : ℕ)), finrank K (pivotSpace V i) := by
-    intro m hm
-    induction hrm : r - m generalizing m with
+  have key (m : ℕ) (hm : m ≤ r) :
+      (∑ i ∈ Finset.univ.filter (fun i : Fin r => (i : ℕ) < m), finrank K (pivotSpace V i)) +
+        finrank K (lowerZero V m) = finrank K V := by
+    induction m with
     | zero =>
-      have hmr : m = r := by omega
-      subst hmr
-      have hbot : lowerZero V m = ⊥ := by
-        refine (Submodule.eq_bot_iff _).2 fun v hv => funext fun j => ?_
-        exact (mem_lowerZero.1 hv).2 j j.isLt
-      rw [hbot, finrank_bot, eq_comm]
-      refine Finset.sum_eq_zero fun i hi => ?_
-      exact absurd i.isLt (not_lt.2 (Finset.mem_filter.1 hi).2)
-    | succ q ih =>
-      have hmr : m < r := by omega
-      rw [finrank_lowerZero V m hmr, ih (m + 1) (by omega) (by omega)]
-      have hsplit : Finset.univ.filter (fun i : Fin r => m ≤ (i : ℕ)) =
-          insert ⟨m, hmr⟩ (Finset.univ.filter fun i : Fin r => m + 1 ≤ (i : ℕ)) := by
-        ext i
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert, Fin.ext_iff]
-        omega
-      rw [hsplit, Finset.sum_insert (by simp)]
-  have h0 := key 0 (Nat.zero_le r)
-  have hV : lowerZero V 0 = V := by
-    ext v
-    simp [mem_lowerZero]
-  rw [hV] at h0
-  simpa using h0.symm
+      rw [show lowerZero V 0 = V by ext; simp [mem_lowerZero]]
+      simp
+    | succ m ih =>
+      have hsplit : Finset.univ.filter (fun i : Fin r => (i : ℕ) < m + 1) =
+          insert ⟨m, hm⟩ (Finset.univ.filter fun i : Fin r => (i : ℕ) < m) := by
+        ext i; simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert,
+          Fin.ext_iff]; omega
+      rw [hsplit, Finset.sum_insert (by simp), ← ih (Nat.le_of_succ_le hm),
+        finrank_lowerZero V m hm]
+      omega
+  have h := key r le_rfl
+  rw [show lowerZero V r = ⊥ from
+    (Submodule.eq_bot_iff _).2 fun _ hv => funext fun j => (mem_lowerZero.1 hv).2 j j.isLt,
+    finrank_bot, add_zero] at h
+  simpa only [Fin.is_lt, Finset.filter_true] using h
 
 end Cslib

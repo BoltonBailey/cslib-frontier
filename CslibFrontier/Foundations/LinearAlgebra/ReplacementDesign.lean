@@ -11,13 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.UniformSchedules
 public import CslibFrontier.Foundations.LinearAlgebra.VariableCopyPlacement
 import Mathlib.Algebra.Order.Field.Basic
-import Mathlib.Data.Finset.Pi
-import Mathlib.Data.Finset.Powerset
-import Mathlib.Data.Fintype.Pi
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Binomial measurement row counts and algebraic replacement design assembly (Lemmas 4.1 and 4.7)
@@ -146,16 +141,13 @@ theorem mem_diagPairs {p : Fin r × Fin r} : p ∈ diagPairs r ↔ p.1 = p.2 := 
 /-- `antisymPairs r` and `symPairs r` partition `Fin r × Fin r`. -/
 theorem card_antisymPairs_add_card_symPairs (r : ℕ) :
     #(antisymPairs r) + #(symPairs r) = r * r := by
-  have h := card_filter_add_card_filter_not (s := (univ : Finset (Fin r × Fin r)))
-    (fun p : Fin r × Fin r => p.2 < p.1)
-  simpa only [antisymPairs, symPairs, card_univ, Fintype.card_prod, Fintype.card_fin] using h
+  simpa only [antisymPairs, symPairs, card_univ, Fintype.card_prod, Fintype.card_fin] using
+    card_filter_add_card_filter_not (s := (univ : Finset (Fin r × Fin r)))
+      (fun p : Fin r × Fin r => p.2 < p.1)
 
 /-- There are `r` diagonal pairs `(a, a)` in `Fin r × Fin r`. -/
 theorem card_diagPairs (r : ℕ) : #(diagPairs r) = r := by
-  have hEq : diagPairs r = (univ : Finset (Fin r)).diag := by
-    ext
-    simp only [mem_diagPairs, mem_diag, mem_univ, true_and]
-  rw [hEq, diag_card, card_univ, Fintype.card_fin]
+  rw [show diagPairs r = (univ : Finset (Fin r)).diag by ext; simp]; simp
 
 /-- Swapping coordinates maps `antisymPairs r` (`p.2 < p.1`) bijectively onto `{p | p.1 < p.2}`. -/
 theorem map_swap_antisymPairs (r : ℕ) :
@@ -177,15 +169,12 @@ theorem two_mul_card_antisymPairs (r : ℕ) :
   have h := two_mul_card_antisymPairs_add r
   rcases r with _ | r
   · omega
-  · simp only [Nat.add_sub_cancel]
-    nlinarith
+  · simp only [Nat.add_sub_cancel]; nlinarith
 
 /-- Twice the number of symmetric/diagonal pairs in `Fin r × Fin r` is `r * (r + 1)`. -/
 theorem two_mul_card_symPairs (r : ℕ) :
     2 * #(symPairs r) = r * (r + 1) := by
-  have h₁ := two_mul_card_antisymPairs_add r
-  have h₂ := card_antisymPairs_add_card_symPairs r
-  nlinarith
+  nlinarith [two_mul_card_antisymPairs_add r, card_antisymPairs_add_card_symPairs r]
 
 /-- There are `r * (r - 1) / 2` antisymmetric pairs in `Fin r × Fin r` (Lemma 4.1, p. 28). -/
 theorem card_antisymPairs (r : ℕ) :
@@ -210,9 +199,8 @@ theorem antisymCount_eq_card_antisymSlots (β : AuxLabel Q r) :
   rfl
 
 /-- `antisymCount β` is at most `Q`. -/
-theorem antisymCount_le (β : AuxLabel Q r) : antisymCount β ≤ Q := by
-  have h := card_filter_le (univ : Finset (Fin Q)) (fun s : Fin Q => β.2 s < β.1 s)
-  simpa only [antisymCount, card_univ, Fintype.card_fin] using h
+theorem antisymCount_le (β : AuxLabel Q r) : antisymCount β ≤ Q :=
+  (card_filter_le ..).trans_eq (by simp)
 
 /-- Equivalence between `AuxLabel Q r = (Fin Q → Fin r) × (Fin Q → Fin r)` and slotwise pairs
 `Fin Q → Fin r × Fin r`. -/
@@ -229,16 +217,12 @@ cardinality `#(antisymPairs r) ^ #S * #(symPairs r) ^ (Q - #S)`. -/
 theorem card_filter_antisymSlots_eq (Q r : ℕ) (S : Finset (Fin Q)) :
     #(univ.filter (fun β : AuxLabel Q r => antisymSlots β = S)) =
       #(antisymPairs r) ^ #S * #(symPairs r) ^ (Q - #S) := by
-  let t : Fin Q → Finset (Fin r × Fin r) := fun s =>
-    if s ∈ S then antisymPairs r else symPairs r
-  have hbij : #(univ.filter (fun β : AuxLabel Q r => antisymSlots β = S)) =
-      #(Fintype.piFinset t) := by
-    refine card_equiv (auxLabelEquivSlotPairs Q r) fun β => ?_
-    simp only [mem_filter, mem_univ, true_and, Fintype.mem_piFinset, Finset.ext_iff,
-      antisymSlots, auxLabelEquivSlotPairs, Equiv.coe_fn_mk, t]
-    refine forall_congr' fun s => ?_
-    split_ifs with hs <;> simp [hs]
-  rw [hbij, Fintype.card_piFinset]
+  let t : Fin Q → Finset (Fin r × Fin r) := fun s => if s ∈ S then antisymPairs r else symPairs r
+  rw [card_equiv (auxLabelEquivSlotPairs Q r) (t := Fintype.piFinset t) fun β => by
+      simp only [mem_filter, mem_univ, true_and, Fintype.mem_piFinset, Finset.ext_iff,
+        antisymSlots, auxLabelEquivSlotPairs, Equiv.coe_fn_mk, t]
+      exact forall_congr' fun s => by split_ifs with hs <;> simp [hs],
+    Fintype.card_piFinset]
   simp only [t, apply_ite card, prod_ite, prod_const, filter_mem_eq_inter, univ_inter,
     filter_not, card_sdiff_of_subset (subset_univ S), card_univ, Fintype.card_fin]
 
@@ -248,20 +232,15 @@ The number of auxiliary basis labels `β : AuxLabel Q r` with `antisymCount β =
 theorem card_filter_antisymCount_eq (Q r j : ℕ) :
     #(univ.filter (fun β : AuxLabel Q r => antisymCount β = j)) =
       Q.choose j * (r * (r - 1) / 2) ^ j * (r * (r + 1) / 2) ^ (Q - j) := by
-  -- Partition the labels with `j` antisymmetric slots by their slot set `S`, `#S = j`.
   rw [card_eq_sum_card_fiberwise (f := antisymSlots) (t := (univ : Finset (Fin Q)).powersetCard j)
-    fun β hβ => by
-      rw [mem_coe, mem_filter] at hβ
-      exact mem_coe.2 (mem_powersetCard.2 ⟨subset_univ _, hβ.2⟩)]
+    fun β hβ => mem_coe.2 (mem_powersetCard.2 ⟨subset_univ _,
+      antisymCount_eq_card_antisymSlots β ▸ (mem_filter.1 (mem_coe.1 hβ)).2⟩)]
   have hfiber : ∀ S ∈ (univ : Finset (Fin Q)).powersetCard j,
       #{β ∈ univ.filter (fun β : AuxLabel Q r => antisymCount β = j) | antisymSlots β = S} =
-        #(antisymPairs r) ^ j * #(symPairs r) ^ (Q - j) := by
-    intro S hS
-    rw [mem_powersetCard] at hS
-    rw [filter_filter, ← hS.2, ← card_filter_antisymSlots_eq]
-    congr 1
-    refine filter_congr fun β _ => and_iff_right_of_imp fun h => ?_
-    rw [antisymCount_eq_card_antisymSlots, h]
+        #(antisymPairs r) ^ j * #(symPairs r) ^ (Q - j) := fun S hS => by
+    rw [filter_filter, ← (mem_powersetCard.1 hS).2, ← card_filter_antisymSlots_eq]
+    exact congrArg card (filter_congr fun β _ =>
+      and_iff_right_of_imp fun h => by rw [antisymCount_eq_card_antisymSlots, h])
   rw [sum_congr rfl hfiber, sum_const, card_powersetCard, card_univ, Fintype.card_fin,
     smul_eq_mul, card_antisymPairs, card_symPairs, mul_assoc]
 
@@ -273,19 +252,17 @@ theorem card_measurementIndices_eq (Q r A₀ R : ℕ) :
     #(measurementIndices Q r A₀ R) =
       ∑ j ∈ (range (Q + 1)).filter (fun j => j < A₀ ∨ A₀ + R ≤ j),
         Q.choose j * (r * (r - 1) / 2) ^ j * (r * (r + 1) / 2) ^ (Q - j) := by
-  -- Partition the measurement indices by their antisymmetric count `j`.
   rw [card_eq_sum_card_fiberwise (f := antisymCount)
     (t := (range (Q + 1)).filter (fun j => j < A₀ ∨ A₀ + R ≤ j)) fun β hβ => by
-      rw [mem_coe, measurementIndices, mem_filter, mem_Ico] at hβ
-      rw [mem_coe, mem_filter, mem_range]
+      simp only [mem_coe, measurementIndices, mem_filter, mem_univ, true_and, mem_Ico,
+        mem_range] at hβ ⊢
       exact ⟨Nat.lt_succ_of_le (antisymCount_le β), by omega⟩]
   refine sum_congr rfl fun j hj => ?_
-  rw [mem_filter] at hj
   rw [← card_filter_antisymCount_eq, measurementIndices, filter_filter]
-  congr 1
-  refine filter_congr fun β _ => and_iff_right_of_imp fun h => ?_
-  rw [h, mem_Ico]
-  omega
+  exact congrArg card (filter_congr fun β _ => and_iff_right_of_imp fun h => by
+    simp only [mem_filter] at hj
+    rw [h, mem_Ico]
+    omega)
 
 /-- The binomial tail probability `Pr[W ∉ {A₀, ..., A₀ + R - 1}]` for
 `W ∼ Bin(Q, (r - 1) / (2 * r))` from Lemma 4.1 and equation (4.8) (p. 28). -/
@@ -297,23 +274,22 @@ def binomTailProb (Q r A₀ R : ℕ) : ℚ :=
 /-- Rational cast of `#(antisymPairs r) = r * (r - 1) / 2` for `0 < r`. -/
 theorem cast_antisymPairs_eq (r : ℕ) (hr : 0 < r) :
     ((r * (r - 1) / 2 : ℕ) : ℚ) = (r : ℚ) ^ 2 * (((r : ℚ) - 1) / (2 * (r : ℚ))) := by
-  have h2 : ((r * (r - 1) / 2 : ℕ) : ℚ) = ((r * (r - 1) : ℕ) : ℚ) / 2 := by
-    rw [eq_div_iff two_ne_zero]
-    exact_mod_cast Nat.div_mul_cancel (Nat.even_mul_pred_self r).two_dvd
-  rw [h2, Nat.cast_mul, Nat.cast_sub hr]
+  have h2 : (2 : ℚ) * ((r * (r - 1) / 2 : ℕ) : ℚ) = (r : ℚ) * ((r : ℚ) - 1) := by
+    rw [← Nat.cast_ofNat, ← Nat.cast_mul, Nat.mul_div_cancel' (Nat.even_mul_pred_self r).two_dvd,
+      Nat.cast_mul, Nat.cast_sub hr, Nat.cast_one]
   field_simp
-  ring
+  linarith
 
 /-- Rational cast of `#(symPairs r) = r * (r + 1) / 2`. -/
 theorem cast_symPairs_eq (r : ℕ) (hr : 0 < r) :
     ((r * (r + 1) / 2 : ℕ) : ℚ) = (r : ℚ) ^ 2 * (((r : ℚ) + 1) / (2 * (r : ℚ))) := by
-  have h2 : ((r * (r + 1) / 2 : ℕ) : ℚ) = ((r * (r + 1) : ℕ) : ℚ) / 2 := by
-    rw [eq_div_iff two_ne_zero]
-    exact_mod_cast Nat.div_mul_cancel (Nat.even_mul_succ_self r).two_dvd
-  rw [h2, mul_div_assoc',
-    div_eq_div_iff two_ne_zero (mul_ne_zero two_ne_zero (Nat.cast_ne_zero.2 hr.ne'))]
-  push_cast
-  ring
+  have hr' : (r : ℚ) ≠ 0 := Nat.cast_ne_zero.mpr hr.ne'
+  have h2 : (2 : ℚ) * ((r * (r + 1) / 2 : ℕ) : ℚ) = (r : ℚ) * ((r : ℚ) + 1) := by
+    rw [← Nat.cast_ofNat, ← Nat.cast_mul, Nat.mul_div_cancel' (Nat.even_mul_succ_self r).two_dvd]
+    push_cast
+    rfl
+  field_simp [hr']
+  linarith
 
 /-- **Lemma 4.1 rational identity (p. 28)**:
 For `0 < r`, the number of rows `#(measurementIndices Q r A₀ R)` of `measurementMatrix` equals
@@ -323,15 +299,11 @@ theorem card_measurementIndices_cast_eq (Q r A₀ R : ℕ) (hr : 0 < r) :
       ((r ^ (2 * Q) : ℕ) : ℚ) * binomTailProb Q r A₀ R := by
   rw [card_measurementIndices_eq, Nat.cast_sum, binomTailProb, mul_sum]
   refine sum_congr rfl fun j hj => ?_
-  rw [mem_filter, mem_range] at hj
-  have hjQ : j ≤ Q := Nat.le_of_lt_succ hj.1
+  have hjQ : j ≤ Q := Nat.le_of_lt_succ (mem_range.1 (mem_filter.1 hj).1)
   push_cast
-  rw [cast_antisymPairs_eq r hr, cast_symPairs_eq r hr, mul_pow, mul_pow, ← pow_mul, ← pow_mul]
-  have hpow : (r : ℚ) ^ (2 * j) * (r : ℚ) ^ (2 * (Q - j)) = (r : ℚ) ^ (2 * Q) := by
-    rw [← pow_add]
-    congr 1
-    omega
-  rw [← hpow]
+  rw [cast_antisymPairs_eq r hr, cast_symPairs_eq r hr, mul_pow, mul_pow, ← pow_mul, ← pow_mul,
+    ← show (r : ℚ) ^ (2 * j) * (r : ℚ) ^ (2 * (Q - j)) = (r : ℚ) ^ (2 * Q) by
+      rw [← pow_add, show 2 * j + 2 * (Q - j) = 2 * Q by omega]]
   ring
 
 /-- **Lemma 4.1 and equation (4.8) row bound (p. 28)**:
@@ -347,27 +319,22 @@ theorem card_measurementIndices_le_of_binomTailProb_le {Q r A₀ R : ℕ} {ε : 
 theorem binomTailProb_eq_div (Q r A₀ R : ℕ) (hr : 0 < r) :
     binomTailProb Q r A₀ R =
       (#(measurementIndices Q r A₀ R) : ℚ) / ((r ^ (2 * Q) : ℕ) : ℚ) := by
-  have hD0 : ((r ^ (2 * Q) : ℕ) : ℚ) ≠ 0 :=
-    Nat.cast_ne_zero.mpr (pow_pos hr (2 * Q)).ne'
-  rw [card_measurementIndices_cast_eq Q r A₀ R hr, mul_div_cancel_left₀ _ hD0]
+  rw [card_measurementIndices_cast_eq Q r A₀ R hr,
+    mul_div_cancel_left₀ _ (Nat.cast_ne_zero.mpr (pow_pos hr (2 * Q)).ne')]
 
 /-- `binomTailProb Q r A₀ R` is nonnegative for `1 ≤ r`. -/
 theorem binomTailProb_nonneg {Q r A₀ R : ℕ} (hr : 1 ≤ r) :
-    0 ≤ binomTailProb Q r A₀ R := by
-  unfold binomTailProb
-  have hr1 : (0 : ℚ) ≤ (r : ℚ) - 1 := by rw [sub_nonneg]; exact_mod_cast hr
-  exact sum_nonneg fun j _ => by positivity
+    0 ≤ binomTailProb Q r A₀ R :=
+  have : (0 : ℚ) ≤ (r : ℚ) - 1 := sub_nonneg.2 (by exact_mod_cast hr)
+  sum_nonneg fun _ _ => by positivity
 
 /-- When `R = 0`, the interval `[A₀, A₀ + R)` is empty and `binomTailProb Q r A₀ 0 = 1`
 (the full binomial distribution sums to `1`). -/
 theorem binomTailProb_zero_right (Q r A₀ : ℕ) (hr : 0 < r) :
     binomTailProb Q r A₀ 0 = 1 := by
-  have huniv : measurementIndices Q r A₀ 0 = univ := by
-    ext β
-    simp only [measurementIndices, mem_filter, mem_univ, add_zero, Ico_self, notMem_empty,
-      not_false_eq_true, and_self]
-  rw [binomTailProb_eq_div Q r A₀ 0 hr, huniv, card_univ, card_auxLabel, div_self]
-  exact_mod_cast (pow_pos hr (2 * Q)).ne'
+  rw [binomTailProb_eq_div Q r A₀ 0 hr,
+    show measurementIndices Q r A₀ 0 = univ by ext; simp [measurementIndices],
+    card_univ, card_auxLabel, div_self (by exact_mod_cast (pow_pos hr (2 * Q)).ne')]
 
 /-- `binomTailProb Q r A₀ R ≤ 1` for `0 < r`. -/
 theorem binomTailProb_le_one (Q r A₀ R : ℕ) (hr : 0 < r) :
@@ -388,8 +355,6 @@ theorem card_allGroupMeasurementRows_le_two_mul_tau_mul_n {Q r A₀ R h M b n : 
     (htail : binomTailProb Q r A₀ R ≤ τ / ((r : ℚ) * (b : ℚ))) :
     ((r * (h * #(measurementIndices Q r A₀ R)) : ℕ) : ℚ) ≤ 2 * τ * (n : ℚ) := by
   have hcB := card_measurementIndices_le_of_binomTailProb_le hr htail
-  have hr0 : (0 : ℚ) < r := by exact_mod_cast hr
-  have hb0 : (0 : ℚ) < b := by exact_mod_cast hb
   have hhD_q : ((h * r ^ (2 * Q) : ℕ) : ℚ) ≤ ((2 * (b * n) : ℕ) : ℚ) := by
     exact_mod_cast hhD.trans (Nat.mul_le_mul_left 2 hM)
   push_cast at hcB hhD_q ⊢
@@ -508,19 +473,12 @@ private theorem sum_card_scope_le_mul {F : Type*} [Fintype F]
     (∑ f : F, #(scope f)) ≤ b * n := by
   classical
   calc ∑ f : F, #(scope f)
-      = ∑ f : F, ∑ v : Fin n, if v ∈ scope f then 1 else 0 := by
-        refine Finset.sum_congr rfl fun f _ => ?_
-        rw [Finset.sum_boole, Nat.cast_id]
-        congr 1
-        ext v
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-    _ = ∑ v : Fin n, ∑ f : F, if v ∈ scope f then 1 else 0 := Finset.sum_comm
+      = ∑ f : F, ∑ v : Fin n, if v ∈ scope f then 1 else 0 :=
+        sum_congr rfl fun _ _ => by simp
     _ = ∑ v : Fin n, #{f : F | v ∈ scope f} := by
-        refine Finset.sum_congr rfl fun v _ => ?_
-        simp only [Finset.sum_boole, Nat.cast_id]
-    _ ≤ ∑ _v : Fin n, b := Finset.sum_le_sum fun v _ => hb v
-    _ = b * n := by
-        simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul, mul_comm]
+        rw [sum_comm]
+        simp
+    _ ≤ b * n := (sum_le_sum fun v _ => hb v).trans_eq (by simp [mul_comm])
 
 /-- **Lemma 4.7 (Algebraic existence of a Section 4 replacement design, pp. 33–34)**:
 Suppose `1 ≤ b`, `2 ≤ r`, `1 ≤ R`, `R < Q`, `0 ≤ τ`, every factor scope
@@ -551,65 +509,40 @@ theorem exists_replacementDesign {F : Type*} [Fintype F]
   have : Nonempty (Fin n) :=
     ⟨⟨0, (Nat.mul_pos (Nat.mul_pos two_pos hQ_pos) (pow_pos hr_pos 2)).trans_le hgroupSize⟩⟩
   have : Nonempty (Fin r) := ⟨⟨0, hr_pos⟩⟩
-  have hcardA : Fintype.card (ScopeIncidence scope) = ∑ f : F, #(scope f) :=
-    card_scopeIncidence scope
-  have hcardB : Fintype.card (AuxLabel Q r) = r ^ (2 * Q) := card_auxLabel Q r
-  have hinc_card :
-      2 * (b + w) * Fintype.card (AuxLabel Q r) ^ 2 ≤ Fintype.card (ScopeIncidence scope) := by
-    simpa only [hcardA, hcardB] using hincidenceSize
-  have hgrp_card :
-      2 * Fintype.card (Fin Q) * Fintype.card (Fin r) ^ 2 ≤ Fintype.card (Fin n) := by
-    simpa only [Fintype.card_fin] using hgroupSize
   obtain ⟨a, d, hempty, hocc_inc, hocc_grp⟩ :=
-    exists_balanced_schedules_of_scopes scope hb hw hinc_card hgrp_card ⟨0, hr_pos⟩
+    exists_balanced_schedules_of_scopes (T := Fin Q) (G := Fin r) scope hb hw
+      (by simpa only [card_scopeIncidence, card_auxLabel] using hincidenceSize)
+      (by simpa only [Fintype.card_fin] using hgroupSize) (⟨0, hr_pos⟩ : Fin r)
   let u : ScopeIncidence scope → AuxLabel Q r :=
     incidenceLabel ScopeIncidence.var ScopeIncidence.factor a d
-  let h : ℕ := 2 * Fintype.card (ScopeIncidence scope) / r ^ (2 * Q)
-  have hD_pos : 0 < r ^ (2 * Q) := pow_pos hr_pos (2 * Q)
-  have hu_bound : ∀ y : AuxLabel Q r, #{e : ScopeIncidence scope | u e = y} ≤ h := fun y => by
+  let h := 2 * Fintype.card (ScopeIncidence scope) / r ^ (2 * Q)
+  have hu_bound (y : AuxLabel Q r) : #{e : ScopeIncidence scope | u e = y} ≤ h := by
     rw [← Fintype.card_subtype]
-    exact (Nat.le_div_iff_mul_le hD_pos).mpr (hcardB ▸ hocc_inc y)
+    exact (Nat.le_div_iff_mul_le (pow_pos hr_pos _)).mpr (card_auxLabel Q r ▸ hocc_inc y)
   let : LinearOrder (ScopeIncidence scope) :=
-    LinearOrder.lift' (Fintype.equivFin (ScopeIncidence scope))
-      (Fintype.equivFin (ScopeIncidence scope)).injective
-  let place : ScopeIncidence scope → Fin h × AuxLabel Q r :=
-    fun e => (fiberRankCopy u hu_bound e, u e)
-  have hinj_place : Function.Injective place :=
-    injective_fiberRankCopy_prod u hu_bound
-  have hplace_fst_snd : ∀ e : ScopeIncidence scope, (place e).2.1 = a e.var :=
-    fun _ => rfl
-  have hhD : h * r ^ (2 * Q) ≤ 2 * ∑ f : F, #(scope f) := by
-    rw [← hcardA]
-    exact Nat.div_mul_le_self (2 * Fintype.card (ScopeIncidence scope)) (r ^ (2 * Q))
-  refine ⟨{
-    varAssign := a
-    factorAssign := d
-    h := h
-    place := place
+    LinearOrder.lift' (Fintype.equivFin _) (Fintype.equivFin _).injective
+  let place := fun e => (fiberRankCopy u hu_bound e, u e)
+  have hinj_place : Function.Injective place := injective_fiberRankCopy_prod u hu_bound
+  have hhD : h * r ^ (2 * Q) ≤ 2 * ∑ f : F, #(scope f) :=
+    card_scopeIncidence scope ▸ Nat.div_mul_le_self _ _
+  exact ⟨{
+    varAssign := a, factorAssign := d, h, place, injective_place := hinj_place
+    place_snd := fun _ => rfl, h_mul_D_le := hhD
     card_varGroup_le := fun t g => by
-      have hocc := hocc_grp t g
-      rw [Fintype.card_fin, Fintype.card_fin] at hocc
       rw [varGroup, ← Fintype.card_subtype]
-      exact (Nat.le_div_iff_mul_le hr_pos).mpr hocc
-    factorAssign_of_empty := fun f hf t => by
-      rw [hempty f hf]
-    injective_place := hinj_place
-    place_snd := fun _ => rfl
-    h_mul_D_le := hhD
+      exact (Nat.le_div_iff_mul_le hr_pos).mpr (by simpa [occupancy] using hocc_grp t g)
+    factorAssign_of_empty := fun f hf t => by rw [hempty f hf]
     total_measurement_rows_le :=
       card_allGroupMeasurementRows_le_two_mul_tau_mul_n hr_pos hb_pos hτ hhD
         (sum_card_scope_le_mul scope hb) htail
     sum_abs_measurement_row_le :=
       sum_abs_varMeasurementMatrix_le Q r A₀ R hinj_place ScopeIncidence.var
-    natDegree_replacementRow_le :=
-      natDegree_varReplacementRow_le Q r A₀ R place ScopeIncidence.var
-    eval_replacementRow_zero :=
-      eval_varReplacementRow_zero Q r A₀ R hinj_place ScopeIncidence.var
+    natDegree_replacementRow_le := natDegree_varReplacementRow_le Q r A₀ R place ScopeIncidence.var
+    eval_replacementRow_zero := eval_varReplacementRow_zero Q r A₀ R hinj_place ScopeIncidence.var
     evalReplacementRow_nodePoint_eq_zero_of_kernel := fun e t g hg ξ hsupp hker =>
       evalVarReplacementRow_nodePoint_eq_zero_of_kernel Q r A₀ R place ScopeIncidence.var a
-        hplace_fst_snd e t g hg ξ hsupp hker
-    map_replacementRowScaledInt :=
-      map_varReplacementRowScaledInt Q r A₀ R place ScopeIncidence.var
+        (fun _ => rfl) e t g hg ξ hsupp hker
+    map_replacementRowScaledInt := map_varReplacementRowScaledInt Q r A₀ R place ScopeIncidence.var
     sum_coeffNorm1_replacementRowScaledInt_le :=
       sum_coeffNorm1_varReplacementRowScaledInt_le hQ_pos hinj_place ScopeIncidence.var hI
   }⟩

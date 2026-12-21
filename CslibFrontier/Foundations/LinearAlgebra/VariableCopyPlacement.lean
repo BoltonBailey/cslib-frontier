@@ -11,13 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Polynomial.CoeffNorm1
 public import CslibFrontier.Foundations.LinearAlgebra.ExchangeReplacement
 import CslibFrontier.Tactic.NatDegree
-import Mathlib.Algebra.Order.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.Ring.Abs
 import Mathlib.Data.Nat.Factorial.BigOperators
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Variable copy placement and coefficient norm bounds for polynomial replacement rows
@@ -137,10 +132,10 @@ theorem fiberRank_lt_card_fiber {A β : Type*} [Fintype A] [LinearOrder A] [Deci
 theorem injective_fiberRank_prod {A β : Type*} [Fintype A] [LinearOrder A] [DecidableEq β]
     (u : A → β) :
     Function.Injective (fun e : A => (fiberRank u e, u e)) := by
-  have key {a b : A} (hu : u a = u b) (hlt : a < b) : fiberRank u a < fiberRank u b := by
-    refine card_lt_card ((ssubset_iff_of_subset fun e' he' => ?_).2 ⟨a, by simp [hu, hlt], by simp⟩)
-    simp only [mem_filter, mem_univ, true_and] at he' ⊢
-    exact ⟨he'.1.trans hu, he'.2.trans hlt⟩
+  have key {a b : A} (hu : u a = u b) (hlt : a < b) : fiberRank u a < fiberRank u b :=
+    card_lt_card ((ssubset_iff_of_subset fun e' he' => by
+      simp only [mem_filter, mem_univ, true_and] at he' ⊢
+      exact ⟨he'.1.trans hu, he'.2.trans hlt⟩).2 ⟨a, by simp [hu, hlt], by simp⟩)
   intro e₁ e₂ h
   obtain ⟨hrank, hu⟩ := Prod.mk.inj h
   rcases lt_trichotomy e₁ e₂ with hlt | rfl | hgt
@@ -158,10 +153,9 @@ def fiberRankCopy {A β : Type*} [Fintype A] [LinearOrder A] [DecidableEq β] {h
 (Section 4.5, p. 32). -/
 theorem injective_fiberRankCopy_prod {A β : Type*} [Fintype A] [LinearOrder A] [DecidableEq β]
     {h : ℕ} (u : A → β) (h_bound : ∀ y : β, #{e : A | u e = y} ≤ h) :
-    Function.Injective (fun e : A => (fiberRankCopy u h_bound e, u e)) := by
-  intro e₁ e₂ hEq
-  refine injective_fiberRank_prod u (Prod.ext ?_ (Prod.mk.inj hEq).2)
-  exact congrArg Fin.val (Prod.mk.inj hEq).1
+    Function.Injective (fun e : A => (fiberRankCopy u h_bound e, u e)) :=
+  fun _ _ hEq => injective_fiberRank_prod u
+    (Prod.ext (congrArg Fin.val (Prod.mk.inj hEq).1) (Prod.mk.inj hEq).2)
 
 /-! ### 2. Variable copy placement into `Fin h × AuxLabel Q r` (Section 4.5, p. 32, eq. 4.14) -/
 
@@ -182,21 +176,18 @@ def copyProj {h Q r : ℕ} {K : Type*} (c : Fin h)
 @[simp]
 theorem copyEmbed_zero {A : Type*} [Fintype A] {n h Q r : ℕ} {K : Type*} [AddCommMonoid K]
     (place : A → Fin h × AuxLabel Q r) (varOf : A → Fin n) :
-    copyEmbed place varOf (0 : Fin n → K) = 0 := by
-  ext p
-  simp [copyEmbed]
+    copyEmbed place varOf (0 : Fin n → K) = 0 :=
+  funext fun _ => by simp [copyEmbed]
 
 theorem copyEmbed_add {A : Type*} [Fintype A] {n h Q r : ℕ} {K : Type*} [AddCommMonoid K]
     (place : A → Fin h × AuxLabel Q r) (varOf : A → Fin n) (x₁ x₂ : Fin n → K) :
-    copyEmbed place varOf (x₁ + x₂) = copyEmbed place varOf x₁ + copyEmbed place varOf x₂ := by
-  ext p
-  simp [copyEmbed, sum_add_distrib]
+    copyEmbed place varOf (x₁ + x₂) = copyEmbed place varOf x₁ + copyEmbed place varOf x₂ :=
+  funext fun _ => by simp [copyEmbed, sum_add_distrib]
 
 theorem copyEmbed_sub {A : Type*} [Fintype A] {n h Q r : ℕ} {K : Type*} [AddCommGroup K]
     (place : A → Fin h × AuxLabel Q r) (varOf : A → Fin n) (x₁ x₂ : Fin n → K) :
-    copyEmbed place varOf (x₁ - x₂) = copyEmbed place varOf x₁ - copyEmbed place varOf x₂ := by
-  ext p
-  simp [copyEmbed, sum_sub_distrib]
+    copyEmbed place varOf (x₁ - x₂) = copyEmbed place varOf x₁ - copyEmbed place varOf x₂ :=
+  funext fun _ => by simp [copyEmbed, sum_sub_distrib]
 
 @[simp]
 theorem copyProj_zero {h Q r : ℕ} {K : Type*} [Zero K] (c : Fin h) :
@@ -219,9 +210,8 @@ theorem copyEmbed_apply_place {A : Type*} [Fintype A] {n h Q r : ℕ}
     (hinj : Function.Injective place) (varOf : A → Fin n) (x : Fin n → K) (e : A) :
     copyEmbed place varOf x (place e) = x (varOf e) := by
   classical
-  unfold copyEmbed
-  rw [show univ.filter (fun e' : A => place e' = place e) = {e} by ext; simp [hinj.eq_iff],
-    sum_singleton]
+  rw [copyEmbed, sum_filter]
+  simp [hinj.eq_iff]
 
 /-- Summing over the fibres of `g` inside a filter recovers the filtered sum. -/
 private theorem sum_filter_and_fiber {A κ M : Type*} [Fintype A] [Fintype κ] [DecidableEq κ]
@@ -291,10 +281,8 @@ theorem evalVarReplacementRow_eq_evalAuxReplacementRow {A : Type*} [Fintype A]
     evalVarReplacementRow Q r A₀ R place varOf e t x =
       evalAuxReplacementRow Q r A₀ R (place e).2 t
         (copyProj (place e).1 (copyEmbed place varOf x)) := by
-  unfold evalVarReplacementRow evalAuxReplacementRow varReplacementRow
-  rw [sum_mul_copyProj_copyEmbed]
-  refine sum_congr rfl fun v _ => ?_
-  rw [Polynomial.eval_finsetSum]
+  simp only [evalVarReplacementRow, evalAuxReplacementRow, varReplacementRow,
+    sum_mul_copyProj_copyEmbed, Polynomial.eval_finsetSum]
 
 /-- Every entry of `varReplacementRow Q r A₀ R place varOf e` has degree at most `R - 1`
 (Section 4.5, p. 32). -/
@@ -312,12 +300,9 @@ theorem eval_varReplacementRow_zero {A : Type*} [Fintype A]
     (hinj : Function.Injective place) (varOf : A → Fin n) (e : A) (v : Fin n) :
     (varReplacementRow Q r A₀ R place varOf e v).eval 0 = if varOf e = v then 1 else 0 := by
   classical
-  unfold varReplacementRow
-  rw [Polynomial.eval_finsetSum]
-  simp only [eval_auxReplacementRow_zero]
+  simp only [varReplacementRow, Polynomial.eval_finsetSum, eval_auxReplacementRow_zero]
   rw [sum_congr rfl fun e' he' => if_congr (show (place e).2 = (place e').2 ↔ e' = e from
-    ⟨fun h2 => hinj (Prod.ext (mem_filter.1 he').2.1 h2.symm), fun h => h ▸ rfl⟩) rfl rfl,
-    sum_ite_eq']
+    ⟨fun h2 => hinj (Prod.ext (mem_filter.1 he').2.1 h2.symm), fun h => h ▸ rfl⟩) rfl rfl]
   simp
 
 /-- When `place` is injective, `⟨P⃗_e(0), x⟩ = x (varOf e)` (Section 4.5, p. 32). -/
@@ -352,14 +337,12 @@ theorem mem_varGroup {n Q r : ℕ} {a : Fin n → Fin Q → Fin r} {t : Fin Q} {
 
 theorem disjoint_varGroup {n Q r : ℕ} (a : Fin n → Fin Q → Fin r) (t : Fin Q) {g₁ g₂ : Fin r}
     (hne : g₁ ≠ g₂) :
-    Disjoint (varGroup a t g₁) (varGroup a t g₂) := by
-  exact Finset.disjoint_left.2 fun v hv1 hv2 =>
-    hne ((mem_varGroup.1 hv1).symm.trans (mem_varGroup.1 hv2))
+    Disjoint (varGroup a t g₁) (varGroup a t g₂) :=
+  Finset.disjoint_left.2 fun _ h1 h2 => hne ((mem_varGroup.1 h1).symm.trans (mem_varGroup.1 h2))
 
 theorem biUnion_varGroup {n Q r : ℕ} (a : Fin n → Fin Q → Fin r) (t : Fin Q) :
-    univ.biUnion (varGroup a t) = univ := by
-  ext v
-  simp [mem_biUnion]
+    univ.biUnion (varGroup a t) = univ :=
+  Finset.ext fun _ => by simp [mem_biUnion]
 
 /-- Restriction of `x : Fin n → K` to `varGroup a t g`, extended by zero outside
 `varGroup a t g`. -/
@@ -369,9 +352,8 @@ def varGroupRestrict {n Q r : ℕ} {K : Type*} [Zero K] (a : Fin n → Fin Q →
 
 theorem sum_varGroupRestrict {n Q r : ℕ} {K : Type*} [AddCommMonoid K]
     (a : Fin n → Fin Q → Fin r) (t : Fin Q) (x : Fin n → K) :
-    (∑ g : Fin r, varGroupRestrict a t g x) = x := by
-  ext v
-  simp [varGroupRestrict]
+    (∑ g : Fin r, varGroupRestrict a t g x) = x :=
+  funext fun _ => by simp [varGroupRestrict]
 
 /-- The pulled-back measurement matrix `Ĉ = C̃ ι` on `Fin n` with rows indexed by
 `Fin h × measurementIndices Q r A₀ R` (eq. 4.15, p. 32). -/
@@ -425,13 +407,9 @@ theorem varMeasurementMatrix_mulVec_eq_zero_iff {A : Type*} [Fintype A] (Q r A�
     (x : Fin n → K) :
     (varMeasurementMatrix Q r A₀ R K place varOf).mulVec x = 0 ↔
       ∀ c : Fin h,
-        (measurementMatrix Q r A₀ R K).mulVec (copyProj c (copyEmbed place varOf x)) = 0 := by
-  refine ⟨fun h0 c => funext fun β => ?_, fun h0 => ?_⟩
-  · rw [← varMeasurementMatrix_mulVec]
-    exact congrFun h0 (c, β)
-  · ext ⟨c, β⟩
-    rw [varMeasurementMatrix_mulVec]
-    exact congrFun (h0 c) β
+        (measurementMatrix Q r A₀ R K).mulVec (copyProj c (copyEmbed place varOf x)) = 0 :=
+  ⟨fun h0 c => funext fun β => (varMeasurementMatrix_mulVec ..).symm.trans (congrFun h0 (c, β)),
+    fun h0 => funext fun ⟨c, β⟩ => (varMeasurementMatrix_mulVec ..).trans (congrFun (h0 c) β)⟩
 
 /-- The full measurement vector `Ĉ x` is the sum over `g : Fin r` of the group measurements
 `Ĉ (x|_{S_{t,g}})`. -/
@@ -443,11 +421,9 @@ theorem sum_varMeasurementMatrix_mulVec_varGroupRestrict {A : Type*} [Fintype A]
         (varMeasurementMatrix Q r A₀ R K place varOf).mulVec (varGroupRestrict a t g x)) =
       (varMeasurementMatrix Q r A₀ R K place varOf).mulVec x := by
   ext p
-  have hsum := congrFun (sum_varGroupRestrict a t x)
-  simp only [Finset.sum_apply, Matrix.mulVec, dotProduct] at hsum ⊢
+  simp only [Finset.sum_apply, Matrix.mulVec, dotProduct]
   rw [Finset.sum_comm]
-  refine sum_congr rfl fun v _ => ?_
-  rw [← mul_sum, hsum v]
+  exact sum_congr rfl fun v _ => by rw [← mul_sum, ← Finset.sum_apply, sum_varGroupRestrict]
 
 /-- If the variable schedule in `place e'` agrees with `a (varOf e')` for all `e' : A` and
 `ξ : Fin n → K` vanishes outside `varGroup a t g`, then for every copy `c : Fin h`,
@@ -459,11 +435,10 @@ theorem copyProj_copyEmbed_eq_zero_of_not_mem_auxGroup {A : Type*} [Fintype A]
     (t : Fin Q) (g : Fin r) (ξ : Fin n → K)
     (hsupp : ∀ v, v ∉ varGroup a t g → ξ v = 0)
     (c : Fin h) {y : AuxLabel Q r} (hy : y ∉ auxGroup t g) :
-    copyProj c (copyEmbed place varOf ξ) y = 0 := by
-  unfold copyProj copyEmbed
-  refine sum_eq_zero fun e' he' => hsupp (varOf e') fun hvg => hy ?_
-  have hc : (place e').2.1 = a (varOf e') := hcompat e'
-  rw [mem_auxGroup, ← (Prod.mk.inj (mem_filter.1 he').2).2, hc, mem_varGroup.1 hvg]
+    copyProj c (copyEmbed place varOf ξ) y = 0 :=
+  sum_eq_zero fun e' he' => hsupp (varOf e') fun hvg => hy <| by
+    rw [mem_auxGroup, ← (Prod.mk.inj (mem_filter.1 he').2).2,
+      show (place e').2.1 = a (varOf e') from hcompat e', mem_varGroup.1 hvg]
 
 /-- **Definition 3.1 kernel separation on `Fin n` (Section 4.5, p. 32)**: when the variable
 schedule in `place e'` agrees with `a (varOf e')` for all `e' : A`, if `g` differs from the
@@ -480,14 +455,10 @@ theorem evalVarReplacementRow_nodePoint_eq_zero_of_kernel {A : Type*} [Fintype A
     (hker : (varMeasurementMatrix Q r A₀ R ℚ place varOf).mulVec ξ = 0) :
     evalVarReplacementRow Q r A₀ R place varOf e (nodePoint t) ξ = 0 := by
   rw [evalVarReplacementRow_eq_evalAuxReplacementRow]
-  have hker_c := (varMeasurementMatrix_mulVec_eq_zero_iff Q r A₀ R ℚ place varOf ξ).1 hker
-    (place e).1
-  exact evalAuxReplacementRow_nodePoint_eq_zero_of_kernel Q r A₀ R (place e).2 t g hg
-    (copyProj (place e).1 (copyEmbed place varOf ξ))
-    (fun y hy =>
-      copyProj_copyEmbed_eq_zero_of_not_mem_auxGroup place varOf a hcompat t g ξ hsupp
-        (place e).1 hy)
-    hker_c
+  exact evalAuxReplacementRow_nodePoint_eq_zero_of_kernel Q r A₀ R (place e).2 t g hg _
+    (fun _ hy => copyProj_copyEmbed_eq_zero_of_not_mem_auxGroup
+      place varOf a hcompat t g ξ hsupp _ hy)
+    ((varMeasurementMatrix_mulVec_eq_zero_iff ..).1 hker (place e).1)
 
 /-- **Determination by assigned variable group and measurements (Section 4.5, p. 32)**: at
 `T = nodePoint t`, `⟨P⃗_e(nodePoint t), x⟩` depends only on `x` restricted to the assigned variable
@@ -504,16 +475,12 @@ theorem evalVarReplacementRow_nodePoint_eq_of_eq_on_varGroup {A : Type*} [Fintyp
       (varMeasurementMatrix Q r A₀ R ℚ place varOf).mulVec x₂) :
     evalVarReplacementRow Q r A₀ R place varOf e (nodePoint t) x₁ =
       evalVarReplacementRow Q r A₀ R place varOf e (nodePoint t) x₂ := by
-  rw [evalVarReplacementRow_eq_evalAuxReplacementRow,
-    evalVarReplacementRow_eq_evalAuxReplacementRow]
-  refine evalAuxReplacementRow_nodePoint_eq_of_eq_on_auxGroup Q r A₀ R (place e).2 t _ _ ?_ ?_
-  · intro y hy
-    unfold copyProj copyEmbed
-    refine sum_congr rfl fun e' he' => hgroup (varOf e') ?_
-    have hc : (place e').2.1 = a (varOf e') := hcompat e'
-    rw [mem_varGroup, ← hc, (Prod.mk.inj (mem_filter.1 he').2).2, mem_auxGroup.1 hy]
-  · ext β
-    rw [← varMeasurementMatrix_mulVec, ← varMeasurementMatrix_mulVec, hmeas]
+  simp only [evalVarReplacementRow_eq_evalAuxReplacementRow]
+  refine evalAuxReplacementRow_nodePoint_eq_of_eq_on_auxGroup Q r A₀ R (place e).2 t _ _
+    (fun y hy => sum_congr rfl fun e' he' => hgroup (varOf e') <| by
+      rw [mem_varGroup, ← show (place e').2.1 = a (varOf e') from hcompat e',
+        (Prod.mk.inj (mem_filter.1 he').2).2, mem_auxGroup.1 hy])
+    (funext fun β => by rw [← varMeasurementMatrix_mulVec, ← varMeasurementMatrix_mulVec, hmeas])
 
 /-- When `place` is injective, every row of `varMeasurementMatrix Q r A₀ R ℤ place varOf` has
 absolute row sum at most `r ^ (2 * Q) = D` (Section 4.5, p. 32). -/
@@ -524,10 +491,9 @@ theorem sum_abs_varMeasurementMatrix_le {A : Type*} [Fintype A] (Q r A₀ R : �
   classical
   refine (sum_le_sum fun v _ => abs_sum_le_sum_abs _ _).trans ?_
   rw [sum_filter_and_fiber]
-  refine (sum_filter_place_fst_le hinj p.1 fun _ => abs_nonneg _).trans ?_
-  refine (sum_le_sum fun y _ => abs_eigenvecInt_le_one p.2.val y).trans_eq ?_
-  rw [sum_const, card_univ, card_auxLabel]
-  simp
+  exact ((sum_filter_place_fst_le hinj p.1 fun _ => abs_nonneg _).trans
+    (sum_le_sum fun y _ => abs_eigenvecInt_le_one p.2.val y)).trans_eq
+      (by simp [two_mul, pow_add])
 
 /-- On any `{0, 1}`-valued vector `x : Fin n → ℤ`, every coordinate of
 `(varMeasurementMatrix Q r A₀ R ℤ place varOf).mulVec x` has absolute value at most
@@ -537,14 +503,10 @@ theorem abs_varMeasurementMatrix_mulVec_le_of_zero_one {A : Type*} [Fintype A]
     (hinj : Function.Injective place) (varOf : A → Fin n)
     (x : Fin n → ℤ) (hx : ∀ v : Fin n, x v = 0 ∨ x v = 1)
     (p : Fin h × measurementIndices Q r A₀ R) :
-    |(varMeasurementMatrix Q r A₀ R ℤ place varOf).mulVec x p| ≤ (r ^ (2 * Q) : ℤ) := by
-  simp only [Matrix.mulVec, dotProduct]
-  refine (abs_sum_le_sum_abs _ _).trans ?_
-  refine (sum_le_sum fun v _ => ?_).trans (sum_abs_varMeasurementMatrix_le Q r A₀ R hinj varOf p)
-  rw [abs_mul]
-  rcases hx v with h0 | h1
-  · simp [h0]
-  · simp [h1]
+    |(varMeasurementMatrix Q r A₀ R ℤ place varOf).mulVec x p| ≤ (r ^ (2 * Q) : ℤ) :=
+  (abs_sum_le_sum_abs _ _).trans <|
+    (sum_le_sum fun v _ => by rcases hx v with h | h <;> simp [h]).trans
+      (sum_abs_varMeasurementMatrix_le Q r A₀ R hinj varOf p)
 
 /-! ### 4. Explicit `ℓ₁`-coefficient norm bounds (Lemma 4.6, p. 33) -/
 
@@ -555,53 +517,28 @@ private theorem coeffNorm1_prod_C_sub_X_le {Q : ℕ} (E : Finset (Fin Q)) :
   | empty => simp
   | insert s E hs ih =>
     rw [prod_insert hs, prod_insert hs]
-    refine (coeffNorm1_C_sub_X_mul_le _ _).trans ?_
-    rw [show ((s.val : ℤ) + 1).natAbs = s.val + 1 by omega]
-    gcongr
-
-private theorem prod_add_one_add_one_le {Q : ℕ} (E : Finset (Fin Q)) :
-    (∏ s ∈ E, ((s.val + 1) + 1)) ≤ ∏ s ∈ E, (2 * (s.val + 1)) := by
-  classical
-  induction E using Finset.induction_on with
-  | empty => simp
-  | insert s E hs ih =>
-    rw [prod_insert hs, prod_insert hs]
-    exact Nat.mul_le_mul (by omega) ih
+    exact (coeffNorm1_C_sub_X_mul_le _ _).trans
+      (Nat.mul_le_mul (by omega) ih)
 
 /-- **Lemma 4.6 annihilator norm bound (p. 33)**:
 `‖Q! φ_{u,y}‖₁ ≤ Q! * 2 ^ Q` (i.e. `‖φ_{u,y}‖₁ ≤ 2 ^ Q`). -/
 theorem coeffNorm1_mismatchAnnihilatorScaledInt_le {Q r : ℕ} (u y : AuxLabel Q r) :
     (mismatchAnnihilatorScaledInt u y).coeffNorm1 ≤ Q.factorial * 2 ^ Q := by
-  unfold mismatchAnnihilatorScaledInt
-  have hnat :
-      (∏ s ∈ (mismatchSet u y)ᶜ, ((s.val : ℤ) + 1)).natAbs =
-        ∏ s ∈ (mismatchSet u y)ᶜ, (s.val + 1) := by
+  have hnat : (∏ s ∈ (mismatchSet u y)ᶜ, ((s.val : ℤ) + 1)).natAbs =
+      ∏ s ∈ (mismatchSet u y)ᶜ, (s.val + 1) := by
     rw [Int.natAbs_prod]; exact prod_congr rfl fun _ _ => by omega
-  calc
-    (C (∏ s ∈ (mismatchSet u y)ᶜ, ((s.val : ℤ) + 1)) *
-        ∏ s ∈ mismatchSet u y, (C ((s.val : ℤ) + 1) - X)).coeffNorm1 ≤
-      (∏ s ∈ (mismatchSet u y)ᶜ, ((s.val : ℤ) + 1)).natAbs *
-        (∏ s ∈ mismatchSet u y, (C ((s.val : ℤ) + 1) - X)).coeffNorm1 :=
-      coeffNorm1_C_mul_le _ _
-    _ = (∏ s ∈ (mismatchSet u y)ᶜ, (s.val + 1)) *
-        (∏ s ∈ mismatchSet u y, (C ((s.val : ℤ) + 1) - X)).coeffNorm1 := by
-      rw [hnat]
-    _ ≤ (∏ s ∈ (mismatchSet u y)ᶜ, (s.val + 1)) *
-        ∏ s ∈ mismatchSet u y, ((s.val + 1) + 1) :=
-      Nat.mul_le_mul_left _ (coeffNorm1_prod_C_sub_X_le _)
-    _ ≤ (∏ s ∈ (mismatchSet u y)ᶜ, (s.val + 1)) *
-        ∏ s ∈ mismatchSet u y, (2 * (s.val + 1)) :=
-      Nat.mul_le_mul_left _ (prod_add_one_add_one_le _)
-    _ = 2 ^ #(mismatchSet u y) * Q.factorial := by
-      rw [prod_mul_distrib, prod_const, ← mul_assoc,
-        mul_comm (∏ s ∈ (mismatchSet u y)ᶜ, (s.val + 1)) (2 ^ #(mismatchSet u y)),
-        mul_assoc, prod_compl_mul_prod,
-        Fin.prod_univ_eq_prod_range (fun i => i + 1) Q,
-        Finset.prod_range_add_one_eq_factorial]
-    _ ≤ Q.factorial * 2 ^ Q := by
-      rw [mul_comm]
-      exact Nat.mul_le_mul_left _
-        (Nat.pow_le_pow_right (by omega) ((card_le_univ _).trans (by simp)))
+  calc (mismatchAnnihilatorScaledInt u y).coeffNorm1
+      ≤ (∏ s ∈ (mismatchSet u y)ᶜ, (s.val + 1)) * ∏ s ∈ mismatchSet u y, (2 * (s.val + 1)) := by
+        refine (coeffNorm1_C_mul_le _ _).trans ?_
+        rw [hnat]
+        refine Nat.mul_le_mul_left _ ((coeffNorm1_prod_C_sub_X_le _).trans ?_)
+        gcongr
+        omega
+    _ = Q.factorial * 2 ^ #(mismatchSet u y) := by
+        rw [prod_mul_distrib, prod_const, mul_left_comm, prod_compl_mul_prod,
+          Fin.prod_univ_eq_prod_range (· + 1) Q, prod_range_add_one_eq_factorial, mul_comm]
+    _ ≤ Q.factorial * 2 ^ Q :=
+        Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by omega) ((card_le_univ _).trans (by simp)))
 
 /-- Integer-cast form of `coeffNorm1_mismatchAnnihilatorScaledInt_le`. -/
 theorem natCast_coeffNorm1_mismatchAnnihilatorScaledInt_le {Q r : ℕ} (u y : AuxLabel Q r) :
@@ -619,17 +556,13 @@ theorem rowNorm1_nonneg {Q r : ℕ} (A : Matrix (AuxLabel Q r) (AuxLabel Q r) �
 
 theorem rowNorm1_add_le {Q r : ℕ} (A B : Matrix (AuxLabel Q r) (AuxLabel Q r) ℤ)
     (u : AuxLabel Q r) :
-    rowNorm1 (A + B) u ≤ rowNorm1 A u + rowNorm1 B u := by
-  unfold rowNorm1
-  rw [← sum_add_distrib]
-  exact sum_le_sum fun y _ => abs_add_le (A u y) (B u y)
+    rowNorm1 (A + B) u ≤ rowNorm1 A u + rowNorm1 B u :=
+  (sum_le_sum fun _ _ => abs_add_le _ _).trans_eq (sum_add_distrib ..)
 
 theorem rowNorm1_sub_le {Q r : ℕ} (A B : Matrix (AuxLabel Q r) (AuxLabel Q r) ℤ)
     (u : AuxLabel Q r) :
-    rowNorm1 (A - B) u ≤ rowNorm1 A u + rowNorm1 B u := by
-  unfold rowNorm1
-  rw [← sum_add_distrib]
-  exact sum_le_sum fun y _ => abs_sub (A u y) (B u y)
+    rowNorm1 (A - B) u ≤ rowNorm1 A u + rowNorm1 B u :=
+  (sum_le_sum fun _ _ => abs_sub _ _).trans_eq (sum_add_distrib ..)
 
 theorem rowNorm1_sum_le {Q r : ℕ} {ι : Type*} (s : Finset ι)
     (f : ι → Matrix (AuxLabel Q r) (AuxLabel Q r) ℤ) (u : AuxLabel Q r) :
@@ -639,15 +572,12 @@ theorem rowNorm1_sum_le {Q r : ℕ} {ι : Type*} (s : Finset ι)
   | empty => simp [rowNorm1]
   | insert a s ha ih =>
     rw [sum_insert ha, sum_insert ha]
-    linarith [rowNorm1_add_le (f a) (∑ i ∈ s, f i) u, ih]
+    exact (rowNorm1_add_le (f a) (∑ i ∈ s, f i) u).trans (add_le_add_right ih _)
 
 theorem rowNorm1_smul {Q r : ℕ} (c : ℤ) (A : Matrix (AuxLabel Q r) (AuxLabel Q r) ℤ)
     (u : AuxLabel Q r) :
     rowNorm1 (c • A) u = |c| * rowNorm1 A u := by
-  unfold rowNorm1
-  rw [mul_sum]
-  refine sum_congr rfl fun y _ => ?_
-  simp [abs_mul]
+  simp [rowNorm1, mul_sum, abs_mul]
 
 @[simp]
 theorem rowNorm1_one {Q r : ℕ} (u : AuxLabel Q r) :
@@ -661,59 +591,45 @@ theorem rowNorm1_subsetSwapMatrix {Q r : ℕ} (J : Finset (Fin Q)) (u : AuxLabel
 
 theorem rowNorm1_mul_le {Q r : ℕ} (A B : Matrix (AuxLabel Q r) (AuxLabel Q r) ℤ)
     (M : ℤ) (hB : ∀ z : AuxLabel Q r, rowNorm1 B z ≤ M) (u : AuxLabel Q r) :
-    rowNorm1 (A * B) u ≤ rowNorm1 A u * M := by
-  unfold rowNorm1
-  calc
-    (∑ y : AuxLabel Q r, |(A * B) u y|) ≤
-        ∑ y : AuxLabel Q r, ∑ z : AuxLabel Q r, |A u z| * |B z y| := by
-      refine sum_le_sum fun y _ => ?_
-      rw [Matrix.mul_apply]
-      exact (abs_sum_le_sum_abs _ _).trans (le_of_eq (sum_congr rfl fun z _ => abs_mul _ _))
-    _ = ∑ z : AuxLabel Q r, |A u z| * rowNorm1 B z := by
-      rw [sum_comm]
-      exact sum_congr rfl fun z _ => (mul_sum _ _ _).symm
-    _ ≤ ∑ z : AuxLabel Q r, |A u z| * M :=
-      sum_le_sum fun z _ => mul_le_mul_of_nonneg_left (hB z) (abs_nonneg _)
-    _ = rowNorm1 A u * M := (sum_mul _ _ _).symm
+    rowNorm1 (A * B) u ≤ rowNorm1 A u * M :=
+  calc rowNorm1 (A * B) u
+      ≤ ∑ y, ∑ z, |A u z| * |B z y| :=
+        sum_le_sum fun _ _ =>
+          (abs_sum_le_sum_abs _ _).trans_eq (sum_congr rfl fun _ _ => abs_mul _ _)
+    _ = ∑ z, |A u z| * rowNorm1 B z := sum_comm.trans (sum_congr rfl fun _ _ => (mul_sum ..).symm)
+    _ ≤ rowNorm1 A u * M :=
+        (sum_le_sum fun z _ => mul_le_mul_of_nonneg_left (hB z) (abs_nonneg _)).trans_eq
+          (sum_mul ..).symm
 
 theorem rowNorm1_twoW0_le (Q r : ℕ) (u : AuxLabel Q r) :
-    rowNorm1 (twoW0 Q r ℤ) u ≤ 2 * (Q : ℤ) := by
-  unfold twoW0
-  refine (rowNorm1_sum_le univ _ u).trans ?_
-  have h1 : ∀ s : Fin Q, rowNorm1 (1 - slotSwapMatrix Q r ℤ s) u ≤ 2 := by
-    intro s
-    refine (rowNorm1_sub_le 1 (slotSwapMatrix Q r ℤ s) u).trans ?_
-    rw [rowNorm1_one, slotSwapMatrix, rowNorm1_subsetSwapMatrix]
-    norm_num
-  exact (sum_le_sum fun s _ => h1 s).trans (by simp [mul_comm])
+    rowNorm1 (twoW0 Q r ℤ) u ≤ 2 * (Q : ℤ) :=
+  (rowNorm1_sum_le univ _ u).trans <| (sum_le_sum (g := fun _ => (2 : ℤ)) fun s _ =>
+    (rowNorm1_sub_le 1 (slotSwapMatrix Q r ℤ s) u).trans (by
+      rw [rowNorm1_one, slotSwapMatrix, rowNorm1_subsetSwapMatrix]; norm_num)).trans
+        (by simp [mul_comm])
 
 theorem rowNorm1_twoW0_sub_smul_le {Q r A₀ a : ℕ} (ha : A₀ + a ≤ Q) (u : AuxLabel Q r) :
     rowNorm1 (twoW0 Q r ℤ - (2 * ((A₀ : ℤ) + a)) • 1) u ≤ 4 * (Q : ℤ) := by
   refine (rowNorm1_sub_le _ _ u).trans ?_
   rw [rowNorm1_smul, rowNorm1_one, mul_one, abs_of_nonneg (by positivity)]
-  have h2W := rowNorm1_twoW0_le Q r u
-  have haQ : (A₀ : ℤ) + a ≤ Q := by exact_mod_cast ha
-  linarith
+  linarith [rowNorm1_twoW0_le Q r u, show (A₀ : ℤ) + a ≤ Q by exact_mod_cast ha]
 
 theorem rowNorm1_fallingProdMatrixInt_le {Q r A₀ j : ℕ} (hj : ∀ a < j, A₀ + a ≤ Q)
     (u : AuxLabel Q r) :
     rowNorm1 (fallingProdMatrixInt Q r A₀ j) u ≤ (4 * (Q : ℤ)) ^ j := by
-  unfold fallingProdMatrixInt
   induction j generalizing u with
-  | zero => simp
+  | zero => simp [fallingProdMatrixInt]
   | succ j ih =>
-    rw [List.range_succ, List.map_append, List.map_singleton, List.prod_append,
-      List.prod_singleton, pow_succ]
-    refine (rowNorm1_mul_le _ _ (4 * (Q : ℤ))
-      (fun z => rowNorm1_twoW0_sub_smul_le (hj j (Nat.lt_succ_self j)) z) u).trans ?_
-    exact mul_le_mul_of_nonneg_right (ih (fun a ha => hj a (Nat.lt_succ_of_lt ha)) u)
-      (by positivity)
+    rw [fallingProdMatrixInt, List.range_succ, List.map_append, List.map_singleton,
+      List.prod_append, List.prod_singleton, pow_succ]
+    exact (rowNorm1_mul_le _ _ (4 * (Q : ℤ))
+      (rowNorm1_twoW0_sub_smul_le (hj j (Nat.lt_succ_self j))) u).trans
+      (mul_le_mul_of_nonneg_right (ih (fun a ha => hj a (Nat.lt_succ_of_lt ha)) u) (by positivity))
 
 theorem rowNorm1_fallingTermMatrixInt_le {Q r A₀ j : ℕ} (hj : ∀ a < j, A₀ + a ≤ Q)
     (u : AuxLabel Q r) :
     rowNorm1 (fallingTermMatrixInt Q r A₀ j) u ≤ (4 * (Q : ℤ)) ^ j := by
-  unfold fallingTermMatrixInt
-  rw [rowNorm1_smul, abs_neg_one_pow, one_mul]
+  rw [fallingTermMatrixInt, rowNorm1_smul, abs_neg_one_pow, one_mul]
   exact rowNorm1_fallingProdMatrixInt_le hj u
 
 /-- **Lemma 4.6 matrix norm bound (p. 33)**: when `0 < Q` and every interpolation node `A₀ + a`
@@ -723,35 +639,21 @@ theorem rowNorm1_M0ScaledInt_le {Q r A₀ R : ℕ} (hQ : 0 < Q) (hI : ∀ a < R 
     (u : AuxLabel Q r) :
     rowNorm1 (M0ScaledInt Q r A₀ R) u ≤
       ((R - 1).factorial : ℤ) * (R : ℤ) * (4 * (Q : ℤ)) ^ (R - 1) := by
-  have hswap :
-      rowNorm1 (M0ScaledInt Q r A₀ R) u =
-        rowNorm1
-          (∑ j ∈ range R,
-            (((R - 1).factorial / j.factorial : ℕ) : ℤ) • fallingTermMatrixInt Q r A₀ j)
-          (fullSwap u) := by
-    unfold M0ScaledInt rowNorm1
-    refine sum_congr rfl fun y _ => ?_
-    rw [fullSwapMatrix_mul_apply]
+  have hswap : rowNorm1 (M0ScaledInt Q r A₀ R) u =
+      rowNorm1 (∑ j ∈ range R,
+        (((R - 1).factorial / j.factorial : ℕ) : ℤ) • fallingTermMatrixInt Q r A₀ j) (fullSwap u) :=
+    sum_congr rfl fun _ _ => by rw [M0ScaledInt, fullSwapMatrix_mul_apply]
   rw [hswap]
-  refine (rowNorm1_sum_le (range R) _ (fullSwap u)).trans ?_
-  have hterm :
-      ∀ j ∈ range R,
-        rowNorm1 ((((R - 1).factorial / j.factorial : ℕ) : ℤ) • fallingTermMatrixInt Q r A₀ j)
-          (fullSwap u) ≤
-          ((R - 1).factorial : ℤ) * (4 * (Q : ℤ)) ^ (R - 1) := by
-    intro j hj
-    have hjle : j ≤ R - 1 := Nat.le_sub_one_of_lt (mem_range.1 hj)
-    rw [rowNorm1_smul, abs_of_nonneg (by positivity)]
-    have hdiv : (((R - 1).factorial / j.factorial : ℕ) : ℤ) ≤ ((R - 1).factorial : ℤ) := by
-      exact_mod_cast Nat.div_le_self (R - 1).factorial j.factorial
-    have hfall := rowNorm1_fallingTermMatrixInt_le
-      (fun a ha => hI a (ha.trans_le hjle)) (fullSwap u)
-    have hpow : (4 * (Q : ℤ)) ^ j ≤ (4 * (Q : ℤ)) ^ (R - 1) :=
-      pow_le_pow_right₀ (by omega) hjle
-    exact mul_le_mul hdiv (hfall.trans hpow) (rowNorm1_nonneg _ _) (by positivity)
-  refine (sum_le_sum hterm).trans_eq ?_
-  rw [sum_const, card_range, nsmul_eq_mul]
-  ring
+  refine (rowNorm1_sum_le (range R) _ (fullSwap u)).trans <|
+    (sum_le_sum (g := fun _ => ((R - 1).factorial : ℤ) * (4 * (Q : ℤ)) ^ (R - 1))
+      fun j hj => ?_).trans_eq
+      (by rw [sum_const, card_range, nsmul_eq_mul]; ring)
+  have hjle : j ≤ R - 1 := Nat.le_sub_one_of_lt (mem_range.1 hj)
+  rw [rowNorm1_smul, abs_of_nonneg (by positivity)]
+  exact mul_le_mul (by exact_mod_cast Nat.div_le_self (R - 1).factorial j.factorial)
+    ((rowNorm1_fallingTermMatrixInt_le (fun a ha => hI a (ha.trans_le hjle)) _).trans
+      (pow_le_pow_right₀ (by omega) hjle))
+    (rowNorm1_nonneg _ _) (by positivity)
 
 /-- **Lemma 4.6 auxiliary row coefficient bound (p. 33)**: when `0 < Q` and every interpolation
 node `A₀ + a` (`a < R - 1`) is at most `Q` (`hI : ∀ a < R - 1, A₀ + a ≤ Q`), for every
@@ -762,64 +664,33 @@ theorem sum_coeffNorm1_auxReplacementRowScaledInt_le {Q r A₀ R : ℕ}
     (hQ : 0 < Q) (hI : ∀ a < R - 1, A₀ + a ≤ Q) (u : AuxLabel Q r) :
     (∑ y : AuxLabel Q r, ((auxReplacementRowScaledInt Q r A₀ R u y).coeffNorm1 : ℤ)) ≤
       (commonDenom Q R : ℤ) * (1 + (1 + 2 ^ Q) * (R : ℤ) * (4 * (Q : ℤ)) ^ (R - 1)) := by
-  have hterm :
-      ∀ y : AuxLabel Q r,
-        ((auxReplacementRowScaledInt Q r A₀ R u y).coeffNorm1 : ℤ) ≤
-          (if u = y then (commonDenom Q R : ℤ) else 0) +
-            (Q.factorial : ℤ) * (1 + 2 ^ Q) * |M0ScaledInt Q r A₀ R u y| := by
-    intro y
-    unfold auxReplacementRowScaledInt
+  have hterm (y : AuxLabel Q r) : ((auxReplacementRowScaledInt Q r A₀ R u y).coeffNorm1 : ℤ) ≤
+      (if u = y then (commonDenom Q R : ℤ) else 0) +
+        (Q.factorial : ℤ) * (1 + 2 ^ Q) * |M0ScaledInt Q r A₀ R u y| := by
     refine (natCast_coeffNorm1_add_le _ _).trans ?_
     rw [natCast_coeffNorm1_C, abs_mul, abs_of_nonneg (by positivity)]
-    have h1 :
-        |(if u = y then ((R - 1).factorial : ℤ) else 0) - M0ScaledInt Q r A₀ R u y| ≤
-          (if u = y then ((R - 1).factorial : ℤ) else 0) + |M0ScaledInt Q r A₀ R u y| := by
-      refine (abs_sub _ _).trans ?_
-      split_ifs <;> simp
-    have h2 :
-        ((C (M0ScaledInt Q r A₀ R u y) * mismatchAnnihilatorScaledInt u y).coeffNorm1 : ℤ) ≤
-          |M0ScaledInt Q r A₀ R u y| * ((Q.factorial : ℤ) * 2 ^ Q) :=
-      (natCast_coeffNorm1_C_mul_le _ _).trans
-        (mul_le_mul_of_nonneg_left (natCast_coeffNorm1_mismatchAnnihilatorScaledInt_le u y)
-          (abs_nonneg _))
-    have hcd :
-        (Q.factorial : ℤ) * (if u = y then ((R - 1).factorial : ℤ) else 0) =
-          if u = y then (commonDenom Q R : ℤ) else 0 := by
-      unfold commonDenom
-      split_ifs <;> push_cast <;> ring
-    calc
-      (Q.factorial : ℤ) *
-            |(if u = y then ((R - 1).factorial : ℤ) else 0) - M0ScaledInt Q r A₀ R u y| +
-          ((C (M0ScaledInt Q r A₀ R u y) * mismatchAnnihilatorScaledInt u y).coeffNorm1 : ℤ) ≤
-        (Q.factorial : ℤ) *
-            ((if u = y then ((R - 1).factorial : ℤ) else 0) + |M0ScaledInt Q r A₀ R u y|) +
-          |M0ScaledInt Q r A₀ R u y| * ((Q.factorial : ℤ) * 2 ^ Q) :=
-        add_le_add (mul_le_mul_of_nonneg_left h1 (by positivity)) h2
-      _ = (if u = y then (commonDenom Q R : ℤ) else 0) +
-          (Q.factorial : ℤ) * (1 + 2 ^ Q) * |M0ScaledInt Q r A₀ R u y| := by
-        rw [mul_add, hcd]
-        ring
-  have hQpos_coeff : 0 ≤ (Q.factorial : ℤ) * (1 + 2 ^ Q) :=
-    mul_nonneg (by positivity) (by positivity)
-  calc
-    (∑ y : AuxLabel Q r, ((auxReplacementRowScaledInt Q r A₀ R u y).coeffNorm1 : ℤ)) ≤
-        ∑ y : AuxLabel Q r,
-          ((if u = y then (commonDenom Q R : ℤ) else 0) +
-            (Q.factorial : ℤ) * (1 + 2 ^ Q) * |M0ScaledInt Q r A₀ R u y|) :=
-      sum_le_sum fun y _ => hterm y
-    _ = (commonDenom Q R : ℤ) +
-          (Q.factorial : ℤ) * (1 + 2 ^ Q) * rowNorm1 (M0ScaledInt Q r A₀ R) u := by
-      simp only [sum_add_distrib, sum_ite_eq, mem_univ, ↓reduceIte, ← mul_sum]
-      rfl
-    _ ≤ (commonDenom Q R : ℤ) +
-          (Q.factorial : ℤ) * (1 + 2 ^ Q) *
-            (((R - 1).factorial : ℤ) * (R : ℤ) * (4 * (Q : ℤ)) ^ (R - 1)) :=
-      add_le_add_right
-        (mul_le_mul_of_nonneg_left (rowNorm1_M0ScaledInt_le hQ hI u) hQpos_coeff) _
+    have h1 : |(if u = y then ((R - 1).factorial : ℤ) else 0) - M0ScaledInt Q r A₀ R u y| ≤
+        (if u = y then ((R - 1).factorial : ℤ) else 0) + |M0ScaledInt Q r A₀ R u y| :=
+      (abs_sub _ _).trans (by split_ifs <;> simp)
+    have h2 := (natCast_coeffNorm1_C_mul_le (M0ScaledInt Q r A₀ R u y)
+      (mismatchAnnihilatorScaledInt u y)).trans
+      (mul_le_mul_of_nonneg_left (natCast_coeffNorm1_mismatchAnnihilatorScaledInt_le u y)
+        (abs_nonneg _))
+    refine (add_le_add (mul_le_mul_of_nonneg_left h1 (by positivity)) h2).trans_eq ?_
+    simp only [commonDenom, Nat.cast_mul]
+    split_ifs <;> ring
+  calc ∑ y, ((auxReplacementRowScaledInt Q r A₀ R u y).coeffNorm1 : ℤ)
+      ≤ (commonDenom Q R : ℤ) +
+          (Q.factorial : ℤ) * (1 + 2 ^ Q) * rowNorm1 (M0ScaledInt Q r A₀ R) u :=
+        (sum_le_sum fun y _ => hterm y).trans_eq (by
+          simp only [sum_add_distrib, sum_ite_eq, mem_univ, ↓reduceIte, ← mul_sum, rowNorm1])
+    _ ≤ (commonDenom Q R : ℤ) + (Q.factorial : ℤ) * (1 + 2 ^ Q) *
+          (((R - 1).factorial : ℤ) * (R : ℤ) * (4 * (Q : ℤ)) ^ (R - 1)) :=
+        add_le_add_right
+          (mul_le_mul_of_nonneg_left (rowNorm1_M0ScaledInt_le hQ hI u) (by positivity)) _
     _ = (commonDenom Q R : ℤ) * (1 + (1 + 2 ^ Q) * (R : ℤ) * (4 * (Q : ℤ)) ^ (R - 1)) := by
-      unfold commonDenom
-      push_cast
-      ring
+        simp only [commonDenom, Nat.cast_mul]
+        ring
 
 /-- **Lemma 4.6 original-variable row coefficient bound (p. 33)**: when `0 < Q`, `place` is
 injective, and `hI : ∀ a < R - 1, A₀ + a ≤ Q`, the sum of the absolute values of all coefficients in

@@ -13,10 +13,7 @@ public import Mathlib.Data.List.OfFn
 public import Mathlib.Data.ZMod.Defs
 public import Mathlib.LinearAlgebra.Matrix.Permanent
 import CslibFrontier.Foundations.Data.List.OfFn
-import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Field.ZMod
-import Mathlib.Data.Fintype.Option
-import Mathlib.Tactic.FinCases
 
 /-!
 # Sums of products of affine forms over the Boolean cube
@@ -60,28 +57,21 @@ the coefficient times the indicator of the chosen variable. -/
 private theorem elim_smul_eq_mul (a : R) (b : κ → R) (c : κ → ZMod 2) (o : Option κ) :
     o.elim a (fun v => c v • b v) =
       o.elim a b * o.elim 1 (fun v => algebraMap (ZMod 2) R (c v)) := by
-  cases o with
-  | none => simp
-  | some v => simp [Algebra.smul_def, mul_comm]
+  cases o <;> simp [Algebra.smul_def, mul_comm]
 
 omit [Fintype P] in
 private theorem prod_elim_algebraMap (ℓ : P → Option κ) [Fintype P] (c : κ → ZMod 2) :
     ∏ p, (ℓ p).elim 1 (fun v => algebraMap (ZMod 2) R (c v)) =
       if ∀ p v, ℓ p = some v → c v = 1 then 1 else 0 := by
   split_ifs with h
-  · refine Finset.prod_eq_one fun p _ => ?_
-    cases hp : ℓ p with
-    | none => rfl
-    | some v => simp [h p v hp]
+  · exact Finset.prod_eq_one fun p _ => by
+      cases hp : ℓ p with
+      | none => rfl
+      | some v => simp [h p v hp]
   · push Not at h
     obtain ⟨p, v, hp, hv⟩ := h
-    refine Finset.prod_eq_zero (Finset.mem_univ p) ?_
-    have : c v = 0 := by
-      generalize c v = x at hv ⊢
-      fin_cases x
-      · rfl
-      · exact absurd rfl hv
-    simp [hp, this]
+    have h0 : c v = 0 := (by decide : ∀ x : ZMod 2, x ≠ 1 → x = 0) (c v) hv
+    exact Finset.prod_eq_zero (Finset.mem_univ p) (by simp [hp, h0])
 
 omit [DecidableEq κ] in
 /-- The number of Boolean points that are `1` on every variable used by `ℓ` is even unless `ℓ`
@@ -93,31 +83,17 @@ private theorem sum_cube_ite (ℓ : P → Option κ) [DecidableEq κ] :
   have hprod (c : κ → ZMod 2) :
       (if ∀ p v, ℓ p = some v → c v = 1 then (1 : R) else 0) =
         ∏ v, if (∃ p, ℓ p = some v) → c v = 1 then (1 : R) else 0 := by
-    split_ifs with h
-    · exact (Finset.prod_eq_one fun v _ => ite_eq_left fun ⟨p, hp⟩ => h p v hp).symm
-    · push Not at h
-      obtain ⟨p, v, hp, hv⟩ := h
-      exact (Finset.prod_eq_zero (Finset.mem_univ v)
-        (ite_eq_right fun hv' => hv (hv' ⟨p, hp⟩))).symm
+    rw [Fintype.prod_boole]
+    exact if_congr ⟨fun h v ⟨p, hp⟩ => h p v hp, fun h p v hp => h v ⟨p, hp⟩⟩ rfl rfl
   simp_rw [hprod]
   rw [← Fintype.prod_sum fun (v : κ) (b : ZMod 2) =>
-    if (∃ p, ℓ p = some v) → b = 1 then 1 else 0]
-  have hcoord (v : κ) :
-      (∑ b : ZMod 2, if (∃ p, ℓ p = some v) → b = 1 then (1 : R) else 0) =
-        if ∃ p, ℓ p = some v then 1 else 0 := by
-    rw [show (∑ b : ZMod 2, if (∃ p, ℓ p = some v) → b = 1 then (1 : R) else 0) =
-      (if (∃ p, ℓ p = some v) → (0 : ZMod 2) = 1 then 1 else 0) +
-        (if (∃ p, ℓ p = some v) → (1 : ZMod 2) = 1 then 1 else 0) from Fin.sum_univ_two _]
-    by_cases hv : ∃ p, ℓ p = some v
-    · simp [hv]
-    · simp only [hv, IsEmpty.forall_iff, ↓reduceIte]
-      rw [one_add_one_eq_two, ← map_ofNat (algebraMap (ZMod 2) R) 2,
-        show (2 : ZMod 2) = 0 from rfl, map_zero]
-  simp_rw [hcoord]
-  split_ifs with hcov
-  · exact Finset.prod_eq_one fun v _ => ite_eq_left (hcov v)
-  · obtain ⟨v, hv⟩ := not_forall.1 hcov
-    exact Finset.prod_eq_zero (Finset.mem_univ v) (ite_eq_right hv)
+    if (∃ p, ℓ p = some v) → b = 1 then (1 : R) else 0, ← Fintype.prod_boole]
+  refine Finset.prod_congr rfl fun v _ => ?_
+  by_cases hv : ∃ p, ℓ p = some v
+  · simp [hv]
+  · simp only [hv, IsEmpty.forall_iff, ↓reduceIte, Finset.sum_const, Finset.card_univ, ZMod.card,
+      nsmul_eq_mul, mul_one, Nat.cast_ofNat, ← map_ofNat (algebraMap (ZMod 2) R) 2,
+      show (2 : ZMod 2) = 0 from rfl, map_zero]
 
 /-- **Cube sum of a product of affine forms**: summing `∏ₚ (aₚ + ∑ᵥ cᵥ • bₚᵥ)` over the Boolean
 cube leaves the assignments `ℓ` of factors to variables, or to the constant term (`none`), that
@@ -126,11 +102,10 @@ theorem sum_cube_prod_affine [DecidableEq P] (a : P → R) (b : P → κ → R) 
     ∑ c : κ → ZMod 2, ∏ p, (a p + ∑ v, c v • b p v) =
       ∑ ℓ ∈ Finset.univ.filter (fun ℓ : P → Option κ => ∀ v, ∃ p, ℓ p = some v),
         ∏ p, (ℓ p).elim (a p) (b p) := by
-  have hsplit : ∀ c : κ → ZMod 2, ∀ p, a p + ∑ v, c v • b p v =
-      ∑ o : Option κ, o.elim (a p) (fun v => c v • b p v) := fun c p => by
-    rw [Fintype.sum_option]
-    rfl
-  simp_rw [hsplit, Fintype.prod_sum, elim_smul_eq_mul, Finset.prod_mul_distrib]
+  simp_rw [show ∀ (c : κ → ZMod 2) p, a p + ∑ v, c v • b p v =
+      ∑ o : Option κ, o.elim (a p) (fun v => c v • b p v) from fun c p =>
+        (Fintype.sum_option fun o : Option κ => o.elim (a p) (fun v => c v • b p v)).symm,
+    Fintype.prod_sum, elim_smul_eq_mul, Finset.prod_mul_distrib]
   rw [Finset.sum_comm, Finset.sum_filter]
   refine Finset.sum_congr rfl fun ℓ _ => ?_
   rw [← Finset.mul_sum]
@@ -158,26 +133,18 @@ theorem sum_cube_prod_affine_eq_permanent (a : κ → R) (b : κ → κ → R) :
       Finset.univ.image fun π : Equiv.Perm κ => fun p => some (π p) := by
     ext ℓ
     simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_image]
-    constructor
-    · intro hcov
-      choose sec hsec using hcov
-      have hinj : Function.Injective sec := fun v v' h => by
-        have := (hsec v).symm.trans ((congrArg ℓ h).trans (hsec v'))
-        exact Option.some_injective _ this
-      have hbij : Function.Bijective sec := Finite.injective_iff_bijective.1 hinj
-      refine ⟨(Equiv.ofBijective sec hbij).symm, funext fun p => ?_⟩
-      obtain ⟨v, rfl⟩ := hbij.2 p
-      rw [hsec v]
-      congr 1
-      exact (Equiv.ofBijective sec hbij).symm_apply_apply v
-    · rintro ⟨π, rfl⟩ v
-      exact ⟨π.symm v, by simp⟩
-  rw [himage, Finset.sum_image fun π _ π' _ h => Equiv.ext fun p =>
-    Option.some_injective _ (congrFun h p)]
-  rw [Matrix.permanent, ← Equiv.sum_comp (Equiv.inv (Equiv.Perm κ))]
-  refine Finset.sum_congr rfl fun π _ => ?_
-  rw [← Equiv.prod_comp π]
-  simp
+    refine ⟨fun hcov => ?_, fun ⟨π, h⟩ v => ⟨π.symm v, by simp [← h]⟩⟩
+    choose sec hsec using hcov
+    have hbij : Function.Bijective sec := Finite.injective_iff_bijective.1 fun v v' h =>
+      Option.some_injective _ ((hsec v).symm.trans ((congrArg ℓ h).trans (hsec v')))
+    refine ⟨(Equiv.ofBijective sec hbij).symm, funext fun p => ?_⟩
+    obtain ⟨v, rfl⟩ := hbij.2 p
+    rw [hsec v]
+    exact congrArg some ((Equiv.ofBijective sec hbij).symm_apply_apply v)
+  rw [himage, Finset.sum_image fun _ _ _ _ h =>
+      Equiv.ext fun p => Option.some_injective _ (congrFun h p),
+    Matrix.permanent, ← Equiv.sum_comp (Equiv.inv (Equiv.Perm κ))]
+  exact Finset.sum_congr rfl fun π _ => by rw [← Equiv.prod_comp π]; simp
 
 /-- Expanding a product of `(f i - c * g i)` over Boolean choices pulls out `(-c)` to the number of
 true bits. -/
@@ -187,14 +154,11 @@ theorem prod_sub_mul_eq_sum {R : Type*} [CommRing R] {n : ℕ} (f g : Fin n → 
   have h (w : Fin n → Bool) :
       (∏ i, if w i then -(c * g i) else f i) =
         (-c) ^ (List.ofFn w).countP id * ∏ i, if w i then g i else f i := by
-    calc
-      _ = ∏ i, (if w i then -c else 1) * (if w i then g i else f i) := by
-        apply Finset.prod_congr rfl
-        intro i _
-        cases w i <;> simp
-      _ = _ := by
-        rw [Finset.prod_mul_distrib, Finset.prod_ite]
-        simp only [Finset.prod_const, one_pow, mul_one, List.countP_ofFn, id_eq]
+    rw [show (∏ i, if w i then -(c * g i) else f i) =
+          ∏ i, (if w i then -c else 1) * (if w i then g i else f i) from
+        Finset.prod_congr rfl fun i _ => by cases w i <;> simp,
+      Finset.prod_mul_distrib, Finset.prod_ite]
+    simp [List.countP_ofFn]
   simp_rw [← h]
   rw [← Fintype.prod_sum (fun (i : Fin n) (b : Bool) => if b then -(c * g i) else f i)]
   simp [sub_eq_add_neg, add_comm]

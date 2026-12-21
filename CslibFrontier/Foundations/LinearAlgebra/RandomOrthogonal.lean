@@ -13,16 +13,9 @@ public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.ZMod.Defs
 import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.DotProductSpan
-import CslibFrontier.Tactic.RealLog
-import Mathlib.Algebra.Order.Field.Basic
-import Mathlib.Data.ZMod.Basic
 import Mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Card
-import Mathlib.LinearAlgebra.Matrix.ToLin
 import Mathlib.LinearAlgebra.BilinearForm.Orthogonal
-import Mathlib.LinearAlgebra.Matrix.DotProduct
-import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 import Mathlib.Algebra.Field.ZMod
-import Mathlib.LinearAlgebra.Dimension.DivisionRing
 
 /-!
 # Random vectors orthogonal to a fixed string determine it
@@ -71,19 +64,12 @@ private theorem prod_one_sub_inv_two_pow_ge (m : ℕ) (hm : 1 ≤ m) :
   | base => norm_num
   | succ m hm ih =>
     rw [prod_range_succ]
-    have hp : (0 : ℝ) ≤ 1 - 1 / 2 ^ (m + 1) := by
-      rw [sub_nonneg, div_le_one (by positivity)]
-      exact one_le_pow₀ (by norm_num)
     have hy : (1 : ℝ) / 2 ^ (m + 1) ≤ 1 / 4 := by
-      have : (1 : ℝ) ≤ m := by exact_mod_cast hm
-      real_log
-    calc 1 / 4 + 1 / (2 : ℝ) ^ (m + 1 + 1)
-        ≤ (1 / 4 + 1 / 2 ^ (m + 1)) * (1 - 1 / 2 ^ (m + 1)) := by
-          have h2 : (1 : ℝ) / 2 ^ (m + 1 + 1) = 1 / 2 ^ (m + 1) / 2 := by
-            rw [pow_succ]; field_simp
-          rw [h2]
-          nlinarith [hy, show (0 : ℝ) ≤ 1 / 2 ^ (m + 1) by positivity]
-      _ ≤ _ := mul_le_mul_of_nonneg_right ih hp
+      rw [one_div, one_div, inv_le_inv₀ (by positivity) (by norm_num)]
+      exact (by norm_num : (4 : ℝ) = 2 ^ 2) ▸ pow_le_pow_right₀ (by norm_num) (by omega)
+    have h2 : (1 : ℝ) / 2 ^ (m + 1 + 1) = 1 / 2 ^ (m + 1) / 2 := by rw [pow_succ]; field_simp
+    refine le_trans (by rw [h2]; nlinarith [show (0 : ℝ) ≤ 1 / 2 ^ (m + 1) by positivity])
+      (mul_le_mul_of_nonneg_right ih (by linarith))
 
 /-- `∏_{i < m} (1 - 2^i / 2^m) ≥ 1 / 4`: the fraction of linearly independent `m`-tuples in an
 `m`-dimensional space over `GF(2)`. -/
@@ -91,16 +77,13 @@ private theorem one_div_four_le_prod_one_sub (m : ℕ) :
     (1 / 4 : ℝ) ≤ ∏ i ∈ range m, (1 - (2 : ℝ) ^ i / 2 ^ m) := by
   rcases Nat.eq_zero_or_pos m with rfl | hm
   · norm_num
-  have h : ∏ i ∈ range m, (1 - (2 : ℝ) ^ i / 2 ^ m) =
-      ∏ j ∈ range m, (1 - 1 / (2 : ℝ) ^ (j + 1)) := by
-    rw [← prod_range_reflect]
-    refine prod_congr rfl fun j hj => ?_
-    have hj := mem_range.1 hj
-    congr 1
-    rw [div_eq_div_iff (by positivity) (by positivity), one_mul, ← pow_add]
-    congr 1
-    omega
-  rw [h]
+  rw [← prod_range_reflect,
+    show ∏ j ∈ range m, (1 - (2 : ℝ) ^ (m - 1 - j) / 2 ^ m) =
+        ∏ j ∈ range m, (1 - 1 / (2 : ℝ) ^ (j + 1)) from
+      prod_congr rfl fun j hj => by
+        have := mem_range.1 hj
+        congr 1; rw [div_eq_div_iff (by positivity) (by positivity), one_mul, ← pow_add]
+        congr 1; omega]
   exact le_trans (le_add_of_nonneg_right (by positivity)) (prod_one_sub_inv_two_pow_ge m hm)
 
 variable {n : ℕ}
@@ -136,10 +119,11 @@ private theorem finrank_orth {a : Fin n → ZMod 2} (ha : a ≠ 0) :
 /-- A string orthogonal to every string orthogonal to a nonzero `a` lies in `span {a} = {0, a}`. -/
 private theorem eq_zero_or_eq_of_forall_mem_orth {a w : Fin n → ZMod 2}
     (hw : ∀ v ∈ orth a, v ⬝ᵥ w = 0) : w = 0 ∨ w = a := by
-  have hw' : w ∈ (dotForm n).orthogonal (orth a) := LinearMap.BilinForm.mem_orthogonal_iff.2 hw
-  rw [orth, LinearMap.BilinForm.orthogonal_orthogonal nondegenerate_dotForm isRefl_dotForm,
-    Submodule.mem_span_singleton] at hw'
-  obtain ⟨c, rfl⟩ := hw'
+  have hw' : w ∈ ZMod 2 ∙ a := by
+    rw [← LinearMap.BilinForm.orthogonal_orthogonal (W := ZMod 2 ∙ a)
+      nondegenerate_dotForm isRefl_dotForm]
+    exact LinearMap.BilinForm.mem_orthogonal_iff.2 hw
+  obtain ⟨c, rfl⟩ := Submodule.mem_span_singleton.1 hw'
   rcases (by decide : ∀ c : ZMod 2, c = 0 ∨ c = 1) c with rfl | rfl <;> simp
 
 /-- **Arora–Barak, Exercise 20.5** (web draft 2007-01-08, p. 431/447), with the hypothesis
@@ -153,46 +137,40 @@ theorem one_div_four_le_card_determines_div_card {a : Fin n → ZMod 2} (ha : a 
           (∀ i, y i ⬝ᵥ a = 0) ∧ ∀ w, (∀ i, y i ⬝ᵥ w = 0) → w = 0 ∨ w = a} : ℝ) /
         #{y : Fin (n - 1) → Fin n → ZMod 2 | ∀ i, y i ⬝ᵥ a = 0} := by
   classical
-  set K := orth a
   have hK := finrank_orth ha
-  -- the uniform space: tuples of vectors of `K`
   have hall : #{y : Fin (n - 1) → Fin n → ZMod 2 | ∀ i, y i ⬝ᵥ a = 0} =
       (2 ^ (n - 1)) ^ (n - 1) := by
     rw [show ({y : Fin (n - 1) → Fin n → ZMod 2 | ∀ i, y i ⬝ᵥ a = 0} : Finset _) =
       Fintype.piFinset fun _ => {v : Fin n → ZMod 2 | v ⬝ᵥ a = 0} from Finset.ext fun _ => by simp,
       Fintype.card_piFinset, prod_const, card_univ, Fintype.card_fin,
       Finset.card_filter_dotProduct_eq ha 0, ZMod.card, Fintype.card_fin]
-  -- the linearly independent tuples determine `a`
   have hgood : ∏ i : Fin (n - 1), (2 ^ (n - 1) - 2 ^ i.val) ≤
       #{y : Fin (n - 1) → Fin n → ZMod 2 |
         (∀ i, y i ⬝ᵥ a = 0) ∧ ∀ w, (∀ i, y i ⬝ᵥ w = 0) → w = 0 ∨ w = a} := by
-    have hli := card_linearIndependent (K := ZMod 2) (V := K) (k := n - 1) hK.ge
+    have hli := card_linearIndependent (K := ZMod 2) (V := orth a) (k := n - 1) hK.ge
     rw [ZMod.card, hK] at hli
     rw [← hli, Nat.card_eq_fintype_card, ← Fintype.card_coe]
     refine Fintype.card_le_of_injective (fun s => ⟨fun i => (s.val i : Fin n → ZMod 2),
       mem_filter.2 ⟨mem_univ _, fun i => mem_orth.1 (s.val i).property, fun w hw =>
-        eq_zero_or_eq_of_forall_mem_orth fun v hv => ?_⟩⟩) fun s t hst =>
-          Subtype.ext (funext fun i => Subtype.ext (congrFun (congrArg Subtype.val hst) i))
-    suffices ∀ x ∈ Submodule.span (ZMod 2) (Set.range s.val), (x : Fin n → ZMod 2) ⬝ᵥ w = 0 from
-      this ⟨v, hv⟩ (s.property.span_eq_top_of_card_eq_finrank' (by rw [Fintype.card_fin, hK]) ▸
-        Submodule.mem_top)
-    exact fun x hx => ForMathlib.dotProduct_eq_zero_of_mem_span_left
-      (Set.forall_mem_image.2 (Set.forall_mem_range.2 hw))
-      (Submodule.apply_mem_span_image_of_mem_span K.subtype hx)
+        eq_zero_or_eq_of_forall_mem_orth fun v hv =>
+          ForMathlib.dotProduct_eq_zero_of_mem_span_left
+            (Set.forall_mem_image.2 (Set.forall_mem_range.2 hw))
+            (Submodule.apply_mem_span_image_of_mem_span (orth a).subtype
+              (s.property.span_eq_top_of_card_eq_finrank' (by rw [Fintype.card_fin, hK]) ▸
+                Submodule.mem_top : (⟨v, hv⟩ : orth a) ∈ _))⟩⟩)
+      fun _ _ hst =>
+        Subtype.ext (funext fun i => Subtype.ext (congrFun (congrArg Subtype.val hst) i))
+  have hmul : ∏ i ∈ range (n - 1), ((2 ^ (n - 1) - 2 ^ i : ℕ) : ℝ) =
+      (∏ i ∈ range (n - 1), (1 - (2 : ℝ) ^ i / 2 ^ (n - 1))) * ((2 : ℝ) ^ (n - 1)) ^ (n - 1) := by
+    rw [show ((2 : ℝ) ^ (n - 1)) ^ (n - 1) = ∏ _i ∈ range (n - 1), (2 : ℝ) ^ (n - 1) by simp,
+      ← prod_mul_distrib]
+    refine prod_congr rfl fun i hi => ?_
+    rw [Nat.cast_sub (Nat.pow_le_pow_right (by norm_num) (mem_range.1 hi).le), Nat.cast_pow,
+      Nat.cast_pow, Nat.cast_ofNat, sub_mul, one_mul, div_mul_cancel₀ _ (by positivity)]
   rw [hall, le_div_iff₀ (by positivity)]
   refine le_trans ?_ (Nat.cast_le.2 hgood)
-  rw [Nat.cast_prod, Fin.prod_univ_eq_prod_range (fun i => ((2 ^ (n - 1) - 2 ^ i : ℕ) : ℝ))]
-  have hprod : ∏ i ∈ range (n - 1), ((2 ^ (n - 1) - 2 ^ i : ℕ) : ℝ) =
-      (∏ i ∈ range (n - 1), (1 - (2 : ℝ) ^ i / 2 ^ (n - 1))) * ((2 : ℝ) ^ (n - 1)) ^ (n - 1) := by
-    rw [show ((2 : ℝ) ^ (n - 1)) ^ (n - 1) = ∏ _i ∈ range (n - 1), (2 : ℝ) ^ (n - 1) by
-      rw [prod_const, card_range], ← prod_mul_distrib]
-    refine prod_congr rfl fun i hi => ?_
-    rw [Nat.cast_sub (Nat.pow_le_pow_right (by norm_num) (mem_range.1 hi).le)]
-    field_simp
-    push_cast
-    ring
-  rw [hprod]
-  push_cast
+  rw [Nat.cast_prod, Fin.prod_univ_eq_prod_range (fun i => ((2 ^ (n - 1) - 2 ^ i : ℕ) : ℝ)),
+    hmul, Nat.cast_pow, Nat.cast_pow, Nat.cast_ofNat]
   exact mul_le_mul_of_nonneg_right (one_div_four_le_prod_one_sub _) (by positivity)
 
 end Cslib.LinearAlgebra
