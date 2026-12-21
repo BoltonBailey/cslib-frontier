@@ -21,6 +21,7 @@ memory left by the first.
 
 * `Code.followedBy`: run the first program in the low bank, then the second in the high bank.
 * `Data.banks`: the starting state, with the first program's state and the second bank's registers.
+* `ExecWithin.banks_left` and `ExecWithin.banks_right` lift one stage at a time.
 * `ExecWithin.followedBy`: the two stage clocks add, and the high bank of the final state is the
   second program's result.
 -/
@@ -39,6 +40,32 @@ def Code.followedBy (a : Code B r) (b : Code B s) : Code B (r + s) :=
 def Data.banks (x : Data r) (regs : Fin s → ℕ) : Data (r + s) :=
   ⟨Fin.addCases x.regs regs, x.mem⟩
 
+/-- A low-bank program updates the shared memory and preserves every high register. -/
+theorem ExecWithin.banks_left {w T : ℕ} {a : Code B r} {x y : Data r}
+    (h : ExecWithin w a x y T) (regs : Fin s → ℕ) :
+    ExecWithin w (a.rename (Fin.castAdd s)) (x.banks regs) (y.banks regs) T := by
+  have view : (x.banks regs).comap (Fin.castAdd s) = x :=
+    Data.ext (funext fun _ => by simp only [Data.comap_regs, Data.banks, Fin.addCases_left]) rfl
+  have frame : y.extend (Fin.castAdd s) (x.banks regs) = y.banks regs := by
+    refine Data.ext (funext (Fin.addCases (m := r) (n := s) (fun j => ?_) (fun j => ?_))) rfl
+    · rw [Data.extend_regs_of_eq (Fin.castAdd_injective r s) _ _ j _ rfl]
+      simp only [Data.banks, Fin.addCases_left]
+    · rw [Data.extend_regs_of_forall_ne y _ _ (fun k eq =>
+        (Nat.ne_of_lt (Nat.lt_add_right j.val k.isLt)) (congrArg Fin.val eq))]
+      simp only [Data.banks, Fin.addCases_right]
+  rw [← view] at h
+  exact frame ▸ h.rename (Fin.castAdd_injective r s)
+
+/-- Lift a high-bank execution that starts with the shared memory of the low bank. -/
+theorem ExecWithin.banks_right {w T : ℕ} {b : Code B s} {v : Data s}
+    (x : Data r) (regs : Fin s → ℕ) (h : ExecWithin w b ⟨regs, x.mem⟩ v T) :
+    ExecWithin w (b.rename (Fin.natAdd r)) (x.banks regs)
+      (v.extend (Fin.natAdd r) (x.banks regs)) T := by
+  have view : (x.banks regs).comap (Fin.natAdd r) = (⟨regs, x.mem⟩ : Data s) :=
+    Data.ext (funext fun _ => by simp only [Data.comap_regs, Data.banks, Fin.addCases_right]) rfl
+  rw [← view] at h
+  exact h.rename (Fin.natAdd_injective s r)
+
 /-- If `b` starts from the memory left by `a`, the high bank of the final state is the result
 of `b`, and the clocks add. -/
 theorem ExecWithin.followedBy {w T U : ℕ} {a : Code B r} {b : Code B s}
@@ -46,26 +73,8 @@ theorem ExecWithin.followedBy {w T U : ℕ} {a : Code B r} {b : Code B s}
     (hMem : u.mem = y.mem) :
     ∃ z, ExecWithin w (a.followedBy b) (x.banks u.regs) z (T + U) ∧
       z.comap (Fin.natAdd r) = v := by
-  let p := x.banks u.regs
-  let q := y.extend (Fin.castAdd s) p
-  have l : (Fin.castAdd s : Fin r → Fin (r + s)).Injective := Fin.castAdd_injective _ _
-  have h : (Fin.natAdd r : Fin s → Fin (r + s)).Injective := Fin.natAdd_injective _ _
-  have pView : p.comap (Fin.castAdd s) = x := by
-    apply Data.ext
-    · funext j
-      simp only [p, Data.banks, Data.comap_regs, Fin.addCases_left]
-    · rfl
-  have qView : q.comap (Fin.natAdd r) = u := by
-    apply Data.ext
-    · funext j
-      rw [Data.comap_regs, Data.extend_regs_of_forall_ne y p _]
-      · simp only [p, Data.banks, Fin.addCases_right]
-      · intro i same
-        have eq : i.val = r + j.val := congrArg Fin.val same
-        have := i.isLt
-        omega
-    · exact hMem.symm
-  exact ⟨v.extend (Fin.natAdd r) q, ((pView.symm ▸ hA).rename l).seq
-    ((qView.symm ▸ hB).rename h), Data.comap_extend h _ _⟩
+  have h : ExecWithin w b ⟨u.regs, y.mem⟩ v U := by rwa [← hMem]
+  exact ⟨_, (hA.banks_left u.regs).seq (h.banks_right y u.regs),
+    Data.comap_extend (Fin.natAdd_injective s r) _ _⟩
 
 end Cslib.WordRAM

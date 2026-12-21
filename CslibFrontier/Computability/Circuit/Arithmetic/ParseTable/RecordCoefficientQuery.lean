@@ -76,44 +76,12 @@ private abbrev high (r s : ℕ) (i : Fin s) : Fin (r + s) := Fin.natAdd r i
 
 private def withMem {r : ℕ} (a : Data r) (mem : ℕ → ℕ) : Data r := ⟨a.regs, mem⟩
 
-private theorem join_low {r s : ℕ} (a : Data r) (b : Data s) :
-    (a.banks b.regs).comap (low r s) = a :=
-  Data.ext (funext fun _ => by simp only [Data.comap_regs, Data.banks, Fin.addCases_left]) rfl
-
-private theorem join_high {r s : ℕ} (a : Data r) (b : Data s) :
-    (a.banks b.regs).comap (high r s) = withMem b a.mem :=
-  Data.ext (funext fun _ => by
-    simp only [Data.comap_regs, Data.banks, withMem, Fin.addCases_right]) rfl
-
-private theorem join_extend_low {r s : ℕ} (a a' : Data r) (b : Data s) :
-    a'.extend (low r s) (a.banks b.regs) = a'.banks b.regs := by
-  refine Data.ext (funext (Fin.addCases (m := r) (n := s) (fun j => ?_) (fun j => ?_))) rfl
-  · rw [Data.extend_regs_of_eq (Fin.castAdd_injective r s) _ _ j _ rfl]
-    simp only [Data.banks, Fin.addCases_left]
-  · rw [Data.extend_regs_of_forall_ne a' _ _]
-    · simp only [Data.banks, Fin.addCases_right]
-    · intro k
-      exact Fin.castAdd_ne_natAdd k j
-
 private theorem join_fits {r s w : ℕ} (a : Data r) (b : Data s)
     (ha : ∀ i, Fits w (a.regs i)) (hb : ∀ i, Fits w (b.regs i)) (i : Fin (r + s)) :
     Fits w ((a.banks b.regs).regs i) :=
   Fin.addCases (m := r) (n := s) (motive := fun j => Fits w ((a.banks b.regs).regs j))
     (by simpa only [Data.banks, Fin.addCases_left] using ha)
     (by simpa only [Data.banks, Fin.addCases_right] using hb) i
-
-private theorem exec_low {w r s t : ℕ} {c : Code .exact r} {a a' : Data r} (b : Data s)
-    (h : ExecWithin w c a a' t) :
-    ExecWithin w (c.rename (low r s)) (a.banks b.regs) (a'.banks b.regs) t := by
-  rw [← join_low a b] at h
-  simpa only [join_extend_low] using h.rename (Fin.castAdd_injective r s)
-
-private theorem exec_high {w r s t : ℕ} {c : Code .exact s} {a : Data r} {b b' : Data s}
-    (h : ExecWithin w c (withMem b a.mem) b' t) :
-    ExecWithin w (c.rename (high r s)) (a.banks b.regs)
-      (b'.extend (high r s) (a.banks b.regs)) t := by
-  rw [← join_high a b] at h
-  exact h.rename (Fin.natAdd_injective s r)
 
 private def tallyCompare : Code .exact 31 :=
   addressTallyCode.followedBy ArrayCompare.code
@@ -293,10 +261,12 @@ theorem exec {w s n rows p : ℕ} (L : Layout) (h : L.Valid w s n rows p)
     let y := b.extend (high 37 35) (a.banks d.regs)
     have hout : y.regs verdict = b.regs (tailReg ArrayCompare.verdict) :=
       Data.extend_regs_of_eq (Fin.natAdd_injective 35 37) _ _ _ _ rfl
-    have ht := (exec_high (a := a) (b := d) (by rwa [tailInput_withMem, ← hlen])).branch_pos
+    rw [← tailInput_withMem L s n xs.length mem a.mem] at hb
+    rw [hlen] at hb
+    have ht := (hb.banks_right a d.regs).branch_pos
       (neg := reject) (hTest.mpr hgood)
     have hsum := toFinsupp_flattenRecords records
-    refine ⟨y, ((exec_low d ha).seq ht).mono (by omega), hout ▸ hbit,
+    refine ⟨y, ((ha.banks_left d.regs).seq ht).mono (by omega), hout ▸ hbit,
       by rw [hout, hbv, hsum, and_iff_right hgood],
       fun _ i => (hhist i).trans (DFunLike.congr_fun hsum i), fun hb => (hb hgood).elim,
       fun j hj₁ hj₂ hj₃ => (hframe' j (hlen ▸ hj₂) hj₃).trans (hframe j hj₁)⟩
@@ -304,7 +274,7 @@ theorem exec {w s n rows p : ℕ} (L : Layout) (h : L.Valid w s n rows p)
     have hneg := (ExecWithin.copy : ExecWithin w reject (a.banks d.regs) y 1).branch_neg
       (pos := tailCode.rename (high 37 35)) (fun hg => hgood (hTest.mp hg))
     have hy : y.regs verdict = 0 := by simp only [y, Data.set_regs, Function.update_self]
-    refine ⟨y, ((exec_low d ha).seq hneg).mono (by omega), by omega,
+    refine ⟨y, ((ha.banks_left d.regs).seq hneg).mono (by omega), by omega,
       by simp [hy, hgood], fun hg => (hgood hg).elim, fun _ => hframe, fun j hj _ _ => hframe j hj⟩
 
 end Cslib.Circuits.Arithmetic.ParseTable.RecordWords.CoefficientQuery
