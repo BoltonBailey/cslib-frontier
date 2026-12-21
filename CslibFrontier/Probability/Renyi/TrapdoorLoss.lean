@@ -401,14 +401,8 @@ verified; cf. [JacksonMiller2026], Lemma 4, p. 13, with exact exponent `1 / (α 
 theorem renyiDiv_le_log_prestRenyiBound {α δ : ℝ} (hα : 1 < α) (hδ0 : 0 ≤ δ) (hδ1 : δ < 1)
     {p q : PMF X} (hlo : ∀ x, ENNReal.ofReal (1 - δ) * q x ≤ p x)
     (hhi : ∀ x, p x ≤ ENNReal.ofReal (1 + δ) * q x) :
-    PMF.renyiDiv α p q ≤ ENNReal.ofReal (Real.log (prestRenyiBound α δ) / (α - 1)) := by
-  have h1 : 1 ≤ prestRenyiBound α δ := one_le_prestRenyiBound hα hδ1
-  have hpos : 0 < prestRenyiBound α δ := zero_lt_one.trans_le h1
-  have hε : 0 ≤ Real.log (prestRenyiBound α δ) / (α - 1) :=
-    div_nonneg (Real.log_nonneg h1) (sub_pos.mpr hα).le
-  rw [PMF.renyiDiv_le_ofReal_iff hα p q hε, mul_div_cancel₀ _ (sub_pos.mpr hα).ne',
-    Real.exp_log hpos]
-  exact renyiMoment_le_prestRenyiBound hα hδ0 hδ1 hlo hhi
+    PMF.renyiDiv α p q ≤ ENNReal.ofReal (Real.log (prestRenyiBound α δ) / (α - 1)) :=
+  PMF.renyiDiv_le_of_renyiMoment_le_ofReal hα (renyiMoment_le_prestRenyiBound hα hδ0 hδ1 hlo hhi)
 
 end RelativeErrorBound
 

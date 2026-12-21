@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Cslib.Probability.PMF
 public import CslibFrontier.Probability.FDivergence
 public import CslibFrontier.Probability.HockeyStick
+public import CslibFrontier.Probability.Product
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.ENNRealToReal
@@ -56,10 +57,12 @@ neither an `α → 1` limit theorem nor an `α = ∞` max-divergence endpoint. F
   `efDiv (fun t => t ^ α) ⊤`.
 * `Cslib.Probability.PMF.one_le_renyiMoment`, `Cslib.Probability.PMF.renyiDiv_self`:
   `1 ≤ renyiMoment α p q` for `1 < α` and `D_α(p ‖ p) = 0`.
-* `Cslib.Probability.PMF.renyiDiv_le_ofReal_iff`: finite-bound characterization
-  `renyiDiv α p q ≤ ofReal ε ↔ renyiMoment α p q ≤ ofReal (exp ((α - 1) ε))`.
+* `Cslib.Probability.PMF.renyiDiv_le_ofReal_iff`,
+  `Cslib.Probability.PMF.renyiDiv_le_of_renyiMoment_le_ofReal`: finite-bound characterization and
+  moment-to-divergence bridge.
 * `Cslib.Probability.PMF.renyiMoment_bind_le`, `Cslib.Probability.PMF.renyiDiv_bind_le`,
-  `Cslib.Probability.PMF.renyiDiv_map_le`: data-processing / post-processing inequalities.
+  `Cslib.Probability.PMF.renyiDiv_map_le`, `Cslib.Probability.PMF.renyiDiv_pi_of_eq_of_ne`:
+  data-processing / post-processing inequalities and single-coordinate product invariance.
 * `Cslib.Probability.PMF.renyiDiv_bind_pair_le`: adaptive two-stage sequential composition
   [Mironov2017, Proposition 1].
 * `Cslib.Probability.PMF.hockeyStick_le_of_renyiDiv_le`: conversion from Rényi divergence to
@@ -214,6 +217,20 @@ theorem renyiDiv_le_ofReal_iff {α ε : ℝ} (hα : 1 < α) (p q : PMF X) (hε :
       Real.log_le_iff_le_exp hM0, ← ENNReal.ofReal_le_ofReal_iff (Real.exp_pos _).le,
       ENNReal.ofReal_toReal htop]
 
+/-- **Moment-to-divergence bridge**: if `1 < α` and `renyiMoment α p q ≤ ENNReal.ofReal M`,
+then `renyiDiv α p q ≤ ENNReal.ofReal (Real.log M / (α - 1))`. The lower bound `1 ≤ M` follows
+automatically from `one_le_renyiMoment`. -/
+theorem renyiDiv_le_of_renyiMoment_le_ofReal {α M : ℝ} (hα : 1 < α) {p q : PMF X}
+    (hmom : renyiMoment α p q ≤ ENNReal.ofReal M) :
+    renyiDiv α p q ≤ ENNReal.ofReal (Real.log M / (α - 1)) := by
+  have hM1 : 1 ≤ M := by
+    by_contra hlt
+    exact ((ENNReal.ofReal_lt_ofReal_iff zero_lt_one).mpr (not_le.mp hlt)).not_ge
+      (ENNReal.ofReal_one.symm ▸ (one_le_renyiMoment hα p q).trans hmom)
+  rw [renyiDiv_le_ofReal_iff hα p q (div_nonneg (Real.log_nonneg hM1) (sub_pos.mpr hα).le),
+    mul_div_cancel₀ _ (sub_pos.mpr hα).ne', Real.exp_log (zero_lt_one.trans_le hM1)]
+  exact hmom
+
 /-- **Data-processing inequality** for `renyiMoment` [Mironov2017, Section III]: for `1 ≤ α`,
 applying a Markov kernel `K : X → PMF Y` cannot increase `renyiMoment α`. -/
 theorem renyiMoment_bind_le {α : ℝ} (hα : 1 ≤ α) (p q : PMF X) (K : X → PMF Y) :
@@ -240,6 +257,25 @@ theorem renyiDiv_map_le {α : ℝ} (hα : 1 < α) (p q : PMF X) (f : X → Y) :
   rw [← _root_.PMF.bind_pure_comp, ← _root_.PMF.bind_pure_comp]
   exact renyiDiv_bind_le hα p q _
 
+/-- **Single-coordinate product invariance**: if two finite independent product distributions
+`pi p` and `pi q` agree on every coordinate other than `i`, their order-`α` Rényi divergence
+equals `renyiDiv α (p i) (q i)`. -/
+theorem renyiDiv_pi_of_eq_of_ne {ι : Type*} [Fintype ι]
+    {β : ι → Type*} [∀ i, Finite (β i)] {α : ℝ} (hα : 1 < α)
+    {p q : ∀ i, PMF (β i)} {i : ι} (heq : ∀ j, j ≠ i → p j = q j) :
+    renyiDiv α (pi p) (pi q) = renyiDiv α (p i) (q i) := by
+  classical
+  refine le_antisymm ?_ ?_
+  · have hq : q = Function.update p i (q i) := funext fun j => by
+      rcases eq_or_ne j i with rfl | hji
+      · exact (Function.update_self j (q j) p).symm
+      · exact (heq j hji).symm.trans (Function.update_of_ne hji (q i) p).symm
+    have hR := pi_bind_update (Function.update p i (q i)) i
+    simp only [Function.update_self, Function.update_idem] at hR
+    conv_lhs => rw [hq, ← pi_bind_update p i, ← hR]
+    exact renyiDiv_bind_le hα (p i) (q i) _
+  · simpa only [pi_map_eval] using renyiDiv_map_le hα (pi p) (pi q) (fun v => v i)
+
 /-- **Adaptive sequential composition** for Rényi divergence [Mironov2017, Proposition 1]: if
 `K x` and `L x` have Rényi divergence at most `B` for every `x ∈ p.support`, then the joint
 distributions `(x, y)` have Rényi divergence at most `renyiDiv α p q + B`. -/
@@ -254,14 +290,11 @@ theorem renyiDiv_bind_pair_le {α : ℝ} (hα : 1 < α) (p q : PMF X) {K L : X �
   · simp [hB_top]
   set ε₁ : ℝ := (renyiDiv α p q).toReal
   set ε₂ : ℝ := B.toReal
-  have hε₁_nn : 0 ≤ ε₁ := ENNReal.toReal_nonneg
-  have hε₂_nn : 0 ≤ ε₂ := ENNReal.toReal_nonneg
-  have hp_eq : renyiDiv α p q = ENNReal.ofReal ε₁ := (ENNReal.ofReal_toReal hp_top).symm
-  have hB_eq : B = ENNReal.ofReal ε₂ := (ENNReal.ofReal_toReal hB_top).symm
   have hmom₁ : renyiMoment α p q ≤ ENNReal.ofReal (Real.exp ((α - 1) * ε₁)) :=
-    (renyiDiv_le_ofReal_iff hα p q hε₁_nn).mp (le_of_eq hp_eq)
-  rw [hp_eq, hB_eq, ← ENNReal.ofReal_add hε₁_nn hε₂_nn,
-    renyiDiv_le_ofReal_iff hα _ _ (add_nonneg hε₁_nn hε₂_nn)]
+    (renyiDiv_le_ofReal_iff hα p q ENNReal.toReal_nonneg).mp (ENNReal.ofReal_toReal hp_top).ge
+  rw [← ENNReal.ofReal_toReal hp_top, ← ENNReal.ofReal_toReal hB_top,
+    ← ENNReal.ofReal_add ENNReal.toReal_nonneg ENNReal.toReal_nonneg,
+    renyiDiv_le_ofReal_iff hα _ _ (add_nonneg ENNReal.toReal_nonneg ENNReal.toReal_nonneg)]
   have hPQ (r : PMF X) (M : X → PMF Y) :
       ((r.bind fun x => (M x).bind fun y => _root_.PMF.pure (x, y) : PMF (X × Y)) :
         X × Y → ℝ≥0∞) = fun z => r z.1 * M z.1 z.2 :=
@@ -273,7 +306,8 @@ theorem renyiDiv_bind_pair_le {α : ℝ} (hα : 1 < α) (p q : PMF X) {K L : X �
       ≤ ∑' x, p x * (p x / q x) ^ (α - 1) * ENNReal.ofReal (Real.exp ((α - 1) * ε₂)) := by
         simp_rw [mul_assoc]
         exact tsum_mul_mono_support p fun x hx => mul_le_mul_right
-          ((renyiDiv_le_ofReal_iff hα (K x) (L x) hε₂_nn).mp (hB_eq ▸ hKL x hx)) _
+          ((renyiDiv_le_ofReal_iff hα (K x) (L x) ENNReal.toReal_nonneg).mp
+            ((hKL x hx).trans_eq (ENNReal.ofReal_toReal hB_top).symm)) _
     _ = renyiMoment α p q * ENNReal.ofReal (Real.exp ((α - 1) * ε₂)) := by
         rw [ENNReal.tsum_mul_right, renyiMoment]
     _ ≤ ENNReal.ofReal (Real.exp ((α - 1) * ε₁)) *

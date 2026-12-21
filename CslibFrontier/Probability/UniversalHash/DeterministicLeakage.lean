@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 public import CslibFrontier.Probability.UniversalHash
+import CslibFrontier.Probability.MinEntropy.LeftoverHash
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.RestrictSupport
 import CslibFrontier.Probability.StatisticalDistance.TotalVariation
@@ -116,38 +117,6 @@ with an independent uniform output `u ← Output`. -/
   (PMF.uniformOfFintype Input).bind fun x =>
     seed.bind fun s => (PMF.uniformOfFintype Output).map fun u => (f x, s, u)
 
-/-- The conditional joint law built from conditioning `(f x, x)` on `f x` coincides with
-`uniformMapSeededHash f seed hash`. -/
-private theorem conditional_seededHash_eq_uniformMapSeededHash {Seed Input Output Side : Type*}
-    [Fintype Input] [Nonempty Input] (f : Input → Side) (seed : PMF Seed)
-    (hash : Seed → Input → Output) :
-    let joint : PMF (Side × Input) := (PMF.uniformOfFintype Input).map fun x => (f x, x)
-    (joint.map Prod.fst).bind
-        (fun y => (seededHash seed (PMF.conditionalSnd joint y) hash).map (y, ·)) =
-      uniformMapSeededHash f seed hash := by
-  intro joint
-  have hstep :
-      (joint.map Prod.fst).bind
-          (fun y => (seededHash seed (PMF.conditionalSnd joint y) hash).map (y, ·)) =
-        ((joint.map Prod.fst).bind fun y => (PMF.conditionalSnd joint y).map (y, ·)).bind
-          (fun p => seed.map fun s => (p.1, s, hash s p.2)) := by
-    rw [PMF.bind_bind]
-    simp only [seededHash_eq_bind, PMF.map_bind, PMF.bind_map, PMF.map_comp, Function.comp_def]
-  rw [hstep, PMF.bind_conditionalSnd joint]
-  simp only [joint, uniformMapSeededHash, PMF.bind_map, Function.comp_def]
-
-/-- The ideal conditional joint law coincides with `uniformMapSeededUniform f seed`. -/
-private theorem conditional_uniform_eq_uniformMapSeededUniform {Seed Input Output Side : Type*}
-    [Fintype Input] [Nonempty Input] [Fintype Output] [Nonempty Output]
-    (f : Input → Side) (seed : PMF Seed) :
-    let joint : PMF (Side × Input) := (PMF.uniformOfFintype Input).map fun x => (f x, x)
-    (joint.map Prod.fst).bind
-        (fun y => (seed.bind fun s => (PMF.uniformOfFintype Output).map (s, ·)).map (y, ·)) =
-      uniformMapSeededUniform f seed := by
-  intro joint
-  simp only [joint, uniformMapSeededUniform, PMF.map_comp, PMF.bind_map, PMF.map_bind,
-    Function.comp_def]
-
 /-- **Conditional leftover hash lemma for deterministic leakage of a uniform source.**
 For any `f : Input → Side` and any two-universal hash family `hash : Seed → Input → Output` under
 `seed`, `(f x, s, hash s x)` for uniform `x ← Input` and independent `s ← seed` is within
@@ -162,11 +131,10 @@ theorem IsTwoUniversal.leftover_hash_uniform_map {Seed Input Output Side : Type*
       Real.sqrt ((Fintype.card Output : ℝ) * (Finset.univ.image f).card / Fintype.card Input) /
         2 := by
   let joint : PMF (Side × Input) := (PMF.uniformOfFintype Input).map fun x => (f x, x)
-  have hlhl := hhash.leftover_hash_conditional (joint.map Prod.fst) (PMF.conditionalSnd joint)
-  rw [conditional_seededHash_eq_uniformMapSeededHash f seed hash,
-    conditional_uniform_eq_uniformMapSeededUniform f seed,
-    avg_collisionProbability_conditionalSnd_uniform_map f, ← mul_div_assoc] at hlhl
-  exact hlhl
+  have hlhl := hhash.leftover_hash_joint joint
+  rw [avg_collisionProbability_conditionalSnd_uniform_map f, ← mul_div_assoc] at hlhl
+  simpa only [joint, uniformMapSeededHash, uniformMapSeededUniform, PMF.map_comp,
+    PMF.bind_map, PMF.map_bind, Function.comp_def] using hlhl
 
 /-- **Conditional leftover hash lemma for functions of bounded image size.**
 If `f : Input → Side` has image cardinality at most `L` and `hash : Seed → Input → Output` is
@@ -178,12 +146,8 @@ theorem IsTwoUniversal.leftover_hash_of_card_image_le {Seed Input Output Side : 
     {seed : PMF Seed} {hash : Seed → Input → Output} (hhash : IsTwoUniversal seed hash)
     {f : Input → Side} {L : ℕ} (hcard : (Finset.univ.image f).card ≤ L) :
     dist (uniformMapSeededHash f seed hash) (uniformMapSeededUniform f seed) ≤
-      Real.sqrt ((Fintype.card Output : ℝ) * L / Fintype.card Input) / 2 := by
-  refine (hhash.leftover_hash_uniform_map f).trans ?_
-  have hle : (Fintype.card Output : ℝ) * (Finset.univ.image f).card / Fintype.card Input ≤
-      (Fintype.card Output : ℝ) * L / Fintype.card Input := by
-    gcongr
-  exact div_le_div_of_nonneg_right (Real.sqrt_le_sqrt hle) (by norm_num)
+      Real.sqrt ((Fintype.card Output : ℝ) * L / Fintype.card Input) / 2 :=
+  (hhash.leftover_hash_uniform_map f).trans (by gcongr)
 
 /-- **Conditional leftover hash lemma in `CloseTo` form without finiteness on `Side` or `Seed`.**
 Factoring `f : Input → Side` through its finite image and restricting `seed : PMF Seed` to its
@@ -212,22 +176,8 @@ theorem IsTwoUniversal.closeTo_leftover_hash_uniform_map {Seed Input Output Side
   rw [hcard_eq] at hclose'
   let proj : {y : Side // y ∈ Finset.univ.image f} × {s : Seed // s ∈ seed.support} × Output →
       Side × Seed × Output := fun ⟨y, s, u⟩ => (y.val, s.val, u)
-  have hhash_eq :
-      (uniformMapSeededHash f' seed' (fun s => hash s.val)).map proj =
-        uniformMapSeededHash f seed hash := by
-    simp only [uniformMapSeededHash, PMF.map_bind, PMF.map_comp, Function.comp_def, f', proj]
-    congr 1 with x : 1
-    rw [show (fun s : {s : Seed // s ∈ seed.support} => (f x, s.val, hash s.val x)) =
-        (fun s => (f x, s, hash s x)) ∘ Subtype.val from rfl, ← PMF.map_comp, hmap_seed]
-  have hunif_eq :
-      (uniformMapSeededUniform f' seed').map proj = uniformMapSeededUniform f seed := by
-    simp only [uniformMapSeededUniform, PMF.map_bind, PMF.map_comp, Function.comp_def, f', proj]
-    congr 1 with x : 1
-    rw [show (fun s : {s : Seed // s ∈ seed.support} =>
-          (PMF.uniformOfFintype Output).map fun u => (f x, s.val, u)) =
-        (fun s => (PMF.uniformOfFintype Output).map fun u => (f x, s, u)) ∘ Subtype.val from rfl,
-      ← PMF.bind_map, hmap_seed]
-  simpa only [hhash_eq, hunif_eq] using hclose'.map proj
+  simpa only [← hmap_seed, uniformMapSeededHash, uniformMapSeededUniform, PMF.map_bind,
+    PMF.bind_map, PMF.map_comp, Function.comp_def, f', proj] using hclose'.map proj
 
 /-- **Conditional leftover hash lemma in `CloseTo` form for functions of bounded image size**,
 without requiring `[Fintype Side]` or `[Fintype Seed]`. -/
@@ -237,11 +187,7 @@ theorem IsTwoUniversal.closeTo_leftover_hash_of_card_image_le {Seed Input Output
     (hhash : IsTwoUniversal seed hash) {f : Input → Side} {L : ℕ}
     (hcard : (Finset.univ.image f).card ≤ L) :
     CloseTo (uniformMapSeededHash f seed hash) (uniformMapSeededUniform f seed)
-      (ENNReal.ofReal (Real.sqrt ((Fintype.card Output : ℝ) * L / Fintype.card Input) / 2)) := by
-  refine (hhash.closeTo_leftover_hash_uniform_map hseed f).mono (ENNReal.ofReal_le_ofReal ?_)
-  have hle : (Fintype.card Output : ℝ) * (Finset.univ.image f).card / Fintype.card Input ≤
-      (Fintype.card Output : ℝ) * L / Fintype.card Input := by
-    gcongr
-  exact div_le_div_of_nonneg_right (Real.sqrt_le_sqrt hle) (by norm_num)
+      (ENNReal.ofReal (Real.sqrt ((Fintype.card Output : ℝ) * L / Fintype.card Input) / 2)) :=
+  (hhash.closeTo_leftover_hash_uniform_map hseed f).mono (by gcongr)
 
 end Cslib.Probability

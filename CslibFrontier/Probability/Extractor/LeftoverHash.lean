@@ -13,7 +13,6 @@ import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Probability.MinEntropy.LeftoverHash
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealLog
-import Mathlib.Analysis.Convex.SpecificFunctions.Basic
 
 /-!
 # Strong extractors from universal hashing
@@ -137,19 +136,18 @@ theorem IsUniversalHash.isStrongExtractor_of_entropy_div
       rw [mul_add, mul_one, mul_inv_cancel₀ hδ.ne']
       linarith
     real_log [h_exp, hb, h1]
-  refine (hhash.isStrongExtractor (by finiteness) ((k : ℝ) / δ)).mono le_rfl ?_
+  intro source hsource
+  rw [bind_map_eq_seededHash, ← uniformOfFintype_prod]
   have hcard : (Fintype.card (BitString k) : ℝ) = (2 : ℝ) ^ k := by simp
-  rw [hcard, ENNReal.toReal_ofReal (by positivity)]
-  have hrad : (2 : ℝ) ^ k * (2 ^ (-((k : ℝ) / δ)) + (1 + δ) / 2 ^ k) - 1 =
-      2 ^ ((k : ℝ) - (k : ℝ) / δ) + δ := by
-    rw [mul_add, mul_div_cancel₀ _ (by positivity), ← Real.rpow_natCast,
-      ← Real.rpow_add (by norm_num)]
-    ring_nf
-  rw [hrad]
-  have hs := Real.sqrt_le_sqrt (show (2 : ℝ) ^ ((k : ℝ) - (k : ℝ) / δ) + δ ≤
-      2 ^ 2 * (2 * δ) by linarith)
-  rw [Real.sqrt_mul (by norm_num : (0 : ℝ) ≤ 2 ^ 2), Real.sqrt_sq (by norm_num : (0 : ℝ) ≤ 2)] at hs
-  linarith
+  have hhash' : IsUniversalHash (PMF.uniformOfFintype (BitString t)) hash
+      (ENNReal.ofReal ((1 + δ) / Fintype.card (BitString k))) := by
+    rwa [hcard]
+  refine (hhash'.leftover_hash_of_mass_le (by linarith) source
+    ((le_minEntropy_iff source).mp hsource)).trans ?_
+  rw [hcard, ← Real.rpow_natCast, ← Real.rpow_add two_pos, ← sub_eq_add_neg, div_le_iff₀ two_pos]
+  refine (Real.sqrt_le_sqrt (show (2 : ℝ) ^ ((k : ℝ) - (k : ℝ) / δ) + δ ≤
+      (2 * δ) * 2 ^ 2 by linarith)).trans_eq ?_
+  rw [Real.sqrt_mul (by positivity), Real.sqrt_sq zero_le_two]
 
 /-- Digest-first concatenation form of [AroraBarak07], Lemma 16.42 / Exercise 16.12.
 The first `k` bits are the digest and the last `t` bits reveal the uniform independent seed.

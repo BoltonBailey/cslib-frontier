@@ -515,9 +515,8 @@ theorem renyiDifferentiallyPrivate_randomizedResponseLaw {p : I} (hp0 : 0 < (p :
   refine ⟨hα, hε_nn, fun x y _ => ?_⟩
   rcases eq_or_ne x y with rfl | hxy
   · simp
-  · rw [Probability.PMF.renyiDiv_le_ofReal_iff hα _ _ hε_nn,
-      renyiMoment_randomizedResponseLaw_ne hp0 hp1 hxy,
-      mul_div_cancel₀ _ (sub_pos.mpr hα).ne', Real.exp_log (zero_lt_one.trans_le hM1)]
+  · exact Probability.PMF.renyiDiv_le_of_renyiMoment_le_ofReal hα
+      (renyiMoment_randomizedResponseLaw_ne hp0 hp1 hxy).le
 
 /-- Exactness of Mironov's binary randomized response RDP bound [Mironov2017, Proposition 5]:
 for `p ∈ (0, 1)`, `randomizedResponseLaw p` is `(α, ε)`-Rényi differentially private against

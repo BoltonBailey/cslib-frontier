@@ -185,21 +185,12 @@ theorem pi {ι X Y : Type*} [Fintype ι] [Finite Y] {M : ι → X → PMF Y} {α
     (h : ∀ i, RenyiDifferentiallyPrivate (fun _ _ => True) (M i) α ε) :
     RenyiDifferentiallyPrivate HammingAdjacent
       (fun x => Probability.PMF.pi fun i => M i (x i)) α ε := by
-  classical
   refine ⟨hα, hε, fun x y hxy => ?_⟩
   by_cases hxy_eq : x = y
-  · subst hxy_eq
-    simp
+  · simp [hxy_eq]
   obtain ⟨i, hi⟩ := Function.ne_iff.mp hxy_eq
-  have hupdate : (fun j => M j (y j)) = Function.update (fun j => M j (x j)) i (M i (y i)) := by
-    funext j
-    rcases eq_or_ne j i with rfl | hji
-    · simp
-    · rw [Function.update_of_ne hji, hxy.eq_of_ne hi hji]
-  have hR := Probability.PMF.pi_bind_update (Function.update (fun j => M j (x j)) i (M i (y i))) i
-  simp only [Function.update_self, Function.update_idem] at hR
-  rw [hupdate, ← Probability.PMF.pi_bind_update (fun j => M j (x j)) i, ← hR]
-  exact ((h i).bind _).bound trivial
+  rw [Probability.PMF.renyiDiv_pi_of_eq_of_ne hα fun j hji => by rw [hxy.eq_of_ne hi hji]]
+  exact (h i).bound trivial
 
 end Composition
 

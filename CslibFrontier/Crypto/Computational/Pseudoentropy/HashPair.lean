@@ -273,13 +273,9 @@ def prefixHash {n count : ℕ} (i : Fin count) (seed : Seed n count) (x : BitStr
 theorem prefixHash_isTwoUniversal {n count : ℕ} (i : Fin count) :
     IsTwoUniversal (PMF.uniformOfFintype (Seed n count)) (prefixHash i) := by
   refine IsUniversalHash.precompose_seed _ Prod.fst (hash := fun matrix =>
-    LinearHash.hash (blocksEquiv (m := count) (k := n) matrix ∘
-      Fin.castLE (Nat.succ_le_of_lt i.isLt))) ?_
+    LinearHash.hash (block matrix ∘ Fin.castLE (Nat.succ_le_of_lt i.isLt))) ?_
   rw [uniformOfFintype_prod_map_fst]
-  refine IsUniversalHash.precompose_seed _ (blocksEquiv (m := count) (k := n)) (hash := fun rows =>
-    LinearHash.hash (rows ∘ Fin.castLE (Nat.succ_le_of_lt i.isLt))) ?_
-  rw [uniformOfFintype_map_equiv]
-  exact LinearHash.isTwoUniversal_prefix (Nat.succ_le_of_lt i.isLt)
+  exact LinearHash.isTwoUniversal_block_prefix (Nat.succ_le_of_lt i.isLt)
 
 /-- The public observation and hidden parity bit under independent uniform inputs. -/
 noncomputable def joint {n count : ℕ} [NeZero count] {Image : Type*}

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Probability.UniversalHash
 public import CslibFrontier.Probability.Product
+import CslibFrontier.Probability.MinEntropy.LeftoverHash
 import CslibFrontier.Probability.StatisticalDistance.Product
 
 /-!
@@ -120,27 +121,10 @@ theorem IsUniversalHash.leftover_hash_pi_of_mass_le [Nonempty Output] {seed : PM
     dist (seededHash seed (PMF.pi source) (fun s x i => hash s (x i)))
         (seed.bind (fun s => (PMF.uniformOfFintype (ι → Output)).map (s, ·))) ≤
       Fintype.card ι * Real.sqrt (Fintype.card Output * γ + α) / 2 := by
-  have hcard : (Fintype.card Output : ℝ) ≠ 0 := by exact_mod_cast Fintype.card_ne_zero
-  have hε_nonneg : 0 ≤ (1 + α) / Fintype.card Output := div_nonneg hα (Nat.cast_nonneg _)
-  calc
-    dist (seededHash seed (PMF.pi source) (fun s x i => hash s (x i)))
-        (seed.bind (fun s => (PMF.uniformOfFintype (ι → Output)).map (s, ·)))
-      ≤ ∑ i, Real.sqrt (Fintype.card Output *
-          (collisionProbability (source i) +
-            (ENNReal.ofReal ((1 + α) / Fintype.card Output)).toReal) - 1) / 2 :=
-        hhash.leftover_hash_pi ENNReal.ofReal_ne_top source
-    _ ≤ ∑ _i : ι, Real.sqrt (Fintype.card Output * γ + α) / 2 := by
-        refine Finset.sum_le_sum fun i _ => div_le_div_of_nonneg_right (Real.sqrt_le_sqrt ?_)
-          (by norm_num)
-        rw [ENNReal.toReal_ofReal hε_nonneg, mul_add, mul_div_cancel₀ _ hcard]
-        have hcp : collisionProbability (source i) ≤ γ :=
-          collisionProbability_le_of_mass_le (source i) (hmass i)
-        have hmul : (Fintype.card Output : ℝ) * collisionProbability (source i) ≤
-            Fintype.card Output * γ :=
-          mul_le_mul_of_nonneg_left hcp (Nat.cast_nonneg _)
-        linarith
-    _ = Fintype.card ι * Real.sqrt (Fintype.card Output * γ + α) / 2 := by
-        simp [mul_div_assoc]
+  refine (dist_seededHash_pi_le_sum seed hash source).trans
+    ((Finset.sum_le_sum fun i _ => hhash.leftover_hash_of_mass_le hα (source i) (hmass i)).trans_eq
+      ?_)
+  simp [mul_div_assoc]
 
 /-- **Theorem 8.11 (Leftover Hash Lemma)** as printed ([BonehShoup2023], §8.10.4, p. 334):
 for a `(1 + α) / |Output|`-universal hash function with `0 ≤ 1 + α`, a uniform seed on `Seed`, and

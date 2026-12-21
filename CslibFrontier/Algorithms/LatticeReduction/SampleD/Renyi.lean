@@ -80,15 +80,8 @@ theorem renyiDiv_sampleD_discreteGaussian_le (B : Fin n → E) (hB : LinearIndep
     PMF.renyiDiv α (sampleD B hB s hs c)
         (ZLattice.discreteGaussian (Submodule.span ℤ (Set.range B)) s hs c) ≤
       ENNReal.ofReal
-        (Real.log (prestRenyiBound α (((1 + ε) / (1 - ε)) ^ n - 1)) / (α - 1)) := by
-  set δ : ℝ := ((1 + ε) / (1 - ε)) ^ n - 1
-  have hr1 : 1 ≤ ((1 + ε) / (1 - ε)) ^ n :=
-    one_le_pow₀ ((one_le_div (sub_pos.mpr hε1)).mpr (by linarith))
-  have h1 : 1 ≤ prestRenyiBound α δ := one_le_prestRenyiBound hα hδ1
-  have hε_nn : 0 ≤ Real.log (prestRenyiBound α δ) / (α - 1) :=
-    div_nonneg (Real.log_nonneg h1) (sub_pos.mpr hα).le
-  rw [PMF.renyiDiv_le_ofReal_iff hα _ _ hε_nn, mul_div_cancel₀ _ (sub_pos.mpr hα).ne',
-    Real.exp_log (zero_lt_one.trans_le h1)]
-  exact renyiMoment_sampleD_discreteGaussian_le B hB s hs ε hε0 hε1 hη hα hδ1 c
+        (Real.log (prestRenyiBound α (((1 + ε) / (1 - ε)) ^ n - 1)) / (α - 1)) :=
+  PMF.renyiDiv_le_of_renyiMoment_le_ofReal hα
+    (renyiMoment_sampleD_discreteGaussian_le B hB s hs ε hε0 hε1 hη hα hδ1 c)
 
 end Cslib.Algorithms.LatticeReduction

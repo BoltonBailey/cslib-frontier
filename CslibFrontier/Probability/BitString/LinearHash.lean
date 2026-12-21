@@ -12,9 +12,7 @@ public import CslibFrontier.Foundations.Data.BitString.List.Dot
 public import Mathlib.Data.Matrix.Mul
 public import Mathlib.Algebra.Ring.BooleanRing
 public import CslibFrontier.Probability.UniversalHash
-import CslibFrontier.Foundations.Data.BitString.List.Operations
 import CslibFrontier.Probability.Uniform
-import CslibFrontier.Probability.PMF.Map
 
 /-!
 # Binary linear hashing
@@ -33,7 +31,9 @@ an AND/XOR fold. It reuses the existing block representation and ordinary list o
 
 * `Cslib.BitString.LinearHash.isDeltaUniversalHash`, `Cslib.BitString.LinearHash.isTwoUniversal`:
   the uniform matrix family is `2⁻ᵐ`-XOR-universal, hence universal.
-* `Cslib.BitString.LinearHash.isTwoUniversal_prefix`: universality with unused public rows.
+* `Cslib.BitString.LinearHash.isTwoUniversal_prefix`,
+  `Cslib.BitString.LinearHash.isTwoUniversal_block_prefix`: universality with unused public rows
+  (row-indexed and flattened matrices).
 * `Cslib.BitString.LinearHash.wordHash_eq_ofFn`: exact agreement of the two representations.
 
 ## References
@@ -116,6 +116,16 @@ theorem isTwoUniversal_flat (inputBits outputBits : ℕ) :
       (fun seed => hash (blocksEquiv (m := outputBits) (k := inputBits) seed)) := by
   apply IsUniversalHash.precompose_seed
   simpa only [PMF.uniformOfFintype_map_equiv] using isTwoUniversal inputBits outputBits
+
+/-- Prefixes of a uniformly sampled flat Boolean matrix form a two-universal hash family at every
+shorter output length. -/
+theorem isTwoUniversal_block_prefix {n m count : ℕ} (h : m ≤ count) :
+    IsTwoUniversal (PMF.uniformOfFintype (BitString (count * n)))
+      (fun matrix => hash (block matrix ∘ Fin.castLE h)) := by
+  refine IsUniversalHash.precompose_seed _ (blocksEquiv (m := count) (k := n))
+    (hash := fun rows => hash (rows ∘ Fin.castLE h)) ?_
+  rw [PMF.uniformOfFintype_map_equiv]
+  exact isTwoUniversal_prefix h
 
 /-- A word implementation of binary matrix hashing. Missing seed bits are zero. -/
 def wordHash (count : ℕ) (seed input : List Bool) : List Bool :=

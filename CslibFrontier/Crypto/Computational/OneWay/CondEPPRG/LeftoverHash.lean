@@ -13,6 +13,7 @@ public import CslibFrontier.Probability.BitString.LinearHash
 public import CslibFrontier.Probability.Entropy.BitString
 import CslibFrontier.Computability.Probabilistic.LinearHash
 import CslibFrontier.Foundations.Data.BitString.List.Injectivity
+import CslibFrontier.Probability.MinEntropy.LeftoverHash
 import CslibFrontier.Probability.PMF.UniformImage
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
@@ -317,14 +318,6 @@ noncomputable def unifCoreDist (k rVal : ℕ) : PMF (cfg.CoreTuple k rVal) := do
   let h2 ← PMF.uniformOfFintype (BitString (cfg.h2Rows k * k))
   (PMF.uniformOfFintype (BitString (cfg.l2Val k rVal))).map fun d2 => ⟨h1, d1, h2, d2⟩
 
-private theorem isTwoUniversal_block_prefix {n m count : ℕ} (h : m ≤ count) :
-    IsTwoUniversal (PMF.uniformOfFintype (BitString (count * n)))
-      (fun matrix => LinearHash.hash (block matrix ∘ Fin.castLE h)) := by
-  refine IsUniversalHash.precompose_seed _ (blocksEquiv (m := count) (k := n))
-    (hash := fun rows => LinearHash.hash (rows ∘ Fin.castLE h)) ?_
-  rw [uniformOfFintype_map_equiv]
-  exact LinearHash.isTwoUniversal_prefix h
-
 /-- Fiber leftover-hash error bound under the regularity gap `r + cfg.d * Nat.log 2 k ≤ k`. -/
 theorem sqrt_l2Val_fiber_le {k r : ℕ} {D c : ℝ} (hc : 0 ≤ c)
     (hgap : r + cfg.d * Nat.log 2 k ≤ k) (hD : (2 : ℝ) ^ r ≤ D) :
@@ -364,19 +357,13 @@ private theorem dist_seededHash_fiber_le {k : ℕ} (r : Fin (k + 1)) (hS : (cfg.
   · have hbound := cfg.sqrt_l2Val_fiber_le (c := 1 / 2) (by norm_num) hgap
       (le_rfl (a := (2 : ℝ) ^ r.val))
     rw [ite_eq_right hm2, one_div_mul_eq_div, one_div_mul_eq_div] at hbound
-    refine ((isTwoUniversal_block_prefix (cfg.l2Val_le_h2Rows k r.val)).leftover_hash_conditional
-      side _).trans ((div_le_div_of_nonneg_right (Real.sqrt_le_sqrt ?_) (by norm_num)).trans hbound)
-    simp only [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat,
-      div_eq_mul_inv]
-    refine mul_le_mul_of_nonneg_left ((Finset.sum_le_sum fun x₀ _ => ?_).trans_eq
-      (by rw [← Finset.sum_mul, PMF.sum_toReal side, one_mul])) (by positivity)
-    by_cases hx₀ : x₀ ∈ cfg.bucket r
-    · refine mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
-      rw [collisionProbability_map_of_injective _ _ Subtype.val_injective,
-        collisionProbability_uniform, ← Nat.card_eq_fintype_card, inv_eq_one_div, inv_eq_one_div]
-      exact one_div_le_one_div_of_le (by positivity)
-        (by exact_mod_cast (card_fiber_of_mem_regularityBucket (cfg.fn k) r hx₀).1)
-    · simp [side, PMF.uniformOfFinset_apply, hx₀]
+    refine ((LinearHash.isTwoUniversal_block_prefix
+      (cfg.l2Val_le_h2Rows k r.val)).leftover_hash_conditional_uniform_fiber side (cfg.fn k)
+      (by positivity : (0 : ℝ) < (2 : ℝ) ^ r.val) fun x₀ hx₀ => by
+        exact_mod_cast (card_fiber_of_mem_regularityBucket (cfg.fn k) r
+          ((PMF.mem_support_uniformOfFinset_iff hS x₀).mp hx₀)).1).trans ?_
+    simpa only [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_pow,
+      Nat.cast_ofNat] using hbound
 
 /-- Statistical distance between `cfg.coreLHLDist` and `cfg.unifCoreDist` under a regularity gap. -/
 theorem dist_coreLHLDist_unifCoreDist_le_of_gap {k : ℕ} (r : Fin (k + 1))
@@ -408,9 +395,9 @@ theorem dist_coreLHLDist_unifCoreDist_le_of_gap {k : ℕ} (r : Fin (k + 1))
       funext x₀
       pmf_swap with h2 x h1
       simp only [x.property]]
-    exact ((PMF.dist_bind_le _ _ stepF).trans (cfg.dist_seededHash_fiber_le r hS hgap)).trans <|
-      div_le_div_of_nonneg_right
-        (Real.sqrt_le_sqrt (div_le_div_of_nonneg_right (by linarith) (by positivity))) (by norm_num)
+    refine ((PMF.dist_bind_le _ _ stepF).trans (cfg.dist_seededHash_fiber_le r hS hgap)).trans ?_
+    gcongr
+    linarith
   have h2 : dist midCore (cfg.unifCoreDist k r.val) ≤
       Real.sqrt (2 * (k + 1 : ℝ) / (2 : ℝ) ^ (cfg.d * Nat.log 2 k)) / 2 := by
     let mkPair (p1 : BitString (k * cfg.imgLen k) × BitString (cfg.l1Val k r.val)) :
@@ -424,10 +411,10 @@ theorem dist_coreLHLDist_unifCoreDist_le_of_gap {k : ℕ} (r : Fin (k + 1))
         (seed1.bind fun h1 => (PMF.uniformOfFintype (BitString (cfg.l1Val k r.val))).map
           (h1, ·)).bind mkPair by simp only [unifCoreDist, seed1, seed2, unif2, mkPair, pmf_norm]]
     refine (PMF.dist_bind_le _ _ mkPair).trans <|
-      ((isTwoUniversal_block_prefix (cfg.l1Val_le k r.val)).leftover_hash_of_mass_le
+      ((LinearHash.isTwoUniversal_block_prefix (cfg.l1Val_le k r.val)).leftover_hash_of_mass_le
         (side.map (cfg.fn k)) (mass_map_regularityBucket_le (cfg.fn k) r hS hdense)).trans ?_
     simp only [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat]
-    refine div_le_div_of_nonneg_right (Real.sqrt_le_sqrt ?_) (by norm_num)
+    gcongr
     rw [mul_div_assoc', div_le_div_iff₀ (by positivity) (by positivity)]
     have hpow : (2 : ℝ) ^ (cfg.l1Val k r.val) * (2 : ℝ) ^ r.val * (2 : ℝ) ^ (cfg.d * Nat.log 2 k) ≤
         (2 : ℝ) ^ k := by

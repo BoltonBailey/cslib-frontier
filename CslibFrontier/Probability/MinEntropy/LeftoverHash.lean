@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Probability.MinEntropy
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 public import CslibFrontier.Probability.UniversalHash
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.StatisticalDistance.TotalVariation
 
 /-!
@@ -26,7 +27,7 @@ information it suffices that every possible conditional source is a `(k, ε)`-so
 
 These are corollaries of the pointwise-mass form `IsTwoUniversal.leftover_hash_of_mass_le` and of
 `dist_seededHash_le`. Sources with rare heavy outcomes are `(k, ε)`-sources by
-`Cslib.Probability.PMF.isSource_of_heavy_le`; `IsTwoUniversal.leftover_hash_of_heavy_probability`
+`Cslib.Probability.PMF.isSource_of_heavy_le`; `IsTwoUniversal.leftover_hash_of_heavy_le`
 states the resulting extraction bound directly.
 
 ## Main results
@@ -36,8 +37,15 @@ states the resulting extraction bound directly.
 * `Cslib.Probability.IsTwoUniversal.leftover_hash_two_pow`: the bits form,
   `Real.sqrt (2 ^ (m - k)) / 2` for a source of min-entropy at least `k` hashed to `m` bits.
 * `Cslib.Probability.IsTwoUniversal.leftover_hash_of_isSource_of_logb_le`: the entropy-loss form.
-* `Cslib.Probability.IsTwoUniversal.leftover_hash_conditional_of_isSource`: extraction with side
-  information.
+* `Cslib.Probability.IsUniversalHash.leftover_hash_of_mass_le`: the `(1 + α) / |Output|`-universal
+  leftover hash lemma under a pointwise mass bound.
+* `Cslib.Probability.IsTwoUniversal.leftover_hash_of_heavy_le`: smooth-source leftover hashing by
+  discarding rare heavy outcomes.
+* `Cslib.Probability.bind_conditionalSnd_seededHash`,
+  `Cslib.Probability.IsTwoUniversal.leftover_hash_joint`: joint-source conditional leftover hashing.
+* `Cslib.Probability.IsTwoUniversal.leftover_hash_conditional_of_isSource`,
+  `Cslib.Probability.IsTwoUniversal.leftover_hash_conditional_uniform_fiber`: conditional and
+  uniform-on-fiber extraction with side information.
 
 ## References
 
@@ -51,7 +59,7 @@ public section
 namespace Cslib.Probability
 
 open Cslib.Probability.PMF
-open scoped NNReal
+open scoped BigOperators ENNReal NNReal
 
 section
 
@@ -127,7 +135,116 @@ theorem IsTwoUniversal.leftover_hash_of_isSource_of_logb_le {seed : PMF Seed}
     (Real.sqrt_le_sqrt hmass).trans_eq (Real.sqrt_sq hδ.le)
   exact (hhash.leftover_hash_of_isSource hsource).trans (by linarith)
 
+omit [Fintype Input] in
+/-- **Leftover hash lemma for `(1 + α) / |Output|`-universal families** under a pointwise
+guessing-probability bound `γ` (with `0 ≤ 1 + α`): hashing `source` with an independent public
+almost-universal seed gives statistical distance at most `√(|Output| · γ + α) / 2` from uniform.
+-/
+theorem IsUniversalHash.leftover_hash_of_mass_le [Finite Input] {seed : PMF Seed}
+    {hash : Seed → Input → Output} {α γ : ℝ} (hα : 0 ≤ 1 + α)
+    (hhash : IsUniversalHash seed hash (ENNReal.ofReal ((1 + α) / Fintype.card Output)))
+    (source : PMF Input) (hmass : ∀ x, (source x).toReal ≤ γ) :
+    dist (seededHash seed source hash)
+        (seed.bind (fun s => (PMF.uniformOfFintype Output).map (s, ·))) ≤
+      Real.sqrt (Fintype.card Output * γ + α) / 2 := by
+  have hcard : (Fintype.card Output : ℝ) ≠ 0 := by exact_mod_cast Fintype.card_ne_zero
+  refine (hhash.leftover_hash ENNReal.ofReal_ne_top source).trans ?_
+  rw [ENNReal.toReal_ofReal (div_nonneg hα (Nat.cast_nonneg _)), mul_add, mul_div_cancel₀ _ hcard,
+    add_comm 1 α, ← add_assoc, add_sub_cancel_right]
+  gcongr
+  exact collisionProbability_le_of_mass_le source hmass
+
+omit [Fintype Input] in
+/-- **Smooth-source leftover hash lemma.** If outcomes of probability strictly exceeding `mass`
+have total probability at most `δ < 1`, hashing with an independent public two-universal seed is
+within `δ + √(|Output| · (mass / (1 - δ))) / 2` of the seed paired with an independent uniform
+value. (Positivity of `mass` follows automatically from `δ < 1`.) -/
+theorem IsTwoUniversal.leftover_hash_of_heavy_le [Finite Input] {seed : PMF Seed}
+    {hash : Seed → Input → Output} (hhash : IsTwoUniversal seed hash) (source : PMF Input)
+    {mass : ℝ} {δ : ℝ≥0} (hδ : (δ : ℝ) < 1)
+    (hheavy : (source.toOuterMeasure {x | mass < (source x).toReal}).toReal ≤ δ) :
+    dist (seededHash seed source hash)
+        (seed.bind (fun s => (PMF.uniformOfFintype Output).map (s, ·))) ≤
+      δ + Real.sqrt (Fintype.card Output * (mass / (1 - δ))) / 2 := by
+  let := Fintype.ofFinite Input
+  have hmass : 0 < mass := by
+    by_contra hle
+    have h1 : source.toOuterMeasure {x | mass < (source x).toReal} = 1 := by
+      rw [PMF.toOuterMeasure_apply, ← source.tsum_coe]
+      refine tsum_congr fun x => ?_
+      rcases eq_or_ne (source x) 0 with hx | hx
+      · simp [hx]
+      · exact Set.indicator_of_mem
+          ((not_lt.mp hle).trans_lt (ENNReal.toReal_pos hx (source.apply_ne_top x))) _
+    rw [h1, ENNReal.toReal_one] at hheavy
+    linarith
+  have h2k : (2 : ℝ) ^ (-(-Real.logb 2 mass)) = mass := by
+    rw [neg_neg, Real.rpow_logb two_pos (by norm_num) hmass]
+  have hsrc := isSource_of_heavy_le source (k := -Real.logb 2 mass) hδ (by rwa [h2k])
+  refine (hhash.leftover_hash_of_isSource hsrc).trans_eq ?_
+  rw [neg_add, Real.rpow_add two_pos, h2k, Real.rpow_neg zero_le_two,
+    Real.rpow_logb two_pos (by norm_num) (sub_pos.mpr hδ), ← div_eq_mul_inv]
+
 end
+
+/-- Hashing the second coordinate of a joint source `joint : PMF (Side × Input)` with an
+independent seed equals conditioning on the first coordinate and applying `seededHash` to each
+conditional law `conditionalSnd joint info`. -/
+theorem bind_conditionalSnd_seededHash {Side Seed Input Output : Type*}
+    (joint : PMF (Side × Input)) (seed : PMF Seed) (hash : Seed → Input → Output) :
+    (joint.map Prod.fst).bind
+        (fun info => (seededHash seed (conditionalSnd joint info) hash).map (info, ·)) =
+      joint.bind (fun pair => seed.map (fun s => (pair.1, s, hash s pair.2))) := by
+  have hstep :
+      (joint.map Prod.fst).bind
+          (fun info => (seededHash seed (conditionalSnd joint info) hash).map (info, ·)) =
+        ((joint.map Prod.fst).bind fun info => (conditionalSnd joint info).map (info, ·)).bind
+          (fun pair => seed.map fun s => (pair.1, s, hash s pair.2)) := by
+    rw [PMF.bind_bind]
+    simp only [seededHash_eq_bind, PMF.map_bind, PMF.bind_map, PMF.map_comp, Function.comp_def]
+  rw [hstep, PMF.bind_conditionalSnd joint]
+
+/-- **Joint-source conditional leftover hash lemma.** For a joint distribution
+`joint : PMF (Side × Input)` and an independent two-universal hash seed, revealing the first
+coordinate and the seed leaves the hash digest within
+`√(|Output| · ∑ info, Pr[Side = info] · CP(Input | Side = info)) / 2` of uniform. -/
+theorem IsTwoUniversal.leftover_hash_joint {Side Seed Input Output : Type*}
+    [Fintype Side] [Fintype Seed] [Finite Input] [Fintype Output] [Nonempty Output]
+    {seed : PMF Seed} {hash : Seed → Input → Output} (hhash : IsTwoUniversal seed hash)
+    (joint : PMF (Side × Input)) :
+    dist (joint.bind fun pair => seed.map fun s => (pair.1, s, hash s pair.2))
+        ((joint.map Prod.fst).bind fun info => (seed.bind
+          fun s => (PMF.uniformOfFintype Output).map (s, ·)).map (info, ·)) ≤
+      Real.sqrt (Fintype.card Output *
+        ∑ info, ((joint.map Prod.fst) info).toReal *
+          collisionProbability (conditionalSnd joint info)) / 2 := by
+  rw [← bind_conditionalSnd_seededHash]
+  exact hhash.leftover_hash_conditional (joint.map Prod.fst) (conditionalSnd joint)
+
+/-- **Uniform-on-fiber conditional leftover hash lemma.** If every `x₀ ∈ side.support` has
+`f`-fiber of size at least `D > 0`, drawing `x` uniformly from `{x // f x = f x₀}` and hashing
+with an independent public two-universal seed is within `√(|Output| / D) / 2` of uniform, even with
+`x₀` and the seed revealed. -/
+theorem IsTwoUniversal.leftover_hash_conditional_uniform_fiber
+    {Seed Input Output Image : Type*} [Fintype Seed] [Fintype Input] [Fintype Output]
+    [Nonempty Output] [DecidableEq Image]
+    {seed : PMF Seed} {hash : Seed → Input → Output} (hhash : IsTwoUniversal seed hash)
+    (side : PMF Input) (f : Input → Image) {D : ℝ} (hD : 0 < D)
+    (hcard : ∀ x₀ ∈ side.support, D ≤ Nat.card {x : Input // f x = f x₀}) :
+    haveI (x₀ : Input) : Nonempty {x : Input // f x = f x₀} := ⟨⟨x₀, rfl⟩⟩
+    dist (side.bind fun x₀ => (seededHash seed
+        ((PMF.uniformOfFintype {x : Input // f x = f x₀}).map Subtype.val) hash).map (x₀, ·))
+      (side.bind fun x₀ => (seed.bind
+        fun s => (PMF.uniformOfFintype Output).map (s, ·)).map (x₀, ·)) ≤
+      Real.sqrt ((Fintype.card Output : ℝ) / D) / 2 := by
+  have (x₀ : Input) : Nonempty {x : Input // f x = f x₀} := ⟨⟨x₀, rfl⟩⟩
+  refine (hhash.leftover_hash_conditional side _).trans ?_
+  rw [div_eq_mul_inv (Fintype.card Output : ℝ) D]
+  gcongr
+  refine sum_toReal_mul_le_of_support side fun x₀ hx₀ => ?_
+  rw [collisionProbability_map_of_injective _ _ Subtype.val_injective,
+    collisionProbability_uniform, ← Nat.card_eq_fintype_card, inv_eq_one_div, inv_eq_one_div]
+  exact one_div_le_one_div_of_le hD (hcard x₀ hx₀)
 
 /-- **Leftover hashing with side information.** If every possible conditional source is a
 `(k, ε)`-source, hashing with an independent two-universal seed hides the hash value up to
