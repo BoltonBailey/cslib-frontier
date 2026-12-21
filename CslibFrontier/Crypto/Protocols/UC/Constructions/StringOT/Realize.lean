@@ -16,9 +16,6 @@ import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Crypto.Protocols.UC.Constructions.StringOT.BothHonest
 import CslibFrontier.Crypto.Protocols.UC.Constructions.StringOT.CorruptReceiver
 import CslibFrontier.Crypto.Protocols.UC.Constructions.StringOT.CorruptSender
-import CslibFrontier.Crypto.Protocols.UC.Norm
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Unconditional UC Realization of Fixed-Length String OT from Bit OT
@@ -108,15 +105,13 @@ theorem advantage_stringOT_dummy_le (len : ℕ → ℕ) (C : Finset (Fin 2))
     advantage (stringOTProtocol len) (fotFixedLen len).toProtocol
       (dummyAdversary 2 _ _) (stringOTSim len) C Z κ z ≤ (2 : ℝ≥0)⁻¹ ^ (κ + 1) := by
   by_cases hC : (0 : Fin 2) ∈ C ∨ (1 : Fin 2) ∉ C
-  · dsimp only [advantage]
-    rw [eval_exec_stringOT_dummy_eq_of_not_corruptReceiver len hC Z κ z, Game.advantage_self]
+  · rw [advantage, eval_exec_stringOT_dummy_eq_of_not_corruptReceiver len hC Z κ z,
+      Game.advantage_self]
     exact zero_le
   · push Not at hC
-    have hclose := closeTo_exec_corruptReceiver len hC.1 hC.2 Z κ z
     have hcoe : (((2 : ℝ≥0)⁻¹ ^ (κ + 1) : ℝ≥0) : ℝ≥0∞) = (2 : ℝ≥0∞)⁻¹ ^ (κ + 1) := by
       rw [ENNReal.coe_pow, ENNReal.coe_inv (by norm_num : (2 : ℝ≥0) ≠ 0), ENNReal.coe_ofNat]
-    rw [← hcoe] at hclose
-    exact Game.closeTo_iff_advantage_le.mp hclose
+    exact Game.closeTo_iff_advantage_le.mp (hcoe ▸ closeTo_exec_corruptReceiver len hC.1 hC.2 Z κ z)
 
 /-- Concrete unconditional UC realization of `fotFixedLen len` by `stringOTProtocol len`, with
 black-box simulator call overhead `compSimPoly 8` and statistical error `(2 : ℝ≥0)⁻¹ ^ (κ + 1)`. -/
@@ -187,33 +182,17 @@ private theorem idealRun_deliverSubLoop (len : ℕ → ℕ) (κ : ℕ)
       let sS : StringOTSimState (stringOTCount len κ) :=
         { sub := fun sid => if sid < k then { delivered := true } else {} }
       idealRun len κ ∅ (stringOTDeliverSubLoop k) ({}, sF) = PMF.pure ((), (sS, sF))
-  | 0, _ => by
-    simp [stringOTDeliverSubLoop]
+  | 0, _ => by simp [stringOTDeliverSubLoop]
   | k + 1, hk => by
     dsimp only
-    let sF : FixedLenOTState :=
-      { msgLen := len κ
-        ot := { senderMsgs := some (fitOTMessages (len κ) msgs), receiverChoice := some b } }
-    let sSk : StringOTSimState (stringOTCount len κ) :=
-      { sub := fun sid => if sid < k then { delivered := true } else {} }
-    have hq : idealStep len κ ∅ (.inr (.inr (.sub k (.inr .deliver)))) (sSk, sF) =
-        PMF.pure (.inr (.inr (.inr .ack)),
-          ({ sub := fun sid => if sid < k + 1 then { delivered := true } else {} }, sF)) := by
-      rw [idealStep_inr]
-      simp only [stringOTSim, simDeliverSub, sSk, lt_irrefl, ↓reduceIte, Bool.or_self,
-        Bool.false_eq_true, show k < stringOTCount len κ by omega, ↓reduceDIte, Finset.notMem_empty,
-        stringot_simps, OTState.status, sF, Option.isSome_some, Bool.and_self, Option.isSome_none,
-        Bool.and_false, Bool.false_and]
-      congr 4
-      funext sid
-      by_cases hsk : sid = k
-      · update_simp
-      · update_simp
-        simp [show (sid < k + 1) ↔ (sid < k) by omega]
     rw [stringOTDeliverSubLoop, idealRun_bind, idealRun_deliverSubLoop len κ msgs b k (by omega),
-      PMF.pure_bind]
-    dsimp only [queryAdv]
-    rw [idealRun_query_bind, hq, PMF.pure_bind, idealRun_pure]
+      PMF.pure_bind, queryAdv, idealRun_query_bind, idealStep_inr]
+    simp only [stringOTSim, simDeliverSub, lt_irrefl, ↓reduceIte, Bool.or_self,
+      Bool.false_eq_true, show k < stringOTCount len κ by omega, ↓reduceDIte, Finset.notMem_empty,
+      stringot_simps, OTState.status, Option.isSome_some, Bool.and_self, Option.isSome_none,
+      Bool.and_false, Bool.false_and, idealRun_pure]
+    exact congrArg (fun f => PMF.pure ((), ({ sub := f } : StringOTSimState _), _)) <|
+      _root_.funext fun sid => by grind [Function.update_self, Function.update_of_ne]
 
 /-- Honest-run completeness: when both parties are honest (`C = ∅`), `stringOTProtocol len`
 delivers `(fitOTMessages (len κ) msgs).select b` with probability `1`. -/
@@ -222,53 +201,27 @@ theorem eval_exec_stringOTHonestEnv (len : ℕ → ℕ) (msgs : OTMessages (List
     (exec (stringOTProtocol len) (dummyAdversary 2 _ _) ∅
       (stringOTHonestEnv len msgs b) κ z).eval = PMF.pure true := by
   rw [eval_exec_stringOT_dummy_eq_of_not_corruptReceiver len (Or.inr (Finset.notMem_empty 1))]
-  dsimp only [exec, stringOTHonestEnv]
-  rw [eval_run_stringOTIdeal]
-  let sF2 : FixedLenOTState :=
-    { msgLen := len κ
-      ot := { senderMsgs := some (fitOTMessages (len κ) msgs), receiverChoice := some b } }
-  let sSN : StringOTSimState (stringOTCount len κ) :=
-    { sub := fun sid => if sid < stringOTCount len κ then { delivered := true } else {} }
-  have hstep4 : idealStep len κ ∅ (.inr (.inr (.outer .deliverCipher))) (sSN, sF2) =
-      (BitString.uniformList (len κ * stringOTHashInput len κ)).bind fun seed0 =>
-      (BitString.uniformList (len κ * stringOTHashInput len κ)).bind fun seed1 =>
-      (BitString.uniformList (len κ)).bind fun ct0 =>
-      (BitString.uniformList (len κ)).map fun ct1 =>
-        let c : StringOTCipher := { seed0, seed1, ct0, ct1 }
-        (.inr (.inl (.cipher (some c))),
-          ({ sSN with sentCipher := some c, recvCipher := some c, idealDelivered := true },
-            { sF2 with ot := { sF2.ot with delivered := true } })) := by
-    rw [idealStep_inr]
-    simp only [stringOTSim, simDeliverCipher, Finset.notMem_empty, decide_false, not_false_eq_true,
-      sSN, Option.isSome_none, Option.isNone_none, Bool.or_false, Bool.false_eq_true, ↓reduceIte,
-      stringot_simps, OTState.status, sF2, Option.isSome_some, Bool.not_true, Bool.not_false,
-      Bool.and_self]
-    refine Probability.PMF.bind_congr_on_support _ _ _ fun seed0 _ =>
-      Probability.PMF.bind_congr_on_support _ _ _ fun seed1 _ =>
-      Probability.PMF.bind_congr_on_support _ _ _ fun ct0 _ => ?_
-    rw [PMF.map]
-    refine Probability.PMF.bind_congr_on_support _ _ _ fun ct1 _ => ?_
-    simp [StringOTSimState.allDelivered, stringot_simps, fotFixedLenBackdoor]
-  dsimp only [queryParty, queryAdv]
-  rw [idealRun_query_bind, idealStep_inl_of_notMem len κ (Finset.notMem_empty 0)]
+  dsimp only [exec, stringOTHonestEnv, queryParty, queryAdv]
+  rw [eval_run_stringOTIdeal, idealRun_query_bind,
+    idealStep_inl_of_notMem len κ (Finset.notMem_empty 0)]
   simp only [fotFixedLenInput, ↓reduceIte, Option.isNone_none, PMF.pure_bind]
   rw [idealRun_query_bind, idealStep_inl_of_notMem len κ (Finset.notMem_empty 1)]
   simp only [fotFixedLenInput, show (1 : Fin 2) ≠ 0 by decide, ↓reduceIte, Option.isNone_none,
     PMF.pure_bind]
   rw [idealRun_bind, idealRun_deliverSubLoop len κ msgs b (stringOTCount len κ) le_rfl,
-    PMF.pure_bind]
-  rw [idealRun_query_bind, hstep4]
-  simp only [stringot_simps]
-  have hinner (c : StringOTCipher) :
-      (idealRun len κ ∅
-        (ProbOracleComp.query (.inl (1, .query)) >>= fun out =>
-          pure (decide (out = some (.delivered ((fitOTMessages (len κ) msgs).select b)))))
-        ({ sSN with sentCipher := some c, recvCipher := some c, idealDelivered := true },
-          { sF2 with ot := { sF2.ot with delivered := true } })).map Prod.fst =
-        PMF.pure true := by
-    rw [idealRun_query_bind, idealStep_inl_of_notMem len κ (Finset.notMem_empty 1)]
-    simp [fotFixedLenInput, OTState.receiverOutput, sF2]
-  simp only [hinner, PMF.bind_const]
+    PMF.pure_bind, idealRun_query_bind, idealStep_inr]
+  have hq (sS' : StringOTSimState (stringOTCount len κ)) :
+      PMF.map Prod.fst (idealRun len κ ∅
+        ((fun a => decide (a = some (OTOutput.delivered ((fitOTMessages (len κ) msgs).select b))))
+          <$> ProbOracleComp.query (spec := StringOTExecSpec) (.inl (1, .query)))
+        (sS', { msgLen := len κ
+                ot := { senderMsgs := some (fitOTMessages (len κ) msgs)
+                        receiverChoice := some b, delivered := true } })) = PMF.pure true := by
+    rw [map_eq_pure_bind, idealRun_query_bind,
+      idealStep_inl_of_notMem len κ (Finset.notMem_empty 1)]
+    simp [fotFixedLenInput, OTState.receiverOutput]
+  simp [stringOTSim, simDeliverCipher, Finset.notMem_empty, stringot_simps, OTState.status,
+    StringOTSimState.allDelivered, fotFixedLenBackdoor, hq]
 
 /-! ### Checked boundary witnesses (abort, duplicate submission, corrupt sender/receiver) -/
 

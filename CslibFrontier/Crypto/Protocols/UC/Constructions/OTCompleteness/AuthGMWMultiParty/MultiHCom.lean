@@ -257,10 +257,8 @@ private theorem maskOffset_lt {n κ t : ℕ} (k : Fin n) (ht : t < κ + 1) :
 /-- Every logical slot `id < c` maps strictly below `multiHComPairCap`. -/
 theorem multiHComDataSlot_lt {n κ c id : ℕ} (hid : id < c) :
     multiHComDataSlot n κ id < (n * (κ + 1) + 1) * c := by
-  have h := Nat.mul_add_lt_mul_of_lt_of_lt hid (show 0 < n * (κ + 1) + 1 from Nat.succ_pos _)
-  simp only [Nat.mul_comm (n * (κ + 1) + 1), Nat.add_zero] at h
-  rw [Nat.mul_comm (n * (κ + 1) + 1) c]
-  exact h
+  rw [multiHComDataSlot, Nat.mul_comm (n * (κ + 1) + 1) c]
+  exact Nat.mul_lt_mul_of_pos_right hid (Nat.succ_pos _)
 
 /-- Every mask slot with `id < c` and `t < κ + 1` maps strictly below `multiHComPairCap`. -/
 theorem multiHComMaskSlot_lt {n κ c id t : ℕ} (hid : id < c) (k : Fin n) (ht : t < κ + 1) :
@@ -308,13 +306,10 @@ theorem multiHComCheckIds_ne_map_dataSlot {n κ id t : ℕ} (k : Fin n) (ht : t 
     (c : Bool) (ids : List ℕ) :
     multiHComCheckIds κ id k t c ≠ ids.map (multiHComDataSlot n κ) := by
   intro h
-  cases ids with
-  | nil => cases c <;> simp [multiHComCheckIds] at h
-  | cons _ _ =>
-    cases c <;> simp only [multiHComCheckIds, ↓reduceIte, Bool.false_eq_true, List.map_cons,
-      List.cons.injEq] at h
-    · exact multiHComDataSlot_ne_maskSlot k ht h.1.symm
-    · exact multiHComDataSlot_ne_maskSlot k ht h.1.symm
+  cases ids <;> cases c <;>
+    simp only [multiHComCheckIds, ↓reduceIte, Bool.false_eq_true, List.map_nil, List.map_cons,
+      List.cons.injEq, reduceCtorEq] at h
+  all_goals exact multiHComDataSlot_ne_maskSlot k ht h.1.symm
 
 /-- Equal `multiHComCheckIds` lists force equal `(id, k, t, c)` parameters. -/
 theorem multiHComCheckIds_inj {n κ id₁ id₂ t₁ t₂ : ℕ} {k₁ k₂ : Fin n} {c₁ c₂ : Bool}

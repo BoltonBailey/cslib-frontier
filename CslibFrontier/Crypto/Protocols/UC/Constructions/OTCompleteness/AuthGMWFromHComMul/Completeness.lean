@@ -213,13 +213,23 @@ private structure RunsTo (cap : ℕ → ℕ) (κ : ℕ) {α : Type} (sS : AGMWSi
     (∀ a sS' sF', Q a sS' sF' → f (a, (sS', sF')) = PMF.pure true) →
     (idealRun cap κ p (sS, sF)).bind f = PMF.pure true
 
+private theorem idealRun_query {cap : ℕ → ℕ} {κ : ℕ}
+    (q : (Fin 2 × AuthGMWInput 2) ⊕ AGMWRealQ) (s : AGMWIdealState) :
+    idealRun cap κ (ProbOracleComp.query q) s =
+      Machine.closeEval (((idealM cap κ).handle q).run s) :=
+  congrArg Machine.closeEval (Machine.runFrom_query (idealM cap κ) q s)
+
+@[local simp]
+private theorem agmwSimRun_map (cap : ℕ → ℕ) (C : Finset (Fin 2)) {α β : Type} (f : α → β)
+    (p : ProbOracleComp AGMWIdealNetSpec α) (sF : AuthGMWState 2) :
+    agmwSimRun cap C (f <$> p) sF =
+      (agmwSimRun cap C p sF).map (Prod.map f id) :=
+  ProbOracleComp.runWith_map (idealNetOracle (fAuthGMW 2 cap) C) f p sF
+
 private theorem RunsTo.pure {cap : ℕ → ℕ} {κ : ℕ} {α : Type} {sS : AGMWSimState}
     {sF : AuthGMWState 2} {a : α} {Q : α → AGMWSimState → AuthGMWState 2 → Prop}
     (h : Q a sS sF) : RunsTo cap κ sS sF (Pure.pure a) Q :=
-  ⟨fun f hf => by
-    change (PMF.pure (a, (sS, sF))).bind f = PMF.pure true
-    rw [PMF.pure_bind]
-    exact hf a sS sF h⟩
+  ⟨fun _ hf => (PMF.pure_bind _ _).trans (hf a sS sF h)⟩
 
 private theorem RunsTo.bind {cap : ℕ → ℕ} {κ : ℕ} {α β : Type} {sS : AGMWSimState}
     {sF : AuthGMWState 2} {p : ProbOracleComp EnvSpec α} {k : α → ProbOracleComp EnvSpec β}
@@ -229,11 +239,10 @@ private theorem RunsTo.bind {cap : ℕ → ℕ} {κ : ℕ} {α β : Type} {sS : 
     (hk : ∀ a sS' sF', Q a sS' sF' → RunsTo cap κ sS' sF' (k a) R) :
     RunsTo cap κ sS sF (p >>= k) R :=
   ⟨fun f hf => by
-    have hb : idealRun cap κ (p >>= k) (sS, sF) =
-        (idealRun cap κ p (sS, sF)).bind fun y => idealRun cap κ (k y.1) y.2 :=
-      (congrArg Machine.closeEval (Machine.runFrom_bind (idealM cap κ) p k (sS, sF))).trans
-        (Machine.closeEval_bind _ _)
-    rw [hb, PMF.bind_bind]
+    rw [show idealRun cap κ (p >>= k) (sS, sF) =
+          (idealRun cap κ p (sS, sF)).bind fun y => idealRun cap κ (k y.1) y.2 from
+        (congrArg Machine.closeEval (Machine.runFrom_bind (idealM cap κ) p k (sS, sF))).trans
+          (Machine.closeEval_bind _ _), PMF.bind_bind]
     exact hp.run (fun y => (idealRun cap κ (k y.1) y.2).bind f)
       fun a sS' sF' h => (hk a sS' sF' h).run f hf⟩
 
@@ -251,16 +260,13 @@ private theorem step_P {cap : ℕ → ℕ} {κ : ℕ} {β : Type} {sS : AGMWSimS
     {k : Option AuthGMWOutput → ProbOracleComp EnvSpec β}
     {Q : β → AGMWSimState → AuthGMWState 2 → Prop}
     (hx : sF.onInput i x = (r, sF')) (hk : RunsTo cap κ sS sF' (k r) Q) :
-    RunsTo cap κ sS sF (envP i x >>= k) Q := by
-  refine RunsTo.bind (Q := fun r' a b => r' = r ∧ a = sS ∧ b = sF')
-    (RunsTo.of_eq ?_ ⟨rfl, rfl, rfl⟩) ?_
-  · refine (congrArg Machine.closeEval
-      (Machine.runFrom_query (idealM cap κ) (.inl (i, x)) (sS, sF))).trans ?_
-    refine (closeEval_authGMW2Ideal_party cap κ ∅ i x sS sF).trans ?_
-    simp only [Finset.notMem_empty, ↓reduceIte, hx]
-    rfl
-  · rintro _ _ _ ⟨rfl, rfl, rfl⟩
-    exact hk
+    RunsTo cap κ sS sF (envP i x >>= k) Q :=
+  RunsTo.bind (Q := fun r' a b => r' = r ∧ a = sS ∧ b = sF')
+    (RunsTo.of_eq ((idealRun_query _ _).trans
+      ((closeEval_authGMW2Ideal_party ..).trans (by
+        simp only [Finset.notMem_empty, ↓reduceIte, hx]
+        rfl))) ⟨rfl, rfl, rfl⟩)
+    (fun _ _ _ ⟨h1, h2, h3⟩ => h1 ▸ h2 ▸ h3 ▸ hk)
 
 private theorem step_P' {cap : ℕ → ℕ} {κ : ℕ} {β : Type} {sS : AGMWSimState}
     {sF : AuthGMWState 2} {i : Fin 2} {x : AuthGMWInput 2}
@@ -276,17 +282,14 @@ private theorem step_B {cap : ℕ → ℕ} {κ : ℕ} {β : Type} {sS : AGMWSimS
     {Q : β → AGMWSimState → AuthGMWState 2 → Prop}
     (hb : (agmwSimStepBackdoor bq sS.hm).2 = hm')
     (hk : ∀ r, RunsTo cap κ { sS with hm := hm' } sF (k r) Q) :
-    RunsTo cap κ sS sF (envB bq >>= k) Q := by
-  refine RunsTo.bind (Q := fun _ a b => a = { sS with hm := hm' } ∧ b = sF)
-    (RunsTo.of_eq (a := .inr (.inr (.inr (agmwSimStepBackdoor bq sS.hm).1))) ?_ ⟨rfl, rfl⟩) ?_
-  · refine (congrArg Machine.closeEval
-      (Machine.runFrom_query (idealM cap κ) (.inr (.inr (.inr (.inr bq)))) (sS, sF))).trans ?_
-    refine (closeEval_authGMW2Ideal_subNet cap κ ∅ (.inr bq) sS sF).trans ?_
-    change PMF.pure ((.inr (.inr (.inr (agmwSimStepBackdoor bq sS.hm).1)) : AGMWRealR),
-      ({ sS with hm := (agmwSimStepBackdoor bq sS.hm).2 }, sF)) = _
-    rw [hb]
-  · rintro r _ _ ⟨rfl, rfl⟩
-    exact hk r
+    RunsTo cap κ sS sF (envB bq >>= k) Q :=
+  RunsTo.bind (Q := fun _ a b => a = { sS with hm := hm' } ∧ b = sF)
+    (RunsTo.of_eq (a := .inr (.inr (.inr (agmwSimStepBackdoor bq sS.hm).1)))
+      ((idealRun_query _ _).trans ((closeEval_authGMW2Ideal_subNet ..).trans (by
+        dsimp only [routedPure_inr]
+        rw [hb]
+        rfl))) ⟨rfl, rfl⟩)
+    (fun r _ _ ⟨h1, h2⟩ => h1 ▸ h2 ▸ hk r)
 
 private theorem step_N {cap : ℕ → ℕ} {κ : ℕ} {β : Type} {sS sS' : AGMWSimState}
     {sF sF' : AuthGMWState 2} {q : AGMWNetQ}
@@ -294,15 +297,11 @@ private theorem step_N {cap : ℕ → ℕ} {κ : ℕ} {β : Type} {sS sS' : AGMW
     {Q : β → AGMWSimState → AuthGMWState 2 → Prop}
     (hn : agmwSimRun cap ∅ (agmwSimNet (cap κ) ∅ q sS) sF = PMF.pure (sS', sF'))
     (hk : RunsTo cap κ sS' sF' (k (.inr (.inl .ack))) Q) :
-    RunsTo cap κ sS sF (envN q >>= k) Q := by
-  refine RunsTo.bind (Q := fun r a b => r = .inr (.inl .ack) ∧ a = sS' ∧ b = sF')
-    (RunsTo.of_eq ?_ ⟨rfl, rfl, rfl⟩) ?_
-  · refine (congrArg Machine.closeEval
-      (Machine.runFrom_query (idealM cap κ) (.inr (.inr (.inl q))) (sS, sF))).trans ?_
-    refine (closeEval_authGMW2Ideal_net cap κ ∅ q sS sF).trans ?_
-    rw [hn, PMF.pure_map]
-  · rintro _ _ _ ⟨rfl, rfl, rfl⟩
-    exact hk
+    RunsTo cap κ sS sF (envN q >>= k) Q :=
+  RunsTo.bind (Q := fun r a b => r = .inr (.inl .ack) ∧ a = sS' ∧ b = sF')
+    (RunsTo.of_eq ((idealRun_query _ _).trans
+      ((closeEval_authGMW2Ideal_net ..).trans (by rw [hn, PMF.pure_map]))) ⟨rfl, rfl, rfl⟩)
+    (fun _ _ _ ⟨h1, h2, h3⟩ => h1 ▸ h2 ▸ h3 ▸ hk)
 
 private theorem step_N_sample {cap : ℕ → ℕ} {κ : ℕ} {β : Type} {sS : AGMWSimState}
     {sF : AuthGMWState 2} {q : AGMWNetQ} {g : Bool → AGMWSimState}
@@ -313,26 +312,27 @@ private theorem step_N_sample {cap : ℕ → ℕ} {κ : ℕ} {β : Type} {sS : A
     RunsTo cap κ sS sF (envN q >>= k) Q := by
   refine RunsTo.bind (Q := fun r a b => r = .inr (.inl .ack) ∧ b = sF ∧ ∃ d, a = g d)
     ⟨fun f hf => ?_⟩ (fun _ _ _ ⟨hr, hf, d, ha⟩ => hr ▸ hf ▸ ha ▸ hk d)
-  have heq : idealRun cap κ (envN q) (sS, sF) =
-      unifBool.eval.map fun d => (.inr (.inl .ack), (g d, sF)) := by
-    refine (congrArg Machine.closeEval
-      (Machine.runFrom_query (idealM cap κ) (.inr (.inr (.inl q))) (sS, sF))).trans ?_
-    refine (closeEval_authGMW2Ideal_net cap κ ∅ q sS sF).trans ?_
-    rw [hn, PMF.map_comp]
-    rfl
-  rw [heq, PMF.bind_map, show (f ∘ fun d => (.inr (.inl .ack), (g d, sF))) =
-    fun _ => PMF.pure true from funext fun d => hf _ _ _ ⟨rfl, rfl, d, rfl⟩, PMF.bind_const]
+  have hq : idealRun cap κ (envN q) (sS, sF) =
+      (agmwSimRun cap ∅ (agmwSimNet (cap κ) ∅ q sS) sF).map fun y => (.inr (.inl .ack), y) :=
+    (idealRun_query _ _).trans (closeEval_authGMW2Ideal_net ..)
+  rw [hq, hn, PMF.map_comp, PMF.bind_map,
+    show (f ∘ _ ∘ _) = fun _ => PMF.pure true from funext fun d => hf _ _ _ ⟨rfl, rfl, d, rfl⟩,
+    PMF.bind_const]
 
 /-! ### Bank/query helpers and `HonestReady` invariant -/
+
+open scoped AuthGMW2API
 
 private def updBank (hm : HComMulState) (i : Fin 2) (f : HComState → HComState) : HComMulState :=
   { hm with hcomAnd := { hm.hcomAnd with
       hcom := { bank := Function.update hm.hcomAnd.hcom.bank i (f (agmwBank hm i)) } } }
 
+@[local simp]
 private theorem bank_updBank_self (hm : HComMulState) (i : Fin 2) (f : HComState → HComState) :
     agmwBank (updBank hm i f) i = f (agmwBank hm i) := by
   simp [agmwBank, updBank]
 
+@[local simp]
 private theorem bank_updBank_ne (hm : HComMulState) {i k : Fin 2} (h : k ≠ i)
     (f : HComState → HComState) : agmwBank (updBank hm i f) k = agmwBank hm k := by
   simp [agmwBank, updBank, h]
@@ -341,13 +341,11 @@ private theorem setBankBit_eq_upd (hm : HComMulState) (i : Fin 2) (id : ℕ) (b 
     hm.setBankBit i id b =
       updBank hm i (fun bk => { bk with bits := Function.update bk.bits id (some b) }) := rfl
 
-private theorem bank_setMul (hm : HComMulState) (m : ℕ) (sl : MulSlot) (k : Fin 2) :
-    agmwBank (hm.setMul m sl) k = agmwBank hm k := rfl
-
+@[local simp]
 private theorem bank_setBit_both (hm : HComMulState) (id : ℕ) (k : Fin 2) :
     agmwBank ((hm.setBankBit 0 id false).setBankBit 1 id false) k =
       { agmwBank hm k with bits := Function.update (agmwBank hm k).bits id (some false) } := by
-  fin_cases k <;> simp [setBankBit_eq_upd, bank_updBank_ne, bank_updBank_self]
+  fin_cases k <;> simp [agmwBank_setBankBit]
 
 private theorem setOpened_eq_upd (hm : HComMulState) (i : Fin 2) (ids : List ℕ) (v : Bool) :
     agmwSetBankOpened hm i ids v =
@@ -358,63 +356,58 @@ private theorem back_deliverCommit {hm : HComMulState} {i : Fin 2} {id : ℕ}
     (agmwSimStepBackdoor (.hcomAnd (.hcom ⟨i, .deliverCommit id⟩)) hm).2 =
       updBank hm i (fun bk =>
         { bk with comDelivered := Function.update bk.comDelivered id true }) := by
-  dsimp only [agmwSimStepBackdoor, HComAndState.stepBackdoor, HCom2State.stepBackdoor,
-    HComState.stepBackdoor, updBank]
-  simp only [agmwBank] at hab hb ⊢
-  simp [hab, hb]
+  simp only [agmwBank] at hab hb
+  simp [agmwSimStepBackdoor, HComAndState.stepBackdoor, HCom2State.stepBackdoor,
+    HComState.stepBackdoor, updBank, agmwBank, hab, hb]
 
 private theorem back_deliverOpen {hm : HComMulState} {i : Fin 2} {ids : List ℕ}
     (hab : (agmwBank hm i).aborted = false) (ho : ((agmwBank hm i).opened ids).isSome = true) :
     (agmwSimStepBackdoor (.hcomAnd (.hcom ⟨i, .deliverOpen ids⟩)) hm).2 =
       updBank hm i (fun bk =>
         { bk with openDelivered := Function.update bk.openDelivered ids true }) := by
-  dsimp only [agmwSimStepBackdoor, HComAndState.stepBackdoor, HCom2State.stepBackdoor,
-    HComState.stepBackdoor, updBank]
-  simp only [agmwBank] at hab ho ⊢
-  simp [hab, ho]
+  simp only [agmwBank] at hab ho
+  simp [agmwSimStepBackdoor, HComAndState.stepBackdoor, HCom2State.stepBackdoor,
+    HComState.stepBackdoor, updBank, agmwBank, hab, ho]
 
 private theorem back_deliverAnd {hm : HComMulState} {i : Fin 2} {a b d : ℕ}
     (hab : (agmwBank hm i).aborted = false)
     (hp : hm.hcomAnd.andSlots i d = .pending a b) :
     (agmwSimStepBackdoor (.hcomAnd (.deliverAnd i d)) hm).2 =
       { hm with hcomAnd := hm.hcomAnd.setAnd i d (.verified a b) } := by
-  dsimp only [agmwSimStepBackdoor, HComAndState.stepBackdoor]
   simp only [agmwBank] at hab
-  simp [hab, hp]
+  simp [agmwSimStepBackdoor, HComAndState.stepBackdoor, hab, hp]
 
 private theorem queryMul_ok {hm : HComMulState} {i : Fin 2} {mId : ℕ} {u v : Bool}
     (hlt : mId < (agmwBank hm 0).cap) (hd : (hm.mulSlots mId).delivered i = true)
     (hs : (hm.mulSlots mId).shares = some (u, v)) :
     agmwExtractMulShare (hm.stepInput i (.queryMul mId)).1 = some (if i = 0 then u else v) := by
-  have hc : hm.cap = (agmwBank hm 0).cap := rfl
-  simp [HComMulState.stepInput, hc, hlt, hd, hs, agmwExtractMulShare]
+  simp [HComMulState.stepInput, show hm.cap = (agmwBank hm 0).cap from rfl, hlt, hd, hs,
+    agmwExtractMulShare]
 
 private theorem queryOpen_ok {hm : HComMulState} {i : Fin 2} {ids : List ℕ} {v : Bool}
     (hlt : ∀ id ∈ ids, id < (agmwBank hm 0).cap)
     (hd : (agmwBank hm (1 - i)).openDelivered ids = true)
     (ho : (agmwBank hm (1 - i)).opened ids = some v) :
     (hm.stepInput i (.queryOpen ids)).1 = some (.openedLin ids v) := by
-  have hall : ids.all (· < hm.cap) = true := List.all_eq_true.mpr fun id h =>
-    decide_eq_true (hlt id h)
   simp only [agmwBank] at hd ho
-  simp [HComMulState.stepInput, hall, HComMulState.stepHComAnd, HComAndState.stepInput,
-    HCom2State.stepInput, HComState.stepReceiver, hd, ho, HComOutput.toAnd, HComAndOutput.toMul]
+  simp [HComMulState.stepInput, ite_eq_left (show ∀ x ∈ ids, x < hm.cap from hlt),
+    HComMulState.stepHComAnd, HComAndState.stepInput, HCom2State.stepInput,
+    HComState.stepReceiver, hd, ho, HComOutput.toAnd, HComAndOutput.toMul]
 
 private theorem queryCommit_ok {hm : HComMulState} {i : Fin 2} {id : ℕ}
     (hlt : id < (agmwBank hm 0).cap) (hd : (agmwBank hm (1 - i)).comDelivered id = true) :
     (hm.stepInput i (.queryCommit id)).1 = some (.committed id) := by
-  have hc : hm.cap = (agmwBank hm 0).cap := rfl
   simp only [agmwBank] at hd
-  simp [HComMulState.stepInput, hc, hlt, HComMulState.stepHComAnd, HComAndState.stepInput,
-    HCom2State.stepInput, HComState.stepReceiver, hd, HComOutput.toAnd, HComAndOutput.toMul]
+  simp [HComMulState.stepInput, show hm.cap = (agmwBank hm 0).cap from rfl, hlt,
+    HComMulState.stepHComAnd, HComAndState.stepInput, HCom2State.stepInput,
+    HComState.stepReceiver, hd, HComOutput.toAnd, HComAndOutput.toMul]
 
 private theorem queryAnd_ok {hm : HComMulState} {i : Fin 2} {a b d : ℕ}
     (ha : a < (agmwBank hm 0).cap) (hb : b < (agmwBank hm 0).cap) (hd : d < (agmwBank hm 0).cap)
     (hv : hm.hcomAnd.andSlots (1 - i) d = .verified a b) :
     (hm.stepInput i (.queryAnd a b d)).1 = some (.andVerified (1 - i) a b d) := by
-  have hc : hm.cap = (agmwBank hm 0).cap := rfl
-  simp [HComMulState.stepInput, hc, ha, hb, hd, HComMulState.stepHComAnd, HComAndState.stepInput,
-    hv, HComAndOutput.toMul]
+  simp [HComMulState.stepInput, show hm.cap = (agmwBank hm 0).cap from rfl, ha, hb, hd,
+    HComMulState.stepHComAnd, HComAndState.stepInput, hv, HComAndOutput.toMul]
 
 private def mulDone (sp : MulSpec) : MulSlot :=
   { req := fun _ => some sp, shares := some (false, false),
@@ -423,34 +416,57 @@ private def mulDone (sp : MulSpec) : MulSlot :=
 private def setMulDone (mId : ℕ) (sp : MulSpec) (hm : HComMulState) : HComMulState :=
   ((hm.setMul mId (mulDone sp)).setBankBit 0 sp.idU false).setBankBit 1 sp.idV false
 
-private theorem bank_setMulDone {mId : ℕ} {sp : MulSpec} {hm : HComMulState}
-    (hu : sp.idU = sp.idV) (k : Fin 2) :
-    agmwBank (setMulDone mId sp hm) k =
-      { agmwBank hm k with bits := Function.update (agmwBank hm k).bits sp.idU (some false) } := by
-  dsimp only [setMulDone]
-  rw [← hu, bank_setBit_both, bank_setMul]
+@[local simp]
+private theorem cap_setMul (hm : HComMulState) (mId : ℕ) (sl : MulSlot) :
+    (hm.setMul mId sl).cap = hm.cap := rfl
 
+@[local simp]
+private theorem cap_setBankBit (hm : HComMulState) (i : Fin 2) (id : ℕ) (b : Bool) :
+    (hm.setBankBit i id b).cap = hm.cap := by
+  fin_cases i <;> simp [HComMulState.cap, HComMulState.setBankBit]
+
+@[local simp]
+private theorem setMul_setMul (hm : HComMulState) (mId : ℕ) (sl₁ sl₂ : MulSlot) :
+    (hm.setMul mId sl₁).setMul mId sl₂ = hm.setMul mId sl₂ := by
+  simp [HComMulState.setMul]
+
+@[local simp]
+private theorem setBankBit_setMul (hm : HComMulState) (i : Fin 2) (id : ℕ) (b : Bool)
+    (mId : ℕ) (sl : MulSlot) :
+    (hm.setBankBit i id b).setMul mId sl = (hm.setMul mId sl).setBankBit i id b := rfl
+
+@[local simp]
+private theorem bank_setMulDone (mId : ℕ) (sp : MulSpec) (hm : HComMulState) (k : Fin 2) :
+    agmwBank (setMulDone mId sp hm) k =
+      { agmwBank hm k with
+        bits := Function.update (agmwBank hm k).bits (if k = 0 then sp.idU else sp.idV)
+          (some false) } := by
+  fin_cases k <;> simp [setMulDone, agmwBank_setBankBit]
+
+@[local simp]
 private theorem mulSlots_setMulDone (mId m : ℕ) (sp : MulSpec) (hm : HComMulState) :
     (setMulDone mId sp hm).mulSlots m =
       if m = mId then mulDone sp else hm.mulSlots m := by
-  dsimp only [setMulDone, HComMulState.setBankBit, HComMulState.setMul]
-  by_cases h : m = mId <;> simp [h]
+  by_cases h : m = mId <;> simp [setMulDone, h]
 
+@[local simp]
 private theorem setMulDone_setMul_self (mId : ℕ) (sp : MulSpec) (sl : MulSlot) (hm : HComMulState) :
     setMulDone mId sp (hm.setMul mId sl) = setMulDone mId sp hm := by
   simp [setMulDone, HComMulState.setBankBit, HComMulState.setMul]
 
+@[local simp]
 private theorem setMulDone_corrupt (mId : ℕ) (sp : MulSpec) (hm : HComMulState) :
     (setMulDone mId sp hm).corrupt = hm.corrupt := rfl
 
+@[local simp]
 private theorem setMulDone_andSlots (mId : ℕ) (sp : MulSpec) (hm : HComMulState)
     (k : Fin 2) (id : ℕ) :
     (setMulDone mId sp hm).hcomAnd.andSlots k id = hm.hcomAnd.andSlots k id := rfl
 
+@[local simp]
 private theorem upd_both_fin2 {α : Type} (f : Fin 2 → α) (v : α) :
-    Function.update (Function.update f 0 v) 1 v = fun _ => v := by
-  funext k
-  fin_cases k <;> rfl
+    Function.update (Function.update f 0 v) 1 v = fun _ => v :=
+  funext fun k => by fin_cases k <;> rfl
 
 private theorem runs_mul {cap : ℕ → ℕ} {κ : ℕ} {sS : AGMWSimState} {sF : AuthGMWState 2}
     {mId : ℕ} {sp : MulSpec}
@@ -470,47 +486,17 @@ private theorem runs_mul {cap : ℕ → ℕ} {κ : ℕ} {sS : AGMWSimState} {sF 
   let hm1 := sS.hm.setMul mId sl1
   let hm2 := (sS.hm.setMul mId sl2).setBankBit 0 sp.idU false
   let hm3 := ((sS.hm.setMul mId sl3).setBankBit 0 sp.idU false).setBankBit 1 sp.idV false
-  let hm4 := hm3.setMul mId sl4
-  refine step_B (hm' := hm1) ?_ fun _ => ?_
-  · simp [agmwSimStepBackdoor, hc, hlt, hsl, ha, hb, hC, hm1, sl1]
-  refine step_B (hm' := hm2) ?_ fun _ => ?_
-  · have hc1 : hm1.cap = (agmwBank sS.hm 0).cap := hc
-    have hms1 : hm1.mulSlots mId = sl1 := by simp [hm1, HComMulState.setMul]
-    have hu1 : (agmwBank hm1 0).bits sp.idU = none := hu
-    simp only [agmwSimStepBackdoor, hc1, hlt, ↓reduceIte, hms1, sl1, hu1]
-    simp [hm2, hm1, HComMulState.setMul, sl2, sl1]
-  refine step_B (hm' := hm3) ?_ fun _ => ?_
-  · have hv2 : (agmwBank hm2 1).bits sp.idV = none := by
-      dsimp only [hm2]
-      rw [setBankBit_eq_upd, bank_updBank_ne _ (by decide)]
-      exact hv
-    have hc2 : hm2.cap = (agmwBank sS.hm 0).cap := by
-      simp [hm2, HComMulState.cap, HComMulState.setBankBit, HComMulState.setMul, agmwBank]
-    have hms2 : hm2.mulSlots mId = sl2 := by
-      simp [hm2, HComMulState.setBankBit, HComMulState.setMul]
-    simp only [agmwSimStepBackdoor, hc2, hlt, ↓reduceIte, hms2, sl2, sl1, Fin.one_eq_zero_iff,
-      OfNat.ofNat_ne_one, hv2]
-    simp [hm3, hm2, HComMulState.setBankBit, HComMulState.setMul, sl3, sl2, sl1, upd_both_fin2]
-  have hc3 : hm3.cap = (agmwBank sS.hm 0).cap := by
-    simp [hm3, HComMulState.cap, HComMulState.setBankBit, HComMulState.setMul, agmwBank]
-  have hu3 : (agmwBank hm3 0).bits sp.idU = some false := by
-    simp [hm3, setBankBit_eq_upd, bank_updBank_ne, bank_updBank_self]
-  have hv3 : (agmwBank hm3 1).bits sp.idV = some false := by
-    simp [hm3, setBankBit_eq_upd, bank_updBank_self]
-  refine step_B (hm' := hm4) ?_ fun _ => ?_
-  · have hms3 : hm3.mulSlots mId = sl3 := by
-      simp [hm3, HComMulState.setBankBit, HComMulState.setMul]
-    simp [agmwSimStepBackdoor, hc3, hlt, hms3, sl3, sl2, sl1, sl4, hm4, hu3, hv3]
-  refine step_B (hm' := hm3.setMul mId (mulDone sp)) ?_ fun _ => RunsTo.pure ?_
-  · have hc4 : hm4.cap = (agmwBank sS.hm 0).cap := hc3
-    have hms4 : hm4.mulSlots mId = sl4 := by simp [hm4, HComMulState.setMul]
-    have hu4 : (agmwBank hm4 0).bits sp.idU = some false := hu3
-    have hv4 : (agmwBank hm4 1).bits sp.idV = some false := hv3
-    simp only [agmwSimStepBackdoor, hc4, hlt, ↓reduceIte, hms4, sl4, sl3, sl2, sl1,
-      Function.update_of_ne (by decide : (1 : Fin 2) ≠ 0), Bool.not_false, Bool.and_self,
-      or_true, hu4, hv4, and_self]
-    simp [hm4, HComMulState.setMul, upd_both_fin2, mulDone]
-  · simp [hm3, setMulDone, HComMulState.setMul, HComMulState.setBankBit]
+  refine step_B (hm' := hm1) (by simp [agmwSimStepBackdoor, hc, hlt, hsl, ha, hb, hC, hm1, sl1])
+    fun _ => step_B (hm' := hm2) (by simp [agmwSimStepBackdoor, hc, hlt, hu, hm2, hm1, sl2, sl1])
+    fun _ => step_B (hm' := hm3)
+      (by simp [agmwSimStepBackdoor, hc, hlt, agmwBank_setBankBit, hv, hm3, hm2, sl3, sl2, sl1])
+    fun _ => step_B (hm' := hm3.setMul mId sl4)
+      (by simp [agmwSimStepBackdoor, hc, hlt, agmwBank_setBankBit, hm3, sl4, sl3, sl2, sl1])
+    fun _ => step_B (hm' := hm3.setMul mId (mulDone sp))
+      (by
+        simp [agmwSimStepBackdoor, hc, hlt, agmwBank_setBankBit, hm3, sl4, sl3, sl2, sl1,
+          mulDone])
+    fun _ => RunsTo.pure (by simp [hm3, setMulDone, mulDone])
 
 private structure HonestReady (c : ℕ) (sS : AGMWSimState) (sF : AuthGMWState 2) : Prop where
   f_cap : sF.cap = c
@@ -539,54 +525,6 @@ private structure HonestReady (c : ℕ) (sS : AGMWSimState) (sF : AuthGMWState 2
 
 private def WireBit (w id : ℕ) : Prop :=
   id = agmwSlotShare w ∨ id = agmwSlotLocAnd w ∨ id = agmwSlotMulAB w ∨ id = agmwSlotMulBA w
-
-private theorem not_wireBit_zero (w : ℕ) : ¬ WireBit w agmwSlotZero := by
-  dsimp only [WireBit, agmwSlotZero, agmwSlotShare, agmwSlotLocAnd, agmwSlotMulAB, agmwSlotMulBA]
-  omega
-
-private theorem not_wireBit_pad (w w' : ℕ) (r : Fin 2) : ¬ WireBit w (agmwSlotPad w' r) := by
-  have hr := r.isLt
-  dsimp only [WireBit, agmwSlotShare, agmwSlotLocAnd, agmwSlotMulAB, agmwSlotMulBA, agmwSlotPad]
-  omega
-
-private theorem not_wireBit_slots {w id : ℕ} (hid : ¬ WireBit w id) :
-    id ≠ agmwSlotShare w ∧ id ≠ agmwSlotLocAnd w ∧
-      id ≠ agmwSlotMulAB w ∧ id ≠ agmwSlotMulBA w :=
-  ⟨fun e => hid (Or.inl e), fun e => hid (Or.inr (Or.inl e)),
-    fun e => hid (Or.inr (Or.inr (Or.inl e))), fun e => hid (Or.inr (Or.inr (Or.inr e)))⟩
-
-private theorem wireBit_ne_of_ne {w w' : ℕ} (hne : w' ≠ w) :
-    ¬ WireBit w (agmwSlotShare w') ∧ ¬ WireBit w (agmwSlotLocAnd w') ∧
-      ¬ WireBit w (agmwSlotMulAB w') ∧ ¬ WireBit w (agmwSlotMulBA w') := by
-  dsimp only [WireBit, agmwSlotShare, agmwSlotLocAnd, agmwSlotMulAB, agmwSlotMulBA]
-  omega
-
-private theorem agmwSlotPad_ne_zero (w : ℕ) (r : Fin 2) : agmwSlotPad w r ≠ agmwSlotZero := by
-  have hr := r.isLt
-  dsimp only [agmwSlotPad, agmwSlotZero]
-  omega
-
-private theorem agmwSlotShare_ne_andMul (u w : ℕ) :
-    agmwSlotShare u ≠ agmwSlotLocAnd w ∧
-      agmwSlotShare u ≠ agmwSlotMulAB w ∧
-      agmwSlotShare u ≠ agmwSlotMulBA w := by
-  dsimp only [agmwSlotShare, agmwSlotLocAnd, agmwSlotMulAB, agmwSlotMulBA]
-  omega
-
-private theorem agmwSlotLocAnd_ne_mul (w : ℕ) :
-    agmwSlotMulAB w ≠ agmwSlotLocAnd w ∧
-      agmwSlotMulBA w ≠ agmwSlotLocAnd w ∧
-      agmwSlotMulBA w ≠ agmwSlotMulAB w := by
-  dsimp only [agmwSlotLocAnd, agmwSlotMulAB, agmwSlotMulBA]
-  omega
-
-private theorem agmwMul_ne {w w' : ℕ} {r : Fin 2} :
-    agmwMulBA w ≠ agmwMulAB w ∧
-      agmwMulPad w' r ≠ agmwMulAB w ∧
-      agmwMulPad w' r ≠ agmwMulBA w := by
-  have hr := r.isLt
-  dsimp only [agmwMulAB, agmwMulBA, agmwMulPad]
-  omega
 
 private theorem HonestReady.preserve {c : ℕ} {sS sS' : AGMWSimState} {sF sF' : AuthGMWState 2}
     {W : ℕ → Prop} {O : ℕ → Fin 2 → Prop} (h : HonestReady c sS sF)
@@ -620,30 +558,19 @@ private theorem HonestReady.preserve {c : ℕ} {sS sS' : AGMWSimState} {sF sF' :
     (hro : ∀ w' r', ¬ O w' r' →
       (sS'.party r').opened w' = (sS.party r').opened w' ∧
       sS'.hm.mulSlots (agmwMulPad w' r') = sS.hm.mulSlots (agmwMulPad w' r')) :
-    HonestReady c sS' sF' where
-  f_cap := hfcap
-  b_cap := hbcap
-  corrupt := hcorr
-  f_nab := hfnab
-  p_nab := hpnab
-  b_nab := hbnab
-  zero i := ⟨(hzero i).1, (hzero i).2.trans (h.zero i).2⟩
-  ready_eq := hrdy
-  ready_bit := hrdyb
-  fresh_wire w' hwn := by
-    obtain ⟨hwn', hnw⟩ := hfw w' hwn
-    obtain ⟨hi, hm1, hm2⟩ := h.fresh_wire w' hwn'
-    refine ⟨fun i => ?_, (hmw w' hnw).1.trans hm1, (hmw w' hnw).2.trans hm2⟩
-    obtain ⟨hc, hs, hsc, b1, b2, b3, b4, ha⟩ := hi i
-    obtain ⟨p1, p2, p3, p4, p5, p6, p7⟩ := hpw i w' hnw
-    exact ⟨(hcmd w' i hnw).trans hc, p1.trans hs, p2.trans hsc, p3.trans b1, p4.trans b2,
-      p5.trans b3, p6.trans b4, p7.trans ha⟩
-  fresh_open w' r' ho := by
-    obtain ⟨ho', hno⟩ := hfo w' r' ho
-    obtain ⟨hi, hro', hm⟩ := h.fresh_open w' r' ho'
-    exact ⟨fun i => ⟨(hpo i w' r' hno).1.trans (hi i).1, (hpo i w' r' hno).2.1.trans (hi i).2.1,
-        (hpo i w' r' hno).2.2.trans (hi i).2.2⟩,
-      (hro w' r' hno).1.trans hro', (hro w' r' hno).2.trans hm⟩
+    HonestReady c sS' sF' :=
+  ⟨hfcap, hbcap, hcorr, hfnab, hpnab, hbnab, fun i => ⟨(hzero i).1, (hzero i).2.trans (h.zero i).2⟩,
+    hrdy, hrdyb,
+    fun w' hwn =>
+      let ⟨hwn', hnw⟩ := hfw w' hwn
+      let ⟨hi, hm1, hm2⟩ := h.fresh_wire w' hwn'
+      ⟨fun i => by grind [hi i, hpw i w' hnw, hcmd w' i hnw],
+       by grind [hmw w' hnw], by grind [hmw w' hnw]⟩,
+    fun w' r' ho =>
+      let ⟨ho', hno⟩ := hfo w' r' ho
+      let ⟨hi, hro', hm⟩ := h.fresh_open w' r' ho'
+      ⟨fun i => by grind [hi i, hpo i w' r' hno],
+       by grind [hro w' r' hno], by grind [hro w' r' hno]⟩⟩
 
 private theorem HonestReady.after_wire {c w : ℕ} {v : Bool} {sS sS' : AGMWSimState}
     {sF sF' : AuthGMWState 2} (h : HonestReady c sS sF)
@@ -668,41 +595,20 @@ private theorem HonestReady.after_wire {c w : ℕ} {v : Bool} {sS sS' : AGMWSimS
       sS'.hm.hcomAnd.andSlots i id = sS.hm.hcomAnd.andSlots i id)
     (hmuls : ∀ m, m ≠ agmwMulAB w → m ≠ agmwMulBA w →
       sS'.hm.mulSlots m = sS.hm.mulSlots m) :
-    HonestReady c sS' sF' := by
-  refine h.preserve (W := (· = w)) (O := fun _ _ => False) hfcap hfnab hbcap hcorr hpnab hbnab
-    (fun i => ⟨hzero i, hbits i _ (not_wireBit_zero w)⟩)
-    (fun i w' => by
-      rw [hrdy, hwires]
-      by_cases hw' : w' = w <;> simp [hw', h.ready_eq])
-    (fun i w' hs => by
-      rw [hwires] at hs
-      by_cases hw' : w' = w
-      · subst hw'
-        exact hshw i
-      · simp only [hw', ↓reduceIte] at hs
-        exact (hbits i _ (wireBit_ne_of_ne hw').1).trans (h.ready_bit i w' hs))
-    (fun w' hwn => by
-      rw [hwires] at hwn
-      by_cases hne : w' = w
-      · subst hne
-        simp at hwn
-      · simp only [hne, ↓reduceIte] at hwn
-        exact ⟨hwn, hne⟩)
-    hcmd
-    (fun i w' hne => by
-      have hwne := wireBit_ne_of_ne hne
-      have hla : agmwSlotLocAnd w' ≠ agmwSlotLocAnd w := by
-        dsimp only [agmwSlotLocAnd]
-        omega
-      exact ⟨(hpw i w' hne).1, (hpw i w' hne).2, hbits i _ hwne.1, hbits i _ hwne.2.1,
-        hbits i _ hwne.2.2.1, hbits i _ hwne.2.2.2, hands i _ hla⟩)
-    (fun w' hne => by
-      refine ⟨hmuls _ ?_ ?_, hmuls _ ?_ ?_⟩ <;>
-        (dsimp only [agmwMulAB, agmwMulBA]
-         omega))
+    HonestReady c sS' sF' :=
+  h.preserve (W := (· = w)) (O := fun _ _ => False) hfcap hfnab hbcap hcorr hpnab hbnab
+    (fun i => ⟨hzero i, hbits i _ (by grind [WireBit])⟩)
+    (fun i w' => by grind [h.ready_eq i w'])
+    (fun i w' hs => if hw' : w' = w then hw' ▸ hshw i else
+      (hbits i _ (by grind [WireBit])).trans (h.ready_bit i w' (by simp_all)))
+    (fun w' hwn => by grind) hcmd
+    (fun i w' hne => ⟨(hpw i w' hne).1, (hpw i w' hne).2, hbits i _ (by grind [WireBit]),
+      hbits i _ (by grind [WireBit]), hbits i _ (by grind [WireBit]),
+      hbits i _ (by grind [WireBit]), hands i _ (by grind)⟩)
+    (fun w' hne => ⟨hmuls _ (by grind) (by grind), hmuls _ (by grind) (by grind)⟩)
     (fun w' r' ho => ⟨hopened ▸ ho, not_false⟩)
-    (fun i w' r' _ => ⟨(hpo i).1 ▸ rfl, (hpo i).2.1 ▸ rfl, hbits i _ (not_wireBit_pad w w' r')⟩)
-    (fun w' r' _ => ⟨(hpo r').2.2 ▸ rfl, hmuls _ agmwMul_ne.2.1 agmwMul_ne.2.2⟩)
+    (fun i w' r' _ => ⟨(hpo i).1 ▸ rfl, (hpo i).2.1 ▸ rfl, hbits i _ (by grind [WireBit])⟩)
+    (fun w' r' _ => ⟨(hpo r').2.2 ▸ rfl, hmuls _ (by grind) (by grind)⟩)
 
 /-! ### Reusable macro-step lemmas -/
 
@@ -714,13 +620,8 @@ private theorem sim_startWire_ok {cap : ℕ → ℕ} {κ w : ℕ} {i : Fin 2} {o
     (hcmd : sF.wireCmd w i = some op) :
     agmwSimRun cap ∅ (agmwSimNet (cap κ) ∅ (.startWire i w op) sS) sF =
       PMF.pure (agmwSimStartWireBody i w op sS, sF) := by
-  have hgd : agmwStartWireGuard (cap κ) (sS.party i) w op = true := by
-    simp only [agmwStartWireGuard, hw, decide_true, hnab, hns, Bool.not_false, Bool.and_self,
-      Bool.true_and, List.all_eq_true]
-    exact hdeps
-  simp only [agmwSimNet, Finset.notMem_empty, ↓reduceIte, hgd, agmwSimRun_bind, agmwSimRun_back,
-    PMF.pure_bind, AuthGMWState.onBackdoor, hfcap, hw, agmwWireVote, hib, hcmd, decide_true,
-    Bool.and_self, agmwSimRun_pure]
+  simp [agmwSimNet, agmwStartWireGuard, hw, hnab, hns, ite_eq_left hdeps, AuthGMWState.onBackdoor,
+    hfcap, agmwWireVote, hib, hcmd]
 
 private theorem sim_finalizeWire_ok {cap : ℕ → ℕ} {κ w : ℕ} {v : Bool} {op : AuthGMWWireOp 2}
     {sS : AGMWSimState} {sF : AuthGMWState 2}
@@ -731,10 +632,8 @@ private theorem sim_finalizeWire_ok {cap : ℕ → ℕ} {κ w : ℕ} {v : Bool} 
     agmwSimRun cap ∅ (agmwSimNet (cap κ) ∅ (.finalizeWire w op) sS) sF =
       PMF.pure ({ sS with party := agmwSetReady ∅ w sS.party },
         { sF with wires := fun w' => if w' = w then some v else sF.wires w' }) := by
-  simp only [agmwSimNet, Finset.notMem_empty, and_self, ↓reduceIte, hok 0, hok 1, Bool.and_self,
-    agmwSubmitCorruptVote, agmwSimRun_bind, agmwSimRun_pure, PMF.pure_bind, agmwSimRun_back,
-    AuthGMWState.onBackdoor, hfcap, hw, hib, hfnab, Bool.not_false, hwn, Option.isNone_none,
-    hcmd, implies_true, hev]
+  simp [agmwSimNet, hok 0, hok 1, agmwSubmitCorruptVote, AuthGMWState.onBackdoor, hfcap, hw, hib,
+    hfnab, hwn, hcmd, hev]
 
 private theorem sim_startOpen_ok {cap : ℕ → ℕ} {κ w : ℕ} {i r : Fin 2}
     {sS : AGMWSimState} {sF : AuthGMWState 2}
@@ -747,10 +646,8 @@ private theorem sim_startOpen_ok {cap : ℕ → ℕ} {κ w : ℕ} {i r : Fin 2}
                     { sS.party i with openStarted := agmwUpd2 (sS.party i).openStarted w r true }
                   hm := (sS.hm.stepInput i (.reqMul (agmwMulPad w r) (agmwSpecPad w r))).2 },
         sF) := by
-  have hgd : agmwStartOpenGuard (cap κ) (sS.party i) w r = true := by
-    simp [agmwStartOpenGuard, hw, hnab, hrdy, hz, hns]
-  simp only [agmwSimNet, Finset.notMem_empty, ↓reduceIte, hgd, agmwSimRun_bind, agmwSimRun_back,
-    PMF.pure_bind, AuthGMWState.onBackdoor, hfcap, hw, agmwOpenVote, hov, agmwSimRun_pure]
+  simp [agmwSimNet, agmwStartOpenGuard, hw, hnab, hrdy, hz, hns, AuthGMWState.onBackdoor, hfcap,
+    agmwOpenVote, hov]
 
 private def linBank (i : Fin 2) (w : ℕ) (op : AuthGMWWireOp 2) (bk : HComState) : HComState :=
   let bk1 := { bk with bits := Function.update bk.bits (agmwSlotShare w) (some false) }
@@ -763,12 +660,14 @@ private def linDelivBank (i : Fin 2) (w : ℕ) (op : AuthGMWWireOp 2) (bk : HCom
   | some (ids, _) => { bk with openDelivered := Function.update bk.openDelivered ids true }
   | none => { bk with comDelivered := Function.update bk.comDelivered (agmwSlotShare w) true }
 
+@[local simp]
 private theorem linBank_meta (i : Fin 2) (w : ℕ) (op : AuthGMWWireOp 2) (bk : HComState) :
     (linBank i w op bk).cap = bk.cap ∧ (linBank i w op bk).aborted = bk.aborted ∧
       (linBank i w op bk).bits = Function.update bk.bits (agmwSlotShare w) (some false) := by
   dsimp only [linBank]
   cases agmwGateOpen i w op <;> exact ⟨rfl, rfl, rfl⟩
 
+@[local simp]
 private theorem linDelivBank_meta (i : Fin 2) (w : ℕ) (op : AuthGMWWireOp 2) (bk : HComState) :
     (linDelivBank i w op bk).cap = bk.cap ∧ (linDelivBank i w op bk).aborted = bk.aborted ∧
       (linDelivBank i w op bk).bits = bk.bits ∧ (linDelivBank i w op bk).opened = bk.opened := by
@@ -785,15 +684,12 @@ private theorem startLin_body_eq {c w : ℕ} {i : Fin 2} {op : AuthGMWWireOp 2} 
             started := Function.update (sS.party i).started w true
             shareCommitted := Function.update (sS.party i).shareCommitted w true }
         hm := updBank sS.hm i (linBank i w op) } := by
-  have hc : agmwSimCommit i (agmwSlotShare w) sS.hm = sS.hm.setBankBit i (agmwSlotShare w) false :=
-    agmw_stepInput_commit_eq (hcap ▸ agmwSlotShare_lt hw) hnone
   dsimp only [agmwSimStartWireBody]
   rw [hno]
-  dsimp only
-  rw [hc]
-  rcases hgo : agmwGateOpen i w op with _ | ⟨ids, exp⟩
-  · simp [setBankBit_eq_upd, updBank, linBank, hgo]
-  · simp [setBankBit_eq_upd, setOpened_eq_upd, updBank, agmwBank, linBank, hgo]
+  rcases hgo : agmwGateOpen i w op with _ | ⟨ids, exp⟩ <;>
+    simp [show agmwSimCommit i (agmwSlotShare w) sS.hm = _ from
+      agmw_stepInput_commit_eq (b := false) (hcap ▸ agmwSlotShare_lt hw) hnone,
+      setBankBit_eq_upd, setOpened_eq_upd, updBank, agmwBank, linBank, hgo]
 
 private theorem step_delivLin {cap : ℕ → ℕ} {κ w : ℕ} {β : Type} {i : Fin 2}
     {op : AuthGMWWireOp 2} {sS : AGMWSimState} {sF : AuthGMWState 2} {bk : HComState}
@@ -804,23 +700,13 @@ private theorem step_delivLin {cap : ℕ → ℕ} {κ w : ℕ} {β : Type} {i : 
       (k r) Q) :
     RunsTo cap κ sS sF (envDelivLin i w op >>= k) Q := by
   dsimp only [envDelivLin]
-  rcases hgo : agmwGateOpen i w op with _ | ⟨ids, exp⟩
-  · have hld : linDelivBank i w op = fun b =>
-        { b with comDelivered := Function.update b.comDelivered (agmwSlotShare w) true } :=
-      funext fun _ => by simp [linDelivBank, hgo]
-    rw [hld] at hk
-    refine step_B (back_deliverCommit ?_ ?_) hk
-    · rw [hbk, (linBank_meta i w op bk).2.1, hnab]
-    · rw [hbk, (linBank_meta i w op bk).2.2]
-      simp
-  · have hld : linDelivBank i w op = fun b =>
-        { b with openDelivered := Function.update b.openDelivered ids true } :=
-      funext fun _ => by simp [linDelivBank, hgo]
-    rw [hld] at hk
-    refine step_B (back_deliverOpen ?_ ?_) hk
-    · rw [hbk, (linBank_meta i w op bk).2.1, hnab]
-    · rw [hbk]
-      simp [linBank, hgo]
+  rcases hgo : agmwGateOpen i w op with _ | ⟨ids, exp⟩ <;>
+    exact step_B (hm' := updBank sS.hm i (linDelivBank i w op))
+      (by first
+        | exact (back_deliverCommit (by simp [hbk, hnab]) (by simp [hbk])).trans
+            (by simp [updBank, linDelivBank, hgo])
+        | exact (back_deliverOpen (by simp [hbk, hnab]) (by simp [hbk, linBank, hgo])).trans
+            (by simp [updBank, linDelivBank, hgo])) hk
 
 private theorem checkPeer_lin_ok {c w : ℕ} {i : Fin 2} {op : AuthGMWWireOp 2} {hm : HComMulState}
     {bk : HComState} (hno : agmwAsAnd op = none) (hw : w < c) (hib : op.inBounds c = true)
@@ -829,15 +715,14 @@ private theorem checkPeer_lin_ok {c w : ℕ} {i : Fin 2} {op : AuthGMWWireOp 2} 
     agmwCheckPeerPure i hm w op = true := by
   dsimp only [agmwCheckPeerPure]
   rw [hno]
-  dsimp only
   rcases hgo : agmwGateOpen (1 - i) w op with _ | ⟨ids, exp⟩
   · exact decide_eq_true (queryCommit_ok (hc0 ▸ agmwSlotShare_lt hw)
       (by simp [hbk, linDelivBank, hgo]))
-  · refine decide_eq_true (queryOpen_ok (fun id hid => hc0 ▸ ?_)
-      (by simp [hbk, linDelivBank, hgo]) (by simp [hbk, linDelivBank, linBank, hgo]))
-    rcases agmwGateOpen_mem hgo id hid with rfl | ⟨u, hu, rfl⟩
-    · exact agmwSlotShare_lt hw
-    · exact agmwSlotShare_lt ((AuthGMWWireOp.inBounds_iff_deps c op).mp hib u hu)
+  · exact decide_eq_true (queryOpen_ok (fun id hid => hc0 ▸ by
+        rcases agmwGateOpen_mem hgo id hid with rfl | ⟨u, hu, rfl⟩
+        · exact agmwSlotShare_lt hw
+        · exact agmwSlotShare_lt ((AuthGMWWireOp.inBounds_iff_deps c op).mp hib u hu))
+      (by simp [hbk, linDelivBank, hgo]) (by simp [hbk, linBank, hgo]))
 
 private theorem runs_finalizeWire {cap : ℕ → ℕ} {κ w : ℕ} {v : Bool} {op : AuthGMWWireOp 2}
     {sS : AGMWSimState} {sF sF2 : AuthGMWState 2}
@@ -869,21 +754,15 @@ private theorem runs_finalizeWire {cap : ℕ → ℕ} {κ w : ℕ} {v : Bool} {o
       fun _ sS' sF' =>
         HonestReady (cap κ) sS' sF' ∧
         sF'.wires = (fun w' => if w' = w then some v else sF.wires w') ∧
-        sF'.opened = sF.opened := by
-  refine step_N (sim_finalizeWire_ok hw hf2c hib hf2ab (hf2w ▸ hwn) hf2cmd hf2ev hcheck)
-    (RunsTo.pure ⟨?_, by simp [hf2w], hf2o⟩)
-  exact h.after_wire (v := v) hf2c hf2ab (by simp [hf2w]) hf2o hf2ne hbcap hcorr
-    (fun i => by fin_cases i <;> simp [agmwSetReady, (hpt_meta _).1])
-    hbnab
-    (fun i => by fin_cases i <;> simp [agmwSetReady, (hpt_meta _).2.1])
-    (fun i w' => by
-      fin_cases i <;> simp [agmwSetReady, (hpt_meta _).2.2.1, Function.update_apply])
-    hshw
-    (fun i w' hne => by fin_cases i <;> simp [agmwSetReady, hpt_w _ w' hne])
-    (fun i => by
-      fin_cases i <;> simp [agmwSetReady, (hpt_meta _).2.2.2.1, (hpt_meta _).2.2.2.2.1,
-        (hpt_meta _).2.2.2.2.2])
-    hbits hands hmuls
+        sF'.opened = sF.opened :=
+  step_N (sim_finalizeWire_ok hw hf2c hib hf2ab (hf2w ▸ hwn) hf2cmd hf2ev hcheck)
+    (RunsTo.pure ⟨h.after_wire (v := v) hf2c hf2ab (by simp [hf2w]) hf2o hf2ne hbcap hcorr
+      (fun i => by simp [agmwSetReady, (hpt_meta i).1]) hbnab
+      (fun i => by simp [agmwSetReady, (hpt_meta i).2.1])
+      (fun i w' => by simp [agmwSetReady, (hpt_meta i).2.2.1, Function.update_apply]) hshw
+      (fun i w' hne => by simp [agmwSetReady, hpt_w i w' hne])
+      (fun i => by simp [agmwSetReady, (hpt_meta i).2.2.2]) hbits hands hmuls,
+      by simp [hf2w], hf2o⟩)
 
 private theorem runs_lin {cap : ℕ → ℕ} {κ w : ℕ} {v : Bool} {op : AuthGMWWireOp 2}
     {x0 x1 : AuthGMWInput 2} {sS : AGMWSimState} {sF : AuthGMWState 2}
@@ -899,91 +778,69 @@ private theorem runs_lin {cap : ℕ → ℕ} {κ w : ℕ} {v : Bool} {op : AuthG
       sF'.wires = (fun w' => if w' = w then some v else sF.wires w') ∧
       sF'.opened = sF.opened := by
   obtain ⟨hfw, _, _⟩ := h.fresh_wire w hwn
-  obtain ⟨_, hs0, _, bS0, _⟩ := hfw 0
-  obtain ⟨_, hs1, _, bS1, _⟩ := hfw 1
   rcases hx with ⟨hf2c, hf2ab, hf2w, hf2o, hf2cmd, hf2ne, hf2ev⟩
-  refine step_P' (step_P' ?_)
-  have hd : ∀ i u, u ∈ op.deps → (sS.party i).ready u = true :=
-    fun i u hu => (h.ready_eq i u).trans (hdeps u hu)
-  have hS0 := startLin_body_eq (i := 0) hno hw (h.b_cap 0) bS0
-  refine step_N ((sim_startWire_ok hw hf2c hib (h.p_nab 0) hs0 (hd 0)
-    (hf2cmd 0)).trans (by rw [hS0])) ?_
-  refine step_N ((sim_startWire_ok hw hf2c hib (by simp [h.p_nab 1])
-    (by simp [hs1]) (fun u hu => by simp [hd 1 u hu]) (hf2cmd 1)).trans (by
-      rw [startLin_body_eq (i := 1) hno hw
-        (by
-          rw [bank_updBank_ne _ (by decide)]
-          exact h.b_cap 1)
-        (by
-          rw [bank_updBank_ne _ (by decide)]
-          exact bS1)])) ?_
-  refine step_delivLin (bk := agmwBank sS.hm 0)
-    (by rw [bank_updBank_ne _ (by decide), bank_updBank_self]) (h.b_nab 0) fun _ => ?_
-  refine step_delivLin (bk := agmwBank sS.hm 1)
-    (by
-      dsimp only
-      rw [bank_updBank_ne _ (by decide), bank_updBank_self, bank_updBank_ne _ (by decide)])
-    (h.b_nab 1) fun _ => ?_
-  let hm4 := updBank (updBank (updBank (updBank sS.hm 0 (linBank 0 w op)) 1 (linBank 1 w op))
-    0 (linDelivBank 0 w op)) 1 (linDelivBank 1 w op)
-  have hbk4 : ∀ k, agmwBank hm4 k = linDelivBank k w op (linBank k w op (agmwBank sS.hm k)) :=
-    fun k => by fin_cases k <;> simp [hm4, bank_updBank_ne, bank_updBank_self]
-  have hc4 : ∀ k, (agmwBank hm4 k).cap = 6 * cap κ + 1 := fun k => by
-    rw [hbk4, (linDelivBank_meta ..).1, (linBank_meta ..).1, h.b_cap]
-  have hnr : ∀ k, (sS.party k).ready w = false := fun k => by
-    rw [h.ready_eq, hwn]
-    rfl
-  refine runs_finalizeWire h hw hib hwn hf2c hf2ab hf2w hf2o hf2cmd hf2ne hf2ev
+  have hd (i : Fin 2) (u : ℕ) (hu : u ∈ op.deps) := (h.ready_eq i u).trans (hdeps u hu)
+  refine step_P' (step_P' (step_N ((sim_startWire_ok hw hf2c hib (h.p_nab 0) (hfw 0).2.1
+      (hd 0) (hf2cmd 0)).trans
+        (by rw [startLin_body_eq (i := 0) hno hw (h.b_cap 0) (hfw 0).2.2.2.1]))
+    (step_N ((sim_startWire_ok hw hf2c hib (by simp [h.p_nab 1]) (by simp [(hfw 1).2.1])
+      (fun u hu => by simp [hd 1 u hu]) (hf2cmd 1)).trans
+      (by rw [startLin_body_eq (i := 1) hno hw (by simp [h.b_cap 1]) (by simp [(hfw 1).2.2.2.1])]))
+    (step_delivLin (bk := agmwBank sS.hm 0) (by simp) (h.b_nab 0) fun _ =>
+      step_delivLin (bk := agmwBank sS.hm 1) (by simp) (h.b_nab 1) fun _ => ?_))))
+  have hbk4 (k : Fin 2) :
+      agmwBank (updBank (updBank (updBank (updBank sS.hm 0 (linBank 0 w op)) 1 (linBank 1 w op))
+        0 (linDelivBank 0 w op)) 1 (linDelivBank 1 w op)) k =
+        linDelivBank k w op (linBank k w op (agmwBank sS.hm k)) := by fin_cases k <;> simp
+  exact runs_finalizeWire h hw hib hwn hf2c hf2ab hf2w hf2o hf2cmd hf2ne hf2ev
     (fun i => by fin_cases i <;> simp [h.p_nab, (h.zero _).1])
     (fun i w' hne => by fin_cases i <;> simp [hne])
-    hc4 h.corrupt
-    (fun i => by rw [hbk4, (linDelivBank_meta ..).2.1, (linBank_meta ..).2.1, h.b_nab])
-    (fun i => by
-      rw [hbk4, (linDelivBank_meta ..).2.2.1, (linBank_meta ..).2.2]
-      simp)
-    (fun i id hid => by
-      have hne : id ≠ agmwSlotShare w := fun e => hid (Or.inl e)
-      rw [hbk4, (linDelivBank_meta ..).2.2.1, (linBank_meta ..).2.2, Function.update_of_ne hne])
+    (fun k => by simp [hbk4, h.b_cap]) h.corrupt (fun i => by simp [hbk4, h.b_nab])
+    (fun i => by simp [hbk4])
+    (fun i id hid => by simp [hbk4, show id ≠ agmwSlotShare w by grind [WireBit]])
     (fun _ _ _ => rfl) (fun _ _ _ => rfl) fun i => by
-      dsimp only [agmwCanFinalizePure]
-      rw [ite_eq_left (by fin_cases i <;> simp [agmwFinalizeGuard, hw, h.p_nab, hnr])]
-      exact checkPeer_lin_ok hno hw hib (hc4 0) (hbk4 (1 - i))
+      rw [agmwCanFinalizePure,
+        ite_eq_left (by fin_cases i <;> simp [agmwFinalizeGuard, hw, h.p_nab, h.ready_eq, hwn])]
+      exact checkPeer_lin_ok hno hw hib (by simp [hbk4, h.b_cap]) (hbk4 (1 - i))
 
-private theorem runs_lin_input {cap : ℕ → ℕ} {κ w : ℕ} {owner : Fin 2} {b0 b1 : Bool}
-    {sS : AGMWSimState} {sF : AuthGMWState 2} (h : HonestReady (cap κ) sS sF)
-    (hw : w < cap κ) (hwn : sF.wires w = none) :
+private theorem runs_lin_input {cap : ℕ → ℕ} {κ w : ℕ} {β : Type} {owner : Fin 2} {b0 b1 : Bool}
+    {sS : AGMWSimState} {sF : AuthGMWState 2} {k : Unit → ProbOracleComp EnvSpec β}
+    {Q : β → AGMWSimState → AuthGMWState 2 → Prop}
+    (h : HonestReady (cap κ) sS sF) (hw : w < cap κ) (hwn : sF.wires w = none)
+    (hk : ∀ sS' sF', HonestReady (cap κ) sS' sF' →
+      sF'.wires = (fun w' => if w' = w then some (if owner = 0 then b0 else b1) else sF.wires w') →
+      sF'.opened = sF.opened → RunsTo cap κ sS' sF' (k ()) Q) :
     RunsTo cap κ sS sF
-      (envLin w (.input owner) (.commitInput w owner b0) (.commitInput w owner b1))
-      fun _ sS' sF' =>
-      HonestReady (cap κ) sS' sF' ∧
-      sF'.wires = (fun w' => if w' = w then some (if owner = 0 then b0 else b1) else sF.wires w') ∧
-      sF'.opened = sF.opened := by
-  have hc0 := ((h.fresh_wire w hwn).1 0).1
-  have hc1 := ((h.fresh_wire w hwn).1 1).1
-  refine runs_lin h hw rfl rfl hwn (by simp [AuthGMWWireOp.deps]) ?_
-  fin_cases owner <;>
-    · simp only [AuthGMWState.onInput, h.f_cap, hw, hc0, hc1, Option.isNone_none, and_self,
-        ↓reduceIte, Fin.one_eq_zero_iff, OfNat.ofNat_ne_one, and_false, h.f_nab, true_and]
-      exact ⟨fun i => by fin_cases i <;> simp, fun w' i hne => by simp [hne],
-        by simp [AuthGMWState.evalWireOp]⟩
+      (envLin w (.input owner) (.commitInput w owner b0) (.commitInput w owner b1) >>= k) Q :=
+  RunsTo.bind (runs_lin h hw rfl rfl hwn (by simp [AuthGMWWireOp.deps]) (by
+    have hc0 := ((h.fresh_wire w hwn).1 0).1
+    have hc1 := ((h.fresh_wire w hwn).1 1).1
+    fin_cases owner <;>
+      · simp only [AuthGMWState.onInput, h.f_cap, hw, hc0, hc1, Option.isNone_none, and_self,
+          ↓reduceIte, Fin.one_eq_zero_iff, OfNat.ofNat_ne_one, and_false, h.f_nab, true_and]
+        exact ⟨fun i => by fin_cases i <;> simp, fun w' i hne => by simp [hne],
+          by simp [AuthGMWState.evalWireOp]⟩))
+    (fun _ sS' sF' ⟨h', hw', ho'⟩ => hk sS' sF' h' hw' ho')
 
-private theorem runs_lin_gate {cap : ℕ → ℕ} {κ w : ℕ} {v : Bool} {g : AuthGMWGateOp}
-    {sS : AGMWSimState} {sF : AuthGMWState 2} (h : HonestReady (cap κ) sS sF)
-    (hw : w < cap κ) (hno : agmwAsAnd (.gate g) = none) (hib : g.inBounds (cap κ) = true)
-    (hwn : sF.wires w = none) (hdeps : ∀ u ∈ (AuthGMWWireOp.gate (n := 2) g).deps,
-      (sF.wires u).isSome = true)
-    (hev : sF.evalWireOp w (.gate g) = some v) :
-    RunsTo cap κ sS sF (envLin w (.gate g) (.gate w g) (.gate w g)) fun _ sS' sF' =>
-      HonestReady (cap κ) sS' sF' ∧
-      sF'.wires = (fun w' => if w' = w then some v else sF.wires w') ∧
-      sF'.opened = sF.opened := by
-  have hc0 := ((h.fresh_wire w hwn).1 0).1
-  have hc1 := ((h.fresh_wire w hwn).1 1).1
-  refine runs_lin h hw hno hib hwn hdeps ?_
-  simp only [AuthGMWState.onInput, h.f_cap, hw, hib, hc0, hc1, Option.isNone_none, and_self,
-    ↓reduceIte, Fin.one_eq_zero_iff, OfNat.ofNat_ne_one, and_false, h.f_nab, true_and]
-  refine ⟨fun i => by fin_cases i <;> simp, fun w' i hne => by simp [hne], ?_⟩
-  cases g <;> simpa [AuthGMWState.evalWireOp] using hev
+private theorem runs_lin_gate {cap : ℕ → ℕ} {κ w : ℕ} {β : Type} {v : Bool} {g : AuthGMWGateOp}
+    {sS : AGMWSimState} {sF : AuthGMWState 2} {k : Unit → ProbOracleComp EnvSpec β}
+    {Q : β → AGMWSimState → AuthGMWState 2 → Prop}
+    (h : HonestReady (cap κ) sS sF) (hw : w < cap κ) (hno : agmwAsAnd (.gate g) = none)
+    (hib : g.inBounds (cap κ) = true) (hwn : sF.wires w = none)
+    (hdeps : ∀ u ∈ (AuthGMWWireOp.gate (n := 2) g).deps, (sF.wires u).isSome = true)
+    (hev : sF.evalWireOp w (.gate g) = some v)
+    (hk : ∀ sS' sF', HonestReady (cap κ) sS' sF' →
+      sF'.wires = (fun w' => if w' = w then some v else sF.wires w') →
+      sF'.opened = sF.opened → RunsTo cap κ sS' sF' (k ()) Q) :
+    RunsTo cap κ sS sF (envLin w (.gate g) (.gate w g) (.gate w g) >>= k) Q :=
+  RunsTo.bind (runs_lin h hw hno hib hwn hdeps (by
+    have hc0 := ((h.fresh_wire w hwn).1 0).1
+    have hc1 := ((h.fresh_wire w hwn).1 1).1
+    simp only [AuthGMWState.onInput, h.f_cap, hw, hib, hc0, hc1, Option.isNone_none, and_self,
+      ↓reduceIte, Fin.one_eq_zero_iff, OfNat.ofNat_ne_one, and_false, h.f_nab, true_and]
+    exact ⟨fun i => by fin_cases i <;> simp, fun w' i hne => by simp [hne],
+      by cases g <;> simpa [AuthGMWState.evalWireOp] using hev⟩))
+    (fun _ sS' sF' ⟨h', hw', ho'⟩ => hk sS' sF' h' hw' ho')
 
 private def andStartHM (w w₁ w₂ : ℕ) (i : Fin 2) (hm : HComMulState) : HComMulState :=
   let hm1 := hm.setBankBit i (agmwSlotLocAnd w) false
@@ -1010,34 +867,25 @@ private theorem startAnd_body_eq {c w w₁ w₂ : ℕ} {i : Fin 2} {sS : AGMWSim
             wireCmd := Function.update (sS.party i).wireCmd w (some (.gate (.and w₁ w₂)))
             started := Function.update (sS.party i).started w true }
         hm := andStartHM w w₁ w₂ i sS.hm } := by
-  have h1 : agmwSimCommit i (agmwSlotLocAnd w) sS.hm =
-      sS.hm.setBankBit i (agmwSlotLocAnd w) false :=
-    agmw_stepInput_commit_eq (hci ▸ agmwSlotLocAnd_lt hw) hloc
-  have hne : agmwMulBA w ≠ agmwMulAB w := (@agmwMul_ne w w 0).1
+  have hne : agmwMulBA w ≠ agmwMulAB w := by grind
   dsimp only [agmwSimStartWireBody, agmwAsAnd, andStartHM]
-  rw [h1]
+  rw [show agmwSimCommit i (agmwSlotLocAnd w) sS.hm = _ from
+    agmw_stepInput_commit_eq (b := false) (hci ▸ agmwSlotLocAnd_lt hw) hloc]
   let hm1 := sS.hm.setBankBit i (agmwSlotLocAnd w) false
   let hm2 : HComMulState :=
     { hm1 with
       hcomAnd := hm1.hcomAnd.setAnd i (agmwSlotLocAnd w)
         (.pending (agmwSlotShare w₁) (agmwSlotShare w₂)) }
-  have h2 : agmwSimProveAnd i (agmwSlotShare w₁) (agmwSlotShare w₂) (agmwSlotLocAnd w) hm1 =
-      hm2 := by simp [agmwSimProveAnd, hm1, hm2, HComMulState.setBankBit, hand]
-  rw [show agmwSimProveAnd i (agmwSlotShare w₁) (agmwSlotShare w₂) (agmwSlotLocAnd w)
-      (sS.hm.setBankBit i (agmwSlotLocAnd w) false) = hm2 from h2]
   have hcap2 : hm2.cap = 6 * c + 1 := by
     fin_cases i <;> simp [hm2, hm1, HComMulState.cap, HComAndState.setAnd, HComMulState.setBankBit,
       ← hc0, agmwBank]
-  let hm3 := hm2.setMul (agmwMulAB w)
-    { hm2.mulSlots (agmwMulAB w) with
-      req := Function.update (hm2.mulSlots (agmwMulAB w)).req i (some (agmwSpecAB w w₁ w₂)) }
-  have hcap3 : hm3.cap = 6 * c + 1 := hcap2
-  rw [agmw_stepInput_reqMul_eq (hm := hm2) (hcap2 ▸ agmwMulAB_lt hw)
-    (hcap2 ▸ agmwSpecAB_inBounds hw h₁ h₂) hrAB]
-  rw [agmw_stepInput_reqMul_eq (hm := hm3) (hcap3 ▸ agmwMulBA_lt hw)
-    (hcap3 ▸ agmwSpecBA_inBounds hw h₁ h₂)
-    (by simp [hm3, hm2, hm1, HComMulState.setMul, hne, HComMulState.setBankBit, hrBA])]
-  simp [hm3, hm2, hm1, HComMulState.setMul, hne, HComMulState.setBankBit]
+  rw [show agmwSimProveAnd i (agmwSlotShare w₁) (agmwSlotShare w₂) (agmwSlotLocAnd w) hm1 = hm2
+      by simp [agmwSimProveAnd, hm1, hm2, HComMulState.setBankBit, hand],
+    agmw_stepInput_reqMul_eq (hm := hm2) (hcap2 ▸ agmwMulAB_lt hw)
+      (hcap2 ▸ agmwSpecAB_inBounds hw h₁ h₂) hrAB,
+    agmw_stepInput_reqMul_eq (hcap2 ▸ agmwMulBA_lt hw)
+      (hcap2 ▸ agmwSpecBA_inBounds hw h₁ h₂) (by simp [hm2, hm1, hne, hrBA])]
+  simp [hm2, hm1, HComMulState.setMul, hne, HComMulState.setBankBit]
 
 private def andFinBank (w : ℕ) (bk : HComState) : HComState :=
   { bk with
@@ -1059,16 +907,15 @@ private theorem sim_finishAnd_ok {cap : ℕ → ℕ} {κ w w₁ w₂ : ℕ} {i :
                     { sS.party i with
                       shareCommitted := Function.update (sS.party i).shareCommitted w true }
                   hm := updBank sS.hm i (andFinBank w) }, sF) := by
-  have hgd : agmwFinishAndGuard (cap κ) (sS.party i) w = true := by
-    simp [agmwFinishAndGuard, hw, hnab, hst, hnsc]
-  have q1 := queryMul_ok (i := i) (u := false) (v := false) (hc0 ▸ agmwMulAB_lt hw)
-    (by simp [hmAB, mulDone]) (by simp [hmAB, mulDone])
-  have q2 := queryMul_ok (i := i) (u := false) (v := false) (hc0 ▸ agmwMulBA_lt hw)
-    (by simp [hmBA, mulDone]) (by simp [hmBA, mulDone])
-  have hcom : agmwSimCommit i (agmwSlotShare w) sS.hm =
-      sS.hm.setBankBit i (agmwSlotShare w) false :=
-    agmw_stepInput_commit_eq (hci ▸ agmwSlotShare_lt hw) hsh
-  simp only [agmwSimNet, Finset.notMem_empty, ↓reduceIte, hgd, hcmd, q1, q2, hcom,
+  simp only [agmwSimNet, Finset.notMem_empty, ↓reduceIte,
+    show agmwFinishAndGuard (cap κ) (sS.party i) w = true by
+      simp [agmwFinishAndGuard, hw, hnab, hst, hnsc], hcmd,
+    queryMul_ok (i := i) (u := false) (v := false) (hc0 ▸ agmwMulAB_lt hw)
+      (by simp [hmAB, mulDone]) (by simp [hmAB, mulDone]),
+    queryMul_ok (i := i) (u := false) (v := false) (hc0 ▸ agmwMulBA_lt hw)
+      (by simp [hmBA, mulDone]) (by simp [hmBA, mulDone]),
+    show agmwSimCommit i (agmwSlotShare w) sS.hm = _ from
+      agmw_stepInput_commit_eq (b := false) (hci ▸ agmwSlotShare_lt hw) hsh,
     agmwSimRun_pure, setBankBit_eq_upd, setOpened_eq_upd, updBank, agmwBank,
     Function.update_self, Function.update_idem, andFinBank]
 
@@ -1076,11 +923,7 @@ private theorem agmwLinAnd_lt {c w : ℕ} (hw : w < c) :
     ∀ id ∈ agmwLinAnd w, id < 6 * c + 1 := by
   intro id hid
   simp only [agmwLinAnd, List.mem_cons, List.not_mem_nil, or_false] at hid
-  rcases hid with rfl | rfl | rfl | rfl
-  · exact agmwSlotShare_lt hw
-  · exact agmwSlotLocAnd_lt hw
-  · exact agmwSlotMulAB_lt hw
-  · exact agmwSlotMulBA_lt hw
+  grind
 
 private theorem step_startAnd_ok {cap : ℕ → ℕ} {κ w w₁ w₂ : ℕ} {β : Type} {i : Fin 2}
     {pt : Fin 2 → AGMWPartyState} {hm : HComMulState} {sF : AuthGMWState 2}
@@ -1142,61 +985,42 @@ private theorem runs_and_finish {cap : ℕ → ℕ} {κ w w₁ w₂ : ℕ} {v₁
         sF'.wires = (fun w' => if w' = w then some (v₁ && v₂) else sF.wires w') ∧
         sF'.opened = sF.opened) := by
   subst hf2
-  let ptF0 := Function.update ptS 0
-    { ptS 0 with shareCommitted := Function.update (ptS 0).shareCommitted w true }
-  let ptF := Function.update ptF0 1
-    { ptF0 1 with shareCommitted := Function.update (ptF0 1).shareCommitted w true }
-  let hmF0 := updBank hmBA 0 (andFinBank w)
-  let hmF1 := updBank hmF0 1 (andFinBank w)
   let delO : HComState → HComState :=
     fun bk => { bk with openDelivered := Function.update bk.openDelivered (agmwLinAnd w) true }
-  let hmF2 := updBank hmF1 0 delO
-  let hmF := updBank hmF2 1 delO
-  refine step_N (sS' := ⟨ptF0, hmF0⟩) (sim_finishAnd_ok (w₁ := w₁) (w₂ := w₂) hw
-    (hcBA 0) (hcBA 0) (by simp [hpt, h.p_nab 0]) (by simp [hpt])
-    (by simp [hpt, hsc 0]) (by simp [hpt]) (hsh 0) hmAB hmBA') ?_
-  refine step_N (sS' := ⟨ptF, hmF1⟩) (sim_finishAnd_ok (w₁ := w₁) (w₂ := w₂) hw
-    (by simp [hmF0, bank_updBank_self, andFinBank, hcBA 0])
-    (by simp [hmF0, bank_updBank_ne, hcBA 1])
-    (by simp [ptF0, hpt, h.p_nab 1]) (by simp [ptF0, hpt])
-    (by simp [ptF0, hpt, hsc 1]) (by simp [ptF0, hpt])
-    (by simp [hmF0, bank_updBank_ne, hsh 1]) hmAB hmBA') ?_
-  refine step_B (hm' := hmF2) (back_deliverOpen
-    (by simp [hmF1, hmF0, bank_updBank_ne, bank_updBank_self, andFinBank, hnBA 0])
-    (by simp [hmF1, hmF0, bank_updBank_ne, bank_updBank_self, andFinBank])) fun _ => ?_
-  refine step_B (hm' := hmF) (back_deliverOpen
-    (by simp [hmF2, hmF1, hmF0, bank_updBank_ne, bank_updBank_self, andFinBank, hnBA 1])
-    (by simp [hmF2, hmF1, bank_updBank_ne, bank_updBank_self, andFinBank])) fun _ => ?_
-  have hbkF : ∀ k, agmwBank hmF k = delO (andFinBank w (agmwBank hmBA k)) := fun k => by
-    fin_cases k <;> simp [hmF, hmF2, hmF1, hmF0, bank_updBank_ne, bank_updBank_self]
-  have hcF : ∀ k, (agmwBank hmF k).cap = 6 * cap κ + 1 := fun k => by
-    rw [hbkF]
-    exact hcBA k
-  have hnr : ∀ k, (sS.party k).ready w = false := fun k => by
-    rw [h.ready_eq, hwn]
-    rfl
-  refine runs_finalizeWire h hw
+  let hmF1 := updBank (updBank hmBA 0 (andFinBank w)) 1 (andFinBank w)
+  let hmF := updBank (updBank hmF1 0 delO) 1 delO
+  refine step_N (sim_finishAnd_ok (w₁ := w₁) (w₂ := w₂) hw (hcBA 0) (hcBA 0)
+      (by simp [hpt, h.p_nab 0]) (by simp [hpt]) (by simp [hpt, hsc 0]) (by simp [hpt])
+      (hsh 0) hmAB hmBA')
+    (step_N (sim_finishAnd_ok (w₁ := w₁) (w₂ := w₂) hw (by simp [andFinBank, hcBA 0])
+      (by simp [hcBA 1]) (by simp [hpt, h.p_nab 1]) (by simp [hpt]) (by simp [hpt, hsc 1])
+      (by simp [hpt]) (by simp [hsh 1]) hmAB hmBA')
+    (step_B (hm' := updBank hmF1 0 delO)
+      (back_deliverOpen (by simp [andFinBank, hnBA 0]) (by simp [andFinBank])) fun _ =>
+      step_B (hm' := hmF)
+        (back_deliverOpen (by simp [hmF1, andFinBank, hnBA 1])
+          (by simp [hmF1, andFinBank])) fun _ => ?_))
+  have hbkF (k : Fin 2) : agmwBank hmF k = delO (andFinBank w (agmwBank hmBA k)) := by
+    fin_cases k <;> simp [hmF, hmF1]
+  exact runs_finalizeWire h hw
     (by simp [AuthGMWWireOp.inBounds, AuthGMWGateOp.inBounds, h₁, h₂]) hwn
     h.f_cap h.f_nab rfl rfl (fun _ => by simp) (fun _ _ hne => by simp [hne])
     (by simp [AuthGMWState.evalWireOp, hv₁, hv₂])
-    (fun i => by fin_cases i <;> simp [ptF, ptF0, hpt, h.p_nab, (h.zero _).1])
-    (fun i w' hne => by fin_cases i <;> simp [ptF, ptF0, hpt, hne])
-    hcF hcorr
-    (fun i => by
-      rw [hbkF]
-      exact hnBA i)
-    (fun i => by simp [hbkF, delO, andFinBank])
+    (fun i => by fin_cases i <;> simp [hpt, h.p_nab, (h.zero _).1])
+    (fun i w' hne => by fin_cases i <;> simp [hpt, hne])
+    (fun k => by simp [hbkF, delO, andFinBank, hcBA k]) hcorr
+    (fun i => by simp [hbkF, delO, andFinBank, hnBA i]) (fun i => by simp [hbkF, delO, andFinBank])
     (fun i id hid => by
-      have n1 : id ≠ agmwSlotShare w := fun e => hid (Or.inl e)
-      simp [hbkF, delO, andFinBank, n1, hbits i id hid])
+      simp [hbkF, delO, andFinBank, show id ≠ agmwSlotShare w by grind [WireBit], hbits i id hid])
     hands hmuls fun i => by
-      dsimp only [agmwCanFinalizePure]
-      rw [ite_eq_left (by fin_cases i <;>
-        simp [agmwFinalizeGuard, ptF, ptF0, hpt, hw, h.p_nab, hnr])]
+      rw [agmwCanFinalizePure,
+        ite_eq_left
+          (by fin_cases i <;> simp [agmwFinalizeGuard, hpt, hw, h.p_nab, h.ready_eq, hwn])]
       simp only [agmwCheckPeerPure, agmwAsAnd, Bool.and_eq_true, decide_eq_true_eq]
-      exact ⟨queryAnd_ok (hcF 0 ▸ agmwSlotShare_lt h₁) (hcF 0 ▸ agmwSlotShare_lt h₂)
-          (hcF 0 ▸ agmwSlotLocAnd_lt hw) (handV (1 - i)),
-        queryOpen_ok (hcF 0 ▸ agmwLinAnd_lt hw)
+      have hc0 : (agmwBank hmF 0).cap = 6 * cap κ + 1 := by simp [hbkF, delO, andFinBank, hcBA 0]
+      exact ⟨queryAnd_ok (hc0 ▸ agmwSlotShare_lt h₁) (hc0 ▸ agmwSlotShare_lt h₂)
+          (hc0 ▸ agmwSlotLocAnd_lt hw) (handV (1 - i)),
+        queryOpen_ok (hc0 ▸ agmwLinAnd_lt hw)
           (by simp [hbkF, delO]) (by simp [hbkF, delO, andFinBank])⟩
 
 private def andState2 (sF : AuthGMWState 2) (w w₁ w₂ : ℕ) : AuthGMWState 2 :=
@@ -1249,169 +1073,126 @@ private theorem runs_and_start {cap : ℕ → ℕ} {κ w w₁ w₂ : ℕ} {v₁ 
       sF'.wires = (fun w' => if w' = w then some (v₁ && v₂) else sF.wires w') ∧
       sF'.opened = sF.opened := by
   obtain ⟨hfw, hmAB0, hmBA0⟩ := h.fresh_wire w hwn
-  obtain ⟨hc0, hs0, _, _, bL0, _, _, ha0⟩ := hfw 0
-  obtain ⟨hc1, hs1, _, _, bL1, _, _, ha1⟩ := hfw 1
-  have hneM : agmwMulBA w ≠ agmwMulAB w := (@agmwMul_ne w w 0).1
   have hib : (AuthGMWWireOp.gate (n := 2) (.and w₁ w₂)).inBounds (cap κ) = true := by
     simp [AuthGMWWireOp.inBounds, AuthGMWGateOp.inBounds, h₁, h₂]
-  have hrdy : ∀ i u b, sF.wires u = some b → (sS.party i).ready u = true := fun i u _ hu => by
-    rw [h.ready_eq, hu]
-    rfl
-  refine step_P' (step_P (sF' := andState2 sF w w₁ w₂) (r := none) ?_ ?_)
-  · simp only [AuthGMWState.onInput, h.f_cap, hw, AuthGMWGateOp.inBounds, h₁, h₂, and_self,
-      decide_true, hc0, hc1, Option.isNone_none, ↓reduceIte, Fin.one_eq_zero_iff,
-      OfNat.ofNat_ne_one, and_false, Prod.mk.injEq, true_and, andState2]
-    congr 1
-    funext w' j
-    fin_cases j <;> by_cases hw' : w' = w <;> simp [hw']
-  let hmS0 := andStartHM w w₁ w₂ 0 sS.hm
-  let hmS := andStartPair w w₁ w₂ sS.hm
-  have hbkS : ∀ k, agmwBank hmS k =
-      { agmwBank sS.hm k with
-        bits := Function.update (agmwBank sS.hm k).bits (agmwSlotLocAnd w) (some false) } :=
-    bank_setBit_both sS.hm (agmwSlotLocAnd w)
-  have hbkS0 : ∀ k, agmwBank hmS0 k =
-      agmwBank (sS.hm.setBankBit 0 (agmwSlotLocAnd w) false) k := fun _ => rfl
-  refine step_startAnd_ok hw h₁ h₂ h.f_cap hib (h.p_nab 0) hs0
-    (by simp [AuthGMWWireOp.deps, hrdy 0 _ _ hv₁, hrdy 0 _ _ hv₂])
-    (by simp [andState2]) (h.b_cap 0) (h.b_cap 0) bL0 ha0 (by simp [hmAB0]) (by simp [hmBA0]) ?_
-  refine step_startAnd_ok hw h₁ h₂ h.f_cap hib (by simp [h.p_nab 1]) (by simp [hs1])
-    (by simp [AuthGMWWireOp.deps, hrdy 1 _ _ hv₁, hrdy 1 _ _ hv₂]) (by simp [andState2])
-    (by
-      rw [hbkS0, setBankBit_eq_upd, bank_updBank_self]
-      exact h.b_cap 0)
-    (by
-      rw [hbkS0, setBankBit_eq_upd, bank_updBank_ne _ (by decide)]
-      exact h.b_cap 1)
-    (by
-      rw [hbkS0, setBankBit_eq_upd, bank_updBank_ne _ (by decide)]
-      exact bL1)
-    (by simpa [hmS0, andStartHM, HComMulState.setMul, HComAndState.setAnd,
-      HComMulState.setBankBit] using ha1)
-    (by simp [andStartHM, HComMulState.setMul, hneM.symm, hmAB0])
-    (by simp [andStartHM, HComMulState.setMul, hmBA0]) ?_
-  let hmD0 : HComMulState :=
-    { hmS with
-      hcomAnd := hmS.hcomAnd.setAnd 0 (agmwSlotLocAnd w)
-        (.verified (agmwSlotShare w₁) (agmwSlotShare w₂)) }
-  refine step_B (hm' := hmD0) (back_deliverAnd
-    (by
-      change (agmwBank hmS 0).aborted = false
-      rw [hbkS]
-      exact h.b_nab 0)
-    (by simp [andStartHM, HComMulState.setMul, HComAndState.setAnd,
-      HComMulState.setBankBit])) fun _ => ?_
-  refine step_B (hm' := andMidHM w w₁ w₂ sS.hm) (back_deliverAnd
-    (by
-      change (agmwBank hmS 1).aborted = false
-      rw [hbkS]
-      exact h.b_nab 1)
-    (by simp [hmD0, hmS, andStartPair, andStartHM, HComMulState.setMul, HComAndState.setAnd,
-      HComMulState.setBankBit])) fun _ => hcont
+  have hrdy i :
+      ∀ u ∈ (AuthGMWWireOp.gate (n := 2) (.and w₁ w₂)).deps, (sS.party i).ready u = true := by
+    simp [AuthGMWWireOp.deps, h.ready_eq, hv₁, hv₂]
+  have hbkS0 k : agmwBank (andStartHM w w₁ w₂ 0 sS.hm) k =
+      agmwBank (sS.hm.setBankBit 0 (agmwSlotLocAnd w) false) k := rfl
+  have hbkS := bank_setBit_both sS.hm (agmwSlotLocAnd w)
+  refine step_P' (step_P (sF' := andState2 sF w w₁ w₂) (r := none) (by
+      simp only [AuthGMWState.onInput, h.f_cap, hw, AuthGMWGateOp.inBounds, h₁, h₂, and_self,
+        decide_true, (hfw 0).1, (hfw 1).1, Option.isNone_none, ↓reduceIte, Fin.one_eq_zero_iff,
+        OfNat.ofNat_ne_one, and_false, Prod.mk.injEq, true_and, andState2]
+      congr 1
+      funext w' j
+      fin_cases j <;> by_cases hw' : w' = w <;> simp [hw'])
+    (step_startAnd_ok hw h₁ h₂ h.f_cap hib (h.p_nab 0) (hfw 0).2.1 (hrdy 0) (by simp [andState2])
+      (h.b_cap 0) (h.b_cap 0) (hfw 0).2.2.2.2.1 (hfw 0).2.2.2.2.2.2.2 (by simp [hmAB0])
+      (by simp [hmBA0])
+    (step_startAnd_ok hw h₁ h₂ h.f_cap hib (by simp [h.p_nab 1]) (by simp [(hfw 1).2.1])
+      (by simpa using hrdy 1) (by simp [andState2])
+      (by simpa [hbkS0, agmwBank_setBankBit] using h.b_cap 0)
+      (by simpa [hbkS0, agmwBank_setBankBit] using h.b_cap 1)
+      (by simpa [hbkS0, agmwBank_setBankBit] using (hfw 1).2.2.2.2.1)
+      (by simpa [andStartHM, HComMulState.setMul, HComAndState.setAnd,
+        HComMulState.setBankBit] using (hfw 1).2.2.2.2.2.2.2)
+      (by simp [andStartHM, show agmwMulAB w ≠ agmwMulBA w by grind, hmAB0])
+      (by simp [andStartHM, hmBA0])
+    (step_B (back_deliverAnd (hbkS 0 ▸ h.b_nab 0)
+      (by simp [andStartHM, HComMulState.setMul, HComAndState.setAnd, HComMulState.setBankBit]))
+      fun _ => step_B (hm' := andMidHM w w₁ w₂ sS.hm)
+        (back_deliverAnd (hbkS 1 ▸ h.b_nab 1)
+          (by simp [andStartHM, HComMulState.setMul, HComAndState.setAnd, HComMulState.setBankBit]))
+      fun _ => hcont))))
 
+@[local simp]
 private theorem andMidHM_andSlots_self {w w₁ w₂ : ℕ} {hm : HComMulState} (k : Fin 2) :
     (andMidHM w w₁ w₂ hm).hcomAnd.andSlots k (agmwSlotLocAnd w) =
       .verified (agmwSlotShare w₁) (agmwSlotShare w₂) := by
   fin_cases k <;> simp [andMidHM, HComAndState.setAnd]
 
+@[local simp]
 private theorem andMidHM_andSlots_ne {w w₁ w₂ id : ℕ} {hm : HComMulState}
     (hid : id ≠ agmwSlotLocAnd w) (k : Fin 2) :
     (andMidHM w w₁ w₂ hm).hcomAnd.andSlots k id = hm.hcomAnd.andSlots k id := by
   fin_cases k <;> simp [andMidHM, andStartPair, andStartHM, HComMulState.setMul,
     HComAndState.setAnd, HComMulState.setBankBit, hid]
 
+@[local simp]
 private theorem andMidHM_mulSlots_AB {w w₁ w₂ : ℕ} {hm : HComMulState} :
     (andMidHM w w₁ w₂ hm).mulSlots (agmwMulAB w) =
       { hm.mulSlots (agmwMulAB w) with req := fun _ => some (agmwSpecAB w w₁ w₂) } := by
-  have hne : agmwMulBA w ≠ agmwMulAB w := (@agmwMul_ne w w 0).1
-  simp [andMidHM, andStartPair, andStartHM, HComMulState.setMul, HComMulState.setBankBit, hne.symm,
-    upd_both_fin2]
+  have hne : agmwMulBA w ≠ agmwMulAB w := by grind
+  simp [andMidHM, andStartPair, andStartHM, hne.symm]
 
+@[local simp]
 private theorem andMidHM_mulSlots_BA {w w₁ w₂ : ℕ} {hm : HComMulState} :
     (andMidHM w w₁ w₂ hm).mulSlots (agmwMulBA w) =
       { hm.mulSlots (agmwMulBA w) with req := fun _ => some (agmwSpecBA w w₁ w₂) } := by
-  simp [andMidHM, andStartPair, andStartHM, HComMulState.setMul, HComMulState.setBankBit,
-    upd_both_fin2]
+  simp [andMidHM, andStartPair, andStartHM]
 
+@[local simp]
 private theorem andMidHM_mulSlots_ne {w w₁ w₂ m : ℕ} {hm : HComMulState}
     (n1 : m ≠ agmwMulAB w) (n2 : m ≠ agmwMulBA w) :
     (andMidHM w w₁ w₂ hm).mulSlots m = hm.mulSlots m := by
-  simp [andMidHM, andStartPair, andStartHM, HComMulState.setMul, HComMulState.setBankBit, n1, n2]
+  simp [andMidHM, andStartPair, andStartHM, n1, n2]
 
+@[local simp]
 private theorem bank_andMidHM {w w₁ w₂ : ℕ} {hm : HComMulState} (k : Fin 2) :
     agmwBank (andMidHM w w₁ w₂ hm) k =
       { agmwBank hm k with
         bits := Function.update (agmwBank hm k).bits (agmwSlotLocAnd w) (some false) } :=
   bank_setBit_both hm (agmwSlotLocAnd w) k
 
+@[local simp]
 private theorem andMidHM_corrupt (w w₁ w₂ : ℕ) (hm : HComMulState) :
     (andMidHM w w₁ w₂ hm).corrupt = hm.corrupt := rfl
 
-private theorem runs_and {cap : ℕ → ℕ} {κ w w₁ w₂ : ℕ} {v₁ v₂ : Bool}
-    {sS : AGMWSimState} {sF : AuthGMWState 2} (h : HonestReady (cap κ) sS sF)
-    (hw : w < cap κ) (h₁ : w₁ < cap κ) (h₂ : w₂ < cap κ) (hwn : sF.wires w = none)
-    (hv₁ : sF.wires w₁ = some v₁) (hv₂ : sF.wires w₂ = some v₂) :
-    RunsTo cap κ sS sF (envAnd w w₁ w₂) fun _ sS' sF' =>
-      HonestReady (cap κ) sS' sF' ∧
-      sF'.wires = (fun w' => if w' = w then some (v₁ && v₂) else sF.wires w') ∧
-      sF'.opened = sF.opened := by
-  refine runs_and_start h hw h₁ h₂ hwn hv₁ hv₂ ?_
+private theorem runs_and {cap : ℕ → ℕ} {κ w w₁ w₂ : ℕ} {β : Type} {v₁ v₂ : Bool}
+    {sS : AGMWSimState} {sF : AuthGMWState 2} {k : Unit → ProbOracleComp EnvSpec β}
+    {Q : β → AGMWSimState → AuthGMWState 2 → Prop}
+    (h : HonestReady (cap κ) sS sF) (hw : w < cap κ) (h₁ : w₁ < cap κ) (h₂ : w₂ < cap κ)
+    (hwn : sF.wires w = none) (hv₁ : sF.wires w₁ = some v₁) (hv₂ : sF.wires w₂ = some v₂)
+    (hk : ∀ sS' sF', HonestReady (cap κ) sS' sF' →
+      sF'.wires = (fun w' => if w' = w then some (v₁ && v₂) else sF.wires w') →
+      sF'.opened = sF.opened → RunsTo cap κ sS' sF' (k ()) Q) :
+    RunsTo cap κ sS sF (envAnd w w₁ w₂ >>= k) Q := by
+  refine RunsTo.bind (runs_and_start h hw h₁ h₂ hwn hv₁ hv₂ ?_)
+    (fun _ sS' sF' ⟨h', hw', ho'⟩ => hk sS' sF' h' hw' ho')
   obtain ⟨hfw, hmAB0, hmBA0⟩ := h.fresh_wire w hwn
-  obtain ⟨_, _, hsc0, bS0, _, bAB0, bBA0, _⟩ := hfw 0
-  obtain ⟨_, _, hsc1, bS1, _, bAB1, bBA1, _⟩ := hfw 1
-  have hneM : agmwMulBA w ≠ agmwMulAB w := (@agmwMul_ne w w 0).1
-  have hbt (u b) (hu : sF.wires u = some b) (i : Fin 2) :
-      (agmwBank sS.hm i).bits (agmwSlotShare u) = some false := h.ready_bit i u (by simp [hu])
-  let hmAB := setMulDone (agmwMulAB w) (agmwSpecAB w w₁ w₂) (andMidHM w w₁ w₂ sS.hm)
-  have hbkAB : ∀ k, agmwBank hmAB k = { agmwBank (andMidHM w w₁ w₂ sS.hm) k with
-      bits := Function.update (agmwBank (andMidHM w w₁ w₂ sS.hm) k).bits
-        (agmwSlotMulAB w) (some false) } :=
-    bank_setMulDone rfl
+  have hbt (u b) (hu : sF.wires u = some b) (i : Fin 2) := h.ready_bit i u (by simp [hu])
   refine RunsTo.bind (runs_mul (sp := agmwSpecAB w w₁ w₂)
-    (bank_andMidHM 0 ▸ h.b_cap 0 ▸ agmwMulAB_lt hw)
-    ((andMidHM_corrupt w w₁ w₂ sS.hm).trans h.corrupt)
-    (by simp [andMidHM_mulSlots_AB, hmAB0])
-    (by simp [bank_andMidHM, agmwSpecAB, (agmwSlotShare_ne_andMul w₁ w).1, hbt w₁ v₁ hv₁])
-    (by simp [bank_andMidHM, agmwSpecAB, (agmwSlotShare_ne_andMul w₂ w).1, hbt w₂ v₂ hv₂])
-    (by simp [bank_andMidHM, agmwSpecAB, (agmwSlotLocAnd_ne_mul w).1, bAB0])
-    (by simp [bank_andMidHM, agmwSpecAB, (agmwSlotLocAnd_ne_mul w).1, bAB1])) ?_
-  rintro _ sSAB _ ⟨hsAB, rfl⟩
-  rw [show sSAB = ⟨andMidParty sS.party w w₁ w₂, hmAB⟩ from hsAB]
-  let hmBA := setMulDone (agmwMulBA w) (agmwSpecBA w w₁ w₂) hmAB
-  have hbkBA : ∀ k, agmwBank hmBA k = { agmwBank hmAB k with
-      bits := Function.update (agmwBank hmAB k).bits (agmwSlotMulBA w) (some false) } :=
-    bank_setMulDone rfl
+    (by simp [h.b_cap 0, agmwMulAB_lt hw]) (by simp [h.corrupt]) (by simp [hmAB0])
+    (by simp [agmwSpecAB, show agmwSlotShare w₁ ≠ agmwSlotLocAnd w by grind, hbt w₁ v₁ hv₁])
+    (by simp [agmwSpecAB, show agmwSlotShare w₂ ≠ agmwSlotLocAnd w by grind, hbt w₂ v₂ hv₂])
+    (by simp [agmwSpecAB, show agmwSlotMulAB w ≠ agmwSlotLocAnd w by grind, (hfw 0).2.2.2.2.2.1])
+    (by
+      simp [agmwSpecAB, show agmwSlotMulAB w ≠ agmwSlotLocAnd w by grind,
+        (hfw 1).2.2.2.2.2.1])) ?_
+  rintro _ sSAB _ ⟨rfl, rfl⟩
   refine RunsTo.bind (runs_mul (sp := agmwSpecBA w w₁ w₂)
-    (hbkAB 0 ▸ bank_andMidHM 0 ▸ h.b_cap 0 ▸ agmwMulBA_lt hw)
-    ((setMulDone_corrupt ..).trans ((andMidHM_corrupt w w₁ w₂ sS.hm).trans h.corrupt))
-    (by simp [hmAB, mulSlots_setMulDone, hneM, andMidHM_mulSlots_BA, hmBA0])
-    (by simp [hbkAB, bank_andMidHM, agmwSpecBA, (agmwSlotShare_ne_andMul w₂ w).1,
-      (agmwSlotShare_ne_andMul w₂ w).2.1, hbt w₂ v₂ hv₂])
-    (by simp [hbkAB, bank_andMidHM, agmwSpecBA, (agmwSlotShare_ne_andMul w₁ w).1,
-      (agmwSlotShare_ne_andMul w₁ w).2.1, hbt w₁ v₁ hv₁])
-    (by simp [hbkAB, bank_andMidHM, agmwSpecBA, (agmwSlotLocAnd_ne_mul w).2.1,
-      (agmwSlotLocAnd_ne_mul w).2.2, bBA0])
-    (by simp [hbkAB, bank_andMidHM, agmwSpecBA, (agmwSlotLocAnd_ne_mul w).2.1,
-      (agmwSlotLocAnd_ne_mul w).2.2, bBA1])) ?_
-  rintro _ sSBA _ ⟨hsBA, rfl⟩
-  rw [show sSBA = ⟨andMidParty sS.party w w₁ w₂, hmBA⟩ from hsBA]
+    (by simp [h.b_cap 0, agmwMulBA_lt hw]) (by simp [h.corrupt])
+    (by simp [show agmwMulBA w ≠ agmwMulAB w by grind, hmBA0])
+    (by simp [agmwSpecBA, agmwSpecAB, hbt w₂ v₂ hv₂, Function.update_apply])
+    (by simp [agmwSpecBA, agmwSpecAB, hbt w₁ v₁ hv₁, Function.update_apply])
+    (by
+      simp [agmwSpecBA, agmwSpecAB, (hfw 0).2.2.2.2.2.2.1, Function.update_apply]
+      grind)
+    (by
+      simp [agmwSpecBA, agmwSpecAB, (hfw 1).2.2.2.2.2.2.1, Function.update_apply]
+      grind)) ?_
+  rintro _ sSBA _ ⟨rfl, rfl⟩
   refine runs_and_finish h hw h₁ h₂ hwn rfl hv₁ hv₂
-    (fun i => by fin_cases i <;> simp [andMidParty]) (fun | 0 => hsc0 | 1 => hsc1)
-    (fun k => hbkBA k ▸ hbkAB k ▸ bank_andMidHM k ▸ h.b_cap k)
-    (fun k => hbkBA k ▸ hbkAB k ▸ bank_andMidHM k ▸ h.b_nab k)
-    ((setMulDone_corrupt ..).trans
-      ((setMulDone_corrupt ..).trans ((andMidHM_corrupt w w₁ w₂ sS.hm).trans h.corrupt)))
-    (fun k => by fin_cases k <;> simp [hbkBA, hbkAB, bank_andMidHM, (agmwSlotShare_ne_andMul w w).1,
-      (agmwSlotShare_ne_andMul w w).2.1, (agmwSlotShare_ne_andMul w w).2.2, bS0, bS1])
-    (fun k id hid => by
-      simp [hbkBA, hbkAB, bank_andMidHM, (not_wireBit_slots hid).2.1,
-        (not_wireBit_slots hid).2.2.1, (not_wireBit_slots hid).2.2.2])
-    (fun k => (setMulDone_andSlots ..).trans
-      ((setMulDone_andSlots ..).trans (andMidHM_andSlots_self k)))
-    (fun k _ hid => (setMulDone_andSlots ..).trans
-      ((setMulDone_andSlots ..).trans (andMidHM_andSlots_ne hid k)))
-    (by simp [hmBA, hmAB, mulSlots_setMulDone, hneM.symm]) (by simp [hmBA, mulSlots_setMulDone])
-    (fun m n1 n2 => by simp [hmBA, hmAB, mulSlots_setMulDone, n1, n2, andMidHM_mulSlots_ne n1 n2])
+    (fun i => by fin_cases i <;> simp [andMidParty]) (fun i => (hfw i).2.2.1)
+    (fun k => by simp [h.b_cap k]) (fun k => by simp [h.b_nab k]) (by simp [h.corrupt])
+    (fun k => by fin_cases k <;> simp [agmwSpecBA, agmwSpecAB, Function.update_apply,
+      (hfw 0).2.2.2.1, (hfw 1).2.2.2.1] <;> grind)
+    (fun k id hid => by fin_cases k <;> simp [agmwSpecBA, agmwSpecAB] <;> grind [WireBit])
+    (fun k => by simp) (fun k _ hid => by simp [hid])
+    (by simp [show agmwMulAB w ≠ agmwMulBA w by grind]) (by simp)
+    (fun m n1 n2 => by simp [n1, n2])
 
 private def openStartParty (pt : Fin 2 → AGMWPartyState) (w : ℕ) (r : Fin 2) :
     Fin 2 → AGMWPartyState :=
@@ -1431,12 +1212,9 @@ private theorem openDelivHM_meta {c w : ℕ} {r : Fin 2} {d : Bool} {hm : HComMu
       (agmwBank (openDelivHM hm w r d) k).bits = (agmwBank hm k).bits) ∧
     (openDelivHM hm w r d).corrupt = hm.corrupt ∧
     (∀ k id, (openDelivHM hm w r d).hcomAnd.andSlots k id = hm.hcomAnd.andSlots k id) ∧
-    (∀ m, (openDelivHM hm w r d).mulSlots m = hm.mulSlots m) := by
-  refine ⟨fun k => ?_, rfl, fun _ _ => rfl, fun _ => rfl⟩
-  by_cases hk : k = 1 - r
-  · subst hk
-    simp [openDelivHM, setOpened_eq_upd, bank_updBank_self, hcap, hnab]
-  · simp [openDelivHM, setOpened_eq_upd, bank_updBank_ne _ hk, hcap, hnab]
+    (∀ m, (openDelivHM hm w r d).mulSlots m = hm.mulSlots m) :=
+  ⟨fun k => by by_cases hk : k = 1 - r <;>
+    simp [openDelivHM, setOpened_eq_upd, hk, hcap, hnab], rfl, fun _ _ => rfl, fun _ => rfl⟩
 
 private theorem openFinParty_fields (pt : Fin 2 → AGMWPartyState) (hm : HComMulState)
     (w : ℕ) (r : Fin 2) (d : Bool) :
@@ -1449,21 +1227,14 @@ private theorem openFinParty_fields (pt : Fin 2 → AGMWPartyState) (hm : HComMu
     (∀ i w' r', ¬ (w' = w ∧ r' = r) →
       (pt5 i).openStarted w' r' = (pt i).openStarted w' r' ∧
       (pt5 i).openSent w' r' = (pt i).openSent w' r' ∧
-      (pt5 r').opened w' = (pt r').opened w') := by
-  intro pt4 pt5
-  refine ⟨fun i => by fin_cases r <;> fin_cases i <;>
-    simp [pt5, pt4, agmwSimSendOpenState, openStartParty], fun i w' r' hne => ⟨?_, ?_, ?_⟩⟩
-  · fin_cases r <;> fin_cases i <;>
-      · simp only [Fin.zero_eta, Fin.mk_one] at hne
-        simp [pt5, pt4, agmwSimSendOpenState, openStartParty, agmwUpd2_of_ne _ _ hne]
-  · fin_cases r <;> fin_cases i <;>
-      · simp only [Fin.zero_eta, Fin.mk_one] at hne
-        simp [pt5, pt4, agmwSimSendOpenState, openStartParty, agmwUpd2_of_ne _ _ hne]
-  · by_cases hrr : r' = r
-    · subst hrr
-      have hw' : w' ≠ w := fun e => hne ⟨e, rfl⟩
-      fin_cases r' <;> simp [pt5, pt4, agmwSimSendOpenState, openStartParty, hw']
-    · fin_cases r <;> fin_cases r' <;> simp_all [pt5, pt4, agmwSimSendOpenState, openStartParty]
+      (pt5 r').opened w' = (pt r').opened w') :=
+  ⟨fun i => by fin_cases r <;> fin_cases i <;> simp [agmwSimSendOpenState, openStartParty],
+    fun i w' r' hne =>
+      ⟨by fin_cases r <;> fin_cases i <;>
+            simp [agmwSimSendOpenState, openStartParty] <;> grind [agmwUpd2_of_ne],
+       by fin_cases r <;> fin_cases i <;>
+            simp [agmwSimSendOpenState, openStartParty] <;> grind [agmwUpd2_of_ne],
+       by fin_cases r <;> fin_cases r' <;> simp [agmwSimSendOpenState, openStartParty] <;> grind⟩⟩
 
 private theorem step_startOpen_ok {cap : ℕ → ℕ} {κ w : ℕ} {β : Type} {i r : Fin 2}
     {pt : Fin 2 → AGMWPartyState} {hm : HComMulState} {sF : AuthGMWState 2}
@@ -1479,10 +1250,10 @@ private theorem step_startOpen_ok {cap : ℕ → ℕ} {κ w : ℕ} {β : Type} {
           { hm.mulSlots (agmwMulPad w r) with
             req := Function.update (hm.mulSlots (agmwMulPad w r)).req i (some (agmwSpecPad w r)) }⟩
       sF (k (.inr (.inl .ack))) Q) :
-    RunsTo cap κ ⟨pt, hm⟩ sF (envN (.startOpen i w r) >>= k) Q := by
-  refine step_N ((sim_startOpen_ok hw hfcap hnab hrdy hz hns hov).trans ?_) hk
-  rw [agmw_stepInput_reqMul_eq (hm := hm) (hc ▸ agmwMulPad_lt hw r)
-    (hc ▸ agmwSpecPad_inBounds hw r) hrq]
+    RunsTo cap κ ⟨pt, hm⟩ sF (envN (.startOpen i w r) >>= k) Q :=
+  step_N ((sim_startOpen_ok hw hfcap hnab hrdy hz hns hov).trans (by
+    rw [agmw_stepInput_reqMul_eq (hm := hm) (hc ▸ agmwMulPad_lt hw r)
+      (hc ▸ agmwSpecPad_inBounds hw r) hrq])) hk
 
 private theorem sim_sendOpen_ok {cap : ℕ → ℕ} {κ w : ℕ} {r : Fin 2}
     {pt : Fin 2 → AGMWPartyState} {hm : HComMulState} {sF : AuthGMWState 2}
@@ -1492,29 +1263,15 @@ private theorem sim_sendOpen_ok {cap : ℕ → ℕ} {κ w : ℕ} {r : Fin 2}
     (hms : hm.mulSlots (agmwMulPad w r) = mulDone (agmwSpecPad w r)) :
     agmwSimRun cap ∅ (agmwSimNet (cap κ) ∅ (.sendOpen w r) ⟨pt, hm⟩) sF =
       unifBool.eval.map fun d => (agmwSimSendOpenState w r d ⟨pt, hm⟩, sF) := by
-  have hgd : agmwSendOpenGuard (cap κ) (pt (1 - r)) w r = true := by
-    simp [agmwSendOpenGuard, hw, hnab, hst, hns]
-  have qm := queryMul_ok (hm := hm) (i := 1 - r) (u := false) (v := false)
-    (hc0 ▸ agmwMulPad_lt hw r) (by simp [hms, mulDone]) (by simp [hms, mulDone])
-  simp only [agmwSimNet, Finset.notMem_empty, ↓reduceIte, hgd, qm, agmwSimRun_bind,
-    agmwSimRun_sample, agmwSimRun_pure, PMF.bind_map]
-  rfl
+  simp [agmwSimNet, agmwSendOpenGuard, hw, hnab, hst, hns,
+    queryMul_ok (hm := hm) (i := 1 - r) (u := false) (v := false)
+      (hc0 ▸ agmwMulPad_lt hw r) (by simp [hms, mulDone]) (by simp [hms, mulDone]),
+    PMF.map_comp, Function.comp_def]
 
 private theorem agmwLinOpen_lt {c w : ℕ} {r : Fin 2} (hw : w < c) :
-    ∀ id ∈ agmwLinOpen w r, id < 6 * c + 1 := by
-  intro id hid
+    ∀ id ∈ agmwLinOpen w r, id < 6 * c + 1 := fun id hid => by
   simp only [agmwLinOpen, List.mem_cons, List.not_mem_nil, or_false] at hid
-  rcases hid with rfl | rfl
-  · exact agmwSlotShare_lt hw
-  · exact agmwSlotPad_lt hw r
-
-private theorem agmwSlotPad_inj {w w' : ℕ} {r r' : Fin 2} (hne : ¬ (w' = w ∧ r' = r)) :
-    agmwSlotPad w' r' ≠ agmwSlotPad w r ∧ agmwMulPad w' r' ≠ agmwMulPad w r := by
-  have hrLt := r.isLt
-  have hr'Lt := r'.isLt
-  dsimp only [agmwSlotPad, agmwMulPad]
-  refine ⟨fun e => hne ⟨by omega, Fin.ext (by omega)⟩,
-    fun e => hne ⟨by omega, Fin.ext (by omega)⟩⟩
+  grind
 
 private theorem sim_finalizeOpen_ok {cap : ℕ → ℕ} {κ w : ℕ} {r : Fin 2} {v d : Bool}
     {pt : Fin 2 → AGMWPartyState} {hm : HComMulState} {sF : AuthGMWState 2}
@@ -1532,15 +1289,12 @@ private theorem sim_finalizeOpen_ok {cap : ℕ → ℕ} {κ w : ℕ} {r : Fin 2}
              { pt r with opened := Function.update (pt r).opened w (some false) }
            hm := hm },
          { sF with opened := fun w' r' => if w' = w ∧ r' = r then true else sF.opened w' r' }) := by
-  have hgd : agmwFinalizeOpenGuard (cap κ) (pt r) w r = true := by
-    simp [agmwFinalizeOpenGuard, hw, hnab, hst, hno]
-  have qm := queryMul_ok (hm := hm) (i := r) (u := false) (v := false)
-    (hc0 ▸ agmwMulPad_lt hw r) (by simp [hms, mulDone]) (by simp [hms, mulDone])
-  have qo := queryOpen_ok (hm := hm) (i := r) (ids := agmwLinOpen w r) (v := d)
-    (fun id hid => hc0 ▸ agmwLinOpen_lt hw id hid) hdeliv hopen
-  simp only [agmwSimNet, Finset.notMem_empty, ↓reduceIte, hgd, qm, qo, agmwExtractOpened,
-    agmwSimRun_bind, agmwSimRun_pure, PMF.pure_bind, agmwSimRun_back, AuthGMWState.onBackdoor,
-    hfcap, hw, hfnab, Bool.not_false, hv, Option.isSome_some, hov, and_self, implies_true]
+  simp [agmwSimNet, agmwFinalizeOpenGuard, hw, hnab, hst, hno,
+    queryMul_ok (hm := hm) (i := r) (u := false) (v := false)
+      (hc0 ▸ agmwMulPad_lt hw r) (by simp [hms, mulDone]) (by simp [hms, mulDone]),
+    queryOpen_ok (hm := hm) (i := r) (ids := agmwLinOpen w r) (v := d)
+      (fun id hid => hc0 ▸ agmwLinOpen_lt hw id hid) hdeliv hopen,
+    agmwExtractOpened, AuthGMWState.onBackdoor, hfcap, hfnab, hv, hov]
 
 private theorem runs_open_start {cap : ℕ → ℕ} {κ w : ℕ} {r : Fin 2} {v : Bool}
     {sS : AGMWSimState} {sF : AuthGMWState 2} (h : HonestReady (cap κ) sS sF)
@@ -1559,7 +1313,7 @@ private theorem runs_open_start {cap : ℕ → ℕ} {κ w : ℕ} {r : Fin 2} {v 
       HonestReady (cap κ) sS' sF' ∧ sF'.wires = sF.wires ∧
       sF'.opened = fun w' r' => if w' = w ∧ r' = r then true else sF.opened w' r' := by
   obtain ⟨hfo, _, hm0⟩ := h.fresh_open w r hno
-  have hrdy : ∀ i, (sS.party i).ready w = true := fun i => (h.ready_eq i w).trans (hv ▸ rfl)
+  have hrdy (i : Fin 2) : (sS.party i).ready w = true := (h.ready_eq i w).trans (hv ▸ rfl)
   let sF2 : AuthGMWState 2 :=
     { sF with openVote := fun w' r' j => if w' = w ∧ r' = r then true else sF.openVote w' r' j }
   refine step_P' (step_P (sF' := sF2) (r := none) ?_ ?_)
@@ -1568,88 +1322,65 @@ private theorem runs_open_start {cap : ℕ → ℕ} {κ w : ℕ} {r : Fin 2} {v 
     funext w' r' j
     fin_cases j <;> by_cases hwr : w' = w ∧ r' = r <;> simp [hwr]
   refine step_startOpen_ok hw h.f_cap (h.p_nab 0) (hrdy 0) (h.zero 0).1 (hfo 0).1 (by simp [sF2])
-    (h.b_cap 0) (by simp [hm0]) ?_
-  refine step_startOpen_ok hw h.f_cap (by simp [h.p_nab 1]) (by simp [hrdy 1])
-    (by simp [(h.zero 1).1]) (by simp [(hfo 1).1]) (by simp [sF2]) (h.b_cap 0)
-    (by simp [HComMulState.setMul, hm0]) ?_
-  refine RunsTo.bind (runs_mul (sp := agmwSpecPad w r) (h.b_cap 0 ▸ agmwMulPad_lt hw r)
-    h.corrupt (by simp [HComMulState.setMul, hm0, upd_both_fin2])
-    (h.zero 0).2 (h.zero 1).2 (hfo 0).2.2 (hfo 1).2.2) ?_
-  rintro _ sS3 _ ⟨hsS3, rfl⟩
-  rw [show sS3 = ⟨openStartParty sS.party w r,
-      setMulDone (agmwMulPad w r) (agmwSpecPad w r) sS.hm⟩ from
-    AGMWSimState.ext
-      (by
-        subst hsS3
-        simp [openStartParty])
-      (by
-        subst hsS3
-        simp [setMulDone_setMul_self])]
-  exact hcont
+    (h.b_cap 0) (by simp [hm0])
+    (step_startOpen_ok hw h.f_cap (by simp [h.p_nab 1]) (by simp [hrdy 1]) (by simp [(h.zero 1).1])
+      (by simp [(hfo 1).1]) (by simp [sF2]) (h.b_cap 0) (by simp [hm0])
+      (RunsTo.bind (runs_mul (sp := agmwSpecPad w r) (h.b_cap 0 ▸ agmwMulPad_lt hw r)
+        h.corrupt (by simp [hm0]) (h.zero 0).2 (h.zero 1).2 (hfo 0).2.2 (hfo 1).2.2) ?_))
+  rintro _ _ _ ⟨rfl, rfl⟩
+  simpa [openStartParty, sF2] using hcont
 
-private theorem runs_open {cap : ℕ → ℕ} {κ w : ℕ} {r : Fin 2} {v : Bool}
-    {sS : AGMWSimState} {sF : AuthGMWState 2} (h : HonestReady (cap κ) sS sF)
-    (hw : w < cap κ) (hv : sF.wires w = some v) (hno : sF.opened w r = false) :
-    RunsTo cap κ sS sF (envOpen w r) fun _ sS' sF' =>
-      HonestReady (cap κ) sS' sF' ∧ sF'.wires = sF.wires ∧
-      sF'.opened = fun w' r' => if w' = w ∧ r' = r then true else sF.opened w' r' := by
-  refine runs_open_start h hw hv hno ?_
+private theorem runs_open {cap : ℕ → ℕ} {κ w : ℕ} {β : Type} {r : Fin 2} {v : Bool}
+    {sS : AGMWSimState} {sF : AuthGMWState 2} {k : Unit → ProbOracleComp EnvSpec β}
+    {Q : β → AGMWSimState → AuthGMWState 2 → Prop}
+    (h : HonestReady (cap κ) sS sF) (hw : w < cap κ) (hv : sF.wires w = some v)
+    (hno : sF.opened w r = false)
+    (hk : ∀ sS' sF', HonestReady (cap κ) sS' sF' → sF'.wires = sF.wires →
+      sF'.opened = (fun w' r' => if w' = w ∧ r' = r then true else sF.opened w' r') →
+      RunsTo cap κ sS' sF' (k ()) Q) :
+    RunsTo cap κ sS sF (envOpen w r >>= k) Q := by
+  refine RunsTo.bind (runs_open_start h hw hv hno ?_)
+    (fun _ sS' sF' ⟨h', hw', ho'⟩ => hk sS' sF' h' hw' ho')
   obtain ⟨hfo, hro, _⟩ := h.fresh_open w r hno
-  set pt2 := openStartParty sS.party w r
   set hm3 := setMulDone (agmwMulPad w r) (agmwSpecPad w r) sS.hm
-  have hbk3 : ∀ k, agmwBank hm3 k = { agmwBank sS.hm k with
-      bits := Function.update (agmwBank sS.hm k).bits (agmwSlotPad w r) (some false) } :=
-    bank_setMulDone rfl
-  have hms3 : hm3.mulSlots (agmwMulPad w r) = mulDone (agmwSpecPad w r) := by
-    simp [hm3, mulSlots_setMulDone]
+  have hbk3 k : agmwBank hm3 k = { agmwBank sS.hm k with
+      bits := Function.update (agmwBank sS.hm k).bits (agmwSlotPad w r) (some false) } := by
+    fin_cases k <;> simp [hm3, agmwSpecPad]
+  have hms3 : hm3.mulSlots (agmwMulPad w r) = mulDone (agmwSpecPad w r) := by simp [hm3]
   have hsent := (hfo (1 - r)).2.1
   refine step_N_sample (sim_sendOpen_ok hw (hbk3 0 ▸ h.b_cap 0)
-    (by fin_cases r <;> simp [pt2, openStartParty, h.p_nab])
-    (by fin_cases r <;> simp [pt2, openStartParty, agmwUpd2_self])
-    (by fin_cases r <;> simpa [pt2, openStartParty] using hsent) hms3) fun d => ?_
-  let hm5 := openDelivHM hm3 w r d
-  refine step_B (hm' := hm5) (back_deliverOpen
-    (by simp [agmwSimSendOpenState, setOpened_eq_upd, bank_updBank_self, hbk3, h.b_nab])
-    (by simp [agmwSimSendOpenState, setOpened_eq_upd, bank_updBank_self])) fun _ => ?_
+      (by fin_cases r <;> simp [openStartParty, h.p_nab])
+      (by fin_cases r <;> simp [openStartParty, agmwUpd2_self])
+      (by fin_cases r <;> simpa [openStartParty] using hsent) hms3) fun d =>
+    step_B (hm' := openDelivHM hm3 w r d) (back_deliverOpen
+      (by simp [agmwSimSendOpenState, setOpened_eq_upd, hbk3, h.b_nab])
+      (by simp [agmwSimSendOpenState, setOpened_eq_upd])) fun _ => ?_
   obtain ⟨hbk5, hcorr5, hand5, hmuls5⟩ := openDelivHM_meta (c := cap κ) (w := w) (r := r) (d := d)
     (hm := hm3) (fun k => by simp [hbk3, h.b_cap]) (fun k => by simp [hbk3, h.b_nab])
-  let pt4 := (agmwSimSendOpenState w r d ⟨pt2, hm3⟩).party
   refine step_N (sim_finalizeOpen_ok (d := d) hw h.f_cap h.f_nab hv (fun _ => by simp) (hbk5 0).1
-    (by fin_cases r <;> simp [agmwSimSendOpenState, pt2, openStartParty, h.p_nab])
-    (by fin_cases r <;> simp [agmwSimSendOpenState, pt2, openStartParty, agmwUpd2_self])
-    (by fin_cases r <;> simpa [pt4, agmwSimSendOpenState, pt2, openStartParty] using hro)
-    (hmuls5 (agmwMulPad w r) ▸ hms3) (by simp [hm5, openDelivHM, bank_updBank_self])
-    (by simp [hm5, openDelivHM, setOpened_eq_upd, bank_updBank_self])) (RunsTo.pure ⟨?_, rfl, rfl⟩)
+    (by fin_cases r <;> simp [agmwSimSendOpenState, openStartParty, h.p_nab])
+    (by fin_cases r <;> simp [agmwSimSendOpenState, openStartParty, agmwUpd2_self])
+    (by fin_cases r <;> simpa [agmwSimSendOpenState, openStartParty] using hro)
+    (hmuls5 (agmwMulPad w r) ▸ hms3) (by simp [openDelivHM])
+    (by simp [openDelivHM, setOpened_eq_upd])) (RunsTo.pure ⟨?_, rfl, rfl⟩)
   obtain ⟨hpf1, hpf2⟩ := openFinParty_fields sS.party hm3 w r d
-  have hbits5 : ∀ k id, agmwSlotPad w r ≠ id →
-      (agmwBank hm5 k).bits id = (agmwBank sS.hm k).bits id := fun k id hne => by
-    rw [(hbk5 k).2.2, hbk3]
-    simp [hne.symm]
-  refine h.preserve (W := fun _ => False) (O := fun w' r' => w' = w ∧ r' = r) h.f_cap h.f_nab
+  have hbits5 k id (hne : agmwSlotPad w r ≠ id) :
+      (agmwBank (openDelivHM hm3 w r d) k).bits id = (agmwBank sS.hm k).bits id := by
+    simp [(hbk5 k).2.2, hbk3, hne.symm]
+  have hmul5 m (hne : m ≠ agmwMulPad w r) :
+      (openDelivHM hm3 w r d).mulSlots m = sS.hm.mulSlots m := by simp [hmuls5, hm3, hne]
+  exact h.preserve (W := fun _ => False) (O := fun w' r' => w' = w ∧ r' = r) h.f_cap h.f_nab
     (fun k => (hbk5 k).1) (hcorr5 ▸ h.corrupt) (fun i => (hpf1 i).1 ▸ h.p_nab i)
-    (fun k => (hbk5 k).2.1)
-    (fun i => ⟨(hpf1 i).2.1 ▸ (h.zero i).1, hbits5 i _ (agmwSlotPad_ne_zero w r)⟩)
+    (fun k => (hbk5 k).2.1) (fun i => ⟨(hpf1 i).2.1 ▸ (h.zero i).1, hbits5 i _ (by grind)⟩)
     (fun i w' => (hpf1 i).2.2.1 ▸ h.ready_eq i w')
-    (fun i w' hs => (hbits5 i _ (not_wireBit_slots (not_wireBit_pad w' w r)).1).trans
-      (h.ready_bit i w' hs))
+    (fun i w' hs => (hbits5 i _ (by grind)).trans (h.ready_bit i w' hs))
     (fun _ hwn => ⟨hwn, id⟩) (fun _ _ _ => rfl)
-    (fun i w' _ =>
-      have hwne := not_wireBit_slots (not_wireBit_pad w' w r)
-      ⟨(hpf1 i).2.2.2.1 ▸ rfl, (hpf1 i).2.2.2.2 ▸ rfl, hbits5 i _ hwne.1, hbits5 i _ hwne.2.1,
-        hbits5 i _ hwne.2.2.1, hbits5 i _ hwne.2.2.2, hand5 i (agmwSlotLocAnd w')⟩)
-    (fun w' _ => ⟨(hmuls5 (agmwMulAB w')).trans (by simp [hm3, mulSlots_setMulDone,
-        (@agmwMul_ne w' w r).2.1.symm]),
-      (hmuls5 (agmwMulBA w')).trans (by simp [hm3, mulSlots_setMulDone,
-        (@agmwMul_ne w' w r).2.2.symm])⟩)
-    (fun w' r' ho => by
-      have hne : ¬ (w' = w ∧ r' = r) := fun e => by simp [e] at ho
-      simp only [hne, ↓reduceIte] at ho
-      exact ⟨ho, hne⟩)
-    (fun i w' r' hne => ⟨(hpf2 i w' r' hne).1, (hpf2 i w' r' hne).2.1,
-      hbits5 i _ (agmwSlotPad_inj hne).1.symm⟩)
-    (fun w' r' hne => ⟨(hpf2 0 w' r' hne).2.2,
-      (hmuls5 (agmwMulPad w' r')).trans
-        (by simp [hm3, mulSlots_setMulDone, (agmwSlotPad_inj hne).2])⟩)
+    (fun i w' _ => ⟨(hpf1 i).2.2.2.1 ▸ rfl, (hpf1 i).2.2.2.2 ▸ rfl, hbits5 i _ (by grind),
+      hbits5 i _ (by grind), hbits5 i _ (by grind), hbits5 i _ (by grind),
+      hand5 i (agmwSlotLocAnd w')⟩)
+    (fun w' _ => ⟨hmul5 _ (by grind), hmul5 _ (by grind)⟩) (fun w' r' ho => by grind)
+    (fun i w' r' hne => ⟨(hpf2 i w' r' hne).1, (hpf2 i w' r' hne).2.1, hbits5 i _ (by grind)⟩)
+    (fun w' r' hne => ⟨(hpf2 0 w' r' hne).2.2, hmul5 _ (by grind)⟩)
 
 private theorem runs_initZero {cap : ℕ → ℕ} {κ : ℕ} {β : Type}
     {k : AGMWRealR → ProbOracleComp EnvSpec β}
@@ -1663,40 +1394,28 @@ private theorem runs_initZero {cap : ℕ → ℕ} {κ : ℕ} {β : Type}
   let hm2 := hm1.setBankBit 1 agmwSlotZero false
   let pt1 : Fin 2 → AGMWPartyState := Function.update (fun _ => {}) 0 { zeroCommitted := true }
   let pt2 : Fin 2 → AGMWPartyState := Function.update pt1 1 { zeroCommitted := true }
-  have hc0 : agmwSimCommit 0 agmwSlotZero hm0 = hm1 :=
-    agmw_stepInput_commit_eq (agmwSlotZero_lt (cap κ)) rfl
+  have hb1 : agmwBank hm1 1 = agmwBank hm0 1 := by simp [hm1, agmwBank_setBankBit]
   refine step_N (sS' := ⟨pt1, hm1⟩) (sF' := { cap := cap κ })
-    (by simp [agmwSimNet, AGMWSimState.init, agmwSimRun_pure, hc0, hm0, pt1]) ?_
-  have hc1 : agmwSimCommit 1 agmwSlotZero hm1 = hm2 :=
-    agmw_stepInput_commit_eq
-      (by simp only [hm1, setBankBit_eq_upd, bank_updBank_ne _ (by decide : (1 : Fin 2) ≠ 0)]
-          exact agmwSlotZero_lt (cap κ))
-      (by simp only [hm1, setBankBit_eq_upd, bank_updBank_ne _ (by decide : (1 : Fin 2) ≠ 0)]
-          rfl)
-  refine step_N (sS' := ⟨pt2, hm2⟩) (sF' := { cap := cap κ })
-    (by simp [agmwSimNet, agmwSimRun_pure, hc1, pt1, pt2]) (hk _ ?_)
+      (by simp [agmwSimNet, AGMWSimState.init,
+        show agmwSimCommit 0 agmwSlotZero hm0 = hm1 from
+          agmw_stepInput_commit_eq (agmwSlotZero_lt (cap κ)) rfl, hm0, pt1])
+    (step_N (sS' := ⟨pt2, hm2⟩) (sF' := { cap := cap κ })
+      (by simp [agmwSimNet, show agmwSimCommit 1 agmwSlotZero hm1 = hm2 from
+        agmw_stepInput_commit_eq (hb1 ▸ agmwSlotZero_lt (cap κ)) (hb1 ▸ rfl), pt1, pt2]) (hk _ ?_))
   have hbk2 : ∀ i, agmwBank hm2 i =
       { cap := 6 * cap κ + 1
-        bits := Function.update (fun _ => none) agmwSlotZero (some false) } := fun i =>
-    bank_setBit_both hm0 agmwSlotZero i
-  have hbit : ∀ (i : Fin 2) (id : ℕ), id ≠ agmwSlotZero →
-      (agmwBank hm2 i).bits id = none := fun i id hne => by simp [hbk2, hne]
-  refine
-    { f_cap := rfl
-      b_cap := fun i => by rw [hbk2]
-      corrupt := rfl, f_nab := rfl
-      p_nab := fun i => by fin_cases i <;> rfl
-      b_nab := fun i => by rw [hbk2]
-      zero := fun i => ⟨by fin_cases i <;> rfl, by simp [hbk2]⟩
-      ready_eq := fun i _ => by fin_cases i <;> rfl
-      ready_bit := fun _ _ hs => by cases hs
-      fresh_wire := fun w _ => ⟨fun i => ⟨rfl, by fin_cases i <;> rfl, by fin_cases i <;> rfl,
-        hbit i _ (fun e => not_wireBit_zero w (Or.inl e.symm)),
-        hbit i _ (fun e => not_wireBit_zero w (Or.inr (Or.inl e.symm))),
-        hbit i _ (fun e => not_wireBit_zero w (Or.inr (Or.inr (Or.inl e.symm)))),
-        hbit i _ (fun e => not_wireBit_zero w (Or.inr (Or.inr (Or.inr e.symm)))), rfl⟩, rfl, rfl⟩
-      fresh_open := fun w r _ => ⟨fun i => ⟨by fin_cases i <;> rfl, by fin_cases i <;> rfl,
-        hbit i _ (agmwSlotPad_ne_zero w r)⟩, by fin_cases r <;> rfl, rfl⟩ }
+        bits := Function.update (fun _ => none) agmwSlotZero (some false) } :=
+    bank_setBit_both hm0 agmwSlotZero
+  have hbit i id (hne : id ≠ agmwSlotZero) : (agmwBank hm2 i).bits id = none := by
+    simp [hbk2, hne]
+  exact ⟨rfl, fun i => by rw [hbk2], rfl, rfl, fun i => by fin_cases i <;> rfl,
+    fun i => by rw [hbk2], fun i => ⟨by fin_cases i <;> rfl, by simp [hbk2]⟩,
+    fun i _ => by fin_cases i <;> rfl, fun _ _ hs => (by cases hs),
+    fun w _ => ⟨fun i => ⟨rfl, by fin_cases i <;> rfl, by fin_cases i <;> rfl,
+      hbit i _ (by grind), hbit i _ (by grind), hbit i _ (by grind), hbit i _ (by grind), rfl⟩,
+      rfl, rfl⟩,
+    fun w r _ => ⟨fun i => ⟨by fin_cases i <;> rfl, by fin_cases i <;> rfl,
+      hbit i _ (by grind)⟩, by fin_cases r <;> rfl, rfl⟩⟩
 
 /-! ### Main completeness theorem -/
 
@@ -1717,52 +1436,36 @@ theorem eval_exec_authGMW2HonestEnv (cap : ℕ → ℕ) (κ : ℕ) (hcap : 6 ≤
       (authGMW2HonestEnv a b κ z) fun r _ _ => r = true)
     (fun y => PMF.pure y.1) (fun _ _ _ hr => by rw [hr])
   dsimp only [authGMW2HonestEnv]
-  have hlt : ∀ m ≤ 5, m < cap κ := fun _ hm => Nat.lt_of_lt_of_le (Nat.lt_succ_of_le hm) hcap
-  refine runs_initZero fun sS0 h0 => ?_
-  refine RunsTo.bind (runs_lin_input h0 (hlt 0 (by decide)) rfl) ?_
-  rintro _ sS1 sF1 ⟨h1, hw1, ho1⟩
-  refine RunsTo.bind (runs_lin_input h1 (hlt 1 (by decide)) (by simp [hw1])) ?_
-  rintro _ sS2 sF2 ⟨h2, hw2, ho2⟩
-  refine RunsTo.bind (runs_lin_gate (v := true) h2 (hlt 2 (by decide)) rfl rfl (by simp [hw2, hw1])
-    (by simp [AuthGMWWireOp.deps]) rfl) ?_
-  rintro _ sS3 sF3 ⟨h3, hw3, ho3⟩
-  refine RunsTo.bind (runs_lin_gate (v := !a) h3 (hlt 3 (by decide)) rfl
-    (by simp [AuthGMWGateOp.inBounds, hlt 0 (by decide)])
-    (by simp [hw3, hw2, hw1])
-    (by simp [AuthGMWWireOp.deps, hw3, hw2, hw1])
-    (by simp [AuthGMWState.evalWireOp, hw3, hw2, hw1])) ?_
-  rintro _ sS4 sF4 ⟨h4, hw4, ho4⟩
-  refine RunsTo.bind (runs_lin_gate (v := a) h4 (hlt 4 (by decide)) rfl
-    (by simp [AuthGMWGateOp.inBounds, hlt 2 (by decide), hlt 3 (by decide)])
-    (by simp [hw4, hw3, hw2, hw1])
-    (by simp [AuthGMWWireOp.deps, hw4, hw3, hw2, hw1])
-    (by simp [AuthGMWState.evalWireOp, hw4, hw3])) ?_
-  rintro _ sS5 sF5 ⟨h5, hw5, ho5⟩
-  refine RunsTo.bind (runs_and (v₁ := a) (v₂ := b) h5 (hlt 5 (by decide)) (hlt 4 (by decide))
-    (hlt 1 (by decide)) (by simp [hw5, hw4, hw3, hw2, hw1]) (by simp [hw5])
-    (by simp [hw5, hw4, hw3, hw2])) ?_
-  rintro _ sS6 sF6 ⟨h6, hw6, ho6⟩
+  have hlt (m : ℕ) (hm : m ≤ 5 := by decide) : m < cap κ :=
+    Nat.lt_of_lt_of_le (Nat.lt_succ_of_le hm) hcap
+  refine runs_initZero fun sS0 h0 =>
+    runs_lin_input h0 (hlt 0) rfl fun sS1 sF1 h1 hw1 ho1 =>
+    runs_lin_input h1 (hlt 1) (by simp [hw1]) fun sS2 sF2 h2 hw2 ho2 =>
+    runs_lin_gate (v := true) h2 (hlt 2) rfl rfl (by simp [hw2, hw1])
+      (by simp [AuthGMWWireOp.deps]) rfl fun sS3 sF3 h3 hw3 ho3 =>
+    runs_lin_gate (v := !a) h3 (hlt 3) rfl (by simp [AuthGMWGateOp.inBounds, hlt 0])
+      (by simp [hw3, hw2, hw1]) (by simp [AuthGMWWireOp.deps, hw3, hw2, hw1])
+      (by simp [AuthGMWState.evalWireOp, hw3, hw2, hw1]) fun sS4 sF4 h4 hw4 ho4 =>
+    runs_lin_gate (v := a) h4 (hlt 4) rfl (by simp [AuthGMWGateOp.inBounds, hlt 2, hlt 3])
+      (by simp [hw4, hw3, hw2, hw1]) (by simp [AuthGMWWireOp.deps, hw4, hw3, hw2, hw1])
+      (by simp [AuthGMWState.evalWireOp, hw4, hw3]) fun sS5 sF5 h5 hw5 ho5 =>
+    runs_and (v₁ := a) (v₂ := b) h5 (hlt 5) (hlt 4) (hlt 1)
+      (by simp [hw5, hw4, hw3, hw2, hw1]) (by simp [hw5]) (by simp [hw5, hw4, hw3, hw2])
+      fun sS6 sF6 h6 hw6 ho6 => ?_
   have h6o : sF6.opened = fun _ _ => false := by rw [ho6, ho5, ho4, ho3, ho2, ho1]
-  refine RunsTo.bind (runs_open (v := a && b) h6 (hlt 5 (by decide)) (by simp [hw6])
-    (by simp [h6o])) ?_
-  rintro _ sS7 sF7 ⟨h7, hw7, ho7⟩
-  refine RunsTo.bind (runs_open (v := a && b) h7 (hlt 5 (by decide)) (by simp [hw7, hw6])
-    (by simp [ho7, h6o])) ?_
-  rintro _ sS8 sF8 ⟨h8, hw8, ho8⟩
+  refine runs_open (v := a && b) h6 (hlt 5) (by simp [hw6]) (by simp [h6o])
+      fun sS7 sF7 h7 hw7 ho7 =>
+    runs_open (v := a && b) h7 (hlt 5) (by simp [hw7, hw6]) (by simp [ho7, h6o])
+      fun sS8 sF8 h8 hw8 ho8 => ?_
   have h5w : sF8.wires 5 = some (a && b) := by simp [hw8, hw7, hw6]
-  have h5o0 : sF8.opened 5 0 = true := by simp [ho8, ho7]
-  have h5o1 : sF8.opened 5 1 = true := by simp [ho8]
-  have h0o0 : sF8.opened 0 0 = false := by simp [ho8, ho7, h6o]
-  have h0o1 : sF8.opened 0 1 = false := by simp [ho8, ho7, h6o]
-  have h5lt : 5 < sF8.cap := h8.f_cap ▸ hlt 5 (by decide)
+  have h5lt : 5 < sF8.cap := h8.f_cap ▸ hlt 5
   refine step_P' (step_P' (step_P' (step_P' ?_)))
-  have hab : agmwSimRun cap ∅ (agmwSimNet (cap κ) ∅ .abort sS8) sF8 =
-      PMF.pure ({ sS8 with party := agmwSetAbort ∅ sS8.party }, { sF8 with aborted := true }) := by
-    simp only [agmwSimNet, Finset.notMem_empty, and_self, ↓reduceIte, agmwSimRun_bind,
-      agmwSimRun_back, PMF.pure_bind, AuthGMWState.onBackdoor, agmwSimRun_pure]
-  simp only [AuthGMWState.onInput, h5lt, h5w, h5o0, h5o1, Option.isSome_some, Option.map_some,
-    and_self, ↓reduceIte]
-  refine step_N hab (step_P' (step_P' (step_P' (step_P' (step_P' (step_P' (RunsTo.pure ?_)))))))
-  simp [AuthGMWState.onInput, h5lt, h5w, h5o0, h5o1, h0o0, h0o1]
+  simp only [AuthGMWState.onInput, h5lt, h5w, show sF8.opened 5 0 = true by simp [ho8, ho7],
+    show sF8.opened 5 1 = true by simp [ho8], Option.isSome_some, Option.map_some, and_self,
+    ↓reduceIte]
+  refine step_N (sS' := { sS8 with party := agmwSetAbort ∅ sS8.party })
+    (sF' := { sF8 with aborted := true }) (by simp [agmwSimNet, AuthGMWState.onBackdoor])
+    (step_P' (step_P' (step_P' (step_P' (step_P' (step_P' (RunsTo.pure ?_)))))))
+  simp [AuthGMWState.onInput, h5lt, h5w, ho8, ho7, h6o]
 
 end Cslib.Crypto.Protocols.UC

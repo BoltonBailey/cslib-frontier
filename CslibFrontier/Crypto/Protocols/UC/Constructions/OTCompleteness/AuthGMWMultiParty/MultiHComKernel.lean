@@ -104,11 +104,9 @@ theorem realBits_maskSlot {n : ℕ} (κ c : ℕ) (s : MultiHComSimState n) (sF :
         some (realMaskBit κ c s sF ω ⟨sender, id, k, t⟩)
       else none := by
   have hklt : k.val * (κ + 1) + t < n * (κ + 1) := by
-    have hk : k.val + 1 ≤ n := k.isLt
-    calc
-      k.val * (κ + 1) + t < k.val * (κ + 1) + (κ + 1) := Nat.add_lt_add_left ht _
-      _ = (k.val + 1) * (κ + 1) := by ring
-      _ ≤ n * (κ + 1) := Nat.mul_le_mul_right (κ + 1) hk
+    have h := Nat.mul_add_lt_mul_of_lt_of_lt k.isLt ht
+    rw [Nat.mul_comm] at h
+    omega
   have hslot : multiHComMaskSlot κ id k t =
       (1 + k.val * (κ + 1) + t) + (n * (κ + 1) + 1) * id := by
     unfold multiHComMaskSlot
@@ -118,13 +116,14 @@ theorem realBits_maskSlot {n : ℕ} (κ c : ℕ) (s : MultiHComSimState n) (sF :
   have hmod : multiHComMaskSlot κ id k t % (n * (κ + 1) + 1) = 1 + k.val * (κ + 1) + t := by
     rw [hslot, Nat.mul_comm (n * (κ + 1) + 1) id, Nat.add_mul_mod_self_right,
       Nat.mod_eq_of_lt (by omega)]
-  have hoff : (1 + k.val * (κ + 1) + t) - 1 = k.val * (κ + 1) + t := by omega
   have hkdiv : (k.val * (κ + 1) + t) / (κ + 1) = k.val := by
     rw [Nat.mul_comm k.val (κ + 1), Nat.mul_add_div (Nat.succ_pos κ), Nat.div_eq_of_lt ht, add_zero]
   have htmod : (k.val * (κ + 1) + t) % (κ + 1) = t := by
     rw [Nat.add_comm, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt ht]
   dsimp only [realBits]
-  rw [hdiv, hmod, ite_eq_right (by omega), hoff, hkdiv, htmod, dite_eq_left k.isLt]
+  rw [hdiv, hmod, ite_eq_right (by omega),
+    show (1 + k.val * (κ + 1) + t) - 1 = k.val * (κ + 1) + t by omega,
+    hkdiv, htmod, dite_eq_left k.isLt]
 
 /-- Reconstruct party `i`'s local state in `multiHComProtocol` from `(s, sF, ω)`. -/
 @[expose] def mkRealParty {n : ℕ} (κ c : ℕ) (C : Finset (Fin n)) (s : MultiHComSimState n)
@@ -160,13 +159,9 @@ theorem pairSubQueryReply_mkRealHm {n : ℕ} (κ c : ℕ) (C : Finset (Fin n))
     (s : MultiHComSimState n) (sF : MultiHComState n) (ω : MaskCoins n κ c)
     {i j : Fin n} (hne : i ≠ j) (x : HComInput) :
     pairSubQueryReply (mkRealHm κ c C s sF ω) i j hne x = pairSubQueryReply s.hm i j hne x := by
-  cases x with
-  | commit _ _ | openLin _ =>
-    dsimp only [pairSubQueryReply, HCom2State.stepInput, HComState.stepSender]
-    split_ifs <;> rfl
-  | queryCommit _ | queryOpen _ =>
+  cases x <;>
     dsimp only [pairSubQueryReply, mkRealHm, mkRealBank, HCom2State.stepInput,
-      HComState.stepReceiver]
+      HComState.stepSender, HComState.stepReceiver] <;>
     split_ifs <;> rfl
 
 /-- Deterministic projection from `(s, sF, ω)` to a real-world state of `multiHComProtocol`. -/
