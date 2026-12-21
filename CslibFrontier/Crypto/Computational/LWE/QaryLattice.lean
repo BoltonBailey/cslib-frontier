@@ -63,30 +63,22 @@ open scoped Pointwise RealInnerProductSpace
 theorem intVec_apply {N : ℕ} (z : Fin N → ℤ) (i : Fin N) : intVec z i = (z i : ℝ) :=
   rfl
 
-theorem intVec_zero {N : ℕ} : intVec (0 : Fin N → ℤ) = 0 := by
-  ext i
-  simp [intVec]
+theorem intVec_zero {N : ℕ} : intVec (0 : Fin N → ℤ) = 0 :=
+  WithLp.ofLp_injective 2 (funext fun _ => Int.cast_zero)
 
-theorem intVec_add {N : ℕ} (z w : Fin N → ℤ) : intVec (z + w) = intVec z + intVec w := by
-  ext i
-  simp [intVec]
+theorem intVec_add {N : ℕ} (z w : Fin N → ℤ) : intVec (z + w) = intVec z + intVec w :=
+  WithLp.ofLp_injective 2 (funext fun i => Int.cast_add (z i) (w i))
 
-theorem intVec_zsmul {N : ℕ} (c : ℤ) (z : Fin N → ℤ) : intVec (c • z) = c • intVec z := by
-  ext i
-  simp [intVec]
+theorem intVec_zsmul {N : ℕ} (c : ℤ) (z : Fin N → ℤ) : intVec (c • z) = c • intVec z :=
+  WithLp.ofLp_injective 2 (funext fun i => by simp [intVec])
 
-theorem intVec_injective {N : ℕ} : Function.Injective (@intVec N) := by
-  intro z w h
-  funext i
-  have hi : (z i : ℝ) = (w i : ℝ) := congrFun (congrArg WithLp.ofLp h) i
-  exact Int.cast_injective hi
+theorem intVec_injective {N : ℕ} : Function.Injective (@intVec N) :=
+  fun _ _ h => funext fun i => Int.cast_injective (congrFun (congrArg WithLp.ofLp h) i)
 
 theorem one_le_norm_intVec {N : ℕ} {z : Fin N → ℤ} (hz : z ≠ 0) : 1 ≤ ‖intVec z‖ := by
   obtain ⟨i, hi⟩ := Function.ne_iff.mp hz
-  have h1 : (1 : ℝ) ≤ |(z i : ℝ)| := by
-    rw [← Int.cast_abs]
-    exact_mod_cast Int.one_le_abs hi
-  exact h1.trans (PiLp.norm_apply_le (intVec z) i)
+  exact (show (1 : ℝ) ≤ |(z i : ℝ)| by exact_mod_cast Int.one_le_abs hi).trans
+    (PiLp.norm_apply_le (intVec z) i)
 
 /-- The `q`-ary kernel lattice `Λ^⊥(A) = { z ∈ ℤ^N : A z ≡ 0 (mod q) }` in
 `EuclideanSpace ℝ (Fin N)`. -/
@@ -149,36 +141,37 @@ theorem mem_qSpanLattice {k N q : ℕ} {A : Matrix (Fin k) (Fin N) (ZMod q)}
 private theorem discreteTopology_of_subset_intVec {N : ℕ}
     (L : Submodule ℤ (EuclideanSpace ℝ (Fin N)))
     (hL : ∀ x ∈ L, ∃ z : Fin N → ℤ, x = intVec z) : DiscreteTopology L := by
-  rw [discreteTopology_iff_isOpen_singleton_zero]
-  refine Metric.isOpen_iff.mpr fun x hx => ?_
-  obtain rfl : x = 0 := hx
-  refine ⟨1, one_pos, fun y hy => ?_⟩
-  by_contra hy0
+  rw [discreteTopology_iff_isOpen_singleton_zero, Metric.isOpen_iff]
+  rintro x rfl
+  refine ⟨1, one_pos, fun y hy => by_contra fun hy0 => ?_⟩
   obtain ⟨z, hz⟩ := hL y.val y.property
-  have hz0 : z ≠ 0 := fun h0 => hy0 (Subtype.ext (by
-    rw [hz, h0, intVec_zero]
-    rfl))
-  have h1 : 1 ≤ ‖y.val‖ := hz ▸ one_le_norm_intVec hz0
-  have hlt : ‖y.val‖ < 1 := by
-    rw [Metric.mem_ball, Subtype.dist_eq, ZeroMemClass.coe_zero, dist_zero_right] at hy
-    exact hy
-  linarith
+  have hz0 : z ≠ 0 := fun h0 => hy0 (Subtype.ext (by simp [hz, h0, intVec_zero]))
+  rw [Metric.mem_ball, Subtype.dist_eq, ZeroMemClass.coe_zero, dist_zero_right] at hy
+  linarith [hz ▸ one_le_norm_intVec hz0]
+
+private theorem basisFun_eq_inv_smul_intVec {N q : ℕ} [NeZero q] (j : Fin N) :
+    (EuclideanSpace.basisFun (Fin N) ℝ) j =
+      (q : ℝ)⁻¹ • intVec (fun i => if i = j then (q : ℤ) else 0) := by
+  have hq : (q : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (NeZero.ne q)
+  ext i
+  by_cases h : i = j <;> simp [EuclideanSpace.basisFun_apply, h, hq]
 
 /-- Any discrete `ℤ`-submodule containing `q • e_j` for every standard basis vector is full-rank. -/
 private theorem isZLattice_of_q_mul_single {N q : ℕ} [NeZero q]
     (L : Submodule ℤ (EuclideanSpace ℝ (Fin N))) [DiscreteTopology L]
     (hmem : ∀ j : Fin N, intVec (fun i => if i = j then (q : ℤ) else 0) ∈ L) :
     IsZLattice ℝ L := by
-  have hq : (q : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (NeZero.ne q)
   refine ⟨eq_top_iff.mpr fun x _ => ?_⟩
   rw [← (EuclideanSpace.basisFun (Fin N) ℝ).sum_repr x]
   refine Submodule.sum_mem _ fun j _ => Submodule.smul_mem _ _ ?_
-  have hsingle : (EuclideanSpace.basisFun (Fin N) ℝ) j =
-      (q : ℝ)⁻¹ • intVec (fun i => if i = j then (q : ℤ) else 0) := by
-    ext i
-    by_cases h : i = j <;> simp [EuclideanSpace.basisFun_apply, h, hq]
-  rw [hsingle]
+  rw [basisFun_eq_inv_smul_intVec (q := q)]
   exact Submodule.smul_mem _ _ (Submodule.subset_span (hmem j))
+
+private theorem q_single_mem_qSpanLattice {k N q : ℕ} (A : Matrix (Fin k) (Fin N) (ZMod q))
+    (j : Fin N) : intVec (fun i => if i = j then (q : ℤ) else 0) ∈ qSpanLattice A :=
+  ⟨fun i => if i = j then (q : ℤ) else 0, ⟨0, funext fun i => by
+    simp only [mulVec_zero, Pi.zero_apply]
+    split_ifs <;> simp⟩, rfl⟩
 
 instance discreteTopology_kernelLattice {k N q : ℕ} (A : Matrix (Fin k) (Fin N) (ZMod q)) :
     DiscreteTopology (kernelLattice A) :=
@@ -199,72 +192,54 @@ instance discreteTopology_qSpanLattice {k N q : ℕ} (A : Matrix (Fin k) (Fin N)
 
 instance isZLattice_qSpanLattice {k N q : ℕ} [NeZero q] (A : Matrix (Fin k) (Fin N) (ZMod q)) :
     IsZLattice ℝ (qSpanLattice A) :=
-  isZLattice_of_q_mul_single (qSpanLattice A) fun j =>
-    ⟨fun i => if i = j then (q : ℤ) else 0, ⟨0, by
-      ext i
-      simp only [mulVec_zero, Pi.zero_apply]
-      split_ifs <;> simp⟩, rfl⟩
+  isZLattice_of_q_mul_single (qSpanLattice A) (q_single_mem_qSpanLattice A)
+
+private theorem mem_one_inner_inv_smul_intVec_iff {N q : ℕ} [NeZero q] (z u : Fin N → ℤ) :
+    innerₗ (EuclideanSpace ℝ (Fin N)) (intVec u) ((q : ℝ)⁻¹ • intVec z) ∈
+      (1 : Submodule ℤ ℝ) ↔ ((∑ j : Fin N, u j * z j : ℤ) : ZMod q) = 0 := by
+  have hq : (q : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (NeZero.ne q)
+  rw [Submodule.mem_one, ZMod.intCast_zmod_eq_zero_iff_dvd]
+  simp only [innerₗ_apply_apply, PiLp.inner_apply, PiLp.smul_apply, intVec_apply, smul_eq_mul,
+    RCLike.inner_apply, conj_trivial, algebraMap_int_eq, eq_intCast, dvd_iff_exists_eq_mul_right,
+    show (∑ j : Fin N, (q : ℝ)⁻¹ * (z j : ℝ) * (u j : ℝ)) =
+        (q : ℝ)⁻¹ * ((∑ j : Fin N, u j * z j : ℤ) : ℝ) by
+      simp only [Int.cast_sum, Int.cast_mul, Finset.mul_sum]
+      exact Finset.sum_congr rfl fun j _ => by ring]
+  refine exists_congr fun m => ?_
+  rw [eq_comm, inv_mul_eq_iff_eq_mul₀ hq]
+  exact_mod_cast Iff.rfl
 
 /-- The inner-product dual of `q⁻¹ • Λ_q(A)` is `Λ^⊥(A)`. -/
 theorem dualSubmodule_qSpanLattice_scaled {k N q : ℕ} [NeZero q]
     (A : Matrix (Fin k) (Fin N) (ZMod q)) :
     LinearMap.BilinForm.dualSubmodule (innerₗ (EuclideanSpace ℝ (Fin N)))
       ((q : ℝ)⁻¹ • qSpanLattice A) = kernelLattice A := by
-  have hq : (q : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (NeZero.ne q)
   ext x
   rw [LinearMap.BilinForm.mem_dualSubmodule, mem_kernelLattice]
   constructor
   · intro hx
     have hcoord (j : Fin N) : ∃ m : ℤ, x j = (m : ℝ) := by
-      have hm : (q : ℝ)⁻¹ • intVec (Pi.single j (q : ℤ)) ∈ (q : ℝ)⁻¹ • qSpanLattice A :=
-        Submodule.smul_mem_pointwise_smul _ _ _ ⟨_, ⟨0, by
-          ext i
-          by_cases hij : i = j
-          · simp [hij]
-          · simp [hij]⟩, rfl⟩
-      obtain ⟨m, hm'⟩ := Submodule.mem_one.mp (hx _ hm)
-      refine ⟨m, ?_⟩
-      simpa [innerₗ_apply_apply, PiLp.inner_apply, Pi.single_apply, apply_ite, hq] using hm'.symm
+      obtain ⟨m, hm⟩ := Submodule.mem_one.mp (hx _ <|
+        (basisFun_eq_inv_smul_intVec (q := q) j).symm ▸
+          Submodule.smul_mem_pointwise_smul _ _ _ (q_single_mem_qSpanLattice A j))
+      exact ⟨m, by
+        simpa [innerₗ_apply_apply, PiLp.inner_apply, EuclideanSpace.basisFun_apply] using hm.symm⟩
     choose u hu using hcoord
-    have hx_eq : x = intVec u := by
-      ext j
-      exact hu j
-    refine ⟨u, ?_, hx_eq⟩
-    ext i
+    have hx_eq : x = intVec u := WithLp.ofLp_injective 2 (funext hu)
+    refine ⟨u, funext fun i => ?_, hx_eq⟩
     let z : Fin N → ℤ := fun j => ((A i j).val : ℤ)
-    have hz_mem : (q : ℝ)⁻¹ • intVec z ∈ (q : ℝ)⁻¹ • qSpanLattice A :=
-      Submodule.smul_mem_pointwise_smul _ _ _ ⟨z, ⟨Pi.single i 1, by
-        ext j
+    have hz : (q : ℝ)⁻¹ • intVec z ∈ (q : ℝ)⁻¹ • qSpanLattice A :=
+      Submodule.smul_mem_pointwise_smul _ _ _ ⟨z, ⟨Pi.single i 1, funext fun j => by
         simp [z, mulVec, dotProduct, transpose_apply, Pi.single_apply]⟩, rfl⟩
-    obtain ⟨m, hm⟩ := Submodule.mem_one.mp (hx _ hz_mem)
-    have hsum : (∑ j : Fin N, u j * z j : ℤ) = (q : ℤ) * m := by
-      have hinner : (q : ℝ)⁻¹ * ∑ j : Fin N, (u j : ℝ) * (z j : ℝ) = (m : ℝ) := by
-        have h := hm.symm
-        simp only [innerₗ_apply_apply, hx_eq, PiLp.inner_apply, PiLp.smul_apply, intVec_apply,
-          smul_eq_mul, RCLike.inner_apply, conj_trivial, algebraMap_int_eq, eq_intCast] at h
-        simpa only [Finset.mul_sum, mul_left_comm, mul_comm] using h
-      exact_mod_cast (inv_mul_eq_iff_eq_mul₀ hq).mp hinner
-    have hzmod : ((∑ j : Fin N, u j * z j : ℤ) : ZMod q) = 0 := by
-      rw [hsum, Int.cast_mul, Int.cast_natCast, ZMod.natCast_self, zero_mul]
-    simpa only [InKernelLattice, mulVec, dotProduct, Function.comp_apply, Pi.zero_apply,
-      Int.cast_sum, Int.cast_mul, z, Int.cast_natCast, ZMod.natCast_zmod_val, mul_comm] using hzmod
-  · rintro ⟨u, hu, rfl⟩ y hy
-    obtain ⟨w, ⟨z, ⟨s, hs⟩, rfl⟩, rfl⟩ := Set.mem_smul_set.mp hy
-    have hzmod : ((∑ j : Fin N, u j * z j : ℤ) : ZMod q) = 0 := by
-      have hdot : (fun j => (u j : ZMod q)) ⬝ᵥ (Aᵀ *ᵥ s) = 0 := by
-        rw [dotProduct_mulVec, vecMul_transpose]
-        exact hu ▸ zero_dotProduct s
-      simpa only [hs, dotProduct, Int.cast_sum, Int.cast_mul] using hdot
-    obtain ⟨m, hm⟩ := (ZMod.intCast_zmod_eq_zero_iff_dvd _ q).mp hzmod
-    refine Submodule.mem_one.mpr ⟨m, ?_⟩
-    simp only [innerₗ_apply_apply, PiLp.inner_apply, PiLp.smul_apply, intVec_apply, smul_eq_mul,
-      RCLike.inner_apply, conj_trivial, algebraMap_int_eq, eq_intCast]
-    have hreal : ∑ j : Fin N, (u j : ℝ) * (z j : ℝ) = (q : ℝ) * (m : ℝ) := by exact_mod_cast hm
-    rw [show (∑ j : Fin N, (q : ℝ)⁻¹ * (z j : ℝ) * (u j : ℝ)) =
-        (q : ℝ)⁻¹ * ∑ j : Fin N, (u j : ℝ) * (z j : ℝ) by
-      rw [Finset.mul_sum]
-      exact Finset.sum_congr rfl fun j _ => by ring, hreal]
-    field_simp [hq]
+    simpa only [mulVec, dotProduct, Function.comp_apply, Pi.zero_apply, Int.cast_sum, Int.cast_mul,
+      z, Int.cast_natCast, ZMod.natCast_zmod_val, mul_comm] using
+      (mem_one_inner_inv_smul_intVec_iff (q := q) z u).mp (hx_eq ▸ hx _ hz)
+  · rintro ⟨u, hu, rfl⟩ _ hy
+    obtain ⟨_, ⟨z, ⟨s, hs⟩, rfl⟩, rfl⟩ := Set.mem_smul_set.mp hy
+    refine (mem_one_inner_inv_smul_intVec_iff (q := q) z u).mpr ?_
+    simpa only [hs, dotProduct, Function.comp_apply, Int.cast_sum, Int.cast_mul] using
+      (show (Int.cast ∘ u : Fin N → ZMod q) ⬝ᵥ (Aᵀ *ᵥ s) = 0 by
+        rw [dotProduct_mulVec, vecMul_transpose, hu, zero_dotProduct])
 
 /-- The inner-product dual of `Λ_q(A)` is `q⁻¹ • Λ^⊥(A)`. -/
 theorem dualSubmodule_qSpanLattice {k N q : ℕ} [NeZero q]

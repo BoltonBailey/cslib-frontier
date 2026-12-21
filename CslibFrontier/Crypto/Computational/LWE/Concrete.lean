@@ -14,12 +14,12 @@ public import CslibFrontier.Crypto.Game.Concrete
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Matrix.Binary
 import CslibFrontier.Crypto.Game.Eval
-import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.BitString.ZModPow2
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
@@ -112,8 +112,7 @@ framed `encUnary κ` (`2 * κ + 1`) followed by row-major `[b | A]` (`m κ * (n 
 /-- Exact length formula for `LWE.encInput n m w x`. -/
 theorem length_lweEncInput_eq {n m w : ℕ → ℕ} (x : LWE.Input n m w) :
     (LWE.encInput n m w x).length = lweEncInputLen n m w x.secParam := by
-  rw [LWE.encInput_apply, lweEncInputLen]
-  enc_len [Matrix.length_toBinary]
+  enc_len [LWE.encInput_apply, lweEncInputLen, Matrix.length_toBinary]
 
 /-- Finite-control admissibility predicate for `LWE.Distinguisher n m w` over `LWE.encInput`. -/
 abbrev WithinLWEControl (n m w : ℕ → ℕ) (κ : ℕ) (B : ControlProfile)
@@ -181,80 +180,35 @@ open Classical in
 @[expose] noncomputable def lweZeroNoiseRangeDist (n m w : ℕ → ℕ) : LWE.Distinguisher n m w :=
   fun κ A b => pure (decide (∃ s : Fin (n κ) → ZMod (2 ^ w κ), A *ᵥ s = b))
 
-private theorem realGame_lweZeroNoiseRangeDist_eq {n m w : ℕ → ℕ} (κ : ℕ) :
-    LWE.realGame (PMF.uniformOfFintype (Fin (n κ) → ZMod (2 ^ w κ)))
-        (PMF.pi fun _ : Fin (m κ) => LWE.noiseLaw (w κ) 0)
-        (lweZeroNoiseRangeDist n m w κ) =
-      PMF.pure true := by
-  classical
-  simp only [LWE.realGame, LWE.eval_realExperiment, LWE.pi_noiseLaw_zero,
-    lweZeroNoiseRangeDist, ProbComp.eval_pure, PMF.monad_bind_eq_bind, PMF.pure_bind]
-  refine PMF.bind_eq_pure_of_forall_mem_support fun s _ =>
-    PMF.bind_eq_pure_of_forall_mem_support fun A _ => ?_
-  simp only [add_zero]
-  exact congrArg PMF.pure (by simp only [decide_eq_true_eq]; exact ⟨s, rfl⟩)
-
-private theorem succProbability_randomGame_lweZeroNoiseRangeDist_le {n m w : ℕ → ℕ} (κ : ℕ) :
-    Game.succProbability (LWE.randomGame (lweZeroNoiseRangeDist n m w κ)) ≤
-      (2 : ℝ≥0) ^ (w κ * n κ) / (2 : ℝ≥0) ^ (w κ * m κ) := by
-  classical
-  have hcard_dom : Fintype.card (Fin (n κ) → ZMod (2 ^ w κ)) = 2 ^ (w κ * n κ) := by
-    simp [ZMod.card, pow_mul]
-  have hcard_cod : Fintype.card (Fin (m κ) → ZMod (2 ^ w κ)) = 2 ^ (w κ * m κ) := by
-    simp [ZMod.card, pow_mul]
-  have hle_enn :
-      (LWE.randomGame (lweZeroNoiseRangeDist n m w κ)) true ≤
-        (((2 : ℝ≥0) ^ (w κ * n κ) / (2 : ℝ≥0) ^ (w κ * m κ) : ℝ≥0) : ℝ≥0∞) := by
-    rw [LWE.randomGame, LWE.eval_randomExperiment, PMF.bind_apply,
-      ENNReal.coe_div (by positivity)]
-    calc ∑' A, (PMF.uniformOfFintype _) A *
-            ((PMF.uniformOfFintype (Fin (m κ) → ZMod (2 ^ w κ))).bind fun b =>
-              ProbComp.eval (lweZeroNoiseRangeDist n m w κ A b)) true
-        ≤ ∑' A, (PMF.uniformOfFintype _) A *
-            (((2 : ℝ≥0) ^ (w κ * n κ) : ℝ≥0) / ((2 : ℝ≥0) ^ (w κ * m κ) : ℝ≥0) : ℝ≥0∞) := by
-          refine tsum_le_tsum fun A => ?_
-          gcongr
-          let S := Finset.univ.image fun s : Fin (n κ) → ZMod (2 ^ w κ) => A *ᵥ s
-          have hS : S.card ≤ 2 ^ (w κ * n κ) := Finset.card_image_le.trans (by simp [hcard_dom])
-          have hsum : ((PMF.uniformOfFintype (Fin (m κ) → ZMod (2 ^ w κ))).bind fun b =>
-              ProbComp.eval (lweZeroNoiseRangeDist n m w κ A b)) true =
-              (S.card : ℝ≥0∞) / (((2 : ℝ≥0) ^ (w κ * m κ) : ℝ≥0) : ℝ≥0∞) := by
-            simp only [lweZeroNoiseRangeDist, ProbComp.eval_pure, PMF.bind_apply, PMF.pure_apply,
-              PMF.uniformOfFintype_apply, hcard_cod, tsum_fintype]
-            rw [Finset.sum_congr rfl (g := fun b =>
-                if b ∈ S then ((2 ^ (w κ * m κ) : ℕ) : ℝ≥0∞)⁻¹ else 0) (fun b _ => by
-              by_cases hb : b ∈ S <;> simp [hb, show (∃ s, A *ᵥ s = b) ↔ b ∈ S by simp [S]])]
-            simp only [Finset.sum_ite_mem, Finset.univ_inter, Finset.sum_const, nsmul_eq_mul,
-              div_eq_mul_inv]
-            push_cast
-            rfl
-          rw [hsum]
-          exact ENNReal.div_le_div_right (by exact_mod_cast hS) _
-      _ = (((2 : ℝ≥0) ^ (w κ * n κ) : ℝ≥0) : ℝ≥0∞) /
-            (((2 : ℝ≥0) ^ (w κ * m κ) : ℝ≥0) : ℝ≥0∞) := by
-          rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
-  ennreal_to_nnreal [Game.succProbability] using hle_enn
-
 /-- Exact noiseless-LWE advantage lower bound `1 - 2 ^ (w κ * n κ) / 2 ^ (w κ * m κ)` for
 `lweZeroNoiseRangeDist`. -/
 theorem one_sub_le_advantage_lweZeroNoiseRangeDist {n m w : ℕ → ℕ} (κ : ℕ) :
     (1 : ℝ≥0) - (2 : ℝ≥0) ^ (w κ * n κ) / (2 : ℝ≥0) ^ (w κ * m κ) ≤
       LWE.advantage (PMF.uniformOfFintype (Fin (n κ) → ZMod (2 ^ w κ)))
         (PMF.pi fun _ : Fin (m κ) => LWE.noiseLaw (w κ) 0) (lweZeroNoiseRangeDist n m w κ) := by
-  have hreal : Game.succProbability (LWE.realGame
-      (PMF.uniformOfFintype (Fin (n κ) → ZMod (2 ^ w κ)))
-      (PMF.pi fun _ : Fin (m κ) => LWE.noiseLaw (w κ) 0) (lweZeroNoiseRangeDist n m w κ)) = 1 := by
-    rw [realGame_lweZeroNoiseRangeDist_eq]
-    simp [Game.succProbability]
-  have hrand : (Game.succProbability (LWE.randomGame (lweZeroNoiseRangeDist n m w κ)) : ℝ) ≤
-      ((2 : ℝ≥0) ^ (w κ * n κ) / (2 : ℝ≥0) ^ (w κ * m κ) : ℝ) := by
-    exact_mod_cast succProbability_randomGame_lweZeroNoiseRangeDist_le (n := n) (m := m) (w := w) κ
-  refine tsub_le_iff_right.mpr ?_
-  rw [← NNReal.coe_le_coe, NNReal.coe_one, NNReal.coe_add, LWE.advantage, Game.coe_advantage,
-    hreal, NNReal.coe_one]
-  push_cast at hrand ⊢
-  refine le_trans ?_ (add_le_add (le_abs_self _) le_rfl)
-  linarith
+  classical
+  rw [LWE.advantage,
+    show LWE.realGame (PMF.uniformOfFintype (Fin (n κ) → ZMod (2 ^ w κ)))
+        (PMF.pi fun _ : Fin (m κ) => LWE.noiseLaw (w κ) 0) (lweZeroNoiseRangeDist n m w κ) =
+        PMF.pure true by
+      simp only [LWE.realGame, LWE.eval_realExperiment, LWE.pi_noiseLaw_zero,
+        lweZeroNoiseRangeDist, pmf_norm, add_zero]
+      simp [show ∀ (A : _root_.Matrix (Fin (m κ)) (Fin (n κ)) (ZMod (2 ^ w κ))) s,
+        ∃ s', A *ᵥ s' = A *ᵥ s from fun _ s => ⟨s, rfl⟩],
+    Game.advantage_pure_true_left, Game.failProbability_eq]
+  refine tsub_le_tsub_left ?_ 1
+  rw [← ENNReal.coe_le_coe, Game.succProbability, ENNReal.coe_toNNReal (PMF.apply_ne_top _ _),
+    ENNReal.coe_div (by positivity), ENNReal.coe_pow, ENNReal.coe_pow, ENNReal.coe_ofNat]
+  simp only [LWE.randomGame, LWE.eval_randomExperiment, lweZeroNoiseRangeDist, pmf_norm]
+  refine Probability.PMF.bind_apply_le_on_support _ fun A _ => ?_
+  rw [← Function.comp_def PMF.pure, PMF.bind_pure_comp, ← PMF.toOuterMeasure_apply_singleton,
+    PMF.toOuterMeasure_map_apply, Probability.PMF.toOuterMeasure_uniformOfFintype, div_eq_mul_inv]
+  have hcard : (Finset.univ.filter (· ∈ (fun b => decide (∃ s, A *ᵥ s = b)) ⁻¹' {true})).card ≤
+      2 ^ (w κ * n κ) :=
+    (Finset.card_le_card (t := Finset.univ.image (A *ᵥ ·)) fun b hb => by simpa using hb).trans <|
+      Finset.card_image_le.trans (by simp [ZMod.card, pow_mul])
+  refine (mul_le_mul_of_nonneg_right ((Nat.cast_le (α := ℝ≥0∞)).mpr hcard) zero_le).trans_eq ?_
+  simp [ZMod.card, pow_mul]
 
 /-- Computable finite-control noiseless-LWE distinguisher for `(n, m, w) = (1, 2, 2)` checking
 whether any `s : Fin 4` satisfies `A *ᵥ s = b` modulo `4`. -/
@@ -264,94 +218,26 @@ whether any `s : Fin 4` satisfies `A *ᵥ s = b` modulo `4`. -/
     decide ((A 0 0).val * s.val % 4 = (b 0).val % 4 ∧ (A 1 0).val * s.val % 4 = (b 1).val % 4)
   pure (hit 0 || hit 1 || hit 2 || hit 3)
 
-private theorem lweZeroNoiseFixedDist_eq_rangeDist (κ : ℕ)
-    (A : _root_.Matrix (Fin 2) (Fin 1) (ZMod (2 ^ 2))) (b : Fin 2 → ZMod (2 ^ 2)) :
-    lweZeroNoiseFixedDist κ A b =
-      lweZeroNoiseRangeDist (fun _ => 1) (fun _ => 2) (fun _ => 2) κ A b := by
-  classical
-  dsimp only [lweZeroNoiseFixedDist, lweZeroNoiseRangeDist]
-  congr 1
-  apply Bool.eq_iff_iff.mpr
-  simp only [Bool.or_eq_true, decide_eq_true_eq]
-  constructor
-  · intro h
-    have hmem : ∃ s : Fin 4,
-        (A 0 0).val * s.val % 4 = (b 0).val % 4 ∧
-          (A 1 0).val * s.val % 4 = (b 1).val % 4 := by
-      rcases h with ((h0 | h1) | h2) | h3
-      · exact ⟨0, h0⟩
-      · exact ⟨1, h1⟩
-      · exact ⟨2, h2⟩
-      · exact ⟨3, h3⟩
-    rcases hmem with ⟨s, h0, h1⟩
-    refine ⟨fun _ => (s.val : ZMod (2 ^ 2)), ?_⟩
-    ext i
-    have hcast (x y : ZMod (2 ^ 2)) (hmod : x.val * s.val % 4 = y.val % 4) :
-        x * (s.val : ZMod (2 ^ 2)) = y := by
-      apply ZMod.val_injective
-      rw [← ZMod.natCast_zmod_val x, ← Nat.cast_mul, ZMod.val_natCast,
-        ← Nat.mod_eq_of_lt (ZMod.val_lt y)]
-      exact hmod
-    fin_cases i
-    · rw [Matrix.mulVec, dotProduct, Fin.sum_univ_one]
-      exact hcast (A 0 0) (b 0) h0
-    · rw [Matrix.mulVec, dotProduct, Fin.sum_univ_one]
-      exact hcast (A 1 0) (b 1) h1
-  · rintro ⟨sv, hsv⟩
-    let sv0 : ℕ := (sv 0).val
-    have hsv0 : sv0 < 4 := ZMod.val_lt _
-    have hcheck (i : Fin 2) : (A i 0).val * sv0 % 4 = (b i).val % 4 := by
-      have hi := congrFun hsv i
-      simp only [Matrix.mulVec, dotProduct, Fin.sum_univ_one] at hi
-      have hvm : (A i 0 * sv 0).val = (A i 0).val * sv0 % 4 := ZMod.val_mul _ _
-      exact hvm.symm.trans
-        ((congrArg ZMod.val hi).trans (Nat.mod_eq_of_lt (ZMod.val_lt (b i))).symm)
-    have h0 := hcheck 0
-    have h1 := hcheck 1
-    interval_cases sv0 <;> simp_all
-
-private theorem binaryEntry_augmented_target
-    (x : LWE.Input (fun _ => 1) (fun _ => 2) (fun _ => 2)) (i : Fin 2) :
-    Cslib.Matrix.binaryEntry 2 2
-        (Cslib.Matrix.toBinary (LWE.augmentedMatrix x.matrix x.target)) i.val 0 =
-      (x.target i).val := by
-  have h := LWE.binaryEntry_toBinary_augmentedMatrix_zero x.matrix x.target i
-  have hlt := Cslib.Matrix.binaryEntry_lt 2 2
-    (Cslib.Matrix.toBinary (LWE.augmentedMatrix x.matrix x.target)) i.val 0
-  simpa [ZMod.val_natCast, Nat.mod_eq_of_lt (by simpa using hlt)] using congrArg ZMod.val h
-
-private theorem binaryEntry_augmented_matrix
-    (x : LWE.Input (fun _ => 1) (fun _ => 2) (fun _ => 2)) (i : Fin 2) :
-    Cslib.Matrix.binaryEntry 2 2
-        (Cslib.Matrix.toBinary (LWE.augmentedMatrix x.matrix x.target)) i.val 1 =
-      (x.matrix i 0).val := by
-  have h := LWE.binaryEntry_toBinary_augmentedMatrix_succ x.matrix x.target i 0
-  have hlt := Cslib.Matrix.binaryEntry_lt 2 2
-    (Cslib.Matrix.toBinary (LWE.augmentedMatrix x.matrix x.target)) i.val 1
-  simpa [ZMod.val_natCast, Nat.mod_eq_of_lt (by simpa using hlt)] using congrArg ZMod.val h
+private theorem binaryEntry_toBinary_val {rows cols w : ℕ}
+    (M : _root_.Matrix (Fin rows) (Fin cols) (ZMod (2 ^ w))) {i j : ℕ}
+    (hi : i < rows) (hj : j < cols) :
+    Cslib.Matrix.binaryEntry cols w (Cslib.Matrix.toBinary M) i j = (M ⟨i, hi⟩ ⟨j, hj⟩).val := by
+  rw [← ZMod.val_natCast_of_lt (Cslib.Matrix.binaryEntry_lt cols w _ i j)]
+  exact congrArg ZMod.val (Cslib.Matrix.binaryEntry_toBinary M ⟨i, hi⟩ ⟨j, hj⟩)
 
 /-- `lweZeroNoiseFixedDist` is uniform strict PPT (`LWE.Distinguisher.IsPPT`) on `LWE.encInput`. -/
 theorem isPPT_lweZeroNoiseFixedDist : lweZeroNoiseFixedDist.IsPPT := by
-  let wordOf (x : LWE.Input (fun _ => 1) (fun _ => 2) (fun _ => 2)) : List Bool :=
-    Cslib.Matrix.toBinary (LWE.augmentedMatrix x.matrix x.target)
-  let hit (w : List Bool) (s : ℕ) : Bool :=
-    decide (Cslib.Matrix.binaryEntry 2 2 w 0 1 * s % 4 = Cslib.Matrix.binaryEntry 2 2 w 0 0 % 4 ∧
-      Cslib.Matrix.binaryEntry 2 2 w 1 1 * s % 4 = Cslib.Matrix.binaryEntry 2 2 w 1 0 % 4)
-  have hword : ComputableInPolyTime wordOf
-      (LWE.encInput (fun _ => 1) (fun _ => 2) (fun _ => 2)) encBits :=
-    LWE.computableInPolyTime_augmentedWord
-  have hcomp : IsPPTOn (LWE.encInput (fun _ => 1) (fun _ => 2) (fun _ => 2)) encBool
-      (fun x => pure (hit (wordOf x) 0 || hit (wordOf x) 1 ||
-        hit (wordOf x) 2 || hit (wordOf x) 3)) := by
-    dsimp only [hit]
-    realize_ppt
-  refine hcomp.congr fun x => ?_
-  dsimp only [lweZeroNoiseFixedDist, hit, wordOf]
-  have ht0 := by simpa using binaryEntry_augmented_target x 0
-  have ht1 := by simpa using binaryEntry_augmented_target x 1
-  have hm0 := by simpa using binaryEntry_augmented_matrix x 0
-  have hm1 := by simpa using binaryEntry_augmented_matrix x 1
-  simp only [ht0, ht1, hm0, hm1, Fin.val_zero, Fin.val_one, Fin.val_two]
+  have hword := LWE.computableInPolyTime_augmentedWord
+    (n := fun _ => 1) (m := fun _ => 2) (w := fun _ => 2)
+  refine (show IsPPTOn (LWE.encInput (fun _ => 1) (fun _ => 2) (fun _ => 2)) encBool fun x =>
+      let w := Cslib.Matrix.toBinary (LWE.augmentedMatrix x.matrix x.target)
+      let hit (s : ℕ) : Bool :=
+        decide (Cslib.Matrix.binaryEntry 2 2 w 0 1 * s % 4 =
+            Cslib.Matrix.binaryEntry 2 2 w 0 0 % 4 ∧
+          Cslib.Matrix.binaryEntry 2 2 w 1 1 * s % 4 =
+            Cslib.Matrix.binaryEntry 2 2 w 1 0 % 4)
+      pure (hit 0 || hit 1 || hit 2 || hit 3) by realize_ppt).congr fun x => ?_
+  simp (disch := omega) only [lweZeroNoiseFixedDist, binaryEntry_toBinary_val, LWE.augmentedMatrix]
   rfl
 
 /-- Exact `3 / 4` advantage lower bound for `lweZeroNoiseFixedDist` under noiseless `η = 0`. -/
@@ -359,18 +245,29 @@ theorem three_quarters_le_advantage_lweZeroNoiseFixedDist (κ : ℕ) :
     (3 / 4 : ℝ≥0) ≤
       LWE.advantage (PMF.uniformOfFintype (Fin 1 → ZMod (2 ^ 2)))
         (PMF.pi fun _ : Fin 2 => LWE.noiseLaw 2 0) (lweZeroNoiseFixedDist κ) := by
-  have heq :
-      LWE.advantage (PMF.uniformOfFintype (Fin 1 → ZMod (2 ^ 2)))
-          (PMF.pi fun _ : Fin 2 => LWE.noiseLaw 2 0) (lweZeroNoiseFixedDist κ) =
-        LWE.advantage (PMF.uniformOfFintype (Fin 1 → ZMod (2 ^ 2)))
-          (PMF.pi fun _ : Fin 2 => LWE.noiseLaw 2 0)
-          (lweZeroNoiseRangeDist (fun _ => 1) (fun _ => 2) (fun _ => 2) κ) := by
-    simp only [LWE.advantage, LWE.realGame, LWE.randomGame, LWE.eval_realExperiment,
-      LWE.eval_randomExperiment, lweZeroNoiseFixedDist_eq_rangeDist]
-  rw [heq]
-  have h := one_sub_le_advantage_lweZeroNoiseRangeDist (n := fun _ => 1) (m := fun _ => 2)
-    (w := fun _ => 2) κ
-  exact le_trans (le_tsub_of_add_le_right (by norm_num)) h
+  classical
+  have hmul (x y : ZMod (2 ^ 2)) (s : Fin 4) :
+      x.val * s.val % 4 = y.val % 4 ↔ x * (s.val : ZMod (2 ^ 2)) = y := by
+    rw [← (ZMod.val_injective (n := 4)).eq_iff, ZMod.val_mul, ZMod.val_natCast_of_lt s.isLt,
+      Nat.mod_eq_of_lt (show y.val < 4 from ZMod.val_lt y)]
+  rw [show lweZeroNoiseFixedDist κ =
+      lweZeroNoiseRangeDist (fun _ => 1) (fun _ => 2) (fun _ => 2) κ from funext₂ fun A b => by
+    dsimp only [lweZeroNoiseFixedDist, lweZeroNoiseRangeDist] at A b ⊢
+    congr 1
+    rw [Bool.eq_iff_iff, decide_eq_true_eq]
+    have hsol : (∃ s : Fin 1 → ZMod (2 ^ 2), A *ᵥ s = b) ↔
+        ∃ s : Fin 4, A 0 0 * (s.val : ZMod (2 ^ 2)) = b 0 ∧
+          A 1 0 * (s.val : ZMod (2 ^ 2)) = b 1 :=
+      ⟨fun ⟨s, hs⟩ => ⟨⟨(s 0).val, ZMod.val_lt _⟩, by simp [← hs, Matrix.mulVec, dotProduct]⟩,
+        fun ⟨s, h0, h1⟩ => ⟨fun _ => s.val, by
+          simp [funext_iff, Fin.forall_fin_two, Matrix.mulVec, dotProduct, h0, h1]⟩⟩
+    refine Iff.trans ?_ hsol.symm
+    simp only [Bool.or_eq_true, decide_eq_true_eq, ← hmul, Fin.exists_fin_succ,
+      IsEmpty.exists_iff, or_false, or_assoc]
+    rfl]
+  exact (le_tsub_of_add_le_right (by norm_num)).trans
+    (one_sub_le_advantage_lweZeroNoiseRangeDist (n := fun _ => 1) (m := fun _ => 2)
+      (w := fun _ => 2) κ)
 
 /-- There exists a single polynomially bounded finite-control profile `B` refuting concrete
 `WithinLWEControl` security at `(1, 2, 2)` under noiseless `LWE.noiseLaw 2 0` at every `κ`
@@ -408,42 +305,34 @@ theorem isPPT_lweParityOneDistinguisher {m w : ℕ → ℕ}
     (hm : ComputableInPolyTime m encUnary encUnary)
     (hw : ComputableInPolyTime w encUnary encUnary) :
     IsPPT encBool (lweParityOneDistinguisher m w) := by
-  have _ := hm
-  have _ := hw
   realize_ppt [lweParityOneDistinguisher]
 
-private theorem lweParityOne_ofWords_eq {n m w : ℕ} (hn : n = 1)
-    (A : _root_.Matrix (Fin (m + 1)) (Fin n) (ZMod (2 ^ w)))
-    (b : Fin (m + 1) → ZMod (2 ^ w)) :
-    lweParityOneDistinguisher (fun _ => m) (fun _ => w) 0
-        (Cslib.Matrix.toBinary (LWE.augmentedMatrix A b)) =
-      pure (decide (∀ i : Fin (m + 1), (b i).val % 2 = 0) ||
-        decide (∀ i : Fin (m + 1), (b i).val % 2 = (A i ⟨0, by omega⟩).val % 2)) := by
+private theorem val_mul_mod_two {w : ℕ} (hw : 0 < w) (x y : ZMod (2 ^ w)) :
+    (x * y).val % 2 = (x.val % 2) * (y.val % 2) % 2 := by
+  rw [ZMod.val_mul, Nat.mod_mod_of_dvd _ (dvd_pow_self 2 hw.ne'), Nat.mul_mod]
+
+private theorem mulVec_apply_of_eq_one {n m : ℕ} {R : Type*} [CommRing R] (hn : n = 1)
+    (A : _root_.Matrix (Fin m) (Fin n) R) (s : Fin n → R) (i : Fin m) :
+    (A *ᵥ s) i = A i ⟨0, by omega⟩ * s ⟨0, by omega⟩ := by
   subst hn
-  have hzero : ∀ i : Fin (m + 1),
-      Cslib.Matrix.binaryEntry 2 w (Cslib.Matrix.toBinary (LWE.augmentedMatrix A b)) i.val 0 =
-        (b i).val := fun i => by
-    rw [← ZMod.val_natCast_of_lt (Cslib.Matrix.binaryEntry_lt 2 w _ i.val 0)]
-    exact congrArg ZMod.val (LWE.binaryEntry_toBinary_augmentedMatrix_zero A b i)
-  have hone : ∀ i : Fin (m + 1),
-      Cslib.Matrix.binaryEntry 2 w (Cslib.Matrix.toBinary (LWE.augmentedMatrix A b)) i.val 1 =
-        (A i ⟨0, by omega⟩).val := fun i => by
-    rw [← ZMod.val_natCast_of_lt (Cslib.Matrix.binaryEntry_lt 2 w _ i.val 1)]
-    exact congrArg ZMod.val (LWE.binaryEntry_toBinary_augmentedMatrix_succ A b i ⟨0, by omega⟩)
-  unfold lweParityOneDistinguisher
-  dsimp only
+  simp [_root_.Matrix.mulVec, dotProduct]
+
+private theorem lweParityOne_ofWords_eq {n : ℕ} (m w : ℕ → ℕ) (security : ℕ) (hn : n = 1)
+    (A : _root_.Matrix (Fin (m security + 1)) (Fin n) (ZMod (2 ^ w security)))
+    (b : Fin (m security + 1) → ZMod (2 ^ w security)) :
+    lweParityOneDistinguisher m w security
+        (Cslib.Matrix.toBinary (LWE.augmentedMatrix A b)) =
+      pure (decide (∀ i : Fin (m security + 1), (b i).val % 2 = 0) ||
+        decide (∀ i : Fin (m security + 1),
+          (b i).val % 2 = (A i ⟨0, by omega⟩).val % 2)) := by
+  subst hn
+  simp only [lweParityOneDistinguisher]
   congr 1
-  refine congrArg₂ (· || ·) ?_ ?_
-  · rw [Bool.eq_iff_iff]
-    simp only [List.all_eq_true, List.mem_range, beq_iff_eq, decide_eq_true_eq]
-    refine ⟨fun h i => ?_, fun h i hi => ?_⟩
-    · simpa [hzero i] using h i.val i.isLt
-    · simpa [hzero ⟨i, hi⟩] using h ⟨i, hi⟩
-  · rw [Bool.eq_iff_iff]
-    simp only [List.all_eq_true, List.mem_range, beq_iff_eq, decide_eq_true_eq]
-    refine ⟨fun h i => ?_, fun h i hi => ?_⟩
-    · simpa [hzero i, hone i] using h i.val i.isLt
-    · simpa [hzero ⟨i, hi⟩, hone ⟨i, hi⟩] using h ⟨i, hi⟩
+  refine congrArg₂ (· || ·) ?_ ?_ <;>
+    rw [Bool.eq_iff_iff] <;>
+    simp only [List.all_eq_true, List.mem_range, beq_iff_eq, decide_eq_true_eq, Fin.forall_iff] <;>
+    exact forall_congr' fun i => forall_congr' fun hi => by
+      simp [binaryEntry_toBinary_val (LWE.augmentedMatrix A b) hi, LWE.augmentedMatrix]
 
 /-- At `n security = 1` and `η security = 0`, `lweParityOneDistinguisher` accepts the real LWE
 ensemble with probability `1`. -/
@@ -454,127 +343,34 @@ theorem succProbability_realEnsemble_lweParityOne {n m w η : ℕ → ℕ} {secu
       (lweParityOneDistinguisher m w security)) = 1 := by
   rw [Game.succProbability_eq_one_iff, LWE.distinguishingGame_realEnsemble, LWE.realGame,
     hη, LWE.pi_noiseLaw_zero]
-  simp only [pmf_norm]
-  refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun s _ => ?_
-  rw [LWE.eval_realExperiment]
-  refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun A _ => ?_
-  have heq : lweParityOneDistinguisher m w security
-        (Cslib.Matrix.toBinary (LWE.augmentedMatrix A (A *ᵥ s + 0))) =
-      lweParityOneDistinguisher (fun _ => m security) (fun _ => w security) 0
-        (Cslib.Matrix.toBinary (LWE.augmentedMatrix A (A *ᵥ s + 0))) := by
-    simp only [lweParityOneDistinguisher]
-  rw [LWE.Distinguisher.ofWords, heq, lweParityOne_ofWords_eq hn]
-  simp only [ProbComp.eval_pure]
-  congr 1
-  simp only [Bool.or_eq_true, decide_eq_true_eq, add_zero, _root_.Matrix.mulVec, dotProduct]
+  simp only [pmf_norm, LWE.eval_realExperiment, LWE.Distinguisher.ofWords,
+    lweParityOne_ofWords_eq m w security hn, add_zero]
+  refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun s _ =>
+    Probability.PMF.bind_eq_pure_of_forall_mem_support fun A _ => congrArg PMF.pure ?_
+  simp only [Bool.or_eq_true, decide_eq_true_eq, mulVec_apply_of_eq_one hn]
   rcases Nat.eq_zero_or_pos (w security) with hw0 | hw
-  · refine Or.inl fun i => ?_
-    have hlt : (∑ j : Fin (n security), A i j * s j).val < 1 := by
-      simpa [hw0] using ZMod.val_lt (∑ j : Fin (n security), A i j * s j)
-    omega
-  · have hmod : ∀ x y : ZMod (2 ^ w security),
-        (x * y).val % 2 = (x.val % 2) * (y.val % 2) % 2 := fun x y => by
-      rw [ZMod.val_mul, Nat.mod_mod_of_dvd _ (dvd_pow_self 2 hw.ne'), Nat.mul_mod]
-    have his : ∀ i,
-        (∑ j : Fin (n security), A i j * s j) = A i ⟨0, by omega⟩ * s ⟨0, by omega⟩ :=
-      fun i => Fintype.sum_eq_single ⟨0, by omega⟩ fun j hj =>
-        absurd (Fin.ext (by omega : j.val = (⟨0, by omega⟩ : Fin (n security)).val)) hj
-    rcases Nat.mod_two_eq_zero_or_one (s ⟨0, by omega⟩).val with hs0 | hs1
-    · exact Or.inl fun i => by rw [his, hmod, hs0, Nat.mul_zero, Nat.zero_mod]
-    · exact Or.inr fun i => by
-        rw [his, hmod, hs1, Nat.mul_one, Nat.mod_mod_of_dvd _ (by norm_num)]
+  · exact Or.inl fun i => by
+      have hlt : (A i ⟨0, by omega⟩ * s ⟨0, by omega⟩).val < 1 := by
+        simpa [hw0] using ZMod.val_lt (A i ⟨0, by omega⟩ * s ⟨0, by omega⟩)
+      omega
+  · rcases Nat.mod_two_eq_zero_or_one (s ⟨0, by omega⟩).val with hs | hs
+    · exact Or.inl fun i => by simp [val_mul_mod_two hw, hs]
+    · exact Or.inr fun i => by simp [val_mul_mod_two hw, hs]
 
 private theorem map_parity_zmod_two_pow {w : ℕ} (hw : 0 < w) :
     (PMF.uniformOfFintype (ZMod (2 ^ w))).map (fun x => decide (x.val % 2 = 0)) =
       PMF.uniformOfFintype Bool := by
   obtain ⟨k, rfl⟩ := Nat.exists_eq_succ_of_ne_zero hw.ne'
-  have hhead : ∀ x : ZMod (2 ^ (k + 1)),
-      decide (x.val % 2 = 0) = !((Cslib.BitString.lowBits (k + 1) x.val).headD true) := fun x => by
-    simp only [Cslib.BitString.lowBits, List.range_succ_eq_map, List.map_cons, List.headD_cons,
-      Nat.testBit_zero]
-    rcases Nat.mod_two_eq_zero_or_one x.val with h | h <;> simp [h]
-  have hmap : (PMF.uniformOfFintype (ZMod (2 ^ (k + 1)))).map
-        (fun x => (Cslib.BitString.lowBits (k + 1) x.val).headD true) =
-      PMF.uniformOfFintype Bool := by
-    rw [← Function.comp_def (fun l : List Bool => l.headD true), ← PMF.map_comp,
-      Cslib.BitString.uniformOfFintype_map_lowBits, Cslib.BitString.uniformList_succ]
-    simp only [PMF.map_bind, PMF.map_comp, Function.comp_def, List.headD_cons]
-    ext b
-    cases b <;> simp [PMF.bind_apply, PMF.map_apply, PMF.uniformOfFintype_apply, PMF.tsum_coe]
-  let notEquiv : Bool ≃ Bool :=
-    { toFun := (! ·), invFun := (! ·), left_inv := Bool.not_not, right_inv := Bool.not_not }
-  calc (PMF.uniformOfFintype (ZMod (2 ^ (k + 1)))).map (fun x => decide (x.val % 2 = 0))
-      = ((PMF.uniformOfFintype (ZMod (2 ^ (k + 1)))).map
-          (fun x => (Cslib.BitString.lowBits (k + 1) x.val).headD true)).map notEquiv := by
-        simp only [PMF.map_comp, Function.comp_def, hhead]
-        rfl
-    _ = (PMF.uniformOfFintype Bool).map notEquiv := by rw [hmap]
-    _ = PMF.uniformOfFintype Bool :=
-        Probability.PMF.uniformOfFintype_map_equiv notEquiv
-
-private theorem prob_all_parity_eq_target {m w : ℕ} (hw : 0 < w) (t : Fin m → Bool) :
-    (PMF.uniformOfFintype (Fin m → ZMod (2 ^ w))).toOuterMeasure
-        {b | ∀ i : Fin m, decide ((b i).val % 2 = 0) = t i} =
-      (2 : ℝ≥0∞)⁻¹ ^ m := by
-  let g : (Fin m → ZMod (2 ^ w)) → (Fin m → Bool) := fun b i => decide ((b i).val % 2 = 0)
-  have hmap : (PMF.uniformOfFintype (Fin m → ZMod (2 ^ w))).map g =
-      PMF.uniformOfFintype (Fin m → Bool) := by
-    dsimp only [g]
-    rw [← Probability.PMF.pi_uniformOfFintype,
-      ← Probability.PMF.pi_map (fun _ : Fin m => PMF.uniformOfFintype (ZMod (2 ^ w)))
-        (fun _ (x : ZMod (2 ^ w)) => decide (x.val % 2 = 0))]
-    simp_rw [map_parity_zmod_two_pow hw]
-    exact Probability.PMF.pi_uniformOfFintype
-  have hmem : ∀ b, b ∈ {b : Fin m → ZMod (2 ^ w) | ∀ i, decide ((b i).val % 2 = 0) = t i} ↔
-      g b = t := fun b => by simp [g, funext_iff]
-  rw [show {b : Fin m → ZMod (2 ^ w) | ∀ i, decide ((b i).val % 2 = 0) = t i} = g ⁻¹' {t} by
-      ext b; simp [hmem]]
-  rw [← PMF.toOuterMeasure_map_apply, hmap, PMF.toOuterMeasure_apply_singleton,
-    PMF.uniformOfFintype_apply, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
-  push_cast
-  rw [ENNReal.inv_pow]
-
-private theorem lweParityOne_uniform_row_le {n₀ m w : ℕ} (hn : n₀ = 1) (hw : 0 < w)
-    (A : _root_.Matrix (Fin (m + 1)) (Fin n₀) (ZMod (2 ^ w))) :
-    ((PMF.uniformOfFintype (Fin (m + 1) → ZMod (2 ^ w))).bind fun b =>
-        PMF.pure (decide (∀ i, (b i).val % 2 = 0) ||
-          decide (∀ i, (b i).val % 2 = (A i ⟨0, by omega⟩).val % 2))) true ≤
-      (2 : ℝ≥0∞)⁻¹ ^ m := by
-  let μb := PMF.uniformOfFintype (Fin (m + 1) → ZMod (2 ^ w))
-  let S₀ : Set (Fin (m + 1) → ZMod (2 ^ w)) :=
-    {b | ∀ i, decide ((b i).val % 2 = 0) = true}
-  let S₁ : Set (Fin (m + 1) → ZMod (2 ^ w)) :=
-    {b | ∀ i, decide ((b i).val % 2 = 0) = decide ((A i ⟨0, by omega⟩).val % 2 = 0)}
-  have hbind : (μb.bind fun b => PMF.pure (decide (∀ i, (b i).val % 2 = 0) ||
-      decide (∀ i, (b i).val % 2 = (A i ⟨0, by omega⟩).val % 2))) true =
-      μb.toOuterMeasure (S₀ ∪ S₁) := by
-    rw [PMF.toOuterMeasure_apply, PMF.bind_apply]
-    refine tsum_congr fun b => ?_
-    by_cases hb : b ∈ S₀ ∪ S₁
-    · have hdec : (decide (∀ i, (b i).val % 2 = 0) ||
-          decide (∀ i, (b i).val % 2 = (A i ⟨0, by omega⟩).val % 2)) = true := by
-        rcases hb with h0 | h1
-        · simp [decide_eq_true fun i => by simpa using h0 i]
-        · have hmatch : ∀ i : Fin (m + 1), (b i).val % 2 = (A i ⟨0, by omega⟩).val % 2 :=
-              fun i => by
-            have hi := h1 i
-            rcases Nat.mod_two_eq_zero_or_one (b i).val with hb0 | hb1 <;>
-              rcases Nat.mod_two_eq_zero_or_one (A i ⟨0, by omega⟩).val with ha0 | ha1 <;>
-              simp_all
-          simp [hmatch]
-      simp [Set.indicator_of_mem hb, hdec]
-    · have hdec : (decide (∀ i, (b i).val % 2 = 0) ||
-          decide (∀ i, (b i).val % 2 = (A i ⟨0, by omega⟩).val % 2)) = false := by
-        by_contra h
-        simp only [Bool.not_eq_false, Bool.or_eq_true, decide_eq_true_eq] at h
-        rcases h with h0 | h1
-        · exact hb (Or.inl fun i => by simp [h0 i])
-        · exact hb (Or.inr fun i => by simp [h1 i])
-      simp [Set.indicator_of_notMem hb, hdec]
-  rw [hbind]
-  refine (MeasureTheory.measure_union_le S₀ S₁).trans ?_
-  rw [prob_all_parity_eq_target hw, prob_all_parity_eq_target hw, ← two_mul, pow_succ', ← mul_assoc,
-    ENNReal.mul_inv_cancel (by positivity) (by norm_num), one_mul]
+  rw [show (fun x : ZMod (2 ^ (k + 1)) => decide (x.val % 2 = 0)) =
+        (fun l : List Bool => !(l.headD true)) ∘ fun x => Cslib.BitString.lowBits (k + 1) x.val
+      from funext fun x => by
+        simp only [Function.comp_def, Cslib.BitString.lowBits, List.range_succ_eq_map,
+          List.map_cons, List.headD_cons, Nat.testBit_zero]
+        rcases Nat.mod_two_eq_zero_or_one x.val with h | h <;> simp [h],
+    ← PMF.map_comp, Cslib.BitString.uniformOfFintype_map_lowBits, Cslib.BitString.uniformList_succ]
+  simp only [pmf_norm, List.headD_cons]
+  ext b
+  cases b <;> simp [PMF.map_apply, PMF.uniformOfFintype_apply]
 
 /-- At `n security = 1` and `0 < w security`, `lweParityOneDistinguisher` accepts the uniform
 ensemble with probability at most `1 / 2 ^ (m security)`. -/
@@ -583,26 +379,39 @@ theorem succProbability_uniformEnsemble_lweParityOne_le {n m w : ℕ → ℕ} {s
     Game.succProbability (distinguishingGame
       (LWE.uniformEnsemble n (fun k => m k + 1) w security)
       (lweParityOneDistinguisher m w security)) ≤ (1 : ℝ≥0) / 2 ^ m security := by
-  have hle : (distinguishingGame
-      (LWE.uniformEnsemble n (fun k => m k + 1) w security)
-      (lweParityOneDistinguisher m w security)) true ≤ (1 : ℝ≥0∞) / 2 ^ m security := by
-    rw [LWE.distinguishingGame_uniformEnsemble, LWE.randomGame, LWE.eval_randomExperiment]
-    refine Probability.PMF.bind_apply_le_on_support _ fun A _ => ?_
-    have hev : (fun b : Fin (m security + 1) → ZMod (2 ^ w security) =>
-        ProbComp.eval (LWE.Distinguisher.ofWords (n := n) (m := fun k => m k + 1) (w := w)
-          (lweParityOneDistinguisher m w) security A b)) =
-        fun b => PMF.pure (decide (∀ i, (b i).val % 2 = 0) ||
-          decide (∀ i, (b i).val % 2 = (A i ⟨0, by omega⟩).val % 2)) := funext fun b => by
-      change ProbComp.eval (lweParityOneDistinguisher m w security
-        (Cslib.Matrix.toBinary (LWE.augmentedMatrix A b))) = _
-      have hW : lweParityOneDistinguisher m w security
-            (Cslib.Matrix.toBinary (LWE.augmentedMatrix A b)) =
-          lweParityOneDistinguisher (fun _ => m security) (fun _ => w security) 0
-            (Cslib.Matrix.toBinary (LWE.augmentedMatrix A b)) := rfl
-      rw [hW, lweParityOne_ofWords_eq hn, ProbComp.eval_pure]
-    rw [hev]
-    exact (lweParityOne_uniform_row_le hn hw A).trans_eq (by rw [one_div, ENNReal.inv_pow])
-  ennreal_to_nnreal [Game.succProbability] using hle
+  classical
+  rw [← ENNReal.coe_le_coe, Game.succProbability, ENNReal.coe_toNNReal (PMF.apply_ne_top _ _),
+    ENNReal.coe_div (by positivity), ENNReal.coe_one, ENNReal.coe_pow, ENNReal.coe_ofNat,
+    LWE.distinguishingGame_uniformEnsemble, LWE.randomGame, LWE.eval_randomExperiment]
+  have hpi : (PMF.uniformOfFintype (Fin (m security + 1) → ZMod (2 ^ w security))).map
+      (fun b i => decide ((b i).val % 2 = 0)) =
+      PMF.uniformOfFintype (Fin (m security + 1) → Bool) := by
+    rw [← Probability.PMF.pi_uniformOfFintype,
+      ← Probability.PMF.pi_map (fun _ => PMF.uniformOfFintype (ZMod (2 ^ w security)))
+        (fun _ (x : ZMod (2 ^ w security)) => decide (x.val % 2 = 0))]
+    simp only [map_parity_zmod_two_pow hw, Probability.PMF.pi_uniformOfFintype]
+  refine Probability.PMF.bind_apply_le_on_support _ fun A _ => ?_
+  let t₀ : Fin (m security + 1) → Bool := fun _ => true
+  let t₁ : Fin (m security + 1) → Bool := fun i => decide ((A i ⟨0, by omega⟩).val % 2 = 0)
+  simp only [LWE.Distinguisher.ofWords, lweParityOne_ofWords_eq m w security hn, ProbComp.eval_pure]
+  rw [show (fun b : Fin (m security + 1) → ZMod (2 ^ w security) =>
+        PMF.pure (decide (∀ i, (b i).val % 2 = 0) ||
+          decide (∀ i, (b i).val % 2 = (A i ⟨0, by omega⟩).val % 2))) =
+      PMF.pure ∘ (fun v => decide (v = t₀) || decide (v = t₁)) ∘
+        fun b i => decide ((b i).val % 2 = 0) from funext fun b => by
+    congr 1
+    refine congrArg₂ (· || ·) ?_ ?_ <;> rw [Bool.eq_iff_iff] <;>
+      simp only [decide_eq_true_eq, funext_iff, t₀, t₁, decide_eq_decide]
+    exact forall_congr' fun _ => by omega,
+    PMF.bind_pure_comp, ← PMF.map_comp, hpi, ← PMF.toOuterMeasure_apply_singleton,
+    PMF.toOuterMeasure_map_apply, Probability.PMF.toOuterMeasure_uniformOfFintype]
+  have hcard : (Finset.univ.filter
+      (· ∈ (fun v => decide (v = t₀) || decide (v = t₁)) ⁻¹' {true})).card ≤ 2 :=
+    (Finset.card_le_card (t := {t₀, t₁}) fun v hv => by simpa using hv).trans Finset.card_le_two
+  refine (mul_le_mul_of_nonneg_right ((Nat.cast_le (α := ℝ≥0∞)).mpr hcard) zero_le).trans_eq ?_
+  rw [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, pow_succ', Nat.cast_mul,
+    Nat.cast_pow, Nat.cast_ofNat, ENNReal.mul_inv (Or.inl (by norm_num)) (Or.inl (by norm_num)),
+    ← mul_assoc, ENNReal.mul_inv_cancel (by norm_num) (by norm_num), one_mul, one_div]
 
 /-- Advantage lower bound `1 - 1 / 2 ^ (m security)` for `lweParityOneDistinguisher` on noiseless
 `(m + 1)`-sample LWE at `n security = 1`, `0 < w security`, `η security = 0`. -/
@@ -616,20 +425,9 @@ theorem advantage_lweParityOne_ge {n m w η : ℕ → ℕ} {security : ℕ}
         (distinguishingGame
           (LWE.uniformEnsemble n (fun k => m k + 1) w security)
           (lweParityOneDistinguisher m w security)) := by
-  have h1 := succProbability_realEnsemble_lweParityOne (m := m) (w := w) hn hη
-  have h2 := succProbability_uniformEnsemble_lweParityOne_le (n := n) (m := m) (w := w) hn hw
-  have hpow1 : (1 : ℝ≥0) / 2 ^ m security ≤ 1 :=
-    div_le_self zero_le_one (one_le_pow₀ (by norm_num))
-  have h2R : (Game.succProbability (distinguishingGame
-      (LWE.uniformEnsemble n (fun k => m k + 1) w security)
-      (lweParityOneDistinguisher m w security)) : ℝ) ≤ 1 / (2 : ℝ) ^ m security := by
-    simpa using NNReal.coe_le_coe.mpr h2
-  rw [← NNReal.coe_le_coe, NNReal.coe_sub hpow1, Game.coe_advantage, h1]
-  push_cast
-  exact (by linarith : (1 : ℝ) - 1 / (2 : ℝ) ^ m security ≤
-    1 - (Game.succProbability (distinguishingGame
-      (LWE.uniformEnsemble n (fun k => m k + 1) w security)
-      (lweParityOneDistinguisher m w security)) : ℝ)).trans (le_abs_self _)
+  rw [Game.succProbability_eq_one_iff.mp (succProbability_realEnsemble_lweParityOne hn hη),
+    Game.advantage_pure_true_left, Game.failProbability_eq]
+  exact tsub_le_tsub_left (succProbability_uniformEnsemble_lweParityOne_le hn hw) 1
 
 /-- Concrete refutation for any resource predicate `Within` admitting
 `lweParityOneDistinguisher m w` at `(security, r)` with budget
@@ -682,8 +480,7 @@ private theorem map_parity_pi_coord {ι : Type*} [DecidableEq ι] [Fintype ι] {
     (PMF.uniformOfFintype (ι → ZMod (2 ^ w))).map (fun f => decide ((f i₀).val % 2 = 0)) =
       PMF.uniformOfFintype Bool := by
   rw [← Function.comp_def (fun x : ZMod (2 ^ w) => decide (x.val % 2 = 0)), ← PMF.map_comp,
-    ← Probability.PMF.pi_uniformOfFintype, Probability.PMF.pi_map_eval,
-    LWE.map_parity_zmod_two_pow hw]
+    Probability.PMF.uniformOfFintype_pi_map_eval, LWE.map_parity_zmod_two_pow hw]
 
 private theorem succProbability_uniformEnsemble_lweFirstBitFalse {n m w : ℕ → ℕ} {security : ℕ}
     (hw : 0 < w security) :
@@ -691,14 +488,9 @@ private theorem succProbability_uniformEnsemble_lweFirstBitFalse {n m w : ℕ �
       (LWE.uniformEnsemble n (fun k => m k + 1) w security)
       (lweFirstBitFalse security)) = 1 / 2 := by
   rw [LWE.distinguishingGame_uniformEnsemble, LWE.randomGame, LWE.eval_randomExperiment]
-  have hrow : ∀ A : _root_.Matrix (Fin (m security + 1)) (Fin (n security)) (ZMod (2 ^ w security)),
-      (PMF.uniformOfFintype (Fin (m security + 1) → ZMod (2 ^ w security))).bind
-        (fun b => ProbComp.eval (LWE.Distinguisher.ofWords (n := n) (m := fun k => m k + 1)
-          (w := w) lweFirstBitFalse security A b)) = PMF.uniformOfFintype Bool := fun A => by
-    simp_rw [LWE.Distinguisher.ofWords, lweFirstBitFalse, ProbComp.eval_pure]
-    simp_rw [headD_toBinary_augmentedMatrix hw]
-    exact (PMF.bind_pure_comp _ _).trans (map_parity_pi_coord hw 0)
-  simp_rw [hrow, PMF.bind_const]
+  simp_rw [LWE.Distinguisher.ofWords, lweFirstBitFalse, ProbComp.eval_pure,
+    headD_toBinary_augmentedMatrix hw, ← Function.comp_def PMF.pure, PMF.bind_pure_comp,
+    map_parity_pi_coord hw (0 : Fin (m security + 1)), PMF.bind_const]
   exact Game.succProbability_eq_iff_apply_true_eq.mpr (by simp [PMF.uniformOfFintype_apply])
 
 private theorem succProbability_realEnsemble_lweFirstBitFalse {n m w η : ℕ → ℕ} {security : ℕ}
@@ -707,46 +499,33 @@ private theorem succProbability_realEnsemble_lweFirstBitFalse {n m w η : ℕ �
       (LWE.realEnsemble n (fun k => m k + 1) w (fun k => LWE.noiseLaw (w k) (η k)) security)
       (lweFirstBitFalse security)) = 3 / 4 := by
   rw [LWE.distinguishingGame_realEnsemble, LWE.realGame, hη, LWE.pi_noiseLaw_zero]
-  simp only [PMF.monad_bind_eq_bind, PMF.pure_bind]
-  simp_rw [LWE.eval_realExperiment, LWE.Distinguisher.ofWords, lweFirstBitFalse, ProbComp.eval_pure]
-  simp_rw [headD_toBinary_augmentedMatrix hw]
+  simp only [pmf_norm, LWE.eval_realExperiment, LWE.Distinguisher.ofWords, lweFirstBitFalse,
+    headD_toBinary_augmentedMatrix hw, add_zero, LWE.mulVec_apply_of_eq_one hn]
   have hmul (x y : ZMod (2 ^ w security)) :
       decide ((x * y).val % 2 = 0) = (decide (x.val % 2 = 0) || decide (y.val % 2 = 0)) := by
-    have hmod : (x * y).val % 2 = ((x.val % 2) * (y.val % 2)) % 2 := by
-      rw [ZMod.val_mul, Nat.mod_mod_of_dvd _ (dvd_pow_self 2 hw.ne'), Nat.mul_mod]
     rcases Nat.mod_two_eq_zero_or_one x.val with hx | hx <;>
-      rcases Nat.mod_two_eq_zero_or_one y.val with hy | hy <;> simp [hmod, hx, hy]
-  have hsum (A : _root_.Matrix (Fin (m security + 1)) (Fin (n security)) (ZMod (2 ^ w security)))
-      (s : Fin (n security) → ZMod (2 ^ w security)) :
-      (A *ᵥ s + 0) 0 = A 0 ⟨0, by omega⟩ * s ⟨0, by omega⟩ := by
-    simpa [_root_.Matrix.mulVec, dotProduct] using Fintype.sum_eq_single ⟨0, by omega⟩ fun j hj =>
-      absurd (Fin.ext (by omega : j.val = (⟨0, by omega⟩ : Fin (n security)).val)) hj
-  simp_rw [hsum, hmul]
+      rcases Nat.mod_two_eq_zero_or_one y.val with hy | hy <;>
+      simp [LWE.val_mul_mod_two hw, hx, hy]
   have hA : (PMF.uniformOfFintype (_root_.Matrix (Fin (m security + 1)) (Fin (n security))
         (ZMod (2 ^ w security)))).map (fun A => decide ((A 0 ⟨0, by omega⟩).val % 2 = 0)) =
       PMF.uniformOfFintype Bool := by
-    change ((PMF.uniformOfFintype (Fin (m security + 1) → Fin (n security) →
-        ZMod (2 ^ w security))).map (fun A => decide (((A 0) ⟨0, by omega⟩).val % 2 = 0))) = _
-    rw [← Function.comp_def (fun r : Fin (n security) → ZMod (2 ^ w security) =>
-        decide ((r ⟨0, by omega⟩).val % 2 = 0)), ← PMF.map_comp,
-      ← Probability.PMF.pi_uniformOfFintype, Probability.PMF.pi_map_eval]
-    exact map_parity_pi_coord hw (⟨0, by omega⟩ : Fin (n security))
-  rw [show ((PMF.uniformOfFintype (Fin (n security) → ZMod (2 ^ w security))).bind fun s =>
-      (PMF.uniformOfFintype (_root_.Matrix (Fin (m security + 1)) (Fin (n security))
-        (ZMod (2 ^ w security)))).bind fun A =>
-        PMF.pure (decide ((A 0 ⟨0, by omega⟩).val % 2 = 0) ||
-          decide ((s ⟨0, by omega⟩).val % 2 = 0))) =
-      ((PMF.uniformOfFintype Bool).bind fun bs =>
-        (PMF.uniformOfFintype Bool).bind fun ba => PMF.pure (ba || bs)) from by
-    nth_rw 1 [← map_parity_pi_coord hw (⟨0, by omega⟩ : Fin (n security))]
-    rw [← hA]
-    simp only [PMF.bind_map, Function.comp_def]]
-  refine Game.succProbability_eq_iff_apply_true_eq.mpr ?_
-  simp only [PMF.bind_apply, tsum_fintype, PMF.uniformOfFintype_apply, PMF.pure_apply,
-    Fintype.card_bool, Fintype.sum_bool, Bool.true_or, Bool.false_or, ↓reduceIte,
-    Bool.true_eq_false, Nat.cast_ofNat, mul_one, mul_zero, add_zero]
-  rw [show (2 : ℝ≥0∞)⁻¹ = ((2⁻¹ : ℝ≥0) : ℝ≥0∞) by simp]
-  norm_cast; rw [← NNReal.coe_inj]; push_cast; norm_num
+    change (PMF.uniformOfFintype (Fin (m security + 1) → Fin (n security) → _)).map
+      ((fun r : Fin (n security) → ZMod (2 ^ w security) =>
+        decide ((r ⟨0, by omega⟩).val % 2 = 0)) ∘ fun A => A 0) = _
+    rw [← PMF.map_comp, Probability.PMF.uniformOfFintype_pi_map_eval, map_parity_pi_coord hw]
+  have hbool : Game.succProbability ((PMF.uniformOfFintype Bool).bind fun bs =>
+      (PMF.uniformOfFintype Bool).bind fun ba => PMF.pure (ba || bs)) = 3 / 4 := by
+    have htrue : ((PMF.uniformOfFintype Bool).bind fun bs =>
+        (PMF.uniformOfFintype Bool).bind fun ba => PMF.pure (ba || bs)) true =
+        2⁻¹ * (2⁻¹ + 2⁻¹) + 2⁻¹ * 2⁻¹ := by
+      simp [PMF.bind_apply, PMF.uniformOfFintype_apply, PMF.pure_apply, mul_add]
+    ennreal_to_nnreal at htrue
+    rw [Game.succProbability, htrue]
+    norm_num
+  refine (congrArg Game.succProbability ?_).trans hbool
+  nth_rw 1 [← map_parity_pi_coord hw (⟨0, by omega⟩ : Fin (n security))]
+  rw [← hA]
+  simp only [pmf_norm, hmul]
 
 /-- Asymptotic refutation of `(m + 1)`-sample `DecisionLWE` whenever
 `n k = 1 ∧ 0 < w k ∧ η k = 0` holds infinitely often (for arbitrary `m, w : ℕ → ℕ`, including
@@ -754,23 +533,13 @@ private theorem succProbability_realEnsemble_lweFirstBitFalse {n m w η : ℕ �
 theorem not_decisionLWE_of_noiseless {n m w η : ℕ → ℕ}
     (hfreq : ∃ᶠ security in Filter.atTop,
       n security = 1 ∧ 0 < w security ∧ η security = 0) :
-    ¬ DecisionLWE n (fun k => m k + 1) w (fun k => LWE.noiseLaw (w k) (η k)) := by
-  intro hLWE
-  have hfreqQuarter : ∃ᶠ security in Filter.atTop,
-      (1 / 4 : ℝ≥0) ≤ Game.advantage
-        (distinguishingGame
-          (LWE.realEnsemble n (fun k => m k + 1) w (fun k => LWE.noiseLaw (w k) (η k)) security)
-          (lweFirstBitFalse security))
-        (distinguishingGame
-          (LWE.uniformEnsemble n (fun k => m k + 1) w security)
-          (lweFirstBitFalse security)) :=
-    hfreq.mono fun security ⟨hn, hwPos, hη⟩ => by
-      have h1 := succProbability_realEnsemble_lweFirstBitFalse (m := m) (w := w) hn hwPos hη
-      have h2 := succProbability_uniformEnsemble_lweFirstBitFalse (n := n) (m := m) (w := w) hwPos
-      rw [← NNReal.coe_le_coe, Game.coe_advantage, h1, h2]
-      push_cast
-      norm_num
-  exact not_negligible_of_frequently_ge (by norm_num) hfreqQuarter
+    ¬ DecisionLWE n (fun k => m k + 1) w (fun k => LWE.noiseLaw (w k) (η k)) := fun hLWE =>
+  not_negligible_of_frequently_ge (c := (1 / 4 : ℝ≥0)) (by norm_num)
+    (hfreq.mono fun _ ⟨hn, hwPos, hη⟩ => by
+      rw [← NNReal.coe_le_coe, Game.coe_advantage,
+        succProbability_realEnsemble_lweFirstBitFalse hn hwPos hη,
+        succProbability_uniformEnsemble_lweFirstBitFalse hwPos]
+      norm_num)
     (hLWE.encoded lweFirstBitFalse isPPT_lweFirstBitFalse)
 
 end Cslib.Crypto

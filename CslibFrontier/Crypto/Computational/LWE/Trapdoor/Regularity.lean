@@ -111,16 +111,11 @@ theorem mem_support_sampleBinaryTrapdoor_iff (mbar n w : ℕ)
     (R : _root_.Matrix (Fin mbar) (Fin n × Fin w) ℤ) :
     R ∈ (ProbComp.eval (sampleBinaryTrapdoor mbar n w)).support ↔
       ∀ j p, R j p = 0 ∨ R j p = 1 := by
-  rw [sampleBinaryTrapdoor, ProbComp.eval_map, ProbComp.eval_uniform, PMF.mem_support_map_iff]
-  simp only [PMF.mem_support_iff, PMF.uniformOfFintype_apply, ne_eq,
-    ENNReal.inv_eq_zero, ENNReal.natCast_ne_top, not_false_eq_true, true_and]
-  constructor
-  · rintro ⟨B, rfl⟩ j p
-    cases B j p <;> simp
-  · intro hR
-    refine ⟨_root_.Matrix.of fun j p => decide (R j p = 1), ?_⟩
-    ext j p
-    rcases hR j p with h | h <;> simp [h]
+  simp only [sampleBinaryTrapdoor, ProbComp.eval_map, ProbComp.eval_uniform,
+    PMF.mem_support_map_iff, PMF.mem_support_uniformOfFintype, true_and]
+  exact ⟨fun ⟨B, h⟩ j p => h ▸ by cases B j p <;> simp, fun hR =>
+    ⟨_root_.Matrix.of fun j p => decide (R j p = 1),
+      _root_.Matrix.ext fun j p => by rcases hR j p with h | h <;> simp [h]⟩⟩
 
 /-- Every entry of a binary trapdoor sample has magnitude at most `1`. -/
 theorem natAbs_le_one_of_mem_support_sampleBinaryTrapdoor {mbar n w : ℕ}
@@ -128,22 +123,13 @@ theorem natAbs_le_one_of_mem_support_sampleBinaryTrapdoor {mbar n w : ℕ}
     (hR : R ∈ (ProbComp.eval (sampleBinaryTrapdoor mbar n w)).support) (j : Fin mbar)
     (p : Fin n × Fin w) :
     (R j p).natAbs ≤ 1 := by
-  rcases (mem_support_sampleBinaryTrapdoor_iff mbar n w R).mp hR j p with h | h <;>
-    simp [h]
+  rcases (mem_support_sampleBinaryTrapdoor_iff mbar n w R).mp hR j p with h | h <;> simp [h]
 
-private def transposeEquiv (α β γ : Type*) : _root_.Matrix α β γ ≃ _root_.Matrix β α γ where
+private def transposeEquiv {α β γ : Type*} : _root_.Matrix α β γ ≃ _root_.Matrix β α γ where
   toFun M := Mᵀ
   invFun M := Mᵀ
   left_inv M := M.transpose_transpose
   right_inv M := M.transpose_transpose
-
-private theorem coe_lhlBound (n mbar w : ℕ) :
-    (lhlBound n mbar w : ℝ) =
-      (Fintype.card (Fin n × Fin w) : ℝ) *
-        Real.sqrt (((2 ^ w : ℕ) : ℝ) ^ n / (2 : ℝ) ^ mbar) / 2 := by
-  simp only [lhlBound, Fintype.card_prod, Fintype.card_fin, NNReal.coe_div, NNReal.coe_mul,
-    NNReal.coe_natCast, NNReal.coe_ofNat, Real.coe_sqrt, NNReal.coe_pow, Nat.cast_pow,
-    Nat.cast_ofNat, ← pow_mul]
 
 open Classical in
 /-- Leftover-hash regularity for uniform binary trapdoors: `(Abar, Abar * R)` is within
@@ -158,55 +144,18 @@ theorem closeTo_mul_binaryTrapdoor_uniform (n mbar w : ℕ) :
         (_root_.Matrix (Fin n) (Fin mbar) (ZMod (2 ^ w)) ×
           _root_.Matrix (Fin n) (Fin n × Fin w) (ZMod (2 ^ w))))
       (lhlBound n mbar w) := by
-  let tr :
-      (_root_.Matrix (Fin mbar) (Fin n) (ZMod (2 ^ w)) ×
-        _root_.Matrix (Fin n × Fin w) (Fin n) (ZMod (2 ^ w))) ≃
-      (_root_.Matrix (Fin n) (Fin mbar) (ZMod (2 ^ w)) ×
-        _root_.Matrix (Fin n) (Fin n × Fin w) (ZMod (2 ^ w))) :=
-    Equiv.prodCongr (transposeEquiv _ _ _) (transposeEquiv _ _ _)
-  have hdist :
-      dist
-        ((PMF.uniformOfFintype (_root_.Matrix (Fin mbar) (Fin n) (ZMod (2 ^ w)))).bind fun A =>
-          (PMF.uniformOfFintype (_root_.Matrix (Fin n × Fin w) (Fin mbar) Bool)).map fun r =>
-            (A, r.map (fun bit => (bit.toNat : ZMod (2 ^ w))) * A))
-        ((PMF.uniformOfFintype (_root_.Matrix (Fin mbar) (Fin n) (ZMod (2 ^ w)))).bind fun A =>
-          (PMF.uniformOfFintype (_root_.Matrix (Fin n × Fin w) (Fin n) (ZMod (2 ^ w)))).map
-            (A, ·)) ≤
-        (lhlBound n mbar w : ℝ) := by
-    rw [coe_lhlBound]
-    exact SubsetSum.dist_mul_le (q := 2 ^ w) (m := mbar) (d := n) (Rows := Fin n × Fin w)
-  have hclose := (closeTo_of_dist_le hdist).map tr
-  have hlhs :
-      ((PMF.uniformOfFintype (_root_.Matrix (Fin mbar) (Fin n) (ZMod (2 ^ w)))).bind fun A =>
-        (PMF.uniformOfFintype (_root_.Matrix (Fin n × Fin w) (Fin mbar) Bool)).map fun r =>
-          (A, r.map (fun bit => (bit.toNat : ZMod (2 ^ w))) * A)).map tr =
-      (PMF.uniformOfFintype (_root_.Matrix (Fin n) (Fin mbar) (ZMod (2 ^ w)))).bind fun Abar =>
-        (ProbComp.eval (sampleBinaryTrapdoor mbar n w)).map fun R =>
-          (Abar, Abar * R.map (Int.cast : ℤ → ZMod (2 ^ w))) := by
-    rw [PMF.map_bind]
-    relabel_uniform (transposeEquiv (Fin mbar) (Fin n) (ZMod (2 ^ w))) with A
-    simp only [sampleBinaryTrapdoor, ProbComp.eval_map, ProbComp.eval_uniform, PMF.map_comp]
-    relabel_uniform (transposeEquiv (Fin n × Fin w) (Fin mbar) Bool) with r
-    simp only [tr, transposeEquiv, Equiv.prodCongr_apply, Equiv.coe_fn_mk, Prod.map_apply,
-      _root_.Matrix.transpose_mul, _root_.Matrix.transpose_map, _root_.Matrix.map_map,
-      Function.comp_def, Int.cast_natCast]
-  have hrhs :
-      ((PMF.uniformOfFintype (_root_.Matrix (Fin mbar) (Fin n) (ZMod (2 ^ w)))).bind fun A =>
-        (PMF.uniformOfFintype (_root_.Matrix (Fin n × Fin w) (Fin n) (ZMod (2 ^ w)))).map
-          (A, ·)).map tr =
-      PMF.uniformOfFintype
-        (_root_.Matrix (Fin n) (Fin mbar) (ZMod (2 ^ w)) ×
-          _root_.Matrix (Fin n) (Fin n × Fin w) (ZMod (2 ^ w))) := by
-    have hprod :
-        ((PMF.uniformOfFintype (_root_.Matrix (Fin mbar) (Fin n) (ZMod (2 ^ w)))).bind fun A =>
-          (PMF.uniformOfFintype (_root_.Matrix (Fin n × Fin w) (Fin n) (ZMod (2 ^ w)))).map
-            (A, ·)) =
-        PMF.uniformOfFintype
-          (_root_.Matrix (Fin mbar) (Fin n) (ZMod (2 ^ w)) ×
-            _root_.Matrix (Fin n × Fin w) (Fin n) (ZMod (2 ^ w))) :=
-      PMF.uniformOfFintype_prod _ _
-    rw [hprod, PMF.uniformOfFintype_map_equiv tr]
-  rwa [hlhs, hrhs] at hclose
+  have hclose := (closeTo_of_dist_le (ε := lhlBound n mbar w) (by
+    simpa [lhlBound, ← pow_mul] using
+      SubsetSum.dist_mul_le (q := 2 ^ w) (m := mbar) (d := n) (Rows := Fin n × Fin w))).map
+    (Equiv.prodCongr transposeEquiv transposeEquiv)
+  rw [PMF.uniformOfFintype_prod, PMF.uniformOfFintype_map_equiv] at hclose
+  convert hclose using 1
+  rw [PMF.map_bind]
+  relabel_uniform transposeEquiv with A
+  simp only [sampleBinaryTrapdoor, ProbComp.eval_map, ProbComp.eval_uniform, PMF.map_comp]
+  relabel_uniform transposeEquiv with r
+  simp [transposeEquiv, _root_.Matrix.transpose_mul, _root_.Matrix.transpose_map,
+    _root_.Matrix.map_map, Function.comp_def]
 
 /-- Shift invariance of trapdoor leftover-hash regularity: adding any independent integer matrix
 `S` to a uniform binary trapdoor `B` preserves the `lhlBound n mbar w` closeness of
@@ -222,68 +171,40 @@ theorem closeTo_mul_add_binaryTrapdoor_uniform (n mbar w : ℕ)
         (_root_.Matrix (Fin n) (Fin mbar) (ZMod (2 ^ w)) ×
           _root_.Matrix (Fin n) (Fin n × Fin w) (ZMod (2 ^ w))))
       (lhlBound n mbar w) := by
-  have hpoint (S : _root_.Matrix (Fin mbar) (Fin n × Fin w) ℤ) :
-      CloseTo
-        ((PMF.uniformOfFintype (_root_.Matrix (Fin n) (Fin mbar) (ZMod (2 ^ w)))).bind fun Abar =>
-          (ProbComp.eval (sampleBinaryTrapdoor mbar n w)).map fun B =>
-            (Abar, Abar * (B + S).map (Int.cast : ℤ → ZMod (2 ^ w))))
-        (PMF.uniformOfFintype
-          (_root_.Matrix (Fin n) (Fin mbar) (ZMod (2 ^ w)) ×
-            _root_.Matrix (Fin n) (Fin n × Fin w) (ZMod (2 ^ w))))
-        (lhlBound n mbar w) := by
-    let shift :
-        (_root_.Matrix (Fin n) (Fin mbar) (ZMod (2 ^ w)) ×
-          _root_.Matrix (Fin n) (Fin n × Fin w) (ZMod (2 ^ w))) ≃
-        (_root_.Matrix (Fin n) (Fin mbar) (ZMod (2 ^ w)) ×
-          _root_.Matrix (Fin n) (Fin n × Fin w) (ZMod (2 ^ w))) :=
-      { toFun := fun p => (p.1, p.2 + p.1 * S.map (Int.cast : ℤ → ZMod (2 ^ w)))
-        invFun := fun p => (p.1, p.2 - p.1 * S.map (Int.cast : ℤ → ZMod (2 ^ w)))
-        left_inv := fun ⟨_, _⟩ => by simp
-        right_inv := fun ⟨_, _⟩ => by simp }
-    have h := (closeTo_mul_binaryTrapdoor_uniform n mbar w).map shift
-    rw [PMF.uniformOfFintype_map_equiv shift] at h
-    have hlhs :
-        ((PMF.uniformOfFintype (_root_.Matrix (Fin n) (Fin mbar) (ZMod (2 ^ w)))).bind fun Abar =>
-          (ProbComp.eval (sampleBinaryTrapdoor mbar n w)).map fun R =>
-            (Abar, Abar * R.map (Int.cast : ℤ → ZMod (2 ^ w)))).map shift =
-        (PMF.uniformOfFintype (_root_.Matrix (Fin n) (Fin mbar) (ZMod (2 ^ w)))).bind fun Abar =>
-          (ProbComp.eval (sampleBinaryTrapdoor mbar n w)).map fun B =>
-            (Abar, Abar * (B + S).map (Int.cast : ℤ → ZMod (2 ^ w))) := by
-      rw [PMF.map_bind]
-      refine congrArg _ (funext fun Abar => ?_)
-      rw [PMF.map_comp]
-      refine congrArg (fun f => PMF.map f _) (funext fun B => ?_)
-      have hmap : (B + S).map (Int.cast : ℤ → ZMod (2 ^ w)) =
-          B.map (Int.cast : ℤ → ZMod (2 ^ w)) + S.map (Int.cast : ℤ → ZMod (2 ^ w)) := by
-        ext j p
-        simp
-      simp [shift, hmap, _root_.Matrix.mul_add]
-    rwa [hlhs] at h
-  have havg := CloseTo.bind_right μ (fun S _ => hpoint S)
-  rw [PMF.bind_const] at havg
-  convert havg using 1
-  simp only [PMF.map_bind, PMF.map_comp, Function.comp_def]
-  pmf_swap
+  have hpoint (S : _root_.Matrix (Fin mbar) (Fin n × Fin w) ℤ) :=
+    (closeTo_mul_binaryTrapdoor_uniform n mbar w).map
+      (Equiv.prodCongrRight fun Abar => Equiv.addRight (Abar * S.map (Int.cast : ℤ → ZMod (2 ^ w))))
+  simp only [PMF.uniformOfFintype_map_equiv] at hpoint
+  convert CloseTo.bind_right μ fun S _ => hpoint S using 1
+  · simp only [PMF.map_bind, PMF.map_comp, Function.comp_def]
+    pmf_swap with S Abar B
+    rw [show (B + S).map (Int.cast : ℤ → ZMod (2 ^ w)) = B.map Int.cast + S.map Int.cast from
+      _root_.Matrix.ext fun _ _ => Int.cast_add _ _, _root_.Matrix.mul_add]
+    rfl
+  · exact (PMF.bind_const _ _).symm
 
 private def cbdTail (k : ℕ) (bits : Fin (2 * k + 1) → Bool) : ℤ :=
   (((List.ofFn bits).take k).count true : ℤ) - ((List.ofFn bits).drop k).count true
 
 private theorem eval_sampleCenteredBinomial_succ (k : ℕ) :
     ProbComp.eval (ProbComp.sampleCenteredBinomial (k + 1)) =
-      ProbComp.eval ((fun p : Bool × (Fin (2 * k + 1) → Bool) =>
-        (p.1.toNat : ℤ) + cbdTail k p.2) <$>
-        ProbComp.uniform (Bool × (Fin (2 * k + 1) → Bool))) := by
+      (PMF.uniformOfFintype (Bool × (Fin (2 * k + 1) → Bool))).map fun p =>
+        (p.1.toNat : ℤ) + cbdTail k p.2 := by
   rw [ProbComp.eval_sampleCenteredBinomial_eq_map, show 2 * (k + 1) = (2 * k + 1) + 1 by omega,
-    BitString.uniformList_succ, ProbComp.eval_map, ProbComp.eval_uniform,
-    ← PMF.uniformOfFintype_prod, PMF.map_bind, PMF.map_bind]
-  refine congrArg _ (funext fun b => ?_)
-  simp only [BitString.uniformList, PMF.map_comp, Function.comp_def]
-  refine congrArg (fun f => PMF.map f _) (funext fun bits => ?_)
-  cases b
-  · simp [cbdTail]
-  · simp only [List.take_succ_cons, List.drop_succ_cons, cbdTail, Bool.toNat_true,
-      List.count_cons_self]
-    omega
+    BitString.uniformList_succ, BitString.uniformList, ← PMF.uniformOfFintype_prod]
+  pmf_swap with b bits
+  cases b <;> simp [cbdTail, add_comm, add_sub_assoc]
+
+private theorem eval_replicateFin_of_eval_map {α β : Type} [Fintype α] [Nonempty α]
+    (m : ℕ) (p : ProbComp β) (f : α → β)
+    (hp : ProbComp.eval p = (PMF.uniformOfFintype α).map f) :
+    ProbComp.eval (OracleComp.replicateFin m p) =
+      (PMF.uniformOfFintype (Fin m → α)).map (fun v i => f (v i)) := by
+  rw [OracleComp.replicateFin_eq_pi,
+    ProbComp.eval_pi_congr fun _ =>
+      hp.trans (by rw [← ProbComp.eval_uniform, ← ProbComp.eval_map]),
+    ← OracleComp.replicateFin_eq_pi, ProbComp.eval_replicateFin_map_coords,
+    OracleComp.replicateFin_eq_pi, ProbComp.eval_pi_uniform]
 
 private theorem eval_sampleTrapdoorMatrix_succ (mbar n w k : ℕ) :
     ProbComp.eval (sampleTrapdoorMatrix mbar n w (k + 1)) =
@@ -292,44 +213,17 @@ private theorem eval_sampleTrapdoorMatrix_succ (mbar n w k : ℕ) :
         (ProbComp.eval (sampleBinaryTrapdoor mbar n w)).map fun B => B + T.map (cbdTail k) := by
   let α := Bool × (Fin (2 * k + 1) → Bool)
   let g : α → ℤ := fun p => (p.1.toNat : ℤ) + cbdTail k p.2
-  have hinner :
-      ProbComp.eval (OracleComp.replicateFin w (ProbComp.sampleCenteredBinomial (k + 1))) =
-        ProbComp.eval ((fun (v : Fin w → α) j => g (v j)) <$> ProbComp.uniform (Fin w → α)) := by
-    rw [OracleComp.replicateFin_eq_pi, ProbComp.eval_pi_congr fun _ =>
-        eval_sampleCenteredBinomial_succ k,
-      ← OracleComp.replicateFin_eq_pi, ProbComp.eval_replicateFin_map_coords,
-      OracleComp.replicateFin_eq_pi, ProbComp.eval_pi_uniform, ProbComp.eval_map,
-      ProbComp.eval_uniform]
+  have hinner := eval_replicateFin_of_eval_map w _ g (eval_sampleCenteredBinomial_succ k)
   have hrow : ProbComp.eval (sampleTrapdoorRow n w (k + 1)) =
-      ProbComp.eval ((fun (row : Fin n × Fin w → α) p => g (row p)) <$>
-        ProbComp.uniform (Fin n × Fin w → α)) := by
-    unfold sampleTrapdoorRow
-    rw [ProbComp.eval_map, OracleComp.replicateFin_eq_pi,
-      ProbComp.eval_pi_congr fun _ => hinner, ← OracleComp.replicateFin_eq_pi,
-      ProbComp.eval_replicateFin_map_coords, OracleComp.replicateFin_eq_pi,
-      ProbComp.eval_pi_uniform, PMF.map_comp, ProbComp.eval_map, ProbComp.eval_uniform]
-    rw [← PMF.uniformOfFintype_map_equiv (Equiv.curry (Fin n) (Fin w) α).symm, PMF.map_comp]
-    rfl
-  have hmat : ProbComp.eval (sampleTrapdoorMatrix mbar n w (k + 1)) =
-      (PMF.uniformOfFintype (_root_.Matrix (Fin mbar) (Fin n × Fin w) α)).map
-        (fun M j p => g (M j p)) := by
-    unfold sampleTrapdoorMatrix _root_.Matrix
-    rw [OracleComp.replicateFin_eq_pi, ProbComp.eval_pi_congr fun _ => hrow,
-      ← OracleComp.replicateFin_eq_pi, ProbComp.eval_replicateFin_map_coords,
-      OracleComp.replicateFin_eq_pi, ProbComp.eval_pi_uniform]
-    rfl
-  let splitEquiv :
-      _root_.Matrix (Fin mbar) (Fin n × Fin w) α ≃
-        _root_.Matrix (Fin mbar) (Fin n × Fin w) (Fin (2 * k + 1) → Bool) ×
-        _root_.Matrix (Fin mbar) (Fin n × Fin w) Bool :=
-    { toFun := fun M =>
-        (_root_.Matrix.of fun j p => (M j p).2, _root_.Matrix.of fun j p => (M j p).1)
-      invFun := fun P => _root_.Matrix.of fun j p => (P.2 j p, P.1 j p)
-      left_inv := fun M => by ext j p <;> rfl
-      right_inv := fun ⟨T, B⟩ => by ext j p <;> rfl }
-  rw [hmat]
+      (PMF.uniformOfFintype (Fin n × Fin w → α)).map (fun row p => g (row p)) := by
+    rw [sampleTrapdoorRow, ProbComp.eval_map, eval_replicateFin_of_eval_map n _ _ hinner,
+      PMF.map_comp]
+    relabel_uniform (Equiv.curry (Fin n) (Fin w) α).symm
+  refine (eval_replicateFin_of_eval_map mbar _ _ hrow).trans ?_
   simp only [sampleBinaryTrapdoor, ProbComp.eval_map, ProbComp.eval_uniform, PMF.map_comp]
-  relabel_uniform splitEquiv with M
+  relabel_uniform
+    (((Equiv.piCongrRight fun _ : Fin mbar => Equiv.arrowProdEquivProdArrow _ _ _).trans
+      (Equiv.arrowProdEquivProdArrow _ _ _)).trans (Equiv.prodComm _ _)) with M
 
 /-- Leftover-hash regularity for centered-binomial trapdoors `sampleTrapdoorMatrix mbar n w η`:
 for every `1 ≤ η`, `(Abar, Abar * R)` is within `lhlBound n mbar w` of uniform. -/
@@ -343,11 +237,9 @@ theorem closeTo_mul_sampleTrapdoorMatrix_uniform (n mbar w : ℕ) {η : ℕ} (h�
           _root_.Matrix (Fin n) (Fin n × Fin w) (ZMod (2 ^ w))))
       (lhlBound n mbar w) := by
   obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le' hη
-  have h := closeTo_mul_add_binaryTrapdoor_uniform n mbar w
-    ((PMF.uniformOfFintype
-      (_root_.Matrix (Fin mbar) (Fin n × Fin w) (Fin (2 * k + 1) → Bool))).map
-      fun T => T.map (cbdTail k))
-  convert h using 1
+  convert closeTo_mul_add_binaryTrapdoor_uniform n mbar w
+    ((PMF.uniformOfFintype _).map fun T : _root_.Matrix _ _ (Fin (2 * k + 1) → Bool) =>
+      T.map (cbdTail k)) using 1
   congr 1 with Abar
   rw [eval_sampleTrapdoorMatrix_succ, PMF.bind_map]
   rfl
@@ -366,19 +258,14 @@ theorem closeTo_genTrap_fst_uniform (n mbar w : ℕ) {η : ℕ} (hη : 1 ≤ η)
       (_root_.Matrix (Fin n) (Fin mbar) (ZMod (2 ^ w)) ×
         _root_.Matrix (Fin n) (Fin n × Fin w) (ZMod (2 ^ w))) ≃
       _root_.Matrix (Fin n) (Fin mbar ⊕ (Fin n × Fin w)) (ZMod (2 ^ w)) :=
-    { toFun := fun pair => _root_.Matrix.fromCols pair.1 (H * gadgetMatrix w - pair.2)
-      invFun := fun A => (A.toCols₁, H * gadgetMatrix w - A.toCols₂)
-      left_inv := fun ⟨_, _⟩ => by ext <;> simp
-      right_inv := fun _ => by simp [sub_sub_cancel] }
-  have h := (closeTo_mul_sampleTrapdoorMatrix_uniform n mbar w hη).map assemble
-  rw [PMF.uniformOfFintype_map_equiv assemble] at h
-  convert h using 1
-  simp only [genTrap, ProbComp.eval_bind, ProbComp.eval_pure, eval_sampleMatrix, PMF.map_bind,
-    PMF.map_comp, PMF.pure_map, Function.comp_def, assemble, Equiv.coe_fn_mk, taggedMatrix,
-    taggedRightBlock]
-  refine congrArg _ (funext fun Abar => congrArg _ (funext fun R => ?_))
-  refine congrArg PMF.pure ?_
-  congr 1
+    ((Equiv.prodCongrRight fun _ => Equiv.subLeft (H * gadgetMatrix w)).trans
+      (Equiv.arrowProdEquivProdArrow _ _ _).symm).trans
+      (Equiv.piCongrRight fun _ => (Equiv.sumArrowEquivProdArrow _ _ _).symm)
+  convert (closeTo_mul_sampleTrapdoorMatrix_uniform n mbar w hη).map assemble using 1
+  · simp only [genTrap, ProbComp.eval_bind, ProbComp.eval_pure, eval_sampleMatrix, PMF.map_bind,
+      PMF.map_comp, PMF.pure_map, Function.comp_def, assemble, taggedMatrix, taggedRightBlock]
+    rfl
+  · exact (PMF.uniformOfFintype_map_equiv assemble).symm
 
 /-- Statistical regularity of `GenTrap` relative to `genTrapIdeal`: for every `1 ≤ η` and every
 tag `H`, the public matrix of `genTrap n mbar w η H` is within `lhlBound n mbar w` of
@@ -399,9 +286,6 @@ theorem negligible_lhlBound {n mbar w : ℕ → ℕ}
     (hmargin : ∀ᶠ κ in atTop, w κ * n κ + 2 * κ ≤ mbar κ) :
     Negligible fun κ => lhlBound (n κ) (mbar κ) (w κ) := by
   have := negligible_mul_sqrt_pow_two_div_pow_two hcount hmargin
-  have hle : ∀ κ, lhlBound (n κ) (mbar κ) (w κ) ≤
-      ((n κ * w κ : ℕ) : ℝ≥0) * NNReal.sqrt ((2 : ℝ≥0) ^ (w κ * n κ) / 2 ^ mbar κ) :=
-    fun κ => div_le_self (by positivity) (by norm_num)
-  negligible using hle
+  negligible using fun κ => div_le_self (by positivity) (by norm_num : (1 : ℝ≥0) ≤ 2)
 
 end Cslib.Crypto.LWE.Trapdoor

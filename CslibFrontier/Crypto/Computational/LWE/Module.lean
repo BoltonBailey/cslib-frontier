@@ -133,9 +133,8 @@ theorem ofCoeffs_comp_sample {m d n q : ℕ}
     (s : Fin d → Fin n → ZMod q)
     (e : Fin m → Fin n → ZMod q) :
     Negacyclic.ofCoeffs ∘ sample A s e =
-      A.map Negacyclic.ofCoeffs *ᵥ (Negacyclic.ofCoeffs ∘ s) + Negacyclic.ofCoeffs ∘ e := by
-  rw [← ofCoeffs_comp_moduleSISMap]
-  rfl
+      A.map Negacyclic.ofCoeffs *ᵥ (Negacyclic.ofCoeffs ∘ s) + Negacyclic.ofCoeffs ∘ e :=
+  congrArg (· + Negacyclic.ofCoeffs ∘ e) (ofCoeffs_comp_moduleSISMap A s)
 
 /-- Encode a Module-LWE public pair `(A, b)` as a framed pair of the encoded module matrix `A`
 and the framed list of natural residue coefficients of `b`. -/
@@ -150,9 +149,8 @@ theorem encodeSample_injective {m d n q : ℕ} [NeZero q] :
     Function.Injective (encodeSample (m := m) (d := d) (n := n) (q := q)) := by
   rintro ⟨A, b⟩ ⟨A', b'⟩ h
   simp only [encodeSample, EmbeddingLike.apply_eq_iff_eq, Prod.mk.injEq, List.ofFn_inj] at h
-  obtain ⟨hA, hb⟩ := h
-  rw [ModuleSIS.encodeMatrix_injective hA,
-    flattenPolyVec_injective (funext fun c => ZMod.val_injective q (congrFun hb c))]
+  exact Prod.ext (ModuleSIS.encodeMatrix_injective h.1)
+    (flattenPolyVec_injective (funext fun c => ZMod.val_injective q (congrFun h.2 c)))
 
 /-! ### Fixed-instance experiments -/
 
@@ -247,51 +245,6 @@ theorem randomGame_eq
 
 /-! ### Module-LWE is LWE over the negacyclic ring -/
 
-/-- A uniform matrix over `Negacyclic (ZMod q) n` is the coefficientwise image of a uniform
-module matrix. -/
-private theorem uniformOfFintype_map_ofCoeffs {r c : ℕ} :
-    (PMF.uniformOfFintype (Matrix (Fin r) (Fin c) (Fin n → ZMod q))).map
-        (Matrix.map · Negacyclic.ofCoeffs) =
-      PMF.uniformOfFintype (Matrix (Fin r) (Fin c) (Negacyclic (ZMod q) n)) :=
-  Cslib.Probability.PMF.uniformOfFintype_map_equiv Negacyclic.coeffsEquiv.symm.mapMatrix
-
-/-- A uniform vector over `Negacyclic (ZMod q) n` is the coefficientwise image of a uniform
-polynomial vector. -/
-private theorem uniformOfFintype_map_comp_ofCoeffs {r : ℕ} :
-    (PMF.uniformOfFintype (Fin r → Fin n → ZMod q)).map (Negacyclic.ofCoeffs ∘ ·) =
-      PMF.uniformOfFintype (Fin r → Negacyclic (ZMod q) n) :=
-  Cslib.Probability.PMF.uniformOfFintype_map_equiv
-    (Equiv.arrowCongr (Equiv.refl _) Negacyclic.coeffsEquiv.symm)
-
-/-- The real experiment is the LWE real experiment over the ring for the coefficientwise images,
-against the distinguisher that reads coefficients. -/
-private theorem eval_realExperiment_eq_lwe (s : Fin d → Fin n → ZMod q)
-    (e : Fin m → Fin n → ZMod q)
-    (distinguisher :
-      Matrix (Fin m) (Fin d) (Fin n → ZMod q) → (Fin m → Fin n → ZMod q) → ProbComp Bool) :
-    ProbComp.eval (realExperiment s e distinguisher) =
-      ProbComp.eval (LWE.realExperiment (Negacyclic.ofCoeffs ∘ s) (Negacyclic.ofCoeffs ∘ e)
-        fun A b => distinguisher (A.map Negacyclic.coeffs) (Negacyclic.coeffs ∘ b)) := by
-  rw [eval_realExperiment, LWE.eval_realExperiment, ← uniformOfFintype_map_ofCoeffs, PMF.bind_map]
-  refine congrArg _ (funext fun A => ?_)
-  simp only [Function.comp_apply]
-  rw [← ofCoeffs_comp_sample]
-  rfl
-
-/-- The random experiment is the LWE random experiment over the ring, against the distinguisher
-that reads coefficients. -/
-private theorem eval_randomExperiment_eq_lwe
-    (distinguisher :
-      Matrix (Fin m) (Fin d) (Fin n → ZMod q) → (Fin m → Fin n → ZMod q) → ProbComp Bool) :
-    ProbComp.eval (randomExperiment distinguisher) =
-      ProbComp.eval (LWE.randomExperiment
-        fun A b => distinguisher (A.map Negacyclic.coeffs) (Negacyclic.coeffs ∘ b)) := by
-  rw [eval_randomExperiment, LWE.eval_randomExperiment, ← uniformOfFintype_map_ofCoeffs,
-    ← uniformOfFintype_map_comp_ofCoeffs, PMF.bind_map]
-  refine congrArg _ (funext fun A => ?_)
-  simp only [Function.comp_apply, PMF.bind_map]
-  rfl
-
 /-- **Module-LWE is LWE over `Negacyclic (ZMod q) n`.** The Module-LWE advantage for a secret
 law and an error law is the LWE advantage over the ring for their coefficientwise images, against
 the distinguisher that reads coefficients. -/
@@ -303,9 +256,19 @@ theorem advantage_eq_lweAdvantage (secretLaw : PMF (Fin d → Fin n → ZMod q))
       LWE.advantage (secretLaw.map (Negacyclic.ofCoeffs ∘ ·))
         (errorLaw.map (Negacyclic.ofCoeffs ∘ ·))
         (fun A b => distinguisher (A.map Negacyclic.coeffs) (Negacyclic.coeffs ∘ b)) := by
+  have hmat : (PMF.uniformOfFintype (Matrix (Fin m) (Fin d) (Fin n → ZMod q))).map
+        (Matrix.map · Negacyclic.ofCoeffs) =
+      PMF.uniformOfFintype (Matrix (Fin m) (Fin d) (Negacyclic (ZMod q) n)) :=
+    Cslib.Probability.PMF.uniformOfFintype_map_equiv Negacyclic.coeffsEquiv.symm.mapMatrix
+  have hvec := Cslib.Probability.PMF.uniformOfFintype_map_equiv
+    (Equiv.arrowCongr (Equiv.refl (Fin m)) (Negacyclic.coeffsEquiv (R := ZMod q) (n := n)).symm)
   simp only [advantage, LWE.advantage, realGame, LWE.realGame, randomGame, LWE.randomGame,
-    PMF.monad_bind_eq_bind, PMF.bind_map, Function.comp_def, eval_realExperiment_eq_lwe,
-    eval_randomExperiment_eq_lwe]
+    eval_realExperiment, LWE.eval_realExperiment, eval_randomExperiment, LWE.eval_randomExperiment,
+    ← hmat, ← hvec, PMF.monad_bind_eq_bind, PMF.bind_map, Function.comp_def,
+    show ∀ A s e, (A.map Negacyclic.ofCoeffs *ᵥ fun x => Negacyclic.ofCoeffs (s x)) +
+        (fun x => Negacyclic.ofCoeffs (e x)) = fun x => Negacyclic.ofCoeffs (sample A s e x) from
+      fun A s e => (ofCoeffs_comp_sample A s e).symm]
+  rfl
 
 end Experiment
 
@@ -362,8 +325,7 @@ def Input.words (x : Input m d n q) : ℕ × List Bool :=
 theorem Input.words_injective [∀ κ, NeZero (q κ)] :
     Function.Injective (Input.words (m := m) (d := d) (n := n) (q := q)) := by
   rintro ⟨κ, A, b⟩ ⟨κ', A', b'⟩ h
-  simp only [Input.words, Prod.mk.injEq] at h
-  obtain ⟨rfl, h⟩ := h
+  obtain ⟨rfl, h⟩ := Prod.mk.inj h
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (encodeSample_injective h)
   rfl
 
@@ -495,20 +457,19 @@ theorem decisionModuleLWEWith_iff_encoded (m d n q : ℕ → ℕ) [∀ κ, NeZer
     DecisionModuleLWEWith m d n q secret error ↔
       ComputationallyIndistinguishable (ModuleLWE.realEnsemble m d n q secret error)
         (ModuleLWE.uniformEnsemble m d n q) := by
-  constructor
-  · intro h W hW
-    have hD : (ModuleLWE.Distinguisher.ofWords W : ModuleLWE.Distinguisher m d n q).IsPPT :=
-      hW.on.preprocess (prepare := ModuleLWE.Input.words) (ComputableInPolyTime.of_eq fun _ => rfl)
-    simpa only [ModuleLWE.distinguishingGame_realEnsemble,
-      ModuleLWE.distinguishingGame_uniformEnsemble] using h _ hD
-  · intro h D hD
-    obtain ⟨W, hW, hWD⟩ := hD.exists_bool_factor (words := encProd encUnary encBits)
+  refine ⟨fun h W hW => ?_, fun h D hD => ?_⟩
+  · simpa only [ModuleLWE.distinguishingGame_realEnsemble,
+      ModuleLWE.distinguishingGame_uniformEnsemble] using
+      h (ModuleLWE.Distinguisher.ofWords W)
+        (hW.on.preprocess (prepare := ModuleLWE.Input.words)
+          (ComputableInPolyTime.of_eq fun _ => rfl))
+  · obtain ⟨W, hW, hWD⟩ := hD.exists_bool_factor (words := encProd encUnary encBits)
       (toWords := ModuleLWE.Input.words) fun _ => rfl
-    let W' : Distinguisher := fun κ word => W (κ, word)
+    let W' : Distinguisher := fun κ w => W (κ, w)
     obtain rfl : D = ModuleLWE.Distinguisher.ofWords W' :=
       funext₃ fun κ A b => hWD ⟨κ, A, b⟩
-    simpa only [ModuleLWE.distinguishingGame_realEnsemble secret error W',
-      ModuleLWE.distinguishingGame_uniformEnsemble W'] using h W' hW
+    simpa only [ModuleLWE.distinguishingGame_realEnsemble,
+      ModuleLWE.distinguishingGame_uniformEnsemble] using h W' hW
 
 /-- Under `DecisionModuleLWEWith`, the encoded real and uniform samples are computationally
 indistinguishable to word-level distinguishers. -/

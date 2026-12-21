@@ -196,8 +196,7 @@ theorem realGame_uniform_error_eq_randomGame (secretLaw : PMF (Fin n → R))
     PMF.monad_bind_eq_bind]
   refine Eq.trans ?_ (PMF.bind_const secretLaw _)
   congr 1 with s : 1
-  rw [PMF.bind_comm (PMF.uniformOfFintype (Fin m → R))]
-  congr 1 with A : 1
+  pmf_swap with A
   exact Probability.PMF.uniformOfFintype_bind_equiv (Equiv.addLeft (A *ᵥ s))
     fun b => ProbComp.eval (distinguisher A b)
 
@@ -245,8 +244,8 @@ theorem uniformOfFintype_augmentedMatrix [Zero R] [Fintype R] :
       (PMF.uniformOfFintype (Fin m → R)).map fun b => augmentedMatrix A b) =
       PMF.uniformOfFintype (Matrix (Fin m) (Fin (n + 1)) R) := by
   rw [← Cslib.Probability.PMF.uniformOfFintype_map_equiv augmentedMatrixEquiv,
-    ← Cslib.Probability.PMF.uniformOfFintype_prod, PMF.map_bind]
-  simp only [PMF.map_comp, Function.comp_def, augmentedMatrixEquiv_apply]
+    ← Cslib.Probability.PMF.uniformOfFintype_prod]
+  simp [PMF.map_bind, PMF.map_comp, Function.comp_def]
 
 end Augmented
 
@@ -296,11 +295,9 @@ def Input.words (x : Input n m w) : ℕ × List Bool :=
 /-- A decision-LWE input is determined by its words. -/
 theorem Input.words_injective : Function.Injective (Input.words (n := n) (m := m) (w := w)) := by
   rintro ⟨κ, A, b⟩ ⟨κ', A', b'⟩ h
-  simp only [Input.words, Prod.mk.injEq] at h
-  obtain ⟨rfl, h⟩ := h
-  have h := congrArg (Matrix.ofBinary (m κ) (n κ + 1) (w κ)) h
-  simp only [Matrix.ofBinary_toBinary, augmentedMatrix_inj] at h
-  obtain ⟨rfl, rfl⟩ := h
+  obtain ⟨rfl, h⟩ := Prod.mk.inj (show (κ, _) = (κ', _) from h)
+  obtain ⟨rfl, rfl⟩ := augmentedMatrix_inj.mp
+    (by simpa using congrArg (Matrix.ofBinary (m κ) (n κ + 1) (w κ)) h)
   rfl
 
 variable (n m w)
@@ -483,19 +480,16 @@ theorem decisionLWE_iff_encoded (n m w : ℕ → ℕ) (noise : (κ : ℕ) → PM
     DecisionLWE n m w noise ↔
       ComputationallyIndistinguishable (LWE.realEnsemble n m w noise)
         (LWE.uniformEnsemble n m w) := by
-  constructor
-  · intro h W hW
-    have hD : (LWE.Distinguisher.ofWords W : LWE.Distinguisher n m w).IsPPT :=
-      hW.on.preprocess (prepare := LWE.Input.words) (ComputableInPolyTime.of_eq fun _ => rfl)
-    simpa only [LWE.distinguishingGame_realEnsemble, LWE.distinguishingGame_uniformEnsemble]
-      using h _ hD
-  · intro h D hD
-    obtain ⟨W, hW, hWD⟩ := hD.exists_bool_factor (words := encProd encUnary encBits)
+  refine ⟨fun h W hW => ?_, fun h D hD => ?_⟩
+  · simpa only [LWE.distinguishingGame_realEnsemble, LWE.distinguishingGame_uniformEnsemble] using
+      h (LWE.Distinguisher.ofWords W)
+        (hW.on.preprocess (prepare := LWE.Input.words) (ComputableInPolyTime.of_eq fun _ => rfl))
+  · obtain ⟨W, hW, hWD⟩ := hD.exists_bool_factor (words := encProd encUnary encBits)
       (toWords := LWE.Input.words) fun _ => rfl
-    let W' : Distinguisher := fun κ word => W (κ, word)
-    obtain rfl : D = LWE.Distinguisher.ofWords W' := funext₃ fun κ A b => hWD ⟨κ, A, b⟩
-    simpa only [LWE.distinguishingGame_realEnsemble noise W',
-      LWE.distinguishingGame_uniformEnsemble W'] using h W' hW
+    obtain rfl : D = LWE.Distinguisher.ofWords fun κ word => W (κ, word) :=
+      funext₃ fun κ A b => hWD ⟨κ, A, b⟩
+    simpa only [← LWE.distinguishingGame_realEnsemble, ← LWE.distinguishingGame_uniformEnsemble]
+      using h (fun κ word => W (κ, word)) hW
 
 /-- Under `DecisionLWE`, the encoded real and uniform matrices are computationally
 indistinguishable to word-level distinguishers. -/

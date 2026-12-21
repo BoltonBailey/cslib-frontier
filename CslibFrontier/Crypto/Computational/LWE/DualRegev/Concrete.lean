@@ -14,11 +14,9 @@ public import CslibFrontier.Crypto.Computational.LWE.DualRegev.Security
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Foundations.Data.BitString.Enumeration
 import CslibFrontier.Crypto.Game.Eval
-import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Support
-import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
@@ -103,10 +101,8 @@ noncomputable abbrev dualRegevConcreteError (n m w : ℕ) (ε : ℝ≥0) : ℝ�
 /-- Whenever `w * n < m`, the dual-Regev leftover-hash error is strictly below `1`. -/
 theorem hidingError_lt_one {n m w : ℕ} (h : w * n < m) :
     hidingError n m w < 1 := by
-  rw [← NNReal.coe_lt_coe]
-  simp only [hidingError, Real.coe_sqrt, NNReal.coe_div, NNReal.coe_pow, NNReal.coe_ofNat,
-    NNReal.coe_one]
-  rw [Real.sqrt_lt' (by norm_num), one_pow, div_lt_one (by positivity)]
+  rw [hidingError, ← pow_lt_pow_iff_left₀ (by norm_num : (0 : ℝ≥0) ≤ _) (by norm_num) two_ne_zero,
+    NNReal.sq_sqrt, one_pow, div_lt_one (by positivity)]
   exact pow_lt_pow_right₀ (by norm_num) h
 
 /-- Whenever `w * n + 2 * s ≤ m`, `hidingError n m w ≤ 1 / 2 ^ s`. -/
@@ -149,19 +145,15 @@ theorem exists_withinControlProfile_lweDistinguisher {n m w : ℕ → ℕ}
         WithinDistinguisherControl security
           (twoStageWrapperControlProfile kGlue sGlue c d B)
           (lweDistinguisher n m w adversary) := by
-  have _ := hn
-  have _ := hm
-  have _ := hw
   obtain ⟨kGlue, sGlue, c, d, hc, hd, h⟩ := exists_twoStageWrapper_controlTime
     (encX := encProd encUnary encBits) (encΓ := encBool) (encOut := encBool) (encMsg := encBool)
     (prepChoose := lwePrepChoose n m w) (glue := lweGlue)
     (prepGuess := lwePrepGuess n m w) (post := lwePost)
     (by realize_ppt [lwePrepChoose]) (by realize_ppt [lweGlue])
     (by realize_ppt [lwePrepGuess]) (by realize_ppt [lwePost])
-  refine ⟨kGlue, sGlue, c, d, hc, hd, fun security adversary B hA =>
-    (h security adversary B hA).congr fun x => ?_⟩
-  simp only [lweDistinguisher, lwePrepChoose, lweGlue, lwePrepGuess, lwePost,
-    ProbComp.eval_bind, ProbComp.eval_pure]
+  exact ⟨kGlue, sGlue, c, d, hc, hd, fun security adversary B hA =>
+    (h security adversary B hA).congr fun _ => by
+      simp only [lweDistinguisher, lwePrepChoose, lweGlue, lwePrepGuess, lwePost, pmf_norm]⟩
 
 end Timing
 
@@ -194,11 +186,10 @@ theorem indcpaControlWithin_of_distinguisherControl {n m w η : ℕ → ℕ}
         (ε security (twoStageWrapperControlProfile kGlue sGlue c d B)) := by
   obtain ⟨kGlue, sGlue, c, d, -, -, htime⟩ :=
     exists_withinControlProfile_lweDistinguisher hn hm hw
-  refine ⟨kGlue, sGlue, c, d, fun security B adversary hA =>
-    (advantage_game_le n m w η adversary security).trans ?_⟩
-  exact add_le_add
-    (mul_le_mul_of_nonneg_left (hLWE security _ _ (htime security adversary B hA)) zero_le)
-    le_rfl
+  exact ⟨kGlue, sGlue, c, d, fun security B adversary hA =>
+    (advantage_game_le n m w η adversary security).trans
+      (add_le_add (mul_le_mul_of_nonneg_left (hLWE security _ _ (htime security adversary B hA))
+        zero_le) le_rfl)⟩
 
 /-- Scalar `StageControlBudget` variant of `indcpaControlWithin_of_distinguisherControl`. -/
 theorem indcpaControlWithin_upTo_of_distinguisherControl {n m w η maxLen : ℕ → ℕ}
@@ -229,11 +220,11 @@ theorem indcpaControlWithin_upTo_of_distinguisherControl {n m w η maxLen : ℕ 
         (ε security (twoStageWrapperControlBudget kGlue sGlue c d B (maxLen security))) := by
   obtain ⟨kGlue, sGlue, c, d, -, -, htime⟩ :=
     exists_withinControlProfile_lweDistinguisher hn hm hw
-  refine ⟨kGlue, sGlue, c, d, fun security B adversary hA =>
-    (advantage_game_le n m w η adversary security).trans ?_⟩
-  exact add_le_add (mul_le_mul_of_nonneg_left (hLWE security _ _
-    (withinControlProfileUpTo_of_twoStageWrapperControl
-      (fun B' hB' => htime security adversary B' hB') hA)) zero_le) le_rfl
+  exact ⟨kGlue, sGlue, c, d, fun security B adversary hA =>
+    (advantage_game_le n m w η adversary security).trans
+      (add_le_add (mul_le_mul_of_nonneg_left (hLWE security _ _
+        (withinControlProfileUpTo_of_twoStageWrapperControl
+          (fun B' hB' => htime security adversary B' hB') hA)) zero_le) le_rfl)⟩
 
 /-- **Finite-control concrete `(k, s, t, ε)` IND-CPA transfer for dual-Regev encryption**
 (formal adaptation of [GentryPeikertVaikuntanathan2008] / [Peikert2016], Section 5.2.2): transfers
@@ -260,11 +251,10 @@ theorem indcpaControlWithin {n m w η : ℕ → ℕ}
         (fun k => encryptSerialized (n k) (m k) (w k) (η k)) adversary true security))
       (WithinStageControl encBool)
       fun security B => dualRegevConcreteError (n security) (m security) (w security)
-        (ε security (twoStageWrapperControlProfile kGlue sGlue c d B)) := by
-  refine indcpaControlWithin_of_distinguisherControl hn hm hw (fun security B W hW => ?_)
-  dsimp only
-  rw [LWE.distinguishingGame_realEnsemble, LWE.distinguishingGame_uniformEnsemble]
-  exact hLWE security B (LWE.Distinguisher.ofWords W) (LWE.withinLWEControl_ofWords hW)
+        (ε security (twoStageWrapperControlProfile kGlue sGlue c d B)) :=
+  indcpaControlWithin_of_distinguisherControl hn hm hw fun security B W hW => by
+    simpa only [LWE.distinguishingGame_realEnsemble, LWE.distinguishingGame_uniformEnsemble] using
+      hLWE security B (LWE.Distinguisher.ofWords W) (LWE.withinLWEControl_ofWords hW)
 
 /-- Scalar `StageControlBudget` variant of `indcpaControlWithin`. -/
 theorem indcpaControlWithin_upTo {n m w η maxLen : ℕ → ℕ}
@@ -295,11 +285,10 @@ theorem indcpaControlWithin_upTo {n m w η maxLen : ℕ → ℕ}
         (fun k => Probability.ControlTime.gluePoly c d (maxLen k))
         (fun k tChoose => stageGuessControlLen c d tChoose (maxLen k)))
       fun security B => dualRegevConcreteError (n security) (m security) (w security)
-        (ε security (twoStageWrapperControlBudget kGlue sGlue c d B (maxLen security))) := by
-  refine indcpaControlWithin_upTo_of_distinguisherControl hn hm hw (fun security b W hW => ?_)
-  dsimp only
-  rw [LWE.distinguishingGame_realEnsemble, LWE.distinguishingGame_uniformEnsemble]
-  exact hLWE security b (LWE.Distinguisher.ofWords W) (LWE.withinControlProfileUpTo_lwe_ofWords hW)
+        (ε security (twoStageWrapperControlBudget kGlue sGlue c d B (maxLen security))) :=
+  indcpaControlWithin_upTo_of_distinguisherControl hn hm hw fun security b W hW => by
+    simpa only [LWE.distinguishingGame_realEnsemble, LWE.distinguishingGame_uniformEnsemble] using
+      hLWE security b (LWE.Distinguisher.ofWords W) (LWE.withinControlProfileUpTo_lwe_ofWords hW)
 
 open Filter in
 /-- Recover asymptotic `Encryption.INDCPA` directly from finite-control `WithinDistinguisherControl`
@@ -320,15 +309,9 @@ theorem indcpa_of_distinguisherControlWithin {n m w η : ℕ → ℕ}
     (hneg : ∀ b : Probability.ControlTime.ControlProfile,
       PolynomiallyBounded b.profile → Negligible fun security => ε security b) :
     Encryption.INDCPA (fun k => keyGenSerialized (n k) (m k) (w k))
-      (fun k => encryptSerialized (n k) (m k) (w k) (η k)) := by
-  obtain ⟨kGlue, sGlue, c, d, hconc⟩ := indcpaControlWithin_of_distinguisherControl hn hm hw hLWE
-  intro adversary hA
-  obtain ⟨B, hB₁, hB₂, hwB⟩ := hA.exists_withinStageControl
-  have _ := hneg (twoStageWrapperControlProfile kGlue sGlue c d B)
-    (polynomiallyBounded_twoStageWrapperSteps hB₁ hB₂)
-  have _ := negligible_sqrt_pow_two_div_pow_two hmargin
-  negligible [hidingError, dualRegevConcreteError] using
-    fun security => hconc security B adversary (hwB security)
+      (fun k => encryptSerialized (n k) (m k) (w k) (η k)) :=
+  indCPA_of_decisionLWE hn hm hw hmargin
+    ((decisionLWE_iff_encoded _ _ _ _).mpr (indistinguishable_of_controlWithin hLWE hneg))
 
 open Filter in
 /-- Recover asymptotic `Encryption.INDCPA` directly from typed `LWE.WithinLWEControl` concrete
@@ -365,29 +348,34 @@ theorem eval_decrypt_encrypt_true_width_zero (n m η : ℕ) (publicWord secretWo
     ProbComp.eval (do
       let ct ← encryptSerialized n m 0 η publicWord true
       return decryptSerialized m 0 secretWord ct) = PMF.pure false := by
-  simp only [ProbComp.eval_bind, ProbComp.eval_pure, decryptSerialized_width_zero]
-  exact PMF.bind_const _ _
+  simpa only [ProbComp.eval_bind, ProbComp.eval_pure, decryptSerialized_width_zero] using
+    PMF.bind_const (ProbComp.eval (encryptSerialized n m 0 η publicWord true)) (PMF.pure false)
 
 /-! ### Common concrete game-evaluation helpers for `advantage = 1` attacks -/
 
-private theorem binaryEntry_one_serializeCiphertext_zero {m w : ℕ} (c : Ciphertext m w) :
-    Cslib.Matrix.binaryEntry 1 w (serializeCiphertext c) 0 0 = c.scalar.val := by
-  have hcols : Cslib.Matrix.binaryEntry 1 w (serializeCiphertext c) 0 0 =
-      Cslib.Matrix.binaryEntry (m + 1) w
-        (Cslib.Matrix.toBinary (_root_.Matrix.of fun _ : Fin 1 => Fin.cons c.scalar c.vector))
-        0 0 := by
-    simp [Cslib.Matrix.binaryEntry, serializeCiphertext]
-  rw [hcols, ← ZMod.val_natCast_of_lt (Cslib.Matrix.binaryEntry_lt (m + 1) w _ 0 0)]
-  congr 1
-  simpa using Cslib.Matrix.binaryEntry_toBinary
-    (_root_.Matrix.of fun _ : Fin 1 => Fin.cons c.scalar c.vector) 0 0
+private theorem eval_game_pure_of_recovery {n m w η : ℕ → ℕ} {security : ℕ}
+    {st : ℕ → List Bool → List Bool} {g : ℕ → List Bool → List Bool → Bool} {bit : Bool}
+    (hrec : ∀ {pk e},
+      (pk, e) ∈ (ProbComp.eval (keyGen (n security) (m security) (w security))).support →
+      ∀ {s x x₀}, (∀ i, (x i).natAbs ≤ η security) → x₀.natAbs ≤ η security →
+        g security (st security (serializePublicKey pk))
+          (serializeCiphertext (encryptWithCoins pk bit s x x₀)) = bit) :
+    ProbComp.eval (Encryption.game (fun k => keyGenSerialized (n k) (m k) (w k))
+      (fun k => encryptSerialized (n k) (m k) (w k) (η k))
+      { choose := fun k pkWord => pure { msg₀ := false, msg₁ := true, state := st k pkWord }
+        guess := fun k state ctWord => pure (g k state ctWord) } bit security) = PMF.pure bit := by
+  simp only [Encryption.eval_game, eval_keyGenSerialized_fst, pmf_norm,
+    eval_encryptSerialized_serializePublicKey]
+  refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun ⟨pk, e⟩ hkeys =>
+    Probability.PMF.bind_eq_pure_of_forall_mem_support fun c hc => ?_
+  obtain ⟨s, x, x₀, hx, hx₀, rfl⟩ := mem_support_encrypt hc
+  cases bit <;>
+    simpa only [Bool.false_eq_true, ↓reduceIte] using congrArg PMF.pure (hrec hkeys hx hx₀)
 
 private theorem advantage_eq_one_of_eval_pure {experiment : Bool → ℕ → ProbComp Bool}
-    {security : ℕ}
-    (h0 : ProbComp.eval (experiment false security) = PMF.pure false)
-    (h1 : ProbComp.eval (experiment true security) = PMF.pure true) :
+    {security : ℕ} (h : ∀ bit, ProbComp.eval (experiment bit security) = PMF.pure bit) :
     Encryption.advantage experiment security = 1 := by
-  rw [Encryption.advantage, h0, h1, Game.advantage_pure_of_ne Bool.false_ne_true]
+  rw [Encryption.advantage, h false, h true, Game.advantage_pure_of_ne Bool.false_ne_true]
 
 /-! ### Strict-PPT attack for degenerate `m = 0` or `n = 0` -/
 
@@ -405,19 +393,7 @@ theorem isPPT_trivialScalarAdversary {w : ℕ → ℕ}
     (hw : ComputableInPolyTime w encUnary encUnary) :
     (trivialScalarAdversary w).IsPPT where
   choose := by realize_ppt [trivialScalarAdversary]
-  guess := by
-    have _ := hw
-    realize_ppt [trivialScalarAdversary]
-
-private theorem syndrome_dotProduct_eq_zero_of_degenerate {n m w : ℕ}
-    (hdeg : m = 0 ∨ n = 0) {pk : PublicKey n m w} {e : Fin m → ℤ}
-    (hkeys : (pk, e) ∈ (ProbComp.eval (keyGen n m w)).support) (s : Fin n → ZMod (2 ^ w)) :
-    pk.syndrome ⬝ᵥ s = 0 := by
-  rcases hdeg with rfl | rfl
-  · obtain ⟨hpk, -⟩ := mem_support_keyGen hkeys
-    rw [hpk]
-    simp [publicKeyOf, dotProduct]
-  · simp [dotProduct]
+  guess := by realize_ppt [trivialScalarAdversary]
 
 /-- Under `m k = 0 ∨ n k = 0`, `0 < w k`, and `4 * η k < 2 ^ w k`, the IND-CPA experiment against
 `trivialScalarAdversary w` outputs the exact challenge bit `bit` with probability `1`. -/
@@ -427,20 +403,26 @@ theorem eval_game_trivialScalarAdversary {n m w η : ℕ → ℕ} {security : �
     ProbComp.eval (Encryption.game (fun k => keyGenSerialized (n k) (m k) (w k))
       (fun k => encryptSerialized (n k) (m k) (w k) (η k)) (trivialScalarAdversary w) bit
       security) = PMF.pure bit := by
-  simp only [Encryption.eval_game, eval_keyGenSerialized_fst, pmf_norm, PMF.bind_map]
-  refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun ⟨pk, e⟩ hkeys => ?_
-  simp only [trivialScalarAdversary, ProbComp.eval_pure, pmf_norm,
-    eval_encryptSerialized_serializePublicKey, PMF.bind_map, Function.comp_def]
-  refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun c hc => ?_
-  obtain ⟨s, x, x₀, -, hx₀, rfl⟩ := mem_support_encrypt hc
-  have hdot := syndrome_dotProduct_eq_zero_of_degenerate hdeg hkeys s
-  have hsc : (encryptWithCoins pk (if bit then true else false) s x x₀).scalar =
-      (((bit.toNat : ℤ) * 2 ^ (w security - 1) + x₀ : ℤ) : ZMod (2 ^ w security)) := by
-    simp only [encryptWithCoins, hdot, zero_add, LWE.encodeBit]
-    cases bit <;> simp [add_comm]
-  congr 1
-  rw [binaryEntry_one_serializeCiphertext_zero, ← LWE.decode, hsc,
-    LWE.decode_eq_of_error hw bit x₀ ((Nat.mul_le_mul_left 4 hx₀).trans_lt hmargin)]
+  refine eval_game_pure_of_recovery fun {pk e} hkeys {s x x₀} _ hx₀ => ?_
+  have hdot : pk.syndrome ⬝ᵥ s = 0 := by
+    rcases hdeg with hm0 | hn0
+    · rw [(mem_support_keyGen hkeys).1, publicKeyOf]
+      have : IsEmpty (Fin (m security)) := hm0 ▸ Fin.isEmpty
+      simp [dotProduct, _root_.Matrix.vecMul]
+    · have : IsEmpty (Fin (n security)) := hn0 ▸ Fin.isEmpty
+      simp [dotProduct]
+  set c := encryptWithCoins pk bit s x x₀
+  have hbin : Cslib.Matrix.binaryEntry 1 (w security) (serializeCiphertext c) 0 0 =
+      c.scalar.val := by
+    rw [show Cslib.Matrix.binaryEntry 1 (w security) (serializeCiphertext c) 0 0 =
+        Cslib.Matrix.binaryEntry (m security + 1) (w security) (serializeCiphertext c) 0 0 by
+          simp [Cslib.Matrix.binaryEntry],
+      ← ZMod.val_natCast_of_lt (Cslib.Matrix.binaryEntry_lt (m security + 1) (w security) _ 0 0)]
+    simpa [serializeCiphertext] using congrArg ZMod.val (Cslib.Matrix.binaryEntry_toBinary
+      (_root_.Matrix.of fun _ : Fin 1 => Fin.cons c.scalar c.vector) 0 0)
+  rw [hbin, ← LWE.decode]
+  simpa [c, encryptWithCoins, hdot, LWE.encodeBit, add_comm] using
+    LWE.decode_eq_of_error hw bit x₀ ((Nat.mul_le_mul_left 4 hx₀).trans_lt hmargin)
 
 /-- Exact `advantage = 1` under `m k = 0 ∨ n k = 0`, `0 < w k`, and `4 * η k < 2 ^ w k`. -/
 theorem advantage_game_trivialScalarAdversary_eq_one {n m w η : ℕ → ℕ} {security : ℕ}
@@ -449,11 +431,7 @@ theorem advantage_game_trivialScalarAdversary_eq_one {n m w η : ℕ → ℕ} {s
     Encryption.advantage (Encryption.game (fun k => keyGenSerialized (n k) (m k) (w k))
       (fun k => encryptSerialized (n k) (m k) (w k) (η k)) (trivialScalarAdversary w)) security =
       1 :=
-  advantage_eq_one_of_eval_pure
-    (experiment := Encryption.game (fun k => keyGenSerialized (n k) (m k) (w k))
-      (fun k => encryptSerialized (n k) (m k) (w k) (η k)) (trivialScalarAdversary w))
-    (eval_game_trivialScalarAdversary hdeg hw hmargin false)
-    (eval_game_trivialScalarAdversary hdeg hw hmargin true)
+  advantage_eq_one_of_eval_pure (eval_game_trivialScalarAdversary hdeg hw hmargin)
 
 /-- Concrete refutation for any resource predicate `Within` admitting `trivialScalarAdversary w`
 at `(security, r)` with budget `ε security r < 1`. -/
@@ -482,16 +460,10 @@ theorem not_indCPA_of_zeroDimOrSamples {n m w η : ℕ → ℕ}
     (hfreq : ∃ᶠ security in Filter.atTop,
       (m security = 0 ∨ n security = 0) ∧ 0 < w security ∧ 4 * η security < 2 ^ w security) :
     ¬ Encryption.INDCPA (fun k => keyGenSerialized (n k) (m k) (w k))
-      (fun k => encryptSerialized (n k) (m k) (w k) (η k)) := by
-  intro hind
-  have hfreq1 : ∃ᶠ security in Filter.atTop,
-      (1 : ℝ≥0) ≤ Encryption.advantage (Encryption.game
-        (fun k => keyGenSerialized (n k) (m k) (w k))
-        (fun k => encryptSerialized (n k) (m k) (w k) (η k))
-        (trivialScalarAdversary w)) security :=
-    hfreq.mono fun security ⟨hdeg, hwPos, hm⟩ =>
-      (advantage_game_trivialScalarAdversary_eq_one hdeg hwPos hm).symm.le
-  exact not_negligible_of_frequently_ge one_ne_zero hfreq1
+      (fun k => encryptSerialized (n k) (m k) (w k) (η k)) := fun hind =>
+  not_negligible_of_frequently_ge one_ne_zero
+    (hfreq.mono fun _ ⟨hdeg, hwPos, hm⟩ =>
+      (advantage_game_trivialScalarAdversary_eq_one hdeg hwPos hm).symm.le)
     (hind (trivialScalarAdversary w) (isPPT_trivialScalarAdversary hw))
 
 /-! ### Computable `2 ^ m` binary-secret search (necessity of computational bounds) -/
@@ -513,38 +485,6 @@ decryption key via `findBinarySecret` and decrypts the challenge ciphertext with
   guess security skFound ctWord :=
     pure (decryptSerialized (m security) (w security) skFound ctWord)
 
-private theorem findBinarySecret_correct {n m w : ℕ} {pk : PublicKey n m w} {e : Fin m → ℤ}
-    (hkeys : (pk, e) ∈ (ProbComp.eval (keyGen n m w)).support) :
-    let bitsFound := findBinarySecret n m w (serializePublicKey pk)
-    pk = publicKeyOf pk.matrix (decodeSecret m bitsFound) ∧
-      ∀ i, (decodeSecret m bitsFound i).natAbs ≤ 1 := by
-  supp_cases hkeys [keyGen] with ⟨A, -, bits, -, rfl, -⟩
-  let cand : List Bool := List.ofFn bits
-  have hmem : cand ∈ BitString.enumList m := by
-    simp [BitString.mem_enumList, cand]
-  have hdec : decodeSecret m cand = fun i => ((bits i).toNat : ℤ) := by
-    funext i
-    simp [decodeSecret, cand]
-  have hpred : decide ((publicKeyOf (publicKeyOf A fun i => ((bits i).toNat : ℤ)).matrix
-        (decodeSecret m cand)).syndrome =
-      (publicKeyOf A fun i => ((bits i).toNat : ℤ)).syndrome) = true := by
-    rw [decide_eq_true_eq, hdec]
-    rfl
-  have hsome : ((BitString.enumList m).find? fun candBits =>
-      decide ((publicKeyOf (publicKeyOf A fun i => ((bits i).toNat : ℤ)).matrix
-          (decodeSecret m candBits)).syndrome =
-        (publicKeyOf A fun i => ((bits i).toNat : ℤ)).syndrome)).isSome :=
-    List.find?_isSome.mpr ⟨cand, hmem, hpred⟩
-  obtain ⟨bits', hfind⟩ := Option.isSome_iff_exists.mp hsome
-  have hbits' := List.find?_some hfind
-  simp only [decide_eq_true_eq] at hbits'
-  have hfound : findBinarySecret n m w
-        (serializePublicKey (publicKeyOf A fun i => ((bits i).toNat : ℤ))) =
-      bits' := by
-    simp [findBinarySecret, decodePublicKey_serializePublicKey, hfind]
-  rw [hfound]
-  exact ⟨PublicKey.ext rfl hbits'.symm, fun i => by simpa [decodeSecret] using Bool.toNat_le _⟩
-
 /-- Whenever zero-error decryption holds (`0 < w k`, `4 * (m k * η k + η k) < 2 ^ w k`), the
 computable `2 ^ m` search adversary `keySearchAdversary n m w` recovers `bit` with probability
 `1`. -/
@@ -554,20 +494,22 @@ theorem eval_game_keySearchAdversary {n m w η : ℕ → ℕ} {security : ℕ}
     ProbComp.eval (Encryption.game (fun k => keyGenSerialized (n k) (m k) (w k))
       (fun k => encryptSerialized (n k) (m k) (w k) (η k)) (keySearchAdversary n m w) bit
       security) = PMF.pure bit := by
-  simp only [Encryption.eval_game, eval_keyGenSerialized_fst, pmf_norm, PMF.bind_map]
-  refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun ⟨pk, e⟩ hkeys => ?_
-  simp only [keySearchAdversary, ProbComp.eval_pure, pmf_norm,
-    eval_encryptSerialized_serializePublicKey, PMF.bind_map, Function.comp_def]
-  obtain ⟨hpk, he'⟩ := findBinarySecret_correct hkeys
-  refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun c hc => ?_
-  obtain ⟨s, x, x₀, hx, hx₀, rfl⟩ := mem_support_encrypt hc
-  congr 1
-  rw [decryptSerialized_eq, decodeCiphertext_serializeCiphertext]
-  cases bit <;>
-    · simp only [Bool.false_eq_true, ↓reduceIte]
-      conv_lhs => arg 2; rw [hpk]
-      exact decrypt_encryptWithCoins pk.matrix _ _ s x x₀ hw he' hx hx₀
-        (by simpa [one_mul] using hmargin)
+  refine eval_game_pure_of_recovery fun {pk e} hkeys {s x x₀} hx hx₀ => ?_
+  supp_cases hkeys [keyGen] with ⟨A, -, bits, -, rfl, -⟩
+  set pk := publicKeyOf A fun i => ((bits i).toNat : ℤ)
+  obtain ⟨bits', hfind⟩ := Option.isSome_iff_exists.mp <|
+    (List.find?_isSome (xs := BitString.enumList (m security)) (p := fun bs =>
+      decide ((publicKeyOf pk.matrix (decodeSecret (m security) bs)).syndrome = pk.syndrome))).mpr
+      ⟨List.ofFn bits, by simp [BitString.mem_enumList], by
+        simp [pk, publicKeyOf, show decodeSecret (m security) (List.ofFn bits) =
+          fun i => ((bits i).toNat : ℤ) from funext fun i => by simp [decodeSecret]]⟩
+  rw [decryptSerialized_eq, decodeCiphertext_serializeCiphertext,
+    show findBinarySecret (n security) (m security) (w security) (serializePublicKey pk) = bits' by
+      simp [findBinarySecret, hfind],
+    (PublicKey.ext rfl (by simpa [eq_comm] using List.find?_some hfind) :
+      pk = publicKeyOf pk.matrix (decodeSecret (m security) bits'))]
+  exact decrypt_encryptWithCoins _ _ _ s x x₀ hw
+    (fun i => by simpa [decodeSecret] using Bool.toNat_le _) hx hx₀ (by simpa using hmargin)
 
 /-- Exact `advantage = 1` for `keySearchAdversary n m w` whenever decryption works. -/
 theorem advantage_game_keySearchAdversary_eq_one {n m w η : ℕ → ℕ} {security : ℕ}
@@ -576,11 +518,7 @@ theorem advantage_game_keySearchAdversary_eq_one {n m w η : ℕ → ℕ} {secur
     Encryption.advantage (Encryption.game (fun k => keyGenSerialized (n k) (m k) (w k))
       (fun k => encryptSerialized (n k) (m k) (w k) (η k)) (keySearchAdversary n m w)) security =
       1 :=
-  advantage_eq_one_of_eval_pure
-    (experiment := Encryption.game (fun k => keyGenSerialized (n k) (m k) (w k))
-      (fun k => encryptSerialized (n k) (m k) (w k) (η k)) (keySearchAdversary n m w))
-    (eval_game_keySearchAdversary hw hmargin false)
-    (eval_game_keySearchAdversary hw hmargin true)
+  advantage_eq_one_of_eval_pure (eval_game_keySearchAdversary hw hmargin)
 
 /-- Concrete refutation showing computational hardness is necessary even when `m ≫ w * n`: any
 `(Within, ε)` admitting `keySearchAdversary n m w` with `ε security r < 1` fails. -/
@@ -624,44 +562,24 @@ theorem eval_game_noiselessLinearCheckAdversary {n m w η : ℕ → ℕ} {securi
     ProbComp.eval (Encryption.game (fun k => keyGenSerialized (n k) (m k) (w k))
       (fun k => encryptSerialized (n k) (m k) (w k) (η k))
       (noiselessLinearCheckAdversary n m w) bit security) = PMF.pure bit := by
-  simp only [Encryption.eval_game, eval_keyGenSerialized_fst, pmf_norm, PMF.bind_map]
-  refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun ⟨pk, e⟩ hkeys => ?_
+  refine eval_game_pure_of_recovery fun {pk e} hkeys {s x x₀} hx hx₀ => ?_
   obtain ⟨hpk, -⟩ := mem_support_keyGen hkeys
-  simp only [noiselessLinearCheckAdversary, ProbComp.eval_pure, pmf_norm,
-    eval_encryptSerialized_serializePublicKey, PMF.bind_map, Function.comp_def]
-  refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun c hc => ?_
-  rw [hη] at hc
-  obtain ⟨s, x, x₀, hx, hx₀, rfl⟩ := mem_support_encrypt hc
-  have hx' : x = 0 := funext fun i => Int.natAbs_eq_zero.mp (Nat.le_zero.mp (hx i))
-  have hx₀' : x₀ = 0 := Int.natAbs_eq_zero.mp (Nat.le_zero.mp hx₀)
+  have hx' : x = 0 := funext fun i => Int.natAbs_eq_zero.mp (Nat.le_zero.mp (hη ▸ hx i))
+  have hx₀' : x₀ = 0 := Int.natAbs_eq_zero.mp (Nat.le_zero.mp (hη ▸ hx₀))
   subst hx' hx₀'
   have hzero : castVector (w security) (0 : Fin (m security) → ℤ) = 0 :=
-    funext fun i => by simp [castVector]
+    funext fun _ => Int.cast_zero
   rw [decodePublicKey_serializePublicKey, decodeCiphertext_serializeCiphertext]
-  congr 1
   cases bit
-  · simp only [↓reduceIte, Bool.false_eq_true, Bool.not_eq_false', decide_eq_true_eq]
-    refine ⟨s, ?_, ?_⟩
-    · simp [encryptWithCoins, hzero]
-    · simp [encryptWithCoins, LWE.encodeBit]
-  · simp only [↓reduceIte, Bool.not_eq_true', decide_eq_false_iff_not]
+  · simp only [Bool.not_eq_false', decide_eq_true_eq]
+    exact ⟨s, by simp [encryptWithCoins, hzero], by simp [encryptWithCoins, LWE.encodeBit]⟩
+  · simp only [Bool.not_eq_true', decide_eq_false_iff_not]
     rintro ⟨s', hvec, hsc⟩
-    have hmul : pk.syndrome ⬝ᵥ s' = pk.syndrome ⬝ᵥ s := by
-      conv_lhs => rw [hpk]
-      conv_rhs => rw [hpk]
-      simp only [publicKeyOf]
-      rw [← _root_.Matrix.dotProduct_mulVec, ← _root_.Matrix.dotProduct_mulVec]
-      have hvec' : pk.matrix *ᵥ s' = pk.matrix *ᵥ s := by
-        simpa [encryptWithCoins, hzero] using hvec
-      rw [hvec']
-    have hct : (encryptWithCoins pk true s 0 0).scalar =
-        pk.syndrome ⬝ᵥ s + 2 ^ (w security - 1) := by
-      simp [encryptWithCoins, LWE.encodeBit]
-    rw [hmul, hct] at hsc
-    have hz : (2 ^ (w security - 1) : ZMod (2 ^ w security)) = 0 :=
-      add_left_cancel (show pk.syndrome ⬝ᵥ s + (2 ^ (w security - 1) : ZMod (2 ^ w security)) =
-        pk.syndrome ⬝ᵥ s + 0 by rw [add_zero]; exact hsc.symm)
-    exact LWE.encodeBit_true_ne_zero hw (by simpa [LWE.encodeBit] using hz)
+    have hvec' : pk.matrix *ᵥ s' = pk.matrix *ᵥ s := by simpa [encryptWithCoins, hzero] using hvec
+    rw [hpk] at hsc
+    simp only [encryptWithCoins, publicKeyOf, Int.cast_zero, add_zero,
+      ← _root_.Matrix.dotProduct_mulVec, hvec'] at hsc
+    exact LWE.encodeBit_true_ne_zero hw (add_eq_left.mp hsc.symm)
 
 /-- Exact `advantage = 1` for `noiselessLinearCheckAdversary n m w` when `0 < w` and `η = 0`. -/
 theorem advantage_game_noiselessLinearCheckAdversary_eq_one {n m w η : ℕ → ℕ} {security : ℕ}
@@ -669,12 +587,7 @@ theorem advantage_game_noiselessLinearCheckAdversary_eq_one {n m w η : ℕ → 
     Encryption.advantage (Encryption.game (fun k => keyGenSerialized (n k) (m k) (w k))
       (fun k => encryptSerialized (n k) (m k) (w k) (η k))
       (noiselessLinearCheckAdversary n m w)) security = 1 :=
-  advantage_eq_one_of_eval_pure
-    (experiment := Encryption.game (fun k => keyGenSerialized (n k) (m k) (w k))
-      (fun k => encryptSerialized (n k) (m k) (w k) (η k))
-      (noiselessLinearCheckAdversary n m w))
-    (eval_game_noiselessLinearCheckAdversary hw hη false)
-    (eval_game_noiselessLinearCheckAdversary hw hη true)
+  advantage_eq_one_of_eval_pure (eval_game_noiselessLinearCheckAdversary hw hη)
 
 /-- Concrete refutation showing nonzero noise (`0 < η`) is necessary even when `m ≫ w * n`: any
 `(Within, ε)` admitting `noiselessLinearCheckAdversary n m w` with `ε security r < 1` fails. -/

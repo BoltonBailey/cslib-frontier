@@ -12,7 +12,6 @@ public import CslibFrontier.Crypto.Computational.LWE.Trapdoor.Gadget
 public import CslibFrontier.Crypto.Computational.SIS.Basic
 public import Mathlib.Data.Matrix.ColumnRowPartitioned
 public import Mathlib.Data.ZMod.ValMinAbs
-import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.UniformRelabel
 
@@ -208,7 +207,7 @@ theorem taggedRightBlock_sub_tag (w : ℕ) [Fintype ι] [DecidableEq ι] [Fintyp
     (H H' : _root_.Matrix ι ι (ZMod (2 ^ w))) :
     taggedRightBlock w Abar R H - (H - H') * gadgetMatrix w =
       taggedRightBlock w Abar R H' := by
-  simp only [taggedRightBlock, _root_.Matrix.sub_mul]; abel
+  rw [taggedRightBlock, taggedRightBlock, _root_.Matrix.sub_mul, sub_sub_sub_cancel_left]
 
 /-- When the tag vanishes (`H = 0`, which is not an invertible tag), the trapdoor
 transformation maps into the kernel of `A`: `taggedMatrix w Abar R 0 * [R; I] = 0`. -/
@@ -275,8 +274,7 @@ theorem liftPreimage_inKernelLattice (w : ℕ)
     (H : _root_.Matrix ι ι (ZMod (2 ^ w)))
     {z : ι × Fin w → ℤ} (hz : InKernelLattice (gadgetMatrix w) z) :
     InKernelLattice (taggedMatrix w Abar R H) (liftPreimage R z) := by
-  unfold InKernelLattice at hz ⊢
-  rw [taggedMatrix_mulVec_liftPreimage, hz, _root_.Matrix.mulVec_zero]
+  simp [InKernelLattice, hz]
 
 /-- The `w` lifted kernel vectors `[R; I] * S = [R S; S]` obtained from the gadget basis
 `S = gadgetBasis w`. These are the right-hand `w` columns of the basis `S_A` of
@@ -300,11 +298,10 @@ theorem extendedGadgetBasis_eq_fromRows (w : ℕ) [Fintype ι] [DecidableEq ι]
     (H : _root_.Matrix ι ι (ZMod (2 ^ w))) :
     taggedMatrix w Abar R H *
         (extendedGadgetBasis w R).map (Int.cast : ℤ → ZMod (2 ^ w)) = 0 := by
-  have hmap : (extendedGadgetBasis w R).map (Int.cast : ℤ → ZMod (2 ^ w)) =
-      (trapdoorTransform R).map Int.cast * (gadgetBasis w).map Int.cast :=
-    _root_.Matrix.ext fun k q =>
-      RingHom.map_matrix_mul (trapdoorTransform R) (gadgetBasis w) k q (Int.castRingHom _)
-  rw [hmap, ← _root_.Matrix.mul_assoc, taggedMatrix_mul_trapdoorTransform,
+  rw [show (extendedGadgetBasis w R).map (Int.cast : ℤ → ZMod (2 ^ w)) =
+        (trapdoorTransform R).map Int.cast * (gadgetBasis w).map Int.cast from
+      _root_.Matrix.map_mul (f := Int.castRingHom _),
+    ← _root_.Matrix.mul_assoc, taggedMatrix_mul_trapdoorTransform,
     _root_.Matrix.mul_assoc, gadgetMatrix_mul_gadgetBasis, _root_.Matrix.mul_zero]
 
 theorem extendedGadgetBasis_col_inKernelLattice (w : ℕ)
@@ -316,13 +313,12 @@ theorem extendedGadgetBasis_col_inKernelLattice (w : ℕ)
     InKernelLattice (taggedMatrix w Abar R H) (fun k => extendedGadgetBasis w R k q) :=
   funext fun i => congrFun (congrFun (taggedMatrix_mul_extendedGadgetBasis w Abar R H) i) q
 
-private theorem natAbs_sum_le {α : Type*} [Fintype α] (f : α → ℤ) (B : ℕ)
-    (hf : ∀ a : α, (f a).natAbs ≤ B) :
-    (∑ a : α, f a).natAbs ≤ Fintype.card α * B := by
-  calc
-    (∑ a : α, f a).natAbs ≤ ∑ a : α, (f a).natAbs := Int.natAbs_sum_le Finset.univ f
-    _ ≤ ∑ _a : α, B := Finset.sum_le_sum fun a _ => hf a
-    _ = Fintype.card α * B := by simp
+private theorem natAbs_dotProduct_le {α : Type*} [Fintype α] (u v : α → ℤ) {B₁ B₂ : ℕ}
+    (hu : ∀ a, (u a).natAbs ≤ B₁) (hv : ∀ a, (v a).natAbs ≤ B₂) :
+    (u ⬝ᵥ v).natAbs ≤ Fintype.card α * (B₁ * B₂) :=
+  (Int.natAbs_sum_le Finset.univ _).trans <|
+    (Finset.sum_le_sum fun a _ =>
+      (Int.natAbs_mul _ _).trans_le (Nat.mul_le_mul (hu a) (hv a))).trans_eq (by simp)
 
 /-- Top-block entry bound for `extendedGadgetBasis w R`: if every entry of row `j` of `R` has
 magnitude at most `B`, then `|(R * S) j q| ≤ 2 * (|ι| * w) * B`. -/
@@ -331,13 +327,8 @@ theorem natAbs_extendedGadgetBasis_inl_le (w : ℕ) [Fintype ι] [DecidableEq ι
     (hR : ∀ p : ι × Fin w, (R j p).natAbs ≤ B) :
     (extendedGadgetBasis w R (Sum.inl j) q).natAbs ≤ 2 * Fintype.card (ι × Fin w) * B := by
   rw [extendedGadgetBasis_eq_fromRows, _root_.Matrix.fromRows_apply_inl, _root_.Matrix.mul_apply]
-  calc
-    (∑ p : ι × Fin w, R j p * gadgetBasis w p q).natAbs ≤
-        Fintype.card (ι × Fin w) * (2 * B) :=
-      natAbs_sum_le _ (2 * B) fun p => by
-        rw [Int.natAbs_mul, mul_comm]
-        exact Nat.mul_le_mul (natAbs_gadgetBasis_le_two w p q) (hR p)
-    _ = 2 * Fintype.card (ι × Fin w) * B := by ring
+  simpa only [dotProduct, mul_left_comm, mul_comm] using
+    natAbs_dotProduct_le (R j) (fun p => gadgetBasis w p q) hR (natAbs_gadgetBasis_le_two w · q)
 
 /-- Bottom-block entry bound for `extendedGadgetBasis w R`: every entry has magnitude at most `2`.
 -/
@@ -404,10 +395,8 @@ theorem natAbs_invertSyndrome_inl_le (w : ℕ) [Fintype ι]
     (u : ι → ZMod (2 ^ w)) (j : μ) (B : ℕ)
     (hR : ∀ p : ι × Fin w, (R j p).natAbs ≤ B) :
     (invertSyndrome w Hinv R u (Sum.inl j)).natAbs ≤ Fintype.card (ι × Fin w) * B := by
-  simp only [invertSyndrome, liftPreimage_inl, _root_.Matrix.mulVec, dotProduct]
-  refine natAbs_sum_le _ B fun p => ?_
-  simpa only [Int.natAbs_mul, Nat.mul_one] using
-    Nat.mul_le_mul (hR p) (natAbs_gadgetDecomp_le_one w (Hinv *ᵥ u) p)
+  simpa only [invertSyndrome, liftPreimage_inl, _root_.Matrix.mulVec, Nat.mul_one] using
+    natAbs_dotProduct_le (R j) _ hR (natAbs_gadgetDecomp_le_one w (Hinv *ᵥ u))
 
 /-- Bottom-block infinity-norm bound for `invertSyndrome`: every bottom coordinate lies in
 `{0, 1}`, hence has magnitude at most `1`. -/
@@ -475,16 +464,10 @@ theorem natAbs_projectedError_le [Fintype μ]
     (p : ι × Fin w) (B_R B_e : ℕ)
     (hR : ∀ j : μ, (R j p).natAbs ≤ B_R)
     (he : ∀ k : μ ⊕ (ι × Fin w), (e k).natAbs ≤ B_e) :
-    (projectedError R e p).natAbs ≤ (1 + Fintype.card μ * B_R) * B_e := by
-  simp only [projectedError, Pi.add_apply, _root_.Matrix.vecMul, dotProduct, Function.comp_apply]
-  have hsum := natAbs_sum_le (fun j => e (Sum.inl j) * R j p) (B_e * B_R) fun j =>
-    (Int.natAbs_mul _ _).trans_le (Nat.mul_le_mul (he _) (hR j))
-  have hinr := he (Sum.inr p)
-  have htri := Int.natAbs_add_le (∑ j : μ, e (Sum.inl j) * R j p) (e (Sum.inr p))
-  calc
-    (∑ j : μ, e (Sum.inl j) * R j p + e (Sum.inr p)).natAbs ≤
-        Fintype.card μ * (B_e * B_R) + B_e := by omega
-    _ = (1 + Fintype.card μ * B_R) * B_e := by ring
+    (projectedError R e p).natAbs ≤ (1 + Fintype.card μ * B_R) * B_e :=
+  (Int.natAbs_add_le _ _).trans <|
+    (Nat.add_le_add (natAbs_dotProduct_le (e ∘ Sum.inl) (fun j => R j p) (fun j => he _) hR)
+      (he _)).trans_eq (by ring)
 
 /-- Recover the LWE secret `s` from `bᵀ = sᵀ A + eᵀ mod 2 ^ w` using the trapdoor `R` and inverse
 tag `Hinv` ([MicciancioPeikert2012], Section 5.3, Algorithm 2, steps 1–3, with the oracle `O`
@@ -540,11 +523,9 @@ and `2 * |e k| < 2 ^ w`, `invertLWE` recovers the exact pair `(s, e)`. -/
     (hproj : ∀ p : ι × Fin w, 4 * (projectedError R e p).natAbs < 2 ^ w)
     (he : ∀ k : μ ⊕ (ι × Fin w), 2 * (e k).natAbs < 2 ^ w) :
     invertLWE w Abar R H Hinv (trapdoorLWE w (taggedMatrix w Abar R H) s e) = (s, e) := by
-  dsimp only [invertLWE]
-  rw [invertLWESecret_trapdoorLWE w Abar R hH s e hproj]
-  congr 1
+  simp only [invertLWE, invertLWESecret_trapdoorLWE w Abar R hH s e hproj, Prod.mk.injEq, true_and]
   funext k
-  have hk := he k
+  have := he k
   simp only [trapdoorLWE, Pi.add_apply, Function.comp_apply, add_sub_cancel_left]
   exact (ZMod.valMinAbs_spec _ _).mpr ⟨rfl, by omega, by omega⟩
 
@@ -563,17 +544,12 @@ theorem invertLWE_trapdoorLWE_of_norm_bound (w : ℕ)
     (hR : ∀ j p, (R j p).natAbs ≤ B_R)
     (he : ∀ k, (e k).natAbs ≤ B_e)
     (hbound : 4 * (1 + Fintype.card μ * B_R) * B_e < 2 ^ w) :
-    invertLWE w Abar R H Hinv (trapdoorLWE w (taggedMatrix w Abar R H) s e) = (s, e) := by
-  refine invertLWE_trapdoorLWE w Abar R hH s e (fun p => ?_) (fun k => ?_)
-  · calc
-      4 * (projectedError R e p).natAbs ≤ 4 * ((1 + Fintype.card μ * B_R) * B_e) :=
-        Nat.mul_le_mul_left 4 (natAbs_projectedError_le R e p B_R B_e (fun j => hR j p) he)
-      _ = 4 * (1 + Fintype.card μ * B_R) * B_e := (Nat.mul_assoc _ _ _).symm
-      _ < 2 ^ w := hbound
-  · calc
-      2 * (e k).natAbs ≤ 2 * B_e := Nat.mul_le_mul_left 2 (he k)
-      _ ≤ 4 * (1 + Fintype.card μ * B_R) * B_e := Nat.mul_le_mul_right B_e (by omega)
-      _ < 2 ^ w := hbound
+    invertLWE w Abar R H Hinv (trapdoorLWE w (taggedMatrix w Abar R H) s e) = (s, e) :=
+  invertLWE_trapdoorLWE w Abar R hH s e
+    (fun p => (Nat.mul_le_mul_left 4 (natAbs_projectedError_le R e p B_R B_e (hR · p) he)).trans_lt
+      (by simpa only [Nat.mul_assoc] using hbound))
+    (fun k => (Nat.mul_le_mul_left 2 (he k)).trans_lt <|
+      (Nat.mul_le_mul_right B_e (by omega)).trans_lt hbound)
 
 /-! ### Probabilistic `GenTrap` algorithm and idealized hybrid (Section 5.2, Algorithm 1) -/
 
@@ -659,9 +635,8 @@ noncomputable def sampleGadgetBlock (n w : ℕ) :
 @[simp] theorem eval_sampleGadgetBlock (n w : ℕ) :
     ProbComp.eval (sampleGadgetBlock n w) =
       PMF.uniformOfFintype (_root_.Matrix (Fin n) (Fin n × Fin w) (ZMod (2 ^ w))) := by
-  unfold _root_.Matrix
-  simp only [sampleGadgetBlock, ProbComp.eval_replicateFin, eval_sampleGadgetRow,
-    PMF.pi_uniformOfFintype]
+  refine (ProbComp.eval_replicateFin n (sampleGadgetRow n w)).trans ?_
+  rw [eval_sampleGadgetRow, PMF.pi_uniformOfFintype]
   congr 1
 
 /-- Idealized hybrid of `GenTrap`: replacing `Abar * R` by an independent uniform matrix `U`
@@ -687,12 +662,9 @@ In particular, its distribution is independent of `H`. -/
   simp only [genTrapIdeal, ProbComp.eval_bind, ProbComp.eval_pure,
     eval_sampleMatrix, eval_sampleGadgetBlock]
   relabel_uniform
-    ({ toFun := fun pair => _root_.Matrix.fromCols pair.1 (H * gadgetMatrix w - pair.2)
-       invFun := fun A => (A.toCols₁, H * gadgetMatrix w - A.toCols₂)
-       left_inv := fun ⟨_, _⟩ => by ext <;> simp
-       right_inv := fun _ => by simp [sub_sub_cancel] } :
-      (_root_.Matrix (Fin n) (Fin mbar) (ZMod (2 ^ w)) ×
-        _root_.Matrix (Fin n) (Fin n × Fin w) (ZMod (2 ^ w))) ≃ _)
+    (((Equiv.prodCongrRight fun _ => Equiv.subLeft (H * gadgetMatrix w)).trans
+      (Equiv.arrowProdEquivProdArrow _ _ _).symm).trans
+      (Equiv.piCongrRight fun _ => (Equiv.sumArrowEquivProdArrow _ _ _).symm))
 
 /-- Tag-independence of `genTrapIdeal`: any two tags `H` and `H'` induce the exact same public
 matrix distribution. -/

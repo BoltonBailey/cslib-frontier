@@ -74,13 +74,13 @@ theorem shiftCoordinate_publicMatrix {n m q : ℕ} [Fact (Nat.Prime q)]
     publicMatrix (fun i c => if c = j then A i c + r i else A i c) s
       (fun i => e i + (g - s j) * r i) := by
   funext i c
-  refine Fin.cases ?_ (fun c => ?_) c
-  · have hite (x : Fin n) : (if x = j then A i x + r i else A i x) * s x =
-        A i x * s x + if x = j then r i * s x else 0 := by split_ifs <;> ring
-    simp only [shiftCoordinate, publicMatrix, Fin.cons_zero, Matrix.mulVec, dotProduct, hite,
-      Finset.sum_add_distrib, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
-    ring
-  · simp only [shiftCoordinate, publicMatrix, Fin.cons_succ]
+  refine Fin.cases ?_ (fun _ => rfl) c
+  have hite (x : Fin n) : (if x = j then A i x + r i else A i x) * s x =
+      A i x * s x + if x = j then r i * s x else 0 := by
+    split_ifs <;> ring
+  simp only [shiftCoordinate, publicMatrix, Fin.cons_zero, Matrix.mulVec, dotProduct, hite,
+    Finset.sum_add_distrib, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
+  ring
 
 /-- For a fixed `r`, adding `r` to the `j`-th column is a bijection on matrices. -/
 private def shiftMatrixEquiv {n m q : ℕ} (j : Fin n) (r : Fin m → ZMod q) :
@@ -160,11 +160,10 @@ theorem rerandomizeSecret_publicMatrix {n m q : ℕ} [Fact (Nat.Prime q)]
     (A : Matrix (Fin m) (Fin n) (ZMod q)) (s s' : Fin n → ZMod q) (e : Fin m → ZMod q) :
     rerandomizeSecret (publicMatrix A s e) s' = publicMatrix A (s + s') e := by
   funext i c
-  refine Fin.cases ?_ (fun c => ?_) c
-  · simp only [rerandomizeSecret, publicMatrix, Fin.cons_zero, Fin.cons_succ, Matrix.mulVec_add,
-      Pi.add_apply]
-    ring
-  · simp only [rerandomizeSecret, publicMatrix, Fin.cons_succ]
+  refine Fin.cases ?_ (fun _ => rfl) c
+  simp only [rerandomizeSecret, publicMatrix, Fin.cons_zero, Fin.cons_succ, Matrix.mulVec_add,
+    Pi.add_apply]
+  ring
 
 /-- One trial for coordinate `j` and guess `g` on a fresh sample: re-randomize the secret by a
 uniform `s'`, then run the self-reduction with the guess `g + s' j`. -/
@@ -206,49 +205,19 @@ theorem sampleLaw_bind_coordinateTrial {n m q : ℕ} [Fact (Nat.Prime q)] (noise
     (s : Fin n → ZMod q) (j : Fin n) (g : ZMod q) :
     (sampleLaw n m q noise s).bind (fun P => eval (coordinateTrial distinguisher j g P)) =
       if g = s j then realLaw noise distinguisher else uniformLaw distinguisher := by
-  have hswap :
-      (sampleLaw n m q noise s).bind (fun P => eval (coordinateTrial distinguisher j g P)) =
-      (PMF.uniformOfFintype (Fin n → ZMod q)).bind fun s' =>
-        (PMF.pi fun _ : Fin m => noise).bind fun e =>
-          (PMF.uniformOfFintype (Matrix (Fin m) (Fin n) (ZMod q))).bind fun A =>
-            eval (lweSelfReduceDistinguisher distinguisher (publicMatrix A (s + s') e) j
-              (g + s' j)) := by
-    simp only [sampleLaw, coordinateTrial, eval_uniform, rerandomizeSecret_publicMatrix, pmf_norm]
-    pmf_swap
-  rw [hswap]
+  simp only [sampleLaw, coordinateTrial, eval_uniform, rerandomizeSecret_publicMatrix, pmf_norm]
+  pmf_hoist (PMF.uniformOfFintype (Fin n → ZMod q))
+  simp_rw [PMF.bind_comm (PMF.uniformOfFintype (Matrix (Fin m) (Fin n) (ZMod q)))]
   split_ifs with hg
-  · calc _ = (PMF.uniformOfFintype (Fin n → ZMod q)).bind fun s' =>
-          (PMF.pi fun _ : Fin m => noise).bind fun e =>
-            (PMF.uniformOfFintype (Matrix (Fin m) (Fin n) (ZMod q))).bind fun A =>
-              eval (distinguisher (publicMatrix A (s + s') e)) := by
-          congr 1; funext s'; congr 1; funext e
-          exact lweSelfReduce_real distinguisher (s + s') e j (g + s' j)
-            (by simp [hg])
-      _ = (PMF.uniformOfFintype (Fin n → ZMod q)).bind fun s' =>
-          (PMF.pi fun _ : Fin m => noise).bind fun e =>
-            (PMF.uniformOfFintype (Matrix (Fin m) (Fin n) (ZMod q))).bind fun A =>
-              eval (distinguisher (publicMatrix A s' e)) :=
-          by relabel_uniform (Equiv.addLeft s)
-      _ = _ := by
-          simp only [realLaw, publicMatrixLaw, pmf_norm]
-          pmf_swap
-  · calc _ = (PMF.uniformOfFintype (Fin n → ZMod q)).bind fun s' =>
-          (PMF.pi fun _ : Fin m => noise).bind fun _ =>
-            (PMF.uniformOfFintype (Matrix (Fin m) (Fin n) (ZMod q))).bind fun A =>
-              (PMF.uniformOfFintype (Fin m → ZMod q)).bind fun v =>
-                eval (distinguisher (publicMatrix A (s + s') v)) := by
-          congr 1; funext s'; congr 1; funext e
-          exact lweSelfReduce_ideal distinguisher (s + s') e j (g + s' j)
-            (by simpa [add_comm] using hg)
-      _ = _ := by
-          have h (s' : Fin n → ZMod q) :
-              ((PMF.uniformOfFintype (Matrix (Fin m) (Fin n) (ZMod q))).bind fun A =>
-                (PMF.uniformOfFintype (Fin m → ZMod q)).bind fun v =>
-                  eval (distinguisher (publicMatrix A (s + s') v))) =
-                uniformLaw distinguisher := by
-            rw [uniformLaw, ← uniform_bind_publicMatrix (s + s')]
-            simp only [PMF.bind_bind, PMF.pure_bind]
-          simp only [PMF.bind_const, h]
+  · simp_rw [fun s' e => lweSelfReduce_real distinguisher (s + s') e j (g + s' j) (by simp [hg]),
+      realLaw, publicMatrixLaw, pmf_norm]
+    relabel_uniform (Equiv.addLeft s)
+    pmf_swap
+  · simp_rw [fun s' e => lweSelfReduce_ideal distinguisher (s + s') e j (g + s' j)
+      (by simpa [add_comm] using hg)]
+    drop_uniform with s'
+    rw [uniformLaw, ← uniform_bind_publicMatrix (s + s')]
+    simp only [pmf_norm]
 
 /-! ### Independent blocks -/
 

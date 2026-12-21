@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Computational.LWE.Decoding
 public import CslibFrontier.Crypto.Computational.LWE.KeyGen
-public import CslibFrontier.Crypto.Game.Statistical
-public import CslibFrontier.Probability.BitString.SubsetSum.Matrix
+public import CslibFrontier.Crypto.Game.Statistical -- shake: keep
+import CslibFrontier.Probability.BitString.SubsetSum.Matrix
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.UniformRelabel
 
@@ -155,13 +155,9 @@ theorem natAbs_noise_le {m β η : ℕ} (e x : Fin m → ℤ) (x₀ : ℤ)
     (he : ∀ i, (e i).natAbs ≤ β) (hx : ∀ i, (x i).natAbs ≤ η) (hx₀ : x₀.natAbs ≤ η) :
     (noise e x x₀).natAbs ≤ m * (β * η) + η := by
   refine (Int.natAbs_sub_le _ _).trans ?_
-  have hsum : (∑ i, e i * x i).natAbs ≤ m * (β * η) := by
-    refine (Int.natAbs_sum_le _ _).trans ?_
-    calc ∑ i, (e i * x i).natAbs ≤ ∑ _i : Fin m, β * η :=
-          Finset.sum_le_sum fun i _ => by
-            rw [Int.natAbs_mul]
-            exact Nat.mul_le_mul (he i) (hx i)
-      _ = m * (β * η) := by simp
+  have hsum : (∑ i, e i * x i).natAbs ≤ m * (β * η) := (Int.natAbs_sum_le _ _).trans <| by
+    simpa using Finset.sum_le_sum (s := Finset.univ) fun i _ =>
+      (Int.natAbs_mul (e i) (x i)).le.trans (Nat.mul_le_mul (he i) (hx i))
   omega
 
 /-- Zero decryption error under the strict margin `4 * (m * (β * η) + η) < 2 ^ w`. -/
@@ -212,8 +208,7 @@ theorem keyGen_encrypt_correct {n m w η : ℕ} (hw : 0 < w) (hmargin : 4 * (m *
     decrypt keys.2 c = μ := by
   obtain ⟨hpk, he⟩ := mem_support_keyGen hkeys
   obtain ⟨s, x, x₀, hx, hx₀, rfl⟩ := mem_support_encrypt hc
-  rw [hpk]
-  exact decrypt_encryptWithCoins _ _ μ s x x₀ hw he hx hx₀ (by simpa using hmargin)
+  exact hpk ▸ decrypt_encryptWithCoins _ _ μ s x x₀ hw he hx hx₀ (by simpa using hmargin)
 
 /-- The public key of a uniform binary secret is statistically close to uniform. -/
 theorem dist_keyGen_uniform_le (n m w : ℕ) :
@@ -221,42 +216,36 @@ theorem dist_keyGen_uniform_le (n m w : ℕ) :
         (PMF.uniformOfFintype (PublicKey n m w)) ≤
       Real.sqrt ((2 : ℝ) ^ (w * n) / (2 : ℝ) ^ m) / 2 := by
   classical
-  let rowEquiv (k : ℕ) (α : Type) : (Fin k → α) ≃ Matrix (Fin 1) (Fin k) α :=
-    (Equiv.funUnique (Fin 1) (Fin k → α)).symm.trans Matrix.of
-  let pkEquiv :
-      (Matrix (Fin m) (Fin n) (ZMod (2 ^ w)) × Matrix (Fin 1) (Fin n) (ZMod (2 ^ w))) ≃
-        PublicKey n m w :=
-    { toFun := fun p => ⟨p.1, p.2 0⟩
-      invFun := fun pk => (pk.matrix, rowEquiv n (ZMod (2 ^ w)) pk.syndrome)
-      left_inv := fun p => by
-        ext i j
-        · rfl
-        · simp [rowEquiv, Fin.eq_zero i]
-      right_inv := fun _ => by ext <;> rfl }
-  let cont : Matrix (Fin m) (Fin n) (ZMod (2 ^ w)) →
-      Matrix (Fin 1) (Fin n) (ZMod (2 ^ w)) → PMF (PublicKey n m w) :=
-    fun A r => PMF.pure ⟨A, r 0⟩
-  have hL : (ProbComp.eval (keyGen n m w)).map Prod.fst =
-      (PMF.uniformOfFintype (Matrix (Fin m) (Fin n) (ZMod (2 ^ w)))).bind fun A =>
-        (PMF.uniformOfFintype (Matrix (Fin 1) (Fin m) Bool)).bind fun r =>
-          cont A (r.map (fun bit => (bit.toNat : ZMod (2 ^ w))) * A) := by
-    simp only [keyGen, ProbComp.eval_bind, ProbComp.eval_pure, LWE.eval_sampleMatrix,
+  refine le_of_eq_of_le (congr (congrArg dist ?_) ?_) (by
+    simpa [pow_mul] using BitString.SubsetSum.dist_bind_mul_le (q := 2 ^ w) (m := m) (d := n)
+      (Rows := Fin 1) fun A r => PMF.pure (⟨A, r 0⟩ : PublicKey n m w))
+  · simp only [keyGen, ProbComp.eval_bind, ProbComp.eval_pure, LWE.eval_sampleMatrix,
       ProbComp.eval_replicateFin, ProbComp.eval_uniform, PMF.pi_uniformOfFintype, PMF.map_bind,
       PMF.pure_map]
     congr 1 with A : 1
-    relabel_uniform (rowEquiv m Bool) with b
-    refine congrArg PMF.pure (PublicKey.ext rfl ?_)
-    funext j
-    simp only [publicKeyOf, castVector, Matrix.mul_apply, Matrix.vecMul, dotProduct,
-      Int.cast_natCast, Matrix.map_apply]
-    rfl
-  have hR : PMF.uniformOfFintype (PublicKey n m w) =
-      (PMF.uniformOfFintype (Matrix (Fin m) (Fin n) (ZMod (2 ^ w)))).bind fun A =>
-        (PMF.uniformOfFintype (Matrix (Fin 1) (Fin n) (ZMod (2 ^ w)))).bind (cont A) := by
-    relabel_uniform pkEquiv
-  rw [hL, hR]
-  simpa [pow_mul] using
-    BitString.SubsetSum.dist_bind_mul_le (q := 2 ^ w) (m := m) (d := n) (Rows := Fin 1) cont
+    relabel_uniform (Equiv.funUnique (Fin 1) (Fin m → Bool)).symm with b
+    exact congrArg PMF.pure (PublicKey.ext rfl (funext fun j => by
+      simp [publicKeyOf, castVector, Matrix.mul_apply, Matrix.vecMul, dotProduct,
+        Matrix.map, uniqueElim]))
+  · relabel_uniform (Equiv.mk
+      (fun p : Matrix (Fin m) (Fin n) (ZMod (2 ^ w)) × Matrix (Fin 1) (Fin n) (ZMod (2 ^ w)) =>
+        (⟨p.1, p.2 0⟩ : PublicKey n m w))
+      (fun pk => (pk.matrix, fun _ => pk.syndrome))
+      (fun p => Prod.ext rfl (funext fun i => by rw [Fin.eq_zero i])) fun _ => rfl)
+
+private def publicKeyProdEquiv (n m w : ℕ) :
+    (Matrix (Fin m) (Fin n) (ZMod (2 ^ w)) × (Fin n → ZMod (2 ^ w))) ≃ PublicKey n m w :=
+  ⟨fun p => ⟨p.1, p.2⟩, fun pk => (pk.matrix, pk.syndrome), fun _ => rfl, fun _ => rfl⟩
+
+private def splitMatrixEquiv (m n w : ℕ) :
+    Matrix (Fin (m + 1)) (Fin n) (ZMod (2 ^ w)) ≃
+      Matrix (Fin m) (Fin n) (ZMod (2 ^ w)) × (Fin n → ZMod (2 ^ w)) :=
+  ⟨fun B => (fun i j => B i.succ j, fun j => B 0 j),
+    fun p => Matrix.of (Fin.cons p.2 p.1),
+    fun B => by
+      ext i j
+      exact Fin.cases rfl (fun _ => rfl) i,
+    fun _ => rfl⟩
 
 /-- Splitting the top row `(0, ·)` of a uniform `(m + 1) × n` matrix recovers a uniform
 `PublicKey n m w`. -/
@@ -264,15 +253,7 @@ theorem uniform_split_publicKey {m n w : ℕ} :
     (PMF.uniformOfFintype (Matrix (Fin (m + 1)) (Fin n) (ZMod (2 ^ w)))).map
       (fun B => (⟨fun i j => B i.succ j, fun j => B 0 j⟩ : PublicKey n m w)) =
         PMF.uniformOfFintype (PublicKey n m w) := by
-  relabel_uniform (fun (B : Matrix (Fin (m + 1)) (Fin n) (ZMod (2 ^ w))) =>
-    (⟨fun i j => B i.succ j, fun j => B 0 j⟩ : PublicKey n m w))
-  · intro B₁ B₂ h
-    ext i j
-    refine Fin.cases (congrFun (congrArg PublicKey.syndrome h) j)
-      (fun k => congrFun (congrFun (congrArg PublicKey.matrix h) k) j) i
-  · simp only [Fintype.ofEquiv_card, Fintype.card_prod]
-    rw [Fintype.card_congr Matrix.of.symm, Fintype.card_congr Matrix.of.symm]
-    simp [pow_succ]
+  relabel_uniform ((splitMatrixEquiv m n w).trans (publicKeyProdEquiv n m w))
 
 /-- Continuation form of `uniform_split_publicKey` splitting row `0` from rows `1..m`. -/
 theorem uniform_split_publicKey_bind {m n w : ℕ} {α : Type}
@@ -281,25 +262,7 @@ theorem uniform_split_publicKey_bind {m n w : ℕ} {α : Type}
         (fun B => f (fun i j => B i.succ j) (fun j => B 0 j)) =
       (PMF.uniformOfFintype (Matrix (Fin m) (Fin n) (ZMod (2 ^ w)))).bind fun A =>
         (PMF.uniformOfFintype (Fin n → ZMod (2 ^ w))).bind fun u => f A u := by
-  have h :
-      (PMF.uniformOfFintype (Matrix (Fin (m + 1)) (Fin n) (ZMod (2 ^ w)))).bind
-          (fun B => f (fun i j => B i.succ j) (fun j => B 0 j)) =
-        (PMF.uniformOfFintype (PublicKey n m w)).bind fun pk => f pk.matrix pk.syndrome := by
-    rw [← uniform_split_publicKey, PMF.bind_map]
-    rfl
-  rw [h]
-  let ePK : (Matrix (Fin m) (Fin n) (ZMod (2 ^ w)) × (Fin n → ZMod (2 ^ w))) ≃
-      PublicKey n m w :=
-    ⟨fun p => ⟨p.1, p.2⟩, fun pk => (pk.matrix, pk.syndrome), fun _ => rfl, fun _ => rfl⟩
-  have heq :
-      PMF.uniformOfFintype (PublicKey n m w) =
-        (PMF.uniformOfFintype (Matrix (Fin m) (Fin n) (ZMod (2 ^ w)))).bind fun A =>
-          (PMF.uniformOfFintype (Fin n → ZMod (2 ^ w))).map fun u =>
-            (⟨A, u⟩ : PublicKey n m w) := by
-    symm
-    relabel_uniform ePK
-  rw [heq, PMF.bind_bind]
-  simp only [PMF.bind_map, Function.comp_def]
+  relabel_uniform (splitMatrixEquiv m n w)
 
 /-- Combining a uniform `PublicKey n m w` and uniform `Ciphertext m w` produces a uniform
 `(m + 1) × (n + 1)` matrix. -/
@@ -310,18 +273,15 @@ theorem uniform_split_lweMatrix {m n w : ℕ} :
           (fun i => Fin.cons (c.vector i) (pk.matrix i))) :
             Matrix (Fin (m + 1)) (Fin (n + 1)) (ZMod (2 ^ w)))) =
       PMF.uniformOfFintype (Matrix (Fin (m + 1)) (Fin (n + 1)) (ZMod (2 ^ w))) := by
-  relabel_uniform
-    (Equiv.mk
-      (fun p : PublicKey n m w × Ciphertext m w =>
-        Matrix.of (Fin.cons (Fin.cons p.2.scalar p.1.syndrome)
-          (fun i => Fin.cons (p.2.vector i) (p.1.matrix i))))
-      (fun M => (⟨fun i j => M i.succ j.succ, fun j => M 0 j.succ⟩,
-        ⟨fun i => M i.succ 0, M 0 0⟩))
-      (fun ⟨⟨_, _⟩, ⟨_, _⟩⟩ => by ext <;> simp)
-      (fun M => by
-        ext i j
-        refine Fin.cases (Fin.cases rfl (fun _ => rfl) j)
-          (fun _ => Fin.cases rfl (fun _ => rfl) j) i))
+  relabel_uniform (Equiv.mk
+    (fun p : PublicKey n m w × Ciphertext m w =>
+      Matrix.of (Fin.cons (Fin.cons p.2.scalar p.1.syndrome)
+        (fun i => Fin.cons (p.2.vector i) (p.1.matrix i))))
+    (fun M => (⟨fun i j => M i.succ j.succ, fun j => M 0 j.succ⟩, ⟨fun i => M i.succ 0, M 0 0⟩))
+    (fun ⟨⟨_, _⟩, ⟨_, _⟩⟩ => rfl)
+    fun M => by
+      ext i j
+      exact Fin.cases (Fin.cases rfl (fun _ => rfl) j) (fun _ => Fin.cases rfl (fun _ => rfl) j) i)
 
 /-- Uncurried `(A, uSlot)` form of `uniform_split_lweMatrix`. -/
 theorem uniform_split_lweMatrix_pair {m n w : ℕ} :
@@ -332,14 +292,8 @@ theorem uniform_split_lweMatrix_pair {m n w : ℕ} :
             (fun i => Fin.cons (c.vector i) (A i))) :
               Matrix (Fin (m + 1)) (Fin (n + 1)) (ZMod (2 ^ w)))) =
       PMF.uniformOfFintype (Matrix (Fin (m + 1)) (Fin (n + 1)) (ZMod (2 ^ w))) := by
-  let e :
-      ((Matrix (Fin m) (Fin n) (ZMod (2 ^ w)) × (Fin n → ZMod (2 ^ w))) × Ciphertext m w) ≃
-        PublicKey n m w × Ciphertext m w :=
-    ⟨fun ((A, uSlot), c) => (⟨A, uSlot⟩, c), fun (pk, c) => ((pk.matrix, pk.syndrome), c),
-      fun ⟨⟨_, _⟩, _⟩ => rfl, fun ⟨_, _⟩ => rfl⟩
   rw [← uniform_split_lweMatrix (m := m) (n := n) (w := w)]
-  symm
-  relabel_uniform e
+  relabel_uniform ((publicKeyProdEquiv n m w).prodCongr (Equiv.refl _))
 
 /-! ### Preimage-sampleable trapdoors -/
 

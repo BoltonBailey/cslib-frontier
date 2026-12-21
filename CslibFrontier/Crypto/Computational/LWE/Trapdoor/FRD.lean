@@ -100,10 +100,8 @@ private noncomputable def companionHom (hf : f.Monic) (hn : f.natDegree = n) :
   (Matrix.reindexAlgEquiv (ZMod 2) (ZMod 2) (finCongr hn)).toAlgHom.comp
     (Algebra.leftMulMatrix (AdjoinRoot.powerBasis' hf).basis)
 
-private theorem companionMod2_eq (hf : f.Monic) (hn : f.natDegree = n) :
-    companionMod2 f n = companionHom hf hn (AdjoinRoot.root f) := by
-  rw [companionMod2, dite_eq_left ⟨hf, hn⟩]
-  rfl
+private theorem monic_of_ne_zero {f : (ZMod 2)[X]} (hf : f ≠ 0) : f.Monic :=
+  (by decide : ∀ c : ZMod 2, c ≠ 0 → c = 1) _ (leadingCoeff_ne_zero.2 hf)
 
 /-- Left multiplication by `AdjoinRoot.root f` in `AdjoinRoot.powerBasis' hf` is the companion
 matrix of `f` over any commutative ring `R`. -/
@@ -114,19 +112,11 @@ theorem leftMulMatrix_adjoinRoot_root {R : Type*} [CommRing R] {f : R[X]} (hf : 
         else if i.val = j.val + 1 then 1 else 0 := by
   cases subsingleton_or_nontrivial R
   · exact Subsingleton.elim _ _
-  have hmin : (AdjoinRoot.powerBasis' hf).minpolyGen = f := by
-    set pb := AdjoinRoot.powerBasis' hf
-    by_contra hne
-    have hlt : (f - pb.minpolyGen).degree < pb.dim := by
-      rw [AdjoinRoot.powerBasis'_dim, ← Polynomial.degree_eq_natDegree hf.ne_zero]
-      exact Polynomial.degree_sub_lt_left (by
-          rw [pb.degree_minpolyGen, AdjoinRoot.powerBasis'_dim,
-            Polynomial.degree_eq_natDegree hf.ne_zero])
-        hf.ne_zero (by rw [hf.leadingCoeff, pb.minpolyGen_monic.leadingCoeff])
-    have hroot : Polynomial.aeval pb.gen (f - pb.minpolyGen) = 0 := by
-      rw [map_sub, pb.aeval_minpolyGen, AdjoinRoot.powerBasis'_gen, AdjoinRoot.aeval_eq,
-        AdjoinRoot.mk_self, sub_zero]
-    exact (pb.dim_le_degree_of_root (sub_ne_zero.mpr (Ne.symm hne)) hroot).not_gt hlt
+  have hmin := eq_of_monic_of_dvd_of_natDegree_le hf (AdjoinRoot.powerBasis' hf).minpolyGen_monic
+    (AdjoinRoot.mk_eq_zero.mp (by
+      simpa only [AdjoinRoot.powerBasis'_gen, AdjoinRoot.aeval_eq] using
+        (AdjoinRoot.powerBasis' hf).aeval_minpolyGen))
+    (AdjoinRoot.powerBasis' hf).natDegree_minpolyGen.le
   simpa only [AdjoinRoot.powerBasis'_gen, hmin] using (AdjoinRoot.powerBasis' hf).leftMulMatrix
 
 /-- Explicit companion-matrix power sum for `frdMatrix w f u` when `f.natDegree = n`. -/
@@ -136,76 +126,47 @@ theorem frdMatrix_eq_sum_pow (hn : f.natDegree = n) (u : Fin n → ZMod 2) :
         (Matrix.of fun r c : Fin n =>
           if c.val + 1 = n then ((f.coeff r.val).val : ZMod (2 ^ w))
           else if r.val = c.val + 1 then 1 else 0) ^ (i : ℕ) := by
-  by_cases hn0 : n = 0
-  · subst hn0
-    exact Subsingleton.elim _ _
-  have hf : f.Monic :=
-    (by decide : ∀ c : ZMod 2, c ≠ 0 → c = 1) _ (Polynomial.leadingCoeff_ne_zero.2 fun h =>
-      hn0 (by rw [← hn, h, natDegree_zero]))
-  have hC : companionLift w f n = Matrix.of fun r c : Fin n =>
-      if c.val + 1 = n then ((f.coeff r.val).val : ZMod (2 ^ w))
-      else if r.val = c.val + 1 then 1 else 0 := by
-    subst hn
-    ext r c
-    rw [companionLift, Matrix.map_apply, companionMod2, dite_eq_left ⟨hf, rfl⟩]
-    change liftMod2 w (Algebra.leftMulMatrix (AdjoinRoot.powerBasis' hf).basis
-      (AdjoinRoot.root f) (finCongr (AdjoinRoot.powerBasis'_dim hf).symm r)
-      (finCongr (AdjoinRoot.powerBasis'_dim hf).symm c)) = _
-    rw [leftMulMatrix_adjoinRoot_root hf]
-    simp only [Matrix.of_apply, AdjoinRoot.powerBasis'_dim, finCongr_apply, Fin.val_cast,
-      CharTwo.neg_eq]
-    split_ifs <;> simp only [liftMod2, ZMod.val_one, Nat.cast_one, ZMod.val_zero, Nat.cast_zero]
-  rw [frdMatrix, hC]
-  rfl
+  rcases eq_or_ne n 0 with rfl | hn0
+  · exact Subsingleton.elim _ _
+  have hf : f.Monic := monic_of_ne_zero fun h => hn0 (by rw [← hn, h, natDegree_zero])
+  subst hn
+  refine Finset.sum_congr rfl fun i _ => congrArg (liftMod2 w (u i) • · ^ (i : ℕ)) ?_
+  ext r c
+  rw [companionLift, companionMod2, dite_eq_left (⟨hf, rfl⟩ : f.Monic ∧ f.natDegree = f.natDegree)]
+  change liftMod2 w (Algebra.leftMulMatrix (AdjoinRoot.powerBasis' hf).basis (AdjoinRoot.root f)
+    ⟨r.val, r.isLt⟩ ⟨c.val, c.isLt⟩) = _
+  rw [leftMulMatrix_adjoinRoot_root hf]
+  simp only [Matrix.of_apply, AdjoinRoot.powerBasis'_dim, CharTwo.neg_eq]
+  split_ifs <;> simp [liftMod2, ZMod.val_one]
 
 /-- The zero tag is encoded by the zero matrix. -/
 @[simp] theorem frdMatrix_zero : frdMatrix w f (0 : Fin n → ZMod 2) = 0 := by
-  simp only [frdMatrix, Pi.zero_apply, liftMod2, ZMod.val_zero, Nat.cast_zero, zero_smul,
-    Finset.sum_const_zero]
-
-private theorem castHom_liftMod2 (hw : 1 ≤ w) (x : ZMod 2) :
-    ZMod.castHom (dvd_pow_self 2 (by omega : w ≠ 0)) (ZMod 2) (liftMod2 w x) = x := by
-  simp [liftMod2]
-
-private theorem isUnit_of_isUnit_castHom (hw : 1 ≤ w) (d : ZMod (2 ^ w))
-    (hd : IsUnit (ZMod.castHom (dvd_pow_self 2 (by omega : w ≠ 0)) (ZMod 2) d)) : IsUnit d := by
-  rw [← ZMod.natCast_zmod_val d] at hd ⊢
-  rw [map_natCast] at hd
-  rw [ZMod.isUnit_natCast_iff_not_dvd_pow Nat.prime_two (by omega)]
-  rw [isUnit_iff_ne_zero, Ne, ZMod.natCast_eq_zero_iff] at hd
-  exact hd
+  simp [frdMatrix, liftMod2]
 
 private theorem sum_smul_root_pow_ne_zero (hf : f.Monic) {c : Fin f.natDegree → ZMod 2}
     (hc : c ≠ 0) :
-    ∑ i : Fin f.natDegree, c i • AdjoinRoot.root f ^ (i : ℕ) ≠ 0 := by
-  intro h
-  apply hc
-  have hli := (AdjoinRoot.powerBasis' hf).basis.linearIndependent
-  rw [Fintype.linearIndependent_iff] at hli
-  funext i
-  refine hli c (Eq.trans (Finset.sum_congr rfl fun j _ => ?_) h) i
-  rw [(AdjoinRoot.powerBasis' hf).basis_eq_pow]
-  rfl
-
-private theorem map_frdMatrix (hw : 1 ≤ w) (u : Fin n → ZMod 2) :
-    (ZMod.castHom (dvd_pow_self 2 (by omega : w ≠ 0)) (ZMod 2)).mapMatrix (frdMatrix w f u) =
-      ∑ i : Fin n, u i • companionMod2 f n ^ (i : ℕ) := by
-  set φ := ZMod.castHom (dvd_pow_self 2 (by omega : w ≠ 0)) (ZMod 2)
-  have hC : φ.mapMatrix (companionLift w f n) = companionMod2 f n := by
-    ext i j; simp [companionLift, φ, castHom_liftMod2 hw]
-  rw [frdMatrix, map_sum]
-  refine Finset.sum_congr rfl fun i _ => ?_
-  rw [RingHom.mapMatrix_apply, Matrix.map_smul' _ _ _ (map_mul φ), ← RingHom.mapMatrix_apply,
-    map_pow, hC, castHom_liftMod2 hw]
+    ∑ i : Fin f.natDegree, c i • AdjoinRoot.root f ^ (i : ℕ) ≠ 0 :=
+  fun h => hc <| funext <| Fintype.linearIndependent_iff.mp
+    (AdjoinRoot.powerBasis' hf).basis.linearIndependent c <| by
+      simp_rw [(AdjoinRoot.powerBasis' hf).basis_eq_pow]
+      exact h
 
 private theorem map_frdMatrix_sub_eq_companionHom {f : (ZMod 2)[X]} (hf : f.Monic)
     (hw : 1 ≤ w) (u v : Fin f.natDegree → ZMod 2) :
     (ZMod.castHom (dvd_pow_self 2 (by omega : w ≠ 0)) (ZMod 2)).mapMatrix
         (frdMatrix w f u - frdMatrix w f v) =
       companionHom hf rfl (∑ i, (u - v) i • AdjoinRoot.root f ^ (i : ℕ)) := by
-  rw [map_sub, map_frdMatrix hw, map_frdMatrix hw, ← Finset.sum_sub_distrib, map_sum]
-  refine Finset.sum_congr rfl fun i _ => ?_
-  rw [map_smul, map_pow, ← companionMod2_eq hf rfl, Pi.sub_apply, sub_smul]
+  have hC : (ZMod.castHom (dvd_pow_self 2 (by omega : w ≠ 0)) (ZMod 2)).mapMatrix
+      (companionLift w f f.natDegree) = companionHom hf rfl (AdjoinRoot.root f) := by
+    ext i j
+    change ZMod.castHom (dvd_pow_self 2 (by omega : w ≠ 0)) (ZMod 2)
+      (liftMod2 w (companionMod2 f f.natDegree i j)) = _
+    simp only [companionMod2, hf, and_self, ↓reduceDIte, liftMod2, map_natCast,
+      ZMod.natCast_zmod_val]
+    rfl
+  simp only [frdMatrix, liftMod2, Nat.cast_smul_eq_nsmul, map_sub, map_sum, map_nsmul, map_pow,
+    hC, ← Finset.sum_sub_distrib, map_smul, Pi.sub_apply, sub_smul]
+  simp only [← Nat.cast_smul_eq_nsmul (ZMod 2), ZMod.natCast_zmod_val]
 
 /-- Unit-difference (FRD) property ([MicciancioPeikert2012], Sections 6.1 and 6.3, pp. 30 and 35
 in IACR ePrint 2011/501, specialized to `q = 2 ^ w`): distinct tags `u ≠ v` have encodings with
@@ -214,18 +175,17 @@ invertible difference over `ZMod (2 ^ w)` whenever `f` is irreducible over `ZMod
 theorem frdMatrix_sub_isUnit (hirr : Irreducible f) (hn : f.natDegree = n)
     {u v : Fin n → ZMod 2} (huv : u ≠ v) :
     IsUnit (frdMatrix w f u - frdMatrix w f v) := by
-  by_cases hw0 : w = 0
-  · subst hw0
-    have : Subsingleton (ZMod (2 ^ 0)) := by rw [pow_zero]; infer_instance
+  rcases eq_or_ne w 0 with rfl | hw0
+  · have : Subsingleton (ZMod (2 ^ 0)) := pow_zero 2 ▸ inferInstance
     exact isUnit_of_subsingleton _
-  have hw : 1 ≤ w := Nat.pos_of_ne_zero hw0
-  have hf : f.Monic :=
-    (by decide : ∀ c : ZMod 2, c ≠ 0 → c = 1) _ (Polynomial.leadingCoeff_ne_zero.2 hirr.ne_zero)
   subst hn
+  have hf := monic_of_ne_zero hirr.ne_zero
   have := Fact.mk hirr
-  rw [Matrix.isUnit_iff_isUnit_det]
-  apply isUnit_of_isUnit_castHom hw
-  rw [RingHom.map_det, ← Matrix.isUnit_iff_isUnit_det, map_frdMatrix_sub_eq_companionHom hf hw]
+  rw [Matrix.isUnit_iff_isUnit_det, ← ZMod.natCast_zmod_val (Matrix.det _),
+    ZMod.isUnit_natCast_iff_not_dvd_pow Nat.prime_two (Nat.pos_of_ne_zero hw0),
+    ← ZMod.natCast_eq_zero_iff, ← map_natCast (ZMod.castHom (dvd_pow_self 2 hw0) (ZMod 2)),
+    ZMod.natCast_zmod_val, RingHom.map_det, ← ne_eq, ← isUnit_iff_ne_zero,
+    ← Matrix.isUnit_iff_isUnit_det, map_frdMatrix_sub_eq_companionHom hf (Nat.pos_of_ne_zero hw0)]
   exact (isUnit_iff_ne_zero.mpr (sum_smul_root_pow_ne_zero hf (sub_ne_zero.mpr huv))).map _
 
 /-- A nonzero tag `u ≠ 0` has an invertible FRD encoding over `ZMod (2 ^ w)`. -/
@@ -240,42 +200,22 @@ theorem frdMatrix_sub_mul_pow_two_sub_two_mod2 (hirr : Irreducible f) (hn : f.na
     let φ := ZMod.castHom (dvd_pow_self 2 (by omega : w ≠ 0)) (ZMod 2)
     let A := φ.mapMatrix (frdMatrix w f u - frdMatrix w f v)
     A * A ^ (2 ^ n - 2) = 1 := by
-  have hf : f.Monic :=
-    (by decide : ∀ c : ZMod 2, c ≠ 0 → c = 1) _ (Polynomial.leadingCoeff_ne_zero.2 hirr.ne_zero)
   subst hn
+  have hf := monic_of_ne_zero hirr.ne_zero
   have := Fact.mk hirr
-  let _ : Fintype (AdjoinRoot f) :=
-    Fintype.ofEquiv (Fin f.natDegree → ZMod 2)
-      (AdjoinRoot.powerBasis' hf).basis.equivFun.symm.toEquiv
-  set x : AdjoinRoot f := ∑ i, (u - v) i • AdjoinRoot.root f ^ (i : ℕ)
-  have hx : x ≠ 0 := sum_smul_root_pow_ne_zero hf (sub_ne_zero.mpr huv)
+  let _ := Fintype.ofEquiv _ (AdjoinRoot.powerBasis' hf).basis.equivFun.symm.toEquiv
   have hcard : Fintype.card (AdjoinRoot f) = 2 ^ f.natDegree := by
-    let e := (AdjoinRoot.powerBasis' hf).basis.equivFun
-    rw [Fintype.card_congr e.toEquiv, Fintype.card_fun, ZMod.card, Fintype.card_fin,
-      AdjoinRoot.powerBasis'_dim]
-  have hfermat : x ^ (2 ^ f.natDegree - 1) = 1 := by
-    rw [← hcard]
-    exact FiniteField.pow_card_sub_one_eq_one x hx
-  have hdeg : 1 ≤ f.natDegree := hirr.natDegree_pos
-  have hpow2 : 2 ≤ 2 ^ f.natDegree := by
-    calc 2 = 2 ^ 1 := (pow_one 2).symm
-      _ ≤ 2 ^ f.natDegree := Nat.pow_le_pow_right (by norm_num) hdeg
-  have hmul : x * x ^ (2 ^ f.natDegree - 2) = 1 := by
-    rw [← pow_succ', show (2 ^ f.natDegree - 2) + 1 = 2 ^ f.natDegree - 1 by omega, hfermat]
-  dsimp only
-  rw [map_frdMatrix_sub_eq_companionHom hf hw, ← map_pow, ← map_mul, hmul, map_one]
+    simp [Fintype.card_congr (AdjoinRoot.powerBasis' hf).basis.equivFun.toEquiv]
+  have hpow2 : 2 ≤ 2 ^ f.natDegree := Nat.le_self_pow hirr.natDegree_pos.ne' 2
+  simp only [map_frdMatrix_sub_eq_companionHom hf hw, ← map_pow, ← map_mul, ← pow_succ',
+    show 2 ^ f.natDegree - 2 + 1 = Fintype.card (AdjoinRoot f) - 1 by omega,
+    FiniteField.pow_card_sub_one_eq_one _ (sum_smul_root_pow_ne_zero hf (sub_ne_zero.mpr huv)),
+    map_one]
 
 /-- One quadratic Newton–Hensel matrix inversion step `Y ↦ Y * (2 - H * Y)` over `ZMod (2 ^ w)`. -/
 @[expose] def henselStep (H Y : Matrix (Fin n) (Fin n) (ZMod (2 ^ w))) :
     Matrix (Fin n) (Fin n) (ZMod (2 ^ w)) :=
   Y * (2 - H * Y)
-
-private theorem one_sub_mul_henselStep (H Y : Matrix (Fin n) (Fin n) (ZMod (2 ^ w))) :
-    1 - H * henselStep H Y = (1 - H * Y) ^ 2 := by
-  rw [henselStep, show (2 : Matrix (Fin n) (Fin n) (ZMod (2 ^ w))) = 1 + 1 from
-    one_add_one_eq_two.symm]
-  simp only [sq, mul_add, mul_sub, sub_mul, mul_one, one_mul, mul_assoc]
-  abel
 
 private theorem one_sub_mul_henselStep_iterate (H Y₀ : Matrix (Fin n) (Fin n) (ZMod (2 ^ w)))
     (k : ℕ) :
@@ -283,7 +223,9 @@ private theorem one_sub_mul_henselStep_iterate (H Y₀ : Matrix (Fin n) (Fin n) 
   induction k with
   | zero => simp
   | succ k ih =>
-    rw [Function.iterate_succ_apply', one_sub_mul_henselStep, ih, ← pow_mul, ← pow_succ]
+    rw [Function.iterate_succ_apply', pow_succ, pow_mul, ← ih]
+    simp only [henselStep, sq, mul_sub, sub_mul, mul_two, mul_add, mul_one, one_mul, mul_assoc]
+    abel
 
 /-- Quadratic Hensel lifting over `ZMod (2 ^ w)`: if `H * Y₀ ≡ 1 (mod 2)` (vacuous when `w = 0`),
 then `w` iterations of `henselStep H` produce an exact right inverse `H * Y_w = 1` over
@@ -292,41 +234,22 @@ theorem mul_henselStep_iterate_eq_one (H Y₀ : Matrix (Fin n) (Fin n) (ZMod (2 
     (hmod2 : ∀ hw : 1 ≤ w,
       (ZMod.castHom (dvd_pow_self 2 (by omega : w ≠ 0)) (ZMod 2)).mapMatrix (H * Y₀) = 1) :
     H * (henselStep H)^[w] Y₀ = 1 := by
-  by_cases hw0 : w = 0
-  · subst hw0
-    have : Subsingleton (ZMod (2 ^ 0)) := by
-      rw [pow_zero]
-      infer_instance
+  rcases eq_or_ne w 0 with rfl | hw0
+  · have : Subsingleton (ZMod (2 ^ 0)) := pow_zero 2 ▸ inferInstance
     exact Subsingleton.elim _ _
-  have hw : 1 ≤ w := Nat.pos_of_ne_zero hw0
-  set φ := ZMod.castHom (dvd_pow_self 2 hw0) (ZMod 2)
-  set E : Matrix (Fin n) (Fin n) (ZMod (2 ^ w)) := 1 - H * Y₀
-  have hEmod2 : φ.mapMatrix E = 0 := by
-    rw [show E = 1 - H * Y₀ from rfl, map_sub, map_one, hmod2 hw, sub_self]
-  let M : Matrix (Fin n) (Fin n) (ZMod (2 ^ w)) :=
-    fun i j => (((E i j).val / 2 : ℕ) : ZMod (2 ^ w))
-  have hEeq : E = (2 : ZMod (2 ^ w)) • M := by
+  have hE : (ZMod.castHom (dvd_pow_self 2 hw0) (ZMod 2)).mapMatrix (1 - H * Y₀) = 0 := by
+    rw [map_sub, map_one, hmod2 (Nat.pos_of_ne_zero hw0), sub_self]
+  have hEeq : 1 - H * Y₀ = (2 : ZMod (2 ^ w)) •
+      Matrix.of fun i j => ((((1 - H * Y₀) i j).val / 2 : ℕ) : ZMod (2 ^ w)) := by
     ext i j
-    have h0 : φ (E i j) = 0 := congrFun (congrFun hEmod2 i) j
-    have hval : 2 ∣ (E i j).val := by
-      rw [← ZMod.natCast_zmod_val (E i j), map_natCast, ZMod.natCast_eq_zero_iff] at h0
-      exact h0
-    have hmul : 2 * ((E i j).val / 2) = (E i j).val := Nat.mul_div_cancel' hval
-    have hcast := congrArg (fun k : ℕ => (k : ZMod (2 ^ w))) hmul
-    change E i j = (2 : ZMod (2 ^ w)) * (((E i j).val / 2 : ℕ) : ZMod (2 ^ w))
-    simpa using hcast.symm
-  have h2w : (2 : ZMod (2 ^ w)) ^ w = 0 := by
-    simpa only [Nat.cast_pow, Nat.cast_ofNat] using CharP.cast_eq_zero (ZMod (2 ^ w)) (2 ^ w)
-  have h2pow : (2 : ZMod (2 ^ w)) ^ (2 ^ w) = 0 := by
-    have hsplit : (2 : ZMod (2 ^ w)) ^ (2 ^ w) =
-        (2 : ZMod (2 ^ w)) ^ (2 ^ w - w) * (2 : ZMod (2 ^ w)) ^ w := by
-      rw [← pow_add, Nat.sub_add_cancel Nat.lt_two_pow_self.le]
-    rw [hsplit, h2w, mul_zero]
-  have hzero : 1 - H * (henselStep H)^[w] Y₀ = 0 := by
-    rw [one_sub_mul_henselStep_iterate]
-    change E ^ (2 ^ w) = 0
-    rw [hEeq, smul_pow, h2pow, zero_smul]
-  exact (sub_eq_zero.mp hzero).symm
+    have hval : 2 ∣ ((1 - H * Y₀) i j).val := (ZMod.natCast_eq_zero_iff _ 2).mp <| by
+      simpa [RingHom.mapMatrix_apply] using congrFun (congrFun hE i) j
+    simpa using congrArg (Nat.cast (R := ZMod (2 ^ w))) (Nat.mul_div_cancel' hval).symm
+  refine (sub_eq_zero.mp ?_).symm
+  rw [one_sub_mul_henselStep_iterate, hEeq, smul_pow,
+    show (2 : ZMod (2 ^ w)) ^ (2 ^ w) = 0 by
+      exact_mod_cast (ZMod.natCast_eq_zero_iff _ _).mpr (pow_dvd_pow 2 Nat.lt_two_pow_self.le),
+    zero_smul]
 
 end Theorems
 
