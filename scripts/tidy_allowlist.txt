@@ -4,7 +4,6 @@
 # checked at main cded1fc9. Exact paths only; mixed modules need declaration-level handling.
 CslibFrontier/Computability/Machines/Turing/MultiTape/Combinators/Comp.lean
 CslibFrontier/Computability/Machines/Turing/MultiTape/Combinators/MultiPass.lean
-CslibFrontier/Computability/Machines/Turing/MultiTape/Combinators/StreamFold.lean
 CslibFrontier/Computability/Machines/Turing/MultiTape/Combinators/TidyZeroSpace.lean
 # Bare fixed-machine combinators and supplied-machine conditional assembly, #862:
 # https://github.com/cslib-community/cslib-frontier/issues/862#issuecomment-6408000749
@@ -44,7 +43,6 @@ CslibFrontier/Computability/Machines/Turing/MultiTape/Plumbing/OnWords.lean
 CslibFrontier/Computability/Machines/Turing/MultiTape/Plumbing/OutputToTape.lean
 CslibFrontier/Computability/Machines/Turing/MultiTape/Plumbing/Tidy/Basic.lean
 CslibFrontier/Computability/Machines/Turing/MultiTape/Plumbing/Tidy/Defs.lean
-CslibFrontier/Computability/Machines/Turing/MultiTape/Plumbing/Tidy/Run.lean
 CslibFrontier/Computability/Machines/Turing/MultiTape/Probabilistic/RunsWords.lean
 CslibFrontier/Computability/Machines/Turing/MultiTape/Probabilistic/Tidy.lean
 CslibFrontier/Computability/Machines/Turing/MultiTape/Probabilistic/Tidy/Redirect.lean

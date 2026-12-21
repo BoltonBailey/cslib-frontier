@@ -12,6 +12,7 @@ public import Cslib.Computability.Machines.Turing.MultiTape.Plumbing.ClearWork
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.ReadInput
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.WhileInput
 public import CslibFrontier.Foundations.Data.Fin.Embedding
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelFacts
 import CslibFrontier.Foundations.Data.List.Flatten
 import Mathlib.Data.List.Flatten
 
@@ -35,9 +36,8 @@ time and space in the size of the state and the token only.
   input prefix; `transformsTapesAt_streamLoop` is its empty-prefix case.
 * `Turing.MultiTapeTM.transformsTapesAt_streamLoop_after_of_round`: the same loop induction for
   any machine satisfying the exact one-round specification.
-* `Turing.MultiTapeTM.computesTidily_streamTM_after`: the tidy assembly of `streamTM` from an
-  initializer that may move the input head past a prefix; `computesTidily_streamTM` is the case of
-  an initializer that leaves the input head at the start.
+* `Turing.MultiTapeTM.computesInTimeAndSpace_streamTM_after`: the assembly of `streamTM` from an
+  initializer that may move the input head past a prefix.
 -/
 
 namespace Turing.MultiTapeTM
@@ -368,7 +368,7 @@ public theorem transformsTapesAt_streamLoop (hVN : V ≠ N) (hVF : V ≠ F) (hNF
 /-- Initialize with a phase `I` that may move the input head past a prefix `pre`, run a streaming
 phase from there, emit from its final state and clean up. The phase specifications own the token
 reader, round callbacks and their resource accounting. -/
-public theorem computesTidily_streamTM_after (hVN : V ≠ N) (hVF : V ≠ F) (hNF : N ≠ F)
+public theorem computesInTimeAndSpace_streamTM_after (hVN : V ≠ N) (hVF : V ≠ F) (hNF : N ≠ F)
     (x pre v₀ v₁ em ef : List Bool) {tI sI tLoop sLoop tF sF : ℕ}
     (hI : TransformsTapesAt I (fun inp p ws => inp = x ∧ p.val = 1 ∧ ws = fun _ => [])
       (fun _ _ _ p' ws' e => p'.val = 1 + pre.length ∧
@@ -380,7 +380,7 @@ public theorem computesTidily_streamTM_after (hVN : V ≠ N) (hVF : V ≠ F) (hN
         ws' = Function.update (fun _ => []) V v₁ ∧ e = em) tLoop sLoop)
     (hF : TransformsTapes Fm (fun _ ws => ws = Function.update (fun _ => []) V v₁)
       (fun _ ws ws' e => ws' = ws ∧ e = ef) tF sF) :
-    (streamTM r I E Nm Fm V N F hVN hVF hNF).ComputesTidilyInTimeAndSpace x (em ++ ef)
+    (streamTM r I E Nm Fm V N F hVN hVF hNF).ComputesInTimeAndSpace x (em ++ ef)
       (tI + tLoop + ((tF + 3 * (v₁.length + 1)) + (x.length + 2)))
       (sI + (sLoop + ((sF + (v₁.length + 1 + K)) + K))) := by
   have hI' := hI.imp
@@ -405,29 +405,10 @@ public theorem computesTidily_streamTM_after (hVN : V ≠ N) (hVF : V ≠ F) (hN
     (by rintro _ _ _ _ _ _ ⟨hin, _, rfl⟩ ⟨rfl, hws, he⟩
         exact ⟨hin, rfl, hws, he⟩) le_rfl le_rfl
   have hall := hI'.seq_eq (hloop.seq_eq (hfin.seq_eq hrw))
-  refine (hall.transformsTapes (fun _ _ _ _ _ _ h => Fin.ext h.2.1)).imp
-    (fun _ _ ⟨hin, hws⟩ => ⟨hin, rfl, hws⟩)
-    (fun _ _ _ _ _ ⟨_, _, hws, he⟩ => ⟨hws, by simpa using he⟩) (by omega) (by omega)
-
-/-- Initialize, run a streaming phase, emit from its final state and clean up. The phase
-specification owns the token reader, round callbacks and their resource accounting. This is
-`computesTidily_streamTM_after` with an initializer that leaves the input head at the start. -/
-public theorem computesTidily_streamTM (hVN : V ≠ N) (hVF : V ≠ F) (hNF : N ≠ F)
-    (x v₀ v₁ em ef : List Bool) {tI sI tLoop sLoop tF sF : ℕ}
-    (hI : TransformsTapes I (fun inp ws => inp = x ∧ ws = fun _ => [])
-      (fun _ _ ws' e => ws' = Function.update (fun _ => []) V v₀ ∧ e = []) tI sI)
-    (hloop : TransformsTapesAt (whileInput (streamRound r E Nm V N F hVN hVF hNF))
-      (fun input p ws => input = x ∧ p.val = 1 ∧ ws = Function.update (fun _ => []) V v₀)
-      (fun input _ _ p' ws' e => input = x ∧ p'.val = 1 + x.length ∧
-        ws' = Function.update (fun _ => []) V v₁ ∧ e = em) tLoop sLoop)
-    (hF : TransformsTapes Fm (fun _ ws => ws = Function.update (fun _ => []) V v₁)
-      (fun _ ws ws' e => ws' = ws ∧ e = ef) tF sF) :
-    (streamTM r I E Nm Fm V N F hVN hVF hNF).ComputesTidilyInTimeAndSpace x (em ++ ef)
-      (tI + tLoop + ((tF + 3 * (v₁.length + 1)) + (x.length + 2)))
-      (sI + (sLoop + ((sF + (v₁.length + 1 + K)) + K))) :=
-  computesTidily_streamTM_after hVN hVF hNF x [] v₀ v₁ em ef
-    (hI.transformsTapesAt_eq.imp (fun _ _ _ h => h)
-      (fun _ _ _ _ _ _ _ ⟨_, hp, hws, he⟩ => ⟨hp, hws, he⟩) le_rfl le_rfl) hloop hF
+  exact ComputesTidilyInTimeAndSpace.computesInTimeAndSpace <|
+    (hall.transformsTapes (fun _ _ _ _ _ _ h => Fin.ext h.2.1)).imp
+      (fun _ _ ⟨hin, hws⟩ => ⟨hin, rfl, hws⟩)
+      (fun _ _ _ _ _ ⟨_, _, hws, he⟩ => ⟨hws, by simpa using he⟩) (by omega) (by omega)
 
 end Stream
 

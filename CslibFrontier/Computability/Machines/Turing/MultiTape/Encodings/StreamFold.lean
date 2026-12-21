@@ -14,11 +14,8 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.FramedCallback
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NormalForm
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Tidy.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.SelectTapes
-import CslibFrontier.Foundations.Data.Fin.Embedding
 import CslibFrontier.Foundations.Data.List.Flatten
-import Mathlib.Tactic.Linarith
 
 /-!
 # Streaming folds of computable functions
@@ -437,13 +434,13 @@ public theorem ComputableInTimeAndSpace.streamFold_sum_after {α : Type u} {σ :
     have hb := hsMax x j hj
     dsimp only [C]
     nlinarith [Nat.mul_le_mul_left cn hb, Nat.mul_le_mul_left ce hb]
-  suffices raw : ∃ c, ComputableTidilyInTimeAndSpace g encIn encOut
+  suffices raw : ∃ c, ComputableInTimeAndSpace g encIn encOut
       (fun x => c * (tI x + cf * (tF (streamState (init x) next (elems x) (elems x).length) + 1) +
         (encIn x).length + (∑ j ∈ Finset.range (elems x).length, C * roundCost x j) + lMax x + 1))
       (fun x => c * (sI x + cf * (sF (streamState (init x) next (elems x) (elems x).length) + 1) +
         C * (sMax x + 1) + lMax x + 1)) by
     obtain ⟨c, h⟩ := raw
-    refine ⟨c * (C + cf + 2), h.computableInTimeAndSpace.mono (fun x => ?_) (fun x => ?_)⟩ <;>
+    refine ⟨c * (C + cf + 2), h.mono (fun x => ?_) (fun x => ?_)⟩ <;>
       rw [Nat.mul_assoc] <;> apply Nat.mul_le_mul_left
     · rw [← Finset.mul_sum]
       generalize tI x = a, tF (streamState (init x) next (elems x) (elems x).length) = b,
@@ -488,13 +485,13 @@ public theorem ComputableInTimeAndSpace.streamFold_sum_after {α : Type u} {σ :
     (sMax := sMax x + (cn + 10 * M + 40) * (L + 1)) (lMax := L) ?_ ?_ (hS x) (hA x)
   · simp only [← Finset.mul_sum] at hloop
     rw [← hL x] at hloop
-    have h := computesTidily_streamTM_after (r := r) hVN hVF hNF (encIn x) (pre x)
+    have h := computesInTimeAndSpace_streamTM_after (r := r) hVN hVF hNF (encIn x) (pre x)
       (delimit (encS (init x))) (delimit (encS (st n)))
       (streamEmit next (fun p => encE (emit p)) (init x) l) (encF (finish (st n)))
       hI hloop (hF (st n))
     rw [hg x]
     have hSn : (encS (st n)).length ≤ L := hSj n le_rfl
-    refine h.mono ?_ ?_
+    refine ⟨h.1, h.2.1.mono ?_, h.2.2.mono ?_⟩
     · let T := tI x + tF (st n) + (encIn x).length +
         (∑ j ∈ Finset.range n, roundCost x j) + L + 1
       have hscan : (l.flatMap tok).length ≤ (encIn x).length := by simp [hL x, hl]

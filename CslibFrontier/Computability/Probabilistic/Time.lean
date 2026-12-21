@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Probabilistic.Parameter
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Closed
 import Cslib.Computability.Machines.Turing.MultiTape.Combinators.AlmostConstant
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Tidy.Run
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Composition
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.OutputPrefix
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.QueryTake

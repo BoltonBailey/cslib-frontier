@@ -16,8 +16,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Compositio
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Guess
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.OutputPrefix
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.LinearPrimitives
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Tidy.Run
-import Mathlib.Tactic.Linarith
 
 /-!
 # Native guess-and-verify with explicit clocks
