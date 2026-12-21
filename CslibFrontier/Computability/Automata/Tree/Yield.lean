@@ -148,10 +148,9 @@ theorem RTree.yield_nullary {A : RankedAlphabet.{v}} {T : Type u}
     [Fintype T] [DecidableEq T] {f : A.Symbol} (hf : A.rank f = 0)
     (children : Fin (A.rank f) → RTree (A.withLeaves T)) :
     (RTree.node (A := A.withLeaves T) (Sum.inl f) children).yield = [] := by
-  rw [yield_node]
-  have hnil : (List.ofFn fun i => (children i).yield) = [] :=
-    List.eq_nil_of_length_eq_zero (by simp [hf])
-  rw [hnil, List.flatten_nil]
+  simp only [yield_node, List.flatten_eq_nil_iff, List.mem_ofFn, forall_exists_index,
+    forall_apply_eq_imp_iff]
+  exact fun i => absurd i.isLt (by omega)
 
 /-- If a ranked alphabet `A` has no nullary symbols (`0 < A.rank f` for all `f`), then every
 `ΣX`-tree over `A` and `T` has a nonempty yield. -/
@@ -161,12 +160,8 @@ theorem RTree.yield_ne_nil_of_pos_rank {A : RankedAlphabet.{v}} {T : Type u}
   induction t with
   | node s children ih =>
     cases s with
-    | inr a => simp
-    | inl f =>
-      intro h
-      have h0 : (children ⟨0, hpos f⟩).yield ∈ List.ofFn fun i => (children i).yield :=
-        List.mem_ofFn.mpr ⟨⟨0, hpos f⟩, rfl⟩
-      exact ih ⟨0, hpos f⟩ (List.flatten_eq_nil_iff.mp h _ h0)
+    | inr _ => simp
+    | inl f => simpa [List.flatten_eq_nil_iff] using ⟨⟨0, hpos f⟩, ih ⟨0, hpos f⟩⟩
 
 /-- The word language obtained by taking the yields of all trees in `K` [GecsegSteinby1997]. -/
 @[expose] def yieldLanguage {A : RankedAlphabet.{v}} {T : Type u} [Fintype T] [DecidableEq T]
@@ -185,9 +180,8 @@ private theorem derives_ofFn_flatten {T : Type u} {g : ContextFreeGrammar T} :
       g.Derives (List.ofFn s) ((List.ofFn ws).flatten.map .terminal)
   | 0, _, _, _ => by simp [ContextFreeGrammar.Derives.refl]
   | _ + 1, s, ws, h => by
-    rw [List.ofFn_succ, List.ofFn_succ, List.flatten_cons, List.map_append]
-    exact ContextFreeGrammar.Derives.append (u := [s 0]) (v := List.ofFn fun i => s i.succ)
-      (h 0) (derives_ofFn_flatten (fun i => s i.succ) (fun i => ws i.succ) fun i => h i.succ)
+    simpa [List.ofFn_succ] using (h 0).append
+      (derives_ofFn_flatten (fun i => s i.succ) (fun i => ws i.succ) fun i => h i.succ)
 
 /-- The finite ranked alphabet of productions of a context-free grammar `g`, where each rule
 `r ∈ g.rules` has rank `r.output.length` (so `ε`-rules are nullary operator symbols of rank `0`)
@@ -239,85 +233,13 @@ theorem IsDerivationTree.derives {T : Type u} [Fintype T] [DecidableEq T]
     {t : RTree ((ruleAlphabet g).withLeaves T)} (ht : IsDerivationTree g s t) :
     g.Derives [s] (t.yield.map .terminal) := by
   induction ht with
-  | terminal a _ => exact .refl _
+  | terminal _ _ => exact .refl _
   | rule r children _ ih =>
-    have hprod : g.Produces [.nonterminal r.val.input] r.val.output :=
-      ContextFreeGrammar.produces_nonterminal_iff.mpr ⟨r.val, r.property, rfl, rfl⟩
-    have hch := derives_ofFn_flatten (fun i : Fin r.val.output.length => r.val.output[i])
-      (fun i => (children i).yield) ih
-    have hofFn : (List.ofFn fun i : Fin r.val.output.length => r.val.output[i]) = r.val.output := by
-      refine List.ext_getElem (by simp) fun i h₁ _ => by simp
-    rw [hofFn] at hch
-    exact hprod.trans_derives hch
-
-private inductive DerivationForest {T : Type u} [Fintype T] [DecidableEq T]
-    (g : ContextFreeGrammar T) [DecidableEq g.NT] :
-    List (Symbol T g.NT) → List T → Prop
-  | nil : DerivationForest g [] []
-  | cons {s : Symbol T g.NT} {t : RTree ((ruleAlphabet g).withLeaves T)}
-      (ht : IsDerivationTree g s t) {u : List (Symbol T g.NT)} {w : List T} :
-      DerivationForest g u w → DerivationForest g (s :: u) (t.yield ++ w)
-
-private theorem DerivationForest.of_map_terminal {T : Type u} [Fintype T] [DecidableEq T]
-    {g : ContextFreeGrammar T} [DecidableEq g.NT] (w : List T) :
-    DerivationForest g (w.map .terminal) w := by
-  induction w with
-  | nil => exact .nil
-  | cons a w ih => exact .cons (.terminal a Fin.elim0) ih
-
-private theorem DerivationForest.append {T : Type u} [Fintype T] [DecidableEq T]
-    {g : ContextFreeGrammar T} [DecidableEq g.NT] {u₁ u₂ : List (Symbol T g.NT)}
-    {w₁ w₂ : List T} (h₁ : DerivationForest g u₁ w₁) (h₂ : DerivationForest g u₂ w₂) :
-    DerivationForest g (u₁ ++ u₂) (w₁ ++ w₂) := by
-  induction h₁ with
-  | nil => simpa using h₂
-  | cons ht _ ih =>
-    rw [List.cons_append, List.append_assoc]
-    exact .cons ht ih
-
-private theorem DerivationForest.append_inv {T : Type u} [Fintype T] [DecidableEq T]
-    {g : ContextFreeGrammar T} [DecidableEq g.NT] {u₁ u₂ : List (Symbol T g.NT)} {w : List T}
-    (h : DerivationForest g (u₁ ++ u₂) w) :
-    ∃ w₁ w₂, w = w₁ ++ w₂ ∧ DerivationForest g u₁ w₁ ∧ DerivationForest g u₂ w₂ := by
-  induction u₁ generalizing w with
-  | nil => exact ⟨[], w, rfl, .nil, h⟩
-  | cons s u₁ ih =>
-    cases h with
-    | cons ht h' =>
-      obtain ⟨w₁, w₂, rfl, h₁, h₂⟩ := ih h'
-      exact ⟨_ ++ w₁, w₂, (List.append_assoc _ _ _).symm, .cons ht h₁, h₂⟩
-
-private theorem DerivationForest.to_fin {T : Type u} [Fintype T] [DecidableEq T]
-    {g : ContextFreeGrammar T} [DecidableEq g.NT] {u : List (Symbol T g.NT)} {w : List T}
-    (h : DerivationForest g u w) :
-    ∃ ch : Fin u.length → RTree ((ruleAlphabet g).withLeaves T),
-      (∀ i : Fin u.length, IsDerivationTree g u[i] (ch i)) ∧
-      (List.ofFn fun i => (ch i).yield).flatten = w := by
-  induction h with
-  | nil => exact ⟨Fin.elim0, fun i => i.elim0, rfl⟩
-  | cons ht _ ih =>
-    obtain ⟨ch, hch, hflat⟩ := ih
-    refine ⟨Fin.cases _ ch, Fin.cases ht hch, ?_⟩
-    simp [List.ofFn_succ, hflat]
-
-private theorem DerivationForest.of_derives {T : Type u} [Fintype T] [DecidableEq T]
-    {g : ContextFreeGrammar T} [DecidableEq g.NT] {u : List (Symbol T g.NT)} {w : List T}
-    (h : g.Derives u (w.map .terminal)) :
-    DerivationForest g u w := by
-  induction h using Relation.ReflTransGen.head_induction_on with
-  | refl => exact .of_map_terminal w
-  | head hp _ ih =>
-    obtain ⟨r, hr, hrw⟩ := hp
-    obtain ⟨p, q, rfl, rfl⟩ := hrw.exists_parts
-    obtain ⟨w₁₂, w₃, rfl, h₁₂, hq_f⟩ := ih.append_inv
-    obtain ⟨w₁, w₂, rfl, hp_f, hr_f⟩ := h₁₂.append_inv
-    obtain ⟨ch, hch, hflat⟩ := hr_f.to_fin
-    have ht : IsDerivationTree g (.nonterminal r.input) (.node (Sum.inl ⟨r, hr⟩) ch) :=
-      .rule ⟨r, hr⟩ ch hch
-    have hy : (RTree.node (A := (ruleAlphabet g).withLeaves T) (Sum.inl ⟨r, hr⟩) ch).yield = w₂ :=
-      hflat
-    rw [List.append_assoc, List.append_assoc, List.singleton_append, ← hy]
-    exact hp_f.append (.cons ht hq_f)
+    refine (ContextFreeGrammar.produces_nonterminal_iff.mpr
+      ⟨r.val, r.property, rfl, rfl⟩).trans_derives ?_
+    rw [RTree.yield_node]
+    simpa only [Fin.getElem_fin, List.ofFn_getElem] using
+      derives_ofFn_flatten (fun i : Fin r.val.output.length => r.val.output[i]) _ ih
 
 /-- **Production-tree and CFG derivation bridge**: a symbol `s` derives a terminal word `w` in `g`
 if and only if there exists a derivation tree for `s` whose yield is `w` (uniformly covering
@@ -326,14 +248,45 @@ theorem derives_iff_exists_isDerivationTree {T : Type u} [Fintype T] [DecidableE
     (g : ContextFreeGrammar T) [DecidableEq g.NT] (s : Symbol T g.NT) (w : List T) :
     g.Derives [s] (w.map .terminal) ↔
       ∃ t : RTree ((ruleAlphabet g).withLeaves T), IsDerivationTree g s t ∧ t.yield = w := by
-  constructor
-  · intro h
-    cases DerivationForest.of_derives h with
-    | cons ht hnil =>
-      cases hnil
-      exact ⟨_, ht, by simp⟩
-  · rintro ⟨t, ht, rfl⟩
-    exact ht.derives
+  refine ⟨fun h => ?_, fun ⟨_, ht, hw⟩ => hw ▸ ht.derives⟩
+  suffices ∀ u, g.Derives u (w.map .terminal) →
+      ∃ ts : List (RTree ((ruleAlphabet g).withLeaves T)),
+        List.Forall₂ (IsDerivationTree g) u ts ∧ (ts.map RTree.yield).flatten = w by
+    obtain ⟨_, _ | ⟨ht, _ | _⟩, rfl⟩ := this [s] h
+    exact ⟨_, ht, by simp⟩
+  intro u hu
+  induction hu using Relation.ReflTransGen.head_induction_on with
+  | refl =>
+    exact ⟨w.map fun a => .node (Sum.inr a) Fin.elim0,
+      List.forall₂_map_left_iff.mpr <| List.forall₂_map_right_iff.mpr <|
+        List.forall₂_same.mpr fun a _ => .terminal a Fin.elim0,
+      List.rec rfl (fun _ _ ih => by
+        rw [List.map_cons, List.map_cons, List.flatten_cons, RTree.yield_leaf,
+          List.singleton_append, ih]) w⟩
+  | head hp _ ih =>
+    obtain ⟨r, hr, hrw⟩ := hp
+    obtain ⟨p, q, rfl, rfl⟩ := hrw.exists_parts
+    obtain ⟨ts, hts, hflat⟩ := ih
+    rw [List.append_assoc] at hts
+    let ts₂ := (ts.drop p.length).take r.output.length
+    have h₁ := List.take_left (l₁ := p) ▸ List.forall₂_take p.length hts
+    have h₂₃ := List.drop_left (l₁ := p) ▸ List.forall₂_drop p.length hts
+    have h₂ : List.Forall₂ (IsDerivationTree g) r.output ts₂ :=
+      List.take_left (l₁ := r.output) ▸ List.forall₂_take r.output.length h₂₃
+    have h₃ := List.drop_left (l₁ := r.output) ▸ List.forall₂_drop r.output.length h₂₃
+    refine ⟨ts.take p.length ++ [.node (Sum.inl ⟨r, hr⟩) fun i => ts₂[i.cast h₂.length_eq]] ++
+        (ts.drop p.length).drop r.output.length,
+      List.rel_append (List.rel_append h₁ (.cons (.rule ⟨r, hr⟩ _ fun i =>
+        h₂.get i.isLt (h₂.length_eq ▸ i.isLt)) .nil)) h₃, ?_⟩
+    have hy : (RTree.node (A := (ruleAlphabet g).withLeaves T) (Sum.inl ⟨r, hr⟩)
+        fun i => ts₂[i.val]'(h₂.length_eq ▸ i.isLt)).yield = (ts₂.map RTree.yield).flatten := by
+      rw [RTree.yield_node]
+      exact congrArg List.flatten <|
+        List.ext_getElem (by simp [h₂.length_eq]) fun i _ _ => by simp
+    simpa [List.map_append, List.flatten_append, hy, List.append_assoc] using
+      (congrArg (fun l => (l.map RTree.yield).flatten)
+        (by simp [ts₂, List.append_assoc] :
+          ts.take p.length ++ ts₂ ++ (ts.drop p.length).drop r.output.length = ts)).trans hflat
 
 /-- The tree language of derivation trees of `g` rooted at `g.initial` [GecsegSteinby1997]. -/
 @[expose] def derivationTrees {T : Type u} [Fintype T] [DecidableEq T]
@@ -357,17 +310,15 @@ private def activeSymbols {T : Type u} [Fintype T] [DecidableEq T]
 
 private theorem mem_activeSymbols_initial {T : Type u} [Fintype T] [DecidableEq T]
     (g : ContextFreeGrammar T) [DecidableEq g.NT] :
-    Symbol.nonterminal g.initial ∈ activeSymbols g := by
-  unfold activeSymbols
-  exact Finset.mem_insert_self _ _
+    Symbol.nonterminal g.initial ∈ activeSymbols g :=
+  Finset.mem_insert_self _ _
 
 private theorem mem_activeSymbols_output {T : Type u} [Fintype T] [DecidableEq T]
     {g : ContextFreeGrammar T} [DecidableEq g.NT] {r : ContextFreeRule T g.NT}
     (hr : r ∈ g.rules) {s : Symbol T g.NT} (hs : s ∈ r.output) :
-    s ∈ activeSymbols g := by
-  unfold activeSymbols
-  exact Finset.mem_insert_of_mem (Finset.mem_union_right _
-    (Finset.mem_biUnion.mpr ⟨r, hr, Finset.mem_insert_of_mem (List.mem_toFinset.mpr hs)⟩))
+    s ∈ activeSymbols g :=
+  Finset.mem_insert_of_mem <| Finset.mem_union_right _ <|
+    Finset.mem_biUnion.mpr ⟨r, hr, Finset.mem_insert_of_mem <| List.mem_toFinset.mpr hs⟩
 
 private noncomputable def activeEquiv {T : Type u} [Fintype T] [DecidableEq T]
     (g : ContextFreeGrammar T) [DecidableEq g.NT] :
@@ -396,66 +347,35 @@ noncomputable def derivationTreesTopDownDFTA {T : Type u} [Fintype T] [Decidable
               mem_activeSymbols_output r.property (List.getElem_mem i.isLt)⟩
         else none
 
-private theorem derivationTreesTopDownDFTA_init {T : Type u} [Fintype T] [DecidableEq T]
-    (g : ContextFreeGrammar T) [DecidableEq g.NT] :
-    (derivationTreesTopDownDFTA g).init =
-      activeEquiv g ⟨.nonterminal g.initial, mem_activeSymbols_initial g⟩ := rfl
-
-private theorem derivationTreesTopDownDFTA_delta_inr {T : Type u} [Fintype T] [DecidableEq T]
-    (g : ContextFreeGrammar T) [DecidableEq g.NT]
-    (q : (derivationTreesTopDownDFTA g).State) (a : T) :
-    (derivationTreesTopDownDFTA g).delta q (Sum.inr a) =
-      if ((activeEquiv g).symm q).val = .terminal a then some Fin.elim0 else none := rfl
-
-private theorem derivationTreesTopDownDFTA_delta_inl {T : Type u} [Fintype T] [DecidableEq T]
-    (g : ContextFreeGrammar T) [DecidableEq g.NT]
-    (q : (derivationTreesTopDownDFTA g).State) (r : { r // r ∈ g.rules }) :
-    (derivationTreesTopDownDFTA g).delta q (Sum.inl r) =
-      if ((activeEquiv g).symm q).val = .nonterminal r.val.input then
-        some fun i : Fin r.val.output.length =>
-          activeEquiv g ⟨r.val.output[i],
-            mem_activeSymbols_output r.property (List.getElem_mem i.isLt)⟩
-      else none := rfl
-
-private theorem acceptsFrom_derivationTreesTopDownDFTA_iff {T : Type u} [Fintype T]
-    [DecidableEq T] (g : ContextFreeGrammar T) [DecidableEq g.NT]
-    (t : RTree ((ruleAlphabet g).withLeaves T))
-    (q : (derivationTreesTopDownDFTA g).State) :
-    (derivationTreesTopDownDFTA g).AcceptsFrom q t ↔
-      IsDerivationTree g ((activeEquiv g).symm q).val t := by
-  induction t generalizing q with
-  | node sym children ih =>
-    rw [TopDownDFTA.acceptsFrom_node]
-    cases sym with
-    | inr a =>
-      rw [isDerivationTree_leaf_iff, derivationTreesTopDownDFTA_delta_inr]
-      split_ifs with h
-      · exact ⟨fun _ => h, fun _ => ⟨Fin.elim0, rfl, fun i => i.elim0⟩⟩
-      · exact ⟨fun ⟨_, hsome, _⟩ => hsome.elim, fun h' => absurd h' h⟩
-    | inl r =>
-      rw [isDerivationTree_rule_iff, derivationTreesTopDownDFTA_delta_inl]
-      split_ifs with h
-      · constructor
-        · rintro ⟨qs, hqs, hch⟩
-          obtain rfl := Option.some.inj hqs
-          refine ⟨h, fun i => ?_⟩
-          have h' := (ih i _).mp (hch i)
-          rw [Equiv.symm_apply_apply] at h'
-          exact h'
-        · rintro ⟨_, hch⟩
-          refine ⟨_, rfl, fun i => (ih i _).mpr ?_⟩
-          rw [Equiv.symm_apply_apply]
-          exact hch i
-      · exact ⟨fun ⟨_, hsome, _⟩ => hsome.elim, fun ⟨h', _⟩ => absurd h' h⟩
-
 /-- The deterministic top-down finite tree automaton `derivationTreesTopDownDFTA g` recognizes
 `derivationTrees g` ([GecsegSteinby2015], Theorem 3.2.9). -/
 @[simp] theorem language_derivationTreesTopDownDFTA {T : Type u} [Fintype T] [DecidableEq T]
     (g : ContextFreeGrammar T) [DecidableEq g.NT] :
     (derivationTreesTopDownDFTA g).language = derivationTrees g := by
+  have hacc (t : RTree ((ruleAlphabet g).withLeaves T)) (q : (derivationTreesTopDownDFTA g).State) :
+      (derivationTreesTopDownDFTA g).AcceptsFrom q t ↔
+        IsDerivationTree g ((activeEquiv g).symm q).val t := by
+    induction t generalizing q with
+    | node sym children ih =>
+      rw [TopDownDFTA.acceptsFrom_node]
+      set s := ((activeEquiv g).symm q).val
+      cases sym with
+      | inr a =>
+        rw [isDerivationTree_leaf_iff]
+        change (∃ qs, (if s = .terminal a then some Fin.elim0 else none) = some qs ∧ _) ↔ _
+        split_ifs with h <;> simp [h]
+      | inl r =>
+        rw [isDerivationTree_rule_iff]
+        change (∃ qs, (if s = .nonterminal r.val.input then some _ else none) = some qs ∧ _) ↔ _
+        split_ifs with h
+        · exact ⟨fun ⟨_, hqs, hch⟩ => ⟨h, fun i => by
+            simpa [← Option.some.inj hqs] using (ih i _).mp (hch i)⟩,
+            fun ⟨_, hch⟩ => ⟨_, rfl, fun i => (ih i _).mpr (by simpa using hch i)⟩⟩
+        · simp [h]
   ext t
-  rw [TopDownDFTA.mem_language_iff, acceptsFrom_derivationTreesTopDownDFTA_iff,
-    derivationTreesTopDownDFTA_init, Equiv.symm_apply_apply]
+  rw [TopDownDFTA.mem_language_iff, hacc,
+    show ((activeEquiv g).symm (derivationTreesTopDownDFTA g).init).val =
+      .nonterminal g.initial from congrArg Subtype.val (Equiv.symm_apply_apply _ _)]
   rfl
 
 /-- **Recognizability of derivation trees** ([GecsegSteinby2015], Theorems 3.2.7 and 3.2.9):
@@ -513,26 +433,24 @@ private theorem NFTA.mem_toCFG_rules_iff {A : RankedAlphabet.{v}} {T : Type u}
         r = ⟨some q, List.ofFn fun i => .nonterminal (some (qs i))⟩) := by
   simp only [Finset.mem_union, Finset.mem_image, Finset.mem_biUnion, Finset.mem_univ,
     true_and, or_assoc]
-  refine or_congr (exists_congr fun _ => and_congr_right fun _ => eq_comm)
-    (or_congr (exists_congr fun _ => exists_congr fun _ => and_congr_right fun _ => eq_comm)
-      (exists_congr fun _ => exists_congr fun _ => exists_congr fun _ =>
-        and_congr_right fun _ => eq_comm))
+  exact or_congr (exists_congr fun _ => and_congr_right fun _ => eq_comm) <|
+    or_congr (exists_congr fun _ => exists_congr fun _ => and_congr_right fun _ => eq_comm) <|
+      exists_congr fun _ => exists_congr fun _ => exists_congr fun _ =>
+        and_congr_right fun _ => eq_comm
 
 private theorem NFTA.derives_toCFG_of_reaches {A : RankedAlphabet.{v}} {T : Type u}
     [Fintype T] [DecidableEq T] (N : NFTA (A.withLeaves T)) {t : RTree (A.withLeaves T)}
     {q : N.State} (h : N.Reaches t q) :
     N.toCFG.Derives [.nonterminal (some q)] (t.yield.map .terminal) := by
   induction h with
-  | node s children qs q _ hstep ih =>
+  | node s _ qs q _ hstep ih =>
     cases s with
-    | inr a =>
-      have hqs : qs = Fin.elim0 := funext fun i => i.elim0
-      exact (ContextFreeGrammar.produces_nonterminal_iff.mpr
-        ⟨_, (N.mem_toCFG_rules_iff _).mpr (.inr (.inl ⟨a, q, hqs ▸ hstep, rfl⟩)), rfl, rfl⟩).single
-    | inl f =>
-      exact (ContextFreeGrammar.produces_nonterminal_iff.mpr
+    | inr a => exact (ContextFreeGrammar.produces_nonterminal_iff.mpr
+        ⟨_, (N.mem_toCFG_rules_iff _).mpr
+          (.inr (.inl ⟨a, q, Subsingleton.elim qs Fin.elim0 ▸ hstep, rfl⟩)), rfl, rfl⟩).single
+    | inl f => exact (ContextFreeGrammar.produces_nonterminal_iff.mpr
         ⟨_, (N.mem_toCFG_rules_iff _).mpr (.inr (.inr ⟨f, qs, q, hstep, rfl⟩)), rfl, rfl⟩
-        ).trans_derives (derives_ofFn_flatten _ (fun i => (children i).yield) ih)
+        ).trans_derives (derives_ofFn_flatten _ _ ih)
 
 private theorem NFTA.reaches_of_isDerivationTree {A : RankedAlphabet.{v}} {T : Type u}
     [Fintype T] [DecidableEq T] (N : NFTA (A.withLeaves T))
@@ -541,30 +459,22 @@ private theorem NFTA.reaches_of_isDerivationTree {A : RankedAlphabet.{v}} {T : T
       ∃ t : RTree (A.withLeaves T), N.Reaches t q ∧ t.yield = d.yield := by
   induction d with
   | node sym children ih =>
-    intro q hd
+    rintro q hd
     rcases sym with ⟨r, hr⟩ | a
     · rcases isDerivationTree_rule_iff.mp hd with ⟨hq, hch⟩
       rcases (N.mem_toCFG_rules_iff r).mp hr with
-        ⟨_, _, rfl⟩ | ⟨a, _, hstep, rfl⟩ | ⟨f, qs, _, hstep, rfl⟩
-      · cases hq
-      · cases hq
-        have hy0 : ∀ c, IsDerivationTree N.toCFG (.terminal a) c → c.yield = [a] := fun _ h => by
-          cases h
-          rfl
+        ⟨_, _, rfl⟩ | ⟨a, _, hstep, rfl⟩ | ⟨f, qs, _, hstep, rfl⟩ <;> cases hq
+      · have hy0 : ∀ c, IsDerivationTree N.toCFG (.terminal a) c → c.yield = [a] :=
+          fun _ h => match h with | .terminal _ _ => rfl
         refine ⟨.node (Sum.inr a) Fin.elim0,
           .node (Sum.inr a) Fin.elim0 Fin.elim0 q (fun i => i.elim0) hstep, ?_⟩
         rw [RTree.yield_leaf, RTree.yield_node]
-        simpa [List.ofFn_succ] using (hy0 _ (hch 0)).symm
-      · cases hq
-        choose ch hreach hy using fun i : Fin (A.rank f) =>
-          ih (i.cast List.length_ofFn.symm) (qs i)
-            (by simpa using hch (i.cast List.length_ofFn.symm))
-        refine ⟨.node (Sum.inl f) ch,
-          @NFTA.Reaches.node _ N (Sum.inl f) ch qs q hreach hstep, ?_⟩
-        rw [RTree.yield_node, RTree.yield_node]
-        congr 1
-        refine List.ext_getElem (by simp) fun i h₁ _ => ?_
-        simpa [Fin.cast] using hy ⟨i, by simpa using h₁⟩
+        simp [List.ofFn_succ, hy0 _ (hch 0)]
+      · choose ch hreach hy using fun i : Fin (A.rank f) =>
+          ih (i.cast List.length_ofFn.symm) (qs i) (by simpa using hch (i.cast _))
+        exact ⟨.node (Sum.inl f) ch, @NFTA.Reaches.node _ N (Sum.inl f) ch qs q hreach hstep,
+          congrArg List.flatten <| List.ext_getElem (by simp) fun i h₁ _ => by
+            simpa [Fin.cast] using hy ⟨i, by simpa using h₁⟩⟩
     · cases isDerivationTree_leaf_iff.mp hd
 
 /-- The context-free grammar `N.toCFG` generates the exact yield language of `N`
@@ -574,25 +484,20 @@ private theorem NFTA.reaches_of_isDerivationTree {A : RankedAlphabet.{v}} {T : T
     N.toCFG.language = yieldLanguage N.language := by
   ext w
   rw [ContextFreeGrammar.mem_language_iff, mem_yieldLanguage_iff]
-  constructor
-  · intro hder
-    obtain ⟨d, hd, rfl⟩ :=
-      (derives_iff_exists_isDerivationTree N.toCFG (.nonterminal none) w).mp hder
-    rcases d with ⟨⟨r, hr⟩ | a, children⟩
-    · rcases isDerivationTree_rule_iff.mp hd with ⟨hnone, hch⟩
-      rcases (N.mem_toCFG_rules_iff r).mp hr with
-        ⟨q, hq, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, _, _, rfl⟩
-      · obtain ⟨t, ht, hy⟩ := N.reaches_of_isDerivationTree _ q (hch 0)
-        refine ⟨t, ⟨q, hq, ht⟩, ?_⟩
-        rw [RTree.yield_node]
-        simpa [List.ofFn_succ] using hy
-      · cases hnone
-      · cases hnone
-    · cases isDerivationTree_leaf_iff.mp hd
-  · rintro ⟨t, ⟨q, hq, ht⟩, rfl⟩
-    exact (ContextFreeGrammar.produces_nonterminal_iff.mpr
+  refine ⟨fun hder => ?_, fun ⟨t, ⟨q, hq, ht⟩, hw⟩ => hw ▸
+    (ContextFreeGrammar.produces_nonterminal_iff.mpr
       ⟨_, (N.mem_toCFG_rules_iff _).mpr (.inl ⟨q, hq, rfl⟩), rfl, rfl⟩).trans_derives
-      (N.derives_toCFG_of_reaches ht)
+      (N.derives_toCFG_of_reaches ht)⟩
+  obtain ⟨⟨⟨r, hr⟩ | _, children⟩, hd, rfl⟩ :=
+    (derives_iff_exists_isDerivationTree N.toCFG (.nonterminal none) w).mp hder
+  · rcases isDerivationTree_rule_iff.mp hd with ⟨hnone, hch⟩
+    rcases (N.mem_toCFG_rules_iff r).mp hr with
+      ⟨q, hq, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, _, _, rfl⟩ <;> cases hnone
+    obtain ⟨t, ht, hy⟩ := N.reaches_of_isDerivationTree _ q (hch 0)
+    refine ⟨t, ⟨q, hq, ht⟩, ?_⟩
+    rw [RTree.yield_node]
+    simpa [List.ofFn_succ] using hy
+  · cases isDerivationTree_leaf_iff.mp hd
 
 /-- The yield of every recognizable (regular) tree language over a finite ranked alphabet `A` and
 finite frontier alphabet `T` is a context-free word language [GecsegSteinby1997]. -/
@@ -623,37 +528,14 @@ theorem isContextFree_iff_exists_topDownDFTA_yield {T : Type u} [Fintype T] [Dec
     (L : Language T) :
     L.IsContextFree ↔
       ∃ (A : RankedAlphabet.{u}) (M : TopDownDFTA (A.withLeaves T)),
-        yieldLanguage M.language = L := by
-  constructor
-  · classical
-    rintro ⟨g, rfl⟩
-    exact ⟨ruleAlphabet g, derivationTreesTopDownDFTA g,
-      by rw [language_derivationTreesTopDownDFTA, yieldLanguage_derivationTrees]⟩
-  · rintro ⟨_, M, rfl⟩
-    exact M.isRegular.isContextFree_yieldLanguage
+        yieldLanguage M.language = L :=
+  ⟨fun h => by
+    classical
+    rcases h with ⟨g, rfl⟩
+    exact ⟨ruleAlphabet g, derivationTreesTopDownDFTA g, by simp⟩,
+  fun ⟨_, M, h⟩ => h ▸ M.isRegular.isContextFree_yieldLanguage⟩
 
 /-! ### Single-Hole Context Yields -/
-
-private theorem ofFn_split {α : Type*} {n : ℕ} (f : Fin n → α) (idx : Fin n) :
-    List.ofFn f =
-      List.ofFn (fun i : Fin idx.val => f ⟨i.val, Nat.lt_trans i.isLt idx.isLt⟩) ++
-        [f idx] ++
-      List.ofFn (fun i : Fin (n - idx.val - 1) => f ⟨idx.val + 1 + i.val, by omega⟩) := by
-  apply List.ext_getElem
-  · simp only [List.length_ofFn, List.length_append, List.length_singleton]
-    omega
-  · intro k hk₁ hk₂
-    simp only [List.getElem_ofFn]
-    rcases Nat.lt_trichotomy k idx.val with hlt | rfl | hgt
-    · rw [List.getElem_append_left (by simp; omega),
-        List.getElem_append_left (by simp; omega), List.getElem_ofFn]
-    · rw [List.getElem_append_left (by simp), List.getElem_append_right (by simp)]
-      simp only [List.length_ofFn, Nat.sub_self, List.getElem_singleton]
-    · rw [List.getElem_append_right (by simp; omega), List.getElem_ofFn]
-      congr 1
-      ext
-      simp only [List.length_append, List.length_ofFn, List.length_singleton]
-      omega
 
 namespace Context
 
@@ -689,22 +571,16 @@ theorem yield_subst (c : Context (A.withLeaves T)) (t : RTree (A.withLeaves T)) 
   | case1 => simp
   | case2 s idx hc oc t ih =>
     cases s with
-    | inr a => exact idx.elim0
+    | inr _ => exact idx.elim0
     | inl f =>
-      rw [RTree.yield_node]
-      rw [ofFn_split (fun i => (if h : i = idx then hc.subst t else oc i h).yield) idx]
-      simp only [List.flatten_append, List.flatten_singleton, ↓reduceDIte, ih, leftYield,
-        rightYield, List.append_assoc]
-      have hlt (i : Fin idx.val) (h : i.val < A.rank f) :
-          (⟨i.val, h⟩ : Fin ((A.withLeaves T).rank (.inl f))) ≠ idx :=
-        fun heq => Nat.ne_of_lt i.isLt (congrArg Fin.val heq)
-      have hgt (i : Fin ((A.withLeaves T).rank (.inl f) - idx.val - 1))
-          (h : idx.val + 1 + i.val < A.rank f) :
-          (⟨idx.val + 1 + i.val, h⟩ : Fin ((A.withLeaves T).rank (.inl f))) ≠ idx := by
-        intro heq
-        have : idx.val + 1 + i.val = idx.val := congrArg Fin.val heq
-        omega
-      simp only [hlt, hgt, ↓reduceDIte]
+      rw [RTree.yield_node, leftYield, rightYield,
+        show ∀ a b c d e : List T, a ++ b ++ c ++ (d ++ e) = a ++ [b ++ c ++ d].flatten ++ e from
+          fun _ _ _ _ _ => by simp [List.append_assoc],
+        ← ih, ← List.flatten_append, ← List.flatten_append]
+      refine congrArg List.flatten (List.ext_getElem (by simp; omega) fun k hk₁ _ => ?_)
+      simp only [List.getElem_ofFn, List.getElem_append, List.length_append, List.length_ofFn,
+        List.length_singleton, List.getElem_singleton]
+      split_ifs <;> grind [Fin.ext_iff]
 
 /-- Left frontier yields concatenate in order under context composition. -/
 theorem leftYield_comp (c₁ c₂ : Context (A.withLeaves T)) :
@@ -725,9 +601,9 @@ theorem yield_iter (c : Context (A.withLeaves T)) (n : ℕ) (t : RTree (A.withLe
   induction n with
   | zero => simp
   | succ n ih =>
-    rw [iter_succ, yield_subst, ih, List.replicate_succ, List.flatten_cons,
-      List.replicate_succ', List.flatten_append, List.flatten_singleton]
-    simp only [List.append_assoc]
+    rw [iter_succ, yield_subst, ih, List.replicate_succ (a := c.leftYield),
+      List.replicate_succ' (a := c.rightYield)]
+    simp [List.append_assoc]
 
 end Context
 

@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.Automata.Weighted.DigitalImage
 public import CslibFrontier.Computability.Automata.Weighted.Hankel
 public import CslibFrontier.Computability.Languages.Picture.Basic
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
 
@@ -139,20 +138,12 @@ end PolyState
 /-- The total-degree `≤ d` bivariate monomial state space has cardinality
 `(d + 1) * (d + 2) / 2`. -/
 theorem card_polyState (d : ℕ) : Fintype.card (PolyState d) = (d + 1) * (d + 2) / 2 := by
-  have hsum : ∀ n : ℕ, 2 * ∑ i ∈ range (n + 1), (n + 1 - i) = (n + 1) * (n + 2) := by
-    intro n
-    induction n with
-    | zero => decide
-    | succ n ih =>
-      rw [Finset.sum_range_succ']
-      simp only [Nat.sub_zero, Nat.succ_sub_succ]
-      linarith
-  have hcard : Fintype.card (PolyState d) = ∑ i ∈ range (d + 1), (d + 1 - i) := by
-    rw [Fintype.card_congr (PolyState.equivSigma d), Fintype.card_sigma]
-    simp only [Fintype.card_fin]
-    exact Fin.sum_univ_eq_sum_range (fun i => d + 1 - i) (d + 1)
-  have h2 := hsum d
-  omega
+  rw [Fintype.card_congr (PolyState.equivSigma d), Fintype.card_sigma]
+  simp only [Fintype.card_fin, Fin.sum_univ_eq_sum_range]
+  rw [show ∑ i ∈ range (d + 1), (d + 1 - i) = ∑ i ∈ range (d + 1), (d + 1 - 1 - i + 1) from
+    Finset.sum_congr rfl fun _ hi => by grind, Finset.sum_range_reflect (· + 1),
+    ← add_zero (∑ _ ∈ _, _), ← Finset.sum_range_succ' (fun i => i), Finset.sum_range_id, mul_comm]
+  simp
 
 variable {K : Type*} [Field K]
 
@@ -185,26 +176,18 @@ private theorem sum_choose_div_succ [CharZero K] (i : ℕ) (a y : K) :
         (Nat.choose i p : K) * y ^ (p + 1) * a ^ (i - p) / ((p + 1 : ℕ) : K) =
       ((a + y) ^ (i + 1) - a ^ (i + 1)) / ((i + 1 : ℕ) : K) := by
   have hi : ((i + 1 : ℕ) : K) ≠ 0 := Nat.cast_ne_zero.mpr (Nat.succ_ne_zero i)
-  apply mul_left_cancel₀ hi
+  refine mul_left_cancel₀ hi ?_
   rw [mul_div_cancel₀ _ hi, Finset.mul_sum]
-  have hterm : ∀ p ∈ range (i + 1),
-      ((i + 1 : ℕ) : K) *
-        ((Nat.choose i p : K) * y ^ (p + 1) * a ^ (i - p) / ((p + 1 : ℕ) : K)) =
-      y ^ (p + 1) * a ^ (i + 1 - (p + 1)) * (Nat.choose (i + 1) (p + 1) : K) := fun p _ => by
-    have hp : ((p + 1 : ℕ) : K) ≠ 0 := Nat.cast_ne_zero.mpr (Nat.succ_ne_zero p)
-    have hch : ((i + 1 : ℕ) : K) * (Nat.choose i p : K) =
-        (Nat.choose (i + 1) (p + 1) : K) * ((p + 1 : ℕ) : K) := by
-      exact_mod_cast Nat.add_one_mul_choose_eq i p
-    have hsub : i + 1 - (p + 1) = i - p := Nat.succ_sub_succ i p
-    rw [hsub]
-    field_simp [hp]
-    rw [hch]
-    ring
-  rw [Finset.sum_congr rfl hterm]
-  have hpow := add_pow y a (i + 1)
-  rw [Finset.sum_range_succ'] at hpow
-  simp only [pow_zero, Nat.sub_zero, Nat.choose_zero_right, Nat.cast_one, one_mul, mul_one] at hpow
-  rw [add_comm a y, hpow]
+  conv_rhs => rw [add_comm a y, add_pow, Finset.sum_range_succ']
+  simp only [pow_zero, Nat.sub_zero, Nat.choose_zero_right, Nat.cast_one, one_mul, mul_one,
+    add_sub_cancel_right]
+  refine Finset.sum_congr rfl fun p _ => ?_
+  have hch : ((i + 1 : ℕ) : K) * (Nat.choose i p : K) =
+      (Nat.choose (i + 1) (p + 1) : K) * ((p + 1 : ℕ) : K) := by
+    exact_mod_cast Nat.add_one_mul_choose_eq i p
+  rw [Nat.succ_sub_succ]
+  field_simp [Nat.cast_ne_zero.mpr (Nat.succ_ne_zero p)]
+  rw [hch]
   ring
 
 /-- One-dimensional subdivision recurrence for `monomialAvg` under `polyStepCoeff`. -/
@@ -212,55 +195,22 @@ private theorem sum_polyStepCoeff_mul_monomialAvg [CharZero K] (b : Bool) (i k x
     ∑ p ∈ range (i + 1), polyStepCoeff (K := K) b i p * monomialAvg p k x =
       monomialAvg i (k + 1) (b.toNat * 2 ^ k + x) := by
   have h2 : (2 : K) ≠ 0 := by norm_num
-  have hi : ((i + 1 : ℕ) : K) ≠ 0 := Nat.cast_ne_zero.mpr (Nat.succ_ne_zero i)
-  cases b with
-  | false =>
-    rw [Finset.sum_eq_single i]
-    · simp only [polyStepCoeff, le_refl, ↓reduceIte, Bool.toNat_false, Nat.cast_zero, Nat.sub_self,
-        pow_zero, Nat.choose_self, Nat.cast_one, one_mul, zero_mul, zero_add, monomialAvg]
-      have hpow : (2 : K) ^ ((k + 1) * i) = (2 : K) ^ i * (2 : K) ^ (k * i) := by
-        rw [add_mul, one_mul, pow_add, mul_comm]
-      rw [hpow]
-      field_simp [h2, hi]
-    · intro p hp hne
-      have hlt : p < i := Nat.lt_of_le_of_ne (Nat.lt_succ_iff.mp (Finset.mem_range.mp hp)) hne
-      have hpos : i - p ≠ 0 := by omega
-      simp [polyStepCoeff, le_of_lt hlt, zero_pow hpos]
-    · intro h
-      exact absurd (Finset.mem_range.mpr (Nat.lt_succ_self i)) h
-  | true =>
-    have hdiff := congrArg₂ (· - ·)
-      (sum_choose_div_succ (K := K) i ((2 : K) ^ k) (x + 1 : K))
-      (sum_choose_div_succ (K := K) i ((2 : K) ^ k) (x : K))
-    rw [← Finset.sum_sub_distrib] at hdiff
-    have hlhs :
-        (∑ p ∈ range (i + 1), polyStepCoeff (K := K) true i p * monomialAvg p k x) =
-          ((2 : K) ^ ((k + 1) * i))⁻¹ *
-            ∑ p ∈ range (i + 1),
-              ((Nat.choose i p : K) * (x + 1 : K) ^ (p + 1) * ((2 : K) ^ k) ^ (i - p) /
-                  ((p + 1 : ℕ) : K) -
-                (Nat.choose i p : K) * (x : K) ^ (p + 1) * ((2 : K) ^ k) ^ (i - p) /
-                  ((p + 1 : ℕ) : K)) := by
-      rw [Finset.mul_sum]
-      refine Finset.sum_congr rfl fun p hp => ?_
-      have hple : p ≤ i := Nat.lt_succ_iff.mp (Finset.mem_range.mp hp)
-      have hpne : ((p + 1 : ℕ) : K) ≠ 0 := Nat.cast_ne_zero.mpr (Nat.succ_ne_zero p)
-      have hpow : (2 : K) ^ ((k + 1) * i) =
-          (2 : K) ^ i * (2 : K) ^ (k * p) * ((2 : K) ^ k) ^ (i - p) := by
-        have hexp : (k + 1) * i = i + k * p + k * (i - p) := by
-          have hk : k * p + k * (i - p) = k * i := by
-            rw [← Nat.mul_add, Nat.add_sub_of_le hple]
-          linarith
-        rw [hexp, pow_add, pow_add, pow_mul, pow_mul]
-      simp only [polyStepCoeff, hple, ↓reduceIte, Bool.toNat_true, Nat.cast_one, one_pow, mul_one,
-        monomialAvg]
-      rw [hpow]
-      field_simp [h2, hpne]
-    rw [hlhs, hdiff]
-    simp only [Bool.toNat_true, one_mul, monomialAvg, Nat.cast_add, Nat.cast_pow, Nat.cast_ofNat]
-    have hadd : ((2 : K) ^ k + (x : K) + 1) = (2 : K) ^ k + ((x : K) + 1) := by ring
-    rw [hadd]
-    field_simp [h2, hi]
+  refine mul_left_cancel₀ (pow_ne_zero ((k + 1) * i) h2) ?_
+  have hdiff := congrArg₂ (· - ·)
+    (sum_choose_div_succ (K := K) i ((b.toNat : K) * (2 : K) ^ k) (x + 1 : K))
+    (sum_choose_div_succ (K := K) i ((b.toNat : K) * (2 : K) ^ k) (x : K))
+  rw [← Finset.sum_sub_distrib] at hdiff
+  rw [Finset.mul_sum]
+  refine (Finset.sum_congr rfl fun p hp => ?_).trans (hdiff.trans ?_)
+  · have hple : p ≤ i := Nat.lt_succ_iff.mp (Finset.mem_range.mp hp)
+    have hpow : (2 : K) ^ ((k + 1) * i) =
+        (2 : K) ^ i * (2 : K) ^ (k * p) * ((2 : K) ^ k) ^ (i - p) := by
+      rw [← pow_mul, ← pow_add, ← pow_add, add_assoc, ← Nat.mul_add, Nat.add_sub_of_le hple,
+        add_mul, one_mul, add_comm]
+    simp only [polyStepCoeff, hple, ↓reduceIte, monomialAvg, hpow, mul_pow]
+    field_simp [Nat.cast_ne_zero.mpr (Nat.succ_ne_zero p)]
+  · simp only [monomialAvg, Nat.cast_add, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat, add_assoc]
+    field_simp [Nat.cast_ne_zero.mpr (Nat.succ_ne_zero i)]
     ring
 
 /-- Factor a matrix-vector step of `polyRep` over `PolyState d` into a product of two 1D sums. -/
@@ -270,100 +220,15 @@ private theorem sum_polyRep_step (d : ℕ) (q : Quadrant) (s : PolyState d) (fx 
           (fx s'.xDeg * fy s'.yDeg) =
       (∑ p ∈ range (s.xDeg + 1), polyStepCoeff q.xBit s.xDeg p * fx p) *
         (∑ r ∈ range (s.yDeg + 1), polyStepCoeff q.yBit s.yDeg r * fy r) := by
-  let S : Finset (PolyState d) := Finset.univ.filter fun s' => s'.xDeg ≤ s.xDeg ∧ s'.yDeg ≤ s.yDeg
-  have hfilter :
-      (∑ s' : PolyState d,
-          polyStepCoeff q.xBit s.xDeg s'.xDeg * polyStepCoeff q.yBit s.yDeg s'.yDeg *
-            (fx s'.xDeg * fy s'.yDeg)) =
-        ∑ s' ∈ S,
-          (polyStepCoeff q.xBit s.xDeg s'.xDeg * fx s'.xDeg) *
-            (polyStepCoeff q.yBit s.yDeg s'.yDeg * fy s'.yDeg) := by
-    rw [← Finset.sum_subset
-      (Finset.filter_subset (fun s' : PolyState d => s'.xDeg ≤ s.xDeg ∧ s'.yDeg ≤ s.yDeg)
-        Finset.univ)]
-    · refine Finset.sum_congr rfl fun s' _ => by ring
-    · intro s' _ hs'
-      have hnot : ¬ (s'.xDeg ≤ s.xDeg ∧ s'.yDeg ≤ s.yDeg) := by simpa [S] using hs'
-      rcases not_and_or.mp hnot with hx | hy
-      · simp [polyStepCoeff, hx]
-      · simp [polyStepCoeff, hy]
-  rw [hfilter, Finset.sum_mul_sum, ← Finset.sum_product']
-  symm
-  refine Finset.sum_bij (fun pr hpr =>
-      (⟨pr.1, pr.2, by
-        have h1 : pr.1 ≤ s.xDeg :=
-          Nat.lt_succ_iff.mp (Finset.mem_range.mp (Finset.mem_product.mp hpr).1)
-        have h2 : pr.2 ≤ s.yDeg :=
-          Nat.lt_succ_iff.mp (Finset.mem_range.mp (Finset.mem_product.mp hpr).2)
-        have := s.total_le
-        omega⟩ : PolyState d))
-    (fun pr hpr => by
-      have h1 : pr.1 ≤ s.xDeg :=
-        Nat.lt_succ_iff.mp (Finset.mem_range.mp (Finset.mem_product.mp hpr).1)
-      have h2 : pr.2 ≤ s.yDeg :=
-        Nat.lt_succ_iff.mp (Finset.mem_range.mp (Finset.mem_product.mp hpr).2)
-      simp [S, h1, h2])
-    (fun a _ b _ hab => by
-      cases a
-      cases b
-      simp only [PolyState.mk.injEq] at hab
-      exact Prod.ext hab.1 hab.2)
-    (fun s' hs' => by
-      have hle : s'.xDeg ≤ s.xDeg ∧ s'.yDeg ≤ s.yDeg := (Finset.mem_filter.mp hs').2
-      refine ⟨(s'.xDeg, s'.yDeg), Finset.mem_product.mpr
-        ⟨Finset.mem_range.mpr (Nat.lt_succ_of_le hle.1),
-         Finset.mem_range.mpr (Nat.lt_succ_of_le hle.2)⟩, ?_⟩
-      cases s'
-      rfl)
-    (fun _ _ => rfl)
-
-/-- Every Culik–Kari bivariate polynomial WFA is average-preserving over any characteristic-zero
-field. -/
-theorem polyRep_isAveragePreserving [CharZero K] (d : ℕ) (c : PolyState d → K) :
-    (polyRep d c).IsAveragePreserving := by
-  have h2 : (2 : K) ≠ 0 := by norm_num
-  have h1d : ∀ i : ℕ,
-      ∑ b : Bool, ∑ p ∈ range (i + 1),
-          polyStepCoeff (K := K) b i p * ((p + 1 : ℕ) : K)⁻¹ =
-        2 * ((i + 1 : ℕ) : K)⁻¹ := fun i => by
-    have h0 : ∀ p : ℕ, ((p + 1 : ℕ) : K)⁻¹ = monomialAvg p 0 0 := fun p => by
-      simp [monomialAvg]
-    simp_rw [h0, sum_polyStepCoeff_mul_monomialAvg]
-    have hi : ((i + 1 : ℕ) : K) ≠ 0 := Nat.cast_ne_zero.mpr (Nat.succ_ne_zero i)
-    simp only [Fintype.sum_bool, Bool.toNat_false, Bool.toNat_true, zero_mul, one_mul, add_zero,
-      pow_zero, monomialAvg, zero_add, one_mul, Nat.cast_zero, Nat.cast_one]
-    field_simp [h2, hi]
-    ring
-  ext s
-  simp only [Finset.sum_apply, Pi.smul_apply, smul_eq_mul, Quadrant.card_quadrant,
-    Matrix.mulVec, dotProduct, polyRep, Matrix.of_apply]
-  have hstep : ∀ q : Quadrant,
-      (∑ s' : PolyState d,
-          polyStepCoeff q.xBit s.xDeg s'.xDeg * polyStepCoeff q.yBit s.yDeg s'.yDeg *
-            (((s'.xDeg + 1 : ℕ) : K)⁻¹ * ((s'.yDeg + 1 : ℕ) : K)⁻¹)) =
-        (∑ p ∈ range (s.xDeg + 1), polyStepCoeff q.xBit s.xDeg p * ((p + 1 : ℕ) : K)⁻¹) *
-          (∑ r ∈ range (s.yDeg + 1), polyStepCoeff q.yBit s.yDeg r * ((r + 1 : ℕ) : K)⁻¹) :=
-    fun q => sum_polyRep_step d q s (fun p => ((p + 1 : ℕ) : K)⁻¹)
-      (fun r => ((r + 1 : ℕ) : K)⁻¹)
-  simp_rw [hstep]
-  have hquad := Fintype.sum_equiv Quadrant.equivBoolProd
-    (fun q : Quadrant =>
-      (∑ p ∈ range (s.xDeg + 1), polyStepCoeff (K := K) q.xBit s.xDeg p * ((p + 1 : ℕ) : K)⁻¹) *
-        (∑ r ∈ range (s.yDeg + 1), polyStepCoeff (K := K) q.yBit s.yDeg r * ((r + 1 : ℕ) : K)⁻¹))
-    (fun ab : Bool × Bool =>
-      (∑ p ∈ range (s.xDeg + 1), polyStepCoeff (K := K) ab.1 s.xDeg p * ((p + 1 : ℕ) : K)⁻¹) *
-        (∑ r ∈ range (s.yDeg + 1), polyStepCoeff (K := K) ab.2 s.yDeg r * ((r + 1 : ℕ) : K)⁻¹))
-    (fun _ => rfl)
-  rw [hquad, Fintype.sum_prod_type]
-  dsimp only
-  rw [← Finset.sum_mul_sum, h1d s.xDeg, h1d s.yDeg]
-  norm_num
-  ring
-
-/-- Every Culik–Kari bivariate monomial WFA is average-preserving. -/
-theorem monomialRep_isAveragePreserving [CharZero K] (d i j : ℕ) (hij : i + j ≤ d) :
-    (monomialRep (K := K) d i j hij).IsAveragePreserving :=
-  polyRep_isAveragePreserving d _
+  rw [Finset.sum_mul_sum, ← Finset.sum_product',
+    ← Finset.sum_filter_of_ne (p := fun s' : PolyState d => s'.xDeg ≤ s.xDeg ∧ s'.yDeg ≤ s.yDeg)
+      fun s' _ hne => not_not.mp fun h => hne (by
+        rcases not_and_or.mp h with h | h <;> simp [polyStepCoeff, h])]
+  refine Finset.sum_bij (fun s' _ => (s'.xDeg, s'.yDeg))
+    (fun s' hs' => by grind)
+    (fun ⟨_, _, _⟩ _ ⟨_, _, _⟩ _ h => by simpa using h)
+    (fun pr hpr => ⟨⟨pr.1, pr.2, by grind [s.total_le]⟩, by grind, rfl⟩)
+    (fun _ _ => by ring)
 
 /-- Exact suffix-vector invariant for `polyRep`: state `(i, j)` evaluates the product of the 1D
 dyadic monomial averages at `w`. -/
@@ -372,26 +237,48 @@ private theorem polyRep_tail [CharZero K] (d : ℕ) (c : PolyState d → K)
     (polyRep d c).tail w s =
       monomialAvg s.xDeg w.length (decodeX w) * monomialAvg s.yDeg w.length (decodeY w) := by
   induction w generalizing s with
-  | nil =>
-    simp [Rep.tail, polyRep, monomialAvg]
+  | nil => simp [Rep.tail, polyRep, monomialAvg]
   | cons q w ih =>
-    rw [Rep.tail]
-    simp only [Matrix.mulVec, dotProduct, ih]
+    simp only [Rep.tail, Matrix.mulVec, dotProduct, ih]
     simp only [polyRep, Matrix.of_apply]
     rw [sum_polyRep_step d q s (fun p => monomialAvg p w.length (decodeX w))
-      (fun r => monomialAvg r w.length (decodeY w))]
-    rw [sum_polyStepCoeff_mul_monomialAvg, sum_polyStepCoeff_mul_monomialAvg]
+      (fun r => monomialAvg r w.length (decodeY w)),
+      sum_polyStepCoeff_mul_monomialAvg, sum_polyStepCoeff_mul_monomialAvg]
     simp only [List.length_cons, decodeX_cons, decodeY_cons]
+
+/-- Every Culik–Kari bivariate polynomial WFA is average-preserving over any characteristic-zero
+field. -/
+theorem polyRep_isAveragePreserving [CharZero K] (d : ℕ) (c : PolyState d → K) :
+    (polyRep d c).IsAveragePreserving := by
+  have h1d (i : ℕ) : monomialAvg (K := K) i 1 0 + monomialAvg i 1 1 = 2 * ((i + 1 : ℕ) : K)⁻¹ := by
+    simp only [monomialAvg, one_mul, Nat.cast_zero, Nat.cast_one, zero_add,
+      zero_pow (Nat.succ_ne_zero i), sub_zero, one_pow]
+    field_simp [Nat.cast_ne_zero.mpr (Nat.succ_ne_zero i)]
+    ring
+  ext s
+  have hq (q : Quadrant) : ((polyRep d c).mu q *ᵥ (polyRep d c).gam) s =
+      monomialAvg s.xDeg 1 q.xBit.toNat * monomialAvg s.yDeg 1 q.yBit.toNat := by
+    simpa [Rep.tail, decodeX_cons, decodeY_cons] using polyRep_tail d c [q] s
+  simp only [Finset.sum_apply, hq, Quadrant.sum_quadrant,
+    Pi.smul_apply, smul_eq_mul, Quadrant.card_quadrant]
+  dsimp only [Quadrant.xBit, Quadrant.yBit, Bool.toNat, polyRep]
+  simp only [Nat.cast_ofNat]
+  have := h1d s.xDeg
+  have := h1d s.yDeg
+  grind
+
+/-- Every Culik–Kari bivariate monomial WFA is average-preserving. -/
+theorem monomialRep_isAveragePreserving [CharZero K] (d i j : ℕ) (hij : i + j ≤ d) :
+    (monomialRep (K := K) d i j hij).IsAveragePreserving :=
+  polyRep_isAveragePreserving d _
 
 /-- Exact multiresolution series realized by `polyRep d c` on every quadtree word `w`. -/
 theorem polyRep_series [CharZero K] (d : ℕ) (c : PolyState d → K) (w : List Quadrant) :
     (polyRep d c).series w =
       ∑ s : PolyState d,
         c s *
-          (monomialAvg s.xDeg w.length (decodeX w) * monomialAvg s.yDeg w.length (decodeY w)) := by
-  rw [Rep.series]
-  simp only [dotProduct, polyRep_tail]
-  rfl
+          (monomialAvg s.xDeg w.length (decodeX w) * monomialAvg s.yDeg w.length (decodeY w)) :=
+  Finset.sum_congr rfl fun _ _ => congrArg _ (polyRep_tail d c w _)
 
 /-- **Culik–Kari bivariate polynomial WFA rendering theorem** ([CulikKari1997]): at every
 resolution `k` and pixel `(x, y)`, `polyRep d c` renders the exact dyadic subsquare average
@@ -413,83 +300,55 @@ theorem render_monomialRep [CharZero K] (d i j : ℕ) (hij : i + j ≤ d)
 /-- Degree-0 constant specialization of `polyRep`. -/
 theorem render_monomialRep_const [CharZero K] (c : K) (k : ℕ) (x y : Fin (2 ^ k)) :
     render (polyRep 0 (fun _ => c)).series k x y = c := by
-  rw [render_polyRep]
-  have huniq : ∀ s : PolyState 0, s = ⟨0, 0, le_rfl⟩ := fun ⟨i, j, h⟩ => by
-    have hi : i = 0 := by omega
-    have hj : j = 0 := by omega
-    subst hi
-    subst hj
-    rfl
-  rw [Finset.sum_eq_single ⟨0, 0, le_rfl⟩]
+  rw [render_polyRep, Finset.sum_eq_single_of_mem ⟨0, 0, le_rfl⟩ (Finset.mem_univ _)]
   · simp [monomialAvg]
-  · intro s _ hne
-    exact absurd (huniq s) hne
-  · intro h
-    exact absurd (Finset.mem_univ _) h
+  · rintro ⟨_, _, _⟩ _ hne
+    exact absurd (by congr <;> omega) hne
 
 /-- Degree-1 horizontal monomial `x` agrees at every resolution with `rampX`. -/
 theorem render_monomialRep_x_eq_render_rampX [CharZero K] (k : ℕ) (x y : Fin (2 ^ k)) :
     render (monomialRep (K := K) 1 1 0 (by decide)).series k x y =
       render (rampX (K := K)).series k x y := by
-  have h2 : (2 : K) ≠ 0 := by norm_num
   rw [render_monomialRep, render_rampX]
-  simp only [monomialAvg, mul_one, mul_zero, pow_zero, Nat.cast_one, Nat.cast_add, zero_add,
-    one_mul, add_sub_cancel_left, div_one, pow_succ]
-  field_simp [h2]
+  simp only [monomialAvg, pow_succ]
+  field_simp
   ring
 
 /-- Degree-1 vertical monomial `y` agrees at every resolution with `rampY`. -/
 theorem render_monomialRep_y_eq_render_rampY [CharZero K] (k : ℕ) (x y : Fin (2 ^ k)) :
     render (monomialRep (K := K) 1 0 1 (by decide)).series k x y =
       render (rampY (K := K)).series k x y := by
-  have h2 : (2 : K) ≠ 0 := by norm_num
   rw [render_monomialRep, render_rampY]
-  simp only [monomialAvg, mul_one, mul_zero, pow_zero, Nat.cast_one, Nat.cast_add, zero_add,
-    one_mul, add_sub_cancel_left, div_one, pow_succ]
-  field_simp [h2]
+  simp only [monomialAvg, pow_succ]
+  field_simp
   ring
 
 /-- Closed-form multiresolution rendering of the degree-2 bilinear image `x * y`. -/
 theorem render_monomialRep_xy [CharZero K] (k : ℕ) (x y : Fin (2 ^ k)) :
     render (monomialRep (K := K) 2 1 1 (by decide)).series k x y =
       (2 * (x.val : K) + 1) * (2 * (y.val : K) + 1) / (4 : K) ^ (k + 1) := by
-  have h2 : (2 : K) ≠ 0 := by norm_num
-  have h4 : (4 : K) ^ (k + 1) = (2 : K) ^ (k + 1) * (2 : K) ^ (k + 1) := by
-    rw [← mul_pow]
-    norm_num
-  rw [render_monomialRep, h4]
-  simp only [monomialAvg, mul_one, Nat.cast_add, Nat.cast_one, pow_succ]
-  field_simp [h2]
+  rw [render_monomialRep, show (4 : K) ^ (k + 1) = (2 : K) ^ (k + 1) * (2 : K) ^ (k + 1) by
+    norm_num [← mul_pow]]
+  simp only [monomialAvg, pow_succ]
+  field_simp
   ring
 
 /-- Closed-form multiresolution rendering of the degree-2 quadratic image `x²`. -/
 theorem render_monomialRep_xSq [CharZero K] (k : ℕ) (x y : Fin (2 ^ k)) :
     render (monomialRep (K := K) 2 2 0 (by decide)).series k x y =
       (3 * (x.val : K) ^ 2 + 3 * (x.val : K) + 1) / (3 * (4 : K) ^ k) := by
-  have h2 : (2 : K) ≠ 0 := by norm_num
-  have h3 : (3 : K) ≠ 0 := by norm_num
-  have h4 : (4 : K) ^ k = (2 : K) ^ (k * 2) := by
-    rw [mul_comm, pow_mul]
-    norm_num
-  rw [render_monomialRep, h4]
-  simp only [monomialAvg, mul_zero, pow_zero, Nat.cast_add, Nat.cast_one, zero_add, pow_one,
-    add_sub_cancel_left, div_one, mul_one]
-  field_simp [h2, h3]
+  rw [render_monomialRep, show (4 : K) ^ k = (2 : K) ^ (k * 2) by norm_num [mul_comm k 2, pow_mul]]
+  simp only [monomialAvg]
+  field_simp
   ring
 
 /-- Closed-form multiresolution rendering of the degree-2 quadratic image `y²`. -/
 theorem render_monomialRep_ySq [CharZero K] (k : ℕ) (x y : Fin (2 ^ k)) :
     render (monomialRep (K := K) 2 0 2 (by decide)).series k x y =
       (3 * (y.val : K) ^ 2 + 3 * (y.val : K) + 1) / (3 * (4 : K) ^ k) := by
-  have h2 : (2 : K) ≠ 0 := by norm_num
-  have h3 : (3 : K) ≠ 0 := by norm_num
-  have h4 : (4 : K) ^ k = (2 : K) ^ (k * 2) := by
-    rw [mul_comm, pow_mul]
-    norm_num
-  rw [render_monomialRep, h4]
-  simp only [monomialAvg, mul_zero, pow_zero, Nat.cast_add, Nat.cast_one, zero_add, pow_one,
-    add_sub_cancel_left, div_one, one_mul]
-  field_simp [h2, h3]
+  rw [render_monomialRep, show (4 : K) ^ k = (2 : K) ^ (k * 2) by norm_num [mul_comm k 2, pow_mul]]
+  simp only [monomialAvg]
+  field_simp
   ring
 
 /-- Every degree-`d` bivariate polynomial image has Hankel rank at most `(d + 1) * (d + 2) / 2`. -/
@@ -503,20 +362,6 @@ section MinimalHankelImage
 
 variable {K : Type*} [Field K]
 
-/-- Every series in the Hankel row space of an average-preserving series is itself
-average-preserving. -/
-private theorem isAveragePreserving_of_mem_hankelRowSpace {Ω : Type*} [Fintype Ω]
-    {f g : Series K Ω} (hf : f.IsAveragePreserving) (hg : g ∈ f.hankelRowSpace) :
-    g.IsAveragePreserving := by
-  refine Submodule.span_induction ?_ ?_ ?_ ?_ hg
-  · rintro _ ⟨u, rfl⟩
-    exact hf.shift u
-  · exact Series.IsAveragePreserving.zero
-  · intro x y _ _ hx hy
-    exact hx.add hy
-  · intro c x _ hx
-    exact hx.smul c
-
 /-- **Minimal average-preserving WFA realization**: any average-preserving series `f : Series K Ω`
 over a field `K` with finite Hankel rank `n` is realized by an `n`-state average-preserving WFA,
 which is state-minimal among all finite-state linear representations of `f`. -/
@@ -528,7 +373,8 @@ theorem exists_minimal_averagePreserving_rep {Ω : Type*} [Fintype Ω] {f : Seri
       ∀ (Q : Type*) [Fintype Q] (r' : Rep K Ω Q), r'.series = f → n ≤ Fintype.card Q := by
   obtain ⟨r, hr, htail, hmin⟩ := Series.exists_minimal_rep hrank
   exact ⟨r, Rep.IsAveragePreserving.of_tail fun i =>
-    isAveragePreserving_of_mem_hankelRowSpace hf (htail i), hr, hmin⟩
+    Submodule.span_induction (fun _ ⟨u, hu⟩ => hu ▸ hf.shift u)
+      .zero (fun _ _ _ _ hx hy => hx.add hy) (fun c _ _ hx => hx.smul c) (htail i), hr, hmin⟩
 
 /-- The left-shift (quadtree subblock image) of `gridSeries k P` at node `s : GridState k`. -/
 @[expose] def quadtreeSubblockShift (k : ℕ) (P : Fin (2 ^ k) → Fin (2 ^ k) → K)
@@ -543,52 +389,29 @@ theorem hankelRowSpace_gridSeries (k : ℕ) (P : Fin (2 ^ k) → Fin (2 ^ k) →
   rw [Series.hankelRowSpace]
   congr 1
   ext g
-  constructor
-  · rintro ⟨u, rfl⟩
-    by_cases hu : u.length ≤ k
-    · refine ⟨⟨⟨u.length, Nat.lt_succ_of_le hu⟩, (⟨decodeX u, decodeX_lt u⟩,
-        ⟨decodeY u, decodeY_lt u⟩)⟩, ?_⟩
-      funext w
-      simp [quadtreeSubblockShift, pixelAddress_decode]
-    · have hk : k ≤ u.length := by omega
-      let uk := u.take k
-      have hlen : uk.length = k := List.length_take_of_le hk
-      have hx : decodeX uk < 2 ^ k := hlen ▸ decodeX_lt uk
-      have hy : decodeY uk < 2 ^ k := hlen ▸ decodeY_lt uk
-      refine ⟨⟨⟨k, Nat.lt_succ_self k⟩, (⟨decodeX uk, hx⟩, ⟨decodeY uk, hy⟩)⟩, ?_⟩
-      funext w
-      have haddr : pixelAddress k ⟨decodeX uk, hx⟩ ⟨decodeY uk, hy⟩ = uk :=
-        (pixelAddress_eq_of_decode_eq hlen rfl rfl).symm
-      change gridSeries k P (pixelAddress k _ _ ++ w) = gridSeries k P (u ++ w)
-      rw [haddr, gridSeries_of_le_length k P (by simp [hlen]),
-        gridSeries_of_le_length k P (by
-          simp only [List.length_append]
-          omega)]
-      have htk : (uk ++ w).take k = uk := by
-        rw [List.take_append_of_le_length (le_of_eq hlen.symm),
-          List.take_of_length_le (le_of_eq hlen)]
-      have htu : (u ++ w).take k = uk := List.take_append_of_le_length hk
-      simp only [htk, htu]
-  · rintro ⟨⟨j, x, y⟩, rfl⟩
-    exact ⟨pixelAddress j.val x y, rfl⟩
-
-/-- Exact Hankel rank of `gridSeries k P`: equals the dimension of the span of its quadtree
-subblock shifts. -/
-theorem hankelRank_gridSeries_eq_finrank_subblocks (k : ℕ) (P : Fin (2 ^ k) → Fin (2 ^ k) → K) :
-    (gridSeries k P).hankelRank =
-      (Module.finrank K (Submodule.span K (Set.range (quadtreeSubblockShift k P))) : ℕ∞) := by
-  have hle : (gridSeries k P).hankelRank ≤ Fintype.card (GridState k) := by
-    rw [← funext (repOfGrid_series k P)]
-    exact (repOfGrid k P).hankelRank_le
-  have hfin : (gridSeries k P).hankelRank ≠ ⊤ :=
-    ne_top_of_le_ne_top (ENat.natCast_ne_top _) hle
-  rw [(Series.hankelRank_eq_finrank_hankelRowSpace hfin).2, hankelRowSpace_gridSeries]
+  refine ⟨fun ⟨u, hu⟩ => ⟨⟨⟨(u.take k).length, Nat.lt_succ_of_le (List.length_take_le k u)⟩,
+    ⟨decodeX (u.take k), decodeX_lt _⟩, ⟨decodeY (u.take k), decodeY_lt _⟩⟩,
+    hu ▸ funext fun w => ?_⟩, fun ⟨⟨j, x, y⟩, h⟩ => ⟨pixelAddress j.val x y, h⟩⟩
+  simp only [quadtreeSubblockShift, pixelAddress_decode]
+  by_cases h : k ≤ u.length
+  · rw [gridSeries_of_le_length k P (by simp [h]), gridSeries_of_le_length k P (by grind)]
+    simp [List.take_append_of_le_length, h]
+  · rw [List.take_of_length_le (by omega)]
 
 /-- The Hankel rank of `gridSeries k P` is bounded by the size of the full depth-`k` quadtree. -/
 theorem hankelRank_gridSeries_le_card_gridState (k : ℕ) (P : Fin (2 ^ k) → Fin (2 ^ k) → K) :
     (gridSeries k P).hankelRank ≤ Fintype.card (GridState k) := by
   rw [← funext (repOfGrid_series k P)]
   exact (repOfGrid k P).hankelRank_le
+
+/-- Exact Hankel rank of `gridSeries k P`: equals the dimension of the span of its quadtree
+subblock shifts. -/
+theorem hankelRank_gridSeries_eq_finrank_subblocks (k : ℕ) (P : Fin (2 ^ k) → Fin (2 ^ k) → K) :
+    (gridSeries k P).hankelRank =
+      (Module.finrank K (Submodule.span K (Set.range (quadtreeSubblockShift k P))) : ℕ∞) := by
+  have hfin : (gridSeries k P).hankelRank ≠ ⊤ :=
+    ne_top_of_le_ne_top (ENat.natCast_ne_top _) (hankelRank_gridSeries_le_card_gridState k P)
+  rw [(Series.hankelRank_eq_finrank_hankelRowSpace hfin).2, hankelRowSpace_gridSeries]
 
 /-- **Minimal-state average-preserving WFA for finite digital images**: every `2 ^ k × 2 ^ k`
 picture `P` over a field `K` with `(2 : K) ≠ 0` admits an average-preserving WFA of exact minimal
@@ -606,58 +429,45 @@ theorem exists_minimal_averagePreserving_rep_grid [NeZero (2 : K)]
         ∀ (Q : Type*) [Fintype Q] (r' : Rep K Quadrant Q),
           r'.series = gridSeries k P → n ≤ Fintype.card Q := by
   intro n
-  have hle : (gridSeries k P).hankelRank ≤ Fintype.card (GridState k) :=
-    hankelRank_gridSeries_le_card_gridState k P
-  have hfin : (gridSeries k P).hankelRank ≠ ⊤ :=
-    ne_top_of_le_ne_top (ENat.natCast_ne_top _) hle
-  have hcoe : (n : ℕ∞) = (gridSeries k P).hankelRank := ENat.natCast_toNat hfin
-  have hcard : n ≤ Fintype.card (GridState k) := Nat.cast_le.mp (hcoe.trans_le hle)
+  have hle := hankelRank_gridSeries_le_card_gridState k P
+  have hcoe : (n : ℕ∞) = (gridSeries k P).hankelRank :=
+    ENat.natCast_toNat (ne_top_of_le_ne_top (ENat.natCast_ne_top _) hle)
   obtain ⟨r, hap, hser, hmin⟩ := exists_minimal_averagePreserving_rep
     (gridSeries_isAveragePreserving k P) hcoe.symm
-  refine ⟨hcoe, hcard, r, hap, hser, ?_, hmin⟩
-  have hself := render_repOfGrid_self k P
-  rwa [show (repOfGrid k P).series = gridSeries k P from funext (repOfGrid_series k P), ← hser]
-    at hself
+  refine ⟨hcoe, Nat.cast_le.mp (hcoe.trans_le hle), r, hap, hser, ?_, hmin⟩
+  rw [hser, ← funext (repOfGrid_series k P), render_repOfGrid_self]
 
 /-- Exact cardinality of the naive depth-`k` quadtree state space `GridState k`. -/
 theorem card_gridState (k : ℕ) :
     Fintype.card (GridState k) = ∑ j ∈ range (k + 1), 4 ^ j := by
-  simp only [GridState, Fintype.card_sigma, Fintype.card_prod, Fintype.card_fin]
-  rw [Fin.sum_univ_eq_sum_range (fun j => 2 ^ j * 2 ^ j) (k + 1)]
-  refine Finset.sum_congr rfl fun j _ => ?_
-  rw [← mul_pow]
-  norm_num
+  simp only [GridState, Fintype.card_sigma, Fintype.card_prod, Fintype.card_fin,
+    Fin.sum_univ_eq_sum_range, ← mul_pow]
+  exact Finset.sum_congr rfl fun _ _ => by norm_num
 
 /-- `gridSeries` of a constant `2 ^ k × 2 ^ k` grid is identically that constant on all words. -/
 theorem gridSeries_const [NeZero (2 : K)] (k : ℕ) (c : K) (w : List Quadrant) :
     gridSeries k (fun _ _ => c) w = c := by
   by_cases hw : k ≤ w.length
-  · rw [gridSeries_of_le_length k _ hw]
-  · have h2 : (2 : K) ≠ 0 := NeZero.ne 2
-    have h4 : (4 : K) ≠ 0 := by
-      rw [show (4 : K) = 2 * 2 by norm_num]
-      exact mul_ne_zero h2 h2
-    have h4pow : (4 : K) ^ (k - w.length) ≠ 0 := pow_ne_zero _ h4
+  · exact gridSeries_of_le_length k _ hw
+  · have h4pow : (4 : K) ^ (k - w.length) ≠ 0 := pow_ne_zero _ <|
+      (by norm_num : (2 : K) * 2 = 4) ▸ mul_ne_zero (NeZero.ne (2 : K)) (NeZero.ne 2)
     rw [gridSeries_of_length_le k _ (by omega)]
-    simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fun, Quadrant.card_quadrant,
-      Fintype.card_fin, nsmul_eq_mul, Nat.cast_pow, Nat.cast_ofNat]
-    rw [← mul_assoc, inv_mul_cancel₀ h4pow, one_mul]
+    simp [inv_mul_cancel_left₀ h4pow]
 
 /-- Every constant `2 ^ k × 2 ^ k` image has Hankel rank at most `1`, regardless of
 resolution `k`. -/
 theorem hankelRank_gridSeries_const_le [NeZero (2 : K)] (k : ℕ) (c : K) :
     (gridSeries k (fun _ _ => c)).hankelRank ≤ 1 := by
   let r : Rep K Quadrant Unit := ⟨fun _ => c, fun _ => 1, fun _ => 1⟩
-  have htail : ∀ w : List Quadrant, r.tail w () = 1 := fun w => by
+  have htail (w : List Quadrant) : r.tail w () = 1 := by
     induction w with
     | nil => rfl
     | cons _ _ ih =>
-      rw [Rep.tail]
-      simp [r, Matrix.mulVec, dotProduct, ih]
-  have hser : r.series = gridSeries k (fun _ _ => c) := funext fun w => by
-    rw [gridSeries_const, Rep.series]
-    simp [r, dotProduct, htail]
-  simpa [hser] using r.hankelRank_le
+      simp only [Rep.tail, Matrix.mulVec, dotProduct, Fintype.sum_unique, ih]
+      simp [r]
+  simpa [show r.series = gridSeries k (fun _ _ => c) from
+    funext fun w => by simp [gridSeries_const, Rep.series, dotProduct, htail, r]] using
+    r.hankelRank_le
 
 /-- Every nonzero constant `2 ^ k × 2 ^ k` image has exact Hankel rank `1`. -/
 theorem hankelRank_gridSeries_const_eq_one [NeZero (2 : K)] (k : ℕ) {c : K} (hc : c ≠ 0) :
@@ -665,64 +475,40 @@ theorem hankelRank_gridSeries_const_eq_one [NeZero (2 : K)] (k : ℕ) {c : K} (h
   apply le_antisymm (hankelRank_gridSeries_const_le k c)
   let M : Matrix (Fin 1) (Fin 1) K :=
     (gridSeries k (fun _ _ => c)).hankelMatrix.submatrix (fun _ => []) (fun _ => [])
-  have hdet : M.det ≠ 0 := by
-    simpa [M, Matrix.det_fin_one, Series.hankelMatrix, gridSeries_const] using hc
-  have hrank : M.rank = 1 := by simpa using Matrix.rank_of_det_ne_zero hdet
-  have he : M.eRank = 1 := by
-    have hfin : M.eRank ≠ ⊤ :=
-      ne_top_of_le_ne_top (ENat.natCast_ne_top 1) (by simpa using M.eRank_le_card_width)
-    rw [← ENat.natCast_toNat hfin, Matrix.eRank_toNat_eq_rank, hrank]
-    rfl
-  exact he ▸ Matrix.eRank_submatrix_le _ _ _
+  refine le_trans (b := M.eRank) ?_ (Matrix.eRank_submatrix_le _ _ _)
+  simpa [Matrix.eRank_toNat_eq_rank, Matrix.rank_of_det_ne_zero (A := M)
+    (by simpa [M, Series.hankelMatrix, gridSeries_const] using hc)] using
+    ENat.natCast_toNat_le_self M.eRank
 
 /-- The 2-state horizontal linear gradient `rampX` has exact Hankel rank `2` over every field of
 characteristic `≠ 2`. -/
 theorem hankelRank_rampX [NeZero (2 : K)] :
     (rampX (K := K)).series.hankelRank = 2 := by
   apply le_antisymm (by simpa using (rampX (K := K)).hankelRank_le)
-  let rows : Fin 2 → List Quadrant := ![ [], [Quadrant.se] ]
-  let cols : Fin 2 → List Quadrant := ![ [], [Quadrant.sw] ]
-  let M : Matrix (Fin 2) (Fin 2) K := (rampX (K := K)).series.hankelMatrix.submatrix rows cols
+  let M : Matrix (Fin 2) (Fin 2) K :=
+    (rampX (K := K)).series.hankelMatrix.submatrix ![[], [.se]] ![[], [.sw]]
   have h2 : (2 : K) ≠ 0 := NeZero.ne 2
-  have hval : ∀ w : List Quadrant,
-      (rampX (K := K)).series w =
-        (2 * (decodeX w : K) + 1) / (2 : K) ^ (w.length + 1) := fun w => by
-    have h := render_rampX (K := K) w.length ⟨decodeX w, decodeX_lt w⟩ ⟨decodeY w, decodeY_lt w⟩
-    simpa [render, pixelAddress_decode] using h
-  have hd0 : decodeX ([] : List Quadrant) = 0 := rfl
-  have hdsw : decodeX [Quadrant.sw] = 0 := by decide
-  have hdse : decodeX [Quadrant.se] = 1 := by decide
-  have hdsesw : decodeX [Quadrant.se, Quadrant.sw] = 2 := by decide
-  have h8 : (8 : K) ≠ 0 := by
-    rw [show (8 : K) = 2 * (2 * 2) by norm_num]
-    exact mul_ne_zero h2 (mul_ne_zero h2 h2)
-  have hdet : M.det = ((8 : K))⁻¹ := by
-    rw [Matrix.det_fin_two]
-    simp only [M, Matrix.submatrix_apply, Series.hankelMatrix, Matrix.of_apply, rows, cols,
+  have h8 : (8 : K) ≠ 0 :=
+    (by norm_num : (2 : K) * (2 * 2) = 8) ▸ mul_ne_zero h2 (mul_ne_zero h2 h2)
+  have hdet : M.det = (8 : K)⁻¹ := by
+    simp only [M, Matrix.det_fin_two, Matrix.submatrix_apply, Series.hankelMatrix, Matrix.of_apply,
       Matrix.cons_val_zero, Matrix.cons_val_one, List.nil_append, List.append_nil,
-      List.cons_append, hval, hd0, hdsw, hdse, hdsesw, List.length_nil, List.length_cons,
-      Nat.cast_zero, Nat.cast_one, Nat.cast_ofNat]
+      List.cons_append, Rep.series, Rep.tail, rampX, Matrix.mulVec, dotProduct, Fintype.sum_bool,
+      Quadrant.xBit, ↓reduceIte, Bool.false_eq_true]
     field_simp [h2, h8]
     ring
-  have hdet_ne : M.det ≠ 0 := by
-    rw [hdet]
-    exact inv_ne_zero h8
-  have hrank : M.rank = 2 := by simpa using Matrix.rank_of_det_ne_zero hdet_ne
-  have he : M.eRank = 2 := by
-    have hfin : M.eRank ≠ ⊤ :=
-      ne_top_of_le_ne_top (ENat.natCast_ne_top 2) (by simpa using M.eRank_le_card_width)
-    rw [← ENat.natCast_toNat hfin, Matrix.eRank_toNat_eq_rank, hrank]
-    rfl
-  exact he ▸ Matrix.eRank_submatrix_le _ _ _
+  refine le_trans (b := M.eRank) ?_ (Matrix.eRank_submatrix_le _ _ _)
+  simpa [Matrix.eRank_toNat_eq_rank,
+    Matrix.rank_of_det_ne_zero (hdet.symm ▸ inv_ne_zero h8)] using
+    ENat.natCast_toNat_le_self M.eRank
 
 /-- The 2-state vertical linear gradient `rampY` has exact Hankel rank `2` over every field of
 characteristic `≠ 2`. -/
 theorem hankelRank_rampY [NeZero (2 : K)] :
     (rampY (K := K)).series.hankelRank = 2 := by
-  have hser : (rampY (K := K)).series =
-      fun w => (rampX (K := K)).series (w.map Quadrant.transpose) :=
-    funext (Rep.comap_series Quadrant.transpose (rampX (K := K)))
-  rw [hser, Series.hankelRank_comp_map_equiv Quadrant.transpose, hankelRank_rampX]
+  rw [show (rampY (K := K)).series = fun w => (rampX (K := K)).series (w.map Quadrant.transpose)
+    from funext (Rep.comap_series Quadrant.transpose _),
+    Series.hankelRank_comp_map_equiv Quadrant.transpose, hankelRank_rampX]
 
 end MinimalHankelImage
 
@@ -770,12 +556,9 @@ with downward row index `r ↦ 2 ^ k - 1 - r` and rightward column index `c`. -/
 rectangle to a `Picture` and back to a southwest grid recovers `R.tile` identically. -/
 theorem gridOfPicture_rectangleToPicture {τ : List WangTile} {k : ℕ}
     (R : WangTile.Rectangle τ (2 ^ k) (2 ^ k)) :
-    gridOfPicture (R.toPicture Iff.rfl) rfl rfl = R.tile := by
-  funext x y
-  have hylt : y.val < 2 ^ k := y.isLt
-  dsimp only [gridOfPicture, WangTile.Rectangle.toPicture]
-  congr 1
-  exact Fin.ext (Nat.sub_sub_self (Nat.le_sub_one_of_lt hylt))
+    gridOfPicture (R.toPicture Iff.rfl) rfl rfl = R.tile :=
+  funext fun x => funext fun y =>
+    congrArg (R.tile x) (Fin.ext (Nat.sub_sub_self (Nat.le_sub_one_of_lt y.isLt)))
 
 /-- Quadtree WFA realizing a `2 ^ k × 2 ^ k` `Cslib.Picture Γ` under scalar pixel weights
 `w : Γ → K` (average-preserving when `char(K) ≠ 2`). -/
@@ -825,15 +608,11 @@ back to a `Cslib.Picture` reproduces `p.map w` identically. -/
 theorem pictureOfGrid_render_pictureRep [Field K] {k : ℕ} (p : Picture Γ)
     (hrows : p.rows = 2 ^ k) (hcols : p.cols = 2 ^ k) (w : Γ → K) :
     pictureOfGrid k (render (pictureRep p hrows hcols w).series k) = p.map w := by
-  refine Picture.ext hrows.symm hcols.symm fun r c => ?_
-  let r' : Fin (2 ^ k) := r
-  let c' : Fin (2 ^ k) := c
-  have hrlt : r'.val < 2 ^ k := r'.isLt
-  change render (pictureRep p hrows hcols w).series k c' ⟨2 ^ k - 1 - r'.val, decode_sub_lt r'⟩ =
-    w (p.entry (Fin.cast hrows.symm r') (Fin.cast hcols.symm c'))
+  refine Picture.ext hrows.symm hcols.symm fun (r c : Fin (2 ^ k)) => ?_
+  change render (pictureRep p hrows hcols w).series k c ⟨2 ^ k - 1 - r.val, decode_sub_lt r⟩ = _
   rw [render_pictureRep_self]
-  congr 3
-  exact Fin.ext (Nat.sub_sub_self (Nat.le_sub_one_of_lt hrlt))
+  exact congrArg (fun i => w (p.entry (Fin.cast hrows.symm i) _))
+    (Fin.ext (Nat.sub_sub_self (Nat.le_sub_one_of_lt r.isLt)))
 
 /-- Vertical-flip coordinate correspondence: applying `Quadrant.flipV` to `pictureRep` aligns
 southwest quadtree coordinates directly with top-down matrix coordinates `(r, c)`. -/
@@ -842,9 +621,8 @@ theorem render_pictureRep_flipV [Field K] {k : ℕ} (p : Picture Γ)
     render ((pictureRep p hrows hcols w).comap Quadrant.flipV).series k c r =
       w (p.entry (Fin.cast hrows.symm r) (Fin.cast hcols.symm c)) := by
   rw [render_flipV, render_pictureRep_self]
-  have hrlt : r.val < 2 ^ k := r.isLt
-  congr 2
-  exact Fin.ext (Nat.sub_sub_self (Nat.le_sub_one_of_lt hrlt))
+  exact congrArg (fun i => w (p.entry (Fin.cast hrows.symm i) _))
+    (Fin.ext (Nat.sub_sub_self (Nat.le_sub_one_of_lt r.isLt)))
 
 /-- One-hot linear decomposition of `pictureRep` into symbol-indicator WFAs over a finite
 alphabet. -/
@@ -856,17 +634,10 @@ theorem pictureRep_series_eq_sum_indicator [Field K] [Fintype Γ] [DecidableEq �
   simp only [pictureRep, pictureIndicatorRep, repOfGrid_series, Finset.sum_apply, Pi.smul_apply,
     smul_eq_mul]
   by_cases hu : k ≤ u.length
-  · simp only [gridSeries_of_le_length k _ hu, mul_ite, mul_one, mul_zero, Finset.sum_ite_eq,
-      Finset.mem_univ, ↓reduceIte]
-  · have hle : u.length ≤ k := by omega
-    simp only [gridSeries_of_length_le k _ hle]
-    rw [Finset.mul_sum]
-    simp_rw [← mul_assoc, mul_comm (w _), mul_assoc, ← Finset.mul_sum]
-    congr 1
-    simp_rw [Finset.mul_sum]
+  · simp [gridSeries_of_le_length k _ hu]
+  · simp only [gridSeries_of_length_le k _ (show u.length ≤ k by omega), Finset.mul_sum]
     rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun v _ => ?_
-    simp only [mul_ite, mul_one, mul_zero, Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte]
+    simp [mul_comm]
 
 end PictureBridge
 

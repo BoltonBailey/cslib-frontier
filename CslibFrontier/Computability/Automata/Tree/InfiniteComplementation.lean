@@ -11,9 +11,7 @@ public import Cslib.Foundations.Data.OmegaSequence.InfOcc
 public import CslibFrontier.Computability.Automata.Tree.Infinite
 public import CslibFrontier.Init
 public import Mathlib.Logic.Equiv.Fin.Basic
-import CslibFrontier.Computability.Automata.NA.OmegaHierarchy
 import CslibFrontier.Computability.Automata.Omega.InfiniteParityGameDeterminacy
-import CslibFrontier.Computability.Automata.Omega.LAR
 import CslibFrontier.Computability.Automata.Omega.PitermanDeterminization
 import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Foundations.Data.List.FoldMax
@@ -111,16 +109,12 @@ instance instDecidableReindexTr {Q₁ Q₂ α : Type*} (e : Q₁ ≃ Q₂)
 
 /-- Reindexing states preserves the recognized infinite-tree language. -/
 @[simp] theorem language_reindex {Q₁ Q₂ α : Type*} (e : Q₁ ≃ Q₂) (A : ParityTreeAutomaton Q₁ α) :
-    (A.reindex e).language = A.language := by
-  ext t
-  constructor
-  · rintro ⟨ρ, ⟨h0, htr⟩, hacc⟩
-    exact ⟨fun u => e.symm (ρ u), ⟨h0, htr⟩, hacc⟩
-  · rintro ⟨ρ, ⟨h0, htr⟩, hacc⟩
-    refine ⟨fun u => e (ρ u), ⟨?_, fun u => ?_⟩, fun π => ?_⟩
-    · simpa only [reindex, Set.mem_ofPred_eq, Equiv.symm_apply_apply] using h0
-    · simpa only [reindex, Equiv.symm_apply_apply] using htr u
-    · simpa only [AcceptsBranch, reindex, Equiv.symm_apply_apply] using hacc π
+    (A.reindex e).language = A.language :=
+  Set.ext fun _ => ⟨fun ⟨ρ, ⟨h0, htr⟩, hacc⟩ => ⟨e.symm ∘ ρ, ⟨h0, htr⟩, hacc⟩,
+    fun ⟨ρ, ⟨h0, htr⟩, hacc⟩ => ⟨fun u => e (ρ u),
+      ⟨by simpa only [reindex, Set.mem_ofPred_eq, Equiv.symm_apply_apply] using h0,
+       fun u => by simpa only [reindex, Equiv.symm_apply_apply] using htr u⟩,
+      fun π => by simpa only [AcceptsBranch, reindex, Equiv.symm_apply_apply] using hacc π⟩⟩
 
 instance instDecidablePredUnionStart {Q₁ Q₂ α : Type*}
     (A : ParityTreeAutomaton Q₁ α) (B : ParityTreeAutomaton Q₂ α)
@@ -154,11 +148,8 @@ instance instDecidableBotTr {α : Type*} : ∀ q a qL qR, Decidable ((bot (α :=
   fun q => q.elim0
 
 /-- `ParityTreeAutomaton.bot` recognizes the empty infinite-tree language. -/
-@[simp] theorem language_bot {α : Type*} : (bot (α := α)).language = ∅ := by
-  ext t
-  simp only [language, Set.mem_ofPred_eq, Set.mem_empty_iff_false, iff_false]
-  rintro ⟨ρ, _, _⟩
-  exact (ρ []).elim0
+@[simp] theorem language_bot {α : Type*} : (bot (α := α)).language = ∅ :=
+  Set.eq_empty_iff_forall_notMem.mpr fun _ ⟨ρ, _, _⟩ => (ρ []).elim0
 
 /-- Universal 1-state parity tree automaton accepting every infinite binary tree. -/
 @[expose] def top {α : Type*} : ParityTreeAutomaton (Fin 1) α where
@@ -173,10 +164,8 @@ instance instDecidableTopTr {α : Type*} : ∀ q a qL qR, Decidable ((top (α :=
   fun _ _ _ _ => isTrue trivial
 
 /-- `ParityTreeAutomaton.top` recognizes the universal infinite-tree language. -/
-@[simp] theorem language_top {α : Type*} : (top (α := α)).language = Set.univ := by
-  ext t
-  simp only [language, Set.mem_ofPred_eq, Set.mem_univ, iff_true]
-  exact ⟨fun _ => ⟨0, Nat.zero_lt_one⟩, ⟨trivial, fun _ => trivial⟩, fun _ =>
+@[simp] theorem language_top {α : Type*} : (top (α := α)).language = Set.univ :=
+  Set.eq_univ_iff_forall.mpr fun _ => ⟨fun _ => 0, ⟨trivial, fun _ => trivial⟩, fun _ =>
     ⟨0, Even.zero, Frequently.of_forall fun _ => rfl, Eventually.of_forall fun _ => le_rfl⟩⟩
 
 /-- 1-state safety parity tree automaton accepting trees whose every node satisfies `p`. -/
@@ -194,13 +183,10 @@ instance instDecidableForallNodeTr {α : Type*} (p : α → Bool) :
 
 /-- `forallNode p` recognizes `{t : InfTree α | ∀ u, p (t u) = true}`. -/
 @[simp] theorem language_forallNode {α : Type*} (p : α → Bool) :
-    (forallNode p).language = {t : InfTree α | ∀ u : List Bool, p (t u) = true} := by
-  ext t
-  simp only [language, IsAcceptingRun, IsRun, forallNode, Set.mem_ofPred_eq]
-  exact ⟨fun ⟨_, ⟨_, htr⟩, _⟩ u => htr u, fun h =>
-    ⟨fun _ => ⟨0, Nat.zero_lt_one⟩, ⟨trivial, h⟩, fun _ =>
-      ⟨0, Even.zero, Frequently.of_forall fun _ => rfl,
-        Eventually.of_forall fun _ => le_rfl⟩⟩⟩
+    (forallNode p).language = {t : InfTree α | ∀ u : List Bool, p (t u) = true} :=
+  Set.ext fun _ => ⟨fun ⟨_, ⟨_, htr⟩, _⟩ => htr, fun h =>
+    ⟨fun _ => 0, ⟨trivial, h⟩, fun _ =>
+      ⟨0, Even.zero, Frequently.of_forall fun _ => rfl, Eventually.of_forall fun _ => le_rfl⟩⟩⟩
 
 /-- Product intersection of `A` with a safety parity tree automaton `B` (all priorities `0`). -/
 @[expose] def interSafety {Q₁ Q₂ α : Type*} (A : ParityTreeAutomaton Q₁ α)
@@ -225,18 +211,14 @@ instance instDecidableInterSafetyTr {Q₁ Q₂ α : Type*}
 `A.language ∩ B.language`. -/
 theorem language_interSafety {Q₁ Q₂ α : Type*} (A : ParityTreeAutomaton Q₁ α)
     (B : ParityTreeAutomaton Q₂ α) (hB : ∀ q, B.prio q = 0) :
-    (A.interSafety B).language = A.language ∩ B.language := by
-  ext t
-  simp only [language, IsAcceptingRun, IsRun, interSafety, Set.mem_inter_iff, Set.mem_prod,
-    Set.mem_ofPred_eq]
-  constructor
-  · rintro ⟨ρ, ⟨⟨h0A, h0B⟩, htr⟩, hacc⟩
-    refine ⟨⟨fun u => (ρ u).1, ⟨h0A, fun u => (htr u).1⟩, hacc⟩,
-      ⟨fun u => (ρ u).2, ⟨h0B, fun u => (htr u).2⟩, fun _ =>
-        ⟨0, Even.zero, Frequently.of_forall fun _ => hB _,
-          Eventually.of_forall fun _ => le_of_eq (hB _)⟩⟩⟩
-  · rintro ⟨⟨ρ₁, ⟨h0A, htrA⟩, haccA⟩, ⟨ρ₂, ⟨h0B, htrB⟩, _⟩⟩
-    exact ⟨fun u => (ρ₁ u, ρ₂ u), ⟨⟨h0A, h0B⟩, fun u => ⟨htrA u, htrB u⟩⟩, haccA⟩
+    (A.interSafety B).language = A.language ∩ B.language :=
+  Set.ext fun _ => ⟨fun ⟨ρ, ⟨⟨h0A, h0B⟩, htr⟩, hacc⟩ =>
+    ⟨⟨Prod.fst ∘ ρ, ⟨h0A, fun u => (htr u).1⟩, hacc⟩,
+     ⟨Prod.snd ∘ ρ, ⟨h0B, fun u => (htr u).2⟩, fun _ =>
+       ⟨0, Even.zero, Frequently.of_forall fun _ => hB _,
+         Eventually.of_forall fun _ => le_of_eq (hB _)⟩⟩⟩,
+    fun ⟨⟨ρ₁, ⟨h0A, htrA⟩, haccA⟩, ⟨ρ₂, ⟨h0B, htrB⟩, _⟩⟩ =>
+      ⟨fun u => (ρ₁ u, ρ₂ u), ⟨⟨h0A, h0B⟩, fun u => ⟨htrA u, htrB u⟩⟩, haccA⟩⟩
 
 end ParityTreeAutomaton
 
@@ -251,18 +233,17 @@ private theorem stepWalkFrom_append_singleton {S : Type*} (step : List Bool → 
     (pref : List Bool) (q : S) (u : List Bool) (b : Bool) :
     stepWalkFrom step pref q (u ++ [b]) = step (pref ++ u) (stepWalkFrom step pref q u) b := by
   induction u generalizing pref q with
-  | nil => simp only [List.nil_append, List.append_nil, stepWalkFrom]
-  | cons a u ih =>
-    simp only [List.cons_append, stepWalkFrom, ih, List.append_assoc, List.nil_append]
+  | nil => simp [stepWalkFrom]
+  | cons a u ih => simp [stepWalkFrom, ih]
 
 private theorem stepWalkFrom_branchPrefix_eq_run {S β : Type*} (D : DA S β)
-    (sym : List Bool → Bool → β) (d : ℕ → Bool) (k : ℕ) :
+    (sym : List Bool → Bool → β) (d : ℕ → Bool) : ∀ k : ℕ,
     stepWalkFrom (fun u s b => D.tr s (sym u b)) [] D.start (branchPrefix d k) =
-      D.run ⟨fun i => sym (branchPrefix d i) (d i)⟩ k := by
-  induction k with
-  | zero => rfl
-  | succ k ih =>
-    rw [branchPrefix_succ, stepWalkFrom_append_singleton, List.nil_append, ih, DA.run_succ]
+      D.run ⟨fun i => sym (branchPrefix d i) (d i)⟩ k
+  | 0 => rfl
+  | k + 1 => by
+    rw [branchPrefix_succ, stepWalkFrom_append_singleton, List.nil_append,
+      stepWalkFrom_branchPrefix_eq_run D sym d k, DA.run_succ]
     rfl
 
 /-- Local Pathfinder (Player Odd) choice function at a single tree node for an `n`-state tree
@@ -285,13 +266,12 @@ private theorem acceptsBranch_of_twoStep {Q V α : Type*} {A : ParityTreeAutomat
     {G : ParityGame V} {f : ℕ → V} {g : ℕ → Q}
     (h1 : ∀ k, G.prio (f (2 * k + 1)) = A.prio (g k))
     (h2 : ∀ k, G.prio (f (2 * k + 2)) = A.prio (g k)) :
-    A.AcceptsBranch g ↔ G.EvenWinsPlay f := by
-  rw [← G.evenWinsPlay_shift_iff f 1]
-  refine A.acceptsBranch_iff_evenWins_double fun k => ?_
-  rcases Nat.even_or_odd' k with ⟨m, rfl | rfl⟩
-  · simpa only [Nat.add_comm 1, Nat.mul_div_right _ Nat.two_pos] using h1 m
-  · simpa only [show 1 + (2 * m + 1) = 2 * m + 2 by omega,
-      show (2 * m + 1) / 2 = m by omega] using h2 m
+    A.AcceptsBranch g ↔ G.EvenWinsPlay f :=
+  (A.acceptsBranch_iff_evenWins_double (r := g) (π := fun k => f (1 + k)) fun k => by
+    rcases Nat.even_or_odd' k with ⟨m, rfl | rfl⟩
+    · simpa only [Nat.add_comm 1, Nat.mul_div_right _ Nat.two_pos] using h1 m
+    · simpa only [show 1 + (2 * m + 1) = 2 * m + 2 by omega,
+        show (2 * m + 1) / 2 = m by omega] using h2 m).trans (G.evenWinsPlay_shift_iff f 1)
 
 private def pathStep {n : ℕ} {α : Type u} (A : ParityTreeAutomaton (Fin n) α)
     [∀ q a qL qR, Decidable (A.Tr q a qL qR)] (q : Fin n)
@@ -309,9 +289,7 @@ private theorem pathStep_eq_true_iff {n : ℕ} {α : Type u} (A : ParityTreeAuto
         A.Tr q sym.1 qL qR ∧ sym.2.1 (q, qL, qR) = sym.2.2 ∧
           (if sym.2.2 then qR else qL) = q' := by
   simp only [pathStep, List.any_eq_true, List.mem_finRange, true_and, Bool.and_eq_true,
-    decide_eq_true_eq, beq_iff_eq]
-  exact ⟨fun ⟨qL, qR, ⟨hst, hch⟩, hq'⟩ => ⟨qL, qR, hst, hch, hq'⟩,
-    fun ⟨qL, qR, hst, hch, hq'⟩ => ⟨qL, qR, ⟨hst, hch⟩, hq'⟩⟩
+    decide_eq_true_eq, beq_iff_eq, and_assoc]
 
 private def pathBuchiEquiv {n : ℕ} {α : Type u} (A : ParityTreeAutomaton (Fin n) α) :
     Fin n ⊕ (Fin n × Fin (maxPrio A / 2 + 1)) ≃ Fin (n + n * (maxPrio A / 2 + 1)) :=
@@ -364,64 +342,14 @@ private theorem pathBuchi_start_iff {n : ℕ} {α : Type u} (A : ParityTreeAutom
     [DecidablePred (· ∈ A.start)] [∀ q a qL qR, Decidable (A.Tr q a qL qR)]
     (s : Fin (n + n * (maxPrio A / 2 + 1))) :
     s ∈ (pathBuchi A).start ↔ ∃ q ∈ A.start, (pathBuchiEquiv A).symm s = .inl q := by
-  change (match (pathBuchiEquiv A).symm s with
-    | .inl q => decide (q ∈ A.start) | .inr _ => false) = true ↔ _
-  cases h : (pathBuchiEquiv A).symm s with
-  | inl q =>
-    simp only [decide_eq_true_eq, Sum.inl.injEq]
-    exact ⟨fun hq => ⟨q, hq, rfl⟩, fun ⟨_, hq, heq⟩ => heq ▸ hq⟩
-  | inr _ => simp
+  rcases h : (pathBuchiEquiv A).symm s with _ | _ <;> simp [pathBuchi, h]
 
 private theorem pathBuchi_accept_iff {n : ℕ} {α : Type u} (A : ParityTreeAutomaton (Fin n) α)
     [DecidablePred (· ∈ A.start)] [∀ q a qL qR, Decidable (A.Tr q a qL qR)]
     (s : Fin (n + n * (maxPrio A / 2 + 1))) :
     s ∈ (pathBuchi A).accept ↔
       ∃ q e, (pathBuchiEquiv A).symm s = .inr (q, e) ∧ A.prio q = 2 * e.val := by
-  change (match (pathBuchiEquiv A).symm s with
-    | .inl _ => false | .inr (q, e) => A.prio q == 2 * e.val) = true ↔ _
-  cases h : (pathBuchiEquiv A).symm s with
-  | inl _ => simp
-  | inr p =>
-    simp only [beq_iff_eq, Sum.inr.injEq]
-    exact ⟨fun hp => ⟨p.1, p.2, rfl, hp⟩, fun ⟨_, _, hp, hq⟩ => hp ▸ hq⟩
-
-private theorem pathBuchi_tr_proj {n : ℕ} {α : Type u} (A : ParityTreeAutomaton (Fin n) α)
-    [DecidablePred (· ∈ A.start)] [∀ q a qL qR, Decidable (A.Tr q a qL qR)]
-    {s s' : Fin (n + n * (maxPrio A / 2 + 1))} {sym : α × Choice n × Bool}
-    (h : (pathBuchi A).Tr s sym s') :
-    pathStep A (pathBuchiProj A s) sym (pathBuchiProj A s') = true := by
-  change pathBuchiStepBool A s sym s' = true at h
-  unfold pathBuchiStepBool at h
-  unfold pathBuchiProj
-  cases h1 : (pathBuchiEquiv A).symm s <;> cases h2 : (pathBuchiEquiv A).symm s'
-  · rw [h1, h2] at h
-    exact h
-  · rw [h1, h2] at h
-    exact (Bool.and_eq_true _ _ |>.mp h).1
-  · rw [h1, h2] at h
-    exact Bool.noConfusion h
-  · rw [h1, h2] at h
-    exact (Bool.and_eq_true _ _ |>.mp (Bool.and_eq_true _ _ |>.mp h).1).2
-
-private theorem pathBuchi_tr_inr {n : ℕ} {α : Type u} (A : ParityTreeAutomaton (Fin n) α)
-    [DecidablePred (· ∈ A.start)] [∀ q a qL qR, Decidable (A.Tr q a qL qR)]
-    {s s' : Fin (n + n * (maxPrio A / 2 + 1))} {sym : α × Choice n × Bool}
-    {q : Fin n} {e : Fin (maxPrio A / 2 + 1)} (hs : (pathBuchiEquiv A).symm s = .inr (q, e))
-    (h : (pathBuchi A).Tr s sym s') :
-    (pathBuchiEquiv A).symm s' = .inr (pathBuchiProj A s', e) ∧
-      A.prio (pathBuchiProj A s') ≤ 2 * e.val := by
-  change pathBuchiStepBool A s sym s' = true at h
-  unfold pathBuchiStepBool at h
-  rw [hs] at h
-  unfold pathBuchiProj
-  cases h2 : (pathBuchiEquiv A).symm s' with
-  | inl _ =>
-    rw [h2] at h
-    exact Bool.noConfusion h
-  | inr p =>
-    rw [h2] at h
-    simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at h
-    exact ⟨by rw [h.1.1], h.1.1 ▸ h.2⟩
+  rcases h : (pathBuchiEquiv A).symm s with _ | ⟨_, _⟩ <;> simp [pathBuchi, h]
 
 private theorem mem_pathBuchi_iff {n : ℕ} {α : Type u} (A : ParityTreeAutomaton (Fin n) α)
     [DecidablePred (· ∈ A.start)] [∀ q a qL qR, Decidable (A.Tr q a qL qR)]
@@ -435,62 +363,51 @@ private theorem mem_pathBuchi_iff {n : ℕ} {α : Type u} (A : ParityTreeAutomat
     Filter.frequently_atTop, Filter.eventually_atTop]
   constructor
   · rintro ⟨ss, ⟨h0, htr⟩, hinf⟩
-    let r : ℕ → Fin n := fun k => pathBuchiProj A (ss k)
+    let r (k : ℕ) := pathBuchiProj A (ss k)
     obtain ⟨q₀, hq₀, hss0⟩ := (pathBuchi_start_iff A (ss 0)).mp h0
-    have hr0 : r 0 ∈ A.start := by simpa only [r, pathBuchiProj, hss0] using hq₀
     obtain ⟨k₀, _, hk₀_acc⟩ := hinf 0
     obtain ⟨q₀', e₀, hk₀_eq, hq₀_prio⟩ := (pathBuchi_accept_iff A (ss k₀)).mp hk₀_acc
     have hstay : ∀ k ≥ k₀,
-        (pathBuchiEquiv A).symm (ss k) = .inr (r k, e₀) ∧ A.prio (r k) ≤ 2 * e₀.val := by
-      intro k hk
-      induction k, hk using Nat.le_induction with
-      | base =>
-        have hrk0 : r k₀ = q₀' := by simp only [r, pathBuchiProj, hk₀_eq]
-        exact ⟨hrk0.symm ▸ hk₀_eq, le_of_eq (hrk0 ▸ hq₀_prio)⟩
-      | succ k _ ih => exact pathBuchi_tr_inr A ih.1 (htr k)
-    refine ⟨r, hr0, fun k => pathBuchi_tr_proj A (htr k), 2 * e₀.val, ⟨e₀.val, by omega⟩,
-      fun M => ?_, k₀, fun k hk => (hstay k hk).2⟩
-    obtain ⟨k, hk, hk_acc⟩ := hinf (max M k₀)
-    obtain ⟨q, e, hkeq, hqp⟩ := (pathBuchi_accept_iff A (ss k)).mp hk_acc
-    have hst := (hstay k (le_trans (le_max_right _ _) hk)).1
-    rw [hkeq] at hst
-    have hpair := Sum.inr.inj hst
-    exact ⟨k, le_trans (le_max_left _ _) hk, by
-      rw [← (Prod.mk.inj hpair).1, ← (Prod.mk.inj hpair).2]
-      exact hqp⟩
+        (pathBuchiEquiv A).symm (ss k) = .inr (r k, e₀) ∧ A.prio (r k) ≤ 2 * e₀.val :=
+      Nat.le_induction
+        ⟨by simp [r, pathBuchiProj, hk₀_eq], by simp [r, pathBuchiProj, hk₀_eq, hq₀_prio]⟩
+        fun k _ ih => by
+          have h : pathBuchiStepBool A (ss k) (w k) (ss (k + 1)) = true := htr k
+          simp only [pathBuchiStepBool, ih.1] at h
+          rcases h2 : (pathBuchiEquiv A).symm (ss (k + 1)) with _ | ⟨q', e'⟩
+          · simp [h2] at h
+          · simp only [h2, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at h
+            exact ⟨by simp [r, pathBuchiProj, h2, h.1.1],
+              by simpa [r, pathBuchiProj, h2, ← h.1.1] using h.2⟩
+    refine ⟨r, by simpa [r, pathBuchiProj, hss0] using hq₀, fun k => ?_,
+      2 * e₀.val, ⟨e₀.val, by omega⟩, fun M => ?_, k₀, fun k hk => (hstay k hk).2⟩
+    · have h : pathBuchiStepBool A (ss k) (w k) (ss (k + 1)) = true := htr k
+      unfold pathBuchiStepBool at h
+      dsimp only [r, pathBuchiProj]
+      rcases h1 : (pathBuchiEquiv A).symm (ss k) with _ | ⟨_, _⟩ <;>
+        rcases h2 : (pathBuchiEquiv A).symm (ss (k + 1)) with _ | ⟨_, _⟩ <;> simp_all
+    · obtain ⟨k, hk, hk_acc⟩ := hinf (max M k₀)
+      obtain ⟨q, e, hkeq, hqp⟩ := (pathBuchi_accept_iff A (ss k)).mp hk_acc
+      have hst := (hstay k (le_trans (le_max_right _ _) hk)).1
+      exact ⟨k, le_trans (le_max_left _ _) hk, by simp_all⟩
   · rintro ⟨r, hr0, hrtr, p, ⟨e, he⟩, hinf, N, hbd⟩
-    have hp : p = 2 * e := by omega
-    subst hp
+    obtain rfl : p = 2 * e := by omega
     obtain ⟨k₀, _, hk₀⟩ := hinf 0
-    have hle₀ := le_maxPrio A (r k₀)
-    let eFin : Fin (maxPrio A / 2 + 1) := ⟨e, by omega⟩
+    let eFin : Fin (maxPrio A / 2 + 1) := ⟨e, by have := le_maxPrio A (r k₀); omega⟩
     let ss : ωSequence (Fin (n + n * (maxPrio A / 2 + 1))) :=
-      ⟨fun k => if k ≤ N then (pathBuchiEquiv A) (.inl (r k))
-        else (pathBuchiEquiv A) (.inr (r k, eFin))⟩
-    have hss : ∀ m, (pathBuchiEquiv A).symm (ss m) =
-        if m ≤ N then .inl (r m) else .inr (r m, eFin) := fun m => by
-      change (pathBuchiEquiv A).symm (if m ≤ N then _ else _) = _
-      split_ifs <;> exact Equiv.symm_apply_apply _ _
-    refine ⟨ss, ⟨?_, fun k => ?_⟩, fun M => ?_⟩
-    · exact (pathBuchi_start_iff A (ss 0)).mpr ⟨r 0, hr0, by
-        simpa only [Nat.zero_le, ↓reduceIte] using hss 0⟩
+      ⟨fun k => pathBuchiEquiv A (if k ≤ N then .inl (r k) else .inr (r k, eFin))⟩
+    have hss (m : ℕ) : (pathBuchiEquiv A).symm (ss m) =
+        if m ≤ N then .inl (r m) else .inr (r m, eFin) := Equiv.symm_apply_apply _ _
+    refine ⟨ss, ⟨(pathBuchi_start_iff A (ss 0)).mpr ⟨r 0, hr0, by simpa using hss 0⟩, fun k => ?_⟩,
+      fun M => ?_⟩
     · change pathBuchiStepBool A (ss k) (w k) (ss (k + 1)) = true
-      unfold pathBuchiStepBool
-      rw [hss k, hss (k + 1)]
       by_cases h1 : k + 1 ≤ N
-      · rw [ite_eq_left (by omega : k ≤ N), ite_eq_left h1]
-        exact hrtr k
-      · by_cases h0 : k ≤ N
-        · rw [ite_eq_left h0, ite_eq_right h1]
-          simp only [Bool.and_eq_true, decide_eq_true_eq]
-          exact ⟨hrtr k, hbd (k + 1) (by omega)⟩
-        · rw [ite_eq_right h0, ite_eq_right h1]
-          simp only [Bool.and_eq_true, beq_self_eq_true, true_and, decide_eq_true_eq]
-          exact ⟨hrtr k, hbd (k + 1) (by omega)⟩
+      · simp [pathBuchiStepBool, hss, show k ≤ N by omega, h1, hrtr k]
+      · by_cases h0 : k ≤ N <;>
+          simp [pathBuchiStepBool, hss, h0, h1, hrtr k, eFin, hbd (k + 1) (by omega)]
     · obtain ⟨k, hk, hpk⟩ := hinf (max M (N + 1))
-      refine ⟨k, le_trans (le_max_left _ _) hk,
-        (pathBuchi_accept_iff A (ss k)).mpr ⟨r k, eFin, ?_, hpk⟩⟩
-      simpa only [show ¬ k ≤ N by omega, ↓reduceIte] using hss k
+      exact ⟨k, le_trans (le_max_left _ _) hk, (pathBuchi_accept_iff A (ss k)).mpr
+        ⟨r k, eFin, by simpa [show ¬ k ≤ N by omega] using hss k, hpk⟩⟩
 
 namespace ParityTreeAutomaton
 
@@ -599,46 +516,19 @@ private def acceptGame {n : ℕ} {α : Type u} (A : ParityTreeAutomaton (Fin n) 
     | .oddSink => 1
 
 private theorem acceptGame_prio_le {n : ℕ} {α : Type u} (A : ParityTreeAutomaton (Fin n) α)
-    (t : InfTree α) (v : AcceptVert n) :
-    (acceptGame A t).prio v ≤ max 1 (maxPrio A) := by
-  cases v with
-  | init => exact Nat.zero_le _
-  | state _ q => exact le_trans (le_maxPrio A q) (le_max_right _ _)
-  | trans _ q _ _ => exact le_trans (le_maxPrio A q) (le_max_right _ _)
-  | oddSink => exact le_max_left _ _
+    (t : InfTree α) : ∀ v : AcceptVert n, (acceptGame A t).prio v ≤ max 1 (maxPrio A)
+  | .init => Nat.zero_le _
+  | .state _ q | .trans _ q _ _ => le_trans (le_maxPrio A q) (le_max_right _ _)
+  | .oddSink => le_max_left _ _
 
 private theorem acceptGame_oddSink_oddWins {n : ℕ} {α : Type u}
     (A : ParityTreeAutomaton (Fin n) α) (t : InfTree α) {play : ℕ → AcceptVert n}
     (hadj : ∀ k, (acceptGame A t).adj (play k) (play (k + 1))) {k₀ : ℕ}
     (hk₀ : play k₀ = .oddSink) : (acceptGame A t).OddWinsPlay play := by
-  have hstay : ∀ j ≥ k₀, play j = .oddSink := fun j hj => by
-    induction j, hj using Nat.le_induction with
-    | base => exact hk₀
-    | succ j _ ih =>
-      have h := hadj j
-      rw [ih] at h
-      exact h
-  exact ⟨1, ⟨0, by omega⟩, fun M => ⟨max M k₀, le_max_left _ _,
-    by rw [hstay _ (le_max_right _ _)]; rfl⟩, k₀, fun j hj => by rw [hstay j hj]; exact le_rfl⟩
-
-private noncomputable def evenDefaultMove {n : ℕ} {α : Type u}
-    (A : ParityTreeAutomaton (Fin n) α) (t : InfTree α) (u : List Bool) (q : Fin n) :
-    AcceptVert n :=
-  open scoped Classical in
-  if htr : ∃ qL qR, A.Tr q (t u) qL qR then
-    .trans u q (Classical.choose htr) (Classical.choose (Classical.choose_spec htr))
-  else .oddSink
-
-private theorem evenDefaultMove_adj {n : ℕ} {α : Type u} (A : ParityTreeAutomaton (Fin n) α)
-    (t : InfTree α) (u : List Bool) (q : Fin n) :
-    (acceptGame A t).adj (.state u q) (evenDefaultMove A t u q) := by
-  classical
-  unfold evenDefaultMove
-  by_cases htr : ∃ qL qR, A.Tr q (t u) qL qR
-  · rw [dite_eq_left htr]
-    exact Or.inl ⟨_, _, Classical.choose_spec (Classical.choose_spec htr), rfl⟩
-  · rw [dite_eq_right htr]
-    exact Or.inr ⟨fun qL qR hs => htr ⟨qL, qR, hs⟩, rfl⟩
+  have hstay : ∀ j ≥ k₀, play j = .oddSink :=
+    Nat.le_induction hk₀ fun j _ ih => by simpa [ih, acceptGame] using hadj j
+  exact ⟨1, ⟨0, rfl⟩, fun M => ⟨max M k₀, le_max_left _ _, by rw [hstay _ (le_max_right _ _)]; rfl⟩,
+    k₀, fun j hj => by rw [hstay j hj]; exact le_rfl⟩
 
 private def oddChoicePos {n : ℕ} (dir : List Bool → Fin n → Fin n → Fin n → Bool) :
     PosStrategy (AcceptVert n) := fun v =>
@@ -649,39 +539,24 @@ private def oddChoicePos {n : ℕ} (dir : List Bool → Fin n → Fin n → Fin 
 
 private theorem oddChoicePos_leg {n : ℕ} {α : Type u} (A : ParityTreeAutomaton (Fin n) α)
     (t : InfTree α) (dir : List Bool → Fin n → Fin n → Fin n → Bool) :
-    (acceptGame A t).IsLegalPos false (oddChoicePos dir) := by
-  intro v ho
-  cases v with
-  | init => exact Bool.noConfusion ho
-  | state _ _ => exact Bool.noConfusion ho
-  | trans u q qL qR =>
-    dsimp only [oddChoicePos]
-    cases dir u q qL qR
-    · exact Or.inl rfl
-    · exact Or.inr rfl
-  | oddSink => exact rfl
+    (acceptGame A t).IsLegalPos false (oddChoicePos dir) := fun
+  | .init, ho | .state _ _, ho => Bool.noConfusion ho
+  | .trans u q qL qR, _ => by cases h : dir u q qL qR <;> simp [oddChoicePos, acceptGame, h]
+  | .oddSink, _ => rfl
 
 private theorem acceptGame_playOf_state {n : ℕ} {α : Type u} (A : ParityTreeAutomaton (Fin n) α)
     (t : InfTree α) (σ : PosStrategy (AcceptVert n)) (τ : HistStrategy (AcceptVert n))
     {v : AcceptVert n} {k : ℕ} {u : List Bool} {q : Fin n}
     (h : (acceptGame A t).playOf σ.toHist τ v k = .state u q) :
-    (acceptGame A t).playOf σ.toHist τ v (k + 1) = σ (.state u q) := by
-  rw [(acceptGame A t).playOf_succ]
-  change (if (acceptGame A t).owner ((acceptGame A t).playOf σ.toHist τ v k) = true then
-    σ ((acceptGame A t).playOf σ.toHist τ v k) else _) = _
-  rw [h]
-  simp only [acceptGame, ↓reduceIte]
+    (acceptGame A t).playOf σ.toHist τ v (k + 1) = σ (.state u q) :=
+  h ▸ (acceptGame A t).playOf_posEven_succ σ τ v k (h ▸ rfl)
 
 private theorem acceptGame_playOf_trans {n : ℕ} {α : Type u} (A : ParityTreeAutomaton (Fin n) α)
     (t : InfTree α) (σ : HistStrategy (AcceptVert n)) (τ : PosStrategy (AcceptVert n))
     {v : AcceptVert n} {k : ℕ} {u : List Bool} {q qL qR : Fin n}
     (h : (acceptGame A t).playOf σ τ.toHist v k = .trans u q qL qR) :
-    (acceptGame A t).playOf σ τ.toHist v (k + 1) = τ (.trans u q qL qR) := by
-  rw [(acceptGame A t).playOf_succ]
-  change (if (acceptGame A t).owner ((acceptGame A t).playOf σ τ.toHist v k) = true then _ else
-    τ ((acceptGame A t).playOf σ τ.toHist v k)) = _
-  rw [h]
-  simp only [acceptGame, Bool.false_eq_true, ↓reduceIte]
+    (acceptGame A t).playOf σ τ.toHist v (k + 1) = τ (.trans u q qL qR) :=
+  h ▸ (acceptGame A t).playOf_posOdd_succ σ τ v k (h ▸ rfl)
 
 /-- Extract an infinite tree branch and transition trace from any `.oddSink`-free play of
 `acceptGame A t` preserving a node-state invariant `P`. -/
@@ -700,40 +575,23 @@ private theorem acceptGame_trace {n : ℕ} {α : Type u}
         A.Tr (r k) (t (branchPrefix d k)) (qL k) (qR k) ∧
         r (k + 1) = if d k then qR k else qL k := by
   classical
-  have hstep_b : ∀ u : List Bool, (∃ q, play (2 * u.length + 1) = .state u q ∧ P u q) →
-      ∃ b : Bool,
-        (∃ q', play (2 * (u ++ [b]).length + 1) = .state (u ++ [b]) q' ∧ P (u ++ [b]) q') ∧
-        ∃ q qL qR, P u q ∧ play (2 * u.length + 1) = .state u q ∧
-          play (2 * u.length + 2) = .trans u q qL qR ∧ A.Tr q (t u) qL qR ∧
-          play (2 * (u ++ [b]).length + 1) = .state (u ++ [b]) (if b then qR else qL) := by
-    rintro u ⟨q, hst, hPu⟩
-    obtain ⟨qL, qR, htr, h2, hPL, hPR⟩ := hstep u q hst hPu
-    have h3adj := hadj (2 * u.length + 2)
-    rw [h2] at h3adj
-    have hlen (b : Bool) : 2 * (u ++ [b]).length + 1 = 2 * u.length + 2 + 1 := by
-      simp only [List.length_append, List.length_singleton]
-      omega
-    have ⟨b, hb, hPb⟩ : ∃ b : Bool,
-        play (2 * (u ++ [b]).length + 1) = .state (u ++ [b]) (if b then qR else qL) ∧
-        P (u ++ [b]) (if b then qR else qL) := by
-      rcases h3adj with h3 | h3
-      · exact ⟨false, by rwa [hlen], hPL⟩
-      · exact ⟨true, by rwa [hlen], hPR⟩
-    exact ⟨b, ⟨_, hb, hPb⟩, q, qL, qR, hPu, hst, h2, htr, hb⟩
   obtain ⟨d, hbr⟩ := exists_branch_of_step
     (P := fun u => ∃ q, play (2 * u.length + 1) = .state u q ∧ P u q)
     (R := fun u b => ∃ q qL qR, P u q ∧ play (2 * u.length + 1) = .state u q ∧
       play (2 * u.length + 2) = .trans u q qL qR ∧ A.Tr q (t u) qL qR ∧
       play (2 * (u ++ [b]).length + 1) = .state (u ++ [b]) (if b then qR else qL))
-    h1 hstep_b
+    h1 fun u ⟨q, hst, hPu⟩ => by
+      obtain ⟨qL, qR, htr, h2, hPL, hPR⟩ := hstep u q hst hPu
+      have hlen (b : Bool) : 2 * (u ++ [b]).length + 1 = 2 * u.length + 2 + 1 := by
+        simp [Nat.mul_add, Nat.add_assoc]
+      exact (h2 ▸ hadj (2 * u.length + 2)).elim
+        (fun h3 =>
+          ⟨false, ⟨qL, hlen false ▸ h3, hPL⟩, q, qL, qR, hPu, hst, h2, htr, hlen false ▸ h3⟩)
+        fun h3 => ⟨true, ⟨qR, hlen true ▸ h3, hPR⟩, q, qL, qR, hPu, hst, h2, htr, hlen true ▸ h3⟩
   choose r qL qR hP hst h2 htr hnext using fun k => by
     simpa only [length_branchPrefix, List.length_append, List.length_singleton] using (hbr k).2
-  refine ⟨d, r, qL, qR, fun k => ⟨hP k, hst k, h2 k, htr k, ?_⟩⟩
-  have hn := hnext k
-  rw [← branchPrefix_succ, show 2 * (k + 1) + 1 = 2 * k + 2 + 1 by omega] at hn
-  exact (AcceptVert.state.inj
-    ((hst (k + 1)).symm.trans
-      (by simpa only [show 2 * (k + 1) + 1 = 2 * k + 2 + 1 by omega] using hn))).2
+  exact ⟨d, r, qL, qR, fun k => ⟨hP k, hst k, h2 k, htr k,
+    (AcceptVert.state.inj ((hst (k + 1)).symm.trans (branchPrefix_succ d k ▸ hnext k))).2⟩⟩
 
 private theorem acceptGame_winEven_of_mem_language {n : ℕ} {α : Type u}
     (A : ParityTreeAutomaton (Fin n) α) (t : InfTree α) (hmem : t ∈ A.language) :
@@ -741,38 +599,35 @@ private theorem acceptGame_winEven_of_mem_language {n : ℕ} {α : Type u}
   classical
   let G := acceptGame A t
   rcases hmem with ⟨ρ, ⟨hstart, hstep⟩, hpar⟩
-  let σ : PosStrategy (AcceptVert n) := fun v =>
-    match v with
+  let σ : PosStrategy (AcceptVert n) := fun
     | .init => .state [] (ρ [])
-    | .state u q =>
-      if q = ρ u then .trans u q (ρ (u ++ [false])) (ρ (u ++ [true]))
-      else evenDefaultMove A t u q
+    | .state u q => if q = ρ u then .trans u q (ρ (u ++ [false])) (ρ (u ++ [true]))
+        else Classical.choose (G.sinkFree (.state u q))
     | v => v
-  have hσ_leg : G.IsLegalPos true σ := by
-    intro v ho
-    cases v with
-    | init => exact Or.inl ⟨ρ [], hstart, rfl⟩
-    | state u q =>
+  have hσ_leg : G.IsLegalPos true σ := fun
+    | .init, _ => Or.inl ⟨ρ [], hstart, rfl⟩
+    | .state u q, _ => by
       dsimp only [σ]
-      by_cases h : q = ρ u
-      · subst h
-        simp only [↓reduceIte]
-        exact Or.inl ⟨ρ (u ++ [false]), ρ (u ++ [true]), hstep u, rfl⟩
-      · simpa only [h, ↓reduceIte] using evenDefaultMove_adj A t u q
-    | trans _ _ _ _ => exact Bool.noConfusion ho
-    | oddSink => exact Bool.noConfusion ho
-  refine ⟨σ.toHist, fun _ ho => hσ_leg _ ho, fun τ hτ => ?_⟩
-  let play := G.playOf σ.toHist τ .init
-  have hadj := G.playOf_adj (σ := σ.toHist) (fun _ ho => hσ_leg _ ho) hτ .init
-  obtain ⟨d, r, qL, qR, htr⟩ := acceptGame_trace A t hadj (fun u q => q = ρ u)
-    ⟨ρ [], G.playOf_succ _ _ _ 0, rfl⟩
-    (by
-      rintro u q h1 rfl
-      exact ⟨ρ (u ++ [false]), ρ (u ++ [true]), hstep u,
-        by simpa only [σ, ↓reduceIte] using acceptGame_playOf_state A t σ τ h1, rfl, rfl⟩)
+      split_ifs with h
+      · exact Or.inl ⟨ρ (u ++ [false]), ρ (u ++ [true]), h ▸ hstep u, rfl⟩
+      · exact Classical.choose_spec (G.sinkFree (.state u q))
+    | .trans _ _ _ _, ho | .oddSink, ho => Bool.noConfusion ho
+  refine ⟨σ.toHist, hσ_leg.toHist, fun τ hτ => ?_⟩
+  obtain ⟨d, r, _, _, htr⟩ := acceptGame_trace A t (G.playOf_adj hσ_leg.toHist hτ .init)
+    (fun u q => q = ρ u) ⟨ρ [], G.playOf_succ _ _ _ 0, rfl⟩ fun u q h1 hq =>
+      ⟨ρ (u ++ [false]), ρ (u ++ [true]), hq ▸ hstep u,
+        by simpa only [σ, hq, ↓reduceIte] using acceptGame_playOf_state A t σ τ h1, rfl, rfl⟩
   exact (acceptsBranch_of_twoStep (A := A) (G := G)
     (fun k => by rw [(htr k).2.1, (htr k).1]; rfl)
     (fun k => by rw [(htr k).2.2.1, (htr k).1]; rfl)).mp (hpar d)
+
+private theorem compl_acceptsBranch_iff_not_mem_pathBuchi {n : ℕ} {α : Type u}
+    (A : ParityTreeAutomaton (Fin n) α) [DecidablePred (· ∈ A.start)]
+    [∀ q a qL qR, Decidable (A.Tr q a qL qR)] (w : ωSequence (α × Choice n × Bool)) :
+    A.compl.AcceptsBranch (fun k => (complDet A).run w k) ↔
+      w ∉ ωAcceptor.language (pathBuchi A) := by
+  change w ∈ ωAcceptor.language (pitermanDetParity (pathBuchi A)).compl ↔ _
+  rw [DA.Parity.compl_language_eq, pitermanDetParity_language_eq, ωLanguage.mem_compl]
 
 private theorem mem_language_of_acceptGame_winEven {n : ℕ} {α : Type u}
     (A : ParityTreeAutomaton (Fin n) α) (t : InfTree α)
@@ -781,75 +636,45 @@ private theorem mem_language_of_acceptGame_winEven {n : ℕ} {α : Type u}
   let G := acceptGame A t
   obtain ⟨_, _, ⟨σ, hσ_all⟩, _⟩ := G.positional_determinacy_of_prio_le (acceptGame_prio_le A t)
   obtain ⟨hσ_leg, hσ_win⟩ := hσ_all .init hwin
-  have hnot_sink : ∀ (τ : PosStrategy (AcceptVert n)), G.IsLegalPos false τ →
-      ∀ k, G.playOf σ.toHist τ.toHist .init k ≠ .oddSink := fun τ hτ k hsink =>
-    G.not_evenWinsPlay_and_oddWinsPlay _ ⟨hσ_win τ.toHist (fun _ ho => hτ _ ho),
-      acceptGame_oddSink_oddWins A t
-        (G.playOf_adj (fun _ ho => hσ_leg _ ho) (fun _ ho => hτ _ ho) .init) hsink⟩
-  rcases hσ_leg .init rfl with ⟨q₀, hq₀_start, hσ_init⟩ | ⟨_, hσ_sink⟩
-  · let nextState (u : List Bool) (q : Fin n) (b : Bool) : Fin n :=
-      match σ (.state u q) with | .trans _ _ qL qR => if b then qR else qL | _ => q
-    let ρ : InfTree (Fin n) := fun u => stepWalkFrom nextState [] q₀ u
-    have hbranch_play : ∀ d : ℕ → Bool,
-        let τ := oddChoicePos (n := n) (fun u _ _ _ => d u.length)
-        ∀ k, G.playOf σ.toHist τ.toHist .init (2 * k + 1) =
-            .state (branchPrefix d k) (ρ (branchPrefix d k)) ∧
-          ∃ qL qR, σ (.state (branchPrefix d k) (ρ (branchPrefix d k))) =
-            .trans (branchPrefix d k) (ρ (branchPrefix d k)) qL qR ∧
-            A.Tr (ρ (branchPrefix d k)) (t (branchPrefix d k)) qL qR ∧
-            G.playOf σ.toHist τ.toHist .init (2 * k + 2) =
-              .trans (branchPrefix d k) (ρ (branchPrefix d k)) qL qR := by
-      intro d τ k
-      have hτ_leg := oddChoicePos_leg A t (fun u _ _ _ => d u.length)
-      have hstep_from : ∀ m u q, G.playOf σ.toHist τ.toHist .init (2 * m + 1) = .state u q →
-          ∃ qL qR, σ (.state u q) = .trans u q qL qR ∧ A.Tr q (t u) qL qR ∧
-            G.playOf σ.toHist τ.toHist .init (2 * m + 2) = .trans u q qL qR := by
-        intro m u q h1
-        have h2 := acceptGame_playOf_state A t σ τ.toHist h1
-        rcases hσ_leg (.state u q) rfl with ⟨qL, qR, hst, hEq⟩ | ⟨_, hEq⟩
-        · exact ⟨qL, qR, hEq, hst, h2.trans hEq⟩
-        · exact absurd (h2.trans hEq) (hnot_sink τ hτ_leg (2 * m + 2))
-      induction k with
-      | zero =>
-        have h1 : G.playOf σ.toHist τ.toHist .init 1 = .state [] q₀ := by
-          rw [G.playOf_succ]
-          exact hσ_init
-        exact ⟨h1, hstep_from 0 [] q₀ h1⟩
-      | succ k ih =>
-        obtain ⟨_, qL, qR, hσ_eq, _, h2⟩ := ih
-        have hρ_succ : ρ (branchPrefix d (k + 1)) = if d k then qR else qL := by
-          dsimp only [ρ]
-          rw [branchPrefix_succ, stepWalkFrom_append_singleton, List.nil_append]
-          dsimp only [nextState]
-          rw [hσ_eq]
-        have h3 : G.playOf σ.toHist τ.toHist .init (2 * (k + 1) + 1) =
-            .state (branchPrefix d (k + 1)) (ρ (branchPrefix d (k + 1))) := by
-          have h3' := acceptGame_playOf_trans A t σ.toHist τ h2
-          rw [show (2 * k + 2) + 1 = 2 * (k + 1) + 1 by omega] at h3'
-          rw [h3', hρ_succ]
-          simp only [τ, oddChoicePos, length_branchPrefix, branchPrefix_succ]
-          cases d k <;> rfl
-        exact ⟨h3, hstep_from (k + 1) _ _ h3⟩
-    refine ⟨ρ, ⟨hq₀_start, fun u => ?_⟩, fun d => ?_⟩
-    · obtain ⟨_, qL, qR, hσ_eq, hst, _⟩ := hbranch_play (branchOf u) u.length
-      rw [branchPrefix_branchOf u] at hσ_eq hst
-      have hρc : ∀ b : Bool, ρ (u ++ [b]) = if b then qR else qL := fun b => by
-        dsimp only [ρ]
-        rw [stepWalkFrom_append_singleton, List.nil_append]
-        dsimp only [nextState]
-        rw [hσ_eq]
-      rw [hρc false, hρc true]
-      exact hst
-    · let τ := oddChoicePos (n := n) (fun u _ _ _ => d u.length)
-      have hplay := hbranch_play d
-      exact (acceptsBranch_of_twoStep (A := A) (G := G)
-        (fun k => congrArg G.prio (hplay k).1)
-        (fun k => congrArg G.prio (hplay k).2.choose_spec.choose_spec.2.2)).mpr
-        (hσ_win τ.toHist (fun _ ho => oddChoicePos_leg A t _ _ ho))
-  · exact absurd (by
-        rw [G.playOf_succ]
-        exact hσ_sink)
-      (hnot_sink (oddChoicePos fun _ _ _ _ => false) (oddChoicePos_leg A t _) 1)
+  have hnot_sink (τ : PosStrategy (AcceptVert n)) (hτ : G.IsLegalPos false τ) (k : ℕ)
+      (hsink : G.playOf σ.toHist τ.toHist .init k = .oddSink) : False :=
+    G.not_evenWinsPlay_and_oddWinsPlay _ ⟨hσ_win τ.toHist hτ.toHist,
+      acceptGame_oddSink_oddWins A t (G.playOf_adj hσ_leg.toHist hτ.toHist .init) hsink⟩
+  obtain ⟨q₀, hq₀_start, hσ_init⟩ : ∃ q₀ ∈ A.start, σ .init = .state [] q₀ :=
+    (hσ_leg .init rfl).elim id fun ⟨_, h⟩ =>
+      absurd ((G.playOf_posEven_succ σ _ .init 0 rfl).trans h)
+        (hnot_sink (oddChoicePos fun _ _ _ _ => false) (oddChoicePos_leg A t _) 1)
+  let nextState (u : List Bool) (q : Fin n) (b : Bool) : Fin n :=
+    match σ (.state u q) with | .trans _ _ qL qR => if b then qR else qL | _ => q
+  let ρ : InfTree (Fin n) := fun u => stepWalkFrom nextState [] q₀ u
+  let dirOdd (d : ℕ → Bool) := oddChoicePos (n := n) (fun u _ _ _ => d u.length)
+  let pl (d : ℕ → Bool) := G.playOf σ.toHist (dirOdd d).toHist .init
+  have hstep_from (d : ℕ → Bool) (m : ℕ) (u : List Bool) (q : Fin n)
+      (h1 : pl d (2 * m + 1) = .state u q) :
+      ∃ qL qR, σ (.state u q) = .trans u q qL qR ∧ A.Tr q (t u) qL qR ∧
+        pl d (2 * m + 2) = .trans u q qL qR := by
+    have h2 := acceptGame_playOf_state A t σ (dirOdd d).toHist h1
+    exact (hσ_leg (.state u q) rfl).elim
+      (fun ⟨qL, qR, hst, hEq⟩ => ⟨qL, qR, hEq, hst, h2.trans hEq⟩)
+      fun ⟨_, hEq⟩ => absurd (h2.trans hEq) (hnot_sink _ (oddChoicePos_leg A t _) (2 * m + 2))
+  have hplay1 (d : ℕ → Bool) :
+      ∀ k, pl d (2 * k + 1) = .state (branchPrefix d k) (ρ (branchPrefix d k)) :=
+    Nat.rec ((G.playOf_posEven_succ σ _ .init 0 rfl).trans hσ_init) fun k ih => by
+      obtain ⟨qL, qR, hσ_eq, _, h2⟩ := hstep_from d k _ _ ih
+      dsimp only [pl, G]
+      rw [show 2 * k.succ + 1 = 2 * k + 2 + 1 by omega,
+        acceptGame_playOf_trans A t σ.toHist (dirOdd d) h2]
+      cases hk : d k <;>
+        simp [dirOdd, oddChoicePos, ρ, stepWalkFrom_append_singleton, nextState, hσ_eq, hk]
+  refine ⟨ρ, ⟨hq₀_start, fun u => ?_⟩, fun d => ?_⟩
+  · obtain ⟨qL, qR, hσ_eq, hst, _⟩ := hstep_from (branchOf u) u.length _ _
+      (by simpa [branchPrefix_branchOf] using hplay1 (branchOf u) u.length)
+    simpa only [ρ, stepWalkFrom_append_singleton, List.nil_append, nextState, hσ_eq,
+      Bool.false_eq_true, ↓reduceIte] using hst
+  · exact (acceptsBranch_of_twoStep (A := A) (G := G)
+      (fun k => congrArg G.prio (hplay1 d k))
+      (fun k => congrArg G.prio (hstep_from d k _ _ (hplay1 d k)).choose_spec.choose_spec.2.2)).mpr
+      (hσ_win _ (oddChoicePos_leg A t _).toHist)
 
 private theorem mem_compl_of_acceptGame_winOdd {n : ℕ} {α : Type u}
     (A : ParityTreeAutomaton (Fin n) α) [DecidablePred (· ∈ A.start)]
@@ -862,83 +687,54 @@ private theorem mem_compl_of_acceptGame_winOdd {n : ℕ} {α : Type u}
   obtain ⟨hτ_leg, hτ_win⟩ := hτ_all .init hwin
   let c : InfTree (Choice n) := fun u triple =>
     decide (τ (.trans u triple.1 triple.2.1 triple.2.2) = .state (u ++ [true]) triple.2.2)
-  have hτ_eq : ∀ u q qL qR, τ (.trans u q qL qR) =
+  have hτ_eq (u : List Bool) (q qL qR : Fin n) : τ (.trans u q qL qR) =
       if c u (q, qL, qR) then .state (u ++ [true]) qR else .state (u ++ [false]) qL := by
-    intro u q qL qR
-    rcases hτ_leg (.trans u q qL qR) rfl with hL | hR
-    · have hne : τ (.trans u q qL qR) ≠ .state (u ++ [true]) qR := fun heq => by
-        have hlast := List.append_cancel_left (AcceptVert.state.inj (hL.symm.trans heq)).1
-        exact Bool.noConfusion (List.cons.inj hlast).1
-      simp only [c, decide_eq_false hne, Bool.false_eq_true, ↓reduceIte, hL]
-    · simp only [c, decide_eq_true hR, ↓reduceIte, hR]
-  let stepD : List Bool → Fin (complNumStates A) → Bool → Fin (complNumStates A) :=
-    fun u q b => D.tr q (t u, c u, b)
-  let ρ : InfTree (Fin (complNumStates A)) := fun u => stepWalkFrom stepD [] D.start u
-  refine ⟨ρ, ⟨rfl, fun u => ⟨c u,
-    (stepWalkFrom_append_singleton stepD [] D.start u false).symm,
-    (stepWalkFrom_append_singleton stepD [] D.start u true).symm⟩⟩, fun d => ?_⟩
-  have hρ_branch : ∀ k, ρ (branchPrefix d k) = D.run (branchWord t c d) k :=
-    stepWalkFrom_branchPrefix_eq_run D.toDA (fun u b => (t u, c u, b)) d
-  have hD_acc : branchWord t c d ∈ ωAcceptor.language D := by
-    change branchWord t c d ∈ ωAcceptor.language (pitermanDetParity (pathBuchi A)).compl
-    rw [DA.Parity.compl_language_eq, pitermanDetParity_language_eq, ωLanguage.mem_compl]
-    intro hmem
-    obtain ⟨r, hr0, hrtr, hpar⟩ := (mem_pathBuchi_iff A (branchWord t c d)).mp hmem
-    choose qL qR hqLR using fun k =>
-      (pathStep_eq_true_iff A (r k) (branchWord t c d k) (r (k + 1))).mp (hrtr k)
-    let σ : PosStrategy (AcceptVert n) := fun v =>
-      match v with
-      | .init => .state [] (r 0)
-      | .state u q =>
-        if u = branchPrefix d u.length ∧ q = r u.length then
-          .trans u q (qL u.length) (qR u.length)
-        else evenDefaultMove A t u q
-      | v => v
-    have hσ_leg : G.IsLegalPos true σ := by
-      intro v ho
-      cases v with
-      | init => exact Or.inl ⟨r 0, hr0, rfl⟩
-      | state u q =>
-        dsimp only [σ]
-        by_cases h : u = branchPrefix d u.length ∧ q = r u.length
-        · rw [ite_eq_left h]
-          have htr := (hqLR u.length).1
-          rw [branchWord_apply, ← h.1, ← h.2] at htr
-          exact Or.inl ⟨qL u.length, qR u.length, htr, rfl⟩
-        · rw [ite_eq_right h]
-          exact evenDefaultMove_adj A t u q
-      | trans _ _ _ _ => exact Bool.noConfusion ho
-      | oddSink => exact Bool.noConfusion ho
-    let play := G.playOf σ.toHist τ.toHist .init
-    have hplay : ∀ k, play (2 * k + 1) = .state (branchPrefix d k) (r k) ∧
-        play (2 * k + 2) = .trans (branchPrefix d k) (r k) (qL k) (qR k) := by
-      have hto_trans : ∀ k, play (2 * k + 1) = .state (branchPrefix d k) (r k) →
-          play (2 * k + 2) = .trans (branchPrefix d k) (r k) (qL k) (qR k) := fun k h1 => by
-        have h2 := acceptGame_playOf_state A t σ τ.toHist h1
-        simpa only [σ, length_branchPrefix, and_self, ↓reduceIte] using h2
-      intro k
-      induction k with
-      | zero =>
-        have h1 : play 1 = .state [] (r 0) := G.playOf_succ _ _ _ 0
-        exact ⟨h1, hto_trans 0 h1⟩
-      | succ k ih =>
-        have h3 : play (2 * (k + 1) + 1) = .state (branchPrefix d (k + 1)) (r (k + 1)) := by
-          have h3' : play (2 * k + 2 + 1) = τ (.trans (branchPrefix d k) (r k) (qL k) (qR k)) :=
-            acceptGame_playOf_trans A t σ.toHist τ ih.2
-          rw [show (2 * k + 2) + 1 = 2 * (k + 1) + 1 by omega] at h3'
-          have hq := hqLR k
-          rw [branchWord_apply] at hq
-          dsimp only at hq
-          rw [h3', hτ_eq, hq.2.1, branchPrefix_succ, ← hq.2.2]
-          cases d k <;> rfl
-        exact ⟨h3, hto_trans (k + 1) h3⟩
-    exact G.not_evenWinsPlay_and_oddWinsPlay play
-      ⟨(acceptsBranch_of_twoStep (A := A) (G := G)
-        (fun k => congrArg G.prio (hplay k).1)
-        (fun k => congrArg G.prio (hplay k).2)).mp hpar,
-       hτ_win σ.toHist (fun _ ho => hσ_leg _ ho)⟩
-  rw [ωAcceptor.mem_language] at hD_acc
-  simpa only [ωAcceptor.Accepts, AcceptsBranch, compl, hρ_branch] using hD_acc
+    rcases hτ_leg (.trans u q qL qR) rfl with h | h <;> simp [c, h]
+  let step (u : List Bool) (q : Fin A.complNumStates) (b : Bool) := D.tr q (t u, c u, b)
+  refine ⟨stepWalkFrom step [] D.start, ⟨rfl, fun u => ⟨c u,
+    (stepWalkFrom_append_singleton step [] D.start u false).symm,
+    (stepWalkFrom_append_singleton step [] D.start u true).symm⟩⟩, fun d => ?_⟩
+  rw [show (fun k => stepWalkFrom step [] D.start (branchPrefix d k)) =
+      fun k => D.run (branchWord t c d) k from
+      funext (stepWalkFrom_branchPrefix_eq_run D.toDA (fun u b => (t u, c u, b)) d),
+    compl_acceptsBranch_iff_not_mem_pathBuchi]
+  intro hmem
+  obtain ⟨r, hr0, hrtr, hpar⟩ := (mem_pathBuchi_iff A (branchWord t c d)).mp hmem
+  choose qL qR hqLR using fun k =>
+    (pathStep_eq_true_iff A (r k) (branchWord t c d k) (r (k + 1))).mp (hrtr k)
+  simp only [branchWord_apply] at hqLR
+  let σ : PosStrategy (AcceptVert n) := fun
+    | .init => .state [] (r 0)
+    | .state u q => if u = branchPrefix d u.length ∧ q = r u.length then
+        .trans u q (qL u.length) (qR u.length) else Classical.choose (G.sinkFree (.state u q))
+    | v => v
+  have hσ_leg : G.IsLegalPos true σ := fun
+    | .init, _ => Or.inl ⟨r 0, hr0, rfl⟩
+    | .state u q, _ => by
+      dsimp only [σ]
+      split_ifs with h
+      · have htr := (hqLR u.length).1
+        rw [← h.1, ← h.2] at htr
+        exact Or.inl ⟨qL u.length, qR u.length, htr, rfl⟩
+      · exact Classical.choose_spec (G.sinkFree (.state u q))
+    | .trans _ _ _ _, ho | .oddSink, ho => Bool.noConfusion ho
+  let play := G.playOf σ.toHist τ.toHist .init
+  have hto_trans (k : ℕ) (h1 : play (2 * k + 1) = .state (branchPrefix d k) (r k)) :
+      play (2 * k + 2) = .trans (branchPrefix d k) (r k) (qL k) (qR k) := by
+    simpa only [σ, length_branchPrefix, and_self, ↓reduceIte] using
+      acceptGame_playOf_state A t σ τ.toHist h1
+  have hplay1 : ∀ k, play (2 * k + 1) = .state (branchPrefix d k) (r k) :=
+    Nat.rec (G.playOf_succ _ _ _ 0) fun k ih => by
+      dsimp only [play, G]
+      rw [show 2 * k.succ + 1 = 2 * k + 2 + 1 by omega,
+        acceptGame_playOf_trans A t σ.toHist τ (hto_trans k ih), hτ_eq,
+        (hqLR k).2.1, Nat.succ_eq_add_one, branchPrefix_succ, ← (hqLR k).2.2]
+      rcases Bool.eq_false_or_eq_true (d k) with h | h <;> simp [h]
+  exact G.not_evenWinsPlay_and_oddWinsPlay play
+    ⟨(acceptsBranch_of_twoStep (A := A) (G := G)
+      (fun k => congrArg G.prio (hplay1 k))
+      (fun k => congrArg G.prio (hto_trans k (hplay1 k)))).mp hpar,
+     hτ_win σ.toHist hσ_leg.toHist⟩
 
 private theorem acceptGame_winOdd_of_mem_compl {n : ℕ} {α : Type u}
     (A : ParityTreeAutomaton (Fin n) α) [DecidablePred (· ∈ A.start)]
@@ -949,65 +745,39 @@ private theorem acceptGame_winOdd_of_mem_compl {n : ℕ} {α : Type u}
   let D := complDet A
   rcases hmem with ⟨ρ, ⟨hroot, hstep⟩, hpar⟩
   choose c hc_spec using hstep
-  have hρ_run : ∀ d k, ρ (branchPrefix d k) = D.run (branchWord t c d) k := fun d k => by
-    induction k with
-    | zero => exact hroot
-    | succ k ih =>
+  have hρ_run (d : ℕ → Bool) : ∀ k, ρ (branchPrefix d k) = D.run (branchWord t c d) k :=
+    Nat.rec hroot fun k ih => by
       rw [branchPrefix_succ, DA.run_succ, ← ih, branchWord_apply]
-      cases d k
-      · exact (hc_spec (branchPrefix d k)).1.symm
-      · exact (hc_spec (branchPrefix d k)).2.symm
+      exact match d k with | false => (hc_spec _).1.symm | true => (hc_spec _).2.symm
   let τ := oddChoicePos (n := n) (fun u q qL qR => c u (q, qL, qR))
-  have hτ_leg := oddChoicePos_leg A t (fun u q qL qR => c u (q, qL, qR))
-  refine ⟨τ.toHist, fun _ ho => hτ_leg _ ho, fun σ hσ => ?_⟩
+  refine ⟨τ.toHist, (oddChoicePos_leg A t _).toHist, fun σ hσ => ?_⟩
   let play := G.playOf σ τ.toHist .init
-  have hadj := G.playOf_adj hσ (fun _ ho => hτ_leg _ ho) .init
+  have hadj : ∀ k, G.adj (play k) (play (k + 1)) :=
+    G.playOf_adj hσ (oddChoicePos_leg A t _).toHist .init
   by_cases hsinks : ∃ k, play k = .oddSink
-  · obtain ⟨k₀, hk₀⟩ := hsinks
-    exact acceptGame_oddSink_oddWins A t hadj hk₀
+  · exact acceptGame_oddSink_oddWins A t hadj hsinks.choose_spec
   · push Not at hsinks
     by_contra hnot_odd
     have heven := (G.evenWinsPlay_iff_not_odd_of_prio_le (acceptGame_prio_le A t) play).mpr hnot_odd
     obtain ⟨d, r, qL, qR, htr⟩ := acceptGame_trace A t hadj (fun u q => u = [] → q ∈ A.start)
-      (by
-        rcases hadj 0 with ⟨q, hq, h1⟩ | ⟨_, h1⟩
-        · exact ⟨q, h1, fun _ => hq⟩
-        · exact absurd h1 (hsinks 1))
-      (fun u q h1 _ => by
-        have h2adj := hadj (2 * u.length + 1)
-        rw [h1] at h2adj
-        rcases h2adj with ⟨qL, qR, hstep_tr, h2⟩ | ⟨_, h2⟩
-        · exact ⟨qL, qR, hstep_tr, h2, fun h => by simp at h, fun h => by simp at h⟩
-        · exact absurd h2 (hsinks (2 * u.length + 2)))
-    have hmem_path : branchWord t c d ∈ ωAcceptor.language (pathBuchi A) := by
-      rw [mem_pathBuchi_iff]
-      refine ⟨r, (htr 0).1 rfl, fun k => ?_,
-        (acceptsBranch_of_twoStep (A := A) (G := G)
-          (fun k => congrArg G.prio (htr k).2.1)
-          (fun k => congrArg G.prio (htr k).2.2.1)).mpr heven⟩
-      rw [pathStep_eq_true_iff, branchWord_apply]
-      have hd_eq : c (branchPrefix d k) (r k, qL k, qR k) = d k := by
-        have h3 := acceptGame_playOf_trans A t σ τ (htr k).2.2.1
-        have h3' := (htr (k + 1)).2.1
-        rw [branchPrefix_succ, show 2 * (k + 1) + 1 = 2 * k + 2 + 1 by omega] at h3'
-        have heq := h3'.symm.trans h3
-        dsimp only [τ, oddChoicePos] at heq
-        have hif : (if c (branchPrefix d k) (r k, qL k, qR k) then
-            AcceptVert.state (branchPrefix d k ++ [true]) (qR k)
-          else AcceptVert.state (branchPrefix d k ++ [false]) (qL k)) =
-            .state (branchPrefix d k ++ [c (branchPrefix d k) (r k, qL k, qR k)])
-              (if c (branchPrefix d k) (r k, qL k, qR k) then qR k else qL k) := by
-          cases c (branchPrefix d k) (r k, qL k, qR k) <;> rfl
-        rw [hif] at heq
-        have hu := (AcceptVert.state.inj heq).1
-        simpa only [List.append_cancel_left_eq, List.cons.injEq, and_true] using hu.symm
-      exact ⟨qL k, qR k, (htr k).2.2.2.1, hd_eq, (htr k).2.2.2.2.symm⟩
-    have hD_acc : branchWord t c d ∈ ωAcceptor.language D := by
-      rw [ωAcceptor.mem_language]
-      simpa only [ωAcceptor.Accepts, AcceptsBranch, compl, hρ_run] using hpar d
-    change branchWord t c d ∈ ωAcceptor.language (pitermanDetParity (pathBuchi A)).compl at hD_acc
-    rw [DA.Parity.compl_language_eq, pitermanDetParity_language_eq, ωLanguage.mem_compl] at hD_acc
-    exact hD_acc hmem_path
+      ((hadj 0).elim (fun ⟨q, hq, h1⟩ => ⟨q, h1, fun _ => hq⟩) fun ⟨_, h1⟩ => absurd h1 (hsinks 1))
+      fun u q h1 _ =>
+        (h1 ▸ hadj (2 * u.length + 1)).elim
+          (fun ⟨qL, qR, hstep_tr, h2⟩ => ⟨qL, qR, hstep_tr, h2, by simp, by simp⟩)
+          fun ⟨_, h2⟩ => absurd h2 (hsinks (2 * u.length + 2))
+    refine (compl_acceptsBranch_iff_not_mem_pathBuchi A (branchWord t c d)).mp
+      (by simpa only [hρ_run] using hpar d) ((mem_pathBuchi_iff A _).mpr ?_)
+    refine ⟨r, (htr 0).1 rfl, fun k => ?_,
+      (acceptsBranch_of_twoStep (A := A) (G := G)
+        (fun k => congrArg G.prio (htr k).2.1)
+        (fun k => congrArg G.prio (htr k).2.2.1)).mpr heven⟩
+    rw [pathStep_eq_true_iff, branchWord_apply]
+    exact ⟨qL k, qR k, (htr k).2.2.2.1, by
+      have heq := (htr (k + 1)).2.1.symm.trans
+        (by simpa only [show 2 * (k + 1) + 1 = 2 * k + 2 + 1 by omega] using
+          acceptGame_playOf_trans A t σ τ (htr k).2.2.1)
+      cases hc : c (branchPrefix d k) (r k, qL k, qR k) <;> cases hd : d k <;>
+        simp_all [τ, oddChoicePos], (htr k).2.2.2.2.symm⟩
 
 /-- **Rabin's Complementation Theorem for computable parity tree automata** ([Rabin1969],
 [Thomas1997] §6.2, Theorem 6.3): `A.compl` recognizes `A.languageᶜ`, for an arbitrary alphabet
@@ -1016,18 +786,13 @@ theorem language_compl {n : ℕ} {α : Type u} (A : ParityTreeAutomaton (Fin n) 
     [DecidablePred (· ∈ A.start)] [∀ q a qL qR, Decidable (A.Tr q a qL qR)] :
     A.compl.language = A.languageᶜ := by
   ext t
-  rw [Set.mem_compl_iff]
   obtain ⟨hdisj, hunion, _, _⟩ :=
     (acceptGame A t).positional_determinacy_of_prio_le (acceptGame_prio_le A t)
-  constructor
-  · intro hc hm
-    exact Set.disjoint_left.mp hdisj
-      (acceptGame_winEven_of_mem_language A t hm) (acceptGame_winOdd_of_mem_compl A t hc)
-  · intro hnot
-    have hmem : AcceptVert.init ∈ (acceptGame A t).winEven ∪ (acceptGame A t).winOdd :=
-      hunion.symm ▸ trivial
-    exact mem_compl_of_acceptGame_winOdd A t
-      (hmem.resolve_left fun hE => hnot (mem_language_of_acceptGame_winEven A t hE))
+  exact ⟨fun hc hm => Set.disjoint_left.mp hdisj
+      (acceptGame_winEven_of_mem_language A t hm) (acceptGame_winOdd_of_mem_compl A t hc),
+    fun hnot => mem_compl_of_acceptGame_winOdd A t
+      ((Set.eq_univ_iff_forall.mp hunion .init).resolve_left fun hE =>
+        hnot (mem_language_of_acceptGame_winEven A t hE))⟩
 
 /-- Explicit state count for `ParityTreeAutomaton.inter A B`. -/
 abbrev interNumStates {n₁ n₂ : ℕ} {α : Type u}
@@ -1143,35 +908,26 @@ nondeterministic Muller tree automaton `MullerTreeAutomaton Q α`. -/
 private theorem IsParityTreeRegular.toRabin {α : Type u} {L : Set (InfTree α)}
     (h : IsParityTreeRegular L) : IsRabinTreeRegular L := by
   obtain ⟨Q, hfin, A, rfl⟩ := h
-  let R : RabinTreeAutomaton Q α :=
-    { start := A.start
-      Tr := A.Tr
-      pairs := Set.range fun e : ℕ => ({q | A.prio q = 2 * e}, {q | 2 * e < A.prio q}) }
-  refine ⟨Q, hfin, R, Set.ext fun t => exists_congr fun ρ => and_congr Iff.rfl
-    (forall_congr' fun π => ?_)⟩
-  constructor
+  refine ⟨Q, hfin, ⟨A.start, A.Tr, Set.range fun e : ℕ =>
+      ({q | A.prio q = 2 * e}, {q | 2 * e < A.prio q})⟩,
+    Set.ext fun _ => exists_congr fun _ => and_congr Iff.rfl (forall_congr' fun _ => ⟨?_, ?_⟩)⟩
   · rintro ⟨_, ⟨e, rfl⟩, hinf, hnot⟩
-    exact ⟨2 * e, ⟨e, by omega⟩, hinf, hnot.mono fun k hk => not_lt.mp hk⟩
+    exact ⟨2 * e, ⟨e, by omega⟩, hinf, hnot.mono fun _ hk => not_lt.mp hk⟩
   · rintro ⟨p, ⟨e, he⟩, hinf, hbd⟩
-    have hp : p = 2 * e := by omega
-    subst hp
-    exact ⟨_, ⟨e, rfl⟩, hinf, hbd.mono fun k hk => not_lt.mpr hk⟩
+    obtain rfl : p = 2 * e := by omega
+    exact ⟨_, ⟨e, rfl⟩, hinf, hbd.mono fun _ hk => not_lt.mpr hk⟩
 
 /-- Every Rabin-tree regular language is Muller-tree regular. -/
 private theorem IsRabinTreeRegular.toMuller {α : Type u} {L : Set (InfTree α)}
     (h : IsRabinTreeRegular L) : IsMullerTreeRegular L := by
   obtain ⟨Q, hfin, R, rfl⟩ := h
-  let M : MullerTreeAutomaton Q α :=
-    { start := R.start
-      Tr := R.Tr
-      accept := {S | ∃ p ∈ R.pairs, (S ∩ p.1).Nonempty ∧ Disjoint S p.2} }
-  refine ⟨Q, hfin, M, Set.ext fun t => exists_congr fun ρ => and_congr Iff.rfl
-    (forall_congr' fun π => ?_)⟩
-  let w : ωSequence Q := ⟨fun k => ρ (branchPrefix π k)⟩
-  change (∃ p ∈ R.pairs, (w.infOcc ∩ p.1).Nonempty ∧ Disjoint w.infOcc p.2) ↔
-    ∃ p ∈ R.pairs, (∃ᶠ k in atTop, w k ∈ p.1) ∧ ∀ᶠ k in atTop, w k ∉ p.2
-  simp only [← Filter.not_frequently, ωSequence.frequently_mem_iff_infOcc_inter,
-    Set.disjoint_iff_inter_eq_empty, ← Set.not_nonempty_iff_eq_empty]
+  refine ⟨Q, hfin, ⟨R.start, R.Tr, {S | ∃ p ∈ R.pairs, (S ∩ p.1).Nonempty ∧ Disjoint S p.2}⟩,
+    Set.ext fun _ => exists_congr fun ρ => and_congr Iff.rfl (forall_congr' fun π => by
+      let w : ωSequence Q := ⟨fun k => ρ (branchPrefix π k)⟩
+      change (∃ p ∈ R.pairs, (w.infOcc ∩ p.1).Nonempty ∧ Disjoint w.infOcc p.2) ↔
+        ∃ p ∈ R.pairs, (∃ᶠ k in atTop, w k ∈ p.1) ∧ ∀ᶠ k in atTop, w k ∉ p.2
+      simp only [← Filter.not_frequently, ωSequence.frequently_mem_iff_infOcc_inter,
+        Set.disjoint_iff_inter_eq_empty, ← Set.not_nonempty_iff_eq_empty])⟩
 
 /-- Every Muller-tree regular language is parity-tree regular, by running the Gurevich–Harrington
 Latest Appearance Record automaton `DA.Muller.toParity`
@@ -1180,64 +936,45 @@ Latest Appearance Record automaton `DA.Muller.toParity`
 private theorem IsMullerTreeRegular.toParity {α : Type u} {L : Set (InfTree α)}
     (h : IsMullerTreeRegular L) : IsParityTreeRegular L := by
   classical
-  obtain ⟨Q, hfin, M, rfl⟩ := h
-  rcases isEmpty_or_nonempty Q with hE | hN
-  · refine ⟨Empty, inferInstance, ⟨∅, fun q => q.elim, fun q => q.elim⟩, Set.ext fun t => ?_⟩
-    exact ⟨fun ⟨ρ, _, _⟩ => (ρ []).elim, fun ⟨ρ, _, _⟩ => (hE.false (ρ [])).elim⟩
-  · obtain ⟨q₀⟩ := hN
-    have : Fintype Q := Fintype.ofFinite Q
+  obtain ⟨Q, _, M, rfl⟩ := h
+  rcases isEmpty_or_nonempty Q with hE | ⟨⟨q₀⟩⟩
+  · exact ⟨Empty, inferInstance, ⟨∅, fun q => q.elim, fun q => q.elim⟩,
+      Set.ext fun _ => ⟨fun ⟨ρ, _, _⟩ => (ρ []).elim, fun ⟨ρ, _, _⟩ => (hE.false (ρ [])).elim⟩⟩
+  · have : Fintype Q := Fintype.ofFinite Q
     let Mword : DA.Muller Q Q := { tr := fun _ q => q, start := q₀, accept := M.accept }
     let P : DA.Parity (DA.LARState Q) Q := Mword.toParity
-    have hMword_lang : ∀ w : ωSequence Q, w ∈ ωAcceptor.language Mword ↔ w.infOcc ∈ M.accept := by
-      intro w
-      have hinf : (Mword.run w).infOcc = w.infOcc := by
-        ext q
-        simp only [ωSequence.infOcc, Set.mem_ofPred_eq, Filter.frequently_atTop]
-        exact ⟨fun h N =>
-            let ⟨k, hk, hkq⟩ := h (N + 1)
-            ⟨k - 1, by omega, by rwa [show k = (k - 1) + 1 by omega] at hkq⟩,
-          fun h N => let ⟨k, hk, hkq⟩ := h N; ⟨k + 1, by omega, hkq⟩⟩
-      change (Mword.run w).infOcc ∈ M.accept ↔ w.infOcc ∈ M.accept
-      rw [hinf]
+    have hMword_lang (w : ωSequence Q) : w ∈ ωAcceptor.language Mword ↔ w.infOcc ∈ M.accept := by
+      suffices (Mword.run w).infOcc = w.infOcc by exact this ▸ Iff.rfl
+      ext q
+      simp only [ωSequence.infOcc, Set.mem_ofPred_eq, Filter.frequently_atTop]
+      exact ⟨fun h N =>
+          let ⟨k, hk, hkq⟩ := h (N + 1)
+          ⟨k - 1, by omega, by rwa [show k = (k - 1) + 1 by omega] at hkq⟩,
+        fun h N =>
+          let ⟨k, hk, hkq⟩ := h N
+          ⟨k + 1, by omega, hkq⟩⟩
     let A : ParityTreeAutomaton (Q × DA.LARState Q) α :=
       { start := {s | s.1 ∈ M.start ∧ s.2 = P.start}
-        Tr := fun s a sL sR =>
-          M.Tr s.1 a sL.1 sR.1 ∧ sL.2 = P.tr s.2 s.1 ∧ sR.2 = P.tr s.2 s.1
-        prio := fun s => P.prio s.2 }
+        Tr s a sL sR := M.Tr s.1 a sL.1 sR.1 ∧ sL.2 = P.tr s.2 s.1 ∧ sR.2 = P.tr s.2 s.1
+        prio s := P.prio s.2 }
     refine ⟨Q × DA.LARState Q, inferInstance, A, Set.ext fun t => ⟨?_, ?_⟩⟩
     · rintro ⟨ρ, ⟨⟨h0, hstartP⟩, htr⟩, hacc⟩
       refine ⟨fun u => (ρ u).1, ⟨h0, fun u => (htr u).1⟩, fun π => ?_⟩
-      let w : ωSequence Q := ⟨fun k => (ρ (branchPrefix π k)).1⟩
-      have hrun : ∀ k, (ρ (branchPrefix π k)).2 = P.run w k := fun k => by
-        induction k with
-        | zero => exact hstartP
-        | succ k ih =>
+      have hrun : ∀ k, (ρ (branchPrefix π k)).2 = P.run ⟨fun k => (ρ (branchPrefix π k)).1⟩ k :=
+        Nat.rec hstartP fun k ih => by
           rw [branchPrefix_succ, DA.run_succ, ← ih]
-          cases π k
-          · exact (htr (branchPrefix π k)).2.1
-          · exact (htr (branchPrefix π k)).2.2
-      have hwP : w ∈ ωAcceptor.language P := by
-        rw [ωAcceptor.mem_language]
-        simpa only [ωAcceptor.Accepts, ParityTreeAutomaton.AcceptsBranch, A, hrun] using hacc π
-      rwa [show ωAcceptor.language P = ωAcceptor.language Mword from Mword.toParity_language_eq,
-        hMword_lang] at hwP
+          exact match π k with | false => (htr _).2.1 | true => (htr _).2.2
+      exact (hMword_lang _).mp (Mword.toParity_language_eq ▸
+        by simpa only [ωAcceptor.mem_language, ωAcceptor.Accepts,
+          ParityTreeAutomaton.AcceptsBranch, A, hrun] using hacc π)
     · rintro ⟨ρ, ⟨h0, htr⟩, hmul⟩
-      let stepP : List Bool → DA.LARState Q → Bool → DA.LARState Q := fun u s _ => P.tr s (ρ u)
-      let ρ' : List Bool → Q × DA.LARState Q := fun u => (ρ u, stepWalkFrom stepP [] P.start u)
-      refine ⟨ρ', ⟨⟨h0, rfl⟩, fun u => ⟨htr u, ?_, ?_⟩⟩, fun π => ?_⟩
-      · simpa only [ρ', List.nil_append] using
-          stepWalkFrom_append_singleton stepP [] P.start u false
-      · simpa only [ρ', List.nil_append] using
-          stepWalkFrom_append_singleton stepP [] P.start u true
-      · let w : ωSequence Q := ⟨fun k => ρ (branchPrefix π k)⟩
-        have hrun : ∀ k, (ρ' (branchPrefix π k)).2 = P.run w k :=
-          stepWalkFrom_branchPrefix_eq_run P.toDA (fun u _ => ρ u) π
-        have hwP : w ∈ ωAcceptor.language P := by
-          rw [show ωAcceptor.language P = ωAcceptor.language Mword from Mword.toParity_language_eq,
-            hMword_lang]
-          exact hmul π
-        rw [ωAcceptor.mem_language] at hwP
-        simpa only [ωAcceptor.Accepts, ParityTreeAutomaton.AcceptsBranch, A, hrun] using hwP
+      let step (u : List Bool) (s : DA.LARState Q) (_ : Bool) := P.tr s (ρ u)
+      refine ⟨fun u => (ρ u, stepWalkFrom step [] P.start u),
+        ⟨⟨h0, rfl⟩, fun u => ⟨htr u, stepWalkFrom_append_singleton step [] P.start u false,
+          stepWalkFrom_append_singleton step [] P.start u true⟩⟩, fun π => ?_⟩
+      simpa only [ωAcceptor.mem_language, ωAcceptor.Accepts, ParityTreeAutomaton.AcceptsBranch, A,
+        step, stepWalkFrom_branchPrefix_eq_run P.toDA (fun u _ => ρ u) π] using
+        (Mword.toParity_language_eq.symm ▸ (hMword_lang _).mpr (hmul π) : _ ∈ ωAcceptor.language P)
 
 /-- Exact equivalence of finite parity and finite Rabin infinite-tree automata ([Thomas1997]
 §6.1). -/
@@ -1258,9 +995,8 @@ theorem IsParityTreeRegular.compl {α : Type u} {L : Set (InfTree α)}
   classical
   obtain ⟨Q, _, A, rfl⟩ := hL
   have : Fintype Q := Fintype.ofFinite Q
-  let A' := A.reindex (Fintype.equivFin Q)
-  refine ⟨Fin (A'.complNumStates), inferInstance, A'.compl, ?_⟩
-  rw [ParityTreeAutomaton.language_compl, ParityTreeAutomaton.language_reindex]
+  exact ⟨Fin _, inferInstance, (A.reindex (Fintype.equivFin Q)).compl, by
+    rw [ParityTreeAutomaton.language_compl, ParityTreeAutomaton.language_reindex]⟩
 
 /-- **Rabin's Complementation Theorem for Rabin tree automata** ([Rabin1969], [Thomas1997] §6.2,
 Theorem 6.3). -/
@@ -1307,12 +1043,9 @@ theorem IsParityTreeRegular.nonempty_iff_exists_regularTree {α : Type u}
     {L : Set (InfTree α)} (hL : IsParityTreeRegular L) :
     L.Nonempty ↔ ∃ t ∈ L, t.IsRegularTree := by
   obtain ⟨Q, _, A, rfl⟩ := hL
-  constructor
-  · intro hne
-    obtain ⟨q₀, label, left, right, hmem, hreg⟩ := A.exists_regularTree_of_nonempty hne
-    exact ⟨InfTree.ofGenerator q₀ label left right, hmem, hreg⟩
-  · rintro ⟨t, ht, _⟩
-    exact ⟨t, ht⟩
+  exact ⟨fun hne => let ⟨_, _, _, _, hmem, hreg⟩ := A.exists_regularTree_of_nonempty hne;
+      ⟨_, hmem, hreg⟩,
+    fun ⟨t, ht, _⟩ => ⟨t, ht⟩⟩
 
 /-- Every nonempty Rabin-tree regular language contains a regular infinite binary tree. -/
 theorem IsRabinTreeRegular.nonempty_iff_exists_regularTree {α : Type u}

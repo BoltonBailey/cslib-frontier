@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.Automata.Tree.Basic
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Combinatorics.Pigeonhole
 import Mathlib.Data.Finset.Sort
-import Mathlib.Tactic.Linarith
 
 /-!
 # Ogden's Lemma and Pumping Lemma for Regular Tree Languages
@@ -107,8 +106,8 @@ theorem TreeAutomaton.eval_iterList_eq (M : TreeAutomaton A) (cs : List (Context
   induction cs with
   | nil => rfl
   | cons c cs ih =>
-    simp only [Context.iterList, List.foldr_cons] at ih ⊢
     have htail := ih fun d hd => hfix d (List.mem_cons_of_mem c hd)
+    simp only [Context.iterList, List.foldr_cons] at htail ⊢
     rw [M.eval_iter_eq c _ (by simpa [htail] using hfix c List.mem_cons_self) n, htail]
 
 end ContextChains
@@ -134,20 +133,6 @@ variable {A : RankedAlphabet.{u}}
 @[expose] def markedCount : MarkedRTree A → ℕ
   | .node _ m children => (if m then 1 else 0) + ∑ i, (children i).markedCount
 
-/-- Predicate stating that every node of a marked tree is marked iff its symbol satisfies `p`. -/
-private def AllMarkedBy (p : A.Symbol → Bool) : MarkedRTree A → Prop
-  | .node f m children => m = p f ∧ ∀ i, (children i).AllMarkedBy p
-
-/-- When markings agree with a symbol predicate `p`, `markedCount` equals `countSym p`. -/
-private theorem markedCount_eq_countSym_of_allMarkedBy {p : A.Symbol → Bool} {t : MarkedRTree A}
-    (ht : t.AllMarkedBy p) : t.markedCount = t.forget.countSym p := by
-  fun_induction MarkedRTree.markedCount t with
-  | case1 f m children ih =>
-    obtain ⟨rfl, hch⟩ := ht
-    simp only [forget, RTree.countSym]
-    congr 1
-    exact Finset.sum_congr rfl fun i _ => ih i (hch i)
-
 end MarkedRTree
 
 namespace RTree
@@ -167,12 +152,6 @@ theorem forget_markBy (p : A.Symbol → Bool) (t : RTree A) :
 theorem markedCount_markBy (p : A.Symbol → Bool) (t : RTree A) :
     (t.markBy p).markedCount = t.countSym p := by
   fun_induction t.markBy p; simp_all [MarkedRTree.markedCount, countSym]
-
-/-- Every node of `t.markBy p` is marked according to `p`. -/
-private theorem allMarkedBy_markBy (p : A.Symbol → Bool) (t : RTree A) :
-    (t.markBy p).AllMarkedBy p := by
-  fun_induction t.markBy p with
-  | case1 _ _ ih => exact ⟨rfl, ih⟩
 
 end RTree
 
@@ -228,18 +207,10 @@ private def suffixTree (cs : List (MarkedContext A)) (t' : MarkedRTree A) (i : �
 private def segment (cs : List (MarkedContext A)) (i j : ℕ) : MarkedContext A :=
   compList ((cs.drop i).take (j - i))
 
-private def AllMarkedBy (p : A.Symbol → Bool) : MarkedContext A → Prop
-  | .hole => True
-  | .node f m idx hc oc =>
-      m = p f ∧ hc.AllMarkedBy p ∧ ∀ i (h : i ≠ idx), (oc i h).AllMarkedBy p
-
 /-- Forgetting markings commutes with context substitution. -/
 theorem forget_subst (c : MarkedContext A) (t : MarkedRTree A) :
     (c.subst t).forget = c.forget.subst t.forget := by
-  fun_induction c.subst t with
-  | case1 => rfl
-  | case2 _ _ _ _ _ _ ih => simp only [MarkedRTree.forget, forget, Context.subst,
-      apply_dite MarkedRTree.forget, ih]
+  fun_induction c.subst t <;> simp_all [MarkedRTree.forget, forget, apply_dite]
 
 private theorem comp_subst (c₁ c₂ : MarkedContext A) (t : MarkedRTree A) :
     (c₁.comp c₂).subst t = c₁.subst (c₂.subst t) := by
@@ -253,20 +224,17 @@ theorem markedCount_subst (c : MarkedContext A) (t : MarkedRTree A) :
   | case2 f m idx hc oc t ih =>
     simp only [MarkedRTree.markedCount, markedCount]
     rw [← Finset.add_sum_erase _ _ (Finset.mem_univ idx),
-      ← Finset.add_sum_erase
-        (f := fun i => if h : i = idx then 0 else (oc i h).markedCount)
-        Finset.univ (Finset.mem_univ idx)]
-    rw [dite_eq_left rfl, dite_eq_left rfl, ih]
-    have hsum :
-        ∑ i ∈ Finset.univ.erase idx, (if h : i = idx then hc.subst t else oc i h).markedCount =
-        ∑ i ∈ Finset.univ.erase idx, if h : i = idx then 0 else (oc i h).markedCount :=
-      Finset.sum_congr rfl fun i hi => by simp [Finset.ne_of_mem_erase hi]
-    rw [hsum]
+      ← Finset.add_sum_erase (f := fun i => if h : i = idx then 0 else (oc i h).markedCount)
+        Finset.univ (Finset.mem_univ idx),
+      dite_eq_left rfl, dite_eq_left rfl, ih,
+      show (∑ i ∈ Finset.univ.erase idx, (if h : i = idx then hc.subst t else oc i h).markedCount) =
+          ∑ i ∈ Finset.univ.erase idx, if h : i = idx then 0 else (oc i h).markedCount from
+        Finset.sum_congr rfl fun i hi => by simp [Finset.ne_of_mem_erase hi]]
     omega
 
 private theorem markedCount_comp (c₁ c₂ : MarkedContext A) :
     (c₁.comp c₂).markedCount = c₁.markedCount + c₂.markedCount := by
-  fun_induction c₁.comp c₂ <;> simp_all [markedCount]
+  fun_induction MarkedContext.markedCount c₁ <;> simp_all [comp, markedCount]
   omega
 
 /-- Forgetting markings commutes with sequential substitution of a context list. -/
@@ -281,62 +249,38 @@ private theorem substList_append (cs₁ cs₂ : List (MarkedContext A)) (t : Mar
 private theorem segment_subst_suffixTree (cs : List (MarkedContext A)) (t' : MarkedRTree A)
     {i j : ℕ} (hij : i ≤ j) :
     (segment cs i j).subst (suffixTree cs t' j) = suffixTree cs t' i := by
-  simp only [segment, suffixTree]
-  rw [← substList_append]
-  congr 1
-  have h : cs.drop j = (cs.drop i).drop (j - i) := by
-    rw [List.drop_drop]
-    congr 1
-    omega
-  rw [h, List.take_append_drop]
+  simp only [segment, suffixTree, ← substList_append]
+  rw [show cs.drop j = (cs.drop i).drop (j - i) by rw [List.drop_drop, Nat.add_sub_of_le hij],
+    List.take_append_drop]
 
 private theorem one_le_markedCount_segment (cs : List (MarkedContext A))
     (hcs : ∀ c ∈ cs, 1 ≤ c.markedCount)
     {i j : ℕ} (hij : i < j) (hj : j ≤ cs.length) :
     1 ≤ (segment cs i j).markedCount := by
-  unfold segment
-  have hlen : 0 < ((cs.drop i).take (j - i)).length := by
-    simp only [List.length_take, List.length_drop]
+  rcases h : (cs.drop i).take (j - i) with _ | ⟨c, l⟩
+  · have := congrArg List.length h
+    simp only [List.length_take, List.length_drop, List.length_nil] at this
     omega
-  cases h : (cs.drop i).take (j - i) with
-  | nil => simp [h] at hlen
-  | cons c l =>
-    have hc : c ∈ cs :=
-      List.mem_of_mem_drop (i := i)
-        (List.mem_of_mem_take (i := j - i) (h ▸ List.mem_cons_self))
-    have h1 : 1 ≤ c.markedCount := hcs c hc
-    simp only [compList, markedCount_comp]
+  · have hc := hcs c (List.mem_of_mem_drop (List.mem_of_mem_take (h ▸ List.mem_cons_self)))
+    simp only [segment, h, compList, markedCount_comp]
     omega
 
 private theorem markedCount_suffixTree_le (cs : List (MarkedContext A)) (t' : MarkedRTree A)
     (i : ℕ) : (suffixTree cs t' i).markedCount ≤ (substList cs t').markedCount := by
-  have h := segment_subst_suffixTree cs t' (Nat.zero_le i)
-  simp only [suffixTree, List.drop_zero] at h
-  rw [← h, markedCount_subst]
-  exact Nat.le_add_left _ _
+  have h : (segment cs 0 i).subst (suffixTree cs t' i) = substList cs t' :=
+    segment_subst_suffixTree cs t' (Nat.zero_le i)
+  grind [markedCount_subst]
 
-private theorem allMarkedBy_subst_inv {p : A.Symbol → Bool} {c : MarkedContext A}
-    {t : MarkedRTree A} (h : (c.subst t).AllMarkedBy p) :
-    c.AllMarkedBy p ∧ t.AllMarkedBy p := by
-  fun_induction c.subst t with
-  | case1 => exact ⟨trivial, h⟩
-  | case2 f m idx hc oc t ih =>
-    obtain ⟨hm, hch⟩ := h
-    obtain ⟨hhc_ctx, ht⟩ := ih (by simpa using hch idx)
-    exact ⟨⟨hm, hhc_ctx, fun i hi => by simpa [hi] using hch i⟩, ht⟩
-
-private theorem markedCount_eq_countSym_of_allMarkedBy {p : A.Symbol → Bool}
-    {c : MarkedContext A} (hc : c.AllMarkedBy p) : c.markedCount = c.forget.countSym p := by
-  fun_induction MarkedContext.markedCount c with
-  | case1 => rfl
-  | case2 f m idx hc' oc ih =>
-    obtain ⟨rfl, hhc, hoc⟩ := hc
-    simp only [forget, Context.countSym, ih hhc]
-    congr 1
-    refine Finset.sum_congr rfl fun i _ => ?_
-    split_ifs with h
-    · rfl
-    · exact MarkedRTree.markedCount_eq_countSym_of_allMarkedBy (hoc i h)
+private theorem eq_markBy_of_subst_eq_markBy {q : A.Symbol → Bool} {c : MarkedContext A}
+    {u : MarkedRTree A} {t : RTree A} (h : c.subst u = t.markBy q) :
+    u = u.forget.markBy q := by
+  fun_induction c.subst u generalizing t with
+  | case1 => rw [h, RTree.forget_markBy]
+  | case2 _ _ idx _ _ _ ih =>
+    cases t with
+    | node _ ch =>
+      obtain ⟨rfl, _, hch⟩ := MarkedRTree.node.inj h
+      exact ih (by simpa using congrFun (eq_of_heq hch) idx)
 
 end MarkedContext
 
@@ -345,28 +289,14 @@ end MarkedContext
 private def geometricBound (m n : ℕ) : ℕ :=
   ∑ i ∈ Finset.range (n + 1), m ^ i
 
-private theorem geometricBound_zero (m : ℕ) : geometricBound m 0 = 1 := by
-  simp [geometricBound]
-
 private theorem geometricBound_succ (m n : ℕ) :
     geometricBound m (n + 1) = 1 + m * geometricBound m n := by
   unfold geometricBound
-  rw [Finset.sum_range_succ', pow_zero, add_comm]
-  congr 1
-  rw [Finset.mul_sum]
+  rw [Finset.sum_range_succ', pow_zero, add_comm, Finset.mul_sum]
   simp only [pow_succ']
 
-private theorem geometricBound_pos (m n : ℕ) : 1 ≤ geometricBound m n := by
-  cases n with
-  | zero => simp [geometricBound_zero]
-  | succ n =>
-    rw [geometricBound_succ]
-    omega
-
-private theorem geometricBound_lt_succ {m : ℕ} (hm : 1 ≤ m) (n : ℕ) :
-    geometricBound m n < geometricBound m (n + 1) := by
-  rw [geometricBound_succ]
-  nlinarith
+private theorem geometricBound_pos (m n : ℕ) : 1 ≤ geometricBound m n :=
+  (pow_zero m).symm.trans_le <| Finset.single_le_sum (fun _ _ => Nat.zero_le _) (by simp)
 
 namespace MarkedRTree
 
@@ -383,118 +313,50 @@ private def maxInteresting : MarkedRTree A → ℕ
 
 private theorem maxInteresting_zero_iff (t : MarkedRTree A) :
     t.maxInteresting = 0 ↔ t.markedCount = 0 := by
-  fun_induction MarkedRTree.maxInteresting t with
+  fun_induction MarkedRTree.markedCount t with
   | case1 f m children ih =>
-    simp only [markedCount, isInteresting]
-    constructor
-    · intro h
-      rcases Nat.add_eq_zero_iff.mp h with ⟨h1, h2⟩
-      have hm : m = false := by cases m <;> simp_all
-      have hch : ∀ i, (children i).markedCount = 0 := fun i => by
-        rw [← ih i]
-        have hle : (children i).maxInteresting ≤
-            Finset.univ.sup (fun j => (children j).maxInteresting) :=
-          Finset.le_sup (f := fun j => (children j).maxInteresting) (Finset.mem_univ i)
-        omega
-      simp [hm, hch]
-    · intro h
-      rcases Nat.add_eq_zero_iff.mp h with ⟨hm_if, hsum⟩
-      have hm : m = false := by cases m <;> simp_all
-      have hch : ∀ i, (children i).markedCount = 0 := fun i =>
-        Finset.sum_eq_zero_iff.mp hsum i (Finset.mem_univ i)
-      have hsup : Finset.univ.sup (fun i => (children i).maxInteresting) = 0 :=
-        Finset.sup_eq_zero.mpr fun i _ => (ih i).mpr (hch i)
-      have hfilt : (Finset.univ.filter (fun i => 1 ≤ (children i).markedCount)).card = 0 := by
-        rw [Finset.card_eq_zero, Finset.filter_eq_empty_iff]
-        intro i _; have := hch i; omega
-      simp [hm, hsup, hfilt]
-
-private theorem markedCount_le_of_not_isInteresting {f : A.Symbol} {m : Bool}
-    {children : Fin (A.rank f) → MarkedRTree A} {bound : ℕ}
-    (hfalse : (MarkedRTree.node f m children).isInteresting = false)
-    (hch : ∀ i, (children i).markedCount ≤ bound) :
-    (MarkedRTree.node f m children).markedCount ≤ bound := by
-  simp only [isInteresting, Bool.or_eq_false_iff, decide_eq_false_iff_not, not_le] at hfalse
-  obtain ⟨hm, hcard⟩ := hfalse
-  set S := Finset.univ.filter (fun i : Fin (A.rank f) => 1 ≤ (children i).markedCount)
-  have hsum : ∑ i, (children i).markedCount = ∑ i ∈ S, (children i).markedCount := by
-    rw [← Finset.sum_filter_add_sum_filter_not Finset.univ
-      (fun i : Fin (A.rank f) => 1 ≤ (children i).markedCount)]
-    have hzero : ∑ i ∈ Finset.univ.filter
-        (fun i : Fin (A.rank f) => ¬ 1 ≤ (children i).markedCount),
-        (children i).markedCount = 0 := by
-      apply Finset.sum_eq_zero
-      intro i hi
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, not_le] at hi
-      omega
-    rw [hzero, add_zero]
-  have hS : S.card = 0 ∨ S.card = 1 := by omega
-  rcases hS with hS0 | hS1
-  · rw [Finset.card_eq_zero] at hS0
-    simp only [markedCount, hm, Bool.false_eq_true, ↓reduceIte, zero_add,
-      hsum, hS0, Finset.sum_empty]
-    exact Nat.zero_le _
-  · rw [Finset.card_eq_one] at hS1
-    obtain ⟨i₀, hi₀⟩ := hS1
-    simp only [markedCount, hm, Bool.false_eq_true, ↓reduceIte, zero_add,
-      hsum, hi₀, Finset.sum_singleton]
-    exact hch i₀
+    simp only [maxInteresting, isInteresting, Nat.add_eq_zero_iff, Finset.sup_eq_zero,
+      Finset.sum_eq_zero_iff, Finset.mem_univ, true_implies, ite_eq_right_iff, one_ne_zero,
+      imp_false, Bool.or_eq_true, not_or, decide_eq_true_eq, ih]
+    refine ⟨fun ⟨⟨hm, _⟩, hch⟩ => ⟨hm, hch⟩, fun ⟨hm, hch⟩ => ⟨⟨hm, ?_⟩, hch⟩⟩
+    rw [Finset.filter_eq_empty_iff.mpr fun i _ => by have := hch i; omega]
+    simp
 
 private theorem markedCount_le_geometricBound (t : MarkedRTree A) (n : ℕ)
     (h : t.maxInteresting ≤ n + 1) :
     t.markedCount ≤ geometricBound A.maxRank n := by
   fun_induction MarkedRTree.maxInteresting t generalizing n with
   | case1 f m children ih =>
-    have hmax : ∀ i, (children i).maxInteresting ≤
-        Finset.univ.sup (fun j => (children j).maxInteresting) :=
-      fun i => Finset.le_sup (f := fun j => (children j).maxInteresting) (Finset.mem_univ i)
-    by_cases hint : (MarkedRTree.node f m children).isInteresting = true
-    · simp only [hint, ↓reduceIte] at h
+    have hmax (i) := Finset.le_sup (f := fun j => (children j).maxInteresting) (Finset.mem_univ i)
+    cases hint : (MarkedRTree.node f m children).isInteresting with
+    | false =>
+      simp only [hint, Bool.false_eq_true, ↓reduceIte, zero_add] at h
+      simp only [isInteresting, Bool.or_eq_false_iff, decide_eq_false_iff_not, not_le] at hint
+      set S := Finset.univ.filter (fun i : Fin (A.rank f) => 1 ≤ (children i).markedCount)
+      have hsum : ∑ i, (children i).markedCount ≤ S.card * geometricBound A.maxRank n := by
+        rw [← Finset.sum_subset (s₁ := S) (Finset.filter_subset _ _) fun i _ hi =>
+          Nat.eq_zero_of_not_pos fun hp => hi (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hp⟩)]
+        simpa [Finset.sum_const] using
+          Finset.sum_le_sum (s := S) fun i _ => ih i n (le_trans (hmax i) h)
+      have := Nat.mul_le_mul_right (geometricBound A.maxRank n) (Nat.lt_succ_iff.mp hint.2)
+      simp only [markedCount, hint.1, Bool.false_eq_true, ↓reduceIte, zero_add]
+      omega
+    | true =>
+      simp only [hint, ↓reduceIte] at h
       cases n with
       | zero =>
-        have hzero : ∀ i, (children i).markedCount = 0 := fun i => by
-          rw [← maxInteresting_zero_iff]
-          have := hmax i
-          omega
-        simp only [markedCount, hzero, Finset.sum_const_zero, add_zero, geometricBound_zero]
+        have hzero (i) := (maxInteresting_zero_iff _).mp
+          (Nat.eq_zero_of_le_zero (le_trans (hmax i) (by omega)))
+        simp only [markedCount, hzero, Finset.sum_const_zero, add_zero, geometricBound, zero_add,
+          Finset.sum_range_one, pow_zero]
         split_ifs <;> omega
       | succ n' =>
-        have hle : ∀ i, (children i).markedCount ≤ geometricBound A.maxRank n' := fun i =>
-          ih i n' (by have := hmax i; omega)
-        calc (MarkedRTree.node f m children).markedCount
-            = (if m then 1 else 0) + ∑ i, (children i).markedCount := rfl
-          _ ≤ 1 + ∑ _i : Fin (A.rank f), geometricBound A.maxRank n' := by
-              gcongr
-              · split_ifs <;> omega
-              · exact hle _
-          _ = 1 + A.rank f * geometricBound A.maxRank n' := by
-              rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul]
-          _ ≤ 1 + A.maxRank * geometricBound A.maxRank n' := by
-              gcongr
-              exact A.rank_le_maxRank f
-          _ = geometricBound A.maxRank (n' + 1) := (geometricBound_succ A.maxRank n').symm
-    · have hfalse : (MarkedRTree.node f m children).isInteresting = false :=
-        Bool.eq_false_iff.mpr hint
-      simp only [hfalse, Bool.false_eq_true, ↓reduceIte, zero_add] at h
-      exact markedCount_le_of_not_isInteresting hfalse fun i => ih i n (le_trans (hmax i) h)
-
-private theorem geometricBound_le_maxInteresting (hm : 1 ≤ A.maxRank) (t : MarkedRTree A) (k : ℕ)
-    (h : geometricBound A.maxRank k ≤ t.markedCount) :
-    k + 1 ≤ t.maxInteresting := by
-  by_contra hlt
-  have hle : t.maxInteresting ≤ k := by omega
-  rcases Nat.eq_zero_or_pos t.maxInteresting with hz | hpos
-  · rw [t.maxInteresting_zero_iff] at hz
-    have := geometricBound_pos A.maxRank k
-    omega
-  · have hk : 1 ≤ k := by omega
-    have h1 : t.maxInteresting ≤ (k - 1) + 1 := by omega
-    have h2 : t.markedCount ≤ geometricBound A.maxRank (k - 1) :=
-      t.markedCount_le_geometricBound (k - 1) h1
-    have h3 : geometricBound A.maxRank (k - 1) < geometricBound A.maxRank k := by
-      have := geometricBound_lt_succ hm (k - 1)
-      rwa [Nat.sub_add_cancel hk] at this
-    omega
+        have hle : ∑ i, (children i).markedCount ≤ A.rank f * geometricBound A.maxRank n' := by
+          simpa [Finset.sum_const] using
+            Finset.sum_le_sum (s := Finset.univ) fun i _ => ih i n' (le_trans (hmax i) (by omega))
+        have := Nat.mul_le_mul_right (geometricBound A.maxRank n') (A.rank_le_maxRank f)
+        simp only [markedCount, geometricBound_succ]
+        split_ifs <;> omega
 
 private theorem subst_node_children {f : A.Symbol} {m : Bool}
     {children : Fin (A.rank f) → MarkedRTree A} {i₀ : Fin (A.rank f)}
@@ -502,92 +364,51 @@ private theorem subst_node_children {f : A.Symbol} {m : Bool}
     MarkedRTree.node f m children =
       (MarkedContext.node f m i₀ c (fun i _ => children i)).subst u := by
   simp only [MarkedContext.subst]
-  congr 1
-  ext i
-  split_ifs with hi
-  · rw [hi, h]
-  · rfl
+  exact congrArg (MarkedRTree.node f m) <| funext fun i => by split_ifs with hi <;> simp_all
 
-private theorem extract_subtree_eq_maxInteresting (t : MarkedRTree A) (target : ℕ)
-    (htarget : 1 ≤ target) (h : target ≤ t.maxInteresting) :
-    ∃ (c : MarkedContext A) (u : MarkedRTree A),
-      t = c.subst u ∧ u.maxInteresting = target := by
-  fun_induction MarkedRTree.maxInteresting t with
-  | case1 f m children ih =>
-    rcases Nat.eq_or_lt_of_le h with h_eq | h_lt
-    · exact ⟨.hole, .node f m children, rfl, h_eq.symm⟩
-    · have h_le_sup : target ≤ Finset.univ.sup fun i => (children i).maxInteresting := by
-        split_ifs at h_lt <;> omega
-      have h_ex : ∃ i, target ≤ (children i).maxInteresting := by
-        by_contra h_neg
-        push Not at h_neg
-        have h_sup_le :
-            Finset.univ.sup (fun i => (children i).maxInteresting) ≤ target - 1 :=
-          Finset.sup_le fun i _ => Nat.le_sub_one_of_lt (h_neg i)
-        omega
-      obtain ⟨i, hi⟩ := h_ex
-      obtain ⟨c', u, hc', hu⟩ := ih i hi
-      exact ⟨.node f m i c' (fun j _ => children j), u, subst_node_children hc', hu⟩
-
-private theorem one_le_markedCount_node_of_isInteresting {f : A.Symbol} {m : Bool}
-    {children : Fin (A.rank f) → MarkedRTree A} (i₀ : Fin (A.rank f)) (c'₀ : MarkedContext A)
-    (hm_int : (MarkedRTree.node f m children).isInteresting = true) :
-    1 ≤ (MarkedContext.node f m i₀ c'₀ (fun i _ => children i)).markedCount := by
-  simp only [isInteresting, Bool.or_eq_true, decide_eq_true_eq] at hm_int
-  rcases hm_int with rfl | hcard
-  · simp only [MarkedContext.markedCount, ↓reduceIte]
-    omega
-  · have hlt : 1 < (Finset.univ.filter (fun i => 1 ≤ (children i).markedCount)).card := by omega
-    obtain ⟨a, ha, b, hb, hab⟩ := Finset.one_lt_card.mp hlt
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and] at ha hb
-    have ⟨j, hjne, hjmc⟩ : ∃ j, j ≠ i₀ ∧ 1 ≤ (children j).markedCount := by
-      by_cases ha0 : a = i₀
-      · exact ⟨b, fun hb0 => hab (ha0.trans hb0.symm), hb⟩
-      · exact ⟨a, ha0, ha⟩
-    have hle : (children j).markedCount ≤
-        ∑ i : Fin (A.rank f), if h : i = i₀ then 0 else (children i).markedCount := by
-      calc (children j).markedCount
-          = if h : j = i₀ then 0 else (children j).markedCount := by simp [hjne]
-        _ ≤ ∑ i : Fin (A.rank f), if h : i = i₀ then 0 else (children i).markedCount :=
-            Finset.single_le_sum
-              (f := fun i => if _ : i = i₀ then 0 else (children i).markedCount)
-              (fun _ _ => Nat.zero_le _) (Finset.mem_univ j)
-    simp only [MarkedContext.markedCount]
-    omega
-
-private theorem extract_marked_chain (r : ℕ) (s : MarkedRTree A) (h : r + 1 ≤ s.maxInteresting) :
+private theorem extract_marked_chain (r : ℕ) (t : MarkedRTree A) (h : r + 1 ≤ t.maxInteresting) :
     ∃ (c' : MarkedContext A) (cs : List (MarkedContext A)) (t' : MarkedRTree A),
-      cs.length = r ∧
-      s = c'.subst (MarkedContext.substList cs t') ∧
-      (∀ c ∈ cs, 1 ≤ c.markedCount) := by
-  fun_induction MarkedRTree.maxInteresting s generalizing r with
+      cs.length = r ∧ t = c'.subst (MarkedContext.substList cs t') ∧
+      (∀ c ∈ cs, 1 ≤ c.markedCount) ∧ (MarkedContext.substList cs t').maxInteresting ≤ r + 1 := by
+  fun_induction MarkedRTree.maxInteresting t generalizing r with
   | case1 f m children ih =>
-    cases r with
-    | zero =>
-      exact ⟨.hole, [], .node f m children, rfl, rfl, fun _ hc => nomatch hc⟩
-    | succ r =>
-      by_cases hne : (Finset.univ : Finset (Fin (A.rank f))).Nonempty
-      · obtain ⟨i₀, _, hi₀⟩ := Finset.exists_mem_eq_sup Finset.univ hne
-          (fun i => (children i).maxInteresting)
-        rw [hi₀] at h
-        by_cases hm_int : (MarkedRTree.node f m children).isInteresting
-        · simp only [hm_int, ↓reduceIte] at h
-          have hr1 : r + 1 ≤ (children i₀).maxInteresting := by omega
-          obtain ⟨c'₀, cs, t', hlen, heq, hmc⟩ := ih i₀ r hr1
-          refine ⟨.hole,
-            MarkedContext.node f m i₀ c'₀ (fun i _ => children i) :: cs,
-            t', by simp [hlen], subst_node_children heq, ?_⟩
-          intro c hc
+    rcases (Finset.univ : Finset (Fin (A.rank f))).eq_empty_or_nonempty with hemp | hne
+    · simp only [hemp, Finset.sup_empty, bot_eq_zero'] at h
+      obtain rfl : r = 0 := by split_ifs at h <;> omega
+      exact ⟨.hole, [], .node f m children, rfl, rfl, (fun _ hc => nomatch hc), by
+        simp only [MarkedContext.substList, maxInteresting, hemp, Finset.sup_empty, bot_eq_zero']
+        split_ifs <;> omega⟩
+    · obtain ⟨i₀, _, hi₀⟩ :=
+        Finset.exists_mem_eq_sup Finset.univ hne (fun i => (children i).maxInteresting)
+      rw [hi₀] at h
+      by_cases hsup : r + 1 ≤ (children i₀).maxInteresting
+      · obtain ⟨c'₀, cs, t', hlen, heq, hmc, hmax⟩ := ih i₀ r hsup
+        exact ⟨MarkedContext.node f m i₀ c'₀ (fun i _ => children i), cs, t',
+          hlen, subst_node_children heq, hmc, hmax⟩
+      · have hm_int : (MarkedRTree.node f m children).isInteresting = true := by
+          cases h' : (MarkedRTree.node f m children).isInteresting <;> simp_all
+        rcases r with _ | r
+        · exact ⟨.hole, [], .node f m children, rfl, rfl, (fun _ hc => nomatch hc), by
+            simp only [MarkedContext.substList, maxInteresting, hi₀, hm_int, ↓reduceIte]
+            omega⟩
+        · obtain ⟨c'₀, cs, t', hlen, heq, hmc, _⟩ :=
+            ih i₀ r (by simp only [hm_int, ↓reduceIte] at h; omega)
+          refine ⟨.hole, MarkedContext.node f m i₀ c'₀ (fun i _ => children i) :: cs, t',
+            by simp [hlen], subst_node_children heq, fun c hc => ?_, by
+              rw [MarkedContext.substList, ← subst_node_children heq, maxInteresting, hi₀]
+              simp only [hm_int, ↓reduceIte]
+              omega⟩
           rcases List.mem_cons.mp hc with rfl | hc
-          · exact one_le_markedCount_node_of_isInteresting i₀ c'₀ hm_int
+          · simp only [isInteresting, Bool.or_eq_true, decide_eq_true_eq] at hm_int
+            rcases hm_int with rfl | hcard
+            · grind [MarkedContext.markedCount]
+            · obtain ⟨j, hj, hjne⟩ := Finset.exists_mem_ne
+                (s := Finset.univ.filter fun i => 1 ≤ (children i).markedCount) (by omega) i₀
+              have hle := Finset.single_le_sum
+                (f := fun i : Fin (A.rank f) => if _ : i = i₀ then 0 else (children i).markedCount)
+                (fun _ _ => Nat.zero_le _) (Finset.mem_univ j)
+              grind [MarkedContext.markedCount]
           · exact hmc c hc
-        · simp only [hm_int, Bool.false_eq_true, ↓reduceIte, zero_add] at h
-          obtain ⟨c'₀, cs, t', hlen, heq, hmc⟩ := ih i₀ (r + 1) h
-          exact ⟨MarkedContext.node f m i₀ c'₀ (fun i _ => children i),
-            cs, t', hlen, subst_node_children heq, hmc⟩
-      · rw [Finset.not_nonempty_iff_eq_empty] at hne
-        simp only [hne, Finset.sup_empty, bot_eq_zero'] at h
-        split_ifs at h <;> omega
 
 /-- **Marked-tree chain decomposition** [Kuhlmann2008]:
 For every ranked alphabet `A` and every `k : ℕ`, there exists `p ≥ 1` such that every marked tree
@@ -602,53 +423,28 @@ theorem exists_marked_chain_decomposition (A : RankedAlphabet.{u}) (k : ℕ) :
           (∀ c ∈ cs, 1 ≤ c.markedCount) ∧
           (MarkedContext.substList cs t').markedCount ≤ p := by
   by_cases hm : A.maxRank = 0
-  · refine ⟨2, by omega, fun tm hmc => ?_⟩
-    cases tm with
-    | node f m children =>
-      have hrank : A.rank f = 0 := by
-        have := A.rank_le_maxRank f
+  · refine ⟨2, by omega, fun (.node f m children) hmc => ?_⟩
+    have : IsEmpty (Fin (A.rank f)) :=
+      ⟨fun i => absurd (lt_of_lt_of_le i.isLt (A.rank_le_maxRank f)) (by omega)⟩
+    simp only [MarkedRTree.markedCount, Fintype.sum_empty, add_zero] at hmc
+    split_ifs at hmc <;> omega
+  · refine ⟨geometricBound A.maxRank k, geometricBound_pos A.maxRank k, fun tm hmc => ?_⟩
+    have hk_max : k + 1 ≤ tm.maxInteresting := by
+      by_contra hlt
+      rcases Nat.eq_zero_or_pos tm.maxInteresting with hz | hpos
+      · have := tm.maxInteresting_zero_iff.mp hz
+        have := geometricBound_pos A.maxRank k
         omega
-      have h_empty : IsEmpty (Fin (A.rank f)) := ⟨fun i => by have := i.isLt; omega⟩
-      have hle : (MarkedRTree.node f m children).markedCount ≤ 1 := by
-        simp only [MarkedRTree.markedCount, Fintype.sum_empty, add_zero]
-        split_ifs <;> omega
-      omega
-  · have hm1 : 1 ≤ A.maxRank := Nat.one_le_iff_ne_zero.mpr hm
-    refine ⟨geometricBound A.maxRank k, geometricBound_pos A.maxRank k, fun tm hmc => ?_⟩
-    have hk_max : k + 1 ≤ tm.maxInteresting :=
-      geometricBound_le_maxInteresting hm1 tm k hmc
-    obtain ⟨c₁, u, htm, hu⟩ :=
-      extract_subtree_eq_maxInteresting tm (k + 1) (by omega) hk_max
-    obtain ⟨c₂, cs, t', hcs_len, hu_eq, hcs_mc⟩ :=
-      extract_marked_chain k u (by omega)
-    refine ⟨c₁.comp c₂, cs, t', hcs_len, ?_, hcs_mc, ?_⟩
-    · rw [htm, hu_eq, MarkedContext.comp_subst]
-    · have hu_le : u.markedCount ≤ geometricBound A.maxRank k :=
-        markedCount_le_geometricBound u k (by omega)
-      have hsub : (MarkedContext.substList cs t').markedCount ≤ u.markedCount := by
-        rw [hu_eq, MarkedContext.markedCount_subst]
+      · have := tm.markedCount_le_geometricBound (k - 1) (by omega)
+        have := Nat.mul_le_mul_right (geometricBound A.maxRank (k - 1)) (Nat.pos_of_ne_zero hm)
+        rw [← Nat.sub_add_cancel (show 1 ≤ k by omega), geometricBound_succ] at hmc
         omega
-      omega
+    obtain ⟨c', cs, t', hlen, htm, hmc', hmax⟩ := extract_marked_chain k tm hk_max
+    exact ⟨c', cs, t', hlen, htm, hmc', markedCount_le_geometricBound _ k hmax⟩
 
 end MarkedRTree
 
 /-! ### Generalized Ogden's lemma, Ogden's lemma, and pumping lemma -/
-
-private theorem exists_pigeonhole_chain {Q : Type*} [Fintype Q] (m : ℕ)
-    (f : Fin (m * Fintype.card Q + 1) → Q) :
-    ∃ (g : Fin (m + 1) → Fin (m * Fintype.card Q + 1)),
-      StrictMono g ∧ ∀ r : Fin (m + 1), f (g r) = f (g 0) := by
-  classical
-  obtain ⟨q, hq⟩ := Fintype.exists_lt_card_fiber_of_mul_lt_card (f := f) (n := m) (by
-    rw [Fintype.card_fin, Nat.mul_comm]
-    omega)
-  let S : Finset (Fin (m * Fintype.card Q + 1)) := Finset.univ.filter (fun a => f a = q)
-  have hq' : m + 1 ≤ S.card := by simpa [S] using Nat.succ_le_of_lt hq
-  refine ⟨fun r => S.orderEmbOfFin rfl (Fin.castLE hq' r),
-    fun _ _ hab => (S.orderEmbOfFin rfl).strictMono hab, fun r => ?_⟩
-  have hr := (Finset.mem_filter.mp (Finset.orderEmbOfFin_mem S rfl (Fin.castLE hq' r))).2
-  have h0 := (Finset.mem_filter.mp (Finset.orderEmbOfFin_mem S rfl (Fin.castLE hq' 0))).2
-  rw [hr, h0]
 
 private theorem split_marked_chain {A : RankedAlphabet.{u}} (M : TreeAutomaton A)
     (cs : List (MarkedContext A)) (t' : MarkedRTree A)
@@ -667,57 +463,34 @@ private theorem split_marked_chain {A : RankedAlphabet.{u}} (M : TreeAutomaton A
         (MarkedContext.substList cs t').markedCount ∧
       (∀ d ∈ ds, M.evalCtx d.forget (M.eval tTail.forget) =
         M.eval tTail.forget) := by
-  have hsubst_eq : ∀ (k : ℕ) (g' : Fin (k + 1) → Fin (cs.length + 1)),
-      StrictMono g' →
+  have hsubst_eq : ∀ (k : ℕ) (g' : Fin (k + 1) → Fin (cs.length + 1)), StrictMono g' →
       MarkedContext.substList
-        (List.ofFn (fun i : Fin k =>
-          MarkedContext.segment cs (g' i.castSucc) (g' i.succ)))
+        (List.ofFn fun i : Fin k => MarkedContext.segment cs (g' i.castSucc) (g' i.succ))
         (MarkedContext.suffixTree cs t' (g' (Fin.last k))) =
         MarkedContext.suffixTree cs t' (g' 0) := by
     intro k
     induction k with
-    | zero =>
-      intro g' _
-      simp [MarkedContext.substList]
+    | zero => exact fun _ _ => rfl
     | succ k ih =>
       intro g' hg'
-      rw [List.ofFn_succ, MarkedContext.substList]
-      have ih' := ih (fun i : Fin (k + 1) => g' i.succ)
-        (fun a b hab => hg' (Nat.succ_lt_succ hab))
-      simp only [Fin.succ_last] at ih'
-      have hfun :
-          (fun i : Fin k =>
-            MarkedContext.segment cs ↑(g' i.succ.castSucc) ↑(g' i.succ.succ)) =
-          (fun i : Fin k =>
-            MarkedContext.segment cs ↑(g' i.castSucc.succ) ↑(g' i.succ.succ)) := rfl
-      rw [hfun, ih']
-      exact MarkedContext.segment_subst_suffixTree cs t'
-        (hg'.monotone (Fin.zero_le _))
+      rw [List.ofFn_succ, MarkedContext.substList, ← Fin.succ_last]
+      simp only [Fin.castSucc_succ]
+      rw [ih (fun i => g' i.succ) (fun _ _ h => hg' (Nat.succ_lt_succ h))]
+      exact MarkedContext.segment_subst_suffixTree cs t' (hg'.monotone (Fin.zero_le _))
   refine ⟨MarkedContext.segment cs 0 (g 0),
-    List.ofFn (fun i : Fin m =>
-      MarkedContext.segment cs (g i.castSucc) (g i.succ)),
-    MarkedContext.suffixTree cs t' (g (Fin.last m)), ?_, ?_, ?_, ?_, ?_⟩
-  · simp
-  · rw [hsubst_eq m g hg]
-    have h0 : MarkedContext.substList cs t' = MarkedContext.suffixTree cs t' 0 := by
-      simp [MarkedContext.suffixTree]
-    rw [h0]
-    exact (MarkedContext.segment_subst_suffixTree cs t' (Nat.zero_le _)).symm
-  · intro d hd
-    rw [List.mem_ofFn] at hd
-    rcases hd with ⟨i, rfl⟩
+    List.ofFn fun i : Fin m => MarkedContext.segment cs (g i.castSucc) (g i.succ),
+    MarkedContext.suffixTree cs t' (g (Fin.last m)), List.length_ofFn,
+    hsubst_eq m g hg ▸ (MarkedContext.segment_subst_suffixTree cs t' (Nat.zero_le _)).symm,
+    fun d hd => ?_,
+    hsubst_eq m g hg ▸ MarkedContext.markedCount_suffixTree_le cs t' (g 0),
+    fun d hd => ?_⟩
+  · rcases List.mem_ofFn.mp hd with ⟨i, rfl⟩
     exact MarkedContext.one_le_markedCount_segment cs hcs
-      (hg Fin.castSucc_lt_succ)
-      (Nat.lt_succ_iff.mp (g i.succ).isLt)
-  · rw [hsubst_eq m g hg]
-    exact MarkedContext.markedCount_suffixTree_le cs t' (g 0)
-  · intro d hd
-    rw [List.mem_ofFn] at hd
-    rcases hd with ⟨i, rfl⟩
+      (hg Fin.castSucc_lt_succ) (Nat.lt_succ_iff.mp (g i.succ).isLt)
+  · rcases List.mem_ofFn.mp hd with ⟨i, rfl⟩
     rw [hstate (Fin.last m), ← hstate i.succ, ← TreeAutomaton.eval_subst,
       ← MarkedContext.forget_subst,
-      MarkedContext.segment_subst_suffixTree cs t'
-        (Nat.le_of_lt (hg Fin.castSucc_lt_succ)),
+      MarkedContext.segment_subst_suffixTree cs t' (Nat.le_of_lt (hg Fin.castSucc_lt_succ)),
       hstate i.castSucc, hstate i.succ]
 
 namespace IsRegular
@@ -741,43 +514,36 @@ theorem ogden_strong {L : Set (RTree A)} (hL : IsRegular L) (m : ℕ) :
           (∀ n : ℕ,
             c'.forget.subst
               (Context.iterList (cs.map MarkedContext.forget) n t'.forget) ∈ L) := by
+  classical
   rcases hL with ⟨M, rfl⟩
   by_cases hcard : Fintype.card M.State = 0
-  · refine ⟨1, le_refl 1, fun tm _ _ => ?_⟩
-    have hempty : IsEmpty M.State := Fintype.card_eq_zero_iff.mp hcard
-    exact (hempty.false (M.eval tm.forget)).elim
+  · exact ⟨1, le_rfl, fun tm _ _ => (Fintype.card_eq_zero_iff.mp hcard).elim (M.eval tm.forget)⟩
   · obtain ⟨p, hp, htech⟩ :=
       MarkedRTree.exists_marked_chain_decomposition A (m * Fintype.card M.State)
     refine ⟨p, hp, fun tm htm hmarked => ?_⟩
     obtain ⟨c₀, cs₀, t₀, hlen, htm_eq, hcs₀_marked, hsub_le⟩ := htech tm hmarked
-    obtain ⟨g, hg_mono, hg_eq⟩ := exists_pigeonhole_chain m
-      (fun i : Fin (m * Fintype.card M.State + 1) =>
-        M.eval (MarkedContext.suffixTree cs₀ t₀ i).forget)
+    let f : Fin (m * Fintype.card M.State + 1) → M.State :=
+      fun i => M.eval (MarkedContext.suffixTree cs₀ t₀ i).forget
+    obtain ⟨q, hq⟩ := Fintype.exists_lt_card_fiber_of_mul_lt_card (f := f) (n := m)
+      (by simp [Nat.mul_comm])
+    let S := Finset.univ.filter fun a => f a = q
+    have hq' : m + 1 ≤ S.card := by simpa [S] using Nat.succ_le_of_lt hq
+    let g : Fin (m + 1) → Fin (cs₀.length + 1) :=
+      fun r => (S.orderEmbOfFin rfl (Fin.castLE hq' r)).cast (by rw [hlen])
     obtain ⟨cPre, ds, tTail, hds_len, hsub_eq, hds_marked, hds_le, hfix⟩ :=
-      split_marked_chain M cs₀ t₀ m (fun r => (g r).cast (by rw [hlen]))
-        (fun _ _ hab => hg_mono hab) hcs₀_marked (fun r => hg_eq r)
-    refine ⟨c₀.comp cPre, ds, tTail, hds_len, ?_, hds_marked, le_trans hds_le hsub_le, ?_⟩
-    · rw [htm_eq, hsub_eq, MarkedContext.comp_subst]
-    · have hiter (n : ℕ) :
-          M.eval (Context.iterList (ds.map MarkedContext.forget) n tTail.forget) =
-            M.eval tTail.forget :=
-        TreeAutomaton.eval_iterList_eq M _ _ (fun c hc => by
-          rcases List.mem_map.mp hc with ⟨d, hd, rfl⟩
-          exact hfix d hd) n
-      have hsub_eval :
-          M.eval (MarkedContext.substList ds tTail).forget = M.eval tTail.forget := by
-        rw [MarkedContext.forget_substList, ← Context.iterList_one]
-        exact hiter 1
-      have htm_eval :
-          M.eval tm.forget =
-            M.evalCtx (c₀.comp cPre).forget (M.eval tTail.forget) := by
-        rw [htm_eq, hsub_eq, ← MarkedContext.comp_subst, MarkedContext.forget_subst,
-          TreeAutomaton.eval_subst, hsub_eval]
-      intro n
-      change M.eval ((c₀.comp cPre).forget.subst
-        (Context.iterList (ds.map MarkedContext.forget) n tTail.forget)) ∈ M.accept
-      rw [TreeAutomaton.eval_subst, hiter n, ← htm_eval]
-      exact htm
+      split_marked_chain M cs₀ t₀ m g (fun _ _ hab => (S.orderEmbOfFin rfl).strictMono hab)
+        hcs₀_marked fun r => by
+          simpa [g, f] using ((Finset.mem_filter.mp (Finset.orderEmbOfFin_mem S rfl _)).2).trans
+            ((Finset.mem_filter.mp (Finset.orderEmbOfFin_mem S rfl _)).2).symm
+    have hiter (n) := TreeAutomaton.eval_iterList_eq M (ds.map MarkedContext.forget) tTail.forget
+      (fun c hc => (List.mem_map.mp hc).elim fun d ⟨hd, hcd⟩ => hcd ▸ hfix d hd) n
+    refine ⟨c₀.comp cPre, ds, tTail, hds_len, by rw [htm_eq, hsub_eq, MarkedContext.comp_subst],
+      hds_marked, le_trans hds_le hsub_le, fun n => ?_⟩
+    change M.eval _ ∈ M.accept
+    rw [TreeAutomaton.eval_subst, hiter n, ← hiter 1, Context.iterList_one,
+      ← MarkedContext.forget_substList, ← TreeAutomaton.eval_subst, ← MarkedContext.forget_subst,
+      MarkedContext.comp_subst, ← hsub_eq, ← htm_eq]
+    exact htm
 
 /-- **Ogden's lemma for regular tree languages** ([Kuhlmann2008]; cf. [Ogden1968]):
 For every regular tree language `L`, there exists `p ≥ 1` such that every marked tree `tm` with
@@ -795,12 +561,9 @@ theorem ogden {L : Set (RTree A)} (hL : IsRegular L) :
   obtain ⟨p, hp, h⟩ := hL.ogden_strong 1
   refine ⟨p, hp, fun tm htm hcnt => ?_⟩
   obtain ⟨c', cs, t', hlen, htm_eq, hcs_cnt, hsub_cnt, hL_iter⟩ := h tm htm hcnt
-  rcases cs with _ | ⟨c, _ | _⟩
-  · simp at hlen
-  · refine ⟨c', c, t', htm_eq, hcs_cnt c List.mem_cons_self, hsub_cnt, ?_⟩
-    intro n
-    simpa [Context.iterList] using hL_iter n
-  · simp at hlen
+  obtain ⟨c, rfl⟩ := List.length_eq_one_iff.mp hlen
+  exact ⟨c', c, t', htm_eq, hcs_cnt c List.mem_cons_self, hsub_cnt,
+    fun n => by simpa [Context.iterList] using hL_iter n⟩
 
 /-- **Symbol-predicate Ogden's lemma**: For every regular tree language `L` and every
 symbol predicate `q : A.Symbol → Bool`, there exists `p ≥ 1` such that every `t ∈ L`
@@ -817,25 +580,17 @@ theorem ogden_countSym {L : Set (RTree A)} (hL : IsRegular L) (q : A.Symbol → 
           (∀ n : ℕ, c'.subst (c.iter n t') ∈ L) := by
   obtain ⟨p, hp, hOgden⟩ := hL.ogden
   refine ⟨p, hp, fun t ht hcnt => ?_⟩
-  have hmem : (t.markBy q).forget ∈ L := by
-    rw [RTree.forget_markBy]
-    exact ht
-  have hmc : p ≤ (t.markBy q).markedCount := by
-    rw [RTree.markedCount_markBy]
-    exact hcnt
-  obtain ⟨c', c, t', htm, hc_pos, hct_le, hpump⟩ := hOgden (t.markBy q) hmem hmc
-  have hall : (t.markBy q).AllMarkedBy q := RTree.allMarkedBy_markBy q t
-  rw [htm] at hall
-  obtain ⟨_, hct_all⟩ := MarkedContext.allMarkedBy_subst_inv hall
-  obtain ⟨hc_all, _⟩ := MarkedContext.allMarkedBy_subst_inv hct_all
-  refine ⟨c'.forget, c.forget, t'.forget, ?_, ?_, ?_, hpump⟩
-  · have h := congrArg MarkedRTree.forget htm
-    rw [RTree.forget_markBy, MarkedContext.forget_subst, MarkedContext.forget_subst] at h
-    exact h
-  · rwa [← MarkedContext.markedCount_eq_countSym_of_allMarkedBy hc_all]
-  · rw [← MarkedContext.forget_subst,
-      ← MarkedRTree.markedCount_eq_countSym_of_allMarkedBy hct_all]
-    exact hct_le
+  obtain ⟨c', c, t', htm, hc_pos, hct_le, hpump⟩ :=
+    hOgden (t.markBy q) (by rwa [RTree.forget_markBy]) (by rwa [RTree.markedCount_markBy])
+  have hct_mark := MarkedContext.eq_markBy_of_subst_eq_markBy htm.symm
+  have ht'_mark := MarkedContext.eq_markBy_of_subst_eq_markBy hct_mark
+  have hct_cnt : (c.subst t').markedCount = (c.forget.subst t'.forget).countSym q := by
+    rw [← MarkedContext.forget_subst, ← RTree.markedCount_markBy q, ← hct_mark]
+  have ht'_cnt : t'.markedCount = t'.forget.countSym q := by
+    rw [← RTree.markedCount_markBy q, ← ht'_mark]
+  refine ⟨c'.forget, c.forget, t'.forget,
+    by simpa [RTree.forget_markBy, MarkedContext.forget_subst] using congrArg (·.forget) htm,
+    by grind [MarkedContext.markedCount_subst, Context.countSym_subst], by omega, hpump⟩
 
 /-- **Standard pumping lemma for regular tree languages** ([ComonEtAl2008], [Kuhlmann2008]):
 obtained from `IsRegular.ogden_countSym` by taking the constantly true symbol predicate. -/
@@ -875,51 +630,23 @@ theorem not_isRegular_of_balanced_countSym {A : RankedAlphabet.{u}}
   intro hL
   obtain ⟨p, hp, hOgden⟩ := hL.ogden_countSym q
   obtain ⟨ch, hmem, hl, hr⟩ := hunb p hp
-  have hsum2 :
-      ∑ i : Fin (A.rank f), (ch i).countSym q =
-        (ch ⟨0, by omega⟩).countSym q + (ch ⟨1, by omega⟩).countSym q := by
-    have hsplit := Finset.add_sum_erase Finset.univ
-      (fun i : Fin (A.rank f) => (ch i).countSym q) (Finset.mem_univ (⟨0, by omega⟩ : Fin _))
-    have herase :
-        (Finset.univ : Finset (Fin (A.rank f))).erase ⟨0, by omega⟩ = {⟨1, by omega⟩} := by
-      ext ⟨k, hk⟩
-      simp only [Finset.mem_erase, Finset.mem_univ, and_true, Finset.mem_singleton,
-        ne_eq, Fin.ext_iff]
-      omega
-    rw [← hsplit, herase, Finset.sum_singleton]
   have htotal : 2 * p ≤ (RTree.node f ch).countSym q := by
+    have hsum2 : ∑ i : Fin (A.rank f), (ch i).countSym q =
+        (ch ⟨0, by omega⟩).countSym q + (ch ⟨1, by omega⟩).countSym q :=
+      (Fintype.sum_equiv (finCongr hf) _
+        (fun i : Fin 2 => (ch (i.cast hf.symm)).countSym q) fun _ => rfl).trans (Fin.sum_univ_two _)
     simp only [RTree.countSym, hsum2]
     omega
-  obtain ⟨c', c, t', hteq, hc_pos, hct_le, hpump⟩ :=
-    hOgden (RTree.node f ch) hmem (by omega)
+  obtain ⟨c', c, t', hteq, hc_pos, hct_le, hpump⟩ := hOgden (RTree.node f ch) hmem (by omega)
   cases c' with
   | hole =>
-    simp only [Context.subst] at hteq
+    rw [Context.subst_hole] at hteq
     rw [← hteq] at hct_le
     omega
   | node s idx hc' oc' =>
-    have hs : s = f := by
-      have hroot := congrArg (fun x : RTree A => match x with | .node sym _ => sym) hteq
-      simpa [Context.subst] using hroot.symm
-    subst hs
-    rcases idx with ⟨k, hk⟩
-    have hne : (⟨1 - k, by omega⟩ : Fin (A.rank s)) ≠ ⟨k, hk⟩ := by
-      simp only [ne_eq, Fin.ext_iff]
-      omega
-    have heq_other : ∀ n : ℕ,
-        (if h : (⟨k, hk⟩ : Fin (A.rank s)) = ⟨k, hk⟩ then hc'.subst (c.iter n t')
-          else oc' ⟨k, hk⟩ h).countSym q =
-        (if h : (⟨1 - k, by omega⟩ : Fin (A.rank s)) = ⟨k, hk⟩ then hc'.subst (c.iter n t')
-          else oc' ⟨1 - k, by omega⟩ h).countSym q := by
-      intro n
-      have hbn := hbal _ (hpump n)
-      have hk01 : k = 0 ∨ k = 1 := by omega
-      rcases hk01 with rfl | rfl
-      · exact hbn
-      · exact hbn.symm
-    have h1 := heq_other 1
-    have h2 := heq_other 2
-    simp only [↓reduceDIte, hne, Context.countSym_subst, Context.countSym_iter] at h1 h2
-    omega
+    obtain rfl : s = f := congrArg (fun | RTree.node sym _ => sym) hteq.symm
+    have h1 := hbal _ (hpump 1)
+    have h2 := hbal _ (hpump 2)
+    grind [Context.countSym_subst, Context.countSym_iter, Fin.ext_iff]
 
 end Cslib.Automata.Tree

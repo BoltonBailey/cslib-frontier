@@ -95,13 +95,6 @@ namespace RankedMap
 
 end RankedMap
 
-private theorem RTree.node_eq_of_eq {A : RankedAlphabet.{u}} {f₁ f₂ : A.Symbol}
-    {c₁ : Fin (A.rank f₁) → RTree A} {c₂ : Fin (A.rank f₂) → RTree A}
-    (hf : f₁ = f₂) (hc : ∀ i : Fin (A.rank f₂), c₁ (i.cast (by rw [hf])) = c₂ i) :
-    RTree.node f₁ c₁ = RTree.node f₂ c₂ := by
-  subst hf
-  exact congrArg (RTree.node f₁) (funext hc)
-
 namespace RTree
 
 variable {A : RankedAlphabet.{u}} {B : RankedAlphabet.{v}}
@@ -117,16 +110,12 @@ variable {A : RankedAlphabet.{u}} {B : RankedAlphabet.{v}}
 
 /-- Relabeling along the identity map leaves a tree unchanged. -/
 @[simp] theorem map_id (t : RTree A) : t.map (RankedMap.id A) = t := by
-  induction t with
-  | node f children ih => exact congrArg (node f) (funext ih)
+  induction t with | node f _ ih => exact congrArg (node f) (funext ih)
 
 /-- Relabeling along `φ` then `ψ` equals relabeling along `ψ.comp φ`. -/
 theorem map_map {C : RankedAlphabet.{w}} (ψ : RankedMap B C) (φ : RankedMap A B) (t : RTree A) :
     (t.map φ).map ψ = t.map (ψ.comp φ) := by
-  induction t with
-  | node f children ih =>
-    simp only [map_node, RankedMap.comp, ih]
-    rfl
+  induction t with | node f children ih => simp [RankedMap.comp, ih]
 
 @[simp] theorem rootSym_map (φ : RankedMap A B) (t : RTree A) :
     (t.map φ).rootSym = φ.toFun t.rootSym := by
@@ -141,14 +130,7 @@ theorem subtree?_map (φ : RankedMap A B) (t : RTree A) (p : List ℕ) :
   | cons i p ih =>
     cases t with
     | node f children =>
-      simp only [map_node, subtree?_cons]
-      by_cases h : i < A.rank f
-      · have h' : i < B.rank (φ.toFun f) := (φ.rank_toFun f).symm ▸ h
-        rw [dite_eq_left h', dite_eq_left h]
-        exact ih (children ⟨i, h⟩)
-      · have h' : ¬ i < B.rank (φ.toFun f) := fun hlt => h ((φ.rank_toFun f) ▸ hlt)
-        rw [dite_eq_right h', dite_eq_right h]
-        rfl
+      by_cases h : i < A.rank f <;> simp [φ.rank_toFun, h, ih]
 
 /-- Address-preserving bijection between positions of `t` and positions of `t.map φ`. -/
 @[expose] def posEquivMap (φ : RankedMap A B) (t : RTree A) : t.Pos ≃ (t.map φ).Pos where
@@ -171,12 +153,7 @@ theorem subtree?_map (φ : RankedMap A B) (t : RTree A) (p : List ℕ) :
 /-- Relabeling maps node labels via `φ.toFun`. -/
 @[simp] theorem label_posEquivMap (φ : RankedMap A B) (t : RTree A) (x : t.Pos) :
     (t.map φ).label (t.posEquivMap φ x) = φ.toFun (t.label x) := by
-  have hsub : (t.map φ).subtreeAt (t.posEquivMap φ x) = (t.subtreeAt x).map φ := by
-    have h1 : (t.map φ).subtree? x.val = some ((t.subtreeAt x).map φ) := by
-      rw [subtree?_map, subtreeAt, Option.map_eq_some_iff]
-      exact ⟨(t.subtree? x.val).get x.property, (Option.some_get _).symm, rfl⟩
-    exact Option.some_inj.mp ((Option.some_get _).trans h1)
-  rw [label, hsub, rootSym_map, label]
+  simp only [label, subtreeAt, val_posEquivMap, subtree?_map, Option.get_map, rootSym_map]
 
 /-- Relabel each node of `t` using a rank-preserving function of its position. -/
 @[expose] def mapWithPos : (t : RTree A) → (g : t.Pos → B.Symbol) →
@@ -194,17 +171,9 @@ theorem subtree?_mapWithPos_isSome (t : RTree A) (g : t.Pos → B.Symbol)
     ((t.mapWithPos g hg).subtree? p).isSome = (t.subtree? p).isSome := by
   induction t generalizing p with
   | node f children ih =>
-    cases p with
-    | nil => rfl
-    | cons i p =>
-      simp only [mapWithPos, subtree?_cons]
-      by_cases h : i < A.rank f
-      · have h' : i < B.rank (g (rootPos _)) := (hg (rootPos _)).symm ▸ h
-        rw [dite_eq_left h', dite_eq_left h]
-        exact ih ⟨i, h⟩ _ _ p
-      · have h' : ¬ i < B.rank (g (rootPos _)) := fun hlt => h ((hg (rootPos _)) ▸ hlt)
-        rw [dite_eq_right h', dite_eq_right h]
-        rfl
+    rcases p with _ | ⟨i, p⟩
+    · rfl
+    · by_cases h : i < A.rank f <;> simp [mapWithPos, hg (rootPos _), h, ih, Fin.cast]
 
 /-- Address-preserving bijection between positions of `t` and positions of `t.mapWithPos g hg`. -/
 @[expose] def posEquivMapWithPos (t : RTree A) (g : t.Pos → B.Symbol)
@@ -231,21 +200,11 @@ theorem subtree?_mapWithPos_isSome (t : RTree A) (g : t.Pos → B.Symbol)
   | node f children ih =>
     rcases pos_cases_node x with rfl | ⟨j, y, rfl⟩
     · rfl
-    · let j' : Fin (B.rank (g (rootPos _))) := j.cast (hg (rootPos _)).symm
-      let hg' : ∀ z : (children j).Pos, B.rank (g (childShift j z)) =
-          A.rank ((children j).label z) :=
-        fun z => by simpa only [label_childShift] using hg (childShift j z)
-      have hpos : (node f children).posEquivMapWithPos g hg (childShift j y) =
-          childShift (f := g (rootPos _))
-            (children := fun i =>
-              let k : Fin (A.rank f) := i.cast (hg (rootPos _))
-              (children k).mapWithPos (fun z => g (childShift k z))
-                (fun z => by simpa only [label_childShift] using hg (childShift k z)))
-            j' ((children j).posEquivMapWithPos (fun z => g (childShift j z)) hg' y) :=
-        Subtype.ext rfl
-      change (node (g (rootPos _)) _).label _ = _
-      rw [hpos, label_childShift]
-      exact ih j (fun z => g (childShift j z)) hg' y
+    · simp only [label, subtreeAt, val_posEquivMapWithPos, val_childShift]
+      simpa only [label, subtreeAt, val_posEquivMapWithPos, mapWithPos, subtree?_cons,
+        hg (rootPos _), val_rootPos, subtree?_nil, Option.get_some, rootSym_node, j.isLt,
+        ↓reduceDIte, Fin.cast, Fin.eta] using
+        ih j _ (fun z => by simpa using hg (childShift j z)) y
 
 /-- Projecting a position-dependent relabeling back along `φ` recovers `t` when `φ ∘ g = label`. -/
 theorem map_mapWithPos (φ : RankedMap B A) (t : RTree A) (g : t.Pos → B.Symbol)
@@ -254,11 +213,10 @@ theorem map_mapWithPos (φ : RankedMap B A) (t : RTree A) (g : t.Pos → B.Symbo
     (t.mapWithPos g hg).map φ = t := by
   induction t with
   | node f children ih =>
-    simp only [mapWithPos, map_node]
-    refine RTree.node_eq_of_eq (hφ (rootPos _)) fun i => ?_
-    exact ih i (fun z => g (childShift i z))
-      (fun z => by simpa only [label_childShift] using hg (childShift i z))
-      (fun z => by simpa only [label_childShift] using hφ (childShift i z))
+    refine (show ∀ f' c' (hf : f' = f), (∀ i, c' (i.cast (by rw [hf])) = children i) →
+        node f' c' = node f children from fun | _, _, rfl, hc => congrArg _ (funext hc))
+      _ _ (hφ (rootPos _)) fun i => ih i (fun z => g (childShift i z))
+        (fun z => by simpa using hg (childShift i z)) (fun z => by simpa using hφ (childShift i z))
 
 end RTree
 
@@ -273,74 +231,35 @@ are closed under images along rank-preserving symbol maps, deduced from linear t
 closure (`IsRegular.image_treeHom_of_isLinear`). -/
 theorem image_map (φ : RankedMap A B) {L : Set (RTree A)} (hL : IsRegular L) :
     IsRegular ((RTree.map φ) '' L) := by
-  let h := TreeHom.ofRelabeling φ.toFun φ.rank_toFun
-  have hmap : RTree.map φ = h.apply := funext fun t => by
-    induction t with
-    | node f children ih =>
-      simp only [RTree.map_node, TreeHom.apply_node, h, TreeHom.ofRelabeling,
-        RTreeTerm.subst_node, RTreeTerm.subst_var, ih]
-  exact hmap ▸ IsRegular.image_treeHom_of_isLinear h
+  have hmap : RTree.map φ = (TreeHom.ofRelabeling φ.toFun φ.rank_toFun).apply := funext fun t => by
+    induction t with | node f children ih => simp [TreeHom.ofRelabeling, ih]
+  exact hmap ▸ IsRegular.image_treeHom_of_isLinear _
     (TreeHom.isLinear_ofRelabeling φ.toFun φ.rank_toFun) hL
 
 /-- A finite conjunction of regular tree properties is regular. -/
 theorem setOf_forall {ι : Type*} [Finite ι] {P : ι → RTree A → Prop}
     (h : ∀ i, IsRegular {t | P i t}) : IsRegular {t | ∀ i, P i t} := by
   classical
-  let _ := Fintype.ofFinite ι
-  suffices ∀ s : Finset ι, IsRegular {t | ∀ i ∈ s, P i t} by
-    have heq : ({t | ∀ i, P i t} : Set (RTree A)) = {t | ∀ i ∈ Finset.univ, P i t} := by
-      ext t
-      simp
-    exact heq ▸ this Finset.univ
-  intro s
-  induction s using Finset.induction_on with
-  | empty =>
-    have heq : ({t | ∀ i ∈ (∅ : Finset ι), P i t} : Set (RTree A)) = Set.univ := by
-      ext t
-      simp
-    exact heq ▸ IsRegular.univ
-  | @insert a s _ ih =>
-    have heq : ({t | ∀ i ∈ insert a s, P i t} : Set (RTree A)) =
-        {t | P a t} ∩ {t | ∀ i ∈ s, P i t} := by
-      ext t
-      simp
-    exact heq ▸ (h a).inter ih
+  have := Fintype.ofFinite ι
+  simpa using Finset.induction_on (motive := fun s : Finset ι => IsRegular {t | ∀ i ∈ s, P i t})
+    Finset.univ (by simpa using IsRegular.univ) fun a _ _ ih => by
+      simpa [Set.ofPred_and] using (h a).inter ih
 
 /-- The trees all of whose positions carry a symbol satisfying `p` form a regular tree language
 (recognized by a 2-state deterministic bottom-up tree automaton). -/
 theorem setOf_forall_label (p : A.Symbol → Prop) :
     IsRegular {t : RTree A | ∀ x : t.Pos, p (t.label x)} := by
   classical
-  let M : TreeAutomaton A :=
-    { State := Bool
-      delta := fun f qs => decide (p f) && decide (∀ i, qs i = true)
-      accept := {true} }
-  have heval (t : RTree A) : M.eval t = true ↔ ∀ x : t.Pos, p (t.label x) := by
-    induction t with
-    | node f children ih =>
-      simp only [TreeAutomaton.eval_node, M, Bool.and_eq_true, decide_eq_true_eq, ih]
-      constructor
-      · rintro ⟨hf, hch⟩ x
-        rcases RTree.pos_cases_node x with rfl | ⟨i, y, rfl⟩
-        · exact hf
-        · simpa only [RTree.label_childShift] using hch i y
-      · intro h
-        exact ⟨h (RTree.rootPos _), fun i y => by
-          simpa only [RTree.label_childShift] using h (RTree.childShift i y)⟩
-  refine ⟨M, Set.ext fun t => ?_⟩
-  simp only [TreeAutomaton.mem_language_iff, M, Finset.mem_singleton, Set.mem_ofPred_eq]
-  exact heval t
-
-private theorem min_two_sum {n : ℕ} (a : Fin n → ℕ) :
-    min 2 (∑ i, min 2 (a i)) = min 2 (∑ i, a i) := by
-  have haux : ∀ s : Finset (Fin n), min 2 (∑ i ∈ s, min 2 (a i)) = min 2 (∑ i ∈ s, a i) := by
-    intro s
-    induction s using Finset.induction_on with
-    | empty => simp
-    | @insert x s hx ih =>
-      rw [Finset.sum_insert hx, Finset.sum_insert hx]
-      omega
-  exact haux Finset.univ
+  refine ⟨⟨Bool, fun f qs => decide (p f) && decide (∀ i, qs i = true), {true}⟩, ?_⟩
+  ext t
+  induction t with
+  | node f children ih =>
+    simp only [TreeAutomaton.mem_language_iff, TreeAutomaton.eval_node, Finset.mem_singleton,
+      Bool.and_eq_true, decide_eq_true_eq, Set.mem_ofPred_eq] at ih ⊢
+    exact ⟨fun ⟨hf, hch⟩ x => (RTree.pos_cases_node x).elim (fun hx => hx ▸ hf)
+        fun ⟨i, y, hx⟩ => by simpa [hx] using (ih i).mp (hch i) y,
+      fun h => ⟨h (RTree.rootPos _), fun i => (ih i).mpr fun y => by
+        simpa using h (RTree.childShift i y)⟩⟩
 
 /-- The trees with a unique position carrying a symbol satisfying `p` form a regular tree language
 (recognized by a 3-state deterministic bottom-up tree automaton counting occurrences capped at
@@ -350,21 +269,20 @@ theorem setOf_existsUnique_label (p : A.Symbol → Prop) :
   classical
   let q : A.Symbol → Bool := fun f => decide (p f)
   let M : TreeAutomaton A :=
-    { State := Fin 3
-      delta := fun f qs => ⟨min 2 ((if q f then 1 else 0) + ∑ i, (qs i).val), by omega⟩
-      accept := {1} }
+    ⟨Fin 3, fun f qs => ⟨min 2 ((if q f then 1 else 0) + ∑ i, (qs i).val), by omega⟩, {1}⟩
   have heval (t : RTree A) : (M.eval t).val = min 2 (t.countSym q) := by
     induction t with
     | node f children ih =>
       simp only [TreeAutomaton.eval_node, RTree.countSym_node, M, ih]
-      have hsum := min_two_sum fun i => (children i).countSym q
+      have := Finset.induction_on (s := (Finset.univ : Finset (Fin (A.rank f))))
+        (motive := fun s => min 2 (∑ i ∈ s, min 2 ((children i).countSym q)) =
+          min 2 (∑ i ∈ s, (children i).countSym q))
+        (by simp) fun _ _ hx hs => by grind [Finset.sum_insert]
       omega
   refine ⟨M, Set.ext fun t => ?_⟩
-  simp only [TreeAutomaton.mem_language_iff, M, Finset.mem_singleton, Fin.ext_iff, heval,
-    Fin.val_one, Set.mem_ofPred_eq]
-  have hcap : min 2 (t.countSym q) = 1 ↔ t.countSym q = 1 := by omega
-  rw [hcap, RTree.countSym_eq_one_iff]
-  simp [q]
+  rw [TreeAutomaton.mem_language_iff, show M.accept = {1} from rfl, Finset.mem_singleton,
+    Fin.ext_iff, heval]
+  simp [show min 2 (t.countSym q) = 1 ↔ t.countSym q = 1 by omega, RTree.countSym_eq_one_iff, q]
 
 /-- The trees containing positions `x` and `y` such that `y` is the `k`-th child of `x`, `p` holds
 at `x`, and `q` holds at `y` form a regular tree language (recognized by a 4-state deterministic
@@ -374,47 +292,31 @@ theorem setOf_exists_child (k : ℕ) (p q : A.Symbol → Prop) :
       ∃ x y : t.Pos, y.val = x.val ++ [k] ∧ p (t.label x) ∧ q (t.label y)} := by
   classical
   let M : TreeAutomaton A :=
-    { State := Bool × Bool
-      delta := fun f qs =>
-        (decide (q f),
-          decide (∃ i, (qs i).snd = true) ||
-            (decide (p f) && decide (∃ h : k < A.rank f, (qs ⟨k, h⟩).fst = true)))
-      accept := Finset.univ.filter fun s => s.snd = true }
-  have heval (t : RTree A) :
-      ((M.eval t).fst = true ↔ q t.rootSym) ∧
-      ((M.eval t).snd = true ↔
-        ∃ x y : t.Pos, y.val = x.val ++ [k] ∧ p (t.label x) ∧ q (t.label y)) := by
-    induction t with
-    | node f children ih =>
-      simp only [TreeAutomaton.eval_node, M, RTree.rootSym_node, decide_eq_true_eq,
-        Bool.or_eq_true, Bool.and_eq_true, ih]
-      refine ⟨trivial, ?_⟩
-      constructor
-      · rintro (⟨i, x, y, hxy, hx, hy⟩ | ⟨hf, hk, hq⟩)
-        · exact ⟨RTree.childShift i x, RTree.childShift i y, by simp [hxy], by simpa, by simpa⟩
-        · exact ⟨RTree.rootPos _, RTree.childShift ⟨k, hk⟩ (RTree.rootPos _), rfl, hf, by simpa⟩
-      · rintro ⟨x, y, hxy, hx, hy⟩
-        rcases RTree.pos_cases_node x with rfl | ⟨i, x', rfl⟩
-        · rcases RTree.pos_cases_node y with rfl | ⟨j, y', rfl⟩
-          · simp at hxy
-          · simp only [RTree.val_childShift, RTree.val_rootPos, List.nil_append,
-              List.cons.injEq] at hxy
-            obtain ⟨rfl, hy'⟩ := hxy
-            have hroot : y' = RTree.rootPos _ := Subtype.ext hy'
-            subst hroot
-            exact Or.inr ⟨hx, j.isLt, by
-              simpa [RTree.label_childShift, RTree.label_rootPos] using hy⟩
-        · rcases RTree.pos_cases_node y with rfl | ⟨j, y', rfl⟩
-          · simp at hxy
-          · simp only [RTree.val_childShift, List.cons_append, List.cons.injEq] at hxy
-            obtain ⟨hij, hxy'⟩ := hxy
-            have hji : j = i := Fin.ext hij
-            subst hji
-            exact Or.inl ⟨j, x', y', hxy', by simpa using hx, by simpa using hy⟩
+    ⟨Bool × Bool, fun f qs =>
+      (decide (q f), decide (∃ i, (qs i).snd = true) ||
+        (decide (p f) && decide (∃ h : k < A.rank f, (qs ⟨k, h⟩).fst = true))),
+      Finset.univ.filter (·.snd = true)⟩
+  have hfst : ∀ t : RTree A, (M.eval t).fst = decide (q t.rootSym) := fun | .node _ _ => rfl
   refine ⟨M, Set.ext fun t => ?_⟩
-  simp only [TreeAutomaton.mem_language_iff, M, Finset.mem_filter, Finset.mem_univ, true_and,
-    Set.mem_ofPred_eq]
-  exact (heval t).right
+  induction t with
+  | node f children ih =>
+    simp only [TreeAutomaton.mem_language_iff, TreeAutomaton.eval_node, M, Finset.mem_filter,
+      Finset.mem_univ, true_and, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq,
+      Set.mem_ofPred_eq, hfst] at ih ⊢
+    simp only [ih]
+    refine ⟨?_, ?_⟩
+    · rintro (⟨i, x, y, hxy, hx, hy⟩ | ⟨hf, hk, hq⟩)
+      · exact ⟨RTree.childShift i x, RTree.childShift i y, by simp [hxy], by simpa, by simpa⟩
+      · exact ⟨RTree.rootPos _, RTree.childShift ⟨k, hk⟩ (RTree.rootPos _), rfl, hf, by simpa⟩
+    · rintro ⟨x, y, hxy, hx, hy⟩
+      rcases RTree.pos_cases_node y with rfl | ⟨j, y', rfl⟩
+      · simp at hxy
+      · rcases RTree.pos_cases_node x with rfl | ⟨i, x', rfl⟩
+        · obtain ⟨rfl, hy'⟩ : j.val = k ∧ y'.val = [] := by simpa using hxy
+          exact .inr ⟨hx, j.isLt, by
+            simpa [show y' = RTree.rootPos _ from Subtype.ext hy'] using hy⟩
+        · obtain ⟨rfl, hxy'⟩ : j = i ∧ y'.val = x'.val ++ [k] := by simpa [Fin.ext_iff] using hxy
+          exact .inl ⟨j, x', y', hxy', by simpa using hx, by simpa using hy⟩
 
 end IsRegular
 

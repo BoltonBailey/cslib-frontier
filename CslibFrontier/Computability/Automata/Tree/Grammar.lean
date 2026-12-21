@@ -217,32 +217,24 @@ tree over `A`. -/
 /-- A single nonterminal rewrites in one step to `v` iff `v` is the right-hand side of a rule with
 left-hand side `X`. -/
 theorem produces_var_iff (G : RegularTreeGrammar A) (X : G.NT) (v : RTreeTerm A G.NT) :
-    G.Produces (.var X) v ↔ ∃ r ∈ G.rules, r.lhs = X ∧ v = r.rhs := by
-  constructor
-  · rintro ⟨r, hr, hrw⟩
-    cases hrw
-    exact ⟨r, hr, rfl, rfl⟩
-  · rintro ⟨r, hr, rfl, rfl⟩
-    exact ⟨r, hr, .root⟩
+    G.Produces (.var X) v ↔ ∃ r ∈ G.rules, r.lhs = X ∧ v = r.rhs :=
+  ⟨fun ⟨r, hr, hrw⟩ => match hrw with | .root => ⟨r, hr, rfl, rfl⟩,
+    fun ⟨r, hr, hl, hr'⟩ => hl ▸ hr' ▸ ⟨r, hr, .root⟩⟩
 
 /-- A single nonterminal `X` derives `u` iff `u = .var X` or some rule for `X` has a right-hand
 side deriving `u`. -/
 theorem derives_var_iff (G : RegularTreeGrammar A) (X : G.NT) (u : RTreeTerm A G.NT) :
     G.Derives (.var X) u ↔ u = .var X ∨ ∃ r ∈ G.rules, r.lhs = X ∧ G.Derives r.rhs u := by
   rw [Derives, Relation.reflTransGen_iff_eq_or_transGen]
-  refine or_congr Iff.rfl ⟨fun h => ?_, fun ⟨r, hr, hX, hu⟩ => ?_⟩
-  · rcases Relation.TransGen.head'_iff.mp h with ⟨v, hv, hvu⟩
-    obtain ⟨r, hr, hX, rfl⟩ := (G.produces_var_iff X v).mp hv
-    exact ⟨r, hr, hX, hvu⟩
-  · exact Relation.TransGen.head' ((G.produces_var_iff X r.rhs).mpr ⟨r, hr, hX, rfl⟩) hu
+  simp only [Relation.TransGen.head'_iff, produces_var_iff]
+  grind
 
 /-- Congruence of single-step derivations inside a single child `i` of a terminal node. -/
 theorem Produces.child {G : RegularTreeGrammar A} (f : A.Symbol)
     (children : Fin (A.rank f) → RTreeTerm A G.NT) (i : Fin (A.rank f))
     {t' : RTreeTerm A G.NT} (h : G.Produces (children i) t') :
-    G.Produces (.node f children) (.node f (Function.update children i t')) := by
-  rcases h with ⟨r, hr, hrw⟩
-  exact ⟨r, hr, .child f children i t' hrw⟩
+    G.Produces (.node f children) (.node f (Function.update children i t')) :=
+  h.elim fun r ⟨hr, hrw⟩ => ⟨r, hr, .child f children i t' hrw⟩
 
 /-- Congruence of multi-step derivations inside a single child `i` of a terminal node. -/
 theorem Derives.child {G : RegularTreeGrammar A} (f : A.Symbol)
@@ -250,40 +242,24 @@ theorem Derives.child {G : RegularTreeGrammar A} (f : A.Symbol)
     {t' : RTreeTerm A G.NT} (h : G.Derives (children i) t') :
     G.Derives (.node f children) (.node f (Function.update children i t')) := by
   induction h with
-  | refl =>
-    simpa [Function.update_eq_self] using Relation.ReflTransGen.refl
+  | refl => simpa [Function.update_eq_self] using Relation.ReflTransGen.refl
   | tail _ hp ih =>
-    refine ih.tail ?_
-    have hupd := Produces.child f (Function.update children i _) i
-      (by simpa [Function.update_self] using hp)
-    simpa [Function.update_idem] using hupd
+    simpa [Function.update_idem] using
+      ih.tail (Produces.child f (Function.update children i _) i (by simpa using hp))
 
 /-- Congruence of multi-step derivations across all children of a terminal node `f` (including
 nullary symbols where `A.rank f = 0`). -/
 theorem Derives.node {G : RegularTreeGrammar A} (f : A.Symbol)
     {c₁ c₂ : Fin (A.rank f) → RTreeTerm A G.NT} (h : ∀ i, G.Derives (c₁ i) (c₂ i)) :
     G.Derives (.node f c₁) (.node f c₂) := by
-  let w (k : ℕ) (i : Fin (A.rank f)) : RTreeTerm A G.NT := if i.val < k then c₂ i else c₁ i
-  have hstep : ∀ k ≤ A.rank f, G.Derives (.node f c₁) (.node f (w k)) := by
-    intro k hk
-    induction k with
-    | zero => exact .refl
-    | succ k ih =>
-      refine (ih (Nat.le_of_succ_le hk)).trans ?_
-      let idx : Fin (A.rank f) := ⟨k, hk⟩
-      have hchild : G.Derives (w k idx) (c₂ idx) := by
-        simpa [w, idx] using h idx
-      have heq : Function.update (w k) idx (c₂ idx) = w (k + 1) := by
-        ext i
-        by_cases hi : i = idx
-        · subst hi
-          simp [w, idx]
-        · have hne : i.val ≠ k := fun hval => hi (Fin.ext hval)
-          have hiff : i.val < k + 1 ↔ i.val < k := by omega
-          simp [Function.update_of_ne hi, w, hiff]
-      simpa only [heq] using Derives.child f (w k) idx hchild
-  have hend : w (A.rank f) = c₂ := funext fun i => ite_eq_left i.isLt
-  simpa only [hend] using hstep (A.rank f) le_rfl
+  classical
+  let w (s : Finset (Fin (A.rank f))) (i : Fin (A.rank f)) := if i ∈ s then c₂ i else c₁ i
+  have hstep (s : Finset (Fin (A.rank f))) : G.Derives (.node f c₁) (.node f (w s)) :=
+    Finset.induction_on s .refl fun a s ha ih => by
+      have heq : Function.update (w s) a (c₂ a) = w (insert a s) :=
+        funext fun i => by by_cases hi : i = a <;> simp [w, hi]
+      exact ih.trans (heq ▸ Derives.child f (w s) a (by simpa [w, ha] using h a))
+  simpa [w] using hstep Finset.univ
 
 /-- A terminal-headed sentential tree `.node f c₁` derives `u` iff `u = .node f c₂` with each
 child `c₁ i` independently deriving `c₂ i`. For nullary symbols (`A.rank f = 0`), this specializes
@@ -293,36 +269,24 @@ theorem derives_node_iff (G : RegularTreeGrammar A) (f : A.Symbol)
     G.Derives (.node f c₁) u ↔
       ∃ c₂ : Fin (A.rank f) → RTreeTerm A G.NT,
         (∀ i, G.Derives (c₁ i) (c₂ i)) ∧ u = .node f c₂ := by
-  constructor
-  · intro h
-    induction h with
-    | refl => exact ⟨c₁, fun _ => .refl, rfl⟩
-    | tail _ hp ih =>
-      rcases ih with ⟨c₂, hc₂, rfl⟩
-      rcases hp with ⟨r, hr, hrw⟩
-      cases hrw with
-      | child _ _ i t' hrw' =>
-        refine ⟨Function.update c₂ i t', fun j => ?_, rfl⟩
-        by_cases hj : j = i
-        · subst hj
-          simpa [Function.update_self] using (hc₂ j).tail ⟨r, hr, hrw'⟩
-        · simpa [Function.update_of_ne hj] using hc₂ j
-  · rintro ⟨c₂, hc₂, rfl⟩
-    exact Derives.node f hc₂
+  refine ⟨fun h => ?_, fun ⟨_, hc₂, hu⟩ => hu ▸ Derives.node f hc₂⟩
+  induction h with
+  | refl => exact ⟨c₁, fun _ => .refl, rfl⟩
+  | tail _ hp ih =>
+    rcases ih with ⟨c₂, hc₂, rfl⟩
+    rcases hp with ⟨r, hr, _ | ⟨_, _, i, t', hrw'⟩⟩
+    exact ⟨Function.update c₂ i t', fun j =>
+      if hj : j = i then by simpa [hj] using (hc₂ i).tail ⟨r, hr, hrw'⟩
+      else by simpa [hj] using hc₂ j, rfl⟩
 
 /-- A ground tree derives only itself. -/
 theorem derives_ofRTree_iff (G : RegularTreeGrammar A) (t : RTree A) (u : RTreeTerm A G.NT) :
     G.Derives (RTreeTerm.ofRTree t) u ↔ u = RTreeTerm.ofRTree t := by
-  constructor
-  · intro h
-    induction t generalizing u with
-    | node f children ih =>
-      simp only [RTreeTerm.ofRTree_node] at h ⊢
-      rcases (G.derives_node_iff f _ u).mp h with ⟨c₂, hc₂, rfl⟩
-      congr 1
-      exact funext fun i => ih i (c₂ i) (hc₂ i)
-  · rintro rfl
-    exact .refl
+  refine ⟨fun h => ?_, fun hu => hu ▸ .refl⟩
+  induction t generalizing u with
+  | node f children ih =>
+    rcases (G.derives_node_iff f _ u).mp h with ⟨c₂, hc₂, rfl⟩
+    exact congrArg (RTreeTerm.node f) (funext fun i => ih i (c₂ i) (hc₂ i))
 
 /-- Exact inductive decomposition of ground-tree derivations in a normal-form regular tree grammar:
 `X` derives `f(t₁, …, tₖ)` iff there is a normal-form rule `X → f(Y₁, …, Yₖ)` such that each `Yᵢ`
@@ -334,24 +298,14 @@ theorem IsNormalForm.derives_var_ofRTree_iff {G : RegularTreeGrammar A}
         ⟨X, .node f fun i => .var (ys i)⟩ ∈ G.rules ∧
           ∀ i, G.Derives (.var (ys i)) (RTreeTerm.ofRTree (children i)) := by
   rw [G.derives_var_iff]
-  constructor
-  · rintro (h | ⟨r, hr, rfl, hder⟩)
-    · exact (RTreeTerm.ofRTree_ne_var (.node f children) X h).elim
-    · rcases hG r hr with ⟨f', ys, hrhs⟩
-      rw [hrhs, G.derives_node_iff] at hder
-      rcases hder with ⟨c₂, hc₂, heq⟩
-      simp only [RTreeTerm.ofRTree_node] at heq
-      obtain ⟨rfl, hc⟩ := RTreeTerm.node.inj heq
-      refine ⟨ys, ?_, fun i => ?_⟩
-      · cases r
-        simp only at hrhs
-        subst hrhs
-        exact hr
-      · have hci : c₂ i = RTreeTerm.ofRTree (children i) :=
-          (congrFun (eq_of_heq hc) i).symm
-        simpa only [hci] using hc₂ i
-  · rintro ⟨ys, hmem, hchildren⟩
-    exact .inr ⟨⟨X, .node f fun i => .var (ys i)⟩, hmem, rfl, Derives.node f hchildren⟩
+  refine ⟨?_, fun ⟨ys, hmem, hch⟩ => .inr ⟨⟨X, .node f fun i => .var (ys i)⟩, hmem, rfl,
+    Derives.node f hch⟩⟩
+  rintro (h | ⟨⟨_, rhs⟩, hr, rfl, hder⟩)
+  · exact (RTreeTerm.ofRTree_ne_var _ X h).elim
+  · rcases hG _ hr with ⟨f', ys, rfl⟩
+    rcases (G.derives_node_iff f' _ _).mp hder with ⟨c₂, hc₂, heq⟩
+    obtain ⟨rfl, hc⟩ := RTreeTerm.node.inj heq
+    exact ⟨ys, hr, fun i => (congrFun (eq_of_heq hc) i).symm ▸ hc₂ i⟩
 
 /-! ### Productive Nonterminals and Pruning -/
 
@@ -361,26 +315,14 @@ theorem exists_derives_ofRTree_iff (G : RegularTreeGrammar A) (u : RTreeTerm A G
     (∃ t : RTree A, G.Derives u (RTreeTerm.ofRTree t)) ↔
       ∀ X, u.OccursIn X → G.IsProductive X := by
   induction u with
-  | var X =>
-    simp only [RTreeTerm.occursIn_var_iff, forall_eq]
-    rfl
+  | var X => simp [IsProductive]
   | node f children ih =>
-    constructor
-    · rintro ⟨t, ht⟩ X hX
-      cases hX with
-      | node _ _ i hi =>
-        rcases (G.derives_node_iff f children _).mp ht with ⟨c₂, hc₂, heq⟩
-        cases t with
-        | node f' tchildren =>
-          simp only [RTreeTerm.ofRTree_node] at heq
-          obtain ⟨rfl, hc⟩ := RTreeTerm.node.inj heq
-          have hci : c₂ i = RTreeTerm.ofRTree (tchildren i) :=
-            (congrFun (eq_of_heq hc) i).symm
-          exact (ih i).mp ⟨tchildren i, hci ▸ hc₂ i⟩ X hi
-    · intro h
-      have hch : ∀ i, ∃ t : RTree A, G.Derives (children i) (RTreeTerm.ofRTree t) :=
-        fun i => (ih i).mpr fun X hX => h X (.node f children i hX)
-      choose ts hts using hch
+    refine ⟨?_, fun h => ?_⟩
+    · rintro ⟨⟨_, tchildren⟩, ht⟩ X (_ | ⟨_, _, i, hi⟩)
+      rcases (G.derives_node_iff f children _).mp ht with ⟨c₂, hc₂, heq⟩
+      obtain ⟨rfl, hc⟩ := RTreeTerm.node.inj heq
+      exact (ih i).mp ⟨tchildren i, (congrFun (eq_of_heq hc) i).symm ▸ hc₂ i⟩ X hi
+    · choose ts hts using fun i => (ih i).mpr fun X hX => h X (.node f children i hX)
       exact ⟨.node f ts, Derives.node f hts⟩
 
 open Classical in
@@ -408,26 +350,13 @@ theorem pruneNonproductive_isNormalForm {G : RegularTreeGrammar A} (hG : G.IsNor
 theorem derives_pruneNonproductive_ofRTree_iff (G : RegularTreeGrammar A)
     (u : RTreeTerm A G.NT) (t : RTree A) :
     G.pruneNonproductive.Derives u (RTreeTerm.ofRTree t) ↔ G.Derives u (RTreeTerm.ofRTree t) := by
-  constructor
-  · intro h
-    have hmono : ∀ v, G.pruneNonproductive.Derives u v → G.Derives u v := by
-      intro v hv
-      induction hv with
-      | refl => exact .refl
-      | tail _ hp ih =>
-        rcases hp with ⟨r, hr, hrw⟩
-        exact ih.tail ⟨r, G.pruneNonproductive_rules_subset hr, hrw⟩
-    exact hmono _ h
-  · intro h
-    refine Relation.ReflTransGen.head_induction_on h .refl fun hab hbt ih => ?_
-    rcases hab with ⟨r, hr, hrw⟩
-    have hv := (G.exists_derives_ofRTree_iff _).mp ⟨t, hbt⟩
-    have hrhs : ∀ X, r.rhs.OccursIn X → G.IsProductive X :=
-      fun X hX => hv X (RegularTreeRule.occursIn_of_rewrites hrw hX)
-    have hr' : r ∈ G.pruneNonproductive.rules := by
-      classical
-      exact Finset.mem_filter.mpr ⟨hr, hrhs⟩
-    exact Relation.ReflTransGen.head ⟨r, hr', hrw⟩ ih
+  refine ⟨fun h => Relation.ReflTransGen.mono (fun _ _ ⟨r, hr, hrw⟩ =>
+    ⟨r, G.pruneNonproductive_rules_subset hr, hrw⟩) _ _ h, fun h => ?_⟩
+  classical
+  refine Relation.ReflTransGen.head_induction_on h .refl fun ⟨r, hr, hrw⟩ hbt ih => .head ⟨r,
+    Finset.mem_filter.mpr ⟨hr, fun X hX =>
+      (G.exists_derives_ofRTree_iff _).mp ⟨t, hbt⟩ X (RegularTreeRule.occursIn_of_rewrites hrw hX)⟩,
+    hrw⟩ ih
 
 /-- Pruning rules with nonproductive nonterminals preserves the generated tree language. -/
 @[simp] theorem language_pruneNonproductive (G : RegularTreeGrammar A) :
@@ -441,15 +370,12 @@ theorem pruneNonproductive_rules_productive (G : RegularTreeGrammar A)
     {r : RegularTreeRule A G.NT} (hr : r ∈ G.pruneNonproductive.rules) :
     G.pruneNonproductive.IsProductive r.lhs ∧
       ∀ X, r.rhs.OccursIn X → G.pruneNonproductive.IsProductive X := by
-  have hprod_iff : ∀ X, G.pruneNonproductive.IsProductive X ↔ G.IsProductive X := fun X =>
+  classical
+  have hprod_iff (X) : G.pruneNonproductive.IsProductive X ↔ G.IsProductive X :=
     exists_congr fun t => G.derives_pruneNonproductive_ofRTree_iff (.var X) t
-  have hmem : r ∈ G.rules ∧ ∀ X, r.rhs.OccursIn X → G.IsProductive X := by
-    classical
-    exact Finset.mem_filter.mp hr
-  obtain ⟨t, ht⟩ := (G.exists_derives_ofRTree_iff _).mpr hmem.2
-  have hlhs : G.IsProductive r.lhs :=
-    ⟨t, Relation.ReflTransGen.head ⟨r, hmem.1, .root⟩ ht⟩
-  exact ⟨(hprod_iff r.lhs).mpr hlhs, fun X hX => (hprod_iff X).mpr (hmem.2 X hX)⟩
+  obtain ⟨hr, hrhs⟩ := Finset.mem_filter.mp hr
+  obtain ⟨t, ht⟩ := (G.exists_derives_ofRTree_iff _).mpr hrhs
+  exact ⟨(hprod_iff _).mpr ⟨t, .head ⟨r, hr, .root⟩ ht⟩, fun X hX => (hprod_iff _).mpr (hrhs X hX)⟩
 
 end RegularTreeGrammar
 
@@ -488,82 +414,62 @@ private theorem mem_toRegularTreeGrammar_rules_iff (N : NFTA A)
         q ∈ N.delta f qs ∧ r = ⟨some q, .node f fun i => .var (some (qs i))⟩) ∨
       (∃ (f : A.Symbol) (qs : Fin (A.rank f) → N.State) (q : N.State),
         q ∈ N.delta f qs ∧ q ∈ N.accept ∧ r = ⟨none, .node f fun i => .var (some (qs i))⟩) := by
-  refine Finset.mem_union.trans (or_congr ?_ ?_)
-  · simp only [Finset.mem_biUnion, Finset.mem_univ, true_and, Finset.mem_image]
-    constructor
-    · rintro ⟨f, qs, q, hq, rfl⟩
-      exact ⟨f, qs, q, hq, rfl⟩
-    · rintro ⟨f, qs, q, hq, rfl⟩
-      exact ⟨f, qs, q, hq, rfl⟩
-  · simp only [Finset.mem_biUnion, Finset.mem_univ, true_and, Finset.mem_image, Finset.mem_filter]
-    constructor
-    · rintro ⟨f, qs, q, ⟨hq, hacc⟩, rfl⟩
-      exact ⟨f, qs, q, hq, hacc, rfl⟩
-    · rintro ⟨f, qs, q, hq, hacc, rfl⟩
-      exact ⟨f, qs, q, ⟨hq, hacc⟩, rfl⟩
+  refine Finset.mem_union.trans ?_
+  simp only [Finset.mem_biUnion, Finset.mem_univ, true_and, Finset.mem_image, Finset.mem_filter]
+  grind
 
 /-- The regular tree grammar constructed from an `NFTA` is in normal form. -/
 theorem toRegularTreeGrammar_isNormalForm (N : NFTA A) :
-    N.toRegularTreeGrammar.IsNormalForm := by
-  intro r hr
+    N.toRegularTreeGrammar.IsNormalForm := fun r hr => by
   rcases (N.mem_toRegularTreeGrammar_rules_iff r).mp hr with
-    ⟨f, qs, _, _, rfl⟩ | ⟨f, qs, _, _, _, rfl⟩
-  · exact ⟨f, fun i => some (qs i), rfl⟩
-  · exact ⟨f, fun i => some (qs i), rfl⟩
+    ⟨f, qs, _, _, rfl⟩ | ⟨f, qs, _, _, _, rfl⟩ <;>
+    exact ⟨f, fun i => some (qs i), rfl⟩
+
+private theorem mem_toRegularTreeGrammar_rules_nf (N : NFTA A) (X : Option N.State)
+    (f : A.Symbol) (ys : Fin (A.rank f) → Option N.State) :
+    (⟨X, .node f fun i => .var (ys i)⟩ : RegularTreeRule A (Option N.State)) ∈
+        N.toRegularTreeGrammar.rules ↔
+      ∃ qs : Fin (A.rank f) → N.State, (∀ i, ys i = some (qs i)) ∧
+        match X with
+        | some q => q ∈ N.delta f qs
+        | none => ∃ q ∈ N.accept, q ∈ N.delta f qs := by
+  refine (N.mem_toRegularTreeGrammar_rules_iff _).trans ⟨fun h => ?_, fun ⟨qs, hys, h⟩ => ?_⟩
+  · rcases h with ⟨_, qs, q, hstep, heq⟩ | ⟨_, qs, q, hstep, hacc, heq⟩
+    · rcases RegularTreeRule.mk.inj heq with ⟨rfl, hrhs⟩
+      obtain ⟨rfl, hc⟩ := RTreeTerm.node.inj hrhs
+      exact ⟨qs, fun i => RTreeTerm.var.inj (congrFun (eq_of_heq hc) i), hstep⟩
+    · rcases RegularTreeRule.mk.inj heq with ⟨rfl, hrhs⟩
+      obtain ⟨rfl, hc⟩ := RTreeTerm.node.inj hrhs
+      exact ⟨qs, fun i => RTreeTerm.var.inj (congrFun (eq_of_heq hc) i), q, hacc, hstep⟩
+  · cases X with
+    | some q => exact .inl ⟨f, qs, q, h, by simp [funext hys]⟩
+    | none => exact h.elim fun q ⟨hacc, hstep⟩ => .inr ⟨f, qs, q, hstep, hacc, by simp [funext hys]⟩
 
 private theorem derives_toRegularTreeGrammar_some_iff (N : NFTA A) (t : RTree A) (q : N.State) :
     N.toRegularTreeGrammar.Derives (.var (some q)) (RTreeTerm.ofRTree t) ↔ N.Reaches t q := by
   induction t generalizing q with
   | node f children ih =>
     refine (N.toRegularTreeGrammar_isNormalForm.derives_var_ofRTree_iff
-      (X := (some q : N.toRegularTreeGrammar.NT)) f children).trans ?_
-    constructor
-    · rintro ⟨ys, hmem, hchildren⟩
-      rcases (N.mem_toRegularTreeGrammar_rules_iff _).mp hmem with
-        ⟨f', qs, q', hstep, heq⟩ | ⟨_, _, _, _, _, heq⟩
-      · obtain ⟨hlhs, hrhs⟩ := RegularTreeRule.mk.inj heq
-        obtain rfl := Option.some.inj hlhs
-        obtain ⟨rfl, hc⟩ := RTreeTerm.node.inj hrhs
-        have hys : ∀ i, ys i = some (qs i) := fun i =>
-          RTreeTerm.var.inj (congrFun (eq_of_heq hc) i)
-        exact .node f children qs q (fun i => (ih i (qs i)).mp (hys i ▸ hchildren i)) hstep
-      · exact absurd (RegularTreeRule.mk.inj heq).1 (Option.some_ne_none _)
-    · intro hreach
-      cases hreach with
-      | node _ _ qs _ hchildren hstep =>
-        refine ⟨fun i => some (qs i), ?_, fun i => (ih i (qs i)).mpr (hchildren i)⟩
-        exact (N.mem_toRegularTreeGrammar_rules_iff _).mpr (.inl ⟨f, qs, q, hstep, rfl⟩)
+      (X := (some q : N.toRegularTreeGrammar.NT)) f children).trans ⟨fun ⟨ys, hmem, hch⟩ => ?_,
+      fun ⟨_, _, qs, _, hch, hstep⟩ =>
+        ⟨_, (N.mem_toRegularTreeGrammar_rules_nf (some q) f _).mpr ⟨qs, fun _ => rfl, hstep⟩,
+          fun i => (ih i (qs i)).mpr (hch i)⟩⟩
+    obtain ⟨qs, hys, hstep⟩ := (N.mem_toRegularTreeGrammar_rules_nf (some q) f ys).mp hmem
+    exact .node f children qs q (fun i => (ih i (qs i)).mp (hys i ▸ hch i)) hstep
 
 /-- `N.toRegularTreeGrammar` generates the exact same ranked-tree language as `N`. -/
 @[simp] theorem language_toRegularTreeGrammar (N : NFTA A) :
     N.toRegularTreeGrammar.language = N.language := by
-  ext t
-  cases t with
-  | node f children =>
-    simp only [RegularTreeGrammar.mem_language_iff, NFTA.mem_language_iff]
-    refine (N.toRegularTreeGrammar_isNormalForm.derives_var_ofRTree_iff
-      N.toRegularTreeGrammar.initial f children).trans ?_
-    constructor
-    · rintro ⟨ys, hmem, hchildren⟩
-      rcases (N.mem_toRegularTreeGrammar_rules_iff _).mp hmem with
-        ⟨_, _, _, _, heq⟩ | ⟨f', qs, q, hstep, hacc, heq⟩
-      · exact absurd
-          (show (none : Option N.State) = some _ from (RegularTreeRule.mk.inj heq).1).symm
-          (Option.some_ne_none _)
-      · obtain ⟨_, hrhs⟩ := RegularTreeRule.mk.inj heq
-        obtain ⟨rfl, hc⟩ := RTreeTerm.node.inj hrhs
-        have hys : ∀ i, ys i = some (qs i) := fun i =>
-          RTreeTerm.var.inj (congrFun (eq_of_heq hc) i)
-        exact ⟨q, hacc, .node f children qs q
-          (fun i => (N.derives_toRegularTreeGrammar_some_iff (children i) (qs i)).mp
-            (hys i ▸ hchildren i))
-          hstep⟩
-    · rintro ⟨q, hacc, hreach⟩
-      cases hreach with
-      | node _ _ qs _ hchildren hstep =>
-        refine ⟨fun i => some (qs i), ?_, fun i =>
-          (N.derives_toRegularTreeGrammar_some_iff (children i) (qs i)).mpr (hchildren i)⟩
-        exact (N.mem_toRegularTreeGrammar_rules_iff _).mpr (.inr ⟨f, qs, q, hstep, hacc, rfl⟩)
+  ext ⟨f, children⟩
+  simp only [RegularTreeGrammar.mem_language_iff, NFTA.mem_language_iff]
+  refine (N.toRegularTreeGrammar_isNormalForm.derives_var_ofRTree_iff
+    N.toRegularTreeGrammar.initial f children).trans ⟨fun ⟨ys, hmem, hch⟩ => ?_,
+    fun ⟨q, hacc, ⟨_, _, qs, _, hch, hstep⟩⟩ =>
+      ⟨_, (N.mem_toRegularTreeGrammar_rules_nf none f _).mpr ⟨qs, fun _ => rfl, q, hacc, hstep⟩,
+        fun i => (N.derives_toRegularTreeGrammar_some_iff _ _).mpr (hch i)⟩⟩
+  obtain ⟨qs, hys, q, hacc, hstep⟩ := (N.mem_toRegularTreeGrammar_rules_nf none f ys).mp hmem
+  exact ⟨q, hacc, .node f children qs q
+    (fun i => (N.derives_toRegularTreeGrammar_some_iff _ _).mp (hys i ▸ hch i)) hstep⟩
 
 end NFTA
 
@@ -581,24 +487,20 @@ private def subterms {NT : Type v} [DecidableEq NT] :
     insert (.node f children) (Finset.univ.biUnion fun i => subterms (children i))
 
 private theorem self_mem_subterms {NT : Type v} [DecidableEq NT] (u : RTreeTerm A NT) :
-    u ∈ subterms u := by
-  cases u with
-  | var X => exact Finset.mem_singleton_self _
-  | node f children => exact Finset.mem_insert_self _ _
+    u ∈ subterms u :=
+  match u with | .var _ => Finset.mem_singleton_self _ | .node _ _ => Finset.mem_insert_self _ _
 
 private theorem child_mem_subterms {NT : Type v} [DecidableEq NT]
     {u : RTreeTerm A NT} {f : A.Symbol} {children : Fin (A.rank f) → RTreeTerm A NT}
     (h : .node f children ∈ subterms u) (i : Fin (A.rank f)) :
     children i ∈ subterms u := by
   induction u with
-  | var X =>
-    simp only [subterms, Finset.mem_singleton] at h
-    cases h
-  | node f' args ih =>
+  | var _ => simp [subterms] at h
+  | node _ _ ih =>
     simp only [subterms, Finset.mem_insert, Finset.mem_biUnion, Finset.mem_univ, true_and] at h ⊢
     rcases h with heq | ⟨j, hj⟩
     · cases heq
-      exact .inr ⟨i, self_mem_subterms (children i)⟩
+      exact .inr ⟨i, self_mem_subterms _⟩
     · exact .inr ⟨j, ih j hj⟩
 
 /-- Finite subterm pool of a regular tree grammar: all nonterminal leaves together with every
@@ -619,11 +521,10 @@ private theorem child_mem_subtermPool (G : RegularTreeGrammar A)
     {f : A.Symbol} {children : Fin (A.rank f) → RTreeTerm A G.NT}
     (h : .node f children ∈ subtermPool G) (i : Fin (A.rank f)) :
     children i ∈ subtermPool G := by
-  rcases Finset.mem_union.mp h with hvar | hsub
-  · rcases Finset.mem_image.mp hvar with ⟨_, _, heq⟩
-    cases heq
-  · rcases Finset.mem_biUnion.mp hsub with ⟨r, hr, hmem⟩
-    exact Finset.mem_union_right _ (Finset.mem_biUnion.mpr ⟨r, hr, child_mem_subterms hmem i⟩)
+  simp only [subtermPool, Finset.mem_union, Finset.mem_image, Finset.mem_biUnion, Finset.mem_univ,
+    true_and] at h ⊢
+  rcases h with ⟨_, ⟨⟩⟩ | ⟨r, hr, hmem⟩
+  exact .inr ⟨r, hr, child_mem_subterms hmem i⟩
 
 private noncomputable def subtermEquiv (G : RegularTreeGrammar A) :
     {s : RTreeTerm A G.NT // s ∈ subtermPool G} ≃
@@ -661,63 +562,43 @@ private theorem exists_subterm_factor (G : RegularTreeGrammar A) (f : A.Symbol)
     ∃ qs : Fin (A.rank f) → {s : RTreeTerm A G.NT // s ∈ subtermPool G},
       G.Derives u (.node f fun i => (qs i).val) ∧
         ∀ i, G.Derives (qs i).val (RTreeTerm.ofRTree (children i)) := by
-  refine Relation.ReflTransGen.head_induction_on (motive := fun a _ =>
-    a ∈ subtermPool G →
-      ∃ qs : Fin (A.rank f) → {s : RTreeTerm A G.NT // s ∈ subtermPool G},
-        G.Derives a (.node f fun i => (qs i).val) ∧
-          ∀ i, G.Derives (qs i).val (RTreeTerm.ofRTree (children i))) h ?_ ?_ hu
-  · intro hmem
-    refine ⟨fun i => ⟨RTreeTerm.ofRTree (children i), child_mem_subtermPool G hmem i⟩,
-      .refl, fun _ => .refl⟩
-  · intro a b hab hbt ih ha
+  induction h using Relation.ReflTransGen.head_induction_on with
+  | refl =>
+    exact ⟨fun i => ⟨_, child_mem_subtermPool G hu i⟩, .refl, fun _ => .refl⟩
+  | @head a _ hab hbt ih =>
     cases a with
     | var X =>
-      obtain ⟨r, hr, rfl, rfl⟩ := (G.produces_var_iff X b).mp hab
+      obtain ⟨r, hr, rfl, rfl⟩ := (G.produces_var_iff X _).mp hab
       obtain ⟨qs, hqs, hch⟩ := ih (rhs_mem_subtermPool G hr)
-      exact ⟨qs, Relation.ReflTransGen.head hab hqs, hch⟩
+      exact ⟨qs, .head hab hqs, hch⟩
     | node f' args =>
-      have hnode : G.Derives (.node f' args) (RTreeTerm.ofRTree (.node f children)) :=
-        Relation.ReflTransGen.head hab hbt
-      rcases (G.derives_node_iff f' args _).mp hnode with ⟨c₂, hc₂, heq⟩
-      simp only [RTreeTerm.ofRTree_node] at heq
+      rcases (G.derives_node_iff f' args _).mp (.head hab hbt) with ⟨c₂, hc₂, heq⟩
       obtain ⟨rfl, hc⟩ := RTreeTerm.node.inj heq
-      refine ⟨fun i => ⟨args i, child_mem_subtermPool G ha i⟩, .refl, fun i => ?_⟩
-      have hci : c₂ i = RTreeTerm.ofRTree (children i) :=
-        (congrFun (eq_of_heq hc) i).symm
-      simpa only [hci] using hc₂ i
+      exact ⟨fun i => ⟨args i, child_mem_subtermPool G hu i⟩, .refl,
+        fun i => (congrFun (eq_of_heq hc) i).symm ▸ hc₂ i⟩
 
 private theorem reaches_toNFTA_iff (G : RegularTreeGrammar A) (t : RTree A)
     (q : G.toNFTA.State) :
     G.toNFTA.Reaches t q ↔ G.Derives ((subtermEquiv G).symm q).val (RTreeTerm.ofRTree t) := by
-  constructor
-  · intro h
-    induction h with
-    | node f children qs q _ hstep ih =>
-      have hder := (G.mem_toNFTA_delta_iff f qs q).mp hstep
-      exact hder.trans (Derives.node f ih)
-  · intro h
-    induction t generalizing q with
+  refine ⟨fun h => ?_, fun h => ?_⟩
+  · induction h with
+    | node f _ qs q _ hstep ih =>
+      exact ((G.mem_toNFTA_delta_iff f qs q).mp hstep).trans (Derives.node f ih)
+  · induction t generalizing q with
     | node f children ih =>
-      have hu : ((subtermEquiv G).symm q).val ∈ subtermPool G := ((subtermEquiv G).symm q).property
-      obtain ⟨qs, hqs, hch⟩ := G.exists_subterm_factor f children hu h
-      let qs' : Fin (A.rank f) → G.toNFTA.State := fun i => subtermEquiv G (qs i)
-      refine .node f children qs' q (fun i => ih i (qs' i) (by simpa [qs'] using hch i)) ?_
-      exact (G.mem_toNFTA_delta_iff f qs' q).mpr (by simpa [qs'] using hqs)
+      obtain ⟨qs, hqs, hch⟩ :=
+        G.exists_subterm_factor f children ((subtermEquiv G).symm q).property h
+      exact .node f children (fun i => subtermEquiv G (qs i)) q
+        (fun i => ih i _ (by simpa using hch i))
+        ((G.mem_toNFTA_delta_iff f _ q).mpr (by simpa using hqs))
 
 /-- `G.toNFTA` recognizes the exact same ranked-tree language as `G`. -/
 @[simp] theorem language_toNFTA (G : RegularTreeGrammar A) :
     G.toNFTA.language = G.language := by
   ext t
-  simp only [NFTA.mem_language_iff, RegularTreeGrammar.mem_language_iff]
-  let q0 : G.toNFTA.State := subtermEquiv G ⟨.var G.initial, var_mem_subtermPool G G.initial⟩
-  constructor
-  · rintro ⟨q, hq, hreach⟩
-    have hq' : q = q0 := Finset.mem_singleton.mp hq
-    subst hq'
-    simpa [q0] using (G.reaches_toNFTA_iff t q0).mp hreach
-  · intro hder
-    refine ⟨q0, Finset.mem_singleton_self q0, ?_⟩
-    exact (G.reaches_toNFTA_iff t q0).mpr (by simpa [q0] using hder)
+  simp only [NFTA.mem_language_iff, RegularTreeGrammar.mem_language_iff, reaches_toNFTA_iff]
+  exact ⟨fun ⟨_, hq, h⟩ => by simpa [Finset.mem_singleton.mp hq] using h,
+    fun h => ⟨_, Finset.mem_singleton_self _, by simpa using h⟩⟩
 
 end RegularTreeGrammar
 
@@ -743,9 +624,8 @@ theorem isRegular_iff_exists_normalForm_regularTreeGrammar {A : RankedAlphabet.{
     (L : Set (RTree A)) :
     IsRegular L ↔ ∃ G : RegularTreeGrammar A, G.IsNormalForm ∧ G.language = L := by
   rw [isRegular_iff_exists_nfta]
-  exact ⟨fun ⟨N, hN⟩ =>
-      ⟨N.toRegularTreeGrammar, N.toRegularTreeGrammar_isNormalForm,
-        N.language_toRegularTreeGrammar.trans hN⟩,
+  exact ⟨fun ⟨N, hN⟩ => ⟨N.toRegularTreeGrammar, N.toRegularTreeGrammar_isNormalForm,
+      N.language_toRegularTreeGrammar.trans hN⟩,
     fun ⟨G, _, hG⟩ => ⟨G.toNFTA, G.language_toNFTA.trans hG⟩⟩
 
 /-! ### Boundary Witnesses: Nullary Symbols and Nonproductive Nonterminals -/

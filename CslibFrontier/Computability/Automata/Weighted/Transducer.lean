@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.Automata.Weighted.Rat
 public import Cslib.Computability.Automata.DA.Basic
 public import Mathlib.Algebra.Field.Basic
 public import Mathlib.Data.List.OfFn
-import Mathlib.Tactic.Ring
 
 /-!
 # Length-preserving weighted transducers, DFA embeddings, and average-preserving series
@@ -102,20 +101,16 @@ theorem Rep.ofDA_tail [Fintype Q] [DecidableEq Q] (M : DA.FinAcc Q Ω)
   induction w generalizing q with
   | nil => rfl
   | cons a w ih =>
-    rw [Rep.tail]
-    simp only [Matrix.mulVec, dotProduct, ih]
-    simp only [Rep.ofDA, Matrix.of_apply, ite_mul, one_mul, zero_mul, Finset.sum_ite_eq,
-      Finset.mem_univ, ↓reduceIte]
-    rfl
+    simp only [Rep.tail, Matrix.mulVec, dotProduct, ih]
+    change _ = if M.mtr (M.tr q a) w ∈ M.accept then 1 else 0
+    simp [Rep.ofDA, -mul_ite]
 
 /-- `Rep.ofDA M` realizes the `{0, 1}` indicator series of the language accepted by `M`. -/
 theorem Rep.ofDA_series [Fintype Q] [DecidableEq Q] (M : DA.FinAcc Q Ω)
     [DecidablePred (· ∈ M.accept)] (w : List Ω) :
     (Rep.ofDA (F := F) M).series w = if Acceptor.Accepts M w then 1 else 0 := by
-  rw [Rep.series]
-  simp only [dotProduct, Rep.ofDA_tail]
-  simp only [Rep.ofDA, ite_mul, one_mul, zero_mul, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
-  rfl
+  simp only [Rep.series, dotProduct, Rep.ofDA_tail]
+  simp [Rep.ofDA, -mul_ite, Acceptor.Accepts]
 
 end OfDA
 
@@ -136,10 +131,7 @@ theorem Series.isAveragePreserving_iff_inv_mul {K : Type*} [Field K] [Fintype Ω
     [NeZero (Fintype.card Ω : K)] (f : Series K Ω) :
     f.IsAveragePreserving ↔
       ∀ w : List Ω, (Fintype.card Ω : K)⁻¹ * ∑ a : Ω, f (w ++ [a]) = f w := by
-  have hne : (Fintype.card Ω : K) ≠ 0 := NeZero.ne _
-  refine ⟨fun h w => by rw [h w, inv_mul_cancel_left₀ hne], fun h w => ?_⟩
-  have hw := congrArg ((Fintype.card Ω : K) * ·) (h w)
-  simpa [mul_inv_cancel_left₀ hne] using hw
+  simp [Series.IsAveragePreserving, inv_mul_eq_iff_eq_mul₀ (NeZero.ne (Fintype.card Ω : K))]
 
 /-- Multi-level consistency: for an average-preserving series, summing over all depth-`d`
 extensions of `w` multiplies `f w` by `|Ω| ^ d`. -/
@@ -150,14 +142,10 @@ theorem Series.IsAveragePreserving.sum_append_ofFn [Fintype Ω] {f : Series F Ω
   | zero => simp
   | succ d ih =>
     rw [Fintype.sum_equiv (Fin.consEquiv fun _ : Fin (d + 1) => Ω).symm _
-      (fun p : Ω × (Fin d → Ω) => f ((w ++ [p.1]) ++ List.ofFn p.2))
-      (fun u => by
-        simp only [Fin.consEquiv_symm_apply, List.append_assoc, List.singleton_append]
-        rw [List.ofFn_succ]; rfl)]
-    rw [Fintype.sum_prod_type]
-    simp_rw [ih]
-    rw [← Finset.mul_sum, hf w, pow_succ']
-    ring
+      (fun p => f ((w ++ [p.1]) ++ List.ofFn p.2))
+      (fun u => by simp [List.ofFn_succ, show Fin.tail u = fun i => u i.succ from rfl]),
+      Fintype.sum_prod_type]
+    simp only [ih, ← Finset.mul_sum, hf w, pow_succ, mul_assoc]
 
 /-- Uniqueness of coarser levels: over an integral domain with `(|Ω| : K) ≠ 0`, two
 average-preserving series that agree on all words of length `k` agree on every word of length
@@ -167,88 +155,64 @@ theorem Series.IsAveragePreserving.eq_of_eq_on_length {K : Type*} [CommRing K] [
     (hf : f.IsAveragePreserving) (hg : g.IsAveragePreserving) {k : ℕ}
     (hk : ∀ u : List Ω, u.length = k → f u = g u) {w : List Ω} (hw : w.length ≤ k) :
     f w = g w := by
-  have hpow : (Fintype.card Ω : K) ^ (k - w.length) ≠ 0 := pow_ne_zero _ (NeZero.ne _)
-  apply mul_left_cancel₀ hpow
+  refine mul_left_cancel₀ (pow_ne_zero (k - w.length) (NeZero.ne (Fintype.card Ω : K))) ?_
   rw [← hf.sum_append_ofFn w (k - w.length), ← hg.sum_append_ofFn w (k - w.length)]
-  refine Finset.sum_congr rfl fun v _ => hk (w ++ List.ofFn v) ?_
-  simp only [List.length_append, List.length_ofFn]
-  omega
+  exact Finset.sum_congr rfl fun v _ => hk _ (by simp [Nat.add_sub_of_le hw])
 
 /-- The zero series is average-preserving. -/
-theorem Series.IsAveragePreserving.zero [Fintype Ω] : (0 : Series F Ω).IsAveragePreserving := by
-  intro w
-  simp
+theorem Series.IsAveragePreserving.zero [Fintype Ω] : (0 : Series F Ω).IsAveragePreserving :=
+  fun _ => by simp
 
 /-- The sum of two average-preserving series is average-preserving. -/
 theorem Series.IsAveragePreserving.add [Fintype Ω] {f g : Series F Ω}
     (hf : f.IsAveragePreserving) (hg : g.IsAveragePreserving) :
-    (f + g).IsAveragePreserving := by
-  intro w
-  simp only [Pi.add_apply, Finset.sum_add_distrib, hf w, hg w, mul_add]
+    (f + g).IsAveragePreserving :=
+  fun w => by simp [Finset.sum_add_distrib, hf w, hg w, mul_add]
 
 /-- Any scalar multiple of an average-preserving series is average-preserving. -/
 theorem Series.IsAveragePreserving.smul [Fintype Ω] (c : F) {f : Series F Ω}
-    (hf : f.IsAveragePreserving) : (c • f).IsAveragePreserving := by
-  intro w
-  simp only [Pi.smul_apply, smul_eq_mul, ← Finset.mul_sum, hf w]
-  ring
+    (hf : f.IsAveragePreserving) : (c • f).IsAveragePreserving :=
+  fun w => by simp [← Finset.mul_sum, hf w, mul_left_comm]
 
 /-- Any finite sum of average-preserving series is average-preserving. -/
 theorem Series.IsAveragePreserving.sum [Fintype Ω] {ι : Type*} (s : Finset ι)
     {f : ι → Series F Ω} (h : ∀ i ∈ s, (f i).IsAveragePreserving) :
-    (∑ i ∈ s, f i).IsAveragePreserving := by
-  intro w
-  simp only [Finset.sum_apply, Finset.mul_sum]
-  rw [Finset.sum_comm]
-  exact Finset.sum_congr rfl fun i hi => h i hi w
+    (∑ i ∈ s, f i).IsAveragePreserving := fun w => by
+  simpa [Finset.mul_sum] using Finset.sum_comm.trans (Finset.sum_congr rfl fun i hi => h i hi w)
 
 /-- Left word shift preserves `Series.IsAveragePreserving`. -/
 theorem Series.IsAveragePreserving.shift [Fintype Ω] (u : List Ω) {f : Series F Ω}
-    (hf : f.IsAveragePreserving) : Series.IsAveragePreserving (fun w => f (u ++ w)) := by
-  intro w
-  simpa only [List.append_assoc] using hf (u ++ w)
+    (hf : f.IsAveragePreserving) : Series.IsAveragePreserving (fun w => f (u ++ w)) :=
+  fun w => by simpa [List.append_assoc] using hf (u ++ w)
 
 /-- A linear representation `r` is *average-preserving* if its final vector `r.gam` is an
 eigenvector of `∑ a, r.mu a` with eigenvalue `|Ω|` ([CulikKari1997]). -/
 @[expose] def Rep.IsAveragePreserving [Fintype Ω] [Fintype Q] (r : Rep F Ω Q) : Prop :=
   ∑ a : Ω, r.mu a *ᵥ r.gam = (Fintype.card Ω : F) • r.gam
 
-/-- Helper: suffix vectors of an average-preserving representation sum to `|Ω|` times the parent
-suffix vector. -/
-private theorem Rep.IsAveragePreserving.sum_tail_append_singleton [Fintype Ω] [Fintype Q]
-    {r : Rep F Ω Q} (hr : r.IsAveragePreserving) (w : List Ω) :
-    ∑ a : Ω, r.tail (w ++ [a]) = (Fintype.card Ω : F) • r.tail w := by
-  induction w with
-  | nil => simpa [Rep.tail, Rep.IsAveragePreserving] using hr
-  | cons b w ih =>
-    simp only [List.cons_append, Rep.tail, ← Matrix.mulVec_sum, ih, Matrix.mulVec_smul]
-
 /-- Every average-preserving weighted finite automaton realizes an average-preserving series. -/
 theorem Rep.IsAveragePreserving.series [Fintype Ω] [Fintype Q] {r : Rep F Ω Q}
-    (hr : r.IsAveragePreserving) : r.series.IsAveragePreserving := by
-  intro w
-  simp only [Rep.series, ← dotProduct_sum, hr.sum_tail_append_singleton w, dotProduct_smul,
-    smul_eq_mul]
+    (hr : r.IsAveragePreserving) : r.series.IsAveragePreserving := fun w => by
+  classical
+  conv_rhs => rw [← List.append_nil w]
+  simp only [Rep.series, Rep.tail_append, Rep.tail, ← dotProduct_sum, ← Matrix.mulVec_sum]
+  rw [hr, Matrix.mulVec_smul, dotProduct_smul, smul_eq_mul]
 
 /-- Conversely, a linear representation whose state suffix series `fun w => r.tail w q` are all
 average-preserving satisfies `Rep.IsAveragePreserving`. -/
 theorem Rep.IsAveragePreserving.of_tail [Fintype Ω] [Fintype Q] {r : Rep F Ω Q}
     (h : ∀ q : Q, Series.IsAveragePreserving (fun w => r.tail w q)) :
-    r.IsAveragePreserving := by
-  ext q
-  simpa [Rep.tail, Finset.sum_apply, Pi.smul_apply, smul_eq_mul] using h q []
+    r.IsAveragePreserving :=
+  funext fun q => by simpa [Rep.tail, Finset.sum_apply] using h q []
 
 /-- The sum of two average-preserving representations is average-preserving. -/
 theorem Rep.IsAveragePreserving.add [Fintype Ω] [Fintype Q₁] [Fintype Q₂]
     {r₁ : Rep F Ω Q₁} {r₂ : Rep F Ω Q₂}
     (h₁ : r₁.IsAveragePreserving) (h₂ : r₂.IsAveragePreserving) :
     (r₁.add r₂).IsAveragePreserving := by
-  ext q
-  simp only [Rep.add, Matrix.fromBlocks_mulVec, Matrix.zero_mulVec, add_zero, zero_add,
-    Sum.elim_comp_inl, Sum.elim_comp_inr, Finset.sum_apply, Pi.smul_apply, smul_eq_mul]
-  cases q with
-  | inl q₁ => simpa [Finset.sum_apply] using congrFun h₁ q₁
-  | inr q₂ => simpa [Finset.sum_apply] using congrFun h₂ q₂
+  ext (q₁ | q₂)
+  · simpa [Rep.add, Matrix.fromBlocks_mulVec, Finset.sum_apply] using congrFun h₁ q₁
+  · simpa [Rep.add, Matrix.fromBlocks_mulVec, Finset.sum_apply] using congrFun h₂ q₂
 
 /-- Scaling an average-preserving representation preserves the property. -/
 theorem Rep.IsAveragePreserving.smul [Fintype Ω] [Fintype Q] {r : Rep F Ω Q}
@@ -264,9 +228,8 @@ theorem Rep.IsAveragePreserving.shift [Fintype Ω] [Fintype Q] {r : Rep F Ω Q}
 theorem Rep.IsAveragePreserving.comap_equiv {Ω' : Type*} [Fintype Ω] [Fintype Ω'] [Fintype Q]
     (e : Ω' ≃ Ω) {r : Rep F Ω Q} (hr : r.IsAveragePreserving) :
     (r.comap e).IsAveragePreserving := by
-  change ∑ a : Ω', r.mu (e a) *ᵥ r.gam = (Fintype.card Ω' : F) • r.gam
-  rw [Fintype.sum_equiv e _ (fun a => r.mu a *ᵥ r.gam) (fun _ => rfl), Fintype.card_congr e]
-  exact hr
+  simpa [Rep.IsAveragePreserving, Rep.comap, Fintype.card_congr e,
+    Fintype.sum_equiv e _ (fun a => r.mu a *ᵥ r.gam) (fun _ => rfl)] using hr
 
 end AveragePreserving
 
@@ -288,21 +251,10 @@ theorem Rep.applySeries_eq_of_unique [Fintype Ω₁] [Fintype P]
     (hlen : u₀.length = v.length)
     (hzero : ∀ u : List Ω₁, u.length = v.length → u ≠ u₀ → T.series (u.zip v) = 0) :
     T.applySeries f v = T.series (u₀.zip v) * f u₀ := by
-  rw [Rep.applySeries]
-  let target : Fin v.length → Ω₁ := fun i => u₀[i.val]'(by omega)
-  have htarget : List.ofFn target = u₀ :=
-    List.ext_getElem (by simp [hlen]) fun i _ _ => by simp [target]
-  rw [Finset.sum_eq_single target]
-  · rw [htarget]
-  · intro u _ hne
-    have hneq : List.ofFn u ≠ u₀ := fun h => hne <| funext fun i => by
-      have hi : i.val < u₀.length := by omega
-      have hget := congrArg (fun l => l[i.val]?) h
-      simp only [List.getElem?_eq_getElem (by simp : i.val < (List.ofFn u).length),
-        List.getElem?_eq_getElem hi, Option.some.injEq, List.getElem_ofFn] at hget
-      exact hget
-    rw [hzero (List.ofFn u) List.length_ofFn hneq, zero_mul]
-  · exact fun h => absurd (Finset.mem_univ target) h
+  obtain ⟨g, rfl⟩ : ∃ g : Fin v.length → Ω₁, List.ofFn g = u₀ :=
+    ⟨fun i => u₀[i]'(by omega), List.ext_getElem (by simp [hlen]) (by simp)⟩
+  exact Finset.sum_eq_single_of_mem g (Finset.mem_univ g) fun u _ hne => by
+    rw [hzero _ List.length_ofFn (List.ofFn_injective.ne hne), zero_mul]
 
 /-- Product weighted automaton realizing the image of `A` under a length-preserving WFT `T`. -/
 @[expose] def Rep.applyRep [Fintype Ω₁] (T : Rep F (Ω₁ × Ω₂) P) (A : Rep F Ω₁ Q) :
@@ -317,18 +269,11 @@ private theorem sum_kronecker_bilinear {ι₁ ι₂ κ₁ κ₂ : Type*}
     (a : ι₁ → κ₁ → F) (b : ι₂ → κ₁ → F) (c : ι₁ → κ₂ → F) (d : ι₂ → κ₂ → F) :
     (∑ p : ι₁, ∑ q : ι₂, (∑ x : κ₁, a p x * b q x) * ∑ y : κ₂, c p y * d q y) =
       ∑ x : κ₁, ∑ y : κ₂, (∑ p : ι₁, a p x * c p y) * (∑ q : ι₂, b q x * d q y) := by
-  have hl : (∑ p : ι₁, ∑ q : ι₂, (∑ x : κ₁, a p x * b q x) * ∑ y : κ₂, c p y * d q y) =
-      ∑ z : (ι₁ × ι₂) × (κ₁ × κ₂),
-        a z.1.1 z.2.1 * c z.1.1 z.2.2 * (b z.1.2 z.2.1 * d z.1.2 z.2.2) := by
-    simp_rw [Fintype.sum_prod_type, Finset.sum_mul_sum]
-    refine Finset.sum_congr rfl fun p _ => Finset.sum_congr rfl fun q _ =>
-      Finset.sum_congr rfl fun x _ => Finset.sum_congr rfl fun y _ => by ring
-  have hr : (∑ x : κ₁, ∑ y : κ₂, (∑ p : ι₁, a p x * c p y) * (∑ q : ι₂, b q x * d q y)) =
-      ∑ z : (κ₁ × κ₂) × (ι₁ × ι₂),
-        a z.2.1 z.1.1 * c z.2.1 z.1.2 * (b z.2.2 z.1.1 * d z.2.2 z.1.2) := by
-    simp_rw [Fintype.sum_prod_type, Finset.sum_mul_sum]
-  rw [hl, hr]
-  exact Fintype.sum_equiv (Equiv.prodComm (ι₁ × ι₂) (κ₁ × κ₂)) _ _ fun _ => rfl
+  simp_rw [Finset.sum_mul_sum]
+  simp_rw [← Fintype.sum_prod_type' (f := fun (_ : ι₁) (_ : ι₂) => _),
+    ← Fintype.sum_prod_type' (f := fun (_ : κ₁) (_ : κ₂) => _)]
+  exact Finset.sum_comm.trans <|
+    Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => mul_mul_mul_comm _ _ _ _
 
 /-- Suffix vector invariant for `Rep.applyRep`. -/
 theorem Rep.applyRep_tail [Fintype Ω₁] [Fintype P] [Fintype Q]
@@ -338,19 +283,12 @@ theorem Rep.applyRep_tail [Fintype Ω₁] [Fintype P] [Fintype Q]
   induction v generalizing pq with
   | nil => simp [Rep.tail, Rep.applyRep]
   | cons b v ih =>
-    rw [Rep.tail]
-    simp only [Matrix.mulVec, dotProduct, Fintype.sum_prod_type, ih]
+    simp only [Rep.tail, Matrix.mulVec, dotProduct, Fintype.sum_prod_type, ih]
     simp only [Rep.applyRep, Matrix.of_apply]
-    rw [sum_kronecker_bilinear (fun p' a => T.mu (a, b) pq.1 p') (fun q' a => A.mu a pq.2 q')
-      (fun p' u => T.tail ((List.ofFn u).zip v) p') (fun q' u => A.tail (List.ofFn u) q')]
-    symm
-    refine (Fintype.sum_equiv (Fin.consEquiv fun _ : Fin (v.length + 1) => Ω₁).symm _
-      (fun x : Ω₁ × (Fin v.length → Ω₁) =>
-        (∑ p' : P, T.mu (x.1, b) pq.1 p' * T.tail ((List.ofFn x.2).zip v) p') *
-          (∑ q' : Q, A.mu x.1 pq.2 q' * A.tail (List.ofFn x.2) q'))
-      (fun u => by
-        rw [List.ofFn_succ, List.zip_cons_cons, Rep.tail, Rep.tail]
-        rfl)).trans (Fintype.sum_prod_type _)
+    rw [sum_kronecker_bilinear, ← Fintype.sum_prod_type']
+    exact (Fintype.sum_equiv (Fin.consEquiv fun _ : Fin (v.length + 1) => Ω₁).symm _ _ fun u => by
+      rw [List.ofFn_succ, List.zip_cons_cons, Rep.tail, Rep.tail]
+      rfl).symm
 
 /-- **Closure under WFT application** ([CulikKari1997]): applying a length-preserving
 weighted finite transducer `T` to a WFA-realizable series `A.series` yields the series realized
@@ -358,14 +296,11 @@ by the product WFA `T.applyRep A`. -/
 theorem Rep.applyRep_series [Fintype Ω₁] [Fintype P] [Fintype Q]
     (T : Rep F (Ω₁ × Ω₂) P) (A : Rep F Ω₁ Q) (v : List Ω₂) :
     (T.applyRep A).series v = T.applySeries A.series v := by
-  rw [Rep.series]
-  simp only [Rep.applySeries, dotProduct, Fintype.sum_prod_type, Rep.applyRep_tail]
-  simp only [Rep.applyRep, Rep.series, dotProduct]
-  have h := sum_kronecker_bilinear (F := F)
-    (fun p (_ : Unit) => T.lam p) (fun q (_ : Unit) => A.lam q)
+  simp only [Rep.series, Rep.applySeries, dotProduct, Fintype.sum_prod_type, Rep.applyRep_tail]
+  simpa [Rep.applyRep] using sum_kronecker_bilinear (F := F)
+    (fun p (_ : Unit) => T.lam p) (fun q _ => A.lam q)
     (fun p (u : Fin v.length → Ω₁) => T.tail ((List.ofFn u).zip v) p)
-    (fun q (u : Fin v.length → Ω₁) => A.tail (List.ofFn u) q)
-  simpa using h
+    (fun q u => A.tail (List.ofFn u) q)
 
 /-- Bounded-dimension rational series are closed under length-preserving WFT application, with
 dimension multiplying by the transducer's state count. -/
@@ -373,11 +308,9 @@ theorem RatLe.applySeries [Fintype Ω₁] [Fintype P] (T : Rep F (Ω₁ × Ω₂
     {n : ℕ} {f : Series F Ω₁} (hf : RatLe n f) :
     RatLe (Fintype.card P * n) (T.applySeries f) := by
   obtain ⟨Q, _, A, hQ, rfl⟩ := hf
-  let e : P × Q ≃ Fin (Fintype.card (P × Q)) := Fintype.equivFin (P × Q)
-  refine ⟨Fin (Fintype.card (P × Q)), inferInstance, (T.applyRep A).reindex e,
-    by simpa [Fintype.card_prod] using Nat.mul_le_mul_left _ hQ, ?_⟩
-  rw [Rep.reindex_series]
-  exact funext (T.applyRep_series A)
+  exact ⟨Fin (Fintype.card (P × Q)), inferInstance, (T.applyRep A).reindex (Fintype.equivFin _),
+    by simpa [Fintype.card_prod] using Nat.mul_le_mul_left _ hQ,
+    (Rep.reindex_series _ _).trans (funext (T.applyRep_series A))⟩
 
 /-- Composition of two length-preserving weighted finite transducers: `T₁` maps `Ω₁` to `Ω₂` and
 `T₂` maps `Ω₂` to `Ω₃`; `T₂.compTransducer T₁` maps `Ω₁` to `Ω₃`. -/
@@ -395,30 +328,16 @@ private theorem Rep.compTransducer_tail [Fintype Ω₂] [Fintype P₁] [Fintype 
       ∑ v : Fin u.length → Ω₂,
         T₁.tail (u.zip (List.ofFn v)) p.1 * T₂.tail ((List.ofFn v).zip w) p.2 := by
   induction u generalizing w p with
-  | nil =>
-    cases w with
-    | nil => simp [Rep.tail, Rep.compTransducer]
-    | cons _ _ => simp at hlen
+  | nil => cases w <;> simp_all [Rep.tail, Rep.compTransducer]
   | cons a u ih =>
-    cases w with
-    | nil => simp at hlen
-    | cons c w =>
-      have hlen' : u.length = w.length := by simpa using hlen
-      rw [List.zip_cons_cons, Rep.tail]
-      simp only [Matrix.mulVec, dotProduct, Fintype.sum_prod_type, ih hlen']
-      simp only [Rep.compTransducer, Matrix.of_apply]
-      rw [sum_kronecker_bilinear (fun p₁' b => T₁.mu (a, b) p.1 p₁')
-        (fun p₂' b => T₂.mu (b, c) p.2 p₂')
-        (fun p₁' v => T₁.tail (u.zip (List.ofFn v)) p₁')
-        (fun p₂' v => T₂.tail ((List.ofFn v).zip w) p₂')]
-      symm
-      refine (Fintype.sum_equiv (Fin.consEquiv fun _ : Fin (u.length + 1) => Ω₂).symm _
-        (fun x : Ω₂ × (Fin u.length → Ω₂) =>
-          (∑ p₁' : P₁, T₁.mu (a, x.1) p.1 p₁' * T₁.tail (u.zip (List.ofFn x.2)) p₁') *
-            (∑ p₂' : P₂, T₂.mu (x.1, c) p.2 p₂' * T₂.tail ((List.ofFn x.2).zip w) p₂'))
-        (fun v => by
-          rw [List.ofFn_succ, List.zip_cons_cons, List.zip_cons_cons, Rep.tail, Rep.tail]
-          rfl)).trans (Fintype.sum_prod_type _)
+    obtain ⟨c, w, rfl⟩ := List.exists_cons_of_length_eq_add_one hlen.symm
+    simp only [List.zip_cons_cons, Rep.tail, Matrix.mulVec, dotProduct,
+      Fintype.sum_prod_type, ih (Nat.succ.inj hlen)]
+    simp only [Rep.compTransducer, Matrix.of_apply]
+    rw [sum_kronecker_bilinear, ← Fintype.sum_prod_type']
+    exact (Fintype.sum_equiv (Fin.consEquiv fun _ : Fin (u.length + 1) => Ω₂).symm _ _ fun v => by
+      rw [List.ofFn_succ, List.zip_cons_cons, List.zip_cons_cons, Rep.tail, Rep.tail]
+      rfl).symm
 
 /-- **WFT composition semantics** ([CulikKari1997]): on equal-length word pairs `(u, w)`,
 the composed transducer sums `T₁(u, v) * T₂(v, w)` over all intermediate words `v` of that
@@ -429,41 +348,26 @@ theorem Rep.compTransducer_series [Fintype Ω₂] [Fintype P₁] [Fintype P₂]
     (T₂.compTransducer T₁).series (u.zip w) =
       ∑ v : Fin u.length → Ω₂,
         T₁.series (u.zip (List.ofFn v)) * T₂.series ((List.ofFn v).zip w) := by
-  rw [Rep.series]
-  simp only [dotProduct, Fintype.sum_prod_type, Rep.compTransducer_tail T₂ T₁ hlen]
-  simp only [Rep.compTransducer, Rep.series, dotProduct]
-  have h := sum_kronecker_bilinear (F := F)
-    (fun p₁ (_ : Unit) => T₁.lam p₁) (fun p₂ (_ : Unit) => T₂.lam p₂)
+  simp only [Rep.series, dotProduct, Fintype.sum_prod_type, Rep.compTransducer_tail T₂ T₁ hlen]
+  simpa [Rep.compTransducer] using sum_kronecker_bilinear (F := F)
+    (fun p₁ (_ : Unit) => T₁.lam p₁) (fun p₂ _ => T₂.lam p₂)
     (fun p₁ (v : Fin u.length → Ω₂) => T₁.tail (u.zip (List.ofFn v)) p₁)
-    (fun p₂ (v : Fin u.length → Ω₂) => T₂.tail ((List.ofFn v).zip w) p₂)
-  simpa using h
+    (fun p₂ v => T₂.tail ((List.ofFn v).zip w) p₂)
 
 /-- **Operator compositionality of WFTs** ([CulikKari1997]): applying the composed
 transducer `T₂.compTransducer T₁` to any series `f` agrees with applying `T₁` followed by `T₂`. -/
 theorem Rep.applySeries_compTransducer [Fintype Ω₁] [Fintype Ω₂] [Fintype P₁] [Fintype P₂]
     (T₂ : Rep F (Ω₂ × Ω₃) P₂) (T₁ : Rep F (Ω₁ × Ω₂) P₁) (f : Series F Ω₁) (w : List Ω₃) :
     (T₂.compTransducer T₁).applySeries f w = T₂.applySeries (T₁.applySeries f) w := by
-  simp only [Rep.applySeries]
-  calc
-    ∑ u : Fin w.length → Ω₁,
-        (T₂.compTransducer T₁).series ((List.ofFn u).zip w) * f (List.ofFn u)
-      = ∑ u : Fin w.length → Ω₁, ∑ v : Fin w.length → Ω₂,
-          T₂.series ((List.ofFn v).zip w) *
-            (T₁.series ((List.ofFn u).zip (List.ofFn v)) * f (List.ofFn u)) := by
-          refine Finset.sum_congr rfl fun u _ => ?_
-          rw [Rep.compTransducer_series T₂ T₁ List.length_ofFn, Finset.sum_mul]
-          generalize hm : (List.ofFn u).length = m
-          obtain rfl : m = w.length := hm ▸ List.length_ofFn
-          exact Finset.sum_congr rfl fun v _ => by ring
-    _ = ∑ v : Fin w.length → Ω₂, T₂.series ((List.ofFn v).zip w) *
-          ∑ u : Fin (List.ofFn v).length → Ω₁,
-            T₁.series ((List.ofFn u).zip (List.ofFn v)) * f (List.ofFn u) := by
-          rw [Finset.sum_comm]
-          refine Finset.sum_congr rfl fun v _ => ?_
-          rw [← Finset.mul_sum]
-          generalize hm : (List.ofFn v).length = m
-          obtain rfl : m = w.length := hm ▸ List.length_ofFn
-          rfl
+  simp only [Rep.applySeries, Rep.compTransducer_series _ _ List.length_ofFn,
+    Finset.sum_mul, Finset.mul_sum]
+  trans ∑ u : Fin w.length → Ω₁, ∑ v : Fin w.length → Ω₂,
+    T₁.series ((List.ofFn u).zip (List.ofFn v)) * T₂.series ((List.ofFn v).zip w) * f (List.ofFn u)
+  · exact Finset.sum_congr rfl fun _ _ => List.length_ofFn ▸ rfl
+  · rw [Finset.sum_comm]
+    refine Finset.sum_congr rfl fun _ _ => ?_
+    refine (Finset.sum_congr rfl fun _ _ => by rw [mul_assoc, mul_left_comm]).trans ?_
+    exact List.length_ofFn ▸ rfl
 
 /-- The single-state identity weighted finite transducer on `Ω₁`. -/
 @[expose] def Rep.idTransducer [DecidableEq Ω₁] : Rep F (Ω₁ × Ω₁) Unit where
@@ -474,35 +378,22 @@ theorem Rep.applySeries_compTransducer [Fintype Ω₁] [Fintype Ω₂] [Fintype 
 /-- `Rep.idTransducer` assigns `1` to diagonal word pairs and `0` otherwise. -/
 theorem Rep.idTransducer_series [DecidableEq Ω₁] {u v : List Ω₁} (hlen : u.length = v.length) :
     (Rep.idTransducer (F := F)).series (u.zip v) = if u = v then 1 else 0 := by
-  have htail : ∀ {u v : List Ω₁}, u.length = v.length →
-      (Rep.idTransducer (F := F)).tail (u.zip v) () = if u = v then 1 else 0 := by
-    intro u
-    induction u with
-    | nil =>
-      intro v hlen
-      cases v with
-      | nil => simp [Rep.tail, Rep.idTransducer]
-      | cons _ _ => simp at hlen
-    | cons a u ih =>
-      intro v hlen
-      cases v with
-      | nil => simp at hlen
-      | cons b v =>
-        rw [List.zip_cons_cons, Rep.tail]
-        simp only [Matrix.mulVec, dotProduct, Fintype.sum_unique]
-        rw [ih (by simpa using hlen)]
-        simp only [Rep.idTransducer, Matrix.of_apply, List.cons.injEq]
-        by_cases hab : a = b <;> by_cases huv : u = v <;> simp [hab, huv]
-  simpa [Rep.series, Rep.idTransducer, dotProduct] using htail hlen
+  induction u generalizing v with
+  | nil => cases v <;> simp_all [Rep.series, Rep.tail, Rep.idTransducer, dotProduct]
+  | cons a u ih =>
+    obtain ⟨b, v, rfl⟩ := List.exists_cons_of_length_eq_add_one hlen.symm
+    have := ih (Nat.succ.inj hlen)
+    simp only [Rep.series, Rep.tail, Rep.idTransducer, dotProduct, Matrix.mulVec,
+      Fintype.sum_unique, Matrix.of_apply, one_mul, List.zip_cons_cons] at this ⊢
+    split_ifs <;> simp_all
 
 /-- Applying `Rep.idTransducer` leaves every series unchanged. -/
 theorem Rep.applySeries_idTransducer [Fintype Ω₁] [DecidableEq Ω₁]
     (f : Series F Ω₁) (v : List Ω₁) :
     (Rep.idTransducer (F := F)).applySeries f v = f v := by
-  rw [Rep.applySeries_eq_of_unique _ _ (u₀ := v) rfl fun u hu hne => by
-    rw [Rep.idTransducer_series hu]; simp [hne]]
-  rw [Rep.idTransducer_series rfl]
-  simp
+  simpa [Rep.idTransducer_series rfl] using Rep.applySeries_eq_of_unique
+    (Rep.idTransducer (F := F)) f (u₀ := v) rfl fun u hu hne => by
+      simp [Rep.idTransducer_series hu, hne]
 
 /-- A length-preserving WFT `T : Rep F (Ω₁ × Ω₂) P` is *output-balanced* if for every input letter
 `a`, summing its output transition matrices against `T.gam` fixes `T.gam`. -/
@@ -519,24 +410,15 @@ theorem Rep.IsAveragePreserving.applyRep [Fintype Ω₁] [Fintype Ω₂] [Fintyp
   ext ⟨p, q⟩
   simp only [Rep.applyRep, Matrix.mulVec, dotProduct, Matrix.of_apply, Finset.sum_apply,
     Pi.smul_apply, smul_eq_mul]
-  have hfactor :
-      (∑ b : Ω₂, ∑ pq' : P × Q,
-        (∑ a : Ω₁, T.mu (a, b) p pq'.1 * A.mu a q pq'.2) * (T.gam pq'.1 * A.gam pq'.2)) =
-      ∑ a : Ω₁, (∑ b : Ω₂, (T.mu (a, b) *ᵥ T.gam) p) * (A.mu a *ᵥ A.gam) q := by
-    simp_rw [Finset.sum_mul]
-    rw [Finset.sum_congr rfl fun _ _ => Finset.sum_comm, Finset.sum_comm]
-    refine Finset.sum_congr rfl fun a _ => Finset.sum_congr rfl fun b _ => ?_
-    simp_rw [Fintype.sum_prod_type, Matrix.mulVec, dotProduct, Finset.sum_mul_sum]
-    exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by ring
-  rw [hfactor]
-  have hT' : ∀ a : Ω₁, ∑ b : Ω₂, (T.mu (a, b) *ᵥ T.gam) p = T.gam p := fun a => by
-    simpa [Finset.sum_apply] using congrFun (hT a) p
-  simp_rw [hT']
-  rw [← Finset.mul_sum]
-  have hA' : ∑ a : Ω₁, (A.mu a *ᵥ A.gam) q = (Fintype.card Ω₁ : F) * A.gam q := by
-    simpa [Finset.sum_apply] using congrFun hA q
-  rw [hA', hcard]
-  ring
+  rw [Finset.sum_congr rfl fun b _ => (by
+    simpa [Fintype.sum_prod_type, Matrix.mulVec, dotProduct] using
+      sum_kronecker_bilinear (F := F) (fun p' a => T.mu (a, b) p p') (fun q' a => A.mu a q q')
+        (fun p' (_ : Unit) => T.gam p') (fun q' _ => A.gam q') :
+      _ = ∑ a : Ω₁, (T.mu (a, b) *ᵥ T.gam) p * (A.mu a *ᵥ A.gam) q), Finset.sum_comm]
+  dsimp only [Rep.IsOutputBalanced, Rep.IsAveragePreserving] at hT hA
+  simp_rw [← Finset.sum_mul, ← Finset.sum_apply p, hT,
+    ← Finset.mul_sum, ← Finset.sum_apply q, hA]
+  simp [hcard, mul_left_comm]
 
 end Transducer
 

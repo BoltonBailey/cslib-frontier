@@ -115,11 +115,8 @@ private def EpsLoopsAccepts (M : DPDA State Symbol Γ) (q : State) (γ : Γ) : P
 private theorem epsIter_add (M : DPDA State Symbol Γ) (c : EpsCfg State Γ) (m n : ℕ) :
     M.epsIter c (m + n) = (M.epsIter c m).bind (fun d => M.epsIter d n) := by
   induction n with
-  | zero =>
-    simp [epsIter]
-  | succ n ih =>
-    rw [← Nat.add_assoc, epsIter, ih, Option.bind_assoc]
-    rfl
+  | zero => simp [epsIter]
+  | succ n ih => simp [epsIter, ih, Option.bind_assoc]
 
 private theorem epsStep?_append (M : DPDA State Symbol Γ) {q : State} {s tail : List Γ}
     (hs : s ≠ []) :
@@ -127,53 +124,20 @@ private theorem epsStep?_append (M : DPDA State Symbol Γ) {q : State} {s tail :
       (M.epsStep? ⟨q, s⟩).map fun d => ⟨d.state, d.stack ++ tail⟩ := by
   cases s with
   | nil => exact absurd rfl hs
-  | cons γ rest =>
-    simp [epsStep?, Option.map_map, Function.comp_def, List.append_assoc]
+  | cons γ rest => simp [epsStep?, Option.map_map, Function.comp_def, List.append_assoc]
 
-private theorem epsStep?_eq_some_ne_nil {M : DPDA State Symbol Γ} {c d : EpsCfg State Γ}
-    (h : M.epsStep? c = some d) : c.stack ≠ [] := by
-  intro hnil
-  cases c with
-  | mk q s =>
-    simp only at hnil
-    subst hnil
-    simp [epsStep?] at h
-
-private theorem epsIter_append (M : DPDA State Symbol Γ) {q : State} {s tail : List Γ}
-    {n : ℕ} {d : EpsCfg State Γ} (h : M.epsIter ⟨q, s⟩ n = some d) :
-    M.epsIter ⟨q, s ++ tail⟩ n = some ⟨d.state, d.stack ++ tail⟩ := by
-  induction n generalizing d with
-  | zero =>
-    simp only [epsIter, Option.some.injEq] at h ⊢
-    cases h
-    rfl
-  | succ n ih =>
-    simp only [epsIter, Option.bind_eq_some_iff] at h
-    rcases h with ⟨e, he, hstep⟩
-    have hne : e.stack ≠ [] := epsStep?_eq_some_ne_nil hstep
-    rw [epsIter, ih he, Option.bind_some, epsStep?_append M hne, hstep]
-    rfl
-
-private theorem epsIter_strip_tail (M : DPDA State Symbol Γ) {q : State} {s tail : List Γ}
-    {n : ℕ} {d : EpsCfg State Γ}
-    (hgt : ∀ j < n, ∃ e, M.epsIter ⟨q, s ++ tail⟩ j = some e ∧ tail.length < e.stack.length)
-    (hd : M.epsIter ⟨q, s ++ tail⟩ n = some d) :
-    ∃ u : List Γ, d.stack = u ++ tail ∧ M.epsIter ⟨q, s⟩ n = some ⟨d.state, u⟩ := by
-  induction n generalizing d with
-  | zero =>
-    cases Option.some.inj hd
-    exact ⟨s, rfl, rfl⟩
-  | succ n ih =>
-    rcases Option.bind_eq_some_iff.mp hd with ⟨⟨eq, es⟩, he, hstep⟩
-    obtain ⟨u, hstack, he'⟩ := ih (fun j hj => hgt j (Nat.lt_succ_of_lt hj)) he
-    obtain ⟨e', he'', hlen⟩ := hgt n (Nat.lt_succ_self n)
-    cases Option.some.inj (he''.symm.trans he)
-    have hu : u ≠ [] := fun hnil => by
-      rw [hstack, hnil, List.nil_append] at hlen
-      exact Nat.lt_irrefl _ hlen
-    subst hstack
-    rw [epsStep?_append M hu, Option.map_eq_some_iff] at hstep
-    rcases hstep with ⟨x, hx, rfl⟩
+private theorem epsIter_strip_tail (M : DPDA State Symbol Γ) {q : State} {s tail : List Γ} :
+    ∀ {n : ℕ} {d : EpsCfg State Γ},
+      (∀ j < n, ∃ e, M.epsIter ⟨q, s ++ tail⟩ j = some e ∧ tail.length < e.stack.length) →
+      M.epsIter ⟨q, s ++ tail⟩ n = some d →
+      ∃ u : List Γ, d.stack = u ++ tail ∧ M.epsIter ⟨q, s⟩ n = some ⟨d.state, u⟩
+  | 0, _, _, hd => Option.some.inj hd ▸ ⟨s, rfl, rfl⟩
+  | n + 1, _, hgt, hd => by
+    obtain ⟨⟨eq, es⟩, he, hstep⟩ := Option.bind_eq_some_iff.mp hd
+    obtain ⟨u, rfl, he'⟩ := epsIter_strip_tail M (fun j hj => hgt j (Nat.lt_succ_of_lt hj)) he
+    obtain ⟨_, he'', hlen⟩ := hgt n (Nat.lt_succ_self n)
+    have hu : u ≠ [] := fun h => by simp [Option.some.inj (he''.symm.trans he), h] at hlen
+    obtain ⟨x, hx, rfl⟩ := Option.map_eq_some_iff.mp (epsStep?_append M hu ▸ hstep)
     exact ⟨x.stack, rfl, by simp [epsIter, he', hx]⟩
 
 /-- Every infinite ε-run reaches a configuration whose stack top itself initiates an infinite
@@ -182,194 +146,81 @@ private theorem exists_epsLoops_of_infinite (M : DPDA State Symbol Γ) {c : EpsC
     (hinf : ∀ n, (M.epsIter c n).isSome) :
     ∃ n₀ q γ tail, M.epsIter c n₀ = some ⟨q, γ :: tail⟩ ∧ M.EpsLoops q γ := by
   classical
-  let len : ℕ → ℕ := fun n => ((M.epsIter c n).get (hinf n)).stack.length
-  have hex : ∃ m, ∃ n, len n = m := ⟨len 0, 0, rfl⟩
-  obtain ⟨n₀, hn₀⟩ := Nat.find_spec hex
-  have hmin : ∀ n, len n₀ ≤ len n := fun n => hn₀.symm ▸ Nat.find_min' hex ⟨n, rfl⟩
-  set d₀ := (M.epsIter c n₀).get (hinf n₀)
-  have hd₀ : M.epsIter c n₀ = some d₀ := (Option.some_get (hinf n₀)).symm
-  have hne : d₀.stack ≠ [] := by
-    have hnext := hinf (n₀ + 1)
-    rw [epsIter, hd₀, Option.bind_some] at hnext
-    exact epsStep?_eq_some_ne_nil (Option.some_get hnext).symm
-  cases hst : d₀.stack with
-  | nil => exact absurd hst hne
-  | cons γ tail =>
-    refine ⟨n₀, d₀.state, γ, tail, hst ▸ hd₀, fun k => ?_⟩
-    have hshift : ∀ j, M.epsIter ⟨d₀.state, [γ] ++ tail⟩ j = M.epsIter c (n₀ + j) := fun j => by
-      rw [epsIter_add, hd₀, Option.bind_some, List.singleton_append, ← hst]
-    have hgt : ∀ j < k, ∃ e,
-        M.epsIter ⟨d₀.state, [γ] ++ tail⟩ j = some e ∧ tail.length < e.stack.length := by
-      intro j _
-      refine ⟨(M.epsIter c (n₀ + j)).get (hinf (n₀ + j)), by rw [hshift j, Option.some_get], ?_⟩
-      have hlen0 : tail.length + 1 = len n₀ := by simp [len, d₀, hst]
-      exact Nat.lt_of_succ_le (hlen0.trans_le (hmin (n₀ + j)))
-    obtain ⟨u, _, hu⟩ :=
-      epsIter_strip_tail M hgt (by rw [hshift k]; exact (Option.some_get (hinf (n₀ + k))).symm)
-    simp [hu]
-
-/-! ### Finite-step simulation termination -/
-
-/-- Inductive witness that `M.compl` exits its ε-simulation phase from `c` in `n` steps. -/
-private inductive SimStopsIn (M : DPDA State Symbol Γ) : EpsCfg State Γ → ℕ → Prop
-  | empty (q : State) : SimStopsIn M ⟨q, []⟩ 0
-  | loops (q : State) (γ : Γ) (tail : List Γ) (h : M.EpsLoops q γ) :
-      SimStopsIn M ⟨q, γ :: tail⟩ 0
-  | noEps (q : State) (γ : Γ) (tail : List Γ) (h : M.transition q γ none = none) :
-      SimStopsIn M ⟨q, γ :: tail⟩ 0
-  | step (q : State) (γ : Γ) (tail : List Γ) (move : Move State Γ) (n : ℕ)
-      (hnl : ¬ M.EpsLoops q γ)
-      (htr : M.transition q γ none = some move)
-      (hnext : SimStopsIn M ⟨move.state, move.replacement ++ tail⟩ n) :
-      SimStopsIn M ⟨q, γ :: tail⟩ (n + 1)
-
-private theorem exists_simStopsIn_of_event (M : DPDA State Symbol Γ) :
-    ∀ n c,
-      (M.epsIter c n = none ∨
-        ∃ q γ tail, M.epsIter c n = some ⟨q, γ :: tail⟩ ∧ M.EpsLoops q γ) →
-      ∃ k, SimStopsIn M c k
-  | 0, c, h => by
-    rcases h with hnone | ⟨q, γ, tail, heq, hloop⟩
-    · simp [epsIter] at hnone
-    · simp only [epsIter, Option.some.injEq] at heq
-      cases heq
-      exact ⟨0, .loops q γ tail hloop⟩
-  | n + 1, ⟨q₀, []⟩, _ => ⟨0, .empty q₀⟩
-  | n + 1, ⟨q₀, γ₀ :: tail₀⟩, h => by
-    by_cases hloop₀ : M.EpsLoops q₀ γ₀
-    · exact ⟨0, .loops q₀ γ₀ tail₀ hloop₀⟩
-    · cases htr : M.transition q₀ γ₀ none with
-      | none => exact ⟨0, .noEps q₀ γ₀ tail₀ htr⟩
-      | some move =>
-        have hstep : M.epsIter ⟨q₀, γ₀ :: tail₀⟩ 1 =
-            some ⟨move.state, move.replacement ++ tail₀⟩ := by
-          simp [epsIter, epsStep?, htr]
-        have hshift : M.epsIter ⟨q₀, γ₀ :: tail₀⟩ (n + 1) =
-            M.epsIter ⟨move.state, move.replacement ++ tail₀⟩ n := by
-          have hadd := epsIter_add M ⟨q₀, γ₀ :: tail₀⟩ 1 n
-          rw [Nat.add_comm] at hadd
-          rw [hadd, hstep, Option.bind_some]
-        rw [hshift] at h
-        obtain ⟨k, hk⟩ := exists_simStopsIn_of_event M n _ h
-        exact ⟨k + 1, .step q₀ γ₀ tail₀ move k hloop₀ htr hk⟩
-
-private theorem exists_simStopsIn (M : DPDA State Symbol Γ) (c : EpsCfg State Γ) :
-    ∃ k, SimStopsIn M c k := by
-  by_cases hinf : ∀ n, (M.epsIter c n).isSome
-  · obtain ⟨n₀, q, γ, tail, hreach, hloop⟩ := exists_epsLoops_of_infinite M hinf
-    exact exists_simStopsIn_of_event M n₀ c (Or.inr ⟨q, γ, tail, hreach, hloop⟩)
-  · push Not at hinf
-    obtain ⟨n, hn⟩ := hinf
-    exact exists_simStopsIn_of_event M n c (Or.inl (Option.not_isSome_iff_eq_none.mp hn))
+  let cfg n := (M.epsIter c n).get (hinf n)
+  let P m := ∃ n, (cfg n).stack.length = m
+  obtain ⟨n₀, hn₀⟩ := Nat.find_spec (p := P) ⟨_, 0, rfl⟩
+  have hcfg n : M.epsIter c n = some (cfg n) := (Option.some_get (hinf n)).symm
+  rcases hst : (cfg n₀).stack with _ | ⟨γ, tail⟩
+  · exact absurd (by simpa [epsIter, hcfg n₀, epsStep?, hst] using hinf (n₀ + 1)) Bool.false_ne_true
+  · refine ⟨n₀, (cfg n₀).state, γ, tail, hst ▸ hcfg n₀, fun k => ?_⟩
+    have hshift j : M.epsIter ⟨(cfg n₀).state, [γ] ++ tail⟩ j = M.epsIter c (n₀ + j) := by
+      rw [epsIter_add, hcfg n₀, Option.bind_some, List.singleton_append, ← hst]
+    exact (epsIter_strip_tail M (fun j _ => ⟨cfg (n₀ + j), (hshift j).trans (hcfg _),
+      Nat.lt_of_succ_le (by simpa [hst] using (hn₀.symm ▸ Nat.find_min' (p := P) ⟨_, 0, rfl⟩
+        ⟨n₀ + j, rfl⟩ : (cfg n₀).stack.length ≤ (cfg (n₀ + j)).stack.length))⟩)
+      ((hshift k).trans (hcfg _))).elim fun _ h => by simp [h.2]
 
 /-! ### Configuration runs and acceptance from a configuration -/
-
-/-- Result of iterating `M.step?` for `n` steps from configuration `c`. -/
-private def runSteps (M : DPDA State Symbol Γ) (c : Config State Symbol Γ) :
-    ℕ → Option (Config State Symbol Γ)
-  | 0 => some c
-  | n + 1 => (M.runSteps c n).bind M.step?
-
-private theorem reflTransGen_step_iff_exists_runSteps (M : DPDA State Symbol Γ)
-    (c d : Config State Symbol Γ) :
-    Relation.ReflTransGen M.Step c d ↔ ∃ n, M.runSteps c n = some d := by
-  constructor
-  · intro h
-    induction h with
-    | refl => exact ⟨0, rfl⟩
-    | tail _ hstep ih =>
-      rcases ih with ⟨n, hn⟩
-      exact ⟨n + 1, by simp [runSteps, hn, show M.step? _ = some _ from hstep]⟩
-  · rintro ⟨n, hn⟩
-    induction n generalizing d with
-    | zero =>
-      simp only [runSteps, Option.some.injEq] at hn
-      cases hn
-      exact .refl
-    | succ n ih =>
-      simp only [runSteps, Option.bind_eq_some_iff] at hn
-      rcases hn with ⟨e, he, hstep⟩
-      exact (ih e he).tail hstep
-
-private theorem runSteps_eq_of_epsIter (M : DPDA State Symbol Γ) {q : State} {s : List Γ}
-    {w : List Symbol} {n : ℕ} {d : EpsCfg State Γ} (h : M.epsIter ⟨q, s⟩ n = some d) :
-    M.runSteps ⟨q, w, s⟩ n = some ⟨d.state, w, d.stack⟩ := by
-  induction n generalizing d with
-  | zero =>
-    simp only [epsIter, Option.some.injEq] at h
-    cases h
-    rfl
-  | succ n ih =>
-    simp only [epsIter, Option.bind_eq_some_iff] at h
-    rcases h with ⟨e, he, hstep⟩
-    cases hst : e.stack with
-    | nil => exact absurd hst (epsStep?_eq_some_ne_nil hstep)
-    | cons γ tail =>
-      simp only [epsStep?, hst, Option.map_eq_some_iff] at hstep
-      rcases hstep with ⟨move, htr, hmove⟩
-      cases hmove
-      have hms : M.step? ⟨e.state, w, γ :: tail⟩ =
-          some ⟨move.state, w, move.replacement ++ tail⟩ :=
-        step_of_epsilon htr
-      rw [runSteps, ih he, Option.bind_some, hst, hms]
 
 /-- `M` accepts starting from configuration `c` if some finite run from `c` consumes all
 remaining input and reaches an accepting state. -/
 private def AcceptsFrom (M : DPDA State Symbol Γ) (c : Config State Symbol Γ) : Prop :=
   ∃ q ∈ M.accept, ∃ stack, Relation.ReflTransGen M.Step c ⟨q, [], stack⟩
 
+private theorem acceptsFrom_iff_step (M : DPDA State Symbol Γ) (c : Config State Symbol Γ) :
+    M.AcceptsFrom c ↔
+      (c.input = [] ∧ c.state ∈ M.accept) ∨ ∃ d, M.step? c = some d ∧ M.AcceptsFrom d := by
+  rcases c with ⟨q, inp, st⟩
+  exact ⟨fun ⟨q', hq', s', hr⟩ => hr.cases_head.elim
+      (fun h => Or.inl ⟨(Config.mk.inj h).2.1, (Config.mk.inj h).1 ▸ hq'⟩)
+      (fun ⟨d, hd, hrest⟩ => Or.inr ⟨d, hd, q', hq', s', hrest⟩),
+    fun | Or.inl ⟨hin, hacc⟩ => ⟨q, hacc, st, hin ▸ .refl⟩
+        | Or.inr ⟨d, hd, q', hq', s', hrest⟩ => ⟨q', hq', s', .head hd hrest⟩⟩
+
 private theorem acceptsFrom_of_step {M : DPDA State Symbol Γ} {c d : Config State Symbol Γ}
-    (hstep : M.step? c = some d) :
+    (h : M.step? c = some d) :
     M.AcceptsFrom c ↔ (c.input = [] ∧ c.state ∈ M.accept) ∨ M.AcceptsFrom d := by
-  constructor
-  · rintro ⟨q, hq, stack, hrun⟩
-    rcases Relation.ReflTransGen.cases_head hrun with rfl | ⟨e, he, hrest⟩
-    · exact Or.inl ⟨rfl, hq⟩
-    · have hed : e = d := step_deterministic he hstep
-      subst hed
-      exact Or.inr ⟨q, hq, stack, hrest⟩
-  · rintro (⟨hin, hacc⟩ | ⟨q, hq, stack, hrun⟩)
-    · cases c with
-      | mk q inp st =>
-        simp only at hin hacc
-        subst hin
-        exact ⟨q, hacc, st, .refl⟩
-    · exact ⟨q, hq, stack, Relation.ReflTransGen.head hstep hrun⟩
+  rw [acceptsFrom_iff_step, h]
+  simp
 
 private theorem acceptsFrom_of_step_none {M : DPDA State Symbol Γ} {c : Config State Symbol Γ}
-    (hnone : M.step? c = none) :
+    (h : M.step? c = none) :
     M.AcceptsFrom c ↔ c.input = [] ∧ c.state ∈ M.accept := by
-  constructor
-  · rintro ⟨q, hq, stack, hrun⟩
-    rcases Relation.ReflTransGen.cases_head hrun with rfl | ⟨e, he, _⟩
-    · exact ⟨rfl, hq⟩
-    · cases hnone.symm.trans he
-  · rintro ⟨hin, hacc⟩
-    cases c with
-    | mk q inp st =>
-      simp only at hin hacc
-      subst hin
-      exact ⟨q, hacc, st, .refl⟩
+  rw [acceptsFrom_iff_step, h]
+  simp
+
+private theorem acceptsFrom_of_eps_notMem {M : DPDA State Symbol Γ} {q q' : State} {γ : Γ}
+    {w : List Symbol} {rep tail : List Γ}
+    (h : M.transition q γ none = some ⟨q', rep⟩) (hnot : q ∉ M.accept) :
+    M.AcceptsFrom ⟨q, w, γ :: tail⟩ ↔ M.AcceptsFrom ⟨q', w, rep ++ tail⟩ := by
+  simpa [hnot] using acceptsFrom_of_step (step_of_epsilon h)
+
+private theorem acceptsFrom_of_sym {M : DPDA State Symbol Γ} {q q' : State} {γ : Γ} {a : Symbol}
+    {w : List Symbol} {rep tail : List Γ} (h : M.transition q γ (some a) = some ⟨q', rep⟩) :
+    M.AcceptsFrom ⟨q, a :: w, γ :: tail⟩ ↔ M.AcceptsFrom ⟨q', w, rep ++ tail⟩ := by
+  simpa using acceptsFrom_of_step (step_of_symbol h)
+
+private theorem acceptsFrom_of_empty_mem {M : DPDA State Symbol Γ} {q : State} {w : List Symbol}
+    {s : List Γ} (hw : w = []) (hq : q ∈ M.accept) : M.AcceptsFrom ⟨q, w, s⟩ :=
+  ⟨q, hq, s, hw ▸ .refl⟩
 
 private theorem acceptsFrom_of_epsLoops (M : DPDA State Symbol Γ) {q : State} {γ : Γ}
     {w : List Symbol} {tail : List Γ} (hloop : M.EpsLoops q γ) :
     M.AcceptsFrom ⟨q, w, γ :: tail⟩ ↔ w = [] ∧ M.EpsLoopsAccepts q γ := by
-  constructor
-  · rintro ⟨qf, hqf, stack, hrun⟩
-    rw [reflTransGen_step_iff_exists_runSteps] at hrun
-    rcases hrun with ⟨n, hn⟩
-    set d := (M.epsIter ⟨q, [γ]⟩ n).get (hloop n)
-    have hd : M.epsIter ⟨q, [γ]⟩ n = some d := (Option.some_get (hloop n)).symm
-    have hrun' : M.runSteps ⟨q, w, γ :: tail⟩ n = some ⟨d.state, w, d.stack ++ tail⟩ :=
-      runSteps_eq_of_epsIter M (epsIter_append M (tail := tail) hd)
-    have heq : Config.mk d.state w (d.stack ++ tail) = ⟨qf, [], stack⟩ :=
-      Option.some.inj (hrun'.symm.trans hn)
-    cases heq
-    exact ⟨rfl, hloop, n, d, hd, hqf⟩
-  · rintro ⟨rfl, _, n, d, hd, hacc⟩
-    refine ⟨d.state, hacc, d.stack ++ tail, ?_⟩
-    rw [reflTransGen_step_iff_exists_runSteps]
-    exact ⟨n, runSteps_eq_of_epsIter M (epsIter_append M (tail := tail) hd)⟩
+  let d n := (M.epsIter ⟨q, [γ]⟩ n).get (hloop n)
+  let f n : Config State Symbol Γ := ⟨(d n).state, w, (d n).stack ++ tail⟩
+  have h n : M.Step (f n) (f (n + 1)) := by
+    have hs : M.epsStep? (d n) = some (d (n + 1)) :=
+      (congrArg (·.bind M.epsStep?) (Option.some_get _)).trans (Option.some_get _).symm
+    obtain ⟨_, _, hst⟩ :=
+      List.exists_cons_of_ne_nil (l := (d n).stack) fun h => by simp [epsStep?, h] at hs
+    obtain ⟨_, hm, heq⟩ := Option.map_eq_some_iff.mp (by simpa [epsStep?, hst] using hs)
+    simpa [f, hst, ← heq, List.append_assoc] using step_of_epsilon hm
+  refine ⟨fun ⟨_, hqf, _, hr⟩ => (hr.rec (motive := fun c' _ => ∃ n, c' = f n) ⟨0, rfl⟩
+    fun _ hs ⟨n, hn⟩ => ⟨n + 1, step_deterministic (hn ▸ hs) (h n)⟩).elim fun n hn =>
+      ⟨by grind, hloop, n, d n, (Option.some_get _).symm, by grind⟩, ?_⟩
+  rintro ⟨rfl, _, n, _, hd', hacc⟩
+  exact ⟨(f n).state, by grind [Option.some_get], (f n).stack, n.rec .refl fun k => (·.tail (h k))⟩
 
 /-! ### The complemented DPDA -/
 
@@ -452,38 +303,24 @@ noncomputable def compl (M : DPDA State Symbol Γ) :
 
 /-! ### Correctness of `DPDA.compl` -/
 
-private theorem acceptsFrom_of_step_notMem {M : DPDA State Symbol Γ} {c d : Config State Symbol Γ}
-    (hstep : M.step? c = some d) (hnot : c.state ∉ M.accept) :
-    M.AcceptsFrom c ↔ M.AcceptsFrom d := by
-  rw [acceptsFrom_of_step hstep]
-  simp [hnot]
-
 private theorem acceptsFrom_deadAcc (M : DPDA State Symbol Γ) (w : List Symbol)
     (x : Option Γ) (rest : List (Option Γ)) :
     M.compl.AcceptsFrom ⟨.deadAcc, w, x :: rest⟩ := by
   induction w with
   | nil => exact ⟨.deadAcc, Or.inl rfl, x :: rest, .refl⟩
-  | cons a w ih =>
-    exact (acceptsFrom_of_step (by simp [compl, step?, enabledMove?])).mpr (Or.inr ih)
-
-private theorem acceptsFrom_endRej_iff (M : DPDA State Symbol Γ) (w : List Symbol)
-    (x : Option Γ) (rest : List (Option Γ)) :
-    M.compl.AcceptsFrom ⟨.endRej, w, x :: rest⟩ ↔ w ≠ [] := by
-  cases w with
-  | nil =>
-    rw [acceptsFrom_of_step_none (by simp [compl, step?, enabledMove?])]
-    simp [compl]
-  | cons a w =>
-    rw [acceptsFrom_of_step_notMem
-        (d := ⟨.deadAcc, w, x :: rest⟩) (by simp [compl, step?, enabledMove?]) (by simp [compl])]
-    simp [acceptsFrom_deadAcc]
+  | cons a w ih => exact (acceptsFrom_of_sym (M := M.compl) rfl).mpr ih
 
 private theorem acceptsFrom_ite_endRej_deadAcc_iff (M : DPDA State Symbol Γ) (P : Prop)
     [Decidable P] (w : List Symbol) (x : Option Γ) (rest : List (Option Γ)) :
     M.compl.AcceptsFrom ⟨if P then .endRej else .deadAcc, w, x :: rest⟩ ↔ ¬ (w = [] ∧ P) := by
   split_ifs with hP
-  · rw [acceptsFrom_endRej_iff]
-    exact ⟨fun hw h => hw h.1, fun h hw => h ⟨hw, hP⟩⟩
+  · cases w with
+    | nil =>
+      rw [acceptsFrom_of_step_none (by simp [compl, step?, enabledMove?])]
+      simp [compl, hP]
+    | cons a w =>
+      rw [acceptsFrom_of_sym (M := M.compl) rfl]
+      simp [acceptsFrom_deadAcc]
   · simp [acceptsFrom_deadAcc, hP]
 
 private theorem acceptsFrom_read_iff (M : DPDA State Symbol Γ) (w : List Symbol)
@@ -494,135 +331,84 @@ private theorem acceptsFrom_read_iff (M : DPDA State Symbol Γ) (w : List Symbol
     (hnoeps : M.transition q γ none = none) (hseen : q ∈ M.accept → seen = true) :
     M.compl.AcceptsFrom ⟨.read q (!seen), w, some γ :: (tail.map some ++ [none])⟩ ↔
       ¬ ((w = [] ∧ seen = true) ∨ M.AcceptsFrom ⟨q, w, γ :: tail⟩) := by
-  cases w with
-  | nil =>
-    rw [acceptsFrom_of_step_none (by simp [compl, step?, enabledMove?]),
+  classical
+  rcases w with _ | ⟨a, rest⟩
+  · rw [acceptsFrom_of_step_none (by simp [compl, step?, enabledMove?]),
       acceptsFrom_of_step_none (by simp [step?, enabledMove?, hnoeps])]
-    cases seen
-    · simp only [Bool.not_false, Bool.false_eq_true, and_false, false_or, true_and, compl,
-        Set.mem_ofPred_eq, reduceCtorEq, ComplState.read.injEq, and_true, exists_eq', true_iff]
-      exact fun hacc => Bool.false_ne_true (hseen hacc)
-    · simp [compl]
-  | cons a rest =>
-    cases htr : M.transition q γ (some a) with
-    | none =>
-      rw [acceptsFrom_of_step (d := ⟨.deadAcc, rest, some γ :: (tail.map some ++ [none])⟩)
-          (by simp [compl, step?, enabledMove?, htr]),
+    grind [compl]
+  · rcases htr : M.transition q γ (some a) with _ | ⟨q', rep⟩
+    · rw [acceptsFrom_of_sym (q' := .deadAcc) (rep := [some γ]) (by simp [compl, htr]),
         acceptsFrom_of_step_none (M := M) (by simp [step?, enabledMove?, hnoeps, htr])]
       simp [acceptsFrom_deadAcc]
-    | some move =>
-      classical
-      rw [acceptsFrom_of_step
-          (d := ⟨.sim move.state (decide (move.state ∈ M.accept)), rest,
-            (move.replacement ++ tail).map some ++ [none]⟩)
-          (by simp [compl, step?, enabledMove?, htr, List.map_append, List.append_assoc]),
-        acceptsFrom_of_step (step_of_symbol htr)]
-      simp only [List.cons_ne_nil, false_and, false_or]
-      rw [ihw a rest rfl move.state (decide (move.state ∈ M.accept))
-        (move.replacement ++ tail) (fun h => decide_eq_true h)]
-      refine not_congr ⟨?_, Or.inr⟩
-      rintro (⟨rfl, hdec⟩ | hacc)
-      · exact ⟨move.state, of_decide_eq_true hdec, move.replacement ++ tail, .refl⟩
-      · exact hacc
-
-private theorem acceptsFrom_sim_iff_of_simStopsIn (M : DPDA State Symbol Γ)
-    (w : List Symbol)
-    (ihw : ∀ a rest, w = a :: rest → ∀ q seen s, (q ∈ M.accept → seen = true) →
-      (M.compl.AcceptsFrom ⟨.sim q seen, rest, s.map some ++ [none]⟩ ↔
-        ¬ ((rest = [] ∧ seen = true) ∨ M.AcceptsFrom ⟨q, rest, s⟩)))
-    {c : EpsCfg State Γ} {n : ℕ} (hstop : SimStopsIn M c n) :
-    ∀ seen : Bool, (c.state ∈ M.accept → seen = true) →
-      (M.compl.AcceptsFrom ⟨.sim c.state seen, w, c.stack.map some ++ [none]⟩ ↔
-        ¬ ((w = [] ∧ seen = true) ∨ M.AcceptsFrom ⟨c.state, w, c.stack⟩)) := by
-  induction hstop with
-  | empty q =>
-    intro seen hseen
-    rw [List.map_nil, List.nil_append,
-      acceptsFrom_of_step_notMem (d := ⟨if seen = true then .endRej else .deadAcc, w, [none]⟩)
-        (by simp [compl, step?, enabledMove?]) (by simp [compl]),
-      acceptsFrom_ite_endRej_deadAcc_iff,
-      acceptsFrom_of_step_none (by simp [step?, enabledMove?])]
-    exact not_congr ⟨Or.inl, fun h => h.elim id fun ⟨hw, hq⟩ => ⟨hw, hseen hq⟩⟩
-  | loops q γ tail hloop =>
-    intro seen _
-    classical
-    rw [List.map_cons, List.cons_append,
-      acceptsFrom_of_step_notMem
-        (d := ⟨if seen = true ∨ M.EpsLoopsAccepts q γ then .endRej else .deadAcc,
-          w, some γ :: (tail.map some ++ [none])⟩)
-        (by simp [compl, step?, enabledMove?, hloop]) (by simp [compl]),
-      acceptsFrom_ite_endRej_deadAcc_iff, acceptsFrom_of_epsLoops M hloop]
-    exact not_congr (and_or_left (a := w = []))
-  | noEps q γ tail hnoeps =>
-    intro seen hseen
-    have hnl : ¬ M.EpsLoops q γ := fun hloop => by
-      simpa [epsIter, epsStep?, hnoeps] using hloop 1
-    rw [List.map_cons, List.cons_append,
-      acceptsFrom_of_step_notMem
-        (d := ⟨.read q (!seen), w, some γ :: (tail.map some ++ [none])⟩)
-        (by simp [compl, step?, enabledMove?, hnl, hnoeps]) (by simp [compl])]
-    exact acceptsFrom_read_iff M w ihw hnoeps hseen
-  | step q γ tail move n hnl htr _ ih =>
-    intro seen hseen
-    classical
-    let seen' : Bool := seen || decide (move.state ∈ M.accept)
-    rw [List.map_cons, List.cons_append,
-      acceptsFrom_of_step_notMem
-        (d := ⟨.sim move.state seen', w, (move.replacement ++ tail).map some ++ [none]⟩)
-        (by simp [compl, step?, enabledMove?, hnl, htr, seen', List.map_append, List.append_assoc])
-        (by simp [compl]),
-      acceptsFrom_of_step (step_of_epsilon htr),
-      ih seen' (fun h => by simp [seen', h])]
-    refine not_congr ⟨?_, ?_⟩
-    · rintro (⟨rfl, hs'⟩ | hacc)
-      · simp only [seen', Bool.or_eq_true, decide_eq_true_eq] at hs'
-        exact hs'.elim (fun h => Or.inl ⟨rfl, h⟩)
-          (fun hm => Or.inr (Or.inr ⟨move.state, hm, move.replacement ++ tail, .refl⟩))
-      · exact Or.inr (Or.inr hacc)
-    · rintro (⟨rfl, rfl⟩ | ⟨rfl, hq⟩ | hacc)
-      · exact Or.inl ⟨rfl, by simp [seen']⟩
-      · exact Or.inl ⟨rfl, by simp [seen', hseen hq]⟩
-      · exact Or.inr hacc
+    · rw [acceptsFrom_of_sym (q' := .sim q' (decide (q' ∈ M.accept))) (rep := rep.map some)
+          (by simp [compl, htr]),
+        acceptsFrom_of_sym htr, ← List.append_assoc, ← List.map_append,
+        ihw a rest rfl q' _ _ decide_eq_true]
+      grind [acceptsFrom_of_empty_mem]
 
 private theorem acceptsFrom_sim_iff (M : DPDA State Symbol Γ) (w : List Symbol) :
     ∀ q seen s, (q ∈ M.accept → seen = true) →
       (M.compl.AcceptsFrom ⟨.sim q seen, w, s.map some ++ [none]⟩ ↔
         ¬ ((w = [] ∧ seen = true) ∨ M.AcceptsFrom ⟨q, w, s⟩)) := by
-  induction w with
-  | nil =>
+  induction hw : w.length using Nat.strongRecOn generalizing w with
+  | ind k ihw =>
     intro q seen s hseen
-    obtain ⟨n, hstop⟩ := exists_simStopsIn M ⟨q, s⟩
-    exact acceptsFrom_sim_iff_of_simStopsIn M [] (fun _ _ h => by cases h) hstop seen hseen
-  | cons a rest ih =>
-    intro q seen s hseen
-    obtain ⟨n, hstop⟩ := exists_simStopsIn M ⟨q, s⟩
-    refine acceptsFrom_sim_iff_of_simStopsIn M (a :: rest) (fun _ _ h => ?_) hstop seen hseen
-    cases h
-    exact ih
+    obtain ⟨n, hev⟩ : ∃ n, M.epsIter ⟨q, s⟩ n = none ∨
+        ∃ q' γ' t', M.epsIter ⟨q, s⟩ n = some ⟨q', γ' :: t'⟩ ∧ M.EpsLoops q' γ' :=
+      (em (∀ n, (M.epsIter ⟨q, s⟩ n).isSome)).elim
+        (fun h => let ⟨n₀, q', γ', t', hr, hl⟩ := exists_epsLoops_of_infinite M h
+          ⟨n₀, Or.inr ⟨q', γ', t', hr, hl⟩⟩)
+        (fun h => let ⟨n, hn⟩ := Classical.not_forall.mp h
+          ⟨n, Or.inl (Option.not_isSome_iff_eq_none.mp hn)⟩)
+    induction n using Nat.strongRecOn generalizing q seen s with
+    | ind n ihn =>
+      classical
+      rcases s with _ | ⟨γ, tail⟩
+      · rw [List.map_nil, List.nil_append,
+          acceptsFrom_of_eps_notMem (M := M.compl) rfl (by simp [compl]), List.append_nil,
+          acceptsFrom_ite_endRej_deadAcc_iff,
+          acceptsFrom_of_step_none (by simp [step?, enabledMove?])]
+        grind
+      · by_cases hloop : M.EpsLoops q γ
+        · rw [List.map_cons, List.cons_append,
+            acceptsFrom_of_eps_notMem
+              (q' := if seen = true ∨ M.EpsLoopsAccepts q γ then .endRej else .deadAcc)
+              (rep := [some γ]) (by simp [compl, hloop]) (by simp [compl]),
+            List.singleton_append, acceptsFrom_ite_endRej_deadAcc_iff,
+            acceptsFrom_of_epsLoops M hloop]
+          grind
+        · rcases htr : M.transition q γ none with _ | ⟨q', rep⟩
+          · rw [List.map_cons, List.cons_append,
+              acceptsFrom_of_eps_notMem (q' := .read q (!seen)) (rep := [some γ])
+                (by simp [compl, hloop, htr]) (by simp [compl]), List.singleton_append]
+            exact acceptsFrom_read_iff M w
+              (fun a rest h => ihw rest.length (by simp [← hw, h]) rest rfl) htr hseen
+          · rcases n with _ | m
+            · simp [epsIter, hloop] at hev
+            · have hshift : M.epsIter ⟨q, γ :: tail⟩ (m + 1) = M.epsIter ⟨q', rep ++ tail⟩ m := by
+                simpa [epsIter, epsStep?, htr, Nat.add_comm] using epsIter_add M ⟨q, γ :: tail⟩ 1 m
+              let seen' : Bool := seen || decide (q' ∈ M.accept)
+              rw [List.map_cons, List.cons_append,
+                acceptsFrom_of_eps_notMem (q' := .sim q' seen') (rep := rep.map some)
+                  (by simp [compl, hloop, htr, seen']) (by simp [compl]),
+                acceptsFrom_of_step (step_of_epsilon htr), ← List.append_assoc, ← List.map_append]
+              refine (ihn m (Nat.lt_succ_self m) q' seen' (rep ++ tail)
+                (fun h => by simp [seen', h]) (hshift ▸ hev)).trans (not_congr ?_)
+              grind [acceptsFrom_of_empty_mem]
 
 /-- `M.compl` accepts a word if and only if `M` does not accept it. -/
 theorem accepts_compl_iff (M : DPDA State Symbol Γ) (word : List Symbol) :
     Acceptor.Accepts M.compl word ↔ ¬ Acceptor.Accepts M word := by
   classical
-  change M.compl.AcceptsFrom (M.compl.initial word) ↔ ¬ M.AcceptsFrom (M.initial word)
-  have hstep : M.compl.step? (M.compl.initial word) =
-      some ⟨.sim M.start (decide (M.start ∈ M.accept)), word,
-        [M.bottom].map some ++ [none]⟩ := by
-    simp [compl, initial, step?, enabledMove?]
-  have hninit : M.compl.start ∉ M.compl.accept := by simp [compl]
-  rw [acceptsFrom_of_step hstep]
-  simp only [initial, hninit, and_false, false_or]
-  rw [acceptsFrom_sim_iff M word M.start (decide (M.start ∈ M.accept)) [M.bottom]
-    (fun h => decide_eq_true h)]
-  refine not_congr ⟨?_, Or.inr⟩
-  rintro (⟨rfl, hdec⟩ | hacc)
-  · exact ⟨M.start, of_decide_eq_true hdec, [M.bottom], .refl⟩
-  · exact hacc
+  change M.compl.AcceptsFrom ⟨.init, word, [none]⟩ ↔ ¬ M.AcceptsFrom (M.initial word)
+  rw [acceptsFrom_of_eps_notMem (M := M.compl) rfl (by simp [compl]),
+    show [some M.bottom, none] ++ [] = [M.bottom].map some ++ [none] from rfl,
+    acceptsFrom_sim_iff M word M.start _ [M.bottom] decide_eq_true]
+  grind [acceptsFrom_of_empty_mem, initial]
 
 /-- The language of `M.compl` is the complement of the language of `M`. -/
 theorem language_compl (M : DPDA State Symbol Γ) :
-    Acceptor.language M.compl = (Acceptor.language M)ᶜ := by
-  ext word
-  exact accepts_compl_iff M word
+    Acceptor.language M.compl = (Acceptor.language M)ᶜ :=
+  Set.ext (accepts_compl_iff M)
 
 end Cslib.Automata.DPDA
