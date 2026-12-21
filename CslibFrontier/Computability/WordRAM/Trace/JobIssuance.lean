@@ -162,7 +162,7 @@ private theorem commands_length_ticks (w : ℕ) (p : List (Instruction B r)) (qs
   | j :: js => .beginJob :: j.map .bit ++ .endJob :: encode js
 
 /-- An unfinished parser state. Both buffers are stored in reverse order. -/
-private structure Parser where
+structure Parser where
   /-- Jobs closed so far, newest first. -/
   doneRev : List (List Bool)
   /-- Data of an open job, most recent bit first. -/
@@ -170,19 +170,20 @@ private structure Parser where
   deriving DecidableEq
 
 /-- Apply a job command, rejecting an invalid delimiter or an overlong job. -/
-private def accept (cap : ℕ) (s : Parser) : Command → Option Parser
+@[expose] def accept (cap : ℕ) (s : Parser) : Command → Option Parser
   | .beginJob => if s.current.isNone then some ⟨s.doneRev, some []⟩ else none
   | .bit b => do
     let bits ← s.current
     if bits.length < cap then some ⟨s.doneRev, some (b :: bits)⟩ else none
   | .endJob => s.current.map fun bits => ⟨bits.reverse :: s.doneRev, none⟩
 
-private def scan (cap : ℕ) : Parser → List Command → Option Parser
+/-- Parse a command block from a given state. A block may end inside a job. -/
+@[expose] def scan (cap : ℕ) : Parser → List Command → Option Parser
   | s, [] => some s
   | s, c :: cs => (accept cap s c).bind fun t => scan cap t cs
 
 /-- Parse the complete stream. A pending job at halt rejects. -/
-def decode (cap : ℕ) (cs : List Command) : Option (List (List Bool)) := do
+@[expose] def decode (cap : ℕ) (cs : List Command) : Option (List (List Bool)) := do
   let s ← scan cap ⟨[], none⟩ cs
   if s.current.isNone then some s.doneRev.reverse else none
 
@@ -236,7 +237,8 @@ theorem decode_spec (cap : ℕ) (cs : List Command) (js : List (List Bool))
   subst cur js
   simpa [written, Bounded, encode] using scan_spec cap _ cs _ ht (by simp [Bounded])
 
-private theorem scan_append (cap : ℕ) (s : Parser) (xs ys : List Command) :
+/-- A command stream can be parsed in successive blocks, propagating failure. -/
+theorem scan_append (cap : ℕ) (s : Parser) (xs ys : List Command) :
     scan cap s (xs ++ ys) = (scan cap s xs).bind (fun t => scan cap t ys) := by
   induction xs generalizing s with
   | nil => rfl
