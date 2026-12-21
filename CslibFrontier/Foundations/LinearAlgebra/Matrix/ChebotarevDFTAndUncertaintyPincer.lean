@@ -26,8 +26,10 @@ descent, and the finite-abelian-group Fourier uncertainty principles of Tao and 
 ## Module layout
 
 * `CslibFrontier.Foundations.LinearAlgebra.Matrix.ChebotarevDFT.Chebotarev`:
-  `Matrix.rootDFTMatrix`, shifted-Taylor generalized Vandermonde valuation, Eisenstein
-  irreducibility of `Matrix.primeCyclotomicRat`, Chebotarev's theorem over characteristic zero,
+  `Cslib.ForMathlib.Matrix.rootDFTMatrix`, shifted-Taylor generalized Vandermonde valuation,
+  Eisenstein
+  irreducibility of `Cslib.ForMathlib.Matrix.primeCyclotomicRat`, Chebotarev's theorem over
+  characteristic zero,
   and the characteristic-zero total-regularity dichotomy.
 * `CslibFrontier.Foundations.LinearAlgebra.Matrix.ChebotarevDFT.PositiveChar`:
   all-characteristic complementary-minor duality, border minors (`k ≤ 2` or `p - 2 ≤ k`),
@@ -37,13 +39,17 @@ descent, and the finite-abelian-group Fourier uncertainty principles of Tao and 
   discrete Reiman rank-`1` lower bound, universal `C_6`-spike rank-`1` upper bound, exact
   rigidities at `n ∈ {2, 3, 4, 5}`, sub-Reiman composite separations at `n ∈ {4, 6}`, Pillai
   periodic row-folding, all-rank Shokrollahi–Spielman–Stemann lower bound, and `{-1, 0, 1}`
-  rational cyclotomic descent for `Matrix.cyclotomicPrimeDFTSquare ℚ p`.
+  rational cyclotomic descent for `Cslib.ForMathlib.Matrix.cyclotomicPrimeDFTSquare ℚ p`.
 * `CslibFrontier.Foundations.LinearAlgebra.Matrix.ChebotarevDFT.TaoUncertainty`:
-  `Matrix.zmodDFT`, `Matrix.abelianDFT`, Tao's `p + 1` prime uncertainty inequality, bijective
-  support attainment and scalar uniqueness (`Matrix.HasExactZModDFTSupport`), and the explicit
-  `𝔽_8` characteristic-`2` counterexample at `p = 7` (`Matrix.IsCharTwoSevenCounterexample`).
+  `Cslib.ForMathlib.Matrix.zmodDFT`, `Cslib.ForMathlib.Matrix.abelianDFT`, Tao's `p + 1` prime
+  uncertainty inequality, bijective
+  support attainment and scalar uniqueness (`Cslib.ForMathlib.Matrix.HasExactZModDFTSupport`), and
+  the explicit
+  `𝔽_8` characteristic-`2` counterexample at `p = 7`
+  (`Cslib.ForMathlib.Matrix.IsCharTwoSevenCounterexample`).
 * `CslibFrontier.Foundations.LinearAlgebra.Matrix.ChebotarevDFT.MeshulamBound`:
-  arithmetic properties of `Matrix.meshulamBound`, Donoho–Stark product bound, prime-quotient
+  arithmetic properties of `Cslib.ForMathlib.Matrix.meshulamBound`, Donoho–Stark product bound,
+  prime-quotient
   inductive step, prime-step minimizers, and divisor peeling across product orders.
 * `CslibFrontier.Foundations.LinearAlgebra.Matrix.ChebotarevDFT.MeshulamUncertainty`:
   Meshulam's finite-abelian-group uncertainty lower bound, exact attainment for all `1 ≤ k ≤ n`,

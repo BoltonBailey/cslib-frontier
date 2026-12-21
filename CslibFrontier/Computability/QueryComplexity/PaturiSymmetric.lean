@@ -29,7 +29,7 @@ Hamming-weight transition of `f`'s profile `a` to the boundary `{0, n}`.
 
 The underlying pure `ℝ[X]` analysis—Coppersmith–Rivlin global bounds, generalized interior
 Ehlich–Zeller boundedness, and the interior derivative-degree inequality
-`Polynomial.mul_mul_sq_le_of_deriv_at_interior`—lives in
+`Cslib.ForMathlib.Polynomial.mul_mul_sq_le_of_deriv_at_interior`—lives in
 `CslibFrontier.Foundations.Analysis.CoppersmithRivlin`, while the one-sided Fejér-bump
 interpolant (`leftBumpPoly`, `natDegree_leftBumpPoly_le`, `leftBumpPoly_error_le`) lives in
 `CslibFrontier.Computability.QueryComplexity.PaturiSymmetric.Basic`.
@@ -62,6 +62,7 @@ namespace Cslib.QueryComplexity.PaturiSymmetric
 
 open scoped BigOperators NNReal
 open Finset Polynomial Real
+open Cslib.ForMathlib.Polynomial (mul_mul_sq_le_of_deriv_at_interior)
 open Cslib.BitString
 
 /-! ### Section 1: Minsky–Papert Symmetrization Bridges -/
@@ -173,7 +174,7 @@ public theorem paturi_approxDegree_lower_bound {n : ℕ} {f : BooleanFunction n}
   obtain ⟨ξ, hξ, hslope⟩ := exists_deriv_eq_slope (fun x => q.eval x)
     (by linarith : (j : ℝ) < (j : ℝ) + 1)
     (by fun_prop : Differentiable ℝ (fun x => q.eval x)).continuous.continuousOn (by fun_prop)
-  linarith only [Polynomial.mul_mul_sq_le_of_deriv_at_interior (k := Γ) (ξ := ξ) hq_deg
+  linarith only [mul_mul_sq_le_of_deriv_at_interior (k := Γ) (ξ := ξ) hq_deg
     (by linarith : 0 ≤ 1 - 2 * (ε : ℝ)) (by linarith [ε.coe_nonneg]) hB
     ⟨by cast_linarith only [hξ.1, show Γ ≤ j + 1 by omega],
      by cast_linarith only [hξ.2, show j + Γ ≤ n by omega]⟩

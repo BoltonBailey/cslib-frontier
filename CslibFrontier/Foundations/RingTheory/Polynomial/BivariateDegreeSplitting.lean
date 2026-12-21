@@ -23,7 +23,9 @@ replace the degree bound of a Reed–Solomon word by two separate degree bounds.
 
 public section
 
-namespace Polynomial
+open Polynomial
+
+namespace Cslib.ForMathlib.Polynomial
 
 open scoped Polynomial.Bivariate
 
@@ -125,4 +127,4 @@ theorem existsUnique_eval_eq_of_natDegree_pos {q : F[X]} (hq : 0 < q.natDegree)
   have hz : (R - Q).eval q = 0 := by rw [eval_sub, hR.1, heval, sub_self]
   exact (eval_ne_zero_and_natDegree_div hq _ (sub_ne_zero.mpr hne) hbound).1 hz
 
-end Polynomial
+end Cslib.ForMathlib.Polynomial

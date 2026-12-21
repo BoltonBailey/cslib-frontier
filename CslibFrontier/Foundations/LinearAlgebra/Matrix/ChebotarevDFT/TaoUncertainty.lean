@@ -27,28 +27,33 @@ import Mathlib.Tactic.LinearCombination
 # Tao's prime-order Fourier uncertainty principle and characteristic-2 counterexample
 
 Purely algebraic formalization (without `Real` or `Complex`) of the cyclic and finite-abelian
-discrete Fourier transforms `Matrix.zmodDFT` and `Matrix.abelianDFT`, Tao's `p + 1` uncertainty
+discrete Fourier transforms `Cslib.ForMathlib.Matrix.zmodDFT` and
+`Cslib.ForMathlib.Matrix.abelianDFT`, Tao's `p + 1` uncertainty
 principle for cyclic groups of prime order over characteristic zero (including exact bijective
 support attainment and scalar uniqueness), and an explicit `𝔽_8` counterexample showing failure of
 both Chebotarev's theorem and Tao's uncertainty bound at `p = 7` in characteristic `2`.
 
 ## Main definitions
 
-* `Matrix.zmodDFT`: discrete Fourier transform on `ZMod n` associated with `ζ`.
-* `Matrix.abelianDFT`: discrete Fourier transform on a finite abelian product
+* `Cslib.ForMathlib.Matrix.zmodDFT`: discrete Fourier transform on `ZMod n` associated with `ζ`.
+* `Cslib.ForMathlib.Matrix.abelianDFT`: discrete Fourier transform on a finite abelian product
   `∀ t : Fin r, ZMod (ns t)`.
-* `Matrix.HasExactZModDFTSupport`: `Prop`-valued structure certifying exact time and frequency
+* `Cslib.ForMathlib.Matrix.HasExactZModDFTSupport`: `Prop`-valued structure certifying exact time
+  and frequency
   supports `A, B` together with one-dimensional scalar uniqueness.
-* `Matrix.IsCharTwoSevenCounterexample`: `Prop`-valued structure packaging a characteristic-`2`
+* `Cslib.ForMathlib.Matrix.IsCharTwoSevenCounterexample`: `Prop`-valued structure packaging a
+  characteristic-`2`
   order-`8` field counterexample to Chebotarev's theorem and Tao's `p + 1` bound at `p = 7`.
 
 ## Main results
 
-* `Matrix.tao_prime_uncertainty`: over characteristic-zero fields, every nonzero `f : ZMod p → K`
+* `Cslib.ForMathlib.Matrix.tao_prime_uncertainty`: over characteristic-zero fields, every nonzero
+  `f : ZMod p → K`
   satisfies `p + 1 ≤ |supp(f)| + |supp(zmodDFT ζ f)|`.
-* `Matrix.tao_exists_exact_support_and_unique`: exact bijective support attainment and scalar
+* `Cslib.ForMathlib.Matrix.tao_exists_exact_support_and_unique`: exact bijective support attainment
+  and scalar
   uniqueness for every nonempty `A, B ⊆ ZMod p` with `A.card + B.card = p + 1`.
-* `Matrix.exists_charTwo_rootDFTMatrix_seven_counterexample`: explicit failure over
+* `Cslib.ForMathlib.Matrix.exists_charTwo_rootDFTMatrix_seven_counterexample`: explicit failure over
   `𝔽_8 = 𝔽_2[X] / (X ^ 3 + X + 1)` with `|supp(f)| = 3` and `|supp(zmodDFT ζ f)| = 4`.
 
 ## Implementation notes
@@ -57,7 +62,8 @@ both Chebotarev's theorem and Tao's uncertainty bound at `p = 7` in characterist
   packaged as `Prop`-valued `structure`s (`HasExactZModDFTSupport` and
   `IsCharTwoSevenCounterexample`), eliminating inline `letI` bindings and positional `.2.1`
   projection chains at call sites.
-* `Matrix.zmodDFT` and `Matrix.abelianDFT` are defined over an arbitrary commutative ring `R` so
+* `Cslib.ForMathlib.Matrix.zmodDFT` and `Cslib.ForMathlib.Matrix.abelianDFT` are defined over an
+  arbitrary commutative ring `R` so
   characteristic-zero and positive-characteristic theorems share one definition.
 
 ## References
@@ -70,8 +76,9 @@ assert_not_exists Real
 
 public section
 
-namespace Matrix
+namespace Cslib.ForMathlib.Matrix
 
+open _root_.Matrix
 open scoped BigOperators
 
 section Definitions
@@ -413,4 +420,4 @@ theorem exists_charTwo_rootDFTMatrix_seven_counterexample :
 
 end CharTwoCounterexample
 
-end Matrix
+end Cslib.ForMathlib.Matrix

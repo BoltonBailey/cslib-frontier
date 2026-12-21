@@ -33,18 +33,22 @@ import Mathlib.Analysis.Complex.ExponentialBounds
 This module refines the Sylvester–Hadamard non-rigidity analysis of `AlmanWilliams.lean`, proves an
 exact characteristic-zero central-slice overlap-polynomial barrier, and extends polynomial-band
 non-rigidity to Kronecker powers of `q × q` discrete Fourier transform (DFT) matrices
-`Matrix.kroneckerDFTMatrix` for arbitrary integers `q ≥ 2` (both prime and composite), complementing
+`Cslib.ForMathlib.Matrix.kroneckerDFTMatrix` for arbitrary integers `q ≥ 2` (both prime and
+composite), complementing
 the polynomial-method non-rigidity line for structured bilinear and group-indexed matrices in
 [AlmanWilliams2017] and [DvirEdelman2019]:
 
 * **Explicit `Θ(ε² / log²(1 / ε))` Sylvester–Hadamard rank drop:**
-  `Matrix.explicitAlmanWilliamsDrop ε` scales as `Θ(ε² / log²(1 / ε))` as `ε → 0⁺` above an
-  explicit finite dimension threshold `Matrix.explicitAlmanWilliamsThreshold ε`. This upgrades the
+  `Cslib.ForMathlib.Matrix.explicitAlmanWilliamsDrop ε` scales as `Θ(ε² / log²(1 / ε))` as `ε → 0⁺`
+  above an
+  explicit finite dimension threshold `Cslib.ForMathlib.Matrix.explicitAlmanWilliamsThreshold ε`.
+  This upgrades the
   `Θ(ε⁴)` exponent of `Matrix.almanWilliamsRankDrop` in `AlmanWilliams.lean`, while remaining **one
   `log (1 / ε)` factor weaker** than the `Θ(ε² / log (1 / ε))` exponent of [AlmanWilliams2017].
 * **Small-bandwidth / subpolynomial-regime rigidity upper bounds:** In both
-  `Matrix.rigidity_sylvesterHadamard_subpoly_le` and
-  `Matrix.rigidity_kroneckerDFTMatrix_subpoly_le`, any **fixed** constant `τ > 0` yields polynomial
+  `Cslib.ForMathlib.Matrix.rigidity_sylvesterHadamard_subpoly_le` and
+  `Cslib.ForMathlib.Matrix.rigidity_kroneckerDFTMatrix_subpoly_le`, any **fixed** constant `τ > 0`
+  yields polynomial
   rank `N ^ {Θ(τ log (1 / τ))}` in the matrix side `N`, whereas instantiating a decaying schedule
   `τ = τ(n) → 0` with `ω(1 / √n) ≤ τ(n) ≤ o(1)` achieves subpolynomial rank `N ^ {o(1)}` with
   vanishing error density `O(exp (-Ω(τ(n)² n))) = o(1)` (for example, subexponential
@@ -60,33 +64,46 @@ the polynomial-method non-rigidity line for structured bilinear and group-indexe
 
 ## Main definitions
 
-* `Matrix.explicitAlmanWilliamsEta`: explicit overlap-band width parameter `Θ(ε / log (1 / ε))`.
-* `Matrix.explicitAlmanWilliamsDrop`: explicit positive rank-drop exponent `Θ(ε² / log²(1 / ε))`
+* `Cslib.ForMathlib.Matrix.explicitAlmanWilliamsEta`: explicit overlap-band width parameter
+  `Θ(ε / log (1 / ε))`.
+* `Cslib.ForMathlib.Matrix.explicitAlmanWilliamsDrop`: explicit positive rank-drop exponent
+  `Θ(ε² / log²(1 / ε))`
   (improving `Matrix.almanWilliamsRankDrop`'s `Θ(ε⁴)`, one `log (1 / ε)` factor below
   [AlmanWilliams2017]'s `Θ(ε² / log (1 / ε))`).
-* `Matrix.explicitAlmanWilliamsThreshold`: explicit finite dimension threshold `N(ε)`.
-* `Matrix.kroneckerDFTMatrix`: the `q ^ n × q ^ n` Kronecker-power DFT matrix with `(x, y)`-entry
+* `Cslib.ForMathlib.Matrix.explicitAlmanWilliamsThreshold`: explicit finite dimension threshold
+  `N(ε)`.
+* `Cslib.ForMathlib.Matrix.kroneckerDFTMatrix`: the `q ^ n × q ^ n` Kronecker-power DFT matrix with
+  `(x, y)`-entry
   `ζ ^ (∑ i, x i * y i)`.
 
 ## Main results
 
-* `Matrix.explicitAlmanWilliamsDrop_pos`: `0 < explicitAlmanWilliamsDrop ε < 1 / 2` for `ε > 0`.
-* `Matrix.exists_rank_le_sylvesterHadamard_explicit_row_edits`: explicit-threshold per-row low-rank
+* `Cslib.ForMathlib.Matrix.explicitAlmanWilliamsDrop_pos`: `0 < explicitAlmanWilliamsDrop ε < 1 / 2`
+  for `ε > 0`.
+* `Cslib.ForMathlib.Matrix.exists_rank_le_sylvesterHadamard_explicit_row_edits`: explicit-threshold
+  per-row low-rank
   approximation and rigidity bound for `Matrix.sylvesterHadamard` with `Θ(ε² / log²(1 / ε))` rank
   drop `explicitAlmanWilliamsDrop ε` over any field.
-* `Matrix.rigidity_sylvesterHadamard_subpoly_le`: binary-entropy rank and rigidity upper bound for
+* `Cslib.ForMathlib.Matrix.rigidity_sylvesterHadamard_subpoly_le`: binary-entropy rank and rigidity
+  upper bound for
   `Matrix.sylvesterHadamard` (polynomial rank `N ^ {Θ(τ log (1 / τ))}` at fixed `τ`, subpolynomial
   rank `N ^ {o(1)}` as `τ(n) → 0`).
-* `Matrix.walsh_centralSlice_poly_row_errors_ge`: exact lower bound on central-slice row errors for
+* `Cslib.ForMathlib.Matrix.walsh_centralSlice_poly_row_errors_ge`: exact lower bound on
+  central-slice row errors for
   any univariate overlap polynomial over a field of characteristic zero.
-* `Matrix.rank_kroneckerDFTMatrix_eq`: `Matrix.kroneckerDFTMatrix K q ζ n` has full rank `q ^ n`
+* `Cslib.ForMathlib.Matrix.rank_kroneckerDFTMatrix_eq`:
+  `Cslib.ForMathlib.Matrix.kroneckerDFTMatrix K q ζ n` has full rank `q ^ n`
   whenever `IsPrimitiveRoot ζ q` and `(q : K) ≠ 0`.
-* `Matrix.exists_rank_le_kroneckerDFTMatrix_band`: polynomial-method low-rank band approximation
-  for `Matrix.kroneckerDFTMatrix` over any field and any `q ≥ 2`.
-* `Matrix.exists_rank_le_kroneckerDFTMatrix_expDrop`: exponential rank-drop and per-row error
-  approximation for `Matrix.kroneckerDFTMatrix` for all `q ≥ 2` and `n : ℕ`.
-* `Matrix.rigidity_kroneckerDFTMatrix_subpoly_le`: `q`-ary entropy rank and rigidity upper bound
-  for `Matrix.kroneckerDFTMatrix` for all `q ≥ 2` (polynomial rank at fixed `τ`, subpolynomial rank
+* `Cslib.ForMathlib.Matrix.exists_rank_le_kroneckerDFTMatrix_band`: polynomial-method low-rank band
+  approximation
+  for `Cslib.ForMathlib.Matrix.kroneckerDFTMatrix` over any field and any `q ≥ 2`.
+* `Cslib.ForMathlib.Matrix.exists_rank_le_kroneckerDFTMatrix_expDrop`: exponential rank-drop and
+  per-row error
+  approximation for `Cslib.ForMathlib.Matrix.kroneckerDFTMatrix` for all `q ≥ 2` and `n : ℕ`.
+* `Cslib.ForMathlib.Matrix.rigidity_kroneckerDFTMatrix_subpoly_le`: `q`-ary entropy rank and
+  rigidity upper bound
+  for `Cslib.ForMathlib.Matrix.kroneckerDFTMatrix` for all `q ≥ 2` (polynomial rank at fixed `τ`,
+  subpolynomial rank
   `N ^ {o(1)}` as `τ(n) → 0`).
 
 ## References
@@ -100,10 +117,10 @@ the polynomial-method non-rigidity line for structured bilinear and group-indexe
 
 public section
 
-open Finset
+open Finset Matrix
 open scoped BigOperators
 
-namespace Matrix
+namespace Cslib.ForMathlib.Matrix
 
 /-- Explicit overlap-band width parameter `η(ε) = Θ(ε / log (1 / ε))` for the explicit-threshold
 `Θ(ε² / log²(1 / ε))` Alman–Williams construction on `Matrix.sylvesterHadamard`. -/
@@ -119,7 +136,7 @@ while remaining one `log (1 / ε)` factor weaker than the `Θ(ε² / log (1 / ε
   (explicitAlmanWilliamsEta ε) ^ 2 / (16 * Real.log 2)
 
 /-- Explicit finite dimension threshold `N(ε)` above which
-`Matrix.exists_rank_le_sylvesterHadamard_explicit_row_edits` holds. -/
+`Cslib.ForMathlib.Matrix.exists_rank_le_sylvesterHadamard_explicit_row_edits` holds. -/
 @[expose] noncomputable def explicitAlmanWilliamsThreshold (ε : ℝ) : ℕ :=
   ⌈16 * Real.log 5 / (explicitAlmanWilliamsEta ε) ^ 2⌉₊
 
@@ -129,7 +146,7 @@ while remaining one `log (1 / ε)` factor weaker than the `Θ(ε² / log (1 / ε
     Matrix (Fin n → Fin q) (Fin n → Fin q) K :=
   Matrix.of fun x y => ζ ^ (∑ i : Fin n, (x i).val * (y i).val)
 
-/-- Entry unfolding lemma for `Matrix.kroneckerDFTMatrix`. -/
+/-- Entry unfolding lemma for `Cslib.ForMathlib.Matrix.kroneckerDFTMatrix`. -/
 @[simp]
 theorem kroneckerDFTMatrix_apply (K : Type*) [CommRing K] (q : ℕ) (ζ : K) (n : ℕ)
     (x y : Fin n → Fin q) :
@@ -168,7 +185,8 @@ private theorem explicitAlmanWilliamsEta_bounds {ε : ℝ} (hε : 0 < ε) :
   rw [div_le_iff₀ (by positivity : 0 < 16 * Real.log (8 / e₀))]
   nlinarith
 
-/-- The `Θ(ε² / log²(1 / ε))` rank-drop exponent `Matrix.explicitAlmanWilliamsDrop ε` lies strictly
+/-- The `Θ(ε² / log²(1 / ε))` rank-drop exponent
+`Cslib.ForMathlib.Matrix.explicitAlmanWilliamsDrop ε` lies strictly
 between `0` and `1 / 2` for every `ε > 0`. -/
 theorem explicitAlmanWilliamsDrop_pos {ε : ℝ} (hε : 0 < ε) :
     0 < explicitAlmanWilliamsDrop ε ∧ explicitAlmanWilliamsDrop ε < 1 / 2 := by
@@ -687,7 +705,8 @@ private theorem primitiveRoot_sum_pow_eq_ite {K : Type*} [Field K] {q : ℕ} {ζ
     exact (mul_eq_zero.mp hgeom).resolve_right (sub_ne_zero.mpr hne1)
 
 /-- When `ζ` is a primitive `q`-th root of unity in a field `K` in which `(q : K) ≠ 0`, the
-`q ^ n × q ^ n` Kronecker-power DFT matrix `Matrix.kroneckerDFTMatrix K q ζ n` has full rank
+`q ^ n × q ^ n` Kronecker-power DFT matrix `Cslib.ForMathlib.Matrix.kroneckerDFTMatrix K q ζ n` has
+full rank
 `q ^ n`. -/
 theorem rank_kroneckerDFTMatrix_eq (K : Type*) [Field K] {q : ℕ} {ζ : K}
     (hζ : IsPrimitiveRoot ζ q) (hqK : (q : K) ≠ 0) (n : ℕ) :
@@ -985,7 +1004,8 @@ private theorem dftBand_col_mem_span {K : Type*} [Field K] {q n : ℕ} (hq : 2 �
 /-- **Polynomial-method band approximation for Kronecker DFT matrices** ([AlmanWilliams2017],
 [DvirEdelman2019]): over any field `K`, for any `q ≥ 2`, `ζ ^ q = 1`, and bands `[k r, k r + t r)`
 on the nonzero residue counts `z_r(x, y) = #{i | (x_i * y_i) % q = r + 1}`, there is a matrix `A`
-agreeing with `Matrix.kroneckerDFTMatrix K q ζ n` on all on-band pairs `(x, y)` with rank at most
+agreeing with `Cslib.ForMathlib.Matrix.kroneckerDFTMatrix K q ζ n` on all on-band pairs `(x, y)`
+with rank at most
 the number of length-`n` words of Hamming weight at most `∑ r, (t r - 1)` over an alphabet of size
 `q`. -/
 theorem exists_rank_le_kroneckerDFTMatrix_band (K : Type*) [Field K] {q n : ℕ} (hq : 2 ≤ q)
@@ -1512,7 +1532,8 @@ open Classical in
 /-- **Exponential rank-drop approximation for Kronecker DFT matrices** ([AlmanWilliams2017],
 [DvirEdelman2019]): over any field `K`, for every integer `q ≥ 2` (prime or composite), `n : ℕ`, and
 `ζ ^ q = 1`, there exists a matrix `B` of rank at most
-`(2 * q + 1) * q ^ n * exp (-n / (32 * q ^ 6))` differing from `Matrix.kroneckerDFTMatrix K q ζ n`
+`(2 * q + 1) * q ^ n * exp (-n / (32 * q ^ 6))` differing from
+`Cslib.ForMathlib.Matrix.kroneckerDFTMatrix K q ζ n`
 in at most `(q - 1) * q ^ n * exp (-n / (32 * q ^ 4))` entries in every row (becoming strictly
 `< q ^ n` in both rank and per-row edits once `32 * q ^ 6 * log (2 * q + 1) < n`). -/
 theorem exists_rank_le_kroneckerDFTMatrix_expDrop (K : Type*) [Field K] {q n : ℕ} (hq : 2 ≤ q)
@@ -1796,5 +1817,5 @@ theorem rigidity_kroneckerDFTMatrix_subpoly_le (K : Type*) [Field K] {q n : ℕ}
     (kroneckerDFT_subpoly_total_diff_le (kroneckerDFTMatrix K q ζ n) A bad (by positivity)
       hbad_bound hgood_row)
 
-end Matrix
+end Cslib.ForMathlib.Matrix
 end

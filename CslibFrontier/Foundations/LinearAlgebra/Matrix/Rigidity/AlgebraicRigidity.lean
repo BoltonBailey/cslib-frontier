@@ -37,14 +37,18 @@ and `ℂ` consuming Valiant's logarithmic-depth linear-circuit criterion
    square-root products `T ↦ ∏ i ∈ T, √(p i)` are linearly independent over `ℚ` in `ℝ` (and hence
    in any extension field `K` with `[Algebra ℝ K]`, including `ℂ`), proved elementarily via
    explicit basis sign-flip automorphisms and `p`-adic valuation parity.
-2. **Lokam's quadratic rigidity lower bound (`Matrix.le_rigidity_sqrtPrimeMatrix`, [Lokam2006]):**
-   For the `n × n` matrix `Matrix.sqrtPrimeMatrix K n` with `(i, j)`-entry `√(p_{i n + j})` over
+2. **Lokam's quadratic rigidity lower bound (`Cslib.ForMathlib.Matrix.le_rigidity_sqrtPrimeMatrix`,
+   [Lokam2006]):**
+   For the `n × n` matrix `Cslib.ForMathlib.Matrix.sqrtPrimeMatrix K n` with `(i, j)`-entry
+   `√(p_{i n + j})` over
    any field `K` with `[Algebra ℝ K]` (in particular `ℝ` and `ℂ`),
-   `n ^ 2 - 16 * n * r ≤ (Matrix.sqrtPrimeMatrix K n).rigidity r` for every `n, r : ℕ`.
+   `n ^ 2 - 16 * n * r ≤ (Cslib.ForMathlib.Matrix.sqrtPrimeMatrix K n).rigidity r` for every
+   `n, r : ℕ`.
    The proof uses elementary bihomogeneous monomial counting over `ℚ[X, Y]` (`d = n r`,
    `((2 d - 1).choose d) ^ 2 ≤ 2 ^ (4 d - 4) < 16 ^ d ≤ (16 d).choose d`) and rank-nullity to
    derive a contradiction with Besicovitch's theorem.
-3. **Exact transcendental rigidity (`Matrix.rigidity_eq_sq_sub_of_algebraicIndependent`,
+3. **Exact transcendental rigidity
+   (`Cslib.ForMathlib.Matrix.rigidity_eq_sq_sub_of_algebraicIndependent`,
    [Valiant1977]; [Lokam2009]):** If the `n ^ 2` entries of
    `X : Matrix (Fin n) (Fin n) L` are algebraically independent over a subfield `K`, then
    `X.rigidity r = (n - r) ^ 2` for every `r : ℕ` (matching `Matrix.rigidity_le_sq_sub`
@@ -55,11 +59,12 @@ and `ℂ` consuming Valiant's logarithmic-depth linear-circuit criterion
    `Computes.mul_log_log_lt_size` at `e = 32, k = 2` yields
    `n * (Nat.log 2 (Nat.log 2 n) + 1) < 64 * (Nat.log 2 (4 * C) + 1) * c.size` for every `16 ≤ n`,
    `1 ≤ C`, and every fan-in-`2` affine or polynomial circuit over `ℝ` or `ℂ` of depth
-   `≤ C * Nat.log 2 n` computing `Matrix.sqrtPrimeMatrix K n`.
+   `≤ C * Nat.log 2 n` computing `Cslib.ForMathlib.Matrix.sqrtPrimeMatrix K n`.
 
 ## Scope
 
-`Matrix.sqrtPrimeMatrix K n` is `noncomputable` (defined via `Real.sqrt` and `Nat.nth`) and has
+`Cslib.ForMathlib.Matrix.sqrtPrimeMatrix K n` is `noncomputable` (defined via `Real.sqrt` and
+`Nat.nth`) and has
 irrational algebraic entries (unbounded rational bit complexity); this module formalizes Lokam's
 quadratic rigidity and an explicit-entry unconditional `Ω(n log log n)` linear-circuit lower bound
 over `ℝ` and `ℂ` (and any `[Algebra ℝ K]`), and does not resolve
@@ -68,19 +73,22 @@ finite fields or `ℚ`.
 
 ## Main definitions
 
-* `Matrix.sqrtPrimeMatrix`: the `n × n` matrix with `(i, j)`-entry `√(p_{i n + j})` (with entry
-  unfolding lemma `Matrix.sqrtPrimeMatrix_apply`).
+* `Cslib.ForMathlib.Matrix.sqrtPrimeMatrix`: the `n × n` matrix with `(i, j)`-entry `√(p_{i n + j})`
+  (with entry
+  unfolding lemma `Cslib.ForMathlib.Matrix.sqrtPrimeMatrix_apply`).
 
 ## Main results
 
 * `Cslib.linearIndependent_prod_sqrt_primes`: Besicovitch's theorem on `ℚ`-linear independence of
   square-root products of distinct primes.
-* `Matrix.le_rigidity_sqrtPrimeMatrix`: `n ^ 2 - 16 * n * r ≤ (sqrtPrimeMatrix K n).rigidity r`.
-* `Matrix.rigidity_eq_sq_sub_of_algebraicIndependent`: `X.rigidity r = (n - r) ^ 2`.
+* `Cslib.ForMathlib.Matrix.le_rigidity_sqrtPrimeMatrix`:
+  `n ^ 2 - 16 * n * r ≤ (sqrtPrimeMatrix K n).rigidity r`.
+* `Cslib.ForMathlib.Matrix.rigidity_eq_sq_sub_of_algebraicIndependent`:
+  `X.rigidity r = (n - r) ^ 2`.
 * `Cslib.Circuits.mul_log_log_lt_size_sqrtPrimeMatrix`,
   `Cslib.Circuits.mul_log_log_lt_size_sqrtPrimeMatrix_of_isPolynomial`: unconditional
   `Ω(n log log n)` logarithmic-depth affine and polynomial circuit lower bounds for
-  `Matrix.sqrtPrimeMatrix K n`.
+  `Cslib.ForMathlib.Matrix.sqrtPrimeMatrix K n`.
 
 ## References
 
@@ -408,7 +416,9 @@ end Cslib
 
 /-! ### Section 2: Lokam's quadratic rigidity lower bound for `√(p_{ij})` -/
 
-namespace Matrix
+namespace Cslib.ForMathlib.Matrix
+
+open _root_.Matrix
 
 /-- The `n × n` matrix of square roots of the first `n ^ 2` distinct primes, embedded into any
 `ℝ`-algebra `K` (in particular `ℝ` and `ℂ`) ([Lokam2006]; [Lokam2009], Section 2.4). -/
@@ -416,7 +426,7 @@ noncomputable def sqrtPrimeMatrix (K : Type*) [Semiring K] [Algebra ℝ K] (n : 
     Matrix (Fin n) (Fin n) K :=
   Matrix.of fun i j => algebraMap ℝ K (Real.sqrt (Nat.nth Nat.Prime (i.val * n + j.val)))
 
-/-- Entry unfolding lemma for `Matrix.sqrtPrimeMatrix`. -/
+/-- Entry unfolding lemma for `Cslib.ForMathlib.Matrix.sqrtPrimeMatrix`. -/
 theorem sqrtPrimeMatrix_apply (K : Type*) [Semiring K] [Algebra ℝ K] (n : ℕ) (i j : Fin n) :
     sqrtPrimeMatrix K n i j =
       algebraMap ℝ K (Real.sqrt (Nat.nth Nat.Prime (i.val * n + j.val))) := by
@@ -594,9 +604,11 @@ private theorem eq_zero_of_sum_prod_sqrtPrimeMatrix_eq_zero {K : Type*} [Field K
   ext i
   exact linearIndependent_iff'.mp hli Finset.univ c hreal_zero i (Finset.mem_univ i)
 
-/-- **Lokam's quadratic rigidity lower bound for `Matrix.sqrtPrimeMatrix`** ([Lokam2006];
+/-- **Lokam's quadratic rigidity lower bound for `Cslib.ForMathlib.Matrix.sqrtPrimeMatrix`**
+([Lokam2006];
 [Lokam2009], Section 2.4): over any field `K` extending `ℝ` (in particular `ℝ` and `ℂ`),
-`n ^ 2 - 16 * n * r ≤ (Matrix.sqrtPrimeMatrix K n).rigidity r` for every `n, r : ℕ`. -/
+`n ^ 2 - 16 * n * r ≤ (Cslib.ForMathlib.Matrix.sqrtPrimeMatrix K n).rigidity r` for every
+`n, r : ℕ`. -/
 theorem le_rigidity_sqrtPrimeMatrix (K : Type*) [Field K] [Algebra ℝ K] (n r : ℕ) :
     n ^ 2 - 16 * n * r ≤ (sqrtPrimeMatrix K n).rigidity r := by
   classical
@@ -831,18 +843,19 @@ theorem rigidity_eq_sq_sub_of_algebraicIndependent {K L : Type*} [Field K] [Fiel
   have hident := mul_two_mul_sub_add_sq_sub n r hr
   omega
 
-end Matrix
+end Cslib.ForMathlib.Matrix
 
 /-! ### Section 4: Unconditional `Ω(n log log n)` consumer of `Arithmetic/Rigidity` -/
 
 namespace Cslib.Circuits
 
 open scoped Matrix
+open Cslib.ForMathlib.Matrix (sqrtPrimeMatrix le_rigidity_sqrtPrimeMatrix)
 
 private theorem sqrtPrimeMatrix_valiant_hyp (K : Type*) [Field K] [Algebra ℝ K]
     {n : ℕ} (hn : 16 ≤ n) :
-    n * 2 ^ (Nat.log 2 n / 2) < (Matrix.sqrtPrimeMatrix K n).rigidity (n / 32) := by
-  have hrig := Matrix.le_rigidity_sqrtPrimeMatrix K n (n / 32)
+    n * 2 ^ (Nat.log 2 n / 2) < (sqrtPrimeMatrix K n).rigidity (n / 32) := by
+  have hrig := le_rigidity_sqrtPrimeMatrix K n (n / 32)
   have hpow : (2 ^ (Nat.log 2 n / 2)) ^ 2 ≤ n := by
     rw [← pow_mul]
     exact (Nat.pow_le_pow_right two_pos (Nat.div_mul_le_self (Nat.log 2 n) 2)).trans
@@ -864,14 +877,15 @@ private theorem sqrtPrimeMatrix_valiant_hyp (K : Type*) [Field K] [Algebra ℝ K
   exact hstrict.trans_le (hhalf.trans hrig)
 
 /-- **Unconditional `Ω(n log log n)` logarithmic-depth affine circuit lower bound for
-`Matrix.sqrtPrimeMatrix`** ([Valiant1977], [Lokam2006]): over any field `K` extending
+`Cslib.ForMathlib.Matrix.sqrtPrimeMatrix`** ([Valiant1977], [Lokam2006]): over any field `K`
+extending
 `ℝ` (in particular `ℝ` and `ℂ`), for every `16 ≤ n` and `1 ≤ C`, every fan-in-`2` affine circuit of
-depth `≤ C * Nat.log 2 n` computing `Matrix.sqrtPrimeMatrix K n` has
+depth `≤ C * Nat.log 2 n` computing `Cslib.ForMathlib.Matrix.sqrtPrimeMatrix K n` has
 `n * (Nat.log 2 (Nat.log 2 n) + 1) < 64 * (Nat.log 2 (4 * C) + 1) * c.size`. -/
 theorem mul_log_log_lt_size_sqrtPrimeMatrix (K : Type*) [Field K] [Algebra ℝ K]
     {n C : ℕ} (hn : 16 ≤ n) (hC : 1 ≤ C)
     {c : Circuit (affineSignature K) n n}
-    (hc : c.Computes (affineInterpretation K) ((Matrix.sqrtPrimeMatrix K n) *ᵥ ·))
+    (hc : c.Computes (affineInterpretation K) ((sqrtPrimeMatrix K n) *ᵥ ·))
     (hfan : c.FanInAtMost 2) (hdepth : c.depth ≤ C * Nat.log 2 n) :
     n * (Nat.log 2 (Nat.log 2 n) + 1) < 64 * (Nat.log 2 (4 * C) + 1) * c.size := by
   have hlog : 2 * 2 ≤ Nat.log 2 n := by
@@ -883,12 +897,13 @@ theorem mul_log_log_lt_size_sqrtPrimeMatrix (K : Type*) [Field K] [Algebra ℝ K
   simpa [mul_comm, mul_left_comm, mul_assoc] using h
 
 /-- **Unconditional `Ω(n log log n)` logarithmic-depth polynomial circuit lower bound for
-`Matrix.sqrtPrimeMatrix`**: the same lower bound holds for every fan-in-`2` circuit with polynomial
+`Cslib.ForMathlib.Matrix.sqrtPrimeMatrix`**: the same lower bound holds for every fan-in-`2` circuit
+with polynomial
 gates (`+, ×`, constants) over any field `K` extending `ℝ`, by linearization. -/
 theorem mul_log_log_lt_size_sqrtPrimeMatrix_of_isPolynomial (K : Type*) [Field K] [Algebra ℝ K]
     {σ : Signature} {I : Interpretation σ K} (hI : I.IsPolynomial)
     {n C : ℕ} (hn : 16 ≤ n) (hC : 1 ≤ C) {c : Circuit σ n n}
-    (hc : c.Computes I ((Matrix.sqrtPrimeMatrix K n) *ᵥ ·))
+    (hc : c.Computes I ((sqrtPrimeMatrix K n) *ᵥ ·))
     (hfan : c.FanInAtMost 2) (hdepth : c.depth ≤ C * Nat.log 2 n) :
     n * (Nat.log 2 (Nat.log 2 n) + 1) < 64 * (Nat.log 2 (4 * C) + 1) * c.size := by
   have : Infinite K := Infinite.of_injective (algebraMap ℝ K) (RingHom.injective _)

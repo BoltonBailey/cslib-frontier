@@ -21,7 +21,7 @@ import Mathlib.Tactic.Ring
 # Meshulam's arithmetic uncertainty bound
 
 Purely arithmetic formalization of Meshulam's finite-abelian-group Fourier uncertainty bound
-function `Matrix.meshulamBound n k`, defined for `1 ≤ k < n` as
+function `Cslib.ForMathlib.Matrix.meshulamBound n k`, defined for `1 ≤ k < n` as
 `min { (n / d₂) * (d₂ / d₁ + 1 - k / d₁) | 1 ≤ d₁ ≤ k ≤ d₂ ≤ n, d₁ ∣ d₂, d₂ ∣ n }`.
 
 This module isolates all number-theoretic and divisor-peeling ingredients needed by
@@ -30,18 +30,24 @@ importing `Field`, `ZMod`, or `Matrix`.
 
 ## Main definitions
 
-* `Matrix.meshulamBound`: Meshulam's exact finite-abelian-group uncertainty bound function.
+* `Cslib.ForMathlib.Matrix.meshulamBound`: Meshulam's exact finite-abelian-group uncertainty bound
+  function.
 
 ## Main results
 
-* `Matrix.meshulamBound_prime`: for prime `p` and `1 ≤ k ≤ p`, `meshulamBound p k = p + 1 - k`.
-* `Matrix.meshulamBound_dvd`: for every divisor `d ∣ n` with `1 ≤ d`, `meshulamBound n d = n / d`.
-* `Matrix.le_mul_meshulamBound`: Donoho–Stark product lower bound `n ≤ k * meshulamBound n k`.
-* `Matrix.meshulamBound_step_le`: prime-quotient quadratic induction step
+* `Cslib.ForMathlib.Matrix.meshulamBound_prime`: for prime `p` and `1 ≤ k ≤ p`,
+  `meshulamBound p k = p + 1 - k`.
+* `Cslib.ForMathlib.Matrix.meshulamBound_dvd`: for every divisor `d ∣ n` with `1 ≤ d`,
+  `meshulamBound n d = n / d`.
+* `Cslib.ForMathlib.Matrix.le_mul_meshulamBound`: Donoho–Stark product lower bound
+  `n ≤ k * meshulamBound n k`.
+* `Cslib.ForMathlib.Matrix.meshulamBound_step_le`: prime-quotient quadratic induction step
   `meshulamBound (p * d) k ≤ meshulamBound d (min d (k / m)) * (p + 1 - m)`.
-* `Matrix.exists_prime_step_minimizer`: every value `meshulamBound n k` (`1 ≤ k < n`) is attained
+* `Cslib.ForMathlib.Matrix.exists_prime_step_minimizer`: every value `meshulamBound n k`
+  (`1 ≤ k < n`) is attained
   by a prime-ratio divisor pair `(d₁, p * d₁)` with `p` prime.
-* `Matrix.peel_prime_step_prod`: peels a prime-step divisor pair `p * d₁ ∣ ∏ t, ns t` into
+* `Cslib.ForMathlib.Matrix.peel_prime_step_prod`: peels a prime-step divisor pair
+  `p * d₁ ∣ ∏ t, ns t` into
   coordinatewise divisors `ds t ∣ ns t` with a coordinate satisfying `p * ds t₀ ∣ ns t₀`.
 
 ## Implementation notes
@@ -62,7 +68,7 @@ assert_not_exists Real
 
 public section
 
-namespace Matrix
+namespace Cslib.ForMathlib.Matrix
 
 open scoped BigOperators
 
@@ -610,4 +616,4 @@ theorem peel_prime_step_prod {r : ℕ} (ns : Fin r → ℕ)
 
 end PrimeStepMinimizerAndPeeling
 
-end Matrix
+end Cslib.ForMathlib.Matrix

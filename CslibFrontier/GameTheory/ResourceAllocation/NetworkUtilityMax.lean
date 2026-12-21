@@ -62,6 +62,7 @@ analysis (`NetworkUtilityMax.Lyapunov`), and wireline dual congestion control
 public section
 
 open Filter Matrix MeasureTheory Set
+open Cslib.ForMathlib.LinearMap (exists_kkt_of_forall_eventually_le)
 open scoped Topology
 
 namespace Cslib.GameTheory
@@ -322,7 +323,7 @@ theorem IsWirelessOptimum.exists_isWirelessKKT [Fintype R] [Fintype L] [Fintype 
     (hdiff : ∀ r, DifferentiableOn ℝ (W.utility r) (Ici 0)) :
     ∃ p : L → ℝ, W.IsWirelessKKT x f p := by
   classical
-  obtain ⟨μ, hμ0, hcs, hμ⟩ := W.constraintMap.exists_kkt_of_forall_eventually_le
+  obtain ⟨μ, hμ0, hcs, hμ⟩ := exists_kkt_of_forall_eventually_le W.constraintMap
     (g := Sum.elim (fun r => derivWithin (W.utility r) (Ici 0) (x r)) 0)
     (W.isWirelessFeasible_iff_constraintMap_le.1 hopt.1) fun d hd => by
       rw [← Sum.elim_comp_inl_inr d, sumElim_dotProduct_sumElim, zero_dotProduct, add_zero]

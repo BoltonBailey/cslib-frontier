@@ -25,10 +25,10 @@ radius orders the event probabilities. Integrating the radial weight over a tail
 
 public section
 
-open MeasureTheory Real Set Filter
+open MeasureTheory ProbabilityTheory Real Set Filter
 open scoped ENNReal Topology
 
-namespace ProbabilityTheory
+namespace Cslib.ForMathlib.ProbabilityTheory
 
 /-- The planar standard Gaussian density in polar coordinates, including the factor `r` from the
 Jacobian. -/
@@ -145,4 +145,4 @@ theorem measureReal_prod_gaussianReal_le_of_polarAngularLength_le
   unfold planarGaussianRadialWeight
   positivity
 
-end ProbabilityTheory
+end Cslib.ForMathlib.ProbabilityTheory

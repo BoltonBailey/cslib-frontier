@@ -18,25 +18,29 @@ import Mathlib.Tactic.LinearCombination
 /-!
 # Glued determinants, and expanding a determinant along rows `λ • v + e`
 
-Let the rows and the columns of a square matrix fall into two groups. `Matrix.glue rg cg N₁ N₂`
+Let the rows and the columns of a square matrix fall into two groups.
+`Cslib.ForMathlib.Matrix.glue rg cg N₁ N₂`
 has the entries of `N₁` where both the row and the column are in the first group, those of `N₂`
 where both are in the second, and `0` elsewhere. Its determinant is `0` unless the two first groups
-have the same size (`Matrix.det_glue_eq_zero_of_card_ne`), and in general it is a product of a
-function of `N₁` and a function of `N₂` (`Matrix.exists_det_glue_eq_mul`).
+have the same size (`Cslib.ForMathlib.Matrix.det_glue_eq_zero_of_card_ne`), and in general it is a
+product of a
+function of `N₁` and a function of `N₂` (`Cslib.ForMathlib.Matrix.exists_det_glue_eq_mul`).
 
 A determinant whose rows indexed by `m` are `l r • v r + e r` is the sum over the sets `T` of these
 rows of `∏_{r ∈ T} l r` times the determinant with the rows `v r` for `r ∈ T` and `e r` otherwise
-(`Matrix.det_sumElim_smul_add`), by multilinearity.
+(`Cslib.ForMathlib.Matrix.det_sumElim_smul_add`), by multilinearity.
 
 ## Main definitions
 
-* `Matrix.glue`: the matrix glued from two blocks.
+* `Cslib.ForMathlib.Matrix.glue`: the matrix glued from two blocks.
 
 ## Main results
 
-* `Matrix.det_glue_eq_zero_of_card_ne`, `Matrix.exists_det_glue_eq_mul`.
-* `Matrix.det_sumElim_smul_add`.
-* `Matrix.dvd_det_sub`: matrices that are congruent modulo `d` entrywise have congruent
+* `Cslib.ForMathlib.Matrix.det_glue_eq_zero_of_card_ne`,
+  `Cslib.ForMathlib.Matrix.exists_det_glue_eq_mul`.
+* `Cslib.ForMathlib.Matrix.det_sumElim_smul_add`.
+* `Cslib.ForMathlib.Matrix.dvd_det_sub`: matrices that are congruent modulo `d` entrywise have
+  congruent
   determinants.
 
 ## References
@@ -47,9 +51,9 @@ rows of `∏_{r ∈ T} l r` times the determinant with the rows `v r` for `r ∈
 
 public section
 
-namespace Matrix
+namespace Cslib.ForMathlib.Matrix
 
-open Finset
+open Finset _root_.Matrix
 
 section glue
 
@@ -171,4 +175,4 @@ theorem dvd_det_sub {R n : Type*} [CommRing R] [Fintype n] [DecidableEq n] (d : 
   simp only [RingHom.mapMatrix_apply, Matrix.map_apply, Ideal.Quotient.eq, Ideal.mem_span_singleton]
   exact h i j
 
-end Matrix
+end Cslib.ForMathlib.Matrix

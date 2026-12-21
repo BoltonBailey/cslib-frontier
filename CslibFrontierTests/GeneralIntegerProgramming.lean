@@ -16,6 +16,7 @@ import Mathlib.Tactic.FinCases
 set_option linter.privateModule false
 
 open Cslib.Complexity Matrix Mathlib.Tactic.Matrix
+open Cslib.ForMathlib.Matrix (exists_nonneg_int_mulVec_eq_le nonnegIntSolutionBound)
 
 -- Negative integer coordinates are admitted. Neither zero nor a Boolean assignment works.
 example : IntegerProgram.check (⟨1, [⟨[1], -2⟩, ⟨[-1], 3⟩]⟩, [-2]) = true := by

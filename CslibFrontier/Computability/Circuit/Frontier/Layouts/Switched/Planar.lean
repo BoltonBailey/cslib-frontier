@@ -38,6 +38,8 @@ Adapted from the MIT-licensed Lean 4 companion of [Gaspers2026]
 noncomputable section
 open scoped Real
 open MeasureTheory ProbabilityTheory Set
+open Cslib.ForMathlib.ProbabilityTheory
+  (measureReal_prod_gaussianReal_le_of_polarAngularLength_le polarAngularLength)
 
 namespace Cslib.Circuits.Frontier.Switched
 

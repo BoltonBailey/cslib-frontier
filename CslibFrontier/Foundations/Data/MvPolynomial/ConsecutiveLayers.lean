@@ -21,9 +21,11 @@ primitive shifts the binomial basis by one via Pascal’s recurrence.
 
 ## Main results
 
-* `MvPolynomial.totalDegree_esymm_le`: the `j`-th elementary symmetric polynomial has total degree
+* `Cslib.ForMathlib.MvPolynomial.totalDegree_esymm_le`: the `j`-th elementary symmetric polynomial
+  has total degree
   at most `j`.
-* `MvPolynomial.eval_esymm_indicator`: at the indicator of `x`, it evaluates to `x.card.choose j`.
+* `Cslib.ForMathlib.MvPolynomial.eval_esymm_indicator`: at the indicator of `x`, it evaluates to
+  `x.card.choose j`.
 * `Cslib.exists_multilinear_of_consecutive_weights` prescribes an integer at each weight in a
   band of width `t` with a multilinear polynomial of total degree at most `t - 1`.
 
@@ -34,9 +36,9 @@ primitive shifts the binomial basis by one via Pascal’s recurrence.
 
 public section
 
-namespace MvPolynomial
+namespace Cslib.ForMathlib.MvPolynomial
 
-open Finset
+open Finset _root_.MvPolynomial
 
 /-- The `j`-th elementary symmetric polynomial has total degree at most `j`. -/
 theorem totalDegree_esymm_le (σ R : Type*) [Fintype σ] [CommSemiring R] (j : ℕ) :
@@ -63,11 +65,12 @@ theorem eval_esymm_indicator {σ R : Type*} [Fintype σ] [DecidableEq σ] [CommS
   simp only [esymm, map_sum, eval_prod_X_indicator, ← sum_filter, filter_eq, sum_const,
     card_powersetCard, nsmul_eq_mul, mul_one]
 
-end MvPolynomial
+end Cslib.ForMathlib.MvPolynomial
 
 namespace Cslib
 
 open Finset MvPolynomial
+open Cslib.ForMathlib.MvPolynomial (totalDegree_esymm_le eval_esymm_indicator)
 
 /-- Pascal's recurrence makes a discrete primitive of the binomial basis integral. -/
 theorem exists_choose_interpolant (k t : ℕ) (value : ℕ → ℤ) :

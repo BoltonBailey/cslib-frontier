@@ -31,17 +31,19 @@ multipliers off by testing the identity on chosen directions `d`, never on matri
 
 ## Main results
 
-* `LinearMap.exists_kkt_of_forall_tight_le`: KKT multipliers from the linearized cone of the
+* `Cslib.ForMathlib.LinearMap.exists_kkt_of_forall_tight_le`: KKT multipliers from the linearized
+  cone of the
   constraints tight at a point.
-* `LinearMap.exists_kkt_of_forall_eventually_le`: KKT multipliers at a point of a polyhedron.
+* `Cslib.ForMathlib.LinearMap.exists_kkt_of_forall_eventually_le`: KKT multipliers at a point of a
+  polyhedron.
 -/
 
 public section
 
-open Filter Matrix Set
+open Filter LinearMap Matrix Set
 open scoped Topology
 
-namespace LinearMap
+namespace Cslib.ForMathlib.LinearMap
 
 variable {ι κ : Type*} [Fintype ι] [Fintype κ]
 
@@ -84,8 +86,8 @@ slackness `μ i * (A z i - b i) = 0` and `μ ⬝ᵥ A d = g ⬝ᵥ d` for every 
 theorem exists_kkt_of_forall_eventually_le (A : (κ → ℝ) →ₗ[ℝ] ι → ℝ) {b : ι → ℝ} {z g : κ → ℝ}
     (hz : A z ≤ b) (h : ∀ d, (∀ᶠ t in 𝓝[≥] (0 : ℝ), A (z + t • d) ≤ b) → g ⬝ᵥ d ≤ 0) :
     ∃ μ : ι → ℝ, 0 ≤ μ ∧ (∀ i, μ i * (A z i - b i) = 0) ∧ ∀ d, μ ⬝ᵥ A d = g ⬝ᵥ d :=
-  A.exists_kkt_of_forall_tight_le fun d hd => h d <| (eventually_all.2 fun i =>
+  exists_kkt_of_forall_tight_le A fun d hd => h d <| (eventually_all.2 fun i =>
     eventually_add_mul_le_nhdsGE (hz i) (hd i)).mono fun t ht => Pi.le_def.2 fun i => by
       simpa only [map_add, map_smul, Pi.add_apply, Pi.smul_apply, smul_eq_mul] using ht i
 
-end LinearMap
+end Cslib.ForMathlib.LinearMap

@@ -41,6 +41,7 @@ Proposition B.2 (`Separation.Curvature.Identity`).
 namespace Cslib.Circuits.Arithmetic.Separation.Curvature
 
 open Matrix Finset PowerSeries
+open Cslib.ForMathlib.PowerSeries (map_meixnerB map_meixnerC meixnerB meixnerC)
 
 /-- A word at a site: the tuples of row indices and of column indices. -/
 @[ext] structure Word (μ : ℕ) where

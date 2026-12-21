@@ -97,6 +97,10 @@ open scoped Matrix ComplexOrder InnerProductSpace
 
 namespace Cslib.ForMathlib.Matrix
 
+open Cslib.ForMathlib.Matrix.IsHermitian
+  (exists_ne_zero_re_inner_le_eigenvalues₀ exists_finrank_eq_le_re_inner
+    exists_ne_zero_eigenvalues₀_le_re_inner exists_finrank_eq_re_inner_le)
+
 section Basic
 
 variable {𝕜 : Type*} [RCLike 𝕜] {m n : Type*} [Fintype m] [Fintype n] [DecidableEq n]
@@ -184,7 +188,8 @@ private theorem singularValues_le_norm_toEuclideanLin_iff (A : Matrix m n 𝕜)
   exact (sq_le_sq₀ (mul_nonneg (singularValues_nonneg A k) (norm_nonneg v)) (norm_nonneg _)).symm
 
 /-- **Courant–Fischer–Weyl upper variational bound for singular values** (rectangular corollary
-via `Aᴴ * A` of `Matrix.IsHermitian.exists_ne_zero_re_inner_le_eigenvalues₀`, after [Weyl1912],
+via `Aᴴ * A` of `Cslib.ForMathlib.Matrix.IsHermitian.exists_ne_zero_re_inner_le_eigenvalues₀`, after
+[Weyl1912],
 § 1): every subspace `W` of dimension at least `k + 1` contains a nonzero vector `v` with
 `‖toEuclideanLin A v‖ ≤ singularValues A k * ‖v‖`. -/
 theorem exists_ne_zero_norm_toEuclideanLin_le_singularValues (A : Matrix m n 𝕜)
@@ -192,22 +197,24 @@ theorem exists_ne_zero_norm_toEuclideanLin_le_singularValues (A : Matrix m n �
     (hW : k.val + 1 ≤ Module.finrank 𝕜 W) :
     ∃ v ∈ W, v ≠ 0 ∧ ‖toEuclideanLin A v‖ ≤ singularValues A k * ‖v‖ := by
   obtain ⟨v, hvW, hne, hle⟩ :=
-    (isHermitian_conjTranspose_mul_self A).exists_ne_zero_re_inner_le_eigenvalues₀ k hW
+    exists_ne_zero_re_inner_le_eigenvalues₀ (isHermitian_conjTranspose_mul_self A) k hW
   exact ⟨v, hvW, hne, (norm_toEuclideanLin_le_iff A k v).mpr hle⟩
 
 /-- **Courant–Fischer–Weyl upper attainment for singular values** (rectangular corollary via
-`Aᴴ * A` of `Matrix.IsHermitian.exists_finrank_eq_le_re_inner`, after [Weyl1912], § 1): there
+`Aᴴ * A` of `Cslib.ForMathlib.Matrix.IsHermitian.exists_finrank_eq_le_re_inner`, after [Weyl1912], §
+1): there
 exists a subspace `W` of dimension `k + 1` on which every vector satisfies
 `singularValues A k * ‖v‖ ≤ ‖toEuclideanLin A v‖`. -/
 theorem exists_finrank_eq_le_norm_toEuclideanLin (A : Matrix m n 𝕜) (k : Fin (Fintype.card n)) :
     ∃ W : Submodule 𝕜 (EuclideanSpace 𝕜 n),
       Module.finrank 𝕜 W = k.val + 1 ∧
         ∀ v ∈ W, singularValues A k * ‖v‖ ≤ ‖toEuclideanLin A v‖ := by
-  obtain ⟨W, hdim, hge⟩ := (isHermitian_conjTranspose_mul_self A).exists_finrank_eq_le_re_inner k
+  obtain ⟨W, hdim, hge⟩ := exists_finrank_eq_le_re_inner (isHermitian_conjTranspose_mul_self A) k
   exact ⟨W, hdim, fun v hv => (singularValues_le_norm_toEuclideanLin_iff A k v).mpr (hge v hv)⟩
 
 /-- **Courant–Fischer–Weyl lower variational bound for singular values** (rectangular corollary
-via `Aᴴ * A` of `Matrix.IsHermitian.exists_ne_zero_eigenvalues₀_le_re_inner`, after [Weyl1912],
+via `Aᴴ * A` of `Cslib.ForMathlib.Matrix.IsHermitian.exists_ne_zero_eigenvalues₀_le_re_inner`, after
+[Weyl1912],
 § 1): every subspace `W` of dimension at least `Fintype.card n - k` contains a nonzero vector `v`
 with `singularValues A k * ‖v‖ ≤ ‖toEuclideanLin A v‖`. -/
 theorem exists_ne_zero_singularValues_le_norm_toEuclideanLin (A : Matrix m n 𝕜)
@@ -215,18 +222,19 @@ theorem exists_ne_zero_singularValues_le_norm_toEuclideanLin (A : Matrix m n �
     (hW : Fintype.card n - k.val ≤ Module.finrank 𝕜 W) :
     ∃ v ∈ W, v ≠ 0 ∧ singularValues A k * ‖v‖ ≤ ‖toEuclideanLin A v‖ := by
   obtain ⟨v, hvW, hne, hge⟩ :=
-    (isHermitian_conjTranspose_mul_self A).exists_ne_zero_eigenvalues₀_le_re_inner k hW
+    exists_ne_zero_eigenvalues₀_le_re_inner (isHermitian_conjTranspose_mul_self A) k hW
   exact ⟨v, hvW, hne, (singularValues_le_norm_toEuclideanLin_iff A k v).mpr hge⟩
 
 /-- **Courant–Fischer–Weyl lower attainment for singular values** (rectangular corollary via
-`Aᴴ * A` of `Matrix.IsHermitian.exists_finrank_eq_re_inner_le`, after [Weyl1912], § 1): there
+`Aᴴ * A` of `Cslib.ForMathlib.Matrix.IsHermitian.exists_finrank_eq_re_inner_le`, after [Weyl1912], §
+1): there
 exists a subspace `W` of dimension `Fintype.card n - k` on which every vector satisfies
 `‖toEuclideanLin A v‖ ≤ singularValues A k * ‖v‖`. -/
 theorem exists_finrank_eq_norm_toEuclideanLin_le (A : Matrix m n 𝕜) (k : Fin (Fintype.card n)) :
     ∃ W : Submodule 𝕜 (EuclideanSpace 𝕜 n),
       Module.finrank 𝕜 W = Fintype.card n - k.val ∧
         ∀ v ∈ W, ‖toEuclideanLin A v‖ ≤ singularValues A k * ‖v‖ := by
-  obtain ⟨W, hdim, hle⟩ := (isHermitian_conjTranspose_mul_self A).exists_finrank_eq_re_inner_le k
+  obtain ⟨W, hdim, hle⟩ := exists_finrank_eq_re_inner_le (isHermitian_conjTranspose_mul_self A) k
   exact ⟨W, hdim, fun v hv => (norm_toEuclideanLin_le_iff A k v).mpr (hle v hv)⟩
 
 /-- For a wide rectangular matrix (`Fintype.card m ≤ k`), the trailing singular value

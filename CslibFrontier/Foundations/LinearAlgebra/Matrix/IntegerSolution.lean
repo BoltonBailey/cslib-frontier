@@ -30,16 +30,17 @@ loose explicit bound with polynomial binary length, rather than the sharper clas
 
 ## Main results
 
-* `Matrix.exists_nonneg_int_mulVec_eq_le`: bounded integer solutions of `Ax = b`, `x ≥ 0`.
-* `Matrix.exists_int_mulVec_le_abs_le`: bounded integer solutions of `Ax ≤ b`.
-* `Matrix.size_nonnegIntSolutionBound_le`: the bound has polynomial binary length.
+* `Cslib.ForMathlib.Matrix.exists_nonneg_int_mulVec_eq_le`: bounded integer solutions of `Ax = b`,
+  `x ≥ 0`.
+* `Cslib.ForMathlib.Matrix.exists_int_mulVec_le_abs_le`: bounded integer solutions of `Ax ≤ b`.
+* `Cslib.ForMathlib.Matrix.size_nonnegIntSolutionBound_le`: the bound has polynomial binary length.
 -/
 
 public section
 
-open Finset
+open Finset Matrix
 
-namespace Matrix
+namespace Cslib.ForMathlib.Matrix
 
 private lemma exists_nonneg_int_solution_independent_large {m n : ℕ}
     {A : Matrix (Fin m) (Fin n) ℤ} {b : Fin m → ℤ} {B : ℕ}
@@ -269,4 +270,4 @@ theorem exists_int_mulVec_le_abs_le {m n : Type*} [Fintype m] [Fintype n]
   simp only [Pi.add_apply, Pi.zero_apply] at h hslack
   linarith
 
-end Matrix
+end Cslib.ForMathlib.Matrix

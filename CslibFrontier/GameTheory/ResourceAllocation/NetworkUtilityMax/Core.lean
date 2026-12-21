@@ -53,6 +53,7 @@ row rank.
 public section
 
 open Filter Matrix Set
+open Cslib.ForMathlib.LinearMap (exists_kkt_of_forall_eventually_le)
 open scoped Topology
 
 namespace Cslib.GameTheory
@@ -292,7 +293,7 @@ theorem exists_prices_of_forall_eventually_le [Fintype R] [Finite L] [DecidableE
       (∀ r, g r ≤ M.routePrice p r) ∧
       (∀ r, 0 < x r → g r = M.routePrice p r) := by
   let : Fintype L := Fintype.ofFinite L
-  obtain ⟨μ, hμ0, hcs, hμ⟩ := M.constraintMap.exists_kkt_of_forall_eventually_le
+  obtain ⟨μ, hμ0, hcs, hμ⟩ := exists_kkt_of_forall_eventually_le M.constraintMap
     (M.isFeasible_iff_constraintMap_le.1 hx) fun d hd =>
       h d (hd.mono fun _ => M.isFeasible_iff_constraintMap_le.2)
   refine ⟨μ ∘ Sum.inl, fun l => hμ0 _, fun l => hcs (.inl l),

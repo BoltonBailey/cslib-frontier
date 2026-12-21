@@ -38,19 +38,23 @@ import Mathlib.RingTheory.Polynomial.Chebyshev
 This module develops classical `ℝ[X]` approximation bounds for univariate real polynomials bounded
 at the integer grid `{0, …, n}`:
 
-1. **Coppersmith–Rivlin global bound** (`Polynomial.abs_eval_le_exp_coppersmith_rivlin`)
+1. **Coppersmith–Rivlin global bound**
+   (`Cslib.ForMathlib.Polynomial.abs_eval_le_exp_coppersmith_rivlin`)
    [CoppersmithRivlin1992]: combining shifted consecutive-integer Lagrange interpolation (for
    `d < 60 * q`) with interpolation at the explicit quadratic integer nodes `j` (`j < q`) and
    `⌊j² / q⌋` (`j ≥ q`) yields `|p(x)| ≤ exp (120 * q) * B` on `[0, n]` whenever `d ≤ n` and
    `d ^ 2 ≤ q * n`.
-2. **Generalized interior Ehlich–Zeller bound** (`Polynomial.abs_eval_le_eight_thirds_of_interior`)
+2. **Generalized interior Ehlich–Zeller bound**
+   (`Cslib.ForMathlib.Polynomial.abs_eval_le_eight_thirds_of_interior`)
    [EhlichZeller1964], [CoppersmithRivlin1992]: Ehlich–Zeller (for `8 * d ^ 2 ≤ 5 * n`) and
    Fejér-power damping (using `Polynomial.fejerKernel` and `Polynomial.fejerCosPoly` from
    `CslibFrontier.Foundations.Analysis.SpecialFunctions.FejerKernel`) combined with the
    Coppersmith–Rivlin global bound (for `5 * n < 8 * d ^ 2`) yield `|p(x₀)| ≤ (8 / 3) * B` on
    `[k / 2, n - k / 2]` whenever `1_000_000 * d ^ 2 ≤ n * k`.
-3. **Interior derivative-degree bound** (`Polynomial.mul_mul_sq_le_of_deriv_at_interior`)
-   [Paturi1992]: combining `Polynomial.abs_eval_le_eight_thirds_of_interior` with Bernstein's
+3. **Interior derivative-degree bound**
+   (`Cslib.ForMathlib.Polynomial.mul_mul_sq_le_of_deriv_at_interior`)
+   [Paturi1992]: combining `Cslib.ForMathlib.Polynomial.abs_eval_le_eight_thirds_of_interior` with
+   Bernstein's
    inequality on `[k / 2, n - k / 2]` (`Polynomial.sqrt_mul_abs_eval_derivative_le_Icc`) and the
    Nisan–Szegedy lemma (`Polynomial.mul_le_sq_mul_of_le_abs_eval_derivative`) yields
    `n * k * δ ^ 2 ≤ 6_000_000 * B ^ 2 * d ^ 2` whenever `|p'(ξ)| ≥ δ` at an interior point
@@ -58,10 +62,13 @@ at the integer grid `{0, …, n}`:
 
 ## Main results
 
-* `Polynomial.abs_eval_le_exp_coppersmith_rivlin`: Coppersmith–Rivlin global bound on `[0, n]`.
-* `Polynomial.abs_eval_le_eight_thirds_of_interior`: generalized interior Ehlich–Zeller bound on
+* `Cslib.ForMathlib.Polynomial.abs_eval_le_exp_coppersmith_rivlin`: Coppersmith–Rivlin global bound
+  on `[0, n]`.
+* `Cslib.ForMathlib.Polynomial.abs_eval_le_eight_thirds_of_interior`: generalized interior
+  Ehlich–Zeller bound on
   `[k / 2, n - k / 2]`.
-* `Polynomial.mul_mul_sq_le_of_deriv_at_interior`: interior derivative-degree inequality.
+* `Cslib.ForMathlib.Polynomial.mul_mul_sq_le_of_deriv_at_interior`: interior derivative-degree
+  inequality.
 
 ## References
 
@@ -74,10 +81,10 @@ at the integer grid `{0, …, n}`:
 
 public section
 
-namespace Polynomial
+namespace Cslib.ForMathlib.Polynomial
 
 open scoped BigOperators
-open Finset Real
+open Finset _root_.Polynomial _root_.Real
 
 /-! ### Section 1: Interior Maximum Bound via Interval Bernstein -/
 
@@ -1189,4 +1196,4 @@ theorem mul_mul_sq_le_of_deriv_at_interior {n k d : ℕ} {p : ℝ[X]}
     linarith only [mul_le_mul h2 h1 (by positivity) (by linarith only [hδ0, hδB])]
   · exact mul_mul_sq_le_of_deriv_large_k hp (Nat.le_of_not_lt hk_small) hδpos hδB hB hξ hderiv
 
-end Polynomial
+end Cslib.ForMathlib.Polynomial

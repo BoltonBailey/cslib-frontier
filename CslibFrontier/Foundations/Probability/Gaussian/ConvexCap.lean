@@ -58,6 +58,9 @@ standard Gaussian vectors `(X₁, X₂)` from
 public section
 
 open MeasureTheory ProbabilityTheory Real Set
+open Cslib.ForMathlib.ProbabilityTheory
+  (integrable_planarGaussianRadialWeight integral_Ioi_planarGaussianRadialWeight
+    measureReal_prod_gaussianReal_polar planarGaussianRadialWeight)
 open scoped NNReal ENNReal RealInnerProductSpace
 
 namespace ProbabilityTheory

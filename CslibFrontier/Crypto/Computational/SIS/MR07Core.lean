@@ -104,6 +104,10 @@ public section
 namespace Cslib.Crypto.SIS.MR07
 
 open ZLattice Module MeasureTheory ProbabilityTheory Cslib.Probability
+open Cslib.ForMathlib.ZLattice
+  (integral_norm_sub_sq_discreteGaussian_eq_tsum integral_sub_discreteGaussian_eq_tsum
+    memLp_sub_discreteGaussian norm_tsum_discreteGaussian_smul_sub_sq_le
+    tsum_discreteGaussian_mul_norm_sub_sq_le)
 open scoped _root_.Matrix BigOperators ENNReal NNReal RealInnerProductSpace
 
 /-! ### Target-guessing helpers and conditional discrete-Gaussian moment bounds -/
@@ -217,7 +221,7 @@ private theorem memLp_shiftedGaussianPi (B : Matrix (Fin n) (Fin n) ℤ) (hB : B
       (shiftedGaussianPi B s hs centers).toMeasure := by
   have := isZLattice_intLattice hB
   rw [shiftedGaussianPi, toMeasure_piFin]
-  exact (ZLattice.memLp_sub_discreteGaussian (intLattice B) s hs
+  exact (memLp_sub_discreteGaussian (intLattice B) s hs
     (centers i)).comp_measurePreserving (measurePreserving_eval _ i)
 
 /-- Second-moment bound for independent shifted discrete Gaussians (MR07 Theorem 5.9, p. 24). -/
@@ -251,16 +255,16 @@ private theorem integral_norm_sum_smul_sq_discreteGaussian_le
       (1 / (2 * Real.pi) + ε / (1 - ε)) * s ^ 2 * n := by
     rw [integral_eval_piFin p i (fun x : intLattice B => ‖(x : EuclideanSpace ℝ (Fin n)) -
         centers i‖ ^ 2) ((continuous_subtypeVal.sub continuous_const).norm.pow 2),
-      ZLattice.integral_norm_sub_sq_discreteGaussian_eq_tsum]
+      integral_norm_sub_sq_discreteGaussian_eq_tsum]
     simpa [finrank_euclideanSpace_fin] using
-      ZLattice.tsum_discreteGaussian_mul_norm_sub_sq_le (intLattice B) s hs (centers i) ε hε1 hdual
+      tsum_discreteGaussian_mul_norm_sub_sq_le (intLattice B) s hs (centers i) ε hε1 hdual
   have hmean (i : Fin m) : ‖∫ Y, (Y i : EuclideanSpace ℝ (Fin n)) - centers i
       ∂(Cslib.Probability.PMF.piFin p).toMeasure‖ ^ 2 ≤ (ε / (1 - ε)) ^ 2 * s ^ 2 * n := by
     rw [integral_eval_piFin p i (fun x : intLattice B => (x : EuclideanSpace ℝ (Fin n)) -
         centers i) (continuous_subtypeVal.sub continuous_const),
-      ZLattice.integral_sub_discreteGaussian_eq_tsum]
+      integral_sub_discreteGaussian_eq_tsum]
     simpa [finrank_euclideanSpace_fin] using
-      ZLattice.norm_tsum_discreteGaussian_smul_sub_sq_le (intLattice B) s hs (centers i) ε hε1 hdual
+      norm_tsum_discreteGaussian_smul_sub_sq_le (intLattice B) s hs (centers i) ε hε1 hdual
   -- Combine via the independent-sum second-moment inequality and `s^2 * n * β^2 = 4 r^2`.
   have hs2_n : s ^ 2 * n * β ^ 2 = 4 * r ^ 2 := by
     have hn' : (n : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)

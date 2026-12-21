@@ -94,6 +94,8 @@ open scoped BigOperators InnerProductSpace MatrixOrder Matrix.Norms.L2Operator
 namespace Cslib.ForMathlib.Matrix
 
 open Cslib.ForMathlib.Matrix.PosDef (log_det_le_trace_sub_card)
+open Cslib.ForMathlib.Matrix.IsHermitian
+  (exists_ne_zero_re_inner_le_eigenvalues₀ weyl_mono_of_posSemidef)
 
 /-! ### Auxiliary spectral, Loewner, and determinant lemmas -/
 
@@ -766,7 +768,7 @@ private theorem smallSingularValueCount_add_finrank_le (θ : ℝ) (P : Matrix ι
       omega
     have hθ_pos : 0 < θ := lt_of_le_of_lt (Real.sqrt_nonneg _) hk_lt
     have hk_sq : hH.eigenvalues₀ k < θ ^ 2 := (Real.sqrt_lt' hθ_pos).mp hk_lt
-    obtain ⟨v, hvE, hvne, hray⟩ := hH.exists_ne_zero_re_inner_le_eigenvalues₀ k (W := E) (by omega)
+    obtain ⟨v, hvE, hvne, hray⟩ := exists_ne_zero_re_inner_le_eigenvalues₀ hH k (W := E) (by omega)
     simp only [RCLike.re_to_real, inner_transpose_mul_self] at hray
     have hvpos : 0 < ‖v‖ ^ 2 := sq_pos_of_pos (norm_pos_iff.mpr hvne)
     have hlb : θ ^ 2 * ‖v‖ ^ 2 ≤ ‖toEuclideanLin P v‖ ^ 2 := by
@@ -883,7 +885,7 @@ theorem smallSingularValueCount_mul_le (θ : ℝ) {A : Matrix ι ι ℝ} (hA : 1
       EuclideanSpace.inner_eq_star_dotProduct, star_trivial] at hsq
     change ((Bᵀ * B) *ᵥ v) ⬝ᵥ v ≤ (((A * B)ᵀ * (A * B)) *ᵥ v) ⬝ᵥ v at hsq
     rwa [dotProduct_comm _ v, dotProduct_comm _ v] at hsq
-  have hweyl := fun k => (isHermitian_transpose_mul_self B).weyl_mono_of_posSemidef
+  have hweyl := fun k => weyl_mono_of_posSemidef (isHermitian_transpose_mul_self B)
     (isHermitian_transpose_mul_self (A * B)) (Matrix.le_iff.mp hle) k
   rw [Fintype.card_subtype, Fintype.card_subtype]
   refine Finset.card_le_card fun k hk => ?_

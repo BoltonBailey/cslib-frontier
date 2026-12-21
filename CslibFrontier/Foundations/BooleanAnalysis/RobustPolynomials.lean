@@ -122,6 +122,7 @@ set_option relaxedAutoImplicit false
 public section
 
 open Cslib.ForMathlib.Polynomial (totalDegree_aeval_mvPolynomial_le)
+open Cslib.ForMathlib.MvPolynomial (one_sub_sum_le_prod_one_sub)
 
 namespace Cslib.BitString
 
@@ -921,7 +922,7 @@ private theorem sum_weighted_dyadic_pow_le_two (L d : ℕ) :
       _ ≤ 1 / 2 := by linarith [sum_geometric_two_le L]
   have hprod_ge : (1 / 2 : ℝ) ≤ ∏ j : Fin L, (1 - (1 / 2 : ℝ) ^ (2 ^ (j.val + 1))) :=
     (by linarith : (1 / 2 : ℝ) ≤ 1 - ∑ j : Fin L, (1 / 2 : ℝ) ^ (2 ^ (j.val + 1))).trans <|
-      MvPolynomial.one_sub_sum_le_prod_one_sub (R := ℝ) Finset.univ
+      one_sub_sum_le_prod_one_sub (R := ℝ) Finset.univ
         (fun j : Fin L => (1 / 2 : ℝ) ^ (2 ^ (j.val + 1)))
         (fun _ _ => by positivity) (fun _ _ => pow_le_one₀ (by norm_num) (by norm_num))
   calc ∑ a ∈ multiIdx L d, ∏ j : Fin L, ((1 / 2 : ℝ) ^ (2 ^ (j.val + 1))) ^ (a j).val

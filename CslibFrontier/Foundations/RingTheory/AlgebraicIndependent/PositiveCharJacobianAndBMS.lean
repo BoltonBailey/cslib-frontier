@@ -35,7 +35,7 @@ import Mathlib.Tactic.Ring
 
 Over a characteristic-zero field, Jacobi's criterion characterizes algebraic independence of
 `f : Fin m → MvPolynomial (Fin n) F` by the nonvanishing of an `m × m` minor of `jacobianMatrix f`
-(`MvPolynomial.algebraicIndependent_iff_exists_jacobian_minor_ne_zero` in
+(`Cslib.ForMathlib.MvPolynomial.algebraicIndependent_iff_exists_jacobian_minor_ne_zero` in
 `CslibFrontier/Foundations/RingTheory/AlgebraicIndependent/Jacobian.lean`). In prime characteristic
 `p`, inseparable algebraic relations can annihilate all Jacobian minors even when `f` is
 algebraically independent.
@@ -101,7 +101,10 @@ open scoped BigOperators Matrix
 
 namespace MvPolynomial
 
-open Cslib.ForMathlib.MvPolynomial (isUnit_iff_totalDegree_eq_zero_of_ne_zero
+open Cslib.ForMathlib.MvPolynomial (aeval_pderiv_eq_zero_of_jacobian_minor_ne_zero
+  algebraicIndependent_iff_exists_jacobian_minor_ne_zero eq_rename_some_of_forall_none_eq_zero
+  exists_jacobian_minor_ne_zero_of_separable_relations exists_max_algIndep_coord_extension
+  isUnit_iff_totalDegree_eq_zero_of_ne_zero jacobianMatrix pderiv_ne_zero_of_coeff_ne_zero
   totalDegree_pow_of_noZeroDivisors)
 
 /-! ### Section 0: Total-Degree Additivity, Grading, and Partial-Derivative Helpers -/

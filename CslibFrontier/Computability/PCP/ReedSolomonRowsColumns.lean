@@ -48,6 +48,8 @@ public section
 namespace Cslib.PCP
 
 open Polynomial Code Module
+open Cslib.ForMathlib.Polynomial
+  (degree_eval_lt_mul_iff existsUnique_eval_eq_of_natDegree_pos)
 open scoped Polynomial.Bivariate
 
 variable {F : Type*} [Field F]

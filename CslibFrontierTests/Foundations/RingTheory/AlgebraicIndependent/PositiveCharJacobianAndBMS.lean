@@ -33,6 +33,7 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.Foundations.RingTheory.AlgebraicIndependent.PositiveCharJacobianAndBMS
 
 open MvPolynomial
+open Cslib.ForMathlib.MvPolynomial (jacobianMatrix)
 
 private local instance : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
 private local instance : Fact (Nat.Prime 5) := ⟨by decide⟩

@@ -49,17 +49,22 @@ Frobenius-norm matching or Lidskii–Wielandt majorization inequalities.
 
 ## Main results
 
-* `Matrix.card_le_of_conjTranspose_mul_eq_one`: an isometry `V : Matrix n m 𝕜` (`Vᴴ * V = 1`)
+* `Cslib.ForMathlib.Matrix.card_le_of_conjTranspose_mul_eq_one`: an isometry `V : Matrix n m 𝕜`
+  (`Vᴴ * V = 1`)
   forces `Fintype.card m ≤ Fintype.card n`.
-* `Matrix.IsHermitian.exists_ne_zero_re_inner_le_eigenvalues₀`,
-  `Matrix.IsHermitian.exists_finrank_eq_le_re_inner`,
-  `Matrix.IsHermitian.exists_ne_zero_eigenvalues₀_le_re_inner`,
-  `Matrix.IsHermitian.exists_finrank_eq_re_inner_le`: Courant–Fischer–Weyl min-max principle.
-* `Matrix.IsHermitian.cauchyInterlacing_isometry`,
-  `Matrix.IsHermitian.cauchyInterlacing_submatrix`: Cauchy interlacing theorems.
-* `Matrix.IsHermitian.weyl_add_le`, `Matrix.IsHermitian.weyl_le_add`,
-  `Matrix.IsHermitian.weyl_mono_of_posSemidef`, `Matrix.IsHermitian.weyl_abs_sub_le`,
-  `Matrix.IsHermitian.weyl_abs_sub_le_of_eigenvalues₀`: Weyl's eigenvalue inequalities.
+* `Cslib.ForMathlib.Matrix.IsHermitian.exists_ne_zero_re_inner_le_eigenvalues₀`,
+  `Cslib.ForMathlib.Matrix.IsHermitian.exists_finrank_eq_le_re_inner`,
+  `Cslib.ForMathlib.Matrix.IsHermitian.exists_ne_zero_eigenvalues₀_le_re_inner`,
+  `Cslib.ForMathlib.Matrix.IsHermitian.exists_finrank_eq_re_inner_le`: Courant–Fischer–Weyl min-max
+  principle.
+* `Cslib.ForMathlib.Matrix.IsHermitian.cauchyInterlacing_isometry`,
+  `Cslib.ForMathlib.Matrix.IsHermitian.cauchyInterlacing_submatrix`: Cauchy interlacing theorems.
+* `Cslib.ForMathlib.Matrix.IsHermitian.weyl_add_le`,
+  `Cslib.ForMathlib.Matrix.IsHermitian.weyl_le_add`,
+  `Cslib.ForMathlib.Matrix.IsHermitian.weyl_mono_of_posSemidef`,
+  `Cslib.ForMathlib.Matrix.IsHermitian.weyl_abs_sub_le`,
+  `Cslib.ForMathlib.Matrix.IsHermitian.weyl_abs_sub_le_of_eigenvalues₀`: Weyl's eigenvalue
+  inequalities.
 
 ## References
 
@@ -75,9 +80,9 @@ Frobenius-norm matching or Lidskii–Wielandt majorization inequalities.
 public section
 
 open scoped Matrix ComplexOrder InnerProductSpace
-open Finset
+open Finset Matrix
 
-namespace Matrix
+namespace Cslib.ForMathlib.Matrix
 
 section IsometryCard
 
@@ -250,8 +255,8 @@ then `λ_k(A) ≤ λ_k(B)` for every `k`. -/
 theorem weyl_mono_of_posSemidef (hA : A.IsHermitian) (hB : B.IsHermitian)
     (hBA : (B - A).PosSemidef) (k : Fin (Fintype.card n)) :
     hA.eigenvalues₀ k ≤ hB.eigenvalues₀ k := by
-  obtain ⟨W, hdim, hW⟩ := hA.exists_finrank_eq_le_re_inner k
-  obtain ⟨v, hvW, hne, hvB⟩ := hB.exists_ne_zero_re_inner_le_eigenvalues₀ k hdim.ge
+  obtain ⟨W, hdim, hW⟩ := exists_finrank_eq_le_re_inner hA k
+  obtain ⟨v, hvW, hne, hvB⟩ := exists_ne_zero_re_inner_le_eigenvalues₀ hB k hdim.ge
   exact le_of_mul_le_mul_right ((hW v hvW).trans <| le_trans (by
     simpa [EuclideanSpace.inner_eq_star_dotProduct, Matrix.toLpLin_apply, Matrix.sub_mulVec,
       dotProduct_sub, dotProduct_comm, sub_nonneg] using
@@ -351,4 +356,4 @@ end Interlacing
 
 end IsHermitian
 
-end Matrix
+end Cslib.ForMathlib.Matrix

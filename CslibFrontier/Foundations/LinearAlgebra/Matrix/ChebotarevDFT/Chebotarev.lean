@@ -39,29 +39,37 @@ total-regularity dichotomy.
 
 ## Main definitions
 
-* `Matrix.rootDFTMatrix`: the `n × n` discrete Fourier transform matrix
+* `Cslib.ForMathlib.Matrix.rootDFTMatrix`: the `n × n` discrete Fourier transform matrix
   `(i, j) ↦ ζ ^ (i.val * j.val)`.
-* `Matrix.shiftedDFTDetPoly`: the shifted-Taylor determinant polynomial
+* `Cslib.ForMathlib.Matrix.shiftedDFTDetPoly`: the shifted-Taylor determinant polynomial
   `det ((1 + X) ^ (u a * v b))` in `ℤ[X]`.
-* `Matrix.primeCyclotomicRat`: the `p`-th cyclotomic polynomial `∑ s < p, X ^ s` in `ℚ[X]`.
+* `Cslib.ForMathlib.Matrix.primeCyclotomicRat`: the `p`-th cyclotomic polynomial `∑ s < p, X ^ s` in
+  `ℚ[X]`.
 
 ## Main results
 
-* `Matrix.ringChar_ne_of_isPrimitiveRoot_prime`: a field with a primitive `p`-th root of unity for
+* `Cslib.ForMathlib.Matrix.ringChar_ne_of_isPrimitiveRoot_prime`: a field with a primitive `p`-th
+  root of unity for
   prime `p` has characteristic distinct from `p`.
-* `Matrix.chebotarev_shifted_det_valuation`: shifted-Taylor generalized Vandermonde valuation of
+* `Cslib.ForMathlib.Matrix.chebotarev_shifted_det_valuation`: shifted-Taylor generalized Vandermonde
+  valuation of
   `det ((1 + X) ^ (u a * v b))` in `ℤ[X]`.
-* `Matrix.irreducible_primeCyclotomicRat`: Eisenstein irreducibility of `primeCyclotomicRat p`
+* `Cslib.ForMathlib.Matrix.irreducible_primeCyclotomicRat`: Eisenstein irreducibility of
+  `primeCyclotomicRat p`
   over `ℚ` for every prime `p`.
-* `Matrix.isTotallyRegular_rootDFTMatrix_of_prime`: Chebotarev's theorem over characteristic zero.
-* `Matrix.not_isTotallyRegular_rootDFTMatrix_of_mul`: explicit singular `2 × 2` minor for every
+* `Cslib.ForMathlib.Matrix.isTotallyRegular_rootDFTMatrix_of_prime`: Chebotarev's theorem over
+  characteristic zero.
+* `Cslib.ForMathlib.Matrix.not_isTotallyRegular_rootDFTMatrix_of_mul`: explicit singular `2 × 2`
+  minor for every
   composite order `a * b` (`2 ≤ a, b`).
-* `Matrix.isTotallyRegular_rootDFTMatrix_iff`: characteristic-zero total-regularity dichotomy
+* `Cslib.ForMathlib.Matrix.isTotallyRegular_rootDFTMatrix_iff`: characteristic-zero total-regularity
+  dichotomy
   (`n = 1 ∨ n.Prime`).
 
 ## Implementation notes
 
-* The proof of `Matrix.isTotallyRegular_rootDFTMatrix_of_prime` follows Frenkel's shifted-Taylor
+* The proof of `Cslib.ForMathlib.Matrix.isTotallyRegular_rootDFTMatrix_of_prime` follows Frenkel's
+  shifted-Taylor
   method in `ℤ[X]`: expanding `det ((1 + X) ^ (u a * v b))` via falling-factorial polynomials
   shows vanishing below degree `k.choose 2` and identifies the leading coefficient (up to
   `∏ t < k, t!`) with the product of the `u`- and `v`-Vandermonde determinants. Evaluating at
@@ -83,8 +91,9 @@ assert_not_exists Real
 
 public section
 
-namespace Matrix
+namespace Cslib.ForMathlib.Matrix
 
+open _root_.Matrix
 open scoped BigOperators
 
 section Basic
@@ -649,4 +658,4 @@ theorem isTotallyRegular_rootDFTMatrix_iff
 
 end CharZero
 
-end Matrix
+end Cslib.ForMathlib.Matrix

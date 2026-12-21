@@ -83,6 +83,7 @@ namespace Cslib.Probability.ViolaFiniteField
 
 open Cslib.Probability Cslib.Probability.PMF Cslib.Fourier
 open Finset
+open Cslib.ForMathlib.MvPolynomial (card_filter_eval_ne_zero_piFinset_of_top_monomial)
 open scoped BigOperators Cslib.Probability.PMF ComplexConjugate
 
 /-! ### Section 1: All-Finite-Field Viola Polynomial Fooling and Plancherel TV Bounds -/
@@ -671,7 +672,7 @@ private theorem norm_uniform_multilinear_le {F : Type*} [Field F] [Fintype F]
   have hQ_nz : (Fintype.card F - 1) ^ k * Fintype.card F ^ (m - k) ≤
       #(univ.filter fun v : Fin m → F => MvPolynomial.eval v Q ≠ 0) := by
     simpa only [Fintype.piFinset_univ, prod_const, card_univ, Fintype.card_fin, hS'_card] using
-      MvPolynomial.card_filter_eval_ne_zero_piFinset_of_top_monomial (univ : Finset F) S' (p := Q)
+      card_filter_eval_ne_zero_piFinset_of_top_monomial (univ : Finset F) S' (p := Q)
         (d := fun _ => 1) (fun j _ => MvPolynomial.degreeOf_le_iff.2 fun t ht => (hQ_supp t ht).1 j)
         ((Finset.sup_le fun t ht => (hQ_supp t ht).2).trans_eq (by simp [hS'_card])) hQ_coeff
   have hsum_split : ∑ u : Fin (m + 1) → F, ψ (MvPolynomial.eval u P) =

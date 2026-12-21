@@ -153,6 +153,7 @@ public section
 namespace Cslib.BitString
 
 open Cslib.Circuits.Boolean.WeightedThreshold Cslib.Communication Finset Polynomial
+open Cslib.ForMathlib.MvPolynomial (one_sub_sum_le_prod_one_sub)
 open scoped BigOperators
 
 /-! ### Part 1: Rational approximation and Beigel–Reingold–Spielman / Newman upper bounds -/
@@ -720,7 +721,7 @@ private theorem exists_bad_idx_three_fourths_prod_le {k : ℕ} {R : ℝ} (hR : 1
       have hy_le (i : Fin k) (hi : i ∈ S) : 2 * x i ≤ 1 :=
         ((Finset.single_le_sum (fun j _ => mul_nonneg (by norm_num) (hx_nn j)) hi).trans
           hsum_y).trans (by norm_num)
-      have hber := MvPolynomial.one_sub_sum_le_prod_one_sub (R := ℝ) S (fun i => 2 * x i)
+      have hber := one_sub_sum_le_prod_one_sub (R := ℝ) S (fun i => 2 * x i)
         (fun i _ => by linarith [hx_nn i]) hy_le
       refine (mul_le_mul_of_nonneg_right (show (3 / 4 : ℝ) ≤ ∏ i ∈ S, (1 - 2 * x i) by linarith)
         (Finset.prod_nonneg fun _ _ => norm_nonneg _)).trans ?_

@@ -32,7 +32,8 @@ finite-dimensional Hermitian random matrices over `[RCLike 𝕜]` (real symmetri
 Hermitian):
 
 1. **Empirical spectral observables and Cauchy-interlacing row/column stability**:
-   Using `Matrix.IsHermitian.cauchyInterlacing_submatrix`, modifying a single row and column of an
+   Using `Cslib.ForMathlib.Matrix.IsHermitian.cauchyInterlacing_submatrix`, modifying a single row
+   and column of an
    `m × m` Hermitian matrix shifts `empiricalCDF` by at most `m⁻¹`, every closed-interval
    eigenvalue count `eigCount · (Icc u v)` by at most `2`, and both the real and imaginary parts of
    `empiricalStieltjes · z` (`0 < z.im`) by at most `2 / (m * z.im)` [Tao, Section 2.4][Tao2012],
@@ -83,6 +84,7 @@ namespace Cslib.Probability.RandomMatrix
 open MeasureTheory ProbabilityTheory Real Set
 open Cslib.ForMathlib.Complex (ofReal_sub_ne_zero_of_im_pos norm_inv_ofReal_sub_le
   im_inv_ofReal_sub re_inv_ofReal_sub)
+open Cslib.ForMathlib.Matrix.IsHermitian (cauchyInterlacing_submatrix weyl_abs_sub_le)
 open scoped BigOperators Matrix NNReal
 
 /-! ### Part 1: Empirical spectral observables and Cauchy-interlacing stability -/
@@ -195,7 +197,7 @@ private theorem interlace_descEigenvalues_submatrix {𝕜 : Type*} [RCLike 𝕜]
     (k : Fin n) :
     descEigenvalues hA k.succ ≤ descEigenvalues (hA.submatrix r.succAboveEmb) k ∧
       descEigenvalues (hA.submatrix r.succAboveEmb) k ≤ descEigenvalues hA k.castSucc := by
-  have hc := hA.cauchyInterlacing_submatrix r.succAboveEmb
+  have hc := cauchyInterlacing_submatrix hA r.succAboveEmb
     (finCongr (Fintype.card_fin n).symm k)
   refine ⟨le_trans ?_ hc.1, hc.2.trans ?_⟩ <;> exact le_of_eq (congrArg hA.eigenvalues₀
     (Fin.ext (by simp [Fintype.card_fin])))
@@ -453,7 +455,7 @@ private theorem continuous_hermitianOfRows {𝕜 : Type*} [RCLike 𝕜] {m : ℕ
 
 open scoped Matrix.Norms.L2Operator InnerProductSpace in
 /-- Each eigenvalue `v ↦ ((s : 𝕜) • hermitianOfRows v).eigenvalues k` is continuous, by Weyl's
-perturbation inequality `Matrix.IsHermitian.weyl_abs_sub_le`. -/
+perturbation inequality `Cslib.ForMathlib.Matrix.IsHermitian.weyl_abs_sub_le`. -/
 @[local fun_prop]
 private theorem continuous_eigenvalues_smul_hermitianOfRows {𝕜 : Type*} [RCLike 𝕜] {m : ℕ}
     (s : ℝ) (k : Fin m) :
@@ -463,7 +465,7 @@ private theorem continuous_eigenvalues_smul_hermitianOfRows {𝕜 : Type*} [RCLi
       (fun A : {A : Matrix (Fin m) (Fin m) 𝕜 // A.IsHermitian} => A.property.eigenvalues k) := by
     refine LipschitzWith.of_dist_le_mul fun A B => ?_
     rw [NNReal.coe_one, one_mul, Real.dist_eq, Subtype.dist_eq, dist_eq_norm]
-    have hweyl := Matrix.IsHermitian.weyl_abs_sub_le B.property (A.property.sub B.property)
+    have hweyl := weyl_abs_sub_le B.property (A.property.sub B.property)
       (M := ‖A.val - B.val‖) (fun x => by
         calc |RCLike.re ⟪x, Matrix.toEuclideanLin (A.val - B.val) x⟫_𝕜|
             ≤ ‖⟪x, Matrix.toEuclideanLin (A.val - B.val) x⟫_𝕜‖ := RCLike.abs_re_le_norm _

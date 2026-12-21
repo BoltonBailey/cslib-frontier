@@ -17,8 +17,9 @@ For the coefficients step of the proof of Proposition B.2 (prop:identity) of *VP
 field* [AnthropicVPVNP2026]. A state is a pair of finite sets of natural numbers, and its energy is
 `∑ (2 i + 1)` over both sets (`energy`, `lowStates`). For a set `T` of inner indices, `termMat T`
 is the matrix whose determinant is the term of `T` in the expansion of
-`det [[X, AΛB], [B'ΛA', Y]]` (`Matrix.det_sumElim_smul_add`); it is a glued matrix
-(`termMat_eq_glue`, `Matrix.glue`), so the term is a product. In the paper's letters `X = M₁`,
+`det [[X, AΛB], [B'ΛA', Y]]` (`Cslib.ForMathlib.Matrix.det_sumElim_smul_add`); it is a glued matrix
+(`termMat_eq_glue`, `Cslib.ForMathlib.Matrix.glue`), so the term is a product. In the paper's
+letters `X = M₁`,
 `Y = M₂`, `A = F`, `A' = F'`, `B = G`, `B' = −G'` and `Λ = D`.
 
 ## Main definitions
@@ -40,6 +41,7 @@ public section
 namespace Cslib.Circuits.Arithmetic.Separation.Curvature
 
 open Matrix Finset
+open Cslib.ForMathlib.Matrix (glue glue_apply)
 
 /-- The energy `∑ (2i+1)` of a set. -/
 @[expose] def energy (S : Finset ℕ) : ℕ := ∑ i ∈ S, (2 * i + 1)
@@ -123,15 +125,15 @@ theorem termMat_eq_glue (T : Finset (ρ ⊕ ρ)) (X : Matrix p p R) (A : Matrix 
     (A' : Matrix ρ p R)
     (Y : Matrix q q R) (B : Matrix ρ q R) (B' : Matrix q ρ R) :
     termMat T X A A' Y B B' =
-      Matrix.glue (rowGroup T) colGroup (termMat T X A A' 0 0 0) (termMat T 0 0 0 Y B B') := by
+      glue (rowGroup T) colGroup (termMat T X A A' 0 0 0) (termMat T 0 0 0 Y B B') := by
   ext i j
   rcases i with i | (i | i)
   · rcases i with i | i <;> rcases j with (j | j) | (j | j) <;>
-      simp [termMat, Matrix.glue_apply, rowGroup, colGroup, topRows]
+      simp [termMat, glue_apply, rowGroup, colGroup, topRows]
   · by_cases hi : Sum.inl i ∈ T <;> rcases j with (j | j) | (j | j) <;>
-      simp [termMat, Matrix.glue_apply, rowGroup, colGroup, lowRows, unitRows, hi]
+      simp [termMat, glue_apply, rowGroup, colGroup, lowRows, unitRows, hi]
   · by_cases hi : Sum.inr i ∈ T <;> rcases j with (j | j) | (j | j) <;>
-      simp [termMat, Matrix.glue_apply, rowGroup, colGroup, lowRows, unitRows, hi]
+      simp [termMat, glue_apply, rowGroup, colGroup, lowRows, unitRows, hi]
 
 omit [DecidableEq p] [DecidableEq q] [DecidableEq ρ] in
 theorem card_colGroup : (univ.filter (colGroup : (p ⊕ q) ⊕ (ρ ⊕ ρ) → Prop)).card =

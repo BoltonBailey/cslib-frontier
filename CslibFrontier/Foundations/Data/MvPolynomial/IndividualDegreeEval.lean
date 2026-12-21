@@ -36,37 +36,44 @@ Over a field `F`, this product nonvanishing bound yields a lower bound on the nu
 
 ## Main definitions
 
-* `MvPolynomial.evalMatrix`: the `k × k` evaluation matrix `(eval (z r) (P c))_{r, c}` of a family
+* `Cslib.ForMathlib.MvPolynomial.evalMatrix`: the `k × k` evaluation matrix
+  `(eval (z r) (P c))_{r, c}` of a family
   of `k` multivariate polynomials at `k` points.
 
 ## Main results
 
-* `MvPolynomial.one_sub_sum_le_prod_one_sub`: the union-bound inequality
+* `Cslib.ForMathlib.MvPolynomial.one_sub_sum_le_prod_one_sub`: the union-bound inequality
   `1 - ∑ i ∈ s, α i ≤ ∏ i ∈ s, (1 - α i)` for `α i ∈ [0, 1]`.
-* `MvPolynomial.prod_one_sub_le_one_sub_sum_add_sum_mul`: the Bonferroni upper bound
+* `Cslib.ForMathlib.MvPolynomial.prod_one_sub_le_one_sub_sum_add_sum_mul`: the Bonferroni upper
+  bound
   `∏ j : Fin m, (1 - p j) ≤ 1 - ∑ j : Fin m, p j + ∑ i : Fin m, ∑ j ∈ Finset.Ioi i, p i * p j`
   for `p j ∈ [0, 1]`.
-* `MvPolynomial.card_filter_eval_ne_zero_piFinset_ge`: the counting form of the individual-degree
+* `Cslib.ForMathlib.MvPolynomial.card_filter_eval_ne_zero_piFinset_ge`: the counting form of the
+  individual-degree
   nonvanishing bound `∏ j, (#S - d j) ≤ #{z ∈ S ^ m | eval z p ≠ 0}`.
-* `MvPolynomial.card_filter_eval_ne_zero_piFinset_of_top_monomial`: support-restricted variant
+* `Cslib.ForMathlib.MvPolynomial.card_filter_eval_ne_zero_piFinset_of_top_monomial`:
+  support-restricted variant
   `(∏ j ∈ S', (#A - d j)) * #A ^ (card σ - #S') ≤ #{v ∈ A ^ σ | eval v p ≠ 0}` when
   `p.totalDegree ≤ ∑ j ∈ S', d j` and the top monomial on `S'` has nonzero coefficient.
-* `MvPolynomial.prob_eval_ne_zero_piFinset_ge`: the rational-probability form
+* `Cslib.ForMathlib.MvPolynomial.prob_eval_ne_zero_piFinset_ge`: the rational-probability form
   `∏ j, (1 - d j / #S) ≤ #{z ∈ S ^ m | eval z p ≠ 0} / #S ^ m`.
-* `MvPolynomial.card_filter_linearIndependent_evalRows_ge`: prefix row-independence lower bound
+* `Cslib.ForMathlib.MvPolynomial.card_filter_linearIndependent_evalRows_ge`: prefix row-independence
+  lower bound
   `(∏ j, (#S - d j)) ^ r ≤ #{z ∈ (S ^ m) ^ r | LinearIndependent F (evalRows z)}`.
-* `MvPolynomial.card_filter_det_evalMatrix_ne_zero_ge`: invertibility counting bound
+* `Cslib.ForMathlib.MvPolynomial.card_filter_det_evalMatrix_ne_zero_ge`: invertibility counting
+  bound
   `(∏ j, (#S - d j)) ^ k ≤ #{z ∈ (S ^ m) ^ k | (evalMatrix P z).det ≠ 0}`.
-* `MvPolynomial.prob_det_evalMatrix_ne_zero_ge_prod` and
-  `MvPolynomial.prob_det_evalMatrix_ne_zero_ge_one_sub`: the rational-probability bounds
+* `Cslib.ForMathlib.MvPolynomial.prob_det_evalMatrix_ne_zero_ge_prod` and
+  `Cslib.ForMathlib.MvPolynomial.prob_det_evalMatrix_ne_zero_ge_one_sub`: the rational-probability
+  bounds
   `1 - k * (∑ j, d j) / #S ≤ ∏ j, (1 - d j / #S) ^ k ≤ Pr[det G ≠ 0]`.
 -/
 
 public section
 
-namespace MvPolynomial
+namespace Cslib.ForMathlib.MvPolynomial
 
-open Finset Fintype
+open Finset Fintype _root_.MvPolynomial
 
 /-- The `k × k` evaluation matrix `(eval (z r) (P c))_{r, c}` for a family of `k` polynomials
 evaluated at `k` points in `σ → R`. -/
@@ -747,4 +754,4 @@ theorem exists_det_evalMatrix_ne_zero {F : Type*} [Field F]
   rw [Finset.mem_filter, Fintype.mem_piFinset] at hz
   exact ⟨z, fun r j => Fintype.mem_piFinset.mp (hz.1 r) j, hz.2⟩
 
-end MvPolynomial
+end Cslib.ForMathlib.MvPolynomial

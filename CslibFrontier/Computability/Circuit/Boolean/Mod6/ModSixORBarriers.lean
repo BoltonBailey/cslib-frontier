@@ -59,6 +59,7 @@ namespace Cslib.Circuits.Boolean.Mod6
 
 open Finset MvPolynomial Cslib.BitString Internal
 open Cslib.ForMathlib.ZMod (liftMvPoly totalDegree_liftMvPoly_le map_liftMvPoly)
+open Cslib.ForMathlib.MvPolynomial (eval_esymm_indicator eval_prod_X_indicator totalDegree_esymm_le)
 
 variable {ι : Type*} [DecidableEq ι]
 

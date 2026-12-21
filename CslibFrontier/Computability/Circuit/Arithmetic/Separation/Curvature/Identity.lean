@@ -25,12 +25,15 @@ two diagonal tensors, `Ψ_N` is a sum of at most `(N + 1) P(N)` products of a fu
 `(s_a, s_d)` and one of `(s_b, s_c)`, and of at most `(N' + 1) P(N')` products of a function of
 `(s_a, s_b)` and one of `(s_c, s_d)`, `N' = Θ - N` (`exists_crossing_identity`). Here `Ψ_N` is the
 coefficient of `X^N` in the determinant `psi` of the matrix `matM`, built from the coefficient
-families `PowerSeries.meixnerB` and `PowerSeries.meixnerC`; a state enters as the pair of the
+families `Cslib.ForMathlib.PowerSeries.meixnerB` and `Cslib.ForMathlib.PowerSeries.meixnerC`; a
+state enters as the pair of the
 increasing enumerations of its two sets (`word`).
 
 The proof follows the paper. A Schur complement and multilinear expansion write the coefficients of
-low degree as sums of products (`Matrix.det_sumElim_smul_add`, `Matrix.exists_det_glue_eq_mul`),
-the orthogonality of the coefficient families (`PowerSeries.pow_dvd_meixnerB_orthogonality`) makes
+low degree as sums of products (`Cslib.ForMathlib.Matrix.det_sumElim_smul_add`,
+`Cslib.ForMathlib.Matrix.exists_det_glue_eq_mul`),
+the orthogonality of the coefficient families
+(`Cslib.ForMathlib.PowerSeries.pow_dvd_meixnerB_orthogonality`) makes
 the blocks congruent to low-rank products, and the substitution `X ↦ 1/X` exchanges the sites `b`
 and `d` and gives the high coefficients.
 
@@ -49,7 +52,9 @@ public section
 namespace Cslib.Circuits.Arithmetic.Separation.Curvature
 
 open Finset Matrix
-open PowerSeries
+open Cslib.ForMathlib.Matrix
+    (det_glue_eq_zero_of_card_ne det_sumElim_smul_add dvd_det_sub exists_det_glue_eq_mul)
+open Cslib.ForMathlib.PowerSeries
     (meixnerB meixnerC pow_dvd_meixnerB_orthogonality pow_mul_meixnerB_of_mul_eq_one
         pow_mul_meixnerC_of_mul_eq_one)
 
@@ -252,7 +257,7 @@ private theorem prop_identity_expand (l : ρ → R) (X : Matrix p p R) (A : Matr
     (fromBlocks X (A * diagonal l * B) (B' * diagonal l * A') Y).det =
       ∑ T : Finset (ρ ⊕ ρ), (∏ r ∈ T, Sum.elim l l r) * (termMat T X A A' Y B B').det := by
   simp only [termMat]
-  rw [← Matrix.det_sumElim_smul_add]
+  rw [← det_sumElim_smul_add]
   convert (det_fromBlocks_one₂₂ (fromBlocks X 0 0 Y) (fromBlocks A 0 0 B')
     (-(fromBlocks 0 (diagonal l * B) (diagonal l * A') 0))).symm using 2
   · rw [Matrix.mul_neg, sub_neg_eq_add, fromBlocks_multiply, fromBlocks_add]
@@ -287,8 +292,7 @@ private theorem prop_identity_near (K N : ℕ) {S T : Type*}
             (Y t)).det.coeff N =
       ∑ k, g k s * h k t := by
   choose a b hab using fun T : Finset (Fin K ⊕ Fin K) =>
-    Matrix.exists_det_glue_eq_mul (R := ℤ[X]) (rowGroup T : (p ⊕ q) ⊕ (Fin K ⊕ Fin K) → Prop)
-      colGroup
+    exists_det_glue_eq_mul (R := ℤ[X]) (rowGroup T : (p ⊕ q) ⊕ (Fin K ⊕ Fin K) → Prop) colGroup
   refine ⟨fun k s => (a k.1 (termMat k.1 (X s) (A s) (A' s) 0 0 0)).coeff k.2,
     fun k t => ((Polynomial.X : ℤ[X]) ^ enT k.1.val *
       b k.1 (termMat k.1 0 0 0 (Y t) (B t) (B' t))).coeff (N - k.2), fun s t => ?_⟩
@@ -306,7 +310,7 @@ private theorem prop_identity_near (K N : ℕ) {S T : Type*}
     rw [hw]
     by_cases hb : T.toLeft.card = T.toRight.card
     · rw [coeff_X_pow_mul', ite_eq_right fun hle => hT (mem_filter.2 ⟨mem_univ _, hb, hle⟩)]
-    · rw [termMat_eq_glue, Matrix.det_glue_eq_zero_of_card_ne _ _ _ _ fun h => ?_,
+    · rw [termMat_eq_glue, det_glue_eq_zero_of_card_ne _ _ _ _ fun h => ?_,
         mul_zero, coeff_zero]
       have := card_rowGroup (p := p) (q := q) T
       have := card_colGroup (p := p) (q := q) (ρ := Fin K)

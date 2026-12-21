@@ -114,6 +114,7 @@ public section
 namespace Cslib.Complexity
 
 open Turing.MultiTapeTM ComputableInPolyTime Finset
+open Cslib.ForMathlib.Finset (exists_fraction_tupleCover)
 
 /-! ### Oracle communication protocol execution and transcript verification -/
 

@@ -29,7 +29,7 @@ order `n = ∏ t, ns t` over characteristic-zero fields `K`:
 1. **Lower bound (`Cslib.ForMathlib.Matrix.abelianDFT_support_ge_meshulamBound`):** Every nonzero
    `f` with `|supp(f)| ≤ k` satisfies `meshulamBound n k ≤ |supp(abelianDFT ζ f)|`, proved by
    strong induction on `n` via Cooley–Tukey prime-subgroup factorization, Tao's prime uncertainty
-   principle, and `Matrix.meshulamBound_step_le`.
+   principle, and `Cslib.ForMathlib.Matrix.meshulamBound_step_le`.
 2. **Exact attainment (`Cslib.ForMathlib.Matrix.exists_abelianDFT_support_eq_meshulamBound`):** For
    every `1 ≤ k ≤ n`, there exists a nonzero `f` with `|supp(f)| ≤ k` and exact equality
    `|supp(abelianDFT ζ f)| = meshulamBound n k`, constructed by peeling a prime-step minimizer

@@ -29,7 +29,7 @@ import Mathlib.Tactic.Ring
 # DFT matrix rigidity pincer and `{-1, 0, 1}` rational cyclotomic descent
 
 Purely algebraic formalization (without `Real` or `Complex`) of rank-`1` and all-rank rigidity
-bounds for discrete Fourier transform matrices `Matrix.rootDFTMatrix`:
+bounds for discrete Fourier transform matrices `Cslib.ForMathlib.Matrix.rootDFTMatrix`:
 
 1. **Discrete Reiman pair counting and `C_6`-spike upper bound:** Every totally regular matrix
    obeys the convex-binomial and quadratic Reiman rank-`1` rigidity lower bounds, while every
@@ -41,40 +41,53 @@ bounds for discrete Fourier transform matrices `Matrix.rootDFTMatrix`:
 3. **All-rank Shokrollahi–Spielman–Stemann lower bound and rational descent:** The all-rank
    convex-binomial rigidity lower bound for prime `rootDFTMatrix K p ζ` over characteristic zero
    descends via the cyclotomic power basis of `ℚ(ζ_p)` to the explicit parameter-free
-   `{-1, 0, 1}` rational matrix `Matrix.cyclotomicPrimeDFTSquare ℚ p`.
+   `{-1, 0, 1}` rational matrix `Cslib.ForMathlib.Matrix.cyclotomicPrimeDFTSquare ℚ p`.
 
 ## Main definitions
 
-* `Matrix.balancedChooseSum`: convex minimum of `∑ i : Fin N, (c i).choose r` at fixed total `U`.
-* `Matrix.sssChooseSum`: Shokrollahi–Spielman–Stemann convex-binomial sum for an `n × n` matrix
+* `Cslib.ForMathlib.Matrix.balancedChooseSum`: convex minimum of `∑ i : Fin N, (c i).choose r` at
+  fixed total `U`.
+* `Cslib.ForMathlib.Matrix.sssChooseSum`: Shokrollahi–Spielman–Stemann convex-binomial sum for an
+  `n × n` matrix
   with `s` modified entries at rank `r`.
-* `Matrix.cyclotomicBasisCoeff`: `{-1, 0, 1}` coefficient of `ζ ^ e` in the power basis
+* `Cslib.ForMathlib.Matrix.cyclotomicBasisCoeff`: `{-1, 0, 1}` coefficient of `ζ ^ e` in the power
+  basis
   `1, ζ, …, ζ ^ (p - 2)` modulo `Φ_p`.
-* `Matrix.cyclotomicPrimeDFT`: computable `{-1, 0, 1}` Galois power-basis expansion of prime
+* `Cslib.ForMathlib.Matrix.cyclotomicPrimeDFT`: computable `{-1, 0, 1}` Galois power-basis expansion
+  of prime
   `DFT_p`.
-* `Matrix.cyclotomicPrimeDFTSquare`: square `((p - 1) * p) × ((p - 1) * p)` `{-1, 0, 1}` matrix
+* `Cslib.ForMathlib.Matrix.cyclotomicPrimeDFTSquare`: square `((p - 1) * p) × ((p - 1) * p)`
+  `{-1, 0, 1}` matrix
   tiling `p - 1` horizontal copies of `cyclotomicPrimeDFT`.
 
 ## Main results
 
-* `Matrix.IsTotallyRegular.choose_two_sub_rigidity_one_le`: discrete Reiman rank-`1` lower bound
+* `Cslib.ForMathlib.Matrix.IsTotallyRegular.choose_two_sub_rigidity_one_le`: discrete Reiman
+  rank-`1` lower bound
   for totally regular matrices.
-* `Matrix.rigidity_one_rootDFTMatrix_le_spike`: universal `C_6`-spike rank-`1` upper bound for
+* `Cslib.ForMathlib.Matrix.rigidity_one_rootDFTMatrix_le_spike`: universal `C_6`-spike rank-`1`
+  upper bound for
   `rootDFTMatrix`.
-* `Matrix.rigidity_one_rootDFTMatrix_two`, `Matrix.rigidity_one_rootDFTMatrix_three`,
-  `Matrix.rigidity_one_rootDFTMatrix_five`,
-  `Matrix.rigidity_one_rootDFTMatrix_four_lt_totallyRegular`,
-  `Matrix.rigidity_one_rootDFTMatrix_six_lt_totallyRegular`: exact rank-`1` rigidities at
+* `Cslib.ForMathlib.Matrix.rigidity_one_rootDFTMatrix_two`,
+  `Cslib.ForMathlib.Matrix.rigidity_one_rootDFTMatrix_three`,
+  `Cslib.ForMathlib.Matrix.rigidity_one_rootDFTMatrix_five`,
+  `Cslib.ForMathlib.Matrix.rigidity_one_rootDFTMatrix_four_lt_totallyRegular`,
+  `Cslib.ForMathlib.Matrix.rigidity_one_rootDFTMatrix_six_lt_totallyRegular`: exact rank-`1`
+  rigidities at
   `n ∈ {2, 3, 4, 5}` and strict sub-Reiman composite separation at `n ∈ {4, 6}`.
-* `Matrix.rigidity_rootDFTMatrix_mul_le_pillai`: Pillai composite periodic row-folding bound.
-* `Matrix.rootDFTMatrix_prime_choose_rigidity_lb`: all-rank Shokrollahi–Spielman–Stemann
+* `Cslib.ForMathlib.Matrix.rigidity_rootDFTMatrix_mul_le_pillai`: Pillai composite periodic
+  row-folding bound.
+* `Cslib.ForMathlib.Matrix.rootDFTMatrix_prime_choose_rigidity_lb`: all-rank
+  Shokrollahi–Spielman–Stemann
   convex-binomial lower bound for prime `rootDFTMatrix`.
-* `Matrix.cyclotomicPrimeDFTSquare_choose_rigidity_lb`: unconditional all-rank rigidity lower
+* `Cslib.ForMathlib.Matrix.cyclotomicPrimeDFTSquare_choose_rigidity_lb`: unconditional all-rank
+  rigidity lower
   bound for `cyclotomicPrimeDFTSquare ℚ p`.
 
 ## Implementation notes
 
-* The convex-binomial sums `Matrix.balancedChooseSum` and `Matrix.sssChooseSum` are `@[expose]`
+* The convex-binomial sums `Cslib.ForMathlib.Matrix.balancedChooseSum` and
+  `Cslib.ForMathlib.Matrix.sssChooseSum` are `@[expose]`
   `abbrev`s so statements avoid inline `let` bindings while remaining definitionally identical to
   the expanded arithmetic expressions.
 * Linear-rank (`r = Θ(p)`) Valiant rigidity for prime `DFT_p` remains open.
@@ -89,8 +102,9 @@ assert_not_exists Real
 
 public section
 
-namespace Matrix
+namespace Cslib.ForMathlib.Matrix
 
+open _root_.Matrix
 open scoped BigOperators
 
 /-- Minimum of `∑ i : Fin N, (c i).choose r` over `N` nonnegative integers summing to `U`,
@@ -284,7 +298,7 @@ private theorem le_rigidity_one_of_reiman {n c : ℕ} (hn : 1 ≤ n)
     {A : Matrix (Fin n) (Fin n) K} (hA : A.IsTotallyRegular)
     (hc : n * n * (n - 1) < (n * n - (c - 1)) * (n * n - (c - 1) - n)) :
     c ≤ A.rigidity 1 := by
-  have hlb := (hA.choose_two_sub_rigidity_one_le hn).right
+  have hlb := (IsTotallyRegular.choose_two_sub_rigidity_one_le hn hA).right
   by_contra hlt
   have hle : n * n - (c - 1) ≤ n * n - A.rigidity 1 := by omega
   have hprod : (n * n - (c - 1)) * (n * n - (c - 1) - n) ≤
@@ -888,4 +902,4 @@ theorem cyclotomicPrimeDFTSquare_choose_rigidity_lb {p r : ℕ} (hp : p.Prime) (
 
 end CharZeroAndRationalDescent
 
-end Matrix
+end Cslib.ForMathlib.Matrix

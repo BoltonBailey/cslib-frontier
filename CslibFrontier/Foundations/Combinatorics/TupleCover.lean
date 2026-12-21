@@ -27,7 +27,8 @@ elements of `R` mapped to `y`. Then at most `⌊log₂ |R|⌋ + 1` values cover 
 (`Finset.exists_tupleCover`).
 
 The proof halves `R`. Some value covers at least half of `R`
-(`Finset.exists_halving_tupleCover`): otherwise every value `y` covers fewer than `|R| / 2`
+(`Cslib.ForMathlib.Finset.exists_halving_tupleCover`): otherwise every value `y` covers fewer than
+`|R| / 2`
 elements, so fewer than `(|R| / 2) ^ t` tuples are mapped to `y`, and the fewer than `2 ^ t` values
 account for fewer than `|R| ^ t` tuples, which is all of them. Removing the covered elements and
 repeating on the rest takes at most `⌊log₂ |R|⌋ + 1` rounds.
@@ -37,14 +38,16 @@ OR-distillation unless `coNP ⊆ NP/poly` [BodlaenderJansenKratsch2014, Theorem 
 compression to fewer than `t` bits: `R` is a set of no-instances, `F` compresses a tuple of
 no-instances into a short no-instance, and the covering values form the advice. See
 `CslibFrontier.Computability.Complexity.Parameterized.Distillation`. The general fractional step
-(`Finset.exists_fraction_tupleCover`, where `#Y < s ^ t` yields a value covering at least a `1 / s`
+(`Cslib.ForMathlib.Finset.exists_fraction_tupleCover`, where `#Y < s ^ t` yields a value covering at
+least a `1 / s`
 fraction of `R`) also powers the complementary witness lemma of Dell and van Melkebeek
 [DellVanMelkebeek2014] in `CslibFrontier.Computability.Complexity.Parameterized.OracleProtocol`.
 
 ## Main results
 
-* `Finset.exists_fraction_tupleCover`: some value covers at least a `1 / s` fraction of `R`.
-* `Finset.exists_halving_tupleCover`: some value covers at least half of `R`.
+* `Cslib.ForMathlib.Finset.exists_fraction_tupleCover`: some value covers at least a `1 / s`
+  fraction of `R`.
+* `Cslib.ForMathlib.Finset.exists_halving_tupleCover`: some value covers at least half of `R`.
 * `Finset.exists_tupleCover`: `⌊log₂ |R|⌋ + 1` values cover `R`.
 
 ## References
@@ -59,7 +62,7 @@ public section
 
 open Finset
 
-namespace Finset
+namespace Cslib.ForMathlib.Finset
 
 variable {α β : Type*} {t : ℕ}
 
@@ -145,6 +148,14 @@ theorem exists_halving_tupleCover (R : Finset α) (hR : R.Nonempty) (F : (Fin t 
     ∃ y ∈ Y, ∃ C ⊆ R, #R ≤ 2 * #C ∧
       ∀ a ∈ C, ∃ g : Fin t → α, (∀ i, g i ∈ R) ∧ a ∈ Set.range g ∧ F g = y :=
   exists_fraction_tupleCover R hR F Y hY hFY
+
+end Cslib.ForMathlib.Finset
+
+namespace Finset
+
+open Cslib.ForMathlib.Finset
+
+variable {α β : Type*} {t : ℕ}
 
 /-- **Covering by few values.** If `F` maps the `t`-tuples of elements of a finite set `R` into a
 set `Y` of fewer than `2 ^ t` values, then a set `S ⊆ Y` of at most `⌊log₂ |R|⌋ + 1` values covers

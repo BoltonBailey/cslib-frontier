@@ -38,6 +38,9 @@ public section
 namespace Cslib.Complexity
 
 open Finset Matrix Turing.MultiTapeTM ComputableInPolyTime Mathlib.Tactic.Matrix
+open Cslib.ForMathlib.Matrix
+  (exists_int_mulVec_le_abs_le nonnegIntSolutionBits nonnegIntSolutionBound
+    size_nonnegIntSolutionBound_le)
 
 namespace IntegerProgram
 

@@ -38,28 +38,34 @@ Jacobian minor—are factored out as shared lemmas for positive-characteristic J
 
 ## Main definitions
 
-* `MvPolynomial.jacobianMatrix`: the `m × n` Jacobian matrix `(∂f_i / ∂X_j)` of a tuple of
+* `Cslib.ForMathlib.MvPolynomial.jacobianMatrix`: the `m × n` Jacobian matrix `(∂f_i / ∂X_j)` of a
+  tuple of
   multivariate polynomials `f : Fin m → MvPolynomial (Fin n) R`.
 
 ## Main results
 
-* `MvPolynomial.eq_rename_some_of_forall_none_eq_zero`: a polynomial in `Option τ` whose support
+* `Cslib.ForMathlib.MvPolynomial.eq_rename_some_of_forall_none_eq_zero`: a polynomial in `Option τ`
+  whose support
   has exponent `0` at `none` pulls back along `rename some`.
-* `MvPolynomial.exists_max_algIndep_coord_extension`: completes an algebraically independent tuple
+* `Cslib.ForMathlib.MvPolynomial.exists_max_algIndep_coord_extension`: completes an algebraically
+  independent tuple
   with coordinate variables to a maximal independent family of cardinality `n`.
-* `MvPolynomial.exists_jacobian_minor_ne_zero_of_separable_relations`: characteristic-free Jacobian
+* `Cslib.ForMathlib.MvPolynomial.exists_jacobian_minor_ne_zero_of_separable_relations`:
+  characteristic-free Jacobian
   minor extraction from separable polynomial relations on the remaining coordinates.
-* `MvPolynomial.aeval_pderiv_eq_zero_of_jacobian_minor_ne_zero`: chain-rule + adjugate vanishing of
+* `Cslib.ForMathlib.MvPolynomial.aeval_pderiv_eq_zero_of_jacobian_minor_ne_zero`: chain-rule +
+  adjugate vanishing of
   partial derivatives along any polynomial annihilating a tuple with a nonvanishing Jacobian minor.
-* `MvPolynomial.algebraicIndependent_iff_exists_jacobian_minor_ne_zero`: **Jacobi's Jacobian
+* `Cslib.ForMathlib.MvPolynomial.algebraicIndependent_iff_exists_jacobian_minor_ne_zero`: **Jacobi's
+  Jacobian
   criterion** over any characteristic-zero field `F`.
 -/
 
 public section
 
-namespace MvPolynomial
+namespace Cslib.ForMathlib.MvPolynomial
 
-open Matrix Finset
+open _root_.Matrix Finset _root_.MvPolynomial
 
 /-- The `m × n` Jacobian matrix `(∂f_i / ∂X_j)` of a family of `m` polynomials in `n` variables. -/
 @[expose] noncomputable def jacobianMatrix {R : Type*} [CommSemiring R] {m n : ℕ}
@@ -494,4 +500,4 @@ theorem algebraicIndependent_iff_exists_jacobian_minor_ne_zero {F : Type*} [Fiel
     have hle := hmin (pderiv i₀ g) hp_ne hvi₀
     omega
 
-end MvPolynomial
+end Cslib.ForMathlib.MvPolynomial

@@ -73,6 +73,9 @@ public section
 
 open MeasureTheory Real Set
 open Cslib.ForMathlib.InnerProductGeometry (angle_eq_two_mul_arctan)
+open Cslib.ForMathlib.ProbabilityTheory
+  (integral_Ioi_planarGaussianRadialWeight measureReal_prod_gaussianReal_polar
+    planarGaussianRadialWeight)
 open scoped NNReal ENNReal RealInnerProductSpace Interval
 
 namespace ProbabilityTheory

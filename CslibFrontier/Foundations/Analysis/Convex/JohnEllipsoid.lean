@@ -34,7 +34,8 @@ machinery), and spectral AM–GM for uniqueness.
 
 Specializing to a symmetric polytope `K_φ = {v | ∀ x, |φ x ⬝ᵥ v| ≤ 1}` defined by a spanning
 finite feature map `φ : X → Fin d → ℝ`, Jacobi's determinant derivative and
-`LinearMap.exists_kkt_of_forall_tight_le` yield nonnegative John weights `w : X → ℝ` supported on
+`Cslib.ForMathlib.LinearMap.exists_kkt_of_forall_tight_le` yield nonnegative John weights
+`w : X → ℝ` supported on
 contact points (`φ x ⬝ᵥ (A *ᵥ φ x) = 1`) such that `gramMatrix φ w = A⁻¹`, `∑ x, w x = d`, and
 every leverage score satisfies `leverageScore φ w x ≤ 1`. When `0 < d`, normalizing `μ = d⁻¹ • w`
 yields a probability distribution with uniform leverage bound `leverageScore φ μ x ≤ d` everywhere,
@@ -76,6 +77,7 @@ public section
 namespace Cslib.ForMathlib.Matrix
 
 open _root_.Matrix Finset MeasureTheory Set
+open Cslib.ForMathlib.LinearMap (exists_kkt_of_forall_tight_le)
 open scoped BigOperators MatrixOrder
 
 section LoewnerJohn
@@ -641,7 +643,7 @@ theorem exists_johnWeights_of_spanning {X : Type*} [Fintype X] {d : ℕ}
   classical
   obtain ⟨A, hA_pd, hA_poly, hA_max⟩ := johnPolytope_exists_ellipsoid φ hspan
   obtain ⟨w, hw0, hw_cs, hw_eq⟩ :=
-    (symmQuadMap φ).exists_kkt_of_forall_tight_le (johnPolytope_kkt_gradient φ hA_pd hA_poly hA_max)
+    exists_kkt_of_forall_tight_le (symmQuadMap φ) (johnPolytope_kkt_gradient φ hA_pd hA_poly hA_max)
   have hw_cs' : ∀ x, w x * (φ x ⬝ᵥ (A *ᵥ φ x) - 1) = 0 := fun x => by
     simpa only [symmQuadMap_of_posDef φ hA_pd] using hw_cs x
   have hgram_eq : gramMatrix φ w = A⁻¹ := by

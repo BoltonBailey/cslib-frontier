@@ -28,27 +28,31 @@ Lemma 2.11) lives in `CslibFrontier.Foundations.Probability.IndependentSumNorm`.
 
 ## Main results
 
-* `ZLattice.summable_discreteGaussian_mul_inner_sub`,
-  `ZLattice.summable_discreteGaussian_mul_inner_sub_sq`: summability of directional first and
+* `Cslib.ForMathlib.ZLattice.summable_discreteGaussian_mul_inner_sub`,
+  `Cslib.ForMathlib.ZLattice.summable_discreteGaussian_mul_inner_sub_sq`: summability of directional
+  first and
   second moments for any discrete `ℤ`-submodule at positive width.
-* `ZLattice.tsum_discreteGaussian_mul_inner_sub_eq_dual`,
-  `ZLattice.tsum_discreteGaussian_mul_inner_sub_sq_sub_eq_dual`: exact dual-lattice Fourier
+* `Cslib.ForMathlib.ZLattice.tsum_discreteGaussian_mul_inner_sub_eq_dual`,
+  `Cslib.ForMathlib.ZLattice.tsum_discreteGaussian_mul_inner_sub_sq_sub_eq_dual`: exact dual-lattice
+  Fourier
   series for the directional first and centered second moments of a full-rank discrete Gaussian.
-* `ZLattice.abs_tsum_discreteGaussian_mul_inner_sub_le`,
-  `ZLattice.abs_tsum_discreteGaussian_mul_inner_sub_sq_sub_le`,
+* `Cslib.ForMathlib.ZLattice.abs_tsum_discreteGaussian_mul_inner_sub_le`,
+  `Cslib.ForMathlib.ZLattice.abs_tsum_discreteGaussian_mul_inner_sub_sq_sub_le`,
   `ZLattice.abs_tsum_discreteGaussian_mul_inner_sub_le_of_smoothingParameter_le`,
   `ZLattice.abs_tsum_discreteGaussian_mul_inner_sub_sq_sub_le_of_smoothingParameter_le`:
   [MicciancioRegev2007], Lemma 4.2 (pp. 13–14), bounding directional mean and second moment
   around `s² / (2π)` in both dual-mass form (`ρ_{2/s}(L* \ {0}) ≤ ε < 1`) and
   smoothing-parameter form (`2 * η_ε(L) ≤ s`, `0 < ε < 1`).
-* `ZLattice.norm_tsum_discreteGaussian_smul_sub_sq_le`,
-  `ZLattice.tsum_discreteGaussian_mul_norm_sub_sq_le`,
+* `Cslib.ForMathlib.ZLattice.norm_tsum_discreteGaussian_smul_sub_sq_le`,
+  `Cslib.ForMathlib.ZLattice.tsum_discreteGaussian_mul_norm_sub_sq_le`,
   `ZLattice.norm_tsum_discreteGaussian_smul_sub_sq_le_of_smoothingParameter_le`,
   `ZLattice.tsum_discreteGaussian_mul_norm_sub_sq_le_of_smoothingParameter_le`:
   [MicciancioRegev2007], Lemma 4.3 (p. 14), bounding the squared norm of the mean vector and
   the expected squared norm in both dual-mass and `2 * η_ε(L) ≤ s` forms.
-* `ZLattice.memLp_sub_discreteGaussian`, `ZLattice.integral_sub_discreteGaussian_eq_tsum`,
-  `ZLattice.integral_norm_sub_sq_discreteGaussian_eq_tsum`: `MemLp 2` and Bochner integral
+* `Cslib.ForMathlib.ZLattice.memLp_sub_discreteGaussian`,
+  `Cslib.ForMathlib.ZLattice.integral_sub_discreteGaussian_eq_tsum`,
+  `Cslib.ForMathlib.ZLattice.integral_norm_sub_sq_discreteGaussian_eq_tsum`: `MemLp 2` and Bochner
+  integral
   bridges for `(discreteGaussian L s hs c).toMeasure`.
 
 ## References
@@ -65,10 +69,10 @@ public section
 
 noncomputable section
 
-open Module MeasureTheory ProbabilityTheory
+open Module MeasureTheory ProbabilityTheory ZLattice
 open scoped ENNReal RealInnerProductSpace
 
-namespace ZLattice
+namespace Cslib.ForMathlib.ZLattice
 
 section PointwiseDomination
 
@@ -674,6 +678,18 @@ private theorem dual_mass_two_div_le_of_two_mul_smoothingParameter_le
   have h := (smoothingParameter_le_iff L (half_pos hs) hε0).mp (by linarith)
   simpa only [one_div_div] using h
 
+end DiscreteMoments
+
+end Cslib.ForMathlib.ZLattice
+
+namespace ZLattice
+
+open Cslib.ForMathlib.ZLattice
+
+section DiscreteMomentsSmoothing
+
+variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E] [FiniteDimensional ℝ E]
+
 /-- Micciancio–Regev Lemma 4.2 (first directional moment, [MicciancioRegev2007], pp. 13–14 of
 the December 27, 2005 author version): for any full-rank discrete lattice `L`, width `s > 0`,
 center `c`, unit vector `u`, and `0 < ε < 1` with `2 * η_ε(L) ≤ s`,
@@ -730,6 +746,6 @@ theorem tsum_discreteGaussian_mul_norm_sub_sq_le_of_smoothingParameter_le
   tsum_discreteGaussian_mul_norm_sub_sq_le L s hs c ε hε
     (dual_mass_two_div_le_of_two_mul_smoothingParameter_le L hs hε0 hη)
 
-end DiscreteMoments
+end DiscreteMomentsSmoothing
 
 end ZLattice

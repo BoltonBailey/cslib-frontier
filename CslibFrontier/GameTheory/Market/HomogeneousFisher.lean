@@ -47,7 +47,8 @@ hypothesis:
    because the constraints `x ≥ 0`, `∑_i x_{ij} ≤ q_j` are polyhedral, any maximizer `x̄` of
    `M.eisenbergObjective` over positive-utility feasible allocations at which each `u_i` is
    differentiable within `ℝ_+^G` admits nonnegative KKT multipliers `(π, λ)` satisfying
-   `(6.2)`–`(6.4)` via `LinearMap.exists_kkt_of_forall_tight_le`. Conversely, every positive-utility
+   `(6.2)`–`(6.4)` via `Cslib.ForMathlib.LinearMap.exists_kkt_of_forall_tight_le`. Conversely, every
+   positive-utility
    Fisher equilibrium for homogeneous utilities maximizes `M.eisenbergObjective`.
 4. **Concrete instances:** `LinearFisherMarket` (recovering the Eisenberg–Gale program) and CES
    Fisher markets (`cesUtility (α i) (ρ i)` with `α > 0`, `ρ < 1`, `ρ ≠ 0`), where every Eisenberg
@@ -98,6 +99,7 @@ public section
 namespace Cslib.GameTheory.Market
 
 open Finset Filter Matrix Set
+open Cslib.ForMathlib.LinearMap (exists_kkt_of_forall_tight_le)
 open scoped BigOperators Topology
 
 /-! ### Positive homogeneity of degree `1` and Euler's identity -/
@@ -339,7 +341,7 @@ theorem exists_polyhedralAllocation_kkt_multipliers [Fintype G] {x : I → G →
   -- the supply rows `∑ i, d (i, g)` followed by the negated allocations `-d`
   let A : (I × G → ℝ) →ₗ[ℝ] G ⊕ I × G → ℝ :=
     LinearMap.pi <| Sum.elim (fun g => ∑ i, LinearMap.proj (i, g)) fun ig => -LinearMap.proj ig
-  obtain ⟨μ, hμ0, hcs, hμ⟩ := A.exists_kkt_of_forall_tight_le (b := Sum.elim supply 0)
+  obtain ⟨μ, hμ0, hcs, hμ⟩ := exists_kkt_of_forall_tight_le A (b := Sum.elim supply 0)
     (z := fun ig => x ig.1 ig.2) (g := fun ig => c ig.1 ig.2) fun d hd => by
       simpa [dotProduct, Fintype.sum_prod_type] using hno (fun i g => d (i, g))
         (fun i g h0 => by simpa [A, h0] using hd (.inr (i, g)))

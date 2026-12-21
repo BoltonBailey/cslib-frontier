@@ -31,8 +31,9 @@ arbitrary coin `coin j : ProbComp Bool` (in particular rational coins
 error `(coin j).eval true`, composes under `EmulatesDummyWithin.composeFamily` to upper bound
 `∑ j, (coin j).eval true`, attains exact multi-session advantage
 `1 - ∏ j, (1 - (coin j).eval true)` against **every** simulator `S`, satisfies Bonferroni
-bracketing via `MvPolynomial.one_sub_sum_le_prod_one_sub` and
-`MvPolynomial.prod_one_sub_le_one_sub_sum_add_sum_mul`, and refutes every sub-unit factor `c < 1`
+bracketing via `Cslib.ForMathlib.MvPolynomial.one_sub_sum_le_prod_one_sub` and
+`Cslib.ForMathlib.MvPolynomial.prod_one_sub_le_one_sub_sum_add_sum_mul`, and refutes every sub-unit
+factor `c < 1`
 on the composed sum bound for arbitrary nonnegative rational weight profiles `w` with a positive
 entry (`∃ j₀, 0 < w j₀`).
 
@@ -80,6 +81,8 @@ public section
 namespace Cslib.Crypto.Protocols.UC
 
 open Cslib.Crypto Cslib.Probability
+open Cslib.ForMathlib.MvPolynomial
+  (one_sub_sum_le_prod_one_sub prod_one_sub_le_one_sub_sum_add_sum_mul)
 open scoped ENNReal NNReal
 
 /-! ### Unified OR-hybrid sharpness family -/
@@ -403,9 +406,9 @@ theorem bonferroni_le_advantage_coinOutput {m : ℕ} (coin : Fin m → ProbComp 
     refine congrArg (1 - ·) (Finset.prod_congr rfl fun j _ => ?_)
     have hj : ((coin j).eval true).toNNReal ≤ 1 := Game.succProbability_le_one _
     simp [ε, NNReal.coe_sub hj]
-  have hL := MvPolynomial.one_sub_sum_le_prod_one_sub Finset.univ ε
+  have hL := one_sub_sum_le_prod_one_sub Finset.univ ε
     (fun j _ => hp0 j) (fun j _ => hp1 j)
-  have hR := MvPolynomial.prod_one_sub_le_one_sub_sum_add_sum_mul ε hp0 hp1
+  have hR := prod_one_sub_le_one_sub_sum_add_sum_mul ε hp0 hp1
   rw [hcoe]
   exact ⟨by linarith, by linarith⟩
 

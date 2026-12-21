@@ -18,24 +18,29 @@ import Mathlib.Tactic.Ring
 # Positive-characteristic prime-DFT minor dichotomies
 
 All-characteristic minor results for prime-order discrete Fourier transform matrices
-`Matrix.rootDFTMatrix K p ζ`: complementary-minor duality, unconditional nonsingularity of border
+`Cslib.ForMathlib.Matrix.rootDFTMatrix K p ζ`: complementary-minor duality, unconditional
+nonsingularity of border
 minors (`k ≤ 2` or `p - 2 ≤ k`), unconditional total regularity for `n ∈ {1, 2, 3, 5}`, and the
 complete `p = 7` characteristic-`2` dichotomy (`ringChar K ≠ 2`).
 
 ## Main results
 
-* `Matrix.det_submatrix_rootDFTMatrix_prime_ne_zero_of_border`: border minors (`k ≤ 2` or
+* `Cslib.ForMathlib.Matrix.det_submatrix_rootDFTMatrix_prime_ne_zero_of_border`: border minors
+  (`k ≤ 2` or
   `p - 2 ≤ k`) of prime `rootDFTMatrix K p ζ` are nonsingular over every field `K`.
-* `Matrix.isTotallyRegular_rootDFTMatrix_small`: unconditional all-characteristic total regularity
+* `Cslib.ForMathlib.Matrix.isTotallyRegular_rootDFTMatrix_small`: unconditional all-characteristic
+  total regularity
   of `rootDFTMatrix K n ζ` for `n ∈ {1, 2, 3, 5}`.
-* `Matrix.isTotallyRegular_rootDFTMatrix_seven_iff`: over any field `K`, `rootDFTMatrix K 7 ζ` is
+* `Cslib.ForMathlib.Matrix.isTotallyRegular_rootDFTMatrix_seven_iff`: over any field `K`,
+  `rootDFTMatrix K 7 ζ` is
   totally regular if and only if `ringChar K ≠ 2`.
 
 ## Implementation notes
 
 * Complementary-minor duality (`det_submatrix_rootDFTMatrix_of_compl`) uses the Fourier inversion
   identity `DFT(ζ⁻¹) * DFT(ζ) = p • I` (where `p ≠ 0` in `K` by
-  `Matrix.ringChar_ne_of_isPrimitiveRoot_prime`) to convert any kernel vector of a `k × k` minor
+  `Cslib.ForMathlib.Matrix.ringChar_ne_of_isPrimitiveRoot_prime`) to convert any kernel vector of a
+  `k × k` minor
   into a kernel vector of the complementary `(p - k) × (p - k)` minor of `DFT(ζ⁻¹)`.
 * At `p = 7`, every injective triple in `ZMod 7` is classified up to permutation as either an
   arithmetic progression (giving a Vandermonde minor) or an affine translate of the quadratic
@@ -46,8 +51,9 @@ assert_not_exists Real
 
 public section
 
-namespace Matrix
+namespace Cslib.ForMathlib.Matrix
 
+open _root_.Matrix
 open scoped BigOperators
 
 section BorderAndSmall
@@ -357,4 +363,4 @@ theorem isTotallyRegular_rootDFTMatrix_seven_iff {ζ : K}
 
 end PrimeSeven
 
-end Matrix
+end Cslib.ForMathlib.Matrix

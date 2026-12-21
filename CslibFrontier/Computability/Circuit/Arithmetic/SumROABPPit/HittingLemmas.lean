@@ -56,6 +56,7 @@ open scoped Polynomial BigOperators
 namespace Cslib.Circuits.Arithmetic.SumROABPPit
 
 open Finset MvPolynomial
+open Cslib.ForMathlib.MvPolynomial (card_filter_eval_ne_zero_piFinset_ge)
 
 /-! ### §1. Pairwise Algebraic Independence (All Fields) -/
 
@@ -308,7 +309,7 @@ private theorem exists_box_eval_ne_zero {R : Type*} [CommRing R] [IsDomain R]
   classical
   obtain ⟨a, ha⟩ := Finset.card_pos.mp <| lt_of_lt_of_le
     (Nat.pos_of_ne_zero (Finset.prod_ne_zero_iff.mpr fun _ _ => by omega))
-    (MvPolynomial.card_filter_eval_ne_zero_piFinset_ge A hP hdeg)
+    (card_filter_eval_ne_zero_piFinset_ge A hP hdeg)
   exact ⟨a, Fintype.mem_piFinset.1 (Finset.mem_filter.1 ha).1, (Finset.mem_filter.1 ha).2⟩
 
 private theorem exists_simplex_z_eval_ne_zero {E : Type*} [CommRing E] [IsDomain E]
