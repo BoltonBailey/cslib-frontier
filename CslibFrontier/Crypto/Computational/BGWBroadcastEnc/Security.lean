@@ -64,10 +64,9 @@ open scoped ENNReal NNReal Cslib.Probability.PMF
 
 /-! ### Helper lemmas for negation and BGW masked group sums -/
 
-private theorem add_sum_neg_smul {q : ℕ} [NeZero q] {G : Type*} [AddCommGroup G]
-    [Module (ZMod q) G] (a b : G) :
-    ((q - 1 : ℕ) : ZMod q) • (((q - 1 : ℕ) : ZMod q) • a + b) = a - b := by
-  rw [ZMod.natCast_self_sub_one, neg_one_smul, neg_one_smul, neg_add, neg_neg, sub_eq_add_neg]
+/-- Target user subset `{j : Fin ℓ | S.getD j.val false = true}`. -/
+private def targetSet (S : List Bool) (ℓ : ℕ) : Finset (Fin ℓ) :=
+  Finset.univ.filter fun j : Fin ℓ => S.getD j.val false = true
 
 /-- Selected encoded summands for BGW mask addition: `table.getD (ℓ + offset - j) []` for all
 `j < ℓ` with `S.getD j false = true` and `j ≠ skip`. -/
@@ -90,29 +89,25 @@ private theorem bgwMaskSum_eq (F : PrimeOrderGroupFamily) (cap : ℕ) (d : F.Des
     (htab : ∀ j < ℓ, S.getD j false = true → j ≠ skip →
       table.getD (ℓ + offset - j) [] = F.encode d (elem j)) :
     bgwMaskSum F cap d table S ℓ offset skip (F.encode d init) =
-      F.encode d (init + ∑ j ∈ Finset.univ.filter (fun j : Fin ℓ =>
-          S.getD j.val false = true ∧ j.val ≠ skip), elem j.val) := by
+      F.encode d (init + ∑ j ∈ (targetSet S ℓ).filter (fun j : Fin ℓ => j.val ≠ skip),
+        elem j.val) := by
   let idx := (List.range ℓ).filter fun j => S.getD j false && decide (j ≠ skip)
-  have hmap : bgwMaskSummands table S ℓ offset skip = (idx.map elem).map (F.encode d) := by
-    rw [bgwMaskSummands, List.map_map]
-    refine List.map_congr_left fun j hj => ?_
-    simp only [List.mem_filter, List.mem_range, Bool.and_eq_true, decide_eq_true_eq] at hj
-    exact htab j hj.1 hj.2.1 hj.2.2
-  rw [bgwMaskSum, hmap, F.cappedAddFold_eq_encode cap d hcap init (idx.map elem)]
-  congr 2
-  have hnodup : idx.Nodup := (List.nodup_range (n := ℓ)).filter _
-  rw [← List.sum_toFinset elem hnodup]
-  refine (Finset.sum_bij (fun (j : Fin ℓ) _ => j.val) ?_ ?_ ?_ (fun _ _ => rfl)).symm
-  · intro j hj
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, List.mem_toFinset, idx,
-      List.mem_filter, List.mem_range, Bool.and_eq_true, decide_eq_true_eq] at hj ⊢
-    exact ⟨j.isLt, hj⟩
-  · intro a _ b _ h
-    exact Fin.ext h
-  · intro b hb
-    simp only [List.mem_toFinset, idx, List.mem_filter, List.mem_range, Bool.and_eq_true,
-      decide_eq_true_eq] at hb
-    exact ⟨⟨b, hb.1⟩, by simpa only [Finset.mem_filter, Finset.mem_univ, true_and] using hb.2, rfl⟩
+  rw [bgwMaskSum, show bgwMaskSummands table S ℓ offset skip = (idx.map elem).map (F.encode d) by
+      rw [bgwMaskSummands, List.map_map]
+      exact List.map_congr_left fun j hj => by
+        simp only [List.mem_filter, List.mem_range, Bool.and_eq_true, decide_eq_true_eq] at hj
+        exact htab j hj.1 hj.2.1 hj.2.2,
+    F.cappedAddFold_eq_encode cap d hcap init (idx.map elem),
+    ← List.sum_toFinset elem ((List.nodup_range (n := ℓ)).filter _),
+    show idx.toFinset = ((targetSet S ℓ).filter (fun j : Fin ℓ => j.val ≠ skip)).map
+        ⟨Fin.val, Fin.val_injective⟩ by
+      ext b
+      simp only [idx, targetSet, List.mem_toFinset, List.mem_filter, List.mem_range,
+        Bool.and_eq_true, decide_eq_true_eq, Finset.mem_map, Finset.mem_filter, Finset.mem_univ,
+        true_and, Function.Embedding.coeFn_mk]
+      exact ⟨fun ⟨h1, h2⟩ => ⟨⟨b, h1⟩, h2, rfl⟩, fun ⟨j, h2, h1⟩ => h1 ▸ ⟨j.isLt, h2⟩⟩,
+    Finset.sum_map]
+  rfl
 
 @[local fun_prop]
 private theorem computableInPolyTime_bgwMaskSummands {γ : Type} {encIn : γ ↪ List Bool}
@@ -214,14 +209,10 @@ def bgwPk₁Table (P : PairingGroupFamily) (d : P.G₀.Desc) (α ℓ : ℕ) :
 /-- `bgwPk₁Table` agrees with the symbolic punctured power table `bdheG₁Powers`. -/
 theorem bgwPk₁Table_eq_bdheG₁Powers (P : PairingGroupFamily) (d : P.G₀.Desc) (α ℓ : ℕ) :
     bgwPk₁Table P d α ℓ = bdheG₁Powers P d ℓ (α : ZMod (P.G₀.order d)) := by
-  apply List.ext_getElem
-  · simp [bgwPk₁Table, bdheG₁Powers, two_mul]
-  · intro k hk₁ hk₂
-    simp only [bgwPk₁Table, bdheG₁Powers, List.getElem_map, List.getElem_zipIdx,
-      List.getElem_range, Nat.zero_add]
-    split_ifs with heq
-    · rfl
-    · exact P.G₀.getElem_powerTableWord d (ℓ + ℓ) α _
+  refine List.ext_getElem (by simp [bgwPk₁Table, bdheG₁Powers, two_mul]) fun k _ _ => ?_
+  simp only [bgwPk₁Table, bdheG₁Powers, List.getElem_map, List.getElem_zipIdx,
+    List.getElem_range, Nat.zero_add, pkPow]
+  split_ifs <;> first | rfl | exact P.G₀.getElem_powerTableWord d (ℓ + ℓ) α _
 
 /-- Polynomial-time certificate for `bgwPk₁Table`. -/
 @[fun_prop] theorem computableInPolyTime_bgwPk₁Table (P : PairingGroupFamily) {γ : Type}
@@ -230,16 +221,10 @@ theorem bgwPk₁Table_eq_bdheG₁Powers (P : PairingGroupFamily) (d : P.G₀.Des
     (hα : ComputableInPolyTime α encIn encNat)
     (hℓ : ComputableInPolyTime ℓ encIn encUnary) :
     ComputableInPolyTime (fun a => bgwPk₁Table P (d a) (α a) (ℓ a))
-      encIn (encList encBits) := by
-  have hzip : ComputableInPolyTime
-      (fun a => (P.G₀.powerTableWord (d a) (ℓ a + ℓ a) (α a)).zipIdx)
-      encIn (encList (encProd encBits encUnary)) :=
-    (ComputableInPolyTime.zipIdx encBits).comp (by realize_ppt)
-  have hstep : ComputableInPolyTime
-      (fun x : γ × (List Bool × ℕ) => if x.2.2 = ℓ x.1 + 1 then [] else x.2.1)
-      (encProd encIn (encProd encBits encUnary)) encBits := by
-    realize_ppt
-  exact ComputableInPolyTime.mapWith hstep .id' hzip
+      encIn (encList encBits) :=
+  ComputableInPolyTime.mapWith
+    (f := fun x : γ × (List Bool × ℕ) => if x.2.2 = ℓ x.1 + 1 then [] else x.2.1)
+    (by realize_ppt) .id' ((ComputableInPolyTime.zipIdx encBits).comp (by realize_ppt))
 
 /-- Word-level BGW key generation for security parameter `n`, group parameters `d`, and user
 count `ℓ`. -/
@@ -364,62 +349,28 @@ noncomputable def bgwDecap (P : PairingGroupFamily) (pk : PublicKey P) (S : List
 
 /-! ### Correctness of word-level BGW encapsulation and decapsulation -/
 
-/-- Target user subset `{j : Fin ℓ | S.getD j.val false = true}`. -/
-private def targetSet (S : List Bool) (ℓ : ℕ) : Finset (Fin ℓ) :=
-  Finset.univ.filter fun j : Fin ℓ => S.getD j.val false = true
-
 private theorem bgwEncapHeader_eq (P : PairingGroupFamily) (d : P.G₀.Desc) (ℓ : ℕ)
-    (α γ t : ZMod (P.G₀.order d)) (S : List Bool) (tNat : ℕ)
-    (ht : (tNat : ZMod (P.G₀.order d)) = t)
-    (pk : PublicKey P) (hpkd : pk.desc = d) (hpkℓ : pk.numUsers = ℓ)
-    (hpk2 : pk.pk₂ = P.G₁.toFamily.powerTable d ℓ α)
-    (hv : pk.vWord = P.G₁.encode d (γ • P.G₁.generator d)) :
-    bgwEncapHeader P pk S tNat =
-      ⟨P.G₁.encode d (encHeader (P.G₁.generator d) α γ (targetSet S ℓ) t).c₀,
-       P.G₁.encode d (encHeader (P.G₁.generator d) α γ (targetSet S ℓ) t).c₁⟩ := by
-  subst hpkd
-  have hmask : bgwMaskSum P.G₁.toFamily (P.G₁.toFamily.elemLenBound pk.desc) pk.desc pk.pk₂ S
-      pk.numUsers 0 pk.numUsers pk.vWord =
-      P.G₁.encode pk.desc (γ • P.G₁.generator pk.desc +
-        ∑ j ∈ targetSet S ℓ, pkPow (P.G₁.generator pk.desc) α (ℓ - j.val)) := by
-    rw [hpkℓ, hpk2, hv]
-    have hsum := bgwMaskSum_eq P.G₁.toFamily (P.G₁.toFamily.elemLenBound pk.desc) pk.desc
-      (P.G₁.toFamily.length_encode_le_elemLenBound pk.desc)
-      (P.G₁.toFamily.powerTable pk.desc ℓ α) S ℓ 0 ℓ
-      (γ • P.G₁.generator pk.desc) (fun j => pkPow (P.G₁.generator pk.desc) α (ℓ - j))
-      (fun j hj _ _ => by
-        simpa [Nat.add_zero, pkPow] using
-          P.G₁.toFamily.getD_powerTable pk.desc ℓ α (Nat.sub_le ℓ j))
-    rw [hsum]
-    have hfin : (Finset.univ.filter fun j : Fin ℓ => S.getD j.val false = true ∧ j.val ≠ ℓ) =
-        targetSet S ℓ := by
-      ext j
-      simp [targetSet, j.isLt.ne]
-    rw [hfin]
-  simp only [bgwEncapHeader, encHeader, HeaderWord.mk.injEq]
-  refine ⟨?_, ?_⟩
-  · rw [hpk2, P.G₁.toFamily.getD_powerTable pk.desc ℓ α (Nat.zero_le _), P.G₁.smul_encode, ht]
-    simp
-  · rw [hmask, P.G₁.smul_encode, ht]
+    (α γ : ZMod (P.G₀.order d)) (S : List Bool) (tNat : ℕ) (pk₁ : List (List Bool)) :
+    bgwEncapHeader P ⟨d, ℓ, pk₁, P.G₁.toFamily.powerTable d ℓ α,
+        P.G₁.encode d (γ • P.G₁.generator d)⟩ S tNat =
+      ⟨P.G₁.encode d (encHeader (P.G₁.generator d) α γ (targetSet S ℓ) tNat).c₀,
+       P.G₁.encode d (encHeader (P.G₁.generator d) α γ (targetSet S ℓ) tNat).c₁⟩ := by
+  simp only [bgwEncapHeader, encHeader,
+    P.G₁.toFamily.getD_powerTable d ℓ α (Nat.zero_le _),
+    bgwMaskSum_eq P.G₁.toFamily _ d (P.G₁.toFamily.length_encode_le_elemLenBound d)
+      (P.G₁.toFamily.powerTable d ℓ α) S ℓ 0 ℓ (γ • P.G₁.generator d)
+      (fun j => pkPow (P.G₁.generator d) α (ℓ - j))
+      (fun j _ _ _ => by simpa [pkPow] using P.G₁.toFamily.getD_powerTable d ℓ α (Nat.sub_le ℓ j)),
+    Finset.filter_true_of_mem fun (j : Fin ℓ) _ => j.isLt.ne, P.G₁.smul_encode, pow_zero, one_smul]
 
-private theorem bgwEncapKey_eq (P : PairingGroupFamily) (d : P.G₀.Desc) (ℓ : ℕ) (hℓ : 1 ≤ ℓ)
-    (α t : ZMod (P.G₀.order d)) (tNat : ℕ) (ht : (tNat : ZMod (P.G₀.order d)) = t)
-    (pk : PublicKey P) (hpkd : pk.desc = d) (hpkℓ : pk.numUsers = ℓ)
-    (hpk1 : pk.pk₁ = bdheG₁Powers P d ℓ α) (hpk2 : pk.pk₂ = P.G₁.toFamily.powerTable d ℓ α) :
-    bgwEncapKey P pk tNat = P.GT.encode d
-      (sessionKey (P.pair d) (P.G₀.generator d) (P.G₁.generator d) ℓ α t) := by
-  subst hpkd
-  have h1le : 1 ≤ 2 * ℓ := by omega
-  have h1ne : 1 ≠ ℓ + 1 := by omega
-  simp only [bgwEncapKey, hpkℓ, hpk1, hpk2,
-    getD_bdheG₁Powers P pk.desc ℓ α h1le h1ne,
-    P.G₁.toFamily.getD_powerTable pk.desc ℓ α (le_refl ℓ), P.pairEncoded_encode,
-    P.GT.smul_encode, ht]
-  congr 1
-  simp only [pkPow, sessionKey, P.pair_smul_generator_smul_generator, smul_smul, pow_one,
-    P.pair_generator]
-  have hexp : t * (α * α ^ ℓ) = t * α ^ (ℓ + 1) := by ring
-  rw [hexp]
+private theorem bgwEncapKey_eq (P : PairingGroupFamily) (d : P.G₀.Desc) {ℓ : ℕ} (hℓ : 1 ≤ ℓ)
+    (α : ZMod (P.G₀.order d)) (tNat : ℕ) (v : List Bool) :
+    bgwEncapKey P ⟨d, ℓ, bdheG₁Powers P d ℓ α, P.G₁.toFamily.powerTable d ℓ α, v⟩ tNat =
+      P.GT.encode d (sessionKey (P.pair d) (P.G₀.generator d) (P.G₁.generator d) ℓ α tNat) := by
+  simp only [bgwEncapKey, getD_bdheG₁Powers P d ℓ α (k := 1) (by omega) (by omega),
+    P.G₁.toFamily.getD_powerTable d ℓ α le_rfl, P.pairEncoded_encode, P.GT.smul_encode,
+    pkPow, sessionKey, P.pair_smul_generator_smul_generator, smul_smul, pow_one, P.pair_generator]
+  exact congrArg (fun x => P.GT.encode d (x • P.GT.generator d)) (by ring)
 
 /-- Output `(hdr.c₀Word, key)` distribution of `bgwEncap P n pk S` on a `bgwKeyGen P n d ℓ` public
 key (`1 ≤ ℓ`): each sample `tNat ← P.G₀.sampleExp n d` emits `c₀Word = P.G₁.encode d (tNat • g₁)`
@@ -434,71 +385,29 @@ theorem bgwEncap_map_c₀_key (P : PairingGroupFamily) (n : ℕ) (S : List Bool)
          P.GT.encode d (sessionKey (P.pair d) (P.G₀.generator d) (P.G₁.generator d) ℓ
            (αNat : ZMod (P.G₀.order d)) (tNat : ZMod (P.G₀.order d)))) := by
   intro pk
-  simp only [bgwEncap, ProbComp.eval_bind, ProbComp.eval_pure]
-  dsimp only [pk, PMF.map]
-  rw [PMF.bind_bind]
-  refine congrArg (PMF.bind _) (funext fun tNat => ?_)
-  rw [PMF.pure_bind]
-  dsimp only [Function.comp_def]
-  refine congrArg PMF.pure ?_
-  have hpk1 := bgwPk₁Table_eq_bdheG₁Powers P d αNat ℓ
-  have hpk2 := P.G₁.toFamily.powerTableWord_eq_powerTable d ℓ αNat
-  have hv := P.G₁.smul_encode d γNat (P.G₁.generator d)
-  have hc0 := congrArg HeaderWord.c₀Word
-    (bgwEncapHeader_eq P d ℓ αNat γNat tNat S tNat rfl pk rfl rfl hpk2 hv)
-  have hk := bgwEncapKey_eq P d ℓ hℓ αNat tNat tNat rfl pk rfl rfl hpk1 hpk2
-  exact Prod.ext hc0 hk
+  simp only [bgwEncap, ProbComp.eval_bind, ProbComp.eval_pure, ← PMF.bind_pure_comp,
+    Function.comp_def, PMF.bind_bind, PMF.pure_bind, pk, bgwPk₁Table_eq_bdheG₁Powers,
+    P.G₁.toFamily.powerTableWord_eq_powerTable, P.G₁.smul_encode, bgwEncapHeader_eq,
+    bgwEncapKey_eq P d hℓ, encHeader]
 
 private theorem bgwDecap_eq_decKeyWith (P : PairingGroupFamily) (d : P.G₀.Desc) (ℓ : ℕ)
     (α : ZMod (P.G₀.order d)) (S : List Bool) {i : ℕ} (hi : i < ℓ)
-    (pk : PublicKey P) (hpkd : pk.desc = d) (hpkℓ : pk.numUsers = ℓ)
-    (hpk1 : pk.pk₁ = bdheG₁Powers P d ℓ α)
-    (d_i : P.G₀.Carrier d) (d_iWord : List Bool) (hdw : d_iWord = P.G₀.encode d d_i)
-    (hdrElem : Header (P.G₁.Carrier d)) (hdr : HeaderWord)
-    (hc0 : hdr.c₀Word = P.G₁.encode d hdrElem.c₀)
-    (hc1 : hdr.c₁Word = P.G₁.encode d hdrElem.c₁) :
-    bgwDecap P pk S i d_iWord hdr = P.GT.encode d
-      (decKeyWith (P.pair d) (fun k _ => pkPow (P.G₀.generator d) α k)
+    (pk₂ : List (List Bool)) (v : List Bool) (d_i : P.G₀.Carrier d)
+    (hdrElem : Header (P.G₁.Carrier d)) :
+    bgwDecap P ⟨d, ℓ, bdheG₁Powers P d ℓ α, pk₂, v⟩ S i (P.G₀.encode d d_i)
+        ⟨P.G₁.encode d hdrElem.c₀, P.G₁.encode d hdrElem.c₁⟩ =
+      P.GT.encode d (decKeyWith (P.pair d) (fun k _ => pkPow (P.G₀.generator d) α k)
         d_i (targetSet S ℓ) ⟨i, hi⟩ hdrElem) := by
-  subst hpkd
-  have hi1le : i + 1 ≤ 2 * ℓ := by omega
-  have hi1ne : i + 1 ≠ ℓ + 1 := by omega
-  have hmask : bgwMaskSum P.G₀ (P.G₀.elemLenBound pk.desc) pk.desc pk.pk₁ S pk.numUsers (1 + i) i
-      d_iWord = P.G₀.encode pk.desc (d_i +
-        ∑ j ∈ (targetSet S ℓ).erase ⟨i, hi⟩,
-          pkPow (P.G₀.generator pk.desc) α (ℓ + 1 + i - j.val)) := by
-    rw [hpkℓ, hpk1, hdw]
-    have hsum := bgwMaskSum_eq P.G₀ (P.G₀.elemLenBound pk.desc) pk.desc
-      (P.G₀.length_encode_le_elemLenBound pk.desc) (bdheG₁Powers P pk.desc ℓ α) S ℓ (1 + i) i
-      d_i (fun j => pkPow (P.G₀.generator pk.desc) α (ℓ + 1 + i - j)) (fun j hj _ hne => by
-        have hle : ℓ + (1 + i) - j ≤ 2 * ℓ := by omega
-        have hne' : ℓ + (1 + i) - j ≠ ℓ + 1 := by omega
-        have hget := getD_bdheG₁Powers P pk.desc ℓ α hle hne'
-        have hexp : ℓ + (1 + i) - j = ℓ + 1 + i - j := by omega
-        simpa [hexp] using hget)
-    rw [hsum]
-    have hfin : (Finset.univ.filter fun j : Fin ℓ => S.getD j.val false = true ∧ j.val ≠ i) =
-        (targetSet S ℓ).erase ⟨i, hi⟩ := by
-      ext j
-      simp only [targetSet, Finset.mem_erase, ne_eq, Fin.ext_iff, Finset.mem_filter,
-        Finset.mem_univ, true_and]
-      tauto
-    rw [hfin]
-  unfold bgwDecap
-  rw [hmask]
-  simp only [hpk1, getD_bdheG₁Powers P pk.desc ℓ α hi1le hi1ne, hc1,
-    P.pairEncoded_encode, hc0, P.GT.add_encode, P.GT.smul_encode]
-  rw [ZMod.natCast_self_sub_one, neg_one_smul, ← sub_eq_add_neg]
-  congr 1
-  dsimp only [decKeyWith]
-  have hsumEq :
-      (∑ j ∈ (targetSet S ℓ).erase ⟨i, hi⟩,
-        pkPow (P.G₀.generator pk.desc) α (ℓ + 1 + i - j.val)) =
-      ∑ j ∈ (targetSet S ℓ).erase ⟨i, hi⟩,
-        if hj : j = ⟨i, hi⟩ then 0 else pkPow (P.G₀.generator pk.desc) α (ℓ + 1 + i - j.val) :=
-    Finset.sum_congr rfl fun j hj =>
-      (dite_eq_right_iff.mpr fun h => absurd h (Finset.ne_of_mem_erase hj)).symm
-  rw [hsumEq]
+  simp only [bgwDecap, getD_bdheG₁Powers P d ℓ α (k := i + 1) (by omega) (by omega),
+    bgwMaskSum_eq P.G₀ _ d (P.G₀.length_encode_le_elemLenBound d) _ S ℓ (1 + i) i d_i
+      (fun j => pkPow (P.G₀.generator d) α (ℓ + 1 + i - j)) (fun j hj _ hne => by
+        simpa [show ℓ + (1 + i) - j = ℓ + 1 + i - j by omega] using
+          getD_bdheG₁Powers P d ℓ α (k := ℓ + (1 + i) - j) (by omega) (by omega)),
+    P.pairEncoded_encode, P.GT.add_encode, P.GT.smul_encode, ZMod.natCast_self_sub_one,
+    neg_one_smul, ← sub_eq_add_neg, decKeyWith]
+  congr 5
+  exact Finset.sum_congr (Finset.ext fun j => by simp [Fin.ext_iff, and_comm])
+    fun j hj => by rw [dite_eq_right (Finset.ne_of_mem_erase hj)]
 
 /-- Correctness of word-level BGW encapsulation and decapsulation: whenever `(pk, sk)` comes from
 `bgwKeyGen P n d ℓ`, `i < ℓ` belongs to `S` (`S.getD i false = true`), and `(hdr, key)` comes
@@ -510,35 +419,14 @@ theorem bgwDecap_bgwEncap (P : PairingGroupFamily) (n : ℕ) (d : P.G₀.Desc) {
     {hdr : HeaderWord} {key : List Bool}
     (he : (hdr, key) ∈ (ProbComp.eval (bgwEncap P n pk S)).support) :
     bgwDecap P pk S i (bgwExtract P sk i) hdr = key := by
-  have hℓ : 1 ≤ ℓ := by omega
   supp_cases hk [bgwKeyGen] with ⟨αNat, _, γNat, _, rfl, rfl⟩
   supp_cases he [bgwEncap] with ⟨tNat, _, rfl, rfl⟩
-  let q := P.G₀.order d
-  let α : ZMod q := (αNat : ZMod q)
-  let γ : ZMod q := (γNat : ZMod q)
-  let t : ZMod q := (tNat : ZMod q)
-  have hpk1 : bgwPk₁Table P d αNat ℓ = bdheG₁Powers P d ℓ α :=
-    bgwPk₁Table_eq_bdheG₁Powers P d αNat ℓ
-  have hpk2 : P.G₁.toFamily.powerTableWord d ℓ αNat = P.G₁.toFamily.powerTable d ℓ α :=
-    P.G₁.toFamily.powerTableWord_eq_powerTable d ℓ αNat
-  have hv : P.G₁.smul (d, γNat, P.G₁.encode d (P.G₁.generator d)) =
-      P.G₁.encode d (γ • P.G₁.generator d) := P.G₁.smul_encode d γNat _
-  let pk₀ : PublicKey P :=
-    ⟨d, ℓ, bgwPk₁Table P d αNat ℓ, P.G₁.toFamily.powerTableWord d ℓ αNat,
-      P.G₁.smul (d, γNat, P.G₁.encode d (P.G₁.generator d))⟩
-  have henc := bgwEncapHeader_eq P d ℓ α γ t S tNat rfl pk₀ rfl rfl hpk2 hv
-  have hkey := bgwEncapKey_eq P d ℓ hℓ α t tNat rfl pk₀ rfl rfl hpk1 hpk2
-  have hdi : bgwExtract P ⟨d, ℓ, αNat, γNat⟩ i =
-      P.G₀.encode d (userKey (P.G₀.generator d) α γ ⟨i, hi⟩) :=
-    bgwExtract_eq P ⟨d, ℓ, αNat, γNat⟩ i
-  have hdec := bgwDecap_eq_decKeyWith P d ℓ α S hi pk₀ rfl rfl hpk1
-    (userKey (P.G₀.generator d) α γ ⟨i, hi⟩) (bgwExtract P ⟨d, ℓ, αNat, γNat⟩ i) hdi
-    (encHeader (P.G₁.generator d) α γ (targetSet S ℓ) t) (bgwEncapHeader P pk₀ S tNat)
-    (congrArg HeaderWord.c₀Word henc) (congrArg HeaderWord.c₁Word henc)
-  rw [hdec, hkey, decKeyWith_eq_decKey_of_agree (P.pair d) (P.G₀.generator d) α
-    (fun k _ => pkPow (P.G₀.generator d) α k) (fun _ _ _ _ => rfl),
-    decKey_encHeader (P.pair d) (P.G₀.generator d) (P.G₁.generator d) α γ
-      (S := targetSet S ℓ) (i := ⟨i, hi⟩) (by simpa [targetSet] using hS) t]
+  simp only [bgwPk₁Table_eq_bdheG₁Powers, P.G₁.toFamily.powerTableWord_eq_powerTable,
+    P.G₁.smul_encode, bgwExtract_eq, bgwEncapHeader_eq, bgwEncapKey_eq P d (ℓ := ℓ) (by omega)]
+  rw [bgwDecap_eq_decKeyWith P d ℓ _ S hi,
+    decKeyWith_eq_decKey_of_agree (P.pair d) (P.G₀.generator d) _ _ (fun _ _ _ _ => rfl)]
+  exact congrArg (P.GT.encode d) (decKey_encHeader (P.pair d) (P.G₀.generator d)
+    (P.G₁.generator d) _ _ (S := targetSet S ℓ) (i := ⟨i, hi⟩) (by simpa [targetSet] using hS) _)
 
 /-! ### Static IND-CPA game, uniform reduction, and security theorem -/
 
@@ -671,37 +559,28 @@ theorem isPPT_bdheAdversary (P : PairingGroupFamily) {A : StaticAdversary P} (hA
   realize_ppt [BDHEAdversary.IsPPT, bdheAdversary]
 
 private theorem bdheSim_vSim_eq (P : PairingGroupFamily) (d : P.G₀.Desc) (ℓ : ℕ)
-    (α r : ZMod (P.G₀.order d)) (rNat : ℕ) (hr : (rNat : ZMod (P.G₀.order d)) = r)
-    (S : List Bool) :
-    let γ : ZMod (P.G₀.order d) := r - ∑ j ∈ targetSet S ℓ, α ^ (ℓ - j.val)
+    (α : ZMod (P.G₀.order d)) (rNat : ℕ) (S : List Bool) :
+    let γ : ZMod (P.G₀.order d) :=
+      (rNat : ZMod (P.G₀.order d)) - ∑ j ∈ targetSet S ℓ, α ^ (ℓ - j.val)
     let g₂P := P.G₁.toFamily.powerTable d ℓ α
     P.G₁.smul (d, P.G₀.order d - 1,
       bgwMaskSum P.G₁.toFamily (P.G₁.toFamily.elemLenBound d) d g₂P S ℓ 0 ℓ
         (P.G₁.smul (d, P.G₀.order d - 1, P.G₁.smul (d, rNat, g₂P.getD 0 [])))) =
       P.G₁.encode d (γ • P.G₁.generator d) := by
   intro γ g₂P
-  have h0 : g₂P.getD 0 [] = P.G₁.encode d (P.G₁.generator d) := by
-    simpa [g₂P] using P.G₁.toFamily.getD_powerTable d ℓ α (Nat.zero_le ℓ)
-  rw [h0, P.G₁.smul_encode, hr, P.G₁.smul_encode]
-  have hsum := bgwMaskSum_eq P.G₁.toFamily (P.G₁.toFamily.elemLenBound d) d
-    (P.G₁.toFamily.length_encode_le_elemLenBound d) g₂P S ℓ 0 ℓ
-    (((P.G₀.order d - 1 : ℕ) : ZMod (P.G₀.order d)) • (r • P.G₁.generator d))
-    (fun j => α ^ (ℓ - j) • P.G₁.generator d)
-    (fun j hj _ _ => by
-      simpa [g₂P, Nat.add_zero] using P.G₁.toFamily.getD_powerTable d ℓ α (Nat.sub_le ℓ j))
-  rw [hsum, P.G₁.smul_encode, add_sum_neg_smul]
-  have hfin : (Finset.univ.filter fun j : Fin ℓ => S.getD j.val false = true ∧ j.val ≠ ℓ) =
-      targetSet S ℓ := by
-    ext j
-    simp [targetSet, j.isLt.ne]
-  rw [hfin, show γ • P.G₁.generator d = r • P.G₁.generator d -
-    (∑ j ∈ targetSet S ℓ, α ^ (ℓ - j.val)) • P.G₁.generator d from sub_smul _ _ _,
-    Finset.sum_smul]
+  simp only [show g₂P.getD 0 [] = P.G₁.encode d (P.G₁.generator d) by
+      simpa [g₂P] using P.G₁.toFamily.getD_powerTable d ℓ α (Nat.zero_le ℓ),
+    P.G₁.smul_encode,
+    bgwMaskSum_eq P.G₁.toFamily _ d (P.G₁.toFamily.length_encode_le_elemLenBound d) g₂P S ℓ 0 ℓ _
+      (fun j => α ^ (ℓ - j) • P.G₁.generator d) (fun j _ _ _ =>
+        P.G₁.toFamily.getD_powerTable d ℓ α (Nat.sub_le ℓ j)),
+    Finset.filter_true_of_mem fun (j : Fin ℓ) _ => j.isLt.ne, ZMod.natCast_self_sub_one,
+    neg_one_smul, neg_add, neg_neg, ← sub_eq_add_neg, γ, sub_smul, Finset.sum_smul]
 
 private theorem bdheSim_keysSim_eq (P : PairingGroupFamily) (d : P.G₀.Desc) (ℓ : ℕ)
-    (α r : ZMod (P.G₀.order d)) (rNat : ℕ) (hr : (rNat : ZMod (P.G₀.order d)) = r)
-    (S : List Bool) :
-    let γ : ZMod (P.G₀.order d) := r - ∑ j ∈ targetSet S ℓ, α ^ (ℓ - j.val)
+    (α : ZMod (P.G₀.order d)) (rNat : ℕ) (S : List Bool) :
+    let γ : ZMod (P.G₀.order d) :=
+      (rNat : ZMod (P.G₀.order d)) - ∑ j ∈ targetSet S ℓ, α ^ (ℓ - j.val)
     let g₁P := bdheG₁Powers P d ℓ α
     ((List.range ℓ).map fun i =>
       if S.getD i false then []
@@ -711,42 +590,28 @@ private theorem bdheSim_keysSim_eq (P : PairingGroupFamily) (d : P.G₀.Desc) (�
     (List.range ℓ).map fun i =>
       if S.getD i false then [] else P.G₀.encode d ((γ * α ^ (i + 1)) • P.G₀.generator d) := by
   intro γ g₁P
-  apply List.ext_getElem (by simp)
-  intro i hi₁ _
-  have hi : i < ℓ := by simpa using hi₁
-  simp only [List.getElem_map, List.getElem_range]
+  refine List.map_congr_left fun i hi => ?_
+  rw [List.mem_range] at hi
   split_ifs with hSi
   · rfl
-  · have hi1 : g₁P.getD (i + 1) [] = P.G₀.encode d (α ^ (i + 1) • P.G₀.generator d) := by
-      simpa [g₁P, pkPow] using getD_bdheG₁Powers P d ℓ α (by omega) (by omega)
-    rw [hi1, P.G₀.smul_encode, hr, P.G₀.smul_encode]
-    have hsum := bgwMaskSum_eq P.G₀ (P.G₀.elemLenBound d) d
-      (P.G₀.length_encode_le_elemLenBound d) g₁P S ℓ (1 + i) i
-      (((P.G₀.order d - 1 : ℕ) : ZMod (P.G₀.order d)) • (r • (α ^ (i + 1) • P.G₀.generator d)))
-      (fun j => α ^ (ℓ + 1 + i - j) • P.G₀.generator d)
-      (fun j hj _ hne => by
-        have hget := getD_bdheG₁Powers P d ℓ α (k := ℓ + (1 + i) - j) (by omega) (by omega)
-        have hexp : ℓ + (1 + i) - j = ℓ + 1 + i - j := by omega
-        simpa [g₁P, hexp, pkPow] using hget)
-    rw [hsum, P.G₀.smul_encode, add_sum_neg_smul]
-    congr 1
-    have hfin : (Finset.univ.filter fun j : Fin ℓ => S.getD j.val false = true ∧ j.val ≠ i) =
-        targetSet S ℓ := by
-      ext j
-      simp only [targetSet, Finset.mem_filter, Finset.mem_univ, true_and, and_iff_left_iff_imp]
-      intro hjS hEq
-      rw [← hEq] at hSi
-      exact absurd hjS hSi
-    rw [hfin]
-    simp only [γ, sub_mul, sub_smul, smul_smul, Finset.sum_mul, Finset.sum_smul]
-    rw [sub_right_inj]
-    refine Finset.sum_congr rfl fun j _ => ?_
+  · simp only [show g₁P.getD (i + 1) [] = P.G₀.encode d (α ^ (i + 1) • P.G₀.generator d) from
+        getD_bdheG₁Powers P d ℓ α (k := i + 1) (by omega) (by omega),
+      P.G₀.smul_encode,
+      bgwMaskSum_eq P.G₀ _ d (P.G₀.length_encode_le_elemLenBound d) g₁P S ℓ (1 + i) i _
+        (fun j => α ^ (ℓ + 1 + i - j) • P.G₀.generator d) (fun j hj _ hne => by
+          simpa [show ℓ + (1 + i) - j = ℓ + 1 + i - j by omega, pkPow] using
+            getD_bdheG₁Powers P d ℓ α (k := ℓ + (1 + i) - j) (by omega) (by omega)),
+      Finset.filter_true_of_mem (s := targetSet S ℓ) (p := fun j : Fin ℓ => j.val ≠ i)
+        fun j hj hEq => hSi (hEq ▸ (Finset.mem_filter.mp hj).2),
+      ZMod.natCast_self_sub_one, neg_add, neg_neg, neg_one_mul, neg_smul, one_smul,
+      ← sub_eq_add_neg, γ, sub_mul, sub_smul, smul_smul, Finset.sum_mul, Finset.sum_smul]
+    refine congrArg (fun x => P.G₀.encode d (_ - x)) (Finset.sum_congr rfl fun j _ => ?_)
     rw [← pow_add, show ℓ - j.val + (i + 1) = ℓ + 1 + i - j.val by omega]
 
 private theorem bdheSimTuple_eq_real (P : PairingGroupFamily) (d : P.G₀.Desc) (ℓ : ℕ)
-    (α t r : ZMod (P.G₀.order d)) (rNat : ℕ)
-    (hr : (rNat : ZMod (P.G₀.order d)) = r) (S : List Bool) (candWord : List Bool) :
-    let γ : ZMod (P.G₀.order d) := r - ∑ j ∈ targetSet S ℓ, α ^ (ℓ - j.val)
+    (α t : ZMod (P.G₀.order d)) (rNat : ℕ) (S candWord : List Bool) :
+    let γ : ZMod (P.G₀.order d) :=
+      (rNat : ZMod (P.G₀.order d)) - ∑ j ∈ targetSet S ℓ, α ^ (ℓ - j.val)
     let inp : BDHEInput P :=
       ⟨d, bdheG₁Powers P d ℓ α, P.G₁.toFamily.powerTable d ℓ α,
         P.G₁.encode d (t • P.G₁.generator d), candWord⟩
@@ -762,15 +627,12 @@ private theorem bdheSimTuple_eq_real (P : PairingGroupFamily) (d : P.G₀.Desc) 
           ∑ j ∈ targetSet S ℓ, pkPow (P.G₁.generator d) α (ℓ - j.val)))⟩
     bdheSimTuple P inp S rNat = (pk, keys, hdr) := by
   intro γ inp pk keys hdr
-  have hℓ : (inp.g₂Powers.drop 1).length = ℓ := by simp [inp]
-  have hvSim := bdheSim_vSim_eq P d ℓ α r rNat hr S
-  have hkeys := bdheSim_keysSim_eq P d ℓ α r rNat hr S
-  have hhdr : (⟨inp.hWord, P.G₁.smul (d, rNat, inp.hWord)⟩ : HeaderWord) = hdr := by
-    simp only [inp, hdr, HeaderWord.mk.injEq, P.G₁.smul_encode, hr]
-    rw [smul_smul, mul_comm r t, ← smul_smul]
-    simp [γ, sub_smul, pkPow, Finset.sum_smul]
-  simp only [bdheSimTuple, hℓ, Prod.mk.injEq]
-  exact ⟨by dsimp only [pk, inp]; rw [hvSim], hkeys, hhdr⟩
+  simp only [bdheSimTuple, show (inp.g₂Powers.drop 1).length = ℓ by simp [inp], Prod.mk.injEq]
+  refine ⟨by simpa [pk, inp] using bdheSim_vSim_eq P d ℓ α rNat S,
+    bdheSim_keysSim_eq P d ℓ α rNat S, ?_⟩
+  simp only [inp, hdr, HeaderWord.mk.injEq, P.G₁.smul_encode, γ, sub_smul, pkPow, Finset.sum_smul,
+    sub_add_cancel, true_and]
+  rw [smul_smul, mul_comm _ t, ← smul_smul]
 
 private noncomputable def bgwEvalTuple (P : PairingGroupFamily) (ℓ n : ℕ) (d : P.G₀.Desc)
     (A : StaticAdversary P) (S : List Bool) (st : A.State)
@@ -787,35 +649,6 @@ private noncomputable def bgwEvalTuple (P : PairingGroupFamily) (ℓ n : ℕ) (d
         ∑ j ∈ targetSet S ℓ, pkPow (P.G₁.generator d) α (ℓ - j.val)))⟩
   ProbComp.eval (A.distinguish ⟨n, pk, keys, hdr, candWord, st⟩)
 
-private theorem bgwEvalTuple_of_nats (P : PairingGroupFamily) (ℓ n : ℕ) (d : P.G₀.Desc)
-    (A : StaticAdversary P) (S : List Bool) (st : A.State) (αNat γNat tNat : ℕ)
-    (candWord : List Bool) :
-    let pk : PublicKey P :=
-      ⟨d, ℓ, bgwPk₁Table P d αNat ℓ, P.G₁.toFamily.powerTableWord d ℓ αNat,
-        P.G₁.smul (d, γNat, P.G₁.encode d (P.G₁.generator d))⟩
-    let sk : SecretKey P := ⟨d, ℓ, αNat, γNat⟩
-    ProbComp.eval (A.distinguish
-      ⟨n, pk, bgwCorruptedKeys P sk S, bgwEncapHeader P pk S tNat, candWord, st⟩) =
-    bgwEvalTuple P ℓ n d A S st αNat γNat tNat candWord := by
-  intro pk sk
-  have hpk1 : bgwPk₁Table P d αNat ℓ = bdheG₁Powers P d ℓ (αNat : ZMod (P.G₀.order d)) :=
-    bgwPk₁Table_eq_bdheG₁Powers P d αNat ℓ
-  have hpk2 : P.G₁.toFamily.powerTableWord d ℓ αNat =
-      P.G₁.toFamily.powerTable d ℓ (αNat : ZMod (P.G₀.order d)) :=
-    P.G₁.toFamily.powerTableWord_eq_powerTable d ℓ αNat
-  have hv : P.G₁.smul (d, γNat, P.G₁.encode d (P.G₁.generator d)) =
-      P.G₁.encode d ((γNat : ZMod (P.G₀.order d)) • P.G₁.generator d) :=
-    P.G₁.smul_encode d γNat _
-  have henc := bgwEncapHeader_eq P d ℓ αNat γNat tNat S tNat rfl pk rfl rfl hpk2 hv
-  have hkeys : bgwCorruptedKeys P sk S = (List.range ℓ).map fun i =>
-      if S.getD i false then []
-      else P.G₀.encode d (((γNat : ZMod (P.G₀.order d)) *
-        (αNat : ZMod (P.G₀.order d)) ^ (i + 1)) • P.G₀.generator d) := by
-    simp [bgwCorruptedKeys, bgwExtract_eq, sk]
-  simp only [bgwEvalTuple, pk]
-  rw [henc, hkeys, hpk1, hpk2, hv]
-  rfl
-
 private theorem bdheAdversary_eval_eq (P : PairingGroupFamily) (d : P.G₀.Desc) (ℓ n : ℕ)
     (A : StaticAdversary P) (α t : ZMod (P.G₀.order d)) (candWord : List Bool) :
     ProbComp.eval (bdheAdversary P A n ⟨d, bdheG₁Powers P d ℓ α, P.G₁.toFamily.powerTable d ℓ α,
@@ -825,81 +658,27 @@ private theorem bdheAdversary_eval_eq (P : PairingGroupFamily) (d : P.G₀.Desc)
       bgwEvalTuple P ℓ n d A p.1 p.2 α
         ((rNat : ZMod (P.G₀.order d)) - ∑ j ∈ targetSet p.1 ℓ, α ^ (ℓ - j.val))
         t candWord := by
-  simp only [bdheAdversary]
-  simp_rw [ProbComp.eval_bind]
-  refine congrArg (PMF.bind _) (funext fun ⟨S, st⟩ => ?_)
-  refine congrArg (PMF.bind _) (funext fun rNat => ?_)
-  rw [bdheSimTuple_eq_real P d ℓ α t (rNat : ZMod (P.G₀.order d)) rNat rfl S candWord]
+  simp only [bdheAdversary, ProbComp.eval_bind]
+  peel_binds p rNat
+  rw [bdheSimTuple_eq_real P d ℓ α t rNat p.1 candWord]
   rfl
 
-private theorem bind_uniform_reparam {α β γ : Type*} [Fintype α] [Nonempty α]
-    [AddGroup α] (s : α → α) (q : α → α → PMF β)
-    (f : α → α → α → β → PMF γ) :
-    ((PMF.uniformOfFintype α).bind fun a => (PMF.uniformOfFintype α).bind fun g =>
-      (PMF.uniformOfFintype α).bind fun t => (q a t).bind fun c => f a g t c) =
-    ((PMF.uniformOfFintype α).bind fun a => (PMF.uniformOfFintype α).bind fun t =>
-      (q a t).bind fun c => (PMF.uniformOfFintype α).bind fun r => f a (r - s a) t c) := by
-  conv_lhs =>
-    enter [2, a]
-    rw [← Cslib.Probability.PMF.uniformOfFintype_bind_equiv (Equiv.subRight (s a))]
-    simp only [Equiv.subRight_apply]
-  pmf_swap
-
-private theorem advantage_ideal_abstract (P : PairingGroupFamily) (n : ℕ) (d : P.G₀.Desc)
-    {δ β : Type} (c : PMF δ) (q : ZMod (P.G₀.order d) → ZMod (P.G₀.order d) → PMF β)
-    (s : δ → ZMod (P.G₀.order d) → ZMod (P.G₀.order d))
-    (k : δ → ZMod (P.G₀.order d) → ZMod (P.G₀.order d) → ZMod (P.G₀.order d) → β → Game)
-    (evalAdv : ZMod (P.G₀.order d) → ZMod (P.G₀.order d) → β → Game)
-    (heval : ∀ α t cand, evalAdv α t cand =
-      c.bind fun p => (ProbComp.eval (P.G₀.sampleExp n d)).bind fun rNat =>
-        k p α ((rNat : ZMod (P.G₀.order d)) - s p α) t cand) :
-    Game.advantage
-      (c.bind fun p => (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun α =>
-        (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun γ =>
-        (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun t =>
-        (q α t).bind fun cand => k p α γ t cand)
-      ((PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun α =>
-        (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun t =>
-        (q α t).bind fun cand => evalAdv α t cand) ≤ 1 / 2 ^ n := by
-  have hL :
-      (c.bind fun p => (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun α =>
-        (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun γ =>
-        (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun t =>
-        (q α t).bind fun cand => k p α γ t cand) =
-      (c.bind fun p => (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun α =>
-        (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun t =>
-        (q α t).bind fun cand =>
-        (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun r =>
-          k p α (r - s p α) t cand) :=
-    congrArg (PMF.bind c) (funext fun p => bind_uniform_reparam (s p) q (k p))
-  have hR :
-      ((PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun α =>
-        (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun t =>
-        (q α t).bind fun cand => evalAdv α t cand) =
-      (c.bind fun p => (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun α =>
-        (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun t =>
-        (q α t).bind fun cand =>
-        (ProbComp.eval (P.G₀.sampleExp n d)).bind fun rNat =>
-          k p α ((rNat : ZMod (P.G₀.order d)) - s p α) t cand) := by
-    simp_rw [heval]
-    pmf_swap
-  rw [hL, hR]
-  peel_binds p α t cand
-  rw [Game.advantage_comm]
-  exact P.G₀.advantage_bind_sampleExp_le n d (fun r => k p α (r - s p α) t cand)
+private noncomputable def bgwIdealGame (P : PairingGroupFamily) (ℓ : ℕ → ℕ)
+    (setup : ℕ → PMF P.G₀.Desc) (A : StaticAdversary P)
+    (sampleCand : (d : P.G₀.Desc) → ZMod (P.G₀.order d) → ZMod (P.G₀.order d) → PMF (List Bool))
+    (n : ℕ) : Game := do
+  let d ← setup n
+  let p ← ProbComp.eval (A.choose n d)
+  let α ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
+  let γ ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
+  let t ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
+  let cand ← sampleCand d α t
+  bgwEvalTuple P (ℓ n) n d A p.1 p.2 α γ t cand
 
 private theorem advantage_bgwIdeal_bdhe_le (P : PairingGroupFamily) (ℓ : ℕ → ℕ)
     (setup : ℕ → PMF P.G₀.Desc) (A : StaticAdversary P) (n : ℕ)
     (sampleCand : ∀ d : P.G₀.Desc, ZMod (P.G₀.order d) → ZMod (P.G₀.order d) → PMF (List Bool)) :
-    Game.advantage
-      (do
-        let d ← setup n
-        let (S, st) ← ProbComp.eval (A.choose n d)
-        let α ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
-        let γ ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
-        let t ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
-        let cand ← sampleCand d α t
-        bgwEvalTuple P (ℓ n) n d A S st α γ t cand)
+    Game.advantage (bgwIdealGame P ℓ setup A sampleCand n)
       (do
         let d ← setup n
         let α ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
@@ -909,69 +688,28 @@ private theorem advantage_bgwIdeal_bdhe_le (P : PairingGroupFamily) (ℓ : ℕ �
           ⟨d, bdheG₁Powers P d (ℓ n) α, P.G₁.toFamily.powerTable d (ℓ n) α,
             P.G₁.encode d (t • P.G₁.generator d), cand⟩
         ProbComp.eval (bdheAdversary P A n inp)) ≤ 1 / 2 ^ n := by
-  refine Game.advantage_bind_le_nnreal (setup n) _ _ fun d => ?_
-  exact advantage_ideal_abstract P n d (ProbComp.eval (A.choose n d)) (sampleCand d)
-    (fun p α => ∑ j ∈ targetSet p.1 (ℓ n), α ^ (ℓ n - j.val))
-    (fun p α γ t cand => bgwEvalTuple P (ℓ n) n d A p.1 p.2 α γ t cand)
-    (fun α t cand => ProbComp.eval (bdheAdversary P A n ⟨d, bdheG₁Powers P d (ℓ n) α,
-      P.G₁.toFamily.powerTable d (ℓ n) α, P.G₁.encode d (t • P.G₁.generator d), cand⟩))
-    (bdheAdversary_eval_eq P d (ℓ n) n A)
-
-private noncomputable def bgwIdealGame (P : PairingGroupFamily) (ℓ : ℕ → ℕ)
-    (setup : ℕ → PMF P.G₀.Desc) (A : StaticAdversary P)
-    (sampleCand : (d : P.G₀.Desc) → ZMod (P.G₀.order d) → ZMod (P.G₀.order d) → PMF (List Bool))
-    (n : ℕ) : Game := do
-  let d ← setup n
-  let (S, st) ← ProbComp.eval (A.choose n d)
-  let α ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
-  let γ ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
-  let t ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
-  let cand ← sampleCand d α t
-  bgwEvalTuple P (ℓ n) n d A S st α γ t cand
-
-private theorem advantage_via_bgwIdeal (P : PairingGroupFamily) (ℓ : ℕ → ℕ)
-    (setup : ℕ → PMF P.G₀.Desc) (A : StaticAdversary P)
-    (sampleCand : (d : P.G₀.Desc) → ZMod (P.G₀.order d) → ZMod (P.G₀.order d) → PMF (List Bool))
-    (n : ℕ) (G0 bdheGame : Game) (k : ℝ≥0)
-    (h1 : Game.advantage G0 (bgwIdealGame P ℓ setup A sampleCand n) ≤ k / 2 ^ n)
-    (hR : bdheGame = (do
-      let d ← setup n
-      let α ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
-      let t ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
-      let cand ← sampleCand d α t
-      let inp : BDHEInput P :=
-        ⟨d, bdheG₁Powers P d (ℓ n) α, P.G₁.toFamily.powerTable d (ℓ n) α,
-          P.G₁.encode d (t • P.G₁.generator d), cand⟩
-      ProbComp.eval (bdheAdversary P A n inp))) :
-    Game.advantage G0 bdheGame ≤ (k + 1) / 2 ^ n := by
-  have h2 := advantage_bgwIdeal_bdhe_le P ℓ setup A n sampleCand
-  rw [← hR] at h2
-  calc Game.advantage G0 bdheGame
-      ≤ Game.advantage G0 (bgwIdealGame P ℓ setup A sampleCand n) +
-          Game.advantage (bgwIdealGame P ℓ setup A sampleCand n) bdheGame :=
-        Game.advantage_triangle _ _ _
-    _ ≤ k / 2 ^ n + 1 / 2 ^ n := add_le_add h1 h2
-    _ = (k + 1) / 2 ^ n := by rw [← add_div]
-
-private theorem eval_bgwKeyGen_bgwEncap_bind (P : PairingGroupFamily) (ℓ n : ℕ) (d : P.G₀.Desc)
-    (S : List Bool) {β : Type}
-    (F : PublicKey P × SecretKey P → HeaderWord × List Bool → PMF β) :
-    ((ProbComp.eval (bgwKeyGen P n d ℓ)).bind fun p =>
-      (ProbComp.eval (bgwEncap P n p.1 S)).bind fun q => F p q) =
-    ((ProbComp.eval (P.G₀.sampleExp n d)).bind fun αNat =>
-      (ProbComp.eval (P.G₀.sampleExp n d)).bind fun γNat =>
-        (ProbComp.eval (P.G₀.sampleExp n d)).bind fun tNat =>
-          F (⟨d, ℓ, bgwPk₁Table P d αNat ℓ, P.G₁.toFamily.powerTableWord d ℓ αNat,
-                P.G₁.smul (d, γNat, P.G₁.encode d (P.G₁.generator d))⟩,
-              ⟨d, ℓ, αNat, γNat⟩)
-            (bgwEncapHeader P
-                ⟨d, ℓ, bgwPk₁Table P d αNat ℓ, P.G₁.toFamily.powerTableWord d ℓ αNat,
-                  P.G₁.smul (d, γNat, P.G₁.encode d (P.G₁.generator d))⟩ S tNat,
-              bgwEncapKey P
-                ⟨d, ℓ, bgwPk₁Table P d αNat ℓ, P.G₁.toFamily.powerTableWord d ℓ αNat,
-                  P.G₁.smul (d, γNat, P.G₁.encode d (P.G₁.generator d))⟩ tNat)) := by
-  simp only [bgwKeyGen, bgwEncap, ProbComp.eval_bind, ProbComp.eval_pure]
-  simp only [PMF.bind_bind, PMF.pure_bind]
+  unfold bgwIdealGame
+  peel_binds d
+  simp only [PMF.monad_bind_eq_bind, bdheAdversary_eval_eq]
+  generalize bgwEvalTuple P (ℓ n) n d A = k
+  rw [show ((ProbComp.eval (A.choose n d)).bind fun p =>
+        (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun α =>
+          (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun γ =>
+            (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun t =>
+              (sampleCand d α t).bind fun cand => k p.1 p.2 α γ t cand) =
+      ((PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun α =>
+        (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun t =>
+          (sampleCand d α t).bind fun cand =>
+            (ProbComp.eval (A.choose n d)).bind fun p =>
+              (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun γ =>
+                k p.1 p.2 α γ t cand) by pmf_swap]
+  peel_binds α t cand p
+  rw [← Cslib.Probability.PMF.uniformOfFintype_bind_equiv
+      (Equiv.subRight (∑ j ∈ targetSet p.1 (ℓ n), α ^ (ℓ n - j.val))),
+    Game.advantage_comm]
+  simpa only [Function.comp_def, Equiv.subRight_apply] using
+    P.G₀.advantage_bind_sampleExp_le n d fun r =>
+      k p.1 p.2 α (r - ∑ j ∈ targetSet p.1 (ℓ n), α ^ (ℓ n - j.val)) t cand
 
 private theorem advantage_bgwReal_bdheReal_le (P : PairingGroupFamily) (ℓ : ℕ → ℕ)
     (n : ℕ) (hℓ : 1 ≤ ℓ n) (setup : ℕ → PMF P.G₀.Desc) (A : StaticAdversary P) :
@@ -979,68 +717,19 @@ private theorem advantage_bgwReal_bdheReal_le (P : PairingGroupFamily) (ℓ : �
         (bdheRealGame P ℓ setup (bdheAdversary P A) n) ≤ 4 / 2 ^ n := by
   let sampleCand (d : P.G₀.Desc) (α t : ZMod (P.G₀.order d)) : PMF (List Bool) :=
     pure (P.GT.encode d (sessionKey (P.pair d) (P.G₀.generator d) (P.G₁.generator d) (ℓ n) α t))
-  have h1 : Game.advantage (bgwRealGame P ℓ setup A n)
-      (bgwIdealGame P ℓ setup A sampleCand n) ≤ 3 / 2 ^ n := by
-    unfold bgwRealGame bgwIdealGame
+  game_trans [bgwIdealGame P ℓ setup A sampleCand n]
+  · unfold bgwRealGame bgwIdealGame
     peel_binds d p
     rcases p with ⟨S, st⟩
-    refine le_trans (le_of_eq ?_) (P.G₀.advantage_bind_sampleExp_triple_le n d fun α γ t =>
-      bgwEvalTuple P (ℓ n) n d A S st α γ t
-        (P.GT.encode d (sessionKey (P.pair d) (P.G₀.generator d) (P.G₁.generator d) (ℓ n) α t)))
-    congr 1
-    · refine (eval_bgwKeyGen_bgwEncap_bind P (ℓ n) n d S _).trans ?_
-      refine congrArg (PMF.bind _) (funext fun αNat => congrArg (PMF.bind _) (funext fun γNat =>
-        congrArg (PMF.bind _) (funext fun tNat => ?_)))
-      dsimp only
-      rw [bgwEncapKey_eq P d (ℓ n) hℓ αNat tNat tNat rfl _ rfl rfl
-        (bgwPk₁Table_eq_bdheG₁Powers P d αNat (ℓ n))
-        (P.G₁.toFamily.powerTableWord_eq_powerTable d (ℓ n) αNat), bgwEvalTuple_of_nats]
-    · simp [sampleCand]
-  simpa [show (3 : ℝ≥0) + 1 = 4 by norm_num] using
-    advantage_via_bgwIdeal P ℓ setup A sampleCand n (bgwRealGame P ℓ setup A n)
-      (bdheRealGame P ℓ setup (bdheAdversary P A) n) 3 h1
-      (by simp [bdheRealGame, sampleCand])
-
-private theorem advantage_bgwRandom_ideal_inner_le (P : PairingGroupFamily) (ℓ : ℕ → ℕ) (n : ℕ)
-    (d : P.G₀.Desc) (A : StaticAdversary P) (S : List Bool) (st : A.State) :
-    let sampleCand : (d : P.G₀.Desc) → ZMod (P.G₀.order d) → ZMod (P.G₀.order d) →
-        PMF (List Bool) :=
-      fun d _ _ => (PMF.uniformOfFintype (ZMod (P.G₀.order d))).map fun z =>
-        P.GT.encode d (z • P.GT.generator d)
-    Game.advantage (do
-      let (pk, sk) ← ProbComp.eval (bgwKeyGen P n d (ℓ n))
-      let (hdr, _) ← ProbComp.eval (bgwEncap P n pk S)
-      let zNat ← ProbComp.eval (P.G₀.sampleExp n d)
-      let key := P.GT.smul (d, zNat, P.GT.encode d (P.GT.generator d))
-      ProbComp.eval (A.distinguish ⟨n, pk, bgwCorruptedKeys P sk S, hdr, key, st⟩))
-      (do
-        let α ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
-        let γ ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
-        let t ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
-        let cand ← sampleCand d α t
-        bgwEvalTuple P (ℓ n) n d A S st α γ t cand) ≤ 4 / 2 ^ n := by
-  intro sampleCand
-  let gMid : Game := (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun α =>
-    (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun γ =>
-    (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun t =>
-    (ProbComp.eval (P.G₀.sampleExp n d)).bind fun zNat =>
-      bgwEvalTuple P (ℓ n) n d A S st α γ t (P.GT.smul (d, zNat, P.GT.encode d (P.GT.generator d)))
-  game_trans [gMid]
-  · refine le_trans (le_of_eq ?_) (P.G₀.advantage_bind_sampleExp_triple_le n d fun α γ t =>
-      (ProbComp.eval (P.G₀.sampleExp n d)).bind fun zNat => bgwEvalTuple P (ℓ n) n d A S st α γ t
-        (P.GT.smul (d, zNat, P.GT.encode d (P.GT.generator d))))
-    congr 1
-    refine (eval_bgwKeyGen_bgwEncap_bind P (ℓ n) n d S _).trans ?_
-    refine congrArg (PMF.bind _) (funext fun αNat => congrArg (PMF.bind _) (funext fun γNat =>
-      congrArg (PMF.bind _) (funext fun tNat => congrArg (PMF.bind _) (funext fun zNat =>
-        bgwEvalTuple_of_nats P (ℓ n) n d A S st αNat γNat tNat _))))
-  · dsimp only [gMid]
-    peel_binds α γ t
-    refine le_trans (le_of_eq ?_) (P.G₀.advantage_bind_sampleExp_le n d fun z =>
-      bgwEvalTuple P (ℓ n) n d A S st α γ t (P.GT.encode d (z • P.GT.generator d)))
-    congr 1
-    · exact congrArg (PMF.bind _) (funext fun zNat => by rw [P.GT.smul_encode])
-    · simp [sampleCand, PMF.bind_map, Function.comp_def]
+    simpa only [bgwKeyGen, bgwEncap, ProbComp.eval_bind, ProbComp.eval_pure,
+      PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind,
+      bgwEvalTuple, bgwCorruptedKeys, bgwExtract_eq, bgwPk₁Table_eq_bdheG₁Powers,
+      P.G₁.toFamily.powerTableWord_eq_powerTable, P.G₁.smul_encode, bgwEncapHeader_eq,
+      bgwEncapKey_eq P d hℓ, encHeader, sampleCand] using
+      P.G₀.advantage_bind_sampleExp_triple_le n d fun α γ t => bgwEvalTuple P (ℓ n) n d A S st α γ t
+        (P.GT.encode d (sessionKey (P.pair d) (P.G₀.generator d) (P.G₁.generator d) (ℓ n) α t))
+  · simpa only [bdheRealGame, sampleCand, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
+      PMF.pure_bind] using advantage_bgwIdeal_bdhe_le P ℓ setup A n sampleCand
   · rw [← add_div]
     norm_num
 
@@ -1050,25 +739,29 @@ private theorem advantage_bgwRandom_bdheRandom_le (P : PairingGroupFamily) (ℓ 
         (bdheRandomGame P ℓ setup (bdheAdversary P A) n) ≤ 5 / 2 ^ n := by
   let sampleCand (d : P.G₀.Desc) (_ _ : ZMod (P.G₀.order d)) : PMF (List Bool) :=
     (PMF.uniformOfFintype (ZMod (P.G₀.order d))).map fun z => P.GT.encode d (z • P.GT.generator d)
-  have h1 : Game.advantage (bgwRandomGame P ℓ setup A n)
-      (bgwIdealGame P ℓ setup A sampleCand n) ≤ 4 / 2 ^ n := by
-    unfold bgwRandomGame bgwIdealGame
+  game_trans [bgwIdealGame P ℓ setup A sampleCand n]
+  · unfold bgwRandomGame bgwIdealGame
     peel_binds d p
-    exact advantage_bgwRandom_ideal_inner_le P ℓ n d A p.1 p.2
-  have hR : bdheRandomGame P ℓ setup (bdheAdversary P A) n =
-      (do
-        let d ← setup n
-        let α ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
-        let t ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
-        let cand ← sampleCand d α t
-        let inp : BDHEInput P :=
-          ⟨d, bdheG₁Powers P d (ℓ n) α, P.G₁.toFamily.powerTable d (ℓ n) α,
-            P.G₁.encode d (t • P.G₁.generator d), cand⟩
-        ProbComp.eval (bdheAdversary P A n inp)) := by
-    simp [bdheRandomGame, sampleCand, PMF.bind_map, Function.comp_def]
-  simpa [show (4 : ℝ≥0) + 1 = 5 by norm_num] using
-    advantage_via_bgwIdeal P ℓ setup A sampleCand n (bgwRandomGame P ℓ setup A n)
-      (bdheRandomGame P ℓ setup (bdheAdversary P A) n) 4 h1 hR
+    rcases p with ⟨S, st⟩
+    let U := PMF.uniformOfFintype (ZMod (P.G₀.order d))
+    let f α γ t := (ProbComp.eval (P.G₀.sampleExp n d)).bind fun zNat =>
+      bgwEvalTuple P (ℓ n) n d A S st α γ t
+        (P.GT.encode d ((zNat : ZMod (P.G₀.order d)) • P.GT.generator d))
+    game_trans [U.bind fun α => U.bind fun γ => U.bind fun t => f α γ t]
+    · simpa only [bgwKeyGen, bgwEncap, ProbComp.eval_bind, ProbComp.eval_pure,
+        PMF.monad_bind_eq_bind, PMF.bind_bind, PMF.pure_bind, bgwEvalTuple, bgwCorruptedKeys,
+        bgwExtract_eq, bgwPk₁Table_eq_bdheG₁Powers, P.G₁.toFamily.powerTableWord_eq_powerTable,
+        P.G₁.smul_encode, P.GT.smul_encode, bgwEncapHeader_eq, encHeader, f] using
+        P.G₀.advantage_bind_sampleExp_triple_le n d f
+    · peel_binds α γ t
+      simpa only [f, sampleCand, PMF.monad_bind_eq_bind, PMF.bind_map, Function.comp_def] using
+        P.G₀.advantage_bind_sampleExp_le n d fun z =>
+          bgwEvalTuple P (ℓ n) n d A S st α γ t (P.GT.encode d (z • P.GT.generator d))
+    · exact le_rfl
+  · simpa only [bdheRandomGame, sampleCand, PMF.monad_bind_eq_bind, PMF.bind_map,
+      Function.comp_def] using advantage_bgwIdeal_bdhe_le P ℓ setup A n sampleCand
+  · simp only [← add_div]
+    norm_num
 
 /-- Quantitative security reduction for word-level BGW broadcast encryption: any `StaticAdversary P`
 advantage between `bgwRealGame` and `bgwRandomGame` is bounded by the `DecisionBDHEHard` advantage

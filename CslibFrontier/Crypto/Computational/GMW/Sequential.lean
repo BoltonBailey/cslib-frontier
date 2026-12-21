@@ -13,10 +13,6 @@ public import CslibFrontier.Crypto.Computational.GMW.Simulator
 public import CslibFrontier.Languages.Probabilistic.Oracle.Run
 import CslibFrontier.Crypto.Computational.GMW.Soundness
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.QueryBounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
-import CslibFrontier.Languages.Probabilistic.Sum.Lift
-import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizeOraclePPT
 import CslibFrontier.Tactic.PMFSwap
@@ -115,7 +111,8 @@ theorem runSeq_map {α β : Type} (generator : List Bool → List Bool) (s m : �
     (st : Bool × List ProverCoins) :
     runSeq generator s m φ (f <$> prog) st =
       Prod.map f id <$> runSeq generator s m φ prog st := by
-  simp only [runSeq, OracleComp.interpret_map, StateT.run_map]; rfl
+  simp only [runSeq, OracleComp.interpret_map, StateT.run_map]
+  rfl
 
 @[simp] theorem runSeq_sample {α : Type} (generator : List Bool → List Bool) (s m : ℕ) (φ : CNF ℕ)
     (prog : ProbComp α) (st : Bool × List ProverCoins) :
@@ -127,7 +124,8 @@ theorem runSeq_map {α β : Type} (generator : List Bool → List Bool) (s m : �
     (q : Unit × List Bool) (st : Bool × List ProverCoins) :
     runSeq generator s m φ (ProbOracleComp.query q) st =
       pure (seqStep (honestReply1 generator m φ) (honestReply2 s φ) q.2 st) := by
-  simp only [runSeq, ProbOracleComp.interpret_query]; rfl
+  simp only [runSeq, ProbOracleComp.interpret_query]
+  rfl
 
 theorem eval_runSeq {α : Type} (generator : List Bool → List Bool) (s m : ℕ) (φ : CNF ℕ)
     (prog : FunctionOracleComp Unit α) (st : Bool × List ProverCoins) :
@@ -136,10 +134,9 @@ theorem eval_runSeq {α : Type} (generator : List Bool → List Bool) (s m : ℕ
         (fun q state =>
           PMF.pure (seqStep (honestReply1 generator m φ) (honestReply2 s φ) q.2 state))
         prog st := by
-  simpa [runSeq] using
-    ProbOracleComp.eval_run_interpret_eq_runWith
-      (fun q state => pure (seqStep (honestReply1 generator m φ) (honestReply2 s φ) q.2 state))
-      prog st
+  simpa [runSeq] using ProbOracleComp.eval_run_interpret_eq_runWith
+    (fun q state => pure (seqStep (honestReply1 generator m φ) (honestReply2 s φ) q.2 state))
+    prog st
 
 /-- The honest sequential GMW prover for `k` executions on a 3SAT formula `φ` and witness `w`.
 On the first query it samples `k` independent `ProverCoins` from `sampleHonestCoins s φ w` and
@@ -164,21 +161,15 @@ theorem run_gmwSeqProver_fst {α : Type} (generator : List Bool → List Bool) (
       ProbComp.eval (do
         let coinsList ← OracleComp.replicate k (sampleHonestCoins s φ w)
         Prod.fst <$> runSeq generator s m φ prog (false, coinsList)) := by
-  let P := gmwSeqProver generator s m φ w k
-  let State' := Bool × List ProverCoins
-  let relate : P.State → PMF State' := fun state => match state with
-    | none => (ProbComp.eval (OracleComp.replicate k (sampleHonestCoins s φ w))).map (false, ·)
-    | some st => PMF.pure st
-  have hmap := congrArg (PMF.map Prod.fst) <|
-    ProbOracleComp.runWith_simulation P.respond
-      (fun q state =>
-        PMF.pure (seqStep (honestReply1 generator m φ) (honestReply2 s φ) q.2 state))
-      relate (fun q state => by
-        cases state <;>
-          simp [P, gmwSeqProver, relate, PMF.bind_map, Function.comp_def]) prog P.init
-  simp only [Prover.run, pmf_norm, P, gmwSeqProver, relate, eval_runSeq] at hmap ⊢
-  exact (PMF.bind_pure_comp Prod.fst _).symm.trans
-    ((congrArg (PMF.bind _) (funext fun _ => (PMF.map_const _ _).symm)).trans hmap)
+  simpa only [Prover.run, gmwSeqProver, eval_runSeq, pmf_norm] using
+    ProbOracleComp.runWith_map_fst_simulation_of_invariant
+      (gmwSeqProver generator s m φ w k).respond _
+      (fun
+        | none => (ProbComp.eval (OracleComp.replicate k (sampleHonestCoins s φ w))).map (false, ·)
+        | some st => PMF.pure st)
+      (fun _ => True) (by simp)
+      (fun _ st _ => by cases st <;> simp [gmwSeqProver, PMF.bind_map, Function.comp_def])
+      prog none trivial
 
 /-- The PPT program realizing `gmwSeqProver`'s interaction with a verifier `prog`. -/
 noncomputable def gmwSeqInteract (generator : List Bool → List Bool) (s m : ℕ) (φ : CNF ℕ)
@@ -214,22 +205,15 @@ private theorem computableInPolyTime_seqStep {α : Type} {input : α ↪ List Bo
       (fun a => seqStep (honestReply1 generator (m a) (φ a)) (honestReply2 (s a) (φ a))
         (q a) (st a))
       input (encProd encBits encSeqState) := by
-  have heq : (fun a => seqStep (honestReply1 generator (m a) (φ a)) (honestReply2 (s a) (φ a))
-        (q a) (st a)) =
-      (fun a =>
-        if (st a).2.isEmpty then
-          ([], (false, []))
-        else
-          let coins := (st a).2.headD ⟨[], []⟩
-          let rest := (st a).2.tail
-          if (st a).1 then
-            (honestReply2 (s a) (φ a) coins (BitString.listRow 3 0 (q a)), (false, rest))
-          else
-            (honestReply1 generator (m a) (φ a) coins (q a), (true, (st a).2))) := by
-    funext a
-    rcases h : (st a).2 with _ | ⟨coins, rest⟩ <;> simp [seqStep, h]
-  rw [heq]
-  fun_prop
+  have h : ComputableInPolyTime
+      (fun a => if (st a).2.isEmpty then ([], (false, []))
+        else if (st a).1 then
+          (honestReply2 (s a) (φ a) ((st a).2.headD ⟨[], []⟩) (BitString.listRow 3 0 (q a)),
+            (false, (st a).2.tail))
+        else (honestReply1 generator (m a) (φ a) ((st a).2.headD ⟨[], []⟩) (q a), (true, (st a).2)))
+      input (encProd encBits encSeqState) := by fun_prop
+  exact (congrArg (ComputableInPolyTime · _ _) (funext fun a => by
+    rcases h' : (st a).2 with _ | ⟨_, _⟩ <;> simp [seqStep, h'])).mp h
 
 theorem isPPTOn_runSeq_honest {α Caller : Type} {enc : α ↪ List Bool}
     {input : Caller ↪ List Bool}
@@ -250,21 +234,15 @@ theorem isPPTOn_runSeq_honest {α Caller : Type} {enc : α ↪ List Bool}
       (fun c => runSeq generator (s c) (m c) (φ c)
         (Vstar (n c) (a c) (z c)) (false, coinsList c)) := by
   refine hV.run_interpret_preprocess_of_bounded_growth (operationEncoding := encFinEnum Unit)
-    (stateEncoding := encSeqState)
-    (handler := fun c q state =>
-      pure (seqStep (honestReply1 generator (m c) (φ c)) (honestReply2 (s c) (φ c)) q.2 state))
-    (prepare := fun c => (n c, a c, z c)) (initial := fun c => (false, coinsList c))
-    (growth := fun _ _ => 0)
+    (stateEncoding := encSeqState) (prepare := fun c => (n c, a c, z c)) (growth := fun _ _ => 0)
     (by realize_ppt) (by realize_ppt) (by realize_ppt)
-    (fun _ _ => True) (fun _ => trivial) (.const 0)
-    (fun _ _ state _ result hresult => ?_)
+    (fun _ _ => True) (fun _ => trivial) (.const 0) fun _ _ state _ _ hresult => ?_
   supp_cases hresult
-  rcases hlist : state.2 with _ | ⟨coins, rest⟩
-  · simp [seqStep, hlist, encSeqState]
-  · cases hround : state.1
-    · simp [seqStep, hlist, hround, encSeqState]
-    · have hsub := length_encList_sublist encProverCoins (List.sublist_cons_self coins rest)
-      exact ⟨trivial, by enc_len [seqStep, hlist, hround, ↓reduceIte, encSeqState]⟩
+  rcases state with ⟨_ | _, _ | ⟨_, _⟩⟩ <;> simp [seqStep, encSeqState]
+
+section
+
+attribute [local fun_prop] isPPTOn_runSeq_honest
 
 /-- `gmwSeqInteract` is uniform strict PPT whenever `k` is computable in polynomial time. -/
 theorem isPPTOn_gmwSeqInteract {α : Type} {enc : α ↪ List Bool}
@@ -280,13 +258,9 @@ theorem isPPTOn_gmwSeqInteract {α : Type} {enc : α ↪ List Bool}
         gmwSeqInteract generator (n + 7) (length (n + 7)) (f a) w (k n)
           (Vstar n a z)) := by
   have _ := PRG.polyTime_length hg hlen
-  have _ : IsPPTOn (encProd (encInstanceWitnessAuxInput enc) (encList encProverCoins))
-      (encProd encBits encSeqState)
-      (fun p => runSeq generator (p.1.1 + 7) (length (p.1.1 + 7)) (f p.1.2.1)
-        (Vstar p.1.1 p.1.2.1 p.1.2.2.2) (false, p.2)) :=
-    isPPTOn_runSeq_honest hV hg (by realize_ppt) (by realize_ppt) (by realize_ppt)
-      (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
   realize_ppt [gmwSeqInteract]
+
+end
 
 /-- The sequentially amplified GMW verifier: execute `gmwVerifier` `k n` times and accept iff all
 `k n` executions accept. -/
@@ -320,27 +294,6 @@ private theorem runSeq_gmwVerifier {α : Type} (generator : List Bool → List B
     seqStep, twoRoundStep, Bool.false_eq_true, ↓reduceIte, beq_self_eq_true, Nat.reduceBEq,
     bind_map_left, map_bind, pure_bind, map_pure]
 
-private theorem eval_bind_replicate_runSeq_gmwVerifier {α : Type}
-    (generator : List Bool → List Bool) (length : ℕ → ℕ) (f : α → CNF ℕ)
-    (n : ℕ) (a : α) (w : List Bool) (K : ℕ) :
-    ProbComp.eval (do
-      let coinsList ← OracleComp.replicate K (sampleHonestCoins (n + 7) (f a) w)
-      Prod.fst <$> runSeq generator (n + 7) (length (n + 7)) (f a)
-        (OracleComp.replicate K (gmwVerifier generator length f n a))
-        (false, coinsList)) =
-    ProbComp.eval (OracleComp.replicate K (do
-      let coins ← sampleHonestCoins (n + 7) (f a) w
-      Prod.fst <$> runTwoRound (honestReply1 generator (length (n + 7)) (f a) coins)
-        (honestReply2 (n + 7) (f a) coins)
-        (gmwVerifier generator length f n a) .init)) := by
-  induction K with
-  | zero => simp [OracleComp.replicate]
-  | succ K ih =>
-    simp only [pmf_norm, OracleComp.replicate_succ, map_bind, runSeq_bind, runSeq_map,
-      Functor.map_map, Prod.map_fst, runSeq_gmwVerifier]
-    pmf_swap with coins p
-    simpa only [pmf_norm] using congrArg (PMF.map (List.cons p.1)) ih
-
 /-- **Completeness of the sequentially amplified GMW protocol.** When
 `ThreeSAT.verifier (f a, w) = true`, `gmwSeqProver` makes `gmwSeqVerifier` accept with
 probability `1`. -/
@@ -350,23 +303,25 @@ theorem acceptProb_gmwSeqVerifier_gmwSeqProver {α : Type} {generator : List Boo
     (hw : ThreeSAT.verifier (f a, w) = true) :
     acceptProb (gmwSeqVerifier generator length f k n a)
       (gmwSeqProver generator (n + 7) (length (n + 7)) (f a) w (k n)) = 1 := by
-  let single : ProbComp Bool := do
-    let coins ← sampleHonestCoins (n + 7) (f a) w
-    Prod.fst <$> runTwoRound (honestReply1 generator (length (n + 7)) (f a) coins)
-      (honestReply2 (n + 7) (f a) coins) (gmwVerifier generator length f n a) .init
-  have h1 : ProbComp.eval single true = 1 := by
-    simpa only [acceptProb, run_gmwProver_fst] using acceptProb_gmwVerifier_gmwProver hlen f n a hw
-  have h1' : ProbComp.eval single = PMF.pure true := PMF.ext fun
-    | false => by simp [PMF.apply_eq_zero_iff, (PMF.apply_eq_one_iff _ _).mp h1]
-    | true => by simpa using h1
-  have hrep (K : ℕ) : (OracleComp.replicate K (pure true : ProbComp Bool)) =
-      pure (List.replicate K true) := by
-    induction K <;> simp [OracleComp.replicate_succ, List.replicate_succ, *]
-  have h := congrArg (PMF.map fun bs : List Bool => bs.all id)
-    (eval_bind_replicate_runSeq_gmwVerifier generator length f n a w (k n))
-  rw [ProbComp.eval_replicate_congr (h1'.trans (ProbComp.eval_pure true).symm), hrep (k n)] at h
-  simp only [pmf_norm] at h
-  simp [acceptProb, run_gmwSeqProver_fst, gmwSeqVerifier, runSeq_map, Prod.map_fst, pmf_norm, h]
+  have hsupp := (PMF.apply_eq_one_iff _ true).mp (by
+    simpa only [acceptProb, run_gmwProver_fst] using acceptProb_gmwVerifier_gmwProver hlen f n a hw)
+  rw [acceptProb, run_gmwSeqProver_fst, PMF.apply_eq_one_iff]
+  refine Set.eq_singleton_iff_nonempty_unique_mem.mpr ⟨PMF.support_nonempty _, fun b hb => ?_⟩
+  supp_cases hb [gmwSeqVerifier, runSeq_map, Functor.map_map, Prod.map_fst] with
+    ⟨cs, hcs, q, hq, rfl⟩
+  generalize k n = K at hcs hq
+  induction K generalizing cs q with
+  | zero =>
+    supp_cases hq [OracleComp.replicate, List.replicate_zero, List.mapM_nil, runSeq_pure]
+    rfl
+  | succ K ih =>
+    supp_cases hcs [OracleComp.replicate_succ] with ⟨c, hc, cs', hcs', rfl⟩
+    supp_cases hq [OracleComp.replicate_succ, runSeq_bind, runSeq_map, runSeq_gmwVerifier,
+      bind_map_left] with ⟨p, hp, q', hq', rfl⟩
+    have hp1 : p.1 = true := Set.mem_singleton_iff.mp <| hsupp ▸ by
+      simpa only [pmf_norm, PMF.mem_support_bind_iff, PMF.mem_support_map_iff] using
+        ⟨c, hc, p, hp, rfl⟩
+    simp [hp1, ih cs' q' hcs' hq']
 
 /-- One-step state-threaded decomposition for the acceptance probability of `(k + 1)`-fold
 sequential repetition of `verifier`. -/
@@ -376,21 +331,11 @@ theorem acceptProb_replicate_all_succ_eq_tsum {Operation : Type}
       ∑' st : P.State, ProbOracleComp.runWith P.respond verifier P.init (true, st) *
         acceptProb ((fun bs => bs.all id) <$> OracleComp.replicate k verifier)
           { P with init := st } := by
-  have hbind : ((fun bs => bs.all id) <$> OracleComp.replicate (k + 1) verifier) =
-      (verifier >>= fun b =>
-        (fun bs => b && bs.all id) <$> OracleComp.replicate k verifier) := by
-    simp [OracleComp.replicate_succ, map_bind, Functor.map_map]
-  rw [hbind, acceptProb_eq_acceptProbWith, ProbOracleComp.acceptProbWith_bind,
-    tsum_prod', tsum_bool]
-  have hfalse (s' : P.State) :
-      ProbOracleComp.acceptProbWith P.respond
-        ((fun bs => false && bs.all id) <$> OracleComp.replicate k verifier) s' = 0 := by
-    refine acceptProb_eq_zero ⟨P.State, s', P.respond⟩ fun x hx => ?_
-    supp_cases hx [Prover.run_map]
-    rfl
-  simp only [hfalse, mul_zero, tsum_zero, zero_add]
-  refine tsum_congr fun st => ?_
-  simp [Bool.true_and, acceptProb_eq_acceptProbWith]
+  rw [show ((fun bs => bs.all id) <$> OracleComp.replicate (k + 1) verifier) =
+      (verifier >>= fun b => (fun bs => b && bs.all id) <$> OracleComp.replicate k verifier) by
+      simp [OracleComp.replicate_succ, map_bind, Functor.map_map],
+    acceptProb_eq_acceptProbWith, ProbOracleComp.acceptProbWith_bind, tsum_prod', tsum_bool]
+  simp [acceptProb_eq_acceptProbWith, ProbOracleComp.acceptProbWith, PMF.map_comp, PMF.map_apply]
 
 /-- **State-invariant sequential soundness amplification for interactive proofs.** If provers
 satisfying an invariant `Adm` (closed under reachable accepting next states `(true, st)`) make
@@ -407,29 +352,15 @@ theorem acceptProb_replicate_all_le_within {Operation : Type}
       acceptProb ((fun bs => bs.all id) <$> OracleComp.replicate k verifier) P ≤ c ^ k := by
   intro k P hP
   induction k generalizing P with
-  | zero =>
-    rw [acceptProb_eq_acceptProbWith]
-    simpa [OracleComp.replicate] using
-      ProbOracleComp.acceptProbWith_le_one P.respond (pure true) P.init
+  | zero => simp [acceptProb, OracleComp.replicate]
   | succ k ih =>
-    rw [acceptProb_replicate_all_succ_eq_tsum]
-    calc
-      ∑' st : P.State, ProbOracleComp.runWith P.respond verifier P.init (true, st) *
-          acceptProb ((fun bs => bs.all id) <$> OracleComp.replicate k verifier)
-            { P with init := st }
-        ≤ ∑' st : P.State, ProbOracleComp.runWith P.respond verifier P.init (true, st) * c ^ k := by
-          refine tsum_le_tsum fun st => ?_
-          by_cases hmem : (true, st) ∈ (P.run verifier P.init).support
-          · exact mul_le_mul_right (ih { P with init := st } (hInit P st hP hmem)) _
-          · have hzero : ProbOracleComp.runWith P.respond verifier P.init (true, st) = 0 := by
-              rw [← Prover.run_eq_runWith]
-              exact (PMF.apply_eq_zero_iff _ _).mpr hmem
-            simp [hzero]
-      _ = (∑' st : P.State, ProbOracleComp.runWith P.respond verifier P.init (true, st)) * c ^ k :=
-          ENNReal.tsum_mul_right
-      _ = acceptProb verifier P * c ^ k := by rw [acceptProb_eq_tsum, Prover.run_eq_runWith]
-      _ ≤ c * c ^ k := mul_le_mul_left (hV P hP) _
-      _ = c ^ (k + 1) := (pow_succ' c k).symm
+    rw [acceptProb_replicate_all_succ_eq_tsum, pow_succ', ← Prover.run_eq_runWith]
+    refine (tsum_le_tsum (g := fun st => (P.run verifier P.init) (true, st) * c ^ k) fun st =>
+      (em ((true, st) ∈ (P.run verifier P.init).support)).elim
+        (fun h => mul_le_mul_right (ih _ (hInit P st hP h)) _)
+        (fun h => by simp [(PMF.apply_eq_zero_iff _ _).mpr h])).trans ?_
+    rw [ENNReal.tsum_mul_right, ← acceptProb_eq_tsum]
+    exact mul_le_mul_left (hV P hP) _
 
 /-- **Sequential soundness amplification for interactive proofs.** If no stateful prover makes
 `verifier` accept with probability greater than `c`, then running `verifier` `k` times sequentially
@@ -491,19 +422,14 @@ noncomputable def sessionStep {k : ℕ} {Control : Type}
     (cfg : FiniteConfig k Bool Control Unit) :
     sessionStep machine limit 0 q cfg = pure (0, cfg) := rfl
 
-private theorem iterate_oneSessionStep_zero_q {k : ℕ} {Control : Type}
-    (machine : _root_.Turing.MultiTapePTM k Bool Control Unit) (limit n rem : ℕ)
-    (cfg : FiniteConfig k Bool Control Unit) :
-    OracleComp.iterate n (oneSessionStep machine limit) (rem, 0, cfg) = pure (rem, 0, cfg) := by
-  induction n with
-  | zero => rfl
-  | succ n ih => simp [OracleComp.iterate_succ_bind, oneSessionStep, ih]
-
 @[simp] theorem sessionStep_zero_q {k : ℕ} {Control : Type}
     (machine : _root_.Turing.MultiTapePTM k Bool Control Unit) (limit rem : ℕ)
     (cfg : FiniteConfig k Bool Control Unit) :
     sessionStep machine limit rem 0 cfg = pure (rem, cfg) := by
-  simp [sessionStep, iterate_oneSessionStep_zero_q]
+  have h : ∀ n, OracleComp.iterate n (oneSessionStep machine limit) (rem, 0, cfg) =
+      pure (rem, 0, cfg) :=
+    Nat.rec rfl fun _ ih => by simp [OracleComp.iterate_succ_bind, oneSessionStep, ih]
+  simp [sessionStep, h]
 
 theorem sessionStep_succ {k : ℕ} {Control : Type}
     (machine : _root_.Turing.MultiTapePTM k Bool Control Unit) (limit rem q : ℕ)
@@ -529,26 +455,18 @@ theorem sessionStep_eq_finiteRunFrom {k : ℕ} {Control : Type}
   | zero => simp [finiteRunFrom]
   | succ rem ih =>
     obtain ⟨q', rfl⟩ : ∃ q', q = q' + 1 := ⟨q - 1, by omega⟩
-    rw [sessionStep_succ, finiteRunFrom, OracleComp.iterate_succ_bind,
-      map_bind, map_bind]
-    cases hs : cfg.tapes.state with
-    | none =>
-      simp only [OpenOracleSimulation.step, finiteStep, hs, pure_bind]
-      exact ih (q' + 1) cfg (by omega)
-    | some control =>
-      simp only [OpenOracleSimulation.step, finiteStep, hs,
-        bind_pure_comp, bind_map_left, bind_assoc]
+    rw [sessionStep_succ, finiteRunFrom, OracleComp.iterate_succ_bind, map_bind, map_bind]
+    rcases hs : cfg.tapes.state with _ | control
+    · simpa only [OpenOracleSimulation.step, finiteRunFrom, finiteStep, hs, pure_bind] using
+        ih (q' + 1) cfg (by omega)
+    · simp only [OpenOracleSimulation.step, finiteStep, hs, bind_pure_comp, bind_map_left,
+        bind_assoc]
       refine congrArg (Bind.bind _) (funext fun coin => ?_)
-      cases machine.tr control cfg.tapes.inputSymbol cfg.tapes.workTapeSymbols
-          cfg.answerSymbols coin with
-      | step action symbol move =>
-        simp only [pure_bind]
-        exact ih (q' + 1) (cfg.step action symbol move) (by omega)
-      | query channel next =>
-        simp only [sessionQueryHandler, Functor.map_map, bind_map_left,
-          Nat.add_sub_cancel]
-        exact congrArg (Bind.bind _) (funext fun ans =>
-          ih q' (cfg.receive channel next (List.take limit ans)) (by omega))
+      rcases machine.tr control cfg.tapes.inputSymbol cfg.tapes.workTapeSymbols
+          cfg.answerSymbols coin with ⟨action, symbol, move⟩ | ⟨channel, next⟩
+      · simpa only [finiteRunFrom, pure_bind] using ih (q' + 1) _ (by omega)
+      · simp only [sessionQueryHandler, Functor.map_map, bind_map_left, Nat.add_sub_cancel]
+        exact congrArg (Bind.bind _) (funext fun ans => ih q' _ (by omega))
 
 /-- Starting from `FiniteConfig.init machine.initial word` with `T ≤ q`, `sessionStep`
 produces the exact same `ProbOracleComp` program as `machine.runOracle T word`. -/
@@ -566,29 +484,21 @@ theorem sessionStep_init_eq_runOracle {k : ℕ} {Control : Type}
 theorem spaceBound_of_encFiniteConfig {k : ℕ} {Control : Type} [Finite Control]
     (cfg : FiniteConfig k Bool Control Unit) :
     FiniteConfig.SpaceBound (encFiniteConfig cfg).length (encFiniteConfig cfg).length 0 cfg := by
-  have htape (tape : Cslib.Turing.BiTape Bool) :
-      tape.spaceUsed ≤ (encBiTape encBool tape).length + 1 := by
-    have hstack (t : Cslib.Turing.StackTape Bool) : t.length ≤ (encStackTape encBool t).length := by
-      rw [encStackTape_apply]
-      exact SizedListEncoding.length_le (encA := encSilentOption encBool)
-        (encL := encList (encSilentOption encBool)) t.toList
-    have hL := hstack tape.left
-    have hR := hstack tape.right
-    enc_len [Cslib.Turing.BiTape.spaceUsed, encBiTape_apply]
-  refine ⟨?_, ?_, ?_, ?_, ?_⟩
-  · enc_len [encFiniteConfig_apply, encFiniteCfg_apply]
-  · intro tape
-    have h1 := htape (cfg.tapes.workTapes tape)
-    have h2 := length_le_encPi (encBiTape encBool) cfg.tapes.workTapes tape
+  have htape (t : Cslib.Turing.BiTape Bool) : t.spaceUsed ≤ (encBiTape encBool t).length + 1 := by
+    have hst (s : Cslib.Turing.StackTape Bool) := SizedListEncoding.length_le
+      (encA := encSilentOption encBool) (encL := encList (encSilentOption encBool)) s.toList
+    have ⟨_, _⟩ : _ ∧ _ := ⟨hst t.left, hst t.right⟩
+    enc_len [Cslib.Turing.BiTape.spaceUsed, Cslib.Turing.StackTape.length,
+      encBiTape_apply, encStackTape_apply]
+  refine ⟨by enc_len [encFiniteConfig_apply, encFiniteCfg_apply], fun tape => ?_,
+    by enc_len [encFiniteConfig_apply, encFiniteCfg_apply], fun ch => ?_, fun ch => ?_⟩
+  · have ⟨_, _⟩ : _ ∧ _ := ⟨htape (cfg.tapes.workTapes tape),
+      length_le_encPi (encBiTape encBool) cfg.tapes.workTapes tape⟩
     enc_len [encFiniteConfig_apply, encFiniteCfg_apply]
-  · enc_len [encFiniteConfig_apply, encFiniteCfg_apply]
-  · intro channel
-    have h1 := length_le_encPi (encProd encBits (encBiTape encBool)) cfg.channels channel
-    enc_len [encFiniteConfig_apply] at h1 ⊢
-  · intro channel
-    have h1 := htape (cfg.channels channel).2
-    have h2 := length_le_encPi (encProd encBits (encBiTape encBool)) cfg.channels channel
-    enc_len [encFiniteConfig_apply] at h2 ⊢
+  all_goals
+    have h := length_le_encPi (encProd encBits (encBiTape encBool)) cfg.channels ch
+    have := htape (cfg.channels ch).2
+    enc_len [encFiniteConfig_apply] at h ⊢
 
 /-- One step of `oneSessionStep` preserves the countdown and `FiniteConfig.SpaceBound`. -/
 theorem mem_support_oneSessionStep {k : ℕ} {Control : Type}
@@ -602,23 +512,17 @@ theorem mem_support_oneSessionStep {k : ℕ} {Control : Type}
   · supp_cases hnext
     exact ⟨le_rfl, le_rfl, hcfg⟩
   · simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at hzero
-    supp_cases hnext with ⟨p, hp, rfl, rfl, rfl⟩
+    supp_cases hnext [OpenOracleSimulation.step] with ⟨p, hp, rfl, rfl, rfl⟩
     have hstep : T - (rem - 1) = (T - rem) + 1 := by omega
-    cases hs : cfg.tapes.state with
-    | none =>
-      supp_cases hp [OpenOracleSimulation.step, hs]
+    split at hp
+    · supp_cases hp
       exact ⟨by omega, le_rfl, hcfg.mono le_rfl (by omega) le_rfl⟩
-    | some control =>
-      supp_cases hp [OpenOracleSimulation.step, hs] with ⟨coin, _, hp⟩
-      cases htr : machine.tr control cfg.tapes.inputSymbol cfg.tapes.workTapeSymbols
-          cfg.answerSymbols coin with
-      | step action symbol move =>
-        supp_cases hp [htr]
-        exact ⟨by omega, le_rfl, hstep ▸ hcfg.step action symbol move⟩
-      | query channel nextState =>
-        supp_cases hp [htr, sessionQueryHandler, Functor.map_map]
-        exact ⟨by omega, by omega,
-          hstep ▸ hcfg.receive channel nextState _ (List.length_take_le _ _)⟩
+    · supp_cases hp with ⟨coin, _, hp⟩
+      split at hp
+      · supp_cases hp
+        exact ⟨by omega, le_rfl, hstep ▸ hcfg.step ..⟩
+      · supp_cases hp [sessionQueryHandler, Functor.map_map]
+        exact ⟨by omega, by omega, hstep ▸ hcfg.receive _ _ _ (List.length_take_le _ _)⟩
 
 /-- State `(rem, q, cfg)` of `oneSessionStep`, with both budgets in unary: the remaining step
 budget `rem`, the remaining query budget `q`, then the machine's finite configuration encoded by
@@ -634,13 +538,9 @@ theorem isOraclePPTOn_oneSessionStep {k : ℕ} {Control : Type} [Finite Control]
       (encProd encUnary encBudgetedConfig)
       encBudgetedConfig
       (fun p => oneSessionStep machine p.1 p.2) := by
-  have hhandler : IsOraclePPTOn (encHandlerCall encUnary (encFinEnum Unit) encUnary)
-      (encProd encBits encUnary)
-      (fun ⟨limit, req, q⟩ => sessionQueryHandler limit req q) := by
-    change IsOraclePPTOn _ _ (fun p : ℕ × (Unit × List Bool) × ℕ =>
-      (fun ans => (ans, p.2.2 - 1)) <$> (List.take p.1 <$> ProbOracleComp.query ((), p.2.1.2)))
-    realize_ppt [encHandlerCall]
-  have hstep := OpenOracleSimulation.isOraclePPTOn_step machine hhandler
+  have hstep := OpenOracleSimulation.isOraclePPTOn_step machine
+    (input := encUnary) (operationEncoding := encFinEnum Unit) (stateEncoding := encUnary)
+    (handler := sessionQueryHandler) (by realize_ppt [sessionQueryHandler])
   realize_ppt [oneSessionStep]
 
 /-- Private structured view of the `sessionStep` input `(limit, rem, queries, cfg)`. -/
@@ -680,55 +580,34 @@ theorem isOraclePPTOn_sessionStep {k : ℕ} {Control : Type} [Finite Control]
       (encProd encUnary encBudgetedConfig)
       (encProd encUnary encFiniteConfig)
       (fun p => sessionStep machine p.1 p.2.1 p.2.2.1 p.2.2.2) := by
-  let encCfg := encFiniteConfig (k := k) (State := Control) (Oracle := Unit)
-  let encSt := encBudgetedConfig (k := k) (Control := Control)
   let encIn := encSessionInput (k := k) (Control := Control)
   obtain ⟨cf, hcf⟩ := length_encFiniteConfig_le (k := k) (State := Control) (Oracle := Unit)
-  let L₀ (a : SessionInput k Control) : ℕ := (encCfg a.cfg).length
-  let T₀ (a : SessionInput k Control) : ℕ := L₀ a + a.rem
-  let inv (a : SessionInput k Control) (_ : ℕ) :
-      ℕ × ℕ × FiniteConfig k Bool Control Unit → Prop
-    | (r, q, c) => r ≤ a.rem ∧ q ≤ a.queries ∧ FiniteConfig.SpaceBound (L₀ a) (T₀ a - r) a.limit c
-  have hbase (a : SessionInput k Control) : inv a 0 (a.rem, a.queries, a.cfg) :=
-    ⟨le_rfl, le_rfl, (spaceBound_of_encFiniteConfig a.cfg).mono le_rfl
-      (Nat.add_sub_cancel (L₀ a) a.rem).ge (Nat.zero_le _)⟩
-  have hpres (a : SessionInput k Control) (i : ℕ) (st : ℕ × ℕ × FiniteConfig k Bool Control Unit)
-      (_ : i < a.rem) (hst : inv a i st) (next : ℕ × ℕ × FiniteConfig k Bool Control Unit)
-      (hnext : next ∈ OracleComp.support (oneSessionStep machine a.limit st)) :
-      inv a (i + 1) next := by
-    rcases st with ⟨r, q, c⟩
-    rcases hst with ⟨hr, hq, hc⟩
-    obtain ⟨h1, h2, h3⟩ := mem_support_oneSessionStep machine a.limit
-      (T := T₀ a) (hr.trans (Nat.le_add_left _ _)) hc hnext
-    exact ⟨h1.trans hr, h2.trans hq, h3⟩
-  have hstep : IsOraclePPTOn (encProd encIn encSt) encSt
-      (fun p => oneSessionStep machine p.1.limit p.2) :=
-    (isOraclePPTOn_oneSessionStep machine).preprocess (input := encProd encIn encSt)
-      (prepare := fun p : SessionInput k Control × (ℕ × ℕ × FiniteConfig k Bool Control Unit) =>
-        (p.1.limit, p.2)) (by realize_ppt)
-  have hiter := (IsOraclePPTOn.iterateWith_spec (input := encIn) (stateEncoding := encSt)
-    (count := fun a => a.rem) (initial := fun a => (a.rem, a.queries, a.cfg))
-    (step := fun a st => oneSessionStep machine a.limit st)
-    (by realize_ppt) (by realize_ppt [encSt, encBudgetedConfig]) hstep inv hbase hpres
-    (size := fun a => (4 * cf + 6) * ((encIn a).length + 1))
-    (PolyBounded.of_forall_le (4 * cf + 6) 1 (fun _ => by simp))
-    (by
-      rintro a i ⟨r, q, c⟩ _ ⟨h1, h2, h3⟩
-      have hcf' : (encFiniteConfig c).length ≤ cf * (2 * ((encIn a).length + 1)) :=
-        (hcf (L₀ a) (T₀ a - r) a.limit c h3).trans (Nat.mul_le_mul_left cf (by
-          enc_len [encIn, encCfg, encSessionInput_apply, encSessionInputFields, L₀, T₀]))
-      have hmul : (4 * cf + 6) * ((encIn a).length + 1) =
-          2 * (cf * (2 * ((encIn a).length + 1))) + 6 * ((encIn a).length + 1) := by ring
-      enc_len [encIn, encSt, encBudgetedConfig, encCfg, encSessionInput_apply,
-        encSessionInputFields] at hcf' hmul ⊢)).1
-  have hstruct : IsOraclePPTOn encIn (encProd encUnary encCfg)
-      (fun a => sessionStep machine a.limit a.rem a.queries a.cfg) :=
-    (hiter.map (output := encProd encUnary encCfg)
-      (f := fun (r, _, c) => (r, c)) (by realize_ppt [encSt, encBudgetedConfig])).of_eq fun _ => rfl
-  exact hstruct.preprocess
+  exact (((IsOraclePPTOn.iterateWith_spec (input := encIn) (stateEncoding := encBudgetedConfig)
+    (count := (·.rem)) (initial := fun a => (a.rem, a.queries, a.cfg))
+    (step := fun a => oneSessionStep machine a.limit) (by realize_ppt)
+    (by realize_ppt [encBudgetedConfig])
+    ((isOraclePPTOn_oneSessionStep machine).preprocess
+      (prepare := fun p : SessionInput k Control × _ => (p.1.limit, p.2)) (by realize_ppt))
+    (fun a _ (r, q, c) => r ≤ a.rem ∧ q ≤ a.queries ∧ FiniteConfig.SpaceBound
+      (encFiniteConfig a.cfg).length ((encFiniteConfig a.cfg).length + a.rem - r) a.limit c)
+    (fun a => ⟨le_rfl, le_rfl, (spaceBound_of_encFiniteConfig a.cfg).mono le_rfl (by omega)
+      (Nat.zero_le _)⟩)
+    (fun a _ ⟨r, q, c⟩ _ ⟨hr, hq, hc⟩ _ hnext =>
+      let ⟨h1, h2, h3⟩ :=
+        mem_support_oneSessionStep machine a.limit (hr.trans (Nat.le_add_left _ _)) hc hnext
+      ⟨h1.trans hr, h2.trans hq, h3⟩)
+    (size := fun a => cf * (2 * ((encIn a).length + 1)) + 6 * ((encIn a).length + 1))
+    (PolyBounded.of_forall_le (2 * cf + 6) 1 fun _ => le_of_eq (by ring))
+    (fun a _ ⟨r, q, c⟩ _ ⟨h1, h2, h3⟩ => by
+      have hcf' := (hcf _ _ a.limit c h3).trans (Nat.mul_le_mul_left cf
+        (show _ ≤ 2 * ((encIn a).length + 1) by
+          enc_len [encIn, encSessionInput_apply, encSessionInputFields]))
+      enc_len [encIn, encBudgetedConfig, encSessionInput_apply,
+        encSessionInputFields] at hcf' ⊢)).1.map
+    (f := fun (r, _, c) => (r, c)) (by realize_ppt [encBudgetedConfig])).of_eq
+    fun _ => rfl).preprocess
     (prepare := fun (l, r, q, c) => (⟨l, r, q, c⟩ : SessionInput k Control))
-    (ComputableInPolyTime.of_eq
-      (encIn := encProd encUnary encBudgetedConfig) (encOut := encIn)
+    (ComputableInPolyTime.of_eq (encIn := encProd encUnary encBudgetedConfig)
       fun (_, _, _, _) => rfl)
 
 end
@@ -743,30 +622,25 @@ theorem mem_support_sessionStep {k : ℕ} {Control : Type}
     st'.1 ≤ T ∧ FiniteConfig.SpaceBound W (T - st'.1) limit st'.2 := by
   supp_cases hst' [sessionStep] with ⟨full, hfull, rfl⟩
   exact OracleComp.iterate_invariant
-    (fun (_ : ℕ) (s : ℕ × ℕ × FiniteConfig k Bool Control Unit) =>
-      s.1 ≤ T ∧ FiniteConfig.SpaceBound W (T - s.1) limit s.2.2)
-    ⟨hrem, hcfg⟩
-    (fun _ ⟨_, _, _⟩ _ ⟨hs1, hs2⟩ ⟨_, _, _⟩ hnext => by
-      obtain ⟨h1, -, h3⟩ := mem_support_oneSessionStep machine limit hs1 hs2 hnext
-      exact ⟨h1.trans hs1, h3⟩)
-    full hfull
+    (fun _ (s : ℕ × ℕ × FiniteConfig k Bool Control Unit) =>
+      s.1 ≤ T ∧ FiniteConfig.SpaceBound W (T - s.1) limit s.2.2) ⟨hrem, hcfg⟩
+    (fun _ _ _ ⟨hs1, hs2⟩ _ hnext =>
+      let ⟨h1, _, h3⟩ := mem_support_oneSessionStep machine limit hs1 hs2 hnext
+      ⟨h1.trans hs1, h3⟩) full hfull
 
 /-- Running `runSeq` from the exhausted prover state `(false, [])` answers every query with `[]`,
 independently of `generator`, `s`, `m`, and `φ`. -/
 theorem runSeq_nil_fst {α : Type} (generator : List Bool → List Bool) (s m : ℕ) (φ : CNF ℕ)
     (prog : FunctionOracleComp Unit α) :
     Prod.fst <$> runSeq generator s m φ prog (false, []) = prog.run (fun _ => pure []) := by
-  rw [runSeq, ProbOracleComp.run]
-  induction prog with
-  | pure a => rfl
-  | liftBind q cont ih =>
-    cases q with
-    | inl d =>
-      change Prod.fst <$> ((StateT.lift (ProbComp.unifFin d)).run (false, []) >>= _) =
-        ProbComp.unifFin d >>= _
-      simp only [StateT.run_lift, bind_assoc, pure_bind, map_bind]
-      exact congrArg (Bind.bind _) (funext ih)
-    | inr q => exact ih []
+  induction prog using ProbOracleComp.induction with
+  | pure _ => rfl
+  | sample_bind _ _ ih =>
+    simpa only [runSeq_bind, runSeq_sample, ProbOracleComp.run_bind, ProbOracleComp.run_sample,
+      bind_map_left, map_bind] using congrArg (Bind.bind _) (funext ih)
+  | query_bind _ _ ih =>
+    simpa only [runSeq_bind, runSeq_query, seqStep, ProbOracleComp.run_bind,
+      ProbOracleComp.run_query, pure_bind] using ih []
 
 /-- Complete any remaining steps of a sliced machine run against the exhausted prover state
 `(false, [])` and return the final output tape. -/
@@ -801,39 +675,27 @@ private theorem runSeq_sessionStep_split {k : ℕ} {Control : Type}
     have hQ : Q + cond inRound2 1 2 = (Q + cond inRound2 0 1) + 1 := by cases inRound2 <;> rfl
     have hq : cond inRound2 1 2 = cond inRound2 0 1 + 1 := by cases inRound2 <;> rfl
     rw [hQ, sessionStep_succ, hq, sessionStep_succ]
-    cases hs : cfg.tapes.state with
-    | none =>
-      simpa only [OpenOracleSimulation.step, hs, pure_bind, ← hQ, ← hq] using ih inRound2 cfg
-    | some control =>
-      simp only [OpenOracleSimulation.step, hs, bind_pure_comp, bind_map_left,
-        runSeq_bind, runTwoRound_bind, runSeq_sample, runTwoRound_sample, map_bind, bind_assoc]
+    simp only [OpenOracleSimulation.step]
+    split
+    · simpa only [pure_bind, ← hQ, ← hq] using ih inRound2 cfg
+    · simp only [bind_pure_comp, bind_map_left, runSeq_bind, runTwoRound_bind, runSeq_sample,
+        runTwoRound_sample, map_bind, bind_assoc]
       refine congrArg (Bind.bind _) (funext fun coin => ?_)
-      cases machine.tr control cfg.tapes.inputSymbol cfg.tapes.workTapeSymbols
-          cfg.answerSymbols coin with
-      | step action symbol move =>
-        simpa only [pure_bind, runSeq_pure, runTwoRound_pure, ← hQ, ← hq] using
-          ih inRound2 (cfg.step action symbol move)
-      | query channel next =>
-        cases inRound2
-        · simp only [Bool.cond_false, sessionQueryHandler, Functor.map_map,
-            runSeq_map, runTwoRound_map, runSeq_query, runTwoRound_query,
-            seqStep, Bool.false_eq_true, ↓reduceIte, twoRoundStep, Nat.add_sub_cancel,
-            Prod.map, id_eq, beq_self_eq_true, map_pure, pure_bind]
-          exact ih true (cfg.receive channel next (List.take limit
-            (honestReply1 generator m φ coins (cfg.channels channel).1)))
-        · simp only [Bool.cond_true, Nat.add_zero, sessionQueryHandler, Functor.map_map,
-            runSeq_map, runTwoRound_map, runSeq_query, runTwoRound_query,
-            seqStep, ↓reduceIte, twoRoundStep, Nat.add_sub_cancel,
-            Prod.map, id_eq, Nat.reduceBEq, Bool.false_eq_true,
-            sessionStep_zero_q, runTwoRound_pure, map_pure, pure_bind]
+      split
+      · simpa only [pure_bind, runSeq_pure, runTwoRound_pure, ← hQ, ← hq] using ih inRound2 _
+      · cases inRound2 <;> simp only [Bool.cond_false, Bool.cond_true, Nat.add_zero,
+          sessionQueryHandler, Functor.map_map, runSeq_map, runTwoRound_map, runSeq_query,
+          runTwoRound_query, seqStep, twoRoundStep, Bool.false_eq_true, ↓reduceIte,
+          Nat.add_sub_cancel, Prod.map, id_eq, beq_self_eq_true, Nat.reduceBEq,
+          sessionStep_zero_q, runTwoRound_pure, map_pure, pure_bind]
+        simpa only [Bool.cond_true] using ih true _
 
 /-- Any result in the support of `runTwoRound` lies in `OracleComp.support prog`. -/
 theorem mem_support_runTwoRound {β : Type} (f1 f2 : List Bool → List Bool)
     (prog : FunctionOracleComp Unit β) (s s' : TwoRoundState) {result : β}
     (h : (result, s') ∈ (ProbComp.eval (runTwoRound f1 f2 prog s)).support) :
-    result ∈ OracleComp.support prog := by
-  rw [eval_runTwoRound] at h
-  exact ProbOracleComp.mem_support_of_mem _ h
+    result ∈ OracleComp.support prog :=
+  ProbOracleComp.mem_support_of_mem _ (eval_runTwoRound f1 f2 prog s ▸ h)
 
 /-- An output that `acceptGuess` keeps from `runTwoRound` lies in `OracleComp.support prog`. -/
 theorem mem_support_acceptGuess_runTwoRound {β : Type} (f1 f2 : List Bool → List Bool)
@@ -904,15 +766,13 @@ theorem eval_replicate_runSeq_sessionStep {k : ℕ} {Control : Type}
   induction K generalizing st with
   | zero => simp [runSeq_nil_fst]
   | succ K ih =>
-    have hadd : limit + 2 * (K + 1) = (limit + 2 * K) + 2 := by omega
-    have htwo := fun c r => runSeq_sessionStep_split machine generator s m limit φ false st.1
-      (limit + 2 * K) st.2 c r [false, false, false]
-    rw [hadd, OracleComp.replicate_succ, OracleComp.iterate_succ_bind]
-    simp only [Bool.cond_false] at htwo
-    simp only [realSessionStep, bind_assoc, bind_map_left, htwo, ProbComp.eval_bind,
-      ProbComp.eval_map]
+    rw [show limit + 2 * (K + 1) = (limit + 2 * K) + cond false 1 2 from
+        (by omega : limit + 2 * (K + 1) = (limit + 2 * K) + 2),
+      OracleComp.replicate_succ, OracleComp.iterate_succ_bind]
+    simp only [bind_assoc, bind_map_left, runSeq_sessionStep_split (msg1 := [false, false, false])]
+    simp only [realSessionStep, bind_assoc, bind_map_left, Bool.cond_false, pmf_norm]
     pmf_swap with coins p
-    simpa only [ProbComp.eval_bind, ProbComp.eval_map] using ih p.1
+    simpa only [pmf_norm] using ih p.1
 
 /-- `gmwSeqInteract` on a clocked machine run `machine.runOracle T word` has the exact same output
 distribution as `K` iterations of `realSessionStep` followed by `finishSessionRun`. -/
@@ -926,10 +786,10 @@ theorem eval_gmwSeqInteract_runOracle_eq_iterate_realSessionStep {k : ℕ} {Cont
           (T, FiniteConfig.init machine.initial word)
         finishSessionRun machine T st') := by
   rw [← sessionStep_init_eq_runOracle machine T (T + 2 * K) word (by omega)]
-  have h := congrArg (PMF.map fun p : ℕ × FiniteConfig k Bool Control Unit => p.2.tapes.output)
-    (eval_replicate_runSeq_sessionStep machine generator s m T φ w K
-      (T, FiniteConfig.init machine.initial word))
   simpa only [pmf_norm, gmwSeqInteract, finishSessionRun, ProbOracleComp.run_map, runSeq_map,
-    Functor.map_map, Prod.map_fst, bind_pure_comp] using h
+    Functor.map_map, Prod.map_fst, bind_pure_comp] using
+    congrArg (PMF.map fun p : ℕ × FiniteConfig k Bool Control Unit => p.2.tapes.output)
+      (eval_replicate_runSeq_sessionStep machine generator s m T φ w K
+        (T, FiniteConfig.init machine.initial word))
 
 end Cslib.Crypto.GMW

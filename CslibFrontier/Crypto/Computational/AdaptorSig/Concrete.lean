@@ -12,10 +12,14 @@ public import CslibFrontier.Crypto.Computational.DiscreteLog.Concrete
 public import CslibFrontier.Crypto.Computational.SchnorrSignature.Concrete
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Game.Order
+import CslibFrontier.Crypto.Game.ZeroError
+import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryBoundedSimulation
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
@@ -102,122 +106,56 @@ variable (F : PrimeOrderGroupFamily)
 
 /-! ### Shared finite-group challenge collision and zero-query helpers -/
 
-private theorem zmod_cast_ofBits_ofFn_injective (d : F.Desc) {m : ℕ} (hm : 2 ^ m ≤ F.order d) :
-    Function.Injective (fun c : BitString m => (ofBits (List.ofFn c) : ZMod (F.order d))) := by
-  intro c₁ c₂ heq
-  have hlt₁ : ofBits (List.ofFn c₁) < F.order d :=
-    Nat.lt_of_lt_of_le (by simpa using ofBits_lt_two_pow (List.ofFn c₁)) hm
-  have hlt₂ : ofBits (List.ofFn c₂) < F.order d :=
-    Nat.lt_of_lt_of_le (by simpa using ofBits_lt_two_pow (List.ofFn c₂)) hm
-  have hnat : ofBits (List.ofFn c₁) = ofBits (List.ofFn c₂) := by
-    have hval := congrArg ZMod.val heq
-    rwa [ZMod.val_natCast_of_lt hlt₁, ZMod.val_natCast_of_lt hlt₂] at hval
-  exact List.ofFn_injective (ofBits_injective_of_length_eq (by simp) hnat)
-
 private theorem uniform_bitString_verify_le (d : F.Desc) (m : ℕ) (α : ZMod (F.order d))
     (hα : α ≠ 0) (hm : 2 ^ m ≤ F.order d) (msg : List Bool) (rs : List Bool × List Bool) :
     ((PMF.uniformOfFintype (BitString m)).bind fun c =>
         PMF.pure (F.schnorrSigVerifyBits (d, F.encode d (α • F.generator d), msg, rs, List.ofFn c)))
       true ≤ (1 / 2 ^ m : ℝ≥0) := by
   have : Fact (F.order d).Prime := ⟨F.prime_order d⟩
-  rw [PMF.bind_apply]
-  have hle : ∀ c : BitString m,
-      F.schnorrSigVerifyBits (d, F.encode d (α • F.generator d), msg, rs, List.ofFn c) = true →
-      ∃! c₀ : BitString m,
-        F.schnorrSigVerifyBits
-          (d, F.encode d (α • F.generator d), msg, rs, List.ofFn c₀) = true := by
-    intro c₀ hc₀
-    refine ⟨c₀, hc₀, fun c₁ hc₁ => ?_⟩
+  let ver (c : BitString m) :=
+    F.schnorrSigVerifyBits (d, F.encode d (α • F.generator d), msg, rs, List.ofFn c)
+  have huniq {c₀ c₁ : BitString m} (hc₀ : ver c₀ = true) (hc₁ : ver c₁ = true) : c₁ = c₀ := by
     obtain ⟨R, hR⟩ := F.schnorrSigVerifyBits_commitment_mem_range
       d (α • F.generator d) msg rs.1 rs.2 (List.ofFn c₀) hc₀
-    have hpair : rs = (F.encode d R, rs.2) := Prod.ext hR.symm rfl
-    rw [hpair, schnorrSigVerifyBits_encode, decide_eq_true_iff] at hc₀ hc₁
-    have hsmul : (ofBits (List.ofFn c₁) : ZMod (F.order d)) • (α • F.generator d) =
-        (ofBits (List.ofFn c₀) : ZMod (F.order d)) • (α • F.generator d) :=
-      add_left_cancel (hc₁.symm.trans hc₀)
-    have hsc : ((ofBits (List.ofFn c₁) : ZMod (F.order d)) * α) =
-        (ofBits (List.ofFn c₀) : ZMod (F.order d)) * α := by
-      apply F.smul_generator_injective d
-      simpa only [smul_smul] using hsmul
-    exact F.zmod_cast_ofBits_ofFn_injective d hm (mul_right_cancel₀ hα hsc)
-  by_cases hex : ∃ c₀ : BitString m,
-      F.schnorrSigVerifyBits (d, F.encode d (α • F.generator d), msg, rs, List.ofFn c₀) = true
+    dsimp only [ver] at hc₀ hc₁
+    rw [Prod.ext (y := (F.encode d R, rs.2)) hR.symm rfl, schnorrSigVerifyBits_encode,
+      decide_eq_true_iff] at hc₀ hc₁
+    have hsc := mul_right_cancel₀ hα (F.smul_generator_injective d
+      (by simpa only [smul_smul] using add_left_cancel (hc₁.symm.trans hc₀)))
+    have hlt (c : BitString m) : ofBits (List.ofFn c) < F.order d :=
+      (ofBits_lt_two_pow _).trans_le (by simpa using hm)
+    exact List.ofFn_injective (ofBits_injective_of_length_eq (by simp) (by
+      simpa [ZMod.val_natCast_of_lt (hlt c₁), ZMod.val_natCast_of_lt (hlt c₀)] using
+        congrArg ZMod.val hsc))
+  change ((PMF.uniformOfFintype (BitString m)).bind fun c => PMF.pure (ver c)) true ≤ _
+  rw [PMF.bind_apply]
+  by_cases hex : ∃ c₀, ver c₀ = true
   · obtain ⟨c₀, hc₀⟩ := hex
-    have huniq : ∀ c : BitString m, c ≠ c₀ →
-        F.schnorrSigVerifyBits (d, F.encode d (α • F.generator d), msg, rs, List.ofFn c) ≠
-          true := by
-      intro c hc hct
-      obtain ⟨c', _, hcuniq⟩ := hle c hct
-      exact hc ((hcuniq c hct).trans (hcuniq c₀ hc₀).symm)
-    rw [tsum_eq_single c₀]
-    · simp [PMF.uniformOfFintype_apply, hc₀]
-    · intro c hc
-      have hf : F.schnorrSigVerifyBits (d, F.encode d (α • F.generator d), msg, rs,
-          List.ofFn c) = false := Bool.eq_false_iff.mpr (huniq c hc)
-      simp [hf]
-  · push Not at hex
-    have hzero : (∑' c : BitString m,
-        (PMF.uniformOfFintype (BitString m)) c *
-          PMF.pure (F.schnorrSigVerifyBits (d, F.encode d (α • F.generator d), msg, rs,
-            List.ofFn c)) true) = 0 := by
-      rw [tsum_eq_zero_iff]
-      intro c
-      have hf : F.schnorrSigVerifyBits (d, F.encode d (α • F.generator d), msg, rs,
-          List.ofFn c) = false := Bool.eq_false_iff.mpr (hex c)
-      simp [hf]
-    rw [hzero]
-    exact zero_le
+    rw [tsum_eq_single c₀ fun c hc => by simp [Bool.eq_false_iff.mpr fun ht => hc (huniq hc₀ ht)]]
+    simp [PMF.uniformOfFintype_apply, hc₀]
+  · simp [show ∀ c, ver c = false from fun c => Bool.eq_false_iff.mpr fun ht => hex ⟨c, ht⟩]
 
-private theorem succProbability_eq_one_of_support {g : Game}
-    (hsupp : ∀ b ∈ g.support, b = true) : Game.succProbability g = 1 := by
-  have hf0 : g false = 0 :=
-    not_not.mp ((PMF.mem_support_iff g false).not.mp fun hf => Bool.false_ne_true (hsupp false hf))
-  have hsum := g.tsum_coe
-  simp only [tsum_fintype, Fintype.sum_bool, hf0, add_zero] at hsum
-  rw [Game.succProbability, hsum, ENNReal.toNNReal_one]
-
-private theorem eq_pure_true_of_support {g : Game}
-    (hsupp : ∀ b ∈ g.support, b = true) : g = PMF.pure true := by
-  have hf0 : g false = 0 :=
-    not_not.mp ((PMF.mem_support_iff g false).not.mp fun hf => Bool.false_ne_true (hsupp false hf))
-  have hsum := g.tsum_coe
-  simp only [tsum_fintype, Fintype.sum_bool, hf0, add_zero] at hsum
-  ext b
-  cases b <;> simp [hf0, hsum]
-
-private theorem succProbability_bind_uniformZMod_le_inv_add {d : F.Desc}
-    (f : ZMod (F.order d) → PMF Bool) {ε : ℝ≥0}
-    (hf : ∀ α : ZMod (F.order d), α ≠ 0 → f α true ≤ (ε : ℝ≥0∞)) :
-    Game.succProbability ((PMF.uniformOfFintype (ZMod (F.order d))).bind f) ≤
+private theorem succProbability_bind_schnorrSigKeyGen_le (n : ℕ) (d : F.Desc) {ε : ℝ≥0}
+    (body : List Bool × List Bool → PMF Bool)
+    (hbody : ∀ α : ZMod (F.order d), α ≠ 0 →
+      body (F.encode d (α • F.generator d), F.encScalar d α) true ≤ (ε : ℝ≥0∞)) :
+    Game.succProbability ((ProbComp.eval (F.schnorrSigKeyGen n d)).bind body) ≤
+      (1 / 2 ^ n : ℝ≥0) + (1 / F.order d : ℝ≥0) + ε := by
+  have hideal : Game.succProbability ((F.schnorrIdealKeyGen d).bind body) ≤
       (1 / F.order d : ℝ≥0) + ε := by
-  rw [Game.succProbability, PMF.bind_apply]
-  have hle_pt : ∀ α : ZMod (F.order d),
-      (PMF.uniformOfFintype (ZMod (F.order d))) α * f α true ≤
-        (if α = 0 then (PMF.uniformOfFintype (ZMod (F.order d))) α
-         else (PMF.uniformOfFintype (ZMod (F.order d))) α * (ε : ℝ≥0∞)) := by
-    intro α
-    by_cases hα : α = 0
-    · subst hα; simp only [↓reduceIte]; exact mul_le_of_le_one_right' (PMF.coe_le_one _ true)
-    · simp only [hα, ↓reduceIte]
-      gcongr
-      exact hf α hα
-  have hsum : (∑' α : ZMod (F.order d),
-      (PMF.uniformOfFintype (ZMod (F.order d))) α * f α true) ≤
-      ((1 / F.order d : ℝ≥0) : ℝ≥0∞) + (ε : ℝ≥0∞) := by
-    refine (tsum_le_tsum hle_pt).trans ?_
-    have hterm : (∑' α : ZMod (F.order d),
-        (if α = 0 then (PMF.uniformOfFintype (ZMod (F.order d))) α
-         else (PMF.uniformOfFintype (ZMod (F.order d))) α * (ε : ℝ≥0∞))) ≤
-        (∑' α : ZMod (F.order d),
-          ((if α = 0 then (PMF.uniformOfFintype (ZMod (F.order d))) α else 0) +
-            (PMF.uniformOfFintype (ZMod (F.order d))) α * (ε : ℝ≥0∞))) := by
-      refine tsum_le_tsum fun α => ?_
-      split_ifs <;> simp
-    refine hterm.trans ?_
-    rw [tsum_add, tsum_ite_eq (0 : ZMod (F.order d)) _,
-      ENNReal.tsum_mul_right, (PMF.uniformOfFintype (ZMod (F.order d))).tsum_coe, one_mul]
-    simp [PMF.uniformOfFintype_apply, ZMod.card, one_div]
-  ennreal_to_nnreal [Game.succProbability] using hsum
+    rw [schnorrIdealKeyGen, PMF.bind_map]
+    refine (Game.succProbability_mono (Probability.PMF.bind_apply_mono_on_support _ true
+      fun α _ => by
+        by_cases h : α = 0 <;> simp [h, PMF.coe_le_one])).trans <|
+      (Game.succProbability_bind_ite_pure_true_le _ (fun α => decide (α = 0))
+        (fun α => body (F.encode d (α • F.generator d), F.encScalar d α)) fun α _ h => by
+        ennreal_to_nnreal [Game.succProbability] using hbody α (by simpa using h)).trans_eq <|
+      congrArg (· + ε) (Game.succProbability_eq_iff_apply_true_eq.mpr <| by
+        rw [PMF.bind_apply, tsum_eq_single (0 : ZMod (F.order d)) fun α hα => by simp [hα]]
+        simp [PMF.uniformOfFintype_apply, ZMod.card, one_div])
+  exact (Game.succProbability_le_add_of_advantage_le
+    (Game.closeTo_iff_advantage_le.mp ((F.closeTo_schnorrSigKeyGen n d).symm.bind_left body))).trans
+    ((add_le_add_left hideal _).trans_eq (by ring))
 
 private theorem roWordReply_schnorrPreVerify_bind_le (d : F.Desc) (m : ℕ)
     (α : ZMod (F.order d)) (hα : α ≠ 0) (hm : 2 ^ m ≤ F.order d)
@@ -226,25 +164,17 @@ private theorem roWordReply_schnorrPreVerify_bind_le (d : F.Desc) (m : ℕ)
     ((ProbOracleComp.runWith (roWordReply m)
       (F.schnorrPreVerify d m (F.encode d (α • F.generator d)) stmt msg ps) []).bind f) true ≤
       (1 / 2 ^ m : ℝ≥0) := by
-  have hro : ((ProbOracleComp.runWith (roWordReply m)
-        (F.schnorrPreVerify d m (F.encode d (α • F.generator d)) stmt msg ps) []).bind f) true ≤
-      ((PMF.uniformOfFintype (BitString m)).bind fun c => PMF.pure
-        (F.schnorrSigVerifyBits (d, F.encode d (α • F.generator d), msg,
-          (Decoder.bits.pair Decoder.bits).decode ps, List.ofFn c))) true := by
-    unfold roWordReply
-    rw [F.runWith_schnorrPreVerify d (oracle (BitString m)), PMF.bind_map]
-    simp only [oracle, memoize, List.lookup_nil, PMF.monad_bind_eq_bind,
-      PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
-    rw [PMF.bind_apply]
-    refine tsum_le_tsum fun c => ?_
-    gcongr
-    by_cases hpre : F.schnorrSigVerifyBits (d, F.encode d (α • F.generator d), msg,
-        (Decoder.bits.pair Decoder.bits).decode ps, List.ofFn c) = true
-    · simp only [hpre, PMF.pure_apply, ↓reduceIte]
-      exact PMF.coe_le_one _ true
-    · rw [Bool.eq_false_iff.mpr hpre, hf_false]
-      simp
-  exact hro.trans (F.uniform_bitString_verify_le d m α hα hm msg _)
+  refine le_trans ?_
+    (F.uniform_bitString_verify_le d m α hα hm msg ((Decoder.bits.pair Decoder.bits).decode ps))
+  unfold roWordReply
+  rw [F.runWith_schnorrPreVerify d (oracle (BitString m))]
+  simp only [oracle, memoize, List.lookup_nil, pmf_norm, PMF.bind_apply]
+  refine tsum_le_tsum fun c => ?_
+  gcongr
+  cases hpre : F.schnorrSigVerifyBits (d, F.encode d (α • F.generator d), msg,
+      (Decoder.bits.pair Decoder.bits).decode ps, List.ofFn c)
+  · simp [hf_false]
+  · simpa using PMF.coe_le_one _ true
 
 /-! ### 1. Known-witness signing-only pre-signature unforgeability -/
 
@@ -258,47 +188,17 @@ theorem succProbability_knownWitnessPreSigEufCmaGame_zeroQuery_le
     (hzero : ∀ pk, (forger (d, pk)).IsQueryBounded 0) :
     Game.succProbability (F.knownWitnessPreSigEufCmaGame n d m forger) ≤
       (1 / 2 ^ n : ℝ≥0) + (1 / F.order d : ℝ≥0) + (1 / 2 ^ m : ℝ≥0) := by
-  let body (keys : List Bool × List Bool) : PMF Bool := do
-    let ((out, pairs), cache) ← ProbOracleComp.runWith
-      (forgerWorldImpl (F.schnorrNativeROMScheme n d m) keys.2)
-      (runLoggedForger (routeWordProgram (encBitString m)
-        (do
-          let (msg, stmt, wit, preSig) ← forger (d, keys.1)
-          return (msg, encAdaptorTriple (stmt, wit, preSig))))) []
-    let (msg, payload) := out
-    let (decStmt, decWit, decPreSig) :=
-      (Decoder.bits.pair (Decoder.bits.pair Decoder.bits)).decode payload
-    let (preOk, _) ← ProbOracleComp.runWith (roWordReply m)
-      (F.schnorrPreVerify d m keys.1 decStmt msg decPreSig) cache
-    return (preOk && decide (F.schnorrCommitBits (d, decWit) = decStmt) &&
-      !(pairs.map Prod.fst).contains msg)
-  have hadv := Game.coe_succProbability_le_add_of_advantage_le
-    (NNReal.coe_le_coe.mpr (Game.closeTo_iff_advantage_le.mp
-      ((F.closeTo_schnorrSigKeyGen n d).symm.bind_left body)))
-  have hideal : Game.succProbability ((F.schnorrIdealKeyGen d).bind body) ≤
-      (1 / F.order d : ℝ≥0) + (1 / 2 ^ m : ℝ≥0) := by
-    rw [schnorrIdealKeyGen, PMF.bind_map]
-    refine F.succProbability_bind_uniformZMod_le_inv_add _ fun α hα => ?_
-    dsimp only [body, Function.comp_def]
-    rw [runWith_runLogged_routeWordProgram, PMF.monad_bind_eq_bind, PMF.bind_map]
-    refine Probability.PMF.bind_apply_le_on_support _ fun ⟨out, ⟨pairs, cache⟩⟩ hres => ?_
-    have hprog : (do
-        let (msg, stmt, wit, preSig) ← forger (d, F.encode d (α • F.generator d))
-        return (msg, encAdaptorTriple (stmt, wit, preSig))).IsQueryBounded 0 :=
-      ((hzero _).bind fun _ => .pure _ 0).mono (by simp)
-    have hst : (pairs, cache) = ([], []) :=
-      ProbOracleComp.snd_eq_of_mem_support_runWith_zero _ hprog ([], []) hres
-    rcases Prod.mk.inj hst with ⟨rfl, rfl⟩
-    dsimp only
-    set dec := (Decoder.bits.pair (Decoder.bits.pair Decoder.bits)).decode out.2
-    exact F.roWordReply_schnorrPreVerify_bind_le d m α hα hm dec.1 out.1 dec.2.2 _ fun _ =>
-      by simp
-  have hreal : F.knownWitnessPreSigEufCmaGame n d m forger =
-      (ProbComp.eval (F.schnorrSigKeyGen n d)).bind body := rfl
-  rw [hreal]
-  rw [← NNReal.coe_le_coe] at hideal ⊢
-  push_cast at hadv hideal ⊢
-  linarith
+  refine F.succProbability_bind_schnorrSigKeyGen_le n d _ fun α hα => ?_
+  dsimp only
+  rw [runWith_runLogged_routeWordProgram, PMF.monad_bind_eq_bind, PMF.bind_map]
+  refine Probability.PMF.bind_apply_le_on_support _ fun ⟨out, ⟨pairs, cache⟩⟩ hres => ?_
+  have hprog : (do
+      let (msg, stmt, wit, preSig) ← forger (d, F.encode d (α • F.generator d))
+      return (msg, encAdaptorTriple (stmt, wit, preSig))).IsQueryBounded 0 :=
+    ((hzero _).bind fun _ => .pure _ 0).mono (by simp)
+  rcases Prod.mk.inj
+    (ProbOracleComp.snd_eq_of_mem_support_runWith_zero _ hprog ([], []) hres) with ⟨rfl, rfl⟩
+  exact F.roWordReply_schnorrPreVerify_bind_le d m α hα hm _ out.1 _ _ fun _ => by simp
 
 /-- **Direct `MultiTapePTM` concrete ROM forking reduction for `knownWitnessPreSigEufCmaGame`**:
 any word forger whose adapted signature forger
@@ -373,16 +273,13 @@ theorem exists_knownWitnessPreSig_concreteForkingReduction
               (F.schnorrConcreteForkingAdversary machine width clock (q n) (pkLen n)) n)) := by
   obtain ⟨t, _, hcomp⟩ := isOraclePPT_iff_exists_polyBounded_computesOracleInTime.mp
     (F.isOraclePPT_knownWitnessPreSigToSigForger hdesc hforger)
-  have hqSig : ∀ n (pk : List Bool), pk.length ≤ pkLen n →
-      (F.knownWitnessPreSigToSigForger description forger n pk).IsQueryBounded (q n) :=
-    fun n pk hp => ((hq n pk hp).bind fun _ => .pure _ 0).mono (by simp)
   obtain ⟨k, Control, hfin, machine, C, D, hred⟩ :=
-    F.exists_schnorrConcreteForkingReduction_of_computesOracleInTime
-      hwidth hwq hpk hcomp hqSig
-  refine ⟨t, k, Control, hfin, machine, C, D, hcomp, fun n clock hclock => ?_⟩
-  obtain ⟨htime, hppt, hle⟩ := hred n clock hclock
-  exact ⟨htime, hppt, (F.succProbability_knownWitnessPreSigEufCmaGame_le_wordEufCmaGame
-    description (width n) forger n).trans hle⟩
+    F.exists_schnorrConcreteForkingReduction_of_computesOracleInTime (q := q)
+      hwidth hwq hpk hcomp fun n pk hp => ((hq n pk hp).bind fun _ => .pure _ 0).mono (by simp)
+  exact ⟨t, k, Control, hfin, machine, C, D, hcomp, fun n clock hclock =>
+    let ⟨htime, hppt, hle⟩ := hred n clock hclock
+    ⟨htime, hppt, (F.succProbability_knownWitnessPreSigEufCmaGame_le_wordEufCmaGame
+      description (width n) forger n).trans hle⟩⟩
 
 /-- Explicit `1`-`Hash`-query, `0`-`Sign`-query pre-signature forger recovering `sk` by
 brute-forcing group exponents up to `M` (capping the random-oracle reply to `m` bits): uses witness
@@ -416,73 +313,6 @@ theorem isQueryBounded_knownWitnessBruteForger (M m n : ℕ) (input : F.Desc × 
   simp only [map_eq_pure_bind, bind_assoc, pure_bind]
   exact .liftBind _ _ 0 fun _ => .pure _ 0
 
-private theorem knownWitnessBruteForger_run (M m n : ℕ) (d : F.Desc) (hd : F.order d ≤ M)
-    (α : ZMod (F.order d)) :
-    (do
-      let __x ← ProbOracleComp.runWith
-        (forgerWorldImpl (F.schnorrNativeROMScheme n d m) (F.encScalar d α))
-        (runLoggedForger (routeWordProgram (encBitString m) (do
-          let (msg, stmt, wit, preSig) ←
-            F.knownWitnessBruteForger M m n (d, F.encode d (α • F.generator d))
-          return (msg, encAdaptorTriple (stmt, wit, preSig)))))
-        []
-      let (msg, payload) := __x.1.1
-      let (decStmt, decWit, decPreSig) :=
-        (Decoder.bits.pair (Decoder.bits.pair Decoder.bits)).decode payload
-      let (preOk, _) ← ProbOracleComp.runWith (roWordReply m)
-        (F.schnorrPreVerify d m (F.encode d (α • F.generator d)) decStmt msg decPreSig) __x.2
-      return (preOk && decide (F.schnorrCommitBits (d, decWit) = decStmt) &&
-        !(__x.1.2.map Prod.fst).contains msg)) = PMF.pure true := by
-  have hrun :
-      ProbOracleComp.runWith
-        (forgerWorldImpl (F.schnorrNativeROMScheme n d m) (F.encScalar d α))
-        (runLoggedForger (routeWordProgram (encBitString m) (do
-          let (msg, stmt, wit, preSig) ←
-            F.knownWitnessBruteForger M m n (d, F.encode d (α • F.generator d))
-          return (msg, encAdaptorTriple (stmt, wit, preSig)))))
-        [] =
-      (oracle (BitString m) (encProd encBits encBits ([true], F.add (d, F.schnorrCommitBits (d,
-        (0 : ℕ).bits), F.schnorrCommitBits (d, [true])))) []).map fun (c, cache) =>
-        ((([true], encAdaptorTriple (F.schnorrCommitBits (d, [true]), [true],
-          encProd encBits encBits (F.schnorrCommitBits (d, (0 : ℕ).bits),
-            ((ofBits (List.take m (encBitString m c)) *
-              ofBits (F.findExpAux d (F.encode d (α • F.generator d)) M)) % F.order d).bits))),
-          []), cache) := by
-    rw [runWith_runLogged_routeWordProgram]
-    dsimp only [knownWitnessBruteForger]
-    simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
-      ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, wordLoggedHandler, PMF.map,
-      Prod.map_apply, id_eq, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind,
-      PMF.pure_bind, Function.comp_def]
-  refine eq_pure_true_of_support fun b hb => ?_
-  rw [hrun, PMF.monad_bind_eq_bind, PMF.bind_map] at hb
-  simp only [Function.comp_def, encAdaptorTriple, Decoder.decode_enc] at hb
-  supp_cases hb with ⟨⟨c, cache⟩, hc, ⟨preOk, _⟩, hpre, rfl⟩
-  dsimp only [oracle] at hc
-  have hlookup :=
-    (@RandomOracle.mem_support_memoize_lookup _ _ instBEqOfDecidableEq _ _ _ _ _ _ hc).1
-  unfold roWordReply at hpre
-  rw [runWith_schnorrPreVerify, Decoder.decode_enc] at hpre
-  change (preOk, _) ∈ (((oracle (BitString m) _).run cache).map _).support at hpre
-  rw [run_oracle_of_lookup_eq_some hlookup, PMF.mem_support_map_iff] at hpre
-  obtain ⟨⟨c', cSt'⟩, hc', hpreEq⟩ := hpre
-  rw [PMF.mem_support_pure_iff] at hc'
-  rcases Prod.mk.inj hc' with ⟨rfl, rfl⟩
-  rcases Prod.mk.inj hpreEq with ⟨rfl, rfl⟩
-  have hsk : (ofBits (F.findExpAux d (F.encode d (α • F.generator d)) M) : ZMod (F.order d)) =
-      α :=
-    F.ofBits_findExpAux_eq d α M (Nat.le_trans (Nat.le_of_lt (ZMod.val_lt α)) hd)
-  have htake_len : (List.ofFn c').take m = List.ofFn c' := List.take_of_length_le (by simp)
-  have hver : F.schnorrSigVerifyBits (d, F.encode d (α • F.generator d), [true],
-      (F.schnorrCommitBits (d, (0 : ℕ).bits),
-        ((ofBits (List.take m (encBitString m c')) *
-          ofBits (F.findExpAux d (F.encode d (α • F.generator d)) M)) % F.order d).bits),
-      List.ofFn c') = true := by
-    rw [F.schnorrCommitBits_eq_encode, schnorrSigVerifyBits_encode, decide_eq_true_iff]
-    simp only [encBitString, Function.Embedding.coeFn_mk, htake_len, ofBits_bits, ZMod.natCast_mod,
-      Nat.cast_mul, hsk, Nat.cast_zero, zero_smul, zero_add, mul_smul]
-  simpa [encBitString] using hver
-
 /-- **Small-order `q = 1` sharpness for `knownWitnessPreSigEufCmaGame`**: whenever `F.order d ≤ M`,
 `F.knownWitnessBruteForger M m n` wins `F.knownWitnessPreSigEufCmaGame n d m` with exact
 probability `1`, showing `DiscreteLog` / large order is necessary beyond `q = 0`. -/
@@ -490,13 +320,27 @@ theorem succProbability_knownWitnessPreSigEufCmaGame_brute_eq_one (M n : ℕ) (d
     (hd : F.order d ≤ M) :
     Game.succProbability
         (F.knownWitnessPreSigEufCmaGame n d m (F.knownWitnessBruteForger M m n)) = 1 := by
-  refine succProbability_eq_one_of_support fun b hb => ?_
-  rw [knownWitnessPreSigEufCmaGame, eval_schnorrSigKeyGen, PMF.monad_bind_eq_bind,
-    PMF.bind_map, PMF.mem_support_bind_iff] at hb
-  obtain ⟨α, -, hb⟩ := hb
-  dsimp only [Function.comp_def] at hb
-  rw [F.knownWitnessBruteForger_run M m n d hd α, PMF.mem_support_pure_iff] at hb
-  exact hb
+  rw [Game.succProbability_eq_one_iff]
+  refine (PMF.map_id _).symm.trans (Probability.PMF.map_eq_pure_iff.mpr fun b hb => ?_)
+  supp_cases hb [knownWitnessPreSigEufCmaGame, eval_schnorrSigKeyGen, pmf_norm] with
+    ⟨α, -, ⟨⟨out, pairs⟩, cache⟩, hrun, ⟨preOk, _⟩, hpre, rfl⟩
+  rw [runWith_runLogged_routeWordProgram] at hrun
+  supp_cases hrun [knownWitnessBruteForger, wordLoggedHandler, runWith_norm, pmf_norm,
+    encAdaptorTriple, Decoder.decode_enc] with ⟨⟨c, _⟩, hc, ⟨rfl, rfl⟩, rfl⟩
+  have hlookup :=
+    (@RandomOracle.mem_support_memoize_lookup _ _ instBEqOfDecidableEq _ _ _ _ _ _ hc).1
+  dsimp only [id_eq] at hpre ⊢
+  simp only [Decoder.decode_enc] at hpre ⊢
+  unfold roWordReply at hpre
+  rw [runWith_schnorrPreVerify, Decoder.decode_enc] at hpre
+  change (preOk, _) ∈ (((oracle (BitString m) _).run cache).map _).support at hpre
+  rw [run_oracle_of_lookup_eq_some hlookup] at hpre
+  supp_cases hpre with ⟨⟨c', _⟩, ⟨rfl, rfl⟩, rfl, rfl⟩
+  have hsk := F.ofBits_findExpAux_eq d (α : ZMod (F.order d)) M
+    (Nat.le_trans (Nat.le_of_lt (ZMod.val_lt _)) hd)
+  rw [F.schnorrCommitBits_eq_encode, schnorrSigVerifyBits_encode]
+  simp [encBitString, List.take_of_length_le (show (List.ofFn c).length ≤ m by simp),
+    ofBits_bits, show ofBits [] = 0 from rfl, ZMod.natCast_mod, Nat.cast_mul, hsk, mul_smul]
 
 /-! ### 2. Witness-free committed adaptation (`witnessFreeAdaptGame`) -/
 
@@ -510,41 +354,13 @@ theorem succProbability_witnessFreeAdaptGame_zeroQuery_le
     (hzero : ∀ pk stmt, (forger (d, pk, stmt)).IsQueryBounded 0) :
     Game.succProbability (F.witnessFreeAdaptGame n d m forger) ≤
       (1 / 2 ^ n : ℝ≥0) + (1 / F.order d : ℝ≥0) + (1 / 2 ^ m : ℝ≥0) := by
-  let body (keys : List Bool × List Bool) : PMF Bool := do
-    let tStar ← PMF.uniformOfFintype (ZMod (F.order d))
-    let stmtStar := F.encode d (tStar • F.generator d)
-    let ((msg, ps, sig), cache) ← ProbOracleComp.runWith (F.witnessFreeAdaptHandler n d m keys.2)
-      (forger (d, keys.1, stmtStar)) []
-    let (preOk, cache₁) ← ProbOracleComp.runWith (roWordReply m)
-      (F.schnorrPreVerify d m keys.1 stmtStar msg ps) cache
-    let (sigOk, _) ← ProbOracleComp.runWith (roWordReply m)
-      (F.schnorrROMVerify d m keys.1 msg sig) cache₁
-    let psR := ((Decoder.bits.pair Decoder.bits).decode ps).1
-    let sigR := ((Decoder.bits.pair Decoder.bits).decode sig).1
-    return (preOk && sigOk && decide (sigR = F.add (d, psR, stmtStar)))
-  have hreal : F.witnessFreeAdaptGame n d m forger =
-      (ProbComp.eval (F.schnorrSigKeyGen n d)).bind body := by
-    dsimp only [witnessFreeAdaptGame]
-    exact PMF.bind_comm _ _ _
-  have hadv := Game.coe_succProbability_le_add_of_advantage_le
-    (NNReal.coe_le_coe.mpr (Game.closeTo_iff_advantage_le.mp
-      ((F.closeTo_schnorrSigKeyGen n d).symm.bind_left body)))
-  have hideal : Game.succProbability ((F.schnorrIdealKeyGen d).bind body) ≤
-      (1 / F.order d : ℝ≥0) + (1 / 2 ^ m : ℝ≥0) := by
-    rw [schnorrIdealKeyGen, PMF.bind_map]
-    refine F.succProbability_bind_uniformZMod_le_inv_add _ fun α hα => ?_
-    refine Probability.PMF.bind_apply_le_on_support _ fun tStar _ => ?_
-    refine Probability.PMF.bind_apply_le_on_support _ fun ⟨⟨msg, ps, sig⟩, cache⟩ hres => ?_
-    have hcache : cache = [] :=
-      ProbOracleComp.snd_eq_of_mem_support_runWith_zero _ (hzero _ _) [] hres
-    rw [hcache]
-    dsimp only
-    exact F.roWordReply_schnorrPreVerify_bind_le d m α hα hm
-      (F.encode d (tStar • F.generator d)) msg ps _ fun _ => by simp
-  rw [hreal]
-  rw [← NNReal.coe_le_coe] at hideal ⊢
-  push_cast at hadv hideal ⊢
-  linarith
+  simp only [witnessFreeAdaptGame, PMF.monad_bind_eq_bind]
+  rw [PMF.bind_comm]
+  refine F.succProbability_bind_schnorrSigKeyGen_le n d _ fun α hα => ?_
+  refine Probability.PMF.bind_apply_le_on_support _ fun tStar _ =>
+    Probability.PMF.bind_apply_le_on_support _ fun ⟨⟨msg, ps, sig⟩, cache⟩ hres => ?_
+  rw [ProbOracleComp.snd_eq_of_mem_support_runWith_zero _ (hzero _ _) [] hres]
+  exact F.roWordReply_schnorrPreVerify_bind_le d m α hα hm _ msg ps _ fun _ => by simp
 
 /-- Every uniform strict oracle-PPT `witnessFreeAdaptGame` adversary admits a single polynomially
 bounded finite-control `ControlProfile` certifying `WithinDiscreteLogControl` for its reduction
@@ -580,9 +396,9 @@ theorem succProbability_witnessFreeAdaptGame_le_of_controlWithin
         εDL n B := by
   obtain ⟨B, hB, hwith⟩ :=
     F.exists_withinDiscreteLogControl_witnessFreeAdaptToDLAdversary width hwidth hforger
-  refine ⟨B, hB, fun n => ?_⟩
-  exact (F.succProbability_witnessFreeAdaptGame_le_discreteLogGame description width forger n).trans
-    (hdlog n B _ (hwith n))
+  exact ⟨B, hB, fun n =>
+    (F.succProbability_witnessFreeAdaptGame_le_discreteLogGame description width forger n).trans
+      (hdlog n B _ (hwith n))⟩
 
 /-- Asymptotic recovery of `DiscreteLog.witnessFreeAdapt_schnorrAdaptor` from a concrete
 `WithinDiscreteLogControl` bound whose error surface is negligible along every polynomially
@@ -669,67 +485,52 @@ private theorem adaptorUnlinkIdealGame_mismatchDistinguisher_eq_pure_true
     (n : ℕ) (d : F.Desc) (m : ℕ) (x : ZMod (F.order d)) (msg : List Bool) :
     F.adaptorUnlinkIdealGame d (oracle (BitString m)) x [] msg
       (fun _ => F.adaptorMismatchDistinguisher d m x msg) n = PMF.pure true := by
-  refine eq_pure_true_of_support fun b hb => ?_
+  refine (PMF.map_id _).symm.trans (Probability.PMF.map_eq_pure_iff.mpr fun b hb => ?_)
   supp_cases hb [adaptorUnlinkIdealGame] with ⟨⟨sig, cache₁⟩, hsign, hdist⟩
   supp_cases hdist [adaptorMismatchDistinguisher] with ⟨⟨v, c₂⟩, hver, rfl⟩
   rw [F.runWith_schnorrROMSign d (oracle (BitString m)) n x (x • F.generator d) msg []] at hsign
-  simp only [PMF.mem_support_bind_iff, PMF.mem_support_map_iff, schnorrWordROMScheme_sign,
-    OracleComp.runWith_map, OracleComp.runWith_query] at hsign
-  obtain ⟨r, -, -, ⟨⟨c, cSt⟩, hc, rfl⟩, hsignEq⟩ := hsign
-  rcases Prod.mk.inj hsignEq with ⟨rfl, rfl⟩
+  supp_cases hsign [schnorrWordROMScheme_sign, runWith_norm, pmf_norm] with
+    ⟨r, -, ⟨c, cSt⟩, hc, rfl, rfl⟩
   have hlookup :=
     (@RandomOracle.mem_support_memoize_lookup _ _ instBEqOfDecidableEq _ _ _ _ _ _ hc).1
   unfold roWordReply at hver
-  rw [schnorrROMVerify, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
-    ProbOracleComp.runWith_query] at hver
-  simp only [Decoder.decode_enc, PMF.map_comp, PMF.bind_map, Function.comp_def,
-    ProbOracleComp.runWith_pure, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hver
-  obtain ⟨⟨c', cSt'⟩, hc', hvEq⟩ := hver
-  rcases Prod.mk.inj hvEq with ⟨rfl, _⟩
+  rw [schnorrROMVerify] at hver
+  supp_cases hver [runWith_norm, pmf_norm, Decoder.decode_enc] with ⟨⟨c', cSt'⟩, hc', rfl, _⟩
   change (c', cSt') ∈ ((oracle (BitString m) _).run cSt).support at hc'
-  rw [schnorrSignCoins_encScalar, run_oracle_of_lookup_eq_some hlookup,
-    PMF.mem_support_pure_iff] at hc'
-  rcases Prod.mk.inj hc' with ⟨rfl, rfl⟩
-  dsimp only [Prod.map, id_eq]
+  rw [schnorrSignCoins_encScalar, run_oracle_of_lookup_eq_some hlookup] at hc'
+  supp_cases hc' with ⟨rfl, rfl⟩
+  dsimp only [id_eq]
   rw [List.take_of_length_le (by simp), schnorrSignCoins_encScalar, schnorrSigVerifyBits_encode,
     decide_eq_true_iff]
-  simp only [encScalar, Function.Embedding.coeFn_mk, encNat_apply, ofBits_bits,
-    ZMod.natCast_zmod_val, add_smul, mul_smul]
+  simp [encScalar, encNat_apply, ofBits_bits, add_smul, mul_smul]
 
 private theorem adaptorMismatchRealGame_mismatchDistinguisher_le
     (n : ℕ) (d : F.Desc) (m : ℕ) (hm : 2 ^ m ≤ F.order d)
     {x t t' : ZMod (F.order d)} (hx : x ≠ 0) (ht : t' ≠ t) (msg : List Bool) :
     (F.adaptorMismatchRealGame d m x t t' msg
       (fun _ => F.adaptorMismatchDistinguisher d m x msg) n) true ≤ (1 / 2 ^ m : ℝ≥0) := by
-  simp only [adaptorMismatchRealGame]
-  unfold roWordReply
+  unfold adaptorMismatchRealGame roWordReply
   rw [ProbOracleComp.runWith_bind, F.runWith_schnorrPreSign n d (oracle (BitString m)) x
     (t • F.generator d) msg []]
-  simp only [PMF.bind_bind]
+  simp only [pmf_norm]
   refine Probability.PMF.bind_apply_le_on_support _ fun r _ =>
     Probability.PMF.bind_apply_le_on_support _ fun ⟨c, cSt₁⟩ hc => ?_
-  supp_cases hc [oracle, memoize, List.lookup_nil, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-    PMF.map, Function.comp_def] with ⟨⟨v, cSt₀⟩, ⟨c₀, rfl, rfl⟩, rfl, rfl⟩
-  rw [ProbOracleComp.runWith_pure, PMF.pure_bind]
-  dsimp only [adaptorMismatchDistinguisher]
+  supp_cases hc [oracle, memoize, List.lookup_nil, pmf_norm] with ⟨v, -, rfl, rfl⟩
   have hlook : @List.lookup _ (BitString m) instBEqOfDecidableEq
-      (encProd encBits encBits (msg, F.encode d (r • F.generator d + t' • F.generator d)))
-      [(encProd encBits encBits (msg, F.encode d (r • F.generator d + t • F.generator d)), v)] =
+      (encProd encBits encBits
+        (msg, F.encode d ((r : ZMod (F.order d)) • F.generator d + t' • F.generator d)))
+      [(encProd encBits encBits
+        (msg, F.encode d ((r : ZMod (F.order d)) • F.generator d + t • F.generator d)), v)] =
       none := by
-    simp only [List.lookup]
-    split
-    · exact absurd (of_decide_eq_true ‹_›) fun heq => ht (F.smul_generator_injective d
-        (add_left_cancel (F.encode_injective d
-          (Prod.mk.inj ((encProd encBits encBits).injective heq)).2)))
-    · rfl
+    simp only [List.lookup, BEq.beq, decide_eq_false fun h =>
+      ht (F.smul_generator_injective d (add_left_cancel (F.encode_injective d
+        (Prod.mk.inj ((encProd encBits encBits).injective h)).2)))]
+  simp only [runWith_norm, pmf_norm, adaptorMismatchDistinguisher]
   rw [schnorrAdapt_encScalar]
-  unfold PrimeOrderGroupFamily.schnorrROMVerify
-  rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query]
-  simp only [AdaptorSig.adapt, preSign, Decoder.decode_enc, ProbOracleComp.runWith_pure,
-    PMF.map, Prod.map_apply, id_eq, Function.comp_def, roWordReply, oracle, memoize, hlook,
-    PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind,
+  simp only [schnorrROMVerify, AdaptorSig.adapt, preSign, Decoder.decode_enc, roWordReply,
+    oracle, memoize, hlook, runWith_norm, pmf_norm,
     show ∀ c' : BitString m, (List.ofFn c').take m = List.ofFn c' from
-      fun c' => List.take_of_length_le (by simp)]
+      fun _ => List.take_of_length_le (by simp)]
   exact F.uniform_bitString_verify_le d m x hx hm msg _
 
 /-- **Sharpness of witness-statement consistency**: whenever `t' ≠ t`, `x ≠ 0`, and
@@ -785,28 +586,16 @@ resource class `Within` and every adversary `A`. -/
 theorem adaptorPreVerifyAdapt_succWithin {Resource : Type*}
     (d : F.Desc) (m : ℕ) (u : F.Carrier d) (t : ZMod (F.order d))
     (Within : ℕ → Resource → (ℕ → PMF (List Bool × List Bool)) → Prop) :
-    Game.SuccWithin (F.adaptorPreVerifyAdaptFailureGame d m u t) Within (fun _ _ => 0) := by
-  intro n _ A _
-  have hzero : F.adaptorPreVerifyAdaptFailureGame d m u t A n = PMF.pure false := by
-    have hsupp : ∀ b ∈ (F.adaptorPreVerifyAdaptFailureGame d m u t A n).support, b = false := by
-      intro b hb
-      dsimp only [adaptorPreVerifyAdaptFailureGame] at hb
-      supp_cases hb with ⟨⟨msg, ps⟩, -, ⟨preOk, cache₁⟩, hpre, ⟨sigOk, cache₂⟩, hsig, rfl⟩
-      cases preOk with
-      | false => simp
-      | true =>
-        rw [F.schnorrROMVerify_schnorrAdapt_of_preVerify d m u t msg ps [] cache₁ hpre,
-          PMF.mem_support_pure_iff] at hsig
-        rcases Prod.mk.inj hsig with ⟨rfl, _⟩
-        rfl
-    have ht0 : F.adaptorPreVerifyAdaptFailureGame d m u t A n true = 0 :=
-      not_not.mp ((PMF.mem_support_iff _ true).not.mp fun ht =>
-        Bool.false_ne_true (hsupp true ht).symm)
-    have hsum := (F.adaptorPreVerifyAdaptFailureGame d m u t A n).tsum_coe
-    simp only [tsum_fintype, Fintype.sum_bool, ht0, zero_add] at hsum
-    ext b
-    cases b <;> simp [ht0, hsum]
-  rw [hzero]
-  simp [Game.succProbability]
+    Game.SuccWithin (F.adaptorPreVerifyAdaptFailureGame d m u t) Within (fun _ _ => 0) :=
+  Game.succWithin_zero_of_support_false fun n _ A _ b hb => by
+    supp_cases hb [adaptorPreVerifyAdaptFailureGame] with
+      ⟨⟨msg, ps⟩, -, ⟨preOk, cache₁⟩, hpre, ⟨sigOk, _⟩, hsig, rfl⟩
+    cases preOk with
+    | false => rfl
+    | true =>
+      rw [F.schnorrROMVerify_schnorrAdapt_of_preVerify d m u t msg ps [] cache₁ hpre,
+        PMF.mem_support_pure_iff] at hsig
+      rcases Prod.mk.inj hsig with ⟨rfl, _⟩
+      rfl
 
 end Cslib.Crypto.PrimeOrderGroupFamily

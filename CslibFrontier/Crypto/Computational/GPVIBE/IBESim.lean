@@ -13,10 +13,10 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 import CslibFrontier.Languages.Probabilistic.Memoize.CloseTo
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.CloseTo
 import CslibFrontier.Languages.Probabilistic.RandomOracle
-import CslibFrontier.Languages.Probabilistic.Simulation.CloseTo
 import CslibFrontier.Probability.HockeyStick
-import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.StatisticalDistance.TotalVariation
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.SuppCases
@@ -185,15 +185,8 @@ private example {Trapdoor : Type} (T : GPVTrapdoor 1 1 1 Trapdoor) :
           return true }
     Game.advantage (gpvIBEGame T 1 adv₁ false) (gpvIBEGame T 1 adv₁ true) = 0 ∧
       Game.advantage (gpvIBEGame T 1 adv₂ false) (gpvIBEGame T 1 adv₂ true) = 0 := by
-  intro adv₁ adv₂
-  have h1 (bit : Bool) : gpvIBEGame T 1 adv₁ bit = PMF.pure false := by
-    simp [gpvIBEGame, gpvIBEGameCore, adv₁, gpvIBEHandler, memoize, Function.comp_def,
-      PMF.map, PMF.bind_const]
-  have h2 (bit : Bool) : gpvIBEGame T 1 adv₂ bit = PMF.pure false := by
-    simp [gpvIBEGame, gpvIBEGameCore, adv₂, gpvIBEHandler, memoize, Function.comp_def,
-      PMF.map, PMF.bind_const]
-  exact ⟨by rw [h1 false, h1 true, Game.advantage_self],
-    by rw [h2 false, h2 true, Game.advantage_self]⟩
+  simp [gpvIBEGame, gpvIBEGameCore, gpvIBEHandler, memoize, Function.comp_def, PMF.map,
+    PMF.bind_const]
 
 /-- Canonical target slot in `Fin (q_1 + 1)`: if `idStar` appears in `keys`, returns its
 chronological insertion index in `keys.reverse`; otherwise returns `q_1`. -/
@@ -228,12 +221,6 @@ section SlotLemmas
 
 variable {n w q_1 : ℕ} {ID : Type} [DecidableEq ID]
 
-private theorem gpvReverse_cons_getElem {α : Type} (x : α) (xs : List α) {i : ℕ}
-    (h : i < xs.length) :
-    ((x :: xs).reverse[i]'(by simp [Nat.lt_succ_of_lt h])) = xs.reverse[i]'(by simpa using h) := by
-  simp only [List.reverse_cons]
-  exact List.getElem_append_left (by simpa using h)
-
 /-- Extending a cache preserves target-key status at earlier slots. -/
 theorem gpvIsTargetKey_mono_cons {hCache : List (ID × (Fin n → ZMod (2 ^ w)))}
     {iStar : Fin (q_1 + 1)} {id : ID} (x : ID × (Fin n → ZMod (2 ^ w)))
@@ -241,9 +228,8 @@ theorem gpvIsTargetKey_mono_cons {hCache : List (ID × (Fin n → ZMod (2 ^ w)))
     gpvIsTargetKey (x :: hCache) iStar id = true := by
   unfold gpvIsTargetKey at h ⊢
   split_ifs at h with hlt
-  have hlt' : iStar.val < (x :: hCache).length := Nat.lt_succ_of_lt hlt
-  rw [dite_eq_left hlt', gpvReverse_cons_getElem x hCache hlt]
-  exact h
+  simp only [Nat.lt_succ_of_lt hlt, List.length_cons, ↓reduceDIte, List.reverse_cons]
+  rwa [List.getElem_append_left (by simpa using hlt)]
 
 /-- Prepending a fresh key matches `gpvIsTargetKey` iff `hCache.length = iStar.val`. -/
 theorem gpvIsTargetKey_cons_self {hCache : List (ID × (Fin n → ZMod (2 ^ w)))}
@@ -251,81 +237,29 @@ theorem gpvIsTargetKey_cons_self {hCache : List (ID × (Fin n → ZMod (2 ^ w)))
     (u : Fin n → ZMod (2 ^ w)) (iStar : Fin (q_1 + 1)) :
     gpvIsTargetKey ((id, u) :: hCache) iStar id = decide (hCache.length = iStar.val) := by
   unfold gpvIsTargetKey
-  by_cases hlt : iStar.val < hCache.length
-  · have hlt' : iStar.val < ((id, u) :: hCache).length := Nat.lt_succ_of_lt hlt
-    rw [dite_eq_left hlt', gpvReverse_cons_getElem (id, u) hCache hlt]
-    have hne : (hCache.reverse[iStar.val]'(by simpa using hlt)).1 ≠ id := fun heq =>
-      bne_iff_ne.mp (List.lookup_eq_none_iff.mp hnone _
-        (List.mem_reverse.mp (List.getElem_mem (by simpa using hlt)))) heq.symm
-    simp only [decide_eq_false hne, decide_eq_false (Nat.ne_of_gt hlt)]
-  · by_cases heq : hCache.length = iStar.val
-    · rw [dite_eq_left (by simp [← heq] : iStar.val < ((id, u) :: hCache).length)]
-      simp [List.reverse_cons, ← heq]
-    · have hnot : ¬(iStar.val < ((id, u) :: hCache).length) := by
-        simp only [List.length_cons]
-        omega
-      rw [dite_eq_right hnot]
-      simp [heq]
+  split_ifs with hlt
+  · rcases Nat.lt_succ_iff_lt_or_eq.mp (by simpa using hlt) with hlt' | heq
+    · have hne : (hCache.reverse[iStar.val]'(by simpa using hlt')).1 ≠ id := fun heq =>
+        bne_iff_ne.mp (List.lookup_eq_none_iff.mp hnone _
+          (List.mem_reverse.mp (List.getElem_mem (by simpa using hlt')))) heq.symm
+      simp only [List.reverse_cons]
+      rw [List.getElem_append_left (by simpa using hlt')]
+      simp only [decide_eq_false hne, decide_eq_false (Nat.ne_of_gt hlt')]
+    · simp [List.reverse_cons, heq]
+  · simp [show hCache.length ≠ iStar.val from fun h => hlt (by simp [h])]
 
 /-- Prepending a distinct key preserves `gpvIsTargetKey`. -/
 theorem gpvIsTargetKey_cons_ne {hCache : List (ID × (Fin n → ZMod (2 ^ w)))}
     {id id' : ID} (hne : id' ≠ id) (u : Fin n → ZMod (2 ^ w)) (iStar : Fin (q_1 + 1)) :
     gpvIsTargetKey ((id, u) :: hCache) iStar id' = gpvIsTargetKey hCache iStar id' := by
   unfold gpvIsTargetKey
-  by_cases hlt : iStar.val < hCache.length
-  · have hlt' : iStar.val < ((id, u) :: hCache).length := Nat.lt_succ_of_lt hlt
-    rw [dite_eq_left hlt', dite_eq_left hlt, gpvReverse_cons_getElem (id, u) hCache hlt]
-  · rw [dite_eq_right hlt]
-    by_cases hlt' : iStar.val < ((id, u) :: hCache).length
-    · have heq : iStar.val = hCache.length := by
-        simp only [List.length_cons] at hlt'
-        omega
-      rw [dite_eq_left hlt']
-      simp [List.reverse_cons, heq, decide_eq_false (Ne.symm hne)]
-    · rw [dite_eq_right hlt']
-
-private theorem gpvTargetSlot_eq_iff_isTargetKey_mem
-    {hCache : List (ID × (Fin n → ZMod (2 ^ w)))}
-    (hnd : (hCache.map Prod.fst).Nodup) (hlen : hCache.length ≤ q_1)
-    (iStar : Fin (q_1 + 1)) (idStar : ID) (hmem : idStar ∈ hCache.map Prod.fst) :
-    gpvTargetSlot q_1 (hCache.map Prod.fst) idStar = iStar ↔
-      (iStar.val < hCache.length ∧ gpvIsTargetKey hCache iStar idStar = true) ∨
-      (iStar.val = q_1 ∧ hCache.lookup idStar = none) := by
-  unfold gpvTargetSlot gpvIsTargetKey
-  have hrev_len : (hCache.map Prod.fst).reverse.length = hCache.length := by simp
-  have hrev_nd : (hCache.map Prod.fst).reverse.Nodup := List.nodup_reverse.mpr hnd
-  have hidx_lt : (hCache.map Prod.fst).reverse.idxOf idStar < hCache.length := by
-    rw [← hrev_len]
-    exact List.idxOf_lt_length_iff.mpr (List.mem_reverse.mpr hmem)
-  rw [dite_eq_left ⟨lt_of_lt_of_le hidx_lt hlen, hmem⟩]
-  have hlook_ne : hCache.lookup idStar ≠ none := fun h => by
-    obtain ⟨p, hp, he⟩ := List.mem_map.mp hmem
-    exact bne_iff_ne.mp (List.lookup_eq_none_iff.mp h p hp) he.symm
-  constructor
-  · intro heq
-    have hval : (hCache.map Prod.fst).reverse.idxOf idStar = iStar.val := congrArg Fin.val heq
-    left
-    refine ⟨hval ▸ hidx_lt, ?_⟩
-    rw [dite_eq_left (hval ▸ hidx_lt)]
-    have h1 : (hCache.reverse.map Prod.fst)[iStar.val]'(by simp [hval ▸ hidx_lt]) = idStar := by
-      have hidx := List.getElem_idxOf (xs := (hCache.map Prod.fst).reverse)
-        (h := by simpa [hrev_len] using hidx_lt)
-      simpa only [← List.map_reverse] using
-        (show (hCache.map Prod.fst).reverse[iStar.val]'(by simpa using hval ▸ hidx_lt) =
-          (hCache.map Prod.fst).reverse[(hCache.map Prod.fst).reverse.idxOf idStar]'(by
-            simpa [hrev_len] using hidx_lt) from by
-          congr 1
-          exact hval.symm).trans hidx
-    rw [List.getElem_map] at h1
-    exact decide_eq_true h1
-  · rintro (⟨hlt, htar⟩ | ⟨_, hnone⟩)
-    · rw [dite_eq_left hlt] at htar
-      have hget : ((hCache.map Prod.fst).reverse)[iStar.val]'(by simp [hlt]) = idStar := by
-        simpa [List.map_reverse, List.getElem_map] using of_decide_eq_true htar
-      exact Fin.ext (by
-        have h := hrev_nd.idxOf_getElem iStar.val (by simp [hlt])
-        rwa [hget] at h)
-    · exact absurd hnone hlook_ne
+  by_cases h₂ : iStar.val < hCache.length
+  · simp only [h₂, Nat.lt_succ_of_lt h₂, List.length_cons, ↓reduceDIte, List.reverse_cons]
+    rw [List.getElem_append_left (by simpa using h₂)]
+  · rw [dite_eq_right h₂]
+    split_ifs with h₁
+    · simp [List.reverse_cons, Nat.eq_of_lt_succ_of_not_lt (List.length_cons ▸ h₁) h₂, hne.symm]
+    · rfl
 
 /-- Exact characterization of `gpvTargetSlot = iStar` in terms of `gpvIsTargetKey` and cache
 absence. -/
@@ -336,23 +270,29 @@ theorem gpvTargetSlot_eq_iff_isTargetKey
     gpvTargetSlot q_1 (hCache.map Prod.fst) idStar = iStar ↔
       (iStar.val < hCache.length ∧ gpvIsTargetKey hCache iStar idStar = true) ∨
       (iStar.val = q_1 ∧ hCache.lookup idStar = none) := by
+  unfold gpvTargetSlot gpvIsTargetKey
+  have hlook : hCache.lookup idStar = none ↔ idStar ∉ hCache.map Prod.fst := by
+    simp only [List.lookup_eq_none_iff, List.mem_map, bne_iff_ne, not_exists, not_and]
+    exact ⟨fun h p hp he => h p hp he.symm, fun h p hp he => h p hp he.symm⟩
   by_cases hmem : idStar ∈ hCache.map Prod.fst
-  · exact gpvTargetSlot_eq_iff_isTargetKey_mem hnd hlen iStar idStar hmem
-  · unfold gpvTargetSlot gpvIsTargetKey
-    rw [dite_eq_right (fun h => hmem h.2)]
-    have hlook : hCache.lookup idStar = none := List.lookup_eq_none_iff.mpr fun p hp =>
-      bne_iff_ne.mpr fun he => hmem (List.mem_map.mpr ⟨p, hp, he.symm⟩)
-    constructor
-    · intro heq
-      right
-      exact ⟨(congrArg Fin.val heq).symm, hlook⟩
-    · rintro (⟨hlt, htar⟩ | ⟨hq, _⟩)
-      · rw [dite_eq_left hlt] at htar
-        have heq_id : (hCache.reverse[iStar.val]'(by simpa using hlt)).1 = idStar :=
-          of_decide_eq_true htar
-        exact absurd (heq_id ▸ List.mem_map_of_mem (f := Prod.fst)
-          (List.mem_reverse.mp (List.getElem_mem (by simpa using hlt)))) hmem
-      · exact Fin.ext hq.symm
+  · have hidx_lt : (hCache.map Prod.fst).reverse.idxOf idStar < hCache.length := by
+      simpa using List.idxOf_lt_length_iff.mpr (List.mem_reverse.mpr hmem)
+    rw [dite_eq_left ⟨lt_of_lt_of_le hidx_lt hlen, hmem⟩]
+    simp only [hlook, hmem, not_true_eq_false, and_false, or_false, Fin.ext_iff]
+    refine ⟨fun hval => ⟨hval ▸ hidx_lt, ?_⟩, fun ⟨hlt, htar⟩ => ?_⟩
+    · rw [dite_eq_left (hval ▸ hidx_lt), decide_eq_true_eq,
+        ← List.getElem_map (f := Prod.fst) (h := by simp [hval ▸ hidx_lt])]
+      simpa only [List.map_reverse, ← hval] using
+        List.getElem_idxOf (xs := (hCache.map Prod.fst).reverse) (h := by simpa using hidx_lt)
+    · rw [dite_eq_left hlt, decide_eq_true_eq] at htar
+      simpa only [← List.map_reverse, List.getElem_map, htar] using
+        (List.nodup_reverse.mpr hnd).idxOf_getElem iStar.val (by simp [hlt])
+  · rw [dite_eq_right (fun h => hmem h.2)]
+    simp only [hlook, hmem, not_false_eq_true, and_true, Fin.ext_iff, eq_comm (a := q_1)]
+    refine ⟨Or.inr, fun h => h.elim (fun ⟨hlt, htar⟩ => ?_) id⟩
+    rw [dite_eq_left hlt, decide_eq_true_eq] at htar
+    exact absurd (htar ▸ List.mem_map_of_mem (f := Prod.fst)
+      (List.mem_reverse.mp (List.getElem_mem (by simpa using hlt)))) hmem
 
 end SlotLemmas
 
@@ -374,15 +314,12 @@ private theorem gpvIBEHandler_preserve_hCache
   · supp_cases hmem [gpvIBEHandler] with ⟨⟨u, h'⟩, hm, hk⟩
     have hnext := (RandomOracle.memoize_invariant (fun _ => hDist)
       (fun _ v => v ∈ hDist.support) id hCache hst (fun _ hv => hv) (u, h') hm).2
-    cases hlk : kCache.lookup id <;> simp only [hlk] at hk
-    · supp_cases hk with ⟨e, -, -, hst'⟩
-      subst hst'
+    split at hk
+    · supp_cases hk with ⟨-, rfl⟩
       exact hnext
-    · supp_cases hk with ⟨-, hst'⟩
-      subst hst'
+    · supp_cases hk with ⟨_, -, -, rfl⟩
       exact hnext
-  · supp_cases hmem [gpvIBEHandler] with ⟨⟨u, h'⟩, hm, _, hst'⟩
-    subst hst'
+  · supp_cases hmem [gpvIBEHandler] with ⟨⟨u, h'⟩, hm, _, rfl⟩
     exact (RandomOracle.memoize_invariant (fun _ => hDist)
       (fun _ v => v ∈ hDist.support) id hCache hst (fun _ hv => hv) (u, h') hm).2
 
@@ -394,13 +331,12 @@ private theorem gpvIBEHandler_closeTo_kSampler
     (hst : ∀ p ∈ st.hCache, p.2 ∈ hDist.support) :
     CloseTo (gpvIBEHandler hDist k₁ q st) (gpvIBEHandler hDist k₂ q st) ε := by
   rcases q, st with ⟨id | id, hCache, kCache⟩
-  · simp only [gpvIBEHandler]
-    refine CloseTo.bind_right _ fun ⟨u, h'⟩ hm => ?_
+  · refine CloseTo.bind_right _ fun ⟨u, h'⟩ hm => ?_
     have hu := (RandomOracle.memoize_invariant (fun _ => hDist)
       (fun _ v => v ∈ hDist.support) id hCache hst (fun _ hv => hv) (u, h') hm).1
-    cases kCache.lookup id with
-    | some e => exact (CloseTo.refl _).mono bot_le
-    | none => exact (hk u hu).map _
+    cases kCache.lookup id
+    · exact (hk u hu).map _
+    · exact (CloseTo.refl _).mono bot_le
   · exact (CloseTo.refl _).mono bot_le
 
 private theorem gpvIBEHandler_closeTo_hDist
@@ -420,46 +356,12 @@ private theorem gpvIBE_runWith_closeTo_kSampler {α : Type}
     (hQ : comp.IsQueryBounded Q) {st : GPVIBEState n m w ID}
     (hst : ∀ p ∈ st.hCache, p.2 ∈ hDist.support) :
     CloseTo (ProbOracleComp.runWith (gpvIBEHandler hDist k₁) comp st)
-      (ProbOracleComp.runWith (gpvIBEHandler hDist k₂) comp st) (Q * ε) := by
-  let cost : (ℕ ⊕ (ID ⊕ ID)) → ℕ := Sum.elim (fun _ => 0) (fun _ => 1)
-  let o₁ := OracleComp.sumHandler (fun n => StateT.lift (ProbComp.unifOracle n))
-    (gpvIBEHandler (ID := ID) hDist k₁)
-  let o₂ := OracleComp.sumHandler (fun n => StateT.lift (ProbComp.unifOracle n))
-    (gpvIBEHandler (ID := ID) hDist k₂)
-  have hpres : ∀ q s, (∀ p ∈ s.hCache, p.2 ∈ hDist.support) →
-      ∀ a s', (a, s') ∈ (o₁ q s).support → ∀ p ∈ s'.hCache, p.2 ∈ hDist.support := by
-    rintro (k | q) s hs a s' hmem
-    · simp only [o₁, OracleComp.sumHandler] at hmem
-      supp_cases hmem [StateT.lift, ProbComp.unifOracle] with ⟨_, _, _, rfl⟩
-      exact hs
-    · exact gpvIBEHandler_preserve_hCache hDist k₁ q s hs hmem
-  have hstep : ∀ q s, (∀ p ∈ s.hCache, p.2 ∈ hDist.support) →
-      CloseTo ((o₁ q s).bind fun x => (PMF.pure x.2).map (x.1, ·))
-        ((PMF.pure s).bind (o₂ q)) (cost q * ε) := by
-    rintro (k | q) s hs
-    · simp only [cost, Sum.elim_inl, Nat.cast_zero, zero_mul, o₁, o₂,
-        OracleComp.sumHandler, PMF.pure_map, PMF.pure_bind, Prod.mk.eta, PMF.bind_pure]
-      exact (CloseTo.refl _).mono bot_le
-    · simp only [cost, Sum.elim_inr, Nat.cast_one, one_mul, o₁, o₂,
-        OracleComp.sumHandler, PMF.pure_map, PMF.pure_bind, Prod.mk.eta, PMF.bind_pure]
-      exact gpvIBEHandler_closeTo_kSampler hDist k₁ k₂ hk q s hs
-  have hsim := OracleComp.closeTo_run_interpret_simulation_of_invariant cost o₁ o₂
-    PMF.pure (fun s => ∀ p ∈ s.hCache, p.2 ∈ hDist.support) ε hpres hstep comp hQ st hst
-  simpa only [ProbOracleComp.runWith_eq_run_interpret, PMF.pure_map, PMF.pure_bind,
-    Prod.mk.eta, PMF.bind_pure] using hsim
-
-private theorem gpvRunWith_hCache_invariant {α : Type}
-    (hDist : PMF (Fin n → ZMod (2 ^ w)))
-    (k : (Fin n → ZMod (2 ^ w)) → PMF (Fin m → ℤ))
-    (comp : ProbOracleComp (GPVIBEOracleSpec n m w ID) α)
-    {st : GPVIBEState n m w ID} (hst : ∀ p ∈ st.hCache, p.2 ∈ hDist.support)
-    {res : α} {st' : GPVIBEState n m w ID}
-    (hmem : (res, st') ∈ (ProbOracleComp.runWith (gpvIBEHandler hDist k) comp st).support) :
-    ∀ p ∈ st'.hCache, p.2 ∈ hDist.support :=
-  ProbOracleComp.runWith_invariant (gpvIBEHandler hDist k)
+      (ProbOracleComp.runWith (gpvIBEHandler hDist k₂) comp st) (Q * ε) :=
+  ProbOracleComp.closeTo_runWith_of_isQueryBounded_of_inv
+    (gpvIBEHandler hDist k₁) (gpvIBEHandler hDist k₂)
     (fun s => ∀ p ∈ s.hCache, p.2 ∈ hDist.support)
-    (fun q s hs _ _ hm => gpvIBEHandler_preserve_hCache hDist k q s hs hm)
-    comp st hst res st' hmem
+    (fun q s hs _ _ hm => gpvIBEHandler_preserve_hCache hDist k₁ q s hs hm)
+    (gpvIBEHandler_closeTo_kSampler hDist k₁ k₂ hk) hQ hst
 
 private theorem gpvIBEGameCore_closeTo_kSampler
     (A : _root_.Matrix (Fin m) (Fin n) (ZMod (2 ^ w)))
@@ -469,20 +371,16 @@ private theorem gpvIBEGameCore_closeTo_kSampler
     {ε : ℝ≥0∞} (hk : ∀ u ∈ hDist.support, CloseTo (k₁ u) (k₂ u) ε) :
     CloseTo (gpvIBEGameCore η A hDist k₁ adv bit) (gpvIBEGameCore η A hDist k₂ adv bit)
       (((q_1 + q_2 : ℕ) : ℝ≥0∞) * ε) := by
-  have h1 := gpvIBE_runWith_closeTo_kSampler hDist k₁ k₂ hk (hq.1 A)
-    (st := (⟨[], []⟩ : GPVIBEState n m w ID)) (by simp)
-  have hcomb : CloseTo (gpvIBEGameCore η A hDist k₁ adv bit) (gpvIBEGameCore η A hDist k₂ adv bit)
-      ((q_1 : ℝ≥0∞) * ε + (q_2 : ℝ≥0∞) * ε) := by
-    dsimp only [gpvIBEGameCore]
-    refine h1.bind fun ⟨⟨idStar, m₀, m₁, st⟩, ⟨hCache₁, kCache₁⟩⟩ hm1 => ?_
-    have hinv1 := gpvRunWith_hCache_invariant hDist k₂ (adv.choose A) (by simp) hm1
-    refine CloseTo.bind_right _ fun ⟨uStar, hCache₁'⟩ hm2 => ?_
-    have hinv2 := (RandomOracle.memoize_invariant (fun _ => hDist)
-      (fun _ v => v ∈ hDist.support) idStar hCache₁ hinv1 (fun _ hv => hv) (uStar, hCache₁') hm2).2
-    peel_binds
-    exact (gpvIBE_runWith_closeTo_kSampler hDist k₁ k₂ hk (hq.2 _ _)
-      (st := ⟨hCache₁', kCache₁⟩) hinv2).map _
-  exact hcomb.mono (le_of_eq (by rw [Nat.cast_add, add_mul]))
+  refine ((gpvIBE_runWith_closeTo_kSampler hDist k₁ k₂ hk (hq.1 A) (st := ⟨[], []⟩) (by simp)).bind
+    fun ⟨⟨idStar, _, _, st⟩, ⟨hCache₁, kCache₁⟩⟩ hm1 =>
+      CloseTo.bind_right _ fun ⟨uStar, hCache₁'⟩ hm2 => CloseTo.bind_right _ fun ct _ =>
+        (gpvIBE_runWith_closeTo_kSampler hDist k₁ k₂ hk (hq.2 st ct) (st := ⟨hCache₁', kCache₁⟩)
+          (RandomOracle.memoize_invariant (fun _ => hDist) (fun _ v => v ∈ hDist.support)
+            idStar hCache₁ (ProbOracleComp.runWith_invariant _ _
+              (fun q s hs _ _ hm => gpvIBEHandler_preserve_hCache hDist k₂ q s hs hm)
+              (adv.choose A) ⟨[], []⟩ (by simp) _ _ hm1)
+            (fun _ hv => hv) (uStar, hCache₁') hm2).2).map _).mono
+    (le_of_eq (by rw [Nat.cast_add, add_mul]))
 
 private theorem gpvIBEGameCore_closeTo_hDist
     (A : _root_.Matrix (Fin m) (Fin n) (ZMod (2 ^ w)))
@@ -492,19 +390,16 @@ private theorem gpvIBEGameCore_closeTo_hDist
     {ε : ℝ≥0∞} (hh : CloseTo h₁ h₂ ε) :
     CloseTo (gpvIBEGameCore η A h₁ k adv bit) (gpvIBEGameCore η A h₂ k adv bit)
       (((q_1 + q_2 + 1 : ℕ) : ℝ≥0∞) * ε) := by
-  have h1 := ProbOracleComp.closeTo_runWith_of_isQueryBounded
-    (gpvIBEHandler_closeTo_hDist h₁ h₂ k hh) (hq.1 A) ⟨[], []⟩
-  have hcomb : CloseTo (gpvIBEGameCore η A h₁ k adv bit) (gpvIBEGameCore η A h₂ k adv bit)
-      ((q_1 : ℝ≥0∞) * ε + (ε + (q_2 : ℝ≥0∞) * ε)) := by
-    dsimp only [gpvIBEGameCore]
-    refine h1.bind fun ⟨⟨idStar, m₀, m₁, st⟩, ⟨hCache₁, kCache₁⟩⟩ _ => ?_
-    refine (closeTo_memoize _ _ idStar hCache₁ hh).bind fun ⟨uStar, hCache₁'⟩ _ => ?_
-    refine CloseTo.bind_right _ fun ct _ => ?_
-    exact (ProbOracleComp.closeTo_runWith_of_isQueryBounded
-      (gpvIBEHandler_closeTo_hDist h₁ h₂ k hh) (hq.2 st ct) ⟨hCache₁', kCache₁⟩).map _
-  refine hcomb.mono (le_of_eq ?_)
-  push_cast
-  ring
+  refine ((ProbOracleComp.closeTo_runWith_of_isQueryBounded
+      (gpvIBEHandler_closeTo_hDist h₁ h₂ k hh) (hq.1 A) ⟨[], []⟩).bind
+    fun ⟨⟨idStar, _, _, st⟩, ⟨hCache₁, kCache₁⟩⟩ _ =>
+      (closeTo_memoize _ _ idStar hCache₁ hh).bind fun ⟨_, hCache₁'⟩ _ =>
+        CloseTo.bind_right _ fun ct _ =>
+          (ProbOracleComp.closeTo_runWith_of_isQueryBounded
+            (gpvIBEHandler_closeTo_hDist h₁ h₂ k hh) (hq.2 st ct) ⟨hCache₁', kCache₁⟩).map _).mono
+    (le_of_eq <| by
+      push_cast
+      ring)
 
 /-- Game 3: uniform `A`, all digests from `gpvSyndromeDist D A`, all keys from `gpvCondPre D A`. -/
 noncomputable def gpvIBEGame3 (D : PMF (Fin m → ℤ)) (η : ℕ)
@@ -523,17 +418,11 @@ private theorem gpvSyndrome_err_tsum_le {n m w : ℕ}
       ENNReal.ofReal (dist (PMF.uniformOfFintype (Fin n → ZMod (2 ^ w)))
         (gpvSyndromeDist D A))) ≤ ε_syn := by
   classical
-  let μ := PMF.uniformOfFintype (_root_.Matrix (Fin m) (Fin n) (ZMod (2 ^ w)))
-  let unifU := PMF.uniformOfFintype (Fin n → ZMod (2 ^ w))
-  have hdist_tsum :
-      (∑' A, μ A * ENNReal.ofReal (dist unifU (gpvSyndromeDist D A))) =
-        ENNReal.ofReal (∑ A, (μ A).toReal * dist unifU (gpvSyndromeDist D A)) := by
-    rw [tsum_fintype, ENNReal.ofReal_sum_of_nonneg fun _ _ =>
-      mul_nonneg ENNReal.toReal_nonneg dist_nonneg]
-    refine Finset.sum_congr rfl fun A _ => ?_
+  refine le_trans (le_of_eq ?_) (closeTo_iff_ofReal_dist_le.mp hsyn)
+  rw [PMF.dist_bind_pair, tsum_fintype,
+    ENNReal.ofReal_sum_of_nonneg fun _ _ => mul_nonneg ENNReal.toReal_nonneg dist_nonneg]
+  exact Finset.sum_congr rfl fun A _ => by
     rw [ENNReal.ofReal_mul ENNReal.toReal_nonneg, ENNReal.ofReal_toReal (PMF.apply_ne_top _ _)]
-  rw [hdist_tsum, ← PMF.dist_bind_pair μ (fun _ => unifU) (gpvSyndromeDist D)]
-  exact closeTo_iff_ofReal_dist_le.mp hsyn
 
 /-- Averaging per-matrix syndrome closeness over uniform `A` lifts a joint closeness hypothesis
 `hsyn` for `(A, Unif)` vs `(A, gpvSyndromeDist D A)` to any constant amplification `c * ε_syn`. -/
@@ -551,56 +440,13 @@ theorem gpvSyndrome_bind_right_tsum {n m w : ℕ} {α : Type}
     CloseTo ((PMF.uniformOfFintype (_root_.Matrix (Fin m) (Fin n) (ZMod (2 ^ w)))).bind f)
       ((PMF.uniformOfFintype (_root_.Matrix (Fin m) (Fin n) (ZMod (2 ^ w)))).bind g)
       (c * ε_syn) := by
-  let μ := PMF.uniformOfFintype (_root_.Matrix (Fin m) (Fin n) (ZMod (2 ^ w)))
-  let err : _root_.Matrix (Fin m) (Fin n) (ZMod (2 ^ w)) → ℝ≥0∞ := fun A =>
-    ENNReal.ofReal (dist (PMF.uniformOfFintype (Fin n → ZMod (2 ^ w))) (gpvSyndromeDist D A))
-  have hbind : CloseTo (μ.bind f) (μ.bind g) (∑' A, μ A * (c * err A)) :=
-    CloseTo.bind_right_tsum μ fun A _ =>
-      hstep A (err A) (closeTo_iff_ofReal_dist_le.mpr le_rfl)
-  refine hbind.mono ?_
-  calc ∑' A, μ A * (c * err A)
-      = c * ∑' A, μ A * err A := by
-          simp_rw [← mul_assoc, mul_comm _ c, mul_assoc, ENNReal.tsum_mul_left]
-    _ ≤ c * ε_syn := mul_le_mul_of_nonneg_left (gpvSyndrome_err_tsum_le D hsyn) bot_le
+  refine (CloseTo.bind_right_tsum _ fun A _ =>
+    hstep A _ (closeTo_iff_ofReal_dist_le.mpr le_rfl)).mono ?_
+  simp_rw [mul_left_comm _ c]
+  rw [ENNReal.tsum_mul_left]
+  exact mul_le_mul_of_nonneg_left (gpvSyndrome_err_tsum_le D hsyn) bot_le
 
-private theorem gpvIBE_hop03_pointwise_le
-    (T : GPVTrapdoor n m w Trapdoor) (D : PMF (Fin m → ℤ))
-    (adv : GPVIBEAdversary n m w ID) (hq : adv.QueryBounded q_1 q_2)
-    {ε_pre : ℝ≥0}
-    (hpre : ∀ keys ∈ (ProbComp.eval T.trapGen).support,
-      ∀ u ∈ (gpvSyndromeDist D keys.1).support,
-        CloseTo (ProbComp.eval (T.samplePre keys.2 u)) (gpvCondPre D keys.1 u) ε_pre)
-    (bit ev : Bool) (keys : _root_.Matrix (Fin m) (Fin n) (ZMod (2 ^ w)) × Trapdoor)
-    (hkeys : keys ∈ (ProbComp.eval T.trapGen).support) :
-    gpvIBEGameCore η keys.1 (PMF.uniformOfFintype (Fin n → ZMod (2 ^ w)))
-        (fun u => ProbComp.eval (T.samplePre keys.2 u)) adv bit ev ≤
-      min 1 (gpvIBEGameCore η keys.1 (gpvSyndromeDist D keys.1) (gpvCondPre D keys.1) adv bit ev +
-        ((q_1 + q_2 + 1 : ℕ) : ℝ≥0∞) *
-          ENNReal.ofReal (dist (PMF.uniformOfFintype (Fin n → ZMod (2 ^ w)))
-            (gpvSyndromeDist D keys.1))) +
-      ((q_1 + q_2 : ℕ) : ℝ≥0∞) * ε_pre := by
-  let unifU := PMF.uniformOfFintype (Fin n → ZMod (2 ^ w))
-  let err := ENNReal.ofReal (dist unifU (gpvSyndromeDist D keys.1))
-  let g0 := gpvIBEGameCore η keys.1 unifU (fun u => ProbComp.eval (T.samplePre keys.2 u)) adv bit
-  let g3 := gpvIBEGameCore η keys.1 (gpvSyndromeDist D keys.1) (gpvCondPre D keys.1) adv bit
-  have h01 := (gpvIBEGameCore_closeTo_hDist (η := η) keys.1 unifU (gpvSyndromeDist D keys.1)
-    (fun u => ProbComp.eval (T.samplePre keys.2 u)) adv hq bit
-    (closeTo_iff_ofReal_dist_le.mpr le_rfl)) {ev}
-  have h12 := (gpvIBEGameCore_closeTo_kSampler (η := η) keys.1 (gpvSyndromeDist D keys.1)
-    (fun u => ProbComp.eval (T.samplePre keys.2 u)) (gpvCondPre D keys.1) adv hq bit
-    (hpre keys hkeys)) {ev}
-  simp only [PMF.toOuterMeasure_apply_singleton] at h01 h12
-  rcases le_total 1 (g3 ev + ((q_1 + q_2 + 1 : ℕ) : ℝ≥0∞) * err) with h1 | h1
-  · rw [min_eq_left h1]
-    exact (PMF.coe_le_one g0 ev).trans le_self_add
-  · rw [min_eq_right h1]
-    calc g0 ev
-        ≤ g3 ev + ((q_1 + q_2 : ℕ) : ℝ≥0∞) * ε_pre + ((q_1 + q_2 + 1 : ℕ) : ℝ≥0∞) * err :=
-          h01.trans (add_le_add h12 le_rfl)
-      _ = g3 ev + ((q_1 + q_2 + 1 : ℕ) : ℝ≥0∞) * err + ((q_1 + q_2 : ℕ) : ℝ≥0∞) * ε_pre := by
-          ac_rfl
-
-private theorem gpvIBE_hop03_apply_le
+private theorem gpvIBE_hop03_closeTo
     (T : GPVTrapdoor n m w Trapdoor) (D : PMF (Fin m → ℤ))
     (adv : GPVIBEAdversary n m w ID) (hq : adv.QueryBounded q_1 q_2)
     {ε_keyGen ε_pre ε_syn : ℝ≥0}
@@ -614,58 +460,48 @@ private theorem gpvIBE_hop03_apply_le
         (PMF.uniformOfFintype (Fin n → ZMod (2 ^ w))).map (A, ·))
       ((PMF.uniformOfFintype (_root_.Matrix (Fin m) (Fin n) (ZMod (2 ^ w)))).bind fun A =>
         (gpvSyndromeDist D A).map (A, ·)) ε_syn)
-    (bit ev : Bool) :
-    gpvIBEGame T η adv bit ev ≤ gpvIBEGame3 D η adv bit ev +
-      (ε_keyGen : ℝ≥0∞) + ((q_1 + q_2 : ℕ) : ℝ≥0∞) * ε_pre +
-      ((q_1 + q_2 + 1 : ℕ) : ℝ≥0∞) * ε_syn := by
+    (bit : Bool) :
+    CloseTo (gpvIBEGame T η adv bit) (gpvIBEGame3 D η adv bit)
+      ((ε_keyGen + ((q_1 + q_2 : ℕ) : ℝ≥0) * ε_pre +
+        ((q_1 + q_2 + 1 : ℕ) : ℝ≥0) * ε_syn : ℝ≥0) : ℝ≥0∞) := by
   classical
+  intro s
   let μT := ProbComp.eval T.trapGen
   let unifA := PMF.uniformOfFintype (_root_.Matrix (Fin m) (Fin n) (ZMod (2 ^ w)))
   let unifU := PMF.uniformOfFintype (Fin n → ZMod (2 ^ w))
-  let err (A : _root_.Matrix (Fin m) (Fin n) (ZMod (2 ^ w))) : ℝ≥0∞ :=
-    ENNReal.ofReal (dist unifU (gpvSyndromeDist D A))
-  let g0 (keys : _root_.Matrix (Fin m) (Fin n) (ZMod (2 ^ w)) × Trapdoor) :=
-    gpvIBEGameCore η keys.1 unifU (fun u => ProbComp.eval (T.samplePre keys.2 u)) adv bit
-  let g3 (A : _root_.Matrix (Fin m) (Fin n) (ZMod (2 ^ w))) :=
-    gpvIBEGameCore η A (gpvSyndromeDist D A) (gpvCondPre D A) adv bit
-  let f (A : _root_.Matrix (Fin m) (Fin n) (ZMod (2 ^ w))) : ℝ≥0∞ :=
-    min 1 (g3 A ev + ((q_1 + q_2 + 1 : ℕ) : ℝ≥0∞) * err A)
-  have hpoint : ∀ keys, μT keys * g0 keys ev ≤
-      μT keys * f keys.1 + μT keys * (((q_1 + q_2 : ℕ) : ℝ≥0∞) * ε_pre) := by
-    intro keys
-    by_cases hkeys : keys ∈ μT.support
-    · have hle := gpvIBE_hop03_pointwise_le (η := η) T D adv hq hpre bit ev keys hkeys
-      exact (mul_le_mul_of_nonneg_left hle bot_le).trans_eq (mul_add _ _ _)
-    · have h0 : μT keys = 0 := (PMF.apply_eq_zero_iff _ _).mpr hkeys
-      simp [h0]
-  calc gpvIBEGame T η adv bit ev
-      = ∑' keys, μT keys * g0 keys ev := PMF.bind_apply _ _ _
-    _ ≤ ∑' keys, (μT keys * f keys.1 + μT keys * (((q_1 + q_2 : ℕ) : ℝ≥0∞) * ε_pre)) :=
-        tsum_le_tsum hpoint
-    _ = (∑' keys, μT keys * f keys.1) +
-          (∑' keys, μT keys) * (((q_1 + q_2 : ℕ) : ℝ≥0∞) * ε_pre) := by
-        rw [tsum_add, ENNReal.tsum_mul_right]
-    _ = (∑' A, (μT.map Prod.fst) A * f A) + ((q_1 + q_2 : ℕ) : ℝ≥0∞) * ε_pre := by
-        rw [PMF.tsum_map_mul, μT.tsum_coe, one_mul]
-    _ ≤ ((∑' A, unifA A * f A) + ε_keyGen) + ((q_1 + q_2 : ℕ) : ℝ≥0∞) * ε_pre :=
-        add_le_add (PMF.tsum_mul_le_add_of_closeTo hkey fun _ => min_le_left _ _) le_rfl
-    _ ≤ (∑' A, unifA A * (g3 A ev + ((q_1 + q_2 + 1 : ℕ) : ℝ≥0∞) * err A)) + ε_keyGen +
-          ((q_1 + q_2 : ℕ) : ℝ≥0∞) * ε_pre := by
+  let err A : ℝ≥0∞ := ENNReal.ofReal (dist unifU (gpvSyndromeDist D A))
+  let g3 A := gpvIBEGameCore η A (gpvSyndromeDist D A) (gpvCondPre D A) adv bit
+  let f A : ℝ≥0∞ := min 1 ((g3 A).toOuterMeasure s + ((q_1 + q_2 + 1 : ℕ) : ℝ≥0∞) * err A)
+  have hpoint (keys) (hk : keys ∈ μT.support) :
+      (gpvIBEGameCore η keys.1 unifU
+          (fun u => ProbComp.eval (T.samplePre keys.2 u)) adv bit).toOuterMeasure s ≤
+        f keys.1 + ((q_1 + q_2 : ℕ) : ℝ≥0∞) * ε_pre := by
+    rw [show f keys.1 + _ = min _ _ from (min_add_add_right ..).symm, le_min_iff]
+    exact ⟨(PMF.toOuterMeasure_le_one _ s).trans le_self_add,
+      (((gpvIBEGameCore_closeTo_hDist (η := η) keys.1 unifU (gpvSyndromeDist D keys.1) _ adv hq bit
+          (closeTo_iff_ofReal_dist_le.mpr le_rfl)).trans
+        (gpvIBEGameCore_closeTo_kSampler (η := η) keys.1 _ _ (gpvCondPre D keys.1) adv hq bit
+          (hpre keys hk))) s).trans_eq (add_assoc ..).symm⟩
+  calc (gpvIBEGame T η adv bit).toOuterMeasure s
+      ≤ (∑' A, (μT.map Prod.fst) A * f A) + ((q_1 + q_2 : ℕ) : ℝ≥0∞) * ε_pre := by
+        rw [gpvIBEGame, PMF.toOuterMeasure_bind_apply]
+        refine (PMF.tsum_mul_mono_support μT hpoint).trans_eq ?_
+        simp_rw [mul_add, tsum_add, ENNReal.tsum_mul_right, PMF.tsum_map_mul, μT.tsum_coe, one_mul]
+    _ ≤ (∑' A, unifA A * ((g3 A).toOuterMeasure s + ((q_1 + q_2 + 1 : ℕ) : ℝ≥0∞) * err A)) +
+          ε_keyGen + ((q_1 + q_2 : ℕ) : ℝ≥0∞) * ε_pre := by
+        refine add_le_add ((PMF.tsum_mul_le_add_of_closeTo hkey fun _ => min_le_left _ _).trans ?_)
+          le_rfl
         gcongr with A
         exact min_le_right _ _
-    _ = gpvIBEGame3 D η adv bit ev + ε_keyGen + ((q_1 + q_2 : ℕ) : ℝ≥0∞) * ε_pre +
-          ((q_1 + q_2 + 1 : ℕ) : ℝ≥0∞) * (∑' A, unifA A * err A) := by
-        have hpull : (∑' A, unifA A * (((q_1 + q_2 + 1 : ℕ) : ℝ≥0∞) * err A)) =
-            ((q_1 + q_2 + 1 : ℕ) : ℝ≥0∞) * ∑' A, unifA A * err A := by
-          simp_rw [mul_left_comm (unifA _) _ _, ENNReal.tsum_mul_left]
-        simp_rw [mul_add, tsum_add]
-        rw [← PMF.bind_apply unifA g3 ev,
-          show (unifA.bind g3) ev = gpvIBEGame3 D η adv bit ev from rfl, hpull]
+    _ ≤ _ := by
+        simp_rw [mul_add, tsum_add, mul_left_comm (unifA _) _ _, ENNReal.tsum_mul_left,
+          ← PMF.toOuterMeasure_bind_apply]
+        have := gpvSyndrome_err_tsum_le D hsyn
+        refine (by gcongr : _ ≤ (unifA.bind g3).toOuterMeasure s +
+          ((q_1 + q_2 + 1 : ℕ) : ℝ≥0∞) * ε_syn + ε_keyGen +
+            ((q_1 + q_2 : ℕ) : ℝ≥0∞) * ε_pre).trans_eq ?_
+        push_cast
         ac_rfl
-    _ ≤ gpvIBEGame3 D η adv bit ev + ε_keyGen + ((q_1 + q_2 : ℕ) : ℝ≥0∞) * ε_pre +
-          ((q_1 + q_2 + 1 : ℕ) : ℝ≥0∞) * ε_syn := by
-        have herr := gpvSyndrome_err_tsum_le D hsyn
-        gcongr
 
 /-- Combined Hop 0 → 3 advantage bound replacing uniform `H`, `T.samplePre` on supported
 syndromes `u ∈ (gpvSyndromeDist D keys.1).support`, and `T.trapGen`. -/
@@ -687,38 +523,10 @@ theorem gpvIBE_hop03_advantage_le
       Game.advantage (gpvIBEGame3 D η adv false) (gpvIBEGame3 D η adv true) +
         2 * ε_keyGen + 2 * ((q_1 + q_2 : ℕ) : ℝ≥0) * ε_pre +
         2 * ((q_1 + q_2 + 1 : ℕ) : ℝ≥0) * ε_syn := by
-  let δ : ℝ≥0 := ε_keyGen + ((q_1 + q_2 : ℕ) : ℝ≥0) * ε_pre + ((q_1 + q_2 + 1 : ℕ) : ℝ≥0) * ε_syn
-  have hadv (bit : Bool) :
-      Game.advantage (gpvIBEGame T η adv bit) (gpvIBEGame3 D η adv bit) ≤ δ := by
-    have ht : (gpvIBEGame T η adv bit) true ≤ (gpvIBEGame3 D η adv bit) true + (δ : ℝ≥0∞) :=
-      (gpvIBE_hop03_apply_le (η := η) T D adv hq hkey hpre hsyn bit true).trans_eq
-        (by
-          push_cast [δ]
-          ac_rfl)
-    have hf : (gpvIBEGame T η adv bit) false ≤
-        (gpvIBEGame3 D η adv bit) false + (δ : ℝ≥0∞) :=
-      (gpvIBE_hop03_apply_le (η := η) T D adv hq hkey hpre hsyn bit false).trans_eq
-        (by
-          push_cast [δ]
-          ac_rfl)
-    have hrev : (gpvIBEGame3 D η adv bit) true ≤ (gpvIBEGame T η adv bit) true + (δ : ℝ≥0∞) := by
-      have hsum0 := PMF.apply_true_add_apply_false (gpvIBEGame T η adv bit)
-      have hsum3 := PMF.apply_true_add_apply_false (gpvIBEGame3 D η adv bit)
-      refine (ENNReal.add_le_add_iff_right
-        (PMF.apply_ne_top (gpvIBEGame3 D η adv bit) false)).mp ?_
-      calc (gpvIBEGame3 D η adv bit) true + (gpvIBEGame3 D η adv bit) false
-          = (gpvIBEGame T η adv bit) true + (gpvIBEGame T η adv bit) false := hsum3.trans hsum0.symm
-        _ ≤ (gpvIBEGame T η adv bit) true + ((gpvIBEGame3 D η adv bit) false + δ) :=
-            add_le_add le_rfl hf
-        _ = ((gpvIBEGame T η adv bit) true + δ) + (gpvIBEGame3 D η adv bit) false := by ac_rfl
-    simpa only [← NNReal.coe_le_coe, ENNReal.coe_toReal] using
-      Game.advantage_le_of_apply_le ENNReal.coe_ne_top ht hrev
-  have hchain :
-      Game.advantage (gpvIBEGame T η adv false) (gpvIBEGame T η adv true) ≤
-        δ + Game.advantage (gpvIBEGame3 D η adv false) (gpvIBEGame3 D η adv true) + δ := by
-    game_trans [gpvIBEGame3 D η adv false, gpvIBEGame3 D η adv true] using
-      [hadv false, le_rfl, hadv true]
-  exact hchain.trans_eq (by ring)
+  have hadv (bit : Bool) := Game.closeTo_iff_advantage_le.1
+    (gpvIBE_hop03_closeTo (η := η) T D adv hq hkey hpre hsyn bit)
+  game_trans [gpvIBEGame3 D η adv false, gpvIBEGame3 D η adv true] using
+    [hadv false, le_rfl, hadv true]
 
 end Hops03
 
@@ -755,37 +563,15 @@ theorem gpvIBE_game3_eq_mul_game4 (D : PMF (Fin m → ℤ)) (adv : GPVIBEAdversa
     unfold gpvIBEGame4 gpvIBEGame3 gpvIBEGameCore
     rw [PMF.bind_apply, PMF.bind_apply, ← ENNReal.tsum_mul_left]
     refine tsum_congr fun A => ?_
-    rw [← mul_assoc, mul_comm ((q_1 + 1 : ℕ) : ℝ≥0∞)⁻¹, mul_assoc]
+    rw [mul_left_comm]
     congr 1
     rw [PMF.bind_comm, PMF.bind_apply, PMF.bind_apply, ← ENNReal.tsum_mul_left]
-    refine tsum_congr fun ⟨⟨idStar, m₀, m₁, st⟩, ⟨hCache₁, kCache₁⟩⟩ => ?_
-    rw [← mul_assoc, mul_comm ((q_1 + 1 : ℕ) : ℝ≥0∞)⁻¹, mul_assoc]
+    refine tsum_congr fun ⟨⟨idStar, _, _, _⟩, ⟨hCache₁, _⟩⟩ => ?_
+    rw [mul_left_comm]
     congr 1
-    let slot := gpvTargetSlot q_1 (hCache₁.map Prod.fst) idStar
-    let inner := (memoize (fun _ => gpvSyndromeDist D A) idStar hCache₁).bind
-      fun (uStar, hCache₁') =>
-        (ProbComp.eval (DualRegev.encrypt η ⟨A, uStar⟩ (if bit then m₁ else m₀))).bind fun ct =>
-          (ProbOracleComp.runWith (gpvIBEHandler (gpvSyndromeDist D A) (gpvCondPre D A))
-            (adv.guess st ct) ⟨hCache₁', kCache₁⟩).map fun (b, st₂) =>
-              if (st₂.kCache.lookup idStar).isSome then false else b
-    have hcomm :
-        ((PMF.uniformOfFintype (Fin (q_1 + 1))).bind fun iStar =>
-          (memoize (fun _ => gpvSyndromeDist D A) idStar hCache₁).bind fun (uStar, hCache₁') =>
-            (ProbComp.eval (DualRegev.encrypt η ⟨A, uStar⟩ (if bit then m₁ else m₀))).bind fun ct =>
-              (ProbOracleComp.runWith (gpvIBEHandler (gpvSyndromeDist D A) (gpvCondPre D A))
-                (adv.guess st ct) ⟨hCache₁', kCache₁⟩).map fun (b, st₂) =>
-                  decide (slot = iStar) &&
-                    if (st₂.kCache.lookup idStar).isSome then false else b) true =
-        ((PMF.uniformOfFintype (Fin (q_1 + 1))).bind fun iStar =>
-          inner.map fun r => decide (slot = iStar) && r) true := by
-      congr 1
-      refine PMF.bind_congr_on_support _ _ _ fun iStar _ => ?_
-      simp [inner, PMF.map_bind, PMF.map_comp, Function.comp_def]
-    rw [hcomm, PMF.bind_apply, tsum_eq_single slot]
-    · simp only [PMF.uniformOfFintype_apply, Fintype.card_fin, decide_true, Bool.true_and]
-      rw [show (fun r : Bool => r) = id from rfl, PMF.map_id]
-    · intro iStar hi
-      simp [decide_eq_false (Ne.symm hi)]
+    rw [PMF.bind_apply, tsum_eq_single (gpvTargetSlot q_1 (hCache₁.map Prod.fst) idStar)
+      (fun _ hi => by simp [Ne.symm hi])]
+    simp [PMF.uniformOfFintype_apply]
   apply NNReal.eq
   have hpos : (0 : ℝ) < ((q_1 + 1 : ℕ) : ℝ) := by positivity
   rw [Game.coe_advantage, NNReal.coe_mul, Game.coe_advantage, hprob false, hprob true,

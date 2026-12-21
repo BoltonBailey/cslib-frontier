@@ -10,15 +10,10 @@ module
 public import CslibFrontier.Crypto.Computational.GMW.PolyTime
 public import CslibFrontier.Crypto.Computational.Hybrid.Sequence
 public import CslibFrontier.Crypto.Computational.ZeroKnowledge.View
-import CslibFrontier.Foundations.Data.BitString.List.Injectivity
-import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Probabilistic.PPT.Extension
-import CslibFrontier.Foundations.Data.BitString.Basic
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Logics.Propositional.CNF.PolyTime
-import CslibFrontier.Probability.BitString.List
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
@@ -94,80 +89,15 @@ open scoped NNReal ENNReal
 
 /-! ### Step 1: Replacing the verifier's challenge in `runTwoRound` by a random guess -/
 
-private theorem runTwoRound_query_inl {α β : Type} (reply1 reply2 : List Bool → List Bool)
-    (n : ℕ) (k : Fin (n + 1) → FunctionOracleComp Unit α) (s : TwoRoundState)
-    (f : α × TwoRoundState → β) :
-    f <$> runTwoRound reply1 reply2 (OracleComp.query (Sum.inl n) >>= k) s =
-      (ProbComp.unifFin n >>= fun u => f <$> runTwoRound reply1 reply2 (k u) s) := by
-  simp only [runTwoRound, OracleComp.interpret_bind, OracleComp.interpret_query,
-    OracleComp.sumHandler, StateT.run_bind, StateT.run_lift, bind_assoc, pure_bind, map_bind]
-
-private theorem runTwoRound_query_inr {α β : Type} (reply1 reply2 : List Bool → List Bool)
-    (q : Unit × List Bool) (k : List Bool → FunctionOracleComp Unit α) (s : TwoRoundState)
-    (f : α × TwoRoundState → β) :
-    f <$> runTwoRound reply1 reply2 (OracleComp.query (Sum.inr q) >>= k) s =
-      let step := twoRoundStep reply1 reply2 q.2 s
-      f <$> runTwoRound reply1 reply2 (k step.1) step.2 := by
-  simp only [runTwoRound, OracleComp.interpret_bind, OracleComp.interpret_query,
-    OracleComp.sumHandler, StateT.run_bind]
-  rfl
-
-private theorem length_challenge_mem_support_runTwoRound {α : Type}
-    (r1 r2 : List Bool → List Bool) (prog : FunctionOracleComp Unit α) {s : TwoRoundState}
-    (hs : s.challenge.length = 3) {p : α × TwoRoundState}
-    (hp : p ∈ (ProbComp.eval (runTwoRound r1 r2 prog s)).support) :
-    p.2.challenge.length = 3 := by
-  induction prog using PFunctor.FreeM.induction generalizing s with
-  | pure x =>
-    simp only [runTwoRound_pure, ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hp
-    rw [hp]; exact hs
-  | lift_bind q k ih =>
-    cases q with
-    | inl n =>
-      have hq := runTwoRound_query_inl r1 r2 n k s id
-      simp only [id_map] at hq
-      change p ∈ (ProbComp.eval (runTwoRound r1 r2 (OracleComp.query (Sum.inl n) >>= k) s)).support
-        at hp
-      rw [hq, ProbComp.eval_bind, PMF.mem_support_bind_iff] at hp
-      obtain ⟨u, _, hu⟩ := hp
-      exact ih u hs hu
-    | inr q =>
-      have hq := runTwoRound_query_inr r1 r2 q k s id
-      simp only [id_map] at hq
-      change p ∈ (ProbComp.eval (runTwoRound r1 r2 (OracleComp.query (Sum.inr q) >>= k) s)).support
-        at hp
-      rw [hq] at hp
-      have hstep : (twoRoundStep r1 r2 q.2 s).2.challenge.length = 3 := by
-        dsimp only [twoRoundStep]; split_ifs <;> simp [hs]
-      exact ih _ hstep hp
-
-private theorem runTwoRound_congr_reply1_of_one_le {α : Type} (r1 r1' r2 : List Bool → List Bool)
-    (prog : FunctionOracleComp Unit α) {s : TwoRoundState} (hs : 1 ≤ s.round) :
-    runTwoRound r1 r2 prog s = runTwoRound r1' r2 prog s := by
-  induction prog using PFunctor.FreeM.induction generalizing s with
-  | pure x => rfl
-  | lift_bind q k ih =>
-    cases q with
-    | inl n =>
-      have h1 := runTwoRound_query_inl r1 r2 n k s id
-      have h2 := runTwoRound_query_inl r1' r2 n k s id
-      simp only [id_map] at h1 h2
-      change runTwoRound r1 r2 (OracleComp.query (Sum.inl n) >>= k) s =
-        runTwoRound r1' r2 (OracleComp.query (Sum.inl n) >>= k) s
-      rw [h1, h2]; exact congrArg (Bind.bind _) (funext fun u => ih u hs)
-    | inr q =>
-      have h1 := runTwoRound_query_inr r1 r2 q k s id
-      have h2 := runTwoRound_query_inr r1' r2 q k s id
-      simp only [id_map] at h1 h2
-      change runTwoRound r1 r2 (OracleComp.query (Sum.inr q) >>= k) s =
-        runTwoRound r1' r2 (OracleComp.query (Sum.inr q) >>= k) s
-      rw [h1, h2]
-      have h0 : (s.round == 0) = false := beq_eq_false_iff_ne.mpr (by omega)
-      have hstep : twoRoundStep r1 r2 q.2 s = twoRoundStep r1' r2 q.2 s := by
-        simp [twoRoundStep, h0]
-      have hs' : 1 ≤ (twoRoundStep r1' r2 q.2 s).2.round := by
-        dsimp only [twoRoundStep]; split_ifs <;> simp [hs]
-      rw [hstep]; exact ih _ hs'
+private theorem runTwoRound_invariant {α : Type} (r1 r2 : List Bool → List Bool)
+    (P : TwoRoundState → Prop) (hstep : ∀ q s, P s → P (twoRoundStep r1 r2 q s).2)
+    (prog : FunctionOracleComp Unit α) {s : TwoRoundState} (hs : P s)
+    {p : α × TwoRoundState} (hp : p ∈ (ProbComp.eval (runTwoRound r1 r2 prog s)).support) :
+    P p.2 :=
+  ProbOracleComp.runWith_invariant (fun q st => PMF.pure (twoRoundStep r1 r2 q.2 st)) P
+    (fun (q : Unit × List Bool) st hst _ _ h =>
+      (Prod.mk.inj ((PMF.mem_support_pure_iff ..).mp h)).2 ▸ hstep q.2 st hst)
+    prog s hs p.1 p.2 (eval_runTwoRound r1 r2 prog s ▸ hp)
 
 private theorem eval_bind_runTwoRound_reply1 {α β : Type} (μ : ProbComp β)
     (f₁ f₂ : β → List Bool → List Bool) (r2 : List Bool → List Bool)
@@ -176,94 +106,50 @@ private theorem eval_bind_runTwoRound_reply1 {α β : Type} (μ : ProbComp β)
     (prog : FunctionOracleComp Unit α) :
     ProbComp.eval (μ >>= fun b => runTwoRound (f₁ b) r2 prog .init) =
       ProbComp.eval (μ >>= fun b => runTwoRound (f₂ b) r2 prog .init) := by
-  induction prog using PFunctor.FreeM.induction with
-  | pure x => rfl
-  | lift_bind q k ih =>
-    cases q with
-    | inl n =>
-      have h1 (b : β) := runTwoRound_query_inl (f₁ b) r2 n k .init id
-      have h2 (b : β) := runTwoRound_query_inl (f₂ b) r2 n k .init id
-      simp only [id_map] at h1 h2
-      change ProbComp.eval (μ >>= fun b =>
-          runTwoRound (f₁ b) r2 (OracleComp.query (Sum.inl n) >>= k) .init) =
-        ProbComp.eval (μ >>= fun b =>
-          runTwoRound (f₂ b) r2 (OracleComp.query (Sum.inl n) >>= k) .init)
-      simp only [h1, h2, ProbComp.eval_bind]
-      pmf_hoist (ProbComp.eval (ProbComp.unifFin n))
-      pmf_swap with u
-      simpa only [ProbComp.eval_bind] using ih u
-    | inr q =>
-      have h1 (b : β) := runTwoRound_query_inr (f₁ b) r2 q k .init id
-      have h2 (b : β) := runTwoRound_query_inr (f₂ b) r2 q k .init id
-      simp only [id_map, twoRoundStep, beq_self_eq_true, ↓reduceIte] at h1 h2
-      have hcongr (f : β → List Bool → List Bool) (b : β) :
-          runTwoRound (f b) r2 (k (f b q.2)) ⟨1, [false, false, false]⟩ =
-            runTwoRound (fun _ => []) r2 (k (f b q.2)) ⟨1, [false, false, false]⟩ :=
-        runTwoRound_congr_reply1_of_one_le _ _ r2 _ le_rfl
-      change ProbComp.eval (μ >>= fun b =>
-          runTwoRound (f₁ b) r2 (OracleComp.query (Sum.inr q) >>= k) .init) =
-        ProbComp.eval (μ >>= fun b =>
-          runTwoRound (f₂ b) r2 (OracleComp.query (Sum.inr q) >>= k) .init)
-      simp only [h1, h2, hcongr]
-      simpa only [pmf_norm] using congrArg
-        (fun d => d.bind fun ans => ProbComp.eval
-          (runTwoRound (fun _ => []) r2 (k ans) ⟨1, [false, false, false]⟩))
-        (hf q.2)
-
-private theorem eval_runTwoRound_of_two_le {β : Type} (r1 r2 : List Bool → List Bool)
-    (ch_guess : List Bool) (prog : FunctionOracleComp Unit β) {s : TwoRoundState}
-    (hs1 : 2 ≤ s.round) (hs2 : (s.challenge == ch_guess) = false) :
-    ProbComp.eval (acceptGuess ch_guess <$> runTwoRound r1 r2 prog s) = PMF.pure none := by
-  induction prog using PFunctor.FreeM.induction generalizing s with
-  | pure x => simp [acceptGuess, hs2]
-  | lift_bind q k ih =>
-    cases q with
-    | inl n =>
-      change ProbComp.eval (_ <$> runTwoRound r1 r2 (OracleComp.query (Sum.inl n) >>= k) s) = _
-      rw [runTwoRound_query_inl, ProbComp.eval_bind]
-      have hconst : (fun u => ProbComp.eval
-          (acceptGuess ch_guess <$> runTwoRound r1 r2 (k u) s)) = fun _ => PMF.pure none :=
-        funext fun u => ih u hs1 hs2
-      rw [hconst, PMF.bind_const]
-    | inr q =>
-      change ProbComp.eval (_ <$> runTwoRound r1 r2 (OracleComp.query (Sum.inr q) >>= k) s) = _
-      rw [runTwoRound_query_inr]
-      have h0 : (s.round == 0) = false := beq_eq_false_iff_ne.mpr (by omega)
-      have h1 : (s.round == 1) = false := beq_eq_false_iff_ne.mpr (by omega)
-      have hstep : twoRoundStep r1 r2 q.2 s = ([], s) := by simp [twoRoundStep, h0, h1]
-      rw [hstep]; exact ih [] hs1 hs2
+  induction prog using ProbOracleComp.induction with
+  | pure _ => rfl
+  | sample_bind n k ih =>
+    simp only [runTwoRound_bind, runTwoRound_sample, bind_map_left, ProbComp.eval_bind]
+    rw [PMF.bind_comm, PMF.bind_comm (ProbComp.eval μ)]
+    exact congrArg (PMF.bind _) (funext fun u => by simpa only [ProbComp.eval_bind] using ih u)
+  | query_bind q k _ =>
+    have hcongr (r1) (p : FunctionOracleComp Unit α) :
+        ProbComp.eval (runTwoRound r1 r2 p ⟨1, [false, false, false]⟩) =
+          ProbComp.eval (runTwoRound (fun _ => []) r2 p ⟨1, [false, false, false]⟩) := by
+      simpa only [eval_runTwoRound, PMF.map, Function.comp_def, id_eq, Prod.mk.eta, PMF.bind_pure]
+        using ProbOracleComp.runWith_map_state_of_invariant
+          (fun q s => PMF.pure (twoRoundStep r1 r2 q.2 s))
+          (fun q s => PMF.pure (twoRoundStep (fun _ => []) r2 q.2 s)) id (1 ≤ ·.round)
+          (fun _ s hs _ _ h => by grind [PMF.mem_support_pure_iff, twoRoundStep])
+          (fun _ s hs => by simp [twoRoundStep, show (s.round == 0) = false by grind]) p _ le_rfl
+    simp only [runTwoRound_bind, runTwoRound_query, twoRoundStep, beq_self_eq_true, ↓reduceIte,
+      pure_bind, ProbComp.eval_bind, hcongr]
+    simpa only [pmf_norm] using congrArg (·.bind fun ans =>
+      ProbComp.eval (runTwoRound (fun _ => []) r2 (k ans) ⟨1, [false, false, false]⟩)) (hf q.2)
 
 private theorem eval_runTwoRound_guess {β : Type} (r1 r2 : List Bool → List Bool)
     (ch_guess : List Bool) (prog : FunctionOracleComp Unit β) (s : TwoRoundState) :
     ProbComp.eval (acceptGuess ch_guess <$> runTwoRound r1 r2 prog s) =
     ProbComp.eval (acceptGuess ch_guess <$> runTwoRound r1 (fun _ => r2 ch_guess) prog s) := by
-  induction prog using PFunctor.FreeM.induction generalizing s with
-  | pure x => rfl
-  | lift_bind q k ih =>
-    cases q with
-    | inl n =>
-      change ProbComp.eval (_ <$> runTwoRound r1 r2 (OracleComp.query (Sum.inl n) >>= k) s) =
-        ProbComp.eval (_ <$> runTwoRound r1 _ (OracleComp.query (Sum.inl n) >>= k) s)
-      rw [runTwoRound_query_inl, runTwoRound_query_inl, ProbComp.eval_bind, ProbComp.eval_bind]
-      exact congrArg (PMF.bind _) (funext fun u => ih u s)
-    | inr q =>
-      change ProbComp.eval (_ <$> runTwoRound r1 r2 (OracleComp.query (Sum.inr q) >>= k) s) =
-        ProbComp.eval (_ <$> runTwoRound r1 _ (OracleComp.query (Sum.inr q) >>= k) s)
-      rw [runTwoRound_query_inr, runTwoRound_query_inr]
-      dsimp only [twoRoundStep]
-      split_ifs with h0 h1
-      · exact ih (r1 q.2) ⟨1, s.challenge⟩
-      · by_cases hch : (BitString.listRow 3 0 q.2 == ch_guess) = true
-        · have heq : BitString.listRow 3 0 q.2 = ch_guess := beq_iff_eq.mp hch
-          rw [heq]
-          exact ih (r2 ch_guess) ⟨2, ch_guess⟩
-        · have hfalse : (BitString.listRow 3 0 q.2 == ch_guess) = false :=
-            Bool.eq_false_iff.mpr hch
-          rw [eval_runTwoRound_of_two_le (s := ⟨2, BitString.listRow 3 0 q.2⟩) r1 r2 ch_guess
-              (k (r2 (BitString.listRow 3 0 q.2))) le_rfl hfalse,
-            eval_runTwoRound_of_two_le (s := ⟨2, BitString.listRow 3 0 q.2⟩) r1
-              (fun _ => r2 ch_guess) ch_guess (k (r2 ch_guess)) le_rfl hfalse]
-      · exact ih [] s
+  induction prog using ProbOracleComp.induction generalizing s with
+  | pure _ => rfl
+  | sample_bind n k ih =>
+    simpa only [runTwoRound_bind, runTwoRound_sample, bind_map_left, map_bind,
+      ProbComp.eval_bind] using congrArg (PMF.bind _) (funext fun u => ih u s)
+  | query_bind q k ih =>
+    simp only [runTwoRound_bind, runTwoRound_query, pure_bind, twoRoundStep]
+    split_ifs with h0 h1
+    · exact ih (r1 q.2) ⟨1, s.challenge⟩
+    · by_cases hch : BitString.listRow 3 0 q.2 = ch_guess
+      · exact hch ▸ ih (r2 ch_guess) ⟨2, ch_guess⟩
+      · have hnone (r2') (p : FunctionOracleComp Unit β) :
+            ProbComp.eval (acceptGuess ch_guess <$> runTwoRound r1 r2' p
+              ⟨2, BitString.listRow 3 0 q.2⟩) = PMF.pure none :=
+          ProbComp.eval_map .. ▸ Probability.PMF.map_eq_pure_iff.mpr fun x hx => by
+            simp [acceptGuess, runTwoRound_invariant r1 r2' (· = ⟨2, BitString.listRow 3 0 q.2⟩)
+              (fun _ _ h => by simp [h, twoRoundStep]) p rfl hx, hch]
+        rw [hnone, hnone]
+    · exact ih [] s
 
 /-- Whether a uniform 3-bit guess hits the challenge `[false, false, false]`. By symmetry it has
 the law of a guess hitting any fixed 3-bit challenge (`uniformList_map_beq_eq_guessCoin`). -/
@@ -272,35 +158,18 @@ noncomputable def guessCoin : PMF Bool :=
 
 private theorem uniformList_map_beq_eq_guessCoin {ch₀ : List Bool} (hch₀ : ch₀.length = 3) :
     (BitString.uniformList 3).map (fun ch_guess => ch₀ == ch_guess) = guessCoin := by
-  conv_lhs => rw [← BitString.uniformList_map_listXor 3 ch₀]
-  rw [PMF.map_comp, guessCoin]
-  simp only [PMF.map]
-  refine Probability.PMF.bind_congr_on_support (BitString.uniformList 3) _ _ fun u hu => ?_
-  have hu_len : u.length = 3 := BitString.length_of_mem_support_uniformList hu
-  have hzero : BitString.ofList 3 [false, false, false] = 0 := by
-    funext i
-    fin_cases i <;> rfl
-  have hofList_inj {l₁ l₂ : List Bool} (h₁ : l₁.length = 3) (h₂ : l₂.length = 3) :
-      l₁ = l₂ ↔ BitString.ofList 3 l₁ = BitString.ofList 3 l₂ :=
-    ⟨congrArg _, BitString.ofList_injOn _ h₁ h₂⟩
-  have hbeq : (ch₀ == BitString.listXor 3 [u, ch₀]) = ([false, false, false] == u) := by
-    have hxor : BitString.ofList 3 ch₀ = BitString.ofList 3 u + BitString.ofList 3 ch₀ ↔
-        BitString.ofList 3 [false, false, false] = BitString.ofList 3 u :=
-      ⟨fun h => by
-          simpa [hzero, add_assoc, BitString.add_self] using
-            congrArg (fun x => x + BitString.ofList 3 ch₀) h,
-        fun h => by rw [← h, hzero, zero_add]⟩
-    rw [Bool.eq_iff_iff, beq_iff_eq, beq_iff_eq,
-      hofList_inj hch₀ (BitString.length_listXor 3 _), hofList_inj (by simp) hu_len,
-      BitString.ofList_listXor_pair, hxor]
-  simp only [Function.comp_apply, hbeq]
+  rcases ch₀ with _ | ⟨b₀, _ | ⟨b₁, _ | ⟨b₂, _ | _⟩⟩⟩
+  all_goals cases hch₀
+  ext b
+  simp only [guessCoin, BitString.uniformList_map_apply]
+  congr 2
+  cases b₀ <;> cases b₁ <;> cases b₂ <;> cases b <;> decide
 
 /-- A uniform 3-bit guess misses a fixed challenge with probability `7 / 8`. -/
 theorem guessCoin_apply_false : guessCoin false = 7 / 8 := by
-  rw [guessCoin, BitString.uniformList_map_apply]
-  have hcard : (Finset.univ.filter fun v : BitString 3 =>
-      ([false, false, false] == List.ofFn v) = false).card = 7 := by decide
-  rw [hcard]
+  rw [guessCoin, BitString.uniformList_map_apply,
+    show (Finset.univ.filter fun v : BitString 3 =>
+      ([false, false, false] == List.ofFn v) = false).card = 7 by decide]
   norm_num
 
 theorem guessCoin_false_toNNReal : (guessCoin false).toNNReal = 7 / 8 := by
@@ -327,22 +196,17 @@ theorem eval_game0 {β : Type} (generator : List Bool → List Bool) (s m : ℕ)
         let coins ← sampleHonestCoins s φ w
         Prod.fst <$> runTwoRound (honestReply1 generator m φ coins) (honestReply2 s φ coins)
           prog .init)).bind (tagWith guessCoin) := by
-  have hguess (ch_guess : List Bool) (coins : ProverCoins) :
-      ProbComp.eval (acceptGuess ch_guess <$> runTwoRound (honestReply1 generator m φ coins)
-          (fun _ => honestReply2 s φ coins ch_guess) prog .init) =
-        ProbComp.eval (acceptGuess ch_guess <$> runTwoRound (honestReply1 generator m φ coins)
-          (honestReply2 s φ coins) prog .init) :=
-    (eval_runTwoRound_guess _ _ ch_guess prog .init).symm
-  simp only [game0, ProbComp.eval_bind, BitString.eval_sampleList, hguess]
-  simp only [pmf_norm]
-  rw [PMF.bind_comm]
-  refine Probability.PMF.bind_congr_on_support _ _ _ fun coins _ => ?_
-  simp only [PMF.map]
+  simp only [game0, ProbComp.eval_bind, BitString.eval_sampleList]
+  simp_rw [← eval_runTwoRound_guess]
+  simp only [pmf_norm, PMF.map]
+  pmf_swap with coins
   rw [PMF.bind_comm]
   refine Probability.PMF.bind_congr_on_support _ _ _ fun p hp => ?_
-  have hlen : p.2.challenge.length = 3 := length_challenge_mem_support_runTwoRound _ _ prog rfl hp
-  rw [tagWith, ← uniformList_map_beq_eq_guessCoin hlen, PMF.map_comp]
-  simp only [PMF.map, Function.comp_def, acceptGuess]
+  rw [tagWith,
+    ← uniformList_map_beq_eq_guessCoin (runTwoRound_invariant _ _ (·.challenge.length = 3)
+      (fun _ _ hs => by grind [twoRoundStep, BitString.length_listRow]) prog rfl hp),
+    PMF.map_comp]
+  rfl
 
 /-! ### Step 2: Introducing unopened pads via `naorSelectPads` -/
 
@@ -395,90 +259,31 @@ private theorem eval_bind_gameWithPads {β : Type} (d_pads : ProbComp (List (Lis
   simp only [gmwRealWithPads, ProbComp.eval_bind, BitString.eval_sampleList]
   pmf_swap
 
-private theorem proverReply1_eq_naorSelectPads (generator : List Bool → List Bool) (m : ℕ)
-    (r openFlags bits : List Bool) (seeds pads : List (List Bool)) :
-    proverReply1 generator m r openFlags bits seeds pads =
-      proverReply1 id m r (List.replicate bits.length false) bits []
-        (naorSelectPads generator openFlags bits seeds pads) := by
-  unfold proverReply1
-  rw [naorCommitSplit_eq_naorSelectPads]
-
 theorem eval_game0Pads_eq_eval_game0 {β : Type} (generator : List Bool → List Bool) (s m : ℕ)
     (φ : CNF ℕ) (w : List Bool) (prog : FunctionOracleComp Unit β) :
     ProbComp.eval (gmwRealPRGPads generator s m φ w prog) =
       ProbComp.eval (game0 generator s m φ w prog) := by
   rw [gmwRealPRGPads, eval_bind_gameWithPads]
   simp only [game0, sampleHonestCoins, bind_assoc, pure_bind, ProbComp.eval_bind]
-  refine congrArg (PMF.bind _) (funext fun ch_guess => ?_)
-  refine congrArg (PMF.bind _) (funext fun m₀ => ?_)
-  refine congrArg (PMF.bind _) (funext fun m₁ => ?_)
-  refine congrArg (PMF.bind _) (funext fun m₂ => ?_)
-  let bits := realBits φ w m₀ m₁ m₂
-  have hbits : bits.length = totalLen φ := length_realBits φ w m₀ m₁ m₂
-  let openFlags := allOpenFlags φ ch_guess bits
-  let cont (q : List (List Bool) × List (List Bool)) : PMF (Option β) :=
-    ProbComp.eval (acceptGuess ch_guess <$> runTwoRound
-      (fun r => proverReply1 id m r (List.replicate bits.length false) bits [] q.1)
-      (fun _ => naorMaskBits openFlags bits ++ q.2.flatten)
-      prog .init)
-  have hselect := congrArg (fun d => d.bind cont)
-    (eval_replicate_naorSelectPads s generator openFlags bits)
-  simp only [pmf_norm, hbits, cont] at hselect
-  have hhon1 (seeds : List (List Bool)) :
-      honestReply1 generator m φ ⟨realBits φ w m₀ m₁ m₂, seeds⟩ =
-        fun r => proverReply1 generator m r (List.replicate (totalLen φ) true)
-          (realBits φ w m₀ m₁ m₂) seeds [] := rfl
-  simp only [hhon1, honestReply2, proverReply2, ProbComp.eval_map,
-    proverReply1_eq_naorSelectPads generator m, length_realBits]
-  exact hselect
+  refine congrArg (PMF.bind _) (funext fun ch_guess => congrArg (PMF.bind _) (funext fun m₀ =>
+    congrArg (PMF.bind _) (funext fun m₁ => congrArg (PMF.bind _) (funext fun m₂ => ?_))))
+  set bits := realBits φ w m₀ m₁ m₂
+  set flags := allOpenFlags φ ch_guess bits
+  have hhon1 (sd) : honestReply1 generator m φ ⟨bits, sd⟩ =
+      fun r => proverReply1 generator m r (List.replicate (totalLen φ) true) bits sd [] := rfl
+  have hrep1 (r fl b sd ps) : proverReply1 generator m r fl b sd ps =
+      proverReply1 id m r (List.replicate b.length false) b []
+        (naorSelectPads generator fl b sd ps) :=
+    by rw [proverReply1, proverReply1, naorCommitSplit_eq_naorSelectPads]
+  simpa only [pmf_norm, hhon1, honestReply2, proverReply2, hrep1,
+    length_realBits, bits, flags] using
+    congrArg (·.bind fun q : List (List Bool) × List (List Bool) =>
+      ProbComp.eval (acceptGuess ch_guess <$> runTwoRound
+        (fun r => proverReply1 id m r (List.replicate (totalLen φ) false) bits [] q.1)
+        (fun _ => naorMaskBits flags bits ++ q.2.flatten) prog .init))
+      (eval_replicate_naorSelectPads s generator flags bits)
 
 /-! ### Masking unopened committed bits and eliminating the witness -/
-
-private theorem uniformList_bind_ite_listXor {α : Type} (d : ℕ) (b : Bool) (w : List Bool)
-    (k : List Bool → PMF α) :
-    ((BitString.uniformList d).bind
-      fun m => k (if b then BitString.listXor d [w, m] else m)) =
-      (BitString.uniformList d).bind k := by
-  have hmap : (BitString.uniformList d).map
-      (fun m => if b then BitString.listXor d [w, m] else m) = BitString.uniformList d := by
-    cases b
-    · exact PMF.map_id _
-    · simp only [↓reduceIte, BitString.listXor_pair_comm d w]
-      exact BitString.uniformList_map_listXor d w
-  conv_rhs => rw [← hmap]
-  simp only [PMF.bind_map, Function.comp_def]
-
-private theorem uniformList_bind_ite_listXor_three {α : Type} (d : ℕ) (b₀ b₁ b₂ : Bool)
-    (w : List Bool) (f : List Bool → List Bool → List Bool → PMF α) :
-    (do
-      let m₀ ← BitString.uniformList d
-      let m₁ ← BitString.uniformList d
-      let m₂ ← BitString.uniformList d
-      f (if b₀ then BitString.listXor d [w, m₀] else m₀)
-        (if b₁ then BitString.listXor d [w, m₁] else m₁)
-        (if b₂ then BitString.listXor d [w, m₂] else m₂)) =
-    (do
-      let r₀ ← BitString.uniformList d
-      let r₁ ← BitString.uniformList d
-      let r₂ ← BitString.uniformList d
-      f r₀ r₁ r₂) := by
-  simp only [PMF.monad_bind_eq_bind]
-  rw [uniformList_bind_ite_listXor d b₀ w (fun r₀ =>
-    (BitString.uniformList d).bind fun m₁ =>
-      (BitString.uniformList d).bind fun m₂ =>
-        f r₀ (if b₁ then BitString.listXor d [w, m₁] else m₁)
-          (if b₂ then BitString.listXor d [w, m₂] else m₂))]
-  refine congrArg (PMF.bind _) (funext fun r₀ => ?_)
-  rw [uniformList_bind_ite_listXor d b₁ w (fun r₁ =>
-    (BitString.uniformList d).bind fun m₂ =>
-      f r₀ r₁ (if b₂ then BitString.listXor d [w, m₂] else m₂))]
-  exact congrArg (PMF.bind _)
-    (funext fun r₁ => uniformList_bind_ite_listXor d b₂ w (fun r₂ => f r₀ r₁ r₂))
-
-private theorem naorSelectSeeds_congr_length (s : ℕ) (openFlags bits₁ bits₂ : List Bool)
-    (seeds : List (List Bool)) (hlen : bits₁.length = bits₂.length) :
-    naorSelectSeeds s openFlags bits₁ seeds = naorSelectSeeds s openFlags bits₂ seeds := by
-  rw [naorSelectSeeds_eq_map, naorSelectSeeds_eq_map, hlen]
 
 private theorem eval_bind_gmwSimWithPads {β : Type} (d_pads : ProbComp (List (List Bool)))
     (generator : List Bool → List Bool) (s m : ℕ) (φ : CNF ℕ)
@@ -500,94 +305,43 @@ private theorem eval_bind_gmwSimWithPads {β : Type} (d_pads : ProbComp (List (L
     ProbComp.eval_bind, BitString.eval_sampleList]
   pmf_swap
 
-private theorem eval_pads_runTwoRound_mask {β : Type} (generator : List Bool → List Bool)
-    (s m : ℕ) (φ : CNF ℕ) (ch_guess openFlags bits : List Bool) (seeds : List (List Bool))
-    (prog : FunctionOracleComp Unit β) :
-    ProbComp.eval (do
-      let pads ← OracleComp.replicate bits.length (BitString.sampleList m)
-      acceptGuess ch_guess <$> runTwoRound
-        (fun r => proverReply1 generator m r openFlags bits seeds pads)
-        (fun _ => proverReply2 s φ ch_guess bits seeds) prog .init) =
-    ProbComp.eval (do
-      let pads ← OracleComp.replicate bits.length (BitString.sampleList m)
-      acceptGuess ch_guess <$> runTwoRound
-        (fun r => proverReply1 generator m r openFlags (naorMaskBits openFlags bits) seeds pads)
-        (fun _ => proverReply2 s φ ch_guess bits seeds) prog .init) := by
-  have h1 := eval_bind_runTwoRound_reply1
-    (OracleComp.replicate bits.length (BitString.sampleList m))
-    (fun pads r => proverReply1 generator m r openFlags bits seeds pads)
-    (fun pads r => proverReply1 generator m r openFlags (naorMaskBits openFlags bits) seeds pads)
-    (fun _ => proverReply2 s φ ch_guess bits seeds)
-    (fun r => by
-      have hsplit := congrArg
-        (PMF.map fun xs : List (List Bool) => xs.flatten.take (bits.length * m))
-        (eval_replicate_map_naorCommitSplit m generator (BitString.listRow m 0 r)
-          openFlags bits seeds)
-      simpa only [pmf_norm, proverReply1,
-        length_naorMaskBits] using hsplit) prog
-  have hmap := congrArg (PMF.map (acceptGuess (β := β) ch_guess)) h1
-  simpa only [pmf_norm, PMF.map] using hmap
-
 theorem eval_game1_eq_eval_gmwSimAttempt {β : Type} (generator : List Bool → List Bool)
     {s m : ℕ} {φ : CNF ℕ} {w : List Bool} (hw : ThreeSAT.verifier (φ, w) = true)
     (prog : FunctionOracleComp Unit β) :
     ProbComp.eval (gmwRealUniformPads generator s m φ w prog) =
       ProbComp.eval (gmwSimAttempt generator s m φ prog) := by
   rw [gmwRealUniformPads, eval_bind_gameWithPads, gmwSimAttempt, eval_bind_gmwSimWithPads]
-  let simCont (ch_guess r₀ r₁ r₂ : List Bool) : PMF (Option β) :=
-    let sbits := simBits φ ch_guess r₀ r₁ r₂
-    let sflags := allOpenFlags φ ch_guess sbits
-    ProbComp.eval (do
-      let seeds ← OracleComp.replicate (totalLen φ) (BitString.sampleList s)
-      let pads ← OracleComp.replicate (totalLen φ) (BitString.sampleList m)
-      acceptGuess ch_guess <$> runTwoRound
-        (fun r => proverReply1 generator m r sflags sbits seeds pads)
-        (fun _ => proverReply2 s φ ch_guess sbits seeds) prog .init)
-  have hinner (ch_guess m₀ m₁ m₂ : List Bool) :
-      ProbComp.eval (do
-        let bits := realBits φ w m₀ m₁ m₂
-        let openFlags := allOpenFlags φ ch_guess bits
-        let seeds ← OracleComp.replicate (totalLen φ) (BitString.sampleList s)
-        let pads ← OracleComp.replicate (totalLen φ) (BitString.sampleList m)
-        acceptGuess ch_guess <$> runTwoRound
-          (fun r => proverReply1 generator m r openFlags bits seeds pads)
-          (fun _ => proverReply2 s φ ch_guess bits seeds) prog .init) =
-      simCont ch_guess
-        (if ch_guess.getD 0 false then BitString.listXor φ.vars.length [w, m₀] else m₀)
-        (if ch_guess.getD 1 false then BitString.listXor φ.vars.length [w, m₁] else m₁)
-        (if ch_guess.getD 2 false then BitString.listXor φ.vars.length [w, m₂] else m₂) := by
-    let bits := realBits φ w m₀ m₁ m₂
-    let openFlags := allOpenFlags φ ch_guess bits
-    let r₀ := if ch_guess.getD 0 false then BitString.listXor φ.vars.length [w, m₀] else m₀
-    let r₁ := if ch_guess.getD 1 false then BitString.listXor φ.vars.length [w, m₁] else m₁
-    let r₂ := if ch_guess.getD 2 false then BitString.listXor φ.vars.length [w, m₂] else m₂
-    let sbits := simBits φ ch_guess r₀ r₁ r₂
-    have hbits_len : bits.length = totalLen φ := length_realBits φ w m₀ m₁ m₂
-    have hsbits_len : sbits.length = totalLen φ := length_simBits φ ch_guess r₀ r₁ r₂
-    have hmask : naorMaskBits openFlags bits = sbits := naorMaskBits_realBits ch_guess hw
-    have hflags : openFlags = allOpenFlags φ ch_guess sbits :=
-      allOpenFlags_realBits φ ch_guess w m₀ m₁ m₂
-    have hrep2 (seeds : List (List Bool)) :
-        proverReply2 s φ ch_guess bits seeds = proverReply2 s φ ch_guess sbits seeds := by
-      simp only [proverReply2]
-      change naorMaskBits openFlags bits ++ (naorSelectSeeds s openFlags bits seeds).flatten =
-        naorMaskBits (allOpenFlags φ ch_guess sbits) sbits ++
-          (naorSelectSeeds s (allOpenFlags φ ch_guess sbits) sbits seeds).flatten
-      rw [hmask, naorMaskBits_simBits, hflags,
-        naorSelectSeeds_congr_length s _ bits sbits seeds (hbits_len.trans hsbits_len.symm)]
-    dsimp only [simCont]; simp only [ProbComp.eval_bind]
-    refine congrArg (PMF.bind _) (funext fun seeds => ?_)
-    have hpad := eval_pads_runTwoRound_mask generator s m φ ch_guess openFlags bits seeds prog
-    rw [hbits_len] at hpad
-    conv at hpad =>
-      rhs
-      rw [hmask, hflags, hrep2 seeds]
-    simpa only [ProbComp.eval_bind] using hpad
-  simp only [ProbComp.eval_bind, BitString.eval_sampleList, hinner]
+  simp only [ProbComp.eval_bind, BitString.eval_sampleList]
   refine congrArg (PMF.bind _) (funext fun ch_guess => ?_)
-  simpa only [simCont, ProbComp.eval_bind, PMF.monad_bind_eq_bind] using
-    uniformList_bind_ite_listXor_three φ.vars.length
-      (ch_guess.getD 0 false) (ch_guess.getD 1 false) (ch_guess.getD 2 false) w (simCont ch_guess)
+  let f (b : Bool) (m : List Bool) := if b then BitString.listXor φ.vars.length [w, m] else m
+  have hxor (b : Bool) {α} (k : List Bool → PMF α) :
+      (BitString.uniformList φ.vars.length).bind (fun m => k (f b m)) =
+        (BitString.uniformList φ.vars.length).bind k :=
+    b.casesOn rfl (by
+      simpa only [f, ↓reduceIte, PMF.bind_map, Function.comp_def, BitString.listXor_pair_comm] using
+        congrArg (·.bind k) (BitString.uniformList_map_listXor φ.vars.length w))
+  refine Eq.trans ?_ (hxor (ch_guess.getD 0 false) _)
+  refine congrArg (PMF.bind _) (funext fun m₀ => Eq.trans ?_ (hxor (ch_guess.getD 1 false) _))
+  refine congrArg (PMF.bind _) (funext fun m₁ => Eq.trans ?_ (hxor (ch_guess.getD 2 false) _))
+  refine congrArg (PMF.bind _) (funext fun m₂ => congrArg (PMF.bind _) (funext fun seeds => ?_))
+  set bits := realBits φ w m₀ m₁ m₂
+  set fl := allOpenFlags φ ch_guess bits
+  set sb := simBits φ ch_guess (f (ch_guess.getD 0 false) m₀) (f (ch_guess.getD 1 false) m₁)
+    (f (ch_guess.getD 2 false) m₂)
+  have hmask : naorMaskBits fl bits = sb := naorMaskBits_realBits ch_guess hw
+  have hfl : fl = allOpenFlags φ ch_guess sb := allOpenFlags_realBits φ ch_guess w m₀ m₁ m₂
+  have hrep2 : proverReply2 s φ ch_guess bits seeds = proverReply2 s φ ch_guess sb seeds := by
+    simp only [proverReply2, naorSelectSeeds_eq_map]
+    rw [hmask, naorMaskBits_simBits, ← hfl, length_realBits, length_simBits]
+  conv_rhs => rw [← hfl, ← hrep2]
+  simpa only [ProbComp.eval_map, ← PMF.map_bind, ← ProbComp.eval_bind] using
+    congrArg (PMF.map (acceptGuess ch_guess))
+      (eval_bind_runTwoRound_reply1 _ _ _ _ (fun r => by
+        simpa only [pmf_norm, proverReply1, length_realBits, length_simBits, bits, sb, hmask] using
+          congrArg (PMF.map fun xs : List (List Bool) => xs.flatten.take (totalLen φ * m))
+            (eval_replicate_map_naorCommitSplit m generator
+              (BitString.listRow m 0 r) fl bits seeds))
+        prog)
 
 /-! ### A pointwise finite reduction -/
 
@@ -615,45 +369,6 @@ noncomputable def gmwViewReduction {α : Type} (generator : List Bool → List B
         (fun attempts => adversary n a z (firstSuccess [] attempts)) attempt)
     challenge
 
-private theorem gmwViewReduction_advantage {α : Type} (generator : List Bool → List Bool)
-    (length : ℕ → ℕ) (f : α → CNF ℕ)
-    (Vstar : ℕ → α → List Bool → FunctionOracleComp Unit (List Bool))
-    (adversary : ℕ → α → List Bool → List Bool → ProbComp Bool)
-    (n : ℕ) (a : α) (w z : List Bool) :
-    Game.advantage
-        (ProbComp.eval (OracleComp.replicate (n + 1)
-          (gmwRealPRGPads generator (n + 7) (length (n + 7)) (f a) w (Vstar n a z)) >>=
-            fun attempts => adversary n a z (firstSuccess [] attempts)))
-        (ProbComp.eval (OracleComp.replicate (n + 1)
-          (gmwRealUniformPads generator (n + 7) (length (n + 7)) (f a) w (Vstar n a z)) >>=
-            fun attempts => adversary n a z (firstSuccess [] attempts))) =
-      (dyadicSize (n + 1) : ℝ≥0) * (dyadicSize (totalLen (f a)) : ℝ≥0) *
-        Game.advantage
-          (ProbComp.eval ((generator <$> BitString.sampleList (n + 7)) >>=
-            gmwViewReduction generator length f Vstar adversary n a w z))
-          (ProbComp.eval (BitString.sampleList (length (n + 7)) >>=
-            gmwViewReduction generator length f Vstar adversary n a w z)) := by
-  let original := generator <$> BitString.sampleList (n + 7)
-  let replacement := BitString.sampleList (length (n + 7))
-  let origAttempt := gmwRealPRGPads generator (n + 7) (length (n + 7)) (f a) w (Vstar n a z)
-  let replAttempt := gmwRealUniformPads generator (n + 7) (length (n + 7)) (f a) w (Vstar n a z)
-  let test := fun attempts => adversary n a z (firstSuccess [] attempts)
-  let outer := sequenceTest replAttempt origAttempt (n + 1) test
-  let inner := fun pads => do
-    let attempt ← gmwRealWithPads generator (n + 7) (length (n + 7)) (f a) w (Vstar n a z) pads
-    outer attempt
-  have ho : ProbComp.eval (origAttempt >>= outer) =
-      ProbComp.eval (OracleComp.replicate (totalLen (f a)) original >>= inner) := by
-    simp only [origAttempt, gmwRealPRGPads, original, inner, bind_assoc]
-  have hr : ProbComp.eval (replAttempt >>= outer) =
-      ProbComp.eval (OracleComp.replicate (totalLen (f a)) replacement >>= inner) := by
-    simp only [replAttempt, gmwRealUniformPads, replacement, inner, bind_assoc]
-  have hattempts := sequenceTest_advantage replAttempt origAttempt (n + 1) test
-  have hpads := sequenceTest_advantage replacement original (totalLen (f a)) inner
-  simp only [Experiment.advantage] at hattempts hpads
-  rw [hattempts, ho, hr, hpads, mul_assoc]
-  simp only [ProbComp.eval_bind]; rfl
-
 /-- Pointwise finite GMW view reduction for every valid instance, witness and auxiliary word.
 The two dyadic factors are exact hybrid losses; the remaining term bounds failure of all
 `n + 1` challenge guesses. The PRG challenge uses the protocol's shifted seed size `n + 7`.
@@ -679,40 +394,28 @@ theorem gmwView_advantage_le {α : Type} (generator : List Bool → List Bool)
               gmwViewReduction generator length f Vstar adversary n a w z))
             (ProbComp.eval (BitString.sampleList (length (n + 7)) >>=
               gmwViewReduction generator length f Vstar adversary n a w z)) := by
-  let real := ((gmwProver generator (n + 7) (length (n + 7)) (f a) w).run (Vstar n a z)
-    (gmwProver generator (n + 7) (length (n + 7)) (f a) w).init).map Prod.fst
-  let guess := ProbComp.eval (firstSuccess [] <$> OracleComp.replicate (n + 1)
-    (game0 generator (n + 7) (length (n + 7)) (f a) w (Vstar n a z)))
-  let sim := ProbComp.eval (gmwSimulator generator length f Vstar n a z)
-  have hguess : Game.advantage (distinguishingGame real (adversary n a z))
-      (distinguishingGame guess (adversary n a z)) ≤ (7 / 8 : ℝ≥0) ^ (n + 1) := by
-    rw [Game.advantage_comm, ← guessCoin_false_toNNReal]
-    dsimp only [real, guess]
-    rw [run_gmwProver_fst]
-    exact Game.advantage_bind_firstSuccess_replicate_le []
-      (eval_game0 generator (n + 7) (length (n + 7)) (f a) w (Vstar n a z))
-      (fun out => ProbComp.eval (adversary n a z out)) (n + 1)
-  have htest (g : ProbComp (Option (List Bool))) :
-      distinguishingGame (ProbComp.eval (firstSuccess [] <$> OracleComp.replicate (n + 1) g))
-        (adversary n a z) =
-      ProbComp.eval (OracleComp.replicate (n + 1) g >>=
-        fun attempts => adversary n a z (firstSuccess [] attempts)) := by
-    simp only [pmf_norm, distinguishingGame_eq_bind]
-  have hzero : ProbComp.eval (firstSuccess [] <$> OracleComp.replicate (n + 1)
-      (gmwRealPRGPads generator (n + 7) (length (n + 7)) (f a) w (Vstar n a z))) = guess := by
-    simp only [guess, ProbComp.eval_map,
-      ProbComp.eval_replicate_congr (eval_game0Pads_eq_eval_game0 generator (n + 7)
-        (length (n + 7)) (f a) w (Vstar n a z))]
-  have hone : ProbComp.eval (firstSuccess [] <$> OracleComp.replicate (n + 1)
-      (gmwRealUniformPads generator (n + 7) (length (n + 7)) (f a) w (Vstar n a z))) = sim := by
-    simp only [sim, gmwSimulator, ProbComp.eval_map,
-      ProbComp.eval_replicate_congr
-        (eval_game1_eq_eval_gmwSimAttempt generator hw (Vstar n a z))]
-  have hgap := gmwViewReduction_advantage generator length f Vstar adversary n a w z
-  rw [← htest, ← htest, hzero, hone] at hgap
-  exact (Game.advantage_triangle (distinguishingGame real (adversary n a z))
-    (distinguishingGame guess (adversary n a z))
-    (distinguishingGame sim (adversary n a z))).trans (add_le_add hguess hgap.le)
+  let orig := gmwRealPRGPads generator (n + 7) (length (n + 7)) (f a) w (Vstar n a z)
+  let repl := gmwRealUniformPads generator (n + 7) (length (n + 7)) (f a) w (Vstar n a z)
+  let outer := sequenceTest repl orig (n + 1) fun attempts =>
+    adversary n a z (firstSuccess [] attempts)
+  have hguess := Game.advantage_bind_firstSuccess_replicate_le []
+    (eval_game0 generator (n + 7) (length (n + 7)) (f a) w (Vstar n a z))
+    (fun out => ProbComp.eval (adversary n a z out)) (n + 1)
+  rw [Game.advantage_comm, guessCoin_false_toNNReal, ← run_gmwProver_fst] at hguess
+  have hgap := sequenceTest_advantage repl orig (n + 1)
+    (fun attempts => adversary n a z (firstSuccess [] attempts))
+  have hpads := sequenceTest_advantage (BitString.sampleList (length (n + 7)))
+    (generator <$> BitString.sampleList (n + 7)) (totalLen (f a))
+    (fun pads => gmwRealWithPads generator (n + 7) (length (n + 7)) (f a) w (Vstar n a z) pads >>=
+      outer)
+  simp only [Experiment.advantage] at hgap hpads
+  rw [show orig >>= outer = _ from bind_assoc .., show repl >>= outer = _ from bind_assoc ..,
+    hpads, ← mul_assoc] at hgap
+  refine (Game.advantage_triangle _ _ _).trans (add_le_add hguess ?_)
+  simpa only [orig, repl, outer, gmwSimulator, gmwViewReduction,
+    distinguishingGame_eq_bind, pmf_norm,
+    ProbComp.eval_replicate_congr (eval_game0Pads_eq_eval_game0 ..),
+    ProbComp.eval_replicate_congr (eval_game1_eq_eval_gmwSimAttempt generator hw _)] using hgap.le
 
 theorem isPPTOn_gmwRealWithPads {α β Param : Type} {enc : α ↪ List Bool}
     {encB : β ↪ List Bool} {input : Param ↪ List Bool}
@@ -753,6 +456,10 @@ private enc_structure encViewRedInput (α : Type) (γ : Type) (enc : α ↪ List
   witness : encBits,
   aux : encAux
 
+section
+
+attribute [local fun_prop] isPPTOn_gmwRealWithPads
+
 private theorem isPPTOn_gmwViewReduction_struct {α γ : Type} {enc : α ↪ List Bool}
     {encAux : γ ↪ List Bool}
     {generator : List Bool → List Bool} {length : ℕ → ℕ} {f : α → CNF ℕ}
@@ -772,40 +479,14 @@ private theorem isPPTOn_gmwViewReduction_struct {α γ : Type} {enc : α ↪ Lis
         gmwViewReduction generator length f Vstar
           (fun n a _ view => adversary n a (z' p.1.aux) view)
           p.1.secParam p.1.inst p.1.witness (z p.1.aux) p.2) := by
-  let input := encViewRedInput α γ enc encAux
   have _ := PRG.polyTime_length hg hlen
-  have hpad : IsPPTOn (encProd input (encList encBits)) (encSilentOption encBits)
-      (fun p : ViewRedInput α γ × List (List Bool) =>
-        gmwRealWithPads generator (p.1.secParam + 7) (length (p.1.secParam + 7)) (f p.1.inst)
-          p.1.witness (Vstar p.1.secParam p.1.inst (z p.1.aux)) p.2) :=
-    isPPTOn_gmwRealWithPads hg hV (by realize_ppt [input]) (by realize_ppt [input])
-      (by realize_ppt [input]) (by realize_ppt [input]) (by realize_ppt [input])
-      (by realize_ppt [input]) (by realize_ppt [input]) (by realize_ppt [input])
-  have _ : IsPPTOn input (encSilentOption encBits)
-      (fun p : ViewRedInput α γ =>
-        gmwRealPRGPads generator (p.secParam + 7) (length (p.secParam + 7)) (f p.inst)
-          p.witness (Vstar p.secParam p.inst (z p.aux))) := by
-    realize_ppt [gmwRealPRGPads, input]
-  have _ : IsPPTOn input (encSilentOption encBits)
-      (fun p : ViewRedInput α γ =>
-        gmwRealUniformPads generator (p.secParam + 7) (length (p.secParam + 7)) (f p.inst)
-          p.witness (Vstar p.secParam p.inst (z p.aux))) := by
-    realize_ppt [gmwRealUniformPads, input]
-  have _ : IsPPTOn (encProd input (encSilentOption encBits)) encBool
-      (fun p : ViewRedInput α γ × Option (List Bool) =>
-        sequenceTest
-          (gmwRealUniformPads generator (p.1.secParam + 7) (length (p.1.secParam + 7)) (f p.1.inst)
-            p.1.witness (Vstar p.1.secParam p.1.inst (z p.1.aux)))
-          (gmwRealPRGPads generator (p.1.secParam + 7) (length (p.1.secParam + 7)) (f p.1.inst)
-            p.1.witness (Vstar p.1.secParam p.1.inst (z p.1.aux)))
-          (p.1.secParam + 1)
-          (fun attempts =>
-            adversary p.1.secParam p.1.inst (z' p.1.aux) (firstSuccess [] attempts)) p.2) :=
-    isPPTOn_sequenceTest (sample := encSilentOption encBits) (by realize_ppt [input])
-      (by realize_ppt [input]) (by realize_ppt [input]) (by realize_ppt [input])
-      (by realize_ppt [input])
-  exact isPPTOn_sequenceTest (sample := encBits) (by realize_ppt) (by realize_ppt)
+  refine isPPTOn_sequenceTest (sample := encBits) (by realize_ppt) (by realize_ppt) (by realize_ppt)
+    (IsPPTOn.bind_with (left := encSilentOption encBits) (by realize_ppt) ?_) (by realize_ppt)
+  exact isPPTOn_sequenceTest (sample := encSilentOption encBits)
+    (by realize_ppt [gmwRealUniformPads]) (by realize_ppt [gmwRealPRGPads])
     (by realize_ppt) (by realize_ppt) (by realize_ppt)
+
+end
 
 private theorem isPPTOn_gmwViewReduction_aux {α γ : Type} {enc : α ↪ List Bool}
     {encAux : γ ↪ List Bool}
@@ -826,15 +507,12 @@ private theorem isPPTOn_gmwViewReduction_aux {α γ : Type} {enc : α ↪ List B
       (fun ((n, a, w, aux), challenge) =>
         gmwViewReduction generator length f Vstar
           (fun n a _ view => adversary n a (z' aux) view) n a w (z aux) challenge) := by
-  have hprep : ComputableInPolyTime
-      (fun ((n, a, w, aux), challenge) => (ViewRedInput.mk n a w aux, challenge))
-      (encProd (encProd encUnary (encProd enc (encProd encBits encAux))) encBits)
-      (encProd (encViewRedInput α γ enc encAux) encBits) :=
-    .of_eq fun ((n, a, w, aux), challenge) => by
-      simp only [encViewRedInput_apply, encViewRedInputFields, encProd_apply]
-  have h := IsPPTOn.preprocess
-    (isPPTOn_gmwViewReduction_struct hg hlen hf hV hadv hz hz') hprep
-  exact (congrArg (IsPPTOn _ _) (by funext ((n, a, w, aux), challenge); rfl)).mp h
+  have h := (isPPTOn_gmwViewReduction_struct hg hlen hf hV hadv hz hz').preprocess
+    (prepare := fun ((n, a, w, aux), challenge) => (ViewRedInput.mk n a w aux, challenge))
+    (ComputableInPolyTime.of_eq
+      (encIn := encProd (encProd encUnary (encProd enc (encProd encBits encAux))) encBits)
+      (encOut := encProd (encViewRedInput α γ enc encAux) encBits) fun ((_, _, _, _), _) => rfl)
+  exact (congrArg (IsPPTOn _ _) (funext fun ((_, _, _, _), _) => rfl)).mp h
 
 /-- The reduction has a strict uniform clock polynomial in its entire ordinary input. In
 particular the encoded witness and auxiliary word are charged, without requiring either to be
@@ -853,9 +531,9 @@ theorem isPPTOn_gmwViewReduction {α : Type} {enc : α ↪ List Bool}
       (encProd (encInstanceWitnessAuxInput enc) encBits) encBool
       (fun ((n, a, w, z), challenge) =>
         gmwViewReduction generator length f Vstar adversary n a w z challenge) := by
-  have h := isPPTOn_gmwViewReduction_aux hg hlen hf hV hadv
-    (ComputableInPolyTime.id' (encIn := encBits)) (ComputableInPolyTime.id' (encIn := encBits))
-  exact (congrArg (IsPPTOn _ _) (by funext ((n, a, w, z), challenge); rfl)).mp h
+  exact (congrArg (IsPPTOn _ _) (funext fun ((_, _, _, _), _) => rfl)).mp
+    (isPPTOn_gmwViewReduction_aux hg hlen hf hV hadv
+      (.id' (encIn := encBits)) (.id' (encIn := encBits)))
 
 /-- **The advice-PRG premise of the GMW auxiliary-input steps.** This assumption is novel to this
 library: no cited source states it. For an instance encoding `enc`, `generator` has output length
@@ -913,26 +591,7 @@ theorem AdvicePRG.negligible_encoded {α γ : Type} {enc : α ↪ List Bool} {en
   obtain ⟨W, hW, hWtest⟩ := htest.exists_bool_factor
     (words := encProd (encProd encUnary (encProd enc (encProd encBits encBits))) encBits)
     (toWords := fun x => ((x.1.1, x.1.2.1, x.1.2.2.1, encAux x.1.2.2.2), x.2)) fun _ => rfl
-  obtain rfl : test = _ := funext hWtest
-  exact hAdv.2.2 W hW a w (fun n => encAux (aux n)) ha hw haux
-
-private theorem isPPTOn_gmwViewReduction_pair {α : Type} {enc : α ↪ List Bool}
-    {generator : List Bool → List Bool} {length : ℕ → ℕ} {f : α → CNF ℕ}
-    {Vstar : ℕ → α → List Bool → FunctionOracleComp Unit (List Bool)}
-    {adversary : ℕ → α → List Bool → List Bool → ProbComp Bool}
-    (hg : ComputableInPolyTime generator encBits encBits)
-    (hlen : ∀ s, (generator s).length = length s.length)
-    (hf : ComputableInPolyTime f enc encCNF)
-    (hV : IsOraclePPTOn (encInstanceAuxInput enc) encBits (fun (n, a, z) => Vstar n a z))
-    (hadv : IsPPTOn (encProd (encInstanceAuxInput enc) encBits) encBool
-      (fun ((n, a, z'), view) => adversary n a z' view)) :
-    IsPPTOn
-      (encProd (encProd encUnary (encProd enc (encProd encBits (encProd encBits encBits)))) encBits)
-      encBool
-      (fun ((n, a, w, (z, z')), challenge) =>
-        gmwViewReduction generator length f Vstar
-          (fun n a _ view => adversary n a z' view) n a w z challenge) :=
-  isPPTOn_gmwViewReduction_aux hg hlen hf hV hadv (.fst encBits encBits) (.snd encBits encBits)
+  simpa only [hWtest] using hAdv.2.2 W hW a w (fun n => encAux (aux n)) ha hw haux
 
 /-- Under `AdvicePRG enc generator length`, the real GMW interaction view and `gmwSimulator`
 have negligible distinguishing advantage against every full-input uniform strict PPT distinguisher
@@ -959,15 +618,13 @@ theorem AdvicePRG.gmwView_negligible {α : Type} {enc : α ↪ List Bool}
         (adversary n (a n) (z' n)))
       (distinguishingGame (ProbComp.eval (gmwSimulator generator length f Vstar n (a n) (z n)))
         (adversary n (a n) (z' n)))) := by
-  have hclock := isPPTOn_gmwViewReduction_pair hAdv.1 hAdv.2.1 hf hV hadv
-  have haux : PolynomiallyBounded (fun n => (encProd encBits encBits (z n, z' n)).length) := by
-    simp only [length_encProd, encBits_apply]
-    exact (((PolynomiallyBounded.const 2).mul hz).add (.const 1)).add hz'
-  have hneg := hAdv.negligible_encoded hclock ha hw haux
-  dsimp only at hneg
-  have hcount_poly : PolynomiallyBounded (fun n => totalLen (f (a n))) :=
-    (((computableInPolyTime_totalLen hf).polyBounded).comp
-      ⟨_, ha, fun _ => le_rfl⟩).polynomiallyBounded
+  have hneg := hAdv.negligible_encoded (aux := fun n => (z n, z' n))
+    (isPPTOn_gmwViewReduction_aux hAdv.1 hAdv.2.1 hf hV hadv (.fst encBits encBits)
+      (.snd encBits encBits)) ha hw (by
+      simpa only [length_encProd, encBits_apply] using
+        (((PolynomiallyBounded.const 2).mul hz).add (.const 1)).add hz')
+  have _ := (((computableInPolyTime_totalLen hf).polyBounded).comp
+    ⟨_, ha, fun _ => le_rfl⟩).polynomiallyBounded
   negligible using fun n =>
     gmwView_advantage_le generator length f Vstar
       (fun m a _ view => adversary m a (z' n) view) n (a n) (w n) (z n) (hw_sat n)
@@ -1037,20 +694,13 @@ theorem gmwView_indistinguishable_gmwSimulator {α : Type} {enc : α ↪ List Bo
         (Vstar n (a n) (z n)))
       (fun n => ProbComp.eval (gmwSimulator generator length f Vstar n (a n) (z n))) := by
   intro adversary hadversary
-  have htest : IsPPTOn (encProd (encProd encUnary (encProd enc encBits)) encBits) encBool
-      (fun p => adversary p.1.1 p.2) := by
-    realize_ppt
-  have hclock := isPPTOn_gmwViewReduction
-    (adversary := fun n _ _ view => adversary n view) hG.polyTime hG.length_eq hf hV htest
-  let red : Distinguisher := fun n challenge =>
-    gmwViewReduction generator length f Vstar (fun n _ _ view => adversary n view)
-      n (a n) (w n) (z n) challenge
-  have hred : IsPPT encBool red := by
-    realize_ppt [red]
-  have hneg := (hG.indistinguishable.shift 7) red hred
-  simp only [pmf_norm, distinguishingGame_eq_bind, generatorEnsemble, red] at hneg
-  have hcount_poly : PolynomiallyBounded (fun n => totalLen (f (a n))) :=
-    (computableInPolyTime_totalLen (hf.comp ha)).polynomiallyBounded
+  have _ := isPPTOn_gmwViewReduction (adversary := fun n _ _ view => adversary n view)
+    hG.polyTime hG.length_eq hf hV (by realize_ppt [ZKDistinguisher.IsPPT])
+  have hneg := (hG.indistinguishable.shift 7)
+    (fun n challenge => gmwViewReduction generator length f Vstar
+      (fun n _ _ view => adversary n view) n (a n) (w n) (z n) challenge) (by realize_ppt)
+  simp only [pmf_norm, distinguishingGame_eq_bind, generatorEnsemble] at hneg
+  have _ := (computableInPolyTime_totalLen (hf.comp ha)).polynomiallyBounded
   negligible using fun n => by
     simpa only [pmf_norm, BitString.eval_sampleList] using
       gmwView_advantage_le generator length f Vstar (fun n _ _ view => adversary n view)
