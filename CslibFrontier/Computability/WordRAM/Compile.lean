@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Program.Assemble
 public import CslibFrontier.Computability.WordRAM.Structured
 public import CslibFrontier.Computability.WordRAM.Time
+import CslibFrontier.Computability.Program.Contains
 
 /-!
 # Compiling structured word-RAM programs
@@ -132,10 +133,8 @@ theorem cons_tail {i : Instr B r} (h : p.Contains base (i :: q)) : p.Contains (b
 
 /-- Indexing into `p` at `base + k` for `k < q.length` agrees with indexing into `q` at `k`. -/
 theorem getElem? (h : p.Contains base q) {k : ℕ} (hk : k < q.length) :
-    p[base + k]? = q[k]? := by
-  obtain ⟨pre, post, rfl, rfl⟩ := h
-  rw [List.append_assoc, List.getElem?_append_right (by omega), Nat.add_sub_cancel_left,
-    List.getElem?_append_left hk]
+    p[base + k]? = q[k]? :=
+  Cslib.Program.Contains.fetch h k hk
 
 /-- If `p` contains `i :: q` at `base`, then instruction `base` of `p` is `i`. -/
 theorem head {i : Instr B r} (h : p.Contains base (i :: q)) : p[base]? = some i :=

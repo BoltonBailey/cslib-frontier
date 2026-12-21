@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.Trace.JobEmission
+import CslibFrontier.Computability.Program.Contains
 
 /-!
 # Emitting a span of job bits from consecutive cells
@@ -62,10 +63,8 @@ theorem emit_span {extra w pc : ℕ} {p : List (Instruction .exact (extra + 4))}
       y.mem = x.mem ∧ y.regs 0 = src + bits.length ∧
       ∀ i, i ≠ 0 → i ≠ 3 → y.regs i = x.regs i := by
   have atCode (j : Fin (spanCode extra tag pc).length) :
-      p[pc + j.val]? = (spanCode extra tag pc)[j.val]? := by
-    obtain ⟨pre, post, rfl, hlen⟩ := placed
-    rw [List.append_assoc, List.getElem?_append_right (by omega), hlen,
-      Nat.add_sub_cancel_left, List.getElem?_append_left j.isLt]
+      p[pc + j.val]? = (spanCode extra tag pc)[j.val]? :=
+    placed.fetch j j.isLt
   clear placed
   induction bits generalizing x src with
   | nil =>
