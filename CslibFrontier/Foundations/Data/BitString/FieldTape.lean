@@ -10,12 +10,15 @@ module
 public import CslibFrontier.Foundations.Combinatorics.Packing.PrefixSum
 public import CslibFrontier.Foundations.Data.BitString.LinearEquiv
 public import CslibFrontier.Foundations.Data.BitString.TapeField
+import CslibFrontier.Foundations.Data.BitString.Prefix
 
 /-!
 # Contiguous slices for a family of bit strings
 
 An ordering of the fields determines how to pack their words onto one tape.
 Reading the slice at a field's prefix sum recovers its word, even for empty fields.
+A longer tape carries the same fields in its prefix. Requiring the unused bits
+to be zero makes this representation unique.
 -/
 
 public section
@@ -75,6 +78,34 @@ theorem read_slice (words : (a : A) → BitString (layout.width a)) (a : A) :
       fun k => words (layout.order.symm k) :=
     (piBlocksLinearEquiv layout.lengths).apply_symm_apply _
   exact congrFun h i
+
+/-- Total length is independent of the chosen physical ordering. -/
+theorem extent_eq_sum [Fintype A] : layout.extent = ∑ a, layout.width a :=
+  layout.order.symm.sum_comp layout.width
+
+variable {size : ℕ} (fits : layout.extent ≤ size)
+
+/-- Read the packed fields from the beginning of a tape, ignoring any suffix. -/
+@[expose] def unpackPrefix (received : BitString size) : (a : A) → BitString (layout.width a) :=
+  layout.pack.symm fun i => received (Fin.castLE fits i)
+
+/-- The field at a given key is the corresponding slice of the original tape. -/
+theorem unpackPrefix_eq_sliceBits (received : BitString size) (a : A) :
+    layout.unpackPrefix fits received a =
+      sliceBits received (layout.slice a).start (layout.width a) := by
+  have h := layout.read_slice (layout.unpackPrefix fits received) a
+  rw [unpackPrefix, Equiv.apply_symm_apply] at h
+  refine h.symm.trans ?_
+  funext j
+  have hj := (Nat.add_lt_add_left j.isLt _).trans_le (layout.slice a).endpoint
+  rw [sliceBits_apply_of_lt _ j hj, sliceBits_apply_of_lt _ j (hj.trans_le fits)]
+  rfl
+
+/-- With zero padding each assignment of field words has exactly one representation. -/
+theorem unpackPrefix_bijective :
+    Function.Bijective fun received : {v : BitString size // ∀ i : Fin size,
+      layout.extent ≤ i.val → v i = false} => layout.unpackPrefix fits received.val :=
+  ((zeroExtendEquiv fits).symm.trans layout.pack.symm).bijective
 
 end FieldTape
 
