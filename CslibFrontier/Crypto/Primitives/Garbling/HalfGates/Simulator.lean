@@ -13,10 +13,9 @@ public import CslibFrontier.Crypto.Primitives.Garbling.Games
 public import CslibFrontier.Computability.Probabilistic.PPT
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Crypto.Primitives.Garbling.GateGadget.Efficient
-import CslibFrontier.Probability.Uniform
+import CslibFrontier.Crypto.Primitives.Garbling.PointPermute.Simulator
 import CslibFrontier.Foundations.Data.BitString.Weight
 import CslibFrontier.Foundations.Data.List.Lookup
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -147,26 +146,14 @@ private theorem uniformList_map_simCoins (k : ℕ) (f : XorAndCircuit) :
         (fun coins => ((simInputLabels k coins : Fin f.circuit.n → _), simTable k f coins)) =
       PMF.uniformOfFintype ((Fin f.circuit.n → BitString (k + 1) × Bool) ×
         (Slot (toCircuit f) → BitString (k + 1) × Bool)) := by
-  let flags : List Bool := List.ofFn fun g : Fin f.circuit.q => f.circuit.G g true true
-  have hlen : flags.length = f.circuit.q := List.length_ofFn
-  let eG := PointPermute.subtypeFinFlagsEquiv flags _ true ((size_toCircuit f).trans hlen.symm)
-    fun g => (op_toCircuit_eq_and_iff f g).trans (by
-      simp only [flags, List.getElem_ofFn]
-      exact Eq.to_iff (congrArg (fun x => f.circuit.G x true true = true) (Fin.ext rfl)))
   let eB : Bool ≃ Fin 2 :=
     ⟨fun s => ⟨s.toNat, Bool.toNat_lt s⟩, fun i => decide (i.val = 1),
       fun s => by cases s <;> rfl, fun | ⟨0, _⟩ => rfl | ⟨1, _⟩ => rfl⟩
-  let eR : Slot (toCircuit f) ≃ {g : Fin flags.length // flags[g] = true} × Fin 2 :=
-    eG.prodCongr eB
-  have hcoins :
-      simCoinLen k f.circuit = (f.circuit.n + 2 * flags.count true) * (k + 2) := by
-    have htake :
-        (List.ofFn fun g : Fin f.circuit.q => f.circuit.G g true true).take f.circuit.q = flags :=
-      List.take_of_length_le (Nat.le_of_eq List.length_ofFn)
-    simp only [simCoinLen, andRank, htake]
-  rw [hcoins]
-  exact PointPermute.uniformList_map_rankedCoins flags true f.circuit.n 2 k
-    (Equiv.refl (Fin f.circuit.n)) eR
+  have h := PointPermute.uniformList_map_ofFn_rankedCoins (fun g => f.circuit.G g true true) true
+    (size_toCircuit f) (op_toCircuit_eq_and_iff f) f.circuit.n 2 k (Equiv.refl _)
+    ((Equiv.refl _).prodCongr eB)
+  simp only [Equiv.refl_apply, Equiv.prodCongr_apply] at h
+  exact h
 
 /-! ### The simulated view is the typed simulator's -/
 
@@ -207,12 +194,8 @@ private theorem simViewWord_eq (k : ℕ) (f : XorAndCircuit) (y coins : List Boo
         (BitString.ofList f.circuit.m y) (simInputLabels k coins) (simTable k f coins)) := by
   have hF : PointPermute.encFn ((k, f.circuit.n, f.circuit.m, f.circuit.q), (List.ofFn fun g =>
       simGateWord k (PointPermute.wireWidth f.circuit.n f.circuit.q) f.circuit coins g).flatten) =
-      encodeFn k (toCircuit f) (simTable k f coins) := by
-    simp only [encodeFn, encodeGate_simTable]
-    congr 2
-    · rw [size_toCircuit]
-    · rw [List.ofFn_congr (size_toCircuit f)]
-      rfl
+      encodeFn k (toCircuit f) (simTable k f coins) :=
+    PointPermute.encFn_ofFn_eq_of_gate_eq (size_toCircuit f) _ _ (encodeGate_simTable k f coins)
   have hX : (List.ofFn fun i : Fin f.circuit.n => BitString.listRow (k + 2) i coins).flatten =
       (List.ofFn fun i : Fin f.circuit.n =>
         labelBits (simInputLabels k coins i)).flatten := by
@@ -232,19 +215,10 @@ private theorem simViewWord_eq (k : ℕ) (f : XorAndCircuit) (y coins : List Boo
 theorem eval_simWord (k : ℕ) (f : XorAndCircuit) (y : List Bool) :
     ProbComp.eval (simWord hash k y f) =
       (ProbComp.eval (simulate (toCircuit f) (CCR.atLevel hash k) (slotTweak _ k)
-        (BitString.ofList f.circuit.m y))).map (viewWord k _) := by
-  have hview : simViewWord hash k y f.circuit =
-      (fun p : (Fin f.circuit.n → BitString (k + 1) × Bool) ×
-          (Slot (toCircuit f) → BitString (k + 1) × Bool) =>
-        viewWord k _ (simulateWith (toCircuit f) (CCR.atLevel hash k) (slotTweak _ k)
-          (BitString.ofList f.circuit.m y) p.1 p.2)) ∘
-        (fun coins => (simInputLabels k coins, simTable k f coins)) :=
-    funext fun coins => simViewWord_eq hash k f y coins
-  simp only [simWord, simulate, bind_pure_comp, pmf_norm, ProbComp.eval_uniform,
-    BitString.eval_sampleList]
-  rw [hview, ← PMF.map_comp, uniformList_map_simCoins,
-    ← Cslib.Probability.PMF.uniformOfFintype_prod]
-  simp only [pmf_norm]
+        (BitString.ofList f.circuit.m y))).map (viewWord k _) :=
+  PointPermute.eval_sampleList_map_eq_map_uniform
+    (fun coins => (simInputLabels k coins, simTable k f coins))
+    (uniformList_map_simCoins k f) (simViewWord_eq hash k f y)
 
 /-- **Simulated views decode to the output.** For every XOR–AND circuit `f`, every output `y` of
 `m` bits and all coins, decoding the evaluation of the simulated garbled input gives `y`. -/
@@ -254,16 +228,9 @@ theorem decodeWord_evalWord_simViewWord (k : ℕ) (f : XorAndCircuit) {y : List 
       (evalWord hash (simViewWord hash k y f.circuit coins).fn
         (simViewWord hash k y f.circuit coins).input) = some y := by
   rw [simViewWord_eq]
-  simp only [viewWord]
-  rw [evalWord_encodeFn hash k f _ _ _
-    (evalStep_evalLabels _ (CCR.atLevel hash k) (slotTweak _ k) _ _),
-    PointPermute.decodeWord_ofFn]
-  congr 1
-  conv_rhs => rw [← BitString.ofFn_ofList hy]
-  congr 1
-  funext o
-  simp only [decode, simulateWith, evaluate]
-  rw [← add_assoc, BooleanRing.add_self, zero_add]
+  exact PointPermute.decodeWord_evalWord_of_simViewWord_eq hy _ rfl
+    (evalWord_encodeFn hash k f _ _ _
+      (evalStep_evalLabels _ (CCR.atLevel hash k) (slotTweak _ k) _ _))
 
 /-! ### Efficiency -/
 
@@ -395,11 +362,8 @@ private theorem simViewWord_polyTime :
     (by realize_ppt : ComputableInPolyTime (fun p : SimInput × List Bool => p.1.circuit)
       (encProd encSimInput encBits) encXorAndCircuit)
   have hn := hd.fst'
-  have _ : ComputableInPolyTime (fun p : SimInput × List Bool =>
-      p.1.circuit.circuit.m) (encProd encSimInput encBits) encUnary := hd.snd'.fst'
+  have hm := hd.snd'.fst'
   have hgates := hd.snd'.snd'
-  have hq := (ComputableInPolyTime.length_list _).comp hgates
-  simp only [Function.comp_def, ConventionalCircuit.length_gateList] at hq
   have hbody := bodyWith_gateData_polyTime
     (n := fun p : SimInput × List Bool => p.1.circuit.circuit.n)
     (gates := fun p => p.1.circuit.circuit.gateList)
@@ -412,10 +376,9 @@ private theorem simViewWord_polyTime :
       have _ := hn.comp hfst
       have _ := hgates.comp hfst
       realize_ppt)
-  have hF := ((by realize_ppt : ComputableInPolyTime
-      (fun p : SimInput × List Bool =>
-        (p.1.k, p.1.circuit.circuit.n, p.1.circuit.circuit.m, p.1.circuit.circuit.gateList.length))
-      (encProd encSimInput encBits) PointPermute.encHeader).prod hbody).encoding_comp
+  have hF := PointPermute.encFn_polyTime (k := fun p => p.1.k)
+    (q := fun p => p.1.circuit.circuit.gateList.length)
+    (by realize_ppt) hn hm ((ComputableInPolyTime.length_list _).comp hgates) hbody
   have hX : ComputableInPolyTime (fun p : SimInput × List Bool =>
       ((List.range p.1.circuit.circuit.n).map fun i => BitString.listRow (p.1.k + 2) i p.2).flatten)
       (encProd encSimInput encBits) encBits := by
@@ -432,14 +395,9 @@ include hf in
 probabilistic polynomial time on the parameter in unary, the output and the encoded circuit. -/
 theorem isPPTOn_simWord :
     IsPPTOn (encProd encUnary (encProd encBits encXorAndCircuit)) encPrvView
-      (fun (k, y, f) => simWord hash k y f) := by
-  have _ := simCoinLen_polyTime
-  have _ := simViewWord_polyTime hf
-  convert (show IsPPTOn encSimInput encPrvView (fun x : SimInput =>
-      simWord hash x.k x.output x.circuit) by realize_ppt [simWord]).preprocess
-    (ComputableInPolyTime.of_eq (encIn := encProd encUnary (encProd encBits encXorAndCircuit))
-      (f := fun p : ℕ × List Bool × XorAndCircuit => (⟨p.1, p.2.1, p.2.2⟩ : SimInput))
-      fun _ => rfl) using 1
+      (fun (k, y, f) => simWord hash k y f) :=
+  PointPermute.isPPTOn_sampleList_simWord (fun (k, y, f) => (⟨k, y, f⟩ : SimInput)) (fun _ => rfl)
+    simCoinLen_polyTime (simViewWord_polyTime hf) fun (_, _, _) => rfl
 
 end Efficiency
 

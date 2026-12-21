@@ -135,30 +135,18 @@ private theorem uniformList_map_simCoins (k : ℕ) (f : ValidCircuit) :
           simFillerRows k f coins)) =
       PMF.uniformOfFintype ((Wire f.val.n (toCircuit f).size → BitString (k + 1) × Bool) ×
         (GarbledRow (toCircuit f).topology (freeCircuit f) → BitString (k + 1) × Bool)) := by
-  let flags := (phiXor.phi f).free
-  have hlen : flags.length = f.val.q := by simp [flags, phiXor]
   let eW := (Wire.equivFin f.val.n (toCircuit f).size).trans
     (finCongr (congrArg (f.val.n + ·) (size_toCircuit f)))
-  let eG := PointPermute.subtypeFinFlagsEquiv flags (fun g => freeCircuit f g = false) false
-    ((size_toCircuit f).trans hlen.symm)
-    (fun g => by
-      simp only [flags, phiXor, List.getElem_ofFn]
-      exact Eq.to_iff (congrArg (fun x => isXorGate f.val x = false) (Fin.ext rfl)))
   let eR : GarbledRow (toCircuit f).topology (freeCircuit f) ≃
-      {g : Fin flags.length // flags[g] = false} × Fin 4 :=
-    ⟨fun r => (eG r.fst, PointPermute.rowIndexEquiv (arity_topology_toCircuit f r.fst.val) r.snd),
-      fun p => ⟨eG.symm p.fst,
-        (PointPermute.rowIndexEquiv (arity_topology_toCircuit f (eG.symm p.fst).val)).symm p.snd⟩,
-      fun r => Sigma.ext rfl (heq_of_eq
-        ((PointPermute.rowIndexEquiv (arity_topology_toCircuit f r.fst.val)).left_inv r.snd)),
-      fun p => Prod.ext rfl
-        ((PointPermute.rowIndexEquiv (arity_topology_toCircuit f (eG.symm p.fst).val)).right_inv
-          p.snd)⟩
-  rw [show simCoinLen k (phiXor.phi f) =
-      (f.val.n + f.val.q + 4 * flags.count false) * (k + 2) from
-    congrArg (fun c => (f.val.n + f.val.q + 4 * c) * (k + 2))
-      (congrArg (List.count false) (List.take_of_length_le (Nat.le_of_eq hlen)))]
-  exact PointPermute.uniformList_map_rankedCoins flags false (f.val.n + f.val.q) 4 k eW eR
+      {g : Fin (toCircuit f).size // freeCircuit f g = false} × Fin 4 :=
+    (Equiv.sigmaCongrRight fun g : {g : Fin (toCircuit f).size // freeCircuit f g = false} =>
+        PointPermute.rowIndexEquiv (arity_topology_toCircuit f g.val)).trans
+      (Equiv.sigmaEquivProd _ _)
+  have hw (w : Wire f.val.n (toCircuit f).size) : (eW w : ℕ) = w.toNat := by cases w <;> rfl
+  have h := PointPermute.uniformList_map_ofFn_rankedCoins (fun g => isXorGate f.val g) false
+    (size_toCircuit f) (fun _ => Iff.rfl) (f.val.n + f.val.q) 4 k eW eR
+  simp only [hw] at h
+  exact h
 
 /-! ### The simulated view is the typed simulator's -/
 
@@ -191,22 +179,12 @@ private theorem simRow_eq_simulateWith (k : ℕ) (f : ValidCircuit) (y : Fin f.v
     Fin.ext rfl
   set A := propagate (toCircuit f).topology (freeCircuit f) (simBaseLabels k coins)
   rw [simPropWords_q]
-  dsimp only [simRow, phiXor, phiTopo, ConventionalCircuit.topo, Fin.val_cast]
+  dsimp only [simRow, simulateWith, garbledRowOf, GarbledRow.gate, phiXor, phiTopo,
+    ConventionalCircuit.topo, Fin.val_cast]
   simp only [getD_ofFn_wire_gate, getD_ofFn_wire_A, getD_ofFn_wire_B,
-    GateGadget.colourWord_labelBits]
-  set idx := (if (A ((toCircuit f).topology.wires g (Fin.cast harity.symm 0))).2 then 2 else 0) +
-    (if (A ((toCircuit f).topology.wires g (Fin.cast harity.symm 1))).2 then 1 else 0) with hidx
-  have hidx_eq : idx = PointPermute.rowIndex fun a =>
-      (A ((toCircuit f).topology.wires g a)).2 := by
-    rw [hidx, PointPermute.rowIndex_of_eq_two harity, hc₀, hc₁]
-  have hcond : (i = idx) ↔ (garbledRowOf (toCircuit f).topology g hg i).2 =
-      fun a => (A ((toCircuit f).topology.wires g a)).2 := by
-    dsimp only [garbledRowOf]
-    conv_lhs => rw [hidx_eq, ← PointPermute.rowIndex_testBit_of_eq_two harity hi]
-    exact (PointPermute.rowIndex_injective_of_eq_two harity).eq_iff
-  dsimp only [simulateWith, GarbledRow.gate]
-  rw [apply_ite labelBits]
-  refine ite_congr (propext hcond) (fun _ => ?_) (fun _ => ?_)
+    GateGadget.colourWord_labelBits, PointPermute.testBit_eq_iff_of_eq_two harity hi,
+    PointPermute.rowIndex_of_eq_two harity, hc₀, hc₁, apply_ite labelBits]
+  refine ite_congr rfl (fun _ => ?_) fun _ => ?_
   · conv_rhs =>
       change labelBits (A (.gate g) + ∑ k_1 : Fin ((toCircuit f).topology.arity g),
         CCR.atLevel hash k ((A ((toCircuit f).topology.wires g k_1)).1, false)
@@ -217,8 +195,7 @@ private theorem simRow_eq_simulateWith (k : ℕ) (f : ValidCircuit) (y : Fin f.v
       ofFn_slotTweak_garbledRowOf _ _ _ _ hi]
     rfl
   · rw [simFillerRows, labelBits_labelOfWord (PointPermute.length_simLabel k coins _),
-      rowCoinIndex, GarbledRow.gate, garbledRowOf,
-      PointPermute.rowIndex_testBit_of_eq_two harity hi]
+      rowCoinIndex, GarbledRow.gate, PointPermute.rowIndex_testBit_of_eq_two harity hi]
     rfl
 
 private theorem encodeGate_simulateWith (k : ℕ) (f : ValidCircuit) (y : Fin f.val.m → Bool)
@@ -237,13 +214,8 @@ private theorem encodeGate_simulateWith (k : ℕ) (f : ValidCircuit) (y : Fin f.
   simp only [simGateWord, phiXor, phiTopo, ConventionalCircuit.topo]
   have hfree_eq : (List.ofFn fun g' => isXorGate f.val g').getD
       (g.cast (size_toCircuit f) : Fin f.val.q).val false = freeCircuit f g := by
-    simp only [freeCircuit, List.getD_eq_getElem?_getD, List.getElem?_ofFn, Fin.val_cast,
-      show (g : ℕ) < f.val.q from by
-        have := g.isLt
-        have := size_toCircuit f
-        omega,
-      dite_true, Option.getD_some]
-    rfl
+    simp only [freeCircuit, List.getD_eq_getElem?_getD, List.getElem?_ofFn,
+      (g.cast (size_toCircuit f)).isLt, dite_true, Option.getD_some]
   simp only [hfree_eq]
   by_cases hg : freeCircuit f g = true
   · have hg' : ¬ freeCircuit f g = false := by simp [hg]
@@ -262,14 +234,9 @@ private theorem simViewWord_eq (k : ℕ) (f : ValidCircuit) (y coins : List Bool
         (slotTweak (toCircuit f).topology (freeCircuit f) k) (BitString.ofList f.val.m y)
         (propagate (toCircuit f).topology (freeCircuit f) (simBaseLabels k coins))
         (simFillerRows k f coins)) := by
-  simp only [simViewWord, viewWord, PrvView.mk.injEq]
-  refine ⟨?_, ?_, ?_⟩
-  · simp only [encodeFn, encodeGate_simulateWith]
-    congr 2
-    · rw [size_toCircuit]
-      rfl
-    · rw [List.ofFn_congr (size_toCircuit f)]
-      rfl
+  simp only [simViewWord, viewWord, encodeFn, PrvView.mk.injEq]
+  refine ⟨PointPermute.encFn_ofFn_eq_of_gate_eq (size_toCircuit f) _ _
+      (encodeGate_simulateWith hash k f _ coins), ?_, ?_⟩
   · simp only [simulateWith, propagate_input (toCircuit f).isOrdered_topology, simBaseLabels,
       labelBits_labelOfWord (BitString.length_listRow _ _ _)]
     rfl
@@ -285,11 +252,10 @@ theorem eval_simWord (k : ℕ) (f : ValidCircuit) (y : List Bool) :
       (ProbComp.eval (simulate (toCircuit f).topology (freeCircuit f)
         (fun key t => CCR.atLevel hash k (key, false) t)
         (slotTweak (toCircuit f).topology (freeCircuit f) k)
-        (BitString.ofList f.val.m y))).map (viewWord k _ _) := by
-  simp only [simWord, simulate, bind_pure_comp, ProbComp.eval_map, ProbComp.eval_bind,
-    ProbComp.eval_uniform, BitString.eval_sampleList, simViewWord_eq, PMF.map_comp,
-    Function.comp_def, Cslib.Probability.PMF.uniformOfFintype_bind_map,
-    ← uniformList_map_simCoins k f]
+        (BitString.ofList f.val.m y))).map (viewWord k _ _) :=
+  PointPermute.eval_sampleList_map_eq_map_uniform
+    (fun coins => (simBaseLabels k coins, simFillerRows k f coins))
+    (uniformList_map_simCoins k f) (simViewWord_eq hash k f y)
 
 /-- **Simulated views decode to the output.** -/
 theorem decodeWord_evalWord_simViewWord (k : ℕ) (f : ValidCircuit) {y : List Bool}
@@ -298,19 +264,9 @@ theorem decodeWord_evalWord_simViewWord (k : ℕ) (f : ValidCircuit) {y : List B
       (evalWord hash (simViewWord hash k y (phiXor.phi f) coins).fn
         (simViewWord hash k y (phiXor.phi f) coins).input) = some y := by
   rw [simViewWord_eq]
-  simp only [viewWord]
-  rw [evalWord_encodeFn hash k f _ _ _
-    (evalStep_simulateWith (toCircuit f).isOrdered_topology (freeCircuit f)
-      (fun key t => CCR.atLevel hash k (key, false) t)
-      (slotTweak (toCircuit f).topology (freeCircuit f) k) _ _ _),
-    PointPermute.decodeWord_ofFn]
-  congr 1
-  conv_rhs => rw [← BitString.ofFn_ofList hy]
-  congr 1
-  funext o
-  simp only [decode, simulateWith]
-  rw [show (toCircuit f).outputs o = (toCircuit f).topology.outputs o from rfl,
-    ← add_assoc, BooleanRing.add_self, zero_add]
+  exact PointPermute.decodeWord_evalWord_of_simViewWord_eq hy _ rfl
+    (evalWord_encodeFn hash k f _ _ _
+      (evalStep_simulateWith (toCircuit f).isOrdered_topology (freeCircuit f) _ _ _ _ _))
 
 /-! ### Efficiency -/
 
@@ -446,13 +402,6 @@ private theorem simPropWords_polyTime_of {γ : Type} {encIn : γ ↪ List Bool}
   simp only [nonXorRank_eq_countP]
   realize_ppt
 
-@[local fun_prop] private theorem simCoinLen_polyTime {γ : Type} {encIn : γ ↪ List Bool}
-    {k : γ → ℕ} {t : γ → XorTopology}
-    (hk : ComputableInPolyTime k encIn encUnary)
-    (ht : ComputableInPolyTime t encIn encXorTopology) :
-    ComputableInPolyTime (fun x => simCoinLen (k x) (t x)) encIn encUnary := by
-  realize_ppt [simCoinLen]
-
 variable {hash : List Bool → List Bool → List Bool}
   (hf : ComputableInPolyTime (fun p : List Bool × List Bool => hash p.1 p.2)
     (encProd encBits encBits) encBits)
@@ -476,29 +425,25 @@ private theorem simViewWord_polyTime :
       simViewWord hash p.1.k p.1.output p.1.topology p.2) (encProd encSimInput encBits)
       encPrvView := by
   simp only [simViewWord_eq_data]
-  refine encPrvView_mk_polyTime ?_ (by realize_ppt) (by realize_ppt [GateGadget.colourWord])
   have hgate : ComputableInPolyTime (fun p : (SimInput × List Bool) × ℕ =>
       p.1.1.topology.topo.val.gateList.getD p.2 (0, 0))
       (encProd (encProd encSimInput encBits) encUnary) (encProd encNat encNat) := by
     realize_ppt
-  refine (ComputableInPolyTime.of_eq (encIn := PointPermute.encFn) (encOut := encBits)
-    (f := fun z : (ℕ × ℕ × ℕ × ℕ) × List Bool => PointPermute.encFn z) fun _ => rfl).comp
-    (ComputableInPolyTime.prod (enc₁ := PointPermute.encHeader) (by realize_ppt)
+  exact encPrvView_mk_polyTime
+    (PointPermute.encFn_polyTime (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
       (PointPermute.bodyWith_polyTime
         (by realize_ppt) (by realize_ppt) (by realize_ppt) hgate.fst' hgate.snd'
         (by realize_ppt)))
+    (by realize_ppt) (by realize_ppt [GateGadget.colourWord])
 
 include hf in
 /-- **The simulator is PPT** whenever the hash family is computed in polynomial time. -/
 theorem isPPTOn_simWord :
     IsPPTOn (encProd encUnary (encProd encBits encXorTopology)) encPrvView
-      (fun (k, y, t) => simWord hash k y t) := by
-  have _ := simViewWord_polyTime hf
-  convert (show IsPPTOn encSimInput encPrvView (fun x : SimInput =>
-      simWord hash x.k x.output x.topology) by realize_ppt [simWord]).preprocess
-    (ComputableInPolyTime.of_eq (encIn := encProd encUnary (encProd encBits encXorTopology))
-      (f := fun p : ℕ × List Bool × XorTopology => (⟨p.1, p.2.1, p.2.2⟩ : SimInput))
-      fun _ => rfl) using 1
+      (fun (k, y, t) => simWord hash k y t) :=
+  PointPermute.isPPTOn_sampleList_simWord (fun (k, y, t) => (⟨k, y, t⟩ : SimInput)) (fun _ => rfl)
+    (coinLen := fun x => simCoinLen x.k x.topology) (by realize_ppt [simCoinLen])
+    (simViewWord_polyTime hf) fun (_, _, _) => rfl
 
 end Efficiency
 
