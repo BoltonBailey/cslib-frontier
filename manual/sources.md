@@ -8210,7 +8210,8 @@ Edmund Landau.
 *Mathematische Annalen* 56, 645–670, 1903 (bibliography key `Landau1903`).
 GDZ digitized copy: http://resolver.sub.uni-goettingen.de/purl?PID=PPN235181684_0056|LOG_0045 (SHA-256 `d893fa8837a60f9409293cc28372d6e255417ed82e23c5541fd736c2cd7b618d`).
 Checked firsthand on 2026-12-18 UTC against the GDZ PDF: Part II ("Beweis des Primidealsatzes"), Introduction, eqs. (46)–(48) (p. 665 / PDF p. 22), defining `zeta_K(s)` for `Re(s) > 1` by the ideal sum `sum 1 / N(n)^s`, the rational Dirichlet series `sum F(n) / n^s`, and the prime-ideal Euler product `prod (1 - 1 / N(p)^s)^(-1)`.
-Cited in [IdealNormSeries.lean](../CslibFrontier/Foundations/NumberTheory/DedekindZeta/IdealNormSeries.lean) (`lSeriesSummable_dedekindZeta`, `dedekindZeta_hasSum_ideals`, `dedekindZeta_hasSum_nonzeroIdeals`) and [WeightedIdealEulerProducts.lean](../CslibFrontier/Foundations/NumberTheory/DedekindZeta/WeightedIdealEulerProducts.lean) (`dedekindZeta_idealEulerProduct_hasProd`).
+Also checked Part II §1 eq. (53) (p. 667 / PDF p. 24: `|zeta_K'(sigma + ti)/zeta_K(sigma + ti)| <= -zeta_K'(sigma)/zeta_K(sigma)`) and Part II §2 (p. 668 / PDF p. 25: `-zeta_K'(s)/zeta_K(s) = sum_p sum_{m=1}^infinity (log Np)/Np^(ms) = sum L_K(n)/n^s`).
+Cited in [IdealNormSeries.lean](../CslibFrontier/Foundations/NumberTheory/DedekindZeta/IdealNormSeries.lean) (`lSeriesSummable_dedekindZeta`, `dedekindZeta_hasSum_ideals`, `dedekindZeta_hasSum_nonzeroIdeals`), [WeightedIdealEulerProducts.lean](../CslibFrontier/Foundations/NumberTheory/DedekindZeta/WeightedIdealEulerProducts.lean) (`dedekindZeta_idealEulerProduct_hasProd`), and [LogDeriv.lean](../CslibFrontier/Foundations/NumberTheory/DedekindZeta/LogDeriv.lean) (`logDeriv_dedekindZeta_eq_neg_tsum_vonMangoldtIdeal`, `logDeriv_dedekindZeta_eq_neg_tsum_primePow`, `norm_logDeriv_dedekindZeta_le_re`).
 
 <a id="landau1928"></a>
 ## landau1928
