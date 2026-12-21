@@ -173,11 +173,6 @@ theorem ratWith_congr {lookup : ℕ → Option (Clause ℕ)} {all all' : (ℕ �
     ratWith lookup all c rup rat = ratWith lookup all' c rup rat := by
   rw [all_eq_of_forall_lookup h h']
 
-/-- The negations of the literals of a false clause are true. -/
-private theorem eval_of_mem_map_negate {σ : ℕ → Bool} {r : Clause ℕ} (hr : r.eval σ = false)
-    {l : Literal ℕ} (hl : l ∈ r.map Std.Sat.Literal.negate) : Literal.eval σ l = true := by
-  grind [Clause.eval, List.any_eq_false, Literal.eval_negate]
-
 /-- Common soundness step for RAT (`w = [p]`) and PR checks: making the witness literals true
 keeps every clause satisfied when every reduced unsatisfied clause has a refuted resolvent. -/
 private theorem exists_eval_of_witness {lookup : ℕ → Option (Clause ℕ)} {c w : Clause ℕ}
@@ -195,7 +190,7 @@ private theorem exists_eval_of_witness {lookup : ℕ → Option (Clause ℕ)} {c
   by_cases hc : c.eval σ = true
   · exact ⟨σ, hσ, hc⟩
   rcases h with h | ⟨⟨lc, hlc, hlcw⟩, hcons, hres⟩
-  · exact (false_of_propagateWith hσ (fun _ => eval_of_mem_map_negate (by simpa using hc)) h).elim
+  · exact (hc (eval_of_propagateWith hσ h)).elim
   let τ := fun v => if (v, true) ∈ w then true else if (v, false) ∈ w then false else σ v
   have hw {l} (hl : l ∈ w) : Literal.eval τ l = true := by
     rcases l with ⟨_, _ | _⟩ <;> grind [Literal.eval, Std.Sat.Literal.negate]
@@ -212,7 +207,7 @@ private theorem exists_eval_of_witness {lookup : ℕ → Option (Clause ℕ)} {c
     grind [Clause.eval, List.any_eq_false]
   exact (hres n d hd ht hs).elim
     (fun hf => Bool.false_ne_true (hr ▸ eval_eq_true_of_isTautClause hf σ))
-    (false_of_propagateWith hσ (fun _ => eval_of_mem_map_negate hr))
+    (fun hp => Bool.false_ne_true (hr ▸ eval_of_propagateWith hσ hp))
 
 /-- **A RAT step keeps a database satisfiable**: if the RAT check of `c` succeeds and `σ`
 satisfies every clause that `lookup` returns, some assignment satisfies them and `c`. It is `σ`
@@ -360,9 +355,8 @@ theorem false_of_checkLRATRatAux {lpr : Bool} {db : List (ℕ × Clause ℕ)}
       exists_eval_of_prWith (fun _ => allLookup_eq_true.1) (Bool.and_eq_true _ _ ▸ h).1 hdb
     exact ih (Bool.and_eq_true _ _ ▸ h).2 (eval_lookup_cons hτ hc)
   | case4 _ _ _ _ _ _ ih =>
-    exact ih (Bool.and_eq_true _ _ ▸ h).2 (eval_lookup_cons hdb (by_contra fun hne =>
-      false_of_propagateWith hdb (fun _ => eval_of_mem_map_negate (by simpa using hne))
-        (Bool.and_eq_true _ _ ▸ h).1))
+    exact ih (Bool.and_eq_true _ _ ▸ h).2
+      (eval_lookup_cons hdb (eval_of_propagateWith hdb (Bool.and_eq_true _ _ ▸ h).1))
   | case6 _ _ _ _ _ _ _ _ ih =>
     obtain ⟨τ, hτ, hc⟩ :=
       exists_eval_of_ratWith (fun _ => allLookup_eq_true.1) (Bool.and_eq_true _ _ ▸ h).1 hdb

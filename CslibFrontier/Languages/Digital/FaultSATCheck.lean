@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.Data.List.SortBy
 public import CslibFrontier.Languages.Digital.FaultSAT
 public import CslibFrontier.Languages.Digital.Lanes
+public import CslibFrontier.Logics.Propositional.CNF.LRATSegment
 import CslibFrontier.Foundations.Data.List.OfFnGetD
 
 /-!
@@ -47,6 +48,13 @@ faults so that those at these nodes come first.
 
 No bound on the cost of the construction is proved here.
 
+**Certificates in segments.** One certificate checked in one declaration is bounded by the
+kernel's memory, which grows with the work of the whole check. A certificate can instead be checked
+in segments (`Cslib.Logic.PL.CNF.checkSegment`), one declaration each, starting from facts that
+the formula entails listed clauses of a part, checked a few nodes per declaration
+(`Cslib.Digital.Netlist.entails_faultCNF_of_part`); a segment reaching the empty clause proves
+detection (`Cslib.Digital.Netlist.faultDetected_of_entails`).
+
 ## Main definitions
 
 * `Cslib.Digital.Buckets`.
@@ -59,6 +67,9 @@ No bound on the cost of the construction is proved here.
 * `Cslib.Digital.Netlist.mem_faultCNF_of_mem_faultCNFOn`: a valid part is part of the formula.
 * `Cslib.Digital.Netlist.faultDetected_of_checkLRATKernel_on`: an accepted certificate for a valid
   part proves that `k` faults are detected.
+* `Cslib.Digital.Netlist.entails_faultCNF_of_part`,
+  `Cslib.Digital.Netlist.faultDetected_of_entails`: the same with a certificate checked in
+  segments.
 -/
 
 @[expose] public section
@@ -289,6 +300,22 @@ theorem faultDetected_of_checkLRATKernel_on {D : FaultCNFPart}
   rw [CNF.eval, List.all_eq_true] at hσ ⊢
   exact fun c hc => hσ c (mem_faultCNF_of_mem_faultCNFOn h.1 hc)
 
+/-- **Listed clauses of a valid part are entailed by the fault formula**: the facts a certificate
+checked in segments (`Cslib.Logic.PL.CNF.checkSegment`) starts from. A caller checks the clauses of
+a few nodes per declaration, listed in the order of the part's formula. -/
+theorem entails_faultCNF_of_part {D : FaultCNFPart} {A : List (ℕ × Clause ℕ)}
+    (h : (D.valid N P && (A.map Prod.snd).isSublist (N.faultCNFOn P us x k D)) = true) :
+    CNF.Entails (N.faultCNF P us x k) A := by
+  rw [Bool.and_eq_true] at h
+  exact CNF.Entails.of_isSublist (fun _ => mem_faultCNF_of_mem_faultCNFOn h.1) h.2
+
+/-- **Detection by a certificate checked in segments**: if the fault formula entails a list of
+numbered clauses containing the empty clause, then `k` faults are detected. -/
+theorem faultDetected_of_entails {A : List (ℕ × Clause ℕ)}
+    (h : CNF.Entails (N.faultCNF P us x k) A) (he : (A.any fun e => e.2.isEmpty) = true) :
+    FaultDetected P us x k :=
+  faultDetected_of_not_satisfiable (h.not_satisfiable he)
+
 /-! ### Client: a triplicated register with a dead gate -/
 
 /-- The majority of the operands `I0`, `I1`, `I2` of a lookup table. -/
@@ -392,6 +419,151 @@ private example (b : Bool) :
       (by decide +kernel)
   · exact faultDetected_of_checkLRATKernel_on (D := tmrDeadPart) (cert := tmrDeadCertOne)
       (by decide +kernel)
+
+/-! ### Client: the same certificate in segments -/
+
+/-- Numbered clauses from DIMACS integers. -/
+private def dimacsDB (l : List (ℕ × List Int)) : List (ℕ × Clause ℕ) :=
+  l.map fun e => (e.1, Clause.ofDIMACS e.2)
+
+/-- The clauses of the nodes of `tmrDeadPart` that the certificate reads, numbered as in the
+part's formula. -/
+private def tmrDeadNodeClauses : List (ℕ × Clause ℕ) := dimacsDB [
+    (2, [4, 5, 6, -46]), (4, [-5, -46]), (6, [10, 11, 12, -47]), (8, [-11, -47]),
+    (10, [16, 17, 18, -48]), (12, [-17, -48]), (14, [46, 47, 48, 46, 22, 23, 24, -49]),
+    (78, [46, 47, 48, 46, 28, 29, 30, -50]), (142, [46, 47, 48, 46, 34, 35, 36, -51]),
+    (207, [-46, 47, 52]), (208, [46, -47, 52]), (210, [47, 48, -53]), (211, [-47, 48, 53]),
+    (212, [47, -48, 53]), (215, [-52, 53, 54]), (216, [52, -53, 54]), (217, [-52, -53, 54]),
+    (218, [49, 7, 8, 9, -56]), (220, [49, -8, -56]), (226, [50, 13, 14, 15, -57]),
+    (228, [50, -14, -57]), (234, [51, 19, 20, 21, -58]), (235, [51, -19, 58]),
+    (236, [51, -20, -58]), (243, [-56, 57, 62]), (244, [56, -57, 62]), (247, [-57, 58, 63]),
+    (248, [57, -58, 63]), (251, [-62, 63, 64]), (252, [62, -63, 64]), (253, [-62, -63, 64])]
+
+/-- The silence and counter clauses that the certificate reads. -/
+private def tmrDeadTailClauses : List (ℕ × Clause ℕ) := dimacsDB [
+    (254, [2, 3]), (255, [-2, 46, 47, 48]), (256, [-2, -54]), (257, [-3, 56, 57, 58]),
+    (258, [-3, -54]), (259, [-3, -64]), (264, [-4, 68]), (268, [-68, 70]), (273, [-70, 72]),
+    (274, [-6, 72]), (278, [-72, 74]), (279, [-7, 74]), (283, [-74, 76]), (288, [-76, 78]),
+    (289, [-9, 78]), (293, [-78, 80]), (296, [-10, -78, 81]), (298, [-80, 82]), (300, [-81, 83]),
+    (303, [-82, 84]), (305, [-83, 85]), (306, [-12, -82, 85]), (308, [-84, 86]), (309, [-13, 86]),
+    (310, [-85, 87]), (311, [-13, -84, 87]), (313, [-86, 88]), (315, [-87, 89]), (318, [-88, 90]),
+    (319, [-15, 90]), (320, [-89, 91]), (321, [-15, -88, 91]), (322, [-16, -91]), (323, [-90, 92]),
+    (325, [-91, 93]), (328, [-92, 94]), (330, [-93, 95]), (332, [-18, -95]), (333, [-94, 96]),
+    (335, [-95, 97]), (337, [-19, -97]), (338, [-96, 98]), (339, [-19, 98]), (340, [-97, 99]),
+    (341, [-19, -96, 99]), (343, [-98, 100]), (344, [-20, 100]), (345, [-99, 101]),
+    (346, [-20, -98, 101]), (347, [-21, -101]), (348, [-100, 102]), (349, [-21, 102]),
+    (350, [-101, 103]), (351, [-21, -100, 103]), (352, [-22, -103]), (353, [-102, 104]),
+    (354, [-22, 104]), (355, [-103, 105]), (356, [-22, -102, 105]), (357, [-23, -105]),
+    (358, [-104, 106]), (359, [-23, 106]), (360, [-105, 107]), (361, [-23, -104, 107]),
+    (362, [-24, -107]), (363, [-106, 108]), (364, [-24, 108]), (365, [-107, 109]),
+    (366, [-24, -106, 109]), (368, [-108, 110]), (370, [-109, 111]), (373, [-110, 112]),
+    (375, [-111, 113]), (378, [-112, 114]), (380, [-113, 115]), (382, [-28, -115]),
+    (383, [-114, 116]), (385, [-115, 117]), (386, [-28, -114, 117]), (387, [-29, -117]),
+    (388, [-116, 118]), (390, [-117, 119]), (391, [-29, -116, 119]), (392, [-30, -119]),
+    (395, [-119, 121]), (396, [-30, -118, 121]), (400, [-121, 123]), (405, [-123, 125]),
+    (410, [-125, 127]), (412, [-34, -127]), (415, [-127, 129]), (417, [-35, -129]),
+    (420, [-129, 131]), (422, [-36, -131])]
+
+/-- The first segment of `tmrDeadCertZero`, as CaDiCaL wrote it with its deletions: the numbers of
+the clauses it reads, its steps, and the clauses it adds that the second segment reads. -/
+private def tmrDeadSeg0Ids : List ℕ := [
+    2, 4, 6, 8, 10, 12, 14, 78, 142, 207, 208, 210, 211, 212, 215, 216, 217, 218, 220, 226, 228,
+    234, 235, 236, 243, 244, 247, 248, 251, 252, 253, 254, 255, 256, 257, 258, 259, 264, 268, 273,
+    274, 278, 279, 283, 288, 289, 293, 296, 298, 300, 303, 305, 306, 308, 309, 310, 311, 313, 315,
+    318, 319, 320, 321, 322, 325, 330, 332, 335, 337, 338, 340, 341, 343, 345, 346, 347, 350, 351]
+private def tmrDeadSeg0Steps : List Std.Tactic.BVDecide.LRAT.IntAction := [
+    .addRup 427 #[46, 22, 23, 24, 47, 48, -49] #[14], .del #[14],
+    .addRup 459 #[46, 28, 29, 30, 47, 48, -50] #[78], .del #[78],
+    .addRup 491 #[46, 34, 35, 36, 47, 48, -51] #[142], .del #[142],
+    .addRup 523 #[-2, 47, 48] #[255, 256, 210, 207, 215], .del #[255, 210],
+    .addRup 525 #[54, -53] #[217, 216], .del #[217, 216], .addRup 526 #[-54] #[258, 256, 254],
+    .del #[258, 256], .addRup 529 #[-63, 64] #[253, 252], .del #[253, 252],
+    .addRup 530 #[48, 19, 20, 21, 34, 35, 36] #[526, 525, 215, 211, 207, 523, 491, 254, 259, 529,
+      251, 234, 247, 243, 257],
+    .del #[234], .addRup 531 #[72, -46] #[273, 274, 4, 268, 2, 264],
+    .del #[273, 274, 4, 268, 2, 264],
+    .addRup 532 #[85, -47] #[526, 525, 215, 305, 8, 208, 300, 531, 278, 283, 288, 293, 298, 296,
+      306, 6],
+    .del #[305, 8, 208, 300, 531, 278, 296, 306, 6],
+    .addRup 533 #[-48] #[526, 525, 212, 12, 532, 310, 315, 320, 325, 330, 322, 332, 10],
+    .del #[212, 12, 532, 310, 322, 332, 10],
+    .addRup 547 #[-84, 50, -57, 91] #[308, 228, 313, 320, 321, 226, 315, 311],
+    .del #[320, 321, 315, 311],
+    .addRup 548 #[-19, 49, 50, 51] #[526, 525, 533, 211, 523, 254, 259, 529, 251, 235, 248, 244,
+      220, 337, 335, 330, 325, 547, 303, 298, 293, 288, 289, 283, 218, 279],
+    .del #[235, 337],
+    .addRup 549 #[57, 58] #[526, 525, 533, 211, 523, 254, 259, 529, 251, 243, 257],
+    .del #[243, 257], .addRup 550 #[58] #[526, 525, 533, 211, 523, 254, 259, 529, 247, 549],
+    .del #[247, 549],
+    .addRup 553 #[49, 34, 35, 36, 50] #[526, 525, 215, 533, 211, 207, 523, 254, 259, 529, 251, 550,
+      248, 244, 220, 491, 548, 236, 530, 347, 345, 340, 335, 330, 325, 547, 303, 298, 293, 288,
+      289, 283, 218, 279],
+    .del #[491, 548, 236, 347],
+    .addRup 554 #[90, 50] #[526, 525, 533, 211, 523, 254, 259, 529, 550, 248, 318, 313, 319, 228,
+      309, 226],
+    .del #[319, 228, 309, 226],
+    .addRup 555 #[103, 34, 35, 36, -96] #[533, 350, 338, 345, 343, 351, 346, 530, 341]]
+private def tmrDeadSeg0 : List (ℕ × Clause ℕ) := dimacsDB [
+    (427, [46, 22, 23, 24, 47, 48, -49]), (459, [46, 28, 29, 30, 47, 48, -50]),
+    (523, [-2, 47, 48]), (525, [54, -53]), (526, [-54]), (529, [-63, 64]),
+    (530, [48, 19, 20, 21, 34, 35, 36]), (533, [-48]), (547, [-84, 50, -57, 91]), (550, [58]),
+    (553, [49, 34, 35, 36, 50]), (554, [90, 50]), (555, [103, 34, 35, 36, -96])]
+
+/-- The second segment: the numbers of the clauses it reads, its steps, and the empty clause. -/
+private def tmrDeadSeg1Ids : List ℕ := [
+    207, 211, 215, 218, 220, 244, 248, 251, 254, 259, 279, 283, 288, 289, 293, 298, 303, 308, 313,
+    318, 323, 325, 328, 330, 333, 335, 338, 339, 340, 343, 344, 345, 348, 349, 350, 352, 353, 354,
+    355, 356, 357, 358, 359, 360, 361, 362, 363, 364, 365, 366, 368, 370, 373, 375, 378, 380, 382,
+    383, 385, 386, 387, 388, 390, 391, 392, 395, 396, 400, 405, 410, 412, 415, 417, 420, 422, 427,
+    459, 523, 525, 526, 529, 530, 533, 547, 550, 553, 554, 555]
+private def tmrDeadSeg1Steps : List Std.Tactic.BVDecide.LRAT.IntAction := [
+    .addRup 556 #[50, 34, 35, 36] #[526, 525, 215, 533, 211, 207, 554, 323, 328, 333, 555, 355,
+      360, 553, 352, 357, 427, 362],
+    .del #[553, 352, 357, 362],
+    .addRup 557 #[102, 34, 35, 36] #[533, 348, 343, 349, 344, 339, 530],
+    .del #[349, 344, 339, 530],
+    .addRup 558 #[109, 34, 35, 36] #[526, 525, 215, 533, 211, 207, 523, 254, 259, 529, 251, 550,
+      248, 244, 365, 360, 355, 557, 353, 356, 358, 361, 366, 427, 220, 555, 333, 328, 323, 318,
+      313, 308, 303, 298, 293, 288, 289, 283, 218, 279],
+    .del #[557, 555],
+    .addRup 559 #[34, 35, 36] #[526, 525, 215, 533, 211, 207, 558, 370, 375, 380, 385, 390, 556,
+      382, 387, 459, 392],
+    .del #[558, 556, 382, 387, 392],
+    .addRup 560 #[108] #[526, 525, 215, 533, 211, 207, 523, 254, 259, 529, 251, 550, 248, 244, 363,
+      358, 353, 348, 343, 338, 333, 328, 323, 364, 359, 354, 427, 220, 318, 313, 308, 303, 298,
+      293, 288, 289, 283, 218, 279],
+    .del #[363, 364, 359, 354, 318, 313, 308],
+    .addRup 572 #[121] #[526, 525, 215, 533, 211, 207, 523, 254, 259, 529, 251, 550, 248, 244, 560,
+      368, 373, 378, 383, 388, 395, 396, 390, 391, 385, 386, 380, 459, 375, 554, 370, 323, 365,
+      328, 360, 333, 355, 338, 350, 343, 345, 348, 340, 353, 356, 335, 358, 361, 330, 366, 325,
+      427, 547, 220, 303, 298, 293, 288, 289, 283, 218, 279],
+    .del #[525, 215, 211, 207, 523, 254, 259, 529, 251, 248, 244, 368, 373, 378, 383, 388, 395,
+      396, 390, 391, 385, 386, 380, 459, 375, 554, 370, 323, 365, 328, 360, 333, 355, 338, 350,
+      343, 345, 348, 340, 353, 356, 335, 358, 361, 330, 366, 325, 427, 547, 220, 303, 298, 293,
+      288, 289, 283, 218, 279],
+    .addEmpty 585 #[572, 400, 405, 410, 412, 415, 417, 420, 559, 422]]
+private def tmrDeadSeg1 : List (ℕ × Clause ℕ) := dimacsDB [
+    (585, [])]
+
+/-- The formula of the client. -/
+private abbrev tmrDeadCNF : CNF ℕ :=
+  tmrDead.faultCNF tmrDeadSpec (fun _ _ => false) (fun _ => false) 2
+
+/-- **The certificate from the state `0` checked in two segments**, each reading only the clauses
+its hints name: facts about the clauses of the part's nodes and about its silence and counter
+clauses, then the two segments. -/
+private example : FaultDetected (N := tmrDead) tmrDeadSpec (fun _ _ => false) (fun _ => false) 2 :=
+  have hn : CNF.Entails tmrDeadCNF tmrDeadNodeClauses :=
+    entails_faultCNF_of_part (D := ⟨tmrDeadPart.nodes, 0⟩) (by decide +kernel)
+  have ht : CNF.Entails tmrDeadCNF tmrDeadTailClauses :=
+    entails_faultCNF_of_part (D := ⟨[], 33⟩) (by decide +kernel)
+  have h₀ : CNF.Entails tmrDeadCNF tmrDeadSeg0 :=
+    CNF.Entails.of_checkSegment (steps := tmrDeadSeg0Steps) (by decide +kernel)
+      ((hn.append ht).selectIds tmrDeadSeg0Ids)
+  have h₁ : CNF.Entails tmrDeadCNF tmrDeadSeg1 :=
+    CNF.Entails.of_checkSegment (steps := tmrDeadSeg1Steps) (by decide +kernel)
+      ((hn.append (ht.append h₀)).selectIds tmrDeadSeg1Ids)
+  faultDetected_of_entails h₁ (by decide +kernel)
 
 end Netlist
 

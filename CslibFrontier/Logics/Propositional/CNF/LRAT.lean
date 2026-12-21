@@ -57,6 +57,8 @@ accepted LRUP certificate shows that the formula has no model
 
 * `Cslib.Logic.PL.CNF.propagateHints_cons_of_forall_ne`: a hinted clause whose literals other than
   `l` are false ends propagation successfully or propagates `l`.
+* `Cslib.Logic.PL.CNF.eval_of_propagateWith`: a RUP clause holds, for any lookup of the hinted
+  clauses.
 * `Cslib.Logic.PL.CNF.not_satisfiable_of_checkLRUP`: a formula with an accepted LRUP certificate is
   unsatisfiable.
 
@@ -290,23 +292,35 @@ theorem CNF.false_of_propagateWith {lookup : ℕ → Option (Clause ℕ)} {σ : 
     exact ih (by grind [Clause.eval_eq_true_iff, Clause.residual_eq_unit_iff, Literal.eval,
       Std.Sat.Literal.negate]) h
 
+/-- **A RUP clause holds**: if unit propagation along hints from its negation succeeds, every
+assignment satisfying every clause the lookup returns satisfies it. -/
+theorem CNF.eval_of_propagateWith {lookup : ℕ → Option (Clause ℕ)} {σ : ℕ → Bool}
+    (hlookup : ∀ h c, lookup h = some c → c.eval σ = true) {c : Clause ℕ} {hs : List ℕ}
+    (h : propagateWith lookup (c.map Std.Sat.Literal.negate) hs = true) : c.eval σ = true := by
+  by_contra hne
+  exact false_of_propagateWith hlookup
+    (by grind [Clause.eval, List.any_eq_true, Literal.eval_negate]) h
+
+/-- An assignment satisfying a database satisfies the clause it looks up for each number. -/
+private theorem eval_of_lookup {db : List (ℕ × Clause ℕ)} {σ : ℕ → Bool}
+    (hdb : ∀ e ∈ db, e.2.eval σ = true) (k : ℕ) (c : Clause ℕ) (hc : db.lookup k = some c) :
+    c.eval σ = true :=
+  match List.lookup_eq_some_iff.1 hc with | ⟨_, _, hl, _⟩ => hdb (k, c) (by simp [hl])
+
 /-- If unit propagation along hints succeeds, no assignment satisfies the database and makes the
 starting literals true. -/
 theorem CNF.false_of_propagateHints {db : List (ℕ × Clause ℕ)} {σ : ℕ → Bool}
     (hdb : ∀ e ∈ db, e.2.eval σ = true) {trail : List (Literal ℕ)}
     (htrail : ∀ l ∈ trail, Literal.eval σ l = true) {hs : List ℕ}
     (h : propagateHints db trail hs = true) : False :=
-  CNF.false_of_propagateWith (fun k c hc =>
-    match List.lookup_eq_some_iff.1 hc with | ⟨_, _, hl, _⟩ => hdb (k, c) (by simp [hl])) htrail h
+  CNF.false_of_propagateWith (eval_of_lookup hdb) htrail h
 
 /-- **A RUP clause holds**: if unit propagation along hints from its negation succeeds, every
 assignment satisfying the database satisfies it. -/
 theorem CNF.eval_of_propagateHints {db : List (ℕ × Clause ℕ)} {σ : ℕ → Bool}
     (hdb : ∀ e ∈ db, e.2.eval σ = true) {c : Clause ℕ} {hs : List ℕ}
-    (h : propagateHints db (c.map Std.Sat.Literal.negate) hs = true) : c.eval σ = true := by
-  by_contra hne
-  exact false_of_propagateHints hdb
-    (by grind [Clause.eval, List.any_eq_true, Literal.eval_negate]) h
+    (h : propagateHints db (c.map Std.Sat.Literal.negate) hs = true) : c.eval σ = true :=
+  CNF.eval_of_propagateWith (eval_of_lookup hdb) h
 
 /-- If the LRUP checker accepts on a database, no assignment satisfies the database. -/
 theorem CNF.false_of_checkLRUPAux {σ : ℕ → Bool} {db : List (ℕ × Clause ℕ)}
