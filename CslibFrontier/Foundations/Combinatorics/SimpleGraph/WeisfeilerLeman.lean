@@ -12,8 +12,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.ColorRefinement
 public import Mathlib.Data.Fin.Tuple.Basic
 import CslibFrontier.Foundations.Data.Fintype.FiberEquiv
-import Mathlib.Data.Fintype.Pi
-import Mathlib.Data.Fintype.Sum
 
 /-!
 # The `k`-dimensional Weisfeiler–Leman algorithm
@@ -112,23 +110,18 @@ theorem tupleAtom_eq_iff {G : SimpleGraph V} {H : SimpleGraph W} {m : ℕ}
     {t₁ : Fin m → V} {t₂ : Fin m → W} :
     G.tupleAtom t₁ = H.tupleAtom t₂ ↔
       ∀ i j, (t₁ i = t₁ j ↔ t₂ i = t₂ j) ∧ (G.Adj (t₁ i) (t₁ j) ↔ H.Adj (t₂ i) (t₂ j)) := by
-  rw [tupleAtom, tupleAtom, Prod.mk.injEq]
-  simp only [funext_iff, eq_iff_iff]
-  exact ⟨fun ⟨heq, hadj⟩ i j => ⟨heq i j, hadj i j⟩,
-    fun h => ⟨fun i j => (h i j).1, fun i j => (h i j).2⟩⟩
+  simp only [tupleAtom, Prod.mk.injEq, funext_iff, eq_iff_iff, forall_and]
 
 /-- Reindexing coordinates preserves equality of atomic isomorphism types. -/
 theorem tupleAtom_comp_eq {G : SimpleGraph V} {H : SimpleGraph W} {m r : ℕ}
     {t₁ : Fin m → V} {t₂ : Fin m → W} (h : G.tupleAtom t₁ = H.tupleAtom t₂) (g : Fin r → Fin m) :
-    G.tupleAtom (t₁ ∘ g) = H.tupleAtom (t₂ ∘ g) := by
-  rw [tupleAtom_eq_iff] at h ⊢
-  exact fun i j => h (g i) (g j)
+    G.tupleAtom (t₁ ∘ g) = H.tupleAtom (t₂ ∘ g) :=
+  tupleAtom_eq_iff.2 fun i j => tupleAtom_eq_iff.1 h (g i) (g j)
 
 /-- Graph isomorphisms preserve the atomic isomorphism type of every tuple. -/
 theorem Iso.tupleAtom_comp {G : SimpleGraph V} {H : SimpleGraph W} (e : G ≃g H) {m : ℕ}
-    (t : Fin m → V) : H.tupleAtom (e ∘ t) = G.tupleAtom t := by
-  rw [tupleAtom_eq_iff]
-  exact fun i j => ⟨e.injective.eq_iff, e.map_adj_iff⟩
+    (t : Fin m → V) : H.tupleAtom (e ∘ t) = G.tupleAtom t :=
+  tupleAtom_eq_iff.2 fun _ _ => ⟨e.injective.eq_iff, e.map_adj_iff⟩
 
 /-! ### Colors, step profiles and `k`-WL refinement -/
 
@@ -208,8 +201,7 @@ theorem card_wlRefine_snd (χ : (Fin k → V) → β) (u : Fin k → V) :
 
 theorem card_wlHistogram (k n : ℕ) :
     Multiset.card (G.wlHistogram k n) = Fintype.card V ^ k := by
-  rw [wlHistogram, Multiset.card_map, Finset.card_val, Finset.card_univ, Fintype.card_fun,
-    Fintype.card_fin]
+  simp [wlHistogram]
 
 theorem mem_wlHistogram {n : ℕ} {c : WLColor k n} :
     c ∈ G.wlHistogram k n ↔ ∃ u : Fin k → V, G.wlColoring n u = c := by
@@ -242,12 +234,11 @@ theorem wlRefine_eq_of_imp [Fintype W] {χ₁ : (Fin k → V) → β} {ψ₁ : (
     (himp : ∀ (u' : Fin k → V) (w' : Fin k → W), χ₁ u' = ψ₁ w' → χ₂ u' = ψ₂ w')
     {u : Fin k → V} {w : Fin k → W} (h : G.wlRefine χ₁ u = H.wlRefine ψ₁ w) :
     G.wlRefine χ₂ u = H.wlRefine ψ₂ w := by
-  obtain ⟨huw, hmset⟩ := wlRefine_eq_wlRefine_iff.1 h
-  refine wlRefine_eq_wlRefine_iff.2 ⟨himp u w huw, ?_⟩
-  obtain ⟨f, hf⟩ := Equiv.exists_apply_eq_iff_map_univ_eq.2 hmset
-  refine Equiv.exists_apply_eq_iff_map_univ_eq.1 ⟨f, fun v => ?_⟩
-  obtain ⟨hatom, hupd⟩ := wlStepProfile_eq_iff.1 (hf v).symm
-  exact (wlStepProfile_eq_iff.2 ⟨hatom, fun i => himp _ _ (hupd i)⟩).symm
+  obtain ⟨huw, f, hf⟩ :=
+    (wlRefine_eq_wlRefine_iff.1 h).imp_right Equiv.exists_apply_eq_iff_map_univ_eq.2
+  exact wlRefine_eq_wlRefine_iff.2 ⟨himp u w huw, Equiv.exists_apply_eq_iff_map_univ_eq.1
+    ⟨f, fun v => let ⟨ha, hu⟩ := wlStepProfile_eq_iff.1 (hf v).symm
+      (wlStepProfile_eq_iff.2 ⟨ha, fun i => himp _ _ (hu i)⟩).symm⟩⟩
 
 /-- A round of `k`-WL refinement refines the tuple partition. -/
 theorem ker_wlRefine_le (χ : (Fin k → V) → β) :
@@ -278,24 +269,18 @@ private theorem ker_eq_of_antitone_step {X : Type*} [Fintype X] {C : ℕ → Typ
     {m : ℕ} (hm : Fintype.card X - blocks (Setoid.ker (Φ 0)) ≤ m) :
     Setoid.ker (Φ m) = Setoid.ker (Φ (Fintype.card X - blocks (Setoid.ker (Φ 0)))) := by
   have hprop {n r} (hn : Setoid.ker (Φ (n + 1)) = Setoid.ker (Φ n)) (hnr : n ≤ r) :
-      Setoid.ker (Φ r) = Setoid.ker (Φ n) := by
-    have hsucc (t) (hnt : n ≤ t) : Setoid.ker (Φ (t + 1)) = Setoid.ker (Φ t) := by
-      induction t, hnt using Nat.le_induction with
-      | base => exact hn
-      | succ t _ ih => exact hstep t ih
-    induction r, hnr using Nat.le_induction with
-    | base => rfl
-    | succ t hnt ih => rw [hsucc t hnt, ih]
+      Setoid.ker (Φ r) = Setoid.ker (Φ n) :=
+    (Nat.le_induction (motive := fun r _ =>
+        Setoid.ker (Φ r) = Setoid.ker (Φ n) ∧ Setoid.ker (Φ (r + 1)) = Setoid.ker (Φ r))
+      ⟨rfl, hn⟩ (fun t _ ⟨h1, h2⟩ => ⟨h2.trans h1, hstep t h2⟩) r hnr).1
   set N := Fintype.card X - blocks (Setoid.ker (Φ 0))
   suffices ∃ i ≤ N, Setoid.ker (Φ (i + 1)) = Setoid.ker (Φ i) by
     obtain ⟨i, hi, h⟩ := this
     rw [hprop h (hi.trans hm), hprop h hi]
   by_contra! hne
-  have key (i) (hi : i ≤ N + 1) : blocks (Setoid.ker (Φ 0)) + i ≤ blocks (Setoid.ker (Φ i)) := by
-    induction i with
-    | zero => exact le_rfl
-    | succ i ih =>
-      exact (ih (by omega)).trans_lt (blocks_lt_of_lt (lt_of_le_of_ne (hle i) (hne i (by omega))))
+  have key : ∀ i ≤ N + 1, blocks (Setoid.ker (Φ 0)) + i ≤ blocks (Setoid.ker (Φ i)) :=
+    Nat.rec (fun _ => le_rfl) fun i ih hi => (ih (by omega)).trans_lt
+      (blocks_lt_of_lt (lt_of_le_of_ne (hle i) (hne i (by omega))))
   have h1 := key (N + 1) le_rfl
   have h2 := blocks_le_card (Setoid.ker (Φ (N + 1)))
   have h3 := blocks_le_card (Setoid.ker (Φ 0))
@@ -323,14 +308,9 @@ theorem ker_wlColoring_eq_of_succ_eq {n : ℕ}
     (h : Setoid.ker (G.wlColoring (k := k) (n + 1)) = Setoid.ker (G.wlColoring (k := k) n))
     {m : ℕ} (hm : n ≤ m) :
     Setoid.ker (G.wlColoring (k := k) m) = Setoid.ker (G.wlColoring (k := k) n) := by
-  have hsucc (t) (hnt : n ≤ t) :
-      Setoid.ker (G.wlColoring (k := k) (t + 1)) = Setoid.ker (G.wlColoring (k := k) t) := by
-    induction t, hnt using Nat.le_induction with
-    | base => exact h
-    | succ t _ ih => exact le_antisymm (ker_wlColoring_succ_le _) (ker_wlRefine_mono ih.ge)
   induction m, hm using Nat.le_induction with
   | base => rfl
-  | succ t hnt ih => rw [hsucc t hnt, ih]
+  | succ t _ ih => exact (le_antisymm (ker_wlRefine_mono ih.le) (ker_wlRefine_mono ih.ge)).trans h
 
 /-- The number of `k`-WL color classes does not decrease from one round to the next. -/
 theorem blocks_ker_wlColoring_le_succ (n : ℕ) :
@@ -351,18 +331,16 @@ theorem ker_wlColoring_eq {m : ℕ}
     (hm : Fintype.card V ^ k - blocks (Setoid.ker (G.wlColoring (k := k) 0)) ≤ m) :
     Setoid.ker (G.wlColoring (k := k) m) =
       Setoid.ker (G.wlColoring (k := k)
-        (Fintype.card V ^ k - blocks (Setoid.ker (G.wlColoring (k := k) 0)))) := by
-  have hcard : Fintype.card (Fin k → V) = Fintype.card V ^ k := by
-    simp only [Fintype.card_fun, Fintype.card_fin]
-  rw [← hcard] at hm ⊢
-  exact ker_eq_of_antitone_step (G.wlColoring (k := k)) ker_wlColoring_succ_le
-    (fun n hn => le_antisymm (ker_wlColoring_succ_le _) (ker_wlRefine_mono hn.ge)) hm
+        (Fintype.card V ^ k - blocks (Setoid.ker (G.wlColoring (k := k) 0)))) :=
+  have hcard : Fintype.card (Fin k → V) = Fintype.card V ^ k := by simp
+  hcard ▸ ker_eq_of_antitone_step (G.wlColoring (k := k)) ker_wlColoring_succ_le
+    (fun _ hn => le_antisymm (ker_wlColoring_succ_le _) (ker_wlRefine_mono hn.ge)) (hcard.symm ▸ hm)
 
 /-- From round `|V| ^ k` on, the tuple partition is that of `stableWLColoring`. -/
 theorem ker_stableWLColoring {m : ℕ} (hm : Fintype.card V ^ k ≤ m) :
     Setoid.ker (G.wlColoring (k := k) m) = Setoid.ker (G.stableWLColoring k) := by
   rw [stableWLColoring, ker_wlColoring_eq ((Nat.sub_le _ _).trans hm),
-    ker_wlColoring_eq ((Nat.sub_le _ _).trans le_rfl)]
+    ker_wlColoring_eq (Nat.sub_le _ _)]
 
 end Stabilization
 
@@ -374,24 +352,23 @@ variable [Fintype V] [Fintype W] {G : SimpleGraph V} {H : SimpleGraph W} {k : �
 
 /-- A graph isomorphism preserves the `k`-WL color of every tuple in every round. -/
 theorem Iso.wlColoring_comp (e : G ≃g H) (n : ℕ) (u : Fin k → V) :
-    H.wlColoring n (e ∘ u) = G.wlColoring n u := by
-  induction n generalizing u with
-  | zero => exact e.tupleAtom_comp u
-  | succ n ih =>
-    refine wlColoring_succ_eq_iff.2 ⟨ih u, ?_⟩
-    rw [← Finset.map_univ_equiv e.toEquiv, Finset.map_val, Multiset.map_map]
-    refine congrArg ((univ : Finset V).val.map ·) (funext fun v => wlStepProfile_eq_iff.2 ⟨?_, ?_⟩)
-    · simpa only [RelIso.coe_toEmbedding, Fin.comp_snoc] using e.tupleAtom_comp (Fin.snoc u v)
-    · exact fun i => by
-        simpa only [RelIso.coe_toEmbedding, Function.comp_update] using ih (Function.update u i v)
+    H.wlColoring n (e ∘ u) = G.wlColoring n u := match n with
+  | 0 => e.tupleAtom_comp u
+  | n + 1 => wlColoring_succ_eq_iff.2 ⟨e.wlColoring_comp n u, by
+      rw [← Finset.map_univ_equiv e.toEquiv, Finset.map_val, Multiset.map_map]
+      exact congrArg (Multiset.map · (univ : Finset V).val) <| funext fun v =>
+        wlStepProfile_eq_iff.2
+          ⟨by simpa only [RelIso.coe_toEmbedding, Fin.comp_snoc] using
+              e.tupleAtom_comp (Fin.snoc u v),
+           fun i => by simpa only [RelIso.coe_toEmbedding, Function.comp_update] using
+             e.wlColoring_comp n (Function.update u i v)⟩⟩
 
 /-- Isomorphic finite graphs have the same `k`-WL histogram in every round. -/
 theorem Iso.wlHistogram_eq (e : G ≃g H) (k n : ℕ) :
     H.wlHistogram k n = G.wlHistogram k n := by
-  let eTuple : (Fin k → V) ≃ (Fin k → W) := Equiv.arrowCongr (Equiv.refl (Fin k)) e.toEquiv
-  rw [wlHistogram, wlHistogram, ← Finset.map_univ_equiv eTuple, Finset.map_val, Multiset.map_map]
-  exact congrArg (Multiset.map · (univ : Finset (Fin k → V)).val)
-    (funext fun u => e.wlColoring_comp n u)
+  rw [wlHistogram, wlHistogram, ← Finset.map_univ_equiv (Equiv.arrowCongr (.refl _) e.toEquiv),
+    Finset.map_val, Multiset.map_map]
+  exact congrArg (Multiset.map · (univ : Finset (Fin k → V)).val) (funext (e.wlColoring_comp n))
 
 /-- **Soundness of the `k`-WL isomorphism test**: if the `k`-WL histograms differ in some round,
 then the graphs are not isomorphic. -/
@@ -414,10 +391,8 @@ variable [Fintype V] [Fintype W] {G : SimpleGraph V} {H : SimpleGraph W} {k : �
 
 /-- The `k`-WL color of round `n + r` determines the color of round `n`. -/
 theorem truncate_wlColoring (n r : ℕ) (u : Fin k → V) :
-    (G.wlColoring (n + r) u).truncate n r = G.wlColoring n u := by
-  induction r with
-  | zero => rfl
-  | succ r ih => exact ih
+    (G.wlColoring (n + r) u).truncate n r = G.wlColoring n u :=
+  Nat.rec rfl (fun _ ih => ih) r
 
 /-- `k`-WL colors that agree in some round agree in every earlier round. -/
 theorem wlColoring_eq_of_le {m n : ℕ} (hnm : n ≤ m) {u : Fin k → V} {w : Fin k → W}
@@ -429,8 +404,7 @@ theorem wlColoring_eq_of_le {m n : ℕ} (hnm : n ≤ m) {u : Fin k → V} {w : F
 /-- The `k`-WL histogram of round `n + r` determines the histogram of round `n`. -/
 theorem wlHistogram_map_truncate (k n r : ℕ) :
     (G.wlHistogram k (n + r)).map (WLColor.truncate n r) = G.wlHistogram k n := by
-  rw [wlHistogram, wlHistogram, Multiset.map_map]
-  exact congrArg (Multiset.map · (univ : Finset (Fin k → V)).val) (funext (truncate_wlColoring n r))
+  simp only [wlHistogram, Multiset.map_map, Function.comp_def, truncate_wlColoring]
 
 /-- `k`-WL histograms that agree in some round agree in every earlier round. -/
 theorem wlHistogram_eq_of_le {m n : ℕ} (hnm : n ≤ m)
@@ -452,21 +426,24 @@ private theorem ker_sum_wlColoring_le {m : ℕ}
     Setoid.ker (Sum.elim (G.wlColoring (k := k) (Fintype.card V ^ k + Fintype.card W ^ k))
         (H.wlColoring (k := k) (Fintype.card V ^ k + Fintype.card W ^ k))) ≤
       Setoid.ker (Sum.elim (G.wlColoring (k := k) m) (H.wlColoring (k := k) m)) := by
-  let Φ : (n : ℕ) → (Fin k → V) ⊕ (Fin k → W) → WLColor k n :=
-    fun n => Sum.elim (G.wlColoring n) (H.wlColoring n)
-  have hle : ∀ n, Setoid.ker (Φ (n + 1)) ≤ Setoid.ker (Φ n) := by
-    rintro n (u₁ | w₁) (u₂ | w₂) h <;> exact wlColoring_eq_of_le (Nat.le_succ n) h
-  have hstep (n) (hn : Setoid.ker (Φ (n + 1)) = Setoid.ker (Φ n)) :
-      Setoid.ker (Φ (n + 2)) = Setoid.ker (Φ (n + 1)) := by
-    refine le_antisymm (hle (n + 1)) ?_
-    rintro (u₁ | w₁) (u₂ | w₂) h1
-    · exact wlRefine_eq_of_imp (fun a b hab => hn.ge (x := .inl a) (y := .inl b) hab) h1
-    · exact wlRefine_eq_of_imp (fun a b hab => hn.ge (x := .inl a) (y := .inr b) hab) h1
-    · exact wlRefine_eq_of_imp (fun a b hab => hn.ge (x := .inr a) (y := .inl b) hab) h1
-    · exact wlRefine_eq_of_imp (fun a b hab => hn.ge (x := .inr a) (y := .inr b) hab) h1
+  let Φ (n : ℕ) : (Fin k → V) ⊕ (Fin k → W) → WLColor k n :=
+    Sum.elim (G.wlColoring n) (H.wlColoring n)
+  have hle n : Setoid.ker (Φ (n + 1)) ≤ Setoid.ker (Φ n) := fun
+    | .inl _, .inl _, h | .inl _, .inr _, h | .inr _, .inl _, h | .inr _, .inr _, h =>
+      wlColoring_eq_of_le (Nat.le_succ n) h
+  have hstep n (hn : Setoid.ker (Φ (n + 1)) = Setoid.ker (Φ n)) :
+      Setoid.ker (Φ (n + 2)) = Setoid.ker (Φ (n + 1)) :=
+    le_antisymm (hle _) fun
+      | .inl _, .inl _, h =>
+          wlRefine_eq_of_imp (fun a b hab => hn.ge (x := .inl a) (y := .inl b) hab) h
+      | .inl _, .inr _, h =>
+          wlRefine_eq_of_imp (fun a b hab => hn.ge (x := .inl a) (y := .inr b) hab) h
+      | .inr _, .inl _, h =>
+          wlRefine_eq_of_imp (fun a b hab => hn.ge (x := .inr a) (y := .inl b) hab) h
+      | .inr _, .inr _, h =>
+          wlRefine_eq_of_imp (fun a b hab => hn.ge (x := .inr a) (y := .inr b) hab) h
   have hcard : Fintype.card ((Fin k → V) ⊕ (Fin k → W)) =
-      Fintype.card V ^ k + Fintype.card W ^ k := by
-    simp only [Fintype.card_sum, Fintype.card_fun, Fintype.card_fin]
+      Fintype.card V ^ k + Fintype.card W ^ k := by simp
   exact ((ker_eq_of_antitone_step Φ hle hstep (hcard ▸ Nat.sub_le _ _)).trans
     (ker_eq_of_antitone_step Φ hle hstep (hcard ▸ (Nat.sub_le _ _).trans hm)).symm).le
 
@@ -475,29 +452,24 @@ distinguishes them in round `|V| ^ k + |W| ^ k`. -/
 theorem forall_wlColoring_eq_iff {u : Fin k → V} {w : Fin k → W} :
     (∀ n, G.wlColoring n u = H.wlColoring n w) ↔
       G.wlColoring (Fintype.card V ^ k + Fintype.card W ^ k) u =
-        H.wlColoring (Fintype.card V ^ k + Fintype.card W ^ k) w := by
-  refine ⟨fun h => h _, fun h m => ?_⟩
-  rcases le_total m (Fintype.card V ^ k + Fintype.card W ^ k) with hm | hm
-  · exact wlColoring_eq_of_le hm h
-  · exact ker_sum_wlColoring_le hm (x := .inl u) (y := .inr w) h
+        H.wlColoring (Fintype.card V ^ k + Fintype.card W ^ k) w :=
+  ⟨fun h => h _, fun h m => (le_total m _).elim
+    (fun hm => wlColoring_eq_of_le hm h)
+    (fun hm => ker_sum_wlColoring_le hm (x := .inl u) (y := .inr w) h)⟩
 
 /-- `k`-WL distinguishes two graphs `G` and `H` in some round if and only if it distinguishes them
 in round `|V| ^ k + |W| ^ k`. -/
 theorem forall_wlHistogram_eq_iff :
     (∀ n, G.wlHistogram k n = H.wlHistogram k n) ↔
       G.wlHistogram k (Fintype.card V ^ k + Fintype.card W ^ k) =
-        H.wlHistogram k (Fintype.card V ^ k + Fintype.card W ^ k) := by
-  refine ⟨fun h => h _, fun h m => ?_⟩
-  rcases le_total m (Fintype.card V ^ k + Fintype.card W ^ k) with hm | hm
-  · exact wlHistogram_eq_of_le hm h
-  let Φ (n : ℕ) : (Fin k → V) ⊕ (Fin k → W) → WLColor k n :=
-    Sum.elim (G.wlColoring n) (H.wlColoring n)
-  have hG (n) : G.wlHistogram k n = ((univ : Finset (Fin k → V)).val.map Sum.inl).map (Φ n) :=
-    (Multiset.map_map (Φ n) Sum.inl _).symm
-  have hH (n) : H.wlHistogram k n = ((univ : Finset (Fin k → W)).val.map Sum.inr).map (Φ n) :=
-    (Multiset.map_map (Φ n) Sum.inr _).symm
-  rw [hG, hH] at h ⊢
-  exact Multiset.map_eq_map_of_ker_le (ker_sum_wlColoring_le hm) h
+        H.wlHistogram k (Fintype.card V ^ k + Fintype.card W ^ k) :=
+  ⟨fun h => h _, fun h m => (le_total m _).elim (fun hm => wlHistogram_eq_of_le hm h) fun hm => by
+    simpa only [wlHistogram, Multiset.map_map, Sum.elim_comp_inl, Sum.elim_comp_inr] using
+      Multiset.map_eq_map_of_ker_le (s := (univ : Finset (Fin k → V)).val.map Sum.inl)
+        (t := (univ : Finset (Fin k → W)).val.map Sum.inr)
+        (ker_sum_wlColoring_le (G := G) (H := H) (k := k) hm)
+        (by simpa only [wlHistogram, Multiset.map_map, Sum.elim_comp_inl, Sum.elim_comp_inr]
+          using h)⟩
 
 end Completeness
 

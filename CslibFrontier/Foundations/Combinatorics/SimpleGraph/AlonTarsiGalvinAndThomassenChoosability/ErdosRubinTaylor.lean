@@ -10,9 +10,6 @@ module
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.AlonTarsiGalvinAndThomassenChoosability.AlonTarsi
 public import Mathlib.Data.Nat.Choose.Basic
 
-import CslibFrontier.Tactic.FinsetCard
-import Mathlib.Data.Fintype.EquivFin
-import Mathlib.Data.Fintype.Pi
 import Mathlib.Logic.Equiv.Fin.Basic
 
 /-!
@@ -46,131 +43,104 @@ private lemma completeBipartiteGraph_listColoring_of_left {k r : ℕ}
     (L : Fin k ⊕ Fin r → Finset ℕ) (cL : Fin k → ℕ)
     (hcL : ∀ i : Fin k, cL i ∈ L (Sum.inl i))
     (hR : ∀ j : Fin r, (L (Sum.inr j) \ Finset.univ.image cL).Nonempty) :
-    ∃ c : Fin k ⊕ Fin r → ℕ, IsProperListColoring (completeBipartiteGraph (Fin k) (Fin r)) L c := by
-  refine ⟨Sum.elim cL (fun j => (hR j).choose),
-    fun | Sum.inl i => hcL i | Sum.inr j => (Finset.mem_sdiff.1 (hR j).choose_spec).left,
-    fun x y hxy hEq => ?_⟩
-  cases x <;> cases y <;> simp [completeBipartiteGraph] at hxy
-  · simp only [Sum.elim_inl, Sum.elim_inr] at hEq
-    exact (Finset.mem_sdiff.1 (hR _).choose_spec).right
-      (hEq ▸ Finset.mem_image_of_mem cL (Finset.mem_univ _))
-  · simp only [Sum.elim_inl, Sum.elim_inr] at hEq
-    exact (Finset.mem_sdiff.1 (hR _).choose_spec).right
-      (hEq.symm ▸ Finset.mem_image_of_mem cL (Finset.mem_univ _))
+    ∃ c : Fin k ⊕ Fin r → ℕ, IsProperListColoring (completeBipartiteGraph (Fin k) (Fin r)) L c :=
+  ⟨Sum.elim cL fun j => (hR j).choose,
+    fun | .inl i => hcL i | .inr j => (Finset.mem_sdiff.1 (hR j).choose_spec).1, fun
+      | .inl i, .inr j, _, h =>
+          (Finset.mem_sdiff.1 (hR j).choose_spec).2 (Finset.mem_image.2 ⟨i, Finset.mem_univ _, h⟩)
+      | .inr j, .inl i, _, h =>
+          (Finset.mem_sdiff.1 (hR j).choose_spec).2
+            (Finset.mem_image.2 ⟨i, Finset.mem_univ _, h.symm⟩)
+      | .inl _, .inl _, h, _ | .inr _, .inr _, h, _ => by simp [completeBipartiteGraph] at h⟩
 
 private lemma bipCompleteGraph_not_isChoosable_of_pow_le {k r : ℕ} (hr : k ^ k ≤ r) :
     ¬ IsChoosable (completeBipartiteGraph (Fin k) (Fin r)) k := by
   intro hch
   let e : Fin (k ^ k) ≃ (Fin k → Fin k) := (Fintype.equivFinOfCardEq (by simp)).symm
   let code (i t : Fin k) : ℕ := (finProdFinEquiv (i, t)).val
-  have hcode_inj : Function.Injective (fun p : Fin k × Fin k => (finProdFinEquiv p).val) :=
-    Fin.val_injective.comp finProdFinEquiv.injective
-  let L : Fin k ⊕ Fin r → Finset ℕ := fun
-    | Sum.inl i => Finset.univ.image fun t : Fin k => code i t
-    | Sum.inr j =>
-        if hj : j.val < k ^ k then
-          Finset.univ.image fun i : Fin k => code i (e ⟨j.val, hj⟩ i)
-        else Finset.range k
-  have hL : ∀ x : Fin k ⊕ Fin r, k ≤ (L x).card := fun
-    | Sum.inl i => by
-      dsimp only [L]
-      rw [Finset.card_image_of_injective _ (fun _ _ h => (Prod.ext_iff.1 (hcode_inj h)).right),
-        Finset.card_univ, Fintype.card_fin]
-    | Sum.inr j => by
-      dsimp only [L]
-      split_ifs with hj
-      · rw [Finset.card_image_of_injective _ (fun _ _ h => (Prod.ext_iff.1 (hcode_inj h)).left),
-          Finset.card_univ, Fintype.card_fin]
-      · rw [Finset.card_range]
-  obtain ⟨c, hcmem, hcadj⟩ := hch L hL
-  have hex_f : ∀ i : Fin k, ∃ t : Fin k, code i t = c (Sum.inl i) := fun i => by
-    obtain ⟨t, -, hEq⟩ := Finset.mem_image.1 (hcmem (Sum.inl i))
-    exact ⟨t, hEq⟩
-  let f : Fin k → Fin k := fun i => (hex_f i).choose
-  let j₀ : Fin r := ⟨(e.symm f).val, (e.symm f).isLt.trans_le hr⟩
-  have hmem_j₀ := hcmem (Sum.inr j₀)
-  simp only [L, j₀, (e.symm f).isLt, ↓reduceDIte, Finset.mem_image, Finset.mem_univ,
-    true_and] at hmem_j₀
-  obtain ⟨i, hiEq⟩ := hmem_j₀
-  have he_eq : e ⟨(e.symm f).val, (e.symm f).isLt⟩ = f := e.apply_symm_apply f
-  rw [he_eq] at hiEq
-  exact hcadj (Sum.inl i) (Sum.inr j₀) (by simp [completeBipartiteGraph])
-    (((hex_f i).choose_spec).symm.trans hiEq)
+  have hinj {i₁ t₁ i₂ t₂} (h : code i₁ t₁ = code i₂ t₂) : i₁ = i₂ ∧ t₁ = t₂ :=
+    Prod.ext_iff.1 (finProdFinEquiv.injective (Fin.ext h))
+  let L : Fin k ⊕ Fin r → Finset ℕ
+    | .inl i => Finset.univ.image (code i)
+    | .inr j => if hj : j.val < k ^ k then
+        Finset.univ.image fun i => code i (e ⟨j.val, hj⟩ i) else Finset.range k
+  obtain ⟨c, hcmem, hcadj⟩ := hch L fun
+    | .inl i => by
+        simpa [L] using
+          (Finset.card_image_of_injective Finset.univ fun _ _ h => (hinj h).2).ge
+    | .inr j => if hj : j.val < k ^ k then by
+        simpa [L, hj] using
+          (Finset.card_image_of_injective Finset.univ fun _ _ h => (hinj h).1).ge
+      else by simp [L, hj]
+  have hf (i : Fin k) : ∃ t, code i t = c (.inl i) := by simpa [L] using hcmem (.inl i)
+  let j₀ : Fin r := ⟨(e.symm fun i => (hf i).choose).val, (e.symm _).isLt.trans_le hr⟩
+  obtain ⟨i, hi⟩ : ∃ i, code i (hf i).choose = c (.inr j₀) := by
+    simpa [L, j₀, (e.symm fun i => (hf i).choose).isLt] using hcmem (.inr j₀)
+  exact hcadj (.inl i) (.inr j₀) (by simp [completeBipartiteGraph])
+    ((hf i).choose_spec.symm.trans hi)
 
 private lemma bipCompleteGraph_listColoring_of_shared {k r : ℕ}
     {L : Fin k ⊕ Fin r → Finset ℕ} (hL : ∀ x, k ≤ (L x).card)
     {i₁ i₂ : Fin k} (hne : i₁ ≠ i₂) {a : ℕ} (ha : a ∈ L (Sum.inl i₁) ∩ L (Sum.inl i₂)) :
-    ∃ c : Fin k ⊕ Fin r → ℕ, IsProperListColoring (completeBipartiteGraph (Fin k) (Fin r)) L c := by
-  have hneL : ∀ i : Fin k, (L (Sum.inl i)).Nonempty := fun i =>
-    Finset.card_pos.1 ((Nat.zero_lt_of_lt i₁.isLt).trans_le (hL (Sum.inl i)))
-  let cL : Fin k → ℕ := fun i => if i = i₁ ∨ i = i₂ then a else (hneL i).choose
-  have hcL_mem : ∀ i : Fin k, cL i ∈ L (Sum.inl i) := fun i => by
-    dsimp only [cL]
-    split_ifs with hi
-    · exact hi.elim (· ▸ (Finset.mem_inter.1 ha).left) (· ▸ (Finset.mem_inter.1 ha).right)
-    · exact (hneL i).choose_spec
-  have hU_le : (Finset.univ.image cL).card ≤ k - 1 := by
-    have hsub : Finset.univ.image cL ⊆ (Finset.univ.erase i₂).image cL := fun x hx => by
-      obtain ⟨i, -, rfl⟩ := Finset.mem_image.1 hx
-      by_cases hi2 : i = i₂
-      · exact Finset.mem_image.2
-          ⟨i₁, Finset.mem_erase.2 ⟨hne, Finset.mem_univ _⟩, by simp [cL, hi2]⟩
-      · exact Finset.mem_image.2 ⟨i, Finset.mem_erase.2 ⟨hi2, Finset.mem_univ _⟩, rfl⟩
-    finset_card [Finset.univ.image cL, (Finset.univ.erase i₂).image cL, {i₂}]
-  exact completeBipartiteGraph_listColoring_of_left L cL hcL_mem fun j => by
-    finset_card [L (Sum.inr j), Finset.univ.image cL, hL (Sum.inr j)]
+    ∃ c : Fin k ⊕ Fin r → ℕ, IsProperListColoring (completeBipartiteGraph (Fin k) (Fin r)) L c :=
+  have hneL (i : Fin k) : (L (.inl i)).Nonempty :=
+    Finset.card_pos.1 ((Nat.zero_lt_of_lt i₁.isLt).trans_le (hL (.inl i)))
+  let cL (i : Fin k) : ℕ := if i = i₁ ∨ i = i₂ then a else (hneL i).choose
+  have hU : (Finset.univ.image cL).card < k :=
+    (Finset.card_le_card <| Finset.image_subset_iff.2 fun i _ => if hi2 : i = i₂ then
+      Finset.mem_image.2 ⟨i₁, Finset.mem_erase.2 ⟨hne, Finset.mem_univ _⟩, by simp [cL, hi2]⟩
+    else Finset.mem_image_of_mem cL (Finset.mem_erase.2 ⟨hi2, Finset.mem_univ _⟩)).trans_lt
+      (Finset.card_image_le.trans_lt
+        (by simpa using Finset.card_erase_lt_of_mem (Finset.mem_univ i₂)))
+  completeBipartiteGraph_listColoring_of_left L cL
+    (fun i => if hi : i = i₁ ∨ i = i₂ then by
+      rcases hi with rfl | rfl <;> simp [cL, Finset.mem_inter.1 ha]
+    else by simp [cL, hi, (hneL i).choose_spec])
+    fun j => Finset.sdiff_nonempty.2 fun h =>
+      (hL (.inr j)).not_gt ((Finset.card_le_card h).trans_lt hU)
 
 private lemma bipCompleteGraph_listColoring_of_disjoint {k r : ℕ} (hr : r < k ^ k)
     {L : Fin k ⊕ Fin r → Finset ℕ} (hL : ∀ x, k ≤ (L x).card)
     (hdisj : ∀ i₁ i₂ : Fin k, i₁ ≠ i₂ → L (Sum.inl i₁) ∩ L (Sum.inl i₂) = ∅) :
     ∃ c : Fin k ⊕ Fin r → ℕ, IsProperListColoring (completeBipartiteGraph (Fin k) (Fin r)) L c := by
-  have hsub_k (i : Fin k) := Finset.exists_subset_card_eq (hL (Sum.inl i))
-  let L₀ : Fin k → Finset ℕ := fun i => (hsub_k i).choose
-  have hL₀_sub (i : Fin k) : L₀ i ⊆ L (Sum.inl i) := (hsub_k i).choose_spec.left
-  have hL₀_disj {i₁ i₂ : Fin k} (hne : i₁ ≠ i₂) : Disjoint (L₀ i₁) (L₀ i₂) :=
-    (Finset.disjoint_iff_inter_eq_empty.2 (hdisj i₁ i₂ hne)).mono (hL₀_sub i₁) (hL₀_sub i₂)
+  have hsub_k (i : Fin k) := Finset.exists_subset_card_eq (hL (.inl i))
+  let L₀ (i : Fin k) : Finset ℕ := (hsub_k i).choose
   let T : Finset (Fin k → ℕ) := Fintype.piFinset L₀
-  have hT_card : T.card = k ^ k := by
-    rw [Fintype.card_piFinset]
-    simp [L₀, fun i => (hsub_k i).choose_spec.right]
-  let bad (j : Fin r) : Finset (Fin k → ℕ) := T.filter fun f => L (Sum.inr j) ⊆ Finset.univ.image f
-  have hbad_le (j : Fin r) : (bad j).card ≤ 1 := Finset.card_le_one.2 fun f₁ hf₁ f₂ hf₂ => by
-    have heq (f) (hf : f ∈ bad j) : L (Sum.inr j) = Finset.univ.image f :=
-      Finset.eq_of_subset_of_card_le (Finset.mem_filter.1 hf).right
-        (Finset.card_image_le.trans (by simpa using hL (Sum.inr j)))
-    funext i
-    have hmem : f₁ i ∈ Finset.univ.image f₂ :=
-      (heq f₂ hf₂) ▸ (heq f₁ hf₁).symm ▸ Finset.mem_image_of_mem f₁ (Finset.mem_univ i)
-    obtain ⟨i', -, hi'⟩ := Finset.mem_image.1 hmem
-    have hi_eq : i' = i := by_contra fun hne =>
-      Finset.disjoint_left.1 (hL₀_disj hne)
-        (Fintype.mem_piFinset.1 (Finset.mem_filter.1 hf₂).left i')
-        (hi'.symm ▸ Fintype.mem_piFinset.1 (Finset.mem_filter.1 hf₁).left i)
-    exact hi'.symm.trans (congrArg f₂ hi_eq)
-  have hunion_lt : (Finset.univ.biUnion bad).card < T.card :=
-    (Finset.card_biUnion_le.trans (Finset.sum_le_sum fun j _ => hbad_le j)).trans_lt <| by
-      simpa [hT_card] using hr
-  obtain ⟨f, hf⟩ := Finset.card_pos.1 (show 0 < (T \ Finset.univ.biUnion bad).card by finset_card)
-  have hfT : f ∈ T := (Finset.mem_sdiff.1 hf).left
+  let bad (j : Fin r) : Finset (Fin k → ℕ) := T.filter fun f => L (.inr j) ⊆ Finset.univ.image f
+  have hbad_le (j : Fin r) : (bad j).card ≤ 1 :=
+    Finset.card_le_one.2 fun f₁ hf₁ f₂ hf₂ => funext fun i => by
+    have heq {f} (hf : f ∈ bad j) : L (.inr j) = Finset.univ.image f :=
+      Finset.eq_of_subset_of_card_le (Finset.mem_filter.1 hf).2
+        (Finset.card_image_le.trans (by simpa using hL (.inr j)))
+    obtain ⟨i', -, hi'⟩ := Finset.mem_image.1 <|
+      heq hf₂ ▸ (heq hf₁).symm ▸ Finset.mem_image_of_mem f₁ (Finset.mem_univ i)
+    exact hi'.symm.trans <| congrArg f₂ <| by_contra fun hne => Finset.disjoint_left.1
+      ((Finset.disjoint_iff_inter_eq_empty.2 (hdisj _ _ hne)).mono
+        (hsub_k _).choose_spec.1 (hsub_k _).choose_spec.1)
+      (Fintype.mem_piFinset.1 (Finset.mem_filter.1 hf₂).1 i')
+      (hi'.symm ▸ Fintype.mem_piFinset.1 (Finset.mem_filter.1 hf₁).1 i)
+  obtain ⟨f, hf⟩ : (T \ Finset.univ.biUnion bad).Nonempty := Finset.sdiff_nonempty.2 fun h =>
+    ((Finset.card_biUnion_le.trans (Finset.sum_le_sum fun j _ => hbad_le j)).trans_lt
+      (by simpa [T, L₀, fun i => (hsub_k i).choose_spec.2] using hr)).not_ge (Finset.card_le_card h)
   exact completeBipartiteGraph_listColoring_of_left L f
-    (fun i => hL₀_sub i (Fintype.mem_piFinset.1 hfT i)) fun j =>
-    Finset.sdiff_nonempty.2 fun hsub => (Finset.mem_sdiff.1 hf).right
-      (Finset.mem_biUnion.2 ⟨j, Finset.mem_univ j, Finset.mem_filter.2 ⟨hfT, hsub⟩⟩)
+    (fun i => (hsub_k i).choose_spec.1 (Fintype.mem_piFinset.1 (Finset.mem_sdiff.1 hf).1 i))
+    fun j => Finset.sdiff_nonempty.2 fun hsub => (Finset.mem_sdiff.1 hf).2
+      (Finset.mem_biUnion.2
+        ⟨j, Finset.mem_univ j, Finset.mem_filter.2 ⟨(Finset.mem_sdiff.1 hf).1, hsub⟩⟩)
 
 /-- Unit-exact asymmetric `K_{k, r}` choosability threshold (`[ErdosRubinTaylor1979]`): `K_{k, r}`
 is `2`-colorable, and `k`-choosable iff `r < k ^ k`. -/
 theorem bipCompleteGraph_isChoosable_iff_lt_pow (k r : ℕ) :
     (completeBipartiteGraph (Fin k) (Fin r)).Colorable 2 ∧
-      (IsChoosable (completeBipartiteGraph (Fin k) (Fin r)) k ↔ r < k ^ k) := by
-  refine ⟨SimpleGraph.IsBipartite.completeBipartiteGraph (Fin k) (Fin r),
+      (IsChoosable (completeBipartiteGraph (Fin k) (Fin r)) k ↔ r < k ^ k) :=
+  ⟨SimpleGraph.IsBipartite.completeBipartiteGraph _ _,
     fun hch => by_contra fun hge =>
       bipCompleteGraph_not_isChoosable_of_pow_le (Nat.le_of_not_lt hge) hch,
-    fun hr L hL => ?_⟩
-  by_cases hshare : ∃ i₁ i₂ : Fin k, i₁ ≠ i₂ ∧ (L (Sum.inl i₁) ∩ L (Sum.inl i₂)).Nonempty
-  · obtain ⟨_, _, hne, _, ha⟩ := hshare
-    exact bipCompleteGraph_listColoring_of_shared hL hne ha
-  · push Not at hshare
-    exact bipCompleteGraph_listColoring_of_disjoint hr hL hshare
+    fun hr L hL =>
+      (Classical.em (∃ i₁ i₂ : Fin k, i₁ ≠ i₂ ∧ (L (.inl i₁) ∩ L (.inl i₂)).Nonempty)).elim
+      (fun ⟨_, _, hne, _, ha⟩ => bipCompleteGraph_listColoring_of_shared hL hne ha)
+      (fun h => bipCompleteGraph_listColoring_of_disjoint hr hL
+        (by simpa [Finset.not_nonempty_iff_eq_empty] using h))⟩
 
 /-- Erdős–Rubin–Taylor symmetric bipartite separation (`[ErdosRubinTaylor1979]`): for
 `m = (2 * k + 1).choose (k + 1)`, `K_{m, m}` is `2`-colorable yet not `(k + 1)`-choosable. -/
@@ -179,64 +149,36 @@ theorem erdos_rubin_taylor_choose_not_isChoosable (k : ℕ) :
     (completeBipartiteGraph (Fin m) (Fin m)).Colorable 2 ∧
       ¬ IsChoosable (completeBipartiteGraph (Fin m) (Fin m)) (k + 1) := by
   intro m
-  refine ⟨SimpleGraph.IsBipartite.completeBipartiteGraph (Fin m) (Fin m), fun hch => ?_⟩
-  let 𝒮 : Finset (Finset ℕ) := (Finset.range (2 * k + 1)).powersetCard (k + 1)
-  let e : Fin m ≃ 𝒮 := (Fintype.equivFinOfCardEq (by
-    rw [Fintype.card_coe, Finset.card_powersetCard, Finset.card_range])).symm
-  let L : Fin m ⊕ Fin m → Finset ℕ := Sum.elim (fun i => (e i).val) (fun j => (e j).val)
-  obtain ⟨c, hcmem, hcadj⟩ := hch L fun
-    | Sum.inl i => (Finset.mem_powersetCard.1 (e i).property).right.ge
-    | Sum.inr j => (Finset.mem_powersetCard.1 (e j).property).right.ge
-  let U : Finset ℕ := Finset.univ.image fun i : Fin m => c (Sum.inl i)
-  have hU_sub : U ⊆ Finset.range (2 * k + 1) := fun _ ha => by
-    obtain ⟨i, -, rfl⟩ := Finset.mem_image.1 ha
-    exact (Finset.mem_powersetCard.1 (e i).property).left (hcmem (Sum.inl i))
+  refine ⟨SimpleGraph.IsBipartite.completeBipartiteGraph _ _, fun hch => ?_⟩
+  let e : Fin m ≃ (Finset.range (2 * k + 1)).powersetCard (k + 1) :=
+    (Fintype.equivFinOfCardEq (by simp [m])).symm
+  obtain ⟨c, hcmem, hcadj⟩ :=
+    hch (Sum.elim (fun i => (e i).val) fun j => (e j).val) fun x => by
+      cases x <;> exact (Finset.mem_powersetCard.1 (e _).property).2.ge
+  let U := Finset.univ.image fun i : Fin m => c (.inl i)
+  have hU : U ⊆ Finset.range (2 * k + 1) := Finset.image_subset_iff.2 fun i _ =>
+    (Finset.mem_powersetCard.1 (e i).property).1 (hcmem (.inl i))
   by_cases hUk : k + 1 ≤ U.card
-  · obtain ⟨S, hSU, hScard⟩ := Finset.exists_subset_card_eq hUk
-    let j : Fin m := e.symm ⟨S, Finset.mem_powersetCard.2 ⟨hSU.trans hU_sub, hScard⟩⟩
-    obtain ⟨i, -, hiEq⟩ := Finset.mem_image.1 (hSU (by simpa [L, j] using hcmem (Sum.inr j)))
-    exact hcadj (Sum.inl i) (Sum.inr j) (by simp [completeBipartiteGraph]) hiEq
-  · have hcompl : k + 1 ≤ (Finset.range (2 * k + 1) \ U).card := by
-      rw [Finset.card_sdiff_of_subset hU_sub, Finset.card_range]
-      omega
-    obtain ⟨S, hSsub, hScard⟩ := Finset.exists_subset_card_eq hcompl
-    let i : Fin m := e.symm ⟨S, Finset.mem_powersetCard.2 ⟨hSsub.trans Finset.sdiff_subset, hScard⟩⟩
-    exact (Finset.mem_sdiff.1 (hSsub (by simpa [L, i] using hcmem (Sum.inl i)))).right
+  · obtain ⟨S, hSU, hSc⟩ := Finset.exists_subset_card_eq hUk
+    let j := e.symm ⟨S, Finset.mem_powersetCard.2 ⟨hSU.trans hU, hSc⟩⟩
+    obtain ⟨i, -, hi⟩ := Finset.mem_image.1 (hSU (by simpa [j] using hcmem (.inr j)))
+    exact hcadj (.inl i) (.inr j) (by simp [completeBipartiteGraph]) hi
+  · obtain ⟨S, hS, hSc⟩ := Finset.exists_subset_card_eq (n := k + 1)
+      (s := Finset.range (2 * k + 1) \ U)
+      (by simp only [Finset.card_sdiff_of_subset hU, Finset.card_range]; omega)
+    let i := e.symm ⟨S, Finset.mem_powersetCard.2 ⟨hS.trans Finset.sdiff_subset, hSc⟩⟩
+    exact (Finset.mem_sdiff.1 (hS (by simpa [i] using hcmem (.inl i)))).2
       (Finset.mem_image_of_mem _ (Finset.mem_univ i))
 
 private theorem completeBipartiteGraph_two_isChoosable_three (r : ℕ) :
-    IsChoosable (completeBipartiteGraph (Fin 2) (Fin r)) 3 := by
-  classical
-  refine isChoosable_of_degenerate (completeBipartiteGraph (Fin 2) (Fin r))
-    (Sum.elim Fin.val fun j => 2 + j.val) ?_ (d := 2) fun
-    | Sum.inl i => by
-      have hemp : (Finset.univ.filter fun u : Fin 2 ⊕ Fin r =>
-          (completeBipartiteGraph (Fin 2) (Fin r)).Adj (Sum.inl i) u ∧
-            Sum.elim Fin.val (fun j : Fin r => 2 + j.val) u <
-              Sum.elim Fin.val (fun j : Fin r => 2 + j.val) (Sum.inl i)) = ∅ :=
-        Finset.filter_eq_empty_iff.2 fun
-          | Sum.inl _, _ => by simp [completeBipartiteGraph]
-          | Sum.inr _, _ => by
-            simp only [Sum.elim_inl, Sum.elim_inr, not_and]
-            intro _
-            omega
-      rw [hemp, Finset.card_empty]
-      exact Nat.zero_le 2
-    | Sum.inr j => by
-      have hsub : (Finset.univ.filter fun u : Fin 2 ⊕ Fin r =>
-          (completeBipartiteGraph (Fin 2) (Fin r)).Adj (Sum.inr j) u ∧
-            Sum.elim Fin.val (fun j' => 2 + j'.val) u < 2 + j.val) ⊆
-          Finset.univ.image Sum.inl := fun u hu => by
-        rcases u with i | j'
-        · exact Finset.mem_image_of_mem _ (Finset.mem_univ i)
-        · exact False.elim (by
-            simpa [completeBipartiteGraph] using (Finset.mem_filter.1 hu).right.left)
-      exact (Finset.card_le_card hsub).trans (Finset.card_image_le.trans (by simp))
-  rintro (i | j) (i' | j') h <;> simp only [Sum.elim_inl, Sum.elim_inr] at h
-  · exact congrArg Sum.inl (Fin.ext h)
-  · omega
-  · omega
-  · exact congrArg Sum.inr (Fin.ext (by omega))
+    IsChoosable (completeBipartiteGraph (Fin 2) (Fin r)) 3 := fun L hL =>
+  completeBipartiteGraph_listColoring_of_left L
+    (fun i => (Finset.card_pos.1 (Nat.lt_of_lt_of_le (Nat.zero_lt_succ 2) (hL (.inl i)))).choose)
+    (fun i =>
+      (Finset.card_pos.1 (Nat.lt_of_lt_of_le (Nat.zero_lt_succ 2) (hL (.inl i)))).choose_spec)
+    fun j => Finset.sdiff_nonempty.2 fun h =>
+      (hL (.inr j)).not_gt
+        ((Finset.card_le_card h).trans_lt (Finset.card_image_le.trans_lt (by simp)))
 
 /-- Exact choosability `ch(K_{2, r}) = 3` (`4 ≤ r`) and `ch(K_{3, 3}) = 3`
 (`[ErdosRubinTaylor1979]`). -/
@@ -244,11 +186,10 @@ theorem bipCompleteGraph_two_four_and_three_three_exact :
     (∀ r : ℕ, 4 ≤ r → IsChoosable (completeBipartiteGraph (Fin 2) (Fin r)) 3 ∧
       ¬ IsChoosable (completeBipartiteGraph (Fin 2) (Fin r)) 2) ∧
     (IsChoosable (completeBipartiteGraph (Fin 3) (Fin 3)) 3 ∧
-      ¬ IsChoosable (completeBipartiteGraph (Fin 3) (Fin 3)) 2) := by
-  refine ⟨fun r hr => ⟨completeBipartiteGraph_two_isChoosable_three r, fun h2 => by
-      have := (bipCompleteGraph_isChoosable_iff_lt_pow 2 r).right.1 h2
-      omega⟩,
-    (bipCompleteGraph_isChoosable_iff_lt_pow 3 3).right.2 (by decide), ?_⟩
-  exact (erdos_rubin_taylor_choose_not_isChoosable 1).right
+      ¬ IsChoosable (completeBipartiteGraph (Fin 3) (Fin 3)) 2) :=
+  ⟨fun r hr => ⟨completeBipartiteGraph_two_isChoosable_three r,
+      fun h2 => hr.not_gt ((bipCompleteGraph_isChoosable_iff_lt_pow 2 r).2.1 h2)⟩,
+    (bipCompleteGraph_isChoosable_iff_lt_pow 3 3).2.2 (by decide),
+    (erdos_rubin_taylor_choose_not_isChoosable 1).2⟩
 
 end Cslib.Combinatorics.Choosability

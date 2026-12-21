@@ -96,30 +96,20 @@ theorem IsPerfect.chromaticNumber_eq_cliqueNum [Finite V] (hG : IsPerfect G) :
     G.chromaticNumber = G.cliqueNum := by
   have := Fintype.ofFinite V
   let e : G.induce ((Finset.univ : Finset V) : Set V) ≃g G :=
-    { toFun := Subtype.val
-      invFun := fun v => ⟨v, Finset.mem_univ v⟩
-      left_inv := fun _ => rfl
-      right_inv := fun _ => rfl
-      map_rel_iff' := Iff.rfl }
-  rw [← chromaticNumber_congr e, ← e.cliqueNum_eq]
-  exact hG Finset.univ
+    ⟨⟨Subtype.val, (⟨·, Finset.mem_univ _⟩), fun _ => rfl, fun _ => rfl⟩, Iff.rfl⟩
+  simpa only [chromaticNumber_congr e, e.cliqueNum_eq] using hG Finset.univ
 
 /-- Perfection is hereditary: every induced subgraph of a perfect graph is perfect. -/
 theorem IsPerfect.induce (hG : IsPerfect G) (s : Set V) : IsPerfect (G.induce s) := by
   intro T
   let S : Finset V := T.map ⟨Subtype.val, Subtype.val_injective⟩
-  let f : ↑(T : Set s) → ↑(S : Set V) :=
-    fun x => ⟨x.val.val, Finset.mem_map.mpr ⟨x.val, x.property, rfl⟩⟩
-  have hbij : Function.Bijective f :=
-    ⟨fun _ _ h => Subtype.ext (Subtype.ext (congrArg (Subtype.val : ↑(S : Set V) → V) h)),
-      fun y => by
-        obtain ⟨a, haT, ha⟩ := Finset.mem_map.mp y.property
-        exact ⟨⟨a, haT⟩, Subtype.ext ha⟩⟩
   let e : (G.induce s).induce (T : Set s) ≃g G.induce (S : Set V) :=
-    { toEquiv := Equiv.ofBijective f hbij
-      map_rel_iff' := Iff.rfl }
-  rw [chromaticNumber_congr e, e.cliqueNum_eq]
-  exact hG S
+    ⟨Equiv.ofBijective (fun x => ⟨x.val.val, Finset.mem_map.mpr ⟨x.val, x.property, rfl⟩⟩)
+      ⟨fun _ _ h => Subtype.ext (Subtype.ext (congrArg (Subtype.val : ↑(S : Set V) → V) h)),
+        fun ⟨_, hy⟩ =>
+          let ⟨a, haT, ha⟩ := Finset.mem_map.mp hy
+          ⟨⟨a, haT⟩, Subtype.ext ha⟩⟩, Iff.rfl⟩
+  simpa only [chromaticNumber_congr e, e.cliqueNum_eq] using hG S
 
 /-- Inducing the complement `Gᶜ` on `s` gives the complement of the induced subgraph
 `G.induce s`. -/
@@ -134,12 +124,12 @@ theorem card_le_indepNum_mul_of_colorable [Fintype V] {k : ℕ} (hc : G.Colorabl
     Fintype.card V ≤ G.indepNum * k := by
   classical
   obtain ⟨c⟩ := hc
-  have hfib (i : Fin k) : (Finset.univ.filter (c · = i)).card ≤ G.indepNum :=
-    IsIndepSet.card_le_indepNum fun _ hu _ hv _ hadj =>
-      c.valid hadj ((Finset.mem_filter.1 hu).2.trans (Finset.mem_filter.1 hv).2.symm)
   simpa only [Finset.card_univ, Fintype.card_fin, smul_eq_mul, Nat.mul_comm] using
-    (Finset.card_eq_sum_card_fiberwise (f := c) fun _ _ => Finset.mem_univ _).trans_le
-      (Finset.sum_le_card_nsmul Finset.univ _ G.indepNum fun i _ => hfib i)
+    (Finset.card_eq_sum_card_fiberwise (s := Finset.univ) (f := c)
+      fun _ _ => Finset.mem_univ _).trans_le <|
+      Finset.sum_le_card_nsmul Finset.univ _ G.indepNum fun _ _ =>
+        IsIndepSet.card_le_indepNum fun _ hu _ hv _ hadj =>
+          c.valid hadj ((Finset.mem_filter.1 hu).2.trans (Finset.mem_filter.1 hv).2.symm)
 
 end Perfect
 
@@ -182,9 +172,8 @@ instance [DecidableLT α] : DecidableRel (comparabilityGraph α).Adj :=
 /-- Inducing `comparabilityGraph α` on a subset `s` gives the comparability graph of `s`. -/
 @[simp]
 theorem induce_comparabilityGraph (s : Set α) :
-    (comparabilityGraph α).induce s = comparabilityGraph s := by
-  ext a b
-  rfl
+    (comparabilityGraph α).induce s = comparabilityGraph s :=
+  SimpleGraph.ext rfl
 
 /-- Inducing `(comparabilityGraph α)ᶜ` on `s` gives the complement of `comparabilityGraph s`. -/
 @[simp]
@@ -194,59 +183,43 @@ theorem induce_compl_comparabilityGraph (s : Set α) :
 
 /-- Cliques of the comparability graph are chains of the partial order. -/
 theorem isClique_comparabilityGraph_iff {s : Set α} :
-    (comparabilityGraph α).IsClique s ↔ IsChain (· ≤ ·) s := by
-  refine ⟨fun h a ha b hb hab => (comparabilityGraph_adj.mp (h ha hb hab)).imp le_of_lt le_of_lt,
-    fun h a ha b hb hab => comparabilityGraph_adj.mpr <|
-      (h ha hb hab).imp (fun hle => lt_of_le_of_ne hle hab)
-        (fun hle => lt_of_le_of_ne hle hab.symm)⟩
+    (comparabilityGraph α).IsClique s ↔ IsChain (· ≤ ·) s :=
+  ⟨fun h _ ha _ hb hab => (comparabilityGraph_adj.mp (h ha hb hab)).imp le_of_lt le_of_lt,
+    fun h _ ha _ hb hab => comparabilityGraph_adj.mpr <|
+      (h ha hb hab).imp (lt_of_le_of_ne · hab) (lt_of_le_of_ne · hab.symm)⟩
 
 /-- Independent sets of the comparability graph are antichains of the partial order. -/
 theorem isIndepSet_comparabilityGraph_iff {s : Set α} :
-    (comparabilityGraph α).IsIndepSet s ↔ IsAntichain (· ≤ ·) s := by
-  refine ⟨fun h a ha b hb hab hle =>
+    (comparabilityGraph α).IsIndepSet s ↔ IsAntichain (· ≤ ·) s :=
+  ⟨fun h _ ha _ hb hab hle =>
       h ha hb hab (comparabilityGraph_adj.mpr (.inl (lt_of_le_of_ne hle hab))),
-    fun h a ha b hb hab hadj => (comparabilityGraph_adj.mp hadj).elim
-      (fun hlt => h ha hb hab hlt.le) (fun hlt => h hb ha hab.symm hlt.le)⟩
+    fun h _ ha _ hb hab hadj => (comparabilityGraph_adj.mp hadj).elim
+      (h ha hb hab ·.le) (h hb ha hab.symm ·.le)⟩
+
+private theorem colorable_iff_exists_isIndepSet {V : Type*} {G : SimpleGraph V} {k : ℕ} :
+    G.Colorable k ↔ ∃ f : V → Fin k, ∀ i, G.IsIndepSet (f ⁻¹' {i}) :=
+  ⟨fun ⟨C⟩ => ⟨C, fun _ _ ha _ hb _ hadj => C.valid hadj (ha.trans hb.symm)⟩,
+    fun ⟨f, hf⟩ => ⟨Coloring.mk f fun {a _} hab heq => hf (f a) rfl heq.symm hab.ne hab⟩⟩
 
 /-- Proper `k`-colorings of `comparabilityGraph α` correspond to coverings by `k` antichains. -/
 theorem colorable_comparabilityGraph_iff {k : ℕ} :
     (comparabilityGraph α).Colorable k ↔
       ∃ f : α → Fin k, ∀ i, IsAntichain (· ≤ ·) (f ⁻¹' {i}) := by
-  constructor
-  · rintro ⟨C⟩
-    exact ⟨C, fun i a ha b hb hab hle =>
-      C.valid (comparabilityGraph_adj.mpr (.inl (lt_of_le_of_ne hle hab))) (ha.trans hb.symm)⟩
-  · rintro ⟨f, hf⟩
-    refine ⟨Coloring.mk f fun {a b} hab heq => (comparabilityGraph_adj.mp hab).elim ?_ ?_⟩
-    · exact fun h => hf (f a) rfl heq.symm h.ne h.le
-    · exact fun h => hf (f b) rfl heq h.ne h.le
+  simp only [colorable_iff_exists_isIndepSet, isIndepSet_comparabilityGraph_iff]
 
 /-- Proper `k`-colorings of `(comparabilityGraph α)ᶜ` correspond to coverings by `k` chains. -/
 theorem colorable_compl_comparabilityGraph_iff {k : ℕ} :
     (comparabilityGraph α)ᶜ.Colorable k ↔
       ∃ f : α → Fin k, ∀ i, IsChain (· ≤ ·) (f ⁻¹' {i}) := by
-  constructor
-  · rintro ⟨C⟩
-    refine ⟨C, fun i a ha b hb hab => ?_⟩
-    by_contra h
-    push Not at h
-    exact C.valid ⟨hab, fun hc => (comparabilityGraph_adj.mp hc).elim
-      (fun hlt => h.1 hlt.le) (fun hlt => h.2 hlt.le)⟩ (ha.trans hb.symm)
-  · rintro ⟨f, hf⟩
-    refine ⟨Coloring.mk f fun {a b} hab heq => ?_⟩
-    exact (hf (f a) rfl heq.symm hab.1).elim
-      (fun h => hab.2 (comparabilityGraph_adj.mpr (.inl (lt_of_le_of_ne h hab.1))))
-      (fun h => hab.2 (comparabilityGraph_adj.mpr (.inr (lt_of_le_of_ne h hab.1.symm))))
+  simp only [colorable_iff_exists_isIndepSet, isIndepSet_compl, isClique_comparabilityGraph_iff]
 
 /-- **Perfection of comparability graphs** (via Mirsky's theorem [Mirsky1971]; [Schrijver2003],
 Chapter 65, locator not verified against primary source): the comparability graph of any partial
 order `α` is perfect. -/
-theorem isPerfect_comparabilityGraph : IsPerfect (comparabilityGraph α) := by
-  rw [isPerfect_iff_forall_colorable]
-  intro S
-  rw [induce_comparabilityGraph, colorable_comparabilityGraph_iff, exists_antichain_coloring_iff]
-  intro C hC
-  exact (isClique_comparabilityGraph_iff.mpr hC).card_le_cliqueNum
+theorem isPerfect_comparabilityGraph : IsPerfect (comparabilityGraph α) :=
+  isPerfect_iff_forall_colorable.mpr fun _ => by
+    rw [induce_comparabilityGraph, colorable_comparabilityGraph_iff, exists_antichain_coloring_iff]
+    exact fun _ hC => (isClique_comparabilityGraph_iff.mpr hC).card_le_cliqueNum
 
 end Comparability
 

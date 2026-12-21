@@ -61,69 +61,53 @@ connected). -/
 
 theorem mem_graphBall_iff [Fintype V] (G : SimpleGraph V) (S : Finset V) (ℓ : ℕ) (v : V) :
     v ∈ G.graphBall S ℓ ↔ ∃ u ∈ S, G.edist u v ≤ ℓ := by
-  classical
-  simp only [graphBall, Finset.mem_filter, Finset.mem_univ, true_and]
+  simp [graphBall]
 
 theorem subset_graphBall [Fintype V] (G : SimpleGraph V) (S : Finset V) (ℓ : ℕ) :
-    S ⊆ G.graphBall S ℓ := by
-  intro v hv
-  rw [mem_graphBall_iff]
-  exact ⟨v, hv, by rw [G.edist_self]; exact bot_le⟩
+    S ⊆ G.graphBall S ℓ :=
+  fun v hv => (mem_graphBall_iff G S ℓ v).mpr ⟨v, hv, G.edist_self.trans_le bot_le⟩
 
 theorem graphBall_zero [Fintype V] (G : SimpleGraph V) (S : Finset V) :
     G.graphBall S 0 = S := by
   ext v
-  rw [mem_graphBall_iff]
-  constructor
-  · rintro ⟨u, hu, hle⟩
-    have h0 : G.edist u v = 0 := le_antisymm (by simpa only [Nat.cast_zero] using hle) bot_le
-    rw [G.edist_eq_zero_iff.mp h0] at hu
-    exact hu
-  · intro hv
-    exact ⟨v, hv, by rw [G.edist_self]; exact bot_le⟩
+  simp [mem_graphBall_iff, edist_eq_zero_iff]
 
 theorem graphBall_mono [Fintype V] (G : SimpleGraph V) {S T : Finset V} (hST : S ⊆ T)
     {a b : ℕ} (hab : a ≤ b) :
-    G.graphBall S a ⊆ G.graphBall T b := by
-  intro v hv
-  rw [mem_graphBall_iff] at hv ⊢
-  obtain ⟨u, hu, hle⟩ := hv
-  exact ⟨u, hST hu, hle.trans (Nat.cast_le.mpr hab)⟩
+    G.graphBall S a ⊆ G.graphBall T b :=
+  fun _ hv =>
+    let ⟨u, hu, hle⟩ := (mem_graphBall_iff ..).mp hv
+    (mem_graphBall_iff ..).mpr ⟨u, hST hu, hle.trans (Nat.cast_le.mpr hab)⟩
 
 theorem graphBall_graphBall_subset [Fintype V] (G : SimpleGraph V) (S : Finset V) (a b : ℕ) :
-    G.graphBall (G.graphBall S a) b ⊆ G.graphBall S (a + b) := by
-  intro v hv
-  rw [mem_graphBall_iff] at hv ⊢
-  obtain ⟨w, hw, hwv⟩ := hv
-  rw [mem_graphBall_iff] at hw
-  obtain ⟨u, hu, huw⟩ := hw
-  refine ⟨u, hu, ?_⟩
-  calc G.edist u v ≤ G.edist u w + G.edist w v := G.edist_triangle
-    _ ≤ (a : ℕ∞) + (b : ℕ∞) := add_le_add huw hwv
-    _ = ((a + b : ℕ) : ℕ∞) := by rw [Nat.cast_add]
+    G.graphBall (G.graphBall S a) b ⊆ G.graphBall S (a + b) :=
+  fun _ hv =>
+    let ⟨_, hw, hwv⟩ := (mem_graphBall_iff ..).mp hv
+    let ⟨u, hu, huw⟩ := (mem_graphBall_iff ..).mp hw
+    (mem_graphBall_iff ..).mpr ⟨u, hu,
+      G.edist_triangle.trans ((add_le_add huw hwv).trans_eq (Nat.cast_add a b).symm)⟩
+
+private theorem forall_mem_product {X Y : Finset V} {P : V → V → Prop} :
+    (∀ p ∈ X ×ˢ Y, P p.1 p.2) ↔ ∀ u ∈ X, ∀ v ∈ Y, P u v :=
+  ⟨fun h u hu v hv => h (u, v) (Finset.mem_product.mpr ⟨hu, hv⟩),
+    fun h _ hp => h _ (Finset.mem_product.mp hp).1 _ (Finset.mem_product.mp hp).2⟩
 
 theorem le_setEdist_iff (G : SimpleGraph V) (X Y : Finset V) (d : ℕ∞) :
-    d ≤ G.setEdist X Y ↔ ∀ u ∈ X, ∀ v ∈ Y, d ≤ G.edist u v := by
-  simp only [setEdist, Finset.le_inf_iff, Finset.mem_product, Prod.forall]
-  exact ⟨fun h u hu v hv => h u v ⟨hu, hv⟩, fun h u v ⟨hu, hv⟩ => h u hu v hv⟩
+    d ≤ G.setEdist X Y ↔ ∀ u ∈ X, ∀ v ∈ Y, d ≤ G.edist u v :=
+  (Finset.le_inf_iff (f := fun p : V × V => G.edist p.1 p.2)).trans
+    (forall_mem_product (P := (d ≤ G.edist · ·)))
 
 theorem lt_setEdist_iff (G : SimpleGraph V) (X Y : Finset V) (d : ℕ) :
-    (d : ℕ∞) < G.setEdist X Y ↔ ∀ u ∈ X, ∀ v ∈ Y, (d : ℕ∞) < G.edist u v := by
-  rw [setEdist, Finset.lt_inf_iff (ENat.natCast_lt_top d)]
-  simp only [Finset.mem_product, Prod.forall]
-  exact ⟨fun h u hu v hv => h u v ⟨hu, hv⟩, fun h u v ⟨hu, hv⟩ => h u hu v hv⟩
+    (d : ℕ∞) < G.setEdist X Y ↔ ∀ u ∈ X, ∀ v ∈ Y, (d : ℕ∞) < G.edist u v :=
+  (Finset.lt_inf_iff (ENat.natCast_lt_top d)).trans
+    (forall_mem_product (P := ((d : ℕ∞) < G.edist · ·)))
 
 theorem setEdist_comm (G : SimpleGraph V) (X Y : Finset V) :
-    G.setEdist X Y = G.setEdist Y X := by
-  refine le_antisymm ?_ ?_
-  · rw [le_setEdist_iff]
-    intro v hv u hu
-    rw [G.edist_comm]
-    exact (le_setEdist_iff G X Y (G.setEdist X Y)).mp le_rfl u hu v hv
-  · rw [le_setEdist_iff]
-    intro u hu v hv
-    rw [G.edist_comm]
-    exact (le_setEdist_iff G Y X (G.setEdist Y X)).mp le_rfl v hv u hu
+    G.setEdist X Y = G.setEdist Y X :=
+  have h (A B : Finset V) : G.setEdist A B ≤ G.setEdist B A :=
+    (le_setEdist_iff ..).mpr fun v hv u hu =>
+      ((le_setEdist_iff ..).mp le_rfl u hu v hv).trans_eq G.edist_comm
+  le_antisymm (h X Y) (h Y X)
 
 theorem setEdist_le_of_mem (G : SimpleGraph V) {X Y : Finset V} {u v : V}
     (hu : u ∈ X) (hv : v ∈ Y) :
@@ -135,52 +119,35 @@ then every point of `Y` is at extended graph distance at least `ℓ + 1 - r` fro
 theorem le_setEdist_of_not_subset_graphBall [Fintype V] (G : SimpleGraph V) {X Y : Finset V}
     {ℓ r : ℕ} (hnot : ¬ Y ⊆ G.graphBall X ℓ) (hdiam : ∀ u ∈ Y, ∀ v ∈ Y, G.edist u v ≤ r) :
     ((ℓ + 1 - r : ℕ) : ℕ∞) ≤ G.setEdist X Y := by
-  obtain ⟨v_out, hv_mem, hv_notB⟩ := Finset.not_subset.mp hnot
-  refine (le_setEdist_iff G X Y _).mpr fun x hx w hw => ?_
-  have hgt : (ℓ : ℕ∞) < G.edist x v_out := lt_of_not_ge fun hle =>
-    hv_notB ((mem_graphBall_iff G X ℓ v_out).mpr ⟨x, hx, hle⟩)
-  have hlt' := hgt.trans_le <|
-    G.edist_triangle.trans (add_le_add le_rfl (hdiam w hw v_out hv_mem))
-  cases hxw : G.edist x w with
-  | top => exact le_top
-  | coe m =>
-    rw [hxw] at hlt'
-    have hm : ℓ < m + r := by exact_mod_cast hlt'
-    exact_mod_cast (by omega : ℓ + 1 - r ≤ m)
+  obtain ⟨v, hv, hvB⟩ := Finset.not_subset.mp hnot
+  refine (le_setEdist_iff ..).mpr fun x hx w hw => ?_
+  have hlt := (lt_of_not_ge fun h => hvB ((mem_graphBall_iff ..).mpr ⟨x, hx, h⟩)).trans_le <|
+    G.edist_triangle.trans (add_le_add le_rfl (hdiam w hw v hv))
+  exact ENat.natCast_sub (ℓ + 1) r ▸ tsub_le_iff_right.mpr
+    ((Nat.cast_add (R := ℕ∞) ℓ 1).symm ▸ Order.add_one_le_of_lt hlt)
 
 theorem setEdist_eq_zero_of_not_disjoint (G : SimpleGraph V) {X Y : Finset V}
     (h : ¬ Disjoint X Y) :
-    G.setEdist X Y = 0 := by
-  rw [Finset.not_disjoint_iff] at h
-  obtain ⟨u, huX, huY⟩ := h
-  refine le_antisymm ?_ bot_le
-  calc G.setEdist X Y ≤ G.edist u u := setEdist_le_of_mem G huX huY
-    _ = 0 := G.edist_self
+    G.setEdist X Y = 0 :=
+  let ⟨_, huX, huY⟩ := Finset.not_disjoint_iff.mp h
+  le_antisymm ((setEdist_le_of_mem G huX huY).trans_eq G.edist_self) bot_le
 
 theorem disjoint_of_zero_lt_setEdist (G : SimpleGraph V) {X Y : Finset V}
     (h : 0 < G.setEdist X Y) :
-    Disjoint X Y := by
-  by_contra hnd
-  rw [setEdist_eq_zero_of_not_disjoint G hnd] at h
-  exact lt_irrefl _ h
+    Disjoint X Y :=
+  by_contra fun hnd => h.ne' (setEdist_eq_zero_of_not_disjoint G hnd)
 
 /-- If the graph distance between `X` and `Y` strictly exceeds `a + b`, then the closed `a`-ball
 around `X` and closed `b`-ball around `Y` are disjoint. -/
 theorem disjoint_graphBall_of_lt_setEdist [Fintype V] (G : SimpleGraph V) {X Y : Finset V}
     {a b : ℕ} (h : ((a + b : ℕ) : ℕ∞) < G.setEdist X Y) :
     Disjoint (G.graphBall X a) (G.graphBall Y b) := by
-  rw [Finset.disjoint_left]
-  intro w hwX hwY
-  rw [mem_graphBall_iff] at hwX hwY
-  obtain ⟨u, hu, huw⟩ := hwX
-  obtain ⟨v, hv, hvw⟩ := hwY
-  have hlt : ((a + b : ℕ) : ℕ∞) < G.edist u v := (lt_setEdist_iff G X Y (a + b)).mp h u hu v hv
-  have hle : G.edist u v ≤ ((a + b : ℕ) : ℕ∞) := by
-    calc G.edist u v ≤ G.edist u w + G.edist w v := G.edist_triangle
-      _ = G.edist u w + G.edist v w := by rw [G.edist_comm (u := w) (v := v)]
-      _ ≤ (a : ℕ∞) + (b : ℕ∞) := add_le_add huw hvw
-      _ = ((a + b : ℕ) : ℕ∞) := by rw [Nat.cast_add]
-  exact not_lt_of_ge hle hlt
+  refine Finset.disjoint_left.mpr fun w hwX hwY => ?_
+  obtain ⟨u, hu, huw⟩ := (mem_graphBall_iff ..).mp hwX
+  obtain ⟨v, hv, hvw⟩ := (mem_graphBall_iff ..).mp hwY
+  exact not_lt_of_ge (G.edist_triangle.trans <|
+    (add_le_add huw (G.edist_comm.trans_le hvw)).trans_eq (Nat.cast_add a b).symm)
+    ((lt_setEdist_iff ..).mp h u hu v hv)
 
 /-- In a graph of maximum degree at most `Δ`, the closed `ℓ`-ball around `S` has at most
 `|S| * (Δ + 1) ^ ℓ` vertices. -/
@@ -188,19 +155,11 @@ theorem card_graphBall_le [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj] {
     (hΔ : ∀ v, G.degree v ≤ Δ) (S : Finset V) (ℓ : ℕ) :
     (G.graphBall S ℓ).card ≤ S.card * (Δ + 1) ^ ℓ := by
   classical
-  have hsub : G.graphBall S ℓ ⊆
-      S.biUnion (fun u => Finset.univ.filter (fun v => G.edist u v ≤ ℓ)) := by
-    intro v hv
-    rw [mem_graphBall_iff] at hv
-    obtain ⟨u, hu, hle⟩ := hv
+  refine ((Finset.card_le_card (t := S.biUnion fun u => {v | G.edist u v ≤ ℓ}) fun v hv => ?_).trans
+    Finset.card_biUnion_le).trans ?_
+  · obtain ⟨u, hu, hle⟩ := (mem_graphBall_iff ..).mp hv
     exact Finset.mem_biUnion.mpr ⟨u, hu, Finset.mem_filter.mpr ⟨Finset.mem_univ v, hle⟩⟩
-  calc (G.graphBall S ℓ).card
-      ≤ (S.biUnion (fun u => Finset.univ.filter (fun v => G.edist u v ≤ ℓ))).card :=
-        Finset.card_le_card hsub
-    _ ≤ ∑ u ∈ S, (Finset.univ.filter (fun v => G.edist u v ≤ ℓ)).card :=
-        Finset.card_biUnion_le
-    _ ≤ ∑ _u ∈ S, (Δ + 1) ^ ℓ :=
-        Finset.sum_le_sum fun u _ => G.card_edist_le_le hΔ u ℓ
-    _ = S.card * (Δ + 1) ^ ℓ := by rw [Finset.sum_const, smul_eq_mul]
+  · simpa only [smul_eq_mul] using
+      Finset.sum_le_card_nsmul S _ ((Δ + 1) ^ ℓ) fun u _ => G.card_edist_le_le hΔ u ℓ
 
 end SimpleGraph

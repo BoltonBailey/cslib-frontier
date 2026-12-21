@@ -8,11 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TutteBerge
-import CslibFrontier.Foundations.Data.Finset.CardCover
-import CslibFrontier.Foundations.Data.Finset.Involution
-import CslibFrontier.Foundations.Data.Nat.Card
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.Fintype.Card
 
 /-!
 # `7/8` vertex-coverage matchings in `3`-regular simple graphs
@@ -37,6 +33,24 @@ namespace SimpleGraph
 
 open Cslib.ForMathlib.SimpleGraph (exists_isMatching_ncard_verts_add_ncard_oddComponents_eq)
 
+private theorem sum_adj_even_and_le {V : Type*} (H : SimpleGraph V)
+    [DecidableRel H.Adj] (A : Finset V) :
+    Even (∑ v ∈ A, ∑ w ∈ A, if H.Adj v w then 1 else 0) ∧
+      (∑ v ∈ A, ∑ w ∈ A, if H.Adj v w then 1 else 0) ≤ A.card * (A.card - 1) := by
+  classical
+  induction A using Finset.induction with
+  | empty => simp
+  | insert a s ha ih =>
+    simp only [Finset.sum_insert ha, H.loopless.irrefl, ↓reduceIte, zero_add,
+      Finset.sum_add_distrib, Finset.card_insert_of_notMem ha, Nat.add_sub_cancel]
+    rw [Finset.sum_congr rfl fun _ _ => if_congr (H.adj_comm _ _) rfl rfl,
+      ← add_assoc, ← two_mul]
+    have hle : ∑ x ∈ s, (if H.Adj x a then 1 else 0) ≤ s.card :=
+      Finset.card_filter (H.Adj · a) s ▸ Finset.card_filter_le s _
+    have hbound : 2 * s.card + s.card * (s.card - 1) = (s.card + 1) * s.card :=
+      Nat.casesOn s.card rfl fun n => by simp [Nat.add_mul, Nat.mul_add]; omega
+    exact ⟨(even_two_mul _).add ih.1, by omega⟩
+
 /-- **Every finite `3`-regular simple graph has a matching covering at least `7/8` of its
 vertices.** In the Tutte–Berge maximizer `U`, every odd component `C` of `G - U` has an odd number
 `b_C`
@@ -53,108 +67,54 @@ theorem exists_isMatching_mul_eight_ge {V : Type*} [Finite V] (H : SimpleGraph V
   set OddC := G'.oddComponents
   have := Fintype.ofFinite OddC
   let Ufin : Finset V := U.toFinset
-  have hUcard : Ufin.card = U.ncard := (Set.ncard_eq_toFinset_card' U).symm
   let S (c : OddC) : Finset V := (Subtype.val '' c.val.supp).toFinset
-  have hScard (c : OddC) : (S c).card = c.val.supp.ncard := by
-    rw [← Set.ncard_eq_toFinset_card', Set.ncard_image_of_injective _ Subtype.val_injective]
-  have hSodd (c : OddC) : Odd (S c).card := by
-    rw [hScard]
-    exact c.property
-  have hS_notU (c : OddC) {v : V} (hv : v ∈ S c) : v ∉ U := by
-    simp only [S, Set.mem_toFinset, Set.mem_image] at hv
-    obtain ⟨x, -, rfl⟩ := hv
-    exact x.property.2
+  have hS_mem (c : OddC) (v : V) :
+      v ∈ S c ↔ ∃ hv : v ∉ U, G'.connectedComponentMk ⟨v, trivial, hv⟩ = c.val := by
+    simp only [S, Set.mem_toFinset, Set.mem_image, ConnectedComponent.mem_supp_iff]
+    exact ⟨fun ⟨x, hx, hxv⟩ => hxv ▸ ⟨x.property.2, hx⟩,
+      fun ⟨hv, hc⟩ => ⟨⟨v, trivial, hv⟩, hc, rfl⟩⟩
   have hS_disj_U (c : OddC) : Disjoint (S c) Ufin :=
-    Finset.disjoint_left.mpr fun v hv hvU => hS_notU c hv (Set.mem_toFinset.mp hvU)
-  have hS_pairwise : Set.Pairwise (Set.univ : Set OddC) fun c₁ c₂ => Disjoint (S c₁) (S c₂) := by
-    intro c₁ _ c₂ _ hne
-    refine Finset.disjoint_left.mpr fun v hv₁ hv₂ => hne ?_
-    simp only [S, Set.mem_toFinset, Set.mem_image] at hv₁ hv₂
-    obtain ⟨x₁, hx₁, hxv₁⟩ := hv₁
-    obtain ⟨x₂, hx₂, hxv₂⟩ := hv₂
-    have hx : x₁ = x₂ := Subtype.ext (hxv₁.trans hxv₂.symm)
-    exact Subtype.ext (ConnectedComponent.eq_of_common_vertex hx₁ (hx ▸ hx₂))
-  have hS_closed (c : OddC) {v w : V} (hv : v ∈ S c) (hw : w ∉ U) (hadj : H.Adj v w) :
-      w ∈ S c := by
-    simp only [S, Set.mem_toFinset, Set.mem_image] at hv ⊢
-    obtain ⟨x, hx, rfl⟩ := hv
-    refine ⟨⟨w, trivial, hw⟩, ?_, rfl⟩
-    rw [ConnectedComponent.mem_supp_iff] at hx ⊢
-    rw [← hx]
-    exact (ConnectedComponent.connectedComponentMk_eq_of_adj
-      (Subgraph.Adj.coe
-        (Subgraph.deleteVerts_adj.mpr ⟨trivial, x.property.2, trivial, hw, hadj⟩))).symm
-  have h3fin (v : V) : (H.neighborFinset v).card = 3 := by
-    have := h3 v
-    rwa [← H.coe_neighborFinset v, Set.ncard_coe_finset] at this
-  let intPairs (c : OddC) : Finset (V × V) :=
-    (S c ×ˢ S c).filter fun p => H.Adj p.1 p.2
-  let cutPairs (c : OddC) : Finset (V × V) :=
-    (S c ×ˢ Ufin).filter fun p => H.Adj p.1 p.2
-  have hdeg_sum (c : OddC) : 3 * (S c).card = (intPairs c).card + (cutPairs c).card := by
-    have hpart : intPairs c ∪ cutPairs c =
-        (S c).biUnion fun v => (H.neighborFinset v).map
-          ⟨fun w => (v, w), fun _ _ h => Prod.mk.inj h |>.2⟩ := by
-      ext ⟨v, w⟩
-      simp only [intPairs, cutPairs, Finset.mem_union, Finset.mem_filter, Finset.mem_product,
-        Finset.mem_biUnion, Finset.mem_map, mem_neighborFinset]
-      constructor
-      · rintro (⟨⟨hv, _⟩, hadj⟩ | ⟨⟨hv, _⟩, hadj⟩) <;> exact ⟨v, hv, w, hadj, rfl⟩
-      · rintro ⟨v', hv', w', hadj, hpair⟩
-        change (v', w') = (v, w) at hpair
-        obtain ⟨rfl, rfl⟩ := Prod.mk.inj hpair
-        by_cases hwU : w' ∈ U
-        · exact Or.inr ⟨⟨hv', Set.mem_toFinset.mpr hwU⟩, hadj⟩
-        · exact Or.inl ⟨⟨hv', hS_closed c hv' hwU hadj⟩, hadj⟩
-    rw [← Finset.card_union_of_disjoint (Finset.disjoint_filter_filter
-      (Finset.disjoint_product.2 (Or.inr (hS_disj_U c)))), hpart, Finset.card_biUnion]
-    · simp only [Finset.card_map, h3fin, Finset.sum_const, smul_eq_mul, mul_comm]
-    · intro v₁ _ v₂ _ hne
-      refine Finset.disjoint_left.mpr fun p hp₁ hp₂ => hne ?_
-      simp only [Finset.mem_map] at hp₁ hp₂
-      obtain ⟨w₁, -, rfl⟩ := hp₁
-      obtain ⟨w₂, -, heq⟩ := hp₂
-      exact (Prod.mk.inj heq).1.symm
-  have hint_even (c : OddC) : Even (intPairs c).card := by
-    refine Finset.even_card_of_involution Prod.swap ?_ (fun p _ => Prod.swap_swap p) ?_
-    · rintro ⟨v, w⟩ hp
-      simp only [intPairs, Finset.mem_filter, Finset.mem_product] at hp ⊢
-      exact ⟨⟨hp.1.2, hp.1.1⟩, hp.2.symm⟩
-    · rintro ⟨v, w⟩ hp heq
-      simp only [intPairs, Finset.mem_filter] at hp
-      exact hp.2.ne (congrArg Prod.snd heq)
-  have hint_le (c : OddC) : (intPairs c).card ≤ (S c).card * (S c).card - (S c).card := by
-    have hsub : intPairs c ⊆ (S c).offDiag := fun p hp => by
-      simp only [intPairs, Finset.mem_filter, Finset.mem_product, Finset.mem_offDiag] at hp ⊢
-      exact ⟨hp.1.1, hp.1.2, hp.2.ne⟩
-    exact (Finset.card_le_card hsub).trans_eq (Finset.offDiag_card (S c))
-  -- Each odd component pays `8` in vertices plus three times its cut edges: the cut size is odd,
-  -- and a single cut edge forces `3 |C| - 1 ≤ |C| (|C| - 1)`, so `|C| ≥ 5`.
-  have hpt (c : OddC) : 8 ≤ (S c).card + 3 • (cutPairs c).card := by
-    rw [smul_eq_mul]
-    obtain ⟨k, hk⟩ := hSodd c
-    obtain ⟨m, hm⟩ := hint_even c
-    have hsum := hdeg_sum c
-    have hle := hint_le c
+    Finset.disjoint_left.mpr fun v hv hvU => ((hS_mem c v).mp hv).1 (Set.mem_toFinset.mp hvU)
+  have hS_disj : ((Finset.univ : Finset OddC) : Set OddC).PairwiseDisjoint S :=
+    fun c₁ _ c₂ _ hne => Finset.disjoint_left.mpr fun v hv₁ hv₂ =>
+      hne <| Subtype.ext <| ((hS_mem c₁ v).mp hv₁).2.symm.trans ((hS_mem c₂ v).mp hv₂).2
+  have hdeg_v (v : V) : (∑ w : V, if H.Adj v w then 1 else 0) = 3 := by
+    simpa only [← Finset.card_filter, ← Set.ncard_coe_finset, Finset.coe_filter,
+      Finset.mem_univ, true_and, neighborSet] using h3 v
+  let cut (c : OddC) : ℕ := ∑ v ∈ S c, ∑ u ∈ Ufin, if H.Adj v u then 1 else 0
+  have hpt (c : OddC) : 8 ≤ (S c).card + 3 • cut c := by
+    have hsum : 3 * (S c).card =
+        (∑ v ∈ S c, ∑ w ∈ S c, if H.Adj v w then 1 else 0) + cut c := by
+      rw [← Finset.sum_add_distrib, mul_comm, ← smul_eq_mul, ← Finset.sum_const]
+      refine Finset.sum_congr rfl fun v hv => ?_
+      rw [← Finset.sum_union (hS_disj_U c), ← hdeg_v v]
+      refine (Finset.sum_subset (Finset.subset_univ _) fun w _ hw =>
+        ite_eq_right_iff.mpr fun hadj => ?_).symm
+      simp only [Finset.mem_union, Ufin, Set.mem_toFinset, not_or] at hw
+      let ⟨hvU, hvc⟩ := (hS_mem c v).mp hv
+      exact (hw.1 <| (hS_mem c w).mpr ⟨hw.2, (ConnectedComponent.connectedComponentMk_eq_of_adj
+        (Subgraph.Adj.coe (Subgraph.deleteVerts_adj.mpr
+          ⟨trivial, hvU, trivial, hw.2, hadj⟩))).symm.trans hvc⟩).elim
+    obtain ⟨k, hk⟩ : Odd (S c).card := by
+      rw [← Set.ncard_eq_toFinset_card', Set.ncard_image_of_injective _ Subtype.val_injective]
+      exact c.property
+    obtain ⟨⟨m, hm⟩, hle⟩ := sum_adj_even_and_le H (S c)
     rw [hk] at hsum hle
-    rcases k with _ | _ | k <;> omega
-  have hcut_tot : ∑ c : OddC, (cutPairs c).card ≤ 3 * U.ncard := by
-    have hbi_disj : ((Finset.univ : Finset OddC) : Set OddC).PairwiseDisjoint cutPairs :=
-      fun c₁ _ c₂ _ hne => Finset.disjoint_filter_filter
-        (Finset.disjoint_product.2 (Or.inl (hS_pairwise trivial trivial hne)))
-    rw [← Finset.card_biUnion hbi_disj, ← hUcard]
-    refine (Finset.card_le_card_mul_of_forall_exists (t := Ufin)
-      (fun u => (H.neighborFinset u).map ⟨fun v => (v, u), fun _ _ h => (Prod.mk.inj h).1⟩)
-      (fun ⟨v, u⟩ hp => by
-        simp only [Finset.mem_biUnion, Finset.mem_univ, true_and, cutPairs, Finset.mem_filter,
-          Finset.mem_product] at hp
-        obtain ⟨c, ⟨_, hu⟩, hadj⟩ := hp
-        exact ⟨u, hu, Finset.mem_map.2 ⟨v, (mem_neighborFinset ..).2 hadj.symm, rfl⟩⟩)
-      fun u _ => by simp [h3fin]).trans_eq (Nat.mul_comm _ _)
+    rcases k with _ | _ | k <;> simp only [smul_eq_mul] <;> omega
+  have hcut_tot : ∑ c : OddC, cut c ≤ 3 * U.ncard := by
+    calc ∑ c : OddC, cut c
+        = ∑ v ∈ Finset.univ.biUnion S, ∑ u ∈ Ufin, if H.Adj v u then 1 else 0 :=
+          (Finset.sum_biUnion hS_disj).symm
+      _ ≤ ∑ v : V, ∑ u ∈ Ufin, if H.Adj v u then 1 else 0 :=
+          Finset.sum_le_univ_sum_of_nonneg fun _ => Nat.zero_le _
+      _ = ∑ u ∈ Ufin, 3 := Finset.sum_comm.trans <| Finset.sum_congr rfl fun u _ =>
+          (Finset.sum_congr rfl fun _ _ => if_congr (H.adj_comm _ _) rfl rfl).trans (hdeg_v u)
+      _ = 3 * U.ncard := by
+        rw [Finset.sum_const, smul_eq_mul, mul_comm, ← Set.ncard_eq_toFinset_card']
   have hvert_tot : U.ncard + ∑ c : OddC, (S c).card ≤ Nat.card V := by
-    rw [← hUcard, ← Finset.card_biUnion fun c₁ _ c₂ _ hne => hS_pairwise trivial trivial hne,
-      ← Finset.card_union_of_disjoint ((Finset.disjoint_biUnion_right _ _ _).2 fun c _ =>
-        (hS_disj_U c).symm), Nat.card_eq_fintype_card]
+    rw [Set.ncard_eq_toFinset_card', ← Finset.card_biUnion hS_disj, ← Finset.card_union_of_disjoint
+      ((Finset.disjoint_biUnion_right _ _ _).2 fun c _ => (hS_disj_U c).symm),
+      Nat.card_eq_fintype_card]
     exact Finset.card_le_univ _
   have hq := Finset.card_nsmul_le_sum Finset.univ _ 8 fun c _ => hpt c
   rw [Finset.card_univ, ← Nat.card_eq_fintype_card, Nat.card_coe_set_eq, Finset.sum_add_distrib,

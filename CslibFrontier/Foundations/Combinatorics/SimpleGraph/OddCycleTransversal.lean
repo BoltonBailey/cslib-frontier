@@ -12,8 +12,6 @@ public import Mathlib.Combinatorics.SimpleGraph.Bipartite
 public import Mathlib.Data.Finset.Card
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.Connected
 import Mathlib.Combinatorics.SimpleGraph.Coloring.Constructions
-import Mathlib.Combinatorics.SimpleGraph.Walk.Maps
-import Mathlib.Combinatorics.SimpleGraph.Walk.Operations
 
 /-!
 # Odd cycle transversals and the compression lemma
@@ -129,28 +127,25 @@ theorem isOddCycleTransversal_iff_forall_odd_walk :
   constructor
   · rintro ⟨C⟩ u p hodd
     by_contra! hp
-    let c : (G.induce Sᶜ).Coloring Bool := recolorOfEquiv _ finTwoEquiv C
-    have hodd' : Odd (p.induce Sᶜ hp).length := by simpa only [Walk.length_induce] using hodd
-    exact iff_not_self ((c.odd_length_iff_not_congr (p.induce Sᶜ hp)).mp hodd').symm
+    exact iff_not_self (((recolorOfEquiv _ finTwoEquiv C).odd_length_iff_not_congr
+      (p.induce Sᶜ hp)).mp (by simpa only [Walk.length_induce] using hodd)).symm
   · intro h
     rw [IsOddCycleTransversal, isBipartite_iff_forall_walk_even_length]
-    intro u p
-    by_contra hp
+    refine fun u p => by_contra fun hp => ?_
     obtain ⟨_, hx, hxS⟩ := h _ (p.map (Embedding.induce Sᶜ).toHom)
       ((Walk.length_map _ p).symm ▸ Nat.not_even_iff_odd.mp hp)
     exact p.mem_of_mem_support_map_induce hx hxS
 
 theorem IsOddCycleTransversal.mono (h : IsOddCycleTransversal G S) (hST : S ⊆ T) :
-    IsOddCycleTransversal G T := by
-  rw [isOddCycleTransversal_iff_exists_bool] at h ⊢
-  obtain ⟨c, hc⟩ := h
-  exact ⟨c, fun u v huv hu hv => hc huv (fun h => hu (hST h)) fun h => hv (hST h)⟩
+    IsOddCycleTransversal G T :=
+  let ⟨c, hc⟩ := isOddCycleTransversal_iff_exists_bool.mp h
+  isOddCycleTransversal_iff_exists_bool.mpr
+    ⟨c, fun _ _ huv hu hv => hc huv (mt (@hST _) hu) (mt (@hST _) hv)⟩
 
 theorem IsOddCycleTransversal.anti {H : SimpleGraph V} (h : IsOddCycleTransversal G S)
-    (hHG : H ≤ G) : IsOddCycleTransversal H S := by
-  rw [isOddCycleTransversal_iff_exists_bool] at h ⊢
-  obtain ⟨c, hc⟩ := h
-  exact ⟨c, fun u v huv => hc (hHG huv)⟩
+    (hHG : H ≤ G) : IsOddCycleTransversal H S :=
+  let ⟨c, hc⟩ := isOddCycleTransversal_iff_exists_bool.mp h
+  isOddCycleTransversal_iff_exists_bool.mpr ⟨c, fun _ _ huv => hc (hHG huv)⟩
 
 theorem isOddCycleTransversal_univ : IsOddCycleTransversal G Set.univ :=
   isOddCycleTransversal_iff_exists_bool.mpr ⟨fun _ => false, fun _ _ _ hu => (hu trivial).elim⟩
@@ -193,24 +188,17 @@ theorem isSeparator_of_proper {W : Set V} {c₀ c σ : V → Bool}
     (hc : ∀ ⦃u v⦄, G.Adj u v → u ∉ S → v ∉ S → c u ≠ c v)
     (hσ : ∀ w ∈ W, w ∉ S → σ w = c w) :
     IsSeparator G (keepTerminals G W (S ∩ W) σ c₀) (flipTerminals G W (S ∩ W) σ c₀) (W ∪ S) := by
-  refine isSeparator_of_forall_adj (fun v => c v == c₀ v) (fun u v huv hu hv => ?_) ?_ ?_
-  · simp only [Set.mem_union, not_or] at hu hv
-    rw [Bool.eq_not_iff.mpr (hc huv hu.2 hv.2), Bool.eq_not_iff.mpr (hc₀ huv hu.1 hv.1)]
-    cases c v <;> cases c₀ v <;> rfl
-  · rintro a ⟨-, w, hw, hwD, hwa, hne⟩ ha
-    simp only [Set.mem_union, not_or] at ha
-    have hwS : w ∉ S := fun h => hwD ⟨h, hw⟩
-    have h1 := hc hwa hwS ha.2
-    rw [hσ w hw hwS] at hne
-    revert h1 hne
-    cases c w <;> cases c a <;> cases c₀ a <;> decide
-  · rintro b ⟨-, w, hw, hwD, hwb, heq⟩ hb
-    simp only [Set.mem_union, not_or] at hb
-    have hwS : w ∉ S := fun h => hwD ⟨h, hw⟩
-    have h1 := hc hwb hwS hb.2
-    rw [hσ w hw hwS] at heq
-    revert h1 heq
-    cases c w <;> cases c b <;> cases c₀ b <;> decide
+  have hneq {a w} (hw : w ∈ W) (hwD : w ∉ S ∩ W) (hwa : G.Adj w a) (ha : a ∉ W ∪ S) :
+      c a ≠ σ w :=
+    hσ w hw (fun h => hwD ⟨h, hw⟩) ▸ (hc hwa (fun h => hwD ⟨h, hw⟩) (fun h => ha (Or.inr h))).symm
+  exact isSeparator_of_forall_adj (fun v => c v == c₀ v)
+    (fun u v huv hu hv => by
+      rw [Bool.eq_not_iff.mpr (hc huv (fun h => hu (Or.inr h)) (fun h => hv (Or.inr h))),
+        Bool.eq_not_iff.mpr (hc₀ huv (fun h => hu (Or.inl h)) (fun h => hv (Or.inl h)))]
+      cases c v <;> cases c₀ v <;> rfl)
+    (fun _ ⟨_, _, hw, hwD, hwa, hne⟩ ha => by
+      simp [Bool.eq_not_iff.mpr (hneq hw hwD hwa ha), Bool.eq_not_iff.mpr hne.symm])
+    fun _ ⟨_, _, hw, hwD, hwb, heq⟩ hb => beq_eq_false_iff_ne.mpr (heq ▸ hneq hw hwD hwb hb)
 
 /-- **Compression lemma, separator to solution.** Let `c₀` be proper off `W`, let `σ` be proper on
 `W \ D`, and let `side` be constant along the edges of `G - (W ∪ X)`, true on the keep terminals
@@ -225,26 +213,21 @@ theorem proper_of_side {W D X : Set V} {c₀ σ side c : V → Bool}
     (hflip : ∀ v ∈ flipTerminals G W D σ c₀, v ∉ X → side v = false)
     (hcW : ∀ v ∈ W, c v = σ v) (hcW' : ∀ v ∉ W, c v = (c₀ v == side v)) :
     ∀ ⦃u v⦄, G.Adj u v → u ∉ D ∪ X → v ∉ D ∪ X → c u ≠ c v := by
-  -- One endpoint in `W`, the other outside.
   have hmixed {u v} (huv : G.Adj u v) (hu : u ∈ W) (hv : v ∉ W) (huD : u ∉ D) (hvX : v ∉ X) :
       c u ≠ c v := by
     rw [hcW u hu, hcW' v hv]
     by_cases h : σ u = c₀ v
-    · rw [hflip v ⟨hv, u, hu, huD, huv, h⟩ hvX, h]
-      cases c₀ v <;> decide
-    · rw [hkeep v ⟨hv, u, hu, huD, huv, h⟩ hvX]
-      simpa using h
+    · simp [hflip v ⟨hv, u, hu, huD, huv, h⟩ hvX, h]
+    · simp [hkeep v ⟨hv, u, hu, huD, huv, h⟩ hvX, h]
   intro u v huv hu hv
   simp only [Set.mem_union, not_or] at hu hv
   by_cases huW : u ∈ W <;> by_cases hvW : v ∈ W
-  · rw [hcW u huW, hcW v hvW]
-    exact hσ huv huW hvW hu.1 hv.1
+  · exact hcW u huW ▸ hcW v hvW ▸ hσ huv huW hvW hu.1 hv.1
   · exact hmixed huv huW hvW hu.1 hv.2
   · exact (hmixed huv.symm hvW huW hv.1 hu.2).symm
-  · rw [hcW' u huW, hcW' v hvW, hside huv huW hvW hu.2 hv.2]
-    have h := hc₀ huv huW hvW
-    revert h
-    cases c₀ u <;> cases c₀ v <;> cases side v <;> decide
+  · rw [hcW' u huW, hcW' v hvW, hside huv huW hvW hu.2 hv.2,
+      Bool.eq_not_iff.mpr (hc₀ huv huW hvW)]
+    cases c₀ v <;> cases side v <;> decide
 
 /-- The canonical side labelling of a separator: reachability from the keep terminals in
 `G - (W ∪ X)`. -/
@@ -256,14 +239,12 @@ private theorem exists_side_of_isSeparator {W D X : Set V} {σ c₀ : V → Bool
       (∀ v ∈ flipTerminals G W D σ c₀, v ∉ X → side v = false) := by
   classical
   set R := G.reachAvoiding (keepTerminals G W D σ c₀) (W ∪ X)
-  have hR : ∀ ⦃u v⦄, G.Adj u v → v ∉ W → v ∉ X → u ∈ R → v ∈ R := fun u v huv hvW hvX hu =>
-    mem_reachAvoiding_of_adj hu huv (by simp only [Set.mem_union, not_or]; exact ⟨hvW, hvX⟩)
-  refine ⟨fun v => decide (v ∈ R), fun u v huv huW hvW huX hvX => ?_, fun v hv hvX => ?_,
-    fun v hv hvX => ?_⟩
-  · exact decide_eq_decide.mpr ⟨hR huv hvW hvX, hR huv.symm huW huX⟩
-  · exact decide_eq_true (mem_reachAvoiding_of_mem hv
-      (by simp only [Set.mem_union, not_or]; exact ⟨hv.1, hvX⟩))
-  · exact decide_eq_false (isSeparator_iff_forall_notMem_reachAvoiding.mp hX v hv)
+  have hR {u v} (huv : G.Adj u v) (hvW : v ∉ W) (hvX : v ∉ X) (hu : u ∈ R) : v ∈ R :=
+    mem_reachAvoiding_of_adj hu huv fun h => h.elim hvW hvX
+  exact ⟨fun v => decide (v ∈ R),
+    fun _ _ huv huW hvW huX hvX => decide_eq_decide.mpr ⟨hR huv hvW hvX, hR huv.symm huW huX⟩,
+    fun _ hv hvX => decide_eq_true (mem_reachAvoiding_of_mem hv fun h => h.elim hv.1 hvX),
+    fun v hv _ => decide_eq_false (isSeparator_iff_forall_notMem_reachAvoiding.mp hX v hv)⟩
 
 /-- **Compression lemma** [ReedSmithVetta2004] [Hueffner2009, Lemma 2]
 [CyganEtAl2015, Section 4.4]. Let `W` be a set with a colouring `c₀` that is proper off `W`. Then
@@ -279,23 +260,21 @@ theorem _root_.Cslib.ForMathlib.SimpleGraph.exists_isOddCycleTransversal_card_le
         IsSeparator G (keepTerminals G W D σ c₀) (flipTerminals G W D σ c₀) (↑W ∪ ↑X) ∧
         D.card + X.card ≤ k := by
   classical
-  constructor
-  · rintro ⟨S, hS, hk⟩
-    obtain ⟨c, hc⟩ := isOddCycleTransversal_iff_exists_bool.mp hS
-    refine ⟨S ∩ W, S \ W, c, Finset.inter_subset_right, Finset.sdiff_disjoint,
-      fun u v huv _ _ hu hv => hc huv (fun h => hu (Finset.mem_inter.mpr ⟨h, ‹_›⟩))
-        fun h => hv (Finset.mem_inter.mpr ⟨h, ‹_›⟩), ?_,
+  refine ⟨fun ⟨S, hS, hk⟩ => ?_, fun ⟨D, X, σ, _, _, hσ, hX, hk⟩ => ?_⟩
+  · obtain ⟨c, hc⟩ := isOddCycleTransversal_iff_exists_bool.mp hS
+    exact ⟨S ∩ W, S \ W, c, Finset.inter_subset_right, Finset.sdiff_disjoint,
+      fun _ _ huv huW hvW hu hv => hc huv (fun h => hu (Finset.mem_inter.mpr ⟨h, huW⟩))
+        fun h => hv (Finset.mem_inter.mpr ⟨h, hvW⟩),
+      by simpa only [Finset.coe_inter, Finset.coe_sdiff, Set.union_sdiff_self] using
+        isSeparator_of_proper (S := (S : Set V)) hc₀ hc fun _ _ _ => rfl,
       (Finset.card_inter_add_card_sdiff S W).trans_le hk⟩
-    simpa only [Finset.coe_inter, Finset.coe_sdiff, Set.union_sdiff_self] using
-      isSeparator_of_proper (S := (S : Set V)) hc₀ hc fun _ _ _ => rfl
-  · rintro ⟨D, X, σ, -, -, hσ, hX, hk⟩
-    obtain ⟨side, hside, hkeep, hflip⟩ := exists_side_of_isSeparator hX
-    refine ⟨D ∪ X, isOddCycleTransversal_iff_exists_bool.mpr ⟨fun v =>
-      if v ∈ W then σ v else (c₀ v == side v), ?_⟩, (Finset.card_union_le D X).trans hk⟩
-    rw [Finset.coe_union]
-    exact proper_of_side hc₀ hσ (fun u v huv hu hv => hside huv hu hv) hkeep hflip
-      (fun v hv => by simp only [Finset.mem_coe.mp hv, ↓reduceIte])
-      fun v hv => by simp only [Finset.mem_coe.not.mp hv, ↓reduceIte]
+  · obtain ⟨side, hside, hkeep, hflip⟩ := exists_side_of_isSeparator hX
+    exact ⟨D ∪ X, isOddCycleTransversal_iff_exists_bool.mpr ⟨fun v =>
+      if v ∈ W then σ v else (c₀ v == side v), Finset.coe_union D X ▸
+      proper_of_side hc₀ hσ hside hkeep hflip
+        (fun _ hv => ite_eq_left_iff.mpr fun h => (h (Finset.mem_coe.mp hv)).elim)
+        fun _ hv => ite_eq_right_iff.mpr fun h => (hv (Finset.mem_coe.mpr h)).elim⟩,
+      (Finset.card_union_le D X).trans hk⟩
 
 end OddCycleTransversal
 

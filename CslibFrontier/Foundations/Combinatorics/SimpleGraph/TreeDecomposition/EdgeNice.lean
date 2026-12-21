@@ -151,35 +151,32 @@ theorem EdgeNiceTree.subtreeEdges_nodup_of_localValid {G : SimpleGraph V} {T : E
     (h : T.LocalValid G) : T.subtreeEdges.Nodup := by
   induction T with
   | leaf => exact List.nodup_nil
-  | introduceVertex _ c ih => exact ih h.2
-  | introduceEdge u v c ih =>
-    exact List.nodup_cons.mpr ⟨h.2.2.2.1, ih h.2.2.2.2⟩
-  | forget _ c ih => exact ih h.2
-  | join l r ihL ihR =>
+  | introduceVertex _ _ ih | forget _ _ ih => exact ih h.2
+  | introduceEdge _ _ _ ih => exact List.nodup_cons.mpr ⟨h.2.2.2.1, ih h.2.2.2.2⟩
+  | join _ _ ihL ihR =>
     exact List.nodup_append.mpr
-      ⟨ihL h.2.2.2.1, ihR h.2.2.2.2, fun a ha b hb hab => h.2.2.1 ha (hab ▸ hb)⟩
+      ⟨ihL h.2.2.2.1, ihR h.2.2.2.2, fun _ ha _ hb hab => h.2.2.1 ha (hab ▸ hb)⟩
 
 theorem EdgeNiceTree.mem_subtreeEdges_endpoints {G : SimpleGraph V} {T : EdgeNiceTree V}
     (h : T.LocalValid G) {u v : V} (he : s(u, v) ∈ T.subtreeEdges) :
     G.Adj u v ∧ u ∈ T.subtreeVerts ∧ v ∈ T.subtreeVerts := by
   induction T with
   | leaf => cases he
-  | introduceVertex w c ih =>
-    obtain ⟨hadj, hu, hv⟩ := ih h.2 he
-    exact ⟨hadj, Finset.mem_insert_of_mem hu, Finset.mem_insert_of_mem hv⟩
-  | introduceEdge a b c ih =>
-    rcases List.mem_cons.mp he with heq | hmem
+  | introduceVertex _ _ ih =>
+    exact (ih h.2 he).imp_right (And.imp Finset.mem_insert_of_mem Finset.mem_insert_of_mem)
+  | introduceEdge _ _ c ih =>
+    rcases List.mem_cons.mp he with heq | hm
     · rcases Sym2.eq_iff.mp heq with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
       · exact ⟨h.1, c.bag_subset_subtreeVerts h.2.1, c.bag_subset_subtreeVerts h.2.2.1⟩
       · exact ⟨h.1.symm, c.bag_subset_subtreeVerts h.2.2.1, c.bag_subset_subtreeVerts h.2.1⟩
-    · exact ih h.2.2.2.2 hmem
-  | forget _ c ih => exact ih h.2 he
-  | join l r ihL ihR =>
-    rcases List.mem_append.mp he with hL | hR
-    · obtain ⟨hadj, hu, hv⟩ := ihL h.2.2.2.1 hL
-      exact ⟨hadj, Finset.mem_union_left _ hu, Finset.mem_union_left _ hv⟩
-    · obtain ⟨hadj, hu, hv⟩ := ihR h.2.2.2.2 hR
-      exact ⟨hadj, Finset.mem_union_right _ hu, Finset.mem_union_right _ hv⟩
+    · exact ih h.2.2.2.2 hm
+  | forget _ _ ih => exact ih h.2 he
+  | join _ _ ihL ihR =>
+    exact (List.mem_append.mp he).elim
+      (fun hL => (ihL h.2.2.2.1 hL).imp_right
+        (And.imp (Finset.mem_union_left _) (Finset.mem_union_left _)))
+      (fun hR => (ihR h.2.2.2.2 hR).imp_right
+        (And.imp (Finset.mem_union_right _) (Finset.mem_union_right _)))
 
 /-- A valid `EdgeNiceTree` with empty root bag covering all vertices of `G` and introducing every
 edge of `G` exactly once. -/
@@ -210,11 +207,9 @@ private noncomputable def wrapEdges : List (Sym2 V) → EdgeNiceTree V → EdgeN
   | [], T => T
   | e :: rest, T => .introduceEdge e.out.1 e.out.2 (wrapEdges rest T)
 
-private theorem wrapEdges_bag (es : List (Sym2 V)) (T : EdgeNiceTree V) :
+@[local simp] private theorem wrapEdges_bag (es : List (Sym2 V)) (T : EdgeNiceTree V) :
     (wrapEdges es T).bag = T.bag := by
-  induction es with
-  | nil => rfl
-  | cons _ _ ih => exact ih
+  induction es <;> simp [wrapEdges, EdgeNiceTree.bag, *]
 
 private theorem wrapEdges_subtreeVerts (es : List (Sym2 V)) (T : EdgeNiceTree V) :
     (wrapEdges es T).subtreeVerts = T.subtreeVerts := by
@@ -222,26 +217,19 @@ private theorem wrapEdges_subtreeVerts (es : List (Sym2 V)) (T : EdgeNiceTree V)
   | nil => rfl
   | cons _ _ ih => exact ih
 
-private theorem wrapEdges_maxBagCard (es : List (Sym2 V)) (T : EdgeNiceTree V) :
+@[local simp] private theorem wrapEdges_maxBagCard (es : List (Sym2 V)) (T : EdgeNiceTree V) :
     (wrapEdges es T).maxBagCard = T.maxBagCard := by
-  induction es with
-  | nil => rfl
-  | cons _ _ ih => exact ih
+  induction es <;> simp [wrapEdges, EdgeNiceTree.maxBagCard, *]
 
 omit [DecidableEq V] in
-private theorem wrapEdges_size (es : List (Sym2 V)) (T : EdgeNiceTree V) :
+@[local simp] private theorem wrapEdges_size (es : List (Sym2 V)) (T : EdgeNiceTree V) :
     (wrapEdges es T).size = T.size + es.length := by
-  induction es with
-  | nil => rfl
-  | cons _ _ ih => simp only [wrapEdges, EdgeNiceTree.size, List.length_cons, ih, Nat.add_assoc]
+  induction es <;> simp [wrapEdges, EdgeNiceTree.size, Nat.add_assoc, *]
 
 omit [DecidableEq V] in
-private theorem wrapEdges_subtreeEdges (es : List (Sym2 V)) (T : EdgeNiceTree V) :
+@[local simp] private theorem wrapEdges_subtreeEdges (es : List (Sym2 V)) (T : EdgeNiceTree V) :
     (wrapEdges es T).subtreeEdges = es ++ T.subtreeEdges := by
-  induction es with
-  | nil => rfl
-  | cons e rest ih =>
-    simp only [wrapEdges, EdgeNiceTree.subtreeEdges, Sym2.mk_fst_out_snd_out, ih, List.cons_append]
+  induction es <;> simp [wrapEdges, EdgeNiceTree.subtreeEdges, Sym2.mk_fst_out_snd_out, *]
 
 private theorem wrapEdges_localValid {G : SimpleGraph V} (es : List (Sym2 V))
     (T : EdgeNiceTree V) (hT : T.LocalValid G) (hnd : es.Nodup)
@@ -251,13 +239,12 @@ private theorem wrapEdges_localValid {G : SimpleGraph V} (es : List (Sym2 V))
   induction es with
   | nil => exact hT
   | cons e rest ih =>
-    obtain ⟨hnot_r, hnd_r⟩ := List.nodup_cons.mp hnd
+    obtain ⟨hnot, hnd'⟩ := List.nodup_cons.mp hnd
     obtain ⟨hadj, hu, hv⟩ := hG e List.mem_cons_self
-    refine ⟨hadj, wrapEdges_bag rest T ▸ hu, wrapEdges_bag rest T ▸ hv, ?_,
-      ih hnd_r (fun _ hx => hdisj (List.mem_cons_of_mem _ hx))
-        (fun _ hx => hG _ (List.mem_cons_of_mem _ hx))⟩
-    rw [wrapEdges_subtreeEdges, Sym2.mk_fst_out_snd_out, List.mem_append, not_or]
-    exact ⟨hnot_r, hdisj List.mem_cons_self⟩
+    exact ⟨hadj, wrapEdges_bag rest T ▸ hu, wrapEdges_bag rest T ▸ hv,
+      by simpa [Sym2.mk_fst_out_snd_out, hnot] using hdisj List.mem_cons_self,
+      ih hnd' (fun _ h => hdisj (List.mem_cons_of_mem _ h))
+        (fun _ h => hG _ (List.mem_cons_of_mem _ h))⟩
 
 /-- Bottom-up insertion of available edges into a `SimpleGraph.NiceTree V`, returning the
 resulting `EdgeNiceTree V` and the remaining unintroduced edges. -/
@@ -276,9 +263,15 @@ private noncomputable def insertEdges :
     let resR := insertEdges r resL.2
     (.join resL.1 resR.1, resR.2)
 
+private theorem sdiff_union_disjoint {α : Type*} [DecidableEq α] {A B C : Finset α}
+    (hBA : B ⊆ A) (hCB : C ⊆ B) :
+    (A \ B) ∪ (B \ C) = A \ C ∧ Disjoint (A \ B) (B \ C) :=
+  ⟨Finset.sdiff_union_sdiff_cancel hBA hCB, disjoint_sdiff_self_left.mono_right Finset.sdiff_subset⟩
+
+open _root_.SimpleGraph (NiceTree) in
 /-- Combined invariants of `insertEdges` proved by one structural induction on `T`. -/
 private theorem insertEdges_invariants (G : SimpleGraph V)
-    (T : SimpleGraph.NiceTree V) (hvalid : T.LocalValid)
+    (T : NiceTree V) (hvalid : T.LocalValid)
     (avail : Finset (Sym2 V)) (havail : ∀ e ∈ avail, e ∈ G.edgeSet) :
     let res := insertEdges T avail
     res.1.bag = T.bag ∧
@@ -291,59 +284,42 @@ private theorem insertEdges_invariants (G : SimpleGraph V)
     (∀ u v : V, s(u, v) ∈ avail → T.CoversFinset {u, v} → s(u, v) ∉ res.2) := by
   induction T generalizing avail with
   | leaf =>
-    refine ⟨rfl, rfl, rfl, Finset.Subset.rfl,
-      fun _ => by simp [insertEdges, EdgeNiceTree.subtreeEdges],
+    exact ⟨rfl, rfl, rfl, Finset.Subset.rfl, by simp [insertEdges, EdgeNiceTree.subtreeEdges],
       trivial, by simp [insertEdges, EdgeNiceTree.size],
-      fun u _ _ hcov _ => Finset.notMem_empty u (hcov (by simp))⟩
+      fun u _ _ h _ => Finset.notMem_empty u (h (by simp))⟩
   | introduce v c ih =>
     dsimp only [insertEdges]
     obtain ⟨hbag, hverts, hmax, hsub, hedge, hlv, hsz, hcov⟩ := ih hvalid.2 avail havail
     set res := insertEdges c avail
     set ready := res.2.filter fun e => e.out.1 ∈ insert v c.bag ∧ e.out.2 ∈ insert v c.bag
-    have hready_sub : ready ⊆ res.2 := Finset.filter_subset _ _
-    have hsdiff_eq : (avail \ res.2) ∪ ready = avail \ (res.2 \ ready) := by
-      simpa only [Finset.sdiff_sdiff_eq_self hready_sub] using
-        Finset.sdiff_union_sdiff_cancel hsub (Finset.sdiff_subset (t := ready))
-    have hdisj_sr : Disjoint (avail \ res.2) ready :=
-      disjoint_sdiff_self_left.mono_right hready_sub
-    refine ⟨(wrapEdges_bag _ _).trans (congrArg (insert v) hbag),
+    have ⟨hsdiff, hdisj⟩ := sdiff_union_disjoint hsub (Finset.sdiff_subset (t := ready))
+    rw [Finset.sdiff_sdiff_eq_self (t := ready) (Finset.filter_subset _ _)] at hsdiff hdisj
+    exact ⟨by simp [EdgeNiceTree.bag, NiceTree.bag, hbag],
       (wrapEdges_subtreeVerts _ _).trans (congrArg (insert v) hverts),
-      by simp only [wrapEdges_maxBagCard, EdgeNiceTree.maxBagCard,
-        SimpleGraph.NiceTree.maxBagCard, hbag, hmax],
-      Finset.sdiff_subset.trans hsub, ?_, ?_, ?_, ?_⟩
-    · intro e
-      simp only [wrapEdges_subtreeEdges, EdgeNiceTree.subtreeEdges,
-        List.mem_append, Finset.mem_toList, ← hsdiff_eq, Finset.mem_union, hedge e, or_comm]
-    · refine wrapEdges_localValid ready.toList (.introduceVertex v res.1)
-        ⟨hverts.symm ▸ hvalid.1, hlv⟩ (Finset.nodup_toList ready)
-        (fun e he hmem => Finset.disjoint_right.mp hdisj_sr
-          (Finset.mem_toList.mp he) ((hedge e).mp hmem)) fun e he => ?_
-      obtain ⟨hre2, hu, hv⟩ := Finset.mem_filter.mp (Finset.mem_toList.mp he)
-      rw [EdgeNiceTree.bag, hbag]
-      exact ⟨G.mem_edgeSet.mp ((Sym2.mk_fst_out_snd_out e).symm ▸ havail e (hsub hre2)), hu, hv⟩
-    · simp only [wrapEdges_size, Finset.length_toList, EdgeNiceTree.size,
-        SimpleGraph.NiceTree.size_introduce, hsz, ← hsdiff_eq,
-        Finset.card_union_of_disjoint hdisj_sr]
-      omega
-    · intro u w he hcov_uw hmem
-      obtain ⟨hmem2, hnotr⟩ := Finset.mem_sdiff.mp hmem
-      rcases hcov_uw with hbag_uw | hc_uw
-      · have hmem_pair : ∀ x ∈ s(u, w), x ∈ insert v c.bag :=
-          fun x hx => hbag_uw (by simpa using hx)
-        exact hnotr (Finset.mem_filter.mpr
-          ⟨hmem2, hmem_pair _ (Sym2.out_fst_mem _), hmem_pair _ (Sym2.out_snd_mem _)⟩)
-      · exact hcov u w he hc_uw hmem2
+      by simp [EdgeNiceTree.maxBagCard, NiceTree.maxBagCard, hbag, hmax],
+      Finset.sdiff_subset.trans hsub,
+      fun e => by simp [EdgeNiceTree.subtreeEdges, ← hsdiff, hedge, or_comm],
+      wrapEdges_localValid _ _ ⟨hverts ▸ hvalid.1, hlv⟩ (Finset.nodup_toList _)
+        (fun e he hm => Finset.disjoint_right.mp hdisj (Finset.mem_toList.mp he) ((hedge e).mp hm))
+        fun e he =>
+          let ⟨hre, hu, hv⟩ := Finset.mem_filter.mp (Finset.mem_toList.mp he)
+          ⟨G.mem_edgeSet.mp ((Sym2.mk_fst_out_snd_out e).symm ▸ havail e (hsub hre)),
+            by simp [EdgeNiceTree.bag, hbag, hu], by simp [EdgeNiceTree.bag, hbag, hv]⟩,
+      by simp [EdgeNiceTree.size, hsz, ← hsdiff, Finset.card_union_of_disjoint hdisj]; omega,
+      fun u w he hcuw hm =>
+        let ⟨hm2, hnr⟩ := Finset.mem_sdiff.mp hm
+        hcuw.elim
+          (fun hb => hnr (Finset.mem_filter.mpr ⟨hm2, hb (by simpa using Sym2.out_fst_mem s(u, w)),
+            hb (by simpa using Sym2.out_snd_mem s(u, w))⟩))
+          (fun hc => hcov u w he hc hm2)⟩
   | forget v c ih =>
-    dsimp only [insertEdges]
     obtain ⟨hbag, hverts, hmax, hsub, hedge, hlv, hsz, hcov⟩ := ih hvalid.2 avail havail
-    refine ⟨congrArg (·.erase v) hbag, hverts,
-      by simp only [EdgeNiceTree.maxBagCard, SimpleGraph.NiceTree.maxBagCard, hbag, hmax],
-      hsub, hedge, ⟨hbag.symm ▸ hvalid.1, hlv⟩,
-      by simp only [EdgeNiceTree.size, SimpleGraph.NiceTree.size_forget, hsz, Nat.add_right_comm],
-      fun u w he hcov_uw => hcov u w he (hcov_uw.elim
-        (fun h => SimpleGraph.NiceTree.coversFinset_of_subset_bag
-          (h.trans (Finset.erase_subset v _)))
-        id)⟩
+    exact ⟨by simp [insertEdges, EdgeNiceTree.bag, NiceTree.bag, hbag], hverts,
+      by simp [insertEdges, EdgeNiceTree.maxBagCard, NiceTree.maxBagCard, hbag, hmax],
+      hsub, hedge, ⟨hbag ▸ hvalid.1, hlv⟩,
+      by simp [insertEdges, EdgeNiceTree.size, hsz]; omega,
+      fun u w he hcuw => hcov u w he (hcuw.elim
+        (fun h => NiceTree.coversFinset_of_subset_bag (h.trans (Finset.erase_subset v _))) id)⟩
   | join l r ihL ihR =>
     dsimp only [insertEdges]
     obtain ⟨hbagL, hvertsL, hmaxL, hsubL, hedgeL, hlvL, hszL, hcovL⟩ :=
@@ -352,28 +328,19 @@ private theorem insertEdges_invariants (G : SimpleGraph V)
     obtain ⟨hbagR, hvertsR, hmaxR, hsubR, hedgeR, hlvR, hszR, hcovR⟩ :=
       ihR hvalid.2.2.2 resL.2 fun e he => havail e (hsubL he)
     set resR := insertEdges r resL.2
-    have hsdiff_eq : (avail \ resL.2) ∪ (resL.2 \ resR.2) = avail \ resR.2 :=
-      Finset.sdiff_union_sdiff_cancel hsubL hsubR
-    have hdisj_lr : Disjoint (avail \ resL.2) (resL.2 \ resR.2) :=
-      disjoint_sdiff_self_left.mono_right Finset.sdiff_subset
-    refine ⟨hbagL, congrArg₂ (· ∪ ·) hvertsL hvertsR,
-      by simp only [EdgeNiceTree.maxBagCard, SimpleGraph.NiceTree.maxBagCard, hbagL, hmaxL, hmaxR],
-      hsubR.trans hsubL, ?_, ?_, ?_, ?_⟩
-    · intro e
-      simp only [EdgeNiceTree.subtreeEdges, List.mem_append,
-        hedgeL e, hedgeR e, ← hsdiff_eq, Finset.mem_union]
-    · exact ⟨hbagL.trans (hvalid.1.trans hbagR.symm),
+    have ⟨hsdiff, hdisj⟩ := sdiff_union_disjoint hsubL hsubR
+    exact ⟨hbagL, congrArg₂ (· ∪ ·) hvertsL hvertsR,
+      by simp [EdgeNiceTree.maxBagCard, NiceTree.maxBagCard, hbagL, hmaxL, hmaxR],
+      hsubR.trans hsubL,
+      fun e => by simp [EdgeNiceTree.subtreeEdges, hedgeL, hedgeR, ← hsdiff],
+      ⟨hbagL.trans (hvalid.1.trans hbagR.symm),
         by simpa only [hvertsL, hbagL, hvertsR] using hvalid.2.1,
-        fun e hL hR => Finset.disjoint_left.mp hdisj_lr ((hedgeL e).mp hL) ((hedgeR e).mp hR),
-        hlvL, hlvR⟩
-    · simp only [EdgeNiceTree.size, SimpleGraph.NiceTree.size_join,
-        hszL, hszR, ← hsdiff_eq, Finset.card_union_of_disjoint hdisj_lr]
-      omega
-    · intro u w he hcov_uw hmem
-      rcases hcov_uw with hbag_uw | hL_uw | hR_uw
-      · exact hcovL u w he (SimpleGraph.NiceTree.coversFinset_of_subset_bag hbag_uw) (hsubR hmem)
-      · exact hcovL u w he hL_uw (hsubR hmem)
-      · exact hcovR u w (hsubR hmem) hR_uw hmem
+        fun e hL hR => Finset.disjoint_left.mp hdisj ((hedgeL e).mp hL) ((hedgeR e).mp hR),
+        hlvL, hlvR⟩,
+      by simp [EdgeNiceTree.size, hszL, hszR, ← hsdiff, Finset.card_union_of_disjoint hdisj]; omega,
+      fun u w he hcuw hm => hcuw.elim
+        (fun hb => hcovL u w he (NiceTree.coversFinset_of_subset_bag hb) (hsubR hm))
+        (Or.elim · (fun hL => hcovL u w he hL (hsubR hm)) (fun hR => hcovR u w (hsubR hm) hR hm))⟩
 
 private theorem insertEdges_complete [Fintype V] {G : SimpleGraph V} [DecidableRel G.Adj]
     (P : SimpleGraph.NiceTree V) (hPlv : P.LocalValid)
@@ -387,14 +354,10 @@ private theorem insertEdges_complete [Fintype V] {G : SimpleGraph V} [DecidableR
     res.1.size = P.size + G.edgeFinset.card := by
   obtain ⟨hbag, hverts, hmax, hsub, hedge, hlv, hsz, hcov⟩ :=
     insertEdges_invariants G P hPlv G.edgeFinset fun _ h => SimpleGraph.mem_edgeFinset.mp h
-  set res := insertEdges P G.edgeFinset
-  have hrem_empty : res.2 = ∅ := by
-    refine Finset.eq_empty_iff_forall_notMem.mpr fun e he => ?_
-    induction e using Sym2.ind with
-    | _ u v => exact hcov u v (hsub he) (hPcov (SimpleGraph.mem_edgeFinset.mp (hsub he))) he
-  refine ⟨hlv, hbag, hverts, fun e => ?_, hmax, ?_⟩
-  · rw [hedge e, hrem_empty, Finset.sdiff_empty]
-  · rw [hsz, hrem_empty, Finset.sdiff_empty]
+  have hrem : (insertEdges P G.edgeFinset).2 = ∅ :=
+    Finset.eq_empty_iff_forall_notMem.mpr fun e he => Sym2.ind
+      (fun u v h => hcov u v (hsub h) (hPcov (SimpleGraph.mem_edgeFinset.mp (hsub h))) h) e he
+  exact ⟨hlv, hbag, hverts, fun e => by simp [hedge, hrem], hmax, by simp [hsz, hrem]⟩
 
 /-- **Existence of an `EdgeNiceTreeDecomposition` of width `≤ D.width`**:
 for every finite graph `G` and tree decomposition `D` of `G`, there exists an edge-nice tree
@@ -407,8 +370,8 @@ theorem exists_edgeNiceTreeDecomposition {ι : Type*} [Fintype ι] [Fintype V]
   obtain ⟨N, hNw, hNs⟩ := D.exists_niceTreeDecomposition
   obtain ⟨hlv, hbag, hverts, hedge, hmax, hsz⟩ :=
     insertEdges_complete N.tree N.localValid fun _ _ h => N.exists_adj_mem_bag h
-  exact ⟨⟨(insertEdges N.tree G.edgeFinset).1, hlv, hbag.trans N.bag_root,
-      Finset.eq_univ_iff_forall.mpr fun v => hverts.symm ▸ N.exists_mem_bag v, hedge⟩,
+  exact ⟨⟨_, hlv, hbag.trans N.bag_root,
+      Finset.eq_univ_iff_forall.mpr fun v => hverts ▸ N.exists_mem_bag v, hedge⟩,
     by simpa only [EdgeNiceTreeDecomposition.width, EdgeNiceTree.width,
       SimpleGraph.NiceTreeDecomposition.width, SimpleGraph.NiceTree.width, hmax] using hNw,
     by simpa only [EdgeNiceTreeDecomposition.size, SimpleGraph.NiceTreeDecomposition.size,
@@ -439,7 +402,8 @@ private theorem max_card_insert_insert_le (a b : V) (s : Finset V) {m n : ℕ}
   max_le ((card_insert_insert_le a b s).trans (Nat.add_le_add_right (le_max_left _ _) 2))
     (hm.trans (Nat.add_le_add_right (le_max_right _ _) 2))
 
-private theorem pinPairNiceTree_invariants (a b : V) (hab : a ≠ b) (T : SimpleGraph.NiceTree V)
+open _root_.SimpleGraph (NiceTree) in
+private theorem pinPairNiceTree_invariants (a b : V) (hab : a ≠ b) (T : NiceTree V)
     (hvalid : T.LocalValid) :
     let P := pinPairNiceTree a b T
     P.bag = insert a (insert b T.bag) ∧
@@ -448,89 +412,65 @@ private theorem pinPairNiceTree_invariants (a b : V) (hab : a ≠ b) (T : Simple
     P.LocalValid ∧
     P.size ≤ 3 * T.size ∧
     (∀ K : Finset V, T.CoversFinset K → P.CoversFinset K) := by
-  have hcov_bag {P : SimpleGraph.NiceTree V} {B K : Finset V}
-      (hP : P.bag = insert a (insert b B)) (hsub : K ⊆ B) : P.CoversFinset K :=
-    SimpleGraph.NiceTree.coversFinset_of_subset_bag (hsub.trans (hP ▸ subset_insert_insert a b B))
-  have hsz_step {m n : ℕ} (h : m ≤ 3 * n) : m + 1 ≤ 3 * (n + 1) := by omega
+  have hcov_bag {P : NiceTree V} {B K} (hP : P.bag = insert a (insert b B)) (h : K ⊆ B) :=
+    NiceTree.coversFinset_of_subset_bag (h.trans (hP ▸ subset_insert_insert a b B))
   induction T with
   | leaf =>
-    refine ⟨rfl, rfl,
-      max_le (card_insert_insert_le a b ∅)
-        (by simp [SimpleGraph.NiceTree.maxBagCard, SimpleGraph.NiceTree.bag]),
-      ⟨by simp [SimpleGraph.NiceTree.subtreeVerts, hab],
-        ⟨by simp [SimpleGraph.NiceTree.subtreeVerts], trivial⟩⟩,
+    exact ⟨rfl, rfl,
+      max_le (card_insert_insert_le a b ∅) (by simp [NiceTree.maxBagCard, NiceTree.bag]),
+      by simp [pinPairNiceTree, NiceTree.LocalValid, NiceTree.subtreeVerts, hab],
       by simp [pinPairNiceTree], fun _ => hcov_bag rfl⟩
   | introduce v c ih =>
     obtain ⟨hbag, hverts, hmax, hlv, hsz, hcov⟩ := ih hvalid.2
     dsimp only [pinPairNiceTree]
-    by_cases hv : v = a ∨ v = b
-    · simp only [hv, ↓reduceIte]
-      have hpin (s : Finset V) : insert a (insert b (insert v s)) = insert a (insert b s) := by
-        rw [Finset.insert_comm b v, Finset.insert_comm a v]
-        exact Finset.insert_eq_of_mem
-          (Finset.mem_insert.mpr (hv.imp_right fun h => Finset.mem_insert.mpr (Or.inl h)))
-      have hbag' : (pinPairNiceTree a b c).bag = insert a (insert b (insert v c.bag)) :=
-        hbag.trans (hpin c.bag).symm
-      refine ⟨hbag', hverts.trans (hpin c.subtreeVerts).symm,
-        hmax.trans (Nat.add_le_add_right (le_max_right _ _) 2), hlv,
-        hsz.trans (Nat.mul_le_mul_left 3 (Nat.le_succ _)),
+    split_ifs with hv
+    · have hpin (s : Finset V) : insert a (insert b (insert v s)) = insert a (insert b s) := by
+        rcases hv with rfl | rfl <;> ext <;> simp [or_comm, or_left_comm]
+      have hbag' := hbag.trans (hpin c.bag).symm
+      exact ⟨hbag', hverts.trans (hpin c.subtreeVerts).symm,
+        by simp only [NiceTree.maxBagCard]; omega, hlv,
+        by simp only [NiceTree.size_introduce]; omega,
         fun K hK => hK.elim (hcov_bag hbag') (hcov K)⟩
-    · simp only [hv, ↓reduceIte]
-      obtain ⟨hva, hvb⟩ : v ≠ a ∧ v ≠ b := not_or.mp hv
-      have hpin (s : Finset V) :
-          insert v (insert a (insert b s)) = insert a (insert b (insert v s)) := by
-        rw [Finset.insert_comm v a, Finset.insert_comm v b]
-      have hbag' : insert v (pinPairNiceTree a b c).bag = insert a (insert b (insert v c.bag)) := by
-        rw [hbag, hpin]
-      refine ⟨hbag', by simp only [SimpleGraph.NiceTree.subtreeVerts, hverts, hpin],
-        by simpa only [SimpleGraph.NiceTree.maxBagCard, hbag'] using
-          max_card_insert_insert_le a b _ hmax,
-        ⟨by simp [hverts, hva, hvb, hvalid.1], hlv⟩,
-        hsz_step hsz, fun K hK => hK.elim (hcov_bag hbag') (Or.inr ∘ hcov K)⟩
+    · have hbag' : insert v (pinPairNiceTree a b c).bag = insert a (insert b (insert v c.bag)) := by
+        rw [hbag, Finset.insert_comm v a, Finset.insert_comm v b]
+      exact ⟨hbag', by rw [NiceTree.subtreeVerts, NiceTree.subtreeVerts, hverts,
+          Finset.insert_comm v a, Finset.insert_comm v b],
+        by simpa only [NiceTree.maxBagCard, hbag'] using max_card_insert_insert_le a b _ hmax,
+        ⟨by simp [hverts, not_or.mp hv, hvalid.1], hlv⟩,
+        by simp only [NiceTree.size_introduce]; omega,
+        fun K hK => hK.elim (hcov_bag hbag') (Or.inr ∘ hcov K)⟩
   | forget v c ih =>
     obtain ⟨hbag, hverts, hmax, hlv, hsz, hcov⟩ := ih hvalid.2
     dsimp only [pinPairNiceTree]
-    by_cases hv : v = a ∨ v = b
-    · simp only [hv, ↓reduceIte]
-      have hbag_eq : insert a (insert b (c.bag.erase v)) = insert a (insert b c.bag) := by
-        rcases hv with rfl | rfl
-        · rw [Finset.insert_comm v b, Finset.insert_erase_eq_insert, Finset.insert_comm b v]
-        · rw [Finset.insert_erase_eq_insert]
-      have hbag' : (pinPairNiceTree a b c).bag = insert a (insert b (c.bag.erase v)) :=
-        hbag.trans hbag_eq.symm
-      refine ⟨hbag', hverts,
-        hmax.trans (Nat.add_le_add_right (le_max_right _ _) 2), hlv,
-        hsz.trans (Nat.mul_le_mul_left 3 (Nat.le_succ _)),
+    split_ifs with hv
+    · have hbag' : (pinPairNiceTree a b c).bag = insert a (insert b (c.bag.erase v)) := by
+        rcases hv with rfl | rfl <;> ext <;>
+          simp only [hbag, Finset.mem_insert, Finset.mem_erase] <;> tauto
+      exact ⟨hbag', hverts,
+        by simp only [NiceTree.maxBagCard]; omega, hlv,
+        by simp only [NiceTree.size_forget]; omega,
         fun K hK => hK.elim (hcov_bag hbag') (hcov K)⟩
-    · simp only [hv, ↓reduceIte]
-      obtain ⟨hva, hvb⟩ : v ≠ a ∧ v ≠ b := not_or.mp hv
-      have hbag' :
-          (pinPairNiceTree a b c).bag.erase v = insert a (insert b (c.bag.erase v)) := by
-        rw [hbag, Finset.erase_insert_of_ne hva.symm, Finset.erase_insert_of_ne hvb.symm]
-      refine ⟨hbag', hverts,
-        by simpa only [SimpleGraph.NiceTree.maxBagCard, hbag'] using
-          max_card_insert_insert_le a b _ hmax,
+    · have hbag' : (pinPairNiceTree a b c).bag.erase v = insert a (insert b (c.bag.erase v)) := by
+        rw [hbag, Finset.erase_insert_of_ne (Ne.symm (not_or.mp hv).1),
+          Finset.erase_insert_of_ne (Ne.symm (not_or.mp hv).2)]
+      exact ⟨hbag', hverts,
+        by simpa only [NiceTree.maxBagCard, hbag'] using max_card_insert_insert_le a b _ hmax,
         ⟨hbag ▸ subset_insert_insert a b c.bag hvalid.1, hlv⟩,
-        hsz_step hsz, fun K hK => hK.elim (hcov_bag hbag') (Or.inr ∘ hcov K)⟩
+        by simp only [NiceTree.size_forget]; omega,
+        fun K hK => hK.elim (hcov_bag hbag') (Or.inr ∘ hcov K)⟩
   | join l r ihL ihR =>
     obtain ⟨hbagL, hvertsL, hmaxL, hlvL, hszL, hcovL⟩ := ihL hvalid.2.2.1
     obtain ⟨hbagR, hvertsR, hmaxR, hlvR, hszR, hcovR⟩ := ihR hvalid.2.2.2
-    refine ⟨hbagL, ?_,
-      by simpa only [pinPairNiceTree, SimpleGraph.NiceTree.maxBagCard, hbagL] using
+    exact ⟨hbagL,
+      Finset.ext fun _ => by simp [pinPairNiceTree, NiceTree.subtreeVerts, hvertsL, hvertsR],
+      by simpa only [pinPairNiceTree, NiceTree.maxBagCard, hbagL] using
         max_card_insert_insert_le a b l.bag
           ((max_le_max hmaxL hmaxR).trans_eq (max_add_add_right _ _ 2)),
-      ?_, by
-        simp only [pinPairNiceTree, SimpleGraph.NiceTree.size_join]
-        omega,
+      ⟨by rw [hbagL, hbagR, hvalid.1], Finset.disjoint_left.mpr fun x hxL hxR => by
+        simp only [hvertsL, hbagL, hvertsR, Finset.mem_sdiff, Finset.mem_insert, not_or] at hxL hxR
+        exact Finset.disjoint_left.mp hvalid.2.1 (by simp; tauto : x ∈ _) (by tauto), hlvL, hlvR⟩,
+      by simp only [pinPairNiceTree, NiceTree.size_join]; omega,
       fun K hK => hK.elim (hcov_bag hbagL) (Or.inr ∘ Or.imp (hcovL K) (hcovR K))⟩
-    · simp only [pinPairNiceTree, SimpleGraph.NiceTree.subtreeVerts, hvertsL, hvertsR]
-      rw [Finset.insert_union, Finset.union_insert, Finset.insert_idem,
-        Finset.insert_union, Finset.union_insert, Finset.insert_idem]
-    · refine ⟨by rw [hbagL, hbagR, hvalid.1], ?_, hlvL, hlvR⟩
-      rw [hvertsL, hbagL, hvertsR, Finset.disjoint_insert_right, Finset.disjoint_insert_right]
-      refine ⟨by simp, by simp, hvalid.2.1.mono_left fun x hx => ?_⟩
-      simp only [Finset.mem_sdiff, Finset.mem_insert, not_or] at hx ⊢
-      exact ⟨(hx.1.resolve_left hx.2.1).resolve_left hx.2.2.1, hx.2.2.2⟩
 
 /-- **Pinned Edge-Nice Tree Decomposition**: for any `G : SimpleGraph V`, tree decomposition `D`,
 and distinct vertices `a, b : V`, there exists a valid `EdgeNiceTree V` whose root bag is `{a, b}`,
@@ -550,18 +490,15 @@ theorem exists_pinnedEdgeNiceTree {ι : Type*} [Fintype ι] [Fintype V]
   obtain ⟨N, hNw, hNs⟩ := D.exists_niceTreeDecomposition
   obtain ⟨hPbag, hPverts, hPmax, hPlv, hPsz, hPcov⟩ :=
     pinPairNiceTree_invariants a b hab N.tree N.localValid
-  set P := pinPairNiceTree a b N.tree
   obtain ⟨hlv, hbag, hverts, hedge, hmax, hsz⟩ :=
-    insertEdges_complete P hPlv fun _ _ h => hPcov _ (N.exists_adj_mem_bag h)
-  refine ⟨(insertEdges P G.edgeFinset).1, hlv,
-    (hbag.trans hPbag).trans (congrArg (fun s => insert a (insert b s)) N.bag_root),
+    insertEdges_complete _ hPlv fun _ _ h => hPcov _ (N.exists_adj_mem_bag h)
+  exact ⟨_, hlv, (hbag.trans hPbag).trans (congrArg (insert a ∘ insert b) N.bag_root),
     Finset.eq_univ_iff_forall.mpr fun v =>
-      hverts.symm ▸ hPverts.symm ▸ subset_insert_insert a b _ (N.exists_mem_bag v),
-    hedge, ?_,
+      hverts ▸ hPverts ▸ subset_insert_insert a b _ (N.exists_mem_bag v),
+    hedge, by
+      have : N.tree.maxBagCard - 1 ≤ D.width := hNw
+      simp only [EdgeNiceTree.width, hmax]; omega,
     hsz.symm ▸ Nat.add_le_add_right (hPsz.trans (Nat.mul_le_mul_left 3 hNs)) _⟩
-  simp only [EdgeNiceTree.width, hmax]
-  have hNw' : N.tree.maxBagCard - 1 ≤ D.width := hNw
-  omega
 
 end DecidableEdgeNice
 

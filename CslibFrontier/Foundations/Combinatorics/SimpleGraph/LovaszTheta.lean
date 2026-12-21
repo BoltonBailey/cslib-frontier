@@ -116,10 +116,12 @@ namespace SimpleGraph
 
 variable {V W X : Type*} {G : SimpleGraph V} {H : SimpleGraph W}
 
-private theorem bddBelow_feasible :
-    BddBelow {t : ℝ | 0 < t ∧ ∃ (d : ℕ) (u : V → EuclideanSpace ℝ (Fin d))
-      (c : EuclideanSpace ℝ (Fin d)),
-      G.IsOrthonormalRepresentation u ∧ ‖c‖ = 1 ∧ ∀ v, 1 ≤ t * ⟪c, u v⟫ ^ 2} :=
+private abbrev feasibleSet (G : SimpleGraph V) : Set ℝ :=
+  {t : ℝ | 0 < t ∧ ∃ (d : ℕ) (u : V → EuclideanSpace ℝ (Fin d))
+    (c : EuclideanSpace ℝ (Fin d)),
+    G.IsOrthonormalRepresentation u ∧ ‖c‖ = 1 ∧ ∀ v, 1 ≤ t * ⟪c, u v⟫ ^ 2}
+
+private theorem bddBelow_feasible : BddBelow (feasibleSet G) :=
   ⟨0, fun _ ht => ht.1.le⟩
 
 /-- Restricting an orthonormal representation of `G` along an embedding `G' ↪g G`. -/
@@ -147,9 +149,8 @@ theorem IsOrthonormalRepresentation.tmul {E F : Type*} [NormedAddCommGroup E]
     rw [TensorProduct.inner_tmul]
     simp only [strongProd_adj, hxy, ne_eq, not_false_eq_true, true_and, not_and_or,
       not_or] at hadj
-    rcases hadj with ⟨h₁, h₂⟩ | ⟨h₁, h₂⟩
-    · rw [hu.inner_eq_zero h₁ h₂, zero_mul]
-    · rw [hw.inner_eq_zero h₁ h₂, mul_zero]
+    rcases hadj with ⟨h₁, h₂⟩ | ⟨h₁, h₂⟩ <;>
+      simp [hu.inner_eq_zero, hw.inner_eq_zero, h₁, h₂]
 
 /-- Any orthonormal representation `u` of a finite graph, in any real inner product space, with
 a unit handle `c` and `1 ≤ t ⟪c, u v⟫²` for all `v`, bounds `ϑ(G) ≤ t`. -/
@@ -157,21 +158,15 @@ theorem lovaszTheta_le_of_rep [Finite V] {E : Type*} [NormedAddCommGroup E]
     [InnerProductSpace ℝ E] {u : V → E} (hu : G.IsOrthonormalRepresentation u) {c : E}
     (hc : ‖c‖ = 1) {t : ℝ} (ht : 0 < t) (h : ∀ v, 1 ≤ t * ⟪c, u v⟫ ^ 2) :
     lovaszTheta G ≤ t := by
-  refine csInf_le bddBelow_feasible ⟨ht, ?_⟩
   let S : Submodule ℝ E := Submodule.span ℝ (insert c (Set.range u))
   have : FiniteDimensional ℝ S :=
     FiniteDimensional.span_of_finite ℝ ((Set.finite_range u).insert c)
-  have huS (v : V) : u v ∈ S := Submodule.subset_span (Set.mem_insert_of_mem _ ⟨v, rfl⟩)
   let b := stdOrthonormalBasis ℝ S
-  let u' : V → S := fun v => ⟨u v, huS v⟩
-  let c' : S := ⟨c, Submodule.subset_span (Set.mem_insert _ _)⟩
-  have hu' : G.IsOrthonormalRepresentation u' :=
-    ⟨fun v => hu.norm_eq_one v, fun _ _ hvw hadj => hu.inner_eq_zero hvw hadj⟩
-  refine ⟨_, b.repr ∘ u', b.repr c', hu'.map b.repr.toLinearIsometry, ?_, fun v => ?_⟩
-  · rw [LinearIsometryEquiv.norm_map]
-    exact hc
-  · rw [Function.comp_apply, LinearIsometryEquiv.inner_map_map]
-    exact h v
+  let u' : V → S := fun v => ⟨u v, Submodule.subset_span (Set.mem_insert_of_mem _ ⟨v, rfl⟩)⟩
+  have hu' : G.IsOrthonormalRepresentation u' := ⟨hu.norm_eq_one, hu.inner_eq_zero⟩
+  exact csInf_le bddBelow_feasible ⟨ht, _, b.repr ∘ u',
+    b.repr ⟨c, Submodule.subset_span (Set.mem_insert _ _)⟩, hu'.map b.repr.toLinearIsometry,
+    (b.repr.norm_map _).trans hc, fun v => (b.repr.inner_map_map _ _).symm ▸ h v⟩
 
 /-- Bessel's inequality bound: an orthonormal representation with handle `c` and
 `1 ≤ t ⟪c, u v⟫²` for all `v` bounds `α(G) ≤ t`. -/
@@ -180,62 +175,41 @@ theorem indepNum_le_of_rep {E : Type*} [NormedAddCommGroup E] [InnerProductSpace
     (ht : 0 ≤ t) (h : ∀ v, 1 ≤ t * ⟪c, u v⟫ ^ 2) : (G.indepNum : ℝ) ≤ t := by
   classical
   obtain ⟨s, hs⟩ := G.exists_isNIndepSet_indepNum
-  have horth : Orthonormal ℝ (fun v : s => u v) := by
-    rw [orthonormal_iff_ite]
-    rintro ⟨v, hv⟩ ⟨w, hw⟩
-    by_cases hvw : v = w
-    · subst hvw
-      simp only [↓reduceIte, real_inner_self_eq_norm_sq, hu.norm_eq_one, one_pow]
-    · have hne : (⟨v, hv⟩ : s) ≠ ⟨w, hw⟩ := fun h => hvw (congrArg Subtype.val h)
-      simp only [hne, ↓reduceIte]
-      exact hu.inner_eq_zero hvw (hs.isIndepSet hv hw hvw)
+  have horth : Orthonormal ℝ (fun v : s => u v) :=
+    ⟨fun v => hu.norm_eq_one v, fun v w hvw =>
+      hu.inner_eq_zero (Subtype.coe_ne_coe.mpr hvw)
+        (hs.isIndepSet v.property w.property (Subtype.coe_ne_coe.mpr hvw))⟩
   have hB := horth.sum_inner_products_le (s := Finset.univ) c
   simp only [Real.norm_eq_abs, sq_abs, hc, one_pow] at hB
-  rw [← hs.card_eq]
-  calc (s.card : ℝ) = ∑ v : s, (1 : ℝ) := by simp
-    _ ≤ ∑ v : s, t * ⟪u v, c⟫ ^ 2 := by
-      gcongr with v
-      rw [real_inner_comm]
-      exact h v
-    _ = t * ∑ v : s, ⟪u v, c⟫ ^ 2 := by rw [Finset.mul_sum]
-    _ ≤ t * 1 := by gcongr
-    _ = t := mul_one t
+  calc (G.indepNum : ℝ) = ∑ _ : s, (1 : ℝ) := by simp [hs.card_eq]
+    _ ≤ ∑ v : s, t * ⟪u v, c⟫ ^ 2 := Finset.sum_le_sum fun v _ => real_inner_comm c (u v) ▸ h v
+    _ = t * ∑ v : s, ⟪u v, c⟫ ^ 2 := (Finset.mul_sum ..).symm
+    _ ≤ t := by simpa only [mul_one] using mul_le_mul_of_nonneg_left hB ht
 
 /-- A proper `k`-colouring of `Gᶜ` (`k > 0`) gives a feasible point `k`: colour classes are
 cliques of `G`, and the standard basis vector of each colour with the handle `(1, …, 1) / √k` is an
 orthonormal representation with `⟪c, u v⟫² = 1 / k`. -/
 private theorem mem_feasible_of_colorable_compl {k : ℕ} (hk : 0 < k) (hc : Gᶜ.Colorable k) :
-    (k : ℝ) ∈ {t : ℝ | 0 < t ∧ ∃ (d : ℕ) (u : V → EuclideanSpace ℝ (Fin d))
-      (c : EuclideanSpace ℝ (Fin d)),
-      G.IsOrthonormalRepresentation u ∧ ‖c‖ = 1 ∧ ∀ v, 1 ≤ t * ⟪c, u v⟫ ^ 2} := by
+    (k : ℝ) ∈ feasibleSet G := by
   obtain ⟨C⟩ := hc
   have hk' : (0 : ℝ) < k := by exact_mod_cast hk
   refine ⟨hk', k, fun v => EuclideanSpace.single (C v) 1,
-    WithLp.toLp 2 fun _ => (√(k : ℝ))⁻¹, ⟨fun v => by simp, fun v w hvw hadj => ?_⟩, ?_,
-    fun v => ?_⟩
-  · have hne : C v ≠ C w := C.valid (by simp [compl_adj, hvw, hadj])
-    rw [EuclideanSpace.inner_single_left]
-    simp [hne.symm]
-  · rw [EuclideanSpace.norm_eq]
-    simp only [Real.norm_eq_abs, sq_abs, inv_pow, Real.sq_sqrt hk'.le, Finset.sum_const,
-      Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
-    rw [mul_inv_cancel₀ hk'.ne', Real.sqrt_one]
-  · rw [EuclideanSpace.inner_single_right]
-    simp [mul_inv_cancel₀ hk'.ne']
+    WithLp.toLp 2 fun _ => (√(k : ℝ))⁻¹,
+    ⟨fun _ => by simp, fun v w hvw hadj => by
+      simp [EuclideanSpace.inner_single_left, (C.valid ⟨hvw, hadj⟩).symm]⟩, ?_,
+    fun v => by simp [EuclideanSpace.inner_single_right, mul_inv_cancel₀ hk'.ne']⟩
+  rw [EuclideanSpace.norm_eq]
+  simp [Real.sq_sqrt hk'.le, mul_inv_cancel₀ hk'.ne']
 
-private theorem nonempty_feasible [Finite V] :
-    {t : ℝ | 0 < t ∧ ∃ (d : ℕ) (u : V → EuclideanSpace ℝ (Fin d))
-      (c : EuclideanSpace ℝ (Fin d)),
-      G.IsOrthonormalRepresentation u ∧ ‖c‖ = 1 ∧ ∀ v, 1 ≤ t * ⟪c, u v⟫ ^ 2}.Nonempty := by
+private theorem nonempty_feasible [Finite V] : (feasibleSet G).Nonempty := by
   have := Fintype.ofFinite V
   exact ⟨_, mem_feasible_of_colorable_compl (Nat.succ_pos (Fintype.card V))
     (Gᶜ.colorable_of_fintype.mono (Nat.le_succ _))⟩
 
-theorem lovaszTheta_eq_zero_of_isEmpty [IsEmpty V] : lovaszTheta G = 0 := by
-  refine le_antisymm (le_of_forall_pos_le_add fun ε hε => ?_) lovaszTheta_nonneg
-  rw [zero_add]
-  exact csInf_le bddBelow_feasible ⟨hε, 1, isEmptyElim, EuclideanSpace.single 0 1,
-    ⟨isEmptyElim, fun v => isEmptyElim v⟩, by simp, isEmptyElim⟩
+theorem lovaszTheta_eq_zero_of_isEmpty [IsEmpty V] : lovaszTheta G = 0 :=
+  le_antisymm (le_of_forall_pos_le_add fun ε hε => (zero_add ε).symm ▸
+    csInf_le bddBelow_feasible ⟨hε, 1, isEmptyElim, EuclideanSpace.single 0 1,
+      ⟨isEmptyElim, fun v => isEmptyElim v⟩, by simp, isEmptyElim⟩) lovaszTheta_nonneg
 
 end SimpleGraph
 
@@ -275,19 +249,17 @@ theorem exists_cliqueCover_iff_colorable_compl [Finite V] {l : ℕ} :
   constructor
   · rintro ⟨S, hcard, hclique, hcover⟩
     choose f hfS hfv using hcover
-    refine Colorable.mono hcard
-      ⟨Coloring.mk (fun v => S.equivFin ⟨f v, hfS v⟩) fun {u v} huv heq => ?_⟩
-    have hf : f u = f v := congrArg Subtype.val (S.equivFin.injective heq)
-    rw [compl_adj] at huv
-    exact huv.2 (hclique (f v) (hfS v) (hf ▸ hfv u) (hfv v) huv.1)
+    refine Colorable.mono hcard ⟨Coloring.mk (fun v => S.equivFin ⟨f v, hfS v⟩) fun {u v} huv h =>
+      huv.2 (hclique (f v) (hfS v)
+        ((show f u = f v from congrArg Subtype.val (S.equivFin.injective h)) ▸ hfv u)
+        (hfv v) huv.1)⟩
   · rintro ⟨C⟩
-    refine ⟨(Finset.univ : Finset (Fin l)).image fun i => Finset.univ.filter fun v => C v = i,
-      Finset.card_image_le.trans (by simp), fun s hs u hu v hv huv => ?_, fun v =>
-        ⟨_, Finset.mem_image.2 ⟨C v, Finset.mem_univ _, rfl⟩, by simp⟩⟩
+    refine ⟨Finset.univ.image fun i : Fin l => Finset.univ.filter (C · = i),
+      Finset.card_image_le.trans (by simp), fun s hs u hu v hv huv => ?_,
+      fun v => ⟨_, Finset.mem_image_of_mem _ (Finset.mem_univ (C v)), by simp⟩⟩
     obtain ⟨i, -, rfl⟩ := Finset.mem_image.1 hs
     simp only [Finset.coe_filter, Finset.mem_univ, true_and, Set.mem_ofPred_eq] at hu hv
-    by_contra h
-    exact C.valid ((compl_adj G u v).2 ⟨huv, h⟩) (hu.trans hv.symm)
+    exact of_not_not fun h => C.valid ⟨huv, h⟩ (hu.trans hv.symm)
 
 /-- **Sandwich theorem, upper half, clique-cover form**: if the vertices are covered by the cliques
 of `G` in `S`, then `ϑ(G) ≤ #S`. The colour classes of a colouring of `Gᶜ` are such cliques
@@ -314,11 +286,9 @@ variable {V : Type*} {G : SimpleGraph V}
 /-- **Sandwich theorem, lower half**: `α(G) ≤ ϑ(G)`. -/
 theorem indepNum_le_lovaszTheta [Finite V] : (G.indepNum : ℝ) ≤ lovaszTheta G := by
   rcases isEmpty_or_nonempty V with hV | hV
-  · rw [indepNum_eq_zero_of_isEmpty, Nat.cast_zero]
-    exact lovaszTheta_nonneg
-  · refine le_csInf nonempty_feasible ?_
-    rintro t ⟨ht, d, u, c, hu, hc, h⟩
-    exact indepNum_le_of_rep hu hc ht.le h
+  · simpa only [indepNum_eq_zero_of_isEmpty, Nat.cast_zero] using lovaszTheta_nonneg (G := G)
+  · exact le_csInf nonempty_feasible fun _ ⟨ht, _, _, _, hu, hc, h⟩ =>
+      indepNum_le_of_rep hu hc ht.le h
 
 end Cslib.ForMathlib.SimpleGraph
 
@@ -333,11 +303,9 @@ theorem lovaszTheta_pos [Finite V] [Nonempty V] : 0 < lovaszTheta G :=
 theorem Embedding.lovaszTheta_le [Finite V] [Finite X] {G' : SimpleGraph X} (f : G' ↪g G) :
     lovaszTheta G' ≤ lovaszTheta G := by
   rcases isEmpty_or_nonempty X with hX | hX
-  · rw [lovaszTheta_eq_zero_of_isEmpty]
-    exact lovaszTheta_nonneg
-  refine le_csInf nonempty_feasible ?_
-  rintro t ⟨ht, d, u, c, hu, hc, h⟩
-  exact lovaszTheta_le_of_rep (hu.comp f) hc ht fun v => h (f v)
+  · simpa only [lovaszTheta_eq_zero_of_isEmpty] using lovaszTheta_nonneg (G := G)
+  · exact le_csInf nonempty_feasible fun _ ⟨ht, _, _, _, hu, hc, h⟩ =>
+      lovaszTheta_le_of_rep (hu.comp f) hc ht fun v => h (f v)
 
 end SimpleGraph
 
@@ -364,38 +332,17 @@ theorem lovaszTheta_strongProd_le [Finite V] [Finite W] :
   · rw [lovaszTheta_eq_zero_of_isEmpty, lovaszTheta_eq_zero_of_isEmpty, zero_mul]
   rcases isEmpty_or_nonempty W with hW | hW
   · rw [lovaszTheta_eq_zero_of_isEmpty, lovaszTheta_eq_zero_of_isEmpty (G := H), mul_zero]
-  -- feasible points multiply, via tensor products of representations and handles
-  have key : ∀ t t', t ∈ {t : ℝ | 0 < t ∧ ∃ (d : ℕ) (u : V → EuclideanSpace ℝ (Fin d))
-      (c : EuclideanSpace ℝ (Fin d)),
-      G.IsOrthonormalRepresentation u ∧ ‖c‖ = 1 ∧ ∀ v, 1 ≤ t * ⟪c, u v⟫ ^ 2} →
-      t' ∈ {t : ℝ | 0 < t ∧ ∃ (d : ℕ) (u : W → EuclideanSpace ℝ (Fin d))
-      (c : EuclideanSpace ℝ (Fin d)),
-      H.IsOrthonormalRepresentation u ∧ ‖c‖ = 1 ∧ ∀ v, 1 ≤ t * ⟪c, u v⟫ ^ 2} →
-      lovaszTheta (G ⊠ H) ≤ t * t' := by
-    rintro t t' ⟨ht, d, u, c, hu, hc, h⟩ ⟨ht', d', w, c', hw, hc', h'⟩
-    refine lovaszTheta_le_of_rep (hu.tmul hw) (c := c ⊗ₜ[ℝ] c')
-      (by rw [TensorProduct.norm_tmul, hc, hc', one_mul]) (mul_pos ht ht') fun x => ?_
-    rw [TensorProduct.inner_tmul, mul_pow]
-    calc (1 : ℝ) = 1 * 1 := (mul_one 1).symm
-      _ ≤ (t * ⟪c, u x.1⟫ ^ 2) * (t' * ⟪c', w x.2⟫ ^ 2) :=
-          mul_le_mul (h x.1) (h' x.2) zero_le_one (zero_le_one.trans (h x.1))
-      _ = t * t' * (⟪c, u x.1⟫ ^ 2 * ⟪c', w x.2⟫ ^ 2) := by ring
   have hG := G.lovaszTheta_pos
-  have h₁ : ∀ t', t' ∈ {t : ℝ | 0 < t ∧ ∃ (d : ℕ) (u : W → EuclideanSpace ℝ (Fin d))
-      (c : EuclideanSpace ℝ (Fin d)),
-      H.IsOrthonormalRepresentation u ∧ ‖c‖ = 1 ∧ ∀ v, 1 ≤ t * ⟪c, u v⟫ ^ 2} →
-      lovaszTheta (G ⊠ H) ≤ lovaszTheta G * t' := by
-    intro t' ht'
-    have : lovaszTheta (G ⊠ H) / t' ≤ lovaszTheta G := by
-      refine le_csInf nonempty_feasible fun t ht => ?_
-      rw [div_le_iff₀ ht'.1]
-      exact key t t' ht ht'
-    rwa [div_le_iff₀ ht'.1] at this
-  have : lovaszTheta (G ⊠ H) / lovaszTheta G ≤ lovaszTheta H := by
-    refine le_csInf nonempty_feasible fun t' ht' => ?_
-    rw [div_le_iff₀ hG, mul_comm]
-    exact h₁ t' ht'
-  rwa [div_le_iff₀ hG, mul_comm] at this
+  rw [← div_le_iff₀' hG]
+  refine le_csInf nonempty_feasible fun t' ⟨ht', _, w, c', hw, hc', h'⟩ => ?_
+  rw [div_le_iff₀' hG, ← div_le_iff₀ ht']
+  refine le_csInf nonempty_feasible fun t ⟨ht, _, u, c, hu, hc, h⟩ => ?_
+  rw [div_le_iff₀ ht']
+  refine lovaszTheta_le_of_rep (hu.tmul hw) (c := c ⊗ₜ[ℝ] c')
+    (by rw [TensorProduct.norm_tmul, hc, hc', one_mul]) (mul_pos ht ht') fun x => ?_
+  rw [TensorProduct.inner_tmul, mul_pow]
+  simpa only [one_mul, mul_mul_mul_comm] using
+    mul_le_mul (h x.1) (h' x.2) zero_le_one (zero_le_one.trans (h x.1))
 
 theorem lovaszTheta_strongPow_zero_le : lovaszTheta (strongPow G 0) ≤ 1 :=
   lovaszTheta_le_of_rep (u := fun _ => EuclideanSpace.single (0 : Fin 1) (1 : ℝ))
@@ -409,11 +356,9 @@ theorem lovaszTheta_strongPow_le [Finite V] (k : ℕ) :
   | zero => simpa using lovaszTheta_strongPow_zero_le
   | succ k ih =>
     rw [Cslib.ForMathlib.SimpleGraph.Iso.lovaszTheta_eq (strongPowAddIso G k 1), pow_succ]
-    calc lovaszTheta (strongPow G k ⊠ strongPow G 1)
-        ≤ lovaszTheta (strongPow G k) * lovaszTheta (strongPow G 1) := lovaszTheta_strongProd_le
-      _ ≤ lovaszTheta G ^ k * lovaszTheta G := by
-        rw [Cslib.ForMathlib.SimpleGraph.Iso.lovaszTheta_eq (strongPowOneIso G)]
-        exact mul_le_mul_of_nonneg_right ih lovaszTheta_nonneg
+    refine lovaszTheta_strongProd_le.trans ?_
+    rw [Cslib.ForMathlib.SimpleGraph.Iso.lovaszTheta_eq (strongPowOneIso G)]
+    exact mul_le_mul_of_nonneg_right ih lovaszTheta_nonneg
 
 /-- **Lovász's bound on the Shannon capacity**: `Θ(G) ≤ ϑ(G)`. -/
 theorem shannonCapacity_le_lovaszTheta [Finite V] : G.shannonCapacity ≤ lovaszTheta G :=

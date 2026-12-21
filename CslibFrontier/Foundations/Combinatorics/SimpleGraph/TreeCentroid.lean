@@ -68,11 +68,8 @@ theorem mem_subtreeSide_iff (hT : T.IsTree) {S : Finset ι} {u c w : ι} :
 theorem self_mem_subtreeSide (hT : T.IsTree) {S : Finset ι} {c u : ι} (hu : u ∈ S)
     (hcu : c ≠ u) : u ∈ subtreeSide hT S u c := by
   refine (mem_subtreeSide_iff hT).mpr ⟨hu, ?_⟩
-  simp only [SimpleGraph.IsTree.mem_treeSide, SimpleGraph.IsTree.pathTo_self,
-    SimpleGraph.Walk.length_nil]
-  cases hT.pathTo u c with
-  | nil => exact absurd rfl hcu
-  | cons _ _ => exact Nat.succ_pos _
+  rw [SimpleGraph.IsTree.mem_treeSide, hT.pathTo_self, SimpleGraph.Walk.length_nil]
+  cases hT.pathTo u c <;> first | exact absurd rfl hcu | exact Nat.succ_pos _
 
 /-- `c` does not lie in `subtreeSide hT S u c`. -/
 theorem notMem_subtreeSide_self (hT : T.IsTree) {S : Finset ι} {c u : ι} :
@@ -83,33 +80,31 @@ theorem notMem_subtreeSide_self (hT : T.IsTree) {S : Finset ι} {c u : ι} :
 
 /-- `subtreeSide hT S u c ⊆ S.erase c`. -/
 theorem subtreeSide_subset_erase [DecidableEq ι] (hT : T.IsTree) {S : Finset ι} {c u : ι} :
-    subtreeSide hT S u c ⊆ S.erase c := by
-  intro w hw
-  refine Finset.mem_erase.mpr ⟨?_, ((mem_subtreeSide_iff hT).mp hw).1⟩
-  rintro rfl
-  exact notMem_subtreeSide_self hT hw
+    subtreeSide hT S u c ⊆ S.erase c := fun _ hw =>
+  Finset.mem_erase.mpr
+    ⟨fun h => notMem_subtreeSide_self hT (h ▸ hw), ((mem_subtreeSide_iff hT).mp hw).1⟩
 
 /-- Distinct neighbors `u ≠ u'` of `c` determine disjoint `subtreeSide`s in `S`. -/
 theorem disjoint_subtreeSide (hT : T.IsTree) {S : Finset ι} {c u u' : ι} (hu : T.Adj c u)
     (hu' : T.Adj c u') (hne : u ≠ u') :
-    Disjoint (subtreeSide hT S u c) (subtreeSide hT S u' c) := by
-  refine Finset.disjoint_left.mpr fun w hwu hwu' => ?_
-  exact Set.disjoint_left.mp (hT.disjoint_treeSide_of_adj hu hu' hne)
-    ((mem_subtreeSide_iff hT).mp hwu).2 ((mem_subtreeSide_iff hT).mp hwu').2
+    Disjoint (subtreeSide hT S u c) (subtreeSide hT S u' c) :=
+  Finset.disjoint_left.mpr fun _ hwu hwu' =>
+    Set.disjoint_left.mp (hT.disjoint_treeSide_of_adj hu hu' hne)
+      ((mem_subtreeSide_iff hT).mp hwu).2 ((mem_subtreeSide_iff hT).mp hwu').2
 
-/-- Any walk crossing from `hT.treeSide u c` to its complement passes through both `u` and `c`. -/
-private theorem walk_crosses_treeSide (hT : T.IsTree) {u c a b : ι} (huc : T.Adj u c)
-    (p : T.Walk a b) (ha : a ∈ hT.treeSide u c) (hb : b ∉ hT.treeSide u c) :
-    u ∈ p.support ∧ c ∈ p.support := by
+/-- Any walk in `T.induce S` crossing from `hT.treeSide u c` to its complement witnesses
+`u, c ∈ S`. -/
+private theorem mem_of_induce_walk_crosses_treeSide (hT : T.IsTree) {S : Set ι} {u c : ι}
+    (huc : T.Adj u c) {a b : S} (p : (T.induce S).Walk a b)
+    (ha : a.val ∈ hT.treeSide u c) (hb : b.val ∉ hT.treeSide u c) :
+    u ∈ S ∧ c ∈ S := by
   induction p with
   | nil => exact absurd ha hb
-  | @cons x y z hxy q ih =>
-      by_cases hy : y ∈ hT.treeSide u c
-      · obtain ⟨huq, hcq⟩ := ih hy hb
-        exact ⟨List.mem_cons_of_mem x huq, List.mem_cons_of_mem x hcq⟩
-      · obtain ⟨hxu, hyc⟩ := hT.eq_of_mem_treeSide_of_adj_notMem huc ha hy hxy
-        exact ⟨hxu ▸ List.mem_cons_self,
-          List.mem_cons_of_mem x (hyc ▸ q.start_mem_support)⟩
+  | @cons x y _ hxy _ ih =>
+    by_cases hy : y.val ∈ hT.treeSide u c
+    · exact ih hy hb
+    · obtain ⟨hxu, hyc⟩ := hT.eq_of_mem_treeSide_of_adj_notMem huc ha hy hxy
+      exact ⟨hxu ▸ x.property, hyc ▸ y.property⟩
 
 /-- For a connected vertex subset `S`, every `w ∈ S` with `w ≠ c ∈ S` lies in
 `subtreeSide hT S u c` for some neighbor `u ∈ S` of `c`. -/
@@ -117,64 +112,54 @@ theorem exists_adj_mem_subtreeSide (hT : T.IsTree) {S : Finset ι}
     (hconn : (T.induce (S : Set ι)).Preconnected) {c w : ι} (hc : c ∈ S) (hw : w ∈ S)
     (hwc : w ≠ c) :
     ∃ u ∈ S, T.Adj c u ∧ w ∈ subtreeSide hT S u c := by
-  let u : ι := hT.parent w c
-  have hcw : c ≠ w := hwc.symm
-  have hcu : T.Adj c u := hT.adj_parent w hcw
-  have hlen : (hT.pathTo w u).length + 1 = (hT.pathTo w c).length :=
-    hT.length_pathTo_parent w hcw
-  have hw_side : w ∈ hT.treeSide u c := by
+  have hcu : T.Adj c (hT.parent w c) := hT.adj_parent w hwc.symm
+  have hw_side : w ∈ hT.treeSide (hT.parent w c) c := by
+    have := hT.length_pathTo_parent w hwc.symm
     rw [SimpleGraph.IsTree.mem_treeSide]
     omega
   obtain ⟨p⟩ := hconn ⟨w, hw⟩ ⟨c, hc⟩
-  obtain ⟨huq, _⟩ := walk_crosses_treeSide hT hcu.symm
-    (p.map (SimpleGraph.Embedding.induce (S : Set ι)).toHom) hw_side
-    (hT.not_mem_treeSide_other hcu.symm)
-  rw [SimpleGraph.Walk.support_map, List.mem_map] at huq
-  obtain ⟨⟨u', hu'S⟩, _, hu'eq⟩ := huq
-  have hu'eq' : u' = u := hu'eq
-  exact ⟨u', hu'S, hu'eq' ▸ hcu, (mem_subtreeSide_iff hT).mpr ⟨hw, hu'eq' ▸ hw_side⟩⟩
+  exact ⟨_, (mem_of_induce_walk_crosses_treeSide hT hcu.symm p hw_side
+    (hT.not_mem_treeSide_other hcu.symm)).1, hcu, (mem_subtreeSide_iff hT).mpr ⟨hw, hw_side⟩⟩
 
 /-- In a tree, a simple path whose endpoints both lie in `hT.treeSide u c` stays entirely inside
 `hT.treeSide u c`. -/
 private theorem isPath_subset_treeSide (hT : T.IsTree) {u c a b : ι}
     {p : T.Walk a b} (hp : p.IsPath) (ha : a ∈ hT.treeSide u c) (hb : b ∈ hT.treeSide u c) :
     ∀ x ∈ p.support, x ∈ hT.treeSide u c := by
+  classical
   have hmem (x : ι) : x ∈ hT.treeSide u c ↔ (hT.pathTo u x).length < (hT.pathTo c x).length := by
     have h (r : ι) : (hT.pathTo x r).length = (hT.pathTo r x).length := by
       rw [← SimpleGraph.Walk.length_reverse, hT.eq_pathTo r (hT.isPath_pathTo x r).reverse]
     rw [SimpleGraph.IsTree.mem_treeSide, h u, h c]
-  have hmono {x y : ι} (hyu : y ≠ u) (hpy : hT.parent u y = x) (hx : x ∉ hT.treeSide u c) :
-      y ∉ hT.treeSide u c := by
-    have hu := hpy ▸ hT.length_pathTo_parent u hyu
-    have hc : (hT.pathTo c y).length ≤ (hT.pathTo c x).length + 1 := by
-      rcases (hT.adj_iff_parent c).mp (hpy ▸ hT.adj_parent u hyu) with ⟨hyc, rfl⟩ | ⟨hxc, rfl⟩
-      · have := hT.length_pathTo_parent c hyc
-        omega
-      · have := hT.length_pathTo_parent c hxc
-        omega
-    rw [hmem] at hx ⊢
-    omega
-  have hout : ∀ {x y b : ι} {q : T.Walk y b}, q.IsPath → y ∉ hT.treeSide u c →
-      hT.parent u y = x → x ∉ q.support → b ∉ hT.treeSide u c := by
-    intro x y b q
-    induction q generalizing x with
-    | nil => exact fun _ hy _ _ => hy
-    | @cons y z b hyz q' ih =>
-      intro hq hy hpy hx_not
-      rcases (hT.adj_iff_parent u).mp hyz with ⟨_, hpy'⟩ | ⟨hzu, hpz⟩
-      · rw [hpy.symm.trans hpy'] at hx_not
-        exact (hx_not (List.mem_cons_of_mem y q'.start_mem_support)).elim
-      · exact ih hq.of_cons (hmono hzu hpz hy) hpz (List.nodup_cons.mp hq.support_nodup).1
-  induction p with
-  | nil => exact fun x hx => (List.mem_singleton.mp hx) ▸ ha
-  | @cons x y z hxy q ih =>
-    have hy : y ∈ hT.treeSide u c := by
-      by_contra hynot
-      rcases (hT.adj_iff_parent u).mp hxy with ⟨hxu, hpx⟩ | ⟨_, hpy⟩
-      · exact hmono hxu hpx hynot ha
-      · exact hout hp.of_cons hynot hpy (List.nodup_cons.mp hp.support_nodup).1 hb
-    intro w hw
-    exact (List.mem_cons.mp hw).elim (· ▸ ha) (ih hp.of_cons hy hb w)
+  have hparent {y : ι} (hy : y ∈ hT.treeSide u c) : hT.parent u y ∈ hT.treeSide u c := by
+    rcases eq_or_ne y u with rfl | hyu
+    · rw [SimpleGraph.IsTree.parent_self]
+      exact hy
+    · have hu := hT.length_pathTo_parent u hyu
+      rcases (hT.adj_iff_parent c).mp (hT.adj_parent u hyu) with ⟨h, hp⟩ | ⟨h, hp⟩ <;>
+        have := hp ▸ hT.length_pathTo_parent c h <;>
+        rw [hmem] at hy ⊢ <;> omega
+  have hpathTo : ∀ {x r : ι} (q : T.Walk x r), u = r → q.IsPath → x ∈ hT.treeSide u c →
+      ∀ z ∈ q.support, z ∈ hT.treeSide u c := fun q => by
+    induction q with
+    | nil => exact fun _ _ hx _ hz => List.mem_singleton.mp hz ▸ hx
+    | @cons x y _ hxy _ ih =>
+      rintro rfl hq hx z hz
+      have hy : hT.parent u x = y :=
+        (((hT.adj_iff_parent u).mp hxy).resolve_right fun ⟨hyu, hp⟩ => by
+          have := hp ▸ hT.length_pathTo_parent u hyu
+          rw [← hT.eq_pathTo u hq, ← hT.eq_pathTo u hq.of_cons, SimpleGraph.Walk.length_cons]
+            at this
+          omega).2
+      exact (List.mem_cons.mp hz).elim (· ▸ hx) (ih rfl hq.of_cons (hy ▸ hparent hx) z)
+  let w := (hT.pathTo u a).append (hT.pathTo u b).reverse
+  intro x hx
+  rcases List.mem_append.mp (SimpleGraph.Walk.support_append _ _ ▸
+      SimpleGraph.Walk.support_toPath_subset_support w
+        ((hT.existsUnique_path a b).unique hp w.toPath.property ▸ hx)) with h | h
+  · exact hpathTo (hT.pathTo u a) rfl (hT.isPath_pathTo u a) ha x h
+  · exact hpathTo (hT.pathTo u b) rfl (hT.isPath_pathTo u b) hb x
+      (List.mem_reverse.mp (SimpleGraph.Walk.support_reverse _ ▸ List.mem_of_mem_tail h))
 
 /-- When `S` is connected, `subtreeSide hT S u c` is again connected. -/
 theorem subtreeSide_preconnected (hT : T.IsTree) {S : Finset ι}
@@ -182,18 +167,15 @@ theorem subtreeSide_preconnected (hT : T.IsTree) {S : Finset ι}
     (T.induce (subtreeSide hT S u c : Set ι)).Preconnected := by
   classical
   rintro ⟨a, ha⟩ ⟨b, hb⟩
-  have ha' := (mem_subtreeSide_iff hT).mp ha
-  have hb' := (mem_subtreeSide_iff hT).mp hb
-  obtain ⟨p⟩ := hconn ⟨a, ha'.1⟩ ⟨b, hb'.1⟩
+  obtain ⟨p⟩ :=
+    hconn ⟨a, ((mem_subtreeSide_iff hT).mp ha).1⟩ ⟨b, ((mem_subtreeSide_iff hT).mp hb).1⟩
   let q := (p.map (SimpleGraph.Embedding.induce (S : Set ι)).toHom).toPath
-  have hq_in_S : ∀ x ∈ q.val.support, x ∈ S := fun x hx => by
-    have hx' := SimpleGraph.Walk.support_toPath_subset_support _ hx
-    rw [SimpleGraph.Walk.support_map, List.mem_map] at hx'
-    obtain ⟨⟨_, hx'S⟩, _, rfl⟩ := hx'
-    exact hx'S
-  exact ⟨q.val.induce (subtreeSide hT S u c : Set ι) fun x hx =>
-    (mem_subtreeSide_iff hT).mpr ⟨hq_in_S x hx,
-      isPath_subset_treeSide hT q.property ha'.2 hb'.2 x hx⟩⟩
+  refine ⟨q.val.induce (subtreeSide hT S u c : Set ι) fun x hx => (mem_subtreeSide_iff hT).mpr ⟨?_,
+    isPath_subset_treeSide hT q.property ((mem_subtreeSide_iff hT).mp ha).2
+      ((mem_subtreeSide_iff hT).mp hb).2 x hx⟩⟩
+  obtain ⟨⟨_, hxS⟩, _, rfl⟩ := List.mem_map.mp <|
+    SimpleGraph.Walk.support_map _ _ ▸ SimpleGraph.Walk.support_toPath_subset_support _ hx
+  exact hxS
 
 /-- **Tree centroid theorem (subtree form):** every finite connected subtree `S` of a tree `T`
 contains a centroid vertex `c ∈ S` such that for every neighbor `u` of `c` in `T`, the branch
@@ -202,55 +184,34 @@ theorem exists_subtree_centroid (hT : T.IsTree) {S : Finset ι}
     (hconn : (T.induce (S : Set ι)).Connected) :
     ∃ c ∈ S, ∀ u : ι, T.Adj c u → (subtreeSide hT S u c).card ≤ S.card / 2 := by
   classical
-  let T' := T.induce (S : Set ι)
-  let emb : T' ↪g T := SimpleGraph.Embedding.induce (S : Set ι)
+  let emb := SimpleGraph.Embedding.induce (G := T) (S : Set ι)
   have hemb : Function.Injective emb.toHom := emb.injective
-  have hT' : T'.IsTree := ⟨hconn, fun _ _ hp => hT.isAcyclic _ (hp.map hemb)⟩
-  have hlen : ∀ a b : ↥(S : Set ι), (hT'.pathTo a b).length = (hT.pathTo a.val b.val).length := by
-    intro a b
-    have hmap : ((hT'.pathTo a b).map emb.toHom).IsPath := (hT'.isPath_pathTo a b).map hemb
-    rw [← SimpleGraph.Walk.length_map emb.toHom, hT.eq_pathTo a.val hmap]
-    rfl
+  have hT' : (T.induce (S : Set ι)).IsTree := ⟨hconn, fun _ _ hp => hT.isAcyclic _ (hp.map hemb)⟩
+  have hlen (a b : ↥(S : Set ι)) : (hT'.pathTo a b).length = (hT.pathTo a.val b.val).length :=
+    (SimpleGraph.Walk.length_map emb.toHom _).symm.trans <|
+      congrArg SimpleGraph.Walk.length (hT.eq_pathTo a.val ((hT'.isPath_pathTo a b).map hemb))
   obtain ⟨c, hc⟩ := exists_weighted_tree_centroid hT' (fun _ => 1)
   refine ⟨c.val, c.property, fun u hcu => ?_⟩
   by_cases huS : u ∈ S
-  · let u' : ↥(S : Set ι) := ⟨u, huS⟩
-    have hside : ∀ x : ↥(S : Set ι), x ∈ hT'.treeSide u' c ↔ x.val ∈ hT.treeSide u c.val :=
-      fun x => by simp only [SimpleGraph.IsTree.mem_treeSide, hlen]; rfl
-    have hcard : (subtreeSide hT S u c.val).card =
-        (Finset.univ.filter fun x : ↥(S : Set ι) => x ∈ hT'.treeSide u' c).card := by
-      refine Finset.card_bij (fun w hw => ⟨w, ((mem_subtreeSide_iff hT).mp hw).1⟩) ?_ ?_ ?_
-      · intro w hw
-        exact Finset.mem_filter.mpr ⟨Finset.mem_univ _,
-          (hside ⟨w, ((mem_subtreeSide_iff hT).mp hw).1⟩).mpr ((mem_subtreeSide_iff hT).mp hw).2⟩
-      · intro _ _ _ _ h; exact congrArg Subtype.val h
-      · intro x hx
-        exact ⟨x.val, (mem_subtreeSide_iff hT).mpr ⟨x.property,
-          (hside x).mp (Finset.mem_filter.mp hx).2⟩, rfl⟩
-    have hbound := hc u' hcu
+  · have hbound := hc ⟨u, huS⟩ hcu
     simp only [Finset.sum_const, smul_eq_mul, mul_one, Finset.card_univ, Finset.coe_sort_coe,
       Fintype.card_coe] at hbound
-    have hcard' : (subtreeSide hT S u c.val).card =
-        (@Finset.filter ↥(S : Set ι) (fun x => x ∈ hT'.treeSide u' c)
-          (Classical.decPred _) Finset.univ).card := by
-      convert hcard
-    have h2 : 2 * (subtreeSide hT S u c.val).card ≤ S.card := by
-      rw [hcard']
-      convert hbound
-    omega
-  · have hempty : subtreeSide hT S u c.val = ∅ := by
-      rw [Finset.eq_empty_iff_forall_notMem]
-      intro w hw
-      obtain ⟨hwS, hwside⟩ := (mem_subtreeSide_iff hT).mp hw
-      obtain ⟨p⟩ := hconn ⟨w, hwS⟩ c
-      have hu_in := (walk_crosses_treeSide hT hcu.symm
-        (p.map (SimpleGraph.Embedding.induce (S : Set ι)).toHom)
-        hwside (hT.not_mem_treeSide_other hcu.symm)).1
-      rw [SimpleGraph.Walk.support_map, List.mem_map] at hu_in
-      obtain ⟨⟨u', hu'S⟩, _, rfl⟩ := hu_in
-      exact huS hu'S
-    rw [hempty, Finset.card_empty]
-    exact Nat.zero_le _
+    suffices 2 * (subtreeSide hT S u c.val).card ≤ S.card by omega
+    convert hbound using 2
+    exact Finset.card_bij (fun w hw => ⟨w, ((mem_subtreeSide_iff hT).mp hw).1⟩)
+      (fun w hw => Finset.mem_filter.mpr ⟨Finset.mem_univ _, by
+        simpa only [SimpleGraph.IsTree.mem_treeSide, hlen] using
+          ((mem_subtreeSide_iff hT).mp hw).2⟩)
+      (fun _ _ _ _ h => congrArg Subtype.val h)
+      (fun x hx => ⟨x.val, (mem_subtreeSide_iff hT).mpr ⟨x.property, by
+        simpa only [SimpleGraph.IsTree.mem_treeSide, hlen] using (Finset.mem_filter.mp hx).2⟩, rfl⟩)
+  · suffices subtreeSide hT S u c.val = ∅ by
+      rw [this, Finset.card_empty]
+      exact Nat.zero_le _
+    exact Finset.eq_empty_iff_forall_notMem.mpr fun w hw =>
+      let ⟨p⟩ := hconn ⟨w, ((mem_subtreeSide_iff hT).mp hw).1⟩ c
+      huS (mem_of_induce_walk_crosses_treeSide hT hcu.symm p ((mem_subtreeSide_iff hT).mp hw).2
+        (hT.not_mem_treeSide_other hcu.symm)).1
 
 end TreeCentroid
 
@@ -267,12 +228,7 @@ theorem mem_bag_of_mem_treeSide_and_notMem (D : G.TreeDecomposition ι) {c u a b
     (hva : v ∈ D.bag a) (hvb : v ∈ D.bag b) :
     v ∈ D.bag c ∧ v ∈ D.bag u := by
   obtain ⟨p⟩ := D.preconnected_bag v ⟨a, hva⟩ ⟨b, hvb⟩
-  obtain ⟨huq, hcq⟩ := walk_crosses_treeSide D.isTree hcu.symm
-    (p.map (SimpleGraph.Embedding.induce {t | v ∈ D.bag t}).toHom) ha hb
-  rw [SimpleGraph.Walk.support_map, List.mem_map] at huq hcq
-  obtain ⟨⟨_, hvu⟩, _, rfl⟩ := huq
-  obtain ⟨⟨_, hvc⟩, _, rfl⟩ := hcq
-  exact ⟨hvc, hvu⟩
+  exact (mem_of_induce_walk_crosses_treeSide D.isTree hcu.symm p ha hb).symm
 
 end BagSeparation
 

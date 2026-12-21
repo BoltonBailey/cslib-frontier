@@ -111,12 +111,9 @@ variable {V : Type*} {q : ℕ} [Fintype V] (G : SimpleGraph V) [DecidableRel G.A
 /-- At most `Δ` colors are excluded. -/
 theorem sub_maxDegree_le_card_allowedColors (x : V → Fin q) (w : V) :
     q - G.maxDegree ≤ (allowedColors G x w).card := by
-  have h1 : ((G.neighborFinset w).image x).card ≤ G.maxDegree :=
-    Finset.card_image_le.trans (G.degree_le_maxDegree w)
-  have h2 := Finset.le_card_sdiff ((G.neighborFinset w).image x) Finset.univ
-  rw [Finset.card_univ, Fintype.card_fin] at h2
-  rw [allowedColors]
-  omega
+  have := Finset.card_image_le (s := G.neighborFinset w) (f := x) |>.trans (G.degree_le_maxDegree w)
+  have := Finset.le_card_sdiff ((G.neighborFinset w).image x) Finset.univ
+  simp only [allowedColors, Finset.card_univ, Fintype.card_fin] at this ⊢; omega
 
 end SimpleGraph
 
@@ -125,10 +122,8 @@ namespace Cslib.ForMathlib.SimpleGraph
 variable {V : Type*} {q : ℕ} [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
 
 theorem allowedColors_nonempty (hq : G.maxDegree < q) (x : V → Fin q) (w : V) :
-    (allowedColors G x w).Nonempty := by
-  rw [← Finset.card_pos]
-  have := G.sub_maxDegree_le_card_allowedColors x w
-  omega
+    (allowedColors G x w).Nonempty :=
+  Finset.card_pos.mp <| (Nat.sub_pos_of_lt hq).trans_le (G.sub_maxDegree_le_card_allowedColors x w)
 
 /-- The allowed colors at `w` depend only on the colors of the neighbors of `w`. -/
 theorem allowedColors_congr {x y : V → Fin q} {w : V} (h : ∀ u, G.Adj w u → x u = y u) :
@@ -193,31 +188,27 @@ theorem frozenColorings_empty {b : V → Fin q} (hb : G.IsProperColoring b) :
   ext x
   simp only [mem_frozenColorings, Finset.notMem_empty, not_false_eq_true, forall_const,
     Finset.mem_singleton]
-  constructor
-  · rintro ⟨-, h⟩
-    exact funext h
-  · rintro rfl
-    exact ⟨hb, fun _ => rfl⟩
+  exact ⟨fun h => funext h.2, fun h => h.symm ▸ ⟨hb, fun _ => rfl⟩⟩
 
 /-- Freezing one more vertex `v` at its color in `b` keeps the colorings with `x v = b v`. -/
 theorem frozenColorings_erase (U : Finset V) (b : V → Fin q) (v : V) :
     frozenColorings G q (U.erase v) b = (frozenColorings G q U b).filter fun x => x v = b v := by
   ext x
-  simp only [Finset.mem_filter, mem_frozenColorings, Finset.mem_erase, not_and_or, not_not,
-    ne_eq]
+  simp only [Finset.mem_filter, mem_frozenColorings, Finset.mem_erase, not_and_or, not_not, ne_eq]
   exact ⟨fun ⟨hx, hb⟩ => ⟨⟨hx, fun u hu => hb u (.inr hu)⟩, hb v (.inl rfl)⟩,
     fun ⟨⟨hx, hb⟩, hv⟩ => ⟨hx, fun u hu => hu.elim (· ▸ hv) (hb u)⟩⟩
 
 /-- Recoloring a vertex of a proper coloring with an allowed color gives a proper coloring. -/
 theorem IsProperColoring.update_of_mem {x : V → Fin q} (hx : G.IsProperColoring x) {w : V}
     {c : Fin q} (hc : c ∈ allowedColors G x w) : G.IsProperColoring (Function.update x w c) := by
-  rw [Cslib.ForMathlib.SimpleGraph.mem_allowedColors] at hc
   intro u v huv
-  rcases eq_or_ne u w with rfl | hu
-  · simpa [Function.update_of_ne (G.ne_of_adj huv).symm] using (hc v huv).symm
-  · rcases eq_or_ne v w with rfl | hv
-    · simpa [Function.update_of_ne hu] using hc u huv.symm
-    · simpa [Function.update_of_ne hu, Function.update_of_ne hv] using hx u v huv
+  have hc := (Cslib.ForMathlib.SimpleGraph.mem_allowedColors G).mp hc
+  simp only [Function.update_apply]
+  split_ifs with hu hv hv
+  · exact absurd (hu.trans hv.symm) huv.ne
+  · exact (hc v (hu ▸ huv)).symm
+  · exact hc u (hv ▸ huv.symm)
+  · exact hx u v huv
 
 section Divisibility
 
@@ -236,27 +227,23 @@ theorem mul_sub_dvd_card_coloring {α : Type*} {u v : V} [Fintype α] (huv : G.A
   classical
   let φ : G.Coloring α → (Bool ↪ α) := fun C =>
     ⟨fun b => bif b then C u else C v, by
-      intro a b
-      cases a <;> cases b <;> simp [C.valid huv, (C.valid huv).symm]⟩
-  cases isEmpty_or_nonempty (Bool ↪ α) with
-  | inl _ =>
-    have := Function.isEmpty φ
+      rintro (_ | _) (_ | _) h <;> simp_all [C.valid huv, (C.valid huv).symm]⟩
+  rcases isEmpty_or_nonempty (Bool ↪ α) with _ | h
+  · have := Function.isEmpty φ
     simp
-  | inr h =>
-    obtain ⟨e₀⟩ := h
+  · obtain ⟨e₀⟩ := h
     rw [← Fintype.card_congr (Equiv.sigmaFiberEquiv φ), Fintype.card_sigma]
     have hfiber (e : Bool ↪ α) :
         Fintype.card {C // φ C = e} = Fintype.card {C // φ C = e₀} := by
       obtain ⟨σ, hσ⟩ := Equiv.Perm.exists_extending_pair e e₀ e.injective e₀.injective
-      have hφ (C : G.Coloring α) (b : Bool) : φ (G.recolorOfEquiv σ C) b = σ (φ C b) := by
-        cases b <;> simp [φ]
       refine Fintype.card_congr ((G.recolorOfEquiv σ).subtypeEquiv fun C => ?_)
-      simp only [Function.Embedding.ext_iff, hφ]
+      simp only [Function.Embedding.ext_iff, show ∀ b, φ (G.recolorOfEquiv σ C) b = σ (φ C b) from
+        fun b => by cases b <;> rfl]
       exact ⟨fun h b => (congrArg σ (h b)).trans (hσ b),
         fun h b => σ.injective ((h b).trans (hσ b).symm)⟩
     simp only [hfiber, Finset.sum_const, Finset.card_univ, smul_eq_mul, Fintype.card_embedding_eq,
-      Fintype.card_bool, Nat.descFactorial_succ, Nat.descFactorial_zero, Nat.sub_zero, mul_one]
-    rw [mul_comm (Fintype.card α - 1)]
+      Fintype.card_bool, Nat.descFactorial_succ, Nat.descFactorial_zero, Nat.sub_zero, mul_one,
+      mul_comm (Fintype.card α - 1)]
     exact dvd_mul_right _ _
 
 -- One color admits no proper coloring of an edge (`1 * (1 - 1) = 0` forces `card = 0`).
