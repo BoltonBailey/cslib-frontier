@@ -55,13 +55,11 @@ Ported from `OAI.Geometry.Hirsch.Redirect` of [OpenAI2026Hirsch] (source revisio
 
 noncomputable section
 
-
 namespace Cslib.Polyhedra.Hirsch.Layer.Board.Round
 
 variable {I : Type*} {n : ℕ} {w : Board I n}
   {r q : w.Round} {area : Set ℕ} {i j k g : I} {a b c : Budget} {path pre rest : List I}
 
-open Classical in
 /-- Splits a trip whose charged list is `pre ++ g :: rest` at the marked vertex `u` in `area`
 that emitted `g = w.step u d`, accounting for the prefix budget plus `atLayer (w.layer u)`. -/
 theorem Trip.split (h : r.Trip area i j b path) (he : path = pre ++ g :: rest) :
@@ -69,97 +67,88 @@ theorem Trip.split (h : r.Trip area i j b path) (he : path = pre ++ g :: rest) :
       w.step u d = g ∧ a + atLayer (w.layer u) ≤ b := by
   induction h generalizing pre with
   | nil => simp at he
-  | @go i j k d b a path hi hm ha ht ih =>
+  | @go i j k d b a path hi hm ha _ ih =>
     have more : ∀ l, path = l ++ g :: rest → pre = r.charge i d ++ l →
         ∃ u e f, r.Trip area i u f pre ∧ w.place u ∈ area ∧ r.mark u e ∧
           w.step u e = g ∧ f + atLayer (w.layer u) ≤ b := by
       intro l he' he''
-      obtain ⟨u, e, f, hf, hu, hg, hkey, hb⟩ := ih he'
-      rw [he'']
-      exact ⟨u, e, _,.go hi hm le_rfl hf, hu, hg, hkey, by
-        rw [add_assoc]
-        exact (add_le_add_right hb _).trans ha⟩
+      obtain ⟨u, e, f, hf, hrest⟩ := ih he'
+      obtain ⟨hu, hg, hkey, hb⟩ := hrest
+      exact ⟨u, e, _, he'' ▸ .go hi hm le_rfl hf, hu, hg, hkey,
+        (add_assoc ..).trans_le ((add_le_add_right hb _).trans ha)⟩
     by_cases hc : r.mark i d
-    swap
+    · cases pre with
+      | nil =>
+        simp only [charge, ite_eq_left hc, List.singleton_append, List.nil_append,
+          List.cons.injEq] at he
+        exact ⟨i, d, 0, .nil, hi, hc, he.1, by simpa using le_self_add.trans ha⟩
+      | cons x l =>
+        simp only [charge, ite_eq_left hc, List.cons_append, List.nil_append,
+          List.cons.injEq] at he
+        exact more l he.2 (by simp [charge, hc, he.1])
     · exact more pre (by simpa [charge, hc] using he) (by simp [charge, hc])
-    cases pre with
-    | nil =>
-      have hg : w.step i d = g := (List.cons.inj (by simpa only [charge, ite_eq_left hc,
-        List.singleton_append, List.nil_append] using he)).1
-      exact ⟨i, d, 0,.nil, hi, hc, hg, by simpa using (le_self_add.trans ha)⟩
-    | cons x l =>
-      simp only [charge, ite_eq_left hc, List.cons_append, List.nil_append, List.cons.injEq] at he
-      exact more l he.2 (by simp [charge, hc, he.1])
 
-open Classical in
 /-- A single valid move from `i` inside `area` forms a trip with budget `atLayer (w.layer i)`. -/
 theorem Trip.step (hi : w.place i ∈ area) {d : Bool} (hm : r.Move i d j) :
     r.Trip area i j (atLayer (w.layer i)) (r.charge i d) := by
-  simpa using Trip.go hi hm (le_refl (atLayer (w.layer i) + 0)) (.nil (b := 0))
+  simpa using Trip.go hi hm (le_refl _) (.nil (b := 0))
 
-open Classical in
 /-- Any trip emitting `pre ++ g :: rest` can be redirected to end at `g` with charged list
 `pre ++ [g]` within the same budget. -/
 theorem Trip.redirect (h : r.Trip area i j b (pre ++ g :: rest)) :
     r.Trip area i g b (pre ++ [g]) := by
-  obtain ⟨u, d, a, hp, hu, hc, rfl, hb⟩ := h.split rfl
+  obtain ⟨u, d, a, hp, hrest⟩ := h.split rfl
+  obtain ⟨hu, hc, rfl, hb⟩ := hrest
   simpa [charge, hc] using (hp.append (.step hu (r.basic (r.middle _ _ hc).2 d))).more hb
 
-open Classical in
 /-- If a trip from `i` to `j` with budget `a` avoids `s` and `s` covers `r.test area d c i` with
 `a + b ≤ c`, then `s` also covers `r.test area d b j`. -/
 theorem Trip.carry {d : Bool} {s : Finset I} (h : r.Trip area i j a path)
     (hn : ¬Trial.Hit s path) (hc : (r.test area d c i).Covers s) (hb : a + b ≤ c) :
-    (r.test area d b j).Covers s := by
-  rintro l ⟨v, hv, ht⟩
-  obtain ⟨g, hg, hs⟩ := hc _ ⟨v, hv, (h.append ht).more hb⟩
-  exact ⟨g, (List.mem_append.mp hg).resolve_left (fun hh => hn ⟨g, hh, hs⟩), hs⟩
+    (r.test area d b j).Covers s := fun _ ⟨v, hv, ht⟩ =>
+  let ⟨g, hg, hs⟩ := hc _ ⟨v, hv, (h.append ht).more hb⟩
+  ⟨g, (List.mem_append.mp hg).resolve_left fun hh => hn ⟨g, hh, hs⟩, hs⟩
 
-open Classical in
 /-- Whenever `a + b ≤ c`, `r.paths area a i` transfers covers of `r.test area d c i` to
 `r.test area d b`. -/
 theorem transfers (d : Bool) (hb : a + b ≤ c) :
-    (r.paths area a i).Transfers (r.test area d c i) (r.test area d b) := by
-  rintro pre g rest ⟨j, hp⟩ s hc hn hg
-  apply hp.redirect.carry _ hc hb
-  rintro ⟨v, hv, hs⟩
-  rcases List.mem_append.mp hv with hh | hh
-  · exact hn ⟨v, hh, hs⟩
-  · exact hg (List.mem_singleton.mp hh ▸ hs)
+    (r.paths area a i).Transfers (r.test area d c i) (r.test area d b) :=
+  fun _ _ _ ⟨_, hp⟩ _ hc hn hg => hp.redirect.carry (fun ⟨v, hv, hs⟩ =>
+    (List.mem_append.mp hv).elim (fun hh => hn ⟨v, hh, hs⟩)
+      fun hh => hg (List.mem_singleton.mp hh ▸ hs)) hc hb
 
-open Classical in
 /-- The number of distinct charged keys at site `x` along a trip with budget `b` is at most the
 middle-layer budget `b (3 * x + 1)`. -/
 theorem Trip.bound (h : r.Trip area i j b path) (x : ℕ) :
     (Trial.keysAt w.place path {x}).card ≤ b (3 * x + 1) := by
+  classical
   induction h with
   | nil => simp [Trial.keysAt]
-  | @go i j k d b a path hi hm ha ht ih =>
+  | @go i j k d b a path _ hm ha _ ih =>
     have hh := ha (3 * x + 1)
     simp only [Pi.add_apply] at hh
     by_cases hc : r.mark i d
-    swap
-    · simpa [charge, hc] using ih.trans (Nat.le_add_left .. |>.trans hh)
-    have mid := (r.middle _ _ hc).1
-    have eq := (w.middle_step mid hm.1 d).2
-    by_cases hx : w.place i = x
-    · have he : 3 * x + 1 = w.layer i := by unfold Middle at mid; unfold place at hx; omega
-      simp only [atLayer, ite_eq_left he] at hh
-      have sub : Trial.keysAt w.place (r.charge i d ++ path) {x} ⊆
-          insert (w.step i d) (Trial.keysAt w.place path {x}) := by
-        intro v hv
-        simp [charge, hc] at hv ⊢
-        tauto
-      finset_card
-    · have he : Trial.keysAt w.place (r.charge i d ++ path) {x} =
-          Trial.keysAt w.place path {x} := by
-        ext v
-        simp [charge, hc]
-        grind
-      rw [he]
-      omega
+    · have mid := (r.middle _ _ hc).1
+      have eq := (w.middle_step mid hm.1 d).2
+      by_cases hx : w.place i = x
+      · have he : 3 * x + 1 = w.layer i := by
+          dsimp only [Middle, place] at mid hx
+          omega
+        simp only [atLayer, ite_eq_left he] at hh
+        have sub : Trial.keysAt w.place (r.charge i d ++ path) {x} ⊆
+            insert (w.step i d) (Trial.keysAt w.place path {x}) := fun v hv => by
+          simp only [charge, ite_eq_left hc, Trial.keysAt, Finset.mem_filter, List.mem_toFinset,
+            List.singleton_append, List.mem_cons, Finset.mem_insert] at hv ⊢
+          tauto
+        finset_card
+      · have sub : Trial.keysAt w.place (r.charge i d ++ path) {x} ⊆
+            Trial.keysAt w.place path {x} := fun v hv => by
+          simp only [charge, ite_eq_left hc, Trial.keysAt, Finset.mem_filter, List.mem_toFinset,
+            List.singleton_append, List.mem_cons, Finset.mem_singleton] at hv ⊢
+          grind
+        finset_card
+    · simpa [charge, hc] using ih.trans ((Nat.le_add_left ..).trans hh)
 
-open Classical in
 /-- Packages the short test (budget `a ≤ flat e`), long test (budget `b ≥ a + flat d`), and
 continuation test (budget `flat d`) of `r` into a `Trial.Tests w.place e d`. -/
 def tests (r : w.Round) (area : Set ℕ) (dir : Bool) (i : I) (a b : Budget) (e d : ℕ)
@@ -172,7 +161,6 @@ def tests (r : w.Round) (area : Set ℕ) (dir : Bool) (i : I) (a b : Budget) (e 
   shortBound := fun _ ⟨_, _, ht⟩ x => (ht.bound x).trans (he _)
   nextBound := fun _ _ ⟨_, _, ht⟩ x => ht.bound x
 
-open Classical in
 /-- Round `q` is finer than `r` if `q` marks a subset of `r`'s transitions and allows all of `r`'s
 jumps. -/
 structure Finer (q r : w.Round) : Prop where
@@ -181,33 +169,28 @@ structure Finer (q r : w.Round) : Prop where
   /-- Every jump available in `r` is also available in `q`. -/
   jumps : ∀ i d j, r.jump i d j → q.jump i d j
 
-open Classical in
 /-- Every round is finer than itself. -/
 theorem Finer.refl (r : w.Round) : r.Finer r := ⟨fun _ _ h => h, fun _ _ _ h => h⟩
 
-open Classical in
 /-- Every `r`-trip lifts to a `q`-trip with the same endpoints and budget whose charged key list
 is a subset of the original list. -/
 theorem Finer.trip (h : q.Finer r) (ht : r.Trip area i j b path) :
     ∃ l, q.Trip area i j b l ∧ l ⊆ path := by
   induction ht with
-  | nil => exact ⟨[],.nil, fun _ hh => hh⟩
-  | go hi hm ha ht ih =>
+  | nil => exact ⟨[], .nil, fun _ hh => hh⟩
+  | go hi hm ha _ ih =>
     obtain ⟨l, hl, hs⟩ := ih
-    refine ⟨_,.go hi ⟨hm.1, hm.2.imp_right (h.jumps _ _ _)⟩ ha hl, ?_⟩
-    intro v hv
-    rcases List.mem_append.mp hv with hh | hh
-    · obtain ⟨hc, he⟩ := q.charge_mem.mp hh
-      exact List.mem_append_left _ (r.charge_mem.mpr ⟨h.marks _ _ hc, he⟩)
-    · exact List.mem_append_right _ (hs hh)
+    exact ⟨_, .go hi ⟨hm.1, hm.2.imp_right (h.jumps _ _ _)⟩ ha hl, fun _ hv =>
+      (List.mem_append.mp hv).elim
+        (fun hh => let ⟨hc, he⟩ := q.charge_mem.mp hh
+          List.mem_append_left _ (r.charge_mem.mpr ⟨h.marks _ _ hc, he⟩))
+        fun hh => List.mem_append_right _ (hs hh)⟩
 
-open Classical in
 /-- If `q.Finer r` and `a ≤ b`, then `r.test area d a i` refines `q.test area d b i`. -/
 theorem Finer.test (h : q.Finer r) {d : Bool} (hb : a ≤ b) :
-    (r.test area d a i).Refines (q.test area d b i) := by
-  rintro s hc path ⟨j, hj, ht⟩
-  obtain ⟨l, hl, hs⟩ := h.trip ht
-  obtain ⟨g, hg, hm⟩ := hc _ ⟨j, hj, hl.more hb⟩
-  exact ⟨g, hs hg, hm⟩
+    (r.test area d a i).Refines (q.test area d b i) := fun _ hc _ ⟨j, hj, ht⟩ =>
+  let ⟨_, hl, hs⟩ := h.trip ht
+  let ⟨g, hg, hm⟩ := hc _ ⟨j, hj, hl.more hb⟩
+  ⟨g, hs hg, hm⟩
 
 end Cslib.Polyhedra.Hirsch.Layer.Board.Round

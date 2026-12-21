@@ -12,7 +12,6 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Logic.Relation
 public import Mathlib.Algebra.Group.Fin.Basic
 public import Mathlib.Data.Fintype.Option
-import Mathlib.Algebra.BigOperators.Fin
 
 /-!
 # Lists as lamp reports
@@ -78,6 +77,7 @@ in the list of the current list label. -/
     | some l => i ∈ S l
     | none => False
 
+/-- Decidability of move admissibility from a state `u`. -/
 instance (S : L → Finset (Fin d)) (u : State d J L) : DecidablePred (Admissible S u) := fun m => by
   rcases m with x | ⟨j, i, b⟩ <;> rcases u with ⟨g, _ | l⟩ <;> unfold Admissible <;> infer_instance
 
@@ -91,6 +91,7 @@ change. -/
 @[expose] noncomputable def budget (crep cdig : ℝ) (u v : State d J L) : ℝ :=
   open Classical in if u.2 = v.2 then cdig else crep
 
+/-- Edge budgets are symmetric in the endpoints. -/
 theorem budget_symm (crep cdig : ℝ) (u v : State d J L) :
     budget crep cdig u v = budget crep cdig v u := by
   classical
@@ -98,16 +99,6 @@ theorem budget_symm (crep cdig : ℝ) (u v : State d J L) :
   exact if_congr eq_comm rfl rfl
 
 variable [NeZero d] (S : L → Finset (Fin d))
-
-private theorem update_add_sub (g : Fin J → Fin d) (j : Fin J) (i : Fin d) :
-    Function.update (Function.update g j (g j + i)) j
-      (Function.update g j (g j + i) j - i) = g := by
-  simp
-
-private theorem update_sub_add (g : Fin J → Fin d) (j : Fin J) (i : Fin d) :
-    Function.update (Function.update g j (g j - i)) j
-      (Function.update g j (g j - i) j + i) = g := by
-  simp
 
 /-- **Moves are reversible.** The opposite label change or the opposite digit move leads back,
 and it is admissible from the new state. -/
@@ -117,11 +108,10 @@ theorem adj_symm {u v : State d J L} (h : Adj S u v) : Adj S v u := by
   rcases m with x | ⟨j, i, b⟩
   · exact ⟨.inl u.2, trivial, rfl⟩
   · refine ⟨.inr (j, i, !b), hm, ?_⟩
-    cases b
-    · exact Prod.ext (update_sub_add u.1 j i) rfl
-    · exact Prod.ext (update_add_sub u.1 j i) rfl
+    cases b <;> exact Prod.ext (by simp [applyMove]) rfl
 
 omit [NeZero d] in
+/-- Every edge budget lies in `[1, Smax]` whenever `c_rep` and `c_dig` do. -/
 theorem budget_mem {crep cdig Smax : ℝ} (h1 : 1 ≤ crep) (h2 : 1 ≤ cdig) (h1' : crep ≤ Smax)
     (h2' : cdig ≤ Smax) (u v : State d J L) :
     1 ≤ budget crep cdig u v ∧ budget crep cdig u v ≤ Smax := by
@@ -136,61 +126,47 @@ private def mix (g g' : Fin J → Fin d) (k : ℕ) : Fin J → Fin d :=
   fun r => if r.val < k then g' r else g r
 
 private theorem reflTransGen_mix (hall : ∀ δ : Fin d, ∃ l, δ ∈ S l) (g g' : Fin J → Fin d)
-    (x : Option L) : ∀ k, ∃ x', Relation.ReflTransGen (Adj (J := J) S) (g, x) (mix g g' k, x') := by
-  intro k
-  induction k with
-  | zero =>
-    refine ⟨x, ?_⟩
-    have : mix g g' 0 = g := funext fun r => by simp [mix]
-    rw [this]
-  | succ k ih =>
-    obtain ⟨x', hx'⟩ := ih
-    by_cases hk : k < J
-    · set j : Fin J := ⟨k, hk⟩
-      have hnext : mix g g' (k + 1) =
-          Function.update (mix g g' k) j (mix g g' k j + (g' j - g j)) := by
-        funext r
-        by_cases hr : r = j
-        · subst hr; simp [mix, j]
-        · have : r.val ≠ k := fun h => hr (Fin.ext h)
-          simp only [mix, Function.update_of_ne hr]
-          split_ifs <;> first | rfl | omega
-      by_cases hδ : g' j - g j = 0
-      · refine ⟨x', ?_⟩
-        rwa [hnext, hδ, add_zero, Function.update_eq_self]
-      obtain ⟨l, hl⟩ := hall (g' j - g j)
-      -- Change the label to `l`, then move the digit `j`.
-      have h1 : Relation.ReflTransGen (Adj (J := J) S) (mix g g' k, x') (mix g g' k, some l) := by
-        by_cases hxl : x' = some l
-        · rw [hxl]
-        · exact Relation.ReflTransGen.single
-            ⟨fun h => hxl (congrArg Prod.snd h), .inl (some l), trivial, rfl⟩
-      have h2 : Adj (J := J) S (mix g g' k, some l) (mix g g' (k + 1), some l) := by
-        refine ⟨fun h => hδ ?_, .inr (j, g' j - g j, true), hl, ?_⟩
-        swap
-        · exact Prod.ext (by simp [applyMove, hnext]) rfl
-        have := congrFun (congrArg Prod.fst h) j
-        simp only [hnext, Function.update_self] at this
-        simpa using this.symm
-      exact ⟨some l, (hx'.trans h1).tail h2⟩
-    · refine ⟨x', ?_⟩
-      have : mix g g' (k + 1) = mix g g' k := funext fun r => by
-        simp only [mix]; split_ifs <;> first | rfl | omega
-      rwa [this]
+    (x : Option L) :
+    ∀ k ≤ J, ∃ x', Relation.ReflTransGen (Adj (J := J) S) (g, x) (mix g g' k, x')
+  | 0, _ => ⟨x, (show mix g g' 0 = g from funext fun r => by simp [mix]) ▸ .refl⟩
+  | k + 1, hk => by
+    obtain ⟨x', hx'⟩ := reflTransGen_mix hall g g' x k (Nat.le_of_succ_le hk)
+    set j : Fin J := ⟨k, hk⟩
+    have hnext : mix g g' (k + 1) =
+        Function.update (mix g g' k) j (mix g g' k j + (g' j - g j)) := by
+      funext r
+      by_cases hr : r = j
+      · subst hr
+        simp [mix, j]
+      · have : r.val ≠ k := fun h => hr (Fin.ext h)
+        simp only [mix, Function.update_of_ne hr]
+        split_ifs <;> first | rfl | omega
+    by_cases hδ : g' j - g j = 0
+    · exact ⟨x', by rwa [hnext, hδ, add_zero, Function.update_eq_self]⟩
+    obtain ⟨l, hl⟩ := hall (g' j - g j)
+    -- Change the label to `l`, then move the digit `j`.
+    have h1 : Relation.ReflTransGen (Adj (J := J) S) (mix g g' k, x') (mix g g' k, some l) :=
+      open Classical in
+      if hxl : x' = some l then hxl ▸ .refl
+      else .single ⟨fun h => hxl (congrArg Prod.snd h), .inl (some l), trivial, rfl⟩
+    refine ⟨some l, (hx'.trans h1).tail
+      ⟨fun h => hδ ?_, .inr (j, g' j - g j, true), hl, Prod.ext (by simp [applyMove, hnext]) rfl⟩⟩
+    have := congrFun (congrArg Prod.fst h) j
+    simp only [hnext, Function.update_self] at this
+    simpa using this.symm
 
 /-- **The graph is connected** when the lists contain every increment: change the label to a list
 holding the needed increment and move each digit in turn, then change the label. -/
 theorem reflTransGen_adj (hall : ∀ δ : Fin d, ∃ l, δ ∈ S l) (u v : State d J L) :
     Relation.ReflTransGen (Adj S) u v := by
-  obtain ⟨x', h1⟩ := reflTransGen_mix S hall u.1 v.1 u.2 J
-  have hJ : mix u.1 v.1 J = v.1 := funext fun r => by simp [mix, r.isLt]
+  rcases u with ⟨g, x⟩
+  rcases v with ⟨g', y⟩
+  obtain ⟨x', h1⟩ := reflTransGen_mix S hall g g' x J le_rfl
+  have hJ : mix g g' J = g' := funext fun r => by simp [mix, r.isLt]
   rw [hJ] at h1
-  change Relation.ReflTransGen (Adj S) (u.1, u.2) v
-  by_cases h2 : x' = v.2
-  · have : ((v.1, x') : State d J L) = v := Prod.ext rfl h2
-    rwa [this] at h1
-  · exact h1.tail ⟨fun h => h2 (by have := congrArg Prod.snd h; exact this), .inl v.2, trivial,
-      rfl⟩
+  by_cases h2 : x' = y
+  · rwa [h2] at h1
+  · exact h1.tail ⟨fun h => h2 (congrArg Prod.snd h), .inl y, trivial, rfl⟩
 
 /-! ### The prefix code with holds -/
 
@@ -198,6 +174,7 @@ section Code
 
 variable [Fintype L] [DecidableEq L] (crep cdig : ℝ)
 
+/-- Decidability of adjacency between states when labels are finite with decidable equality. -/
 instance : DecidableRel (Adj (d := d) (J := J) S) := fun u v => by
   unfold Adj
   infer_instance
@@ -232,17 +209,13 @@ private theorem le_sum_fiber (u v : State d J L) :
     (if Adj S u v then (2 : ℝ) ^ (-budget crep cdig u v) else 0) ≤
       ∑ m ∈ univ.filter (fun m => applyMove u m = v), moveWeight S crep cdig u m := by
   classical
-  have hle (x : ℝ) (m : Move d J L) (hm : applyMove u m = v)
-      (hw : x ≤ moveWeight S crep cdig u m) :
-      x ≤ ∑ m ∈ univ.filter (fun m => applyMove u m = v), moveWeight S crep cdig u m :=
-    hw.trans (Finset.single_le_sum (fun m _ => moveWeight_nonneg S crep cdig u m)
-      (by simpa using hm))
   split_ifs with hadj
-  swap
+  · obtain ⟨hne, m, hm, rfl⟩ := hadj
+    have hw : (2 : ℝ) ^ (-budget crep cdig u (applyMove u m)) = moveWeight S crep cdig u m := by
+      rw [moveWeight, ite_eq_left hm, moveCost_eq_budget crep cdig hne]
+    exact hw.le.trans (Finset.single_le_sum (fun m _ => moveWeight_nonneg S crep cdig u m)
+      (by simp))
   · exact Finset.sum_nonneg fun m _ => moveWeight_nonneg S crep cdig u m
-  obtain ⟨hne, m, hm, rfl⟩ := hadj
-  refine hle _ m rfl (le_of_eq ?_)
-  rw [moveWeight, ite_eq_left_of_eq_true _ _ (eq_true hm), moveCost_eq_budget crep cdig hne]
 
 omit [NeZero d] [Fintype L] [DecidableEq L] in
 /-- The digit moves from a state weigh at most `2 J t 2^{-c_dig}`: none under the reference label,
@@ -261,10 +234,10 @@ private theorem sum_digit_le {t : ℕ} (hS : ∀ l, (S l).card ≤ t) (u : State
     simp only [moveWeight, Admissible, moveCost]
     rw [Fintype.sum_prod_type]
     simp only [e2, Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
-    have hc : ((S l).card : ℝ) ≤ t := by exact_mod_cast hS l
-    have h2 : (0 : ℝ) ≤ (2 : ℝ) ^ (-cdig) := by positivity
-    have := mul_nonneg (mul_nonneg (Nat.cast_nonneg (α := ℝ) J) h2) (sub_nonneg.2 hc)
-    nlinarith
+    rw [show (J : ℝ) * (2 * ((S l).card * (2 : ℝ) ^ (-cdig))) =
+      2 * J * (S l).card * (2 : ℝ) ^ (-cdig) by ring]
+    have : ((S l).card : ℝ) ≤ t := by exact_mod_cast hS l
+    gcongr
 
 omit [NeZero d] in
 /-- **The prefix code with holds.** If the label changes weigh at most `1/4` and the digit moves at
@@ -275,19 +248,15 @@ theorem kraft_hold {t : ℕ} (hS : ∀ l, (S l).card ≤ t)
     1 / 2 + ∑ v, (if Adj S u v then (2 : ℝ) ^ (-budget crep cdig u v) else 0) ≤ 1 := by
   classical
   have : ∑ v, (if Adj S u v then (2 : ℝ) ^ (-budget crep cdig u v) else 0) ≤ 1 / 4 + 1 / 4 :=
-    calc ∑ v, (if Adj S u v then (2 : ℝ) ^ (-budget crep cdig u v) else 0)
-        ≤ ∑ v, ∑ m ∈ univ.filter (fun m => applyMove u m = v), moveWeight S crep cdig u m :=
+    calc _ ≤ ∑ v, ∑ m ∈ univ.filter (fun m => applyMove u m = v),
+            moveWeight S crep cdig u m :=
           Finset.sum_le_sum fun v _ => le_sum_fiber S crep cdig u v
       _ = ∑ m, moveWeight S crep cdig u m := Finset.sum_fiberwise univ (applyMove u) _
       _ = ((Fintype.card L : ℝ) + 1) * (2 : ℝ) ^ (-crep) +
             ∑ m : Fin J × Fin d × Bool, moveWeight S crep cdig u (.inr m) := by
-          have hinl : ∑ x : Option L, moveWeight S crep cdig u (.inl x) =
-              ((Fintype.card L : ℝ) + 1) * (2 : ℝ) ^ (-crep) := by
-            simp [moveWeight, Admissible, moveCost, Fintype.card_option]
-          rw [Fintype.sum_sum_type, hinl]
-      _ ≤ 1 / 4 + 1 / 4 := by
-          gcongr
-          exact (sum_digit_le S crep cdig hS u).trans h2
+          rw [Fintype.sum_sum_type]
+          simp [moveWeight, Admissible, moveCost, Fintype.card_option]
+      _ ≤ 1 / 4 + 1 / 4 := add_le_add h1 ((sum_digit_le S crep cdig hS u).trans h2)
   linarith
 
 end Code

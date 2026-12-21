@@ -65,26 +65,23 @@ theorem Standard.lower (hs : Standard data D b i x) (l : Fin V) : D / 2 ≤ W i 
 `data.Prices` at the adjusted widths and shifted prices `P i l x - D`. -/
 theorem Standard.prices (hs : Standard data D b i x)
     (hc : Expanded data.cuts par.M (adjusted data D (widths i x))) :
-    data.Prices (adjusted data D (widths i x)) (fun l => P i l x - D) := by
-  refine ⟨fun l => ?_, hc, fun l => ?_, fun l => ?_, fun e => ?_⟩
-  · change -data.shift ≤ W i l x - D / 2 - data.shift
-    linarith [hs.lower l]
-  · have hh : D - par.K * par.eps ≤ P i l x := hs (.inr (.inl l))
-    linarith
-  · have hh : D / 2 - data.shift - 3 * par.mu ≤ x (i, none, true, l) := hs (.inl (none, true, l))
-    change W i l x - D / 2 - data.shift - 3 * par.mu ≤ W i l x + x (i, none, true, l) - D
-    linarith
-  · apply nonpos_of_mul_nonpos_right _ par.epos
-    rw [bid_formula]
-    exact sub_nonpos.mpr (hs (.inr (.inr e)))
+    data.Prices (adjusted data D (widths i x)) (fun l => P i l x - D) :=
+  ⟨fun l => (zero_sub _).symm.trans_le (sub_le_sub_right (sub_nonneg.mpr (hs.lower l)) _), hc,
+    fun l => by linarith [show D - par.K * par.eps ≤ P i l x from hs (.inr (.inl l))],
+    fun l => by
+      have := show D / 2 - data.shift - 3 * par.mu ≤ x (i, none, true, l) from
+        hs (.inl (none, true, l))
+      simp only [adjusted, widths, LinearMap.pi_apply, P, LinearMap.add_apply, LinearMap.proj_apply]
+      linarith,
+    fun e => nonpos_of_mul_nonpos_right
+      ((bid_formula ..).symm ▸ sub_nonpos.mpr (hs (.inr (.inr e)))) par.epos⟩
 
 /-- For every inactive branch `d ≠ b`, the first-kind terminal sum at `x` bounds the adjusted
 width from above. -/
 theorem Standard.first (hs : Standard data D b i x) (l : Fin V) (d : Fin B) (hd : d ≠ b) :
     W i l x - D / 2 - data.shift ≤ W i l x + terminal i d (false, l) x - D := by
-  have hh := hs (.inl (some d, false, l))
-  simp only [bound, standard, hd, ↓reduceIte, sub_zero] at hh
-  unfold terminal
+  have hh : D / 2 - data.shift ≤ terminal i d (false, l) x := by
+    simpa [bound, standard, terminal, hd] using hs (.inl (some d, false, l))
   linarith
 
 /-- Multiplies `SampleData.cost` by `par.eps`, giving
@@ -99,11 +96,10 @@ private theorem cost_mul (data : SampleData par) (p : Values V) (l : Fin V) :
 theorem Standard.second (hs : Standard data D b i x) (l : Fin V) (d : Fin B) (hd : d ≠ b) :
     par.eps * (data.cost (fun l => P i l x - D) l + par.lam) ≤
       P i l x + terminal i d (true, l) x - D := by
-  have hh := hs (.inl (some d, true, l))
-  simp only [bound, standard, hd, ↓reduceIte] at hh
-  rw [mul_add, cost_mul]
-  unfold terminal
-  linarith
+  have hh : par.eps * (data.child + par.lam) ≤ terminal i d (true, l) x := by
+    simpa [bound, standard, terminal, hd] using hs (.inl (some d, true, l))
+  linarith [mul_add par.eps (data.cost (fun l => P i l x - D) l) par.lam,
+    cost_mul data (fun l => P i l x - D) l]
 
 /-- When active-branch terminal sums are strictly positive, every standard stencil row tight at
 `x` vanishes on the impulse of any `data.Motion`. -/
@@ -113,44 +109,36 @@ theorem standard_stops {w v f g : Values V}
     (r : Stencil code B) (he : standard par i r x = bound data D b r) :
     standard par i r (impulse i b w v f g) = 0 := by
   rcases r with ⟨_ | d, kind, l⟩ | l | e
-  · cases kind
-    · change W i l x = D / 2 at he
-      change W i l _ = _
-      rw [impulse.width]
-      exact (hm.first l (by linarith [data.shiftPos, par.mupos])).1
-    · change x (i, none, true, l) = D / 2 - data.shift - 3 * par.mu at he
-      have ht := hm.priceLink l (show W i l x + x (i, none, true, l) - D = _ by linarith)
+  · cases kind with
+    | false =>
+      exact (impulse.width i b w v f g l).trans
+        (hm.first l (by linarith [data.shiftPos, par.mupos, show W i l x = D / 2 from he])).1
+    | true =>
+      have ht := hm.priceLink l (show W i l x + x (i, none, true, l) - D = _ by
+        linarith [show x (i, none, true, l) = D / 2 - data.shift - 3 * par.mu from he])
       simp [standard, impulse, ht]
-  · change terminal i d (kind, l) _ = _
-    rw [impulse.endpt]
+  · refine (impulse.endpt i b w v f g d (kind, l)).trans ?_
     by_cases hd : d = b
-    swap
+    · subst d
+      cases kind with
+      | false =>
+        have hh : 0 < W i l x + terminal i b (false, l) x - D := hp (false, l)
+        have he : terminal i b (false, l) x = D / 2 - data.shift - par.sigma := by
+          simpa [bound, standard, terminal] using he
+        simp [hm.firstLink l (by linarith)]
+      | true =>
+        have hh : 0 < P i l x + terminal i b (true, l) x - D := hp (true, l)
+        have he : terminal i b (true, l) x = par.eps * (data.child - par.lam) := by
+          simpa [bound, standard, terminal, sub_eq_add_neg] using he
+        have ht : par.lam < data.cost (fun l => P i l x - D) l :=
+          lt_of_mul_lt_mul_left (by linarith [cost_mul data (fun l => P i l x - D) l]) par.epos.le
+        simp [hm.secondLink l ht]
     · simp [hd]
-    subst d
-    cases kind
-    · simp only [bound, standard, ↓reduceIte] at he
-      have hh : 0 < W i l x + terminal i b (false, l) x - D := hp (false, l)
-      unfold terminal at hh
-      simp [hm.firstLink l (by linarith)]
-    · simp only [bound, standard, ↓reduceIte] at he
-      have hh : 0 < P i l x + terminal i b (true, l) x - D := hp (true, l)
-      unfold terminal at hh
-      have ht : par.lam < data.cost (fun l => P i l x - D) l := by
-        apply lt_of_mul_lt_mul_left _ par.epos.le
-        rw [cost_mul]
-        linarith
-      simp [hm.secondLink l ht]
-  · change P i l x = D - par.K * par.eps at he
-    change P i l _ = 0
-    rw [impulse.price]
-    exact hm.floor l (by linarith)
-  · have ht : code.bid par.q e (data.u (fun l => P i l x - D) e.1) = 0 := by
-      apply (mul_eq_zero.mp ?_).resolve_left par.epos.ne'
-      rw [bid_formula]
-      exact sub_eq_zero.mpr he.symm
-    change code.bid par.q e (prices i (impulse i b w v f g)) = 0
-    have hv : prices i (impulse i b w v f g) = v := funext fun l => impulse.price i b w v f g l
-    rw [hv]
-    exact hm.contest _ ht
+  · exact (impulse.price i b w v f g l).trans
+      (hm.floor l (by linarith [show P i l x = D - par.K * par.eps from he]))
+  · exact (congrArg (code.bid par.q e) (funext (impulse.price i b w v f g))).trans <|
+      hm.contest _ <|
+        (mul_eq_zero.mp ((bid_formula ..).trans (sub_eq_zero.mpr he.symm))).resolve_left
+          par.epos.ne'
 
 end Cslib.Polyhedra.Hirsch.Layer

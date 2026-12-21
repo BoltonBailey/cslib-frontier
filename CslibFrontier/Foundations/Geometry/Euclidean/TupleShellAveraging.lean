@@ -82,7 +82,7 @@ open scoped BigOperators Nat
 
 section MultiplicityHelpers
 
-private def coordMult {κ ι : Type*} [Fintype κ] [DecidableEq ι] (f : κ → ι) (i : ι) : ℕ :=
+private abbrev coordMult {κ ι : Type*} [Fintype κ] [DecidableEq ι] (f : κ → ι) (i : ι) : ℕ :=
   (Finset.univ.filter fun t => f t = i).card
 
 private theorem coordMult_pos_iff {κ ι : Type*} [Fintype κ] [DecidableEq ι]
@@ -93,10 +93,9 @@ private theorem coordMult_pos_iff {κ ι : Type*} [Fintype κ] [DecidableEq ι]
 private theorem sum_coordMult_eq {m : ℕ} {ι : Type*} [Fintype ι] [DecidableEq ι]
     (f : Fin m → ι) :
     ∑ i : ι, coordMult f i = m := by
-  have h := Finset.card_eq_sum_card_fiberwise
-    (s := (Finset.univ : Finset (Fin m))) (t := (Finset.univ : Finset ι))
-    (f := f) (fun _ _ => Finset.mem_univ _)
-  simpa only [coordMult, Finset.card_univ, Fintype.card_fin] using h.symm
+  simpa only [coordMult, Finset.card_univ, Fintype.card_fin] using
+    (Finset.card_eq_sum_card_fiberwise (s := Finset.univ) (t := Finset.univ) (f := f)
+      fun _ _ => Finset.mem_univ _).symm
 
 /-- For any positive integer family `a` on `S` summing to `S.card`, `∏ i ∈ S, (2 * a i - 1)‼ = 1`.
 -/
@@ -104,8 +103,7 @@ theorem prod_doubleFactorial_eq_one_of_sum_eq_card {ι : Type*}
     {S : Finset ι} (a : ι → ℕ) (hpos : ∀ i ∈ S, 1 ≤ a i)
     (hsum : ∑ i ∈ S, a i = S.card) :
     (∏ i ∈ S, ((Nat.doubleFactorial (2 * a i - 1) : ℕ) : ℝ)) = 1 := by
-  have hsum' : ∑ _i ∈ S, (1 : ℕ) = ∑ i ∈ S, a i := by simp [hsum]
-  have hall := (Finset.sum_eq_sum_iff_of_le hpos).mp hsum'
+  have hall := (Finset.sum_eq_sum_iff_of_le hpos).mp (by simp [hsum])
   refine Finset.prod_eq_one fun i hi => ?_
   rw [← hall i hi]
   norm_num [Nat.doubleFactorial]
@@ -119,10 +117,10 @@ theorem prod_doubleFactorial_eq_three_of_sum_eq_card_add_one {ι : Type*}
   classical
   obtain ⟨j, hj, hj2, hrest⟩ :=
     Cslib.ForMathlib.Finset.exists_eq_two_of_sum_eq_card_add_one hpos hsum
-  have hrest_prod : (∏ i ∈ S.erase j, ((Nat.doubleFactorial (2 * a i - 1) : ℕ) : ℝ)) = 1 :=
-    Finset.prod_eq_one fun i hi => by rw [hrest i hi]; norm_num [Nat.doubleFactorial]
-  rw [← Finset.mul_prod_erase S _ hj, hj2, hrest_prod, mul_one]
-  norm_num [Nat.doubleFactorial]
+  rw [← Finset.mul_prod_erase S _ hj, hj2, Finset.prod_eq_one fun i hi => ?_, mul_one]
+  · norm_num [Nat.doubleFactorial]
+  · rw [hrest i hi]
+    norm_num [Nat.doubleFactorial]
 
 /-- Summary of half-multiplicities, support bounds, and odd double-factorial product for an
 even-multiplicity coordinate tuple (with zero-multiplicity coordinates contributing
@@ -139,39 +137,28 @@ theorem sum_coordMult_half_of_even {ι : Type*} [Fintype ι] [DecidableEq ι]
         ∏ i ∈ S, ((Nat.doubleFactorial (2 * ((Finset.univ.filter fun t => f t = i).card / 2) - 1) :
           ℕ) : ℝ) := by
   intro S
-  have hdiv : ∀ i : ι, 2 * ((Finset.univ.filter fun t => f t = i).card / 2) =
-      (Finset.univ.filter fun t => f t = i).card := fun i => by
-    obtain ⟨m, hm⟩ := hev i; omega
-  have hsum_all := sum_coordMult_eq f
-  have hzero : ∀ i : ι, i ∉ S → (Finset.univ.filter fun t => f t = i).card / 2 = 0 :=
-    fun i hi => by
-      simp only [S, Finset.mem_filter, Finset.mem_univ, true_and, not_lt, Nat.le_zero] at hi
-      omega
-  have hsum_S : (∑ i ∈ S, (Finset.univ.filter fun t => f t = i).card / 2) = k := by
-    have hsum_u : ∑ i : ι, (Finset.univ.filter fun t => f t = i).card / 2 = k := by
-      have hmul : 2 * ∑ i : ι, (Finset.univ.filter fun t => f t = i).card / 2 = 2 * k := by
-        rw [Finset.mul_sum, Finset.sum_congr rfl fun i _ => hdiv i]
-        exact hsum_all
-      omega
-    exact (Finset.sum_subset (Finset.filter_subset _ _) fun i _ hi => hzero i hi).trans hsum_u
-  have hpos : ∀ i ∈ S, 1 ≤ (Finset.univ.filter fun t => f t = i).card / 2 := fun i hi => by
-    have hgt : 0 < (Finset.univ.filter fun t => f t = i).card := (Finset.mem_filter.mp hi).right
-    have := hdiv i; omega
-  have hbounds : 1 ≤ k → 1 ≤ S.card ∧ S.card ≤ k := fun hk => by
-    have hne : S.Nonempty := ⟨f ⟨0, by omega⟩,
+  have hdiv (i : ι) : 2 * (coordMult f i / 2) = coordMult f i :=
+    Nat.mul_div_cancel' (even_iff_two_dvd.mp (hev i))
+  have hzero (i : ι) (hi : i ∉ S) : coordMult f i / 2 = 0 := by
+    have : ¬ 0 < coordMult f i := fun h => hi (Finset.mem_filter.mpr ⟨Finset.mem_univ _, h⟩)
+    omega
+  have hsum_S : ∑ i ∈ S, coordMult f i / 2 = k := by
+    have hmul : 2 * ∑ i : ι, coordMult f i / 2 = 2 * k := by
+      rw [Finset.mul_sum, Finset.sum_congr rfl fun i _ => hdiv i, sum_coordMult_eq]
+    exact (Finset.sum_subset (Finset.filter_subset _ _) fun i _ hi => hzero i hi).trans (by omega)
+  have hpos : ∀ i ∈ S, 1 ≤ coordMult f i / 2 := fun i hi => by
+    have : 0 < coordMult f i := (Finset.mem_filter.mp hi).2
+    have := hdiv i
+    omega
+  refine ⟨hsum_S, hpos, fun hk => ?_, ?_⟩
+  · have hne : S.Nonempty := ⟨f ⟨0, by omega⟩,
       Finset.mem_filter.mpr ⟨Finset.mem_univ _, coordMult_pos_iff.mpr ⟨⟨0, by omega⟩, rfl⟩⟩⟩
     have hge := Finset.sum_le_sum hpos
     simp only [Finset.sum_const, nsmul_eq_mul, mul_one, hsum_S] at hge
     exact ⟨Finset.card_pos.mpr hne, hge⟩
-  have hprod :
-      (∏ i : ι, ((Nat.doubleFactorial (2 * ((Finset.univ.filter fun t => f t = i).card / 2) - 1) :
-        ℕ) : ℝ)) =
-      ∏ i ∈ S, ((Nat.doubleFactorial (2 * ((Finset.univ.filter fun t => f t = i).card / 2) - 1) :
-        ℕ) : ℝ) := by
-    refine (Finset.prod_subset (Finset.filter_subset _ _) fun i _ hi => ?_).symm
+  · refine (Finset.prod_subset (Finset.filter_subset _ _) fun i _ hi => ?_).symm
     rw [hzero i hi]
     norm_num [Nat.doubleFactorial]
-  exact ⟨hsum_S, hpos, hbounds, hprod⟩
 
 end MultiplicityHelpers
 
@@ -211,7 +198,8 @@ private theorem doubleFactorial_mul_multinomial {d k : ℕ} {a : Fin d → ℕ}
     _ = (2 ^ k * ∏ i : Fin d, (a i)!) *
           (Nat.multinomial Finset.univ (fun i => 2 * a i) *
             ∏ i : Fin d, Nat.doubleFactorial (2 * a i - 1)) := by
-          rw [hprod_fact]; ring
+          rw [hprod_fact]
+          ring
 
 private theorem exists_tuple_coordMult_eq {d : ℕ}
     (m : ℕ) (b : Fin d → ℕ) (hb : ∑ i : Fin d, b i = m) :
@@ -241,17 +229,12 @@ private theorem sum_inner_even_pow_of_tuple_factor {d : ℕ}
     rw [Finset.sum_comm, Finset.sum_filter, Finset.mul_sum]
     refine Finset.sum_congr rfl fun b hb => ?_
     obtain ⟨f, hf⟩ := exists_tuple_coordMult_eq (2 * k) b (Finset.mem_piAntidiag.mp hb).1
-    have hprod_v : ∀ v : EuclideanSpace ℝ (Fin d),
-        (∏ i : Fin d, v i ^ b i) = ∏ t : Fin (2 * k), v (f t) := fun v => by
+    have hprod_v (v : EuclideanSpace ℝ (Fin d)) :
+        (∏ i : Fin d, v i ^ b i) = ∏ t : Fin (2 * k), v (f t) := by
       rw [← Finset.prod_fiberwise' (Finset.univ : Finset (Fin (2 * k))) f v]
       exact Finset.prod_congr rfl fun i _ => by rw [Finset.prod_const, ← hf i, coordMult]
-    have hsum_v : (∑ v ∈ X, (Nat.multinomial Finset.univ b : ℝ) *
-        ((∏ i : Fin d, v i ^ b i) * ∏ i : Fin d, u i ^ b i)) =
-        (Nat.multinomial Finset.univ b : ℝ) * (∏ i : Fin d, u i ^ b i) * (C * multW f) := by
-      rw [Finset.sum_congr rfl fun v _ => by
-        rw [mul_comm (∏ i : Fin d, v i ^ b i), ← mul_assoc]]
-      rw [← Finset.mul_sum, Finset.sum_congr rfl (fun v _ => hprod_v v), hfac f]
-    rw [hsum_v]
+    rw [Finset.sum_congr rfl fun v _ => by rw [hprod_v v, mul_comm (∏ t, v (f t)), ← mul_assoc],
+      ← Finset.mul_sum, hfac f]
     simp only [multW, hf]
     split_ifs <;> ring
   rw [hlhs, pow_mul, EuclideanSpace.real_norm_sq_eq u, Finset.sum_pow_eq_sum_piAntidiag, mul_assoc]
@@ -264,23 +247,21 @@ private theorem sum_inner_even_pow_of_tuple_factor {d : ℕ}
   · exact fun _ _ _ _ h => funext fun i => by have := congr_fun h i; omega
   · intro b hb
     obtain ⟨hb_mem, hb_ev⟩ := Finset.mem_filter.mp hb
-    have hdiv2 : ∀ i : Fin d, 2 * (b i / 2) = b i := fun i => by
-      obtain ⟨r, hr⟩ := hb_ev i; omega
+    have hdiv2 (i : Fin d) : 2 * (b i / 2) = b i :=
+      Nat.mul_div_cancel' (even_iff_two_dvd.mp (hb_ev i))
     refine ⟨fun i => b i / 2, Finset.mem_piAntidiag.mpr ⟨?_, fun _ _ => Finset.mem_univ _⟩,
       funext hdiv2⟩
     have hmul : 2 * ∑ i : Fin d, b i / 2 = 2 * k := by
-      rw [Finset.mul_sum, Finset.sum_congr rfl fun i _ => hdiv2 i]
-      exact (Finset.mem_piAntidiag.mp hb_mem).1
+      rw [Finset.mul_sum, Finset.sum_congr rfl fun i _ => hdiv2 i,
+        (Finset.mem_piAntidiag.mp hb_mem).1]
     omega
   · intro a ha
     have hmul : ((Nat.doubleFactorial (2 * k - 1) : ℕ) : ℝ) * (Nat.multinomial Finset.univ a : ℝ) =
         (Nat.multinomial Finset.univ (fun i => 2 * a i) : ℝ) *
           ∏ i : Fin d, ((Nat.doubleFactorial (2 * a i - 1) : ℕ) : ℝ) := by
       exact_mod_cast doubleFactorial_mul_multinomial (Finset.mem_piAntidiag.mp ha).1
-    have hupow : (∏ i : Fin d, (u i ^ 2) ^ a i) = ∏ i : Fin d, u i ^ (2 * a i) :=
-      Finset.prod_congr rfl fun i _ => by rw [← pow_mul]
-    simp_rw [Nat.mul_div_cancel_left _ (by norm_num : 0 < 2)]
-    rw [← mul_assoc, hmul, hupow]
+    simp_rw [Nat.mul_div_cancel_left _ (by norm_num : 0 < 2), ← pow_mul]
+    rw [← mul_assoc, hmul]
 
 /-- An antipodal finite nonempty shell `X` of radius `r > 0` satisfying the odd double-factorial
 tuple-factor law up to order `2 * mMax` (taking `(2 * 0 - 1)‼ = 0‼ = 1` for zero multiplicities by
@@ -301,10 +282,8 @@ theorem isSphericalDesign_of_even_tuple_factor {d mMax : ℕ}
     fun m _ hmt u => ?_
   rcases Nat.even_or_odd m with hmev | hmodd
   · obtain ⟨k, rfl⟩ := hmev
-    have hk1 : 1 ≤ k := by omega
-    have hkm : k ≤ mMax := by omega
     rw [ite_eq_left (Even.add_self k), ← two_mul, Nat.mul_div_cancel_left _ (by norm_num),
-      sum_inner_even_pow_of_tuple_factor X k (C k) (hfac k hk1 hkm) u]
+      sum_inner_even_pow_of_tuple_factor X k (C k) (hfac k (by omega) (by omega)) u]
   · rw [ite_eq_right (Nat.not_even_iff_odd.mpr hmodd)]
     exact sum_eq_zero_of_antipodal hmodd hneg u
 
@@ -341,29 +320,26 @@ private theorem dTypePair_sum_of_subset {d m : ℕ} (c : ℝ) (f : Fin m → Fin
       · rcases Finset.mem_insert.mp (hsub hr) with rfl | h' <;> simp_all
       · simp only [S, Finset.mem_filter, Finset.mem_univ, true_and, not_lt, Nat.le_zero] at hr
         exact hr ▸ Even.zero⟩
-  have hpair : ∀ n : ℕ, (-c) ^ n + c ^ n = if Even n then 2 * c ^ n else 0 := fun n => by
+  have hpair (n : ℕ) : (-c) ^ n + c ^ n = if Even n then 2 * c ^ n else 0 := by
     rcases Nat.even_or_odd n with h | h
-    · rw [ite_eq_left h, h.neg_pow]; ring
-    · rw [ite_eq_right (Nat.not_even_iff_odd.mpr h), h.neg_pow]; ring
+    · simp [h, h.neg_pow, two_mul]
+    · simp [Nat.not_even_iff_odd.mpr h, h.neg_pow]
   rw [show g (-c) (-c) + g (-c) c + g c (-c) + g c c =
-      ((-c) ^ coordMult f i + c ^ coordMult f i) *
-        ((-c) ^ coordMult f j + c ^ coordMult f j) by simp only [hg_eq]; ring,
+      ((-c) ^ coordMult f i + c ^ coordMult f i) * ((-c) ^ coordMult f j + c ^ coordMult f j) by
+        simp only [hg_eq]
+        ring,
     hpair, hpair]
   simp only [hev_iff]
-  by_cases hi : Even (coordMult f i) <;> by_cases hj : Even (coordMult f j) <;>
-    simp only [hi, hj, ↓reduceIte, mul_zero, zero_mul, and_self, and_false, false_and]
-  rw [show 2 * c ^ coordMult f i * (2 * c ^ coordMult f j) =
-    4 * c ^ (coordMult f i + coordMult f j) by rw [pow_add]; ring, hsum_deg]
+  by_cases hi : Even (coordMult f i) <;> by_cases hj : Even (coordMult f j)
+  · simp only [hi, hj, and_self, ↓reduceIte]
+    conv_rhs => rw [← hsum_deg, pow_add]
+    ring
+  all_goals simp [hi, hj]
 
 private theorem count_lt_pairs_superset_real {d : ℕ} (S : Finset (Fin d)) (hne : S.Nonempty) :
     (∑ i : Fin d, ∑ j : Fin d, if i < j ∧ S ⊆ ({i, j} : Finset (Fin d)) then (1 : ℝ) else 0) =
       if S.card = 1 then (d : ℝ) - 1 else if S.card = 2 then 1 else 0 := by
-  have hsum_card : (∑ i : Fin d, ∑ j : Fin d,
-      if i < j ∧ S ⊆ ({i, j} : Finset (Fin d)) then (1 : ℝ) else 0) =
-      (((Finset.univ.filter fun p : Fin d × Fin d => p.1 < p.2 ∧ S ⊆ {p.1, p.2}).card : ℕ) :
-        ℝ) := by
-    rw [← Fintype.sum_prod_type', Finset.sum_boole]
-  rw [hsum_card]
+  rw [← Fintype.sum_prod_type', Finset.sum_boole]
   by_cases hS2 : S.card ≤ 2
   · have hbij : (Finset.univ.filter fun p : Fin d × Fin d => p.1 < p.2 ∧ S ⊆ {p.1, p.2}).card =
         ((Finset.univ.powersetCard 2).filter (S ⊆ ·)).card := by
@@ -372,12 +348,11 @@ private theorem count_lt_pairs_superset_real {d : ℕ} (S : Finset (Fin d)) (hne
           ⟨Finset.subset_univ _, Finset.card_pair (Finset.mem_filter.mp hp).2.1.ne⟩,
           (Finset.mem_filter.mp hp).2.2⟩)
         (fun p hp q hq heq => ?_) (fun A hA => ?_)
-      · have hp' := (Finset.mem_filter.mp hp).2.1
-        have hq' := (Finset.mem_filter.mp hq).2.1
-        rw [← Finset.coe_inj, Finset.coe_pair, Finset.coe_pair, Set.pair_eq_pair_iff] at heq
+      · rw [← Finset.coe_inj, Finset.coe_pair, Finset.coe_pair, Set.pair_eq_pair_iff] at heq
         rcases heq with ⟨h1, h2⟩ | ⟨h1, h2⟩
         · exact Prod.ext h1 h2
-        · exact absurd (h1 ▸ h2 ▸ hp') (not_lt_of_gt hq')
+        · exact absurd (h1 ▸ h2 ▸ (Finset.mem_filter.mp hp).2.1)
+            (not_lt_of_gt (Finset.mem_filter.mp hq).2.1)
       · obtain ⟨hApw, hSA⟩ := Finset.mem_filter.mp hA
         obtain ⟨x, y, hxy, rfl⟩ := Finset.card_eq_two.mp (Finset.mem_powersetCard.mp hApw).2
         rcases lt_or_gt_of_ne hxy with hlt | hlt
@@ -392,14 +367,13 @@ private theorem count_lt_pairs_superset_real {d : ℕ} (S : Finset (Fin d)) (hne
   · have h0 : (Finset.univ.filter fun p : Fin d × Fin d => p.1 < p.2 ∧ S ⊆ {p.1, p.2}) = ∅ :=
       Finset.filter_eq_empty_iff.mpr fun p _ ⟨_, hsub⟩ =>
         hS2 ((Finset.card_le_card hsub).trans Finset.card_le_two)
-    have h1 : S.card ≠ 1 := by omega
-    have h2 : S.card ≠ 2 := by omega
-    simp [h0, h1, h2]
+    simp [h0, show S.card ≠ 1 by omega, show S.card ≠ 2 by omega]
 
 /-- Negating a root vector in `dTypeRoots d c` stays in `dTypeRoots d c`. -/
 theorem dTypeRoots_neg_mem {d : ℕ} {c : ℝ} {v : EuclideanSpace ℝ (Fin d)}
     (hv : v ∈ dTypeRoots d c) : -v ∈ dTypeRoots d c := by
-  rcases mem_dTypeRoots_iff.mp hv with ⟨i, j, hij, b₁, b₂, rfl⟩
+  obtain ⟨i, j, hij, h⟩ := mem_dTypeRoots_iff.mp hv
+  obtain ⟨b₁, b₂, rfl⟩ := h
   refine mem_dTypeRoots_iff.mpr ⟨i, j, hij, !b₁, !b₂, ?_⟩
   ext k
   simp only [PiLp.neg_apply, dTypeVec, signVal_not]
@@ -409,30 +383,31 @@ theorem dTypeRoots_neg_mem {d : ℕ} {c : ℝ} {v : EuclideanSpace ℝ (Fin d)}
 theorem mem_dTypeRoots_iff_abs {d : ℕ} {c : ℝ} (hc : 0 ≤ c) {v : EuclideanSpace ℝ (Fin d)} :
     v ∈ dTypeRoots d c ↔
       ∃ i j : Fin d, i ≠ j ∧ |v i| = c ∧ |v j| = c ∧ ∀ k, k ≠ i → k ≠ j → v k = 0 := by
-  have hsign : ∀ x : ℝ, |x| = c → signVal (decide (x < 0)) * c = x := fun x hx => by
+  have hsign (x : ℝ) (hx : |x| = c) : signVal (decide (x < 0)) * c = x := by
     rcases (abs_eq hc).mp hx with rfl | rfl
     · simp [not_lt.mpr hc]
-    · by_cases hc0 : c = 0
-      · subst hc0; simp
-      · have hpos : 0 < c := lt_of_le_of_ne hc (Ne.symm hc0)
-        simp [hpos]
+    · rcases eq_or_lt_of_le hc with rfl | hpos <;> simp [*]
   constructor
   · intro hv
-    rcases mem_dTypeRoots_iff.mp hv with ⟨i, j, hij, b₁, b₂, rfl⟩
+    obtain ⟨i, j, hij, h⟩ := mem_dTypeRoots_iff.mp hv
+    obtain ⟨b₁, b₂, rfl⟩ := h
     refine ⟨i, j, hij.ne, ?_, ?_, fun k hki hkj => by simp [dTypeVec, hki, hkj]⟩
     · simp [dTypeVec, hij.ne, abs_mul, abs_of_nonneg hc]
     · simp [dTypeVec, hij.ne', abs_mul, abs_of_nonneg hc]
-  · rintro ⟨i, j, hij, hvi, hvj, hzero⟩
+  · rintro ⟨i, j, hij, h⟩
+    obtain ⟨hvi, hvj, hzero⟩ := h
     wlog hlt : i < j generalizing i j
     · exact this j i hij.symm hvj hvi (fun k hkj hki => hzero k hki hkj)
         (lt_of_le_of_ne (not_lt.mp hlt) hij.symm)
     refine mem_dTypeRoots_iff.mpr ⟨i, j, hlt, decide (v i < 0), decide (v j < 0), ?_⟩
     ext k
-    by_cases hki : k = i <;> by_cases hkj : k = j
-    · subst hki; exact absurd hkj hij
-    · subst hki; simp [dTypeVec, hkj, hsign (v k) hvi]
-    · subst hkj; simp [dTypeVec, hki, hsign (v k) hvj]
-    · simp [dTypeVec, hki, hkj, hzero k hki hkj]
+    by_cases hki : k = i
+    · subst hki
+      simp [dTypeVec, hij, hsign (v k) hvi]
+    · by_cases hkj : k = j
+      · subst hkj
+        simp [dTypeVec, hki, hsign (v k) hvj]
+      · simp [dTypeVec, hki, hkj, hzero k hki hkj]
 
 /-- General coordinate-tuple evaluation over `dTypeRoots d c` for any positive even degree. -/
 theorem sum_dTypeRoots_tuple {d k : ℕ} (hk : 1 ≤ k) (c : ℝ) (f : Fin (2 * k) → Fin d) :
@@ -444,19 +419,16 @@ theorem sum_dTypeRoots_tuple {d k : ℕ} (hk : 1 ≤ k) (c : ℝ) (f : Fin (2 * 
         else if S.card = 2 then 4 * c ^ (2 * k)
         else 0
       else 0 := by
-  change _ = if ∀ i : Fin d, Even (coordMult f i) then
-      let S := Finset.univ.filter fun i : Fin d => 0 < coordMult f i
-      if S.card = 1 then 4 * ((d : ℝ) - 1) * c ^ (2 * k)
-      else if S.card = 2 then 4 * c ^ (2 * k) else 0 else 0
   by_cases hc : c = 0
   · subst hc
     have hlhs : (∑ v ∈ dTypeRoots d 0, ∏ t : Fin (2 * k), v (f t)) = 0 :=
       Finset.sum_eq_zero fun v hv => by
-        rcases mem_dTypeRoots_iff.mp hv with ⟨i, j, _, _, _, rfl⟩
+        obtain ⟨i, j, _, h⟩ := mem_dTypeRoots_iff.mp hv
+        obtain ⟨_, _, rfl⟩ := h
         exact Finset.prod_eq_zero (Finset.mem_univ ⟨0, by omega⟩) (by simp [dTypeVec])
-    have h0pow : (0 : ℝ) ^ (2 * k) = 0 := zero_pow (by omega)
-    rw [hlhs]
-    split_ifs <;> simp [h0pow]
+    rw [hlhs, zero_pow (by omega)]
+    dsimp only
+    split_ifs <;> ring
   · rw [sum_dTypeRoots hc]
     set S := Finset.univ.filter fun i : Fin d => 0 < coordMult f i
     have hS_ne : S.Nonempty := ⟨f ⟨0, by omega⟩,
@@ -474,10 +446,10 @@ theorem sum_dTypeRoots_tuple {d k : ℕ} (hk : 1 ≤ k) (c : ℝ) (f : Fin (2 * 
         · rw [ite_eq_left hij, ite_eq_left ⟨hij, hsub⟩, one_mul,
             dTypePair_sum_of_subset c f hij hsub]
         · obtain ⟨r, hrS, hr_not⟩ := Finset.not_subset.mp hsub
-          obtain ⟨t₀, ht₀⟩ := coordMult_pos_iff.mp (Finset.mem_filter.mp hrS).right
+          obtain ⟨t₀, ht₀⟩ := coordMult_pos_iff.mp (Finset.mem_filter.mp hrS).2
           have hrne : r ≠ i ∧ r ≠ j := not_or.mp (by simpa using hr_not)
-          have hzero : ∀ s₁ s₂ : ℝ, (∏ t : Fin (2 * k), (dTypeVec i j s₁ s₂) (f t)) = 0 :=
-            fun s₁ s₂ => Finset.prod_eq_zero (Finset.mem_univ t₀) (by simp [dTypeVec, ht₀, hrne])
+          have hzero (s₁ s₂ : ℝ) : (∏ t : Fin (2 * k), (dTypeVec i j s₁ s₂) (f t)) = 0 :=
+            Finset.prod_eq_zero (Finset.mem_univ t₀) (by simp [dTypeVec, ht₀, hrne])
           simp [hij, hsub, hzero]
       · simp [hij]
     simp_rw [hterm, ← Finset.sum_mul, count_lt_pairs_superset_real S hS_ne]
@@ -494,38 +466,24 @@ private noncomputable def signedBlockVec {d : ℕ} (α : ℝ) (B T : Finset (Fin
     EuclideanSpace ℝ (Fin d) :=
   WithLp.toLp 2 fun i => if i ∈ B then (if i ∈ T then -α else α) else 0
 
-private theorem signedBlockVec_neg {d : ℕ} (α : ℝ) (B T : Finset (Fin d)) :
-    -signedBlockVec α B T = signedBlockVec α B (B \ T) := by
-  ext i
-  simp only [PiLp.neg_apply, signedBlockVec]
-  by_cases hiB : i ∈ B
-  · by_cases hiT : i ∈ T <;> simp [hiB, hiT]
-  · simp [hiB]
-
 private theorem signedBlockVec_inj {d : ℕ} {α : ℝ} (hα : α ≠ 0)
     {B₁ T₁ B₂ T₂ : Finset (Fin d)} (hT₁ : T₁ ⊆ B₁) (hT₂ : T₂ ⊆ B₂)
     (heq : signedBlockVec α B₁ T₁ = signedBlockVec α B₂ T₂) : B₁ = B₂ ∧ T₁ = T₂ := by
-  have hcoord : ∀ i : Fin d, (signedBlockVec α B₁ T₁) i = (signedBlockVec α B₂ T₂) i :=
-    fun i => congr_arg (fun v : EuclideanSpace ℝ (Fin d) => v i) heq
+  have hcoord (i : Fin d) : (signedBlockVec α B₁ T₁) i = (signedBlockVec α B₂ T₂) i :=
+    congrArg (· i) heq
   have hB : B₁ = B₂ := Finset.ext fun i => by
     have hi := hcoord i
     simp only [signedBlockVec] at hi
-    split_ifs at hi
-    all_goals first
-      | exact iff_of_true ‹_› ‹_›
-      | exact iff_of_false ‹_› ‹_›
-      | exact absurd (by linarith : α = 0) hα
+    by_cases h1 : i ∈ B₁ <;> by_cases h2 : i ∈ B₂ <;> simp only [h1, h2, ↓reduceIte] at hi ⊢ <;>
+      split_ifs at hi <;> exact absurd (by linarith) hα
   subst hB
   refine ⟨rfl, Finset.ext fun i => ?_⟩
-  have hi := hcoord i
   by_cases hiB : i ∈ B₁
-  · simp only [signedBlockVec, hiB, ↓reduceIte] at hi
-    split_ifs at hi
-    all_goals first
-      | exact iff_of_true ‹_› ‹_›
-      | exact iff_of_false ‹_› ‹_›
-      | exact absurd (by linarith : α = 0) hα
-  · exact ⟨fun h => absurd (hT₁ h) hiB, fun h => absurd (hT₂ h) hiB⟩
+  · have hi := hcoord i
+    simp only [signedBlockVec, hiB, ↓reduceIte] at hi
+    by_cases h1 : i ∈ T₁ <;> by_cases h2 : i ∈ T₂ <;> simp only [h1, h2, ↓reduceIte] at hi ⊢ <;>
+      exact absurd (by linarith) hα
+  · exact iff_of_false (fun h => hiB (hT₁ h)) (fun h => hiB (hT₂ h))
 
 private theorem sum_evenSubsets_prod_sign {d w : ℕ} (hw : 0 < w) {B O : Finset (Fin d)}
     (hB : B.card = w) (hOB : O ⊆ B) :
@@ -536,30 +494,30 @@ private theorem sum_evenSubsets_prod_sign {d w : ℕ} (hw : 0 < w) {B O : Finset
   have hsum : (∑ T ∈ evenSubsets B, ∏ i ∈ O, (if i ∈ T then (-1 : ℝ) else 1)) =
       (1 / 2 : ℝ) * ((∑ T ∈ B.powerset, chi ℝ T x * chi ℝ T 0) +
         ∑ T ∈ B.powerset, chi ℝ T x * chi ℝ T fun _ => true) := by
-    rw [evenSubsets, Finset.sum_filter]
-    symm
-    rw [← Finset.sum_add_distrib, Finset.mul_sum]
+    rw [evenSubsets, Finset.sum_filter, ← Finset.sum_add_distrib, Finset.mul_sum]
     refine Finset.sum_congr rfl fun T _ => ?_
     have hchi : (∏ i ∈ O, (if i ∈ T then (-1 : ℝ) else 1)) = chi ℝ T x := by
       simp only [chi, show ∀ i, ((-1 : ℝ) ^ (x i).toNat) = if i ∈ O then (-1 : ℝ) else 1 from
         fun i => by by_cases hi : i ∈ O <;> simp [x, hi], Finset.prod_ite_mem, Finset.inter_comm]
     rw [hchi, chi_zero, chi_const_true]
     rcases Nat.even_or_odd T.card with hev | hod
-    · rw [ite_eq_left hev, hev.neg_one_pow]; ring
-    · rw [ite_eq_right (Nat.not_even_iff_odd.mpr hod), hod.neg_one_pow]; ring
+    · rw [ite_eq_left hev, hev.neg_one_pow]
+      ring
+    · rw [ite_eq_right (Nat.not_even_iff_odd.mpr hod), hod.neg_one_pow]
+      ring
   have hx0 : (∀ i ∈ B, x i = (0 : Fin d → Bool) i) ↔ O = ∅ := by
-    simp only [x, Pi.zero_apply, Bool.zero_eq_false,
-      decide_eq_false_iff_not, Finset.eq_empty_iff_forall_notMem]
+    simp only [x, Pi.zero_apply, Bool.zero_eq_false, decide_eq_false_iff_not,
+      Finset.eq_empty_iff_forall_notMem]
     exact ⟨fun h i hi => h i (hOB hi) hi, fun h i _ hi => h i hi⟩
-  have hx1 : (∀ i ∈ B, x i = true) ↔ O = B := by
-    simp only [x, decide_eq_true_eq]
-    exact ⟨fun h => Finset.Subset.antisymm hOB h, fun h i hi => h ▸ hi⟩
-  rw [hsum, sum_powerset_chi_mul_chi, sum_powerset_chi_mul_chi, hB]
-  simp only [hx0, hx1]
+  have hx1 : (∀ i ∈ B, x i = true) ↔ O = B :=
+    ⟨fun h => Finset.Subset.antisymm hOB fun i hi => of_decide_eq_true (h i hi),
+      fun h i hi => decide_eq_true (h ▸ hi)⟩
   have hBne : B ≠ ∅ := (Finset.card_pos.mp (hB ▸ hw)).ne_empty
   have hpow : (1 / 2 : ℝ) * (2 : ℝ) ^ w = (2 : ℝ) ^ (w - 1) := by
-    conv_lhs => rw [← Nat.sub_add_cancel hw, pow_succ]
-    ring
+    have : (2 : ℝ) ^ w = (2 : ℝ) ^ (w - 1) * 2 := by rw [← pow_succ, Nat.sub_add_cancel hw]
+    linarith
+  rw [hsum, sum_powerset_chi_mul_chi, sum_powerset_chi_mul_chi, hB]
+  simp only [hx0, hx1]
   by_cases hO0 : O = ∅ <;> by_cases hOB' : O = B
   · exact absurd (hO0 ▸ hOB'.symm) hBne
   · simpa [hO0, hOB', hBne.symm] using hpow
@@ -578,24 +536,21 @@ private theorem sum_signedBlockVec_evenSubsets {d w m : ℕ} (hw : 0 < w) (α : 
         α ^ m * ∑ T ∈ evenSubsets B, ∏ i ∈ O, (if i ∈ T then (-1 : ℝ) else 1) := by
       rw [Finset.mul_sum]
       refine Finset.sum_congr rfl fun T _ => ?_
-      have hterm : ∀ t : Fin m, (signedBlockVec α B T) (f t) =
-          α * (if f t ∈ T then (-1 : ℝ) else 1) := fun t => by
-        simp only [signedBlockVec, hfB t, ↓reduceIte]; split_ifs <;> ring
+      have hterm (t : Fin m) :
+          (signedBlockVec α B T) (f t) = α * (if f t ∈ T then (-1 : ℝ) else 1) := by
+        simp only [signedBlockVec, hfB t, ↓reduceIte]
+        split_ifs <;> ring
       rw [Finset.prod_congr rfl fun t _ => hterm t, Finset.prod_mul_distrib, Finset.prod_const,
         Finset.card_univ, Fintype.card_fin]
       exact congr_arg (α ^ m * ·) (Cslib.ForMathlib.Finset.prod_sign_comp_eq_prod_filter_odd f
         (fun i => if i ∈ T then (-1 : ℝ) else 1) fun i => by split_ifs <;> norm_num)
-    have hOB : O ⊆ B := fun i hi => by
-      obtain ⟨r, hr⟩ := (Finset.mem_filter.mp hi).right
-      obtain ⟨t, ht⟩ := coordMult_pos_iff.mp (by omega : 0 < coordMult f i)
-      exact ht ▸ hfB t
-    have hO_iff : O = ∅ ↔ ∀ i, Even (coordMult f i) := by
-      simp only [O, Finset.filter_eq_empty_iff, Finset.mem_univ, true_implies,
-        Nat.not_odd_iff_even]
+    have hOB : O ⊆ B := fun i hi =>
+      (coordMult_pos_iff.mp (Finset.mem_filter.mp hi).2.pos).elim fun t ht => ht ▸ hfB t
     rw [hsum_prod, sum_evenSubsets_prod_sign hw hB hOB]
-    simp only [eq_true hfB, true_and, ← hO_iff]
+    simp only [O, Finset.filter_eq_empty_iff, Finset.mem_univ, true_implies, Nat.not_odd_iff_even,
+      eq_true hfB, true_and]
     split_ifs <;> ring
-  · rw [ite_eq_right fun h : (∀ t, f t ∈ B) ∧ _ => hfB h.left]
+  · rw [ite_eq_right fun h : (∀ t, f t ∈ B) ∧ _ => hfB h.1]
     obtain ⟨t₀, ht₀⟩ := not_forall.mp hfB
     exact Finset.sum_eq_zero fun T _ =>
       Finset.prod_eq_zero (Finset.mem_univ t₀) (by simp [signedBlockVec, ht₀])
@@ -613,31 +568,30 @@ theorem mem_blockSignShell_iff {d : ℕ} {ℬ : Finset (Finset (Fin d))} {α : �
       ∃ B ∈ ℬ, ∃ T ⊆ B, Even T.card ∧
         v = WithLp.toLp 2 fun i => if i ∈ B then (if i ∈ T then -α else α) else 0 := by
   classical
-  simp only [blockSignShell, evenSubsets, Finset.mem_biUnion, Finset.mem_image,
-    Finset.mem_filter, Finset.mem_powerset]
-  constructor
-  · rintro ⟨B, hB, T, ⟨hTB, hevT⟩, rfl⟩
-    exact ⟨B, hB, T, hTB, hevT, rfl⟩
-  · rintro ⟨B, hB, T, hTB, hevT, rfl⟩
-    exact ⟨B, hB, T, ⟨hTB, hevT⟩, rfl⟩
+  simp only [blockSignShell, evenSubsets, signedBlockVec, Finset.mem_biUnion, Finset.mem_image,
+    Finset.mem_filter, Finset.mem_powerset, and_assoc]
+  exact exists_congr fun _ => and_congr_right fun _ =>
+    exists_congr fun _ => and_congr_right fun _ => and_congr_right fun _ => eq_comm
 
 /-- Coordinate values of vectors in `blockSignShell ℬ α` belong to `{α, -α, 0}`. -/
 theorem mem_blockSignShell_apply {d : ℕ} {ℬ : Finset (Finset (Fin d))} {α : ℝ}
     {v : EuclideanSpace ℝ (Fin d)} (hv : v ∈ blockSignShell ℬ α) (i : Fin d) :
     v i = α ∨ v i = -α ∨ v i = 0 := by
-  rcases mem_blockSignShell_iff.mp hv with ⟨B, _, T, _, _, rfl⟩
+  obtain ⟨B, _, T, h⟩ := mem_blockSignShell_iff.mp hv
+  obtain ⟨_, _, rfl⟩ := h
   by_cases hiB : i ∈ B <;> by_cases hiT : i ∈ T <;> simp [hiB, hiT]
 
 /-- Every vector in `blockSignShell ℬ α` has norm `√w * |α|` when all blocks have size `w`. -/
 theorem mem_blockSignShell_norm {d : ℕ} (w : ℕ) {ℬ : Finset (Finset (Fin d))} {α : ℝ}
     (hcard : ∀ B ∈ ℬ, B.card = w) {v : EuclideanSpace ℝ (Fin d)} (hv : v ∈ blockSignShell ℬ α) :
     ‖v‖ = Real.sqrt w * |α| := by
-  rcases mem_blockSignShell_iff.mp hv with ⟨B, hB, T, _, _, rfl⟩
+  obtain ⟨B, hB, T, h⟩ := mem_blockSignShell_iff.mp hv
+  obtain ⟨_, _, rfl⟩ := h
   rw [← sq_eq_sq₀ (norm_nonneg _) (mul_nonneg (Real.sqrt_nonneg _) (abs_nonneg α)),
     EuclideanSpace.real_norm_sq_eq, mul_pow, Real.sq_sqrt (Nat.cast_nonneg w), sq_abs]
-  have hterm : ∀ i : Fin d,
-      (if i ∈ B then (if i ∈ T then -α else α) else 0) ^ 2 = if i ∈ B then α ^ 2 else 0 :=
-    fun i => by by_cases hiB : i ∈ B <;> by_cases hiT : i ∈ T <;> simp [hiB, hiT]
+  have hterm (i : Fin d) :
+      (if i ∈ B then (if i ∈ T then -α else α) else 0) ^ 2 = if i ∈ B then α ^ 2 else 0 := by
+    by_cases hiB : i ∈ B <;> by_cases hiT : i ∈ T <;> simp [hiB, hiT]
   simp only [hterm, Finset.sum_ite_mem, Finset.univ_inter, Finset.sum_const, nsmul_eq_mul,
     hcard B hB]
 
@@ -646,27 +600,30 @@ cardinality. -/
 theorem blockSignShell_neg_mem {d : ℕ} {ℬ : Finset (Finset (Fin d))} {α : ℝ}
     (heven : ∀ B ∈ ℬ, Even B.card) {v : EuclideanSpace ℝ (Fin d)} (hv : v ∈ blockSignShell ℬ α) :
     -v ∈ blockSignShell ℬ α := by
-  rcases mem_blockSignShell_iff.mp hv with ⟨B, hB, T, hTB, hevT, rfl⟩
-  change -signedBlockVec α B T ∈ blockSignShell ℬ α
-  rw [signedBlockVec_neg]
-  refine mem_blockSignShell_iff.mpr ⟨B, hB, B \ T, Finset.sdiff_subset, ?_, rfl⟩
-  rw [Finset.card_sdiff_of_subset hTB]
-  obtain ⟨r, hr⟩ := heven B hB
-  obtain ⟨k, hk⟩ := hevT
-  exact ⟨r - k, by omega⟩
+  obtain ⟨B, hB, T, h⟩ := mem_blockSignShell_iff.mp hv
+  obtain ⟨hTB, hevT, rfl⟩ := h
+  refine mem_blockSignShell_iff.mpr ⟨B, hB, B \ T, Finset.sdiff_subset, ?_, ?_⟩
+  · rw [Finset.card_sdiff_of_subset hTB]
+    obtain ⟨r, hr⟩ := heven B hB
+    obtain ⟨k, hk⟩ := hevT
+    exact ⟨r - k, by omega⟩
+  · ext i
+    by_cases hiB : i ∈ B <;> by_cases hiT : i ∈ T <;> simp [hiB, hiT]
 
 /-- `dTypeRoots d c` is disjoint from `blockSignShell ℬ α` whenever `c ≠ 0` and `|α| ≠ |c|`. -/
 theorem disjoint_dTypeRoots_blockSignShell {d : ℕ} (ℬ : Finset (Finset (Fin d))) {c α : ℝ}
     (hc : c ≠ 0) (hne : |α| ≠ |c|) : Disjoint (dTypeRoots d c) (blockSignShell ℬ α) := by
   rw [Finset.disjoint_left]
   intro v hv₁ hv₂
-  rcases mem_dTypeRoots_iff.mp hv₁ with ⟨i, j, hij, b₁, b₂, rfl⟩
+  obtain ⟨i, j, hij, h⟩ := mem_dTypeRoots_iff.mp hv₁
+  obtain ⟨b₁, b₂, rfl⟩ := h
   have hi_abs : |(dTypeVec i j (signVal b₁ * c) (signVal b₂ * c)) i| = |c| := by
     simp [dTypeVec, hij.ne, abs_mul]
-  rcases mem_blockSignShell_apply hv₂ i with hi | hi | hi
-  · rw [hi] at hi_abs; exact hne hi_abs
-  · rw [hi, abs_neg] at hi_abs; exact hne hi_abs
-  · rw [hi, abs_zero] at hi_abs; exact hc (abs_eq_zero.mp hi_abs.symm)
+  rcases mem_blockSignShell_apply hv₂ i with hi | hi | hi <;>
+    simp only [hi, abs_neg, abs_zero] at hi_abs
+  · exact hne hi_abs
+  · exact hne hi_abs
+  · exact hc (abs_eq_zero.mp hi_abs.symm)
 
 /-- Coordinate-tuple product sum over `blockSignShell ℬ α` for `α ≠ 0` when every block has
 positive size `w`. -/
@@ -681,41 +638,39 @@ theorem sum_blockSignShell_tuple {d w m : ℕ} (hw : 0 < w) (ℬ : Finset (Finse
         let O := Finset.univ.filter fun i : Fin d =>
           Odd (Finset.univ.filter fun t => f t = i).card
         if O ∈ ℬ ∧ ∀ t, f t ∈ O then (2 : ℝ) ^ (w - 1) * α ^ m else 0 := by
-  have hmem : ∀ {B T : Finset (Fin d)}, T ∈ evenSubsets B → T ⊆ B := fun hT =>
-    Finset.mem_powerset.mp (Finset.mem_filter.mp hT).left
+  have hmem {B T : Finset (Fin d)} (hT : T ∈ evenSubsets B) : T ⊆ B :=
+    Finset.mem_powerset.mp (Finset.mem_filter.mp hT).1
   have hsplit : (∑ v ∈ blockSignShell ℬ α, ∏ t : Fin m, v (f t)) =
       ∑ B ∈ ℬ, ∑ T ∈ evenSubsets B, ∏ t : Fin m, (signedBlockVec α B T) (f t) := by
     classical
     rw [blockSignShell, Finset.sum_biUnion]
     · exact Finset.sum_congr rfl fun B _ => Finset.sum_image fun _ h₁ _ h₂ heq =>
-        (signedBlockVec_inj hα (hmem h₁) (hmem h₂) heq).right
+        (signedBlockVec_inj hα (hmem h₁) (hmem h₂) heq).2
     · intro B₁ _ B₂ _ hne
-      simp only [Function.onFun, Finset.disjoint_left]
-      intro v hv₁ hv₂
-      rcases Finset.mem_image.mp hv₁ with ⟨T₁, hT₁, rfl⟩
-      rcases Finset.mem_image.mp hv₂ with ⟨T₂, hT₂, heq⟩
-      exact hne (signedBlockVec_inj hα (hmem hT₁) (hmem hT₂) heq.symm).left
+      refine Finset.disjoint_left.mpr fun v hv₁ hv₂ => ?_
+      obtain ⟨T₁, hT₁, rfl⟩ := Finset.mem_image.mp hv₁
+      obtain ⟨T₂, hT₂, heq⟩ := Finset.mem_image.mp hv₂
+      exact hne (signedBlockVec_inj hα (hmem hT₁) (hmem hT₂) heq.symm).1
   rw [hsplit, Finset.sum_congr rfl fun B hB => sum_signedBlockVec_evenSubsets hw α (hcard B hB) f]
-  change _ = if ∀ i : Fin d, Even (coordMult f i) then _ else _
   by_cases hev : ∀ i : Fin d, Even (coordMult f i)
   · rw [ite_eq_left hev]
     let S := Finset.univ.filter fun i : Fin d => 0 < coordMult f i
-    have hiff : ∀ B : Finset (Fin d), (∀ t, f t ∈ B) ↔ S ⊆ B := fun B =>
-      ⟨fun hf i hi => (coordMult_pos_iff.mp (Finset.mem_filter.mp hi).right).elim fun t ht =>
+    have hiff (B : Finset (Fin d)) : (∀ t, f t ∈ B) ↔ S ⊆ B :=
+      ⟨fun hf i hi => (coordMult_pos_iff.mp (Finset.mem_filter.mp hi).2).elim fun t ht =>
           ht ▸ hf t,
        fun hsub t =>
         hsub (Finset.mem_filter.mpr ⟨Finset.mem_univ _, coordMult_pos_iff.mpr ⟨t, rfl⟩⟩)⟩
     rw [Finset.sum_congr rfl (g := fun B => if S ⊆ B then (2 : ℝ) ^ (w - 1) * α ^ m else 0)
         (fun B _ => by simp only [hiff B, eq_true hev, true_or, and_true]),
       ← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul, mul_comm]
-    rfl
   · rw [ite_eq_right hev]
     set O := Finset.univ.filter fun i : Fin d => Odd (coordMult f i)
     rw [Finset.sum_congr rfl (g := fun B =>
         if B = O then (if ∀ t, f t ∈ O then (2 : ℝ) ^ (w - 1) * α ^ m else 0) else 0)
         (fun B _ => by
           by_cases hBO : B = O
-          · subst hBO; simp only [eq_false hev, false_or, and_true, ↓reduceIte]
+          · subst hBO
+            simp only [eq_false hev, false_or, and_true, ↓reduceIte]
           · rw [ite_eq_right hBO, ite_eq_right fun h => hBO (h.2.resolve_left hev).symm]),
       Finset.sum_ite_eq']
     exact (ite_and _ _ _ _).symm
@@ -725,12 +680,9 @@ theorem blockSignShell_card {d w : ℕ} (hw : 0 < w) {ℬ : Finset (Finset (Fin 
     (hα : α ≠ 0) (hcard : ∀ B ∈ ℬ, B.card = w) :
     (blockSignShell ℬ α).card = 2 ^ (w - 1) * ℬ.card := by
   have hsum := sum_blockSignShell_tuple hw ℬ α hα hcard (Fin.elim0 : Fin 0 → Fin d)
-  have hev : ∀ i : Fin d, Even (Finset.univ.filter fun t : Fin 0 => Fin.elim0 t = i).card :=
-    fun i => by simp
-  have hS : (Finset.univ.filter fun i : Fin d =>
-      0 < (Finset.univ.filter fun t : Fin 0 => Fin.elim0 t = i).card) = ∅ := by
-    ext i; simp
-  simp only [Fin.prod_univ_zero, Finset.sum_const, nsmul_eq_mul, mul_one, ite_eq_left hev, hS,
+  simp_rw [Fin.prod_univ_zero] at hsum
+  simp only [Finset.sum_const, nsmul_eq_mul, mul_one, Finset.univ_eq_empty, Finset.filter_empty,
+    Finset.card_empty, Even.zero, implies_true, ↓reduceIte, lt_self_iff_false, Finset.filter_false,
     Finset.empty_subset, Finset.filter_true, pow_zero] at hsum
   exact_mod_cast hsum
 

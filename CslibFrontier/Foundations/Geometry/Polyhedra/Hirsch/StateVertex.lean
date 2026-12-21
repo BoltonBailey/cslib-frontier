@@ -64,25 +64,20 @@ private theorem nearby_vertices {eps : ℝ} (he : 0 < eps) :
         (sys.assign rhs).active x ⊆ sys.active y ∧ dist x y < eps := by
   let := Fintype.ofFinite R
   have near : ∀ᶠ rhs in 𝓝 sys.rhs, ∀ rows : Set R, sys.directions rows = ⊥ →
-      ∀ x y, rows ⊆ (sys.assign rhs).active x → rows ⊆ sys.active y → dist x y < eps := by
-    apply eventually_all.mpr
-    intro rows
-    by_cases hd : sys.directions rows = ⊥
-    swap
-    · exact Eventually.of_forall (fun _ hh => (hd hh).elim)
-    obtain ⟨solve, hs⟩ := sys.determining rows hd
-    filter_upwards [solve.continuous_of_finiteDimensional.continuousAt.eventually
-      (Metric.ball_mem_nhds (solve sys.rhs) he)] with rhs hh _ x y hx hy
-    rwa [← hs rhs x hx, ← hs sys.rhs y hy]
+      ∀ x y, rows ⊆ (sys.assign rhs).active x → rows ⊆ sys.active y → dist x y < eps :=
+    eventually_all.mpr fun rows => open Classical in
+      if hd : sys.directions rows = ⊥ then
+        let ⟨solve, hs⟩ := sys.determining rows hd
+        (solve.continuous_of_finiteDimensional.continuousAt.eventually
+          (Metric.ball_mem_nhds (solve sys.rhs) he)).mono fun rhs hh _ x y hx hy => by
+            rwa [← hs rhs x hx, ← hs sys.rhs y hy]
+      else Eventually.of_forall fun _ hh => (hd hh).elim
   filter_upwards [near, sys.stable_patterns sys.rhs] with rhs hn hh x hx
-  let rows := (sys.assign rhs).active x
-  have hd : sys.directions rows = ⊥ := (vertex_iff hx.1).mp hx
-  obtain ⟨y, hy, ha⟩ := hh rows hd ⟨x, hx.1, Subset.rfl⟩
-  refine ⟨y, (vertex_iff hy).mpr ?_, ha, hn rows hd x y Subset.rfl ha⟩
-  apply le_bot_iff.mp
-  intro dir hv
-  rw [← hd]
-  exact (mem_directions _).mpr fun row hr => (mem_directions _).mp hv row (ha hr)
+  have hd : sys.directions ((sys.assign rhs).active x) = ⊥ := (vertex_iff hx.1).mp hx
+  obtain ⟨y, hy, ha⟩ := hh _ hd ⟨x, hx.1, Subset.rfl⟩
+  exact ⟨y, (vertex_iff hy).mpr (le_bot_iff.mp fun dir hv =>
+    hd ▸ (mem_directions _).mpr fun row hr => (mem_directions _).mp hv row (ha hr)),
+    ha, hn _ hd x y Subset.rfl ha⟩
 
 end Cslib.Polyhedra.InequalitySystem
 
@@ -110,11 +105,9 @@ def region (cuts : Finset (Values V)) : InequalitySystem (Values V) (Fin V ⊕ �
 /-- A vector lies in `(region cuts).body` iff all coordinates are nonnegative and every cut
 evaluates to at least `1`. -/
 theorem mem_region {cuts : Finset (Values V)} {x : Values V} :
-    x ∈ (region cuts).body ↔ (∀ l, 0 ≤ x l) ∧ ∀ c ∈ cuts, 1 ≤ dot c x := by
-  exact ⟨fun hx => ⟨fun l => hx (.inl l), fun c hc => hx (.inr ⟨c, hc⟩)⟩,
-    fun ⟨hl, hc⟩ row => by cases row with
-      | inl l => exact hl l
-      | inr c => exact hc _ c.property⟩
+    x ∈ (region cuts).body ↔ (∀ l, 0 ≤ x l) ∧ ∀ c ∈ cuts, 1 ≤ dot c x :=
+  ⟨fun hx => ⟨fun l => hx (.inl l), fun c hc => hx (.inr ⟨c, hc⟩)⟩,
+    fun ⟨hl, hc⟩ => fun | .inl l => hl l | .inr c => hc _ c.property⟩
 
 /-- Approximate vertex condition: every direction vanishing on coordinates with `x l ≤ tol` and
 on tight cuts `dot c x = 1` must be zero. -/
@@ -134,38 +127,29 @@ theorem pinned_vertex (cuts : Finset (Values V)) {eps : ℝ} (he : 0 < eps) :
   obtain ⟨rad, hr, hn⟩ := Metric.eventually_nhds_iff.mp (sys.nearby_vertices he)
   refine ⟨rad / 2, half_pos hr, fun tol ht x hx hp => ?_⟩
   let rhs : Fin V ⊕ ↥cuts → ℝ := Sum.elim (fun l => if x l ≤ tol then x l else 0) (fun _ => 1)
-  have close : dist rhs sys.rhs < rad := by
-    apply (dist_pi_lt_iff hr).mpr
-    rintro (l | c)
-    · change dist (if x l ≤ tol then x l else 0) 0 < rad
-      split
-      · rw [Real.dist_eq, sub_zero, abs_of_nonneg ((mem_region.mp hx).1 l)]
-        linarith
-      · simpa
-    · change dist (1 : ℝ) 1 < rad
-      simpa
+  have close : dist rhs sys.rhs < rad := (dist_pi_lt_iff hr).mpr fun
+    | .inl l => if h : x l ≤ tol then by
+        simpa [rhs, sys, region, h, Real.dist_eq, abs_of_nonneg ((mem_region.mp hx).1 l)] using
+          show x l < rad by linarith
+      else by simpa [rhs, sys, region, h]
+    | .inr _ => by simpa [rhs, sys, region]
   let raised := sys.assign rhs
-  have feas : x ∈ raised.body := by
-    rintro (l | c)
-    · change (if x l ≤ tol then x l else 0) ≤ x l
-      split
-      · rfl
-      · exact hx (.inl l)
-    · exact hx (.inr c)
-  have small : ∀ l, x l ≤ tol → Sum.inl l ∈ raised.active x := by
-    intro l hl
-    change x l = if x l ≤ tol then x l else 0
-    simp [hl]
-  have vert : x ∈ raised.body.extremePoints ℝ := by
-    apply (InequalitySystem.vertex_iff feas).mpr
-    apply le_bot_iff.mp
-    intro dir hd
-    have hh := (raised.mem_directions).mp hd
-    exact hp dir (fun l hl => hh _ (small l hl)) (fun c hc he => hh (.inr ⟨c, hc⟩) he)
+  have feas : x ∈ raised.body := fun
+    | .inl l => by
+      simp only [raised, InequalitySystem.assign, rhs, sys, region, Sum.elim_inl,
+        LinearMap.proj_apply]
+      exact if h : x l ≤ tol then by simp [h] else by simpa [h] using (mem_region.mp hx).1 l
+    | .inr c => hx (.inr c)
+  have small : ∀ l, x l ≤ tol → Sum.inl l ∈ raised.active x := fun l hl => by
+    simp [InequalitySystem.active, raised, InequalitySystem.assign, rhs, sys, region, hl]
+  have vert : x ∈ raised.body.extremePoints ℝ :=
+    (InequalitySystem.vertex_iff feas).mpr <| le_bot_iff.mp fun dir hd =>
+      have hh := raised.mem_directions.mp hd
+      hp dir (fun l hl => hh _ (small l hl)) (fun c hc he => hh (.inr ⟨c, hc⟩) he)
   obtain ⟨y, hy, ha, hd⟩ := hn close x vert
-  refine ⟨y, hy, fun l hl => ha (small l hl), fun l hl => ?_⟩
-  have hh := (dist_pi_lt_iff he).mp hd l
-  simpa [Real.dist_eq, hl, abs_of_nonneg ((mem_region.mp hx).1 l)] using hh
+  exact ⟨y, hy, fun l hl => ha (small l hl), fun l hl => by
+    simpa [Real.dist_eq, hl, abs_of_nonneg ((mem_region.mp hx).1 l)] using
+      (dist_pi_lt_iff he).mp hd l⟩
 
 end Layer
 end Cslib.Polyhedra.Hirsch

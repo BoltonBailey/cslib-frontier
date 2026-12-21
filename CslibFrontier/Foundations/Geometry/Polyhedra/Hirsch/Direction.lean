@@ -49,7 +49,6 @@ Ported from `OAI.Geometry.Hirsch.Direction` of [OpenAI2026Hirsch] (source revisi
 
 noncomputable section
 
-
 namespace Cslib.Polyhedra.Hirsch.Layer.Board
 
 variable {I Ω : Type*} [Fintype Ω] {p : Law Ω} {pins : Pins p I} {n K : ℕ} {w : Board I n}
@@ -57,7 +56,6 @@ variable {I Ω : Type*} [Fintype Ω] {p : Law Ω} {pins : Pins p I} {n K : ℕ} 
 
 namespace Round
 
-open Classical in
 /-- Event that `a x` covers all test trips from `i` in `area` along direction `d` with budget
 `flat R`. -/
 def Cover (q : w.Round) (area : Set ℕ) (d : Bool) (R : ℕ) (a : Ω → Finset I) (i : I) (x : Ω) :=
@@ -76,21 +74,17 @@ private theorem Links.start (link : q.Links d P) (dir : Bool) (hi : w.place i �
     right
     have ho := hh g (by simp)
     obtain ⟨j, _, ht⟩ := hl
-    change q.Trip area i j (flat 1) ([] ++ g :: rest) at ht
     by_cases he : dir = d
     · subst dir
       obtain ⟨u, _, _, hm, he⟩ := ho
-      have hg : P g := he ▸ link.east _ hm
-      have ho := hh g (by simp)
-      exact ⟨g, [g], hg, ho.info.1, ho.info.2.1, ht.redirect.more (fun _ => by norm_num [flat]), by
-        simp⟩
+      exact ⟨g, [g], he ▸ link.east _ hm, (hh g (by simp)).info.1, (hh g (by simp)).info.2.1,
+        (ht.redirect (pre := [])).more (fun _ => by norm_num [flat]), by simp⟩
     · have he' : dir = !d := by cases dir <;> cases d <;> simp_all
-      obtain ⟨y, l, hy, hs, hp, ht, hl⟩ := link.divert ht (he' ▸ ho.info.1)
-      refine ⟨y, l, hy, hs, hp.symm ▸ ho.info.2.1, ht, ?_⟩
-      have sub : l.toFinset ⊆ {g, y} := by
-        intro k hk
-        simpa using hl (List.mem_toFinset.mp hk)
-      exact (Finset.card_le_card sub).trans ((Finset.card_insert_le ..).trans (by simp))
+      obtain ⟨y, l, hy, hs, h⟩ := link.divert (pre := []) ht (he' ▸ ho.info.1)
+      obtain ⟨hp, ht, hl⟩ := h
+      exact ⟨y, l, hy, hs, hp.symm ▸ ho.info.2.1, ht,
+        (Finset.card_le_card fun k hk => by simpa using hl (List.mem_toFinset.mp hk)).trans
+          Finset.card_le_two⟩
 
 open Classical in
 /-- Reduces the `dir`-covering probability at budget `2 + R` from any `i` in `area` to
@@ -99,29 +93,24 @@ theorem Links.reduce (link : q.Links d P) (dir : Bool) (hi : w.place i ∈ area)
     (pin : ∀ x, a x ⊆ pins.success x) {R : ℕ} {B : ℝ} (hn : 0 ≤ B)
     (bound : ∀ y, P y → w.Shore d y → w.place y ∈ area → p.prob (q.Cover area dir R a y) ≤ B) :
     p.prob (q.Cover area dir (2 + R) a i) ≤ 2 * pins.rate + B := by
-  rcases link.start dir hi with he | ⟨y, l, hy, hs, hp, ht, hk⟩
-  · have hh : ∀ x, ¬q.Cover area dir (2 + R) a i x := by
-      intro x hc
-      have h :=
-        test_mono _ _ _ _ (show flat 1 ≤ flat (2 + R) from fun _ => by
-          simp only [flat]; omega) _ hc _ he
-      simp [Trial.Hit] at h
+  rcases link.start dir hi with he | ⟨y, l, hy, hs, h⟩
+  · have hh : ∀ x, ¬q.Cover area dir (2 + R) a i x := fun x hc => by
+      have h := test_mono _ _ _ _
+        (show flat 1 ≤ flat (2 + R) from fun _ => Nat.le_add_right_of_le (Nat.le_succ 1)) _ hc _ he
+      simp only [Trial.Hit, List.not_mem_nil, false_and, exists_false] at h
     simp only [Law.prob, hh, ↓reduceIte, Finset.sum_const_zero]
     linarith [pins.pos]
+  obtain ⟨hp, ht, hk⟩ := h
   have hhit : p.prob (fun x => Trial.Hit (a x) l) ≤ 2 * pins.rate := by
     have hb := pins.extra_hit ∅ l.toFinset (Finset.disjoint_empty_right _)
     simp only [Finset.empty_subset, true_and, Pins.weight, Finset.card_empty, pow_zero,
       mul_one] at hb
     exact ((p.mono fun x ⟨g, hg, hm⟩ => ⟨g, List.mem_toFinset.mpr hg, pin x hm⟩).trans hb).trans
       (mul_le_mul_of_nonneg_right (by exact_mod_cast hk) pins.pos.le)
-  apply le_trans _ ((p.either _ _).trans (add_le_add hhit (bound y hy hs hp)))
-  apply p.mono
-  intro x hc
-  by_cases h : Trial.Hit (a x) l
-  · exact .inl h
-  · exact .inr (ht.carry h hc le_rfl)
+  refine (p.mono fun x hc =>
+    (Classical.em (Trial.Hit (a x) l)).imp_right fun h => ht.carry h hc le_rfl).trans
+    ((p.either _ _).trans (add_le_add hhit (bound y hy hs hp)))
 
-open Classical in
 /-- Escape lemma: if a finer round `q` covers `u ⊆ s` at budget `flat (F + R)` in direction `d`,
 while `r` misses `s` but covers `t` in direction `!d` at budget `b ≤ flat F`, then `q` covers `u`
 from some `g ∈ t` at budget `flat R`. -/
@@ -130,14 +119,13 @@ theorem Finer.escape (hr : q.Finer r) {R F : ℕ} {b : Budget} (hb : b ≤ flat 
     (hmiss : ¬(r.test area (!d) b i).Covers s) (ht : (r.test area (!d) b i).Covers t) :
     ∃ g ∈ t, (q.test area d (flat R) g).Covers u := by
   obtain ⟨l, hl, hn⟩ := Trial.missed hmiss
-  obtain ⟨pre, g, rest, rfl, _, hg⟩ := (ht _ hl).first
+  obtain ⟨pre, g, rest, rfl, h⟩ := (ht _ hl).first
   obtain ⟨_, _, hpath⟩ := hl
-  obtain ⟨l, hl, h⟩ := hr.trip (hpath.redirect.more hb)
-  refine ⟨g, hg, hl.carry ?_ hc le_rfl⟩
+  obtain ⟨l, hl, hmem⟩ := hr.trip (hpath.redirect.more hb)
+  refine ⟨g, h.2, hl.carry ?_ hc le_rfl⟩
   rintro ⟨j, hj, hm⟩
-  have hh := h hj
-  exact hn ⟨j, by
-    simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at *; tauto, hsub hm⟩
+  have hh := hmem hj
+  exact hn ⟨j, by grind, hsub hm⟩
 
 end Round
 
@@ -190,7 +178,6 @@ namespace Switched
 
 variable {draw} {b err v U : ℝ} (h : Switched gate old area d D M A draw r q P a b err v U)
 
-open Classical in
 include h in
 /-- One-step contraction at a `d`-shore `P`-vertex `i`, bounding the budget-`D.max + R` cover
 probability in terms of a uniform budget-`R` bound `S`. -/
@@ -200,35 +187,31 @@ private theorem at_key (hi : w.place i ∈ area) (he : w.Shore d i) (hp : P i)
     p.prob (q.Cover area d (D.max + R) a i) ≤ error K D M A U fresh.rate + err +
       K * pins.rate * M + K * v * S := by
   have rare := h.rare i hi he
-  obtain ⟨t, ht, B, hB, hall, hrank⟩ :=
+  obtain ⟨t, ht, B, hB, hbar⟩ :=
     h.ledger.barriers h.mid hi rare (h.large i hi hp) h.positive h.small h.pairs
+  obtain ⟨hall, hrank⟩ := hbar
   obtain ⟨e, he, pass, indep⟩ := h.shared B hB
   have hc := cut hi base (band_sub ht)
-  have inside : ∀ j ∈ t, w.place j ∈ area := fun _ hj =>
-    Round.keys_inside ((core area d D r hi base).refines _ hc.1) hc.2 hj
-  have each : ∀ j ∈ t, p.prob (fun x => e x ∧ q.Cover area d R a j x) ≤ v * S := by
-    intro j hj
-    rw [indep j (fun s hs => ⟨(hrank _ hs).1, fun g hg => (hrank _ hs).2 g hg j hj⟩) R]
-    exact mul_le_mul he (bound _ (inside _ hj)) (p.positive _) h.nonneg
   have high : p.prob (fun x => ∃ j ∈ t, e x ∧ q.Cover area d R a j x) ≤ K * v * S := by
-    apply ((p.union_finset t _).trans (Finset.sum_le_sum each)).trans
-    rw [Finset.sum_const, nsmul_eq_mul, mul_assoc]
-    exact mul_le_mul_of_nonneg_right (Nat.cast_le.mpr (mem.mp ht).1) (mul_nonneg h.nonneg hS)
-  have low := h.ledger.joint_hit draw h.mid hi rare (h.crude _ hi)
-  apply le_trans _ ((p.either _ _).trans (add_le_add low high))
-  apply p.mono
-  intro x hx
+    refine ((p.union_finset t _).trans
+      (Finset.sum_le_card_nsmul _ _ (v * S) fun j hj => ?_)).trans ?_
+    · rw [indep j (fun s hs => ⟨(hrank _ hs).1, fun g hg => (hrank _ hs).2 g hg j hj⟩) R]
+      have hj' := Round.keys_inside ((core area d D r hi base).refines _ hc.1) hc.2 hj
+      exact mul_le_mul he (bound _ hj') (p.positive _) h.nonneg
+    · rw [nsmul_eq_mul, mul_assoc]
+      exact mul_le_mul_of_nonneg_right (Nat.cast_le.mpr (mem.mp ht).1) (mul_nonneg h.nonneg hS)
+  refine (p.mono fun x hx => ?_).trans
+    ((p.either _ _).trans (add_le_add (h.ledger.joint_hit draw h.mid hi rare (h.crude _ hi)) high))
   have hD := D.order
   obtain ⟨g, hg, ho⟩ :=
     Round.hits hi (show flat 1 ≤ flat (D.max + R) from fun _ => by simp only [flat]; omega) hx
   by_cases hwest : (r.test area (!d) (depth w d D i) i).Covers (draw.thin x)
   · exact .inl ⟨hwest, g, h.thinned x hg, h.last.on ho⟩
-  have hd : depth w d D i ≤ flat D.max := (range_depth w d D _).2.trans (fun _ => hD.2.2.2.2)
-  obtain ⟨j, hj, hcov⟩ := h.last.escape hd (h.thinned x) hx hwest (mem.mp ht).2.1
-  have pg : P g := by obtain ⟨u, _, _, hm, rfl⟩ := ho; exact h.link.east u hm
+  obtain ⟨j, hj, hcov⟩ := h.last.escape ((range_depth w d D _).2.trans (fun _ => hD.2.2.2.2))
+    (h.thinned x) hx hwest (mem.mp ht).2.1
+  have pg : P g := ho.elim fun u ⟨_, _, hm, he⟩ => he ▸ h.link.east u hm
   exact .inr ⟨j, hj, pass g ho.info.2.1 pg (hall g ho.info.2.1 ho.info.2.2.1) x hg, hcov⟩
 
-open Classical in
 include h in
 /-- Iterates the direction-switched contraction `j` times to bound the `d`-covering probability
 at budget `j * (2 + D.max)` by `t / 2 + (K * v) ^ j`. -/
@@ -243,9 +226,9 @@ theorem iterate {t : ℝ} (ht : 0 ≤ t) (herr : 0 ≤ err) (hU : 0 ≤ U)
     linarith [p.positive (fun x => ¬q.Cover area d (0 * (2 + D.max)) a i x),
       p.neg (q.Cover area d (0 * (2 + D.max)) a i)]
   | succ j ih =>
-    let S := t / 2 + (K * v) ^ j
-    have hS : 0 ≤ S := by unfold S; positivity
-    have hpos : 0 ≤ error K D M A U fresh.rate + err + K * pins.rate * M + K * v * S := by
+    have hS : 0 ≤ t / 2 + (K * v) ^ j := by positivity
+    have hpos : 0 ≤ error K D M A U fresh.rate + err + K * pins.rate * M +
+        K * v * (t / 2 + (K * v) ^ j) := by
       have := fresh.pos
       have := pins.pos
       have := h.ledger.positive.1
@@ -253,11 +236,9 @@ theorem iterate {t : ℝ} (ht : 0 ≤ t) (herr : 0 ≤ err) (hU : 0 ≤ U)
       unfold error
       positivity
     have hb := h.link.reduce d hi (fun x => (h.thinned x).trans (draw.pinned x)) hpos
-      (fun _ hp he hi => h.at_key hi he hp hS (fun _ hi => ih hi))
-    rw [Nat.succ_mul, add_comm (j * _ ), add_assoc, pow_succ']
-    apply hb.trans
-    unfold S
-    linarith only [he, mul_le_mul_of_nonneg_right hv ht]
+      fun _ hp he hi => h.at_key hi he hp hS fun _ hi => ih hi
+    rw [Nat.succ_mul, add_comm (j * _), add_assoc, pow_succ']
+    exact hb.trans (by linarith only [he, mul_le_mul_of_nonneg_right hv ht])
 
 end Switched
 end Ledger

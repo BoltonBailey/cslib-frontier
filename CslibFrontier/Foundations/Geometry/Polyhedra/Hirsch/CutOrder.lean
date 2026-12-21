@@ -50,46 +50,32 @@ Ported from `OAI.Geometry.Hirsch.CutOrder` of [OpenAI2026Hirsch] (source revisio
 
 noncomputable section
 
-
 namespace Cslib.Polyhedra.Hirsch.Layer.Trial
 
 variable {I : Type*} {s t : Finset I}
 
-open Classical in
-/-- Hitting a prefix `p` implies hitting any right extension `p ++ q`. -/
-private theorem Hit.append_left {p q : List I} (hh : Hit s p) : Hit s (p ++ q) := by
-  obtain ⟨g, hg, hm⟩ := hh
-  exact ⟨g, List.mem_append_left _ hg, hm⟩
-
-open Classical in
 /-- Every path in `paths` hits `s` strictly before encountering any element of `t`. -/
 def Before (paths : Trial I) (s t : Finset I) :=
   ∀ pre g rest, pre ++ g :: rest ∈ paths → g ∈ t → Hit s pre
 
-open Classical in
 /-- If `s` precedes `t` along `paths`, any prefix of a path in `paths` avoiding `s` also
 avoids `t`. -/
 theorem Before.missed {paths : Trial I} (hb : paths.Before s t) {pre tail : List I}
-    (hh : pre ++ tail ∈ paths) (hn : ¬Hit s pre) : ¬Hit t pre := by
-  intro hit
-  obtain ⟨a, g, b, rfl, _, hg⟩ := hit.first
-  exact hn (hb a g (b ++ tail) (by simpa using hh) hg).append_left
+    (hh : pre ++ tail ∈ paths) (hn : ¬Hit s pre) : ¬Hit t pre := fun hit => by
+  obtain ⟨a, g, b, rfl, h⟩ := hit.first
+  obtain ⟨j, hj, hm⟩ := hb a g (b ++ tail) (by simpa using hh) h.2
+  exact hn ⟨j, List.mem_append_left _ hj, hm⟩
 
-open Classical in
 /-- Every element appearing on a path in `next g` has strictly smaller `rank` than `g`. -/
 def Falls (rank : I → ℕ) (next : I → Trial I) :=
   ∀ g path, path ∈ next g → ∀ j ∈ path, rank j < rank g
 
-open Classical in
 /-- Under a rank-decreasing continuation trial `next`, every key in a minimal cover of `next g`
 has strictly smaller `rank` than `g`. -/
 theorem Falls.older {rank : I → ℕ} {next : I → Trial I} (hf : Falls rank next) {g : I}
-    (hc : (next g).Covers s) (hm : (next g).Minimal s) : ∀ j ∈ s, rank j < rank g := by
-  intro j hj
-  obtain ⟨pre, rest, hp, _⟩ := hm.essential hc hj
-  exact hf _ _ hp j (by simp)
+    (hc : (next g).Covers s) (hm : (next g).Minimal s) : ∀ j ∈ s, rank j < rank g :=
+  fun j hj => (hm.essential hc hj).elim fun _ ⟨_, hp, _⟩ => hf _ _ hp j (by simp)
 
-open Classical in
 /-- A rank-decreasing system of short, long, ambient, near, and far trials supporting cut
 transfer and precedence ordering. -/
 structure Core (rank : I → ℕ) where
@@ -120,17 +106,14 @@ namespace Core
 
 variable {rank : I → ℕ} (core : Core rank)
 
-open Classical in
 /-- A cut in `core`: a set `s` covering `core.long` that is minimal for `core.short`. -/
 def Cut (s : Finset I) := core.long.Covers s ∧ core.short.Minimal s
 
-open Classical in
 /-- Two sets `s` and `t` are `Good` in `core` if they are disjoint and each is `near g`-minimal
 for every key `g` in the other. -/
 def Good (s t : Finset I) :=
   Disjoint s t ∧ (∀ g ∈ s, (core.near g).Minimal t) ∧ (∀ g ∈ t, (core.near g).Minimal s)
 
-open Classical in
 /-- `s` is strictly newer than `t` in `core`: they form a `Good` pair, `s` precedes `t` along
 `core.paths`, and every `g ∈ s` transfers to a `far g`-cover `t` of strictly smaller ranks. -/
 def Newer (s t : Finset I) := core.Good s t ∧ core.paths.Before s t ∧
@@ -138,52 +121,39 @@ def Newer (s t : Finset I) := core.Good s t ∧ core.paths.Before s t ∧
 
 variable {core}
 
-open Classical in
 /-- Symmetry of the `Good` relation on cut pairs. -/
 private theorem Good.symm (hg : core.Good s t) : core.Good t s := ⟨hg.1.symm, hg.2.2, hg.2.1⟩
 
-open Classical in
 /-- If a path in `core.paths` avoids a cut `t` before reaching a key `g ∈ s` of a `Good` pair
 `(s, t)`, then `t` covers `core.far g` and every key in `t` has strictly smaller rank than `g`. -/
 private theorem Good.at_key (hg : core.Good s t) (ht : core.Cut t) {pre rest : List I} {g : I}
     (hp : pre ++ g :: rest ∈ core.paths) (hm : g ∈ s) (hn : ¬Hit t pre) :
-    (core.far g).Covers t ∧ ∀ j ∈ t, rank j < rank g := by
+    (core.far g).Covers t ∧ ∀ j ∈ t, rank j < rank g :=
   have hc := core.transfer _ _ _ hp _ ht.1 hn (Finset.disjoint_left.mp hg.1 hm)
-  exact ⟨hc, core.falls.older (core.nested g _ hc) (hg.2.1 g hm)⟩
+  ⟨hc, core.falls.older (core.nested g _ hc) (hg.2.1 g hm)⟩
 
-open Classical in
 /-- If `(s, t)` is a `Good` pair of cuts and `t` does not precede `s`, then `s` is `Newer`
 than `t`. -/
 private theorem Good.newer (hg : core.Good s t) (hs : core.Cut s) (ht : core.Cut t)
     (hn : ¬core.paths.Before t s) : core.Newer s t := by
-  unfold Before at hn
-  push Not at hn
-  obtain ⟨pre, g, rest, hp, hm, hn⟩ := hn
-  have hb := (hg.at_key ht hp hm hn).2
-  have first : core.paths.Before s t := by
-    intro a j b hh hj
-    by_contra hmiss
-    exact (hb j hj).not_gt ((hg.symm.at_key hs hh hj hmiss).2 g hm)
+  simp only [Before, not_forall] at hn
+  obtain ⟨pre, g, rest, hp, h⟩ := hn
+  have first : core.paths.Before s t := fun a j b hh hj => Classical.byContradiction fun hmiss =>
+    ((hg.at_key ht hp h.1 h.2).2 j hj).not_gt ((hg.symm.at_key hs hh hj hmiss).2 g h.1)
   refine ⟨hg, first, fun j hj => ?_⟩
   obtain ⟨a, b, hh, hmiss⟩ := hs.2.essential (core.refines _ hs.1) hj
-  have hf := core.includes hh
-  exact hg.at_key ht hf hj (first.missed hf hmiss)
+  exact hg.at_key ht (core.includes hh) hj (first.missed (core.includes hh) hmiss)
 
-open Classical in
 /-- Every `Good` pair of cuts in `core` is strictly ordered by `Newer` in one of the two
 directions. -/
 theorem Good.order (hg : core.Good s t) (hs : core.Cut s) (ht : core.Cut t) :
     core.Newer s t ∨ core.Newer t s := by
-  by_cases hf : core.paths.Before t s
-  swap
+  by_cases hf : ¬core.paths.Before t s
   · exact .inl (hg.newer hs ht hf)
-  right
-  apply hg.symm.newer ht hs
-  intro hb
+  refine .inr (hg.symm.newer ht hs fun hb => ?_)
   obtain ⟨path, hp⟩ := core.inhabited
-  obtain ⟨pre, g, rest, he, hn, hm⟩ := (core.refines _ hs.1 _ hp).first
-  have hh := core.includes (he ▸ hp)
-  exact hb.missed hh hn (hf _ _ _ hh hm)
+  obtain ⟨pre, g, rest, rfl, h⟩ := (core.refines _ hs.1 _ hp).first
+  exact hb.missed (core.includes hp) h.1 (not_not.mp hf _ _ _ (core.includes hp) h.2)
 
 end Core
 end Cslib.Polyhedra.Hirsch.Layer.Trial

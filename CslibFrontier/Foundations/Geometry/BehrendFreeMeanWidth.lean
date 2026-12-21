@@ -13,9 +13,7 @@ public import Mathlib.Algebra.Group.Pointwise.Finset.BigOperators
 public import Mathlib.Analysis.Convex.Hull
 public import Mathlib.Analysis.InnerProductSpace.PiL2
 public import Mathlib.MeasureTheory.Integral.IntervalIntegral.Basic
-import Mathlib.Analysis.Complex.Arg
 import Mathlib.Analysis.SpecialFunctions.Integrals.Basic
-import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus
 import Mathlib.MeasureTheory.Integral.IntervalIntegral.Periodic
 import Mathlib.Tactic.Abel
 import Mathlib.Tactic.FinCases
@@ -119,88 +117,72 @@ theorem add_segment_of_submodular
     (h_submod : ∀ ⦃A B : Finset E⦄, (A ∩ B).Nonempty → δ (A ∪ B) + δ (A ∩ B) ≤ δ A + δ B)
     ⦃S : Finset E⦄ (hS : S.Nonempty) (v : E) :
     δ (S + {0, v}) = δ S + ‖v‖ := by
-  have hpair : ({0, v} : Finset E).Nonempty := ⟨0, by simp⟩
-  have hupper : δ (S + {0, v}) ≤ δ S + ‖v‖ := by
-    refine (h_add_le hS hpair).trans_eq ?_
-    rw [h_pair 0 v, dist_zero_left]
+  have hupper : δ (S + {0, v}) ≤ δ S + ‖v‖ :=
+    (h_add_le hS ⟨0, by simp⟩).trans_eq (by rw [h_pair 0 v, dist_zero_left])
   refine le_antisymm hupper ?_
   by_contra! hlt
   set η : ℝ := δ S + ‖v‖ - δ (S + {0, v})
-  have hη : 0 < η := by dsimp [η]; linarith
+  have hη : 0 < η := by linarith
   let shift (j : ℕ) : Finset E := S.image (· + (j : ℝ) • v)
   let U (k : ℕ) : Finset E := (Finset.range (k + 1)).biUnion shift
   have hshift_zero : shift 0 = S := by
     ext x
     simp [shift]
-  have hU_zero : U 0 = S := by
-    simp [U, hshift_zero]
-  have hU_succ : ∀ k, U (k + 1) = U k ∪ shift (k + 1) := by
-    intro k
-    simp [U, Finset.range_add_one, union_comm]
-  have hmem_U : ∀ j m, j ≤ m → shift j ⊆ U m := by
-    intro j m hjm
-    exact Finset.subset_biUnion_of_mem shift (mem_range.mpr (Nat.lt_succ_of_le hjm))
+  have hmem_U : ∀ j m, j ≤ m → shift j ⊆ U m := fun j m hjm =>
+    Finset.subset_biUnion_of_mem shift (mem_range.mpr (Nat.lt_succ_of_le hjm))
   have hstep_eq : ∀ k, shift k ∪ shift (k + 1) = (S + {0, v}).image (· + (k : ℝ) • v) := by
     intro k
     ext x
     simp only [shift, mem_union, mem_image, mem_add, mem_insert, mem_singleton]
     constructor
     · rintro (⟨s, hs, rfl⟩ | ⟨s, hs, rfl⟩)
-      · exact ⟨s + 0, ⟨s, hs, 0, Or.inl rfl, rfl⟩, by simp⟩
-      · refine ⟨s + v, ⟨s, hs, v, Or.inr rfl, rfl⟩, ?_⟩
-        push_cast
+      · exact ⟨s + 0, ⟨s, hs, 0, .inl rfl, rfl⟩, by simp⟩
+      · refine ⟨s + v, ⟨s, hs, v, .inr rfl, rfl⟩, ?_⟩
+        rw [Nat.cast_add, Nat.cast_one]
         module
-    · rintro ⟨y, ⟨s, hs, w, rfl | rfl, rfl⟩, rfl⟩
-      · exact Or.inl ⟨s, hs, by simp⟩
-      · refine Or.inr ⟨s, hs, ?_⟩
-        push_cast
+    · rintro ⟨_, hadd, rfl⟩
+      obtain ⟨s, hs, w, hw, rfl⟩ := hadd
+      rcases hw with rfl | rfl
+      · exact .inl ⟨s, hs, by simp⟩
+      · refine .inr ⟨s, hs, ?_⟩
+        rw [Nat.cast_add, Nat.cast_one]
         module
   have hU_bound : ∀ k : ℕ, δ (U k) ≤ δ S + (k : ℝ) * (δ (S + {0, v}) - δ S) := by
     intro k
     induction k with
-    | zero =>
-      simp [hU_zero]
+    | zero => simp [U, hshift_zero]
     | succ k ih =>
       have hsub_inter : shift k ⊆ U k ∩ (shift k ∪ shift (k + 1)) :=
         subset_inter (hmem_U k k le_rfl) subset_union_left
       have hne_shift : (shift k).Nonempty := hS.image _
-      have hinter_ne : (U k ∩ (shift k ∪ shift (k + 1))).Nonempty := hne_shift.mono hsub_inter
       have hunion_eq : U k ∪ (shift k ∪ shift (k + 1)) = U (k + 1) := by
-        rw [← union_assoc, union_eq_left.mpr (hmem_U k k le_rfl), hU_succ]
-      have hsub := h_submod hinter_ne
-      have hlow_inter : δ S ≤ δ (U k ∩ (shift k ∪ shift (k + 1))) := by
-        calc δ S = δ (shift k) := (h_translate S _).symm
-          _ ≤ δ (U k ∩ (shift k ∪ shift (k + 1))) := h_mono hne_shift hsub_inter
+        rw [← union_assoc, union_eq_left.mpr (hmem_U k k le_rfl)]
+        simp [U, Finset.range_add_one, union_comm]
+      have hsub := h_submod (hne_shift.mono hsub_inter)
+      have hlow_inter : δ S ≤ δ (U k ∩ (shift k ∪ shift (k + 1))) :=
+        (h_translate S _).symm.trans_le (h_mono hne_shift hsub_inter)
       have hstep_val : δ (shift k ∪ shift (k + 1)) = δ (S + {0, v}) := by
         rw [hstep_eq k, h_translate]
       rw [hunion_eq, hstep_val] at hsub
-      push_cast
+      rw [Nat.cast_add, Nat.cast_one]
       linarith
-  have ⟨s₀, hs₀⟩ := hS
+  obtain ⟨s₀, hs₀⟩ := hS
   have hlin : ∀ m : ℕ, (m : ℝ) * η ≤ δ S := by
     intro m
-    have hs0_mem : s₀ ∈ U m :=
-      hmem_U 0 m (Nat.zero_le m) (by simpa [hshift_zero] using hs₀)
-    have hsm_mem : s₀ + (m : ℝ) • v ∈ U m :=
-      hmem_U m m le_rfl (mem_image.mpr ⟨s₀, hs₀, rfl⟩)
     have hpair_sub : ({s₀, s₀ + (m : ℝ) • v} : Finset E) ⊆ U m := by
       intro x hx
       rcases mem_insert.mp hx with rfl | hx
-      · exact hs0_mem
+      · exact hmem_U 0 m (Nat.zero_le m) (by simpa [hshift_zero] using hs₀)
       · rw [mem_singleton.mp hx]
-        exact hsm_mem
+        exact hmem_U m m le_rfl (mem_image.mpr ⟨s₀, hs₀, rfl⟩)
     have hdist : (m : ℝ) * ‖v‖ = δ {s₀, s₀ + (m : ℝ) • v} := by
-      rw [h_pair, dist_eq_norm s₀ (s₀ + (m : ℝ) • v),
-        show s₀ - (s₀ + (m : ℝ) • v) = -((m : ℝ) • v) by abel,
+      rw [h_pair, dist_eq_norm, show s₀ - (s₀ + (m : ℝ) • v) = -((m : ℝ) • v) by abel,
         norm_neg, norm_smul, Real.norm_of_nonneg (Nat.cast_nonneg m)]
-    have hle1 : (m : ℝ) * ‖v‖ ≤ δ (U m) :=
-      hdist ▸ h_mono ⟨s₀, by simp⟩ hpair_sub
+    have hle1 : (m : ℝ) * ‖v‖ ≤ δ (U m) := hdist ▸ h_mono ⟨s₀, by simp⟩ hpair_sub
     have hle2 := hU_bound m
-    dsimp [η]
     linarith
   obtain ⟨m, hm⟩ := exists_nat_gt (δ S / η)
-  have hm' : δ S < (m : ℝ) * η := (div_lt_iff₀ hη).mp hm
-  linarith [hlin m]
+  linarith [(div_lt_iff₀ hη).mp hm, hlin m]
 
 omit [NormedSpace ℝ E] in
 private theorem zonotope_nonempty {ι : Type*} (s : Finset ι) (g : ι → E) :
@@ -210,8 +192,7 @@ private theorem zonotope_nonempty {ι : Type*} (s : Finset ι) (g : ι → E) :
   | empty => exact ⟨0, by simp⟩
   | insert a s ha ih =>
     rw [Finset.sum_insert ha]
-    have h0 : ({0, g a} : Finset E).Nonempty := ⟨0, by simp⟩
-    exact h0.add ih
+    exact Finset.Nonempty.add ⟨0, by simp⟩ ih
 
 /-- A triangle-normalized submodular width functional on finite subsets of a real normed space `E`,
 replacing the central-inversion symmetry axiom `map_neg` of `SymmetricSubmodularWidth` with the
@@ -238,6 +219,7 @@ structure TriangleSubmodularWidth (E : Type*) [SeminormedAddCommGroup E] [Normed
 
 namespace TriangleSubmodularWidth
 
+/-- Coercion from a `TriangleSubmodularWidth` to its underlying set function. -/
 instance : CoeFun (TriangleSubmodularWidth E) fun _ => Finset E → ℝ := ⟨toFun⟩
 
 variable (δ : TriangleSubmodularWidth E)
@@ -245,12 +227,8 @@ variable (δ : TriangleSubmodularWidth E)
 /-- Wire normalization on two-point sets, derived from `apply_triangle` on the degenerate triple
 `{u, v, v}`. -/
 theorem map_pair (u v : E) : δ {u, v} = dist u v := by
-  have h : ({u, v, v} : Finset E) = {u, v} := by
-    ext x
-    simp only [mem_insert, mem_singleton]
-    tauto
   have ht := δ.apply_triangle u v v
-  rw [h, dist_self, dist_comm v u] at ht
+  rw [Finset.pair_eq_singleton, dist_self, dist_comm v u] at ht
   linarith
 
 /-- A singleton has width `0`. -/
@@ -278,18 +256,16 @@ theorem nonneg ⦃S : Finset E⦄ (hS : S.Nonempty) : 0 ≤ δ S := by
 /-- Convex-hull invariance: adjoining finitely many points inside `convexHull ℝ S` to a nonempty
 finite set `S` leaves `δ` unchanged. -/
 theorem union_eq_of_subset_convexHull ⦃S T : Finset E⦄ (hS : S.Nonempty)
-    (hT : (↑T : Set E) ⊆ convexHull ℝ (↑S : Set E)) : δ (S ∪ T) = δ S := by
-  refine le_antisymm ?_ (δ.mono_subset hS subset_union_left)
-  refine δ.mono_convexHull (hS.mono subset_union_left) ?_
-  rw [Finset.coe_union]
-  exact Set.union_subset (subset_convexHull ℝ (↑S : Set E)) hT
+    (hT : (↑T : Set E) ⊆ convexHull ℝ (↑S : Set E)) : δ (S ∪ T) = δ S :=
+  le_antisymm
+    (δ.mono_convexHull (hS.mono subset_union_left)
+      (Finset.coe_union S T ▸ Set.union_subset (subset_convexHull ℝ (↑S : Set E)) hT))
+    (δ.mono_subset hS subset_union_left)
 
 /-- Translating via Minkowski addition with `{v}` preserves `δ`. -/
 theorem map_add_singleton (S : Finset E) (v : E) : δ (S + {v}) = δ S := by
-  have heq : S + {v} = S.image (· + v) := by
-    ext x
-    simp only [mem_add, mem_singleton, mem_image, exists_eq_left]
-  rw [heq]
+  rw [show S + {v} = S.image (· + v) by ext; simp only [mem_add, mem_singleton, mem_image,
+    exists_eq_left]]
   exact δ.map_translate S v
 
 /-- **Segment Additivity:** Minkowski-adding a segment `{0, v}` to any nonempty finite set `S`
@@ -343,16 +319,16 @@ structure SymmetricSubmodularWidth (E : Type*) [SeminormedAddCommGroup E] [Norme
 
 namespace SymmetricSubmodularWidth
 
+/-- Coercion from a `SymmetricSubmodularWidth` to its underlying set function. -/
 instance : CoeFun (SymmetricSubmodularWidth E) fun _ => Finset E → ℝ := ⟨toFun⟩
 
 variable (δ : SymmetricSubmodularWidth E)
 
 private theorem map_sub_self_le ⦃Q : Finset E⦄ (hQ : Q.Nonempty) : δ (Q - Q) ≤ 2 * δ Q := by
-  have hneg : (-Q : Finset E) = Q.image (- ·) := rfl
   rw [sub_eq_add_neg]
-  calc δ (Q + -Q) ≤ δ Q + δ (-Q) := δ.add_le hQ hQ.neg
-    _ = δ Q + δ (Q.image (- ·)) := by rw [hneg]
-    _ = 2 * δ Q := by rw [δ.map_neg Q]; ring
+  have hle := δ.add_le hQ hQ.neg
+  have hneg : δ (-Q) = δ Q := δ.map_neg Q
+  linarith
 
 private theorem mono_subset_aux ⦃T S : Finset E⦄ (hT : T.Nonempty) (h : T ⊆ S) : δ T ≤ δ S :=
   δ.mono_convexHull hT ((Finset.coe_subset.mpr h).trans (subset_convexHull ℝ (↑S : Set E)))
@@ -371,21 +347,22 @@ private theorem midpoint_parallelogram_eq_and_apply (u v w : E) :
   · ext x
     simp only [mem_add, mem_insert, mem_singleton]
     constructor
-    · rintro ⟨ab, ⟨a, rfl, b, rfl | rfl, rfl⟩, c, rfl | rfl, rfl⟩
-      · exact Or.inl (by module)
-      · exact Or.inr (Or.inr (Or.inl (by module)))
-      · exact Or.inr (Or.inl (by module))
-      · exact Or.inr (Or.inr (Or.inr (by module)))
+    · rintro ⟨_, hab, c, hc, rfl⟩
+      obtain ⟨_, rfl, b, hb, rfl⟩ := hab
+      rcases hb with rfl | rfl <;> rcases hc with rfl | rfl
+      · exact .inl (by module)
+      · exact .inr (.inr (.inl (by module)))
+      · exact .inr (.inl (by module))
+      · exact .inr (.inr (.inr (by module)))
     · intro hx
       rcases hx with hx | hx | hx | hx <;> rw [hx]
-      · exact ⟨u + 0, ⟨u, rfl, 0, Or.inl rfl, rfl⟩, 0, Or.inl rfl, by module⟩
-      · exact ⟨u + (1 / 2 : ℝ) • (v - u), ⟨u, rfl, _, Or.inr rfl, rfl⟩, 0, Or.inl rfl, by module⟩
-      · exact ⟨u + 0, ⟨u, rfl, 0, Or.inl rfl, rfl⟩, _, Or.inr rfl, by module⟩
-      · exact ⟨u + (1 / 2 : ℝ) • (v - u), ⟨u, rfl, _, Or.inr rfl, rfl⟩, _, Or.inr rfl, by module⟩
+      · exact ⟨u + 0, ⟨u, rfl, 0, .inl rfl, rfl⟩, 0, .inl rfl, by module⟩
+      · exact ⟨u + (1 / 2 : ℝ) • (v - u), ⟨u, rfl, _, .inr rfl, rfl⟩, 0, .inl rfl, by module⟩
+      · exact ⟨u + 0, ⟨u, rfl, 0, .inl rfl, rfl⟩, _, .inr rfl, by module⟩
+      · exact ⟨u + (1 / 2 : ℝ) • (v - u), ⟨u, rfl, _, .inr rfl, rfl⟩, _, .inr rfl, by module⟩
   · have h1 : ({u} : Finset E).Nonempty := singleton_nonempty u
-    have hs1 : ({0, (1 / 2 : ℝ) • (v - u)} : Finset E).Nonempty := ⟨0, by simp⟩
     have hsing : δ {u} = 0 := by simpa using δ.map_pair u u
-    rw [δ.add_segment_aux (h1.add hs1), δ.add_segment_aux h1, hsing, zero_add,
+    rw [δ.add_segment_aux (h1.add ⟨0, by simp⟩), δ.add_segment_aux h1, hsing, zero_add,
       norm_smul, norm_smul, Real.norm_of_nonneg (by positivity : (0 : ℝ) ≤ 1 / 2),
       dist_eq_norm u v, norm_sub_rev u v, dist_eq_norm w u]
     ring
@@ -396,20 +373,19 @@ theorem apply_triangle (v₁ v₂ v₃ : E) :
     δ {v₁, v₂, v₃} = (dist v₁ v₂ + dist v₂ v₃ + dist v₃ v₁) / 2 := by
   let T : Finset E := {v₁, v₂, v₃}
   have hT_ne : T.Nonempty := ⟨v₁, by simp [T]⟩
+  have hseg_ne : ∀ z : E, ({0, z} : Finset E).Nonempty := fun _ => ⟨0, by simp⟩
   -- Step 1: Lower bound via exact 3-edge zonotope inside T - T
   let ZT : Finset E := ({0, v₂ - v₁} : Finset E) + {0, v₃ - v₂} + {0, v₁ - v₃}
-  have hp1 : ({0, v₂ - v₁} : Finset E).Nonempty := ⟨0, by simp⟩
-  have hp2 : ({0, v₃ - v₂} : Finset E).Nonempty := ⟨0, by simp⟩
-  have hp3 : ({0, v₁ - v₃} : Finset E).Nonempty := ⟨0, by simp⟩
-  have hZT_ne : ZT.Nonempty := (hp1.add hp2).add hp3
   have hZT_val : δ ZT = dist v₁ v₂ + dist v₂ v₃ + dist v₃ v₁ := by
-    rw [δ.add_segment_aux (hp1.add hp2), δ.add_segment_aux hp1, δ.map_pair, dist_zero_left,
-      dist_eq_norm v₁ v₂, norm_sub_rev v₁ v₂, dist_eq_norm v₂ v₃, norm_sub_rev v₂ v₃,
-      dist_eq_norm v₃ v₁, norm_sub_rev v₃ v₁]
+    rw [δ.add_segment_aux ((hseg_ne _).add (hseg_ne _)), δ.add_segment_aux (hseg_ne _),
+      δ.map_pair, dist_zero_left, dist_eq_norm v₁ v₂, norm_sub_rev v₁ v₂,
+      dist_eq_norm v₂ v₃, norm_sub_rev v₂ v₃, dist_eq_norm v₃ v₁, norm_sub_rev v₃ v₁]
   have hZT_sub : ZT ⊆ T - T := by
     intro x hx
     simp only [ZT, mem_add, mem_insert, mem_singleton] at hx
-    obtain ⟨ab, ⟨a, rfl | rfl, b, rfl | rfl, rfl⟩, c, rfl | rfl, rfl⟩ := hx
+    obtain ⟨_, hab, c, hc, rfl⟩ := hx
+    obtain ⟨a, ha, b, hb, rfl⟩ := hab
+    rcases ha with rfl | rfl <;> rcases hb with rfl | rfl <;> rcases hc with rfl | rfl
     · exact mem_sub.mpr ⟨v₁, by simp [T], v₁, by simp [T], by abel⟩
     · exact mem_sub.mpr ⟨v₁, by simp [T], v₃, by simp [T], by abel⟩
     · exact mem_sub.mpr ⟨v₃, by simp [T], v₂, by simp [T], by abel⟩
@@ -418,11 +394,9 @@ theorem apply_triangle (v₁ v₂ v₃ : E) :
     · exact mem_sub.mpr ⟨v₂, by simp [T], v₃, by simp [T], by abel⟩
     · exact mem_sub.mpr ⟨v₃, by simp [T], v₁, by simp [T], by abel⟩
     · exact mem_sub.mpr ⟨v₁, by simp [T], v₁, by simp [T], by abel⟩
-  have hlower : dist v₁ v₂ + dist v₂ v₃ + dist v₃ v₁ ≤ 2 * δ T := by
-    calc dist v₁ v₂ + dist v₂ v₃ + dist v₃ v₁
-        = δ ZT := hZT_val.symm
-      _ ≤ δ (T - T) := δ.mono_subset_aux hZT_ne hZT_sub
-      _ ≤ 2 * δ T := δ.map_sub_self_le hT_ne
+  have hlower : dist v₁ v₂ + dist v₂ v₃ + dist v₃ v₁ ≤ 2 * δ T :=
+    (hZT_val ▸ δ.mono_subset_aux (((hseg_ne _).add (hseg_ne _)).add (hseg_ne _)) hZT_sub).trans
+      (δ.map_sub_self_le hT_ne)
   -- Step 2: Upper bound via 5-point midpoint parallelogram cover Q = A ∪ B
   let m₁₂ : E := (1 / 2 : ℝ) • (v₁ + v₂)
   let m₁₃ : E := (1 / 2 : ℝ) • (v₁ + v₃)
@@ -431,97 +405,70 @@ theorem apply_triangle (v₁ v₂ v₃ : E) :
     ({v₁} : Finset E) + {0, (1 / 2 : ℝ) • (v₂ - v₁)} + {0, (1 / 2 : ℝ) • (v₃ - v₁)}
   let B : Finset E :=
     ({v₂} : Finset E) + {0, (1 / 2 : ℝ) • (v₁ - v₂)} + {0, (1 / 2 : ℝ) • (v₃ - v₂)}
-  have hA_eq : A = {v₁, m₁₂, m₁₃, m₂₃} :=
-    (δ.midpoint_parallelogram_eq_and_apply v₁ v₂ v₃).1
+  have hA_eq : A = {v₁, m₁₂, m₁₃, m₂₃} := (δ.midpoint_parallelogram_eq_and_apply v₁ v₂ v₃).1
   have hA_val : δ A = (dist v₁ v₂ + dist v₃ v₁) / 2 :=
     (δ.midpoint_parallelogram_eq_and_apply v₁ v₂ v₃).2
   obtain ⟨hB_raw, hB_raw_val⟩ := δ.midpoint_parallelogram_eq_and_apply v₂ v₁ v₃
   have hB_eq : B = {v₂, m₁₂, m₁₃, m₂₃} := by
-    dsimp only [B]
-    rw [hB_raw]
-    ext x
-    simp only [m₁₂, m₁₃, m₂₃, add_comm v₂ v₁, mem_insert, mem_singleton]
-    tauto
+    simpa only [B, m₁₂, m₁₃, m₂₃, add_comm v₂ v₁, pair_comm] using hB_raw
   have hB_val : δ B = (dist v₁ v₂ + dist v₂ v₃) / 2 := by
-    dsimp only [B]
-    rw [hB_raw_val, dist_comm v₂ v₁, dist_comm v₃ v₂]
+    simpa only [B, dist_comm v₂ v₁, dist_comm v₃ v₂] using hB_raw_val
   -- Medial triangle M = {m₁₂, m₁₃, m₂₃} inside A ∩ B
   let M : Finset E := {m₁₂, m₁₃, m₂₃}
   have hM_ne : M.Nonempty := ⟨m₁₂, by simp [M]⟩
   have hM_sub : M ⊆ A ∩ B := by
-    rw [hA_eq, hB_eq]
     intro x hx
-    rcases mem_insert.mp hx with rfl | hx
-    · simp
-    · rcases mem_insert.mp hx with rfl | hx
-      · simp
-      · rw [mem_singleton.mp hx]
-        simp
+    simp only [M, mem_insert, mem_singleton] at hx
+    rcases hx with rfl | rfl | rfl <;> simp [hA_eq, hB_eq]
   have hM_eq : M = ((T.image (- ·)).image ((1 / 2 : ℝ) • ·)).image
       (· + (1 / 2 : ℝ) • (v₁ + v₂ + v₃)) := by
+    simp only [T, M, m₁₂, m₁₃, m₂₃, image_insert, image_singleton]
+    rw [show (1 / 2 : ℝ) • (-v₁) + (1 / 2 : ℝ) • (v₁ + v₂ + v₃) = (1 / 2 : ℝ) • (v₂ + v₃) by module,
+      show (1 / 2 : ℝ) • (-v₂) + (1 / 2 : ℝ) • (v₁ + v₂ + v₃) = (1 / 2 : ℝ) • (v₁ + v₃) by module,
+      show (1 / 2 : ℝ) • (-v₃) + (1 / 2 : ℝ) • (v₁ + v₂ + v₃) = (1 / 2 : ℝ) • (v₁ + v₂) by module]
     ext x
-    simp only [M, T, mem_insert, mem_singleton, mem_image]
-    constructor
-    · rintro (rfl | rfl | rfl)
-      · exact ⟨(1 / 2 : ℝ) • (-v₃), ⟨-v₃, ⟨v₃, Or.inr (Or.inr rfl), rfl⟩, rfl⟩,
-          by dsimp [m₁₂]; module⟩
-      · exact ⟨(1 / 2 : ℝ) • (-v₂), ⟨-v₂, ⟨v₂, Or.inr (Or.inl rfl), rfl⟩, rfl⟩,
-          by dsimp [m₁₃]; module⟩
-      · exact ⟨(1 / 2 : ℝ) • (-v₁), ⟨-v₁, ⟨v₁, Or.inl rfl, rfl⟩, rfl⟩,
-          by dsimp [m₂₃]; module⟩
-    · rintro ⟨_, ⟨_, ⟨w, rfl | rfl | rfl, rfl⟩, rfl⟩, rfl⟩
-      · exact Or.inr (Or.inr (by dsimp [m₂₃]; module))
-      · exact Or.inr (Or.inl (by dsimp [m₁₃]; module))
-      · exact Or.inl (by dsimp [m₁₂]; module)
+    simp only [mem_insert, mem_singleton]
+    tauto
   have hM_val : δ M = (1 / 2 : ℝ) * δ T := by
     rw [hM_eq, δ.map_translate, δ.map_smul_pos _ (by positivity : (0 : ℝ) < 1 / 2), δ.map_neg]
-  have hinter_ne : (A ∩ B).Nonempty := hM_ne.mono hM_sub
-  have hinter_ge : (1 / 2 : ℝ) * δ T ≤ δ (A ∩ B) :=
-    hM_val ▸ δ.mono_subset_aux hM_ne hM_sub
+  have hinter_ge : (1 / 2 : ℝ) * δ T ≤ δ (A ∩ B) := hM_val ▸ δ.mono_subset_aux hM_ne hM_sub
   -- Shifted 3-segment zonotope ZQ inside Q - Q where Q = A ∪ B
   let Q : Finset E := A ∪ B
-  have hQ_ne : Q.Nonempty := ⟨m₁₂, mem_union_left _ (mem_inter.mp (hM_sub (by simp [M]))).1⟩
   have hQ_mem : v₁ ∈ Q ∧ v₂ ∈ Q ∧ m₁₂ ∈ Q ∧ m₁₃ ∈ Q ∧ m₂₃ ∈ Q := by
-    rw [show Q = {v₁, m₁₂, m₁₃, m₂₃} ∪ {v₂, m₁₂, m₁₃, m₂₃} by rw [← hA_eq, ← hB_eq]]
-    refine ⟨by simp, by simp, by simp, by simp, by simp⟩
+    simp [Q, hA_eq, hB_eq]
   let ZQ : Finset E :=
     ({v₁ - m₂₃} : Finset E) + {0, (3 / 2 : ℝ) • (v₂ - v₁)} +
       {0, (1 / 2 : ℝ) • (v₃ - v₁)} + {0, (1 / 2 : ℝ) • (v₃ - v₂)}
   have hq0 : ({v₁ - m₂₃} : Finset E).Nonempty := singleton_nonempty _
-  have hq1 : ({0, (3 / 2 : ℝ) • (v₂ - v₁)} : Finset E).Nonempty := ⟨0, by simp⟩
-  have hq2 : ({0, (1 / 2 : ℝ) • (v₃ - v₁)} : Finset E).Nonempty := ⟨0, by simp⟩
-  have hq3 : ({0, (1 / 2 : ℝ) • (v₃ - v₂)} : Finset E).Nonempty := ⟨0, by simp⟩
-  have hZQ_ne : ZQ.Nonempty := ((hq0.add hq1).add hq2).add hq3
   have hZQ_sub : ZQ ⊆ Q - Q := by
     rcases hQ_mem with ⟨hv1, hv2, hm12, hm13, hm23⟩
     intro x hx
     simp only [ZQ, mem_add, mem_insert, mem_singleton] at hx
-    obtain ⟨abc, ⟨ab, ⟨s, rfl, a, rfl | rfl, rfl⟩, b, rfl | rfl, rfl⟩, c, rfl | rfl, rfl⟩ := hx
-    · exact mem_sub.mpr ⟨v₁, hv1, m₂₃, hm23, by dsimp [m₂₃]; module⟩
-    · exact mem_sub.mpr ⟨v₁, hv1, v₂, hv2, by dsimp [m₂₃]; module⟩
-    · exact mem_sub.mpr ⟨v₁, hv1, m₁₂, hm12, by dsimp [m₁₂, m₂₃]; module⟩
-    · exact mem_sub.mpr ⟨m₁₃, hm13, v₂, hv2, by dsimp [m₁₃, m₂₃]; module⟩
-    · exact mem_sub.mpr ⟨v₂, hv2, m₁₃, hm13, by dsimp [m₁₃, m₂₃]; module⟩
-    · exact mem_sub.mpr ⟨v₂, hv2, m₁₂, hm12, by dsimp [m₁₂, m₂₃]; module⟩
-    · exact mem_sub.mpr ⟨v₂, hv2, v₁, hv1, by dsimp [m₂₃]; module⟩
-    · exact mem_sub.mpr ⟨m₂₃, hm23, v₁, hv1, by dsimp [m₂₃]; module⟩
-  have hsing0 : δ {v₁ - m₂₃} = 0 := by simpa using δ.map_pair (v₁ - m₂₃) (v₁ - m₂₃)
+    obtain ⟨_, habc, c, hc, rfl⟩ := hx
+    obtain ⟨_, hab, b, hb, rfl⟩ := habc
+    obtain ⟨_, rfl, a, ha, rfl⟩ := hab
+    rcases ha with rfl | rfl <;> rcases hb with rfl | rfl <;> rcases hc with rfl | rfl
+    · exact mem_sub.mpr ⟨v₁, hv1, m₂₃, hm23, by module⟩
+    · exact mem_sub.mpr ⟨v₁, hv1, v₂, hv2, by module⟩
+    · exact mem_sub.mpr ⟨v₁, hv1, m₁₂, hm12, by module⟩
+    · exact mem_sub.mpr ⟨m₁₃, hm13, v₂, hv2, by module⟩
+    · exact mem_sub.mpr ⟨v₂, hv2, m₁₃, hm13, by module⟩
+    · exact mem_sub.mpr ⟨v₂, hv2, m₁₂, hm12, by module⟩
+    · exact mem_sub.mpr ⟨v₂, hv2, v₁, hv1, by module⟩
+    · exact mem_sub.mpr ⟨m₂₃, hm23, v₁, hv1, by module⟩
   have hZQ_val : δ ZQ = (3 / 2 : ℝ) * dist v₁ v₂ + (1 / 2 : ℝ) * dist v₃ v₁ +
       (1 / 2 : ℝ) * dist v₂ v₃ := by
-    rw [δ.add_segment_aux ((hq0.add hq1).add hq2), δ.add_segment_aux (hq0.add hq1),
-      δ.add_segment_aux hq0, hsing0, zero_add, norm_smul, norm_smul, norm_smul,
-      Real.norm_of_nonneg (by positivity : (0 : ℝ) ≤ 3 / 2),
-      Real.norm_of_nonneg (by positivity : (0 : ℝ) ≤ 1 / 2),
-      dist_eq_norm v₁ v₂, norm_sub_rev v₁ v₂, dist_eq_norm v₃ v₁,
-      dist_eq_norm v₂ v₃, norm_sub_rev v₂ v₃]
+    have hsing0 : δ {v₁ - m₂₃} = 0 := by simpa using δ.map_pair (v₁ - m₂₃) (v₁ - m₂₃)
+    rw [δ.add_segment_aux ((hq0.add (hseg_ne _)).add (hseg_ne _)),
+      δ.add_segment_aux (hq0.add (hseg_ne _)), δ.add_segment_aux hq0, hsing0, zero_add,
+      norm_smul, norm_smul, norm_smul, Real.norm_of_nonneg (by positivity : (0 : ℝ) ≤ 3 / 2),
+      Real.norm_of_nonneg (by positivity : (0 : ℝ) ≤ 1 / 2), dist_eq_norm v₁ v₂,
+      norm_sub_rev v₁ v₂, dist_eq_norm v₃ v₁, dist_eq_norm v₂ v₃, norm_sub_rev v₂ v₃]
   have hQ_ge : (3 / 2 : ℝ) * dist v₁ v₂ + (1 / 2 : ℝ) * dist v₃ v₁ +
-      (1 / 2 : ℝ) * dist v₂ v₃ ≤ 2 * δ Q := by
-    calc (3 / 2 : ℝ) * dist v₁ v₂ + (1 / 2 : ℝ) * dist v₃ v₁ + (1 / 2 : ℝ) * dist v₂ v₃
-        = δ ZQ := hZQ_val.symm
-      _ ≤ δ (Q - Q) := δ.mono_subset_aux hZQ_ne hZQ_sub
-      _ ≤ 2 * δ Q := δ.map_sub_self_le hQ_ne
-  have hsubmod : δ Q + δ (A ∩ B) ≤ δ A + δ B := δ.submodular_inter hinter_ne
-  linarith
+      (1 / 2 : ℝ) * dist v₂ v₃ ≤ 2 * δ Q :=
+    (hZQ_val ▸ δ.mono_subset_aux (((hq0.add (hseg_ne _)).add (hseg_ne _)).add (hseg_ne _))
+      hZQ_sub).trans (δ.map_sub_self_le ⟨v₁, hQ_mem.1⟩)
+  linarith [δ.submodular_inter (hM_ne.mono hM_sub)]
 
 /-- Every `SymmetricSubmodularWidth` yields a `TriangleSubmodularWidth` via the Behrend-free
 triangle half-perimeter theorem `SymmetricSubmodularWidth.apply_triangle`. -/
@@ -534,6 +481,7 @@ triangle half-perimeter theorem `SymmetricSubmodularWidth.apply_triangle`. -/
   apply_triangle := δ.apply_triangle
   submodular_inter := δ.submodular_inter
 
+/-- Evaluating `δ.toTriangleSubmodularWidth` agrees with evaluating `δ`. -/
 @[simp]
 theorem toTriangleSubmodularWidth_apply (S : Finset E) :
     δ.toTriangleSubmodularWidth S = δ S :=
@@ -594,72 +542,63 @@ theorem not_segmentAdditive_fin3_sup [DecidableEq (Fin 3 → ℝ)]
   let g₃ : Fin 3 → ℝ := ![-1, 1, 1]
   let C : Finset (Fin 3 → ℝ) := ({0, e₀} : Finset _) + {0, e₁} + {0, e₂}
   let Z : Finset (Fin 3 → ℝ) := ({0, g₀} : Finset _) + {0, g₁} + {0, g₂} + {0, g₃}
-  have he0 : ({0, e₀} : Finset (Fin 3 → ℝ)).Nonempty := ⟨0, by simp⟩
-  have he1 : ({0, e₁} : Finset (Fin 3 → ℝ)).Nonempty := ⟨0, by simp⟩
-  have he2 : ({0, e₂} : Finset (Fin 3 → ℝ)).Nonempty := ⟨0, by simp⟩
-  have hg0 : ({0, g₀} : Finset (Fin 3 → ℝ)).Nonempty := ⟨0, by simp⟩
-  have hg1 : ({0, g₁} : Finset (Fin 3 → ℝ)).Nonempty := ⟨0, by simp⟩
-  have hg2 : ({0, g₂} : Finset (Fin 3 → ℝ)).Nonempty := ⟨0, by simp⟩
+  have hne : ∀ v : Fin 3 → ℝ, ({0, v} : Finset (Fin 3 → ℝ)).Nonempty := fun _ => ⟨0, by simp⟩
   have hnorm_eq : ∀ (v : Fin 3 → ℝ) (c : ℝ) (i₀ : Fin 3), 0 ≤ c →
       (∀ i, ‖v i‖ ≤ c) → c ≤ ‖v i₀‖ → ‖v‖ = c := fun v c i₀ hc hle hge =>
     le_antisymm ((pi_norm_le_iff_of_nonneg hc).2 hle) (hge.trans (norm_le_pi_norm v i₀))
-  have hne0 : ‖e₀‖ = 2 := hnorm_eq e₀ 2 0 (by norm_num)
-    (fun i => by fin_cases i <;> simp [e₀]) (by simp [e₀])
-  have hne1 : ‖e₁‖ = 2 := hnorm_eq e₁ 2 1 (by norm_num)
-    (fun i => by fin_cases i <;> simp [e₁]) (by simp [e₁])
-  have hne2 : ‖e₂‖ = 2 := hnorm_eq e₂ 2 2 (by norm_num)
-    (fun i => by fin_cases i <;> simp [e₂]) (by simp [e₂])
-  have hng0 : ‖g₀‖ = 1 := hnorm_eq g₀ 1 0 (by norm_num)
-    (fun i => by fin_cases i <;> simp [g₀]) (by simp [g₀])
-  have hng1 : ‖g₁‖ = 1 := hnorm_eq g₁ 1 0 (by norm_num)
-    (fun i => by fin_cases i <;> simp [g₁]) (by simp [g₁])
-  have hng2 : ‖g₂‖ = 1 := hnorm_eq g₂ 1 0 (by norm_num)
-    (fun i => by fin_cases i <;> simp [g₂]) (by simp [g₂])
-  have hng3 : ‖g₃‖ = 1 := hnorm_eq g₃ 1 0 (by norm_num)
-    (fun i => by fin_cases i <;> simp [g₃]) (by simp [g₃])
-  have hmemZ : ∀ a ∈ ({0, g₀} : Finset (Fin 3 → ℝ)),
-      ∀ b ∈ ({0, g₁} : Finset (Fin 3 → ℝ)),
-      ∀ c ∈ ({0, g₂} : Finset (Fin 3 → ℝ)),
-      ∀ d ∈ ({0, g₃} : Finset (Fin 3 → ℝ)), a + b + c + d ∈ Z := fun a ha b hb c hc d hd =>
+  have hne0 : ‖e₀‖ = 2 := hnorm_eq e₀ 2 0 (by norm_num) (fun i => by fin_cases i <;> simp [e₀])
+    (by simp [e₀])
+  have hne1 : ‖e₁‖ = 2 := hnorm_eq e₁ 2 1 (by norm_num) (fun i => by fin_cases i <;> simp [e₁])
+    (by simp [e₁])
+  have hne2 : ‖e₂‖ = 2 := hnorm_eq e₂ 2 2 (by norm_num) (fun i => by fin_cases i <;> simp [e₂])
+    (by simp [e₂])
+  have hng0 : ‖g₀‖ = 1 := hnorm_eq g₀ 1 0 (by norm_num) (fun i => by fin_cases i <;> simp [g₀])
+    (by simp [g₀])
+  have hng1 : ‖g₁‖ = 1 := hnorm_eq g₁ 1 0 (by norm_num) (fun i => by fin_cases i <;> simp [g₁])
+    (by simp [g₁])
+  have hng2 : ‖g₂‖ = 1 := hnorm_eq g₂ 1 0 (by norm_num) (fun i => by fin_cases i <;> simp [g₂])
+    (by simp [g₂])
+  have hng3 : ‖g₃‖ = 1 := hnorm_eq g₃ 1 0 (by norm_num) (fun i => by fin_cases i <;> simp [g₃])
+    (by simp [g₃])
+  have hmemZ : ∀ a ∈ ({0, g₀} : Finset (Fin 3 → ℝ)), ∀ b ∈ ({0, g₁} : Finset (Fin 3 → ℝ)),
+      ∀ c ∈ ({0, g₂} : Finset (Fin 3 → ℝ)), ∀ d ∈ ({0, g₃} : Finset (Fin 3 → ℝ)),
+      a + b + c + d ∈ Z := fun _ ha _ hb _ hc _ hd =>
     add_mem_add (add_mem_add (add_mem_add ha hb) hc) hd
   have hCZ : C ⊆ Z := by
     intro x hx
     simp only [C, mem_add, mem_insert, mem_singleton] at hx
-    rcases hx with ⟨_, ⟨_, rfl | rfl, _, rfl | rfl, rfl⟩, _, rfl | rfl, rfl⟩
-    · exact (by ext i; fin_cases i <;> simp : (0 : Fin 3 → ℝ) + 0 + 0 = 0 + 0 + 0 + 0) ▸
-        hmemZ 0 (by simp) 0 (by simp) 0 (by simp) 0 (by simp)
-    · exact (by ext i; fin_cases i <;> norm_num [e₂, g₂, g₃] :
-        (0 : Fin 3 → ℝ) + 0 + e₂ = 0 + 0 + g₂ + g₃) ▸
-        hmemZ 0 (by simp) 0 (by simp) g₂ (by simp) g₃ (by simp)
-    · exact (by ext i; fin_cases i <;> norm_num [e₁, g₁, g₃] :
-        (0 : Fin 3 → ℝ) + e₁ + 0 = 0 + g₁ + 0 + g₃) ▸
-        hmemZ 0 (by simp) g₁ (by simp) 0 (by simp) g₃ (by simp)
-    · exact (by ext i; fin_cases i <;> norm_num [e₁, e₂, g₀, g₃] :
-        (0 : Fin 3 → ℝ) + e₁ + e₂ = g₀ + 0 + 0 + g₃) ▸
-        hmemZ g₀ (by simp) 0 (by simp) 0 (by simp) g₃ (by simp)
-    · exact (by ext i; fin_cases i <;> norm_num [e₀, g₁, g₂] :
-        e₀ + (0 : Fin 3 → ℝ) + 0 = 0 + g₁ + g₂ + 0) ▸
-        hmemZ 0 (by simp) g₁ (by simp) g₂ (by simp) 0 (by simp)
-    · exact (by ext i; fin_cases i <;> norm_num [e₀, e₂, g₀, g₂] :
-        e₀ + (0 : Fin 3 → ℝ) + e₂ = g₀ + 0 + g₂ + 0) ▸
-        hmemZ g₀ (by simp) 0 (by simp) g₂ (by simp) 0 (by simp)
-    · exact (by ext i; fin_cases i <;> norm_num [e₀, e₁, g₀, g₁] :
-        e₀ + e₁ + (0 : Fin 3 → ℝ) = g₀ + g₁ + 0 + 0) ▸
-        hmemZ g₀ (by simp) g₁ (by simp) 0 (by simp) 0 (by simp)
-    · exact (by ext i; fin_cases i <;> norm_num [e₀, e₁, e₂, g₀, g₁, g₂, g₃] :
-        e₀ + e₁ + e₂ = g₀ + g₁ + g₂ + g₃) ▸
-        hmemZ g₀ (by simp) g₁ (by simp) g₂ (by simp) g₃ (by simp)
+    obtain ⟨_, hab, c, hc, rfl⟩ := hx
+    obtain ⟨a, ha, b, hb, rfl⟩ := hab
+    have put : ∀ {y : Fin 3 → ℝ} (a b c d : Fin 3 → ℝ),
+        a ∈ ({0, g₀} : Finset _) → b ∈ ({0, g₁} : Finset _) →
+        c ∈ ({0, g₂} : Finset _) → d ∈ ({0, g₃} : Finset _) → y = a + b + c + d → y ∈ Z :=
+      fun _ _ _ _ ha hb hc hd heq => heq ▸ hmemZ _ ha _ hb _ hc _ hd
+    rcases ha with rfl | rfl <;> rcases hb with rfl | rfl <;> rcases hc with rfl | rfl
+    · exact put 0 0 0 0 (by simp) (by simp) (by simp) (by simp) (by ext i; fin_cases i <;> simp)
+    · exact put 0 0 g₂ g₃ (by simp) (by simp) (by simp) (by simp)
+        (by ext i; fin_cases i <;> norm_num [e₂, g₂, g₃])
+    · exact put 0 g₁ 0 g₃ (by simp) (by simp) (by simp) (by simp)
+        (by ext i; fin_cases i <;> norm_num [e₁, g₁, g₃])
+    · exact put g₀ 0 0 g₃ (by simp) (by simp) (by simp) (by simp)
+        (by ext i; fin_cases i <;> norm_num [e₁, e₂, g₀, g₃])
+    · exact put 0 g₁ g₂ 0 (by simp) (by simp) (by simp) (by simp)
+        (by ext i; fin_cases i <;> norm_num [e₀, g₁, g₂])
+    · exact put g₀ 0 g₂ 0 (by simp) (by simp) (by simp) (by simp)
+        (by ext i; fin_cases i <;> norm_num [e₀, e₂, g₀, g₂])
+    · exact put g₀ g₁ 0 0 (by simp) (by simp) (by simp) (by simp)
+        (by ext i; fin_cases i <;> norm_num [e₀, e₁, g₀, g₁])
+    · exact put g₀ g₁ g₂ g₃ (by simp) (by simp) (by simp) (by simp)
+        (by ext i; fin_cases i <;> norm_num [e₀, e₁, e₂, g₀, g₁, g₂, g₃])
   have hC_val : f C = 6 := by
     dsimp only [C]
-    rw [hseg (he0.add he1), hseg he0, hpair, dist_zero_left, hne0, hne1, hne2]
+    rw [hseg ((hne _).add (hne _)), hseg (hne _), hpair, dist_zero_left, hne0, hne1, hne2]
     norm_num
   have hZ_val : f Z = 4 := by
     dsimp only [Z]
-    rw [hseg ((hg0.add hg1).add hg2), hseg (hg0.add hg1), hseg hg0, hpair, dist_zero_left,
-      hng0, hng1, hng2, hng3]
+    rw [hseg (((hne _).add (hne _)).add (hne _)), hseg ((hne _).add (hne _)), hseg (hne _),
+      hpair, dist_zero_left, hng0, hng1, hng2, hng3]
     norm_num
-  have hle : f C ≤ f Z := hmono ((he0.add he1).add he2) hCZ
-  linarith
+  linarith [hmono (((hne _).add (hne _)).add (hne _)) hCZ]
 
 /-- `SymmetricSubmodularWidth` is uninhabited on `(Fin 3 → ℝ)` equipped with the sup norm. -/
 theorem isEmpty_symmetricSubmodularWidth_fin3_sup [DecidableEq (Fin 3 → ℝ)] :
@@ -694,12 +633,11 @@ private theorem unitCircleVec_add_two_pi (θ : ℝ) :
   ext i
   fin_cases i <;> simp [unitCircleVec, Real.cos_add_two_pi, Real.sin_add_two_pi]
 
-private theorem continuous_unitCircleVec : Continuous unitCircleVec := by
-  change Continuous fun θ : ℝ => WithLp.toLp 2 ![Real.cos θ, Real.sin θ]
-  refine (PiLp.continuous_toLp 2 _).comp (continuous_pi fun i => ?_)
-  fin_cases i
-  · exact Real.continuous_cos
-  · exact Real.continuous_sin
+private theorem continuous_unitCircleVec : Continuous unitCircleVec :=
+  (PiLp.continuous_toLp 2 _).comp (continuous_pi fun i => by
+    fin_cases i
+    · exact Real.continuous_cos
+    · exact Real.continuous_sin)
 
 /-- Planar support-function functional weighted by `(1 + ε cos(3θ)) / 2` over `[0, 2π]`.
 For `ε = 0` this is the Euclidean planar mean width; for `0 < |ε| ≤ 1` it satisfies every axiom of
@@ -720,12 +658,7 @@ private theorem continuous_sup_inner {S : Finset (EuclideanSpace ℝ (Fin 2))} (
     rcases s.eq_empty_or_nonempty with rfl | hs
     · simp only [cons_empty, sup'_singleton]
       exact Continuous.inner continuous_unitCircleVec continuous_const
-    · have hcne : (cons a s ha).Nonempty := ⟨a, mem_cons_self a s⟩
-      have heq : ∀ θ : ℝ, (cons a s ha).sup' hcne
-          (fun x => inner ℝ (unitCircleVec θ) x) =
-          max (inner ℝ (unitCircleVec θ) a) (s.sup' hs (fun x => inner ℝ (unitCircleVec θ) x)) :=
-        fun θ => sup'_cons hs _
-      simp_rw [heq]
+    · simp_rw [sup'_cons hs]
       exact (Continuous.inner continuous_unitCircleVec continuous_const).max (ih hs)
 
 private theorem intervalIntegrable_oddHarmonic_sup (ε : ℝ)
@@ -789,24 +722,19 @@ private theorem integral_weight_mul_inner (ε : ℝ) (v : EuclideanSpace ℝ (Fi
   have heq : (fun θ : ℝ => (1 + ε * Real.cos (3 * θ)) * inner ℝ (unitCircleVec θ) v) =
       fun θ => v 0 * Real.cos θ + v 1 * Real.sin θ +
         (ε * v 0) * (Real.cos (3 * θ) * Real.cos θ) +
-        (ε * v 1) * (Real.cos (3 * θ) * Real.sin θ) := by
-    ext θ
+        (ε * v 1) * (Real.cos (3 * θ) * Real.sin θ) := funext fun θ => by
     rw [inner_unitCircleVec]
     ring
   rw [heq]
   have hi1 : IntervalIntegrable (fun θ => v 0 * Real.cos θ) volume 0 (2 * Real.pi) :=
-    (by fun_prop : Continuous fun θ => v 0 * Real.cos θ).intervalIntegrable _ _
+    (by fun_prop : Continuous _).intervalIntegrable _ _
   have hi2 : IntervalIntegrable (fun θ => v 1 * Real.sin θ) volume 0 (2 * Real.pi) :=
-    (by fun_prop : Continuous fun θ => v 1 * Real.sin θ).intervalIntegrable _ _
+    (by fun_prop : Continuous _).intervalIntegrable _ _
   have hi3 : IntervalIntegrable (fun θ => (ε * v 0) * (Real.cos (3 * θ) * Real.cos θ))
-      volume 0 (2 * Real.pi) :=
-    (by fun_prop :
-      Continuous fun θ => (ε * v 0) * (Real.cos (3 * θ) * Real.cos θ)).intervalIntegrable _ _
+      volume 0 (2 * Real.pi) := (by fun_prop : Continuous _).intervalIntegrable _ _
   have hi4 : IntervalIntegrable (fun θ => (ε * v 1) * (Real.cos (3 * θ) * Real.sin θ))
-      volume 0 (2 * Real.pi) :=
-    (by fun_prop :
-      Continuous fun θ => (ε * v 1) * (Real.cos (3 * θ) * Real.sin θ)).intervalIntegrable _ _
-  rw [integral_add (hi1.add hi2 |>.add hi3) hi4, integral_add (hi1.add hi2) hi3,
+      volume 0 (2 * Real.pi) := (by fun_prop : Continuous _).intervalIntegrable _ _
+  rw [integral_add ((hi1.add hi2).add hi3) hi4, integral_add (hi1.add hi2) hi3,
     integral_add hi1 hi2, intervalIntegral.integral_const_mul, intervalIntegral.integral_const_mul,
     intervalIntegral.integral_const_mul, intervalIntegral.integral_const_mul,
     integral_cos, integral_sin, integral_cos_three_mul_cos, integral_cos_three_mul_sin]
@@ -815,38 +743,30 @@ private theorem integral_weight_mul_inner (ε : ℝ) (v : EuclideanSpace ℝ (Fi
 private theorem integral_abs_cos_two_pi :
     ∫ θ in (0 : ℝ)..(2 * Real.pi), |Real.cos θ| = 4 := by
   have hc : Continuous fun θ : ℝ => |Real.cos θ| := by fun_prop
-  have h1 : IntervalIntegrable (fun θ => |Real.cos θ|) volume 0 (Real.pi / 2) :=
-    hc.intervalIntegrable _ _
-  have h2 : IntervalIntegrable (fun θ => |Real.cos θ|) volume (Real.pi / 2)
-      (3 * Real.pi / 2) := hc.intervalIntegrable _ _
-  have h3 : IntervalIntegrable (fun θ => |Real.cos θ|) volume (3 * Real.pi / 2)
-      (2 * Real.pi) := hc.intervalIntegrable _ _
-  rw [← integral_add_adjacent_intervals (h1.trans h2) h3,
-    ← integral_add_adjacent_intervals h1 h2]
+  rw [← integral_add_adjacent_intervals ((hc.intervalIntegrable 0 (Real.pi / 2)).trans
+        (hc.intervalIntegrable (Real.pi / 2) (3 * Real.pi / 2)))
+      (hc.intervalIntegrable (3 * Real.pi / 2) (2 * Real.pi)),
+    ← integral_add_adjacent_intervals (hc.intervalIntegrable 0 (Real.pi / 2))
+      (hc.intervalIntegrable (Real.pi / 2) (3 * Real.pi / 2))]
   have e1 : ∫ θ in (0 : ℝ)..(Real.pi / 2), |Real.cos θ| =
-      ∫ θ in (0 : ℝ)..(Real.pi / 2), Real.cos θ := by
-    refine integral_congr fun θ hθ => ?_
+      ∫ θ in (0 : ℝ)..(Real.pi / 2), Real.cos θ := integral_congr fun θ hθ => by
     rw [Set.uIcc_of_le (by positivity)] at hθ
     exact abs_of_nonneg (Real.cos_nonneg_of_mem_Icc ⟨by linarith [hθ.1, Real.pi_pos], hθ.2⟩)
   have e2 : ∫ θ in (Real.pi / 2)..(3 * Real.pi / 2), |Real.cos θ| =
-      ∫ θ in (Real.pi / 2)..(3 * Real.pi / 2), -Real.cos θ := by
-    refine integral_congr fun θ hθ => ?_
+      ∫ θ in (Real.pi / 2)..(3 * Real.pi / 2), -Real.cos θ := integral_congr fun θ hθ => by
     rw [Set.uIcc_of_le (by linarith [Real.pi_pos])] at hθ
     exact abs_of_nonpos (Real.cos_nonpos_of_pi_div_two_le_of_le hθ.1 (by linarith [hθ.2]))
   have e3 : ∫ θ in (3 * Real.pi / 2)..(2 * Real.pi), |Real.cos θ| =
-      ∫ θ in (3 * Real.pi / 2)..(2 * Real.pi), Real.cos θ := by
-    refine integral_congr fun θ hθ => ?_
+      ∫ θ in (3 * Real.pi / 2)..(2 * Real.pi), Real.cos θ := integral_congr fun θ hθ => by
     rw [Set.uIcc_of_le (by linarith [Real.pi_pos])] at hθ
-    have hcos : Real.cos θ = Real.cos (θ - 2 * Real.pi) := by
-      simpa [sub_eq_add_neg] using (Real.cos_sub_two_pi θ).symm
     rw [abs_of_nonneg]
-    rw [hcos]
+    rw [← Real.cos_sub_two_pi θ]
     exact Real.cos_nonneg_of_mem_Icc ⟨by linarith [hθ.1, Real.pi_pos],
       by linarith [hθ.2, Real.pi_pos]⟩
-  rw [e1, e2, e3, intervalIntegral.integral_neg, integral_cos, integral_cos, integral_cos]
   have hs3 : Real.sin (3 * Real.pi / 2) = -1 := by
     rw [show 3 * Real.pi / 2 = Real.pi / 2 + Real.pi by ring, Real.sin_add_pi, Real.sin_pi_div_two]
-  rw [Real.sin_pi_div_two, Real.sin_zero, hs3, Real.sin_two_pi]
+  rw [e1, e2, e3, intervalIntegral.integral_neg, integral_cos, integral_cos, integral_cos,
+    Real.sin_pi_div_two, Real.sin_zero, hs3, Real.sin_two_pi]
   ring
 
 private theorem integral_abs_inner_unitCircleVec (v : EuclideanSpace ℝ (Fin 2)) :
@@ -855,18 +775,13 @@ private theorem integral_abs_inner_unitCircleVec (v : EuclideanSpace ℝ (Fin 2)
   have hz_norm : ‖z‖ = ‖v‖ := by
     rw [Complex.norm_def, Complex.normSq_mk, EuclideanSpace.norm_eq, Fin.sum_univ_two]
     simp [sq]
-  have hv0 : v 0 = ‖v‖ * Real.cos z.arg := by
-    rw [← hz_norm]
-    exact (Complex.norm_mul_cos_arg z).symm
-  have hv1 : v 1 = ‖v‖ * Real.sin z.arg := by
-    rw [← hz_norm]
-    exact (Complex.norm_mul_sin_arg z).symm
-  have dinner : ∀ θ : ℝ, |inner ℝ (unitCircleVec θ) v| = ‖v‖ * |Real.cos (θ - z.arg)| := by
-    intro θ
+  have hv0 : v 0 = ‖z‖ * Real.cos z.arg := (Complex.norm_mul_cos_arg z).symm
+  have hv1 : v 1 = ‖z‖ * Real.sin z.arg := (Complex.norm_mul_sin_arg z).symm
+  have dinner : ∀ θ : ℝ, |inner ℝ (unitCircleVec θ) v| = ‖v‖ * |Real.cos (θ - z.arg)| := fun θ => by
     rw [inner_unitCircleVec, hv0, hv1,
-      show Real.cos θ * (‖v‖ * Real.cos z.arg) + Real.sin θ * (‖v‖ * Real.sin z.arg) =
-        ‖v‖ * (Real.cos θ * Real.cos z.arg + Real.sin θ * Real.sin z.arg) by ring,
-      ← Real.cos_sub, abs_mul, abs_of_nonneg (norm_nonneg v)]
+      show Real.cos θ * (‖z‖ * Real.cos z.arg) + Real.sin θ * (‖z‖ * Real.sin z.arg) =
+        ‖z‖ * (Real.cos θ * Real.cos z.arg + Real.sin θ * Real.sin z.arg) by ring,
+      ← Real.cos_sub, abs_mul, abs_of_nonneg (norm_nonneg z), hz_norm]
   simp_rw [dinner]
   rw [intervalIntegral.integral_const_mul, integral_comp_sub_right (fun x => |Real.cos x|) z.arg]
   have hper : Function.Periodic (fun x : ℝ => |Real.cos x|) (2 * Real.pi) := fun x => by
@@ -881,27 +796,20 @@ private theorem integral_cos_three_mul_abs_inner (v : EuclideanSpace ℝ (Fin 2)
     ∫ θ in (0 : ℝ)..(2 * Real.pi),
       Real.cos (3 * θ) * |inner ℝ (unitCircleVec θ) v| = 0 := by
   let f : ℝ → ℝ := fun θ => Real.cos (3 * θ) * |inner ℝ (unitCircleVec θ) v|
-  have hf_cont : Continuous f :=
-    (Real.continuous_cos.comp (by fun_prop)).mul
-      (continuous_abs.comp (Continuous.inner continuous_unitCircleVec continuous_const))
-  have h1 : IntervalIntegrable f volume 0 Real.pi := hf_cont.intervalIntegrable _ _
-  have h2 : IntervalIntegrable f volume Real.pi (2 * Real.pi) := hf_cont.intervalIntegrable _ _
-  rw [← integral_add_adjacent_intervals h1 h2]
-  have hshift : ∫ θ in Real.pi..(2 * Real.pi), f θ = -∫ θ in (0 : ℝ)..Real.pi, f θ := by
-    have hcomp := (integral_comp_add_right f Real.pi (a := 0) (b := Real.pi)).symm
-    rw [zero_add, show Real.pi + Real.pi = 2 * Real.pi by ring] at hcomp
-    rw [hcomp]
-    have hneg : ∀ θ : ℝ, f (θ + Real.pi) = -f θ := by
-      intro θ
-      dsimp [f]
-      have hc : Real.cos (3 * (θ + Real.pi)) = -Real.cos (3 * θ) := by
-        rw [show 3 * (θ + Real.pi) = (3 * θ + Real.pi) + 2 * Real.pi by ring,
-          Real.cos_add_two_pi, Real.cos_add_pi]
-      rw [hc, unitCircleVec_add_pi, inner_neg_left, abs_neg]
-      ring
-    simp_rw [hneg]
-    exact intervalIntegral.integral_neg
-  rw [hshift, add_neg_cancel]
+  have hf_cont : Continuous f := (Real.continuous_cos.comp (by fun_prop)).mul
+    (continuous_abs.comp (Continuous.inner continuous_unitCircleVec continuous_const))
+  rw [← integral_add_adjacent_intervals (hf_cont.intervalIntegrable 0 Real.pi)
+    (hf_cont.intervalIntegrable Real.pi (2 * Real.pi))]
+  have hcomp := (integral_comp_add_right f Real.pi (a := 0) (b := Real.pi)).symm
+  rw [zero_add, show Real.pi + Real.pi = 2 * Real.pi by ring] at hcomp
+  have hneg : ∀ θ : ℝ, f (θ + Real.pi) = -f θ := fun θ => by
+    dsimp only [f]
+    rw [show 3 * (θ + Real.pi) = (3 * θ + Real.pi) + 2 * Real.pi by ring,
+      Real.cos_add_two_pi, Real.cos_add_pi, unitCircleVec_add_pi, inner_neg_left, abs_neg]
+    ring
+  rw [hcomp]
+  simp_rw [hneg]
+  rw [intervalIntegral.integral_neg, add_neg_cancel]
 
 /-- Translation invariance of `planarOddHarmonicWidth ε`. -/
 theorem planarOddHarmonicWidth_translate [DecidableEq (EuclideanSpace ℝ (Fin 2))] (ε : ℝ)
@@ -916,21 +824,20 @@ theorem planarOddHarmonicWidth_translate [DecidableEq (EuclideanSpace ℝ (Fin 2
           S.sup' hS (fun x => inner ℝ (unitCircleVec θ) x) + inner ℝ (unitCircleVec θ) v := by
       intro θ
       rw [Finset.sup'_image]
-      refine le_antisymm ?_ ?_
-      · refine Finset.sup'_le _ _ fun x hx => ?_
-        rw [Function.comp_apply, inner_add_right]
+      refine le_antisymm (Finset.sup'_le _ _ fun x hx => ?_) ?_
+      · rw [Function.comp_apply, inner_add_right]
         linarith [Finset.le_sup' (fun y => inner ℝ (unitCircleVec θ) y) hx]
       · obtain ⟨x, hx, hmax⟩ := S.exists_mem_eq_sup' hS (fun y => inner ℝ (unitCircleVec θ) y)
         rw [hmax, ← inner_add_right]
         exact Finset.le_sup' (fun y => inner ℝ (unitCircleVec θ) (y + v)) hx
     simp_rw [hsup, mul_add]
-    have hi1 := intervalIntegrable_oddHarmonic_sup ε hS
     have hi2 : IntervalIntegrable
         (fun θ => (1 + ε * Real.cos (3 * θ)) * inner ℝ (unitCircleVec θ) v)
         volume 0 (2 * Real.pi) :=
       ((continuous_const.add (continuous_const.mul (Real.continuous_cos.comp (by fun_prop)))).mul
         (Continuous.inner continuous_unitCircleVec continuous_const)).intervalIntegrable _ _
-    rw [integral_add hi1 hi2, integral_weight_mul_inner, add_zero]
+    rw [integral_add (intervalIntegrable_oddHarmonic_sup ε hS) hi2,
+      integral_weight_mul_inner, add_zero]
 
 /-- Central inversion flips the sign of the odd-harmonic parameter `ε`. -/
 theorem planarOddHarmonicWidth_neg [DecidableEq (EuclideanSpace ℝ (Fin 2))] (ε : ℝ)
@@ -943,9 +850,8 @@ theorem planarOddHarmonicWidth_neg [DecidableEq (EuclideanSpace ℝ (Fin 2))] (�
     congr 1
     let g : ℝ → ℝ := fun θ =>
       (1 - ε * Real.cos (3 * θ)) * S.sup' hS (fun x => inner ℝ (unitCircleVec θ) x)
-    have hper : Function.Periodic g (2 * Real.pi) := by
-      intro θ
-      dsimp [g]
+    have hper : Function.Periodic g (2 * Real.pi) := fun θ => by
+      dsimp only [g]
       have hc : Real.cos (3 * (θ + 2 * Real.pi)) = Real.cos (3 * θ) := by
         simpa [show 3 * (θ + 2 * Real.pi) = 3 * θ + 3 * (2 * Real.pi) by ring] using
           Real.cos_add_nat_mul_two_pi (3 * θ) 3
@@ -953,16 +859,16 @@ theorem planarOddHarmonicWidth_neg [DecidableEq (EuclideanSpace ℝ (Fin 2))] (�
     have heq : ∀ θ : ℝ,
         (1 + ε * Real.cos (3 * θ)) *
             (S.image (- ·)).sup' hSn (fun x => inner ℝ (unitCircleVec θ) x) =
-          g (θ + Real.pi) := by
-      intro θ
-      dsimp [g]
+          g (θ + Real.pi) := fun θ => by
+      dsimp only [g]
       have hc : Real.cos (3 * (θ + Real.pi)) = -Real.cos (3 * θ) := by
         rw [show 3 * (θ + Real.pi) = (3 * θ + Real.pi) + 2 * Real.pi by ring,
           Real.cos_add_two_pi, Real.cos_add_pi]
       have hsup : (S.image (- ·)).sup' hSn (fun x => inner ℝ (unitCircleVec θ) x) =
           S.sup' hS (fun x => inner ℝ (unitCircleVec (θ + Real.pi)) x) := by
         rw [Finset.sup'_image]
-        congr 1; ext x
+        congr 1
+        ext x
         simp [unitCircleVec_add_pi]
       rw [hc, hsup]
       ring
@@ -972,9 +878,7 @@ theorem planarOddHarmonicWidth_neg [DecidableEq (EuclideanSpace ℝ (Fin 2))] (�
     have hshift := hper.intervalIntegral_add_eq Real.pi 0
     simp only [zero_add] at hshift
     rw [hshift]
-    refine integral_congr fun θ _ => ?_
-    dsimp [g]
-    ring
+    exact integral_congr fun θ _ => by dsimp only [g]; ring
 
 /-- Positive `1`-homogeneity of `planarOddHarmonicWidth ε`. -/
 theorem planarOddHarmonicWidth_smul_pos [DecidableEq (EuclideanSpace ℝ (Fin 2))] (ε : ℝ)
@@ -986,21 +890,16 @@ theorem planarOddHarmonicWidth_smul_pos [DecidableEq (EuclideanSpace ℝ (Fin 2)
     simp only [planarOddHarmonicWidth, hS, hSc, ↓reduceDIte]
     have hsup : ∀ θ : ℝ,
         (S.image (c • ·)).sup' hSc (fun x => inner ℝ (unitCircleVec θ) x) =
-          c * S.sup' hS (fun x => inner ℝ (unitCircleVec θ) x) := by
-      intro θ
+          c * S.sup' hS (fun x => inner ℝ (unitCircleVec θ) x) := fun θ => by
       rw [Finset.sup'_image]
-      refine le_antisymm ?_ ?_
-      · refine Finset.sup'_le _ _ fun x hx => ?_
-        rw [Function.comp_apply, real_inner_smul_right]
+      refine le_antisymm (Finset.sup'_le _ _ fun x hx => ?_) ?_
+      · rw [Function.comp_apply, real_inner_smul_right]
         exact mul_le_mul_of_nonneg_left
           (Finset.le_sup' (fun y => inner ℝ (unitCircleVec θ) y) hx) hc.le
       · obtain ⟨x, hx, hmax⟩ := S.exists_mem_eq_sup' hS (fun y => inner ℝ (unitCircleVec θ) y)
         rw [hmax, ← real_inner_smul_right]
         exact Finset.le_sup' (fun y => inner ℝ (unitCircleVec θ) (c • y)) hx
-    simp_rw [hsup, show ∀ θ : ℝ, (1 + ε * Real.cos (3 * θ)) *
-        (c * S.sup' hS (fun x => inner ℝ (unitCircleVec θ) x)) =
-        c * ((1 + ε * Real.cos (3 * θ)) * S.sup' hS (fun x => inner ℝ (unitCircleVec θ) x))
-      from fun _ => by ring]
+    simp_rw [hsup, mul_left_comm _ c]
     rw [intervalIntegral.integral_const_mul]
     ring
 
@@ -1009,26 +908,17 @@ theorem planarOddHarmonicWidth_mono_convexHull {ε : ℝ}
     (hε : ε ∈ Set.Icc (-1 : ℝ) 1) {T S : Finset (EuclideanSpace ℝ (Fin 2))} (hT : T.Nonempty)
     (hsub : (↑T : Set (EuclideanSpace ℝ (Fin 2))) ⊆ convexHull ℝ (↑S : Set _)) :
     planarOddHarmonicWidth ε T ≤ planarOddHarmonicWidth ε S := by
-  have hS : S.Nonempty := by
-    by_contra hSno
-    rw [Finset.not_nonempty_iff_eq_empty] at hSno
-    subst hSno
-    obtain ⟨x, hx⟩ := hT
-    have := hsub hx
-    simp at this
+  have hS : S.Nonempty := Finset.coe_nonempty.1 (convexHull_nonempty_iff.1
+    ((Finset.coe_nonempty.2 hT).mono hsub))
   simp only [planarOddHarmonicWidth, hT, hS, ↓reduceDIte]
-  refine mul_le_mul_of_nonneg_left ?_ (by positivity)
-  refine integral_mono_on (by positivity) (intervalIntegrable_oddHarmonic_sup ε hT)
-    (intervalIntegrable_oddHarmonic_sup ε hS) fun θ _ => ?_
-  refine mul_le_mul_of_nonneg_left ?_ (oddHarmonicWeight_nonneg hε θ)
-  refine Finset.sup'_le _ _ fun y hy => ?_
+  refine mul_le_mul_of_nonneg_left (integral_mono_on (by positivity)
+    (intervalIntegrable_oddHarmonic_sup ε hT) (intervalIntegrable_oddHarmonic_sup ε hS)
+    fun θ _ => mul_le_mul_of_nonneg_left (Finset.sup'_le _ _ fun y hy => ?_)
+      (oddHarmonicWeight_nonneg hε θ)) (by positivity)
   let M := S.sup' hS (fun x => inner ℝ (unitCircleVec θ) x)
-  have hconv : Convex ℝ {z : EuclideanSpace ℝ (Fin 2) | inner ℝ (unitCircleVec θ) z ≤ M} :=
-    (convex_Iic M).linear_preimage (innerSL ℝ (unitCircleVec θ)).toLinearMap
-  have hS_le : (↑S : Set (EuclideanSpace ℝ (Fin 2))) ⊆
-      {z | inner ℝ (unitCircleVec θ) z ≤ M} := fun x hx =>
-    Finset.le_sup' (fun z => inner ℝ (unitCircleVec θ) z) (Finset.mem_coe.mp hx)
-  exact convexHull_min hS_le hconv (hsub hy)
+  exact convexHull_min
+    (fun x hx => Finset.le_sup' (fun z => inner ℝ (unitCircleVec θ) z) (Finset.mem_coe.mp hx))
+    ((convex_Iic M).linear_preimage (innerSL ℝ (unitCircleVec θ)).toLinearMap) (hsub hy)
 
 /-- Exact Minkowski additivity of `planarOddHarmonicWidth ε` on nonempty finite sets. -/
 theorem planarOddHarmonicWidth_add [DecidableEq (EuclideanSpace ℝ (Fin 2))] (ε : ℝ)
@@ -1040,11 +930,9 @@ theorem planarOddHarmonicWidth_add [DecidableEq (EuclideanSpace ℝ (Fin 2))] (�
   have hsup : ∀ θ : ℝ,
       (A + B).sup' hAB (fun x => inner ℝ (unitCircleVec θ) x) =
         A.sup' hA (fun x => inner ℝ (unitCircleVec θ) x) +
-          B.sup' hB (fun x => inner ℝ (unitCircleVec θ) x) := by
-    intro θ
-    refine le_antisymm ?_ ?_
-    · refine Finset.sup'_le _ _ fun z hz => ?_
-      obtain ⟨a, ha, b, hb, rfl⟩ := mem_add.mp hz
+          B.sup' hB (fun x => inner ℝ (unitCircleVec θ) x) := fun θ => by
+    refine le_antisymm (Finset.sup'_le _ _ fun z hz => ?_) ?_
+    · obtain ⟨a, ha, b, hb, rfl⟩ := mem_add.mp hz
       rw [inner_add_right]
       exact add_le_add (Finset.le_sup' (fun x => inner ℝ (unitCircleVec θ) x) ha)
         (Finset.le_sup' (fun x => inner ℝ (unitCircleVec θ) x) hb)
@@ -1063,16 +951,7 @@ theorem planarOddHarmonicWidth_pair [DecidableEq (EuclideanSpace ℝ (Fin 2))] (
     planarOddHarmonicWidth ε {u, v} = dist u v := by
   set w := v - u with hw_def
   have himg : ({0, w} : Finset (EuclideanSpace ℝ (Fin 2))).image (· + u) = {u, v} := by
-    ext x
-    simp only [mem_image, mem_insert, mem_singleton]
-    constructor
-    · rintro ⟨y, rfl | rfl, rfl⟩
-      · exact Or.inl (zero_add u)
-      · exact Or.inr (by rw [hw_def]; exact sub_add_cancel v u)
-    · intro hx
-      rcases hx with hx | hx <;> rw [hx]
-      · exact ⟨0, Or.inl rfl, zero_add u⟩
-      · exact ⟨w, Or.inr rfl, by rw [hw_def]; exact sub_add_cancel v u⟩
+    simp [image_insert, image_singleton, hw_def]
   rw [← himg, planarOddHarmonicWidth_translate]
   have hne : ({0, w} : Finset (EuclideanSpace ℝ (Fin 2))).Nonempty := ⟨0, by simp⟩
   simp only [planarOddHarmonicWidth, hne, ↓reduceDIte]
@@ -1080,25 +959,13 @@ theorem planarOddHarmonicWidth_pair [DecidableEq (EuclideanSpace ℝ (Fin 2))] (
       ({0, w} : Finset (EuclideanSpace ℝ (Fin 2))).sup' hne
           (fun x => inner ℝ (unitCircleVec θ) x) =
         (1 / 2 : ℝ) * inner ℝ (unitCircleVec θ) w +
-          (1 / 2 : ℝ) * |inner ℝ (unitCircleVec θ) w| := by
-    intro θ
-    have h0w : ({0, w} : Finset (EuclideanSpace ℝ (Fin 2))).sup' hne
-        (fun x => inner ℝ (unitCircleVec θ) x) = max 0 (inner ℝ (unitCircleVec θ) w) := by
-      refine le_antisymm ?_ ?_
-      · refine Finset.sup'_le _ _ fun x hx => ?_
-        rcases mem_insert.mp hx with rfl | hx
-        · simp
-        · rw [mem_singleton.mp hx]; exact le_max_right _ _
-      · refine max_le ?_ ?_
-        · have hmem0 : (0 : EuclideanSpace ℝ (Fin 2)) ∈ ({0, w} : Finset _) := by simp
-          have := Finset.le_sup' (fun x => inner ℝ (unitCircleVec θ) x) hmem0
-          simp only [inner_zero_right] at this
-          exact this
-        · exact Finset.le_sup' (fun x => inner ℝ (unitCircleVec θ) x) (by simp)
-    rw [h0w]
+          (1 / 2 : ℝ) * |inner ℝ (unitCircleVec θ) w| := fun θ => by
+    rw [sup'_insert ⟨w, by simp⟩, sup'_singleton, inner_zero_right]
     rcases le_total 0 (inner ℝ (unitCircleVec θ) w) with h | h
-    · rw [max_eq_right h, abs_of_nonneg h]; ring
-    · rw [max_eq_left h, abs_of_nonpos h]; ring
+    · rw [max_eq_right h, abs_of_nonneg h]
+      ring
+    · rw [max_eq_left h, abs_of_nonpos h]
+      ring
   simp_rw [hsup]
   have hdecomp : ∀ θ : ℝ,
       (1 + ε * Real.cos (3 * θ)) *
@@ -1106,30 +973,27 @@ theorem planarOddHarmonicWidth_pair [DecidableEq (EuclideanSpace ℝ (Fin 2))] (
             (1 / 2 : ℝ) * |inner ℝ (unitCircleVec θ) w|) =
         (1 / 2 : ℝ) * ((1 + ε * Real.cos (3 * θ)) * inner ℝ (unitCircleVec θ) w) +
           (1 / 2 : ℝ) * |inner ℝ (unitCircleVec θ) w| +
-          (ε / 2) * (Real.cos (3 * θ) * |inner ℝ (unitCircleVec θ) w|) := fun θ => by ring
+          (ε / 2) * (Real.cos (3 * θ) * |inner ℝ (unitCircleVec θ) w|) := fun _ => by ring
   simp_rw [hdecomp]
+  have hc_inn : Continuous (fun θ => inner ℝ (unitCircleVec θ) w) :=
+    Continuous.inner continuous_unitCircleVec continuous_const
   have hi1 : IntervalIntegrable
       (fun θ => (1 / 2 : ℝ) * ((1 + ε * Real.cos (3 * θ)) * inner ℝ (unitCircleVec θ) w))
       volume 0 (2 * Real.pi) :=
     (continuous_const.mul ((continuous_const.add (continuous_const.mul
-      (Real.continuous_cos.comp (by fun_prop)))).mul
-      (Continuous.inner continuous_unitCircleVec continuous_const))).intervalIntegrable _ _
-  have hi2 : IntervalIntegrable
-      (fun θ => (1 / 2 : ℝ) * |inner ℝ (unitCircleVec θ) w|)
-      volume 0 (2 * Real.pi) :=
-    (continuous_const.mul (continuous_abs.comp
-      (Continuous.inner continuous_unitCircleVec continuous_const))).intervalIntegrable _ _
+      (Real.continuous_cos.comp (by fun_prop)))).mul hc_inn)).intervalIntegrable _ _
+  have hi2 : IntervalIntegrable (fun θ => (1 / 2 : ℝ) * |inner ℝ (unitCircleVec θ) w|)
+      volume 0 (2 * Real.pi) := (continuous_const.mul hc_inn.abs).intervalIntegrable _ _
   have hi3 : IntervalIntegrable
       (fun θ => (ε / 2) * (Real.cos (3 * θ) * |inner ℝ (unitCircleVec θ) w|))
       volume 0 (2 * Real.pi) :=
-    (continuous_const.mul ((Real.continuous_cos.comp (by fun_prop)).mul (continuous_abs.comp
-      (Continuous.inner continuous_unitCircleVec continuous_const)))).intervalIntegrable _ _
+    (continuous_const.mul ((Real.continuous_cos.comp (by fun_prop)).mul
+      hc_inn.abs)).intervalIntegrable _ _
   rw [integral_add (hi1.add hi2) hi3, integral_add hi1 hi2,
     intervalIntegral.integral_const_mul, intervalIntegral.integral_const_mul,
     intervalIntegral.integral_const_mul,
     integral_weight_mul_inner, integral_abs_inner_unitCircleVec,
-    integral_cos_three_mul_abs_inner]
-  rw [hw_def, dist_eq_norm u v, norm_sub_rev u v]
+    integral_cos_three_mul_abs_inner, hw_def, dist_eq_norm u v, norm_sub_rev u v]
   ring
 
 /-- Intersecting submodularity of `planarOddHarmonicWidth ε` for `ε ∈ [-1, 1]`. -/
@@ -1142,19 +1006,18 @@ theorem planarOddHarmonicWidth_submodular_inter [DecidableEq (EuclideanSpace ℝ
   have hB : B.Nonempty := hAB.mono inter_subset_right
   have hU : (A ∪ B).Nonempty := hA.mono subset_union_left
   simp only [planarOddHarmonicWidth, hA, hB, hAB, hU, ↓reduceDIte]
-  have hiU := intervalIntegrable_oddHarmonic_sup ε hU
-  have hiI := intervalIntegrable_oddHarmonic_sup ε hAB
-  have hiA := intervalIntegrable_oddHarmonic_sup ε hA
-  have hiB := intervalIntegrable_oddHarmonic_sup ε hB
-  rw [← mul_add, ← mul_add, ← integral_add hiU hiI, ← integral_add hiA hiB]
-  refine mul_le_mul_of_nonneg_left (integral_mono_on (by positivity) (hiU.add hiI) (hiA.add hiB)
+  rw [← mul_add, ← mul_add,
+    ← integral_add (intervalIntegrable_oddHarmonic_sup ε hU)
+      (intervalIntegrable_oddHarmonic_sup ε hAB),
+    ← integral_add (intervalIntegrable_oddHarmonic_sup ε hA)
+      (intervalIntegrable_oddHarmonic_sup ε hB)]
+  refine mul_le_mul_of_nonneg_left (integral_mono_on (by positivity)
+    ((intervalIntegrable_oddHarmonic_sup ε hU).add (intervalIntegrable_oddHarmonic_sup ε hAB))
+    ((intervalIntegrable_oddHarmonic_sup ε hA).add (intervalIntegrable_oddHarmonic_sup ε hB))
     fun θ _ => ?_) (by positivity)
   rw [← mul_add, ← mul_add]
   refine mul_le_mul_of_nonneg_left ?_ (oddHarmonicWeight_nonneg hε θ)
-  have hmax : (A ∪ B).sup' hU (fun x => inner ℝ (unitCircleVec θ) x) =
-      max (A.sup' hA (fun x => inner ℝ (unitCircleVec θ) x))
-        (B.sup' hB (fun x => inner ℝ (unitCircleVec θ) x)) :=
-    Finset.sup'_union hA hB _
+  rw [Finset.sup'_union hA hB]
   have hmin : (A ∩ B).sup' hAB (fun x => inner ℝ (unitCircleVec θ) x) ≤
       min (A.sup' hA (fun x => inner ℝ (unitCircleVec θ) x))
         (B.sup' hB (fun x => inner ℝ (unitCircleVec θ) x)) :=
@@ -1162,7 +1025,6 @@ theorem planarOddHarmonicWidth_submodular_inter [DecidableEq (EuclideanSpace ℝ
         Finset.le_sup' (fun y => inner ℝ (unitCircleVec θ) y) (mem_inter.mp hx).1)
       (Finset.sup'_le _ _ fun x hx =>
         Finset.le_sup' (fun y => inner ℝ (unitCircleVec θ) y) (mem_inter.mp hx).2)
-  rw [hmax]
   linarith [max_add_min (A.sup' hA (fun x => inner ℝ (unitCircleVec θ) x))
     (B.sup' hB (fun x => inner ℝ (unitCircleVec θ) x))]
 
@@ -1197,29 +1059,18 @@ theorem equilateralTriangle_halfPerimeter :
     (dist (equilateralVertex 0) (equilateralVertex 1) +
       dist (equilateralVertex 1) (equilateralVertex 2) +
       dist (equilateralVertex 2) (equilateralVertex 0)) / 2 = 3 * Real.sqrt 3 / 2 := by
-  have hd01 : dist (equilateralVertex 0) (equilateralVertex 1) = Real.sqrt 3 := by
+  have hd : ∀ i j : Fin 3, i ≠ j →
+      dist (equilateralVertex i) (equilateralVertex j) = Real.sqrt 3 := by
+    intro i j hij
     rw [EuclideanSpace.dist_eq, Fin.sum_univ_two]
-    simp only [equilateralVertex, Matrix.cons_val_zero, Matrix.cons_val_one,
-      Real.dist_eq, sq_abs]
-    have h : (1 - -(1 / 2 : ℝ)) ^ 2 + (0 - Real.sqrt 3 / 2) ^ 2 = 3 := by
-      nlinarith [Real.sq_sqrt (by norm_num : (0 : ℝ) ≤ 3)]
-    rw [h]
-  have hd12 : dist (equilateralVertex 1) (equilateralVertex 2) = Real.sqrt 3 := by
-    rw [EuclideanSpace.dist_eq, Fin.sum_univ_two]
-    simp only [equilateralVertex, Matrix.cons_val_zero, Matrix.cons_val_one,
-      Real.dist_eq, sq_abs]
-    have h : (-(1 / 2 : ℝ) - -(1 / 2 : ℝ)) ^ 2 +
-        (Real.sqrt 3 / 2 - -(Real.sqrt 3 / 2)) ^ 2 = 3 := by
-      nlinarith [Real.sq_sqrt (by norm_num : (0 : ℝ) ≤ 3)]
-    rw [h]
-  have hd20 : dist (equilateralVertex 2) (equilateralVertex 0) = Real.sqrt 3 := by
-    rw [EuclideanSpace.dist_eq, Fin.sum_univ_two]
-    simp only [equilateralVertex, Matrix.cons_val_zero, Matrix.cons_val_one,
-      Real.dist_eq, sq_abs]
-    have h : (-(1 / 2 : ℝ) - 1) ^ 2 + (-(Real.sqrt 3 / 2) - 0) ^ 2 = 3 := by
-      nlinarith [Real.sq_sqrt (by norm_num : (0 : ℝ) ≤ 3)]
-    rw [h]
-  rw [hd01, hd12, hd20]
+    fin_cases i <;> fin_cases j <;>
+      first
+      | exact (hij rfl).elim
+      | (simp only [equilateralVertex, Matrix.cons_val_zero, Matrix.cons_val_one, Real.dist_eq,
+            sq_abs]
+         congr 1
+         nlinarith [Real.sq_sqrt (by norm_num : (0 : ℝ) ≤ 3)])
+  rw [hd 0 1 (by decide), hd 1 2 (by decide), hd 2 0 (by decide)]
   ring
 
 private theorem sup_equilateral_sector0 {θ : ℝ} (hθ : θ ∈ Set.Icc (-(Real.pi / 3)) (Real.pi / 3))
@@ -1233,35 +1084,24 @@ private theorem sup_equilateral_sector0 {θ : ℝ} (hθ : θ ∈ Set.Icc (-(Real
     · rw [← Real.cos_neg θ]
       exact Real.cos_le_cos_of_nonneg_of_le_pi (by linarith) (by linarith [Real.pi_pos])
         (by linarith [hθ.1])
-  have hs_sq : Real.sin θ ^ 2 ≤ 3 / 4 := by
-    nlinarith [Real.sin_sq_add_cos_sq θ, hc]
   have hs_abs : |Real.sin θ| ≤ Real.sqrt 3 / 2 := by
-    have h1 : |Real.sin θ| * |Real.sin θ| ≤ Real.sqrt 3 / 2 * (Real.sqrt 3 / 2) := by
-      have hsq : |Real.sin θ| * |Real.sin θ| = Real.sin θ ^ 2 := by
-        rw [← sq, sq_abs]
-      rw [hsq]
-      nlinarith [Real.mul_self_sqrt (by norm_num : (0 : ℝ) ≤ 3), hs_sq]
-    exact nonneg_le_nonneg_of_sq_le_sq (by positivity) h1
+    refine nonneg_le_nonneg_of_sq_le_sq (by positivity) ?_
+    rw [← sq, sq_abs]
+    nlinarith [Real.sin_sq_add_cos_sq θ, Real.mul_self_sqrt (by norm_num : (0 : ℝ) ≤ 3), hc]
   obtain ⟨hs1, hs2⟩ := abs_le.mp hs_abs
   have hv0 : inner ℝ (unitCircleVec θ) (equilateralVertex 0) = Real.cos θ := by
     simp [inner_unitCircleVec, equilateralVertex]
-  have hv1 : inner ℝ (unitCircleVec θ) (equilateralVertex 1) ≤ Real.cos θ := by
-    rw [inner_unitCircleVec]
+  refine le_antisymm (Finset.sup'_le _ _ fun x hx => ?_)
+    (hv0 ▸ Finset.le_sup' (fun x => inner ℝ (unitCircleVec θ) x) (by simp [equilateralTriangle]))
+  simp only [equilateralTriangle, mem_insert, mem_singleton] at hx
+  rcases hx with rfl | rfl | rfl
+  · exact hv0.le
+  · rw [inner_unitCircleVec]
     simp only [equilateralVertex, Matrix.cons_val_zero, Matrix.cons_val_one]
     nlinarith [Real.sq_sqrt (by norm_num : (0 : ℝ) ≤ 3), Real.sqrt_nonneg 3, hc, hs2]
-  have hv2 : inner ℝ (unitCircleVec θ) (equilateralVertex 2) ≤ Real.cos θ := by
-    rw [inner_unitCircleVec]
+  · rw [inner_unitCircleVec]
     simp only [equilateralVertex, Matrix.cons_val_zero, Matrix.cons_val_one]
     nlinarith [Real.sq_sqrt (by norm_num : (0 : ℝ) ≤ 3), Real.sqrt_nonneg 3, hc, hs1]
-  refine le_antisymm ?_ ?_
-  · refine Finset.sup'_le _ _ fun x hx => ?_
-    simp only [equilateralTriangle, mem_insert, mem_singleton] at hx
-    rcases hx with rfl | rfl | rfl
-    · exact hv0.le
-    · exact hv1
-    · exact hv2
-  · rw [← hv0]
-    exact Finset.le_sup' (fun x => inner ℝ (unitCircleVec θ) x) (by simp [equilateralTriangle])
 
 private theorem sup_equilateral_rotate (θ : ℝ) [DecidableEq (EuclideanSpace ℝ (Fin 2))] :
     equilateralTriangle.sup' ⟨equilateralVertex 0, by simp [equilateralTriangle]⟩
@@ -1274,48 +1114,32 @@ private theorem sup_equilateral_rotate (θ : ℝ) [DecidableEq (EuclideanSpace �
   have hs23 : Real.sin (2 * Real.pi / 3) = Real.sqrt 3 / 2 := by
     rw [show 2 * Real.pi / 3 = Real.pi - Real.pi / 3 by ring, Real.sin_pi_sub,
       Real.sin_pi_div_three]
-  have hsq3 : Real.sqrt 3 * Real.sqrt 3 = 3 := Real.mul_self_sqrt (by norm_num)
-  have h0 : inner ℝ (unitCircleVec (θ + 2 * Real.pi / 3)) (equilateralVertex 0) =
-      inner ℝ (unitCircleVec θ) (equilateralVertex 2) := by
-    rw [inner_unitCircleVec, inner_unitCircleVec, Real.cos_add, Real.sin_add, hc23, hs23]
-    simp only [equilateralVertex, Matrix.cons_val_zero, Matrix.cons_val_one]
-    ring
-  have h1 : inner ℝ (unitCircleVec (θ + 2 * Real.pi / 3)) (equilateralVertex 1) =
-      inner ℝ (unitCircleVec θ) (equilateralVertex 0) := by
-    rw [inner_unitCircleVec, inner_unitCircleVec, Real.cos_add, Real.sin_add, hc23, hs23]
-    simp only [equilateralVertex, Matrix.cons_val_zero, Matrix.cons_val_one]
-    calc (Real.cos θ * -(1 / 2) - Real.sin θ * (Real.sqrt 3 / 2)) * -(1 / 2) +
-          (Real.sin θ * -(1 / 2) + Real.cos θ * (Real.sqrt 3 / 2)) * (Real.sqrt 3 / 2)
-        = (1 / 4 : ℝ) * Real.cos θ * (1 + Real.sqrt 3 * Real.sqrt 3) := by ring
-      _ = Real.cos θ * 1 + Real.sin θ * 0 := by rw [hsq3]; ring
-  have h2 : inner ℝ (unitCircleVec (θ + 2 * Real.pi / 3)) (equilateralVertex 2) =
-      inner ℝ (unitCircleVec θ) (equilateralVertex 1) := by
-    rw [inner_unitCircleVec, inner_unitCircleVec, Real.cos_add, Real.sin_add, hc23, hs23]
-    simp only [equilateralVertex, Matrix.cons_val_zero, Matrix.cons_val_one]
-    calc (Real.cos θ * -(1 / 2) - Real.sin θ * (Real.sqrt 3 / 2)) * -(1 / 2) +
-          (Real.sin θ * -(1 / 2) + Real.cos θ * (Real.sqrt 3 / 2)) * -(Real.sqrt 3 / 2)
-        = (1 / 4 : ℝ) * Real.cos θ * (1 - Real.sqrt 3 * Real.sqrt 3) +
-            Real.sin θ * (Real.sqrt 3 / 2) := by ring
-      _ = Real.cos θ * -(1 / 2) + Real.sin θ * (Real.sqrt 3 / 2) := by rw [hsq3]; ring
-  refine le_antisymm ?_ ?_
-  · refine Finset.sup'_le _ _ fun x hx => ?_
-    simp only [equilateralTriangle, mem_insert, mem_singleton] at hx
+  let prev : Fin 3 → Fin 3
+    | 0 => 2
+    | 1 => 0
+    | 2 => 1
+  have hrot : ∀ i : Fin 3,
+      inner ℝ (unitCircleVec (θ + 2 * Real.pi / 3)) (equilateralVertex i) =
+        inner ℝ (unitCircleVec θ) (equilateralVertex (prev i)) := fun i => by
+    fin_cases i <;>
+      rw [inner_unitCircleVec, inner_unitCircleVec, Real.cos_add, Real.sin_add, hc23, hs23]
+    all_goals
+      simp only [prev, equilateralVertex, Matrix.cons_val_zero, Matrix.cons_val_one]
+      ring_nf
+    all_goals
+      simp only [Real.sq_sqrt (by norm_num : (0 : ℝ) ≤ 3)]
+      ring
+  refine le_antisymm (Finset.sup'_le _ _ fun x hx => ?_) (Finset.sup'_le _ _ fun x hx => ?_)
+  · simp only [equilateralTriangle, mem_insert, mem_singleton] at hx
     rcases hx with rfl | rfl | rfl
-    · rw [h0]; exact Finset.le_sup' (fun y => inner ℝ (unitCircleVec θ) y)
-        (by simp [equilateralTriangle])
-    · rw [h1]; exact Finset.le_sup' (fun y => inner ℝ (unitCircleVec θ) y)
-        (by simp [equilateralTriangle])
-    · rw [h2]; exact Finset.le_sup' (fun y => inner ℝ (unitCircleVec θ) y)
-        (by simp [equilateralTriangle])
-  · refine Finset.sup'_le _ _ fun x hx => ?_
-    simp only [equilateralTriangle, mem_insert, mem_singleton] at hx
+    · exact (hrot 0).trans_le (Finset.le_sup' _ (by simp [equilateralTriangle, prev]))
+    · exact (hrot 1).trans_le (Finset.le_sup' _ (by simp [equilateralTriangle, prev]))
+    · exact (hrot 2).trans_le (Finset.le_sup' _ (by simp [equilateralTriangle, prev]))
+  · simp only [equilateralTriangle, mem_insert, mem_singleton] at hx
     rcases hx with rfl | rfl | rfl
-    · rw [← h1]; exact Finset.le_sup'
-        (fun y => inner ℝ (unitCircleVec (θ + 2 * Real.pi / 3)) y) (by simp [equilateralTriangle])
-    · rw [← h2]; exact Finset.le_sup'
-        (fun y => inner ℝ (unitCircleVec (θ + 2 * Real.pi / 3)) y) (by simp [equilateralTriangle])
-    · rw [← h0]; exact Finset.le_sup'
-        (fun y => inner ℝ (unitCircleVec (θ + 2 * Real.pi / 3)) y) (by simp [equilateralTriangle])
+    · exact (hrot 1).symm.trans_le (Finset.le_sup' _ (by simp [equilateralTriangle]))
+    · exact (hrot 2).symm.trans_le (Finset.le_sup' _ (by simp [equilateralTriangle]))
+    · exact (hrot 0).symm.trans_le (Finset.le_sup' _ (by simp [equilateralTriangle]))
 
 private theorem integral_sector_oddHarmonic (ε : ℝ) :
     ∫ θ in -(Real.pi / 3)..(Real.pi / 3), (1 + ε * Real.cos (3 * θ)) * Real.cos θ =
@@ -1323,34 +1147,27 @@ private theorem integral_sector_oddHarmonic (ε : ℝ) :
   let F : ℝ → ℝ := fun θ =>
     Real.sin θ + ε * ((1 / 8 : ℝ) * Real.sin (4 * θ) + (1 / 4 : ℝ) * Real.sin (2 * θ))
   have hderiv : ∀ θ ∈ Set.uIcc (-(Real.pi / 3)) (Real.pi / 3),
-      HasDerivAt F ((1 + ε * Real.cos (3 * θ)) * Real.cos θ) θ := by
-    intro θ _
-    have h4 : HasDerivAt (fun t : ℝ => (4 : ℝ) * t) 4 θ := by
-      simpa using (hasDerivAt_id θ).const_mul 4
-    have h2 : HasDerivAt (fun t : ℝ => (2 : ℝ) * t) 2 θ := by
-      simpa using (hasDerivAt_id θ).const_mul 2
+      HasDerivAt F ((1 + ε * Real.cos (3 * θ)) * Real.cos θ) θ := fun θ _ => by
     have hd := (Real.hasDerivAt_sin θ).add
-      ((((Real.hasDerivAt_sin (4 * θ)).comp θ h4).const_mul (1 / 8 : ℝ) |>.add
-        (((Real.hasDerivAt_sin (2 * θ)).comp θ h2).const_mul (1 / 4 : ℝ))).const_mul ε)
+      ((((Real.hasDerivAt_sin (4 * θ)).comp θ
+          (by simpa using (hasDerivAt_id θ).const_mul (4 : ℝ))).const_mul (1 / 8 : ℝ) |>.add
+        (((Real.hasDerivAt_sin (2 * θ)).comp θ
+          (by simpa using (hasDerivAt_id θ).const_mul (2 : ℝ))).const_mul (1 / 4 : ℝ))).const_mul ε)
     refine hd.congr_deriv ?_
-    have hc4 : Real.cos (4 * θ) = Real.cos (3 * θ + θ) := by ring_nf
-    have hc2 : Real.cos (2 * θ) = Real.cos (3 * θ - θ) := by ring_nf
-    rw [hc4, hc2, Real.cos_add, Real.cos_sub]
+    rw [show 4 * θ = 3 * θ + θ by ring, show 2 * θ = 3 * θ - θ by ring,
+      Real.cos_add, Real.cos_sub]
     ring
-  have hint : IntervalIntegrable (fun x => (1 + ε * Real.cos (3 * x)) * Real.cos x) volume
-      (-(Real.pi / 3)) (Real.pi / 3) :=
-    (by fun_prop :
-      Continuous fun x => (1 + ε * Real.cos (3 * x)) * Real.cos x).intervalIntegrable _ _
-  rw [integral_eq_sub_of_hasDerivAt hderiv hint]
-  have hs1 : Real.sin (Real.pi / 3) = Real.sqrt 3 / 2 := Real.sin_pi_div_three
+  rw [integral_eq_sub_of_hasDerivAt hderiv ((by fun_prop : Continuous _).intervalIntegrable _ _)]
   have hs2 : Real.sin (2 * (Real.pi / 3)) = Real.sqrt 3 / 2 := by
-    rw [show 2 * (Real.pi / 3) = Real.pi - Real.pi / 3 by ring, Real.sin_pi_sub, hs1]
+    rw [show 2 * (Real.pi / 3) = Real.pi - Real.pi / 3 by ring, Real.sin_pi_sub,
+      Real.sin_pi_div_three]
   have hs4 : Real.sin (4 * (Real.pi / 3)) = -(Real.sqrt 3 / 2) := by
-    rw [show 4 * (Real.pi / 3) = Real.pi / 3 + Real.pi by ring, Real.sin_add_pi, hs1]
-  dsimp [F]
+    rw [show 4 * (Real.pi / 3) = Real.pi / 3 + Real.pi by ring, Real.sin_add_pi,
+      Real.sin_pi_div_three]
+  dsimp only [F]
   rw [show (4 : ℝ) * -(Real.pi / 3) = -(4 * (Real.pi / 3)) by ring,
     show (2 : ℝ) * -(Real.pi / 3) = -(2 * (Real.pi / 3)) by ring,
-    Real.sin_neg, Real.sin_neg, Real.sin_neg, hs1, hs2, hs4]
+    Real.sin_neg, Real.sin_neg, Real.sin_neg, Real.sin_pi_div_three, hs2, hs4]
   ring
 
 /-- Exact evaluation of `planarOddHarmonicWidth ε` on `equilateralTriangle`:
@@ -1361,61 +1178,52 @@ theorem planarOddHarmonicWidth_equilateralTriangle [DecidableEq (EuclideanSpace 
       3 * Real.sqrt 3 / 2 + (3 * Real.sqrt 3 / 16) * ε := by
   have hne : equilateralTriangle.Nonempty := ⟨equilateralVertex 0, by simp [equilateralTriangle]⟩
   simp only [planarOddHarmonicWidth, hne, ↓reduceDIte]
-  let g : ℝ → ℝ := fun θ =>
+  set g : ℝ → ℝ := fun θ =>
     (1 + ε * Real.cos (3 * θ)) * equilateralTriangle.sup' hne (fun x => inner ℝ (unitCircleVec θ) x)
   have hg_cont : Continuous g :=
     (continuous_const.add (continuous_const.mul (Real.continuous_cos.comp (by fun_prop)))).mul
       (continuous_sup_inner hne)
-  have hg_per3 : Function.Periodic g (2 * Real.pi / 3) := by
-    intro θ
-    dsimp [g]
-    have hc : Real.cos (3 * (θ + 2 * Real.pi / 3)) = Real.cos (3 * θ) := by
-      rw [show 3 * (θ + 2 * Real.pi / 3) = 3 * θ + 2 * Real.pi by ring, Real.cos_add_two_pi]
-    rw [hc, sup_equilateral_rotate]
-  have hg_per : Function.Periodic g (2 * Real.pi) := by
-    intro θ
-    have h1 := hg_per3 (θ + 2 * Real.pi / 3 + 2 * Real.pi / 3)
-    have h2 := hg_per3 (θ + 2 * Real.pi / 3)
-    have h3 := hg_per3 θ
-    rw [show θ + 2 * Real.pi / 3 + 2 * Real.pi / 3 + 2 * Real.pi / 3 = θ + 2 * Real.pi by ring]
-      at h1
-    exact h1.trans (h2.trans h3)
+  have hg_per3 : Function.Periodic g (2 * Real.pi / 3) := fun θ => by
+    dsimp only [g]
+    rw [show 3 * (θ + 2 * Real.pi / 3) = 3 * θ + 2 * Real.pi by ring, Real.cos_add_two_pi,
+      sup_equilateral_rotate]
+  have hg_per : Function.Periodic g (2 * Real.pi) := fun θ => by
+    simpa [show (3 : ℝ) * (2 * Real.pi / 3) = 2 * Real.pi by ring] using
+      hg_per3.nat_mul 3 θ
   have hshift := hg_per.intervalIntegral_add_eq (-(Real.pi / 3)) 0
-  simp only [zero_add] at hshift
-  rw [show -(Real.pi / 3) + 2 * Real.pi = 5 * Real.pi / 3 by ring] at hshift
-  change (1 / 2 : ℝ) * ∫ θ in (0 : ℝ)..(2 * Real.pi), g θ = _
-  rw [← hshift]
-  have hi1 : IntervalIntegrable g volume (-(Real.pi / 3)) (Real.pi / 3) :=
-    hg_cont.intervalIntegrable _ _
-  have hi2 : IntervalIntegrable g volume (Real.pi / 3) Real.pi :=
-    hg_cont.intervalIntegrable _ _
-  have hi3 : IntervalIntegrable g volume Real.pi (5 * Real.pi / 3) :=
-    hg_cont.intervalIntegrable _ _
-  rw [← integral_add_adjacent_intervals (hi1.trans hi2) hi3,
-    ← integral_add_adjacent_intervals hi1 hi2]
-  have hsec2 : ∫ θ in (Real.pi / 3)..Real.pi, g θ =
-      ∫ θ in -(Real.pi / 3)..(Real.pi / 3), g θ := by
-    have := integral_comp_add_right g (2 * Real.pi / 3) (a := -(Real.pi / 3)) (b := Real.pi / 3)
-    rw [show -(Real.pi / 3) + 2 * Real.pi / 3 = Real.pi / 3 by ring,
-      show Real.pi / 3 + 2 * Real.pi / 3 = Real.pi by ring] at this
-    rw [← this]
+  simp only [zero_add, show -(Real.pi / 3) + 2 * Real.pi = 5 * Real.pi / 3 by ring] at hshift
+  have hi1 := hg_cont.intervalIntegrable (μ := volume) (-(Real.pi / 3)) (Real.pi / 3)
+  have hi2 := hg_cont.intervalIntegrable (μ := volume) (Real.pi / 3) Real.pi
+  have hi3 := hg_cont.intervalIntegrable (μ := volume) Real.pi (5 * Real.pi / 3)
+  have hsec_shift : ∀ a b : ℝ,
+      ∫ θ in (a + 2 * Real.pi / 3)..(b + 2 * Real.pi / 3), g θ = ∫ θ in a..b, g θ := fun a b => by
+    rw [← integral_comp_add_right g (2 * Real.pi / 3)]
     exact integral_congr fun θ _ => hg_per3 θ
-  have hsec3 : ∫ θ in Real.pi..(5 * Real.pi / 3), g θ =
-      ∫ θ in (Real.pi / 3)..Real.pi, g θ := by
-    have := integral_comp_add_right g (2 * Real.pi / 3) (a := Real.pi / 3) (b := Real.pi)
-    rw [show Real.pi / 3 + 2 * Real.pi / 3 = Real.pi by ring,
-      show Real.pi + 2 * Real.pi / 3 = 5 * Real.pi / 3 by ring] at this
-    rw [← this]
-    exact integral_congr fun θ _ => hg_per3 θ
+  have hsec2 : ∫ θ in (Real.pi / 3)..Real.pi, g θ = ∫ θ in -(Real.pi / 3)..(Real.pi / 3), g θ := by
+    simpa [show -(Real.pi / 3) + 2 * Real.pi / 3 = Real.pi / 3 by ring,
+      show Real.pi / 3 + 2 * Real.pi / 3 = Real.pi by ring] using
+      hsec_shift (-(Real.pi / 3)) (Real.pi / 3)
+  have hsec3 : ∫ θ in Real.pi..(5 * Real.pi / 3), g θ = ∫ θ in (Real.pi / 3)..Real.pi, g θ := by
+    simpa [show Real.pi / 3 + 2 * Real.pi / 3 = Real.pi by ring,
+      show Real.pi + 2 * Real.pi / 3 = 5 * Real.pi / 3 by ring] using
+      hsec_shift (Real.pi / 3) Real.pi
   have hsec1 : ∫ θ in -(Real.pi / 3)..(Real.pi / 3), g θ =
       Real.sqrt 3 + (Real.sqrt 3 / 8) * ε := by
     rw [← integral_sector_oddHarmonic ε]
     refine integral_congr fun θ hθ => ?_
     rw [Set.uIcc_of_le (by linarith [Real.pi_pos])] at hθ
-    dsimp [g]
+    dsimp only [g]
     rw [sup_equilateral_sector0 hθ]
-  rw [hsec3, hsec2, hsec1]
-  ring
+  have hint_eq : ∫ θ in (0 : ℝ)..(2 * Real.pi), g θ =
+      3 * (Real.sqrt 3 + (Real.sqrt 3 / 8) * ε) := by
+    rw [← hshift, ← integral_add_adjacent_intervals (hi1.trans hi2) hi3,
+      ← integral_add_adjacent_intervals hi1 hi2, hsec3, hsec2, hsec1]
+    ring
+  have hres : (1 / 2 : ℝ) * (∫ θ in (0 : ℝ)..(2 * Real.pi), g θ) =
+      3 * Real.sqrt 3 / 2 + (3 * Real.sqrt 3 / 16) * ε := by
+    rw [hint_eq]
+    ring
+  exact hres
 
 /-- **Odd-Harmonic Sharpness:** For any `ε ≠ 0`, `planarOddHarmonicWidth ε` violates both
 central-inversion symmetry and the triangle half-perimeter law on `equilateralTriangle` (while for

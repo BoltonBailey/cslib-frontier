@@ -117,20 +117,12 @@ affine dimension at most `limit`. -/
 theorem thin_iff [Finite Row] [Finite Coord] (limit : ℕ) (pt : Timed Coord) :
     pt ∈ block.thin limit ↔ ∃ face, IsPolytopeFace (block.slice pt.1).body face ∧
       pt.2 ∈ face ∧ affineDim face ≤ limit := by
-  let sys := block.slice pt.1
-  change pt ∈ block.system.body ∧
-    FiniteDimensional ℝ (sys.directions (block.system.active pt)) ∧
-    finrank ℝ (sys.directions (block.system.active pt)) ≤ limit ↔ _
+  simp only [thin, mem_ofPred_eq]
   rw [← mem_slice, ← active_slice]
-  constructor
-  · rintro ⟨hp, _, hd⟩
-    refine ⟨sys.locus (sys.active pt.2), sys.isPolytopeFace_locus _, ⟨hp, Subset.rfl⟩, ?_⟩
-    rw [affineDim, InequalitySystem.vectorSpan_active hp]
-    exact hd
-  · rintro ⟨face, hf, hp, hd⟩
-    have hm := hf.1.subset hp
-    refine ⟨hm, inferInstance, ?_⟩
-    rw [← InequalitySystem.vectorSpan_active hm]
+  refine ⟨fun ⟨hp, _, hd⟩ => ⟨_, (block.slice pt.1).isPolytopeFace_locus _, ⟨hp, Subset.rfl⟩, ?_⟩,
+    fun ⟨face, hf, hp, hd⟩ => ⟨hf.1.subset hp, inferInstance, ?_⟩⟩
+  · rwa [affineDim, InequalitySystem.vectorSpan_active hp]
+  · rw [← InequalitySystem.vectorSpan_active (hf.1.subset hp)]
     exact (Submodule.finrank_mono
       (vectorSpan_mono ℝ (InequalitySystem.locus_minimal hf.1 hp))).trans hd
 
@@ -153,17 +145,15 @@ def capped (margin roof : ℝ) : InequalitySystem (Timed Coord) (Row ⊕ Option 
 /-- Membership in the body of the capped system. -/
 theorem mem_capped {margin roof : ℝ} {pt : Timed Coord} :
     pt ∈ (block.capped margin roof).body ↔ pt ∈ block.system.body ∧
-      pt.1 ∈ Icc (-margin) (1 + margin) ∧ ∑ idx, pt.2 idx ≤ roof := by
-  constructor
-  · intro hp
-    refine ⟨fun row => hp (.inl row),
-      ⟨hp (.inr (some false)), neg_le_neg_iff.mp (hp (.inr (some true)))⟩, ?_⟩
-    simpa [LinearMap.sum_apply] using neg_le_neg_iff.mp (hp (.inr none))
-  · rintro ⟨hp, ⟨hl, hu⟩, ht⟩ (row | (_ | (_ | _)))
-    · exact hp row
-    · simpa [capped, LinearMap.sum_apply] using neg_le_neg ht
-    · exact hl
-    · exact neg_le_neg hu
+      pt.1 ∈ Icc (-margin) (1 + margin) ∧ ∑ idx, pt.2 idx ≤ roof :=
+  ⟨fun hp => ⟨fun row => hp (.inl row),
+      ⟨hp (.inr (some false)), neg_le_neg_iff.mp (hp (.inr (some true)))⟩,
+      by simpa [LinearMap.sum_apply] using neg_le_neg_iff.mp (hp (.inr none))⟩,
+    fun ⟨hp, ⟨hl, hu⟩, ht⟩ => fun
+      | .inl row => hp row
+      | .inr none => by simpa [capped, LinearMap.sum_apply] using neg_le_neg ht
+      | .inr (some false) => hl
+      | .inr (some true) => neg_le_neg hu⟩
 
 /-- For every `margin > 0`, there exist a roof and spatial vector strictly feasible for the capped
 system at every time in `[0, 1]`. -/
@@ -173,47 +163,48 @@ theorem strict_witnesses [Finite Row] {margin : ℝ} (hm : 0 < margin) :
   obtain ⟨level, hl⟩ := (Set.finite_range
     (fun row => (|block.slope row| + block.offset row) / block.coeff row 1)).bddAbove
   let vec : Vec Coord := (level + 1) • 1
-  refine ⟨(∑ idx, vec idx) + 1, vec, ?_⟩
-  rintro time ⟨ht, hu⟩ (row | (_ | (_ | _)))
-  · change block.offset row < block.coeff row vec - block.slope row * time
-    have hc := (div_le_iff₀ (block.positive row)).mp (hl (mem_range_self row))
-    have hs := (mul_le_mul_of_nonneg_right (le_abs_self (block.slope row)) ht).trans
-      (mul_le_of_le_one_right (abs_nonneg _) hu)
-    rw [show vec = _ from rfl, map_smul, smul_eq_mul]
-    linarith [block.positive row]
-  · change -((∑ idx, vec idx) + 1) < -(∑ idx, LinearMap.proj (R := ℝ) idx) vec
-    simp only [LinearMap.sum_apply, LinearMap.proj_apply]
-    linarith
-  · change -margin < time
-    linarith
-  · change -(1 + margin) < -time
-    linarith
+  refine ⟨(∑ idx, vec idx) + 1, vec, fun time ⟨ht, hu⟩ => fun
+    | .inl row => by
+      simp only [Data.ofSystem, capped, system, LinearMap.coe_toContinuousLinearMap',
+        LinearMap.sub_apply, LinearMap.comp_apply, LinearMap.snd_apply, LinearMap.smul_apply,
+        LinearMap.fst_apply, smul_eq_mul, vec, map_smul]
+      have hc := (div_le_iff₀ (block.positive row)).mp (hl (mem_range_self row))
+      have hs := (mul_le_mul_of_nonneg_right (le_abs_self (block.slope row)) ht).trans
+        (mul_le_of_le_one_right (abs_nonneg _) hu)
+      linarith [block.positive row]
+    | .inr none => by
+      simp only [Data.ofSystem, capped, LinearMap.coe_toContinuousLinearMap', LinearMap.neg_apply,
+        LinearMap.comp_apply, LinearMap.snd_apply, LinearMap.sum_apply, LinearMap.proj_apply]
+      linarith
+    | .inr (some false) => by
+      simpa only [Data.ofSystem, capped, LinearMap.coe_toContinuousLinearMap',
+        LinearMap.fst_apply] using show -margin < time by linarith
+    | .inr (some true) => by
+      simpa only [Data.ofSystem, capped, LinearMap.coe_toContinuousLinearMap',
+        LinearMap.neg_apply, LinearMap.fst_apply] using show -(1 + margin) < -time by linarith⟩
 
 /-- The body of the roof-and-time capped blocking system is compact. -/
 theorem compact_capped (margin roof : ℝ) : IsCompact (block.capped margin roof).body := by
   classical
   choose row weight hw he using block.individual
-  let lower := fun idx =>
+  let lower idx :=
     (block.offset (row idx) - |block.slope (row idx)| * (1 + margin)) / weight idx
-  let upper := fun idx => roof - ∑ other ∈ Finset.univ.erase idx, lower other
-  apply (isCompact_Icc (a := (-margin, lower)) (b := (1 + margin, upper))).of_isClosed_subset
-    (block.capped margin roof).isClosed_body
-  intro pt hp
+  let upper idx := roof - ∑ other ∈ Finset.univ.erase idx, lower other
+  refine (isCompact_Icc (a := (-margin, lower)) (b := (1 + margin, upper))).of_isClosed_subset
+    (block.capped margin roof).isClosed_body fun pt hp => ?_
   obtain ⟨hf, ht, hu⟩ := block.mem_capped.mp hp
-  have hl : lower ≤ pt.2 := by
-    intro idx
-    apply (div_le_iff₀ (hw idx)).mpr
+  have hl : lower ≤ pt.2 := fun idx => (div_le_iff₀ (hw idx)).mpr <| by
     have hh := (block.mem_slice pt).mpr hf (row idx)
-    change block.slope (row idx) * pt.1 + block.offset (row idx) ≤ block.coeff (row idx) pt.2 at hh
-    rw [he idx, LinearMap.smul_apply, LinearMap.proj_apply, smul_eq_mul] at hh
-    have hab : |pt.1| ≤ 1 + margin := abs_le.mpr ⟨by linarith [ht.1], ht.2⟩
-    have hv := mul_le_mul_of_nonneg_left hab (abs_nonneg (block.slope (row idx)))
+    simp only [slice, he idx, LinearMap.smul_apply, LinearMap.proj_apply, smul_eq_mul] at hh
+    have hv := mul_le_mul_of_nonneg_left
+      (abs_le.mpr ⟨by linarith [ht.1], ht.2⟩ : |pt.1| ≤ 1 + margin)
+      (abs_nonneg (block.slope (row idx)))
     rw [← abs_mul] at hv
     linarith [neg_abs_le (block.slope (row idx) * pt.1)]
   refine ⟨⟨ht.1, hl⟩, ht.2, fun idx => ?_⟩
-  have hh := Finset.sum_le_sum (s := Finset.univ.erase idx) (fun other _ => hl other)
+  have hh := Finset.sum_le_sum (s := Finset.univ.erase idx) fun other _ => hl other
   rw [← Finset.add_sum_erase _ _ (Finset.mem_univ idx)] at hu
-  change pt.2 idx ≤ roof - _
+  dsimp only [upper]
   linarith
 
 /-- Any point on a face of dimension at most `moves` of the capped system lies in
@@ -223,30 +214,28 @@ theorem thin_of_capped {margin roof : ℝ} {moves : ℕ} {rows : Set (Row ⊕ Op
     (hd : (block.capped margin roof).lowDim moves rows) :
     pt ∈ block.thin (moves + 1) := by
   let dirs := (block.slice pt.1).directions (block.system.active pt)
-  let sumLin : Vec Coord →ₗ[ℝ] ℝ := ∑ idx, LinearMap.proj idx
-  let sumDir := sumLin.domRestrict dirs
+  let sumDir := (∑ idx, LinearMap.proj (R := ℝ) idx).domRestrict dirs
   let embed := (LinearMap.inr ℝ ℝ (Vec Coord)).comp dirs.subtype
-  have hmap : ∀ dir ∈ sumDir.ker, embed dir ∈ (block.capped margin roof).directions rows := by
-    intro dir hz
-    apply (InequalitySystem.mem_directions _).mpr
-    rintro (row | (_ | (_ | _))) hr
-    · have ha : row ∈ block.system.active pt := hp.2 hr
-      have hh := ((block.slice pt.1).mem_directions.mp dir.property) row ha
-      change block.coeff row dir.val - block.slope row * 0 = 0
-      simpa [slice] using hh
-    · change -sumLin dir.val = 0
-      exact neg_eq_zero.mpr hz
-    · rfl
-    · exact neg_zero
-  have hi : Function.Injective (embed.restrict hmap) := by
-    intro first last he
-    exact Subtype.ext (Subtype.ext (congrArg (fun v => v.val.2) he))
+  have hmap : ∀ dir ∈ sumDir.ker, embed dir ∈ (block.capped margin roof).directions rows :=
+    fun dir hz => (InequalitySystem.mem_directions _).mpr fun
+      | .inl row, hr => by
+        simpa only [capped, system, slice, embed, LinearMap.sub_apply, LinearMap.comp_apply,
+          LinearMap.snd_apply, LinearMap.smul_apply, LinearMap.fst_apply, LinearMap.inr_apply,
+          Submodule.coe_subtype, smul_eq_mul, mul_zero, sub_zero] using
+          ((block.slice pt.1).mem_directions.mp dir.property) row (hp.2 hr)
+      | .inr none, _ => by
+        simpa only [capped, embed, sumDir, LinearMap.neg_apply, LinearMap.comp_apply,
+          LinearMap.snd_apply, LinearMap.inr_apply, LinearMap.domRestrict_apply,
+          Submodule.coe_subtype, neg_eq_zero] using LinearMap.mem_ker.mp hz
+      | .inr (some false), _ => rfl
+      | .inr (some true), _ => neg_zero
+  have hi : Function.Injective (embed.restrict hmap) :=
+    fun _ _ he => Subtype.ext (Subtype.ext (congrArg (fun v => v.val.2) he))
   have hk := (LinearMap.finrank_le_finrank_of_injective hi).trans hd
   have hr : finrank ℝ sumDir.range ≤ 1 := by simpa using sumDir.range.finrank_le
-  have he := sumDir.finrank_range_add_finrank_ker
-  refine ⟨(block.mem_capped.mp hp.1).1, inferInstance, ?_⟩
-  change finrank ℝ dirs ≤ moves + 1
-  omega
+  exact ⟨(block.mem_capped.mp hp.1).1, inferInstance,
+    ((add_comm ..).trans sumDir.finrank_range_add_finrank_ker).symm.trans_le
+      (Nat.add_le_add hk hr)⟩
 
 end Blocking
 end Cslib.Polyhedra.Hirsch

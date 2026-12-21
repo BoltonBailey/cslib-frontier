@@ -62,19 +62,22 @@ namespace Cslib.Polyhedra.Hirsch.Layer
 
 variable {T : Type*} {time : T → ℝ}
 
+private theorem line_mk_apply (s o x : ℝ) : (Line.mk s o) x = s * x + o := rfl
+
 /-- Tangent line `y ↦ 2 * x * y - x ^ 2` to the parabola `y ↦ y ^ 2` at `x`. -/
 def tangent (x : ℝ) : Line := ⟨2 * x, -x ^ 2⟩
 
-@[simp] theorem tangent_self (x : ℝ) : tangent x x = x ^ 2 := by change 2 * x * x+-x ^ 2 = _; ring
+/-- The tangent line `tangent x` agrees with `x ^ 2` at the tangency point `x`. -/
+@[simp] theorem tangent_self (x : ℝ) : tangent x x = x ^ 2 := by grind [tangent, line_mk_apply]
 
 /-- The tangent line `tangent x` lies everywhere at or below `y ^ 2`. -/
 theorem tangent_le (x y : ℝ) : tangent x y ≤ y ^ 2 := by
-  change 2 * x * y+-x ^ 2 ≤ _
+  rw [tangent, line_mk_apply]
   nlinarith [sq_nonneg (y - x)]
 
 /-- Away from the tangency point (`x ≠ y`), `tangent x y` is strictly less than `y ^ 2`. -/
 private theorem tangent_lt {x y : ℝ} (hn : x ≠ y) : tangent x y < y ^ 2 := by
-  change 2 * x * y+-x ^ 2 < _
+  rw [tangent, line_mk_apply]
   nlinarith [sq_pos_of_ne_zero (sub_ne_zero.mpr hn)]
 
 namespace Supported
@@ -85,17 +88,15 @@ theorem const (time : T → ℝ) (a : ℝ) : Supported time (fun _ => a) :=
 
 /-- The pointwise sum of two `Supported` functions is `Supported`. -/
 theorem add {f g : T → ℝ} (hf : Supported time f) (hg : Supported time g) :
-    Supported time (fun t => f t + g t) := by
-  intro t
-  refine ⟨hf.line t + hg.line t, by simp [touch], fun s => ?_⟩
-  simpa using add_le_add (hf.below t s) (hg.below t s)
+    Supported time (fun t => f t + g t) := fun t =>
+  ⟨hf.line t + hg.line t, by simp [touch], fun s => by
+    simpa using add_le_add (hf.below t s) (hg.below t s)⟩
 
 /-- Multiplying a `Supported` function by a nonnegative scalar preserves `Supported`. -/
 theorem scale {f : T → ℝ} (hf : Supported time f) {a : ℝ} (ha : 0 ≤ a) :
-    Supported time (fun t => a * f t) := by
-  intro t
-  refine ⟨a • hf.line t, by simp [touch], fun s => ?_⟩
-  simpa using mul_le_mul_of_nonneg_left (hf.below t s) ha
+    Supported time (fun t => a * f t) := fun t =>
+  ⟨a • hf.line t, by simp [touch], fun s => by
+    simpa using mul_le_mul_of_nonneg_left (hf.below t s) ha⟩
 
 /-- The quadratic function `t ↦ (time t) ^ 2` is `Supported` via its tangent lines. -/
 theorem square (time : T → ℝ) : Supported time (fun t => (time t) ^ 2) :=
@@ -106,13 +107,11 @@ end Supported
 /-- Extracts a strictly positive real satisfying a property that holds eventually near `0`. -/
 theorem small_positive {p : ℝ → Prop} (hp : ∀ᶠ x in 𝓝 (0 : ℝ), p x) : ∃ x > 0, p x := by
   obtain ⟨r, hr, hh⟩ := Metric.eventually_nhds_iff.mp hp
-  exact ⟨r / 2, half_pos hr,
-    hh (by rw [Real.dist_eq, sub_zero, abs_of_pos (half_pos hr)]; linarith)⟩
+  exact ⟨r / 2, half_pos hr, hh (by simpa [Real.dist_eq, abs_of_pos hr] using half_lt_self hr)⟩
 
 /-- For `0 < b`, the inequality `x * a < b` holds for all `x` sufficiently close to `0`. -/
-theorem eventually_small {a b : ℝ} (hb : 0 < b) : ∀ᶠ x in 𝓝 (0 : ℝ), x * a < b := by
-  exact (continuous_id.mul continuous_const).continuousAt.eventually_lt
-    continuous_const.continuousAt
+theorem eventually_small {a b : ℝ} (hb : 0 < b) : ∀ᶠ x in 𝓝 (0 : ℝ), x * a < b :=
+  (continuous_id.mul continuous_const).continuousAt.eventually_lt continuous_const.continuousAt
     (by simpa using hb)
 
 /-- For `0 < a`, the inequality `b < x * a` holds for all sufficiently large `x`. -/
@@ -122,41 +121,30 @@ theorem eventually_big {a b : ℝ} (ha : 0 < a) : ∀ᶠ x : ℝ in atTop, b < x
 /-- On a finite domain with injective `time`, a sufficiently small perturbation `a * f` of a
 strictly positive parabola `R * (time t) ^ 2` remains `Supported`. -/
 theorem perturb_square [Finite T] (hi : Function.Injective time) {R : ℝ} (hr : 0 < R) (f : T → ℝ) :
-    ∀ᶠ a in 𝓝 (0 : ℝ), Supported time (fun t => R * (time t) ^ 2 + a * f t) := by
-  have ev : ∀ᶠ a in 𝓝 (0 : ℝ), ∀ t s,
-    a * (f t - f s) ≤ R * ((time s) ^ 2 - tangent (time t) (time s)) := by
-    apply eventually_all.mpr
-    intro t
-    apply eventually_all.mpr
-    intro s
-    by_cases hn : t = s
-    · subst s
-      simp
-    · exact (eventually_small (mul_pos hr (sub_pos.mpr (tangent_lt (hi.ne hn))))).mono fun _ h =>
-      h.le
-  filter_upwards [ev] with a ha t
-  refine ⟨R • tangent (time t) + Line.const (a * f t), by simp, fun s => ?_⟩
-  simp only [Line.add_apply, Line.smul_apply, Line.const_apply]
-  linarith [ha t s]
+    ∀ᶠ a in 𝓝 (0 : ℝ), Supported time (fun t => R * (time t) ^ 2 + a * f t) :=
+  (eventually_all.mpr fun t => eventually_all.mpr fun s => open Classical in
+    if hn : t = s then Eventually.of_forall fun _ => by simp [hn]
+    else (eventually_small (a := f t - f s)
+      (mul_pos hr (sub_pos.mpr (tangent_lt (hi.ne hn))))).mono fun _ h => h.le).mono
+    fun a ha t =>
+      ⟨R • tangent (time t) + Line.const (a * f t), by simp, fun s => by
+        simp only [Line.add_apply, Line.smul_apply, Line.const_apply]
+        linarith [ha t s]⟩
 
 /-- On a finite domain with injective `time`, adding `a * ((time t) ^ 2 - 1)` for sufficiently
 large `a` turns any function `f` into a `Supported` function. -/
 theorem big_square [Finite T] (hi : Function.Injective time) (f : T → ℝ) :
-    ∀ᶠ a : ℝ in atTop, Supported time (fun t => a * ((time t) ^ 2 - 1) + f t) := by
-  have ev : ∀ᶠ a : ℝ in atTop, ∀ t s, f t - f s ≤ a * ((time s) ^ 2 - tangent (time t) (time s)) :=
-    by
-    apply eventually_all.mpr
-    intro t
-    apply eventually_all.mpr
-    intro s
-    by_cases hn : t = s
-    · subst s
-      simp
-    · exact (eventually_big (sub_pos.mpr (tangent_lt (hi.ne hn)))).mono fun _ h => h.le
-  filter_upwards [ev] with a ha t
-  refine ⟨a • tangent (time t) + Line.const (f t - a), by simp; ring, fun s => ?_⟩
-  simp only [Line.add_apply, Line.smul_apply, Line.const_apply]
-  linarith [ha t s]
+    ∀ᶠ a : ℝ in atTop, Supported time (fun t => a * ((time t) ^ 2 - 1) + f t) :=
+  (eventually_all.mpr fun t => eventually_all.mpr fun s => open Classical in
+    if hn : t = s then Eventually.of_forall fun _ => by simp [hn]
+    else (eventually_big (b := f t - f s) (sub_pos.mpr (tangent_lt (hi.ne hn)))).mono
+      fun _ h => h.le).mono fun a ha t =>
+    ⟨a • tangent (time t) + Line.const (f t - a), by
+      simp only [Line.add_apply, Line.smul_apply, Line.const_apply, tangent_self]
+      ring,
+    fun s => by
+      simp only [Line.add_apply, Line.smul_apply, Line.const_apply]
+      linarith [ha t s]⟩
 
 /-- Family of affine lines indexed by natural-number blocks, zero on block `0`, such that at each
 point `t` the line for `block t` strictly dominates every other block's line at `time t`. -/
@@ -184,56 +172,38 @@ theorem exists_of_order [Finite T] (ho : ∀ s t, block s < block t → time s <
     Nonempty (Carrier time block) := by
   classical
   have hs : ∀ j : ℕ, ∃ x : ℝ, (∀ t, block t ≤ j → time t < x) ∧ (∀ t, j < block t → x < time t) :=
-    by
-    intro j
-    let left := {t | block t ≤ j}
-    let right := {t | j < block t}
-    by_cases hl : left.Nonempty
-    swap
-    · obtain ⟨m, hm⟩ := (Set.finite_range time).bddBelow
-      exact ⟨m - 1, fun t ht => (hl ⟨t, ht⟩).elim, fun t _ => by linarith [hm (mem_range_self t)]⟩
-    by_cases hr : right.Nonempty
-    swap
-    · obtain ⟨m, hm⟩ := (Set.finite_range time).bddAbove
-      exact ⟨m + 1, fun t _ => by linarith [hm (mem_range_self t)], fun t ht => (hr ⟨t, ht⟩).elim⟩
-    obtain ⟨s, hs, hmax⟩ := left.toFinite.exists_maximalFor time left hl
-    obtain ⟨t, ht, hmin⟩ := right.toFinite.exists_minimalFor time right hr
-    obtain ⟨x, hx, hy⟩ := exists_between (ho s t (lt_of_le_of_lt hs ht))
-    refine ⟨x, fun u hu => lt_of_le_of_lt ?_ hx, fun u hu => lt_of_lt_of_le hy ?_⟩
-    · exact le_of_not_gt (fun hh => hh.not_ge (hmax hu hh.le))
-    · exact le_of_not_gt (fun hh => hh.not_ge (hmin hu hh.le))
+    fun j => by
+      let left := {t | block t ≤ j}
+      let right := {t | j < block t}
+      by_cases hl : ¬left.Nonempty
+      · obtain ⟨m, hm⟩ := (Set.finite_range time).bddBelow
+        exact ⟨m - 1, fun t ht => (hl ⟨t, ht⟩).elim,
+          fun t _ => by linarith [hm (mem_range_self t)]⟩
+      by_cases hr : ¬right.Nonempty
+      · obtain ⟨m, hm⟩ := (Set.finite_range time).bddAbove
+        exact ⟨m + 1, fun t _ => by linarith [hm (mem_range_self t)],
+          fun t ht => (hr ⟨t, ht⟩).elim⟩
+      obtain ⟨s, hs, hmax⟩ := left.toFinite.exists_maximalFor time left (not_not.mp hl)
+      obtain ⟨t, ht, hmin⟩ := right.toFinite.exists_minimalFor time right (not_not.mp hr)
+      obtain ⟨x, hx, hy⟩ := exists_between (ho s t (lt_of_le_of_lt hs ht))
+      exact ⟨x, fun u hu => lt_of_le_of_lt (le_of_not_gt fun hh => hh.not_ge (hmax hu hh.le)) hx,
+        fun u hu => lt_of_lt_of_le hy (le_of_not_gt fun hh => hh.not_ge (hmin hu hh.le))⟩
   choose sep hl hr using hs
   refine ⟨⟨staircase sep, rfl, fun t j hn => ?_⟩⟩
   let f := fun n => staircase sep n (time t)
-  have step : ∀ n, f (n + 1) = f n + time t - sep n := by
-    intro n
+  have step (n : ℕ) : f (n + 1) = f n + time t - sep n := by
     unfold f
-    rw [staircase, Line.add_apply]
-    change _ + (1 * time t + -sep n) = _
+    rw [staircase, Line.add_apply, line_mk_apply]
     ring
   rcases lt_or_gt_of_ne hn with hh | hh
-  · have inc : ∀ n, j < n → n ≤ block t → f j < f n := by
-      intro n
-      induction n with
-      | zero => omega
-      | succ n ih =>
-        intro h₁ h₂
-        have hu : f n < f (n + 1) := by rw [step]; linarith [hr n t (by omega)]
-        rcases Nat.eq_or_lt_of_le (by omega : j ≤ n) with rfl | hj
-        · exact hu
-        · exact (ih hj (by omega)).trans hu
-    exact inc _ hh le_rfl
-  · have dec : ∀ n, block t < n → f n < f (block t) := by
-      intro n
-      induction n with
-      | zero => omega
-      | succ n ih =>
-        intro h₁
-        have hu : f (n + 1) < f n := by rw [step]; linarith [hl n t (by omega)]
-        rcases Nat.eq_or_lt_of_le (by omega : block t ≤ n) with he | hj
-        · exact he.symm ▸ hu
-        · exact hu.trans (ih hj)
-    exact dec _ hh
+  · suffices ∀ n, j + 1 ≤ n → n ≤ block t → f j < f n from this _ hh le_rfl
+    intro n hn
+    exact Nat.le_induction (fun h => by linarith [step j, hr j t h])
+      (fun k _ ih h => by linarith [ih (by omega), step k, hr k t h]) n hn
+  · exact Nat.le_induction (m := block t + 1)
+      (by linarith [step (block t), hl (block t) t le_rfl])
+      (fun n hn ih => (by linarith [step n, hl n t (by omega)] : f (n + 1) < f n).trans ih)
+      j hh
 
 end Carrier
 end Cslib.Polyhedra.Hirsch.Layer
