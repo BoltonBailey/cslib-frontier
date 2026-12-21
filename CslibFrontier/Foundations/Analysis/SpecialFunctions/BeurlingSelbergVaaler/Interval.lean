@@ -93,8 +93,7 @@ theorem intervalMajorant_constTerm (N : ℕ) (α β : ℝ) :
     (intervalMajorant N α β).constTerm = (β - α) + 1 / ((N : ℝ) + 1) := by
   simp only [intervalMajorant, RealTrigPoly.add, RealTrigPoly.const, RealTrigPoly.shift,
     RealTrigPoly.negArg, sawtoothMajorant_constTerm]
-  have hM : (N : ℝ) + 1 ≠ 0 := by positivity
-  field_simp [hM]
+  field_simp [show (N : ℝ) + 1 ≠ 0 by positivity]
   ring
 
 /-- The constant term (unit-interval integral) of `intervalMinorant N α β` is
@@ -103,23 +102,21 @@ theorem intervalMinorant_constTerm (N : ℕ) (α β : ℝ) :
     (intervalMinorant N α β).constTerm = (β - α) - 1 / ((N : ℝ) + 1) := by
   simp only [intervalMinorant, RealTrigPoly.sub, RealTrigPoly.add, RealTrigPoly.const,
     RealTrigPoly.shift, RealTrigPoly.negArg, sawtoothMajorant_constTerm]
-  have hM : (N : ℝ) + 1 ≠ 0 := by positivity
-  field_simp [hM]
+  field_simp [show (N : ℝ) + 1 ≠ 0 by positivity]
   ring
 
 private noncomputable def sawtoothUpper (x : ℝ) : ℝ :=
   if Int.fract x = 0 then 1 / 2 else Int.fract x - 1 / 2
 
-private theorem sawtoothUpper_eq_of_sub_int {a b : ℝ} (k : ℤ) (h : a - b = k) :
+private theorem sawtoothUp_sub_int {a b : ℝ} (k : ℤ) (h : a - b = k) :
     sawtoothUpper a = sawtoothUpper b := by
   rw [show a = b + k by linarith, sawtoothUpper, sawtoothUpper, Int.fract_add_intCast]
 
-private theorem sawtoothUpper_le_sawtoothMajorant (N : ℕ) (y : ℝ) :
+private theorem sawtoothUp_le_maj (N : ℕ) (y : ℝ) :
     sawtoothUpper y ≤ (sawtoothMajorant N).eval y := by
   by_cases hf : Int.fract y = 0
-  · have hy : y = 0 + (⌊y⌋ : ℤ) := by rw [Int.fract] at hf; linarith
-    have hper : (sawtoothMajorant N).eval y = 1 / 2 := by
-      conv_lhs => rw [hy]
+  · have hper : (sawtoothMajorant N).eval y = 1 / 2 := by
+      conv_lhs => rw [show y = 0 + (⌊y⌋ : ℤ) by rw [Int.fract] at hf; linarith]
       simpa [mul_one, sawtoothMajorant_eval_zero] using (sawtoothMajorant N).periodic.int_mul ⌊y⌋ 0
     simp [sawtoothUpper, hf, hper]
   · have h := (abs_le.mp (abs_vaalerSawtoothPoly_sub_sawtooth_le N y)).1
@@ -143,8 +140,8 @@ private theorem sawtoothUpper_interval_bounds {δ t : ℝ} (hδ0 : 0 ≤ δ) (h�
     δ - sawtoothUpper (δ - t) - sawtoothUpper t ≤ (if 0 < t ∧ t < δ then (1 : ℝ) else 0) := by
   rcases eq_or_lt_of_le hδ1 with rfl | hδlt
   on_goal 1 =>
-    rw [sawtoothUpper_eq_of_sub_int (-1) (by push_cast; ring : t - 1 - t = _),
-      sawtoothUpper_eq_of_sub_int 1 (by push_cast; ring : 1 - t - (-t) = _),
+    rw [sawtoothUp_sub_int (-1) (by push_cast; ring : t - 1 - t = _),
+      sawtoothUp_sub_int 1 (by push_cast; ring : 1 - t - (-t) = _),
       sawtoothUpper_of_Ioo (by linarith) ht1, sawtoothUpper_of_Ioo (by linarith) (by linarith)]
   on_goal 2 =>
     rw [sawtoothUpper_of_Ioo (by linarith) ht1, sawtoothUpper_of_Ioo (by linarith) (by linarith),
@@ -163,26 +160,20 @@ theorem periodicIntervalIndicator_Icc_le_intervalMajorant (N : ℕ) {α β : ℝ
     (hαβ : α ≤ β) (hlen : β - α ≤ 1) (x : ℝ) :
     periodicIntervalIndicator (Set.Icc α β) x ≤ (intervalMajorant N α β).eval x := by
   set t := Int.fract (x - α)
-  have hiff : (∃ k : ℤ, x - (k : ℝ) ∈ Set.Icc α β) ↔ t ≤ β - α := by
-    refine ⟨fun ⟨k, hk1, hk2⟩ => ?_, fun hle => ⟨⌊x - α⌋, by
-      have := Int.fract_nonneg (x - α)
-      simp only [t, Int.fract] at *
-      exact ⟨by linarith, by linarith⟩⟩⟩
-    have hle : (k : ℝ) ≤ (⌊x - α⌋ : ℝ) := Int.cast_le.mpr (Int.le_floor.mpr (by linarith))
-    simp only [t, Int.fract]
-    linarith
+  have hiff : (∃ k : ℤ, x - (k : ℝ) ∈ Set.Icc α β) ↔ t ≤ β - α :=
+    ⟨fun ⟨k, hk1, hk2⟩ => by
+      have : (k : ℝ) ≤ ⌊x - α⌋ := Int.cast_le.mpr (Int.le_floor.mpr (by linarith))
+      linarith [show t = x - α - ⌊x - α⌋ from rfl],
+    fun hle => ⟨⌊x - α⌋, by linarith [Int.fract_nonneg (x - α), show t = x - α - ⌊x - α⌋ from rfl],
+      by linarith [show t = x - α - ⌊x - α⌋ from rfl]⟩⟩
   have hbd := (sawtoothUpper_interval_bounds (by linarith) hlen
     (Int.fract_nonneg (x - α)) (Int.fract_lt_one (x - α))).1
-  rw [sawtoothUpper_eq_of_sub_int (-⌊x - α⌋) (by simp only [t, Int.fract]; push_cast; ring :
+  rw [sawtoothUp_sub_int (-⌊x - α⌋) (by simp only [t, Int.fract]; push_cast; ring :
         t - (β - α) - (x - β) = _),
-    sawtoothUpper_eq_of_sub_int ⌊x - α⌋ (by simp only [t, Int.fract]; ring :
-        -t - (α - x) = _)] at hbd
+    sawtoothUp_sub_int ⌊x - α⌋ (by simp only [t, Int.fract]; ring : -t - (α - x) = _)] at hbd
   rw [intervalMajorant_eval, show periodicIntervalIndicator (Set.Icc α β) x =
-    if t ≤ β - α then 1 else 0 by
-      simp only [periodicIntervalIndicator]
-      split_ifs <;> tauto]
-  linarith [sawtoothUpper_le_sawtoothMajorant N (x - β),
-    sawtoothUpper_le_sawtoothMajorant N (α - x)]
+    if t ≤ β - α then 1 else 0 by simp only [periodicIntervalIndicator, hiff]]
+  linarith [sawtoothUp_le_maj N (x - β), sawtoothUp_le_maj N (α - x)]
 
 /-- For `α ≤ β ≤ α + 1`, `intervalMinorant N α β` minorizes the periodic indicator of `(α, β)`
 everywhere on `ℝ` (including the endpoints `α` and `β`). -/
@@ -190,27 +181,23 @@ theorem intervalMinorant_le_periodicIntervalIndicator_Ioo (N : ℕ) {α β : ℝ
     (hαβ : α ≤ β) (hlen : β - α ≤ 1) (x : ℝ) :
     (intervalMinorant N α β).eval x ≤ periodicIntervalIndicator (Set.Ioo α β) x := by
   set t := Int.fract (x - α)
-  have hiff : (∃ k : ℤ, x - (k : ℝ) ∈ Set.Ioo α β) ↔ 0 < t ∧ t < β - α := by
-    refine ⟨fun ⟨k, hk1, hk2⟩ => ?_, fun ⟨h1, h2⟩ => ⟨⌊x - α⌋, by
-      simp only [t, Int.fract] at *
-      exact ⟨by linarith, by linarith⟩⟩⟩
-    have hlo : k ≤ ⌊x - α⌋ := Int.le_floor.mpr (by linarith)
-    have hhi : ⌊x - α⌋ < k + 1 := Int.floor_lt.mpr (by rw [Int.cast_add, Int.cast_one]; linarith)
-    have hl : (⌊x - α⌋ : ℝ) = k := by exact_mod_cast (by omega : ⌊x - α⌋ = k)
-    simp only [t, Int.fract]
-    exact ⟨by linarith, by linarith⟩
+  have hiff : (∃ k : ℤ, x - (k : ℝ) ∈ Set.Ioo α β) ↔ 0 < t ∧ t < β - α :=
+    ⟨fun ⟨k, hk1, hk2⟩ => by
+      have hfl : ⌊x - α⌋ = k := le_antisymm
+        (Int.lt_add_one_iff.mp (Int.floor_lt.mpr (by push_cast; linarith)))
+        (Int.le_floor.mpr (by linarith))
+      have ht : t = x - α - (k : ℝ) := by rw [show t = x - α - ⌊x - α⌋ from rfl, hfl]
+      exact ⟨by linarith, by linarith⟩,
+    fun ⟨h1, h2⟩ => ⟨⌊x - α⌋, by linarith [show t = x - α - ⌊x - α⌋ from rfl],
+      by linarith [show t = x - α - ⌊x - α⌋ from rfl]⟩⟩
   have hbd := (sawtoothUpper_interval_bounds (by linarith) hlen
     (Int.fract_nonneg (x - α)) (Int.fract_lt_one (x - α))).2
-  rw [sawtoothUpper_eq_of_sub_int ⌊x - α⌋ (by simp only [t, Int.fract]; ring :
-        (β - α) - t - (β - x) = _),
-    sawtoothUpper_eq_of_sub_int (-⌊x - α⌋) (by simp only [t, Int.fract]; push_cast; ring :
-        t - (x - α) = _)] at hbd
+  rw [sawtoothUp_sub_int ⌊x - α⌋ (by simp only [t, Int.fract]; ring : (β - α) - t - (β - x) = _),
+    sawtoothUp_sub_int (-⌊x - α⌋) (by simp only [t, Int.fract]; push_cast; ring :
+      t - (x - α) = _)] at hbd
   rw [intervalMinorant_eval, show periodicIntervalIndicator (Set.Ioo α β) x =
-    if 0 < t ∧ t < β - α then 1 else 0 by
-      simp only [periodicIntervalIndicator]
-      split_ifs <;> tauto]
-  linarith [sawtoothUpper_le_sawtoothMajorant N (β - x),
-    sawtoothUpper_le_sawtoothMajorant N (x - α)]
+    if 0 < t ∧ t < β - α then 1 else 0 by simp only [periodicIntervalIndicator, hiff]]
+  linarith [sawtoothUp_le_maj N (β - x), sawtoothUp_le_maj N (x - α)]
 
 /-! ### Erdős–Turán inequality and Corollary 21 -/
 
@@ -229,21 +216,21 @@ private theorem sum_fejerKernel_shift_le {ι : Type*} (N : ℕ) (γ : ℝ) (s : 
   rw [add_le_add_iff_left, sum_comm, ← sum_fin_eq_Icc, mul_sum, mul_sum]
   refine sum_le_sum fun k _ => ?_
   set ω : ℝ := k.val + 1
-  have hc_nn : 0 ≤ 2 * (1 - ω / ((N : ℝ) + 1)) := by
-    rw [mul_nonneg_iff_of_pos_left two_pos, sub_nonneg, div_le_one (by positivity)]
-    simp only [ω]
-    exact_mod_cast (by omega : k.val + 1 ≤ N + 1)
+  have hc_nn : 0 ≤ 2 * (1 - ω / ((N : ℝ) + 1)) := mul_nonneg two_pos.le <|
+    sub_nonneg.mpr <| (div_le_one (by positivity)).mpr <| by
+      simp only [ω]
+      exact_mod_cast (by omega : k.val + 1 ≤ N + 1)
   have hre : ∑ m ∈ s, Real.cos (2 * π * ω * (ξ m - γ)) =
       ((∑ m ∈ s, (Real.fourierChar (ω * ξ m) : ℂ)) * (Real.fourierChar (-(ω * γ)) : ℂ)).re := by
     rw [sum_mul, Complex.re_sum]
-    refine sum_congr rfl fun m _ => ?_
-    rw [← Circle.coe_mul, ← AddChar.map_add_eq_mul, Real.fourierChar_apply,
-      Complex.exp_ofReal_mul_I_re]
-    exact congrArg Real.cos (by ring)
+    exact sum_congr rfl fun m _ => by
+      rw [← Circle.coe_mul, ← AddChar.map_add_eq_mul, Real.fourierChar_apply,
+        Complex.exp_ofReal_mul_I_re]
+      exact congrArg Real.cos (by ring)
   rw [show ((k.val + 1 : ℕ) : ℝ) = ω by simp [ω], ← mul_sum, ← mul_assoc, ← mul_assoc, hre]
-  refine mul_le_mul_of_nonneg_left ?_ hc_nn
-  simpa [norm_mul] using
-    Complex.re_le_norm ((∑ m ∈ s, (Real.fourierChar (ω * ξ m) : ℂ)) * Real.fourierChar (-(ω * γ)))
+  exact mul_le_mul_of_nonneg_left (by
+    simpa [norm_mul] using
+      Complex.re_le_norm ((∑ m ∈ s, (fourierChar (ω * ξ m) : ℂ)) * fourierChar (-(ω * γ)))) hc_nn
 
 private theorem abs_sum_vaaler_shift_sub_le {ι : Type*} (N : ℕ) (α β : ℝ)
     (s : Finset ι) (ξ : ι → ℝ) :
@@ -263,25 +250,22 @@ private theorem abs_sum_vaaler_shift_sub_le {ι : Type*} (N : ℕ) (α β : ℝ)
       ((∑ m ∈ s, (Real.fourierChar (ω * ξ m) : ℂ)) *
         ((Real.fourierChar (-(ω * α)) : ℂ) - (Real.fourierChar (-(ω * β)) : ℂ))).im := by
     rw [sum_mul, Complex.im_sum]
-    refine sum_congr rfl fun m _ => ?_
-    rw [mul_sub (Real.fourierChar (ω * ξ m) : ℂ), ← Circle.coe_mul, ← Circle.coe_mul,
-      ← AddChar.map_add_eq_mul, ← AddChar.map_add_eq_mul, Complex.sub_im,
-      Real.fourierChar_apply, Real.fourierChar_apply, Complex.exp_ofReal_mul_I_im,
-      Complex.exp_ofReal_mul_I_im]
-    congr 1 <;> exact congrArg Real.sin (by ring)
+    exact sum_congr rfl fun m _ => by
+      rw [mul_sub (Real.fourierChar (ω * ξ m) : ℂ), ← Circle.coe_mul, ← Circle.coe_mul,
+        ← AddChar.map_add_eq_mul, ← AddChar.map_add_eq_mul, Complex.sub_im,
+        Real.fourierChar_apply, Real.fourierChar_apply, Complex.exp_ofReal_mul_I_im,
+        Complex.exp_ofReal_mul_I_im]
+      congr 1 <;> exact congrArg Real.sin (by ring)
   have hchord : ‖(Real.fourierChar (-(ω * α)) : ℂ) - (Real.fourierChar (-(ω * β)) : ℂ)‖ =
       2 * |Real.sin (π * ω * (β - α))| := by
-    have hfac : (Real.fourierChar (-(ω * α)) : ℂ) - (Real.fourierChar (-(ω * β)) : ℂ) =
-        (Real.fourierChar (-(ω * β)) : ℂ) * ((Real.fourierChar (ω * (β - α)) : ℂ) - 1) := by
-      rw [mul_sub, mul_one, ← Circle.coe_mul, ← AddChar.map_add_eq_mul]
-      congr 3
-      ring
-    rw [hfac, norm_mul, Circle.norm_coe, one_mul, Real.fourierChar_apply,
+    rw [show (Real.fourierChar (-(ω * α)) : ℂ) - (Real.fourierChar (-(ω * β)) : ℂ) =
+          (Real.fourierChar (-(ω * β)) : ℂ) * ((Real.fourierChar (ω * (β - α)) : ℂ) - 1) by
+        rw [mul_sub, mul_one, ← Circle.coe_mul, ← AddChar.map_add_eq_mul]; congr 3; ring,
+      norm_mul, Circle.norm_coe, one_mul, Real.fourierChar_apply,
       mul_comm (↑(2 * π * (ω * (β - α))) : ℂ), Complex.norm_exp_I_mul_ofReal_sub_one,
       Real.norm_eq_abs, abs_mul, abs_of_pos two_pos,
       show 2 * π * (ω * (β - α)) / 2 = π * ω * (β - α) by ring]
-  rw [him]
-  refine (mul_le_mul_of_nonneg_left (Complex.abs_im_le_norm _) hc_nn).trans_eq ?_
+  refine (him ▸ mul_le_mul_of_nonneg_left (Complex.abs_im_le_norm _) hc_nn).trans_eq ?_
   rw [norm_mul, hchord]
   ring
 
@@ -305,16 +289,14 @@ theorem abs_sum_interval_discrepancy_le {ι : Type*} (N : ℕ) {α β : ℝ}
         ‖∑ m ∈ s, (Real.fourierChar ((n : ℝ) * ξ m) : ℂ)‖ := by
   have h1 := sum_le_sum fun m (_ : m ∈ s) => show f (ξ m) - (β - α) ≤
       ((vaalerSawtoothPoly N).eval (ξ m - β) - (vaalerSawtoothPoly N).eval (ξ m - α)) +
-      (1 / (2 * (N : ℝ) + 2)) *
-        (periodicFejerKernel N (ξ m - β) + periodicFejerKernel N (ξ m - α)) by
+      1 / (2 * (N : ℝ) + 2) * (periodicFejerKernel N (ξ m - β) + periodicFejerKernel N (ξ m - α)) by
     have h := (hf (ξ m)).2.trans (periodicIntervalIndicator_Icc_le_intervalMajorant N hαβ hlen _)
     rw [intervalMajorant_eval, sawtoothMajorant_eval, sawtoothMajorant_eval,
       show α - ξ m = -(ξ m - α) by ring, vaalerSawtoothPoly_neg, periodicFejerKernel_neg] at h
     linarith
   have h2 := sum_le_sum fun m (_ : m ∈ s) => show
       ((vaalerSawtoothPoly N).eval (ξ m - β) - (vaalerSawtoothPoly N).eval (ξ m - α)) -
-      (1 / (2 * (N : ℝ) + 2)) *
-        (periodicFejerKernel N (ξ m - β) + periodicFejerKernel N (ξ m - α)) ≤
+      1 / (2 * (N : ℝ) + 2) * (periodicFejerKernel N (ξ m - β) + periodicFejerKernel N (ξ m - α)) ≤
       f (ξ m) - (β - α) by
     have h := (intervalMinorant_le_periodicIntervalIndicator_Ioo N hαβ hlen _).trans (hf (ξ m)).1
     rw [intervalMinorant_eval, sawtoothMajorant_eval, sawtoothMajorant_eval,
@@ -326,9 +308,7 @@ theorem abs_sum_interval_discrepancy_le {ι : Type*} (N : ℕ) {α β : ℝ}
     (add_le_add (sum_fejerKernel_shift_le N β s ξ) (sum_fejerKernel_shift_le N α s ξ))
     (by positivity : (0 : ℝ) ≤ 1 / (2 * (N : ℝ) + 2))
   rw [show ∀ B : ℝ, (1 / (2 * (N : ℝ) + 2)) * (B + B) = ((N : ℝ) + 1)⁻¹ * B from fun B => by
-    have hM : (N : ℝ) + 1 ≠ 0 := by positivity
-    field_simp [hM]
-    ring] at hk_bd
+    field_simp [show (N : ℝ) + 1 ≠ 0 by positivity]; ring] at hk_bd
   have hv_bd := abs_le.mp (abs_sum_vaaler_shift_sub_le N α β s ξ)
   exact abs_le.mpr ⟨by linarith, by linarith⟩
 
@@ -345,19 +325,17 @@ theorem erdos_turan_le {ι : Type*} (N : ℕ) {α β : ℝ}
       2 * ∑ n ∈ Icc 1 N, (1 / (π * (n : ℝ)) + 1 / ((N : ℝ) + 1)) *
         ‖∑ m ∈ s, (Real.fourierChar ((n : ℝ) * ξ m) : ℂ)‖ := by
   refine (abs_sum_interval_discrepancy_le N hαβ hlen hf s ξ).trans ?_
-  rw [mul_add, ← div_eq_inv_mul, add_assoc]
-  refine add_le_add le_rfl ?_
-  rw [← mul_assoc, mul_comm ((N : ℝ) + 1)⁻¹ 2, mul_assoc, ← mul_add, mul_sum, ← sum_add_distrib]
-  refine mul_le_mul_of_nonneg_left (sum_le_sum fun n _ => ?_) two_pos.le
-  have h1 : 1 - (n : ℝ) / ((N : ℝ) + 1) ≤ 1 := by
-    linarith [show (0 : ℝ) ≤ (n : ℝ) / ((N : ℝ) + 1) by positivity]
+  rw [mul_add, ← div_eq_inv_mul, add_assoc, ← mul_assoc, mul_comm ((N : ℝ) + 1)⁻¹ 2, mul_assoc,
+    ← mul_add, mul_sum, ← sum_add_distrib]
+  refine add_le_add le_rfl (mul_le_mul_of_nonneg_left (sum_le_sum fun n _ => ?_) two_pos.le)
   have h2 : |Real.sin (π * (n : ℝ) * (β - α))| / (π * (n : ℝ)) *
-      vaalerJHat ((n : ℝ) / ((N : ℝ) + 1)) ≤ (π * (n : ℝ))⁻¹ :=
+      vaalerJHat ((n : ℝ) / ((N : ℝ) + 1)) ≤ 1 / (π * (n : ℝ)) :=
     (mul_le_of_le_one_right (by positivity) (vaalerJHat_le_one _)).trans
-      (by rw [← one_div]; exact div_le_div_of_nonneg_right (Real.abs_sin_le_one _) (by positivity))
-  have hM : (0 : ℝ) ≤ ((N : ℝ) + 1)⁻¹ := by positivity
-  rw [← mul_assoc, ← add_mul, one_div (π * (n : ℝ)), one_div ((N : ℝ) + 1)]
-  exact mul_le_mul_of_nonneg_right (by nlinarith) (norm_nonneg _)
+      (div_le_div_of_nonneg_right (Real.abs_sin_le_one _) (by positivity))
+  rw [← mul_assoc, ← add_mul, one_div ((N : ℝ) + 1)]
+  exact mul_le_mul_of_nonneg_right
+    (by nlinarith [show (0 : ℝ) ≤ (n : ℝ) / ((N : ℝ) + 1) by positivity,
+      show (0 : ℝ) ≤ ((N : ℝ) + 1)⁻¹ by positivity]) (norm_nonneg _)
 
 /-- Exponential-sum lower bound for sequences avoiding a neighborhood of `0` modulo `1`
 ([Vaaler1985], Corollary 21, eq. (8.5), p. 214): if `X ≥ 2` and every `ξ m` (`m ∈ s`) satisfies
@@ -376,48 +354,43 @@ theorem card_le_six_mul_sum_fourierChar_of_dist_ge {ι : Type*} {X : ℝ} (hX : 
       periodicIntervalIndicator (Set.Ioo (-X⁻¹) X⁻¹) (ξ m) = 0 := by
     simp only [periodicIntervalIndicator, ite_eq_right_iff, one_ne_zero, imp_false]
     rintro ⟨k, hk1, hk2⟩
-    have hnorm : X⁻¹ ≤ ‖(ξ m : UnitAddCircle)‖ :=
-      dist_zero_right (ξ m : UnitAddCircle) ▸ hdist m hm
-    have hd := QuotientAddGroup.le_norm_iff.mp hnorm (ξ m - k) (by
-      rw [sub_eq_add_neg, AddCircle.coe_add, AddCircle.coe_neg, ← zsmul_one k, AddCircle.coe_zsmul,
-        AddCircle.coe_period, smul_zero, neg_zero, add_zero])
+    have hd := QuotientAddGroup.le_norm_iff.mp (dist_zero_right (ξ m : UnitAddCircle) ▸ hdist m hm)
+      (ξ m - k) (by
+        rw [sub_eq_add_neg, AddCircle.coe_add, AddCircle.coe_neg, ← zsmul_one k,
+          AddCircle.coe_zsmul, AddCircle.coe_period, smul_zero, neg_zero, add_zero])
     linarith [abs_lt.mpr ⟨hk1, hk2⟩, Real.norm_eq_abs (ξ m - k) ▸ hd]
   have hbd := abs_sum_interval_discrepancy_le N (α := -X⁻¹) (β := X⁻¹) (by linarith) hlen
-    (fun x => ⟨le_rfl, by
+    (fun _ => ⟨le_rfl, by
       simp only [periodicIntervalIndicator]
       split_ifs with h1 h2
       · rfl
       · exact (h2 (h1.imp fun _ hk => ⟨hk.1.le, hk.2.le⟩)).elim
       · norm_num
       · rfl⟩) s ξ
-  have hlhs : |∑ m ∈ s, (periodicIntervalIndicator (Set.Ioo (-X⁻¹) X⁻¹) (ξ m) - (X⁻¹ - -X⁻¹))| =
-      2 * (s.card : ℝ) * X⁻¹ := by
-    rw [sum_congr rfl fun m hm => by rw [hzero m hm], sum_const, nsmul_eq_mul,
-      show (s.card : ℝ) * (0 - (X⁻¹ - -X⁻¹)) = -(2 * (s.card : ℝ) * X⁻¹) by ring, abs_neg,
-      abs_of_nonneg (by positivity)]
+  rw [sum_congr rfl fun m hm => by rw [hzero m hm], sum_const, nsmul_eq_mul,
+    show (s.card : ℝ) * (0 - (X⁻¹ - -X⁻¹)) = -(2 * (s.card : ℝ) * X⁻¹) by ring, abs_neg,
+    abs_of_nonneg (by positivity)] at hbd
   have hNinv : ((N : ℝ) + 1)⁻¹ ≤ X⁻¹ := inv_anti₀ hXpos (Nat.lt_floor_add_one X).le
   refine le_of_mul_le_mul_right ?_ hXinv
   have hrhs : 2 * (s.card : ℝ) * X⁻¹ ≤ (s.card : ℝ) * X⁻¹ + 6 * X⁻¹ *
         ∑ n ∈ Icc 1 N, ‖∑ m ∈ s, (Real.fourierChar ((n : ℝ) * ξ m) : ℂ)‖ := by
-    refine (hlhs ▸ hbd).trans ?_
-    rw [mul_add, ← mul_assoc, mul_comm ((N : ℝ) + 1)⁻¹ 2, mul_assoc, add_assoc]
-    refine add_le_add (by nlinarith [show (0 : ℝ) ≤ s.card from Nat.cast_nonneg _]) ?_
-    rw [← mul_add, mul_sum, ← sum_add_distrib, show (6 : ℝ) * X⁻¹ = 2 * (3 * X⁻¹) by ring,
-      mul_assoc, mul_sum (a := 3 * X⁻¹)]
-    refine mul_le_mul_of_nonneg_left (sum_le_sum fun n hn => ?_) two_pos.le
+    refine hbd.trans ?_
+    rw [mul_add, ← mul_assoc, mul_comm ((N : ℝ) + 1)⁻¹ 2, mul_assoc, add_assoc, ← mul_add,
+      mul_sum, ← sum_add_distrib, show (6 : ℝ) * X⁻¹ = 2 * (3 * X⁻¹) by ring, mul_assoc,
+      mul_sum (a := 3 * X⁻¹)]
+    refine add_le_add (by nlinarith [Nat.cast_nonneg (α := ℝ) s.card])
+      (mul_le_mul_of_nonneg_left (sum_le_sum fun n hn => ?_) two_pos.le)
     have hn1 : 1 ≤ n := (mem_Icc.mp hn).1
-    have hsin : |Real.sin (π * (n : ℝ) * (X⁻¹ - -X⁻¹))| / (π * (n : ℝ)) ≤ 2 * X⁻¹ := by
-      rw [div_le_iff₀ (by positivity : 0 < π * (n : ℝ))]
-      have habs : |Real.sin (π * (n : ℝ) * (X⁻¹ - -X⁻¹))| ≤ π * (n : ℝ) * (X⁻¹ - -X⁻¹) :=
-        Real.abs_sin_le_abs.trans_eq
-          (abs_of_nonneg (mul_nonneg (by positivity) (by linarith)))
-      linarith
-    have h2 := (mul_le_of_le_one_right (by positivity)
-      (vaalerJHat_le_one ((n : ℝ) / ((N : ℝ) + 1)))).trans hsin
+    have h2 : |Real.sin (π * (n : ℝ) * (X⁻¹ - -X⁻¹))| / (π * (n : ℝ)) *
+        vaalerJHat ((n : ℝ) / ((N : ℝ) + 1)) ≤ 2 * X⁻¹ :=
+      (mul_le_of_le_one_right (by positivity) (vaalerJHat_le_one _)).trans <|
+        (div_le_iff₀ (by positivity)).mpr <| Real.abs_sin_le_abs.trans <| by
+          rw [abs_of_nonneg (mul_nonneg (by positivity) (by linarith))]
+          linarith
     rw [← mul_assoc, ← add_mul]
-    exact mul_le_mul_of_nonneg_right
-      (by nlinarith [show (0 : ℝ) ≤ (n : ℝ) / ((N : ℝ) + 1) by positivity,
-        show (0 : ℝ) ≤ ((N : ℝ) + 1)⁻¹ by positivity]) (norm_nonneg _)
+    exact mul_le_mul_of_nonneg_right (by
+      nlinarith [(show (0 : ℝ) ≤ (n : ℝ) / ((N : ℝ) + 1) by positivity),
+        (show (0 : ℝ) ≤ ((N : ℝ) + 1)⁻¹ by positivity)]) (norm_nonneg _)
   linarith
 
 /-! ### Checked boundary and concrete witnesses -/

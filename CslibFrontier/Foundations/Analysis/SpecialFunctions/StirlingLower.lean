@@ -10,10 +10,7 @@ public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Gamma.Basic
 public import Mathlib.NumberTheory.LSeries.RiemannZeta
 import CslibFrontier.Tactic.RealLog
-import Mathlib.Analysis.PSeries
 import Mathlib.Analysis.Real.Pi.Bounds
-import Mathlib.Analysis.SpecialFunctions.Gamma.BohrMollerup
-import Mathlib.Analysis.SpecialFunctions.Log.Deriv
 import Mathlib.Analysis.SpecialFunctions.Stirling
 
 /-!
@@ -54,9 +51,6 @@ open Complex Filter Set
 private noncomputable def realStirlingRatio (x : ℝ) : ℝ :=
   Real.Gamma (x + 1) / (Real.sqrt (2 * π * x) * (x / Real.exp 1) ^ x)
 
-private lemma realStirlingRatio_pos {x : ℝ} (hx : 0 < x) : 0 < realStirlingRatio x :=
-  div_pos (Real.Gamma_pos_of_pos (by linarith)) (by positivity)
-
 private lemma log_realStirlingRatio {x : ℝ} (hx : 0 < x) :
     Real.log (realStirlingRatio x) =
       Real.log (Real.Gamma (x + 1)) - Real.log (2 * π) / 2 - (x + 1 / 2) * Real.log x + x := by
@@ -66,38 +60,30 @@ private lemma log_realStirlingRatio {x : ℝ} (hx : 0 < x) :
 private lemma log_realStirlingRatio_step_diff {x : ℝ} (hx : 1 ≤ x) :
     1 / (12 * x + 1) - 1 / (12 * (x + 1) + 1) ≤
       Real.log (realStirlingRatio x) - Real.log (realStirlingRatio (x + 1)) := by
-  have hx0 : 0 < x := by linarith
   have hx1 : 0 < x + 1 := by linarith
-  rw [log_realStirlingRatio hx0, log_realStirlingRatio hx1,
-    Real.Gamma_add_one hx1.ne', Real.log_mul hx1.ne' (Real.Gamma_pos_of_pos hx1).ne']
-  have hlog_eq : Real.log (Real.Gamma (x + 1)) - Real.log (2 * π) / 2 - (x + 1 / 2) * Real.log x +
-      x - (Real.log (x + 1) + Real.log (Real.Gamma (x + 1)) - Real.log (2 * π) / 2 -
+  have hΓ : 0 < Real.Gamma (x + 1) := Real.Gamma_pos_of_pos hx1
+  rw [log_realStirlingRatio (by linarith), log_realStirlingRatio hx1, Real.Gamma_add_one hx1.ne',
+    show Real.log (Real.Gamma (x + 1)) - Real.log (2 * π) / 2 - (x + 1 / 2) * Real.log x + x -
+      (Real.log ((x + 1) * Real.Gamma (x + 1)) - Real.log (2 * π) / 2 -
         (x + 1 + 1 / 2) * Real.log (x + 1) + (x + 1)) =
-      (x + 1 / 2) * Real.log ((x + 1) / x) - 1 := by real_log
-  rw [hlog_eq]
+      (x + 1 / 2) * Real.log ((x + 1) / x) - 1 by real_log]
   let u : ℝ := 1 / (2 * x + 1)
-  have hu0 : 0 ≤ u := by positivity
-  have hu1 : u < 1 := (div_lt_one (by linarith)).mpr (by linarith)
   have hlog_u : 2 * u + 2 / 3 * u ^ 3 ≤ Real.log ((x + 1) / x) := by
-    have h := Real.sum_range_le_log_div hu0 hu1 2
-    have hratio : (1 + u) / (1 - u) = (x + 1) / x := by
-      dsimp [u]
-      field_simp
-      ring
-    simp only [Finset.sum_range_succ, Finset.sum_range_zero, zero_add, hratio] at h
-    norm_num at h
-    linarith
+    have h := Real.sum_range_le_log_div (by positivity)
+      ((div_lt_one (by linarith)).mpr (by linarith) : u < 1) 2
+    rw [show (1 + u) / (1 - u) = (x + 1) / x by dsimp [u]; field_simp; ring] at h
+    norm_num [Finset.sum_range_succ] at h
+    dsimp only [u]
+    linarith [one_div (2 * x + 1),
+      show (1 / (2 * x + 1)) ^ 3 = ((2 * x + 1) ^ 3)⁻¹ by rw [one_div, inv_pow]]
   have hstep1 : 1 / (3 * (2 * x + 1) ^ 2) ≤ (x + 1 / 2) * Real.log ((x + 1) / x) - 1 := by
-    have hmul := mul_le_mul_of_nonneg_left hlog_u (by positivity : 0 ≤ x + 1 / 2)
-    have hsimp : (x + 1 / 2) * (2 * u + 2 / 3 * u ^ 3) = 1 + 1 / (3 * (2 * x + 1) ^ 2) := by
+    have : (x + 1 / 2) * (2 * u + 2 / 3 * u ^ 3) = 1 + 1 / (3 * (2 * x + 1) ^ 2) := by
       dsimp [u]
       field_simp
-    linarith
-  have hstep2 : 1 / (12 * x + 1) - 1 / (12 * (x + 1) + 1) ≤ 1 / (3 * (2 * x + 1) ^ 2) := by
-    rw [div_sub_div _ _ (by linarith) (by linarith),
-      div_le_div_iff₀ (by positivity) (by positivity)]
-    nlinarith only [hx]
-  exact hstep2.trans hstep1
+    linarith [mul_le_mul_of_nonneg_left hlog_u (by positivity : 0 ≤ x + 1 / 2)]
+  refine le_trans ?_ hstep1
+  rw [div_sub_div _ _ (by linarith) (by linarith), div_le_div_iff₀ (by positivity) (by positivity)]
+  nlinarith only [hx]
 
 private lemma log_realStirlingRatio_tail_ge {x : ℝ} (hx : 1 ≤ x) (N : ℕ) (hN : 2 ≤ N) :
     -(2 : ℝ) / ((⌊x⌋₊ + N : ℕ) : ℝ) ≤ Real.log (realStirlingRatio (x + N)) := by
@@ -105,87 +91,62 @@ private lemma log_realStirlingRatio_tail_ge {x : ℝ} (hx : 1 ≤ x) (N : ℕ) (
   let r : ℝ := x - (⌊x⌋₊ : ℝ)
   have hr0 : 0 ≤ r := sub_nonneg.mpr (Nat.floor_le (by linarith))
   have hr1 : r < 1 := sub_lt_iff_lt_add'.mpr (Nat.lt_floor_add_one x)
-  have hM_pos : (0 : ℝ) < (M : ℝ) := Nat.cast_pos.mpr (by omega)
-  have hy_eq : x + N = (M : ℝ) + r := by
-    dsimp [M, r]
-    push_cast
+  have hM_pos : (0 : ℝ) < M := Nat.cast_pos.mpr (by omega)
+  have hy_eq : x + N = M + r := by
+    simp only [M, r, Nat.cast_add]
     ring
-  have hy_pos : 0 < x + N := by linarith
-  have hM_log_nn : 0 ≤ Real.log (realStirlingRatio M) := by
-    refine Real.log_nonneg ?_
-    rw [realStirlingRatio, one_le_div (by positivity), Real.Gamma_nat_eq_factorial,
-      Real.rpow_natCast]
-    exact Stirling.le_factorial_stirling M
-  have hGamma_ge : Real.log (Real.Gamma (M + 1)) + r * Real.log (M : ℝ) ≤
-      Real.log (Real.Gamma (x + N + 1)) := by
-    rw [hy_eq]
-    rcases hr0.eq_or_lt with hr_zero | hr_pos
-    · rw [← hr_zero]; simp
-    · have hfeq : ∀ {y : ℝ}, 0 < y → (Real.log ∘ Real.Gamma) (y + 1) =
-          (Real.log ∘ Real.Gamma) y + Real.log y := fun {y} hy => by
-        simp only [Function.comp_apply, Real.Gamma_add_one hy.ne',
-          Real.log_mul hy.ne' (Real.Gamma_pos_of_pos hy).ne']
-        ring
-      have hconv := Real.BohrMollerup.f_add_nat_ge Real.convexOn_log_Gamma hfeq
+  have hM_log_nn : 0 ≤ Real.log (realStirlingRatio M) := Real.log_nonneg <|
+    (one_le_div (by positivity)).mpr <| by
+      simpa [Real.Gamma_nat_eq_factorial] using Stirling.le_factorial_stirling M
+  have hΓ_ge : Real.log (Real.Gamma (M + 1)) + r * Real.log M ≤ Real.log (Real.Gamma (M + r + 1)) :=
+    hr0.eq_or_lt.elim (fun h => by simp [← h]) fun hr_pos => by
+      simpa only [Function.comp_apply, Nat.cast_add, Nat.cast_one, add_sub_cancel_right,
+        add_right_comm] using Real.BohrMollerup.f_add_nat_ge Real.convexOn_log_Gamma
+        (fun {y} hy => by
+          simp only [Function.comp_apply, Real.Gamma_add_one hy.ne',
+            Real.log_mul hy.ne' (Real.Gamma_pos_of_pos hy).ne', add_comm])
         (by omega : 2 ≤ M + 1) hr_pos
-      simp only [Function.comp_apply, Nat.cast_add, Nat.cast_one, add_sub_cancel_right] at hconv
-      simpa only [add_right_comm] using hconv
-  have hlog_div : Real.log ((x + N) / M) ≤ r / M := by
-    have h1 := Real.log_le_sub_one_of_pos (by positivity : 0 < (x + N) / M)
-    have h2 : (x + N) / M - 1 = r / M := by
-      rw [hy_eq]
-      field_simp
-      ring
-    linarith
-  have hdiff : Real.log (realStirlingRatio (x + N)) - Real.log (realStirlingRatio M) ≥
-      r - (x + N + 1 / 2) * Real.log ((x + N) / M) := by
-    rw [log_realStirlingRatio hy_pos, log_realStirlingRatio hM_pos,
-      Real.log_div hy_pos.ne' hM_pos.ne', hy_eq]
-    rw [hy_eq] at hGamma_ge
-    linear_combination hGamma_ge
-  have hmul : (x + N + 1 / 2) * Real.log ((x + N) / M) ≤ (x + N + 1 / 2) * (r / M) :=
-    mul_le_mul_of_nonneg_left hlog_div (by positivity)
-  have hrem : r - (x + N + 1 / 2) * (r / M) = -(r * (r + 1 / 2)) / M := by
-    rw [hy_eq]
-    field_simp
-    ring
-  have hdiv : -(2 : ℝ) / M ≤ -(r * (r + 1 / 2)) / M :=
-    div_le_div_of_nonneg_right (by nlinarith only [hr0, hr1]) hM_pos.le
-  linarith only [hM_log_nn, hdiff, hmul, hrem, hdiv]
+  have hmul := mul_le_mul_of_nonneg_left
+    ((Real.log_le_sub_one_of_pos (by positivity : 0 < (x + N) / M)).trans_eq
+      (by rw [hy_eq, add_div, div_self hM_pos.ne', add_sub_cancel_left]))
+    (by positivity : 0 ≤ x + N + 1 / 2)
+  have hrem : 0 ≤ r - (M + r + 1 / 2) * (r / M) + 2 / M :=
+    nonneg_of_mul_nonneg_right (by
+      rw [mul_add, mul_sub, mul_div_cancel₀ _ hM_pos.ne', mul_left_comm,
+        mul_div_cancel₀ _ hM_pos.ne']
+      nlinarith only [hr0, hr1]) hM_pos
+  change -(2 : ℝ) / M ≤ _
+  rw [neg_div, log_realStirlingRatio (by linarith), hy_eq]
+  rw [log_realStirlingRatio hM_pos] at hM_log_nn
+  rw [Real.log_div (by linarith) hM_pos.ne', hy_eq] at hmul
+  linarith only [hM_log_nn, hΓ_ge, hmul, hrem,
+    show ((M : ℝ) + r + 1 / 2) * (Real.log ((M : ℝ) + r) - Real.log (M : ℝ)) =
+      ((M : ℝ) + r + 1 / 2) * Real.log ((M : ℝ) + r) - ((M : ℝ) + 1 / 2) * Real.log (M : ℝ) -
+        r * Real.log (M : ℝ) by ring]
 
 /-- Continuous Stirling lower bound: for all real `x ≥ 1`,
 `√(2π x) * (x / e)^x * exp(1 / (12x + 1)) ≤ Γ(x + 1)`. -/
 theorem real_Gamma_stirling_lower {x : ℝ} (hx : 1 ≤ x) :
     Real.sqrt (2 * π * x) * (x / Real.exp 1) ^ x * Real.exp (1 / (12 * x + 1)) ≤
       Real.Gamma (x + 1) := by
-  have hx0 : 0 < x := by linarith
   suffices hlog : 1 / (12 * x + 1) ≤ Real.log (realStirlingRatio x) by
-    have hexp := (Real.le_log_iff_exp_le (realStirlingRatio_pos hx0)).mp hlog
-    rw [realStirlingRatio, le_div_iff₀ (by positivity)] at hexp
-    linarith
-  have hanti : Antitone (fun N : ℕ =>
-      Real.log (realStirlingRatio (x + N)) - 1 / (12 * (x + N) + 1)) :=
+    have hΓ : 0 < Real.Gamma (x + 1) := Real.Gamma_pos_of_pos (by linarith)
+    real_log [realStirlingRatio, hlog]
+  have ha : Antitone (fun N : ℕ => Real.log (realStirlingRatio (x + N)) - 1 / (12 * (x + N) + 1)) :=
     antitone_nat_of_succ_le fun N => by
-      have hstep := log_realStirlingRatio_step_diff (x := x + N) (by linarith)
       rw [Nat.cast_succ, ← add_assoc]
-      linarith
+      linarith [log_realStirlingRatio_step_diff (x := x + N) (by linarith)]
   have htend : Tendsto (fun N : ℕ => -(2 : ℝ) / ((⌊x⌋₊ + N : ℕ) : ℝ) - 1 / (12 * (x + N) + 1))
       atTop (𝓝 0) := by
-    have h1 : Tendsto (fun N : ℕ => -(2 : ℝ) / ((⌊x⌋₊ + N : ℕ) : ℝ)) atTop (𝓝 0) :=
-      tendsto_const_nhds.div_atTop <| tendsto_natCast_atTop_atTop.comp
-        ((tendsto_add_atTop_nat ⌊x⌋₊).congr fun _ => add_comm _ _)
-    have h2 : Tendsto (fun N : ℕ => 1 / (12 * (x + (N : ℝ)) + 1)) atTop (𝓝 0) :=
-      tendsto_const_nhds.div_atTop <|
+    simpa only [sub_zero, Function.comp_def] using
+      (tendsto_const_nhds.div_atTop <| tendsto_natCast_atTop_atTop.comp
+        ((tendsto_add_atTop_nat ⌊x⌋₊).congr fun _ => add_comm _ _)).sub
+      (tendsto_const_nhds.div_atTop <|
         (((tendsto_const_nhds.add_atTop tendsto_natCast_atTop_atTop).const_mul_atTop
-          (by positivity : (0 : ℝ) < 12)).atTop_add tendsto_const_nhds)
-    simpa only [sub_zero] using h1.sub h2
-  have hle_event : ∀ᶠ N : ℕ in atTop,
-      -(2 : ℝ) / ((⌊x⌋₊ + N : ℕ) : ℝ) - 1 / (12 * (x + N) + 1) ≤
-        Real.log (realStirlingRatio x) - 1 / (12 * x + 1) :=
-    eventually_atTop.mpr ⟨2, fun N hN =>
-      (sub_le_sub_right (log_realStirlingRatio_tail_ge hx N hN) _).trans
-        (by simpa only [Nat.cast_zero, add_zero] using hanti (Nat.zero_le N))⟩
-  linarith [le_of_tendsto htend hle_event]
+          (by positivity : (0 : ℝ) < 12)).atTop_add tendsto_const_nhds))
+  linarith [le_of_tendsto htend <| eventually_atTop.mpr ⟨2, fun N hN =>
+    (sub_le_sub_right (log_realStirlingRatio_tail_ge hx N hN) _).trans
+      (by simpa only [Nat.cast_zero, add_zero] using ha (Nat.zero_le N))⟩]
 
 /-! ### 2. Lower Bound on `ζ(1 + p) * (2 - 2^{-p}) * Γ(p + 1) / π` -/
 
@@ -207,29 +168,21 @@ private lemma riemannZeta_re_of_one_lt {s : ℝ} (hs : 1 < s) :
 private lemma riemannZeta_re_mul_two_sub_rpow {p : ℝ} (hp : 0 < p) :
     (riemannZeta ((1 + p : ℝ) : ℂ)).re * (2 - (2 : ℝ) ^ (-p)) =
       2 * ∑' k : ℕ, (2 * (k : ℝ) + 1) ^ (-(1 + p)) := by
-  have h1p : 1 < 1 + p := by linarith
-  rw [riemannZeta_re_of_one_lt h1p]
+  rw [riemannZeta_re_of_one_lt (by linarith)]
   let f : ℕ → ℝ := fun n => ((n : ℝ) + 1) ^ (-(1 + p))
-  have hf : Summable f := summable_nat_add_one_rpow_neg h1p
-  have he : Summable (fun k => f (2 * k)) := hf.comp_injective fun _ _ h => by omega
-  have ho : Summable (fun k => f (2 * k + 1)) := hf.comp_injective fun _ _ h => by omega
-  have hsplit := tsum_even_add_odd he ho
-  have hodd_terms : (∑' k : ℕ, f (2 * k + 1)) = (2 : ℝ) ^ (-(1 + p)) * ∑' k : ℕ, f k := by
+  have hf : Summable f := summable_nat_add_one_rpow_neg (by linarith)
+  have hsplit := tsum_even_add_odd
+    (hf.comp_injective fun _ _ h => by omega) (hf.comp_injective fun _ _ h => by omega)
+  have hodd : ∑' k : ℕ, f (2 * k + 1) = (2 : ℝ) ^ (-(1 + p)) * ∑' k : ℕ, f k := by
     rw [← tsum_mul_left]
     refine tsum_congr fun k => ?_
     dsimp [f]
     rw [show (((2 * k + 1 : ℕ) : ℝ) + 1) = 2 * ((k : ℝ) + 1) by push_cast; ring,
       Real.mul_rpow (by positivity) (by positivity)]
   have h2pow : (2 : ℝ) * (2 : ℝ) ^ (-(1 + p)) = (2 : ℝ) ^ (-p) := by real_log
-  have heven_eq : (∑' k : ℕ, f (2 * k)) = ∑' k : ℕ, (2 * (k : ℝ) + 1) ^ (-(1 + p)) := by
-    refine tsum_congr fun k => ?_
-    simp only [f, Nat.cast_mul, Nat.cast_ofNat]
-  rw [hodd_terms, heven_eq] at hsplit
-  have hsub : (∑' n : ℕ, f n) - (2 : ℝ) ^ (-(1 + p)) * ∑' n : ℕ, f n =
-      ∑' k : ℕ, (2 * (k : ℝ) + 1) ^ (-(1 + p)) := sub_eq_of_eq_add hsplit.symm
-  change (∑' n : ℕ, f n) * (2 - (2 : ℝ) ^ (-p)) = _
-  rw [← h2pow, ← hsub]
-  ring
+  rw [hodd] at hsplit
+  simp only [f, Nat.cast_mul, Nat.cast_ofNat] at hsplit
+  linear_combination -2 * hsplit + (∑' n : ℕ, ((n : ℝ) + 1) ^ (-(1 + p))) * h2pow
 
 private lemma zeta_gamma_factor_ge_one_of_sq {p : ℝ} (hp : 1 ≤ p)
     (hZ_nn : 0 ≤ (riemannZeta ((1 + p : ℝ) : ℂ)).re * (2 - (2 : ℝ) ^ (-p)))
@@ -239,20 +192,15 @@ private lemma zeta_gamma_factor_ge_one_of_sq {p : ℝ} (hp : 1 ≤ p)
       (riemannZeta ((1 + p : ℝ) : ℂ)).re * (2 - (2 : ℝ) ^ (-p)) * Real.Gamma (p + 1) / π := by
   set Z := (riemannZeta ((1 + p : ℝ) : ℂ)).re * (2 - (2 : ℝ) ^ (-p))
   set E := Real.exp (1 / (12 * p + 1))
-  have h2pi_le : 2 * π ≤ Z * Real.sqrt (2 * π * p) * E := by
+  have h2pi : 2 * π ≤ Z * Real.sqrt (2 * π * p) * E := by
     have hsq' : (2 * π) ^ 2 ≤ (Z * Real.sqrt (2 * π * p) * E) ^ 2 := by
       simp only [mul_pow, Real.sq_sqrt (by positivity : 0 ≤ 2 * π * p)]
       nlinarith only [hsq, Real.pi_pos]
-    have hnn : 0 ≤ Z * Real.sqrt (2 * π * p) * E := by positivity
-    nlinarith only [hsq', hnn, Real.pi_pos]
+    nlinarith only [hsq', show 0 ≤ Z * Real.sqrt (2 * π * p) * E by positivity, Real.pi_pos]
   rw [le_div_iff₀ Real.pi_pos]
-  calc 2 * (p / Real.exp 1) ^ p * π
-      = (2 * π) * (p / Real.exp 1) ^ p := by ring
-    _ ≤ (Z * Real.sqrt (2 * π * p) * E) * (p / Real.exp 1) ^ p := by gcongr
-    _ = Z * (Real.sqrt (2 * π * p) * (p / Real.exp 1) ^ p * E) := by ring
-    _ ≤ Z * Real.Gamma (p + 1) := by
-      gcongr
-      exact real_Gamma_stirling_lower hp
+  have h1 := mul_le_mul_of_nonneg_right h2pi (by positivity : 0 ≤ (p / Real.exp 1) ^ p)
+  have h2 := mul_le_mul_of_nonneg_left (real_Gamma_stirling_lower hp) hZ_nn
+  linarith
 
 /-- For every real `p ≥ 1`,
 `2 * (p / e)^p ≤ Re(ζ(1 + p)) * (2 - 2^{-p}) * Γ(p + 1) / π`. -/
@@ -261,85 +209,56 @@ theorem zeta_gamma_factor_ge_one {p : ℝ} (hp : 1 ≤ p) :
       (riemannZeta ((1 + p : ℝ) : ℂ)).re * (2 - 2 ^ (-p)) * Real.Gamma (p + 1) / π := by
   set Z := (riemannZeta ((1 + p : ℝ) : ℂ)).re * (2 - (2 : ℝ) ^ (-p))
   set E := Real.exp (1 / (12 * p + 1))
-  have h1p : 1 < 1 + p := by linarith
   have hZ_eq : Z = 2 * ∑' k : ℕ, (2 * (k : ℝ) + 1) ^ (-(1 + p)) :=
     riemannZeta_re_mul_two_sub_rpow (by linarith)
   have hsumm_odd : Summable (fun k : ℕ => (2 * (k : ℝ) + 1) ^ (-(1 + p))) := by
     simpa only [Function.comp_def, Nat.cast_mul, Nat.cast_ofNat] using
-      (summable_nat_add_one_rpow_neg h1p).comp_injective (mul_right_injective₀ two_ne_zero)
-  have hodd_nn : ∀ k : ℕ, 0 ≤ (2 * (k : ℝ) + 1) ^ (-(1 + p)) := fun _ => by positivity
+      (summable_nat_add_one_rpow_neg (by linarith : 1 < 1 + p)).comp_injective
+        (mul_right_injective₀ two_ne_zero)
   have hZ_ge2 : 2 ≤ Z := by
-    have h0 := hsumm_odd.le_tsum 0 (fun k _ => hodd_nn k)
-    simp only [Nat.cast_zero, mul_zero, zero_add, Real.one_rpow] at h0
+    have h0 := hsumm_odd.le_tsum 0 fun _ _ => by positivity
+    conv_lhs at h0 => norm_num
     linarith only [hZ_eq, h0]
-  refine zeta_gamma_factor_ge_one_of_sq hp (by linarith only [hZ_ge2]) ?_
-  refine (show 2 * π ≤ 2 * (3.1416 : ℝ) by linarith only [Real.pi_lt_d4]).trans ?_
+  refine zeta_gamma_factor_ge_one_of_sq hp (by linarith only [hZ_ge2])
+    ((show 2 * π ≤ 2 * (3.1416 : ℝ) by linarith only [Real.pi_lt_d4]).trans ?_)
   by_cases h11 : p ≤ 11 / 7
   · set t : ℝ := p - 1
     have ht0 : 0 ≤ t := by linarith only [hp]
     have ht1 : t ≤ 4 / 7 := by linarith only [h11]
-    have hsum4 : 2 * (1 + (3 : ℝ) ^ (-(1 + p)) + (5 : ℝ) ^ (-(1 + p)) + (7 : ℝ) ^ (-(1 + p))) ≤
-        Z := by
-      have h := hsumm_odd.sum_le_tsum (Finset.range 4) (fun k _ => hodd_nn k)
-      simp only [Finset.sum_range_succ, Finset.sum_range_zero, zero_add, Nat.cast_zero,
-        Nat.cast_one, Nat.cast_ofNat, mul_zero, mul_one, Real.one_rpow] at h
-      rw [show (2 : ℝ) + 1 = 3 by norm_num, show (2 : ℝ) * 2 + 1 = 5 by norm_num,
-        show (2 : ℝ) * 3 + 1 = 7 by norm_num] at h
+    have h4 : 2 * (1 + (3 : ℝ) ^ (-(1 + p)) + (5 : ℝ) ^ (-(1 + p)) + (7 : ℝ) ^ (-(1 + p))) ≤ Z := by
+      have h := hsumm_odd.sum_le_tsum (Finset.range 4) fun _ _ => by positivity
+      conv_lhs at h => simp only [Finset.sum_range_succ, Finset.sum_range_zero, zero_add]; norm_num
+      rw [show (-p + -1 : ℝ) = -(1 + p) by ring] at h
       linarith only [hZ_eq, h]
     have h7_exp : (7 : ℝ) ≤ Real.exp 2 := by
-      have h := Real.sum_le_exp_of_nonneg (by positivity : (0 : ℝ) ≤ 2) 5
-      simp only [Finset.sum_range_succ, Finset.sum_range_zero, zero_add, Nat.factorial] at h
-      norm_num at h
+      have h := Real.sum_le_exp_of_nonneg zero_le_two 5
+      norm_num [Finset.sum_range_succ, Nat.factorial] at h
       exact h
-    have hrpow_lb : ∀ {a : ℝ}, 0 < a → a ≤ 7 → (1 - 2 * t) / a ^ 2 ≤ a ^ (-(1 + p)) := by
-      intro a ha ha7
-      have hlog : Real.log a ≤ 2 := by real_log [ha7, h7_exp]
-      have h1 : 1 - 2 * t ≤ a ^ (-t) := by
-        have hlt : Real.log a * t ≤ 2 * t := mul_le_mul_of_nonneg_right hlog ht0
-        calc 1 - 2 * t ≤ -(Real.log a * t) + 1 := by linarith only [hlt]
-          _ ≤ Real.exp (-(Real.log a * t)) := Real.add_one_le_exp _
-          _ = a ^ (-t) := by real_log
-      have hsplit : a ^ (-(1 + p)) = a ^ (-t) / a ^ 2 := by real_log [t]
-      rw [hsplit]
-      exact div_le_div_of_nonneg_right h1 (by positivity)
+    have hrpow_lb {a : ℝ} (ha : 0 < a) (ha7 : a ≤ 7) : (1 - 2 * t) / a ^ 2 ≤ a ^ (-(1 + p)) := by
+      have hl : Real.log a ≤ 2 := by real_log [ha7, h7_exp]
+      rw [show a ^ (-(1 + p)) = Real.exp (-(Real.log a * t)) / a ^ 2 by real_log [t]]
+      exact div_le_div_of_nonneg_right
+        (by nlinarith [Real.add_one_le_exp (-(Real.log a * t)), mul_le_mul_of_nonneg_right hl ht0])
+        (by positivity)
     have hZ_lin : 2 * (1 + (1 / 9 + 1 / 25 + 1 / 49) * (1 - 2 * t)) ≤ Z := by
-      have h3 := hrpow_lb (a := 3) (by positivity) (by norm_num)
-      have h5 := hrpow_lb (a := 5) (by positivity) (by norm_num)
-      have h7 := hrpow_lb (a := 7) (by positivity) le_rfl
-      linarith only [hsum4, h3, h5, h7]
+      linarith only [h4, hrpow_lb (a := 3) (by positivity) (by norm_num),
+        hrpow_lb (a := 5) (by positivity) (by norm_num), hrpow_lb (a := 7) (by positivity) le_rfl]
     have hE_lin : (182 - 12 * t) / 169 ≤ E := by
-      have hfrac : (13 - 12 * t) / 169 ≤ 1 / (12 * p + 1) := by
-        rw [div_le_div_iff₀ (by positivity) (by linarith only [hp])]
-        have hid : (13 - 12 * t) * (12 * p + 1) = 169 - 144 * t ^ 2 := by
-          dsimp [t]
-          ring
-        linarith only [hid, sq_nonneg t]
-      linarith only [hfrac, Real.add_one_le_exp (1 / (12 * p + 1))]
-    have hZE : 63 / 25 - 91 / 100 * t ≤ Z * E := by
-      have hpoly : 63 / 25 - 91 / 100 * t ≤
-          2 * (1 + (1 / 9 + 1 / 25 + 1 / 49) * (1 - 2 * t)) * ((182 - 12 * t) / 169) := by
-        nlinarith only [ht0, sq_nonneg t]
-      exact hpoly.trans
+      linarith only [Real.add_one_le_exp (1 / (12 * p + 1)),
+        ((div_le_div_iff₀ (by positivity) (by linarith only [hp])).mpr
+          (by dsimp [t]; nlinarith [sq_nonneg (p - 1)]) : (13 - 12 * t) / 169 ≤ 1 / (12 * p + 1))]
+    have hZE : 63 / 25 - 91 / 100 * t ≤ Z * E :=
+      (by nlinarith only [ht0, sq_nonneg t] : _ ≤ _).trans
         (mul_le_mul hZ_lin hE_lin (by linarith only [ht1]) (by linarith only [hZ_ge2]))
     have hcub : 2 * (3.1416 : ℝ) ≤ p * (63 / 25 - 91 / 100 * t) ^ 2 := by
       have hrem : 0 ≤ t * (4 / 7 - t) *
           (2 * (63 / 25) * (91 / 100) - (91 / 100) ^ 2 * (11 / 7 + t)) :=
         mul_nonneg (mul_nonneg ht0 (by linarith only [ht1])) (by linarith only [ht1])
-      have hid : p * (63 / 25 - 91 / 100 * t) ^ 2 =
-          (1 - 7 / 4 * t) * (63 / 25) ^ 2 + (7 / 4 * t) * (44 / 7) +
-            t * (4 / 7 - t) *
-              (2 * (63 / 25) * (91 / 100) - (91 / 100) ^ 2 * (11 / 7 + t)) := by
-        dsimp [t]
-        ring
-      linarith only [ht0, ht1, hrem, hid]
+      nlinarith only [ht0, ht1, hrem, show p = 1 + t by ring]
     exact hcub.trans (mul_le_mul_of_nonneg_left
       (pow_le_pow_left₀ (by linarith only [ht1]) hZE 2) (by linarith only [hp]))
-  · have hZE : 2 ≤ Z * E :=
-      (mul_one (2 : ℝ)).symm.le.trans (mul_le_mul hZ_ge2
-        (Real.one_le_exp (by positivity)) zero_le_one (by linarith only [hZ_ge2]))
-    have hsq : 4 ≤ (Z * E) ^ 2 :=
-      (by norm_num : (4 : ℝ) = 2 ^ 2).le.trans (pow_le_pow_left₀ zero_le_two hZE 2)
-    exact (by norm_num : 2 * (3.1416 : ℝ) ≤ 11 / 7 * 4).trans
-      (mul_le_mul (le_of_not_ge h11) hsq (by positivity) (by linarith only [hp]))
+  · nlinarith [Real.one_le_exp (by positivity : (0 : ℝ) ≤ 1 / (12 * p + 1)),
+      sq_nonneg (Z * E - 2), show 2 ≤ Z * E by
+        nlinarith [Real.one_le_exp (by positivity : (0 : ℝ) ≤ 1 / (12 * p + 1))]]
 
 end Cslib.Analysis.SpecialFunctions

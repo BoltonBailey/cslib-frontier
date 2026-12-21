@@ -85,98 +85,61 @@ private lemma regularizedHGFunCoeff_zero_singleton_ofReal (u : ℝ) (n : ℕ) :
       (((n ! * Real.Gamma (u + n))⁻¹ : ℝ) : ℂ) := by
   simp [Complex.regularizedHGFunCoeff, ← Complex.Gamma_ofReal]
 
-private lemma regularizedHGFun_zero_singleton_eq (u x : ℝ) :
-    Complex.regularizedHGFun 0 {(u : ℂ)} (x : ℂ) =
-      ((∑' n : ℕ, x ^ n / (n ! * Real.Gamma (u + n)) : ℝ) : ℂ) := by
+private lemma regularizedHGFun_neg_half_sq_eq (ν x : ℝ) :
+    Complex.regularizedHGFun 0 {(ν : ℂ) + 1} (-((x : ℂ) / 2) ^ 2) =
+      ((∑' n : ℕ, (-1) ^ n * ((x / 2) ^ 2) ^ n / (n ! * Real.Gamma (ν + 1 + n)) : ℝ) : ℂ) := by
   rw [Complex.regularizedHGFun, Complex.regularizedHGFunSeries,
     ← FormalMultilinearSeries.ofScalarsSum, FormalMultilinearSeries.ofScalars_sum_eq,
     Complex.ofReal_tsum]
   refine tsum_congr fun n => ?_
-  rw [smul_eq_mul, regularizedHGFunCoeff_zero_singleton_ofReal, ← Complex.ofReal_pow,
-    ← Complex.ofReal_mul, mul_comm, div_eq_mul_inv]
-
-private lemma regularizedHGFun_zero_singleton_im_zero (u x : ℝ) :
-    (Complex.regularizedHGFun 0 {(u : ℂ)} (x : ℂ)).im = 0 := by
-  rw [regularizedHGFun_zero_singleton_eq, Complex.ofReal_im]
-
-private lemma regularizedHGFun_zero_singleton_re_eq_tsum (u x : ℝ) :
-    (Complex.regularizedHGFun 0 {(u : ℂ)} (x : ℂ)).re =
-      ∑' n : ℕ, x ^ n / (n ! * Real.Gamma (u + n)) := by
-  rw [regularizedHGFun_zero_singleton_eq, Complex.ofReal_re]
-
-private lemma regularizedHGFun_neg_half_sq_im_zero (ν x : ℝ) :
-    (Complex.regularizedHGFun 0 {(ν : ℂ) + 1} (-((x : ℂ) / 2) ^ 2)).im = 0 := by
-  have harg : -((x : ℂ) / 2) ^ 2 = (((-((x / 2) ^ 2) : ℝ) : ℂ)) := by push_cast; ring
-  have hparam : (ν : ℂ) + 1 = ((ν + 1 : ℝ) : ℂ) := by push_cast; rfl
-  rw [harg, hparam]
-  exact regularizedHGFun_zero_singleton_im_zero (ν + 1) (-((x / 2) ^ 2))
-
-private lemma regularizedHGFun_neg_half_sq_re_eq_tsum (ν a : ℝ) :
-    (Complex.regularizedHGFun 0 {(ν : ℂ) + 1} (-((a : ℂ) / 2) ^ 2)).re =
-      ∑' n : ℕ, (-1) ^ n * ((a / 2) ^ 2) ^ n / (n ! * Real.Gamma (ν + 1 + n)) := by
-  have harg : -((a : ℂ) / 2) ^ 2 = (((-((a / 2) ^ 2) : ℝ) : ℂ)) := by push_cast; ring
-  have hparam : (ν : ℂ) + 1 = ((ν + 1 : ℝ) : ℂ) := by push_cast; rfl
-  rw [harg, hparam, regularizedHGFun_zero_singleton_re_eq_tsum]
-  refine tsum_congr fun n => ?_
-  rw [show (-((a / 2) ^ 2)) ^ n = (-1) ^ n * ((a / 2) ^ 2) ^ n from neg_pow _ _]
+  rw [smul_eq_mul, show (-((x : ℂ) / 2) ^ 2) = (((-((x / 2) ^ 2) : ℝ) : ℂ)) by push_cast; ring,
+    show (ν : ℂ) + 1 = ((ν + 1 : ℝ) : ℂ) by push_cast; rfl,
+    regularizedHGFunCoeff_zero_singleton_ofReal, ← Complex.ofReal_pow, ← Complex.ofReal_mul,
+    mul_comm, ← div_eq_mul_inv, neg_pow]
 
 /-- Summability of the real power series underlying `besselJReal ν x`. -/
 lemma summable_besselJReal_series (ν x : ℝ) :
     Summable fun n : ℕ => (-1) ^ n * ((x / 2) ^ 2) ^ n / (n ! * Real.Gamma (ν + 1 + n)) := by
-  have hsum := Complex.summable_pow_mul_regularizedHGFunCoeff_zero
-    (b := {((ν + 1 : ℝ) : ℂ)}) (-((x : ℂ) / 2) ^ 2)
-  have hre := Complex.reCLM.summable hsum
-  refine hre.congr fun n => ?_
-  have hneg : (-((x : ℂ) / 2) ^ 2) = (((-((x / 2) ^ 2) : ℝ) : ℂ)) := by push_cast; ring
-  rw [Complex.reCLM_apply, hneg, regularizedHGFunCoeff_zero_singleton_ofReal,
-    ← Complex.ofReal_pow, ← Complex.ofReal_mul, Complex.ofReal_re, neg_pow]
+  refine (Complex.reCLM.summable <| Complex.summable_pow_mul_regularizedHGFunCoeff_zero
+    (b := {((ν + 1 : ℝ) : ℂ)}) (-((x : ℂ) / 2) ^ 2)).congr fun n => ?_
+  rw [Complex.reCLM_apply, show (-((x : ℂ) / 2) ^ 2) = (((-((x / 2) ^ 2) : ℝ) : ℂ)) by
+    push_cast; ring, regularizedHGFunCoeff_zero_singleton_ofReal, ← Complex.ofReal_pow,
+    ← Complex.ofReal_mul, Complex.ofReal_re, neg_pow]
   ring
 
 /-- For `0 ≤ x`, `Complex.besselJ ν x` is real and equals `(besselJReal ν x : ℂ)`. -/
 theorem ofReal_besselJReal {ν x : ℝ} (hx : 0 ≤ x) :
     (besselJReal ν x : ℂ) = Complex.besselJ ν x := by
-  rw [besselJReal, Complex.besselJ_def]
-  have h1 : (((x : ℂ) / 2) ^ (ν : ℂ)).im = 0 := by
-    rw [show (x : ℂ) / 2 = (((x / 2 : ℝ) : ℂ)) by push_cast; rfl,
-      ← Complex.ofReal_cpow (by positivity), Complex.ofReal_im]
-  have h2 := regularizedHGFun_neg_half_sq_im_zero ν x
-  apply Complex.ext
-  · rfl
-  · simp only [Complex.ofReal_im, Complex.mul_im]
-    rw [h1, h2]
-    ring
+  rw [besselJReal, Complex.besselJ, regularizedHGFun_neg_half_sq_eq,
+    show ((x : ℂ) / 2) ^ (ν : ℂ) = (((x / 2) ^ ν : ℝ) : ℂ) by
+      rw [show (x : ℂ) / 2 = (((x / 2 : ℝ) : ℂ)) by push_cast; rfl,
+        ← Complex.ofReal_cpow (by positivity)],
+    ← Complex.ofReal_mul, Complex.ofReal_re]
 
 /-- For integer order `n : ℤ`, `Complex.besselJ n x` is real for every `x : ℝ`. -/
 theorem ofReal_besselJReal_int (n : ℤ) (x : ℝ) :
     (besselJReal n x : ℂ) = Complex.besselJ n x := by
-  rw [besselJReal, Complex.besselJ_def]
-  have h1 : (((x : ℂ) / 2) ^ ((n : ℤ) : ℂ)).im = 0 := by
-    rw [Complex.cpow_intCast, show (x : ℂ) / 2 = (((x / 2 : ℝ) : ℂ)) by push_cast; rfl,
-      ← Complex.ofReal_zpow, Complex.ofReal_im]
-  have h2 : (Complex.regularizedHGFun 0 {((n : ℤ) : ℂ) + 1} (-((x : ℂ) / 2) ^ 2)).im = 0 := by
-    simpa using regularizedHGFun_neg_half_sq_im_zero n x
-  apply Complex.ext
-  · rfl
-  · simp only [Complex.ofReal_im, Complex.mul_im]
-    rw [h1, h2]
-    ring
+  simp only [besselJReal, Complex.ofReal_intCast, Complex.besselJ, Complex.cpow_intCast]
+  rw [show ((n : ℤ) : ℂ) = (((n : ℤ) : ℝ) : ℂ) by push_cast; rfl,
+    regularizedHGFun_neg_half_sq_eq, show (x : ℂ) / 2 = (((x / 2 : ℝ) : ℂ)) by push_cast; rfl,
+    ← Complex.ofReal_zpow, ← Complex.ofReal_mul, Complex.ofReal_re]
 
 /-- Representation of `besselJReal ν x` via `Complex.regularizedHGFun` for `0 ≤ x`. -/
 theorem besselJReal_eq_re_regularizedHGFun {ν x : ℝ} (hx : 0 ≤ x) :
     besselJReal ν x =
       (x / 2) ^ ν * (Complex.regularizedHGFun 0 {(ν : ℂ) + 1} (-((x : ℂ) / 2) ^ 2)).re := by
-  rw [besselJReal, Complex.besselJ]
-  have h1 : ((x : ℂ) / 2) ^ (ν : ℂ) = (((x / 2) ^ ν : ℝ) : ℂ) := by
-    rw [show (x : ℂ) / 2 = (((x / 2 : ℝ) : ℂ)) by push_cast; rfl,
-      ← Complex.ofReal_cpow (by positivity)]
-  rw [h1, Complex.re_ofReal_mul]
+  rw [besselJReal, Complex.besselJ,
+    show ((x : ℂ) / 2) ^ (ν : ℂ) = (((x / 2) ^ ν : ℝ) : ℂ) by
+      rw [show (x : ℂ) / 2 = (((x / 2 : ℝ) : ℂ)) by push_cast; rfl,
+        ← Complex.ofReal_cpow (by positivity)],
+    Complex.re_ofReal_mul]
 
 /-- Power-series representation of `besselJReal ν x` for `0 ≤ x`. -/
 theorem besselJReal_eq_tsum {ν x : ℝ} (hx : 0 ≤ x) :
     besselJReal ν x =
       (x / 2) ^ ν *
         ∑' n : ℕ, (-1) ^ n * ((x / 2) ^ 2) ^ n / (n ! * Real.Gamma (ν + 1 + n)) := by
-  rw [besselJReal_eq_re_regularizedHGFun hx, regularizedHGFun_neg_half_sq_re_eq_tsum]
+  rw [besselJReal_eq_re_regularizedHGFun hx, regularizedHGFun_neg_half_sq_eq, Complex.ofReal_re]
 
 /-- Value of `besselJReal ν` at `0`: `1` when `ν = 0` and `0` otherwise. For `ν < 0` with
 `ν ∉ ℤ`, the value `0` reflects Mathlib's `0 ^ ν = 0` convention. -/
@@ -208,36 +171,25 @@ theorem besselJReal_int_neg (n : ℤ) (x : ℝ) :
 theorem hasDerivAt_besselJReal {ν x : ℝ} (hx : 0 < x) :
     HasDerivAt (besselJReal ν) ((besselJReal (ν - 1) x - besselJReal (ν + 1) x) / 2) x := by
   have hxsp : (x : ℂ) ∈ Complex.slitPlane := Complex.ofReal_mem_slitPlane.2 hx
-  have hdiff : DifferentiableAt ℂ (Complex.besselJ ν) x :=
-    (Complex.analyticAt_besselJ ν hxsp).differentiableAt
-  have hderiv_eq : deriv (Complex.besselJ ν) x =
-      (Complex.besselJ (ν - 1) x - Complex.besselJ (ν + 1) x) / 2 := by
-    rw [← Complex.two_mul_deriv_besselJ ν hxsp]
-    ring
-  have hderiv : HasDerivAt (Complex.besselJ ν)
-      ((Complex.besselJ (ν - 1) x - Complex.besselJ (ν + 1) x) / 2) x :=
-    hderiv_eq ▸ hdiff.hasDerivAt
-  have hre : ((Complex.besselJ ((ν : ℂ) - 1) x -
-      Complex.besselJ ((ν : ℂ) + 1) x) / 2).re =
-      (besselJReal (ν - 1) x - besselJReal (ν + 1) x) / 2 := by
-    simp [besselJReal]
-  exact hre ▸ hderiv.real_of_complex
+  have hd : HasDerivAt (Complex.besselJ ν)
+      ((Complex.besselJ ((ν : ℂ) - 1) x - Complex.besselJ ((ν : ℂ) + 1) x) / 2) x :=
+    (Complex.analyticAt_besselJ ν hxsp).differentiableAt.hasDerivAt.congr_deriv <| by
+      rw [← Complex.two_mul_deriv_besselJ ν hxsp]
+      ring
+  change HasDerivAt (fun t : ℝ => (Complex.besselJ ν (t : ℂ)).re) _ x
+  simpa [besselJReal] using hd.real_of_complex
 
 /-- For integer `n : ℤ`, `besselJReal n` is differentiable on all of `ℝ` with derivative
 `(J_{n - 1}(x) - J_{n + 1}(x)) / 2`. -/
 theorem hasDerivAt_besselJReal_int (n : ℤ) (x : ℝ) :
     HasDerivAt (besselJReal n) ((besselJReal (n - 1) x - besselJReal (n + 1) x) / 2) x := by
-  have hdiff : DifferentiableAt ℂ (Complex.besselJ n) x :=
-    (Complex.analyticAt_besselJ_int n x).differentiableAt
-  have hderiv_eq : deriv (Complex.besselJ n) x =
-      (Complex.besselJ ((n : ℂ) - 1) x - Complex.besselJ ((n : ℂ) + 1) x) / 2 := by
-    rw [← Complex.two_mul_deriv_besselJ_int n x]
-    ring
-  have hderiv := hderiv_eq ▸ hdiff.hasDerivAt
-  have hre : ((Complex.besselJ ((n : ℂ) - 1) x - Complex.besselJ ((n : ℂ) + 1) x) / 2).re =
-      (besselJReal (n - 1) x - besselJReal (n + 1) x) / 2 := by
-    simp [besselJReal]
-  exact hre ▸ hderiv.real_of_complex
+  have hd : HasDerivAt (Complex.besselJ n)
+      ((Complex.besselJ ((n : ℂ) - 1) x - Complex.besselJ ((n : ℂ) + 1) x) / 2) x :=
+    (Complex.analyticAt_besselJ_int n x).differentiableAt.hasDerivAt.congr_deriv <| by
+      rw [← Complex.two_mul_deriv_besselJ_int n x]
+      ring
+  change HasDerivAt (fun t : ℝ => (Complex.besselJ (n : ℂ) (t : ℂ)).re) _ x
+  simpa [besselJReal] using hd.real_of_complex
 
 /-- `besselJReal ν` is differentiable at every `x > 0`. -/
 lemma differentiableAt_besselJReal {ν x : ℝ} (hx : 0 < x) :
@@ -254,63 +206,51 @@ lemma continuous_besselJReal_int (n : ℤ) : Continuous (besselJReal n) :=
 
 private lemma continuousWithinAt_besselJReal_zero {ν : ℝ} (hν : 0 ≤ ν) :
     ContinuousWithinAt (besselJReal ν) (Ici 0) 0 := by
-  have hF : ContinuousAt (fun x : ℝ =>
-      (Complex.regularizedHGFun 0 {(ν : ℂ) + 1} (-((x : ℂ) / 2) ^ 2)).re) 0 := by
-    have hc : Continuous fun x : ℝ =>
-        Complex.regularizedHGFun 0 {(ν : ℂ) + 1} (-((x : ℂ) / 2) ^ 2) :=
-      (Complex.analyticOnNhd_regularizedHGFun_zero.continuousOn.comp_continuous
-        (by fun_prop) fun _ => mem_univ _)
-    exact (Complex.continuous_re.comp hc).continuousAt
-  have hrpow : ContinuousWithinAt (fun x : ℝ => (x / 2) ^ ν) (Ici 0) 0 :=
-    ((Real.continuous_rpow_const hν).comp (continuous_id.div_const 2)).continuousWithinAt
-  have hmul : ContinuousWithinAt (fun x : ℝ => (x / 2) ^ ν *
-      (Complex.regularizedHGFun 0 {(ν : ℂ) + 1} (-((x : ℂ) / 2) ^ 2)).re) (Ici 0) 0 :=
-    hrpow.mul hF.continuousWithinAt
-  refine hmul.congr_of_eventuallyEq (eventually_nhdsWithin_of_forall fun x hx => ?_) ?_
-  · exact besselJReal_eq_re_regularizedHGFun hx
-  · exact besselJReal_eq_re_regularizedHGFun le_rfl
+  have hF : Continuous fun x : ℝ =>
+      (Complex.regularizedHGFun 0 {(ν : ℂ) + 1} (-((x : ℂ) / 2) ^ 2)).re :=
+    Complex.continuous_re.comp <|
+      Complex.analyticOnNhd_regularizedHGFun_zero.continuousOn.comp_continuous
+        (by fun_prop) fun _ => mem_univ _
+  exact (((Real.continuous_rpow_const hν).comp (continuous_id.div_const 2)).mul
+    hF).continuousWithinAt.congr_of_eventuallyEq
+      (eventually_nhdsWithin_of_forall fun _ hx => besselJReal_eq_re_regularizedHGFun hx)
+      (besselJReal_eq_re_regularizedHGFun le_rfl)
 
 /-- For `0 ≤ ν`, `besselJReal ν` is continuous on `[0, ∞)`. -/
 theorem continuousOn_besselJReal_Ici {ν : ℝ} (hν : 0 ≤ ν) :
-    ContinuousOn (besselJReal ν) (Ici 0) := by
-  intro x hx
-  rcases eq_or_lt_of_le hx with rfl | hxpos
-  · exact continuousWithinAt_besselJReal_zero hν
-  · exact (differentiableAt_besselJReal hxpos).continuousAt.continuousWithinAt
+    ContinuousOn (besselJReal ν) (Ici 0) := fun _ hx =>
+  (eq_or_lt_of_le hx).elim (· ▸ continuousWithinAt_besselJReal_zero hν) fun h =>
+    (differentiableAt_besselJReal h).continuousAt.continuousWithinAt
 
 /-- Three-term recurrence `2 ν J_ν(x) = x J_{ν-1}(x) + x J_{ν+1}(x)` for all `ν x : ℝ`. -/
 theorem two_mul_self_mul_besselJReal (ν x : ℝ) :
     2 * ν * besselJReal ν x = x * besselJReal (ν - 1) x + x * besselJReal (ν + 1) x := by
-  have h := congrArg Complex.re (Complex.two_mul_self_mul_besselJ (ν : ℂ) (x : ℂ))
-  simpa [besselJReal, Complex.mul_re, Complex.ofReal_re, Complex.ofReal_im] using h
+  simpa [besselJReal, Complex.mul_re, Complex.ofReal_re, Complex.ofReal_im] using
+    congrArg Complex.re (Complex.two_mul_self_mul_besselJ (ν : ℂ) (x : ℂ))
 
 /-- `x J_ν'(x) = ν J_ν(x) - x J_{ν+1}(x)` for `0 < x`. -/
 theorem mul_deriv_besselJReal_eq_add_one (ν : ℝ) {x : ℝ} (hx : 0 < x) :
     x * deriv (besselJReal ν) x = ν * besselJReal ν x - x * besselJReal (ν + 1) x := by
   rw [(hasDerivAt_besselJReal hx).deriv]
-  have hrec := two_mul_self_mul_besselJReal ν x
-  linarith
+  linarith [two_mul_self_mul_besselJReal ν x]
 
 /-- `x J_ν'(x) = x J_{ν-1}(x) - ν J_ν(x)` for `0 < x`. -/
 theorem mul_deriv_besselJReal_eq_sub_one (ν : ℝ) {x : ℝ} (hx : 0 < x) :
     x * deriv (besselJReal ν) x = x * besselJReal (ν - 1) x - ν * besselJReal ν x := by
   rw [(hasDerivAt_besselJReal hx).deriv]
-  have hrec := two_mul_self_mul_besselJReal ν x
-  linarith
+  linarith [two_mul_self_mul_besselJReal ν x]
 
 /-- `x J_n'(x) = n J_n(x) - x J_{n+1}(x)` for integer `n : ℤ` and all `x : ℝ`. -/
 theorem mul_deriv_besselJReal_eq_add_one_int (n : ℤ) (x : ℝ) :
     x * deriv (besselJReal n) x = (n : ℝ) * besselJReal n x - x * besselJReal (n + 1) x := by
   rw [(hasDerivAt_besselJReal_int n x).deriv]
-  have hrec := two_mul_self_mul_besselJReal n x
-  linarith
+  linarith [two_mul_self_mul_besselJReal n x]
 
 /-- `x J_n'(x) = x J_{n-1}(x) - n J_n(x)` for integer `n : ℤ` and all `x : ℝ`. -/
 theorem mul_deriv_besselJReal_eq_sub_one_int (n : ℤ) (x : ℝ) :
     x * deriv (besselJReal n) x = x * besselJReal (n - 1) x - (n : ℝ) * besselJReal n x := by
   rw [(hasDerivAt_besselJReal_int n x).deriv]
-  have hrec := two_mul_self_mul_besselJReal n x
-  linarith
+  linarith [two_mul_self_mul_besselJReal n x]
 
 /-- Derivative of `x ↦ x ^ ν * J_ν(x)` for `0 < x` is `x ^ ν * J_{ν - 1}(x)`. -/
 theorem hasDerivAt_rpow_mul_besselJReal (ν : ℝ) {x : ℝ} (hx : 0 < x) :
@@ -365,29 +305,21 @@ private lemma besselODE_of_hasDerivAt (ν x : ℝ)
       x * besselJReal ν x - (ν + 1) * besselJReal (ν + 1) x) :
     x ^ 2 * deriv (deriv (besselJReal ν)) x + x * deriv (besselJReal ν) x +
       (x ^ 2 - ν ^ 2) * besselJReal ν x = 0 := by
-  have hlhs : HasDerivAt (fun t => t * deriv (besselJReal ν) t)
-      (1 * deriv (besselJReal ν) x + x * deriv (deriv (besselJReal ν)) x) x :=
-    (hasDerivAt_id x).mul hd2
-  have hrhs : HasDerivAt (fun t => ν * besselJReal ν t - t * besselJReal (ν + 1) t)
-      (ν * deriv (besselJReal ν) x -
-        (1 * besselJReal (ν + 1) x + x * deriv (besselJReal (ν + 1)) x)) x :=
-    (h1.const_mul ν).sub ((hasDerivAt_id x).mul h2)
-  have heq := (hrhs.congr_of_eventuallyEq heq_ev).unique hlhs
-  have hrec1 := heq_ev.self_of_nhds
-  linear_combination -x * heq + ν * hrec1 - x * hrec2
+  have heq := (((h1.const_mul ν).sub ((hasDerivAt_id' x).mul h2)).congr_of_eventuallyEq
+    heq_ev).unique ((hasDerivAt_id' x).mul hd2)
+  linear_combination -x * heq + ν * heq_ev.self_of_nhds - x * hrec2
 
 /-- **Bessel's differential equation** for `besselJReal ν` on `(0, ∞)`:
 `x^2 J_ν''(x) + x J_ν'(x) + (x^2 - ν^2) J_ν(x) = 0`. -/
 theorem besselODE (ν : ℝ) {x : ℝ} (hx : 0 < x) :
     x ^ 2 * deriv (deriv (besselJReal ν)) x + x * deriv (besselJReal ν) x +
-      (x ^ 2 - ν ^ 2) * besselJReal ν x = 0 := by
-  have hrec2 := mul_deriv_besselJReal_eq_sub_one (ν + 1) hx
-  rw [add_sub_cancel_right] at hrec2
-  exact besselODE_of_hasDerivAt ν x
+      (x ^ 2 - ν ^ 2) * besselJReal ν x = 0 :=
+  besselODE_of_hasDerivAt ν x
     (hasDerivAt_besselJReal hx).differentiableAt.hasDerivAt
     (hasDerivAt_besselJReal hx).differentiableAt.hasDerivAt
     (hasDerivAt_deriv_besselJReal hx).differentiableAt.hasDerivAt
-    ((eventually_gt_nhds hx).mono fun _ ht => mul_deriv_besselJReal_eq_add_one ν ht) hrec2
+    ((eventually_gt_nhds hx).mono fun _ ht => mul_deriv_besselJReal_eq_add_one ν ht)
+    (by simpa [add_sub_cancel_right] using mul_deriv_besselJReal_eq_sub_one (ν + 1) hx)
 
 /-- **Bessel's differential equation** for integer order `n : ℤ` on all of `ℝ`. -/
 theorem besselODE_int (n : ℤ) (x : ℝ) :
@@ -398,8 +330,7 @@ theorem besselODE_int (n : ℤ) (x : ℝ) :
   push_cast at h2' hrec2
   rw [add_sub_cancel_right] at hrec2
   exact besselODE_of_hasDerivAt (n : ℝ) x
-    (hasDerivAt_besselJReal_int n x).differentiableAt.hasDerivAt
-    h2'.differentiableAt.hasDerivAt
+    (hasDerivAt_besselJReal_int n x).differentiableAt.hasDerivAt h2'.differentiableAt.hasDerivAt
     (hasDerivAt_deriv_besselJReal_int n x).differentiableAt.hasDerivAt
     (Eventually.of_forall fun t => mul_deriv_besselJReal_eq_add_one_int n t) hrec2
 
@@ -407,10 +338,8 @@ theorem besselODE_int (n : ℤ) (x : ℝ) :
 theorem deriv_besselJReal_zero (x : ℝ) : deriv (besselJReal 0) x = -besselJReal 1 x := by
   have h := (hasDerivAt_besselJReal_int 0 x).deriv
   have hneg := besselJReal_neg_int 1 x
-  simp only [Int.cast_zero, zero_sub, zero_add, Int.cast_one, zpow_one,
-    neg_mul, one_mul] at h hneg ⊢
-  rw [h, hneg]
-  ring
+  simp only [Int.cast_zero, zero_sub, zero_add, Int.cast_one, zpow_one, neg_mul, one_mul] at h hneg
+  linarith
 
 /-! ### Poisson integral representation -/
 
@@ -421,11 +350,11 @@ private lemma real_betaIntegral_Ioo {u v : ℝ} (hu : 0 < u) (hv : 0 < v) :
   have hint := (Complex.betaIntegral_convergent (u := u) (v := v) (by simpa) (by simpa)).1.mono_set
     Ioo_subset_Ioc_self
   have heq : EqOn (fun x : ℝ => Complex.reCLM ((x : ℂ) ^ ((u : ℂ) - 1) *
-      (1 - (x : ℂ)) ^ ((v : ℂ) - 1))) (fun x => x ^ (u - 1) * (1 - x) ^ (v - 1)) (Ioo 0 1) := by
-    intro x hx
-    simp only [Complex.reCLM_apply, ← Complex.ofReal_one, ← Complex.ofReal_sub,
-      ← Complex.ofReal_cpow hx.1.le, ← Complex.ofReal_cpow (sub_nonneg.mpr hx.2.le),
-      ← Complex.ofReal_mul, Complex.ofReal_re]
+      (1 - (x : ℂ)) ^ ((v : ℂ) - 1))) (fun x => x ^ (u - 1) * (1 - x) ^ (v - 1)) (Ioo 0 1) :=
+    fun _ hx => by
+      simp only [Complex.reCLM_apply, ← Complex.ofReal_one, ← Complex.ofReal_sub,
+        ← Complex.ofReal_cpow hx.1.le, ← Complex.ofReal_cpow (sub_nonneg.mpr hx.2.le),
+        ← Complex.ofReal_mul, Complex.ofReal_re]
   refine ⟨IntegrableOn.congr_fun (Complex.reCLM.integrable_comp hint) heq measurableSet_Ioo, ?_⟩
   rw [← setIntegral_congr_fun measurableSet_Ioo heq, Complex.reCLM.integral_comp_comm hint,
     Complex.reCLM_apply, setIntegral_congr_set Ioo_ae_eq_Ioc,
@@ -440,12 +369,10 @@ private lemma gamma_add_half_eq_factorial (n : ℕ) :
   rw [show (n : ℝ) + 1 / 2 + 1 / 2 = n + 1 by ring, Real.Gamma_nat_eq_factorial,
     show 2 * ((n : ℝ) + 1 / 2) = (2 * n : ℕ) + 1 by push_cast; ring, Real.Gamma_nat_eq_factorial,
     show 1 - ((2 * n : ℕ) + 1 : ℝ) = -((2 * n : ℕ) : ℝ) by push_cast; ring,
-    Real.rpow_neg zero_le_two, Real.rpow_natCast, pow_mul, show (2 : ℝ) ^ 2 = 4 by norm_num]
-    at hdup
-  have hn : (n ! : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (Nat.factorial_ne_zero n)
-  have h4 : (4 : ℝ) ^ n ≠ 0 := by positivity
-  rw [div_mul_eq_mul_div, eq_div_iff (mul_ne_zero h4 hn), mul_comm ((4 : ℝ) ^ n), ← mul_assoc, hdup]
-  field_simp [h4]
+    Real.rpow_neg zero_le_two, Real.rpow_natCast, pow_mul, show (2 : ℝ) ^ 2 = 4 by norm_num] at hdup
+  have hfac : (n ! : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (Nat.factorial_ne_zero n)
+  field_simp [hfac, show (4 : ℝ) ^ n ≠ 0 by positivity] at hdup ⊢
+  linarith
 
 private lemma integral_Ioo_one_sub_sq_mul_pow_two_mul {ν : ℝ} (hν : -1 / 2 < ν) (n : ℕ) :
     IntegrableOn (fun t : ℝ => (1 - t ^ 2) ^ (ν - 1 / 2) * t ^ (2 * n)) (Ioo (0 : ℝ) 1) ∧
@@ -456,10 +383,10 @@ private lemma integral_Ioo_one_sub_sq_mul_pow_two_mul {ν : ℝ} (hν : -1 / 2 <
     (by positivity) (by linarith)
   have hderiv : ∀ t ∈ Ioo (0 : ℝ) 1, HasDerivWithinAt (fun x : ℝ => x ^ 2) (2 * t) (Ioo 0 1) t :=
     fun t _ => ((hasDerivAt_pow 2 t).congr_deriv (by ring)).hasDerivWithinAt
-  have hinj : InjOn (fun x : ℝ => x ^ 2) (Ioo (0 : ℝ) 1) := fun _ ha _ hb hab => by
-    nlinarith [ha.1, hb.1]
-  have him : (fun t : ℝ => t ^ 2) '' Ioo 0 1 = Ioo 0 1 := by
-    refine subset_antisymm (fun _ ⟨t, ht, h⟩ => h ▸ ⟨sq_pos_of_pos ht.1, by nlinarith [ht.1, ht.2]⟩)
+  have hinj : InjOn (fun x : ℝ => x ^ 2) (Ioo (0 : ℝ) 1) :=
+    fun _ a _ b h => by nlinarith [a.1, b.1]
+  have him : (fun t : ℝ => t ^ 2) '' Ioo 0 1 = Ioo 0 1 :=
+    subset_antisymm (fun _ ⟨t, ht, h⟩ => h ▸ ⟨sq_pos_of_pos ht.1, by nlinarith [ht.1, ht.2]⟩)
       fun u hu => ⟨Real.sqrt u, ⟨Real.sqrt_pos.mpr hu.1,
         (Real.sqrt_lt' one_pos).mpr (by simpa using hu.2)⟩, Real.sq_sqrt hu.1.le⟩
   have hkey : EqOn (fun t : ℝ => |2 * t| • g (t ^ 2))
@@ -470,15 +397,13 @@ private lemma integral_Ioo_one_sub_sq_mul_pow_two_mul {ν : ℝ} (hν : -1 / 2 <
       show ((2 : ℕ) : ℝ) * ((n : ℝ) + 1 / 2 - 1) = (2 * n : ℕ) - 1 by push_cast; ring,
       Real.rpow_sub ht.1, Real.rpow_one, Real.rpow_natCast]
     field_simp [ht.1.ne']
-  rw [← him] at hg_int
-  have hint2 := ((integrableOn_image_iff_integrableOn_abs_deriv_smul
-    measurableSet_Ioo hderiv hinj g).mp hg_int).congr_fun hkey measurableSet_Ioo
-  refine ⟨IntegrableOn.congr_fun (hint2.const_mul (1 / 2)) (fun _ _ => by ring)
-    measurableSet_Ioo, ?_⟩
   have hJac := integral_image_eq_integral_abs_deriv_smul measurableSet_Ioo hderiv hinj g
   rw [him, hg_val, show (n : ℝ) + 1 / 2 + (ν + 1 / 2) = ν + 1 + n by ring,
     setIntegral_congr_fun measurableSet_Ioo hkey, integral_const_mul] at hJac
-  linarith
+  exact ⟨IntegrableOn.congr_fun
+    ((((integrableOn_image_iff_integrableOn_abs_deriv_smul measurableSet_Ioo hderiv hinj g).mp
+      (him.symm ▸ hg_int)).congr_fun hkey measurableSet_Ioo).const_mul (1 / 2))
+    (fun _ _ => by ring) measurableSet_Ioo, by linarith⟩
 
 private lemma integral_Ioc_one_sub_sq_mul_pow_two_mul {ν : ℝ} (hν : -1 / 2 < ν) (n : ℕ) :
     IntegrableOn (fun t : ℝ => (1 - t ^ 2) ^ (ν - 1 / 2) * t ^ (2 * n)) (Ioc (-1) 1) ∧
@@ -490,13 +415,12 @@ private lemma integral_Ioc_one_sub_sq_mul_pow_two_mul {ν : ℝ} (hν : -1 / 2 <
   obtain ⟨hp, hvp⟩ := integral_Ioo_one_sub_sq_mul_pow_two_mul hν n
   have hi1 : IntervalIntegrable h volume 0 1 :=
     (intervalIntegrable_iff_integrableOn_Ioo_of_le zero_le_one).mpr hp
-  have hi0 : IntervalIntegrable h volume (-1) 0 := by
-    simpa [heven] using (IntervalIntegrable.comp_sub_left hi1 0).symm
+  have hi0 : IntervalIntegrable h volume (-1) 0 := by simpa [heven] using (hi1.comp_sub_left 0).symm
   refine ⟨(intervalIntegrable_iff_integrableOn_Ioc_of_le (by norm_num)).mp (hi0.trans hi1), ?_⟩
-  rw [← intervalIntegral.integral_add_adjacent_intervals hi0 hi1]
-  have hvn : ∫ t in (-1 : ℝ)..0, h t = ∫ t in (0 : ℝ)..1, h t := by
-    simpa [heven] using (intervalIntegral.integral_comp_neg (a := (0 : ℝ)) (b := 1) h).symm
-  rw [hvn, intervalIntegral.integral_of_le zero_le_one, ← setIntegral_congr_set Ioo_ae_eq_Ioc,
+  rw [← intervalIntegral.integral_add_adjacent_intervals hi0 hi1,
+    show ∫ t in (-1 : ℝ)..0, h t = ∫ t in (0 : ℝ)..1, h t by
+      simpa [heven] using (intervalIntegral.integral_comp_neg (a := (0 : ℝ)) (b := 1) h).symm,
+    intervalIntegral.integral_of_le zero_le_one, ← setIntegral_congr_set Ioo_ae_eq_Ioc,
     hvp, gamma_add_half_eq_factorial]
   ring
 
@@ -511,39 +435,34 @@ theorem integral_rpow_one_sub_sq_mul_cos_eq_re_regularizedHGFun
     ((-1) ^ n * a ^ (2 * n) / (2 * n)!) * ((1 - t ^ 2) ^ (ν - 1 / 2) * t ^ (2 * n))
   have hF_int : ∀ n, IntegrableOn (F n) (Ioc (-1) 1) := fun n =>
     (integral_Ioc_one_sub_sq_mul_pow_two_mul hν n).1.const_mul _
-  have h0_int : IntegrableOn (fun t : ℝ => (1 - t ^ 2) ^ (ν - 1 / 2)) (Ioc (-1) 1) := by
-    simpa using (integral_Ioc_one_sub_sq_mul_pow_two_mul hν 0).1
-  have hnorm : Summable fun n => ∫ t in Ioc (-1 : ℝ) 1, ‖F n t‖ := by
-    refine .of_nonneg_of_le (fun _ => integral_nonneg fun _ => norm_nonneg _) (fun n => ?_)
+  have hnorm : Summable fun n => ∫ t in Ioc (-1 : ℝ) 1, ‖F n t‖ :=
+    .of_nonneg_of_le (fun _ => integral_nonneg fun _ => norm_nonneg _) (fun n => by
+      rw [← integral_const_mul]
+      refine setIntegral_mono_on (hF_int n).norm
+        ((by simpa using (integral_Ioc_one_sub_sq_mul_pow_two_mul hν 0).1 :
+          IntegrableOn (fun t : ℝ => (1 - t ^ 2) ^ (ν - 1 / 2)) (Ioc (-1) 1) volume).const_mul _)
+        measurableSet_Ioc fun t ht => ?_
+      have hnn : 0 ≤ (1 - t ^ 2) ^ (ν - 1 / 2) := Real.rpow_nonneg (by nlinarith [ht.1, ht.2]) _
+      simp only [F, norm_mul, norm_div, norm_pow, norm_neg, norm_one, one_pow, one_mul,
+        Real.norm_of_nonneg ((even_two_mul n).pow_nonneg a),
+        Real.norm_of_nonneg (by positivity : (0 : ℝ) ≤ (2 * n)!), Real.norm_of_nonneg hnn,
+        Real.norm_of_nonneg ((even_two_mul n).pow_nonneg t)]
+      exact mul_le_mul_of_nonneg_left
+        (mul_le_of_le_one_right hnn
+          (pow_mul t 2 n ▸ pow_le_one₀ (sq_nonneg t) (by nlinarith [ht.1, ht.2])))
+        (div_nonneg ((even_two_mul n).pow_nonneg a) (by positivity)))
       ((Real.hasSum_cosh a).summable.mul_right (∫ t in Ioc (-1 : ℝ) 1, (1 - t ^ 2) ^ (ν - 1 / 2)))
-    rw [← integral_const_mul]
-    refine setIntegral_mono_on (hF_int n).norm (h0_int.const_mul _) measurableSet_Ioc fun t ht => ?_
-    have hnn : 0 ≤ (1 - t ^ 2) ^ (ν - 1 / 2) := Real.rpow_nonneg (by nlinarith [ht.1, ht.2]) _
-    have ht1 : t ^ (2 * n) ≤ 1 := by
-      rw [pow_mul]
-      exact pow_le_one₀ (sq_nonneg t) (by nlinarith [ht.1, ht.2])
-    have ha2 : 0 ≤ a ^ (2 * n) := (even_two_mul n).pow_nonneg a
-    simp only [F, norm_mul, norm_div, norm_pow, norm_neg, norm_one, one_pow, one_mul,
-      Real.norm_of_nonneg ha2, Real.norm_of_nonneg (by positivity : (0 : ℝ) ≤ (2 * n)!),
-      Real.norm_of_nonneg hnn, Real.norm_of_nonneg ((even_two_mul n).pow_nonneg t)]
-    exact mul_le_mul_of_nonneg_left (mul_le_of_le_one_right hnn ht1) (by positivity)
-  have hsum_F : ∀ t, (1 - t ^ 2) ^ (ν - 1 / 2) * Real.cos (a * t) = ∑' n, F n t := fun t => by
-    rw [← (Real.hasSum_cos (a * t)).tsum_eq, ← tsum_mul_left]
-    refine tsum_congr fun n => ?_
-    simp only [F, mul_pow]
-    ring
-  rw [intervalIntegral.integral_of_le (by norm_num)]
-  simp_rw [hsum_F]
-  rw [← integral_tsum_of_summable_integral_norm hF_int hnorm,
-    regularizedHGFun_neg_half_sq_re_eq_tsum, ← tsum_mul_left]
+  rw [intervalIntegral.integral_of_le (by norm_num), show (fun t => (1 - t ^ 2) ^ (ν - 1 / 2) *
+      Real.cos (a * t)) = fun t => ∑' n, F n t from funext fun t => by
+        rw [← (Real.hasSum_cos (a * t)).tsum_eq, ← tsum_mul_left]
+        exact tsum_congr fun n => by simp only [F, mul_pow]; ring,
+    ← integral_tsum_of_summable_integral_norm hF_int hnorm, regularizedHGFun_neg_half_sq_eq,
+    Complex.ofReal_re, ← tsum_mul_left]
   refine tsum_congr fun n => ?_
-  have h4 : a ^ (2 * n) = (4 : ℝ) ^ n * ((a / 2) ^ 2) ^ n := by
-    rw [← mul_pow, pow_mul]
-    ring
   rw [integral_const_mul, ← intervalIntegral.integral_of_le (by norm_num),
-    (integral_Ioc_one_sub_sq_mul_pow_two_mul hν n).2, h4]
-  have hfac : ((2 * n)! : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (Nat.factorial_ne_zero (2 * n))
-  field_simp [hfac]
+    (integral_Ioc_one_sub_sq_mul_pow_two_mul hν n).2,
+    show a ^ (2 * n) = (4 : ℝ) ^ n * ((a / 2) ^ 2) ^ n by rw [← mul_pow, pow_mul]; ring]
+  field_simp [Nat.cast_ne_zero.mpr (Nat.factorial_ne_zero (2 * n))]
 
 /-- **Poisson integral representation** [Sonin1880, §II, No. 26, p. 27]: for `-1 / 2 < ν` and
 `0 < a`,
@@ -556,13 +475,7 @@ theorem besselJReal_poisson_integral {ν a : ℝ} (hν : -1 / 2 < ν) (ha : 0 < 
   have hinv : (2 / a) ^ ν * (a / 2) ^ ν = 1 := by
     rw [← Real.mul_rpow (by positivity) (by positivity),
       show (2 / a) * (a / 2) = 1 by field_simp [ha.ne'], Real.one_rpow]
-  calc
-    Real.sqrt Real.pi * Real.Gamma (ν + 1 / 2) *
-        (Complex.regularizedHGFun 0 {(ν : ℂ) + 1} (-((a : ℂ) / 2) ^ 2)).re
-      = Real.sqrt Real.pi * Real.Gamma (ν + 1 / 2) * ((2 / a) ^ ν * (a / 2) ^ ν) *
-          (Complex.regularizedHGFun 0 {(ν : ℂ) + 1} (-((a : ℂ) / 2) ^ 2)).re := by
-        rw [hinv, mul_one]
-    _ = Real.sqrt Real.pi * Real.Gamma (ν + 1 / 2) * (2 / a) ^ ν * ((a / 2) ^ ν *
-          (Complex.regularizedHGFun 0 {(ν : ℂ) + 1} (-((a : ℂ) / 2) ^ 2)).re) := by ring
+  linear_combination -(Real.sqrt Real.pi * Real.Gamma (ν + 1 / 2) *
+    (Complex.regularizedHGFun 0 {(ν : ℂ) + 1} (-((a : ℂ) / 2) ^ 2)).re) * hinv
 
 end Cslib.ForMathlib.Bessel

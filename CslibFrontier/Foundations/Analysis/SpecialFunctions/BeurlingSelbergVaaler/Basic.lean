@@ -171,15 +171,12 @@ theorem eval_shift {N : ℕ} (p : RealTrigPoly N) (γ x : ℝ) :
 /-- `p.eval` has derivative `p.derivPoly.eval x` at every `x : ℝ`. -/
 theorem hasDerivAt_eval {N : ℕ} (p : RealTrigPoly N) (x : ℝ) :
     HasDerivAt p.eval (p.derivPoly.eval x) x := by
-  have hadd : HasDerivAt p.eval (0 + ∑ k : Fin N,
-      (2 * π * (k.val + 1 : ℝ) * p.sinCoeff k * Real.cos (2 * π * (k.val + 1 : ℝ) * x) +
-        -(2 * π * (k.val + 1 : ℝ) * p.cosCoeff k) *
-          Real.sin (2 * π * (k.val + 1 : ℝ) * x))) x :=
-    (hasDerivAt_const x p.constTerm).fun_add <| HasDerivAt.fun_sum fun k _ => by
+  unfold eval
+  simpa only [derivPoly, zero_add] using (hasDerivAt_const x p.constTerm).fun_add <|
+    HasDerivAt.fun_sum fun k _ => by
       have ha := ((hasDerivAt_id' x).const_mul (2 * π * (k.val + 1 : ℝ))).congr_deriv (mul_one _)
       exact ((ha.cos.const_mul (p.cosCoeff k)).add
         (ha.sin.const_mul (p.sinCoeff k))).congr_deriv (by ring)
-  simpa only [derivPoly, eval, zero_add] using hadd
 
 /-- Every `RealTrigPoly N` is everywhere differentiable on `ℝ`. -/
 theorem differentiable {N : ℕ} (p : RealTrigPoly N) : Differentiable ℝ p.eval :=
@@ -193,17 +190,14 @@ theorem deriv_eval {N : ℕ} (p : RealTrigPoly N) (x : ℝ) :
 /-- The integral of a `RealTrigPoly N` over any unit interval `[a, a + 1]` equals `p.constTerm`. -/
 theorem intervalIntegral_eval {N : ℕ} (p : RealTrigPoly N) (a : ℝ) :
     ∫ x in a..(a + 1), p.eval x = p.constTerm := by
-  let q : RealTrigPoly N :=
-    ⟨0, fun k => -p.sinCoeff k / (2 * π * (k.val + 1 : ℝ)),
-      fun k => p.cosCoeff k / (2 * π * (k.val + 1 : ℝ))⟩
-  have hderiv (x : ℝ) : HasDerivAt (fun t => p.constTerm * t + q.eval t) (p.eval x) x := by
-    have hq : p.constTerm * 1 + q.derivPoly.eval x = p.eval x := by
-      simp only [q, derivPoly, eval, zero_add, mul_one]
-      refine congrArg (p.constTerm + ·) (sum_congr rfl fun k _ => ?_)
-      have hω : (2 : ℝ) * π * (k.val + 1 : ℝ) ≠ 0 := by positivity
-      field_simp [hω]
-    exact hq ▸ (((hasDerivAt_id' x).const_mul p.constTerm).add (q.hasDerivAt_eval x))
-  rw [intervalIntegral.integral_eq_sub_of_hasDerivAt (fun x _ => hderiv x)
+  let q : RealTrigPoly N := ⟨0, fun k => -p.sinCoeff k / (2 * π * (k.val + 1 : ℝ)),
+    fun k => p.cosCoeff k / (2 * π * (k.val + 1 : ℝ))⟩
+  rw [intervalIntegral.integral_eq_sub_of_hasDerivAt (f := fun t => p.constTerm * t + q.eval t)
+      (fun x _ => (((hasDerivAt_id' x).const_mul p.constTerm).add (q.hasDerivAt_eval x)).congr_deriv
+        (by
+          simp only [q, derivPoly, eval, zero_add, mul_one]
+          refine congrArg (p.constTerm + ·) (sum_congr rfl fun k _ => ?_)
+          field_simp [show (2 : ℝ) * π * (k.val + 1 : ℝ) ≠ 0 by positivity]))
       (p.differentiable.continuous.intervalIntegrable _ _), q.periodic a]
   ring
 
@@ -224,65 +218,56 @@ private theorem eval_toComplexPoly_fourierChar {N : ℕ} (p : RealTrigPoly N) (x
     p.toComplexPoly.eval (Real.fourierChar x : ℂ) =
       (Real.fourierChar x : ℂ) ^ N * (p.eval x : ℂ) := by
   set z : ℂ := (Real.fourierChar x : ℂ)
-  rw [toComplexPoly, eval, Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_C,
+  simp only [toComplexPoly, eval, Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_C,
     Polynomial.eval_pow, Polynomial.eval_X, ← Polynomial.coe_evalRingHom, map_sum,
-    Complex.ofReal_add, Complex.ofReal_sum, mul_add, mul_sum]
+    Complex.ofReal_add, Complex.ofReal_sum]
+  rw [mul_add, mul_sum]
   refine congrArg₂ (· + ·) (mul_comm _ _) (sum_congr rfl fun k _ => ?_)
   simp only [Polynomial.coe_evalRingHom, Polynomial.eval_add, Polynomial.eval_mul,
     Polynomial.eval_C, Polynomial.eval_pow, Polynomial.eval_X]
   set m : ℕ := k.val + 1
-  have hpow : z ^ m = Complex.exp (↑(2 * π * ((m : ℝ) * x)) * Complex.I) := by
+  have hpow : z ^ m = Complex.exp (↑(2 * π * (k.val + 1 : ℝ) * x) * Complex.I) := by
     rw [← Circle.coe_pow, ← AddChar.map_nsmul_eq_pow, nsmul_eq_mul, Real.fourierChar_apply]
-  have hneg : z ^ (N - m) = z ^ N * Complex.exp (↑(-(2 * π * ((m : ℝ) * x))) * Complex.I) := by
-    apply mul_right_cancel₀ (pow_ne_zero m (Circle.coe_ne_zero _))
-    rw [← pow_add, Nat.sub_add_cancel k.isLt, mul_assoc, hpow, ← Complex.exp_add]
-    simp
+    exact congrArg (fun a : ℝ => Complex.exp ((a : ℂ) * Complex.I)) (by push_cast [m]; ring)
+  have hneg : z ^ (N - m) = z ^ N * Complex.exp (↑(-(2 * π * (k.val + 1 : ℝ) * x)) * Complex.I) :=
+    mul_right_cancel₀ (pow_ne_zero m (Circle.coe_ne_zero _)) <| by
+      rw [← pow_add, Nat.sub_add_cancel k.isLt, mul_assoc, hpow, ← Complex.exp_add]
+      simp
   rw [pow_add, hpow, hneg, Complex.exp_ofReal_mul_I, Complex.exp_ofReal_mul_I,
-    Real.cos_neg, Real.sin_neg, Complex.ofReal_neg,
-    show 2 * π * ((m : ℝ) * x) = 2 * π * (k.val + 1 : ℝ) * x by
-      simp only [m]
-      push_cast
-      ring]
-  simp only [Complex.ofReal_add, Complex.ofReal_mul]
+    Real.cos_neg, Real.sin_neg, Complex.ofReal_neg, Complex.ofReal_mul, Complex.ofReal_mul]
   linear_combination -(z ^ N * (p.sinCoeff k : ℂ) *
     (Real.sin (2 * π * (k.val + 1 : ℝ) * x) : ℂ)) * Complex.I_sq
 
 private theorem injOn_fourierChar_Ico :
-    Set.InjOn (fun x : ℝ => (Real.fourierChar x : ℂ)) (Set.Ico 0 1) := by
-  intro x hx y hy hxy
+    Set.InjOn (fun x : ℝ => (Real.fourierChar x : ℂ)) (Set.Ico 0 1) := fun x hx y hy hxy => by
   obtain ⟨k, hk⟩ :=
     Complex.exp_eq_exp_iff_exists_int.mp (by simpa [Real.fourierChar_apply] using hxy)
-  have him := congrArg Complex.im hk
-  simp only [Complex.add_im, Complex.mul_im, Complex.ofReal_re, Complex.ofReal_im, Complex.I_re,
-    Complex.I_im, Complex.intCast_re, Complex.intCast_im, Complex.mul_re, Complex.re_ofNat,
-    Complex.im_ofNat, mul_one, mul_zero, add_zero, sub_zero] at him
+  have him : 2 * π * x = 2 * π * y + k * (2 * π) := by
+    simpa [Complex.add_im, Complex.mul_im] using congrArg Complex.im hk
   have hxyk : x - y = (k : ℝ) := mul_left_cancel₀ (by positivity : (2 : ℝ) * π ≠ 0) (by linarith)
-  have hk0 : (k : ℤ) = 0 := by
-    have : (-1 : ℤ) < k := by exact_mod_cast (by linarith [hx.1, hy.2] : (-1 : ℝ) < k)
-    have : k < (1 : ℤ) := by exact_mod_cast (by linarith [hx.2, hy.1] : (k : ℝ) < 1)
+  have hk0 : k = 0 := by
+    have : (-1 : ℤ) < k ∧ k < 1 :=
+      ⟨by exact_mod_cast (by linarith [hx.1, hy.2] : (-1 : ℝ) < k),
+       by exact_mod_cast (by linarith [hx.2, hy.1] : (k : ℝ) < 1)⟩
     omega
-  simp only [hk0, Int.cast_zero] at hxyk
-  linarith
+  linarith [show (k : ℝ) = 0 by exact_mod_cast hk0]
 
 private theorem isRoot_deriv_toComplexPoly {N : ℕ} (p : RealTrigPoly N) {t : ℝ}
     (ht : p.eval t = 0) (hdt : deriv p.eval t = 0) :
     p.toComplexPoly.derivative.IsRoot (Real.fourierChar t : ℂ) := by
   let e : ℝ → ℂ := fun x => (Real.fourierChar x : ℂ)
   have he_d : HasDerivAt e (e t * ((2 * π : ℂ) * Complex.I)) t := by
-    have h1 := ((hasDerivAt_id' t).const_mul (2 * π)).congr_deriv (mul_one _)
     simpa only [e, Real.fourierChar_apply, Complex.ofReal_mul, Complex.ofReal_ofNat] using
-      (h1.ofReal_comp.mul_const Complex.I).cexp
-  have hrhs : HasDerivAt (fun x => e x ^ N * (p.eval x : ℂ)) 0 t := by
-    convert (he_d.pow N).mul
-      (by simpa [← p.deriv_eval t, hdt] using (p.hasDerivAt_eval t).ofReal_comp) using 1
-    simp [ht]
-  have hlhs : HasDerivAt (fun x => e x ^ N * (p.eval x : ℂ))
-      (p.toComplexPoly.derivative.eval (e t) * (e t * ((2 * π : ℂ) * Complex.I))) t :=
-    ((p.toComplexPoly.hasDerivAt (e t)).comp t he_d).congr_of_eventuallyEq
-      (Filter.Eventually.of_forall fun x => (eval_toComplexPoly_fourierChar p x).symm)
-  exact (mul_eq_zero.mp (hlhs.unique hrhs)).resolve_right
-    (mul_ne_zero (Circle.coe_ne_zero _)
-      (mul_ne_zero (by exact_mod_cast (by positivity : (2 : ℝ) * π ≠ 0)) Complex.I_ne_zero))
+      ((((hasDerivAt_id' t).const_mul (2 * π)).congr_deriv (mul_one _)).ofReal_comp.mul_const
+        Complex.I).cexp
+  have hpd : HasDerivAt (fun x => (p.eval x : ℂ)) 0 t :=
+    (p.hasDerivAt_eval t).ofReal_comp.congr_deriv (by simp [← p.deriv_eval t, hdt])
+  have hrhs : HasDerivAt (fun x => e x ^ N * (p.eval x : ℂ)) 0 t :=
+    ((he_d.fun_pow N).fun_mul hpd).congr_deriv (by simp [ht])
+  have hlhs := ((p.toComplexPoly.hasDerivAt (e t)).comp t he_d).congr_of_eventuallyEq
+    (Filter.Eventually.of_forall fun x => (eval_toComplexPoly_fourierChar p x).symm)
+  exact (mul_eq_zero.mp (hlhs.unique hrhs)).resolve_right <| mul_ne_zero (Circle.coe_ne_zero _)
+    (mul_ne_zero (by exact_mod_cast (by positivity : (2 : ℝ) * π ≠ 0)) Complex.I_ne_zero)
 
 /-- Multiplicity-`≤ 2` root bound for a nonzero `RealTrigPoly N` on `[0, 1)`: a set `S ⊆ [0, 1)`
 of zeros of `p.eval`, counting zeros where `deriv p.eval t = 0` with weight `2` and simple zeros
@@ -293,28 +278,24 @@ theorem sum_root_weights_le {N : ℕ} (p : RealTrigPoly N)
     ∑ t ∈ S, (if deriv p.eval t = 0 then (2 : ℕ) else 1) ≤ 2 * N := by
   let P := p.toComplexPoly
   let e : ℝ → ℂ := fun x => (Real.fourierChar x : ℂ)
-  have hP0 : P ≠ 0 := fun h0 => by
-    obtain ⟨x₀, hx₀⟩ := hne
-    have h := eval_toComplexPoly_fourierChar p x₀
-    rw [show p.toComplexPoly = P from rfl, h0, Polynomial.eval_zero] at h
-    exact mul_ne_zero (pow_ne_zero N (Circle.coe_ne_zero _)) (Complex.ofReal_ne_zero.mpr hx₀) h.symm
+  have hP0 : P ≠ 0 := fun h0 => let ⟨x₀, hx₀⟩ := hne; mul_ne_zero
+    (pow_ne_zero N (Circle.coe_ne_zero (Real.fourierChar x₀))) (Complex.ofReal_ne_zero.mpr hx₀)
+    (by simpa [P, h0] using (eval_toComplexPoly_fourierChar p x₀).symm)
   have hrt (t : ℝ) (ht : t ∈ S) : P.IsRoot (e t) := by
     simp [Polynomial.IsRoot, P, e, eval_toComplexPoly_fourierChar, hS_zero t ht]
-  calc ∑ t ∈ S, (if deriv p.eval t = 0 then 2 else 1)
-      ≤ ∑ t ∈ S, P.roots.count (e t) := sum_le_sum fun t ht => by
-          rw [Polynomial.count_roots]
-          split_ifs with hdt
-          · exact (Polynomial.one_lt_rootMultiplicity_iff_isRoot hP0).mpr
-              ⟨hrt t ht, isRoot_deriv_toComplexPoly p (hS_zero t ht) hdt⟩
-          · exact (Polynomial.rootMultiplicity_pos hP0).mpr (hrt t ht)
-    _ = ∑ z ∈ S.image e, P.roots.count z := (sum_image (f := fun z => P.roots.count z)
-        fun x hx y hy => injOn_fourierChar_Ico (hS_sub x hx) (hS_sub y hy)).symm
-    _ ≤ ∑ z ∈ P.roots.toFinset, P.roots.count z := sum_le_sum_of_subset fun z hz => by
-        obtain ⟨t, ht, rfl⟩ := mem_image.mp hz
-        exact Multiset.mem_toFinset.mpr ((Polynomial.mem_roots hP0).mpr (hrt t ht))
-    _ = P.roots.card := Multiset.toFinset_sum_count_eq P.roots
-    _ ≤ P.natDegree := Polynomial.card_roots' P
-    _ ≤ 2 * N := natDegree_toComplexPoly_le p
+  have h1 : ∑ t ∈ S, (if deriv p.eval t = 0 then 2 else 1) ≤ ∑ z ∈ S.image e, P.roots.count z := by
+    rw [sum_image fun x hx y hy => injOn_fourierChar_Ico (hS_sub x hx) (hS_sub y hy)]
+    refine sum_le_sum fun t ht => ?_
+    rw [Polynomial.count_roots]
+    split_ifs with hdt
+    · exact (Polynomial.one_lt_rootMultiplicity_iff_isRoot hP0).mpr
+        ⟨hrt t ht, isRoot_deriv_toComplexPoly p (hS_zero t ht) hdt⟩
+    · exact (Polynomial.rootMultiplicity_pos hP0).mpr (hrt t ht)
+  exact h1.trans <| (sum_le_sum_of_subset fun z hz => by
+    obtain ⟨t, ht, rfl⟩ := mem_image.mp hz
+    exact Multiset.mem_toFinset.mpr ((Polynomial.mem_roots hP0).mpr (hrt t ht))).trans <|
+    (Multiset.toFinset_sum_count_eq P.roots).le.trans <|
+      (Polynomial.card_roots' P).trans (natDegree_toComplexPoly_le p)
 
 private theorem sign_flip_across_simple_zero {h : ℝ → ℝ} {l a u : ℝ}
     (hd : Differentiable ℝ h) (hla : l < a) (hau : a < u) (ha : h a = 0) (hda : deriv h a ≠ 0)
@@ -330,10 +311,10 @@ private theorem sign_flip_across_simple_zero {h : ℝ → ℝ} {l a u : ℝ}
     ((hslope.mono_left (nhdsWithin_mono (s := Set.Ioi a) a fun _ ht => ne_of_gt ht)).eventually
       (lt_mem_nhds hd_pos))).exists
   rw [ha, sub_zero] at hy_q
-  have hy_pos : 0 < h y := (div_pos_iff_of_pos_right (by linarith [hy_mem.1])).mp hy_q
   by_contra hx_le
   obtain ⟨z, hz, hz0⟩ := isPreconnected_Ioo.intermediate_value hx hy_mem hd.continuous.continuousOn
-    ⟨(lt_of_le_of_ne (not_lt.mp hx_le) (hright_ne x hx)).le, hy_pos.le⟩
+    ⟨(lt_of_le_of_ne (not_lt.mp hx_le) (hright_ne x hx)).le,
+      ((div_pos_iff_of_pos_right (by linarith [hy_mem.1])).mp hy_q).le⟩
   exact hright_ne z hz hz0
 
 /-- Strict sign alternation for a `RealTrigPoly N` attaining all `2 * N` zeros inside `(0, 1)`:
@@ -354,31 +335,28 @@ theorem alternating_of_full_zeros {N : ℕ} {fp : RealTrigPoly N}
     ⟨hp0 ▸ (hp (Fin.succ_pos _)).le, hp1 ▸ hp (Fin.succ_lt_succ_iff.mpr (Fin.castSucc_lt_last i))⟩
   have hS_zero : ∀ t ∈ S, fp.eval t = 0 := forall_mem_image.mpr fun i _ => hzero i
   have hones (T : Finset ℝ) : T.card ≤ ∑ t ∈ T, (if deriv fp.eval t = 0 then (2 : ℕ) else 1) := by
-    simpa using sum_le_sum (s := T) fun t _ =>
-      (by split_ifs <;> decide : 1 ≤ if deriv fp.eval t = 0 then (2 : ℕ) else 1)
+    simpa using sum_le_sum (s := T) fun _ _ => (by split_ifs <;> decide : 1 ≤ _)
   have hsimple (i : Fin (2 * N)) : deriv fp.eval (p i.castSucc.succ) ≠ 0 := fun hdi => by
     have hmem : p i.castSucc.succ ∈ S := mem_image_of_mem _ (mem_univ i)
     have hbd := fp.sum_root_weights_le ⟨0, ne_of_lt hf0⟩ S hS_sub hS_zero
     rw [← add_sum_erase _ _ hmem] at hbd
     simp only [hdi, ↓reduceIte] at hbd
-    have hge := hones (S.erase (p i.castSucc.succ))
-    rw [card_erase_of_mem hmem, hS_card] at hge
+    have := hones (S.erase (p i.castSucc.succ))
+    rw [card_erase_of_mem hmem, hS_card] at this
     omega
   have honly (j : Fin (2 * N + 1)) {t : ℝ} (ht : t ∈ Set.Ioo (p j.castSucc) (p j.succ)) :
       fp.eval t ≠ 0 := fun hft => by
     have htS : t ∉ S := fun h => by
       obtain ⟨i, _, rfl⟩ := mem_image.mp h
-      have : j.val < i.val + 1 := hp.lt_iff_lt.mp ht.1
-      have : i.val + 1 < j.val + 1 := hp.lt_iff_lt.mp ht.2
-      omega
+      exact absurd (hp.lt_iff_lt.mp ht.2) (not_lt.mpr (hp.lt_iff_lt.mp ht.1))
     have htI : t ∈ Set.Ico (0 : ℝ) 1 :=
       ⟨(hp0 ▸ hp.monotone (Fin.zero_le j.castSucc)).trans ht.1.le,
         ht.2.trans_le (hp1 ▸ hp.monotone (Fin.le_last j.succ))⟩
     have hbd := fp.sum_root_weights_le ⟨0, ne_of_lt hf0⟩ (insert t S)
       (fun u hu => (mem_insert.mp hu).elim (· ▸ htI) (hS_sub u))
       (fun u hu => (mem_insert.mp hu).elim (· ▸ hft) (hS_zero u))
-    have hge := hones (insert t S)
-    rw [card_insert_of_notMem htS, hS_card] at hge
+    have := hones (insert t S)
+    rw [card_insert_of_notMem htS, hS_card] at this
     omega
   intro j
   refine Fin.induction (fun t ht => ?_) (fun j ih t ht => ?_) j
@@ -388,19 +366,18 @@ theorem alternating_of_full_zeros {N : ℕ} {fp : RealTrigPoly N}
       ⟨hp0.symm ▸ hf0, lt_of_le_of_ne (not_lt.mp hge) (honly 0 ht).symm⟩
     exact honly 0 ⟨hz.1, hz.2.trans ht.2⟩ hz0
   · let s : ℝ := (-1 : ℝ) ^ j.val
-    have hs_ne : s ≠ 0 := pow_ne_zero j.val (by norm_num)
+    have hs : s ≠ 0 := pow_ne_zero j.val (by norm_num)
     rw [show (-1 : ℝ) ^ (j.succ.val + 1) = s by simp only [s, Fin.val_succ]; ring]
-    refine sign_flip_across_simple_zero (h := fun u => s * fp.eval u)
+    exact sign_flip_across_simple_zero (h := fun u => s * fp.eval u)
       (fp.differentiable.const_mul s) (hp j.castSucc.castSucc_lt_succ)
       (hp (Fin.succ_lt_succ_iff.mpr j.castSucc_lt_succ)) (by simp [hzero j])
-      (by
-        rw [((fp.differentiable _).hasDerivAt.const_mul s).deriv]
-        exact mul_ne_zero hs_ne (hsimple j))
+      (by rw [((fp.differentiable _).hasDerivAt.const_mul s).deriv]
+          exact mul_ne_zero hs (hsimple j))
       (fun u hu => by
         have := ih u hu
         simp only [Fin.val_castSucc, pow_succ, mul_neg_one] at this
         linarith)
-      (fun u hu => mul_ne_zero hs_ne (honly j.succ (by rwa [Fin.succ_castSucc] at hu)))
+      (fun u hu => mul_ne_zero hs (honly j.succ (by rwa [Fin.succ_castSucc] at hu)))
       (by rwa [← Fin.succ_castSucc] at ht)
 
 end RealTrigPoly
@@ -459,8 +436,7 @@ theorem vaalerJHat_pos_of_abs_lt_one {t : ℝ} (ht : |t| < 1) : 0 < vaalerJHat t
   have hkey := mul_cos_lt_sin (u := π * (1 - t)) (by nlinarith [Real.pi_pos])
     (by nlinarith [Real.pi_pos])
   rw [show π * (1 - t) = π - π * t by ring, Real.cos_pi_sub, Real.sin_pi_sub] at hkey
-  rw [vaalerJHat_of_Ioo hpos ht1]
-  exact div_pos (by nlinarith) hsin
+  exact vaalerJHat_of_Ioo hpos ht1 ▸ div_pos (by nlinarith) hsin
 
 /-- `vaalerJHat t` is everywhere nonnegative. -/
 theorem vaalerJHat_nonneg (t : ℝ) : 0 ≤ vaalerJHat t := by
@@ -479,9 +455,8 @@ theorem vaalerJHat_le_one (t : ℝ) : vaalerJHat t ≤ 1 := by
   by_cases ht1 : t < 1
   · have hsin : 0 < Real.sin (π * t) :=
       Real.sin_pos_of_pos_of_lt_pi (mul_pos Real.pi_pos hpos) (by nlinarith [Real.pi_pos])
-    have hkey := mul_cos_lt_sin (u := π * t) (mul_pos Real.pi_pos hpos) (by nlinarith [Real.pi_pos])
     rw [vaalerJHat_of_Ioo hpos ht1, div_le_one hsin]
-    nlinarith
+    nlinarith [mul_cos_lt_sin (mul_pos Real.pi_pos hpos) (by nlinarith [Real.pi_pos])]
   · simp [vaalerJHat, ne_of_gt hpos, abs_of_pos hpos, ht1]
 
 /-! ### Periodic Fejér kernel -/
@@ -526,10 +501,7 @@ theorem periodicFejerKernel_eq_sum_cos (N : ℕ) (x : ℝ) :
     Fin.sum_univ_eq_sum_range (fun k => (1 - (k + 1 : ℝ) / ((N : ℝ) + 1)) *
       Real.cos (2 * π * (k + 1 : ℝ) * x)),
     sum_Ico_eq_sum_range, Nat.succ_sub_one]
-  congr 2
-  refine sum_congr rfl fun k _ => ?_
-  push_cast
-  ring_nf
+  exact congrArg (1 + 2 * ·) (sum_congr rfl fun _ _ => by push_cast; ring_nf)
 
 /-- Evaluation of `fejerPoly N` recovers `periodicFejerKernel N`. -/
 @[simp]
@@ -545,16 +517,12 @@ theorem periodicFejerKernel_mul_sq_sin (N : ℕ) (x : ℝ) :
   have h := congrArg (((N + 1 : ℕ) : ℝ) * ·)
     (Cslib.ForMathlib.Polynomial.fejerKernel_mul_one_sub_cos (Nat.succ_pos N) (2 * π * x))
   have hcos (θ : ℝ) : 1 - Real.cos (2 * θ) = 2 * Real.sin θ ^ 2 := by
-    rw [Real.cos_two_mul']
-    linarith [Real.sin_sq_add_cos_sq θ]
-  have hM : (N : ℝ) + 1 ≠ 0 := by positivity
+    linarith [Real.cos_two_mul' θ, Real.sin_sq_add_cos_sq θ]
   rw [← mul_assoc, ← periodicFejerKernel, show 2 * π * x = 2 * (π * x) by ring,
-    show ((N + 1 : ℕ) : ℝ) * (2 * (π * x)) = 2 * (π * ((N : ℝ) + 1) * x) by
-      push_cast
-      ring,
+    show ((N + 1 : ℕ) : ℝ) * (2 * (π * x)) = 2 * (π * ((N : ℝ) + 1) * x) by push_cast; ring,
     hcos, hcos] at h
   push_cast at h
-  field_simp [hM] at h ⊢
+  field_simp [show (N : ℝ) + 1 ≠ 0 by positivity] at h ⊢
   linarith
 
 -- Concrete values of `vaalerJHat` at interior, boundary, and exterior points.
