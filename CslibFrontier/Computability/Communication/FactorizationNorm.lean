@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Communication.FactorizationNorm.Approx
 public import CslibFrontier.Computability.Communication.FactorizationNorm.Duality
 public import CslibFrontier.Computability.Communication.PatternMatrix
-import CslibFrontier.Foundations.BooleanAnalysis.MinskyPapert
 import CslibFrontier.Computability.QueryComplexity.NisanSzegedy
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.FieldSimp

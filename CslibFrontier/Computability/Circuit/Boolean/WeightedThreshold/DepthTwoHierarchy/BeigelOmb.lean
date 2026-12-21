@@ -11,15 +11,12 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.LTF
 public import CslibFrontier.Computability.Communication.PatternMatrix.Duality
 public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree
-import CslibFrontier.Foundations.BooleanAnalysis.MinskyPapert
+import CslibFrontier.Computability.Circuit.Boolean.Sipser.MinskyPapert
 import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
 import CslibFrontier.Tactic.NatDegree
 import Mathlib.Analysis.PSeries
 import Mathlib.LinearAlgebra.Lagrange
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # `ODD-MAX-BIT`, Discrete Lagrange Jump Lemma, and Beigel's PTF Weight Bound

@@ -7,15 +7,15 @@ Authors: Karn Seth
 module
 -- upstream: local-only (test driver)
 
+import CslibFrontier.Computability.Circuit.Boolean.Sipser.MinskyPapert
 import CslibFrontier.Computability.QueryComplexity.ApproximateDegree.ThresholdDegree
-import CslibFrontier.Foundations.BooleanAnalysis.MinskyPapert
 import CslibFrontier.Foundations.BooleanAnalysis.ParityPTF
 import CslibFrontier.Logics.Propositional.DNF.KlivansServedio
 
 /-!
 # Tests for threshold degree, dual polynomials, orbit symmetrization, and Minsky–Papert bounds
 
-Concrete instantiations of `CslibFrontier.Foundations.BooleanAnalysis.MinskyPapert`,
+Concrete instantiations of `CslibFrontier.Computability.Circuit.Boolean.Sipser.MinskyPapert`,
 `CslibFrontier.Logics.Propositional.DNF.KlivansServedio`, and
 `CslibFrontier.Computability.QueryComplexity.ApproximateDegree.ThresholdDegree`:
 

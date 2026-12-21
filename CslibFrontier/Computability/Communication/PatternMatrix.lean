@@ -8,13 +8,13 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Computability.Circuit.Boolean.Sipser.MinskyPapert
 public import CslibFrontier.Computability.Communication.Discrepancy
 public import CslibFrontier.Computability.Communication.PaturiSimon
 public import CslibFrontier.Computability.Communication.PatternMatrix.Duality
 public import CslibFrontier.Computability.Communication.PatternMatrix.Spectral
 public import CslibFrontier.Computability.Communication.Randomized
 public import CslibFrontier.Foundations.BooleanAnalysis.Fourier
-public import CslibFrontier.Foundations.BooleanAnalysis.MinskyPapert
 public import CslibFrontier.Foundations.BooleanAnalysis.PolynomialThreshold
 import CslibFrontier.Computability.Communication.Forster
 import CslibFrontier.Computability.QueryComplexity.ApproximateDegree.ThresholdDegree
