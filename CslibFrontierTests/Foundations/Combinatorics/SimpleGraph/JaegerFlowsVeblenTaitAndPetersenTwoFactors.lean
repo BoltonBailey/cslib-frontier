@@ -7,10 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Init
-import CslibFrontier.Foundations.Combinatorics.SimpleGraph.JaegerFlowsVeblenTaitAndPetersenTwoFactors
-
-import Mathlib.Tactic.FinCases
+import CslibFrontier.Algorithms.Lean.Matroid.JaegerFlowsVeblenTaitAndPetersenTwoFactors
 
 /-!
 # Tests and concrete witnesses for `JaegerFlowsVeblenTaitAndPetersenTwoFactors`

@@ -12,13 +12,11 @@ public import CslibFrontier.Foundations.BooleanAnalysis.SpectralNorm
 public import CslibFrontier.Foundations.Data.BitString.Parity.Complete
 public import CslibFrontier.Foundations.Data.BitString.Threshold
 public import CslibFrontier.Probability.Fooling
-import CslibFrontier.Crypto.Primitives.PRG.Deterministic
+import CslibFrontier.Probability.SmallBias.DeterministicPRG
 import CslibFrontier.Foundations.Data.BitString.Weight.ZeroExtend
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Tactic.RealLog
-import Mathlib.Tactic.NormNum
 
 /-!
 # Low-degree, linear-subspace, and weight-matching fooling bounds

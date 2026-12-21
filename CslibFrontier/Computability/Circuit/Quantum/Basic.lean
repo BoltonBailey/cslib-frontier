@@ -7,8 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Quantum.Measurement
-public import Mathlib.Analysis.CStarAlgebra.Matrix
+public import CslibFrontier.Foundations.Quantum.Qubits
 public import Mathlib.LinearAlgebra.Matrix.Permutation
 
 /-!
@@ -44,8 +43,10 @@ qubits `A` is a monoid homomorphism (`Cslib.Quantum.place`).
 
 ## Main definitions
 
-* `Cslib.Quantum.Qubits`: the `n`-qubit state space.
-* `Cslib.Quantum.unitaryEquiv`: a unitary matrix as a linear isometric equivalence.
+* `Cslib.Quantum.Qubits`: the `n`-qubit state space (re-exported from
+  `CslibFrontier.Foundations.Quantum.Qubits`).
+* `Cslib.Quantum.unitaryEquiv`: a unitary matrix as a linear isometric equivalence (re-exported
+  from `CslibFrontier.Foundations.Quantum.Qubits`).
 * `Cslib.Quantum.Gate`, `Cslib.Quantum.PlacedGate`: gates, and gates applied to chosen qubits.
 * `Cslib.Quantum.splitEquiv`, `Cslib.Quantum.place`: splitting the register along chosen qubits,
   and placing a unitary on them.
@@ -85,33 +86,6 @@ open Matrix Finset
 open scoped Kronecker
 
 variable {n k : ℕ}
-
-/-! ### States and measurement -/
-
-/-- The state space `ℂ^{{0,1}^n}` of an `n`-qubit register, whose computational basis is indexed by
-bit strings `Fin n → Bool`. -/
-abbrev Qubits (n : ℕ) := EuclideanSpace ℂ (Fin n → Bool)
-
-/-- A unitary matrix, as a linear isometric equivalence of Euclidean space. -/
-noncomputable def unitaryEquiv {ι : Type*} [Fintype ι] [DecidableEq ι]
-    (U : unitaryGroup ι ℂ) : EuclideanSpace ℂ ι ≃ₗᵢ[ℂ] EuclideanSpace ℂ ι :=
-  Unitary.linearIsometryEquiv
-    ⟨toEuclideanCLM (n := ι) (𝕜 := ℂ) (U : Matrix ι ι ℂ), Unitary.map_mem _ U.property⟩
-
-@[simp] theorem unitaryEquiv_apply {ι : Type*} [Fintype ι] [DecidableEq ι]
-    (U : unitaryGroup ι ℂ) (ψ : EuclideanSpace ℂ ι) :
-    (unitaryEquiv U ψ).ofLp = (U : Matrix ι ι ℂ) *ᵥ ψ.ofLp :=
-  rfl
-
-theorem unitaryEquiv_mul {ι : Type*} [Fintype ι] [DecidableEq ι] (U V : unitaryGroup ι ℂ)
-    (ψ : EuclideanSpace ℂ ι) : unitaryEquiv (U * V) ψ = unitaryEquiv U (unitaryEquiv V ψ) := by
-  ext y
-  simp [mulVec_mulVec]
-
-@[simp] theorem unitaryEquiv_one {ι : Type*} [Fintype ι] [DecidableEq ι] (ψ : EuclideanSpace ℂ ι) :
-    unitaryEquiv 1 ψ = ψ := by
-  ext y
-  simp
 
 /-! ### Gates -/
 

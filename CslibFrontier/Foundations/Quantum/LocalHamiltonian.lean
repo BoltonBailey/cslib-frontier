@@ -10,14 +10,9 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Quantum.DensityMatrix
 public import CslibFrontier.Foundations.Quantum.PauliTwirl
-public import CslibFrontier.Computability.Circuit.Quantum.Basic
+public import CslibFrontier.Foundations.Quantum.Qubits
 import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NoncommRing
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Local check Hamiltonians, diagonal T-gate twists, and the 2D toric code
