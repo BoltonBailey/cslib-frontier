@@ -85,17 +85,13 @@ open scoped Classical in
 private theorem total_excess (k l : ℕ) (U : Finset (Plane p q ι κ)) :
     (∑ r : Rng p q k l ι κ, excess U r) * (p ^ k * q ^ l) ≤
       Fintype.card (Rng p q k l ι κ) * cost k l U := by
-  simp only [excess, cost, card_filter, mul_sum]
-  rw [sum_comm, sum_mul]
-  refine sum_le_sum fun v hv => ?_
-  have he : (univ.filter fun r : Rng p q k l ι κ => hashMap r v = 0) =
-      (univ.filter fun M : Matrix (Fin k) ι (ZMod p) => M *ᵥ v.1 = 0) ×ˢ
-      (univ.filter fun M : Matrix (Fin l) κ (ZMod q) => M *ᵥ v.2 = 0) := by
-    ext r
-    simp [hashMap, Prod.ext_iff]
-  rw [← card_filter, he]
-  simpa only [Prod.fst_zero, Prod.snd_zero, sub_zero] using
-    joint_count k l v 0 (mem_erase.mp hv).1
+  rw [show (∑ r, excess U r) = ∑ v ∈ U.erase 0, #{r : Rng p q k l ι κ | hashMap r v = 0} by
+    simpa only [excess, card_filter] using sum_comm, sum_mul, cost, mul_sum]
+  exact sum_le_sum fun v hv => by
+    simpa only [show (univ.filter fun r : Rng p q k l ι κ => hashMap r v = 0) =
+      (univ.filter (· *ᵥ v.1 = 0)) ×ˢ (univ.filter (· *ᵥ v.2 = 0)) from Finset.ext fun _ => by
+        simp [hashMap, Prod.ext_iff], Prod.fst_zero, Prod.snd_zero, sub_zero] using
+      joint_count k l v 0 (mem_erase.mp hv).1
 
 open scoped Classical in
 private theorem pick (k l C : ℕ) (W U : J → Finset (Plane p q ι κ)) (hc : 0 < C)
@@ -103,59 +99,22 @@ private theorem pick (k l C : ℕ) (W U : J → Finset (Plane p q ι κ)) (hc : 
     ∃ (F : Plane p q ι κ →+ Plane p q (Fin k) (Fin l)) (S : Finset J),
       Fintype.card J ≤ 2 * #S ∧ ∀ i ∈ S,
         (∀ v ∈ W i, F v = 0 → v = 0) ∧ #{v ∈ U i | F v = 0} ≤ C := by
-  let R := Rng p q k l ι κ
-  let D := p ^ k * q ^ l
-  let f (i : J) (r : R) := C * excess (W i) r + excess (U i) r
-  let bad (i : J) := univ.filter fun r => C ≤ f i r
-  have hb (i) : 2 * #(bad i) ≤ Fintype.card R := by
-    have hr0 : C * #(bad i) ≤ ∑ r, f i r := mul_card_filter_le_sum univ _ (f i) fun _ _ he => he
-    have hr := Nat.mul_le_mul_right D hr0
-    have hsum : (∑ r, f i r) * D ≤ Fintype.card R * (C * cost k l (W i) + cost k l (U i)) := by
-      simp only [f, sum_add_distrib, ← mul_sum, add_mul, mul_assoc, R, D]
-      exact (Nat.add_le_add (Nat.mul_le_mul_left C (total_excess k l (W i)))
-        (total_excess k l (U i))).trans_eq (by rw [mul_left_comm C, ← mul_add])
-    have hR := Nat.mul_le_mul_left (Fintype.card R) (h i)
-    dsimp only [R, D] at hr hsum hR ⊢
-    exact Nat.le_of_mul_le_mul_right (by linarith)
-      (Nat.mul_pos hc (Nat.mul_pos (pow_pos (Fact.out : p.Prime).pos k)
+  let f (i : J) (r : Rng p q k l ι κ) := C * excess (W i) r + excess (U i) r
+  obtain ⟨r, S, hs, hi⟩ := avoid (fun i => {r : Rng p q k l ι κ | C ≤ f i r}) fun i =>
+    Nat.le_of_mul_le_mul_right (by
+      have h1 := Nat.mul_le_mul_right (p ^ k * q ^ l)
+        (mul_card_filter_le_sum univ (fun r => C ≤ f i r) (f i) fun _ _ => id)
+      simp only [f, sum_add_distrib, ← mul_sum, add_mul, mul_assoc] at h1 ⊢
+      linarith only [h1, Nat.mul_le_mul_left C (total_excess k l (W i)),
+        total_excess k l (U i), Nat.mul_le_mul_left (Fintype.card (Rng p q k l ι κ)) (h i)])
+      (mul_pos hc (mul_pos (pow_pos (Fact.out : p.Prime).pos k)
         (pow_pos (Fact.out : q.Prime).pos l)))
-  obtain ⟨r, S, hs, hi⟩ := avoid bad hb
   refine ⟨hashMap r, S, hs, fun i hmem => ?_⟩
-  have hh : C * excess (W i) r + excess (U i) r < C :=
-    lt_of_not_ge fun he => hi i hmem (mem_filter.mpr ⟨mem_univ _, he⟩)
-  refine ⟨fun v hv he => by_contra fun hn => ?_, ?_⟩
-  · have : 0 < excess (W i) r := card_pos.mpr ⟨v, mem_filter.mpr ⟨mem_erase.mpr ⟨hn, hv⟩, he⟩⟩
-    nlinarith
-  · have hu : excess (U i) r < C := by omega
-    rw [excess, filter_erase, card_erase_eq_ite] at hu
-    split at hu <;> omega
-
-omit [Fintype J] in
-private theorem diag {A B : Type*} [AddCommGroup A] [AddCommGroup B]
-    (x y z : J → A) (hd : ∀ i, x i + y i + z i = 0)
-    (hi : ∀ i j, x i = x j → y i = y j → i = j)
-    (W : J → Finset A) (hw : ∀ i j u, x i + y j + z u = 0 →
-      y j - y i ∈ W i ∧ x i - x j ∈ W j ∧ x i - x u ∈ W u)
-    (F : A →+ B) (S : Finset J) (hs : ∀ i ∈ S, ∀ v ∈ W i, F v = 0 → v = 0)
-    (hx : ∀ i ∈ S, ∀ j ∈ S, F (x i) = F (x j))
-    (hy : ∀ i ∈ S, ∀ j ∈ S, F (y i) = F (y j)) :
-    ∀ i j u : S, x i + y j + z u = 0 ↔ i = j ∧ j = u := by
-  intro i j u
-  constructor
-  · intro ht
-    obtain ⟨hy', hx', hu'⟩ := hw _ _ _ ht
-    have ey := sub_eq_zero.mp (hs i i.property _ hy'
-      (by rw [map_sub, hy _ j.property _ i.property, sub_self]))
-    have ex := sub_eq_zero.mp (hs j j.property _ hx'
-      (by rw [map_sub, hx _ i.property _ j.property, sub_self]))
-    have eu := sub_eq_zero.mp (hs u u.property _ hu'
-      (by rw [map_sub, hx _ i.property _ u.property, sub_self]))
-    have e : i = j := Subtype.ext (hi _ _ ex ey.symm)
-    rw [ey, eu] at ht
-    exact ⟨e, e.symm.trans (Subtype.ext (hi _ _ eu
-      (add_left_cancel (add_right_cancel (ht.trans (hd u).symm)))))⟩
-  · rintro ⟨rfl, rfl⟩
-    exact hd _
+  have hh : C * excess (W i) r + excess (U i) r < C := lt_of_not_ge fun he => hi i hmem (by grind)
+  have : #{v ∈ U i | hashMap r v = 0} - 1 ≤ excess (U i) r :=
+    pred_card_le_card_erase.trans_eq (congrArg card (filter_erase ..).symm)
+  exact ⟨fun v hv he => by_contra fun hn =>
+    (show 0 < excess (W i) r from card_pos.mpr ⟨v, by grind⟩).not_ge (by nlinarith), by omega⟩
 
 -- W rules out competitors that form a triangle. U caps the number of surviving
 -- values of x + y by comparing them with a single target in the chosen fiber.
@@ -172,36 +131,32 @@ private theorem local_extraction (k l C : ℕ) (x y z : J → Plane p q ι κ)
       (∀ i j u : S, x i + y j + z u = 0 ↔ i = j ∧ j = u) ∧
       #(S.image x + S.image y) ≤ C := by
   obtain ⟨F, T, ht, he⟩ := pick k l C W U hc h
-  let f (i : J) := (F (x i), F (y i))
-  let S (c) := T.filter fun i => f i = c
-  obtain ⟨c, _, hmax⟩ := exists_max_image univ (fun c => #(S c)) univ_nonempty
-  have hh (i) (hi : i ∈ S c) (j) (hj : j ∈ S c) : f i = f j :=
-    (mem_filter.mp hi).2.trans (mem_filter.mp hj).2.symm
-  have hx (i) (hi : i ∈ S c) (j) (hj : j ∈ S c) : F (x i) = F (x j) :=
-    congrArg Prod.fst (hh i hi j hj)
-  have hy (i) (hi : i ∈ S c) (j) (hj : j ∈ S c) : F (y i) = F (y j) :=
-    congrArg Prod.snd (hh i hi j hj)
-  refine ⟨S c, ?_, diag x y z hd hi W hw F _ (fun i hi => (he i (mem_filter.mp hi).1).1) hx hy, ?_⟩
-  · have hT := T.card_le_mul_card_image (f := f) #(S c) (fun b _ => hmax b (mem_univ _))
-    have hf : #(T.image f) ≤ (p ^ k * q ^ l) ^ 2 := by
-      simpa [Plane, Fintype.card_fun, ZMod.card, sq] using (T.image f).card_le_univ
-    rw [mul_assoc]
-    exact ht.trans (Nat.mul_le_mul_left _ (hT.trans (Nat.mul_le_mul_left _ hf)))
-  · rcases (S c).eq_empty_or_nonempty with h0 | ⟨u, hmem⟩
-    · simp [h0]
-    refine (card_le_card_of_injOn (· + z u) (fun w hw' => ?_)
-      fun _ _ _ _ h => add_right_cancel h).trans (he u (mem_filter.mp hmem).1).2
-    obtain ⟨_, hi', _, hj', rfl⟩ := mem_add.mp hw'
-    obtain ⟨i, hi'', rfl⟩ := mem_image.mp hi'
-    obtain ⟨j, hj'', rfl⟩ := mem_image.mp hj'
-    refine mem_filter.mpr ⟨hu i j u, ?_⟩
-    rw [map_add, map_add, hx i hi'' u hmem, hy j hj'' u hmem, ← map_add, ← map_add, hd, map_zero]
+  let g i := (F (x i), F (y i))
+  obtain ⟨c, _, hmax⟩ := exists_max_image univ (fun c => #{i ∈ T | g i = c}) univ_nonempty
+  let S := {i ∈ T | g i = c}
+  have hf {i j} (a : i ∈ S) (b : j ∈ S) : F (x i) = F (x j) ∧ F (y i) = F (y j) := by grind
+  have eq0 {k a b} (hk : k ∈ S) (hv : a - b ∈ W k) (hF : F a = F b) :=
+    sub_eq_zero.mp ((he k (mem_filter.mp hk).1).1 _ hv (by rw [map_sub, hF, sub_self]))
+  exact ⟨S, ht.trans <| (mul_assoc 2 #S _).symm ▸ Nat.mul_le_mul_left 2
+      ((T.card_le_mul_card_image (f := g) #S fun b _ => hmax b (mem_univ _)).trans
+        (Nat.mul_le_mul_left _ (by simpa [Plane, ZMod.card, sq] using (T.image g).card_le_univ))),
+    fun ⟨i, hi'⟩ ⟨j, hj'⟩ ⟨u, hu'⟩ => ⟨fun ht =>
+      let ⟨hy', hx', hu''⟩ := hw _ _ _ ht
+      let ex := eq0 hj' hx' (hf hi' hj').1
+      let eu := eq0 hu' hu'' (hf hi' hu').1
+      ⟨Subtype.ext (hi _ _ ex (eq0 hi' hy' (hf hj' hi').2).symm),
+        Subtype.ext (hi _ _ (ex.symm.trans eu) (by grind))⟩, fun | ⟨rfl, rfl⟩ => hd _⟩,
+    S.eq_empty_or_nonempty.elim (fun h0 => by simp [h0]) fun ⟨u, hu'⟩ =>
+      (card_le_card_of_injOn (· + z u) (fun _ hw' => by
+        simp only [mem_coe, mem_add, mem_image] at hw'
+        obtain ⟨_, ⟨i, hi', rfl⟩, _, ⟨j, hj', rfl⟩, rfl⟩ := hw'
+        exact mem_filter.mpr ⟨hu i j u, by simpa [hf hi' hu', hf hj' hu'] using congrArg F (hd u)⟩)
+        fun _ _ _ _ => add_right_cancel).trans (he u (mem_filter.mp hu').1).2⟩
 
 /-! ## The induced bound applied to one hash fiber -/
 
 open scoped Classical in
-private theorem extraction_six {ι κ J : Type*} [Fintype ι] [Fintype κ] [Fintype J]
-    (k l C : ℕ) (x y z : J → Plane 2 3 ι κ)
+private theorem extraction_six (k l C : ℕ) (x y z : J → Plane 2 3 ι κ)
     (hd : ∀ i, x i + y i + z i = 0)
     (hi : ∀ i j, x i = x j → y i = y j → i = j)
     (W U : J → Finset (Plane 2 3 ι κ)) (hw : ∀ i j u, x i + y j + z u = 0 →
@@ -211,18 +166,16 @@ private theorem extraction_six {ι κ J : Type*} [Fintype ι] [Fintype κ] [Fint
     (h : ∀ i, 2 * (C * cost k l (W i) + cost k l (U i)) ≤ C * (2 ^ k * 3 ^ l)) :
     Fintype.card J ^ 50 ≤ (2 * (2 ^ k * 3 ^ l) ^ 2) ^ 50 * C ^ 49 := by
   obtain ⟨S, hs, hdiag, hS⟩ := local_extraction k l C x y z hd hi W U hw hu hc h
-  have hr := mixed_pow_le (fun i : S => x i) (fun i => y i) (fun i => z i)
-    (S.image x + S.image y) (fun i j => add_mem_add (mem_image_of_mem _ i.property)
-      (mem_image_of_mem _ j.property)) hdiag (a := 23) (b := 24) (d := 2)
-    (lowDegMonomialCount_pow_le_of_weight (u := 1) (v := 2) (by decide) (by decide))
-    (lowDegMonomialCount_pow_le_of_weight (u := 3) (v := 5) (by decide) (by decide))
-  have hhalf : #S ^ 50 ≤ #(S.image x + S.image y) ^ 49 :=
-    (Nat.pow_le_pow_iff_left (by decide : (2 : ℕ) ≠ 0)).mp (by
-      simpa only [← pow_mul, Fintype.card_coe] using hr)
-  rw [mul_right_comm] at hs
-  refine (Nat.pow_le_pow_left hs 50).trans ?_
-  rw [mul_pow]
-  exact Nat.mul_le_mul_left _ (hhalf.trans (Nat.pow_le_pow_left hS 49))
+  exact (Nat.pow_le_pow_left (mul_right_comm 2 #S _ ▸ hs) 50).trans <|
+    (mul_pow (2 * (2 ^ k * 3 ^ l) ^ 2) #S 50).symm ▸ Nat.mul_le_mul_left _
+      (((Nat.pow_le_pow_iff_left two_ne_zero).mp (by
+        simpa only [← pow_mul, Fintype.card_coe] using mixed_pow_le (fun i : S => x i)
+          (fun i => y i) (fun i => z i) (S.image x + S.image y)
+          (fun i j => add_mem_add (mem_image_of_mem _ i.property) (mem_image_of_mem _ j.property))
+          hdiag (a := 23) (b := 24) (d := 2)
+          (lowDegMonomialCount_pow_le_of_weight (u := 1) (v := 2) (by decide) (by decide))
+          (lowDegMonomialCount_pow_le_of_weight (u := 3) (v := 5) (by decide) (by decide)))).trans
+        (Nat.pow_le_pow_left hS 49))
 
 /-! ## Cyclic symmetrization -/
 
@@ -238,8 +191,8 @@ private def chunk (w : Triple ι κ) (r : Fin 3) : Plane 2 3 ι κ :=
 
 omit [Fintype ι] [Fintype κ] in
 private theorem chunk_ext {w z : Triple ι κ}
-    (h : ∀ r, chunk w r = chunk z r) : w = z := by
-  exact Prod.ext (funext fun ⟨r, i⟩ => congrFun (congrArg Prod.fst (h r)) i)
+    (h : ∀ r, chunk w r = chunk z r) : w = z :=
+  Prod.ext (funext fun ⟨r, i⟩ => congrFun (congrArg Prod.fst (h r)) i)
     (funext fun ⟨r, j⟩ => congrFun (congrArg Prod.snd (h r)) j)
 
 -- If the middle vertex is fixed, the two other differences are opposites.
@@ -255,34 +208,25 @@ private noncomputable def box (c : Fin 3) (V : Fin 3 → Finset (Plane 2 3 ι κ
 open scoped Classical in
 private theorem box_bound (k l : ℕ) (c : Fin 3) (V : Fin 3 → Finset (Plane 2 3 ι κ)) :
     cost k l (box c V) ≤ budget k l V := by
-  have hi : Function.Injective (rotated (ι := ι) (κ := κ) c) := fun w z h =>
-    chunk_ext fun r => by
-      by_cases hc : c = 1 <;> simpa [rotated, hc] using congrFun h (r + c)
   have haxis (P : Triple ι κ → Prop) (Q : Plane 2 3 ι κ → Prop)
       [DecidablePred P] [DecidablePred Q] (h : ∀ w, P w → ∀ v, Q (rotated c w v)) :
-      #{w ∈ (box c V).erase 0 | P w} ≤ ∏ v, #{a ∈ V v | Q a} := by
-    rw [← Fintype.card_piFinset]
-    refine card_le_card_of_injOn (rotated c) (fun w hw => ?_) hi.injOn
-    obtain ⟨hw, he⟩ := mem_filter.mp hw
-    exact Fintype.mem_piFinset.mpr fun v =>
-      mem_filter.mpr ⟨(mem_filter.mp (mem_erase.mp hw).2).2 v, h w he v⟩
-  unfold cost budget
-  rw [sum_add_distrib, sum_add_distrib, ← sum_filter, ← sum_filter, add_right_comm]
-  simp only [sum_const, smul_eq_mul, mul_one]
+      #{w ∈ (box c V).erase 0 | P w} ≤ ∏ v, #{a ∈ V v | Q a} :=
+    (Fintype.card_piFinset fun v => {a ∈ V v | Q a}).symm ▸ card_le_card_of_injOn (rotated c)
+      (fun w hw => Fintype.mem_piFinset.mpr fun v => by grind [box])
+      (fun _ _ _ _ h => chunk_ext fun r => by
+        by_cases hc : c = 1 <;> simpa [rotated, hc] using congrFun h (r + c))
+  simp only [cost, budget, sum_add_distrib, ← sum_filter, sum_const, smul_eq_mul, mul_one]
+  rw [add_right_comm]
   refine Nat.add_le_add (Nat.add_le_add
-    (by simpa using haxis (fun _ => True) (fun _ => True) (fun _ _ _ => trivial))
-    (Nat.mul_le_mul_right _ (haxis _ _ ?_)))
-    (Nat.mul_le_mul_right _ (haxis _ _ ?_))
-  all_goals
-    intro w hw v
-    unfold rotated
-    split <;> simp [chunk, hw, funext_iff]
+    (by simpa using haxis (fun _ => True) (fun _ => True) fun _ _ _ => trivial)
+    (Nat.mul_le_mul_right _ (haxis _ _ fun w hw v => ?_)))
+    (Nat.mul_le_mul_right _ (haxis _ _ fun w hw v => ?_)) <;>
+    (by_cases hc : c = 1 <;> simp [rotated, hc, chunk, hw, funext_iff])
 
 open scoped Classical in
 private theorem cost_union (k l : ℕ) (X Y : Finset (Triple ι κ)) :
     cost k l (X ∪ Y) ≤ cost k l X + cost k l Y := by
-  unfold cost
-  rw [erase_union_distrib, ← sum_union_inter]
+  rw [cost, cost, cost, erase_union_distrib, ← sum_union_inter]
   exact Nat.le_add_right _ _
 
 -- In block r, send color c to original color r + c.
@@ -293,10 +237,9 @@ private def roll (x : Fin 3 → J → Plane 2 3 ι κ) (c : Fin 3) (f : Fin 3 �
 omit [Fintype ι] [Fintype κ] [Fintype J] in
 private theorem roll_eq (x : Fin 3 → J → Plane 2 3 ι κ) (f g h : Fin 3 → J) :
     roll x 0 f + roll x 1 g + roll x 2 h = 0 ↔
-      ∀ r, x r (f r) + x (r + 1) (g r) + x (r + 2) (h r) = 0 := by
-  suffices roll x 0 f + roll x 1 g + roll x 2 h = 0 ↔
-      ∀ r, x (r + 0) (f r) + x (r + 1) (g r) + x (r + 2) (h r) = 0 by simpa using this
-  exact ⟨fun e r => congrArg (chunk · r) e, fun he => chunk_ext he⟩
+      ∀ r, x r (f r) + x (r + 1) (g r) + x (r + 2) (h r) = 0 :=
+  ⟨fun e r => by simpa [chunk, roll, Prod.ext_iff, funext_iff] using congrArg (chunk · r) e,
+    fun he => chunk_ext fun r => by simpa [chunk, roll, Prod.ext_iff, funext_iff] using he r⟩
 
 omit [Fintype ι] [Fintype κ] [Fintype J] in
 private theorem roll_diag (x : Fin 3 → J → Plane 2 3 ι κ)
@@ -310,13 +253,10 @@ private theorem roll_inj (x : Fin 3 → J → Plane 2 3 ι κ)
     (hi : ∀ i j, x 0 i = x 0 j → x 1 i = x 1 j → i = j)
     (f g : Fin 3 → J) (hf : roll x 0 f = roll x 0 g) (hg : roll x 1 f = roll x 1 g) :
     f = g := by
-  have hz : roll x 2 f = roll x 2 g :=
-    add_left_cancel ((hf ▸ hg ▸ roll_diag x hd f).trans (roll_diag x hd g).symm)
-  funext r
-  have e (c : Fin 3) : x (r + c) (f r) = x (r + c) (g r) := by
-    have he : roll x c f = roll x c g := by fin_cases c <;> assumption
-    exact congrArg (chunk · r) he
-  exact hi _ _ (by simpa using e (0 - r)) (by simpa using e (1 - r))
+  have hz := add_left_cancel ((hf ▸ hg ▸ roll_diag x hd f).trans (roll_diag x hd g).symm)
+  have e r (c : Fin 3) : x (r + c) (f r) = x (r + c) (g r) :=
+    congrArg (chunk · r) (show roll x c f = roll x c g by fin_cases c <;> assumption)
+  exact funext fun r => hi _ _ (by simpa using e r (0 - r)) (by simpa using e r (1 - r))
 
 private noncomputable def around (V : Fin 3 → J → Finset (Plane 2 3 ι κ))
     (c : Fin 3) (f : Fin 3 → J) : Finset (Triple ι κ) :=
@@ -330,14 +270,6 @@ private theorem mem_around (V : Fin 3 → J → Finset (Plane 2 3 ι κ))
     w ∈ around V c f :=
   mem_filter.mpr ⟨mem_univ _, fun v => by simpa only [rotated, sub_add_cancel] using h (v - c)⟩
 
-omit [Fintype ι] [Fintype κ] [Fintype J] in
-private theorem cycle_eq {A : Type*} [AddCommGroup A]
-    (x : Fin 3 → J → A) (r : Fin 3) (i j u : J) :
-    x (r + 2) u + x (r + 2 + 1) i + x (r + 2 + 2) j =
-      x r i + x (r + 1) j + x (r + 2) u := by
-  rw [add_assoc r 2 1, add_assoc r 2 2, show (2 + 1 : Fin 3) = 0 from rfl,
-    show (2 + 2 : Fin 3) = 1 from rfl, add_zero, add_assoc, add_comm]
-
 open scoped Classical in
 omit [Fintype J] in
 private theorem roll_neighbors (x : Fin 3 → J → Plane 2 3 ι κ)
@@ -349,24 +281,15 @@ private theorem roll_neighbors (x : Fin 3 → J → Plane 2 3 ι κ)
     roll x 0 f - roll x 0 g ∈ around W 1 g ∧
     roll x 0 f - roll x 0 h ∈ around W 2 h := by
   have ht := (roll_eq x f g h).mp he
-  refine ⟨mem_around W 0 f _ fun r => by rw [add_zero]; exact hw _ _ _ _ (ht r),
-    mem_around W 1 g _ fun r => ?_, mem_around W 2 h _ fun r => ?_⟩
-  · have hd' := (roll_eq x g g g).mp (roll_diag x hd g) r
-    have h' := hw _ _ _ _ (by
-      rw [add_assoc r 1 1, add_assoc r 1 2, show (1 + 2 : Fin 3) = 0 from rfl,
-        add_zero, add_comm, ← add_assoc]
-      exact ht r)
-    rw [add_assoc r 1 1] at h'
-    change -(x (r + 0) (f r) - x (r + 0) (g r)) ∈ _
-    rw [add_zero, neg_sub]
-    have heq : x r (g r) - x r (f r) = x (r + 2) (h r) - x (r + 2) (g r) := by
-      rw [sub_eq_sub_iff_add_eq_add]
-      apply add_right_cancel (b := x (r + 1) (g r))
-      rw [add_right_comm, add_comm (x (r + 2) (h r)), add_right_comm (x r (f r))]
-      exact hd'.trans (ht r).symm
-    exact heq ▸ h'
-  · have h' := hw _ _ _ _ ((cycle_eq x r (f r) (g r) (h r)).trans (ht r))
-    rwa [add_assoc r 2 1, show (2 + 1 : Fin 3) = 0 from rfl] at h'
+  exact ⟨mem_around W 0 f _ fun r => show x (r + 1) (g r) - x (r + 1) (f r) ∈ W (r + 0) (f r) from
+      (add_zero r).symm ▸ hw _ _ _ _ (ht r),
+    mem_around W 1 g _ fun r => (show -(x (r + 0) (f r) - x (r + 0) (g r)) =
+      x (r + 1 + 1) (h r) - x (r + 1 + 1) (g r) by
+        have := (roll_eq x g g g).mp (roll_diag x hd g) r
+        fin_cases r <;> grind) ▸ hw (r + 1) (g r) (h r) (f r) (by fin_cases r <;> grind),
+    mem_around W 2 h _ fun r => show x (r + 0) (f r) - x (r + 0) (h r) ∈ W (r + 2) (h r) from
+      (show x (r + 0) (f r) - x (r + 0) (h r) = x (r + 2 + 1) (f r) - x (r + 2 + 1) (h r) by
+        fin_cases r <;> rfl) ▸ hw (r + 2) (h r) (f r) (g r) (by fin_cases r <;> grind)⟩
 
 -- Pool the three orientations before comparing the two collision budgets.
 open scoped Classical in
@@ -381,30 +304,23 @@ private theorem cube_bound (k l C : ℕ) (x : Fin 3 → J → Plane 2 3 ι κ)
     (h : ∀ f g : Fin 3 → J, 2 * (C * (3 * budget k l (fun v => W v (f v))) +
       budget k l (fun v => U v (g v))) ≤ C * (2 ^ k * 3 ^ l)) :
     (Fintype.card J ^ 3) ^ 50 ≤ (2 * (2 ^ k * 3 ^ l) ^ 2) ^ 50 * C ^ 49 := by
-  let T (f : Fin 3 → J) := around W 0 f ∪ around W 1 f ∪ around W 2 f
   rw [← Fintype.card_fin 3, ← Fintype.card_fun]
-  refine extraction_six k l C (roll x 0) (roll x 1) (roll x 2)
-    (roll_diag x hd) (roll_inj x hd hi) T (around U 2) ?_ ?_ hc ?_
-  · intro f g j he
-    obtain ⟨h₁, h₂, h₃⟩ := roll_neighbors x hd W hw f g j he
-    exact ⟨mem_union_left _ (mem_union_left _ h₁), mem_union_left _ (mem_union_right _ h₂),
-      mem_union_right _ h₃⟩
-  · refine fun f g j => mem_around U 2 j _ fun r => ?_
-    have he := hu (r + 2) (j r) (f r) (g r)
-    rw [cycle_eq] at he
-    change x (r + 0) (f r) + x (r + 1) (g r) + x (r + 2) (j r) ∈ _
-    rwa [add_zero]
-  · intro f
-    let D (c : Fin 3) := budget k l (fun v => W v (f (v - c)))
-    obtain ⟨c, _, hm⟩ := exists_max_image univ D univ_nonempty
-    have hb (a : Fin 3) : cost k l (around W a f) ≤ D c :=
-      (box_bound k l a _).trans (hm a (mem_univ _))
-    refine le_trans ?_ (h (fun v => f (v - c)) (fun v => f (v - 2)))
-    refine Nat.mul_le_mul_left _ (Nat.add_le_add (Nat.mul_le_mul_left C ?_) (box_bound k l 2 _))
-    have hc1 := (cost_union k l _ _).trans (Nat.add_le_add (hb 0) (hb 1))
-    have hc2 := (cost_union k l _ _).trans (Nat.add_le_add hc1 (hb 2))
-    dsimp only [T, D] at hc1 hc2 ⊢
-    omega
+  refine extraction_six k l C (roll x 0) (roll x 1) (roll x 2) (roll_diag x hd) (roll_inj x hd hi)
+    (fun f => around W 0 f ∪ around W 1 f ∪ around W 2 f) (around U 2)
+    (fun f g j he => let ⟨h₁, h₂, h₃⟩ := roll_neighbors x hd W hw f g j he
+      ⟨by simp [h₁], by simp [h₂], by simp [h₃]⟩)
+    (fun f g j => mem_around U 2 j _ fun r => by
+      change x (r + 0) (f r) + x (r + 1) (g r) + x (r + 2) (j r) ∈ _
+      have := hu (r + 2) (j r) (f r) (g r)
+      fin_cases r <;> grind) hc fun f => ?_
+  obtain ⟨c, _, hm⟩ := exists_max_image univ
+    (fun c : Fin 3 => budget k l fun v => W v (f (v - c))) univ_nonempty
+  have hb a : cost k l (around W a f) ≤ budget k l fun v => W v (f (v - c)) :=
+    (box_bound k l a _).trans (hm a (mem_univ _))
+  nlinarith only [h (fun v => f (v - c)) (fun v => f (v - 2)), hb 0, hb 1, hb 2,
+    cost_union k l (around W 0 f ∪ around W 1 f) (around W 2 f),
+    cost_union k l (around W 0 f) (around W 1 f),
+    show cost k l (around U 2 f) ≤ budget k l fun v => U v (f (v - 2)) from box_bound k l 2 _]
 
 /-! ## Balancing the two hash sizes -/
 
@@ -416,46 +332,19 @@ private theorem cover_costs {r n m d R P B A Q C : ℕ}
     (w wp wq s sp sq : ℕ) (hw : w * n ≤ 3 * d) (hwp : wp * r * n ≤ 3 * d * P)
     (hwq : wq * P ≤ 3 * d) (hs : s ≤ m) (hsp : sp * n ≤ m * B) (hsq : sq * B ≤ m) :
     2 * (C * (w + wp * Q + wq * A) + (s + sp * Q + sq * A)) ≤ C * (A * Q) := by
-  have htr : 48 * R * r ≤ A * Q * n := by
-    have : P ≤ A * n := (Nat.le_mul_of_pos_left _ (Nat.mul_pos (by decide : 0 < 48) hR)).trans ha
-    exact hq.trans ((Nat.mul_le_mul_left _ this).trans_eq (by ring))
-  have hw' : 12 * w ≤ A * Q :=
-    Nat.le_of_mul_le_mul_right (by linarith only [hw, hd, htr, Nat.zero_le d]) hn
-  have hp' : 12 * wp ≤ A := Nat.le_of_mul_le_mul_right
-    (by linarith only [hwp, Nat.mul_le_mul_right P hd, Nat.mul_le_mul_right r ha,
-      Nat.zero_le (d * P)]) (Nat.mul_pos hr hn)
-  have hq' : 12 * wq ≤ Q :=
-    Nat.le_of_mul_le_mul_right (by linarith only [hwq, hd, hq, Nat.zero_le d]) hP
-  have hs' : 12 * s ≤ C * (A * Q) := Nat.le_of_mul_le_mul_right
-    (by linarith only [Nat.mul_le_mul_right n hs, hc, Nat.mul_le_mul_left C htr,
-      Nat.mul_le_mul_right (C * r) hR, Nat.zero_le (C * r)]) hn
-  have hsp' : 12 * sp ≤ C * A := Nat.le_of_mul_le_mul_right
-    (by linarith only [Nat.mul_le_mul_right r hsp, Nat.mul_le_mul_left m hrb,
-      Nat.mul_le_mul_right P hc, Nat.mul_le_mul_right r (Nat.mul_le_mul_left C ha),
-      Nat.mul_le_mul_right (C * P * r) hR, Nat.zero_le (C * P * r)]) (Nat.mul_pos hr hn)
-  have hsq' : 12 * sq ≤ C * Q := Nat.le_of_mul_le_mul_right
-    (by linarith only [Nat.mul_le_mul_left sq hpb, Nat.mul_le_mul_right n hsq, hc,
-      Nat.mul_le_mul_left C hq, Nat.mul_le_mul_right (C * r) hR, Nat.zero_le (C * r)]) hP
-  linarith only [Nat.mul_le_mul_left C hw', Nat.mul_le_mul_right (C * Q) hp',
-    Nat.mul_le_mul_right (C * A) hq', hs', Nat.mul_le_mul_right Q hsp',
-    Nat.mul_le_mul_right A hsq', Nat.zero_le (C * A * Q)]
-
--- Cancel the powers of the orbit size. A factor with power 51 on the
--- right cancels one with power 50 on the left, leaving one copy of r.
-private theorem cancel_extraction {r n m U C M : ℕ} (hn : 0 < n) (hr : 0 < r)
-    (hu : U * n ≤ M ^ 2 * r) (hc : C * r ≤ 2 * (m * n))
-    (h : r ^ 50 ≤ (2 * U ^ 2) ^ 50 * C ^ 49) :
-    n ^ 51 ≤ (2 * M) ^ 200 * r * m ^ 49 := by
-  refine Nat.le_of_mul_le_mul_right ?_
-    (Nat.mul_pos (Nat.pow_pos hr) (Nat.pow_pos hn) : 0 < r ^ 99 * n ^ 49)
-  calc
-    _ = r ^ 50 * (n ^ 100 * r ^ 49) := by ring
-    _ ≤ (2 * U ^ 2) ^ 50 * C ^ 49 * (n ^ 100 * r ^ 49) := by gcongr
-    _ = 2 ^ 50 * (U * n) ^ 100 * (C * r) ^ 49 := by ring
-    _ ≤ 2 ^ 50 * (M ^ 2 * r) ^ 100 * (2 * (m * n)) ^ 49 := by gcongr
-    _ = 2 ^ 99 * (M ^ 200 * r ^ 100 * m ^ 49 * n ^ 49) := by ring
-    _ ≤ 2 ^ 200 * (M ^ 200 * r ^ 100 * m ^ 49 * n ^ 49) := Nat.mul_le_mul_right _ (by decide)
-    _ = _ := by ring
+  have c {a b k} (h : a * k ≤ b * k) (hk : 0 < k) := Nat.le_of_mul_le_mul_right h hk
+  have ha0 : 48 * P ≤ A * n := by nlinarith only [ha, hR]
+  have htr : 48 * R * r ≤ A * Q * n := by nlinarith only [hq, Nat.mul_le_mul_left Q ha0]
+  have hw' : 12 * w ≤ A * Q := c (by nlinarith only [hw, hd, htr]) hn
+  have hp' : 12 * wp ≤ A := c (by nlinarith only [hwp, hd, ha]) (mul_pos hr hn)
+  have hq' : 12 * wq ≤ Q := c (by nlinarith only [hwq, hd, hq]) hP
+  have hs' : 12 * s ≤ C * (A * Q) :=
+    c (by nlinarith only [hs, hc, show 48 * r ≤ A * Q * n by nlinarith only [htr, hR]]) hn
+  have hsp0 : sp * n ≤ C * P := c (by nlinarith only [hsp, hrb, hc, hr, hP, Nat.zero_le m]) hr
+  have hsp' : 12 * sp ≤ C * A := c (by nlinarith only [ha0, hsp0]) hn
+  have hsq' : 12 * sq ≤ C * Q :=
+    c (by nlinarith only [hpb, hsq, hc, show 48 * r ≤ Q * P by nlinarith only [hq, hR]]) hP
+  nlinarith only [hw', hp', hq', hs', hsp', hsq']
 
 -- After cubing, n counts vertices per color, r counts marked edges, and d counts
 -- all edges. P records a vertex together with the binary part of its neighbor.
@@ -473,21 +362,20 @@ private theorem removal_parameters {r n m d R P B : ℕ}
         n ^ 51 ≤ (256 * R) ^ 200 * r * m ^ 49) := by
   have hP := hn.trans_le hnp
   have hr := hP.trans_le hpr
-  have hrn : r ≤ n ^ 2 := Nat.le_of_mul_le_mul_right
-    (hrb.trans ((Nat.mul_le_mul_right n hpb).trans_eq (by ring)))
-    (Nat.pos_of_mul_pos_left (hP.trans_le hpb))
-  have hpos := Nat.mul_pos (by decide : 0 < 48) hR
-  obtain ⟨k, ha, ha'⟩ := round_pow_mul (x := 48 * R * P) (by decide : 1 < 2) hn
-    (hnp.trans (Nat.le_mul_of_pos_left P hpos))
-  obtain ⟨l, hq, hq'⟩ := round_pow_mul (x := 48 * R * r) (by decide : 1 < 3) hP
-    (hpr.trans (Nat.le_mul_of_pos_left r hpos))
+  obtain ⟨k, ha, ha'⟩ := round_pow_mul (x := 48 * R * P) (by decide : 1 < 2) hn (by nlinarith)
+  obtain ⟨l, hq, hq'⟩ := round_pow_mul (x := 48 * R * r) (by decide : 1 < 3) hP (by nlinarith)
   obtain ⟨j, hc, hc'⟩ := round_pow_mul (x := m * n) (by decide : 1 < 2) hr
-    (hrn.trans (by rw [sq]; exact Nat.mul_le_mul_right n hm))
-  rw [show 256 * R = 2 * (128 * R) by ring]
-  refine ⟨k, l, 2 ^ j, Nat.pow_pos (by decide),
-    cover_costs hn hr hR hd hP hpb hrb ha.le hq.le hc.le, cancel_extraction hn hr ?_ hc'⟩
-  exact Nat.le_of_mul_le_mul_right
-    (by linarith only [Nat.mul_le_mul ha' hq', Nat.zero_le (R ^ 2 * r * P)]) hP
+    (Nat.le_of_mul_le_mul_right (by nlinarith only [hrb, hpb, hm]) (by nlinarith : 0 < B))
+  exact ⟨k, l, 2 ^ j, Nat.pow_pos (by decide), cover_costs hn hr hR hd hP hpb hrb ha.le hq.le hc.le,
+    fun h => Nat.le_of_mul_le_mul_right (((((by ring : n ^ 51 * (r ^ 99 * n ^ 49) =
+        r ^ 50 * (n ^ 100 * r ^ 49)).trans_le (Nat.mul_le_mul_right _ h)).trans_eq (by ring)).trans
+      ((Nat.mul_le_mul_left (2 ^ 50 * (2 ^ k * 3 ^ l * n) ^ 100) (Nat.pow_le_pow_left hc' 49)).trans
+        ((by linarith only [Nat.zero_le ((2 ^ k * 3 ^ l * n) ^ 100 * (m * n) ^ 49)] :
+          _ ≤ (2 * (2 ^ k * 3 ^ l * n)) ^ 100 * (m * n) ^ 49).trans (Nat.mul_le_mul_right _
+            (Nat.pow_le_pow_left (show 2 * (2 ^ k * 3 ^ l * n) ≤ (256 * R) ^ 2 * r from
+              Nat.le_of_mul_le_mul_right (by
+                linarith only [Nat.mul_le_mul ha' hq', Nat.zero_le (R ^ 2 * r * P)]) hP)
+              100))))).trans_eq (by ring)) (mul_pos (pow_pos hr 99) (pow_pos hn 49))⟩
 
 open scoped Classical in
 private theorem join_bound (x : Fin 3 → J → Plane 2 3 ι κ)
@@ -506,31 +394,25 @@ private theorem join_bound (x : Fin 3 → J → Plane 2 3 ι κ)
         #{w ∈ U v i | w.2 = 0} * u ≤ M v * B v ∧ #{w ∈ U v i | w.1 = 0} * B v ≤ M v) :
     (u ^ 3) ^ 51 ≤ (256 * R ^ 3) ^ 200 * Fintype.card J ^ 3 * (∏ v, M v) ^ 49 := by
   have hshift : (∏ v, B (v + 1)) = ∏ v, B v := Equiv.prod_comp (Equiv.addRight 1) B
+  have hp {a b : Fin 3 → ℕ} (hle : ∀ v, a v ≤ b v) := prod_le_prod (s := univ) fun v _ => hle v
   obtain ⟨k, l, C, hc, hcst, hres⟩ := removal_parameters (Nat.pow_pos h)
-    (by simpa using prod_le_prod (s := univ) fun v _ => (hb v).1) (pow_pos hR _)
-    ((Nat.pow_le_pow_left he 3).trans_eq (mul_pow _ _ _))
-    (by simpa using prod_le_prod (s := univ) fun v _ => (hb v).2.1)
-    (by simpa using prod_le_prod (s := univ) fun v _ => (hb v).2.2.1)
-    (by simpa [prod_mul_distrib, hshift] using prod_le_prod (s := univ) fun v _ => (hb v).2.2.2.1)
-    (by simpa [prod_mul_distrib, hshift] using
-      prod_le_prod (s := univ) fun v _ => (hb v).2.2.2.2.1)
+    (by simpa using hp fun v => (hb v).1) (pow_pos hR _)
+    ((Nat.pow_le_pow_left he 3).trans_eq (mul_pow ..))
+    (by simpa using hp fun v => (hb v).2.1) (by simpa using hp fun v => (hb v).2.2.1)
+    (by simpa [prod_mul_distrib, hshift] using hp fun v => (hb v).2.2.2.1)
+    (by simpa [prod_mul_distrib, hshift] using hp fun v => (hb v).2.2.2.2.1)
   refine hres (cube_bound k l C x hd hi W U hw hu hc fun f g => ?_)
   have ha v := (hb v).2.2.2.2.2 (f v)
   have hs v := (hb v).2.2.2.2.2 (g v)
-  unfold budget
-  rw [mul_add 3, mul_add 3, ← mul_assoc 3 _ (3 ^ l), ← mul_assoc 3 _ (2 ^ k)]
-  refine hcst _ _ _ _ _ _ ?_ ?_ ?_ (prod_le_prod fun v _ => (hs v).2.2.2.1)
-    (by simpa [prod_mul_distrib] using prod_le_prod (s := univ) fun v _ => (hs v).2.2.2.2.1)
-    (by simpa [prod_mul_distrib] using prod_le_prod (s := univ) fun v _ => (hs v).2.2.2.2.2)
-  · rw [mul_assoc]
-    exact Nat.mul_le_mul_left _ (by
-      simpa [prod_mul_distrib] using prod_le_prod (s := univ) fun v _ => (ha v).1)
-  · rw [mul_assoc 3, mul_assoc 3, mul_assoc 3]
-    exact Nat.mul_le_mul_left _ (by
-      simpa [prod_mul_distrib] using prod_le_prod (s := univ) fun v _ => (ha v).2.1)
-  · rw [mul_assoc]
-    exact Nat.mul_le_mul_left _ (by
-      simpa [prod_mul_distrib] using prod_le_prod (s := univ) fun v _ => (ha v).2.2.1)
+  have hm3 {a b : Fin 3 → ℕ} (hle : ∀ v, a v ≤ b v) := Nat.mul_le_mul_left 3 (hp hle)
+  simp only [budget, mul_add 3, ← mul_assoc 3 _ (3 ^ l), ← mul_assoc 3 _ (2 ^ k)]
+  exact hcst _ _ _ _ _ _
+    (by simpa [mul_assoc, prod_mul_distrib] using hm3 fun v => (ha v).1)
+    (by simpa [mul_assoc, prod_mul_distrib, mul_pow] using hm3 fun v => (ha v).2.1)
+    (by simpa [mul_assoc, prod_mul_distrib] using hm3 fun v => (ha v).2.2.1)
+    (hp fun v => (hs v).2.2.2.1)
+    (by simpa [prod_mul_distrib, hshift] using hp fun v => (hs v).2.2.2.2.1)
+    (by simpa [prod_mul_distrib, hshift] using hp fun v => (hs v).2.2.2.2.2)
 
 end
 
@@ -541,45 +423,36 @@ section
 variable {α β δ : Type*} [DecidableEq β] [DecidableEq δ]
 
 /-- Count competitors in the entire invariant set, including other orbits. -/
-private theorem fiber_pack (E J : Finset α) (f : α → β)
-    (rot : ∀ x ∈ J, ∀ y ∈ J, ∃ σ : Equiv.Perm α,
-      ∀ a ∈ E, f a = f x → σ a ∈ E ∧ f (σ a) = f y) (x : α) (hx : x ∈ J) :
-    #{a ∈ E | f a = f x} * #(J.image f) ≤ #E := by
-  classical
-  have h (b) (hb : b ∈ J.image f) : #{a ∈ E | f a = f x} ≤ #{a ∈ E | f a = b} := by
-    obtain ⟨y, hy, rfl⟩ := mem_image.mp hb
-    obtain ⟨σ, hσ⟩ := rot x hx y hy
-    exact card_le_card_of_injOn σ
-      (fun a ha => mem_filter.mpr (hσ a (mem_filter.mp ha).1 (mem_filter.mp ha).2))
-      σ.injective.injOn
-  rw [mul_comm, ← smul_eq_mul, ← sum_const]
-  refine (sum_le_sum h).trans ?_
-  simp only [card_filter]
-  rw [sum_comm]
-  simp only [sum_ite_eq, mem_image, sum_boole, Nat.cast_id]
-  exact card_filter_le _ _
+private theorem fiber_pack {γ : Type*} (E : Finset α) (J : Finset γ) (f : α → β) (g : γ → β)
+    (rot : ∀ i ∈ J, ∀ j ∈ J, ∃ (σ : Equiv.Perm α) (τ : β → β),
+      τ (g i) = g j ∧ ∀ a ∈ E, σ a ∈ E ∧ f (σ a) = τ (f a)) (i : γ) (hi : i ∈ J) :
+    #{a ∈ E | f a = g i} * #(J.image g) ≤ #E :=
+  (by simp [mul_comm] : #{a ∈ E | f a = g i} * #(J.image g) =
+    ∑ _ ∈ J.image g, #{a ∈ E | f a = g i}).trans_le <| (sum_le_sum fun _ hb =>
+      let ⟨j, hj, hb⟩ := mem_image.mp hb
+      let ⟨σ, τ, hτ, hσ⟩ := rot i hi j hj
+      hb ▸ card_le_card_of_injOn σ (fun _ _ => by grind) σ.injective.injOn).trans
+    ((sum_card_fiberwise_eq_card_filter E (J.image g) f).trans_le (card_filter_le _ _))
 
 /-- The number of possibilities for the remaining coordinates decreases
 when more of the initial coordinates are fixed, on a transitive orbit. -/
-private theorem orbit_increment {κ : Type*} [DecidableEq κ] (J : Finset α)
-    (f : α → β) (g : α → δ) (h : δ → κ)
-    (det : ∀ x ∈ J, ∀ y ∈ J, f x = f y → h (g x) = h (g y))
+private theorem orbit_increment {A D : Type*} [DecidableEq A] [DecidableEq D] (J : Finset α)
+    (f : α → β) (g : α → A × D)
+    (det : ∀ x ∈ J, ∀ y ∈ J, f x = f y → (g x).1 = (g y).1)
     (inj : ∀ x ∈ J, ∀ y ∈ J, f x = f y → g x = g y → x = y)
-    (rot : ∀ x ∈ J.image g, ∀ y ∈ J.image g, ∃ σ : Equiv.Perm δ,
-      ∀ a ∈ J.image g, h a = h x → σ a ∈ J.image g ∧ h (σ a) = h y) :
-    #J * #(J.image (h ∘ g)) ≤ #(J.image f) * #(J.image g) := by
-  classical
-  have hb (b) (hb : b ∈ J.image f) : #{a ∈ J | f a = b} * #(J.image (h ∘ g)) ≤ #(J.image g) := by
-    obtain ⟨x, hx, rfl⟩ := mem_image.mp hb
-    rw [← image_image]
-    refine (Nat.mul_le_mul_right _ (card_le_card_of_injOn g
-      (fun a ha => mem_filter.mpr ⟨mem_image_of_mem g (mem_filter.mp ha).1,
-        det _ (mem_filter.mp ha).1 _ hx (mem_filter.mp ha).2⟩)
-      fun a ha b hb he => inj _ (mem_filter.mp ha).1 _ (mem_filter.mp hb).1
-        ((mem_filter.mp ha).2.trans (mem_filter.mp hb).2.symm) he)).trans
-      (fiber_pack _ _ h rot _ (mem_image_of_mem g hx))
-  have := sum_le_sum hb
-  rwa [← sum_mul, ← card_eq_sum_card_image, sum_const, smul_eq_mul] at this
+    (rot : ∀ i ∈ J, ∀ j ∈ J, ∃ (σ : Equiv.Perm α) (τ : Equiv.Perm A) (ψ : Equiv.Perm D),
+      σ i = j ∧ (∀ a ∈ J, σ a ∈ J) ∧ ∀ a, g (σ a) = (τ (g a).1, ψ (g a).2)) :
+    #J * #(J.image (Prod.fst ∘ g)) ≤ #(J.image f) * #(J.image g) := by
+  have hle := sum_le_sum (s := J.image f) fun _ hb =>
+    let ⟨x, hx, hb⟩ := mem_image.mp hb
+    hb ▸ (Nat.mul_le_mul_right _ (card_le_card_of_injOn (s := {a ∈ J | f a = f x}) g
+      (fun _ ha => by grind) fun _ ha _ hb => by grind)).trans
+      (fiber_pack (J.image g) J Prod.fst (Prod.fst ∘ g) (fun i hi j hj =>
+        let ⟨σ, τ, ψ, hσ, hJ, he⟩ := rot i hi j hj
+        ⟨τ.prodCongr ψ, τ, congrArg Prod.fst (hσ ▸ he i).symm, fun _ ha =>
+          let ⟨a, ha, ha'⟩ := mem_image.mp ha
+          ha' ▸ ⟨mem_image.mpr ⟨_, hJ _ ha, he a⟩, rfl⟩⟩) x hx)
+  simpa only [← sum_mul, ← card_eq_sum_card_image, sum_const, smul_eq_mul] using hle
 
 end
 
@@ -588,23 +461,6 @@ end
 section
 
 variable {α X B C : Type*} [DecidableEq X] [DecidableEq B] [DecidableEq C]
-
--- Lift transitivity from the edges to the image of a pair of projections.
-omit [DecidableEq X] [DecidableEq B] [DecidableEq C] in
-private theorem pair_rotation {A D : Type*} [DecidableEq A] [DecidableEq D]
-    (J : Finset α) (g : α → A × D)
-    (h : ∀ i ∈ J, ∀ j ∈ J, ∃ (σ : Equiv.Perm α) (τ : Equiv.Perm A) (ψ : Equiv.Perm D),
-      σ i = j ∧ (∀ a ∈ J, σ a ∈ J) ∧ ∀ a, g (σ a) = (τ (g a).1, ψ (g a).2)) :
-    ∀ i ∈ J.image g, ∀ j ∈ J.image g, ∃ σ : Equiv.Perm (A × D),
-      ∀ a ∈ J.image g, a.1 = i.1 → σ a ∈ J.image g ∧ (σ a).1 = j.1 := by
-  intro i hi j hj
-  obtain ⟨i, hi0, rfl⟩ := mem_image.mp hi
-  obtain ⟨j, hj0, rfl⟩ := mem_image.mp hj
-  obtain ⟨σ, τ, ψ, rfl, hJ, he⟩ := h i hi0 j hj0
-  refine ⟨τ.prodCongr ψ, fun a ha e => ?_⟩
-  obtain ⟨a, ha0, rfl⟩ := mem_image.mp ha
-  exact ⟨mem_image.mpr ⟨_, hJ _ ha0, he a⟩,
-    (congrArg τ e).trans (congrArg Prod.fst (he i).symm)⟩
 
 /-- Per-color conditional projection counts for a transitive set of marked triangles. -/
 private theorem orbit_charge (E J : Finset α) (x : α → X) (y : α → B × C) (u : ℕ)
@@ -622,44 +478,30 @@ private theorem orbit_charge (E J : Finset α) (x : α → X) (y : α → B × C
         #{a ∈ F | (y a).1 = (y i).1} * P ≤ #E := by
   let p (a : α) := (x a, (y a).1)
   let q (a : α) := (x a, (y a).2)
-  have hq : #J * u ≤ #(J.image p) * #(J.image q) := by
-    rw [← hx]
-    refine orbit_increment J p q Prod.fst (fun _ _ _ _ h => (Prod.mk.inj h).1)
-      (fun i hi j hj hp hq => inj i hi j hj (Prod.mk.inj hp).1
-        (Prod.ext (Prod.mk.inj hp).2 (Prod.mk.inj hq).2))
-      (pair_rotation J q fun i hi j hj => by
-        obtain ⟨σ, τ, _, ψ, he, _, hJ, hs, ht⟩ := rot i hi j hj
-        exact ⟨σ, τ, ψ, he, hJ, fun a => by simp only [q, hs, ht]⟩)
-  refine ⟨by rw [← hx]; simpa only [image_image, Function.comp_def, p] using
-      (card_image_le (s := J.image p) (f := Prod.fst)),
-    card_image_le,
-    by rw [← hx, ← card_product]
-       exact card_le_card (image_subset_iff.mpr fun a ha =>
-         mem_product.mpr ⟨mem_image_of_mem _ ha, mem_image_of_mem _ ha⟩),
-    by rw [← hy]
-       refine orbit_increment J p y Prod.fst (fun _ _ _ _ h => (Prod.mk.inj h).2)
-         (fun i hi j hj h => inj _ hi _ hj (Prod.mk.inj h).1)
-         (pair_rotation J y fun i hi j hj => ?_)
-       obtain ⟨σ, _, φ, ψ, he, _, hJ, _, ht⟩ := rot i hi j hj
-       exact ⟨σ, φ, ψ, he, hJ, ht⟩,
+  have hq : #J * u ≤ #(J.image p) * #(J.image q) := hx ▸ orbit_increment J p q
+    (fun _ _ _ _ h => (Prod.mk.inj h).1) (fun i hi j hj _ _ => inj i hi j hj (by grind) (by grind))
+    fun i hi j hj => let ⟨σ, τ, _, ψ, he, _, hJ, hs, ht⟩ := rot i hi j hj
+      ⟨σ, τ, ψ, he, hJ, fun a => by grind⟩
+  refine ⟨hx ▸ image_image (f := p) (g := Prod.fst) ▸ card_image_le, card_image_le,
+    (card_le_card subset_product).trans_eq (by simp [hx, image_image, Function.comp_def]),
+    hy ▸ orbit_increment J p y (fun _ _ _ _ h => (Prod.mk.inj h).2)
+      (fun i hi j hj h => inj _ hi _ hj (Prod.mk.inj h).1) fun i hi j hj =>
+        let ⟨σ, _, φ, ψ, he, _, hJ, _, ht⟩ := rot i hi j hj
+        ⟨σ, φ, ψ, he, hJ, ht⟩,
     fun i hi => ?_⟩
-  have move : ∀ j ∈ J, ∀ k ∈ J, ∃ σ : Equiv.Perm α,
-      (∀ a ∈ E, x a = x j → σ a ∈ E ∧ x (σ a) = x k) ∧
-      (∀ a ∈ E, p a = p j → σ a ∈ E ∧ p (σ a) = p k) ∧
-      (∀ a ∈ E, q a = q j → σ a ∈ E ∧ q (σ a) = q k) := by
-    intro j hj k hk
-    obtain ⟨σ, _, _, _, rfl, hE, _, hs, ht⟩ := rot j hj k hk
-    refine ⟨σ, fun a ha e => ⟨hE a ha, by rw [hs, hs, e]⟩, ?_, ?_⟩ <;>
-      intro a ha e <;> refine ⟨hE a ha, ?_⟩ <;> simp [p, q] at e <;> simp [p, q, hs, ht, e]
-  have hp := fiber_pack E J p (fun j hj k hk => (move j hj k hk).imp fun _ h => h.2.1) i hi
-  have hr := fiber_pack E J q (fun j hj k hk => (move j hj k hk).imp fun _ h => h.2.2) i hi
-  simp only [q, Prod.mk.injEq] at hr
-  refine ⟨hx ▸ fiber_pack E J x (fun j hj k hk => (move j hj k hk).imp fun _ h => h.1) i hi,
-    ?_, by simpa only [p, Prod.mk.injEq, filter_filter] using hp⟩
-  rw [filter_filter, mul_assoc]
-  exact (Nat.mul_le_mul_left _ hq).trans (by
-    rw [mul_left_comm, mul_comm]
-    exact Nat.mul_le_mul_right _ hr)
+  have hq' : #{a ∈ {a ∈ E | x a = x i} | (y a).2 = (y i).2} * #(J.image q) ≤ #E := by
+    simpa only [q, Prod.mk.injEq, filter_filter] using fiber_pack E J q q (fun j hj k hk =>
+      let ⟨σ, τ, _, ψ, hσ, hE, _, hs, ht⟩ := rot j hj k hk
+      ⟨σ, Prod.map τ ψ, by grind, fun a ha => ⟨hE a ha, by grind⟩⟩) i hi
+  exact ⟨hx ▸ fiber_pack E J x x (fun j hj k hk =>
+      let ⟨σ, τ, _, _, hσ, hE, _, hs, _⟩ := rot j hj k hk
+      ⟨σ, τ, by grind, fun a ha => ⟨hE a ha, hs a⟩⟩) i hi,
+    (mul_assoc _ #J u ▸ Nat.mul_le_mul_left _ hq).trans <|
+      (mul_left_comm _ #(J.image p) _ ▸ Nat.mul_le_mul_left #(J.image p) hq').trans_eq
+        (mul_comm ..),
+    by simpa only [p, Prod.mk.injEq, filter_filter] using fiber_pack E J p p (fun j hj k hk =>
+      let ⟨σ, τ, φ, _, hσ, hE, _, hs, ht⟩ := rot j hj k hk
+      ⟨σ, Prod.map τ φ, by grind, fun a ha => ⟨hE a ha, by grind⟩⟩) i hi⟩
 
 end
 
@@ -669,37 +511,25 @@ section
 
 variable {B C : Type*} [AddGroup B] [AddGroup C] [DecidableEq B] [DecidableEq C]
 
-private theorem neighbor_translate {α : Type*} (F : Finset α) (y : α → B × C) (i : α) :
-    let W := F.image fun a => y a - y i
-    #W ≤ #F ∧ #{v ∈ W | v.2 = 0} ≤ #{a ∈ F | (y a).2 = (y i).2} ∧
-      #{v ∈ W | v.1 = 0} ≤ #{a ∈ F | (y a).1 = (y i).1} := by
-  dsimp only
-  refine ⟨card_image_le, ?_, ?_⟩ <;>
-    simp only [filter_image, Prod.snd_sub, Prod.fst_sub, sub_eq_zero] <;> exact card_image_le
-
-private theorem cross_bound (U X : Finset (B × C))
-    (rot : ∀ x ∈ X, ∀ y ∈ X, ∃ (φ : Equiv.Perm B) (ψ : Equiv.Perm C),
-      (φ x.1, ψ x.2) = y ∧ ∀ a ∈ U, (φ a.1, ψ a.2) ∈ U)
-    (i : B × C) (hi : i ∈ X) :
-    let V := U.image fun a => i - a
-    #V ≤ #U ∧ #{v ∈ V | v.2 = 0} * #X ≤ #U * #(X.image Prod.fst) ∧
-      #{v ∈ V | v.1 = 0} * #(X.image Prod.fst) ≤ #U := by
-  have both : (#{a ∈ U | a.1 = i.1} * #(X.image Prod.fst) ≤ #U) ∧
-      (#{a ∈ U | a.2 = i.2} * #(X.image Prod.snd) ≤ #U) := by
-    constructor <;> refine fiber_pack U X _ ?_ i hi
-    all_goals
-      intro x hx y hy
-      obtain ⟨φ, ψ, rfl, h⟩ := rot _ hx _ hy
-      refine ⟨φ.prodCongr ψ, fun a ha he => ⟨h a ha, ?_⟩⟩
-      first | exact congrArg φ he | exact congrArg ψ he
-  dsimp only
-  refine ⟨card_image_le, ?_, ?_⟩
-  · simp only [filter_image, Prod.snd_sub, sub_eq_zero, eq_comm (a := i.2)]
-    refine (Nat.mul_le_mul card_image_le (card_le_card subset_product)).trans ?_
-    rw [card_product, mul_comm #(X.image Prod.fst), ← mul_assoc]
-    exact Nat.mul_le_mul_right _ both.2
-  · simp only [filter_image, Prod.fst_sub, sub_eq_zero, eq_comm (a := i.1)]
-    exact (Nat.mul_le_mul_right _ card_image_le).trans both.1
+private theorem cross_bound {α : Type*} (U : Finset (B × C)) (J : Finset α) (f : α → B × C)
+    (rot : ∀ p ∈ J, ∀ q ∈ J, ∃ (φ : Equiv.Perm B) (ψ : Equiv.Perm C),
+      (φ (f p).1, ψ (f p).2) = f q ∧ ∀ a ∈ U, (φ a.1, ψ a.2) ∈ U)
+    (i : α) (hi : i ∈ J) :
+    let V := U.image fun a => f i - a
+    #V ≤ #U ∧ #{v ∈ V | v.2 = 0} * #(J.image f) ≤ #U * #(J.image (Prod.fst ∘ f)) ∧
+      #{v ∈ V | v.1 = 0} * #(J.image (Prod.fst ∘ f)) ≤ #U := by
+  have h2 : #{a ∈ U | a.2 = (f i).2} * #(J.image (Prod.snd ∘ f)) ≤ #U :=
+    fiber_pack U J Prod.snd (Prod.snd ∘ f) (fun p hp q hq => let ⟨φ, ψ, he, h⟩ := rot p hp q hq
+      ⟨φ.prodCongr ψ, ψ, congrArg Prod.snd he, fun a ha => ⟨h a ha, rfl⟩⟩) i hi
+  exact ⟨card_image_le,
+    by simpa only [filter_image, Prod.snd_sub, sub_eq_zero, eq_comm (a := (f i).2)] using
+      ((Nat.mul_le_mul card_image_le (card_le_card subset_product)).trans_eq
+        (by simp [card_product, image_image, mul_comm, mul_assoc])).trans
+          (Nat.mul_le_mul_right _ h2),
+    by simpa only [filter_image, Prod.fst_sub, sub_eq_zero, eq_comm (a := (f i).1),
+        Function.comp_apply] using (Nat.mul_le_mul_right _ card_image_le).trans <|
+      fiber_pack U J Prod.fst (Prod.fst ∘ f) (fun p hp q hq => let ⟨φ, ψ, he, h⟩ := rot p hp q hq
+        ⟨φ.prodCongr ψ, φ, congrArg Prod.fst he, fun a ha => ⟨h a ha, rfl⟩⟩) i hi⟩
 
 end
 
@@ -731,23 +561,17 @@ private def vertex (x : Fin 3 → I → V ι κ) (v : Fin 3)
 
 private theorem vertex_add (x : Fin 3 → I → V ι κ) (w : Fin t → Edges x) :
     vertex x 0 w + vertex x 1 w + vertex x 2 w = 0 := by
-  unfold vertex
-  rw [← map_add, ← map_add]
+  rw [vertex, vertex, vertex, ← map_add, ← map_add]
   exact (congrArg (flatten t) (funext fun a => (w a).property)).trans (map_zero _)
 
 private theorem edge_inj (x : Fin 3 → I → V ι κ) (hi : ∀ v, Function.Injective (x v))
     (v : Fin 3) (a b : Fin t → Edges x)
-    (h : vertex x v a = vertex x v b) (h' : vertex x (v + 1) a = vertex x (v + 1) b) : a = b := by
-  have h'' : vertex x (v + 2) a = vertex x (v + 2) b := by
-    have ha := (cyclic_sum_fin3_eq_zero (fun i => vertex x i a) v).mpr (vertex_add x a)
-    have hb := (cyclic_sum_fin3_eq_zero (fun i => vertex x i b) v).mpr (vertex_add x b)
-    rw [h, h'] at ha
-    exact add_left_cancel (ha.trans hb.symm)
-  funext j
-  refine Subtype.ext (funext fun i => ?_)
-  have e : vertex x i a = vertex x i b := by
-    rcases (show i = v ∨ i = v + 1 ∨ i = v + 2 by omega) with rfl | rfl | rfl <;> assumption
-  exact hi i (congrFun ((flatten t).injective e) j)
+    (h : vertex x v a = vertex x v b) (h' : vertex x (v + 1) a = vertex x (v + 1) b) : a = b :=
+  funext fun j => Subtype.ext <| funext fun i => hi i <| congrFun ((flatten t).injective <|
+    show vertex x i a = vertex x i b by
+      have := vertex_add x a
+      have := vertex_add x b
+      fin_cases v <;> fin_cases i <;> grind) j
 
 private def idx (v : Fin 3) {x : Fin 3 → I → V ι κ} (w : Fin t → Edges x) :=
   fun a => (w a).val v
@@ -765,16 +589,12 @@ private theorem cloud_view (x : Fin 3 → I → V ι κ) (hi : ∀ v, Function.I
     (J : Finset (Fin t → Edges x)) (hj : J ⊆ cloud x S) (hne : J.Nonempty)
     (hc : ∀ i ∈ J, ∀ σ : Equiv.Perm (Fin t), i ∘ σ ∈ J) (v : Fin 3) :
     #(J.image (vertex x v)) = #S := by
-  let f (i : Fin t → I) := flatten t (x v ∘ i)
-  have h : J.image (vertex x v) = S.image f := by
-    refine Subset.antisymm (image_subset_iff.mpr fun i hi =>
-      mem_image_of_mem f ((mem_filter.mp (hj hi)).2 v)) (image_subset_iff.mpr fun i hmem => ?_)
-    obtain ⟨j, hj'⟩ := hne
-    obtain ⟨σ, rfl⟩ := ht (idx v j) ((mem_filter.mp (hj hj')).2 v) i hmem
-    exact mem_image.mpr ⟨_, hc j hj' σ, rfl⟩
-  rw [h]
-  exact card_image_of_injective _ fun a b e =>
-    funext fun i => hi v (congrFun ((flatten t).injective e) i)
+  let ⟨j, hj'⟩ := hne
+  exact (Subset.antisymm (image_subset_iff.mpr fun _ hi =>
+      mem_image_of_mem _ ((mem_filter.mp (hj hi)).2 v))
+    (image_subset_iff.mpr fun i hi => (ht _ ((mem_filter.mp (hj hj')).2 v) i hi).elim fun σ hσ =>
+      mem_image.mpr ⟨_, hc j hj' σ, congrArg (flatten t ∘ (x v ∘ ·)) hσ⟩)) ▸
+    card_image_of_injective _ ((flatten t).injective.comp (hi v).comp_left)
 
 open scoped Classical in
 private noncomputable def near (x : Fin 3 → I → V ι κ) (S : Finset (Fin t → I))
@@ -788,25 +608,16 @@ private theorem near_mem (x : Fin 3 → I → V ι κ) (S : Finset (Fin t → I)
     (hj : j ∈ cloud x S) (hu : u ∈ cloud x S)
     (h : vertex x v i + vertex x (v + 1) j + vertex x (v + 2) u = 0) :
     vertex x (v + 1) j - vertex x (v + 1) i ∈ near x S v i := by
-  -- Splice three words coordinatewise. Their marginals stay in the original orbit.
   let f (a : Fin t) (c : Fin 3) :=
     if c = v then idx c i a else if c = v + 1 then idx c j a else idx c u a
-  unfold vertex at h
-  rw [← map_add, ← map_add, map_eq_zero_iff _ (flatten t).injective] at h
-  have he (a) : x 0 (f a 0) + x 1 (f a 1) + x 2 (f a 2) = 0 :=
-    (cyclic_sum_fin3_eq_zero (fun c => x c (f a c)) v).mp (by
-      simpa [f, idx, show v + 1 ≠ v by omega, show v + 2 ≠ v by omega,
-        show v + 2 ≠ v + 1 by omega] using congrFun h a)
-  let w : Fin t → Edges x := fun a => ⟨f a, he a⟩
-  have hw : w ∈ cloud x S := mem_filter.mpr ⟨mem_univ _, fun c => by
-    change (fun a => f a c) ∈ S
-    unfold f
-    split_ifs
-    · exact (mem_filter.mp hi).2 _
-    · exact (mem_filter.mp hj).2 _
-    · exact (mem_filter.mp hu).2 _⟩
-  refine mem_image.mpr ⟨w, mem_filter.mpr ⟨hw, ?_⟩, ?_⟩ <;>
-    simp [vertex, w, f, idx, show v + 1 ≠ v by omega]
+  refine mem_image.mpr ⟨fun a => ⟨f a, (cyclic_sum_fin3_eq_zero (fun c => x c (f a c)) v).mp <| by
+      have := congrFun ((map_eq_zero_iff _ (flatten t).injective).mp (by
+        simpa only [vertex, ← map_add] using h)) a
+      fin_cases v <;> simpa [f, idx] using this⟩,
+    mem_filter.mpr ⟨mem_filter.mpr ⟨mem_univ _, fun c => show (fun a => f a c) ∈ S by
+      fin_cases v <;> fin_cases c <;>
+        simp [f, (mem_filter.mp hi).2, (mem_filter.mp hj).2, (mem_filter.mp hu).2]⟩, ?_⟩, ?_⟩ <;>
+    (fin_cases v <;> simp [vertex, f, idx])
 
 private def pairs (x : Fin 3 → I → V ι κ) (v : Fin 3) :=
   univ.image (x (v + 1)) + univ.image (x (v + 2))
@@ -816,32 +627,10 @@ private noncomputable def targets (t : ℕ) (N : Finset (V ι κ)) :=
 
 private theorem target_mem (x : Fin 3 → I → V ι κ) (v : Fin 3)
     (i j : Fin t → Edges x) :
-    -(vertex x (v + 1) i + vertex x (v + 2) j) ∈ targets t (pairs x v) := by
-  refine mem_image.mpr ⟨fun a => ⟨x (v + 1) ((i a).val (v + 1)) + x (v + 2) ((j a).val (v + 2)),
+    -(vertex x (v + 1) i + vertex x (v + 2) j) ∈ targets t (pairs x v) :=
+  mem_image.mpr ⟨fun a => ⟨x (v + 1) ((i a).val (v + 1)) + x (v + 2) ((j a).val (v + 2)),
     add_mem_add (mem_image_of_mem _ (mem_univ _)) (mem_image_of_mem _ (mem_univ _))⟩,
-    mem_univ _, ?_⟩
-  unfold vertex
-  rw [← map_add, ← map_neg]
-  rfl
-
-private theorem target_rot (x : Fin 3 → I → V ι κ) (v : Fin 3)
-    (J : Finset (Fin t → Edges x))
-    (ht : ∀ i ∈ J, ∀ j ∈ J, ∃ σ : Equiv.Perm (Fin t), i ∘ σ = j)
-    (i) (hi : i ∈ J) :
-    let X := J.image (vertex x v)
-    let U := (targets t (pairs x v)).image fun a => vertex x v i - a
-    #U ≤ #(pairs x v) ^ t ∧
-      #{w ∈ U | w.2 = 0} * #X ≤ #(pairs x v) ^ t * #(X.image Prod.fst) ∧
-      #{w ∈ U | w.1 = 0} * #(X.image Prod.fst) ≤ #(pairs x v) ^ t := by
-  have hu : #(targets t (pairs x v)) ≤ #(pairs x v) ^ t := card_image_le.trans (by simp)
-  have h := cross_bound (targets t (pairs x v)) (J.image (vertex x v)) (fun a ha b hb => by
-    obtain ⟨p, hp, rfl⟩ := mem_image.mp ha
-    obtain ⟨q, hq, rfl⟩ := mem_image.mp hb
-    obtain ⟨σ, rfl⟩ := ht p hp q hq
-    refine ⟨shift ι _ σ, shift κ _ σ, rfl, fun z hz => ?_⟩
-    obtain ⟨g, _, rfl⟩ := mem_image.mp hz
-    exact mem_image.mpr ⟨g ∘ σ, mem_univ _, rfl⟩) _ (mem_image_of_mem _ hi)
-  exact ⟨h.1.trans hu, h.2.1.trans (Nat.mul_le_mul_right _ hu), h.2.2.trans hu⟩
+    mem_univ _, (map_neg (flatten t) _).trans (congrArg (-·) (map_add (flatten t) _ _))⟩
 
 -- Remove the histogram and orbit losses simultaneously.
 private theorem remove_orbit_loss {m T M D : ℕ}
@@ -850,17 +639,15 @@ private theorem remove_orbit_loss {m T M D : ℕ}
     m ^ 153 ≤ T ^ 3 * M ^ 49 := by
   refine remove_loss (C := 256) (d := m * 153 + (1 + T * 3) * D) fun t => ?_
   obtain ⟨u, j, hu, hj, h'⟩ := h t
-  rw [pow_right_comm m, mul_pow (T ^ 3), pow_right_comm T, pow_right_comm M]
   have h₁ : t + 1 ≤ 256 * (t + 1) := by omega
-  have h₂ : 256 * ((t + 1) ^ T) ^ 3 ≤ (256 * (t + 1)) ^ (1 + T * 3) := by
-    rw [pow_add, pow_one, pow_mul]
-    exact Nat.mul_le_mul (by omega) (Nat.pow_le_pow_left (Nat.pow_le_pow_left h₁ _) _)
-  refine (Nat.pow_le_pow_left hu 153).trans ?_
-  rw [mul_pow, ← pow_mul, show u ^ 153 = (u ^ 3) ^ 51 by rw [← pow_mul]]
-  refine (Nat.mul_le_mul (Nat.pow_le_pow_left h₁ _) h').trans ?_
-  rw [pow_add, pow_mul _ (1 + T * 3), mul_assoc, mul_assoc]
-  exact Nat.mul_le_mul_left _ (Nat.mul_le_mul (Nat.pow_le_pow_left h₂ D)
-    (Nat.mul_le_mul_right _ (Nat.pow_le_pow_left hj 3)))
+  rw [pow_right_comm m, mul_pow (T ^ 3), pow_right_comm T, pow_right_comm M, pow_add,
+    pow_mul _ (1 + T * 3)]
+  exact ((Nat.pow_le_pow_left hu 153).trans_eq (by rw [mul_pow, ← pow_mul, ← pow_mul])).trans <|
+    (Nat.mul_le_mul (Nat.pow_le_pow_left h₁ _) (h'.trans (Nat.mul_le_mul_right _
+      (Nat.mul_le_mul (Nat.pow_le_pow_left (by
+        simpa only [pow_add, pow_one, ← pow_mul] using
+          Nat.mul_le_mul (by omega : 256 ≤ 256 * (t + 1)) (Nat.pow_le_pow_left h₁ _)) D)
+        (Nat.pow_le_pow_left hj 3))))).trans_eq (by ring)
 
 open scoped Classical in
 private theorem closed_cloud (x : Fin 3 → I → V ι κ) (S : Finset (Fin t → I))
@@ -881,47 +668,37 @@ private theorem powered (x : Fin 3 → I → V ι κ) (hi : ∀ v, Function.Inje
     (R : ℕ) (hr : 0 < R) (he : #(cloud x S) ≤ R * #J) :
     (#S ^ 3) ^ 51 ≤ (256 * R ^ 3) ^ 200 * #J ^ 3 * ((∏ v, #(pairs x v)) ^ t) ^ 49 := by
   have hv := cloud_view x hi S ht J hj hne hcl
-  let X v := J.image (vertex x v)
-  let P v := #(J.image fun i => (vertex x v i, (vertex x (v + 1) i).1))
-  let B v := #((X v).image Prod.fst)
-  let U v i := (targets t (pairs x v)).image fun a => vertex x v i - a
   rw [← Fintype.card_coe J, ← prod_pow]
   refine join_bound (J := ↥J) (fun v i => vertex x v i.val) (fun i => vertex_add x i.val)
-    (fun i j a b => Subtype.ext (edge_inj x hi 0 i.val j.val a b))
-    (fun v i => near x S v i.val) (fun v i => U v i.val)
-    (fun v i j k => near_mem x S v i.val j.val k.val (hj i.prop) (hj j.prop) (hj k.prop))
-    (fun v i j k => mem_image.mpr ⟨_, target_mem x v j.val k.val,
-      by rw [sub_neg_eq_add, add_assoc]⟩)
-    #S #(cloud x S) R P B (fun v => #(pairs x v) ^ t) (card_pos.mpr hs)
-    (by rwa [Fintype.card_coe]) hr fun v => ?_
+    (fun i j a b => Subtype.ext (edge_inj x hi 0 i.val j.val a b)) (fun v i => near x S v i.val)
+    (fun v i => (targets t (pairs x v)).image fun a => vertex x v i.val - a)
+    (fun v i j k => near_mem x S v _ _ _ (hj i.property) (hj j.property) (hj k.property))
+    (fun v _ j k => mem_image.mpr
+      ⟨_, target_mem x v j.val k.val, by rw [sub_neg_eq_add, add_assoc]⟩)
+    #S #(cloud x S) R (fun v => #(J.image fun i => (vertex x v i, (vertex x (v + 1) i).1)))
+    (fun v => #(J.image (Prod.fst ∘ vertex x v))) (fun v => #(pairs x v) ^ t)
+    (card_pos.mpr hs) (by rwa [Fintype.card_coe]) hr fun v => ?_
   simp only [Fintype.card_coe]
   have h := orbit_charge (cloud x S) J (vertex x v) (vertex x (v + 1)) #S (hv v) (hv (v + 1))
-    (fun i _ j _ => edge_inj x hi v i j) fun i hi j hj => by
-      obtain ⟨σ, rfl⟩ := htr i hi j hj
-      exact ⟨Equiv.arrowCongr σ.symm (Equiv.refl _),
-        Equiv.prodCongr (shift ι _ σ) (shift κ _ σ), shift ι _ σ, shift κ _ σ, rfl,
-        fun a ha => closed_cloud x S hc a ha σ, fun a ha => hcl a ha σ, fun _ => rfl,
-        fun _ => rfl⟩
-  rw [show B (v + 1) = #(J.image fun i => (vertex x (v + 1) i).1) by
-    unfold B X; rw [image_image]; rfl]
-  refine ⟨?_, h.1, h.2.1, h.2.2.1, h.2.2.2.1, fun i => ?_⟩
-  · rw [← hv v]
-    refine (card_le_card (t := targets t (pairs x v)) fun a ha => ?_).trans
-      (card_image_le.trans (by simp))
-    obtain ⟨i, _, rfl⟩ := mem_image.mp ha
-    have h0 := (cyclic_sum_fin3_eq_zero (fun c => vertex x c i) v).mpr (vertex_add x i)
-    rw [add_assoc] at h0
-    rw [eq_neg_of_add_eq_zero_left h0]
-    exact target_mem x v i i
-  · have hn := h.2.2.2.2 i.val i.prop
-    have hd := neighbor_translate {a ∈ cloud x S | vertex x v a = vertex x v i.val}
-      (vertex x (v + 1)) i.val
-    have hu := target_rot x v J htr i.val i.prop
-    dsimp only at hu
-    rw [hv v] at hu
-    exact ⟨(Nat.mul_le_mul_right _ hd.1).trans hn.1,
-      (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ hd.2.1)).trans hn.2.1,
-      (Nat.mul_le_mul_right _ hd.2.2).trans hn.2.2, hu⟩
+    (fun i _ j _ => edge_inj x hi v i j) fun i hi j hj => (htr i hi j hj).elim fun σ hσ =>
+      ⟨Equiv.arrowCongr σ.symm (Equiv.refl _), Equiv.prodCongr (shift ι _ σ) (shift κ _ σ),
+        shift ι _ σ, shift κ _ σ, hσ, fun a ha => closed_cloud x S hc a ha σ,
+        fun a ha => hcl a ha σ, fun _ => rfl, fun _ => rfl⟩
+  have ht_le : #(targets t (pairs x v)) ≤ #(pairs x v) ^ t := card_image_le.trans (by simp)
+  refine ⟨(hv v ▸ card_le_card (s := J.image (vertex x v)) (t := targets t (pairs x v)) fun _ ha =>
+      (mem_image.mp ha).elim fun i ⟨_, ha⟩ => ha ▸ eq_neg_of_add_eq_zero_left
+        (add_assoc (vertex x v i) _ _ ▸ (cyclic_sum_fin3_eq_zero (fun c => vertex x c i) v).mpr
+          (vertex_add x i)) ▸ target_mem x v i i).trans ht_le,
+    h.1, h.2.1, h.2.2.1, h.2.2.2.1, fun i => ?_⟩
+  have hu := hv v ▸ cross_bound (targets t (pairs x v)) J (vertex x v) (fun p hp q hq =>
+    (htr p hp q hq).elim fun σ hσ => ⟨shift ι _ σ, shift κ _ σ, hσ ▸ rfl, fun _ hz =>
+      (mem_image.mp hz).elim fun g ⟨_, hz⟩ => hz ▸ mem_image.mpr ⟨g ∘ σ, mem_univ _, rfl⟩⟩)
+    i.val i.property
+  refine ⟨(Nat.mul_le_mul_right _ card_image_le).trans (h.2.2.2.2 i.val i.property).1,
+    (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ ?_)).trans (h.2.2.2.2 i.val i.property).2.1,
+    (Nat.mul_le_mul_right _ ?_).trans (h.2.2.2.2 i.val i.property).2.2,
+    hu.1.trans ht_le, hu.2.1.trans (Nat.mul_le_mul_right _ ht_le), hu.2.2.trans ht_le⟩ <;>
+    simpa only [near, filter_image, Prod.snd_sub, Prod.fst_sub, sub_eq_zero] using card_image_le
 
 /-- Arithmetic triangle removal in products of binary and ternary vector spaces, normalized
 by pair sumsets. The three injections enumerate the endpoints of a matching. The subtype
@@ -933,20 +710,15 @@ public theorem mixed_triangle_removal
       Fintype.card {e : Fin 3 → I // x 0 (e 0) + x 1 (e 1) + x 2 (e 2) = 0} ^ 3 *
         (∏ v : Fin 3, #(univ.image (x (v + 1)) + univ.image (x (v + 2)))) ^ 49 := by
   classical
-  cases isEmpty_or_nonempty I with
-  | inl h => simp
-  | inr h =>
-    refine remove_orbit_loss (D := 200) fun t => ?_
-    obtain ⟨S, _, hs, hu, hc, ht⟩ := word_orbit (univ : Finset (Fin t → I))
-      univ_nonempty (fun _ _ _ => mem_univ _)
-    have hn : (cloud x S).Nonempty := by
-      obtain ⟨w, hw⟩ := hs
-      exact ⟨fun a => ⟨fun _ => w a, hd _⟩, mem_filter.mpr ⟨mem_univ _, fun _ => hw⟩⟩
-    obtain ⟨J, hj, hne, he, hcl, htr⟩ := word_orbit (cloud x S) hn (closed_cloud x S hc)
-    refine ⟨#S, #J, ?_, ?_,
-      powered x hi S hs hc ht J hj hne hcl htr _ (pow_pos (Nat.succ_pos _) _) he⟩
-    · simpa only [card_univ, Fintype.card_fun, Fintype.card_fin] using hu
-    · simpa only [Fintype.card_fun, Fintype.card_fin] using J.card_le_univ
+  exact (isEmpty_or_nonempty I).elim (fun _ => by simp) fun _ =>
+    remove_orbit_loss (D := 200) fun t =>
+      let ⟨S, _, ⟨w, hw⟩, hu, hc, ht⟩ := word_orbit (univ : Finset (Fin t → I))
+        univ_nonempty fun _ _ _ => mem_univ _
+      let ⟨J, hj, hne, he, hcl, htr⟩ := word_orbit (cloud x S)
+        ⟨fun a => ⟨fun _ => w a, hd _⟩, mem_filter.mpr ⟨mem_univ _, fun _ => hw⟩⟩
+        (closed_cloud x S hc)
+      ⟨#S, #J, by simpa using hu, by simpa [Fintype.card_fun] using J.card_le_univ,
+        powered x hi S ⟨w, hw⟩ hc ht J hj hne hcl htr _ (pow_pos (Nat.succ_pos _) _) he⟩
 
 end
 

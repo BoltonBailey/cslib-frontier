@@ -79,21 +79,17 @@ private theorem spread [Finite G] {H L : AddSubgroup G} (hHL : H ≤ L) (S : Fin
     (hs : thin H S) {z : G} (hS : ∀ a ∈ S, a - z ∈ L) :
     Nat.card H * #S ≤ Nat.card L := by
   classical
-  have hi : Function.Injective fun p : H × ↥S =>
-      (⟨p.1.val + (p.2.val - z), L.add_mem (hHL p.1.property) (hS _ p.2.property)⟩ : L) := by
-    rintro ⟨h, a⟩ ⟨k, b⟩ e
-    have eq : h.val + a.val = k.val + b.val := by
-      simpa only [← add_sub_assoc, sub_left_inj] using congrArg Subtype.val e
-    have ha : a = b := Subtype.ext (hs _ a.property _ b.property
-      ((sub_eq_sub_iff_add_eq_add.mpr (add_comm a.val h.val ▸ eq)).symm ▸
-        H.sub_mem k.property h.property))
-    subst ha
-    exact Prod.ext (Subtype.ext (add_right_cancel eq)) rfl
-  simpa only [Nat.card_prod, Nat.card_eq_finsetCard] using Nat.card_le_card_of_injective _ hi
+  rw [← Nat.card_eq_finsetCard S, ← Nat.card_prod]
+  refine Nat.card_le_card_of_injective (fun p : H × S =>
+    (⟨p.fst.val + (p.snd.val - z), L.add_mem (hHL p.fst.prop) (hS _ p.snd.prop)⟩ : L)) ?_
+  rintro ⟨⟨h, hh⟩, ⟨a, ha⟩⟩ ⟨⟨k, hk⟩, ⟨b, hb⟩⟩ e
+  have eq : h + a = k + b := by simpa [← add_sub_assoc] using congrArg Subtype.val e
+  obtain rfl : a = b := hs a ha b hb ((show a - b = k - h by grind) ▸ H.sub_mem hk hh)
+  exact Prod.ext (Subtype.ext (add_right_cancel eq)) rfl
 
 private theorem coset_size {H : AddSubgroup G} {D p : ℕ} (hp : 0 < p)
-    (hc : Fintype.card G = p * D) (hh : Nat.card H = p) (A : Finset G)
-    (h : thin H A) : #A ≤ D :=
+    (hc : Fintype.card G = p * D) (hh : Nat.card H = p) (A : Finset G) (h : thin H A) :
+    #A ≤ D :=
   Nat.le_of_mul_le_mul_left (by
     simpa only [AddSubgroup.card_top, hh, Nat.card_eq_fintype_card, hc] using
       spread (L := ⊤) le_top A h (z := 0) fun _ _ => trivial) hp
@@ -107,37 +103,33 @@ private theorem separated_size {H : AddSubgroup G}
     (A C : Finset G) (ha : A.Nonempty) (hc' : C.Nonempty) (h : thin H (A + C)) :
     #A + #C ≤ D + 1 := by
   classical
-  generalize hC : #C = n
-  induction n using Nat.strong_induction_on generalizing A C with
-  | _ n ih =>
-    subst n
-    obtain ⟨c, hcm⟩ := hc'
-    have hs : thin H A := fun a ha b hb he =>
-      add_right_cancel (h _ (add_mem_add ha hcm) _ (add_mem_add hb hcm) (by simpa using he))
-    by_cases ht : #C ≤ 1
-    · exact Nat.add_le_add (coset_size hp hc hh A hs) ht
-    obtain ⟨y, hy, z, hz, hyz⟩ := one_lt_card.mp (not_le.mp ht)
-    obtain ⟨x, hx, hn⟩ : ∃ x ∈ A, x + (z - y) ∉ A := by
-      obtain ⟨w, hw, hw0, k, hk⟩ := gen _ (sub_ne_zero.mpr hyz.symm)
-      obtain ⟨x, hx⟩ := ha
-      by_contra! hp'
-      have hm (m : ℕ) : x + m • (z - y) ∈ A := Nat.rec (by simpa using hx)
-        (fun m ih => by simpa [succ_nsmul, add_assoc] using hp' _ ih) m
-      exact hw0 (by simpa [hk] using hs _ (hm k) _ hx (by simpa [hk] using hw))
-    have hl : #(A ∩ ((x - y) +ᵥ C)) < #C := card_vadd_finset (x - y) C ▸
-      card_lt_card ⟨inter_subset_right, fun hg => hn (mem_inter.mp (hg (x := x + (z - y))
-        (by rwa [mem_shift, show x + (z - y) - (x - y) = z by abel]))).1⟩
-    have sub : (A ∪ ((x - y) +ᵥ C)) + (A ∩ ((x - y) +ᵥ C)) ⊆ (x - y) +ᵥ (A + C) := fun _ hu => by
-      obtain ⟨a, ha, b, hb, rfl⟩ := mem_add.mp hu
-      obtain ⟨hb, hv⟩ := mem_inter.mp hb
-      refine mem_shift.mpr ?_
-      rcases mem_union.mp ha with h₁ | h₂
-      · simpa only [add_sub_assoc] using add_mem_add h₁ (mem_shift.mp hv)
-      · simpa only [add_comm a b, add_sub_assoc] using add_mem_add hb (mem_shift.mp h₂)
-    simpa only [card_union_add_card_inter, card_vadd_finset] using
-      ih _ hl _ _ (ha.mono subset_union_left)
-        ⟨x, mem_inter.mpr ⟨hx, by rwa [mem_shift, sub_sub_cancel]⟩⟩
-        (fun a ha b hb => thin_tr h (x - y) a (sub ha) b (sub hb)) rfl
+  obtain ⟨c, hcm⟩ := hc'
+  have hs : thin H A := fun a ha b hb he =>
+    add_right_cancel (h _ (add_mem_add ha hcm) _ (add_mem_add hb hcm) (by simpa using he))
+  if ht : #C ≤ 1 then exact Nat.add_le_add (coset_size hp hc hh A hs) ht
+  else
+  obtain ⟨y, hy, z, hz, hyz⟩ := one_lt_card.mp (not_le.mp ht)
+  obtain ⟨x, hx, hn⟩ : ∃ x ∈ A, x + (z - y) ∉ A := by
+    obtain ⟨⟨w, hw, hw0, k, hk⟩, ⟨x, hx⟩⟩ := And.intro (gen _ (sub_ne_zero.mpr hyz.symm)) ha
+    by_contra! hp'
+    have hmem : x + k • (z - y) ∈ A := Nat.rec (by simpa using hx)
+      (fun _ ih => by simpa [succ_nsmul, add_assoc] using hp' _ ih) k
+    exact hw0 (by simpa [hk] using hs _ hmem _ hx (by simpa [hk] using hw))
+  set C' := (x - y) +ᵥ C
+  have hl : #(A ∩ C') < #C := card_vadd_finset (x - y) C ▸ card_lt_card ⟨inter_subset_right,
+    fun hg => hn (mem_inter.mp (hg (x := x + (z - y))
+      (by rwa [mem_shift, show x + (z - y) - (x - y) = z by abel]))).left⟩
+  have sub : (A ∪ C') + (A ∩ C') ⊆ (x - y) +ᵥ (A + C) := fun _ hu =>
+    let ⟨a, ha, b, hb, he⟩ := mem_add.mp hu
+    let ⟨hb, hv⟩ := mem_inter.mp hb
+    he ▸ mem_shift.mpr ((mem_union.mp ha).elim
+      (fun h₁ => by simpa only [add_sub_assoc] using add_mem_add h₁ (mem_shift.mp hv))
+      (fun h₂ => by simpa only [add_comm a, add_sub_assoc] using add_mem_add hb (mem_shift.mp h₂)))
+  simpa only [C', card_union_add_card_inter, card_vadd_finset] using
+    separated_size gen hp hc hh (A ∪ C') (A ∩ C') (ha.mono subset_union_left)
+      ⟨x, mem_inter.mpr ⟨hx, by rwa [mem_shift, sub_sub_cancel]⟩⟩
+      fun a ha b hb => thin_tr h (x - y) a (sub ha) b (sub hb)
+termination_by #C
 
 -- Apply the preceding bound to the difference set and order two lifts by multiplicity.
 private theorem multi {H : AddSubgroup G}
@@ -146,17 +138,13 @@ private theorem multi {H : AddSubgroup G}
     (A B : Finset G) (ha : A.Nonempty) (hb : B.Nonempty) (hs : D + 1 < #A + #B) :
     ∃ e v : G, v ∈ H ∧ v ≠ 0 ∧ 0 < #(A ∩ (e +ᵥ B)) ∧
       #(A ∩ (e +ᵥ B)) ≤ #(A ∩ (v +ᵥ (e +ᵥ B))) := by
-  let C := B.map (Equiv.neg G).toEmbedding
-  have hn : ¬thin H (A + C) := fun h => by
-    have := separated_size gen hp hc hh A C ha hb.map h
-    simp only [C, card_map] at this; omega
-  simp only [thin, not_forall, exists_prop] at hn
-  obtain ⟨_, hu, _, hw, hv, hne⟩ := hn
-  obtain ⟨a, ha, c, hc', rfl⟩ := mem_add.mp hu
-  obtain ⟨x, hx, y, hy, rfl⟩ := mem_add.mp hw
-  have hit {z w} (hz : z ∈ A) (hw : w ∈ C) : 0 < #(A ∩ ((z + w) +ᵥ B)) := by
-    obtain ⟨b, hb, rfl⟩ := mem_map.mp hw
-    exact card_pos.mpr ⟨z, mem_inter.mpr ⟨hz, by simpa [mem_shift] using hb⟩⟩
+  obtain ⟨_, hu, _, hw, hv, hne⟩ : ∃ u ∈ A + (-B), ∃ w ∈ A + (-B), u - w ∈ H ∧ u ≠ w := by
+    by_contra! h
+    exact hs.not_ge (by simpa only [card_neg] using separated_size gen hp hc hh A (-B) ha hb.neg h)
+  obtain ⟨⟨a, ha, c, hc', rfl⟩, ⟨x, hx, y, hy, rfl⟩⟩ := And.intro (mem_add.mp hu) (mem_add.mp hw)
+  have hit {z w} (hz : z ∈ A) (hw : w ∈ -B) : 0 < #(A ∩ ((z + w) +ᵥ B)) :=
+    (mem_neg.mp hw).elim fun _ ⟨hb, e⟩ =>
+      card_pos.mpr ⟨z, mem_inter.mpr ⟨hz, by simpa [mem_shift, ← e] using hb⟩⟩
   rcases le_total #(A ∩ ((x + y) +ᵥ B)) #(A ∩ ((a + c) +ᵥ B)) with hl | hl
   · exact ⟨_, _, hv, sub_ne_zero.mpr hne, hit hx hy, by rwa [← add_vadd, sub_add_cancel]⟩
   · exact ⟨_, _, by simpa using H.neg_mem hv, sub_ne_zero.mpr (Ne.symm hne), hit ha hc',
@@ -180,51 +168,37 @@ private theorem cut (T A B F : Finset G) (h : F ⊆ A) :
 
 private theorem dyson (T A B : Finset G) :
     miss T A B = miss T (A ∪ B) (A ∩ B) + miss T (A \ B) (B \ A) := by
-  have hu : miss T (A ∪ B) (A ∩ B) = miss T A (A ∩ B) + miss T (B \ A) (A ∩ B) :=
-    (union_sdiff_self_eq_union (s := A) (t := B)).symm ▸ sum_union disjoint_sdiff_self_right
-  rw [hu, comm T A B, cut T B A (A ∩ B) inter_subset_right, comm T (A ∩ B) A,
+  rw [comm T A B, cut T B A (A ∩ B) inter_subset_right, comm T (A ∩ B) A,
     sdiff_inter_self_right, comm T (B \ A) A, cut T A (B \ A) (A ∩ B) inter_subset_left,
-    comm T (A ∩ B) (B \ A), sdiff_inter_self_left, add_assoc]
+    comm T (A ∩ B) (B \ A), sdiff_inter_self_left, ← add_assoc,
+    show miss T (A ∪ B) (A ∩ B) = miss T A (A ∩ B) + miss T (B \ A) (A ∩ B) from
+      (union_sdiff_self_eq_union (s := A) (t := B)).symm ▸ sum_union disjoint_sdiff_self_right]
 
 private theorem shifted (e : G) (T A B : Finset G) :
     miss (e +ᵥ T) A (e +ᵥ B) = miss T A B :=
-  sum_congr rfl fun x _ => by
-    simp only [vadd_finset_def (s := B), vadd_eq_add, sum_image (add_right_injective e).injOn,
-      mem_shift, show ∀ y, x + (e + y) - e = x + y from fun _ => by abel]
+  sum_congr rfl fun x _ => by simp only [vadd_finset_def (s := B), vadd_eq_add,
+    sum_image (add_right_injective e).injOn, mem_shift, add_sub_assoc x, add_sub_cancel_left]
 
 private theorem row_bound {T U : Finset G} {b : ℕ} (h : ∀ x : G, b ≤ #(U \ (x +ᵥ T)))
     (I : Finset G) : (b : ℤ) * #I ≤ miss T U I := by
-  rw [comm, mul_comm]
-  refine (by simp only [sum_const, nsmul_eq_mul] : (#I : ℤ) * b = ∑ _x ∈ I, (b : ℤ)) ▸
-    sum_le_sum fun x _ => ?_
-  have eq : U \ ((-x) +ᵥ T) = U.filter fun y => x + y ∉ T :=
-    Finset.ext fun y => by simp only [mem_sdiff, mem_filter, mem_shift, sub_neg_eq_add, add_comm]
-  simpa only [← sum_boole, ite_not, eq] using Int.ofNat_le.mpr (h (-x))
-
-private theorem degree (T U I : Finset G) (D : ℕ) (ht : #T ≤ D) :
-    ((#U : ℤ) - D) * #I ≤ miss T U I :=
-  (mul_le_mul_of_nonneg_right (by omega) (Int.natCast_nonneg _)).trans <|
-    row_bound (T := T) (U := U) (b := #U - D) (fun x => by
-      have := le_card_sdiff (x +ᵥ T) U
-      simp only [card_vadd_finset] at this; omega) I
+  rw [comm, mul_comm, ← nsmul_eq_mul, ← sum_const]
+  refine sum_le_sum fun x _ => (Int.ofNat_le.mpr (h (-x))).trans_eq (by
+    simp only [← sum_boole, ite_not, sdiff_eq_filter, mem_shift, sub_neg_eq_add, add_comm])
 
 -- Each second match gives two different points of the union in one coset.
 -- At least one misses the target, and different matches use different cosets.
 private theorem collision {A B T : Finset G} {H : AddSubgroup G} {v : G}
-    (hv : v ∈ H) (hne : v ≠ 0)
-    (ha : thin H A) (ht : thin H T) :
+    (hv : v ∈ H) (hne : v ≠ 0) (ha : thin H A) (ht : thin H T) :
     #(A ∩ (v +ᵥ B)) ≤ #((A ∪ B) \ T) := by
   let w x := if x ∈ T then -v else 0
   have hw x : w x ∈ H := by by_cases h : x ∈ T <;> simp [w, h, hv]
-  refine card_le_card_of_injOn (fun x => x + w x) (fun x hx => ?_) (fun x hx y hy eq => ?_)
-  · obtain ⟨h, h'⟩ := mem_inter.mp hx
-    by_cases he : x ∈ T
-    · simp only [w, ite_eq_left he]
-      exact mem_sdiff.mpr ⟨mem_union_right A (by simpa [mem_shift, sub_eq_add_neg] using h'),
-        fun h₁ => neg_ne_zero.mpr hne (by simpa using ht _ h₁ _ he (by simpa using H.neg_mem hv))⟩
-    · simpa [w, he] using Or.inl h
-  · exact ha _ (mem_inter.mp hx).1 _ (mem_inter.mp hy).1
-      ((sub_eq_sub_iff_add_eq_add.mpr (eq.trans (add_comm y _))).symm ▸ H.sub_mem (hw y) (hw x))
+  refine card_le_card_of_injOn (fun x => x + w x) (fun x hx => ?_) fun x hx y hy eq =>
+    ha _ (mem_inter.mp hx).left _ (mem_inter.mp hy).left
+      ((show x - y = w y - w x by grind) ▸ H.sub_mem (hw y) (hw x))
+  exact if he : x ∈ T then mem_sdiff.mpr ⟨mem_union_right A (by
+      simpa [w, he, mem_shift, sub_eq_add_neg] using (mem_inter.mp hx).right), fun h₁ =>
+      hne (by simpa [w, he] using ht _ h₁ _ he (by simpa [w, he] using H.neg_mem hv))⟩
+    else by simpa [w, he] using Or.inl (mem_inter.mp hx).left
 
 end
 
@@ -237,64 +211,60 @@ private theorem payment (a b i D t m n : ℤ)
     t * (a + b - D - t) ≤ m + n := by
   rcases le_total i t with h | h
   · linarith only [h₁, h₃ h]
-  by_cases hs : a + b - D ≤ i + t
-  · nlinarith only [h₂, hn, hs, ht, h]
-  · nlinarith only [h₁, hn, h, not_le.mp hs]
+  · rcases le_total (a + b - D) (i + t) with hs | hs <;> nlinarith only [h₁, h₂, hn, hs, ht, h]
 
 private theorem miss_bound {H : AddSubgroup G}
     (gen : ∀ x : G, x ≠ 0 → ∃ w ∈ H, w ≠ 0 ∧ ∃ k : ℕ, k • x = w)
     {D p : ℕ} (hp : 0 < p) (hc : Fintype.card G = p * D) (hh : Nat.card H = p)
     (A B T : Finset G) (ha : thin H A) (ht : thin H T) (t : ℕ) (h : t ≤ #A) :
     (t : ℤ) * ((#A : ℤ) + #B - D - t) ≤ miss T A B := by
-  generalize hB : #B = b
-  induction b using Nat.strong_induction_on generalizing A B T t with
-  | _ b ih =>
-    subst b
-    by_cases hz : t = 0
-    · simpa [hz] using nonneg T A B
-    by_cases hs : #A + #B ≤ D + t
-    · exact (mul_nonpos_of_nonneg_of_nonpos (by omega) (by omega)).trans (nonneg T A B)
-    have hA := coset_size hp hc hh _ ha
-    obtain ⟨e, v, hv, hne, hi, hj⟩ :=
-      multi gen hp hc hh A B (card_pos.mp (by omega)) (card_pos.mp (by omega)) (by omega)
-    set C := e +ᵥ B
-    have hu : #(A ∪ C) + #(A ∩ C) = #A + #B :=
-      (card_union_add_card_inter A C).trans (by rw [card_vadd_finset])
-    rw [← shifted e, dyson]
-    refine payment #A #B #(A ∩ C) D t _ _ (by omega) (nonneg _ _ _) ?_
-      (row_bound (fun x => hj.trans (collision hv hne ha (thin_tr (thin_tr ht e) x))) _)
-      fun ht' => ?_
-    · exact (show (#A : ℤ) + #B - #(A ∩ C) = #(A ∪ C) by omega) ▸
-        degree _ _ _ D (coset_size hp hc hh _ (thin_tr ht e))
-    · have := And.intro (card_sdiff_add_card_inter A C)
-        ((inter_comm A C ▸ card_sdiff_add_card_inter C A).trans (card_vadd_finset e B))
-      simpa only [show (t : ℤ) - #(A ∩ C) = ↑(t - #(A ∩ C) : ℕ) by omega,
-        show (#A : ℤ) + #B - 2 * #(A ∩ C) = (#(A \ C) : ℤ) + #(C \ A) by omega] using
-        ih _ (by omega : #(C \ A) < #B) (A \ C) (C \ A) (e +ᵥ T)
-          (fun x h₁ y h₂ => ha x (mem_sdiff.mp h₁).1 y (mem_sdiff.mp h₂).1)
-          (thin_tr ht e) (t - #(A ∩ C)) (by omega) rfl
+  if hz : t = 0 then simpa [hz] using nonneg T A B
+  else if hs : #A + #B ≤ D + t then
+    exact (mul_nonpos_of_nonneg_of_nonpos (by omega) (by omega)).trans (nonneg T A B)
+  else
+  have hA := coset_size hp hc hh _ ha
+  obtain ⟨e, v, hv, hne, hi, hj⟩ :=
+    multi gen hp hc hh A B (card_pos.mp (by omega)) (card_pos.mp (by omega)) (by omega)
+  set C := e +ᵥ B
+  have hu : #(A ∪ C) + #(A ∩ C) = #A + #B := card_vadd_finset e B ▸ card_union_add_card_inter A C
+  rw [← shifted e, dyson]
+  refine payment #A #B #(A ∩ C) D t _ _ (by omega) (nonneg _ _ _)
+    ((show (#A : ℤ) + #B - #(A ∩ C) = #(A ∪ C) by omega) ▸
+      (mul_le_mul_of_nonneg_right (by omega) (Int.natCast_nonneg _)).trans
+        (row_bound (b := #(A ∪ C) - D) (fun x => (Nat.sub_le_sub_left
+          (card_vadd_finset x (e +ᵥ T) ▸ coset_size hp hc hh _ (thin_tr ht e)) _).trans
+          (le_card_sdiff _ _)) _))
+    (row_bound (fun x => hj.trans (collision hv hne ha (thin_tr (thin_tr ht e) x))) _) fun ht' => ?_
+  have ⟨_, _⟩ := And.intro (card_sdiff_add_card_inter A C)
+    ((inter_comm A C ▸ card_sdiff_add_card_inter C A).trans (card_vadd_finset e B))
+  have _ : #(C \ A) < #B := by omega
+  simpa only [show (t : ℤ) - #(A ∩ C) = ↑(t - #(A ∩ C) : ℕ) by omega,
+      show (#A : ℤ) + #B - 2 * #(A ∩ C) = (#(A \ C) : ℤ) + #(C \ A) by omega] using
+    miss_bound gen hp hc hh (A \ C) (C \ A) (e +ᵥ T)
+      (fun _ h₁ _ h₂ => ha _ (mem_sdiff.mp h₁).left _ (mem_sdiff.mp h₂).left)
+      (thin_tr ht e) (t - #(A ∩ C)) (by omega)
+termination_by #B
 
 private theorem radix_subgroup (D : ℕ) [NeZero D] :
     ∃ H : AddSubgroup (ZMod (D * D)), Nat.card H = D ∧
       (∀ x : ZMod (D * D), x ∈ H ↔ D • x = 0) ∧
       ∀ x : ZMod (D * D), x ≠ 0 → ∃ w ∈ H, w ≠ 0 ∧ ∃ k : ℕ, k • x = w := by
-  let H := AddSubgroup.zmultiples (D : ZMod (D * D))
-  have hem (x : ZMod (D * D)) : x ∈ H ↔ D • x = 0 := by
-    rw [ZMod.mem_zmultiples_iff_dvd_val (dvd_mul_left D D), nsmul_eq_mul,
-      ← ZMod.natCast_zmod_val x, ← Nat.cast_mul, ZMod.natCast_eq_zero_iff,
-      Nat.mul_dvd_mul_iff_left (NeZero.pos D), ZMod.natCast_zmod_val]
-  refine ⟨H, by rw [Nat.card_eq_fintype_card, Fintype.card_zmultiples,
-    ZMod.addOrderOf_coe _ (NeZero.ne _), Nat.gcd_eq_right (dvd_mul_left _ _),
-    Nat.mul_div_cancel _ (NeZero.pos _)], hem, fun x hx => ?_⟩
-  exact if h : D • x = 0 then ⟨x, (hem x).mpr h, hx, 1, one_smul _ _⟩
-    else ⟨D • x, (hem _).mpr (by rw [← mul_smul, nsmul_eq_mul, ZMod.natCast_self, zero_mul]),
-      h, D, rfl⟩
+  have hem (x : ZMod (D * D)) : x ∈ AddSubgroup.zmultiples (D : ZMod (D * D)) ↔ D • x = 0 := by
+    rw [ZMod.mem_zmultiples_iff_dvd_val (dvd_mul_left D D), nsmul_eq_mul, ← ZMod.natCast_zmod_val x,
+      ← Nat.cast_mul, ZMod.natCast_eq_zero_iff, Nat.mul_dvd_mul_iff_left (NeZero.pos D),
+      ZMod.natCast_zmod_val]
+  refine ⟨AddSubgroup.zmultiples (D : ZMod (D * D)), by
+    rw [Nat.card_eq_fintype_card, Fintype.card_zmultiples, ZMod.addOrderOf_coe _ (NeZero.ne _),
+      Nat.gcd_eq_right (dvd_mul_left _ _), Nat.mul_div_cancel _ (NeZero.pos _)],
+    hem, fun x hx => if h : D • x = 0 then ⟨x, (hem x).mpr h, hx, 1, one_smul _ _⟩
+      else ⟨D • x, (hem _).mpr (by rw [← mul_smul, nsmul_eq_mul, ZMod.natCast_self, zero_mul]),
+        h, D, rfl⟩⟩
 
 private theorem thin_of_inj {D : ℕ} {H : AddSubgroup (ZMod (D * D))}
     (he : ∀ x : ZMod (D * D), x ∈ H ↔ D • x = 0)
     {A : Finset (ZMod (D * D))} (ha : Set.InjOn (fun x : ZMod (D * D) => D • x) ↑A) :
-    thin H A := fun _ hx _ hy h =>
-  ha hx hy (sub_eq_zero.mp (by rw [← smul_sub, (he _).mp h]))
+    thin H A :=
+  fun _ hx _ hy h => ha hx hy (sub_eq_zero.mp (by rw [← smul_sub, (he _).mp h]))
 
 end Cslib.DigitSums
 
@@ -314,12 +284,9 @@ public theorem digit_sum_misses {D : ℕ} [NeZero D] (A B T : Finset (ZMod (D * 
   by_cases hs : #A + #B ≤ D + t
   · simp [Nat.sub_eq_zero_of_le hs]
   obtain ⟨H, hh, he, gen⟩ := radix_subgroup D
-  have hb := miss_bound gen (NeZero.pos D) (ZMod.card _) hh A B T (thin_of_inj he ha)
-    (thin_of_inj he ht) t h
-  rw [← Int.ofNat_le, show (#{z ∈ A ×ˢ B | z.1 + z.2 ∉ T} : ℤ) = miss T A B by
-    simp only [← sum_boole, sum_product, ite_not, miss]]
-  simpa only [Nat.cast_mul, Nat.cast_sub (by omega : D + t ≤ #A + #B), Nat.cast_add, ← sub_sub]
-    using hb
+  simpa only [← Int.ofNat_le, miss, ← sum_boole, sum_product, ite_not, Nat.cast_mul,
+      Nat.cast_sub (not_le.mp hs).le, Nat.cast_add, ← sub_sub] using
+    miss_bound gen (NeZero.pos D) (ZMod.card _) hh A B T (thin_of_inj he ha) (thin_of_inj he ht) t h
 
 /-- Two independent uniform digits from a complete system of representatives
 modulo the radix produce at least this many ordered pairs with nonzero carry. -/
@@ -390,14 +357,6 @@ private theorem hits_le (A B T : Finset G) : hits A B T ≤ (#B : ℤ) * #T := b
   simpa only [hits, sum_const, nsmul_eq_mul] using sum_le_sum (s := B) (g := fun _ => (#T : ℤ))
     fun x _ => left_card A T x ▸ Int.ofNat_le.mpr (card_filter_le _ _)
 
-private theorem hits_misses (A B T : Finset G) :
-    (∑ x ∈ B, ∑ y ∈ T, if y - x ∈ A then (0 : ℤ) else 1) =
-    (#B : ℤ) * #T - hits A B T := by
-  rw [eq_sub_iff_add_eq, hits, ← sum_add_distrib]
-  refine (sum_congr (g := fun _ => (#T : ℤ)) rfl fun x _ => ?_).trans (by simp)
-  simp only [left_card, ← sum_boole, ← sum_add_distrib, ite_add_ite, zero_add, add_zero,
-    ite_self, sum_const, nsmul_eq_mul, mul_one]
-
 end
 
 /-! ### Partial transversals give nonnegative cost -/
@@ -405,42 +364,30 @@ end
 section
 variable {G : Type*} [AddCommGroup G] [DecidableEq G] [Fintype G]
 
-omit [DecidableEq G] [Fintype G] in
-private theorem generated [Finite G] {H : AddSubgroup G}
-    (hgen : ∀ K : AddSubgroup G, K ≠ ⊥ → K ⊓ H ≠ ⊥)
-    (x : G) (hx : x ≠ 0) : ∃ w ∈ H, w ≠ 0 ∧ ∃ k : ℕ, k • x = w := by
-  have hne : AddSubgroup.zmultiples x ≠ ⊥ := fun h =>
-    hx (AddSubgroup.mem_bot.mp (h ▸ AddSubgroup.mem_zmultiples x))
-  obtain ⟨⟨w, hw⟩, h0⟩ := AddSubgroup.ne_bot_iff_exists_ne_zero.mp (hgen _ hne)
-  obtain ⟨hw₁, hw₂⟩ := AddSubgroup.mem_inf.mp hw
-  rw [← mem_multiples_iff_mem_zmultiples, AddSubmonoid.mem_multiples_iff] at hw₁
-  obtain ⟨k, hk⟩ := hw₁
-  exact ⟨w, hw₂, fun h => h0 (Subtype.ext h), k, hk⟩
-
 private theorem cost_thin {A B T : Finset G} {H : AddSubgroup G} {u : ℤ}
     (hh : Nat.card H * #A = Fintype.card G)
     (hgen : ∀ K : AddSubgroup G, K ≠ ⊥ → K ⊓ H ≠ ⊥)
     (ha : thin H A) (hu : 0 ≤ u) (hd : u ≤ #A)
     (hthin : thin H B ∨ thin H T) (hb : u ≤ #B) (ht : (#A : ℤ) - u ≤ #T) :
     0 ≤ cost A B T u := by
-  let C := B.map (Equiv.neg G).toEmbedding
-  have he : miss A C T = (#B : ℤ) * #T - hits A B T := by
-    rw [← hits_misses]
-    simp only [miss, C, sum_map, Equiv.coe_toEmbedding, Equiv.neg_apply, sub_eq_neg_add]
+  have he : miss A (-B) T + hits A B T = (#B : ℤ) * #T := by
+    simp [miss, hits, left_card, ← sum_boole, ← image_neg_eq_neg,
+      sum_image neg_injective.injOn, ← sum_add_distrib, ← sub_eq_neg_add, ite_add_ite]
+  have hm := miss_bound (fun x hx =>
+    let ⟨⟨w, hw₁, hw₂⟩, h0⟩ := AddSubgroup.ne_bot_iff_exists_ne_zero.mp
+      (hgen _ fun h => hx (AddSubgroup.mem_bot.mp (h ▸ AddSubgroup.mem_zmultiples x)))
+    ⟨w, hw₂, fun h => h0 (Subtype.ext h), mem_multiples_iff_mem_zmultiples.mpr hw₁⟩)
+    Nat.card_pos hh.symm rfl
   dsimp only [cost]
   rcases hthin with h | h
-  · have hk := miss_bound (generated hgen) Nat.card_pos hh.symm rfl C T A (fun _ hx _ hy hsub => by
-      obtain ⟨x', hx', rfl⟩ := mem_map.mp hx
-      obtain ⟨y', hy', rfl⟩ := mem_map.mp hy
-      exact congrArg (-·) (h y' hy' x' hx' (by
-        simpa only [Equiv.coe_toEmbedding, Equiv.neg_apply, neg_sub_neg] using hsub)).symm)
-      ha ((#B : ℤ) - u).toNat (by simp only [C, card_map]; omega)
-    rw [he, show #C = #B from card_map _, Int.toNat_of_nonneg (by omega)] at hk
-    linarith only [hk]
-  · have hk := miss_bound (generated hgen) Nat.card_pos hh.symm rfl T C A h ha
-      ((#T : ℤ) - #A + u).toNat (by omega)
-    rw [comm, he, show #C = #B from card_map _, Int.toNat_of_nonneg (by omega)] at hk
-    linarith only [hk]
+  · have hC : thin H (-B) := fun _ hx _ hy s => (mem_neg.mp hx).elim fun a ⟨h1, ex⟩ =>
+      (mem_neg.mp hy).elim fun b ⟨h2, ey⟩ =>
+        ex ▸ ey ▸ congrArg (-·) (h b h2 a h1 (by simpa only [← ex, ← ey, neg_sub_neg] using s)).symm
+    have hk := hm (-B) T A hC ha ((#B : ℤ) - u).toNat (card_neg B ▸ by omega)
+    linarith only [he, card_neg B ▸ Int.toNat_of_nonneg (by omega : 0 ≤ (#B : ℤ) - u) ▸ hk]
+  · have hk := hm T (-B) A h ha ((#T : ℤ) - #A + u).toNat (by omega)
+    rw [comm, card_neg, Int.toNat_of_nonneg (by omega)] at hk
+    linarith only [he, hk]
 
 end
 
@@ -458,58 +405,46 @@ private theorem double_degree {X Y : Finset G} (f : G → G → G)
     (hx : ¬thin H X) (r : ℤ)
     (hdeg : ∀ x ∈ X, r < ∑ a ∈ A, if f x a ∈ Y then (1 : ℤ) else 0) :
     2 * (r + 1) ≤ #Y := by
-  let N (x : G) := (A.filter fun a => f x a ∈ Y).image (f x)
-  have hsub x : N x ⊆ Y := image_subset_iff.mpr fun _ ha => (mem_filter.mp ha).2
-  have hlarge x (h : x ∈ X) : r < #(N x) := by
-    simpa only [N, card_image_of_injective _ (hf x), ← sum_boole] using hdeg x h
-  simp only [thin, not_forall, exists_prop] at hx
-  obtain ⟨x, hx, y, hy, hxy, hne⟩ := hx
-  have hd : Disjoint (N x) (N y) := disjoint_left.mpr fun z hz hz' => by
-    obtain ⟨a, ha, rfl⟩ := mem_image.mp hz
-    obtain ⟨b, hb, he⟩ := mem_image.mp hz'
-    exact hne (hcol x y hxy a (mem_filter.mp ha).1 b (mem_filter.mp hb).1 he.symm)
-  have := card_union_of_disjoint hd ▸ card_le_card (union_subset (hsub x) (hsub y))
-  have := And.intro (hlarge x hx) (hlarge y hy)
+  let N x := (A.filter fun a => f x a ∈ Y).image (f x)
+  obtain ⟨x, hx, y, hy, hxy, hne⟩ : ∃ x ∈ X, ∃ y ∈ X, x - y ∈ H ∧ x ≠ y := by
+    simpa only [thin, not_forall, exists_prop] using hx
+  have hd : Disjoint (N x) (N y) := disjoint_left.mpr fun _ hz hz' =>
+    (mem_image.mp hz).elim fun a ⟨ha, e1⟩ => (mem_image.mp hz').elim fun b ⟨hb, e2⟩ =>
+      hne (hcol x y hxy a (mem_filter.mp ha).left b (mem_filter.mp hb).left (e1.trans e2.symm))
+  have hs z : N z ⊆ Y := image_subset_iff.mpr fun _ ha => (mem_filter.mp ha).right
+  have := card_union_of_disjoint hd ▸ card_le_card (union_subset (hs x) (hs y))
+  have hN z (hz : z ∈ X) : r < #(N z) := by
+    simpa only [N, card_image_of_injective _ (hf z), ← sum_boole] using hdeg z hz
+  have ⟨_, _⟩ := And.intro (hN x hx) (hN y hy)
   omega
 
 variable [Fintype G]
-
-private theorem worst_sizes (w : Worst A B T u) :
-    u < #B ∧ (#A : ℤ) - u < #T := by
-  have hn := w.neg
-  dsimp only [cost] at hn
-  have hprod : 0 < ((#B : ℤ) - u) * (#T - ((#A : ℤ) - u)) := by linarith only [hits_le A B T, hn]
-  have := w.ok.2.2.1
-  rcases mul_pos_iff.mp hprod with h | h <;> omega
 
 private theorem degree_bounds (w : Worst A B T u)
     (ha : thin H A)
     (hthin : thin H B ∨ thin H T → u ≤ #B → (#A : ℤ) - u ≤ #T → 0 ≤ cost A B T u) :
     (∀ x ∈ B, (#A : ℤ) - u < left A T x) ∧ (∀ y ∈ T, u < right A B y) ∧
       2 * (u + 1) ≤ #B ∧ 2 * ((#A : ℤ) - u + 1) ≤ #T := by
-  obtain ⟨hb, ht⟩ := worst_sizes w
-  obtain ⟨hu, hu', _, hs⟩ := w.ok
+  have hneg : (#A - u) * #B + u * #T - hits A B T - u * (#A - u) < 0 := w.neg
+  obtain ⟨hu, hu', hle, hs⟩ := w.ok
+  have ⟨hb, ht⟩ : u < #B ∧ (#A : ℤ) - u < #T :=
+    ⟨by nlinarith only [hits_le A B T, hle, hneg], by nlinarith only [hits_le A B T, hle, hneg]⟩
   have hnt : ¬(thin H B ∨ thin H T) := fun h => w.neg.not_ge (hthin h hb.le ht.le)
   have hl x (hx : x ∈ B) : (#A : ℤ) - u < left A T x := by
     have hc := card_erase_add_one hx
-    have h := w.small (B.erase x) T u (by dsimp only [valid]; omega) (by omega)
-    simp only [cost, hits, show (#B : ℤ) = ↑(#(B.erase x)) + 1 by omega,
-      ← add_sum_erase B (left A T) hx] at h; linarith only [h]
+    have h := w.small (B.erase x) T u ⟨hu, hu', by omega, by omega⟩ (by omega)
+    simp only [cost, hits, ← hc, Nat.cast_add, Nat.cast_one, ← add_sum_erase B _ hx] at h
+    linarith only [h]
   have hr' y (hy : y ∈ T) : u < right A B y := by
     have hc := card_erase_add_one hy
-    have h := w.small B (T.erase y) u (by dsimp only [valid]; omega) (by omega)
-    simp only [cost, show (#T : ℤ) = ↑(#(T.erase y)) + 1 by omega, hits_eq,
-      ← add_sum_erase T (right A B) hy] at h; linarith only [h]
-  refine ⟨hl, hr',
-    double_degree (A := A) (H := H) (X := T) (· - ·) (fun _ _ _ => sub_right_inj.mp)
-      (fun x y hxy a ha' b hb' he => sub_eq_zero.mp ((sub_eq_sub_iff_sub_eq_sub.mp he).trans
-        (sub_eq_zero.mpr (ha _ ha' _ hb' (sub_eq_sub_iff_sub_eq_sub.mp he ▸ hxy)))))
-      (fun h => hnt (.inr h)) u hr',
-    double_degree (A := A) (H := H) (X := B) (· + ·) (fun _ _ _ => add_left_cancel)
-      (fun x y hxy a ha' b hb' he =>
-        let hs : x - y = b - a := sub_eq_sub_iff_add_eq_add.mpr (by rwa [add_comm b])
-        sub_eq_zero.mp (hs.trans (sub_eq_zero.mpr (ha _ hb' _ ha' (hs ▸ hxy)))))
-      (fun h => hnt (.inl h)) _ hl⟩
+    have h := w.small B (T.erase y) u ⟨hu, hu', by omega, by omega⟩ (by omega)
+    simp only [cost, hits_eq, ← hc, Nat.cast_add, Nat.cast_one, ← add_sum_erase T _ hy] at h
+    linarith only [h]
+  exact ⟨hl, hr',
+    double_degree (H := H) (· - ·) (fun _ _ _ => sub_right_inj.mp) (fun x y h a h₁ b h₂ e =>
+      sub_left_inj.mp (ha _ h₁ _ h₂ ((show a - b = x - y by grind) ▸ h) ▸ e)) (hnt ∘ .inr) u hr',
+    double_degree (H := H) (· + ·) (fun _ _ _ => add_left_cancel) (fun x y h a h₁ b h₂ e =>
+      add_right_cancel (ha _ h₂ _ h₁ ((show b - a = x - y by grind) ▸ h) ▸ e)) (hnt ∘ .inl) _ hl⟩
 
 end
 
@@ -526,29 +461,17 @@ private theorem optimize {A B T : Finset G} {u : ℤ} (w : Worst A B T u)
       2 * (#A : ℤ) * (#B + (#T : ℤ)) - (#A : ℤ) ^ 2 - |(#B : ℤ) - #T| ^ 2 + 4 ≤
         4 * hits A B T := by
   obtain ⟨hu, hd, hs⟩ := w.ok
-  obtain ⟨x, hx⟩ := card_pos.mp (by omega : 0 < #B)
-  obtain ⟨y, hy⟩ := card_pos.mp (by omega : 0 < #T)
-  have := (hl x hx).trans_le (by
-    simpa only [left, sum_boole] using Int.ofNat_le.mpr (card_filter_le A _))
-  have := (hr y hy).trans_le (by
-    simpa only [right, sum_boole] using Int.ofNat_le.mpr (card_filter_le A _))
-  have lo := w.best B T (u - 1) ⟨by omega, by omega, hs⟩
-  have hi := w.best B T (u + 1) ⟨by omega, by omega, hs⟩
-  have hc : cost A B T u ≤ -1 := Int.le_sub_one_of_lt w.neg
+  have h1 : (#A : ℤ) - u < #A := let ⟨x, hx⟩ := card_pos.mp (by omega : 0 < #B)
+    (hl x hx).trans_le (by simpa [left] using Int.ofNat_le.mpr (card_filter_le A _))
+  have h2 : u < #A := let ⟨y, hy⟩ := card_pos.mp (by omega : 0 < #T)
+    (hr y hy).trans_le (by simpa [right] using Int.ofNat_le.mpr (card_filter_le A _))
+  have ⟨lo, hi, hc⟩ := And.intro (w.best B T (u - 1) ⟨by omega, by omega, hs⟩)
+    (And.intro (w.best B T (u + 1) ⟨by omega, by omega, hs⟩) (Int.le_sub_one_of_lt w.neg))
   dsimp only [cost] at lo hi hc
-  have : -1 ≤ 2 * u - (#A + (#B : ℤ) - #T) ∧ 2 * u - (#A + (#B : ℤ) - #T) ≤ 1 :=
-    ⟨by linarith only [hi], by linarith only [lo]⟩
-  refine ⟨by omega, by omega, by omega, abs_le.mpr ⟨by omega, by omega⟩, ?_⟩
-  simp only [sq_abs]; linarith only [sq_nonneg (2 * u - (#A + (#B : ℤ) - #T)), hc]
-
--- At index two the trivial period subgroup does not give 3q ≤ d.
--- Integrality forces at least s internal edges, contradicting the energy bound.
-private theorem index_two {s h E δ : ℤ} (hs : 8 ≤ s) (hδ : 0 ≤ δ) (hδd : δ ≤ 1)
-    (hits : 2 * 2 * s - 2 ^ 2 - δ ^ 2 + 4 ≤ 4 * h)
-    (lo : 8 * 2 * h - 2 ^ 2 * s ≤ 4 * E)
-    (hi : E ≤ 2 * (2 - 1) ^ 2 + 2 * 1 * s) : False := by
-  have : 4 * s - 1 ≤ 4 * h := by nlinarith
-  omega
+  have h1' : -1 ≤ 2 * u - (#A + (#B : ℤ) - #T) := by linarith only [hi]
+  have h2' : 2 * u - (#A + (#B : ℤ) - #T) ≤ 1 := by linarith only [lo]
+  exact ⟨by omega, by omega, by omega, abs_le.mpr ⟨by omega, by omega⟩,
+    sq_abs ((#B : ℤ) - #T) ▸ by linarith only [sq_nonneg (2 * u - (#A + (#B : ℤ) - #T)), hc]⟩
 
 end
 
@@ -562,45 +485,37 @@ private theorem translate_cost (A B T : Finset G) (u : ℤ) (v : G) :
     cost A (v +ᵥ B) (v +ᵥ T) u = cost A B T u := by
   rw [cost, cost, card_vadd_finset, card_vadd_finset]
   simp only [hits, left, vadd_finset_def (s := B), vadd_eq_add,
-    sum_image (add_right_injective v).injOn, mem_shift,
-    show ∀ x a : G, v + x + a - v = x + a from fun _ _ => by abel]
+    sum_image (add_right_injective v).injOn, mem_shift, add_assoc, add_sub_cancel_left]
 
 variable [Fintype G]
-
-private theorem hits_indicator (A B T : Finset G) :
-    hits A B T = ∑ x : G, ∑ a ∈ A, if x ∈ B ∧ x + a ∈ T then (1 : ℤ) else 0 := by
-  rw [hits, ← filter_mem_eq_of_subset (subset_univ B), sum_filter]
-  exact sum_congr rfl fun x _ => by by_cases hx : x ∈ B <;> simp [hx, left]
 
 omit [Fintype G] in
 private theorem uncross_cost [Finite G] (A B T C S : Finset G) (u : ℤ) :
     cost A (B ∩ C) (T ∩ S) u + cost A (B ∪ C) (T ∪ S) u ≤ cost A B T u + cost A C S u := by
   let := Fintype.ofFinite G
+  have hf X Y : hits A X Y = ∑ x : G, (if x ∈ X then (1 : ℤ) else 0) * left A Y x := by
+    simp only [hits, boole_mul, ← sum_filter, filter_mem_eq_of_subset (subset_univ X)]
   have he : hits A B T + hits A C S ≤ hits A (B ∩ C) (T ∩ S) + hits A (B ∪ C) (T ∪ S) := by
-    simp only [hits_indicator, ← sum_add_distrib]
-    refine sum_le_sum fun x _ => sum_le_sum fun a _ => ?_
-    simp only [mem_inter, mem_union]
-    split_ifs <;> first | decide | tauto
-  have hB : (#(B ∪ C) : ℤ) + #(B ∩ C) = #B + #C := by exact_mod_cast card_union_add_card_inter B C
-  have hT : (#(T ∪ S) : ℤ) + #(T ∩ S) = #T + #S := by exact_mod_cast card_union_add_card_inter T S
-  dsimp only [cost]; linarith only [he,
-    congrArg (fun n : ℤ => (#A - u) * n) hB, congrArg (u * ·) hT]
+    simp only [hf, left, mul_sum, ← sum_add_distrib]
+    exact sum_le_sum fun x _ => sum_le_sum fun a _ => by grind
+  have hBC : (#(B ∪ C) : ℤ) + #(B ∩ C) = #B + #C := by exact_mod_cast card_union_add_card_inter B C
+  have hTS : (#(T ∪ S) : ℤ) + #(T ∩ S) = #T + #S := by exact_mod_cast card_union_add_card_inter T S
+  dsimp only [cost]
+  linarith only [he, congrArg ((#A - u) * ·) hBC, congrArg (u * ·) hTS]
 
 private theorem uncross (A B T : Finset G) (u : ℤ) (w : Worst A B T u)
     (hs : #B + #T ≤ Fintype.card G) :
-    ∀ v, overlap B T v = #B + #T ∨ overlap B T v < #A := by
-  intro v
-  refine or_iff_not_imp_left.mpr fun he => not_le.mp fun h => ?_
-  have := And.intro (card_le_card (inter_subset_left (s₁ := B) (s₂ := v +ᵥ B)))
-    (card_le_card (inter_subset_left (s₁ := T) (s₂ := v +ᵥ T)))
-  have := And.intro (card_vadd_finset v B ▸ card_union_add_card_inter B (v +ᵥ B))
-    (card_vadd_finset v T ▸ card_union_add_card_inter T (v +ᵥ T))
-  obtain ⟨hu, hu', _, _⟩ := w.ok
-  dsimp only [overlap] at he h
-  have hi := w.small (B ∩ (v +ᵥ B)) (T ∩ (v +ᵥ T)) u ⟨hu, hu', h, by omega⟩ (by omega)
-  have hj := w.best (B ∪ (v +ᵥ B)) (T ∪ (v +ᵥ T)) u ⟨hu, hu', by omega, by omega⟩
-  exact (add_lt_add_of_lt_of_le hi hj).not_ge
-    (translate_cost A B T u v ▸ uncross_cost A B T (v +ᵥ B) (v +ᵥ T) u)
+    ∀ v, overlap B T v = #B + #T ∨ overlap B T v < #A := fun v =>
+  or_iff_not_imp_left.mpr fun he => not_le.mp fun h => by
+    obtain ⟨hu, hd, _, _⟩ := w.ok
+    have ⟨_, _, _, _⟩ := And.intro (card_le_card (inter_subset_left (s₁ := B) (s₂ := v +ᵥ B)))
+      (And.intro (card_le_card (inter_subset_left (s₁ := T) (s₂ := v +ᵥ T))) (And.intro
+        (card_vadd_finset v B ▸ card_union_add_card_inter B (v +ᵥ B))
+        (card_vadd_finset v T ▸ card_union_add_card_inter T (v +ᵥ T))))
+    dsimp only [overlap] at he h
+    exact (add_lt_add_of_lt_of_le (w.small _ _ u ⟨hu, hd, h, by omega⟩ (by omega))
+      (w.best _ _ u ⟨hu, hd, by omega, by omega⟩)).not_ge
+      (translate_cost A B T u v ▸ uncross_cost A B T (v +ᵥ B) (v +ᵥ T) u)
 
 end
 
@@ -618,25 +533,20 @@ private theorem cosets {A B T : Finset G} {u : ℤ} {H : AddSubgroup G}
     (hl : ∀ x ∈ B, (#A : ℤ) - u < left A T x) (hr : ∀ y ∈ T, u < right A B y)
     (K : AddSubgroup G) (hB : ∀ x ∈ B, ∀ y ∈ B, x - y ∈ K)
     (hT : ∀ x ∈ T, ∀ y ∈ T, x - y ∈ K) : K ⊔ H = ⊤ := by
-  obtain ⟨x, hx⟩ := hb
-  obtain ⟨y, hy⟩ := ht
-  let L := K ⊔ H
-  have hle {S : Finset G} (hSA : S ⊆ A) (hSL : ∀ a ∈ S, a - (y - x) ∈ K) :
-      Nat.card H * #S ≤ Nat.card L :=
-    spread le_sup_right S (fun a h b h' => ha _ (hSA h) _ (hSA h'))
-      fun a h => (le_sup_left : K ≤ L) (hSL a h)
+  obtain ⟨⟨x, hx⟩, ⟨y, hy⟩⟩ := And.intro hb ht
+  have hle {S} (hS : S ⊆ A) (hK : ∀ a ∈ S, a - (y - x) ∈ K) : Nat.card H * #S ≤ Nat.card ↥(K ⊔ H) :=
+    spread le_sup_right S (fun _ h _ h' => ha _ (hS h) _ (hS h'))
+      fun _ h => (le_sup_left : K ≤ K ⊔ H) (hK _ h)
   have hp := hle (filter_subset (fun a => x + a ∈ T) A) fun a h =>
-    (show a - (y - x) = x + a - y by abel) ▸ hT _ (mem_filter.mp h).2 y hy
+    (show a - (y - x) = x + a - y by abel) ▸ hT _ (mem_filter.mp h).right y hy
   have hq := hle (filter_subset (fun a => y - a ∈ B) A) fun a h =>
-    (show a - (y - x) = x - (y - a) by abel) ▸ hB x hx _ (mem_filter.mp h).2
-  have hs : #A < #{a ∈ A | x + a ∈ T} + #{a ∈ A | y - a ∈ B} := by
-    have := And.intro (hl x hx) (hr y hy)
-    simp only [left, right, sum_boole] at this; omega
-  have h := Nat.mul_lt_mul_of_pos_left hs (Nat.card_pos (α := H))
-  rw [Nat.mul_add, hh, ← Nat.card_eq_fintype_card, ← L.index_mul_card] at h
-  have := And.intro (AddSubgroup.index_pos (H := L))
-    (Nat.lt_of_mul_lt_mul_right (by omega : L.index * Nat.card L < 2 * Nat.card L))
-  exact AddSubgroup.index_eq_one.mp (show L.index = 1 by omega)
+    (show a - (y - x) = x - (y - a) by abel) ▸ hB x hx _ (mem_filter.mp h).right
+  have h := Nat.mul_lt_mul_of_pos_left (by simpa only [sub_add_cancel, left, right, sum_boole,
+      ← Nat.cast_add, Nat.cast_lt] using add_lt_add (hl x hx) (hr y hy) : #A < _ + _)
+    (Nat.card_pos (α := H))
+  rw [Nat.mul_add, hh, ← Nat.card_eq_fintype_card, ← (K ⊔ H).index_mul_card] at h
+  exact AddSubgroup.index_eq_one.mp (Nat.le_antisymm (Nat.lt_succ_iff.mp
+    (Nat.lt_of_mul_lt_mul_right (by omega : _ < 2 * Nat.card ↥(K ⊔ H)))) (K ⊔ H).index_pos)
 
 end
 
@@ -653,14 +563,13 @@ private theorem full_inter (X : Finset G) (v : G) :
 
 private theorem full_overlap (B T : Finset G) (v : G) :
     overlap B T v = #B + #T ↔ v +ᵥ B = B ∧ v +ᵥ T = T := by
-  have := And.intro (card_le_card (inter_subset_left (s₁ := B) (s₂ := v +ᵥ B)))
-    (card_le_card (inter_subset_left (s₁ := T) (s₂ := v +ᵥ T)))
-  simp only [← full_inter B, ← full_inter T, overlap]; omega
+  have h (X : Finset G) : #(X ∩ (v +ᵥ X)) ≤ #X := card_le_card inter_subset_left
+  simp only [← full_inter B, ← full_inter T, overlap]
+  exact ⟨fun _ => ⟨by linarith [h B, h T], by linarith [h B, h T]⟩, fun ⟨_, _⟩ => by omega⟩
 
 private theorem stable_inter {K : AddSubgroup G} {X : Finset G}
     (hx : ∀ z ∈ K, z +ᵥ X = X) (v : G) :
-    ∀ z ∈ K, z +ᵥ (X ∩ (v +ᵥ X)) = X ∩ (v +ᵥ X) := by
-  intro z hz
+    ∀ z ∈ K, z +ᵥ (X ∩ (v +ᵥ X)) = X ∩ (v +ᵥ X) := fun z hz => by
   rw [vadd_finset_inter, hx _ hz, ← add_vadd, add_comm z v, add_vadd, hx _ hz]
 
 variable [Fintype G]
@@ -670,39 +579,20 @@ private theorem stable_dvd [Finite G] {K : AddSubgroup G} {X : Finset G}
     (hx : ∀ z ∈ K, z +ᵥ X = X) : Nat.card K ∣ #X := by
   classical
   let := Fintype.ofFinite G
-  rw [card_eq_sum_card_image (QuotientAddGroup.mk' K) X]
-  refine dvd_sum fun y hy => ?_
+  refine card_eq_sum_card_image (QuotientAddGroup.mk' K) X ▸ dvd_sum fun _ hy => ?_
   obtain ⟨x, hx', rfl⟩ := mem_image.mp hy
-  have hf : #(K : Set G).toFinset =
-      #{a ∈ X | QuotientAddGroup.mk' K a = QuotientAddGroup.mk' K x} :=
-    card_equiv (Equiv.addRight x) fun a => by
-      simp only [Equiv.coe_addRight, mem_filter, map_add, add_eq_right, Set.mem_toFinset,
-        SetLike.mem_coe]
-      change _ ↔ a + x ∈ X ∧ (a : G ⧸ K) = 0
-      rw [QuotientAddGroup.eq_zero_iff]
-      exact ⟨fun ha => ⟨hx a ha ▸ (add_mem_vadd_finset_iff _).mpr hx', ha⟩, And.right⟩
-  rw [← hf]
+  rw [← card_equiv (Equiv.addRight x) (s := (K : Set G).toFinset) fun a => by
+    simp only [Equiv.coe_addRight, mem_filter, map_add, add_eq_right, Set.mem_toFinset,
+      SetLike.mem_coe]
+    rw [show (QuotientAddGroup.mk' K a = 0) ↔ a ∈ K from QuotientAddGroup.eq_zero_iff a]
+    exact ⟨fun ha => ⟨hx a ha ▸ (add_mem_vadd_finset_iff _).mpr hx', ha⟩, And.right⟩]
   simp [Nat.card_eq_fintype_card]
 
 omit [Fintype G] in
 private theorem overlaps_positive {X : Finset G} {x y : G} (hx : x ∈ X) (hy : y ∈ X) :
-    0 < #(X ∩ ((x - y) +ᵥ X)) := by
-  refine card_pos.mpr ⟨x, mem_inter.mpr ⟨hx, ?_⟩⟩
-  simpa only [sub_add_cancel] using (add_mem_vadd_finset_iff (x - y)).mpr hy
-
-omit [Fintype G] [DecidableEq G] in
-private theorem period_slice [Finite G] {K H : AddSubgroup G} {A : Finset G}
-    (ht : thin H A) (P : Finset G) (hs : P ⊆ A) (a : G)
-    (hp : ∀ c ∈ P, a - c ∈ K) :
-    #P ≤ Nat.card ((QuotientAddGroup.mk' H).comp K.subtype).range := by
-  let f := (QuotientAddGroup.mk' H).comp K.subtype
-  have hgi : Function.Injective fun c : P =>
-      (⟨f ⟨a - c.val, hp _ c.property⟩, AddMonoidHom.mem_range.mpr ⟨_, rfl⟩⟩ : f.range) := by
-    intro x y h
-    have e : ((a - x.val : G) : G ⧸ H) = ((a - y.val : G) : G ⧸ H) := congrArg Subtype.val h
-    exact Subtype.ext (ht _ (hs x.property) _ (hs y.property)
-      ((show -(a - x.val) + (a - y.val) = x.val - y.val by abel) ▸ QuotientAddGroup.eq.mp e))
-  simpa only [Nat.card_eq_finsetCard] using Nat.card_le_card_of_injective _ hgi
+    0 < #(X ∩ ((x - y) +ᵥ X)) :=
+  card_pos.mpr ⟨x, mem_inter.mpr
+    ⟨hx, by simpa only [sub_add_cancel] using (add_mem_vadd_finset_iff (x - y)).mpr hy⟩⟩
 
 omit [DecidableEq G] in
 private theorem period_order {K H : AddSubgroup G} {A : Finset G}
@@ -711,24 +601,22 @@ private theorem period_order {K H : AddSubgroup G} {A : Finset G}
     let q := Nat.card ((QuotientAddGroup.mk' H).comp K.subtype).range
     0 < q ∧ q ∣ #A ∧ q ∣ Nat.card K ∧ (3 * q ≤ #A ∨ (#A = 2 ∧ q = 1)) := by
   let f := (QuotientAddGroup.mk' H).comp K.subtype
-  let q := Nat.card f.range
-  have hd : q ∣ #A := Nat.eq_of_mul_eq_mul_right Nat.card_pos (by
+  have hd : Nat.card f.range ∣ #A := Nat.eq_of_mul_eq_mul_right Nat.card_pos (by
     simpa only [Nat.card_eq_fintype_card (α := G), ← hh, mul_comm] using
       H.card_eq_card_quotient_mul_card_addSubgroup) ▸ f.range.card_addSubgroup_dvd_card
-  have hkv : q ∣ Nat.card K := AddSubgroup.card_range_dvd f
+  have hkv : Nat.card f.range ∣ Nat.card K := AddSubgroup.card_range_dvd f
   refine ⟨Nat.card_pos, hd, hkv, ?_⟩
-  change 3 * q ≤ #A ∨ (#A = 2 ∧ q = 1)
+  change 3 * Nat.card f.range ≤ #A ∨ (#A = 2 ∧ Nat.card f.range = 1)
   by_cases h0 : K = ⊥
-  · have := And.intro (Nat.le_of_dvd Nat.card_pos hkv) (K.eq_bot_iff_card.mp h0)
+  · have := Nat.le_of_dvd Nat.zero_lt_one (K.eq_bot_iff_card.mp h0 ▸ hkv)
     omega
-  obtain ⟨x, hx⟩ := AddSubgroup.ne_bot_iff_exists_ne_zero.mp (hgen K h0)
-  have hne : f.ker ≠ ⊥ := AddSubgroup.ne_bot_iff_exists_ne_zero.mpr
-    ⟨⟨⟨x.val, x.property.1⟩, (QuotientAddGroup.eq_zero_iff _).mpr x.property.2⟩,
-      fun he => hx (Subtype.ext (congrArg (fun z : f.ker => z.val.val) he))⟩
-  have := And.intro (Nat.card_pos (α := f.ker)) (mt f.ker.eq_bot_iff_card.mpr hne)
-  have htwo : 2 * q ≤ Nat.card K :=
-    AddSubgroup.card_ker_mul_card_range f ▸ Nat.mul_le_mul_right q (by omega)
-  have := Nat.le_of_dvd (by omega : 0 < #A - Nat.card K) (Nat.dvd_sub hd hkv)
+  obtain ⟨⟨x, hxK, hxH⟩, hx0⟩ := AddSubgroup.ne_bot_iff_exists_ne_zero.mp (hgen K h0)
+  have hker : 1 < Nat.card f.ker := lt_of_le_of_ne Nat.card_pos <|
+    mt (f.ker.eq_bot_iff_card.mpr ·.symm) (AddSubgroup.ne_bot_iff_exists_ne_zero.mpr
+      ⟨⟨⟨x, hxK⟩, (QuotientAddGroup.eq_zero_iff _).mpr hxH⟩,
+        fun he => hx0 (Subtype.ext (congrArg (fun z : f.ker => z.val.val) he))⟩)
+  have _ := AddSubgroup.card_ker_mul_card_range f ▸ Nat.mul_le_mul_right (Nat.card f.range) hker
+  have _ := Nat.le_of_dvd (by omega : 0 < #A - Nat.card K) (Nat.dvd_sub hd hkv)
   omega
 
 private theorem periods (A B T : Finset G) (H : AddSubgroup G)
@@ -744,31 +632,31 @@ private theorem periods (A B T : Finset G) (H : AddSubgroup G)
       (∀ a ∈ A, #{c ∈ A | overlap B T (a - c) = #B + #T} ≤ q) ∧
       ∀ v, overlap B T v = #B + #T ∨ overlap B T v + q ≤ #A := by
   let K : AddSubgroup G := AddAction.stabilizer G B ⊓ AddAction.stabilizer G T
-  have he (v : G) : overlap B T v = #B + #T ↔ v ∈ K := by
-    simp only [K, full_overlap, AddSubgroup.mem_inf, AddAction.mem_stabilizer_iff]
-  have hB : ∀ z ∈ K, z +ᵥ B = B := fun _ h => AddAction.mem_stabilizer_iff.mp h.1
-  have hT : ∀ z ∈ K, z +ᵥ T = T := fun _ h => AddAction.mem_stabilizer_iff.mp h.2
-  have db := stable_dvd hB
-  have dt := stable_dvd hT
+  have he (v : G) : overlap B T v = #B + #T ↔ v ∈ K := by simp [K, full_overlap]
+  have hB : ∀ z ∈ K, z +ᵥ B = B := fun _ h => AddAction.mem_stabilizer_iff.mp h.left
+  have hT : ∀ z ∈ K, z +ᵥ T = T := fun _ h => AddAction.mem_stabilizer_iff.mp h.right
   have dov v : Nat.card K ∣ overlap B T v :=
     dvd_add (stable_dvd (stable_inter hB v)) (stable_dvd (stable_inter hT v))
   have hk : Nat.card K < #A := by
     by_contra! h
     have hin v (pos : 0 < overlap B T v) : v ∈ K :=
       (he v).mp ((hol v).resolve_right (not_lt.mpr (h.trans (Nat.le_of_dvd pos (dov v)))))
-    have hn : K ≠ ⊤ := fun htop => by
-      have := Nat.le_of_dvd (by omega : 0 < #B) db
-      simp only [htop, AddSubgroup.card_top, Nat.card_eq_fintype_card] at this; omega
-    exact hfr K hn (hcos K
-      (fun x hx y hy => hin _ (Nat.lt_of_lt_of_le (overlaps_positive hx hy) (Nat.le_add_right ..)))
-      (fun x hx y hy => hin _ (Nat.lt_of_lt_of_le (overlaps_positive hx hy) (Nat.le_add_left ..))))
+    exact hfr K (fun h =>
+        (by simpa [h, Nat.card_eq_fintype_card] using
+        Nat.le_of_dvd (by omega : 0 < #B) (stable_dvd hB) : Fintype.card G ≤ #B).not_gt (by omega))
+      (hcos K (fun _ hx _ hy => hin _ ((overlaps_positive hx hy).trans_le le_self_add))
+        (fun _ hx _ hy => hin _ ((overlaps_positive hx hy).trans_le le_add_self)))
+  let f := (QuotientAddGroup.mk' H).comp K.subtype
+  set q := Nat.card f.range
   obtain ⟨hq, hd, hkv, h3⟩ := period_order (K := K) hh hmin hk hgen
-  let q := Nat.card ((QuotientAddGroup.mk' H).comp K.subtype).range
   have gap {a b : ℕ} (ha : q ∣ a) (hb : q ∣ b) (hlt : a < b) : a + q ≤ b :=
     (Nat.le_sub_iff_add_le' hlt.le).mp (Nat.le_of_dvd (Nat.sub_pos_of_lt hlt) (Nat.dvd_sub hb ha))
-  exact ⟨q, hq, h3, gap hd (hkv.trans db) hb, gap hd (hkv.trans dt) ht',
-    fun a _ => period_slice (K := K) ht _ (filter_subset _ _) a
-      fun c hc => (he _).mp (mem_filter.mp hc).2,
+  refine ⟨q, hq, h3, gap hd (hkv.trans (stable_dvd hB)) hb, gap hd (hkv.trans (stable_dvd hT)) ht',
+    fun a _ => Nat.card_eq_finsetCard _ ▸ Nat.card_le_card_of_injective
+      (fun c : {c ∈ A | overlap B T (a - c) = #B + #T} =>
+        (⟨f ⟨a - c.val, (he _).mp (mem_filter.mp c.prop).right⟩, ⟨_, rfl⟩⟩ : f.range))
+      (fun x y h => Subtype.ext (ht _ (mem_filter.mp x.prop).left _ (mem_filter.mp y.prop).left
+        (by simpa [neg_sub] using QuotientAddGroup.eq.mp (congrArg Subtype.val h)))),
     fun v => (hol v).imp_right (gap (hkv.trans (dov v)) hd)⟩
 
 end
@@ -779,58 +667,41 @@ section
 
 variable {G : Type*} [AddCommGroup G] [DecidableEq G] [Fintype G]
 
-private theorem pair_count (U : Finset G) (a c : G) :
-    (∑ x : G, (if x + a ∈ U then (1 : ℤ) else 0) *
-      (if x + c ∈ U then (1 : ℤ) else 0)) = #(U ∩ ((a - c) +ᵥ U)) := by
-  rw [← filter_mem_eq_of_subset (subset_univ (U ∩ ((a - c) +ᵥ U))), ← sum_boole]
-  refine Fintype.sum_equiv (Equiv.addRight a) _ _ fun x => ?_
-  by_cases hx : x + a ∈ U <;> simp [mem_shift, show x + a - (a - c) = x + c by abel, hx]
-
 private theorem half_energy (A U : Finset G) (e : G → G) :
     (∑ x : G, (∑ a ∈ A, if x + e a ∈ U then (1 : ℤ) else 0) ^ 2) =
       ∑ a ∈ A, ∑ c ∈ A, (#(U ∩ ((e a - e c) +ᵥ U)) : ℤ) := by
-  simp only [sq, sum_mul, mul_sum]
-  rw [sum_comm]
-  refine sum_congr rfl fun a _ => (sum_comm ..).trans (sum_congr rfl fun c _ => ?_)
-  exact (sum_congr rfl fun _ _ => mul_comm ..).trans (pair_count U (e a) (e c))
+  simp only [sq, sum_mul, mul_sum, boole_mul, ← ite_and, ← (by simp :
+    ∀ S : Finset G, (∑ y : G, if y ∈ S then (1 : ℤ) else 0) = #S), mem_inter, mem_shift]
+  refine (sum_comm ..).trans (sum_congr rfl fun a _ => (sum_comm ..).trans (sum_congr rfl fun c _ =>
+    Fintype.sum_equiv (Equiv.addRight (e a)) _ _ fun x => by simp [add_sub_assoc, and_comm]))
 
 private theorem energy_eq (A B T : Finset G) :
     (∑ x : G, left A T x ^ 2) + (∑ y : G, right A B y ^ 2) =
       ∑ a ∈ A, ∑ c ∈ A, (overlap B T (a - c) : ℤ) := by
   have hb := (half_energy A B (-·)).trans (sum_comm ..)
-  simp only [show ∀ a b : G, -a - -b = b - a from fun _ _ => by abel, ← sub_eq_add_neg] at hb
-  have h := congrArg₂ (· + ·) (half_energy A T fun a => a) hb
-  simp only [left, right, overlap, Nat.cast_add, sum_add_distrib] at h ⊢
-  rw [add_comm (∑ a ∈ A, ∑ c ∈ A, (#(B ∩ ((a - c) +ᵥ B)) : ℤ))]
-  exact h
+  simp only [neg_sub_neg, ← sub_eq_add_neg] at hb
+  simpa only [left, right, overlap, Nat.cast_add, sum_add_distrib, add_comm] using
+    congrArg₂ (· + ·) (half_energy A T fun a => a) hb
 
 omit [AddCommGroup G] [DecidableEq G] in
 private theorem lower_half (B : Finset G) (f : G → ℤ) (d : ℤ) :
     4 * d * (∑ x ∈ B, f x) - d ^ 2 * #B ≤ 4 * ∑ x : G, f x ^ 2 := by
-  have h : (∑ x ∈ B, (4 * d * f x - d ^ 2)) ≤ ∑ x ∈ B, 4 * f x ^ 2 :=
+  have h : ∑ x ∈ B, (4 * d * f x - d ^ 2) ≤ ∑ x ∈ B, 4 * f x ^ 2 :=
     sum_le_sum fun x _ => by linarith only [sq_nonneg (2 * f x - d)]
-  rw [sum_sub_distrib, ← mul_sum, sum_const, nsmul_eq_mul, mul_comm (#B : ℤ), ← mul_sum] at h
-  exact h.trans (mul_le_mul_of_nonneg_left
-    (sum_le_sum_of_subset_of_nonneg (subset_univ B) fun x _ _ => sq_nonneg (f x)) (by decide))
+  simp only [sum_sub_distrib, ← mul_sum, sum_const, nsmul_eq_mul] at h
+  linarith only [h, sum_le_sum_of_subset_of_nonneg (subset_univ B) fun x _ _ => sq_nonneg (f x)]
 
 omit [Fintype G] in
 private theorem row_upper (A B T : Finset G) (q : ℕ) (hs : #A ≤ #B + #T)
     (hol : ∀ v, overlap B T v = #B + #T ∨ overlap B T v + q ≤ #A)
     (a : G) (hper : #{c ∈ A | overlap B T (a - c) = #B + #T} ≤ q) :
     (∑ c ∈ A, (overlap B T (a - c) : ℤ)) ≤ ((#A : ℤ) - q) ^ 2 + q * (#B + (#T : ℤ)) := by
-  let z : ℤ := (#B : ℤ) + #T - (#A - (q : ℤ))
-  calc _ ≤ ∑ c ∈ A, ((#A : ℤ) - q +
-          (if overlap B T (a - c) = #B + #T then (1 : ℤ) else 0) * z) :=
-        sum_le_sum fun c _ => by
-          have := hol (a - c)
-          split_ifs <;> simp only [zero_mul, one_mul, z] <;> omega
-    _ = (#A : ℤ) * (#A - (q : ℤ)) +
-          (#{c ∈ A | overlap B T (a - c) = #B + #T} : ℤ) * z := by
-        rw [sum_add_distrib, sum_const, nsmul_eq_mul, ← sum_mul, sum_boole]
-    _ ≤ (#A : ℤ) * (#A - (q : ℤ)) + q * z :=
-        add_le_add_right (mul_le_mul_of_nonneg_right (Int.ofNat_le.mpr hper)
-          (by dsimp only [z]; omega)) _
-    _ = _ := by dsimp only [z]; ring
+  have h1 : ∑ c ∈ A, (overlap B T (a - c) : ℤ) ≤ ∑ c ∈ A, ((#A : ℤ) - q +
+      (if overlap B T (a - c) = #B + #T then (1 : ℤ) else 0) * (#B + #T - (#A - q))) :=
+    sum_le_sum fun c _ => by rcases hol (a - c) with h | h <;> split_ifs <;> omega
+  rw [sum_add_distrib, sum_const, nsmul_eq_mul, ← sum_mul, sum_boole] at h1
+  nlinarith only [h1, mul_le_mul_of_nonneg_right (Int.ofNat_le.mpr hper)
+    (by omega : (0 : ℤ) ≤ #B + #T - (#A - q))]
 
 omit [Fintype G] in
 private theorem energy [Finite G] (A B T : Finset G)
@@ -840,12 +711,12 @@ private theorem energy [Finite G] (A B T : Finset G)
     ∃ E : ℤ, 8 * (#A : ℤ) * hits A B T - (#A : ℤ) ^ 2 * (#B + (#T : ℤ)) ≤ 4 * E ∧
       E ≤ (#A : ℤ) * ((#A : ℤ) - q) ^ 2 + (#A : ℤ) * q * (#B + (#T : ℤ)) := by
   let := Fintype.ofFinite G
-  refine ⟨(∑ x : G, left A T x ^ 2) + (∑ y : G, right A B y ^ 2), ?_, ?_⟩
-  · have hb := lower_half B (left A T) #A
-    have ht := hits_eq A B T ▸ lower_half T (right A B) #A
-    dsimp only [hits] at ht ⊢; linarith only [hb, ht]
-  · have h := sum_le_sum (s := A) fun a ha => row_upper A B T q hs hol a (hper a ha)
-    simp only [energy_eq, sum_const, nsmul_eq_mul] at h ⊢; linarith only [h]
+  refine ⟨(∑ x : G, left A T x ^ 2) + (∑ y : G, right A B y ^ 2), by
+    have h1 := (show ∑ x ∈ B, left A T x = hits A B T from rfl) ▸ lower_half B (left A T) #A
+    have h2 := hits_eq A B T ▸ lower_half T (right A B) #A
+    linarith only [h1, h2], ?_⟩
+  simpa only [energy_eq, sum_const, nsmul_eq_mul, mul_add, mul_assoc] using
+    sum_le_sum (s := A) fun a ha => row_upper A B T q hs hol a (hper a ha)
 
 end
 
@@ -853,33 +724,18 @@ end
 
 section
 
-private theorem finish {d q s h E : ℤ}
-    (hd : 0 < d) (hq : 0 < q) (hq3 : 3 * q ≤ d)
-    (hs : 2 * d + 2 * q ≤ s)
-    (h₁ : d * (s + d + 2 * q) < 4 * h)
-    (h₂ : d * (s - d) < 2 * h)
-    (lo : 8 * d * h - d ^ 2 * s ≤ 4 * E)
-    (hi : E ≤ d * (d - q) ^ 2 + d * q * s) : False := by
-  have first : (d - 4 * q) * s - 2 * d ^ 2 + 12 * d * q - 4 * q ^ 2 < 0 := by
-    nlinarith only [h₁, lo, hi, hd]
-  have last : (3 * d - 4 * q) * s - 8 * d ^ 2 + 8 * d * q - 4 * q ^ 2 < 0 := by
-    nlinarith only [h₂, lo, hi, hd]
-  have cross : 0 ≤ d ^ 2 + 2 * d * q - 12 * q ^ 2 := by nlinarith only [hq3, hq]
-  rcases le_total (4 * q) d with hq4 | hq4
-  · nlinarith only [first, hs, hq, hq4, hq3]
-  rcases le_total s (3 * d + 2 * q) with hl | hl
-  · nlinarith only [first, cross, hl, hq4]
-  · nlinarith only [last, cross, hl, hq4, hq3]
-
-private theorem impossible {d q s h E δ : ℤ}
+private theorem finish {d q s h E δ : ℤ}
     (hd : 0 < d) (hq : 0 < q) (hq3 : 3 * q ≤ d)
     (hδ : 0 ≤ δ) (hδd : δ ≤ d) (hs : 2 * d + 2 * q + δ ≤ s)
     (hits : 2 * d * s - d ^ 2 - δ ^ 2 < 4 * h)
     (lo : 8 * d * h - d ^ 2 * s ≤ 4 * E)
     (hi : E ≤ d * (d - q) ^ 2 + d * q * s) : False := by
   have sq := mul_le_mul_of_nonneg_left hδd hδ
-  exact finish hd hq hq3 (by omega) (by nlinarith only [hits, sq, hs, hd])
-    (by nlinarith only [hits, sq, hδd, hd]) lo hi
+  have f : (d - 4 * q) * s - 2 * d ^ 2 + 12 * d * q - 4 * q ^ 2 < 0 := by nlinarith
+  have g : (3 * d - 4 * q) * s - 8 * d ^ 2 + 8 * d * q - 4 * q ^ 2 < 0 := by nlinarith
+  rcases le_total (4 * q) d with h4 | h4
+  · nlinarith
+  · rcases le_total s (3 * d + 2 * q) with h | h <;> nlinarith
 
 end
 
@@ -897,8 +753,7 @@ private theorem hits_compl
   have h₁ : hits A Bᶜ Tᶜ + hits A B Tᶜ = (#A : ℤ) * #Tᶜ := by
     simpa [hits, right, mul_comm] using (sum_compl_add_sum B (left A Tᶜ)).trans (hits_eq A univ Tᶜ)
   have h₂ : hits A B Tᶜ + hits A B T = (#A : ℤ) * #B := by
-    simpa [hits, left, mul_comm] using (congrArg₂ (· + ·) (hits_eq A B Tᶜ) (hits_eq A B T)).trans
-      ((sum_compl_add_sum T (right A B)).trans (hits_eq A B univ).symm)
+    simpa [hits, left, mul_comm, ← hits_eq] using sum_compl_add_sum T (right A B)
   omega
 
 private theorem cost_compl
@@ -910,42 +765,39 @@ private theorem cost_compl
 private theorem attain {B T : Finset G} {u : ℤ} (h : valid A B T u)
     (hneg : cost A B T u < 0) : ∃ B T u, Worst A B T u := by
   classical
-  let S := (univ ×ˢ (univ ×ˢ Icc 0 (#A : ℤ))).filter fun p : Finset G × Finset G × ℤ =>
-    valid A p.1 p.2.1 p.2.2
+  let M : ℤ := 2 * Fintype.card G + 1
+  let S := (univ ×ˢ (univ ×ˢ Icc 0 (#A : ℤ))).filter fun p => valid A p.fst p.snd.fst p.snd.snd
   have mem B T u : (B, T, u) ∈ S ↔ valid A B T u := by
     simpa only [S, mem_filter, mem_product, mem_univ, true_and, mem_Icc] using
-      and_iff_right_of_imp fun hv : valid A B T u => ⟨hv.1, hv.2.1⟩
-  let f (p : Finset G × Finset G × ℤ) := cost A p.1 p.2.1 p.2.2
-  obtain ⟨p, hp, hlo⟩ := S.exists_min_image f ⟨(B, T, u), (mem B T u).mpr h⟩
-  obtain ⟨⟨B₀, T₀, u₀⟩, h₀, hsize⟩ :=
-    (S.filter fun z => f z = f p).exists_min_image (fun z => #z.1 + #z.2.1)
-      ⟨p, mem_filter.mpr ⟨hp, rfl⟩⟩
-  obtain ⟨hmem, heq⟩ := mem_filter.mp h₀
-  have best C D v (hv : valid A C D v) : cost A B₀ T₀ u₀ ≤ cost A C D v :=
-    heq.le.trans (hlo (C, D, v) ((mem C D v).mpr hv))
-  exact ⟨B₀, T₀, u₀, (mem ..).mp hmem, (best _ _ _ h).trans_lt hneg, best, fun C D v hv hlt =>
-    lt_of_le_of_ne (best _ _ _ hv) fun he => (not_le.mpr hlt) (hsize (C, D, v)
-      (mem_filter.mpr ⟨(mem ..).mpr hv, he.symm.trans heq⟩))⟩
+      and_iff_right_of_imp fun hv : valid A B T u => ⟨hv.left, hv.right.left⟩
+  obtain ⟨⟨B₀, T₀, u₀⟩, h₀, hmin⟩ := S.exists_min_image
+    (fun p => cost A p.fst p.snd.fst p.snd.snd * M + #p.fst + #p.snd.fst)
+    ⟨(B, T, u), (mem ..).mpr h⟩
+  have hc C D v (hv : valid A C D v) := hmin (C, D, v) ((mem ..).mpr hv)
+  have hb (C D : Finset G) : (#C : ℤ) + #D < M := by
+    linarith [Int.ofNat_le.mpr (card_le_univ C), Int.ofNat_le.mpr (card_le_univ D)]
+  exact ⟨B₀, T₀, u₀, (mem ..).mp h₀, by nlinarith [hc B T u h, hb B₀ T₀, hb B T],
+    fun C D v hv => by nlinarith [hc C D v hv, hb B₀ T₀, hb C D],
+    fun C D v hv hlt => by nlinarith [hc C D v hv, hb B₀ T₀, hb C D]⟩
 
 private theorem cost_ok
     (hw : ∀ B T u, Worst A B T u → #B + #T ≤ Fintype.card G → False)
     (B T : Finset G) (u : ℤ) (hu : 0 ≤ u) (ha : u ≤ #A) (hb : u ≤ #B)
     (hle : (#A : ℤ) + #B - u ≤ Fintype.card G) : 0 ≤ cost A B T u := by
   have outer C D (v : ℤ) (hc : v ≤ #C) (hs : #C + #D ≤ #A) : 0 ≤ cost A C D v := by
-    dsimp only [cost]; linarith only [hits_le A C D,
-      mul_nonneg (sub_nonneg.mpr hc) (by omega : 0 ≤ (#A : ℤ) - v - #D)]
-  by_cases hs : #B + #T ≤ #A
-  · exact outer B T u hb hs
-  have := And.intro (card_add_card_compl B) (card_add_card_compl T)
-  by_cases hs' : #Bᶜ + #Tᶜ ≤ #A
-  · exact cost_compl A B T u ▸ outer _ _ _ (by omega) hs'
-  by_contra! hneg
-  obtain ⟨C, D, v, w⟩ := attain A ⟨hu, ha, by omega, by omega⟩ hneg
-  refine hw C D v w (le_of_not_gt fun hlarge => ?_)
-  have := And.intro (card_add_card_compl C) (card_add_card_compl D)
-  obtain ⟨_, _, _, _⟩ := w.ok
-  exact (w.small Cᶜ Dᶜ (#A - v) (by dsimp only [valid]; omega) (by omega)).ne
-    (cost_compl A C D v).symm
+    dsimp only [cost]
+    nlinarith only [hits_le A C D, hc, hs]
+  have ⟨_, _⟩ := And.intro (card_add_card_compl B) (card_add_card_compl T)
+  if hs : #B + #T ≤ #A then exact outer B T u hb hs
+  else if hs' : #Bᶜ + #Tᶜ ≤ #A then exact cost_compl A B T u ▸ outer _ _ _ (by omega) hs'
+  else
+    by_contra! hneg
+    obtain ⟨C, D, v, w⟩ := attain A ⟨hu, ha, by omega, by omega⟩ hneg
+    refine hw C D v w (le_of_not_gt fun hlarge => ?_)
+    have ⟨_, _, _, _, _, _⟩ :=
+      And.intro (card_add_card_compl C) (And.intro (card_add_card_compl D) w.ok)
+    exact (w.small Cᶜ Dᶜ (#A - v) ⟨by omega, by omega, by omega, by omega⟩ (by omega)).ne
+      (cost_compl A C D v).symm
 
 private theorem reduce
     (hw : ∀ B T u, Worst A B T u → #B + #T ≤ Fintype.card G → False)
@@ -954,22 +806,20 @@ private theorem reduce
   let T := univ.filter fun y => (u : ℤ) < right A B y
   have count : (↑(∑ y : G, min u #{x ∈ B | y - x ∈ A}) : ℤ) =
       (#A : ℤ) * #B + (u : ℤ) * #T - hits A B T := by
-    have hsum : (∑ y : G, right A B y) = (#A : ℤ) * #B := by
-      simpa [hits, left, mul_comm] using (hits_eq A B univ).symm
-    rw [Nat.cast_sum, ← hsum, mul_comm (u : ℤ), ← nsmul_eq_mul, ← sum_const, hits_eq]
-    simp only [T, sum_filter, ← sum_add_distrib, ← sum_sub_distrib]
-    refine sum_congr rfl fun y _ => ?_
-    rw [right_card]
-    split_ifs <;> omega
+    rw [← (by simpa [hits, left, mul_comm] using (hits_eq A B univ).symm :
+      (∑ y : G, right A B y) = (#A : ℤ) * #B), mul_comm (u : ℤ), ← nsmul_eq_mul, ← sum_const,
+      hits_eq, Nat.cast_sum]
+    simp only [T, sum_filter, ← sum_add_distrib, ← sum_sub_distrib, Nat.cast_min, ← right_card]
+    exact sum_congr rfl fun y _ => by split_ifs <;> omega
   rw [← Int.ofNat_le, count, Nat.cast_mul]
   by_cases hle : #A + #B - u ≤ Fintype.card G
   · have h := cost_ok A hw B T u (by omega) (by omega) (by omega) (by omega)
     rw [min_eq_right hle, Nat.cast_sub (by omega : u ≤ #A + #B), Nat.cast_add]
-    dsimp only [cost] at h; linarith only [h]
-  have h := hits_compl A B T ▸ hits_le A Bᶜ Tᶜ
-  have := And.intro (card_add_card_compl B) (card_add_card_compl T)
+    dsimp only [cost] at h
+    linarith only [h]
+  have ⟨_, _⟩ := And.intro (card_add_card_compl B) (card_add_card_compl T)
   rw [min_eq_left (le_of_not_ge hle), show (Fintype.card G : ℤ) = #T + #Tᶜ by omega]
-  linarith only [h,
+  linarith only [hits_compl A B T ▸ hits_le A Bᶜ Tᶜ,
     mul_le_mul_of_nonneg_right (by omega : (#Bᶜ : ℤ) + u ≤ #A) (Int.natCast_nonneg #Tᶜ)]
 
 end
@@ -981,19 +831,19 @@ private theorem no_worst {G : Type*} [AddCommGroup G] [DecidableEq G] [Fintype G
     (hh : Nat.card H * #A = Fintype.card G) (ha : thin H A)
     (B T : Finset G) (u : ℤ) (w : Worst A B T u) (hs : #B + #T ≤ Fintype.card G) :
     False := by
-  obtain ⟨hl, hr, hb, ht⟩ := degree_bounds w ha (cost_thin hh hgen ha w.ok.1 w.ok.2.1)
+  obtain ⟨hl, hr, hb, ht⟩ := degree_bounds w ha (cost_thin hh hgen ha w.ok.left w.ok.right.left)
   obtain ⟨hd, hb', ht', hδ, hhits⟩ := optimize w hl hr hb ht
   obtain ⟨q, hq, hq3, hqb, hqt, hper, hol⟩ :=
     periods A B T H hh ha hgen hfr hb' ht' hs hd (uncross A B T u w hs)
       (cosets hh ha (card_pos.mp (by omega)) (card_pos.mp (by omega)) hl hr)
-  obtain ⟨E, lo, hi⟩ := energy A B T q w.ok.2.2.1 hper hol
+  obtain ⟨E, lo, hi⟩ := energy A B T q w.ok.right.right.left hper hol
   have hδs : 2 * (#A : ℤ) + 2 * q + |(#B : ℤ) - #T| ≤ #B + (#T : ℤ) :=
     (add_comm ..).trans_le (le_sub_iff_add_le.mp (abs_le.mpr ⟨by omega, by omega⟩))
   rcases hq3 with h | ⟨h, rfl⟩
-  · exact impossible (δ := |(#B : ℤ) - #T|) (by omega) (by omega) (by omega)
+  · exact finish (δ := |(#B : ℤ) - #T|) (by omega) (by omega) (by omega)
       (abs_nonneg _) (by omega) hδs (by omega) lo hi
-  · simp only [h, Nat.cast_ofNat, Nat.cast_one] at hi lo hhits hδ
-    exact index_two (by omega) (abs_nonneg _) hδ hhits lo hi
+  · simp only [h, Nat.cast_ofNat, Nat.cast_one] at hi lo hhits hδ hδs
+    nlinarith only [hi, lo, hhits, hδ, hδs, abs_nonneg ((#B : ℤ) - #T)]
 
 end Cslib.DigitSums
 
