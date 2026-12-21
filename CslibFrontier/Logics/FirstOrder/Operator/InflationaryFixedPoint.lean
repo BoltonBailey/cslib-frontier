@@ -56,6 +56,7 @@ occurs at or before stage `n ^ k`.)
   `|M| ≤ 1`.
 * `Cslib.Logic.FO.Ordered.ifpDefinable_iff_lfpDefinable`: Gurevich–Shelah equivalence
   `FO(IFP) = FO(LFP)` on canonically ordered finite structures.
+* `Cslib.Logic.FO.Ordered.IFPDefinable.compl`: FO(IFP) definability is closed under complement.
 
 ## References
 
@@ -1352,5 +1353,11 @@ theorem ifpDefinable_iff_lfpDefinable {L : Language} (K : Query L) :
   · rintro ⟨φ, hφ⟩
     exact ⟨φ.val, fun M => (hφ M).trans
       (IFP.realize_lfp_eq_ifp φ.val φ.property ScopedEnv.empty Empty.elim)⟩
+
+/-- FO(IFP) definability is closed under complement. -/
+theorem IFPDefinable.compl {L : Language} {K : Query L} (hK : IFPDefinable K) :
+    IFPDefinable Kᶜ :=
+  let ⟨φ, hφ⟩ := hK
+  ⟨.neg φ, fun M => not_congr (hφ M)⟩
 
 end Cslib.Logic.FO.Ordered

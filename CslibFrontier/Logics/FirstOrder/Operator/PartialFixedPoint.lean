@@ -52,6 +52,7 @@ preserving truth (`FullTupleInterpretation.realize_onPFPSentence`).
   on finite structures, every FO(LFP) formula agrees with its FO(PFP) semantics.
 * `Cslib.Logic.FO.PFP.realize_onFormula`, `FullTupleInterpretation.realize_onPFPSentence`:
   full-tuple pullback preserves FO(PFP) truth.
+* `Cslib.Logic.FO.Ordered.PFPDefinable.compl`: FO(PFP) definability is closed under complement.
 
 ## References
 
@@ -360,6 +361,12 @@ theorem LFPDefinable.pfpDefinable {L : Language} {K : Query L} (hK : LFPDefinabl
   obtain ⟨φ, hφ⟩ := hK
   refine ⟨φ.val, fun M => (hφ M).trans ?_⟩
   exact PFP.realize_lfp_eq_pfp φ.val φ.property ScopedEnv.empty Empty.elim
+
+/-- FO(PFP) definability is closed under complement. -/
+theorem PFPDefinable.compl {L : Language} {K : Query L} (hK : PFPDefinable K) :
+    PFPDefinable Kᶜ :=
+  let ⟨φ, hφ⟩ := hK
+  ⟨.neg φ, fun M => not_congr (hφ M)⟩
 
 namespace FullTupleInterpretation
 

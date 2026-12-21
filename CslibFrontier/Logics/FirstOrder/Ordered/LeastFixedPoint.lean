@@ -21,6 +21,16 @@ elements, as in the existing ordered-query convention.
 This is the logical side of the Immerman–Vardi characterization. The machine side uses the
 existing source-only `Query.encodedLanguage` and native polynomial-time class.
 
+## Main definitions
+
+* `Cslib.Logic.FO.Ordered.LFPDefinable`: definability by one checked FO(LFP) sentence.
+
+## Main results
+
+* `Cslib.Logic.FO.Ordered.Definable.lfpDefinable`: first-order definable queries are FO(LFP)
+  definable.
+* `Cslib.Logic.FO.Ordered.LFPDefinable.compl`: FO(LFP) definability is closed under complement.
+
 ## References
 
 * [N. Immerman, *Relational Queries Computable in Polynomial Time*][Immerman1986], Theorem 1.
@@ -44,5 +54,11 @@ theorem Definable.lfpDefinable {L : Language} {K : Query L} (hK : Definable K) :
   refine ⟨⟨.ofFO φ, rfl⟩, fun M => ?_⟩
   simpa only [LFP.Formula.Realize, Operator.Formula.realize_ofFO, Sentence.Realize,
     Unique.eq_default (Empty.elim : Empty → M)] using hφ M
+
+/-- FO(LFP) definability is closed under complement. -/
+theorem LFPDefinable.compl {L : Language} {K : Query L} (hK : LFPDefinable K) :
+    LFPDefinable Kᶜ :=
+  let ⟨φ, hφ⟩ := hK
+  ⟨⟨.neg φ.val, φ.property⟩, fun M => not_congr (hφ M)⟩
 
 end Cslib.Logic.FO.Ordered
