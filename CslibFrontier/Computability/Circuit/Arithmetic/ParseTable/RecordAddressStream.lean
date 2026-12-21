@@ -251,14 +251,7 @@ theorem addressTallyInput_fits (m s n src dst base count : ℕ) (mem : ℕ → �
   have hout := hbase.of_le (show dst ≤ base by omega)
   have hcount := hbase.of_le (show count ≤ base by omega)
   have hspan := hfit.of_le (Nat.le_add_left (counterSpan m s n) base)
-  have hleaf := hspan.of_le (Nat.le_add_right ((s + 1) * m) _)
-  have hm := hleaf.of_le (Nat.le_mul_of_pos_left m (Nat.succ_pos s))
-  have htail := hspan.of_le (Nat.le_add_left
-    ((s + 1) * ((n + 1) * ((n + 1) * ((s + 1) * (s + 1))))) ((s + 1) * m))
-  have hs := htail.of_le (Nat.le_mul_of_pos_right (s + 1) (by positivity))
-  have hn : Fits w (n + 1) := htail.of_le <|
-    (Nat.le_mul_of_pos_right (n + 1) (by positivity)).trans
-      (Nat.le_mul_of_pos_left _ (Nat.succ_pos s))
+  obtain ⟨hleaf, hm, hs, hn⟩ := counterSpan_fits_dimensions hspan
   have h₀ := hfit.of_le (Nat.zero_le _)
   have h₁ := hs.of_le (Nat.succ_pos s)
   refine Fin.addCases (m := 17) (n := 6)

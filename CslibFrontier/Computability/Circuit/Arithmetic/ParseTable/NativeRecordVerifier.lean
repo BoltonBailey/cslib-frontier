@@ -112,11 +112,7 @@ private theorem unique_rows {p k m s n : ℕ} {a b : Fin p → Fin k → Param m
 private theorem dimensions_fit {w s n k p : ℕ} {L : CoefficientQuery.Layout}
     (h : L.Valid w s n k p) : Fits w n ∧ Fits w s := by
   have hspan := h.end_fits.of_le (Nat.le_add_left (counterSpan (n * 2) s n) L.parameters)
-  have hleaf := hspan.of_le (Nat.le_add_right ((s + 1) * (n * 2)) _)
-  have hn := hleaf.of_le (Nat.le_mul_of_pos_left (n * 2) (Nat.succ_pos s))
-  have htail := hspan.of_le (Nat.le_add_left
-    ((s + 1) * ((n + 1) * ((n + 1) * ((s + 1) * (s + 1))))) ((s + 1) * (n * 2)))
-  have hs := htail.of_le (Nat.le_mul_of_pos_right (s + 1) (by positivity))
+  obtain ⟨_, _, hs, hn⟩ := counterSpan_fits_dimensions hspan
   exact ⟨hn.of_le (by omega), hs.of_le (by omega)⟩
 
 /-- The native verifier accepts exactly the checked physical record arrays from the coefficient

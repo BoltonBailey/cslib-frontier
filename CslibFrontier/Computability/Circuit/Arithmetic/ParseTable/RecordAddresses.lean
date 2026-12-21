@@ -39,6 +39,19 @@ open Cslib.WordRAM
 abbrev counterSpan (m s n : ℕ) : ℕ :=
   (s + 1) * m + (s + 1) * ((n + 1) * ((n + 1) * ((s + 1) * (s + 1))))
 
+/-- The counter bank bounds its leaf offset and each mixed-radix input dimension. -/
+theorem counterSpan_fits_dimensions {m s n w : ℕ} (hspan : Fits w (counterSpan m s n)) :
+    Fits w ((s + 1) * m) ∧ Fits w m ∧ Fits w (s + 1) ∧ Fits w (n + 1) := by
+  have hleaf := hspan.of_le (Nat.le_add_right ((s + 1) * m) _)
+  have hm := hleaf.of_le (Nat.le_mul_of_pos_left m (Nat.succ_pos s))
+  have htail := hspan.of_le (Nat.le_add_left
+    ((s + 1) * ((n + 1) * ((n + 1) * ((s + 1) * (s + 1))))) ((s + 1) * m))
+  have hs := htail.of_le (Nat.le_mul_of_pos_right (s + 1) (by positivity))
+  have hn : Fits w (n + 1) := htail.of_le <|
+    (Nat.le_mul_of_pos_right (n + 1) (by positivity)).trans
+      (Nat.le_mul_of_pos_left _ (Nat.succ_pos s))
+  exact ⟨hleaf, hm, hs, hn⟩
+
 private def prependDigit {α : Type} {radix span : ℕ} (e : α ≃ Fin span) :
     Fin radix × α ≃ Fin (radix * span) :=
   (Equiv.prodCongr (Equiv.refl _) e).trans finProdFinEquiv
