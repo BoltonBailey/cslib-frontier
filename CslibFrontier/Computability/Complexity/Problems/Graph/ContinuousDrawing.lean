@@ -36,6 +36,7 @@ public section
 namespace Cslib.Complexity.Graph
 
 open Cslib.Polygonal Filter Set
+open Cslib.ForMathlib.Metric (exists_pairwiseDisjoint_closedBall)
 
 /-- A vertex placement and a continuous path for each indexed edge with its given endpoints. -/
 structure ContinuousDrawing (G : Graph) where
@@ -163,7 +164,7 @@ private theorem exists_disjoint_vertex_disks (h : D.IsEmbedding)
     · exact hKvertices v hv hmem
   have hfinite : {v | v ∈ G.vertices}.Finite :=
     G.vertices.toFinset.finite_toSet.subset (fun _ hv => List.mem_toFinset.mpr hv)
-  obtain ⟨radius, hpos, hdisj, hsub⟩ := Metric.exists_pairwiseDisjoint_closedBall
+  obtain ⟨radius, hpos, hdisj, hsub⟩ := exists_pairwiseDisjoint_closedBall
     hfinite h.vertices_injective (U := fun v => (obstacles v)ᶜ)
     (fun v hv => (hclosed v).isOpen_compl.mem_nhds (hcenter v hv))
   refine ⟨radius, hpos, fun v hv w hw hne => hdisj hv hw hne, ?_, ?_⟩

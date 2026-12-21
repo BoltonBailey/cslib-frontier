@@ -64,6 +64,7 @@ public section
 namespace Cslib.Polygonal.Route
 
 open Set
+open Cslib.ForMathlib.Path (exists_homotopy_three_subpaths)
 
 variable (p : Route)
 
@@ -211,7 +212,7 @@ theorem exists_homotopy_toPath_attach (x y : ℂ) :
   have hb : q b = p.finish := by simpa [AffineMap.lineMap_apply_zero] using hright 0
   have hx : x = q 0 := hstart.trans q.source.symm
   have hy : y = q 1 := hfinish.trans q.target.symm
-  obtain ⟨J, hJ⟩ := q.exists_homotopy_three_subpaths 0 a b 1
+  obtain ⟨J, hJ⟩ := exists_homotopy_three_subpaths q 0 a b 1
   have hsource : (((q.subpath 0 a).trans (q.subpath a b)).trans (q.subpath b 1)).cast hx hy =
       ((Path.segment x p.start).trans p.toPath).trans (Path.segment p.finish y) := by
     rw [Path.cast_trans _ _ _ hb.symm, Path.cast_trans _ _ _ ha.symm]

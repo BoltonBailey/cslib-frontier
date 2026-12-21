@@ -106,6 +106,7 @@ open Cslib.DataStructure.Dictionary
 open Cslib.OracleComp
 open Cslib.Probability
 open Finset
+open Cslib.ForMathlib.ENNReal (one_sub_mul_geom_sum)
 
 /-- One step value paired with a boolean flag indicating whether a forced parent reset occurs. -/
 structure ResetStep (α : Type*) where
@@ -302,7 +303,7 @@ theorem evalWith_sampleGoodNodeSeed_some_le (hcr : P.ConcentrationReady)
       (Or.inl (ENNReal.natCast_ne_top _)), mul_comm, ← mul_assoc]
     change p * ∑ i ∈ Finset.range fuel, q ^ i ≤ 1
     rw [ENNReal.eq_sub_of_add_eq (ne_top_of_le_ne_top ENNReal.one_ne_top hq_le) hpq,
-      ENNReal.one_sub_mul_geom_sum hq_le fuel]
+      one_sub_mul_geom_sum hq_le fuel]
     exact tsub_le_self
   · simp
 

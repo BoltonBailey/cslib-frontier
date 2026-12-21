@@ -26,6 +26,8 @@ stay in a set preserves this confinement.
 
 public section
 
+namespace Cslib.ForMathlib
+
 /-- Concatenation stays in a set away from the source if the first path has this
 property and the second path stays in the set throughout. -/
 theorem Path.trans_mem_of_ne_zero {X : Type*} [TopologicalSpace X] {x y z : X}
@@ -126,3 +128,5 @@ theorem Path.exists_homotopy_three_subpaths {X : Type*} [TopologicalSpace X]
   refine ⟨(J.map j).cast h₀ rfl, ?_⟩
   rintro _ ⟨w, rfl⟩
   exact (J w).property
+
+end Cslib.ForMathlib

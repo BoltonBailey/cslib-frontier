@@ -36,6 +36,7 @@ public section
 namespace Cslib.Complexity.Graph.ContinuousDrawing
 
 open Cslib.Polygonal Metric RotationSystem Set
+open Cslib.ForMathlib.Path (trans_mem_of_ne_zero trans_mem_of_ne_one)
 
 open scoped Topology
 
@@ -111,8 +112,8 @@ private theorem exists_proper_radial_access {S : Set ℂ} {c z y : ℂ} {r : ℝ
   · have hn : c ≠ z := fun he => hj.source_mem (he ▸ hc)
     have hsFree (a : unitInterval) (ha : a ≠ 0) : s a ∉ S :=
       hseg _ (hs a) (fun he => ha ((Path.segment_injective_of_ne hn) (he.trans s.source.symm)))
-    exact fun _ ha => Path.trans_mem_of_ne_zero (s := Sᶜ) hsFree htail ha
-  · exact fun _ ha => Path.trans_mem_of_ne_one
+    exact fun _ ha => trans_mem_of_ne_zero (s := Sᶜ) hsFree htail ha
+  · exact fun _ ha => trans_mem_of_ne_one
       (fun u => (convex_ball c r).segment_subset (mem_ball_self hr) hz (hs u)) htailBall ha
   · intro a hclose
     have hmem : p a ∈ range s ∪ range tail := Path.trans_range s tail ▸ mem_range_self a
@@ -273,7 +274,7 @@ private theorem exists_path_of_transferred_prefix {X : Type*} [TopologicalSpace 
     · exact (hjoined.somePath_mem _).2
     · exact htail _
   · have htime := Icc.strictMono_convexComb hs
-    exact fun _ ht => Path.trans_mem_of_ne_one (fun u => (hjoined.somePath_mem u).1)
+    exact fun _ ht => trans_mem_of_ne_one (fun u => (hjoined.somePath_mem u).1)
       (fun u hu => hU _ (fun he =>
         hu (htime.injective (he.trans (Icc.convexComb_one s 1).symm)))) ht
 

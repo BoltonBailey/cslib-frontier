@@ -44,20 +44,23 @@ at `n p - log n → c` are proved in `BinomialRandomGraph.ConnectivityThreshold`
 
 ## Main results
 
-* `SimpleGraph.binomialRandom_real_isIsolated`, `SimpleGraph.binomialRandom_real_isIsolated_and`:
-  one vertex, respectively two distinct vertices, are isolated with probability
-  `(1 - p) ^ (n - 1)`, respectively `(1 - p) ^ (2 n - 3)`.
-* `SimpleGraph.integral_natCard_isIsolated`, `SimpleGraph.integral_natCard_isIsolated_sq`: the
-  first two moments of the number of isolated vertices.
-* `SimpleGraph.binomialRandom_real_exists_isIsolated_le`: `P(X > 0) ≤ n (1 - p) ^ (n - 1)`.
-* `SimpleGraph.binomialRandom_real_forall_not_isIsolated_le`,
-  `SimpleGraph.binomialRandom_real_connected_le`: `P(X = 0)` and `P(connected)` are at most
-  `1 / μ + p / (1 - p)`.
-* `SimpleGraph.tendsto_binomialRandom_real_exists_isIsolated_atTop`,
-  `SimpleGraph.tendsto_binomialRandom_real_exists_isIsolated_atBot`: the sharp threshold for
-  isolated vertices.
-* `SimpleGraph.tendsto_binomialRandom_real_connected_atBot`: disconnection with high probability
-  when `n p - log n → -∞`.
+* `Cslib.ForMathlib.SimpleGraph.binomialRandom_real_isIsolated`,
+  `Cslib.ForMathlib.SimpleGraph.binomialRandom_real_isIsolated_and`: one vertex, respectively two
+  distinct vertices, are isolated with probability `(1 - p) ^ (n - 1)`, respectively
+  `(1 - p) ^ (2 n - 3)`.
+* `Cslib.ForMathlib.SimpleGraph.integral_natCard_isIsolated`,
+  `Cslib.ForMathlib.SimpleGraph.integral_natCard_isIsolated_sq`: the first two moments of the
+  number of isolated vertices.
+* `Cslib.ForMathlib.SimpleGraph.binomialRandom_real_exists_isIsolated_le`:
+  `P(X > 0) ≤ n (1 - p) ^ (n - 1)`.
+* `Cslib.ForMathlib.SimpleGraph.binomialRandom_real_forall_not_isIsolated_le`,
+  `Cslib.ForMathlib.SimpleGraph.binomialRandom_real_connected_le`: `P(X = 0)` and `P(connected)`
+  are at most `1 / μ + p / (1 - p)`.
+* `Cslib.ForMathlib.SimpleGraph.tendsto_binomialRandom_real_exists_isIsolated_atTop`,
+  `Cslib.ForMathlib.SimpleGraph.tendsto_binomialRandom_real_exists_isIsolated_atBot`: the sharp
+  threshold for isolated vertices.
+* `Cslib.ForMathlib.SimpleGraph.tendsto_binomialRandom_real_connected_atBot`: disconnection with
+  high probability when `n p - log n → -∞`.
 
 ## References
 
@@ -67,10 +70,10 @@ at `n p - log n → c` are proved in `BinomialRandomGraph.ConnectivityThreshold`
 
 public section
 
-open MeasureTheory ProbabilityTheory unitInterval Finset Filter
+open MeasureTheory ProbabilityTheory unitInterval Finset Filter SimpleGraph
 open scoped Finset Topology
 
-namespace SimpleGraph
+namespace Cslib.ForMathlib.SimpleGraph
 
 variable {V : Type*}
 
@@ -349,4 +352,4 @@ theorem tendsto_binomialRandom_real_connected_atBot {p : ℕ → I}
       measureReal_mono setOf_connected_subset (measure_ne_top _ _))
     (tendsto_binomialRandom_real_forall_not_isIsolated hp)
 
-end SimpleGraph
+end Cslib.ForMathlib.SimpleGraph

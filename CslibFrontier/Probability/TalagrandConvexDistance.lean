@@ -73,6 +73,7 @@ public section
 namespace Cslib.Probability.PMF
 
 open Finset Set
+open Cslib.ForMathlib (isCompact_nonneg_sum_eq_one)
 open scoped BigOperators ENNReal Cslib.Probability.PMF
 
 /-! ### Section 1: Talagrand's convex distance and primal-dual attainment -/

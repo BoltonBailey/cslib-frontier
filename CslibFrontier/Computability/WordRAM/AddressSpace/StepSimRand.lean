@@ -64,6 +64,7 @@ This module is original library infrastructure; it does not formalize a cited th
 public section
 
 open scoped ENNReal
+open Cslib.ForMathlib.ENNReal (one_sub_mul_geom_sum)
 open Cslib (ProbComp)
 open Cslib.Probability.PMF (RepInv iSup_disjoint_fiber_eq toOuterMeasure_add_compl_ennreal
   toOuterMeasure_le_one toOuterMeasure_ne_top tsum_map_mul tsum_mul_add_of_support tsum_mul_affine
@@ -349,7 +350,7 @@ private theorem GeomExec.le_iSup_haltedIn {s : State ι r} {pk : ι → ℕ} {c 
             | some a => exact hcont a z.state (by simpa [ht] using htag)
         _ ≤ H u := hrt_le
   have hsup : (⨆ m : ℕ, (1 - q ^ m)) = 1 := by
-    simp_rw [← ENNReal.one_sub_mul_geom_sum hq.le]
+    simp_rw [← one_sub_mul_geom_sum hq.le]
     rw [← ENNReal.mul_iSup, ← ENNReal.tsum_eq_iSup_nat, ENNReal.tsum_geometric,
       ENNReal.mul_inv_cancel (tsub_pos_of_lt hq).ne' (ENNReal.sub_ne_top ENNReal.one_ne_top)]
   calc A = (⨆ m : ℕ, (1 - q ^ m)) * A := by rw [hsup, one_mul]

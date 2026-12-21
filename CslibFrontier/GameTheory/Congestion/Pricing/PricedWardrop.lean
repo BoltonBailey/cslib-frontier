@@ -90,6 +90,7 @@ public section
 namespace Cslib.GameTheory
 
 open Filter Topology
+open Cslib.ForMathlib (isCompact_nonneg_sum_le)
 open Cslib.ForMathlib.MeasureTheory (hasDerivAt_integral_comp_max_zero)
 
 section Definitions

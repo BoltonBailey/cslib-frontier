@@ -73,6 +73,7 @@ measure-theoretic integration imports.
 public section
 
 open Filter Set
+open Cslib.ForMathlib (isCompact_nonneg_sum_le)
 open scoped Topology
 
 namespace Cslib.GameTheory

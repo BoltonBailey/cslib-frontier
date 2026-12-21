@@ -32,6 +32,7 @@ public section
 namespace Cslib.Complexity.Graph.ContinuousDrawing
 
 open Cslib.Polygonal Set RotationSystem
+open Cslib.ForMathlib.Path (trans_injective_of_contact)
 
 variable {G : Graph} {D : ContinuousDrawing G}
 
@@ -243,8 +244,8 @@ theorem DiskCuts.middlePath_injective (cuts : D.DiskCuts) (h : D.IsEmbedding)
       (he.trans (AffineMap.lineMap_apply_one _ _).symm)
     norm_num at ht
   unfold DiskCuts.middlePath
-  apply Path.trans_injective_of_contact
-  · apply Path.trans_injective_of_contact
+  apply trans_injective_of_contact
+  · apply trans_injective_of_contact
       (Path.segment_injective_of_ne (hinner_ne (e, false))) (cuts.trimmedPath_injective h e)
     intro w hw htrim
     rw [Path.range_segment] at hw

@@ -32,9 +32,9 @@ For upper bounds `Nat.DivideConquerBound T a b n₀ T₀ f` with `b ≥ 2`:
 * `a < b ^ d` with `f n = c n ^ d`: `T = O(n ^ d)`.
 * General case 3 (regularity condition): if `f` is monotone, not identically zero, and satisfies
   `a f(⌊n/b⌋) ≤ c f(n)` for some `c < 1` and all sufficiently large `n`, then `T = O(f)`
-  (`Nat.DivideConquerBound.isBigO_of_regular`). Under monotonicity and `∃ N, 0 < f N`, regularity
-  already implies `f(n) = Ω(n ^ (log_b a + log_b (1 / c)))`, so no separate polynomial-growth
-  hypothesis is needed.
+  (`Cslib.ForMathlib.Nat.DivideConquerBound.isBigO_of_regular`). Under monotonicity and
+  `∃ N, 0 < f N`, regularity already implies `f(n) = Ω(n ^ (log_b a + log_b (1 / c)))`, so no
+  separate polynomial-growth hypothesis is needed.
 
 For lower bounds `Nat.DivideConquerLower` and matching recurrences `Nat.DivideConquerEq`, this
 module proves the dual `Ω` bounds (`rpow_isBigO`, `pow_mul_log_isBigO`, `isBigO_self`) and matching
@@ -56,16 +56,23 @@ The conversions to real powers and logarithms are `Nat.pow_clog_le_mul_rpow_logb
 
 ## Main results
 
-* `Nat.DivideConquerBound.le_mul_rpow`: case 1 with a real power and an explicit constant.
-* `Nat.DivideConquerBound.isBigO_rpow`, `Nat.DivideConquerBound.isBigO_pow_mul_log`,
-  `Nat.DivideConquerBound.isBigO_pow`, `Nat.DivideConquerBound.isBigO_of_regular`: the three
-  cases (including general regularity) as `IsBigO` statements.
-* `Nat.DivideConquerLower.rpow_le_mul`, `Nat.DivideConquerLower.rpow_isBigO`,
-  `Nat.DivideConquerLower.pow_mul_log_isBigO`, `Nat.DivideConquerLower.isBigO_self`: matching
-  lower bounds across all three cases.
-* `Nat.DivideConquerEq.isTheta_rpow`, `Nat.DivideConquerEq.isTheta_pow_mul_log`,
-  `Nat.DivideConquerEq.isTheta_of_regular`, `Nat.DivideConquerEq.isTheta_pow`: matching `IsTheta`
-  bounds across all three cases.
+* `Cslib.ForMathlib.Nat.DivideConquerBound.le_mul_rpow`: case 1 with a real power and an explicit
+  constant.
+* `Cslib.ForMathlib.Nat.DivideConquerBound.isBigO_rpow`,
+  `Cslib.ForMathlib.Nat.DivideConquerBound.isBigO_pow_mul_log`,
+  `Cslib.ForMathlib.Nat.DivideConquerBound.isBigO_pow`,
+  `Cslib.ForMathlib.Nat.DivideConquerBound.isBigO_of_regular`: the three cases (including general
+  regularity) as `IsBigO` statements.
+* `Cslib.ForMathlib.Nat.DivideConquerLower.rpow_le_mul`,
+  `Cslib.ForMathlib.Nat.DivideConquerLower.rpow_isBigO`,
+  `Cslib.ForMathlib.Nat.DivideConquerLower.pow_mul_log_isBigO`,
+  `Cslib.ForMathlib.Nat.DivideConquerLower.isBigO_self`: matching lower bounds across all three
+  cases.
+* `Cslib.ForMathlib.Nat.DivideConquerEq.isTheta_rpow`,
+  `Cslib.ForMathlib.Nat.DivideConquerEq.isTheta_pow_mul_log`,
+  `Cslib.ForMathlib.Nat.DivideConquerEq.isTheta_of_regular`,
+  `Cslib.ForMathlib.Nat.DivideConquerEq.isTheta_pow`: matching `IsTheta` bounds across all three
+  cases.
 
 ## References
 
@@ -75,9 +82,9 @@ The conversions to real powers and logarithms are `Nat.pow_clog_le_mul_rpow_logb
 
 public section
 
-namespace Nat
+open Asymptotics Filter _root_.Nat
 
-open Asymptotics Filter
+namespace Cslib.ForMathlib.Nat
 
 private theorem isBigO_of_eventually_mul_le {f g : ℕ → ℝ} (D K : ℝ) (hD : 0 < D)
     (hf : ∀ᶠ n in atTop, 0 ≤ f n) (hg : ∀ᶠ n in atTop, 0 ≤ g n)
@@ -127,7 +134,7 @@ theorem isBigO_rpow (h : DivideConquerBound T a b n₀ T₀ fun n => c * n ^ d)
   refine isBigO_of_eventually_mul_le 1 ((T₁ + c * (max n₀ 1) ^ d * b ^ d / (a - b ^ d)) * a)
     one_pos (Eventually.of_forall fun _ => Nat.cast_nonneg _)
     (Eventually.of_forall fun _ => by positivity) ((eventually_ge_atTop 1).mono fun n hn => ?_)
-  simpa only [one_mul] using h₁.le_mul_rpow hb (le_max_right _ _) hlt (by omega)
+  simpa only [one_mul] using le_mul_rpow h₁ hb (le_max_right _ _) hlt (by omega)
 
 /-- **Master theorem, case 2**: if `a = b ^ d`, then `T = O(n ^ d log n)`. -/
 theorem isBigO_pow_mul_log (h : DivideConquerBound T a b n₀ T₀ fun n => c * n ^ d)
@@ -165,7 +172,7 @@ theorem isBigO_pow (h : DivideConquerBound T a b n₀ T₀ fun n => c * n ^ d)
   · refine isBigO_of_eventually_mul_le 1 c one_pos (Eventually.of_forall fun _ => Nat.cast_nonneg _)
       (Eventually.of_forall fun _ => by positivity) ((eventually_gt_atTop n₀).mono fun n hn => ?_)
     simpa only [one_mul, Nat.cast_mul, Nat.cast_pow] using
-      (Nat.cast_le (α := ℝ)).mpr (h.le_of_zero hn)
+      (Nat.cast_le (α := ℝ)).mpr (le_of_zero h hn)
   · obtain ⟨T₁, h₁⟩ := h.exists_mono_threshold (n₁ := max n₀ 1) (le_max_left _ _)
     refine isBigO_of_eventually_mul_le ((b ^ d - a : ℕ) : ℝ)
       ((((b ^ d - a) * T₁ + c * (max n₀ 1) ^ d * b ^ d : ℕ) : ℝ) * (b : ℝ) ^ d)
@@ -187,7 +194,7 @@ theorem isBigO_of_regular {f : ℕ → ℕ} (h : DivideConquerBound T a b n₀ T
   rcases Nat.eq_zero_or_pos a with rfl | ha
   · exact Filter.Eventually.isBigO <| (eventually_gt_atTop n₀).mono fun n hn => by
       rw [Real.norm_natCast]
-      exact_mod_cast h.le_of_zero hn
+      exact_mod_cast le_of_zero h hn
   · obtain ⟨N, hN⟩ := hpos
     obtain ⟨N₁, hN₁⟩ := eventually_atTop.mp hreg
     set M := max (max n₀ 1) (max N N₁)
@@ -249,7 +256,7 @@ theorem rpow_isBigO (h : DivideConquerLower T a b n₀ T₀ f)
     (fun n : ℕ => (n : ℝ) ^ Real.logb b a) =O[atTop] fun n => (T n : ℝ) :=
   isBigO_of_eventually_mul_le T₀ ((n₀ : ℝ) ^ Real.logb b a * a) (by positivity)
     (Eventually.of_forall fun _ => by positivity) (Eventually.of_forall fun _ => Nat.cast_nonneg _)
-    ((eventually_ge_atTop n₀).mono fun _ hn => h.rpow_le_mul ha hb hnb hn)
+    ((eventually_ge_atTop n₀).mono fun _ hn => rpow_le_mul h ha hb hnb hn)
 
 /-- **Master theorem lower bound, case 2**: if `a = b ^ d` and `1 ≤ c`, then
 `T = Ω(n ^ d log n)`. -/
@@ -298,6 +305,8 @@ end DivideConquerLower
 
 namespace DivideConquerEq
 
+open DivideConquerBound DivideConquerLower
+
 variable {T f : ℕ → ℕ} {a b n₀ Tmin Tmax c d : ℕ}
 
 /-- **Master theorem, case 1 (`Θ` form)**: if `b ^ d < a`, `b ≤ n₀ + 1`, and `1 ≤ Tmin`, then
@@ -305,15 +314,15 @@ variable {T f : ℕ → ℕ} {a b n₀ Tmin Tmax c d : ℕ}
 theorem isTheta_rpow (h : DivideConquerEq T a b n₀ Tmin Tmax fun n => c * n ^ d)
     (hb : 1 < b) (hnb : b ≤ n₀ + 1) (hTmin : 1 ≤ Tmin) (hlt : b ^ d < a) :
     (fun n => (T n : ℝ)) =Θ[atTop] fun n => (n : ℝ) ^ Real.logb b a :=
-  ⟨h.upper.isBigO_rpow hb hlt,
-    h.lower.rpow_isBigO ((Nat.one_le_pow d b (by omega)).trans hlt.le) hb hnb hTmin⟩
+  ⟨isBigO_rpow h.upper hb hlt,
+    rpow_isBigO h.lower ((Nat.one_le_pow d b (by omega)).trans hlt.le) hb hnb hTmin⟩
 
 /-- **Master theorem, case 2 (`Θ` form)**: if `a = b ^ d` and `1 ≤ c`, then
 `T = Θ(n ^ d log n)`. -/
 theorem isTheta_pow_mul_log (h : DivideConquerEq T a b n₀ Tmin Tmax fun n => c * n ^ d)
     (hb : 1 < b) (hn₀ : 1 ≤ n₀) (hc : 1 ≤ c) (had : a = b ^ d) :
     (fun n => (T n : ℝ)) =Θ[atTop] fun n => (n : ℝ) ^ d * Real.log n :=
-  ⟨h.upper.isBigO_pow_mul_log hb had, h.lower.pow_mul_log_isBigO hb hn₀ hc had⟩
+  ⟨isBigO_pow_mul_log h.upper hb had, pow_mul_log_isBigO h.lower hb hn₀ hc had⟩
 
 /-- **Master theorem, case 3 (`Θ` form, general regularity condition)**: if `f` is monotone, not
 identically zero, and satisfies `a * f (n / b) ≤ c * f n` for some `c < 1` and all sufficiently
@@ -322,17 +331,17 @@ theorem isTheta_of_regular (h : DivideConquerEq T a b n₀ Tmin Tmax f)
     (hb : 1 < b) (hf : Monotone f) (hpos : ∃ N, 0 < f N) {c : ℝ} (hc : c < 1)
     (hreg : ∀ᶠ n in atTop, (a : ℝ) * (f (n / b) : ℝ) ≤ c * (f n : ℝ)) :
     (fun n => (T n : ℝ)) =Θ[atTop] fun n => (f n : ℝ) :=
-  ⟨h.upper.isBigO_of_regular hb hf hpos hc hreg, h.lower.isBigO_self⟩
+  ⟨isBigO_of_regular h.upper hb hf hpos hc hreg, isBigO_self h.lower⟩
 
 /-- **Master theorem, case 3 (`Θ` form, polynomial driving term)**: if `a < b ^ d` and `1 ≤ c`,
 then `T = Θ(n ^ d)`. -/
 theorem isTheta_pow (h : DivideConquerEq T a b n₀ Tmin Tmax fun n => c * n ^ d)
     (hb : 1 < b) (hc : 1 ≤ c) (hlt : a < b ^ d) :
     (fun n => (T n : ℝ)) =Θ[atTop] fun n => (n : ℝ) ^ d :=
-  ⟨h.upper.isBigO_pow hb hlt,
+  ⟨isBigO_pow h.upper hb hlt,
     (isBigO_const_mul_left_iff (by positivity : (c : ℝ) ≠ 0)).mp
-      (by simpa only [Nat.cast_mul, Nat.cast_pow] using h.lower.isBigO_self)⟩
+      (by simpa only [Nat.cast_mul, Nat.cast_pow] using isBigO_self h.lower)⟩
 
 end DivideConquerEq
 
-end Nat
+end Cslib.ForMathlib.Nat

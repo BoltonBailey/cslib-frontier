@@ -27,6 +27,7 @@ public section
 namespace Cslib
 
 open Set
+open Cslib.ForMathlib.Path.Homotopy (trans_mem)
 
 /-- An embedded plane arc has arbitrarily small open neighborhoods in which every
 replacement path with the same endpoints is homotopic to the arc inside a prescribed
@@ -72,7 +73,7 @@ theorem exists_open_forall_path_homotopy_of_injective {a b : ℂ}
         · obtain rfl := mem_singleton_iff.mp ht
           change AffineMap.lineMap (p (r (q 1))) (q 1) (s : ℝ) = (q' 1)
           rw [hr1, p.target, q.target, AffineMap.lineMap_same_apply, q'.target] }
-  refine ⟨H.trans J, H.trans_mem J (fun _ => hsub (mem_range_self _)) ?_⟩
+  refine ⟨H.trans J, trans_mem H J (fun _ => hsub (mem_range_self _)) ?_⟩
   intro st
   by_contra hn
   exact hq (mem_range_self st.2) ⟨(st.1, q st.2), hn, rfl⟩

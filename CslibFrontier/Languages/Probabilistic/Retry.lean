@@ -89,6 +89,7 @@ exact failure decay `q ^ fuel` (`eval_retrySome_none`), zero conditional bias ag
 public section
 
 open scoped ENNReal
+open Cslib.ForMathlib.ENNReal (one_sub_mul_geom_sum)
 
 namespace Cslib.OracleComp
 
@@ -426,7 +427,7 @@ theorem eval_retrySome_some_eq_conditioned (attempt : ProbComp (Option α))
   rw [eval_retrySome_some, conditionedSome, PMF.filter_apply, ← PMF.toOuterMeasure_apply,
     Set.indicator_of_mem (show (some a : Option α) ∈ {o : Option α | o.isSome = true} from rfl),
     toOuterMeasure_isSome_eq_one_sub,
-    ← ENNReal.one_sub_mul_geom_sum (PMF.coe_le_one _ _) fuel, mul_comm (1 - _),
+    ← one_sub_mul_geom_sum (PMF.coe_le_one _ _) fuel, mul_comm (1 - _),
     mul_assoc, mul_left_comm (1 - _), ENNReal.mul_inv_cancel hne0 hne_top, mul_one, mul_comm]
 
 /-- Zero conditional bias: whenever `retrySome attempt fuel` has positive acceptance probability,

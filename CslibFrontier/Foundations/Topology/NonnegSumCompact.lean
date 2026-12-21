@@ -19,15 +19,17 @@ import Mathlib.Geometry.Convex.ConvexSpace.CompactSpaceStdSimplex
 This module provides coordinate-space compactness lemmas for nonnegative real vectors on a finite
 index type:
 
-* `isCompact_nonneg_sum_le`: nonnegative vectors with coordinate sum at most `c` form a compact
-  set, proved as a closed subset of the product of compact intervals `[0, c]`. This covers
-  capacity, budget and sub-probability sets of allocations.
-* `isCompact_nonneg_sum_eq_one`: the probability simplex `{v : ι → ℝ | (∀ i, 0 ≤ v i) ∧
-  ∑ i, v i = 1}` is compact, deduced from Mathlib's `Convexity.StdSimplex.compactSpace` via
-  `Convexity.StdSimplex.range_toFun_comp_weights`.
+* `Cslib.ForMathlib.isCompact_nonneg_sum_le`: nonnegative vectors with coordinate sum at most `c`
+  form a compact set, proved as a closed subset of the product of compact intervals `[0, c]`. This
+  covers capacity, budget and sub-probability sets of allocations.
+* `Cslib.ForMathlib.isCompact_nonneg_sum_eq_one`: the probability simplex `{v : ι → ℝ | (∀ i,
+  0 ≤ v i) ∧ ∑ i, v i = 1}` is compact, deduced from Mathlib's `Convexity.StdSimplex.compactSpace`
+  via `Convexity.StdSimplex.range_toFun_comp_weights`.
 -/
 
 public section
+
+namespace Cslib.ForMathlib
 
 /-- On a finite index type, the nonnegative real vectors with coordinate sum at most `c` form a
 compact set. -/
@@ -45,3 +47,5 @@ theorem isCompact_nonneg_sum_eq_one {ι : Type*} [Fintype ι] :
     IsCompact {v : ι → ℝ | (∀ i, 0 ≤ v i) ∧ ∑ i, v i = 1} := by
   rw [Set.ofPred_and, Set.ofPred_forall, ← Convexity.StdSimplex.range_toFun_comp_weights]
   exact isCompact_range (Convexity.StdSimplex.isEmbedding_toFun_comp_weights ℝ ι).continuous
+
+end Cslib.ForMathlib

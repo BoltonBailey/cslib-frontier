@@ -123,6 +123,8 @@ end Cslib.Polygonal
 
 namespace Cslib.Polygonal
 
+open Cslib.ForMathlib.Metric (exists_pairwiseDisjoint_closedBall)
+
 /-- A finite family of genuine planar segments has a neighborhood of `z` meeting only
 segments that already contain `z`. Degenerate segments are allowed in this general lemma. -/
 theorem exists_ball_only_incident_segments {ι : Type*} [Finite ι] (a b : ι → ℂ) (z : ℂ) :
@@ -167,7 +169,7 @@ theorem exists_openSegment_crossing_neighborhoods {ι : Type*} [Finite ι] (a b 
   have : Finite S := hS.to_subtype
   choose η hη hseg using exists_ball_only_incident_segments (Sum.elim a (Subtype.val : S → ℂ))
     (Sum.elim b (Subtype.val : S → ℂ))
-  obtain ⟨ρ, hpos, hdisj, hball⟩ := Metric.exists_pairwiseDisjoint_closedBall hfinite
+  obtain ⟨ρ, hpos, hdisj, hball⟩ := exists_pairwiseDisjoint_closedBall hfinite
     (Set.injOn_id C) (U := fun z => Metric.ball z (η z)) (fun z _ => Metric.ball_mem_nhds _ (hη z))
   refine ⟨hfinite, ρ, hpos, hdisj, fun z hz => ⟨Set.disjoint_left.mpr fun w hw hws => ?_,
     fun i hi => Set.disjoint_left.mpr fun w hw hs => hi (hseg z (.inl i) w (hball z hz hw) hs)⟩⟩

@@ -32,31 +32,33 @@ converges in distribution to `Poisson(exp (-c))`, and the connectivity probabili
 `c_n → -∞` halves are in `BinomialRandomGraph.Connectivity` and
 `BinomialRandomGraph.IsolatedVertices`).
 
-* `SimpleGraph.binomialRandom_real_forall_isIsolated`: any fixed `r`-subset `S` of vertices is
-  all isolated with probability `(1 - p) ^ (|S| |V| - |S| (|S| + 1) / 2)`.
-* `SimpleGraph.tendsto_mul_one_sub_pow_sub_one`: the expected number of isolated vertices satisfies
-  `n (1 - p(n)) ^ (n - 1) → exp (-c)` when `n p(n) - log n → c`.
-* `SimpleGraph.tendsto_binomialRandom_real_natCard_isIsolated_eq`: by Brun's sieve
+* `Cslib.ForMathlib.SimpleGraph.binomialRandom_real_forall_isIsolated`: any fixed `r`-subset `S`
+  of vertices is all isolated with probability `(1 - p) ^ (|S| |V| - |S| (|S| + 1) / 2)`.
+* `Cslib.ForMathlib.SimpleGraph.tendsto_mul_one_sub_pow_sub_one`: the expected number of isolated
+  vertices satisfies `n (1 - p(n)) ^ (n - 1) → exp (-c)` when `n p(n) - log n → c`.
+* `Cslib.ForMathlib.SimpleGraph.tendsto_binomialRandom_real_natCard_isIsolated_eq`: by Brun's sieve
   (`ProbabilityTheory.tendsto_measureReal_natCard_eq_poisson_of_factorialMoments`),
   `P(X_n = k) → exp (-exp (-c)) * (exp (-c) ^ k / k!)` for every `k : ℕ`, with `k = 0`
-  specialized to `SimpleGraph.tendsto_binomialRandom_real_forall_not_isIsolated_nhds`.
-* `SimpleGraph.binomialRandom_real_forall_not_isIsolated_and_not_connected_le` and
-  `SimpleGraph.tendsto_binomialRandom_real_forall_not_isIsolated_and_not_connected`: a graph with
-  no isolated vertex that is still disconnected contains a connected component of size `2 ≤ k ≤ n/2`
-  with a spanning tree of `k - 1` internal edges and an empty cut of `k (n - k)` edges; the
-  resulting union bound vanishes when `n p(n) - log n → c`.
-* `SimpleGraph.tendsto_binomialRandom_real_connected_nhds`: combining `k = 0` with the component
-  gap gives `P(G(n, p(n)) is connected) → exp (-exp (-c))`.
+  specialized to
+  `Cslib.ForMathlib.SimpleGraph.tendsto_binomialRandom_real_forall_not_isIsolated_nhds`.
+* `Cslib.ForMathlib.SimpleGraph.binomialRandom_real_forall_not_isIsolated_and_not_connected_le`
+  and
+  `Cslib.ForMathlib.SimpleGraph.tendsto_binomialRandom_real_forall_not_isIsolated_and_not_connected`
+  show that a graph with no isolated vertex that is still disconnected contains a connected
+  component of size `2 ≤ k ≤ n/2` with a spanning tree of `k - 1` internal edges and an empty cut
+  of `k (n - k)` edges; the resulting union bound vanishes when `n p(n) - log n → c`.
+* `Cslib.ForMathlib.SimpleGraph.tendsto_binomialRandom_real_connected_nhds`: combining `k = 0` with
+  the component gap gives `P(G(n, p(n)) is connected) → exp (-exp (-c))`.
 
 ## Main results
 
-* `SimpleGraph.binomialRandom_real_forall_isIsolated`
-* `SimpleGraph.tendsto_mul_one_sub_pow_sub_one`
-* `SimpleGraph.tendsto_binomialRandom_real_natCard_isIsolated_eq`
-* `SimpleGraph.tendsto_binomialRandom_real_forall_not_isIsolated_nhds`
-* `SimpleGraph.binomialRandom_real_forall_not_isIsolated_and_not_connected_le`
-* `SimpleGraph.tendsto_binomialRandom_real_forall_not_isIsolated_and_not_connected`
-* `SimpleGraph.tendsto_binomialRandom_real_connected_nhds`
+* `Cslib.ForMathlib.SimpleGraph.binomialRandom_real_forall_isIsolated`
+* `Cslib.ForMathlib.SimpleGraph.tendsto_mul_one_sub_pow_sub_one`
+* `Cslib.ForMathlib.SimpleGraph.tendsto_binomialRandom_real_natCard_isIsolated_eq`
+* `Cslib.ForMathlib.SimpleGraph.tendsto_binomialRandom_real_forall_not_isIsolated_nhds`
+* `Cslib.ForMathlib.SimpleGraph.binomialRandom_real_forall_not_isIsolated_and_not_connected_le`
+* `Cslib.ForMathlib.SimpleGraph.tendsto_binomialRandom_real_forall_not_isIsolated_and_not_connected`
+* `Cslib.ForMathlib.SimpleGraph.tendsto_binomialRandom_real_connected_nhds`
 
 ## References
 
@@ -66,12 +68,10 @@ converges in distribution to `Poisson(exp (-c))`, and the connectivity probabili
 
 public section
 
-open MeasureTheory ProbabilityTheory unitInterval Finset Filter
+open MeasureTheory ProbabilityTheory unitInterval Finset Filter SimpleGraph
 open scoped Finset Topology
 
-namespace SimpleGraph
-
-open Cslib.ForMathlib.SimpleGraph
+namespace Cslib.ForMathlib.SimpleGraph
 
 variable {V : Type*}
 
@@ -586,4 +586,4 @@ theorem tendsto_binomialRandom_real_connected_nhds {p : ℕ → I} {c : ℝ}
 
 end ComponentGap
 
-end SimpleGraph
+end Cslib.ForMathlib.SimpleGraph

@@ -33,6 +33,7 @@ namespace Cslib.Complexity.Graph.ContinuousDrawing
 
 open Filter Metric Set
 open Cslib.ForMathlib.IsOpen (joinedIn_iff_connectedComponentIn_eq)
+open Cslib.ForMathlib.Path (trans_mem_of_ne_zero trans_mem_of_ne_one)
 
 open scoped Topology
 
@@ -260,9 +261,9 @@ private theorem IsEmbedding.exists_vertex_sector_accesses (h : D.IsEmbedding)
       exact mem_ball_self (ρ 0).property.1
     · exact (hp t ht).1
   have havoid (t : unitInterval) (ht : t ≠ 0) : (p.trans q) t ∉ D.support :=
-    Path.trans_mem_of_ne_zero (fun t ht => (hp t ht).2) hqFree ht
+    trans_mem_of_ne_zero (fun t ht => (hp t ht).2) hqFree ht
   exact ⟨z, p.trans q, havoid,
-    hsector (s 0) d hz (p.trans q) havoid (fun _ ht => Path.trans_mem_of_ne_one hpBall hqBall ht)
+    hsector (s 0) d hz (p.trans q) havoid (fun _ ht => trans_mem_of_ne_one hpBall hqBall ht)
       hzmark⟩
 
 /-- Every dart's clockwise sector has an access into the original complement component

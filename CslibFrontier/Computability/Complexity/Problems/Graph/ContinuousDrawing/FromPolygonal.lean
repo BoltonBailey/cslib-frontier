@@ -27,6 +27,7 @@ public section
 namespace Cslib.Complexity.Graph.PolygonalDrawing
 
 open Cslib.Polygonal Set
+open Cslib.ForMathlib.Metric (radius_lt_of_closedBall_subset_ball)
 
 variable {G : Graph} (P : PolygonalDrawing G)
 
@@ -122,7 +123,7 @@ theorem IsEmbedding.exists_diskCuts_along_germs {P : PolygonalDrawing G} (h : P.
     (fun v => (U v)ᶜ) (fun _ => Metric.isOpen_ball.isClosed_compl)
     (fun _ _ => notMem_compl_iff.mpr (Metric.mem_ball_self hε))
   have hradius (v : ℕ) (hv : v ∈ G.vertices) : cuts.radius v < ε :=
-    Metric.radius_lt_of_closedBall_subset_ball hε.le (fun _ hx =>
+    radius_lt_of_closedBall_subset_ball hε.le (fun _ hx =>
       notMem_compl_iff.mp (Set.disjoint_left.mp (havoid v hv) hx))
   have hscale (e : Fin G.edges.length) : n e * window e < 1 := by
     dsimp only [window]

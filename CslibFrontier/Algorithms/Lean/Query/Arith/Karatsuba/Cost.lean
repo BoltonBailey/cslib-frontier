@@ -69,6 +69,10 @@ variable {α : Type}
 
 namespace Karatsuba
 
+open Cslib.ForMathlib.Nat.DivideConquerBound (le_mul_rpow)
+open Cslib.ForMathlib.Nat.DivideConquerLower (rpow_le_mul)
+open Cslib.ForMathlib.Nat.DivideConquerEq (isTheta_rpow)
+
 /-! ### The counting recurrences -/
 
 @[simp] theorem mulCount_zero : mulCount 0 = 0 := by rw [mulCount]
@@ -249,7 +253,7 @@ theorem mulCount_lt_sq {n : ℕ} (hn : 2 ≤ n) : mulCount n < n ^ 2 := by
 theorem mulCount_le_rpow (n : ℕ) : (mulCount n : ℝ) ≤ 3 * (n : ℝ) ^ Real.logb 2 3 := by
   rcases Nat.eq_zero_or_pos n with rfl | hn
   · simp only [mulCount_zero, Nat.cast_zero]; positivity
-  · simpa using mulCount_dcEq.upper.le_mul_rpow (by norm_num) le_rfl (by norm_num) hn.ne'
+  · simpa using le_mul_rpow mulCount_dcEq.upper (by norm_num) le_rfl (by norm_num) hn.ne'
 
 /-- At most `27 n ^ log₂ 3` arithmetic operations in total. -/
 theorem mulCount_add_addCount_le_rpow (n : ℕ) :
@@ -264,12 +268,12 @@ theorem rpow_le_three_mul_mulCount (n : ℕ) :
     (n : ℝ) ^ Real.logb 2 3 ≤ 3 * mulCount n := by
   rcases Nat.eq_zero_or_pos n with rfl | hn
   · rw [Nat.cast_zero, Real.zero_rpow (Real.logb_pos one_lt_two (by norm_num)).ne']; positivity
-  · simpa using mulCount_dcEq.lower.rpow_le_mul (by norm_num) (by norm_num) (by norm_num) hn
+  · simpa using rpow_le_mul mulCount_dcEq.lower (by norm_num) (by norm_num) (by norm_num) hn
 
 /-- Karatsuba's multiplication count is `Θ(n ^ log₂ 3)`. -/
 theorem mulCount_isTheta :
     (fun n => (mulCount n : ℝ)) =Θ[Filter.atTop] fun n => (n : ℝ) ^ Real.logb 2 3 :=
-  mulCount_dcEq.isTheta_rpow (by norm_num) (by norm_num) le_rfl (by norm_num)
+  isTheta_rpow mulCount_dcEq (by norm_num) (by norm_num) le_rfl (by norm_num)
 
 end Karatsuba
 

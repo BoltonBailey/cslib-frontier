@@ -90,6 +90,7 @@ Eqs. (22.15)–(22.21)):
 public section
 
 open Filter MeasureTheory Set
+open Cslib.ForMathlib (isCompact_nonneg_sum_le)
 open scoped Topology
 
 namespace Cslib.GameTheory

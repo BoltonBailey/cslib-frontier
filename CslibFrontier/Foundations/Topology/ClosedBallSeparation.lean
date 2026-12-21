@@ -24,9 +24,9 @@ balls contained in prescribed neighborhoods of their centers.
 
 public section
 
-namespace Metric
+open Filter Metric Set
 
-open Filter Set
+namespace Cslib.ForMathlib.Metric
 
 /-- At finitely many distinct indexed centers, choose pairwise disjoint closed balls
 of positive radius, each contained in its prescribed neighborhood. -/
@@ -61,4 +61,4 @@ theorem radius_lt_of_closedBall_subset_ball {E : Type*} [NormedAddCommGroup E]
   have hdist := mem_sphere.mp hw
   exact lt_of_not_ge fun hle => (mem_ball.mp (h (mem_closedBall.mpr (hdist.trans_le hle)))).ne hdist
 
-end Metric
+end Cslib.ForMathlib.Metric

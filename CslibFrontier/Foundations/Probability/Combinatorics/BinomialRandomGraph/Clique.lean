@@ -18,9 +18,10 @@ import Mathlib.Data.Nat.Choose.Bounds
 # Cliques and the triangle threshold in binomial random graphs
 
 A fixed set of `k` vertices spans a clique of the binomial random graph `G(V, p)` with probability
-`p ^ C(k, 2)` (`SimpleGraph.binomialRandom_real_isClique`), so `G(V, p)` has `C(|V|, k) p ^ C(k, 2)`
-`k`-cliques in expectation (`SimpleGraph.integral_card_cliqueFinset`) and contains one with at
-most this probability (`SimpleGraph.binomialRandom_real_not_cliqueFree_le`).
+`p ^ C(k, 2)` (`Cslib.ForMathlib.SimpleGraph.binomialRandom_real_isClique`), so `G(V, p)` has
+`C(|V|, k) p ^ C(k, 2)` `k`-cliques in expectation
+(`Cslib.ForMathlib.SimpleGraph.integral_card_cliqueFinset`) and contains one with at most this
+probability (`Cslib.ForMathlib.SimpleGraph.binomialRandom_real_not_cliqueFree_le`).
 
 For triangles these first-moment bounds are matched by the second moment method, giving the
 **triangle threshold** `p = 1 / n` [Alon and Spencer, Section 4.4][AlonSpencer2016]
@@ -29,37 +30,40 @@ For triangles these first-moment bounds are matched by the second moment method,
 one vertex are independent; there are at most `3 (n - 3)` triangles sharing an edge with a fixed
 one. For `n ≥ 3` and `p > 0`, the second moment method then bounds
 `P(X = 0) ≤ Var X / (E X) ^ 2` by `1 / (C(n, 3) p ^ 3) + 3 (n - 3) / (C(n, 3) p)`
-(`SimpleGraph.binomialRandom_real_cliqueFree_three_le_choose`), hence by
+(`Cslib.ForMathlib.SimpleGraph.binomialRandom_real_cliqueFree_three_le_choose`), hence by
 `16 / (n p) ^ 3 + 48 / (n p)` for `n ≥ 4` and `p > 0`
-(`SimpleGraph.binomialRandom_real_cliqueFree_three_le`). The second term is loose: the
-covariance term is of order `1 / (n ^ 2 p)`, and it is weakened to `48 / (n p)` only to state the
-bound in the single parameter `n p`. With the first-moment bound `P(X > 0) ≤ (n p) ^ 3 / 6`
-(`SimpleGraph.binomialRandom_real_not_cliqueFree_three_le`):
+(`Cslib.ForMathlib.SimpleGraph.binomialRandom_real_cliqueFree_three_le`). The second term is loose:
+the covariance term is of order `1 / (n ^ 2 p)`, and it is weakened to `48 / (n p)` only to state
+the bound in the single parameter `n p`. With the first-moment bound `P(X > 0) ≤ (n p) ^ 3 / 6`
+(`Cslib.ForMathlib.SimpleGraph.binomialRandom_real_not_cliqueFree_three_le`):
 
 * if `n p(n) → 0`, then `G(n, p(n))` is triangle-free with probability tending to `1`
-  (`SimpleGraph.tendsto_binomialRandom_real_not_cliqueFree_three`);
+  (`Cslib.ForMathlib.SimpleGraph.tendsto_binomialRandom_real_not_cliqueFree_three`);
 * if `n p(n) → ∞`, then `G(n, p(n))` contains a triangle with probability tending to `1`
-  (`SimpleGraph.tendsto_binomialRandom_real_cliqueFree_three`,
-  `SimpleGraph.tendsto_binomialRandom_real_not_cliqueFree_three_nhds_one`).
+  (`Cslib.ForMathlib.SimpleGraph.tendsto_binomialRandom_real_cliqueFree_three`,
+  `Cslib.ForMathlib.SimpleGraph.tendsto_binomialRandom_real_not_cliqueFree_three_nhds_one`).
 
 The triangle is the case `v = e = 3` of the threshold `n ^ (-v / e)` for balanced graphs; the
 general case is not formalized here.
 
 ## Main results
 
-* `SimpleGraph.measurableSet_isClique`, `SimpleGraph.measurableSet_cliqueFree`: measurability of
-  clique events.
-* `SimpleGraph.binomialRandom_real_isClique`: a fixed `k`-set is a clique with probability
-  `p ^ C(k, 2)`.
-* `SimpleGraph.integral_card_cliqueFinset`: the expected number of `k`-cliques.
-* `SimpleGraph.binomialRandom_real_not_cliqueFree_le`: the first-moment bound for `k`-cliques.
-* `SimpleGraph.binomialRandom_real_cliqueFree_three_le_choose`,
-  `SimpleGraph.binomialRandom_real_cliqueFree_three_le`: the second-moment bounds for triangles.
-* `SimpleGraph.binomialRandom_real_not_cliqueFree_three_le`: the first-moment bound for triangles.
-* `SimpleGraph.tendsto_binomialRandom_real_not_cliqueFree_three`,
-  `SimpleGraph.tendsto_binomialRandom_real_cliqueFree_three`,
-  `SimpleGraph.tendsto_binomialRandom_real_not_cliqueFree_three_nhds_one`: the two sides of the
-  threshold.
+* `Cslib.ForMathlib.SimpleGraph.measurableSet_isClique`,
+  `Cslib.ForMathlib.SimpleGraph.measurableSet_cliqueFree`: measurability of clique events.
+* `Cslib.ForMathlib.SimpleGraph.binomialRandom_real_isClique`: a fixed `k`-set is a clique with
+  probability `p ^ C(k, 2)`.
+* `Cslib.ForMathlib.SimpleGraph.integral_card_cliqueFinset`: the expected number of `k`-cliques.
+* `Cslib.ForMathlib.SimpleGraph.binomialRandom_real_not_cliqueFree_le`: the first-moment bound for
+  `k`-cliques.
+* `Cslib.ForMathlib.SimpleGraph.binomialRandom_real_cliqueFree_three_le_choose`,
+  `Cslib.ForMathlib.SimpleGraph.binomialRandom_real_cliqueFree_three_le`: the second-moment bounds
+  for triangles.
+* `Cslib.ForMathlib.SimpleGraph.binomialRandom_real_not_cliqueFree_three_le`: the first-moment
+  bound for triangles.
+* `Cslib.ForMathlib.SimpleGraph.tendsto_binomialRandom_real_not_cliqueFree_three`,
+  `Cslib.ForMathlib.SimpleGraph.tendsto_binomialRandom_real_cliqueFree_three`,
+  `Cslib.ForMathlib.SimpleGraph.tendsto_binomialRandom_real_not_cliqueFree_three_nhds_one`: the
+  two sides of the threshold.
 
 ## References
 
@@ -69,12 +73,10 @@ general case is not formalized here.
 
 public section
 
-open MeasureTheory ProbabilityTheory unitInterval Finset Filter
+open MeasureTheory ProbabilityTheory unitInterval Finset Filter SimpleGraph
 open scoped Finset Topology
 
-namespace SimpleGraph
-
-open Cslib.ForMathlib.SimpleGraph
+namespace Cslib.ForMathlib.SimpleGraph
 
 variable {V : Type*}
 
@@ -368,4 +370,4 @@ theorem tendsto_binomialRandom_real_not_cliqueFree_three_nhds_one {p : ℕ → I
     (fun _ _ => Iff.rfl) (fun _ => measurableSet_cliqueFree 3)
     (tendsto_binomialRandom_real_cliqueFree_three hp)
 
-end SimpleGraph
+end Cslib.ForMathlib.SimpleGraph

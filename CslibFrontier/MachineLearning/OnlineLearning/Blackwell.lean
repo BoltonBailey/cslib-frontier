@@ -100,6 +100,7 @@ We establish both quantitative directions of approachability:
 public section
 
 open Finset Real
+open Cslib.ForMathlib (isCompact_nonneg_sum_eq_one)
 open scoped RealInnerProductSpace
 
 namespace Cslib.MachineLearning.OnlineLearning.Blackwell

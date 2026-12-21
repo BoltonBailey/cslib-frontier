@@ -64,6 +64,7 @@ public section
 namespace Cslib.GameTheory.Market
 
 open Finset Set Filter Topology
+open Cslib.ForMathlib (isCompact_nonneg_sum_eq_one)
 
 section PriceSimplex
 

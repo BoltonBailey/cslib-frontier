@@ -64,6 +64,7 @@ public section
 namespace Cslib.Brouwer
 
 open Finset Set Matrix
+open Cslib.ForMathlib (isCompact_nonneg_sum_eq_one)
 
 section Helpers
 

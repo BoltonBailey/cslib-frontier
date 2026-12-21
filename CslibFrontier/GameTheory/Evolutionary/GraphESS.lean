@@ -101,6 +101,7 @@ two-player game `F : BimatrixGame α α`, the neighborhood fitness of `u` is
 public section
 
 open MeasureTheory ProbabilityTheory unitInterval Finset Filter Matrix SimpleGraph
+open Cslib.ForMathlib.SimpleGraph (binomialRandom_real_isIsolated)
 open scoped Finset Topology ENNReal
 
 namespace Cslib.GameTheory.BimatrixGame

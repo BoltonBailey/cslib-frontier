@@ -33,18 +33,19 @@ has a vertex set `S` with `1 ≤ |S| ≤ n / 2` and no edge between `S` and its 
 `CslibFrontier/Foundations/Combinatorics/SimpleGraph/Connectivity/Connected.lean`). In `G(V, p)`
 none of the edges in a fixed set `t` of non-diagonal edges is present with probability
 `(1 - p) ^ |t|` (`SimpleGraph.binomialRandom_real_disjoint_edgeSet`), so a fixed cut is empty
-with probability `(1 - p) ^ (|S| (n - |S|))` (`SimpleGraph.binomialRandom_real_forall_not_adj`),
-and
+with probability `(1 - p) ^ (|S| (n - |S|))`
+(`Cslib.ForMathlib.SimpleGraph.binomialRandom_real_forall_not_adj`), and
 
 `P(G(n, p) is not connected) ≤ ∑_{k = 1}^{⌊n / 2⌋} C(n, k) (1 - p) ^ (k (n - k))`
 
-(`SimpleGraph.binomialRandom_real_not_connected_le_sum`). Bounding the terms by
+(`Cslib.ForMathlib.SimpleGraph.binomialRandom_real_not_connected_le_sum`). Bounding the terms by
 `C(n, k) ≤ n ^ k / k!`, `k ^ k / k! ≤ e ^ k` and `1 - p ≤ exp (-p)` turns this into an explicit
 bound: if `n ≥ 1` and `n exp (-(n p)) ≤ 1 / 64`, then `G(n, p)` is disconnected with probability
-at most `35 n exp (-(n p))` (`SimpleGraph.binomialRandom_real_not_connected_le`). For small `p`
-the quantity `n exp (-(n p))` is close to `n (1 - p) ^ (n - 1)`, the expected number of isolated
-vertices. The asymptotic forms are `SimpleGraph.tendsto_binomialRandom_real_not_connected` and
-`SimpleGraph.tendsto_binomialRandom_real_connected`.
+at most `35 n exp (-(n p))` (`Cslib.ForMathlib.SimpleGraph.binomialRandom_real_not_connected_le`).
+For small `p` the quantity `n exp (-(n p))` is close to `n (1 - p) ^ (n - 1)`, the expected number
+of isolated vertices. The asymptotic forms are
+`Cslib.ForMathlib.SimpleGraph.tendsto_binomialRandom_real_not_connected` and
+`Cslib.ForMathlib.SimpleGraph.tendsto_binomialRandom_real_connected`.
 
 The source proof bounds the number of components of each order through their spanning trees;
 the cut-based union bound used here is a standard simplification, and the constants `1 / 64` and
@@ -59,14 +60,15 @@ graph on finitely many vertices is measurable.
 
 ## Main results
 
-* `SimpleGraph.binomialRandom_real_forall_not_adj`: a fixed vertex cut is empty with probability
-  `(1 - p) ^ (|S| (|V| - |S|))`.
-* `SimpleGraph.binomialRandom_real_not_connected_le_sum`: the union bound over cuts.
-* `SimpleGraph.binomialRandom_real_not_connected_le`: the explicit bound
+* `Cslib.ForMathlib.SimpleGraph.binomialRandom_real_forall_not_adj`: a fixed vertex cut is empty
+  with probability `(1 - p) ^ (|S| (|V| - |S|))`.
+* `Cslib.ForMathlib.SimpleGraph.binomialRandom_real_not_connected_le_sum`: the union bound over
+  cuts.
+* `Cslib.ForMathlib.SimpleGraph.binomialRandom_real_not_connected_le`: the explicit bound
   `35 n exp (-(n p))`.
-* `SimpleGraph.tendsto_binomialRandom_real_not_connected`,
-  `SimpleGraph.tendsto_binomialRandom_real_connected`: connectivity with high probability when
-  `n p - log n → ∞`.
+* `Cslib.ForMathlib.SimpleGraph.tendsto_binomialRandom_real_not_connected`,
+  `Cslib.ForMathlib.SimpleGraph.tendsto_binomialRandom_real_connected`: connectivity with high
+  probability when `n p - log n → ∞`.
 
 ## References
 
@@ -75,12 +77,10 @@ graph on finitely many vertices is measurable.
 
 public section
 
-open MeasureTheory ProbabilityTheory unitInterval Finset Filter
+open MeasureTheory ProbabilityTheory unitInterval Finset Filter SimpleGraph
 open scoped Finset Topology
 
-namespace SimpleGraph
-
-open Cslib.ForMathlib.SimpleGraph
+namespace Cslib.ForMathlib.SimpleGraph
 
 variable {V : Type*}
 
@@ -232,4 +232,4 @@ theorem tendsto_binomialRandom_real_connected {p : ℕ → I}
     (fun _ _ => not_not.symm) (fun _ => .of_discrete)
     (tendsto_binomialRandom_real_not_connected hp)
 
-end SimpleGraph
+end Cslib.ForMathlib.SimpleGraph

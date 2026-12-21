@@ -34,7 +34,7 @@ set_option linter.privateModule false
 
 namespace CslibFrontierTests.BinomialRandomGraphConnectivityThreshold
 
-open SimpleGraph unitInterval Filter Finset
+open SimpleGraph Cslib.ForMathlib.SimpleGraph unitInterval Filter Finset
 open scoped SimpleGraph Topology
 
 /-- The midpoint probability `1 / 2` in `unitInterval`. -/

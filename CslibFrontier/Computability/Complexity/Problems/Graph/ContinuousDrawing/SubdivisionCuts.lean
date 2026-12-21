@@ -25,6 +25,8 @@ public section
 namespace Cslib.Complexity.Graph.ContinuousDrawing
 
 open Metric Set
+open Cslib.ForMathlib.Metric
+  (exists_pairwiseDisjoint_closedBall radius_lt_of_closedBall_subset_ball)
 
 variable {G H : Graph} {D : ContinuousDrawing G} {P : ContinuousDrawing H}
 
@@ -50,7 +52,7 @@ theorem IsEmbedding.exists_compatible_subdivision_cuts (h : P.IsEmbedding)
       (∀ v : {v // v ∈ G.vertices}, Q.radius v.val = R.radius (vertex (.inl v))) ∧
       (∀ v ∈ H.vertices, R.radius v < ε) ∧
       ∀ d : G.Dart, Q.contact d = R.contact (edge (d.1, d.2), d.2) := by
-  obtain ⟨r, hr, hsep, hsub⟩ := Metric.exists_pairwiseDisjoint_closedBall
+  obtain ⟨r, hr, hsep, hsub⟩ := exists_pairwiseDisjoint_closedBall
     H.vertices.finite_toSet h.vertices_injective
     (U := fun v => ball (P.vertex v) ε) (fun _ _ => isOpen_ball.mem_nhds (mem_ball_self hε))
   let U (v : ℕ) := ball (P.vertex v) (r v)

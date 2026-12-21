@@ -45,6 +45,7 @@ namespace Cslib.Complexity.Graph.ContinuousDrawing
 
 open Bornology Metric RotationSystem Set
 open Cslib.ForMathlib.IsOpen (exists_componentEquiv_of_shared_points)
+open Cslib.ForMathlib.Metric (radius_lt_of_closedBall_subset_ball)
 
 variable {G : Graph} {D : ContinuousDrawing G}
 

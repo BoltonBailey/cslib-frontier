@@ -29,6 +29,8 @@ public section
 namespace Cslib.Complexity.Graph.ContinuousDrawing
 
 open Set
+open Cslib.ForMathlib.Path (exists_homotopy_three_subpaths)
+open Cslib.ForMathlib.Path.Homotopy (trans_mem hcomp_mem)
 
 variable {G : Graph}
 
@@ -162,22 +164,22 @@ theorem DiskCuts.exists_routeHomotopy_of_middle {D : ContinuousDrawing G} (cuts 
   have hseg₂ := cuts.radial_subpath_cast_eq_segment (e, true) (r₁ := r₃) (r₂ := 1)
     rfl (by simp [timeAtRadialParameter]) (hinner true) p.target
   obtain ⟨M, hM⟩ :=
-    p.exists_homotopy_three_subpaths (pt false r₃) (pt false 0) (pt true 0) (pt true r₃)
-  obtain ⟨F, hF⟩ := p.exists_homotopy_three_subpaths 0 (pt false r₃) (pt true r₃) 1
+    exists_homotopy_three_subpaths p (pt false r₃) (pt false 0) (pt true 0) (pt true r₃)
+  obtain ⟨F, hF⟩ := exists_homotopy_three_subpaths p 0 (pt false r₃) (pt true r₃) 1
   let K := ((Path.Homotopy.refl (p.subpath 0 (pt false r₃))).hcomp M).hcomp
     (Path.Homotopy.refl (p.subpath (pt true r₃) 1))
   refine ⟨((((K.trans F).pathCast p.source.symm p.target.symm).cast ?_ (by
       ext t
       exact congrArg p (Subtype.ext (by simp)))).symm).trans
       (((Path.Homotopy.refl _).hcomp H).hcomp (Path.Homotopy.refl _)),
-    Path.Homotopy.trans_mem _ _
-      (fun st => hroute (Path.Homotopy.trans_mem K F (U := range p)
-        (Path.Homotopy.hcomp_mem _ _
-          (Path.Homotopy.hcomp_mem _ _ (fun _ => ⟨_, rfl⟩) (fun u => hM ⟨u, rfl⟩))
+    trans_mem _ _
+      (fun st => hroute (trans_mem K F (U := range p)
+        (hcomp_mem _ _
+          (hcomp_mem _ _ (fun _ => ⟨_, rfl⟩) (fun u => hM ⟨u, rfl⟩))
           (fun _ => ⟨_, rfl⟩))
         (fun u => hF ⟨u, rfl⟩) (unitInterval.symm st.1, st.2)))
-      (Path.Homotopy.hcomp_mem _ _
-        (Path.Homotopy.hcomp_mem _ _
+      (hcomp_mem _ _
+        (hcomp_mem _ _
           (fun st => hroute (congrFun (congrArg DFunLike.coe hseg₁) st.2 ▸ ⟨_, rfl⟩)) hH)
         (fun st => hroute (congrFun (congrArg DFunLike.coe hseg₂) st.2 ▸ ⟨_, rfl⟩)))⟩
   rw [Path.cast_trans _ _ _ (hinner true).symm, Path.cast_trans _ _ _ (hinner false).symm,

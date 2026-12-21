@@ -428,6 +428,8 @@ namespace Boolean
 
 namespace Karatsuba
 
+open Cslib.ForMathlib.Nat.DivideConquerBound (le_mul_rpow)
+
 /-! ### Solving the recurrence -/
 
 private theorem gates_dcBound :
@@ -450,7 +452,7 @@ theorem gates_le_rpow (n : ℕ) : (gates n : ℝ) ≤ 1257 * (n : ℝ) ^ Real.lo
   rcases Nat.eq_zero_or_pos n with rfl | hn
   · simp only [gates_zero, Nat.cast_zero]
     positivity
-  · have h := gates_dcBound.le_mul_rpow (by norm_num) le_rfl (by norm_num) hn.ne'
+  · have h := le_mul_rpow gates_dcBound (by norm_num) le_rfl (by norm_num) hn.ne'
     norm_num at h
     exact h
 

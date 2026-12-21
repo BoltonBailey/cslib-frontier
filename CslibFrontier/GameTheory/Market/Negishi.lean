@@ -101,6 +101,7 @@ public section
 namespace Cslib.GameTheory.Market
 
 open Finset Filter Matrix Set
+open Cslib.ForMathlib (isCompact_nonneg_sum_le isCompact_nonneg_sum_eq_one)
 open scoped BigOperators Topology
 
 /-! ### Concavity + global nonsatiation implies local nonsatiation -/
