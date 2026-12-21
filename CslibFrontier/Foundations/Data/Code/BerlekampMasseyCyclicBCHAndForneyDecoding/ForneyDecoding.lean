@@ -318,7 +318,7 @@ theorem bchLocatorOn_eval_inv_eq_zero_iff {ι : Type*} {loc : ι → F} (hne : �
   exact hinj ((mul_inv_eq_one₀ (hne i)).mp h0.symm) ▸ hk
 
 /-- For distinct nonzero locators the reciprocal roots identify the error support. -/
-private theorem bchErrorLocator_eval_inv_eq_zero_iff [DecidableEq F] {n : ℕ}
+theorem bchErrorLocator_eval_inv_eq_zero_iff [DecidableEq F] {n : ℕ}
     {loc : Fin n → F} (hloc_ne : ∀ i : Fin n, loc i ≠ 0) (hloc_inj : Function.Injective loc)
     (e : Fin n → F) (i : Fin n) :
     (bchErrorLocator loc e).eval (loc i)⁻¹ = 0 ↔ e i ≠ 0 := by
@@ -326,7 +326,7 @@ private theorem bchErrorLocator_eval_inv_eq_zero_iff [DecidableEq F] {n : ℕ}
     Finset.mem_filter, and_iff_right (Finset.mem_univ i)]
 
 /-- Forney recovery on a prescribed support, including a nonzero derivative at every point. -/
-private theorem bch_forney_formula {n : ℕ}
+theorem bch_forney_formula {n : ℕ}
     {loc : Fin n → F} (hloc_ne : ∀ i : Fin n, loc i ≠ 0) (hloc_inj : Function.Injective loc)
     (b : ℕ) (e : Fin n → F) {E : Finset (Fin n)} {i : Fin n} (hi : i ∈ E) :
     (bchLocatorOn loc E).derivative.eval (loc i)⁻¹ ≠ 0 ∧
@@ -412,7 +412,7 @@ open Polynomial in
 is a common polynomial multiple. The two bounds are independent, including when the number
 of checks is odd. This algebraic form of [Roth2006], Proposition 6.1(i), uses the author's
 18 March 2025 correction to (6.8). It also allows a zero candidate pair. -/
-private theorem keyEquation_iff_mul {r : ℕ} {S Λ Ω lam omg : F[X]}
+theorem keyEquation_iff_mul {r : ℕ} {S Λ Ω lam omg : F[X]}
     (hcop : IsCoprime Λ Ω)
     (hΛ : Λ.natDegree ≤ r / 2) (hΩ : Ω.degree < ↑((r + 1) / 2))
     (hkey : X ^ r ∣ Λ * S - Ω)
