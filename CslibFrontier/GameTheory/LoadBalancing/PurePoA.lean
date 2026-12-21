@@ -13,8 +13,6 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogDivLogLog
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealLog
-import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.NormNum
 
 /-!
 # Pure Nash price of anarchy for selfish load balancing
@@ -95,18 +93,24 @@ private theorem IsIdentical.card_mul_load_sub_le_card_mul_optMakespan
       (Fintype.card M : ℝ) * G.optMakespan := by
   have hrest : ((Fintype.card M : ℝ) - 1) * (G.load A jstar - G.weight i₀) ≤
       ∑ k ∈ univ.erase jstar, G.load A k := by
-    calc ((Fintype.card M : ℝ) - 1) * (G.load A jstar - G.weight i₀)
-        = ∑ _k ∈ univ.erase jstar, (G.load A jstar - G.weight i₀) := by
-          rw [sum_const, card_erase_of_mem (mem_univ jstar), card_univ, nsmul_eq_mul,
-            Nat.cast_sub Fintype.card_pos, Nat.cast_one]
-      _ ≤ ∑ k ∈ univ.erase jstar, G.load A k := sum_le_sum fun k hk => by
-          have hne := (G.isPureNash_iff A).mp hA i₀ k (hAi₀.symm ▸ ne_of_mem_erase hk)
-          rw [hAi₀, hId k, div_one] at hne; linarith
-  have hsum : G.load A jstar + ∑ k ∈ univ.erase jstar, G.load A k ≤
-      (Fintype.card M : ℝ) * G.optMakespan := by
-    rw [add_sum_erase _ _ (mem_univ jstar), hId.sum_load A]
-    exact hId.sum_weight_le_card_mul_optMakespan
+    rw [← Nat.cast_one, ← Nat.cast_sub Fintype.card_pos, ← card_univ,
+      ← card_erase_of_mem (mem_univ jstar), ← nsmul_eq_mul, ← sum_const]
+    exact sum_le_sum fun k hk => by
+      have hne := (G.isPureNash_iff A).mp hA i₀ k (hAi₀.symm ▸ ne_of_mem_erase hk)
+      rw [hAi₀, hId k, div_one] at hne
+      linarith
+  have hsum := hId.sum_weight_le_card_mul_optMakespan
+  rw [← hId.sum_load A, ← add_sum_erase _ _ (mem_univ jstar)] at hsum
   linarith
+
+omit [Fintype ι] [DecidableEq ι] [Fintype M] [DecidableEq M] [Nonempty M] in
+private theorem exists_min_weight_of_two_le_card {w : ι → ℝ} (hw : ∀ i, 0 ≤ w i)
+    {S : Finset ι} (hcard : 2 ≤ #S) :
+    ∃ i₀ ∈ S, 2 * w i₀ ≤ ∑ i ∈ S, w i := by
+  obtain ⟨i₀, hi₀, hmin⟩ := exists_min_image S w (card_pos.mp (by omega))
+  refine ⟨i₀, hi₀, le_trans ?_ (sum_le_sum hmin)⟩
+  rw [sum_const, nsmul_eq_mul]
+  cast_nlinarith [hw i₀]
 
 /-- **Identical-machine pure price of anarchy** ([FinnHorowitz1979]; [Vocking2007], §20.2.1,
 Theorem 20.5, pp. 522–523): every pure Nash equilibrium `A` on `m = |M| ≥ 1` identical machines
@@ -117,31 +121,23 @@ theorem IsIdentical.makespan_le_of_isPureNash {G : LoadBalancingGame ι M} (hId 
     G.makespan A ≤
       (2 * (Fintype.card M : ℝ) / ((Fintype.card M : ℝ) + 1)) * G.optMakespan := by
   have hm_ge1 : (1 : ℝ) ≤ Fintype.card M := Nat.one_le_cast.mpr Fintype.card_pos
-  have hratio_ge1 : (1 : ℝ) ≤ 2 * (Fintype.card M : ℝ) / ((Fintype.card M : ℝ) + 1) :=
-    (le_div_iff₀ (by linarith)).mpr (by linarith)
   obtain ⟨jstar, hjstar⟩ := G.exists_load_eq_makespan A
   set S : Finset ι := univ.filter fun i => A i = jstar
   have hload_S : G.load A jstar = ∑ i ∈ S, G.weight i := by
     rw [G.load_eq_sum_div, hId jstar, div_one]
-  rcases le_or_gt #S 1 with hcard | hcard
-  · rcases Nat.le_one_iff_eq_zero_or_eq_one.mp hcard with h0 | h1
-    · rw [← hjstar, hload_S, card_eq_zero.mp h0, sum_empty]
+  rw [← hjstar]
+  by_cases hcard : 2 ≤ #S
+  · obtain ⟨i₀, hi₀S, h2w⟩ := exists_min_weight_of_two_le_card G.weight_nonneg hcard
+    rw [div_mul_eq_mul_div, le_div_iff₀ (by linarith)]
+    nlinarith [hId.card_mul_load_sub_le_card_mul_optMakespan hA (mem_filter.mp hi₀S).2]
+  · rcases Nat.le_one_iff_eq_zero_or_eq_one.mp (by omega : #S ≤ 1) with h0 | h1
+    · rw [hload_S, card_eq_zero.mp h0, sum_empty]
       exact mul_nonneg (by positivity) G.optMakespan_nonneg
     · obtain ⟨i₀, hi₀⟩ := card_eq_one.mp h1
-      rw [← hjstar, hload_S, hi₀, sum_singleton]
-      calc G.weight i₀ ≤ G.optMakespan := hId.weight_le_optMakespan i₀
-        _ ≤ (2 * (Fintype.card M : ℝ) / ((Fintype.card M : ℝ) + 1)) * G.optMakespan := by
-            nlinarith [G.optMakespan_nonneg]
-  · obtain ⟨i₀, hi₀S, hi₀min⟩ := exists_min_image S G.weight (card_pos.mp (by omega))
-    -- Since `#S ≥ 2` and `i₀` has minimum weight on `jstar`, `2 * weight i₀ ≤ load A jstar`.
-    have h2w : 2 * G.weight i₀ ≤ G.load A jstar := by
-      rw [hload_S]
-      calc 2 * G.weight i₀ ≤ (#S : ℝ) * G.weight i₀ := by cast_nlinarith [G.weight_nonneg i₀]
-        _ = ∑ _i ∈ S, G.weight i₀ := by simp
-        _ ≤ ∑ i ∈ S, G.weight i := sum_le_sum fun i hi => hi₀min i hi
-    have hbound := hId.card_mul_load_sub_le_card_mul_optMakespan hA (mem_filter.mp hi₀S).2
-    rw [← hjstar, div_mul_eq_mul_div, le_div_iff₀ (by linarith)]
-    nlinarith
+      rw [hload_S, hi₀, sum_singleton]
+      nlinarith [hId.weight_le_optMakespan i₀, G.optMakespan_nonneg,
+        (le_div_iff₀ (by linarith : (0 : ℝ) < (Fintype.card M : ℝ) + 1)).mpr
+          (by linarith : 1 * ((Fintype.card M : ℝ) + 1) ≤ 2 * (Fintype.card M : ℝ))]
 
 /-- Strict `< 2` bound for arbitrary `m` identical machines when `optMakespan > 0`. -/
 theorem IsIdentical.makespan_lt_two_mul_of_isPureNash {G : LoadBalancingGame ι M}
@@ -157,7 +153,8 @@ theorem IsIdentical.makespan_le_four_thirds_of_isPureNash {G : LoadBalancingGame
     (hId : G.IsIdentical) {A : ι → Fin 2} (hA : G.toCostGame.IsPureNash A) :
     G.makespan A ≤ 4 / 3 * G.optMakespan := by
   have h := hId.makespan_le_of_isPureNash hA
-  rw [Fintype.card_fin] at h; linarith
+  rw [Fintype.card_fin] at h
+  linarith
 
 /-- **Tightness witness family for Finn–Horowitz** ([FinnHorowitz1979]; [Vocking2007]):
 for every `m ≥ 1`, `2m` jobs indexed by `Bool × Fin m` on `m` identical machines.
@@ -179,82 +176,58 @@ private theorem isIdentical_finnHorowitzTight (m : ℕ) : (finnHorowitzTight m).
 private theorem load_finnHorowitzTightNE (m : ℕ) (j : Fin m) :
     (finnHorowitzTight m).load (finnHorowitzTightNE m) j =
       if j.val = 0 then 2 * (m : ℝ) else (m : ℝ) := by
-  have hfilt : (univ.filter fun p : Bool × Fin m => finnHorowitzTightNE m p = j) =
-      {(false, j), (true, j)} := by
-    ext ⟨b, k⟩
-    rw [Finset.mem_filter]
-    cases b <;> simp [finnHorowitzTightNE]
-  rw [LoadBalancingGame.load_eq_sum_div, hfilt, sum_pair (by simp)]
-  simp only [finnHorowitzTight, identical, div_one, Bool.false_eq_true, ↓reduceIte]
-  by_cases hj : j.val = 0
-  · simp only [hj, ↓reduceIte]; ring
-  · simp only [hj, ↓reduceIte, Nat.cast_sub j.isLt.le]; ring
+  rw [LoadBalancingGame.load_eq_sum_div, sum_filter, Fintype.sum_prod_type, Fintype.sum_bool]
+  simp only [finnHorowitzTight, finnHorowitzTightNE, identical, div_one, sum_ite_eq', mem_univ,
+    ↓reduceIte, Bool.false_eq_true]
+  split_ifs with hj
+  · ring
+  · rw [Nat.cast_sub j.isLt.le]
+    ring
 
 theorem isPureNash_finnHorowitzTightNE (m : ℕ) :
     (finnHorowitzTight m).toCostGame.IsPureNash (finnHorowitzTightNE m) := by
-  rw [(finnHorowitzTight m).isPureNash_iff]
-  intro ⟨b, j⟩ k hk
+  refine ((finnHorowitzTight m).isPureNash_iff _).mpr fun ⟨b, j⟩ k hk => ?_
   rw [finnHorowitzTightNE] at hk ⊢
   rw [load_finnHorowitzTightNE m j, load_finnHorowitzTightNE m k]
   simp only [finnHorowitzTight, identical, div_one]
-  by_cases hj : j.val = 0
-  · have hk0 : k.val ≠ 0 := fun h => hk (Fin.ext (h.trans hj.symm))
-    simp only [hj, hk0, ↓reduceIte]; linarith
-  · have hnonneg : (0 : ℝ) ≤ if b then ((m - j.val : ℕ) : ℝ) else (j.val : ℝ) := by
-      split_ifs <;> positivity
-    by_cases hk0 : k.val = 0 <;> simp only [hj, hk0, ↓reduceIte] <;>
-      linarith [Nat.cast_nonneg (α := ℝ) m]
+  split_ifs with hj hk0
+  · exact absurd (Fin.ext (hk0.trans hj.symm)) hk
+  · linarith
+  all_goals cast_linarith
 
 theorem makespan_finnHorowitzTightNE (m : ℕ) [NeZero m] :
-    (finnHorowitzTight m).makespan (finnHorowitzTightNE m) = 2 * (m : ℝ) := by
-  refine le_antisymm (((finnHorowitzTight m).makespan_le_iff _).mpr fun j => ?_) ?_
-  · rw [load_finnHorowitzTightNE m j]
-    split_ifs <;> linarith [Nat.cast_nonneg (α := ℝ) m]
-  · calc 2 * (m : ℝ) = (finnHorowitzTight m).load (finnHorowitzTightNE m) 0 := by
-          simp only [load_finnHorowitzTightNE, Fin.val_zero, ↓reduceIte]
-      _ ≤ (finnHorowitzTight m).makespan (finnHorowitzTightNE m) :=
-          (finnHorowitzTight m).load_le_makespan _ 0
+    (finnHorowitzTight m).makespan (finnHorowitzTightNE m) = 2 * (m : ℝ) :=
+  le_antisymm (((finnHorowitzTight m).makespan_le_iff _).mpr fun j => by
+    rw [load_finnHorowitzTightNE m j]
+    split_ifs <;> cast_linarith)
+    (by simpa only [load_finnHorowitzTightNE, Fin.val_zero, ↓reduceIte] using
+      (finnHorowitzTight m).load_le_makespan (finnHorowitzTightNE m) 0)
 
 theorem optMakespan_finnHorowitzTight (m : ℕ) [NeZero m] :
     (finnHorowitzTight m).optMakespan = (m : ℝ) + 1 := by
-  have hm_pos : 0 < m := Nat.pos_of_ne_zero (NeZero.ne m)
-  let Aopt : Bool × Fin m → Fin m := fun p =>
-    if p.1 then (if h : p.2.val + 1 < m then ⟨p.2.val + 1, h⟩ else ⟨0, hm_pos⟩) else p.2
-  have hload_opt : ∀ j : Fin m, (finnHorowitzTight m).load Aopt j = (m : ℝ) + 1 := by
-    intro j
-    let prev : Fin m := if j.val = 0 then ⟨m - 1, by omega⟩ else ⟨j.val - 1, by omega⟩
-    have hfilt : (univ.filter fun p : Bool × Fin m => Aopt p = j) =
-        {(false, j), (true, prev)} := by
-      ext ⟨b, k⟩
-      simp only [mem_filter, mem_univ, true_and, mem_insert, mem_singleton, Prod.mk.injEq, Aopt]
-      cases b with
-      | false => simp
-      | true =>
-        have hk_lt := k.isLt
-        have hj_lt := j.isLt
-        simp only [Bool.true_eq_false, false_and, true_and, false_or, prev, ↓reduceIte, Fin.ext_iff]
-        split_ifs <;> simp only <;> omega
-    rw [LoadBalancingGame.load_eq_sum_div, hfilt, sum_pair (by simp)]
-    simp only [finnHorowitzTight, identical, div_one, Bool.false_eq_true, ↓reduceIte]
-    have hprev_eq : (if prev.val = 0 then (m : ℝ) else ((m - prev.val : ℕ) : ℝ)) =
-        ((m - prev.val : ℕ) : ℝ) := by
-      split_ifs with hp <;> simp [hp]
-    rw [hprev_eq]
-    by_cases hj0 : j.val = 0
-    · simp only [prev, hj0, ↓reduceIte, Nat.sub_sub_self hm_pos, Nat.cast_one]
-    · have hnat : j.val + (m - (j.val - 1)) = m + 1 := by have := j.isLt; omega
-      simp only [prev, hj0, ↓reduceIte]
-      exact_mod_cast hnat
-  have hsum : ∑ p : Bool × Fin m, (finnHorowitzTight m).weight p = (m : ℝ) * ((m : ℝ) + 1) := by
-    rw [← (isIdentical_finnHorowitzTight m).sum_load Aopt]
-    simp only [hload_opt, sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
-  refine le_antisymm ?_ ?_
-  · calc (finnHorowitzTight m).optMakespan
-        ≤ (finnHorowitzTight m).makespan Aopt := (finnHorowitzTight m).optMakespan_le Aopt
-      _ ≤ (m : ℝ) + 1 := ((finnHorowitzTight m).makespan_le_iff Aopt).mpr fun j => (hload_opt j).le
-  · have hvol := (isIdentical_finnHorowitzTight m).sum_weight_le_card_mul_optMakespan
-    rw [Fintype.card_fin, hsum] at hvol
-    nlinarith [(Nat.cast_pos.mpr hm_pos : (0 : ℝ) < m)]
+  have hm_pos : 0 < m := NeZero.pos m
+  let Aopt : Bool × Fin m → Fin m := fun p => if p.1 then p.2 + 1 else p.2
+  have hload_opt (j : Fin m) : (finnHorowitzTight m).load Aopt j = (m : ℝ) + 1 := by
+    rw [LoadBalancingGame.load_eq_sum_div, sum_filter, Fintype.sum_prod_type, Fintype.sum_bool]
+    simp only [Aopt, Bool.false_eq_true, ↓reduceIte, finnHorowitzTight, identical, div_one,
+      sum_ite_eq', mem_univ]
+    simp_rw [show ∀ k : Fin m, (k + 1 = j) ↔ k = j - 1 from fun _ => eq_sub_iff_add_eq.symm]
+    simp only [sum_ite_eq', mem_univ, ↓reduceIte]
+    have hsub : (j - 1).val = if j.val = 0 then m - 1 else j.val - 1 := by
+      rcases eq_or_ne j 0 with rfl | hj0
+      · cases m with | zero => omega | succ m' => cases m' <;> simp [Fin.val_neg']
+      · simp [Fin.val_sub_one_of_ne_zero hj0, hj0]
+    suffices ((if (j - 1).val = 0 then m else m - (j - 1).val) +
+        (if j.val = 0 then m else j.val) : ℕ) = m + 1 by
+      simpa only [Nat.cast_add, Nat.cast_ite, Nat.cast_one] using congrArg ((↑) : ℕ → ℝ) this
+    rw [hsub]
+    split_ifs <;> have := j.isLt <;> omega
+  refine le_antisymm (((finnHorowitzTight m).optMakespan_le Aopt).trans
+      (((finnHorowitzTight m).makespan_le_iff Aopt).mpr fun j => (hload_opt j).le)) ?_
+  have hvol := (isIdentical_finnHorowitzTight m).sum_weight_le_card_mul_optMakespan
+  rw [← (isIdentical_finnHorowitzTight m).sum_load Aopt] at hvol
+  simp only [hload_opt, sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul] at hvol
+  nlinarith [(Nat.cast_pos.mpr hm_pos : (0 : ℝ) < m)]
 
 /-- **Tightness of the `2m / (m + 1)` pure price of anarchy** ([FinnHorowitz1979]; [Vocking2007],
 §20.2.1 & Exercise 20.2, pp. 523, 542): for every `m ≥ 1`, `finnHorowitzTightNE m` attains exact
@@ -274,74 +247,34 @@ theorem IsIdentical.makespan_eq_opt_of_three_jobs_two_machines
   refine le_antisymm ?_ (G.optMakespan_le A)
   obtain ⟨τ, hτ⟩ := G.exists_makespan_eq_optMakespan
   rw [← hτ]
-  have hpair_le : ∀ {i₁ i₂ : Fin 3}, i₁ ≠ i₂ → τ i₁ = τ i₂ →
-      G.weight i₁ + G.weight i₂ ≤ G.makespan τ := fun {i₁ i₂} hne hsame => by
-    have hsub : ({i₁, i₂} : Finset (Fin 3)) ⊆ univ.filter fun r => τ r = τ i₁ := by
-      intro r hr
-      simp only [mem_insert, mem_singleton] at hr
-      exact mem_filter.mpr ⟨mem_univ _, hr.elim (· ▸ rfl) (· ▸ hsame.symm)⟩
-    calc G.weight i₁ + G.weight i₂ = ∑ r ∈ ({i₁, i₂} : Finset (Fin 3)), G.weight r :=
-          (sum_pair hne).symm
-      _ ≤ ∑ r with τ r = τ i₁, G.weight r :=
-          sum_le_sum_of_subset_of_nonneg hsub fun r _ _ => G.weight_nonneg r
-      _ = G.load τ (τ i₁) := by rw [G.load_eq_sum_div, hId (τ i₁), div_one]
-      _ ≤ G.makespan τ := G.load_le_makespan τ (τ i₁)
-  have hw_le : ∀ i : Fin 3, G.weight i ≤ G.makespan τ := fun i => by
-    simpa only [hId (τ i), div_one] using G.weight_div_speed_le_makespan τ i
-  obtain ⟨jstar, hjstar⟩ := G.exists_load_eq_makespan A
-  let jother : Fin 2 := 1 - jstar
-  have hjne : jother ≠ jstar := by fin_cases jstar <;> decide
-  have hne_eq (j : Fin 2) : j ≠ jstar → j = jother := by
-    fin_cases j <;> fin_cases jstar <;> decide
-  set S : Finset (Fin 3) := univ.filter fun i => A i = jstar
-  have hload_S : G.load A jstar = ∑ i ∈ S, G.weight i := by
-    rw [G.load_eq_sum_div, hId jstar, div_one]
-  rw [← hjstar]
-  have hcard_le3 : #S ≤ 3 := (card_le_univ S).trans (by simp)
-  by_cases hcard1 : #S ≤ 1
-  · rcases Nat.le_one_iff_eq_zero_or_eq_one.mp hcard1 with h0 | h1
-    · rw [hload_S, card_eq_zero.mp h0, sum_empty]
-      exact G.makespan_nonneg τ
-    · obtain ⟨i₀, hi₀⟩ := card_eq_one.mp h1
-      rw [hload_S, hi₀, sum_singleton]
-      exact hw_le i₀
-  · by_cases hcard3 : #S = 3
-    · have hA_all : ∀ i : Fin 3, A i = jstar := fun i =>
-        (mem_filter.mp (show i ∈ S from eq_univ_of_card S (by simpa using hcard3) ▸ mem_univ i)).2
-      have hload_other : G.load A jother = 0 := by
-        simp [G.load_eq_sum_div, hA_all, hjne.symm]
-      have hNE := (G.isPureNash_iff A).mp hA 0 jother (hA_all 0 ▸ hjne)
-      rw [hA_all 0, hload_other, hId jother, div_one, zero_add] at hNE
-      exact hNE.trans (hw_le 0)
-    · have hcard2 : #S = 2 := by omega
-      obtain ⟨i₁, i₂, hi₁₂, hS_eq⟩ := card_eq_two.mp hcard2
-      -- Find the unique third job `i₃ ∉ S`, which must sit on `jother`.
-      have hfilt_other : (univ.filter fun i : Fin 3 => A i = jother) = univ \ S := by
-        ext i
-        simp only [mem_filter, mem_univ, true_and, mem_sdiff, S]
-        exact ⟨fun hi h => hjne (hi.symm.trans h), hne_eq (A i)⟩
-      obtain ⟨i₃, hi₃_eq⟩ := card_eq_one.mp
-        (by rw [card_sdiff_of_subset (subset_univ S), card_univ, Fintype.card_fin, hcard2])
-      have hi₃_notS : i₃ ∉ S := (mem_sdiff.mp (hi₃_eq ▸ mem_singleton_self i₃)).2
-      have hmemS {i} (hi : i ∈ ({i₁, i₂} : Finset (Fin 3))) : i ∈ S := hS_eq ▸ hi
-      have hAi₁ : A i₁ = jstar := (mem_filter.mp (hmemS (mem_insert_self i₁ _))).2
-      have hAi₂ : A i₂ = jstar :=
-        (mem_filter.mp (hmemS (mem_insert_of_mem (mem_singleton_self i₂)))).2
-      have hload_jstar : G.load A jstar = G.weight i₁ + G.weight i₂ := by
-        rw [hload_S, hS_eq, sum_pair hi₁₂]
-      have hload_other : G.load A jother = G.weight i₃ := by
-        rw [G.load_eq_sum_div, hId jother, div_one, hfilt_other, hi₃_eq, sum_singleton]
-      have hNE₁ := (G.isPureNash_iff A).mp hA i₁ jother (hAi₁ ▸ hjne)
-      have hNE₂ := (G.isPureNash_iff A).mp hA i₂ jother (hAi₂ ▸ hjne)
-      simp only [hAi₁, hAi₂, hload_jstar, hload_other, hId jother, div_one] at hNE₁ hNE₂
-      have hi₁₃ : i₁ ≠ i₃ := fun h => hi₃_notS (h ▸ hmemS (mem_insert_self i₁ _))
-      have hi₂₃ : i₂ ≠ i₃ := fun h =>
-        hi₃_notS (h ▸ hmemS (mem_insert_of_mem (mem_singleton_self i₂)))
-      have hpig : τ i₁ = τ i₂ ∨ τ i₁ = τ i₃ ∨ τ i₂ = τ i₃ := by
-        generalize τ i₁ = a, τ i₂ = b, τ i₃ = c
-        fin_cases a <;> fin_cases b <;> fin_cases c <;> decide
-      rw [hload_jstar]
-      rcases hpig with h | h | h <;> linarith [hpair_le (by assumption) h]
+  have hload (B : Fin 3 → Fin 2) (j : Fin 2) :
+      G.load B j = ∑ i : Fin 3, if B i = j then G.weight i else 0 := by
+    rw [G.load_eq_sum_div, hId j, div_one, sum_filter]
+  have hw (i : Fin 3) : G.weight i ≤ G.makespan τ := by
+    simpa only [hId _, div_one] using G.weight_div_speed_le_makespan τ i
+  have hτ0 := G.load_le_makespan τ 0
+  have hτ1 := G.load_le_makespan τ 1
+  simp only [hload, Fin.sum_univ_three] at hτ0 hτ1
+  have hτ_pair : G.weight 0 + G.weight 1 ≤ G.makespan τ ∨
+      G.weight 0 + G.weight 2 ≤ G.makespan τ ∨ G.weight 1 + G.weight 2 ≤ G.makespan τ := by
+    generalize τ 0 = t0, τ 1 = t1, τ 2 = t2 at hτ0 hτ1
+    fin_cases t0 <;> fin_cases t1 <;> fin_cases t2 <;>
+      simp only [Fin.zero_eta, Fin.mk_one, Fin.isValue, ↓reduceIte, Fin.reduceEq] at hτ0 hτ1 <;>
+      first
+      | exact .inl (by linarith [G.weight_nonneg 2])
+      | exact .inr (.inl (by linarith [G.weight_nonneg 1]))
+      | exact .inr (.inr (by linarith [G.weight_nonneg 0]))
+  have hNE0 := G.isPureNash_load_le hA 0 (1 - A 0)
+  have hNE1 := G.isPureNash_load_le hA 1 (1 - A 1)
+  have hNE2 := G.isPureNash_load_le hA 2 (1 - A 2)
+  refine (G.makespan_le_iff A).mpr fun j => ?_
+  simp only [hId _, div_one, hload, Fin.sum_univ_three] at hNE0 hNE1 hNE2 ⊢
+  generalize A 0 = a0, A 1 = a1, A 2 = a2 at hNE0 hNE1 hNE2 ⊢
+  fin_cases j <;> fin_cases a0 <;> fin_cases a1 <;> fin_cases a2 <;>
+    simp only [Fin.zero_eta, Fin.mk_one, Fin.isValue, sub_zero, sub_self, ↓reduceIte,
+      Fin.reduceEq] at hNE0 hNE1 hNE2 ⊢ <;>
+    rcases hτ_pair with h | h | h <;>
+    linarith [hw 0, hw 1, hw 2, G.weight_nonneg 0, G.weight_nonneg 1, G.weight_nonneg 2]
 
 /-- **Small-job pure Nash bound on identical machines** ([Vocking2007], Exercise 20.6(a), p. 542):
 if every job has weight at most `B`, then every pure Nash equilibrium `A` satisfies
@@ -352,16 +285,15 @@ theorem IsIdentical.makespan_le_optMakespan_add_of_weight_le {G : LoadBalancingG
     (hB : 0 ≤ B) (hw : ∀ i, G.weight i ≤ B) :
     G.makespan A ≤ G.optMakespan + (1 - 1 / (Fintype.card M : ℝ)) * B := by
   have hm_pos : (0 : ℝ) < Fintype.card M := Nat.cast_pos.mpr Fintype.card_pos
-  have hm_ge1 : (1 : ℝ) ≤ Fintype.card M := Nat.one_le_cast.mpr Fintype.card_pos
   obtain ⟨jstar, hjstar⟩ := G.exists_load_eq_makespan A
+  rw [← hjstar]
   rcases (univ.filter fun i => A i = jstar).eq_empty_or_nonempty with hS0 | ⟨i₀, hi₀⟩
-  · rw [← hjstar, G.load_eq_sum_div, hS0, sum_empty, zero_div]
-    nlinarith [G.optMakespan_nonneg, (div_le_one hm_pos).mpr hm_ge1]
-  · have hbound := hId.card_mul_load_sub_le_card_mul_optMakespan hA (mem_filter.mp hi₀).2
-    have heq : (Fintype.card M : ℝ) * ((1 - 1 / (Fintype.card M : ℝ)) * B) =
-        ((Fintype.card M : ℝ) - 1) * B := by field_simp
-    rw [← hjstar]
-    nlinarith [hw i₀]
+  · rw [G.load_eq_sum_div, hS0, sum_empty, zero_div]
+    nlinarith [G.optMakespan_nonneg, (div_le_one hm_pos).mpr (Nat.one_le_cast.mpr Fintype.card_pos)]
+  · nlinarith [hw i₀, hId.card_mul_load_sub_le_card_mul_optMakespan hA (mem_filter.mp hi₀).2,
+      (Nat.one_le_cast.mpr Fintype.card_pos : (1 : ℝ) ≤ Fintype.card M),
+      show (Fintype.card M : ℝ) * ((1 - 1 / (Fintype.card M : ℝ)) * B) =
+        ((Fintype.card M : ℝ) - 1) * B by field_simp]
 
 end IdenticalPurePoA
 
@@ -378,73 +310,56 @@ theorem makespan_le_goldenRatio_mul_optMakespan (G : LoadBalancingGame ι (Fin 2
     G.makespan A ≤ ((1 + √5) / 2) * G.optMakespan := by
   set φ : ℝ := (1 + √5) / 2
   have hsq5 : (√5 : ℝ) ^ 2 = 5 := Real.sq_sqrt (by norm_num)
-  have hsqrt5_gt : (2 : ℝ) < √5 := by nlinarith [Real.sqrt_nonneg 5]
-  have hφ_gt : (3 / 2 : ℝ) < φ := by simp only [φ]; linarith
-  have hφ_sq : φ ^ 2 = φ + 1 := by simp only [φ]; nlinarith [hsq5]
+  have hφ_gt : (3 / 2 : ℝ) < φ := by simp only [φ]; nlinarith [Real.sqrt_nonneg 5]
+  have hφ_sq : φ ^ 2 = φ + 1 := by simp only [φ]; nlinarith
   obtain ⟨Aopt, hAopt⟩ := G.exists_makespan_eq_optMakespan
   obtain ⟨jstar, hjstar⟩ := G.exists_load_eq_makespan A
   let jother : Fin 2 := 1 - jstar
   have hjne : jother ≠ jstar := by fin_cases jstar <;> decide
-  have hpair : (univ : Finset (Fin 2)) = {jstar, jother} := by
-    fin_cases jstar <;> decide
+  have hpair : (univ : Finset (Fin 2)) = {jstar, jother} := by fin_cases jstar <;> decide
   set s : ℝ := G.speed jstar
   set t : ℝ := G.speed jother
   have hs : 0 < s := G.speed_pos jstar
   have ht : 0 < t := G.speed_pos jother
   have hvol : s * G.load A jstar + t * G.load A jother ≤ (s + t) * G.optMakespan := by
-    have h1 := G.sum_speed_mul_load A
-    have h2 := G.sum_weight_le_sum_speed_mul_optMakespan
-    rw [hpair, sum_pair hjne.symm] at h1 h2; linarith
+    simpa only [hpair, sum_pair hjne.symm, ← G.sum_speed_mul_load A] using
+      G.sum_weight_le_sum_speed_mul_optMakespan
   set S : Finset ι := univ.filter fun i => A i = jstar
   have hload_S : s * G.load A jstar = ∑ i ∈ S, G.weight i := G.speed_mul_load A jstar
-  have hopt_nn : 0 ≤ G.optMakespan := G.optMakespan_nonneg
-  rw [← hjstar]
-  rcases le_or_gt #S 1 with hcard | hcard
-  · rcases Nat.le_one_iff_eq_zero_or_eq_one.mp hcard with h0 | h1
-    · have hl0 : G.load A jstar = 0 :=
-        (mul_eq_zero.mp (by rw [hload_S, card_eq_zero.mp h0, sum_empty])).resolve_left hs.ne'
-      rw [hl0]; nlinarith
-    · obtain ⟨i₀, hi₀⟩ := card_eq_one.mp h1
-      have hAi₀ : A i₀ = jstar :=
-        (mem_filter.mp (show i₀ ∈ S from hi₀ ▸ mem_singleton_self i₀)).2
-      have hwi₀ : G.weight i₀ = s * G.load A jstar := by rw [hload_S, hi₀, sum_singleton]
-      by_cases hopt_i : Aopt i₀ = jstar
-      · have hle : G.weight i₀ / s ≤ G.optMakespan := by
-          simpa only [s, hAopt, hopt_i] using G.weight_div_speed_le_makespan Aopt i₀
-        rw [hwi₀, mul_div_cancel_left₀ _ hs.ne'] at hle; nlinarith
-      · have hopt_other : Aopt i₀ = jother :=
-          mem_singleton.mp ((mem_insert.mp (hpair ▸ mem_univ (Aopt i₀))).resolve_left hopt_i)
-        have hle_t : G.weight i₀ / t ≤ G.optMakespan := by
-          simpa only [t, hAopt, hopt_other] using G.weight_div_speed_le_makespan Aopt i₀
-        have hbound1 : s * G.load A jstar ≤ t * G.optMakespan := by
-          linarith [(div_le_iff₀ ht).mp hle_t]
-        -- Pure NE for `i₀` moving to `jother`: `load A jstar ≤ load A jother + weight i₀ / t`.
-        have hNE := (G.isPureNash_iff A).mp hA i₀ jother (hAi₀ ▸ hjne)
-        rw [hAi₀, hwi₀] at hNE
-        have hNE' : t * G.load A jstar ≤ t * G.load A jother + s * G.load A jstar := by
-          simpa only [t, mul_add, mul_div_cancel₀ _ ht.ne'] using
-            mul_le_mul_of_nonneg_left hNE ht.le
-        by_cases hratio : t ≤ φ * s
-        · nlinarith
-        · have hφ_pos : 0 < φ := by linarith
-          have h2 : s + t ≤ φ * t :=
-            le_of_mul_le_mul_left (by nlinarith [hφ_sq]) hφ_pos
-          nlinarith
-  · -- At least 2 jobs on `jstar`: makespan is at most `(3/2) * optMakespan < φ * optMakespan`.
-    obtain ⟨i₀, hi₀S, hi₀min⟩ := exists_min_image S G.weight (card_pos.mp (by omega))
-    have hAi₀ : A i₀ = jstar := (mem_filter.mp hi₀S).2
-    have h2w : 2 * G.weight i₀ ≤ s * G.load A jstar := by
-      rw [hload_S]
-      calc 2 * G.weight i₀ ≤ (#S : ℝ) * G.weight i₀ := by cast_nlinarith [G.weight_nonneg i₀]
-        _ = ∑ _i ∈ S, G.weight i₀ := by simp
-        _ ≤ ∑ i ∈ S, G.weight i := sum_le_sum fun i hi => hi₀min i hi
+  have hNE_mul {i₀ : ι} (hAi₀ : A i₀ = jstar) :
+      t * G.load A jstar ≤ t * G.load A jother + G.weight i₀ := by
     have hNE := (G.isPureNash_iff A).mp hA i₀ jother (hAi₀ ▸ hjne)
     rw [hAi₀] at hNE
-    have hNE' : t * G.load A jstar ≤ t * G.load A jother + G.weight i₀ := by
-      simpa only [t, mul_add, mul_div_cancel₀ _ ht.ne'] using mul_le_mul_of_nonneg_left hNE ht.le
-    have hthree_halves : G.load A jstar ≤ (3 / 2 : ℝ) * G.optMakespan := by
+    simpa only [t, mul_add, mul_div_cancel₀ _ ht.ne'] using mul_le_mul_of_nonneg_left hNE ht.le
+  rw [← hjstar]
+  by_cases hcard : 2 ≤ #S
+  · obtain ⟨i₀, hi₀S, h2w⟩ := exists_min_weight_of_two_le_card G.weight_nonneg hcard
+    have hNE' := hNE_mul (mem_filter.mp hi₀S).2
+    have : G.load A jstar ≤ (3 / 2 : ℝ) * G.optMakespan := by
       by_cases hst : 2 * t ≤ s <;> nlinarith [G.load_nonneg A jother]
-    nlinarith
+    nlinarith [G.optMakespan_nonneg]
+  · rcases Nat.le_one_iff_eq_zero_or_eq_one.mp (by omega : #S ≤ 1) with h0 | h1
+    · have hl0 : G.load A jstar = 0 :=
+        (mul_eq_zero.mp (by rw [hload_S, card_eq_zero.mp h0, sum_empty])).resolve_left hs.ne'
+      rw [hl0]
+      nlinarith [G.optMakespan_nonneg]
+    · obtain ⟨i₀, hi₀⟩ := card_eq_one.mp h1
+      have hAi₀ : A i₀ = jstar := (mem_filter.mp (show i₀ ∈ S from hi₀ ▸ mem_singleton_self i₀)).2
+      have hwi₀ : G.weight i₀ = s * G.load A jstar := by rw [hload_S, hi₀, sum_singleton]
+      have hNE' := hwi₀ ▸ hNE_mul hAi₀
+      have hopt_i := (div_le_iff₀ (G.speed_pos (Aopt i₀))).mp
+        (hAopt ▸ G.weight_div_speed_le_makespan Aopt i₀)
+      rcases mem_insert.mp (hpair ▸ mem_univ (Aopt i₀)) with hopt_s | hopt_t
+      · rw [hopt_s] at hopt_i
+        change G.weight i₀ ≤ G.optMakespan * s at hopt_i
+        have : G.load A jstar ≤ G.optMakespan := by nlinarith
+        nlinarith [G.optMakespan_nonneg]
+      · rw [mem_singleton.mp hopt_t] at hopt_i
+        change G.weight i₀ ≤ G.optMakespan * t at hopt_i
+        by_cases hratio : t ≤ φ * s
+        · nlinarith [G.optMakespan_nonneg]
+        · have h2 : s + t ≤ φ * t := le_of_mul_le_mul_left (a := φ) (by nlinarith) (by linarith)
+          nlinarith [G.optMakespan_nonneg]
 
 /-- **Golden-ratio tightness witness** ([Vocking2007], Exercise 20.3(a), p. 542): two jobs of
 weights `1` and `φ = (1 + √5) / 2` on two machines of speeds `1` and `φ`. -/
@@ -452,13 +367,13 @@ weights `1` and `φ = (1 + √5) / 2` on two machines of speeds `1` and `φ`. -/
   weight := ![1, (1 + √5) / 2]
   speed := ![1, (1 + √5) / 2]
   weight_nonneg i := by
-    rcases (eq_or_ne i 0).imp_right (Fin.eq_one_of_ne_zero _) with rfl | rfl
-    · simp only [Matrix.cons_val_zero]; exact zero_le_one
-    · simp only [Matrix.cons_val_one, Matrix.cons_val_fin_one]; positivity
+    fin_cases i
+    · exact zero_le_one
+    · change 0 ≤ (1 + √5) / 2; positivity
   speed_pos j := by
-    rcases (eq_or_ne j 0).imp_right (Fin.eq_one_of_ne_zero _) with rfl | rfl
-    · simp only [Matrix.cons_val_zero]; exact zero_lt_one
-    · simp only [Matrix.cons_val_one, Matrix.cons_val_fin_one]; positivity
+    fin_cases j
+    · exact zero_lt_one
+    · change 0 < (1 + √5) / 2; positivity
 
 /-- The worst-case pure Nash equilibrium on `goldenRatioTight`: the heavy job (`1`) sits on the
 slow machine (`0`), and the light job (`0`) sits on the fast machine (`1`). -/
@@ -476,30 +391,24 @@ theorem isPureNash_goldenRatioTightNE :
   have hsq5 : (√5 : ℝ) ^ 2 = 5 := Real.sq_sqrt (by norm_num)
   have hφ_pos : (0 : ℝ) < (1 + √5) / 2 := by positivity
   obtain ⟨hload0, hload1⟩ := load_goldenRatioTightNE
-  have hne0 : goldenRatioTightNE 0 = 1 := rfl
-  have hne1 : goldenRatioTightNE 1 = 0 := rfl
-  rw [goldenRatioTight.isPureNash_iff]
-  intro i k hk
-  rcases (eq_or_ne i 0).imp_right (Fin.eq_one_of_ne_zero _) with rfl | rfl <;>
-    rcases (eq_or_ne k 0).imp_right (Fin.eq_one_of_ne_zero _) with rfl | rfl
-  · rw [hne0, hload1, hload0]
+  refine (goldenRatioTight.isPureNash_iff _).mpr fun i k hk => ?_
+  fin_cases i <;> fin_cases k <;>
+    simp only [Fin.zero_eta, Fin.mk_one, Fin.isValue] at hk ⊢ <;>
+    try exact absurd rfl hk
+  · rw [show goldenRatioTightNE 0 = 1 from rfl, hload1, hload0]
     simp only [goldenRatioTight, Matrix.cons_val_zero, div_one, div_le_iff₀ hφ_pos]
     nlinarith [Real.sqrt_nonneg 5]
-  · exact absurd rfl hk
-  · exact absurd rfl hk
-  · rw [hne1, hload0, hload1]
+  · rw [show goldenRatioTightNE 1 = 0 from rfl, hload0, hload1]
     simp only [goldenRatioTight, Matrix.cons_val_one, Matrix.cons_val_fin_one, div_self hφ_pos.ne',
       ← sub_le_iff_le_add, le_div_iff₀ hφ_pos]
-    nlinarith [hsq5]
+    nlinarith
 
 theorem optMakespan_goldenRatioTight : goldenRatioTight.optMakespan = 1 := by
   have hφ_pos : (0 : ℝ) < (1 + √5) / 2 := by positivity
-  have hload_id : ∀ j : Fin 2, goldenRatioTight.load id j = 1 := fun j => by
-    rw [LoadBalancingGame.load_eq_sum_div, sum_filter, Fin.sum_univ_two]
-    fin_cases j <;> simp [goldenRatioTight, div_self hφ_pos.ne']
-  refine le_antisymm
-    ((goldenRatioTight.optMakespan_le id).trans
-      ((goldenRatioTight.makespan_le_iff id).mpr fun j => (hload_id j).le)) ?_
+  refine le_antisymm ((goldenRatioTight.optMakespan_le id).trans
+    ((goldenRatioTight.makespan_le_iff id).mpr fun j => by
+      rw [LoadBalancingGame.load_eq_sum_div, sum_filter, Fin.sum_univ_two]
+      fin_cases j <;> simp [goldenRatioTight, div_self hφ_pos.ne'])) ?_
   have hvol := goldenRatioTight.sum_weight_le_sum_speed_mul_optMakespan
   rw [Fin.sum_univ_two, Fin.sum_univ_two] at hvol
   change 1 + (1 + √5) / 2 ≤ (1 + (1 + √5) / 2) * goldenRatioTight.optMakespan at hvol
@@ -508,16 +417,14 @@ theorem optMakespan_goldenRatioTight : goldenRatioTight.optMakespan = 1 := by
 theorem makespan_goldenRatioTightNE :
     goldenRatioTight.makespan goldenRatioTightNE =
       ((1 + √5) / 2) * goldenRatioTight.optMakespan := by
-  have hφ_pos : (0 : ℝ) < (1 + √5) / 2 := by positivity
-  have h15 : (1 : ℝ) ≤ √5 := Real.one_le_sqrt.mpr (by norm_num)
   obtain ⟨hload0, hload1⟩ := load_goldenRatioTightNE
   rw [optMakespan_goldenRatioTight, mul_one]
-  refine le_antisymm ((goldenRatioTight.makespan_le_iff _).mpr fun j => ?_)
+  refine le_antisymm ((goldenRatioTight.makespan_le_iff _).mpr fun j => by
+    fin_cases j <;> simp only [Fin.zero_eta, Fin.mk_one, Fin.isValue, hload0, hload1]
+    · exact le_rfl
+    · rw [div_le_iff₀ (by positivity)]
+      nlinarith [Real.one_le_sqrt.mpr (by norm_num : (1 : ℝ) ≤ 5)])
     (hload0 ▸ goldenRatioTight.load_le_makespan goldenRatioTightNE 0)
-  rcases (eq_or_ne j 0).imp_right (Fin.eq_one_of_ne_zero _) with rfl | rfl
-  · exact hload0.le
-  · rw [hload1, div_le_iff₀ hφ_pos]
-    nlinarith
 
 end TwoRelatedGoldenRatio
 
@@ -532,10 +439,9 @@ private theorem sum_speed_mul_load_eq_sum_weight (G : LoadBalancingGame ι M) (A
   simp_rw [G.speed_mul_load]
   rw [← sum_fiberwise_of_maps_to (s := univ.filter fun i => A i ∈ S)
     (t := S) (g := A) (fun i hi => (mem_filter.mp hi).2)]
-  refine sum_congr rfl fun j hj => sum_congr ?_ fun _ _ => rfl
-  ext i
-  simp only [mem_filter, mem_univ, true_and]
-  exact ⟨fun h => ⟨h ▸ hj, h⟩, fun h => h.2⟩
+  exact sum_congr rfl fun j hj => sum_congr (Finset.ext fun i => by
+    simpa only [mem_filter, mem_univ, true_and] using ⟨fun h => ⟨h ▸ hj, h⟩, And.right⟩)
+    fun _ _ => rfl
 
 /-- Weight of jobs assigned by an optimal schedule `Aopt` to a subset `S` of machines is at most
 `optMakespan * ∑_{j ∈ S} speed j`. -/
@@ -561,31 +467,20 @@ theorem card_speedPrefix_step_of_sum_speed_le (G : LoadBalancingGame ι M) (L : 
   · have hsub : P (k + 1) ⊆ P k := fun j hj => (hP k j).mpr fun j' hj' => by
       have := (hP (k + 1) j).mp hj j' hj'
       cast_linarith
-    have hsum := hspeed_sum hne
     obtain ⟨jmin, hjmin, hmin⟩ := exists_min_image (P (k + 1)) G.speed hne
-    set smin : ℝ := G.speed jmin
-    have hsmin_pos : 0 < smin := G.speed_pos jmin
-    have hsdiff_lt : ∀ j ∈ P k \ P (k + 1), G.speed j ≤ smin := fun j hj => by
-      by_contra! hgt
-      exact (mem_sdiff.mp hj).2 ((hP (k + 1) j).mpr fun j' hj' =>
-        (hP (k + 1) jmin).mp hjmin j' (hgt.le.trans hj'))
-    have hsplit_sum : ∑ j ∈ P k, G.speed j =
-        (∑ j ∈ P (k + 1), G.speed j) + (∑ j ∈ P k \ P (k + 1), G.speed j) := by
-      rw [← sum_union disjoint_sdiff, union_sdiff_of_subset hsub]
-    have hlhs : (#(P (k + 1)) : ℝ) * smin ≤ ∑ j ∈ P (k + 1), G.speed j :=
-      calc (#(P (k + 1)) : ℝ) * smin = ∑ _j ∈ P (k + 1), smin := by simp
-        _ ≤ ∑ j ∈ P (k + 1), G.speed j := sum_le_sum fun j hj => hmin j hj
-    have hrhs : ∑ j ∈ P k \ P (k + 1), G.speed j ≤ (#(P k \ P (k + 1)) : ℝ) * smin :=
-      calc ∑ j ∈ P k \ P (k + 1), G.speed j
-          ≤ ∑ _j ∈ P k \ P (k + 1), smin := sum_le_sum fun j hj => hsdiff_lt j hj
-        _ = (#(P k \ P (k + 1)) : ℝ) * smin := by simp
+    have hsum := hspeed_sum hne
+    rw [← union_sdiff_of_subset hsub, sum_union disjoint_sdiff] at hsum
+    have hlhs : (#(P (k + 1)) : ℝ) * G.speed jmin ≤ ∑ j ∈ P (k + 1), G.speed j := by
+      simpa only [sum_const, nsmul_eq_mul] using sum_le_sum hmin
+    have hrhs : ∑ j ∈ P k \ P (k + 1), G.speed j ≤ (#(P k \ P (k + 1)) : ℝ) * G.speed jmin := by
+      simpa only [sum_const, nsmul_eq_mul] using sum_le_sum fun j hj => by_contra fun hgt =>
+        (mem_sdiff.mp hj).2 ((hP (k + 1) j).mpr fun j' hj' =>
+          (hP (k + 1) jmin).mp hjmin j' ((lt_of_not_ge hgt).le.trans hj'))
     have hnat : k * #(P (k + 1)) ≤ #(P k \ P (k + 1)) := by
-      rw [hsplit_sum] at hsum
-      exact_mod_cast (by cast_nlinarith :
+      exact_mod_cast (by cast_nlinarith [G.speed_pos jmin] :
         (k : ℝ) * (#(P (k + 1)) : ℝ) ≤ (#(P k \ P (k + 1)) : ℝ))
     rw [card_sdiff_of_subset hsub] at hnat
-    rw [Nat.succ_mul]
-    linarith [Nat.sub_add_cancel (card_le_card hsub)]
+    linarith [Nat.succ_mul k #(P (k + 1)), Nat.sub_add_cancel (card_le_card hsub)]
   · simp [not_nonempty_iff_eq_empty.mp hne]
 
 omit [Fintype ι] [DecidableEq ι] [DecidableEq M] [Nonempty M] in
@@ -594,25 +489,23 @@ omit [Fintype ι] [DecidableEq ι] [DecidableEq M] [Nonempty M] in
 theorem factorial_le_card_of_prefix_step (P : ℕ → Finset M)
     (hrec_step : ∀ k : ℕ, (k + 1) * #(P (k + 1)) ≤ #(P k)) {c : ℕ} (hPc : 1 ≤ #(P c)) :
     c.factorial ≤ Fintype.card M := by
-  have hstep : ∀ d ≤ c, (∏ r ∈ range d, (c - r)) * #(P c) ≤ #(P (c - d)) := by
-    intro d
-    induction d with
-    | zero => intro _; simp
-    | succ d ih =>
-      intro hd
-      rw [prod_range_succ, mul_right_comm, mul_comm _ (c - d)]
-      have hcd : c - (d + 1) + 1 = c - d := by omega
-      calc (c - d) * ((∏ r ∈ range d, (c - r)) * #(P c))
-          ≤ (c - d) * #(P (c - d)) := Nat.mul_le_mul_left _ (ih (by omega))
-        _ ≤ #(P (c - (d + 1))) := hcd ▸ hrec_step (c - (d + 1))
-  have hprod_eq : ∏ r ∈ range c, (c - r) = c.factorial := by
-    rw [Nat.factorial_eq_prod_range_add_one, ← Finset.prod_range_reflect (fun r => r + 1) c]
-    exact prod_congr rfl fun r hr => by rw [mem_range] at hr; omega
-  calc c.factorial = (∏ r ∈ range c, (c - r)) * 1 := by rw [hprod_eq, mul_one]
-    _ ≤ (∏ r ∈ range c, (c - r)) * #(P c) := Nat.mul_le_mul_left _ hPc
-    _ ≤ #(P (c - c)) := hstep c le_rfl
-    _ = #(P 0) := by rw [Nat.sub_self]
-    _ ≤ Fintype.card M := card_le_univ _
+  suffices ∀ d ≤ c, (c.factorial / (c - d).factorial) * #(P c) ≤ #(P (c - d)) by
+    have h := this c le_rfl
+    rw [Nat.sub_self, Nat.factorial_zero, Nat.div_one] at h
+    exact (Nat.le_mul_of_pos_right _ hPc).trans (h.trans (card_le_univ _))
+  intro d
+  induction d with
+  | zero => intro _; rw [Nat.sub_zero, Nat.div_self c.factorial_pos, one_mul]
+  | succ d ih =>
+    intro hd
+    have hcd : c - (d + 1) + 1 = c - d := by omega
+    obtain ⟨q, hq⟩ := Nat.factorial_dvd_factorial (show c - d ≤ c by omega)
+    have hfac : c.factorial / (c - (d + 1)).factorial =
+        (c - d) * (c.factorial / (c - d).factorial) := by
+      rw [hq, Nat.mul_div_cancel_left _ (Nat.factorial_pos _), ← hcd, Nat.factorial_succ,
+        mul_right_comm, Nat.mul_div_cancel _ (Nat.factorial_pos _), hcd]
+    rw [hfac, mul_assoc]
+    exact (Nat.mul_le_mul_left _ (ih (by omega))).trans (hcd ▸ hrec_step (c - (d + 1)))
 
 /-- The **speed-sorted prefix** `L_k` of machines all of whose at-least-as-fast peers have load at
 least `k * optMakespan` under `A` ([CzumajVocking2002]; [Vocking2007]). -/
@@ -664,23 +557,23 @@ theorem card_speedPrefix_ge (G : LoadBalancingGame ι M) {A : ι → M}
   classical
   refine G.card_speedPrefix_step_of_sum_speed_le (G.load A) (G.speedPrefix A)
     (fun r j => by simp only [speedPrefix, mem_filter, mem_univ, true_and])
-    G.optMakespan_nonneg k fun _ => ?_
-  obtain ⟨Aopt, hAopt⟩ := G.exists_makespan_eq_optMakespan
-  have h1 : ((k + 1 : ℕ) : ℝ) * G.optMakespan * ∑ j ∈ G.speedPrefix A (k + 1), G.speed j ≤
-      ∑ j ∈ G.speedPrefix A (k + 1), G.speed j * G.load A j := by
-    rw [mul_sum]
-    exact sum_le_sum fun j hj => by
-      nlinarith [(G.speed_pos j).le, G.mul_optMakespan_le_load_of_mem_speedPrefix A (k + 1) hj]
-  have h3 : ∑ i with A i ∈ G.speedPrefix A (k + 1), G.weight i ≤
-      ∑ i with Aopt i ∈ G.speedPrefix A k, G.weight i :=
-    sum_le_sum_of_subset_of_nonneg (fun i hi => by
-      simp only [mem_filter, mem_univ, true_and] at hi ⊢
-      exact G.mem_speedPrefix_of_load_ge hA hAopt
-        (G.mul_optMakespan_le_load_of_mem_speedPrefix A (k + 1) hi))
-      fun i _ _ => G.weight_nonneg i
-  rw [G.sum_speed_mul_load_eq_sum_weight] at h1
-  have h4 := G.sum_weight_Aopt_mem_le hAopt (G.speedPrefix A k)
-  exact le_of_mul_le_mul_left (by linarith) hopt
+    G.optMakespan_nonneg k fun _ => G.exists_makespan_eq_optMakespan.elim fun Aopt hAopt =>
+      le_of_mul_le_mul_left (a := G.optMakespan) (calc
+        G.optMakespan * (((k + 1 : ℕ) : ℝ) * ∑ j ∈ G.speedPrefix A (k + 1), G.speed j)
+            ≤ ∑ j ∈ G.speedPrefix A (k + 1), G.speed j * G.load A j := by
+              rw [← mul_assoc, mul_sum]
+              exact sum_le_sum fun j hj => by
+                nlinarith [(G.speed_pos j).le,
+                  G.mul_optMakespan_le_load_of_mem_speedPrefix A (k + 1) hj]
+          _ ≤ ∑ i with Aopt i ∈ G.speedPrefix A k, G.weight i := by
+              rw [G.sum_speed_mul_load_eq_sum_weight]
+              exact sum_le_sum_of_subset_of_nonneg (fun i hi => by
+                simp only [mem_filter, mem_univ, true_and] at hi ⊢
+                exact G.mem_speedPrefix_of_load_ge hA hAopt
+                  (G.mul_optMakespan_le_load_of_mem_speedPrefix A (k + 1) hi))
+                fun i _ _ => G.weight_nonneg i
+          _ ≤ G.optMakespan * ∑ j ∈ G.speedPrefix A k, G.speed j :=
+              G.sum_weight_Aopt_mem_le hAopt (G.speedPrefix A k)) hopt
 
 /-- **Factorial pure PoA bound for uniformly related machines** ([CzumajVocking2002];
 [Vocking2007]): if `A` is a pure Nash equilibrium with `0 < optMakespan` and
@@ -693,23 +586,20 @@ theorem factorial_le_card_of_makespan_ge (G : LoadBalancingGame ι M) {A : ι �
   classical
   obtain ⟨Aopt, hAopt⟩ := G.exists_makespan_eq_optMakespan
   obtain ⟨jstar, hjstar⟩ := G.exists_load_eq_makespan A
-  have hpos_load : 0 < G.load A jstar :=
-    lt_of_lt_of_le (mul_pos (Nat.cast_pos.mpr (Nat.succ_pos c)) hopt) (hjstar ▸ hge)
   obtain ⟨i₀, hi₀⟩ : ∃ i₀ : ι, A i₀ = jstar := by
     by_contra! hnone
-    simp [G.load_eq_sum_div, filter_false_of_mem fun i _ => hnone i] at hpos_load
+    have h0 : G.load A jstar = 0 := by
+      simp [G.load_eq_sum_div, filter_false_of_mem fun i _ => hnone i]
+    nlinarith [show (0 : ℝ) < ((c + 1 : ℕ) : ℝ) by positivity, hjstar ▸ hge]
   exact factorial_le_card_of_prefix_step (G.speedPrefix A) (G.card_speedPrefix_ge hA hopt)
     (card_pos.mpr ⟨Aopt i₀, G.mem_speedPrefix_of_load_ge hA hAopt (by rwa [hi₀, hjstar])⟩)
 
 private theorem pow_le_factorial_two_mul (r : ℕ) : r ^ r ≤ (2 * r).factorial := by
   rw [Nat.factorial_eq_prod_range_add_one, two_mul, prod_range_add]
-  have h1 : 1 ≤ ∏ i ∈ range r, (i + 1) :=
-    Finset.one_le_prod fun i _ => Nat.succ_pos i
-  have h2 : r ^ r ≤ ∏ i ∈ range r, (r + i + 1) := by
-    calc r ^ r = ∏ _i ∈ range r, r := by simp
-      _ ≤ ∏ i ∈ range r, (r + i + 1) := Finset.prod_le_prod fun i _ => by omega
-  calc r ^ r = 1 * r ^ r := (one_mul _).symm
-    _ ≤ (∏ i ∈ range r, (i + 1)) * (∏ i ∈ range r, (r + i + 1)) := Nat.mul_le_mul h1 h2
+  refine (Nat.le_mul_of_pos_left (r ^ r)
+    (Finset.prod_pos (s := range r) fun i _ => Nat.succ_pos i)).trans ?_
+  rw [show r ^ r = ∏ _i ∈ range r, r by simp]
+  exact Nat.mul_le_mul_left _ (Finset.prod_le_prod fun i _ => by omega)
 
 /-- If `m ≥ 3`, `0 < opt`, `0 ≤ val`, and every integer `c` with `(c + 1) * opt ≤ val` satisfies
 `c! ≤ m`, then `val ≤ (4 * log m / log (log m) + 3) * opt`. Shared between the uniformly related
@@ -718,41 +608,33 @@ theorem le_log_div_log_log_add_three_mul_of_factorial_le {m : ℕ} (hm : 3 ≤ m
     (hopt : 0 < opt) (hval : 0 ≤ val)
     (hfac : ∀ c : ℕ, ((c + 1 : ℕ) : ℝ) * opt ≤ val → c.factorial ≤ m) :
     val ≤ (4 * Real.log (m : ℝ) / Real.log (Real.log (m : ℝ)) + 3) * opt := by
-  have hlogm_gt1 : 1 < Real.log (m : ℝ) :=
-    Cslib.ForMathlib.Real.one_lt_log_of_three_le (by exact_mod_cast hm)
-  have hloglog_pos : 0 < Real.log (Real.log (m : ℝ)) := Real.log_pos hlogm_gt1
-  have hratio_pos : 0 < 4 * Real.log (m : ℝ) / Real.log (Real.log (m : ℝ)) := by positivity
+  set x : ℝ := Real.log (m : ℝ)
+  have hx_gt1 : 1 < x := Cslib.ForMathlib.Real.one_lt_log_of_three_le (by exact_mod_cast hm)
+  have hlogx_pos : 0 < Real.log x := Real.log_pos hx_gt1
   by_cases hsmall : val ≤ 2 * opt
-  · nlinarith
+  · nlinarith [show 0 < 4 * x / Real.log x by positivity]
   · set q : ℕ := ⌊val / opt⌋₊
     have hq_ge2 : 2 ≤ q := (Nat.le_floor_iff (div_nonneg hval hopt.le)).mpr
       ((le_div_iff₀ hopt).mpr (by cast_linarith))
-    set c : ℕ := q - 1
-    have hge : ((c + 1 : ℕ) : ℝ) * opt ≤ val :=
-      Nat.sub_add_cancel (one_le_two.trans hq_ge2) ▸
-        (le_div_iff₀ hopt).mp (Nat.floor_le (div_nonneg hval hopt.le))
-    set r : ℕ := c / 2
-    have hpow : r ^ r ≤ m :=
-      (pow_le_factorial_two_mul r).trans ((Nat.factorial_le (by omega)).trans (hfac c hge))
-    have hr_lt : (r : ℝ) < 2 * Real.log (m : ℝ) / Real.log (Real.log (m : ℝ)) := by
+    set r : ℕ := (q - 1) / 2
+    have hpow : r ^ r ≤ m := (pow_le_factorial_two_mul r).trans <|
+      (Nat.factorial_le (by omega)).trans <| hfac (q - 1) <| by
+        rw [Nat.sub_add_cancel (by omega)]
+        exact (le_div_iff₀ hopt).mp (Nat.floor_le (div_nonneg hval hopt.le))
+    have hr_lt : (r : ℝ) < 2 * x / Real.log x := by
       by_contra! hge_r
-      set x : ℝ := Real.log (m : ℝ)
-      have hx_pos : 0 < x := zero_lt_one.trans hlogm_gt1
-      have hlogx_lt : Real.log x < 2 * √x := by
-        linarith [Real.log_le_sub_one_of_pos (Real.sqrt_pos.mpr hx_pos), Real.log_sqrt hx_pos.le]
-      have hsqrt_lt : √x < 2 * x / Real.log x := (lt_div_iff₀ hloglog_pos).mpr <| by
-        nlinarith [Real.mul_self_sqrt hx_pos.le, Real.sqrt_pos.mpr hx_pos]
-      have hr_gt_sqrt : √x < (r : ℝ) := hsqrt_lt.trans_le hge_r
-      have hsqrt_gt1 : 1 < √x := Real.sqrt_one ▸ Real.sqrt_lt_sqrt (by norm_num) hlogm_gt1
-      have hr_pos : (0 : ℝ) < r := by linarith
-      have hlogr_gt : Real.log x / 2 < Real.log (r : ℝ) := by real_log [hr_gt_sqrt]
-      have hmul_gt : x < (r : ℝ) * Real.log (r : ℝ) := by
-        have h1 : (2 * x / Real.log x) * (Real.log x / 2) = x := by field_simp [hloglog_pos.ne']
-        linarith [mul_le_mul_of_nonneg_right hge_r (half_pos hloglog_pos).le,
-          mul_lt_mul_of_pos_left hlogr_gt hr_pos]
+      have hsqrt_lt : √x < (r : ℝ) := ((lt_div_iff₀ hlogx_pos).mpr <| by
+        have hlogx_lt : Real.log x < 2 * √x := by
+          linarith [Real.log_le_sub_one_of_pos (Real.sqrt_pos.mpr (by linarith : 0 < x)),
+            Real.log_sqrt (by linarith : 0 ≤ x)]
+        nlinarith [Real.mul_self_sqrt (by linarith : 0 ≤ x),
+          Real.sqrt_pos.mpr (by linarith : 0 < x)]).trans_le hge_r
+      have hr_pos : (0 : ℝ) < r := (Real.sqrt_pos.mpr (by linarith)).trans hsqrt_lt
+      have h1 : (2 * x / Real.log x) * (Real.log x / 2) = x := by field_simp [hlogx_pos.ne']
       have hlog_pow : (r : ℝ) * Real.log (r : ℝ) ≤ x :=
         Real.log_pow (r : ℝ) r ▸ Real.log_le_log (pow_pos hr_pos r) (by exact_mod_cast hpow)
-      linarith
+      linarith [mul_le_mul_of_nonneg_right hge_r (half_pos hlogx_pos).le,
+        mul_lt_mul_of_pos_left (by real_log [hsqrt_lt] : Real.log x / 2 < Real.log (r : ℝ)) hr_pos]
     have hval_lt : val < ((q : ℝ) + 1) * opt := (div_lt_iff₀ hopt).mp (Nat.lt_floor_add_one _)
     rw [mul_div_assoc] at hr_lt ⊢
     cast_nlinarith [show q ≤ 2 * r + 2 by omega]
@@ -786,30 +668,24 @@ theorem exists_isPureNash_makespan_eq_mul_optMakespan {K : ℝ} (hK : 1 ≤ K) :
     ∃ (U : UnrelatedLoadBalancingGame (Fin 2) (Fin 2)) (A : Fin 2 → Fin 2),
       U.toCostGame.IsPureNash A ∧ U.makespan A = K * U.optMakespan ∧ U.optMakespan = 1 := by
   let U : UnrelatedLoadBalancingGame (Fin 2) (Fin 2) :=
-    { procTime := fun i j => if i = j then K else 1
-      procTime_nonneg := fun i j => by split_ifs <;> linarith }
-  let A : Fin 2 → Fin 2 := id
-  let Aopt : Fin 2 → Fin 2 := ![1, 0]
-  have hloadA : ∀ j : Fin 2, U.load A j = K := fun j => by
+    ⟨fun i j => if i = j then K else 1, fun i j => by split_ifs <;> linarith⟩
+  have hloadA (j : Fin 2) : U.load id j = K := by
     rw [load, sum_filter, Fin.sum_univ_two]
-    fin_cases j <;> simp [U, A]
-  have hloadOpt : ∀ j : Fin 2, U.load Aopt j = 1 := fun j => by
-    rw [load, sum_filter, Fin.sum_univ_two]
-    fin_cases j <;> simp [U, Aopt]
-  have hNE : U.toCostGame.IsPureNash A := (U.isPureNash_iff A).mpr fun i k hk => by
-    simp only [U, A, id_eq] at hk ⊢
-    rw [hloadA, hloadA, ite_eq_right hk.symm]
-    linarith
-  have hmsA : U.makespan A = K := le_antisymm ((U.makespan_le_iff A).mpr fun j => (hloadA j).le)
-    (hloadA 0 ▸ U.load_le_makespan A 0)
-  have hopt : U.optMakespan = 1 := le_antisymm
-    ((U.optMakespan_le Aopt).trans ((U.makespan_le_iff Aopt).mpr fun j => (hloadOpt j).le)) <| by
-      obtain ⟨B, hB⟩ := U.exists_makespan_eq_optMakespan
-      have hge1 : 1 ≤ U.procTime 0 (B 0) := by
-        simp only [U]
-        split_ifs <;> linarith
-      exact hge1.trans ((U.procTime_le_load B 0).trans ((U.load_le_makespan B (B 0)).trans_eq hB))
-  exact ⟨U, A, hNE, by rw [hmsA, hopt, mul_one], hopt⟩
+    fin_cases j <;> simp [U]
+  have hopt : U.optMakespan = 1 := le_antisymm ((U.optMakespan_le ![1, 0]).trans
+    ((U.makespan_le_iff ![1, 0]).mpr fun j => by
+      rw [load, sum_filter, Fin.sum_univ_two]
+      fin_cases j <;> simp [U])) <|
+    U.exists_makespan_eq_optMakespan.elim fun B hB =>
+      (show 1 ≤ U.procTime 0 (B 0) by simp only [U]; split_ifs <;> linarith).trans
+        ((U.procTime_le_load B 0).trans ((U.load_le_makespan B (B 0)).trans_eq hB))
+  refine ⟨U, id, (U.isPureNash_iff id).mpr fun i k hk => ?_, by
+    rw [hopt, mul_one]
+    exact le_antisymm ((U.makespan_le_iff id).mpr fun j => (hloadA j).le)
+      (hloadA 0 ▸ U.load_le_makespan id 0), hopt⟩
+  simp only [U, id_eq] at hk ⊢
+  rw [hloadA, hloadA, ite_eq_right hk.symm]
+  linarith
 
 end UnrelatedLoadBalancingGame
 

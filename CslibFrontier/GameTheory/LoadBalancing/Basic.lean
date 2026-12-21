@@ -14,7 +14,6 @@ public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Data.Fintype.Pi
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import Mathlib.Algebra.BigOperators.Field
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -131,16 +130,13 @@ theorem load_update_other [DecidableEq ι] (A : ι → M) (i : ι) {k j : M}
 machine's load by unilaterally moving to another machine. -/
 theorem isPureNash_iff [DecidableEq ι] (A : ι → M) :
     U.toCostGame.IsPureNash A ↔
-      ∀ i k, k ≠ A i → U.load A (A i) ≤ U.load A k + U.procTime i k := by
-  constructor
-  · intro h i k hk
-    have hi := h i k
-    simpa only [toCostGame, Function.update_self, U.load_update_of_ne A i hk] using hi
-  · intro h i k
-    by_cases hk : k = A i
-    · subst hk
-      simp [toCostGame]
-    · simpa only [toCostGame, Function.update_self, U.load_update_of_ne A i hk] using h i k hk
+      ∀ i k, k ≠ A i → U.load A (A i) ≤ U.load A k + U.procTime i k :=
+  ⟨fun h i k hk => by
+    simpa only [toCostGame, Function.update_self, U.load_update_of_ne A i hk] using h i k,
+   fun h i k => by
+    rcases eq_or_ne k (A i) with rfl | hk
+    · simp [toCostGame]
+    · simpa only [toCostGame, Function.update_self, U.load_update_of_ne A i hk] using h i k hk⟩
 
 section Makespan
 
@@ -164,24 +160,20 @@ theorem makespan_le_iff (A : ι → M) {B : ℝ} : U.makespan A ≤ B ↔ ∀ j,
   simp [makespan]
 
 theorem makespan_nonneg (A : ι → M) : 0 ≤ U.makespan A :=
-  let ⟨j⟩ := ‹Nonempty M›
-  (U.load_nonneg A j).trans (U.load_le_makespan A j)
+  Nonempty.elim ‹_› fun j => (U.load_nonneg A j).trans (U.load_le_makespan A j)
 
 theorem exists_load_eq_makespan (A : ι → M) : ∃ j : M, U.load A j = U.makespan A :=
-  let ⟨j, _, hj⟩ := exists_mem_eq_sup' (univ_nonempty (α := M)) (U.load A)
-  ⟨j, hj.symm⟩
+  (exists_mem_eq_sup' (univ_nonempty (α := M)) (U.load A)).imp fun _ h => h.2.symm
 
 theorem optMakespan_le [DecidableEq ι] (A : ι → M) : U.optMakespan ≤ U.makespan A :=
   inf'_le _ (mem_univ A)
 
 theorem exists_makespan_eq_optMakespan [DecidableEq ι] :
     ∃ A : ι → M, U.makespan A = U.optMakespan :=
-  let ⟨A, _, hA⟩ := exists_mem_eq_inf' (univ_nonempty (α := ι → M)) U.makespan
-  ⟨A, hA.symm⟩
+  (exists_mem_eq_inf' (univ_nonempty (α := ι → M)) U.makespan).imp fun _ h => h.2.symm
 
 theorem optMakespan_nonneg [DecidableEq ι] : 0 ≤ U.optMakespan :=
-  let ⟨A, hA⟩ := U.exists_makespan_eq_optMakespan
-  hA ▸ U.makespan_nonneg A
+  U.exists_makespan_eq_optMakespan.elim fun A hA => hA ▸ U.makespan_nonneg A
 
 end Makespan
 
@@ -264,9 +256,7 @@ theorem sum_speed_mul_load [Fintype M] (A : ι → M) :
 /-- On identical machines, the machine loads sum to the total job weight. -/
 theorem IsIdentical.sum_load [Fintype M] {G : LoadBalancingGame ι M} (hId : G.IsIdentical)
     (A : ι → M) : ∑ j, G.load A j = ∑ i, G.weight i := by
-  have h := G.sum_speed_mul_load A
-  simp_rw [hId _, one_mul] at h
-  exact h
+  simpa only [hId _, one_mul] using G.sum_speed_mul_load A
 
 theorem load_update_of_ne [DecidableEq ι] (A : ι → M) (i : ι) {k : M} (hk : k ≠ A i) :
     G.load (Function.update A i k) k = G.load A k + G.weight i / G.speed k :=
@@ -293,11 +283,10 @@ theorem isPureNash_iff [DecidableEq ι] (A : ι → M) :
 `load A (A i) ≤ load A k + weight i / speed k`. -/
 theorem isPureNash_load_le [DecidableEq ι] {G : LoadBalancingGame ι M} {A : ι → M}
     (hA : G.toCostGame.IsPureNash A) (i : ι) (k : M) :
-    G.load A (A i) ≤ G.load A k + G.weight i / G.speed k := by
-  by_cases hk : k = A i
-  · subst hk
-    linarith [div_nonneg (G.weight_nonneg i) (G.speed_pos (A i)).le]
-  · exact (G.isPureNash_iff A).mp hA i k hk
+    G.load A (A i) ≤ G.load A k + G.weight i / G.speed k :=
+  (eq_or_ne k (A i)).elim
+    (fun hk => hk ▸ le_add_of_nonneg_right (div_nonneg (G.weight_nonneg i) (G.speed_pos _).le))
+    ((G.isPureNash_iff A).mp hA i k)
 
 section Makespan
 
@@ -344,16 +333,14 @@ theorem sum_weight_le_sum_speed_mul_makespan (A : ι → M) :
 /-- Volume lower bound against the optimum: `∑ i, weight i ≤ (∑ j, speed j) * optMakespan`. -/
 theorem sum_weight_le_sum_speed_mul_optMakespan [DecidableEq ι] :
     ∑ i, G.weight i ≤ (∑ j, G.speed j) * G.optMakespan :=
-  let ⟨A, hA⟩ := G.exists_makespan_eq_optMakespan
-  hA ▸ G.sum_weight_le_sum_speed_mul_makespan A
+  G.exists_makespan_eq_optMakespan.elim fun A hA => hA ▸ G.sum_weight_le_sum_speed_mul_makespan A
 
 /-- On identical machines, total job weight is at most `|M| * optMakespan`. -/
 theorem IsIdentical.sum_weight_le_card_mul_optMakespan [DecidableEq ι]
     {G : LoadBalancingGame ι M} (hId : G.IsIdentical) :
     ∑ i, G.weight i ≤ (Fintype.card M : ℝ) * G.optMakespan := by
-  have h := G.sum_weight_le_sum_speed_mul_optMakespan
-  simp_rw [hId _, sum_const, card_univ, nsmul_eq_mul, mul_one] at h
-  exact h
+  simpa only [hId _, sum_const, card_univ, nsmul_eq_mul, mul_one] using
+    G.sum_weight_le_sum_speed_mul_optMakespan
 
 /-- Single-job lower bound: `weight i / speed (A i) ≤ makespan A`. -/
 theorem weight_div_speed_le_makespan (A : ι → M) (i : ι) :
@@ -362,20 +349,17 @@ theorem weight_div_speed_le_makespan (A : ι → M) (i : ι) :
 
 /-- On identical machines, every job's weight is at most `optMakespan`. -/
 theorem IsIdentical.weight_le_optMakespan [DecidableEq ι] {G : LoadBalancingGame ι M}
-    (hId : G.IsIdentical) (i : ι) : G.weight i ≤ G.optMakespan := by
-  obtain ⟨A, hA⟩ := G.exists_makespan_eq_optMakespan
-  rw [← hA]
-  have h := G.weight_div_speed_le_makespan A i
-  rw [hId (A i), div_one] at h
-  exact h
+    (hId : G.IsIdentical) (i : ι) : G.weight i ≤ G.optMakespan :=
+  G.exists_makespan_eq_optMakespan.elim fun A hA => by
+    rw [← div_one (G.weight i), ← hId (A i), ← hA]
+    exact G.weight_div_speed_le_makespan A i
 
 /-- When `optMakespan = 0`, every job has weight `0`. -/
 theorem weight_eq_zero_of_optMakespan_eq_zero [DecidableEq ι] (hopt0 : G.optMakespan = 0)
-    (i : ι) : G.weight i = 0 := by
-  have hsum := G.sum_weight_le_sum_speed_mul_optMakespan
-  rw [hopt0, mul_zero] at hsum
-  exact (sum_eq_zero_iff_of_nonneg fun k _ => G.weight_nonneg k).mp
-    (le_antisymm hsum (sum_nonneg fun r _ => G.weight_nonneg r)) i (mem_univ i)
+    (i : ι) : G.weight i = 0 :=
+  (sum_eq_zero_iff_of_nonneg fun k _ => G.weight_nonneg k).mp
+    (le_antisymm (by simpa only [hopt0, mul_zero] using G.sum_weight_le_sum_speed_mul_optMakespan)
+      (sum_nonneg fun r _ => G.weight_nonneg r)) i (mem_univ i)
 
 /-- When some job `i` has strictly positive weight, `0 < optMakespan`. -/
 theorem optMakespan_pos_of_weight_pos [DecidableEq ι] {i : ι} (hi : 0 < G.weight i) :
@@ -408,23 +392,19 @@ theorem IsIdentical.makespan_eq_scheduling [NeZero m] {G : LoadBalancingGame (Fi
     G.makespan A = Cslib.Algorithms.Lean.Scheduling.makespan G.weight A := by
   rw [makespan, UnrelatedLoadBalancingGame.makespan_def,
     Cslib.Algorithms.Lean.Scheduling.makespan_def]
-  congr 1
-  funext j
-  exact hId.load_eq_scheduling A j
+  exact congrArg _ (funext (hId.load_eq_scheduling A))
 
 /-- On identical machines, `LoadBalancingGame.optMakespan` agrees with
 `Cslib.Algorithms.Lean.Scheduling.optMakespan`. -/
 theorem IsIdentical.optMakespan_eq_scheduling [NeZero m] {G : LoadBalancingGame (Fin n) (Fin m)}
     (hId : G.IsIdentical) :
-    G.optMakespan = Cslib.Algorithms.Lean.Scheduling.optMakespan m G.weight := by
-  refine le_antisymm ?_ ?_
-  · obtain ⟨A, hA⟩ := Cslib.Algorithms.Lean.Scheduling.exists_makespan_eq_optMakespan m
-      G.weight
-    rw [← hA, ← hId.makespan_eq_scheduling A]
-    exact G.optMakespan_le A
-  · obtain ⟨A, hA⟩ := G.exists_makespan_eq_optMakespan
-    rw [← hA, hId.makespan_eq_scheduling A]
-    exact Cslib.Algorithms.Lean.Scheduling.optMakespan_le G.weight A
+    G.optMakespan = Cslib.Algorithms.Lean.Scheduling.optMakespan m G.weight :=
+  le_antisymm
+    ((Cslib.Algorithms.Lean.Scheduling.exists_makespan_eq_optMakespan m G.weight).elim fun A hA =>
+      (G.optMakespan_le A).trans_eq ((hId.makespan_eq_scheduling A).trans hA))
+    (G.exists_makespan_eq_optMakespan.elim fun A hA =>
+      (Cslib.Algorithms.Lean.Scheduling.optMakespan_le G.weight A).trans_eq
+        ((hId.makespan_eq_scheduling A).symm.trans hA))
 
 end SchedulingBridge
 

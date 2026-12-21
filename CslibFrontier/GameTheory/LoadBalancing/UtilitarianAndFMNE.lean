@@ -14,18 +14,7 @@ public import Mathlib.Data.Fintype.Sum
 import CslibFrontier.GameTheory.LoadBalancing.GeneralBallsIntoBins
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealLog
-import Mathlib.Algebra.BigOperators.Field
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.Complex.ExponentialBounds
-import Mathlib.Analysis.Real.Sqrt
-import Mathlib.Data.Fin.Basic
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Fintype.Pi
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Utilitarian price of anarchy and fully mixed Nash counterexamples
@@ -112,99 +101,71 @@ open Finset
 
 section UtilitarianBallsAndBins
 
+private theorem two_le_load_unitIdenticalGame_of_eq {m : ℕ} {A : Fin m → Fin m} {i₁ i₂ : Fin m}
+    (hsame : A i₁ = A i₂) (hne : i₁ ≠ i₂) :
+    (2 : ℝ) ≤ (unitIdenticalGame m).load A (A i₁) := by
+  rw [load_unitIdenticalGame_eq_card]
+  exact_mod_cast (card_pair hne).symm.trans_le <| card_le_card fun i hi => by
+    simp only [mem_insert, mem_singleton] at hi
+    exact mem_filter.mpr ⟨mem_univ i, hi.elim (· ▸ rfl) (· ▸ hsame.symm)⟩
+
+private theorem load_unitIdenticalGame_of_injective {m : ℕ} {A : Fin m → Fin m}
+    (hinj : Function.Injective A) (i : Fin m) :
+    (unitIdenticalGame m).load A (A i) = 1 := by
+  have hfilt : (univ.filter fun r : Fin m => A r = A i) = {i} := Finset.ext fun r => by
+    simp [hinj.eq_iff]
+  rw [load_unitIdenticalGame_eq_card, hfilt, card_singleton, Nat.cast_one]
+
 /-- **Pure Nash equilibria of `m` unit jobs on `m` identical machines** ([RoughgardenTardos2007],
 §17.2.3, p. 450): an assignment `A : Fin m → Fin m` is a pure Nash equilibrium if and only if it is
 bijective (each job occupies a distinct machine). -/
 theorem isPureNash_unitIdenticalGame_iff_bijective {m : ℕ} (A : Fin m → Fin m) :
     (unitIdenticalGame m).toCostGame.IsPureNash A ↔ Function.Bijective A := by
   rw [(unitIdenticalGame m).isPureNash_iff]
-  constructor
-  · intro hNE
-    refine (Fintype.bijective_iff_surjective_and_card A).mpr ⟨fun k => ?_, rfl⟩
-    by_contra hnot
-    push Not at hnot
-    -- If machine `k` is empty, pigeonhole forces some machine to hold at least `2` jobs.
-    have hload_k : (unitIdenticalGame m).load A k = 0 := by
-      rw [load_unitIdenticalGame_eq_card, filter_eq_empty_iff.mpr fun i _ => hnot i, card_empty,
-        Nat.cast_zero]
-    have hnot_inj : ¬ Function.Injective A := fun hinj =>
-      let ⟨i, hi⟩ := (Fintype.bijective_iff_injective_and_card A).mpr ⟨hinj, rfl⟩ |>.2 k
-      hnot i hi
-    rw [Function.Injective] at hnot_inj
-    push Not at hnot_inj
-    obtain ⟨i₁, i₂, hsame, hne⟩ := hnot_inj
-    have hsub : ({i₁, i₂} : Finset (Fin m)) ⊆ univ.filter fun i : Fin m => A i = A i₁ := by
-      intro i hi
-      simp only [mem_insert, mem_singleton] at hi
-      exact mem_filter.mpr ⟨mem_univ i, hi.elim (· ▸ rfl) (· ▸ hsame.symm)⟩
-    have hload_ge2 : (2 : ℝ) ≤ (unitIdenticalGame m).load A (A i₁) := by
-      rw [load_unitIdenticalGame_eq_card]
-      have hcard : 2 ≤ #(univ.filter fun i : Fin m => A i = A i₁) :=
-        (card_pair hne).symm.trans_le (card_le_card hsub)
-      exact_mod_cast hcard
-    have hdev := hNE i₁ k (fun h => hnot i₁ h.symm)
-    rw [hload_k, unitIdenticalGame_weight, unitIdenticalGame_speed, div_one, zero_add] at hdev
-    linarith
-  · intro hbij i k _
-    have hfilt : (univ.filter fun r : Fin m => A r = A i) = {i} := by
-      ext r
-      simp only [mem_filter, mem_univ, true_and, mem_singleton]
-      exact ⟨fun h => hbij.1 h, fun h => h ▸ rfl⟩
-    rw [load_unitIdenticalGame_eq_card, hfilt, card_singleton, Nat.cast_one,
-      unitIdenticalGame_weight, unitIdenticalGame_speed, div_one]
-    linarith [(unitIdenticalGame m).load_nonneg A k]
+  refine ⟨fun hNE => (Fintype.bijective_iff_surjective_and_card A).mpr ⟨fun k => ?_, rfl⟩,
+    fun hbij i k _ => by
+      rw [load_unitIdenticalGame_of_injective hbij.1 i, unitIdenticalGame_weight,
+        unitIdenticalGame_speed, div_one]
+      linarith [(unitIdenticalGame m).load_nonneg A k]⟩
+  by_contra! hnot
+  obtain ⟨i₁, i₂, hsame, hne⟩ : ∃ i₁ i₂, A i₁ = A i₂ ∧ i₁ ≠ i₂ := by
+    by_contra! h
+    obtain ⟨i, hi⟩ := ((Fintype.bijective_iff_injective_and_card A).mpr ⟨h, rfl⟩).2 k
+    exact hnot i hi
+  have hdev := hNE i₁ k fun h => hnot i₁ h.symm
+  rw [load_unitIdenticalGame_eq_card m A k, filter_eq_empty_iff.mpr fun i _ => hnot i, card_empty,
+    Nat.cast_zero, unitIdenticalGame_weight, unitIdenticalGame_speed, div_one, zero_add] at hdev
+  linarith [two_le_load_unitIdenticalGame_of_eq hsame hne]
 
 /-- Utilitarian social cost of `unitIdenticalGame m` equals the sum of squared machine loads, and
 is always at least `m` ([RoughgardenTardos2007], §17.2.3, pp. 451–452). -/
 theorem socialCost_unitIdenticalGame_ge {m : ℕ} (A : Fin m → Fin m) :
     (m : ℝ) ≤ (unitIdenticalGame m).toCostGame.socialCost A := by
-  have h1 (i : Fin m) : (1 : ℝ) ≤ (unitIdenticalGame m).toCostGame.cost i A := by
-    change 1 ≤ (unitIdenticalGame m).load A (A i)
-    simpa only [unitIdenticalGame_weight, unitIdenticalGame_speed, div_one] using
-      (unitIdenticalGame m).weight_div_speed_le_load A i
-  calc (m : ℝ) = ∑ _i : Fin m, (1 : ℝ) := by simp
-    _ ≤ ∑ i : Fin m, (unitIdenticalGame m).toCostGame.cost i A := sum_le_sum fun i _ => h1 i
-    _ = (unitIdenticalGame m).toCostGame.socialCost A := rfl
+  change (m : ℝ) ≤ ∑ i : Fin m, (unitIdenticalGame m).load A (A i)
+  simpa only [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul, mul_one] using
+    sum_le_sum (s := univ) (f := fun _ => (1 : ℝ)) fun (i : Fin m) _ => by
+      simpa only [unitIdenticalGame_weight, unitIdenticalGame_speed, div_one] using
+        (unitIdenticalGame m).weight_div_speed_le_load A i
 
 /-- Utilitarian social cost of `unitIdenticalGame m` attains its minimum `m` if and only if `A` is
 bijective (equivalently, a pure Nash equilibrium; [RoughgardenTardos2007], §17.2.3, pp. 451–452).
 -/
 theorem socialCost_unitIdenticalGame_eq_iff_bijective {m : ℕ} (A : Fin m → Fin m) :
     (unitIdenticalGame m).toCostGame.socialCost A = (m : ℝ) ↔ Function.Bijective A := by
-  have h1 (i : Fin m) : (1 : ℝ) ≤ (unitIdenticalGame m).toCostGame.cost i A := by
-    change 1 ≤ (unitIdenticalGame m).load A (A i)
+  refine ⟨fun heq => (Fintype.bijective_iff_injective_and_card A).mpr ⟨fun i₁ i₂ hsame => ?_, rfl⟩,
+    fun hbij => by
+      change ∑ i : Fin m, (unitIdenticalGame m).load A (A i) = (m : ℝ)
+      simp [load_unitIdenticalGame_of_injective hbij.1]⟩
+  have h1 (i : Fin m) : (1 : ℝ) ≤ (unitIdenticalGame m).load A (A i) := by
     simpa only [unitIdenticalGame_weight, unitIdenticalGame_speed, div_one] using
       (unitIdenticalGame m).weight_div_speed_le_load A i
-  constructor
-  · intro heq
-    have hcost1 : ∀ i : Fin m, (unitIdenticalGame m).toCostGame.cost i A = 1 := by
-      have hdiff : ∑ i : Fin m, ((unitIdenticalGame m).toCostGame.cost i A - 1) = 0 := by
-        rw [sum_sub_distrib, sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul, mul_one]
-        exact sub_eq_zero.mpr heq
-      intro i
-      have hi0 := (sum_eq_zero_iff_of_nonneg fun r _ => sub_nonneg.mpr (h1 r)).mp hdiff i
-        (mem_univ i)
-      linarith
-    refine (Fintype.bijective_iff_injective_and_card A).mpr ⟨fun i₁ i₂ hsame => ?_, rfl⟩
-    by_contra hne
-    have hsub : ({i₁, i₂} : Finset (Fin m)) ⊆ univ.filter fun i : Fin m => A i = A i₁ := by
-      intro i hi
-      simp only [mem_insert, mem_singleton] at hi
-      exact mem_filter.mpr ⟨mem_univ i, hi.elim (· ▸ rfl) (· ▸ hsame.symm)⟩
-    have hcard : 2 ≤ #(univ.filter fun i : Fin m => A i = A i₁) :=
-      (card_pair hne).symm.trans_le (card_le_card hsub)
-    have h1 : (unitIdenticalGame m).load A (A i₁) = 1 := hcost1 i₁
-    rw [load_unitIdenticalGame_eq_card] at h1
-    cast_linarith only [hcard, h1]
-  · intro hbij
-    have hcost1 (i : Fin m) : (unitIdenticalGame m).toCostGame.cost i A = 1 := by
-      change (unitIdenticalGame m).load A (A i) = 1
-      have hfilt : (univ.filter fun r : Fin m => A r = A i) = {i} := by
-        ext r
-        simp only [mem_filter, mem_univ, true_and, mem_singleton]
-        exact ⟨fun h => hbij.1 h, fun h => h ▸ rfl⟩
-      rw [load_unitIdenticalGame_eq_card, hfilt, card_singleton, Nat.cast_one]
-    simp [CostGame.socialCost, hcost1]
+  change ∑ i : Fin m, (unitIdenticalGame m).load A (A i) = (m : ℝ) at heq
+  have hi₁ : (1 : ℝ) = (unitIdenticalGame m).load A (A i₁) :=
+    (Finset.sum_eq_sum_iff_of_le fun r _ => h1 r).mp
+      (by simpa only [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul, mul_one] using heq.symm)
+      i₁ (mem_univ i₁)
+  by_contra hne
+  linarith [two_le_load_unitIdenticalGame_of_eq hsame hne]
 
 /-- **Per-player expected cost upper bound** ([RoughgardenTardos2007], §17.2.3 & Exercise 17.3,
 pp. 452, 459): in every mixed Nash equilibrium `p` of `unitIdenticalGame m` (`m ≥ 1`), every player
@@ -213,32 +174,17 @@ theorem expectedCost_le_two_sub_inv_of_isMixedNash {m : ℕ} [NeZero m] {p : Fin
     (hp : (unitIdenticalGame m).toCostGame.IsMixedNash p) (i : Fin m) :
     (unitIdenticalGame m).toCostGame.expectedCost p i ≤ 2 - 1 / (m : ℝ) := by
   have hm_pos : (0 : ℝ) < (m : ℝ) := Nat.cast_pos.mpr (NeZero.pos m)
-  have hp1 : ∀ r : Fin m, ∑ k : Fin m, p r k = 1 := fun r => (hp.1 r).sum_eq_one
   have hsum_load : ∑ k : Fin m, (unitIdenticalGame m).expectedLoad p k = (m : ℝ) := by
-    have h := (unitIdenticalGame m).sum_speed_mul_expectedLoad hp1
-    simp only [unitIdenticalGame_speed, one_mul, unitIdenticalGame_weight, sum_const, card_univ,
-      Fintype.card_fin, nsmul_eq_mul, mul_one] at h
-    exact h
-  have hsum_le :
-      (m : ℝ) * (unitIdenticalGame m).toCostGame.expectedCost p i ≤ 2 * (m : ℝ) - 1 := by
-    calc (m : ℝ) * (unitIdenticalGame m).toCostGame.expectedCost p i
-        = ∑ _k : Fin m, (unitIdenticalGame m).toCostGame.expectedCost p i := by
-            rw [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
-      _ ≤ ∑ k : Fin m, (unitIdenticalGame m).toCostGame.deviationCost p i k :=
-            sum_le_sum fun k _ => hp.2 i k
-      _ = ∑ k : Fin m, ((unitIdenticalGame m).expectedLoad p k + (1 - p i k)) := by
-            refine sum_congr rfl fun k _ => ?_
-            rw [(unitIdenticalGame m).deviationCost_toCostGame hp1 i k]
-            simp only [unitIdenticalGame_weight, unitIdenticalGame_speed, div_one, mul_one]
-      _ = (∑ k : Fin m, (unitIdenticalGame m).expectedLoad p k) +
-            ((m : ℝ) - ∑ k : Fin m, p i k) := by
-            rw [sum_add_distrib, sum_sub_distrib, sum_const, card_univ, Fintype.card_fin,
-              nsmul_eq_mul, mul_one]
-      _ = 2 * (m : ℝ) - 1 := by
-            rw [hsum_load, hp1 i]
-            ring
-  rw [show (2 : ℝ) - 1 / (m : ℝ) = (2 * (m : ℝ) - 1) / (m : ℝ) by field_simp [hm_pos.ne']]
-  exact (le_div_iff₀ hm_pos).mpr (by linarith)
+    simpa only [unitIdenticalGame_speed, one_mul, unitIdenticalGame_weight, sum_const, card_univ,
+      Fintype.card_fin, nsmul_eq_mul, mul_one] using
+      (unitIdenticalGame m).sum_speed_mul_expectedLoad fun r => (hp.1 r).sum_eq_one
+  have h := sum_le_sum (s := univ) fun (k : Fin m) _ => hp.2 i k
+  simp only [(unitIdenticalGame m).deviationCost_toCostGame fun r => (hp.1 r).sum_eq_one,
+    unitIdenticalGame_weight, unitIdenticalGame_speed, div_one, mul_one, sum_add_distrib,
+    sum_sub_distrib, sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul, hsum_load,
+    (hp.1 i).sum_eq_one] at h
+  rw [one_div]
+  nlinarith [mul_inv_cancel₀ hm_pos.ne']
 
 /-- Exact per-player expected cost `2 - 1 / m` in the uniform mixed Nash equilibrium of
 `unitIdenticalGame m` ([RoughgardenTardos2007], Example 17.4, p. 451). -/
@@ -246,10 +192,8 @@ theorem expectedCost_uniformMixedProfile (m : ℕ) [NeZero m] (i : Fin m) :
     (unitIdenticalGame m).toCostGame.expectedCost (uniformMixedProfile m) i = 2 - 1 / (m : ℝ) := by
   have hm_pos : (0 : ℝ) < (m : ℝ) := Nat.cast_pos.mpr (NeZero.pos m)
   have hNE := isTotallyMixedNash_uniformMixedProfile m
-  have hp1 : ∀ r : Fin m, ∑ k : Fin m, uniformMixedProfile m r k = 1 :=
-    fun r => (hNE.1.1 r).sum_eq_one
-  have hdev := hNE.1.deviationCost_eq_of_pos i (hNE.2 i 0)
-  rw [← hdev, (unitIdenticalGame m).deviationCost_toCostGame hp1 i 0]
+  rw [← hNE.1.deviationCost_eq_of_pos i (hNE.2 i 0),
+    (unitIdenticalGame m).deviationCost_toCostGame (fun r => (hNE.1.1 r).sum_eq_one) i 0]
   simp only [expectedLoad, uniformMixedProfile_apply, unitIdenticalGame_weight,
     unitIdenticalGame_speed, div_one, mul_one, sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
   field_simp [hm_pos.ne']
@@ -271,18 +215,12 @@ theorem expectedSocialCost_le_of_isMixedNash {m : ℕ} [NeZero m] {p : Fin m →
     (hp : (unitIdenticalGame m).toCostGame.IsMixedNash p) (A : Fin m → Fin m) :
     ∑ B : Fin m → Fin m, productWeight p B * (unitIdenticalGame m).toCostGame.socialCost B ≤
       (2 - 1 / (m : ℝ)) * (unitIdenticalGame m).toCostGame.socialCost A := by
-  have hm_ge1 : (1 : ℝ) ≤ (m : ℝ) := Nat.one_le_cast.mpr (NeZero.pos m)
-  have hratio_nn : 0 ≤ (2 : ℝ) - 1 / (m : ℝ) := by
-    have : 1 / (m : ℝ) ≤ 1 := (div_le_one (by linarith)).mpr hm_ge1
-    linarith
   rw [sum_productWeight_mul_socialCost]
-  calc ∑ i : Fin m, (unitIdenticalGame m).toCostGame.expectedCost p i
-      ≤ ∑ _i : Fin m, (2 - 1 / (m : ℝ)) :=
-          sum_le_sum fun i _ => expectedCost_le_two_sub_inv_of_isMixedNash hp i
-    _ = (2 - 1 / (m : ℝ)) * (m : ℝ) := by
-          rw [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul, mul_comm]
-    _ ≤ (2 - 1 / (m : ℝ)) * (unitIdenticalGame m).toCostGame.socialCost A :=
-          mul_le_mul_of_nonneg_left (socialCost_unitIdenticalGame_ge A) hratio_nn
+  refine (sum_le_sum fun i _ => expectedCost_le_two_sub_inv_of_isMixedNash hp i).trans ?_
+  rw [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul, mul_comm]
+  exact mul_le_mul_of_nonneg_left (socialCost_unitIdenticalGame_ge A) (by
+    linarith [(div_le_one (Nat.cast_pos.mpr (NeZero.pos m) : (0 : ℝ) < m)).mpr
+      (Nat.one_le_cast.mpr (NeZero.pos m))])
 
 /-- **Utilitarian mixed price of anarchy exact tightness `2 - 1 / m`** ([RoughgardenTardos2007],
 §17.2.3 & Exercise 17.3, pp. 452, 459): the uniform mixed Nash equilibrium on `unitIdenticalGame m`
@@ -291,9 +229,8 @@ theorem expectedSocialCost_uniformMixedProfile (m : ℕ) [NeZero m] :
     ∑ B : Fin m → Fin m,
         productWeight (uniformMixedProfile m) B * (unitIdenticalGame m).toCostGame.socialCost B =
       (2 - 1 / (m : ℝ)) * (m : ℝ) := by
-  rw [sum_productWeight_mul_socialCost]
-  simp_rw [expectedCost_uniformMixedProfile]
-  rw [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul, mul_comm]
+  simp only [sum_productWeight_mul_socialCost, expectedCost_uniformMixedProfile, sum_const,
+    card_univ, Fintype.card_fin, nsmul_eq_mul, mul_comm]
 
 end UtilitarianBallsAndBins
 
@@ -308,12 +245,10 @@ section FourTaskMixedSeparation
 /-- The uniform profile `(1 / 2, 1 / 2)` is a totally mixed Nash equilibrium of
 `finnHorowitzTight 2` ([Vocking2007], §20.1.2, p. 521). -/
 theorem isTotallyMixedNash_finnHorowitzTightTwoUniform :
-    (finnHorowitzTight 2).toCostGame.IsTotallyMixedNash finnHorowitzTightTwoUniform := by
-  have hp : finnHorowitzTightTwoUniform = fun _ _ => (1 : ℝ) / Fintype.card (Fin 2) := by
-    ext
-    simp [finnHorowitzTightTwoUniform]
-  rw [hp]
-  exact (isIdentical_identical (M := Fin 2) _ (fun _ => by positivity)).isTotallyMixedNash_uniform
+    (finnHorowitzTight 2).toCostGame.IsTotallyMixedNash finnHorowitzTightTwoUniform :=
+  (show finnHorowitzTightTwoUniform = fun _ _ => (1 : ℝ) / Fintype.card (Fin 2) from
+    funext fun _ => funext fun _ => by simp [finnHorowitzTightTwoUniform]) ▸
+  (isIdentical_identical (M := Fin 2) _ (fun _ => by positivity)).isTotallyMixedNash_uniform
 
 /-- Exact expected makespan `17 / 4 = 4.25` of the uniform mixed Nash equilibrium on
 `finnHorowitzTight 2` ([Vocking2007], §20.1.2, p. 521). -/
@@ -321,47 +256,26 @@ theorem expectedMakespan_finnHorowitzTightTwoUniform :
     (finnHorowitzTight 2).expectedMakespan finnHorowitzTightTwoUniform = 17 / 4 := by
   rw [expectedMakespan]
   have hprod (A : Bool × Fin 2 → Fin 2) : productWeight finnHorowitzTightTwoUniform A = 1 / 16 := by
-    rw [productWeight_def]
-    simp only [finnHorowitzTightTwoUniform, prod_const, card_univ, Fintype.card_prod,
-      Fintype.card_bool, Fintype.card_fin]
+    simp only [productWeight_def, finnHorowitzTightTwoUniform, prod_const, card_univ,
+      Fintype.card_prod, Fintype.card_bool, Fintype.card_fin]
     norm_num
-  simp_rw [hprod, ← mul_sum]
+  have hms (A : Bool × Fin 2 → Fin 2) : (finnHorowitzTight 2).makespan A =
+      max ((finnHorowitzTight 2).load A 0) ((finnHorowitzTight 2).load A 1) :=
+    le_antisymm (((finnHorowitzTight 2).makespan_le_iff A).mpr fun j => by fin_cases j <;> simp)
+      (max_le ((finnHorowitzTight 2).load_le_makespan A 0)
+        ((finnHorowitzTight 2).load_le_makespan A 1))
   let e : (Fin 2 × Fin 2 × Fin 2 × Fin 2) ≃ (Bool × Fin 2 → Fin 2) :=
-    { toFun := fun ⟨a, b, c, d⟩ p =>
-        match p.1, p.2 with
-        | false, ⟨0, _⟩ => a
-        | true, ⟨0, _⟩ => b
-        | false, ⟨1, _⟩ => c
-        | true, ⟨1, _⟩ => d
+    { toFun := fun ⟨a, b, c, d⟩ p => match p.1, p.2 with
+        | false, ⟨0, _⟩ => a | true, ⟨0, _⟩ => b | false, ⟨1, _⟩ => c | true, ⟨1, _⟩ => d
       invFun := fun A => (A (false, 0), A (true, 0), A (false, 1), A (true, 1))
       left_inv := fun ⟨_, _, _, _⟩ => rfl
-      right_inv := fun A => by
-        funext ⟨b, j⟩
-        cases b <;> fin_cases j <;> rfl }
+      right_inv := fun A => funext fun ⟨b, j⟩ => by cases b <;> fin_cases j <;> rfl }
+  simp_rw [hprod, hms, ← mul_sum]
   rw [← e.sum_comp]
-  have hms : ∀ x : Fin 2 × Fin 2 × Fin 2 × Fin 2,
-      (finnHorowitzTight 2).makespan (e x) =
-        max
-          ((if x.1 = 0 then (2 : ℝ) else 0) + (if x.2.1 = 0 then 2 else 0) +
-            (if x.2.2.1 = 0 then 1 else 0) + (if x.2.2.2 = 0 then 1 else 0))
-          ((if x.1 = 1 then (2 : ℝ) else 0) + (if x.2.1 = 1 then 2 else 0) +
-            (if x.2.2.1 = 1 then 1 else 0) + (if x.2.2.2 = 1 then 1 else 0)) := by
-    rintro ⟨a, b, c, d⟩
-    have hload (j : Fin 2) : (finnHorowitzTight 2).load (e (a, b, c, d)) j =
-        (if a = j then (2 : ℝ) else 0) + (if b = j then 2 else 0) +
-          (if c = j then 1 else 0) + (if d = j then 1 else 0) := by
-      rw [LoadBalancingGame.load_eq_sum_div, sum_filter, Fintype.sum_prod_type]
-      simp only [Fintype.sum_bool, Fin.sum_univ_two, finnHorowitzTight, identical, div_one, e,
-        Equiv.coe_fn_mk, Fin.val_zero, Fin.val_one, ↓reduceIte, one_ne_zero, Bool.false_eq_true,
-        Nat.cast_ofNat, Nat.reduceSub, Nat.cast_one]
-      ring
-    refine le_antisymm (((finnHorowitzTight 2).makespan_le_iff _).mpr fun j => ?_)
-      (max_le (hload 0 ▸ (finnHorowitzTight 2).load_le_makespan _ 0)
-        (hload 1 ▸ (finnHorowitzTight 2).load_le_makespan _ 1))
-    fin_cases j
-    · exact (hload 0).le.trans (le_max_left _ _)
-    · exact (hload 1).le.trans (le_max_right _ _)
-  simp_rw [hms, Fintype.sum_prod_type, Fin.sum_univ_two]
+  simp only [LoadBalancingGame.load_eq_sum_div, sum_filter, Fintype.sum_prod_type, Fintype.sum_bool,
+    Fin.sum_univ_two, finnHorowitzTight, identical, div_one, e, Equiv.coe_fn_mk, Fin.val_zero,
+    Fin.val_one, ↓reduceIte, one_ne_zero, Bool.false_eq_true, Nat.cast_ofNat, Nat.reduceSub,
+    Nat.cast_one, Fin.reduceEq]
   norm_num
 
 /-- **Mixed equilibria can be strictly worse than every pure equilibrium of the same game**
@@ -372,12 +286,10 @@ theorem makespan_lt_expectedMakespan_finnHorowitzTightTwoUniform {A : Bool × Fi
     (hA : (finnHorowitzTight 2).toCostGame.IsPureNash A) :
     (finnHorowitzTight 2).makespan A <
       (finnHorowitzTight 2).expectedMakespan finnHorowitzTightTwoUniform := by
-  have hId : (finnHorowitzTight 2).IsIdentical := fun _ => rfl
-  have hle := hId.makespan_le_four_thirds_of_isPureNash hA
-  rw [optMakespan_finnHorowitzTight 2] at hle
   rw [expectedMakespan_finnHorowitzTightTwoUniform]
-  norm_num at hle ⊢
-  linarith
+  cast_linarith [
+    (show (finnHorowitzTight 2).IsIdentical from fun _ => rfl).makespan_le_four_thirds_of_isPureNash
+      hA, optMakespan_finnHorowitzTight 2]
 
 end FourTaskMixedSeparation
 
@@ -425,34 +337,27 @@ private theorem two_pow_lt_two_pow_two_mul {k : ℕ} (hk : 1 ≤ k) :
 
 private theorem card_groupA (k : ℕ) :
     #(univ.filter fun j : Fin (2 ^ (2 * k)) => j.val < 2 ^ k) = 2 ^ k := by
-  have hle : 2 ^ k ≤ 2 ^ (2 * k) := Nat.pow_le_pow_right (by omega) (by omega)
-  let emb : Fin (2 ^ k) → Fin (2 ^ (2 * k)) := fun r => ⟨r.val, lt_of_lt_of_le r.isLt hle⟩
-  have hfilt : (univ.filter fun j : Fin (2 ^ (2 * k)) => j.val < 2 ^ k) = univ.image emb := by
-    ext j
-    simp only [mem_filter, mem_univ, true_and, mem_image, emb]
-    exact ⟨fun hj => ⟨⟨j.val, hj⟩, Fin.ext rfl⟩, fun ⟨r, hr⟩ => hr ▸ r.isLt⟩
-  have hinj : Function.Injective emb :=
-    fun _ _ h => Fin.ext (congrArg (Fin.val : Fin (2 ^ (2 * k)) → ℕ) h)
-  rw [hfilt, card_image_of_injective univ hinj, card_univ, Fintype.card_fin]
+  simpa only [card_univ, Fintype.card_fin] using Finset.card_bij
+    (s := univ.filter fun j : Fin (2 ^ (2 * k)) => j.val < 2 ^ k) (t := univ)
+    (fun j hj => (⟨j.val, (mem_filter.mp hj).2⟩ : Fin (2 ^ k))) (fun _ _ => mem_univ _)
+    (fun _ _ _ _ h => Fin.ext (by simpa using congrArg Fin.val h))
+    fun r _ => ⟨⟨r.val, lt_of_lt_of_le r.isLt (Nat.pow_le_pow_right (by omega) (by omega))⟩,
+      mem_filter.mpr ⟨mem_univ _, r.isLt⟩, rfl⟩
 
 private theorem card_groupB (k : ℕ) :
     #(univ.filter fun j : Fin (2 ^ (2 * k)) => 2 ^ k ≤ j.val) = 2 ^ (2 * k) - 2 ^ k := by
-  have hle : 2 ^ k ≤ 2 ^ (2 * k) := Nat.pow_le_pow_right (by omega) (by omega)
-  have hcompl : (univ.filter fun j : Fin (2 ^ (2 * k)) => 2 ^ k ≤ j.val) =
-      univ \ (univ.filter fun j : Fin (2 ^ (2 * k)) => j.val < 2 ^ k) := by
-    ext j
-    simp only [mem_filter, mem_univ, true_and, mem_sdiff, not_lt]
-  rw [hcompl, card_sdiff_of_subset (subset_univ _), card_univ, Fintype.card_fin, card_groupA]
+  rw [show (univ.filter fun j : Fin (2 ^ (2 * k)) => 2 ^ k ≤ j.val) =
+      univ \ (univ.filter fun j : Fin (2 ^ (2 * k)) => j.val < 2 ^ k) by
+    ext j; simp [not_lt], card_sdiff_of_subset (subset_univ _), card_univ, Fintype.card_fin,
+    card_groupA]
 
 /-- For every `k : ℕ`, `fischerVockingFullyMixed k` is a totally mixed Nash equilibrium of
 `fischerVockingGame k` ([Vocking2007], §20.4.1, p. 531). -/
 theorem isTotallyMixedNash_fischerVockingFullyMixed (k : ℕ) :
     (fischerVockingGame k).toCostGame.IsTotallyMixedNash (fischerVockingFullyMixed k) := by
   have hp : fischerVockingFullyMixed k = fun _ _ => (1 : ℝ) / Fintype.card (Fin (2 ^ (2 * k))) := by
-    ext
-    simp [fischerVockingFullyMixed]
-  rw [hp]
-  exact (isIdentical_fischerVockingGame k).isTotallyMixedNash_uniform
+    ext; simp [fischerVockingFullyMixed]
+  exact hp ▸ (isIdentical_fischerVockingGame k).isTotallyMixedNash_uniform
 
 /-- Uniqueness of the totally mixed Nash equilibrium on `fischerVockingGame k` for `k ≥ 1`
 (via `eq_of_isTotallyMixedNash`, [MavronicolasSpirakis2001]; [Vocking2007], §20.4.1 & Ex. 20.5). -/
@@ -460,81 +365,62 @@ theorem eq_fischerVockingFullyMixed_of_isTotallyMixedNash {k : ℕ} (hk : 1 ≤ 
     {p : FischerVockingJob k → Fin (2 ^ (2 * k)) → ℝ}
     (hp : (fischerVockingGame k).toCostGame.IsTotallyMixedNash p) :
     p = fischerVockingFullyMixed k := by
-  have hw : ∀ i : FischerVockingJob k, 0 < (fischerVockingGame k).weight i := fun i => by
-    cases i with
+  refine (fischerVockingGame k).eq_of_isTotallyMixedNash (fun i => ?_) ?_ hp
+    (isTotallyMixedNash_fischerVockingFullyMixed k)
+  · cases i with
     | inl _ => simp [fischerVockingGame, identical]
     | inr _ =>
       have hk_pos : (0 : ℝ) < ((2 * k : ℕ) : ℝ) := by exact_mod_cast (by omega : 0 < 2 * k)
-      simp only [fischerVockingGame, identical]
-      positivity
-  have hcard : Fintype.card (FischerVockingJob k) ≠ 1 := by
-    rw [Fintype.card_sum, Fintype.card_fin, Fintype.card_fin]
-    have h2 : 2 ≤ 2 ^ k := by
-      calc 2 = 2 ^ 1 := by norm_num
-        _ ≤ 2 ^ k := Nat.pow_le_pow_right (by omega) hk
+      simp only [fischerVockingGame, identical]; positivity
+  · rw [Fintype.card_sum, Fintype.card_fin, Fintype.card_fin]
+    have h2 : 2 ≤ 2 ^ k := Nat.le_self_pow (by omega) 2
     omega
-  exact (fischerVockingGame k).eq_of_isTotallyMixedNash hw hcard hp
-    (isTotallyMixedNash_fischerVockingFullyMixed k)
 
 /-- For every `k ≥ 1`, `fischerVockingSegregated k` is a mixed Nash equilibrium of
 `fischerVockingGame k` ([FischerVocking2005]; [Vocking2007], §20.4.1, p. 531). -/
 theorem isMixedNash_fischerVockingSegregated {k : ℕ} (hk : 1 ≤ k) :
     (fischerVockingGame k).toCostGame.IsMixedNash (fischerVockingSegregated k) := by
   have hr_pos : (0 : ℝ) < ((2 ^ k : ℕ) : ℝ) := by positivity
-  have hsub_pos_nat : 0 < 2 ^ (2 * k) - 2 ^ k := Nat.sub_pos_of_lt (two_pow_lt_two_pow_two_mul hk)
-  have hsub_pos : (0 : ℝ) < ((2 ^ (2 * k) - 2 ^ k : ℕ) : ℝ) := Nat.cast_pos.mpr hsub_pos_nat
+  have hsub_pos : (0 : ℝ) < ((2 ^ (2 * k) - 2 ^ k : ℕ) : ℝ) :=
+    Nat.cast_pos.mpr (Nat.sub_pos_of_lt (two_pow_lt_two_pow_two_mul hk))
   have h2k_pos : (0 : ℝ) < ((2 * k : ℕ) : ℝ) := by exact_mod_cast (by omega : 0 < 2 * k)
   rw [(fischerVockingGame k).isMixedNash_iff]
-  have hE : ∀ j : Fin (2 ^ (2 * k)),
-      (fischerVockingGame k).expectedLoad (fischerVockingSegregated k) j = 1 := fun j => by
+  have hE (j : Fin (2 ^ (2 * k))) :
+      (fischerVockingGame k).expectedLoad (fischerVockingSegregated k) j = 1 := by
     rw [expectedLoad, Fintype.sum_sum_type]
     by_cases hj : j.val < 2 ^ k
-    · have hnot : ¬ 2 ^ k ≤ j.val := not_le.mpr hj
-      simp only [fischerVockingSegregated, hj, hnot, ↓reduceIte, zero_mul, sum_const_zero, add_zero,
-        fischerVockingGame, identical, div_one, mul_one, sum_const, card_univ, Fintype.card_fin,
-        nsmul_eq_mul]
+    · simp only [fischerVockingSegregated, hj, not_le.mpr hj, ↓reduceIte, zero_mul, sum_const_zero,
+        add_zero, fischerVockingGame, identical, div_one, mul_one, sum_const, card_univ,
+        Fintype.card_fin, nsmul_eq_mul]
       field_simp [hr_pos.ne']
-    · have hge : 2 ^ k ≤ j.val := not_lt.mp hj
-      simp only [fischerVockingSegregated, hj, hge, ↓reduceIte, zero_mul, sum_const_zero, zero_add,
-        fischerVockingGame, identical, div_one, sum_const, card_univ, Fintype.card_fin,
+    · simp only [fischerVockingSegregated, hj, not_lt.mp hj, ↓reduceIte, zero_mul, sum_const_zero,
+        zero_add, fischerVockingGame, identical, div_one, sum_const, card_univ, Fintype.card_fin,
         nsmul_eq_mul, Nat.cast_mul]
       field_simp [hsub_pos.ne', h2k_pos.ne']
-  refine ⟨fun i => ?_, fun i j hpos j' => ?_⟩
-  · rw [isMixedStrategy_iff]
-    cases i with
-    | inl _ =>
-      refine ⟨fun j => by simp only [fischerVockingSegregated]; split_ifs <;> positivity, ?_⟩
-      simp only [fischerVockingSegregated, ← sum_filter, sum_const, card_groupA, nsmul_eq_mul]
-      field_simp [hr_pos.ne']
-    | inr _ =>
-      refine ⟨fun j => by simp only [fischerVockingSegregated]; split_ifs <;> positivity, ?_⟩
-      simp only [fischerVockingSegregated, ← sum_filter, sum_const, card_groupB, nsmul_eq_mul]
-      field_simp [hsub_pos.ne']
-  · rw [hE j, hE j']
-    cases i with
-    | inl _ =>
-      have hj : j.val < 2 ^ k := by
-        by_contra h
-        simp [fischerVockingSegregated, h] at hpos
-      simp only [fischerVockingSegregated, hj, ↓reduceIte, fischerVockingGame, identical, div_one,
-        mul_one]
-      split_ifs <;> linarith [one_div_nonneg.mpr hr_pos.le]
-    | inr _ =>
-      have hj : 2 ^ k ≤ j.val := by
-        by_contra h
-        simp [fischerVockingSegregated, h] at hpos
-      simp only [fischerVockingSegregated, hj, ↓reduceIte, fischerVockingGame, identical, div_one]
-      split_ifs
-      · exact le_rfl
-      · nlinarith [one_div_nonneg.mpr hsub_pos.le, one_div_nonneg.mpr h2k_pos.le]
+  refine ⟨fun i => isMixedStrategy_iff.2 ⟨fun _ => by
+      cases i <;> (simp only [fischerVockingSegregated]; split_ifs <;> positivity), by
+      cases i <;> simp only [fischerVockingSegregated, ← sum_filter, sum_const, card_groupA,
+        card_groupB, nsmul_eq_mul] <;> field_simp [hr_pos.ne', hsub_pos.ne']⟩,
+    fun i j hpos j' => ?_⟩
+  rw [hE j, hE j']
+  cases i with
+  | inl _ =>
+    have hj : j.val < 2 ^ k := by_contra fun h => by simp [fischerVockingSegregated, h] at hpos
+    simp only [fischerVockingSegregated, hj, ↓reduceIte, fischerVockingGame, identical, div_one,
+      mul_one]
+    split_ifs <;> linarith [one_div_nonneg.mpr hr_pos.le]
+  | inr _ =>
+    have hj : 2 ^ k ≤ j.val := by_contra fun h => by simp [fischerVockingSegregated, h] at hpos
+    simp only [fischerVockingSegregated, hj, ↓reduceIte, fischerVockingGame, identical, div_one]
+    split_ifs <;> nlinarith [one_div_nonneg.mpr hsub_pos.le, one_div_nonneg.mpr h2k_pos.le]
 
 /-- Decomposing expected makespan over a sum job type `ι₁ ⊕ ι₂` when machine loads split as
 `G.load (Sum.elim A₁ A₂) j = G₁.load A₁ j + c * G₂.load A₂ j`. -/
 private theorem expectedMakespan_sum_le_add_scaled {ι₁ ι₂ M : Type*}
     [Fintype ι₁] [DecidableEq ι₁] [Fintype ι₂] [DecidableEq ι₂]
     [Fintype M] [DecidableEq M] [Nonempty M]
-    (G : LoadBalancingGame (ι₁ ⊕ ι₂) M) (G₁ : LoadBalancingGame ι₁ M)
-    (G₂ : LoadBalancingGame ι₂ M) (p : ι₁ ⊕ ι₂ → M → ℝ) (p₁ : ι₁ → M → ℝ) (p₂ : ι₂ → M → ℝ)
+    {G : LoadBalancingGame (ι₁ ⊕ ι₂) M} {G₁ : LoadBalancingGame ι₁ M}
+    {G₂ : LoadBalancingGame ι₂ M} {p : ι₁ ⊕ ι₂ → M → ℝ} {p₁ : ι₁ → M → ℝ} {p₂ : ι₂ → M → ℝ}
     {c : ℝ} (hc : 0 ≤ c)
     (hp₁ : ∀ i, IsMixedStrategy (p₁ i)) (hp₂ : ∀ i, IsMixedStrategy (p₂ i))
     (hp_inl : ∀ i, p (Sum.inl i) = p₁ i) (hp_inr : ∀ i, p (Sum.inr i) = p₂ i)
@@ -547,94 +433,65 @@ private theorem expectedMakespan_sum_le_add_scaled {ι₁ ι₂ M : Type*}
   have hprod (A₁ : ι₁ → M) (A₂ : ι₂ → M) :
       productWeight p (e.symm (A₁, A₂)) = productWeight p₁ A₁ * productWeight p₂ A₂ := by
     rw [productWeight_def, productWeight_def, productWeight_def, Fintype.prod_sum_type]
-    congr 1
-    · exact prod_congr rfl fun i _ => by simp [e, hp_inl]
-    · exact prod_congr rfl fun i _ => by simp [e, hp_inr]
-  have hms (A₁ : ι₁ → M) (A₂ : ι₂ → M) :
-      G.makespan (e.symm (A₁, A₂)) ≤ G₁.makespan A₁ + c * G₂.makespan A₂ :=
-    (G.makespan_le_iff _).mpr fun j => by
-      rw [hload A₁ A₂ j]
-      linarith [G₁.load_le_makespan A₁ j,
-        mul_le_mul_of_nonneg_left (G₂.load_le_makespan A₂ j) hc]
-  have hp1₁ : ∑ A₁ : ι₁ → M, productWeight p₁ A₁ = 1 :=
-    sum_productWeight fun i => (hp₁ i).sum_eq_one
-  have hp1₂ : ∑ A₂ : ι₂ → M, productWeight p₂ A₂ = 1 :=
-    sum_productWeight fun i => (hp₂ i).sum_eq_one
-  calc ∑ A₁ : ι₁ → M, ∑ A₂ : ι₂ → M,
-          productWeight p (e.symm (A₁, A₂)) * G.makespan (e.symm (A₁, A₂))
-      ≤ ∑ A₁ : ι₁ → M, ∑ A₂ : ι₂ → M,
-          (productWeight p₁ A₁ * productWeight p₂ A₂) * (G₁.makespan A₁ + c * G₂.makespan A₂) :=
-        sum_le_sum fun A₁ _ => sum_le_sum fun A₂ _ => by
-          rw [hprod A₁ A₂]
-          exact mul_le_mul_of_nonneg_left (hms A₁ A₂)
+    exact congrArg₂ (· * ·) (prod_congr rfl fun i _ => by simp [e, hp_inl])
+      (prod_congr rfl fun i _ => by simp [e, hp_inr])
+  calc ∑ A₁, ∑ A₂, productWeight p (e.symm (A₁, A₂)) * G.makespan (e.symm (A₁, A₂))
+      ≤ ∑ A₁, ∑ A₂, productWeight p₁ A₁ * productWeight p₂ A₂ *
+          (G₁.makespan A₁ + c * G₂.makespan A₂) :=
+        sum_le_sum fun A₁ _ => sum_le_sum fun A₂ _ => (hprod A₁ A₂).symm ▸
+          mul_le_mul_of_nonneg_left ((G.makespan_le_iff _).mpr fun j => by
+              rw [hload A₁ A₂ j]
+              linarith [G₁.load_le_makespan A₁ j,
+                mul_le_mul_of_nonneg_left (G₂.load_le_makespan A₂ j) hc])
             (mul_nonneg (productWeight_nonneg (fun i => (hp₁ i).nonneg) A₁)
               (productWeight_nonneg (fun i => (hp₂ i).nonneg) A₂))
-    _ = (∑ A₁ : ι₁ → M, productWeight p₁ A₁ * G₁.makespan A₁) *
-          (∑ A₂ : ι₂ → M, productWeight p₂ A₂) +
-        c * ((∑ A₁ : ι₁ → M, productWeight p₁ A₁) *
-          (∑ A₂ : ι₂ → M, productWeight p₂ A₂ * G₂.makespan A₂)) := by
-        simp_rw [mul_add, sum_add_distrib, sum_mul, mul_sum]
-        congr 1 <;> exact sum_congr rfl fun _ _ => sum_congr rfl fun _ _ => by ring
     _ = G₁.expectedMakespan p₁ + c * G₂.expectedMakespan p₂ := by
-        rw [hp1₁, hp1₂, mul_one, one_mul, expectedMakespan, expectedMakespan]
+        have h1 := sum_productWeight fun i => (hp₁ i).sum_eq_one
+        have h2 := sum_productWeight fun i => (hp₂ i).sum_eq_one
+        simp_rw [mul_add, sum_add_distrib]
+        congr 1
+        · simp_rw [mul_right_comm (productWeight p₁ _) (productWeight p₂ _), ← mul_sum, h2, mul_one]
+          rfl
+        · simp_rw [mul_assoc (productWeight p₁ _), ← mul_sum, ← sum_mul, h1, one_mul,
+            mul_left_comm _ c, ← mul_sum]
+          rfl
 
 /-- Lower-bounding expected makespan on a sum job type `ι₁ ⊕ ι₂` by embedding a smaller game on
 `(ι₁, M₁)` into the `Sum.inl` jobs and an injected subset `emb : M₁ → M` of machines. -/
 private theorem expectedMakespan_le_sum_embed {ι₁ ι₂ M₁ M : Type*}
     [Fintype ι₁] [DecidableEq ι₁] [Fintype ι₂] [DecidableEq ι₂]
     [Fintype M₁] [DecidableEq M₁] [Nonempty M₁] [Fintype M] [DecidableEq M] [Nonempty M]
-    (G : LoadBalancingGame (ι₁ ⊕ ι₂) M) (G₁ : LoadBalancingGame ι₁ M₁)
-    (p : ι₁ ⊕ ι₂ → M → ℝ) (p₁ : ι₁ → M₁ → ℝ) (emb : M₁ → M) (hemb : Function.Injective emb)
+    {G : LoadBalancingGame (ι₁ ⊕ ι₂) M} {G₁ : LoadBalancingGame ι₁ M₁}
+    {p : ι₁ ⊕ ι₂ → M → ℝ} {p₁ : ι₁ → M₁ → ℝ} (emb : M₁ → M) (hemb : Function.Injective emb)
     (hp : ∀ i, IsMixedStrategy (p i))
     (hp_eq : ∀ i m, p (Sum.inl i) (emb m) = p₁ i m)
     (hload : ∀ A₁ A₂ m,
       G₁.load A₁ m ≤ G.load ((Equiv.sumArrowEquivProdArrow ι₁ ι₂ M).symm (emb ∘ A₁, A₂)) (emb m)) :
     G₁.expectedMakespan p₁ ≤ G.expectedMakespan p := by
-  have hp₁_nn : ∀ i m, 0 ≤ p₁ i m := fun i m => hp_eq i m ▸ (hp (Sum.inl i)).nonneg (emb m)
   let e := Equiv.sumArrowEquivProdArrow ι₁ ι₂ M
   let embed : (ι₁ → M₁) → (ι₁ → M) := fun f => emb ∘ f
-  have hembed_inj : Function.Injective embed := fun _ _ h =>
-    funext fun i => hemb (congrFun h i)
   have hprod (f : ι₁ → M₁) (A₂ : ι₂ → M) :
       productWeight p (e.symm (embed f, A₂)) =
         productWeight p₁ f * ∏ i : ι₂, p (Sum.inr i) (A₂ i) := by
     rw [productWeight_def, productWeight_def, Fintype.prod_sum_type]
-    congr 1
-    exact prod_congr rfl fun i _ => by simpa [e, embed] using hp_eq i (f i)
-  have hms (f : ι₁ → M₁) (A₂ : ι₂ → M) :
-      G₁.makespan f ≤ G.makespan (e.symm (embed f, A₂)) := by
-    obtain ⟨jstar, hjstar⟩ := G₁.exists_load_eq_makespan f
-    rw [← hjstar]
-    exact (hload f A₂ jstar).trans (G.load_le_makespan _ (emb jstar))
-  have hsum_A₂ : ∑ A₂ : ι₂ → M, ∏ i : ι₂, p (Sum.inr i) (A₂ i) = 1 := by
-    simpa only [productWeight_def] using
-      sum_productWeight (p := fun i : ι₂ => p (Sum.inr i)) fun i => (hp (Sum.inr i)).sum_eq_one
+    exact congrArg (· * _) (prod_congr rfl fun i _ => by simpa [e, embed] using hp_eq i (f i))
   rw [expectedMakespan, expectedMakespan, ← e.symm.sum_comp, Fintype.sum_prod_type]
-  calc ∑ f : ι₁ → M₁, productWeight p₁ f * G₁.makespan f
-      = ∑ f : ι₁ → M₁, ∑ A₂ : ι₂ → M,
-          (productWeight p₁ f * ∏ i : ι₂, p (Sum.inr i) (A₂ i)) * G₁.makespan f := by
-        refine sum_congr rfl fun f _ => ?_
-        have h : ∑ A₂ : ι₂ → M,
-            (productWeight p₁ f * ∏ i : ι₂, p (Sum.inr i) (A₂ i)) * G₁.makespan f =
-            (productWeight p₁ f * G₁.makespan f) *
-              ∑ A₂ : ι₂ → M, ∏ i : ι₂, p (Sum.inr i) (A₂ i) := by
-          rw [mul_sum]
-          exact sum_congr rfl fun _ _ => by ring
-        rw [h, hsum_A₂, mul_one]
-    _ ≤ ∑ f : ι₁ → M₁, ∑ A₂ : ι₂ → M,
-          productWeight p (e.symm (embed f, A₂)) * G.makespan (e.symm (embed f, A₂)) :=
-        sum_le_sum fun f _ => sum_le_sum fun A₂ _ => by
-          rw [hprod f A₂]
-          exact mul_le_mul_of_nonneg_left (hms f A₂)
-            (mul_nonneg (productWeight_nonneg hp₁_nn f)
-              (prod_nonneg fun i _ => (hp (Sum.inr i)).nonneg (A₂ i)))
-    _ = ∑ A₁ ∈ univ.image embed, ∑ A₂ : ι₂ → M,
-          productWeight p (e.symm (A₁, A₂)) * G.makespan (e.symm (A₁, A₂)) := by
-        rw [sum_image fun _ _ _ _ h => hembed_inj h]
-    _ ≤ ∑ A₁ : ι₁ → M, ∑ A₂ : ι₂ → M,
-          productWeight p (e.symm (A₁, A₂)) * G.makespan (e.symm (A₁, A₂)) :=
-        sum_le_univ_sum_of_nonneg fun _ => sum_nonneg fun _ _ =>
-          mul_nonneg (productWeight_nonneg (fun i => (hp i).nonneg) _) (G.makespan_nonneg _)
+  refine le_trans ?_ (sum_le_univ_sum_of_nonneg (s := univ.image embed) fun _ =>
+    sum_nonneg fun _ _ => mul_nonneg (productWeight_nonneg (fun i => (hp i).nonneg) _)
+      (G.makespan_nonneg _))
+  rw [sum_image (g := embed) fun _ _ _ _ h => funext fun i => hemb (congrFun h i)]
+  refine sum_le_sum fun f _ => ?_
+  rw [← mul_one (productWeight p₁ f * G₁.makespan f),
+    ← show ∑ A₂ : ι₂ → M, ∏ i : ι₂, p (Sum.inr i) (A₂ i) = 1 by
+      simpa only [productWeight_def] using
+        sum_productWeight (p := fun i : ι₂ => p (Sum.inr i)) fun i => (hp (Sum.inr i)).sum_eq_one,
+    mul_sum]
+  refine sum_le_sum fun A₂ _ => ?_
+  rw [hprod f A₂, mul_right_comm]
+  exact mul_le_mul_of_nonneg_left ((G₁.exists_load_eq_makespan f).elim fun jstar hjstar =>
+      hjstar ▸ (hload f A₂ jstar).trans (G.load_le_makespan _ (emb jstar)))
+    (mul_nonneg (productWeight_nonneg (fun i m => hp_eq i m ▸ (hp (Sum.inl i)).nonneg (emb m)) f)
+      (prod_nonneg fun i _ => (hp (Sum.inr i)).nonneg (A₂ i)))
 
 /-- **Constant upper bound on the unique fully mixed Nash equilibrium of `fischerVockingGame k`**
 ([FischerVocking2005]; [Vocking2007], §20.4.1, p. 531): for every `k ≥ 1`,
@@ -644,89 +501,61 @@ theorem expectedMakespan_fischerVockingFullyMixed_le {k : ℕ} (hk : 1 ≤ k) :
   set m : ℕ := 2 ^ (2 * k)
   set n₁ : ℕ := 2 ^ k
   set n₂ : ℕ := (m - n₁) * (2 * k)
-  have hm_ge4 : 4 ≤ m :=
-    (by norm_num : 4 = 2 ^ (2 * 1)).le.trans (Nat.pow_le_pow_right (by omega) (by omega))
-  have hm_ge2 : 2 ≤ m := by omega
+  have hm_ge2 : 2 ≤ m := Nat.le_self_pow (by omega) 2
   have : NeZero m := ⟨by omega⟩
-  have hn₁_ge1 : 1 ≤ n₁ := Nat.one_le_two_pow
-  have h2n1 : 2 * n₁ ≤ m := by
-    calc 2 * n₁ = 2 ^ (k + 1) := by rw [pow_succ, mul_comm]
-      _ ≤ 2 ^ (2 * k) := Nat.pow_le_pow_right (by omega) (by omega)
-  have hn₂_ge1 : 1 ≤ n₂ := Nat.mul_pos (by omega) (by omega)
-  -- Step 1: Split `expectedMakespan` into large-task and small-task balls-into-bins expectations.
+  have h2n1 : 2 * n₁ ≤ m :=
+    (pow_succ' 2 k).symm.trans_le (Nat.pow_le_pow_right (by omega) (by omega))
   have hsplit_exp :
       (fischerVockingGame k).expectedMakespan (fischerVockingFullyMixed k) ≤
         expectedMaxOccupancy n₁ m + (1 / ((2 * k : ℕ) : ℝ)) * expectedMaxOccupancy n₂ m := by
     rw [expectedMaxOccupancy_def, expectedMaxOccupancy_def]
-    refine expectedMakespan_sum_le_add_scaled (fischerVockingGame k) (unitBallsGame n₁ m)
-      (unitBallsGame n₂ m) (fischerVockingFullyMixed k) (uniformBallsProfile n₁ m)
-      (uniformBallsProfile n₂ m) (div_nonneg zero_le_one (Nat.cast_nonneg (2 * k)))
+    refine expectedMakespan_sum_le_add_scaled (by positivity)
       (isMixedStrategy_uniformBallsProfile n₁ m) (isMixedStrategy_uniformBallsProfile n₂ m)
-      (fun _ => funext fun _ => by simp [fischerVockingFullyMixed, m])
-      (fun _ => funext fun _ => by simp [fischerVockingFullyMixed, m]) fun A₁ A₂ j => ?_
-    rw [LoadBalancingGame.load_eq_sum_div, sum_filter, Fintype.sum_sum_type,
-      LoadBalancingGame.load_eq_sum_div, sum_filter, LoadBalancingGame.load_eq_sum_div, sum_filter]
-    simp only [fischerVockingGame, unitBallsGame_weight, unitBallsGame_speed, identical, div_one,
-      mul_sum, mul_ite, mul_one, mul_zero]
-    rfl
-  -- Step 2: Bound `expectedMaxOccupancy n₁ m ≤ 24` via Proposition 20.11.
-  have hk_pos : (0 : ℝ) < (k : ℝ) := Nat.cast_pos.mpr hk
-  have hm_pos : (0 : ℝ) < (m : ℝ) := by positivity
-  have hn₁_pos : (0 : ℝ) < (n₁ : ℝ) := by positivity
-  have hn₂_pos : (0 : ℝ) < (n₂ : ℝ) := by positivity
+      (fun _ => funext fun _ => (uniformBallsProfile_apply ..).symm)
+      (fun _ => funext fun _ => (uniformBallsProfile_apply ..).symm) fun A₁ A₂ j => by
+        simp only [LoadBalancingGame.load_eq_sum_div, sum_filter, Fintype.sum_sum_type,
+          fischerVockingGame, unitBallsGame_weight, unitBallsGame_speed, identical, div_one,
+          mul_sum, mul_ite, mul_one, mul_zero]
+        rfl
   have hlogm_eq : Real.log (m : ℝ) = 2 * (k : ℝ) * Real.log 2 := by
     simp only [m, Nat.cast_pow, Nat.cast_ofNat, Real.log_pow, Nat.cast_mul]
-  have hlogm_gt1 : 1 < Real.log (m : ℝ) := by
-    rw [hlogm_eq]
+  have hlogm_gt1 : 1 < Real.log (m : ℝ) := hlogm_eq ▸ by
     cast_nlinarith only [hk, Real.log_two_gt_d9]
   have hterm1 : expectedMaxOccupancy n₁ m ≤ 24 := by
-    have h1 := expectedMaxOccupancy_le hn₁_ge1 hm_ge2
     have hm_sq : (m : ℝ) = (n₁ : ℝ) * (n₁ : ℝ) := by
       exact_mod_cast (show m = n₁ * n₁ by simp only [m, n₁, two_mul, pow_add])
-    have hdiv1 : (m : ℝ) / (n₁ : ℝ) = (n₁ : ℝ) := by
-      rw [hm_sq, mul_div_cancel_right₀ _ hn₁_pos.ne']
     have hlog_ge : Real.log (m : ℝ) / 2 ≤ Real.log (1 + (m : ℝ) / (n₁ : ℝ) * Real.log (m : ℝ)) := by
-      have hlogn1 : Real.log (n₁ : ℝ) = Real.log (m : ℝ) / 2 := by real_log [hm_sq]
-      rw [← hlogn1, hdiv1]
-      exact Real.log_le_log hn₁_pos (by nlinarith)
-    have hratio : Real.log (m : ℝ) / Real.log (1 + (m : ℝ) / (n₁ : ℝ) * Real.log (m : ℝ)) ≤ 2 := by
-      rw [div_le_iff₀ (by linarith)]
-      linarith
-    linarith
-  -- Step 3: Bound `(1 / (2 * k)) * expectedMaxOccupancy n₂ m ≤ 36` via Proposition 20.11.
+      rw [show Real.log (m : ℝ) / 2 = Real.log (n₁ : ℝ) by real_log [hm_sq],
+        show (m : ℝ) / (n₁ : ℝ) = (n₁ : ℝ) by rw [hm_sq, mul_div_cancel_right₀ _ (by positivity)]]
+      exact Real.log_le_log (by positivity) (by nlinarith)
+    linarith [expectedMaxOccupancy_le (Nat.one_le_two_pow (n := k)) hm_ge2,
+      (div_le_iff₀ (by linarith)).mpr (by linarith :
+        Real.log (m : ℝ) ≤ 2 * Real.log (1 + (m : ℝ) / (n₁ : ℝ) * Real.log (m : ℝ)))]
   have hterm2 : (1 / ((2 * k : ℕ) : ℝ)) * expectedMaxOccupancy n₂ m ≤ 36 := by
-    have h2 := expectedMaxOccupancy_le hn₂_ge1 hm_ge2
     set x₂ : ℝ := (m : ℝ) / (n₂ : ℝ) * Real.log (m : ℝ)
-    have hx₂_pos : 0 < x₂ := by positivity
-    have hn₂_ge_mk : (m : ℝ) * (k : ℝ) ≤ (n₂ : ℝ) := by
-      exact_mod_cast (calc m * k ≤ 2 * (m - n₁) * k := Nat.mul_le_mul_right k (by omega)
-        _ = (m - n₁) * (2 * k) := by ring)
-    have hn₂_le : (n₂ : ℝ) ≤ (m : ℝ) * (2 * (k : ℝ)) := by
-      exact_mod_cast Nat.mul_le_mul_right (2 * k) (Nat.sub_le m n₁)
+    have hn₂_pos : (0 : ℝ) < (n₂ : ℝ) := Nat.cast_pos.mpr (Nat.mul_pos (by omega) (by omega))
+    have hn₂_ge : (m : ℝ) * (k : ℝ) ≤ (n₂ : ℝ) := by
+      exact_mod_cast (Nat.mul_le_mul_right k (show m ≤ (m - n₁) * 2 by omega)).trans_eq
+        (mul_assoc _ _ _)
     have hx₂_le2 : x₂ ≤ 2 := by
-      simp only [x₂, hlogm_eq]
-      rw [div_mul_eq_mul_div, div_le_iff₀ hn₂_pos]
-      have hlog2 : Real.log 2 ≤ 1 := by linarith [Real.log_two_lt_d9]
-      nlinarith
-    have hlogx₂_ge : x₂ / 3 ≤ Real.log (1 + x₂) := by
-      have h1 := Real.one_sub_inv_le_log_of_pos (by positivity : 0 < 1 + x₂)
-      have h2 : (1 + x₂) * (1 - (1 + x₂)⁻¹) = x₂ := by
-        rw [mul_sub, mul_one, mul_inv_cancel₀ (by linarith), add_sub_cancel_left]
-      have hnn : 0 ≤ 1 - (1 + x₂)⁻¹ := by nlinarith
-      nlinarith
-    have hL₂_le : Real.log (m : ℝ) / Real.log (1 + x₂) ≤ 6 * (k : ℝ) := by
-      have h1 := div_le_div_of_nonneg_left (by linarith : 0 ≤ Real.log (m : ℝ)) (by positivity)
-        hlogx₂_ge
-      have h2 : Real.log (m : ℝ) / (x₂ / 3) = 3 * ((n₂ : ℝ) / (m : ℝ)) := by
-        simp only [x₂]
-        field_simp [hm_pos.ne', hn₂_pos.ne', (by linarith : Real.log (m : ℝ) ≠ 0)]
-      have h3 : (n₂ : ℝ) / (m : ℝ) ≤ 2 * (k : ℝ) := (div_le_iff₀ hm_pos).mpr (by linarith)
-      linarith
-    have hocc_le : expectedMaxOccupancy n₂ m ≤ 72 * (k : ℝ) := by linarith
-    refine (mul_le_mul_of_nonneg_left hocc_le (by positivity)).trans_eq ?_
+      change (m : ℝ) / n₂ * Real.log m ≤ 2
+      rw [div_mul_eq_mul_div, div_le_iff₀ hn₂_pos, hlogm_eq]
+      nlinarith [Real.log_two_lt_d9, (by positivity : (0 : ℝ) < (m : ℝ) * k)]
+    have hlogx₂_ge : x₂ / 3 ≤ Real.log (1 + x₂) :=
+      (div_le_div_of_nonneg_left (by positivity) (by positivity : 0 < 1 + x₂) (by linarith)).trans
+        (by simpa only [inv_eq_one_div, one_sub_div (by positivity : (1 + x₂) ≠ 0),
+          add_sub_cancel_left] using Real.one_sub_inv_le_log_of_pos (by positivity : 0 < 1 + x₂))
+    have hL₂_le : Real.log (m : ℝ) / Real.log (1 + x₂) ≤ 6 * (k : ℝ) :=
+      (div_le_iff₀ (by linarith [show 0 < x₂ by positivity])).mpr <| by
+        have hmul : Real.log (m : ℝ) ≤ 2 * (k : ℝ) * x₂ := by
+          rw [show 2 * (k : ℝ) * x₂ = 2 * (k : ℝ) * (m : ℝ) * Real.log (m : ℝ) / (n₂ : ℝ) by
+            simp only [x₂, div_mul_eq_mul_div, mul_div_assoc, mul_assoc], le_div_iff₀ hn₂_pos]
+          nlinarith [show (n₂ : ℝ) ≤ (m : ℝ) * (2 * (k : ℝ)) by
+            exact_mod_cast Nat.mul_le_mul_right (2 * k) (Nat.sub_le m n₁)]
+        nlinarith
+    rw [one_div, inv_mul_le_iff₀ (by positivity : (0 : ℝ) < ((2 * k : ℕ) : ℝ))]
     push_cast
-    field_simp [hk_pos.ne']
-    ring
+    linarith [expectedMaxOccupancy_le (n := n₂) (Nat.mul_pos (by omega) (by omega)) hm_ge2]
   linarith
 
 /-- Lower bound `1 ≤ expectedMakespan` on `fischerVockingGame k` (every assignment places large job
@@ -748,56 +577,35 @@ theorem expectedMakespan_fischerVockingSegregated_ge {k : ℕ} (hk : 2 ≤ k) :
       (fischerVockingGame k).expectedMakespan (fischerVockingSegregated k) := by
   set m : ℕ := 2 ^ (2 * k)
   set r : ℕ := 2 ^ k
-  set n₂ : ℕ := (m - r) * (2 * k)
-  have hr_ge4 : 4 ≤ r :=
-    (by norm_num : 4 = 2 ^ 2).le.trans (Nat.pow_le_pow_right (by omega) hk)
-  have hr_le_m : r ≤ m := Nat.pow_le_pow_right (by omega) (by omega)
+  have hr_ge4 : 4 ≤ r := (by norm_num : 4 = 2 ^ 2).le.trans (Nat.pow_le_pow_right (by omega) hk)
   have : NeZero r := ⟨by omega⟩
-  let emb : Fin r → Fin m := fun j => ⟨j.val, lt_of_lt_of_le j.isLt hr_le_m⟩
+  let emb : Fin r → Fin m :=
+    fun j => ⟨j.val, lt_of_lt_of_le j.isLt (Nat.pow_le_pow_right (by omega) (by omega))⟩
   have hemb_inj : Function.Injective emb := fun _ _ h =>
     Fin.ext (by simpa [emb] using congrArg Fin.val h)
   have hge_bib : (unitIdenticalGame r).expectedMakespan (uniformMixedProfile r) ≤
-      (fischerVockingGame k).expectedMakespan (fischerVockingSegregated k) := by
-    refine expectedMakespan_le_sum_embed (fischerVockingGame k) (unitIdenticalGame r)
-      (fischerVockingSegregated k) (uniformMixedProfile r) emb hemb_inj
+      (fischerVockingGame k).expectedMakespan (fischerVockingSegregated k) :=
+    expectedMakespan_le_sum_embed emb hemb_inj
       (isMixedNash_fischerVockingSegregated (by omega : 1 ≤ k)).1
       (fun _ j => by
         change (if j.val < 2 ^ k then 1 / ((2 ^ k : ℕ) : ℝ) else 0) = uniformMixedProfile r _ j
-        rw [ite_eq_left j.isLt, uniformMixedProfile_apply])
-      fun A₁ A₂ j => ?_
-    rw [LoadBalancingGame.load_eq_sum_div, sum_filter, LoadBalancingGame.load_eq_sum_div,
-      sum_filter, Fintype.sum_sum_type]
-    simp only [unitIdenticalGame_weight, unitIdenticalGame_speed, fischerVockingGame, identical,
-      div_one]
-    have h1 : (∑ i : Fin r, if A₁ i = j then (1 : ℝ) else 0) =
-        ∑ i : Fin r, if (Equiv.sumArrowEquivProdArrow (Fin r) (Fin n₂) (Fin m)).symm
-          (emb ∘ A₁, A₂) (Sum.inl i) = emb j then (1 : ℝ) else 0 :=
-      sum_congr rfl fun i _ => if_congr (by simp [hemb_inj.eq_iff]) rfl rfl
-    have hnn : 0 ≤ ∑ i : Fin n₂,
-        if (Equiv.sumArrowEquivProdArrow (Fin r) (Fin n₂) (Fin m)).symm
-          (emb ∘ A₁, A₂) (Sum.inr i) = emb j then 1 / ((2 * k : ℕ) : ℝ) else 0 :=
-      sum_nonneg fun _ _ => by split_ifs <;> positivity
-    linarith
-  have hbib_ge := expectedMakespan_uniformMixedProfile_ge_log_div_log_log (m := r) (by omega)
-  rw [optMakespan_unitIdenticalGame, mul_one] at hbib_ge
-  have hlogm_eq : Real.log (m : ℝ) = 2 * Real.log (r : ℝ) := by
-    simp only [m, r]
-    push_cast
-    real_log
+        rw [ite_eq_left j.isLt, uniformMixedProfile_apply]) fun A₁ A₂ j => by
+      simp only [LoadBalancingGame.load_eq_sum_div, sum_filter, Fintype.sum_sum_type,
+        unitIdenticalGame_weight, unitIdenticalGame_speed, fischerVockingGame, identical, div_one]
+      exact le_add_of_le_of_nonneg
+        (sum_congr rfl fun i _ => if_congr (by simp [hemb_inj.eq_iff]) rfl rfl).le
+        (sum_nonneg fun _ _ => by split_ifs <;> positivity)
   have hlogr_gt1 : 1 < Real.log (r : ℝ) := by
     real_log [show (4 : ℝ) ≤ (r : ℝ) by exact_mod_cast hr_ge4, Real.log_two_gt_d9]
-  have hloglogr_pos : 0 < Real.log (Real.log (r : ℝ)) := Real.log_pos hlogr_gt1
-  have hloglog_le : Real.log (Real.log (r : ℝ)) ≤ Real.log (Real.log (m : ℝ)) :=
-    Real.log_le_log (by linarith) (by linarith)
-  have hratio :
-      Real.log (m : ℝ) / Real.log (Real.log (m : ℝ)) ≤
-        2 * (Real.log (r : ℝ) / Real.log (Real.log (r : ℝ))) := by
-    calc Real.log (m : ℝ) / Real.log (Real.log (m : ℝ))
-        ≤ Real.log (m : ℝ) / Real.log (Real.log (r : ℝ)) :=
-          div_le_div_of_nonneg_left (by linarith) hloglogr_pos hloglog_le
-      _ = 2 * (Real.log (r : ℝ) / Real.log (Real.log (r : ℝ))) := by
-          rw [hlogm_eq]
-          ring
+  have hlogm_eq : Real.log (m : ℝ) = 2 * Real.log (r : ℝ) := by
+    simp only [m, r, Nat.cast_pow, Nat.cast_ofNat, Real.log_pow, Nat.cast_mul]
+    ring
+  have hratio : Real.log (m : ℝ) / Real.log (Real.log (m : ℝ)) ≤
+      2 * (Real.log (r : ℝ) / Real.log (Real.log (r : ℝ))) :=
+    (div_le_div_of_nonneg_left (by linarith) (Real.log_pos hlogr_gt1)
+      (Real.log_le_log (by linarith) (by linarith))).trans_eq (by rw [hlogm_eq]; ring)
+  have hbib_ge := expectedMakespan_uniformMixedProfile_ge_log_div_log_log (m := r) (by omega)
+  rw [optMakespan_unitIdenticalGame, mul_one] at hbib_ge
   linarith
 
 /-- **`Ω(log m / log log m)` separation between worst mixed NE and unique fully mixed NE**
@@ -809,26 +617,13 @@ theorem expectedMakespan_fischerVockingSegregated_ge_mul_fullyMixed {k : ℕ} (h
         (Real.log ((2 ^ (2 * k) : ℕ) : ℝ) / Real.log (Real.log ((2 ^ (2 * k) : ℕ) : ℝ))) *
         (fischerVockingGame k).expectedMakespan (fischerVockingFullyMixed k) ≤
       (fischerVockingGame k).expectedMakespan (fischerVockingSegregated k) := by
-  have hfm_le := expectedMakespan_fischerVockingFullyMixed_le (by omega : 1 ≤ k)
-  have hseg_ge := expectedMakespan_fischerVockingSegregated_ge hk
-  have hm_ge4 : (4 : ℝ) ≤ ((2 ^ (2 * k) : ℕ) : ℝ) := by
-    exact_mod_cast (show 4 ≤ 2 ^ (2 * k) from
-      (by norm_num : 4 = 2 ^ (2 * 1)).le.trans (Nat.pow_le_pow_right (by omega) (by omega)))
   have hlogm_gt1 : 1 < Real.log ((2 ^ (2 * k) : ℕ) : ℝ) := by
-    real_log [hm_ge4, Real.log_two_gt_d9]
-  have hratio_nn : 0 ≤ Real.log ((2 ^ (2 * k) : ℕ) : ℝ) /
-      Real.log (Real.log ((2 ^ (2 * k) : ℕ) : ℝ)) :=
-    div_nonneg (by linarith) (Real.log_pos hlogm_gt1).le
-  calc (1 / 2400 : ℝ) *
-          (Real.log ((2 ^ (2 * k) : ℕ) : ℝ) / Real.log (Real.log ((2 ^ (2 * k) : ℕ) : ℝ))) *
-          (fischerVockingGame k).expectedMakespan (fischerVockingFullyMixed k)
-      ≤ (1 / 2400 : ℝ) *
-          (Real.log ((2 ^ (2 * k) : ℕ) : ℝ) / Real.log (Real.log ((2 ^ (2 * k) : ℕ) : ℝ))) *
-          60 := by gcongr
-    _ = (1 / 40 : ℝ) *
-          (Real.log ((2 ^ (2 * k) : ℕ) : ℝ) / Real.log (Real.log ((2 ^ (2 * k) : ℕ) : ℝ))) := by
-          ring
-    _ ≤ (fischerVockingGame k).expectedMakespan (fischerVockingSegregated k) := hseg_ge
+    real_log [show (4 : ℝ) ≤ ((2 ^ (2 * k) : ℕ) : ℝ) by
+      exact_mod_cast (by norm_num : 4 = 2 ^ (2 * 1)).le.trans
+        (Nat.pow_le_pow_right (by omega) (by omega)), Real.log_two_gt_d9]
+  exact (mul_le_mul_of_nonneg_left (expectedMakespan_fischerVockingFullyMixed_le (by omega))
+    (mul_nonneg (by norm_num) (div_nonneg (by linarith) (Real.log_pos hlogm_gt1).le))).trans
+    (by linarith [expectedMakespan_fischerVockingSegregated_ge hk])
 
 /-- **Unbounded refutation of the Fully Mixed Nash Equilibrium Conjecture** ([FischerVocking2005];
 [Vocking2007], §20.4.1, p. 531): for every factor `C : ℝ`, there exists an identical-machine
@@ -845,37 +640,25 @@ theorem exists_mixedNash_expectedMakespan_gt_mul_fullyMixed (C : ℝ) :
   let B : ℝ := max C 0
   let k : ℕ := max 2 (⌈(4800 * B + 1) ^ 2⌉₊ + 1)
   have hk2 : 2 ≤ k := le_max_left _ _
-  have hk1 : 1 ≤ k := by omega
-  have hB_nn : 0 ≤ B := le_max_right C 0
-  have hC_le_B : C ≤ B := le_max_left C 0
   have hk_gt : (4800 * B + 1) ^ 2 < (k : ℝ) := by
     cast_linarith only [Nat.le_ceil ((4800 * B + 1) ^ 2),
       show ⌈(4800 * B + 1) ^ 2⌉₊ + 1 ≤ k from le_max_right 2 _]
   set x : ℝ := Real.log ((2 ^ (2 * k) : ℕ) : ℝ)
   have hx_ge_k : (k : ℝ) ≤ x := by
-    have hx_eq : x = 2 * (k : ℝ) * Real.log 2 := by
-      simp only [x, Nat.cast_pow, Nat.cast_ofNat, Real.log_pow, Nat.cast_mul]
-    rw [hx_eq]
+    rw [show x = 2 * (k : ℝ) * Real.log 2 by
+      simp only [x, Nat.cast_pow, Nat.cast_ofNat, Real.log_pow, Nat.cast_mul]]
     cast_nlinarith only [Real.log_two_gt_d9]
   have hx_gt1 : 1 < x := by cast_linarith only [hk2, hx_ge_k]
-  have hsqrt_pos : 0 < √x := Real.sqrt_pos.mpr (by linarith)
-  have hlogx_pos : 0 < Real.log x := Real.log_pos hx_gt1
-  have hlogx_lt : Real.log x < 2 * √x := by real_log [Real.log_le_sub_one_of_pos hsqrt_pos]
-  have hratio_gt : (1 / 2 : ℝ) * √x < x / Real.log x := by
-    rw [lt_div_iff₀ hlogx_pos]
-    have hsq : √x * √x = x := Real.mul_self_sqrt (by linarith)
-    nlinarith
-  have hsqrt_gt : 4800 * B + 1 < √x := by real_log [hk_gt.trans_le hx_ge_k]
-  have hcoef_gt : B < (1 / 2400 : ℝ) * (x / Real.log x) := by linarith
-  have hfm_ge1 := one_le_expectedMakespan_fischerVockingFullyMixed k
-  have hsep := expectedMakespan_fischerVockingSegregated_ge_mul_fullyMixed hk2
-  refine ⟨k, hk1, isTotallyMixedNash_fischerVockingFullyMixed k,
-    isMixedNash_fischerVockingSegregated hk1, ?_⟩
-  have hlt : C * (fischerVockingGame k).expectedMakespan (fischerVockingFullyMixed k) <
-      (1 / 2400 : ℝ) * (x / Real.log x) *
-        (fischerVockingGame k).expectedMakespan (fischerVockingFullyMixed k) :=
-    mul_lt_mul_of_pos_right (hC_le_B.trans_lt hcoef_gt) (by linarith)
-  exact hlt.trans_le hsep
+  have hlogx_lt : Real.log x < 2 * √x := by
+    real_log [Real.log_le_sub_one_of_pos (Real.sqrt_pos.mpr (by linarith : 0 < x))]
+  have hratio_gt : (1 / 2 : ℝ) * √x < x / Real.log x := (lt_div_iff₀ (Real.log_pos hx_gt1)).mpr <|
+    by nlinarith [Real.mul_self_sqrt (by linarith : 0 ≤ x), Real.sqrt_pos.mpr (by linarith : 0 < x)]
+  have hsqrt_gt : 4800 * B + 1 < √x := by real_log [hk_gt.trans_le hx_ge_k, le_max_right C 0]
+  exact ⟨k, by omega, isTotallyMixedNash_fischerVockingFullyMixed k,
+    isMixedNash_fischerVockingSegregated (by omega),
+    (mul_lt_mul_of_pos_right ((le_max_left C 0).trans_lt (by linarith))
+      (by linarith [one_le_expectedMakespan_fischerVockingFullyMixed k])).trans_le
+      (expectedMakespan_fischerVockingSegregated_ge_mul_fullyMixed hk2)⟩
 
 end FischerVockingCounterexample
 

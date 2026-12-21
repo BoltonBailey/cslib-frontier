@@ -13,17 +13,7 @@ import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogDivLogLog
 import CslibFrontier.GameTheory.LoadBalancing.IdlePadding
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealLog
-import Mathlib.Algebra.BigOperators.Field
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.Complex.ExponentialBounds
-import Mathlib.Data.Fin.Basic
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Fintype.Sigma
-import Mathlib.Data.Nat.Factorial.Basic
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Pure Nash price of anarchy lower bound on uniformly related machines
@@ -111,11 +101,10 @@ abbrev relatedPureLowerJob (k : ℕ) : Type :=
 
 /-- Every tier `t ≤ k` of `relatedPureLower k` has at least one machine. -/
 theorem relatedPureLowerTierCount_pos (k : ℕ) {t : ℕ} (ht : t ≤ k) :
-    0 < relatedPureLowerTierCount k t := by
-  unfold relatedPureLowerTierCount
-  have hq := Nat.div_pos
-    (Nat.le_of_dvd (Nat.factorial_pos k) (Nat.factorial_dvd_factorial ht)) (Nat.factorial_pos t)
-  positivity
+    0 < relatedPureLowerTierCount k t :=
+  Nat.mul_pos (Nat.two_pow_pos _) <|
+    Nat.div_pos (Nat.le_of_dvd (Nat.factorial_pos k) (Nat.factorial_dvd_factorial ht))
+      (Nat.factorial_pos t)
 
 /-- The top tier `k` of `relatedPureLower k` has exactly `1` machine. -/
 theorem relatedPureLowerTierCount_last (k : ℕ) : relatedPureLowerTierCount k k = 1 := by
@@ -131,16 +120,10 @@ theorem relatedPureLowerTierCount_eq_mul_succ (k : ℕ) {t : ℕ} (ht : t < k) :
       relatedPureLowerTierCount k (t + 1) * (2 * (t + 1)) := by
   unfold relatedPureLowerTierCount
   obtain ⟨q, hq⟩ := Nat.factorial_dvd_factorial ht
-  have hq' : k.factorial = t.factorial * (q * (t + 1)) := by
-    rw [hq, Nat.factorial_succ]
-    ring
-  have hpow : 2 ^ (k - t) = 2 ^ (k - (t + 1)) * 2 := by
-    rw [show k - t = k - (t + 1) + 1 by omega, pow_succ]
-  have h1 : k.factorial / t.factorial = q * (t + 1) := by
-    rw [hq', Nat.mul_div_cancel_left _ (Nat.factorial_pos t)]
-  have h2 : k.factorial / (t + 1).factorial = q := by
-    rw [hq, Nat.mul_div_cancel_left _ (Nat.factorial_pos (t + 1))]
-  rw [hpow, h1, h2]
+  rw [show k - t = k - (t + 1) + 1 by omega, pow_succ, hq,
+    Nat.mul_div_cancel_left _ (Nat.factorial_pos (t + 1)), Nat.factorial_succ,
+    show (t + 1) * t.factorial * q = t.factorial * (q * (t + 1)) by ring,
+    Nat.mul_div_cancel_left _ (Nat.factorial_pos t)]
   ring
 
 instance (k : ℕ) : Nonempty (relatedPureLowerMachine k) :=
@@ -179,70 +162,46 @@ def relatedPureLowerNE (k : ℕ) :
 theorem load_relatedPureLowerNE (k : ℕ) (j : relatedPureLowerMachine k) :
     (relatedPureLower k).load (relatedPureLowerNE k) j = (j.1.val : ℝ) := by
   rcases j with ⟨r, u⟩
-  rw [LoadBalancingGame.load_eq_sum_div]
-  revert u
-  refine Fin.cases ?_ ?_ r
+  rw [LoadBalancingGame.load_eq_sum_div, sum_filter, Fintype.sum_sigma]
+  refine Fin.cases ?_ ?_ r u
   · intro u
-    -- Tier `0` receives no jobs under `relatedPureLowerNE`.
-    have hempty :
-        (univ.filter fun i : relatedPureLowerJob k => relatedPureLowerNE k i = ⟨0, u⟩) = ∅ :=
-      filter_eq_empty_iff.mpr fun ⟨t, _, _⟩ _ h => Fin.succ_ne_zero t (congrArg Sigma.fst h)
-    rw [hempty, sum_empty, zero_div]
-    simp
-  · -- Tier `t.succ` receives `2 * (t + 1)` jobs of weight `2 ^ t`, divided by speed `2 ^ (t + 1)`.
-    intro t u
-    have hfilt :
-        (univ.filter fun i : relatedPureLowerJob k => relatedPureLowerNE k i = ⟨t.succ, u⟩) =
-          univ.image fun v : Fin (2 * (t.val + 1)) => (⟨t, (u, v)⟩ : relatedPureLowerJob k) :=
-      Finset.ext fun ⟨t', u', v'⟩ => by
-        rw [mem_filter, mem_image]
-        simp only [mem_univ, true_and, relatedPureLowerNE]
-        refine ⟨fun h => ?_, ?_⟩
-        · cases Fin.succ_injective _ (congrArg Sigma.fst h)
-          cases eq_of_heq (Sigma.mk.inj_iff.mp h).2
-          exact ⟨v', rfl⟩
-        · rintro ⟨v, hv⟩
-          cases congrArg Sigma.fst hv
-          cases congrArg Prod.fst (eq_of_heq (Sigma.mk.inj_iff.mp hv).2)
-          rfl
-    have hinj : ∀ v₁ ∈ (univ : Finset (Fin (2 * (t.val + 1)))),
-        ∀ v₂ ∈ (univ : Finset (Fin (2 * (t.val + 1)))),
-          (⟨t, (u, v₁)⟩ : relatedPureLowerJob k) = ⟨t, (u, v₂)⟩ → v₁ = v₂ :=
-      fun _ _ _ _ h => congrArg Prod.snd (eq_of_heq (Sigma.mk.inj_iff.mp h).2)
-    rw [hfilt, sum_image hinj]
-    simp only [relatedPureLower, Fin.val_succ, sum_const, card_univ, Fintype.card_fin,
-      nsmul_eq_mul, pow_succ]
-    have hpow_ne : (2 : ℝ) ^ t.val ≠ 0 := by positivity
-    push_cast
-    field_simp
+    rw [sum_eq_zero fun t _ => sum_eq_zero fun p _ => ite_eq_right fun h =>
+      Fin.succ_ne_zero t (congrArg Sigma.fst h), zero_div, Fin.val_zero, Nat.cast_zero]
+  · intro t u
+    let u₀ : Fin (relatedPureLowerTierCount k (t.val + 1)) := u
+    rw [Finset.sum_eq_single t (fun t' _ hne => sum_eq_zero fun p _ => ite_eq_right fun h =>
+        hne (Fin.succ_injective _ (congrArg Sigma.fst h))) (fun h => (h (mem_univ _)).elim),
+      Fintype.sum_prod_type, Finset.sum_eq_single u₀]
+    · simp only [relatedPureLowerNE, relatedPureLower, u₀, ↓reduceIte, Fin.val_succ, sum_const,
+        card_univ, Fintype.card_fin, nsmul_eq_mul, pow_succ]
+      push_cast
+      field_simp [(by positivity : (2 : ℝ) ^ t.val ≠ 0)]
+    · exact fun u' _ hne => sum_eq_zero fun v _ => ite_eq_right fun h =>
+        hne (by simpa [relatedPureLowerNE, u₀] using h)
+    · exact fun h => (h (mem_univ _)).elim
 
 /-- `relatedPureLowerNE k` is a pure Nash equilibrium of `relatedPureLower k`. -/
 theorem isPureNash_relatedPureLowerNE (k : ℕ) :
     (relatedPureLower k).toCostGame.IsPureNash (relatedPureLowerNE k) := by
-  rw [(relatedPureLower k).isPureNash_iff]
-  intro ⟨t, u, v⟩ ⟨r, u'⟩ _
+  refine ((relatedPureLower k).isPureNash_iff _).mpr fun ⟨t, u, v⟩ ⟨r, u'⟩ _ => ?_
   rw [relatedPureLowerNE, load_relatedPureLowerNE, load_relatedPureLowerNE]
   simp only [relatedPureLower, Fin.val_succ]
   by_cases hrt : t.val + 1 ≤ r.val
   · cast_linarith [show (0 : ℝ) ≤ (2 : ℝ) ^ t.val / (2 : ℝ) ^ r.val by positivity]
-  · set d : ℕ := t.val - r.val
-    have htr : t.val = r.val + d := by omega
-    have hdiv : (2 : ℝ) ^ t.val / (2 : ℝ) ^ r.val = (2 : ℝ) ^ d := by
-      rw [htr, pow_add, mul_div_cancel_left₀ _ (by positivity)]
-    rw [hdiv]
-    cast_linarith [htr, (Nat.lt_two_pow_self : d + 1 ≤ 2 ^ d)]
+  · have htr : t.val = r.val + (t.val - r.val) := by omega
+    rw [htr, pow_add, mul_div_cancel_left₀ _ (by positivity)]
+    cast_linarith [htr, (Nat.lt_two_pow_self : (t.val - r.val) + 1 ≤ 2 ^ (t.val - r.val))]
 
 /-- The pure Nash equilibrium `relatedPureLowerNE k` has exact makespan `k`. -/
 theorem makespan_relatedPureLowerNE (k : ℕ) :
-    (relatedPureLower k).makespan (relatedPureLowerNE k) = (k : ℝ) := by
-  refine le_antisymm (((relatedPureLower k).makespan_le_iff _).mpr fun ⟨r, _⟩ => ?_) ?_
-  · rw [load_relatedPureLowerNE]
-    exact_mod_cast Nat.le_of_lt_succ r.isLt
-  · calc (k : ℝ) = (relatedPureLower k).load (relatedPureLowerNE k)
-            ⟨Fin.last k, ⟨0, relatedPureLowerTierCount_pos k le_rfl⟩⟩ := by
-          simp [load_relatedPureLowerNE]
-      _ ≤ (relatedPureLower k).makespan (relatedPureLowerNE k) :=
-          (relatedPureLower k).load_le_makespan _ _
+    (relatedPureLower k).makespan (relatedPureLowerNE k) = (k : ℝ) :=
+  le_antisymm (((relatedPureLower k).makespan_le_iff _).mpr fun ⟨r, _⟩ => by
+      rw [load_relatedPureLowerNE]
+      exact_mod_cast Nat.le_of_lt_succ r.isLt)
+    (by
+      simpa [load_relatedPureLowerNE] using
+        (relatedPureLower k).load_le_makespan (relatedPureLowerNE k)
+          ⟨Fin.last k, ⟨0, relatedPureLowerTierCount_pos k le_rfl⟩⟩)
 
 /-- Optimal-like assignment placing each job of type `t` on a distinct machine of tier `t`. -/
 private def relatedPureLowerOpt (k : ℕ) :
@@ -265,22 +224,15 @@ theorem card_relatedPureLowerJob_le_card_machine (k : ℕ) :
 
 private theorem load_relatedPureLowerOpt_le_one (k : ℕ) (j : relatedPureLowerMachine k) :
     (relatedPureLower k).load (relatedPureLowerOpt k) j ≤ 1 := by
-  rw [LoadBalancingGame.load_eq_sum_div]
-  set S := univ.filter fun i : relatedPureLowerJob k => relatedPureLowerOpt k i = j
-  rcases S.eq_empty_or_nonempty with hEmpty | ⟨i₀, hi₀⟩
-  · rw [hEmpty, sum_empty, zero_div]
-    norm_num
-  · have hAi₀ : relatedPureLowerOpt k i₀ = j := (mem_filter.mp hi₀).2
-    have hSing : S = {i₀} := Finset.ext fun i => by
-      rw [mem_filter, mem_singleton]
-      simp only [mem_univ, true_and]
-      exact ⟨fun hi => relatedPureLowerOpt_injective k (hi.trans hAi₀.symm), fun hi => hi ▸ hAi₀⟩
-    have ht_eq : i₀.1.val = j.1.val := by
-      simpa only [relatedPureLowerOpt, Fin.val_castSucc] using
-        congrArg (fun x : relatedPureLowerMachine k => x.1.val) hAi₀
-    rw [hSing, sum_singleton]
-    simp only [relatedPureLower_weight, relatedPureLower_speed, ht_eq]
-    rw [div_self (by positivity)]
+  rw [LoadBalancingGame.load_eq_sum_div, div_le_one ((relatedPureLower k).speed_pos j), sum_filter]
+  by_cases hS : ∃ i₀, relatedPureLowerOpt k i₀ = j
+  · obtain ⟨i₀, rfl⟩ := hS
+    rw [Finset.sum_eq_single i₀ (fun i _ hne => ite_eq_right fun heq =>
+        hne (relatedPureLowerOpt_injective k heq)) (fun h => (h (mem_univ _)).elim),
+      ite_eq_left rfl]
+    simp [relatedPureLowerOpt]
+  · rw [Finset.sum_eq_zero fun i _ => ite_eq_right fun heq => hS ⟨i, heq⟩]
+    exact ((relatedPureLower k).speed_pos j).le
 
 /-- The optimal makespan of `relatedPureLower k` is at most `1`. -/
 theorem optMakespan_relatedPureLower_le_one (k : ℕ) :
@@ -308,15 +260,13 @@ theorem card_relatedPureLowerMachine_le (k : ℕ) :
   have hsum_le : 2 * (∑ t ∈ range k, relatedPureLowerTierCount k (t + 1)) ≤
       ∑ t ∈ range k, relatedPureLowerTierCount k t := by
     rw [mul_sum]
-    refine sum_le_sum fun t ht => ?_
-    rw [relatedPureLowerTierCount_eq_mul_succ k (mem_range.mp ht)]
-    nlinarith [Nat.succ_pos t]
+    exact sum_le_sum fun t ht => by
+      rw [relatedPureLowerTierCount_eq_mul_succ k (mem_range.mp ht)]
+      nlinarith [Nat.succ_pos t]
   have hsplit1 := sum_range_succ' (relatedPureLowerTierCount k) k
   have hsplit2 := sum_range_succ (relatedPureLowerTierCount k) k
-  have h0 := tierCount_zero k
-  have hpow : 2 * (2 ^ k * k.factorial) = 2 ^ (k + 1) * k.factorial := by
-    rw [pow_succ]
-    ring
+  rw [tierCount_zero] at hsplit1
+  rw [pow_succ, mul_right_comm]
   omega
 
 private theorem tierCount_zero_le_card (k : ℕ) :
@@ -326,20 +276,17 @@ private theorem tierCount_zero_le_card (k : ℕ) :
 
 private theorem card_relatedPureLowerMachine_two :
     Fintype.card (relatedPureLowerMachine 2) = 13 := by
-  rw [Fintype.card_sigma]
-  simp only [Fintype.card_fin]
-  rw [Fin.sum_univ_three]
-  norm_num [relatedPureLowerTierCount, Nat.factorial]
+  rw [card_relatedPureLowerMachine_eq_sum]
+  decide
 
 private theorem exp_lt_card_relatedPureLowerMachine {k : ℕ} (hk : 2 ≤ k) :
     Real.exp (k : ℝ) < (Fintype.card (relatedPureLowerMachine k) : ℝ) := by
-  have hexp1 : Real.exp 1 < (2.72 : ℝ) := Real.exp_one_lt_d9.trans (by norm_num)
   have hratio : (2 : ℝ) * (2.72 : ℝ) ^ k ≤ (4 : ℝ) ^ k := by
     rw [show k = 2 + (k - 2) by omega, pow_add, pow_add, ← mul_assoc]
     gcongr <;> norm_num
-  have hexpk : Real.exp (k : ℝ) < (2.72 : ℝ) ^ k := by
-    rw [show (k : ℝ) = (k : ℕ) * (1 : ℝ) by ring, Real.exp_natCast_mul]
-    exact pow_lt_pow_left₀ hexp1 (Real.exp_pos 1).le (by omega)
+  have hexpk : Real.exp (k : ℝ) < (2.72 : ℝ) ^ k :=
+    (show Real.exp (k : ℝ) = (Real.exp 1) ^ k by rw [← Real.exp_natCast_mul, mul_one]) ▸
+      pow_lt_pow_left₀ (Real.exp_one_lt_d9.trans (by norm_num)) (Real.exp_pos 1).le (by omega)
   cast_linarith [four_pow_le_two_mul_two_pow_mul_factorial (by omega : 1 ≤ k),
     tierCount_zero_le_card k]
 
@@ -353,25 +300,18 @@ theorem makespan_relatedPureLowerNE_ge_log_div_log_log {k : ℕ} (hk : 2 ≤ k) 
       (relatedPureLower k).optMakespan ≤
         (relatedPureLower k).makespan (relatedPureLowerNE k) := by
   set M : ℕ := Fintype.card (relatedPureLowerMachine k)
-  have hk_real : (2 : ℝ) ≤ (k : ℝ) := by exact_mod_cast hk
   have hexp_lt : Real.exp (k : ℝ) < (M : ℝ) := exp_lt_card_relatedPureLowerMachine hk
-  have hM_le : (M : ℝ) ≤ (2 : ℝ) ^ (k + 1) * (k : ℝ) ^ k := by
-    exact_mod_cast (card_relatedPureLowerMachine_le k).trans
-      (Nat.mul_le_mul_left _ (Nat.factorial_le_pow k))
   have hlogM_le : Real.log (M : ℝ) ≤ 3 * (k : ℝ) * Real.log (k : ℝ) := by
     have hMpos : (0 : ℝ) < M := (Real.exp_pos _).trans hexp_lt
-    have h1 : Real.log (M : ℝ) ≤ ((k : ℝ) + 1) * Real.log 2 + (k : ℝ) * Real.log (k : ℝ) := by
-      real_log [hM_le]
-    nlinarith [add_mul_log_two_le (d := 1) hk_real zero_le_one,
-      Real.log_pos (by linarith : (1 : ℝ) < k)]
-  obtain ⟨_, hratio_le_k⟩ :=
-    inv_mul_log_div_log_log_le hk_real (by norm_num : (0 : ℝ) < 3) hexp_lt hlogM_le
+    real_log [show (M : ℝ) ≤ (2 : ℝ) ^ (k + 1) * (k : ℝ) ^ k by
+        exact_mod_cast (card_relatedPureLowerMachine_le k).trans
+          (Nat.mul_le_mul_left _ (Nat.factorial_le_pow k)),
+      add_mul_log_two_le (d := 1) (by exact_mod_cast hk : (2 : ℝ) ≤ k) zero_le_one]
+  obtain ⟨_, hratio_le_k⟩ := inv_mul_log_div_log_log_le
+    (by exact_mod_cast hk : (2 : ℝ) ≤ k) (by norm_num : (0 : ℝ) < 3) hexp_lt hlogM_le
   rw [makespan_relatedPureLowerNE]
-  calc (1 / 3 : ℝ) * (Real.log (M : ℝ) / Real.log (Real.log (M : ℝ))) *
-          (relatedPureLower k).optMakespan
-      ≤ (1 / 3 : ℝ) * (Real.log (M : ℝ) / Real.log (Real.log (M : ℝ))) * 1 :=
-        mul_le_mul_of_nonneg_left (optMakespan_relatedPureLower_le_one k) (by positivity)
-    _ ≤ (k : ℝ) := by linarith
+  exact (mul_le_mul_of_nonneg_left (optMakespan_relatedPureLower_le_one k) (by positivity)).trans
+    (by linarith)
 
 /-- **Uniformly related pure PoA lower bound for all `m ≥ 13`** ([CzumajVocking2002];
 [Vocking2007], §20.3.1, Theorem 20.9, pp. 527–528): for every `m ≥ 13`, there exist `n ≤ m`, a
@@ -385,55 +325,38 @@ theorem exists_relatedPureNash_makespan_ge_log_div_log_log {m : ℕ} [NeZero m] 
       (1 / 5 : ℝ) * (Real.log (m : ℝ) / Real.log (Real.log (m : ℝ))) * G.optMakespan ≤
         G.makespan A := by
   let M : ℕ → ℕ := fun k => Fintype.card (relatedPureLowerMachine k)
-  -- Take `k ≥ 2` with `M k ≤ m < M (k + 1)`.
-  have hM_ge (k : ℕ) : k ≤ M k := Nat.lt_two_pow_self.le.trans
-    ((Nat.le_mul_of_pos_right _ k.factorial_pos).trans (tierCount_zero_le_card k))
   obtain ⟨k, hk2, hMk_le, hm_lt_next⟩ :=
-    (Filter.tendsto_atTop_mono hM_ge Filter.tendsto_id).exists_le_lt_succ
+    (Filter.tendsto_atTop_mono (fun k => Nat.lt_two_pow_self.le.trans
+      ((Nat.le_mul_of_pos_right _ k.factorial_pos).trans (tierCount_zero_le_card k)))
+      Filter.tendsto_id).exists_le_lt_succ
       (show M 2 ≤ m by simpa only [M, card_relatedPureLowerMachine_two] using hm)
-  -- Reindex `relatedPureLower k` into `Fin n` jobs and the first `M k` machines of `Fin m`,
-  -- padding the remaining `m - M k` idle machines with speed `1 / k`.
   let eJ := (Fintype.equivFin (relatedPureLowerJob k)).symm
   let eM := padEquivFin (relatedPureLowerMachine k) hMk_le
-  have hk_pos : (0 : ℝ) < (k : ℝ) := by exact_mod_cast (by omega : 0 < k)
-  let G := padIdle (relatedPureLower k) eJ eM (1 / k) (by positivity)
-  let A := padAssign eJ eM (relatedPureLowerNE k)
-  have hA_isNE : G.toCostGame.IsPureNash A :=
-    isPureNash_padIdle _ _ _ _ (isPureNash_relatedPureLowerNE k) fun ⟨t, u, v⟩ => by
-      rw [load_relatedPureLowerNE]
-      simp only [relatedPureLower_weight, relatedPureLowerNE_apply, Fin.val_succ, one_div,
-        div_inv_eq_mul]
-      cast_nlinarith [t.isLt, one_le_pow₀ (by norm_num : (1 : ℝ) ≤ 2) (n := t.val)]
-  have hmsA : G.makespan A = (k : ℝ) :=
-    (makespan_padIdle ..).trans (makespan_relatedPureLowerNE k)
-  have hopt_le1 : G.optMakespan ≤ 1 :=
-    (optMakespan_padIdle_le ..).trans (optMakespan_relatedPureLower_le_one k)
-  have hopt_pos : 0 < G.optMakespan :=
-    G.optMakespan_pos_of_weight_pos
-      (i := eJ.symm ⟨⟨0, by omega⟩,
-        (⟨0, relatedPureLowerTierCount_pos k (by omega)⟩, ⟨0, by omega⟩)⟩)
-      (by simp [G])
-  -- Asymptotic bound: `(1 / 5) * (log m / log (log m)) ≤ k`.
   have hk_real : (2 : ℝ) ≤ (k : ℝ) := by exact_mod_cast hk2
   have hexp_lt_m : Real.exp (k : ℝ) < (m : ℝ) :=
     (exp_lt_card_relatedPureLowerMachine hk2).trans_le (by exact_mod_cast hMk_le)
-  have hm_le : (m : ℝ) ≤ (2 : ℝ) ^ (k + 2) * ((k + 1 : ℕ) : ℝ) ^ (k + 1) := by
-    exact_mod_cast hm_lt_next.le.trans ((card_relatedPureLowerMachine_le (k + 1)).trans
-      (Nat.mul_le_mul_left _ (Nat.factorial_le_pow (k + 1))))
   have hlogm_le : Real.log (m : ℝ) ≤ 5 * (k : ℝ) * Real.log (k : ℝ) := by
     have hmpos : (0 : ℝ) < m := (Real.exp_pos _).trans hexp_lt_m
-    have h1 : Real.log (m : ℝ) ≤
-        ((k : ℝ) + 2) * Real.log 2 + ((k : ℝ) + 1) * Real.log ((k : ℝ) + 1) := by
-      real_log [hm_le]
-    linarith [add_mul_log_two_le (d := 2) hk_real (by norm_num),
-      add_one_mul_log_add_one_le hk_real]
+    real_log [show (m : ℝ) ≤ (2 : ℝ) ^ (k + 2) * ((k + 1 : ℕ) : ℝ) ^ (k + 1) by
+        exact_mod_cast hm_lt_next.le.trans ((card_relatedPureLowerMachine_le (k + 1)).trans
+          (Nat.mul_le_mul_left _ (Nat.factorial_le_pow (k + 1)))),
+      add_mul_log_two_le (d := 2) hk_real (by norm_num), add_one_mul_log_add_one_le hk_real]
   obtain ⟨_, hratio_le_k⟩ :=
     inv_mul_log_div_log_log_le hk_real (by norm_num : (0 : ℝ) < 5) hexp_lt_m hlogm_le
-  refine ⟨_, (card_relatedPureLowerJob_le_card_machine k).trans hMk_le, G, A, hA_isNE, hopt_pos, ?_⟩
-  rw [hmsA]
-  calc (1 / 5 : ℝ) * (Real.log (m : ℝ) / Real.log (Real.log (m : ℝ))) * G.optMakespan
-      ≤ (1 / 5 : ℝ) * (Real.log (m : ℝ) / Real.log (Real.log (m : ℝ))) * 1 :=
-        mul_le_mul_of_nonneg_left hopt_le1 (by positivity)
-    _ ≤ (k : ℝ) := by linarith
+  refine ⟨_, (card_relatedPureLowerJob_le_card_machine k).trans hMk_le,
+    padIdle (relatedPureLower k) eJ eM (1 / k) (by positivity),
+    padAssign eJ eM (relatedPureLowerNE k),
+    isPureNash_padIdle _ _ _ _ (isPureNash_relatedPureLowerNE k) fun ⟨t, u, v⟩ => ?_,
+    optMakespan_pos_of_weight_pos _
+      (i := eJ.symm ⟨⟨0, by omega⟩,
+        (⟨0, relatedPureLowerTierCount_pos k (by omega)⟩, ⟨0, by omega⟩)⟩) (by simp), ?_⟩
+  · rw [load_relatedPureLowerNE]
+    simp only [relatedPureLower_weight, relatedPureLowerNE_apply, Fin.val_succ, one_div,
+      div_inv_eq_mul]
+    cast_nlinarith [t.isLt, one_le_pow₀ (by norm_num : (1 : ℝ) ≤ 2) (n := t.val)]
+  · rw [(makespan_padIdle ..).trans (makespan_relatedPureLowerNE k)]
+    exact (mul_le_mul_of_nonneg_left
+      ((optMakespan_padIdle_le ..).trans (optMakespan_relatedPureLower_le_one k))
+      (by positivity)).trans (by linarith)
 
 end Cslib.GameTheory.LoadBalancingGame

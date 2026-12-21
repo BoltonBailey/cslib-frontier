@@ -11,21 +11,11 @@ public import CslibFrontier.GameTheory.LoadBalancing.MixedNash
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpOneSubInvPow
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogDivLogLog
+import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealLog
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Analysis.Complex.ExponentialBounds
-import Mathlib.Data.Fin.Basic
-import Mathlib.Data.Finset.Powerset
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Fintype.Pi
-import Mathlib.Data.Nat.Choose.Basic
-import Mathlib.Data.Nat.Factorial.BigOperators
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
 
 /-!
 # Balls-into-bins lower bound and identical-machine mixed PoA
@@ -127,10 +117,8 @@ noncomputable def uniformBallsProfile (n m : ℕ) : Fin n → Fin m → ℝ :=
 theorem isMixedStrategy_uniformBallsProfile (n m : ℕ) [NeZero m] (i : Fin n) :
     IsMixedStrategy (uniformBallsProfile n m i) := by
   have hp : uniformBallsProfile n m = fun _ _ => (1 : ℝ) / Fintype.card (Fin m) := by
-    ext
-    simp [uniformBallsProfile]
-  rw [hp]
-  exact (isIdentical_unitBallsGame n m).isTotallyMixedNash_uniform.1.1 i
+    ext; simp [uniformBallsProfile]
+  exact hp ▸ (isIdentical_unitBallsGame n m).isTotallyMixedNash_uniform.1.1 i
 
 theorem productWeight_uniformBallsProfile (n m : ℕ) (A : Fin n → Fin m) :
     productWeight (uniformBallsProfile n m) A = (1 / (m : ℝ)) ^ n := by
@@ -168,28 +156,20 @@ theorem isIdentical_unitIdenticalGame (m : ℕ) : (unitIdenticalGame m).IsIdenti
 
 /-- Optimal makespan of `m` unit jobs on `m` identical machines (`m ≥ 1`) is `1`. -/
 theorem optMakespan_unitIdenticalGame (m : ℕ) [NeZero m] :
-    (unitIdenticalGame m).optMakespan = 1 := by
-  refine le_antisymm ?_ ?_
-  · refine ((unitIdenticalGame m).optMakespan_le id).trans
-      (((unitIdenticalGame m).makespan_le_iff id).mpr fun j => ?_)
-    rw [LoadBalancingGame.load_eq_sum_div]
-    simp only [unitIdenticalGame_weight, unitIdenticalGame_speed, div_one, id_eq]
-    have hfilt : (univ.filter fun i : Fin m => i = j) = {j} := by
-      ext i
-      simp
-    rw [hfilt, sum_singleton]
-  · have h := (isIdentical_unitIdenticalGame m).weight_le_optMakespan (0 : Fin m)
-    simpa only [unitIdenticalGame_weight] using h
+    (unitIdenticalGame m).optMakespan = 1 :=
+  le_antisymm (((unitIdenticalGame m).optMakespan_le id).trans
+    (((unitIdenticalGame m).makespan_le_iff id).mpr fun j => by
+      simp [LoadBalancingGame.load_eq_sum_div, filter_eq']))
+    (by simpa only [unitIdenticalGame_weight] using
+      (isIdentical_unitIdenticalGame m).weight_le_optMakespan (0 : Fin m))
 
 /-- For `m ≥ 1`, the uniform mixed profile `1 / m` is a totally mixed Nash equilibrium of
 `unitIdenticalGame m`. -/
 theorem isTotallyMixedNash_uniformMixedProfile (m : ℕ) [NeZero m] :
     (unitIdenticalGame m).toCostGame.IsTotallyMixedNash (uniformMixedProfile m) := by
   have hp : uniformMixedProfile m = fun _ _ => (1 : ℝ) / Fintype.card (Fin m) := by
-    ext
-    simp [uniformMixedProfile, uniformBallsProfile]
-  rw [hp]
-  exact (isIdentical_unitIdenticalGame m).isTotallyMixedNash_uniform
+    ext; simp [uniformMixedProfile, uniformBallsProfile]
+  exact hp ▸ (isIdentical_unitIdenticalGame m).isTotallyMixedNash_uniform
 
 /-- For `m ≥ 1`, the uniform mixed profile `1 / m` is a mixed Nash equilibrium of
 `unitIdenticalGame m`. -/
@@ -215,50 +195,65 @@ private def fiberEquiv {α β : Type*} [Fintype α] [DecidableEq α] [DecidableE
       simp only [mem_filter, mem_univ, true_and]
       by_cases ha : a ∈ S
       · simp [ha]
-      · simp only [ha, ↓reduceDIte, iff_false]
-        exact (g ⟨a, ha⟩).property⟩
-  left_inv := fun ⟨f, hf⟩ => by
-    apply Subtype.ext
-    funext a
+      · simp [ha, (g ⟨a, ha⟩).property]⟩
+  left_inv := fun ⟨f, hf⟩ => Subtype.ext <| funext fun a => by
     dsimp only
-    by_cases ha : a ∈ S
-    · rw [dite_eq_left ha]
-      rw [← hf] at ha
-      exact (mem_filter.mp ha).2.symm
-    · rw [dite_eq_right ha]
-  right_inv := fun g => by
-    funext ⟨a, ha⟩
-    apply Subtype.ext
-    simp only [dite_eq_right ha]
+    split_ifs with ha
+    · exact (mem_filter.mp (hf ▸ ha)).2.symm
+    · rfl
+  right_inv := fun g => funext fun ⟨a, ha⟩ => Subtype.ext (dite_eq_right ha)
+
+/-- Partition functions `α → β` whose `b₀`-fiber has cardinality `d` and satisfy `P` by the fiber
+set `S ∈ powersetCard d`, transporting each fiber via `fiberEquiv b₀ S`. -/
+private theorem card_filter_fiber_and {α β : Type*} [Fintype α] [DecidableEq α]
+    [Fintype β] [DecidableEq β] (d : ℕ) (b₀ : β) (P : (α → β) → Prop) [DecidablePred P]
+    (Q : (S : Finset α) → ({a : α // a ∉ S} → {b : β // b ≠ b₀}) → Prop)
+    [∀ S, DecidablePred (Q S)]
+    (hPQ : ∀ S f (hf : (univ.filter fun a => f a = b₀) = S),
+      P f ↔ Q S (fiberEquiv b₀ S ⟨f, hf⟩)) :
+    #(univ.filter fun f : α → β => #(univ.filter fun a => f a = b₀) = d ∧ P f) =
+      ∑ S ∈ univ.powersetCard d,
+        #(univ.filter fun g : {a : α // a ∉ S} → {b : β // b ≠ b₀} => Q S g) := by
+  classical
+  let fibre (S : Finset α) : Finset (α → β) :=
+    univ.filter fun f => (univ.filter fun a => f a = b₀) = S ∧ P f
+  have hpart : (univ.filter fun f : α → β => #(univ.filter fun a => f a = b₀) = d ∧ P f) =
+      (univ.powersetCard d).biUnion fibre := Finset.ext fun f => by
+    simp only [mem_filter, mem_univ, true_and, mem_biUnion, mem_powersetCard, subset_univ, fibre]
+    exact ⟨fun ⟨h1, h2⟩ => ⟨_, h1, rfl, h2⟩, fun ⟨_, hS, hf, hP⟩ => ⟨hf ▸ hS, hP⟩⟩
+  have hdisj : Set.PairwiseDisjoint
+      ((univ.powersetCard d : Finset (Finset α)) : Set (Finset α)) fibre :=
+    fun _ _ _ _ hne => Finset.disjoint_left.2 fun _ h1 h2 =>
+      hne ((mem_filter.mp h1).2.1.symm.trans (mem_filter.mp h2).2.1)
+  rw [hpart, card_biUnion hdisj]
+  refine sum_congr rfl fun S _ => ?_
+  let e : {f : α → β // f ∈ fibre S} ≃
+      {g : {a : α // a ∉ S} → {b : β // b ≠ b₀} // Q S g} :=
+    { toFun := fun ⟨f, hf⟩ =>
+        ⟨fiberEquiv b₀ S ⟨f, (mem_filter.mp hf).2.1⟩,
+          (hPQ S f (mem_filter.mp hf).2.1).mp (mem_filter.mp hf).2.2⟩
+      invFun := fun ⟨g, hg⟩ =>
+        ⟨((fiberEquiv b₀ S).symm g).val, mem_filter.mpr ⟨mem_univ _,
+          ((fiberEquiv b₀ S).symm g).property,
+          (hPQ S _ ((fiberEquiv b₀ S).symm g).property).mpr (by simpa using hg)⟩⟩
+      left_inv := fun ⟨f, hf⟩ => by
+        apply Subtype.ext
+        dsimp only
+        exact congrArg Subtype.val ((fiberEquiv b₀ S).symm_apply_apply ⟨f, (mem_filter.mp hf).2.1⟩)
+      right_inv := fun ⟨g, _⟩ => Subtype.ext <| (fiberEquiv b₀ S).apply_symm_apply g }
+  rw [← Fintype.card_coe, Fintype.card_congr e, Fintype.card_subtype]
 
 /-- Exact count of functions `α → β` whose fiber over `b₀ : β` has cardinality `d`. -/
 private theorem card_filter_fiber_eq {α β : Type*} [Fintype α] [DecidableEq α]
     [Fintype β] [DecidableEq β] (d : ℕ) (b₀ : β) :
     #(univ.filter fun f : α → β => #(univ.filter fun a : α => f a = b₀) = d) =
       (Fintype.card α).choose d * (Fintype.card β - 1) ^ (Fintype.card α - d) := by
-  classical
-  let fibre (S : Finset α) : Finset (α → β) :=
-    univ.filter fun f => (univ.filter fun a => f a = b₀) = S
-  have hpart :
-      (univ.filter fun f : α → β => #(univ.filter fun a : α => f a = b₀) = d) =
-        (univ.powersetCard d).biUnion fibre := by
-    ext f
-    simp only [mem_filter, mem_univ, true_and, mem_biUnion, mem_powersetCard, subset_univ, fibre]
-    exact ⟨fun h => ⟨_, h, rfl⟩, fun ⟨S, hSd, hfS⟩ => hfS ▸ hSd⟩
-  have hdisj : Set.PairwiseDisjoint
-      ((univ.powersetCard d : Finset (Finset α)) : Set (Finset α)) fibre :=
-    fun _ _ _ _ hne => Finset.disjoint_left.2 fun _ h1 h2 =>
-      hne ((mem_filter.mp h1).2.symm.trans (mem_filter.mp h2).2)
-  rw [hpart, card_biUnion hdisj]
-  have hfib : ∀ S ∈ univ.powersetCard d,
-      #(fibre S) = (Fintype.card β - 1) ^ (Fintype.card α - d) := by
-    intro S hS
-    let e' : {f : α → β // f ∈ fibre S} ≃ ({a : α // a ∉ S} → {b : β // b ≠ b₀}) :=
-      (Equiv.subtypeEquivRight fun f => by simp [fibre]).trans (fiberEquiv b₀ S)
-    rw [← Fintype.card_coe, Fintype.card_congr e', Fintype.card_fun,
-      Fintype.card_subtype_compl, Fintype.card_subtype_eq,
-      Fintype.card_subtype_compl, Fintype.card_coe, (mem_powersetCard.mp hS).2]
-  rw [sum_congr rfl hfib, sum_const, card_powersetCard, card_univ, smul_eq_mul]
+  have h := card_filter_fiber_and (α := α) (β := β) d b₀ (fun _ => True) (fun _ _ => True)
+    (fun _ _ _ => Iff.rfl)
+  simp only [and_true, filter_true, card_univ, Fintype.card_fun, Fintype.card_subtype_compl,
+    Fintype.card_subtype_eq] at h
+  rw [h, sum_congr rfl fun S hS => by rw [Fintype.card_coe, (mem_powersetCard.mp hS).2],
+    sum_const, card_powersetCard, card_univ, smul_eq_mul]
 
 /-- Exact count of assignments `Fin n → Fin B` sending `d` balls to `j₁` and `d` balls to `j₂`
 (`j₁ ≠ j₂`). -/
@@ -267,61 +262,23 @@ private theorem card_filter_binLoad_pair_eq (n B d : ℕ) {j₁ j₂ : Fin B} (h
         #(univ.filter fun i : Fin n => A i = j₁) = d ∧
         #(univ.filter fun i : Fin n => A i = j₂) = d) =
       n.choose d * (n - d).choose d * (B - 2) ^ (n - 2 * d) := by
-  classical
-  let fibre (S₁ : Finset (Fin n)) : Finset (Fin n → Fin B) :=
-    univ.filter fun A =>
-      (univ.filter fun i => A i = j₁) = S₁ ∧ #(univ.filter fun i => A i = j₂) = d
-  have hpart :
-      (univ.filter fun A : Fin n → Fin B =>
-          #(univ.filter fun i : Fin n => A i = j₁) = d ∧
-          #(univ.filter fun i : Fin n => A i = j₂) = d) =
-        (univ.powersetCard d).biUnion fibre := by
-    ext A
-    simp only [mem_filter, mem_univ, true_and, mem_biUnion, mem_powersetCard, subset_univ, fibre]
-    exact ⟨fun ⟨h1, h2⟩ => ⟨_, h1, rfl, h2⟩, fun ⟨S₁, hS₁, hA1, hA2⟩ => ⟨hA1 ▸ hS₁, hA2⟩⟩
-  have hdisj : Set.PairwiseDisjoint
-      ((univ.powersetCard d : Finset (Finset (Fin n))) : Set (Finset (Fin n))) fibre :=
-    fun _ _ _ _ hS => Finset.disjoint_left.2 fun _ h1 h2 =>
-      hS ((mem_filter.mp h1).2.1.symm.trans (mem_filter.mp h2).2.1)
-  rw [hpart, card_biUnion hdisj]
-  have hfib : ∀ S₁ ∈ univ.powersetCard d,
-      #(fibre S₁) = (n - d).choose d * (B - 2) ^ (n - 2 * d) := by
-    intro S₁ hS₁
-    let b₂ : {x : Fin B // x ≠ j₁} := ⟨j₂, hne.symm⟩
-    have hcard_eq (A : Fin n → Fin B) (hA : (univ.filter fun i => A i = j₁) = S₁) :
-        #(univ.filter fun u : {i : Fin n // i ∉ S₁} => fiberEquiv j₁ S₁ ⟨A, hA⟩ u = b₂) =
-          #(univ.filter fun i : Fin n => A i = j₂) := by
-      refine Finset.card_bij (fun u _ => u.val) ?_ (fun _ _ _ _ h => Subtype.ext h) ?_
-      · intro u hu
-        exact mem_filter.mpr ⟨mem_univ u.val, congrArg Subtype.val (mem_filter.mp hu).2⟩
-      · intro i hi
-        have hi2 : A i = j₂ := (mem_filter.mp hi).2
-        have hiNot : i ∉ S₁ := fun hS =>
-          hne ((mem_filter.mp (hA.symm ▸ hS)).2.symm.trans hi2)
-        exact ⟨⟨i, hiNot⟩, mem_filter.mpr ⟨mem_univ _, Subtype.ext hi2⟩, rfl⟩
-    let eS : {A : Fin n → Fin B // A ∈ fibre S₁} ≃
-        {g : {i : Fin n // i ∉ S₁} → {x : Fin B // x ≠ j₁} //
-          #(univ.filter fun u => g u = b₂) = d} :=
-      { toFun := fun ⟨A, hA⟩ =>
-          ⟨fiberEquiv j₁ S₁ ⟨A, (mem_filter.mp hA).2.1⟩,
-            (hcard_eq A (mem_filter.mp hA).2.1).trans (mem_filter.mp hA).2.2⟩
-        invFun := fun ⟨g, hg⟩ =>
-          ⟨((fiberEquiv j₁ S₁).symm g).val, mem_filter.mpr ⟨mem_univ _,
-            ((fiberEquiv j₁ S₁).symm g).property, by
-              have h := hcard_eq ((fiberEquiv j₁ S₁).symm g).val
-                ((fiberEquiv j₁ S₁).symm g).property
-              rw [Equiv.apply_symm_apply] at h
-              exact h.symm.trans hg⟩⟩
-        left_inv := fun ⟨A, hA⟩ => Subtype.ext <| by
-          have h := congrArg Subtype.val
-            ((fiberEquiv j₁ S₁).symm_apply_apply ⟨A, (mem_filter.mp hA).2.1⟩)
-          exact h
-        right_inv := fun ⟨g, _⟩ => Subtype.ext <| (fiberEquiv j₁ S₁).apply_symm_apply g }
-    rw [← Fintype.card_coe, Fintype.card_congr eS, Fintype.card_subtype,
-      card_filter_fiber_eq d b₂, Fintype.card_subtype_compl, Fintype.card_fin,
-      Fintype.card_coe, (mem_powersetCard.mp hS₁).2, Fintype.card_subtype_compl,
-      Fintype.card_fin, Fintype.card_subtype_eq]
-    rw [show B - 1 - 1 = B - 2 by omega, show n - d - d = n - 2 * d by omega]
+  let b₂ : {x : Fin B // x ≠ j₁} := ⟨j₂, hne.symm⟩
+  rw [card_filter_fiber_and d j₁ _ (fun _ g => #(univ.filter fun u => g u = b₂) = d)
+    fun S₁ A hA => by
+      suffices #(univ.filter fun u : {i : Fin n // i ∉ S₁} => fiberEquiv j₁ S₁ ⟨A, hA⟩ u = b₂) =
+          #(univ.filter fun i : Fin n => A i = j₂) by rw [this]
+      refine Finset.card_bij (fun u _ => u.val)
+        (fun u hu => mem_filter.mpr ⟨mem_univ _, congrArg Subtype.val (mem_filter.mp hu).2⟩)
+        (fun _ _ _ _ h => Subtype.ext h) fun i hi => ?_
+      have hi2 : A i = j₂ := (mem_filter.mp hi).2
+      exact ⟨⟨i, fun hS => hne ((mem_filter.mp (hA.symm ▸ hS)).2.symm.trans hi2)⟩,
+        mem_filter.mpr ⟨mem_univ _, Subtype.ext hi2⟩, rfl⟩]
+  have hfib (S₁ : Finset (Fin n)) (hS₁ : S₁ ∈ univ.powersetCard d) :
+      #(univ.filter fun g : {i : Fin n // i ∉ S₁} → {x : Fin B // x ≠ j₁} =>
+          #(univ.filter fun u => g u = b₂) = d) = (n - d).choose d * (B - 2) ^ (n - 2 * d) := by
+    rw [card_filter_fiber_eq d b₂, Fintype.card_subtype_compl, Fintype.card_fin,
+      Fintype.card_coe, (mem_powersetCard.mp hS₁).2, Fintype.card_subtype_compl, Fintype.card_fin,
+      Fintype.card_subtype_eq, show B - 1 - 1 = B - 2 by omega, show n - d - d = n - 2 * d by omega]
   rw [sum_congr rfl hfib, sum_const, card_powersetCard, card_univ, Fintype.card_fin,
     smul_eq_mul, mul_assoc]
 
@@ -334,96 +291,47 @@ private theorem pair_prob_le_sq_single_prob {n B d : ℕ} (hB : 2 ≤ B) (hd : 2
         (B : ℝ) ^ n ≤
       (((n.choose d : ℝ) * ((B - 1 : ℕ) : ℝ) ^ (n - d)) / (B : ℝ) ^ n) ^ 2 := by
   have hB_pos : (0 : ℝ) < (B : ℝ) := by exact_mod_cast (by omega : 0 < B)
-  -- Step 1: `(B - 2) * B ≤ (B - 1) ^ 2`.
-  have hquad : ((B - 2 : ℕ) : ℝ) * (B : ℝ) ≤ ((B - 1 : ℕ) : ℝ) ^ 2 := by
-    rw [Nat.cast_sub hB, Nat.cast_sub (by omega : 1 ≤ B)]
-    cast_nlinarith
-  have hpow1 : (((B - 2 : ℕ) : ℝ) * (B : ℝ)) ^ (n - 2 * d) ≤
-      (((B - 1 : ℕ) : ℝ) ^ 2) ^ (n - 2 * d) :=
-    pow_le_pow_left₀ (by positivity) hquad (n - 2 * d)
-  -- Step 2: `C(n - d, d) * B^(2d) ≤ C(n, d) * (B - 1)^(2d)`.
-  have hchoose : ((n - d).choose d : ℝ) * (B : ℝ) ^ (2 * d) ≤
-      (n.choose d : ℝ) * ((B - 1 : ℕ) : ℝ) ^ (2 * d) := by
-    have hfac_pos : (0 : ℝ) < (d.factorial : ℝ) := Nat.cast_pos.mpr (Nat.factorial_pos d)
-    suffices hdesc : ((n - d).descFactorial d : ℝ) * (B : ℝ) ^ (2 * d) ≤
-        (n.descFactorial d : ℝ) * ((B - 1 : ℕ) : ℝ) ^ (2 * d) by
-      have h1 : (d.factorial : ℝ) * ((n - d).choose d : ℝ) = ((n - d).descFactorial d : ℝ) := by
-        exact_mod_cast (Nat.descFactorial_eq_factorial_mul_choose (n - d) d).symm
-      have h2 : (d.factorial : ℝ) * (n.choose d : ℝ) = (n.descFactorial d : ℝ) := by
-        exact_mod_cast (Nat.descFactorial_eq_factorial_mul_choose n d).symm
-      rw [← h1, ← h2] at hdesc
-      exact le_of_mul_le_mul_left (by linarith :
-        (d.factorial : ℝ) * (((n - d).choose d : ℝ) * (B : ℝ) ^ (2 * d)) ≤
-        (d.factorial : ℝ) * ((n.choose d : ℝ) * ((B - 1 : ℕ) : ℝ) ^ (2 * d))) hfac_pos
-    rw [Nat.descFactorial_eq_prod_range, Nat.descFactorial_eq_prod_range, Nat.cast_prod,
-      Nat.cast_prod]
-    have hpow_B : (B : ℝ) ^ (2 * d) = ∏ _i ∈ range d, ((B : ℝ) ^ 2) := by
-      rw [prod_const, card_range, ← pow_mul]
-    have hpow_B1 : ((B - 1 : ℕ) : ℝ) ^ (2 * d) = ∏ _i ∈ range d, (((B - 1 : ℕ) : ℝ) ^ 2) := by
-      rw [prod_const, card_range, ← pow_mul]
-    rw [hpow_B, hpow_B1, ← prod_mul_distrib, ← prod_mul_distrib]
-    refine Finset.prod_le_prod₀ (fun i _ => by positivity) fun i hi => ?_
-    rw [mem_range] at hi
-    rw [Nat.cast_sub (by omega : i ≤ n - d), Nat.cast_sub (by omega : d ≤ n),
-      Nat.cast_sub (by omega : i ≤ n), Nat.cast_sub (by omega : 1 ≤ B)]
-    -- RHS - LHS = (d * B - 2 * n) * B + n + i * (2 * B - 1) ≥ 0.
-    cast_nlinarith only [hd, hB]
-  -- Combine Step 1 and Step 2.
-  have hexp_n : n - 2 * d + 2 * d = n := by omega
-  have hexp_B1 : 2 * (n - 2 * d) + 2 * d = 2 * (n - d) := by omega
-  have hnum :
-      (n.choose d : ℝ) * ((n - d).choose d : ℝ) * ((B - 2 : ℕ) : ℝ) ^ (n - 2 * d) * (B : ℝ) ^ n ≤
-      (n.choose d : ℝ) ^ 2 * ((B - 1 : ℕ) : ℝ) ^ (2 * (n - d)) := by
-    have h1 : ((B - 2 : ℕ) : ℝ) ^ (n - 2 * d) * (B : ℝ) ^ (n - 2 * d) ≤
-        ((B - 1 : ℕ) : ℝ) ^ (2 * (n - 2 * d)) := by
-      simpa only [mul_pow, ← pow_mul] using hpow1
-    have hprod :
-        (((n - d).choose d : ℝ) * (B : ℝ) ^ (2 * d)) *
-          (((B - 2 : ℕ) : ℝ) ^ (n - 2 * d) * (B : ℝ) ^ (n - 2 * d)) ≤
-        ((n.choose d : ℝ) * ((B - 1 : ℕ) : ℝ) ^ (2 * d)) *
-          ((B - 1 : ℕ) : ℝ) ^ (2 * (n - 2 * d)) :=
-      mul_le_mul hchoose h1 (by positivity) (by positivity)
-    have hlhs :
-        (n.choose d : ℝ) * ((n - d).choose d : ℝ) * ((B - 2 : ℕ) : ℝ) ^ (n - 2 * d) *
-          (B : ℝ) ^ n =
-        (n.choose d : ℝ) *
-          ((((n - d).choose d : ℝ) * (B : ℝ) ^ (2 * d)) *
-            (((B - 2 : ℕ) : ℝ) ^ (n - 2 * d) * (B : ℝ) ^ (n - 2 * d))) := by
-      have hB_split : (B : ℝ) ^ n = (B : ℝ) ^ (2 * d) * (B : ℝ) ^ (n - 2 * d) := by
-        rw [← pow_add, add_comm, hexp_n]
-      rw [hB_split]
-      ring
-    have hrhs :
-        (n.choose d : ℝ) ^ 2 * ((B - 1 : ℕ) : ℝ) ^ (2 * (n - d)) =
-        (n.choose d : ℝ) *
-          (((n.choose d : ℝ) * ((B - 1 : ℕ) : ℝ) ^ (2 * d)) *
-            ((B - 1 : ℕ) : ℝ) ^ (2 * (n - 2 * d))) := by
-      have hB1_split : ((B - 1 : ℕ) : ℝ) ^ (2 * (n - d)) =
-          ((B - 1 : ℕ) : ℝ) ^ (2 * d) * ((B - 1 : ℕ) : ℝ) ^ (2 * (n - 2 * d)) := by
-        rw [← pow_add, add_comm, hexp_B1]
-      rw [hB1_split]
-      ring
-    rw [hlhs, hrhs]
-    exact mul_le_mul_of_nonneg_left hprod (Nat.cast_nonneg _)
-  rw [div_pow, mul_pow, ← pow_mul, mul_comm (n - d) 2]
-  rw [div_le_div_iff₀ (pow_pos hB_pos n) (pow_pos (pow_pos hB_pos n) 2)]
-  have hcancel :
-      (n.choose d : ℝ) * ((n - d).choose d : ℝ) * ((B - 2 : ℕ) : ℝ) ^ (n - 2 * d) *
-        ((B : ℝ) ^ n) ^ 2 =
-      ((n.choose d : ℝ) * ((n - d).choose d : ℝ) * ((B - 2 : ℕ) : ℝ) ^ (n - 2 * d) *
-        (B : ℝ) ^ n) * (B : ℝ) ^ n := by ring
-  rw [hcancel]
-  exact mul_le_mul_of_nonneg_right hnum (by positivity)
+  have hquad : (B - 2) * B ≤ (B - 1) ^ 2 := by
+    zify [hB, show 1 ≤ B by omega]
+    nlinarith
+  have hchoose : (n - d).choose d * B ^ (2 * d) ≤ n.choose d * (B - 1) ^ (2 * d) := by
+    refine Nat.le_of_mul_le_mul_left ?_ (Nat.factorial_pos d)
+    simp only [← mul_assoc, ← Nat.descFactorial_eq_factorial_mul_choose,
+      Nat.descFactorial_eq_prod_range, show B ^ (2 * d) = ∏ _i ∈ range d, B ^ 2 by
+        rw [prod_const, card_range, ← pow_mul],
+      show (B - 1) ^ (2 * d) = ∏ _i ∈ range d, (B - 1) ^ 2 by
+        rw [prod_const, card_range, ← pow_mul], ← prod_mul_distrib]
+    refine Finset.prod_le_prod fun i hi => ?_
+    have := mem_range.mp hi
+    zify [show i ≤ n - d by omega, show d ≤ n by omega, show i ≤ n by omega, show 1 ≤ B by omega]
+    nlinarith
+  have hnum : n.choose d * (n - d).choose d * (B - 2) ^ (n - 2 * d) * B ^ n ≤
+      n.choose d ^ 2 * (B - 1) ^ (2 * (n - d)) := calc
+    n.choose d * (n - d).choose d * (B - 2) ^ (n - 2 * d) * B ^ n
+        = n.choose d * (((n - d).choose d * B ^ (2 * d)) *
+            ((B - 2) ^ (n - 2 * d) * B ^ (n - 2 * d))) := by
+          rw [show B ^ n = B ^ (2 * d) * B ^ (n - 2 * d) by rw [← pow_add, Nat.add_sub_of_le h2d]]
+          ring
+      _ ≤ n.choose d * ((n.choose d * (B - 1) ^ (2 * d)) * (B - 1) ^ (2 * (n - 2 * d))) :=
+          Nat.mul_le_mul_left _ (Nat.mul_le_mul hchoose (by
+            simpa only [mul_pow, ← pow_mul] using Nat.pow_le_pow_left hquad (n - 2 * d)))
+      _ = n.choose d ^ 2 * (B - 1) ^ (2 * (n - d)) := by
+          rw [show (B - 1) ^ (2 * (n - d)) = (B - 1) ^ (2 * d) * (B - 1) ^ (2 * (n - 2 * d)) by
+            rw [← pow_add, show 2 * d + 2 * (n - 2 * d) = 2 * (n - d) by omega]]
+          ring
+  rw [div_pow, mul_pow, ← pow_mul, mul_comm (n - d) 2,
+    div_le_div_iff₀ (pow_pos hB_pos n) (pow_pos (pow_pos hB_pos n) 2), sq, ← mul_assoc]
+  exact_mod_cast Nat.mul_le_mul_right (B ^ n) hnum
 
 /-- Falling-factorial lower bound: whenever `2 * d ≤ n` (`1 ≤ n`),
 `(1 / 2) ^ d ≤ (n)_d / n ^ d`. -/
 theorem half_pow_le_descFactorial_div_pow {n d : ℕ} (hn : 1 ≤ n) (h2d : 2 * d ≤ n) :
     (1 / 2 : ℝ) ^ d ≤ (n.descFactorial d : ℝ) / (n : ℝ) ^ d := by
   have hn_pos : (0 : ℝ) < (n : ℝ) := Nat.cast_pos.mpr hn
-  rw [Nat.descFactorial_eq_prod_range, Nat.cast_prod]
-  have hhalf : (1 / 2 : ℝ) ^ d = ∏ _i ∈ range d, (1 / 2 : ℝ) := by rw [prod_const, card_range]
-  have hpow_n : (n : ℝ) ^ d = ∏ _i ∈ range d, (n : ℝ) := by rw [prod_const, card_range]
-  rw [hhalf, hpow_n, ← Finset.prod_div_distrib]
+  rw [Nat.descFactorial_eq_prod_range, Nat.cast_prod,
+    show (1 / 2 : ℝ) ^ d = ∏ _i ∈ range d, (1 / 2 : ℝ) by rw [prod_const, card_range],
+    show (n : ℝ) ^ d = ∏ _i ∈ range d, (n : ℝ) by rw [prod_const, card_range],
+    ← Finset.prod_div_distrib]
   refine Finset.prod_le_prod₀ (fun _ _ => by positivity) fun i hi => ?_
   rw [mem_range] at hi
   rw [div_le_div_iff₀ (by norm_num) hn_pos, Nat.cast_sub (by omega : i ≤ n)]
@@ -444,9 +352,8 @@ theorem exactBinLoadProb_eq_descFactorial_mul {n B d : ℕ} (hB : 1 ≤ B) (hd :
     have hchoose_eq : (n.choose d : ℝ) = (n.descFactorial d : ℝ) / (d.factorial : ℝ) := by
       rw [eq_div_iff (Nat.cast_ne_zero.mpr (Nat.factorial_ne_zero d)), mul_comm]
       exact_mod_cast (Nat.descFactorial_eq_factorial_mul_choose n d).symm
-    have hB_split : (B : ℝ) ^ n = (B : ℝ) ^ d * (B : ℝ) ^ (n - d) := by
-      rw [← pow_add, Nat.add_sub_of_le hd]
-    rw [hchoose_eq, hB_split, div_pow, div_pow]
+    rw [hchoose_eq, show (B : ℝ) ^ n = (B : ℝ) ^ d * (B : ℝ) ^ (n - d) by
+      rw [← pow_add, Nat.add_sub_of_le hd], div_pow, div_pow]
     field_simp [hB_pos.ne', hn_pos.ne', Nat.cast_ne_zero.mpr (Nat.factorial_ne_zero d)]
 
 /-- Lower bound on `B * p_d` for `n = a * B` balls thrown uniformly into `B ≥ 2` bins: whenever
@@ -457,69 +364,32 @@ private theorem one_le_expected_count_exact {n a B d : ℕ} (hn : n = a * B)
     (hcond : 3 ^ a * 2 ^ d * d.factorial ≤ B * a ^ d) :
     1 ≤ (B : ℝ) * (((n.choose d : ℝ) * ((B - 1 : ℕ) : ℝ) ^ (n - d)) / (B : ℝ) ^ n) := by
   have hB_pos : (0 : ℝ) < (B : ℝ) := by exact_mod_cast (by omega : 0 < B)
-  have ha_pos : (0 : ℝ) < (a : ℝ) := by exact_mod_cast (by omega : 0 < a)
-  have hn_pos_nat : 0 < n := by
-    rw [hn]
-    exact Nat.mul_pos (by omega) (by omega)
-  have hn_pos : (0 : ℝ) < (n : ℝ) := Nat.cast_pos.mpr hn_pos_nat
-  -- `((B - 1) / B)^(n - d) ≥ ((B - 1) / B)^(a * (B - 1)) = ((1 - B⁻¹)^(B - 1))^a ≥ (1 / 3)^a`.
   have hpow_ge : (1 / 3 : ℝ) ^ a ≤ (((B - 1 : ℕ) : ℝ) / (B : ℝ)) ^ (n - d) := by
-    have hdiv_eq : ((B - 1 : ℕ) : ℝ) / (B : ℝ) = 1 - (B : ℝ)⁻¹ := by
-      rw [Nat.cast_sub (by omega : 1 ≤ B), Nat.cast_one, sub_div, div_self hB_pos.ne', one_div]
-    rw [hdiv_eq]
-    have hbase_nn : 0 ≤ 1 - (B : ℝ)⁻¹ := by
-      rw [sub_nonneg, inv_le_one_iff₀]
-      right
-      exact_mod_cast (by omega : 1 ≤ B)
-    have hbase_le1 : 1 - (B : ℝ)⁻¹ ≤ 1 := by
-      have : 0 ≤ (B : ℝ)⁻¹ := inv_nonneg.mpr hB_pos.le
-      linarith
-    have hexp_le : n - d ≤ a * (B - 1) := by
-      have hmul : a * B = a * (B - 1) + a := by
-        cases B with
-        | zero => omega
-        | succ B' => simp [Nat.mul_succ]
-      omega
-    have hmono : (1 - (B : ℝ)⁻¹) ^ (a * (B - 1)) ≤ (1 - (B : ℝ)⁻¹) ^ (n - d) :=
-      pow_le_pow_of_le_one hbase_nn hbase_le1 hexp_le
-    have hstep : (1 / 3 : ℝ) ≤ (1 - (B : ℝ)⁻¹) ^ (B - 1) := by
-      have hB1 : ((B - 1 : ℕ) : ℝ) + 1 ≤ (B : ℝ) := by
-        exact_mod_cast (by omega : B - 1 + 1 ≤ B)
-      have hexp1 : Real.exp 1 < 3 := Real.exp_one_lt_d9.trans (by norm_num)
-      have heinv : (1 / 3 : ℝ) ≤ Real.exp (-1) := by
+    rw [show ((B - 1 : ℕ) : ℝ) / (B : ℝ) = 1 - (B : ℝ)⁻¹ by
+      rw [Nat.cast_sub (by omega : 1 ≤ B), Nat.cast_one, sub_div, div_self hB_pos.ne', one_div]]
+    have hstep : (1 / 3 : ℝ) ≤ (1 - (B : ℝ)⁻¹) ^ (B - 1) :=
+      (show (1 / 3 : ℝ) ≤ Real.exp (-1) by
         rw [Real.exp_neg, one_div]
-        exact inv_anti₀ (Real.exp_pos 1) hexp1.le
-      exact heinv.trans (Real.exp_neg_one_le_one_sub_inv_pow hB1)
-    calc (1 / 3 : ℝ) ^ a
-        ≤ ((1 - (B : ℝ)⁻¹) ^ (B - 1)) ^ a := pow_le_pow_left₀ (by norm_num) hstep a
-      _ = (1 - (B : ℝ)⁻¹) ^ (a * (B - 1)) := by rw [← pow_mul, mul_comm]
-      _ ≤ (1 - (B : ℝ)⁻¹) ^ (n - d) := hmono
-  have hdesc_ge : (1 / 2 : ℝ) ^ d ≤ (n.descFactorial d : ℝ) / (n : ℝ) ^ d :=
-    half_pow_le_descFactorial_div_pow hn_pos_nat h2d
-  have hn_div : (n : ℝ) / (B : ℝ) = (a : ℝ) := by
-    have hn_cast : (n : ℝ) = (a : ℝ) * (B : ℝ) := by exact_mod_cast hn
-    rw [hn_cast, mul_div_cancel_right₀ _ hB_pos.ne']
-  rw [exactBinLoadProb_eq_descFactorial_mul (by omega) (by omega), hn_div]
-  have hcond_r : (3 : ℝ) ^ a * (2 : ℝ) ^ d * (d.factorial : ℝ) ≤ (B : ℝ) * (a : ℝ) ^ d := by
-    exact_mod_cast hcond
-  have hprod_ge :
-      (1 / 2 : ℝ) ^ d * ((a : ℝ) ^ d / (d.factorial : ℝ)) * (1 / 3 : ℝ) ^ a ≤
-        ((n.descFactorial d : ℝ) / (n : ℝ) ^ d) * ((a : ℝ) ^ d / (d.factorial : ℝ)) *
-          (((B - 1 : ℕ) : ℝ) / (B : ℝ)) ^ (n - d) := by gcongr
-  have hsimp :
-      (B : ℝ) * ((1 / 2 : ℝ) ^ d * ((a : ℝ) ^ d / (d.factorial : ℝ)) * (1 / 3 : ℝ) ^ a) =
-        ((B : ℝ) * (a : ℝ) ^ d) / ((3 : ℝ) ^ a * (2 : ℝ) ^ d * (d.factorial : ℝ)) := by
-    rw [one_div_pow, one_div_pow]
-    field_simp
-  have hge1 : 1 ≤ ((B : ℝ) * (a : ℝ) ^ d) / ((3 : ℝ) ^ a * (2 : ℝ) ^ d * (d.factorial : ℝ)) :=
-    (one_le_div (by positivity)).mpr hcond_r
-  calc (1 : ℝ) ≤ (B : ℝ) * ((1 / 2 : ℝ) ^ d * ((a : ℝ) ^ d / (d.factorial : ℝ)) *
-          (1 / 3 : ℝ) ^ a) := by
-        rw [hsimp]
-        exact hge1
-    _ ≤ (B : ℝ) * (((n.descFactorial d : ℝ) / (n : ℝ) ^ d) * ((a : ℝ) ^ d / (d.factorial : ℝ)) *
-          (((B - 1 : ℕ) : ℝ) / (B : ℝ)) ^ (n - d)) :=
-        mul_le_mul_of_nonneg_left hprod_ge hB_pos.le
+        exact inv_anti₀ (Real.exp_pos 1) (Real.exp_one_lt_d9.le.trans (by norm_num))).trans
+        (Real.exp_neg_one_le_one_sub_inv_pow (by exact_mod_cast (by omega : B - 1 + 1 ≤ B)))
+    have hexp_le : n - d ≤ a * (B - 1) := by
+      rw [Nat.mul_sub, mul_one]
+      omega
+    exact ((pow_le_pow_left₀ (by norm_num) hstep a).trans_eq (by rw [← pow_mul, mul_comm])).trans
+      (pow_le_pow_of_le_one (sub_nonneg.mpr <| inv_le_one_of_one_le₀ (by cast_linarith))
+        (by linarith [inv_nonneg.mpr hB_pos.le]) hexp_le)
+  have hdesc := half_pow_le_descFactorial_div_pow
+    (hn ▸ Nat.mul_pos (by omega) (by omega)) h2d
+  rw [exactBinLoadProb_eq_descFactorial_mul (by omega) (by omega),
+    show (n : ℝ) / (B : ℝ) = (a : ℝ) by rw [hn, Nat.cast_mul, mul_div_cancel_right₀ _ hB_pos.ne']]
+  have hge1 : (1 : ℝ) ≤ (B : ℝ) * ((1 / 2 : ℝ) ^ d * ((a : ℝ) ^ d / (d.factorial : ℝ)) *
+      (1 / 3 : ℝ) ^ a) := by
+    rw [show (B : ℝ) * ((1 / 2 : ℝ) ^ d * ((a : ℝ) ^ d / (d.factorial : ℝ)) * (1 / 3 : ℝ) ^ a) =
+      ((B : ℝ) * (a : ℝ) ^ d) / ((3 : ℝ) ^ a * (2 : ℝ) ^ d * (d.factorial : ℝ)) by
+      rw [one_div_pow, one_div_pow]
+      field_simp]
+    exact (one_le_div (by positivity)).mpr (by exact_mod_cast hcond)
+  exact hge1.trans (by gcongr)
 
 /-- **General Paley–Zygmund balls-into-bins lower tail** ([Vocking2007], §20.4.1, Proposition 20.11,
 p. 530): when `n` balls are thrown independently and uniformly into `B ≥ 2` bins, if
@@ -535,106 +405,57 @@ theorem ballsIntoBins_tail_ge_half_of_one_le {n B d : ℕ} [NeZero B]
         else 0 := by
   have hB_pos : (0 : ℝ) < (B : ℝ) := Nat.cast_pos.mpr (NeZero.pos B)
   set w : ℝ := (1 / (B : ℝ)) ^ n
-  have hw_nn : 0 ≤ w := by positivity
   let ind (A : Fin n → Fin B) (j : Fin B) : ℝ :=
     if #(univ.filter fun i : Fin n => A i = j) = d then 1 else 0
   let Y (A : Fin n → Fin B) : ℝ := ∑ j : Fin B, ind A j
-  let good : Finset (Fin n → Fin B) := univ.filter fun A => 0 < Y A
   set p : ℝ := ((n.choose d : ℝ) * ((B - 1 : ℕ) : ℝ) ^ (n - d)) / (B : ℝ) ^ n
   set q : ℝ :=
     ((n.choose d : ℝ) * ((n - d).choose d : ℝ) * ((B - 2 : ℕ) : ℝ) ^ (n - 2 * d)) / (B : ℝ) ^ n
-  have hbin : ∀ j : Fin B, ∑ A : Fin n → Fin B, w * ind A j = p := fun j => by
+  have hbin (j : Fin B) : ∑ A : Fin n → Fin B, w * ind A j = p := by
     simp only [ind, mul_ite, mul_one, mul_zero, ← sum_filter, sum_const, nsmul_eq_mul,
-      card_filter_fiber_eq, Fintype.card_fin]
-    simp only [w, p, one_div_pow, Nat.cast_mul, Nat.cast_pow]
+      card_filter_fiber_eq, Fintype.card_fin, w, p, one_div_pow, Nat.cast_mul, Nat.cast_pow]
     ring
   have hEY : ∑ A : Fin n → Fin B, w * Y A = (B : ℝ) * p := by
     sum_ring [Y, hbin, sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
-  have hEY2 : ∑ A : Fin n → Fin B, w * (Y A) ^ 2 =
-      (B : ℝ) * p + (B : ℝ) * ((B : ℝ) - 1) * q := by
-    have hmid : ∑ A : Fin n → Fin B, w * (Y A) ^ 2 =
-        ∑ j₁ : Fin B, ∑ j₂ : Fin B, ∑ A : Fin n → Fin B, w * (ind A j₁ * ind A j₂) := by
-      sum_ring [Y]
+  have hEY2 : ∑ A : Fin n → Fin B, w * (Y A) ^ 2 = (B : ℝ) * p + (B : ℝ) * ((B : ℝ) - 1) * q := by
     have hpair (j₁ j₂ : Fin B) :
         ∑ A : Fin n → Fin B, w * (ind A j₁ * ind A j₂) = q + if j₁ = j₂ then p - q else 0 := by
-      by_cases h : j₁ = j₂
-      · subst h
-        have hind (A : Fin n → Fin B) : ind A j₁ * ind A j₁ = ind A j₁ := by
-          simp only [ind]
-          split_ifs <;> ring
-        simp only [hind, hbin, ↓reduceIte, add_sub_cancel]
-      · have hind (A : Fin n → Fin B) :
-            w * (ind A j₁ * ind A j₂) =
-              if #(univ.filter fun i : Fin n => A i = j₁) = d ∧
-                 #(univ.filter fun i : Fin n => A i = j₂) = d then w else 0 := by
-          simp only [ind]
-          split_ifs <;> simp_all
-        simp only [hind, ← sum_filter, sum_const, nsmul_eq_mul,
-          card_filter_binLoad_pair_eq n B d h, h, ↓reduceIte, add_zero]
-        simp only [w, q, one_div_pow, Nat.cast_mul, Nat.cast_pow]
+      rcases eq_or_ne j₁ j₂ with rfl | h
+      · simp only [show ∀ A, ind A j₁ * ind A j₁ = ind A j₁ from fun A => by
+          dsimp only [ind]
+          split_ifs <;> ring, hbin, ↓reduceIte, add_sub_cancel]
+      · rw [sum_congr rfl fun A _ => show w * (ind A j₁ * ind A j₂) =
+            if #(univ.filter fun i : Fin n => A i = j₁) = d ∧
+               #(univ.filter fun i : Fin n => A i = j₂) = d then w else 0 by
+            dsimp only [ind]
+            split_ifs <;> simp_all,
+          ← sum_filter, sum_const, nsmul_eq_mul, card_filter_binLoad_pair_eq n B d h]
+        simp only [h, ↓reduceIte, add_zero, w, q, one_div_pow, Nat.cast_mul, Nat.cast_pow]
         ring
-    rw [hmid]
+    rw [show ∑ A : Fin n → Fin B, w * (Y A) ^ 2 =
+        ∑ j₁ : Fin B, ∑ j₂ : Fin B, ∑ A : Fin n → Fin B, w * (ind A j₁ * ind A j₂) by sum_ring [Y]]
     simp only [hpair, sum_add_distrib, sum_ite_eq, mem_univ, ↓reduceIte]
     sum_ring [Fintype.card_fin]
-  have hY_nn : ∀ A, 0 ≤ Y A := fun A =>
-    sum_nonneg fun j _ => by
-      simp only [ind]
-      split_ifs <;> norm_num
-  have hEY_good : ∑ A ∈ good, w * Y A = ∑ A : Fin n → Fin B, w * Y A := by
-    refine sum_subset (subset_univ good) fun A _ hA => ?_
-    simp only [good, mem_filter, mem_univ, true_and, not_lt] at hA
-    rw [le_antisymm hA (hY_nn A), mul_zero]
-  have hCS : (∑ A ∈ good, w * Y A) ^ 2 ≤
-      (∑ A ∈ good, w) * (∑ A ∈ good, w * (Y A) ^ 2) := by
-    have h1 := Finset.sum_mul_sq_le_sq_mul_sq good
-      (fun _ => Real.sqrt w) (fun A => Real.sqrt w * Y A)
-    have hlhs : ∑ A ∈ good, Real.sqrt w * (Real.sqrt w * Y A) = ∑ A ∈ good, w * Y A :=
-      sum_congr rfl fun A _ => by
-        rw [← mul_assoc, Real.mul_self_sqrt hw_nn]
-    have hrhs1 : ∑ A ∈ good, (Real.sqrt w) ^ 2 = ∑ A ∈ good, w :=
-      sum_congr rfl fun _ _ => Real.sq_sqrt hw_nn
-    have hrhs2 : ∑ A ∈ good, (Real.sqrt w * Y A) ^ 2 = ∑ A ∈ good, w * (Y A) ^ 2 :=
-      sum_congr rfl fun A _ => by rw [mul_pow, Real.sq_sqrt hw_nn]
-    rwa [hlhs, hrhs1, hrhs2] at h1
-  have hEY2_mono : ∑ A ∈ good, w * (Y A) ^ 2 ≤ ∑ A : Fin n → Fin B, w * (Y A) ^ 2 :=
-    sum_le_univ_sum_of_nonneg fun A => mul_nonneg hw_nn (sq_nonneg _)
-  have hPZ : ((B : ℝ) * p) ^ 2 ≤
-      (∑ A ∈ good, w) * ((B : ℝ) * p + (B : ℝ) * ((B : ℝ) - 1) * q) := by
-    calc ((B : ℝ) * p) ^ 2
-        = (∑ A ∈ good, w * Y A) ^ 2 := by rw [hEY_good, hEY]
-      _ ≤ (∑ A ∈ good, w) * (∑ A ∈ good, w * (Y A) ^ 2) := hCS
-      _ ≤ (∑ A ∈ good, w) * (∑ A : Fin n → Fin B, w * (Y A) ^ 2) :=
-          mul_le_mul_of_nonneg_left hEY2_mono (sum_nonneg fun _ _ => hw_nn)
-      _ = (∑ A ∈ good, w) * ((B : ℝ) * p + (B : ℝ) * ((B : ℝ) - 1) * q) := by rw [hEY2]
-  have hq_le : q ≤ p ^ 2 := pair_prob_le_sq_single_prob hB hd h2d
+  have hexp (f : (Fin n → Fin B) → ℝ) : univ.expect f = ∑ A, w * f A := by
+    rw [Fintype.expect_eq_sum_div_card, Fintype.card_fun, Fintype.card_fin, Nat.cast_pow,
+      div_eq_inv_mul, mul_sum]
+    simp only [w, one_div_pow, one_div, Fintype.card_fin]
+  let C : Finset (Fin n → Fin B) :=
+    univ.filter fun A => ∃ j : Fin B, d ≤ #(univ.filter fun i : Fin n => A i = j)
+  have hPZ := Fintype.sq_expect_le_dens_mul_expect_sq_of_eq_zero (C := C) (f := Y) fun A hA =>
+    sum_eq_zero fun j _ => by
+      simp only [C, mem_filter, mem_univ, true_and, not_exists, not_le] at hA
+      exact ite_eq_right (hA j).ne
+  rw [hexp, hexp, hEY, hEY2] at hPZ
+  rw [show (∑ A : Fin n → Fin B,
+      if ∃ j : Fin B, d ≤ #(univ.filter fun i : Fin n => A i = j) then w else 0) = C.dens by
+    rw [← Fintype.expect_boole_mem (𝕜 := ℝ) C, hexp]
+    exact sum_congr rfl fun A _ => by simp only [C, mem_filter, mem_univ, true_and, mul_boole]]
   have hEY2_le : (B : ℝ) * p + (B : ℝ) * ((B : ℝ) - 1) * q ≤ 2 * ((B : ℝ) * p) ^ 2 := by
-    have hB1_nn : 0 ≤ (B : ℝ) - 1 := by cast_linarith [NeZero.pos B]
-    have hq_term : (B : ℝ) * ((B : ℝ) - 1) * q ≤ ((B : ℝ) * p) ^ 2 := by
-      linarith [mul_le_mul_of_nonneg_left hq_le (mul_nonneg hB_pos.le hB1_nn),
-        mul_nonneg hB_pos.le (sq_nonneg p)]
-    nlinarith
-  have hprob_good : (1 / 2 : ℝ) ≤ ∑ A ∈ good, w := by
-    have hsum_nn : 0 ≤ ∑ A ∈ good, w := sum_nonneg fun _ _ => hw_nn
-    have hcomb : ((B : ℝ) * p) ^ 2 ≤ (∑ A ∈ good, w) * (2 * ((B : ℝ) * p) ^ 2) :=
-      hPZ.trans (mul_le_mul_of_nonneg_left hEY2_le hsum_nn)
-    have hpos_sq : 0 < ((B : ℝ) * p) ^ 2 := by nlinarith
-    nlinarith
-  have hgood_sub : ∀ A ∈ good, ∃ j : Fin B, d ≤ #(univ.filter fun i : Fin n => A i = j) := by
-    intro A hA
-    simp only [good, mem_filter, mem_univ, true_and] at hA
-    obtain ⟨j, -, hj⟩ := exists_lt_of_sum_lt (s := univ) (f := fun _ => (0 : ℝ))
-      (by simpa only [sum_const_zero] using hA)
-    exact ⟨j, (not_ne_iff.1 fun hne => by simp [ind, hne] at hj).ge⟩
-  calc (1 / 2 : ℝ) ≤ ∑ A ∈ good, w := hprob_good
-    _ = ∑ A ∈ good,
-          if ∃ j : Fin B, d ≤ #(univ.filter fun i : Fin n => A i = j) then w else 0 := by
-        exact sum_congr rfl fun A hA => (ite_eq_left (hgood_sub A hA)).symm
-    _ ≤ ∑ A : Fin n → Fin B,
-          if ∃ j : Fin B, d ≤ #(univ.filter fun i : Fin n => A i = j) then w else 0 := by
-        refine sum_le_univ_sum_of_nonneg fun A => ?_
-        split_ifs
-        · exact hw_nn
-        · exact le_rfl
+    nlinarith [mul_le_mul_of_nonneg_left (pair_prob_le_sq_single_prob hB hd h2d)
+      (mul_nonneg hB_pos.le (by cast_linarith [NeZero.pos B] : (0 : ℝ) ≤ (B : ℝ) - 1)),
+      mul_nonneg hB_pos.le (sq_nonneg p)]
+  nlinarith [NNRat.cast_nonneg (α := ℝ) C.dens, show 0 < ((B : ℝ) * p) ^ 2 by nlinarith]
 
 /-- **Balls-into-bins lower tail for `n = a * B` balls in `B` bins** ([Vocking2007], §20.4.1,
 Proposition 20.11, p. 530): when `n = a * B` balls (`a ≥ 1`) are thrown independently and uniformly
@@ -663,22 +484,18 @@ theorem ballsIntoBins_tail_ge_half {m k : ℕ} [NeZero m] (hk : 2 ≤ k)
           productWeight (uniformMixedProfile m) A
         else 0 := by
   have h2k : 2 * k ≤ m := by
-    have hk_le : k ≤ 2 ^ k := Nat.lt_two_pow_self.le
-    have hfac : 2 ≤ k.factorial := Nat.factorial_le hk
-    nlinarith
-  have hm2 : 2 ≤ m := by omega
-  have hmul := ballsIntoBins_mul_tail_ge_half (n := m) (a := 1) (B := m) (d := k)
-    (one_mul m).symm le_rfl hm2 (by omega) h2k (by simpa using hm)
-  refine hmul.trans (sum_le_sum fun A _ => ?_)
+    have : 2 ≤ k.factorial := Nat.factorial_le hk
+    nlinarith [Nat.lt_two_pow_self (n := k)]
+  refine (ballsIntoBins_mul_tail_ge_half (n := m) (a := 1) (B := m) (d := k)
+    (one_mul m).symm le_rfl (by omega) (by omega) h2k (by simpa using hm)).trans
+    (sum_le_sum fun A _ => ?_)
   rw [uniformMixedProfile, productWeight_uniformBallsProfile]
   split_ifs with h1 h2
   · exact le_rfl
-  · exfalso
-    obtain ⟨j, hj⟩ := h1
-    apply h2
-    calc (k : ℝ) ≤ (#(univ.filter fun i : Fin m => A i = j) : ℝ) := by exact_mod_cast hj
-      _ = (unitIdenticalGame m).load A j := (load_unitIdenticalGame_eq_card m A j).symm
-      _ ≤ (unitIdenticalGame m).makespan A := (unitIdenticalGame m).load_le_makespan A j
+  · obtain ⟨j, hj⟩ := h1
+    exact absurd ((Nat.cast_le.mpr hj).trans
+      ((load_unitIdenticalGame_eq_card m A j).symm.trans_le
+        ((unitIdenticalGame m).load_le_makespan A j))) h2
   · positivity
   · exact le_rfl
 
@@ -687,21 +504,19 @@ then `expectedMakespan ≥ k / 2`. -/
 theorem ballsIntoBins_expectedMakespan_ge_half_of_factorial {m k : ℕ} [NeZero m] (hk : 2 ≤ k)
     (hm : 3 * 2 ^ k * k.factorial ≤ m) :
     (k : ℝ) / 2 ≤ (unitIdenticalGame m).expectedMakespan (uniformMixedProfile m) := by
-  have h := mul_le_sum_mul_of_tail_le (Nat.cast_nonneg k)
-    (productWeight_nonneg fun i => (isMixedStrategy_uniformBallsProfile m m i).nonneg)
-    (fun A => (unitIdenticalGame m).makespan_nonneg A)
-    (fun _ hA => hA) (ballsIntoBins_tail_ge_half (m := m) hk hm)
-  rw [LoadBalancingGame.expectedMakespan, uniformMixedProfile]
-  linarith
+  rw [LoadBalancingGame.expectedMakespan]
+  linarith [mul_le_sum_mul_of_tail_le (Nat.cast_nonneg k)
+    (productWeight_nonneg fun i => ((isMixedNash_uniformMixedProfile m).1 i).nonneg)
+    (fun A => (unitIdenticalGame m).makespan_nonneg A) (fun _ hA => hA)
+    (ballsIntoBins_tail_ge_half (m := m) hk hm)]
 
 /-- On `m ≥ 1` identical machines with `m` unit jobs, the uniform profile has expected makespan at
 least `1`. -/
 theorem one_le_expectedMakespan_unitIdenticalGame (m : ℕ) [NeZero m] :
     1 ≤ (unitIdenticalGame m).expectedMakespan (uniformMixedProfile m) :=
   (unitIdenticalGame m).le_expectedMakespan_of_forall
-    (isMixedStrategy_uniformBallsProfile m m) fun A => by
-      have h := (unitIdenticalGame m).optMakespan_le A
-      rwa [optMakespan_unitIdenticalGame] at h
+    (isMixedStrategy_uniformBallsProfile m m) fun A =>
+      optMakespan_unitIdenticalGame m ▸ (unitIdenticalGame m).optMakespan_le A
 
 /-- **Balls-into-bins & identical-machine mixed PoA lower bound** ([KoutsoupiasPapadimitriou1999];
 [CzumajVocking2002]; [Vocking2007], §20.4.1, Proposition 20.11 and Theorem 20.12, p. 530): for
@@ -713,74 +528,53 @@ theorem expectedMakespan_uniformMixedProfile_ge_log_div_log_log {m : ℕ} [NeZer
         (unitIdenticalGame m).expectedMakespan (uniformMixedProfile m) := by
   rw [optMakespan_unitIdenticalGame, mul_one]
   by_cases hm24 : 24 ≤ m
-  · -- Large `m ≥ 24`: choose `k ≥ 2` with `3 * 2^k * k! ≤ m < 3 * 2^(k+1) * (k+1)!`.
-    let f : ℕ → ℕ := fun k => 3 * 2 ^ k * k.factorial
-    have hf_ge (k : ℕ) : k ≤ f k :=
-      Nat.lt_two_pow_self.le.trans (by
-        dsimp only [f]
-        nlinarith [k.factorial_pos, Nat.one_le_two_pow (n := k)])
+  · let f : ℕ → ℕ := fun k => 3 * 2 ^ k * k.factorial
+    have hf_ge (k : ℕ) : k ≤ f k := Nat.lt_two_pow_self.le.trans <| by
+      dsimp only [f]
+      nlinarith [k.factorial_pos, Nat.one_le_two_pow (n := k)]
     obtain ⟨k, hk2, hfk_le, hm_lt_next⟩ :=
       (Filter.tendsto_atTop_mono hf_ge Filter.tendsto_id).exists_le_lt_succ
-        (show f 2 ≤ m by
-          norm_num [f, Nat.factorial]
-          omega)
+        (show f 2 ≤ m by norm_num [f, Nat.factorial]; omega)
     have hk_real : (2 : ℝ) ≤ (k : ℝ) := by exact_mod_cast hk2
-    have hexp1 : Real.exp 1 < 3 := Real.exp_one_lt_d9.trans (by norm_num)
-    have hexp_lt_m : Real.exp (k : ℝ) < (m : ℝ) := by
-      have hexpk : Real.exp (k : ℝ) < (3 : ℝ) ^ k := by
-        rw [show (k : ℝ) = (k : ℕ) * (1 : ℝ) by ring, Real.exp_natCast_mul]
-        exact pow_lt_pow_left₀ hexp1 (Real.exp_pos 1).le (by omega)
-      have h3le : 3 ^ k ≤ m := by
-        have h4 := four_pow_le_two_mul_two_pow_mul_factorial (by omega : 1 ≤ k)
-        have h34 : 3 ^ k ≤ 4 ^ k := Nat.pow_le_pow_left (by norm_num) k
-        have hfk' : 3 * (2 ^ k * k.factorial) ≤ m := by
-          dsimp only [f] at hfk_le
-          linarith
-        omega
-      have h3le_real : (3 : ℝ) ^ k ≤ (m : ℝ) := by exact_mod_cast h3le
-      exact hexpk.trans_le h3le_real
-    have hm_pos_real : (0 : ℝ) < (m : ℝ) := (Real.exp_pos _).trans hexp_lt_m
-    have hlog3_le : Real.log 3 ≤ (k : ℝ) * Real.log (k : ℝ) := by
-      real_log [show (3 : ℝ) ≤ (k : ℝ) ^ 2 by nlinarith]
-    have hm_le_nat : m ≤ 3 * 2 ^ (k + 1) * (k + 1) ^ (k + 1) :=
-      hm_lt_next.le.trans (Nat.mul_le_mul_left _ (Nat.factorial_le_pow (k + 1)))
-    have hm_le : (m : ℝ) ≤ 3 * (2 : ℝ) ^ (k + 1) * ((k + 1 : ℕ) : ℝ) ^ (k + 1) := by
-      exact_mod_cast hm_le_nat
+    have hexp_lt_m : Real.exp (k : ℝ) < (m : ℝ) := calc
+      Real.exp (k : ℝ) = (Real.exp 1) ^ k := by rw [← Real.exp_natCast_mul, mul_one]
+      _ < (3 : ℝ) ^ k := pow_lt_pow_left₀ (Real.exp_one_lt_d9.trans (by norm_num))
+          (Real.exp_pos 1).le (by omega)
+      _ ≤ (m : ℝ) := by
+          exact_mod_cast (Nat.pow_le_pow_left (by norm_num : 3 ≤ 4) k).trans <| by
+            dsimp only [f] at hfk_le
+            nlinarith [four_pow_le_two_mul_two_pow_mul_factorial (by omega : 1 ≤ k)]
     have hlogm_le : Real.log (m : ℝ) ≤ 6 * (k : ℝ) * Real.log (k : ℝ) := by
-      have h1 := add_mul_log_two_le (d := 1) hk_real zero_le_one
-      have h2 := add_one_mul_log_add_one_le hk_real
-      real_log [hm_le]
+      have hm_pos : (0 : ℝ) < (m : ℝ) := (Real.exp_pos _).trans hexp_lt_m
+      have hm_le : (m : ℝ) ≤ 3 * (2 : ℝ) ^ (k + 1) * ((k + 1 : ℕ) : ℝ) ^ (k + 1) := by
+        exact_mod_cast hm_lt_next.le.trans (Nat.mul_le_mul_left _ (Nat.factorial_le_pow (k + 1)))
+      real_log [hm_le, show Real.log 3 ≤ (k : ℝ) * Real.log (k : ℝ) by
+          real_log [show (3 : ℝ) ≤ (k : ℝ) ^ 2 by nlinarith],
+        add_mul_log_two_le (d := 1) hk_real zero_le_one, add_one_mul_log_add_one_le hk_real]
     obtain ⟨hloglogm_pos, hratio_le_k⟩ :=
       inv_mul_log_div_log_log_le hk_real (by norm_num : (0 : ℝ) < 6) hexp_lt_m hlogm_le
-    have hk_bound := ballsIntoBins_expectedMakespan_ge_half_of_factorial (m := m) hk2 hfk_le
-    have hratio_nn : 0 ≤ Real.log (m : ℝ) / Real.log (Real.log (m : ℝ)) := by positivity
-    linarith
-  · -- Small `3 ≤ m ≤ 23`: `1 ≤ expectedMakespan` and `(1 / 20) * (log m / log (log m)) ≤ 1`.
-    have h1 := one_le_expectedMakespan_unitIdenticalGame m
-    suffices hsmall : Real.log (m : ℝ) / Real.log (Real.log (m : ℝ)) ≤ 20 by linarith
+    linarith [ballsIntoBins_expectedMakespan_ge_half_of_factorial (m := m) hk2 hfk_le,
+      show 0 ≤ Real.log (m : ℝ) / Real.log (Real.log (m : ℝ)) by positivity]
+  · suffices hsmall : Real.log (m : ℝ) / Real.log (Real.log (m : ℝ)) ≤ 20 by
+      linarith [one_le_expectedMakespan_unitIdenticalGame m]
     by_cases hm3 : m = 3
     · subst hm3
-      -- `13 / 12 < log 3 < 1.4` and `log (13 / 12) ≥ 1 / 13`, so `log 3 / log (log 3) < 18.2 < 20`.
-      have hexp_1_12 : Real.exp (1 / 12 : ℝ) ≤ 12 / 11 := by
-        real_log [show (11 / 12 : ℝ) ≤ Real.exp (-(1 / 12 : ℝ)) by
-          linarith [Real.add_one_le_exp (-(1 / 12 : ℝ))]]
       have hlog3_gt : (13 / 12 : ℝ) < Real.log 3 := by
-        real_log [hexp_1_12, Real.exp_one_lt_d9,
-          show (2.7182818286 : ℝ) * (12 / 11) < 3 by norm_num]
-      have hlog3_lt : Real.log 3 < 1.4 := by
-        real_log [show (3 : ℝ) < 4 by norm_num, Real.log_two_lt_d9]
+        real_log [show Real.exp (1 / 12 : ℝ) ≤ 12 / 11 by
+            real_log [show (11 / 12 : ℝ) ≤ Real.exp (-(1 / 12 : ℝ)) by
+              linarith [Real.add_one_le_exp (-(1 / 12 : ℝ))]],
+          Real.exp_one_lt_d9, show (2.7182818286 : ℝ) * (12 / 11) < 3 by norm_num]
       have hloglog3_ge : (1 / 13 : ℝ) ≤ Real.log (Real.log 3) := by
         real_log [hlog3_gt, Real.log_le_sub_one_of_pos (by norm_num : (0 : ℝ) < (13 / 12 : ℝ)⁻¹)]
       rw [div_le_iff₀ (by cast_linarith)]
-      cast_linarith
-    · -- `4 ≤ m ≤ 23`: `4 / 3 < log m < 3.5` and `log (log m) ≥ 1 / 4`, so ratio `≤ 14 ≤ 20`.
-      have hm4 : (4 : ℝ) ≤ (m : ℝ) := by exact_mod_cast (by omega : 4 ≤ m)
-      have hm32 : (m : ℝ) ≤ 32 := by exact_mod_cast (by omega : m ≤ 32)
-      have hlogm_gt : (4 / 3 : ℝ) < Real.log (m : ℝ) := by real_log [hm4, Real.log_two_gt_d9]
-      have hlogm_lt : Real.log (m : ℝ) < 3.5 := by real_log [hm32, Real.log_two_lt_d9]
+      cast_linarith [show Real.log 3 < 1.4 by
+        real_log [show (3 : ℝ) < 4 by norm_num, Real.log_two_lt_d9]]
+    · have hlogm_gt : (4 / 3 : ℝ) < Real.log (m : ℝ) := by
+        real_log [show (4 : ℝ) ≤ m by exact_mod_cast (by omega : 4 ≤ m), Real.log_two_gt_d9]
       have hloglogm_ge : (1 / 4 : ℝ) ≤ Real.log (Real.log (m : ℝ)) := by
         real_log [hlogm_gt, Real.log_le_sub_one_of_pos (by norm_num : (0 : ℝ) < (4 / 3 : ℝ)⁻¹)]
       rw [div_le_iff₀ (by linarith)]
-      linarith
+      linarith [show Real.log (m : ℝ) < 3.5 by
+        real_log [show (m : ℝ) ≤ 32 by exact_mod_cast (by omega : m ≤ 32), Real.log_two_lt_d9]]
 
 end Cslib.GameTheory.LoadBalancingGame
