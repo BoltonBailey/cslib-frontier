@@ -13,9 +13,6 @@ import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.UniformExtend
-import CslibFrontier.Probability.PMF.UniformPoint
-import CslibFrontier.Tactic.ENNRealToReal
-import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # Private signing-seed prediction and the key-generation query
@@ -107,7 +104,8 @@ theorem Xofs.uniformPrefixes_withKeySeedExpansion (base : Xofs) (s : Level) (see
     fun t => (PMF.uniformOfFintype (Xofs.PrefixTable a b)).bind fun u =>
       f (base.withPrefixTables u t))
   simp only [← install_eq]
-  pmf_swap
+  refine congrArg (PMF.bind _) (funext fun t => ?_)
+  exact PMF.bind_comm ..
 
 /-- Classical signing service bundled with its encoded public key and public-key hash for
 decoupling key generation from coherent device queries. -/
@@ -160,8 +158,9 @@ private theorem signDecoded_plant (H : Xofs) (s : Level) (seed : FixedBytes 32)
       signDecoded H s m r v := by
   let μ := H.representativeFromTr v.tr m
   have rep : (H.withKeySeedExpansion s seed out).representativeFromTr v.tr m = μ :=
-    congrArg Keccak.bytesToBitsLE <| Xofs.read_withKeySeedExpansion_of_length_ne _ _ _ _
-      (by simp [representativeInput, Keccak.length_bytesToBitsLE, ht]; omega) _
+    congrArg Keccak.bytesToBitsLE <| Xofs.read_withKeySeedExpansion_of_length_ne _ _ _ _ (by
+      simp only [representativeInput, List.length_append, Keccak.length_bytesToBitsLE, ht]
+      omega) _
   have hμ : μ.length = 512 := by
     simp [μ, Xofs.representativeFromTr, Keccak.length_bytesToBitsLE, H.h256.length_read]
   dsimp only [signDecoded]
@@ -169,12 +168,14 @@ private theorem signDecoded_plant (H : Xofs) (s : Level) (seed : FixedBytes 32)
   cases H.expandA s v.rho with
   | none => simp only [Option.bind_eq_bind, Option.bind_none]
   | some A =>
-    simp only [Option.bind_eq_bind, Option.bind_some, Xofs.signingRetries]
-    refine congrArg (fun f => firstAccepted s.params.ℓ f 814 0) (funext fun κ => ?_)
-    exact Xofs.attempt_congr_of_agreeOffLength (s := s) (sk := v) (r := r (BitString.ofList 512 μ))
-      (fun _ h => Xofs.read_withKeySeedExpansion_of_length_ne H s seed out h) (by decide)
-      (fun w => by rw [commitmentInput_length s w hμ]; cases s <;> decide)
-      (by cases s <;> decide)
+    simp only [Option.bind_eq_bind, Option.bind_some]
+    exact congrArg (fun f => firstAccepted _ f _ _) (funext fun κ =>
+      Xofs.attempt_congr_of_agreeOffLength (s := s) (sk := v) (r := r (BitString.ofList 512 μ))
+        (fun _ h => Xofs.read_withKeySeedExpansion_of_length_ne H s seed out h) (by decide)
+        (fun w => by
+          rw [commitmentInput_length s w hμ]
+          cases s <;> decide)
+        (by cases s <;> decide))
 
 private theorem row_eq_decoded (H : Xofs) (s : Level) (sk : List Byte) (q : SigningQuery)
     (r : MaskSeedRow) (hc : q.context.length ≤ 255) :
@@ -214,7 +215,8 @@ private theorem rowSigner_plant (H : Xofs) (s : Level) (p : FixedBytes 96)
     (seed K : FixedBytes 32) :
     rowSigner (H.withKeySeedExpansion s seed (Fin.append p K)) s seed =
       rowSigner (setupOracle H s p) s (fun _ => 0) := by
-  let z : FixedBytes 32 := fun _ => 0
+  unfold setupOracle
+  generalize (fun _ => 0 : FixedBytes 32) = z
   let rho := p.toList.take 32
   let rho' := p.toList.drop 32
   have rh : rho.length = 32 := by simp [rho]
@@ -227,20 +229,19 @@ private theorem rowSigner_plant (H : Xofs) (s : Level) (p : FixedBytes 96)
       List.ofFn_fin_append p t
     simp [happ, rho, rho', List.take_append, List.drop_append, List.take_left' rh',
       List.drop_left' (FixedBytes.length_toList p)]
-  let G (seed K : FixedBytes 32) := H.withKeySeedExpansion s seed (Fin.append p K)
   have short (u v : FixedBytes 32) i :
       (H.withKeySeedExpansion s u (Fin.append p v)).secretPoly s rho' i = H.secretPoly s rho' i :=
-    congrArg (rejBoundedPoly s)
-      (Xofs.read_withKeySeedExpansion_of_length_ne _ _ _ _
-        (by simp [Keccak.length_bytesToBitsLE, nonceInput, rh']) _)
-  have pkHash (seed K : FixedBytes 32) (t : Fin s.params.k → Poly) :
-      (H.withKeySeedExpansion s seed (Fin.append p K)).h256.readBytes (encodePublic s rho t) 64 =
+    congrArg (rejBoundedPoly s) (Xofs.read_withKeySeedExpansion_of_length_ne _ _ _ _ (by
+      simp only [Keccak.length_bytesToBitsLE, nonceInput, List.length_append, rh',
+        List.length_cons, List.length_nil]
+      decide) _)
+  have pkHash (u v : FixedBytes 32) (t : Fin s.params.k → Poly) :
+      (H.withKeySeedExpansion s u (Fin.append p v)).h256.readBytes (encodePublic s rho t) 64 =
         H.h256.readBytes (encodePublic s rho t) 64 :=
     Xofs.read_withKeySeedExpansion_of_length_ne _ _ _ _ (by
       rw [Keccak.length_bytesToBitsLE, length_encodePublic, rh]
       cases s <;> decide) _
-  change rowSigner (G seed K) s seed = rowSigner (G z z) s z
-  simp only [G, rowSigner, Xofs.keyGen, Xofs.expandS, Xofs.expandKeySeed_withKeySeedExpansion,
+  simp only [rowSigner, Xofs.keyGen, Xofs.expandS, Xofs.expandKeySeed_withKeySeedExpansion,
     (fields K).1, (fields K).2.1, (fields K).2.2, (fields z).1, (fields z).2.1, (fields z).2.2,
     Xofs.expandA_congr (H := H) (K := H.withKeySeedExpansion s seed (Fin.append p K)) rfl,
     Xofs.expandA_congr (H := H) (K := H.withKeySeedExpansion s z (Fin.append p z)) rfl,
@@ -255,7 +256,7 @@ private theorem rowSigner_plant (H : Xofs) (s : Level) (p : FixedBytes 96)
   · rfl
   simp only [Option.bind_some, Option.map_some, pkHash]
   let t := fun i => (Vector.ofFn (fun i => Vector.ofFn ((moduleSISMap A u + v) i))).get i |>.get
-  let sk : PrivateKey s := ⟨rho, z.toList, H.h256.readBytes (encodePublic s rho t) 64,
+  let sk : PrivateKey s := ⟨rho, FixedBytes.toList z, H.h256.readBytes (encodePublic s rho t) 64,
     u, v, fun i j => ((power2Round 8380417 13 (t i j)).2 : ZMod 8380417)⟩
   let view (reply : MaskSeedRow → SigningQuery → Option (List Byte)) : Option RowSigner :=
     some ⟨encodePublic s rho t, H.h256.readBytes (encodePublic s rho t) 64, reply⟩
@@ -339,23 +340,20 @@ theorem prob_signingSeedCandidates_le {C : QuantumSigningForger} (hash : Option 
       (signingSeedCandidates (C := C) hash addr).contains (Keccak.bytesToBitsLE K.toList)) true ≤
         2 * (2 ^ 256 : ℝ≥0∞)⁻¹ := by
   let bits (K : FixedBytes 32) := Keccak.bytesToBitsLE K.toList
-  have inj : Function.Injective bits := fun x y h =>
-    List.ofFn_inj.mp (Keccak.bytesToBitsLE_injective h)
   let matched (candidate : Option (List Bool)) (K : FixedBytes 32) :=
     decide (candidate = some (bits K))
   have one (candidate) :
       ((PMF.uniformOfFintype (FixedBytes 32)).map (matched candidate)) true ≤
         (2 ^ 256 : ℝ≥0∞)⁻¹ :=
-    FixedBytes.uniform_test_le (n := 32) fun _ hx _ hy =>
-      inj (Option.some.inj ((of_decide_eq_true hx).symm.trans (of_decide_eq_true hy)))
-  let pub := hash.map fun tr => Keccak.bytesToBitsLE (tr.take 32)
-  let qry := queryKeyPrefix (C := C) addr
-  refine (PMF.map_true_le_add _ (A := matched pub) (B := matched qry) ?_).trans
-    ((add_le_add (one pub) (one qry)).trans_eq (two_mul _).symm)
-  intro K _ h
+    FixedBytes.uniform_test_le (n := 32) fun _ hx _ hy => List.ofFn_inj.mp
+      (Keccak.bytesToBitsLE_injective (Option.some.inj
+        ((of_decide_eq_true hx).symm.trans (of_decide_eq_true hy))))
+  refine (PMF.map_true_le_add _
+    (A := matched (hash.map fun tr => Keccak.bytesToBitsLE (tr.take 32)))
+    (B := matched (queryKeyPrefix (C := C) addr)) fun K _ h => ?_).trans
+    ((add_le_add (one _) (one _)).trans_eq (two_mul _).symm)
   rw [List.contains_iff_mem, signingSeedCandidates, List.mem_append] at h
-  simpa only [Option.mem_toList, Option.mem_def, pub, qry, matched, bits,
-    decide_eq_true_eq] using h
+  simpa only [Option.mem_toList, Option.mem_def, matched, bits, decide_eq_true_eq] using h
 
 /-- With background coherent access, even an adaptive signed execution gives at most two
 guesses for an independent uniform 32-byte private signing seed. -/
@@ -363,13 +361,16 @@ theorem keySeedDeviceGame_false_le (C : QuantumSigningForger) (s : Level) (base 
     (a b n j : ℕ) :
     (Game.succProbability (C.keySeedDeviceGame s base a b n j false) : ℝ) ≤ 2 / 2 ^ 256 := by
   have bound : C.keySeedDeviceGame s base a b n j false true ≤ 2 * (2 ^ 256 : ℝ≥0∞)⁻¹ := by
-    simp only [keySeedDeviceGame, pmf_norm, Bool.false_eq_true, ↓reduceIte, PMF.bind_const]
+    simp only [keySeedDeviceGame, observations, pmf_norm, Bool.false_eq_true, ↓reduceIte,
+      PMF.bind_const]
     iterate 3 refine PMF.bind_apply_le_on_support _ fun _ _ => ?_
-    simp only [observations, pmf_norm]
     rw [PMF.bind_comm]
     exact PMF.bind_apply_le_on_support _ fun addr _ => prob_signingSeedCandidates_le _ addr
   rw [Game.coe_succProbability, div_eq_mul_inv]
-  ennreal_to_real using bound
+  simpa only [ENNReal.toReal_mul, ENNReal.toReal_ofNat, ENNReal.toReal_inv, ENNReal.toReal_pow]
+    using ENNReal.toReal_mono
+      (ENNReal.mul_ne_top ENNReal.ofNat_ne_top (ENNReal.inv_ne_top.mpr (pow_ne_zero _ two_ne_zero)))
+      bound
 
 private theorem queriesKeySeed_of_change {C : QuantumSigningForger} (s : Level) (H : Xofs)
     (seed : FixedBytes 32) (out : FixedBytes 128) (addr : Option (Address C))
@@ -419,7 +420,8 @@ theorem keySeedQueryHit_le (C : QuantumSigningForger) (s : Level) (base : Xofs)
     iterate 4 refine PMF.bind_apply_le_on_support _ fun _ _ => ?_
     exact PMF.bind_apply_le_on_support _ fun K _ => changed_keySeed_le C s _ (Fin.append _ K) _
   rw [Game.coe_succProbability, one_div]
-  ennreal_to_real using bound
+  simpa only [ENNReal.toReal_inv, ENNReal.toReal_pow, ENNReal.toReal_ofNat] using
+    ENNReal.toReal_mono (ENNReal.inv_ne_top.mpr (pow_ne_zero _ two_ne_zero)) bound
 
 /-- For any retained reference state independent of the hidden 32-byte key-generation seed,
 the mean squared displacement of the actual XOR gate when the 128 expansion bytes are
@@ -437,7 +439,10 @@ theorem mean_keySeedQueryDisturbance_le (C : QuantumSigningForger) (s : Level) (
   rw [div_eq_mul_inv]
   refine mean_xorQueryDisturbance_le _ _ _ A st.isDensityMatrix fun x => ?_
   rw [← PMF.bind_pure_comp]
-  ennreal_to_real using changed_keySeed_le C s H out (some x)
+  simpa only [Option.any_some, Function.comp_def, ENNReal.toReal_inv, ENNReal.toReal_pow,
+    ENNReal.toReal_ofNat] using
+    ENNReal.toReal_mono (ENNReal.inv_ne_top.mpr (pow_ne_zero _ two_ne_zero))
+      (changed_keySeed_le C s H out (some x))
 
 /-- Apply any binary measurement after the native query, allowing the measurement to depend on
 the hidden seed. For a seed-independent input state, the mean square change in the square root

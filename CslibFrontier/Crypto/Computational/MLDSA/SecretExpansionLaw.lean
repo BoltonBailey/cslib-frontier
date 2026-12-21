@@ -12,10 +12,7 @@ public import CslibFrontier.Crypto.Computational.MLDSA.RandomXof
 import CslibFrontier.Foundations.Data.Option
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Probability.IID
-import CslibFrontier.Tactic.PMFSwap
 import Batteries.Data.Vector.Lemmas
-import Mathlib.Data.List.Nodup
 
 /-!
 # The FIPS secret expansion and the short-secret MLWE law
@@ -59,10 +56,21 @@ private theorem read_exchanged (s : Level) :
   cases s <;> decide +kernel
 
 private def byteHalves : Byte ≃ (Fin 2 → Fin 16) where
-  toFun b := ![Fin.ofNat 16 b.val, Fin.ofNat 16 (b.val / 16)]
-  invFun h := Fin.ofNat 256 ((h 0).val + 16 * (h 1).val)
-  left_inv := by decide +kernel
-  right_inv := by decide +kernel
+  toFun b i := if i = 0 then ⟨b.val % 16, by omega⟩ else ⟨b.val / 16, by omega⟩
+  invFun h := ⟨(h 0).val + 16 * (h 1).val, by have := (h 0).isLt; have := (h 1).isLt; omega⟩
+  left_inv b := Fin.ext (by
+    change b.val % 16 + 16 * (b.val / 16) = b.val
+    omega)
+  right_inv h := funext fun ⟨i, hi⟩ => Fin.ext (by
+    have := (h 0).isLt
+    have := (h 1).isLt
+    match i, hi with
+    | 0, _ =>
+      change ((h 0).val + 16 * (h 1).val) % 16 = (h 0).val
+      omega
+    | 1, _ =>
+      change ((h 0).val + 16 * (h 1).val) / 16 = (h 1).val
+      omega)
 
 private def halves (n : ℕ) : FixedBytes n ≃ (Pos n → Fin 16) :=
   (Equiv.piCongrRight fun _ => byteHalves).trans (Equiv.curry _ _ _).symm
@@ -76,13 +84,8 @@ private theorem read_halves {n : ℕ} (s : Level) (t : FixedBytes n) :
   simp only [rejBoundedPoly, List.ofFn_eq_map, List.flatMap_map, positions,
     List.product, List.filterMap_flatMap, List.filterMap_map, two]
   refine congrArg asPoly (List.flatMap_congr fun i _ => ?_)
-  have eq : ∀ b : Byte, ((byteHalves b 0).val, (byteHalves b 1).val) = (b.val % 16, b.val / 16) :=
-    by decide +kernel
-  simp only [show halves n t (i, 0) = byteHalves (t i) 0 from rfl,
-    show halves n t (i, 1) = byteHalves (t i) 1 from rfl,
-    show (byteHalves (t i) 0).val = (t i).val % 16 from congrArg Prod.fst (eq (t i)),
-    show (byteHalves (t i) 1).val = (t i).val / 16 from congrArg Prod.snd (eq (t i)),
-    List.filterMap_cons, List.filterMap_nil, Function.comp_apply]
+  simp only [List.filterMap_cons, List.filterMap_nil, Function.comp_apply]
+  rfl
 
 private def tapeExchange (s : Level) (n : ℕ) :
     Equiv.Perm ((Pos n → Fin 16) × (Pos n → Digit s)) :=
@@ -156,8 +159,9 @@ theorem uniform_rejBoundedPoly (s : Level) (n : ℕ) :
   rw [selected_poly s (acceptedPositions s t) nd]
   have count : ((positions n).filterMap fun j => boundedCoeff s.params.η (t j).val).length =
       (acceptedPositions s t).length := by
-    have one : ∀ (h : Fin 16), (boundedCoeff s.params.η h.val).isSome = accepted s h := by
-      cases s <;> decide +kernel
+    have one (h : Fin 16) : (boundedCoeff s.params.η h.val).isSome = accepted s h := by
+      unfold boundedCoeff accepted
+      split_ifs <;> simp [*]
     unfold acceptedPositions
     induction positions n with
     | nil => rfl
@@ -233,7 +237,9 @@ theorem uniform_vector_pair (s : Level) :
   simp only [pmf_norm] at law
   change (U.bind _) = _ at law
   rw [law]
-  pmf_swap with x y
+  refine congrArg (PMF.bind U ·) (funext fun x => ?_)
+  rw [PMF.bind_comm _ V]
+  refine congrArg (PMF.bind V ·) (funext fun y => ?_)
   cases hx : rejBoundedVector s x <;> cases hy : rejBoundedVector s y <;>
     simp only [parse, pair, hx, hy, Option.isSome_some, Option.isSome_none, Bool.false_eq_true,
       ↓reduceIte, Option.bind_eq_bind, Option.bind_none, Option.bind_some, Option.pure_def,

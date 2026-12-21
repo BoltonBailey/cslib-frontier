@@ -8,14 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.MLDSA.SigningHedges
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.UniformExtend
-import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Probability.UniformEmbedding
-import CslibFrontier.Tactic.PMFSwap
-import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Coupling the mask-seed reads of all signing requests to the shared SHAKE256 oracle
@@ -108,6 +106,22 @@ noncomputable def Xofs.sampleSigningMaskSeeds (base : Xofs) (s : Level) (seed : 
   let T₂ ← PMF.uniformOfFintype (Xofs.PrefixTable a b)
   return coupled base s seed t ha hb (seedBytes n rows) T₁ T₂
 
+private theorem h256_withPrefixTables {a b : ℕ} (base : Xofs) (T₁ T₂ : Xofs.PrefixTable a b) :
+    (base.withPrefixTables T₁ T₂).h256 = Xofs.installPrefixTable base.h256 T₂ := rfl
+
+private theorem extend_seedCells_off {a b n : ℕ} (t : Fin n ↪ FixedBytes 32) (key : List Byte)
+    (hk : key.length = 32) (ha : 1024 ≤ a) (hb : 64 ≤ b) (r : SeedCell n → Byte)
+    (T₂ : Xofs.PrefixTable a b) (x : List Bool) (i : ℕ) (hx : x.length ≤ a) (hi : i < b)
+    (miss : 64 ≤ i ∨ ∀ p, seedInput key t p ≠ x) :
+    Function.extend (seedCells t key hk ha hb) r T₂ (Xofs.rawWord x hx, ⟨i, hi⟩) =
+      T₂ (Xofs.rawWord x hx, ⟨i, hi⟩) := by
+  apply Function.extend_apply'
+  rintro ⟨p, hp⟩
+  rcases miss with offset | raw
+  · exact Nat.not_lt_of_ge offset ((congrArg (fun z => z.2.val) hp : p.2.val = i) ▸ p.2.isLt)
+  · exact raw p.1 (Xofs.rawWord_inj (hx := (seedInput_length hk t p.1).le.trans ha)
+      (hy := hx) (congrArg Prod.fst hp))
+
 private theorem coupled_off {a b n : ℕ} (base : Xofs) (s : Level) (seed : FixedBytes 32)
     (t : Fin n ↪ FixedBytes 32) (ha : 1024 ≤ a) (hb : 64 ≤ b) (r : SeedCell n → Byte)
     (T₁ T₂ : Xofs.PrefixTable a b) (x : List Bool) (i : ℕ)
@@ -115,22 +129,12 @@ private theorem coupled_off {a b n : ℕ} (base : Xofs) (s : Level) (seed : Fixe
       ∀ p, seedInput (signingSeedBytes (base.withPrefixTables T₁ T₂) s seed) t p ≠ x) :
     let pair := coupled base s seed t ha hb r T₁ T₂
     pair.shared.h256.byteAt x i = pair.background.h256.byteAt x i := by
-  dsimp only
-  rw [show (coupled ..).shared.h256 = Xofs.installPrefixTable base.h256 (Function.extend
-      (seedCells t (signingSeedBytes (base.withPrefixTables T₁ T₂) s seed)
-        (signingSeedBytes_length ..) ha hb) r T₂)
-      from rfl,
-    show (coupled ..).background.h256 = Xofs.installPrefixTable base.h256 T₂ from rfl]
+  dsimp only [coupled]
+  rw [h256_withPrefixTables, h256_withPrefixTables]
   simp only [Xofs.byteAt_installPrefixTable]
-  by_cases inside : x.length ≤ a ∧ i < b
-  · simp only [dite_eq_left inside]
-    refine Function.extend_apply' _ _ _ fun ⟨p, hp⟩ => miss.elim
-      (fun offset => Nat.not_lt_of_ge offset
-        ((show p.2.val = i from congrArg (·.2.val) hp) ▸ p.2.isLt)) fun raw =>
-      raw p.1 (Xofs.rawWord_inj
-        (hx := (seedInput_length (signingSeedBytes_length ..) t p.1).le.trans ha)
-        (hy := inside.1) (congrArg Prod.fst hp))
-  · simp [inside]
+  split_ifs with inside
+  · exact extend_seedCells_off t _ _ ha hb r T₂ x i inside.1 inside.2 miss
+  · rfl
 
 private theorem coupled_key {a b n : ℕ} (base : Xofs) (s : Level) (seed : FixedBytes 32)
     (t : Fin n ↪ FixedBytes 32) (ha : 1024 ≤ a) (hb : 64 ≤ b) (r : SeedCell n → Byte)
@@ -151,7 +155,9 @@ theorem read_of_mem_sampleSigningMaskSeeds {base : Xofs} {s : Level} {seed : Fix
     (i : Fin n) (μ : BitString 512) :
     pair.shared.h256.read (maskSeedInput ((pair.shared.expandKeySeed s seed).drop 96)
       (t i) (List.ofFn μ)) 64 = (rows (i, μ)).toList := by
-  supp_cases h [Xofs.sampleSigningMaskSeeds] with ⟨T₁, T₂, rfl⟩
+  simp only [Xofs.sampleSigningMaskSeeds, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
+    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at h
+  obtain ⟨T₁, -, T₂, -, rfl⟩ := h
   rw [coupled_key]
   let key := signingSeedBytes (base.withPrefixTables T₁ T₂) s seed
   let x := seedInput key t (i, μ)
@@ -180,7 +186,9 @@ theorem agree_off_sampleSigningMaskSeeds {base : Xofs} {s : Level} {seed : Fixed
       (64 ≤ j ∨ ∀ (i : Fin n) (μ : BitString 512),
         maskSeedInput ((pair.background.expandKeySeed s seed).drop 96) (t i) (List.ofFn μ) ≠ x) →
       pair.shared.h256.byteAt x j = pair.background.h256.byteAt x j := by
-  supp_cases h [Xofs.sampleSigningMaskSeeds] with ⟨T₁, T₂, rfl⟩
+  simp only [Xofs.sampleSigningMaskSeeds, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
+    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at h
+  obtain ⟨T₁, -, T₂, -, rfl⟩ := h
   refine ⟨rfl, fun x j miss => coupled_off _ _ _ _ _ _ _ _ _ _ _ ?_⟩
   exact miss.imp_right fun m p => m p.1 p.2
 
@@ -191,12 +199,12 @@ theorem read_ne_maskSeed_length {base : Xofs} {s : Level} {seed : FixedBytes 32}
     {rows : SigningMaskSeeds n} {pair : SigningMaskSeedOracles}
     (h : pair ∈ (base.sampleSigningMaskSeeds s seed t ha hb rows).support)
     (x : List Bool) (hx : x.length ≠ 1024) (k : ℕ) :
-    pair.shared.h256.read x k = pair.background.h256.read x k := by
-  refine read_eq_of_byteAt_eq fun j _ => (agree_off_sampleSigningMaskSeeds h).2 _ _
-    (.inr fun i μ eq => hx ?_)
-  rw [← eq, length_maskSeedInput, List.length_ofFn]
-  change 8 * ((signingSeedBytes pair.background s seed).length + 32) + 512 = 1024
-  rw [signingSeedBytes_length]
+    pair.shared.h256.read x k = pair.background.h256.read x k :=
+  read_eq_of_byteAt_eq fun _ _ => (agree_off_sampleSigningMaskSeeds h).2 _ _
+    (.inr fun _ _ eq => hx (by
+      rw [← eq, length_maskSeedInput, List.length_ofFn,
+        show ((pair.background.expandKeySeed s seed).drop 96).length = 32 from
+          signingSeedBytes_length ..]))
 
 /-- The original and the shared oracles produce identical FIPS key bytes, including on
 key-generation failures. The setup seed here can be chosen independently of the one used to
@@ -254,7 +262,8 @@ theorem Xofs.uniform_shared_sampleSigningMaskSeeds (base : Xofs) (s : Level) (se
       base.uniformPrefixes a b := by
   rw [← sample_streams]
   simp only [sampleSigningMaskSeeds, pmf_norm]
-  pmf_swap with T₁
+  rw [PMF.bind_comm]
+  refine congrArg (PMF.bind _) (funext fun T₁ => ?_)
   let e (T₂ : Xofs.PrefixTable a b) :=
     seedCells t (signingSeedBytes (base.withPrefixTables T₁ T₂) s seed)
       (signingSeedBytes_length ..) ha hb
@@ -277,15 +286,14 @@ theorem seed_hedge_of_representative_ne {base : Xofs} {s : Level} {seed : FixedB
     (hne : pair.shared.representativeFromTr tr formatted ≠
       pair.background.representativeFromTr tr formatted) :
     ∃ i, tr = (pair.background.expandKeySeed s seed).drop 96 ++ (t i).toList := by
-  let key := signingSeedBytes pair.background s seed
   by_contra! miss
-  refine hne (congrArg Keccak.bytesToBitsLE (read_eq_of_byteAt_eq fun j _ =>
-    (agree_off_sampleSigningMaskSeeds hp).2 _ _ (.inr fun i μ eq => miss i ?_)))
-  have hlen : (Keccak.bytesToBitsLE (key ++ (t i).toList)).length =
-      (Keccak.bytesToBitsLE tr).length := by
-    rw [Keccak.length_bytesToBitsLE, Keccak.length_bytesToBitsLE, List.length_append,
-      FixedBytes.length_toList, ht, signingSeedBytes_length]
-  exact (Keccak.bytesToBitsLE_injective (List.append_inj eq hlen).1).symm
+  exact hne (congrArg Keccak.bytesToBitsLE (read_eq_of_byteAt_eq fun _ _ =>
+    (agree_off_sampleSigningMaskSeeds hp).2 _ _ (.inr fun i _ eq => miss i
+      (Keccak.bytesToBitsLE_injective (List.append_inj eq (by
+        rw [Keccak.length_bytesToBitsLE, Keccak.length_bytesToBitsLE, List.length_append,
+          FixedBytes.length_toList, ht,
+          show ((pair.background.expandKeySeed s seed).drop 96).length = 32 from
+            signingSeedBytes_length ..])).1).symm)))
 
 /-- For each setup seed and supplied table of mask seeds, with a uniformly drawn injective
 hedge tape, the chance that installing the mask seeds changes the message representative for
@@ -304,51 +312,37 @@ theorem Xofs.prob_representative_ne_sampleSigningMaskSeeds (base : Xofs) (s : Le
   classical
   let _ : Nonempty (Fin n ↪ FixedBytes 32) := QuantumSigningForger.hedgeEmbedding_nonempty hn
   let tapes := PMF.uniformOfFintype (Fin n ↪ FixedBytes 32)
-  let draw := fun t => base.sampleSigningMaskSeeds s seed t ha hb rows
-  let bad (p : SigningMaskSeedOracles) := ∃ keys, p.background.keyGen s seed = some keys ∧
-    ∃ formatted, p.shared.messageRepresentative keys.publicKey formatted ≠
-      p.background.messageRepresentative keys.publicKey formatted
   let hit (H : Xofs) (t : Fin n ↪ FixedBytes 32) := ∃ keys, H.keyGen s seed = some keys ∧
     ∃ i, (t i).toList = (H.h256.readBytes keys.publicKey 64).drop 32
-  let report (H : Xofs) (t : Fin n ↪ FixedBytes 32) := PMF.pure (decide (hit H t))
-  change ((tapes.bind draw).toOuterMeasure {p | bad p}).toReal ≤ _
   rw [← PMF.bind_pure_decide_apply_true, PMF.bind_bind]
   apply (ENNReal.le_ofReal_iff_toReal_le (PMF.apply_ne_top _ _) (by positivity)).mp
-  calc
-    _ ≤ (tapes.bind fun t => (base.uniformPrefixes a b).bind fun H => report H t) true :=
-      PMF.bind_apply_mono_on_support _ _ fun t _ => by
-        rw [← base.background_sampleSigningMaskSeeds s seed t ha hb rows, PMF.bind_map]
-        refine PMF.map_true_mono _ fun p hp hbad => decide_eq_true ?_
-        obtain ⟨keys, hg, formatted, ne⟩ := of_decide_eq_true hbad
-        rw [Xofs.messageRepresentative, publicKeyHash_eq_of_mem_sampleSigningMaskSeeds hp hg] at ne
-        obtain ⟨i, eq⟩ :=
-          seed_hedge_of_representative_ne hp _ (p.background.h256.length_read ..) _ ne
-        refine ⟨keys, hg, i, ?_⟩
-        change p.background.h256.readBytes keys.publicKey 64 =
-          signingSeedBytes p.background s seed ++ (t i).toList at eq
-        simpa only [eq, signingSeedBytes_length] using
-          (List.drop_left (l₁ := signingSeedBytes p.background s seed) (l₂ := (t i).toList)).symm
-    _ ≤ _ := by
-      rw [PMF.bind_comm]
-      refine PMF.bind_apply_le_on_support _ fun H _ => ?_
-      change (tapes.bind fun t => PMF.pure (decide (hit H t))) true ≤ _
-      rw [PMF.bind_pure_decide_apply_true]
-      cases hg : H.keyGen s seed with
-      | none => simp [hit, hg]
-      | some keys =>
-        let tr := H.h256.readBytes keys.publicKey 64
-        have ht : tr.length = 64 := H.h256.length_read ..
-        obtain ⟨target, htarget⟩ := FixedBytes.exists_toList
-          (show (tr.drop 32).length = 32 by simp [ht])
-        have eq : {t | hit H t} = {t : Fin n ↪ FixedBytes 32 | target ∈ Set.range t} := by
-          ext t
-          simp only [Set.mem_ofPred_eq, hit, hg, Option.some.injEq, exists_eq_left',
-            Set.mem_range, ← show tr = H.h256.readBytes keys.publicKey 64 from rfl, ← htarget,
-            FixedBytes.toList, List.ofFn_inj]
-        rw [eq, ENNReal.le_ofReal_iff_toReal_le (PMF.toOuterMeasure_ne_top _ _) (by positivity),
-          prob_uniformOfFintype_embedding_mem_range]
-        simp only [Fintype.card_fin, FixedBytes.card, Nat.cast_pow, Nat.cast_ofNat,
-          le_refl]
+  refine le_trans (b := (tapes.bind fun t => (base.uniformPrefixes a b).bind fun H =>
+      PMF.pure (decide (hit H t))) true) (PMF.bind_apply_mono_on_support _ _ fun t _ => ?_) ?_
+  · rw [← base.background_sampleSigningMaskSeeds s seed t ha hb rows, PMF.bind_map]
+    refine PMF.map_true_mono _ fun p hp hbad => decide_eq_true ?_
+    obtain ⟨keys, hg, formatted, ne⟩ := of_decide_eq_true hbad
+    rw [Xofs.messageRepresentative, publicKeyHash_eq_of_mem_sampleSigningMaskSeeds hp hg] at ne
+    obtain ⟨i, eq⟩ := seed_hedge_of_representative_ne hp _ (p.background.h256.length_read ..) _ ne
+    refine ⟨keys, hg, i, ?_⟩
+    rw [ExtendableOutput.readBytes, eq]
+    exact (List.drop_left' (signingSeedBytes_length p.background s seed)).symm
+  · rw [PMF.bind_comm]
+    refine PMF.bind_apply_le_on_support _ fun H _ => ?_
+    change (tapes.bind fun t => PMF.pure (decide (hit H t))) true ≤ _
+    rw [PMF.bind_pure_decide_apply_true]
+    cases hg : H.keyGen s seed with
+    | none => simp [hit, hg]
+    | some keys =>
+      obtain ⟨target, htarget⟩ := FixedBytes.exists_toList
+        (show ((H.h256.readBytes keys.publicKey 64).drop 32).length = 32 by
+          rw [List.length_drop, ExtendableOutput.readBytes, H.h256.length_read])
+      have eq : {t | hit H t} = {t : Fin n ↪ FixedBytes 32 | target ∈ Set.range t} := by
+        ext t
+        simp only [Set.mem_ofPred_eq, hit, hg, Option.some.injEq, exists_eq_left',
+          Set.mem_range, ← htarget, FixedBytes.toList, List.ofFn_inj]
+      rw [eq, ENNReal.le_ofReal_iff_toReal_le (PMF.toOuterMeasure_ne_top _ _) (by positivity),
+        prob_uniformOfFintype_embedding_mem_range]
+      simp only [Fintype.card_fin, FixedBytes.card, Nat.cast_pow, Nat.cast_ofNat, le_refl]
 
 namespace QuantumSigningForger
 
@@ -386,14 +380,15 @@ theorem shared_maskSeedGame_eq_distinctHedgeGame (C : QuantumSigningForger) (s :
       C.distinctHedgeGame s base a b n hsize score := by
   simp only [maskSeedGame, withMaskSeedOracles, distinctHedgeGame, fixedHedgeGame, pmf_norm,
     ↓reduceIte]
-  pmf_swap with t seed
-  let run := fun H => C.scoreWithSetup s H H (H.keyGen s seed) (List.ofFn t) score
-  have law := congrArg (PMF.bind · run) (base.uniform_shared_sampleSigningMaskSeeds s seed t ha hb)
+  refine congrArg (PMF.bind _) (funext fun t =>
+    (PMF.bind_comm (base.uniformPrefixes a b) _ _).symm ▸
+      congrArg (PMF.bind _) (funext fun seed => ?_))
+  have law := congrArg (PMF.bind · fun H =>
+    C.scoreWithSetup s H H (H.keyGen s seed) (List.ofFn t) score)
+    (base.uniform_shared_sampleSigningMaskSeeds s seed t ha hb)
   simp only [pmf_norm] at law
-  refine Eq.trans (congrArg _ (funext fun rows =>
-    PMF.bind_congr_on_support _ _ _ fun pair hp => ?_)) (law.trans (by congr 1))
-  dsimp only [run]
-  rw [keyGen_eq_of_mem_sampleSigningMaskSeeds hp s seed]
+  exact (congrArg _ (funext fun _ => PMF.bind_congr_on_support _ _ _ fun _ hp => by
+    rw [keyGen_eq_of_mem_sampleSigningMaskSeeds hp s seed])).trans law
 
 end QuantumSigningForger
 

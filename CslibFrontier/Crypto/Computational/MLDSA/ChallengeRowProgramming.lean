@@ -45,25 +45,19 @@ private theorem raw_of_parse {i n : ℕ} {xs : List Byte} {t : Trace i n}
     (h : parse i n xs = some t) : t.raw = xs := by
   induction xs generalizing i n t with
   | nil =>
-    cases n with
-    | zero =>
-      rw [parse_zero] at h
-      cases Option.some.inj h
-      rfl
-    | succ k =>
-      rw [parse_nil] at h
-      cases h
+    cases n
+    · rw [parse_zero] at h
+      exact congrArg Trace.raw (Option.some.inj h).symm
+    · rw [parse_nil] at h
+      exact nomatch h
   | cons b rest ih =>
-    cases n with
-    | zero =>
-      rw [parse_zero] at h
-      cases Option.some.inj h
-      rfl
-    | succ k =>
-      rw [parse_cons] at h
+    cases n
+    · rw [parse_zero] at h
+      exact congrArg Trace.raw (Option.some.inj h).symm
+    · rw [parse_cons] at h
       split_ifs at h with hb <;>
-        (obtain ⟨u, hu, rfl⟩ := Option.map_eq_some_iff.mp h
-         exact congrArg (b :: ·) (ih hu))
+      · obtain ⟨u, hu, rfl⟩ := Option.map_eq_some_iff.mp h
+        exact congrArg (b :: ·) (ih hu)
 
 @[ext] private structure FixedAbove (i : ℕ) where
   e : Equiv.Perm Byte
@@ -75,7 +69,7 @@ private def FixedAbove.symm {i : ℕ} (p : FixedAbove i) : FixedAbove i :=
 private theorem FixedAbove.below {i : ℕ} (p : FixedAbove (i + 1)) (b : Byte) (hb : b.val ≤ i) :
     (p.e b).val ≤ i := by
   by_contra h
-  rw [← p.e.injective (p.fixes (p.e b) (by lia))] at hb
+  rw [← p.e.injective (p.fixes (p.e b) (by omega))] at hb
   exact h hb
 
 -- Before the insertion, conjugating by its old and new swaps leaves the current index fixed.
@@ -85,13 +79,18 @@ private def FixedAbove.step {i : ℕ} (p : FixedAbove (i + 1)) (b : Byte) (hb : 
   ⟨((Equiv.swap k b).trans p.e).trans (Equiv.swap k (p.e b)), fun j hj => by
     by_cases hjk : j = k
     · subst j
-      simp
+      simp only [Equiv.trans_apply, Equiv.swap_apply_left, Equiv.swap_apply_right]
     · have hj' : i + 1 ≤ j.val := by
         have ne : j.val ≠ i := fun h => hjk (Fin.ext h)
-        lia
-      have hbj : j ≠ b := fun h => by subst j; lia
-      have hcj : j ≠ p.e b := fun h => by have := p.below b hb; rw [← h] at this; lia
-      simp [Equiv.swap_apply_of_ne_of_ne hjk hbj, p.fixes j hj',
+        omega
+      have hbj : j ≠ b := fun h => by
+        subst j
+        omega
+      have hcj : j ≠ p.e b := fun h => by
+        have := p.below b hb
+        rw [← h] at this
+        omega
+      simp only [Equiv.trans_apply, Equiv.swap_apply_of_ne_of_ne hjk hbj, p.fixes j hj',
         Equiv.swap_apply_of_ne_of_ne hjk hcj]⟩
 
 -- Walk backward from the final support permutation. A rejected draw has no swap to undo.
@@ -103,8 +102,8 @@ private def Trace.move {i n : ℕ} (t : Trace i n) (bound : i + n ≤ 256)
     let (u, q) := t.move bound p
     (.reject b h u, q)
   | .accept (i := i) (n := k) b h t =>
-    let (u, q) := t.move (by lia) ⟨p.e, fun j hj => p.fixes j (by lia)⟩
-    (.accept (q.e b) (q.below b h) u, q.step b h (by lia))
+    let (u, q) := t.move (by omega) ⟨p.e, fun j hj => p.fixes j (by omega)⟩
+    (.accept (q.e b) (q.below b h) u, q.step b h (by omega))
 
 private theorem Trace.move_perm {i n : ℕ} (t : Trace i n) (h : i + n ≤ 256)
     (p : FixedAbove (i + n)) (j : Byte) :
@@ -113,10 +112,10 @@ private theorem Trace.move_perm {i n : ℕ} (t : Trace i n) (h : i + n ≤ 256)
   | done => rfl
   | reject b hb t ih => exact ih _ _ j
   | @accept i n b hb t ih =>
-    let q : FixedAbove ((i + 1) + n) := ⟨p.e, fun k hk => p.fixes k (by lia)⟩
-    let out := t.move (by lia) q
-    let k : Byte := ⟨i, by lia⟩
-    have hk : Fin.ofNat 256 i = k := Fin.ext (Nat.mod_eq_of_lt (by lia))
+    let q : FixedAbove ((i + 1) + n) := ⟨p.e, fun k hk => p.fixes k (by omega)⟩
+    let out := t.move (by omega) q
+    let k : Byte := ⟨i, by omega⟩
+    have hk : Fin.ofNat 256 i = k := Fin.ext (Nat.mod_eq_of_lt (by omega))
     change out.1.perm (Equiv.swap (Fin.ofNat 256 i) (out.2.e b)
       (Equiv.swap k (out.2.e b) (out.2.e (Equiv.swap k b j)))) = p.e (t.perm _)
     rw [hk, Equiv.swap_apply_self]
@@ -129,16 +128,17 @@ private theorem Trace.move_symm {i n : ℕ} (t : Trace i n) (h : i + n ≤ 256)
   | done => rfl
   | reject b hb t ih => simp only [Trace.move, ih]
   | @accept i n b hb t ih =>
-    let q : FixedAbove ((i + 1) + n) := ⟨p.e, fun k hk => p.fixes k (by lia)⟩
-    let out := t.move (by lia) q
+    let q : FixedAbove ((i + 1) + n) := ⟨p.e, fun k hk => p.fixes k (by omega)⟩
+    let out := t.move (by omega) q
     let rebuild (z : Trace (i + 1) n × FixedAbove (i + 1)) :=
       (Trace.accept (z.2.e (out.2.e b)) (z.2.below _ (out.2.below b hb)) z.1,
-        z.2.step (out.2.e b) (out.2.below b hb) (by lia))
+        z.2.step (out.2.e b) (out.2.below b hb) (by omega))
     change rebuild (out.1.move _ q.symm) = _
-    refine (congrArg rebuild (ih (by lia) q : out.1.move _ q.symm = (t, out.2.symm))).trans ?_
-    refine Prod.ext (by simp [rebuild, FixedAbove.symm, out])
+    refine (congrArg rebuild (ih (by omega) q : out.1.move _ q.symm = (t, out.2.symm))).trans ?_
+    refine Prod.ext (by simp only [rebuild, FixedAbove.symm, Equiv.symm_apply_apply, out])
       (FixedAbove.ext <| Equiv.ext fun j => ?_)
-    simp [rebuild, Trace.move, FixedAbove.step, FixedAbove.symm, out, q]
+    simp only [rebuild, Trace.move, FixedAbove.step, FixedAbove.symm, Equiv.trans_apply,
+      Equiv.symm_trans_apply, Equiv.symm_swap, Equiv.symm_apply_apply, out, q]
 
 /-- Candidate-byte retention pattern of a challenge trace: accepted positions become holes (`none`),
 while rejected bytes and the unconsumed suffix retain their exact byte values (`some b`). -/
@@ -185,14 +185,16 @@ private theorem Target.right_positions {s : Level} (c : Target s) (i : Fin (256 
   exact not_not.mp fun hn => Finset.mem_compl.mp h (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hn⟩)
 
 private def Target.transfer {s : Level} (c d : Target s) : FixedAbove 256 :=
-  ⟨c.positions.symm.trans d.positions, fun j h => by have := j.isLt; lia⟩
+  ⟨c.positions.symm.trans d.positions, fun j h => absurd j.isLt (Nat.not_lt.mpr h)⟩
 
 private theorem Target.transfer_nonzero {s : Level} (c d : Target s) (j : Byte) :
     d.val ((c.transfer d).e j) ≠ 0 ↔ c.val j ≠ 0 := by
   obtain ⟨x, rfl⟩ := c.positions.surjective j
+  simp only [Target.transfer, Equiv.trans_apply, Equiv.symm_apply_apply]
   cases x with
-  | inl i => simp [Target.transfer, c.left_positions, d.left_positions]
-  | inr i => simp [Target.transfer, c.right_positions, d.right_positions]
+  | inl i => exact iff_of_true (d.left_positions i) (c.left_positions i)
+  | inr i =>
+    exact iff_of_false (not_not.mpr (d.right_positions i)) (not_not.mpr (c.right_positions i))
 
 private abbrev start (s : Level) := 256 - s.params.τ
 
@@ -200,7 +202,7 @@ private theorem span_level (s : Level) : start s + s.params.τ = 256 := by cases
 private theorem signs_fit (s : Level) : s.params.τ ≤ 64 := by cases s <;> decide
 
 private def label {s : Level} (j : ℕ) (hj : j < s.params.τ) : Byte :=
-  ⟨start s + j, by have := span_level s; lia⟩
+  ⟨start s + j, by have := span_level s; omega⟩
 
 private theorem label_coeff {s : Level} (signs : Fin 64 → Bool) {j : ℕ} (hj : j < s.params.τ) :
     signedTail s (List.ofFn signs) (label j hj) =
@@ -217,7 +219,7 @@ theorem Target.coeff_of_ne {s : Level} (c : Target s) (j : Byte) (h : c.val j �
   have b := abs_le.mp (c.property.1 j)
   have hz : (c.val j).valMinAbs ≠ 0 :=
     fun e => h (by simpa using congrArg (Int.cast (R := ZMod 8380417)) e)
-  rcases (by lia : (c.val j).valMinAbs = -1 ∨ (c.val j).valMinAbs = 1) with e | e <;>
+  rcases (by omega : (c.val j).valMinAbs = -1 ∨ (c.val j).valMinAbs = 1) with e | e <;>
   · rw [← ZMod.coe_valMinAbs (c.val j), e]
     decide
 
@@ -255,20 +257,25 @@ private theorem Success.challenge_program {s : Level} (x : Success s) (d : Targe
   simp only [Success.challenge, Function.comp_apply, Equiv.symm_apply_apply] at supp
   by_cases hk : k.val < start s
   · have hk' : k'.val < start s := by
-      by_contra! h
-      have eq : k = k' := by simpa [k'] using u.2.fixes k' h
-      lia
-    have hd0 : d.val (u.1.perm k) = 0 := by simpa [signedTail, hk'] using supp
-    simp [signedTail, hk, hd0]
-  · let a := k.val - start s
-    have ha : a < s.params.τ := by have := span_level s; have := k.isLt; dsimp [a]; lia
-    have key : label a ha = k := Fin.ext (by dsimp [label, a]; lia)
+      by_contra h
+      have eq : k.val = k'.val := congrArg Fin.val (by
+        simpa only [k', Equiv.apply_symm_apply] using u.2.fixes k' (Nat.le_of_not_lt h))
+      omega
+    have hd0 : d.val (u.1.perm k) = 0 := not_not.mp (mt supp.mp (by
+      simp only [signedTail, hk', ↓reduceIte, ne_eq, not_not]))
+    simp only [signedTail, hk, ↓reduceIte, hd0]
+  · have ha : k.val - start s < s.params.τ := by
+      have := span_level s
+      have := k.isLt
+      omega
+    have key : label (k.val - start s) ha = k := Fin.ext (Nat.add_sub_of_le (Nat.le_of_not_lt hk))
     rw [← key, label_coeff]
-    have old : k' = k := u.2.e.symm_apply_eq.mpr (u.2.fixes k (by lia)).symm
     have nz : d.val (u.1.perm k) ≠ 0 := supp.mpr (by
-      rw [old, ← key, label_coeff]
+      rw [show k' = k from u.2.e.symm_apply_eq.mpr (u.2.fixes k (Nat.le_of_not_lt hk)).symm,
+        ← key, label_coeff]
       split <;> decide)
-    simpa [Success.program, ha, u, key] using d.coeff_of_ne (u.1.perm k) nz
+    simpa only [Success.program, ha, ↓reduceDIte, decide_eq_true_eq, u, key] using
+      d.coeff_of_ne (u.1.perm k) nz
 
 private theorem Success.program_back {s : Level} (x : Success s) (d : Target s) :
     (x.program d).program x.challenge = x := by
@@ -284,7 +291,7 @@ private theorem Success.program_back {s : Level} (x : Success s) (d : Target s) 
   · simp only [Success.program, hj, ↓reduceDIte, tr]
     simp only [Success.challenge, Function.comp_apply, Equiv.symm_apply_apply, label_coeff, Fin.eta]
     cases hb : x.signs j <;> decide
-  · simp [← hy, Success.program, hj]
+  · simp only [← hy, Success.program, hj, ↓reduceDIte]
 
 private def readSigns (head : List Byte) (j : Fin 64) : Bool :=
   (Keccak.bytesToBitsLE head)[j.val]!
@@ -299,7 +306,7 @@ private theorem bits_signBytes (signs : Fin 64 → Bool) :
 private theorem length_signBytes (signs : Fin 64 → Bool) : (signBytes signs).length = 8 := by
   have h := congrArg List.length (bits_signBytes signs)
   rw [Keccak.length_bytesToBitsLE, List.length_ofFn] at h
-  lia
+  omega
 
 private theorem ofFn_read! {α : Type} [Inhabited α] {xs : List α} {n : ℕ} (h : xs.length = n) :
     List.ofFn (fun j : Fin n => xs[j.val]!) = xs := by
@@ -454,24 +461,25 @@ theorem exchangeSampleInBall_retains (s : Level) (row : FixedBytes 221) (d : Tar
         (Keccak.bytesToBitsLE (row.toList.take 8)).drop s.params.τ ∧
       retainedCandidates s new = retainedCandidates s row := by
   cases hx : decode s row.toList with
-  | none => simp [exchangeSampleInBall, Function.Involutive.toPerm, exchange, hx]
+  | none => simp only [exchangeSampleInBall, Function.Involutive.toPerm, Equiv.coe_fn_mk,
+      exchange, hx, and_self]
   | some x =>
-    have hr := x.raw_of_decode (by simp) hx
-    have len : (x.program d).raw.length = 221 := by rw [x.length_program, hr]; simp
-    have hparse_row : parse (256 - s.params.τ) s.params.τ (row.toList.drop 8) = some x.trace := by
+    have hr := x.raw_of_decode (by simp only [FixedBytes.length_toList]; decide) hx
+    have len : (x.program d).raw.length = 221 :=
+      (x.length_program d).trans (hr ▸ FixedBytes.length_toList row)
+    have hpr : parse (256 - s.params.τ) s.params.τ (row.toList.drop 8) = some x.trace := by
       rw [← hr, Success.raw, List.drop_left' (length_signBytes _), Trace.parse_raw]
-    have hparse_new : parse (256 - s.params.τ) s.params.τ ((x.program d).raw.drop 8) =
+    have hpn : parse (256 - s.params.τ) s.params.τ ((x.program d).raw.drop 8) =
         some (x.program d).trace := by
       rw [Success.raw, List.drop_left' (length_signBytes _), Trace.parse_raw]
     simp only [exchangeSampleInBall, Function.Involutive.toPerm, Equiv.coe_fn_mk, exchange, hx,
-      toList_bytesOfList len, retainedCandidates, hparse_row, hparse_new, Option.map_some,
-      Option.some.injEq]
+      toList_bytesOfList len, retainedCandidates, hpr, hpn, Option.map_some, Option.some.injEq]
     refine ⟨?_, x.trace.pattern_move ..⟩
     rw [← hr]
     simp only [Success.raw, List.take_left' (length_signBytes _), bits_signBytes]
-    refine List.ext_getElem (by simp only [List.length_drop, List.length_ofFn]) fun j _ _ => ?_
-    simp only [List.getElem_drop, List.getElem_ofFn]
-    exact dite_eq_right (by lia)
+    refine List.ext_getElem (by simp only [List.length_drop, List.length_ofFn]) fun _ _ _ => ?_
+    simp only [List.getElem_drop, List.getElem_ofFn, Success.program]
+    exact dite_eq_right (Nat.not_lt.mpr (Nat.le_add_right ..))
 
 /-- Joint law of the complete 221-byte raw row and its Algorithm 29 result. Start with uniform
 bytes and an independent uniform signed weight-τ challenge. Program the row and report the

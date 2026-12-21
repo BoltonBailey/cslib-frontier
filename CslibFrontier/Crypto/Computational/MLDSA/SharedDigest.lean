@@ -15,7 +15,7 @@ import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Sum
 import CslibFrontier.Probability.StatisticalDistance.TotalVariation
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Languages.Probabilistic.Norm
 
 /-!
 # The ML-DSA key-only game with shared classical matrix and commitment oracles
@@ -44,9 +44,9 @@ private def rightBlock (s : Level) : (PublicMatrix s × (Fin s.params.k → Poly
   left_inv x := by
     obtain ⟨A, t⟩ := x
     simp only [Fin.snoc_castSucc, Fin.snoc_last, neg_neg]
-  right_inv B := by
-    funext i j
-    refine Fin.lastCases ?_ (fun j => ?_) j <;> simp
+  right_inv B := funext fun i => funext fun j =>
+    Fin.lastCases (by simp only [Fin.snoc_last, neg_neg])
+      (fun j => by simp only [Fin.snoc_castSucc]) j
 
 /-- Systematic self-target matrix with the standard Hermite right block `[A | −t]`. -/
 def systematic (s : Level) (A : PublicMatrix s) (t : Fin s.params.k → Poly) :
@@ -87,7 +87,7 @@ private theorem liftWitness_bound {s : Level} {y : SelfTargetCandidate s.params}
     (hc : InBall s.params.τ y.c) (hr : 1 ≤ radius) :
     ∀ i j, |liftWitness s y i j| ≤ radius := fun i j => by
   refine Fin.lastCases ?_ (Fin.addCases (fun a => ?_) (fun b => ?_)) i
-  · simpa [liftWitness] using (hc.1 j).trans (Nat.one_le_cast.mpr hr)
+  · simpa only [liftWitness, Fin.snoc_last] using (hc.1 j).trans (Nat.one_le_cast.mpr hr)
   · simpa only [liftWitness, Fin.snoc_castSucc, Fin.append_left] using hu a j
   · simpa only [liftWitness, Fin.snoc_castSucc, Fin.append_right] using hz b j
 
@@ -118,8 +118,11 @@ private theorem opening_eq_some_iff {s : Level} {f : Forgery} {o : Opening s} :
       f.context.length ≤ 255 ∧ sigDecode s f.signature = some o.signature ∧
         sampleInBall s o.signature.digest = some o.challenge ∧
         ResponseShort s.params o.signature.z := by
-  cases o
-  simp [opening, Option.bind_eq_some_iff, Option.guard_eq_some']
+  rcases o with ⟨σ, c⟩
+  simp only [opening, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.guard_eq_some',
+    Option.pure_def, Option.some.injEq, Opening.mk.injEq]
+  exact ⟨fun ⟨_, hctx, _, hσ, _, hc, _, hz, he1, he2⟩ => he1 ▸ he2 ▸ ⟨hctx, hσ, hc, hz⟩,
+    fun ⟨hctx, hσ, hc, hz⟩ => ⟨(), hctx, σ, hσ, c, hc, (), hz, rfl, rfl⟩⟩
 
 private abbrev Digest (s : Level) := FixedBytes (digestBytes s)
 private abbrev Point (s : Level) := ModuleSIS.SelfTarget.Point s.params.k 256 8380417
@@ -153,8 +156,9 @@ bytes. This is the deterministic oracle used to recover the FIPS byte verifier. 
 
 private theorem toList_shakeReply (s : Level) (p : Point s) :
     (shakeReply s p).toList = commitmentDigest s (highBitsVec s.params p.product) p.msg :=
-  List.ext_getElem (by simp)
-    fun _ _ _ => by simp [FixedBytes.toList, shakeReply]
+  List.ext_getElem (by simp only [FixedBytes.length_toList, length_commitmentDigest])
+    fun _ _ _ => by simp only [FixedBytes.toList, List.getElem_ofFn, shakeReply,
+      List.get_eq_getElem, Fin.val_cast]
 
 private theorem highBits_commitmentPoint (s : Level) (bytes : List Byte) (A : PublicMatrix s)
     (f : Forgery) (o : Opening s) :
@@ -198,8 +202,13 @@ theorem verify_shakeReply_iff (s : Level) (bytes : List Byte) (A : PublicMatrix 
       simp only [bind_pure_comp, interpret_map, interpret_query, hctx, hlen, true_and]
       change decide ((shakeReply s (commitmentPoint s bytes A f o)).toList =
         o.signature.digest) = true ↔ _
-      simp [shakeReply_at, hσ, hc, hz]
-  · simp [hlen]
+      rw [shakeReply_at, decide_eq_true_eq]
+      refine ⟨fun h => ⟨o.signature, o.challenge, hσ, hc, hz, h⟩, ?_⟩
+      rintro ⟨σ, c, hσ', hc', _, h⟩
+      obtain rfl := Option.some.inj (hσ.symm.trans hσ')
+      exact Option.some.inj (hc.symm.trans hc') ▸ h
+  · simp only [interpret_pure, hlen, false_and, and_false]
+    exact ⟨Bool.noConfusion, False.elim⟩
 
 /-- The raw FIPS address of a module product and message representative. Products with
 the same high bits give the same word. -/
@@ -213,16 +222,14 @@ private def decodePoint (s : Level) (raw : List Bool) : Point s :=
 private theorem decodePoint_address {s : Level} {p : Point s}
     (hm : p.msg.length = 512) (hv : OnCommitmentGrid s p.product) :
     decodePoint s (pointAddress s p) = p := by
-  have hw (i j) : 0 ≤ highBitsVec s.params p.product i j ∧ highBitsVec s.params p.product i j <
-      (((s.params.q - 1) / (2 * s.params.γ₂) : ℕ) : ℤ) :=
-    ⟨highBits_nonneg s.valid.γ₂_pos _, highBits_lt s.valid.γ₂_pos s.valid.two_mul_γ₂_dvd
-      s.valid.one_lt_q _⟩
   apply ModuleSIS.SelfTarget.Point.ext
   · change (commitmentInput s _ _).take 512 = _
     simpa only [hm] using take_commitmentInput s (highBitsVec s.params p.product) p.msg
   · funext i j
     change ((unpackCommitment s 512 (pointAddress s p) i j * _ : ℤ) : ZMod 8380417) = _
-    rw [← hm, pointAddress, unpackCommitment_input p.msg hw]
+    rw [← hm, pointAddress, unpackCommitment_input (w := highBitsVec s.params p.product) p.msg
+      fun _ _ => ⟨highBits_nonneg s.valid.γ₂_pos _, highBits_lt s.valid.γ₂_pos
+        s.valid.two_mul_γ₂_dvd s.valid.one_lt_q _⟩]
     exact (hv i j).symm
 
 /-- Inject arbitrary raw hash words into the algebraic oracle. A canonical FIPS word
@@ -261,13 +268,8 @@ abbrev GridPoint (s : Level) := BitString 512 × {v : Fin s.params.k → Poly //
   toFun p := BitString.ofList _ (commitmentInput s (highBitsVec s.params p.2.val) (List.ofFn p.1))
   inj' := by
     rintro ⟨mx, x, hx⟩ ⟨my, y, hy⟩ h
-    have len (m : BitString 512) (v : Fin s.params.k → Poly) :
-        (commitmentInput s (highBitsVec s.params v) (List.ofFn m)).length =
-          s.commitmentInputBits :=
-      commitmentInput_length s (highBitsVec s.params v) (μ := List.ofFn m) List.length_ofFn
-    have he : commitmentInput s (highBitsVec s.params x) (List.ofFn mx) =
-        commitmentInput s (highBitsVec s.params y) (List.ofFn my) :=
-      BitString.ofList_injOn s.commitmentInputBits (len mx x) (len my y) h
+    have he := BitString.ofList_injOn s.commitmentInputBits
+      (commitmentInput_length s _ List.length_ofFn) (commitmentInput_length s _ List.length_ofFn) h
     have decode_raw {μ : List Bool} {v : Fin s.params.k → Poly}
         (hμ : μ.length = 512) (hv : OnCommitmentGrid s v) :
         decodePoint s (commitmentInput s (highBitsVec s.params v) μ) = ⟨μ, v⟩ :=
@@ -289,14 +291,14 @@ theorem interpret_verify_congr {m : Type → Type} [Monad m] [LawfulMonad m] {s 
     (R S : ModuleSIS.SelfTarget.Point s.params.k 256 8380417 → m (FixedBytes (digestBytes s)))
     (agree : ∀ p, p.msg.length = 512 → OnCommitmentGrid s p.product → R p = S p) :
     interpret R (verify s bytes A f) = interpret S (verify s bytes A f) := by
-  by_cases hl : bytes.length = 32 + 320 * s.params.k
+  unfold verify
+  split_ifs
   · cases ho : opening s f with
-    | none => simp [verify, hl, ho]
+    | none => rfl
     | some o =>
-      simp only [verify, hl, ite_true, ho, bind_pure_comp, interpret_map, interpret_query]
-      rw [agree (commitmentPoint s bytes A f o) (length_messageRepresentative ..)
-        (commitmentPoint_onGrid s bytes A f o)]
-  · simp [verify, hl]
+      simp only [bind_pure_comp, interpret_map, interpret_query,
+        agree _ (length_messageRepresentative ..) (commitmentPoint_onGrid s bytes A f o)]
+  · rfl
 
 private def witness (s : Level) (pk : MLDSA.PublicKey s.params) (bytes : List Byte)
     (f : Forgery) (o : Opening s) : SelfTargetCandidate s.params :=
@@ -323,7 +325,7 @@ private theorem short_witness {s : Level} {pk : MLDSA.PublicKey s.params} {bytes
   have hv : compressedVerify s.params 13 (fun _ => o.challenge) pk
       (messageRepresentative bytes (formattedMessage f))
       ⟨o.signature.z, o.signature.h, o.challenge⟩ := by
-    simp [compressedVerify, hz, hball]
+    simp only [compressedVerify, Bool.and_eq_true, decide_eq_true_eq, hz, hball, and_self]
   have hy := isSelfTargetSolution_of_compressedVerify s.valid (by cases s <;> decide)
     (by decide : 0 < 13) hv
   exact liftWitness_bound hy.1 hy.2.1 hball (by unfold compressedSelfTargetRadius; omega)
@@ -334,8 +336,8 @@ private theorem accepts_digest_of_opening {s : Level} (pk : MLDSA.PublicKey s.pa
     ModuleSIS.SelfTarget.accepts (expandDigest s) (compressedSelfTargetRadius s.params 13)
       (liftWitness s (witness s pk bytes f o)) d :=
   decide_eq_true ⟨short_witness ho, by
-    simpa [expandDigest, hd, liftWitness, witness, SelfTargetCandidate.ofCompressedForgery]
-      using (opening_eq_some_iff.mp ho).2.2.1⟩
+    simpa only [expandDigest, hd, liftWitness, witness, SelfTargetCandidate.ofCompressedForgery,
+      Fin.snoc_last, ZMod.coe_valMinAbs] using (opening_eq_some_iff.mp ho).2.2.1⟩
 
 /-- Adversary with saved private randomness and a joint interface for matrix-seed and
 commitment-digest queries. -/
@@ -412,7 +414,7 @@ theorem accepts_extract_of_verify {s : Level} (rho : FixedBytes 32) (A : PublicM
       ModuleSIS.SelfTarget.accepts (expandDigest s) (compressedSelfTargetRadius s.params 13) y.2
         (reply ⟨y.1, v⟩) = true := by
   cases ho : opening s f with
-  | none => simp [verify, ho] at accept
+  | none => simp [verify, length_encodePublic, FixedBytes.length_toList, ho] at accept
   | some o =>
     have hp := product_witness s rho A t f o
     have he : (reply (commitmentPoint s (encodePublic s rho.toList t) A f o)).toList =
@@ -421,9 +423,10 @@ theorem accepts_extract_of_verify {s : Level} (rho : FixedBytes 32) (A : PublicM
         bind_pure_comp, interpret_map, interpret_query] at accept
       exact of_decide_eq_true accept
     simp only [extract, ho, ModuleSIS.SelfTarget.product, hp]
-    refine ⟨⟨length_messageRepresentative .., ?_⟩, accepts_digest_of_opening _ _ ho he⟩
-    exact Eq.mpr (congrArg (OnCommitmentGrid s) (congrArg ModuleSIS.SelfTarget.Point.product hp))
-      (commitmentPoint_onGrid s (encodePublic s rho.toList t) A f o)
+    exact ⟨⟨length_messageRepresentative ..,
+      Eq.mpr (congrArg (OnCommitmentGrid s) (congrArg ModuleSIS.SelfTarget.Point.product hp))
+        (commitmentPoint_onGrid s (encodePublic s rho.toList t) A f o)⟩,
+      accepts_digest_of_opening _ _ ho he⟩
 
 /-- Run the byte-key adversary on the original matrix seed and rounded bytes while it
 queries the same digest oracle as the final self-target check. -/
@@ -440,7 +443,8 @@ private theorem solver_bounded {Coins : Type} {s : Level} {adv : Forger s Coins}
   apply IsCostBounded.run_interpret _ (hQ _ _)
   rintro (rho | p) ⟨cache, tape⟩
   · refine (isCostBounded_map_iff _ _ _).mpr ?_
-    cases he : cache.lookup rho <;> simp [handler, sumHandler, memoize, he, IsCostBounded.pure]
+    cases he : cache.lookup rho <;>
+      simp only [handler, sumHandler, memoize, he, bind_pure_comp, map_pure, IsCostBounded.pure]
   · exact (isCostBounded_map_iff _ _ _).mpr ((isCostBounded_map_iff _ _ _).mpr (.query p))
 
 private def runDigest (s : Level) (program : OracleComp (DigestOracle s) Bool) : ProbComp Bool :=
@@ -507,9 +511,8 @@ private theorem run_both {s : Level} {α : Type} {program : OracleComp (Both s) 
         q state := by
     rcases state with ⟨m, d⟩
     rcases q with k | p
-    · cases h : m.lookup k with
-      | none => simp [stepAt, RandomOracle.memoizeSum_inl, memoize_of_none _ k m h, pmf_norm]
-      | some v => simp [stepAt, RandomOracle.memoizeSum_inl, memoize_of_some _ k m v h, pmf_norm]
+    · cases h : m.lookup k <;>
+        simp only [stepAt, RandomOracle.memoizeSum_inl, memoize, h, pmf_norm, PMF.bind_const]
     · simp only [stepAt, RandomOracle.memoizeSum_inr, PMF.bind_const]
   simp only [online] at hp
   rw [← hp, PMF.map_bind]
@@ -547,15 +550,18 @@ private theorem fixed_le {Coins : Type} (s : Level) (adv : Forger s Coins) (r : 
   apply Probability.PMF.bind_apply_mono_on_support
   rintro ⟨f, cache⟩ _
   cases ho : opening s f with
-  | none => simp [verify, ho]
+  | none =>
+    simp only [verify, ho, ite_self, run_interpret_pure, pmf_norm, PMF.pure_apply,
+      Bool.true_eq_false, ↓reduceIte, zero_le]
   | some o =>
     simp only [verify, length_encodePublic, FixedBytes.length_toList, ite_true, ho, extract,
       ModuleSIS.SelfTarget.product, product_witness s r.seed A t f o, run_interpret_bind,
       run_interpret_query, run_interpret_pure, pmf_norm]
     apply Probability.PMF.bind_apply_mono_on_support
     rintro ⟨d, _⟩ _
-    by_cases he : d.toList = o.signature.digest <;>
-      simp [he, accepts_digest_of_opening ⟨A, t⟩ (encodePublic s r.seed.toList t) ho]
+    by_cases he : d.toList = o.signature.digest
+    · simp only [he, decide_true, accepts_digest_of_opening ⟨A, t⟩ _ ho he, le_refl]
+    · simp [he]
 
 private noncomputable def matrixDigestOracle (s : Level) :=
   RandomOracle.memoizeSum (fun _ : FixedBytes 32 => PMF.uniformOfFintype (PublicMatrix s))
@@ -705,7 +711,7 @@ theorem keyOnlyGame_eq_moduleLWE_realGame {Coins : Type} (s : Level) (Q : ℕ)
     ProbComp.eval_pure, eval_sampleBytes, ProbComp.eval_replicateFin,
     MatrixOracle.eval_sampleMatrix,
     ← PMF.iid_eq_pi, pmf_norm, trial_eq_online s Q adv hQ]
-  pmf_swap
+  exact PMF.bind_comm ..
 
 private theorem random_le_selfTarget {Coins : Type} (s : Level) (saved : ProbComp (Saved s Coins))
     (adv : Forger s Coins) :
@@ -783,7 +789,7 @@ theorem keyOnly_le_moduleLWE_add_fork {Coins : Type} (s : Level) (Q : ℕ) (coin
         ((ModuleSIS.hermiteExperiment (2 * radius)
           (kernelSolver s Q (sampleSaved s Q coins) adv)).eval true +
               ModuleSIS.SelfTarget.collisionMass (expandDigest s)).toReal)) := by
-  let adv := pointForger s rawAdv
+  intro adv _
   have bounded (bytes r) : (adv bytes r).IsQueryBounded Q := pointForger_bounded (hQ bytes r)
   rw [observeRaw_eq, keyOnlyGame_eq_moduleLWE_realGame s Q coins adv bounded]
   exact real_le_moduleLWE_add_fork s Q (sampleSaved s Q coins) adv bounded
@@ -806,10 +812,9 @@ theorem keyOnly_le_moduleLWE_add_fork_fairMatrices {Coins : Type} (s : Level) (Q
         ((ModuleSIS.hermiteExperiment (2 * radius)
           (kernelSolver s Q saved adv)).eval true +
               ModuleSIS.SelfTarget.collisionMass (expandDigest s)).toReal))) := by
-  let adv := pointForger s rawAdv
+  intro adv _ saved
   have bounded (bytes r) : (adv bytes r).IsQueryBounded Q := pointForger_bounded (hQ bytes r)
   rw [observeRaw_eq]
-  let saved := sampleSaved s Q coins (MatrixOracle.sampleMatrixFair s attempts)
   let δ : ℝ := (Q * s.params.k * s.params.ℓ * 256 : ℕ) * (8191 / 8388608 : ℝ) ^ attempts
   have hreal : CloseTo (MatrixOracle.realKeyGame s (observe s coins adv))
       (ModuleLWE.realGame (MatrixOracle.shortVectorLaw s s.params.ℓ)
@@ -822,8 +827,9 @@ theorem keyOnly_le_moduleLWE_add_fork_fairMatrices {Coins : Type} (s : Level) (Q
     rw [ProbComp.eval_replicateFin, MatrixOracle.eval_sampleMatrix, PMF.pi_uniformOfFintype]
     exact (closeTo_of_dist_le_ofReal
       (MatrixOracle.dist_matrixTapeFair_le s Q attempts)).symm.bind_left _
-  have hp := hreal.abs_toReal_sub_le (by dsimp [δ]; positivity) {true}
-  simp only [PMF.toOuterMeasure_apply_singleton] at hp
+  have hp := hreal.abs_toReal_sub_le (mul_nonneg (Nat.cast_nonneg _) (pow_nonneg (by norm_num) _))
+    {true}
+  rw [PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_apply_singleton] at hp
   exact (sub_le_iff_le_add.mp (abs_le.mp hp).2).trans
     (add_le_add_right (real_le_moduleLWE_add_fork s Q saved adv bounded) δ)
 

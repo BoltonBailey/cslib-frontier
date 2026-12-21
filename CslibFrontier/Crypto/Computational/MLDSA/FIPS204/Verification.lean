@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Computational.MLDSA.FIPS204.Expansion
 public import CslibFrontier.Crypto.Computational.SIS.SelfTargetFork
-public import CslibFrontier.Probability.PMF
 import CslibFrontier.Crypto.Game.Linear
 
 /-!
@@ -155,9 +154,9 @@ theorem Xofs.verifyWithExpansion_eq (H : Xofs) (s : Level)
         decide (H.commitmentDigest s (hintedCommitment s (publicKey s pk matrix) σ c)
           (H.messageRepresentative pk (formatMessage message ctx)) = σ.digest)) := by
   unfold Xofs.verifyWithExpansion Xofs.verifyInternalWith Xofs.check
-  by_cases hc : ctx.length ≤ 255
-  · simp only [guard, hc, ↓reduceIte, Option.pure_def, Option.bind_eq_bind, Option.bind_some]
-  · simp [guard, hc]
+  by_cases hc : ctx.length ≤ 255 <;>
+    simp only [guard, hc, ↓reduceIte, failure, Option.pure_def, Option.bind_eq_bind,
+      Option.bind_some, Option.bind_none]
 
 /-- FIPS 202 specialization of `Xofs.verifyWithExpansion`. -/
 abbrev verifyWithExpansion := Xofs.verifyWithExpansion Xofs.shake
@@ -198,20 +197,17 @@ theorem Xofs.verify_congr_of_reads {H G : Xofs} (s : Level) (pk : List Byte)
     (digest : ∀ w, H.commitmentDigest s w (G.messageRepresentative pk (formatMessage msg ctx)) =
       G.commitmentDigest s w (G.messageRepresentative pk (formatMessage msg ctx))) :
     H.verify s pk msg ctx sig = G.verify s pk msg ctx sig := by
-  -- Dispatch the context-length guard first.
   unfold Xofs.verify Xofs.verifyWithExpansion Xofs.verifyInternalWith
   by_cases hc : ctx.length ≤ 255
-  · simp only [guard, hc, ↓reduceIte, Option.pure_def, Option.bind_eq_bind, Option.bind_some]
-    -- Dispatch the public-key length check, then match decoded signatures.
-    by_cases hk : pk.length = 32 + 320 * s.params.k
-    · simp only [hk, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+  · by_cases hk : pk.length = 32 + 320 * s.params.k
+    · simp only [guard, hc, hk, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte,
+        Option.pure_def, Option.bind_eq_bind, Option.bind_some]
       cases hd : sigDecode s sig with
       | none => rfl
-      | some σ =>
-        have hshort : σ.digest.length = digestBytes s := length_digest_of_sigDecode hd
-        simp only [matrix, challenge _ hshort, rep hc hk, Xofs.check, digest]
-    · simp [hk]
-  · simp [guard, hc]
+      | some σ => simp only [matrix, challenge _ (length_digest_of_sigDecode hd),
+          rep hc hk, Xofs.check, digest]
+    · simp only [guard, hc, bne_iff_ne, ne_eq, hk, not_false_eq_true, ↓reduceIte]
+  · simp only [guard, hc, ↓reduceIte, failure, Option.bind_eq_bind, Option.bind_none]
 
 /-- FIPS 202 specialization of `Xofs.verify`. -/
 abbrev verify := Xofs.verify Xofs.shake
@@ -229,13 +225,10 @@ private theorem compressedVerify_of_check {s : Level} {bytes : List Byte} {matri
     (hv : check s (publicKey s bytes matrix) μ σ c) :
     compressedVerify s.params 13 (algebraicHash s) (publicKey s bytes matrix) μ ⟨σ.z, σ.h, c⟩ := by
   simp only [check, Xofs.check, Bool.and_eq_true, decide_eq_true_eq] at hv
-  have hhash : algebraicHash s ⟨fun i => useHintVec s.params.q s.params.γ₂ (σ.h i)
-      (compressedVerifierCommitment s.params 13 (publicKey s bytes matrix) σ.z c i), μ⟩ = c := by
-    simp only [compressedVerifierCommitment, highTerm_publicKey, Pi.sub_apply]
-    change (sampleInBall s (Xofs.shake.commitmentDigest s
-      (hintedCommitment s (publicKey s bytes matrix) σ c) μ)).getD 0 = c
-    rw [hv.2, hc, Option.getD_some]
-  simp [compressedVerify, hv.1, inBall_of_sampleInBall hc, hhash]
+  simp only [compressedVerify, Bool.and_eq_true, decide_eq_true_eq, algebraicHash,
+    Xofs.algebraicHash, compressedVerifierCommitment, highTerm_publicKey, Pi.sub_apply,
+    hv.1, inBall_of_sampleInBall hc, true_and]
+  exact congrArg (Option.getD · 0) (hv.2.symm ▸ hc)
 
 /-- The byte-level forger chooses the context, message, and signature after seeing only the
 published key. -/
@@ -263,11 +256,23 @@ theorem verifyWithMatrix_eq_some_true_iff (s : Level) (bytes : List Byte) (A : P
         ResponseShort s.params σ.z ∧
         commitmentDigest s (hintedCommitment s (publicKey s bytes A) σ c)
           (messageRepresentative bytes (formattedMessage f)) = σ.digest := by
-  by_cases hctx : f.context.length ≤ 255 <;>
-    by_cases hlen : bytes.length = 32 + 320 * s.params.k <;>
-    cases hσ : sigDecode s f.signature <;>
-    simp [verifyWithExpansion, Xofs.verifyWithExpansion, Xofs.verifyInternalWith, guard, hctx,
-      hlen, hσ, Option.bind_eq_some_iff, Xofs.check, formattedMessage]
+  unfold verifyWithExpansion Xofs.verifyWithExpansion Xofs.verifyInternalWith
+  by_cases hctx : f.context.length ≤ 255
+  · by_cases hlen : bytes.length = 32 + 320 * s.params.k
+    · simp only [guard, hctx, hlen, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte,
+        Option.pure_def, Option.bind_eq_bind, Option.bind_some, true_and]
+      cases hσ : sigDecode s f.signature with
+      | none =>
+        simp only [Option.some.injEq, Bool.false_eq_true, reduceCtorEq, false_and, exists_false]
+      | some σ =>
+        simp only [Option.bind_eq_some_iff, Option.some.injEq, Xofs.check,
+          Bool.and_eq_true, decide_eq_true_eq, formattedMessage]
+        exact ⟨fun ⟨c, hc, h⟩ => ⟨σ, c, rfl, hc, h⟩, fun ⟨_, c, hσ', hc, h⟩ => hσ' ▸ ⟨c, hc, h⟩⟩
+    · simp only [guard, hctx, hlen, bne_iff_ne, ne_eq, not_false_eq_true, ↓reduceIte,
+        Option.pure_def, Option.bind_eq_bind, Option.bind_some, Option.some.injEq,
+        Bool.false_eq_true, false_and, true_and]
+  · simp only [guard, hctx, ↓reduceIte, failure, Option.bind_eq_bind, Option.bind_none,
+      reduceCtorEq, false_and]
 
 /-- Construct a self-target MSIS candidate from a public key, message representative,
 decoded signature `(z, h)`, and challenge polynomial `c`. -/
@@ -298,19 +303,20 @@ theorem parsed_of_verifyWithExpansion {bytes : List Byte}
       H.commitmentDigest s (hintedCommitment s (publicKey s bytes A) σ c)
         (H.messageRepresentative bytes (formattedMessage f)) = σ.digest := by
   unfold Xofs.verifyWithExpansion Xofs.verifyInternalWith at hv
-  rw [Option.bind_eq_bind, Option.bind_eq_some_iff] at hv
-  obtain ⟨_, hguard, hv⟩ := hv
+  obtain ⟨_, _, hv⟩ := Option.bind_eq_some_iff.mp hv
   by_cases hk : bytes.length = 32 + 320 * s.params.k
-  · simp only [hk, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at hv
-    cases hσ : sigDecode s f.signature with
-    | none => simp [hσ] at hv
-    | some σ =>
-      simp only [hσ, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
+  · cases hσ : sigDecode s f.signature with
+    | none =>
+      simp only [hk, hσ, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, Option.pure_def,
         Option.some.injEq] at hv
-      obtain ⟨A, hA, c, hc, hcheck⟩ := hv
-      simp only [Xofs.check, Bool.and_eq_true, decide_eq_true_eq] at hcheck
-      exact ⟨A, σ, c, hA, rfl, hc, hcheck.1, hcheck.2⟩
-  · simp [hk] at hv
+    | some σ =>
+      simp only [hk, hσ, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte,
+        Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq,
+        Xofs.check, Bool.and_eq_true, decide_eq_true_eq] at hv
+      obtain ⟨A, hA, c, hc, hz, hd⟩ := hv
+      exact ⟨A, σ, c, hA, rfl, hc, hz, hd⟩
+  · simp only [bne_iff_ne, ne_eq, hk, not_false_eq_true, ↓reduceIte, Option.pure_def,
+      Option.some.injEq, Bool.false_eq_true] at hv
 
 /-- A verifying byte string determines a short response and the precise digest equality for
 the public vector decoded from the bytes. The calculation needs only that key and its matrix. -/
@@ -364,12 +370,11 @@ theorem verifyWithExpansion_of_recovered
       (H.messageRepresentative (encodePublic s rho.toList t) (formattedMessage f)) = σ.digest) :
     H.verifyWithExpansion s expand (encodePublic s rho.toList t)
       f.message f.context f.signature = some true := by
-  have len : (encodePublic s rho.toList t).length = 32 + 320 * s.params.k := by
-    simp
-  change H.commitmentDigest s _
-    (H.messageRepresentative _ (formatMessage f.message f.context)) = _ at hd
-  simp [Xofs.verifyWithExpansion, Xofs.verifyInternalWith, guard, len, hctx, hσ, hc, hA, Xofs.check,
-    hz, hintedCommitment_encodePublic, hd]
+  simp only [formattedMessage] at hd
+  simp only [Xofs.verifyWithExpansion, Xofs.verifyInternalWith, guard, length_encodePublic,
+    FixedBytes.length_toList, hctx, hσ, hc, hA, Xofs.check, hz, hintedCommitment_encodePublic,
+    ↓reduceIte, bne_self_eq_false, Bool.false_eq_true, Option.pure_def,
+    Option.bind_eq_bind, Option.bind_some, take_encodePublic, decide_true, Bool.and_self, hd]
 
 end VerifyRecovery
 
@@ -425,9 +430,8 @@ theorem openFullWitness_eq_some_iff
         H.sampleInBall s d = some y.c ∧
         IsSelfTargetSolution s.params (selfTargetHash s.params (H.algebraicHash s))
           (compressedSelfTargetRadius s.params 13) pk y := by
-  unfold Xofs.openFullWitness
-  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.guard_eq_some', exists_const]
-  simp only [Option.pure_def, Option.some.injEq]
+  simp only [Xofs.openFullWitness, Option.bind_eq_bind, Option.bind_eq_some_iff,
+    Option.guard_eq_some', exists_const, Option.pure_def, Option.some.injEq]
   refine ⟨?_, ?_⟩
   · rintro ⟨len, ⟨hu, hz⟩, grid, hc, rfl⟩
     exact ⟨len, grid, rfl, hc, hu, hz, inBall_of_sampleInBall hc, congrArg (Option.getD · 0) hc⟩
@@ -444,24 +448,20 @@ theorem opening_extractFull_of_verifyWithExpansion
       f.message f.context f.signature = some true) :
     ∃ y, H.extractFull s rho pk.A pk.t f = some y ∧
       H.openFullWitness s pk y = some (f.signature.take (digestBytes s)) := by
-  -- Recover the verified signature components and lift to algebraic `compressedVerify`.
   obtain ⟨σ, c, hs, hc, hz, hd⟩ := verifiedSignature_of_verifyWithExpansion hA hv
   let μ := H.messageRepresentative (encodePublic s rho.toList pk.t) (formattedMessage f)
   let sig : CompressedSignature s.params := ⟨σ.z, σ.h, c⟩
   have accepted : compressedVerify s.params 13 (H.algebraicHash s) pk μ sig := by
-    simp only [compressedVerify, Bool.and_eq_true, decide_eq_true_eq, Xofs.algebraicHash, sig, μ]
-    exact ⟨⟨hz, inBall_of_sampleInBall hc⟩, by simp [hd, hc]⟩
-  -- Show the extracted candidate lies on the commitment grid and opens to `σ.digest`.
-  refine ⟨candidate s pk μ σ c, by simp [Xofs.extractFull, hs, hc, μ], ?_⟩
+    simp only [compressedVerify, Bool.and_eq_true, decide_eq_true_eq, Xofs.algebraicHash, sig, μ,
+      hz, inBall_of_sampleInBall hc, hd, hc, Option.getD_some, and_self]
   have high := highBits_selfTargetMap_compressedForgeryLowPart s.valid
     (by cases s <;> decide) 13 pk sig
-  have grid : SharedDigest.OnCommitmentGrid s
-      (selfTargetMap s.params pk (compressedForgeryLowPart s.params 13 pk sig) σ.z c) := by
-    intro i j
-    rw [high]
-    exact congrFun (congrFun (selfTargetMap_compressedForgeryLowPart 13 pk sig) i) j
+  refine ⟨candidate s pk μ σ c, by simp only [Xofs.extractFull, hs, hc, μ, Option.bind_eq_bind,
+    Option.bind_some, Option.pure_def], ?_⟩
   rw [openFullWitness_eq_some_iff, digest_of_sigDecode hs]
-  refine ⟨length_messageRepresentative .., grid, ?_, hc, solution_of_compressed accepted⟩
+  refine ⟨length_messageRepresentative .., fun i j =>
+    high.symm ▸ congrFun (congrFun (selfTargetMap_compressedForgeryLowPart 13 pk sig) i) j, ?_,
+    hc, solution_of_compressed accepted⟩
   dsimp only [candidate, SelfTargetCandidate.ofCompressedForgery]
   rw [high]
   exact hd
@@ -475,10 +475,9 @@ theorem extractFull_of_verifyWithExpansion
       f.message f.context f.signature = some true) :
     ∃ y, H.extractFull s rho A t f = some y ∧
       IsSelfTargetSolution s.params (selfTargetHash s.params (H.algebraicHash s))
-        (compressedSelfTargetRadius s.params 13) ⟨A, t⟩ y := by
-  obtain ⟨y, get, opened⟩ := opening_extractFull_of_verifyWithExpansion (pk := ⟨A, t⟩) hA hv
-  obtain ⟨_, _, _, _, sol⟩ := openFullWitness_eq_some_iff.mp opened
-  exact ⟨y, get, sol⟩
+        (compressedSelfTargetRadius s.params 13) ⟨A, t⟩ y :=
+  let ⟨y, get, opened⟩ := opening_extractFull_of_verifyWithExpansion (pk := ⟨A, t⟩) hA hv
+  ⟨y, get, (openFullWitness_eq_some_iff.mp opened).2.2.2.2⟩
 
 end WitnessExtraction
 
@@ -509,11 +508,10 @@ theorem solves_extract_of_verify {s : Level} {bytes : List Byte} {f : Forgery}
     (hv : verify s bytes f.message f.context f.signature = some true) :
     solves s bytes (fun matrix => extract s bytes matrix f) = true := by
   obtain ⟨A, σ, c, hA, hσ, hc, hshort, hdig⟩ := parsed_of_verifyWithExpansion hv
-  have hcheck : check s (publicKey s bytes A)
-      (Xofs.shake.messageRepresentative bytes (formattedMessage f)) σ c = true := by
-    simp [check, Xofs.check, hshort, hdig]
-  have hs := solution_of_compressed (compressedVerify_of_check hc hcheck)
-  simpa [solves, hA, extract, hσ, hc] using hs
+  simp only [solves, hA, extract, hσ, hc, Option.bind_eq_bind, Option.bind_some, Option.pure_def,
+    Option.getD_some, decide_eq_true_eq]
+  exact solution_of_compressed (compressedVerify_of_check hc (by
+    simp only [check, Xofs.check, hshort, hdig, decide_true, Bool.and_self]))
 
 /-- Draw one uniform 32-byte seed and run an experiment under the resulting Algorithm 6
 key pair. A key-generation failure is an unsuccessful trial. -/
@@ -554,9 +552,11 @@ theorem succProbability_verify_le_seededSelfTarget (s : Level)
     simp only [PMF.map]
     refine Game.succProbability_bind_mono_on_support _ fun f _ => ?_
     match hv : verify s keys.publicKey f.message f.context f.signature with
-    | none => simp [Game.succProbability, hv]
-    | some false => simp [Game.succProbability, hv]
-    | some true => simp [hv, solves_extract_of_verify hv]
+    | none | some false =>
+      simp only [Function.comp_apply, hv, Game.succProbability, Option.getD_none, Option.getD_some,
+        PMF.pure_apply, Bool.true_eq_false, ↓reduceIte, ENNReal.toNNReal_zero, zero_le]
+    | some true =>
+      simp only [Function.comp_apply, hv, Option.getD_some, solves_extract_of_verify hv, le_refl]
 
 /-- Expand an oracle's fixed-length commitment digest by Algorithm 29, including XOF
 exhaustion at the Appendix C limit. -/

@@ -12,8 +12,6 @@ public import CslibFrontier.Crypto.Computational.MLDSA.SigningSimulation
 import CslibFrontier.Probability.IID.FirstSome
 import CslibFrontier.Probability.PMF.UniformExtend
 import CslibFrontier.Probability.PMF.Support
-import CslibFrontier.Tactic.SuppCases
-import CslibFrontier.Tactic.UniformRelabel
 import Batteries.Data.Vector.Lemmas
 
 /-!
@@ -44,7 +42,7 @@ abbrev MaskTable (s : Level) := BitString 528 → Fin 256 → MaskCoefficient s
 instance (s : Level) : Nonempty (MaskCoefficient s) :=
   ⟨⟨0, Finset.mem_Ioc.mpr (by
     have h : 0 < s.params.γ₁ := by cases s <;> decide
-    exact ⟨by lia, by lia⟩)⟩⟩
+    exact ⟨by omega, by omega⟩)⟩⟩
 
 private abbrev width (s : Level) := s.params.γ₁.log2 + 1
 
@@ -58,48 +56,52 @@ private theorem centered {s : Level} (r : Fin 256 → MaskCoefficient s) (j : Fi
   refine (ZMod.valMinAbs_spec _ _).mpr ⟨rfl, ?_⟩
   have bounds := Finset.mem_Ioc.mp (r j).property
   have limit : 2 * s.params.γ₁ < 8380417 := by cases s <;> decide
-  constructor <;> norm_num <;> lia
+  constructor <;> norm_num <;> omega
 
-private def packRow (s : Level) (r : Fin 256 → MaskCoefficient s) : FixedBytes (32 * width s) :=
+private def packRow (s : Level) (r : Fin 256 → MaskCoefficient s) :
+    FixedBytes (maskPolyBytes s) :=
   fun i => (packSigned (width s) s.params.γ₁ (fun _ : Fin 1 => ringRow r))[i.val]'(by
     simpa only [length_packSigned, Nat.mul_one] using i.isLt)
 
 private theorem packRow_list (s : Level) (r : Fin 256 → MaskCoefficient s) :
     (packRow s r).toList = packSigned (width s) s.params.γ₁ (fun _ : Fin 1 => ringRow r) := by
-  refine List.ext_getElem (by simp) fun _ _ _ => ?_
+  refine List.ext_getElem (by simp only [FixedBytes.length_toList, length_packSigned, Nat.mul_one,
+    maskPolyBytes, width]) fun _ _ _ => ?_
   simp only [FixedBytes.toList, List.getElem_ofFn, packRow]
 
+private def decodeRow (s : Level) (bytes : List Byte) : Poly :=
+  (decodeMaskRow s bytes).get
+
 private theorem unpack_row (s : Level) (r : Fin 256 → MaskCoefficient s) (j : Fin 256) :
-    ((unpackSigned 1 (width s) s.params.γ₁ (packRow s r).toList).get 0).get j = (ringRow r) j := by
-  rw [packRow_list]
+    decodeRow s (packRow s r).toList j = (ringRow r) j := by
+  rw [decodeRow, packRow_list]
   apply (List.append_nil _ ▸ unpackSigned_packSigned (width := width s) (upper := s.params.γ₁)
     (fun _ : Fin 1 => ringRow r) [] ?_ 0 j)
   intro _ j
   rw [centered, range_width]
   have := Finset.mem_Ioc.mp (r j).property
-  lia
+  omega
 
 private noncomputable def packedEquiv (s : Level) :
-    (Fin 256 → MaskCoefficient s) ≃ FixedBytes (32 * width s) :=
-  Equiv.ofBijective (packRow s) ((Fintype.bijective_iff_injective_and_card _).mpr ⟨by
-    intro u v h
-    funext j
-    apply Subtype.ext
-    rw [← centered u j, ← centered v j, ← unpack_row s u j, ← unpack_row s v j, h], by
+    (Fin 256 → MaskCoefficient s) ≃ FixedBytes (maskPolyBytes s) :=
+  Equiv.ofBijective (packRow s) ((Fintype.bijective_iff_injective_and_card _).mpr ⟨
+    fun u v h => funext fun j => Subtype.ext (by
+      rw [← centered u j, ← centered v j, ← unpack_row s u j, ← unpack_row s v j, h]), by
     have size : Fintype.card (MaskCoefficient s) = 2 ^ width s := by
       rw [range_width]
       simp only [MaskCoefficient, Fintype.card_coe, Int.card_Ioc]
-      lia
-    simp only [FixedBytes, Fintype.card_fun, size, Fintype.card_fin, Byte]
-    rw [← pow_mul, ← pow_mul]
-    congr 1
-    ring⟩)
+      omega
+    simp only [FixedBytes, Fintype.card_fun, size, Fintype.card_fin, Byte, maskPolyBytes, width,
+      ← pow_mul]
+    exact congrArg (2 ^ ·) (by cases s <;> decide)⟩)
 
 /-- The raw SHAKE256 word for one Algorithm 34 polynomial, including the two-byte nonce.
 Algorithm 33 accesses precisely the same stream if supplied the same word. -/
 def maskAddress (seed : FixedBytes 64) (nonce : ℕ) : BitString 528 :=
   BitString.ofList 528 (Keccak.bytesToBitsLE (nonceInput seed.toList nonce))
 
+private theorem packedEquiv_apply (s : Level) (r : Fin 256 → MaskCoefficient s) :
+    packedEquiv s r = packRow s r := Equiv.ofBijective_apply _ _ r
 private theorem maskAddress_bits (seed : FixedBytes 64) (nonce : ℕ) :
     List.ofFn (maskAddress seed nonce) = Keccak.bytesToBitsLE (nonceInput seed.toList nonce) :=
   BitString.ofFn_ofList (length_nonceInput_bits seed nonce)
@@ -141,17 +143,13 @@ theorem Xofs.uniform_sampleWithMasks (base : Xofs) (s : Level) {a b : ℕ}
     (ha : 528 ≤ a) (hb : maskPolyBytes s ≤ b) :
     (PMF.uniformOfFintype (MaskTable s)).bind (base.sampleWithMasks ha hb) =
       base.uniformPrefixes a b := by
-  let finish (t₂ : Xofs.PrefixTable a b) :=
-    (PMF.uniformOfFintype (Xofs.PrefixTable a b)).map fun t₁ =>
-      Xofs.mk (Xofs.installPrefixTable base.h128 t₁) (Xofs.installPrefixTable base.h256 t₂)
-  have eq := PMF.uniformOfFintype_bind_bind_extend (κ := Byte) (maskPoint ha hb) finish
-  rw [← PMF.uniformOfFintype_map_equiv (packedTable s)] at eq
-  simp only [PMF.bind_map, Function.comp_def] at eq
-  rw [Xofs.uniformPrefixes_eq_independentTables]
+  rw [Xofs.uniformPrefixes_eq_independentTables, ← PMF.uniformOfFintype_bind_bind_extend
+    (κ := Byte) (maskPoint ha hb) fun t₂ => (PMF.uniformOfFintype (Xofs.PrefixTable a b)).map
+      fun t₁ => Xofs.mk (Xofs.installPrefixTable base.h128 t₁)
+        (Xofs.installPrefixTable base.h256 t₂),
+    ← PMF.uniformOfFintype_map_equiv (packedTable s), PMF.bind_comm, PMF.bind_map]
   unfold Xofs.sampleWithMasks
-  simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
-  rw [PMF.bind_comm (PMF.uniformOfFintype (MaskTable s))]
-  simpa only [finish, PMF.map, Function.comp_def] using eq
+  simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.map, Function.comp_def]
 
 private theorem read_mask_row {s : Level} {a b : ℕ} (ha : 528 ≤ a)
     (hb : maskPolyBytes s ≤ b) (base : ExtendableOutput) (t : Xofs.PrefixTable a b)
@@ -160,15 +158,17 @@ private theorem read_mask_row {s : Level} {a b : ℕ} (ha : 528 ≤ a)
       (Function.extend (maskPoint ha hb) (packedTable s masks) t)).readBytes
       (nonceInput seed.toList nonce) (maskPolyBytes s) =
         (packRow s (masks (maskAddress seed nonce))).toList := by
-  let x := Keccak.bytesToBitsLE (nonceInput seed.toList nonce)
-  let G := Xofs.installPrefixTable base (Function.extend (maskPoint ha hb) (packedTable s masks) t)
-  change G.read x (maskPolyBytes s) = _
+  rw [ExtendableOutput.readBytes]
+  set x := Keccak.bytesToBitsLE (nonceInput seed.toList nonce)
+  set G := Xofs.installPrefixTable base (Function.extend (maskPoint ha hb) (packedTable s masks) t)
   refine List.ext_getElem ((G.length_read x _).trans (FixedBytes.length_toList _).symm)
     fun i hi _ => ?_
   have hit : i < maskPolyBytes s := hi.trans_le (G.length_read ..).le
   have hx : x.length ≤ a := (length_nonceInput_bits seed nonce).le.trans ha
   have loc : maskPoint ha hb (maskAddress seed nonce, ⟨i, hit⟩) =
-      (Xofs.rawWord x hx, ⟨i, hit.trans_le hb⟩) := by simp only [maskPoint, maskAddress_bits]; rfl
+      (Xofs.rawWord x hx, ⟨i, hit.trans_le hb⟩) := by
+    simp only [maskPoint, maskAddress_bits]
+    rfl
   rw [ExtendableOutput.getElem_read G x hit]
   simp only [G, Xofs.byteAt_installPrefixTable, dite_eq_left (And.intro hx (hit.trans_le hb)),
     ← loc, (maskPoint_injective ha hb).extend_apply, FixedBytes.toList, List.getElem_ofFn]
@@ -182,7 +182,9 @@ theorem Xofs.read_mask_of_mem_sampleWithMasks {base H : Xofs} {s : Level} {a b :
     H.h256.readBytes (nonceInput seed.toList nonce) (maskPolyBytes s) =
       packSigned (s.params.γ₁.log2 + 1) s.params.γ₁ (fun _ : Fin 1 => fun j =>
         ((masks (maskAddress seed nonce) j).val : ZMod 8380417)) := by
-  supp_cases h [Xofs.sampleWithMasks] with ⟨t₂, _, t₁, _, rfl⟩
+  simp only [Xofs.sampleWithMasks, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
+    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at h
+  obtain ⟨t₂, -, t₁, -, rfl⟩ := h
   exact (read_mask_row ha hb base.h256 t₂ masks seed nonce).trans (packRow_list ..)
 
 /-- At every oracle in the sampled pair, the actual Algorithm 34 decoder returns the
@@ -207,21 +209,23 @@ private def schedule (s : Level) (p : ScheduledRow s) : ℕ :=
 private theorem nonce_lt (s : Level) (p : ScheduledRow s) : schedule s p < 65536 := by
   have h := p.1.isLt
   have hi := p.2.isLt
-  cases s <;> dsimp [schedule, signingAttemptCounter, Level.params, Params.mldsa44,
-    Params.mldsa65, Params.mldsa87] at * <;> lia
+  cases s <;> dsimp only [schedule, signingAttemptCounter, Level.params, Params.mldsa44,
+    Params.mldsa65, Params.mldsa87] at * <;> omega
 
 private theorem schedule_injective (s : Level) (seed : FixedBytes 64) :
     Function.Injective (fun p : ScheduledRow s => maskAddress seed (schedule s p)) := by
   intro p q h
   have raw := congrArg List.ofFn h
   simp only [maskAddress_bits] at raw
-  have same := eq_of_nonceInput_eq (nonce_lt s p) (nonce_lt s q)
-    (Keccak.bytesToBitsLE_injective raw)
-  have ip := p.2.isLt
-  have iq := q.2.isLt
-  apply Prod.ext <;> apply Fin.ext <;> cases s <;>
-    dsimp [schedule, signingAttemptCounter, Level.params, Params.mldsa44, Params.mldsa65,
-      Params.mldsa87] at * <;> lia
+  have hℓ : 0 < s.params.ℓ := by cases s <;> decide
+  have heq : p.1.val * s.params.ℓ + p.2.val = q.1.val * s.params.ℓ + q.2.val := by
+    simpa only [schedule, signingAttemptCounter, Nat.zero_add] using
+      eq_of_nonceInput_eq (nonce_lt s p) (nonce_lt s q) (Keccak.bytesToBitsLE_injective raw)
+  have h1 : p.1.val = q.1.val := by
+    have hdiv := congrArg (· / s.params.ℓ) heq
+    rwa [Nat.mul_comm p.1.val, Nat.mul_comm q.1.val, Nat.mul_add_div hℓ, Nat.mul_add_div hℓ,
+      Nat.div_eq_of_lt p.2.isLt, Nat.div_eq_of_lt q.2.isLt, Nat.add_zero, Nat.add_zero] at hdiv
+  exact Prod.ext (Fin.ext h1) (Fin.ext (Nat.add_left_cancel (h1 ▸ heq)))
 
 /-- At a fixed masking seed, the 814 scheduled Algorithm 7 attempts occupy distinct
 Algorithm 34 addresses. Their entire array of signed coefficient rows is uniform together,
@@ -242,16 +246,11 @@ private theorem Xofs.uniformPrefixes_expandMask_coefficients (base : Xofs) (s : 
       (((H.expandMask s seed.toList (signingAttemptCounter s.params 0 p.1)).get p.2).get j)) =
       (PMF.uniformOfFintype (Fin 814 × Fin s.params.ℓ → Fin 256 → MaskCoefficient s)).map
         fun rows p j => ((rows p j).val : ZMod 8380417) := by
-  let cast (r : ScheduledRow s → Fin 256 → MaskCoefficient s) (p : ScheduledRow s) := ringRow (r p)
-  have eq := congrArg (PMF.map cast) (uniform_scheduledMasks s seed)
-  rw [PMF.map_comp] at eq
-  rw [← base.uniform_sampleWithMasks s ha hb, PMF.map_bind]
-  refine Eq.trans ?_ eq
-  simp only [PMF.map, Function.comp_def]
-  refine congrArg (PMF.bind (PMF.uniformOfFintype (MaskTable s))) (funext fun _ => ?_)
-  refine PMF.bind_eq_pure_of_forall_mem_support fun _ hH =>
-    congrArg PMF.pure (funext fun p => funext fun j => ?_)
-  exact Xofs.expandMask_of_mem_sampleWithMasks hH seed _ p.2 j
+  rw [← base.uniform_sampleWithMasks s ha hb, PMF.map_bind, ← uniform_scheduledMasks s seed,
+    PMF.map_comp]
+  refine congrArg (PMF.bind _) (funext fun masks =>
+    PMF.bind_eq_pure_of_forall_mem_support fun _ hH => congrArg PMF.pure <|
+      funext fun p => funext fun j => Xofs.expandMask_of_mem_sampleWithMasks hH seed _ p.2 j)
 
 private abbrev Coefficients (s : Level) := Fin s.params.ℓ → Fin 256 → MaskCoefficient s
 
@@ -264,8 +263,10 @@ private theorem iid_coefficients (s : Level) (k : ℕ) :
     (PMF.uniformOfFintype (Fin k × Fin s.params.ℓ → Fin 256 → MaskCoefficient s)).map
         (fun r i j => ringRow (r (i, j))) =
       PMF.iid (signingMaskLaw s.params (by cases s <;> decide)) k := by
-  rw [← maskLaw_coefficients, PMF.iid_map, PMF.iid_uniformOfFintype]
-  relabel_uniform (Equiv.curry (Fin k) (Fin s.params.ℓ) (Fin 256 → MaskCoefficient s))
+  rw [← maskLaw_coefficients, PMF.iid_map, PMF.iid_uniformOfFintype,
+    ← PMF.uniformOfFintype_map_equiv
+      (Equiv.curry (Fin k) (Fin s.params.ℓ) (Fin 256 → MaskCoefficient s)), PMF.map_comp]
+  rfl
 
 /-- All 814 scheduled Algorithm 34 masks have the joint IID law used by the signing simulator. -/
 theorem Xofs.uniformPrefixes_expandMask_schedule (base : Xofs) (s : Level) {a b : ℕ}
@@ -275,10 +276,16 @@ theorem Xofs.uniformPrefixes_expandMask_schedule (base : Xofs) (s : Level) {a b 
       PMF.iid (signingMaskLaw s.params (by cases s <;> decide)) 814 := by
   have law := congrArg (PMF.map Function.curry)
     (base.uniformPrefixes_expandMask_coefficients s ha hb seed)
+  rw [PMF.map_comp, PMF.map_comp] at law
   rw [← iid_coefficients]
-  simp only [PMF.map_comp] at law
-  convert law using 1 <;> apply congrArg (fun g => PMF.map g _) <;>
-    funext x i k j <;> rfl
+  exact law
+
+private theorem maskFromRow_eq (s : Level) (row : FixedBytes 2 → FixedBytes (maskPolyBytes s))
+    (κ : ℕ) (k : Fin s.params.ℓ) :
+    ringVectorCoeffs (maskFromRow s row κ) k =
+      decodeRow s (row (nonceSuffix (κ + k.val))).toList := by
+  funext j
+  rw [maskFromRow, expandMaskFrom, ringVectorCoeffs, decodeRow, Vector.get_ofFn]
 
 /-- Reading the 814 scheduled mask polynomials from a uniform two-byte-indexed XOF row table
 produces i.i.d. uniform masks in the signing mask distribution. -/
@@ -287,34 +294,35 @@ theorem iid_maskFromRow (s : Level) :
         (fun row (i : Fin 814) =>
           ringVectorCoeffs (maskFromRow s row (signingAttemptCounter s.params 0 i))) =
       PMF.iid (signingMaskLaw s.params (by cases s <;> decide)) 814 := by
-  let tag : ScheduledRow s ↪ FixedBytes 2 := ⟨fun p => nonceSuffix (schedule s p), by
-    intro p q h
-    apply schedule_injective s 0
-    simp only [maskAddress, nonceInput, h]⟩
+  let tag : ScheduledRow s ↪ FixedBytes 2 := ⟨fun p => nonceSuffix (schedule s p), fun _ _ h =>
+    schedule_injective s 0 (by simp only [maskAddress, nonceInput, h])⟩
   let read (r : ScheduledRow s → FixedBytes (maskPolyBytes s)) (i : Fin 814) (k : Fin s.params.ℓ) :=
-    ((unpackSigned 1 (width s) s.params.γ₁ (r (i, k)).toList).get 0).get
-  have law := congrArg (PMF.map read)
-    (PMF.uniformOfFintype_pi_map_comp_embedding (α := FixedBytes (maskPolyBytes s)) tag)
+    decodeRow s (r (i, k)).toList
+  have h1 : (fun (row : FixedBytes 2 → FixedBytes (maskPolyBytes s)) (i : Fin 814) =>
+      ringVectorCoeffs (maskFromRow s row (signingAttemptCounter s.params 0 i))) =
+      fun row => read (fun p => row (tag p)) := funext fun r => funext fun i => funext fun k =>
+    maskFromRow_eq s r (signingAttemptCounter s.params 0 i) k
   let enc := Equiv.piCongrRight (fun _ : ScheduledRow s => packedEquiv s)
-  rw [PMF.map_comp, ← PMF.uniformOfFintype_map_equiv enc, PMF.map_comp] at law
-  rw [← iid_coefficients]
-  convert law using 1
-  · apply congrArg (fun g => PMF.map g _)
-    funext r i k j
-    simp only [maskFromRow, expandMaskFrom, ringVectorCoeffs, Vector.get_ofFn, Function.comp_apply,
-      read, width, schedule, tag, Function.Embedding.coeFn_mk]
-  · apply congrArg (fun g => PMF.map g _)
-    funext r i k j
-    exact (unpack_row s (r (i, k)) j).symm
+  have h2 : (fun r => read (enc r)) = fun (r : ScheduledRow s → Fin 256 → MaskCoefficient s)
+      (i : Fin 814) (k : Fin s.params.ℓ) => ringRow (r (i, k)) :=
+    funext fun r => funext fun i => funext fun k => funext fun j => by
+      simpa only [read, enc, Equiv.piCongrRight_apply, Pi.map_apply, packedEquiv_apply] using
+        unpack_row s (r (i, k)) j
+  have law := congrArg (PMF.map read)
+    ((PMF.uniformOfFintype_pi_map_comp_embedding (α := FixedBytes (maskPolyBytes s)) tag).trans
+      (PMF.uniformOfFintype_map_equiv enc).symm)
+  rw [PMF.map_comp, PMF.map_comp] at law
+  exact (congrArg (PMF.map · _) h1).trans (law.trans
+    ((congrArg (PMF.map · _) h2).trans (iid_coefficients s 814)))
 
 private theorem cappedReplay {X Y : Type} (p : PMF X) (μ : PMF Y) (mask : X → ℕ → Y)
     (finish : Y → Option (Option (List Byte))) (stride k : ℕ)
     (law : p.map (fun x (i : Fin k) => mask x (0 + i.val * stride)) = PMF.iid μ k) :
     p.map (fun x => firstAccepted stride (fun nonce => finish (mask x nonce)) k 0) =
       ((List.range k).findSomeM? fun _ => μ.map (terminalReply ∘ finish)).map Option.join := by
-  let run (u : Fin k → Y) := Fin.findSome? fun i => terminalReply (finish (u i))
   have online (xs : List ℕ) (len : xs.length = k) :
-      (PMF.iid μ k).map run = xs.findSomeM? fun _ => μ.map (terminalReply ∘ finish) := by
+      (PMF.iid μ k).map (fun u => Fin.findSome? fun i => terminalReply (finish (u i))) =
+        xs.findSomeM? fun _ => μ.map (terminalReply ∘ finish) := by
     subst k
     exact PMF.iid_map_findSome μ (terminalReply ∘ finish) xs
   rw [← online _ (List.length_range (n := k)), ← law, PMF.map_comp, PMF.map_comp]
@@ -342,10 +350,10 @@ theorem Xofs.privateMaskRetries_eq_iid (H : Xofs) (s : Level) (sk : PrivateKey s
     funext fun y => by
       dsimp only [Function.comp_apply]
       cases finish y <;> rfl
-  simp only [Xofs.signingRetries, native, stop]
-  exact cappedReplay _ (signingMaskLaw s.params (by cases s <;> decide))
-    (fun row nonce => ringVectorCoeffs (maskFromRow s row nonce)) finish s.params.ℓ 814
-    (iid_maskFromRow s)
+  simpa only [Xofs.signingRetries, native, stop] using
+    cappedReplay _ (signingMaskLaw s.params (by cases s <;> decide))
+      (fun row nonce => ringVectorCoeffs (maskFromRow s row nonce)) finish s.params.ℓ 814
+      (iid_maskFromRow s)
 
 namespace QuantumSigningForger
 
@@ -377,7 +385,7 @@ theorem randomPrefixGame_eq_matrix_masks (C : QuantumSigningForger) (base : Xofs
           (base.sampleWithMasks ha hm masks).bind fun H =>
             (C.programmedTrial s H A).map (·.any SignedMatrixTrial.wins) := by
   intro hm
-  rw [C.randomPrefixGame_eq_matrixTrial s base (by lia) hb, ← PMF.map_bind,
+  rw [C.randomPrefixGame_eq_matrixTrial s base (by omega) hb, ← PMF.map_bind,
     ← C.uniform_matrix_masks_trial base s ha hm]
   simp only [PMF.map_bind]
 
