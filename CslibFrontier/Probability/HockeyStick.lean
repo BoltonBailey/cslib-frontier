@@ -11,6 +11,7 @@ public import CslibFrontier.Probability.FDivergence
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.SupportTsum
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
+import CslibFrontier.Tactic.ENNRealToReal
 public import Mathlib.Analysis.SpecialFunctions.Exp
 public import Mathlib.Analysis.SpecialFunctions.Pow.NNReal
 
@@ -45,11 +46,14 @@ divergence* `hockeyStick c p q = ∑' a, (p a - c * q a)` is the total truncated
 * `Cslib.Probability.PMF.exists_subprob_of_hockeyStick_le`: decomposition of a pair with symmetric
   hockey-stick bound `δ` at `c ≥ 1` into `c`-close sub-probability weights retaining `1 - δ` mass.
 * `Cslib.Probability.tsum_tsub_le_mul_rpow_tsum`,
-  `Cslib.Probability.PMF.hockeyStick_le_mul_rpow_tsum`: Markov conversion from power-ratio moments
-  to truncated excess / hockey-stick divergence.
+  `Cslib.Probability.PMF.hockeyStick_le_mul_rpow_tsum`,
+  `Cslib.Probability.PMF.hockeyStick_le_sharp_mul_rpow_tsum`: Markov and weighted-AM-GM
+  power-ratio moment bounds for truncated excess / hockey-stick divergence (the analytic step
+  underlying [CanonneKamathSteinke2020, Proposition 12]).
 
 ## References
 
+* [CanonneKamathSteinke2020]
 * [DworkRoth2014]
 * [KairouzOhViswanath2017]
 -/
@@ -64,25 +68,80 @@ section MomentBound
 
 variable {α : Type*}
 
+/-- Pointwise weighted-AM-GM likelihood-ratio step (used in the proof of
+[CanonneKamathSteinke2020, Proposition 12]): for `t ≥ 0`,
+`p - exp ε' · q ≤ exp (-t ε') / (t + 1) · (t / (t + 1)) ^ t · p · (p / q) ^ t`. -/
+private theorem tsub_mul_exp_le_sharp_mul_rpow {t : ℝ} (ht : 0 ≤ t) (ε' : ℝ) (p q : ℝ≥0∞) :
+    p - ENNReal.ofReal (Real.exp ε') * q ≤
+      ENNReal.ofReal (Real.exp (-(t * ε')) / (t + 1) * (t / (t + 1)) ^ t) * (p * (p / q) ^ t) := by
+  rcases ht.eq_or_lt with rfl | ht
+  · simp
+  set E := ENNReal.ofReal (Real.exp ε')
+  rcases le_or_gt p (E * q) with h | h
+  · simp [tsub_eq_zero_of_le h]
+  have ht1 : 0 < t + 1 := by linarith
+  have hC_ne : ENNReal.ofReal (Real.exp (-(t * ε')) / (t + 1) * (t / (t + 1)) ^ t) ≠ 0 :=
+    (ENNReal.ofReal_pos.mpr
+      (mul_pos (div_pos (Real.exp_pos _) ht1) (Real.rpow_pos_of_pos (div_pos ht ht1) _))).ne'
+  have hE0 : E ≠ 0 := (ENNReal.ofReal_pos.mpr (Real.exp_pos _)).ne'
+  have hq_top : q ≠ ⊤ := by rintro rfl; rw [ENNReal.mul_top hE0] at h; exact not_top_lt h
+  have hp_ne : p ≠ 0 := h.ne_bot
+  rcases eq_or_ne p ⊤ with rfl | hp_top
+  · simp [ENNReal.top_div_of_ne_top hq_top, ENNReal.top_rpow_of_pos ht, ENNReal.mul_top hC_ne]
+  rcases eq_or_ne q 0 with rfl | hq_ne
+  · simp [ENNReal.div_zero hp_ne, ENNReal.top_rpow_of_pos ht, ENNReal.mul_top hp_ne,
+      ENNReal.mul_top hC_ne]
+  have hp_pos : 0 < p.toReal := ENNReal.toReal_pos hp_ne hp_top
+  have hq_pos : 0 < q.toReal := ENNReal.toReal_pos hq_ne hq_top
+  set a := Real.exp ε' * q.toReal
+  have ha_pos : 0 < a := mul_pos (Real.exp_pos _) hq_pos
+  set x := t / (t + 1) * (p.toReal / a)
+  have hx_pos : 0 < x := mul_pos (div_pos ht ht1) (div_pos hp_pos ha_pos)
+  have ham := Real.geom_mean_le_arith_mean2_weighted (div_pos ht ht1).le
+    (div_pos zero_lt_one ht1).le zero_le_one (Real.rpow_nonneg hx_pos.le (t + 1))
+    (show t / (t + 1) + 1 / (t + 1) = 1 by field_simp [ht1.ne'])
+  rw [Real.one_rpow, one_mul, ← Real.rpow_mul hx_pos.le, mul_one_div_cancel ht1.ne',
+    Real.rpow_one, mul_one] at ham
+  have hmul := mul_le_mul_of_nonneg_left ham (mul_pos ha_pos (div_pos ht1 ht)).le
+  have hpow : (p.toReal / a) ^ t = Real.exp (-(t * ε')) * (p.toReal / q.toReal) ^ t := by
+    rw [show p.toReal / a = Real.exp (-ε') * (p.toReal / q.toReal) by
+        dsimp [a]; rw [Real.exp_neg]; field_simp,
+      Real.mul_rpow (Real.exp_pos _).le (div_pos hp_pos hq_pos).le,
+      ← Real.exp_mul, neg_mul, mul_comm ε' t]
+  have hreal : p.toReal ≤ Real.exp ε' * q.toReal +
+      Real.exp (-(t * ε')) / (t + 1) * (t / (t + 1)) ^ t *
+        (p.toReal * (p.toReal / q.toReal) ^ t) := by
+    calc p.toReal = a * ((t + 1) / t) * x := by dsimp [x]; field_simp
+      _ ≤ a * ((t + 1) / t) * (t / (t + 1) + 1 / (t + 1) * x ^ (t + 1)) := hmul
+      _ = a + 1 / (t + 1) * (t / (t + 1)) ^ t * (p.toReal * (p.toReal / a) ^ t) := by
+          dsimp [x]
+          rw [Real.mul_rpow (div_pos ht ht1).le (div_pos hp_pos ha_pos).le,
+            Real.rpow_add_one (div_pos ht ht1).ne', Real.rpow_add_one (div_pos hp_pos ha_pos).ne']
+          field_simp
+      _ = Real.exp ε' * q.toReal + Real.exp (-(t * ε')) / (t + 1) * (t / (t + 1)) ^ t *
+            (p.toReal * (p.toReal / q.toReal) ^ t) := by
+          rw [hpow]; dsimp [a]; ring
+  have hr_top : (p / q) ^ t ≠ ⊤ :=
+    ENNReal.rpow_ne_top_of_nonneg ht.le (ENNReal.div_ne_top hp_top hq_ne)
+  rw [tsub_le_iff_left]
+  dsimp only [E]
+  ennreal_to_real using hreal
+
 /-- Pointwise Markov bound for likelihood ratios: either `p ≤ exp ε' · q`, or the excess is
 controlled by `exp (-t ε') · p · (p / q) ^ t`. -/
 private theorem tsub_mul_exp_le_mul_rpow {t : ℝ} (ht : 0 ≤ t) (ε' : ℝ) (p q : ℝ≥0∞) :
     p - ENNReal.ofReal (Real.exp ε') * q ≤
       ENNReal.ofReal (Real.exp (-(t * ε'))) * (p * (p / q) ^ t) := by
-  set E := ENNReal.ofReal (Real.exp ε')
-  rcases le_or_gt p (E * q) with h | h
-  · simp [tsub_eq_zero_of_le h]
-  refine tsub_le_self.trans ?_
-  have hE0 : E ≠ 0 := (ENNReal.ofReal_pos.mpr (Real.exp_pos _)).ne'
-  have hEt : E ^ t = ENNReal.ofReal (Real.exp (t * ε')) := by
-    rw [ENNReal.ofReal_rpow_of_nonneg (Real.exp_pos _).le ht, ← Real.exp_mul, mul_comm]
-  have hq : q ≠ ⊤ := by rintro rfl; rw [ENNReal.mul_top hE0] at h; exact not_top_lt h
-  have hdiv : E ≤ p / q := (ENNReal.le_div_iff_mul_le (Or.inr (ne_bot_of_gt h)) (Or.inl hq)).2 h.le
-  calc p = ENNReal.ofReal (Real.exp (-(t * ε'))) * E ^ t * p := by
-        rw [hEt, ← ENNReal.ofReal_mul (Real.exp_pos _).le, ← Real.exp_add, neg_add_cancel,
-          Real.exp_zero, ENNReal.ofReal_one, one_mul]
-    _ ≤ ENNReal.ofReal (Real.exp (-(t * ε'))) * (p / q) ^ t * p := by gcongr
-    _ = _ := by ring
+  refine (tsub_mul_exp_le_sharp_mul_rpow ht ε' p q).trans ?_
+  gcongr
+  have ht1 : 0 < t + 1 := by linarith
+  calc Real.exp (-(t * ε')) / (t + 1) * (t / (t + 1)) ^ t
+      = Real.exp (-(t * ε')) * (1 / (t + 1)) * (t / (t + 1)) ^ t := by ring
+    _ ≤ Real.exp (-(t * ε')) * 1 * 1 := by
+        gcongr
+        · exact (div_le_one ht1).mpr (by linarith)
+        · exact Real.rpow_le_one (div_nonneg ht ht1.le) ((div_le_one ht1).mpr (by linarith)) ht
+    _ = Real.exp (-(t * ε')) := by ring
 
 /-- **Markov conversion from power-ratio moments to truncated excess**: for `t ≥ 0` and any mass
 functions `p, q : α → ℝ≥0∞`,
@@ -283,6 +342,16 @@ theorem hockeyStick_bind_pair_le {c₁ c₂ : ℝ≥0∞} (hc₁ : c₁ ≠ ⊤)
         gcongr with a; exact min_le_right _ _
     _ = c₁ * c₂ * ∑' a, q a * B a + (hockeyStick c₁ p q + δ₂) := by
         simp only [add_assoc, mul_left_comm _ c₂, ENNReal.tsum_mul_left, mul_assoc]
+
+/-- **Power-ratio moment bound for `PMF` hockey-stick divergence** (analytic step toward
+[CanonneKamathSteinke2020, Proposition 12]): for `t ≥ 0`, `hockeyStick (exp ε') p q` is bounded by
+`exp (-t ε') / (t + 1) · (t / (t + 1)) ^ t · ∑' a, p a · (p a / q a) ^ t`. -/
+theorem hockeyStick_le_sharp_mul_rpow_tsum {t : ℝ} (ht : 0 ≤ t) (ε' : ℝ) (p q : PMF α) :
+    hockeyStick (ENNReal.ofReal (Real.exp ε')) p q ≤
+      ENNReal.ofReal (Real.exp (-(t * ε')) / (t + 1) * (t / (t + 1)) ^ t) *
+        ∑' a, p a * (p a / q a) ^ t := by
+  rw [hockeyStick, ← ENNReal.tsum_mul_left]
+  exact tsum_le_tsum fun a => tsub_mul_exp_le_sharp_mul_rpow ht ε' (p a) (q a)
 
 /-- **Markov conversion** for `PMF`s: `hockeyStick (exp ε') p q` is bounded by `exp (-t ε')` times
 the power-ratio moment `∑' a, p a · (p a / q a) ^ t`. -/

@@ -32,9 +32,12 @@ Concrete checked instances for:
 2. `Cslib.Probability.renyiMoment` and `Cslib.Probability.PMF.renyiDiv`: exact order-`2` value
    `log (7 / 3)` on Bernoulli `(3 / 4, 1 / 4)` vs `(1 / 4, 3 / 4)` via `renyiDiv_of_ne_top`,
    off-support `⊤` behavior via `renyiDiv_eq_top_iff`, data processing (`renyiDiv_bind_le`,
-   `renyiDiv_map_le`), adaptive two-stage composition (`renyiDiv_bind_pair_le`),
-   `hockeyStick_le_of_renyiDiv_le` conversion, order boundary `¬ RenyiDifferentiallyPrivate … 1 ε`
-   on `PMF.pure`, and `Cslib.Privacy.RenyiDifferentiallyPrivate` on `randomizedResponseLaw` (for
+   `renyiDiv_map_of_injective`), definiteness (`renyiDiv_eq_zero_iff`),
+   order monotonicity (`renyiDiv_mono`), pointwise ratio bound (`renyiDiv_le_of_apply_le`),
+   adaptive two-stage composition (`renyiDiv_bind_pair_le`), sharp and Markov hockey-stick
+   conversions (`hockeyStick_le_of_renyiDiv_le_sharp`, `hockeyStick_le_of_renyiDiv_le_sharp_eps`,
+   `hockeyStick_le_of_renyiDiv_le`), order boundary `¬ RenyiDifferentiallyPrivate … 1 ε` on
+   `PMF.pure`, and `Cslib.Privacy.RenyiDifferentiallyPrivate` on `randomizedResponseLaw` (for
    general `p ∈ (0, 1)` including `p = 2 / 3`, `p = 1 / 3`, `p = 1 / 2`, predicate composition,
    sharpness below the optimal budget, and endpoint failure at `p = 0, 1`), `randomizedResponse`,
    and `randomizedResponseSurvey`.
@@ -336,6 +339,8 @@ example :
         ENNReal.ofReal (Real.log (7 / 3))) ∧
     renyiDiv 2 ((coin threeQuarterProb).map fun _ => (0 : ℕ))
         ((coin quarterProb).map fun _ => (0 : ℕ)) = 0 ∧
+    renyiDiv 2 ((coin threeQuarterProb).map Option.some) ((coin quarterProb).map Option.some) =
+      ENNReal.ofReal (Real.log (7 / 3)) ∧
     renyiDiv 2
         ((coin threeQuarterProb).bind fun b₁ =>
           (if b₁ then coin threeQuarterProb else coin quarterProb).bind fun b₂ =>
@@ -346,32 +351,30 @@ example :
       ENNReal.ofReal (2 * Real.log (7 / 3)) ∧
     hockeyStick (14 / 3) (coin threeQuarterProb) (coin quarterProb) ≤ 1 / 2 := by
   have hbase := renyiDiv_bernoulli_exact_and_off_support.2.1
+  have hswap : coin quarterProb = (coin threeQuarterProb).map Bool.not := by
+    ext b
+    rw [_root_.PMF.map_apply, tsum_fintype, Fintype.sum_bool]
+    cases b <;>
+      simp only [coin_apply, quarterProb, threeQuarterProb, Bool.not_true, Bool.not_false,
+        Bool.false_eq_true, Bool.true_eq_false, ↓reduceIte, add_zero, zero_add] <;>
+      ennreal_to_real <;> norm_num
+  have hswap2 : coin threeQuarterProb = (coin quarterProb).map Bool.not := by
+    rw [hswap, _root_.PMF.map_comp, show Bool.not ∘ Bool.not = id by ext b; simp,
+      _root_.PMF.map_id]
   have hrev : renyiDiv 2 (coin quarterProb) (coin threeQuarterProb) =
       ENNReal.ofReal (Real.log (7 / 3)) := by
-    have hswap : coin quarterProb = (coin threeQuarterProb).map Bool.not := by
-      ext b
-      rw [_root_.PMF.map_apply, tsum_fintype, Fintype.sum_bool]
-      cases b <;>
-        simp only [coin_apply, quarterProb, threeQuarterProb, Bool.not_true, Bool.not_false,
-          Bool.false_eq_true, Bool.true_eq_false, ↓reduceIte, add_zero, zero_add] <;>
-        ennreal_to_real <;> norm_num
-    have hswap2 : coin threeQuarterProb = (coin quarterProb).map Bool.not := by
-      ext b
-      rw [_root_.PMF.map_apply, tsum_fintype, Fintype.sum_bool]
-      cases b <;>
-        simp only [coin_apply, quarterProb, threeQuarterProb, Bool.not_true, Bool.not_false,
-          Bool.false_eq_true, Bool.true_eq_false, ↓reduceIte, add_zero, zero_add] <;>
-        ennreal_to_real <;> norm_num
-    apply le_antisymm
-    · have hm := renyiDiv_map_le one_lt_two (coin threeQuarterProb) (coin quarterProb) Bool.not
-      rwa [← hswap, ← hswap2, hbase] at hm
-    · have hm := renyiDiv_map_le one_lt_two (coin quarterProb) (coin threeQuarterProb) Bool.not
-      rwa [← hswap2, ← hswap, hbase] at hm
+    calc renyiDiv 2 (coin quarterProb) (coin threeQuarterProb)
+        = renyiDiv 2 ((coin threeQuarterProb).map Bool.not) ((coin quarterProb).map Bool.not) := by
+          rw [← hswap, ← hswap2]
+      _ = renyiDiv 2 (coin threeQuarterProb) (coin quarterProb) :=
+          renyiDiv_map_of_injective 2 _ _ (Function.Involutive.injective Bool.not_not)
+      _ = ENNReal.ofReal (Real.log (7 / 3)) := hbase
   have hlog_nn : 0 ≤ Real.log (7 / 3) := Real.log_nonneg (by norm_num)
-  refine ⟨fun K => (renyiDiv_bind_le one_lt_two _ _ K).trans_eq hbase, ?_, ?_, ?_⟩
+  refine ⟨fun K => (renyiDiv_bind_le one_lt_two _ _ K).trans_eq hbase, ?_, ?_, ?_, ?_⟩
   · change renyiDiv 2 ((coin threeQuarterProb).map (Function.const Bool (0 : ℕ)))
       ((coin quarterProb).map (Function.const Bool (0 : ℕ))) = 0
     rw [_root_.PMF.map_const, _root_.PMF.map_const, renyiDiv_self]
+  · exact (renyiDiv_map_of_injective 2 _ _ (Option.some_injective Bool)).trans hbase
   · have hpair := renyiDiv_bind_pair_le one_lt_two (coin threeQuarterProb) (coin quarterProb)
       (K := fun b₁ => if b₁ then coin threeQuarterProb else coin quarterProb)
       (L := fun b₁ => if b₁ then coin quarterProb else coin threeQuarterProb)
@@ -390,6 +393,59 @@ example :
       norm_num
     have hd : ENNReal.ofReal (1 / 2 : ℝ) = 1 / 2 := by ennreal_to_real
     rwa [hc, hd] at hhs
+
+example :
+    hockeyStick (7 / 6) (coin threeQuarterProb) (coin quarterProb) ≤ 1 / 2 ∧
+    hockeyStick 1 (coin threeQuarterProb) (coin quarterProb) ≤ 7 / 12 ∧
+    renyiDiv 2 (coin threeQuarterProb) (coin quarterProb) ≠ 0 ∧
+    renyiDiv (3 / 2) (coin threeQuarterProb) (coin quarterProb) ≤
+      ENNReal.ofReal (Real.log (7 / 3)) ∧
+    (∀ α : ℝ, 1 < α →
+      renyiDiv α (coin threeQuarterProb) (coin quarterProb) ≤ ENNReal.ofReal (Real.log 3)) := by
+  have hbase := renyiDiv_bernoulli_exact_and_off_support.2.1
+  have hlog_nn : 0 ≤ Real.log (7 / 3) := Real.log_nonneg (by norm_num)
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · have hsharp := hockeyStick_le_of_renyiDiv_le_sharp_eps one_lt_two hlog_nn
+      (by norm_num : (0 : ℝ) < 1 / 2) hbase.le
+    have hc :
+        ENNReal.ofReal (Real.exp (Real.log (7 / 3) +
+          (Real.log (1 / (1 / 2)) + (2 - 1) * Real.log (1 - 1 / 2) - Real.log 2) / (2 - 1))) =
+          (7 / 6 : ℝ≥0∞) := by
+      rw [show (1 : ℝ) / (1 / 2) = 2 by norm_num, show (1 : ℝ) - 1 / 2 = 1 / 2 by norm_num,
+        show (2 : ℝ) - 1 = 1 by norm_num, one_mul, div_one,
+        show Real.log (7 / 3) + (Real.log 2 + Real.log (1 / 2) - Real.log 2) =
+          Real.log (7 / 3) + Real.log (1 / 2) by ring,
+        Real.exp_add, Real.exp_log (by norm_num), Real.exp_log (by norm_num)]
+      ennreal_to_real
+      norm_num
+    have hd : ENNReal.ofReal (1 / 2 : ℝ) = 1 / 2 := by ennreal_to_real
+    rwa [hc, hd] at hsharp
+  · have hsharp := hockeyStick_le_of_renyiDiv_le_sharp one_lt_two hlog_nn 0 hbase.le
+    have hc : ENNReal.ofReal (Real.exp 0) = 1 := by simp
+    have hd : ENNReal.ofReal (Real.exp ((2 - 1) * (Real.log (7 / 3) - 0)) / (2 - 1) *
+        (1 - 1 / 2) ^ (2 : ℝ)) = (7 / 12 : ℝ≥0∞) := by
+      rw [sub_zero, show (2 : ℝ) - 1 = 1 by norm_num, one_mul, div_one, Real.exp_log (by norm_num),
+        show (1 : ℝ) - 1 / 2 = 1 / 2 by norm_num, Real.rpow_two]
+      ennreal_to_real
+      norm_num
+    rwa [hc, hd] at hsharp
+  · intro h0
+    have htrue := congrArg (fun m : PMF Bool => m true)
+      ((renyiDiv_eq_zero_iff one_lt_two _ _).mp h0)
+    simp only [coin_apply, ↓reduceIte, threeQuarterProb, quarterProb] at htrue
+    have hreal := congrArg ENNReal.toReal htrue
+    norm_num at hreal
+  · exact (renyiDiv_mono (by norm_num) (by norm_num : (3 / 2 : ℝ) ≤ 2) _ _).trans_eq hbase
+  · intro α hα
+    refine renyiDiv_le_of_apply_le hα fun b => ?_
+    rw [Real.exp_log (by norm_num)]
+    cases b
+    · simp only [coin_apply, Bool.false_eq_true, ↓reduceIte, threeQuarterProb, quarterProb]
+      ennreal_to_real
+      norm_num
+    · simp only [coin_apply, ↓reduceIte, threeQuarterProb, quarterProb]
+      ennreal_to_real
+      norm_num
 
 /- Boundary checks: `RenyiDifferentiallyPrivate` rejects orders `α ≤ 1` (in particular `α = 1`,
 where the finite-order ratio formula on `PMF.pure` would otherwise collapse to `0`), rejects

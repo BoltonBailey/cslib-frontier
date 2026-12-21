@@ -3610,6 +3610,7 @@ Cited (`CaragiannisKurokawaMoulinProcacciaShahWang2019`) for Round-Robin `EF1` (
 Clément L. Canonne, Gautam Kamath and Thomas Steinke.
 *The Discrete Gaussian for Differential Privacy*.
 NeurIPS 2020; cited from arXiv:2004.00010v5, 2021. https://arxiv.org/abs/2004.00010 . Definition 28 and Lemmas 29–30 were checked against the arXiv v5 PDF on 2026-11-07.
+Section 2.3 Proposition 12 (eqs. (12)–(13), pp. 13–14) was checked against both the arXiv:2004.00010v5 and arXiv:2004.00010v6 PDFs on 2026-12-17 (identical numbering and equations in both versions), cited for the analytic/distribution-level steps in [HockeyStick.lean](../CslibFrontier/Probability/HockeyStick.lean) and [Renyi.lean](../CslibFrontier/Probability/Renyi.lean).
 
 <a id="cleve1986"></a>
 ## cleve1986

@@ -13,6 +13,7 @@ public import CslibFrontier.Probability.FDivergence
 public import CslibFrontier.Probability.HockeyStick
 public import CslibFrontier.Probability.Product
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
+import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Tactic.FieldSimp
@@ -55,23 +56,32 @@ neither an `α → 1` limit theorem nor an `α = ∞` max-divergence endpoint. F
   `renyiMoment`.
 * `Cslib.Probability.PMF.renyiMoment_eq_efDiv`: identification of `renyiMoment α` (`1 < α`) as
   `efDiv (fun t => t ^ α) ⊤`.
-* `Cslib.Probability.PMF.one_le_renyiMoment`, `Cslib.Probability.PMF.renyiDiv_self`:
-  `1 ≤ renyiMoment α p q` for `1 < α` and `D_α(p ‖ p) = 0`.
+* `Cslib.Probability.PMF.one_le_renyiMoment`, `Cslib.Probability.PMF.renyiDiv_self`,
+  `Cslib.Probability.PMF.renyiDiv_eq_zero_iff`: `1 ≤ renyiMoment α p q` for `1 < α`,
+  `D_α(p ‖ p) = 0`, and definiteness `D_α(p ‖ q) = 0 ↔ p = q`.
 * `Cslib.Probability.PMF.renyiDiv_le_ofReal_iff`,
-  `Cslib.Probability.PMF.renyiDiv_le_of_renyiMoment_le_ofReal`: finite-bound characterization and
-  moment-to-divergence bridge.
+  `Cslib.Probability.PMF.renyiDiv_le_of_renyiMoment_le_ofReal`,
+  `Cslib.Probability.PMF.renyiDiv_le_of_apply_le`: finite-bound characterization,
+  moment-to-divergence bridge, and pointwise ratio bound.
+* `Cslib.Probability.PMF.renyiDiv_mono`: monotonicity of `renyiDiv α p q` in `α` for `1 < α`.
 * `Cslib.Probability.PMF.renyiMoment_bind_le`, `Cslib.Probability.PMF.renyiDiv_bind_le`,
-  `Cslib.Probability.PMF.renyiDiv_map_le`, `Cslib.Probability.PMF.renyiDiv_pi_of_eq_of_ne`:
-  data-processing / post-processing inequalities and single-coordinate product invariance.
+  `Cslib.Probability.PMF.renyiDiv_map_le`, `Cslib.Probability.PMF.renyiDiv_map_of_injective`,
+  `Cslib.Probability.PMF.renyiDiv_pi_of_eq_of_ne`: data-processing / post-processing inequalities,
+  invariance under injective maps, and single-coordinate product invariance.
 * `Cslib.Probability.PMF.renyiDiv_bind_pair_le`: adaptive two-stage sequential composition
   [Mironov2017, Proposition 1].
-* `Cslib.Probability.PMF.hockeyStick_le_of_renyiDiv_le`: conversion from Rényi divergence to
-  `hockeyStick` divergence [Mironov2017, Proposition 3].
+* `Cslib.Probability.PMF.hockeyStick_le_of_renyiDiv_le_sharp`,
+  `Cslib.Probability.PMF.hockeyStick_le_of_renyiDiv_le_sharp_eps`,
+  `Cslib.Probability.PMF.hockeyStick_le_of_renyiDiv_le`: distribution-level sharp and Markov
+  conversions from Rényi divergence to `hockeyStick` divergence (steps toward
+  [CanonneKamathSteinke2020, Proposition 12; Mironov2017, Proposition 3]).
 
 ## References
 
-* [A. Rényi, *On measures of entropy and information*][Renyi1961]
+* [C. L. Canonne, G. Kamath, and T. Steinke, *The Discrete Gaussian for Differential
+  Privacy*][CanonneKamathSteinke2020]
 * [I. Mironov, *Rényi differential privacy*][Mironov2017]
+* [A. Rényi, *On measures of entropy and information*][Renyi1961]
 -/
 
 public section
@@ -231,6 +241,162 @@ theorem renyiDiv_le_of_renyiMoment_le_ofReal {α M : ℝ} (hα : 1 < α) {p q : 
     mul_div_cancel₀ _ (sub_pos.mpr hα).ne', Real.exp_log (zero_lt_one.trans_le hM1)]
   exact hmom
 
+private lemma apply_eq_zero_of_renyiMoment_ne_top {α : ℝ} (hα : 1 < α) {p q : PMF X}
+    (hmom : renyiMoment α p q ≠ ⊤) {x : X} (hq : q x = 0) : p x = 0 := by
+  by_contra hp
+  have htop : p x * (p x / q x) ^ (α - 1) = ⊤ := by
+    rw [hq, ENNReal.div_zero hp, ENNReal.top_rpow_of_pos (sub_pos.mpr hα), ENNReal.mul_top hp]
+  exact hmom (top_unique (htop ▸ le_tsum (f := fun x => p x * (p x / q x) ^ (α - 1)) x))
+
+/-- Definiteness of Rényi divergence: for `1 < α`, `renyiDiv α p q = 0` iff `p = q`. -/
+theorem renyiDiv_eq_zero_iff {α : ℝ} (hα : 1 < α) (p q : PMF X) :
+    renyiDiv α p q = 0 ↔ p = q := by
+  refine ⟨fun h => ?_, by rintro rfl; exact renyiDiv_self α p⟩
+  have hmom_le : renyiMoment α p q ≤ 1 := by
+    simpa only [ENNReal.ofReal_zero, mul_zero, Real.exp_zero, ENNReal.ofReal_one] using
+      (renyiDiv_le_ofReal_iff hα p q le_rfl).mp (h.trans ENNReal.ofReal_zero.symm).le
+  have hmom : renyiMoment α p q = 1 := le_antisymm hmom_le (one_le_renyiMoment hα p q)
+  have hα0 : 0 < α := zero_lt_one.trans hα
+  let f : ℝ → ℝ := fun t => t ^ α - α * t + (α - 1)
+  have hf_nn : ∀ t, 0 ≤ t → 0 ≤ f t := fun t ht => by
+    have ham := Real.geom_mean_le_arith_mean2_weighted (div_pos zero_lt_one hα0).le
+      (sub_pos.mpr ((div_lt_one hα0).mpr hα)).le (Real.rpow_nonneg ht α) zero_le_one
+      (by ring : 1 / α + (1 - 1 / α) = 1)
+    rw [← Real.rpow_mul ht, mul_one_div_cancel hα0.ne', Real.rpow_one, Real.one_rpow,
+      mul_one, mul_one] at ham
+    nlinarith [mul_le_mul_of_nonneg_left ham hα0.le,
+      show α * (1 / α * t ^ α + (1 - 1 / α)) = t ^ α + (α - 1) by field_simp]
+  have hf1 : f 1 = 0 := by simp [f]
+  have hf_sc : StrictConvexOn ℝ (Set.Ici 0) f := by
+    convert ((strictConvexOn_rpow hα).sub_concaveOn
+      ((concaveOn_id (convex_Ici 0)).smul hα0.le)).add_convexOn
+      (convexOn_const (α - 1) (convex_Ici 0)) using 1
+    funext x
+    simp [f]
+  have hterm (x : X) :
+      efDivTerm f ⊤ (p x) (q x) + ENNReal.ofReal α * p x =
+        efDivTerm (fun t => t ^ α) ⊤ (p x) (q x) + ENNReal.ofReal (α - 1) * q x := by
+    rcases eq_or_ne (q x) 0 with hqx | hqx
+    · have hpx : p x = 0 :=
+        apply_eq_zero_of_renyiMoment_ne_top hα (hmom ▸ ENNReal.one_ne_top) hqx
+      simp [hqx, hpx]
+    · rw [efDivTerm_of_ne_zero _ _ hqx, efDivTerm_of_ne_zero _ _ hqx]
+      have hq_pos : 0 < (q x).toReal := ENNReal.toReal_pos hqx (q.apply_ne_top x)
+      have hf_pt := hf_nn ((p x).toReal / (q x).toReal) (div_nonneg ENNReal.toReal_nonneg hq_pos.le)
+      have hreal : (q x).toReal * f ((p x).toReal / (q x).toReal) + α * (p x).toReal =
+          (q x).toReal * ((p x).toReal / (q x).toReal) ^ α + (α - 1) * (q x).toReal := by
+        dsimp [f]; field_simp [hq_pos.ne']; ring
+      ennreal_to_real using hreal
+  have hef_eq : efDiv f ⊤ p q + ENNReal.ofReal α = ENNReal.ofReal α := by
+    calc efDiv f ⊤ p q + ENNReal.ofReal α
+        = (∑' x, efDivTerm f ⊤ (p x) (q x)) + ENNReal.ofReal α * ∑' x, p x := by
+          rw [efDiv_eq_tsum, p.tsum_coe, mul_one]
+      _ = ∑' x, (efDivTerm f ⊤ (p x) (q x) + ENNReal.ofReal α * p x) := by
+          rw [← ENNReal.tsum_mul_left, ← tsum_add]
+      _ = ∑' x, (efDivTerm (fun t => t ^ α) ⊤ (p x) (q x) + ENNReal.ofReal (α - 1) * q x) :=
+          tsum_congr hterm
+      _ = efDiv (fun t => t ^ α) ⊤ p q + ENNReal.ofReal (α - 1) := by
+          rw [tsum_add, ENNReal.tsum_mul_left, q.tsum_coe, mul_one, efDiv_eq_tsum]
+      _ = ENNReal.ofReal α := by
+          rw [← renyiMoment_eq_efDiv hα, hmom, ← ENNReal.ofReal_one,
+            ← ENNReal.ofReal_add zero_le_one (sub_pos.mpr hα).le]
+          congr 1; ring
+  have hef0 : efDiv f ⊤ p q = 0 :=
+    (ENNReal.add_left_inj ENNReal.ofReal_ne_top).mp (hef_eq.trans (zero_add _).symm)
+  exact (efDiv_eq_zero_iff_of_strictConvexOn hf_sc hf_nn hf1 p q).mp hef0
+
+/-- Monotonicity of Rényi divergence in order `α`: for `1 < α ≤ β`,
+`renyiDiv α p q ≤ renyiDiv β p q`. -/
+theorem renyiDiv_mono {α β : ℝ} (hα : 1 < α) (hαβ : α ≤ β) (p q : PMF X) :
+    renyiDiv α p q ≤ renyiDiv β p q := by
+  rcases hαβ.eq_or_lt with rfl | hlt
+  · exact le_rfl
+  rcases eq_or_ne (renyiDiv β p q) ⊤ with htop | htop
+  · simp [htop]
+  have hβ : 1 < β := hα.trans hlt
+  set ε := (renyiDiv β p q).toReal
+  have hmomβ : renyiMoment β p q ≤ ENNReal.ofReal (Real.exp ((β - 1) * ε)) :=
+    (renyiDiv_le_ofReal_iff hβ p q ENNReal.toReal_nonneg).mp (ENNReal.ofReal_toReal htop).ge
+  rw [← ENNReal.ofReal_toReal htop, renyiDiv_le_ofReal_iff hα p q ENNReal.toReal_nonneg]
+  have hα1 : 0 < α - 1 := sub_pos.mpr hα
+  have hβ1 : 0 < β - 1 := sub_pos.mpr hβ
+  set r := (β - 1) / (α - 1)
+  have hr : 1 < r := (one_lt_div hα1).mpr (sub_lt_sub_right hlt 1)
+  have hr0 : 0 < r := zero_lt_one.trans hr
+  let u : X → ℝ≥0∞ := fun x => p x * (p x / q x) ^ (α - 1)
+  have hmomβ_top : renyiMoment β p q ≠ ⊤ := (renyiDiv_eq_top_iff β p q).not.mp htop
+  have hu_top : renyiMoment α p q ≠ ⊤ := by
+    refine ne_top_of_le_ne_top (ENNReal.add_ne_top.mpr ⟨ENNReal.one_ne_top, hmomβ_top⟩) ?_
+    rw [renyiMoment, ← p.tsum_coe, renyiMoment, ← tsum_add]
+    refine tsum_le_tsum fun x => ?_
+    rcases le_total (p x / q x) 1 with hz | hz
+    · exact le_add_of_le_left (mul_le_of_le_one_right' (ENNReal.rpow_le_one hz hα1.le))
+    · exact le_add_of_le_right
+        (mul_le_mul_right (ENNReal.rpow_le_rpow_of_exponent_le hz (sub_le_sub_right hlt.le 1)) _)
+  have hterm (x : X) : efDivTerm (fun t => t ^ r) ⊤ (u x) (p x) ≤ p x * (p x / q x) ^ (β - 1) := by
+    rcases eq_or_ne (p x) 0 with hpx | hpx
+    · simp [u, hpx]
+    have hqx : q x ≠ 0 := fun h => hpx (apply_eq_zero_of_renyiMoment_ne_top hβ hmomβ_top h)
+    have hr_top : (p x / q x) ^ (α - 1) ≠ ⊤ :=
+      ENNReal.rpow_ne_top_of_nonneg hα1.le (ENNReal.div_ne_top (p.apply_ne_top x) hqx)
+    have hpowβ_top : (p x / q x) ^ (β - 1) ≠ ⊤ :=
+      ENNReal.rpow_ne_top_of_nonneg hβ1.le (ENNReal.div_ne_top (p.apply_ne_top x) hqx)
+    have hp_pos : 0 < (p x).toReal := ENNReal.toReal_pos hpx (p.apply_ne_top x)
+    rw [efDivTerm_of_ne_zero _ _ hpx]
+    dsimp only [u]
+    ennreal_to_real
+    rw [mul_div_cancel_left₀ _ hp_pos.ne',
+      ← Real.rpow_mul (div_nonneg ENNReal.toReal_nonneg ENNReal.toReal_nonneg),
+      show (α - 1) * r = β - 1 from mul_div_cancel₀ _ hα1.ne']
+  have hrpow_le : (renyiMoment α p q).toReal ^ r ≤ Real.exp ((β - 1) * ε) := by
+    rw [← ENNReal.ofReal_le_ofReal_iff (Real.exp_pos _).le]
+    refine le_trans ?_ hmomβ
+    calc ENNReal.ofReal ((renyiMoment α p q).toReal ^ r)
+        = efDivTerm (fun t => t ^ r) ⊤ (∑' x, u x) (∑' x, p x) := by
+          rw [p.tsum_coe, efDivTerm_of_ne_zero _ _ one_ne_zero, ENNReal.toReal_one, div_one,
+            one_mul]
+          rfl
+      _ ≤ ∑' x, efDivTerm (fun t => t ^ r) ⊤ (u x) (p x) :=
+          efDivTerm_tsum_le (isFDivGen_rpow hr.le) hu_top (p.tsum_coe.trans_ne ENNReal.one_ne_top)
+      _ ≤ renyiMoment β p q := tsum_le_tsum hterm
+  have hreal_le := Real.rpow_le_rpow (Real.rpow_nonneg ENNReal.toReal_nonneg _) hrpow_le
+    (div_pos zero_lt_one hr0).le
+  have hr_inv : 1 / r = (α - 1) / (β - 1) := one_div_div (β - 1) (α - 1)
+  rw [← Real.rpow_mul ENNReal.toReal_nonneg, mul_one_div_cancel hr0.ne', Real.rpow_one,
+    ← Real.exp_mul, hr_inv, mul_comm (β - 1) ε, mul_assoc, mul_div_cancel₀ _ hβ1.ne',
+    mul_comm] at hreal_le
+  exact (ENNReal.ofReal_toReal hu_top).symm.trans_le (ENNReal.ofReal_le_ofReal hreal_le)
+
+/-- Pointwise likelihood-ratio bound implies Rényi divergence bound: for `1 < α`, if
+`p x ≤ exp ε · q x` for all `x`, then `renyiDiv α p q ≤ ofReal ε`. -/
+theorem renyiDiv_le_of_apply_le {α ε : ℝ} (hα : 1 < α) {p q : PMF X}
+    (h : ∀ x, p x ≤ ENNReal.ofReal (Real.exp ε) * q x) :
+    renyiDiv α p q ≤ ENNReal.ofReal ε := by
+  have hexp_ge : 1 ≤ ENNReal.ofReal (Real.exp ε) := by
+    calc (1 : ℝ≥0∞) = ∑' x, p x := p.tsum_coe.symm
+      _ ≤ ∑' x, ENNReal.ofReal (Real.exp ε) * q x := tsum_le_tsum h
+      _ = ENNReal.ofReal (Real.exp ε) := by rw [ENNReal.tsum_mul_left, q.tsum_coe, mul_one]
+  have hε : 0 ≤ ε := by
+    rw [← ENNReal.ofReal_one, ENNReal.ofReal_le_ofReal_iff (Real.exp_pos _).le] at hexp_ge
+    exact Real.one_le_exp_iff.mp hexp_ge
+  rw [renyiDiv_le_ofReal_iff hα p q hε]
+  have ht : 0 < α - 1 := sub_pos.mpr hα
+  calc renyiMoment α p q
+      ≤ ∑' x, p x * ENNReal.ofReal (Real.exp ((α - 1) * ε)) := by
+        refine tsum_le_tsum fun x => ?_
+        rcases eq_or_ne (q x) 0 with hqx | hqx
+        · have hpx : p x = 0 := le_antisymm (by simpa [hqx] using h x) zero_le
+          simp [hpx]
+        · have hdiv : p x / q x ≤ ENNReal.ofReal (Real.exp ε) :=
+            ENNReal.div_le_of_le_mul (h x)
+          calc p x * (p x / q x) ^ (α - 1)
+              ≤ p x * (ENNReal.ofReal (Real.exp ε)) ^ (α - 1) := by gcongr
+            _ = p x * ENNReal.ofReal (Real.exp ((α - 1) * ε)) := by
+                rw [ENNReal.ofReal_rpow_of_nonneg (Real.exp_pos _).le ht.le, ← Real.exp_mul,
+                  mul_comm ε (α - 1)]
+    _ = ENNReal.ofReal (Real.exp ((α - 1) * ε)) := by
+        rw [ENNReal.tsum_mul_right, p.tsum_coe, one_mul]
+
 /-- **Data-processing inequality** for `renyiMoment` [Mironov2017, Section III]: for `1 ≤ α`,
 applying a Markov kernel `K : X → PMF Y` cannot increase `renyiMoment α`. -/
 theorem renyiMoment_bind_le {α : ℝ} (hα : 1 ≤ α) (p q : PMF X) (K : X → PMF Y) :
@@ -256,6 +422,18 @@ theorem renyiDiv_map_le {α : ℝ} (hα : 1 < α) (p q : PMF X) (f : X → Y) :
     renyiDiv α (p.map f) (q.map f) ≤ renyiDiv α p q := by
   rw [← _root_.PMF.bind_pure_comp, ← _root_.PMF.bind_pure_comp]
   exact renyiDiv_bind_le hα p q _
+
+/-- Rényi divergence is invariant under pushforward along injective maps. -/
+theorem renyiDiv_map_of_injective (α : ℝ) (p q : PMF X) {f : X → Y}
+    (hf : Function.Injective f) :
+    renyiDiv α (p.map f) (q.map f) = renyiDiv α p q := by
+  have hmom : renyiMoment α (p.map f) (q.map f) = renyiMoment α p q := by
+    rw [renyiMoment_comp_of_injective hf α fun y hy => by
+      rw [_root_.PMF.apply_eq_zero_iff, _root_.PMF.support_map]
+      exact fun ⟨x, _, hx⟩ => hy ⟨x, hx⟩]
+    exact tsum_congr fun x => by
+      simp only [Function.comp_apply, map_apply_of_injective p hf x, map_apply_of_injective q hf x]
+  simp [renyiDiv, hmom]
 
 /-- **Single-coordinate product invariance**: if two finite independent product distributions
 `pi p` and `pi q` agree on every coordinate other than `i`, their order-`α` Rényi divergence
@@ -315,6 +493,72 @@ theorem renyiDiv_bind_pair_le {α : ℝ} (hα : 1 < α) (p q : PMF X) {K L : X �
     _ = ENNReal.ofReal (Real.exp ((α - 1) * (ε₁ + ε₂))) := by
         rw [← ENNReal.ofReal_mul (Real.exp_pos _).le, ← Real.exp_add, mul_add]
 
+/-- **Distribution-level sharp Rényi-to-hockey-stick bound** (distribution-level step toward
+[CanonneKamathSteinke2020, Proposition 12, eq. (12)]): if `1 < α`, `0 ≤ τ`, and
+`renyiDiv α p q ≤ ofReal τ`, then
+`hockeyStick (exp ε) p q ≤ ofReal (exp ((α - 1) * (τ - ε)) / (α - 1) * (1 - 1 / α) ^ α)`. -/
+theorem hockeyStick_le_of_renyiDiv_le_sharp {α τ : ℝ} (hα : 1 < α) (hτ : 0 ≤ τ) (ε : ℝ)
+    {p q : PMF X} (h : renyiDiv α p q ≤ ENNReal.ofReal τ) :
+    hockeyStick (ENNReal.ofReal (Real.exp ε)) p q ≤
+      ENNReal.ofReal (Real.exp ((α - 1) * (τ - ε)) / (α - 1) * (1 - 1 / α) ^ α) := by
+  have ht : 0 < α - 1 := sub_pos.mpr hα
+  have hα0 : 0 < α := zero_lt_one.trans hα
+  have h1α : 0 < 1 - 1 / α := sub_pos.mpr ((div_lt_one hα0).mpr hα)
+  have hmom : renyiMoment α p q ≤ ENNReal.ofReal (Real.exp ((α - 1) * τ)) :=
+    (renyiDiv_le_ofReal_iff hα p q hτ).mp h
+  calc hockeyStick (ENNReal.ofReal (Real.exp ε)) p q
+      ≤ ENNReal.ofReal (Real.exp (-((α - 1) * ε)) / ((α - 1) + 1) *
+          ((α - 1) / ((α - 1) + 1)) ^ (α - 1)) * renyiMoment α p q :=
+        hockeyStick_le_sharp_mul_rpow_tsum ht.le ε p q
+    _ ≤ ENNReal.ofReal (Real.exp (-((α - 1) * ε)) / ((α - 1) + 1) *
+          ((α - 1) / ((α - 1) + 1)) ^ (α - 1)) * ENNReal.ofReal (Real.exp ((α - 1) * τ)) :=
+        mul_le_mul_right hmom _
+    _ = ENNReal.ofReal (Real.exp ((α - 1) * (τ - ε)) / (α - 1) * (1 - 1 / α) ^ α) := by
+        rw [← ENNReal.ofReal_mul (mul_nonneg (div_nonneg (Real.exp_pos _).le (by linarith))
+          (Real.rpow_nonneg (div_nonneg ht.le (by linarith)) _))]
+        congr 1
+        have hratio : (α - 1) / ((α - 1) + 1) = 1 - 1 / α := by field_simp; ring
+        have hpow : (1 - 1 / α) ^ α = (1 - 1 / α) ^ (α - 1) * (1 - 1 / α) := by
+          simpa only [sub_add_cancel] using Real.rpow_add_one h1α.ne' (α - 1)
+        rw [hratio, hpow, show (α - 1) + 1 = α by ring,
+          show Real.exp (-((α - 1) * ε)) / α * (1 - 1 / α) ^ (α - 1) *
+            Real.exp ((α - 1) * τ) =
+            (Real.exp (-((α - 1) * ε)) * Real.exp ((α - 1) * τ)) *
+              ((1 / α) * (1 - 1 / α) ^ (α - 1)) by ring,
+          ← Real.exp_add, show -((α - 1) * ε) + (α - 1) * τ = (α - 1) * (τ - ε) by ring]
+        field_simp
+
+/-- **Distribution-level sharp `ε`-form Rényi-to-hockey-stick bound** (distribution-level step
+toward [CanonneKamathSteinke2020, Proposition 12, eq. (13)]): if `1 < α`, `0 ≤ τ`, `0 < δ`, and
+`renyiDiv α p q ≤ ofReal τ`, then `hockeyStick (exp ε') p q ≤ ofReal δ` for
+`ε' = τ + (log (1 / δ) + (α - 1) * log (1 - 1 / α) - log α) / (α - 1)`. -/
+theorem hockeyStick_le_of_renyiDiv_le_sharp_eps {α τ δ : ℝ} (hα : 1 < α) (hτ : 0 ≤ τ)
+    (hδ : 0 < δ) {p q : PMF X} (h : renyiDiv α p q ≤ ENNReal.ofReal τ) :
+    hockeyStick
+        (ENNReal.ofReal
+          (Real.exp
+            (τ + (Real.log (1 / δ) + (α - 1) * Real.log (1 - 1 / α) - Real.log α) /
+              (α - 1)))) p q ≤
+      ENNReal.ofReal δ := by
+  have ht : 0 < α - 1 := sub_pos.mpr hα
+  have hα0 : 0 < α := zero_lt_one.trans hα
+  have h1α : 0 < 1 - 1 / α := sub_pos.mpr ((div_lt_one hα0).mpr hα)
+  set ε := τ + (Real.log (1 / δ) + (α - 1) * Real.log (1 - 1 / α) - Real.log α) / (α - 1)
+  refine (hockeyStick_le_of_renyiDiv_le_sharp hα hτ ε h).trans_eq ?_
+  congr 1
+  have hlog : Real.log (1 - 1 / α) = Real.log (α - 1) - Real.log α := by
+    rw [show (1 : ℝ) - 1 / α = (α - 1) / α by field_simp, Real.log_div ht.ne' hα0.ne']
+  rw [Real.rpow_def_of_pos h1α]
+  have hdiv : Real.exp ((α - 1) * (τ - ε)) / (α - 1) =
+      Real.exp ((α - 1) * (τ - ε) - Real.log (α - 1)) := by
+    rw [Real.exp_sub, Real.exp_log ht]
+  rw [hdiv, ← Real.exp_add]
+  have hexp : (α - 1) * (τ - ε) - Real.log (α - 1) + Real.log (1 - 1 / α) * α = Real.log δ := by
+    dsimp [ε]
+    rw [one_div, Real.log_inv, mul_sub, mul_add, mul_div_cancel₀ _ ht.ne', hlog]
+    ring
+  rw [hexp, Real.exp_log hδ]
+
 /-- **Conversion from Rényi divergence to hockey-stick divergence** [Mironov2017, Proposition 3]:
 if `1 < α`, `0 ≤ ε`, `0 < δ`, and `renyiDiv α p q ≤ ofReal ε`, then
 `hockeyStick (exp (ε + log (1 / δ) / (α - 1))) p q ≤ ofReal δ`. -/
@@ -323,19 +567,22 @@ theorem hockeyStick_le_of_renyiDiv_le {α ε δ : ℝ} (hα : 1 < α) (hε : 0 �
     hockeyStick (ENNReal.ofReal (Real.exp (ε + Real.log (1 / δ) / (α - 1)))) p q ≤
       ENNReal.ofReal δ := by
   have ht : 0 < α - 1 := sub_pos.mpr hα
-  have hmom : renyiMoment α p q ≤ ENNReal.ofReal (Real.exp ((α - 1) * ε)) :=
-    (renyiDiv_le_ofReal_iff hα p q hε).mp h
-  calc hockeyStick (ENNReal.ofReal (Real.exp (ε + Real.log (1 / δ) / (α - 1)))) p q
-      ≤ ENNReal.ofReal (Real.exp (-((α - 1) * (ε + Real.log (1 / δ) / (α - 1))))) *
-          renyiMoment α p q :=
-        hockeyStick_le_mul_rpow_tsum ht.le (ε + Real.log (1 / δ) / (α - 1)) p q
-    _ ≤ ENNReal.ofReal (Real.exp (-((α - 1) * (ε + Real.log (1 / δ) / (α - 1))))) *
-          ENNReal.ofReal (Real.exp ((α - 1) * ε)) := mul_le_mul_right hmom _
-    _ = ENNReal.ofReal δ := by
-        rw [← ENNReal.ofReal_mul (Real.exp_pos _).le, ← Real.exp_add]
-        have hexp : -((α - 1) * (ε + Real.log (1 / δ) / (α - 1))) + (α - 1) * ε = Real.log δ := by
-          rw [one_div, Real.log_inv, mul_add, mul_div_cancel₀ _ ht.ne']; ring
-        rw [hexp, Real.exp_log hδ]
+  have hα0 : 0 < α := zero_lt_one.trans hα
+  have h1α_pos : 0 < 1 - 1 / α := sub_pos.mpr ((div_lt_one hα0).mpr hα)
+  have h1α_lt : 1 - 1 / α < 1 := sub_lt_self 1 (div_pos zero_lt_one hα0)
+  have hcorr : (α - 1) * Real.log (1 - 1 / α) - Real.log α ≤ 0 := by
+    have h1 : Real.log (1 - 1 / α) < 0 := Real.log_neg h1α_pos h1α_lt
+    have h2 : 0 < Real.log α := Real.log_pos hα
+    nlinarith
+  have hle_eps :
+      ε + (Real.log (1 / δ) + (α - 1) * Real.log (1 - 1 / α) - Real.log α) / (α - 1) ≤
+        ε + Real.log (1 / δ) / (α - 1) := by
+    have hdiv : (Real.log (1 / δ) + (α - 1) * Real.log (1 - 1 / α) - Real.log α) / (α - 1) ≤
+        Real.log (1 / δ) / (α - 1) :=
+      div_le_div_of_nonneg_right (by linarith) ht.le
+    linarith
+  exact (hockeyStick_anti (ENNReal.ofReal_le_ofReal (Real.exp_le_exp.mpr hle_eps)) p q).trans
+    (hockeyStick_le_of_renyiDiv_le_sharp_eps hα hε hδ h)
 
 end PMF
 
