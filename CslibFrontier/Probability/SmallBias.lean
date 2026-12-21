@@ -100,17 +100,12 @@ theorem bias_empty (X : PMF (ι → Bool)) : bias X ∅ = 1 := by
 /-- The bias is the probability of even parity minus the probability of odd parity on `S`. -/
 theorem bias_eq_one_sub_two_mul (X : PMF (ι → Bool)) (S : Finset ι) :
     bias X S = 1 - 2 * (X.toOuterMeasure {x | parityOn S x = true}).toReal := by
-  have h (x : ι → Bool) : chi ℝ S x = 1 + (-2) * (if parityOn S x = true then 1 else 0) := by
-    rw [chi_eq_signVal_parityOn]
-    cases parityOn S x <;> norm_num
-  rw [bias, sum_congr rfl fun x _ => congrArg _ (h x), sum_affine, toOuterMeasure_apply_toReal]
-  simp only [Set.mem_ofPred_eq, mul_ite, mul_one, mul_zero, neg_mul, ← sub_eq_add_neg]
-  congr!
+  simp only [bias, chi_eq_signVal_parityOn, signVal_eq_one_sub_two_mul_bitVal, bitVal,
+    sub_eq_add_neg, ← neg_mul, sum_affine, toOuterMeasure_toReal_eq_sum_ite, Set.mem_ofPred_eq]
 
 /-- A bias lies in `[-1, 1]`. -/
 theorem abs_bias_le_one (X : PMF (ι → Bool)) (S : Finset ι) : |bias X S| ≤ 1 :=
-  abs_sum_toReal_mul_le_of_support X fun x _ => by
-    rw [chi_eq_signVal_parityOn]; cases parityOn S x <;> simp
+  abs_sum_toReal_mul_le_of_support X fun x _ => (abs_chi S x).le
 
 /-- A point mass has the bias of its point: the value of the character there. -/
 @[simp]
@@ -131,19 +126,21 @@ theorem bias_uniformOfFintype_map {σ : Type*} [Fintype σ] [Nonempty σ] (g : �
 /-- The uniform distribution has bias zero at every nonempty set. -/
 theorem bias_uniformOfFintype (S : Finset ι) :
     bias (PMF.uniformOfFintype (ι → Bool)) S = if S = ∅ then 1 else 0 := by
-  rw [← PMF.map_id (PMF.uniformOfFintype (ι → Bool)), bias_uniformOfFintype_map]
-  exact expect_chi S
+  simpa only [PMF.map_id] using (bias_uniformOfFintype_map id S).trans (expect_chi S)
 
 /-- **Parseval's identity for the biases**: the squared biases of `X` sum to `2 ^ n` times its
 collision probability. -/
 theorem sum_bias_sq (X : PMF (ι → Bool)) :
-    ∑ S, bias X S ^ 2 = 2 ^ Fintype.card ι * collisionProbability X := by
-  calc ∑ S, bias X S ^ 2
-      = ∑ x, ∑ y, (X x).toReal * (X y).toReal * ∑ S, chi ℝ S x * chi ℝ S y := by
-        sum_ring [bias, sq]
-    _ = 2 ^ Fintype.card ι * collisionProbability X := by
-        sum_ring [sum_chi_mul_chi, mul_ite, mul_zero, sum_ite_eq, mem_univ, ite_true,
-          collisionProbability_eq_sum]
+    ∑ S, bias X S ^ 2 = 2 ^ Fintype.card ι * collisionProbability X :=
+  (by sum_ring [bias, sq] :
+    _ = ∑ x, ∑ y, (X x).toReal * (X y).toReal * ∑ S, chi ℝ S x * chi ℝ S y).trans <| by
+    sum_ring [sum_chi_mul_chi, mul_ite, mul_zero, sum_ite_eq, mem_univ, ite_true,
+      collisionProbability_eq_sum]
+
+omit [DecidableEq ι] in
+private theorem filter_not_nonempty :
+    ({S : Finset ι | ¬S.Nonempty} : Finset (Finset ι)) = {∅} :=
+  ext fun _ => by simp [not_nonempty_iff_eq_empty]
 
 omit [DecidableEq ι] in
 /-- The cube on `n` coordinates has `2 ^ n - 1` nonempty sets of coordinates, the sets that carry
@@ -151,37 +148,26 @@ a bias constraint in `IsSmallBias`. -/
 theorem card_filter_nonempty :
     (#({S : Finset ι | S.Nonempty} : Finset (Finset ι)) : ℝ) = 2 ^ Fintype.card ι - 1 := by
   have h := card_filter_add_card_filter_not (s := (univ : Finset (Finset ι))) (·.Nonempty)
-  have hne : #({S : Finset ι | ¬S.Nonempty} : Finset (Finset ι)) = 1 := by
-    rw [card_eq_one]
-    exact ⟨∅, by ext S; simp [not_nonempty_iff_eq_empty]⟩
-  rw [hne, card_univ, Fintype.card_finset] at h
-  rw [eq_sub_iff_add_eq]
-  exact_mod_cast h
+  rw [filter_not_nonempty, card_singleton, card_univ, Fintype.card_finset] at h
+  exact eq_sub_of_add_eq (by exact_mod_cast h)
 
 /-- **Vazirani's XOR lemma**, squared form: four times the squared statistical distance of `X`
 from uniform is at most the sum of the squared biases of `X` at the nonempty sets. -/
 theorem four_mul_dist_uniform_sq_le_sum_bias_sq (X : PMF (ι → Bool)) :
     4 * dist X (PMF.uniformOfFintype (ι → Bool)) ^ 2 ≤ ∑ S with S.Nonempty, bias X S ^ 2 := by
-  have hsplit := sum_filter_add_sum_filter_not (univ : Finset (Finset ι)) (·.Nonempty)
-    (fun S => bias X S ^ 2)
-  have hempty : ∑ S with ¬S.Nonempty, bias X S ^ 2 = 1 := by
-    rw [sum_eq_single_of_mem ∅ (by simp)]
-    · simp
-    · intro S hS hne
-      simp_all [not_nonempty_iff_eq_empty]
-  have hcard : (Fintype.card (ι → Bool) : ℝ) = 2 ^ Fintype.card ι := by simp
   have h := dist_uniform_sq_le X
-  rw [hcard, ← sum_bias_sq, ← hsplit, hempty] at h
+  rw [show (Fintype.card (ι → Bool) : ℝ) = 2 ^ Fintype.card ι by simp, ← sum_bias_sq,
+    ← sum_filter_add_sum_filter_not univ (·.Nonempty), filter_not_nonempty, sum_singleton,
+    bias_empty, one_pow] at h
   linarith
 
 /-- **Vazirani's XOR lemma**: the statistical distance of `X` from uniform is at most half the
 square root of the sum of the squared biases of `X` at the nonempty sets. -/
 theorem dist_uniform_le_sqrt_sum_bias_sq (X : PMF (ι → Bool)) :
     dist X (PMF.uniformOfFintype (ι → Bool)) ≤
-      Real.sqrt (∑ S with S.Nonempty, bias X S ^ 2) / 2 := by
-  rw [le_div_iff₀ two_pos]
-  refine Real.le_sqrt_of_sq_le ?_
-  nlinarith [four_mul_dist_uniform_sq_le_sum_bias_sq X]
+      Real.sqrt (∑ S with S.Nonempty, bias X S ^ 2) / 2 :=
+  (le_div_iff₀ two_pos).mpr <| Real.le_sqrt_of_sq_le <| by
+    nlinarith [four_mul_dist_uniform_sq_le_sum_bias_sq X]
 
 /-- A distribution `X` on the cube is *`ε`-biased* if its bias at every nonempty set of
 coordinates is at most `ε` in absolute value [Naor and Naor][NaorNaor1993]. -/
@@ -220,23 +206,16 @@ theorem dist_uniform_le (hX : IsSmallBias ε X) :
     dist X (PMF.uniformOfFintype (ι → Bool)) ≤
       Real.sqrt (2 ^ Fintype.card ι - 1) * ε / 2 := by
   refine (dist_uniform_le_sqrt_sum_bias_sq X).trans ?_
-  rcases isEmpty_or_nonempty ι with hι | hι
-  · have : ({S : Finset ι | S.Nonempty} : Finset (Finset ι)) = ∅ := by
-      ext S
-      simp [Finset.eq_empty_of_isEmpty S]
-    rw [this, sum_empty, Real.sqrt_zero, Fintype.card_eq_zero]
-    simp
-  · obtain ⟨i⟩ := hι
-    have hε : 0 ≤ ε := (abs_nonneg _).trans (hX {i} (singleton_nonempty i))
+  rcases isEmpty_or_nonempty ι with _ | hι
+  · simp only [filter_eq_empty_iff.mpr fun S _ =>
+      not_nonempty_iff_eq_empty.mpr (Finset.eq_empty_of_isEmpty S), sum_empty,
+      Fintype.card_eq_zero, pow_zero, sub_self, Real.sqrt_zero, zero_mul, zero_div, le_rfl]
+  · have hε : 0 ≤ ε := hι.elim fun i => (abs_nonneg _).trans (hX {i} (singleton_nonempty i))
     gcongr
-    calc Real.sqrt (∑ S with S.Nonempty, bias X S ^ 2)
-        ≤ Real.sqrt (∑ S : Finset ι with S.Nonempty, ε ^ 2) := by
-          refine Real.sqrt_le_sqrt (sum_le_sum fun S hS => ?_)
-          exact sq_le_sq' (abs_le.1 (hX S (mem_filter.1 hS).2)).1
-            (abs_le.1 (hX S (mem_filter.1 hS).2)).2
-      _ = Real.sqrt (2 ^ Fintype.card ι - 1) * ε := by
-          rw [sum_const, nsmul_eq_mul, card_filter_nonempty, Real.sqrt_mul' _ (sq_nonneg ε),
-            Real.sqrt_sq hε]
+    refine (Real.sqrt_le_sqrt (sum_le_sum (g := fun _ => ε ^ 2) fun S hS =>
+      sq_le_sq.mpr (by simpa only [abs_of_nonneg hε] using hX S (mem_filter.1 hS).2))).trans_eq ?_
+    rw [sum_const, nsmul_eq_mul, card_filter_nonempty, Real.sqrt_mul' _ (sq_nonneg ε),
+      Real.sqrt_sq hε]
 
 /-- **Small-bias sample spaces hit every nonzero parity often**: if the uniform distribution on
 the `d` sample points `s j` is `ε`-biased, then for every nonempty `S` at least a
@@ -246,11 +225,10 @@ theorem le_card_filter_parityOn {d : ℕ} [NeZero d] {s : Fin d → ι → Bool}
     (hS : S.Nonempty) : (1 - ε) / 2 * d ≤ #{j | parityOn S (s j) = true} := by
   classical
   have h := (le_abs_self _).trans (hs S hS)
-  rw [bias_eq_one_sub_two_mul, PMF.toOuterMeasure_map_apply,
-    toOuterMeasure_uniformOfFintype_toReal] at h
-  simp only [Set.mem_preimage, Set.mem_ofPred_eq, Fintype.card_fin] at h
-  have hd : (0 : ℝ) < d := by exact_mod_cast Nat.pos_of_ne_zero (NeZero.ne d)
-  apply (le_div_iff₀ hd).1
+  simp only [bias_eq_one_sub_two_mul, PMF.toOuterMeasure_map_apply,
+    toOuterMeasure_uniformOfFintype_toReal, Set.mem_preimage, Set.mem_ofPred_eq,
+    Fintype.card_fin] at h
+  rw [← le_div_iff₀ (Nat.cast_pos.mpr (NeZero.pos d) : (0 : ℝ) < d)]
   linarith
 
 end IsSmallBias
@@ -271,9 +249,8 @@ theorem chi_restrict (T : Finset ι) (S : Finset T) (x : ι → Bool) :
 
 /-- The marginal of `X` on a set `T` of coordinates has the biases of `X` at the subsets of `T`. -/
 theorem bias_map_restrict (X : PMF (ι → Bool)) (T : Finset ι) (S : Finset T) :
-    bias (X.map T.restrict) S = bias X (S.map (Function.Embedding.subtype (· ∈ T))) := by
-  rw [bias_map]
-  simp only [chi_restrict, bias]
+    bias (X.map T.restrict) S = bias X (S.map (Function.Embedding.subtype (· ∈ T))) :=
+  (bias_map X T.restrict S).trans (sum_congr rfl fun _ _ => congrArg _ (chi_restrict T S _))
 
 namespace IsKWiseSmallBias
 
@@ -286,11 +263,9 @@ theorem mono (hX : IsKWiseSmallBias k ε X) {k' : ℕ} (hk : k' ≤ k) : IsKWise
 /-- The marginal of a `k`-wise `ε`-biased distribution on a set of at most `k` coordinates is
 `ε`-biased. -/
 theorem isSmallBias_map_restrict (hX : IsKWiseSmallBias k ε X) {T : Finset ι} (hT : #T ≤ k) :
-    IsSmallBias ε (X.map T.restrict) := fun S hS => by
-  rw [bias_map_restrict]
-  refine hX _ (hS.map) ?_
-  rw [card_map]
-  exact (card_le_univ S).trans (by simpa using hT)
+    IsSmallBias ε (X.map T.restrict) := fun S hS =>
+  bias_map_restrict X T S ▸ hX _ hS.map
+    ((card_map _).trans_le ((card_le_univ S).trans (by simpa using hT)))
 
 /-- **Almost `k`-wise independence**: the marginal of a `k`-wise `ε`-biased distribution on a set
 `T` of at most `k` coordinates is within statistical distance `√(2 ^ #T - 1) ε / 2` of uniform
@@ -311,18 +286,16 @@ omit [DecidableEq ι] in
 set of coordinates where `u` is `true`. -/
 theorem signVal_dotProduct (u x : ι → Bool) : signVal (u ⬝ᵥ x) = chi ℝ {i | u i} x := by
   rw [chi_eq_signVal_parityOn, parityOn_eq_sum, dotProduct, sum_filter]
-  congr 1
-  exact sum_congr rfl fun i _ => by cases u i <;> rfl
+  exact congrArg signVal (sum_congr rfl fun i _ => by cases u i <;> rfl)
 
 variable {κ : Type*} [Fintype κ] [DecidableEq κ]
 
 /-- Reading `X` through the parities `y_j = c j ⬝ᵥ x` turns the bias at a set `T` of outputs into
 the bias of `X` at the coordinates where `∑_{j ∈ T} c j` is `true`. -/
 theorem bias_map_dotProduct (X : PMF (ι → Bool)) (c : κ → ι → Bool) (T : Finset κ) :
-    bias (X.map fun x j => c j ⬝ᵥ x) T = bias X {i | (∑ j ∈ T, c j) i} := by
-  rw [bias_map]
-  refine sum_congr rfl fun x _ => ?_
-  rw [chi_eq_signVal_parityOn, parityOn_eq_sum, ← sum_dotProduct, signVal_dotProduct]
+    bias (X.map fun x j => c j ⬝ᵥ x) T = bias X {i | (∑ j ∈ T, c j) i} :=
+  (bias_map _ _ _).trans <| sum_congr rfl fun _ _ => congrArg _ <| by
+    rw [chi_eq_signVal_parityOn, parityOn_eq_sum, ← sum_dotProduct, signVal_dotProduct]
 
 /-- **Linear composition** [Naor and Naor][NaorNaor1993]: if every nonempty set of at most `k` of
 the vectors `c j` has a nonzero sum, then the parities `c j ⬝ᵥ x` of an `ε`-biased distribution are
@@ -331,12 +304,9 @@ theorem IsSmallBias.isKWiseSmallBias_map_dotProduct {ε : ℝ} {X : PMF (ι → 
     (hX : IsSmallBias ε X) {k : ℕ} {c : κ → ι → Bool}
     (hc : ∀ T : Finset κ, T.Nonempty → #T ≤ k → ∑ j ∈ T, c j ≠ 0) :
     IsKWiseSmallBias k ε (X.map fun x j => c j ⬝ᵥ x) := fun T hT hTk => by
-  rw [bias_map_dotProduct]
-  refine hX _ ?_
   obtain ⟨i, hi⟩ := Function.ne_iff.1 (hc T hT hTk)
-  refine ⟨i, mem_filter.2 ⟨mem_univ i, ?_⟩⟩
-  revert hi
-  cases (∑ j ∈ T, c j) i <;> simp
+  exact bias_map_dotProduct X c T ▸
+    hX _ ⟨i, mem_filter.2 ⟨mem_univ i, by simpa [Bool.zero_eq_false] using hi⟩⟩
 
 end Linear
 

@@ -14,14 +14,10 @@ public import Mathlib.Algebra.Polynomial.Degree.Defs
 public import Mathlib.Algebra.Polynomial.Eval.Defs
 public import Mathlib.Data.ZMod.Defs
 public import Mathlib.LinearAlgebra.Pi
+import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Foundations.Data.Polynomial.CoeffList
 import CslibFrontier.Foundations.Data.List.FoldlIdx
 import CslibFrontier.Probability.HashFamily.Transport
-import Mathlib.Algebra.Polynomial.Roots
-import Mathlib.Algebra.Polynomial.EraseLead
-import Mathlib.Algebra.Polynomial.Monic
-import Mathlib.Algebra.Ring.Int.Parity
-import Mathlib.Data.ZMod.Basic
 
 /-!
 # Carter–Wegman polynomial evaluation
@@ -115,16 +111,14 @@ def polynomialHash {k : ℕ} (c : Fin k → R) (x : R) : R :=
 
 /-- The polynomial hash is additive in its coefficient vector. -/
 theorem polynomialHash_add {k : ℕ} (c d : Fin k → R) :
-    polynomialHash (c + d) = polynomialHash c + polynomialHash d := by
-  funext x
-  simp only [polynomialHash, Pi.add_apply, add_mul, sum_add_distrib]
+    polynomialHash (c + d) = polynomialHash c + polynomialHash d :=
+  funext fun _ => by simp only [polynomialHash, Pi.add_apply, add_mul, sum_add_distrib]
 
 /-- The polynomial hash with coefficients `c` evaluates any polynomial of degree less than `k`
 whose coefficients are `c`. -/
 theorem polynomialHash_eq_eval {k : ℕ} (P : R[X]) (hP : P.natDegree < k) (x : R) :
-    polynomialHash (fun j : Fin k => P.coeff j) x = P.eval x := by
-  rw [eval_eq_sum_range' hP, polynomialHash]
-  exact Fin.sum_univ_eq_sum_range (fun j => P.coeff j * x ^ j) k
+    polynomialHash (fun j : Fin k => P.coeff j) x = P.eval x :=
+  (Fin.sum_univ_eq_sum_range (fun j => P.coeff j * x ^ j) k).trans (eval_eq_sum_range' hP x).symm
 
 end PolynomialHash
 
@@ -152,48 +146,29 @@ theorem coeffPolyHash_two (k : F) (x : Fin 2 → F) :
     coeffPolyHash k x = x 0 * k + x 1 := by
   simp [coeffPolyHash, Fin.foldl_succ]
 
-private theorem foldl_mul_add_add (k : F) {n : ℕ} (x y : Fin n → F) (a b : F) :
-    Fin.foldl n (fun acc i => acc * k + (x + y) i) (a + b) =
-      Fin.foldl n (fun acc i => acc * k + x i) a +
-        Fin.foldl n (fun acc i => acc * k + y i) b := by
-  induction n generalizing a b with
-  | zero => simp
+/-- Source-order Horner evaluation is the existing ascending-coefficient `polynomialHash` after
+reversing the coefficient indices. The Horner form remains separate because it follows FAEST
+Figure 4.4 order and evaluates in one pass without first reversing the input. -/
+theorem coeffPolyHash_eq_polynomialHash_rev (k : F) {n : ℕ} (x : Fin n → F) :
+    coeffPolyHash k x = polynomialHash (x ∘ Fin.rev) k := by
+  induction n with
+  | zero => simp [coeffPolyHash, polynomialHash]
   | succ n ih =>
-    rw [Fin.foldl_succ, Fin.foldl_succ, Fin.foldl_succ]
-    simpa only [Pi.add_apply, add_mul, add_assoc, add_left_comm, add_comm] using
-      ih (fun i => x i.succ) (fun i => y i.succ) (a * k + x 0) (b * k + y 0)
-
-private theorem foldl_mul_add_smul (k c : F) {n : ℕ} (x : Fin n → F) (a : F) :
-    Fin.foldl n (fun acc i => acc * k + (c • x) i) (c * a) =
-      c * Fin.foldl n (fun acc i => acc * k + x i) a := by
-  induction n generalizing a with
-  | zero => simp
-  | succ n ih =>
-    rw [Fin.foldl_succ, Fin.foldl_succ]
-    simpa only [Pi.smul_apply, smul_eq_mul, mul_add, mul_assoc, mul_left_comm] using
-      ih (fun i => x i.succ) (a * k + x 0)
-
-private theorem foldl_mul_add_accumulate (k : F) {n : ℕ} (x : Fin n → F) (a : F) :
-    Fin.foldl n (fun acc i => acc * k + x i) a =
-      a * k ^ n + Fin.foldl n (fun acc i => acc * k + x i) 0 := by
-  induction n generalizing a with
-  | zero => simp
-  | succ n ih =>
-    rw [Fin.foldl_succ, Fin.foldl_succ, ih _ (a * k + x 0), ih _ (0 * k + x 0)]
-    ring
+    rw [coeffPolyHash, Fin.foldl_succ_last, ← coeffPolyHash, ih]
+    simp [polynomialHash, Fin.sum_univ_succ, Finset.sum_mul, mul_assoc, pow_succ, add_comm,
+      Fin.rev_succ]
 
 @[simp]
 theorem coeffPolyHash_zero (k : F) (n : ℕ) : coeffPolyHash k (0 : Fin n → F) = 0 := by
-  simpa only [coeffPolyHash, zero_add, zero_mul, zero_smul] using
-    foldl_mul_add_smul k 0 (0 : Fin n → F) 0
+  simp [coeffPolyHash_eq_polynomialHash_rev, polynomialHash]
 
 theorem coeffPolyHash_add (k : F) {n : ℕ} (x y : Fin n → F) :
     coeffPolyHash k (x + y) = coeffPolyHash k x + coeffPolyHash k y := by
-  simpa only [coeffPolyHash, zero_add] using foldl_mul_add_add k x y 0 0
+  simp [coeffPolyHash_eq_polynomialHash_rev, polynomialHash, add_mul, Finset.sum_add_distrib]
 
 theorem coeffPolyHash_smul (k c : F) {n : ℕ} (x : Fin n → F) :
     coeffPolyHash k (c • x) = c • coeffPolyHash k x := by
-  simpa only [coeffPolyHash, mul_zero, smul_eq_mul] using foldl_mul_add_smul k c x 0
+  simp [coeffPolyHash_eq_polynomialHash_rev, polynomialHash, Finset.mul_sum, mul_assoc]
 
 /-- For a fixed evaluation point, coefficient-vector evaluation is `F`-linear. -/
 def coeffPolyHashLinear (k : F) (n : ℕ) : (Fin n → F) →ₗ[F] F where
@@ -206,25 +181,6 @@ def coeffPolyHashLinear (k : F) (n : ℕ) : (Fin n → F) →ₗ[F] F where
 theorem coeffPolyHashLinear_apply (k : F) {n : ℕ} (x : Fin n → F) :
     coeffPolyHashLinear k n x = coeffPolyHash k x := rfl
 
-/-- Source-order Horner evaluation is the existing ascending-coefficient `polynomialHash` after
-reversing the coefficient indices. The Horner form remains separate because it follows FAEST
-Figure 4.4 order and evaluates in one pass without first reversing the input. -/
-theorem coeffPolyHash_eq_polynomialHash_rev (k : F) {n : ℕ} (x : Fin n → F) :
-    coeffPolyHash k x = polynomialHash (x ∘ Fin.rev) k := by
-  induction n with
-  | zero => simp [coeffPolyHash, polynomialHash]
-  | succ n ih =>
-    rw [coeffPolyHash, Fin.foldl_succ, foldl_mul_add_accumulate]
-    simp only [zero_mul, zero_add]
-    change x 0 * k ^ n + coeffPolyHash k (fun i => x i.succ) =
-      polynomialHash (x ∘ Fin.rev) k
-    rw [ih (fun i => x i.succ)]
-    unfold polynomialHash
-    conv_rhs => rw [Fin.sum_univ_castSucc]
-    simp only [Function.comp_apply, Fin.rev_castSucc, Fin.rev_last, Fin.val_castSucc,
-      Fin.val_last]
-    ac_rfl
-
 /-- Boneh and Shoup's `Hpoly` ([BonehShoup2023], Equation 7.3): hash the message
 `(a₁, …, a_v)` with the key `k` to `k ^ v + a₁ k ^ (v - 1) + ⋯ + a_v`, by Horner's rule. -/
 def polyHash {F : Type*} [Semiring F] (k : F) (m : List F) : F :=
@@ -234,10 +190,9 @@ def polyHash {F : Type*} [Semiring F] (k : F) (m : List F) : F :=
 two-block collision at every key requested by [BonehShoup2023], Exercise 7.1 (v0.6, p. 277),
 for the hash of Equation 7.3. -/
 theorem polyHash_two_blocks_eq_iff {R : Type*} [Ring R] {a b c d : R} :
-    (∀ k, polyHash k [a, b] = polyHash k [c, d]) ↔ a = c ∧ b = d := by
-  refine ⟨fun h => ?_, by rintro ⟨rfl, rfl⟩ k; rfl⟩
-  have hb : b = d := by simpa [polyHash] using h 0
-  exact ⟨by simpa [polyHash, hb] using h 1, hb⟩
+    (∀ k, polyHash k [a, b] = polyHash k [c, d]) ↔ a = c ∧ b = d :=
+  ⟨fun h => have hb : b = d := by simpa [polyHash] using h 0
+    ⟨by simpa [polyHash, hb] using h 1, hb⟩, fun ⟨h1, h2⟩ _ => h1 ▸ h2 ▸ rfl⟩
 
 /-- Boneh and Shoup's `Hxpoly` ([BonehShoup2023], Equation 7.23): `k * polyHash k m`. -/
 def xpolyHash (k : F) (m : List F) : F :=
@@ -263,61 +218,55 @@ open Polynomial
 `a_v, …, a₁, 1`. -/
 private noncomputable def toPoly (m : List F) : F[X] := ofCoeffList (m.reverse ++ [1])
 
-private theorem toPoly_append_singleton (m : List F) (a : F) :
-    toPoly (m ++ [a]) = toPoly m * X + C a := by
-  rw [toPoly, List.reverse_append, List.reverse_singleton, List.singleton_append, List.cons_append,
-    ofCoeffList_cons, toPoly, add_comm, mul_comm]
-
 private theorem eval_toPoly (k : F) (m : List F) : (toPoly m).eval k = polyHash k m := by
-  induction m using List.reverseRecOn with
-  | nil => simp [toPoly, ofCoeffList_singleton, polyHash]
-  | append_singleton m a ih =>
-    rw [toPoly_append_singleton, eval_add, eval_mul, eval_X, eval_C, ih, polyHash, polyHash,
-      List.foldl_append, List.foldl_cons, List.foldl_nil]
+  simp only [toPoly, eval_ofCoeffList, evalCoeffList, List.foldr_append, List.foldr_cons,
+    List.foldr_nil, List.foldr_reverse, polyHash, add_comm, mul_comm k, zero_mul, zero_add]
+
+/-- The coefficient polynomial `ofCoeffList (List.ofFn x).reverse`. -/
+private noncomputable def coeffToPoly {n : ℕ} (x : Fin n → F) : F[X] :=
+  ofCoeffList (List.ofFn x).reverse
+
+private theorem eval_coeffToPoly (k : F) {n : ℕ} (x : Fin n → F) :
+    (coeffToPoly x).eval k = coeffPolyHash k x := by
+  simp only [coeffToPoly, eval_ofCoeffList, evalCoeffList, List.foldr_reverse, List.foldl_ofFn,
+    coeffPolyHash, add_comm, mul_comm k]
 
 /-- The variable-length monic evaluator on a fixed-length vector is the coefficient evaluator
 plus the common leading term `k ^ n`. -/
 theorem polyHash_ofFn_eq (k : F) {n : ℕ} (x : Fin n → F) :
     polyHash k (List.ofFn x) = k ^ n + coeffPolyHash k x := by
-  rw [polyHash, List.foldl_ofFn, foldl_mul_add_accumulate]
-  simp [coeffPolyHash]
-
-/-- The coefficient polynomial is the existing monic message polynomial with its common leading
-term removed. This lets the fixed-length family reuse the existing polynomial encoding,
-injectivity, and root-count proof. -/
-private noncomputable def coeffToPoly {n : ℕ} (x : Fin n → F) : F[X] :=
-  toPoly (List.ofFn x) - X ^ n
-
-private theorem eval_coeffToPoly (k : F) {n : ℕ} (x : Fin n → F) :
-    (coeffToPoly x).eval k = coeffPolyHash k x := by
-  rw [coeffToPoly, eval_sub, eval_toPoly, eval_pow, eval_X, polyHash_ofFn_eq]
-  abel
+  rw [← eval_toPoly, ← eval_coeffToPoly, toPoly, coeffToPoly, ofCoeffList_append_singleton]
+  simp [add_comm]
 
 /-- Message polynomials are monic, of degree the length of the message. -/
 private theorem monic_toPoly (m : List F) :
     (toPoly m).Monic ∧ (toPoly m).natDegree = m.length := by
-  have h := monic_ofCoeffList_append_one m.reverse
-  rwa [List.length_reverse] at h
+  simpa [toPoly] using monic_ofCoeffList_append_one m.reverse
 
 /-- Distinct messages have distinct polynomials. -/
-private theorem toPoly_injective : Function.Injective (toPoly : List F → F[X]) := by
-  intro m m' h
-  have hlen := (monic_toPoly m).2.symm.trans ((congrArg natDegree h).trans (monic_toPoly m').2)
-  exact List.reverse_injective
-    (List.append_cancel_right (ofCoeffList_injective_of_length_eq (by simp [hlen]) h))
+private theorem toPoly_injective : Function.Injective (toPoly : List F → F[X]) := fun m m' h =>
+  List.reverse_injective <| List.append_cancel_right <| ofCoeffList_injective_of_length_eq
+    (by simpa [(monic_toPoly m).2, (monic_toPoly m').2] using congrArg natDegree h) h
 
 private theorem coeffToPoly_injective (n : ℕ) :
     Function.Injective (coeffToPoly (F := F) (n := n)) := fun _ _ h =>
-  List.ofFn_injective (toPoly_injective (sub_left_injective h))
+  List.ofFn_injective <| List.reverse_injective <| ofCoeffList_injective_of_length_eq (by simp) h
 
 private theorem natDegree_coeffToPoly_le {n : ℕ} (x : Fin n → F) :
     (coeffToPoly x).natDegree ≤ n - 1 := by
-  obtain ⟨hmon, hdeg⟩ := monic_toPoly (List.ofFn x)
-  rw [List.length_ofFn] at hdeg
-  have hp := eraseLead_add_C_mul_X_pow (toPoly (List.ofFn x))
-  rw [Monic.def.mp hmon, C_1, one_mul, hdeg] at hp
-  rw [coeffToPoly, ← hp, add_sub_cancel_right]
-  simpa only [hdeg] using eraseLead_natDegree_le (toPoly (List.ofFn x))
+  simpa [coeffToPoly] using natDegree_ofCoeffList_le (List.ofFn x).reverse
+
+private theorem isUniversalHash_eval_of_embedding {S M : Type*} [Fintype S] [Nonempty S]
+    (point : S ↪ F) (f : M → F[X]) (hf : Function.Injective f) (d : ℕ)
+    (hdeg : ∀ m, (f m).natDegree ≤ d) :
+    IsUniversalHash (PMF.uniformOfFintype S) (fun s m => (f m).eval (point s))
+      ((d : ℝ≥0∞) / Fintype.card S) := by
+  classical
+  exact IsUniversalHash.of_card_le fun x y hxy => by
+    simpa only [eval_sub, sub_eq_zero] using
+      (card_le_natDegree_of_injOn_eval_eq_zero (sub_ne_zero.mpr (hf.ne hxy))
+        point.injective.injOn fun _ hs => (Finset.mem_filter.mp hs).2).trans <|
+        (natDegree_sub_le _ _).trans (max_le (hdeg x) (hdeg y))
 
 /-- Polynomial evaluation at a point uniform in a finite subset of the field is
 `(n - 1) / |S|`-universal. The injection makes the sampled evaluation points distinct. This
@@ -327,26 +276,9 @@ theorem isUniversalHash_coeffPolyHash_of_embedding {S : Type*} [Fintype S] [None
     IsUniversalHash (PMF.uniformOfFintype S)
       (fun s (x : Fin n → F) => coeffPolyHash (point s) x)
       ((↑(n - 1) : ℝ≥0∞) / Fintype.card S) := by
-  classical
-  exact IsUniversalHash.of_card_le fun x y hxy => by
-    have hD : coeffToPoly x - coeffToPoly y ≠ 0 :=
-      sub_ne_zero.mpr ((coeffToPoly_injective n).ne hxy)
-    calc
-      (Finset.univ.filter fun s =>
-          coeffPolyHash (point s) x = coeffPolyHash (point s) y).card =
-          ((Finset.univ.filter fun s =>
-            coeffPolyHash (point s) x = coeffPolyHash (point s) y).image point).card :=
-        (Finset.card_image_of_injective _ point.injective).symm
-      _ ≤ (coeffToPoly x - coeffToPoly y).roots.toFinset.card := by
-        refine Finset.card_le_card fun k hk => ?_
-        obtain ⟨s, hs, rfl⟩ := Finset.mem_image.mp hk
-        rw [Multiset.mem_toFinset, mem_roots hD, IsRoot.def, eval_sub, eval_coeffToPoly,
-          eval_coeffToPoly, sub_eq_zero]
-        exact (Finset.mem_filter.mp hs).2
-      _ ≤ (coeffToPoly x - coeffToPoly y).roots.card := Multiset.toFinset_card_le _
-      _ ≤ (coeffToPoly x - coeffToPoly y).natDegree := card_roots' _
-      _ ≤ n - 1 := (natDegree_sub_le _ _).trans <|
-        max_le (natDegree_coeffToPoly_le x) (natDegree_coeffToPoly_le y)
+  simpa only [eval_coeffToPoly] using
+    isUniversalHash_eval_of_embedding point coeffToPoly (coeffToPoly_injective n) (n - 1)
+      natDegree_coeffToPoly_le
 
 /-- **Exercise 7.16(a)** ([BonehShoup2023], v0.6, p. 281). Boneh and Shoup's `Hfpoly`
 is `(n - 1) / |F|`-universal on length-`n` coefficient vectors for a uniform field element.
@@ -354,9 +286,8 @@ The bound holds over any finite field, including the source's prime fields. At l
 bound is zero, as there are no distinct coefficient vectors. -/
 theorem isUniversalHash_coeffPolyHash [Fintype F] (n : ℕ) :
     IsUniversalHash (PMF.uniformOfFintype F)
-      (fun k (x : Fin n → F) => coeffPolyHash k x) ((↑(n - 1) : ℝ≥0∞) / Fintype.card F) := by
-  simpa using isUniversalHash_coeffPolyHash_of_embedding (F := F)
-    (Function.Embedding.refl F) n
+      (fun k (x : Fin n → F) => coeffPolyHash k x) ((↑(n - 1) : ℝ≥0∞) / Fintype.card F) :=
+  isUniversalHash_coeffPolyHash_of_embedding (Function.Embedding.refl F) n
 
 /-- Boneh and Shoup's `Hfpoly` (Equation 7.5) fails statistical universality on
 variable-length messages ([BonehShoup2023], v0.6, Section 7.2.1, printed p. 257).
@@ -367,32 +298,19 @@ theorem not_isUniversalHash_coeffPolyHash_variableLength (seed : PMF F) {ℓ : �
     {ε : ℝ≥0∞} (hε : ε < 1) :
     ¬ IsUniversalHash seed
       (fun k (m : {m : List F // m.length ≤ ℓ}) =>
-        coeffPolyHash k (fun i : Fin m.val.length => m.val[i])) ε := by
-  intro h
-  refine hε.not_ge (h.one_le_of_forall_eq (x := ⟨[], Nat.zero_le _⟩) (x' := ⟨[0], hℓ⟩)
-    (by simp) fun k => ?_)
-  simp [coeffPolyHash, Fin.foldl_succ]
+        coeffPolyHash k (fun i : Fin m.val.length => m.val[i])) ε :=
+  fun h => hε.not_ge (h.one_le_of_forall_eq (x := ⟨[], Nat.zero_le _⟩) (x' := ⟨[0], hℓ⟩)
+    (by simp) fun _ => by simp [coeffPolyHash, Fin.foldl_succ])
 
 /-- **`Hpoly` is `ℓ / |F|`-universal** ([BonehShoup2023], Lemma 7.2): two distinct messages of
 length at most `ℓ` collide only at the roots of the nonzero difference of their polynomials. -/
 theorem isUniversalHash_polyHash [Fintype F] (ℓ : ℕ) :
     IsUniversalHash (PMF.uniformOfFintype F)
       (fun k (m : {m : List F // m.length ≤ ℓ}) => polyHash k m) (ℓ / Fintype.card F) := by
-  classical
-  exact IsUniversalHash.of_card_le fun m m' hm => by
-    have hD : toPoly m.val - toPoly m'.val ≠ 0 :=
-      sub_ne_zero.mpr (toPoly_injective.ne (Subtype.coe_injective.ne hm))
-    calc (Finset.univ.filter fun k => polyHash k m.val = polyHash k m'.val).card
-        ≤ (toPoly m.val - toPoly m'.val).roots.toFinset.card := by
-          refine Finset.card_le_card fun k hk => ?_
-          rw [Multiset.mem_toFinset, mem_roots hD, IsRoot.def, eval_sub, eval_toPoly,
-            eval_toPoly, sub_eq_zero]
-          exact (Finset.mem_filter.mp hk).2
-      _ ≤ (toPoly m.val - toPoly m'.val).roots.card := Multiset.toFinset_card_le _
-      _ ≤ (toPoly m.val - toPoly m'.val).natDegree := card_roots' _
-      _ ≤ ℓ := (natDegree_sub_le _ _).trans <| max_le
-          ((monic_toPoly m.val).2.trans_le m.property)
-          ((monic_toPoly m'.val).2.trans_le m'.property)
+  simpa only [eval_toPoly, Function.Embedding.refl_apply, Function.comp_apply] using
+    isUniversalHash_eval_of_embedding (.refl F) (toPoly ∘ Subtype.val)
+      (toPoly_injective.comp Subtype.coe_injective) ℓ fun m =>
+        (monic_toPoly m.val).2.trans_le m.property
 
 /-- For the hash of Equation 7.3 modulo `2^(n+1)`, the three-block messages
 `[2^n, -2^n, 0]` and `[0, 0, 0]` collide at every key. This gives the failure of
@@ -402,49 +320,29 @@ theorem not_isUniversalHash_polyHash_zmod_pow_two (n : ℕ) {ℓ : ℕ} (hℓ : 
     (seed : PMF (ZMod (2 ^ (n + 1)))) {ε : ℝ≥0∞} (hε : ε < 1) :
     ¬ IsUniversalHash seed
       (fun k (m : {m : List (ZMod (2 ^ (n + 1))) // m.length ≤ ℓ}) => polyHash k m) ε := by
-  let c : ZMod (2 ^ (n + 1)) := ((2 ^ n : ℕ) : ZMod (2 ^ (n + 1)))
+  let c : ZMod (2 ^ (n + 1)) := (2 ^ n : ℕ)
   have hc : c ≠ 0 := fun h => (Nat.pow_lt_pow_succ (by decide)).not_ge
     (Nat.le_of_dvd (by positivity) ((ZMod.natCast_eq_zero_iff _ _).mp h))
-  have hcollision (k : ZMod (2 ^ (n + 1))) :
-      polyHash k [c, -c, 0] = polyHash k [0, 0, 0] := by
-    obtain ⟨t, ht⟩ := Int.even_mul_pred_self (ZMod.cast k)
-    have hk : k * (k - 1) = (t : ZMod (2 ^ (n + 1))) + t := by
-      simpa only [Int.cast_mul, Int.cast_sub, Int.cast_one, Int.cast_add,
-        ZMod.intCast_zmod_cast] using congrArg (fun z : ℤ => (z : ZMod (2 ^ (n + 1)))) ht
-    have hc2 : c + c = 0 := by
-      dsimp only [c]
-      rw [← Nat.cast_add, ← Nat.mul_two, ← pow_succ, ZMod.natCast_self]
-    apply sub_eq_zero.mp
-    calc
-      polyHash k [c, -c, 0] - polyHash k [0, 0, 0] = c * (k * (k - 1)) := by
-        simp only [polyHash, List.foldl_cons, List.foldl_nil]
-        ring
-      _ = (c + c) * t := by rw [hk, mul_add, add_mul]
-      _ = 0 := by rw [hc2, zero_mul]
-  intro h
-  exact hε.not_ge (h.one_le_of_forall_eq (x := ⟨[c, -c, 0], hℓ⟩) (x' := ⟨[0, 0, 0], hℓ⟩)
-    (fun heq => hc (List.cons.inj (congrArg Subtype.val heq)).1) hcollision)
+  have hc2 : c + c = 0 := by rw [← Nat.cast_add, ← Nat.mul_two, ← pow_succ, ZMod.natCast_self]
+  refine fun h => hε.not_ge (h.one_le_of_forall_eq (x := ⟨[c, -c, 0], hℓ⟩)
+    (x' := ⟨[0, 0, 0], hℓ⟩) (by simpa using hc) fun k => ?_)
+  obtain ⟨t, ht⟩ := Int.even_mul_pred_self (ZMod.cast k)
+  have hk : k * (k - 1) = (t : ZMod (2 ^ (n + 1))) + t := by
+    simpa using congrArg (Int.cast (R := ZMod (2 ^ (n + 1)))) ht
+  simp only [polyHash, List.foldl_cons, List.foldl_nil]
+  linear_combination c * hk + t * hc2
 
-private theorem card_mul_eval_sub_eq_le [Fintype F] [DecidableEq F] {p q : F[X]}
-    (hpq : p ≠ q) (d : F) :
-    (Finset.univ.filter fun k => k * p.eval k - k * q.eval k = d).card ≤
-      (p - q).natDegree + 1 := by
-  have hD : p - q ≠ 0 := sub_ne_zero.mpr hpq
-  let P := X * (p - q) - C d
-  have hP : P ≠ 0 := fun h => by
-    simpa [natDegree_X_mul hD] using congrArg natDegree (sub_eq_zero.mp h)
-  calc
-    _ ≤ P.roots.toFinset.card := by
-      refine Finset.card_le_card fun k hk => ?_
-      rw [Multiset.mem_toFinset, mem_roots hP, IsRoot.def]
-      simpa only [P, eval_sub, eval_mul, eval_X, eval_C, sub_eq_zero, mul_sub] using
-        (Finset.mem_filter.mp hk).2
-    _ ≤ P.roots.card := Multiset.toFinset_card_le _
-    _ ≤ P.natDegree := card_roots' _
-    _ ≤ (p - q).natDegree + 1 := by
-      unfold P
-      exact (natDegree_sub_le _ _).trans <|
-        max_le (by rw [natDegree_X_mul hD]) (by simp)
+private theorem isDeltaUniversalHash_mul_eval [Fintype F] {M : Type*}
+    (f : M → F[X]) (hf : Function.Injective f) (ℓ : ℕ) (hdeg : ∀ m, (f m).natDegree ≤ ℓ) :
+    IsDeltaUniversalHash (PMF.uniformOfFintype F)
+      (fun k m => k * (f m).eval k) ((ℓ + 1) / Fintype.card F) := by
+  classical
+  exact_mod_cast IsDeltaUniversalHash.of_card_le (c := ℓ + 1) fun m m' hne d => by
+    have hD := sub_ne_zero.mpr (hf.ne hne)
+    have hP : X * (f m - f m') - C d ≠ 0 := fun h =>
+      absurd (congrArg natDegree (sub_eq_zero.mp h)) (by simp [natDegree_X_mul hD])
+    simpa [sub_eq_zero, mul_sub] using (card_filter_eval_eq_zero_le hP Finset.univ).trans
+      (by grind [natDegree_sub_le, natDegree_X_mul hD, natDegree_C, hdeg m, hdeg m'] : _ ≤ ℓ + 1)
 
 /-- **Exercise 7.16(b)** ([BonehShoup2023], v0.6, p. 281). Boneh and Shoup's `Hfxpoly`,
 which multiplies `Hfpoly` by the key, is `n / |F|`-Δ-universal for length-`n` coefficient
@@ -452,27 +350,11 @@ vectors and a uniform field element. The result also holds over non-prime finite
 theorem isDeltaUniversalHash_mul_coeffPolyHash [Fintype F] (n : ℕ) :
     IsDeltaUniversalHash (PMF.uniformOfFintype F)
       (fun k (x : Fin n → F) => k * coeffPolyHash k x) (n / Fintype.card F) := by
-  classical
-  exact IsDeltaUniversalHash.of_card_le fun x y hxy d => by
-    have hn : 0 < n := Nat.pos_of_ne_zero fun h => hxy (by subst n; exact Subsingleton.elim _ _)
-    have hdeg : (coeffToPoly x - coeffToPoly y).natDegree ≤ n - 1 :=
-      (natDegree_sub_le _ _).trans <|
-        max_le (natDegree_coeffToPoly_le x) (natDegree_coeffToPoly_le y)
-    simpa only [eval_coeffToPoly] using
-      (card_mul_eval_sub_eq_le ((coeffToPoly_injective n).ne hxy) d).trans
-        (show (coeffToPoly x - coeffToPoly y).natDegree + 1 ≤ n by omega)
-
-private theorem isDeltaUniversalHash_mul_eval [Fintype F] {M : Type*}
-    (f : M → F[X]) (hf : Function.Injective f) (ℓ : ℕ) (hdeg : ∀ m, (f m).natDegree ≤ ℓ) :
-    IsDeltaUniversalHash (PMF.uniformOfFintype F)
-      (fun k m => k * (f m).eval k) ((ℓ + 1) / Fintype.card F) := by
-  classical
-  have h : IsDeltaUniversalHash (PMF.uniformOfFintype F)
-      (fun k m => k * (f m).eval k) ((ℓ + 1 : ℕ) / Fintype.card F) :=
-    IsDeltaUniversalHash.of_card_le fun m m' hne d =>
-      (card_mul_eval_sub_eq_le (hf.ne hne) d).trans <| Nat.add_le_add_right
-        ((natDegree_sub_le _ _).trans (max_le (hdeg m) (hdeg m'))) 1
-  exact_mod_cast h
+  rcases n with _ | n
+  · exact fun x y h => (h (Subsingleton.elim x y)).elim
+  · simpa only [eval_coeffToPoly, Nat.cast_add, Nat.cast_one] using
+      isDeltaUniversalHash_mul_eval coeffToPoly (coeffToPoly_injective (n + 1)) n
+        natDegree_coeffToPoly_le
 
 /-- **`Hxpoly` is `(ℓ + 1) / |F|`-Δ-universal** ([BonehShoup2023], Lemma 7.8): a difference `d`
 of the hashes of two distinct messages occurs only at the roots of the nonzero polynomial
@@ -481,8 +363,8 @@ theorem isDeltaUniversalHash_xpolyHash [Fintype F] (ℓ : ℕ) :
     IsDeltaUniversalHash (PMF.uniformOfFintype F)
       (fun k (m : {m : List F // m.length ≤ ℓ}) => xpolyHash k m)
       ((ℓ + 1) / Fintype.card F) := by
-  simpa only [eval_toPoly, xpolyHash] using
-    isDeltaUniversalHash_mul_eval (fun m : {m : List F // m.length ≤ ℓ} => toPoly m.val)
+  simpa only [eval_toPoly, xpolyHash, Function.comp_apply] using
+    isDeltaUniversalHash_mul_eval (toPoly ∘ Subtype.val)
       (toPoly_injective.comp Subtype.coe_injective) ℓ fun m =>
         (monic_toPoly m.val).2.trans_le m.property
 
@@ -493,14 +375,12 @@ theorem isDeltaUniversalHash_xpolyHashMod {p N : ℕ} [Fact p.Prime] [NeZero N]
     (hNp : N ≤ p) (ℓ : ℕ) :
     IsDeltaUniversalHash (PMF.uniformOfFintype (ZMod p))
       (fun k (m : {m : List (ZMod N) // m.length ≤ ℓ}) => xpolyHashMod k m.val)
-      (4 * (ℓ + 1) / N) := by
-  let lift (m : {m : List (ZMod N) // m.length ≤ ℓ}) : {m : List (ZMod p) // m.length ≤ ℓ} :=
-    ⟨m.val.map ZMod.cast, by simpa only [List.length_map] using m.property⟩
-  have hlift : Function.Injective lift := fun m m' h => Subtype.ext <|
-    List.map_injective_iff.mpr (ZMod.cast_injective_of_le hNp) (congrArg Subtype.val h)
-  have h := (isDeltaUniversalHash_xpolyHash (F := ZMod p) ℓ).precompose hlift
-  rw [ZMod.card p] at h
-  exact h.zmod_cast_div hNp
+      (4 * (ℓ + 1) / N) :=
+  (ZMod.card p ▸ (isDeltaUniversalHash_xpolyHash (F := ZMod p) ℓ).precompose
+    (encode := fun m : {m : List (ZMod N) // m.length ≤ ℓ} =>
+      (⟨m.val.map ZMod.cast, by simpa using m.property⟩ : {m : List (ZMod p) // m.length ≤ ℓ}))
+    fun _ _ h => Subtype.ext <| List.map_injective_iff.mpr (ZMod.cast_injective_of_le hNp)
+      (congrArg Subtype.val h)).zmod_cast_div hNp
 
 /-- **Exercise 7.23(d)** ([BonehShoup2023], v0.6, printed p. 284).
 For `0 < N ≤ p`, a private uniform key modulo the prime `p` gives a collision bound
@@ -511,52 +391,34 @@ theorem isUniversalHash_polyHashMod {p N : ℕ} [Fact p.Prime] [NeZero N]
     IsUniversalHash (PMF.uniformOfFintype (ZMod p))
       (fun k (m : {m : List (ZMod N) // m.length ≤ ℓ}) => polyHashMod k m.val)
       (4 * ℓ / N) := by
-  intro m m' hne
-  have hℓ : 0 < ℓ := Nat.pos_of_ne_zero fun h => hne <| by
-    subst h
-    exact Subtype.ext ((List.length_eq_zero_iff.mp (Nat.le_zero.mp m.property)).trans
-      (List.length_eq_zero_iff.mp (Nat.le_zero.mp m'.property)).symm)
-  -- The empty message has no monic prefix. Its polynomial index is zero.
-  let encode (w : {w : List (ZMod N) // w.length ≤ ℓ}) :
-      {f : (ZMod p)[X] // f.natDegree ≤ ℓ - 1} × ZMod N :=
+  rcases ℓ with _ | ℓ
+  · exact fun m m' h => (h <| Subtype.ext <|
+      (List.eq_nil_of_length_eq_zero (Nat.le_zero.mp m.property)).trans
+        (List.eq_nil_of_length_eq_zero (Nat.le_zero.mp m'.property)).symm).elim
+  let encode (w : {w : List (ZMod N) // w.length ≤ ℓ + 1}) :
+      {f : (ZMod p)[X] // f.natDegree ≤ ℓ} × ZMod N :=
     match w.val.getLast? with
     | none => (⟨0, by simp⟩, 0)
-    | some a =>
-      (⟨toPoly (w.val.dropLast.map ZMod.cast), by
-        rw [(monic_toPoly _).2, List.length_map, List.length_dropLast]
-        exact Nat.sub_le_sub_right w.property 1⟩, a)
-  have hinj : Function.Injective encode := by
-    intro u v heq
-    have hpoly := congrArg Subtype.val (congrArg Prod.fst heq)
-    have hlast := congrArg Prod.snd heq
-    apply Subtype.ext
-    cases hu : u.val.getLast? <;> cases hv : v.val.getLast?
+    | some a => (⟨toPoly (w.val.dropLast.map ZMod.cast), by
+        simpa [(monic_toPoly _).2] using Nat.sub_le_sub_right w.property 1⟩, a)
+  have hinj : Function.Injective encode := fun u v heq => Subtype.ext <| by
+    cases hu : u.val.getLast? <;> cases hv : v.val.getLast? <;>
+      simp only [encode, hu, hv, Prod.mk.injEq, Subtype.ext_iff,
+        fun m => (monic_toPoly m).1.ne_zero, fun m => (monic_toPoly m).1.ne_zero.symm,
+        false_and] at heq
     · rw [List.getLast?_eq_none_iff.mp hu, List.getLast?_eq_none_iff.mp hv]
-    · simp only [encode, hu, hv] at hpoly
-      exact ((monic_toPoly _).1.ne_zero hpoly.symm).elim
-    · simp only [encode, hu, hv] at hpoly
-      exact ((monic_toPoly _).1.ne_zero hpoly).elim
-    · simp only [encode, hu, hv] at hpoly hlast
-      have hprefix := List.map_injective_iff.mpr (ZMod.cast_injective_of_le hNp)
-        (toPoly_injective hpoly)
-      obtain ⟨us, hus⟩ := List.getLast?_eq_some_iff.mp hu
-      obtain ⟨vs, hvs⟩ := List.getLast?_eq_some_iff.mp hv
-      rw [hus, hvs, List.dropLast_concat, List.dropLast_concat] at hprefix
-      rw [hus, hvs, hprefix, hlast]
-  have heval (k : ZMod p) (w : {w : List (ZMod N) // w.length ≤ ℓ}) :
+    · obtain ⟨_, hus⟩ := List.getLast?_eq_some_iff.mp hu
+      obtain ⟨_, hvs⟩ := List.getLast?_eq_some_iff.mp hv
+      simpa [hus, hvs, heq.2] using
+        List.map_injective_iff.mpr (ZMod.cast_injective_of_le hNp) (toPoly_injective heq.1)
+  have heval (k : ZMod p) (w : {w : List (ZMod N) // w.length ≤ ℓ + 1}) :
       polyHashMod k w.val =
         (ZMod.cast (k * (encode w).1.val.eval k) : ZMod N) + (encode w).2 := by
     cases hw : w.val.getLast? <;>
       simp [polyHashMod, encode, hw, eval_toPoly, xpolyHashMod, xpolyHash]
-  have h := isDeltaUniversalHash_mul_eval
-    (fun f : {f : (ZMod p)[X] // f.natDegree ≤ ℓ - 1} => f.val)
-    Subtype.coe_injective (ℓ - 1) Subtype.property
-  have hdegree : (((ℓ - 1 : ℕ) : ℝ≥0∞) + 1) = (ℓ : ℝ≥0∞) := by
-    rw [← Nat.cast_add_one, Nat.sub_add_cancel hℓ]
-  rw [hdegree, ZMod.card p] at h
-  simpa only [heval] using
-    (h.zmod_cast_div hNp).isUniversalHash_add_tail (encode m) (encode m')
-      (fun heq => hne (hinj heq))
+  simpa only [heval, Nat.cast_add, Nat.cast_one] using
+    ((ZMod.card p ▸ isDeltaUniversalHash_mul_eval Subtype.val Subtype.coe_injective ℓ
+      Subtype.property).zmod_cast_div (N := N) hNp).isUniversalHash_add_tail.precompose hinj
 
 /-- Boneh and Shoup's `Hpoly` fails `ε`-difference universality for every `ε < 1` as soon
 as one-block messages are allowed ([BonehShoup2023], v0.6, Section 7.4, p. 269). The hashes of

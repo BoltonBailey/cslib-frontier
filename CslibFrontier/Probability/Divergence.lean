@@ -14,10 +14,7 @@ public import CslibFrontier.Probability.StatisticalDistance.TotalVariation
 public import Mathlib.InformationTheory.KullbackLeibler.Basic
 import CslibFrontier.Probability.ChangeOfMeasure
 import CslibFrontier.Probability.Pinsker
-import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.Product
-import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.InformationTheory.KullbackLeibler.DataProcessing
 import Mathlib.Probability.ProbabilityMassFunction.Integrals
 
@@ -95,30 +92,30 @@ when its support is contained in the other's support. -/
 theorem toMeasure_absolutelyContinuous_iff [Countable α] {p q : PMF α} :
     p.toMeasure ≪ q.toMeasure ↔ p.support ⊆ q.support := by
   refine ⟨fun h a ha => by_contra fun hq => ha ?_, fun h s hs => ?_⟩
-  · simpa [PMF.toMeasure_apply_singleton _ _ (measurableSet_singleton a)] using
-      h ((PMF.toMeasure_apply_singleton _ _ (measurableSet_singleton a)).trans
-        ((PMF.apply_eq_zero_iff q a).mpr hq))
+  · simpa [PMF.toMeasure_apply_singleton] using
+      h (s := {a}) (by simpa [PMF.toMeasure_apply_singleton] using (PMF.apply_eq_zero_iff q a).2 hq)
   · rw [PMF.toMeasure_apply_eq_zero_iff _ (Set.to_countable s).measurableSet] at hs ⊢
     exact hs.mono_left h
+
+private theorem rnDeriv_toMeasure_ae [Countable α] {p q : PMF α} (h : p.support ⊆ q.support) :
+    p.toMeasure.rnDeriv q.toMeasure =ᵐ[q.toMeasure] fun a => p a / q a :=
+  (Measure.ext_of_singleton fun a => by
+    simp only [withDensity_apply _ (measurableSet_singleton a), lintegral_singleton,
+      PMF.toMeasure_apply_singleton _ _ (measurableSet_singleton a)]
+    exact (eq_or_ne (q a) 0).elim (fun hq => by simp [by_contra fun hp => h hp hq, hq])
+      fun hq => (ENNReal.div_mul_cancel hq (q.apply_ne_top a)).symm :
+    p.toMeasure = q.toMeasure.withDensity (fun a => p a / q a)) ▸
+  Measure.rnDeriv_withDensity q.toMeasure (measurable_of_countable _)
 
 /-- The finite-sum formula for the Kullback–Leibler divergence of finite distributions, in
 nats. Null outcomes of `p` contribute zero. -/
 theorem toReal_klDiv_toMeasure [Fintype α] {p q : PMF α} (h : p.support ⊆ q.support) :
     (klDiv p.toMeasure q.toMeasure).toReal =
       ∑ a, (p a).toReal * Real.log ((p a).toReal / (q a).toReal) := by
-  have hac := toMeasure_absolutelyContinuous_iff.mpr h
-  rw [toReal_klDiv_of_measure_eq hac (by simp)]
-  have hdensity : p.toMeasure = q.toMeasure.withDensity (fun a => p a / q a) :=
-    Measure.ext_of_singleton fun a => by
-      rw [withDensity_apply _ (measurableSet_singleton a), lintegral_singleton,
-        PMF.toMeasure_apply_singleton _ _ (measurableSet_singleton a),
-        PMF.toMeasure_apply_singleton _ _ (measurableSet_singleton a)]
-      by_cases hq : q a = 0
-      · simp [by_contra fun hp => h hp hq, hq]
-      · exact (ENNReal.div_mul_cancel hq (PMF.apply_ne_top q a)).symm
-  have hrn : p.toMeasure.rnDeriv q.toMeasure =ᵐ[p.toMeasure] fun a => p a / q a :=
-    hac.ae_le (hdensity ▸ Measure.rnDeriv_withDensity q.toMeasure (measurable_of_countable _))
-  rw [integral_congr_ae (hrn.mono fun a ha => by rw [llr, ha]), PMF.integral_eq_sum]
+  have hac := toMeasure_absolutelyContinuous_iff.2 h
+  rw [toReal_klDiv_of_measure_eq hac (by simp),
+    integral_congr_ae (Filter.Eventually.mono (hac.ae_le (rnDeriv_toMeasure_ae h))
+      fun _ ha => by rw [llr, ha]), PMF.integral_eq_sum]
   simp [ENNReal.toReal_div]
 
 /-- The divergence of finite distributions is finite exactly when the support of the first is
@@ -138,43 +135,19 @@ theorem klDiv_toMeasure_eq_ofReal [Fintype α] {p q : PMF α} (h : p.support ⊆
 Csiszár `f`-divergence for `InformationTheory.klFun` and recession slope `⊤`. -/
 theorem klDiv_toMeasure_eq_efDiv [Finite α] (p q : PMF α) :
     klDiv p.toMeasure q.toMeasure = efDiv InformationTheory.klFun ⊤ p q := by
-  let := Fintype.ofFinite α
   by_cases h : p.support ⊆ q.support
-  · rw [klDiv_toMeasure_eq_ofReal h, efDiv_eq_tsum, tsum_fintype]
-    have hsum_eq :
-        ∑ a, (p a).toReal * Real.log ((p a).toReal / (q a).toReal) =
-          ∑ a, (q a).toReal * InformationTheory.klFun ((p a).toReal / (q a).toReal) := by
-      have hterm (a : α) :
-          (q a).toReal * InformationTheory.klFun ((p a).toReal / (q a).toReal) =
-            (p a).toReal * Real.log ((p a).toReal / (q a).toReal) +
-              (q a).toReal - (p a).toReal := by
-        by_cases hqa : q a = 0
-        · have hpa : p a = 0 :=
-            (PMF.apply_eq_zero_iff p a).mpr fun hap => (PMF.apply_eq_zero_iff q a).mp hqa (h hap)
-          simp [hqa, hpa]
-        · have hqpos : 0 < (q a).toReal := ENNReal.toReal_pos hqa (q.apply_ne_top a)
-          rw [InformationTheory.klFun_apply]
-          field_simp [hqpos.ne']
-      simp_rw [hterm, Finset.sum_sub_distrib, Finset.sum_add_distrib, sum_toReal,
-        add_sub_cancel_right]
-    rw [hsum_eq, ENNReal.ofReal_sum_of_nonneg fun a _ =>
-      mul_nonneg ENNReal.toReal_nonneg (InformationTheory.klFun_nonneg
-        (div_nonneg ENNReal.toReal_nonneg ENNReal.toReal_nonneg))]
-    refine Finset.sum_congr rfl fun a _ => ?_
-    rcases eq_or_ne (q a) 0 with hqa | hqa
-    · have hpa : p a = 0 :=
-        (PMF.apply_eq_zero_iff p a).mpr fun hap => (PMF.apply_eq_zero_iff q a).mp hqa (h hap)
-      simp [hqa, hpa]
-    · rw [efDivTerm_of_ne_zero _ _ hqa, ENNReal.ofReal_mul ENNReal.toReal_nonneg,
-        ENNReal.ofReal_toReal (q.apply_ne_top a)]
-  · have hkl : klDiv p.toMeasure q.toMeasure = ⊤ := by
-      by_contra hne
-      exact h (klDiv_toMeasure_ne_top_iff.mp hne)
-    rw [hkl, eq_comm, efDiv_eq_tsum, tsum_fintype, ENNReal.sum_eq_top]
-    obtain ⟨a, hap, haq⟩ := Set.not_subset.mp h
-    have hqa : q a = 0 := (PMF.apply_eq_zero_iff q a).mpr haq
-    have hpa : p a ≠ 0 := (PMF.mem_support_iff p a).mp hap
-    exact ⟨a, Finset.mem_univ _, by rw [hqa, efDivTerm_zero_right, ENNReal.top_mul hpa]⟩
+  · rw [klDiv_eq_lintegral_klFun_of_ac (toMeasure_absolutelyContinuous_iff.2 h),
+      lintegral_congr_ae ((rnDeriv_toMeasure_ae h).mono fun _ ha => by rw [ha, ENNReal.toReal_div]),
+      lintegral_countable', efDiv_eq_tsum]
+    refine tsum_congr fun a => (eq_or_ne (q a) 0).elim (fun hq => ?_) fun hq => by
+      rw [PMF.toMeasure_apply_singleton _ _ (measurableSet_singleton a), mul_comm,
+        efDivTerm_of_ne_zero _ _ hq]
+    simp [PMF.toMeasure_apply_singleton, hq, by_contra fun hp => h hp hq]
+  · obtain ⟨a, hap, haq⟩ := Set.not_subset.1 h
+    rw [klDiv_of_not_ac (mt toMeasure_absolutelyContinuous_iff.1 h), eq_comm, efDiv_eq_tsum]
+    exact top_unique <| by
+      simpa [(PMF.apply_eq_zero_iff q a).2 haq, ENNReal.top_mul hap] using
+        le_tsum (f := fun x => efDivTerm InformationTheory.klFun ⊤ (p x) (q x)) a
 
 /-- **Data processing** for Kullback–Leibler divergence under a Markov kernel on a countable
 domain `α`, derived from Mathlib's `InformationTheory.klDiv_comp_right_le`. -/
@@ -182,23 +155,20 @@ theorem klDiv_toMeasure_bind_le [Countable α] [MeasurableSpace β]
     (p q : PMF α) (K : α → PMF β) :
     klDiv (p.bind K).toMeasure (q.bind K).toMeasure ≤ klDiv p.toMeasure q.toMeasure := by
   let κ : Kernel α β := ⟨fun a => (K a).toMeasure, measurable_of_countable _⟩
-  have : IsMarkovKernel κ := ⟨fun a => show IsProbabilityMeasure (K a).toMeasure from inferInstance⟩
+  have : IsMarkovKernel κ := ⟨fun a => inferInstanceAs (IsProbabilityMeasure (K a).toMeasure)⟩
   have hbind (r : PMF α) : κ ∘ₘ r.toMeasure = (r.bind K).toMeasure := by
     ext s hs
     rw [Measure.comp_eq_sum_of_countable, Measure.sum_apply _ hs,
       _root_.PMF.toMeasure_bind_apply r K s hs]
-    refine tsum_congr fun a => ?_
-    simp [κ, _root_.PMF.toMeasure_apply_singleton r a (measurableSet_singleton a)]
-  rw [← hbind p, ← hbind q]
-  exact klDiv_comp_right_le p.toMeasure q.toMeasure κ
+    simp [κ, _root_.PMF.toMeasure_apply_singleton r _ (measurableSet_singleton _)]
+  exact hbind p ▸ hbind q ▸ klDiv_comp_right_le p.toMeasure q.toMeasure κ
 
 /-- **Data processing**: a deterministic map cannot increase the divergence of distributions on
 a countable type. -/
 theorem klDiv_toMeasure_map_le [Countable α] [MeasurableSpace β] (p q : PMF α) (f : α → β) :
     klDiv (p.map f).toMeasure (q.map f).toMeasure ≤ klDiv p.toMeasure q.toMeasure := by
-  have hf : Measurable f := measurable_of_countable f
-  rw [← _root_.PMF.toMeasure_map f p hf, ← _root_.PMF.toMeasure_map f q hf]
-  exact klDiv_map_le _ _ hf
+  simpa only [_root_.PMF.toMeasure_map f _ (measurable_of_countable f)] using
+    klDiv_map_le p.toMeasure q.toMeasure (measurable_of_countable f)
 
 end Bridge
 
@@ -212,8 +182,7 @@ variable [Fintype α]
 theorem sum_mul_log_div_nonneg {p q : PMF α} (h : p.support ⊆ q.support) :
     0 ≤ ∑ a, (p a).toReal * Real.log ((p a).toReal / (q a).toReal) := by
   let : MeasurableSpace α := ⊤
-  rw [← toReal_klDiv_toMeasure h]
-  exact ENNReal.toReal_nonneg
+  exact toReal_klDiv_toMeasure h ▸ ENNReal.toReal_nonneg
 
 /-- The equality case of Gibbs' inequality: the divergence sum vanishes only for equal
 distributions. -/
@@ -221,64 +190,53 @@ theorem sum_mul_log_div_eq_zero_iff {p q : PMF α} (h : p.support ⊆ q.support)
     ∑ a, (p a).toReal * Real.log ((p a).toReal / (q a).toReal) = 0 ↔ p = q := by
   let : MeasurableSpace α := ⊤
   rw [← toReal_klDiv_toMeasure h, ENNReal.toReal_eq_zero_iff,
-    or_iff_left (klDiv_toMeasure_ne_top_iff.mpr h), klDiv_eq_zero_iff]
-  exact PMF.toMeasure_injective.eq_iff
+    or_iff_left (klDiv_toMeasure_ne_top_iff.2 h), klDiv_eq_zero_iff, PMF.toMeasure_injective.eq_iff]
 
-omit [Fintype α] in
-/-- Where `p` has positive mass, the information-content gap of `p` and `q` is the logarithm
-of their mass ratio, in bits. -/
-private theorem mul_surprisal_sub_eq {p q : PMF α} (h : p.support ⊆ q.support) (a : α) :
-    (p a).toReal * (surprisal q a - surprisal p a) =
-      (p a).toReal * Real.log ((p a).toReal / (q a).toReal) / Real.log 2 := by
-  by_cases hp : p a = 0
-  · simp [hp]
-  have hq : q a ≠ 0 := (PMF.mem_support_iff q a).mp (h ((PMF.mem_support_iff p a).mpr hp))
-  have hp' : (p a).toReal ≠ 0 := by ennreal_to_real using hp
-  have hq' : (q a).toReal ≠ 0 := by ennreal_to_real using hq
-  rw [surprisal, surprisal, Real.logb, Real.logb, Real.log_div hp' hq']
+/-- In bits, the divergence sum is the cross-entropy minus the entropy. -/
+private theorem sum_mul_log_div_div_log_two {p q : PMF α} (h : p.support ⊆ q.support) :
+    (∑ a, (p a).toReal * Real.log ((p a).toReal / (q a).toReal)) / Real.log 2 =
+      (∑ a, (p a).toReal * surprisal q a) - entropy p := by
+  rw [entropy_eq_sum_surprisal, ← Finset.sum_sub_distrib, Finset.sum_div]
+  refine Finset.sum_congr rfl fun a _ =>
+    (eq_or_ne (p a) 0).elim (fun hp => by simp [hp]) fun hp => ?_
+  rw [surprisal, surprisal, Real.logb, Real.logb, Real.log_div
+    (ENNReal.toReal_ne_zero.2 ⟨hp, p.apply_ne_top a⟩)
+    (ENNReal.toReal_ne_zero.2 ⟨h hp, q.apply_ne_top a⟩)]
   ring
 
 /-- **Gibbs' inequality** in entropy form: the entropy of `p` is at most its cross-entropy
 relative to any `q` whose support contains that of `p`. -/
 theorem entropy_le_sum_mul_surprisal {p q : PMF α} (h : p.support ⊆ q.support) :
-    entropy p ≤ ∑ a, (p a).toReal * surprisal q a := by
-  rw [entropy_eq_sum_surprisal, ← sub_nonneg, ← Finset.sum_sub_distrib]
-  simp only [← mul_sub, mul_surprisal_sub_eq h, ← Finset.sum_div]
-  exact div_nonneg (sum_mul_log_div_nonneg h) (Real.log_nonneg (by norm_num))
+    entropy p ≤ ∑ a, (p a).toReal * surprisal q a :=
+  sub_nonneg.1 <| sum_mul_log_div_div_log_two h ▸
+    div_nonneg (sum_mul_log_div_nonneg h) (by positivity)
+
+private theorem sum_surprisal_uniformOfFinset (p : PMF α) {s : Finset α}
+    (hs : s.Nonempty) (h : p.support ⊆ s) :
+    ∑ a, (p a).toReal * surprisal (uniformOfFinset s hs) a = Real.logb 2 s.card := by
+  rw [← one_mul (Real.logb 2 s.card), ← sum_toReal p, Finset.sum_mul]
+  exact Finset.sum_congr rfl fun a _ => (eq_or_ne (p a) 0).elim (fun ha => by simp [ha])
+    fun ha => by simp [surprisal, Finset.mem_coe.1 (h ha), Real.logb_inv]
 
 omit [Fintype α] in
 /-- The uniform distribution on a nonempty finite set has the logarithm of its size as
 entropy. -/
 theorem entropy_uniformOfFinset [Finite α] (s : Finset α) (hs : s.Nonempty) :
     entropy (uniformOfFinset s hs) = Real.logb 2 s.card := by
-  classical
   let := Fintype.ofFinite α
-  have hcard : (s.card : ℝ) ≠ 0 := by exact_mod_cast hs.card_pos.ne'
-  have hterm (a : α) : Real.negMulLog ((uniformOfFinset s hs) a).toReal =
-      if a ∈ s then (s.card : ℝ)⁻¹ * Real.log s.card else 0 := by
-    by_cases ha : a ∈ s <;> simp [ha, Real.negMulLog, Real.log_inv]
-  rw [entropy_eq_sum]
-  simp only [hterm, Finset.sum_ite_mem, Finset.univ_inter, Finset.sum_const, nsmul_eq_mul,
-    Real.logb]
-  field_simp
+  rw [entropy_eq_sum_surprisal]
+  exact sum_surprisal_uniformOfFinset _ hs fun a ha => (mem_support_uniformOfFinset_iff hs a).1 ha
 
 omit [Fintype α] in
 /-- A distribution supported on a finite set `s` has entropy at most `log₂ |s|`. This is Gibbs'
 inequality against the uniform distribution on `s`. -/
 theorem entropy_le_logb_card_of_support_subset [Finite α] (p : PMF α) {s : Finset α}
     (h : p.support ⊆ s) : entropy p ≤ Real.logb 2 s.card := by
-  classical
   let := Fintype.ofFinite α
-  obtain ⟨a, ha⟩ := p.support_nonempty
-  have hs : s.Nonempty := ⟨a, h ha⟩
-  refine (entropy_le_sum_mul_surprisal (q := uniformOfFinset s hs)
-    fun b hb => (mem_support_uniformOfFinset_iff hs b).mpr (h hb)).trans_eq ?_
-  have hterm (b : α) : (p b).toReal * surprisal (uniformOfFinset s hs) b =
-      (p b).toReal * Real.logb 2 s.card := by
-    by_cases hb : p b = 0
-    · simp [hb]
-    · simp [surprisal, Finset.mem_coe.mp (h hb), Real.logb_inv]
-  simp only [hterm, ← Finset.sum_mul, sum_toReal, one_mul]
+  have hs : s.Nonempty := ⟨_, h p.support_nonempty.choose_spec⟩
+  exact (entropy_le_sum_mul_surprisal fun b hb =>
+    (mem_support_uniformOfFinset_iff hs b).2 (h hb)).trans_eq
+    (sum_surprisal_uniformOfFinset p hs h)
 
 /-- Entropy is the logarithm of the alphabet size minus the divergence from the uniform
 distribution, converted to bits. -/
@@ -286,21 +244,10 @@ theorem entropy_eq_logb_card_sub_klDiv [Nonempty α] [MeasurableSpace α]
     [MeasurableSingletonClass α] (p : PMF α) :
     entropy p = Real.logb 2 (Fintype.card α) -
       (klDiv p.toMeasure (PMF.uniformOfFintype α).toMeasure).toReal / Real.log 2 := by
-  rw [toReal_klDiv_toMeasure fun _ _ => by simp [PMF.mem_support_iff], entropy_eq_sum_surprisal]
-  have hcard : (0 : ℝ) < Fintype.card α := mod_cast Fintype.card_pos
-  have hterm (a : α) : (p a).toReal * Real.log ((p a).toReal /
-      ((PMF.uniformOfFintype α) a).toReal) / Real.log 2 =
-        (p a).toReal * Real.logb 2 (Fintype.card α) - (p a).toReal * surprisal p a := by
-    by_cases hp : p a = 0
-    · simp [hp]
-    have hp' : (p a).toReal ≠ 0 := by ennreal_to_real using hp
-    simp only [PMF.uniformOfFintype_apply]
-    ennreal_to_real
-    simp only [div_inv_eq_mul, surprisal, Real.logb, Real.log_mul hp' hcard.ne']
-    ring
-  simp only [Finset.sum_div, hterm, Finset.sum_sub_distrib, ← Finset.sum_mul, sum_toReal,
-    one_mul]
-  ring
+  rw [toReal_klDiv_toMeasure fun _ _ => by simp [PMF.mem_support_iff],
+    sum_mul_log_div_div_log_two fun _ _ => by simp [PMF.mem_support_iff]]
+  simp only [surprisal, PMF.uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast,
+    Real.logb_inv, neg_neg, ← Finset.sum_mul, sum_toReal, one_mul, sub_sub_cancel]
 
 end Gibbs
 
@@ -311,12 +258,10 @@ section MutualInformation
 /-- A joint law is supported where the product of its marginals is. -/
 theorem support_subset_bind_map_prodMk (joint : PMF (α × β)) :
     joint.support ⊆
-      ((joint.map Prod.fst).bind fun a => (joint.map Prod.snd).map (a, ·)).support := by
-  intro pair hpair
-  rw [PMF.mem_support_iff, bind_map_prodMk_apply]
-  exact mul_ne_zero
-    (ne_of_gt (lt_of_lt_of_le (pos_iff_ne_zero.mpr hpair) (le_map_apply joint _ pair)))
-    (ne_of_gt (lt_of_lt_of_le (pos_iff_ne_zero.mpr hpair) (le_map_apply joint _ pair)))
+      ((joint.map Prod.fst).bind fun a => (joint.map Prod.snd).map (a, ·)).support :=
+  fun pair hpair => (PMF.mem_support_iff ..).2 <| bind_map_prodMk_apply .. ▸ mul_ne_zero
+    ((PMF.mem_support_map_iff ..).2 ⟨pair, hpair, rfl⟩)
+    ((PMF.mem_support_map_iff ..).2 ⟨pair, hpair, rfl⟩)
 
 /-- **Mutual information** `I(X; Y) = H(X) + H(Y) - H(X, Y)`, in bits, is the divergence of
 the joint law from the product of its marginals. -/
@@ -327,31 +272,17 @@ theorem entropy_map_fst_add_entropy_map_snd_sub_entropy [Finite α] [Finite β]
       (klDiv joint.toMeasure
         ((joint.map Prod.fst).toMeasure.prod (joint.map Prod.snd).toMeasure)).toReal /
           Real.log 2 := by
-  let := Fintype.ofFinite α
-  let := Fintype.ofFinite β
-  rw [← toMeasure_bind_pair, toReal_klDiv_toMeasure (support_subset_bind_map_prodMk joint)]
-  have hterm (pair : α × β) : (joint pair).toReal * Real.log ((joint pair).toReal /
-      (((joint.map Prod.fst).bind fun a => (joint.map Prod.snd).map (a, ·)) pair).toReal) =
-        -Real.negMulLog (joint pair).toReal -
-          (joint pair).toReal * Real.log ((joint.map Prod.fst) pair.1).toReal -
-            (joint pair).toReal * Real.log ((joint.map Prod.snd) pair.2).toReal := by
-    by_cases hp : joint pair = 0
-    · simp [hp]
-    have hp' : (joint pair).toReal ≠ 0 := by ennreal_to_real using hp
-    have h1 : ((joint.map Prod.fst) pair.1).toReal ≠ 0 := by
-      ennreal_to_real using
-        ne_of_gt (lt_of_lt_of_le (pos_iff_ne_zero.mpr hp) (le_map_apply joint Prod.fst pair))
-    have h2 : ((joint.map Prod.snd) pair.2).toReal ≠ 0 := by
-      ennreal_to_real using
-        ne_of_gt (lt_of_lt_of_le (pos_iff_ne_zero.mpr hp) (le_map_apply joint Prod.snd pair))
-    rw [bind_map_prodMk_apply]
-    ennreal_to_real
-    rw [Real.log_div hp' (mul_ne_zero h1 h2), Real.log_mul h1 h2, Real.negMulLog]
-    ring
-  simp only [hterm, Finset.sum_sub_distrib]
-  rw [← sum_map_mul joint Prod.fst (fun a => Real.log ((joint.map Prod.fst) a).toReal),
-    ← sum_map_mul joint Prod.snd (fun b => Real.log ((joint.map Prod.snd) b).toReal)]
-  simp only [entropy_eq_sum, Real.negMulLog, neg_mul, Finset.sum_neg_distrib]
+  rcases And.intro (nonempty_fintype α) (nonempty_fintype β) with ⟨⟨_⟩, ⟨_⟩⟩
+  rw [← toMeasure_bind_pair, toReal_klDiv_toMeasure (support_subset_bind_map_prodMk joint),
+    sum_mul_log_div_div_log_two (support_subset_bind_map_prodMk joint),
+    entropy_map_eq_sum, entropy_map_eq_sum, ← Finset.sum_add_distrib]
+  refine congrArg (· - entropy joint) (Finset.sum_congr rfl fun pair _ =>
+    (eq_or_ne (joint pair) 0).elim (fun hp => by simp [hp]) fun hp => ?_)
+  obtain ⟨h1, h2⟩ := mul_ne_zero_iff.1 (bind_map_prodMk_apply .. ▸
+    (PMF.mem_support_iff ..).1 (support_subset_bind_map_prodMk joint hp))
+  simp only [surprisal, bind_map_prodMk_apply, ENNReal.toReal_mul, Real.logb_mul
+    (ENNReal.toReal_ne_zero.2 ⟨h1, PMF.apply_ne_top _ _⟩)
+    (ENNReal.toReal_ne_zero.2 ⟨h2, PMF.apply_ne_top _ _⟩)]
   ring
 
 variable [Finite α] [Finite β]
@@ -360,17 +291,15 @@ variable [Finite α] [Finite β]
 at most its unconditional entropy. -/
 theorem conditionalEntropy_le_entropy_map_snd (joint : PMF (α × β)) :
     conditionalEntropy joint ≤ entropy (joint.map Prod.snd) := by
-  have hm : joint.map (fun pair => ((), pair.2)) = (joint.map Prod.snd).map ((), ·) := by
-    rw [PMF.map_comp]; rfl
-  simpa only [hm, conditionalEntropy_map_const] using
-    conditionalEntropy_map_fst_ge joint (fun _ => ())
+  simpa only [show joint.map (fun pair => ((), pair.2)) = (joint.map Prod.snd).map ((), ·) from
+      (PMF.map_comp ..).symm, conditionalEntropy_map_const] using
+    conditionalEntropy_map_fst_ge joint fun _ => ()
 
 /-- **Subadditivity of entropy**: the joint entropy is at most the sum of the marginal
 entropies ([CoverThomas2006], Theorem 2.6.6 for two variables). -/
 theorem entropy_le_entropy_map_fst_add_entropy_map_snd (joint : PMF (α × β)) :
-    entropy joint ≤ entropy (joint.map Prod.fst) + entropy (joint.map Prod.snd) := by
-  have h := conditionalEntropy_le_entropy_map_snd joint
-  rw [conditionalEntropy] at h; linarith
+    entropy joint ≤ entropy (joint.map Prod.fst) + entropy (joint.map Prod.snd) :=
+  sub_le_iff_le_add'.1 (conditionalEntropy_le_entropy_map_snd joint)
 
 /-- Subadditivity of entropy is an equality exactly for independent pairs, whose joint law is
 the product of its marginals. -/
@@ -379,13 +308,11 @@ theorem entropy_eq_entropy_map_fst_add_entropy_map_snd_iff (joint : PMF (α × �
       joint = (joint.map Prod.fst).bind fun a => (joint.map Prod.snd).map (a, ·) := by
   let : MeasurableSpace α := ⊤
   let : MeasurableSpace β := ⊤
-  have h := entropy_map_fst_add_entropy_map_snd_sub_entropy joint
-  rw [← toMeasure_bind_pair] at h
-  rw [eq_comm, ← sub_eq_zero, h, div_eq_zero_iff,
-    or_iff_left (Real.log_pos (by norm_num)).ne', ENNReal.toReal_eq_zero_iff,
-    or_iff_left (klDiv_toMeasure_ne_top_iff.mpr (support_subset_bind_map_prodMk joint)),
-    klDiv_eq_zero_iff]
-  exact PMF.toMeasure_injective.eq_iff
+  rw [eq_comm, ← sub_eq_zero, entropy_map_fst_add_entropy_map_snd_sub_entropy,
+    ← toMeasure_bind_pair, div_eq_zero_iff, or_iff_left (Real.log_pos one_lt_two).ne',
+    ENNReal.toReal_eq_zero_iff,
+    or_iff_left (klDiv_toMeasure_ne_top_iff.2 (support_subset_bind_map_prodMk joint)),
+    klDiv_eq_zero_iff, PMF.toMeasure_injective.eq_iff]
 
 end MutualInformation
 
@@ -399,9 +326,8 @@ variable [Fintype α]
 is at most the Kullback–Leibler divergence, in nats. -/
 theorem ofReal_two_mul_dist_sq_le_klDiv [MeasurableSpace α] [MeasurableSingletonClass α]
     (p q : PMF α) : ENNReal.ofReal (2 * dist p q ^ 2) ≤ klDiv p.toMeasure q.toMeasure := by
-  have hsq : 2 * (tvDist p.toMeasure q.toMeasure / 2) ^ 2 =
-      tvDist p.toMeasure q.toMeasure ^ 2 / 2 := by ring
-  rw [dist_eq_tvDist_toMeasure_div_two, hsq]
+  rw [dist_eq_tvDist_toMeasure_div_two, show 2 * (tvDist p.toMeasure q.toMeasure / 2) ^ 2 =
+    tvDist p.toMeasure q.toMeasure ^ 2 / 2 by ring]
   exact ofReal_tvDist_sq_div_two_le_klDiv p.toMeasure q.toMeasure
 
 /-- **Pinsker's inequality** with a finite-sum divergence. -/
@@ -434,54 +360,25 @@ theorem kl_change_of_measure_lower [Fintype α] (Q P : PMF α)
       ∑ a ∈ E, (P a).toReal := by
   classical
   let _ : MeasurableSpace α := ⊤
-  have _ : MeasurableSingletonClass α := ⟨fun _ => trivial⟩
-  set KL := ∑ a, (Q a).toReal * Real.log ((Q a).toReal / (P a).toReal)
-  set qE := ∑ a ∈ E, (Q a).toReal
   set pE := ∑ a ∈ E, (P a).toReal
-  have hpE_le : pE ≤ 1 :=
-    (Finset.sum_le_univ_sum_of_nonneg (f := fun a => (P a).toReal)
-      fun _ => ENNReal.toReal_nonneg).trans_eq (sum_toReal P)
-  have hpE_pos : 0 < pE := by
-    by_contra! h0
-    have hp0 : ∀ a ∈ E, (P a).toReal = 0 :=
-      (Finset.sum_eq_zero_iff_of_nonneg fun _ _ => ENNReal.toReal_nonneg).mp
-        (le_antisymm h0 (Finset.sum_nonneg fun _ _ => ENNReal.toReal_nonneg))
-    have hq0 : qE = 0 := Finset.sum_eq_zero fun a ha => by
-      have haP : P a = 0 := ((ENNReal.toReal_eq_zero_iff _).mp (hp0 a ha)).resolve_right
-        (P.apply_ne_top a)
-      have haQ : Q a = 0 := by_contra fun hne =>
-        (PMF.apply_eq_zero_iff P a).mp haP (hsupp ((PMF.mem_support_iff Q a).mpr hne))
-      simp only [haQ, ENNReal.toReal_zero]
-    linarith
-  let f : α → ℝ := fun a => if a ∈ E then -Real.log pE else 0
-  have hcm := integral_le_toReal_klDiv_add_log_integral_exp
-    (klDiv_toMeasure_ne_top_iff.mpr hsupp) (Integrable.of_finite (μ := Q.toMeasure) (f := f))
-    (Integrable.of_finite (μ := P.toMeasure))
-  rw [toReal_klDiv_toMeasure hsupp, PMF.integral_eq_sum, PMF.integral_eq_sum] at hcm
-  have hfQ : (∑ a, (Q a).toReal • f a) = qE * (-Real.log pE) := by
-    simp only [smul_eq_mul, f, mul_ite, mul_zero, Finset.sum_ite_mem, Finset.univ_inter,
-      ← Finset.sum_mul, qE]
-  have hfP : (∑ a, (P a).toReal • Real.exp (f a)) = 2 - pE := by
-    have hpt (a : α) : (P a).toReal • Real.exp (f a) =
-        (P a).toReal + if a ∈ E then (P a).toReal * (pE⁻¹ - 1) else 0 := by
-      by_cases ha : a ∈ E
-      · simp only [smul_eq_mul, f, ha, ↓reduceIte, Real.exp_neg, Real.exp_log hpE_pos]
-        ring
-      · simp only [smul_eq_mul, f, ha, ↓reduceIte, Real.exp_zero, mul_one, add_zero]
-    simp_rw [hpt, Finset.sum_add_distrib, sum_toReal, Finset.sum_ite_mem, Finset.univ_inter,
-      ← Finset.sum_mul]
-    change 1 + pE * (pE⁻¹ - 1) = 2 - pE
-    rw [mul_sub, mul_one, mul_inv_cancel₀ hpE_pos.ne']
-    ring
-  rw [hfQ, hfP] at hcm
-  have hlog2 : Real.log (2 - pE) ≤ Real.log 2 := Real.log_le_log (by linarith) (by linarith)
-  have hc_le : c * (-Real.log pE) ≤ KL + Real.log 2 :=
-    (mul_le_mul_of_nonneg_right hQE (neg_nonneg.mpr (Real.log_nonpos hpE_pos.le hpE_le))).trans
-      (by linarith)
-  have hlog_lb : -(KL + Real.log 2) / c ≤ Real.log pE := by
-    rw [div_le_iff₀ hc]
-    linarith
-  exact (Real.exp_le_exp.mpr hlog_lb).trans_eq (Real.exp_log hpE_pos)
+  obtain ⟨a₀, ha₀E, ha₀Q⟩ := Finset.exists_ne_zero_of_sum_ne_zero (hc.trans_le hQE).ne'
+  have hpE_pos : 0 < pE := lt_of_lt_of_le
+    (ENNReal.toReal_pos (hsupp (ENNReal.toReal_ne_zero.1 ha₀Q).1) (P.apply_ne_top a₀))
+    (Finset.single_le_sum (fun _ _ => ENNReal.toReal_nonneg) ha₀E)
+  have hcomp := Finset.sum_filter_add_sum_filter_not Finset.univ (· ∈ E) fun a => (P a).toReal
+  simp only [Finset.filter_mem_eq_inter, Finset.univ_inter, sum_toReal] at hcomp
+  have hcm := integral_le_toReal_klDiv_add_log_integral_exp (klDiv_toMeasure_ne_top_iff.2 hsupp)
+    (Integrable.of_finite (μ := Q.toMeasure) (f := fun a => if a ∈ E then -Real.log pE else 0))
+    Integrable.of_finite
+  simp only [toReal_klDiv_toMeasure hsupp, PMF.integral_eq_sum, smul_eq_mul, mul_ite, mul_zero,
+    apply_ite Real.exp, Real.exp_neg, Real.exp_log hpE_pos, Real.exp_zero, mul_one, Finset.sum_ite,
+    Finset.filter_mem_eq_inter, Finset.univ_inter, ← Finset.sum_mul, Finset.sum_const_zero,
+    add_zero, show (∑ a ∈ E, (P a).toReal) * pE⁻¹ = 1 from mul_inv_cancel₀ hpE_pos.ne'] at hcm
+  set rem := ∑ a ∈ Finset.univ.filter (· ∉ E), (P a).toReal
+  have hrem : 0 ≤ rem := Finset.sum_nonneg fun _ _ => ENNReal.toReal_nonneg
+  have hlog2 : Real.log (1 + rem) ≤ Real.log 2 := Real.log_le_log (by linarith) (by linarith)
+  rw [← Real.exp_log hpE_pos, Real.exp_le_exp, div_le_iff₀ hc]
+  nlinarith [Real.log_nonpos hpE_pos.le (show pE ≤ 1 by linarith)]
 
 end ChangeOfMeasure
 

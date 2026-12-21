@@ -94,12 +94,13 @@ private theorem toReal_inv_card :
   rw [ENNReal.toReal_inv, ENNReal.toReal_natCast]
 
 /-- The bound `1 / |Output|` of a universal family is finite. -/
-private theorem inv_card_ne_top [Nonempty Output] : (Fintype.card Output : ℝ≥0∞)⁻¹ ≠ ⊤ :=
-  ENNReal.inv_ne_top.mpr (by exact_mod_cast Fintype.card_ne_zero)
+private theorem inv_card_ne_top (h : Nonempty Output := by infer_instance) :
+    (Fintype.card Output : ℝ≥0∞)⁻¹ ≠ ⊤ :=
+  ENNReal.inv_ne_top.mpr (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)
 
 omit [Fintype Seed] [Finite Input] [Fintype Output] in
 /-- A hash family with seeds and an input has outputs. -/
-private theorem nonempty_output {seed : PMF Seed} (hash : Seed → Input → Output)
+private theorem nonempty_output (seed : PMF Seed) (hash : Seed → Input → Output)
     (x : Input) : Nonempty Output :=
   ⟨hash seed.support_nonempty.some x⟩
 
@@ -111,9 +112,8 @@ theorem IsTwoUniversal.sum_ite_le {seed : PMF Seed} {hash : Seed → Input → O
     (hhash : IsTwoUniversal seed hash) {x y : Input} (hxy : x ≠ y) :
     (∑ s, if hash s x = hash s y then (seed s).toReal else 0) ≤
       (Fintype.card Output : ℝ)⁻¹ := by
-  have := nonempty_output hash x (seed := seed)
-  rw [← toReal_inv_card]
-  exact hhash.sum_ite_toReal_le inv_card_ne_top hxy
+  simpa only [toReal_inv_card] using
+    hhash.sum_ite_toReal_le (inv_card_ne_top (nonempty_output seed hash x)) hxy
 
 omit [Finite Input] in
 open Classical in
@@ -122,12 +122,11 @@ on every pair of distinct inputs. -/
 theorem isTwoUniversal_iff_sum_ite_le {seed : PMF Seed} {hash : Seed → Input → Output} :
     IsTwoUniversal seed hash ↔
       ∀ x y, x ≠ y → (∑ s, if hash s x = hash s y then (seed s).toReal else 0) ≤
-        (Fintype.card Output : ℝ)⁻¹ := by
-  refine ⟨fun hhash x y hxy => hhash.sum_ite_le hxy, fun hhash x y hxy => ?_⟩
-  have := nonempty_output hash x (seed := seed)
-  have h := IsUniversalHash.of_sum_ite_toReal_le (seed := seed) (hash := hash) hhash x y hxy
-  rwa [ENNReal.ofReal_inv_of_pos (by exact_mod_cast Fintype.card_pos),
-    ENNReal.ofReal_natCast] at h
+        (Fintype.card Output : ℝ)⁻¹ :=
+  ⟨fun h _ _ => h.sum_ite_le, fun h x y hxy => by
+    simpa only [← toReal_inv_card,
+      ENNReal.ofReal_toReal (inv_card_ne_top (nonempty_output seed hash x))] using
+      IsUniversalHash.of_sum_ite_toReal_le h x y hxy⟩
 
 omit [Finite Input] in
 open Classical in
@@ -138,8 +137,7 @@ theorem isTwoUniversal_uniformOfFintype_iff [Nonempty Seed] {hash : Seed → Inp
       ∀ x y, x ≠ y → (𝔼 s, if hash s x = hash s y then (1 : ℝ) else 0) ≤
         (Fintype.card Output : ℝ)⁻¹ := by
   simp only [isTwoUniversal_iff_sum_ite_le, Fintype.expect_eq_sum_div_card, Finset.sum_div,
-    ite_div, one_div, zero_div, PMF.uniformOfFintype_apply, ENNReal.toReal_inv,
-    ENNReal.toReal_natCast]
+    ite_div, one_div, zero_div, PMF.uniformOfFintype_apply, toReal_inv_card]
 
 omit [Finite Input] in
 /-- Under the uniform seed distribution, two-universality bounds the uniform expectation of the
@@ -167,9 +165,8 @@ omit [Finite Input] in
 /-- Applying a shared public hash seed cannot increase distance between source distributions. -/
 theorem dist_seededHash_le [Fintype Input] (seed : PMF Seed) (p q : PMF Input)
     (hash : Seed → Input → Output) :
-    dist (seededHash seed p hash) (seededHash seed q hash) ≤ dist p q := by
-  rw [seededHash_eq_bind, seededHash_eq_bind]
-  exact dist_bind_le p q _
+    dist (seededHash seed p hash) (seededHash seed q hash) ≤ dist p q :=
+  seededHash_eq_bind seed p hash ▸ seededHash_eq_bind seed q hash ▸ dist_bind_le p q _
 
 omit [Fintype Seed] [Finite Input] in
 /-- An empty digest is already uniform. This exact case avoids charging an extraction error
@@ -177,10 +174,9 @@ when the source has too little entropy to supply even one prefix bit. -/
 theorem seededHash_eq_uniform_of_subsingleton [Subsingleton Output] [Nonempty Output]
     (seed : PMF Seed) (source : PMF Input) (hash : Seed → Input → Output) :
     seededHash seed source hash =
-      seed.bind (fun s => (PMF.uniformOfFintype Output).map (s, ·)) := by
-  apply PMF.map_injective (f := Prod.fst)
-    (fun _ _ h => Prod.ext h (Subsingleton.elim _ _))
-  simp [seededHash, Function.comp_def, PMF.map, PMF.bind_const]
+      seed.bind (fun s => (PMF.uniformOfFintype Output).map (s, ·)) :=
+  PMF.map_injective (f := Prod.fst) (fun _ _ h => Prod.ext h (Subsingleton.elim _ _)) <| by
+    simp [seededHash, Function.comp_def, PMF.map, PMF.bind_const]
 
 omit [Finite Input] [Fintype Output] in
 open Classical in
@@ -190,22 +186,17 @@ theorem IsUniversalHash.collision_with_set_le {seed : PMF Seed} {hash : Seed →
     {ε : ℝ≥0∞} (hhash : IsUniversalHash seed hash ε) (hε : ε ≠ ⊤) (candidates : Finset Input)
     (x : Input) :
     (∑ s, if ∃ y ∈ candidates, y ≠ x ∧ hash s y = hash s x then (seed s).toReal else 0) ≤
-      (candidates.erase x).card * ε.toReal := by
+      (candidates.erase x).card * ε.toReal :=
   calc
-    _ ≤ ∑ s, ∑ y ∈ candidates.erase x,
-        if hash s y = hash s x then (seed s).toReal else 0 :=
-      Finset.sum_le_sum fun s _ => by
+    _ ≤ ∑ y ∈ candidates.erase x, ∑ s, if hash s y = hash s x then (seed s).toReal else 0 :=
+      Finset.sum_comm.ge.trans' <| Finset.sum_le_sum fun s _ => by
         split_ifs with h
         · obtain ⟨y, hy, hyx, heq⟩ := h
-          simpa only [heq, ite_true] using Finset.single_le_sum
-            (f := fun y => if hash s y = hash s x then (seed s).toReal else 0)
-            (fun _ _ => by positivity) (Finset.mem_erase.mpr ⟨hyx, hy⟩)
+          exact (Finset.single_le_sum (fun _ _ => by positivity)
+            (Finset.mem_erase.mpr ⟨hyx, hy⟩)).trans' (by simp [heq])
         · exact Finset.sum_nonneg fun _ _ => by positivity
-    _ = ∑ y ∈ candidates.erase x, ∑ s,
-        if hash s y = hash s x then (seed s).toReal else 0 := Finset.sum_comm
-    _ ≤ ∑ _y ∈ candidates.erase x, ε.toReal :=
-      Finset.sum_le_sum fun y hy => hhash.sum_ite_toReal_le hε (Finset.mem_erase.mp hy).1
-    _ = _ := by rw [Finset.sum_const, nsmul_eq_mul]
+    _ ≤ _ := by
+      simpa using Finset.sum_le_sum fun _ h => hhash.sum_ite_toReal_le hε (Finset.mem_erase.mp h).1
 
 omit [Finite Input] in
 open Classical in
@@ -217,9 +208,8 @@ theorem IsTwoUniversal.collision_with_set_le {seed : PMF Seed}
     (candidates : Finset Input) (x : Input) :
     (∑ s, if ∃ y ∈ candidates, y ≠ x ∧ hash s y = hash s x then (seed s).toReal else 0) ≤
       ((candidates.erase x).card : ℝ) / Fintype.card Output := by
-  have := nonempty_output hash x (seed := seed)
-  rw [div_eq_mul_inv, ← toReal_inv_card]
-  exact IsUniversalHash.collision_with_set_le hhash inv_card_ne_top candidates x
+  simpa only [div_eq_mul_inv, ← toReal_inv_card] using
+    IsUniversalHash.collision_with_set_le hhash (inv_card_ne_top (nonempty_output seed hash x)) _ x
 
 omit [Finite Input] [Fintype Output] in
 /-- Swapping the seed average and the pairwise collision sum rewrites the average collision
@@ -244,20 +234,14 @@ theorem IsUniversalHash.collisionProbability_le {seed : PMF Seed} {hash : Seed �
       collisionProbability source + ε.toReal := by
   classical
   let := Fintype.ofFinite Input
-  calc
-    _ = ∑ x, ∑ y, (source x).toReal * (source y).toReal *
-        (∑ s, if hash s x = hash s y then (seed s).toReal else 0) :=
-      sum_mul_collisionProbability_map seed source hash
-    _ ≤ ∑ x, ∑ y, (source x).toReal * (source y).toReal *
-        ((if x = y then (1 : ℝ) else 0) + ε.toReal) := by
-      gcongr with x _ y _
-      by_cases hxy : x = y
-      · subst y
-        simp [sum_toReal, ENNReal.toReal_nonneg]
-      · simpa [hxy] using hhash.sum_ite_toReal_le hε hxy
-    _ = collisionProbability source + ε.toReal := by
-      simp [mul_add, Finset.sum_add_distrib, mul_ite, ← Finset.sum_mul, ← Finset.mul_sum,
-        sum_toReal, collisionProbability_eq_sum, sq]
+  rw [sum_mul_collisionProbability_map seed source hash]
+  refine (Finset.sum_le_sum fun x _ => Finset.sum_le_sum fun y _ => mul_le_mul_of_nonneg_left
+    (if hxy : x = y then by simp [hxy, sum_toReal, ENNReal.toReal_nonneg]
+      else by simpa [hxy] using hhash.sum_ite_toReal_le hε hxy :
+        (∑ s, if hash s x = hash s y then (seed s).toReal else 0) ≤
+          (if x = y then 1 else 0) + ε.toReal) (by positivity)).trans_eq ?_
+  simp [mul_add, Finset.sum_add_distrib, mul_ite, ← Finset.sum_mul, ← Finset.mul_sum,
+    sum_toReal, collisionProbability_eq_sum, sq]
 
 /-- A universal family bounds the average collision probability of the hashed source by the
 collision probability of the source plus `1 / |Output|`. -/
@@ -265,9 +249,8 @@ theorem IsTwoUniversal.collisionProbability_le {seed : PMF Seed}
     {hash : Seed → Input → Output} (hhash : IsTwoUniversal seed hash) (source : PMF Input) :
     ∑ s, (seed s).toReal * collisionProbability (source.map (hash s)) ≤
       collisionProbability source + (Fintype.card Output : ℝ)⁻¹ := by
-  have := nonempty_output hash source.support_nonempty.some (seed := seed)
-  rw [← toReal_inv_card]
-  exact IsUniversalHash.collisionProbability_le hhash inv_card_ne_top source
+  simpa only [toReal_inv_card] using IsUniversalHash.collisionProbability_le hhash
+    (inv_card_ne_top (nonempty_output seed hash source.support_nonempty.some)) source
 
 omit [Finite Input] in
 /-- **Average-collision `L₂`-to-`L₁` bound for any seeded hash**: the squared distance between
@@ -279,24 +262,13 @@ theorem four_mul_dist_seededHash_uniform_sq_le [Nonempty Output] (seed : PMF See
         (seed.bind (fun s => (PMF.uniformOfFintype Output).map (s, ·))) ^ 2 ≤
       Fintype.card Output *
         (∑ s, (seed s).toReal * collisionProbability (source.map (hash s))) - 1 := by
-  calc 4 * dist (seededHash seed source hash)
-        (seed.bind (fun s => (PMF.uniformOfFintype Output).map (s, ·))) ^ 2
-      ≤ 4 * ∑ s, (seed s).toReal *
-          dist (source.map (hash s)) (PMF.uniformOfFintype Output) ^ 2 := by
-        simpa only [seededHash, PMF.map_comp, Function.comp_def] using
-          mul_le_mul_of_nonneg_left (dist_bind_pair_sq_le seed (fun s => source.map (hash s))
-            fun _ => PMF.uniformOfFintype Output) (by norm_num)
-    _ = ∑ s, (seed s).toReal *
-        (4 * dist (source.map (hash s)) (PMF.uniformOfFintype Output) ^ 2) := by
-        simp only [Finset.mul_sum, mul_left_comm]
-    _ ≤ ∑ s, (seed s).toReal *
-        (Fintype.card Output * collisionProbability (source.map (hash s)) - 1) := by
-        gcongr with s _
-        exact dist_uniform_sq_le _
-    _ = Fintype.card Output *
-        (∑ s, (seed s).toReal * collisionProbability (source.map (hash s))) - 1 := by
-        simp only [mul_sub, mul_one, Finset.sum_sub_distrib, sum_toReal,
-          Finset.mul_sum, mul_left_comm]
+  rw [show seededHash seed source hash = seed.bind (fun s => (source.map (hash s)).map (s, ·)) by
+    simp only [seededHash, PMF.map_comp, Function.comp_def]]
+  refine (mul_le_mul_of_nonneg_left (dist_bind_pair_sq_le _ _ _) (by norm_num)).trans ?_
+  simp only [Finset.mul_sum, mul_left_comm (4 : ℝ)]
+  refine (Finset.sum_le_sum fun _ _ =>
+    mul_le_mul_of_nonneg_left (dist_uniform_sq_le _) ENNReal.toReal_nonneg).trans_eq ?_
+  simp only [mul_sub, mul_one, Finset.sum_sub_distrib, sum_toReal, mul_left_comm]
 
 /-- **Leftover hash lemma** for `ε`-universal families, in squared form: the seed stays public,
 and independent uniform bits replace the digest, at squared distance at most
@@ -311,6 +283,9 @@ theorem IsUniversalHash.leftover_hash_sq [Nonempty Output] {seed : PMF Seed}
     gcongr
     exact hhash.collisionProbability_le hε source
 
+private theorem le_sqrt_div_two {x y : ℝ} (h : 4 * x ^ 2 ≤ y) : x ≤ Real.sqrt y / 2 :=
+  (le_div_iff₀ two_pos).mpr (Real.le_sqrt_of_sq_le (by nlinarith))
+
 /-- **Leftover hash lemma** for `ε`-universal families: the seed stays public, and independent
 uniform bits replace the digest, with error at most `√(|Output| (CP + ε) - 1) / 2`. -/
 theorem IsUniversalHash.leftover_hash [Nonempty Output] {seed : PMF Seed}
@@ -318,10 +293,8 @@ theorem IsUniversalHash.leftover_hash [Nonempty Output] {seed : PMF Seed}
     (source : PMF Input) :
     dist (seededHash seed source hash)
         (seed.bind (fun s => (PMF.uniformOfFintype Output).map (s, ·))) ≤
-      Real.sqrt (Fintype.card Output * (collisionProbability source + ε.toReal) - 1) / 2 := by
-  apply (le_div_iff₀ (by norm_num : (0 : ℝ) < 2)).mpr
-  apply Real.le_sqrt_of_sq_le
-  nlinarith [hhash.leftover_hash_sq hε source]
+      Real.sqrt (Fintype.card Output * (collisionProbability source + ε.toReal) - 1) / 2 :=
+  le_sqrt_div_two (hhash.leftover_hash_sq hε source)
 
 /-- The strong leftover hash lemma for universal families, in squared form without logarithms or
 square roots. -/
@@ -330,9 +303,9 @@ theorem IsTwoUniversal.leftover_hash_sq [Nonempty Output] {seed : PMF Seed}
     4 * dist (seededHash seed source hash)
         (seed.bind (fun s => (PMF.uniformOfFintype Output).map (s, ·))) ^ 2 ≤
       Fintype.card Output * collisionProbability source := by
-  have hcard : (Fintype.card Output : ℝ) ≠ 0 := by exact_mod_cast Fintype.card_ne_zero
-  have h := IsUniversalHash.leftover_hash_sq hhash inv_card_ne_top source
-  rwa [toReal_inv_card, mul_add, mul_inv_cancel₀ hcard, add_sub_cancel_right] at h
+  simpa [toReal_inv_card, mul_add,
+    mul_inv_cancel₀ (by exact_mod_cast Fintype.card_ne_zero : (Fintype.card Output : ℝ) ≠ 0)] using
+    IsUniversalHash.leftover_hash_sq hhash inv_card_ne_top source
 
 /-- The strong leftover hash lemma: the seed stays public and independent uniform bits replace
 the hash value, with error at most half the square root of output size times source collision. -/
@@ -340,10 +313,8 @@ theorem IsTwoUniversal.leftover_hash [Nonempty Output] {seed : PMF Seed}
     {hash : Seed → Input → Output} (hhash : IsTwoUniversal seed hash) (source : PMF Input) :
     dist (seededHash seed source hash)
         (seed.bind (fun s => (PMF.uniformOfFintype Output).map (s, ·))) ≤
-      Real.sqrt (Fintype.card Output * collisionProbability source) / 2 := by
-  apply (le_div_iff₀ (by norm_num : (0 : ℝ) < 2)).mpr
-  apply Real.le_sqrt_of_sq_le
-  nlinarith [hhash.leftover_hash_sq source]
+      Real.sqrt (Fintype.card Output * collisionProbability source) / 2 :=
+  le_sqrt_div_two (hhash.leftover_hash_sq source)
 
 /-- A pointwise probability bound is sufficient for the leftover hash lemma. This is the
 min-entropy form: use `mass = 2⁻ᵏ` for a source with at least `k` bits of min-entropy. -/
@@ -353,9 +324,8 @@ theorem IsTwoUniversal.leftover_hash_of_mass_le [Nonempty Output] {seed : PMF Se
     dist (seededHash seed source hash)
         (seed.bind (fun s => (PMF.uniformOfFintype Output).map (s, ·))) ≤
       Real.sqrt (Fintype.card Output * mass) / 2 := by
-  exact (hhash.leftover_hash source).trans (div_le_div_of_nonneg_right
-    (Real.sqrt_le_sqrt (mul_le_mul_of_nonneg_left
-      (collisionProbability_le_of_mass_le source hmass) (Nat.cast_nonneg _))) (by norm_num))
+  have := collisionProbability_le_of_mass_le source hmass
+  exact (hhash.leftover_hash source).trans (by gcongr)
 
 /-- Revealing side information costs the average collision probability of the conditional
 sources. The hash seed is sampled independently of both the side information and the source. -/
@@ -367,18 +337,10 @@ theorem IsTwoUniversal.leftover_hash_conditional_sq [Nonempty Output]
         (side.bind (fun info => (seed.bind
           (fun s => (PMF.uniformOfFintype Output).map (s, ·))).map (info, ·))) ^ 2 ≤
       Fintype.card Output * ∑ info, (side info).toReal * collisionProbability (source info) := by
-  calc
-    _ ≤ 4 * ∑ info, (side info).toReal * dist (seededHash seed (source info) hash)
-        (seed.bind (fun s => (PMF.uniformOfFintype Output).map (s, ·))) ^ 2 :=
-      mul_le_mul_of_nonneg_left (dist_bind_pair_sq_le _ _ _) (by norm_num)
-    _ = ∑ info, (side info).toReal * (4 * dist (seededHash seed (source info) hash)
-        (seed.bind (fun s => (PMF.uniformOfFintype Output).map (s, ·))) ^ 2) := by
-      simp only [Finset.mul_sum, mul_left_comm]
-    _ ≤ ∑ info, (side info).toReal *
-        (Fintype.card Output * collisionProbability (source info)) :=
-      Finset.sum_le_sum fun _ _ =>
-        mul_le_mul_of_nonneg_left (hhash.leftover_hash_sq _) ENNReal.toReal_nonneg
-    _ = _ := by simp only [Finset.mul_sum, mul_left_comm]
+  refine (mul_le_mul_of_nonneg_left (dist_bind_pair_sq_le _ _ _) (by norm_num)).trans ?_
+  simp only [Finset.mul_sum, mul_left_comm (4 : ℝ), mul_left_comm (Fintype.card Output : ℝ)]
+  exact Finset.sum_le_sum fun _ _ =>
+    mul_le_mul_of_nonneg_left (hhash.leftover_hash_sq _) ENNReal.toReal_nonneg
 
 /-- Conditional leftover hashing in its usual square-root form. -/
 theorem IsTwoUniversal.leftover_hash_conditional [Nonempty Output]
@@ -388,9 +350,7 @@ theorem IsTwoUniversal.leftover_hash_conditional [Nonempty Output]
         (side.bind (fun info => (seed.bind
           (fun s => (PMF.uniformOfFintype Output).map (s, ·))).map (info, ·))) ≤
       Real.sqrt (Fintype.card Output *
-        ∑ info, (side info).toReal * collisionProbability (source info)) / 2 := by
-  apply (le_div_iff₀ (by norm_num : (0 : ℝ) < 2)).mpr
-  apply Real.le_sqrt_of_sq_le
-  nlinarith [hhash.leftover_hash_conditional_sq side source]
+        ∑ info, (side info).toReal * collisionProbability (source info)) / 2 :=
+  le_sqrt_div_two (hhash.leftover_hash_conditional_sq side source)
 
 end Cslib.Probability

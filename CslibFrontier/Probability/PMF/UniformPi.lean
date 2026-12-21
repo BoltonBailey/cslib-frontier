@@ -61,28 +61,15 @@ theorem eval_uniformOfFintype_pi_eq_const {ι α : Type*} [Fintype ι] [Decidabl
     [Fintype α] [Nonempty α] [DecidableEq α] (r : ι) (v : α) :
     ((PMF.uniformOfFintype (ι → α)).bind fun f => PMF.pure (decide (v = f r))) true =
       (Fintype.card α : ℝ≥0∞)⁻¹ := by
-  let e : Unit ↪ ι := ⟨fun _ => r, fun _ _ _ => rfl⟩
-  have hmap : ((PMF.uniformOfFintype (ι → α)).map (fun f => f r)) = PMF.uniformOfFintype α := by
-    calc (PMF.uniformOfFintype (ι → α)).map (fun f => f r)
-        = ((PMF.uniformOfFintype (ι → α)).map (fun f u => f (e u))).map
-            (Equiv.funUnique Unit α) := by
-            rw [PMF.map_comp]; rfl
-      _ = (PMF.uniformOfFintype (Unit → α)).map (Equiv.funUnique Unit α) := by
-            rw [uniformOfFintype_pi_map_comp_embedding e]
-      _ = PMF.uniformOfFintype α := uniformOfFintype_map_equiv _
-  have heq : ((PMF.uniformOfFintype (ι → α)).bind fun f => PMF.pure (decide (v = f r))) =
-      ((PMF.uniformOfFintype α).bind fun x => PMF.pure (decide (v = x))) := by
-    rw [← hmap, PMF.bind_map]
-    rfl
-  rw [heq, uniformOfFintype_bind_decide_eq_apply_true]
+  simpa only [← PMF.uniformOfFintype_pi_map_eval (π := fun _ : ι => α) r, PMF.bind_map,
+    Function.comp_def] using uniformOfFintype_bind_decide_eq_apply_true v
 
 /-- Transport a `PMF.bind` over `PMF.uniformOfFintype α` through a uniform-preserving map `g`. -/
 theorem bind_uniformOfFintype_comp {α β γ : Type*} [Fintype α] [Nonempty α]
     [Fintype β] [Nonempty β] {g : α → β}
     (hg : (PMF.uniformOfFintype α).map g = PMF.uniformOfFintype β) (f : β → PMF γ) :
-    ((PMF.uniformOfFintype α).bind fun a => f (g a)) = (PMF.uniformOfFintype β).bind f := by
-  rw [← hg, PMF.bind_map]
-  rfl
+    ((PMF.uniformOfFintype α).bind fun a => f (g a)) = (PMF.uniformOfFintype β).bind f :=
+  hg ▸ (PMF.bind_map _ g f).symm
 
 /-- Transport a `PMF.bind` over `PMF.uniformOfFintype α` through a uniform-preserving map into a
 product `β × γ`, splitting the result into two independent uniform draws. -/
@@ -91,20 +78,16 @@ theorem bind_uniformOfFintype_comp_prod {α β γ δ : Type*} [Fintype α] [None
     (hg : (PMF.uniformOfFintype α).map g = PMF.uniformOfFintype (β × γ)) (f : β → γ → PMF δ) :
     ((PMF.uniformOfFintype α).bind fun a => f (g a).1 (g a).2) =
       (PMF.uniformOfFintype β).bind fun b => (PMF.uniformOfFintype γ).bind fun c => f b c := by
-  rw [bind_uniformOfFintype_comp hg (fun p => f p.1 p.2), ← PMF.uniformOfFintype_prod,
-    PMF.bind_bind]
-  refine congrArg _ (funext fun b => ?_)
-  rw [PMF.bind_map]
-  rfl
+  simp only [bind_uniformOfFintype_comp hg (fun p => f p.1 p.2), ← PMF.uniformOfFintype_prod,
+    PMF.bind_bind, PMF.bind_map, Function.comp_def]
 
 /-- Binding one coordinate `r` of a uniform random function `g : ι → α` agrees with binding a
 single uniform draw from `α`. -/
 theorem bind_uniformOfFintype_pi_eval {ι α β : Type*} [Fintype ι] [DecidableEq ι]
     [Fintype α] [Nonempty α] (r : ι) (f : α → PMF β) :
     ((PMF.uniformOfFintype (ι → α)).bind fun g => f (g r)) =
-      (PMF.uniformOfFintype α).bind f := by
-  rw [← PMF.uniformOfFintype_pi_map_eval (π := fun _ : ι => α) r, PMF.bind_map]
-  rfl
+      (PMF.uniformOfFintype α).bind f :=
+  bind_uniformOfFintype_comp (PMF.uniformOfFintype_pi_map_eval (π := fun _ : ι => α) r) f
 
 /-- Binding two distinct coordinates `r₀ ≠ r₁` of a uniform random function `g : ι → α` agrees
 with binding two independent uniform draws from `α`. -/
@@ -114,12 +97,9 @@ theorem bind_uniformOfFintype_pi_pair {ι α β : Type*} [Fintype ι] [Decidable
       (PMF.uniformOfFintype α).bind fun x₀ =>
         (PMF.uniformOfFintype α).bind fun x₁ => f x₀ x₁ := by
   let e : Bool ↪ ι := ⟨fun b => bif b then r₁ else r₀, fun b₁ b₂ h => by
-    cases b₁ <;> cases b₂ <;> first | rfl | exact absurd h hne | exact absurd h.symm hne⟩
-  have hmap : ((PMF.uniformOfFintype (ι → α)).bind fun g => f (g r₀) (g r₁)) =
-      (PMF.uniformOfFintype (Bool → α)).bind fun g => f (g false) (g true) := by
-    rw [← uniformOfFintype_pi_map_comp_embedding e, PMF.bind_map]
-    rfl
-  rw [hmap]
+    cases b₁ <;> cases b₂ <;> simp_all⟩
+  refine (bind_uniformOfFintype_comp (uniformOfFintype_pi_map_comp_embedding e)
+    fun g => f (g false) (g true)).trans ?_
   relabel_uniform (Equiv.boolArrowEquivProd α)
 
 /-- Testing whether two distinct coordinates `r₀ ≠ r₁` of a uniformly random function `f : ι → α`
@@ -147,22 +127,13 @@ theorem bind_uniformOfFintype_pi_triple {ι α β : Type*} [Fintype ι] [Decidab
       (PMF.uniformOfFintype α).bind fun x₀ =>
         (PMF.uniformOfFintype α).bind fun x₁ =>
           (PMF.uniformOfFintype α).bind fun x₂ => f x₀ x₁ x₂ := by
-  let e : Fin 3 ↪ ι :=
-    ⟨fun | 0 => r₀ | 1 => r₁ | 2 => r₂, fun a b h => by
-      fin_cases a <;> fin_cases b <;>
-        first | rfl | exact absurd h h01 | exact absurd h.symm h01 | exact absurd h h02 |
-          exact absurd h.symm h02 | exact absurd h h12 | exact absurd h.symm h12⟩
-  have hmap : ((PMF.uniformOfFintype (ι → α)).bind fun g => f (g r₀) (g r₁) (g r₂)) =
-      (PMF.uniformOfFintype (Fin 3 → α)).bind fun g => f (g 0) (g 1) (g 2) := by
-    rw [← uniformOfFintype_pi_map_comp_embedding e, PMF.bind_map]
-    rfl
-  let e3 : (Fin 3 → α) ≃ α × α × α :=
-    { toFun := fun g => (g 0, g 1, g 2)
-      invFun := fun p => fun | 0 => p.1 | 1 => p.2.1 | 2 => p.2.2
-      left_inv := fun g => funext fun i => by fin_cases i <;> rfl
-      right_inv := fun ⟨_, _, _⟩ => rfl }
-  rw [hmap]
-  relabel_uniform e3
+  let e : Fin 3 ↪ ι := ⟨fun | 0 => r₀ | 1 => r₁ | 2 => r₂, fun a b h => by
+    fin_cases a <;> fin_cases b <;> simp_all⟩
+  refine (bind_uniformOfFintype_comp (uniformOfFintype_pi_map_comp_embedding e)
+    fun g => f (g 0) (g 1) (g 2)).trans ?_
+  simp only [uniformOfFintype_fin_succ, PMF.bind_bind, PMF.bind_map, Function.comp_def,
+    show (2 : Fin 3) = Fin.succ 1 from rfl, Fin.cons_zero, Fin.cons_one, Fin.cons_succ,
+    PMF.bind_const]
 
 /-- **Birthday collision bound in `ℝ≥0∞`**: a uniformly random function `f : ι → α` fails to be
 injective with probability at most `C(|ι|, 2) / |α|`. -/
@@ -172,14 +143,11 @@ theorem toOuterMeasure_not_injective_uniformOfFintype_le (ι α : Type*) [Fintyp
       ((Fintype.card ι).choose 2 : ℝ≥0∞) / Fintype.card α := by
   classical
   rw [div_eq_mul_inv, ← Finset.card_univ]
-  refine (MeasureTheory.measure_mono fun f hf => ?_).trans
-    (toOuterMeasure_exists_pair_le (PMF.uniformOfFintype (ι → α)) Finset.univ
-      (fun f i j => f i = f j) (fun _ _ _ => Eq.symm) fun i _ j _ hne => ?_)
-  · simp only [Set.mem_ofPred_eq, Function.Injective, not_forall] at hf ⊢
-    obtain ⟨i, j, heq, hne⟩ := hf
-    exact ⟨i, Finset.mem_univ i, j, Finset.mem_univ j, hne, heq⟩
-  · rw [← bind_pure_decide_apply_true]
-    exact (eval_uniformOfFintype_pi_eq_pair hne).le
+  exact (MeasureTheory.measure_mono fun f hf => by
+      simpa [Function.Injective, and_comm] using hf).trans
+    (toOuterMeasure_exists_pair_le _ Finset.univ (fun f i j => f i = f j) (fun _ _ _ => Eq.symm)
+      fun i _ j _ hne => (bind_pure_decide_apply_true _ (fun f : ι → α => f i = f j) ▸
+        eval_uniformOfFintype_pi_eq_pair hne).le)
 
 /-- Whenever `2 ≤ |ι|`, a uniformly random function `f : ι → α` collides with strictly positive
 probability (witnessed by any constant function). -/
@@ -187,15 +155,11 @@ theorem toOuterMeasure_not_injective_uniformOfFintype_pos (ι α : Type*) [Finty
     [Fintype α] [Nonempty α] (hι : 2 ≤ Fintype.card ι) :
     0 < (PMF.uniformOfFintype (ι → α)).toOuterMeasure {f | ¬ Function.Injective f} := by
   obtain ⟨a₀⟩ := ‹Nonempty α›
-  obtain ⟨i, j, hij⟩ := Fintype.exists_pair_of_one_lt_card (α := ι) (by omega)
-  have hmem : (fun _ : ι => a₀) ∈ {f : ι → α | ¬ Function.Injective f} :=
-    fun hinj => hij (hinj rfl)
-  have hpos : 0 < (PMF.uniformOfFintype (ι → α)) (fun _ => a₀) := by
-    rw [PMF.uniformOfFintype_apply]
-    exact ENNReal.inv_pos.mpr (ENNReal.natCast_ne_top _)
-  refine hpos.trans_le ?_
-  rw [← PMF.toOuterMeasure_apply_singleton]
-  exact (PMF.uniformOfFintype _).toOuterMeasure.mono (Set.singleton_subset_iff.mpr hmem)
+  obtain ⟨_, _, hij⟩ := Fintype.exists_pair_of_one_lt_card (α := ι) (by omega)
+  refine (ENNReal.inv_pos.mpr (ENNReal.natCast_ne_top (Fintype.card (ι → α)))).trans_le ?_
+  rw [← PMF.uniformOfFintype_apply (fun _ : ι => a₀), ← PMF.toOuterMeasure_apply_singleton]
+  exact (PMF.uniformOfFintype _).toOuterMeasure.mono
+    (Set.singleton_subset_iff.mpr fun hinj => hij (hinj rfl))
 
 /-- Union bound for a uniformly random function `f : ι → α` hitting a per-coordinate target list
 `targets i`: the probability that `∃ i, f i ∈ targets i` is at most
@@ -204,20 +168,13 @@ theorem toOuterMeasure_uniformOfFintype_pi_exists_mem_le {ι α : Type*} [Fintyp
     [Fintype α] [Nonempty α] (targets : ι → List α) :
     (PMF.uniformOfFintype (ι → α)).toOuterMeasure {f | ∃ i : ι, f i ∈ targets i} ≤
       (∑ i : ι, ((targets i).length : ℝ≥0∞)) / Fintype.card α := by
-  classical
-  let μ := PMF.uniformOfFintype (ι → α)
-  let B : ι → Set (ι → α) := fun i => {f | f i ∈ targets i}
-  have hsub : {f : ι → α | ∃ i : ι, f i ∈ targets i} ⊆ ⋃ i ∈ Finset.univ, B i :=
-    fun _ ⟨i, hi⟩ => Set.mem_biUnion (Finset.mem_univ i) hi
-  refine (μ.toOuterMeasure.mono hsub).trans
-    ((MeasureTheory.measure_biUnion_finset_le (μ := μ.toOuterMeasure) Finset.univ B).trans ?_)
-  have hterm : ∀ i : ι,
-      μ.toOuterMeasure (B i) ≤ ((targets i).length : ℝ≥0∞) / Fintype.card α := fun i => by
-    rw [show B i = (fun f : ι → α => f i) ⁻¹' {a | a ∈ targets i} from rfl,
-      ← PMF.toOuterMeasure_map_apply, PMF.uniformOfFintype_pi_map_eval]
-    simpa only [one_div, ← div_eq_mul_inv] using
-      toOuterMeasure_uniformOfFintype_mem_list_le (targets i)
   rw [div_eq_mul_inv, Finset.sum_mul]
-  exact Finset.sum_le_sum fun i _ => by rw [← div_eq_mul_inv]; exact hterm i
+  refine (MeasureTheory.measure_mono (s := {f : ι → α | ∃ i : ι, f i ∈ targets i})
+      (t := ⋃ i ∈ Finset.univ, {f : ι → α | f i ∈ targets i})
+      fun _ ⟨i, hi⟩ => Set.mem_biUnion (Finset.mem_univ i) hi).trans
+    ((MeasureTheory.measure_biUnion_finset_le _ _).trans (Finset.sum_le_sum fun i _ => ?_))
+  simpa only [← PMF.uniformOfFintype_pi_map_eval (π := fun _ : ι => α) i,
+    PMF.toOuterMeasure_map_apply, Set.preimage_ofPred_eq, one_div] using
+    toOuterMeasure_uniformOfFintype_mem_list_le (targets i)
 
 end Cslib.Probability.PMF

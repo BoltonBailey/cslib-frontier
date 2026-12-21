@@ -10,8 +10,6 @@ module
 public import CslibFrontier.Probability.PMF.Expect
 public import Mathlib.Data.Finset.Density
 public import Mathlib.Data.Fintype.Pi
-import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
-import Mathlib.Algebra.Group.Units.Equiv
 
 /-!
 # Uniform sampling and subset sums
@@ -70,15 +68,10 @@ permutation `e` of `ι`, then all fibers of `f` have the same size `|ι| / |G|`.
 theorem card_mul_card_filter_eq_of_shift {f : ι → G}
     (hf : ∀ c : G, ∃ e : Equiv.Perm ι, ∀ i, f (e i) = f i + c) (y : G) :
     Fintype.card G * #{i | f i = y} = Fintype.card ι := by
-  have hfib (z : G) : #{i | f i = z} = #{i | f i = y} := by
-    obtain ⟨e, he⟩ := hf (-z + y)
-    refine card_equiv e fun i => ?_
-    simp only [mem_filter, mem_univ, true_and]
-    rw [he, ← add_assoc, add_eq_right, add_neg_eq_zero]
-  have hsum := card_eq_sum_card_fiberwise (f := f) (s := univ) (t := univ) fun _ _ => mem_univ _
-  rw [card_univ] at hsum
-  rw [hsum]
-  simp only [hfib, sum_const, card_univ, smul_eq_mul]
+  have hfib (z : G) : #{i | f i = z} = #{i | f i = y} :=
+    (hf (-z + y)).elim fun e he => card_equiv e fun i => by simp [he, ← add_assoc, add_neg_eq_zero]
+  simpa only [hfib, sum_const, card_univ, smul_eq_mul] using
+    (card_eq_sum_card_fiberwise (f := f) (s := univ) (t := univ) fun _ _ => mem_univ _).symm
 
 /-- **Uniformity from shifts**: if every translate `f + c` of a function `f : ι → G` into a
 finite group is `f ∘ e` for a permutation `e` of `ι`, then `f` is uniformly distributed: for a
@@ -87,11 +80,8 @@ theorem dens_filter_eq_of_shift [Nonempty ι] {f : ι → G}
     (hf : ∀ c : G, ∃ e : Equiv.Perm ι, ∀ i, f (e i) = f i + c) (y : G) :
     dens {i | f i = y} = (Fintype.card G : ℚ≥0)⁻¹ := by
   have h := card_mul_card_filter_eq_of_shift hf y
-  have hpos : #{i | f i = y} ≠ 0 := by
-    rintro h0
-    rw [h0, mul_zero] at h
-    exact Fintype.card_ne_zero h.symm
-  rw [dens_eq_card_div_card, ← h, Nat.cast_mul, div_mul_cancel_right₀ (Nat.cast_ne_zero.2 hpos)]
+  rw [dens_eq_card_div_card, ← h, Nat.cast_mul, div_mul_cancel_right₀]
+  exact Nat.cast_ne_zero.2 (right_ne_zero_of_mul (h.trans_ne Fintype.card_ne_zero))
 
 end Fiber
 
@@ -104,10 +94,9 @@ theorem uniformOfFintype_map_of_shift {ι G : Type*}
     (hf : ∀ c : G, ∃ e : Equiv.Perm ι, ∀ i, f (e i) = f i + c) :
     (PMF.uniformOfFintype ι).map f = PMF.uniformOfFintype G := by
   classical
-  ext y
-  apply (ENNReal.toReal_eq_toReal_iff' (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)).mp
-  rw [toReal_uniformOfFintype_map_apply, dens_filter_eq_of_shift hf]
-  simp
+  refine PMF.ext fun y => (ENNReal.toReal_eq_toReal_iff' (PMF.apply_ne_top _ _)
+    (PMF.apply_ne_top _ _)).mp ?_
+  simp [-PMF.map_apply, toReal_uniformOfFintype_map_apply, dens_filter_eq_of_shift hf]
 
 section Mask
 
@@ -127,23 +116,20 @@ theorem uniformOfFintype_map_add_left (c : G) :
 
 /-- Masking a uniform draw on the right does not change an experiment that consumes it. -/
 theorem uniformOfFintype_bind_add_right {β : Type*} (c : G) (f : G → PMF β) :
-    (PMF.uniformOfFintype G).bind (fun x => f (x + c)) = (PMF.uniformOfFintype G).bind f := by
-  conv_rhs => rw [← uniformOfFintype_map_add_right c, PMF.bind_map]
-  rfl
+    (PMF.uniformOfFintype G).bind (fun x => f (x + c)) = (PMF.uniformOfFintype G).bind f :=
+  (PMF.bind_map _ (· + c) f).symm.trans (congrArg (·.bind f) (uniformOfFintype_map_add_right c))
 
 /-- Masking a uniform draw on the left does not change an experiment that consumes it. -/
 theorem uniformOfFintype_bind_add_left {β : Type*} (c : G) (f : G → PMF β) :
-    (PMF.uniformOfFintype G).bind (fun x => f (c + x)) = (PMF.uniformOfFintype G).bind f := by
-  conv_rhs => rw [← uniformOfFintype_map_add_left c, PMF.bind_map]
-  rfl
+    (PMF.uniformOfFintype G).bind (fun x => f (c + x)) = (PMF.uniformOfFintype G).bind f :=
+  (PMF.bind_map _ (c + ·) f).symm.trans (congrArg (·.bind f) (uniformOfFintype_map_add_left c))
 
 /-- A continuation that sees both a uniformly shifted value and its offset can instead sample the
 shifted value uniformly and recover the offset. -/
 theorem uniformOfFintype_bind_add_offset {β : Type*} (value : G) (f : G → G → PMF β) :
     ((PMF.uniformOfFintype G).bind fun offset => f (value + offset) offset) =
       (PMF.uniformOfFintype G).bind fun t => f t (-value + t) := by
-  conv_rhs => rw [← uniformOfFintype_bind_add_left value]
-  simp only [neg_add_cancel_left]
+  simpa [neg_add_cancel_left] using uniformOfFintype_bind_add_left value fun t => f t (-value + t)
 
 end Mask
 
@@ -151,28 +137,23 @@ end Mask
 theorem uniformOfFintype_map_comp {S Q R : Type*} [Fintype S] [DecidableEq S] [Fintype Q]
     [DecidableEq Q] [Fintype R] [Nonempty R] [AddCommGroup R] {g : S → Q}
     (hg : Function.Injective g) :
-    (PMF.uniformOfFintype (Q → R)).map (fun f => f ∘ g) = PMF.uniformOfFintype (S → R) := by
-  classical
-  refine uniformOfFintype_map_of_shift fun c => ⟨Equiv.addRight
-    (Function.extend g c 0), fun f => funext fun s => ?_⟩
-  simp [hg.extend_apply]
+    (PMF.uniformOfFintype (Q → R)).map (fun f => f ∘ g) = PMF.uniformOfFintype (S → R) :=
+  uniformOfFintype_map_of_shift fun c =>
+    ⟨Equiv.addRight (Function.extend g c 0), fun _ => funext fun _ => by simp [hg.extend_apply]⟩
 
 /-- A finite sum is uniform if any one summand is fresh uniform, regardless of the others. -/
 theorem uniformOfFintype_map_sum_update {ι G : Type*}
     [Fintype ι] [DecidableEq ι] [Fintype G] [AddCommGroup G] (values : ι → G) (i : ι) :
     (PMF.uniformOfFintype G).map (fun value => ∑ j, Function.update values i value j) =
       PMF.uniformOfFintype G := by
-  simp only [Finset.sum_update_of_mem (Finset.mem_univ i)]
-  exact uniformOfFintype_map_add_right _
+  simpa only [Finset.sum_update_of_mem (Finset.mem_univ i)] using uniformOfFintype_map_add_right _
 
 /-- A surjective additive homomorphism of finite groups sends uniform inputs to uniform outputs. -/
 theorem uniformOfFintype_map_addHom {G H : Type*} [AddGroup G] [AddGroup H]
     [Fintype G] [Fintype H] (f : G →+ H) (hf : Function.Surjective f) :
-    (PMF.uniformOfFintype G).map f = PMF.uniformOfFintype H := by
-  apply uniformOfFintype_map_of_shift
-  intro c
-  obtain ⟨g, rfl⟩ := hf c
-  exact ⟨Equiv.addRight g, fun a => f.map_add a g⟩
+    (PMF.uniformOfFintype G).map f = PMF.uniformOfFintype H :=
+  uniformOfFintype_map_of_shift fun c =>
+    (hf c).elim fun g hg => ⟨Equiv.addRight g, fun a => hg ▸ f.map_add a g⟩
 
 /-- **Uniformity from multiplicative shifts**: if every right translate `f * c` of a function
 `f : ι → G` into a finite group is `f ∘ e` for a permutation `e` of `ι`, then `f` sends uniform
@@ -181,44 +162,32 @@ theorem uniformOfFintype_map_of_mul_shift {ι G : Type*}
     [Fintype ι] [Nonempty ι] [Group G] [Fintype G] {f : ι → G}
     (hf : ∀ c : G, ∃ e : Equiv.Perm ι, ∀ i, f (e i) = f i * c) :
     (PMF.uniformOfFintype ι).map f = PMF.uniformOfFintype G := by
-  rw [← uniformOfFintype_map_equiv (Additive.toMul : Additive G ≃ G),
-    ← uniformOfFintype_map_of_shift (f := Additive.ofMul ∘ f) fun c => hf c.toMul, PMF.map_comp]
-  rfl
+  simpa [PMF.map_comp, uniformOfFintype_map_equiv, Function.comp_def] using congrArg
+    (PMF.map Additive.toMul) (uniformOfFintype_map_of_shift (f := Additive.ofMul ∘ f) (hf ·.toMul))
 
 /-- A surjective homomorphism of finite groups sends uniform inputs to uniform outputs. -/
 theorem uniformOfFintype_map_monoidHom {G H : Type*} [Group G] [Group H]
     [Fintype G] [Fintype H] (f : G →* H) (hf : Function.Surjective f) :
     (PMF.uniformOfFintype G).map f = PMF.uniformOfFintype H :=
-  uniformOfFintype_map_of_mul_shift fun c => by
-    obtain ⟨g, rfl⟩ := hf c
-    exact ⟨Equiv.mulRight g, fun a => f.map_mul a g⟩
+  uniformOfFintype_map_of_mul_shift fun c =>
+    (hf c).elim fun g hg => ⟨Equiv.mulRight g, fun a => hg ▸ f.map_mul a g⟩
 
 private theorem sumPair_surjective_of_mem_notMem {ι G : Type*}
     [AddCommGroup G] (s t : Finset ι) {i : ι}
     (hi : i ∈ s) (hit : i ∉ t) (ht : t.Nonempty) :
     Function.Surjective (fun masks : ι → G => (∑ j ∈ s, masks j, ∑ j ∈ t, masks j)) := by
   classical
-  obtain ⟨j, hj⟩ := ht
-  rintro ⟨a, b⟩
-  refine ⟨Pi.single i (a - if j ∈ s then b else 0) + Pi.single j b, ?_⟩
-  ext <;> simp [Finset.sum_add_distrib, Finset.sum_pi_single', hi, hit, hj]
+  exact fun ⟨a, b⟩ => ht.elim fun j hj => ⟨Pi.single i (a - if j ∈ s then b else 0) + Pi.single j b,
+    by ext <;> simp [Finset.sum_add_distrib, Finset.sum_pi_single', hi, hit, hj]⟩
 
 private theorem sumPair_surjective {ι G : Type*}
     [AddCommGroup G] (s t : Finset ι)
     (hs : s.Nonempty) (ht : t.Nonempty) (hst : s ≠ t) :
     Function.Surjective (fun masks : ι → G => (∑ j ∈ s, masks j, ∑ j ∈ t, masks j)) := by
-  classical
   by_cases hsub : s ⊆ t
-  · have hex : ∃ i ∈ t, i ∉ s := by
-      by_contra h
-      apply hst
-      apply Finset.Subset.antisymm hsub
-      simpa [Finset.subset_iff] using h
-    obtain ⟨i, hit, his⟩ := hex
-    intro pair
-    obtain ⟨masks, h⟩ :=
-      sumPair_surjective_of_mem_notMem (G := G) t s hit his hs (pair.2, pair.1)
-    exact ⟨masks, Prod.ext (congrArg Prod.snd h) (congrArg Prod.fst h)⟩
+  · obtain ⟨i, hit, his⟩ := Finset.not_subset.mp fun h => hst (Finset.Subset.antisymm hsub h)
+    exact fun ⟨a, b⟩ => (sumPair_surjective_of_mem_notMem t s hit his hs (b, a)).imp fun _ =>
+      congrArg Prod.swap
   · obtain ⟨i, his, hit⟩ := Finset.not_subset.mp hsub
     exact sumPair_surjective_of_mem_notMem s t his hit ht
 
@@ -227,16 +196,9 @@ theorem uniformOfFintype_map_sum {ι G : Type*}
     [Fintype ι] [DecidableEq ι] [Fintype G] [AddCommGroup G]
     (s : Finset ι) (hs : s.Nonempty) :
     (PMF.uniformOfFintype (ι → G)).map (fun masks => ∑ i ∈ s, masks i) =
-      PMF.uniformOfFintype G := by
-  classical
-  let f : (ι → G) →+ G := {
-    toFun := fun masks => ∑ i ∈ s, masks i
-    map_zero' := by simp
-    map_add' := by intros; simp [Finset.sum_add_distrib] }
-  apply uniformOfFintype_map_addHom f
-  obtain ⟨i, hi⟩ := hs
-  intro a
-  exact ⟨Pi.single i a, by simp [f, hi]⟩
+      PMF.uniformOfFintype G :=
+  hs.elim fun i hi => uniformOfFintype_map_of_shift fun c =>
+    ⟨Equiv.addRight (Pi.single i c), fun _ => by simp [Finset.sum_add_distrib, hi]⟩
 
 /-- Distinct nonempty subset sums have the joint distribution of two independent uniform samples. -/
 theorem uniformOfFintype_map_sum_pair {ι G : Type*}
@@ -244,12 +206,9 @@ theorem uniformOfFintype_map_sum_pair {ι G : Type*}
     (s t : Finset ι) (hs : s.Nonempty) (ht : t.Nonempty) (hst : s ≠ t) :
     (PMF.uniformOfFintype (ι → G)).map
         (fun masks => (∑ i ∈ s, masks i, ∑ i ∈ t, masks i)) =
-      PMF.uniformOfFintype (G × G) := by
-  let f : (ι → G) →+ G × G := {
-    toFun := fun masks => (∑ i ∈ s, masks i, ∑ i ∈ t, masks i)
-    map_zero' := by simp
-    map_add' := by intros; simp [Finset.sum_add_distrib] }
-  exact uniformOfFintype_map_addHom f (sumPair_surjective s t hs ht hst)
+      PMF.uniformOfFintype (G × G) :=
+  uniformOfFintype_map_of_shift fun c => (sumPair_surjective s t hs ht hst c).elim fun δ hδ =>
+    ⟨Equiv.addRight δ, fun _ => by simp [Finset.sum_add_distrib, ← hδ]⟩
 
 end PMF
 

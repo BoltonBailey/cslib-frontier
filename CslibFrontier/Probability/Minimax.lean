@@ -14,7 +14,6 @@ import CslibFrontier.Probability.Minimax.Value
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.ToReal
-import Mathlib.Data.Fintype.Powerset
 
 /-!
 # Averaging and the minimax principle for finite distributions
@@ -97,22 +96,20 @@ variable {α : Type*} {μ : StdSimplex K α} {g : α → K} {c : K}
 /-- An average under a finitely supported distribution is at most any bound on the support. -/
 theorem sum_mul_le_of_forall_le (h : ∀ a ∈ μ.weights.support, g a ≤ c) :
     (μ.weights.sum fun a w => w * g a) ≤ c :=
-  calc (μ.weights.sum fun a w => w * g a) ≤ μ.weights.sum fun _ w => w * c :=
-        Finset.sum_le_sum fun a ha => mul_le_mul_of_nonneg_left (h a ha) (μ.weights_nonneg a)
-    _ = c := by rw [← Finsupp.sum_mul, μ.total, one_mul]
+  (Finset.sum_le_sum fun a ha => mul_le_mul_of_nonneg_left (h a ha) (μ.weights_nonneg a)).trans_eq
+    (by simpa only [Finset.sum_mul, Finsupp.sum, one_mul] using congrArg (· * c) μ.total)
 
 /-- **The averaging argument**: some point of the support of a finitely supported distribution is
 at most the average. -/
 theorem exists_mem_support_le_sum_mul (μ : StdSimplex K α) (g : α → K) :
     ∃ a ∈ μ.weights.support, g a ≤ μ.weights.sum fun a w => w * g a := by
   by_contra! h
-  have hlt : (μ.weights.sum fun a w => w * (μ.weights.sum fun a w => w * g a)) <
-      μ.weights.sum fun a w => w * g a :=
+  have heq : (μ.weights.sum fun _ w => w * μ.weights.sum fun a w => w * g a) =
+      μ.weights.sum fun a w => w * g a := by rw [← Finsupp.sum_mul, μ.total, one_mul]
+  exact lt_irrefl _ <| heq.symm.trans_lt <|
     Finset.sum_lt_sum_of_nonempty μ.support_weights_nonempty fun a ha =>
       mul_lt_mul_of_pos_left (h a ha)
         ((μ.weights_nonneg a).lt_of_ne' (Finsupp.mem_support_iff.mp ha))
-  rw [← Finsupp.sum_mul, μ.total, one_mul] at hlt
-  exact lt_irrefl _ hlt
 
 /-- **Simultaneous weighted two-budget Markov coin fixing**: for two nonnegative observables `g, h`
 on the support of `μ` with expectations at most `a` and `b`, and any `0 < δ < 1`, some point
@@ -127,43 +124,26 @@ theorem exists_mem_support_two_bounds (μ : StdSimplex K α) {g h : α → K} {a
   have hnn {u : α → K} (hu0 : ∀ ω ∈ μ.weights.support, 0 ≤ u ω) :
       0 ≤ μ.weights.sum fun ω w => w * u ω :=
     Finset.sum_nonneg fun x hx => mul_nonneg (μ.weights_nonneg x) (hu0 x hx)
-  have hzero {u v : α → K} {c t : K} (hu0 : ∀ ω ∈ μ.weights.support, 0 ≤ u ω)
-      (hv0 : ∀ ω ∈ μ.weights.support, 0 ≤ v ω) (hu : (μ.weights.sum fun ω w => w * u ω) ≤ 0)
-      (hv : (μ.weights.sum fun ω w => w * v ω) ≤ c) (ht0 : 0 < t) (ht1 : t ≤ 1) :
-      ∃ ω ∈ μ.weights.support, u ω = 0 ∧ v ω ≤ c / t := by
-    have hsum0 : ∑ x ∈ μ.weights.support, μ.weights x * u x = 0 := le_antisymm hu (hnn hu0)
-    obtain ⟨ω, hω, hle⟩ := μ.exists_mem_support_le_sum_mul v
-    have hterm := (Finset.sum_eq_zero_iff_of_nonneg fun x hx =>
-      mul_nonneg (μ.weights_nonneg x) (hu0 x hx)).mp hsum0 ω hω
-    exact ⟨ω, hω, (mul_eq_zero.mp hterm).resolve_left (Finsupp.mem_support_iff.mp hω),
-      (hle.trans hv).trans
-        ((le_div_iff₀ ht0).mpr (mul_le_of_le_one_right ((hnn hv0).trans hv) ht1))⟩
+  have h0 {u : α → K} (hu0 : ∀ ω ∈ μ.weights.support, 0 ≤ u ω)
+      (hu : (μ.weights.sum fun ω w => w * u ω) ≤ 0) {ω} (hω : ω ∈ μ.weights.support) : u ω = 0 :=
+    (mul_eq_zero.mp <| (Finset.sum_eq_zero_iff_of_nonneg fun x hx => mul_nonneg
+        (μ.weights_nonneg x) (hu0 x hx)).mp (le_antisymm hu (hnn hu0)) ω hω).resolve_left
+      (Finsupp.mem_support_iff.mp hω)
   rcases ((hnn hg0).trans hg).eq_or_lt with rfl | hap
-  · obtain ⟨ω, hω, h1, h2⟩ := hzero hg0 hh0 hg hh h1δ (sub_le_self 1 hδ0.le)
-    exact ⟨ω, hω, by rw [h1, zero_div], h2⟩
+  · exact (μ.exists_mem_support_le_sum_mul h).imp fun ω ⟨hω, hle⟩ =>
+      ⟨hω, by rw [h0 hg0 hg hω, zero_div], (le_div_iff₀ h1δ).mpr (by nlinarith [hnn hh0])⟩
   rcases ((hnn hh0).trans hh).eq_or_lt with rfl | hbp
-  · obtain ⟨ω, hω, h2, h1⟩ := hzero hh0 hg0 hh hg hδ0 hδ1.le
-    exact ⟨ω, hω, h1, by rw [h2, zero_div]⟩
-  obtain ⟨ω, hω, hle⟩ := μ.exists_mem_support_le_sum_mul fun x =>
-    δ / a * g x + (1 - δ) / b * h x
-  have htot : δ / a * g ω + (1 - δ) / b * h ω ≤ 1 := by
-    refine hle.trans ?_
-    calc (μ.weights.sum fun x w => w * (δ / a * g x + (1 - δ) / b * h x))
-        = δ / a * (μ.weights.sum fun x w => w * g x) +
-            (1 - δ) / b * (μ.weights.sum fun x w => w * h x) := by
-          simp only [Finsupp.sum, mul_add, Finset.sum_add_distrib, Finset.mul_sum]
-          congr 1 <;> refine Finset.sum_congr rfl fun _ _ => mul_left_comm _ _ _
-      _ ≤ δ / a * a + (1 - δ) / b * b :=
-          add_le_add (mul_le_mul_of_nonneg_left hg (div_nonneg hδ0.le hap.le))
-            (mul_le_mul_of_nonneg_left hh (div_nonneg h1δ.le hbp.le))
-      _ = 1 := by rw [div_mul_cancel₀ _ hap.ne', div_mul_cancel₀ _ hbp.ne', add_sub_cancel]
-  have h1 : δ / a * g ω ≤ 1 :=
-    (le_add_of_nonneg_right (mul_nonneg (div_nonneg h1δ.le hbp.le) (hh0 ω hω))).trans htot
-  have h2 : (1 - δ) / b * h ω ≤ 1 :=
-    (le_add_of_nonneg_left (mul_nonneg (div_nonneg hδ0.le hap.le) (hg0 ω hω))).trans htot
+  · exact (μ.exists_mem_support_le_sum_mul g).imp fun ω ⟨hω, hle⟩ =>
+      ⟨hω, (le_div_iff₀ hδ0).mpr (by nlinarith [hnn hg0]), by rw [h0 hh0 hh hω, zero_div]⟩
+  obtain ⟨ω, hω, hle⟩ := μ.exists_mem_support_le_sum_mul fun x => δ * b * g x + (1 - δ) * a * h x
+  simp only [Finsupp.sum, mul_add, Finset.sum_add_distrib, ← Finset.mul_sum,
+    mul_left_comm (μ.weights _)] at hle
+  rw [Finsupp.sum] at hg hh
+  have htot : δ * b * g ω + (1 - δ) * a * h ω ≤ a * b := by
+    nlinarith [mul_pos hδ0 hbp, mul_pos h1δ hap]
   exact ⟨ω, hω,
-    (le_div_iff₀' hδ0).mpr ((div_le_one hap).mp (div_mul_eq_mul_div δ a (g ω) ▸ h1)),
-    (le_div_iff₀' h1δ).mpr ((div_le_one hbp).mp (div_mul_eq_mul_div (1 - δ) b (h ω) ▸ h2))⟩
+    (le_div_iff₀ hδ0).mpr (le_of_mul_le_mul_left (by nlinarith [hh0 ω hω, mul_pos h1δ hap]) hbp),
+    (le_div_iff₀ h1δ).mpr (le_of_mul_le_mul_left (by nlinarith [hg0 ω hω, mul_pos hδ0 hbp]) hap)⟩
 
 end Averaging
 
@@ -180,13 +160,10 @@ theorem exists_forall_sum_le_of_forall_exists_sum_le {I J : Type*} [Fintype I] [
     [Nonempty I] (M : I → J → K) {c : K}
     (h : ∀ q : StdSimplex K J, ∃ i, ∑ j, q.weights j * M i j ≤ c) :
     ∃ p : StdSimplex K I, ∀ j, ∑ i, p.weights i * M i j ≤ c := by
-  rcases isEmpty_or_nonempty J with hJ | hJ
-  · exact ⟨.single (Classical.arbitrary I), fun j => isEmptyElim j⟩
-  -- the value `v`: the optimal row strategy `p` pays at most `v`, and the optimal column strategy
-  -- `q` collects at least `v` from every row, in particular from the row that `h` gives
-  obtain ⟨v, ⟨p, hp⟩, q, hq⟩ := Cslib.Probability.exists_isMinimaxValue M
-  obtain ⟨i, hi⟩ := h q
-  exact ⟨p, fun j => (hp j).trans ((hq i).trans hi)⟩
+  rcases isEmpty_or_nonempty J with _ | _
+  · exact ⟨.single (Classical.arbitrary I), isEmptyElim⟩
+  obtain ⟨_, ⟨p, hp⟩, q, hq⟩ := Cslib.Probability.exists_isMinimaxValue M
+  exact (h q).elim fun i hi => ⟨p, fun j => (hp j).trans ((hq i).trans hi)⟩
 
 /-! ### Randomized strategies and distributional error on `StdSimplex` -/
 
@@ -216,16 +193,14 @@ theorem exists_of_mem_support_map {φ : α → β} {μ : StdSimplex ℝ α} {b :
     (hb : b ∈ (StdSimplex.map φ μ).weights.support) :
     ∃ a ∈ μ.weights.support, φ a = b := by
   classical
-  exact Finset.mem_image.mp
-    (Finsupp.mapDomain_support (by simpa [StdSimplex.weights_map] using hb))
+  exact Finset.mem_image.mp (Finsupp.mapDomain_support (by simpa [StdSimplex.weights_map] using hb))
 
 /-- If `φ` adds at most `d` to the cost of every strategy in the support, so does `map φ`. -/
 theorem maxCost_map_le (cost : α → ℕ) (cost' : β → ℕ) (φ : α → β) (μ : StdSimplex ℝ α) {d : ℕ}
     (hφ : ∀ a, cost' (φ a) ≤ cost a + d) :
-    (StdSimplex.map φ μ).maxCost cost' ≤ μ.maxCost cost + d := by
-  refine maxCost_le_iff.mpr fun b hb => ?_
-  obtain ⟨a, ha, rfl⟩ := exists_of_mem_support_map hb
-  exact (hφ a).trans (Nat.add_le_add_right (le_maxCost ha) d)
+    (StdSimplex.map φ μ).maxCost cost' ≤ μ.maxCost cost + d :=
+  maxCost_le_iff.mpr fun _ hb => (exists_of_mem_support_map hb).elim fun a ⟨ha, h⟩ =>
+    h ▸ (hφ a).trans (Nat.add_le_add_right (le_maxCost ha) d)
 
 open Classical in
 /-- The probability under `μ` that `Acc` fails. -/
@@ -234,9 +209,8 @@ noncomputable def errorProb (Acc : α → Prop) (μ : StdSimplex ℝ α) : ℝ :
 
 /-- `errorProb` with any decidable predicate `Acc`. -/
 theorem errorProb_eq_sum (Acc : α → Prop) [DecidablePred Acc] (μ : StdSimplex ℝ α) :
-    μ.errorProb Acc = μ.weights.sum fun a w => w * if Acc a then 0 else 1 := by
-  unfold errorProb
-  congr!
+    μ.errorProb Acc = μ.weights.sum fun a w => w * if Acc a then 0 else 1 :=
+  Finsupp.sum_congr fun _ _ => by congr!
 
 open Classical in
 theorem errorProb_nonneg {Acc : α → Prop} {μ : StdSimplex ℝ α} : 0 ≤ μ.errorProb Acc :=
@@ -251,9 +225,7 @@ theorem errorProb_eq_zero_iff {Acc : α → Prop} {μ : StdSimplex ℝ α} :
   classical
   rw [errorProb, Finsupp.sum, Finset.sum_eq_zero_iff_of_nonneg fun a _ =>
     mul_nonneg (μ.weights_nonneg a) (ite_nonneg le_rfl zero_le_one)]
-  refine forall₂_congr fun a ha => ?_
-  rw [mul_eq_zero, or_iff_right (Finsupp.mem_support_iff.mp ha)]
-  split_ifs with h <;> simp [h]
+  exact forall₂_congr fun a ha => by simp [Finsupp.mem_support_iff.mp ha]
 
 open Classical in
 @[simp] theorem errorProb_single (Acc : α → Prop) (a : α) :
@@ -275,10 +247,9 @@ theorem errorProb_map_le (Acc : α → Prop) (Acc' : β → Prop) (φ : α → �
   classical
   rw [errorProb_eq_sum, errorProb_eq_sum, StdSimplex.weights_map,
     Finsupp.sum_mapDomain_index (fun _ => zero_mul _) fun _ _ _ => add_mul _ _ _]
-  refine Finset.sum_le_sum fun a _ => mul_le_mul_of_nonneg_left ?_ (μ.weights_nonneg a)
-  by_cases h : Acc a
-  · simp [h, hφ a h]
-  · split_ifs <;> linarith
+  exact Finset.sum_le_sum fun a _ => mul_le_mul_of_nonneg_left
+    (by by_cases h : Acc a <;> split_ifs <;> first | exact absurd (hφ a h) ‹_› | linarith)
+    (μ.weights_nonneg a)
 
 /-- **The averaging argument** for failure probabilities under `StdSimplex`: if `μ` fails on every
 input `b` with probability at most `ε`, then for every input distribution `ν` some strategy in the
@@ -288,10 +259,8 @@ theorem exists_errorProb_le (Acc : α → β → Prop) (μ : StdSimplex ℝ α) 
     ∃ a ∈ μ.weights.support, ν.errorProb (fun b => Acc a b) ≤ ε := by
   classical
   obtain ⟨a, ha, hle⟩ := exists_mem_support_le_sum_mul μ fun a => ν.errorProb (fun b => Acc a b)
-  refine ⟨a, ha, hle.trans ((le_of_eq ?_).trans (sum_mul_le_of_forall_le (μ := ν) fun b _ => h b))⟩
-  simp only [errorProb, Finsupp.sum, Finset.mul_sum]
-  exact Finset.sum_comm.trans <|
-    Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => mul_left_comm _ _ _
+  refine ⟨a, ha, hle.trans <| (le_of_eq ?_).trans (sum_mul_le_of_forall_le (μ := ν) fun b _ => h b)⟩
+  simpa only [errorProb, Finsupp.sum, Finset.mul_sum, mul_left_comm] using Finset.sum_comm
 
 /-- **Yao's minimax principle** for failure probabilities on a finite input space: if against every
 input distribution `ν` some strategy in `α` fails with probability at most `ε`, then some finitely
@@ -303,25 +272,17 @@ theorem exists_forall_errorProb_le [Finite β] [Nonempty α] (Acc : α → β �
     ∃ μ : StdSimplex ℝ α, ∀ b, μ.errorProb (fun a => Acc a b) ≤ ε := by
   classical
   have := Fintype.ofFinite β
-  let r : α → Set β := fun a => {b | ¬Acc a b}
-  have := Fintype.ofFinite (Set.range r)
-  have : Nonempty (Set.range r) := ⟨⟨r (Classical.arbitrary α), _, rfl⟩⟩
-  let rep : Set.range r → α := fun s => s.property.choose
-  have hrep (s : Set.range r) (b : β) :
-      (if Acc (rep s) b then 0 else 1 : ℝ) = if b ∈ s.val then 1 else 0 := by
-    have hmem : b ∈ s.val ↔ ¬Acc (rep s) b := by rw [← s.property.choose_spec]; rfl
-    by_cases hb : Acc (rep s) b <;> simp [hb, hmem]
+  have := Fintype.ofFinite (Set.range Acc)
+  have : Nonempty (Set.range Acc) := ⟨⟨Acc (Classical.arbitrary α), _, rfl⟩⟩
   obtain ⟨p, hp⟩ := exists_forall_sum_le_of_forall_exists_sum_le
-    (fun (s : Set.range r) b => if b ∈ s.val then 1 else 0) (c := ε) fun q => by
-      obtain ⟨a, hq⟩ := h q
-      rw [errorProb_eq_sum, Finsupp.sum_fintype _ _ fun _ => zero_mul _] at hq
-      exact ⟨⟨r a, a, rfl⟩, le_of_eq_of_le
-        (Finset.sum_congr rfl fun b _ => by by_cases hb : Acc a b <;> simp [hb, r]) hq⟩
-  refine ⟨p.map rep, fun b => ?_⟩
+    (fun (s : Set.range Acc) b => if s.val b then (0 : ℝ) else 1) (c := ε) fun q =>
+      (h q).elim fun a hq => ⟨⟨Acc a, a, rfl⟩, by
+        rwa [errorProb_eq_sum, Finsupp.sum_fintype _ _ fun _ => zero_mul _] at hq⟩
+  refine ⟨p.map fun s => s.property.choose, fun b => ?_⟩
   rw [errorProb_eq_sum, StdSimplex.weights_map,
     Finsupp.sum_mapDomain_index (fun _ => zero_mul _) fun _ _ _ => add_mul _ _ _,
     Finsupp.sum_fintype _ _ fun _ => zero_mul _]
-  exact le_of_eq_of_le (Finset.sum_congr rfl fun s _ => by rw [hrep]) (hp b)
+  simpa only [fun s : Set.range Acc => congrFun s.property.choose_spec b] using hp b
 
 /-- **Yao's minimax principle** for bounded-cost finitely supported randomized strategies on a
 finite nonempty input space: if against every input distribution `ν` some strategy of cost at most
@@ -332,18 +293,13 @@ theorem exists_maxCost_le_and_forall_errorProb_le [Finite β] [Nonempty β]
     (h : ∀ ν : StdSimplex ℝ β, ∃ a : α, cost a ≤ d ∧ ν.errorProb (fun b => Acc a b) ≤ ε) :
     ∃ μ : StdSimplex ℝ α, (∀ b, μ.errorProb (fun a => Acc a b) ≤ ε) ∧ μ.maxCost cost ≤ d := by
   classical
-  obtain ⟨a₀, ha₀, -⟩ := h (.single (Classical.arbitrary β))
-  have : Nonempty {a : α // cost a ≤ d} := ⟨⟨a₀, ha₀⟩⟩
-  obtain ⟨μ, hμ⟩ := exists_forall_errorProb_le (α := {a : α // cost a ≤ d})
-    (fun a b => Acc a.val b) (ε := ε) fun ν =>
-      let ⟨a, ha, hν⟩ := h ν
-      ⟨⟨a, ha⟩, hν⟩
-  refine ⟨μ.map Subtype.val, fun b => (errorProb_map_le
-      (fun a : {a : α // cost a ≤ d} => Acc a.val b)
-      (fun a => Acc a b) Subtype.val μ fun _ => id).trans (hμ b),
-    maxCost_le_iff.mpr fun a ha => ?_⟩
-  obtain ⟨a', -, rfl⟩ := exists_of_mem_support_map ha
-  exact a'.property
+  have : Nonempty {a : α // cost a ≤ d} :=
+    (h (.single (Classical.arbitrary β))).elim fun a ha => ⟨⟨a, ha.1⟩⟩
+  exact (exists_forall_errorProb_le (α := {a : α // cost a ≤ d}) (fun a b => Acc a.val b)
+    fun ν => (h ν).elim fun a ha => ⟨⟨a, ha.1⟩, ha.2⟩).elim fun μ hμ =>
+    ⟨μ.map Subtype.val, fun b => (errorProb_map_le _ _ Subtype.val μ fun _ => id).trans (hμ b),
+      maxCost_le_iff.mpr fun _ ha =>
+        (exists_of_mem_support_map ha).elim fun a' ⟨_, h⟩ => h ▸ a'.property⟩
 
 end Strategies
 
@@ -363,21 +319,14 @@ variable {α β : Type*}
 under `μ`. The sample space may be infinite. -/
 theorem exists_mem_support_le_tsum_mul (μ : PMF α) (g : α → ℝ≥0∞) :
     ∃ a ∈ μ.support, g a ≤ ∑' a, μ a * g a := by
+  classical
   by_contra! hlt
-  obtain ⟨a₀, ha₀⟩ := μ.support_nonempty
-  have htop : ∑' a, μ a * g a ≠ ⊤ := ne_top_of_lt (hlt a₀ ha₀)
-  have := ENNReal.tsum_lt_tsum (f := fun a => μ a * ∑' a, μ a * g a)
-    (g := fun a => μ a * g a) (i := a₀)
-    (by rwa [ENNReal.tsum_mul_right, μ.tsum_coe, one_mul])
-    (fun a => by
-      by_cases ha : a ∈ μ.support
-      · gcongr
-        exact (hlt a ha).le
-      · simp [(PMF.apply_eq_zero_iff μ a).mpr ha])
-    (ENNReal.mul_lt_mul_right ((PMF.mem_support_iff μ a₀).mp ha₀) (PMF.apply_ne_top μ a₀)
-      (hlt a₀ ha₀))
-  rw [ENNReal.tsum_mul_right, μ.tsum_coe, one_mul] at this
-  exact lt_irrefl _ this
+  exact μ.support_nonempty.elim fun a₀ ha₀ => lt_irrefl _ <| by
+    simpa only [tsum_mul_const] using ENNReal.tsum_lt_tsum (i := a₀)
+      (by simpa only [tsum_mul_const] using ne_top_of_lt (hlt a₀ ha₀))
+      (fun a => if ha : a ∈ μ.support then mul_le_mul_right (hlt a ha).le _ else by
+        simp [(μ.apply_eq_zero_iff a).mpr ha])
+      (ENNReal.mul_lt_mul_right ((μ.mem_support_iff a₀).mp ha₀) (μ.apply_ne_top a₀) (hlt a₀ ha₀))
 
 /-- **Simultaneous two-budget coin fixing (Markov over `μ`):** any `ℝ≥0∞`-valued observables
 `f₁, f₂` with `E_μ[f₁] ≤ B₁` and `E_μ[f₂] ≤ B₂` (`B₁, B₂ < ⊤`) are jointly bounded at some single
@@ -386,54 +335,32 @@ theorem exists_mem_support_two_bounds (μ : PMF α)
     (f₁ f₂ : α → ℝ≥0∞) {B₁ B₂ : ℝ≥0∞} (hB₁ : B₁ ≠ ⊤) (hB₂ : B₂ ≠ ⊤)
     (h₁ : ∑' a, μ a * f₁ a ≤ B₁) (h₂ : ∑' a, μ a * f₂ a ≤ B₂) :
     ∃ a ∈ μ.support, f₁ a ≤ 2 * B₁ ∧ f₂ a ≤ 2 * B₂ := by
-  have hzero_case : ∀ {f g : α → ℝ≥0∞} {B : ℝ≥0∞},
-      ∑' a, μ a * f a ≤ 0 → ∑' a, μ a * g a ≤ B →
-      ∃ a ∈ μ.support, f a ≤ 2 * 0 ∧ g a ≤ 2 * B := by
-    intro f g B hf hg
-    have hzero : ∀ a, μ a * f a = 0 := tsum_eq_zero_iff.mp (nonpos_iff_eq_zero.mp hf)
-    obtain ⟨a, ha, hga⟩ := exists_mem_support_le_tsum_mul μ g
-    have hfa : f a = 0 :=
-      (mul_eq_zero.mp (hzero a)).resolve_left ((PMF.mem_support_iff μ a).mp ha)
-    refine ⟨a, ha, by rw [hfa, mul_zero], (hga.trans hg).trans ?_⟩
-    calc B = 1 * B := (one_mul B).symm
-      _ ≤ 2 * B := mul_le_mul_left one_le_two B
-  by_cases hz₁ : B₁ = 0
-  · subst hz₁; exact hzero_case h₁ h₂
-  by_cases hz₂ : B₂ = 0
-  · subst hz₂
-    obtain ⟨a, ha, h2, h1⟩ := hzero_case h₂ h₁
-    exact ⟨a, ha, h1, h2⟩
-  let g : α → ℝ≥0∞ := fun a => B₂ * f₁ a + B₁ * f₂ a
-  have hg : ∑' a, μ a * g a ≤ 2 * (B₁ * B₂) := by
-    calc ∑' a, μ a * (B₂ * f₁ a + B₁ * f₂ a)
-        = ∑' a, (B₂ * (μ a * f₁ a) + B₁ * (μ a * f₂ a)) := tsum_congr fun a => by ring
-      _ = B₂ * (∑' a, μ a * f₁ a) + B₁ * (∑' a, μ a * f₂ a) := by
-          rw [tsum_add, ENNReal.tsum_mul_left, ENNReal.tsum_mul_left]
-      _ ≤ B₂ * B₁ + B₁ * B₂ := add_le_add (mul_le_mul_right h₁ _) (mul_le_mul_right h₂ _)
-      _ = 2 * (B₁ * B₂) := by ring
-  obtain ⟨a, ha, hga⟩ := exists_mem_support_le_tsum_mul μ g
-  have hga' : B₂ * f₁ a + B₁ * f₂ a ≤ 2 * (B₁ * B₂) := hga.trans hg
-  refine ⟨a, ha, ?_, ?_⟩
-  · refine (ENNReal.mul_le_mul_iff_right hz₂ hB₂).mp ?_
-    calc B₂ * f₁ a ≤ B₂ * f₁ a + B₁ * f₂ a := le_self_add
-      _ ≤ 2 * (B₁ * B₂) := hga'
-      _ = B₂ * (2 * B₁) := by ring
-  · refine (ENNReal.mul_le_mul_iff_right hz₁ hB₁).mp ?_
-    calc B₁ * f₂ a ≤ B₂ * f₁ a + B₁ * f₂ a := le_add_self
-      _ ≤ 2 * (B₁ * B₂) := hga'
-      _ = B₁ * (2 * B₂) := by ring
+  have hzero {f g : α → ℝ≥0∞} {B : ℝ≥0∞} (hf : ∑' a, μ a * f a ≤ 0)
+      (hg : ∑' a, μ a * g a ≤ B) : ∃ a ∈ μ.support, f a ≤ 2 * 0 ∧ g a ≤ 2 * B :=
+    (exists_mem_support_le_tsum_mul μ g).imp fun a ⟨ha, hga⟩ =>
+      ⟨ha, by rw [(mul_eq_zero.mp (tsum_eq_zero_iff.mp (nonpos_iff_eq_zero.mp hf) a)).resolve_left
+            ((PMF.mem_support_iff μ a).mp ha), mul_zero],
+        (hga.trans hg).trans (by simpa using mul_le_mul_left one_le_two B)⟩
+  rcases eq_or_ne B₁ 0 with rfl | hz₁
+  · exact hzero h₁ h₂
+  rcases eq_or_ne B₂ 0 with rfl | hz₂
+  · exact (hzero h₂ h₁).imp fun _ ⟨ha, h2, h1⟩ => ⟨ha, h1, h2⟩
+  exact (exists_mem_support_le_tsum_mul μ fun a => B₂ * f₁ a + B₁ * f₂ a).imp fun a ⟨ha, hga⟩ =>
+    have hga' : B₂ * f₁ a + B₁ * f₂ a ≤ 2 * (B₁ * B₂) := hga.trans <| by
+      simpa only [mul_add, tsum_add, mul_left_comm (μ _), ENNReal.tsum_mul_left] using
+        (add_le_add (mul_le_mul_right h₁ _) (mul_le_mul_right h₂ _)).trans_eq (by ring)
+    ⟨ha, (ENNReal.mul_le_mul_iff_right hz₂ hB₂).mp (le_self_add.trans <| hga'.trans_eq (by ring)),
+      (ENNReal.mul_le_mul_iff_right hz₁ hB₁).mp (le_add_self.trans <| hga'.trans_eq (by ring))⟩
 
 /-- **The averaging argument**, the easy direction of Yao's principle: for any strategy
 distribution `μ`, input distribution `ν`, and `[0, ∞]`-valued loss `loss`, some strategy in the
 support of `μ` has `ν`-expected loss at most the `ν`-expectation of the `μ`-expected loss. The
 sample spaces may be infinite. -/
 theorem exists_mem_support_tsum_mul_le_tsum_mul (μ : PMF α) (ν : PMF β) (loss : α → β → ℝ≥0∞) :
-    ∃ a ∈ μ.support, ∑' b, ν b * loss a b ≤ ∑' b, ν b * ∑' a, μ a * loss a b := by
-  obtain ⟨a, ha, hle⟩ := exists_mem_support_le_tsum_mul μ fun a => ∑' b, ν b * loss a b
-  refine ⟨a, ha, hle.trans (le_of_eq ?_)⟩
-  simp only [← ENNReal.tsum_mul_left]
-  rw [tsum_comm]
-  exact tsum_congr fun b => tsum_congr fun a => by ring
+    ∃ a ∈ μ.support, ∑' b, ν b * loss a b ≤ ∑' b, ν b * ∑' a, μ a * loss a b :=
+  (exists_mem_support_le_tsum_mul μ fun a => ∑' b, ν b * loss a b).imp fun _ ⟨ha, hle⟩ =>
+    ⟨ha, hle.trans_eq <| by
+      simpa only [← ENNReal.tsum_mul_left, mul_left_comm (μ _)] using tsum_comm⟩
 
 /-- **The averaging argument**, the easy direction of Yao's principle. Let `loss a b` be the loss
 of a strategy `a` on an input `b`. If drawing the strategy from `μ` has expected loss at most `ε` on
@@ -458,16 +385,14 @@ theorem exists_mem_support_toOuterMeasure_le (μ : PMF α) (ν : PMF β) (E : α
     {ε : ℝ} (h : ∀ b ∈ ν.support, (μ.toOuterMeasure {a | E a b}).toReal ≤ ε) :
     ∃ a ∈ μ.support, (ν.toOuterMeasure {b | E a b}).toReal ≤ ε := by
   classical
-  obtain ⟨b₀, hb₀⟩ := ν.support_nonempty
-  have hε : 0 ≤ ε := ENNReal.toReal_nonneg.trans (h b₀ hb₀)
-  obtain ⟨a, ha, hle⟩ := exists_mem_support_tsum_mul_le μ ν
-    (fun a b => if E a b then 1 else 0) (ε := ENNReal.ofReal ε) fun b hb => by
-      have := h b hb
-      rwa [← ENNReal.ofReal_le_ofReal_iff hε,
-        ENNReal.ofReal_toReal (PMF.toOuterMeasure_ne_top μ _),
-        toOuterMeasure_eq_tsum_mul_ite] at this
-  exact ⟨a, ha, ENNReal.toReal_le_of_le_ofReal hε
-    (by simpa only [toOuterMeasure_eq_tsum_mul_ite, Set.mem_ofPred_eq] using hle)⟩
+  have hε : 0 ≤ ε := ν.support_nonempty.elim fun b₀ hb₀ => ENNReal.toReal_nonneg.trans (h b₀ hb₀)
+  exact (exists_mem_support_tsum_mul_le μ ν (fun a b => if E a b then 1 else 0)
+    (ε := ENNReal.ofReal ε) fun b hb => by
+      simpa only [toOuterMeasure_eq_tsum_mul_ite, Set.mem_ofPred_eq] using
+        (ENNReal.ofReal_toReal (toOuterMeasure_ne_top μ _)).symm.trans_le
+          (ENNReal.ofReal_le_ofReal (h b hb))).imp
+    fun _ ⟨ha, hle⟩ => ⟨ha, ENNReal.toReal_le_of_le_ofReal hε <| by
+      simpa only [toOuterMeasure_eq_tsum_mul_ite, Set.mem_ofPred_eq] using hle⟩
 
 /-! ### The minimax theorem for probability mass functions -/
 
@@ -480,27 +405,23 @@ variable {I J : Type*} [Fintype I] [Fintype J]
 theorem toOuterMeasure_toReal_ofStdSimplex_setOf {I : Type*} (p : StdSimplex ℝ I) (P : I → Prop) :
     ((ofStdSimplex p).toOuterMeasure {i | P i}).toReal = p.errorProb (fun i => ¬P i) := by
   classical
-  rw [toOuterMeasure_eq_tsum_mul_ite,
-    tsum_eq_sum (s := p.weights.support) fun i hi => by
-      rw [ofStdSimplex_apply, Finsupp.notMem_support_iff.mp hi, ENNReal.ofReal_zero, zero_mul],
-    ENNReal.toReal_sum fun i _ =>
-      ENNReal.mul_ne_top (PMF.apply_ne_top _ _) (by split_ifs <;> simp),
+  rw [toOuterMeasure_eq_tsum_mul_ite, tsum_eq_sum (s := p.weights.support) fun i hi =>
+    mul_eq_zero_of_left (by simp [Finsupp.notMem_support_iff.mp hi]) _,
+    ENNReal.toReal_sum fun i _ => ENNReal.mul_ne_top (PMF.apply_ne_top _ _) (by split_ifs <;> simp),
     StdSimplex.errorProb_eq_sum, Finsupp.sum]
-  refine Finset.sum_congr rfl fun i _ => ?_
-  by_cases hi : P i <;> simp [hi, p.weights_nonneg i]
+  exact Finset.sum_congr rfl fun i _ => by by_cases hi : P i <;> simp [hi, p.weights_nonneg i]
 
 /-- **Some possible outcome is at least the mean** of a real-valued function on a finite type:
 the averaging argument that fixes a choice at least as good as a random one. This is
 `Convexity.StdSimplex.exists_mem_support_le_sum_mul` applied to `-g`. -/
 theorem exists_mem_support_sum_mul_le (μ : PMF I) (g : I → ℝ) :
-    ∃ i ∈ μ.support, ∑ j, (μ j).toReal * g j ≤ g i := by
-  obtain ⟨i, hi, hle⟩ := StdSimplex.exists_mem_support_le_sum_mul (toStdSimplex μ) fun i => -g i
-  refine ⟨i, ?_, ?_⟩
-  · simpa [toStdSimplex, PMF.mem_support_iff, ENNReal.toReal_eq_zero_iff, PMF.apply_ne_top]
-      using hi
-  · rw [Finsupp.sum_fintype _ _ (by simp)] at hle
-    simp only [weights_toStdSimplex, mul_neg, Finset.sum_neg_distrib] at hle
-    linarith
+    ∃ i ∈ μ.support, ∑ j, (μ j).toReal * g j ≤ g i :=
+  (StdSimplex.exists_mem_support_le_sum_mul (toStdSimplex μ) (-g)).imp fun _ ⟨hi, hle⟩ =>
+    ⟨by simpa [toStdSimplex, PMF.mem_support_iff, ENNReal.toReal_eq_zero_iff, PMF.apply_ne_top]
+          using hi,
+      neg_le_neg_iff.mp <| by
+        rw [Finsupp.sum_fintype _ _ (by simp)] at hle
+        simpa only [Pi.neg_apply, weights_toStdSimplex, mul_neg, Finset.sum_neg_distrib] using hle⟩
 
 /-- **The minimax theorem for finite games** [vonNeumann1928], for distributions. Let `M i j` be
 the loss of a strategy `i` on an input `j`. If against every distribution `ν` on the inputs some
@@ -510,10 +431,9 @@ loss at most `ε` on every input. This is the hard direction of Yao's principle;
 -/
 theorem exists_forall_sum_mul_le [Nonempty I] (M : I → J → ℝ) {ε : ℝ}
     (h : ∀ ν : PMF J, ∃ i, ∑ j, (ν j).toReal * M i j ≤ ε) :
-    ∃ μ : PMF I, ∀ j, ∑ i, (μ i).toReal * M i j ≤ ε := by
-  obtain ⟨p, hp⟩ := StdSimplex.exists_forall_sum_le_of_forall_exists_sum_le M fun q => by
-    simpa using h (ofStdSimplex q)
-  exact ⟨ofStdSimplex p, by simpa using hp⟩
+    ∃ μ : PMF I, ∀ j, ∑ i, (μ i).toReal * M i j ≤ ε :=
+  (StdSimplex.exists_forall_sum_le_of_forall_exists_sum_le M fun q => by
+    simpa using h (ofStdSimplex q)).elim fun p hp => ⟨ofStdSimplex p, by simpa using hp⟩
 
 /-- **Yao's minimax principle** for finite sets of inputs. Let `E i j` say that a strategy `i`
 fails on an input `j`, where there may be infinitely many strategies but only finitely many inputs.
@@ -547,23 +467,20 @@ theorem le_maxCost {cost : α → ℕ} {μ : PMF α} {a : α} (ha : a ∈ μ.sup
   le_iSup₂ (f := fun a (_ : a ∈ μ.support) => (cost a : ℕ∞)) a ha
 
 @[simp] theorem maxCost_pure (cost : α → ℕ) (a : α) :
-    maxCost cost (PMF.pure a) = cost a :=
-  le_antisymm (maxCost_le_iff.mpr fun b hb => by rw [(PMF.mem_support_pure_iff _ _).mp hb])
-    (le_maxCost ((PMF.mem_support_pure_iff _ _).mpr rfl))
+    maxCost cost (PMF.pure a) = cost a := by
+  simp [maxCost]
 
 theorem maxCost_map_le {γ : Type*} (cost : α → ℕ) (cost' : γ → ℕ) (f : γ → α) (μ : PMF γ)
     (hf : ∀ c ∈ μ.support, cost (f c) ≤ cost' c) :
-    maxCost cost (μ.map f) ≤ maxCost cost' μ := by
-  refine maxCost_le_iff.mpr fun a ha => ?_
-  obtain ⟨c, hc, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp ha
-  exact (Nat.cast_le.mpr (hf c hc)).trans (le_maxCost hc)
+    maxCost cost (μ.map f) ≤ maxCost cost' μ :=
+  maxCost_le_iff.mpr fun _ ha => ((μ.mem_support_map_iff f _).mp ha).elim fun c ⟨hc, h⟩ =>
+    h ▸ (Nat.cast_le.mpr (hf c hc)).trans (le_maxCost hc)
 
 theorem maxCost_map_le_of_le {γ : Type*} (cost : α → ℕ) (f : γ → α) (μ : PMF γ) {c : ℕ}
     (hf : ∀ x ∈ μ.support, cost (f x) ≤ c) :
-    maxCost cost (μ.map f) ≤ c := by
-  refine maxCost_le_iff.mpr fun a ha => ?_
-  obtain ⟨x, hx, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp ha
-  exact_mod_cast hf x hx
+    maxCost cost (μ.map f) ≤ c :=
+  maxCost_le_iff.mpr fun _ ha => ((μ.mem_support_map_iff f _).mp ha).elim fun x ⟨hx, h⟩ =>
+    h ▸ Nat.cast_le.mpr (hf x hx)
 
 /-- The real-valued probability that a strategy `a` drawn from `μ` fails `Acc a b` on input `b`. -/
 noncomputable def errorProb (Acc : α → β → Prop) (μ : PMF α) (b : β) : ℝ :=
@@ -571,10 +488,9 @@ noncomputable def errorProb (Acc : α → β → Prop) (μ : PMF α) (b : β) : 
 
 theorem errorProb_eq_sum [Fintype α] (Acc : α → β → Prop) (μ : PMF α) (b : β)
     [DecidablePred fun a => Acc a b] :
-    errorProb Acc μ b = ∑ a, if Acc a b then 0 else (μ a).toReal := by
-  rw [errorProb, PMF.toOuterMeasure_apply_toReal]
-  refine Finset.sum_congr rfl fun a _ => ?_
-  by_cases h : Acc a b <;> simp [h]
+    errorProb Acc μ b = ∑ a, if Acc a b then 0 else (μ a).toReal :=
+  (PMF.toOuterMeasure_apply_toReal μ _).trans <|
+    Finset.sum_congr rfl fun a _ => by by_cases h : Acc a b <;> simp [h]
 
 theorem errorProb_nonneg {Acc : α → β → Prop} {μ : PMF α} {b : β} : 0 ≤ errorProb Acc μ b :=
   ENNReal.toReal_nonneg
@@ -585,18 +501,15 @@ theorem errorProb_le_one {Acc : α → β → Prop} {μ : PMF α} {b : β} : err
 open Classical in
 theorem errorProb_pure (Acc : α → β → Prop) (a : α) (b : β) :
     errorProb Acc (PMF.pure a) b = if Acc a b then 0 else 1 := by
-  rw [errorProb, PMF.toOuterMeasure_pure_apply]
-  split_ifs <;> simp_all
+  by_cases h : Acc a b <;> simp [errorProb, h]
 
 theorem errorProb_pure_le (Acc : α → β → Prop) {a : α} {b : β} {ε : ℝ} (ha : Acc a b)
     (hε : 0 ≤ ε) : errorProb Acc (PMF.pure a) b ≤ ε := by
-  classical
   simpa [errorProb_pure, ha] using hε
 
 theorem errorProb_map {γ : Type*} (Acc : α → β → Prop) (f : γ → α) (μ : PMF γ) (b : β) :
-    errorProb Acc (μ.map f) b = errorProb (fun c b => Acc (f c) b) μ b := by
-  rw [errorProb, errorProb, PMF.toOuterMeasure_map_apply]
-  rfl
+    errorProb Acc (μ.map f) b = errorProb (fun c b => Acc (f c) b) μ b :=
+  congrArg ENNReal.toReal (PMF.toOuterMeasure_map_apply f μ _)
 
 /-- **The averaging argument** in terms of `errorProb`: if `μ` errs with probability at most `ε`
 on every input in the support of `ν`, then some strategy in the support of `μ` errs with
@@ -614,17 +527,14 @@ theorem exists_maxCost_le_and_forall_errorProb_le {cost : α → ℕ} {Acc : α 
     {D : Set β} [Finite D] {c : ℕ} [Nonempty {a : α // cost a ≤ c}] {ε : ℝ}
     (h : ∀ ν : PMF β, (∀ b ∈ ν.support, b ∈ D) →
       ∃ a : α, cost a ≤ c ∧ errorProb (fun b a => Acc a b) ν a ≤ ε) :
-    ∃ μ : PMF α, (∀ b ∈ D, errorProb Acc μ b ≤ ε) ∧ maxCost cost μ ≤ c := by
-  obtain ⟨μ, -, hμ⟩ := exists_forall_toOuterMeasure_le
-    (I := {a : α // cost a ≤ c}) (J := D) (fun a b => ¬Acc a.val b.val) (ε := ε) fun ν => by
-      obtain ⟨a, hc, hp⟩ := h (ν.map Subtype.val) fun b hb =>
-        let ⟨b', _, hb'⟩ := (PMF.mem_support_map_iff _ _ _).mp hb
-        hb' ▸ b'.property
-      exact ⟨⟨a, hc⟩, by rwa [errorProb, PMF.toOuterMeasure_map_apply] at hp⟩
-  refine ⟨μ.map Subtype.val, fun b hb => ?_,
-    maxCost_map_le_of_le cost Subtype.val μ fun a _ => a.property⟩
-  rw [errorProb, PMF.toOuterMeasure_map_apply]
-  exact hμ ⟨b, hb⟩
+    ∃ μ : PMF α, (∀ b ∈ D, errorProb Acc μ b ≤ ε) ∧ maxCost cost μ ≤ c :=
+  (exists_forall_toOuterMeasure_le (I := {a : α // cost a ≤ c}) (J := D)
+    (fun a b => ¬Acc a.val b.val) fun ν =>
+      (h (ν.map Subtype.val) fun _ hb =>
+        ((ν.mem_support_map_iff _ _).mp hb).elim fun b' ⟨_, h'⟩ => h' ▸ b'.property).elim
+        fun a ⟨hc, hp⟩ => ⟨⟨a, hc⟩, by rwa [errorProb, PMF.toOuterMeasure_map_apply] at hp⟩).elim
+    fun μ ⟨_, hμ⟩ => ⟨μ.map Subtype.val, fun b hb => (errorProb_map ..).trans_le (hμ ⟨b, hb⟩),
+      maxCost_map_le_of_le cost Subtype.val μ fun a _ => a.property⟩
 
 end PublicCoin
 
