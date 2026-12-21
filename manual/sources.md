@@ -12542,6 +12542,14 @@ Dennis Stanton.
 *American Journal of Mathematics* 102(4), 625–662, 1980 (bibliography key `Stanton1980`). https://doi.org/10.2307/2374091 . Bibliographic metadata as reported by search indexes on 2026-12-16 UTC; the paper's text was not read, and no internal locator is asserted.
 Cited at paper level in [IntersectionArray.lean](../CslibFrontier/Foundations/Combinatorics/DualPolar/IntersectionArray.lean) as the origin of the eigenvalues of the dual polar graphs.
 
+<a id="stark1974"></a>
+## stark1974
+
+H. M. Stark.
+"Some Effective Cases of the Brauer-Siegel Theorem."
+*Inventiones mathematicae* 23(2), 135–152, 1974 (bibliography key `Stark1974`). https://doi.org/10.1007/BF01405166 . Checked firsthand on 2026-12-20 UTC against rendered PNGs of the 18-page published PDF (SHA-256 `ae8d3fdf71206fb5fb63d8d5bab5903da0f80dc2514efb8e7d593391ad74851b`; rendered pages 1–7 at 150 DPI have SHA-256 hashes `1fd42716934d9c83c3e4fea0306037063da51131b09ec470fa7999e1451cc12d`, `e316f109a49530265775e07f673ca25ce43094b5e61a890b33eb1aef04a0d114`, `fd52ef0723cc1da906c13451c988ade8e165178eca4e7f490c652cd68fdc59dc`, `17b4ea4e2639c4b41dccb61f5f9b75f8f64a993787fa02a74395349c888cadb4`, `c25dbe6edddfb67496cdc12e1c1ca3183a0b83377f61a09e2da30c79702a8621`, `66643df02360b9ed5ad83e164156afead92615cef650a424f5731142f8cd45f7`, and `76921382773b7f4005de9ac58f179e40521d5d0ad9d790affbb8745c6b1e3c52`): Section 2 Lemma 1, Eq. (5) (printed p. 137, PDF p. 3), Section 2 Lemma 2, Eqs. (6)–(7) (printed pp. 137–139, PDF pp. 3–5), and Section 2 Lemmas 3–4 (printed pp. 139–141, PDF pp. 5–7) and Lemma 5 statement (printed p. 141, PDF p. 7).
+Cited by [Lemmas.lean](../CslibFrontier/Foundations/NumberTheory/StarkSiegelZero/Lemmas.lean) and [RiemannZeta.lean](../CslibFrontier/Foundations/NumberTheory/StarkSiegelZero/RiemannZeta.lean) for `stark_lemma_one` (Eq. (5)), `stark_exceptional_zero_is_real`, and `stark_lemma_two` (Eqs. (6)–(7)), including the explicit constant `c₃ = exp(21/8 + c₁/2 - (c₂/8) * (Γ'(1/2)/Γ(1/2)))` and the strict `>` derivation on printed p. 139.
+
 <a id="steane1996"></a>
 ## steane1996
 
