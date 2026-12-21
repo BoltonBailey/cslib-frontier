@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Foundations.Logic.IntuitionisticHeytingGlivenkoKripkeAndModalS4
+import CslibFrontier.Logics.Propositional.IntuitionisticHeytingGlivenkoKripkeAndModalS4
 
 set_option linter.privateModule false
 
@@ -17,7 +17,7 @@ set_option linter.privateModule false
 Ordinary-`import` `module`-client tests (strictly zero-`Real`, zero-`Complex`,
 zero-`TopologicalSpace`, and zero-`noncomputable`, with zero `import all` and zero public
 declarations) exercising all 75 public declarations of
-`CslibFrontier.Foundations.Logic.IntuitionisticHeytingGlivenkoKripkeAndModalS4`:
+`CslibFrontier.Logics.Propositional.IntuitionisticHeytingGlivenkoKripkeAndModalS4`:
 
 1. `Cslib.Logic.PL.Proposition ℕ` subformula/variable closure, `IPCProvable` and
    `Cslib.Logic.PL.Frege.IsProof` deduction and weakening, computable `LindenbaumIPC`

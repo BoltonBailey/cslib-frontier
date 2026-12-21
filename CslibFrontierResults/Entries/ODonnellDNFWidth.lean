@@ -7,7 +7,7 @@ Authors: Vincent Liew
 module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
-import CslibFrontier.Foundations.BooleanAnalysis.DNFWidth
+import CslibFrontier.Logics.Propositional.DNF.Width
 
 /-!
 # Collected results: small DNFs are close to narrow ones
