@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.DataStructure.Memory.Spec
 public import CslibFrontier.DataStructure.StateTransition.Refinement
-import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Footprints, room, and products of data structures sharing one memory
@@ -74,8 +73,9 @@ structures allocated one after the other. `Memory.Allocator` packages this.
   footprint unchanged, and the shared room budget fitting.
 * `Memory.Framed.prod_methods`: the product's methods are the two sides' methods.
 * `Memory.Framed.amortized_prod`: potentials and charges add across the product.
-* `Memory.Framed.of_fresh`, `Memory.Framed.prod_of_fresh`: allocation preserves structures and
-  sets up products.
+* `Memory.Framed.of_fresh`, `Memory.Framed.Local.of_fresh`, `Memory.Framed.Apart.symm`,
+  `Memory.Framed.prod_of_fresh`: allocation preserves structures and local functions, symmetry of
+  being apart, and setting up products.
 
 ## References
 
@@ -99,14 +99,12 @@ theorem frontier_le_of_clientRun {α : Type} {s s' : State} {p : Prog α} {a : �
     {tr : (spec w).Transcript} (h : (spec w).ClientRun s p a s' tr) :
     s.frontier ≤ s'.frontier := by
   obtain ⟨_, _, rfl, _⟩ := ((spec w).clientRun_iff_runClient _ _ _ _ _).mp h
-  rw [← (spec w).run_runClient]
-  exact frontier_le_run s _
+  exact (spec w).run_runClient p s ▸ frontier_le_run s _
 
 /-- No memory program lowers the frontier. -/
 theorem frontier_le_clientState {α : Type} (s : State) (p : Prog α) :
-    s.frontier ≤ ((spec w).clientState s p).frontier := by
-  rw [← (spec w).run_runClient]
-  exact frontier_le_run s _
+    s.frontier ≤ ((spec w).clientState s p).frontier :=
+  (spec w).run_runClient p s ▸ frontier_le_run s _
 
 /-- A sequence of operations changes an allocated cell only by writing it. -/
 theorem mem_run_of_lt_frontier (s : State) (os : List Op) {a : ℕ} (ha : a < s.frontier)
@@ -114,16 +112,15 @@ theorem mem_run_of_lt_frontier (s : State) (os : List Op) {a : ℕ} (ha : a < s.
   induction os generalizing s with
   | nil => rfl
   | cons o os ih =>
-    change ((spec w).run (step s o).1 os).1.mem a = s.mem a
-    rw [ih _ (ha.trans_le (frontier_le_step s o)) fun v hv => hw v (List.mem_cons_of_mem o hv)]
-    exact mem_step_of_lt_frontier s o ha fun v h => hw v (h ▸ List.mem_cons_self)
+    exact (ih _ (ha.trans_le (frontier_le_step s o)) fun v hv =>
+      hw v (List.mem_cons_of_mem o hv)).trans
+        (mem_step_of_lt_frontier s o ha fun v h => hw v (h ▸ List.mem_cons_self))
 
 /-- A memory program changes an allocated cell only by writing it. -/
 theorem mem_clientState_of_lt_frontier {α : Type} (s : State) (p : Prog α) {a : ℕ}
     (ha : a < s.frontier) (hw : ∀ v, Op.write a v ∉ (spec w).clientHistory s p) :
-    ((spec w).clientState s p).mem a = s.mem a := by
-  rw [← (spec w).run_runClient]
-  exact mem_run_of_lt_frontier s _ ha hw
+    ((spec w).clientState s p).mem a = s.mem a :=
+  (spec w).run_runClient p s ▸ mem_run_of_lt_frontier s _ ha hw
 
 /-- An admissible sequence of operations changes no cell at or above its final frontier: writes
 go below the frontier, and an allocation clears only the block that it hands out. -/
@@ -132,28 +129,14 @@ theorem mem_run_of_frontier_le {s : State} {os : List Op} (hv : (spec w).ValidHi
   induction os generalizing s with
   | nil => rfl
   | cons o os ih =>
-    obtain ⟨hvo, hvs⟩ := hv
-    change ((spec w).run (step s o).1 os).1.frontier ≤ a at ha
-    change ((spec w).run (step s o).1 os).1.mem a = s.mem a
-    rw [ih hvs ha]
-    have hf : (step s o).1.frontier ≤ a := (frontier_le_run _ os).trans ha
-    cases o with
-    | read => rfl
-    | write b v =>
-      simp only [step_write] at hf
-      exact Function.update_of_ne (hvo.1.trans_le hf).ne' v s.mem
-    | alloc k =>
-      simp only [step_alloc] at hf
-      exact clear_of_not_owns (by wram_omega)
-    | allocDirty => rfl
+    exact (ih hv.2 ha).trans (mem_step_of_frontier_le hv.1 ((frontier_le_run _ os).trans ha))
 
 /-- An admissible memory program changes no cell at or above its final frontier. -/
 theorem mem_clientState_of_frontier_le {α : Type} (s : State) (p : Prog α)
     (hv : (spec w).ValidHistory s ((spec w).clientHistory s p)) {a : ℕ}
     (ha : ((spec w).clientState s p).frontier ≤ a) :
-    ((spec w).clientState s p).mem a = s.mem a := by
-  rw [← (spec w).run_runClient] at ha ⊢
-  exact mem_run_of_frontier_le hv ha
+    ((spec w).clientState s p).mem a = s.mem a :=
+  (spec w).run_runClient p s ▸ mem_run_of_frontier_le hv ((spec w).run_runClient p s ▸ ha)
 
 /-! ## Framed refinements -/
 
@@ -243,6 +226,14 @@ theorem of_fresh {s s' : State} (hs : M.inv s)
     M.inv s' ∧ M.abs s' = M.abs s ∧ M.footprint s' = M.footprint s ∧ M.room s' = M.room s :=
   M.congr hs (fun a ha => hmem a (M.lt_frontier hs ha)) hf hroom
 
+/-- A run that leaves every allocated cell unchanged and leaves the room fitting leaves every
+local function unchanged. -/
+theorem Local.of_fresh {M : Framed D w} {β : Type*} {f : State → β} (hf : M.Local f)
+    {s s' : State} (hs : M.inv s) (hmem : ∀ a < s.frontier, s'.mem a = s.mem a)
+    (hfr : s.frontier ≤ s'.frontier) (hroom : Fits w (s'.frontier + M.room s)) :
+    f s' = f s :=
+  hf hs (fun a ha => hmem a (M.lt_frontier hs ha)) hfr hroom
+
 /-- **The frame of a client.** A run of a linked admissible client changes no cell outside the
 footprint that was allocated before it, grows the footprint only into fresh cells, and advances
 the frontier by at most the room it gives up, as each method run does. -/
@@ -263,11 +254,11 @@ theorem modifies_demonic {α : Type} (p : D.Client α) {s s' : State} {a : α}
     obtain ⟨hmod₁, hgrow₁, hroom₁⟩ := M.modifies o hs hv_o hrun₁
     obtain ⟨hmod₂, hgrow₂, hroom₂⟩ := ih r hs₁ (hv_k _ r hstep) hrun₂
     have hf₁ := frontier_le_of_clientRun hrun₁
-    refine ⟨fun b hb hb' => ?_, fun b hb => ?_, by omega⟩
-    · have hb₁ : b ∉ M.footprint s₁ := fun h =>
-        (hgrow₁ b h).elim hb' fun h' => absurd hb (Nat.not_lt.mpr h')
-      rw [hmod₂ b (hb.trans_le hf₁) hb₁, hmod₁ b hb hb']
-    · exact (hgrow₂ b hb).elim (hgrow₁ b) fun h => .inr (hf₁.trans h)
+    exact ⟨fun b hb hb' =>
+        (hmod₂ b (hb.trans_le hf₁) fun h => (hgrow₁ b h).elim hb' hb.not_ge).trans
+          (hmod₁ b hb hb'),
+      fun b hb => (hgrow₂ b hb).elim (hgrow₁ b) fun h => .inr (hf₁.trans h),
+      by omega⟩
 
 /-! ## Composition -/
 
@@ -355,16 +346,13 @@ theorem frame {s : State} (o : D.Op) {a : D.Result o} {s' : State}
     N.abs s' = N.abs s ∧ N.inv s' ∧ N.footprint s' = N.footprint s ∧ N.room s' = N.room s ∧
       Disjoint (M.footprint s') (N.footprint s') ∧
       Fits w (s'.frontier + (M.room s' + N.room s')) := by
-  have hf := frontier_le_of_clientRun hrun
   have hroom' := room_of_run o hM hv hrun hroom
-  obtain ⟨hN', habs, hfp, hr⟩ := N.congr hN (agree_of_run N o hM hN hd hv hrun) hf
-    (hroom'.of_le (by omega))
-  refine ⟨habs, hN', hfp, hr, Finset.disjoint_left.mpr fun b hb hb' => ?_, hr ▸ hroom'⟩
-  rw [hfp] at hb'
-  obtain ⟨-, hgrow, -⟩ := M.modifies o hM hv hrun
-  rcases hgrow b hb with hb | hb
-  · exact Finset.disjoint_left.mp hd hb hb'
-  · exact absurd (N.lt_frontier hN hb') (Nat.not_lt.mpr hb)
+  obtain ⟨hN', habs, hfp, hr⟩ := N.congr hN (agree_of_run N o hM hN hd hv hrun)
+    (frontier_le_of_clientRun hrun) (hroom'.of_le (by omega))
+  exact ⟨habs, hN', hfp, hr, Finset.disjoint_left.mpr fun b hb hb' =>
+    ((M.modifies o hM hv hrun).2.1 b hb).elim
+      (Finset.disjoint_left.mp hd · (hfp ▸ hb')) (N.lt_frontier hN (hfp ▸ hb')).not_ge,
+    hr ▸ hroom'⟩
 
 /-- A method run of `M` leaves unchanged every function that reads only a disjoint footprint. -/
 theorem Local.frame {β : Type*} {f : State → β} (hf : N.Local f) {s : State} (o : D.Op)
@@ -384,6 +372,11 @@ both. -/
 def Apart (s : State) : Prop :=
   Disjoint (M₁.footprint s) (M₂.footprint s) ∧ Fits w (s.frontier + (M₁.room s + M₂.room s))
 
+/-- Being apart is symmetric. -/
+theorem Apart.symm {M₁ : Framed D₁ w} {M₂ : Framed D₂ w} {s : State} (h : Apart M₁ M₂ s) :
+    Apart M₂ M₁ s :=
+  ⟨h.1.symm, Nat.add_comm (M₁.room s) (M₂.room s) ▸ h.2⟩
+
 /-- A method run of the left side keeps the right side and keeps the two apart. -/
 theorem prod_frame_left {s : State} (o : D₁.Op) {a : D₁.Result o} {s' : State}
     {tr : (spec w).Transcript} (h₁ : M₁.inv s) (h₂ : M₂.inv s) (hJ : Apart M₁ M₂ s)
@@ -397,9 +390,8 @@ theorem prod_frame_right {s : State} (o : D₂.Op) {a : D₂.Result o} {s' : Sta
     {tr : (spec w).Transcript} (h₁ : M₁.inv s) (h₂ : M₂.inv s) (hJ : Apart M₁ M₂ s)
     (hv : D₂.valid (M₂.abs s) o) (hrun : (spec w).ClientRun s (M₂.methods o) a s' tr) :
     M₁.abs s' = M₁.abs s ∧ M₁.inv s' ∧ Apart M₁ M₂ s' := by
-  obtain ⟨habs, hinv, -, -, hd, hroom⟩ :=
-    frame M₁ o h₂ h₁ hJ.1.symm (by rw [Nat.add_comm (M₂.room s)]; exact hJ.2) hv hrun
-  exact ⟨habs, hinv, hd.symm, by rw [Nat.add_comm (M₁.room s')]; exact hroom⟩
+  obtain ⟨habs, hinv, hapart⟩ := prod_frame_left M₂ M₁ o h₂ h₁ hJ.symm hv hrun
+  exact ⟨habs, hinv, hapart.symm⟩
 
 /-- **Products over one memory.** Two framed refinements implement the product of their
 specifications over one memory, with the union of their footprints and the sum of their rooms,
@@ -444,8 +436,8 @@ def prod : Framed (product D₁ D₂) w where
       · omega
     | inr o =>
       obtain ⟨hmod, hgrow, hr⟩ := M₂.modifies o h₂ hv hrun
-      obtain ⟨-, -, hfp₁, hr₁, -⟩ := frame M₁ o h₂ h₁ hd.symm
-        (by rw [Nat.add_comm (M₂.room s)]; exact hroom) hv hrun
+      have hJ : Apart M₂ M₁ s := Apart.symm ⟨hd, hroom⟩
+      obtain ⟨-, -, hfp₁, hr₁, -⟩ := frame M₁ o h₂ h₁ hJ.1 hJ.2 hv hrun
       refine ⟨fun b hb hb' => hmod b hb fun h => hb' (Finset.mem_union_right _ h),
         fun b hb => ?_, ?_⟩
       · change b ∈ M₁.footprint s' ∪ M₂.footprint s' at hb
@@ -496,8 +488,7 @@ theorem amortized_prod {lower : State → Op → ℕ} {upper₁ : D₁.State →
     (M₁.prod M₂).Amortized lower (productCharge upper₁ upper₂) fun s => Φ₁ s + Φ₂ s :=
   Refinement.Amortized.prod (frame₁ := prod_frame_left M₁ M₂) (frame₂ := prod_frame_right M₁ M₂)
     A₁ A₂ (fun {_} o {_ _ _} h₁ h₂ hJ hv hrun => hΦ₂.frame M₂ o h₁ h₂ hJ.1 hJ.2 hv hrun)
-    (fun {_} o {_ _ _} h₁ h₂ hJ hv hrun => hΦ₁.frame M₁ o h₂ h₁ hJ.1.symm
-      (by rw [Nat.add_comm (M₂.room _)]; exact hJ.2) hv hrun)
+    (fun {_} o {_ _ _} h₁ h₂ hJ hv hrun => hΦ₁.frame M₁ o h₂ h₁ hJ.symm.1 hJ.symm.2 hv hrun)
 
 /-- Setting up a product from structures allocated one after the other: `M₁` holds at `s`; a
 run from `s` to `s'` leaves the cells below `s.frontier` unchanged; `M₂` holds at `s'` on a
@@ -510,10 +501,11 @@ theorem prod_of_fresh {s s' : State} (h₁ : M₁.inv s)
     (hroom : Fits w (s'.frontier + (M₁.room s + M₂.room s'))) :
     (M₁.prod M₂).inv s' ∧ (M₁.prod M₂).abs s' = (M₁.abs s, M₂.abs s') ∧
       (M₁.prod M₂).footprint s' = M₁.footprint s ∪ M₂.footprint s' ∧
-      (M₁.prod M₂).room s' = M₁.room s + M₂.room s' := by
-  obtain ⟨h₁', habs, hfp₁, hr₁⟩ := M₁.of_fresh h₁ hmem hf (hroom.of_le (by omega))
-  exact ⟨⟨h₁', h₂, by rwa [hfp₁], by rwa [hr₁]⟩, by rw [prod_abs, habs],
-    by rw [prod_footprint, hfp₁], by rw [prod_room, hr₁]⟩
+      (M₁.prod M₂).room s' = M₁.room s + M₂.room s' :=
+  let ⟨h₁', habs, hfp₁, hr₁⟩ :=
+    M₁.of_fresh h₁ hmem hf (hroom.of_le (Nat.add_le_add_left (Nat.le_add_right _ _) _))
+  ⟨⟨h₁', h₂, hfp₁ ▸ hd, hr₁ ▸ hroom⟩, congrArg (·, M₂.abs s') habs,
+    congrArg (· ∪ M₂.footprint s') hfp₁, congrArg (· + M₂.room s') hr₁⟩
 
 end Framed
 

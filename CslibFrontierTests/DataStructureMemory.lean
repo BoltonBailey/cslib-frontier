@@ -255,7 +255,7 @@ example (w : ℕ) (b : Block) {s : Memory.State} {vs : Fin b.length → ℕ}
 whereas `.growDirty k` accepts arbitrary `w`-bit words in `[s.frontier, s.frontier + k)` when
 earlier cells are preserved and cells at or above `s.frontier + k` are zero, charging `max k 1`. -/
 example {w k : ℕ} {s s_zero s_dirty : Memory.State} {r₀ : ℕ}
-    (hs : Memory.Resizable.ZeroAbove s)
+    (hs : Memory.ZeroAbove s)
     (hz : Memory.Resizable.demonicStep w s (.grow k) s_zero r₀)
     (hfront : s_dirty.frontier = s.frontier + k)
     (hlt : ∀ a < s.frontier, s_dirty.mem a = s.mem a)

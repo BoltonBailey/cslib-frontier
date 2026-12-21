@@ -128,29 +128,6 @@ def wp (ok : ι → Prop) (w : ℕ) : Prog ι α → (α → (ι → ℕ) → �
 @[simp] theorem wp_write (i : ι) (v : ℕ) (Q : Unit → (ι → ℕ) → ℕ → Prop) (g : ι → ℕ) :
     wp ok w (write i v) Q g ↔ (ok i ∧ Fits w v) ∧ Q () (Function.update g i v) 1 := Iff.rfl
 
-/-- Consequence: a weaker postcondition. -/
-theorem wp_mono {p : Prog ι α} {Q Q' : α → (ι → ℕ) → ℕ → Prop}
-    (h : ∀ a g t, Q a g t → Q' a g t) {g : ι → ℕ} (hp : wp ok w p Q g) : wp ok w p Q' g := by
-  induction p generalizing Q Q' g with
-  | pure a => exact h _ _ _ hp
-  | liftBind o k ih => exact ⟨hp.1, ih _ (fun a g' t => h a g' (t + 1)) hp.2⟩
-
-/-- Sequencing: the cost of `p >>= k` is the cost of `p` plus the cost of `k`. -/
-theorem wp_bind (p : Prog ι α) (k : α → Prog ι β) (Q : β → (ι → ℕ) → ℕ → Prop) (g : ι → ℕ) :
-    wp ok w (p >>= k) Q g ↔
-      wp ok w p (fun a g' t => wp ok w (k a) (fun b g'' t' => Q b g'' (t + t')) g') g := by
-  induction p generalizing Q g with
-  | pure a =>
-    change wp ok w (k a) Q g ↔ wp ok w (k a) (fun b g'' t' => Q b g'' (0 + t')) g
-    simp only [Nat.zero_add]
-  | liftBind o f ih =>
-    change valid ok w g o ∧ wp ok w (f (step g o).2 >>= k) _ _ ↔ valid ok w g o ∧ wp ok w _ _ _
-    rw [ih]
-    refine and_congr_right fun _ => Iff.of_eq ?_
-    congr with a g' t : 3
-    congr with b g'' t' : 3
-    rw [Nat.add_right_comm]
-
 /-- The weakest precondition holds exactly when the run is admissible and `Q` holds of its answer,
 final record and number of operations. -/
 theorem wp_iff (p : Prog ι α) (Q : α → (ι → ℕ) → ℕ → Prop) (g : ι → ℕ) :
@@ -164,6 +141,18 @@ theorem wp_iff (p : Prog ι α) (Q : α → (ι → ℕ) → ℕ → Prop) (g : 
     simp only [wp, ih, StateTransitionSpec.clientHistory, StateTransitionSpec.clientResult,
       StateTransitionSpec.clientState, StateTransitionSpec.runClient_liftBind,
       StateTransitionSpec.validHistory_cons, List.length_cons, and_assoc]
+
+/-- Consequence: a weaker postcondition. -/
+theorem wp_mono {p : Prog ι α} {Q Q' : α → (ι → ℕ) → ℕ → Prop}
+    (h : ∀ a g t, Q a g t → Q' a g t) {g : ι → ℕ} (hp : wp ok w p Q g) : wp ok w p Q' g :=
+  let ⟨hv, hq⟩ := (wp_iff p Q g).mp hp
+  (wp_iff p Q' g).mpr ⟨hv, h _ _ _ hq⟩
+
+/-- Sequencing: the cost of `p >>= k` is the cost of `p` plus the cost of `k`. -/
+theorem wp_bind (p : Prog ι α) (k : α → Prog ι β) (Q : β → (ι → ℕ) → ℕ → Prop) (g : ι → ℕ) :
+    wp ok w (p >>= k) Q g ↔
+      wp ok w p (fun a g' t => wp ok w (k a) (fun b g'' t' => Q b g'' (t + t')) g') g := by
+  simp only [wp_iff, client_simps, List.length_append, and_assoc]
 
 /-! ## Placement in memory -/
 
@@ -196,14 +185,11 @@ def Inv (m : Memory.State) : Prop := ∀ i, ok i → L.addr i < m.frontier
 theorem abs_write {m : Memory.State} {i : ι} (hi : ok i) (v : ℕ) :
     L.abs ⟨Function.update m.mem (L.addr i) v, m.frontier⟩ = Function.update (L.abs m) i v := by
   funext j
-  by_cases hj : ok j
-  · by_cases hji : j = i
-    · subst hji
-      simp [abs, hj]
-    · have ha : L.addr j ≠ L.addr i := fun h => hji (L.addr_injOn j i hj hi h)
-      simp [abs, hj, hji, Function.update_of_ne ha]
-  · have hji : j ≠ i := fun h => hj (h ▸ hi)
-    simp [abs, hj, hji]
+  rcases eq_or_ne j i with rfl | hji
+  · simp [abs, hi]
+  · by_cases hj : ok j
+    · simp [abs, hj, hji, Function.update_of_ne fun h => hji (L.addr_injOn j i hj hi h)]
+    · simp [abs, hj, hji]
 
 end Layout
 
@@ -233,10 +219,8 @@ def refinement [DecidablePred ok] (L : Layout ok) (w : ℕ) :
 
 /-- Each record operation costs one memory unit; no potential is needed. -/
 theorem amortized [DecidablePred ok] (L : Layout ok) (w : ℕ) :
-    (refinement L w).Amortized Memory.charge (fun _ _ => 1) fun _ => 0 := by
-  apply Refinement.Amortized.ofFn
-  intro m o _ _
-  cases o <;> simp [refinement, Layout.methods, StateTransitionSpec.clientHistory]
+    (refinement L w).Amortized Memory.charge (fun _ _ => 1) fun _ => 0 :=
+  Refinement.Amortized.ofFn fun o _ _ => by cases o <;> exact le_rfl
 
 /-! ## Records as framed structures -/
 
@@ -285,18 +269,16 @@ def allocator [DecidablePred ok] (L : ℕ → Layout ok) (size w : ℕ)
       omega)
   allocates s _ hroom := by
     refine
-      { validHistory := ⟨hroom, trivial⟩, cost_le := le_rfl, mem_eq := fun a ha => ?_,
-        methods_eq := rfl, inv := fun i hi => ?_, abs_eq := ?_,
+      { validHistory := ⟨hroom, trivial⟩, cost_le := le_rfl,
+        mem_eq := fun a ha => Memory.mem_step_of_lt_frontier s (.alloc size) ha fun _ => nofun,
+        methods_eq := rfl, inv := fun i hi => (hL s.frontier i hi).2, abs_eq := ?_,
         of_mem_footprint := fun a ha => .inr (Finset.mem_Ico.mp ha).1, room_le := le_rfl }
-    · change clear s.mem s.frontier size a = s.mem a
-      exact clear_of_not_owns (by simp only [Block.Owns]; omega)
-    · exact (hL s.frontier i hi).2
-    · change (L s.frontier).abs ⟨clear s.mem s.frontier size, s.frontier + size⟩ = fun _ => 0
-      funext i
-      by_cases hi : ok i
-      · simp only [Layout.abs, hi, ite_true]
-        exact clear_of_owns (show Block.Owns ⟨s.frontier, size⟩ _ from hL s.frontier i hi)
-      · simp [Layout.abs, hi]
+    change (L s.frontier).abs ⟨clear s.mem s.frontier size, s.frontier + size⟩ = fun _ => 0
+    funext i
+    by_cases hi : ok i
+    · simp only [Layout.abs, hi, ite_true]
+      exact clear_of_owns (show Block.Owns ⟨s.frontier, size⟩ _ from hL s.frontier i hi)
+    · simp [Layout.abs, hi]
 
 /-- Every operation on an allocated record costs one memory unit, with no potential. -/
 theorem amortized_allocator [DecidablePred ok] {L : ℕ → Layout ok} {size w : ℕ}

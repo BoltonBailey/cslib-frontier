@@ -33,15 +33,15 @@ of a zeroed one, whose charge grows with its size.
 ## Main definitions
 
 * `Cslib.DataStructure.Memory.Triple`: admissibility, cost and postcondition of one run.
-* `Cslib.DataStructure.Memory.ZeroAbove`: every cell at or above the frontier holds `0`.
 
 ## Main results
 
 * `Cslib.DataStructure.Memory.triple_iff`: the triple along the run of the program.
-* `Cslib.DataStructure.Memory.Triple.pure`, `Cslib.DataStructure.Memory.Triple.read_bind`,
-  `Cslib.DataStructure.Memory.Triple.read`, `Cslib.DataStructure.Memory.Triple.write_bind`,
-  `Cslib.DataStructure.Memory.Triple.write`, `Cslib.DataStructure.Memory.Triple.alloc_bind`,
-  `Cslib.DataStructure.Memory.Triple.alloc`, `Cslib.DataStructure.Memory.Triple.allocDirty_bind`,
+* `Cslib.DataStructure.Memory.Triple.pure`, `Cslib.DataStructure.Memory.Triple.op_bind`,
+  `Cslib.DataStructure.Memory.Triple.read_bind`, `Cslib.DataStructure.Memory.Triple.read`,
+  `Cslib.DataStructure.Memory.Triple.write_bind`, `Cslib.DataStructure.Memory.Triple.write`,
+  `Cslib.DataStructure.Memory.Triple.alloc_bind`, `Cslib.DataStructure.Memory.Triple.alloc`,
+  `Cslib.DataStructure.Memory.Triple.allocDirty_bind`,
   `Cslib.DataStructure.Memory.Triple.allocDirty`,
   `Cslib.DataStructure.Memory.Triple.allocBlock_bind`,
   `Cslib.DataStructure.Memory.Triple.allocBlock`,
@@ -53,13 +53,10 @@ of a zeroed one, whose charge grows with its size.
 * `Cslib.DataStructure.Memory.Triple.bind`, `Cslib.DataStructure.Memory.Triple.ite`,
   `Cslib.DataStructure.Memory.Triple.dite`, `Cslib.DataStructure.Memory.Triple.map`: sequential
   composition, branching, and functorial mapping.
-* `Cslib.DataStructure.Memory.Triple.mono`, `Cslib.DataStructure.Memory.Triple.wellFormed`,
-  `Cslib.DataStructure.Memory.Triple.zeroAbove`: cost/postcondition weakening and invariant
-  preservation.
-* `Cslib.DataStructure.Memory.zeroAbove_init`, `Cslib.DataStructure.Memory.ZeroAbove.write`,
-  `Cslib.DataStructure.Memory.ZeroAbove.alloc`,
-  `Cslib.DataStructure.Memory.ZeroAbove.allocDirty`, `Cslib.DataStructure.Memory.ZeroAbove.step`,
-  `Cslib.DataStructure.Memory.ZeroAbove.run`: `ZeroAbove` initialization and preservation.
+* `Cslib.DataStructure.Memory.Triple.mono`, `Cslib.DataStructure.Memory.Triple.invariant`,
+  `Cslib.DataStructure.Memory.Triple.wellFormed`, `Cslib.DataStructure.Memory.Triple.zeroAbove`:
+  cost/postcondition weakening and state-invariant preservation (using `Memory.ZeroAbove` from
+  `CslibFrontier.DataStructure.Memory.Spec`).
 -/
 
 @[expose] public section
@@ -98,11 +95,18 @@ theorem mono {p : Prog α} (h : Triple w s p c Q) (hc : c ≤ c') (hQ : ∀ a s'
 theorem pure {a : α} (h : Q a s) : Triple w s (Pure.pure a) c Q :=
   triple_iff.mpr ⟨trivial, Nat.zero_le c, h⟩
 
+/-- Execute a single memory operation `o`, then continue with its answer and resulting state. -/
+theorem op_bind (o : Op) {k : o.Result → Prog α} (hv : valid w s o)
+    (h : Triple w (step s o).1 (k (step s o).2) c Q) :
+    Triple w s (PFunctor.FreeM.lift (P := ⟨Op, Op.Result⟩) o >>= k) (c + charge s o) Q := by
+  obtain ⟨hvh, hc, hq⟩ := triple_iff.mp h
+  exact triple_iff.mpr ⟨⟨hv, hvh⟩,
+    (Nat.add_le_add_left hc (charge s o)).trans_eq (Nat.add_comm (charge s o) c), hq⟩
+
 /-- Read an allocated cell, then continue with its contents. -/
 theorem read_bind {a : ℕ} {k : ℕ → Prog α} (ha : a < s.frontier)
-    (h : Triple w s (k (s.mem a)) c Q) : Triple w s (read a >>= k) (c + 1) Q := by
-  obtain ⟨hv, hc, hq⟩ := triple_iff.mp h
-  exact triple_iff.mpr ⟨⟨ha, hv⟩, (Nat.add_le_add_left hc 1).trans_eq (Nat.add_comm 1 c), hq⟩
+    (h : Triple w s (k (s.mem a)) c Q) : Triple w s (read a >>= k) (c + 1) Q :=
+  op_bind (.read a) ha h
 
 /-- Read an allocated cell as a standalone program. -/
 theorem read {Q : ℕ → State → Prop} {a : ℕ} (ha : a < s.frontier) (h : Q (s.mem a) s) :
@@ -112,9 +116,8 @@ theorem read {Q : ℕ → State → Prop} {a : ℕ} (ha : a < s.frontier) (h : Q
 /-- Write a word to an allocated cell, then continue. -/
 theorem write_bind {a v : ℕ} {k : Unit → Prog α} (ha : a < s.frontier) (hv : Fits w v)
     (h : Triple w ⟨Function.update s.mem a v, s.frontier⟩ (k ()) c Q) :
-    Triple w s (write a v >>= k) (c + 1) Q := by
-  obtain ⟨hvh, hc, hq⟩ := triple_iff.mp h
-  exact triple_iff.mpr ⟨⟨⟨ha, hv⟩, hvh⟩, (Nat.add_le_add_left hc 1).trans_eq (Nat.add_comm 1 c), hq⟩
+    Triple w s (write a v >>= k) (c + 1) Q :=
+  op_bind (.write a v) ⟨ha, hv⟩ h
 
 /-- Write a word to an allocated cell as a standalone program. -/
 theorem write {Q : Unit → State → Prop} {a v : ℕ} (ha : a < s.frontier) (hv : Fits w v)
@@ -125,15 +128,8 @@ theorem write {Q : Unit → State → Prop} {a v : ℕ} (ha : a < s.frontier) (h
 /-- Allocate `k` zeroed cells at the frontier, then continue with the base address. -/
 theorem alloc_bind {k : ℕ} {next : ℕ → Prog α} (hk : Fits w (s.frontier + k))
     (h : Triple w ⟨clear s.mem s.frontier k, s.frontier + k⟩ (next s.frontier) c Q) :
-    Triple w s (Memory.alloc k >>= next) (c + (k + 1)) Q := by
-  obtain ⟨hv, hc, hq⟩ := triple_iff.mp h
-  refine triple_iff.mpr ⟨⟨hk, hv⟩, ?_, hq⟩
-  change charge s (.alloc k) + (spec w).totalCost charge
-    ⟨clear s.mem s.frontier k, s.frontier + k⟩
-    ((spec w).clientHistory ⟨clear s.mem s.frontier k, s.frontier + k⟩ (next s.frontier)) ≤
-    c + (k + 1)
-  rw [charge_alloc]
-  omega
+    Triple w s (Memory.alloc k >>= next) (c + (k + 1)) Q :=
+  op_bind (.alloc k) hk h
 
 /-- Allocate `k` zeroed cells as a standalone program. -/
 theorem alloc {Q : ℕ → State → Prop} {k : ℕ} (hk : Fits w (s.frontier + k))
@@ -144,13 +140,8 @@ theorem alloc {Q : ℕ → State → Prop} {k : ℕ} (hk : Fits w (s.frontier + 
 /-- Allocate `k` dirty cells at the frontier, then continue with the base address. -/
 theorem allocDirty_bind {k : ℕ} {next : ℕ → Prog α} (hk : Fits w (s.frontier + k))
     (h : Triple w ⟨s.mem, s.frontier + k⟩ (next s.frontier) c Q) :
-    Triple w s (Memory.allocDirty k >>= next) (c + 1) Q := by
-  obtain ⟨hv, hc, hq⟩ := triple_iff.mp h
-  refine triple_iff.mpr ⟨⟨hk, hv⟩, ?_, hq⟩
-  change charge s (.allocDirty k) + (spec w).totalCost charge ⟨s.mem, s.frontier + k⟩
-    ((spec w).clientHistory ⟨s.mem, s.frontier + k⟩ (next s.frontier)) ≤ c + 1
-  rw [charge_allocDirty]
-  omega
+    Triple w s (Memory.allocDirty k >>= next) (c + 1) Q :=
+  op_bind (.allocDirty k) hk h
 
 /-- Allocate `k` dirty cells as a standalone program. -/
 theorem allocDirty {Q : ℕ → State → Prop} {k : ℕ} (hk : Fits w (s.frontier + k))
@@ -161,15 +152,8 @@ theorem allocDirty {Q : ℕ → State → Prop} {k : ℕ} (hk : Fits w (s.fronti
 /-- Allocate a zeroed block of `k` cells, then continue with the block handle. -/
 theorem allocBlock_bind {k : ℕ} {next : Block → Prog α} (hk : Fits w (s.frontier + k))
     (h : Triple w ⟨clear s.mem s.frontier k, s.frontier + k⟩ (next ⟨s.frontier, k⟩) c Q) :
-    Triple w s (Memory.allocBlock k >>= next) (c + (k + 1)) Q := by
-  obtain ⟨hv, hc, hq⟩ := triple_iff.mp h
-  refine triple_iff.mpr ⟨⟨hk, hv⟩, ?_, hq⟩
-  change charge s (.alloc k) + (spec w).totalCost charge
-    ⟨clear s.mem s.frontier k, s.frontier + k⟩
-    ((spec w).clientHistory ⟨clear s.mem s.frontier k, s.frontier + k⟩
-      (next ⟨s.frontier, k⟩)) ≤ c + (k + 1)
-  rw [charge_alloc]
-  omega
+    Triple w s (Memory.allocBlock k >>= next) (c + (k + 1)) Q :=
+  alloc_bind hk h
 
 /-- Allocate a zeroed block of `k` cells as a standalone program. -/
 theorem allocBlock {Q : Block → State → Prop} {k : ℕ} (hk : Fits w (s.frontier + k))
@@ -181,9 +165,8 @@ theorem allocBlock {Q : Block → State → Prop} {k : ℕ} (hk : Fits w (s.fron
 frontier. -/
 theorem allocBlockDirty_bind {k : ℕ} {next : Block → Prog α} (hk : Fits w (s.frontier + k))
     (h : Triple w ⟨s.mem, s.frontier + k⟩ (next ⟨s.frontier, k⟩) c Q) :
-    Triple w s (allocBlockDirty k >>= next) (c + 1) Q := by
-  obtain ⟨hv, hc, hq⟩ := triple_iff.mp h
-  exact triple_iff.mpr ⟨⟨hk, hv⟩, (Nat.add_le_add_left hc 1).trans_eq (Nat.add_comm 1 c), hq⟩
+    Triple w s (allocBlockDirty k >>= next) (c + 1) Q :=
+  allocDirty_bind hk h
 
 /-- Allocate a dirty block of `k` cells as a standalone program. -/
 theorem allocBlockDirty {Q : Block → State → Prop} {k : ℕ} (hk : Fits w (s.frontier + k))
@@ -223,112 +206,48 @@ theorem bind {p : Prog α} {k : α → Prog β} {c₁ c₂ : ℕ} {Q : β → St
     Triple w s (p >>= k) (c₁ + c₂) Q := by
   obtain ⟨hv₁, hc₁, h₂⟩ := triple_iff.mp h
   obtain ⟨hv₂, hc₂, hq⟩ := triple_iff.mp h₂
-  have hrun := (spec w).runClient_bind p k s
-  have hhist : (spec w).clientHistory s (p >>= k) = (spec w).clientHistory s p ++
-      (spec w).clientHistory ((spec w).clientState s p) (k ((spec w).clientResult s p)) :=
-    congrArg (·.2.2) hrun
-  have hmid := (spec w).run_runClient p s
-  refine triple_iff.mpr ⟨?_, ?_, ?_⟩
-  · rw [hhist, StateTransitionSpec.validHistory_append, hmid]
-    exact ⟨hv₁, hv₂⟩
-  · rw [hhist, StateTransitionSpec.totalCost_append, hmid]
-    exact Nat.add_le_add hc₁ hc₂
-  · rw [show (spec w).clientResult s (p >>= k) = _ from congrArg (·.1) hrun,
-      show (spec w).clientState s (p >>= k) = _ from congrArg (·.2.1) hrun]
-    exact hq
+  simp only [triple_iff, client_simps]
+  exact ⟨⟨hv₁, hv₂⟩, Nat.add_le_add hc₁ hc₂, hq⟩
 
 /-- Branching rule for `if cond then p₁ else p₂`. -/
 theorem ite {cond : Prop} [Decidable cond] {p₁ p₂ : Prog α}
     (h₁ : cond → Triple w s p₁ c Q) (h₂ : ¬cond → Triple w s p₂ c Q) :
-    Triple w s (if cond then p₁ else p₂) c Q := by
-  split_ifs with h
-  · exact h₁ h
-  · exact h₂ h
+    Triple w s (if cond then p₁ else p₂) c Q :=
+  if h : cond then (ite_eq_left h).symm ▸ h₁ h else (ite_eq_right h).symm ▸ h₂ h
 
 /-- Dependent branching rule for `if h : cond then p₁ h else p₂ h`. -/
 theorem dite {cond : Prop} [Decidable cond] {p₁ : cond → Prog α} {p₂ : ¬cond → Prog α}
     (h₁ : ∀ h : cond, Triple w s (p₁ h) c Q) (h₂ : ∀ h : ¬cond, Triple w s (p₂ h) c Q) :
-    Triple w s (if h : cond then p₁ h else p₂ h) c Q := by
-  split_ifs with h
-  · exact h₁ h
-  · exact h₂ h
+    Triple w s (if h : cond then p₁ h else p₂ h) c Q :=
+  if h : cond then (dite_eq_left h).symm ▸ h₁ h else (dite_eq_right h).symm ▸ h₂ h
 
 /-- Map the result of a memory program without additional cost. -/
 theorem map (f : α → β) {p : Prog α} {Q : β → State → Prop}
-    (h : Triple w s p c fun a s' => Q (f a) s') : Triple w s (f <$> p) c Q := by
-  rw [← bind_pure_comp]
-  exact (bind (c₁ := c) (c₂ := 0) (h.mono le_rfl fun _ _ ha => pure ha)).mono
-    (Nat.add_zero c).le fun _ _ hq => hq
+    (h : Triple w s p c fun a s' => Q (f a) s') : Triple w s (f <$> p) c Q :=
+  (bind_pure_comp f p).symm ▸
+    (bind (c₁ := c) (c₂ := 0) (h.mono le_rfl fun _ _ ha => pure ha)).mono
+      (Nat.add_zero c).le fun _ _ => id
+
+/-- Any state invariant preserved by admissible single operations is preserved by every `Triple`
+run. -/
+theorem invariant {P : State → Prop}
+    (hstep : ∀ {s : State}, P s → ∀ {o : Op}, valid w s o → P (step s o).1)
+    {p : Prog α} (hP : P s) (h : Triple w s p c Q) :
+    Triple w s p c fun a s' => Q a s' ∧ P s' :=
+  let ⟨hv, hc, hq⟩ := triple_iff.mp h
+  triple_iff.mpr ⟨hv, hc, hq, invariant_clientState hstep hP hv⟩
 
 /-- Any admissible `Triple` run preserves `WellFormed w`. -/
 theorem wellFormed {p : Prog α} (hwf : WellFormed w s) (h : Triple w s p c Q) :
-    Triple w s p c fun a s' => Q a s' ∧ WellFormed w s' := by
-  obtain ⟨hv, hc, hq⟩ := triple_iff.mp h
-  refine triple_iff.mpr ⟨hv, hc, hq, ?_⟩
-  have hrun := hwf.run hv
-  rwa [StateTransitionSpec.run_runClient] at hrun
+    Triple w s p c fun a s' => Q a s' ∧ WellFormed w s' :=
+  h.invariant WellFormed.step hwf
 
 end Triple
-
-/-! ## Memory that is zero above the frontier -/
-
-/-- Every cell at or above the frontier holds `0`, as in the word RAM's initial memory past the
-input. A dirty allocation from such a state hands out a zeroed block at the cost of one unit. -/
-def ZeroAbove (s : State) : Prop := ∀ a, s.frontier ≤ a → s.mem a = 0
-
-/-- The input convention is zero above the frontier. -/
-theorem zeroAbove_init (input : List ℕ) : ZeroAbove (State.init input) := by
-  intro a (ha : input.length + 1 ≤ a)
-  change (if a = 0 then input.length else input.getD (a - 1) 0) = 0
-  rw [ite_eq_right (by omega), List.getD_eq_getElem?_getD, List.getElem?_eq_none (by omega)]; rfl
-
-/-- A dirty allocation keeps memory zero above the new frontier. -/
-theorem ZeroAbove.allocDirty {s : State} (h : ZeroAbove s) (k : ℕ) :
-    ZeroAbove ⟨s.mem, s.frontier + k⟩ := fun a ha => h a (by simp only at ha; omega)
-
-namespace ZeroAbove
-
-/-- Writing below the frontier preserves `ZeroAbove`. -/
-theorem write {s : State} (h : ZeroAbove s) {a v : ℕ} (ha : a < s.frontier) :
-    ZeroAbove ⟨Function.update s.mem a v, s.frontier⟩ := by
-  intro b hb
-  change Function.update s.mem a v b = 0
-  rw [Function.update_of_ne (by simp only at hb; omega)]
-  exact h b hb
-
-/-- A zeroed allocation preserves `ZeroAbove`. -/
-theorem alloc {s : State} (h : ZeroAbove s) (k : ℕ) :
-    ZeroAbove ⟨clear s.mem s.frontier k, s.frontier + k⟩ := by
-  intro a ha
-  change clear s.mem s.frontier k a = 0
-  rw [clear_of_not_owns (fun howns => by simp only [Block.Owns] at howns; simp only at ha; omega)]
-  exact h a (by simp only at ha; omega)
-
-/-- Every admissible single operation preserves `ZeroAbove`. -/
-theorem step {s : State} (h : ZeroAbove s) {o : Op} (hv : valid w s o) :
-    ZeroAbove (Memory.step s o).1 := by
-  cases o with
-  | read => exact h
-  | write a v => exact h.write hv.1
-  | alloc k => exact h.alloc k
-  | allocDirty k => exact h.allocDirty k
-
-/-- Every admissible history preserves `ZeroAbove`. -/
-theorem run {s : State} (h : ZeroAbove s) {os : List Op} (hv : (spec w).ValidHistory s os) :
-    ZeroAbove ((spec w).run s os).1 := by
-  induction os generalizing s with
-  | nil => exact h
-  | cons o os ih => exact ih (h.step hv.1) hv.2
-
-end ZeroAbove
 
 /-- Any `Triple` run preserves `ZeroAbove`. -/
 theorem Triple.zeroAbove {s : State} {p : Prog α} {c : ℕ} {Q : α → State → Prop}
     (hz : ZeroAbove s) (h : Triple w s p c Q) :
-    Triple w s p c fun a s' => Q a s' ∧ ZeroAbove s' := by
-  obtain ⟨hv, hc, hq⟩ := triple_iff.mp h
-  refine triple_iff.mpr ⟨hv, hc, hq, ?_⟩
-  have hrun := hz.run hv
-  rwa [StateTransitionSpec.run_runClient] at hrun
+    Triple w s p c fun a s' => Q a s' ∧ ZeroAbove s' :=
+  h.invariant ZeroAbove.step hz
 
 end Cslib.DataStructure.Memory

@@ -68,6 +68,9 @@ structures that the input holds.
 
 ## Main results
 
+* `Memory.Allocates.frontier_le`, `Memory.Allocates.mem_eq_of_frontier_le`,
+  `Memory.Allocates.local_eq`, `Memory.Allocates.prod`: frontier bound, high-address framing,
+  local-function preservation, and sequential composition of allocations.
 * `Memory.Allocator.run_correct`: the run is admissible and answers as the specification.
 * `Memory.Allocator.run_cost`, `Memory.Allocator.run_cost_le`: its memory cost.
 * `Memory.Allocator.run_cost_isBigO`: the cost as `O(m)` for constant per-operation charges.
@@ -109,6 +112,86 @@ structure Allocates {D : StateTransitionSpec.{0, 0, 0}} {H : Type} (alloc : Prog
   /-- The allocation and the structure's reserved room take at most `room` cells. -/
   room_le : ((spec w).clientState s alloc).frontier + M.room ((spec w).clientState s alloc) ≤
     s.frontier + room
+
+namespace Allocates
+
+variable {D D₀ D₁ D₂ : StateTransitionSpec.{0, 0, 0}}
+
+/-- An allocation advances the frontier by at most `room`. -/
+theorem frontier_le {H : Type} {alloc : Prog H} {methods : H → Methods D (spec w)}
+    {init : D.State} {owned : Finset ℕ} {room cost : ℕ} {s : State} {M : Framed D w}
+    (h : Allocates alloc methods init owned room cost s M) :
+    ((spec w).clientState s alloc).frontier ≤ s.frontier + room :=
+  (Nat.le_add_right _ _).trans h.room_le
+
+/-- An allocation changes no cell at or above its resulting frontier. -/
+theorem mem_eq_of_frontier_le {H : Type} {alloc : Prog H} {methods : H → Methods D (spec w)}
+    {init : D.State} {owned : Finset ℕ} {room cost : ℕ} {s : State} {M : Framed D w}
+    (h : Allocates alloc methods init owned room cost s M) :
+    ∀ a, ((spec w).clientState s alloc).frontier ≤ a →
+      ((spec w).clientState s alloc).mem a = s.mem a :=
+  fun _ => mem_clientState_of_frontier_le s alloc h.validHistory
+
+/-- A local function of a framed structure holding at `s` is unchanged by running an allocation
+from `s` when room for both fits a word. -/
+theorem local_eq {H : Type} {alloc : Prog H} {methods : H → Methods D (spec w)}
+    {init : D.State} {owned : Finset ℕ} {room cost : ℕ} {s : State} {M : Framed D w}
+    (h : Allocates alloc methods init owned room cost s M) {M₀ : Framed D₀ w} {β : Type*}
+    {f : State → β} (hf : M₀.Local f) (h₀ : M₀.inv s)
+    (hroom : Fits w (s.frontier + (M₀.room s + room))) :
+    f ((spec w).clientState s alloc) = f s :=
+  hf.of_fresh h₀ h.mem_eq (frontier_le_clientState s alloc)
+    (hroom.of_le (by linarith [h.frontier_le]))
+
+/-- **Sequential composition of allocations.** Running `alloc₁` from `s` to set up `M₁` and then
+`alloc₂` from the resulting state to set up `M₂` sets up their product `M₁.prod M₂`, provided
+`M₂` takes over only pre-existing cells of `s` disjoint from `owned₁` and the combined room fits
+a word. -/
+theorem prod {H₁ H₂ : Type} {alloc₁ : Prog H₁} {alloc₂ : Prog H₂}
+    {methods₁ : H₁ → Methods D₁ (spec w)} {methods₂ : H₂ → Methods D₂ (spec w)}
+    {init₁ : D₁.State} {init₂ : D₂.State} {owned₁ owned₂ : Finset ℕ}
+    {room₁ room₂ cost₁ cost₂ : ℕ} {s : State} {M₁ : Framed D₁ w} {M₂ : Framed D₂ w}
+    (h₁ : Allocates alloc₁ methods₁ init₁ owned₁ room₁ cost₁ s M₁)
+    (h₂ : Allocates alloc₂ methods₂ init₂ owned₂ room₂ cost₂ ((spec w).clientState s alloc₁) M₂)
+    (howned₂ : ∀ a ∈ owned₂, a < s.frontier) (hd : Disjoint owned₁ owned₂)
+    (hroom : Fits w (s.frontier + (room₁ + room₂))) :
+    Allocates (do let h₁ ← alloc₁; let h₂ ← alloc₂; pure (h₁, h₂))
+      (fun (h₁, h₂) => Methods.prod (methods₁ h₁) (methods₂ h₂))
+      (init₁, init₂) (owned₁ ∪ owned₂) (room₁ + room₂) (cost₁ + cost₂) s (M₁.prod M₂) := by
+  have hf₁ := frontier_le_clientState (w := w) s alloc₁
+  have hroom_le : ((spec w).clientState ((spec w).clientState s alloc₁) alloc₂).frontier +
+      (M₁.room ((spec w).clientState s alloc₁) +
+        M₂.room ((spec w).clientState ((spec w).clientState s alloc₁) alloc₂)) ≤
+      s.frontier + (room₁ + room₂) := by
+    linarith [h₁.room_le, h₂.room_le]
+  obtain ⟨hinv, habs, hfp, hr⟩ := Framed.prod_of_fresh h₁.inv h₂.mem_eq
+    (frontier_le_clientState _ _) h₂.inv
+    (Finset.disjoint_left.mpr fun a ha ha' =>
+      (h₂.of_mem_footprint a ha').elim
+        (fun ho₂ => (h₁.of_mem_footprint a ha).elim
+          (Finset.disjoint_left.mp hd · ho₂) (howned₂ a ho₂).not_ge)
+        (M₁.lt_frontier h₁.inv ha).not_ge)
+    (hroom.of_le hroom_le)
+  exact
+    { validHistory := by
+        simpa only [client_simps, List.append_nil] using ⟨h₁.validHistory, h₂.validHistory⟩
+      cost_le := by
+        simpa only [client_simps, List.append_nil] using Nat.add_le_add h₁.cost_le h₂.cost_le
+      mem_eq := fun a ha => by
+        simpa only [client_simps] using (h₂.mem_eq a (ha.trans_le hf₁)).trans (h₁.mem_eq a ha)
+      methods_eq := by
+        simp only [client_simps, Framed.prod_methods, h₁.methods_eq, h₂.methods_eq]
+      inv := by simpa only [client_simps] using hinv
+      abs_eq := by simp only [client_simps, habs, h₁.abs_eq, h₂.abs_eq]
+      of_mem_footprint := fun a ha => by
+        simp only [client_simps, hfp, Finset.mem_union] at ha
+        exact ha.elim
+          (fun h => (h₁.of_mem_footprint a h).imp_left (Finset.mem_union_left _))
+          (fun h => (h₂.of_mem_footprint a h).elim
+            (fun ho => .inl (Finset.mem_union_right _ ho)) (fun hfr => .inr (hf₁.trans hfr)))
+      room_le := by simpa only [client_simps, hr] using hroom_le }
+
+end Allocates
 
 /-- **Allocators.** A memory program `alloc` that allocates a structure implementing `D`, and
 the structure's methods, given the handle that `alloc` returns. From a memory satisfying `Pre` in
@@ -200,11 +283,8 @@ theorem run_correct {β : Type} (p : D.Client β) {s : State} (hs : A.Pre s)
       (A.framed s hs hroom).abs ((spec w).clientState s (A.run p)) = D.clientState A.init p := by
   have hA := A.allocates s hs hroom
   obtain ⟨hvE, hres, habs, hinv⟩ :=
-    (A.framed s hs hroom).simulates_client p hA.inv (by rw [hA.abs_eq]; exact hv)
-  rw [hA.methods_eq] at hvE hres habs hinv
-  rw [hA.abs_eq] at hres habs
-  rw [clientHistory_run, clientResult_run, clientState_run,
-    StateTransitionSpec.validHistory_append, StateTransitionSpec.run_runClient]
+    (A.framed s hs hroom).simulates_client p hA.inv (hA.abs_eq.symm ▸ hv)
+  simp only [run, client_simps, ← hA.methods_eq, ← hA.abs_eq]
   exact ⟨⟨hA.validHistory, hvE⟩, hres, hinv, habs⟩
 
 end Run
@@ -234,8 +314,7 @@ theorem run_cost {upper : D.State → D.Op → ℕ} {Φ₀ : ℕ} (hA : A.Amorti
   have hal := A.allocates s hs hroom
   obtain ⟨Φ, hc, -, hΦ⟩ := hA s hs hroom
   have h := hc.client p hal.inv (hal.abs_eq.symm ▸ hv)
-  rw [hal.methods_eq, hal.abs_eq] at h
-  rw [clientHistory_run, StateTransitionSpec.totalCost_append, StateTransitionSpec.run_runClient]
+  simp only [run, client_simps, ← hal.methods_eq, ← hal.abs_eq]
   linarith [hal.cost_le]
 
 /-- The cost of a run for a constant charge `K` per operation: at most the allocation's cost,
@@ -297,13 +376,10 @@ theorem Amortized.comp {R : Refinement D E} {A : Allocator E w} {hinit : R.inv A
     {middle : E.State → E.Op → ℕ} {upper : D.State → D.Op → ℕ} {Φ : E.State → ℕ} {Ψ₀ : ℕ}
     (hR : R.Amortized middle upper Φ) (hA : A.Amortized middle Ψ₀) :
     (A.comp R hinit).Amortized upper (Φ A.init + Ψ₀) := fun s hs hroom => by
-  dsimp only [Allocator.comp] at hs hroom ⊢
   obtain ⟨Ψ, hc, hl, hΨ⟩ := hA s hs hroom
-  refine ⟨fun s' => Φ ((A.framed s hs hroom).abs s') + Ψ s', Framed.amortized_comp hR hc,
-    Framed.Local.add (Framed.Local.comp (Framed.Local.comp_abs _ Φ)) (Framed.Local.comp hl), ?_⟩
-  dsimp only
-  rw [(A.allocates s hs hroom).abs_eq]
-  exact Nat.add_le_add_left hΨ _
+  exact ⟨fun s' => Φ ((A.framed s hs hroom).abs s') + Ψ s', Framed.amortized_comp hR hc,
+    Framed.Local.add (Framed.Local.comp (Framed.Local.comp_abs _ Φ)) (Framed.Local.comp hl),
+    (A.allocates s hs hroom).abs_eq.symm ▸ Nat.add_le_add_left hΨ _⟩
 
 /-! ## Products -/
 
@@ -342,25 +418,25 @@ variable {A₁}
 theorem room_after {s : State} (hs₁ : A₁.Pre s) {r : ℕ}
     (hroom : Fits w (s.frontier + (A₁.room + r))) :
     Fits w (((spec w).clientState s A₁.alloc).frontier + r) :=
-  hroom.of_le (by
-    have := (A₁.allocates s hs₁ (hroom.of_le (by omega))).room_le
-    omega)
+  hroom.of_le ((Nat.add_le_add_right
+    (A₁.allocates s hs₁ (hroom.of_le (Nat.add_le_add_left (Nat.le_add_right _ _) _))).frontier_le
+    r).trans_eq (Nat.add_assoc _ _ _))
 
 /-- After allocating the first structure, the second one's precondition still holds. -/
 theorem pre_after {s : State} (hs₁ : A₁.Pre s)
     (hroom : Fits w (s.frontier + (A₁.room + A₂.room))) (hs₂ : A₂.Pre s) :
     A₂.Pre ((spec w).clientState s A₁.alloc) :=
-  have h₁ := A₁.allocates s hs₁ (hroom.of_le (by omega))
-  A₂.pre_fresh hs₂ h₁.mem_eq (fun _ => mem_clientState_of_frontier_le s _ h₁.validHistory)
-    (frontier_le_clientState s _) (room_after hs₁ hroom)
+  have h₁ := A₁.allocates s hs₁ (hroom.of_le (Nat.add_le_add_left (Nat.le_add_right _ _) _))
+  A₂.pre_fresh hs₂ h₁.mem_eq h₁.mem_eq_of_frontier_le (frontier_le_clientState s _)
+    (room_after hs₁ hroom)
 
 /-- After allocating the first structure, the second one takes over the same cells. -/
 theorem owned_after {s : State} (hs₁ : A₁.Pre s)
     (hroom : Fits w (s.frontier + (A₁.room + A₂.room))) (hs₂ : A₂.Pre s) :
     A₂.owned ((spec w).clientState s A₁.alloc) = A₂.owned s :=
-  have h₁ := A₁.allocates s hs₁ (hroom.of_le (by omega))
-  A₂.owned_fresh hs₂ h₁.mem_eq (fun _ => mem_clientState_of_frontier_le s _ h₁.validHistory)
-    (frontier_le_clientState s _) (room_after hs₁ hroom)
+  have h₁ := A₁.allocates s hs₁ (hroom.of_le (Nat.add_le_add_left (Nat.le_add_right _ _) _))
+  A₂.owned_fresh hs₂ h₁.mem_eq h₁.mem_eq_of_frontier_le (frontier_le_clientState s _)
+    (room_after hs₁ hroom)
 
 variable (A₁)
 
@@ -373,61 +449,6 @@ structure ProdPre (s : State) : Prop where
   right : A₂.Pre s
   /-- The two structures take over disjoint cells. -/
   disjoint : Disjoint (A₁.owned s) (A₂.owned s)
-
-private theorem prod_allocates (s : State) (hs : ProdPre A₁ A₂ s)
-    (hroom : Fits w (s.frontier + (A₁.room + A₂.room))) :
-    Allocates (allocPair A₁ A₂) (fun (h₁, h₂) => Methods.prod (A₁.methods h₁) (A₂.methods h₂))
-      (A₁.init, A₂.init) (A₁.owned s ∪ A₂.owned s) (A₁.room + A₂.room) (A₁.cost + A₂.cost) s
-      ((A₁.framed s hs.left (hroom.of_le (by omega))).prod
-        (A₂.framed ((spec w).clientState s A₁.alloc) (pre_after A₂ hs.left hroom hs.right)
-          (room_after hs.left hroom))) := by
-  obtain ⟨hs₁, hs₂, hd⟩ := hs
-  have hroom₁ : Fits w (s.frontier + A₁.room) := hroom.of_le (by omega)
-  have h₁ := A₁.allocates s hs₁ hroom₁
-  have h₂ := A₂.allocates _ (pre_after A₂ hs₁ hroom hs₂) (room_after hs₁ hroom)
-  have ho₂ := owned_after A₂ hs₁ hroom hs₂
-  have hf₁ := frontier_le_clientState (w := w) s A₁.alloc
-  have hfit := h₁.room_le
-  have hfit₂ := h₂.room_le
-  obtain ⟨hinv, habs, hfp, hr⟩ := Framed.prod_of_fresh h₁.inv h₂.mem_eq
-    (frontier_le_clientState _ _) h₂.inv
-    (Finset.disjoint_left.mpr fun a ha ha' => by
-      have hlt := (A₁.framed s hs₁ hroom₁).lt_frontier h₁.inv ha
-      rcases h₂.of_mem_footprint a ha' with ha' | ha'
-      · rw [ho₂] at ha'
-        have := A₂.owned_lt hs₂ ha'
-        rcases h₁.of_mem_footprint a ha with ha | ha
-        · exact Finset.disjoint_left.mp hd ha ha'
-        · omega
-      · omega)
-    (hroom.of_le (by omega))
-  refine
-    { validHistory := ?_, cost_le := ?_, mem_eq := ?_, methods_eq := ?_, inv := ?_,
-      abs_eq := ?_, of_mem_footprint := ?_, room_le := ?_ }
-  · rw [clientHistory_allocPair, StateTransitionSpec.validHistory_append,
-      StateTransitionSpec.run_runClient]
-    exact ⟨h₁.validHistory, h₂.validHistory⟩
-  · rw [clientHistory_allocPair, StateTransitionSpec.totalCost_append,
-      StateTransitionSpec.run_runClient]
-    have := h₁.cost_le
-    have := h₂.cost_le
-    omega
-  · intro a ha
-    rw [clientState_allocPair, h₂.mem_eq a (ha.trans_le hf₁), h₁.mem_eq a ha]
-  · rw [clientResult_allocPair, Framed.prod_methods, h₁.methods_eq, h₂.methods_eq]
-  · rw [clientState_allocPair]
-    exact hinv
-  · rw [clientState_allocPair, habs, h₁.abs_eq, h₂.abs_eq]
-  · intro a ha
-    rw [clientState_allocPair, hfp] at ha
-    rcases Finset.mem_union.mp ha with ha | ha
-    · exact (h₁.of_mem_footprint a ha).imp_left (Finset.mem_union_left _)
-    · rcases h₂.of_mem_footprint a ha with ha | ha
-      · rw [ho₂] at ha
-        exact .inl (Finset.mem_union_right _ ha)
-      · exact .inr (hf₁.trans ha)
-  · rw [clientState_allocPair, hr]
-    omega
 
 /-- **Products of allocators.** Allocate the two structures one after the other, and set up
 their product over one memory. The room and the cost add, and the product takes over the cells
@@ -456,10 +477,14 @@ def prod : Allocator (product D₁ D₂) w where
       A₂.owned_fresh hs.right hmem habove hf
         (hr.of_le (Nat.add_le_add_left (Nat.le_add_left A₂.room A₁.room) _))]
   framed s hs hroom :=
-    (A₁.framed s hs.left (hroom.of_le (by omega))).prod
+    (A₁.framed s hs.left (hroom.of_le (Nat.add_le_add_left (Nat.le_add_right _ _) _))).prod
       (A₂.framed ((spec w).clientState s A₁.alloc) (pre_after A₂ hs.left hroom hs.right)
         (room_after hs.left hroom))
-  allocates s hs hroom := by exact prod_allocates A₁ A₂ s hs hroom
+  allocates s hs hroom :=
+    (A₁.allocates s hs.left (hroom.of_le (Nat.add_le_add_left (Nat.le_add_right _ _) _))).prod
+      (owned_after A₂ hs.left hroom hs.right ▸
+        A₂.allocates _ (pre_after A₂ hs.left hroom hs.right) (room_after hs.left hroom))
+      (fun _ ha => A₂.owned_lt hs.right ha) hs.disjoint hroom
 
 /-- The product's methods run each side's methods with its own handle. -/
 @[simp] theorem prod_methods (h₁ : A₁.Handle) (h₂ : A₂.Handle) :
@@ -489,22 +514,18 @@ theorem Amortized.prod {upper₁ : D₁.State → D₁.Op → ℕ} {upper₂ : D
     {Φ₁ Φ₂ : ℕ} (hA₁ : A₁.Amortized upper₁ Φ₁) (hA₂ : A₂.Amortized upper₂ Φ₂) :
     (A₁.prod A₂).Amortized (productCharge upper₁ upper₂) (Φ₁ + Φ₂) :=
   fun s ⟨hs₁, hs₂, _⟩ hroom => by
-  have hroom₁ : Fits w (s.frontier + A₁.room) := hroom.of_le (by simp only [prod_room]; omega)
-  have hs₂' := pre_after A₂ hs₁ hroom hs₂
-  have hroom₂ := room_after hs₁ hroom
+  have hroom₁ : Fits w (s.frontier + A₁.room) :=
+    hroom.of_le (Nat.add_le_add_left (Nat.le_add_right _ _) _)
   obtain ⟨Ψ₁, hc₁, hl₁, hΨ₁⟩ := hA₁ s hs₁ hroom₁
-  obtain ⟨Ψ₂, hc₂, hl₂, hΨ₂⟩ := hA₂ _ hs₂' hroom₂
+  obtain ⟨Ψ₂, hc₂, hl₂, hΨ₂⟩ := hA₂ _ (pre_after A₂ hs₁ hroom hs₂) (room_after hs₁ hroom)
+  have h₁ := A₁.allocates s hs₁ hroom₁
+  have h₂ := A₂.allocates _ (pre_after A₂ hs₁ hroom hs₂) (room_after hs₁ hroom)
   refine ⟨fun s' => Ψ₁ s' + Ψ₂ s', Framed.amortized_prod hc₁ hc₂ hl₁ hl₂,
     Framed.Local.add hl₁.prod_left hl₂.prod_right, ?_⟩
-  -- The first potential is unchanged by the second allocation.
-  have h₁ := A₁.allocates s hs₁ hroom₁
-  have h₂ := A₂.allocates _ hs₂' hroom₂
-  have := h₁.room_le
-  have := h₂.room_le
   dsimp only [Allocator.prod]
-  rw [clientState_allocPair, hl₁ h₁.inv
-    (fun a ha => h₂.mem_eq a ((A₁.framed s hs₁ hroom₁).lt_frontier h₁.inv ha))
-    (frontier_le_clientState _ _) (hroom.of_le (by simp only [prod_room]; omega))]
+  rw [clientState_allocPair, h₂.local_eq hl₁ h₁.inv
+    (hroom.of_le ((Nat.add_assoc _ _ _).symm.trans_le
+      ((Nat.add_le_add_right h₁.room_le A₂.room).trans_eq (Nat.add_assoc _ _ _))))]
   exact Nat.add_le_add hΨ₁ hΨ₂
 
 end Prod

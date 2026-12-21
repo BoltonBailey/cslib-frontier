@@ -11,7 +11,6 @@ public import CslibFrontier.DataStructure.Memory.Field
 public import CslibFrontier.DataStructure.StateTransition.Refinement
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Data.Nat.Log
-import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Word-granular resizable memory specification
@@ -81,10 +80,6 @@ open scoped BigOperators
 
 /-- The empty memory state with all cells zeroed and `frontier = 0`. -/
 def emptyState : State := ⟨fun _ => 0, 0⟩
-
-/-- Every address at or above `s.frontier` holds `0`. -/
-def ZeroAbove (s : State) : Prop :=
-  ∀ a, s.frontier ≤ a → s.mem a = 0
 
 @[simp] theorem emptyState_frontier : emptyState.frontier = 0 := rfl
 
@@ -240,11 +235,10 @@ theorem canonical_emptyState (w : ℕ) : Canonical w emptyState :=
 
 /-- When `ZeroAbove s` holds, clearing `[s.frontier, s.frontier + k)` is a no-op. -/
 theorem clear_frontier_eq_of_zeroAbove {s : State} (hs : ZeroAbove s) (k : ℕ) :
-    clear s.mem s.frontier k = s.mem := by
-  funext a
-  by_cases ha : (Block.mk s.frontier k).Owns a
-  · rw [clear_of_owns ha, hs a ha.1]
-  · exact clear_of_not_owns ha
+    clear s.mem s.frontier k = s.mem :=
+  funext fun a =>
+    if ha : s.frontier ≤ a ∧ a < s.frontier + k then (clear_of_owns ha).trans (hs a ha.1).symm
+    else clear_of_not_owns ha
 
 /-- Every valid operation preserves `WellFormed w`. -/
 theorem wellFormed_step {w : ℕ} {s : State} {o : Op}
@@ -252,14 +246,9 @@ theorem wellFormed_step {w : ℕ} {s : State} {o : Op}
     WellFormed w (step s o).1 := by
   cases o with
   | read _ => exact hs
-  | write a v => exact hs.step (o := .write a v) hv
-  | grow k | growDirty k => exact hs.step (o := .alloc k) hv
-  | shrink k =>
-    refine ⟨hs.frontier_fits.of_le (Nat.sub_le _ _), fun a => ?_⟩
-    dsimp only [step]
-    by_cases ha : (Block.mk (s.frontier - k) k).Owns a
-    · rw [clear_of_owns ha]; exact fits_zero w
-    · rw [clear_of_not_owns ha]; exact hs.mem_fits a
+  | write a v => exact hs.write a hv.2
+  | grow k | growDirty k => exact hs.clear hv
+  | shrink k => exact hs.clear (hs.frontier_fits.of_le (Nat.sub_le _ _))
 
 /-- Every valid operation preserves `ZeroAbove`. -/
 theorem zeroAbove_step {w : ℕ} {s : State} {o : Op}
@@ -267,25 +256,12 @@ theorem zeroAbove_step {w : ℕ} {s : State} {o : Op}
     ZeroAbove (step s o).1 := by
   cases o with
   | read _ => exact hs
-  | write a v =>
-    intro b hb
-    dsimp only [step] at hb ⊢
-    have hba : b ≠ a := by have : a < s.frontier := hv.1; omega
-    rw [Function.update_of_ne hba]
-    exact hs b hb
-  | grow k | growDirty k =>
-    intro b hb
-    dsimp only [step] at hb ⊢
-    by_cases hown : (Block.mk s.frontier k).Owns b
-    · exact clear_of_owns hown
-    · rw [clear_of_not_owns hown]; exact hs b (by omega)
+  | write a v => exact hs.write hv.1
+  | grow k | growDirty k => exact hs.alloc k
   | shrink k =>
-    intro b hb
-    dsimp only [step] at hb ⊢
-    have hle : k ≤ s.frontier := hv
-    by_cases hlt : b < s.frontier
-    · exact clear_of_owns (by wram_omega)
-    · rw [clear_of_not_owns (by wram_omega)]; exact hs b (by omega)
+    exact hs.clear fun a ha =>
+      (lt_or_ge a s.frontier).imp
+        (fun hlt => ⟨ha, lt_of_lt_of_eq hlt (Nat.sub_add_cancel hv).symm⟩) id
 
 /-- Every valid operation preserves `Canonical w`. -/
 theorem canonical_step {w : ℕ} {s : State} {o : Op}
@@ -298,32 +274,25 @@ theorem wellFormed_demonicStep {w : ℕ} {s s' : State} {o : Op} {r : o.Result}
     (hs : WellFormed w s) (hv : valid w s o) (hstep : demonicStep w s o s' r) :
     WellFormed w s' := by
   cases o with
-  | read _ => rcases hstep with ⟨rfl, -⟩; exact hs
-  | write a v => subst hstep; exact hs.step (o := .write a v) hv
-  | grow k => rcases hstep with ⟨rfl, -⟩; exact wellFormed_step (o := .grow k) hs hv
+  | read _ | grow _ => exact hstep.1 ▸ wellFormed_step hs hv
+  | write _ _ | shrink _ => exact hstep ▸ wellFormed_step hs hv
   | growDirty k =>
-    rcases hstep with ⟨hfront, -, hout, hin⟩
-    refine ⟨hfront.symm ▸ hv, fun a => ?_⟩
-    by_cases ha : s.frontier ≤ a ∧ a < s.frontier + k
-    · exact hin a ha.1 ha.2
-    · rw [hout a (by omega)]; exact hs.mem_fits a
-  | shrink k => subst hstep; exact wellFormed_step (o := .shrink k) hs hv
+    obtain ⟨hfront, -, hout, hin⟩ := hstep
+    exact ⟨hfront.symm ▸ hv, fun a =>
+      if ha : s.frontier ≤ a ∧ a < s.frontier + k then hin a ha.1 ha.2
+      else (hout a (by omega)).symm ▸ hs.mem_fits a⟩
 
 /-- Every valid transition of `demonicStep w` preserves `ZeroAbove`. -/
 theorem zeroAbove_demonicStep {w : ℕ} {s s' : State} {o : Op} {r : o.Result}
     (hs : ZeroAbove s) (hv : valid w s o) (hstep : demonicStep w s o s' r) :
     ZeroAbove s' := by
   cases o with
-  | read _ => rcases hstep with ⟨rfl, -⟩; exact hs
-  | write a v => subst hstep; exact zeroAbove_step (o := .write a v) hs hv
-  | grow k => rcases hstep with ⟨rfl, -⟩; exact zeroAbove_step (o := .grow k) hs hv
+  | read _ | grow _ => exact hstep.1 ▸ zeroAbove_step hs hv
+  | write _ _ | shrink _ => exact hstep ▸ zeroAbove_step hs hv
   | growDirty k =>
-    rcases hstep with ⟨hfront, -, hout, -⟩
-    intro a ha
-    rw [hfront] at ha
-    rw [hout a (Or.inr ha)]
-    exact hs a (by omega)
-  | shrink k => subst hstep; exact zeroAbove_step (o := .shrink k) hs hv
+    obtain ⟨hfront, -, hout, -⟩ := hstep
+    exact fun a ha => (hout a (.inr (hfront ▸ ha))).trans
+      (hs a ((Nat.le_add_right _ _).trans (hfront ▸ ha)))
 
 /-- Every valid transition of `demonicStep w` preserves `Canonical w`. -/
 theorem canonical_demonicStep {w : ℕ} {s s' : State} {o : Op} {r : o.Result}
@@ -340,11 +309,10 @@ theorem demonicStep_of_step (w : ℕ) (s : State) (o : Op) :
   | read _ | grow _ => exact ⟨rfl, rfl⟩
   | write _ _ | shrink _ => rfl
   | growDirty k =>
-    refine ⟨rfl, rfl, fun a ha => clear_of_not_owns (by wram_omega), ?_⟩
-    intro a hlo hhi
-    dsimp only [step]
-    rw [clear_of_owns ⟨hlo, hhi⟩]
-    exact fits_zero w
+    exact ⟨rfl, rfl, fun _ ha => clear_of_not_owns fun h => ha.elim h.1.not_gt h.2.not_ge,
+      fun a hlo hhi =>
+        show Fits w (clear s.mem s.frontier k a) from
+          (clear_of_owns (m := s.mem) ⟨hlo, hhi⟩).symm ▸ fits_zero w⟩
 
 /-- Any frontier growth from a `ZeroAbove` state that preserves allocated cells below `s.frontier`,
 places `w`-bit words in `[s.frontier, s.frontier + k)`, and zeros cells at or above
@@ -354,11 +322,9 @@ theorem demonicStep_growDirty_of_mem {w k : ℕ} {s s' : State}
     (hlt : ∀ a < s.frontier, s'.mem a = s.mem a)
     (hfit : ∀ a, s.frontier ≤ a → a < s.frontier + k → Fits w (s'.mem a))
     (hge : ∀ a, s.frontier + k ≤ a → s'.mem a = 0) :
-    demonicStep w s (.growDirty k) s' s.frontier := by
-  refine ⟨hfront, rfl, fun a ha => ?_, hfit⟩
-  rcases ha with halt | hage
-  · exact hlt a halt
-  · rw [hge a hage, hs a (by omega)]
+    demonicStep w s (.growDirty k) s' s.frontier :=
+  ⟨hfront, rfl, fun a ha => ha.elim (hlt a) fun h =>
+    (hge a h).trans (hs a ((Nat.le_add_right _ _).trans h)).symm, hfit⟩
 
 /-- The zero-initialized specification `spec w` refines `demonicSpec w` over the identity state
 map: every client verified against `demonicSpec w` is valid and has its behavior included in
@@ -442,23 +408,21 @@ theorem UnchangedOutside.step_read (s : State) (a : ℕ) :
     UnchangedOutside s (step s (.read a)).1 ∅ := fun _ _ _ => rfl
 
 theorem UnchangedOutside.step_write (s : State) (a v : ℕ) :
-    UnchangedOutside s (step s (.write a v)).1 {a} := fun _ _ hx => by
-  dsimp only [step]
-  exact Function.update_of_ne (Set.mem_singleton_iff.not.mp hx) v s.mem
+    UnchangedOutside s (step s (.write a v)).1 {a} := fun b _ hx =>
+  show Function.update s.mem a v b = s.mem b from
+    Function.update_of_ne (Set.mem_singleton_iff.not.mp hx) v s.mem
 
 theorem UnchangedOutside.step_grow (s : State) (k : ℕ) :
-    UnchangedOutside s (step s (.grow k)).1 ∅ := fun a ha _ => by
-  have hlt : a < s.frontier := lt_of_lt_of_le ha (min_le_left _ _)
-  exact clear_of_not_owns (by wram_omega)
+    UnchangedOutside s (step s (.grow k)).1 ∅ :=
+  fun _ ha _ => clear_of_not_owns fun h => (lt_of_lt_of_le ha (min_le_left _ _)).not_ge h.1
 
 theorem UnchangedOutside.step_growDirty (s : State) (k : ℕ) :
     UnchangedOutside s (step s (.growDirty k)).1 ∅ :=
   UnchangedOutside.step_grow s k
 
 theorem UnchangedOutside.step_shrink (s : State) (k : ℕ) :
-    UnchangedOutside s (step s (.shrink k)).1 ∅ := fun a ha _ => by
-  have hlt : a < s.frontier - k := lt_of_lt_of_le ha (min_le_right _ _)
-  exact clear_of_not_owns (by wram_omega)
+    UnchangedOutside s (step s (.shrink k)).1 ∅ :=
+  fun _ ha _ => clear_of_not_owns fun h => (lt_of_lt_of_le ha (min_le_right _ _)).not_ge h.1
 
 /-- If a block `b` lies below `min s.frontier s'.frontier` and is disjoint from `W`, then
 `UnchangedOutside s s' W` preserves `b.Realizes`. -/
@@ -466,10 +430,8 @@ theorem Block.realizes_of_unchangedOutside (b : Block) {s s' : State} {W : Set �
     {vs : Fin b.length → ℕ} (hreal : b.Realizes s.mem vs)
     (hfit : b.base + b.length ≤ min s.frontier s'.frontier)
     (hframe : UnchangedOutside s s' W) (hdisj : ∀ a, b.Owns a → a ∉ W) :
-    b.Realizes s'.mem vs := fun i => by
-  dsimp only [Block.read]
-  have hown : b.Owns (b.base + i.val) := ⟨Nat.le_add_right _ _, Nat.add_lt_add_left i.isLt _⟩
-  rw [hframe (b.base + i.val) (by omega) (hdisj _ hown)]
-  exact hreal i
+    b.Realizes s'.mem vs := fun i =>
+  (hframe (b.base + i.val) (lt_of_lt_of_le (Nat.add_lt_add_left i.isLt _) hfit)
+    (hdisj _ (b.owns_add i.isLt))).trans (hreal i)
 
 end Cslib.DataStructure.Memory.Resizable

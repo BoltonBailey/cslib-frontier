@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.WordRAM.Heap
 public import CslibFrontier.DataStructure.StateTransition
-import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Word-addressed memory as a state-transition specification
@@ -42,17 +41,27 @@ separate step that exchanges it into instructions. Allocation never reuses addre
 * `Memory.Prog`, `Memory.read`, `Memory.write`, `Memory.alloc`, `Memory.allocDirty`: programs
   over the oracle and its four one-call programs.
 * `Memory.WellFormed`: the frontier and all cell contents fit a `w`-bit word.
+* `Memory.ZeroAbove`: every cell at or above the frontier holds `0`.
 * `Memory.State.init`: the word RAM's input convention as a memory state.
 
 ## Main results
 
-* `Memory.WellFormed.step`, `Memory.WellFormed.run`: admissible operations preserve
+* `Memory.WellFormed.write`, `Memory.WellFormed.clear`, `Memory.WellFormed.step`,
+  `Memory.WellFormed.run`: cell writes, block clears, and admissible operations preserve
   well-formedness.
 * `Memory.WellFormed.fits_of_lt_frontier`: allocated addresses fit a word.
 * `Memory.one_le_charge`: every operation costs at least one unit.
 * `Memory.frontier_le_step`, `Memory.frontier_le_run`: the frontier never decreases.
-* `Memory.mem_step_of_lt_frontier`: an operation changes an allocated cell only by writing it.
-* `Memory.wellFormed_init`: the input convention is well formed.
+* `Memory.mem_step_of_lt_frontier`, `Memory.mem_step_of_frontier_le`: an operation changes an
+  allocated cell only by writing it, and an admissible operation changes no cell at or above its
+  resulting frontier.
+* `Memory.invariant_run`, `Memory.invariant_clientState`: single-step state invariants lift to
+  admissible histories and program runs.
+* `Memory.ZeroAbove.write`, `Memory.ZeroAbove.clear`, `Memory.ZeroAbove.alloc`,
+  `Memory.ZeroAbove.allocDirty`, `Memory.ZeroAbove.step`, `Memory.ZeroAbove.run`: preservation of
+  zeroed memory above the frontier.
+* `Memory.wellFormed_init`, `Memory.zeroAbove_init`: the input convention is well formed and zero
+  above the frontier.
 -/
 
 @[expose] public section
@@ -195,12 +204,38 @@ above the frontier only. -/
 theorem mem_step_of_lt_frontier (s : State) (o : Op) {a : ℕ} (ha : a < s.frontier)
     (hw : ∀ v, o ≠ .write a v) : (step s o).1.mem a = s.mem a := by
   cases o with
-  | read => rfl
+  | read | allocDirty => rfl
   | write b v =>
-    have hab : a ≠ b := fun h => hw v (h ▸ rfl)
-    exact Function.update_of_ne hab v s.mem
-  | alloc k => exact clear_of_not_owns (by wram_omega)
-  | allocDirty => rfl
+    exact Function.update_of_ne (fun h => hw v (congrArg (Op.write · v) h.symm)) v s.mem
+  | alloc k => exact clear_of_not_owns fun h => ha.not_ge h.1
+
+/-- An admissible operation changes no cell at or above its resulting frontier: writes go below
+the frontier, and an allocation clears only the block that it hands out. -/
+theorem mem_step_of_frontier_le {w : ℕ} {s : State} {o : Op} (hv : valid w s o) {a : ℕ}
+    (ha : (step s o).1.frontier ≤ a) : (step s o).1.mem a = s.mem a := by
+  cases o with
+  | read | allocDirty => rfl
+  | write b v => exact Function.update_of_ne (hv.1.trans_le ha).ne' v s.mem
+  | alloc k => exact clear_of_not_owns fun h => h.2.not_ge ha
+
+/-- Any state invariant preserved by every admissible single operation is preserved by every
+admissible history. -/
+theorem invariant_run {w : ℕ} {P : State → Prop}
+    (hstep : ∀ {s : State}, P s → ∀ {o : Op}, valid w s o → P (step s o).1)
+    {s : State} (hs : P s) {os : List Op} (hv : (spec w).ValidHistory s os) :
+    P ((spec w).run s os).1 := by
+  induction os generalizing s with
+  | nil => exact hs
+  | cons o os ih => exact ih (hstep hs hv.1) hv.2
+
+/-- Any state invariant preserved by every admissible single operation is preserved by every
+admissible program run. -/
+theorem invariant_clientState {w : ℕ} {P : State → Prop}
+    (hstep : ∀ {s : State}, P s → ∀ {o : Op}, valid w s o → P (step s o).1)
+    {α : Type} {s : State} (hs : P s) {p : Prog α}
+    (hv : (spec w).ValidHistory s ((spec w).clientHistory s p)) :
+    P ((spec w).clientState s p) :=
+  (spec w).run_runClient p s ▸ invariant_run hstep hs hv
 
 /-! ## Word fit -/
 
@@ -216,31 +251,79 @@ theorem WellFormed.fits_of_lt_frontier {w : ℕ} {s : State} (h : WellFormed w s
     (ha : a < s.frontier) : Fits w a :=
   h.frontier_fits.of_le ha.le
 
+/-- Writing a `w`-bit word to any cell preserves well-formedness. -/
+theorem WellFormed.write {w : ℕ} {s : State} (h : WellFormed w s) (a : ℕ) {v : ℕ}
+    (hv : Fits w v) : WellFormed w ⟨Function.update s.mem a v, s.frontier⟩ :=
+  ⟨h.frontier_fits, fun b => by
+    rcases eq_or_ne b a with rfl | hb
+    · simpa using hv
+    · simpa [Function.update_of_ne hb] using h.mem_fits b⟩
+
+/-- Clearing any block preserves well-formedness whenever the new frontier fits a word. -/
+theorem WellFormed.clear {w : ℕ} {s : State} (h : WellFormed w s) {base k f' : ℕ}
+    (hf : Fits w f') : WellFormed w ⟨Cslib.WordRAM.clear s.mem base k, f'⟩ :=
+  ⟨hf, fun a => by
+    change Fits w (if base ≤ a ∧ a < base + k then 0 else s.mem a)
+    split
+    · exact fits_zero w
+    · exact h.mem_fits a⟩
+
 /-- Admissible operations preserve well-formedness. -/
 theorem WellFormed.step {w : ℕ} {s : State} (h : WellFormed w s) {o : Op} (hv : valid w s o) :
     WellFormed w (Memory.step s o).1 := by
   cases o with
   | read => exact h
-  | write a v =>
-    refine ⟨h.frontier_fits, fun b => ?_⟩
-    by_cases hb : b = a
-    · subst hb
-      simpa using hv.2
-    · simpa [Function.update_of_ne hb] using h.mem_fits b
-  | alloc k =>
-    refine ⟨hv, fun b => ?_⟩
-    simp only [step_alloc, clear]
-    split
-    · exact fits_zero w
-    · exact h.mem_fits b
+  | write a v => exact h.write a hv.2
+  | alloc k => exact h.clear hv
   | allocDirty k => exact ⟨hv, h.mem_fits⟩
 
 /-- Admissible histories preserve well-formedness. -/
 theorem WellFormed.run {w : ℕ} {s : State} (h : WellFormed w s) {os : List Op}
-    (hv : (spec w).ValidHistory s os) : WellFormed w ((spec w).run s os).1 := by
-  induction os generalizing s with
-  | nil => exact h
-  | cons o os ih => exact ih (h.step hv.1) hv.2
+    (hv : (spec w).ValidHistory s os) : WellFormed w ((spec w).run s os).1 :=
+  invariant_run WellFormed.step h hv
+
+/-! ## Memory that is zero above the frontier -/
+
+/-- Every cell at or above the frontier holds `0`, as in the word RAM's initial memory past the
+input. A dirty allocation from such a state hands out a zeroed block at the cost of one unit. -/
+def ZeroAbove (s : State) : Prop := ∀ a, s.frontier ≤ a → s.mem a = 0
+
+/-- A dirty allocation keeps memory zero above the new frontier. -/
+theorem ZeroAbove.allocDirty {s : State} (h : ZeroAbove s) (k : ℕ) :
+    ZeroAbove ⟨s.mem, s.frontier + k⟩ :=
+  fun a ha => h a ((Nat.le_add_right _ _).trans ha)
+
+namespace ZeroAbove
+
+/-- Writing below the frontier preserves `ZeroAbove`. -/
+theorem write {s : State} (h : ZeroAbove s) {a v : ℕ} (ha : a < s.frontier) :
+    ZeroAbove ⟨Function.update s.mem a v, s.frontier⟩ :=
+  fun b hb => (Function.update_of_ne (ha.trans_le hb).ne' v s.mem).trans (h b hb)
+
+/-- Clearing `[base, base + k)` preserves `ZeroAbove` at a new frontier `f'` whenever every cell
+at or above `f'` either lies in the cleared block or was already at or above `s.frontier`. -/
+theorem clear {s : State} (h : ZeroAbove s) {base k f' : ℕ}
+    (hcov : ∀ a, f' ≤ a → (Block.mk base k).Owns a ∨ s.frontier ≤ a) :
+    ZeroAbove ⟨Cslib.WordRAM.clear s.mem base k, f'⟩ := fun a ha =>
+  if hown : base ≤ a ∧ a < base + k then clear_of_owns hown
+  else (clear_of_not_owns hown).trans (h a ((hcov a ha).resolve_left hown))
+
+/-- A zeroed allocation preserves `ZeroAbove`. -/
+theorem alloc {s : State} (h : ZeroAbove s) (k : ℕ) :
+    ZeroAbove ⟨Cslib.WordRAM.clear s.mem s.frontier k, s.frontier + k⟩ :=
+  h.clear fun _ ha => .inr ((Nat.le_add_right _ _).trans ha)
+
+/-- Every admissible single operation preserves `ZeroAbove`. -/
+theorem step {w : ℕ} {s : State} (h : ZeroAbove s) {o : Op} (hv : valid w s o) :
+    ZeroAbove (Memory.step s o).1 :=
+  fun a ha => (mem_step_of_frontier_le hv ha).trans (h a ((frontier_le_step s o).trans ha))
+
+/-- Every admissible history preserves `ZeroAbove`. -/
+theorem run {w : ℕ} {s : State} (h : ZeroAbove s) {os : List Op}
+    (hv : (spec w).ValidHistory s os) : ZeroAbove ((spec w).run s os).1 :=
+  invariant_run ZeroAbove.step h hv
+
+end ZeroAbove
 
 /-! ## The input convention -/
 
@@ -261,5 +344,12 @@ theorem wellFormed_init {w : ℕ} {input : List ℕ} (hin : InputFits w input)
     cases hi : input[a - 1]? with
     | none => exact fits_zero w
     | some v => exact hin.2 v (List.mem_of_getElem? hi)
+
+/-- The input convention is zero above the frontier. -/
+theorem zeroAbove_init (input : List ℕ) : ZeroAbove (State.init input) :=
+  fun a (ha : input.length + 1 ≤ a) => by
+  change (if a = 0 then input.length else input.getD (a - 1) 0) = 0
+  rw [ite_eq_right (by omega), List.getD_eq_getElem?_getD, List.getElem?_eq_none (by omega)]
+  rfl
 
 end Cslib.DataStructure.Memory
