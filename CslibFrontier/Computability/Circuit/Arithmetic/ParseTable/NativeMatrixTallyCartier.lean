@@ -39,6 +39,29 @@ variable {s d b width J base ca cfg w r : ℕ}
 @[expose] def scanHeader (s J ca base b width : ℕ) (j : Fin d) : List ℕ :=
   [ca, J, ca + s * J, d, j.val, base, width, b, width * (d * d)]
 
+/-- If both intervals fit the public word, so do all
+nine header words and all serialized bits. A nonempty catalog and a positive bit count ensure the
+matrix stride is bounded by the table length. -/
+theorem scanWords_fit (rows : Fin s → List (Matrix (Fin d) (Fin d) ℕ)) (j : Fin d)
+    (hs : 0 < s) (hb : 0 < b) (hw : 0 < width)
+    (hc : Fits w (ca + s * J)) (hf : Fits w (base + (tableWords rows b width).length)) :
+    (∀ v ∈ scanHeader s J ca base b width j, Fits w v) ∧
+      ∀ v ∈ tableWords rows b width, Fits w v := by
+  rw [length_tableWords_stride] at hf
+  have hd : 0 < d := Nat.zero_lt_of_lt j.isLt
+  have stride := hf.of_le ((Nat.le_mul_of_pos_left _ (Nat.mul_pos hs hb)).trans
+    (Nat.le_add_left ..))
+  have dim := stride.of_le ((Nat.le_mul_of_pos_right d hd).trans
+    (Nat.le_mul_of_pos_left _ hw))
+  have bits : Fits w b := hf.of_le (((Nat.le_mul_of_pos_left b hs).trans
+    (Nat.le_mul_of_pos_right _ (Nat.mul_pos hw (Nat.mul_pos hd hd)))).trans (Nat.le_add_left ..))
+  refine ⟨?_, fun v hv => bits.of_le ((le_one_of_mem_tableWords rows hv).trans hb)⟩
+  simp only [scanHeader, List.forall_mem_cons]
+  exact ⟨hc.of_le (Nat.le_add_right ..),
+    hc.of_le ((Nat.le_mul_of_pos_left _ hs).trans (Nat.le_add_left ..)), hc,
+    dim, dim.of_le j.isLt.le, hf.of_le (Nat.le_add_right ..),
+    stride.of_le (Nat.le_mul_of_pos_right _ (Nat.mul_pos hd hd)), bits, stride, nofun⟩
+
 private abbrev headerReg : Fin 19 := 0
 private abbrev dimReg : Fin 19 := 1
 private abbrev oneReg : Fin 19 := 3
@@ -70,12 +93,12 @@ private def second : Code .exact 19 := ram_exact[
   headerReg ← headerReg + oneReg; strideReg ← *headerReg
 ]
 
-/-- Set up the scan from the header addressed by register zero. -/
+/-- Follow the pointer at offset three of the tally header to the scan configuration. -/
 private def resolveHeader : Code .exact 19 := ram_exact[
   oneReg ← #3; headerReg ← headerReg + oneReg; headerReg ← *headerReg
 ]
 
-/-- Follow the scalar-block pointer in the existing tally header. -/
+/-- Resolve the configuration pointer and initialize the scan input registers. -/
 private def prepare : Code .exact 19 := .seq resolveHeader (.seq first second)
 
 private theorem exec_header (x : Data 19) (j : Fin d)
@@ -108,7 +131,7 @@ theorem branchCode_weight {M : Type*} [AddCommMonoid M] {rE pc entryPc fuel budg
     (f : Option (JobPath r) → M) (value : M)
     (bank : Fin 19 ↪ Fin r) (rows : Fin s → List (Matrix (Fin d) (Fin d) ℕ))
     (j : Fin d) (t : Fin s → ℕ)
-    (entryBank : Fin rE ↪ Fin r)
+    (entryBank : Fin rE → Fin r)
     (hPlaced : Cslib.Program.Contains program pc (branchCode bank pc entryPc))
     (hcfg : x.regs (bank 0) = top) (htop : Fits w (top + 3))
     (hptr : x.mem (top + 3) = cfg) (hf : Fits w (cfg + 8))

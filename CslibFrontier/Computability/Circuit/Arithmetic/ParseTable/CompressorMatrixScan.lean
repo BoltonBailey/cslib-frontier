@@ -101,7 +101,7 @@ structure TableFits (rows : Fin s → List (Matrix (Fin d) (Fin d) ℕ)) (b widt
   entry : ∀ (i : Fin s) (e : Fin b) (u v : Fin d), Fits width ((rows i).getD e.val 0 u v)
 
 /-- View the matrix tape as one stride per exponent bit in each row. -/
-private theorem length_tableWords_stride {rows : Fin s → List (Matrix (Fin d) (Fin d) ℕ)} :
+theorem length_tableWords_stride {rows : Fin s → List (Matrix (Fin d) (Fin d) ℕ)} :
     (tableWords rows b width).length = s * b * (width * (d * d)) := by
   rw [length_tableWords, Nat.mul_comm width]
   simp only [Nat.mul_assoc]
