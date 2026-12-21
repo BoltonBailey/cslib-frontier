@@ -89,17 +89,16 @@ private theorem matrixToBinary_one {α : Type} {input : α ↪ List Bool} {rows 
     (hentry : ∀ a (i : Fin (rows a)) (j : Fin (cols a)),
       entry a i.val j.val = (M a i j).val.testBit 0) :
     ComputableInPolyTime (fun a => Cslib.Matrix.toBinary (w := 1) (M a)) input encBits := by
-  have ht : ComputableInPolyTime (fun a =>
-      (List.range (rows a)).flatMap (fun i => (List.range (cols a)).map (entry a i)))
-      input encBits :=
-    ComputableInPolyTime.flatMapToBitsWithInput (ComputableInPolyTime.unary_range' hr)
-      (ComputableInPolyTime.mapToBitsWithInput
-        (ComputableInPolyTime.unary_range' (hc.comp (ComputableInPolyTime.fst input encUnary)))
-        he)
-  convert ht using 1; funext a; rw [Cslib.Matrix.toBinary_eq]
-  simp only [List.ofFn_succ, List.ofFn_zero, Fin.val_zero]; simp_rw [← hentry]
-  simp only [List.ofFn_eq_map, ← List.flatMap_def, ← List.map_eq_flatMap,
-    ← List.map_coe_finRange_eq_range, List.flatMap_map, List.map_map, Function.comp_def]
+  have hfun : (fun a => Cslib.Matrix.toBinary (w := 1) (M a)) =
+      fun a => (List.range (rows a)).flatMap (fun i => (List.range (cols a)).map (entry a i)) := by
+    funext a
+    rw [Cslib.Matrix.toBinary_eq]
+    simp only [List.ofFn_succ, List.ofFn_zero, Fin.val_zero, ← hentry, List.ofFn_eq_map,
+      ← List.flatMap_def, ← List.map_eq_flatMap, ← List.map_coe_finRange_eq_range,
+      List.flatMap_map, List.map_map, Function.comp_def]
+  rw [hfun]
+  exact ComputableInPolyTime.flatMapToBitsWithInput (ComputableInPolyTime.unary_range' hr)
+    (by polytime)
 
 /-- A polynomial-time multitape machine prints all `m²` bits in row-major order on unary input. -/
 theorem binaryToeplitz_polyTime :
@@ -108,7 +107,7 @@ theorem binaryToeplitz_polyTime :
   apply matrixToBinary_one binaryToeplitz
     (by polytime) (by polytime) (entryBit_polyTime (by polytime) (by polytime) (by polytime))
   intro m i j
-  change entryBit m i.val j.val = (BitString.bitEquiv.symm (entryBit m i.val j.val)).val.testBit 0
+  dsimp only [binaryToeplitz, Matrix.of_apply]
   cases entryBit m i.val j.val <;> decide
 
 local instance (r : ℕ) : NeZero (long r) := ⟨(long_pos r).ne'⟩
@@ -191,11 +190,10 @@ private theorem binaryToeplitz_linearComplexity_of_stage_bounds {c C : ℝ}
     (hshort r ψ hψroot)
     (hshort r (-ψ) (by simpa only [AddChar.neg_apply'] using hψroot.inv))
   have hslots : long r * short r * J ≤ m := by rwa [long_mul_short, Nat.mul_comm]
-  have hpad := linearComplexity_batch_circulant_le_interleave (coprime_long_short r) hslots
-    (stageKernel r)
   apply hbound
   rw [binaryToeplitz_eq_interleave]
-  apply le_trans ?_ (add_le_add (Nat.cast_le.mpr hpad) (le_refl _))
+  refine le_trans ?_ (add_le_add (Nat.cast_le.mpr (linearComplexity_batch_circulant_le_interleave
+    (coprime_long_short r) hslots (stageKernel r))) le_rfl)
   simpa only [stageKernel, ρ, ψ, hk, r, Nat.cast_mul, mul_assoc] using hcost
 
 private theorem binaryToeplitz_linearComplexity_of_fourierSizeBounds {c C : ℝ}
@@ -214,9 +212,8 @@ private theorem shortFourier_three_pow_le {K : Type} [Field K] (r : ℕ)
   let M : Matrix (ZMod (short r)) (ZMod (short r)) K := Matrix.of fun x y => χ (x * y)
   have he : Matrix.reindex (Equiv.prodComm (ZMod (short r)) (ZMod (long r)))
       (Equiv.prodComm (ZMod (short r)) (ZMod (long r)))
-      (Matrix.blockDiagonal fun _ : ZMod (long r) => M) = shortFourier χ := by
-    ext ⟨x, i⟩ ⟨y, j⟩
-    rfl
+      (Matrix.blockDiagonal fun _ : ZMod (long r) => M) = shortFourier χ :=
+    Matrix.ext fun ⟨_, _⟩ ⟨_, _⟩ => rfl
   let f := (ZMod.finEquiv (short r)).toEquiv
   have hMdft : Matrix.reindex f.symm f.symm M = dftMatrix (short r) (χ 1) := by
     ext x y
@@ -227,21 +224,16 @@ private theorem shortFourier_three_pow_le {K : Type} [Field K] (r : ℕ)
   have hle : linearComplexity (shortFourier (n := long r) χ) ≤
       long r * linearComplexity (dftMatrix (short r) (χ 1)) := by
     rw [← he, linearComplexity_reindex]
-    have hbd := linearComplexity_blockDiagonal_le (ZMod (long r)) M
-    rw [ZMod.card, ← linearComplexity_reindex M f.symm f.symm, hMdft] at hbd
-    exact hbd
-  have hpow : (χ 1) ^ (3 ^ (r + 1)) = 1 := hχ.pow_eq_one
+    simpa only [ZMod.card, ← linearComplexity_reindex M f.symm f.symm, hMdft] using
+      linearComplexity_blockDiagonal_le (ZMod (long r)) M
   have hdft : (linearComplexity (dftMatrix (short r) (χ 1)) : ℝ) ≤
       2 * (short r : ℝ) * Real.logb 2 (short r) :=
-    linearComplexity_dftMatrix_three_pow_real_le (r + 1) hpow
+    linearComplexity_dftMatrix_three_pow_real_le (r + 1) hχ.pow_eq_one
   have hcast : (linearComplexity (shortFourier (n := long r) χ) : ℝ) ≤
       (long r : ℝ) * (linearComplexity (dftMatrix (short r) (χ 1)) : ℝ) := by
     exact_mod_cast hle
   have hnonneg : (0 : ℝ) ≤ (long r : ℝ) * (short r : ℝ) := by positivity
-  calc (linearComplexity (shortFourier (n := long r) χ) : ℝ)
-      ≤ (long r : ℝ) * (2 * (short r : ℝ) * Real.logb 2 (short r)) :=
-        hcast.trans (mul_le_mul_of_nonneg_left hdft (Nat.cast_nonneg _))
-    _ ≤ 2 * ((long r : ℝ) * short r) * (1 + Real.logb 2 (short r)) := by linarith
+  nlinarith [mul_le_mul_of_nonneg_left hdft (Nat.cast_nonneg (long r))]
 
 private theorem binaryToeplitz_linearComplexity_of_flatCase
     (hflat : Arithmetic.Separation.TwoCases.FlatCase (AlgebraicClosure (ZMod 2))) :
@@ -251,11 +243,10 @@ private theorem binaryToeplitz_linearComplexity_of_flatCase
     (by norm_num : (0 : ℝ) < 2) (fun r hn {_} B _ => ?_)
     (fun r χ hχ => shortFourier_three_pow_le r χ hχ)
   have : Algebra.IsAlgebraic (ZMod 2) (BinaryField (degree r)) :=
-    Algebra.IsAlgebraic.of_finite (ZMod 2) (BinaryField (degree r))
-  let f : BinaryField (degree r) →+* AlgebraicClosure (ZMod 2) :=
+    Algebra.IsAlgebraic.of_finite _ _
+  exact batchFourier_lower_of_flatCase hflat
     (IsAlgClosed.lift (R := ZMod 2) (S := BinaryField (degree r))
-      (M := AlgebraicClosure (ZMod 2))).toRingHom
-  exact batchFourier_lower_of_flatCase hflat f B hn
+      (M := AlgebraicClosure (ZMod 2))).toRingHom B hn
 
 /-- **Conditional reduction step** (not an unconditional lower bound in `CslibFrontier`;
 proving `FourierSizeBounds` in this library is tracked in #8463). Assuming the batched Fourier

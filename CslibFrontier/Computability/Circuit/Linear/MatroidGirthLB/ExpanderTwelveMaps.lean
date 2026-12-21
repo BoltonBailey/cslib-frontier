@@ -10,17 +10,11 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.Defs
 public import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.SpielmanConstants
-import CslibFrontier.Foundations.Data.Nat.Choose
 import CslibFrontier.Foundations.Data.Nat.Choose.Real
 import CslibFrontier.Foundations.Data.ZMod.TwoSum
+import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.BigOperators.Field
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Data.Finset.Card
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Fintype.Perm
-import Mathlib.Data.Fintype.Pi
-import Mathlib.Data.Fintype.Prod
 
 /-!
 # 12-Map Bipartite Expander Matrix over `ZMod 2`
@@ -66,13 +60,9 @@ private lemma geom_sum_quarter_lt_one (M : ℕ) :
     induction n with
     | zero => simp
     | succ n ih =>
-      have hsplit : Finset.Icc 1 (n + 1) = insert (n + 1) (Finset.Icc 1 n) := by
-        ext x
-        simp only [Finset.mem_Icc, Finset.mem_insert]
-        omega
-      rw [hsplit, Finset.sum_insert (by simp), pow_succ]
+      rw [Finset.sum_Icc_succ_top (by omega : 1 ≤ n + 1), pow_succ]
       linarith
-  have hpos : (0 : ℝ) ≤ (1 / 4 : ℝ) ^ M := by positivity
+  have : (0 : ℝ) ≤ (1 / 4 : ℝ) ^ M := by positivity
   linarith [hle M]
 
 private lemma card_perm_image_subset_div {α : Type*} [Fintype α] [DecidableEq α]
@@ -99,35 +89,23 @@ private lemma card_twoToOnePreimage {h : ℕ} (T : Finset (Fin h)) :
   let e : Fin h × Fin 2 ≃ Fin (2 * h) :=
     { toFun := fun p => ⟨2 * p.1.val + p.2.val, by omega⟩
       invFun := fun u => (⟨u.val / 2, by omega⟩, ⟨u.val % 2, by omega⟩)
-      left_inv := fun ⟨a, b⟩ => Prod.ext (Fin.ext (by
-        dsimp
-        omega)) (Fin.ext (by
-        dsimp
-        omega))
-      right_inv := fun u => Fin.ext (by
-        dsimp
-        omega) }
+      left_inv := fun ⟨a, b⟩ =>
+        Prod.ext (Fin.ext (show (2 * a.val + b.val) / 2 = a.val by omega))
+          (Fin.ext (show (2 * a.val + b.val) % 2 = b.val by omega))
+      right_inv := fun u => Fin.ext (show 2 * (u.val / 2) + u.val % 2 = u.val by omega) }
   have hbij : (T ×ˢ (Finset.univ : Finset (Fin 2))).card = (twoToOnePreimage T).card := by
     refine Finset.card_equiv e fun ⟨a, b⟩ => ?_
-    simp only [Finset.mem_product, Finset.mem_univ, and_true, twoToOnePreimage, Finset.mem_filter,
-      e, Equiv.coe_fn_mk]
-    have hdiv : (⟨(2 * a.val + b.val) / 2, by omega⟩ : Fin h) = a := Fin.ext (by
-      dsimp
-      omega)
-    simp [hdiv]
+    simp only [Finset.mem_product, Finset.mem_univ, and_true, true_and, twoToOnePreimage,
+      Finset.mem_filter, e, Equiv.coe_fn_mk,
+      show (⟨(2 * a.val + b.val) / 2, by omega⟩ : Fin h) = a from
+        Fin.ext (show (2 * a.val + b.val) / 2 = a.val by omega)]
   rw [← hbij, Finset.card_product, Finset.card_univ, Fintype.card_fin, mul_comm]
 
 private lemma image_twoToOne_subset_iff {h : ℕ} (τ : Equiv.Perm (Fin (2 * h)))
     (S : Finset (Fin (2 * h))) (T : Finset (Fin h)) :
     S.image (twoToOne τ) ⊆ T ↔ S.image τ ⊆ twoToOnePreimage T := by
-  constructor
-  · intro hsub u hu
-    rcases Finset.mem_image.mp hu with ⟨v, hv, rfl⟩
-    simp only [twoToOnePreimage, Finset.mem_filter, Finset.mem_univ, true_and]
-    exact hsub (Finset.mem_image_of_mem (twoToOne τ) hv)
-  · intro hsub r hr
-    rcases Finset.mem_image.mp hr with ⟨v, hv, rfl⟩
-    simpa [twoToOnePreimage, twoToOne] using hsub (Finset.mem_image_of_mem τ hv)
+  simp only [Finset.image_subset_iff, twoToOnePreimage, Finset.mem_filter, Finset.mem_univ,
+    true_and, twoToOne]
 
 private lemma exists_good_12_maps (h : ℕ) (hh : 1 ≤ h) :
     ∃ σ : Fin 12 → Equiv.Perm (Fin (2 * h)),
@@ -143,6 +121,12 @@ private lemma exists_good_12_maps (h : ℕ) (hh : 1 ≤ h) :
       (Finset.univ.biUnion (fun j : Fin 12 => S.image (twoToOne (σ j)))).card ≤ 9 * S.card
   let badST : Finset (Fin m) → Finset (Fin h) → Finset Ω := fun S T =>
     Finset.univ.filter (fun σ : Ω => ∀ j : Fin 12, S.image (twoToOne (σ j)) ⊆ T)
+  let termSum (s : ℕ) : ℝ :=
+    ∑ S ∈ Finset.powersetCard s (Finset.univ : Finset (Fin m)),
+      ∑ T ∈ Finset.powersetCard (9 * s) (Finset.univ : Finset (Fin h)), ((badST S T).card : ℝ)
+  have hm_eq : (m : ℝ) = 2 * (h : ℝ) := by simp [m]
+  have hh_pos : (0 : ℝ) < (h : ℝ) := Nat.cast_pos.mpr (by omega)
+  have hm_pos : (0 : ℝ) < (m : ℝ) := Nat.cast_pos.mpr (by omega)
   have hΩ_pos : (0 : ℝ) < (Fintype.card Ω : ℝ) := Nat.cast_pos.mpr Fintype.card_pos
   have hα_lt := spielmanAlpha_lt
   have hbad_sub : bad ⊆ (Finset.Icc 1 M).biUnion fun s =>
@@ -152,25 +136,16 @@ private lemma exists_good_12_maps (h : ℕ) (hh : 1 ≤ h) :
     intro σ hσ
     rcases (Finset.mem_filter.mp hσ).2 with ⟨S, hS1, hSα, hNle⟩
     have h9s_le : 9 * S.card ≤ h := by
-      have hhpos : (0 : ℝ) < (h : ℝ) := Nat.cast_pos.mpr (by omega)
-      have hm2 : (m : ℝ) = 2 * (h : ℝ) := by
-        dsimp [m]
-        push_cast
-        ring
-      have hreal : (9 * S.card : ℝ) ≤ (h : ℝ) := by nlinarith
-      exact_mod_cast hreal
-    obtain ⟨T, hNST, hTcard⟩ :=
-      Finset.exists_superset_card_eq hNle (by simpa using h9s_le)
+      exact_mod_cast (by nlinarith : (9 * S.card : ℝ) ≤ (h : ℝ))
+    obtain ⟨T, hNST, hTcard⟩ := Finset.exists_superset_card_eq hNle (by simpa using h9s_le)
     simp only [Finset.mem_biUnion, Finset.mem_Icc, Finset.mem_powersetCard, Finset.subset_univ,
       true_and, badST, Finset.mem_filter]
     exact ⟨S.card, ⟨hS1, Nat.le_floor hSα⟩, S, rfl, T, hTcard, Finset.mem_univ _, fun j =>
-      Finset.Subset.trans
-        (Finset.subset_biUnion_of_mem (fun j : Fin 12 => S.image (twoToOne (σ j)))
-          (Finset.mem_univ j))
-        hNST⟩
+      (Finset.subset_biUnion_of_mem (fun j : Fin 12 => S.image (twoToOne (σ j)))
+        (Finset.mem_univ j)).trans hNST⟩
   have hsα_of_mem : ∀ s ∈ Finset.Icc 1 M, (s : ℝ) ≤ spielmanAlpha * (m : ℝ) := fun s hs =>
-    le_trans (Nat.cast_le.mpr (Finset.mem_Icc.mp hs).2)
-      (Nat.floor_le (mul_nonneg (le_of_lt spielmanAlpha_pos) (Nat.cast_nonneg _)))
+    (Nat.cast_le.mpr (Finset.mem_Icc.mp hs).2).trans
+      (Nat.floor_le (mul_nonneg spielmanAlpha_pos.le (Nat.cast_nonneg _)))
   have hbadST_frac : ∀ s ∈ Finset.Icc 1 M,
       ∀ S ∈ Finset.powersetCard s (Finset.univ : Finset (Fin m)),
       ∀ T ∈ Finset.powersetCard (9 * s) (Finset.univ : Finset (Fin h)),
@@ -181,7 +156,6 @@ private lemma exists_good_12_maps (h : ℕ) (hh : 1 ≤ h) :
     have hT_card : T.card = 9 * s := (Finset.mem_powersetCard.mp hT).2
     have hsα := hsα_of_mem s hs
     have h18s_le : 18 * s ≤ m := by
-      have hm_pos : (0 : ℝ) < (m : ℝ) := Nat.cast_pos.mpr (by omega)
       exact_mod_cast (by nlinarith : (18 * s : ℝ) ≤ (m : ℝ))
     let single : Finset (Equiv.Perm (Fin m)) :=
       Finset.univ.filter (fun τ : Equiv.Perm (Fin m) => S.image τ ⊆ twoToOnePreimage T)
@@ -193,95 +167,66 @@ private lemma exists_good_12_maps (h : ℕ) (hh : 1 ≤ h) :
     have hcard_eq : (badST S T).card = single.card ^ 12 := by
       rw [hpi, Fintype.card_piFinset, Finset.prod_const, Finset.card_univ, Fintype.card_fin]
     have hΩ_eq : Fintype.card Ω = (Fintype.card (Equiv.Perm (Fin m))) ^ 12 := by simp [Ω]
-    rw [hcard_eq, hΩ_eq, Nat.cast_pow, Nat.cast_pow, ← div_pow]
-    have hsingle := card_perm_image_subset_div S (twoToOnePreimage T)
     have hpre : (twoToOnePreimage T).card = 18 * s := by
       rw [card_twoToOnePreimage, hT_card]
       omega
+    have hsingle := card_perm_image_subset_div S (twoToOnePreimage T)
     rw [hpre, hS_card, Fintype.card_fin] at hsingle
-    change ((single.card : ℝ) / (Fintype.card (Equiv.Perm (Fin m)) : ℝ)) ^ 12 ≤ _
-    rw [hsingle]
-    have hstep := Nat.choose_div_choose_le_pow h18s_le (by omega : 0 < m) s (by omega)
-    calc ((Nat.choose (18 * s) s : ℝ) / (Nat.choose m s : ℝ)) ^ 12
-        ≤ ((((18 * s : ℕ) : ℝ) / (m : ℝ)) ^ s) ^ 12 :=
-          pow_le_pow_left₀ (by positivity) hstep 12
-      _ = (((18 * s : ℕ) : ℝ) / (m : ℝ)) ^ (12 * s) := by rw [← pow_mul, mul_comm s 12]
-  have hbad_lt : (bad.card : ℝ) / (Fintype.card Ω : ℝ) < 1 := by
-    have hcard_ub : (bad.card : ℝ) ≤
-        ∑ s ∈ Finset.Icc 1 M,
-          ∑ S ∈ Finset.powersetCard s (Finset.univ : Finset (Fin m)),
-            ∑ T ∈ Finset.powersetCard (9 * s) (Finset.univ : Finset (Fin h)),
-              ((badST S T).card : ℝ) := by
-      exact_mod_cast (Finset.card_le_card hbad_sub).trans <|
-        Finset.card_biUnion_le.trans <| Finset.sum_le_sum fun _ _ =>
-          Finset.card_biUnion_le.trans <| Finset.sum_le_sum fun _ _ => Finset.card_biUnion_le
-    have hterm : ∀ s ∈ Finset.Icc 1 M,
-        (∑ S ∈ Finset.powersetCard s (Finset.univ : Finset (Fin m)),
-          ∑ T ∈ Finset.powersetCard (9 * s) (Finset.univ : Finset (Fin h)),
-            ((badST S T).card : ℝ)) / (Fintype.card Ω : ℝ) ≤ (1 / 4 : ℝ) ^ s := by
-      intro s hs
-      have hs1 : 1 ≤ s := (Finset.mem_Icc.mp hs).1
-      have hsα := hsα_of_mem s hs
-      have hbound1 :
-          (∑ S ∈ Finset.powersetCard s (Finset.univ : Finset (Fin m)),
-            ∑ T ∈ Finset.powersetCard (9 * s) (Finset.univ : Finset (Fin h)),
-              ((badST S T).card : ℝ)) / (Fintype.card Ω : ℝ) ≤
-          (Nat.choose m s : ℝ) * (Nat.choose h (9 * s) : ℝ) *
+    rw [hcard_eq, hΩ_eq, Nat.cast_pow, Nat.cast_pow, ← div_pow]
+    dsimp only [single]
+    rw [hsingle, mul_comm 12 s, pow_mul]
+    exact pow_le_pow_left₀ (by positivity)
+      (Nat.choose_div_choose_le_pow h18s_le (by omega) s (by omega)) 12
+  have hKα : spielmanK * spielmanAlpha ^ 2 = 1 / 4 := by
+    unfold spielmanAlpha
+    rw [div_pow, one_pow, mul_pow, Real.sq_sqrt spielmanK_pos.le]
+    field_simp [spielmanK_pos.ne']
+    ring
+  have hcard_ub : (bad.card : ℝ) ≤ ∑ s ∈ Finset.Icc 1 M, termSum s := by
+    dsimp only [termSum]
+    exact_mod_cast (Finset.card_le_card hbad_sub).trans <|
+      Finset.card_biUnion_le.trans <| Finset.sum_le_sum fun _ _ =>
+        Finset.card_biUnion_le.trans <| Finset.sum_le_sum fun _ _ => Finset.card_biUnion_le
+  have hterm : ∀ s ∈ Finset.Icc 1 M, termSum s / (Fintype.card Ω : ℝ) ≤ (1 / 4 : ℝ) ^ s := by
+    intro s hs
+    have hs1 : 1 ≤ s := (Finset.mem_Icc.mp hs).1
+    have hsα := hsα_of_mem s hs
+    have hs0 : (0 : ℝ) < s := Nat.cast_pos.mpr (by omega)
+    have hch1 := Nat.choose_le_exp_mul_div_pow m s
+    have hch2 := Nat.choose_le_exp_mul_div_pow h (9 * s)
+    have halg : (Real.exp 1 * (m : ℝ) / (s : ℝ)) ^ s *
+          (Real.exp 1 * (h : ℝ) / ((9 * s : ℕ) : ℝ)) ^ (9 * s) *
+          (((18 * s : ℕ) : ℝ) / (m : ℝ)) ^ (12 * s) =
+        (spielmanK * ((s : ℝ) / (m : ℝ)) ^ 2) ^ s := by
+      unfold spielmanK
+      push_cast
+      real_log [hm_eq]
+    have hK_le : spielmanK * ((s : ℝ) / (m : ℝ)) ^ 2 ≤ 1 / 4 := by
+      have hsq : ((s : ℝ) / (m : ℝ)) ^ 2 ≤ spielmanAlpha ^ 2 :=
+        pow_le_pow_left₀ (by positivity) ((div_le_iff₀ hm_pos).mpr hsα) 2
+      exact (mul_le_mul_of_nonneg_left hsq spielmanK_pos.le).trans hKα.le
+    calc termSum s / (Fintype.card Ω : ℝ)
+        ≤ ∑ _S ∈ Finset.powersetCard s (Finset.univ : Finset (Fin m)),
+            ∑ _T ∈ Finset.powersetCard (9 * s) (Finset.univ : Finset (Fin h)),
+              (((18 * s : ℕ) : ℝ) / (m : ℝ)) ^ (12 * s) := by
+            simp only [termSum, Finset.sum_div]
+            exact Finset.sum_le_sum fun S hS => Finset.sum_le_sum fun T hT =>
+              hbadST_frac s hs S hS T hT
+      _ = (Nat.choose m s : ℝ) * (Nat.choose h (9 * s) : ℝ) *
             (((18 * s : ℕ) : ℝ) / (m : ℝ)) ^ (12 * s) := by
-        rw [Finset.sum_div]
-        simp_rw [Finset.sum_div]
-        calc _ ≤ ∑ _S ∈ Finset.powersetCard s (Finset.univ : Finset (Fin m)),
-                  ∑ _T ∈ Finset.powersetCard (9 * s) (Finset.univ : Finset (Fin h)),
-                    (((18 * s : ℕ) : ℝ) / (m : ℝ)) ^ (12 * s) :=
-                Finset.sum_le_sum fun S hS => Finset.sum_le_sum fun T hT =>
-                  hbadST_frac s hs S hS T hT
-          _ = (Nat.choose m s : ℝ) * (Nat.choose h (9 * s) : ℝ) *
-                (((18 * s : ℕ) : ℝ) / (m : ℝ)) ^ (12 * s) := by
-                simp only [Finset.sum_const, Finset.card_powersetCard, Finset.card_univ,
-                  Fintype.card_fin, nsmul_eq_mul]
-                ring
-      have hch1 := Nat.choose_le_exp_mul_div_pow m s
-      have hch2 := Nat.choose_le_exp_mul_div_pow h (9 * s)
-      have hm_eq : (m : ℝ) = 2 * (h : ℝ) := by
-        dsimp [m]
-        push_cast
-        ring
-      have halg : (Real.exp 1 * (m : ℝ) / (s : ℝ)) ^ s *
+            simp only [Finset.sum_const, Finset.card_powersetCard, Finset.card_univ,
+              Fintype.card_fin, nsmul_eq_mul]
+            ring
+      _ ≤ (Real.exp 1 * (m : ℝ) / (s : ℝ)) ^ s *
             (Real.exp 1 * (h : ℝ) / ((9 * s : ℕ) : ℝ)) ^ (9 * s) *
-            (((18 * s : ℕ) : ℝ) / (m : ℝ)) ^ (12 * s) =
-          (spielmanK * ((s : ℝ) / (m : ℝ)) ^ 2) ^ s := by
-        unfold spielmanK
-        have hs0 : (0 : ℝ) < s := Nat.cast_pos.mpr (by omega)
-        have hh0 : (0 : ℝ) < h := Nat.cast_pos.mpr (by omega)
-        push_cast
-        real_log [hm_eq]
-      have hK_le : spielmanK * ((s : ℝ) / (m : ℝ)) ^ 2 ≤ 1 / 4 := by
-        have hsq : ((s : ℝ) / (m : ℝ)) ^ 2 ≤ spielmanAlpha ^ 2 :=
-          pow_le_pow_left₀ (by positivity) ((div_le_iff₀ (Nat.cast_pos.mpr (by omega))).mpr hsα) 2
-        have hKα : spielmanK * spielmanAlpha ^ 2 = 1 / 4 := by
-          unfold spielmanAlpha
-          have hKpos := spielmanK_pos
-          rw [div_pow, one_pow, mul_pow, Real.sq_sqrt (le_of_lt hKpos)]
-          field_simp [ne_of_gt hKpos]
-          ring
-        exact le_trans (mul_le_mul_of_nonneg_left hsq (le_of_lt spielmanK_pos)) (le_of_eq hKα)
-      calc _ ≤ (Nat.choose m s : ℝ) * (Nat.choose h (9 * s) : ℝ) *
-                (((18 * s : ℕ) : ℝ) / (m : ℝ)) ^ (12 * s) := hbound1
-        _ ≤ (Real.exp 1 * (m : ℝ) / (s : ℝ)) ^ s *
-              (Real.exp 1 * (h : ℝ) / ((9 * s : ℕ) : ℝ)) ^ (9 * s) *
-              (((18 * s : ℕ) : ℝ) / (m : ℝ)) ^ (12 * s) := by gcongr
-        _ = (spielmanK * ((s : ℝ) / (m : ℝ)) ^ 2) ^ s := halg
-        _ ≤ (1 / 4 : ℝ) ^ s :=
-            pow_le_pow_left₀ (mul_nonneg (le_of_lt spielmanK_pos) (sq_nonneg _)) hK_le s
+            (((18 * s : ℕ) : ℝ) / (m : ℝ)) ^ (12 * s) := by gcongr
+      _ = (spielmanK * ((s : ℝ) / (m : ℝ)) ^ 2) ^ s := halg
+      _ ≤ (1 / 4 : ℝ) ^ s :=
+          pow_le_pow_left₀ (mul_nonneg spielmanK_pos.le (sq_nonneg _)) hK_le s
+  have hbad_lt : (bad.card : ℝ) / (Fintype.card Ω : ℝ) < 1 :=
     calc (bad.card : ℝ) / (Fintype.card Ω : ℝ)
-        ≤ (∑ s ∈ Finset.Icc 1 M,
-            ∑ S ∈ Finset.powersetCard s (Finset.univ : Finset (Fin m)),
-              ∑ T ∈ Finset.powersetCard (9 * s) (Finset.univ : Finset (Fin h)),
-                ((badST S T).card : ℝ)) / (Fintype.card Ω : ℝ) := by gcongr
-      _ = ∑ s ∈ Finset.Icc 1 M,
-            (∑ S ∈ Finset.powersetCard s (Finset.univ : Finset (Fin m)),
-              ∑ T ∈ Finset.powersetCard (9 * s) (Finset.univ : Finset (Fin h)),
-                ((badST S T).card : ℝ)) / (Fintype.card Ω : ℝ) := by rw [Finset.sum_div]
+        ≤ (∑ s ∈ Finset.Icc 1 M, termSum s) / (Fintype.card Ω : ℝ) := by gcongr
+      _ = ∑ s ∈ Finset.Icc 1 M, termSum s / (Fintype.card Ω : ℝ) := Finset.sum_div ..
       _ ≤ ∑ s ∈ Finset.Icc 1 M, (1 / 4 : ℝ) ^ s := Finset.sum_le_sum hterm
       _ < 1 := geom_sum_quarter_lt_one M
   have hcard_lt : bad.card < Fintype.card Ω := by
@@ -318,9 +263,7 @@ theorem exists_expander_matrix (h : ℕ) (hh : 1 ≤ h) :
     intro r v hne
     by_contra hno
     push Not at hno
-    apply hne
-    change (∑ j : Fin 12, if twoToOne (σ j) v = r then (1 : ZMod 2) else 0) = 0
-    exact Finset.sum_eq_zero fun j _ => by simp [hno j]
+    exact hne (by simp [A, hno])
   have hrow_wt : ∀ r : Fin h, hammingWeight (A r) ≤ 24 := by
     intro r
     let cover : Finset (Fin (2 * h)) := Finset.univ.biUnion fun j : Fin 12 =>
@@ -333,34 +276,26 @@ theorem exists_expander_matrix (h : ℕ) (hh : 1 ≤ h) :
       simp only [Finset.mem_insert, Finset.mem_singleton, Equiv.Perm.inv_def, Equiv.eq_symm_apply,
         Fin.ext_iff]
       omega
-    calc hammingWeight (A r) ≤ cover.card := by
-          unfold hammingWeight
-          convert Finset.card_le_card hsub
-      _ ≤ ∑ j : Fin 12,
-            ({(σ j)⁻¹ ⟨2 * r.val, by omega⟩, (σ j)⁻¹ ⟨2 * r.val + 1, by omega⟩} :
-              Finset (Fin (2 * h))).card := Finset.card_biUnion_le
-      _ ≤ ∑ _j : Fin 12, 2 := Finset.sum_le_sum fun _ _ => Finset.card_le_two
+    rw [hammingWeight_eq_card_filter]
+    calc (Finset.univ.filter (fun v : Fin (2 * h) => A r v ≠ 0)).card
+        ≤ cover.card := Finset.card_le_card hsub
+      _ ≤ ∑ _j : Fin 12, 2 :=
+          Finset.card_biUnion_le.trans (Finset.sum_le_sum fun _ _ => Finset.card_le_two)
       _ = 24 := by simp
   have hcol_wt : ∀ v : Fin (2 * h), hammingWeight (A.transpose v) ≤ 12 := by
     intro v
-    let cover : Finset (Fin h) := Finset.univ.image (fun j : Fin 12 => twoToOne (σ j) v)
-    have hsub : Finset.univ.filter (fun r : Fin h => A.transpose v r ≠ 0) ⊆ cover := by
+    have hsub : Finset.univ.filter (fun r : Fin h => A.transpose v r ≠ 0) ⊆
+        Finset.univ.image (fun j : Fin 12 => twoToOne (σ j) v) := by
       intro r hr
       obtain ⟨j, hj⟩ := hhit r v (Finset.mem_filter.mp hr).2
       exact Finset.mem_image.mpr ⟨j, Finset.mem_univ j, hj⟩
-    calc hammingWeight (A.transpose v) ≤ cover.card := by
-          unfold hammingWeight
-          convert Finset.card_le_card hsub
-      _ ≤ 12 := le_trans Finset.card_image_le (by simp)
+    rw [hammingWeight_eq_card_filter]
+    exact (Finset.card_le_card hsub).trans (Finset.card_image_le.trans (by simp))
   have hnnz : matrixNNZ A ≤ 12 * (2 * h) := by
-    have hsum_nnz : matrixNNZ A = ∑ v : Fin (2 * h), hammingWeight (A.transpose v) := by
-      unfold matrixNNZ hammingWeight
-      simp only [Finset.card_filter, Fintype.sum_prod_type_right]
-      rfl
-    rw [hsum_nnz]
-    calc ∑ v : Fin (2 * h), hammingWeight (A.transpose v)
-        ≤ ∑ _v : Fin (2 * h), 12 := Finset.sum_le_sum fun v _ => hcol_wt v
-      _ = 12 * (2 * h) := by simp [mul_comm]
+    have hle := Finset.sum_le_card_nsmul Finset.univ (fun r => hammingWeight (A r)) 24
+      fun r _ => hrow_wt r
+    rw [sum_row_hammingWeight_eq_matrixNNZ, Finset.card_univ, Fintype.card_fin, smul_eq_mul] at hle
+    omega
   have hwt_ub : ∀ x : Fin (2 * h) → ZMod 2,
       hammingWeight (A.mulVec x) ≤ 12 * hammingWeight x := by
     intro x
@@ -371,31 +306,27 @@ theorem exists_expander_matrix (h : ℕ) (hh : 1 ≤ h) :
       have hex : ∃ v : Fin (2 * h), A r v * x v ≠ 0 := by
         by_contra hno
         push Not at hno
-        apply (Finset.mem_filter.mp hr).2
-        change ∑ v : Fin (2 * h), A r v * x v = 0
-        exact Finset.sum_eq_zero fun v _ => hno v
+        have h0 : A.mulVec x r = 0 := by
+          dsimp only [Matrix.mulVec, dotProduct]
+          exact Finset.sum_eq_zero fun v _ => hno v
+        exact (Finset.mem_filter.mp hr).2 h0
       rcases hex with ⟨v, hv⟩
       exact Finset.mem_biUnion.mpr
         ⟨v, Finset.mem_filter.mpr ⟨Finset.mem_univ v, right_ne_zero_of_mul hv⟩,
           Finset.mem_filter.mpr ⟨Finset.mem_univ r, left_ne_zero_of_mul hv⟩⟩
-    have hcard : (Finset.univ.filter (fun r : Fin h => A.mulVec x r ≠ 0)).card ≤ 12 * S.card := by
-      calc _ ≤ ∑ v ∈ S, (Finset.univ.filter (fun r : Fin h => A.transpose v r ≠ 0)).card :=
-              le_trans (Finset.card_le_card hsub) Finset.card_biUnion_le
-        _ ≤ ∑ _v ∈ S, 12 := Finset.sum_le_sum fun v _ => by
-              have hcol := hcol_wt v
-              unfold hammingWeight at hcol
-              convert hcol
-        _ = 12 * S.card := by simp [mul_comm]
-    unfold hammingWeight
-    convert hcard
+    rw [hammingWeight_eq_card_filter, hammingWeight_eq_card_filter]
+    calc (Finset.univ.filter (fun r : Fin h => A.mulVec x r ≠ 0)).card
+        ≤ ∑ v ∈ S, (Finset.univ.filter (fun r : Fin h => A.transpose v r ≠ 0)).card :=
+            (Finset.card_le_card hsub).trans Finset.card_biUnion_le
+      _ ≤ ∑ _v ∈ S, 12 := Finset.sum_le_sum fun v _ =>
+            (hammingWeight_eq_card_filter (A.transpose v)).symm ▸ hcol_wt v
+      _ = 12 * S.card := by simp [mul_comm]
   have hexp : ∀ x : Fin (2 * h) → ZMod 2,
       1 ≤ hammingWeight x → (hammingWeight x : ℝ) ≤ spielmanAlpha * ((2 * h : ℕ) : ℝ) →
       6 * hammingWeight x < hammingWeight (A.mulVec x) := by
     intro x hx1 hxα
     let S : Finset (Fin (2 * h)) := Finset.univ.filter (fun v => x v ≠ 0)
-    have hScard : S.card = hammingWeight x := by
-      unfold hammingWeight
-      convert rfl
+    have hScard : S.card = hammingWeight x := (hammingWeight_eq_card_filter x).symm
     let NS : Finset (Fin h) := Finset.univ.biUnion (fun j : Fin 12 => S.image (twoToOne (σ j)))
     have hNS_gt : 9 * S.card < NS.card := hσ S (by omega) (by rwa [hScard])
     let E : Finset (Fin (2 * h) × Fin 12) := S ×ˢ (Finset.univ : Finset (Fin 12))
@@ -403,25 +334,20 @@ theorem exists_expander_matrix (h : ℕ) (hh : 1 ≤ h) :
     let U : Finset (Fin h) := NS.filter (fun r => deg r = 1)
     have hsum_deg : ∑ r ∈ NS, deg r = 12 * S.card := by
       have hfib := Finset.sum_card_fiberwise_eq_card_filter E NS (fun p => twoToOne (σ p.2) p.1)
-      have hall : E.filter (fun p => twoToOne (σ p.2) p.1 ∈ NS) = E := by
-        ext ⟨v, j⟩
-        simp only [Finset.mem_filter, and_iff_left_iff_imp, E, Finset.mem_product,
-          Finset.mem_univ, and_true]
-        intro hv
-        exact Finset.mem_biUnion.mpr ⟨j, Finset.mem_univ j, Finset.mem_image_of_mem _ hv⟩
+      have hall : E.filter (fun p => twoToOne (σ p.2) p.1 ∈ NS) = E :=
+        Finset.filter_true_of_mem fun ⟨v, j⟩ hmem =>
+          Finset.mem_biUnion.mpr ⟨j, Finset.mem_univ j,
+            Finset.mem_image_of_mem _ (Finset.mem_product.mp hmem).1⟩
       rw [hall] at hfib
-      rw [hfib]
-      simp [E, mul_comm]
+      simpa [E, mul_comm] using hfib
     have hge2 : ∀ r ∈ NS \ U, 2 ≤ deg r := by
       intro r hr
-      have hrNS : r ∈ NS := (Finset.mem_sdiff.mp hr).1
-      have hne1 : deg r ≠ 1 := fun h1 =>
-        (Finset.mem_sdiff.mp hr).2 (Finset.mem_filter.mpr ⟨hrNS, h1⟩)
-      have hpos : 1 ≤ deg r := by
-        rcases Finset.mem_biUnion.mp hrNS with ⟨j, _, hj⟩
-        rcases Finset.mem_image.mp hj with ⟨v, hv, hrv⟩
-        exact Finset.card_pos.mpr ⟨(v, j), Finset.mem_filter.mpr
-          ⟨Finset.mem_product.mpr ⟨hv, Finset.mem_univ j⟩, hrv⟩⟩
+      rcases Finset.mem_sdiff.mp hr with ⟨hrNS, hrU⟩
+      have hne1 : deg r ≠ 1 := fun h1 => hrU (Finset.mem_filter.mpr ⟨hrNS, h1⟩)
+      rcases Finset.mem_biUnion.mp hrNS with ⟨j, _, hj⟩
+      rcases Finset.mem_image.mp hj with ⟨v, hv, hrv⟩
+      have hpos : 1 ≤ deg r := Finset.card_pos.mpr
+        ⟨(v, j), Finset.mem_filter.mpr ⟨Finset.mem_product.mpr ⟨hv, Finset.mem_univ j⟩, hrv⟩⟩
       omega
     have hU_sub : U ⊆ NS := Finset.filter_subset _ _
     have hsplit : ∑ r ∈ NS, deg r = ∑ r ∈ U, deg r + ∑ r ∈ NS \ U, deg r :=
@@ -431,26 +357,20 @@ theorem exists_expander_matrix (h : ℕ) (hh : 1 ≤ h) :
         (Finset.mem_filter.mp hr).2
     have hrest_sum : 2 * (NS.card - U.card) ≤ ∑ r ∈ NS \ U, deg r := by
       simpa [Finset.card_sdiff_of_subset hU_sub, mul_comm] using Finset.sum_le_sum hge2
-    have hU_gt : 6 * S.card < U.card := by
-      have hUle : U.card ≤ NS.card := Finset.card_le_card hU_sub
-      omega
     have hU_supp : U ⊆ Finset.univ.filter (fun r : Fin h => A.mulVec x r ≠ 0) := by
       intro r hr
       refine Finset.mem_filter.mpr ⟨Finset.mem_univ r, ?_⟩
       have hval : A.mulVec x r = ((deg r : ℕ) : ZMod 2) := by
         calc A.mulVec x r
-            = ∑ v : Fin (2 * h), A r v * x v := rfl
-          _ = ∑ v ∈ S, A r v := ForMathlib.dotProduct_zmodTwo_eq_sum_filter (A r) x
+            = ∑ v ∈ S, A r v := ForMathlib.dotProduct_zmodTwo_eq_sum_filter (A r) x
           _ = ∑ v ∈ S, ∑ j : Fin 12, if twoToOne (σ j) v = r then (1 : ZMod 2) else 0 := rfl
           _ = ∑ p ∈ E, if twoToOne (σ p.2) p.1 = r then (1 : ZMod 2) else 0 := by
               rw [Finset.sum_product]
           _ = ((deg r : ℕ) : ZMod 2) := by simp [deg, Finset.sum_boole]
       rw [hval, (Finset.mem_filter.mp hr).2]
       decide
-    have hcard_le : U.card ≤ hammingWeight (A.mulVec x) := by
-      unfold hammingWeight
-      convert Finset.card_le_card hU_supp
-    omega
+    rw [hammingWeight_eq_card_filter (A.mulVec x)]
+    finset_card [U, NS, Finset.univ.filter (fun r : Fin h => A.mulVec x r ≠ 0)]
   exact ⟨A, hrow_wt, hcol_wt, hnnz, hwt_ub, hexp⟩
 
 end Cslib.Circuits.Linear.MatroidGirthLB

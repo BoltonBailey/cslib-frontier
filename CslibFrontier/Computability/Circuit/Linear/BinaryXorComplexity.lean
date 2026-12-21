@@ -14,9 +14,6 @@ import CslibFrontier.Computability.Circuit.Program
 import CslibFrontier.Computability.Circuit.WireNumber
 import CslibFrontier.Foundations.Data.ZMod.Two
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Data.Finset.Card
-import Mathlib.Data.Fintype.BigOperators
 
 /-!
 # Exact Total-Size Tightness and Transposition Duality for `𝔽₂` Linear Complexity
@@ -268,7 +265,7 @@ private theorem affine_gate_eq_xor_of_not_repr {n g : ℕ}
         affineWireVec (p.gate line) (.gate (Fin.last g)) =
           affineWireVec p w₀ + affineWireVec p w₁ := by
   rcases line with ⟨⟨k, a, b⟩, ws⟩
-  change k ≤ 2 at hline_fan
+  dsimp only [affineSignature] at hline_fan
   have hk2 : k = 2 := by
     rcases (by omega : k = 0 ∨ k = 1 ∨ k = 2) with rfl | rfl | rfl
     · exact absurd (by simp only [affineWireVec_gate_last, Finset.univ_eq_empty, Finset.sum_empty])
@@ -287,31 +284,37 @@ private theorem affine_gate_eq_xor_of_not_repr {n g : ℕ}
   rw [ha0, ha1, one_smul, one_smul] at hv2
   exact ⟨le_rfl, ws 0, ws 1, hv2⟩
 
+open scoped Classical in
+private structure AffineXorReduction {n g : ℕ}
+    (p : Program (affineSignature (ZMod 2)) n g) where
+  gates : ℕ
+  chain : XorChain n gates
+  rep : Wire n g → Option (Wire n gates)
+  gates_le_multiary : gates ≤ p.multiaryGates.card
+  gates_add_zero_le :
+    gates + (if ∃ k : Fin g, affineWireVec p (.gate k) = 0 then 1 else 0) ≤ g
+  rep_eq_none : ∀ w, rep w = none ↔ affineWireVec p w = 0
+  wireVec_of_rep : ∀ w u, rep w = some u → chain.wireVec u = affineWireVec p w
+
+open scoped Classical in
 private theorem exists_xorChain_of_affineProgram {n g : ℕ}
     (p : Program (affineSignature (ZMod 2)) n g) (hfan : p.FanInAtMost 2) :
-    ∃ (s : ℕ) (ch : XorChain n s) (rep : Wire n g → Option (Wire n s)),
-      s ≤ p.multiaryGates.card ∧
-      s + (if ∃ k : Fin g, affineWireVec p (.gate k) = 0 then 1 else 0) ≤ g ∧
-      (∀ w, rep w = none ↔ affineWireVec p w = 0) ∧
-      (∀ w u, rep w = some u → ch.wireVec u = affineWireVec p w) := by
-  classical
+    Nonempty (AffineXorReduction p) := by
   induction p with
   | empty =>
-    refine ⟨0, .empty, fun | .input i => some (.input i) | .gate k => k.elim0, Nat.zero_le _,
+    exact ⟨⟨0, .empty, fun | .input i => some (.input i) | .gate k => k.elim0, Nat.zero_le _,
       by simp only [IsEmpty.exists_iff, ↓reduceIte, add_zero, le_rfl],
-      fun | .input i => by
-            simp only [reduceCtorEq, false_iff, affineWireVec_input]
-            intro h
-            have h1 := congrFun h i
-            simp only [Pi.single_eq_same, Pi.zero_apply, one_ne_zero] at h1
-          | .gate k => k.elim0,
-      fun | .input i, _, hu => by
-            cases hu
-            rw [XorChain.wireVec_input, affineWireVec_input]
-          | .gate k, _, _ => k.elim0⟩
+      fun
+        | .input i => iff_of_false (by simp) fun h =>
+            one_ne_zero (α := ZMod 2) (by simpa [affineWireVec_input] using congrFun h i)
+        | .gate k => k.elim0,
+      fun
+        | .input i, _, hu =>
+            Option.some.inj hu ▸ (XorChain.wireVec_input _ _).trans (affineWireVec_input _ _).symm
+        | .gate k, _, _ => k.elim0⟩⟩
   | @gate g p line ih =>
     rcases hfan with ⟨hp_fan, hline_fan⟩
-    obtain ⟨s, ch, rep, hmult, hsize, hnone, hsome⟩ := ih hp_fan
+    obtain ⟨r⟩ := ih hp_fan
     let v := affineWireVec (p.gate line) (.gate (Fin.last g))
     have hmult_le : p.multiaryGates.card ≤ (p.gate line).multiaryGates.card := by
       by_cases h2 : 2 ≤ (affineSignature (ZMod 2)).Arity line.op
@@ -330,122 +333,146 @@ private theorem exists_xorChain_of_affineProgram {n g : ℕ}
           rw [show Wire.gate k.castSucc = (Wire.gate k : Wire n g).castSucc from rfl,
             affineWireVec_gate_castSucc]
           exact hk⟩⟩
-    by_cases hreuse : ∃ opt : Option (Wire n s),
-        (opt = none ↔ v = 0) ∧ ∀ u, opt = some u → ch.wireVec u = v
+    by_cases hreuse : ∃ opt : Option (Wire n r.gates),
+        (opt = none ↔ v = 0) ∧ ∀ u, opt = some u → r.chain.wireVec u = v
     · obtain ⟨opt, ho1, ho2⟩ := hreuse
-      refine ⟨s, ch, Wire.lastCases opt rep, hmult.trans hmult_le, ?_,
-        fun w => Wire.lastCases (by simp only [wire_lastCases_last]; exact ho1) (fun w' => by
-          simp only [wire_lastCases_castSucc, affineWireVec_gate_castSucc]
-          exact hnone w') w,
+      refine ⟨⟨r.gates, r.chain, Wire.lastCases opt r.rep, r.gates_le_multiary.trans hmult_le, ?_,
+        fun w => Wire.lastCases (by simpa only [wire_lastCases_last] using ho1)
+          (fun w' => by
+            simpa only [wire_lastCases_castSucc, affineWireVec_gate_castSucc] using
+              r.rep_eq_none w')
+          w,
         fun w u hu => Wire.lastCases (fun h => ho2 u (by simpa only [wire_lastCases_last] using h))
           (fun w' h => by
-            simp only [wire_lastCases_castSucc] at h
             rw [affineWireVec_gate_castSucc]
-            exact hsome w' u h) w hu⟩
+            exact r.wireVec_of_rep w' u (by simpa only [wire_lastCases_castSucc] using h)) w hu⟩⟩
+      have := r.gates_le_multiary
+      have := r.gates_add_zero_le
       by_cases hv0 : v = 0
       · split_ifs <;> omega
       · simp only [hzero_iff hv0]
         omega
     · have hv0 : v ≠ 0 := fun h => hreuse ⟨none, iff_of_true rfl h, fun _ h' => by cases h'⟩
-      have hex (u : Wire n s) : ch.wireVec u ≠ v := fun hu => hreuse ⟨some u,
+      have hex (u : Wire n r.gates) : r.chain.wireVec u ≠ v := fun hu => hreuse ⟨some u,
         iff_of_false (by simp only [reduceCtorEq, not_false_eq_true]) hv0,
         fun _ h => Option.some.inj h ▸ hu⟩
       have hnot_smul (c : ZMod 2) (u : Wire n g) (h : v = c • affineWireVec p u) : False := by
         rcases ZMod.eq_zero_or_one c with rfl | rfl
         · exact hv0 (by rwa [zero_smul] at h)
         · rw [one_smul] at h
-          cases hr : rep u with
-          | none => exact hv0 (h.trans ((hnone u).mp hr))
-          | some w => exact hex w ((hsome u w hr).trans h.symm)
+          cases hr : r.rep u with
+          | none => exact hv0 (h.trans ((r.rep_eq_none u).mp hr))
+          | some w => exact hex w ((r.wireVec_of_rep u w hr).trans h.symm)
       obtain ⟨h2, w₀, w₁, hv2⟩ := affine_gate_eq_xor_of_not_repr p line hline_fan hv0 hnot_smul
-      cases hrep0 : rep w₀ with
+      cases hrep0 : r.rep w₀ with
       | none => exact False.elim (hnot_smul 1 w₁
-          (by dsimp only [v]; rw [hv2, (hnone w₀).mp hrep0, zero_add, one_smul]))
+          (by simpa [v, (r.rep_eq_none w₀).mp hrep0] using hv2))
       | some u₀ =>
-        cases hrep1 : rep w₁ with
+        cases hrep1 : r.rep w₁ with
         | none => exact False.elim (hnot_smul 1 w₀
-            (by dsimp only [v]; rw [hv2, (hnone w₁).mp hrep1, add_zero, one_smul]))
+            (by simpa [v, (r.rep_eq_none w₁).mp hrep1] using hv2))
         | some u₁ =>
-          exact ⟨s + 1, ch.xor u₀ u₁,
-            Wire.lastCases (some (.gate (Fin.last s))) (fun w' => (rep w').map Wire.castSucc),
-            by rw [Program.card_multiaryGates_gate_of_le p _ h2]; omega,
-            by simp only [hzero_iff hv0]; omega,
-            fun w => Wire.lastCases
-              (by simp only [wire_lastCases_last, reduceCtorEq, false_iff]; exact hv0)
+          refine ⟨⟨r.gates + 1, r.chain.xor u₀ u₁,
+            Wire.lastCases (some (.gate (Fin.last r.gates)))
+              (fun w' => (r.rep w').map Wire.castSucc), ?_, ?_,
+            fun w => Wire.lastCases (by simpa [wire_lastCases_last] using hv0)
               (fun w' => by
-                simp only [wire_lastCases_castSucc, affineWireVec_gate_castSucc,
-                  Option.map_eq_none_iff]
-                exact hnone w') w,
-            fun w u hu => Wire.lastCases (fun h => by
-                simp only [wire_lastCases_last, Option.some.injEq] at h
-                subst h
-                rw [XorChain.wireVec_xor_last, hsome w₀ u₀ hrep0, hsome w₁ u₁ hrep1]
-                exact hv2.symm)
+                simpa [wire_lastCases_castSucc, affineWireVec_gate_castSucc] using r.rep_eq_none w')
+              w,
+            fun w u hu => Wire.lastCases
+              (fun h => by
+                rcases Option.some.inj (by simpa [wire_lastCases_last] using h) with rfl
+                rw [XorChain.wireVec_xor_last, r.wireVec_of_rep w₀ u₀ hrep0,
+                  r.wireVec_of_rep w₁ u₁ hrep1, hv2])
               (fun w' h => by
-                simp only [wire_lastCases_castSucc, Option.map_eq_some_iff] at h
-                obtain ⟨u', hu', rfl⟩ := h
+                obtain ⟨u', hu', rfl⟩ :=
+                  Option.map_eq_some_iff.mp (by simpa [wire_lastCases_castSucc] using h)
                 rw [XorChain.wireVec_xor_castSucc, affineWireVec_gate_castSucc]
-                exact hsome w' u' hu') w hu⟩
+                exact r.wireVec_of_rep w' u' hu') w hu⟩⟩
+          · rw [Program.card_multiaryGates_gate_of_le p _ h2]
+            exact Nat.add_le_add_right r.gates_le_multiary 1
+          · have := r.gates_add_zero_le
+            simp only [hzero_iff hv0]
+            omega
+
+private structure FoldAddProgram {m g : ℕ}
+    (p : Program (affineSignature (ZMod 2)) m g) (ws : List (Wire m g)) where
+  added : ℕ
+  prog : Program (affineSignature (ZMod 2)) m (g + added)
+  out : Wire m (g + added)
+  fanIn : prog.FanInAtMost 2
+  multiary_card : prog.multiaryGates.card = p.multiaryGates.card + (ws.length - 1)
+  trace_castAdd : ∀ y (u : Wire m g),
+    prog.trace (affineInterpretation (ZMod 2)) y (u.castAdd added) =
+      p.trace (affineInterpretation (ZMod 2)) y u
+  trace_out : ∀ y, prog.trace (affineInterpretation (ZMod 2)) y out =
+    (ws.map (p.trace (affineInterpretation (ZMod 2)) y)).sum
+
 private theorem exists_foldAdd_program {m g : ℕ} (p : Program (affineSignature (ZMod 2)) m g)
     (hfan : p.FanInAtMost 2) (z : Wire m g)
     (hz : ∀ y, p.trace (affineInterpretation (ZMod 2)) y z = 0) (ws : List (Wire m g)) :
-    ∃ (d : ℕ) (p' : Program (affineSignature (ZMod 2)) m (g + d)) (out : Wire m (g + d)),
-      p'.FanInAtMost 2 ∧ p'.multiaryGates.card = p.multiaryGates.card + (ws.length - 1) ∧
-      (∀ y (u : Wire m g), p'.trace (affineInterpretation (ZMod 2)) y (u.castAdd d) =
-        p.trace (affineInterpretation (ZMod 2)) y u) ∧
-      (∀ y, p'.trace (affineInterpretation (ZMod 2)) y out =
-        (ws.map (p.trace (affineInterpretation (ZMod 2)) y)).sum) := by
+    Nonempty (FoldAddProgram p ws) := by
   induction ws with
-  | nil => exact ⟨0, p, z, hfan, by simp only [List.length_nil, Nat.zero_sub, add_zero],
-      fun _ u => by cases u <;> rfl, fun y => by simpa only [List.map_nil, List.sum_nil] using hz y⟩
+  | nil =>
+    exact ⟨⟨0, p, z, hfan, by simp only [List.length_nil, Nat.zero_sub, add_zero],
+      fun _ u => by cases u <;> rfl,
+      fun y => by simpa only [List.map_nil, List.sum_nil] using hz y⟩⟩
   | cons w ws ih => cases ws with
-    | nil => exact ⟨0, p, w, hfan, by simp only [List.length_singleton, Nat.sub_self, add_zero],
+    | nil =>
+      exact ⟨⟨0, p, w, hfan, by simp only [List.length_singleton, Nat.sub_self, add_zero],
         fun _ u => by cases u <;> rfl,
-        fun _ => by simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, add_zero]⟩
+        fun _ => by simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, add_zero]⟩⟩
     | cons _ _ =>
-      obtain ⟨d, p', acc, hfan', hmult', hpres', hout'⟩ := ih
-      let line : Line (affineSignature (ZMod 2)) m (g + d) := ⟨⟨2, ![1, 1], 0⟩, ![w.castAdd d, acc]⟩
-      refine ⟨d + 1, p'.gate line, .gate (Fin.last (g + d)), ⟨hfan', le_rfl⟩,
-        by rw [Program.card_multiaryGates_gate_of_le p' line le_rfl, hmult']
-           simp only [List.length_cons]; omega,
-        fun y u => by rw [show u.castAdd (d + 1) = (u.castAdd d).castSucc by cases u <;> rfl,
-          Program.trace_gate_castSucc, hpres'],
-        fun y => by rw [Program.trace_gate_last]; simp only [line, affineInterpretation_apply,
-          Fin.sum_univ_two, Matrix.cons_val_zero, Matrix.cons_val_one, one_mul, add_zero, hpres',
-          hout', List.map_cons, List.sum_cons]⟩
+      obtain ⟨f⟩ := ih
+      let line : Line (affineSignature (ZMod 2)) m (g + f.added) :=
+        ⟨⟨2, ![1, 1], 0⟩, ![w.castAdd f.added, f.out]⟩
+      refine ⟨⟨f.added + 1, f.prog.gate line, .gate (Fin.last (g + f.added)), ⟨f.fanIn, le_rfl⟩,
+        ?_, fun y u => by
+          rw [show u.castAdd (f.added + 1) = (u.castAdd f.added).castSucc by cases u <;> rfl,
+            Program.trace_gate_castSucc, f.trace_castAdd],
+        fun y => by
+          rw [Program.trace_gate_last]
+          simp only [line, affineInterpretation_apply, Fin.sum_univ_two, Matrix.cons_val_zero,
+            Matrix.cons_val_one, one_mul, add_zero, f.trace_castAdd, f.trace_out, List.map_cons,
+            List.sum_cons]⟩⟩
+      rw [Program.card_multiaryGates_gate_of_le f.prog line le_rfl, f.multiary_card]
+      simp only [List.length_cons]
+      omega
+
 private theorem affineWireVec_outputs_eq {m n : ℕ} {M : Matrix (Fin m) (Fin n) (ZMod 2)}
     {c : Circuit (affineSignature (ZMod 2)) n m}
     (hcomp : c.Computes (affineInterpretation (ZMod 2)) fun x => M *ᵥ x) (i : Fin m) :
     affineWireVec c.program (c.outputs i) = M i := funext fun j => by
-  have h1 := congrFun (hcomp (Pi.single j 1)) i; have h0 := congrFun (hcomp 0) i
+  have h1 := congrFun (hcomp (Pi.single j 1)) i
+  have h0 := congrFun (hcomp 0) i
   simp only [Circuit.eval, Function.comp_apply, Matrix.mulVec_single_one, Matrix.mulVec_zero,
-    Pi.zero_apply, Matrix.col_apply] at h1 h0; simp only [affineWireVec, h1, h0, sub_zero]
-private theorem computesRows_of_rep {m n s : ℕ} {M : Matrix (Fin m) (Fin n) (ZMod 2)}
-    {c : Circuit (affineSignature (ZMod 2)) n m}
-    (hcomp : c.Computes (affineInterpretation (ZMod 2)) fun x => M *ᵥ x) {ch : XorChain n s}
-    {rep : Wire n c.size → Option (Wire n s)}
-    (hnone : ∀ w, rep w = none ↔ affineWireVec c.program w = 0)
-    (hsome : ∀ w u, rep w = some u → ch.wireVec u = affineWireVec c.program w) :
-    ch.ComputesRows M := fun i hi => by
+    Pi.zero_apply, Matrix.col_apply] at h1 h0
+  simp only [affineWireVec, h1, h0, sub_zero]
+
+private theorem AffineXorReduction.computesRows {m n : ℕ}
+    {M : Matrix (Fin m) (Fin n) (ZMod 2)} {c : Circuit (affineSignature (ZMod 2)) n m}
+    (r : AffineXorReduction c.program)
+    (hcomp : c.Computes (affineInterpretation (ZMod 2)) fun x => M *ᵥ x) :
+    r.chain.ComputesRows M := fun i hi => by
   have hrow := affineWireVec_outputs_eq hcomp i
-  cases hrep : rep (c.outputs i) with
-  | none => exact absurd (hrow.symm.trans ((hnone (c.outputs i)).mp hrep)) hi
-  | some u => exact ⟨u, (hsome (c.outputs i) u hrep).trans hrow⟩
+  cases hrep : r.rep (c.outputs i) with
+  | none => exact absurd (hrow.symm.trans ((r.rep_eq_none (c.outputs i)).mp hrep)) hi
+  | some u => exact ⟨u, (r.wireVec_of_rep (c.outputs i) u hrep).trans hrow⟩
 
 private theorem exists_xorChain_eq_xorChainComplexity {m n : ℕ}
     (M : Matrix (Fin m) (Fin n) (ZMod 2)) :
     ∃ c : XorChain n (xorChainComplexity M), c.ComputesRows M := by
   obtain ⟨c, hfan, hcomp, _⟩ := (linearComplexity_le_iff M (linearComplexity M)).mp le_rfl
-  obtain ⟨s, ch, _, _, _, hnone, hsome⟩ := exists_xorChain_of_affineProgram c.program hfan
-  exact Nat.sInf_mem (⟨s, ch, computesRows_of_rep hcomp hnone hsome⟩ :
+  obtain ⟨r⟩ := exists_xorChain_of_affineProgram c.program hfan
+  exact Nat.sInf_mem (⟨r.gates, r.chain, r.computesRows hcomp⟩ :
     ({s : ℕ | ∃ c : XorChain n s, c.ComputesRows M}).Nonempty)
 
 private theorem xorChainComplexity_le_multiarySize {m n : ℕ} {M : Matrix (Fin m) (Fin n) (ZMod 2)}
     {c : Circuit (affineSignature (ZMod 2)) n m} (hfan : c.FanInAtMost 2)
     (hcomp : c.Computes (affineInterpretation (ZMod 2)) fun x => M *ᵥ x) :
     xorChainComplexity M ≤ c.multiarySize := by
-  obtain ⟨_, _, _, hmult, _, hnone, hsome⟩ := exists_xorChain_of_affineProgram c.program hfan
-  exact (xorChainComplexity_le_of_computesRows (computesRows_of_rep hcomp hnone hsome)).trans hmult
+  obtain ⟨r⟩ := exists_xorChain_of_affineProgram c.program hfan
+  exact (xorChainComplexity_le_of_computesRows (r.computesRows hcomp)).trans r.gates_le_multiary
 
 private theorem exists_affineCircuit_eq_xorChainComplexity {m n : ℕ}
     (M : Matrix (Fin m) (Fin n) (ZMod 2)) :
@@ -494,18 +521,23 @@ theorem linearComplexity_add_zeroRowPenalty_le_size {m n : ℕ}
     linearComplexity M + zeroRowPenalty M ≤ c.size := by
   classical
   rw [← xorChainComplexity_eq_linearComplexity]
-  obtain ⟨s, _, _, _, hsize, hnone, hsome⟩ := exists_xorChain_of_affineProgram c.program hfan
-  have hle := xorChainComplexity_le_of_computesRows (computesRows_of_rep hcomp hnone hsome)
+  obtain ⟨r⟩ := exists_xorChain_of_affineProgram c.program hfan
+  have hle := xorChainComplexity_le_of_computesRows (r.computesRows hcomp)
+  have hsize := r.gates_add_zero_le
   by_cases hz : ∃ i : Fin m, M i = 0
-  · obtain ⟨i, hi⟩ := hz; have hpen := zeroRowPenalty_eq_one ⟨i, hi⟩
+  · obtain ⟨i, hi⟩ := hz
+    have hpen := zeroRowPenalty_eq_one ⟨i, hi⟩
     have hgate : ∃ k : Fin c.size, affineWireVec c.program (.gate k) = 0 := by
-      have hrow := affineWireVec_outputs_eq hcomp i; cases hout : c.outputs i with
+      have hrow := affineWireVec_outputs_eq hcomp i
+      cases hout : c.outputs i with
       | input j =>
         have h := congrFun ((hout ▸ hrow).trans hi) j
         simp only [affineWireVec_input, Pi.single_eq_same, Pi.zero_apply, one_ne_zero] at h
       | gate k => exact ⟨k, (hout ▸ hrow).trans hi⟩
-    simp only [hgate, ↓reduceIte] at hsize; omega
-  · rw [zeroRowPenalty_eq_zero fun i hi => hz ⟨i, hi⟩]; omega
+    simp only [hgate, ↓reduceIte] at hsize
+    omega
+  · rw [zeroRowPenalty_eq_zero fun i hi => hz ⟨i, hi⟩]
+    omega
 
 /-- **Matching optimal affine circuit construction:** every binary matrix `M` is computed by a
 fan-in-2 affine circuit with `multiarySize = linearComplexity M` and
@@ -593,73 +625,72 @@ private theorem not_minimal_of_unused {m n s : ℕ} {M : Matrix (Fin m) (Fin n) 
       by_cases h0 : M i = 0
       · simp only [h0, ↓reduceDIte, htr x (.gate k), ↓reduceIte, zero_dotProduct]
       · simp only [h0, ↓reduceDIte, htr x (ω ⟨i, h0⟩), ho ⟨i, h0⟩, ↓reduceIte, hω ⟨i, h0⟩]
-  change xorChainComplexity M ≤ (zeroGateProg ch k).multiaryGates.card at hle
+  dsimp only [Circuit.multiarySize, circ] at hle
   omega
+
+open scoped Classical in
+private noncomputable def outSet {m n s : ℕ} {M : Matrix (Fin m) (Fin n) (ZMod 2)}
+    (ω : {i : Fin m // M i ≠ 0} → Wire n s) (v : Wire n s) : Finset {i : Fin m // M i ≠ 0} :=
+  Finset.univ.filter fun i => ω i = v
+
+open scoped Classical in
+private noncomputable def argSet {n s : ℕ} (ch : XorChain n s) (v : Wire n s) :
+    Finset (Bool × Fin s) :=
+  Finset.univ.filter fun p : Bool × Fin s => ch.gateArg p.1 p.2 = v
+
+open scoped Classical in
+private structure PartialTransposeProg {m n s : ℕ} {M : Matrix (Fin m) (Fin n) (ZMod 2)}
+    (ch : XorChain n s) (ω : {i : Fin m // M i ≠ 0} → Wire n s) (r : ℕ) where
+  gates : ℕ
+  prog : Program (affineSignature (ZMod 2)) m gates
+  zeroWire : Wire m gates
+  rep : Wire n s → Wire m gates
+  fanIn : prog.FanInAtMost 2
+  trace_zero : ∀ y, prog.trace (affineInterpretation (ZMod 2)) y zeroWire = 0
+  multiary_card : prog.multiaryGates.card =
+    ∑ v ∈ Finset.univ.filter (fun v : Wire n s => n + s - r ≤ v.toNat),
+      ((outSet ω v).card + (argSet ch v).card - 1)
+  trace_rep : ∀ (y : Fin m → ZMod 2) (v : Wire n s), n + s - r ≤ v.toNat →
+    prog.trace (affineInterpretation (ZMod 2)) y (rep v) =
+      (∑ i ∈ outSet ω v, y i.val) +
+      ∑ e ∈ argSet ch v, prog.trace (affineInterpretation (ZMod 2)) y (rep (.gate e.2))
 
 open scoped Classical in
 private theorem exists_transpose_program {m n s : ℕ} {M : Matrix (Fin m) (Fin n) (ZMod 2)}
     (ch : XorChain n s) (ω : {i : Fin m // M i ≠ 0} → Wire n s) :
-    let outSet (v : Wire n s) : Finset {i : Fin m // M i ≠ 0} :=
-      Finset.univ.filter fun i => ω i = v
-    let argSet (v : Wire n s) : Finset (Bool × Fin s) :=
-      Finset.univ.filter fun p : Bool × Fin s => ch.gateArg p.1 p.2 = v
-    ∃ (g : ℕ) (p : Program (affineSignature (ZMod 2)) m g) (rep : Wire n s → Wire m g),
-      p.FanInAtMost 2 ∧
-      p.multiaryGates.card = ∑ v : Wire n s, ((outSet v).card + (argSet v).card - 1) ∧
-      ∀ (y : Fin m → ZMod 2) (v : Wire n s),
-        p.trace (affineInterpretation (ZMod 2)) y (rep v) =
-          (∑ i ∈ outSet v, y i.val) +
-          ∑ e ∈ argSet v, p.trace (affineInterpretation (ZMod 2)) y (rep (.gate e.2)) := by
-  intro outSet argSet
-  let deg (v : Wire n s) : ℕ := (outSet v).card + (argSet v).card
-  suffices hbuild : ∀ r ≤ n + s, ∃ (g : ℕ) (p : Program (affineSignature (ZMod 2)) m g)
-      (z : Wire m g) (rep : Wire n s → Wire m g), p.FanInAtMost 2 ∧
-      (∀ y, p.trace (affineInterpretation (ZMod 2)) y z = 0) ∧
-      p.multiaryGates.card = ∑ v ∈ univ.filter (fun v : Wire n s => n + s - r ≤ v.toNat),
-        (deg v - 1) ∧
-      ∀ (y : Fin m → ZMod 2) (v : Wire n s), n + s - r ≤ v.toNat →
-        p.trace (affineInterpretation (ZMod 2)) y (rep v) =
-          (∑ i ∈ outSet v, y i.val) +
-          ∑ e ∈ argSet v, p.trace (affineInterpretation (ZMod 2)) y (rep (.gate e.2)) by
-    obtain ⟨g, p, _, rep, hfan, _, hmult, hspec⟩ := hbuild (n + s) le_rfl
-    have huniv :
-        (Finset.univ.filter fun v : Wire n s => n + s - (n + s) ≤ v.toNat) = Finset.univ := by
-      ext v
-      simp only [Finset.mem_filter, Finset.mem_univ, Nat.sub_self, Nat.zero_le, and_self]
-    rw [huniv] at hmult
-    exact ⟨g, p, rep, hfan, hmult, fun y v => hspec y v (by omega)⟩
+    ∀ r ≤ n + s, Nonempty (PartialTransposeProg ch ω r) := by
   intro r
   induction r with
   | zero =>
     intro _
     let zl : Line (affineSignature (ZMod 2)) m 0 := ⟨⟨0, Fin.elim0, 0⟩, Fin.elim0⟩
-    refine ⟨1, Program.empty.gate zl, .gate (Fin.last 0), fun _ => .gate (Fin.last 0),
-      ⟨trivial, Nat.zero_le 2⟩, fun _ => by
-        simp only [Program.trace_gate_last, zl, affineInterpretation, Fin.sum_univ_zero, add_zero],
-      ?_, fun _ v hv => absurd hv (not_le_of_gt v.toNat_lt)⟩
+    refine ⟨⟨1, Program.empty.gate zl, .gate (Fin.last 0), fun _ => .gate (Fin.last 0),
+      ⟨trivial, Nat.zero_le 2⟩,
+      fun _ => by simp only [Program.trace_gate_last, zl, affineInterpretation, Fin.sum_univ_zero,
+        add_zero], ?_, fun _ v hv => absurd hv (not_le_of_gt v.toNat_lt)⟩⟩
     rw [filter_eq_empty_iff.mpr fun v _ h => not_le_of_gt v.toNat_lt h, sum_empty,
       Program.card_multiaryGates_gate_of_lt Program.empty zl (Nat.not_le.mpr Nat.zero_lt_two),
       card_eq_zero, eq_empty_iff_forall_notMem]
     exact fun k => k.elim0
   | succ r ih =>
     intro hr
-    obtain ⟨g, p, z, rep, hfan, hz, hmult, hspec⟩ := ih (Nat.le_of_succ_le hr)
+    obtain ⟨T⟩ := ih (Nat.le_of_succ_le hr)
     let idx := n + s - (r + 1)
     have hidx : idx < n + s := by omega
     let v₀ := Wire.ofNat idx hidx
     have hv₀ : v₀.toNat = idx := Wire.toNat_ofNat idx hidx
     have hsucc : n + s - r = idx + 1 := by omega
-    let ws : List (Wire m g) := (outSet v₀).toList.map (fun i => Wire.input i.val) ++
-        (argSet v₀).toList.map fun e => rep (.gate e.2)
-    obtain ⟨d, p', out, hfan', hmult', hpres', hout'⟩ := exists_foldAdd_program p hfan z hz ws
-    let rep' : Wire n s → Wire m (g + d) := fun v => if v = v₀ then out else (rep v).castAdd d
-    have hchild_ne (v : Wire n s) (e : Bool × Fin s) (hv : idx ≤ v.toNat) (he : e ∈ argSet v) :
+    let ws : List (Wire m T.gates) := (outSet ω v₀).toList.map (fun i => Wire.input i.val) ++
+        (argSet ch v₀).toList.map fun e => T.rep (.gate e.2)
+    obtain ⟨f⟩ := exists_foldAdd_program T.prog T.fanIn T.zeroWire T.trace_zero ws
+    let rep' : Wire n s → Wire m (T.gates + f.added) :=
+      fun v => if v = v₀ then f.out else (T.rep v).castAdd f.added
+    have hchild_ne (v : Wire n s) (e : Bool × Fin s) (hv : idx ≤ v.toNat) (he : e ∈ argSet ch v) :
         Wire.gate e.2 ≠ v₀ := fun hEq => by
       have hgt : idx < (Wire.gate e.2 : Wire n s).toNat := by
         cases v with
         | input _ =>
-          simp only [Wire.toNat_gate]
-          simp only [Wire.toNat_input] at hv
+          simp only [Wire.toNat_gate, Wire.toNat_input] at hv ⊢
           omega
         | gate k =>
           have hlt := ch.gateArg_lt e.1 e.2 k (Finset.mem_filter.mp he).2
@@ -667,53 +698,55 @@ private theorem exists_transpose_program {m n s : ℕ} {M : Matrix (Fin m) (Fin 
           omega
       rw [hEq, hv₀] at hgt
       omega
-    refine ⟨g + d, p', z.castAdd d, rep', hfan', fun y => (hpres' y z).trans (hz y), ?_, ?_⟩
+    refine ⟨⟨T.gates + f.added, f.prog, T.zeroWire.castAdd f.added, rep', f.fanIn,
+      fun y => (f.trace_castAdd y T.zeroWire).trans (T.trace_zero y), ?_, ?_⟩⟩
     · have hfilt_eq : (Finset.univ.filter fun v : Wire n s => idx ≤ v.toNat) =
           insert v₀ (Finset.univ.filter fun v : Wire n s => n + s - r ≤ v.toNat) := by
         ext v
         simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert, hsucc]
         refine ⟨fun hle => if heq : v.toNat = idx then
             Or.inl (Wire.toNat_injective (heq.trans hv₀.symm)) else Or.inr (by omega),
-          fun h => by rcases h with rfl | hgt <;> [rw [hv₀]; omega]⟩
-      rw [hfilt_eq, Finset.sum_insert (by
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and, hv₀, hsucc]; omega),
-        hmult', hmult, show ws.length = deg v₀ by
-          simp only [ws, List.length_append, List.length_map, Finset.length_toList, deg], add_comm]
+          fun h => by
+            rcases h with rfl | hgt
+            · rw [hv₀]
+            · omega⟩
+      have hnotmem : v₀ ∉ Finset.univ.filter (fun v : Wire n s => n + s - r ≤ v.toNat) := by
+        simp only [Finset.mem_filter, Finset.mem_univ, true_and, hv₀, hsucc]
+        omega
+      have hlen : ws.length = (outSet ω v₀).card + (argSet ch v₀).card := by
+        simp only [ws, List.length_append, List.length_map, Finset.length_toList]
+      rw [hfilt_eq, Finset.sum_insert hnotmem, f.multiary_card, T.multiary_card, hlen, add_comm]
     · intro y v hv
       by_cases hvEq : v = v₀
       · subst hvEq
-        simp only [rep', ↓reduceIte, hout', ws, List.map_append, List.sum_append]
+        simp only [rep', ↓reduceIte, f.trace_out, ws, List.map_append, List.sum_append]
         congr 1
-        · rw [List.map_map, show (outSet v₀).toList.map
-              (p.trace (affineInterpretation (ZMod 2)) y ∘ fun i => Wire.input i.val) =
-              (outSet v₀).toList.map (fun i => y i.val) from
-              List.map_congr_left fun i _ => Program.trace_input p _ y i.val, sum_toList_map]
-        · rw [List.map_map, show (argSet v₀).toList.map
-              (p.trace (affineInterpretation (ZMod 2)) y ∘ fun e => rep (.gate e.2)) =
-              (argSet v₀).toList.map
-                (fun e => p'.trace (affineInterpretation (ZMod 2)) y (rep' (.gate e.2))) from
+        · rw [List.map_map, show (outSet ω v₀).toList.map
+              (T.prog.trace (affineInterpretation (ZMod 2)) y ∘ fun i => Wire.input i.val) =
+              (outSet ω v₀).toList.map (fun i => y i.val) from
+              List.map_congr_left fun i _ => Program.trace_input T.prog _ y i.val, sum_toList_map]
+        · rw [List.map_map, show (argSet ch v₀).toList.map
+              (T.prog.trace (affineInterpretation (ZMod 2)) y ∘ fun e => T.rep (.gate e.2)) =
+              (argSet ch v₀).toList.map
+                (fun e => f.prog.trace (affineInterpretation (ZMod 2)) y (rep' (.gate e.2))) from
               List.map_congr_left fun e he => by
                 simp only [Function.comp_apply, rep',
-                  hchild_ne v₀ e hv (Finset.mem_toList.mp he), ↓reduceIte, hpres'], sum_toList_map]
+                  hchild_ne v₀ e hv (Finset.mem_toList.mp he), ↓reduceIte, f.trace_castAdd],
+            sum_toList_map]
       · have hgt : n + s - r ≤ v.toNat := by
           have hne : v.toNat ≠ idx := fun h => hvEq (Wire.toNat_injective (h.trans hv₀.symm))
           omega
-        simp only [rep', hvEq, ↓reduceIte, hpres', hspec y v hgt]
+        simp only [rep', hvEq, ↓reduceIte, f.trace_castAdd, T.trace_rep y v hgt]
         congr 1
         exact Finset.sum_congr rfl fun e he => by
-          simp only [hchild_ne v e hv he, ↓reduceIte, hpres']
+          simp only [hchild_ne v e hv he, ↓reduceIte, f.trace_castAdd]
 
 open scoped Classical in
-private theorem computes_transpose_of_reverse_trace {m n s g : ℕ}
+private theorem computes_transpose_of_reverse_trace {m n s : ℕ}
     {M : Matrix (Fin m) (Fin n) (ZMod 2)} (ch : XorChain n s)
     (ω : {i : Fin m // M i ≠ 0} → Wire n s) (hω : ∀ i, ch.wireVec (ω i) = M i.val)
-    (p : Program (affineSignature (ZMod 2)) m g) (rep : Wire n s → Wire m g)
-    (hspec : ∀ (y : Fin m → ZMod 2) (v : Wire n s),
-      p.trace (affineInterpretation (ZMod 2)) y (rep v) =
-        (∑ i ∈ Finset.univ.filter fun i => ω i = v, y i.val) +
-        ∑ e ∈ Finset.univ.filter fun e : Bool × Fin s => ch.gateArg e.1 e.2 = v,
-          p.trace (affineInterpretation (ZMod 2)) y (rep (.gate e.2))) :
-    ({ program := p, outputs := fun j => rep (.input j) } :
+    (T : PartialTransposeProg ch ω (n + s)) :
+    ({ program := T.prog, outputs := fun j => T.rep (.input j) } :
       Circuit (affineSignature (ZMod 2)) m n).Computes
       (affineInterpretation (ZMod 2)) (fun y => Mᵀ *ᵥ y) := by
   have hfib {α : Type} [Fintype α] (f : α → Wire n s) (a : α → ZMod 2) (b : Wire n s → ZMod 2) :
@@ -725,49 +758,38 @@ private theorem computes_transpose_of_reverse_trace {m n s g : ℕ}
   funext j₀
   let x : Fin n → ZMod 2 := Pi.single j₀ 1
   let z (v : Wire n s) : ZMod 2 := ch.wireVec v ⬝ᵥ x
-  let q (v : Wire n s) : ZMod 2 := p.trace (affineInterpretation (ZMod 2)) y (rep v)
+  let q (v : Wire n s) : ZMod 2 := T.prog.trace (affineInterpretation (ZMod 2)) y (T.rep v)
   have hsum1 : ∑ v : Wire n s, q v * z v =
       (∑ j : Fin n, q (.input j) * x j) + ∑ t : Fin s, q (.gate t) * z (.gate t) := by
-    have huniv : (Finset.univ : Finset (Wire n s)) =
-        Finset.univ.image Wire.input ∪ Finset.univ.image Wire.gate := by
-      ext v
-      simp only [Finset.mem_univ, Finset.mem_union, Finset.mem_image, true_and, true_iff]
-      cases v with
-      | input a => exact Or.inl ⟨a, rfl⟩
-      | gate b => exact Or.inr ⟨b, rfl⟩
-    rw [huniv, Finset.sum_union (Finset.disjoint_left.mpr fun _ h1 h2 => by
-        obtain ⟨_, _, rfl⟩ := Finset.mem_image.mp h1
-        obtain ⟨_, _, hb⟩ := Finset.mem_image.mp h2
-        cases hb),
-      Finset.sum_image (fun _ _ _ _ h => Wire.input.inj h),
-      Finset.sum_image (fun _ _ _ _ h => Wire.gate.inj h)]
-    congr 1
-    exact Finset.sum_congr rfl fun j _ => by
-      simp only [z, XorChain.wireVec_input, single_dotProduct, one_mul]
+    let e : Fin n ⊕ Fin s ≃ Wire n s :=
+      ⟨Sum.elim Wire.input Wire.gate, fun | .input i => .inl i | .gate k => .inr k,
+        fun | .inl _ => rfl | .inr _ => rfl, fun | .input _ => rfl | .gate _ => rfl⟩
+    rw [← Equiv.sum_comp e, Fintype.sum_sum_type]
+    simp [e, z, XorChain.wireVec_input, single_dotProduct]
   have hsum2 : ∑ v : Wire n s, q v * z v =
       (∑ i : Fin m, y i * (M *ᵥ x) i) + ∑ t : Fin s, q (.gate t) * z (.gate t) := by
     calc ∑ v : Wire n s, q v * z v
-        = (∑ v, (∑ i ∈ Finset.univ.filter fun i => ω i = v, y i.val) * z v) +
-          (∑ v, (∑ e ∈ Finset.univ.filter fun e : Bool × Fin s => ch.gateArg e.1 e.2 = v,
-            q (.gate e.2)) * z v) := by
-          rw [Finset.sum_congr rfl fun v _ => congrArg (· * z v) (hspec y v)]
+        = (∑ v, (∑ i ∈ outSet ω v, y i.val) * z v) +
+          (∑ v, (∑ e ∈ argSet ch v, q (.gate e.2)) * z v) := by
+          rw [Finset.sum_congr rfl fun v _ => congrArg (· * z v) (T.trace_rep y v (by omega))]
           sum_ring
       _ = (∑ i : Fin m, y i * (M *ᵥ x) i) +
           ∑ e : Bool × Fin s, q (.gate e.2) * z (ch.gateArg e.1 e.2) := by
           congr 1
-          · rw [hfib ω (fun i => y i.val) z,
-              show (∑ i : {i : Fin m // M i ≠ 0}, y i.val * z (ω i)) =
-                ∑ i : {i : Fin m // M i ≠ 0}, y i.val * (M *ᵥ x) i.val from
-                Finset.sum_congr rfl fun i _ => by simp only [z, hω i, Matrix.mulVec],
+          · dsimp only [outSet]
+            rw [hfib ω (fun i => y i.val) z]
+            have hmv (i : {i : Fin m // M i ≠ 0}) :
+                y i.val * z (ω i) = y i.val * (M *ᵥ x) i.val := by
+              simp only [z, hω i, Matrix.mulVec]
+            rw [Finset.sum_congr rfl fun i _ => hmv i,
               ← Finset.sum_subtype (Finset.univ.filter fun i : Fin m => M i ≠ 0)
-                (fun i => by simp only [Finset.mem_filter, Finset.mem_univ, true_and])
-                (fun i => y i * (M *ᵥ x) i), Finset.sum_filter]
-            exact Finset.sum_congr rfl fun i _ => by
-              by_cases hi : M i = 0
-              · simp only [hi, ne_eq, not_true_eq_false, ↓reduceIte, Matrix.mulVec,
-                  zero_dotProduct, mul_zero]
-              · simp only [hi, ne_eq, not_false_eq_true, ↓reduceIte]
-          · exact hfib (fun e : Bool × Fin s => ch.gateArg e.1 e.2) (fun e => q (.gate e.2)) z
+                (fun _ => by simp) (fun i => y i * (M *ᵥ x) i), Finset.sum_filter]
+            refine Finset.sum_congr rfl fun i _ => ?_
+            split_ifs with hi
+            · rfl
+            · simp [not_not.mp hi, Matrix.mulVec]
+          · dsimp only [argSet]
+            exact hfib (fun e : Bool × Fin s => ch.gateArg e.1 e.2) (fun e => q (.gate e.2)) z
       _ = (∑ i : Fin m, y i * (M *ᵥ x) i) + ∑ t : Fin s, q (.gate t) * z (.gate t) := by
           congr 1
           sum_ring [Fintype.sum_prod_type, Fintype.sum_bool, z, ch.wireVec_gate, add_dotProduct]
@@ -785,25 +807,20 @@ private theorem computes_transpose_of_reverse_trace {m n s g : ℕ}
 open scoped Classical in
 private theorem xorChainComplexity_transpose_le {m n : ℕ} (M : Matrix (Fin m) (Fin n) (ZMod 2)) :
     xorChainComplexity Mᵀ + nonzeroColCount M ≤ xorChainComplexity M + nonzeroRowCount M := by
-  obtain ⟨ch, hch⟩ := exists_xorChain_eq_xorChainComplexity M
-  let s := xorChainComplexity M
+  set s := xorChainComplexity M
+  obtain ⟨ch, hch⟩ : ∃ c : XorChain n s, c.ComputesRows M :=
+    exists_xorChain_eq_xorChainComplexity M
   let ω : {i : Fin m // M i ≠ 0} → Wire n s := fun i => Classical.choose (hch i.val i.property)
   have hω : ∀ i, ch.wireVec (ω i) = M i.val := fun i => Classical.choose_spec (hch i.val i.property)
-  let outSet (v : Wire n s) : Finset {i : Fin m // M i ≠ 0} := Finset.univ.filter fun i => ω i = v
-  let argSet (v : Wire n s) : Finset (Bool × Fin s) :=
-    Finset.univ.filter fun p : Bool × Fin s => ch.gateArg p.1 p.2 = v
-  let deg (v : Wire n s) : ℕ := (outSet v).card + (argSet v).card
-  obtain ⟨g, p, rep, hfan, hmult, hspec⟩ := exists_transpose_program ch ω
-  change p.multiaryGates.card = ∑ v : Wire n s, (deg v - 1) at hmult
-  change ∀ (y : Fin m → ZMod 2) (v : Wire n s),
-    p.trace (affineInterpretation (ZMod 2)) y (rep v) =
-      (∑ i ∈ outSet v, y i.val) +
-      ∑ e ∈ argSet v, p.trace (affineInterpretation (ZMod 2)) y (rep (.gate e.2)) at hspec
-  let cT : Circuit (affineSignature (ZMod 2)) m n := ⟨p, fun j => rep (.input j)⟩
+  let deg (v : Wire n s) : ℕ := (outSet ω v).card + (argSet ch v).card
+  obtain ⟨T⟩ := exists_transpose_program ch ω (n + s) le_rfl
+  have hmult : T.prog.multiaryGates.card = ∑ v : Wire n s, (deg v - 1) := by
+    simpa only [Nat.sub_self, Nat.zero_le, Finset.filter_true] using T.multiary_card
+  let cT : Circuit (affineSignature (ZMod 2)) m n := ⟨T.prog, fun j => T.rep (.input j)⟩
   have hcompT : cT.Computes (affineInterpretation (ZMod 2)) fun y => Mᵀ *ᵥ y :=
-    computes_transpose_of_reverse_trace ch ω hω p rep hspec
-  have hleT : xorChainComplexity Mᵀ ≤ p.multiaryGates.card :=
-    xorChainComplexity_le_multiarySize (c := cT) hfan hcompT
+    computes_transpose_of_reverse_trace ch ω hω T
+  have hleT : xorChainComplexity Mᵀ ≤ T.prog.multiaryGates.card :=
+    xorChainComplexity_le_multiarySize (c := cT) T.fanIn hcompT
   have hfibCard {α : Type} [Fintype α] (f : α → Wire n s) :
       (∑ v : Wire n s, (univ.filter fun a => f a = v).card) = Fintype.card α := by
     simp only [card_eq_sum_ones, sum_filter]
@@ -825,17 +842,14 @@ private theorem xorChainComplexity_transpose_le {m n : ℕ} (M : Matrix (Fin m) 
     obtain ⟨k, _, rfl⟩ := Finset.mem_image.mp hv
     refine Finset.mem_filter.mpr ⟨Finset.mem_univ _, by_contra fun hlt => ?_⟩
     have h0 : deg (.gate k) = 0 := by omega
+    have hout0 : outSet ω (.gate k) = ∅ :=
+      Finset.card_eq_zero.mp (Nat.eq_zero_of_add_eq_zero_right h0)
+    have harg0 : argSet ch (.gate k) = ∅ :=
+      Finset.card_eq_zero.mp (Nat.eq_zero_of_add_eq_zero_left h0)
     exact not_minimal_of_unused ch rfl ω hω k
-      (fun i hEq => by
-        have hpos : 0 < (outSet (.gate k)).card := Finset.card_pos.mpr
-          ⟨i, Finset.mem_filter.mpr ⟨Finset.mem_univ i, hEq⟩⟩
-        dsimp only [deg] at h0
-        omega)
-      (fun side t hEq => by
-        have hpos : 0 < (argSet (.gate k)).card := Finset.card_pos.mpr
-          ⟨(side, t), Finset.mem_filter.mpr ⟨Finset.mem_univ _, hEq⟩⟩
-        dsimp only [deg] at h0
-        omega)
+      (fun i hEq => Finset.notMem_empty i (hout0 ▸ Finset.mem_filter.mpr ⟨Finset.mem_univ i, hEq⟩))
+      (fun side t hEq =>
+        Finset.notMem_empty (side, t) (harg0 ▸ Finset.mem_filter.mpr ⟨Finset.mem_univ _, hEq⟩))
   have hI : I ⊆ Finset.univ.filter (fun v : Wire n s => 1 ≤ deg v) := fun v hv => by
     obtain ⟨j, hj, rfl⟩ := Finset.mem_image.mp hv
     refine Finset.mem_filter.mpr ⟨Finset.mem_univ _,
@@ -843,12 +857,13 @@ private theorem xorChainComplexity_transpose_le {m n : ℕ} (M : Matrix (Fin m) 
     have h0 : deg (.input j) = 0 := by omega
     have hev := congrFun (hcompT (Pi.single i 1)) j
     simp only [Circuit.eval, Function.comp_apply, cT, Matrix.mulVec_single_one,
-      Matrix.col_apply] at hev
-    change Mᵀ j i = 0
-    rw [← hev, hspec (Pi.single i 1) (.input j),
-      Finset.card_eq_zero.mp (by dsimp only [deg] at h0; omega : (outSet (.input j)).card = 0),
-      Finset.card_eq_zero.mp (by dsimp only [deg] at h0; omega : (argSet (.input j)).card = 0),
-      Finset.sum_empty, Finset.sum_empty, add_zero]
+      Matrix.col_apply, Matrix.transpose_apply] at hev
+    have hout0 : outSet ω (.input j) = ∅ :=
+      Finset.card_eq_zero.mp (Nat.eq_zero_of_add_eq_zero_right h0)
+    have harg0 : argSet ch (.input j) = ∅ :=
+      Finset.card_eq_zero.mp (Nat.eq_zero_of_add_eq_zero_left h0)
+    rw [← hev, T.trace_rep (Pi.single i 1) (.input j) (by omega), hout0, harg0,
+      Finset.sum_empty, Finset.sum_empty, add_zero, Pi.zero_apply]
   have hGI_card : s + nonzeroColCount M = (G ∪ I).card := by
     rw [Finset.card_union_of_disjoint (Finset.disjoint_left.mpr fun _ h1 h2 => by
         obtain ⟨_, _, rfl⟩ := Finset.mem_image.mp h1
@@ -861,7 +876,6 @@ private theorem xorChainComplexity_transpose_le {m n : ℕ} (M : Matrix (Fin m) 
     exact congrArg Finset.card (Finset.filter_congr_decidable ..)
   have hpos_ge : s + nonzeroColCount M ≤ (Finset.univ.filter fun v : Wire n s => 1 ≤ deg v).card :=
     hGI_card.trans_le (Finset.card_le_card (Finset.union_subset hG hI))
-  change xorChainComplexity Mᵀ + nonzeroColCount M ≤ s + nonzeroRowCount M
   omega
 
 /-- **Exact transposition duality over `ZMod 2`:** for every finite binary matrix

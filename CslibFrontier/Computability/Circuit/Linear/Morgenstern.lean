@@ -20,15 +20,10 @@ public import Mathlib.Data.Nat.Log
 public import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
 public import Mathlib.Order.Filter.AtTopBot.Basic
 public import Mathlib.RingTheory.RootsOfUnity.PrimitiveRoots
-import CslibFrontier.Computability.Circuit.Depth
-import CslibFrontier.Computability.Circuit.Program
 import CslibFrontier.Computability.Circuit.Simps
-import CslibFrontier.Computability.Circuit.Simulation
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity.AlmanWilliams
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealLog
-import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.NormNum
 
 /-!
 # Morgenstern's `Ω(N log N)` Linear-Circuit Bound and the Walsh–Hadamard Rigidity Dichotomy
@@ -182,10 +177,7 @@ private theorem norm_det_wireMatrix_zero [NormedCommRing K] [NormOneClass K]
   have hex : ∀ o, ∃ i, ws o = .input i := fun o => by
     cases hw : ws o with
     | input i => exact ⟨i, rfl⟩
-    | gate k =>
-      have hb := hbefore o
-      rw [hw] at hb
-      exact False.elim (Nat.not_lt_zero k hb)
+    | gate k => exact False.elim (Nat.not_lt_zero k (by simpa [hw, Wire.Before] using hbefore o))
   let idx : Fin n → Fin n := fun o => Classical.choose (hex o)
   have hws : ∀ o, ws o = .input (idx o) := fun o => Classical.choose_spec (hex o)
   have hmat : (Matrix.of fun o j => wireCoeff p (ws o) j) =
@@ -196,18 +188,14 @@ private theorem norm_det_wireMatrix_zero [NormedCommRing K] [NormOneClass K]
   by_cases hinj : Function.Injective idx
   · let σ : Equiv.Perm (Fin n) :=
       Equiv.ofBijective idx ((Fintype.bijective_iff_injective_and_card idx).mpr ⟨hinj, rfl⟩)
-    change ‖((1 : Matrix (Fin n) (Fin n) K).submatrix σ id).det‖ ≤ 1
-    rw [Matrix.det_permute σ 1, Matrix.det_one, mul_one]
+    have hσ : (σ : Fin n → Fin n) = idx := rfl
+    rw [← hσ, Matrix.det_permute σ 1, Matrix.det_one, mul_one]
     rcases Int.units_eq_one_or (Equiv.Perm.sign σ) with hs | hs <;> simp [hs]
   · simp only [Function.Injective, not_forall] at hinj
     obtain ⟨o₁, o₂, heq, hne⟩ := hinj
-    have hrow : ((1 : Matrix (Fin n) (Fin n) K).submatrix idx id) o₁ =
-        ((1 : Matrix (Fin n) (Fin n) K).submatrix idx id) o₂ := by
-      ext j
-      dsimp only [Matrix.submatrix_apply]
-      rw [heq]
-    rw [Matrix.det_zero_of_row_eq hne hrow, norm_zero]
-    norm_num
+    rw [Matrix.det_zero_of_row_eq hne
+      (funext fun j => by rw [Matrix.submatrix_apply, Matrix.submatrix_apply, heq]), norm_zero]
+    exact zero_le_one
 
 /-- Multilinear expansion of the wire-coefficient determinant along a row `o₀` reading gate `km`. -/
 private theorem det_wireMatrix_expand_gate [CommRing K] (p : Program (affineSignature K) n g)
@@ -216,7 +204,7 @@ private theorem det_wireMatrix_expand_gate [CommRing K] (p : Program (affineSign
       ∑ a, (p.lines km).op.coeffs a *
         (Matrix.of fun o j =>
           wireCoeff p (Function.update ws o₀ ((p.lines km).wires a) o) j).det := by
-  let M : Matrix (Fin n) (Fin n) K := Matrix.of fun o j => wireCoeff p (ws o) j
+  set M : Matrix (Fin n) (Fin n) K := Matrix.of fun o j => wireCoeff p (ws o) j
   have hM_eq : M = M.updateRow o₀ (∑ a, (p.lines km).op.coeffs a •
       fun j => wireCoeff p ((p.lines km).wires a) j) := by
     ext o j
@@ -224,9 +212,7 @@ private theorem det_wireMatrix_expand_gate [CommRing K] (p : Program (affineSign
     · subst ho
       simp [M, hws_o₀, wireCoeff_gate, Finset.sum_apply]
     · simp [M, ho]
-  change M.det = _
-  conv_lhs => rw [hM_eq]
-  rw [det_updateRow_finset_sum]
+  rw [congrArg Matrix.det hM_eq, det_updateRow_finset_sum]
   refine Finset.sum_congr rfl fun a _ => ?_
   rw [Matrix.det_updateRow_smul]
   congr 2
@@ -235,13 +221,11 @@ private theorem det_wireMatrix_expand_gate [CommRing K] (p : Program (affineSign
 
 private theorem Wire.before_of_before_succ_ne {n g m : ℕ} (hm1 : m < g) {w : Wire n g}
     (hb : Wire.Before (m + 1) w) (hno : w ≠ .gate ⟨m, hm1⟩) : Wire.Before m w := by
-  cases hw : w with
+  cases w with
   | input _ => trivial
   | gate k =>
-    rw [hw] at hb hno
+    dsimp only [Wire.Before] at hb ⊢
     have hkne : (k : ℕ) ≠ m := fun he => hno (congrArg Wire.gate (Fin.ext he))
-    change (k : ℕ) < m
-    change (k : ℕ) < m + 1 at hb
     omega
 
 /-- Single-hit inductive step: when `ws o₀ = .gate km` and all other outputs are before stage `m`,
@@ -290,10 +274,7 @@ private theorem norm_det_wireMatrix_le_stage [NormedCommRing K] [NormOneClass K]
   induction m with
   | zero =>
     intro _ ws hbefore
-    have hfilt : (Finset.univ.filter fun k : Fin g => (k : ℕ) < 0) = ∅ := by
-      ext k
-      simp
-    rw [hfilt, Finset.prod_empty]
+    rw [show (Finset.univ.filter fun k : Fin g => (k : ℕ) < 0) = ∅ by simp, Finset.prod_empty]
     exact norm_det_wireMatrix_zero p ws hbefore
   | succ m ih =>
     intro hm1 ws hbefore
@@ -304,25 +285,20 @@ private theorem norm_det_wireMatrix_le_stage [NormedCommRing K] [NormOneClass K]
       ext k
       simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert, Fin.ext_iff, km]
       omega
-    have hnotmem : km ∉ Finset.univ.filter (fun k : Fin g => (k : ℕ) < m) := by simp [km]
-    rw [hfilt, Finset.prod_insert hnotmem]
+    rw [hfilt, Finset.prod_insert (by simp [km])]
     set Pm : ℝ := ∏ k ∈ Finset.univ.filter (fun k : Fin g => (k : ℕ) < m),
       max (1 : ℝ) (∑ a, ‖(p.lines k).op.coeffs a‖)
     have hPm_nonneg : 0 ≤ Pm := Finset.prod_nonneg fun _ _ => by positivity
-    set gm : ℝ := max (1 : ℝ) (∑ a, ‖(p.lines km).op.coeffs a‖)
     let hits : Finset (Fin n) := Finset.univ.filter fun o => ws o = .gate km
     rcases Nat.lt_trichotomy hits.card 1 with h0 | h1 | h2
     · have hempty : hits = ∅ := Finset.card_eq_zero.mp (Nat.lt_one_iff.mp h0)
       have hbefore_m : ∀ o, Wire.Before m (ws o) := fun o =>
-        Wire.before_of_before_succ_ne hm1 (hbefore o) fun h => by
-          have : o ∈ hits := Finset.mem_filter.mpr ⟨Finset.mem_univ o, h⟩
-          simp [hempty] at this
+        Wire.before_of_before_succ_ne hm1 (hbefore o) fun h =>
+          Finset.notMem_empty o (hempty ▸ Finset.mem_filter.mpr ⟨Finset.mem_univ o, h⟩)
       exact (ih hm_le ws hbefore_m).trans <| by
         simpa [one_mul] using mul_le_mul_of_nonneg_right (le_max_left (1 : ℝ) _) hPm_nonneg
     · obtain ⟨o₀, ho₀⟩ := Finset.card_eq_one.mp h1
-      have hmem₀ : o₀ ∈ hits := by
-        rw [ho₀]
-        exact Finset.mem_singleton_self o₀
+      have hmem₀ : o₀ ∈ hits := ho₀ ▸ Finset.mem_singleton_self o₀
       have hws_o₀ : ws o₀ = .gate km := (Finset.mem_filter.mp hmem₀).2
       have hbefore_other : ∀ o, o ≠ o₀ → Wire.Before m (ws o) := fun o hne =>
         Wire.before_of_before_succ_ne hm1 (hbefore o) fun h =>
@@ -330,9 +306,9 @@ private theorem norm_det_wireMatrix_le_stage [NormedCommRing K] [NormOneClass K]
       exact (norm_det_wireMatrix_expand_le p hm1 ws o₀ hws_o₀ hbefore_other (ih hm_le)).trans
         (mul_le_mul_of_nonneg_right (le_max_right _ _) hPm_nonneg)
     · obtain ⟨o₁, ho₁, o₂, ho₂, hne⟩ := Finset.one_lt_card.mp h2
-      have hw1 : ws o₁ = .gate km := (Finset.mem_filter.mp ho₁).2
-      have hw2 : ws o₂ = .gate km := (Finset.mem_filter.mp ho₂).2
-      rw [Matrix.det_zero_of_row_eq hne (funext fun j => by simp [hw1, hw2]), norm_zero]
+      rw [Matrix.det_zero_of_row_eq hne
+          (funext fun j => by simp [(Finset.mem_filter.mp ho₁).2, (Finset.mem_filter.mp ho₂).2]),
+        norm_zero]
       positivity
 
 /-- Collapse the stage product onto a subset `S` of counted gates when outside gates have weight
@@ -346,11 +322,9 @@ private theorem prod_max_one_sum_norm_le_pow [NormedCommRing K]
   calc (∏ k : Fin c.size, max (1 : ℝ) (∑ a, ‖(c.program.lines k).op.coeffs a‖))
       ≤ ∏ k : Fin c.size, if k ∈ S then B else 1 := by
         refine Finset.prod_le_prod₀ (fun _ _ => by positivity) fun k _ => ?_
-        by_cases hk : k ∈ S
-        · rw [ite_eq_left hk]
-          exact max_le hB (hin k hk)
-        · rw [ite_eq_right hk]
-          exact max_le le_rfl (hout k hk)
+        split_ifs with hk
+        · exact max_le hB (hin k hk)
+        · exact max_le le_rfl (hout k hk)
     _ = B ^ S.card := by
         rw [Finset.prod_ite, Finset.prod_const_one, mul_one, Finset.prod_const,
           Finset.filter_univ_mem]
@@ -378,10 +352,7 @@ theorem Computes.norm_det_le_prod_max_one_sum_norm {K : Type*} [NormedCommRing K
     cases h : c.outputs o with
     | input _ => trivial
     | gate k => exact k.isLt
-  have hfilt : (Finset.univ.filter fun k : Fin c.size => (k : ℕ) < c.size) = Finset.univ := by
-    ext k
-    simp
-  rw [hA, ← hfilt]
+  rw [hA, ← Finset.filter_true_of_mem (s := Finset.univ) fun k _ => k.isLt]
   exact norm_det_wireMatrix_le_stage c.program le_rfl c.outputs hbefore
 
 /-- **Morgenstern's determinant bound for fan-in-2 bounded-coefficient circuits:**
@@ -401,16 +372,12 @@ theorem Computes.norm_det_le_pow_innerSize_of_norm_le {K : Type*} [NormedCommRin
   · have hsum : (∑ a, ‖(c.program.lines k).op.coeffs a‖) ≤
         ((affineSignature K).Arity (c.program.lines k).op : ℝ) * M := by
       simpa using Finset.sum_le_sum (s := Finset.univ) fun a _ => hw k a
-    have har : ((affineSignature K).Arity (c.program.lines k).op : ℝ) ≤ 2 := by
-      exact_mod_cast Program.fanInAtMost_iff.mp hfan k
-    exact hsum.trans (mul_le_mul_of_nonneg_right har (by linarith))
+    exact hsum.trans (mul_le_mul_of_nonneg_right
+      (by exact_mod_cast Program.fanInAtMost_iff.mp hfan k) (by linarith))
   · have har0 : (affineSignature K).Arity (c.program.lines k).op = 0 := by
       simpa [Program.mem_innerGates] using hk
-    have hsum0 : (∑ a : Fin ((affineSignature K).Arity (c.program.lines k).op),
-        ‖(c.program.lines k).op.coeffs a‖) = 0 :=
-      Finset.sum_eq_zero fun a _ => Fin.elim0 (har0 ▸ a)
-    rw [hsum0]
-    norm_num
+    rw [Finset.sum_eq_zero fun a _ => Fin.elim0 (har0 ▸ a)]
+    exact zero_le_one
 
 /-- **Morgenstern's unit-modulus determinant bound (`‖A.det‖ ≤ 2 ^ c.multiarySize`):**
 if `c : Circuit (affineSignature K) n n` computes `x ↦ A *ᵥ x` with fan-in at most `2` and all gate
@@ -430,15 +397,11 @@ theorem Computes.norm_det_le_two_pow_multiarySize_of_norm_le_one
   refine hc.norm_det_le_prod_max_one_sum_norm.trans
     (prod_max_one_sum_norm_le_pow c c.program.multiaryGates one_le_two (fun k _ => ?_)
       (fun k hk => ?_))
-  · have har2 : ((affineSignature K).Arity (c.program.lines k).op : ℝ) ≤ 2 := by
-      exact_mod_cast Program.fanInAtMost_iff.mp hfan k
-    exact (hsum_le k).trans har2
+  · exact (hsum_le k).trans (by exact_mod_cast Program.fanInAtMost_iff.mp hfan k)
   · have har1 : (affineSignature K).Arity (c.program.lines k).op ≤ 1 := by
       have := Program.mem_multiaryGates.not.mp hk
       omega
-    have har1R : ((affineSignature K).Arity (c.program.lines k).op : ℝ) ≤ 1 := by
-      exact_mod_cast har1
-    exact (hsum_le k).trans har1R
+    exact (hsum_le k).trans (by exact_mod_cast har1)
 
 end Circuit
 
@@ -498,11 +461,7 @@ theorem isHadamard_vandermonde_of_isPrimitiveRoot {K : Type*} [RCLike K] {n : �
     (hω : IsPrimitiveRoot ω n) :
     (Matrix.vandermonde fun j : Fin n => ω ^ (j : ℕ)).IsHadamard := by
   rcases eq_or_ne n 0 with rfl | hn0
-  · refine ⟨fun i => i.elim0, ?_, ?_⟩
-    · ext i
-      exact i.elim0
-    · ext i
-      exact i.elim0
+  · exact ⟨fun i => i.elim0, Subsingleton.elim _ _, Subsingleton.elim _ _⟩
   set V := Matrix.vandermonde fun j : Fin n => ω ^ (j : ℕ)
   have hnorm_ω : ‖ω‖ = 1 := by
     have hpow : ‖ω‖ ^ n = 1 := by rw [← norm_pow, hω.pow_eq_one, norm_one]
@@ -524,10 +483,7 @@ theorem isHadamard_vandermonde_of_isPrimitiveRoot {K : Type*} [RCLike K] {n : �
       simp only [V, vandermonde_apply, ← pow_mul]
       rw [mul_comm (star _), mul_comm (j : ℕ) (i : ℕ), mul_comm (j : ℕ) (k : ℕ)]
     rw [hsum, vandermonde_primitiveRoot_row_dot hω hunit k i]
-    by_cases hik : i = k
-    · subst hik
-      simp
-    · simp [hik, Ne.symm hik]
+    simp [Matrix.one_apply, eq_comm]
 
 end Matrix
 
@@ -545,9 +501,7 @@ private theorem mul_logb_le_of_isHadamard_of_norm_det_le {K : Type*} [RCLike K] 
     exact mul_nonneg (mul_nonneg (by norm_num) hlog_nonneg) (Nat.cast_nonneg _)
   have hnR_pos : (0 : ℝ) < n := by exact_mod_cast hn_pos
   have hsq : (n : ℝ) ^ n ≤ (B ^ s) ^ 2 := by
-    have hnd := hH.norm_det_sq
-    rw [Fintype.card_fin] at hnd
-    rw [← hnd]
+    rw [← Fintype.card_fin n, ← hH.norm_det_sq]
     exact pow_le_pow_left₀ (norm_nonneg _) hdet 2
   real_log [Real.logb, hsq]
 
@@ -613,12 +567,10 @@ theorem Computes.mul_logb_le_innerSize_dft_of_norm_le {K : Type*} [RCLike K] {n 
     (hfan : c.FanInAtMost 2) {M : ℝ} (hM : 1 / 2 ≤ M)
     (hw : ∀ (k : Fin c.size) (a : Fin ((affineSignature K).Arity (c.program.lines k).op)),
       ‖(c.program.lines k).op.coeffs a‖ ≤ M) :
-    (n : ℝ) * Real.logb 2 n ≤ 2 * Real.logb 2 (2 * M) * (c.innerSize : ℝ) := by
-  have hc' : c.Computes (affineInterpretation K)
-      ((Matrix.vandermonde fun j : Fin n => ω ^ (j : ℕ)) *ᵥ ·) := fun x =>
-    (hc x).trans (Cslib.dft_eq_vandermonde_mulVec ω x)
-  exact hc'.mul_logb_le_innerSize_of_isHadamard_of_norm_le
-    (Matrix.isHadamard_vandermonde_of_isPrimitiveRoot hω) hfan hM hw
+    (n : ℝ) * Real.logb 2 n ≤ 2 * Real.logb 2 (2 * M) * (c.innerSize : ℝ) :=
+  Computes.mul_logb_le_innerSize_of_isHadamard_of_norm_le
+    (Matrix.isHadamard_vandermonde_of_isPrimitiveRoot hω)
+    (fun x => (hc x).trans (Cslib.dft_eq_vandermonde_mulVec ω x)) hfan hM hw
 
 /-- **Morgenstern's sharp `(n log₂ n) / 2` bound for cyclic DFT (`multiarySize`, `M = 1`):**
 over `ℝ` or `ℂ` (`[RCLike K]`), for any primitive `n`-th root of unity `ω : K`, every
@@ -631,12 +583,10 @@ theorem Computes.mul_logb_le_multiarySize_dft_of_norm_le_one {K : Type*} [RCLike
     (hfan : c.FanInAtMost 2)
     (hw : ∀ (k : Fin c.size) (a : Fin ((affineSignature K).Arity (c.program.lines k).op)),
       ‖(c.program.lines k).op.coeffs a‖ ≤ 1) :
-    (n : ℝ) * Real.logb 2 n ≤ 2 * (c.multiarySize : ℝ) := by
-  have hc' : c.Computes (affineInterpretation K)
-      ((Matrix.vandermonde fun j : Fin n => ω ^ (j : ℕ)) *ᵥ ·) := fun x =>
-    (hc x).trans (Cslib.dft_eq_vandermonde_mulVec ω x)
-  exact hc'.mul_logb_le_multiarySize_of_isHadamard_of_norm_le_one
-    (Matrix.isHadamard_vandermonde_of_isPrimitiveRoot hω) hfan hw
+    (n : ℝ) * Real.logb 2 n ≤ 2 * (c.multiarySize : ℝ) :=
+  Computes.mul_logb_le_multiarySize_of_isHadamard_of_norm_le_one
+    (Matrix.isHadamard_vandermonde_of_isPrimitiveRoot hω)
+    (fun x => (hc x).trans (Cslib.dft_eq_vandermonde_mulVec ω x)) hfan hw
 
 end Cslib.Circuits.Circuit
 
@@ -856,8 +806,6 @@ theorem sylvesterHadamard_morgenstern_vs_valiant_rigidity
       fanInAtMost_sylvesterHadamardCircuit K k, depth_sylvesterHadamardCircuit_le K k,
       size_sylvesterHadamardCircuit K k, fun gIdx a => ?_⟩,
     Matrix.eventually_rigidity_sylvesterHadamard_div_lt F hk₀ he₀⟩
-  rcases (arity_and_weights_sylvesterHadamardCircuit K k gIdx).2 a with h1 | hm1
-  · simp [h1]
-  · simp [hm1]
+  rcases (arity_and_weights_sylvesterHadamardCircuit K k gIdx).2 a with h | h <;> simp [h]
 
 end Cslib.Circuits.Linear

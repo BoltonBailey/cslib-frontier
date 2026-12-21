@@ -161,25 +161,28 @@ private theorem rectangle_vertical {L : ℝ} (hL : 0 ≤ L) (W : ℝ) :
   constructor <;>
     simp [rectangleSites, plane_dist_xy, show L / 2 - -L / 2 = L by ring, Real.sqrt_sq hL]
 
+private theorem fin3_ext {F : Fin 3 → Sort*} {f g : ∀ i : Fin 3, F i}
+    (h0 : f 0 = g 0) (h1 : f 1 = g 1) (h2 : f 2 = g 2) : f = g :=
+  funext fun i => by
+    fin_cases i <;> assumption
+
+private theorem fin4_ext {F : Fin 4 → Sort*} {f g : ∀ i : Fin 4, F i}
+    (h0 : f 0 = g 0) (h1 : f 1 = g 1) (h2 : f 2 = g 2) (h3 : f 3 = g 3) : f = g :=
+  funext fun i => by
+    fin_cases i <;> assumption
+
 private theorem rectangle_cross (L W : ℝ) :
     dist (rectangleSites L W 0) (rectangleSites L W 3) = Real.sqrt (L ^ 2 + W ^ 2) ∧
-    dist (rectangleSites L W 1) (rectangleSites L W 2) = Real.sqrt (L ^ 2 + W ^ 2) := by
-  constructor
-  · change dist (WithLp.toLp 2 ![-W / 2, L / 2] : Plane) (WithLp.toLp 2 ![W / 2, -L / 2]) = _
-    exact (plane_dist_xy (-W / 2) (L / 2) (W / 2) (-L / 2)).trans (congrArg Real.sqrt (by ring))
-  · change dist (WithLp.toLp 2 ![W / 2, L / 2] : Plane) (WithLp.toLp 2 ![-W / 2, -L / 2]) = _
-    exact (plane_dist_xy (W / 2) (L / 2) (-W / 2) (-L / 2)).trans (congrArg Real.sqrt (by ring))
+    dist (rectangleSites L W 1) (rectangleSites L W 2) = Real.sqrt (L ^ 2 + W ^ 2) :=
+  ⟨(plane_dist_xy (-W / 2) (L / 2) (W / 2) (-L / 2)).trans (congrArg Real.sqrt (by ring)),
+   (plane_dist_xy (W / 2) (L / 2) (-W / 2) (-L / 2)).trans (congrArg Real.sqrt (by ring))⟩
 
 private theorem rectangle_norm (L W : ℝ) (i : Fin 4) :
     ‖rectangleSites L W i‖ = Real.sqrt (L ^ 2 + W ^ 2) / 2 := by
   have hs : Real.sqrt ((L ^ 2 + W ^ 2) / 4) = Real.sqrt (L ^ 2 + W ^ 2) / 2 := by
     rw [Real.sqrt_div (by positivity), show (4 : ℝ) = 2 ^ 2 by norm_num, Real.sqrt_sq (by norm_num)]
   rw [← hs]
-  fin_cases i
-  · exact (plane_norm_xy (-W / 2) (L / 2)).trans (congrArg Real.sqrt (by ring))
-  · exact (plane_norm_xy (W / 2) (L / 2)).trans (congrArg Real.sqrt (by ring))
-  · exact (plane_norm_xy (-W / 2) (-L / 2)).trans (congrArg Real.sqrt (by ring))
-  · exact (plane_norm_xy (W / 2) (-L / 2)).trans (congrArg Real.sqrt (by ring))
+  fin_cases i <;> exact (plane_norm_xy ..).trans (congrArg Real.sqrt (by ring))
 
 /-- **Exact rectangle diagonal width:** on any homogeneous, jointly convex spectral plane over an
 infinite field, the four corners `rectangleSites L W` (`L, W ≥ 0`) have diagonal rate `L + W`. -/
@@ -188,54 +191,34 @@ theorem delta_rectangleSites {K : Type*} [Field K] [Infinite K]
     (hhom : S.HasHomogeneousPrice planeSiteCone) (hconv : S.HasConvexPrice planeSiteCone)
     {L W : ℝ} (hL : 0 ≤ L) (hW : 0 ≤ W) :
     S.delta (univ.image (rectangleSites L W)) = L + W := by
-  let pA : Plane := WithLp.toLp 2 ![-W / 2, -L / 2]
-  let pB : Plane := WithLp.toLp 2 ![W / 2, -L / 2]
+  let pA : Plane := rectangleSites L W 2
+  let pB : Plane := rectangleSites L W 3
   let v : Plane := WithLp.toLp 2 ![0, L]
   have h0 : pA + v = rectangleSites L W 0 := by
     ext k
-    fin_cases k
-    · simp [pA, v, rectangleSites]
-    · simp [pA, v, rectangleSites]
-      ring
+    fin_cases k <;> simp [pA, v, rectangleSites]
+    ring
   have h1 : pB + v = rectangleSites L W 1 := by
     ext k
-    fin_cases k
-    · simp [pB, v, rectangleSites]
-    · simp [pB, v, rectangleSites]
-      ring
-  have h2 : pA + 0 = rectangleSites L W 2 := by
-    ext k
-    fin_cases k <;> simp [pA, rectangleSites]
-  have h3 : pB + 0 = rectangleSites L W 3 := by
-    ext k
-    fin_cases k <;> simp [pB, rectangleSites]
+    fin_cases k <;> simp [pB, v, rectangleSites]
+    ring
   have hcorners : univ.image (rectangleSites L W) = ({pA, pB} : Finset Plane) + {0, v} := by
+    rw [show (univ : Finset (Fin 4)) = {0, 1, 2, 3} by decide]
     ext z
-    simp only [mem_image, mem_univ, true_and, Finset.mem_add, mem_insert, mem_singleton]
-    constructor
-    · rintro ⟨i, rfl⟩
-      fin_cases i
-      · exact ⟨pA, Or.inl rfl, v, Or.inr rfl, h0⟩
-      · exact ⟨pB, Or.inr rfl, v, Or.inr rfl, h1⟩
-      · exact ⟨pA, Or.inl rfl, 0, Or.inl rfl, h2⟩
-      · exact ⟨pB, Or.inr rfl, 0, Or.inl rfl, h3⟩
-    · rintro ⟨a, rfl | rfl, b, rfl | rfl, rfl⟩
-      · exact ⟨2, h2.symm⟩
-      · exact ⟨0, h0.symm⟩
-      · exact ⟨3, h3.symm⟩
-      · exact ⟨1, h1.symm⟩
+    simp only [image_insert, image_singleton, mem_insert, mem_singleton, Finset.mem_add,
+      exists_eq_or_imp, exists_eq_left, add_zero, h0, h1, pA, pB]
+    grind
   rw [hcorners]
   have hadd := delta_add_le_of_homogeneous_convex S hhom hconv
   have hseg := S.delta_image_add_zero_pair id
     (fun {F G} _ _ => by simpa only [image_id] using hadd F G)
     isometry_id (insert_nonempty pA {pB}) v
   simp only [image_id] at hseg
-  rw [hseg, S.delta_pair]
-  have hdist : dist pA pB = W := by
-    simp [pA, pB, plane_dist_xy, show -W / 2 - W / 2 = -W by ring, Real.sqrt_sq hW]
-  have hnorm : ‖v‖ = L := by
-    simp [v, plane_norm_xy, Real.sqrt_sq hL]
-  rw [hdist, hnorm, add_comm]
+  rw [hseg, S.delta_pair, add_comm]
+  congr 1
+  · simp [v, plane_norm_xy, Real.sqrt_sq hL]
+  · simp [pA, pB, rectangleSites, plane_dist_xy, show -W / 2 - W / 2 = -W by ring,
+      Real.sqrt_sq hW]
 
 end PhaseTensors
 
@@ -263,14 +246,12 @@ private theorem SublinearPrice.exists_support {V : Type*} [AddCommGroup V] [Modu
     ∃ L : V →ₗ[ℝ] ℝ, L u = h u ∧ ∀ v, L v ≤ h v := by
   let L : V →ₗ.[ℝ] ℝ := LinearPMap.mkSpanSingleton u (h u) hu
   have hbound (v : L.domain) : L v ≤ h v := by
-    obtain ⟨t, ht⟩ := Submodule.mem_span_singleton.mp (show (v : V) ∈ ℝ ∙ u from v.property)
     obtain ⟨v, hv⟩ := v
-    dsimp only at ht
-    subst v
+    obtain ⟨t, rfl⟩ := Submodule.mem_span_singleton.mp hv
     rw [show L ⟨t • u, hv⟩ = t * h u from LinearPMap.mkSpanSingleton'_apply ..]
-    change t * h u ≤ h (t • u)
+    dsimp only
     rcases le_or_gt 0 t with ht | ht
-    · rw [hs.hom _ ht]
+    · exact (hs.hom _ ht u).ge
     · have hop := hs.add_le u (-u)
       rw [add_neg_cancel, hs.zero] at hop
       rw [show t • u = (-t) • (-u) by simp, hs.hom _ (by linarith)]
@@ -289,15 +270,11 @@ private theorem exists_inner_tuple [FiniteDimensional ℝ E] {ι : Type*} [Finty
     (L : (ι → E) →ₗ[ℝ] ℝ) :
     ∃ g : ι → E, ∀ x, L x = ∑ i, ⟪g i, x i⟫ := by
   classical
-  let f (i : ι) : E →L[ℝ] ℝ := LinearMap.toContinuousLinearMap
-    (L.comp (LinearMap.single ℝ (fun _ : ι => E) i))
-  let g i := (InnerProductSpace.toDual ℝ E).symm (f i)
+  let g i := (InnerProductSpace.toDual ℝ E).symm
+    (LinearMap.toContinuousLinearMap (L.comp (LinearMap.single ℝ (fun _ : ι => E) i)))
   refine ⟨g, fun x => ?_⟩
-  have heq (i : ι) (v : E) : ⟪g i, v⟫ = L (Pi.single i v) := by
-    change (InnerProductSpace.toDual ℝ E (g i)) v = _
-    rw [(InnerProductSpace.toDual ℝ E).apply_symm_apply]
-    rfl
-  simp only [heq, ← map_sum, Finset.univ_sum_single]
+  simp only [g, InnerProductSpace.toDual_symm_apply, LinearMap.coe_toContinuousLinearMap',
+    LinearMap.comp_apply, LinearMap.single_apply, ← map_sum, Finset.univ_sum_single]
 
 private theorem exists_attaining_normalized_force [FiniteDimensional ℝ E]
     {h : (Fin 4 → E) → ℝ} (hs : SublinearPrice h) {m : ℝ} (hm : 0 < m)
@@ -314,10 +291,8 @@ private theorem exists_attaining_normalized_force [FiniteDimensional ℝ E]
   refine ⟨g, fun i => ?_, (hg _).trans hL, fun x => (hg x).le.trans (hsup x)⟩
   have hle := (hg (Pi.single i (g i))).le.trans ((hsup _).trans (hleg _ _))
   have heq : (∑ j, ⟪g j, (Pi.single i (g i) : Fin 4 → E) j⟫) = ‖g i‖ ^ 2 := by
-    rw [Finset.sum_eq_single i]
-    · simp
-    · intro j _ hj; simp [Pi.single_eq_of_ne hj]
-    · simp
+    rw [Finset.sum_eq_single i (fun j _ hj => by simp [Pi.single_eq_of_ne hj]) (by simp)]
+    simp
   rw [heq] at hle
   have hh := (mul_le_mul_iff_right₀ hm).mp hle
   nlinarith [norm_nonneg (g i)]
@@ -358,23 +333,30 @@ private theorem lift_two_phase_force [FiniteDimensional ℝ E] {m : ℝ} (hm : 0
   let bdy (x : (Fin 4 → E) × (Fin 4 → E)) : Fin 4 → E := ![x.fst 0, x.fst 1, x.snd 2, x.snd 3]
   let bdyLin : ((Fin 4 → E) × (Fin 4 → E)) →ₗ[ℝ] ℝ :=
     { toFun := fun x => m * ∑ i, ⟪g i, bdy x i⟫
-      map_add' := fun x y => by simp [bdy, Fin.sum_univ_four, inner_add_right]; ring
-      map_smul' := fun t x => by simp [bdy, Fin.sum_univ_four, real_inner_smul_right]; ring }
+      map_add' := fun x y => by
+        simp only [bdy, Fin.sum_univ_four, Prod.fst_add, Prod.snd_add, Pi.add_apply,
+          Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val, inner_add_right]
+        ring
+      map_smul' := fun t x => by
+        simp only [bdy, Fin.sum_univ_four, Prod.smul_fst, Prod.smul_snd, Pi.smul_apply,
+          Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val, real_inner_smul_right,
+          RingHom.id_apply, smul_eq_mul]
+        ring }
   let L := bdyLin.toPMap glued
   let P := fun z : (Fin 4 → E) × (Fin 4 → E) => H z.fst + D z.snd
   have hsub : SublinearPrice P :=
     ⟨fun t ht x => (congrArg₂ (· + ·) (hH.hom t ht x.fst) (hD.hom t ht x.snd)).trans
       (mul_add ..).symm,
-      fun x y => by dsimp [P]; linarith [hH.add_le x.fst y.fst, hD.add_le x.snd y.snd]⟩
+      fun x y => by
+        simp only [P, Prod.fst_add, Prod.snd_add]
+        linarith [hH.add_le x.fst y.fst, hD.add_le x.snd y.snd]⟩
   have hdom (z : L.domain) : L z ≤ P z := by
-    obtain ⟨⟨u, v⟩, huv⟩ := z
-    change u 2 = v 0 ∧ u 3 = v 1 at huv
+    obtain ⟨⟨u, v⟩, hu2, hu3⟩ := z
     have h := (hg (bdy (u, v))).trans (hwire (u 0) (u 1) (u 2) (u 3) (v 2) (v 3))
-    have h₁ : ![u 0, u 1, u 2, u 3] = u := by funext i; fin_cases i <;> rfl
-    have h₂ : ![u 2, u 3, v 2, v 3] = v := by
-      rw [huv.left, huv.right]; funext i; fin_cases i <;> rfl
-    simpa only [L, LinearMap.toPMap_apply, bdyLin, LinearMap.coe_mk, AddHom.coe_mk, P, h₁, h₂]
-      using h
+    have h₁ : ![u 0, u 1, u 2, u 3] = u := fin4_ext rfl rfl rfl rfl
+    have h₂ : ![u 2, u 3, v 2, v 3] = v := fin4_ext hu2 hu3 rfl rfl
+    rw [h₁, h₂] at h
+    exact h
   obtain ⟨K, hK, hk⟩ := exists_extension_of_le_sublinear L P
     (fun t ht => hsub.hom t ht.le) hsub.add_le hdom
   obtain ⟨l₀, hl₀⟩ := exists_inner_tuple (K.comp (LinearMap.inl ℝ _ _))
@@ -382,11 +364,9 @@ private theorem lift_two_phase_force [FiniteDimensional ℝ E] {m : ℝ} (hm : 0
   let l i := m⁻¹ • l₀ i
   let s i := m⁻¹ • s₀ i
   have hl (x : Fin 4 → E) : K (x, 0) = m * ∑ i, ⟪l i, x i⟫ := by
-    change (K.comp (LinearMap.inl ℝ _ _)) x = _
-    rw [hl₀]; simp [l, real_inner_smul_left, ← Finset.mul_sum, hm.ne']
+    simpa [l, real_inner_smul_left, ← Finset.mul_sum, hm.ne'] using hl₀ x
   have hs (x : Fin 4 → E) : K (0, x) = m * ∑ i, ⟪s i, x i⟫ := by
-    change (K.comp (LinearMap.inr ℝ _ _)) x = _
-    rw [hs₀]; simp [s, real_inner_smul_left, ← Finset.mul_sum, hm.ne']
+    simpa [s, real_inner_smul_left, ← Finset.mul_sum, hm.ne'] using hs₀ x
   have hlForce : IsNormalizedForce m H l := fun x => by
     simpa only [P, hD.zero, add_zero, hl] using hk (x, 0)
   have hsForce : IsNormalizedForce m D s := fun x => by
@@ -398,28 +378,22 @@ private theorem lift_two_phase_force [FiniteDimensional ℝ E] {m : ℝ} (hm : 0
     let u := ![A, B, U, V]
     let v := ![U, V, C, F]
     have h := hK ⟨(u, v), ⟨rfl, rfl⟩⟩
-    change K (u, v) = m * ∑ i, ⟪g i, bdy (u, v) i⟫ at h
+    simp only [L, LinearMap.toPMap_apply, bdyLin, LinearMap.coe_mk, AddHom.coe_mk] at h
     rw [show (u, v) = (u, 0) + (0, v) by simp, map_add, hl, hs, ← mul_add] at h
     apply mul_left_cancel₀ hm.ne'
     simpa [u, v, bdy, Fin.sum_univ_four] using h
   have hleq : l = ![g 0, g 1, -s 0, -s 1] := by
-    funext i
-    fin_cases i
-    · exact ext_inner_right ℝ fun t => by simpa using hid t 0 0 0 0 0
-    · exact ext_inner_right ℝ fun t => by simpa using hid 0 t 0 0 0 0
-    · exact ext_inner_right ℝ fun t => by
-        change ⟪l 2, t⟫ = ⟪-s 0, t⟫
-        rw [inner_neg_left]; exact eq_neg_of_add_eq_zero_left (by simpa using hid 0 0 t 0 0 0)
-    · exact ext_inner_right ℝ fun t => by
-        change ⟪l 3, t⟫ = ⟪-s 1, t⟫
-        rw [inner_neg_left]; exact eq_neg_of_add_eq_zero_left (by simpa using hid 0 0 0 t 0 0)
-  have hseq : s = ![s 0, s 1, g 2, g 3] := by
-    funext i
-    fin_cases i
-    · rfl
-    · rfl
-    · exact ext_inner_right ℝ fun t => by simpa using hid 0 0 0 0 t 0
-    · exact ext_inner_right ℝ fun t => by simpa using hid 0 0 0 0 0 t
+    refine fin4_ext
+      (ext_inner_right ℝ fun t => by simpa using hid t 0 0 0 0 0)
+      (ext_inner_right ℝ fun t => by simpa using hid 0 t 0 0 0 0)
+      (ext_inner_right ℝ fun t => by
+        simpa [inner_neg_left] using eq_neg_of_add_eq_zero_left (by simpa using hid 0 0 t 0 0 0))
+      (ext_inner_right ℝ fun t => by
+        simpa [inner_neg_left] using eq_neg_of_add_eq_zero_left (by simpa using hid 0 0 0 t 0 0))
+  have hseq : s = ![s 0, s 1, g 2, g 3] :=
+    fin4_ext rfl rfl
+      (ext_inner_right ℝ fun t => by simpa using hid 0 0 0 0 t 0)
+      (ext_inner_right ℝ fun t => by simpa using hid 0 0 0 0 0 t)
   exact ⟨s 0, s 1, hleq ▸ hlForce, hseq ▸ hsForce⟩
 
 private theorem tendsto_norm_longMove_sub (p X : E) (hp : ‖p‖ = 1) :
@@ -430,9 +404,8 @@ private theorem tendsto_norm_longMove_sub (p X : E) (hp : ‖p‖ = 1) :
       Tendsto (fun R : ℝ => ‖p - R⁻¹ • X‖ + 1) atTop (𝓝 (‖p - (0 : ℝ) • X‖ + 1)))
   have hn : Tendsto (fun R : ℝ => R⁻¹ * ‖X‖ ^ 2 - 2 * ⟪p, X⟫) atTop (𝓝 (-2 * ⟪p, X⟫)) := by
     simpa using (hi.mul_const (‖X‖ ^ 2)).sub_const (2 * ⟪p, X⟫)
-  have hlim := hn.div hd (by norm_num)
-  convert hlim.congr' _ using 1
-  · simp; ring
+  have heq : (-2 * ⟪p, X⟫) / (1 + 1 : ℝ) = -⟪p, X⟫ := by ring
+  refine heq ▸ (hn.div hd (by norm_num)).congr' ?_
   filter_upwards [eventually_gt_atTop (0 : ℝ)] with R hR
   have hnorm : ‖p - R⁻¹ • X‖ = R⁻¹ * ‖R • p - X‖ := by
     have hh : p - R⁻¹ • X = R⁻¹ • (R • p - X) := by
@@ -449,7 +422,7 @@ private theorem tendsto_norm_longMove_sub (p X : E) (hp : ‖p‖ = 1) :
 private theorem force_mem_diameter_disk_of_semiperimeter (p a : E) (hp : ‖p‖ = 1)
     (h : ∀ (R : ℝ), 0 < R → ∀ v : E, R + ⟪a, v⟫ ≤ (‖R • p + v‖ + ‖v‖ + R) / 2) :
     ‖a - (1 / 2 : ℝ) • p‖ ≤ 1 / 2 := by
-  let v := a - (1 / 2 : ℝ) • p
+  set v := a - (1 / 2 : ℝ) • p with hv
   have hlim := (tendsto_norm_longMove_sub p (-v) hp).add_const ‖v‖
   have hbound := ge_of_tendsto hlim (b := 2 * ⟪a, v⟫) (by
     filter_upwards [eventually_gt_atTop (0 : ℝ)] with R hR
@@ -457,10 +430,8 @@ private theorem force_mem_diameter_disk_of_semiperimeter (p a : E) (hp : ‖p‖
     linarith only [h R hR v])
   simp only [inner_neg_right, neg_neg] at hbound
   have hsq : ‖v‖ ^ 2 = ⟪a, v⟫ - (1 / 2 : ℝ) * ⟪p, v⟫ := by
-    rw [← real_inner_self_eq_norm_sq]
-    conv_lhs => lhs; unfold v
-    rw [inner_sub_left, real_inner_smul_left]
-  change ‖v‖ ≤ 1 / 2
+    calc ‖v‖ ^ 2 = ⟪a - (1 / 2 : ℝ) • p, v⟫ := by rw [← hv, real_inner_self_eq_norm_sq]
+      _ = ⟪a, v⟫ - (1 / 2 : ℝ) * ⟪p, v⟫ := by rw [inner_sub_left, real_inner_smul_left]
   nlinarith
 
 private theorem internal_eq_of_grouped_bounds {m : ℝ} (hm : 0 < m) {p r a b : E}
@@ -472,10 +443,9 @@ private theorem internal_eq_of_grouped_bounds {m : ℝ} (hm : 0 < m) {p r a b : 
     a = (1 / 2 : ℝ) • (p + r) ∧ b = (1 / 2 : ℝ) • (p + r) := by
   have hbalance : a + b = p + r := by
     let v := p + r - (a + b)
-    have h : ⟪v, v⟫ ≤ 0 := by
+    have h : ⟪p + r - (a + b), v⟫ ≤ 0 := by
       have hh := hfirst v v v
       simp only [sub_self, norm_zero, add_zero, mul_zero, inner_neg_left] at hh
-      change ⟪p + r - (a + b), v⟫ ≤ 0
       simp only [inner_sub_left, inner_add_left]
       nlinarith only [hh, hm]
     exact (sub_eq_zero.mp (inner_self_eq_zero.mp (le_antisymm h real_inner_self_nonneg))).symm
@@ -500,7 +470,9 @@ private theorem internal_eq_of_grouped_bounds {m : ℝ} (hm : 0 < m) {p r a b : 
     eq_of_norm_eq_of_norm_add_eq (by linarith) (by linarith)
   have heq : a = b := sub_left_inj.mp hab
   subst b
-  have half : a = (1 / 2 : ℝ) • (p + r) := by rw [← hbalance]; module
+  have half : a = (1 / 2 : ℝ) • (p + r) := by
+    rw [← hbalance]
+    module
   exact ⟨half, half⟩
 
 /-- A saturated two-phase swap forces the first phase to support the exact internal force
@@ -513,21 +485,20 @@ private theorem exact_swap_first_phase_force [FiniteDimensional ℝ E] {m : ℝ}
     (h₂ : ∀ B U B' : E, H ![U, B, U, B'] ≤ m / 2 * (‖B' - B‖ + ‖B - U‖ + ‖U - B'‖))
     {p r : E} (hp : ‖p‖ = 1) (hr : ‖r‖ = 1) (hswap : 4 * m ≤ T ![p, r, -r, -p]) :
     IsNormalizedForce m H ![p, r, -((1 / 2 : ℝ) • (p + r)), -((1 / 2 : ℝ) • (p + r))] := by
-  let u : Fin 4 → E := ![p, r, -r, -p]
-  have hne : u ≠ 0 := fun hu => by have hp0 : p = 0 := congrFun hu 0; simp [hp0] at hp
+  set u : Fin 4 → E := ![p, r, -r, -p]
+  have hne : u ≠ 0 := fun hu => by
+    have hp0 : p = 0 := congrFun hu 0
+    simp [hp0] at hp
   obtain ⟨g, hg, hv, hf⟩ := exists_attaining_normalized_force hT hm hleg hne
   have hd (i : Fin 4) : ‖u i‖ = 1 := by fin_cases i <;> simp [u, hp, hr]
-  have hmatch : g = u := boundary_force_eq_of_saturated hg hd (by
-    change 4 * m ≤ T u at hswap
-    nlinarith)
+  have hmatch : g = u := boundary_force_eq_of_saturated hg hd (by nlinarith)
   obtain ⟨a, b, hA, hB⟩ := lift_two_phase_force hm hH hH hwire hf
   subst g
   have hfirst (A U A' : E) := (hA ![A, U, A', U]).trans (h₁ A U A')
   have hsecond (B U B' : E) := (hB ![U, B, U, B']).trans (h₂ B U B')
   simp only [Fin.sum_univ_four] at hfirst hsecond
   obtain ⟨ha, hb⟩ := internal_eq_of_grouped_bounds hm hp hr hfirst hsecond
-  change IsNormalizedForce m H ![p, r, -a, -b] at hA
-  simpa only [ha, hb] using hA
+  simpa only [u, Matrix.cons_val_zero, Matrix.cons_val_one, ha, hb] using hA
 
 /-- Long-move lower bound: combining exact two-phase internal forces with the triangle copy-move
 inequality gives the semiperimeter-plus-diagonal lower bound at every 4-point placement. -/
@@ -558,10 +529,8 @@ private theorem fourLeg_lowerBound_of_force_and_copy [Nontrivial E] (m : ℝ)
   have hh := ge_of_tendsto hlim (b := -(m / 2) * ⟪p + r, A' + B'⟫) (by
     filter_upwards [eventually_gt_atTop (0 : ℝ)] with R _
     have hf := hforce p r hp hr ![R • p, R • r, A', B']
-    rw [Fin.sum_univ_four] at hf
-    change m * (⟪p, R • p⟫ + ⟪r, R • r⟫ + ⟪-((1 / 2 : ℝ) • (p + r)), A'⟫ +
-      ⟪-((1 / 2 : ℝ) • (p + r)), B'⟫) ≤ _ at hf
-    simp only [real_inner_smul_right, real_inner_self_eq_norm_sq, hp, hr, one_pow, mul_one,
+    simp only [Fin.sum_univ_four, Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val,
+      real_inner_smul_right, real_inner_self_eq_norm_sq, hp, hr, one_pow, mul_one,
       inner_neg_left, real_inner_smul_left] at hf
     rw [inner_add_right]
     linarith only [hf, copy (R • p) (R • r)])
@@ -626,7 +595,8 @@ private theorem localProduct_trans [Finite G]
 private theorem TwoPhasesGiveWeightedSwap.reindex [Finite G] {M : Matrix G G K}
     (hM : TwoPhasesGiveWeightedSwap M) (a b : G ≃ G) :
     TwoPhasesGiveWeightedSwap (M.submatrix a b) := by
-  obtain ⟨A₀, B₀, A₁, B₁, A₂, B₂, w, hw⟩ := hM
+  obtain ⟨A₀, B₀, A₁, B₁, hM⟩ := hM
+  obtain ⟨A₂, B₂, w, hw⟩ := hM
   let R := LinearEquiv.funCongrLeft K K a
   let S := LinearEquiv.funCongrLeft K K b
   have hconj (v : G × G → K) :
@@ -634,8 +604,7 @@ private theorem TwoPhasesGiveWeightedSwap.reindex [Finite G] {M : Matrix G G K}
         localProduct R S (controlledPhase M v) := rfl
   have hinv (v : G × G → K) : localProduct R.symm S.symm (localProduct R S v) = v := by
     funext p
-    change v (a (a.symm p.fst), b (b.symm p.snd)) = v p
-    simp
+    simp [localProduct, onFirst, onSecond, R, S]
   refine ⟨A₀.trans R, B₀.trans S, (R.symm.trans A₁).trans R, (S.symm.trans B₁).trans S,
     R.symm.trans A₂, S.symm.trans B₂, w, fun v p => ?_⟩
   simp only [localProduct_trans, hconj, hinv, hw]
@@ -670,28 +639,26 @@ theorem twoPhases_characterTable_weightedSwap [AddCommGroup G] [Fintype G]
           simpa [Matrix.mul_apply, Matrix.one_apply] using this
         rw [← Matrix.mulVecLin_mul, hmul, Matrix.mulVecLin_one])
   have hQ (s : G) (u : G → K) (y : G) : Q (fun t => u (t - s)) y = M s y * Q u y := by
-    change (∑ x : G, M y x * u (x - s)) = M s y * ∑ x : G, M y x * u x
-    rw [Finset.mul_sum, ← Equiv.sum_comp (Equiv.addRight s) (fun x => M y x * u (x - s))]
+    simp only [Q, LinearEquiv.coe_ofLinearMap, Matrix.mulVecLin_apply, Matrix.mulVec,
+      dotProduct, Finset.mul_sum]
+    rw [← Equiv.sum_comp (Equiv.addRight s)]
     refine Finset.sum_congr rfl fun x _ => ?_
-    change M y (x + s) * u (x + s - s) = M s y * (M y x * u x)
-    rw [add_sub_cancel_right, hM s y]
-    change (c y (Multiplicative.ofAdd (x + s)) : K) * u x =
-      (c y (Multiplicative.ofAdd s) : K) * ((c y (Multiplicative.ofAdd x) : K) * u x)
-    rw [ofAdd_add, map_mul, Units.val_mul]
+    simp only [Equiv.coe_addRight, add_sub_cancel_right]
+    rw [hM s y]
+    simp only [M, Matrix.submatrix_apply, fourierMatrix, Matrix.of_apply, id_eq, ofAdd_add,
+      map_mul, Units.val_mul]
     ring
   have hctrlR (v : G × G → K) :
       onSecond Q.symm (controlledPhase M (onSecond Q v)) = fun p => v (p.fst, p.snd - p.fst) := by
     funext p
-    have he := funext (hQ p.fst (fun y => v (p.fst, y)))
-    change Q.symm (fun y => M p.fst y * Q _ y) p.snd = _
-    rw [← he, Q.symm_apply_apply]
+    simp only [onSecond, controlledPhase]
+    rw [← funext (hQ p.fst (fun y => v (p.fst, y))), Q.symm_apply_apply]
   have hctrlL (v : G × G → K) :
       onFirst Q.symm (controlledPhase M (onFirst Q v)) = fun p => v (p.fst - p.snd, p.snd) := by
     funext p
-    have he := funext (hQ p.snd (fun x => v (x, p.snd)))
-    change Q.symm (fun x => M x p.snd * Q _ x) p.fst = _
+    simp only [onFirst, controlledPhase]
     simp_rw [hM _ p.snd]
-    rw [← he, Q.symm_apply_apply]
+    rw [← funext (hQ p.snd (fun x => v (x, p.snd))), Q.symm_apply_apply]
   have hbase : TwoPhasesGiveWeightedSwap M := by
     let negR := LinearEquiv.funCongrLeft K K (Equiv.neg G)
     refine ⟨Q.symm, Q, negR.trans Q, Q.symm, Q.symm, Q,
@@ -699,22 +666,23 @@ theorem twoPhases_characterTable_weightedSwap [AddCommGroup G] [Fintype G]
     let u := onFirst Q.symm v
     have hmid (w : G × G → K) :
         localProduct (negR.trans Q) Q.symm w = onFirst Q (onFirst negR (onSecond Q.symm w)) := by
-      rw [localProduct, onSecond_onFirst]; rfl
-    change onSecond Q (onFirst Q.symm (controlledPhase M
-      (localProduct (negR.trans Q) Q.symm (controlledPhase M (onSecond Q u))))) p =
-      M p.fst p.snd * v p.swap
-    rw [hmid, hctrlR u, hctrlL]
+      rw [localProduct, onSecond_onFirst]
+      rfl
+    rw [hmid]
+    dsimp only [localProduct]
+    rw [hctrlR u, hctrlL]
     have hperm : (fun y => (onFirst negR (fun a : G × G => u (a.fst, a.snd - a.fst)))
         (p.fst - y, y)) = fun y => Q.symm (fun x => v (x, p.fst)) (y - p.fst) := by
       funext y
-      change u (-(p.fst - y), y - -(p.fst - y)) = Q.symm (fun x => v (x, p.fst)) (y - p.fst)
-      rw [neg_sub, sub_sub_cancel]; rfl
-    change Q _ p.snd = _
-    rw [hperm, hQ, Q.apply_symm_apply]; rfl
-  have hre := hbase.reindex (e.trans c.symm) (Equiv.refl G)
-  convert hre using 1
-  ext i j
-  simp [M, Matrix.submatrix_apply]
+      simp only [onFirst, negR, LinearEquiv.funCongrLeft_apply, LinearMap.funLeft_apply,
+        Equiv.neg_apply, neg_sub, sub_sub_cancel, u]
+    dsimp only [onSecond]
+    rw [hperm, hQ, Q.apply_symm_apply]
+    rfl
+  have hmat : M.submatrix (e.trans c.symm) (Equiv.refl G) = (fourierMatrix G K).submatrix e id := by
+    ext i j
+    simp [M, Matrix.submatrix_apply]
+  exact hmat ▸ hbase.reindex (e.trans c.symm) (Equiv.refl G)
 
 end TwoPhaseSwap
 
@@ -734,11 +702,8 @@ private theorem twoPhase_operatorTensor_le {K : Type*} [Field K] {G : Type}
     (hW : ∀ x y, W x y = ∑ i : G × G, ∑ j : G × G, M j.fst j.snd * M i.fst i.snd *
       A₀ i.fst y.fst * B₀ i.snd y.snd * A₁ j.fst i.fst * B₁ j.snd i.snd *
       A₂ x.fst j.fst * B₂ x.snd j.snd) :
-    push (![0, 1, 4, 5] : Fin 4 → Fin 6) (operatorTensor W) ≤
-      push (![0, 1, 2, 3] : Fin 4 → Fin 6) (phaseTensor M) *
-        push (![2, 3, 4, 5] : Fin 4 → Fin 6) (phaseTensor M) := by
-  change push phaseBoundarySites (operatorTensor W) ≤
-    push phaseInputSites (phaseTensor M) * push phaseOutputSites (phaseTensor M)
+    push phaseBoundarySites (operatorTensor W) ≤
+      push phaseInputSites (phaseTensor M) * push phaseOutputSites (phaseTensor M) := by
   let L : LocalMap K
       (push phaseInputSites (phaseTensor M) * push phaseOutputSites (phaseTensor M)).Index
       (push phaseBoundarySites (operatorTensor W)).Index :=
@@ -756,13 +721,12 @@ private theorem twoPhase_operatorTensor_le {K : Type*} [Field K] {G : Type}
     { toFun := fun ab j => (fun k => ab.fst k.val, fun k => ab.snd k.val)
       invFun := fun q => (fun i => (q (phaseInputSites i)).fst ⟨i, rfl⟩,
         fun i => (q (phaseOutputSites i)).snd ⟨i, rfl⟩)
-      left_inv := fun ⟨a, b⟩ => Prod.ext (funext fun i => by fin_cases i <;> rfl)
-        (funext fun i => by fin_cases i <;> rfl)
-      right_inv := fun q => by
+      left_inv := fun ⟨_, _⟩ => Prod.ext (fin4_ext rfl rfl rfl rfl) (fin4_ext rfl rfl rfl rfl)
+      right_inv := fun _ => by
         funext j
-        refine Prod.ext (funext fun ⟨i, hi⟩ => ?_) (funext fun ⟨i, hi⟩ => ?_)
-        · subst hi; rfl
-        · subst hi; rfl }
+        refine Prod.ext (funext fun ⟨_, hi⟩ => ?_) (funext fun ⟨_, hi⟩ => ?_) <;>
+        · subst hi
+          rfl }
   have sumPhase (f : (∀ i : Fin 4, phaseLeg G G i) → K) :
       (∑ a, f a * (phaseTensor M).entry a) =
         ∑ p : G × G, f (fin4Tuple (F := phaseLeg G G) p.fst p.snd p.fst p.snd) * M p.fst p.snd := by
@@ -770,60 +734,33 @@ private theorem twoPhase_operatorTensor_le {K : Type*} [Field K] {G : Type}
       { toFun := fun pq => fin4Tuple (F := phaseLeg G G) pq.fst.fst pq.fst.snd pq.snd.fst pq.snd.snd
         invFun := fun z => ((z 0, z 1), (z 2, z 3))
         left_inv := fun _ => rfl
-        right_inv := fun z => by funext i; fin_cases i <;> rfl }
+        right_inv := fun _ => fin4_ext rfl rfl rfl rfl }
+    have he4 (p q : G × G) : e4 (p, q) = fin4Tuple (F := phaseLeg G G) p.1 p.2 q.1 q.2 := rfl
     rw [← e4.sum_comp, Fintype.sum_prod_type]
     refine Finset.sum_congr rfl fun p _ => ?_
-    rw [Finset.sum_eq_single p]
-    · change f (fin4Tuple (F := phaseLeg G G) p.fst p.snd p.fst p.snd) *
-        (if p.fst = p.fst ∧ p.snd = p.snd then M p.fst p.snd else 0) = _
-      simp
-    · intro q _ hq
-      have hne : ¬ (p.fst = q.fst ∧ p.snd = q.snd) :=
-        fun h => hq (Prod.ext h.left.symm h.right.symm)
-      change f (fin4Tuple (F := phaseLeg G G) p.fst p.snd q.fst q.snd) *
-        (if p.fst = q.fst ∧ p.snd = q.snd then M p.fst p.snd else 0) = 0
-      simp [hne]
-    · simp
+    simp only [he4, phaseTensor, fin4Tuple, mul_ite, mul_zero, ← Prod.ext_iff, Finset.sum_ite_eq,
+      Finset.mem_univ, ↓reduceIte]
   rw [LocalMap.eval, ← e.sum_comp, Fintype.sum_prod_type]
   let x0 : G := x 0 ⟨0, rfl⟩
   let x1 : G := x 1 ⟨1, rfl⟩
   let x4 : G := x 4 ⟨2, rfl⟩
   let x5 : G := x 5 ⟨3, rfl⟩
+  let C (a b : ∀ i : Fin 4, phaseLeg G G i) : K :=
+    A₀ (a 0) x0 * B₀ (a 1) x1 * A₁ (b 0) (a 2) * B₁ (b 1) (a 3) * A₂ x4 (b 2) * B₂ x5 (b 3)
   have hterm (a b : ∀ i : Fin 4, phaseLeg G G i) :
       (∏ j : Fin 6, L.matrix j (x j) (e (a, b) j)) *
         (push phaseInputSites (phaseTensor M) * push phaseOutputSites (phaseTensor M)).entry
           (e (a, b)) =
-      (A₀ (a 0) x0 * B₀ (a 1) x1 * A₁ (b 0) (a 2) * B₁ (b 1) (a 3) *
-        A₂ x4 (b 2) * B₂ x5 (b 3)) *
-        ((phaseTensor M).entry a * (phaseTensor M).entry b) := by
-    rw [Fin.prod_univ_six]
+      (C a b * (phaseTensor M).entry b) * (phaseTensor M).entry a := by
+    rw [Fin.prod_univ_six, show (push phaseInputSites (phaseTensor M) *
+        push phaseOutputSites (phaseTensor M)).entry (e (a, b)) =
+        (phaseTensor M).entry a * (phaseTensor M).entry b from rfl,
+      mul_comm ((phaseTensor M).entry a), ← mul_assoc]
     rfl
-  simp_rw [hterm]
-  have hinner (a : ∀ i : Fin 4, phaseLeg G G i) :
-      (∑ b, (A₀ (a 0) x0 * B₀ (a 1) x1 *
-        A₁ (b 0) (a 2) * B₁ (b 1) (a 3) * A₂ x4 (b 2) * B₂ x5 (b 3)) *
-        ((phaseTensor M).entry a * (phaseTensor M).entry b)) =
-      (∑ p : G × G, (A₀ (a 0) x0 * B₀ (a 1) x1 *
-        A₁ p.fst (a 2) * B₁ p.snd (a 3) * A₂ x4 p.fst * B₂ x5 p.snd) *
-        M p.fst p.snd) * (phaseTensor M).entry a := by
-    have hmul :
-        (∑ b, (A₀ (a 0) x0 * B₀ (a 1) x1 *
-          A₁ (b 0) (a 2) * B₁ (b 1) (a 3) * A₂ x4 (b 2) * B₂ x5 (b 3)) *
-          ((phaseTensor M).entry a * (phaseTensor M).entry b)) =
-        (∑ b, (A₀ (a 0) x0 * B₀ (a 1) x1 *
-          A₁ (b 0) (a 2) * B₁ (b 1) (a 3) * A₂ x4 (b 2) * B₂ x5 (b 3)) *
-          (phaseTensor M).entry b) * (phaseTensor M).entry a := by
-      rw [Finset.sum_mul]
-      exact Finset.sum_congr rfl fun b _ => by ring
-    exact hmul.trans (congrArg (· * (phaseTensor M).entry a)
-      (sumPhase fun b => A₀ (a 0) x0 * B₀ (a 1) x1 *
-        A₁ (b 0) (a 2) * B₁ (b 1) (a 3) * A₂ x4 (b 2) * B₂ x5 (b 3)))
-  refine (Finset.sum_congr rfl fun a _ => hinner a).trans ((sumPhase _).trans ?_)
-  change (∑ i : G × G, (∑ j : G × G, _) * M i.fst i.snd) = W (x4, x5) (x0, x1)
-  rw [hW]
-  refine Finset.sum_congr rfl fun i _ => ?_
-  rw [Finset.sum_mul]
-  refine Finset.sum_congr rfl fun j _ => by dsimp only [fin4Tuple]; ring
+  simp_rw [hterm, ← Finset.sum_mul, sumPhase]
+  simp only [push, operatorTensor, hW, fin4Tuple, Finset.sum_mul, phaseBoundarySites,
+    Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val, x0, x1, x4, x5, C]
+  exact Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => by ring
 
 /-- A `TwoPhasesGiveWeightedSwap` decomposition yields a weighted swap tensor whose spectral price
 at any 4-site boundary is bounded by the sum of two phase-tensor prices through any intermediate
@@ -835,7 +772,8 @@ private theorem TwoPhasesGiveWeightedSwap.exists_price_le {K : Type*} [Field K]
       S.toPricedSpace.price ![A, B, C, F] (swapTensor fun t => (w t : K)) ≤
         S.toPricedSpace.price ![A, B, U, V] (phaseTensor M) +
           S.toPricedSpace.price ![U, V, C, F] (phaseTensor M) := by
-  obtain ⟨A₀, B₀, A₁, B₁, A₂, B₂, w, hw⟩ := h
+  obtain ⟨A₀, B₀, A₁, B₁, h⟩ := h
+  obtain ⟨A₂, B₂, w, hw⟩ := h
   let mat (Q : (G → K) ≃ₗ[K] (G → K)) : Matrix G G K := Q.toLinearMap.toMatrix'
   let W : Matrix (G × G) (G × G) K :=
     Matrix.of fun x y => if y.fst = x.snd ∧ y.snd = x.fst then (w x : K) else 0
@@ -855,10 +793,7 @@ private theorem TwoPhasesGiveWeightedSwap.exists_price_le {K : Type*} [Field K]
       exact Finset.sum_congr rfl fun r _ => Finset.sum_congr rfl fun s _ => by ring
     have h0 (a : G × G) : localProduct A₀ B₀ (fun z => if z = y then 1 else 0) a =
         mat A₀ a.fst y.fst * mat B₀ a.snd y.snd := by
-      rw [hprod, Finset.sum_eq_single y]
-      · simp
-      · intro b _ hb; simp [hb]
-      · simp
+      simp only [hprod, mul_ite, mul_one, mul_zero, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
     rw [hprod A₂ B₂] at hval
     simp_rw [controlledPhase, hprod A₁ B₁, controlledPhase, h0, Finset.mul_sum] at hval
     have hswap : (w x : K) * (if x.swap = y then (1 : K) else 0) = W x y := by
@@ -868,15 +803,11 @@ private theorem TwoPhasesGiveWeightedSwap.exists_price_le {K : Type*} [Field K]
     refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => by ring
   refine ⟨w, fun A B U V C F => ?_⟩
   let sites : Fin 6 → Plane := ![A, B, U, V, C, F]
-  have hext : sites ∘ phaseBoundarySites = ![A, B, C, F] := by funext i; fin_cases i <;> rfl
-  have hin : sites ∘ phaseInputSites = ![A, B, U, V] := by funext i; fin_cases i <;> rfl
-  have hout : sites ∘ phaseOutputSites = ![U, V, C, F] := by funext i; fin_cases i <;> rfl
   have hle : push phaseBoundarySites (operatorTensor W) ≤
       push phaseInputSites (phaseTensor M) * push phaseOutputSites (phaseTensor M) :=
     twoPhase_operatorTensor_le M (mat A₀) (mat B₀) (mat A₁) (mat B₁) (mat A₂) (mat B₂) W hW
   obtain ⟨zM, hzM⟩ := exists_phaseTensor_entry_ne_zero_iff.mpr hM
   have : Nonempty G := ⟨zM 0⟩
-  have hW_eq : operatorTensor W = swapTensor (fun t => (w t : K)) := rfl
   have hneW : (operatorTensor W).entry (fun _ => Classical.arbitrary G) ≠ 0 := by
     simp [operatorTensor, W]
   have hprice :=
@@ -884,7 +815,9 @@ private theorem TwoPhasesGiveWeightedSwap.exists_price_le {K : Type*} [Field K]
   rw [S.toPricedSpace.price_mul sites (push_entry_ne_zero phaseInputSites hzM)
       (push_entry_ne_zero phaseOutputSites hzM),
     S.toPricedSpace.price_push, S.toPricedSpace.price_push, S.toPricedSpace.price_push,
-    hext, hin, hout, hW_eq] at hprice
+    fin4_ext rfl rfl rfl rfl (f := sites ∘ phaseBoundarySites) (g := ![A, B, C, F]),
+    fin4_ext rfl rfl rfl rfl (f := sites ∘ phaseInputSites) (g := ![A, B, U, V]),
+    fin4_ext rfl rfl rfl rfl (f := sites ∘ phaseOutputSites) (g := ![U, V, C, F])] at hprice
   exact hprice
 
 /-- Exact spectral price of the unweighted 4-party swap tensor at any planar placement `x`. -/
@@ -904,11 +837,8 @@ private theorem price_swapTensor_one {K : Type*} [Field K] {G : Type}
       ⟨fun h => e.injective (h 0 1), fun h i j => by fin_cases i <;> fin_cases j <;> simp [h]⟩
     have h12 : (∀ i j : Fin 2, e (z (![1, 2] i)) = e (z (![1, 2] j))) ↔ z 1 = z 2 :=
       ⟨fun h => e.injective (h 0 1), fun h i j => by fin_cases i <;> fin_cases j <;> simp [h]⟩
-    by_cases h1 : z 0 = z 3 <;> by_cases h2 : z 1 = z 2
-    · rw [ite_eq_left ⟨h1, h2⟩, ite_eq_left (h03.mpr h1), ite_eq_left (h12.mpr h2), mul_one]
-    · rw [ite_eq_right fun h => h2 h.right, ite_eq_right fun h => h2 (h12.mp h), mul_zero]
-    · rw [ite_eq_right fun h => h1 h.left, ite_eq_right fun h => h1 (h03.mp h), zero_mul]
-    · rw [ite_eq_right fun h => h1 h.left, ite_eq_right fun h => h1 (h03.mp h), zero_mul]
+    simp only [h03, h12]
+    split_ifs <;> grind
   have hle2 : prodW ≤ swapTensor (fun _ : G × G => (1 : K)) := by
     let gMap : ∀ i : Fin 4, prodW.Index i → G
       | 0, u => e.symm (u.fst ⟨0, rfl⟩)
@@ -925,42 +855,30 @@ private theorem price_swapTensor_one {K : Type*} [Field K] {G : Type}
     have h03 : (∀ i j : Fin 2, (u (![0, 3] i)).fst ⟨i, rfl⟩ = (u (![0, 3] j)).fst ⟨j, rfl⟩) ↔
         u0 = u3 :=
       ⟨fun h => h 0 1, fun h i j => by
-        fin_cases i <;> fin_cases j
-        · rfl
-        · exact h
-        · exact h.symm
-        · rfl⟩
+        fin_cases i <;> fin_cases j <;> first | rfl | exact h | exact h.symm⟩
     have h12 : (∀ i j : Fin 2, (u (![1, 2] i)).snd ⟨i, rfl⟩ = (u (![1, 2] j)).snd ⟨j, rfl⟩) ↔
         u1 = u2 :=
       ⟨fun h => h 0 1, fun h i j => by
-        fin_cases i <;> fin_cases j
-        · rfl
-        · exact h
-        · exact h.symm
-        · rfl⟩
-    by_cases h1 : u0 = u3 <;> by_cases h2 : u1 = u2
-    · exact (congrArg₂ (· * ·) (ite_eq_left (h03.mpr h1)) (ite_eq_left (h12.mpr h2))).trans
-        ((mul_one (1 : K)).trans
-          (ite_eq_left ⟨congrArg e.symm h1, congrArg e.symm h2⟩).symm)
-    · exact (congrArg (_ * ·) (ite_eq_right fun h => h2 (h12.mp h))).trans
-        ((mul_zero _).trans (ite_eq_right fun h => h2 (e.symm.injective h.right)).symm)
-    · exact (congrArg (· * _) (ite_eq_right fun h => h1 (h03.mp h))).trans
-        ((zero_mul _).trans (ite_eq_right fun h => h1 (e.symm.injective h.left)).symm)
-    · exact (congrArg (· * _) (ite_eq_right fun h => h1 (h03.mp h))).trans
-        ((zero_mul _).trans (ite_eq_right fun h => h1 (e.symm.injective h.left)).symm)
-  have hne1 :
-      (swapTensor (fun _ : G × G => (1 : K))).entry (fun _ => Classical.arbitrary G) ≠ 0 := by
-    simp [swapTensor]
+        fin_cases i <;> fin_cases j <;> first | rfl | exact h | exact h.symm⟩
+    by_cases h1 : u0 = u3
+    · by_cases h2 : u1 = u2
+      · exact (congrArg₂ (· * ·) (ite_eq_left (h03.mpr h1)) (ite_eq_left (h12.mpr h2))).trans
+          ((mul_one _).trans (ite_eq_left ⟨congrArg e.symm h1, congrArg e.symm h2⟩).symm)
+      · exact (congrArg₂ (· * ·) rfl (ite_eq_right (mt h12.mp h2))).trans
+          ((mul_zero _).trans (ite_eq_right fun h => h2 (e.symm.injective h.2)).symm)
+    · exact (congrArg₂ (· * ·) (ite_eq_right (mt h03.mp h1)) rfl).trans
+        ((zero_mul _).trans (ite_eq_right fun h => h1 (e.symm.injective h.1)).symm)
   have hneW1 : (wire K n (0 : Fin 4) 3).entry (fun _ _ => ⟨0, hn⟩) ≠ 0 := by
     simp [wire, push, unit]
   have hneW2 : (wire K n (1 : Fin 4) 2).entry (fun _ _ => ⟨0, hn⟩) ≠ 0 := by
     simp [wire, push, unit]
-  have hneProd : prodW.entry (fun _ => (fun _ => ⟨0, hn⟩, fun _ => ⟨0, hn⟩)) ≠ 0 :=
-    mul_ne_zero hneW1 hneW2
   have heq : S.toPricedSpace.price x (swapTensor (fun _ : G × G => (1 : K))) =
       S.toPricedSpace.price x prodW :=
-    le_antisymm (S.toPricedSpace.price_le_of_le x hle1 hne1)
-      (S.toPricedSpace.price_le_of_le x hle2 hneProd)
+    le_antisymm
+      (S.toPricedSpace.price_le_of_le x hle1 (y := fun _ => Classical.arbitrary G) (by
+        simp [swapTensor]))
+      (S.toPricedSpace.price_le_of_le x hle2
+        (y := fun _ => (fun _ => ⟨0, hn⟩, fun _ => ⟨0, hn⟩)) (mul_ne_zero hneW1 hneW2))
   rw [heq, S.toPricedSpace.price_mul x hneW1 hneW2,
     S.toPricedSpace_hasExactWirePrices.price_wire x 0 3 hn,
     S.toPricedSpace_hasExactWirePrices.price_wire x 1 2 hn, add_mul]
@@ -1013,21 +931,20 @@ private theorem cancel_copied_swap {K : Type*} [Field K] {G : Type}
       exact congrArg (fun p : G × G => (w p : K)⁻¹) (Prod.ext
         (by simpa [L, y₀, x1] using e.symm_apply_apply x1)
         (by simpa [L, y₀, x0] using e.symm_apply_apply x0))
-    have hlhs : t₂.entry y₀ = if x0 = x3 ∧ x1 = x2 then (w (x2, x3) : K) else 0 := by
-      simp [t₂, t₁, t₀, appendLabel, push, swapTensor, pushSwapAt, y₀, x0, x1, x2, x3]
-    rw [hprod, hlhs]
-    change (w (x1, x0) : K)⁻¹ * (if x0 = x3 ∧ x1 = x2 then (w (x2, x3) : K) else 0) =
-      if x0 = x3 ∧ x1 = x2 then 1 else 0
-    by_cases hcond : x0 = x3 ∧ x1 = x2
-    · rw [ite_eq_left hcond, ite_eq_left hcond, ← hcond.left, ← hcond.right,
-        inv_mul_cancel₀ (Units.ne_zero _)]
-    · rw [ite_eq_right hcond, ite_eq_right hcond, mul_zero]
+    rw [hprod]
+    simp only [t₂, t₁, t₀, appendLabel, push, swapTensor, pushSwapAt, y₀, x0, x1,
+      Fin.cast_eq_self, ↓reduceIte]
+    split_ifs with hcond
+    · rw [← hcond.left, ← hcond.right, inv_mul_cancel₀ (Units.ne_zero _)]
+    · rw [mul_zero]
   · intro b _ hb
     by_cases hsame : ∀ k : Fin 4, b (some k) = y₀ (some k)
     · have hzero : t₂.entry b = 0 := by
         by_contra hne
         have h1 : Fin.cast (ite_eq_left rfl) (b none).snd = e ((b (some 1)).fst.fst ⟨1, rfl⟩) :=
-          by_contra fun hc => hne (by dsimp only [t₂, appendLabel]; exact ite_eq_right hc)
+          by_contra fun hc => hne (by
+            dsimp only [t₂, appendLabel]
+            exact ite_eq_right hc)
         have h2 : Fin.cast (ite_eq_left rfl) (b none).fst.snd =
             e ((b (some 0)).fst.fst ⟨0, rfl⟩) := by_contra fun hc => hne (by
           dsimp only [t₂, t₁, appendLabel, pushSwapAt]
@@ -1044,9 +961,10 @@ private theorem cancel_copied_swap {K : Type*} [Field K] {G : Type}
     · push Not at hsame
       obtain ⟨k, hk⟩ := hsame
       have : Subsingleton (Fin (if some k = none then n else 1)) := by
-        rw [ite_eq_right (Option.some_ne_none k)]; infer_instance
+        rw [ite_eq_right (Option.some_ne_none k)]
+        infer_instance
       have hneq : (b (some k)).fst.fst ⟨k, rfl⟩ ≠ x (some k) ⟨k, rfl⟩ := fun heq => hk <|
-        Prod.ext (Prod.ext (funext fun ⟨j, hj⟩ => by cases Option.some.inj hj; exact heq)
+        Prod.ext (Prod.ext (funext fun ⟨j, hj⟩ => (Option.some.inj hj) ▸ heq)
           (Subsingleton.elim _ _)) (Subsingleton.elim _ _)
       rw [Finset.prod_eq_zero (Finset.mem_univ (some k)) (by simp [L, hneq]), zero_mul]
   · simp
@@ -1069,7 +987,9 @@ private theorem weightedSwap_diameter_lower {K : Type*} [Field K] [Infinite K]
   have hmatch (u : ∀ i, t₀.Index i) (hu : t₀.entry u ≠ 0) :
       u (some 0) ⟨0, rfl⟩ = u (some 3) ⟨3, rfl⟩ ∧ u (some 1) ⟨1, rfl⟩ = u (some 2) ⟨2, rfl⟩ := by
     by_contra h
-    exact hu (by dsimp only [t₀, push, swapTensor]; exact ite_eq_right h)
+    exact hu (by
+      dsimp only [t₀, push, swapTensor]
+      exact ite_eq_right h)
   have hstep₁ : S.toPricedSpace.price z t₁ ≤ S.toPricedSpace.price z t₀ :=
     price_appendLabel_midpoint_le S t₀
       ⟨fun _ _ => Classical.arbitrary G, by simp [t₀, push, swapTensor]⟩
@@ -1083,14 +1003,16 @@ private theorem weightedSwap_diameter_lower {K : Type*} [Field K] [Infinite K]
     price_appendLabel_midpoint_le S t₁ hne₁ z (some 1) (some 2) none
       (fun u => e (u.fst ⟨1, rfl⟩)) (fun u => e (u.fst ⟨2, rfl⟩))
       (fun u hu => congrArg e (hmatch _ fun h0 => hu (by
-        dsimp only [t₁, appendLabel]; rw [h0, ite_self])).right) (by simp [z]) rfl
+        dsimp only [t₁, appendLabel]
+        rw [h0, ite_self])).right) (by simp [z]) rfl
   have hlow := (S.toPricedSpace.price_le_of_le z (cancel_copied_swap w e)
     (y := fun _ _ => Classical.arbitrary G) (by simp [push, swapTensor])).trans
     (hstep₂.trans hstep₁)
   rw [S.toPricedSpace.price_push, S.toPricedSpace.price_push,
     show z ∘ some = ![p, r, -r, -p] from rfl, price_swapTensor_one] at hlow
   have hd (v : Plane) (hv : ‖v‖ = 1) : dist v (-v) = 2 := by
-    rw [dist_eq_norm, sub_neg_eq_add, ← two_smul ℝ v, norm_smul, hv]; norm_num
+    rw [dist_eq_norm, sub_neg_eq_add, ← two_smul ℝ v, norm_smul, hv]
+    norm_num
   simpa only [Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val, hd p hp, hd r hr,
     show (2 : ℝ) + 2 = 4 by norm_num] using hlow
 
@@ -1106,9 +1028,8 @@ private theorem phaseTensor_le_unit_mul_unit {K : Type*} [Field K] {G : Type}
   let e : G ≃ Fin n := Fintype.equivFin G
   let π₀ : Fin 3 → Fin 5 := ![0, 2, 4]
   let π₁ : Fin 3 → Fin 5 := ![1, 3, 4]
-  let πP : Fin 4 → Fin 5 := ![0, 1, 2, 3]
   let L : LocalMap K (push π₀ (unit K (Fin 3) n) * push π₁ (unit K (Fin 3) n)).Index
-      (push πP (phaseTensor M)).Index :=
+      (push (![0, 1, 2, 3] : Fin 4 → Fin 5) (phaseTensor M)).Index :=
     ⟨fun j => match j with
       | 0 => fun a b => if e (a ⟨0, rfl⟩) = b.fst ⟨0, rfl⟩ then 1 else 0
       | 1 => fun a b => if e (a ⟨1, rfl⟩) = b.snd ⟨0, rfl⟩ then 1 else 0
@@ -1120,21 +1041,20 @@ private theorem phaseTensor_le_unit_mul_unit {K : Type*} [Field K] {G : Type}
       (∀ j : Fin 5, (push π₀ (unit K (Fin 3) n) * push π₁ (unit K (Fin 3) n)).Index j) :=
     { toFun := fun uv j => (fun k => uv.fst k.val, fun k => uv.snd k.val)
       invFun := fun b => (fun i => (b (π₀ i)).fst ⟨i, rfl⟩, fun i => (b (π₁ i)).snd ⟨i, rfl⟩)
-      left_inv := fun ⟨u, v⟩ => Prod.ext (funext fun i => by fin_cases i <;> rfl)
-        (funext fun i => by fin_cases i <;> rfl)
-      right_inv := fun b => by
+      left_inv := fun ⟨_, _⟩ => Prod.ext (fin3_ext rfl rfl rfl) (fin3_ext rfl rfl rfl)
+      right_inv := fun _ => by
         funext j
-        refine Prod.ext (funext fun ⟨i, hi⟩ => ?_) (funext fun ⟨i, hi⟩ => ?_)
-        · subst hi; rfl
-        · subst hi; rfl }
+        refine Prod.ext (funext fun ⟨_, hi⟩ => ?_) (funext fun ⟨_, hi⟩ => ?_) <;>
+        · subst hi
+          rfl }
   rw [LocalMap.eval, ← eqv.sum_comp, Fintype.sum_prod_type]
   have sumUnit (f : (Fin 3 → Fin n) → K) :
       (∑ u : Fin 3 → Fin n, f u * (unit K (Fin 3) n).entry u) =
         ∑ r : Fin n, f (fun _ => r) := by
     rw [← Finset.sum_subset (Finset.subset_univ
       (Finset.univ.image fun r : Fin n => fun _ : Fin 3 => r))]
-    · rw [Finset.sum_image (fun r₁ _ r₂ _ h => congrFun h 0)]
-      exact Finset.sum_congr rfl fun r _ => by simp [unit_entry]
+    · rw [Finset.sum_image (fun _ _ _ _ h => congrFun h 0)]
+      exact Finset.sum_congr rfl fun _ _ => by simp [unit_entry]
     · intro u _ hu
       have hnot : ¬ ∀ i j : Fin 3, u i = u j := fun hall =>
         hu (Finset.mem_image.mpr ⟨u 0, Finset.mem_univ _, funext fun i => hall 0 i⟩)
@@ -1143,45 +1063,33 @@ private theorem phaseTensor_le_unit_mul_unit {K : Type*} [Field K] {G : Type}
   let a1 : G := a 1 ⟨1, rfl⟩
   let a2 : G := a 2 ⟨2, rfl⟩
   let a3 : G := a 3 ⟨3, rfl⟩
+  let C (u v : Fin 3 → Fin n) : K :=
+    (if e a0 = u 0 then 1 else 0) * (if e a1 = v 0 then 1 else 0) *
+      (if e a2 = u 1 then 1 else 0) * (if e a3 = v 1 then 1 else 0) *
+      M (e.symm (u 2)) (e.symm (v 2))
+  have hL (u v : Fin 3 → Fin n) : (∏ j : Fin 5, L.matrix j (a j) (eqv (u, v) j)) = C u v := by
+    simp only [Fin.prod_univ_five, L, eqv, C, a0, a1, a2, a3, Equiv.coe_fn_mk]
+    grind
   have hterm (u v : Fin 3 → Fin n) :
       (∏ j : Fin 5, L.matrix j (a j) (eqv (u, v) j)) *
         (push π₀ (unit K (Fin 3) n) * push π₁ (unit K (Fin 3) n)).entry (eqv (u, v)) =
-      ((if e a0 = u 0 then (1 : K) else 0) * (if e a1 = v 0 then 1 else 0) *
-        (if e a2 = u 1 then 1 else 0) * (if e a3 = v 1 then 1 else 0) *
-        M (e.symm (u 2)) (e.symm (v 2))) *
-      ((unit K (Fin 3) n).entry u * (unit K (Fin 3) n).entry v) := by
-    rw [Fin.prod_univ_five, mul_entry]
-    simp only [L, eqv, push, a0, a1, a2, a3]
-    convert rfl
-  have hinner (u : Fin 3 → Fin n) :
-      (∑ v : Fin 3 → Fin n,
-        ((if e a0 = u 0 then (1 : K) else 0) * (if e a1 = v 0 then 1 else 0) *
-          (if e a2 = u 1 then 1 else 0) * (if e a3 = v 1 then 1 else 0) *
-          M (e.symm (u 2)) (e.symm (v 2))) *
-        ((unit K (Fin 3) n).entry u * (unit K (Fin 3) n).entry v)) =
-      (∑ s : Fin n,
-        (if e a0 = u 0 then (1 : K) else 0) * (if e a1 = s then 1 else 0) *
-          (if e a2 = u 1 then 1 else 0) * (if e a3 = s then 1 else 0) *
-          M (e.symm (u 2)) (e.symm s)) * (unit K (Fin 3) n).entry u := by
-    refine Eq.trans ?_ (congrArg (· * (unit K (Fin 3) n).entry u)
-      (sumUnit fun v => (if e a0 = u 0 then (1 : K) else 0) * (if e a1 = v 0 then 1 else 0) *
-        (if e a2 = u 1 then 1 else 0) * (if e a3 = v 1 then 1 else 0) *
-        M (e.symm (u 2)) (e.symm (v 2))))
-    rw [Finset.sum_mul]
-    exact Finset.sum_congr rfl fun v _ => by ring
-  refine (Finset.sum_congr rfl fun u _ =>
-    (Finset.sum_congr rfl fun v _ => hterm u v).trans (hinner u)).trans ?_
-  rw [sumUnit, Finset.sum_eq_single (e a0)]
-  · rw [Finset.sum_eq_single (e a1)]
-    · simp only [↓reduceIte, one_mul, e.symm_apply_apply, push, phaseTensor]
-      change (if e a2 = e a0 then (1 : K) else 0) * (if e a3 = e a1 then 1 else 0) * M a0 a1 =
-        if a0 = a2 ∧ a1 = a3 then M a0 a1 else 0
-      by_cases h02 : a0 = a2 <;> by_cases h13 : a1 = a3 <;>
-        simp [h02, h13, eq_comm, e.apply_eq_iff_eq]
-    · intro s _ hs; simp [Ne.symm hs]
-    · simp
-  · intro r _ hr; simp [Ne.symm hr]
-  · simp
+      (C u v * (unit K (Fin 3) n).entry v) * (unit K (Fin 3) n).entry u := by
+    rw [hL, mul_entry]
+    have hpush0 : (push π₀ (unit K (Fin 3) n)).entry (fun i => (eqv (u, v) i).fst) =
+        (unit K (Fin 3) n).entry u := congrArg (unit K (Fin 3) n).entry rfl
+    have hpush1 : (push π₁ (unit K (Fin 3) n)).entry (fun i => (eqv (u, v) i).snd) =
+        (unit K (Fin 3) n).entry v := congrArg (unit K (Fin 3) n).entry rfl
+    rw [hpush0, hpush1]
+    ring
+  refine (Finset.sum_congr rfl fun u _ => Finset.sum_congr rfl fun v _ => hterm u v).trans ?_
+  simp_rw [← Finset.sum_mul, sumUnit]
+  rw [Finset.sum_eq_single (e a0) (fun r _ hr => by simp [C, Ne.symm hr]) (by simp),
+    Finset.sum_eq_single (e a1) (fun s _ hs => by simp [C, Ne.symm hs]) (by simp)]
+  have hrhs : (push (![0, 1, 2, 3] : Fin 4 → Fin 5) (phaseTensor M)).entry a =
+      if a0 = a2 ∧ a1 = a3 then M a0 a1 else 0 := rfl
+  simp only [C, ↓reduceIte, one_mul, e.symm_apply_apply, hrhs]
+  by_cases h02 : a0 = a2 <;> by_cases h13 : a1 = a3 <;>
+    simp [h02, h13, eq_comm, e.apply_eq_iff_eq]
 
 /-- Upper bound on the spectral price of any nonzero `phaseTensor M` via the two matched
 common-label triangles through the origin. -/
@@ -1195,21 +1103,21 @@ private theorem phaseTensor_commonLabel_le {K : Type*} [Field K] [Infinite K]
         (dist (x 0) (x 2) + ‖x 0‖ + ‖x 2‖ + dist (x 1) (x 3) + ‖x 1‖ + ‖x 3‖) := by
   obtain ⟨zM, hzM⟩ := exists_phaseTensor_entry_ne_zero_iff.mpr hM
   have : Nonempty G := ⟨zM 0⟩
-  let n := Fintype.card G
-  have hn : 0 < n := Fintype.card_pos
+  have hn : 0 < Fintype.card G := Fintype.card_pos
   let π₀ : Fin 3 → Fin 5 := ![0, 2, 4]
   let π₁ : Fin 3 → Fin 5 := ![1, 3, 4]
   let πP : Fin 4 → Fin 5 := ![0, 1, 2, 3]
   let sites : Fin 5 → Plane := ![x 0, x 1, x 2, x 3, 0]
-  have hneU : (unit K (Fin 3) n).entry (fun _ => ⟨0, hn⟩) ≠ 0 := by simp [unit_entry]
+  have hneU : (unit K (Fin 3) (Fintype.card G)).entry (fun _ => ⟨0, hn⟩) ≠ 0 := by
+    simp [unit_entry]
   have hp := S.toPricedSpace.price_le_of_le sites (phaseTensor_le_unit_mul_unit M)
     (push_entry_ne_zero πP hzM)
   rw [S.toPricedSpace.price_mul sites (push_entry_ne_zero π₀ hneU) (push_entry_ne_zero π₁ hneU),
-    S.toPricedSpace.price_push, S.toPricedSpace.price_push, S.toPricedSpace.price_push] at hp
-  have hP : sites ∘ πP = x := by funext i; fin_cases i <;> rfl
-  have h0 : sites ∘ π₀ = ![x 0, x 2, 0] := by funext i; fin_cases i <;> rfl
-  have h1 : sites ∘ π₁ = ![x 1, x 3, 0] := by funext i; fin_cases i <;> rfl
-  rw [hP, h0, h1, price_unit_triangle S hhom hconv (x 0) (x 2) 0 hn,
+    S.toPricedSpace.price_push, S.toPricedSpace.price_push, S.toPricedSpace.price_push,
+    fin4_ext rfl rfl rfl rfl (f := sites ∘ πP) (g := x),
+    fin3_ext rfl rfl rfl (f := sites ∘ π₀) (g := ![x 0, x 2, 0]),
+    fin3_ext rfl rfl rfl (f := sites ∘ π₁) (g := ![x 1, x 3, 0]),
+    price_unit_triangle S hhom hconv (x 0) (x 2) 0 hn,
     price_unit_triangle S hhom hconv (x 1) (x 3) 0 hn] at hp
   simp only [dist_zero_right, dist_zero_left] at hp
   linarith
@@ -1250,7 +1158,7 @@ private theorem move_leg0_restriction {K : Type*} [Field K] {G : Type}
       simp [L, y₀, mkSome], one_mul]
     simp only [appendLabel, t₀, push, phaseTensor, pushPhaseAt, y₀, mkSome, Fin.cast_eq_self,
       ↓reduceIte]
-    convert rfl <;> rfl
+    grind
   · intro b _ hb
     have hsub (k : Fin 4) : Subsingleton (Fin (if some k = none then n else 1)) := by
       rw [ite_eq_right (Option.some_ne_none k)]
@@ -1261,12 +1169,15 @@ private theorem move_leg0_restriction {K : Type*} [Field K] {G : Type}
         by_cases h1 : Fin.cast (ite_eq_left rfl) (b none).snd = e ((b (some 0)).fst ⟨0, rfl⟩)
         · exfalso
           have h0 : (b (some 0)).fst ⟨0, rfl⟩ = a none ⟨0, rfl⟩ :=
-            e.injective (h1.symm.trans (by rw [hrest.left]; simp [y₀]))
+            e.injective (h1.symm.trans (by
+              rw [hrest.left]
+              simp [y₀]))
           refine hb (funext fun i => Option.casesOn i hrest.left fun k => ?_)
           by_cases hk : k = 0
           · subst hk
-            exact Prod.ext (funext fun ⟨j, hj⟩ => by cases Option.some.inj hj; exact h0)
-              (Subsingleton.elim _ _)
+            exact Prod.ext (funext fun ⟨_, hj⟩ => by
+              cases Option.some.inj hj
+              exact h0) (Subsingleton.elim _ _)
           · exact hrest.right k hk
         · exact ite_eq_right h1
       rw [hzero, mul_zero]
@@ -1295,8 +1206,7 @@ private theorem phaseTensor_move_leg0_le {K : Type*} [Field K] [Infinite K]
       S.toPricedSpace.price ![A, B, A', B'] (phaseTensor M) +
         Real.log (Fintype.card G) / 2 * (‖x - A‖ + ‖x - A'‖ - ‖A - A'‖) := by
   classical
-  let n := Fintype.card G
-  let e : G ≃ Fin n := Fintype.equivFin G
+  let e : G ≃ Fin (Fintype.card G) := Fintype.equivFin G
   let z : Option (Fin 4) → Plane := Option.elim' x ![A, B, A', B']
   let t₀ : PartyTensor K (Option (Fin 4)) := push some (phaseTensor M)
   have hmatch (u : ∀ i, t₀.Index i) (hu : t₀.entry u ≠ 0) :
@@ -1306,54 +1216,42 @@ private theorem phaseTensor_move_leg0_le {K : Type*} [Field K] [Infinite K]
     · exact congrArg e hc.left
     · exact absurd rfl hu
   obtain ⟨zM, hzM⟩ := exists_phaseTensor_entry_ne_zero_iff.mpr hM
-  have hne₀ : ∃ y, t₀.entry y ≠ 0 := ⟨fun _ j => zM j.val, push_entry_ne_zero some hzM⟩
-  have hcopy := S.price_appendLabel_le t₀ hne₀ z (some 0) (some 2) none
-    (fun u => e (u ⟨0, rfl⟩)) (fun u => e (u ⟨2, rfl⟩)) hmatch
+  have hcopy := S.price_appendLabel_le t₀ ⟨fun _ j => zM j.val, push_entry_ne_zero some hzM⟩
+    z (some 0) (some 2) none (fun u => e (u ⟨0, rfl⟩)) (fun u => e (u ⟨2, rfl⟩)) hmatch
   let π₁ : Fin 4 → Option (Fin 4) := ![none, some 1, some 2, some 3]
   have hfin := (S.toPricedSpace.price_le_of_le z (move_leg0_restriction M e)
     (push_entry_ne_zero π₁ hzM)).trans hcopy
-  rw [S.toPricedSpace.price_push, S.toPricedSpace.price_push] at hfin
-  have hz₁ : z ∘ π₁ = ![x, B, A', B'] := by funext i; fin_cases i <;> rfl
-  have hz₀ : z ∘ some = ![A, B, A', B'] := by funext i; fin_cases i <;> rfl
-  rw [hz₁, hz₀] at hfin
-  have hd1 : dist (z (some 0)) (z none) = ‖x - A‖ := by rw [dist_comm, dist_eq_norm]; rfl
-  have hd2 : dist (z (some 2)) (z none) = ‖x - A'‖ := by rw [dist_comm, dist_eq_norm]; rfl
-  have hd3 : dist (z (some 0)) (z (some 2)) = ‖A - A'‖ := by rw [dist_eq_norm]; rfl
-  rw [hd1, hd2, hd3] at hfin
+  rw [S.toPricedSpace.price_push, S.toPricedSpace.price_push,
+    fin4_ext rfl rfl rfl rfl (f := z ∘ π₁) (g := ![x, B, A', B']),
+    fin4_ext rfl rfl rfl rfl (f := z ∘ some) (g := ![A, B, A', B'])] at hfin
+  simp only [z, Option.elim'_some, Option.elim'_none, Matrix.cons_val_zero, Matrix.cons_val,
+    dist_eq_norm, norm_sub_rev A x, norm_sub_rev A' x] at hfin
   linarith
 
 private theorem phaseTensor_swap_axes {K : Type*} [CommSemiring K] {G : Type}
     [Fintype G] [DecidableEq G] (M : Matrix G G K) :
     push (![1, 0, 3, 2] : Fin 4 → Fin 4) (phaseTensor M) ≤ phaseTensor Mᵀ ∧
       phaseTensor Mᵀ ≤ push (![1, 0, 3, 2] : Fin 4 → Fin 4) (phaseTensor M) := by
-  have hite {p q : Prop} {dp : Decidable p} {dq : Decidable q} {a b : K} (h : p ↔ q) :
-      @ite K p dp a b = @ite K q dq a b := by
-    by_cases hp : p
-    · exact (ite_eq_left hp).trans (ite_eq_left (h.mp hp)).symm
-    · exact (ite_eq_right hp).trans (ite_eq_right (mt h.mpr hp)).symm
+  let π : Fin 4 → Fin 4 := ![1, 0, 3, 2]
+  have eqOf {j k : Fin 4} (h : π j = π k) : k = j :=
+    (Function.LeftInverse.injective (g := π) (fun i => by fin_cases i <;> rfl) h).symm
   constructor
   · refine le_of_entry_eq (fun i => match i with
       | 0 => fun a => a ⟨1, rfl⟩
       | 1 => fun a => a ⟨0, rfl⟩
       | 2 => fun a => a ⟨3, rfl⟩
-      | 3 => fun a => a ⟨2, rfl⟩) fun z => ?_
+      | 3 => fun a => a ⟨2, rfl⟩) fun _ => ?_
     dsimp only [push, phaseTensor, Matrix.transpose_apply]
-    exact hite and_comm
+    grind
   · refine le_of_entry_eq (fun i => match i with
-      | 0 => fun a ⟨j, hj⟩ => by
-          have : j = 1 := by fin_cases j <;> simp at hj ⊢
-          subst this; exact a
-      | 1 => fun a ⟨j, hj⟩ => by
-          have : j = 0 := by fin_cases j <;> simp at hj ⊢
-          subst this; exact a
-      | 2 => fun a ⟨j, hj⟩ => by
-          have : j = 3 := by fin_cases j <;> simp at hj ⊢
-          subst this; exact a
-      | 3 => fun a ⟨j, hj⟩ => by
-          have : j = 2 := by fin_cases j <;> simp at hj ⊢
-          subst this; exact a) fun z => ?_
+      | 0 => fun a ⟨_, hj⟩ => eqOf (k := 1) hj ▸ a
+      | 1 => fun a ⟨_, hj⟩ => eqOf (k := 0) hj ▸ a
+      | 2 => fun a ⟨_, hj⟩ => eqOf (k := 3) hj ▸ a
+      | 3 => fun a ⟨_, hj⟩ => eqOf (k := 2) hj ▸ a) fun a => ?_
     dsimp only [push, phaseTensor, Matrix.transpose_apply]
-    exact hite and_comm
+    by_cases h : a 0 = a 2 ∧ a 1 = a 3
+    · exact (ite_eq_left h).trans (ite_eq_left h.symm).symm
+    · exact (ite_eq_right h).trans (ite_eq_right fun h' => h h'.symm).symm
 
 /-- Moving both input legs `0, 1` of `phaseTensor M` to arbitrary sites `x, y` increases its
 spectral price by at most `(log |G| / 2) * (‖x - A‖ + ‖x - A'‖ - ‖A - A'‖ + ‖y - B‖ + ‖y - B'‖ -
@@ -1371,17 +1269,15 @@ private theorem phaseTensor_move_inputs_le {K : Type*} [Field K] [Infinite K]
   have hswap (u v u' v' : Plane) :
       S.toPricedSpace.price ![u, v, u', v'] (phaseTensor M) =
         S.toPricedSpace.price ![v, u, v', u'] (phaseTensor Mᵀ) := by
-    obtain ⟨zM, hzM⟩ := exists_phaseTensor_entry_ne_zero_iff.mpr hM
-    obtain ⟨zMt, hzMt⟩ := exists_phaseTensor_entry_ne_zero_iff.mpr hMt
+    obtain ⟨_, hzM⟩ := exists_phaseTensor_entry_ne_zero_iff.mpr hM
+    obtain ⟨_, hzMt⟩ := exists_phaseTensor_entry_ne_zero_iff.mpr hMt
     have ⟨hl, hr⟩ := phaseTensor_swap_axes M
-    have heq : S.toPricedSpace.price ![v, u, v', u'] (push ![1, 0, 3, 2] (phaseTensor M)) =
-        S.toPricedSpace.price ![v, u, v', u'] (phaseTensor Mᵀ) :=
-      le_antisymm (S.toPricedSpace.price_le_of_le _ hl (push_entry_ne_zero _ hzM))
-        (S.toPricedSpace.price_le_of_le _ hr hzMt)
-    rw [S.toPricedSpace.price_push] at heq
-    have hcomp : (![v, u, v', u'] : Fin 4 → Plane) ∘ ![1, 0, 3, 2] = ![u, v, u', v'] := by
-      funext i; fin_cases i <;> rfl
-    rwa [hcomp] at heq
+    have heq := le_antisymm
+      (S.toPricedSpace.price_le_of_le ![v, u, v', u'] hl (push_entry_ne_zero _ hzM))
+      (S.toPricedSpace.price_le_of_le ![v, u, v', u'] hr hzMt)
+    rwa [S.toPricedSpace.price_push,
+      fin4_ext rfl rfl rfl rfl (f := (![v, u, v', u'] : Fin 4 → Plane) ∘ ![1, 0, 3, 2])
+        (g := ![u, v, u', v'])] at heq
   rw [← hswap x y A' B', ← hswap x B A' B'] at h2
   linarith
 
@@ -1464,8 +1360,7 @@ theorem fourier_rectanglePrice {K : Type*} [Field K] [Infinite K]
     let c : Fin 4 → Plane := fun _ => U
     have hshift := price_add_const_of_homogeneous_convex S hhom hconv (x - c) U
       (phaseTensor M) hzM
-    have hsubEq : (fun i => (x - c) i + U) = x := by funext i; simp [c]
-    rw [hsubEq] at hshift
+    rw [show (fun i => (x - c) i + U) = x from funext fun _ => sub_add_cancel _ _] at hshift
     rw [hshift]
     simpa [c, dist_eq_norm, sub_sub_sub_cancel_right] using
       phaseTensor_commonLabel_le S hhom hconv hM (x - c)
@@ -1489,10 +1384,7 @@ theorem fourier_rectanglePrice {K : Type*} [Field K] [Infinite K]
     (fun x => S.toPricedSpace.price x (phaseTensor M))
     (rectangleSites L W 0) (rectangleSites L W 1) (rectangleSites L W 2) (rectangleSites L W 3)
     hforce (phaseTensor_move_inputs_le S hM _ _ _ _)
-  have hvec : ![rectangleSites L W 0, rectangleSites L W 1, rectangleSites L W 2,
-      rectangleSites L W 3] = rectangleSites L W := by
-    funext i; fin_cases i <;> rfl
-  rw [hvec] at hlow
+  rw [fin4_ext rfl rfl rfl rfl (g := rectangleSites L W)] at hlow
   simp only [← dist_eq_norm, (rectangle_vertical hL W).left, (rectangle_vertical hL W).right,
     (rectangle_cross L W).left, (rectangle_cross L W).right] at hlow
   exact le_antisymm hupper (le_of_eq_of_le (by ring) hlow)

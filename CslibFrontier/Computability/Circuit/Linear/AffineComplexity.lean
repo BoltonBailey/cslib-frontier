@@ -18,6 +18,7 @@ public import Mathlib.LinearAlgebra.Matrix.Rank
 public import Mathlib.LinearAlgebra.Matrix.Reindex
 import CslibFrontier.Computability.Circuit.FanIn
 import CslibFrontier.Computability.Circuit.Parallel
+import CslibFrontier.Tactic.FinsetCard
 
 /-!
 # Fan-in-two linear circuit complexity over the affine basis
@@ -118,10 +119,9 @@ private theorem multiarySize_mapOp {σ τ : Signature} {n m : ℕ}
     (φ : σ.Hom τ) (c : Circuit σ n m) :
     (c.mapOp φ).multiarySize = c.multiarySize := by
   rw [multiarySize_eq_cost, multiarySize_eq_cost]
-  change (c.program.mapOp φ).cost (multiaryCost τ) = c.program.cost (multiaryCost σ)
-  rw [Program.cost_mapOp]
-  refine congrArg c.program.cost (funext fun op => ?_)
-  simp only [Function.comp_apply, multiaryCost, ← Signature.Hom.toFun_eq_coe, φ.arity_eq]
+  exact (Program.cost_mapOp (φ := φ) c.program (multiaryCost τ)).trans <|
+    congrArg c.program.cost <| funext fun op => by
+      simp only [Function.comp_apply, multiaryCost, ← Signature.Hom.toFun_eq_coe, φ.arity_eq]
 
 private theorem cost_mapInputs {σ : Signature} {n n' g : ℕ} (f : Fin n → Fin n')
     (p : Program σ n g) (w : σ.Op → ℕ) : (p.mapInputs f).cost w = p.cost w := by
@@ -132,6 +132,9 @@ private theorem cost_mapInputs {σ : Signature} {n n' g : ℕ} (f : Fin n → Fi
 private theorem multiarySize_mapInputs {σ : Signature} {n n' m : ℕ} (f : Fin n → Fin n')
     (c : Circuit σ n m) : (c.mapInputs f).multiarySize = c.multiarySize := by
   rw [multiarySize_eq_cost, multiarySize_eq_cost, Circuit.mapInputs_program, cost_mapInputs]
+
+private theorem multiarySize_comapOutputs {σ : Signature} {n m m' : ℕ} (f : Fin m' → Fin m)
+    (c : Circuit σ n m) : (c.comapOutputs f).multiarySize = c.multiarySize := rfl
 
 private theorem fanInAtMost_mapInputs {σ : Signature} {n n' g : ℕ} (f : Fin n → Fin n')
     (p : Program σ n g) (r : ℕ) : (p.mapInputs f).FanInAtMost r ↔ p.FanInAtMost r := by
@@ -213,17 +216,17 @@ private theorem exists_affineCircuit_row : ∀ {n : ℕ} (r : Fin n → K),
       fin_cases o
       simp only [comb, head, c', Circuit.eval_comp, Circuit.eval_oneGate, affineInterpretation,
         id_eq, Fin.sum_univ_two, Matrix.cons_val_zero, Matrix.cons_val_one, Circuit.eval_append,
-        Circuit.eval_wiring, Circuit.eval_mapInputs, add_zero, one_mul]
-      change r 0 * x 0 + c.eval (affineInterpretation K) (x ∘ Fin.succ) 0 = _
-      rw [hcomp (x ∘ Fin.succ), Fin.sum_univ_succ]
+        add_zero, one_mul]
+      rw [show (0 : Fin (1 + 1)) = Fin.castAdd 1 0 from rfl,
+        show (1 : Fin (1 + 1)) = Fin.natAdd 1 0 from rfl, Fin.append_left, Fin.append_right,
+        Circuit.eval_wiring, Circuit.eval_mapInputs, hcomp (x ∘ Fin.succ), Fin.sum_univ_succ]
       rfl
     · rw [multiarySize_comp, multiarySize_append, Circuit.multiarySize_wiring,
         multiarySize_mapInputs, zero_add]
       have hcomb : comb.multiarySize = 1 := by
         rw [multiarySize_eq_cost, Circuit.cost_program_oneGate]
         rfl
-      rw [hcomb]
-      exact Nat.add_le_add_right hmult 1
+      omega
 
 private theorem exists_affineCircuit_fin {m n : ℕ} (M : Matrix (Fin m) (Fin n) K) :
     ∃ c : Circuit (affineSignature K) n m,
@@ -239,57 +242,43 @@ private theorem exists_affineCircuit_fin {m n : ℕ} (M : Matrix (Fin m) (Fin n)
   · rw [multiarySize_pi]
     exact (Finset.sum_le_sum fun o _ => hmult o).trans_eq (by simp)
 
+private def HasAffineCircuit {m n : ℕ} (M : Matrix (Fin m) (Fin n) K) (s : ℕ) : Prop :=
+  ∃ c : Circuit (affineSignature K) n m,
+    c.FanInAtMost 2 ∧
+    c.Computes (affineInterpretation K) (fun x => M *ᵥ x) ∧
+    c.multiarySize ≤ s
+
 private theorem exists_affineCircuit_reindex {O I : Type*}
     {m n m' n' : ℕ} (eO : O ≃ Fin m) (eI : I ≃ Fin n) (eO' : O ≃ Fin m') (eI' : I ≃ Fin n')
-    (M : Matrix O I K) {s : ℕ}
-    (h : ∃ c : Circuit (affineSignature K) n m,
-      c.FanInAtMost 2 ∧
-      c.Computes (affineInterpretation K) (fun x => Matrix.reindex eO eI M *ᵥ x) ∧
-      c.multiarySize ≤ s) :
-    ∃ c : Circuit (affineSignature K) n' m',
-      c.FanInAtMost 2 ∧
-      c.Computes (affineInterpretation K) (fun x => Matrix.reindex eO' eI' M *ᵥ x) ∧
-      c.multiarySize ≤ s := by
+    (M : Matrix O I K) {s : ℕ} (h : HasAffineCircuit (Matrix.reindex eO eI M) s) :
+    HasAffineCircuit (Matrix.reindex eO' eI' M) s := by
   obtain ⟨c, hfan, hcomp, hmult⟩ := h
   refine ⟨(c.mapInputs (eI.symm.trans eI')).comapOutputs (eO'.symm.trans eO),
-    (circuit_fanInAtMost_mapInputs _ c 2).mpr hfan, fun x => funext fun o => ?_, ?_⟩
-  · rw [Circuit.eval_comapOutputs, Function.comp_apply, Circuit.eval_mapInputs,
-      hcomp (x ∘ (eI.symm.trans eI'))]
-    simp only [Matrix.mulVec, dotProduct, Matrix.reindex_apply, Matrix.submatrix_apply,
-      Equiv.trans_apply, Equiv.symm_apply_apply, Function.comp_apply]
-    exact Fintype.sum_equiv (eI.symm.trans eI') _ _ fun j => by
-      simp only [Equiv.trans_apply, Equiv.symm_apply_apply]
-  · change (c.mapInputs _).multiarySize ≤ s
-    rwa [multiarySize_mapInputs]
+    (circuit_fanInAtMost_mapInputs _ c 2).mpr hfan, fun x => funext fun o => ?_,
+    by simpa [multiarySize_comapOutputs, multiarySize_mapInputs] using hmult⟩
+  rw [Circuit.eval_comapOutputs, Function.comp_apply, Circuit.eval_mapInputs,
+    hcomp (x ∘ (eI.symm.trans eI'))]
+  simp only [Matrix.mulVec, dotProduct, Matrix.reindex_apply, Matrix.submatrix_apply,
+    Equiv.trans_apply, Equiv.symm_apply_apply, Function.comp_apply]
+  exact Fintype.sum_equiv (eI.symm.trans eI') _ _ fun j => by
+    simp only [Equiv.trans_apply, Equiv.symm_apply_apply]
 
 private def RealizableAtMost {O I : Type*} [Fintype O] [Fintype I]
     (M : Matrix O I K) (s : ℕ) : Prop :=
-  ∃ (eO : O ≃ Fin (Fintype.card O)) (eI : I ≃ Fin (Fintype.card I))
-    (c : Circuit (affineSignature K) (Fintype.card I) (Fintype.card O)),
-    c.FanInAtMost 2 ∧
-    c.Computes (affineInterpretation K) (fun x => Matrix.reindex eO eI M *ᵥ x) ∧
-    c.multiarySize ≤ s
+  ∃ (eO : O ≃ Fin (Fintype.card O)) (eI : I ≃ Fin (Fintype.card I)),
+    HasAffineCircuit (Matrix.reindex eO eI M) s
 
 private theorem realizableAtMost_iff_of_equiv {O I : Type*} [Fintype O] [Fintype I]
     {m n : ℕ} (eO : O ≃ Fin m) (eI : I ≃ Fin n) (M : Matrix O I K) (s : ℕ) :
-    RealizableAtMost M s ↔
-      ∃ c : Circuit (affineSignature K) n m,
-        c.FanInAtMost 2 ∧
-        c.Computes (affineInterpretation K) (fun x => Matrix.reindex eO eI M *ᵥ x) ∧
-        c.multiarySize ≤ s := by
-  constructor
-  · rintro ⟨eO', eI', c, hfan, hcomp, hmult⟩
-    exact exists_affineCircuit_reindex eO' eI' eO eI M ⟨c, hfan, hcomp, hmult⟩
-  · intro h
-    refine ⟨Fintype.equivFin O, Fintype.equivFin I, ?_⟩
-    exact exists_affineCircuit_reindex eO eI (Fintype.equivFin O) (Fintype.equivFin I) M h
+    RealizableAtMost M s ↔ HasAffineCircuit (Matrix.reindex eO eI M) s :=
+  ⟨fun ⟨eO', eI', h⟩ => exists_affineCircuit_reindex eO' eI' eO eI M h,
+   fun h => ⟨Fintype.equivFin O, Fintype.equivFin I,
+     exists_affineCircuit_reindex eO eI (Fintype.equivFin O) (Fintype.equivFin I) M h⟩⟩
 
 private theorem exists_realizableAtMost {O I : Type*} [Fintype O] [Fintype I]
-    (M : Matrix O I K) : ∃ s, RealizableAtMost M s := by
-  let eO := Fintype.equivFin O
-  let eI := Fintype.equivFin I
-  obtain ⟨c, hfan, hcomp, hmult⟩ := exists_affineCircuit_fin (Matrix.reindex eO eI M)
-  exact ⟨Fintype.card O * Fintype.card I, eO, eI, c, hfan, hcomp, hmult⟩
+    (M : Matrix O I K) : ∃ s, RealizableAtMost M s :=
+  ⟨Fintype.card O * Fintype.card I, Fintype.equivFin O, Fintype.equivFin I,
+    exists_affineCircuit_fin (Matrix.reindex (Fintype.equivFin O) (Fintype.equivFin I) M)⟩
 
 open scoped Classical in
 /-- Least number of multiary (arity `≥ 2`, hence fan-in-two) gates in a fan-in-two circuit over
@@ -308,11 +297,17 @@ private theorem linearComplexity_le_iff_realizable {O I : Type*} [Fintype O] [Fi
     (M : Matrix O I K) (s : ℕ) : linearComplexity M ≤ s ↔ RealizableAtMost M s := by
   constructor
   · intro h
-    obtain ⟨eO, eI, c, hfan, hcomp, hmult⟩ := realizableAtMost_linearComplexity M
+    obtain ⟨eO, eI, hreal⟩ := realizableAtMost_linearComplexity M
+    obtain ⟨c, hfan, hcomp, hmult⟩ := hreal
     exact ⟨eO, eI, c, hfan, hcomp, hmult.trans h⟩
   · intro h
     classical
     exact Nat.find_min' _ h
+
+private theorem linearComplexity_le_iff_of_equiv {O I : Type*} [Fintype O] [Fintype I]
+    {m n : ℕ} (eO : O ≃ Fin m) (eI : I ≃ Fin n) (M : Matrix O I K) (s : ℕ) :
+    linearComplexity M ≤ s ↔ HasAffineCircuit (Matrix.reindex eO eI M) s :=
+  (linearComplexity_le_iff_realizable M s).trans (realizableAtMost_iff_of_equiv eO eI M s)
 
 /-- A `Fin`-indexed matrix has `linearComplexity M ≤ s` iff some fan-in-two circuit over
 `affineSignature K` computes `x ↦ M *ᵥ x` with at most `s` multiary gates. -/
@@ -323,10 +318,10 @@ theorem linearComplexity_le_iff {m n : ℕ} (M : Matrix (Fin m) (Fin n) K) (s : 
         c.Computes (affineInterpretation K) (fun x => M *ᵥ x) ∧
         c.multiarySize ≤ s := by
   have hre : Matrix.reindex (Equiv.refl (Fin m)) (Equiv.refl (Fin n)) M = M := by
-    ext o i; rfl
-  simpa only [hre] using
-    (linearComplexity_le_iff_realizable M s).trans
-      (realizableAtMost_iff_of_equiv (Equiv.refl (Fin m)) (Equiv.refl (Fin n)) M s)
+    ext o i
+    rfl
+  simpa only [HasAffineCircuit, hre] using
+    linearComplexity_le_iff_of_equiv (Equiv.refl (Fin m)) (Equiv.refl (Fin n)) M s
 
 /-- Any fan-in-two affine circuit computing `x ↦ M *ᵥ x` upper-bounds `linearComplexity M` by its
 multiary size (and hence by its `innerSize` and `size`). -/
@@ -350,12 +345,10 @@ private instance additiveToAffineHom_preserves :
       (Additive.interpretation K) (affineInterpretation K) where
   interpret_eq op x := by
     cases op with
-    | zero =>
-      change (∑ i : Fin 0, Fin.elim0 i * x i + 0) = 0
-      simp
+    | zero => exact (add_zero _).trans (Fin.sum_univ_zero _)
     | add =>
-      change (∑ i : Fin 2, (![1, 1] : Fin 2 → K) i * x i + 0) = x 0 + x 1
-      simp [Fin.sum_univ_two]
+      exact (add_zero _).trans <|
+        (Fin.sum_univ_two _).trans (congrArg₂ (· + ·) (one_mul _) (one_mul _))
 
 /-- Every `{0, +}` additive circuit computing `x ↦ M *ᵥ x` translates gate-for-gate to a
 fan-in-two affine circuit with `multiarySize = c.innerSize`, so
@@ -405,10 +398,8 @@ theorem linearComplexity_submatrix_le {O I O' I' : Type*}
   let eI := Fintype.equivFin I
   let eO' := Fintype.equivFin O'
   let eI' := Fintype.equivFin I'
-  obtain ⟨c, hfan, hcomp, hmult⟩ :=
-    (realizableAtMost_iff_of_equiv eO eI M _).mp (realizableAtMost_linearComplexity M)
-  refine (linearComplexity_le_iff_realizable _ _).mpr
-    ((realizableAtMost_iff_of_equiv eO' eI' _ _).mpr ?_)
+  obtain ⟨c, hfan, hcomp, hmult⟩ := (linearComplexity_le_iff_of_equiv eO eI M _).mp le_rfl
+  refine (linearComplexity_le_iff_of_equiv eO' eI' _ _).mpr ?_
   let fiFin : Fin (Fintype.card I') ↪ Fin (Fintype.card I) :=
     eI'.symm.toEmbedding.trans (fi.trans eI.toEmbedding)
   let inMap : Fin (Fintype.card I) → Option (K × Fin (Fintype.card I')) :=
@@ -416,31 +407,30 @@ theorem linearComplexity_submatrix_le {O I O' I' : Type*}
   let foFin : Fin (Fintype.card O') → Fin (Fintype.card O) := eO ∘ fo ∘ eO'.symm
   let c' := (c.comp (scaledOptionWiring inMap)).comapOutputs foFin
   refine ⟨c', hfan.comp ((fanInAtMost_one_scaledOptionWiring inMap).mono (by decide)),
-    fun x => funext fun o => ?_, ?_⟩
-  · rw [Circuit.eval_comapOutputs, Function.comp_apply, Circuit.eval_comp, hcomp]
-    simp only [Matrix.mulVec, dotProduct, Matrix.reindex_apply, Matrix.submatrix_apply, foFin,
-      Function.comp_apply, Equiv.symm_apply_apply]
-    have hval (j : Fin (Fintype.card I)) :
-        (scaledOptionWiring inMap).eval (affineInterpretation K) x j =
-          Function.extend fiFin x (fun _ => 0) j := by
-      rw [eval_scaledOptionWiring]
-      by_cases hj : ∃ i, fiFin i = j
-      · obtain ⟨i, rfl⟩ := hj
-        simp [inMap, fiFin.injective.extend_apply]
-      · simp [inMap, Function.extend_apply' _ _ _ hj]
-    simp_rw [hval]
-    rw [← Finset.sum_subset (Finset.subset_univ (Finset.univ.image fiFin))]
-    · rw [Finset.sum_image (fun _ _ _ _ h => fiFin.injective h)]
-      refine Finset.sum_congr rfl fun i _ => ?_
-      rw [fiFin.injective.extend_apply]
-      simp only [fiFin, Function.Embedding.trans_apply, Equiv.coe_toEmbedding,
-        Equiv.symm_apply_apply]
-    · intro j _ hj
-      rw [Function.extend_apply' _ _ _ fun ⟨i, hi⟩ =>
-        hj (hi ▸ Finset.mem_image_of_mem fiFin (Finset.mem_univ i)), mul_zero]
-  · change (c.comp (scaledOptionWiring inMap)).multiarySize ≤ linearComplexity M
-    rw [multiarySize_comp, multiarySize_scaledOptionWiring, zero_add]
-    exact hmult
+    fun x => funext fun o => ?_,
+    by simpa [c', multiarySize_comapOutputs, multiarySize_comp,
+      multiarySize_scaledOptionWiring] using hmult⟩
+  rw [Circuit.eval_comapOutputs, Function.comp_apply, Circuit.eval_comp, hcomp]
+  simp only [Matrix.mulVec, dotProduct, Matrix.reindex_apply, Matrix.submatrix_apply, foFin,
+    Function.comp_apply, Equiv.symm_apply_apply]
+  have hval (j : Fin (Fintype.card I)) :
+      (scaledOptionWiring inMap).eval (affineInterpretation K) x j =
+        Function.extend fiFin x (fun _ => 0) j := by
+    rw [eval_scaledOptionWiring]
+    by_cases hj : ∃ i, fiFin i = j
+    · obtain ⟨i, rfl⟩ := hj
+      simp [inMap, fiFin.injective.extend_apply]
+    · simp [inMap, Function.extend_apply' _ _ _ hj]
+  simp_rw [hval]
+  rw [← Finset.sum_subset (Finset.subset_univ (Finset.univ.image fiFin))]
+  · rw [Finset.sum_image (fun _ _ _ _ h => fiFin.injective h)]
+    refine Finset.sum_congr rfl fun i _ => ?_
+    rw [fiFin.injective.extend_apply]
+    simp only [fiFin, Function.Embedding.trans_apply, Equiv.coe_toEmbedding,
+      Equiv.symm_apply_apply]
+  · intro j _ hj
+    rw [Function.extend_apply' _ _ _ fun ⟨i, hi⟩ =>
+      hj (hi ▸ Finset.mem_image_of_mem fiFin (Finset.mem_univ i)), mul_zero]
 
 /-- Matrix multiplication is subadditive under `linearComplexity`. -/
 theorem linearComplexity_mul_le {O J I : Type*} [Fintype O] [Fintype J] [Fintype I]
@@ -449,22 +439,19 @@ theorem linearComplexity_mul_le {O J I : Type*} [Fintype O] [Fintype J] [Fintype
   let eO := Fintype.equivFin O
   let eJ := Fintype.equivFin J
   let eI := Fintype.equivFin I
-  obtain ⟨cM, hfanM, hcompM, hmultM⟩ :=
-    (realizableAtMost_iff_of_equiv eO eJ M _).mp (realizableAtMost_linearComplexity M)
-  obtain ⟨cN, hfanN, hcompN, hmultN⟩ :=
-    (realizableAtMost_iff_of_equiv eJ eI N _).mp (realizableAtMost_linearComplexity N)
-  refine (linearComplexity_le_iff_realizable _ _).mpr
-    ((realizableAtMost_iff_of_equiv eO eI _ _).mpr ?_)
-  refine ⟨cM.comp cN, hfanM.comp hfanN, fun x => ?_, ?_⟩
-  · rw [Circuit.eval_comp, hcompN, hcompM]
-    dsimp only
-    rw [Matrix.mulVec_mulVec]
-    congr 1
-    ext o i
-    simp only [Matrix.mul_apply, Matrix.reindex_apply, Matrix.submatrix_apply]
-    exact (Fintype.sum_equiv eJ _ _ fun j => by simp).symm
-  · rw [multiarySize_comp]
-    omega
+  obtain ⟨cM, hfanM, hcompM, hmultM⟩ := (linearComplexity_le_iff_of_equiv eO eJ M _).mp le_rfl
+  obtain ⟨cN, hfanN, hcompN, hmultN⟩ := (linearComplexity_le_iff_of_equiv eJ eI N _).mp le_rfl
+  refine (linearComplexity_le_iff_of_equiv eO eI _ _).mpr
+    ⟨cM.comp cN, hfanM.comp hfanN, fun x => ?_, by
+      rw [multiarySize_comp]
+      omega⟩
+  rw [Circuit.eval_comp, hcompN, hcompM]
+  dsimp only
+  rw [Matrix.mulVec_mulVec]
+  congr 1
+  ext o i
+  simp only [Matrix.mul_apply, Matrix.reindex_apply, Matrix.submatrix_apply]
+  exact (Fintype.sum_equiv eJ _ _ fun j => by simp).symm
 
 /-- Block-diagonal sum of two matrices is subadditive under `linearComplexity`. -/
 theorem linearComplexity_fromBlocks_zero {O₁ I₁ O₂ I₂ : Type*}
@@ -476,39 +463,36 @@ theorem linearComplexity_fromBlocks_zero {O₁ I₁ O₂ I₂ : Type*}
   let eI₁ := Fintype.equivFin I₁
   let eO₂ := Fintype.equivFin O₂
   let eI₂ := Fintype.equivFin I₂
-  obtain ⟨c₁, hfan₁, hcomp₁, hmult₁⟩ :=
-    (realizableAtMost_iff_of_equiv eO₁ eI₁ M₁ _).mp (realizableAtMost_linearComplexity M₁)
-  obtain ⟨c₂, hfan₂, hcomp₂, hmult₂⟩ :=
-    (realizableAtMost_iff_of_equiv eO₂ eI₂ M₂ _).mp (realizableAtMost_linearComplexity M₂)
+  obtain ⟨c₁, hfan₁, hcomp₁, hmult₁⟩ := (linearComplexity_le_iff_of_equiv eO₁ eI₁ M₁ _).mp le_rfl
+  obtain ⟨c₂, hfan₂, hcomp₂, hmult₂⟩ := (linearComplexity_le_iff_of_equiv eO₂ eI₂ M₂ _).mp le_rfl
   let eO := (eO₁.sumCongr eO₂).trans finSumFinEquiv
   let eI := (eI₁.sumCongr eI₂).trans finSumFinEquiv
-  refine (linearComplexity_le_iff_realizable _ _).mpr
-    ((realizableAtMost_iff_of_equiv eO eI _ _).mpr ?_)
-  refine ⟨c₁.parallel c₂, fanInAtMost_parallel hfan₁ hfan₂, fun x => funext fun o => ?_, ?_⟩
-  · obtain ⟨s, rfl⟩ := finSumFinEquiv.surjective o
-    rw [Circuit.eval_parallel]
-    simp only [Matrix.mulVec, dotProduct, Matrix.reindex_apply, Matrix.submatrix_apply, eO, eI,
-      Equiv.symm_trans_apply, Equiv.symm_apply_apply]
-    rw [Fintype.sum_equiv finSumFinEquiv.symm _
-      (fun t => Matrix.fromBlocks M₁ 0 0 M₂ ((eO₁.sumCongr eO₂).symm s)
-        ((eI₁.sumCongr eI₂).symm t) * x (finSumFinEquiv t))
-      (fun j => by rw [finSumFinEquiv.apply_symm_apply])]
-    rw [Fintype.sum_sum_type]
-    cases s with
-    | inl o₁ =>
-      simp only [finSumFinEquiv_apply_left, Fin.append_left, Equiv.sumCongr_symm,
-        Equiv.sumCongr_apply, Sum.map_inl, Sum.map_inr, Matrix.fromBlocks_apply₁₁,
-        Matrix.fromBlocks_apply₁₂, Matrix.zero_apply, zero_mul, Finset.sum_const_zero, add_zero]
-      rw [hcomp₁]
-      rfl
-    | inr o₂ =>
-      simp only [finSumFinEquiv_apply_right, Fin.append_right, Equiv.sumCongr_symm,
-        Equiv.sumCongr_apply, Sum.map_inl, Sum.map_inr, Matrix.fromBlocks_apply₂₁,
-        Matrix.fromBlocks_apply₂₂, Matrix.zero_apply, zero_mul, Finset.sum_const_zero, zero_add]
-      rw [hcomp₂]
-      rfl
-  · rw [multiarySize_parallel]
-    exact Nat.add_le_add hmult₁ hmult₂
+  refine (linearComplexity_le_iff_of_equiv eO eI _ _).mpr
+    ⟨c₁.parallel c₂, fanInAtMost_parallel hfan₁ hfan₂, fun x => funext fun o => ?_,
+      by
+        rw [multiarySize_parallel]
+        exact Nat.add_le_add hmult₁ hmult₂⟩
+  obtain ⟨s, rfl⟩ := finSumFinEquiv.surjective o
+  rw [Circuit.eval_parallel]
+  simp only [Matrix.mulVec, dotProduct, Matrix.reindex_apply, Matrix.submatrix_apply, eO, eI,
+    Equiv.symm_trans_apply, Equiv.symm_apply_apply]
+  rw [Fintype.sum_equiv finSumFinEquiv.symm _
+    (fun t => Matrix.fromBlocks M₁ 0 0 M₂ ((eO₁.sumCongr eO₂).symm s)
+      ((eI₁.sumCongr eI₂).symm t) * x (finSumFinEquiv t))
+    (fun j => by rw [finSumFinEquiv.apply_symm_apply]), Fintype.sum_sum_type]
+  cases s with
+  | inl o₁ =>
+    simp only [finSumFinEquiv_apply_left, Fin.append_left, Equiv.sumCongr_symm,
+      Equiv.sumCongr_apply, Sum.map_inl, Sum.map_inr, Matrix.fromBlocks_apply₁₁,
+      Matrix.fromBlocks_apply₁₂, Matrix.zero_apply, zero_mul, Finset.sum_const_zero, add_zero]
+    rw [hcomp₁]
+    rfl
+  | inr o₂ =>
+    simp only [finSumFinEquiv_apply_right, Fin.append_right, Equiv.sumCongr_symm,
+      Equiv.sumCongr_apply, Sum.map_inl, Sum.map_inr, Matrix.fromBlocks_apply₂₁,
+      Matrix.fromBlocks_apply₂₂, Matrix.zero_apply, zero_mul, Finset.sum_const_zero, zero_add]
+    rw [hcomp₂]
+    rfl
 
 private def blockStepEquiv (X : Type*) (k : ℕ) : (X × Fin k) ⊕ X ≃ X × Fin (k + 1) where
   toFun := Sum.elim (fun p => (p.1, p.2.castSucc)) (fun x => (x, Fin.last k))
@@ -519,12 +503,11 @@ private def blockStepEquiv (X : Type*) (k : ℕ) : (X × Fin k) ⊕ X ≃ X × F
 private theorem linearComplexity_blockDiagonal_fin_sum_le {O I : Type*}
     [Fintype O] [Fintype I] : ∀ {k : ℕ} (M : Fin k → Matrix O I K),
     linearComplexity (Matrix.blockDiagonal M) ≤ ∑ i, linearComplexity (M i)
-  | 0, M => by
-    refine (linearComplexity_le_iff_realizable _ _).mpr
-      ((realizableAtMost_iff_of_equiv (Equiv.equivOfIsEmpty (O × Fin 0) (Fin 0))
-        (Equiv.equivOfIsEmpty (I × Fin 0) (Fin 0)) _ _).mpr ?_)
-    exact ⟨Circuit.wiring (affineSignature K) Fin.elim0, Circuit.fanInAtMost_wiring _ _,
-      fun _ => funext fun o => o.elim0, by simp⟩
+  | 0, M =>
+    (linearComplexity_le_iff_of_equiv (Equiv.equivOfIsEmpty (O × Fin 0) (Fin 0))
+      (Equiv.equivOfIsEmpty (I × Fin 0) (Fin 0)) _ _).mpr
+      ⟨Circuit.wiring (affineSignature K) Fin.elim0, Circuit.fanInAtMost_wiring _ _,
+        fun _ => funext fun o => o.elim0, by simp⟩
   | k + 1, M => by
     have hstep : Matrix.blockDiagonal M =
         Matrix.reindex (blockStepEquiv O k) (blockStepEquiv I k)
@@ -562,25 +545,22 @@ theorem linearComplexity_blockDiagonal_le {O I : Type*} [Fintype O] [Fintype I]
 /-- The zero matrix requires no multiary gates. -/
 @[simp, scoped grind =]
 theorem linearComplexity_zero {O I : Type*} [Fintype O] [Fintype I] :
-    linearComplexity (0 : Matrix O I K) = 0 := by
-  apply Nat.eq_zero_of_le_zero
-  refine (linearComplexity_le_iff_realizable _ 0).mpr
-    ((realizableAtMost_iff_of_equiv (Fintype.equivFin O) (Fintype.equivFin I) _ 0).mpr ?_)
-  refine ⟨scaledOptionWiring (fun _ => none),
-    (fanInAtMost_one_scaledOptionWiring _).mono (by decide),
-    fun x => funext fun o => ?_, by rw [multiarySize_scaledOptionWiring]⟩
-  simp [eval_scaledOptionWiring]
+    linearComplexity (0 : Matrix O I K) = 0 :=
+  Nat.eq_zero_of_le_zero <|
+    (linearComplexity_le_iff_of_equiv (Fintype.equivFin O) (Fintype.equivFin I) _ 0).mpr
+      ⟨scaledOptionWiring (fun _ => none),
+        (fanInAtMost_one_scaledOptionWiring _).mono (by decide),
+        fun _ => funext fun _ => by simp [eval_scaledOptionWiring],
+        by rw [multiarySize_scaledOptionWiring]⟩
 
 /-- The identity matrix requires no multiary gates. -/
 @[simp, scoped grind =]
 theorem linearComplexity_one {I : Type*} [Fintype I] [DecidableEq I] :
     linearComplexity (1 : Matrix I I K) = 0 := by
-  apply Nat.eq_zero_of_le_zero
   let e := Fintype.equivFin I
-  refine (linearComplexity_le_iff_realizable _ 0).mpr
-    ((realizableAtMost_iff_of_equiv e e _ 0).mpr ?_)
-  refine ⟨Circuit.wiring (affineSignature K) id, Circuit.fanInAtMost_wiring _ _,
-    fun x => funext fun o => ?_, by simp⟩
+  refine Nat.eq_zero_of_le_zero <| (linearComplexity_le_iff_of_equiv e e _ 0).mpr
+    ⟨Circuit.wiring (affineSignature K) id, Circuit.fanInAtMost_wiring _ _,
+      fun x => funext fun o => ?_, by simp⟩
   have hre : Matrix.reindex e e (1 : Matrix I I K) = 1 := by
     ext i j
     simp [Matrix.reindex_apply, Matrix.one_apply]
@@ -591,27 +571,25 @@ theorem linearComplexity_one {I : Type*} [Fintype I] [DecidableEq I] :
 /-- Any diagonal matrix requires no multiary gates. -/
 @[simp, scoped grind =]
 theorem linearComplexity_diagonal {I : Type*} [Fintype I] [DecidableEq I] (d : I → K) :
-    linearComplexity (Matrix.diagonal d) = 0 := by
-  apply Nat.eq_zero_of_le_zero
+    linearComplexity (Matrix.diagonal d) = 0 :=
   let e := Fintype.equivFin I
-  refine (linearComplexity_le_iff_realizable _ 0).mpr
-    ((realizableAtMost_iff_of_equiv e e _ 0).mpr ?_)
-  refine ⟨scaledOptionWiring (fun i => some (d (e.symm i), i)),
-    (fanInAtMost_one_scaledOptionWiring _).mono (by decide),
-    fun x => funext fun o => ?_, by rw [multiarySize_scaledOptionWiring]⟩
-  simp [eval_scaledOptionWiring, Matrix.mulVec, dotProduct, Matrix.reindex_apply,
-    Matrix.diagonal_apply]
+  Nat.eq_zero_of_le_zero <| (linearComplexity_le_iff_of_equiv e e _ 0).mpr
+    ⟨scaledOptionWiring (fun i => some (d (e.symm i), i)),
+      (fanInAtMost_one_scaledOptionWiring _).mono (by decide),
+      fun _ => funext fun _ => by
+        simp [eval_scaledOptionWiring, Matrix.mulVec, dotProduct, Matrix.reindex_apply,
+          Matrix.diagonal_apply],
+      by rw [multiarySize_scaledOptionWiring]⟩
 
 private theorem linearComplexity_fin_one_col {O : Type*} [Fintype O] (M : Matrix O (Fin 1) K) :
-    linearComplexity M = 0 := by
-  apply Nat.eq_zero_of_le_zero
+    linearComplexity M = 0 :=
   let eO := Fintype.equivFin O
-  refine (linearComplexity_le_iff_realizable _ 0).mpr
-    ((realizableAtMost_iff_of_equiv eO (Equiv.refl (Fin 1)) M 0).mpr ?_)
-  refine ⟨scaledOptionWiring (fun o => some (M (eO.symm o) 0, 0)),
-    (fanInAtMost_one_scaledOptionWiring _).mono (by decide),
-    fun x => funext fun o => ?_, by rw [multiarySize_scaledOptionWiring]⟩
-  simp [eval_scaledOptionWiring, Matrix.mulVec, dotProduct, Matrix.reindex_apply]
+  Nat.eq_zero_of_le_zero <| (linearComplexity_le_iff_of_equiv eO (Equiv.refl (Fin 1)) M 0).mpr
+    ⟨scaledOptionWiring (fun o => some (M (eO.symm o) 0, 0)),
+      (fanInAtMost_one_scaledOptionWiring _).mono (by decide),
+      fun _ => funext fun _ => by
+        simp [eval_scaledOptionWiring, Matrix.mulVec, dotProduct, Matrix.reindex_apply],
+      by rw [multiarySize_scaledOptionWiring]⟩
 
 /-- Any matrix whose nonzero entries all lie in a single column has `linearComplexity = 0`. -/
 theorem linearComplexity_eq_zero_of_single_col {O I : Type*} [Fintype O] [Fintype I]
@@ -646,19 +624,8 @@ theorem linearComplexity_kronecker_le {O₁ I₁ O₂ I₂ : Type*}
       (Matrix.blockDiagonal (fun _ : I₁ => N))
   have hfac : M ⊗ₖ N = L * R := by
     ext ⟨o₁, o₂⟩ ⟨i₁, i₂⟩
-    rw [Matrix.kroneckerMap_apply, Matrix.mul_apply, Fintype.sum_prod_type]
-    have hinner (x : I₁) :
-        (∑ y : O₂, L (o₁, o₂) (x, y) * R (x, y) (i₁, i₂)) =
-          M o₁ x * (if x = i₁ then N o₂ i₂ else 0) := by
-      rw [Finset.sum_eq_single o₂]
-      · simp [L, R, Matrix.blockDiagonal_apply, Matrix.reindex_apply]
-      · intro y _ hy
-        simp [L, Matrix.blockDiagonal_apply, Ne.symm hy]
-      · intro h; exact absurd (Finset.mem_univ _) h
-    rw [Finset.sum_congr rfl fun x _ => hinner x, Finset.sum_eq_single i₁]
-    · simp
-    · intro x _ hx; simp [hx]
-    · intro h; exact absurd (Finset.mem_univ _) h
+    simp [L, R, Matrix.mul_apply, Fintype.sum_prod_type, Matrix.blockDiagonal_apply,
+      Matrix.reindex_apply]
   rw [hfac]
   refine (linearComplexity_mul_le L R).trans (Nat.add_le_add ?_ ?_)
   · exact linearComplexity_blockDiagonal_le O₂ M
@@ -672,12 +639,9 @@ theorem linearComplexity_add_le {O I : Type*} [Fintype O] [Fintype I]
     linearComplexity (M + N) ≤ linearComplexity M + linearComplexity N + Fintype.card O := by
   let eO := Fintype.equivFin O
   let eI := Fintype.equivFin I
-  obtain ⟨cM, hfanM, hcompM, hmultM⟩ :=
-    (realizableAtMost_iff_of_equiv eO eI M _).mp (realizableAtMost_linearComplexity M)
-  obtain ⟨cN, hfanN, hcompN, hmultN⟩ :=
-    (realizableAtMost_iff_of_equiv eO eI N _).mp (realizableAtMost_linearComplexity N)
-  refine (linearComplexity_le_iff_realizable _ _).mpr
-    ((realizableAtMost_iff_of_equiv eO eI _ _).mpr ?_)
+  obtain ⟨cM, hfanM, hcompM, hmultM⟩ := (linearComplexity_le_iff_of_equiv eO eI M _).mp le_rfl
+  obtain ⟨cN, hfanN, hcompN, hmultN⟩ := (linearComplexity_le_iff_of_equiv eO eI N _).mp le_rfl
+  refine (linearComplexity_le_iff_of_equiv eO eI _ _).mpr ?_
   let addLayer : Circuit (affineSignature K) (Fintype.card O + Fintype.card O) (Fintype.card O) :=
     Circuit.pi fun o =>
       Circuit.oneGate ⟨2, ![1, 1], 0⟩
@@ -688,9 +652,8 @@ theorem linearComplexity_add_le {O I : Type*} [Fintype O] [Fintype I]
     rw [multiarySize_pi]
     have h1 (o : Fin (Fintype.card O)) :
         (Circuit.oneGate (σ := affineSignature K) ⟨2, ![1, 1], 0⟩
-          ![Fin.castAdd (Fintype.card O) o, Fin.natAdd (Fintype.card O) o]).multiarySize = 1 := by
-      rw [multiarySize_eq_cost, Circuit.cost_program_oneGate]
-      rfl
+          ![Fin.castAdd (Fintype.card O) o, Fin.natAdd (Fintype.card O) o]).multiarySize = 1 :=
+      (multiarySize_eq_cost _).trans (Circuit.cost_program_oneGate ..)
     simp only [h1, Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul, mul_one]
   refine ⟨addLayer.comp (cM.append cN), hfanAdd.comp (hfanM.append hfanN),
     fun x => funext fun o => ?_, ?_⟩
@@ -700,7 +663,8 @@ theorem linearComplexity_add_le {O I : Type*} [Fintype O] [Fintype I]
       Circuit.eval_append, Fin.append_left, Fin.append_right]
     rw [hcompM x, hcompN x]
     have hadd : Matrix.reindex eO eI (M + N) = Matrix.reindex eO eI M + Matrix.reindex eO eI N := by
-      ext i j; rfl
+      ext i j
+      rfl
     simp [hadd, Matrix.add_mulVec]
   · rw [multiarySize_comp, multiarySize_append, hmultAdd]
     omega
@@ -789,10 +753,8 @@ theorem linearComplexity_diagonal_le {K O I : Type*} [CommSemiring K]
     linearComplexity (Matrix.of fun o i => b o * (a i * M o i)) ≤ linearComplexity M := by
   let eO := Fintype.equivFin O
   let eI := Fintype.equivFin I
-  obtain ⟨c, hfan, hcomp, hmult⟩ :=
-    (realizableAtMost_iff_of_equiv eO eI M _).mp (realizableAtMost_linearComplexity M)
-  refine (linearComplexity_le_iff_realizable _ _).mpr
-    ((realizableAtMost_iff_of_equiv eO eI _ _).mpr ?_)
+  obtain ⟨c, hfan, hcomp, hmult⟩ := (linearComplexity_le_iff_of_equiv eO eI M _).mp le_rfl
+  refine (linearComplexity_le_iff_of_equiv eO eI _ _).mpr ?_
   let pre := scaledOptionWiring (fun i : Fin (Fintype.card I) => some (a (eI.symm i), i))
   let post := scaledOptionWiring (fun o : Fin (Fintype.card O) => some (b (eO.symm o), o))
   refine ⟨post.comp (c.comp pre),
@@ -884,10 +846,8 @@ private theorem Program.affineCoeff_mapOp {g : ℕ}
     obtain ⟨⟨k, a, b⟩, wires⟩ := line
     refine Wire.lastCases ?_ (fun w' => ?_) w
     · simp only [Program.mapOp_gate, affineCoeff, Fin.lastCases_last, Line.mapOp_op,
-        Line.mapOp_wires, affineMapHom, Signature.Hom.toFun_eq_coe, map_sum, map_mul]
-      refine Finset.sum_congr rfl fun t _ => ?_
-      change φ (a t) * (p.mapOp (affineMapHom φ)).affineCoeff (wires t) j = _
-      rw [ih (wires t)]
+        Line.mapOp_wires, map_sum, map_mul, ih]
+      rfl
     · rw [Program.mapOp_gate, Program.affineCoeff_castSucc, Program.affineCoeff_castSucc]
       exact ih w'
 
@@ -903,11 +863,8 @@ private theorem Program.affineConst_mapOp {g : ℕ}
     obtain ⟨⟨k, a, b⟩, wires⟩ := line
     refine Wire.lastCases ?_ (fun w' => ?_) w
     · simp only [Program.mapOp_gate, affineConst, Fin.lastCases_last, Line.mapOp_op,
-        Line.mapOp_wires, affineMapHom, Signature.Hom.toFun_eq_coe, map_add, map_sum, map_mul]
-      congr 1
-      refine Finset.sum_congr rfl fun t _ => ?_
-      change φ (a t) * (p.mapOp (affineMapHom φ)).affineConst (wires t) = _
-      rw [ih (wires t)]
+        Line.mapOp_wires, map_add, map_sum, map_mul, ih]
+      rfl
     · rw [Program.mapOp_gate, Program.affineConst_castSucc, Program.affineConst_castSucc]
       exact ih w'
 
@@ -916,19 +873,15 @@ private theorem affineConst_output_eq {m : ℕ} (c : Circuit (affineSignature R)
     (hcomp : c.Computes (affineInterpretation R) (fun x => M *ᵥ x)) (o : Fin m) :
     c.program.affineConst (c.outputs o) = 0 := by
   have h0 := congrFun (hcomp 0) o
-  change c.program.trace (affineInterpretation R) 0 (c.outputs o) = _ at h0
-  rw [c.program.trace_eq_affine] at h0
-  simpa [Matrix.mulVec_zero] using h0
+  simpa [Circuit.eval, Program.trace_eq_affine, Matrix.mulVec_zero] using h0
 
 private theorem affineCoeff_output_eq {m : ℕ} (c : Circuit (affineSignature R) n m)
     (M : Matrix (Fin m) (Fin n) R)
     (hcomp : c.Computes (affineInterpretation R) (fun x => M *ᵥ x)) (o : Fin m) (j : Fin n) :
     c.program.affineCoeff (c.outputs o) j = M o j := by
-  have hconst := affineConst_output_eq c M hcomp o
   have hj := congrFun (hcomp (Pi.single j 1)) o
-  change c.program.trace (affineInterpretation R) (Pi.single j 1) (c.outputs o) = _ at hj
-  rw [c.program.trace_eq_affine, hconst, add_zero] at hj
-  simpa [Matrix.mulVec_single_one, Pi.single_apply, mul_ite] using hj
+  simpa [Circuit.eval, Program.trace_eq_affine, affineConst_output_eq c M hcomp o,
+    Matrix.mulVec_single_one, Pi.single_apply, mul_ite] using hj
 
 /-- Applying a semiring homomorphism entrywise to a matrix does not increase `linearComplexity`. -/
 theorem linearComplexity_map_le {O I : Type*} [Fintype O] [Fintype I]
@@ -936,18 +889,15 @@ theorem linearComplexity_map_le {O I : Type*} [Fintype O] [Fintype I]
     linearComplexity (M.map φ) ≤ linearComplexity M := by
   let eO := Fintype.equivFin O
   let eI := Fintype.equivFin I
-  obtain ⟨c, hfan, hcomp, hmult⟩ :=
-    (realizableAtMost_iff_of_equiv eO eI M _).mp (realizableAtMost_linearComplexity M)
-  refine (linearComplexity_le_iff_realizable _ _).mpr
-    ((realizableAtMost_iff_of_equiv eO eI _ _).mpr ?_)
-  refine ⟨c.mapOp (affineMapHom φ), (Circuit.fanInAtMost_mapOp (c := c) 2).mpr hfan,
-    fun y => funext fun o => ?_, by rwa [multiarySize_mapOp]⟩
-  have hconst := affineConst_output_eq c (Matrix.reindex eO eI M) hcomp o
-  have hcoeff (j) := affineCoeff_output_eq c (Matrix.reindex eO eI M) hcomp o j
-  change (c.program.mapOp (affineMapHom φ)).trace (affineInterpretation S) y (c.outputs o) = _
-  rw [Program.trace_eq_affine, Program.affineConst_mapOp, hconst, map_zero, add_zero]
-  simp only [Program.affineCoeff_mapOp, hcoeff, Matrix.mulVec, dotProduct, Matrix.reindex_apply,
-    Matrix.submatrix_apply, Matrix.map_apply]
+  obtain ⟨c, hfan, hcomp, hmult⟩ := (linearComplexity_le_iff_of_equiv eO eI M _).mp le_rfl
+  refine (linearComplexity_le_iff_of_equiv eO eI _ _).mpr
+    ⟨c.mapOp (affineMapHom φ), (Circuit.fanInAtMost_mapOp (c := c) 2).mpr hfan,
+      fun y => funext fun o => ?_, by rwa [multiarySize_mapOp]⟩
+  exact (Program.trace_eq_affine (c.program.mapOp (affineMapHom φ)) y (c.outputs o)).trans <| by
+    simp only [Program.affineConst_mapOp, Program.affineCoeff_mapOp,
+      affineConst_output_eq c _ hcomp o, affineCoeff_output_eq c _ hcomp o,
+      map_zero, add_zero, Matrix.mulVec, dotProduct, Matrix.reindex_apply,
+      Matrix.submatrix_apply, Matrix.map_apply]
 
 end BaseChange
 
@@ -1056,8 +1006,7 @@ theorem rank_le_linearComplexity_of_two_nonzeros {K O I : Type*} [Field K]
   classical
   let eO := Fintype.equivFin O
   let eI := Fintype.equivFin I
-  obtain ⟨c, _, hcomp, hmult⟩ :=
-    (realizableAtMost_iff_of_equiv eO eI M _).mp (realizableAtMost_linearComplexity M)
+  obtain ⟨c, _, hcomp, hmult⟩ := (linearComplexity_le_iff_of_equiv eO eI M _).mp le_rfl
   let M' := Matrix.reindex eO eI M
   have hrow (o : Fin (Fintype.card O)) :
       ∃ a : K, ∃ k : {k : Fin c.size // k ∈ c.program.multiaryGates},
@@ -1065,38 +1014,24 @@ theorem rank_le_linearComplexity_of_two_nonzeros {K O I : Type*} [Field K]
     obtain ⟨i₁, i₂, hne, h1, h2'⟩ := h2 (eO.symm o)
     have h1' : M' o (eI i₁) ≠ 0 := by simpa [M', Matrix.reindex_apply] using h1
     have h2'' : M' o (eI i₂) ≠ 0 := by simpa [M', Matrix.reindex_apply] using h2'
-    have hne' : eI i₁ ≠ eI i₂ := fun h => hne (eI.injective h)
-    have hcoef (j) : M' o j = c.program.affineCoeff (c.outputs o) j :=
-      (affineCoeff_output_eq c M' hcomp o j).symm
+    have hcoef (j) :=
+      (affineCoeff_output_eq c M' hcomp o j).symm.trans
+        (c.program.affineCoeff_eq_wireRef (c.outputs o) j)
     cases hr : c.program.wireRef (c.outputs o) with
-    | none =>
-      exfalso
-      have := c.program.affineCoeff_eq_wireRef (c.outputs o) (eI i₁)
-      rw [hr, ← hcoef] at this
-      exact h1' this
+    | none => exact absurd (by simpa [hr] using hcoef (eI i₁)) h1'
     | some s =>
       cases s with
       | inl ai =>
         rcases ai with ⟨a, i⟩
-        exfalso
-        have e1 := c.program.affineCoeff_eq_wireRef (c.outputs o) (eI i₁)
-        have e2 := c.program.affineCoeff_eq_wireRef (c.outputs o) (eI i₂)
-        rw [hr, ← hcoef] at e1 e2
-        dsimp only at e1 e2
-        have eq1 : eI i₁ = i := by
-          by_contra h
-          rw [ite_eq_right h] at e1
-          exact h1' e1
-        have eq2 : eI i₂ = i := by
-          by_contra h
-          rw [ite_eq_right h] at e2
-          exact h2'' e2
-        exact hne' (eq1.trans eq2.symm)
+        have e1 := hcoef (eI i₁)
+        have e2 := hcoef (eI i₂)
+        simp only [hr] at e1 e2
+        have eq1 : eI i₁ = i := by_contra fun h => h1' (by simpa [h] using e1)
+        have eq2 : eI i₂ = i := by_contra fun h => h2'' (by simpa [h] using e2)
+        exact absurd (eI.injective (eq1.trans eq2.symm)) hne
       | inr ak =>
         rcases ak with ⟨a, k⟩
-        refine ⟨a, k, fun j => ?_⟩
-        have ej := c.program.affineCoeff_eq_wireRef (c.outputs o) j
-        rwa [hr, ← hcoef] at ej
+        exact ⟨a, k, fun j => by simpa [hr] using hcoef j⟩
   choose a k hk using hrow
   let B : Matrix (Fin (Fintype.card O)) {k : Fin c.size // k ∈ c.program.multiaryGates} K :=
     Matrix.of fun o l => if l = k o then a o else 0
@@ -1313,12 +1248,7 @@ private theorem stepState_fanIn {g : ℕ} (p : Program (affineSignature R) n g)
     obtain ⟨S10, S20, hc0, hC0, hA0⟩ := wireRef_support_le_one p (p.wireRef (line.wires i0))
     obtain ⟨S11, S21, hc1, hC1, hA1⟩ := wireRef_support_le_one p (p.wireRef (line.wires i1))
     refine ⟨(S10 ∪ S11).map (liftMultiary p line), S20 ∪ S21, ?_, fun b hb => ?_, fun j hj => ?_⟩
-    · rw [Finset.card_map]
-      calc (S10 ∪ S11).card + (S20 ∪ S21).card
-          ≤ (S10.card + S11.card) + (S20.card + S21.card) :=
-            Nat.add_le_add (Finset.card_union_le _ _) (Finset.card_union_le _ _)
-        _ = (S10.card + S20.card) + (S11.card + S21.card) := Nat.add_add_add_comm ..
-        _ ≤ 1 + 1 := Nat.add_le_add hc0 hc1
+    · finset_card
     · simp only [stepStateC, Matrix.of_apply, ha, ↓reduceDIte, h2]
       split_ifs with hbl
       · rfl
@@ -1372,9 +1302,11 @@ private theorem stepState_eq {g : ℕ} (p : Program (affineSignature R) n g)
         line.op.coeffs i1 * p.affineCoeff (line.wires i1) j := by
       simp only [Program.affineCoeff, Fin.lastCases_last]
       have heqF : (Finset.univ : Finset (Fin line.op.arity)) = {i0, i1} := by
-        ext t; simp only [Finset.mem_univ, Finset.mem_insert, Finset.mem_singleton, true_iff,
-          Fin.ext_iff, i0, i1]; omega
-      rw [heqF, Finset.sum_pair (by intro h; simp [i0, i1] at h)]
+        ext t
+        simp only [Finset.mem_univ, Finset.mem_insert, Finset.mem_singleton, true_iff,
+          Fin.ext_iff, i0, i1]
+        omega
+      rw [heqF, Finset.sum_pair (show i0 ≠ i1 from fun h => by simp [i0, i1] at h)]
     rw [hgate, ← wireRef_sum_eq p (line.wires i0) j, ← wireRef_sum_eq p (line.wires i1) j,
       mul_add, mul_add]
     dsimp only [i0, i1]
@@ -1390,9 +1322,8 @@ private theorem stepState_eq {g : ℕ} (p : Program (affineSignature R) n g)
     rw [hsum]
     simp only [stepStateA, Matrix.of_apply, ha, ↓reduceDIte]
     have hcast :
-        (.gate a.val : Wire n (g + 1)) = (.gate (prevMultiary a ha).val : Wire n g).castSucc := by
-      change Wire.gate a.val = Wire.gate (a.val.castPred ha).castSucc
-      rw [Fin.castSucc_castPred]
+        (.gate a.val : Wire n (g + 1)) = (.gate (prevMultiary a ha).val : Wire n g).castSucc :=
+      congrArg Wire.gate (Fin.castSucc_castPred a.val ha).symm
     rw [hcast, Program.affineCoeff_castSucc]
     exact heq (prevMultiary a ha) j
 

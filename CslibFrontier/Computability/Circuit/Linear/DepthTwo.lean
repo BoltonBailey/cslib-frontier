@@ -12,14 +12,6 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.InformationTheory.Hamming
 public import Mathlib.LinearAlgebra.Matrix.Kronecker
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Analysis.SpecialFunctions.Log.Basic
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Fintype.Pi
-import Mathlib.Order.ConditionallyCompleteLattice.Basic
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
-import Mathlib.Topology.Order.Compact
 
 /-!
 # Depth-2 Linear Circuits, Combinators, and Disjointness Degree Polynomials
@@ -113,19 +105,13 @@ theorem disjointnessPow_succ_eq_kronecker {R : Type*} [Semiring R] (n : ℕ) :
   ext x y
   simp only [disjointnessPow_apply, Matrix.reindex_apply, Matrix.submatrix_apply,
     Matrix.kroneckerMap_apply, disjointnessMatrix_apply, Fin.consEquiv_symm_apply]
-  change (if ∀ i : Fin (n + 1), !(x i && y i) then (1 : R) else 0) =
-    (if x 0 && y 0 then (0 : R) else 1) *
-      (if ∀ i : Fin n, !(x i.succ && y i.succ) then 1 else 0)
-  have hiff : (∀ i : Fin (n + 1), (!(x i && y i)) = true) ↔
-      (x 0 && y 0) ≠ true ∧ ∀ i : Fin n, (!(x i.succ && y i.succ)) = true := by
-    constructor
-    · intro h
-      refine ⟨fun h0 ↦ ?_, fun i ↦ h i.succ⟩
-      have := h 0; rw [h0] at this; cases this
-    · rintro ⟨h0, hrest⟩
-      refine Fin.cases ?_ hrest
-      cases hx : x 0 <;> cases hy : y 0 <;> simp_all
-  split_ifs <;> simp_all
+  dsimp only [Fin.tail]
+  cases h0 : x 0 && y 0
+  · simp only [Bool.false_eq_true, ↓reduceIte, one_mul]
+    refine if_congr ⟨fun h i ↦ h i.succ, fun h ↦ Fin.cases ?_ h⟩ rfl rfl
+    simp [h0]
+  · simp only [↓reduceIte, zero_mul]
+    exact ite_eq_right fun h ↦ by simpa [h0] using h 0
 
 /-- Splitting equivalence `(Fin (n₁ + n₂) → Bool) ≃ (Fin n₁ → Bool) × (Fin n₂ → Bool)`. -/
 def splitFinBool (n₁ n₂ : ℕ) :
@@ -149,24 +135,9 @@ theorem disjointnessPow_add_eq_kronecker {R : Type*} [Semiring R] (n₁ n₂ : �
         (disjointnessPow R n₁ ⊗ₖ disjointnessPow R n₂) := by
   ext x y
   simp only [disjointnessPow_apply, Matrix.reindex_apply, Matrix.submatrix_apply,
-    Matrix.kroneckerMap_apply, Equiv.symm_symm]
-  have hiff : (∀ k : Fin (n₁ + n₂), !(x k && y k)) ↔
-      (∀ i : Fin n₁, !((splitFinBool n₁ n₂ x).1 i && (splitFinBool n₁ n₂ y).1 i)) ∧
-      (∀ j : Fin n₂, !((splitFinBool n₁ n₂ x).2 j && (splitFinBool n₁ n₂ y).2 j)) := by
-    constructor
-    · intro h
-      exact ⟨fun i ↦ by simpa using h (Fin.castAdd n₂ i),
-             fun j ↦ by simpa using h (Fin.natAdd n₁ j)⟩
-    · rintro ⟨h1, h2⟩ k
-      refine Fin.addCases (fun i ↦ ?_) (fun j ↦ ?_) k
-      · simpa using h1 i
-      · simpa using h2 j
-  have hite : ∀ (p q : Prop) [Decidable p] [Decidable q],
-      (if p ∧ q then (1 : R) else 0) = (if p then 1 else 0) * (if q then 1 else 0) := by
-    intro p q _ _
-    by_cases hp : p <;> by_cases hq : q <;> simp [hp, hq]
-  rw [if_congr hiff rfl rfl]
-  exact hite _ _
+    Matrix.kroneckerMap_apply, Equiv.symm_symm, splitFinBool_apply_fst, splitFinBool_apply_snd,
+    Fin.forall_fin_add]
+  split_ifs <;> simp_all
 
 /-- Hamming weight of a binary vector `x : Fin n → Bool` via Mathlib's `hammingDist`. -/
 private abbrev hammingWeight {n : ℕ} (x : Fin n → Bool) : ℕ :=
@@ -182,44 +153,8 @@ private theorem hammingWeight_le {n : ℕ} (x : Fin n → Bool) : hammingWeight 
 private theorem hammingWeight_splitFinBool {n₁ n₂ : ℕ} (x : Fin (n₁ + n₂) → Bool) :
     hammingWeight x =
       hammingWeight (splitFinBool n₁ n₂ x).1 + hammingWeight (splitFinBool n₁ n₂ x).2 := by
-  simp only [hammingWeight_eq_card_filter]
-  have h1 : (Finset.univ.filter fun i : Fin (n₁ + n₂) ↦ x i = true).card =
-      (Finset.univ.filter fun i : Fin n₁ ⊕ Fin n₂ ↦ x (finSumFinEquiv i) = true).card := by
-    refine Finset.card_bij (fun i _ ↦ finSumFinEquiv.symm i) (fun i hi ↦ ?_)
-      (fun _ _ _ _ h ↦ finSumFinEquiv.symm.injective h) ?_
-    · rw [Finset.mem_filter] at hi ⊢
-      exact ⟨Finset.mem_univ _, by simpa using hi.2⟩
-    · intro j hj
-      rw [Finset.mem_filter] at hj
-      refine ⟨finSumFinEquiv j, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hj.2⟩,
-        finSumFinEquiv.symm_apply_apply j⟩
-  rw [h1]
-  have hsum : (Finset.univ.filter fun i : Fin n₁ ⊕ Fin n₂ ↦ x (finSumFinEquiv i) = true) =
-      (Finset.univ.filter fun i : Fin n₁ ↦ (splitFinBool n₁ n₂ x).1 i = true).map
-        ⟨Sum.inl, Sum.inl_injective⟩ ∪
-      (Finset.univ.filter fun j : Fin n₂ ↦ (splitFinBool n₁ n₂ x).2 j = true).map
-        ⟨Sum.inr, Sum.inr_injective⟩ := by
-    ext s
-    rw [Finset.mem_filter, Finset.mem_union, Finset.mem_map, Finset.mem_map]
-    cases s with
-    | inl i =>
-      simp only [Finset.mem_univ, true_and, Function.Embedding.coeFn_mk, Sum.inl.injEq,
-        reduceCtorEq, and_false, exists_false, or_false, exists_eq_right, Finset.mem_filter,
-        splitFinBool_apply_fst]
-      rfl
-    | inr j =>
-      simp only [Finset.mem_univ, true_and, Function.Embedding.coeFn_mk, Sum.inr.injEq,
-        reduceCtorEq, and_false, exists_false, false_or, exists_eq_right, Finset.mem_filter,
-        splitFinBool_apply_snd]
-      rfl
-  rw [hsum, Finset.card_union_of_disjoint]
-  · simp
-  · rw [Finset.disjoint_left]
-    intro a ha hb
-    simp only [Finset.mem_map, Function.Embedding.coeFn_mk] at ha hb
-    rcases ha with ⟨i, _, rfl⟩
-    rcases hb with ⟨j, _, h⟩
-    exact Sum.inl_ne_inr h.symm
+  simp only [hammingWeight_eq_card_filter, Finset.card_filter, splitFinBool_apply_fst,
+    splitFinBool_apply_snd, Fin.sum_univ_add]
 
 theorem sum_bernoulli_weight (n : ℕ) (p : ℝ) :
     ∑ x : Fin n → Bool,
@@ -231,49 +166,11 @@ theorem sum_bernoulli_weight (n : ℕ) (p : ℝ) :
   | succ n ih =>
     let e := Fin.consEquiv (fun _ : Fin (n + 1) ↦ Bool)
     rw [← Equiv.sum_comp e, Fintype.sum_prod_type]
-    have hw : ∀ (b : Bool) (y : Fin n → Bool),
+    have hw (b : Bool) (y : Fin n → Bool) :
         hammingDist (e (b, y)) (fun _ ↦ false) =
           (if b = true then 1 else 0) + hammingDist y (fun _ ↦ false) := by
-      intro b y
-      simp only [hammingWeight_eq_card_filter]
-      have hcard : (Finset.univ.filter fun i : Fin (n + 1) ↦ e (b, y) i = true).card =
-          (Finset.univ.filter fun i : Fin (n + 1) ↦ i = 0 ∧ b = true).card +
-          (Finset.univ.filter fun i : Fin (n + 1) ↦ i ≠ 0 ∧ e (b, y) i = true).card := by
-        rw [← Finset.card_union_of_disjoint]
-        · congr 1
-          ext i
-          rw [Finset.mem_union, Finset.mem_filter, Finset.mem_filter, Finset.mem_filter]
-          by_cases hi : i = 0
-          · subst hi
-            simp [e]
-          · simp [hi]
-        · rw [Finset.disjoint_left]
-          intro a ha hb
-          rw [Finset.mem_filter] at ha hb
-          exact hb.2.1 ha.2.1
-      rw [hcard]
-      congr 1
-      · by_cases hb : b = true
-        · subst hb
-          have hset : (Finset.univ.filter fun i : Fin (n + 1) ↦ i = 0 ∧ true = true) = {0} := by
-            ext i; rw [Finset.mem_filter, Finset.mem_singleton]; simp
-          rw [hset, Finset.card_singleton]; simp
-        · have hset : (Finset.univ.filter fun i : Fin (n + 1) ↦ i = 0 ∧ b = true) = ∅ := by
-            ext i; rw [Finset.mem_filter]; simp [hb]
-          rw [hset, Finset.card_empty]; simp [hb]
-      · refine Finset.card_bij (fun i hi ↦ i.pred (Finset.mem_filter.mp hi).2.1)
-          (fun i hi ↦ ?_) (fun i₁ hi₁ i₂ hi₂ h ↦ ?_) (fun j hj ↦ ?_)
-        · rw [Finset.mem_filter] at hi ⊢
-          have hsucc : (i.pred hi.2.1).succ = i := Fin.succ_pred i hi.2.1
-          have heval : e (b, y) (i.pred hi.2.1).succ = y (i.pred hi.2.1) := rfl
-          rw [hsucc] at heval
-          exact ⟨Finset.mem_univ _, heval ▸ hi.2.2⟩
-        · have h1 := (Finset.mem_filter.mp hi₁).2.1
-          have h2 := (Finset.mem_filter.mp hi₂).2.1
-          rw [← Fin.succ_pred i₁ h1, ← Fin.succ_pred i₂ h2, h]
-        · rw [Finset.mem_filter] at hj
-          refine ⟨j.succ, Finset.mem_filter.mpr ⟨Finset.mem_univ _, Fin.succ_ne_zero j, hj.2⟩,
-            Fin.pred_succ j⟩
+      simp only [hammingWeight_eq_card_filter, Finset.card_filter, Fin.sum_univ_succ, e,
+        Fin.consEquiv_apply, Fin.cons_zero, Fin.cons_succ]
     simp only [Fintype.sum_bool, hw, ite_true, Bool.false_eq_true, ite_false, zero_add]
     have htrue : ∑ y : Fin n → Bool,
         p ^ (1 + hammingWeight y) * (1 - p) ^ (n + 1 - (1 + hammingWeight y)) =
@@ -282,8 +179,8 @@ theorem sum_bernoulli_weight (n : ℕ) (p : ℝ) :
     have hfalse : ∑ y : Fin n → Bool,
         p ^ hammingWeight y * (1 - p) ^ (n + 1 - hammingWeight y) =
         (1 - p) * ∑ y : Fin n → Bool, p ^ hammingWeight y * (1 - p) ^ (n - hammingWeight y) := by
-      have hsub (y : Fin n → Bool) : n + 1 - hammingWeight y = (n - hammingWeight y) + 1 := by
-        have := hammingWeight_le y; omega
+      have hsub (y : Fin n → Bool) : n + 1 - hammingWeight y = (n - hammingWeight y) + 1 :=
+        Nat.succ_sub (hammingWeight_le y)
       sum_ring [hsub, pow_succ]
     rw [htrue, hfalse, ih]
     ring
@@ -451,24 +348,14 @@ theorem evalMatrix_add {R α β : Type*} [Semiring R]
     (C₁ C₂ : Depth2LinearCircuit R α β) :
     (C₁.add C₂).evalMatrix = C₁.evalMatrix + C₂.evalMatrix := by
   ext i j
-  simp only [evalMatrix_apply, Matrix.add_apply, add]
-  rw [Fin.sum_univ_add]
-  congr 1
-  · refine Finset.sum_congr rfl fun k _ ↦ ?_
-    simp
-  · refine Finset.sum_congr rfl fun k _ ↦ ?_
-    simp
+  simp [evalMatrix_apply, add, Fin.sum_univ_add]
 
 theorem leftDegree_add {R α β : Type*} [Zero R] [DecidableEq R]
     (C₁ C₂ : Depth2LinearCircuit R α β) (i : α) :
     (C₁.add C₂).leftDegree i = C₁.leftDegree i + C₂.leftDegree i := by
-  unfold leftDegree
-  simp only [Finset.card_filter]
-  change ∑ k : Fin (C₁.mid + C₂.mid),
-      (if Fin.addCases (motive := fun _ ↦ R)
-        (fun k₁ ↦ C₁.left k₁ i) (fun k₂ ↦ C₂.left k₂ i) k ≠ (0 : R) then 1 else 0) = _
-  rw [Fin.sum_univ_add]
-  simp only [Fin.addCases_left, Fin.addCases_right]
+  rw [add]
+  simp only [leftDegree, Finset.card_filter, Fin.sum_univ_add, Fin.addCases_left,
+    Fin.addCases_right]
 
 theorem rightDegree_add {R α β : Type*} [Zero R] [DecidableEq R]
     (C₁ C₂ : Depth2LinearCircuit R α β) (j : β) :
@@ -509,14 +396,16 @@ theorem evalMatrix_zero {R α β : Type*} [Semiring R] :
 @[simp]
 theorem leftDegree_zero {R α β : Type*} [Zero R] [DecidableEq R] (i : α) :
     (zero R α β).leftDegree i = 0 := by
-  unfold leftDegree zero
-  exact Finset.card_eq_zero.mpr (Finset.filter_eq_empty_iff.mpr fun k _ ↦ k.elim0)
+  simp only [leftDegree, Finset.card_filter]
+  dsimp only [zero]
+  simp
 
 @[simp]
 theorem rightDegree_zero {R α β : Type*} [Zero R] [DecidableEq R] (j : β) :
     (zero R α β).rightDegree j = 0 := by
-  unfold rightDegree zero
-  exact Finset.card_eq_zero.mpr (Finset.filter_eq_empty_iff.mpr fun k _ ↦ k.elim0)
+  simp only [rightDegree, Finset.card_filter]
+  dsimp only [zero]
+  simp
 
 theorem isZeroOne_zero {R α β : Type*} [Zero R] [One R] : (zero R α β).IsZeroOne :=
   ⟨fun k ↦ k.elim0, fun k ↦ k.elim0⟩
@@ -572,19 +461,14 @@ theorem leftDegree_kronecker {R α₁ β₁ α₂ β₂ : Type*} [Semiring R] [N
     [DecidableEq R] (C₁ : Depth2LinearCircuit R α₁ β₁) (C₂ : Depth2LinearCircuit R α₂ β₂)
     (i₁ : α₁) (i₂ : α₂) :
     (C₁.kronecker C₂).leftDegree (i₁, i₂) = C₁.leftDegree i₁ * C₂.leftDegree i₂ := by
-  unfold leftDegree
-  simp only [Finset.card_filter]
-  change ∑ k : Fin (C₁.mid * C₂.mid),
-      (if C₁.left (finProdFinEquiv.symm k).1 i₁ * C₂.left (finProdFinEquiv.symm k).2 i₂ ≠ 0
-        then 1 else 0) = _
-  rw [← Equiv.sum_comp finProdFinEquiv]
-  simp only [Equiv.symm_apply_apply]
-  rw [Fintype.sum_prod_type, Finset.sum_mul]
+  rw [kronecker]
+  simp only [leftDegree, Finset.card_filter]
+  rw [← Equiv.sum_comp finProdFinEquiv, Fintype.sum_prod_type, Finset.sum_mul]
   refine Finset.sum_congr rfl fun k₁ _ ↦ ?_
   rw [Finset.mul_sum]
   refine Finset.sum_congr rfl fun k₂ _ ↦ ?_
-  by_cases h1 : C₁.left k₁ i₁ = 0 <;> by_cases h2 : C₂.left k₂ i₂ = 0 <;>
-    simp [h1, h2, mul_eq_zero]
+  simp only [Equiv.symm_apply_apply, mul_ne_zero_iff]
+  split_ifs <;> simp_all
 
 theorem rightDegree_kronecker {R α₁ β₁ α₂ β₂ : Type*} [Semiring R] [NoZeroDivisors R]
     [DecidableEq R] (C₁ : Depth2LinearCircuit R α₁ β₁) (C₂ : Depth2LinearCircuit R α₂ β₂)
@@ -693,23 +577,15 @@ theorem leftDegree_restrict {R α β : Type*} [Zero R] [DecidableEq R]
     [DecidableEq α] [DecidableEq β]
     (C : Depth2LinearCircuit R α β) (S_L : Finset α) (S_R : Finset β) (i : α) :
     (C.restrict S_L S_R).leftDegree i = if i ∈ S_L then C.leftDegree i else 0 := by
-  by_cases hi : i ∈ S_L
-  · simp only [hi, ite_true, restrict, leftDegree]
-    congr 1
-  · simp only [hi, ite_false]
-    unfold leftDegree restrict
-    exact Finset.card_eq_zero.mpr (Finset.filter_eq_empty_iff.mpr fun _ _ ↦ by simp [hi])
+  rw [restrict]
+  by_cases hi : i ∈ S_L <;> simp [leftDegree, hi]
 
 theorem rightDegree_restrict {R α β : Type*} [Zero R] [DecidableEq R]
     [DecidableEq α] [DecidableEq β]
     (C : Depth2LinearCircuit R α β) (S_L : Finset α) (S_R : Finset β) (j : β) :
     (C.restrict S_L S_R).rightDegree j = if j ∈ S_R then C.rightDegree j else 0 := by
-  by_cases hj : j ∈ S_R
-  · simp only [hj, ite_true, restrict, rightDegree]
-    congr 1
-  · simp only [hj, ite_false]
-    unfold rightDegree restrict
-    exact Finset.card_eq_zero.mpr (Finset.filter_eq_empty_iff.mpr fun _ _ ↦ by simp [hj])
+  rw [restrict]
+  by_cases hj : j ∈ S_R <;> simp [rightDegree, hj]
 
 end Depth2LinearCircuit
 
@@ -831,13 +707,10 @@ theorem sizeExponent_attained {n : ℕ}
       (fun p ↦ max (leftDegreePoly C p) (rightDegreePoly C p) + binEntropyBits p)
       (Set.Icc (0 : ℝ) 1) := by
     fun_prop
-  have hne : (Set.Icc (0 : ℝ) 1).Nonempty := ⟨0, by norm_num⟩
-  obtain ⟨p, hp, hmax⟩ := isCompact_Icc.exists_isMaxOn hne hcont
-  refine ⟨p, hp, le_antisymm ?_ ?_⟩
-  · exact le_csSup (isCompact_Icc.image_of_continuousOn hcont).bddAbove ⟨p, hp, rfl⟩
-  · refine csSup_le (hne.image _) ?_
-    rintro _ ⟨q, hq, rfl⟩
-    exact hmax hq
+  obtain ⟨p, hp, hmax⟩ := isCompact_Icc.exists_isMaxOn ⟨0, by norm_num⟩ hcont
+  exact ⟨p, hp, le_antisymm
+    (le_csSup (isCompact_Icc.image_of_continuousOn hcont).bddAbove ⟨p, hp, rfl⟩)
+    (csSup_le (Set.Nonempty.image _ ⟨0, by norm_num⟩) fun _ ⟨q, hq, hEq⟩ ↦ hEq ▸ hmax hq)⟩
 
 theorem sizeExponent_le {n : ℕ}
     (C : Depth2LinearCircuit ℤ (Fin n → Bool) (Fin n → Bool)) {B : ℝ}

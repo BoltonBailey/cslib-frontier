@@ -73,7 +73,7 @@ theorem price_div_log_two {K X : Type*} [Field K] [PseudoMetricSpace X] [Decidab
     (z : I → X) (t : PartyTensor K I) :
     S.toPricedSpace.price z t / Real.log 2 =
       S.delta (univ.image z) * Real.logb 2 (S.point z t) := by
-  change (S.delta (univ.image z) * Real.log (S.point z t)) / Real.log 2 = _
+  dsimp only [PricedSpace.price, SpectralSpace.toPricedSpace]
   rw [Real.logb, mul_div_assoc]
 
 /-- Half-perimeter formula for the 3-point image of `![x, a, b]` in `Plane`. -/
@@ -145,6 +145,14 @@ instance listLegDecidableEq (R C : Type) [DecidableEq R] [DecidableEq C] :
     (φ : SpectralPoint K (Fin 3)) (U : Matrix R C K) : ℝ :=
   φ (listTensor U)
 
+private theorem forall_listIndex {K : Type*} [Zero K] {R C : Type} [Fintype R] [Fintype C]
+    [DecidableEq R] [DecidableEq C] {U : Matrix R C K}
+    {P : (∀ p, (listTensor U).Index p) → Prop}
+    (h : ∀ (r : R) (c₁ c₂ : C), P (fin3Tuple (F := listLeg R C) r c₁ c₂)) :
+    ∀ z, P z := fun z =>
+  (funext fun i => by fin_cases i <;> rfl :
+    z = fin3Tuple (F := listLeg R C) (z 0) (z 1) (z 2)) ▸ h (z 0) (z 1) (z 2)
+
 /-- A list tensor has a nonzero entry if and only if the underlying matrix is nonzero. -/
 theorem exists_listTensor_entry_ne_zero_iff {K : Type*} [Zero K] {R C : Type}
     [Fintype R] [Fintype C] [DecidableEq R] [DecidableEq C] {U : Matrix R C K} :
@@ -177,27 +185,17 @@ theorem listValue_zero {K : Type*} [CommSemiring K] {R C : Type}
 /-- The list tensor of a sum restricts from the block direct sum of the summands. -/
 private theorem listTensor_add_le {K : Type*} [CommSemiring K] {R C : Type}
     [Fintype R] [Fintype C] [DecidableEq R] [DecidableEq C] (U V : Matrix R C K) :
-    listTensor (U + V) ≤ (listTensor U).directSum (listTensor V) := by
-  refine le_directSum_iff_exists_add.mpr ⟨(listTensor U).entry, (listTensor V).entry, ?_, ?_, ?_⟩
-  · intro z
-    let z0 : R := z 0
-    let z1 : C := z 1
-    let z2 : C := z 2
-    change (if z1 = z2 then (U + V) z0 z1 else 0) =
-      (if z1 = z2 then U z0 z1 else 0) + (if z1 = z2 then V z0 z1 else 0)
-    by_cases h : z1 = z2 <;> simp [h]
-  · exact le_rfl
-  · exact le_rfl
+    listTensor (U + V) ≤ (listTensor U).directSum (listTensor V) :=
+  le_directSum_iff_exists_add.mpr ⟨(listTensor U).entry, (listTensor V).entry,
+    forall_listIndex fun r c₁ c₂ => by
+      by_cases h : c₁ = c₂ <;> simp [listTensor, fin3Tuple, h], le_rfl, le_rfl⟩
 
 /-- An additive spectral point is subadditive on list values. -/
 theorem listValue_add_le {K : Type*} [CommSemiring K] {R C : Type}
     [Fintype R] [Fintype C] [DecidableEq R] [DecidableEq C]
     {φ : SpectralPoint K (Fin 3)} (hadd : φ.IsAdditive) (U V : Matrix R C K) :
-    listValue φ (U + V) ≤ listValue φ U + listValue φ V := by
-  calc listValue φ (U + V)
-      ≤ φ ((listTensor U).directSum (listTensor V)) :=
-        φ.toUpperFunctional.monotone (listTensor_add_le U V)
-    _ = listValue φ U + listValue φ V := hadd _ _
+    listValue φ (U + V) ≤ listValue φ U + listValue φ V :=
+  (φ.toUpperFunctional.monotone (listTensor_add_le U V)).trans_eq (hadd _ _)
 
 /-- Finite-sum subadditivity of list values at an additive spectral point. -/
 theorem listValue_sum_le {K : Type*} [CommSemiring K] {R C : Type}
@@ -220,29 +218,15 @@ private theorem listTensor_restricts_supported {K : Type*} [CommSemiring K] {R C
   let e : Fin s.card ≃ s := (Fintype.equivFinOfCardEq (Fintype.card_coe s)).symm
   refine le_unit_iff.mpr ⟨fun k => fin3Tuple (F := fun p => (listTensor U).Index p → K)
     (fun (r : R) => U r (e k).val) (fun (c : C) => if c = (e k).val then 1 else 0)
-    (fun (c : C) => if c = (e k).val then 1 else 0), fun z => ?_⟩
-  let z0 : R := z 0
-  let z1 : C := z 1
-  let z2 : C := z 2
-  simp only [Fin.prod_univ_three]
-  change (if z1 = z2 then U z0 z1 else 0) =
-    ∑ k : Fin s.card, U z0 (e k).val * (if z1 = (e k).val then 1 else 0) *
-      (if z2 = (e k).val then 1 else 0)
-  have hsum : (∑ k : Fin s.card, U z0 (e k).val * (if z1 = (e k).val then 1 else 0) *
-      (if z2 = (e k).val then 1 else 0)) = if z1 = z2 then U z0 z1 else 0 := by
-    rw [Equiv.sum_comp e (fun c : s =>
-      U z0 c.val * (if z1 = c.val then 1 else 0) * (if z2 = c.val then 1 else 0))]
-    rw [Finset.sum_coe_sort s (fun c : C =>
-      U z0 c * (if z1 = c then 1 else 0) * (if z2 = c then 1 else 0))]
-    rw [Finset.sum_subset (Finset.subset_univ s) (fun c _ hc => by simp [hs z0 c hc])]
-    rw [Finset.sum_eq_single z1]
-    · by_cases h : z1 = z2
-      · rw [ite_eq_left h, ite_eq_left rfl, ite_eq_left h.symm, mul_one, mul_one]
-      · rw [ite_eq_right h, ite_eq_right (Ne.symm h), mul_zero]
-    · intro c _ hc
-      rw [ite_eq_right (Ne.symm hc), mul_zero, zero_mul]
-    · simp
-  exact hsum.symm
+    (fun (c : C) => if c = (e k).val then 1 else 0), forall_listIndex fun r c₁ c₂ => ?_⟩
+  simp only [listTensor, Fin.prod_univ_three, fin3Tuple]
+  symm
+  rw [Equiv.sum_comp e (fun c : s =>
+    U r c.val * (if c₁ = c.val then 1 else 0) * (if c₂ = c.val then 1 else 0)),
+    Finset.sum_coe_sort s (fun c : C =>
+      U r c * (if c₁ = c then 1 else 0) * (if c₂ = c then 1 else 0)),
+    Finset.sum_subset (Finset.subset_univ s) (fun c _ hc => by simp [hs r c hc])]
+  by_cases h : c₁ = c₂ <;> simp [mul_ite, h]
 
 /-- Sending the column index to all three legs bounds `listValue` by the number of columns. -/
 theorem listValue_le_columns {K : Type*} [CommSemiring K] {R C : Type}
@@ -251,13 +235,12 @@ theorem listValue_le_columns {K : Type*} [CommSemiring K] {R C : Type}
     (U : Matrix R C K) :
     listValue φ U ≤ Fintype.card C := by
   rcases isEmpty_or_nonempty C with hC | hC
-  · have hU : U = 0 := by ext _ c; exact isEmptyElim c
+  · have hU : U = 0 := Matrix.ext fun _ c => isEmptyElim c
     rw [hU, listValue_zero]
     exact Nat.cast_nonneg _
   · have hle := φ.toUpperFunctional.monotone (listTensor_restricts_supported U Finset.univ
       (fun _ _ hc => absurd (Finset.mem_univ _) hc))
-    rw [Finset.card_univ, hunit (Fintype.card C) Fintype.card_pos] at hle
-    exact hle
+    rwa [Finset.card_univ, hunit (Fintype.card C) Fintype.card_pos] at hle
 
 /-- Left multiplication acts locally on leg `0` of `listTensor`. -/
 private theorem listTensor_mul_le {K : Type*} [CommSemiring K] {R C D : Type}
@@ -265,7 +248,7 @@ private theorem listTensor_mul_le {K : Type*} [CommSemiring K] {R C D : Type}
     (Q : Matrix D R K) (U : Matrix R C K) :
     listTensor (Q * U) ≤ listTensor U := by
   let L : LocalMap K (listTensor U).Index (listTensor (Q * U)).Index :=
-    ⟨fun i => match i with
+    ⟨fun
       | 0 => Q
       | 1 => fun (a b : C) => if a = b then 1 else 0
       | 2 => fun (a b : C) => if a = b then 1 else 0⟩
@@ -274,39 +257,23 @@ private theorem listTensor_mul_le {K : Type*} [CommSemiring K] {R C D : Type}
     { toFun := fun p => fin3Tuple (F := listLeg R C) p.fst p.snd.fst p.snd.snd
       invFun := fun a => (a 0, a 1, a 2)
       left_inv := fun _ => rfl
-      right_inv := fun a => by funext i; fin_cases i <;> rfl }
-  rw [LocalMap.eval, ← Equiv.sum_comp eqv (fun a => (∏ p, L.matrix p (z p) (a p)) *
-    (listTensor U).entry a), Fintype.sum_prod_type]
-  simp only [Fintype.sum_prod_type]
-  let z0 : D := z 0
-  let z1 : C := z 1
-  let z2 : C := z 2
-  have hterm (r : R) (c₁ c₂ : C) :
-      (∏ p : Fin 3, L.matrix p (z p) (eqv (r, c₁, c₂) p)) *
-        (listTensor U).entry (eqv (r, c₁, c₂)) =
-      (Q z0 r * (if z1 = c₁ then (1 : K) else 0) * (if z2 = c₂ then 1 else 0)) *
-        (if c₁ = c₂ then U r c₁ else 0) := by
-    rw [Fin.prod_univ_three]; rfl
-  simp_rw [hterm]
-  have hinner (r : R) :
-      (∑ c₁ : C, ∑ c₂ : C,
-        (Q z0 r * (if z1 = c₁ then (1 : K) else 0) * (if z2 = c₂ then 1 else 0)) *
-          (if c₁ = c₂ then U r c₁ else 0)) =
-      if z1 = z2 then Q z0 r * U r z1 else 0 := by
-    rw [Finset.sum_eq_single z1]
-    · rw [Finset.sum_eq_single z2]
-      · simp only [↓reduceIte, mul_one]
-        by_cases h : z1 = z2 <;> simp [h]
-      · intro c₂ _ hc₂; simp [Ne.symm hc₂]
-      · simp
-    · intro c₁ _ hc₁; simp [Ne.symm hc₁]
-    · simp
-  simp_rw [hinner]
-  change (∑ r : R, if z1 = z2 then Q z0 r * U r z1 else 0) =
-    if z1 = z2 then (Q * U) z0 z1 else 0
-  by_cases h : z1 = z2
-  · simp [h, Matrix.mul_apply]
-  · simp [h]
+      right_inv := fun a => funext fun i => by fin_cases i <;> rfl }
+  rw [LocalMap.eval, ← Equiv.sum_comp eqv, Fintype.sum_prod_type]
+  let d : D := z 0
+  let c₁ : C := z 1
+  let c₂ : C := z 2
+  have hterm (r : R) (a₁ a₂ : C) :
+      (∏ p : Fin 3, L.matrix p (z p) (eqv (r, a₁, a₂) p)) *
+        (listTensor U).entry (eqv (r, a₁, a₂)) =
+      (Q d r * (if c₁ = a₁ then (1 : K) else 0) * (if c₂ = a₂ then 1 else 0)) *
+        (if a₁ = a₂ then U r a₁ else 0) := by
+    rw [Fin.prod_univ_three]
+    rfl
+  have hrhs : (listTensor (Q * U)).entry z = if c₁ = c₂ then (Q * U) d c₁ else 0 := rfl
+  simp_rw [Fintype.sum_prod_type, hterm, hrhs]
+  simp only [mul_ite, ite_mul, mul_one, mul_zero, zero_mul, Finset.sum_ite_eq,
+    Finset.mem_univ, ↓reduceIte]
+  by_cases h : c₁ = c₂ <;> simp [h, Matrix.mul_apply]
 
 /-- A left factor cannot increase `listValue`. -/
 theorem listValue_mul_le {K : Type*} [CommSemiring K] {R C D : Type}
@@ -321,47 +288,26 @@ theorem listValue_scale_le {K : Type*} [CommSemiring K] {R C : Type}
     (φ : SpectralPoint K (Fin 3)) (U : Matrix R C K) (a : R → K) (b : C → K) :
     listValue φ (Matrix.of fun r c => a r * U r c * b c) ≤ listValue φ U := by
   refine φ.toUpperFunctional.monotone (le_of_map
-    (fun i => match i with
-      | 0 => a
-      | 1 => b
-      | 2 => fun _ => 1)
-    (fun _ x => x) fun z => ?_)
-  let z0 : R := z 0
-  let z1 : C := z 1
-  let z2 : C := z 2
-  change (if z1 = z2 then a z0 * U z0 z1 * b z1 else 0) =
-    (∏ p : Fin 3, _) * (if z1 = z2 then U z0 z1 else 0)
-  rw [Fin.prod_univ_three]
-  change (if z1 = z2 then a z0 * U z0 z1 * b z1 else 0) =
-    (a z0 * b z1 * 1) * (if z1 = z2 then U z0 z1 else 0)
-  by_cases h : z1 = z2
-  · rw [ite_eq_left h, ite_eq_left h]; ring
-  · rw [ite_eq_right h, ite_eq_right h, mul_zero]
+    (fun | 0 => a | 1 => b | 2 => fun _ => 1) (fun _ x => x) (forall_listIndex fun r c₁ c₂ => ?_))
+  by_cases h : c₁ = c₂
+  · simp only [listTensor, fin3Tuple, Fin.prod_univ_three, Matrix.of_apply, h, ↓reduceIte]
+    ring
+  · simp [listTensor, fin3Tuple, Fin.prod_univ_three, h]
 
 /-- Reindexing rows and columns by bijections preserves `listValue`. -/
 theorem listValue_reindex {K : Type*} [CommSemiring K] {R C D E : Type}
     [Fintype R] [Fintype C] [Fintype D] [Fintype E]
     [DecidableEq R] [DecidableEq C] [DecidableEq D] [DecidableEq E]
     (φ : SpectralPoint K (Fin 3)) (U : Matrix R C K) (r : D ≃ R) (c : E ≃ C) :
-    listValue φ (U.submatrix r c) = listValue φ U := by
-  have h1 : listTensor (U.submatrix r c) ≤ listTensor U := by
-    refine le_of_entry_eq (fun i => match i with | 0 => r | 1 => c | 2 => c) fun z => ?_
-    let z0 : D := z 0
-    let z1 : E := z 1
-    let z2 : E := z 2
-    change (if z1 = z2 then U (r z0) (c z1) else 0) =
-      if c z1 = c z2 then U (r z0) (c z1) else 0
-    simp [c.apply_eq_iff_eq]
-  have h2 : listTensor U ≤ listTensor (U.submatrix r c) := by
-    refine le_of_entry_eq (fun i => match i with
-      | 0 => r.symm | 1 => c.symm | 2 => c.symm) fun z => ?_
-    let z0 : R := z 0
-    let z1 : C := z 1
-    let z2 : C := z 2
-    change (if z1 = z2 then U z0 z1 else 0) =
-      if c.symm z1 = c.symm z2 then U (r (r.symm z0)) (c (c.symm z1)) else 0
-    simp [c.symm.apply_eq_iff_eq]
-  exact le_antisymm (φ.toUpperFunctional.monotone h1) (φ.toUpperFunctional.monotone h2)
+    listValue φ (U.submatrix r c) = listValue φ U :=
+  le_antisymm
+    (φ.toUpperFunctional.monotone (le_of_entry_eq (fun | 0 => r | 1 => c | 2 => c)
+      (forall_listIndex fun d e₁ e₂ => by
+        by_cases h : e₁ = e₂ <;> simp [listTensor, fin3Tuple, h])))
+    (φ.toUpperFunctional.monotone (le_of_entry_eq
+      (fun | 0 => r.symm | 1 => c.symm | 2 => c.symm)
+      (forall_listIndex fun r₀ c₁ c₂ => by
+        by_cases h : c₁ = c₂ <;> simp [listTensor, fin3Tuple, h])))
 
 /-- An additive spectral point is additive on 2-block diagonal matrices. -/
 theorem listValue_fromBlocks {K : Type*} [CommSemiring K] {R C D E : Type}
@@ -372,36 +318,14 @@ theorem listValue_fromBlocks {K : Type*} [CommSemiring K] {R C D E : Type}
   let e : ∀ i : Fin 3, (listTensor (Matrix.fromBlocks U 0 0 V)).Index i ≃
       ((listTensor U).directSum (listTensor V)).Index i :=
     fun | 0 => Equiv.refl _ | 1 => Equiv.refl _ | 2 => Equiv.refl _
-  refine spectralPoint_eq_add_of_directSum_equiv hadd e fun z => ?_
-  let z0 : R ⊕ D := z 0
-  let z1 : C ⊕ E := z 1
-  let z2 : C ⊕ E := z 2
-  have hEq : (fun i => e i (z i)) =
-      fin3Tuple (F := ((listTensor U).directSum (listTensor V)).Index) z0 z1 z2 := by
-    funext i; fin_cases i <;> rfl
+  refine spectralPoint_eq_add_of_directSum_equiv hadd e (forall_listIndex fun z0 z1 z2 => ?_)
+  have hEq : (fun i => e i (fin3Tuple (F := listLeg (R ⊕ D) (C ⊕ E)) z0 z1 z2 i)) =
+      fin3Tuple (F := ((listTensor U).directSum (listTensor V)).Index) z0 z1 z2 :=
+    funext fun i => by fin_cases i <;> rfl
   rw [hEq]
-  change (if z1 = z2 then Matrix.fromBlocks U 0 0 V z0 z1 else 0) = _
-  rcases z0 with r | d <;> rcases z1 with c₁ | e₁ <;> rcases z2 with c₂ | e₂
-  · convert (directSum_entry_inl (listTensor U) (listTensor V)
-      (fin3Tuple (F := listLeg R C) r c₁ c₂)).symm using 1
-    · by_cases h : c₁ = c₂ <;> simp [listTensor, fin3Tuple, Sum.inl.injEq, h]
-    · congr 1; funext i; fin_cases i <;> rfl
-  · rw [ite_eq_right Sum.inl_ne_inr]
-    exact (directSum_entry_mixed _ _ _ (a := (0 : Fin 3)) (b := 2) rfl rfl).symm
-  · simp only [Matrix.fromBlocks_apply₁₂, Matrix.zero_apply, ite_self]
-    exact (directSum_entry_mixed _ _ _ (a := (0 : Fin 3)) (b := 1) rfl rfl).symm
-  · simp only [Matrix.fromBlocks_apply₁₂, Matrix.zero_apply, ite_self]
-    exact (directSum_entry_mixed _ _ _ (a := (0 : Fin 3)) (b := 1) rfl rfl).symm
-  · simp only [Matrix.fromBlocks_apply₂₁, Matrix.zero_apply, ite_self]
-    exact (directSum_entry_mixed _ _ _ (a := (1 : Fin 3)) (b := 0) rfl rfl).symm
-  · simp only [Matrix.fromBlocks_apply₂₁, Matrix.zero_apply, ite_self]
-    exact (directSum_entry_mixed _ _ _ (a := (1 : Fin 3)) (b := 0) rfl rfl).symm
-  · rw [ite_eq_right Sum.inr_ne_inl]
-    exact (directSum_entry_mixed _ _ _ (a := (2 : Fin 3)) (b := 0) rfl rfl).symm
-  · convert (directSum_entry_inr (listTensor U) (listTensor V)
-      (fin3Tuple (F := listLeg D E) d e₁ e₂)).symm using 1
-    · by_cases h : e₁ = e₂ <;> simp [listTensor, fin3Tuple, Sum.inr.injEq, h]
-    · congr 1; funext i; fin_cases i <;> rfl
+  rcases z0 with r | d <;> rcases z1 with c₁ | e₁ <;> rcases z2 with c₂ | e₂ <;>
+    simp [listTensor, directSum, fin3Tuple, Fin.forall_fin_succ] <;>
+    grind
 
 private def splitFirstBlock (R : Type) (J : ℕ) : R ⊕ (R × Fin J) ≃ R × Fin (J + 1) where
   toFun := Sum.elim (fun r => (r, 0)) (fun p => (p.fst, p.snd.succ))
@@ -444,24 +368,20 @@ private theorem listTensor_upperScale_le {K : Type*} [Field K] {R C : Type}
     (hupper : ∀ a b i j, j < i → U (a, i) (b, j) = 0) {t : K} (ht : t ≠ 0) :
     listTensor (upperScaleMatrix U t) ≤ listTensor U := by
   refine le_of_map
-    (fun i => match i with
+    (fun
       | 0 => fun (ai : R × Fin M) => (t ^ ai.snd.val)⁻¹
       | 1 => fun (bj : C × Fin M) => t ^ bj.snd.val
       | 2 => fun _ => 1)
-    (fun _ x => x) fun z => ?_
-  let z0 : R × Fin M := z 0; let z1 : C × Fin M := z 1; let z2 : C × Fin M := z 2
-  rw [Fin.prod_univ_three]
-  change (if z1 = z2 then (if z0.snd ≤ z1.snd then t ^ (z1.snd.val - z0.snd.val) * U z0 z1 else 0)
-    else 0) = ((t ^ z0.snd.val)⁻¹ * t ^ z1.snd.val * 1) * (if z1 = z2 then U z0 z1 else 0)
-  rw [mul_one]
-  by_cases h12 : z1 = z2
-  · rw [ite_eq_left h12, ite_eq_left h12]
-    by_cases hle : z0.snd ≤ z1.snd
-    · rw [ite_eq_left hle, (inv_mul_eq_iff_eq_mul₀ (pow_ne_zero _ ht)).mpr
+    (fun _ x => x) (forall_listIndex fun ⟨a, i⟩ ⟨b, j⟩ c₂ => ?_)
+  by_cases h12 : (b, j) = c₂
+  · simp only [listTensor, upperScaleMatrix, Matrix.of_apply, fin3Tuple, Fin.prod_univ_three,
+      mul_one, ← h12, ↓reduceIte]
+    by_cases hle : i ≤ j
+    · simp only [hle, ↓reduceIte]
+      rw [(inv_mul_eq_iff_eq_mul₀ (pow_ne_zero _ ht)).mpr
         (by rw [← pow_add, Nat.add_sub_of_le hle])]
-    · have h0 : U z0 z1 = 0 := hupper z0.fst z1.fst z0.snd z1.snd (lt_of_not_ge hle)
-      rw [ite_eq_right hle, h0, mul_zero]
-  · rw [ite_eq_right h12, ite_eq_right h12, mul_zero]
+    · simp only [hle, ↓reduceIte, hupper a b i j (lt_of_not_ge hle), mul_zero]
+  · simp [listTensor, fin3Tuple, h12]
 
 /-- **Zariski diagonal-block degeneration:** for any infinite field `K`, spectral space `S`,
 positive-rate 3-site placement `z`, and block-upper-triangular matrix `U`, the list value of its
@@ -474,25 +394,23 @@ theorem listValue_diagonalBlocks_le {K X : Type*} [Field K] [Infinite K]
     (hupper : ∀ a b i j, j < i → U (a, i) (b, j) = 0) :
     listValue (S.point z) (Matrix.blockDiagonal fun i => U.submatrix (·, i) (·, i)) ≤
       listValue (S.point z) U := by
-  let D : Matrix (R × Fin M) (C × Fin M) K :=
+  set D : Matrix (R × Fin M) (C × Fin M) K :=
     Matrix.blockDiagonal fun i => U.submatrix (·, i) (·, i)
-  change listValue (S.point z) D ≤ listValue (S.point z) U
   by_cases hD0 : D = 0
   · rw [hD0, listValue_zero]
     exact listValue_nonneg _ _
   have hDne : ∃ y, (listTensor D).entry y ≠ 0 := exists_listTensor_entry_ne_zero_iff.mpr hD0
   have hUne : ∃ y, (listTensor U).entry y ≠ 0 := exists_listTensor_entry_ne_zero_iff.mpr fun hU0 =>
-    hD0 (by ext ⟨a, i⟩ ⟨b, j⟩; simp [D, hU0, Matrix.blockDiagonal_apply])
+    hD0 (Matrix.ext fun ⟨_, _⟩ ⟨_, _⟩ => by simp [D, hU0, Matrix.blockDiagonal_apply])
   have hzero : upperScaleMatrix U 0 = D := by
     ext ⟨a, i⟩ ⟨b, j⟩
     simp only [upperScaleMatrix, Matrix.of_apply, D, Matrix.blockDiagonal_apply,
       Matrix.submatrix_apply]
-    by_cases hij : i = j
-    · subst hij; simp
-    · rw [ite_eq_right hij]
-      split_ifs with hle
-      · rw [zero_pow (Nat.sub_pos_of_lt (lt_of_le_of_ne hle (Fin.val_ne_of_ne hij))).ne', zero_mul]
-      · rfl
+    split_ifs with hle hij hij
+    · simp [hij]
+    · rw [zero_pow (Nat.sub_pos_of_lt (lt_of_le_of_ne hle (Fin.val_ne_of_ne hij))).ne', zero_mul]
+    · exact absurd hij.le hle
+    · rfl
   let P (x : ∀ p, (listTensor U).Index p) : Polynomial K :=
     let x0 : R × Fin M := x 0
     let x1 : C × Fin M := x 1
@@ -503,14 +421,14 @@ theorem listValue_diagonalBlocks_le {K X : Type*} [Field K] [Infinite K]
       else 0
     else 0
   have hPeval (t : K) : (fun x => (P x).eval t) = (listTensor (upperScaleMatrix U t)).entry := by
-    funext x
-    let x0 : R × Fin M := x 0; let x1 : C × Fin M := x 1; let x2 : C × Fin M := x 2
-    change (if x1 = x2 then if x0.snd ≤ x1.snd then
-        Polynomial.X ^ (x1.snd.val - x0.snd.val) * Polynomial.C (U x0 x1) else 0 else 0).eval t =
-      if x1 = x2 then if x0.snd ≤ x1.snd then
-        t ^ (x1.snd.val - x0.snd.val) * U x0 x1 else 0 else 0
-    split_ifs <;> simp only [Polynomial.eval_mul, Polynomial.eval_pow, Polynomial.eval_X,
-      Polynomial.eval_C, Polynomial.eval_zero]
+    refine funext (forall_listIndex fun x0 x1 x2 => ?_)
+    by_cases h12 : x1 = x2
+    · subst h12
+      by_cases hle : x0.snd ≤ x1.snd
+      · simp [P, listTensor, upperScaleMatrix, fin3Tuple, hle]
+        ring
+      · simp [P, listTensor, upperScaleMatrix, fin3Tuple, hle]
+    · simp [P, listTensor, upperScaleMatrix, fin3Tuple, h12]
   let T : Set ((∀ p, (listTensor U).Index p) → K) :=
     { v | ∃ t : K, t ≠ 0 ∧ v = (listTensor (upperScaleMatrix U t)).entry }
   have hTbound : ∀ v ∈ T, (∃ y, v y ≠ 0) →
@@ -533,21 +451,18 @@ theorem listValue_diagonalBlocks_le {K X : Type*} [Field K] [Infinite K]
       exact RingHom.congr_fun hhom F
     have hq0 : q = 0 := Polynomial.eq_zero_of_infinite_isRoot q <|
       (Set.finite_singleton (0 : K)).infinite_compl.mono fun t ht => by
-        change q.eval t = 0
-        rw [hqeval t]
+        rw [Set.mem_ofPred_eq, Polynomial.IsRoot.def, hqeval t]
         exact hF _ ⟨t, ht, rfl⟩
     have h0 := hqeval 0
     rw [hq0, Polynomial.eval_zero, hzero] at h0
     exact h0.symm
   have hprice : S.toPricedSpace.price z (listTensor D) ≤ S.toPricedSpace.price z (listTensor U) :=
     S.toPricedSpace.price_le_of_vanish z (listTensor U) T hTbound hvanish hDne
-  have hDpos : 0 < listValue (S.point z) D :=
-    hDne.elim fun _ => spectralPoint_pos_of_entry_ne_zero (S.point z)
-  have hUpos : 0 < listValue (S.point z) U :=
-    hUne.elim fun _ => spectralPoint_pos_of_entry_ne_zero (S.point z)
-  change S.delta (univ.image z) * Real.log (listValue (S.point z) D) ≤
-    S.delta (univ.image z) * Real.log (listValue (S.point z) U) at hprice
-  exact (Real.log_le_log_iff hDpos hUpos).mp (le_of_mul_le_mul_left hprice hd)
+  dsimp only [PricedSpace.price, SpectralSpace.toPricedSpace] at hprice
+  exact (Real.log_le_log_iff
+    (hDne.elim fun _ => spectralPoint_pos_of_entry_ne_zero (S.point z))
+    (hUne.elim fun _ => spectralPoint_pos_of_entry_ne_zero (S.point z))).mp
+    (le_of_mul_le_mul_left hprice hd)
 
 end DiagonalDegeneration
 
@@ -577,15 +492,12 @@ private theorem listPrice_factor_le {K : Type*} [Field K] [Infinite K]
   have hmul := S.toPricedSpace.price_le_of_le ![x, a, b] (listTensor_mul_le A U) hyAU
   have htr := (abs_sub_le_iff.mp
     (S.toPricedSpace.transport ![x, a, b] ![hub, a, b] (listTensor U) hyU)).left
-  rw [Fin.sum_univ_three] at htr
-  simp only [Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val, dist_self, zero_mul,
-    add_zero] at htr
+  have hcard : Fintype.card ((listTensor U).Index 0) = Fintype.card D := rfl
+  simp only [Fin.sum_univ_three, Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val,
+    dist_self, zero_mul, add_zero, hcard] at htr
   have hsup := S.toPricedSpace.price_le_of_le ![hub, a, b]
     (listTensor_restricts_supported U s hs) hyU
   rw [price_unit_triangle S hhom hconv hub a b hspos, dist_comm b hub] at hsup
-  change S.toPricedSpace.price ![x, a, b] (listTensor U) -
-      S.toPricedSpace.price ![hub, a, b] (listTensor U) ≤
-    dist x hub * Real.log (Fintype.card D) at htr
   linarith
 
 /-- Rank-and-columns price bound for any nonzero matrix `W`. -/
@@ -624,20 +536,13 @@ theorem listValue_single_le {K : Type*} [Field K] [Infinite K]
     exact_mod_cast Finset.card_pos.mpr ⟨c, by by_contra hc; exact hrc (hs r c hc)⟩
   have hprice := listPrice_factor_le S hhom hconv A U h0 s hs x a b a
   simp only [dist_self, zero_add, add_self_div_two, Fintype.card_fin, Nat.cast_one,
-    Real.log_one, mul_zero, add_zero] at hprice
-  have hdel : S.delta (univ.image ![x, a, b]) = (dist x a + dist x b + dist a b) / 2 :=
-    delta_image_fin3 S hhom hconv x a b
-  change S.delta (univ.image ![x, a, b]) * Real.log (listValue (S.point ![x, a, b]) (A * U)) ≤ _
-    at hprice
-  rw [hdel] at hprice
+    Real.log_one, mul_zero, add_zero, PricedSpace.price, SpectralSpace.toPricedSpace,
+    delta_image_fin3 S hhom hconv x a b] at hprice
   obtain ⟨y, hy⟩ := exists_listTensor_entry_ne_zero_iff.mpr h0
-  have hvalpos : 0 < listValue (S.point ![x, a, b]) (A * U) :=
-    spectralPoint_pos_of_entry_ne_zero (S.point ![x, a, b]) hy
-  have hlog : Real.log (listValue (S.point ![x, a, b]) (A * U)) ≤
-      Real.log ((s.card : ℝ) ^ (dist a b / ((dist x a + dist x b + dist a b) / 2))) := by
-    rw [Real.log_rpow hspos, div_mul_eq_mul_div]
-    exact (le_div_iff₀' hδ).mpr hprice
-  exact (Real.log_le_log_iff hvalpos (Real.rpow_pos_of_pos hspos _)).mp hlog
+  refine (Real.log_le_log_iff (spectralPoint_pos_of_entry_ne_zero (S.point ![x, a, b]) hy)
+    (Real.rpow_pos_of_pos hspos _)).mp ?_
+  rw [Real.log_rpow hspos, div_mul_eq_mul_div]
+  exact (le_div_iff₀' hδ).mpr hprice
 
 /-- Number of nonzero entries of a matrix. -/
 @[expose] def matrixEntryCount {K : Type*} [Zero K] [DecidableEq K]
@@ -667,18 +572,10 @@ theorem matrixEntryCount_fromCols_one {K : Type*} [Semiring K] [Nontrivial K] [D
       Fintype.card I + matrixEntryCount A := by
   rw [matrixEntryCount_eq_sum, matrixEntryCount_eq_sum]
   simp only [Finset.card_filter, Fintype.sum_sum_type, Matrix.fromCols_apply_inl,
-    Matrix.fromCols_apply_inr, Matrix.transpose_apply]
-  rw [Finset.sum_add_distrib]
+    Matrix.fromCols_apply_inr, Matrix.transpose_apply, Finset.sum_add_distrib]
   conv_rhs => rw [Finset.sum_comm]
   congr 1
-  have hrow (i : I) : (∑ j : I, if (1 : Matrix I I K) i j ≠ 0 then 1 else 0) = 1 := by
-    rw [Finset.sum_eq_single i]
-    · simp
-    · intro j _ hj; simp [Ne.symm hj]
-    · simp
-  trans ∑ _i : I, 1
-  · exact Finset.sum_congr rfl fun i _ => hrow i
-  · simp
+  simp [Matrix.one_apply]
 
 private theorem sum_rpow_le_card_mul_mean {R : Type} [Fintype R] [Nonempty R]
     (f : R → ℝ) (hf : ∀ r, 0 ≤ f r) {p : ℝ} (hp : 0 ≤ p) (hp' : p ≤ 1) :

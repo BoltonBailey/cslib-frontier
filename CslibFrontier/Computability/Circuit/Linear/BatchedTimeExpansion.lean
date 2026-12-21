@@ -104,27 +104,23 @@ private theorem nilpotentShift_pow (K : Type*) [Semiring K] (d k : ℕ) :
       rw [Finset.sum_eq_single c]
       · simp only [c, ↓reduceIte, mul_one, Nat.add_assoc, Nat.add_comm 1 k]
       · intro x _ hx
-        have hne : ¬ x.val = b.val + 1 := fun hEq => hx (Fin.ext hEq)
-        rw [ite_eq_right hne, mul_zero]
+        rw [ite_eq_right (fun hEq => hx (Fin.ext hEq)), mul_zero]
       · simp
-    · have hzero : ∀ x : Fin d, ¬ x.val = b.val + 1 := fun x hx => h (hx ▸ x.isLt)
-      have hna : ¬ a.val = b.val + (k + 1) := fun ha => h (by omega)
-      rw [ite_eq_right hna]
-      exact Finset.sum_eq_zero fun x _ => by rw [ite_eq_right (hzero x), mul_zero]
+    · rw [ite_eq_right (fun ha => h (by omega))]
+      exact Finset.sum_eq_zero fun x _ => by
+        rw [ite_eq_right (fun hx : x.val = b.val + 1 => h (hx ▸ x.isLt)), mul_zero]
 
 private theorem nilpotentShift_pow_self (K : Type*) [Semiring K] (d : ℕ) :
     (nilpotentShift K d) ^ d = 0 := by
   rw [nilpotentShift_pow]
   ext a b
-  have h : ¬ a.val = b.val + d := by omega
-  simp [h]
+  simp [show ¬ a.val = b.val + d by omega]
 
 private theorem pascalMatrix_det (K : Type*) [CommRing K] (d : ℕ) :
     (pascalMatrix K d).det = 1 := by
   have htri : (pascalMatrix K d).BlockTriangular id := fun a k hka => by
-    simp only [pascalMatrix, Matrix.of_apply]
-    have hlt : k.val < a.val := hka
-    rw [Nat.choose_eq_zero_of_lt hlt, Nat.cast_zero]
+    simp only [pascalMatrix, Matrix.of_apply,
+      Nat.choose_eq_zero_of_lt (show k.val < a.val from hka), Nat.cast_zero]
   rw [Matrix.det_of_isUpperTriangular htri]
   exact Finset.prod_eq_one fun a _ => by simp [pascalMatrix]
 
@@ -135,19 +131,14 @@ private theorem one_add_nilpotentShift_mul_pascal (K : Type*) [CommRing K] (d : 
   rw [Matrix.add_mul, Matrix.one_mul, Matrix.add_apply, Matrix.mul_apply]
   simp only [pascalMatrix, nilpotentShift, Matrix.of_apply]
   cases ha : a.val with
-  | zero =>
-    simp
+  | zero => simp
   | succ a' =>
     let p : Fin d := ⟨a', by omega⟩
-    have hsum : (∑ x : Fin d, (if a' + 1 = x.val + 1 then (1 : K) else 0) *
-        (k.val.choose x.val : K)) = (k.val.choose a' : K) := by
-      rw [Finset.sum_eq_single p]
-      · simp [p]
-      · intro x _ hx
-        have hne : ¬ a' + 1 = x.val + 1 := fun hEq => hx (Fin.ext (Nat.succ.inj hEq).symm)
-        rw [ite_eq_right hne, zero_mul]
-      · simp
-    rw [hsum, Nat.choose_succ_succ, Nat.cast_add, add_comm]
+    rw [Finset.sum_eq_single p]
+    · simp only [p, ↓reduceIte, one_mul, Nat.choose_succ_succ, Nat.cast_add, add_comm]
+    · intro x _ hx
+      rw [ite_eq_right (fun hEq => hx (Fin.ext (Nat.succ.inj hEq).symm)), zero_mul]
+    · simp
 
 private theorem pascal_mul_nilpotentShift (K : Type*) [CommRing K] (d : ℕ) :
     pascalMatrix K d * nilpotentShift K d =
@@ -155,18 +146,14 @@ private theorem pascal_mul_nilpotentShift (K : Type*) [CommRing K] (d : ℕ) :
   ext a k
   simp only [Matrix.mul_apply, pascalMatrix, nilpotentShift, Matrix.of_apply]
   by_cases h : k.val + 1 < d
-  · rw [ite_eq_left h]
-    let p : Fin d := ⟨k.val + 1, h⟩
-    rw [Finset.sum_eq_single p]
-    · simp [p]
+  · rw [ite_eq_left h, Finset.sum_eq_single ⟨k.val + 1, h⟩]
+    · simp
     · intro x _ hx
-      have hne : ¬ x.val = k.val + 1 := fun hEq => hx (Fin.ext hEq)
-      rw [ite_eq_right hne, mul_zero]
+      rw [ite_eq_right (fun hEq => hx (Fin.ext hEq)), mul_zero]
     · simp
   · rw [ite_eq_right h]
     exact Finset.sum_eq_zero fun x _ => by
-      have hne : ¬ x.val = k.val + 1 := fun hEq => h (hEq ▸ x.isLt)
-      rw [ite_eq_right hne, mul_zero]
+      rw [ite_eq_right (fun hEq : x.val = k.val + 1 => h (hEq ▸ x.isLt)), mul_zero]
 
 /-- Conjugating the lower unitriangular Jordan block `1 + N` by the upper-unitriangular Pascal
 matrix `P` differs from `N` by a rank-one outer product `Matrix.vecMulVec u v`. -/
@@ -176,7 +163,7 @@ private theorem jordan_sub_nilpotent_vecMulVec {K : Type*} [Field K] (d : ℕ) :
     let R := P⁻¹ * J₁ * P
     ∃ (u v : Fin d → K), R - nilpotentShift K d = Matrix.vecMulVec u v := by
   intro P J₁ R
-  have hPdet : IsUnit P.det := by rw [pascalMatrix_det]; exact isUnit_one
+  have hPdet : IsUnit P.det := pascalMatrix_det K d ▸ isUnit_one
   have hdiff : J₁ * P - P * nilpotentShift K d =
       Matrix.vecMulVec (fun a : Fin d => (d.choose a.val : K))
         (fun k : Fin d => if k.val + 1 = d then 1 else 0) := by
@@ -184,10 +171,8 @@ private theorem jordan_sub_nilpotent_vecMulVec {K : Type*} [Field K] (d : ℕ) :
     ext a k
     simp only [Matrix.sub_apply, Matrix.of_apply, Matrix.vecMulVec_apply]
     by_cases h : k.val + 1 < d
-    · have hne : ¬ k.val + 1 = d := by omega
-      simp [h, hne]
-    · have heq : k.val + 1 = d := by omega
-      simp [heq]
+    · simp [h, Nat.ne_of_lt h]
+    · simp [show k.val + 1 = d by omega]
   have hRsub : R - nilpotentShift K d = P⁻¹ * (J₁ * P - P * nilpotentShift K d) := by
     rw [Matrix.mul_sub, ← Matrix.mul_assoc P⁻¹ P, Matrix.nonsing_inv_mul P hPdet, Matrix.one_mul,
       ← Matrix.mul_assoc P⁻¹ J₁ P]
@@ -200,18 +185,13 @@ private theorem jordan_sub_nilpotent_vecMulVec {K : Type*} [Field K] (d : ℕ) :
 private theorem one_add_nilpotentShift_pow_lower (K : Type*) [Semiring K] (d r : ℕ) :
     (∀ a b : Fin d, a < b → ((1 + nilpotentShift K d) ^ r) a b = 0) ∧
       (∀ a : Fin d, ((1 + nilpotentShift K d) ^ r) a a = 1) := by
+  have hstep : (∀ a b : Fin d, a < b → (1 + nilpotentShift K d) a b = 0) ∧
+      (∀ a : Fin d, (1 + nilpotentShift K d) a a = 1) :=
+    ⟨fun a b hab => by simp [nilpotentShift, hab.ne, show ¬ a.val = b.val + 1 by omega],
+     fun a => by simp [nilpotentShift]⟩
   induction r with
-  | zero =>
-    refine ⟨fun a b hab => ?_, fun a => by simp⟩
-    simp [hab.ne]
+  | zero => exact ⟨fun a b hab => by simp [hab.ne], fun a => by simp⟩
   | succ r ih =>
-    have hstep : (∀ a b : Fin d, a < b → (1 + nilpotentShift K d) a b = 0) ∧
-        (∀ a : Fin d, (1 + nilpotentShift K d) a a = 1) := by
-      refine ⟨fun a b hab => ?_, fun a => ?_⟩
-      · have hne : a ≠ b := hab.ne
-        have hlt : ¬ a.val = b.val + 1 := by omega
-        simp [nilpotentShift, hne, hlt]
-      · simp [nilpotentShift]
     rw [pow_succ]
     refine ⟨fun a b hab => ?_, fun a => ?_⟩
     · rw [Matrix.mul_apply]
@@ -258,22 +238,22 @@ private theorem strictLower_pow_self {K : Type*} [Semiring K] {s : ℕ}
   have h := strictLower_pow_bound C hC s i j hij
   omega
 
+private theorem geom_sum_mul_one_sub {K : Type*} [Ring K] {α : Type*} [Fintype α] [DecidableEq α]
+    {A : Matrix α α K} {s : ℕ} (h : A ^ s = 0) :
+    (∑ k : Fin s, A ^ k.val) * (1 - A) = 1 := by
+  rw [Matrix.sum_mul, Finset.sum_congr rfl fun k _ => by
+    rw [Matrix.mul_sub, Matrix.mul_one, ← pow_succ],
+    Fin.sum_univ_eq_sum_range (fun k => A ^ k - A ^ (k + 1)) s,
+    Finset.sum_range_sub' (fun k => A ^ k) s, pow_zero, h, sub_zero]
+
 private theorem acyclicStateSpace_state_eq_sum {K : Type*} [CommRing K] {m n s : ℕ}
     {M : Matrix (Fin m) (Fin n) K} (F : AcyclicStateSpace M s) :
     F.V = ∑ k : Fin s, F.C ^ k.val * F.A := by
-  have hnil : F.C ^ s = 0 := strictLower_pow_self F.C F.strictLower
-  have hgeo : (∑ k : Fin s, F.C ^ k.val) * (1 - F.C) = 1 := by
-    rw [Matrix.sum_mul, Finset.sum_congr rfl fun k _ => by rw [Matrix.mul_sub, Matrix.mul_one,
-      ← pow_succ]]
-    have htel := Fin.sum_univ_eq_sum_range (fun k => F.C ^ k - F.C ^ (k + 1)) s
-    rw [htel, Finset.sum_range_sub' (fun k => F.C ^ k) s, pow_zero, hnil, sub_zero]
+  have hgeo := geom_sum_mul_one_sub (strictLower_pow_self F.C F.strictLower)
   have h1 : (1 - F.C) * F.V = F.A := by
     rw [Matrix.sub_mul, Matrix.one_mul, sub_eq_iff_eq_add, add_comm]
     exact F.stateEq.symm
-  calc F.V = 1 * F.V := (Matrix.one_mul _).symm
-    _ = (∑ k : Fin s, F.C ^ k.val) * ((1 - F.C) * F.V) := by rw [← Matrix.mul_assoc, hgeo]
-    _ = (∑ k : Fin s, F.C ^ k.val) * F.A := by rw [h1]
-    _ = ∑ k : Fin s, F.C ^ k.val * F.A := Matrix.sum_mul _ _ _
+  rw [← Matrix.one_mul F.V, ← hgeo, Matrix.mul_assoc, h1, Matrix.sum_mul]
 
 private theorem kronecker_pow {K : Type*} [CommSemiring K] {α β : Type*}
     [Fintype α] [Fintype β] [DecidableEq α] [DecidableEq β]
@@ -336,19 +316,13 @@ private theorem rank_dilatedReadout_sub_le {K : Type*} [Field K] {m n s d : ℕ}
   let A' := F.A ⊗ₖ (1 : Matrix (Fin d) (Fin d) K)
   have hV : dilatedState F R = Z * (C' * dilatedState F R + A') := dilatedState_eq F R
   have hV₀ : dilatedState F N = Z₀ * (C' * dilatedState F N + A') := dilatedState_eq F N
-  have hdet : (1 - Z * C').det ≠ 0 := by
-    have hZC : Z * C' = F.C ⊗ₖ R := by
-      simp [Z, C', ← Matrix.mul_kronecker_mul]
+  have hdet : IsUnit (1 - Z * C').det := by
     have hnil : (Z * C') ^ s = 0 := by
-      rw [hZC, kronecker_pow, strictLower_pow_self F.C F.strictLower, Matrix.zero_kronecker]
-    have hinv : (1 - Z * C') * (∑ k : Fin s, (Z * C') ^ k.val) = 1 := by
-      rw [Matrix.mul_sum, Finset.sum_congr rfl fun k _ => by
-        rw [Matrix.sub_mul, Matrix.one_mul, ← pow_succ']]
-      have htel := Fin.sum_univ_eq_sum_range (fun k => (Z * C') ^ k - (Z * C') ^ (k + 1)) s
-      rw [htel, Finset.sum_range_sub' (fun k => (Z * C') ^ k) s, pow_zero, hnil, sub_zero]
-    have hd := congrArg Matrix.det hinv
+      rw [show Z * C' = F.C ⊗ₖ R by simp [Z, C', ← Matrix.mul_kronecker_mul],
+        kronecker_pow, strictLower_pow_self F.C F.strictLower, Matrix.zero_kronecker]
+    have hd := congrArg Matrix.det (geom_sum_mul_one_sub hnil)
     rw [Matrix.det_mul, Matrix.det_one] at hd
-    exact left_ne_zero_of_mul_eq_one hd
+    exact isUnit_iff_ne_zero.mpr (right_ne_zero_of_mul_eq_one hd)
   have hres : (1 - Z * C') * (dilatedState F R - dilatedState F N) =
       (Z - Z₀) * (C' * dilatedState F N + A') := by
     have h1 : dilatedState F R - Z * (C' * dilatedState F R) = Z * A' := by
@@ -367,18 +341,16 @@ private theorem rank_dilatedReadout_sub_le {K : Type*} [Field K] {m n s d : ℕ}
   have hsub : dilatedReadout F R - dilatedReadout F N =
       (F.B ⊗ₖ (1 : Matrix (Fin d) (Fin d) K)) * (dilatedState F R - dilatedState F N) := by
     simp only [dilatedReadout, add_sub_add_left_eq_sub, Matrix.mul_sub]
-  rw [hsub]
-  refine (Matrix.rank_mul_le_right _ _).trans ?_
-  have hinv_rank : (dilatedState F R - dilatedState F N).rank =
+  have hinv_rank : (dilatedState F R - dilatedState F N).rank ≤
       ((1 - Z * C') * (dilatedState F R - dilatedState F N)).rank := by
-    have hU : IsUnit (1 - Z * C').det := isUnit_iff_ne_zero.mpr hdet
-    refine le_antisymm ?_ (Matrix.rank_mul_le_right _ _)
     have heq : (1 - Z * C')⁻¹ * ((1 - Z * C') * (dilatedState F R - dilatedState F N)) =
         dilatedState F R - dilatedState F N := by
-      rw [← Matrix.mul_assoc, Matrix.nonsing_inv_mul _ hU, Matrix.one_mul]
+      rw [← Matrix.mul_assoc, Matrix.nonsing_inv_mul _ hdet, Matrix.one_mul]
     conv_lhs => rw [← heq]
     exact Matrix.rank_mul_le_right _ _
-  rw [hinv_rank, hres]
+  rw [hsub]
+  refine (Matrix.rank_mul_le_right _ _).trans (hinv_rank.trans ?_)
+  rw [hres]
   refine (Matrix.rank_mul_le_left _ _).trans ?_
   rw [← Matrix.kronecker_sub, hRN]
   calc ((1 : Matrix (Fin s) (Fin s) K) ⊗ₖ Matrix.vecMulVec u v).rank
@@ -386,6 +358,19 @@ private theorem rank_dilatedReadout_sub_le {K : Type*} [Field K] {m n s d : ℕ}
         Matrix.rank_kronecker_le _ _
     _ ≤ s * 1 := Nat.mul_le_mul (by simp) (Matrix.rank_vecMulVec_le u v)
     _ = s := Nat.mul_one s
+
+private theorem card_union_biUnion_le {α β : Type*} [DecidableEq β]
+    {S₁ : Finset α} {S₂ : Finset β} {R : α → Finset β} {k c : ℕ}
+    (hcard : S₁.card + S₂.card ≤ c) (hR : ∀ y, (R y).card ≤ k) (hk : 1 ≤ k) :
+    (S₂ ∪ S₁.biUnion R).card ≤ c * k := by
+  calc (S₂ ∪ S₁.biUnion R).card
+      ≤ S₂.card + ∑ y ∈ S₁, (R y).card :=
+        (Finset.card_union_le _ _).trans (Nat.add_le_add_left Finset.card_biUnion_le _)
+    _ ≤ S₂.card * k + S₁.card * k := Nat.add_le_add (Nat.le_mul_of_pos_right _ hk)
+        ((Finset.sum_le_sum fun y _ => hR y).trans_eq (by simp))
+    _ ≤ c * k := by
+        rw [← Nat.add_mul]
+        exact Nat.mul_le_mul_right k (by omega)
 
 private theorem reach_support_bound {K : Type*} [Field K] {m n s : ℕ}
     {M : Matrix (Fin m) (Fin n) K} (F : AcyclicStateSpace M s) (r : ℕ) :
@@ -397,39 +382,23 @@ private theorem reach_support_bound {K : Type*} [Field K] {m n s : ℕ}
   induction r with
   | zero =>
     refine ⟨S₂, fun x => by have := hcard x; omega, fun k hk x i hnz => ?_⟩
-    have hk0 : k = 0 := Nat.eq_zero_of_le_zero hk
-    subst hk0
-    rw [pow_zero, Matrix.one_mul] at hnz
-    by_contra hi
-    exact hnz (hA x i hi)
+    rw [Nat.eq_zero_of_le_zero hk, pow_zero, Matrix.one_mul] at hnz
+    exact by_contra fun hi => hnz (hA x i hi)
   | succ r ih =>
     obtain ⟨R, hRcard, hRmem⟩ := ih
-    refine ⟨fun x => S₂ x ∪ (S₁ x).biUnion R, fun x => ?_, fun k hk x i hnz => ?_⟩
-    · calc (S₂ x ∪ (S₁ x).biUnion R).card
-          ≤ (S₂ x).card + ((S₁ x).biUnion R).card := Finset.card_union_le _ _
-        _ ≤ (S₂ x).card + ∑ y ∈ S₁ x, (R y).card :=
-            Nat.add_le_add_left Finset.card_biUnion_le _
-        _ ≤ (S₂ x).card + ∑ _y ∈ S₁ x, 2 ^ (r + 1) :=
-            Nat.add_le_add_left (Finset.sum_le_sum fun y _ => hRcard y) _
-        _ = (S₂ x).card + (S₁ x).card * 2 ^ (r + 1) := by simp
-        _ ≤ (S₂ x).card * 2 ^ (r + 1) + (S₁ x).card * 2 ^ (r + 1) :=
-            Nat.add_le_add_right (Nat.le_mul_of_pos_right _ (by positivity)) _
-        _ = ((S₂ x).card + (S₁ x).card) * 2 ^ (r + 1) := (Nat.add_mul _ _ _).symm
-        _ ≤ 2 * 2 ^ (r + 1) := Nat.mul_le_mul_right _ (by have := hcard x; omega)
-        _ = 2 ^ (r + 2) := by ring
-    · cases k with
-      | zero =>
-        rw [pow_zero, Matrix.one_mul] at hnz
-        refine Finset.mem_union_left _ ?_
-        by_contra hi
-        exact hnz (hA x i hi)
-      | succ k =>
-        rw [pow_succ', Matrix.mul_assoc, Matrix.mul_apply] at hnz
-        obtain ⟨y, _, hy⟩ := Finset.exists_ne_zero_of_sum_ne_zero hnz
-        refine Finset.mem_union_right _ (Finset.mem_biUnion.mpr ⟨y, ?_, ?_⟩)
-        · by_contra hyS
-          exact left_ne_zero_of_mul hy (hC x y hyS)
-        · exact hRmem k (by omega) y i (right_ne_zero_of_mul hy)
+    refine ⟨fun x => S₂ x ∪ (S₁ x).biUnion R,
+      fun x => (card_union_biUnion_le (hcard x) hRcard Nat.one_le_two_pow).trans_eq (by ring),
+      fun k hk x i hnz => ?_⟩
+    cases k with
+    | zero =>
+      rw [pow_zero, Matrix.one_mul] at hnz
+      exact Finset.mem_union_left _ (by_contra fun hi => hnz (hA x i hi))
+    | succ k =>
+      rw [pow_succ', Matrix.mul_assoc, Matrix.mul_apply] at hnz
+      obtain ⟨y, _, hy⟩ := Finset.exists_ne_zero_of_sum_ne_zero hnz
+      exact Finset.mem_union_right _ (Finset.mem_biUnion.mpr
+        ⟨y, by_contra fun hyS => left_ne_zero_of_mul hy (hC x y hyS),
+          hRmem k (by omega) y i (right_ne_zero_of_mul hy)⟩)
 
 private theorem dilatedReadout_conjugate_eq {K : Type*} [CommRing K] {m n s d : ℕ}
     {M : Matrix (Fin m) (Fin n) K} (F : AcyclicStateSpace M s)
@@ -460,66 +429,42 @@ private theorem dilatedReadout_nilpotent_entryCount_le {K : Type*} [Field K] [De
       (m * d) * (d * 2 ^ d) := by
   rcases Nat.eq_zero_or_pos d with rfl | hd
   · simp [matrixEntryCount]
-  let N := nilpotentShift K d
-  let Ztilde := ((1 : Matrix (Fin m) (Fin m) K) ⊗ₖ P) * dilatedReadout F N *
+  set N := nilpotentShift K d
+  set Ztilde := ((1 : Matrix (Fin m) (Fin m) K) ⊗ₖ P) * dilatedReadout F N *
     ((1 : Matrix (Fin n) (Fin n) K) ⊗ₖ Pinv)
   have hZtilde_eq : Ztilde = F.D ⊗ₖ (1 : Matrix (Fin d) (Fin d) K) +
       ∑ k : Fin s, (F.B * (F.C ^ k.val * F.A)) ⊗ₖ (P * N ^ (k.val + 1) * Pinv) :=
-    dilatedReadout_conjugate_eq F hPPinv
+    dilatedReadout_conjugate_eq F (T := N) hPPinv
   obtain ⟨RS, hRScard, hRSmem⟩ := reach_support_bound F (d - 1)
   choose T₁ T₂ hTcard hB hD using F.outputFanIn
   let reachOut (o : Fin m) : Finset (Fin n) := T₂ o ∪ (T₁ o).biUnion RS
   have hreachCard (o : Fin m) : (reachOut o).card ≤ 2 ^ d := by
-    calc (reachOut o).card
-        ≤ (T₂ o).card + ((T₁ o).biUnion RS).card := Finset.card_union_le _ _
-      _ ≤ (T₂ o).card + ∑ x ∈ T₁ o, (RS x).card :=
-          Nat.add_le_add_left Finset.card_biUnion_le _
-      _ ≤ (T₂ o).card + ∑ _x ∈ T₁ o, 2 ^ (d - 1 + 1) :=
-          Nat.add_le_add_left (Finset.sum_le_sum fun x _ => hRScard x) _
-      _ = (T₂ o).card + (T₁ o).card * 2 ^ d := by
-          rw [Nat.sub_add_cancel hd]
-          simp
-      _ ≤ (T₂ o).card * 2 ^ d + (T₁ o).card * 2 ^ d :=
-          Nat.add_le_add_right (Nat.le_mul_of_pos_right _ (by positivity)) _
-      _ = ((T₂ o).card + (T₁ o).card) * 2 ^ d := (Nat.add_mul _ _ _).symm
-      _ ≤ 1 * 2 ^ d := Nat.mul_le_mul_right _ (by
-          have := hTcard o
-          omega)
-      _ = 2 ^ d := Nat.one_mul _
+    simpa only [Nat.sub_add_cancel hd, Nat.one_mul] using
+      card_union_biUnion_le (hTcard o) hRScard Nat.one_le_two_pow
   have hZsupp (o : Fin m) (a : Fin d) (i : Fin n) (b : Fin d)
       (hnz : Ztilde (o, a) (i, b) ≠ 0) : i ∈ reachOut o := by
     rw [hZtilde_eq, Matrix.add_apply, Matrix.kroneckerMap_apply, Matrix.sum_apply] at hnz
     by_cases hDi : F.D o i ≠ 0
-    · refine Finset.mem_union_left _ ?_
-      by_contra hi
-      exact hDi (hD o i hi)
-    · push Not at hDi
-      rw [hDi, zero_mul, zero_add] at hnz
+    · exact Finset.mem_union_left _ (by_contra fun hi => hDi (hD o i hi))
+    · rw [not_not.mp hDi, zero_mul, zero_add] at hnz
       obtain ⟨k, _, hk⟩ := Finset.exists_ne_zero_of_sum_ne_zero hnz
       rw [Matrix.kroneckerMap_apply] at hk
       have hlt : k.val + 1 < d := by
-        by_contra hge
-        push Not at hge
+        by_contra! hge
         have hN0 : N ^ (k.val + 1) = 0 := by
           rw [← Nat.add_sub_of_le hge, pow_add, nilpotentShift_pow_self, Matrix.zero_mul]
         exact right_ne_zero_of_mul hk (by simp [hN0])
       have hBCA := left_ne_zero_of_mul hk
       rw [Matrix.mul_apply] at hBCA
       obtain ⟨x, _, hx⟩ := Finset.exists_ne_zero_of_sum_ne_zero hBCA
-      refine Finset.mem_union_right _ (Finset.mem_biUnion.mpr ⟨x, ?_, ?_⟩)
-      · by_contra hxT
-        exact left_ne_zero_of_mul hx (hB o x hxT)
-      · exact hRSmem k.val (by omega) x i (right_ne_zero_of_mul hx)
-  change matrixEntryCount Ztilde ≤ _
+      exact Finset.mem_union_right _ (Finset.mem_biUnion.mpr
+        ⟨x, by_contra fun hxT => left_ne_zero_of_mul hx (hB o x hxT),
+          hRSmem k.val (by omega) x i (right_ne_zero_of_mul hx)⟩)
   rw [matrixEntryCount_eq_sum]
-  calc (∑ oa : Fin m × Fin d,
-          (Finset.univ.filter fun ib : Fin n × Fin d => Ztilde oa ib ≠ 0).card)
-      ≤ ∑ oa : Fin m × Fin d, ((reachOut oa.fst) ×ˢ (Finset.univ : Finset (Fin d))).card := by
-        refine Finset.sum_le_sum fun ⟨o, a⟩ _ => Finset.card_le_card fun ⟨i, b⟩ hmem => ?_
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hmem
-        exact Finset.mem_product.mpr ⟨hZsupp o a i b hmem, Finset.mem_univ b⟩
-    _ ≤ ∑ _oa : Fin m × Fin d, d * 2 ^ d := by
-        refine Finset.sum_le_sum fun ⟨o, a⟩ _ => ?_
+  calc _ ≤ ∑ oa : Fin m × Fin d, ((reachOut oa.fst) ×ˢ (Finset.univ : Finset (Fin d))).card :=
+        Finset.sum_le_sum fun ⟨o, a⟩ _ => Finset.card_le_card fun ⟨i, b⟩ hmem =>
+          Finset.mem_product.mpr ⟨hZsupp o a i b (Finset.mem_filter.mp hmem).2, Finset.mem_univ b⟩
+    _ ≤ ∑ _oa : Fin m × Fin d, d * 2 ^ d := Finset.sum_le_sum fun ⟨o, _⟩ _ => by
         rw [Finset.card_product, Finset.card_univ, Fintype.card_fin, Nat.mul_comm]
         exact Nat.mul_le_mul_left d (hreachCard o)
     _ = (m * d) * (d * 2 ^ d) := by simp
@@ -540,7 +485,7 @@ theorem acyclicStateSpace_timeExpansion {K : Type*} [Field K] [DecidableEq K] {m
   let P := pascalMatrix K d
   let J₁ := (1 : Matrix (Fin d) (Fin d) K) + N
   let R := P⁻¹ * J₁ * P
-  have hPdet : IsUnit P.det := by rw [pascalMatrix_det]; exact isUnit_one
+  have hPdet : IsUnit P.det := pascalMatrix_det K d ▸ isUnit_one
   have hPPinv : P * P⁻¹ = 1 := Matrix.mul_nonsing_inv P hPdet
   have hPinvP : P⁻¹ * P = 1 := Matrix.nonsing_inv_mul P hPdet
   have hPRpow (r : ℕ) : P * R ^ r * P⁻¹ = J₁ ^ r := by
@@ -553,9 +498,8 @@ theorem acyclicStateSpace_timeExpansion {K : Type*} [Field K] [DecidableEq K] {m
             simp only [Matrix.mul_assoc]
             rw [← Matrix.mul_assoc P⁻¹ P, hPinvP, Matrix.one_mul]
         _ = (P * R ^ r * P⁻¹) * J₁ := by
-            congr 1
-            simp only [R, Matrix.mul_assoc]
-            rw [hPPinv, Matrix.mul_one, ← Matrix.mul_assoc P P⁻¹, hPPinv, Matrix.one_mul]
+            simp only [R, Matrix.mul_assoc, hPPinv, Matrix.mul_one]
+            rw [← Matrix.mul_assoc P P⁻¹, hPPinv, Matrix.one_mul]
   let Mtilde := ((1 : Matrix (Fin m) (Fin m) K) ⊗ₖ P) * dilatedReadout F R *
     ((1 : Matrix (Fin n) (Fin n) K) ⊗ₖ P⁻¹)
   let Ztilde := ((1 : Matrix (Fin m) (Fin m) K) ⊗ₖ P) * dilatedReadout F N *
@@ -563,10 +507,9 @@ theorem acyclicStateSpace_timeExpansion {K : Type*} [Field K] [DecidableEq K] {m
   let Btilde := Mtilde - Ztilde
   have hMtilde_eq : Mtilde = F.D ⊗ₖ (1 : Matrix (Fin d) (Fin d) K) +
       ∑ k : Fin s, (F.B * (F.C ^ k.val * F.A)) ⊗ₖ (J₁ ^ (k.val + 1)) := by
-    dsimp only [Mtilde]
-    rw [dilatedReadout_conjugate_eq F hPPinv]
-    simp_rw [hPRpow]
-  refine ⟨Mtilde, Btilde, Ztilde, (sub_add_cancel Mtilde Ztilde).symm, ?_, ?_, ?_, ?_⟩
+    simp only [Mtilde, dilatedReadout_conjugate_eq F hPPinv, hPRpow]
+  refine ⟨Mtilde, Btilde, Ztilde, (sub_add_cancel Mtilde Ztilde).symm, ?_,
+    dilatedReadout_nilpotent_entryCount_le F hPPinv, ?_, ?_⟩
   · obtain ⟨u, v, hRN⟩ := jordan_sub_nilpotent_vecMulVec (K := K) d
     have hB : Btilde = ((1 : Matrix (Fin m) (Fin m) K) ⊗ₖ P) *
         (dilatedReadout F R - dilatedReadout F N) *
@@ -575,13 +518,12 @@ theorem acyclicStateSpace_timeExpansion {K : Type*} [Field K] [DecidableEq K] {m
     rw [hB]
     exact (Matrix.rank_mul_le_left _ _).trans
       ((Matrix.rank_mul_le_right _ _).trans (rank_dilatedReadout_sub_le F R N u v hRN))
-  · exact dilatedReadout_nilpotent_entryCount_le F hPPinv
   · intro o i a b hab
     rw [hMtilde_eq, Matrix.add_apply, Matrix.kroneckerMap_apply, Matrix.one_apply,
       ite_eq_right hab.ne, mul_zero, zero_add, Matrix.sum_apply]
     exact Finset.sum_eq_zero fun k _ => by
-      have hlow := (one_add_nilpotentShift_pow_lower K d (k.val + 1)).left a b hab
-      rw [Matrix.kroneckerMap_apply, hlow, mul_zero]
+      rw [Matrix.kroneckerMap_apply,
+        (one_add_nilpotentShift_pow_lower K d (k.val + 1)).left a b hab, mul_zero]
   · intro o i a
     rw [hMtilde_eq, Matrix.add_apply, Matrix.kroneckerMap_apply, Matrix.one_apply_eq, mul_one,
       Matrix.sum_apply]
@@ -619,6 +561,20 @@ private def blockTimeCol (n J d : ℕ) :
   (Equiv.sumProdDistrib (Fin n) (Fin n) (Fin (d * J))).trans
     (Equiv.sumCongr (blockTimeRow n J d) (blockTimeRow n J d))
 
+private structure AugmentedTimeExpansion {K F : Type*} [Field K] [Field F] [DecidableEq F]
+    (f : K →+* F) {J n d : ℕ} (B : Fin J → FourierBlock K n) where
+  U : Matrix (Fin n × Fin (d * J)) ((Fin n ⊕ Fin n) × Fin (d * J)) F
+  B_err : Matrix (Fin n × Fin (d * J)) ((Fin n ⊕ Fin n) × Fin (d * J)) F
+  Z_err : Matrix (Fin n × Fin (d * J)) ((Fin n ⊕ Fin n) × Fin (d * J)) F
+  decomp : U = B_err + Z_err
+  upper : ∀ a b i j, j < i → U (a, i) (b, j) = 0
+  diag : ∀ m : Fin (d * J),
+    U.submatrix (·, m) (·, m) =
+      Matrix.fromCols (1 : Matrix (Fin n) (Fin n) F)
+        ((B (finProdFinEquiv.symm m).snd).matrix.map f)ᵀ
+  rank_le : B_err.rank ≤ linearComplexity (batchMatrix B)
+  entryCount_le : matrixEntryCount Z_err ≤ (n * J * d) * (1 + d * 2 ^ d)
+
 /-- **Augmented transposed time expansion for a batched Fourier matrix:** for any ring homomorphism
 `f : K →+* F`, batch `B : Fin J → FourierBlock K n`, and delay `d`, there is an exact
 block-upper-triangular matrix `U = B_err + Z_err` over `F` across `d * J` blocks whose diagonal
@@ -628,22 +584,14 @@ blocks are `fromCols 1 ((B (finProdFinEquiv.symm m).snd).matrix.map f)ᵀ`, with
 private theorem batchMatrix_augmented_timeExpansion
     {K F : Type*} [Field K] [Field F] [DecidableEq F]
     (f : K →+* F) {J n d : ℕ} (B : Fin J → FourierBlock K n) :
-    ∃ U B_err Z_err : Matrix (Fin n × Fin (d * J)) ((Fin n ⊕ Fin n) × Fin (d * J)) F,
-      U = B_err + Z_err ∧
-      (∀ a b i j, j < i → U (a, i) (b, j) = 0) ∧
-      (∀ m : Fin (d * J),
-        U.submatrix (·, m) (·, m) =
-          Matrix.fromCols (1 : Matrix (Fin n) (Fin n) F)
-            ((B (finProdFinEquiv.symm m).snd).matrix.map f)ᵀ) ∧
-      B_err.rank ≤ linearComplexity (batchMatrix B) ∧
-      matrixEntryCount Z_err ≤ (n * J * d) * (1 + d * 2 ^ d) := by
+    Nonempty (AugmentedTimeExpansion f B (d := d)) := by
   classical
   obtain ⟨Fss⟩ := exists_acyclicStateSpace_of_linearComplexity
     (Matrix.reindex finProdFinEquiv finProdFinEquiv (batchMatrix B))
   let eRow : ((Fin n × Fin J) × Fin d) ≃ (Fin (n * J) × Fin d) :=
     Equiv.prodCongr finProdFinEquiv (Equiv.refl (Fin d))
-  obtain ⟨Mtilde, Btilde, Ztilde, hdecomp, hBrank, hZcard, hMlower, hMdiag⟩ :=
-    acyclicStateSpace_timeExpansion Fss (d := d)
+  obtain ⟨Mtilde, Btilde, Ztilde, hM⟩ := acyclicStateSpace_timeExpansion Fss (d := d)
+  obtain ⟨hdecomp, hBrank, hZcard, hMtri⟩ := hM
   let M' := (Mtilde.map f).submatrix eRow eRow
   let B' := (Btilde.map f).submatrix eRow eRow
   let Z' := (Ztilde.map f).submatrix eRow eRow
@@ -653,14 +601,14 @@ private theorem batchMatrix_augmented_timeExpansion
     (Matrix.fromCols 0 B'ᵀ).submatrix (blockTimeRow n J d) (blockTimeCol n J d)
   let Z_err : Matrix (Fin n × Fin (d * J)) ((Fin n ⊕ Fin n) × Fin (d * J)) F :=
     (Matrix.fromCols 1 Z'ᵀ).submatrix (blockTimeRow n J d) (blockTimeCol n J d)
-  refine ⟨U, B_err, Z_err, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨⟨U, B_err, Z_err, ?_, ?_, ?_, ?_, ?_⟩⟩
   · ext i j
     cases hcol : blockTimeCol n J d j with
     | inl p => simp [U, B_err, Z_err, hcol]
     | inr p =>
       simp only [U, B_err, Z_err, Matrix.add_apply, Matrix.submatrix_apply, hcol,
-        Matrix.fromCols_apply_inr, Matrix.transpose_apply, M', B', Z', Matrix.map_apply]
-      rw [hdecomp, Matrix.add_apply, map_add]
+        Matrix.fromCols_apply_inr, Matrix.transpose_apply, M', B', Z', Matrix.map_apply,
+        hdecomp, map_add]
   · intro a b i j hji
     rcases b with b | b
     · have hcol : blockTimeCol n J d (Sum.inl b, j) = Sum.inl (blockTimeRow n J d (b, j)) := rfl
@@ -669,11 +617,10 @@ private theorem batchMatrix_augmented_timeExpansion
       exact ite_eq_right fun h => hji.ne (congrArg Prod.snd h).symm
     · have hcol : blockTimeCol n J d (Sum.inr b, j) = Sum.inr (blockTimeRow n J d (b, j)) := rfl
       simp only [U, Matrix.submatrix_apply, hcol, Matrix.fromCols_apply_inr, Matrix.transpose_apply,
-        M', Matrix.map_apply]
-      let pi := finProdFinEquiv.symm i
-      let pj := finProdFinEquiv.symm j
-      change f (Mtilde (finProdFinEquiv (b, pj.snd), pj.fst)
-        (finProdFinEquiv (a, pi.snd), pi.fst)) = 0
+        M', Matrix.map_apply, blockTimeRow, eRow, Equiv.trans_apply, Equiv.prodCongr_apply,
+        Equiv.refl_apply, Prod.map_apply, Equiv.coe_fn_mk]
+      set pi := finProdFinEquiv.symm i
+      set pj := finProdFinEquiv.symm j
       have hval (k : Fin (d * J)) :
           (finProdFinEquiv.symm k).fst.val * J + (finProdFinEquiv.symm k).snd.val = k.val := by
         have h : (finProdFinEquiv.symm k).snd.val + J * (finProdFinEquiv.symm k).fst.val = k.val :=
@@ -686,9 +633,11 @@ private theorem batchMatrix_augmented_timeExpansion
         have := pi.snd.isLt
         nlinarith
       rcases lt_or_eq_of_le hle with hlt' | heq'
-      · rw [hMlower _ _ _ _ hlt', map_zero]
-      · have hne' : pj.snd < pi.snd := by rw [heq'] at hij; omega
-        rw [Fin.ext heq', hMdiag, Matrix.reindex_apply, Matrix.submatrix_apply,
+      · rw [hMtri.1 _ _ _ _ hlt', map_zero]
+      · have hne' : pj.snd < pi.snd := by
+          rw [heq'] at hij
+          omega
+        rw [Fin.ext heq', hMtri.2, Matrix.reindex_apply, Matrix.submatrix_apply,
           Equiv.symm_apply_apply, Equiv.symm_apply_apply, batchMatrix,
           Matrix.blockDiagonal_apply, ite_eq_right hne'.ne, map_zero]
   · intro m
@@ -697,32 +646,22 @@ private theorem batchMatrix_augmented_timeExpansion
     · simp [U, blockTimeCol, blockTimeRow, Matrix.one_apply]
     · have hcol : blockTimeCol n J d (Sum.inr b, m) = Sum.inr (blockTimeRow n J d (b, m)) := rfl
       simp only [U, Matrix.submatrix_apply, hcol, Matrix.fromCols_apply_inr, Matrix.transpose_apply,
-        M', Matrix.map_apply]
-      let pm := finProdFinEquiv.symm m
-      change f (Mtilde (finProdFinEquiv (b, pm.snd), pm.fst)
-        (finProdFinEquiv (a, pm.snd), pm.fst)) = f ((B pm.snd).matrix b a)
-      rw [hMdiag, Matrix.reindex_apply, Matrix.submatrix_apply, Equiv.symm_apply_apply,
+        M', Matrix.map_apply, blockTimeRow, eRow, Equiv.trans_apply, Equiv.prodCongr_apply,
+        Equiv.refl_apply, Prod.map_apply, Equiv.coe_fn_mk]
+      rw [hMtri.2, Matrix.reindex_apply, Matrix.submatrix_apply, Equiv.symm_apply_apply,
         Equiv.symm_apply_apply, batchMatrix, Matrix.blockDiagonal_apply_eq]
   · let M0 : Matrix ((Fin n × Fin J) × Fin d) ((Fin n × Fin J) × Fin d) F := 0
-    have h1 : B_err.rank = (Matrix.fromCols M0 B'ᵀ).rank :=
-      Matrix.rank_submatrix _ (blockTimeRow n J d) (blockTimeCol n J d)
-    have h2 : Matrix.fromCols M0 B'ᵀ =
-        B'ᵀ * Matrix.fromCols M0 (1 : Matrix ((Fin n × Fin J) × Fin d)
-          ((Fin n × Fin J) × Fin d) F) := by
+    have h2 : Matrix.fromCols M0 B'ᵀ = B'ᵀ * Matrix.fromCols M0 1 := by
       rw [Matrix.mul_fromCols, Matrix.mul_zero, Matrix.mul_one]
-    calc B_err.rank = (B'ᵀ * Matrix.fromCols M0 1).rank := by rw [h1, h2]
+    calc B_err.rank = (B'ᵀ * Matrix.fromCols M0 1).rank := by
+          rw [Matrix.rank_submatrix _ (blockTimeRow n J d) (blockTimeCol n J d), h2]
       _ ≤ B'ᵀ.rank := Matrix.rank_mul_le_left _ _
-      _ = B'.rank := Matrix.rank_transpose B'
-      _ = (Btilde.map f).rank := Matrix.rank_submatrix _ eRow eRow
-      _ = Btilde.rank := Matrix.rank_map_of_field f Btilde
-      _ ≤ linearComplexity (Matrix.reindex finProdFinEquiv finProdFinEquiv (batchMatrix B)) :=
-        hBrank
-      _ = linearComplexity (batchMatrix B) := linearComplexity_reindex ..
+      _ = Btilde.rank := by
+          rw [Matrix.rank_transpose, Matrix.rank_submatrix, Matrix.rank_map_of_field]
+      _ ≤ linearComplexity (batchMatrix B) :=
+          hBrank.trans_eq (linearComplexity_reindex ..)
   · have hZmap : matrixEntryCount (Ztilde.map f) = matrixEntryCount Ztilde := by
-      simp only [matrixEntryCount, Matrix.map_apply]
-      congr 1
-      ext p
-      simp
+      simp [matrixEntryCount]
     rw [matrixEntryCount_submatrix, matrixEntryCount_fromCols_one,
       matrixEntryCount_submatrix, hZmap, Fintype.card_prod, Fintype.card_prod,
       Fintype.card_fin, Fintype.card_fin, Fintype.card_fin]
@@ -745,36 +684,32 @@ theorem batchFourier_lower_of_spectralPlane {K F : Type*} [Field K] [Field F] [I
   rcases Nat.eq_zero_or_pos J with rfl | hJ
   · simp
   by_cases hl : 1000 ≤ Real.sqrt (Real.logb 2 n)
-  · by_contra hlt
-    push Not at hlt
+  · by_contra! hlt
     let l := Real.sqrt (Real.logb 2 n)
     let d := ⌊l / 16⌋₊
-    have hd_ge : 62 ≤ d := Nat.le_floor (by unfold l; linarith)
-    have hd1 : 1 ≤ d := by omega
+    have hd1 : 1 ≤ d :=
+      le_trans (by decide : 1 ≤ 62) (Nat.le_floor (by linarith [show (1000 : ℝ) ≤ l from hl]))
     have hd_le : (d : ℝ) ≤ l / 16 := Nat.floor_le (by unfold l; positivity)
     have hd_lower : l / 32 ≤ (d : ℝ) := by
-      have hlt' : l / 16 - 1 < (d : ℝ) := by linarith [Nat.lt_floor_add_one (l / 16)]
-      unfold l at hlt' ⊢
+      have := Nat.lt_floor_add_one (l / 16)
+      unfold l at this ⊢
       linarith
-    obtain ⟨U, B_err, Z_err, hUdecomp, hUupper, hUdiag, hrank_le, hZcount⟩ :=
-      batchMatrix_augmented_timeExpansion f B (d := d)
-    have hB_err_rank : (B_err.rank : ℝ) ≤
+    obtain ⟨E⟩ := batchMatrix_augmented_timeExpansion f B (d := d)
+    have hB_err_rank : (E.B_err.rank : ℝ) ≤
         (2 : ℝ) ^ (-(100 : ℤ)) * (((d * J : ℕ) : ℝ) * n) / 200 := by
-      have hs_lt : (linearComplexity (batchMatrix B) : ℝ) <
-          ((2 : ℝ) ^ (-(100 : ℤ)) / 6400) * ((J : ℝ) * n) * l := hlt
       have hMn : (0 : ℝ) ≤ (J : ℝ) * n := by positivity
-      calc (B_err.rank : ℝ) ≤ (linearComplexity (batchMatrix B) : ℝ) := by exact_mod_cast hrank_le
-        _ ≤ ((2 : ℝ) ^ (-(100 : ℤ)) / 6400) * ((J : ℝ) * n) * l := hs_lt.le
+      calc (E.B_err.rank : ℝ) ≤ (linearComplexity (batchMatrix B) : ℝ) := by
+            exact_mod_cast E.rank_le
+        _ ≤ ((2 : ℝ) ^ (-(100 : ℤ)) / 6400) * ((J : ℝ) * n) * l := hlt.le
         _ = ((2 : ℝ) ^ (-(100 : ℤ)) / 200) * ((J : ℝ) * n) * (l / 32) := by ring
         _ ≤ ((2 : ℝ) ^ (-(100 : ℤ)) / 200) * ((J : ℝ) * n) * (d : ℝ) := by gcongr
         _ = (2 : ℝ) ^ (-(100 : ℤ)) * (((d * J : ℕ) : ℝ) * n) / 200 := by
             rw [Nat.cast_mul]
             ring
-    have hZ_err_sparse : (matrixEntryCount Z_err : ℝ) ≤
+    have hZ_err_sparse : (matrixEntryCount E.Z_err : ℝ) ≤
         ((d * J : ℕ) : ℝ) * n * (2 : ℝ) ^ (l / 8) := by
       have hnat : 1 + d * 2 ^ d ≤ 2 ^ (2 * d) := by
-        calc 1 + d * 2 ^ d ≤ 2 ^ d + d * 2 ^ d := Nat.add_le_add_right Nat.one_le_two_pow _
-          _ = (d + 1) * 2 ^ d := by ring
+        calc 1 + d * 2 ^ d ≤ (d + 1) * 2 ^ d := by nlinarith [Nat.one_le_two_pow (n := d)]
           _ ≤ 2 ^ d * 2 ^ d := Nat.mul_le_mul_right _ Nat.lt_two_pow_self
           _ = 2 ^ (2 * d) := by rw [← pow_add, two_mul]
       have hpow : ((1 + d * 2 ^ d : ℕ) : ℝ) ≤ (2 : ℝ) ^ (l / 8) := by
@@ -784,24 +719,23 @@ theorem batchFourier_lower_of_spectralPlane {K F : Type*} [Field K] [Field F] [I
         refine hreal.trans (Real.rpow_le_rpow_of_exponent_le (by norm_num : (1 : ℝ) ≤ 2) ?_)
         rw [Nat.cast_mul, Nat.cast_ofNat]
         linarith
-      calc (matrixEntryCount Z_err : ℝ)
+      calc (matrixEntryCount E.Z_err : ℝ)
           ≤ ((n * J * d : ℕ) : ℝ) * ((1 + d * 2 ^ d : ℕ) : ℝ) := by
             rw [← Nat.cast_mul]
-            exact_mod_cast hZcount
+            exact_mod_cast E.entryCount_le
         _ ≤ ((n * J * d : ℕ) : ℝ) * (2 : ℝ) ^ (l / 8) := by gcongr
         _ = ((d * J : ℕ) : ℝ) * n * (2 : ℝ) ^ (l / 8) := by
-            rw [Nat.cast_mul, Nat.cast_mul, Nat.cast_mul]
+            simp only [Nat.cast_mul]
             ring
     exact blockTriangular_rankSparse_obstruction S hhom hconv f B
-      (fun m => (finProdFinEquiv.symm m).snd) (Nat.mul_pos hd1 hJ) hn hl U B_err Z_err
-      hUupper hUdiag hUdecomp hB_err_rank hZ_err_sparse
+      (fun m => (finProdFinEquiv.symm m).snd) (Nat.mul_pos hd1 hJ) hn hl E.U E.B_err E.Z_err
+      E.upper E.diag E.decomp hB_err_rank hZ_err_sparse
   · push Not at hl
     have hcard : ((J : ℝ) * (n : ℝ)) ≤ (linearComplexity (batchMatrix B) : ℝ) := by
       exact_mod_cast batchFourier_card_le B hn
     have hc : batchFourierLowerConst * 1000 ≤ 1 := by
       unfold batchFourierLowerConst
-      have h2 : (2 : ℝ) ^ (-(100 : ℤ)) ≤ 1 := by norm_num
-      linarith
+      norm_num
     have hJn : (0 : ℝ) ≤ (J : ℝ) * (n : ℝ) := by positivity
     calc batchFourierLowerConst * ((J : ℝ) * (n : ℝ)) * Real.sqrt (Real.logb 2 n)
         ≤ batchFourierLowerConst * ((J : ℝ) * (n : ℝ)) * 1000 := by

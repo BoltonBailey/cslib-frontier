@@ -11,10 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.Defs
 import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.SpielmanConstants
 import CslibFrontier.Foundations.Data.ZMod.TwoSum
-import Mathlib.Data.Finset.Card
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.List.Basic
-import Mathlib.Tactic.Ring
 
 /-!
 # Algebraic Toolkit for Fan-In-2 XOR Circuits
@@ -160,9 +156,8 @@ private lemma CircuitExtends.trans {n : ℕ} {C₁ C₂ C₃ : XORCircuit n}
 private lemma snocCircuit_extends {n : ℕ} (C : XORCircuit n) (g : XORGate n C.size) :
     CircuitExtends C (snocCircuit C g) := by
   have hboth : ∀ k : ℕ, ∀ hk : k < n + C.size,
-      (snocCircuit C g).wireVec ⟨k, by dsimp only [snocCircuit]; omega⟩ = C.wireVec ⟨k, hk⟩ ∧
-      (snocCircuit C g).wireDepth ⟨k, by dsimp only [snocCircuit]; omega⟩ =
-        C.wireDepth ⟨k, hk⟩ := by
+      (snocCircuit C g).wireVec ⟨k, Nat.lt_succ_of_lt hk⟩ = C.wireVec ⟨k, hk⟩ ∧
+      (snocCircuit C g).wireDepth ⟨k, Nat.lt_succ_of_lt hk⟩ = C.wireDepth ⟨k, hk⟩ := by
     intro k
     induction k using Nat.strong_induction_on with
     | ind k ih =>
@@ -171,71 +166,62 @@ private lemma snocCircuit_extends {n : ℕ} (C : XORCircuit n) (g : XORGate n C.
       · exact ⟨by rw [wireVec_input _ _ hlt, wireVec_input _ _ hlt],
           by rw [wireDepth_input _ _ hlt, wireDepth_input _ _ hlt]⟩
       · have hlt_s : k - n < C.size := by omega
-        have hgate : (snocCircuit C g).gates ⟨k - n, by dsimp only [snocCircuit]; omega⟩ =
-            C.gates ⟨k - n, hlt_s⟩ := by
-          simp only [snocCircuit, hlt_s, ↓reduceDIte]
-        have hL : ((snocCircuit C g).gates ⟨k - n, by dsimp only [snocCircuit]; omega⟩).left.val =
-            (C.gates ⟨k - n, hlt_s⟩).left.val := by rw [hgate]
-        have hR : ((snocCircuit C g).gates ⟨k - n, by dsimp only [snocCircuit]; omega⟩).right.val =
-            (C.gates ⟨k - n, hlt_s⟩).right.val := by rw [hgate]
-        have hl : (C.gates ⟨k - n, hlt_s⟩).left.val < k := by
-          have := (C.gates ⟨k - n, hlt_s⟩).left.isLt
+        set g₀ := C.gates ⟨k - n, hlt_s⟩
+        have hgate : (snocCircuit C g).gates ⟨k - n, Nat.lt_succ_of_lt hlt_s⟩ = g₀ := by
+          simp only [snocCircuit, hlt_s, ↓reduceDIte, g₀]
+        have hl : g₀.left.val < k := by
+          have := g₀.left.isLt
           dsimp only at this
           omega
-        have hr : (C.gates ⟨k - n, hlt_s⟩).right.val < k := by
-          have := (C.gates ⟨k - n, hlt_s⟩).right.isLt
+        have hr : g₀.right.val < k := by
+          have := g₀.right.isLt
           dsimp only at this
           omega
         obtain ⟨hvl, hdl⟩ := ih _ hl (by omega)
         obtain ⟨hvr, hdr⟩ := ih _ hr (by omega)
         refine ⟨?_, ?_⟩
         · rw [wireVec_gate (snocCircuit C g) _ hlt, wireVec_gate C _ hlt]
-          simp only [hL, hR]
-          rw [hvl, hvr]
+          simp only [hgate, g₀, hvl, hvr]
         · rw [wireDepth_gate (snocCircuit C g) _ hlt, wireDepth_gate C _ hlt]
-          simp only [hL, hR]
-          rw [hdl, hdr]
+          simp only [hgate, g₀, hdl, hdr]
   exact ⟨Nat.le_succ _, fun w => (hboth w.val w.isLt).1, fun w => (hboth w.val w.isLt).2⟩
 
 private lemma snocCircuit_new_spec {n : ℕ} (C : XORCircuit n) (g : XORGate n C.size) :
-    (snocCircuit C g).wireVec ⟨n + C.size, by dsimp only [snocCircuit]; omega⟩ =
+    (snocCircuit C g).wireVec ⟨n + C.size, Nat.lt_succ_self _⟩ =
       C.wireVec g.left + C.wireVec g.right ∧
-    (snocCircuit C g).wireDepth ⟨n + C.size, by dsimp only [snocCircuit]; omega⟩ =
+    (snocCircuit C g).wireDepth ⟨n + C.size, Nat.lt_succ_self _⟩ =
       1 + max (C.wireDepth g.left) (C.wireDepth g.right) := by
   have hext := snocCircuit_extends C g
-  let t : Fin (snocCircuit C g).size := ⟨C.size, by dsimp only [snocCircuit]; omega⟩
+  let t : Fin (snocCircuit C g).size := ⟨C.size, Nat.lt_succ_self _⟩
   have hgate : (snocCircuit C g).gates t = castGate rfl g := by
-    simp only [snocCircuit, t, lt_self_iff_false, ↓reduceDIte]
-  have hL : ((snocCircuit C g).gates t).left.val = g.left.val := by
-    rw [hgate]
-    rfl
-  have hR : ((snocCircuit C g).gates t).right.val = g.right.val := by
-    rw [hgate]
-    rfl
+    dsimp only [snocCircuit, t]
+    exact dite_eq_right (Nat.lt_irrefl C.size)
+  have hl : (⟨((snocCircuit C g).gates t).left.val,
+      lt_trans ((snocCircuit C g).gates t).left.isLt (Nat.lt_succ_self _)⟩ :
+      Fin (n + (snocCircuit C g).size)) = ⟨g.left.val, Nat.lt_succ_of_lt g.left.isLt⟩ :=
+    Fin.ext (congrArg (fun g' => g'.left.val) hgate)
+  have hr : (⟨((snocCircuit C g).gates t).right.val,
+      lt_trans ((snocCircuit C g).gates t).right.isLt (Nat.lt_succ_self _)⟩ :
+      Fin (n + (snocCircuit C g).size)) = ⟨g.right.val, Nat.lt_succ_of_lt g.right.isLt⟩ :=
+    Fin.ext (congrArg (fun g' => g'.right.val) hgate)
   refine ⟨?_, ?_⟩
-  · rw [wireVec_gate_at (snocCircuit C g) t]
-    simp only [hL, hR]
-    rw [hext.wireVec_eq g.left, hext.wireVec_eq g.right]
-  · rw [wireDepth_gate_at (snocCircuit C g) t]
-    simp only [hL, hR]
-    rw [hext.wireDepth_eq g.left, hext.wireDepth_eq g.right]
+  · rw [wireVec_gate_at (snocCircuit C g) t, hl, hr,
+      hext.wireVec_eq g.left, hext.wireVec_eq g.right]
+  · rw [wireDepth_gate_at (snocCircuit C g) t, hl, hr,
+      hext.wireDepth_eq g.left, hext.wireDepth_eq g.right]
 
 private lemma snocCircuit_depth_le {n : ℕ} (C : XORCircuit n) (g : XORGate n C.size) :
     (snocCircuit C g).depth ≤
-      max C.depth
-        ((snocCircuit C g).wireDepth ⟨n + C.size, by dsimp only [snocCircuit]; omega⟩) := by
+      max C.depth ((snocCircuit C g).wireDepth ⟨n + C.size, Nat.lt_succ_self _⟩) := by
   rw [depth_le_iff]
   intro w
   by_cases hlt : w.val < n + C.size
-  · have heq : (snocCircuit C g).wireDepth w = C.wireDepth ⟨w.val, hlt⟩ :=
-      (snocCircuit_extends C g).wireDepth_eq ⟨w.val, hlt⟩
-    rw [heq]
+  · rw [(snocCircuit_extends C g).wireDepth_eq ⟨w.val, hlt⟩]
     exact le_trans (wireDepth_le_depth C _) (le_max_left _ _)
-  · have hw : w = ⟨n + C.size, by dsimp only [snocCircuit]; omega⟩ := by
-      ext
-      have hwlt := w.isLt
-      dsimp only [snocCircuit] at hwlt ⊢
-      omega
+  · have hw : w = ⟨n + C.size, Nat.lt_succ_self _⟩ := Fin.ext (by
+      have := w.isLt
+      dsimp only [snocCircuit] at this ⊢
+      omega)
     rw [hw]
     exact le_max_right _ _
 
@@ -246,6 +232,12 @@ private def optVec {n : ℕ} (C : XORCircuit n) : Option (Fin (n + C.size)) → 
 private def optDepth {n : ℕ} (C : XORCircuit n) : Option (Fin (n + C.size)) → ℕ
   | none => 0
   | some w => C.wireDepth w
+
+private lemma optDepth_le_depth {n : ℕ} (C : XORCircuit n) (x : Option (Fin (n + C.size))) :
+    optDepth C x ≤ C.depth := by
+  cases x with
+  | none => exact Nat.zero_le _
+  | some w => exact wireDepth_le_depth C w
 
 private def liftOpt {n : ℕ} {C C' : XORCircuit n} (h : CircuitExtends C C') :
     Option (Fin (n + C.size)) → Option (Fin (n + C'.size))
@@ -266,80 +258,82 @@ private lemma optDepth_liftOpt {n : ℕ} {C C' : XORCircuit n} (h : CircuitExten
   | none => rfl
   | some w => exact h.wireDepth_eq w
 
+private structure OptExt {n : ℕ} (C : XORCircuit n)
+    (addSize : ℕ) (vec : Fin n → ZMod 2) (maxDep : ℕ) (nilCond : Prop) where
+  circuit : XORCircuit n
+  wire : Option (Fin (n + circuit.size))
+  ext : CircuitExtends C circuit
+  size_le : circuit.size ≤ C.size + addSize
+  vec_eq : optVec circuit wire = vec
+  wireDepth_le : optDepth circuit wire ≤ maxDep
+  depth_le : circuit.depth ≤ max C.depth maxDep
+  eq_none : nilCond → wire = none
+
 private lemma exists_addOpt {n : ℕ} (C : XORCircuit n)
     (a b : Option (Fin (n + C.size))) :
-    ∃ (C' : XORCircuit n) (res : Option (Fin (n + C'.size))),
-      CircuitExtends C C' ∧
-      C'.size ≤ C.size + (if a.isSome ∧ b.isSome then 1 else 0) ∧
-      optVec C' res = optVec C a + optVec C b ∧
-      optDepth C' res ≤ max (optDepth C a) (optDepth C b) +
-        (if a.isSome ∧ b.isSome then 1 else 0) ∧
-      C'.depth ≤ max C.depth (optDepth C' res) ∧
-      (a = none → b = none → res = none) := by
-  have hsnoc : ∀ (u v : Fin (n + C.size)) (huv : u.val < v.val),
-      ∃ (C' : XORCircuit n) (res : Option (Fin (n + C'.size))),
-        CircuitExtends C C' ∧
-        C'.size ≤ C.size + 1 ∧
-        optVec C' res = C.wireVec u + C.wireVec v ∧
-        optDepth C' res ≤ max (C.wireDepth u) (C.wireDepth v) + 1 ∧
-        C'.depth ≤ max C.depth (optDepth C' res) := by
-    intro u v huv
+    Nonempty (OptExt C (if a.isSome ∧ b.isSome then 1 else 0)
+      (optVec C a + optVec C b)
+      (max (optDepth C a) (optDepth C b) + (if a.isSome ∧ b.isSome then 1 else 0))
+      (a = none ∧ b = none)) := by
+  let mkSnoc (u v : Fin (n + C.size)) (huv : u.val < v.val) :
+      OptExt C 1 (C.wireVec u + C.wireVec v) (max (C.wireDepth u) (C.wireDepth v) + 1) False := by
     let g : XORGate n C.size := ⟨u, v, huv⟩
-    let C' := snocCircuit C g
-    let w : Fin (n + C'.size) := ⟨n + C.size, by dsimp only [C', snocCircuit]; omega⟩
     obtain ⟨hv, hd⟩ := snocCircuit_new_spec C g
-    refine ⟨C', some w, snocCircuit_extends C g, le_refl _, hv, ?_, snocCircuit_depth_le C g⟩
-    change C'.wireDepth w ≤ max (C.wireDepth u) (C.wireDepth v) + 1
-    dsimp only [g] at hd
-    rw [hd]
-    omega
+    have hdep : optDepth (snocCircuit C g) (some ⟨n + C.size, Nat.lt_succ_self _⟩) ≤
+        max (C.wireDepth u) (C.wireDepth v) + 1 := by
+      dsimp only [optDepth]
+      rw [hd]
+      dsimp only [g]
+      omega
+    exact ⟨snocCircuit C g, some ⟨n + C.size, Nat.lt_succ_self _⟩, snocCircuit_extends C g,
+      le_refl _, hv, hdep, (snocCircuit_depth_le C g).trans (max_le_max_left _ hdep), False.elim⟩
   cases a with
   | none =>
-    refine ⟨C, b, CircuitExtends.refl C, by simp, by simp [optVec], by simp [optDepth],
-      le_max_left _ _, fun _ hb => hb⟩
+    exact ⟨⟨C, b, CircuitExtends.refl C, by simp, by simp [optVec], by simp [optDepth],
+      le_max_left _ _, fun h => h.2⟩⟩
   | some w₁ =>
     cases b with
     | none =>
-      refine ⟨C, some w₁, CircuitExtends.refl C, by simp, by simp [optVec], by simp [optDepth],
-        le_max_left _ _, fun h => by cases h⟩
+      exact ⟨⟨C, some w₁, CircuitExtends.refl C, by simp, by simp [optVec], by simp [optDepth],
+        le_max_left _ _, fun h => by cases h.1⟩⟩
     | some w₂ =>
       rcases lt_trichotomy w₁.val w₂.val with hlt | heq | hgt
-      · obtain ⟨C', res, h1, h2, h3, h4, h5⟩ := hsnoc w₁ w₂ hlt
-        exact ⟨C', res, h1, by simpa only [Option.isSome_some, and_self, ↓reduceIte] using h2,
-          h3, by simpa only [optDepth, Option.isSome_some, and_self, ↓reduceIte] using h4,
-          h5, fun h => by cases h⟩
-      · have hw : w₁ = w₂ := Fin.ext heq
-        subst hw
-        refine ⟨C, none, CircuitExtends.refl C, by simp, by simp [optVec, zmod2_vec_add_self],
-          by simp [optDepth], le_max_left _ _, fun h => by cases h⟩
-      · obtain ⟨C', res, h1, h2, h3, h4, h5⟩ := hsnoc w₂ w₁ hgt
-        refine ⟨C', res, h1, by simpa only [Option.isSome_some, and_self, ↓reduceIte] using h2,
-          by simpa only [optVec, add_comm] using h3, ?_, h5, fun h => by cases h⟩
-        simpa only [optDepth, Option.isSome_some, and_self, ↓reduceIte, max_comm] using h4
+      · let r := mkSnoc w₁ w₂ hlt
+        exact ⟨⟨r.circuit, r.wire, r.ext,
+          by simpa only [Option.isSome_some, and_self, ↓reduceIte] using r.size_le, r.vec_eq,
+          by simpa only [optDepth, Option.isSome_some, and_self, ↓reduceIte] using r.wireDepth_le,
+          by simpa only [optDepth, Option.isSome_some, and_self, ↓reduceIte] using r.depth_le,
+          fun h => by cases h.1⟩⟩
+      · rcases Fin.ext heq with rfl
+        exact ⟨⟨C, none, CircuitExtends.refl C, by simp, by simp [optVec, zmod2_vec_add_self],
+          by simp [optDepth], le_max_left _ _, fun h => by cases h.1⟩⟩
+      · let r := mkSnoc w₂ w₁ hgt
+        exact ⟨⟨r.circuit, r.wire, r.ext,
+          by simpa only [Option.isSome_some, and_self, ↓reduceIte] using r.size_le,
+          by simpa only [optVec, add_comm] using r.vec_eq,
+          by simpa only [optDepth, Option.isSome_some, and_self, ↓reduceIte, max_comm] using
+            r.wireDepth_le,
+          by simpa only [optDepth, Option.isSome_some, and_self, ↓reduceIte, max_comm] using
+            r.depth_le,
+          fun h => by cases h.1⟩⟩
 
 private lemma exists_balancedTree {n : ℕ} (d : ℕ) :
     ∀ (d₀ : ℕ) (C : XORCircuit n) (L : List (Option (Fin (n + C.size)))),
       L.length ≤ 2 ^ d → (∀ x ∈ L, optDepth C x ≤ d₀) →
-      ∃ (C' : XORCircuit n) (res : Option (Fin (n + C'.size))),
-        CircuitExtends C C' ∧
-        C'.size ≤ C.size + (L.length - 1) ∧
-        optVec C' res = (L.map (optVec C)).sum ∧
-        optDepth C' res ≤ d₀ + d ∧
-        C'.depth ≤ max C.depth (d₀ + d) ∧
-        (L = [] → res = none) := by
+      Nonempty (OptExt C (L.length - 1) (L.map (optVec C)).sum (d₀ + d) (L = [])) := by
   induction d with
   | zero =>
     intro d₀ C L hL hd
     cases L with
     | nil =>
-      exact ⟨C, none, CircuitExtends.refl C, by simp, by simp [optVec], by simp [optDepth],
-        le_max_left _ _, fun _ => rfl⟩
+      exact ⟨⟨C, none, CircuitExtends.refl C, by simp, by simp [optVec], by simp [optDepth],
+        le_max_left _ _, fun _ => rfl⟩⟩
     | cons a tail =>
       cases tail with
       | nil =>
-        refine ⟨C, a, CircuitExtends.refl C, by simp, by simp, ?_, le_max_left _ _,
-          fun h => by cases h⟩
-        simpa only [add_zero] using hd a (List.mem_cons_self ..)
+        exact ⟨⟨C, a, CircuitExtends.refl C, by simp, by simp,
+          by simpa only [add_zero] using hd a (List.mem_cons_self ..), le_max_left _ _,
+          fun h => by cases h⟩⟩
       | cons b rest =>
         simp only [List.length_cons, pow_zero] at hL
         omega
@@ -347,67 +341,58 @@ private lemma exists_balancedTree {n : ℕ} (d : ℕ) :
     intro d₀ C L hL hd
     let L₁ := L.take (2 ^ d)
     let L₂ := L.drop (2 ^ d)
-    have hLsplit : L₁ ++ L₂ = L := List.take_append_drop (2 ^ d) L
-    have hsum_len : L₁.length + L₂.length = L.length := by rw [← List.length_append, hLsplit]
-    have hL₁_len : L₁.length ≤ 2 ^ d := List.length_take_le _ _
-    have hL₂_len : L₂.length ≤ 2 ^ d := by
-      by_cases hne : L₂ = []
-      · simp only [hne, List.length_nil, Nat.zero_le]
-      · have hgt : 2 ^ d ≤ L.length := by
-          by_contra hlt
-          push Not at hlt
-          exact hne (List.drop_eq_nil_of_le (le_of_lt hlt))
-        have h1 : L₁.length = 2 ^ d := List.length_take_of_le hgt
-        have hpow : 2 ^ (d + 1) = 2 ^ d + 2 ^ d := by ring
-        omega
-    have hd₁ : ∀ x ∈ L₁, optDepth C x ≤ d₀ := fun x hx => hd x (List.mem_of_mem_take hx)
-    obtain ⟨C₁, r₁, hext₁, hsize₁, hvec₁, hdep₁, hCdep₁, hnil₁⟩ := ih d₀ C L₁ hL₁_len hd₁
-    let L₂' := L₂.map (liftOpt hext₁)
-    have hL₂'_len : L₂'.length ≤ 2 ^ d := by simpa only [L₂', List.length_map] using hL₂_len
-    have hd₂ : ∀ x ∈ L₂', optDepth C₁ x ≤ d₀ := by
+    have hL₁_len : L₁.length = min (2 ^ d) L.length := List.length_take
+    have hL₂_len : L₂.length = L.length - 2 ^ d := List.length_drop
+    have hpow : 2 ^ (d + 1) = 2 ^ d + 2 ^ d := by ring
+    obtain ⟨r₁⟩ := ih d₀ C L₁ (by omega) fun x hx => hd x (List.mem_of_mem_take hx)
+    let L₂' := L₂.map (liftOpt r₁.ext)
+    have hL₂'_len : L₂'.length = L₂.length := List.length_map _
+    have hd₂ : ∀ x ∈ L₂', optDepth r₁.circuit x ≤ d₀ := by
       intro x hx
       rcases List.mem_map.mp hx with ⟨y, hy, rfl⟩
       rw [optDepth_liftOpt]
       exact hd y (List.mem_of_mem_drop hy)
-    obtain ⟨C₂, r₂, hext₂, hsize₂, hvec₂, hdep₂, hCdep₂, hnil₂⟩ := ih d₀ C₁ L₂' hL₂'_len hd₂
-    obtain ⟨C₃, r₃, hext₃, hsize₃, hvec₃, hdep₃, hCdep₃, hnil₃⟩ :=
-      exists_addOpt C₂ (liftOpt hext₂ r₁) r₂
-    have hdep_r₁ : optDepth C₂ (liftOpt hext₂ r₁) ≤ d₀ + d := by
+    obtain ⟨r₂⟩ := ih d₀ r₁.circuit L₂' (by omega) hd₂
+    obtain ⟨r₃⟩ := exists_addOpt r₂.circuit (liftOpt r₂.ext r₁.wire) r₂.wire
+    have hdep_r₁ : optDepth r₂.circuit (liftOpt r₂.ext r₁.wire) ≤ d₀ + d := by
       rw [optDepth_liftOpt]
-      exact hdep₁
-    have hadd1 : (if (liftOpt hext₂ r₁).isSome ∧ r₂.isSome then 1 else 0) ≤ 1 := by
+      exact r₁.wireDepth_le
+    have hadd1 : (if (liftOpt r₂.ext r₁.wire).isSome ∧ r₂.wire.isSome then 1 else 0) ≤ 1 := by
       split_ifs <;> omega
-    refine ⟨C₃, r₃, (hext₁.trans hext₂).trans hext₃, ?_, ?_, by omega, by omega, ?_⟩
-    · have hlen2 : L₂'.length = L₂.length := List.length_map _
+    refine ⟨⟨r₃.circuit, r₃.wire, (r₁.ext.trans r₂.ext).trans r₃.ext, ?_, ?_, ?_, ?_, ?_⟩⟩
+    · have hs1 := r₁.size_le
+      have hs2 := r₂.size_le
+      have hs3 := r₃.size_le
       by_cases h2nil : L₂ = []
-      · have h2'nil : L₂' = [] := by simp only [L₂', h2nil, List.map_nil]
-        have hr2 : r₂ = none := hnil₂ h2'nil
+      · have hr2 : r₂.wire = none := r₂.eq_none (by simp [L₂', h2nil])
         simp only [hr2, Option.isSome_none, Bool.false_eq_true, and_false, ↓reduceIte,
-          add_zero] at hsize₃
-        have h2zero : L₂.length = 0 := by simp only [h2nil, List.length_nil]
+          add_zero] at hs3
+        have h2zero : L₂.length = 0 := by simp [h2nil]
         omega
       · have h2pos : 1 ≤ L₂.length := List.length_pos_of_ne_nil h2nil
-        have hgt : 2 ^ d ≤ L.length := by
-          by_contra hlt
-          push Not at hlt
-          exact h2nil (List.drop_eq_nil_of_le (le_of_lt hlt))
-        have h1eq : L₁.length = 2 ^ d := List.length_take_of_le hgt
-        have h1pos : 1 ≤ L₁.length := h1eq ▸ Nat.one_le_two_pow
+        have h1pow : 1 ≤ 2 ^ d := Nat.one_le_two_pow
         omega
-    · have hmap2 : L₂'.map (optVec C₁) = L₂.map (optVec C) := by
+    · have hmap2 : L₂'.map (optVec r₁.circuit) = L₂.map (optVec C) := by
         simp only [L₂', List.map_map]
-        exact List.map_congr_left fun y _ => optVec_liftOpt hext₁ y
-      calc optVec C₃ r₃ = optVec C₂ (liftOpt hext₂ r₁) + optVec C₂ r₂ := hvec₃
-        _ = optVec C₁ r₁ + (L₂'.map (optVec C₁)).sum := by rw [optVec_liftOpt, hvec₂]
-        _ = (L₁.map (optVec C)).sum + (L₂.map (optVec C)).sum := by rw [hvec₁, hmap2]
-        _ = ((L₁ ++ L₂).map (optVec C)).sum := by rw [List.map_append, List.sum_append]
-        _ = (L.map (optVec C)).sum := by rw [hLsplit]
+        exact List.map_congr_left fun y _ => optVec_liftOpt r₁.ext y
+      calc optVec r₃.circuit r₃.wire
+          = optVec r₂.circuit (liftOpt r₂.ext r₁.wire) + optVec r₂.circuit r₂.wire := r₃.vec_eq
+        _ = (L₁.map (optVec C)).sum + (L₂.map (optVec C)).sum := by
+            rw [optVec_liftOpt, r₂.vec_eq, r₁.vec_eq, hmap2]
+        _ = (L.map (optVec C)).sum := by
+            rw [← List.sum_append, ← List.map_append, List.take_append_drop]
+    · have := r₂.wireDepth_le
+      have := r₃.wireDepth_le
+      omega
+    · have := r₁.depth_le
+      have := r₂.depth_le
+      have := r₃.depth_le
+      have := r₂.wireDepth_le
+      omega
     · intro hLnil
-      have h1nil : L₁ = [] := by simp only [L₁, hLnil, List.take_nil]
-      have h2nil : L₂' = [] := by simp only [L₂', L₂, hLnil, List.drop_nil, List.map_nil]
-      have hr1 : r₁ = none := hnil₁ h1nil
-      have hr2 : r₂ = none := hnil₂ h2nil
-      exact hnil₃ (by simp only [hr1, liftOpt]) hr2
+      have hr1 : r₁.wire = none := r₁.eq_none (by simp [L₁, hLnil])
+      have hr2 : r₂.wire = none := r₂.eq_none (by simp [L₂', L₂, hLnil])
+      exact r₃.eq_none ⟨by simp [hr1, liftOpt], hr2⟩
 
 /-! ## Sparse Matrix Compilation and Sequential Wire-Folding Composition -/
 
@@ -431,79 +416,55 @@ theorem exists_ofSparseMatrix {m n : ℕ} (M : Matrix (Fin m) (Fin n) (ZMod 2)) 
       C.size ≤ ∑ i : Fin m, (hammingWeight (M i) - 1) ∧
       C.depth ≤ d := by
   classical
-  have hrec : ∀ k : ℕ, k ≤ m →
-      ∃ C : XORCircuit n,
-        (∀ i : Fin m, i.val < k → M i = 0 ∨ ∃ w : Fin (n + C.size), C.wireVec w = M i) ∧
-        C.size ≤ ∑ i ∈ Finset.univ.filter (fun i : Fin m => i.val < k),
-          (hammingWeight (M i) - 1) ∧
-        C.depth ≤ d := by
-    intro k
-    induction k with
-    | zero =>
-      intro _
-      refine ⟨emptyCircuit n, fun i hi => by omega, by simp [emptyCircuit], ?_⟩
-      rw [emptyCircuit_depth]
-      exact Nat.zero_le _
-    | succ k ih =>
-      intro hk
-      obtain ⟨C, hcomp, hsize, hdep⟩ := ih (by omega)
-      let i₀ : Fin m := ⟨k, hk⟩
-      let S : Finset (Fin n) := Finset.univ.filter (fun j : Fin n => M i₀ j ≠ 0)
-      have hScard : S.card = hammingWeight (M i₀) := by
-        unfold hammingWeight
-        congr 1
-        ext j
-        simp only [S, Finset.mem_filter, Finset.mem_univ, true_and]
-      let L : List (Option (Fin (n + C.size))) :=
-        S.toList.map (fun j => some ⟨j.val, by omega⟩)
-      have hLlen : L.length = hammingWeight (M i₀) := by
-        simp only [L, List.length_map, Finset.length_toList, hScard]
-      have hLle : L.length ≤ 2 ^ d := hLlen ▸ hrow i₀
-      have hLdep : ∀ x ∈ L, optDepth C x ≤ 0 := by
-        intro x hx
-        rcases List.mem_map.mp hx with ⟨j, _, rfl⟩
-        exact Nat.le_of_eq (wireDepth_input C _ j.isLt)
-      obtain ⟨C', res, hext, hsize', hvec', _, hCdep', _⟩ :=
-        exists_balancedTree d 0 C L hLle hLdep
-      refine ⟨C', ?_, ?_, by omega⟩
-      · intro i hi
-        by_cases hlt : i.val < k
-        · rcases hcomp i hlt with h0 | ⟨w, hw⟩
-          · exact Or.inl h0
-          · exact Or.inr
-              ⟨⟨w.val, Nat.lt_of_lt_of_le w.isLt (Nat.add_le_add_left hext.size_le n)⟩,
-                (hext.wireVec_eq w).trans hw⟩
-        · have hi_eq : i = i₀ := Fin.ext (by dsimp only [i₀]; omega)
-          rw [hi_eq]
-          have hopt : optVec C' res = M i₀ := by
-            rw [hvec']
-            have hmap : L.map (optVec C) =
-                S.toList.map (fun j => Pi.single j (1 : ZMod 2)) := by
-              simp only [L, List.map_map]
-              exact List.map_congr_left fun j _ => wireVec_input C ⟨j.val, by omega⟩ j.isLt
-            rw [hmap]
-            exact list_sum_pi_single_eq_vec (M i₀)
-          cases res with
-          | none => exact Or.inl hopt.symm
-          | some w => exact Or.inr ⟨w, hopt⟩
-      · have hfilt : Finset.univ.filter (fun i : Fin m => i.val < k + 1) =
-            insert i₀ (Finset.univ.filter (fun i : Fin m => i.val < k)) := by
-          ext i
-          simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert,
-            Fin.ext_iff, i₀]
-          omega
-        have hnotmem : i₀ ∉ Finset.univ.filter (fun i : Fin m => i.val < k) := by
-          simp only [Finset.mem_filter, Finset.mem_univ, true_and, i₀, lt_self_iff_false,
-            not_false_eq_true]
-        rw [hfilt, Finset.sum_insert hnotmem]
-        rw [hLlen] at hsize'
-        omega
-  obtain ⟨C, hcomp, hsize, hdep⟩ := hrec m (le_refl m)
-  refine ⟨C, fun i => hcomp i i.isLt, ?_, hdep⟩
-  have hfilt : Finset.univ.filter (fun i : Fin m => i.val < m) = Finset.univ := by
-    ext i
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, i.isLt]
-  rwa [hfilt] at hsize
+  suffices ∀ S : Finset (Fin m), ∃ C : XORCircuit n,
+      (∀ i ∈ S, M i = 0 ∨ ∃ w : Fin (n + C.size), C.wireVec w = M i) ∧
+      C.size ≤ ∑ i ∈ S, (hammingWeight (M i) - 1) ∧
+      C.depth ≤ d by
+    obtain ⟨C, hcomp, hsize, hdep⟩ := this Finset.univ
+    exact ⟨C, fun i => hcomp i (Finset.mem_univ i), hsize, hdep⟩
+  intro S
+  induction S using Finset.induction with
+  | empty =>
+    refine ⟨emptyCircuit n, fun _ hi => (Finset.notMem_empty _ hi).elim, by simp [emptyCircuit], ?_⟩
+    rw [emptyCircuit_depth]
+    exact Nat.zero_le _
+  | @insert i₀ S hi₀ ih =>
+    obtain ⟨C, hcomp, hsize, hdep⟩ := ih
+    let supp : Finset (Fin n) := Finset.univ.filter (fun j : Fin n => M i₀ j ≠ 0)
+    let L : List (Option (Fin (n + C.size))) :=
+      supp.toList.map (fun j => some ⟨j.val, by omega⟩)
+    have hLlen : L.length = hammingWeight (M i₀) := by
+      simp only [L, supp, List.length_map, Finset.length_toList, hammingWeight_eq_card_filter]
+    have hLdep : ∀ x ∈ L, optDepth C x ≤ 0 := by
+      intro x hx
+      rcases List.mem_map.mp hx with ⟨j, _, rfl⟩
+      exact Nat.le_of_eq (wireDepth_input C _ j.isLt)
+    obtain ⟨r⟩ := exists_balancedTree d 0 C L (hLlen ▸ hrow i₀) hLdep
+    refine ⟨r.circuit, ?_, ?_, ?_⟩
+    · intro i hi
+      rcases Finset.mem_insert.mp hi with hi_eq | hiS
+      · rw [hi_eq]
+        have hopt : optVec r.circuit r.wire = M i₀ := by
+          rw [r.vec_eq]
+          have hmap : L.map (optVec C) =
+              supp.toList.map (fun j => Pi.single j (1 : ZMod 2)) := by
+            simp only [L, List.map_map]
+            exact List.map_congr_left fun j _ => wireVec_input C ⟨j.val, by omega⟩ j.isLt
+          rw [hmap]
+          exact list_sum_pi_single_eq_vec (M i₀)
+        cases hw : r.wire with
+        | none => exact Or.inl (by simpa only [hw, optVec] using hopt.symm)
+        | some w => exact Or.inr ⟨w, by simpa only [hw, optVec] using hopt⟩
+      · rcases hcomp i hiS with h0 | ⟨w, hw⟩
+        · exact Or.inl h0
+        · exact Or.inr
+            ⟨⟨w.val, Nat.lt_of_lt_of_le w.isLt (Nat.add_le_add_left r.ext.size_le n)⟩,
+              (r.ext.wireVec_eq w).trans hw⟩
+    · rw [Finset.sum_insert hi₀]
+      have := r.size_le
+      omega
+    · have := r.depth_le
+      omega
 
 /-- Sparse-matrix compilation with total gate count bounded by `matrixNNZ M`. -/
 theorem exists_ofSparseMatrix_nnz {m n : ℕ} (M : Matrix (Fin m) (Fin n) (ZMod 2)) (d : ℕ)
@@ -581,59 +542,52 @@ theorem exists_wireFoldingCompose {m k n : ℕ}
         simp only [Matrix.mulVec, dotProduct, Matrix.transpose_apply, Pi.single_apply, mul_ite,
           mul_one, mul_zero, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
       · rw [wireDepth_input C₂ ⟨u.val, by omega⟩ hu]
-        change optDepth C₁ (env0 ⟨u.val, hu⟩) ≤ C₁.depth + 0
-        cases h : env0 ⟨u.val, hu⟩ with
-        | none => simp only [optDepth, Nat.zero_le]
-        | some w =>
-          have := wireDepth_le_depth C₁ w
-          dsimp only [optDepth]
-          omega
+        exact Nat.le_add_right_of_le (optDepth_le_depth C₁ _)
     | succ t ih =>
       intro ht
       obtain ⟨C, env, hsize, hdep, hinv⟩ := ih (by omega)
       let g := C₂.gates ⟨t, ht⟩
-      obtain ⟨C', newW, hext, hsize', hvec', hodep', hCdep', _⟩ :=
-        exists_addOpt C (env g.left) (env g.right)
-      let env' : Fin (k + (t + 1)) → Option (Fin (n + C'.size)) := fun u =>
-        if hu : u.val < k + t then liftOpt hext (env ⟨u.val, hu⟩) else newW
+      obtain ⟨r⟩ := exists_addOpt C (env g.left) (env g.right)
+      let env' : Fin (k + (t + 1)) → Option (Fin (n + r.circuit.size)) := fun u =>
+        if hu : u.val < k + t then liftOpt r.ext (env ⟨u.val, hu⟩) else r.wire
       have hadd1 : (if (env g.left).isSome ∧ (env g.right).isSome then 1 else 0) ≤ 1 := by
         split_ifs <;> omega
-      have hnew_depth : optDepth C' newW ≤ C₁.depth + C₂.wireDepth ⟨k + t, by omega⟩ := by
-        have hl := (hinv g.left).2
-        have hr := (hinv g.right).2
-        have hwg := wireDepth_gate_at C₂ ⟨t, ht⟩
-        dsimp only [g] at hl hr hodep' hadd1
+      have hl := (hinv g.left).2
+      have hr := (hinv g.right).2
+      have hwg := wireDepth_gate_at C₂ ⟨t, ht⟩
+      have hwd := r.wireDepth_le
+      have hr_size := r.size_le
+      have hr_dep := r.depth_le
+      have hle_dep : C₂.wireDepth ⟨k + t, by omega⟩ ≤ C₂.depth := wireDepth_le_depth C₂ _
+      dsimp only [g] at hl hr hwd hr_size hr_dep hadd1
+      have hnew_depth : optDepth r.circuit r.wire ≤ C₁.depth + C₂.wireDepth ⟨k + t, by omega⟩ := by
         rw [hwg]
         omega
-      have hle_dep : C₂.wireDepth ⟨k + t, by omega⟩ ≤ C₂.depth := wireDepth_le_depth C₂ _
-      refine ⟨C', env', by omega, by omega, fun u => ?_⟩
+      have hdep' : r.circuit.depth ≤ C₁.depth + C₂.depth := by
+        rw [hwg] at hle_dep
+        omega
+      refine ⟨r.circuit, env', by omega, hdep', fun u => ?_⟩
       by_cases hu : u.val < k + t
       · simp only [env', hu, ↓reduceDIte]
         rw [optVec_liftOpt, optDepth_liftOpt]
         exact hinv ⟨u.val, hu⟩
       · have hfin : (⟨u.val, by omega⟩ : Fin (k + C₂.size)) = ⟨k + t, by omega⟩ :=
-          Fin.ext (by dsimp only; omega)
+          Fin.ext (show u.val = k + t by omega)
         simp only [env', hu, ↓reduceDIte, hfin]
         refine ⟨?_, hnew_depth⟩
-        rw [hvec', (hinv g.left).1, (hinv g.right).1, wireVec_gate_at C₂ ⟨t, ht⟩, Matrix.mulVec_add]
+        rw [r.vec_eq, (hinv g.left).1, (hinv g.right).1, wireVec_gate_at C₂ ⟨t, ht⟩,
+          Matrix.mulVec_add]
   obtain ⟨C, env, hsize, hdep, hinv⟩ := hrec C₂.size (le_refl _)
   refine ⟨C, ?_, hsize, hdep⟩
   intro i
   rw [matrix_mul_row_eq_transpose_mulVec]
   rcases h₂ i with h0 | ⟨w, hw⟩
-  · left
-    rw [h0, Matrix.mulVec_zero]
+  · exact Or.inl (by rw [h0, Matrix.mulVec_zero])
   · have hopt := (hinv w).1
     rw [hw] at hopt
     cases h : env w with
-    | none =>
-      left
-      rw [h] at hopt
-      exact hopt.symm
-    | some w' =>
-      right
-      rw [h] at hopt
-      exact ⟨w', hopt⟩
+    | none => exact Or.inl (by simpa only [h, optVec] using hopt.symm)
+    | some w' => exact Or.inr ⟨w', by simpa only [h, optVec] using hopt⟩
 
 end Cslib.Circuits.Linear.MatroidGirthLB
 

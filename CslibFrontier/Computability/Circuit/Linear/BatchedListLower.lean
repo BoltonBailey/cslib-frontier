@@ -49,6 +49,14 @@ private def pairLeftSites : Fin 3 → Fin 5 := ![4, 0, 2]
 private def pairRightSites : Fin 3 → Fin 5 := ![4, 1, 3]
 private def pairCornerSites : Fin 4 → Fin 5 := ![0, 1, 2, 3]
 
+private theorem forall_phaseIndex {K : Type*} [Zero K] {R C : Type} [Fintype R] [Fintype C]
+    [DecidableEq R] [DecidableEq C] {M : Matrix R C K}
+    {P : (∀ p, (phaseTensor M).Index p) → Prop}
+    (h : ∀ (r₁ : R) (c₁ : C) (r₂ : R) (c₂ : C), P (fin4Tuple (F := phaseLeg R C) r₁ c₁ r₂ c₂)) :
+    ∀ z, P z := fun z =>
+  (funext fun i => by fin_cases i <;> rfl :
+    z = fin4Tuple (F := phaseLeg R C) (z 0) (z 1) (z 2) (z 3)) ▸ h (z 0) (z 1) (z 2) (z 3)
+
 private theorem paired_list_restricts {K : Type*} [Field K] {R C D : Type}
     [Fintype R] [Fintype C] [Fintype D] [DecidableEq R] [DecidableEq C] [DecidableEq D]
     (U : Matrix R C K) (V : Matrix R D K) :
@@ -57,7 +65,7 @@ private theorem paired_list_restricts {K : Type*} [Field K] {R C D : Type}
   let eqK {α : Type} [DecidableEq α] (a b : α) : K := if a = b then 1 else 0
   let L : LocalMap K (push pairLeftSites (listTensor U) * push pairRightSites (listTensor V)).Index
       (push pairCornerSites (phaseTensor (Uᵀ * V))).Index :=
-    ⟨fun j => match j with
+    ⟨fun
       | 0 => fun x t => eqK (α := C) (x ⟨0, rfl⟩) (t.fst ⟨1, rfl⟩)
       | 1 => fun x t => eqK (α := D) (x ⟨1, rfl⟩) (t.snd ⟨1, rfl⟩)
       | 2 => fun x t => eqK (α := C) (x ⟨2, rfl⟩) (t.fst ⟨2, rfl⟩)
@@ -74,13 +82,10 @@ private theorem paired_list_restricts {K : Type*} [Field K] {R C D : Type}
         (((q 4).fst ⟨0, rfl⟩, (q 0).fst ⟨1, rfl⟩, (q 2).fst ⟨2, rfl⟩),
          ((q 4).snd ⟨0, rfl⟩, (q 1).snd ⟨1, rfl⟩, (q 3).snd ⟨2, rfl⟩))
       left_inv := fun ⟨⟨_, _, _⟩, ⟨_, _, _⟩⟩ => rfl
-      right_inv := fun q => by
-        funext j
-        refine Prod.ext (funext fun ⟨k, hk⟩ => ?_) (funext fun ⟨k, hk⟩ => ?_)
-        · fin_cases k <;> (subst hk; rfl)
-        · fin_cases k <;> (subst hk; rfl) }
+      right_inv := fun q => funext fun j =>
+        Prod.ext (funext fun ⟨k, hk⟩ => by fin_cases k <;> (subst hk; rfl))
+          (funext fun ⟨k, hk⟩ => by fin_cases k <;> (subst hk; rfl)) }
   rw [LocalMap.eval, ← eqv.sum_comp, Fintype.sum_prod_type]
-  simp only [Fintype.sum_prod_type]
   let x0 : C := x 0 ⟨0, rfl⟩
   let x1 : D := x 1 ⟨1, rfl⟩
   let x2 : C := x 2 ⟨2, rfl⟩
@@ -94,34 +99,12 @@ private theorem paired_list_restricts {K : Type*} [Field K] {R C D : Type}
         ((if c₁ = c₂ then U r c₁ else 0) * (if d₁ = d₂ then V s d₁ else 0)) := by
     rw [Fin.prod_univ_five, mul_entry]
     rfl
-  simp_rw [hterm]
-  have hcollapse (r : R) :
-      (∑ c₁ : C, ∑ c₂ : C, ∑ s : R, ∑ d₁ : D, ∑ d₂ : D,
-        ((if x0 = c₁ then (1 : K) else 0) * (if x1 = d₁ then 1 else 0) *
-          (if x2 = c₂ then 1 else 0) * (if x3 = d₂ then 1 else 0) * (if r = s then 1 else 0)) *
-          ((if c₁ = c₂ then U r c₁ else 0) * (if d₁ = d₂ then V s d₁ else 0))) =
-      (if x0 = x2 then U r x0 else 0) * (if x1 = x3 then V r x1 else 0) := by
-    rw [Finset.sum_eq_single x0]
-    · rw [Finset.sum_eq_single x2]
-      · rw [Finset.sum_eq_single r]
-        · rw [Finset.sum_eq_single x1]
-          · rw [Finset.sum_eq_single x3]
-            · simp
-            · intro d₂ _ hd₂; simp [Ne.symm hd₂]
-            · simp
-          · intro d₁ _ hd₁; simp [Ne.symm hd₁]
-          · simp
-        · intro s _ hs; simp [Ne.symm hs]
-        · simp
-      · intro c₂ _ hc₂; simp [Ne.symm hc₂]
-      · simp
-    · intro c₁ _ hc₁; simp [Ne.symm hc₁]
-    · simp
-  simp_rw [hcollapse]
-  change (∑ r : R, (if x0 = x2 then U r x0 else 0) * (if x1 = x3 then V r x1 else 0)) =
-    if x0 = x2 ∧ x1 = x3 then (Uᵀ * V) x0 x1 else 0
-  by_cases h02 : x0 = x2 <;> by_cases h13 : x1 = x3 <;>
-    simp [h02, h13, Matrix.mul_apply]
+  have hrhs : (push pairCornerSites (phaseTensor (Uᵀ * V))).entry x =
+      if x0 = x2 ∧ x1 = x3 then (Uᵀ * V) x0 x1 else 0 := rfl
+  simp_rw [Fintype.sum_prod_type, hterm, hrhs]
+  simp only [mul_ite, ite_mul, mul_one, mul_zero, zero_mul, Finset.sum_ite_eq,
+    Finset.mem_univ, ↓reduceIte]
+  by_cases h02 : x0 = x2 <;> by_cases h13 : x1 = x3 <;> simp [h02, h13, Matrix.mul_apply]
 
 /-- Pairing two nonzero lists at a shared center `x` bounds the four-corner phase price of their
 Gram matrix `Uᵀ * V`. -/
@@ -152,17 +135,10 @@ private theorem paired_list_price_le {K : Type*} [Field K] (S : SpectralSpace K 
 
 private theorem phaseTensor_add_le {K : Type*} [CommSemiring K] {R C : Type}
     [Fintype R] [Fintype C] [DecidableEq R] [DecidableEq C] (M N : Matrix R C K) :
-    phaseTensor (M + N) ≤ (phaseTensor M).directSum (phaseTensor N) := by
-  refine le_directSum_iff_exists_add.mpr
-    ⟨(phaseTensor M).entry, (phaseTensor N).entry, ?_, le_rfl, le_rfl⟩
-  intro z
-  let z0 : R := z 0
-  let z1 : C := z 1
-  let z2 : R := z 2
-  let z3 : C := z 3
-  change (if z0 = z2 ∧ z1 = z3 then M z0 z1 + N z0 z1 else 0) =
-    (if z0 = z2 ∧ z1 = z3 then M z0 z1 else 0) + (if z0 = z2 ∧ z1 = z3 then N z0 z1 else 0)
-  by_cases h : z0 = z2 ∧ z1 = z3 <;> simp [h]
+    phaseTensor (M + N) ≤ (phaseTensor M).directSum (phaseTensor N) :=
+  le_directSum_iff_exists_add.mpr ⟨(phaseTensor M).entry, (phaseTensor N).entry,
+    forall_phaseIndex fun r₁ c₁ r₂ c₂ => by
+      by_cases h : r₁ = r₂ ∧ c₁ = c₂ <;> simp [phaseTensor, fin4Tuple, h], le_rfl, le_rfl⟩
 
 private theorem phaseTensor_le_unit_of_row_supported {K : Type*} [CommSemiring K] {R C : Type}
     [Fintype R] [Fintype C] [DecidableEq R] [DecidableEq C]
@@ -173,29 +149,22 @@ private theorem phaseTensor_le_unit_of_row_supported {K : Type*} [CommSemiring K
     (fun (a : R) => if a = e k then M (e k) (f (e k)) else 0)
     (fun (c : C) => if c = f (e k) then 1 else 0)
     (fun (b : R) => if b = e k then 1 else 0)
-    (fun (d : C) => if d = f (e k) then 1 else 0), fun z => ?_⟩
-  let z0 : R := z 0
-  let z1 : C := z 1
-  let z2 : R := z 2
-  let z3 : C := z 3
-  simp only [Fin.prod_univ_four]
-  change (if z0 = z2 ∧ z1 = z3 then M z0 z1 else 0) =
-    ∑ k : Fin (Fintype.card R), (if z0 = e k then M (e k) (f (e k)) else 0) *
-      (if z1 = f (e k) then 1 else 0) * (if z2 = e k then 1 else 0) *
-      (if z3 = f (e k) then 1 else 0)
+    (fun (d : C) => if d = f (e k) then 1 else 0), forall_phaseIndex fun r₁ c₁ r₂ c₂ => ?_⟩
+  simp only [phaseTensor, Fin.prod_univ_four, fin4Tuple]
   rw [Equiv.sum_comp e (fun r : R =>
-    (if z0 = r then M r (f r) else 0) * (if z1 = f r then 1 else 0) *
-      (if z2 = r then 1 else 0) * (if z3 = f r then 1 else 0))]
-  rw [Finset.sum_eq_single z0]
-  · by_cases h1 : z1 = f z0
-    · rw [h1]
-      by_cases h02 : z0 = z2 <;> by_cases h13 : f z0 = z3 <;>
-        simp [h02, h13, eq_comm]
+    (if r₁ = r then M r (f r) else 0) * (if c₁ = f r then 1 else 0) *
+      (if r₂ = r then 1 else 0) * (if c₂ = f r then 1 else 0)),
+    Finset.sum_eq_single r₁]
+  · by_cases h1 : c₁ = f r₁
+    · subst h1
+      by_cases h02 : r₁ = r₂ <;> by_cases h13 : f r₁ = c₂ <;> simp [h02, h13, eq_comm]
     · simp only [↓reduceIte, ite_eq_right h1, mul_zero, zero_mul]
-      by_cases hcond : z0 = z2 ∧ z1 = z3
-      · rw [ite_eq_left hcond, hf z0 z1 h1]
-      · exact ite_eq_right hcond
-  · intro r _ hr; simp [Ne.symm hr]
+      by_cases hcond : r₁ = r₂ ∧ c₁ = c₂
+      · rcases hcond with ⟨rfl, rfl⟩
+        simp [hf r₁ c₁ h1]
+      · simp [hcond]
+  · intro r _ hr
+    simp [Ne.symm hr]
   · simp
 
 private theorem phasePointValue_double {K : Type*} [CommSemiring K] {R : Type}
@@ -205,35 +174,16 @@ private theorem phasePointValue_double {K : Type*} [CommSemiring K] {R : Type}
   let e : ∀ i : Fin 4, (phaseTensor (Matrix.fromBlocks H 0 0 H)).Index i ≃
       ((phaseTensor H).directSum (phaseTensor H)).Index i :=
     fun | 0 => Equiv.refl _ | 1 => Equiv.refl _ | 2 => Equiv.refl _ | 3 => Equiv.refl _
-  refine (spectralPoint_eq_add_of_directSum_equiv hadd e fun z => ?_).trans (two_mul _).symm
-  let z0 : R ⊕ R := z 0
-  let z1 : R ⊕ R := z 1
-  let z2 : R ⊕ R := z 2
-  let z3 : R ⊕ R := z 3
-  have hEq : (fun i => e i (z i)) =
-      fin4Tuple (F := ((phaseTensor H).directSum (phaseTensor H)).Index) z0 z1 z2 z3 := by
-    funext i; fin_cases i <;> rfl
+  refine (spectralPoint_eq_add_of_directSum_equiv hadd e
+    (forall_phaseIndex fun z0 z1 z2 z3 => ?_)).trans (two_mul _).symm
+  have hEq : (fun i => e i (fin4Tuple (F := phaseLeg (R ⊕ R) (R ⊕ R)) z0 z1 z2 z3 i)) =
+      fin4Tuple (F := ((phaseTensor H).directSum (phaseTensor H)).Index) z0 z1 z2 z3 :=
+    funext fun i => by fin_cases i <;> rfl
   rw [hEq]
-  change (if z0 = z2 ∧ z1 = z3 then Matrix.fromBlocks H 0 0 H z0 z1 else 0) = _
-  rcases z0 with a | a <;> rcases z1 with b | b <;> rcases z2 with c | c <;> rcases z3 with d | d
-  · convert (directSum_entry_inl (phaseTensor H) (phaseTensor H)
-      (fin4Tuple (F := phaseLeg R R) a b c d)).symm using 1
-    · by_cases h : a = c ∧ b = d <;> simp [phaseTensor, fin4Tuple, Sum.inl.injEq, h]
-    · congr 1; funext i; fin_cases i <;> rfl
-  all_goals first
-    | (convert (directSum_entry_inr (phaseTensor H) (phaseTensor H)
-        (fin4Tuple (F := phaseLeg R R) a b c d)).symm using 1
-       · by_cases h : a = c ∧ b = d <;> simp [phaseTensor, fin4Tuple, Sum.inr.injEq, h]
-       · congr 1; funext i; fin_cases i <;> rfl)
-    | (simp only [Sum.inl_ne_inr, Sum.inr_ne_inl, and_false, false_and, ↓reduceIte,
-        Matrix.fromBlocks_apply₁₂, Matrix.fromBlocks_apply₂₁, Matrix.zero_apply, ite_self]
-       first
-         | exact (directSum_entry_mixed _ _ _ (a := (0 : Fin 4)) (b := 1) rfl rfl).symm
-         | exact (directSum_entry_mixed _ _ _ (a := (0 : Fin 4)) (b := 2) rfl rfl).symm
-         | exact (directSum_entry_mixed _ _ _ (a := (0 : Fin 4)) (b := 3) rfl rfl).symm
-         | exact (directSum_entry_mixed _ _ _ (a := (1 : Fin 4)) (b := 0) rfl rfl).symm
-         | exact (directSum_entry_mixed _ _ _ (a := (2 : Fin 4)) (b := 0) rfl rfl).symm
-         | exact (directSum_entry_mixed _ _ _ (a := (3 : Fin 4)) (b := 0) rfl rfl).symm)
+  rcases z0 with a | a <;> rcases z1 with b | b <;>
+    rcases z2 with c | c <;> rcases z3 with d | d <;>
+    simp [phaseTensor, directSum, fin4Tuple, Fin.forall_fin_succ] <;>
+    grind
 
 /-- Pairing the augmented lists `(1 | H)` and `(H | 1)` for a symmetric orthogonally-paired matrix
 `H` recovers two copies of `phaseTensor H` up to a row-supported remainder of cost at most
@@ -297,9 +247,10 @@ private theorem batch_scale_bounds {m : ℝ} (hm : 1000 ≤ Real.sqrt m) :
       (batchHubTriangle (batchHeight m)) := by
   have hs : 0 < Real.sqrt m := by linarith
   have hmpos : 0 < m := Real.sqrt_pos.mp hs
-  let L := batchHeight m
-  let d := Real.sqrt (L ^ 2 + 1)
-  let h := Real.sqrt (1 / 16 + L ^ 2 / 4)
+  dsimp only [batchTriangle, batchHubTriangle]
+  set L := batchHeight m
+  set d := Real.sqrt (L ^ 2 + 1)
+  set h := Real.sqrt (1 / 16 + L ^ 2 / 4)
   have hL : 0 < L := by unfold L batchHeight; positivity
   have hL' : L ≤ 1 / 100 := (div_le_iff₀ hs).mpr (by linarith)
   have hLm : L ^ 2 * m = 256 / 25 := by
@@ -315,11 +266,11 @@ private theorem batch_scale_bounds {m : ℝ} (hm : 1000 ≤ Real.sqrt m) :
       calc (d - 1) * m * (d + 1) = (d ^ 2 - 1) * m := by ring
         _ = 256 / 25 := by rw [hd2]; linarith
     refine le_of_mul_le_mul_right ?_ (show 0 < d + 1 by linarith)
-    rw [he]; nlinarith
+    rw [he]
+    nlinarith
   have hh : h ≤ 1 / 4 + L ^ 2 / 2 := by
     have hh2 : h ^ 2 = 1 / 16 + L ^ 2 / 4 := Real.sq_sqrt (by positivity)
     nlinarith [sq_nonneg (L ^ 2)]
-  change BatchScaleBounds m L ((L + d) / 2) (L / 2 + h)
   refine ⟨hL, hL', by linarith, by linarith,
     (div_le_iff₀ (by positivity)).mpr (by linarith), by nlinarith, by nlinarith, ?_⟩
   have he : L / 2 + h + 1 / 4 - (L + d) / 2 ≤ L ^ 2 / 2 := by linarith
@@ -372,29 +323,27 @@ private theorem batch_hub_dist : dist batchCenter batchHub = 1 / 4 := by
 private theorem batch_hub_semiperimeter {L : ℝ} (hL : 0 ≤ L) :
     (dist batchHub (rectangleSites L 1 0) + dist batchHub (rectangleSites L 1 2) +
       dist (rectangleSites L 1 0) (rectangleSites L 1 2)) / 2 = batchHubTriangle L := by
-  rw [(batch_vertical hL).left]
-  have he (y : ℝ) (hy : y ^ 2 = L ^ 2 / 4) :
-      dist batchHub (WithLp.toLp 2 ![-1 / 2, y]) = Real.sqrt (1 / 16 + L ^ 2 / 4) := by
-    rw [batchHub, plane_dist_xy]
-    exact congrArg Real.sqrt (by nlinarith)
-  change (dist batchHub (WithLp.toLp 2 ![-1 / 2, L / 2]) +
-    dist batchHub (WithLp.toLp 2 ![-1 / 2, -L / 2]) + L) / 2 = _
-  rw [he _ (by ring), he _ (by ring), batchHubTriangle]
+  have h0 : dist batchHub (rectangleSites L 1 0) = Real.sqrt (1 / 16 + L ^ 2 / 4) :=
+    (plane_dist_xy (-1 / 4) 0 (-1 / 2) (L / 2)).trans (congrArg Real.sqrt (by ring))
+  have h2 : dist batchHub (rectangleSites L 1 2) = Real.sqrt (1 / 16 + L ^ 2 / 4) :=
+    (plane_dist_xy (-1 / 4) 0 (-1 / 2) (-L / 2)).trans (congrArg Real.sqrt (by ring))
+  rw [h0, h2, (batch_vertical hL).left, batchHubTriangle]
   ring
 
 private theorem exists_matrix_inner_inverse {K : Type*} [Field K] {R D : Type}
     [Fintype R] [Fintype D] (Q : Matrix D R K) :
     ∃ E : Matrix R D K, Q * E * Q = Q := by
   classical
-  let f := Q.mulVecLin
+  set f := Q.mulVecLin
   obtain ⟨g, hg⟩ := f.rangeRestrict.exists_rightInverse_of_surjective f.range_rangeRestrict
   obtain ⟨p, hp⟩ := Submodule.exists_isCompl (LinearMap.range f)
   let e := g.comp ((LinearMap.range f).projectionOnto p hp)
   refine ⟨LinearMap.toMatrix' e, Matrix.mulVecLin_injective ?_⟩
   rw [Matrix.mulVecLin_mul, Matrix.mulVecLin_mul, LinearMap.mulVecLin_toMatrix']
   refine LinearMap.ext fun x => ?_
-  change f (g ((LinearMap.range f).projectionOnto p hp (f x))) = f x
-  rw [Submodule.projectionOnto_apply_of_mem_left hp (LinearMap.mem_range_self f x)]
+  simp only [LinearMap.comp_apply, e]
+  rw [show Q.mulVecLin = f from rfl,
+    Submodule.projectionOnto_apply_of_mem_left hp (LinearMap.mem_range_self f x)]
   exact congrArg Subtype.val (LinearMap.congr_fun hg (f.rangeRestrict x))
 
 private theorem exists_low_rank_list_remainder {K : Type*} [Field K] {R C D : Type}
@@ -463,43 +412,41 @@ private theorem full_list_detection {K : Type*} [Field K] [Infinite K]
     (hhom : S.HasHomogeneousPrice planeSiteCone) (hconv : S.HasConvexPrice planeSiteCone)
     {R : Type} [Fintype R] [DecidableEq R] [Nonempty R]
     {L : ℝ} (hL : 0 < L)
-    (hratio : ((L + Real.sqrt (L ^ 2 + 1)) / 2) / (L + 1) ≤ 51 / 100)
-    (hgap : 5 * (L + 1) ≤
-      (2 * ((L + Real.sqrt (L ^ 2 + 1)) / 2) - (L + 1)) * Real.logb 2 (Fintype.card R))
+    (hratio : batchTriangle L / (L + 1) ≤ 51 / 100)
+    (hgap : 5 * (L + 1) ≤ (2 * batchTriangle L - (L + 1)) * Real.logb 2 (Fintype.card R))
     (H : Matrix R R K) (hs : Hᵀ = H) (f : R → R)
     (hf : ∀ i j, j ≠ f i → (Hᵀ * H) i j = 0)
     (hsat : S.toPricedSpace.price (rectangleSites L 1) (phaseTensor H) =
-      2 * ((L + Real.sqrt (L ^ 2 + 1)) / 2) * Real.log (Fintype.card R)) :
+      2 * batchTriangle L * Real.log (Fintype.card R)) :
     (181 / 100 : ℝ) * Fintype.card R ≤
-      listValue (S.point ![0, rectangleSites L 1 0, rectangleSites L 1 2])
+      listValue (S.point ![batchCenter, rectangleSites L 1 0, rectangleSites L 1 2])
         (Matrix.fromCols (1 : Matrix R R K) H) := by
-  have h0 : (0 : Plane) = batchCenter := by ext i; fin_cases i <;> rfl
-  rw [h0]
   let zL : Fin 3 → Plane := ![batchCenter, rectangleSites L 1 0, rectangleSites L 1 2]
   let zR : Fin 3 → Plane := ![batchCenter, rectangleSites L 1 1, rectangleSites L 1 3]
-  let zRect : Fin 4 → Plane := rectangleSites L 1
+  set zRect : Fin 4 → Plane := rectangleSites L 1
   have hzRect : ![rectangleSites L 1 0, rectangleSites L 1 1, rectangleSites L 1 2,
-      rectangleSites L 1 3] = zRect := by funext i; fin_cases i <;> rfl
-  let δ := batchTriangle L
-  let Δ := L + 1
-  change δ / Δ ≤ 51 / 100 at hratio
-  change 5 * Δ ≤ (2 * δ - Δ) * Real.logb 2 (Fintype.card R) at hgap
-  change S.toPricedSpace.price zRect (phaseTensor H) = 2 * δ * Real.log (Fintype.card R) at hsat
+      rectangleSites L 1 3] = zRect := funext fun i => by fin_cases i <;> rfl
+  set δ := batchTriangle L
+  set Δ := L + 1
   have hΔ : 0 < Δ := by linarith
   have hδ : 0 < δ := by unfold δ batchTriangle; positivity
   have hdelL : S.delta (univ.image zL) = δ := by
     rw [delta_image_fin3 S hhom hconv, batch_center_dist, batch_center_dist,
-      (batch_vertical hL.le).left]; unfold δ batchTriangle; ring
+      (batch_vertical hL.le).left]
+    unfold δ batchTriangle
+    ring
   have hdelR : S.delta (univ.image zR) = δ := by
     rw [delta_image_fin3 S hhom hconv, batch_center_dist, batch_center_dist,
-      (batch_vertical hL.le).right]; unfold δ batchTriangle; ring
+      (batch_vertical hL.le).right]
+    unfold δ batchTriangle
+    ring
   have hdelRect : S.delta (univ.image zRect) = Δ :=
     delta_rectangleSites S hhom hconv hL.le zero_le_one
   let U := Matrix.fromCols (1 : Matrix R R K) H
   let V := Matrix.fromCols H (1 : Matrix R R K)
-  let r₀ := Classical.arbitrary R
   have hUV : Uᵀ * V ≠ 0 := fun h0 => by
-    simpa [U, V, Matrix.transpose_fromCols] using congrFun (congrFun h0 (.inl r₀)) (.inr r₀)
+    simpa [U, V, Matrix.transpose_fromCols] using
+      congrFun (congrFun h0 (.inl (Classical.arbitrary R))) (.inr (Classical.arbitrary R))
   have hpair := paired_list_price_le S U V hUV
     (rectangleSites L 1 0) (rectangleSites L 1 2)
     (rectangleSites L 1 1) (rectangleSites L 1 3) batchCenter
@@ -547,40 +494,35 @@ private theorem projected_list_detection {K : Type*} [Field K] [Infinite K]
     (hhom : S.HasHomogeneousPrice planeSiteCone) (hconv : S.HasConvexPrice planeSiteCone)
     {R : Type} [Fintype R] [DecidableEq R] [Nonempty R]
     {L : ℝ} (hL : 0 < L)
-    (hδle : (L + Real.sqrt (L ^ 2 + 1)) / 2 ≤ 1)
-    (hτle : L / 2 + Real.sqrt (1 / 16 + L ^ 2 / 4) ≤ 1)
-    (hexcess : (L / 2 + Real.sqrt (1 / 16 + L ^ 2 / 4) + 1 / 4 -
-      (L + Real.sqrt (L ^ 2 + 1)) / 2) * Real.logb 2 (Fintype.card R) ≤ 11)
+    (hδle : batchTriangle L ≤ 1)
+    (hτle : batchHubTriangle L ≤ 1)
+    (hexcess : (batchHubTriangle L + 1 / 4 - batchTriangle L) * Real.logb 2 (Fintype.card R) ≤ 11)
     (H Q : Matrix R R K)
     (hfull : (181 / 100 : ℝ) * Fintype.card R ≤
-      listValue (S.point ![0, rectangleSites L 1 0, rectangleSites L 1 2])
+      listValue (S.point ![batchCenter, rectangleSites L 1 0, rectangleSites L 1 2])
         (Matrix.fromCols (1 : Matrix R R K) H))
     (hQ : ((Fintype.card R - Q.rank : ℕ) : ℝ) ≤ (2 : ℝ) ^ (-(100 : ℤ)) * Fintype.card R) :
     (9 / 5 : ℝ) * Fintype.card R ≤
-      listValue (S.point ![0, rectangleSites L 1 0, rectangleSites L 1 2])
+      listValue (S.point ![batchCenter, rectangleSites L 1 0, rectangleSites L 1 2])
         (Q * Matrix.fromCols (1 : Matrix R R K) H) := by
-  have h0 : (0 : Plane) = batchCenter := by ext i; fin_cases i <;> rfl
-  rw [h0] at hfull ⊢
   let a := rectangleSites L 1 0
   let b := rectangleSites L 1 2
   let zL : Fin 3 → Plane := ![batchCenter, a, b]
-  let δ := batchTriangle L
-  let τ := batchHubTriangle L
-  change δ ≤ 1 at hδle
-  change τ ≤ 1 at hτle
-  change (τ + 1 / 4 - δ) * Real.logb 2 (Fintype.card R) ≤ 11 at hexcess
+  set δ := batchTriangle L
+  set τ := batchHubTriangle L
   have hδ : 0 < δ := by unfold δ batchTriangle; positivity
   have hdelL : S.delta (univ.image zL) = δ := by
     rw [delta_image_fin3 S hhom hconv, batch_center_dist, batch_center_dist,
       (batch_vertical hL.le).left]
-    unfold δ batchTriangle; ring
-  let U := Matrix.fromCols (1 : Matrix R R K) H
+    unfold δ batchTriangle
+    ring
   obtain ⟨W, _, hr, hv⟩ := exists_low_rank_list_remainder
-    (S.point_isAdditive zL (hdelL.symm ▸ hδ)) Q U
+    (S.point_isAdditive zL (hdelL.symm ▸ hδ)) Q (Matrix.fromCols (1 : Matrix R R K) H)
   have hn : (0 : ℝ) < Fintype.card R := by positivity
   have hw : listValue (S.point zL) W ≤ (Fintype.card R : ℝ) / 128 := by
     by_cases hW0 : W = 0
-    · rw [hW0, listValue_zero]; positivity
+    · rw [hW0, listValue_zero]
+      positivity
     have hrpos : 0 < W.rank := Nat.pos_of_ne_zero (mt Matrix.rank_eq_zero_iff.mp hW0)
     have hrle : (W.rank : ℝ) ≤ (Fintype.card R : ℝ) / 2 ^ 100 := by
       refine (show (W.rank : ℝ) ≤ ((Fintype.card R - Q.rank : ℕ) : ℝ) by
@@ -590,9 +532,9 @@ private theorem projected_list_detection {K : Type*} [Field K] [Infinite K]
       (show (0 : ℝ) < W.rank by positivity) hrle
     rw [Real.logb_div hn.ne' (by positivity), Real.logb_pow,
       Real.logb_self_eq_one (by norm_num : (1 : ℝ) < 2), mul_one] at hlog
-    have hpr := listPrice_rank_le S hhom hconv W hW0 batchCenter a b batchHub
-    have hlog2 : (0 : ℝ) < Real.log 2 := Real.log_pos one_lt_two
-    have hdiv := div_le_div_of_nonneg_right hpr hlog2.le
+    have hdiv := div_le_div_of_nonneg_right
+      (listPrice_rank_le S hhom hconv W hW0 batchCenter a b batchHub)
+      (Real.log_pos one_lt_two).le
     rw [price_div_log_two, hdelL, add_div, mul_div_assoc, mul_div_assoc, ← Real.logb, ← Real.logb,
       batch_hub_semiperimeter hL.le, batch_hub_dist, Fintype.card_sum, Nat.cast_add, ← two_mul,
       Real.logb_mul (by norm_num) hn.ne', Real.logb_self_eq_one (by norm_num : (1 : ℝ) < 2)] at hdiv
@@ -602,15 +544,12 @@ private theorem projected_list_detection {K : Type*} [Field K] [Infinite K]
       norm_num
     have hbound : δ * Real.logb 2 (listValue (S.point zL) W) ≤
         δ * Real.logb 2 ((Fintype.card R : ℝ) / 128) := by
-      rw [h128]
-      change δ * Real.logb 2 (listValue (S.point zL) W) ≤ τ * (1 + Real.logb 2 (Fintype.card R)) +
-        1 / 4 * Real.logb 2 W.rank at hdiv
+      rw [h128, listValue]
       norm_num at hlog
       nlinarith
     obtain ⟨yW, hyW⟩ := exists_listTensor_entry_ne_zero_iff.mpr hW0
-    have hWpos : 0 < listValue (S.point zL) W :=
-      spectralPoint_pos_of_entry_ne_zero (S.point zL) hyW
-    exact (Real.logb_le_logb (by norm_num : (1 : ℝ) < 2) hWpos (by positivity)).mp
+    exact (Real.logb_le_logb (by norm_num : (1 : ℝ) < 2)
+      (spectralPoint_pos_of_entry_ne_zero (S.point zL) hyW) (by positivity)).mp
       (le_of_mul_le_mul_left hbound hδ)
   linarith
 
@@ -723,8 +662,8 @@ private theorem exists_pivot_lift {K W V : Type*} [Field K] [AddCommGroup W] [Mo
   have he : LinearMap.range h = blockPivots f t := LinearMap.range_domRestrict ..
   rw [← he]
   refine le_antisymm (by rintro _ ⟨x, rfl⟩; exact ⟨s (p x), rfl⟩) fun y hy => ⟨y, ?_⟩
-  change h (s ((LinearMap.range h).projectionOnto N hN y)) = y
-  rw [Submodule.projectionOnto_apply_of_mem_left hN hy]
+  simp only [LinearMap.comp_apply, g, p, Submodule.coe_subtype,
+    Submodule.projectionOnto_apply_of_mem_left hN hy]
   exact congrArg Subtype.val (LinearMap.congr_fun hs ⟨y, hy⟩)
 
 /-- **Block-echelon left factorization:** every block matrix `Q` on `R × Fin M` admits a left factor
@@ -759,13 +698,13 @@ private theorem exists_echelon_left_factor {K : Type*} [Field K] {R : Type} [Fin
   · have hr (i : Fin M) :
         ((L * Q).submatrix (fun a => (a, i)) (fun b => (b, i))).rank =
           finrank K (blockPivots f i.val) := by
-      let H := (L * Q).submatrix (fun a => (a, i)) (fun b => (b, i))
+      set H := (L * Q).submatrix (fun a => (a, i)) (fun b => (b, i))
       have he : Hᵀ.mulVecLin = (f i.val).comp (g i) := by
         apply (Pi.basisFun K R).ext
-        intro a; funext b
+        intro a
+        funext b
         rw [Pi.basisFun_apply, Matrix.mulVecLin_apply, Matrix.mulVec_single_one]
         exact hentry a i b i
-      change H.rank = _
       rw [← Matrix.rank_transpose, ← Hᵀ.finrank_range_mulVecLin, he, hgrange]
     have sep (w : W) (hw : ∀ j < M, f j w = 0) : w = 0 := by
       apply Subtype.ext; funext ⟨a, i⟩
@@ -800,11 +739,12 @@ private theorem exists_left_kernel_projection {K : Type*} [Field K] {R C : Type}
     rw [← Matrix.rank_transpose, ← Qᵀ.finrank_range_mulVecLin, hQT]
     have hrng : LinearMap.range (kerSub.subtype.comp p) = kerSub := by
       apply le_antisymm
-      · rintro _ ⟨x, rfl⟩; exact (p x).property
+      · rintro _ ⟨x, rfl⟩
+        exact (p x).property
       · intro x hx
         refine ⟨x, ?_⟩
-        change (kerSub.projectionOnto N hN x : R → K) = x
-        rw [Submodule.projectionOnto_apply_of_mem_left hN hx]
+        simp only [LinearMap.comp_apply, p, Submodule.coe_subtype,
+          Submodule.projectionOnto_apply_of_mem_left hN hx]
     rw [hrng]
   have hrn := Bᵀ.mulVecLin.finrank_range_add_finrank_ker
   rw [Module.finrank_pi] at hrn
@@ -842,19 +782,31 @@ private structure BlockGroupCopy (n : ℕ) where
 private instance (n : ℕ) : Fintype (BlockGroupCopy n) :=
   Fintype.ofEquiv (Fin n) ⟨BlockGroupCopy.mk, BlockGroupCopy.val, fun _ => rfl, fun _ => rfl⟩
 
+private structure BlockSymmetricCoords {K F : Type*} [Field K] [Field F] {n : ℕ}
+    (B : FourierBlock K n) (f : K →+* F) where
+  G' : Type
+  [grp : AddCommGroup G']
+  [fin : Fintype G']
+  [dec : DecidableEq G']
+  admissible : Admissible G' F
+  e : G' ≃ Character G' F
+  r : G' ≃ Fin n
+  c : G' ≃ Fin n
+  s : F
+  s_ne : s ≠ 0
+  symm : ((fourierMatrix G' F).submatrix e id)ᵀ = (fourierMatrix G' F).submatrix e id
+  submatrix_eq : (B.matrix.map f)ᵀ.submatrix r c = s • (fourierMatrix G' F).submatrix e id
+  σ : G' → G'
+  orth : ∀ i j, j ≠ σ i →
+    (((fourierMatrix G' F).submatrix e id)ᵀ * (fourierMatrix G' F).submatrix e id) i j = 0
+
 /-- **Symmetric character-table coordinate alignment:** after scalar extension along `f : K →+* F`,
 every `FourierBlock K n` has a finite abelian group copy `G'` on `Fin n` and a symmetric character
 table `H` such that `(B.matrix.map f)ᵀ` is a nonzero scalar multiple of `H` up to row/column
 reindexing, with orthogonally paired columns in `Hᵀ * H`. -/
 private theorem block_symmetric_coordinates {K F : Type*} [Field K] [Field F] {n : ℕ}
     (B : FourierBlock K n) (f : K →+* F) :
-    ∃ (G' : Type) (_ : AddCommGroup G') (_ : Fintype G') (_ : DecidableEq G'),
-      Admissible G' F ∧
-      ∃ (e : G' ≃ Character G' F) (r c : G' ≃ Fin n) (s : F),
-        s ≠ 0 ∧
-        let H := (fourierMatrix G' F).submatrix e id
-        Hᵀ = H ∧ (B.matrix.map f)ᵀ.submatrix r c = s • H ∧
-        ∃ σ : G' → G', ∀ i j, j ≠ σ i → (Hᵀ * H) i j = 0 := by
+    Nonempty (BlockSymmetricCoords B f) := by
   classical
   let eFin : BlockGroupCopy n ≃ B.G :=
     ⟨fun x => B.points x.val, fun g => ⟨B.points.symm g⟩,
@@ -862,13 +814,11 @@ private theorem block_symmetric_coordinates {K F : Type*} [Field K] [Field F] {n
   let : AddCommGroup (BlockGroupCopy n) := eFin.addCommGroup
   let g : BlockGroupCopy n ≃+ B.G :=
     { toEquiv := eFin
-      map_add' := fun x y => by
-        change eFin (eFin.symm (eFin x + eFin y)) = eFin x + eFin y
-        exact eFin.apply_symm_apply _ }
+      map_add' := fun x y => eFin.apply_symm_apply (eFin x + eFin y) }
   have hcardG : Fintype.card (BlockGroupCopy n) = Fintype.card B.G := Fintype.card_congr g.toEquiv
   have hadmF : Admissible (BlockGroupCopy n) F := by
     have hK := admissible_map B.admissible f
-    refine ⟨by rw [hcardG]; exact hK.left, ?_⟩
+    refine ⟨hcardG.symm ▸ hK.left, ?_⟩
     obtain ⟨ζ, hζ⟩ := hK.right
     have hexp : AddMonoid.exponent (BlockGroupCopy n) = AddMonoid.exponent B.G := by
       refine Nat.dvd_antisymm ?_ ?_
@@ -889,36 +839,32 @@ private theorem block_symmetric_coordinates {K F : Type*} [Field K] [Field F] {n
     simp [ext, fourierMatrix, characterExtensionEquiv, characterEquivOfAddEquiv]
   let H : Matrix (BlockGroupCopy n) (BlockGroupCopy n) F :=
     (fourierMatrix (BlockGroupCopy n) F).submatrix e id
-  have hHsymm : Hᵀ = H := by
-    ext i j; exact hsymm j i
-  have horth : ∃ σ : BlockGroupCopy n → BlockGroupCopy n,
-      ∀ i j, j ≠ σ i → (Hᵀ * H) i j = 0 := by
-    refine ⟨fun i => e.symm (e i)⁻¹, fun i j hij => ?_⟩
+  have hHsymm : Hᵀ = H := Matrix.ext fun i j => hsymm j i
+  have horth : ∀ i j, j ≠ e.symm (e i)⁻¹ → (Hᵀ * H) i j = 0 := fun i j hij => by
     rw [Matrix.mul_apply]
     have hne : e i ≠ (e j)⁻¹ := fun h => hij (by
-      have hinv : (e j)⁻¹⁻¹ = e j := by ext x; simp
-      change j = e.symm (e i)⁻¹
+      have hinv : (e j)⁻¹⁻¹ = e j := by
+        ext x
+        simp
       rw [h, hinv, e.symm_apply_apply])
     have hsum := character_orthogonality (e i) (e j)⁻¹
     rw [ite_eq_right hne] at hsum
     refine Eq.trans ?_ hsum
     refine Finset.sum_congr rfl fun k _ => ?_
-    change fourierMatrix (BlockGroupCopy n) F (e k) i *
-        fourierMatrix (BlockGroupCopy n) F (e k) j =
-      ((e i) (Multiplicative.ofAdd k) : F) * (((e j)⁻¹) (Multiplicative.ofAdd (-k)) : F)
+    dsimp only [H, Matrix.transpose_apply, Matrix.submatrix_apply, id_eq]
     rw [hsymm k i, hsymm k j]
     simp [fourierMatrix]
-  refine ⟨BlockGroupCopy n, inferInstance, inferInstance, inferInstance, hadmF, e, ?_⟩
   cases hinv : B.inverse with
   | false =>
     let r : BlockGroupCopy n ≃ Fin n := g.toEquiv.trans B.points.symm
     let c : BlockGroupCopy n ≃ Fin n := e.trans (ext.symm.trans B.frequencies.symm)
-    refine ⟨r, c, 1, one_ne_zero, hHsymm, ?_, horth⟩
+    refine ⟨⟨BlockGroupCopy n, hadmF, e, r, c, 1, one_ne_zero, hHsymm, ?_,
+      fun i => e.symm (e i)⁻¹, horth⟩⟩
     ext a b
     simp only [Matrix.submatrix_apply, Matrix.transpose_apply, Matrix.map_apply,
       FourierBlock.matrix, hinv, Bool.false_eq_true, ↓reduceIte, Matrix.reindex_apply,
       Equiv.symm_symm, Matrix.smul_apply, smul_eq_mul, one_mul, r, c, Equiv.trans_apply,
-      Equiv.apply_symm_apply]
+      Equiv.apply_symm_apply, id_eq]
     have hval := hext (ext.symm (e b)) a
     rw [ext.apply_symm_apply] at hval
     exact hval.symm.trans (hsymm b a)
@@ -926,21 +872,19 @@ private theorem block_symmetric_coordinates {K F : Type*} [Field K] [Field F] {n
     let r : BlockGroupCopy n ≃ Fin n := e.trans (ext.symm.trans B.frequencies.symm)
     let c : BlockGroupCopy n ≃ Fin n := (Equiv.neg (BlockGroupCopy n)).trans
       (g.toEquiv.trans B.points.symm)
-    refine ⟨r, c, f (Fintype.card B.G : K)⁻¹, ?_, hHsymm, ?_, horth⟩
-    · exact fun h0 => inv_ne_zero B.admissible.left (f.injective (h0.trans (map_zero f).symm))
-    · ext a b
-      simp only [Matrix.submatrix_apply, Matrix.transpose_apply, Matrix.map_apply,
-        FourierBlock.matrix, hinv, ↓reduceIte, Matrix.reindex_apply, Equiv.symm_symm,
-        inverseFourierMatrix, Matrix.of_apply, Matrix.smul_apply, smul_eq_mul,
-        r, c, Equiv.trans_apply, Equiv.apply_symm_apply, Equiv.neg_apply, map_mul]
-      congr 1
-      have hneg : -(g (-b)) = g b := by rw [map_neg, neg_neg]
-      change f (fourierMatrix B.G K (ext.symm (e a)) (-(g (-b)))) =
-        fourierMatrix (BlockGroupCopy n) F (e a) b
-      rw [hneg]
-      have hval := hext (ext.symm (e a)) b
-      rw [ext.apply_symm_apply] at hval
-      exact hval.symm
+    refine ⟨⟨BlockGroupCopy n, hadmF, e, r, c, f (Fintype.card B.G : K)⁻¹,
+      fun h0 => inv_ne_zero B.admissible.left (f.injective (h0.trans (map_zero f).symm)),
+      hHsymm, ?_, fun i => e.symm (e i)⁻¹, horth⟩⟩
+    ext a b
+    simp only [Matrix.submatrix_apply, Matrix.transpose_apply, Matrix.map_apply,
+      FourierBlock.matrix, hinv, ↓reduceIte, Matrix.reindex_apply, Equiv.symm_symm,
+      inverseFourierMatrix, Matrix.of_apply, Matrix.smul_apply, smul_eq_mul,
+      r, c, Equiv.trans_apply, Equiv.apply_symm_apply, Equiv.neg_apply, map_mul, id_eq]
+    congr 1
+    have hval := hext (ext.symm (e a)) b
+    rw [ext.apply_symm_apply] at hval
+    rw [hval]
+    simp [fourierMatrix]
 
 /-- Reindexing and nonzero column scaling of an augmented matrix `(1 | M)` cannot increase its
 list value under a conjugated left factor `Q`. -/
@@ -985,25 +929,26 @@ private theorem block_projected_detect {K F : Type*} [Field K] [Field F] [Infini
         (D * Matrix.fromCols (1 : Matrix (Fin n) (Fin n) F) (B.matrix.map f)ᵀ) := by
   intro L
   have hsb := batch_scale_bounds hl
-  obtain ⟨G', _, _, _, hadm, e, r, c, s, hs, hsymm, hsub, σ, hσ⟩ :=
-    block_symmetric_coordinates B f
-  let H := (fourierMatrix G' F).submatrix e id
-  have hcard : Fintype.card G' = n := by simpa using Fintype.card_congr r
-  have : Nonempty G' := Fintype.card_pos_iff.mp (by omega)
+  obtain ⟨C⟩ := block_symmetric_coordinates B f
+  let : AddCommGroup C.G' := C.grp
+  let : Fintype C.G' := C.fin
+  let : DecidableEq C.G' := C.dec
+  let H := (fourierMatrix C.G' F).submatrix C.e id
+  have hcard : Fintype.card C.G' = n := by simpa using Fintype.card_congr C.r
+  have : Nonempty C.G' := Fintype.card_pos_iff.mp (by omega)
   have hsat : S.toPricedSpace.price (rectangleSites L 1) (phaseTensor H) =
-      2 * batchTriangle L * Real.log (Fintype.card G') := by
-    have h := fourier_rectanglePrice S hhom hconv hadm e hsb.height_pos.le 1
+      2 * batchTriangle L * Real.log (Fintype.card C.G') := by
+    have h := fourier_rectanglePrice S hhom hconv C.admissible C.e hsb.height_pos.le 1
     simpa only [H, batchTriangle, show 2 * ((L + Real.sqrt (L ^ 2 + 1)) / 2) =
       L + Real.sqrt (L ^ 2 + 1) by ring, one_pow] using h
-  have h0 : (0 : Plane) = batchCenter := by ext i; fin_cases i <;> rfl
   have hfull := full_list_detection S hhom hconv hsb.height_pos hsb.ratio
-    (by simpa only [hcard, batchTriangle] using hsb.gap) H hsymm σ hσ hsat
-  have hrankEq : (D.submatrix r r).rank = D.rank := Matrix.rank_submatrix D r r
+    (hcard.symm ▸ hsb.gap) H C.symm C.σ C.orth hsat
   have hproj := projected_list_detection S hhom hconv hsb.height_pos hsb.triangle_le hsb.hub_le
-    (by simpa only [hcard, batchTriangle, batchHubTriangle] using hsb.excess) H (D.submatrix r r)
-    hfull (by simpa only [hcard, hrankEq] using hD)
-  rw [hcard, h0] at hproj
-  exact hproj.trans (listValue_augmented_reindex _ (B.matrix.map f)ᵀ D H r c s hs hsub)
+    (hcard.symm ▸ hsb.excess) H (D.submatrix C.r C.r) hfull
+    (by simpa only [hcard, Matrix.rank_submatrix D C.r C.r] using hD)
+  rw [hcard] at hproj
+  exact hproj.trans (listValue_augmented_reindex _ (B.matrix.map f)ᵀ D H C.r C.c C.s C.s_ne
+    C.submatrix_eq)
 
 /-- **Core batched Fourier obstruction:** over any infinite field `F` with a homogeneous, jointly
 convex spectral plane `S`, a block-upper-triangular matrix `U` across `M ≥ 1` blocks whose diagonal

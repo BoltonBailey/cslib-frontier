@@ -62,32 +62,28 @@ theorem degree_pos (r : ℕ) : 0 < degree r := by unfold degree; positivity
 
 /-- The short transform contains at least three coordinates. -/
 theorem three_le_short (r : ℕ) : 3 ≤ short r := by
-  have h : 0 < 3 ^ r := by positivity
-  simp only [short, pow_succ]
-  lia
+  rw [short, pow_succ]
+  exact Nat.le_mul_of_pos_left 3 (by positivity)
 
 /-- Adjoining zero to the multiplicative group recovers the whole field. -/
-theorem size_add_one (r : ℕ) : size r + 1 = 2 ^ degree r := by
-  have h : 0 < 2 ^ degree r := by positivity
-  simp [size, Nat.sub_add_cancel h]
+theorem size_add_one (r : ℕ) : size r + 1 = 2 ^ degree r :=
+  Nat.sub_add_cancel (Nat.one_le_pow _ 2 (by decide))
 
-private theorem size_pos (r : ℕ) : 0 < size r := by
-  have h := one_lt_pow₀ (by decide : 1 < (2 : ℕ)) (degree_pos r).ne'
-  have := size_add_one r
-  lia
+private theorem size_pos (r : ℕ) : 0 < size r :=
+  Nat.sub_pos_of_lt (one_lt_pow₀ (by decide : 1 < 2) (degree_pos r).ne')
 
 private theorem degree_mul_three (r : ℕ) : degree r * 3 = 2 * short r := by
-  simp [degree, short, pow_succ, Nat.mul_assoc]
+  simp only [degree, short, pow_succ, Nat.mul_assoc]
 
 private theorem size_succ_add_one (r : ℕ) : size (r + 1) + 1 = (size r + 1) ^ 3 := by
   rw [size_add_one, size_add_one, ← pow_mul]
-  simp [degree, pow_succ, Nat.mul_assoc]
+  simp only [degree, pow_succ, Nat.mul_assoc]
 
 private theorem short_dvd_pow_sub_one_iff (r e : ℕ) :
     short r ∣ 2 ^ e - 1 ↔ degree r ∣ e := by
-  change 3 ^ (r + 1) ∣ 2 ^ e - 1 ↔ 2 * 3 ^ r ∣ e
-  rw [← Cslib.orderOf_two_zmod_three_pow r, orderOf_dvd_iff_pow_eq_one, ← ZMod.natCast_eq_zero_iff]
-  rw [Nat.cast_sub (Nat.one_le_pow e 2 (by decide)), Nat.cast_pow, Nat.cast_ofNat, Nat.cast_one,
+  dsimp only [short, degree]
+  rw [← Cslib.orderOf_two_zmod_three_pow r, orderOf_dvd_iff_pow_eq_one, ← ZMod.natCast_eq_zero_iff,
+    Nat.cast_sub (Nat.one_le_pow e 2 (by decide)), Nat.cast_pow, Nat.cast_ofNat, Nat.cast_one,
     sub_eq_zero]
 
 /-- The two cyclic axes fill all `size r` binary coordinates. -/
@@ -100,18 +96,13 @@ theorem long_pos (r : ℕ) : 0 < long r :=
 
 /-- The long and short axes have coprime lengths, making their product cyclic. -/
 theorem coprime_long_short (r : ℕ) : (long r).Coprime (short r) := by
-  apply Nat.Coprime.pow_right
-  apply Nat.Coprime.symm
-  apply (Nat.Prime.coprime_iff_not_dvd (by decide : Nat.Prime 3)).2
-  intro h
+  refine ((Nat.Prime.coprime_iff_not_dvd (by decide : Nat.Prime 3)).2 fun h => ?_).symm.pow_right _
   have h' : short (r + 1) ∣ size r := by
-    rw [← long_mul_short r]
-    change 3 ^ ((r + 1) + 1) ∣ long r * 3 ^ (r + 1)
-    rw [pow_succ, Nat.mul_comm (3 ^ (r + 1))]
+    rw [← long_mul_short r, short, short, pow_succ, Nat.mul_comm (3 ^ (r + 1))]
     exact Nat.mul_dvd_mul_right h _
   have hd := Nat.le_of_dvd (degree_pos r) ((short_dvd_pow_sub_one_iff (r + 1) _).1 h')
   simp only [degree, pow_succ] at hd
-  have hpos : 0 < 3 ^ r := by positivity
+  have : 0 < 3 ^ r := by positivity
   lia
 
 /-- Two is invertible modulo the long length, as required by the chirp identity. -/
@@ -158,33 +149,28 @@ private theorem tendsto_stage : Filter.Tendsto stage Filter.atTop Filter.atTop :
 open Filter Real
 
 private theorem logb_size_ge_one (r : ℕ) : 1 ≤ logb 2 (size r) := by
-  have hdeg : 2 ≤ degree r := by
-    have := Nat.one_le_pow r 3 (by decide)
-    unfold degree
-    lia
-  have hexp : 2 ^ 2 ≤ 2 ^ degree r := Nat.pow_le_pow_right (by decide) hdeg
-  rw [← size_add_one] at hexp
-  have hd : (2 : ℝ) ≤ size r := by norm_num at hexp; exact_mod_cast (by lia : 2 ≤ size r)
-  simpa only [logb_self_eq_one (by norm_num : (1 : ℝ) < 2)] using
-    logb_le_logb_of_le (by norm_num : (1 : ℝ) < 2) (by norm_num) hd
+  have hexp : 2 ^ 2 ≤ size r + 1 :=
+    (size_add_one r).symm ▸
+      Nat.pow_le_pow_right (by decide) (Nat.le_mul_of_pos_right 2 (by positivity))
+  have hd : (2 : ℝ) ≤ size r := by exact_mod_cast (by lia : 2 ≤ size r)
+  simpa only [logb_self_eq_one one_lt_two] using logb_le_logb_of_le one_lt_two two_pos hd
 
 private theorem logb_size_add_one_le (r : ℕ) :
     logb 2 ((size r : ℝ) + 1) ≤ 1 + logb 2 (size r) := by
   have hpos : 0 < (size r : ℝ) := by exact_mod_cast size_pos r
   calc logb 2 ((size r : ℝ) + 1)
     _ ≤ logb 2 (2 * (size r : ℝ)) :=
-      logb_le_logb_of_le (by norm_num) (by positivity) (by cast_linarith [size_pos r])
-    _ = _ := by rw [logb_mul (by norm_num) hpos.ne', logb_self_eq_one (by norm_num)]
+      logb_le_logb_of_le one_lt_two (by positivity) (by cast_linarith [size_pos r])
+    _ = _ := by rw [logb_mul two_ne_zero hpos.ne', logb_self_eq_one one_lt_two]
 
 private theorem logb_le_stage (m : ℕ) (hm : 3 ≤ m) :
     logb 2 m ≤ 6 * logb 2 (size (stage m)) := by
   have hdim : m ≤ (size (stage m) + 1) ^ 3 := by
-    have h := (stage_bounds hm).2
-    have h' := size_succ_add_one (stage m)
+    have := (stage_bounds hm).2
+    have := size_succ_add_one (stage m)
     lia
-  have hreal : (m : ℝ) ≤ ((size (stage m) : ℝ) + 1) ^ 3 := by exact_mod_cast hdim
-  have hmpos : 0 < (m : ℝ) := by exact_mod_cast (by lia : 0 < m)
-  have h := logb_le_logb_of_le (by norm_num : (1 : ℝ) < 2) hmpos hreal
+  have h := logb_le_logb_of_le one_lt_two (by exact_mod_cast (by lia : 0 < m))
+    (by exact_mod_cast hdim : (m : ℝ) ≤ ((size (stage m) : ℝ) + 1) ^ 3)
   rw [logb_pow] at h
   norm_num only [Nat.cast_ofNat] at h
   linarith [logb_size_add_one_le (stage m), logb_size_ge_one (stage m)]
@@ -192,7 +178,7 @@ private theorem logb_le_stage (m : ℕ) (hm : 3 ≤ m) :
 private theorem short_le_logb_size (r : ℕ) : (short r : ℝ) ≤ 3 * logb 2 (size r) := by
   have hsize : (size r : ℝ) + 1 = (2 : ℝ) ^ degree r := by exact_mod_cast size_add_one r
   have h := logb_size_add_one_le r
-  rw [hsize, logb_pow, logb_self_eq_one (by norm_num), mul_one] at h
+  rw [hsize, logb_pow, logb_self_eq_one one_lt_two, mul_one] at h
   cast_linarith [logb_size_ge_one r, degree_mul_three r]
 
 private theorem eventually_log_bounds {ε : ℝ} (hε : 0 < ε) :
@@ -207,7 +193,7 @@ private theorem eventually_log_bounds {ε : ℝ} (hε : 0 < ε) :
     hshort.eventually (Real.eventually_logb_le_mul_rpow one_lt_two one_half_pos
       (by positivity : 0 < ε / 6))] with r hsb hsb'
   have hs2 : (2 : ℝ) ≤ short r := by
-    exact_mod_cast (by have := three_le_short r; lia : 2 ≤ short r)
+    exact_mod_cast le_trans (by decide : 2 ≤ 3) (three_le_short r)
   have hlog1 : 1 ≤ logb 2 (short r) := by
     simpa only [logb_self_eq_one one_lt_two] using logb_le_logb_of_le one_lt_two two_pos hs2
   rw [rpow_one] at hsb
@@ -220,13 +206,15 @@ private theorem eventually_log_bounds {ε : ℝ} (hε : 0 < ε) :
     linarith [short_le_logb_size r]
   have hlong : 2 ≤ long r := by
     by_contra! hlt
-    have heq : long r = 1 := by have := long_pos r; lia
-    simp [heq] at hratio
+    have heq : long r = 1 := by
+      have := long_pos r
+      lia
+    simp only [heq, Nat.cast_one, logb_one, mul_zero] at hratio
     linarith [logb_size_ge_one r]
   refine ⟨hlong, hratio, ?_⟩
   have hlogl : 0 ≤ logb 2 (long r) := logb_nonneg one_lt_two (by exact_mod_cast long_pos r)
-  have hsqrt : sqrt (short r) ≤ 3 * sqrt (logb 2 (long r)) := by
-    rw [sqrt_le_iff]; refine ⟨by positivity, ?_⟩; nlinarith [sq_sqrt hlogl, short_le_logb_size r]
+  have hsqrt : sqrt (short r) ≤ 3 * sqrt (logb 2 (long r)) :=
+    sqrt_le_iff.mpr ⟨by positivity, by nlinarith [sq_sqrt hlogl, short_le_logb_size r]⟩
   nlinarith [mul_le_mul_of_nonneg_left hsqrt hε.le]
 
 /-- A batched long-transform lower estimate absorbs the two short-transform upper estimates.
@@ -240,19 +228,16 @@ theorem eventually_batch_bound {c C : ℝ} (hc : 0 < c) (hC : 0 < C) :
   have εpos : 0 < c / (6 * C) := by positivity
   filter_upwards [eventually_ge_atTop 3, tendsto_stage.eventually (eventually_log_bounds εpos)]
     with m hm h
-  let r := stage m
-  let j := m / size r
+  intro r j
   have hd : 0 < size r := size_pos r
-  have hdm : size r ≤ m := (stage_bounds hm).1
-  have hj : 1 ≤ j := (Nat.le_div_iff_mul_le hd).2 (by simpa using hdm)
-  refine ⟨hj, Nat.div_mul_le_self .., h.1, ?_⟩
-  intro p hp
+  have hj : 1 ≤ j := (Nat.le_div_iff_mul_le hd).2 (by simpa using (stage_bounds hm).1)
+  refine ⟨hj, Nat.div_mul_le_self .., h.1, fun p hp => ?_⟩
   have hfill : m ≤ 2 * (j * size r) := by
     have hcovered : size r ≤ j * size r := by simpa using Nat.mul_le_mul_right (size r) hj
     have hrest := Nat.mod_lt m hd
-    have hadd := Nat.mod_add_div m (size r)
-    rw [Nat.mul_comm (size r)] at hadd
-    change m % size r + j * size r = m at hadd
+    have hadd : m % size r + j * size r = m := by
+      rw [Nat.mul_comm]
+      exact Nat.mod_add_div m (size r)
     lia
   have hfill' : (m : ℝ) ≤ 2 * ((j : ℝ) * (size r : ℝ)) := by exact_mod_cast hfill
   have hdim : (long r : ℝ) * short r = size r := by exact_mod_cast long_mul_short r
@@ -260,27 +245,23 @@ theorem eventually_batch_bound {c C : ℝ} (hc : 0 < c) (hC : 0 < C) :
     have heq : (degree r : ℝ) * 3 = 2 * short r := by exact_mod_cast degree_mul_three r
     linear_combination (long r : ℝ) / 3 * heq + (2 / 3 : ℝ) * hdim
   have hl : 0 ≤ logb 2 (long r) :=
-    logb_nonneg (by norm_num) (by exact_mod_cast long_pos r)
-  have hroot : sqrt (logb 2 m) ≤ 6 * sqrt (logb 2 (long r)) := by
-    apply sqrt_le_iff.mpr
-    refine ⟨by positivity, ?_⟩
-    have hratio : logb 2 (size r) ≤ 2 * logb 2 (long r) := h.2.1
-    have hstage : logb 2 m ≤ 6 * logb 2 (size r) := logb_le_stage m hm
-    nlinarith [sq_sqrt hl]
+    logb_nonneg one_lt_two (by exact_mod_cast long_pos r)
+  have hroot : sqrt (logb 2 m) ≤ 6 * sqrt (logb 2 (long r)) :=
+    sqrt_le_iff.mpr ⟨by positivity, by nlinarith [sq_sqrt hl, h.2.1, logb_le_stage m hm]⟩
   have hshort : 2 * C * j * long r * short r * (1 + logb 2 (short r)) ≤
       (c / 3) * ((j : ℝ) * size r) * sqrt (logb 2 (long r)) := by
-    calc
-      _ = (2 * C * ((j : ℝ) * size r)) * (1 + logb 2 (short r)) := by rw [← hdim]; ring
+    calc _ = (2 * C * ((j : ℝ) * size r)) * (1 + logb 2 (short r)) := by
+          rw [← hdim]
+          ring
       _ ≤ (2 * C * ((j : ℝ) * size r)) * (c / (6 * C) * sqrt (logb 2 (long r))) :=
         mul_le_mul_of_nonneg_left h.2.2 (by positivity)
-      _ = _ := by field_simp; ring
+      _ = _ := by
+          field_simp
+          ring
   have hlong : (c / 3) * ((j : ℝ) * size r) * sqrt (logb 2 (long r)) ≤ p := by
-    change c * j * degree r * long r * sqrt (logb 2 (long r)) ≤
-      p + 2 * C * j * long r * short r * (1 + logb 2 (short r)) at hp
     rw [mul_assoc (c * j) _ (long r : ℝ), haxes] at hp
     linarith
-  calc
-    _ ≤ (c / 36) * (2 * ((j : ℝ) * size r)) * (6 * sqrt (logb 2 (long r))) := by gcongr
+  calc _ ≤ (c / 36) * (2 * ((j : ℝ) * size r)) * (6 * sqrt (logb 2 (long r))) := by gcongr
     _ = (c / 3) * ((j : ℝ) * size r) * sqrt (logb 2 (long r)) := by ring
     _ ≤ _ := hlong
 
