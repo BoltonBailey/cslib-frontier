@@ -35,6 +35,9 @@ def encWord : ValueEncoding (model K less) ℕ :=
     intro a b h
     simpa using h)
 
+/-- One natural word on the exact Real RAM. -/
+noncomputable abbrev encRealWord : ValueEncoding real ℕ := encWord
+
 /-- One exact field element. -/
 def encField : ValueEncoding (model K less) K :=
   .ofFixedLength (fun x => [.inr x]) 1 (fun _ => rfl) (by
@@ -47,6 +50,9 @@ noncomputable abbrev encReal : ValueEncoding real ℝ := encField
 /-- The word zero for false, one for true. -/
 def encBool : ValueEncoding (model K less) Bool :=
   (encWord (less := less)).comap Bool.toNat (by decide)
+
+/-- A one-word Boolean tag on the exact Real RAM. -/
+noncomputable abbrev encRealBool : ValueEncoding real Bool := encBool
 
 /-- The left code followed by the right code. -/
 def encProd (a : ValueEncoding (model K less) α) (b : ValueEncoding (model K less) β) :
@@ -126,6 +132,20 @@ noncomputable def encEuclidean (d : ℕ) : ValueEncoding real (EuclideanSpace �
     (b : ValueEncoding (model K less) β) (x : α × β) :
     (encProd a b).encode x = a.encode x.1 ++ b.encode x.2 := by rfl
 
+@[simp] theorem encWord_size (n : ℕ) : (encWord (less := less)).size n = 1 := by
+  simp [ValueEncoding.size]
+
+@[simp] theorem encField_size (x : K) : (encField (less := less)).size x = 1 := by
+  simp [ValueEncoding.size]
+
+@[simp] theorem encBool_size (b : Bool) : (encBool (less := less)).size b = 1 := by
+  simp [ValueEncoding.size]
+
+@[simp] theorem encProd_size (a : ValueEncoding (model K less) α)
+    (b : ValueEncoding (model K less) β) (x : α × β) :
+    (encProd a b).size x = a.size x.1 + b.size x.2 := by
+  simp [ValueEncoding.size]
+
 @[simp] theorem encList_encode (e : ValueEncoding (model K less) α) (l : List α) :
     (encList e).encode l = .inl l.length :: l.flatMap e.encode := by rfl
 
@@ -174,12 +194,16 @@ theorem encList_getElem?_of_fixedLength (e : ValueEncoding (model K less) α) {n
   change (List.ofFn fun i : Fin d => v i).flatMap (fun x => [Sum.inr (α := ℕ) x]) = _
   simp only [← List.map_eq_flatMap, List.map_ofFn, Function.comp_def]
 
+@[simp] theorem encEuclidean_size {d : ℕ} (v : EuclideanSpace ℝ (Fin d)) :
+    (encEuclidean d).size v = d := by
+  simp [ValueEncoding.size]
+
 /-- The standard flat encoding of a type for the exact real RAM. -/
 abbrev RealEncodable (α : Type*) := HasValueEncoding real α
 
-noncomputable instance : RealEncodable ℕ := ⟨encWord⟩
+noncomputable instance : RealEncodable ℕ := ⟨encRealWord⟩
 noncomputable instance : RealEncodable ℝ := ⟨encReal⟩
-noncomputable instance : RealEncodable Bool := ⟨encBool⟩
+noncomputable instance : RealEncodable Bool := ⟨encRealBool⟩
 noncomputable instance [a : RealEncodable α] [b : RealEncodable β] :
     RealEncodable (α × β) := ⟨encProd a.encoding b.encoding⟩
 noncomputable instance [a : RealEncodable α] : RealEncodable (List α) := ⟨encList a.encoding⟩

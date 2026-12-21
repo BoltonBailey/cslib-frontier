@@ -170,15 +170,9 @@ theorem fits_ssgBase_of_allowed (inst : SSGInstance) {w : ℕ}
   have hw2 : logWidth 5 (inst.game.n + inst.game.m + 4) ≤ w := le_trans (le_max_right _ _) hw
   have hpow1 : 2 ^ (2 * inst.game.r + 4) ≤ 2 ^ (w - 1) :=
     Nat.pow_le_pow_right (by decide) (by omega)
-  have hpow2 : (inst.game.n + inst.game.m + 5) ^ 5 ≤
-      2 ^ (logWidth 5 (inst.game.n + inst.game.m + 4)) := by
-    have hlt := Nat.lt_pow_succ_log_self Nat.one_lt_two (inst.game.n + inst.game.m + 4)
-    calc (inst.game.n + inst.game.m + 5) ^ 5
-        ≤ (2 ^ (Nat.log 2 (inst.game.n + inst.game.m + 4) + 1)) ^ 5 := Nat.pow_le_pow_left hlt 5
-      _ = 2 ^ (logWidth 5 (inst.game.n + inst.game.m + 4)) := by
-          rw [← pow_mul, logWidth, Nat.mul_comm]
-  have hpow2' : (inst.game.n + inst.game.m + 5) ^ 5 ≤ 2 ^ w :=
-    hpow2.trans (Nat.pow_le_pow_right (by decide) hw2)
+  have hpow2 : (inst.game.n + inst.game.m + 5) ^ 5 ≤ 2 ^ w :=
+    (two_pow_logWidth_ge_pow 5 (inst.game.n + inst.game.m + 4)).trans
+      (Nat.pow_le_pow_right (by decide) hw2)
   have hmem_le : memEnd ⟨inst.game.n, inst.game.m, inst.start.val, inst.game.r⟩ + 8 <
       2 ^ (w - 1) := by
     set s := inst.game.n + inst.game.m + 5

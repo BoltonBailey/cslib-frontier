@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.WordRAM.Defs
 public import Cslib.Foundations.Data.Nat.PolynomialBound
 public import Mathlib.Data.Nat.Log
-import Mathlib.Algebra.Order.Archimedean.Real.Basic
 import Mathlib.Analysis.Asymptotics.Basic
 
 /-!
@@ -51,8 +50,8 @@ supply advice. For end-to-end polynomial time, `Program.DecidesInTime.mem_P_of_w
 * `WordSizeDependentProgram.DecidesInTime.mono`: increase time and restrict admissible widths.
 * `WordSizeDependentProgram.DecidesInTime.of_inputFits`: discharge input fitting with a certificate.
 * `LinearTime.polynomialTime`, `UniformLinearTime.polynomialTime`: linear time is polynomial.
-* `fits_of_lt_pow`, `two_pow_logWidth_le`: polynomially bounded values fit logarithmic words,
-  and a logarithmic word holds only polynomially bounded values.
+* `two_pow_logWidth_ge_pow`, `two_pow_logWidth_le`: capacity bounds for logarithmic words.
+* `fits_of_lt_pow`, `mul_lt_two_pow_of_logWidth_le`: fitting polynomial and linear bounds.
 
 ## References
 
@@ -156,17 +155,36 @@ theorem InputAdmissible.recode {encode : ℕ → α → List ℕ} {encode' : ℕ
 /-- The word size `k (⌊log₂ n⌋ + 1)`, taking one digit at zero. -/
 def logWidth (k n : ℕ) : ℕ := k * (Nat.log 2 n + 1)
 
-/-- A number below `(n + 1) ^ k` fits a word of `logWidth k n` bits. -/
-theorem fits_of_lt_pow {k n v : ℕ} (hv : v < (n + 1) ^ k) : Fits (logWidth k n) v := by
+/-- The capacity at `logWidth k n` is at least `(n + 1) ^ k`. -/
+theorem two_pow_logWidth_ge_pow (k n : ℕ) : (n + 1) ^ k ≤ 2 ^ logWidth k n := by
   have hn : n + 1 ≤ 2 ^ (Nat.log 2 n + 1) := Nat.lt_pow_succ_log_self Nat.one_lt_two n
-  calc v < (n + 1) ^ k := hv
-    _ ≤ (2 ^ (Nat.log 2 n + 1)) ^ k := Nat.pow_le_pow_left hn k
+  calc (n + 1) ^ k ≤ (2 ^ (Nat.log 2 n + 1)) ^ k := Nat.pow_le_pow_left hn k
     _ = 2 ^ logWidth k n := by rw [← pow_mul, logWidth, Nat.mul_comm]
+
+/-- A number below `(n + 1) ^ k` fits a word of `logWidth k n` bits. -/
+theorem fits_of_lt_pow {k n v : ℕ} (hv : v < (n + 1) ^ k) : Fits (logWidth k n) v :=
+  hv.trans_le (two_pow_logWidth_ge_pow k n)
 
 /-- Monotonicity of `logWidth` in both multiplier and size argument. -/
 theorem logWidth_mono {k k' n n' : ℕ} (hk : k ≤ k') (hn : n ≤ n') :
     logWidth k n ≤ logWidth k' n' :=
   Nat.mul_le_mul hk (Nat.add_le_add_right (Nat.log_mono_right hn) 1)
+
+/-- A logarithmic width with a multiplier chosen from `K` admits the linear bound `K * n`,
+including when `n = 0`. -/
+theorem mul_lt_two_pow_of_logWidth_le {K n w : ℕ}
+    (hw : logWidth (Nat.log 2 K + 2) n ≤ w) : K * n < 2 ^ w := by
+  have hK := Nat.lt_pow_succ_log_self Nat.one_lt_two K
+  have hn := Nat.lt_pow_succ_log_self Nat.one_lt_two n
+  have hwidth : Nat.log 2 K + 1 + (Nat.log 2 n + 1) ≤ logWidth (Nat.log 2 K + 2) n := by
+    change _ ≤ (Nat.log 2 K + 1 + 1) * (Nat.log 2 n + 1)
+    rw [Nat.add_mul, Nat.one_mul]
+    exact Nat.add_le_add_right (Nat.le_mul_of_pos_right _ (Nat.succ_pos _)) _
+  calc K * n ≤ 2 ^ (Nat.log 2 K + 1) * n := Nat.mul_le_mul_right _ hK.le
+    _ < 2 ^ (Nat.log 2 K + 1) * 2 ^ (Nat.log 2 n + 1) :=
+      Nat.mul_lt_mul_of_pos_left hn (Nat.two_pow_pos _)
+    _ = 2 ^ (Nat.log 2 K + 1 + (Nat.log 2 n + 1)) := (pow_add _ _ _).symm
+    _ ≤ 2 ^ w := Nat.pow_le_pow_right Nat.one_lt_two.le (hwidth.trans hw)
 
 /-- A word of `logWidth k n` bits holds a number polynomial in `n`. -/
 theorem two_pow_logWidth_le (k n : ℕ) : 2 ^ logWidth k n ≤ 2 ^ k * (n + 1) ^ k := by

@@ -113,10 +113,8 @@ private theorem dropFirst_correct (l : List (ℝ × ℝ)) (w : ℕ) (hw : 6 < 2 
         exact htail
       rw [encList_encode]
       refine outputsSlice_cons.mpr ⟨by simp [stored, Data.write], ?_⟩
-      intro i hidx
-      change Function.update s.data.mem 2 (.inl l.length) (3 + i) = _
-      rw [Function.update_of_ne (show 3 + i ≠ 2 by omega)]
-      exact htail i hidx
+      refine htail.congr fun j hj _ => ?_
+      exact Function.update_of_ne (show j ≠ 2 by omega) _ _
     exact ⟨7, executesSlice_of_runs hr (hhalt (by omega) rfl) (by omega) hroom hmem hvalues,
       le_rfl⟩
 
@@ -147,8 +145,29 @@ example : RealSearchComputableInO (fun l : List (ℝ × ℝ) => l ≠ [])
 example :
     (HasValueEncoding.encoding (M := real) (α := Option (ℕ ⊕ Bool))).encode
       (some (.inr true)) = [.inl 1, .inl 1, .inl 1] := by
-  change (encOption (encSum (encWord (K := ℝ)) encBool)).encode _ = _
+  change (encOption (encSum encRealWord encRealBool)).encode _ = _
   simp
+
+example (mem : ℕ → real.Value) (ptr n : ℕ) (xs : List real.Value)
+    (hword : mem ptr = .inl n) (hrest : OutputsSlice mem (ptr + 1) xs) :
+    OutputsSlice mem ptr (encRealWord.encode n ++ xs) := by
+  apply outputsSlice_append.mpr
+  exact ⟨by simpa using hword, by simpa using hrest⟩
+
+example (l : List (ℕ × ℝ)) :
+    (encList (encProd encRealWord encReal)).size l = l.length * 2 + 1 :=
+  encList_size_of_fixedLength _ (by simp) l
+
+example {d : ℕ} (l : List (EuclideanSpace ℝ (Fin d))) :
+    (encList (encEuclidean d)).size l = l.length * d + 1 :=
+  encList_size_of_fixedLength _ (by simp) l
+
+example {n w : ℕ} (hw : Cslib.WordRAM.logWidth 3 n ≤ w) : 3 * n < 2 ^ w :=
+  Cslib.WordRAM.mul_lt_two_pow_of_logWidth_le (K := 3)
+    (by simpa only [show Nat.log 2 3 + 2 = 3 by decide] using hw)
+
+example (k : ℕ) : 1 ≤ 2 ^ Cslib.WordRAM.logWidth k 0 := by
+  simpa using Cslib.WordRAM.two_pow_logWidth_ge_pow k 0
 
 example {d : ℕ} (v : EuclideanSpace ℝ (Fin d)) :
     (HasValueEncoding.encoding (M := real)).encode v =
@@ -161,7 +180,7 @@ example :
       ¬ ExecutesSlice (M := real) (r := 1) 0 [.halt 0] (.initList (.inr 0) []) [] 1 := by
   constructor
   · exact executesSlice_of_runs (ptr := 0) (.refl _) rfl (by decide) (by decide)
-      (by simp [OutputsSlice]) (by simp)
+      (by simp) (by simp)
   · let s : State real 1 := .initList (.inr 0) []
     have hhalt : Executes (M := real) 0 [.halt 0] s (.inr 0) 1 := .halt rfl
     refine ⟨hhalt, ?_⟩

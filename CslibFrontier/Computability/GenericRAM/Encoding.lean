@@ -79,6 +79,10 @@ end ValueEncoding
 def OutputsSlice {V : Type*} (mem : ℕ → V) (outPtr : ℕ) (output : List V) : Prop :=
   ∀ i (hi : i < output.length), mem (outPtr + i) = output[i]'hi
 
+@[simp] theorem outputsSlice_nil {V : Type*} {mem : ℕ → V} {ptr : ℕ} :
+    OutputsSlice mem ptr [] := by
+  simp [OutputsSlice]
+
 @[simp] theorem outputsSlice_cons {V : Type*} {mem : ℕ → V} {ptr : ℕ} {v : V} {vs : List V} :
     OutputsSlice mem ptr (v :: vs) ↔ mem ptr = v ∧ OutputsSlice mem (ptr + 1) vs := by
   constructor
@@ -93,6 +97,23 @@ def OutputsSlice {V : Type*} (mem : ℕ → V) (outPtr : ℕ) (output : List V) 
     · rw [show ptr + (i + 1) = ptr + 1 + i by omega]
       simpa only [List.getElem_cons_succ] using
         hvs i (Nat.lt_of_succ_lt_succ hi)
+
+/-- A concatenated output occupies two adjacent slices. -/
+@[simp] theorem outputsSlice_append {V : Type*} {mem : ℕ → V} {ptr : ℕ} {xs ys : List V} :
+    OutputsSlice mem ptr (xs ++ ys) ↔
+      OutputsSlice mem ptr xs ∧ OutputsSlice mem (ptr + xs.length) ys := by
+  induction xs generalizing ptr with
+  | nil => simp
+  | cons x xs ih =>
+    simp only [List.cons_append, outputsSlice_cons, ih, List.length_cons, and_assoc]
+    rw [show ptr + 1 + xs.length = ptr + (xs.length + 1) by omega]
+
+/-- Changing memory outside the output interval preserves the slice. -/
+theorem OutputsSlice.congr {V : Type*} {mem mem' : ℕ → V} {ptr : ℕ} {xs : List V}
+    (h : OutputsSlice mem ptr xs)
+    (heq : ∀ j, ptr ≤ j → j < ptr + xs.length → mem' j = mem j) :
+    OutputsSlice mem' ptr xs :=
+  fun i hi => (heq (ptr + i) (Nat.le_add_right _ _) (Nat.add_lt_add_left hi _)).trans (h i hi)
 
 /-- Start at instruction zero, writing the input into consecutive cells starting at zero.
 All registers and all other addresses contain `default`. -/
