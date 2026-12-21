@@ -192,7 +192,8 @@ theorem learningCoeff_absMonomial {ι : Type*} [Fintype ι] {a : ι → ℝ}
       (continuous_abs.measurable.comp (measurable_pi_apply i)).pow_const (b i)).aemeasurable
   apply le_antisymm
   · refine le_iInf fun i => le_iInf fun hi => EReal.ge_of_forall_gt_iff_ge.1 fun t ht => ?_
-    obtain ⟨s, hts, r, hr, hs⟩ := (lt_learningCoeff_iff_negPowerIntegral hm).1 ht
+    obtain ⟨s, hts, r, hr, hs⟩ :=
+      (lt_learningCoeff_iff_negPowerIntegral zero_lt_one hm.restrict).1 ht
     have h := (monomial_moment b hr s).1 hs i
     rw [show b i = a i by simp [b, hi.1], mul_comm] at h
     rw [← one_div]

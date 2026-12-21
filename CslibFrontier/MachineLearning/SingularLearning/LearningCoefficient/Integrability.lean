@@ -26,8 +26,8 @@ supremum of the `s ≥ 0` at which this integral is finite. One half is Markov's
 finite integral at `s` bounds the volume of `{K ≤ ε}` by a multiple of `ε ^ s`. The other half
 holds for every function, measurable or not: below the exponent the sublevel volumes decay like
 a power of `ε`, and the integral is at most a geometric series over them. When the volume is
-locally finite and `K` is almost everywhere measurable, `a < learningCoeff K w` exactly when the
-integral is finite on some ball about `w` at some `s > a`.
+locally finite and `K` is almost everywhere measurable on one ball of positive radius about `w`,
+`a < learningCoeff K w` exactly when the integral is finite on some ball about `w` at some `s > a`.
 
 Nothing is claimed at the supremum itself, where the integral may be finite or infinite. No
 continuation of the integral in `s` is considered, so nothing is said about poles.
@@ -210,30 +210,42 @@ theorem volumeExponent_eq_sSup_negPowerIntegral {K : E → ℝ} {w : E} {r : ℝ
     rintro _ ⟨s, ⟨hs, h⟩, rfl⟩
     exact le_volumeExponent_of_negPowerIntegral_ne_top hK hs h
 
-/-- The local form: `K ^ (-s)` is integrable near `w` for some `s > a`. -/
+/-- For locally finite volume, `a` is below the local learning coefficient exactly when the
+extended negative moment of `K` is finite near `w` for some `s > a`. Almost everywhere
+measurability of `K` on one ball about `w` suffices. -/
 theorem lt_learningCoeff_iff_negPowerIntegral [IsLocallyFiniteMeasure (volume : Measure E)]
-    {K : E → ℝ} (hK : AEMeasurable K) {w : E} {a : ℝ} :
+    {K : E → ℝ} {w : E} {δ : ℝ} (hδ : 0 < δ)
+    (hK : AEMeasurable K (volume.restrict (Metric.ball w δ))) {a : ℝ} :
     (a : EReal) < learningCoeff K w ↔
       ∃ s : ℝ, a < s ∧ ∃ r : ℝ, 0 < r ∧ negPowerIntegral K w r s ≠ ⊤ := by
-  obtain ⟨δ, hδ, hfin⟩ := (volume.finiteAt_nhds w).exists_mem_basis Metric.nhds_basis_ball
+  obtain ⟨ρ, hρ, hfin⟩ := (volume.finiteAt_nhds w).exists_mem_basis Metric.nhds_basis_ball
+  have hm {u : ℝ} (hu : u ≤ δ) : AEMeasurable K (volume.restrict (Metric.ball w u)) :=
+    hK.mono_measure (Measure.restrict_mono (Metric.ball_subset_ball hu) le_rfl)
   constructor
   · intro h
     rw [← not_le, learningCoeff_le_iff] at h
     push Not at h
     obtain ⟨r, hr, hlt⟩ := h
-    have hf := (measure_mono (Metric.ball_subset_ball (min_le_right r δ) (x := w))).trans_lt hfin
-    have hlt' := hlt.trans_le (volumeExponent_anti K w (min_le_left r δ))
-    rw [volumeExponent_eq_sSup_negPowerIntegral hK.restrict hf.ne] at hlt'
+    let t := min (min r ρ) δ
+    have ht : 0 < t := lt_min (lt_min hr hρ) hδ
+    have htr : t ≤ r := (min_le_left _ δ).trans (min_le_left _ _)
+    have htρ : t ≤ ρ := (min_le_left _ δ).trans (min_le_right _ _)
+    have hf := (measure_mono (Metric.ball_subset_ball htρ (x := w))).trans_lt hfin
+    have hlt' := hlt.trans_le (volumeExponent_anti K w htr)
+    rw [volumeExponent_eq_sSup_negPowerIntegral (hm (min_le_right _ _)) hf.ne] at hlt'
     obtain ⟨_, ⟨s, ⟨_, hs⟩, rfl⟩, has⟩ := lt_sSup_iff.1 hlt'
-    exact ⟨s, EReal.coe_lt_coe_iff.1 has, min r δ, lt_min hr hδ, hs⟩
+    exact ⟨s, EReal.coe_lt_coe_iff.1 has, t, ht, hs⟩
   · rintro ⟨s, has, r, hr, hs⟩
     rcases le_total 0 s with h | h
-    · exact (EReal.coe_lt_coe_iff.2 has).trans_le
-        ((le_volumeExponent_of_negPowerIntegral_ne_top hK.restrict h hs).trans
-          (volumeExponent_le_learningCoeff K w hr))
+    · have hf : negPowerIntegral K w (min r δ) s ≠ ⊤ :=
+        ne_top_of_le_ne_top hs (lintegral_mono_set (Metric.ball_subset_ball (min_le_left r δ)))
+      exact (EReal.coe_lt_coe_iff.2 has).trans_le
+        ((le_volumeExponent_of_negPowerIntegral_ne_top (hm (min_le_right _ _)) h hf).trans
+          (volumeExponent_le_learningCoeff K w (lt_min hr hδ)))
     · refine (EReal.coe_lt_coe_iff.2 (has.trans_le h)).trans_le
-        (le_trans ?_ (volumeExponent_le_learningCoeff K w hδ))
-      apply le_volumeExponent_of_negPowerIntegral_ne_top hK.restrict le_rfl
-      simpa [negPowerIntegral_eq] using hfin.ne
+        (le_trans ?_ (volumeExponent_le_learningCoeff K w (lt_min hρ hδ)))
+      apply le_volumeExponent_of_negPowerIntegral_ne_top (hm (min_le_right _ _)) le_rfl
+      have hf := (measure_mono (Metric.ball_subset_ball (min_le_left ρ δ) (x := w))).trans_lt hfin
+      simpa [negPowerIntegral_eq] using hf.ne
 
 end Cslib.MachineLearning

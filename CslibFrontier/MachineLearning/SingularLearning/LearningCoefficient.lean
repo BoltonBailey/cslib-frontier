@@ -105,6 +105,12 @@ variable {E : Type*} [PseudoMetricSpace E] [MeasureSpace E]
 noncomputable def volumeExponent (K : E → ℝ) (w : E) (r : ℝ) : EReal :=
   liminf (fun ε : ℝ => (sublevelVolume K w r ε).log / (Real.log ε : EReal)) (𝓝[>] 0)
 
+/-- The volume exponent unfolded as a lower limit, for use where the definition is not exposed. -/
+theorem volumeExponent_eq (K : E → ℝ) (w : E) (r : ℝ) :
+    volumeExponent K w r =
+      liminf (fun ε : ℝ => (sublevelVolume K w r ε).log / (Real.log ε : EReal)) (𝓝[>] 0) :=
+  by rfl
+
 /-- The local learning coefficient of `K` at `w`: the supremum over `r > 0` of the volume
 exponents of `K` in the balls of radius `r` about `w`, which is their limit as `r → 0`
 (`volumeExponent_anti`). For a real-analytic `K ≥ 0` that is not identically zero near a zero
@@ -120,7 +126,7 @@ private theorem sublevelVolume_mono_of_subset {K K' : E → ℝ} {w w' : E} {r r
   measure_mono h
 
 /-- For `0 < ε < 1`, the ratio `log v / log ε` exceeds `a` exactly when `v < ε ^ a`. -/
-private theorem lt_log_div_log_iff {v : ℝ≥0∞} {ε a : ℝ} (h0 : 0 < ε) (h1 : ε < 1) :
+theorem lt_log_div_log_iff {v : ℝ≥0∞} {ε a : ℝ} (h0 : 0 < ε) (h1 : ε < 1) :
     (a : EReal) < v.log / (Real.log ε : EReal) ↔ v < ENNReal.ofReal (ε ^ a) := by
   have hlog : Real.log ε < 0 := Real.log_neg h0 h1
   have hlog' : (Real.log ε : EReal) < 0 := by exact_mod_cast hlog
@@ -169,6 +175,21 @@ theorem lt_volumeExponent_iff {K : E → ℝ} {w : E} {r a : ℝ} :
   · rintro ⟨b, hab, hb⟩
     exact (EReal.coe_lt_coe_iff.2 hab).trans_le
       (le_volumeExponent_of_eventually_le (hb.mono fun _ h => h.le))
+
+/-- A finite constant can be absorbed by lowering the exponent of a small positive power. -/
+theorem eventually_const_mul_rpow_lt {C : ℝ≥0∞} (hc : C ≠ ⊤) {a b : ℝ} (h : a < b) :
+    ∀ᶠ t in 𝓝[>] (0 : ℝ), C * ENNReal.ofReal (t ^ b) < ENNReal.ofReal (t ^ a) := by
+  have hp := sub_pos.2 h
+  have hl := ((Real.continuousAt_rpow_const 0 (b - a) (Or.inr hp.le)).tendsto.mono_left
+    (nhdsWithin_le_nhds (s := Set.Ioi 0))).const_mul C.toReal
+  rw [Real.zero_rpow hp.ne', mul_zero] at hl
+  filter_upwards [hl.eventually (Iio_mem_nhds zero_lt_one), self_mem_nhdsWithin] with t ht ht0
+  have ht' : 0 < t := ht0
+  rw [← ENNReal.ofReal_toReal hc, ← ENNReal.ofReal_mul ENNReal.toReal_nonneg,
+    ENNReal.ofReal_lt_ofReal_iff (Real.rpow_pos_of_pos ht' a)]
+  calc
+    _ = C.toReal * t ^ (b - a) * t ^ a := by rw [mul_assoc, ← Real.rpow_add ht', sub_add_cancel]
+    _ < _ := mul_lt_of_lt_one_left (by positivity) ht
 
 /-- **Comparison of volume exponents by volume.** If for small `ε` the sublevel volume of `K'` at
 `ε` is at most a finite multiple of that of `K` at `C ε`, then the exponent of `K` is at most that
@@ -237,6 +258,19 @@ theorem learningCoeff_le_iff {K : E → ℝ} {w : E} {a : EReal} :
     learningCoeff K w ≤ a ↔ ∀ r : ℝ, 0 < r → volumeExponent K w r ≤ a := by
   rw [learningCoeff, iSup_le_iff]
   exact ⟨fun h r hr => h ⟨r, hr⟩, fun h r => h r.val r.property⟩
+
+/-- The volume exponents on balls about `w` tend to the local learning coefficient as the radius
+tends to zero. -/
+theorem tendsto_volumeExponent (K : E → ℝ) (w : E) :
+    Tendsto (volumeExponent K w) (𝓝[>] (0 : ℝ)) (𝓝 (learningCoeff K w)) := by
+  refine tendsto_order.2 ⟨fun a ha => ?_, fun a ha => ?_⟩
+  · rw [← not_le, learningCoeff_le_iff] at ha
+    push Not at ha
+    obtain ⟨t, ht, h⟩ := ha
+    filter_upwards [nhdsWithin_le_nhds (Iic_mem_nhds ht)] with u hu
+    exact h.trans_le (volumeExponent_anti K w hu)
+  · filter_upwards [self_mem_nhdsWithin] with u hu
+    exact (volumeExponent_le_learningCoeff K w hu).trans_lt ha
 
 private theorem learningCoeff_le_of_sublevels {K K' : E → ℝ} {w : E} {C : ℝ} (hC : 0 < C)
     (h : ∀ᶠ x in 𝓝 w, ∀ ε : ℝ, 0 < ε → K' x ≤ ε → K x ≤ C * ε) :

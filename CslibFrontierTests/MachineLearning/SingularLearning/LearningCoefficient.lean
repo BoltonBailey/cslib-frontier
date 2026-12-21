@@ -10,8 +10,11 @@ module
 import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient
 import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient.Integrability
 import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient.Monomial
+import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient.Partition
 import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient.Regular
+import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient.Rules
 import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient.Submersion
+import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient.Weighted
 import CslibFrontier.MachineLearning.SingularLearning.ModularAddition.Problem
 import Mathlib.Analysis.SpecialFunctions.Pow.Continuity
 import Mathlib.MeasureTheory.Measure.Lebesgue.Basic
@@ -161,6 +164,73 @@ example :
     · simp [h, EReal.coe_inv]
     · have hp := hi.2
       norm_num [h] at hp
+
+-- Unequal weights are essential here. Equal quadratic weights would give 1.
+example : learningCoeff (fun x : Fin 2 → ℝ => x 0 ^ 2 + x 1 ^ 4) 0 =
+    ((3 / 4 : ℝ) : EReal) := by
+  have hp (x : Fin 2 → ℝ) (hx : x ≠ 0) : 0 < x 0 ^ 2 + x 1 ^ 4 := by
+    by_cases h : x 0 = 0
+    · have h1 : x 1 ≠ 0 := fun he => hx (by ext i; fin_cases i <;> assumption)
+      positivity
+    · positivity
+  rw [learningCoeff_of_weightedHomogeneous (wt := ![2, 1]) (D := 4)
+    (by norm_num) (by fun_prop) hp]
+  · norm_num [Fin.sum_univ_two]
+  · intro t ht x
+    norm_num [Real.rpow_ofNat]
+    ring
+
+private theorem norm_sq_dilation {ι : Type*} [Fintype ι] (t : ℝ) (ht : 0 < t) (x : ι → ℝ) :
+    ‖fun i => t ^ (1 : ℝ) * x i‖ ^ 2 = t ^ (2 : ℝ) * ‖x‖ ^ 2 := by
+  simp only [Real.rpow_one, Real.rpow_ofNat]
+  change ‖t • x‖ ^ 2 = _
+  rw [norm_smul, Real.norm_eq_abs, abs_of_pos ht, mul_pow]
+
+private theorem coeff_norm_sq (ι : Type*) [Fintype ι] :
+    learningCoeff (fun x : ι → ℝ => ‖x‖ ^ 2) 0 = ((Fintype.card ι / 2 : ℝ) : EReal) := by
+  simpa using learningCoeff_of_weightedHomogeneous (f := fun x : ι → ℝ => ‖x‖ ^ 2)
+    (wt := fun _ => 1) zero_lt_two (by fun_prop)
+    (fun x hx => by positivity) norm_sq_dilation
+
+example : learningCoeff (fun x : Fin 0 → ℝ => ‖x‖ ^ 2) 0 = 0 := by
+  rw [coeff_norm_sq]
+  simp
+
+example : learningCoeff (fun p : (Fin 1 → ℝ) × (Fin 1 → ℝ) => ‖p.1‖ ^ 2 * ‖p.2‖ ^ 2)
+    (0, 0) = ((1 / 2 : ℝ) : EReal) := by
+  rw [learningCoeff_mul_separate (K := fun x : Fin 1 → ℝ => ‖x‖ ^ 2)
+    (L := fun y : Fin 1 → ℝ => ‖y‖ ^ 2) (fun _ h => Metric.measure_ball_pos _ _ h)
+    (fun _ h => Metric.measure_ball_pos _ _ h) zero_lt_one
+    (Eventually.of_forall fun _ => sq_nonneg _), coeff_norm_sq, min_self]
+  simp
+
+example {ι : Type*} [Fintype ι] {r : ℝ} (hr : 0 < r) :
+    liminf (fun n : ℝ => (partitionIntegral (fun x : ι → ℝ => ‖x‖ ^ 2) 0 r n).log /
+      (Real.log n⁻¹ : EReal)) atTop = ((Fintype.card ι / 2 : ℝ) : EReal) := by
+  have hm : Measurable (fun x : ι → ℝ => ‖x‖ ^ 2) := by fun_prop
+  rw [liminf_log_partitionIntegral_eq_volumeExponent hm.aemeasurable
+    (Eventually.of_forall fun _ => sq_nonneg _) measure_ball_lt_top.ne, volumeExponent_eq]
+  simpa using (tendsto_log_sublevelVolume_of_weightedHomogeneous
+    (f := fun x : ι → ℝ => ‖x‖ ^ 2) (wt := fun _ => 1) zero_lt_two (by fun_prop)
+    (fun x hx => by positivity) norm_sq_dilation hr).liminf_eq
+
+-- The regular first factor gives equality for a second loss with no limit assumption.
+example {E : Type*} [PseudoMetricSpace E] [MeasureSpace E]
+    [IsLocallyFiniteMeasure (volume : Measure E)] [SFinite (volume : Measure E)]
+    {L : E → ℝ} {v : E} (hL : ∀ᶠ y in 𝓝 v, 0 ≤ L y) :
+    learningCoeff (fun p : (Fin 2 → ℝ) × E => ‖p.1‖ ^ 2 + L p.2) (0, v) =
+      1 + learningCoeff L v := by
+  rw [learningCoeff_add_separate (K := fun x : Fin 2 → ℝ => ‖x‖ ^ 2)
+    (Eventually.of_forall fun _ => sq_nonneg _) hL, coeff_norm_sq]
+  · norm_num
+  apply Eventually.frequently
+  filter_upwards [self_mem_nhdsWithin] with r hr
+  have ht := tendsto_log_sublevelVolume_of_weightedHomogeneous
+    (f := fun x : Fin 2 → ℝ => ‖x‖ ^ 2) (wt := fun _ => 1)
+    zero_lt_two (by fun_prop) (fun x hx => by positivity)
+    norm_sq_dilation hr
+  rw [volumeExponent_eq, ht.liminf_eq]
+  exact ht
 
 end CslibFrontierTests.LearningCoefficient
 
