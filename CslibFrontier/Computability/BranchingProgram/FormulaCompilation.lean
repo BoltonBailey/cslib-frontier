@@ -128,47 +128,44 @@ private theorem compileFormulaAux_spec {n : ℕ} (F : Formula Boolean.signature 
     cases op with
     | const b =>
       refine ⟨by simp [compileFormulaAux, leafSize], by simp [compileFormulaAux, leafSize],
-        fun S => by simp [compileFormulaAux, leafSizeIn], fun _ _ => rfl, fun x => ?_⟩
-      change Q.eval x (if b ^^ pol then tTrue else tFalse) =
-        if b ^^ pol then Q.eval x tTrue else Q.eval x tFalse
-      by_cases hcond : (b ^^ pol) = true <;> simp [hcond]
+        fun S => by simp [compileFormulaAux, leafSizeIn], fun _ _ => rfl, fun x => by
+          cases b <;> cases pol <;> rfl⟩
     | not =>
       obtain ⟨hs0, hb0, hq0, hemb0, hev0⟩ := ih 0 (!pol) Q tFalse tTrue
       have hgate : Formula.gate Boolean.Op.not args = (args 0).not := gate_not_eq args
       refine ⟨by simpa [compileFormulaAux, hgate, leafSize_not] using hs0,
         by simpa [compileFormulaAux, hgate, leafSize_not] using hb0,
         fun S => by simpa [compileFormulaAux, hgate, leafSizeIn_not] using hq0 S,
-        hemb0, fun x => ?_⟩
-      rw [hgate, eval_not]
-      have hxor : (!(args 0).eval Boolean.interpretation x ^^ pol) =
-          ((args 0).eval Boolean.interpretation x ^^ !pol) := by
-        cases (args 0).eval Boolean.interpretation x <;> cases pol <;> rfl
-      rw [hxor]
-      exact hev0 x
+        hemb0, fun x => by
+          rw [hgate, eval_not,
+            show (!(args 0).eval Boolean.interpretation x ^^ pol) =
+              ((args 0).eval Boolean.interpretation x ^^ !pol) by
+              cases (args 0).eval Boolean.interpretation x <;> cases pol <;> rfl]
+          exact hev0 x⟩
     | and | or =>
       obtain ⟨hs1, hb1, hq1, hemb1, hev1⟩ := ih 1 pol Q tFalse tTrue
       have h0 := ih 0 pol (compileFormulaAux (args 1) pol Q tFalse tTrue).nodes
-      have hgate :
-          (Formula.gate Boolean.Op.and args = (args 0).and (args 1)) ∧
-          (Formula.gate Boolean.Op.or args = (args 0).or (args 1)) :=
-        ⟨gate_and_eq args, gate_or_eq args⟩
+      have hgate := (⟨gate_and_eq args, gate_or_eq args⟩ :
+        Formula.gate Boolean.Op.and args = (args 0).and (args 1) ∧
+        Formula.gate Boolean.Op.or args = (args 0).or (args 1))
       dsimp only [compileFormulaAux]
-      refine ⟨?_, ?_, fun S => ?_, fun x u => ?_, fun x => ?_⟩
+      refine ⟨?_, ?_, ?_,
+        fun x u => by simp only [Function.comp_apply, (h0 _ _).2.2.2.1, hemb1],
+        fun x => by
+          rw [(h0 _ _).2.2.2.2]
+          simp only [hgate.1, hgate.2, eval_and, eval_or]
+          cases pol <;> cases (args 0).eval Boolean.interpretation x <;>
+            first | simpa using hemb1 x _ | simpa using hev1 x⟩
       · rw [(h0 _ _).1, hs1]
         simp only [hgate.1, hgate.2, leafSize_and, leafSize_or]
         omega
       · rw [(h0 _ _).2.1, hb1]
         simp only [hgate.1, hgate.2, leafSize_and, leafSize_or]
         omega
-      · rw [(h0 _ _).2.2.1 S, hq1 S]
+      · intro S
+        rw [(h0 _ _).2.2.1 S, hq1 S]
         simp only [hgate.1, hgate.2, leafSizeIn_and, leafSizeIn_or]
         omega
-      · simp only [Function.comp_apply]
-        rw [(h0 _ _).2.2.2.1, hemb1]
-      · rw [(h0 _ _).2.2.2.2]
-        simp only [hgate.1, hgate.2, eval_and, eval_or]
-        cases pol <;> cases (args 0).eval Boolean.interpretation x <;>
-          first | simpa using hemb1 x _ | simpa using hev1 x
 
 /-- Compile any De Morgan formula `F` into an equivalent deterministic branching program with
 exact query count `F.leafSize` and exact size `F.leafSize + 2`. -/
@@ -183,31 +180,27 @@ def _root_.Cslib.Circuits.Formula.toBranchingProgram {n : ℕ}
     F.toBranchingProgram.eval x = F.eval Boolean.interpretation x := by
   have h := (compileFormulaAux_spec F false (BranchingProgram.Nodes.twoSink (Fin n))
     (BranchingProgram.Nodes.sinkIdx false) (BranchingProgram.Nodes.sinkIdx true)).2.2.2.2 x
-  dsimp only [Formula.toBranchingProgram, BranchingProgram.eval]
-  rw [h, BranchingProgram.Nodes.eval_twoSink_sinkIdx, BranchingProgram.Nodes.eval_twoSink_sinkIdx]
+  simp only [Formula.toBranchingProgram, BranchingProgram.eval, h,
+    BranchingProgram.Nodes.eval_twoSink_sinkIdx]
   cases F.eval Boolean.interpretation x <;> rfl
 
 @[simp] theorem _root_.Cslib.Circuits.Formula.branchCount_toBranchingProgram {n : ℕ}
     (F : Formula Boolean.signature n) :
     F.toBranchingProgram.branchCount = F.leafSize := by
-  have h := (compileFormulaAux_spec F false (BranchingProgram.Nodes.twoSink (Fin n))
-    (BranchingProgram.Nodes.sinkIdx false) (BranchingProgram.Nodes.sinkIdx true)).2.1
-  simpa [Formula.toBranchingProgram, BranchingProgram.branchCount] using h
+  simpa [Formula.toBranchingProgram, BranchingProgram.branchCount] using
+    (compileFormulaAux_spec F false (BranchingProgram.Nodes.twoSink (Fin n)) _ _).2.1
 
 @[simp] theorem _root_.Cslib.Circuits.Formula.size_toBranchingProgram {n : ℕ}
     (F : Formula Boolean.signature n) :
     F.toBranchingProgram.size = F.leafSize + 2 := by
-  have h := (compileFormulaAux_spec F false (BranchingProgram.Nodes.twoSink (Fin n))
-    (BranchingProgram.Nodes.sinkIdx false) (BranchingProgram.Nodes.sinkIdx true)).1
-  dsimp only [Formula.toBranchingProgram, BranchingProgram.size]
-  omega
+  simpa [Formula.toBranchingProgram, BranchingProgram.size, Nat.add_comm] using
+    (compileFormulaAux_spec F false _ _ _).1
 
 @[simp] theorem _root_.Cslib.Circuits.Formula.card_queriesIn_toBranchingProgram {n : ℕ}
     (F : Formula Boolean.signature n) (S : Finset (Fin n)) :
     #(F.toBranchingProgram.queriesIn S) = F.leafSizeIn S := by
-  have h := (compileFormulaAux_spec F false (BranchingProgram.Nodes.twoSink (Fin n))
-    (BranchingProgram.Nodes.sinkIdx false) (BranchingProgram.Nodes.sinkIdx true)).2.2.1 S
-  simpa [Formula.toBranchingProgram, BranchingProgram.queriesIn] using h
+  simpa [Formula.toBranchingProgram, BranchingProgram.queriesIn] using
+    (compileFormulaAux_spec F false (BranchingProgram.Nodes.twoSink (Fin n)) _ _).2.2.1 S
 
 end FormulaToBP
 
@@ -226,23 +219,19 @@ theorem bpQuerySize_le {f : BooleanFunction n} {P : BranchingProgram (Fin n) Boo
   Nat.sInf_le ⟨P, hP, rfl⟩
 
 theorem exists_bp_eval_eq_branchCount_eq (f : BooleanFunction n) :
-    ∃ P : BranchingProgram (Fin n) Bool, P.eval = f ∧ P.branchCount = bpQuerySize f := by
-  obtain ⟨F, hF⟩ := Formula.exists_computes f
-  refine Nat.sInf_mem
-    (s := {q | ∃ P : BranchingProgram (Fin n) Bool, P.eval = f ∧ P.branchCount = q})
-    ⟨F.leafSize, F.toBranchingProgram, ?_, F.branchCount_toBranchingProgram⟩
-  funext x
-  rw [F.eval_toBranchingProgram, hF x]
+    ∃ P : BranchingProgram (Fin n) Bool, P.eval = f ∧ P.branchCount = bpQuerySize f :=
+  let ⟨F, hF⟩ := Formula.exists_computes f
+  Nat.sInf_mem (s := {q | ∃ P : BranchingProgram (Fin n) Bool, P.eval = f ∧ P.branchCount = q})
+    ⟨F.leafSize, F.toBranchingProgram,
+      funext fun x => (F.eval_toBranchingProgram x).trans (hF x), F.branchCount_toBranchingProgram⟩
 
 @[simp] theorem bpQuerySize_const (b : Bool) : bpQuerySize (fun _ : BitString n => b) = 0 :=
   Nat.le_zero.1 (bpQuerySize_le (P := BranchingProgram.const (Fin n) Bool b) (funext fun _ => rfl))
 
-theorem bpQuerySize_le_formulaSize (f : BooleanFunction n) : bpQuerySize f ≤ formulaSize f := by
-  obtain ⟨F, hF, hL⟩ := exists_computes_leafSize_eq f
-  calc bpQuerySize f ≤ F.toBranchingProgram.branchCount :=
-        bpQuerySize_le (funext fun x => by rw [F.eval_toBranchingProgram, hF x])
-    _ = F.leafSize := F.branchCount_toBranchingProgram
-    _ = formulaSize f := hL
+theorem bpQuerySize_le_formulaSize (f : BooleanFunction n) : bpQuerySize f ≤ formulaSize f :=
+  let ⟨F, hF, hL⟩ := exists_computes_leafSize_eq f
+  (bpQuerySize_le (funext fun x => (F.eval_toBranchingProgram x).trans (hF x))).trans_eq
+    (F.branchCount_toBranchingProgram.trans hL)
 
 /-- Languages whose slices have polynomial-size deterministic branching programs. -/
 @[expose] def BPPoly : Set (Language Bool) :=
@@ -253,9 +242,8 @@ theorem FormulaPoly_subset_BPPoly : FormulaPoly ⊆ BPPoly :=
 
 /-- **`NC¹ ⊆ BPPoly`**: every language in `NC¹` has polynomial-size deterministic branching
 programs (via `FormulaPoly = NC 1` and exact formula compilation). -/
-theorem NC_one_subset_BPPoly : NC 1 ⊆ BPPoly := by
-  rw [← FormulaPoly_eq_NC_one]
-  exact FormulaPoly_subset_BPPoly
+theorem NC_one_subset_BPPoly : NC 1 ⊆ BPPoly :=
+  FormulaPoly_eq_NC_one ▸ FormulaPoly_subset_BPPoly
 
 end SemanticComplexity
 

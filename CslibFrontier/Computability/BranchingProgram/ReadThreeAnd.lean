@@ -57,18 +57,10 @@ public theorem exists_readThree_and_four :
     ∃ (P : MonoidProgram (Fin 4) Bool (Perm (Fin 6))) (σ : Perm (Fin 6)),
       P.toList.map Instruction.var = [0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3] ∧
       (∀ s, σ s ≠ s) ∧ P.Computes σ (fun x ↦ x 0 && x 1 && x 2 && x 3) := by
-  refine ⟨six, target, rfl, by decide +kernel, ?_⟩
-  intro x
-  apply Perm.ext
-  intro i
+  refine ⟨six, target, rfl, by decide +kernel, fun x => Perm.ext fun i => ?_⟩
   have hx : (fun j : Fin 4 ↦ if j = 0 then x 0 else if j = 1 then x 1 else
-      if j = 2 then x 2 else x 3) = x := by
-    funext j
-    split_ifs with h0 h1 h2
-    · rw [h0]
-    · rw [h1]
-    · rw [h2]
-    · rw [show j = 3 by omega]
+      if j = 2 then x 2 else x 3) = x :=
+    funext fun j => by fin_cases j <;> rfl
   simpa only [hx] using checkSix (x 0) (x 1) (x 2) (x 3) i
 
 end Cslib.BranchingPrograms

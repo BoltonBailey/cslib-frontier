@@ -174,26 +174,21 @@ private theorem wireSupport_build_subset : ∀ {n : ℕ} (P : LabelledBP L n) (v
     | last =>
       simp only [build, Fin.lastCases_last]
       refine TermSums.wireSupport_append_acc_subset G.term (fun l => (G.var l).toFinset)
-        G.wireSupport_subset _ _ _ _ _ ?_ fun t ht => ?_
-      · rw [wireSupport_build_zero]
-        exact Finset.empty_subset _
+        G.wireSupport_subset _ _ _ _ _ (by rw [wireSupport_build_zero]; exact Finset.empty_subset _)
+        fun t ht => ?_
       obtain ⟨e, he, rfl⟩ := List.mem_map.mp ht
       obtain ⟨he, hk⟩ := List.mem_filter.mp he
       obtain ⟨hne, -⟩ := of_decide_eq_true hk
-      have hsub : testVars G P e.2 ⊆ testVars G (P.node edges) (Fin.last _) := by
-        intro i hi
-        simp only [testVars, List.mem_toFinset, List.mem_flatten, tests_node_last,
-          List.mem_flatMap, List.mem_map] at hi ⊢
-        obtain ⟨l, hl, hil⟩ := hi
-        exact ⟨(G.var e.1).toList ++ l, ⟨e, he, l, hl, rfl⟩, List.mem_append_right _ hil⟩
-      refine ⟨fun i hi => ?_, ?_⟩
+      refine ⟨fun i hi => ?_, (wireSupport_build_subset P e.2).trans fun i hi => ?_⟩
       · obtain ⟨l, hl⟩ := List.exists_mem_of_ne_nil _ hne
         simp only [testVars, List.mem_toFinset, List.mem_flatten, tests_node_last,
           List.mem_flatMap, List.mem_map]
-        refine ⟨(G.var e.1).toList ++ l, ⟨e, he, l, hl, rfl⟩, ?_⟩
-        simp only [Option.mem_toFinset] at hi
-        simpa using Or.inl hi
-      · exact (wireSupport_build_subset P e.2).trans hsub
+        exact ⟨(G.var e.1).toList ++ l, ⟨e, he, l, hl, rfl⟩,
+          by simpa using Or.inl (Option.mem_toFinset.mp hi)⟩
+      · simp only [testVars, List.mem_toFinset, List.mem_flatten, tests_node_last,
+          List.mem_flatMap, List.mem_map] at hi ⊢
+        obtain ⟨l, hl, hil⟩ := hi
+        exact ⟨(G.var e.1).toList ++ l, ⟨e, he, l, hl, rfl⟩, List.mem_append_right _ hil⟩
     | cast v =>
       simp only [build, Fin.lastCases_castSucc, TermSums.wireSupport_append_embed]
       simpa [testVars] using wireSupport_build_subset P v
@@ -230,31 +225,25 @@ private theorem trace_build (A : Type*) [CommRing A] [Algebra R A] (val : L → 
       simp only [build, Fin.lastCases_last]
       rw [TermSums.trace_append_acc G.term val hval, sums_node_last, trace_build_zero G A x P,
         zero_add, List.map_map]
-      have hhead (e) (he : e ∈ edges) : ReadOnceFrom G P e.2 := fun l hl => by
-        have := hv ((G.var e.1).toList ++ l) (by
-          rw [tests_node_last]
-          exact List.mem_flatMap.mpr ⟨e, he, List.mem_map.mpr ⟨l, hl, rfl⟩⟩)
-        exact this.of_append_right
+      have hmem {e} (he : e ∈ edges) {l} (hl : l ∈ P.tests G.var e.2) :
+          (G.var e.1).toList ++ l ∈ (node P edges).tests G.var (Fin.last _) :=
+        (tests_node_last ..).symm ▸ List.mem_flatMap.mpr ⟨e, he, List.mem_map.mpr ⟨l, hl, rfl⟩⟩
       rw [List.sum_map_filter]
       congr 1
       refine List.map_congr_left fun e he => ?_
       simp only [Function.comp_apply, id]
       by_cases hk : Keeps G P e
-      · simp only [hk, decide_true, ite_true, trace_build A val hval x P e.2 (hhead e he)]
+      · simp only [hk, decide_true, ite_true,
+          trace_build A val hval x P e.2 fun _ hl => (hv _ (hmem he hl)).of_append_right]
       · simp only [hk, decide_false, Bool.false_eq_true, ite_false]
         rcases not_and_or.mp hk with hne | hvar
         · rw [sums_eq_zero_of_tests_eq_nil G.var _ P e.2 (not_not.mp hne), mul_zero]
-        · simp only [not_forall, not_not] at hvar
-          obtain ⟨i, hi, hit⟩ := hvar
-          exfalso
-          simp only [testVars, List.mem_toFinset, List.mem_flatten] at hit
-          obtain ⟨l, hl, hil⟩ := hit
-          have hnd := hv ((G.var e.1).toList ++ l) (by
-            rw [tests_node_last]
-            exact List.mem_flatMap.mpr ⟨e, he, List.mem_map.mpr ⟨l, hl, rfl⟩⟩)
-          rw [Option.mem_def] at hi
-          rw [hi, Option.toList_some, List.singleton_append, List.nodup_cons] at hnd
-          exact hnd.1 hil
+        · simp only [not_forall, not_not, testVars, List.mem_toFinset, List.mem_flatten] at hvar
+          obtain ⟨i, hi, l, hl, hil⟩ := hvar
+          have hnd := hv _ (hmem he hl)
+          rw [Option.mem_def.mp hi, Option.toList_some, List.singleton_append,
+            List.nodup_cons] at hnd
+          exact (hnd.1 hil).elim
     | cast v =>
       simp only [build, Fin.lastCases_castSucc]
       rw [TermSums.trace_append_embed, sums_node_castSucc]

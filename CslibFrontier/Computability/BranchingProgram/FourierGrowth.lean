@@ -13,11 +13,6 @@ public import CslibFrontier.Computability.BranchingProgram.Regular
 public import CslibFrontier.Foundations.Data.BitString.PartialAssignment
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Unknown-Order Regular and Permutation ROBP Fourier Growth
@@ -153,17 +148,14 @@ private lemma splitAtEquiv_eq_append {L : ℕ} (t : Fin L)
   funext i
   simp only [Function.comp_apply, splitAtEquiv, Equiv.coe_fn_mk, finCongr_apply]
   split_ifs with h1 h2
-  · have hcast : Fin.cast hlen.symm i = Fin.castAdd (1 + (L - 1 - t.val)) ⟨i.val, h1⟩ :=
-      Fin.ext rfl
-    rw [hcast, Fin.append_left]
-  · have hcast : Fin.cast hlen.symm i =
-        Fin.natAdd t.val (Fin.castAdd (L - 1 - t.val) (0 : Fin 1)) := by
-      ext; simp [h2]
-    rw [hcast, Fin.append_right, Fin.append_left]
-  · have hcast : Fin.cast hlen.symm i =
-        Fin.natAdd t.val (Fin.natAdd 1 ⟨i.val - t.val - 1, by omega⟩) := by
-      ext; simp; omega
-    rw [hcast, Fin.append_right, Fin.append_right]
+  · rw [show Fin.cast hlen.symm i = Fin.castAdd (1 + (L - 1 - t.val)) ⟨i.val, h1⟩ from Fin.ext rfl,
+      Fin.append_left]
+  · rw [show Fin.cast hlen.symm i =
+        Fin.natAdd t.val (Fin.castAdd (L - 1 - t.val) (0 : Fin 1)) from Fin.ext (by simp [h2]),
+      Fin.append_right, Fin.append_left]
+  · rw [show Fin.cast hlen.symm i =
+        Fin.natAdd t.val (Fin.natAdd 1 ⟨i.val - t.val - 1, by omega⟩) from Fin.ext (by simp; omega),
+      Fin.append_right, Fin.append_right]
 
 private lemma detRun_comp_finCongr {w a b : ℕ} (δ : ℕ → Fin w → Bool → Fin w)
     (h : a = b) (s : ℕ) (y : BitString a) (v : Fin w) :
@@ -178,27 +170,18 @@ private lemma finalState_splitAtEquiv {L w : ℕ} (P : ReadOnceProgram L (Fin w)
         (P.step t (Regular.detRun P.stepAt 0 y₁ P.start) b) := by
   have hlen : t.val + (1 + (L - 1 - t.val)) = L := by omega
   rw [← Regular.detRun_stepAt_eq_finalState, splitAtEquiv_eq_append,
-    detRun_comp_finCongr P.stepAt hlen, Regular.detRun_append, Regular.detRun_append]
-  have hstep1 (v : Fin w) :
-      Regular.detRun P.stepAt (0 + t.val) (fun _ : Fin 1 => b) v = P.step t v b := by
-    simp only [Nat.zero_add, Regular.detRun, ReadOnceProgram.stepAt, t.isLt, ↓reduceDIte,
-      Fin.eta]
-  rw [hstep1, Nat.zero_add]
+    detRun_comp_finCongr P.stepAt hlen, Regular.detRun_append, Regular.detRun_append, Nat.zero_add]
+  simp only [Regular.detRun, ReadOnceProgram.stepAt, t.isLt, ↓reduceDIte, Fin.eta]
 
 /-- Embedding of `Fin t.1` into `Fin L` for `t : Fin L`. -/
 private def castLtEmb {L : ℕ} (t : Fin L) : Fin t.val ↪ Fin L :=
   ⟨fun j => ⟨j.val, Nat.lt_trans j.isLt t.isLt⟩,
     fun _ _ h => Fin.ext (by simpa using congrArg Fin.val h)⟩
 
-private lemma castLtEmb_val {L : ℕ} (t : Fin L) (j : Fin t.val) :
-    (castLtEmb t j).val = j.val := rfl
-
 private lemma notMem_map_castLtEmb {L : ℕ} (t : Fin L) (T : Finset (Fin t.val)) :
-    t ∉ T.map (castLtEmb t) := by
-  intro hmem
+    t ∉ T.map (castLtEmb t) := fun hmem => by
   rcases mem_map.1 hmem with ⟨j, _, hj⟩
-  have := congrArg Fin.val hj
-  rw [castLtEmb_val] at this
+  have : j.val = t.val := congrArg Fin.val hj
   omega
 
 private lemma chi_insert_map_splitAtEquiv {L : ℕ} (t : Fin L) (T : Finset (Fin t.val))
@@ -209,10 +192,9 @@ private lemma chi_insert_map_splitAtEquiv {L : ℕ} (t : Fin L) (T : Finset (Fin
     chi_eq_prod_signVal]
   congr 1
   · simp [splitAtEquiv]
-  · refine prod_congr rfl fun j _ => ?_
-    have hval : (splitAtEquiv t (y₁, b, y₂)) (castLtEmb t j) = y₁ j := by
-      simp only [splitAtEquiv, Equiv.coe_fn_mk, castLtEmb_val, j.isLt, ↓reduceDIte, Fin.eta]
-    rw [hval]
+  · exact prod_congr rfl fun j _ => by
+      have hval : (castLtEmb t j).val = j.val := rfl
+      simp only [splitAtEquiv, Equiv.coe_fn_mk, hval, j.isLt, ↓reduceDIte, Fin.eta]
 
 /-- Layer-maximum Fourier decomposition: for `t : Fin L` and `T : Finset (Fin t.1)`,
 `fourierCoeff (fun x => q (P.finalState x)) (insert t (T.map (castLtEmb t)))` splits cleanly
@@ -225,22 +207,17 @@ private lemma fourierCoeff_payoff_insert_map {L w : ℕ} (P : ReadOnceProgram L 
           Regular.avgRun P.stepAt (t.val + 1) (L - 1 - t.val) q (P.step t v true)) / 2) *
           fourierCoeff (fun y₁ : BitString t.val =>
             if (P.takePrefix t.val t.isLt.le).finalState y₁ = v then (1 : ℝ) else 0) T := by
-  rw [fourierCoeff]
-  rw [← Fintype.expect_equiv (splitAtEquiv t)
-    (fun p => q (P.finalState (splitAtEquiv t p)) *
-      chi ℝ (insert t (T.map (castLtEmb t))) (splitAtEquiv t p))
-    (fun x => q (P.finalState x) * chi ℝ (insert t (T.map (castLtEmb t))) x)
-    (fun _ => rfl)]
-  rw [Fintype.expect_prod_type]
+  rw [fourierCoeff, ← Fintype.expect_equiv (splitAtEquiv t) _ _ (fun _ => rfl),
+    Fintype.expect_prod_type]
   have hinner (y₁ : BitString t.val) :
       𝔼 p : Bool × BitString (L - 1 - t.val),
           q (P.finalState (splitAtEquiv t (y₁, p))) *
             chi ℝ (insert t (T.map (castLtEmb t))) (splitAtEquiv t (y₁, p)) =
-        ((Regular.avgRun P.stepAt (t.val + 1) (L - 1 - t.val) q
-            (P.step t ((P.takePrefix t.val t.isLt.le).finalState y₁) false) -
-          Regular.avgRun P.stepAt (t.val + 1) (L - 1 - t.val) q
-            (P.step t ((P.takePrefix t.val t.isLt.le).finalState y₁) true)) / 2) *
-          chi ℝ T y₁ := by
+        ∑ v : Fin w,
+          ((Regular.avgRun P.stepAt (t.val + 1) (L - 1 - t.val) q (P.step t v false) -
+            Regular.avgRun P.stepAt (t.val + 1) (L - 1 - t.val) q (P.step t v true)) / 2) *
+            ((if (P.takePrefix t.val t.isLt.le).finalState y₁ = v then (1 : ℝ) else 0) *
+              chi ℝ T y₁) := by
     rw [Fintype.expect_prod_type]
     have hstep (b : Bool) :
         𝔼 y₂ : BitString (L - 1 - t.val),
@@ -253,29 +230,14 @@ private lemma fourierCoeff_payoff_insert_map {L w : ℕ} (P : ReadOnceProgram L 
         detRun_eq_takePrefix_finalState P t.val t.isLt.le P.accept y₁]
       rw [← Finset.expect_mul, Regular.expect_detRun_eq_avgRun]
     simp_rw [hstep]
-    rw [Fintype.expect_eq_sum_div_card, Fintype.card_bool, Fintype.sum_bool]
-    simp only [Nat.cast_ofNat, signVal_true, signVal_false]
+    rw [Fintype.expect_eq_sum_div_card, Fintype.card_bool, Fintype.sum_bool,
+      Finset.sum_eq_single ((P.takePrefix t.val t.isLt.le).finalState y₁)
+        (fun v _ hv => by simp [Ne.symm hv]) (fun h => absurd (mem_univ _) h)]
+    simp only [Nat.cast_ofNat, signVal_true, signVal_false, ↓reduceIte, one_mul]
     ring
   simp_rw [hinner]
-  have hdecomp (y₁ : BitString t.val) :
-      ((Regular.avgRun P.stepAt (t.val + 1) (L - 1 - t.val) q
-          (P.step t ((P.takePrefix t.val t.isLt.le).finalState y₁) false) -
-        Regular.avgRun P.stepAt (t.val + 1) (L - 1 - t.val) q
-          (P.step t ((P.takePrefix t.val t.isLt.le).finalState y₁) true)) / 2) *
-        chi ℝ T y₁ =
-      ∑ v : Fin w,
-        ((Regular.avgRun P.stepAt (t.val + 1) (L - 1 - t.val) q (P.step t v false) -
-          Regular.avgRun P.stepAt (t.val + 1) (L - 1 - t.val) q (P.step t v true)) / 2) *
-          ((if (P.takePrefix t.val t.isLt.le).finalState y₁ = v then (1 : ℝ) else 0) *
-            chi ℝ T y₁) := by
-    rw [Finset.sum_eq_single ((P.takePrefix t.val t.isLt.le).finalState y₁)]
-    · simp
-    · intro v _ hv; simp [Ne.symm hv]
-    · intro h; exact absurd (mem_univ _) h
-  simp_rw [hdecomp]
   rw [Finset.expect_sum_comm]
-  refine sum_congr rfl fun v _ => ?_
-  rw [← Finset.mul_expect, fourierCoeff]
+  exact sum_congr rfl fun v _ => by rw [← Finset.mul_expect, fourierCoeff]
 
 /-- Partitioning `{S : Finset (Fin L) | #S = k + 1}` by `t = S.max'` and prefix subset
 `T : Finset (Fin t.1)` with `#T = k`. -/
@@ -283,66 +245,48 @@ private lemma sum_card_succ_eq_sum_sigma {L k : ℕ} (F : Finset (Fin L) → ℝ
     ∑ S : Finset (Fin L) with #S = k + 1, F S =
       ∑ t : Fin L, ∑ T : Finset (Fin t.val) with #T = k, F (insert t (T.map (castLtEmb t))) := by
   classical
-  have hsig :
-      ∑ t : Fin L, ∑ T : Finset (Fin t.val) with #T = k, F (insert t (T.map (castLtEmb t))) =
-        ∑ p ∈ Finset.univ.sigma (fun t : Fin L =>
-            (Finset.univ : Finset (Finset (Fin t.val))).filter fun T => #T = k),
-          F (insert p.1 (p.2.map (castLtEmb p.1))) :=
-    (Finset.sum_sigma (s := Finset.univ)
-      (t := fun t : Fin L => (Finset.univ : Finset (Finset (Fin t.val))).filter fun T => #T = k)
-      (f := fun p => F (insert p.1 (p.2.map (castLtEmb p.1))))).symm
-  rw [hsig]
-  symm
-  refine Finset.sum_bij
+  rw [← Finset.sum_sigma
+    (f := fun p : (t : Fin L) × Finset (Fin t.val) => F (insert p.1 (p.2.map (castLtEmb p.1))))]
+  refine (Finset.sum_bij
     (fun (p : (t : Fin L) × Finset (Fin t.val)) _ => insert p.1 (p.2.map (castLtEmb p.1)))
-    ?_ ?_ ?_ (fun _ _ => rfl)
-  · intro p hp
-    simp only [mem_sigma, mem_univ, mem_filter, true_and] at hp ⊢
-    rw [card_insert_of_notMem (notMem_map_castLtEmb p.1 p.2), card_map, hp]
-  · intro p₁ _ p₂ _ h
-    have hmax (p : (t : Fin L) × Finset (Fin t.val)) :
-        (insert p.1 (p.2.map (castLtEmb p.1))).max' (insert_nonempty _ _) = p.1 := by
-      refine le_antisymm (Finset.max'_le _ _ _ fun x hx => ?_)
-        (Finset.le_max' _ _ (mem_insert_self _ _))
-      rcases mem_insert.1 hx with rfl | hxm
-      · exact le_rfl
-      · rcases mem_map.1 hxm with ⟨j, _, rfl⟩
-        exact Fin.le_def.2 (le_of_lt j.isLt)
-    have ht : p₁.1 = p₂.1 := by
-      have hm1 := hmax p₁
-      have hm2 := hmax p₂
-      rw [← hm1, ← hm2]
-      congr 1
-    rcases p₁ with ⟨t₁, T₁⟩
-    rcases p₂ with ⟨t₂, T₂⟩
-    dsimp only at ht h
-    subst ht
-    have her := congrArg (fun S : Finset (Fin L) => S.erase t₁) h
-    rw [erase_insert (notMem_map_castLtEmb t₁ T₁), erase_insert (notMem_map_castLtEmb t₁ T₂)] at her
-    exact Sigma.ext rfl (heq_of_eq (Finset.map_injective (castLtEmb t₁) her))
-  · intro S hS
-    simp only [mem_filter, mem_univ, true_and] at hS
-    have hne : S.Nonempty := Finset.card_pos.1 (by omega)
-    let t : Fin L := S.max' hne
-    let T : Finset (Fin t.val) := univ.filter fun j : Fin t.val => castLtEmb t j ∈ S.erase t
-    have hmap : T.map (castLtEmb t) = S.erase t := by
-      ext i
-      simp only [mem_map, T, mem_filter, mem_univ, true_and, mem_erase]
-      constructor
-      · rintro ⟨j, hj, rfl⟩; exact hj
-      · intro hi
+    (fun p hp => by
+      simp only [mem_sigma, mem_univ, mem_filter, true_and] at hp ⊢
+      rw [card_insert_of_notMem (notMem_map_castLtEmb p.1 p.2), card_map, hp])
+    (fun ⟨t₁, T₁⟩ _ ⟨t₂, T₂⟩ _ h => by
+      have hmax (p : (t : Fin L) × Finset (Fin t.val)) :
+          (insert p.1 (p.2.map (castLtEmb p.1))).max' (insert_nonempty _ _) = p.1 :=
+        le_antisymm (Finset.max'_le _ _ _ fun x hx =>
+          (mem_insert.1 hx).elim (fun h => h ▸ le_rfl) fun hxm =>
+            let ⟨j, _, hj⟩ := mem_map.1 hxm; hj ▸ le_of_lt j.isLt)
+          (Finset.le_max' _ _ (mem_insert_self _ _))
+      have ht : t₁ = t₂ := by
+        have h1 := hmax ⟨t₁, T₁⟩
+        have h2 := hmax ⟨t₂, T₂⟩
+        simp only [h] at h1
+        exact h1.symm.trans h2
+      subst ht
+      have her := congrArg (fun S : Finset (Fin L) => S.erase t₁) h
+      rw [erase_insert (notMem_map_castLtEmb _ _), erase_insert (notMem_map_castLtEmb _ _)] at her
+      exact Sigma.ext rfl (heq_of_eq (Finset.map_injective (castLtEmb t₁) her)))
+    (fun S hS => by
+      simp only [mem_filter, mem_univ, true_and] at hS
+      have hne : S.Nonempty := Finset.card_pos.1 (by omega)
+      let t : Fin L := S.max' hne
+      let T : Finset (Fin t.val) := univ.filter fun j : Fin t.val => castLtEmb t j ∈ S.erase t
+      have hmap : T.map (castLtEmb t) = S.erase t := by
+        ext i
+        simp only [mem_map, T, mem_filter, mem_univ, true_and, mem_erase]
+        refine ⟨fun ⟨_, hj, h⟩ => h ▸ hj, fun hi => ?_⟩
         have hlt : i < t := lt_of_le_of_ne (Finset.le_max' S i hi.2) hi.1
-        refine ⟨⟨i.val, hlt⟩, ?_, Fin.ext (castLtEmb_val t ⟨i.val, hlt⟩)⟩
-        have heq : castLtEmb t ⟨i.val, hlt⟩ = i := Fin.ext (castLtEmb_val t ⟨i.val, hlt⟩)
-        simpa only [heq] using hi
-    have hcardT : #T = k := by
-      have hcm := card_map (f := castLtEmb t) (s := T)
-      rw [hmap, card_erase_of_mem (Finset.max'_mem S hne), hS] at hcm
-      omega
-    refine ⟨⟨t, T⟩, ?_, ?_⟩
-    · simp only [mem_sigma, mem_univ, mem_filter, true_and, hcardT]
-    · dsimp only
-      rw [hmap, Finset.insert_erase (Finset.max'_mem S hne)]
+        exact ⟨⟨i.val, hlt⟩, hi, Fin.ext rfl⟩
+      have hcardT : #T = k := by
+        have := card_map (f := castLtEmb t) (s := T)
+        rw [hmap, card_erase_of_mem (Finset.max'_mem S hne), hS] at this
+        omega
+      exact ⟨⟨t, T⟩, by simp [hcardT], by
+        dsimp only
+        rw [hmap, Finset.insert_erase (Finset.max'_mem S hne)]⟩)
+    (fun _ _ => rfl)).symm
 
 /-! ### Section 2: Main regular and permutation ROBP Fourier `ℓ₁` bounds -/
 
@@ -356,84 +300,47 @@ theorem fourierLevelL1_regular_payoff_le :
       {q : Fin w → ℝ} (_hq0 : ∀ v, 0 ≤ q v) (_hq1 : ∀ v, q v ≤ 1),
       fourierLevelL1 (fun x => q (P.finalState x)) k ≤ ((w : ℝ) ^ 2 / 4) ^ k
   | 0, L, w, P, _, q, hq0, hq1 => by
-    rw [pow_zero, fourierLevelL1]
-    have h0 : (Finset.univ.filter fun S : Finset (Fin L) => #S = 0) = {∅} := by
-      ext S; simp
-    rw [h0, Finset.sum_singleton, fourierCoeff_empty]
-    have hge : 0 ≤ 𝔼 x : BitString L, q (P.finalState x) :=
-      expect_nonneg fun x _ => hq0 (P.finalState x)
-    have hle : 𝔼 x : BitString L, q (P.finalState x) ≤ 1 :=
-      expect_le univ_nonempty fun x _ => hq1 (P.finalState x)
-    rwa [abs_of_nonneg hge]
+    rw [pow_zero, fourierLevelL1,
+      show (Finset.univ.filter fun S : Finset (Fin L) => #S = 0) = {∅} by ext S; simp,
+      Finset.sum_singleton, fourierCoeff_empty,
+      abs_of_nonneg (expect_nonneg fun x _ => hq0 (P.finalState x))]
+    exact expect_le univ_nonempty fun x _ => hq1 (P.finalState x)
   | k + 1, L, w, P, hreg, q, hq0, hq1 => by
     rw [fourierLevelL1, sum_card_succ_eq_sum_sigma]
+    let edgeW (t : Fin L) (v : Fin w) : ℝ :=
+      |Regular.avgRun P.stepAt (t.val + 1) (L - 1 - t.val) q (P.step t v false) -
+       Regular.avgRun P.stepAt (t.val + 1) (L - 1 - t.val) q (P.step t v true)| / 2
     have hlayer (t : Fin L) :
         ∑ T : Finset (Fin t.val) with #T = k,
             |fourierCoeff (fun x => q (P.finalState x)) (insert t (T.map (castLtEmb t)))| ≤
-          (∑ v : Fin w,
-            |Regular.avgRun P.stepAt (t.val + 1) (L - 1 - t.val) q (P.step t v false) -
-             Regular.avgRun P.stepAt (t.val + 1) (L - 1 - t.val) q (P.step t v true)| / 2) *
-            ((w : ℝ) ^ 2 / 4) ^ k := by
-      have hterm (T : Finset (Fin t.val)) :
-          |fourierCoeff (fun x => q (P.finalState x)) (insert t (T.map (castLtEmb t)))| ≤
-            ∑ v : Fin w,
-              (|Regular.avgRun P.stepAt (t.val + 1) (L - 1 - t.val) q (P.step t v false) -
-                Regular.avgRun P.stepAt (t.val + 1) (L - 1 - t.val) q (P.step t v true)| / 2) *
-                |fourierCoeff (fun y₁ : BitString t.val =>
-                  if (P.takePrefix t.val t.isLt.le).finalState y₁ = v then (1 : ℝ) else 0) T| := by
-        rw [fourierCoeff_payoff_insert_map]
-        refine (abs_sum_le_sum_abs _ _).trans_eq (sum_congr rfl fun v _ => ?_)
-        rw [abs_mul, abs_div, show |(2 : ℝ)| = 2 by norm_num]
-      calc ∑ T : Finset (Fin t.val) with #T = k,
-              |fourierCoeff (fun x => q (P.finalState x)) (insert t (T.map (castLtEmb t)))|
-          ≤ ∑ T : Finset (Fin t.val) with #T = k,
-              ∑ v : Fin w,
-                (|Regular.avgRun P.stepAt (t.val + 1) (L - 1 - t.val) q (P.step t v false) -
-                  Regular.avgRun P.stepAt (t.val + 1) (L - 1 - t.val) q (P.step t v true)| / 2) *
-                  |fourierCoeff (fun y₁ : BitString t.val =>
-                    if (P.takePrefix t.val t.isLt.le).finalState y₁ = v then (1 : ℝ) else 0) T| :=
-            sum_le_sum fun T _ => hterm T
-        _ = ∑ v : Fin w,
-              (|Regular.avgRun P.stepAt (t.val + 1) (L - 1 - t.val) q (P.step t v false) -
-                Regular.avgRun P.stepAt (t.val + 1) (L - 1 - t.val) q (P.step t v true)| / 2) *
-                fourierLevelL1 (fun y₁ : BitString t.val =>
-                  if (P.takePrefix t.val t.isLt.le).finalState y₁ = v then (1 : ℝ) else 0) k := by
-            sum_ring [fourierLevelL1]
-        _ ≤ ∑ v : Fin w,
-              (|Regular.avgRun P.stepAt (t.val + 1) (L - 1 - t.val) q (P.step t v false) -
-                Regular.avgRun P.stepAt (t.val + 1) (L - 1 - t.val) q (P.step t v true)| / 2) *
-                ((w : ℝ) ^ 2 / 4) ^ k := by
-            refine sum_le_sum fun v _ => mul_le_mul_of_nonneg_left ?_ (by positivity)
-            exact fourierLevelL1_regular_payoff_le k (hreg.takePrefix t.val t.isLt.le)
-              (q := fun s => if s = v then 1 else 0)
-              (fun s => by split_ifs <;> norm_num) (fun s => by split_ifs <;> norm_num)
-        _ = (∑ v : Fin w,
-              |Regular.avgRun P.stepAt (t.val + 1) (L - 1 - t.val) q (P.step t v false) -
-               Regular.avgRun P.stepAt (t.val + 1) (L - 1 - t.val) q (P.step t v true)| / 2) *
-              ((w : ℝ) ^ 2 / 4) ^ k := (Finset.sum_mul _ _ _).symm
-    have hslice_eq :
-        ∑ t : Fin L, ∑ v : Fin w,
-            |Regular.avgRun P.stepAt (t.val + 1) (L - 1 - t.val) q (P.step t v false) -
-             Regular.avgRun P.stepAt (t.val + 1) (L - 1 - t.val) q (P.step t v true)| / 2 =
-          Regular.sliceWeight P.stepAt 0 L q / 2 := by
-      sum_ring [Regular.sliceWeight, Nat.zero_add, ReadOnceProgram.stepAt, Fin.is_lt, ↓reduceDIte,
-        div_eq_mul_inv]
-    have hwt : Regular.sliceWeight P.stepAt 0 L q ≤ (w : ℝ) ^ 2 / 2 := by
-      refine Regular.sliceWeight_le_half_sq (fun i hi y => ?_) hq0 hq1
-      simp only [Nat.zero_add, ReadOnceProgram.stepAt, hi, ↓reduceDIte]
-      exact hreg ⟨i, hi⟩ y
-    calc ∑ t : Fin L, ∑ T : Finset (Fin t.val) with #T = k,
-            |fourierCoeff (fun x => q (P.finalState x)) (insert t (T.map (castLtEmb t)))|
-        ≤ ∑ t : Fin L,
-            (∑ v : Fin w,
-              |Regular.avgRun P.stepAt (t.val + 1) (L - 1 - t.val) q (P.step t v false) -
-               Regular.avgRun P.stepAt (t.val + 1) (L - 1 - t.val) q (P.step t v true)| / 2) *
-              ((w : ℝ) ^ 2 / 4) ^ k := sum_le_sum fun t _ => hlayer t
-      _ = (Regular.sliceWeight P.stepAt 0 L q / 2) * ((w : ℝ) ^ 2 / 4) ^ k := by
-          rw [← Finset.sum_mul, hslice_eq]
-      _ ≤ ((w : ℝ) ^ 2 / 4) * ((w : ℝ) ^ 2 / 4) ^ k := by
-          refine mul_le_mul_of_nonneg_right ?_ (by positivity)
-          linarith
+          (∑ v : Fin w, edgeW t v) * ((w : ℝ) ^ 2 / 4) ^ k := by
+      let ind (v : Fin w) (y₁ : BitString t.val) : ℝ :=
+        if (P.takePrefix t.val t.isLt.le).finalState y₁ = v then 1 else 0
+      calc _ ≤ ∑ T : Finset (Fin t.val) with #T = k, ∑ v : Fin w,
+              edgeW t v * |fourierCoeff (ind v) T| :=
+            sum_le_sum fun T _ => by
+              rw [fourierCoeff_payoff_insert_map]
+              exact (abs_sum_le_sum_abs _ _).trans_eq (sum_congr rfl fun v _ => by
+                rw [abs_mul, abs_div, show |(2 : ℝ)| = 2 by norm_num])
+        _ = ∑ v : Fin w, edgeW t v * fourierLevelL1 (ind v) k := by sum_ring [fourierLevelL1]
+        _ ≤ ∑ v : Fin w, edgeW t v * ((w : ℝ) ^ 2 / 4) ^ k :=
+            sum_le_sum fun v _ => mul_le_mul_of_nonneg_left
+              (fourierLevelL1_regular_payoff_le k (hreg.takePrefix t.val t.isLt.le)
+                (q := fun s => if s = v then 1 else 0)
+                (fun s => by split_ifs <;> norm_num) (fun s => by split_ifs <;> norm_num))
+              (by positivity)
+        _ = _ := (Finset.sum_mul _ _ _).symm
+    have hslice_eq : ∑ t, ∑ v, edgeW t v = Regular.sliceWeight P.stepAt 0 L q / 2 := by
+      sum_ring [edgeW, Regular.sliceWeight, Nat.zero_add, ReadOnceProgram.stepAt, Fin.is_lt,
+        ↓reduceDIte, div_eq_mul_inv]
+    have hwt : Regular.sliceWeight P.stepAt 0 L q ≤ (w : ℝ) ^ 2 / 2 :=
+      Regular.sliceWeight_le_half_sq (fun i hi y => by
+        simp only [Nat.zero_add, ReadOnceProgram.stepAt, hi, ↓reduceDIte]
+        exact hreg ⟨i, hi⟩ y) hq0 hq1
+    calc _ ≤ (Regular.sliceWeight P.stepAt 0 L q / 2) * ((w : ℝ) ^ 2 / 4) ^ k :=
+          (sum_le_sum fun t _ => hlayer t).trans_eq (by rw [← Finset.sum_mul, hslice_eq])
+      _ ≤ ((w : ℝ) ^ 2 / 4) * ((w : ℝ) ^ 2 / 4) ^ k :=
+            mul_le_mul_of_nonneg_right (by linarith) (by positivity)
       _ = ((w : ℝ) ^ 2 / 4) ^ (k + 1) := (pow_succ' _ k).symm
 
 /-- **Unknown-order regular ROBP Fourier `ℓ₁` growth (`0/1` indicator, `(w² / 4) ^ k`):**
@@ -521,21 +428,8 @@ theorem exists_regular_not_isRegular_mask :
     ∃ (P : ReadOnceProgram 1 (Fin 2) Bool) (ρ : PartialAssignment (Fin 1)),
       P.IsRegular ∧ ¬(P.mask (fun i b => (ρ i).getD b)).IsRegular := by
   let P : ReadOnceProgram 1 (Fin 2) Bool :=
-    { start := 0
-      step := fun _ _ b => if b then 1 else 0
-      accept := fun s => decide (s = 1) }
-  refine ⟨P, fun _ => some false, ?_, ?_⟩
-  · intro t v
-    fin_cases t
-    fin_cases v <;> decide
-  · intro hreg
-    have h0 := hreg 0 0
-    have hne :
-        #{u : Fin 2 |
-            (P.mask (fun i b => ((fun _ => some false) i).getD b)).step 0 u false = 0} +
-          #{u : Fin 2 |
-            (P.mask (fun i b => ((fun _ => some false) i).getD b)).step 0 u true = 0} = 4 := by
-      decide
-    omega
+    { start := 0, step := fun _ _ b => if b then 1 else 0, accept := fun s => decide (s = 1) }
+  refine ⟨P, fun _ => some false, fun t v => by fin_cases t; fin_cases v <;> decide,
+    fun hreg => by have h0 := hreg 0 0; exact absurd h0 (by decide)⟩
 
 end Cslib.BranchingPrograms

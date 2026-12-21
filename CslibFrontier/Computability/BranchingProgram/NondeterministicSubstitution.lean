@@ -117,37 +117,29 @@ private theorem mem_tests_mapTests (τ : ι × α → List (Option (κ × β))) 
     ∀ {n : ℕ} (P : NBP ι α n) (v : Fin n) (l' : List (κ × β)),
       l' ∈ (P.mapTests τ).tests v ↔
         ∃ l ∈ P.tests v, ∃ c, List.Forall₂ (fun p o => o ∈ τ p) l c ∧ c.reduceOption = l'
-  | _, target, _, l' => by
-    simp [mapTests, tests, eq_comm]
+  | _, target, _, l' => by simp [mapTests, tests, eq_comm]
   | _, node P wires, v, l' => by
     induction v using Fin.lastCases with
-    | cast v =>
-      simp only [mapTests_node, tests_node_castSucc, mem_tests_mapTests τ P]
+    | cast v => simp only [mapTests_node, tests_node_castSucc, mem_tests_mapTests τ P]
     | last =>
-      have key : ∀ w ∈ wires,
+      have key (w : Wire ι α _) :
           (∃ o ∈ w.label.elim [none] τ, ∃ t ∈ (P.mapTests τ).tests w.head, o.toList ++ t = l') ↔
             ∃ t ∈ P.tests w.head, ∃ c,
               List.Forall₂ (fun p o => o ∈ τ p) (w.label.toList ++ t) c ∧ c.reduceOption = l' := by
-        rintro ⟨h, _ | p⟩ -
-        · simp only [Option.elim_none, List.mem_singleton, exists_eq_left, Option.toList_none,
-            List.nil_append, exists_eq_right]
-          exact mem_tests_mapTests τ P h l'
+        obtain ⟨h, _ | p⟩ := w
+        · simpa using mem_tests_mapTests τ P h l'
         · simp only [Option.elim_some, Option.toList_some, List.singleton_append]
-          constructor
-          · rintro ⟨o, ho, t, ht, rfl⟩
-            obtain ⟨s, hs, c, hc, rfl⟩ := (mem_tests_mapTests τ P h t).1 ht
-            exact ⟨s, hs, o :: c, .cons ho hc, reduceOption_cons o c⟩
-          · rintro ⟨s, hs, c, hc, rfl⟩
-            obtain ⟨o, c', ho, hc', rfl⟩ := List.forall₂_cons_left_iff.1 hc
+          refine ⟨fun ⟨o, ho, t, ht, hl⟩ => ?_, fun ⟨s, hs, c, hc, hl⟩ => ?_⟩
+          · obtain ⟨s, hs, c, hc, rfl⟩ := (mem_tests_mapTests τ P h t).1 ht
+            exact ⟨s, hs, o :: c, .cons ho hc, hl ▸ reduceOption_cons o c⟩
+          · obtain ⟨o, c', ho, hc', rfl⟩ := List.forall₂_cons_left_iff.1 hc
             exact ⟨o, ho, c'.reduceOption, (mem_tests_mapTests τ P h _).2 ⟨s, hs, c', hc', rfl⟩,
-              (reduceOption_cons o c').symm⟩
+              (reduceOption_cons o c').symm.trans hl⟩
       simp only [mapTests_node, tests_node_last, List.mem_flatMap, List.mem_map]
-      constructor
-      · rintro ⟨_, ⟨w, hw, o, ho, rfl⟩, t, ht, e⟩
-        obtain ⟨t', ht', h⟩ := (key w hw).1 ⟨o, ho, t, ht, e⟩
+      refine ⟨fun ⟨_, ⟨w, hw, o, ho, rfl⟩, t, ht, e⟩ => ?_, fun ⟨_, ⟨w, hw, t', ht', rfl⟩, h⟩ => ?_⟩
+      · obtain ⟨t', ht', h⟩ := (key w).1 ⟨o, ho, t, ht, e⟩
         exact ⟨_, ⟨w, hw, t', ht', rfl⟩, h⟩
-      · rintro ⟨_, ⟨w, hw, t', ht', rfl⟩, h⟩
-        obtain ⟨o, ho, t, ht, e⟩ := (key w hw).2 ⟨t', ht', h⟩
+      · obtain ⟨o, ho, t, ht, e⟩ := (key w).2 ⟨t', ht', h⟩
         exact ⟨⟨w.head, o⟩, ⟨w, hw, o, ho, rfl⟩, t, ht, e⟩
 
 /-- The routes of the new program are the routes of the old one, with a label chosen for each
@@ -156,10 +148,7 @@ private theorem mem_routes_mapTests {n : ℕ} (P : NBP ι α n) (l' : List (κ �
     l' ∈ (P.mapTests τ).routes ↔
       ∃ l ∈ P.routes, ∃ c, List.Forall₂ (fun p o => o ∈ τ p) l c ∧ c.reduceOption = l' := by
   cases P with
-  | target =>
-    have h := mem_tests_mapTests τ (target : NBP ι α 1) 0 l'
-    rw [mapTests] at h ⊢
-    exact h
+  | target => exact mem_tests_mapTests τ (target : NBP ι α 1) 0 l'
   | node P wires =>
     rw [routes_node P wires, mapTests_node, routes_node, ← mapTests_node]
     exact mem_tests_mapTests τ (P.node wires) _ l'
@@ -174,27 +163,19 @@ but must cover all continuations. -/
 /-- A program has live-test bound `0` if and only if it is syntactically read-once. -/
 theorem hasLiveBound_zero_iff_isReadOnce {n : ℕ} {P : NBP ι α n} :
     P.HasLiveBound 0 ↔ P.IsReadOnce := by
-  constructor
-  · intro h l hl
-    rw [List.Nodup, List.pairwise_iff_getElem]
-    intro i j hi hj hlt heq
-    obtain ⟨D, -, hcard, hlive⟩ := h (l.take (i + 1))
-    have hi' : i < l.length := by simpa using hi
-    have hj' : j < l.length := by simpa using hj
-    have hmem : l[i] ∈ l.take (i + 1) :=
-      List.mem_iff_getElem.2 ⟨i, by rw [List.length_take]; omega, by rw [List.getElem_take]⟩
-    have hdrop : l[i].1 ∈ (l.drop (i + 1)).map Prod.fst := by
-      refine List.mem_map.2 ⟨l[j], List.mem_iff_getElem.2
-        ⟨j - (i + 1), by rw [List.length_drop]; omega,
-          by simp [Nat.add_sub_cancel' hlt]⟩, ?_⟩
-      simpa using heq.symm
-    have hpos := Finset.card_pos.2 ⟨_, hlive _ (by rwa [List.take_append_drop]) _ hmem hdrop⟩
-    omega
-  · intro h a
-    refine ⟨∅, by simp, le_rfl, fun b hab p hp hpb => ?_⟩
-    have hnd := h _ hab
-    rw [List.map_append, List.nodup_append] at hnd
-    exact (hnd.2.2 _ (List.mem_map_of_mem hp) _ hpb rfl).elim
+  refine ⟨fun h l hl => List.pairwise_iff_getElem.2 fun i j hi hj hlt heq => ?_,
+    fun h a => ⟨∅, by simp, le_rfl, fun b hab p hp hpb =>
+      ((List.nodup_append.1 (List.map_append ▸ h _ hab)).2.2 _
+        (List.mem_map_of_mem hp) _ hpb rfl).elim⟩⟩
+  obtain ⟨D, -, hcard, hlive⟩ := h (l.take (i + 1))
+  have hi' : i < l.length := by simpa using hi
+  have hj' : j < l.length := by simpa using hj
+  have := Finset.card_pos.2 ⟨_, hlive _ (by rwa [List.take_append_drop]) _
+    (List.mem_iff_getElem.2 ⟨i, by rw [List.length_take]; omega, by rw [List.getElem_take]⟩)
+    (List.mem_map.2 ⟨l[j], List.mem_iff_getElem.2
+      ⟨j - (i + 1), by rw [List.length_drop]; omega, by simp [Nat.add_sub_cancel' hlt]⟩,
+      by simpa using heq.symm⟩)⟩
+  omega
 
 /-- Relabeling the values injectively preserves the live-test bound. -/
 theorem HasLiveBound.mapValues {n r : ℕ} {P : NBP ι α n} (h : P.HasLiveBound r)
@@ -202,10 +183,9 @@ theorem HasLiveBound.mapValues {n r : ℕ} {P : NBP ι α n} (h : P.HasLiveBound
     (P.mapTests fun p => [some (p.1, f p.2)]).HasLiveBound r := by
   let g : ι × α ↪ ι × β :=
     ⟨fun p => (p.1, f p.2), fun _ _ h => Prod.ext (Prod.mk.inj h).1 (hf (Prod.mk.inj h).2)⟩
-  have hg (p) : g p = (p.1, f p.2) := rfl
-  have hroutes : ∀ {l' : List (ι × β)},
-      l' ∈ (P.mapTests fun p => [some (p.1, f p.2)]).routes → ∃ l ∈ P.routes, l.map g = l' := by
-    intro l' hl'
+  have hg (p : ι × α) : g p = (p.1, f p.2) := rfl
+  have hroutes {l' : List (ι × β)} (hl' : l' ∈ (P.mapTests fun p => [some (p.1, f p.2)]).routes) :
+      ∃ l ∈ P.routes, l.map g = l' := by
     obtain ⟨l, hl, c, hc, rfl⟩ := (mem_routes_mapTests P _).1 hl'
     refine ⟨l, hl, ?_⟩
     clear hl hl'
@@ -219,26 +199,22 @@ theorem HasLiveBound.mapValues {n r : ℕ} {P : NBP ι α n} (h : P.HasLiveBound
   by_cases ha : ∃ a₀ : List (ι × α), a₀.map g = a
   · obtain ⟨a₀, rfl⟩ := ha
     obtain ⟨D, hsub, hcard, hlive⟩ := h a₀
-    refine ⟨D.map g, ?_, (Finset.card_map g).trans_le hcard, ?_⟩
-    · intro p hp
-      obtain ⟨q, hq, rfl⟩ := Finset.mem_map.1 hp
-      exact List.mem_map_of_mem (hsub q hq)
-    · intro b hab p hp hpb
-      obtain ⟨l, hl, hlg⟩ := hroutes hab
-      have htake : (l.take a₀.length).map g = a₀.map g := by
-        rw [List.map_take, hlg, ← List.length_map (f := g), List.take_left]
-      have hdrop : (l.drop a₀.length).map g = b := by
-        rw [List.map_drop, hlg, ← List.length_map (f := g), List.drop_left]
-      have ha₀ : l.take a₀.length = a₀ := (List.map_injective_iff.2 g.injective) htake
-      have hroute : a₀ ++ l.drop a₀.length ∈ P.routes := by
-        rw [← List.take_append_drop a₀.length l, ha₀] at hl
-        exact hl
-      obtain ⟨q, hq, rfl⟩ := List.mem_map.1 hp
-      refine Finset.mem_map.2 ⟨q, hlive _ hroute q hq ?_, rfl⟩
-      simpa only [← hdrop, List.map_map, Function.comp_def, hg] using hpb
-  · refine ⟨∅, by simp, Nat.zero_le _, fun b hab => ?_⟩
-    obtain ⟨l, _, hlg⟩ := hroutes hab
-    exact (ha ⟨l.take a.length, by rw [List.map_take, hlg, List.take_left]⟩).elim
+    refine ⟨D.map g, fun p hp => by
+        obtain ⟨q, hq, rfl⟩ := Finset.mem_map.1 hp
+        exact List.mem_map_of_mem (hsub q hq),
+      (Finset.card_map g).trans_le hcard, fun b hab p hp hpb => ?_⟩
+    obtain ⟨l, hl, hlg⟩ := hroutes hab
+    have ha₀ : l.take a₀.length = a₀ := (List.map_injective_iff.2 g.injective) (by
+      rw [List.map_take, hlg, ← List.length_map (f := g), List.take_left])
+    have hdrop : (l.drop a₀.length).map g = b := by
+      rw [List.map_drop, hlg, ← List.length_map (f := g), List.drop_left]
+    obtain ⟨q, hq, rfl⟩ := List.mem_map.1 hp
+    refine Finset.mem_map.2 ⟨q, hlive _
+      (by rwa [← List.take_append_drop a₀.length l, ha₀] at hl) q hq ?_, rfl⟩
+    simpa only [← hdrop, List.map_map, Function.comp_def, hg] using hpb
+  · exact ⟨∅, by simp, Nat.zero_le _, fun b hab =>
+      let ⟨l, _, hlg⟩ := hroutes hab
+      (ha ⟨l.take a.length, by rw [List.map_take, hlg, List.take_left]⟩).elim⟩
 
 -- Boundary witness: `HasLiveBound 1` strictly extends `IsReadOnce` (`HasLiveBound 0`) on an
 -- input-reading program that rereads coordinate `0` after testing coordinate `1`.
@@ -316,17 +292,6 @@ theorem accepts_mapTests_of_forall [DecidableEq α] [DecidableEq β] {x : ι →
   rw [accepts_mapTests_iff, accepts_iff_exists_mem_routes]
   simp only [h]
 
-private theorem exists_mem_of_forall₂ {l : List (ι × α)} {c : List (Option (κ × β))}
-    (h : List.Forall₂ (fun p o => o ∈ τ p) l c) {q : κ × β} (hq : some q ∈ c) :
-    ∃ p ∈ l, some q ∈ τ p := by
-  induction h with
-  | nil => simp at hq
-  | cons ho _ ih =>
-    rcases List.mem_cons.1 hq with rfl | hq
-    · exact ⟨_, List.mem_cons_self, ho⟩
-    · obtain ⟨p, hp, h⟩ := ih hq
-      exact ⟨p, List.mem_cons_of_mem _ hp, h⟩
-
 /-- Replacing tests preserves the read-once condition when new tests on one coordinate come only
 from old tests on one coordinate. -/
 theorem IsReadOnce.mapTests {n : ℕ} {P : NBP ι α n} (hP : P.IsReadOnce)
@@ -346,8 +311,9 @@ theorem IsReadOnce.mapTests {n : ℕ} {P : NBP ι α n} (hP : P.IsReadOnce)
       rw [List.reduceOption_cons_of_some, List.map_cons, List.nodup_cons]
       refine ⟨fun hq => ?_, ih h.2⟩
       obtain ⟨q', hq', e⟩ := List.mem_map.1 hq
-      obtain ⟨p', hp', ho'⟩ := exists_mem_of_forall₂ hc (List.reduceOption_mem_iff.1 hq')
-      exact h.1 (List.mem_map.2 ⟨p', hp', hτ p' p q' q ho' ho e⟩)
+      obtain ⟨i, hi, hqi⟩ := List.mem_iff_getElem.1 (List.reduceOption_mem_iff.1 hq')
+      exact h.1 (List.mem_map.2 ⟨l[i]'(hc.length_eq ▸ hi), List.getElem_mem _,
+        hτ _ _ _ _ (hqi ▸ hc.get (hc.length_eq ▸ hi) hi) ho e⟩)
 
 /-- If each test is replaced by at most `k` contacts, the size grows at most `k` times. -/
 theorem size_mapTests_le {k : ℕ} (hτ : ∀ p, (τ p).countP Option.isSome ≤ k) :
@@ -382,36 +348,28 @@ def toTotal {n : ℕ} (Q : NBP ι (Option α) n) : NBP ι α n :=
 
 /-- Reading partial inputs preserves the read-once condition. -/
 theorem IsReadOnce.toPartial {n : ℕ} {P : NBP ι α n} (hP : P.IsReadOnce) :
-    P.toPartial.IsReadOnce := by
-  rw [NBP.toPartial]
-  refine hP.mapTests fun p p' q q' h h' e => ?_
-  simp only [List.mem_cons, Option.some.injEq, List.not_mem_nil, or_false] at h h'
-  rcases h with rfl | rfl <;> rcases h' with rfl | rfl <;> exact e
+    P.toPartial.IsReadOnce :=
+  hP.mapTests fun _ _ _ _ h h' e => by
+    simp only [List.mem_cons, Option.some.injEq, List.not_mem_nil, or_false] at h h'
+    rcases h with rfl | rfl <;> rcases h' with rfl | rfl <;> exact e
 
 /-- Restricting to total inputs preserves the read-once condition. -/
 theorem IsReadOnce.toTotal {n : ℕ} {Q : NBP ι (Option α) n} (hQ : Q.IsReadOnce) :
-    Q.toTotal.IsReadOnce := by
-  rw [NBP.toTotal]
-  refine hQ.mapTests fun p p' q q' h h' e => ?_
-  obtain ⟨i, _ | a⟩ := p <;> obtain ⟨i', _ | a'⟩ := p' <;> simp_all
+    Q.toTotal.IsReadOnce :=
+  hQ.mapTests fun ⟨_, a⟩ ⟨_, a'⟩ _ _ h h' e => by cases a <;> cases a' <;> simp_all
 
 /-- Reading partial inputs at most doubles the size. -/
-theorem size_toPartial_le {n : ℕ} (P : NBP ι α n) : P.toPartial.size ≤ 2 * P.size := by
-  rw [toPartial]
-  exact size_mapTests_le (fun _ => by simp) P
+theorem size_toPartial_le {n : ℕ} (P : NBP ι α n) : P.toPartial.size ≤ 2 * P.size :=
+  size_mapTests_le (fun _ => by simp) P
 
 /-- Restricting to total inputs does not increase the size. -/
-theorem size_toTotal_le {n : ℕ} (Q : NBP ι (Option α) n) : Q.toTotal.size ≤ Q.size := by
-  rw [toTotal]
-  refine (size_mapTests_le (k := 1) (fun p => ?_) Q).trans_eq (one_mul _)
-  obtain ⟨i, _ | a⟩ := p <;> simp
+theorem size_toTotal_le {n : ℕ} (Q : NBP ι (Option α) n) : Q.toTotal.size ≤ Q.size :=
+  (size_mapTests_le (k := 1) (fun ⟨_, a⟩ => by cases a <;> simp) Q).trans_eq (one_mul _)
 
 /-- The restriction accepts a total input when the program accepts it as a partial input. -/
 theorem accepts_toTotal [DecidableEq α] {n : ℕ} (Q : NBP ι (Option α) n) (x : ι → α) :
-    Q.toTotal.Accepts x ↔ Q.Accepts (some ∘ x) := by
-  rw [toTotal]
-  refine accepts_mapTests_of_forall (fun p => ?_) Q
-  obtain ⟨i, _ | a⟩ := p <;> simp
+    Q.toTotal.Accepts x ↔ Q.Accepts (some ∘ x) :=
+  accepts_mapTests_of_forall (fun ⟨_, a⟩ => by cases a <;> simp) Q
 
 /-- **Guessing an extension** [Glinskih, Theorem 23][Glinskih2024]: for a read-once program, the
 program on partial inputs accepts `y` exactly when the original accepts some total input extending
@@ -419,26 +377,23 @@ program on partial inputs accepts `y` exactly when the original accepts some tot
 theorem accepts_toPartial_iff [DecidableEq α] [Nonempty α] {n : ℕ} {P : NBP ι α n}
     (hP : P.IsReadOnce) (y : ι → Option α) :
     P.toPartial.Accepts y ↔ ∃ x : ι → α, (∀ i a, y i = some a → x i = a) ∧ P.Accepts x := by
-  have key : ∀ p : ι × α, (∃ o ∈ [some (p.1, some p.2), some (p.1, none)],
-      ∀ q ∈ o, y q.1 = q.2) ↔ y p.1 = some p.2 ∨ y p.1 = none := fun p => by simp
   rw [toPartial, accepts_mapTests_iff]
-  simp only [key, accepts_iff_exists_mem_routes]
-  constructor
-  · rintro ⟨l, hl, h⟩
+  simp only [show ∀ p : ι × α, (∃ o ∈ [some (p.1, some p.2), some (p.1, none)],
+      ∀ q ∈ o, y q.1 = q.2) ↔ y p.1 = some p.2 ∨ y p.1 = none from fun p => by simp,
+    accepts_iff_exists_mem_routes]
+  refine ⟨fun ⟨l, hl, h⟩ => by
     classical
-    -- read the undetermined coordinates off the route, which tests each coordinate once
     refine ⟨fun i => (y i).getD (if e : ∃ a, (i, a) ∈ l then e.choose else Classical.arbitrary α),
       fun i a e => by simp [e], l, hl, fun p hp => ?_⟩
     rcases h p hp with e | e
     · simp [e]
     · have e' : ∃ a, (p.1, a) ∈ l := ⟨p.2, hp⟩
       simp only [e, Option.getD_none, dite_eq_left e']
-      exact congrArg Prod.snd (List.inj_on_of_nodup_map (hP l hl) e'.choose_spec hp rfl)
-  · rintro ⟨x, hx, l, hl, h⟩
-    refine ⟨l, hl, fun p hp => ?_⟩
-    cases e : y p.1 with
-    | none => exact .inr rfl
-    | some a => exact .inl (congrArg some ((hx _ _ e).symm.trans (h p hp)))
+      exact congrArg Prod.snd (List.inj_on_of_nodup_map (hP l hl) e'.choose_spec hp rfl),
+    fun ⟨x, hx, l, hl, h⟩ => ⟨l, hl, fun p hp => by
+      cases e : y p.1 with
+      | none => exact .inr rfl
+      | some a => exact .inl (congrArg some ((hx _ _ e).symm.trans (h p hp)))⟩⟩
 
 /-! ### Contacts and cuts -/
 
@@ -463,38 +418,33 @@ private theorem exists_cut_of_mem_tests :
   | _, node P wires, u, a, b, p, h => by
     induction u using Fin.lastCases with
     | cast u =>
-      rw [tests_node_castSucc] at h
-      obtain ⟨v, h₁, h₂, h₃⟩ := exists_cut_of_mem_tests P u h
-      refine ⟨v.castSucc, ?_, by simpa using h₂, fun c hc => ?_⟩
-      · exact List.mem_append_left _ (List.mem_map.2 ⟨_, h₁, rfl⟩)
-      · rw [tests_node_castSucc] at hc ⊢
-        exact h₃ c hc
+      obtain ⟨v, h₁, h₂, h₃⟩ := exists_cut_of_mem_tests P u (tests_node_castSucc P wires u ▸ h)
+      exact ⟨v.castSucc, List.mem_append_left _ (List.mem_map.2 ⟨_, h₁, rfl⟩), by simpa using h₂,
+        fun c hc => by rw [tests_node_castSucc] at hc ⊢; exact h₃ c hc⟩
     | last =>
-      rw [tests_node_last, List.mem_flatMap] at h
-      obtain ⟨w, hw, h⟩ := h
+      obtain ⟨w, hw, h⟩ := List.mem_flatMap.1 (tests_node_last P wires ▸ h)
       obtain ⟨t, ht, e⟩ := List.mem_map.1 h
-      -- a cut further down, behind the wire `w`
-      have deeper : ∀ a', t = a' ++ p :: b → (∀ s, w.label.toList ++ (a' ++ s) = a ++ s) →
+      have deeper (a' : List (ι × α)) (ht' : t = a' ++ p :: b)
+          (ha : ∀ s, w.label.toList ++ (a' ++ s) = a ++ s) :
           ∃ v, (v, p) ∈ (P.node wires).contacts ∧ p :: b ∈ (P.node wires).tests v ∧
             ∀ c ∈ (P.node wires).tests v, a ++ c ∈ (P.node wires).tests (Fin.last _) := by
-        rintro a' rfl ha
+        subst ht'
         obtain ⟨v, h₁, h₂, h₃⟩ := exists_cut_of_mem_tests P w.head ht
-        refine ⟨v.castSucc, List.mem_append_left _ (List.mem_map.2 ⟨_, h₁, rfl⟩),
-          by simpa using h₂, fun c hc => ?_⟩
-        rw [tests_node_castSucc] at hc
-        rw [tests_node_last, ← ha]
-        exact List.mem_flatMap.2 ⟨w, hw, List.mem_map_of_mem (h₃ c hc)⟩
+        exact ⟨v.castSucc, List.mem_append_left _ (List.mem_map.2 ⟨_, h₁, rfl⟩),
+          by simpa using h₂, fun c hc => by
+            rw [tests_node_castSucc] at hc
+            rw [tests_node_last, ← ha]
+            exact List.mem_flatMap.2 ⟨w, hw, List.mem_map_of_mem (h₃ c hc)⟩⟩
       cases hl : w.label with
       | none => exact deeper a (by simpa [hl] using e) (by simp [hl])
       | some q =>
         cases a with
         | nil =>
           obtain ⟨rfl, rfl⟩ : q = p ∧ t = b := by simpa [hl] using e
-          refine ⟨Fin.last _,
-            List.mem_append_right _ (List.mem_filterMap.2 ⟨w, hw, by simp [hl]⟩), ?_,
-            fun c hc => hc⟩
-          rw [tests_node_last]
-          exact List.mem_flatMap.2 ⟨w, hw, List.mem_map.2 ⟨t, ht, by simp [hl]⟩⟩
+          exact ⟨Fin.last _, List.mem_append_right _ (List.mem_filterMap.2 ⟨w, hw, by simp [hl]⟩),
+            tests_node_last P wires ▸
+              List.mem_flatMap.2 ⟨w, hw, List.mem_map.2 ⟨t, ht, by simp [hl]⟩⟩,
+            fun _ hc => hc⟩
         | cons q' a =>
           obtain ⟨rfl, e'⟩ : q = q' ∧ t = a ++ p :: b := by simpa [hl] using e
           exact deeper a e' (by simp [hl])
@@ -549,13 +499,10 @@ theorem IsQuerying.size_le [Fintype α] :
 /-- No program has more nodes with contacts than contacts. -/
 theorem contactNodes_le_size : ∀ {n : ℕ} (P : NBP ι α n), P.contactNodes ≤ P.size
   | _, target => by simp [contactNodes, size]
-  | _, node P wires => by
-    simp only [contactNodes, size]
-    refine Nat.add_le_add (contactNodes_le_size P) ?_
-    split
-    · rename_i hany
-      exact List.countP_pos_iff.2 (List.any_eq_true.1 hany)
-    · exact Nat.zero_le _
+  | _, node P wires => Nat.add_le_add (contactNodes_le_size P) (by
+      split
+      · exact List.countP_pos_iff.2 (List.any_eq_true.1 ‹_›)
+      · exact Nat.zero_le _)
 
 /-! ### Programs with given routes -/
 
@@ -568,10 +515,9 @@ private theorem exists_chain {n : ℕ} (P : NBP ι α (n + 1)) (l : List (ι × 
   | nil => exact ⟨n, P, id, 0, fun _ => rfl, tests_zero P, rfl, id⟩
   | cons p l ih =>
     obtain ⟨m, Q, e, top, he, htop, hsize, hq⟩ := ih
-    refine ⟨m + 1, Q.node [⟨top, some p⟩], fun v => (e v).castSucc, Fin.last _,
-      fun v => by rw [tests_node_castSucc, he], by simp [htop], ?_, fun h => ?_⟩
-    · simp [size, hsize, Nat.add_assoc]
-    · simp [IsQuerying, hq h]
+    exact ⟨m + 1, Q.node [⟨top, some p⟩], fun v => (e v).castSucc, Fin.last _,
+      fun v => (tests_node_castSucc ..).trans (he v), by simp [htop],
+      by simp [size, hsize, Nat.add_assoc], fun h => by simp [IsQuerying, hq h]⟩
 
 /-- A program can be built with a node for each of the given sequences. -/
 private theorem exists_tops (L : List (List (ι × α))) :
@@ -607,24 +553,17 @@ theorem exists_isReadOnce_accepts_iff_mem [Fintype ι] [DecidableEq α] (F : Fin
       P.IsQuerying ∧ ∀ x, P.Accepts x ↔ x ∈ F := by
   obtain ⟨n, P, hr, hs, hq⟩ := exists_routes_eq
     (F.toList.map fun f => (Finset.univ : Finset ι).toList.map fun i => (i, f i))
-  refine ⟨n, P, fun l hl => ?_, ?_, hq, fun x => ?_⟩
-  · rw [hr] at hl
-    obtain ⟨f, -, rfl⟩ := List.mem_map.1 hl
+  refine ⟨n, P, fun l hl => ?_, by simp [hs, Function.comp_def, List.map_const', Finset.card_univ],
+    hq, fun x => ?_⟩
+  · obtain ⟨f, -, rfl⟩ := List.mem_map.1 (hr ▸ hl)
     simpa [Function.comp_def] using Finset.nodup_toList _
-  · simp [hs, Function.comp_def, List.map_const', Finset.card_univ]
   · rw [accepts_iff_exists_mem_routes, hr]
-    constructor
-    · rintro ⟨l, hl, h⟩
-      obtain ⟨f, hf, rfl⟩ := List.mem_map.1 hl
-      have hxf : x = f := funext fun i =>
-        h (i, f i) (List.mem_map.2 ⟨i, Finset.mem_toList.2 (Finset.mem_univ i), rfl⟩)
-      rw [hxf]
-      exact Finset.mem_toList.1 hf
-    · intro hx
-      refine ⟨_, List.mem_map.2 ⟨x, Finset.mem_toList.2 hx, rfl⟩, ?_⟩
-      intro p hp
-      obtain ⟨i, -, rfl⟩ := List.mem_map.1 hp
-      rfl
+    refine ⟨fun ⟨l, hl, h⟩ => ?_, fun hx => ⟨_, List.mem_map.2 ⟨x, Finset.mem_toList.2 hx, rfl⟩,
+      fun p hp => let ⟨_, _, h⟩ := List.mem_map.1 hp; h ▸ rfl⟩⟩
+    obtain ⟨f, hf, rfl⟩ := List.mem_map.1 hl
+    have : x = f := funext fun i =>
+      h (i, f i) (List.mem_map.2 ⟨i, Finset.mem_toList.2 (Finset.mem_univ i), rfl⟩)
+    exact this ▸ Finset.mem_toList.1 hf
 
 end NBP
 

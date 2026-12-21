@@ -177,19 +177,13 @@ private theorem evalSteps_ofMonoidProgram {n w : ℕ} (x : BitString n)
       List.map_nil, List.foldl_append, List.foldl_cons, List.foldl_nil, List.prod_cons]
     change WidthBPStep.nextState w _ (WidthBPInstance.evalVar x I.var.val)
       (WidthBPInstance.evalSteps w _ x s₀.val) = _
-    rw [ih]
-    let cur : Fin w := (l.map (·.eval x)).prod s₀
-    have hvar : WidthBPInstance.evalVar x I.var.val = x I.var := by
-      simp only [WidthBPInstance.evalVar, I.var.isLt, ↓reduceDIte, Fin.eta]
-    rw [hvar, WidthBPStep.nextState]
-    have htbl :
-        (if x I.var then (List.finRange w).map fun s => (I.select true s).val
-         else (List.finRange w).map fun s => (I.select false s).val) =
-        (List.finRange w).map fun s => (I.select (x I.var) s).val := by
-      cases x I.var <;> rfl
-    have hlen : cur.val < ((List.finRange w).map fun s => (I.select (x I.var) s).val).length := by
-      simp only [List.length_map, List.length_finRange, cur.isLt]
-    rw [htbl, List.getD_eq_getElem _ _ hlen, List.getElem_map, List.getElem_finRange]
+    rw [ih, show WidthBPInstance.evalVar x I.var.val = x I.var by
+      simp [WidthBPInstance.evalVar, I.var.isLt], WidthBPStep.nextState]
+    set cur : Fin w := (l.map (·.eval x)).prod s₀
+    rw [show (if x I.var then (List.finRange w).map fun s => (I.select true s).val
+          else (List.finRange w).map fun s => (I.select false s).val) =
+        (List.finRange w).map fun s => (I.select (x I.var) s).val by cases x I.var <;> rfl,
+      List.getD_eq_getElem _ _ (by simp [cur.isLt]), List.getElem_map, List.getElem_finRange]
     exact Nat.mod_eq_of_lt (I.select (x I.var) cur).isLt
 
 /-- `WidthBPInstance.ofMonoidProgram P s₀ A` evaluates to `true` iff `P.eval x s₀ ∈ A`. -/
@@ -199,18 +193,13 @@ theorem WidthBPInstance.eval_ofMonoidProgram {n w : ℕ}
     (WidthBPInstance.ofMonoidProgram P s₀ A).eval x = true ↔ P.eval x s₀ ∈ A := by
   classical
   have hw : w ≠ 0 := Nat.ne_of_gt (Nat.zero_lt_of_lt s₀.isLt)
-  simp only [WidthBPInstance.eval, ofMonoidProgram, hw, ↓reduceIte, Nat.mod_eq_of_lt s₀.isLt]
-  rw [evalSteps_ofMonoidProgram, ← MonoidProgram.eval_eq_prod]
-  simp only [List.any_eq_true, List.mem_filterMap, List.mem_finRange, true_and, beq_iff_eq]
-  constructor
-  · rintro ⟨a, ⟨s, hs⟩, hval⟩
-    by_cases hmem : s ∈ A
-    · simp only [hmem, ↓reduceIte, Option.some.injEq] at hs
-      have heq : s = P.eval x s₀ := Fin.ext (hs.trans hval)
-      rwa [← heq]
-    · simp only [hmem, ↓reduceIte, reduceCtorEq] at hs
-  · intro hmem
-    exact ⟨(P.eval x s₀).val, ⟨P.eval x s₀, by simp only [hmem, ↓reduceIte]⟩, rfl⟩
+  simp only [WidthBPInstance.eval, ofMonoidProgram, hw, ↓reduceIte, Nat.mod_eq_of_lt s₀.isLt,
+    evalSteps_ofMonoidProgram, ← MonoidProgram.eval_eq_prod, List.any_eq_true, List.mem_filterMap,
+    List.mem_finRange, true_and, beq_iff_eq]
+  refine ⟨fun ⟨a, ⟨s, hs⟩, hval⟩ => ?_,
+    fun hmem => ⟨(P.eval x s₀).val, ⟨P.eval x s₀, by simp [hmem]⟩, rfl⟩⟩
+  split_ifs at hs with hmem
+  exact Fin.ext (Option.some.inj hs |>.trans hval) ▸ hmem
 
 /-! #### Boundary witnesses for `WidthBPInstance` -/
 

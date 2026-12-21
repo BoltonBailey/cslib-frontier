@@ -14,8 +14,6 @@ public import CslibFrontier.Computability.Languages.Slice
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.ConfigBound
 public import Mathlib.Data.Fintype.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.HaltsAt
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Native visited-space computations as branching programs (after Arora–Barak Theorem 13.15)
@@ -216,17 +214,13 @@ theorem stepNode_ofCfg {tm : MultiTapeTM k Bool State} {x : Fin n → Bool} {t :
   rw [hst]
   cases hq : c.state with
   | none =>
-    have hstate : c.storage.state = none := hq
-    rw [hstate, step_of_halt hq]
+    rw [show c.storage.state = none from hq, step_of_halt hq]
     rfl
   | some q =>
-    have hstate : c.storage.state = some q := hq
-    rw [hstate, step_of_state hq]
-    have hwork : (fun i => c.storage.workTapes i (c.storage.workTapePos i)) = c.workTapeSymbols :=
-      rfl
-    rw [hwork]
+    rw [show c.storage.state = some q from hq, step_of_state hq]
     simp only [ofCfg, Action.apply_inputPos, moveInputPos_cast, Action.storage_apply,
       Action.apply_output, head?_append_toList]
+    rfl
 
 end SpaceConfigNode
 
@@ -268,50 +262,43 @@ theorem evalNode_spaceConfigGraph_ofCfg [Fintype State] {tm : MultiTapeTM k Bool
     ∀ (rem : ℕ) (t : Fin (T + 1)), T - t.val = rem →
       (tm.spaceConfigGraph n s T).evalNode x
         (SpaceConfigNode.ofCfg s t (tm.runFrom (tm.initCfg (List.ofFn x)) t.val)) =
-      ((tm.runFrom (tm.initCfg (List.ofFn x)) T).output.head?).getD false := by
-  intro rem
-  induction rem with
-  | zero =>
-    intro t hrem
+      ((tm.runFrom (tm.initCfg (List.ofFn x)) T).output.head?).getD false
+  | 0, t, hrem => by
     have ht : t.val = T := by have := t.isLt; omega
-    have hnotlt : ¬t.val < T := by omega
     have hnode : (tm.spaceConfigGraph n s T).node
         (SpaceConfigNode.ofCfg s t (tm.runFrom (tm.initCfg (List.ofFn x)) t.val)) =
         .sink (((tm.runFrom (tm.initCfg (List.ofFn x)) t.val).output.head?).getD false) := by
-      simp only [spaceConfigGraph, dite_eq_left hn]
-      exact dite_eq_right hnotlt
+      simp only [spaceConfigGraph, SpaceConfigNode.ofCfg, dite_eq_left hn,
+        dite_eq_right (by omega : ¬t.val < T)]
     rw [BranchingProgram.Graph.evalNode_sink x hnode, ht]
-  | succ rem ih =>
-    intro t hrem
+  | rem + 1, t, hrem => by
     have ht : t.val < T := by omega
     set c := tm.runFrom (tm.initCfg (List.ofFn x)) t.val
     set v : SpaceConfigNode k State n s T := SpaceConfigNode.ofCfg s t c
-    have hc : c.storage.FitsIn (fun _ => s) := tm.fitsIn_runFrom hs t.val
-    have hstep := SpaceConfigNode.stepNode_ofCfg (tm := tm) (T := T) (s := s) ht hc
+    have hstep := SpaceConfigNode.stepNode_ofCfg (tm := tm) (T := T) (s := s) ht
+      (tm.fitsIn_runFrom hs t.val)
     have hnext : tm.step c = tm.runFrom (tm.initCfg (List.ofFn x)) (t.val + 1) := by
       rw [runFrom, Function.iterate_succ_apply', ← runFrom]
-    have hvt : v.step.val < T := ht
-    by_cases hpos : 1 ≤ v.inputPos.val ∧ v.inputPos.val ≤ n
-    · have hnode : (tm.spaceConfigGraph n s T).node v =
-          .branch ⟨v.inputPos.val - 1, by omega⟩ (fun b => v.stepNode tm (some b) hvt) := by
-        simp only [spaceConfigGraph, dite_eq_left hn, dite_eq_left hvt, dite_eq_left hpos]
-      have hinp : c.inputSymbol = some (x ⟨v.inputPos.val - 1, by omega⟩) := by
-        have hv : v.inputPos.val = c.inputPos.val := rfl
-        have h1 : c.inputPos.val = 1 + (v.inputPos.val - 1) := by omega
-        have h2 : v.inputPos.val - 1 < (List.ofFn x).length := by simp; omega
-        rw [inputSymbolInner (v.inputPos.val - 1) h1 h2, List.getElem_ofFn]
-      rw [BranchingProgram.Graph.evalNode_branch x hnode, ← hinp, hstep, hnext]
-      exact ih ⟨t.val + 1, Nat.succ_lt_succ ht⟩ (by dsimp only; omega)
-    · have hnode : (tm.spaceConfigGraph n s T).node v =
-          .branch ⟨0, hn⟩ (fun _ => v.stepNode tm none hvt) := by
-        simp only [spaceConfigGraph, dite_eq_left hn, dite_eq_left hvt, dite_eq_right hpos]
-      have hinp : c.inputSymbol = none := by
-        have hv : v.inputPos.val = c.inputPos.val := rfl
-        have hlt := c.inputPos.isLt
-        have hlen : (List.ofFn x).length = n := List.length_ofFn
-        exact inputSymbol_eq_none_of_boundary (by omega)
-      rw [BranchingProgram.Graph.evalNode_branch x hnode, ← hinp, hstep, hnext]
-      exact ih ⟨t.val + 1, Nat.succ_lt_succ ht⟩ (by dsimp only; omega)
+    have heval_step : (tm.spaceConfigGraph n s T).evalNode x v =
+        (tm.spaceConfigGraph n s T).evalNode x (v.stepNode tm c.inputSymbol ht) := by
+      by_cases hpos : 1 ≤ v.inputPos.val ∧ v.inputPos.val ≤ n
+      · rw [BranchingProgram.Graph.evalNode_branch x (by
+            dsimp only [spaceConfigGraph]
+            rw [dite_eq_left hn, dite_eq_left (show v.step.val < T from ht), dite_eq_left hpos]),
+          show c.inputSymbol = some (x ⟨v.inputPos.val - 1, by omega⟩) by
+            have hv : v.inputPos.val = c.inputPos.val := rfl
+            rw [inputSymbolInner (v.inputPos.val - 1) (by omega) (by simp; omega),
+              List.getElem_ofFn]]
+      · rw [BranchingProgram.Graph.evalNode_branch x (by
+            dsimp only [spaceConfigGraph]
+            rw [dite_eq_left hn, dite_eq_left (show v.step.val < T from ht), dite_eq_right hpos]),
+          show c.inputSymbol = none by
+            have hv : v.inputPos.val = c.inputPos.val := rfl
+            have := c.inputPos.isLt
+            have : (List.ofFn x).length = n := List.length_ofFn
+            exact inputSymbol_eq_none_of_boundary (by omega)]
+    rw [heval_step, hstep, hnext]
+    exact evalNode_spaceConfigGraph_ofCfg hn hs rem ⟨t.val + 1, by omega⟩ (by dsimp; omega)
 
 /-- **Correctness of the branching-program compiler**: on every input `x : Fin n → Bool` on which
 `tm` runs within space `s`, `tm.toBranchingProgram n s T` evaluates to the first output bit of the
@@ -321,26 +308,23 @@ theorem eval_toBranchingProgram [Fintype State] {tm : MultiTapeTM k Bool State} 
     (tm.toBranchingProgram n s T).eval x =
       ((tm.runFrom (tm.initCfg (List.ofFn x)) T).output.head?).getD false := by
   by_cases hn : 0 < n
-  · have hstart : (tm.spaceConfigGraph n s T).start =
-        SpaceConfigNode.ofCfg s ⟨0, Nat.zero_lt_succ T⟩
-          (tm.runFrom (tm.initCfg (List.ofFn x)) 0) := by
-      ext <;> rfl
-    rw [toBranchingProgram, BranchingProgram.Graph.eval_toBranchingProgram, hstart]
+  · rw [toBranchingProgram, BranchingProgram.Graph.eval_toBranchingProgram,
+      show (tm.spaceConfigGraph n s T).start = SpaceConfigNode.ofCfg s ⟨0, Nat.zero_lt_succ T⟩
+        (tm.runFrom (tm.initCfg (List.ofFn x)) 0) by ext <;> rfl]
     exact evalNode_spaceConfigGraph_ofCfg hn hs T ⟨0, Nat.zero_lt_succ T⟩ (Nat.sub_zero T)
   · obtain rfl : n = 0 := by omega
-    have hx : List.ofFn x = [] := List.ofFn_zero
     have hnode : (tm.spaceConfigGraph 0 s T).node (tm.spaceConfigGraph 0 s T).start =
         .sink (((tm.runFrom (tm.initCfg []) T).output.head?).getD false) := by
-      simp [spaceConfigGraph]
+      simp only [spaceConfigGraph, lt_self_iff_false, ↓reduceDIte]
     rw [toBranchingProgram, BranchingProgram.Graph.eval_toBranchingProgram,
-      BranchingProgram.Graph.evalNode_sink x hnode, hx]
+      BranchingProgram.Graph.evalNode_sink x hnode, List.ofFn_zero]
 
 /-! ### Explicit node-count bounds (`2 ^ O(S)`) -/
 
 /-- `n + 2 ≤ 3 * 2 ^ ⌊log₂ n⌋` for every natural number `n`. -/
 private theorem add_two_le_three_mul_two_pow_log (n : ℕ) : n + 2 ≤ 3 * 2 ^ Nat.log 2 n := by
-  have hlt : n < 2 ^ (Nat.log 2 n + 1) := Nat.lt_pow_succ_log_self Nat.one_lt_two n
-  have hpos : 1 ≤ 2 ^ Nat.log 2 n := Nat.one_le_two_pow
+  have hlt := Nat.lt_pow_succ_log_self Nat.one_lt_two n
+  have : 1 ≤ 2 ^ Nat.log 2 n := Nat.one_le_two_pow
   rw [Nat.pow_succ'] at hlt
   omega
 
@@ -361,8 +345,7 @@ private theorem one_le_storageBoundBase [Fintype State] : 1 ≤ storageBoundBase
 /-- The branching-program size base `spaceBranchingProgramBase k State c₁ c₂` is at least `2`. -/
 theorem two_le_spaceBranchingProgramBase [Fintype State] (c₁ c₂ : ℕ) :
     2 ≤ spaceBranchingProgramBase k State c₁ c₂ := by
-  have hB : 1 ≤ (storageBoundBase Bool State k) ^ 2 :=
-    Nat.one_le_pow 2 _ one_le_storageBoundBase
+  have : 1 ≤ (storageBoundBase Bool State k) ^ 2 := Nat.one_le_pow 2 _ one_le_storageBoundBase
   unfold spaceBranchingProgramBase
   calc 2 ≤ 54 * 1 * 1 * 1 := by norm_num
     _ ≤ _ := by gcongr <;> exact Nat.one_le_two_pow
@@ -378,69 +361,49 @@ theorem size_toBranchingProgram_le_pow_max [Fintype State] (tm : MultiTapeTM k B
   set E := storageBoundExp Bool k
   set D := E * (k + 1)
   have hB1 : 1 ≤ B := one_le_storageBoundBase
-  have hpowD : 1 ≤ 2 ^ (D * s) := Nat.one_le_two_pow
-  have hsb1 : storageBound Bool State k s ≤ B * 2 ^ (D * s) := by
-    refine (storageBound_le_base_mul_pow s).trans (Nat.mul_le_mul_left B ?_)
-    refine Nat.pow_le_pow_right (by norm_num) ?_
-    dsimp only [D, E]
-    exact Nat.mul_le_mul_right s (Nat.le_mul_of_pos_right _ (Nat.succ_pos k))
-  have hsbk : Fintype.card (BoundedStorage Bool State (fun _ : Fin k => s)) ≤ B * 2 ^ (D * s) := by
-    have hcard : Fintype.card (BoundedStorage Bool State (fun _ : Fin k => s)) ≤
-        storageBound Bool State k (k * s) :=
-      card_boundedStorage_le (by simp)
-    refine hcard.trans ((storageBound_le_base_mul_pow (k * s)).trans (Nat.mul_le_mul_left B ?_))
-    refine Nat.pow_le_pow_right (by norm_num) ?_
-    dsimp only [D, E]
-    rw [← mul_assoc]
-    exact Nat.mul_le_mul_right s (Nat.mul_le_mul_left _ (Nat.le_succ k))
+  have hsb1 : storageBound Bool State k s ≤ B * 2 ^ (D * s) :=
+    (storageBound_le_base_mul_pow s).trans (by
+      gcongr
+      exact Nat.le_mul_of_pos_right E (Nat.succ_pos k))
+  have hsbk : Fintype.card (BoundedStorage Bool State (fun _ : Fin k => s)) ≤ B * 2 ^ (D * s) :=
+    (card_boundedStorage_le (by simp)).trans ((storageBound_le_base_mul_pow (k * s)).trans
+      (Nat.mul_le_mul_left B (Nat.pow_le_pow_right two_pos
+        (mul_assoc E k s ▸ Nat.mul_le_mul_right s (Nat.mul_le_mul_left E (Nat.le_succ k))))))
   set T := (n + 2) * storageBound Bool State k s
   have hT1 : T + 1 ≤ 2 * ((n + 2) * (B * 2 ^ (D * s))) := by
-    have hT : T ≤ (n + 2) * (B * 2 ^ (D * s)) := Nat.mul_le_mul_left (n + 2) hsb1
-    have hpos : 1 ≤ (n + 2) * (B * 2 ^ (D * s)) :=
-      Nat.mul_pos (by omega) (Nat.mul_pos hB1 hpowD)
+    have : T ≤ (n + 2) * (B * 2 ^ (D * s)) := Nat.mul_le_mul_left (n + 2) hsb1
+    have : 0 < (n + 2) * (B * 2 ^ (D * s)) := by positivity
     omega
-  have hsize1 : (tm.toBranchingProgram n s T).size ≤
-      6 * B ^ 2 * (n + 2) ^ 2 * 2 ^ (2 * D * s) := by
-    rw [toBranchingProgram, BranchingProgram.Graph.size_toBranchingProgram,
-      SpaceConfigNode.card_eq]
-    calc (T + 1) * (n + 2) * Fintype.card (BoundedStorage Bool State (fun _ : Fin k => s)) * 3
-        ≤ (2 * ((n + 2) * (B * 2 ^ (D * s)))) * (n + 2) * (B * 2 ^ (D * s)) * 3 := by
-          gcongr
-      _ = 6 * B ^ 2 * (n + 2) ^ 2 * (2 ^ (D * s) * 2 ^ (D * s)) := by ring
-      _ = 6 * B ^ 2 * (n + 2) ^ 2 * 2 ^ (2 * D * s) := by
-          rw [← Nat.pow_add]
-          ring_nf
   set M := max S 1
   have hSM : S ≤ M := le_max_left S 1
   have h1M : 1 ≤ M := le_max_right S 1
-  have hn2 : n + 2 ≤ 3 * 2 ^ M :=
-    (add_two_le_three_mul_two_pow_log n).trans
-      (Nat.mul_le_mul_left 3 (Nat.pow_le_pow_right (by norm_num) (hlog.trans hSM)))
   have hn2_sq : (n + 2) ^ 2 ≤ 9 * 2 ^ (2 * M) := by
+    have hn2 : n + 2 ≤ 3 * 2 ^ M :=
+      (add_two_le_three_mul_two_pow_log n).trans
+        (Nat.mul_le_mul_left 3 (Nat.pow_le_pow_right two_pos (hlog.trans hSM)))
     calc (n + 2) ^ 2 ≤ (3 * 2 ^ M) ^ 2 := Nat.pow_le_pow_left hn2 2
-      _ = 9 * (2 ^ M) ^ 2 := by ring
-      _ = 9 * 2 ^ (2 * M) := by rw [← Nat.pow_mul, Nat.mul_comm M 2]
-  have hsM : 2 * D * s ≤ 2 * D * c₂ + (2 * D * c₁) * M := by
-    have : s ≤ c₁ * M + c₂ := hs.trans (by gcongr)
-    nlinarith
+      _ = 9 * 2 ^ (2 * M) := by
+          rw [mul_pow, ← pow_mul, mul_comm M 2]
+          norm_num
   have hpow_s : 2 ^ (2 * D * s) ≤ 2 ^ (2 * D * c₂) * 2 ^ ((2 * D * c₁) * M) := by
     rw [← Nat.pow_add]
-    exact Nat.pow_le_pow_right (by norm_num) hsM
+    have : s ≤ c₁ * M + c₂ := hs.trans (by gcongr)
+    exact Nat.pow_le_pow_right two_pos (by nlinarith)
   set C₀ := 54 * B ^ 2 * 2 ^ (2 * D * c₂)
   set C₁ := 2 ^ (2 + 2 * D * c₁)
-  have hsize2 : 6 * B ^ 2 * (n + 2) ^ 2 * 2 ^ (2 * D * s) ≤ C₀ * C₁ ^ M := by
-    calc 6 * B ^ 2 * (n + 2) ^ 2 * 2 ^ (2 * D * s)
-        ≤ 6 * B ^ 2 * (9 * 2 ^ (2 * M)) * (2 ^ (2 * D * c₂) * 2 ^ ((2 * D * c₁) * M)) := by
-          gcongr
-      _ = C₀ * (2 ^ (2 * M) * 2 ^ ((2 * D * c₁) * M)) := by
-          dsimp only [C₀]
-          ring
-      _ = C₀ * C₁ ^ M := by
-          dsimp only [C₁]
-          rw [← Nat.pow_add, ← Nat.add_mul, Nat.pow_mul]
-  calc (tm.toBranchingProgram n s T).size
-      ≤ C₀ * C₁ ^ M := hsize1.trans hsize2
-    _ ≤ C₀ ^ M * C₁ ^ M := Nat.mul_le_mul_right (C₁ ^ M) (Nat.le_self_pow (by omega) C₀)
+  rw [toBranchingProgram, BranchingProgram.Graph.size_toBranchingProgram, SpaceConfigNode.card_eq]
+  calc (T + 1) * (n + 2) * Fintype.card (BoundedStorage Bool State (fun _ : Fin k => s)) * 3
+      ≤ (2 * ((n + 2) * (B * 2 ^ (D * s)))) * (n + 2) * (B * 2 ^ (D * s)) * 3 := by gcongr
+    _ = 6 * B ^ 2 * (n + 2) ^ 2 * 2 ^ (2 * D * s) := by
+        rw [show 2 * D * s = D * s + D * s by ring, pow_add]
+        ring
+    _ ≤ 6 * B ^ 2 * (9 * 2 ^ (2 * M)) * (2 ^ (2 * D * c₂) * 2 ^ ((2 * D * c₁) * M)) := by gcongr
+    _ = C₀ * C₁ ^ M := by
+        dsimp only [C₀, C₁]
+        rw [show 6 * B ^ 2 * (9 * 2 ^ (2 * M)) * (2 ^ (2 * D * c₂) * 2 ^ (2 * D * c₁ * M)) =
+          54 * B ^ 2 * 2 ^ (2 * D * c₂) * (2 ^ (2 * M) * 2 ^ (2 * D * c₁ * M)) by ring,
+          ← Nat.pow_add, ← Nat.add_mul, Nat.pow_mul 2 (2 + 2 * D * c₁) M]
+    _ ≤ C₀ ^ M * C₁ ^ M := Nat.mul_le_mul_right _ (Nat.le_self_pow (by omega) C₀)
     _ = (spaceBranchingProgramBase k State c₁ c₂) ^ M := (Nat.mul_pow C₀ C₁ M).symm
 
 /-- When `1 ≤ S` (in particular for `n ≥ 2` or when `S ≥ Nat.log 2 n + 1`), the size of the
@@ -490,31 +453,23 @@ theorem DSPACE.exists_branchingProgram_of_log_le (hA : A ∈ DSPACE enc S)
     fun n => ?_⟩
   set s := c₁ * S n + c₂
   set T := (n + 2) * storageBound Bool State k s
-  have heval_eq : ∀ (x : Fin n → Bool) (a : α), enc a = List.ofFn x →
+  have heval_eq (x : Fin n → Bool) (a : α) (ha : enc a = List.ofFn x) :
       (tm.toBranchingProgram n s T).eval x = indicator A a := by
-    intro x a ha
     have hlen : (enc a).length = n := by rw [ha, List.length_ofFn]
     have hcard := (htm a).of_card
-    have hs : tm.RunsInSpace (List.ofFn x) s := by
-      simpa [← ha, s, hlen] using hcard.2.2
+    have hs : tm.RunsInSpace (List.ofFn x) s := by simpa [← ha, s, hlen] using hcard.2.2
     obtain ⟨u, hu_le, hu⟩ := exists_haltsAt_of_runsInTime hcard.2.1
-    have hout : (tm.runFrom (tm.initCfg (List.ofFn x)) T).output = [indicator A a] := by
-      have hT :
-          ((enc a).length + 2) * storageBound Bool State k (c₁ * S (enc a).length + c₂) = T := by
-        simp [T, s, hlen]
-      rw [← ha, ← hT, hu.runFrom_eq hu_le]
-      exact output_haltsAt hcard.1 hu
-    rw [tm.eval_toBranchingProgram hs, hout]
+    rw [tm.eval_toBranchingProgram hs, show (tm.runFrom (tm.initCfg (List.ofFn x)) T).output =
+        [indicator A a] by
+      rw [← ha, show T = ((enc a).length + 2) * storageBound Bool State k
+        (c₁ * S (enc a).length + c₂) by simp [T, s, hlen], hu.runFrom_eq hu_le]
+      exact output_haltsAt hcard.1 hu]
     rfl
-  refine ⟨tm.toBranchingProgram n s T,
-    tm.size_toBranchingProgram_le_pow_max le_rfl (hS n), ?_, ?_⟩
-  · rintro x ⟨a, ha⟩
-    rw [heval_eq x a ha, Bool.eq_iff_iff, encodesMember_eq_true_iff ha]
-    simp [indicator]
-  · intro a hlen
-    refine heval_eq _ a ?_
-    refine List.ext_getElem (hlen.trans List.length_ofFn.symm) fun i h₁ h₂ => ?_
-    simp
+  refine ⟨tm.toBranchingProgram n s T, tm.size_toBranchingProgram_le_pow_max le_rfl (hS n),
+    fun x ⟨a, ha⟩ => by
+      rw [heval_eq x a ha, Bool.eq_iff_iff, encodesMember_eq_true_iff ha]
+      simp [indicator],
+    fun a hlen => heval_eq _ a (List.ext_getElem (by simp [hlen]) fun _ _ _ => by simp)⟩
 
 /-- **Native visited-space branching-program simulation (after Arora–Barak Theorem 13.15, `c ^ S n`
 form for positive space bounds `S n ≥ 1`).**
@@ -529,10 +484,7 @@ theorem DSPACE.exists_branchingProgram (hA : A ∈ DSPACE enc S)
       (∀ a : α, (h : (enc a).length = n) →
         P.eval (fun i : Fin n => (enc a)[i.val]'(by omega)) = indicator A a) := by
   obtain ⟨c, hc, hP⟩ := DSPACE.exists_branchingProgram_of_log_le hA hS
-  refine ⟨c, hc, fun n => ?_⟩
-  obtain ⟨P, hsize, henc, ha⟩ := hP n
-  rw [max_eq_left (hpos n)] at hsize
-  exact ⟨P, hsize, henc, ha⟩
+  exact ⟨c, hc, fun n => let ⟨P, hs, he, ha⟩ := hP n; ⟨P, max_eq_left (hpos n) ▸ hs, he, ha⟩⟩
 
 /-- **Native visited-space branching-program simulation (after Arora–Barak Theorem 13.15) under
 `S n ≥ Nat.log 2 n + 1`.** -/
@@ -557,14 +509,10 @@ theorem DSPACE.exists_branchingProgram_slice {L : Language Bool} (hL : L ∈ DSP
     ∃ c ≥ 2, ∀ n, ∃ P : BranchingProgram (Fin n) Bool,
       P.size ≤ c ^ max (S n) 1 ∧ P.eval = L.slice n := by
   obtain ⟨c, hc, hP⟩ := DSPACE.exists_branchingProgram_of_log_le hL hS
-  refine ⟨c, hc, fun n => ?_⟩
-  obtain ⟨P, hsize, henc, -⟩ := hP n
-  refine ⟨P, hsize, funext fun x => ?_⟩
-  have hx : x ∈ encodes encBits n := ⟨List.ofFn x, rfl⟩
-  have hmem :=
-    encodesMember_eq_true_iff (enc := encBits) (A := (L : Set (List Bool)))
-      (x := x) (a := List.ofFn x) rfl
-  rw [henc x hx, Bool.eq_iff_iff, hmem, Language.slice_eq_true_iff]
+  refine ⟨c, hc, fun n => let ⟨P, hsize, henc, _⟩ := hP n; ⟨P, hsize, funext fun x => ?_⟩⟩
+  rw [henc x ⟨List.ofFn x, rfl⟩, Bool.eq_iff_iff,
+    encodesMember_eq_true_iff (enc := encBits) (A := (L : Set (List Bool))) (a := List.ofFn x) rfl,
+    Language.slice_eq_true_iff]
   rfl
 
 /-- **Native deterministic logarithmic space `L` has polynomial-size branching programs** of size at
@@ -575,13 +523,11 @@ theorem L.exists_branchingProgram (hA : A ∈ L enc) :
       P.size ≤ c ^ (Nat.log 2 n + 1) ∧
       (∀ x ∈ encodes enc n, P.eval x = encodesMember enc A n x) ∧
       (∀ a : α, (h : (enc a).length = n) →
-        P.eval (fun i : Fin n => (enc a)[i.val]'(by omega)) = indicator A a) := by
-  have hDSPACE : A ∈ DSPACE enc (fun n => Nat.log 2 n + 1) := by
-    refine DSPACE_mono_of_le_mul_add (s₁ := Nat.log2) (C := 1) (fun n => ?_)
-      (mem_L_iff_mem_DSPACE.mp hA)
-    rw [Nat.log2_eq_log_two]
-    omega
-  exact DSPACE.exists_branchingProgram_of_log_add_one_le hDSPACE fun _ => le_rfl
+        P.eval (fun i : Fin n => (enc a)[i.val]'(by omega)) = indicator A a) :=
+  DSPACE.exists_branchingProgram_of_log_add_one_le
+    (DSPACE_mono_of_le_mul_add (s₁ := Nat.log2) (C := 1)
+      (fun n => by rw [Nat.log2_eq_log_two]; omega) (mem_L_iff_mem_DSPACE.mp hA))
+    fun _ => le_rfl
 
 /-- For a boolean language `L₀ ∈ L encBits`, every length-`n` slice `L₀.slice n` has a
 deterministic branching program of size at most `c ^ (Nat.log 2 n + 1)` (under native visited
@@ -590,13 +536,10 @@ theorem L.exists_branchingProgram_slice {L₀ : Language Bool} (hL : L₀ ∈ L 
     ∃ c ≥ 2, ∀ n, ∃ P : BranchingProgram (Fin n) Bool,
       P.size ≤ c ^ (Nat.log 2 n + 1) ∧ P.eval = L₀.slice n := by
   obtain ⟨c, hc, hP⟩ := L.exists_branchingProgram hL
-  refine ⟨c, hc, fun n => ?_⟩
-  obtain ⟨P, hsize, henc, -⟩ := hP n
-  refine ⟨P, hsize, funext fun x => ?_⟩
-  have hmem :=
-    encodesMember_eq_true_iff (enc := encBits) (A := (L₀ : Set (List Bool)))
-      (x := x) (a := List.ofFn x) rfl
-  rw [henc x ⟨List.ofFn x, rfl⟩, Bool.eq_iff_iff, hmem, Language.slice_eq_true_iff]
+  refine ⟨c, hc, fun n => let ⟨P, hsize, henc, _⟩ := hP n; ⟨P, hsize, funext fun x => ?_⟩⟩
+  rw [henc x ⟨List.ofFn x, rfl⟩, Bool.eq_iff_iff,
+    encodesMember_eq_true_iff (enc := encBits) (A := (L₀ : Set (List Bool))) (a := List.ofFn x) rfl,
+    Language.slice_eq_true_iff]
   rfl
 
 end Cslib.Complexity

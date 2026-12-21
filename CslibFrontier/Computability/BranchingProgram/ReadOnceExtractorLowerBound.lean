@@ -73,24 +73,8 @@ private theorem readOnceProgram_eval_append {N r : ℕ} {S : Type*}
     prog.eval (Fin.append x s) =
       prog.accept ((List.ofFn s).foldlIdx prog.stepAt
         ((List.ofFn x).foldlIdx prog.stepAt prog.start) N) := by
-  rw [ReadOnceProgram.eval, ReadOnceProgram.finalState_eq]
-  have hsplit : List.ofFn (Fin.append x s) =
-      (List.ofFn (Fin.append x s)).take N ++ (List.ofFn (Fin.append x s)).drop N :=
-    (List.take_append_drop N _).symm
-  have htake : (List.ofFn (Fin.append x s)).take N = List.ofFn x := by
-    refine List.ext_getElem (by
-      rw [List.length_take, List.length_ofFn, List.length_ofFn,
-        min_eq_left (Nat.le_add_right N r)]) fun i _ hi₂ => ?_
-    rw [List.getElem_take, List.getElem_ofFn, List.getElem_ofFn]
-    have hiN : i < N := by simpa only [List.length_ofFn] using hi₂
-    exact Fin.append_left x s ⟨i, hiN⟩
-  have hdrop : (List.ofFn (Fin.append x s)).drop N = List.ofFn s := by
-    refine List.ext_getElem (by simp only [List.length_drop, List.length_ofFn,
-      Nat.add_sub_cancel_left]) fun i _ hi₂ => ?_
-    rw [List.getElem_drop, List.getElem_ofFn, List.getElem_ofFn]
-    have hir : i < r := by simpa only [List.length_ofFn] using hi₂
-    exact Fin.append_right x s ⟨i, hir⟩
-  rw [hsplit, htake, hdrop, List.foldlIdx_append, Nat.zero_add, List.length_ofFn]
+  rw [ReadOnceProgram.eval, ReadOnceProgram.finalState_eq, List.ofFn_fin_append,
+    List.foldlIdx_append, Nat.zero_add, List.length_ofFn]
 
 private theorem dist_uniform_graph_eq {Seed Output : Type*}
     [Fintype Seed] [Nonempty Seed] [Fintype Output] [Nonempty Output] (f : Seed → Output) :
@@ -129,18 +113,12 @@ theorem card_div_rpow_lt_card_of_isStrongExtractor_factorization
   have hfib_exists : ∃ q : S, (2 : ℝ) ^ k ≤ (#{x : Input | st x = q} : ℝ) := by
     by_contra hno
     push Not at hno
-    have hsum_nat : ∑ q : S, #{x : Input | st x = q} = Fintype.card Input := by
-      have h1 := Finset.card_eq_sum_card_fiberwise (f := st) (s := (univ : Finset Input))
-        (t := (univ : Finset S)) (fun _ _ => mem_univ _)
-      rw [card_univ] at h1
-      exact h1.symm
-    have hsum_lt : (∑ q : S, (#{x : Input | st x = q} : ℝ)) <
-        (Fintype.card S : ℝ) * (2 : ℝ) ^ k :=
-      calc ∑ q : S, (#{x : Input | st x = q} : ℝ)
-          < ∑ _q : S, (2 : ℝ) ^ k := Finset.sum_lt_sum_of_nonempty hS_ne fun q _ => hno q
-        _ = (Fintype.card S : ℝ) * (2 : ℝ) ^ k := by rw [sum_const, card_univ, nsmul_eq_mul]
+    have hsum_nat : ∑ q : S, #{x : Input | st x = q} = Fintype.card Input :=
+      (card_eq_sum_card_fiberwise (f := st) fun _ _ => mem_univ _).symm.trans card_univ
+    have hsum_lt : (∑ q : S, (#{x : Input | st x = q} : ℝ)) < (Fintype.card S : ℝ) * (2 : ℝ) ^ k :=
+      (Finset.sum_lt_sum_of_nonempty hS_ne fun q _ => hno q).trans_eq (by simp)
     have hrhs_le : (Fintype.card S : ℝ) * (2 : ℝ) ^ k ≤ Fintype.card Input :=
-      (le_div_iff₀ (by positivity : (0 : ℝ) < (2 : ℝ) ^ k)).mp hle
+      (le_div_iff₀ (by positivity)).mp hle
     cast_linarith [hsum_nat]
   obtain ⟨q, hq_card⟩ := hfib_exists
   set Fq : Finset Input := univ.filter fun x => st x = q
@@ -148,28 +126,21 @@ theorem card_div_rpow_lt_card_of_isStrongExtractor_factorization
     exact_mod_cast (lt_of_lt_of_le (by positivity) hq_card : (0 : ℝ) < #Fq)
   have hFq_ne : Fq.Nonempty := Finset.card_pos.mp hFq_pos
   have hk_ent : k ≤ minEntropy (PMF.uniformOfFinset Fq hFq_ne) := by
-    rw [minEntropy_uniformOfFinset,
+    rwa [minEntropy_uniformOfFinset,
       Real.le_logb_iff_rpow_le (by norm_num) (by exact_mod_cast hFq_pos)]
-    exact hq_card
   have hdist := hExt (PMF.uniformOfFinset Fq hFq_ne) hk_ent
   have hdet :
       ((PMF.uniformOfFinset Fq hFq_ne).bind fun x =>
         (PMF.uniformOfFintype Seed).map fun s => (s, ext x s)) =
       (PMF.uniformOfFintype Seed).map fun s => (s, g q s) := by
+    rw [← PMF.bind_const (PMF.uniformOfFinset Fq hFq_ne)
+      ((PMF.uniformOfFintype Seed).map fun s => (s, g q s))]
     ext p
-    rw [PMF.bind_apply]
-    have hcongr : ∀ x : Input,
-        (PMF.uniformOfFinset Fq hFq_ne) x *
-          ((PMF.uniformOfFintype Seed).map fun s => (s, ext x s)) p =
-        (PMF.uniformOfFinset Fq hFq_ne) x *
-          ((PMF.uniformOfFintype Seed).map fun s => (s, g q s)) p := fun x => by
-      by_cases hx : x ∈ Fq
-      · have hfn : (fun s : Seed => (s, ext x s)) = (fun s : Seed => (s, g q s)) :=
-          funext fun s => by rw [hfac x s, (mem_filter.mp hx).2]
-        rw [hfn]
-      · rw [(PMF.apply_eq_zero_iff _ x).mpr (by rwa [PMF.mem_support_uniformOfFinset_iff]),
-          zero_mul, zero_mul]
-    rw [tsum_congr hcongr, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+    simp only [PMF.bind_apply]
+    refine tsum_congr fun x => ?_
+    by_cases hx : x ∈ Fq
+    · simp only [hfac x, (mem_filter.mp hx).2]
+    · simp [(PMF.apply_eq_zero_iff _ x).mpr (by rwa [PMF.mem_support_uniformOfFinset_iff])]
   rw [hdet, dist_uniform_graph_eq] at hdist
   linarith
 
@@ -190,17 +161,12 @@ theorem rpow_lt_card_state_of_isStrongExtractor_sourceFirst_readOnce {N r : ℕ}
     (hComp : ∀ (x : BitString N) (s : BitString r),
       prog.eval (Fin.append x s) = ext x s) :
     (2 : ℝ) ^ ((N : ℝ) - k) < Fintype.card S := by
-  have hε' : ε < 1 - 1 / (Fintype.card Bool : ℝ) := by
-    rw [Fintype.card_bool]
-    norm_num
-    exact hε
-  have hlb := card_div_rpow_lt_card_of_isStrongExtractor_factorization ext hExt hε'
+  have hlb := card_div_rpow_lt_card_of_isStrongExtractor_factorization ext hExt
+    (by rw [Fintype.card_bool]; norm_num; exact hε)
     (fun x => (List.ofFn x).foldlIdx prog.stepAt prog.start)
     (fun q s => prog.accept ((List.ofFn s).foldlIdx prog.stepAt q N))
     (fun x s => by rw [← hComp x s, readOnceProgram_eval_append])
-  have hlhs : (Fintype.card (BitString N) : ℝ) / (2 : ℝ) ^ k = (2 : ℝ) ^ ((N : ℝ) - k) := by
-    rw [BitString.card, Nat.cast_pow, Nat.cast_ofNat, ← Real.rpow_natCast (2 : ℝ) N,
-      Real.rpow_sub two_pos]
-  rwa [hlhs] at hlb
+  rwa [BitString.card, Nat.cast_pow, Nat.cast_ofNat, ← Real.rpow_natCast (2 : ℝ) N,
+    ← Real.rpow_sub two_pos] at hlb
 
 end Cslib.BranchingPrograms

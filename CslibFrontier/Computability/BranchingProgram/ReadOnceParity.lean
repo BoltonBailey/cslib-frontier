@@ -9,11 +9,9 @@ module
 
 public import CslibFrontier.Computability.BranchingProgram.Nondeterministic
 public import Mathlib.Data.ZMod.Defs
-import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import CslibFrontier.Foundations.Data.List.Filter
 import Mathlib.Data.ZMod.Basic
-import Mathlib.Tactic.Linarith
 
 /-!
 # Syntactic read-once parity branching programs
@@ -155,8 +153,7 @@ theorem paths_eq_countP (x : ι → α) :
       rw [paths_node_last, tests_node_last, List.countP_flatMap, List.sum_map_filter]
       congr 1
       refine List.map_congr_left fun w _ => ?_
-      simp only [Function.comp_apply, List.countP_map]
-      rw [paths_eq_countP x P w.head]
+      simp only [Function.comp_apply, List.countP_map, paths_eq_countP x P w.head]
       cases h : w.on x <;> simp [Function.comp_def, all_label_toList, h]
     | cast v => rw [paths_node_castSucc, tests_node_castSucc, paths_eq_countP x P v]
 
@@ -271,11 +268,11 @@ theorem wireCount_reduce_le [Fintype ι] [Fintype α] :
       P.reduce.wireCount ≤ n ^ 2 * (Fintype.card ι * Fintype.card α + 1)
   | _, target => Nat.zero_le _
   | n + 1, node P wires => by
-    have hP := wireCount_reduce_le P
-    have hw : (oddWires wires).length ≤ n * (Fintype.card ι * Fintype.card α + 1) :=
-      Wire.card (ι := ι) (α := α) (n := n) ▸ ((List.nodup_dedup wires).filter _).length_le_card
     simp only [reduce, wireCount]
-    nlinarith
+    exact (Nat.add_le_add (wireCount_reduce_le P)
+      (((List.nodup_dedup wires).filter _).length_le_card.trans_eq Wire.card)).trans
+      ((Nat.add_mul ..).symm.trans_le
+        (Nat.mul_le_mul_right _ (by simp [sq, Nat.add_mul, Nat.mul_add])))
 
 end Reduce
 

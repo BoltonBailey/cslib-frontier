@@ -22,10 +22,6 @@ import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Analysis.Complex.ExponentialBounds
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Impagliazzo–Meka–Zuckerman (FOCS 2012) PRG for general branching programs
@@ -117,8 +113,7 @@ private theorem BranchingProgram.Nodes.queryVar_eq_stepAt {ι α : Type*} :
       cases step <;> rfl
     | cast w =>
       simp only [BranchingProgram.Nodes.queryVar, BranchingProgram.Nodes.stepAt,
-        Fin.lastCases_castSucc]
-      rw [P.queryVar_eq_stepAt w]
+        Fin.lastCases_castSucc, P.queryVar_eq_stepAt w]
       cases P.stepAt w <;> rfl
 
 private theorem BranchingProgram.Nodes.eval_eq_stepAt {ι α : Type*} (x : ι → α) :
@@ -138,12 +133,10 @@ private theorem BranchingProgram.Nodes.eval_eq_stepAt {ι α : Type*} (x : ι �
         exact (BranchingProgram.Nodes.eval_node_castSucc P (.branch i next) x (next (x i))).symm
     | cast w =>
       simp only [BranchingProgram.Nodes.stepAt, Fin.lastCases_castSucc,
-        BranchingProgram.Nodes.eval_node_castSucc]
-      rw [eval_eq_stepAt x P w]
-      cases h : P.stepAt w with
+        BranchingProgram.Nodes.eval_node_castSucc, eval_eq_stepAt x P w]
+      cases P.stepAt w with
       | sink b => rfl
-      | branch i next =>
-        exact (BranchingProgram.Nodes.eval_node_castSucc P step x _).symm
+      | branch i next => exact (BranchingProgram.Nodes.eval_node_castSucc P step x _).symm
 
 /-- Optional variable queried by node `v` of `P`. -/
 private def BranchingProgram.queryVar {ι α : Type*} (P : BranchingProgram ι α) (v : Fin P.size) :
@@ -169,12 +162,8 @@ private theorem BranchingProgram.sum_varDegree_le {n : ℕ} (P : BranchingProgra
       (fun i => Finset.univ.filter fun v : Fin P.size => P.queryVar v = some i) :=
     fun _ _ _ _ hij => Finset.disjoint_filter.mpr fun _ _ h1 h2 =>
       hij (Option.some.inj (h1.symm.trans h2))
-  calc ∑ i : Fin n, P.varDegree i
-      = #(Finset.univ.biUnion fun i : Fin n =>
-          Finset.univ.filter fun v : Fin P.size => P.queryVar v = some i) :=
-        (Finset.card_biUnion hdisj).symm
-    _ ≤ #(Finset.univ : Finset (Fin P.size)) := Finset.card_le_card (Finset.subset_univ _)
-    _ = P.size := by simp
+  exact (Finset.card_biUnion hdisj).symm.trans_le
+    ((Finset.card_le_card (Finset.subset_univ _)).trans_eq (by simp))
 
 /-- Heavy variables of `P` at cutoff `B`: coordinates queried strictly more than `P.size / B`
 times. -/
@@ -194,16 +183,12 @@ private theorem BranchingProgram.card_heavyVars_lt {n : ℕ} (P : BranchingProgr
   by_contra hge
   push Not at hge
   have hsum : #(P.heavyVars B) * (P.size / B + 1) ≤ P.size := by
-    calc #(P.heavyVars B) * (P.size / B + 1)
-        = ∑ _i ∈ P.heavyVars B, (P.size / B + 1) := by simp
+    calc #(P.heavyVars B) * (P.size / B + 1) = ∑ _i ∈ P.heavyVars B, (P.size / B + 1) := by simp
       _ ≤ ∑ i ∈ P.heavyVars B, P.varDegree i :=
           Finset.sum_le_sum fun i hi => (Finset.mem_filter.mp hi).2
-      _ ≤ ∑ i : Fin n, P.varDegree i := Finset.sum_le_sum_of_subset (Finset.subset_univ _)
-      _ ≤ P.size := P.sum_varDegree_le
-  have hlt : P.size < B * (P.size / B + 1) := Nat.lt_mul_div_succ P.size hB
-  have hmul : B * (P.size / B + 1) ≤ #(P.heavyVars B) * (P.size / B + 1) :=
-    Nat.mul_le_mul_right _ hge
-  omega
+      _ ≤ P.size := (Finset.sum_le_sum_of_subset (Finset.subset_univ _)).trans P.sum_varDegree_le
+  have := Nat.lt_mul_div_succ P.size hB
+  nlinarith
 
 /-- Every light variable has degree at most `P.size / B`. -/
 private theorem BranchingProgram.varDegree_le_of_mem_lightVars {n : ℕ}
@@ -253,40 +238,28 @@ private theorem nextStop_congr_outside {n : ℕ} (P : BranchingProgram (Fin n) B
   | _ k ih =>
     subst hvn
     rw [nextStop, nextStop]
-    by_cases hv : v ∈ V_j
-    · simp [hv]
-    · simp only [hv, ↓reduceDIte]
-      cases hst : P.nodes.stepAt v with
+    split_ifs with hv
+    · rfl
+    · cases hst : P.nodes.stepAt v with
       | sink b => rfl
       | branch i next =>
         have hbit : (if hi : i ∈ H_j then α ⟨i, hi⟩ else x i) =
             (if hi : i ∈ H_j then α ⟨i, hi⟩ else y i) := by
-          by_cases hiH : i ∈ H_j
-          · simp [hiH]
-          · simp only [hiH, ↓reduceDIte]
-            exact hxy i fun hmem =>
-              hv (hV v i hmem hiH (by rw [P.queryVar_eq_stepAt, hst]))
+          split_ifs with hiH
+          · rfl
+          · exact hxy i fun hmem => hv (hV v i hmem hiH (by rw [P.queryVar_eq_stepAt, hst]))
         dsimp only
-        have hfin :
-            ((next (if hi : i ∈ H_j then α ⟨i, hi⟩ else x i)).castLT
-              ((next _).isLt.trans v.isLt)) =
-            ((next (if hi : i ∈ H_j then α ⟨i, hi⟩ else y i)).castLT
-              ((next _).isLt.trans v.isLt)) :=
-          Fin.ext (by simp only [Fin.val_castLT, hbit])
-        rw [hfin]
-        exact ih (next _).val (next _).isLt _ rfl
+        simp_rw [hbit]
+        exact ih _ (next _).isLt _ rfl
 
 /-- `residualSummary` depends only on `x_out` outside `B_j`. -/
 private theorem residualSummary_congr_outside {n : ℕ} (P : BranchingProgram (Fin n) Bool)
     (B_j H_j : Finset (Fin n)) (V_j : Finset (Fin P.size))
     (hV : ∀ v : Fin P.size, ∀ i ∈ B_j, i ∉ H_j → P.queryVar v = some i → v ∈ V_j)
     {x y : BitString n} (hxy : ∀ i ∉ B_j, x i = y i) :
-    residualSummary P V_j H_j x = residualSummary P V_j H_j y := by
-  funext α e
-  cases e with
-  | none => exact nextStop_congr_outside P B_j H_j V_j hV hxy α P.start
-  | some p =>
-    rcases p with ⟨⟨v, _⟩, _⟩
+    residualSummary P V_j H_j x = residualSummary P V_j H_j y := funext fun α => funext fun
+  | none => nextStop_congr_outside P B_j H_j V_j hV hxy α P.start
+  | some (⟨v, _⟩, _) => by
     dsimp only [residualSummary]
     cases P.nodes.stepAt v with
     | sink _ => rfl
@@ -329,27 +302,19 @@ private theorem eval_eq_evalFromSummaryAux {n : ℕ} (P : BranchingProgram (Fin 
     subst hvn
     intro fuel hfuel
     rw [BranchingProgram.Nodes.eval_eq_stepAt, nextStop]
-    by_cases hv : v ∈ V_j
-    · simp only [hv, ↓reduceDIte]
-      obtain ⟨fuel', rfl⟩ : ∃ fuel', fuel = fuel' + 1 := ⟨fuel - 1, by omega⟩
+    split_ifs with hv
+    · obtain ⟨fuel', rfl⟩ : ∃ fuel', fuel = fuel' + 1 := ⟨fuel - 1, by omega⟩
       cases hst : P.nodes.stepAt v with
       | sink b => simp [evalFromSummaryAux, hst]
       | branch i next =>
         have hiB : i ∈ B_j := hV_in v hv i (by rw [P.queryVar_eq_stepAt, hst])
         simp only [evalFromSummaryAux, hst, hiB, ↓reduceDIte, Finset.restrict, residualSummary]
-        exact ih (next (x i)).val (next (x i)).isLt _ rfl fuel' (by omega)
-    · simp only [hv, ↓reduceDIte]
-      cases hst : P.nodes.stepAt v with
+        exact ih _ (next (x i)).isLt _ rfl fuel' (by omega)
+    · cases hst : P.nodes.stepAt v with
       | sink b => simp [evalFromSummaryAux]
       | branch i next =>
-        have hbit : (if hi : i ∈ H_j then x i else x i) = x i := by split_ifs <;> rfl
-        dsimp only
-        have hfin :
-            ((next (if hi : i ∈ H_j then x i else x i)).castLT ((next _).isLt.trans v.isLt)) =
-            ((next (x i)).castLT ((next (x i)).isLt.trans v.isLt)) :=
-          Fin.ext (by simp only [Fin.val_castLT, hbit])
-        rw [hfin]
-        exact ih (next (x i)).val (next (x i)).isLt _ rfl fuel (by omega)
+        simp only [dite_eq_ite, ite_self]
+        exact ih _ (next (x i)).isLt _ rfl fuel (by omega)
 
 /-- Exact reconstruction of `P.eval x` from `residualSummary P V_j H_j x` and `B_j.restrict x`. -/
 private theorem eval_eq_evalFromSummary {n : ℕ} (P : BranchingProgram (Fin n) Bool)
@@ -372,16 +337,12 @@ private theorem eval_eq_of_eqOn_queried {n : ℕ} (P : BranchingProgram (Fin n) 
     cases hst : P.nodes.stepAt v with
     | sink b => rfl
     | branch i next =>
-      dsimp only
       have hpos : 0 < P.varDegree i :=
         Finset.card_pos.mpr ⟨v, Finset.mem_filter.mpr
           ⟨Finset.mem_univ _, by rw [P.queryVar_eq_stepAt, hst]⟩⟩
-      have hfin :
-          ((next (x i)).castLT ((next (x i)).isLt.trans v.isLt)) =
-          ((next (y i)).castLT ((next (y i)).isLt.trans v.isLt)) :=
-        Fin.ext (by simp only [Fin.val_castLT, hxy i hpos])
-      rw [hfin]
-      exact ih (next (y i)).val (next (y i)).isLt _ rfl
+      dsimp only
+      simp_rw [hxy i hpos]
+      exact ih _ (next (y i)).isLt _ rfl
 
 /-- Exact cardinality of the residual summary type. -/
 private theorem card_residualSummary {n : ℕ} (P : BranchingProgram (Fin n) Bool)
@@ -489,20 +450,16 @@ abbrev hashSeedLen : ℕ := p.hashIndep * p.hashTrinDeg
 abbrev seedLength : ℕ :=
   p.hashSeedLen + p.sourceLen + p.numBuckets * p.extSeedLen
 
-private theorem eight_le_logScale : 8 ≤ p.logScale := by
-  have hlog : 4 ≤ Nat.log 2 (p.n + p.S + p.invEps + 16) :=
-    (Nat.le_log_iff_pow_le one_lt_two (by omega)).mpr (by omega)
-  dsimp only [logScale]
-  omega
+private theorem eight_le_logScale : 8 ≤ p.logScale :=
+  Nat.add_le_add_right ((Nat.le_log_iff_pow_le one_lt_two (by omega)).mpr (by omega)) 4
 
 private theorem lt_two_pow_logScale : 8 * (p.n + p.S + p.invEps + 16) < 2 ^ p.logScale := by
-  have hlt := Nat.lt_pow_succ_log_self one_lt_two (p.n + p.S + p.invEps + 16)
-  have hpow : 2 ^ p.logScale = 8 * 2 ^ (Nat.log 2 (p.n + p.S + p.invEps + 16) + 1) := by
+  have := Nat.lt_pow_succ_log_self one_lt_two (p.n + p.S + p.invEps + 16)
+  rw [show 2 ^ p.logScale = 8 * 2 ^ (Nat.log 2 (p.n + p.S + p.invEps + 16) + 1) by
     dsimp only [logScale]
     rw [show Nat.log 2 (p.n + p.S + p.invEps + 16) + 4 =
-        (Nat.log 2 (p.n + p.S + p.invEps + 16) + 1) + 3 by omega, pow_add]
-    ring
-  rw [hpow]
+      Nat.log 2 (p.n + p.S + p.invEps + 16) + 1 + 3 by omega, pow_add]
+    ring]
   omega
 
 private theorem clog_n_le_logScale : Nat.clog 2 (max p.n 2) ≤ p.logScale :=
@@ -511,61 +468,47 @@ private theorem clog_n_le_logScale : Nat.clog 2 (max p.n 2) ≤ p.logScale :=
 private theorem heavyCutoff_le_two_pow_logScale : p.heavyCutoff ≤ 2 ^ p.logScale := by
   have := p.lt_two_pow_logScale
   have := Nat.sqrt_le_self p.S
-  dsimp only [heavyCutoff]
-  omega
+  linarith
 
 private theorem three_le_sqrtLog : 3 ≤ p.sqrtLog := by
-  have h8 := p.eight_le_logScale
-  have hsq : 2 ≤ Nat.sqrt p.logScale := (Nat.le_sqrt).mpr (by omega)
-  dsimp only [sqrtLog]
-  omega
+  have := p.eight_le_logScale
+  have : 2 ≤ Nat.sqrt p.logScale := Nat.le_sqrt.mpr (by omega)
+  linarith
 
-private theorem logScale_lt_sq_sqrtLog : p.logScale < p.sqrtLog ^ 2 := by
-  dsimp only [sqrtLog]
-  rw [sq]
-  exact Nat.lt_succ_sqrt p.logScale
+private theorem logScale_lt_sq_sqrtLog : p.logScale < p.sqrtLog ^ 2 :=
+  sq p.sqrtLog ▸ Nat.lt_succ_sqrt p.logScale
 
 private theorem two_mul_sqrtLog_le_logScale : 2 * p.sqrtLog ≤ p.logScale := by
   have h8 := p.eight_le_logScale
-  dsimp only [sqrtLog]
-  by_cases h4 : 4 ≤ Nat.sqrt p.logScale
-  · have hsq := Nat.sqrt_le p.logScale
-    nlinarith
-  · omega
+  have := Nat.sqrt_le p.logScale
+  by_cases h4 : 4 ≤ Nat.sqrt p.logScale <;> nlinarith
 
 private theorem heavyCap_le_hashIndep : p.heavyCap ≤ p.hashIndep := by
-  have h2 := p.two_mul_sqrtLog_le_logScale
-  have h8 := p.eight_le_logScale
-  dsimp only [heavyCap, hashIndep]
-  omega
+  have := p.two_mul_sqrtLog_le_logScale
+  have := p.eight_le_logScale
+  linarith
 
 private theorem heavyCutoff_mul_le_numBuckets : p.heavyCutoff * p.bucketFactor ≤ p.numBuckets :=
   Nat.le_pow_clog one_lt_two _
 
 private theorem numBuckets_le_two_mul : p.numBuckets ≤ 2 * (p.heavyCutoff * p.bucketFactor) :=
-  Nat.pow_clog_le_mul one_lt_two (Nat.mul_pos (Nat.succ_pos _) (Nat.two_pow_pos _)).ne'
+  Nat.pow_clog_le_mul one_lt_two (by positivity)
 
 private theorem numBuckets_le_two_pow : p.numBuckets ≤ 2 ^ (p.logScale + p.sqrtLog) := by
   have hB : 2 * p.heavyCutoff ≤ 2 ^ p.logScale := by
     have := p.lt_two_pow_logScale
     have := Nat.sqrt_le_self p.S
-    dsimp only [heavyCutoff]
-    omega
-  calc p.numBuckets ≤ 2 * (p.heavyCutoff * p.bucketFactor) := p.numBuckets_le_two_mul
-    _ = (2 * p.heavyCutoff) * 2 ^ p.sqrtLog := by dsimp only [bucketFactor]; ring
-    _ ≤ 2 ^ p.logScale * 2 ^ p.sqrtLog := Nat.mul_le_mul_right _ hB
+    linarith
+  calc p.numBuckets ≤ (2 * p.heavyCutoff) * 2 ^ p.sqrtLog :=
+        p.numBuckets_le_two_mul.trans_eq (by ring)
+    _ ≤ 2 ^ p.logScale * 2 ^ p.sqrtLog := by gcongr
     _ = 2 ^ (p.logScale + p.sqrtLog) := (pow_add 2 _ _).symm
 
 private theorem one_le_extOutLen : 1 ≤ p.extOutLen :=
-  Nat.mul_pos (by dsimp only [bucketIndep, heavyCap]; omega)
-    (by dsimp only [buckTrinDeg]; have := Nat.one_le_pow p.buckTrinStep 3 (by decide); omega)
+  Nat.succ_le_of_lt (by positivity)
 
-private theorem lightDegCap_le_heavyCutoff : p.lightDegCap ≤ p.heavyCutoff := by
-  dsimp only [lightDegCap, heavyCutoff]
-  refine max_le (Nat.succ_pos _) ?_
-  have hdiv : p.S / (Nat.sqrt p.S + 1) < Nat.sqrt p.S + 1 :=
-    Nat.div_lt_of_lt_mul (Nat.lt_succ_sqrt p.S)
-  omega
+private theorem lightDegCap_le_heavyCutoff : p.lightDegCap ≤ p.heavyCutoff :=
+  max_le (Nat.succ_pos _) (Nat.div_lt_of_lt_mul (Nat.lt_succ_sqrt p.S)).le
 
 end IMZParams
 
@@ -602,20 +545,17 @@ private noncomputable def imzBucketHash (p : IMZParams)
 /-- `imzBucketHash p` is an exact `p.bucketIndep`-wise independent Boolean hash on `Fin p.n`. -/
 private theorem isKWiseIndependentHash_imzBucketHash (p : IMZParams) :
     IsKWiseIndependentHash p.bucketIndep (imzBucketHash p) := by
-  have hbase := isKWiseIndependentHash_trinomialPolyHash (t := p.buckTrinStep)
-    (k := p.bucketIndep) (U := p.n) (M := 1)
-    (le_two_pow_trinomialDeg p.n 1) (le_trinomialDeg p.n 1)
-  have hseed := hbase.comp_seedEquiv (unpackWordsEquiv p.bucketIndep p.buckTrinDeg)
-  have heq : (fun s i =>
+  have hseed := (isKWiseIndependentHash_trinomialPolyHash (t := p.buckTrinStep)
+    (k := p.bucketIndep) (U := p.n) (M := 1) (le_two_pow_trinomialDeg p.n 1)
+    (le_trinomialDeg p.n 1)).comp_seedEquiv (unpackWordsEquiv p.bucketIndep p.buckTrinDeg)
+  simpa only [show (fun s i =>
       ((BitString.equivFin 1).symm.trans (Equiv.funUnique (Fin 1) Bool))
         (trinomialPolyHash p.buckTrinStep p.bucketIndep p.n 1 (unpackFinVec s) i)) =
-      imzBucketHash p := by
-    funext s i
-    dsimp only [imzBucketHash]
-    generalize trinomialPolyHash p.buckTrinStep p.bucketIndep p.n 1 (unpackFinVec s) i = v
-    fin_cases v <;> decide
-  simpa only [heq] using hseed.map_equiv ((BitString.equivFin 1).symm.trans
-    (Equiv.funUnique (Fin 1) Bool))
+      imzBucketHash p from funext fun s => funext fun i => by
+        dsimp only [imzBucketHash]
+        generalize trinomialPolyHash p.buckTrinStep p.bucketIndep p.n 1 (unpackFinVec s) i = v
+        fin_cases v <;> decide] using
+    hseed.map_equiv ((BitString.equivFin 1).symm.trans (Equiv.funUnique (Fin 1) Bool))
 
 /-- Evaluate the IMZ12 generator from its decomposed components `(h_seed, X, Y)`. -/
 private noncomputable def imzPRGOfParts (p : IMZParams)
@@ -658,26 +598,19 @@ private theorem trinomialHorner_eq_val_trinomialPolyEval (t k U : ℕ)
     (c : Fin k → Fin (2 ^ (2 * 3 ^ t))) (u : Fin U) :
     trinomialHorner t (List.ofFn fun j : Fin k => (c j).val) u.val =
       (trinomialPolyEval t k U c u).val := by
-  have hcoeffs_lt : ∀ x ∈ List.ofFn (fun j : Fin k => (c j).val), x < 2 ^ (2 * 3 ^ t) := by
-    intro x hx
-    obtain ⟨j, rfl⟩ := List.mem_ofFn.mp hx
-    exact (c j).isLt
-  have hlt := trinomialHorner_lt t _ u.val hcoeffs_lt (u.isLt.trans_le hU)
-  have hmk := mk_polyOfCode_trinomialHorner t (List.ofFn fun j : Fin k => (c j).val) u.val
-  have hlen : (List.ofFn fun j : Fin k => (c j).val).length = k := List.length_ofFn
+  have hlt := trinomialHorner_lt t _ u.val
+    (fun _ hx => let ⟨j, hj⟩ := List.mem_ofFn.mp hx; hj ▸ (c j).isLt) (u.isLt.trans_le hU)
   have hmk_eq :
       AdjoinRoot.mk (trinomial t) (polyOfCode (trinomialHorner t
         (List.ofFn fun j : Fin k => (c j).val) u.val)) =
         polynomialHash (fun j => (TrinomialField.equivFin t).symm (c j))
           (AdjoinRoot.mk (trinomial t) (polyOfCode u.val)) := by
-    rw [hmk, polynomialHash]
-    refine Finset.sum_equiv (finCongr hlen) (fun _ => by simp) fun j _ => ?_
+    rw [mk_polyOfCode_trinomialHorner, polynomialHash]
+    refine Finset.sum_equiv (finCongr List.length_ofFn) (fun _ => by simp) fun j _ => ?_
     simp only [finCongr_apply, Fin.val_cast, List.getElem_ofFn,
       TrinomialField.equivFin_symm_eq_mk_polyOfCode]
     rfl
-  have hfin := TrinomialField.val_equivFin_mk_polyOfCode t hlt
-  rw [hmk_eq] at hfin
-  exact hfin.symm
+  exact (hmk_eq ▸ TrinomialField.val_equivFin_mk_polyOfCode t hlt).symm
 
 private theorem bitListToCodes_ofFn_eq (k d : ℕ) (s : BitString (k * d)) :
     bitListToCodes d k (List.ofFn s) = List.ofFn fun j : Fin k => (unpackFinVec s j).val := by
@@ -700,39 +633,29 @@ private theorem imzPRGBitsOfParams_eq (p : IMZParams) (s : BitString p.seedLengt
   let sx : BitString p.sourceLen := fun k => s ⟨p.hashSeedLen + k.val, by omega⟩
   let sy : BitString (p.numBuckets * p.extSeedLen) := fun k =>
     s ⟨p.hashSeedLen + p.sourceLen + k.val, by omega⟩
-  have htake_h : (List.ofFn s).take p.hashSeedLen = List.ofFn sh :=
-    List.ext_getElem (by simp only [List.length_take, List.length_ofFn]; omega)
-      fun _ _ _ => by simp only [List.getElem_take, List.getElem_ofFn, sh]
+  have htake_h : (List.ofFn s).take p.hashSeedLen = List.ofFn sh := by
+    simpa [sh] using ofFn_drop_take (a := 0) (b := p.hashSeedLen) (by omega) s
   have hx_eq : ((List.ofFn s).drop p.hashSeedLen).take p.sourceLen = List.ofFn sx :=
     ofFn_drop_take (a := p.hashSeedLen) (b := p.sourceLen) (by omega) s
   have hy_eq : (List.ofFn s).drop (p.hashSeedLen + p.sourceLen) = List.ofFn sy := by
     have := ofFn_drop_take (a := p.hashSeedLen + p.sourceLen)
       (b := p.numBuckets * p.extSeedLen) (by omega) s
     rwa [List.take_of_length_le (by simp only [List.length_drop, List.length_ofFn]; omega)] at this
-  have hsplit : imzSeedSplitEquiv p s = (unpackFinVec sh, sx, BitString.blocksEquiv sy) := rfl
-  rw [hsplit]
+  change imzPRGBitsOfParams p (List.ofFn s) =
+    List.ofFn (imzPRGOfParts p (unpackFinVec sh) sx (BitString.blocksEquiv sy))
   refine List.ext_getElem (by simp [imzPRGBitsOfParams]) fun i hi1 _ => ?_
   have hi : i < p.n := by simpa [imzPRGBitsOfParams] using hi1
   simp only [imzPRGBitsOfParams, List.getElem_map, List.getElem_range, List.getElem_ofFn,
-    imzPRGOfParts]
-  have hj_val :
-      (trinomialHorner p.hashTrinStep
-        (bitListToCodes p.hashTrinDeg p.hashIndep ((List.ofFn s).take p.hashSeedLen)) i) %
-        p.numBuckets =
-      (trinomialPolyHash p.hashTrinStep p.hashIndep p.n p.numBucketsLog
-        (unpackFinVec sh) ⟨i, hi⟩).val := by
-    rw [htake_h, bitListToCodes_ofFn_eq,
-      trinomialHorner_eq_val_trinomialPolyEval p.hashTrinStep p.hashIndep p.n
-        (le_two_pow_trinomialDeg p.n p.numBucketsLog) (unpackFinVec sh) ⟨i, hi⟩]
-    rfl
+    imzPRGOfParts, htake_h, hx_eq, hy_eq, bitListToCodes_ofFn_eq,
+    trinomialHorner_eq_val_trinomialPolyEval p.hashTrinStep p.hashIndep p.n
+      (le_two_pow_trinomialDeg p.n p.numBucketsLog) (unpackFinVec sh) ⟨i, hi⟩]
   set j : Fin p.numBuckets :=
     trinomialPolyHash p.hashTrinStep p.hashIndep p.n p.numBucketsLog (unpackFinVec sh) ⟨i, hi⟩
-  have hyj : (((List.ofFn s).drop (p.hashSeedLen + p.sourceLen)).drop
-      (j.val * p.extSeedLen)).take p.extSeedLen =
-      List.ofFn (BitString.blocksEquiv sy j) := by
-    rw [hy_eq]
-    exact BitString.listBlock_ofFn sy j
-  rw [hx_eq, hj_val, hyj, trevisanExtractorBits_eq, bitListToCodes_ofFn_eq,
+  rw [show (trinomialPolyEval p.hashTrinStep p.hashIndep p.n (unpackFinVec sh) ⟨i, hi⟩).val %
+      p.numBuckets = j.val from rfl,
+    show ((List.ofFn sy).drop (j.val * p.extSeedLen)).take p.extSeedLen =
+      List.ofFn (BitString.blocksEquiv sy j) from BitString.listBlock_ofFn sy j,
+    trevisanExtractorBits_eq, bitListToCodes_ofFn_eq,
     trinomialHorner_eq_val_trinomialPolyEval p.buckTrinStep p.bucketIndep p.n
       (le_two_pow_trinomialDeg p.n 1) _ ⟨i, hi⟩]
   simp only [imzBucketHash, trinomialPolyHash, pow_one]
@@ -770,46 +693,31 @@ private theorem dens_badHeavy_le (p : IMZParams) (H : Finset (Fin p.n))
   have hh : IsKWiseIndependentHash p.hashIndep h :=
     isKWiseIndependentHash_trinomialPolyHash (le_two_pow_trinomialDeg p.n p.numBucketsLog)
       (le_trinomialDeg p.n p.numBucketsLog)
-  have hsub :
-      (Finset.univ.filter fun hs => ∃ j : Fin p.numBuckets,
-        p.heavyCap < #(H.filter fun i => h hs i = j)) ⊆
-      Finset.univ.filter fun hs => ∃ j : Fin p.numBuckets,
-        p.heavyCap ≤ #(H.filter fun i => h hs i = j) := by
-    intro hs hhs
-    obtain ⟨j, hj⟩ := (Finset.mem_filter.mp hhs).2
-    exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, j, hj.le⟩
   have hunion :
       (dens {hs | ∃ j : Fin p.numBuckets, p.heavyCap < #(H.filter fun i => h hs i = j)} : ℝ) ≤
         (p.numBuckets : ℝ) * ((#H : ℝ) / (p.numBuckets : ℝ)) ^ p.heavyCap :=
-    (by exact_mod_cast dens_le_dens hsub : _ ≤ _).trans
+    (NNRat.cast_le.mpr (dens_le_dens fun _ hhs => by
+      obtain ⟨h1, j, hj⟩ := Finset.mem_filter.mp hhs
+      exact Finset.mem_filter.mpr ⟨h1, j, hj.le⟩)).trans
       (dens_kWise_heavyBucket_le hh H p.heavyCap_le_hashIndep)
-  have hr_pos : (0 : ℝ) < (p.numBuckets : ℝ) := by positivity
-  have hQ_pos : (0 : ℝ) < (p.bucketFactor : ℝ) := by positivity
   have hH_div : (#H : ℝ) / (p.numBuckets : ℝ) ≤ 1 / (p.bucketFactor : ℝ) := by
-    rw [div_le_div_iff₀ hr_pos hQ_pos, one_mul]
+    rw [div_le_div_iff₀ (by positivity) (by positivity), one_mul]
     exact_mod_cast (Nat.mul_le_mul_right _ hH_lt.le).trans p.heavyCutoff_mul_le_numBuckets
   have hexp_le : p.logScale + p.sqrtLog + p.logScale ≤ p.sqrtLog * p.heavyCap := by
-    have hsq := p.logScale_lt_sq_sqrtLog
+    have := p.logScale_lt_sq_sqrtLog
     dsimp only [IMZParams.heavyCap]
     nlinarith [p.three_le_sqrtLog]
   have hpow_bound : p.numBuckets * (8 * (p.invEps + 1)) ≤ p.bucketFactor ^ p.heavyCap := by
-    have h8 : 8 * (p.invEps + 1) ≤ 2 ^ p.logScale := by
-      have := p.lt_two_pow_logScale
-      omega
+    have h8 : 8 * (p.invEps + 1) ≤ 2 ^ p.logScale := by have := p.lt_two_pow_logScale; omega
     calc p.numBuckets * (8 * (p.invEps + 1))
-        ≤ 2 ^ (p.logScale + p.sqrtLog) * 2 ^ p.logScale :=
-          Nat.mul_le_mul p.numBuckets_le_two_pow h8
+        ≤ 2 ^ (p.logScale + p.sqrtLog) * 2 ^ p.logScale := Nat.mul_le_mul p.numBuckets_le_two_pow h8
       _ = 2 ^ (p.logScale + p.sqrtLog + p.logScale) := (pow_add 2 _ _).symm
       _ ≤ 2 ^ (p.sqrtLog * p.heavyCap) := Nat.pow_le_pow_right two_pos hexp_le
-      _ = p.bucketFactor ^ p.heavyCap := by
-          dsimp only [IMZParams.bucketFactor]
-          rw [pow_mul]
-  calc _ ≤ (p.numBuckets : ℝ) * ((1 / (p.bucketFactor : ℝ)) ^ p.heavyCap) :=
-          hunion.trans (by gcongr)
-    _ = (p.numBuckets : ℝ) / (p.bucketFactor : ℝ) ^ p.heavyCap := by
-        rw [one_div, inv_pow, div_eq_mul_inv]
+      _ = p.bucketFactor ^ p.heavyCap := by dsimp only [IMZParams.bucketFactor]; rw [pow_mul]
+  calc _ ≤ (p.numBuckets : ℝ) * (1 / (p.bucketFactor : ℝ)) ^ p.heavyCap := hunion.trans (by gcongr)
+    _ = (p.numBuckets : ℝ) / (p.bucketFactor : ℝ) ^ p.heavyCap := by simp [div_eq_mul_inv]
     _ ≤ 1 / (8 * (p.invEps + 1 : ℝ)) := by
-        rw [div_le_div_iff₀ (pow_pos hQ_pos _) (by positivity), one_mul]
+        rw [div_le_div_iff₀ (by positivity) (by positivity), one_mul]
         exact_mod_cast hpow_bound
 
 /-- Failure probability of the light-node bucket bound under a `k_hash`-wise independent hash. -/
@@ -824,60 +732,37 @@ private theorem dens_badLight_le (p : IMZParams) (H : Finset (Fin p.n)) (deg : F
           trinomialPolyHash p.hashTrinStep p.hashIndep p.n p.numBucketsLog hs i = j,
           deg i} : ℝ) ≤
       1 / (8 * (p.invEps + 1 : ℝ)) := by
-  rcases Nat.eq_zero_or_pos W with rfl | hW_pos
-  · have hemp :
-        (Finset.univ.filter fun hs : Fin p.hashIndep → Fin (2 ^ p.hashTrinDeg) =>
-          ∃ j : Fin p.numBuckets, lightCap < ∑ i ∈ (Finset.univ \ H) with
-            trinomialPolyHash p.hashTrinStep p.hashIndep p.n p.numBucketsLog hs i = j,
-            deg i) = ∅ := by
-      refine Finset.filter_eq_empty_iff.mpr fun hs _ ⟨j, hj⟩ => ?_
-      have h0 : ∑ i ∈ (Finset.univ \ H) with
-          trinomialPolyHash p.hashTrinStep p.hashIndep p.n p.numBucketsLog hs i = j, deg i = 0 :=
-        Finset.sum_eq_zero fun i hi =>
-          Nat.le_zero.mp (hw i (Finset.mem_filter.mp hi).1)
-      omega
-    rw [hemp, dens_empty, NNRat.cast_zero]
-    positivity
   let h := trinomialPolyHash p.hashTrinStep p.hashIndep p.n p.numBucketsLog
-  have hk_eq : p.hashIndep = 2 * p.hashMoment := by
-    dsimp only [IMZParams.hashIndep, IMZParams.hashMoment]
-    ring
-  have hh0 : IsKWiseIndependentHash p.hashIndep h :=
-    isKWiseIndependentHash_trinomialPolyHash (le_two_pow_trinomialDeg p.n p.numBucketsLog)
-      (le_trinomialDeg p.n p.numBucketsLog)
-  have hh : IsKWiseIndependentHash (2 * p.hashMoment) h := hk_eq ▸ hh0
   set Lvars := (Finset.univ : Finset (Fin p.n)) \ H
+  rcases Nat.eq_zero_or_pos W with rfl | hW_pos
+  · rw [show (Finset.univ.filter fun hs =>
+        ∃ j : Fin p.numBuckets, lightCap < ∑ i ∈ Lvars with h hs i = j, deg i) = ∅ from
+        Finset.filter_eq_empty_iff.mpr fun hs _ ⟨j, hj⟩ => by
+          have : ∑ i ∈ Lvars with h hs i = j, deg i = 0 :=
+            Finset.sum_eq_zero fun i hi => Nat.le_zero.mp (hw i (Finset.mem_filter.mp hi).1)
+          omega,
+      dens_empty, NNRat.cast_zero]
+    positivity
+  have hh : IsKWiseIndependentHash (2 * p.hashMoment) h :=
+    (show p.hashIndep = 2 * p.hashMoment by ring) ▸
+      isKWiseIndependentHash_trinomialPolyHash (le_two_pow_trinomialDeg p.n p.numBucketsLog)
+        (le_trinomialDeg p.n p.numBucketsLog)
   have hmean : (∑ i ∈ Lvars, (deg i : ℝ)) / ((W : ℝ) * (p.numBuckets : ℝ)) ≤ 2 := by
     rw [div_le_iff₀ (by positivity)]
     have hr_ge : p.heavyCutoff ≤ p.numBuckets :=
-      (Nat.le_mul_of_pos_right _ (Nat.two_pow_pos _)).trans p.heavyCutoff_mul_le_numBuckets
-    have hnat : ∑ i ∈ Lvars, deg i ≤ 2 * (W * p.numBuckets) :=
-      hsum_le.trans (by
-        calc 2 * p.heavyCutoff * W ≤ 2 * p.numBuckets * W :=
-              Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ hr_ge)
-          _ = 2 * (W * p.numBuckets) := by ring)
-    exact_mod_cast hnat
-  have hm_ge : 2 ≤ p.hashMoment := by
-    have := p.eight_le_logScale
-    dsimp only [IMZParams.hashMoment]
-    omega
+      (Nat.le_mul_of_pos_right _ (by positivity)).trans p.heavyCutoff_mul_le_numBuckets
+    exact_mod_cast hsum_le.trans (by nlinarith)
   have hcap : (W : ℝ) * ((2 : ℝ) + 4 * (p.hashMoment : ℝ)) ≤ (lightCap : ℝ) := by
-    have hnat : W * (2 + 4 * p.hashMoment) ≤ lightCap := by
-      simpa only [IMZParams.hashMoment, show 2 + 4 * (3 * p.logScale) = 12 * p.logScale + 2 by ring]
-        using hW_cap
-    exact_mod_cast hnat
-  have hsub :
-      (Finset.univ.filter fun hs => ∃ j : Fin p.numBuckets,
-        lightCap < ∑ i ∈ Lvars with h hs i = j, deg i) ⊆
-      Finset.univ.filter fun hs => ∃ j : Fin p.numBuckets,
-        lightCap ≤ ∑ i ∈ Lvars with h hs i = j, deg i := by
-    intro hs hhs
-    obtain ⟨j, hj⟩ := (Finset.mem_filter.mp hhs).2
-    exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, j, hj.le⟩
-  have hunion := ((NNRat.cast_le (K := ℝ)).mpr (dens_le_dens hsub)).trans
+    exact_mod_cast (show W * (2 + 4 * p.hashMoment) ≤ lightCap by
+      simpa only [show 2 + 4 * p.hashMoment = 12 * p.logScale + 2 by ring] using hW_cap)
+  have hm_ge : (2 : ℕ) ≤ p.hashMoment := by
+    have := p.eight_le_logScale
+    linarith
+  refine ((NNRat.cast_le.mpr (dens_le_dens fun _ hhs => by
+      obtain ⟨h1, j, hj⟩ := Finset.mem_filter.mp hhs
+      exact Finset.mem_filter.mpr ⟨h1, j, hj.le⟩)).trans
     (dens_kWise_weightedBucket_le hW_pos hh Lvars deg hw hmean
-      (by exact_mod_cast hm_ge) le_rfl hcap)
-  refine hunion.trans ?_
+      (by exact_mod_cast hm_ge) le_rfl hcap)).trans ?_
   rw [one_div, inv_pow, ← mul_assoc, ← div_eq_mul_inv,
     div_le_div_iff₀ (by positivity) (by positivity), one_mul]
   have h8 : 8 * (p.invEps + 1) ≤ 2 ^ p.logScale := by
@@ -887,13 +772,12 @@ private theorem dens_badLight_le (p : IMZParams) (H : Finset (Fin p.n)) (deg : F
     have := p.two_mul_sqrtLog_le_logScale
     have := p.eight_le_logScale
     omega
-  have hnat : p.numBuckets * 2 * (8 * (p.invEps + 1)) ≤ 2 ^ p.hashMoment :=
-    calc p.numBuckets * 2 * (8 * (p.invEps + 1))
+  exact_mod_cast
+    (calc p.numBuckets * 2 * (8 * (p.invEps + 1))
         ≤ (2 ^ (p.logScale + p.sqrtLog) * 2 ^ 1) * 2 ^ p.logScale :=
           Nat.mul_le_mul (Nat.mul_le_mul_right 2 p.numBuckets_le_two_pow) h8
       _ = 2 ^ (p.logScale + p.sqrtLog + 1 + p.logScale) := by rw [← pow_add, ← pow_add]
-      _ ≤ 2 ^ (3 * p.logScale) := Nat.pow_le_pow_right two_pos hexp
-  exact_mod_cast hnat
+      _ ≤ 2 ^ (3 * p.logScale) := Nat.pow_le_pow_right two_pos hexp)
 
 /-- Combined good-hash bound: a random `trinomialPolyHash` fails `GoodHash p H deg lightCap` with
 density at most `1 / (4 * (p.invEps + 1))`. -/
@@ -917,23 +801,18 @@ private theorem dens_not_goodHash_le (p : IMZParams) (H : Finset (Fin p.n)) (deg
     intro hs hhs
     have hnot := (Finset.mem_filter.mp hhs).2
     simp only [GoodHash, not_and_or, not_forall, not_le] at hnot
-    rcases hnot with h1 | h2
-    · exact Finset.mem_union_left _ (Finset.mem_filter.mpr ⟨Finset.mem_univ _, h1⟩)
-    · exact Finset.mem_union_right _ (Finset.mem_filter.mpr ⟨Finset.mem_univ _, h2⟩)
-  have hreal :
-      (dens {hs | ¬ GoodHash p H deg lightCap (h hs)} : ℝ) ≤
-        (dens {hs | ∃ j : Fin p.numBuckets, p.heavyCap < #(H.filter fun i => h hs i = j)} : ℝ) +
+    exact hnot.elim (fun h1 => mem_union_left _ (mem_filter.mpr ⟨mem_univ _, h1⟩))
+      (fun h2 => mem_union_right _ (mem_filter.mpr ⟨mem_univ _, h2⟩))
+  calc (dens {hs | ¬ GoodHash p H deg lightCap (h hs)} : ℝ)
+      ≤ (dens {hs | ∃ j : Fin p.numBuckets, p.heavyCap < #(H.filter fun i => h hs i = j)} : ℝ) +
         (dens {hs | ∃ j : Fin p.numBuckets,
           lightCap < ∑ i ∈ (Finset.univ \ H) with h hs i = j, deg i} : ℝ) := by
-    simpa only [NNRat.cast_add] using
-      (NNRat.cast_le (K := ℝ)).mpr ((dens_le_dens hsub).trans (dens_union_le _ _))
-  have h1 := dens_badHeavy_le p H hH_lt
-  have h2 := dens_badLight_le p H deg W lightCap hw hsum_le hW_cap
-  have hsum_eq : (1 : ℝ) / (8 * (p.invEps + 1 : ℝ)) + 1 / (8 * (p.invEps + 1 : ℝ)) =
-      1 / (4 * (p.invEps + 1 : ℝ)) := by
-    field_simp
-    ring
-  linarith
+        simpa only [NNRat.cast_add] using
+          (NNRat.cast_le (K := ℝ)).mpr ((dens_le_dens hsub).trans (dens_union_le _ _))
+    _ ≤ 1 / (8 * (p.invEps + 1 : ℝ)) + 1 / (8 * (p.invEps + 1 : ℝ)) :=
+        add_le_add (dens_badHeavy_le p H hH_lt)
+          (dens_badLight_le p H deg W lightCap hw hsum_le hW_cap)
+    _ = 1 / (4 * (p.invEps + 1 : ℝ)) := by field_simp; ring
 
 /-- Generic bucket-hybrid output for a bucket map `h : Fin n → Fin r` and per-bucket bit map
 `bucketEval : Fin r → BitString extOutLen → Fin n → Bool`: buckets `< t` use fresh uniform strings
@@ -967,19 +846,20 @@ private theorem trevisanBucketHybridPMF_zero {n r extOutLen : ℕ}
           eval fun i =>
             bucketEval (h i) (trevisanExtractor rsTrinStep sourceLen extOutLen X (Y (h i))) i := by
   rw [trevisanBucketHybridPMF]
-  conv_lhs => rw [← PMF.uniformOfFintype_prod]
-  conv_rhs => rw [← PMF.uniformOfFintype_prod]
+  have heq :
+      (PMF.uniformOfFintype (BitString sourceLen ×
+        (Fin r → BitString (trevisanSeedLength rsTrinStep)) ×
+        (Fin r → BitString extOutLen))).map
+        (fun ⟨X, Y, U⟩ => eval (trevisanBucketHybridOutput h bucketEval 0 X Y U)) =
+      (PMF.uniformOfFintype ((Fin r → BitString extOutLen) ×
+        (BitString sourceLen × (Fin r → BitString (trevisanSeedLength rsTrinStep))))).map
+        (fun ⟨U, X, Y⟩ => eval (trevisanBucketHybridOutput h bucketEval 0 X Y U)) := by
+    relabel_uniform ((Equiv.prodAssoc _ _ _).symm.trans (Equiv.prodComm _ _))
+  rw [heq, ← PMF.uniformOfFintype_prod]
   simp only [pmf_norm]
-  refine congrArg _ (funext fun X => ?_)
-  conv_lhs => rw [← PMF.uniformOfFintype_prod]
-  simp only [pmf_norm]
-  refine congrArg _ (funext fun Y => ?_)
-  have hconst : (fun U => eval (trevisanBucketHybridOutput h bucketEval 0 X Y U)) =
-      fun _ => eval fun i =>
-        bucketEval (h i) (trevisanExtractor rsTrinStep sourceLen extOutLen X (Y (h i))) i :=
-    funext fun _ => congrArg eval (funext fun i => by simp [trevisanBucketHybridOutput])
-  rw [hconst]
-  exact PMF.map_const _ _
+  drop_uniform with U
+  exact congrArg (PMF.map · _) (funext fun ⟨X, Y⟩ => congrArg eval (funext fun i => by
+    simp [trevisanBucketHybridOutput]))
 
 private theorem trevisanBucketHybridPMF_top {n r extOutLen : ℕ}
     (rsTrinStep sourceLen : ℕ) (eval : BitString n → Bool) (h : Fin n → Fin r)
@@ -993,11 +873,8 @@ private theorem trevisanBucketHybridPMF_top {n r extOutLen : ℕ}
   rw [← PMF.uniformOfFintype_prod]
   simp only [pmf_norm]
   drop_uniform with Y
-  congr 1
-  funext U
-  congr 1
-  funext i
-  simp [trevisanBucketHybridOutput, (h i).isLt]
+  exact congrArg (PMF.map · _) (funext fun U => congrArg eval (funext fun i => by
+    simp [trevisanBucketHybridOutput, (h i).isLt]))
 
 private theorem logb_two_le_of_le_two_pow {a k : ℕ} (ha : 0 < a) (hle : a ≤ 2 ^ k) :
     Real.logb 2 (a : ℝ) ≤ (k : ℝ) := by
@@ -1046,41 +923,30 @@ private theorem dist_trevisan_leak_le
         (PMF.uniformOfFintype (BitString (trevisanSeedLength rsTrinStep))).map fun yj =>
           evalWith (leakFn X) (trevisanExtractor rsTrinStep sourceLen extOutLen X yj)) =
       μ.bind pK := by
-    have h1 : μ.bind pK = (μ.bind fun σ => (PMF.conditionalSnd J σ).map (σ, ·)).bind
-        fun ⟨σ, X⟩ => (PMF.uniformOfFintype (BitString (trevisanSeedLength rsTrinStep))).map
-          fun yj => evalWith σ (trevisanExtractor rsTrinStep sourceLen extOutLen X yj) := by
-      simp only [pK, pmf_norm]
-    rw [h1, PMF.bind_conditionalSnd J]
-    simp only [J, pmf_norm]
-  have hR_eq :
-      ((PMF.uniformOfFintype (BitString sourceLen)).bind fun X =>
+    trans (J.bind fun ⟨σ, X⟩ =>
+      (PMF.uniformOfFintype (BitString (trevisanSeedLength rsTrinStep))).map fun yj =>
+        evalWith σ (trevisanExtractor rsTrinStep sourceLen extOutLen X yj))
+    · simp only [J, pmf_norm]
+    · rw [← PMF.bind_conditionalSnd J]
+      simp only [μ, pK, pmf_norm]
+  rw [hL_eq, show ((PMF.uniformOfFintype (BitString sourceLen)).bind fun X =>
         (PMF.uniformOfFintype (BitString extOutLen)).map fun uj => evalWith (leakFn X) uj) =
-      μ.bind qK := by
-    simp only [μ, J, qK, pmf_norm]
-  rw [hL_eq, hR_eq]
+      μ.bind qK by simp only [μ, J, qK, pmf_norm]]
   set G : Set Summary := {σ | ε_ext / (Fintype.card Summary : ℝ) ≤ (μ σ).toReal}
-  have hbad : (μ.toOuterMeasure Gᶜ).toReal ≤ ε_ext := by
-    simpa only [G, Set.compl_ofPred, not_le] using PMF.toOuterMeasure_badLeak_le μ hε_pos.le
-  have hgood_σ : ∀ σ ∈ G, σ ∈ μ.support → dist (pK σ) (qK σ) ≤ ε_ext := by
-    intro σ hσG _
-    have hchain := PMF.minEntropy_map_conditionalSnd_ge_of_apply_ge J id hε_pos
-      (k := (sourceLen : ℝ)) (by
-        have hJ2 : (J.map Prod.snd).map id = PMF.uniformOfFintype (BitString sourceLen) := by
-          simp only [J, pmf_norm, id_eq]
-          exact PMF.map_id _
-        rw [hJ2, PMF.minEntropy_uniformOfFintype]
-        simp [Real.logb_pow, Real.logb_self_eq_one])
-      hσG
-    rw [PMF.map_id] at hchain
-    have h1 := logb_two_le_of_le_two_pow Fintype.card_pos hcard_S
-    have h2 : Real.logb 2 ε_ext⁻¹ ≤ (Nat.log 2 extInvEps + 1 : ℝ) := by
-      simpa only [ε_ext, one_div, inv_inv, Nat.cast_succ] using
-        logb_two_le_of_le_two_pow hInvEps (Nat.lt_pow_succ_log_self one_lt_two extInvEps).le
-    have hmin_ge : (minEntReq : ℝ) ≤ PMF.minEntropy (PMF.conditionalSnd J σ) := by
-      cast_linarith [hSrc, hchain, h1, h2]
-    exact (PMF.dist_map_le _ _ (evalWith σ)).trans (hext _ hmin_ge)
-  exact (PMF.dist_bind_le_of_compl_le μ pK qK G hε_pos.le hbad hgood_σ).trans_eq
-    (by dsimp only [ε_ext]; ring)
+  refine (PMF.dist_bind_le_of_compl_le μ pK qK G hε_pos.le
+    (by simpa only [G, Set.compl_ofPred, not_le] using PMF.toOuterMeasure_badLeak_le μ hε_pos.le)
+    fun σ hσG _ => ?_).trans_eq (by dsimp only [ε_ext]; ring)
+  have hchain := PMF.minEntropy_map_conditionalSnd_ge_of_apply_ge J id hε_pos (k := (sourceLen : ℝ))
+    (by
+      rw [show (J.map Prod.snd).map id = PMF.uniformOfFintype (BitString sourceLen) by
+        simp only [J, pmf_norm, id_eq]; exact PMF.map_id _, PMF.minEntropy_uniformOfFintype]
+      simp [Real.logb_pow, Real.logb_self_eq_one]) hσG
+  rw [PMF.map_id] at hchain
+  have h1 := logb_two_le_of_le_two_pow Fintype.card_pos hcard_S
+  have h2 : Real.logb 2 ε_ext⁻¹ ≤ (Nat.log 2 extInvEps + 1 : ℝ) := by
+    simpa only [ε_ext, one_div, inv_inv, Nat.cast_succ] using
+      logb_two_le_of_le_two_pow hInvEps (Nat.lt_pow_succ_log_self one_lt_two extInvEps).le
+  exact (PMF.dist_map_le _ _ (evalWith σ)).trans (hext _ (by cast_linarith [hSrc, hchain, h1, h2]))
 
 /-- Single-bucket IMZ12 hybrid step `t → t + 1`: replacing bucket `j = ⟨t, ht⟩`'s
 `trevisanExtractor` output with fresh uniform bits shifts `trevisanBucketHybridPMF` by at most
@@ -1130,25 +996,20 @@ private theorem dist_trevisanBucketHybridPMF_succ_le
   let leakFn (env : Env) (X : BitString sourceLen) : Summary := leak (outBits env X)
   let evalWith (σ : Summary) (vec_j : BitString extOutLen) : Bool :=
     evalFrom σ (B_j.restrict (bucketEval j vec_j))
-  have hleak_eq (k : ℕ) (hk : k = t ∨ k = t + 1) (env : Env) (X : BitString sourceLen)
-      (yj : BitString extSeedLen) (uj : BitString extOutLen) :
-      leak (trevisanBucketHybridOutput h bucketEval k X (eY.symm (yj, env.1))
-          (eU.symm (uj, env.2))) = leakFn env X := by
-    refine hleak_out _ _ fun i hiB => ?_
-    have hne : h i ≠ j := by simpa [B_j] using hiB
-    have hlt_iff : (h i).val < k ↔ (h i).val < t := by
-      have hval_ne : (h i).val ≠ t := fun hv => hne (Fin.ext hv)
-      rcases hk with rfl | rfl <;> omega
-    simp [trevisanBucketHybridOutput, outBits, hne, hlt_iff, eY, eU, Equiv.piSplitAt]
   have hhyb (k : ℕ) (hk : k = t ∨ k = t + 1) (env : Env) (X : BitString sourceLen)
       (yj : BitString extSeedLen) (uj : BitString extOutLen) :
       eval (trevisanBucketHybridOutput h bucketEval k X (eY.symm (yj, env.1))
           (eU.symm (uj, env.2))) =
         evalWith (leakFn env X)
           (if k = t then trevisanExtractor rsTrinStep sourceLen extOutLen X yj else uj) := by
-    rw [heval_from, hleak_eq k hk env X yj uj]
-    congr 1
-    funext ⟨i, hi⟩
+    rw [heval_from, show leak (trevisanBucketHybridOutput h bucketEval k X (eY.symm (yj, env.1))
+        (eU.symm (uj, env.2))) = leakFn env X from hleak_out _ _ fun i hiB => by
+      have hne : h i ≠ j := by simpa [B_j] using hiB
+      have hlt_iff : (h i).val < k ↔ (h i).val < t := by
+        have : (h i).val ≠ t := fun hv => hne (Fin.ext hv)
+        rcases hk with rfl | rfl <;> omega
+      simp [trevisanBucketHybridOutput, outBits, hne, hlt_iff, eY, eU, Equiv.piSplitAt]]
+    refine congrArg _ (funext fun ⟨i, hi⟩ => ?_)
     have heq : h i = j := (Finset.mem_filter.mp hi).2
     rcases hk with rfl | rfl <;>
       simp [Finset.restrict, trevisanBucketHybridOutput, heq, j, eY, eU, Equiv.piSplitAt]
@@ -1163,11 +1024,12 @@ private theorem dist_trevisanBucketHybridPMF_succ_le
     rw [trevisanBucketHybridPMF]
     relabel_uniform eAll.symm
   rw [hdecomp t, hdecomp (t + 1)]
-  have hconst (p : PMF (BitString extOutLen)) (b : Bool) : p.map (fun _ => b) = PMF.pure b :=
-    PMF.bind_const p (PMF.pure b)
-  have hbp (p : PMF (BitString extSeedLen)) (g : BitString extSeedLen → Bool) :
-      p.bind (fun x => PMF.pure (g x)) = p.map g := rfl
   simp_rw [hhyb t (Or.inl rfl), hhyb (t + 1) (Or.inr rfl)]
+  have hconst (c : Bool) : (PMF.uniformOfFintype (BitString extOutLen)).map (fun _ => c) = _ :=
+    PMF.map_const _ c
+  have hbp (g : BitString extSeedLen → Bool) :
+      (PMF.uniformOfFintype (BitString extSeedLen)).bind (fun x => PMF.pure (g x)) =
+        (PMF.uniformOfFintype (BitString extSeedLen)).map g := rfl
   simp only [↓reduceIte, Nat.add_one_ne_self, hconst, hbp, PMF.bind_const]
   exact (PMF.dist_bind_le_of_compl_le (PMF.uniformOfFintype Env) _ _ Set.univ (δ := 0)
     (by positivity) (by simp) fun env _ _ =>
@@ -1194,21 +1056,19 @@ private theorem imzHybridPMF_final_eq_uniform (p : IMZParams) (f : BitString p.n
     Finset.univ.filter fun i => h i = j ∧ (i ∈ H ∨ 0 < deg i)
   have hQ_card (j : Fin p.numBuckets) : #(Q j) ≤ p.bucketIndep := by
     let L_j := ((Finset.univ : Finset (Fin p.n)) \ H).filter fun i => h i = j ∧ 0 < deg i
-    have hsub : Q j ⊆ (H.filter fun i => h i = j) ∪ L_j := fun i hi => by
-      obtain ⟨hij, hact⟩ := (Finset.mem_filter.mp hi).2
-      by_cases hH : i ∈ H
-      · exact Finset.mem_union_left _ (Finset.mem_filter.mpr ⟨hH, hij⟩)
-      · exact Finset.mem_union_right _ (Finset.mem_filter.mpr
-          ⟨Finset.mem_sdiff.mpr ⟨Finset.mem_univ _, hH⟩, hij, hact.resolve_left hH⟩)
     have hL_card : #L_j ≤ lightCap :=
-      calc #L_j = ∑ _i ∈ L_j, 1 := by simp
-        _ ≤ ∑ i ∈ L_j, deg i := Finset.sum_le_sum fun i hi => (Finset.mem_filter.mp hi).2.2
-        _ ≤ ∑ i ∈ (Finset.univ \ H) with h i = j, deg i :=
-            Finset.sum_le_sum_of_subset fun i hi =>
-              Finset.mem_filter.mpr ⟨(Finset.mem_filter.mp hi).1, (Finset.mem_filter.mp hi).2.1⟩
-        _ ≤ lightCap := hgood.2 j
-    calc #(Q j) ≤ #(H.filter fun i => h i = j) + #L_j :=
-          (Finset.card_le_card hsub).trans (Finset.card_union_le _ _)
+      ((Finset.card_eq_sum_ones L_j).trans_le (Finset.sum_le_sum fun i hi =>
+        (Finset.mem_filter.mp hi).2.2)).trans
+        ((Finset.sum_le_sum_of_subset fun _ hi =>
+          Finset.mem_filter.mpr ⟨(Finset.mem_filter.mp hi).1, (Finset.mem_filter.mp hi).2.1⟩).trans
+          (hgood.2 j))
+    calc #(Q j) ≤ #((H.filter fun i => h i = j) ∪ L_j) := Finset.card_le_card fun i hi => by
+            obtain ⟨hij, hact⟩ := (Finset.mem_filter.mp hi).2
+            by_cases hH : i ∈ H
+            · exact Finset.mem_union_left _ (Finset.mem_filter.mpr ⟨hH, hij⟩)
+            · exact Finset.mem_union_right _ (Finset.mem_filter.mpr
+                ⟨Finset.mem_sdiff.mpr ⟨Finset.mem_univ _, hH⟩, hij, hact.resolve_left hH⟩)
+      _ ≤ #(H.filter fun i => h i = j) + #L_j := Finset.card_union_le _ _
       _ ≤ p.heavyCap + p.lightNodeCap := Nat.add_le_add (hgood.1 j) (hL_card.trans hlightCap_le)
       _ = p.bucketIndep := add_comm _ _
   ext b
@@ -1220,30 +1080,22 @@ private theorem imzHybridPMF_final_eq_uniform (p : IMZParams) (f : BitString p.n
   let mix (k : ℕ) (U : Fin p.numBuckets → BitString p.extOutLen) (x : BitString p.n) :
       BitString p.n :=
     fun i => if (h i).val < k then x i else imzBucketHash p (U (h i)) i
+  let F (k : ℕ) (U : Fin p.numBuckets → BitString p.extOutLen) (x : BitString p.n) : ℝ :=
+    if f (mix k U x) = b then 1 else 0
   have hstep_k (k : ℕ) (hk : k < p.numBuckets) :
-      (𝔼 U : Fin p.numBuckets → BitString p.extOutLen, 𝔼 x : BitString p.n,
-        if f (mix k U x) = b then (1 : ℝ) else 0) =
-      (𝔼 U : Fin p.numBuckets → BitString p.extOutLen, 𝔼 x : BitString p.n,
-        if f (mix (k + 1) U x) = b then (1 : ℝ) else 0) := by
+      (𝔼 U, 𝔼 x, F k U x) = 𝔼 U, 𝔼 x, F (k + 1) U x := by
     set j : Fin p.numBuckets := ⟨k, hk⟩
     let eU := Equiv.piSplitAt j (fun _ : Fin p.numBuckets => BitString p.extOutLen)
     let eX := Equiv.piEquivPiSubtypeProd (fun i : Fin p.n => i ∈ Q j) (fun _ => Bool)
     have hsplit (m : ℕ) :
-        (𝔼 U : Fin p.numBuckets → BitString p.extOutLen, 𝔼 x : BitString p.n,
-          if f (mix m U x) = b then (1 : ℝ) else 0) =
-        𝔼 ur, 𝔼 xr, 𝔼 uj, 𝔼 xq,
-          if f (mix m (eU.symm (uj, ur)) (eX.symm (xq, xr))) = b then (1 : ℝ) else 0 := by
-      rw [Fintype.expect_equiv eU _ (fun q => 𝔼 x, if f (mix m (eU.symm q) x) = b then (1 : ℝ)
-        else 0) (fun _ => by simp), Fintype.expect_prod_type, Finset.expect_comm]
+        (𝔼 U, 𝔼 x, F m U x) =
+          𝔼 ur, 𝔼 xr, 𝔼 uj, 𝔼 xq, F m (eU.symm (uj, ur)) (eX.symm (xq, xr)) := by
+      rw [Fintype.expect_equiv eU _ (fun q => 𝔼 x, F m (eU.symm q) x) (fun _ => by simp),
+        Fintype.expect_prod_type, Finset.expect_comm]
       refine Finset.expect_congr rfl fun ur _ => ?_
-      have hinner (uj : BitString p.extOutLen) :
-          (𝔼 x : BitString p.n, if f (mix m (eU.symm (uj, ur)) x) = b then (1 : ℝ) else 0) =
-            𝔼 xq, 𝔼 xr,
-              if f (mix m (eU.symm (uj, ur)) (eX.symm (xq, xr))) = b then (1 : ℝ) else 0 :=
-        (Fintype.expect_equiv eX _ (fun q =>
-          if f (mix m (eU.symm (uj, ur)) (eX.symm q)) = b then (1 : ℝ) else 0)
-          (fun _ => by simp)).trans (Fintype.expect_prod_type _)
-      simp_rw [hinner]
+      simp_rw [fun uj => (Fintype.expect_equiv eX (fun x => F m (eU.symm (uj, ur)) x)
+        (fun q => F m (eU.symm (uj, ur)) (eX.symm q)) (fun _ => by simp)).trans
+        (Fintype.expect_prod_type _)]
       rw [Finset.expect_congr rfl fun _ _ => Finset.expect_comm _ _ _, Finset.expect_comm]
     rw [hsplit k, hsplit (k + 1)]
     refine Finset.expect_congr rfl fun ur _ => Finset.expect_congr rfl fun xr _ => ?_
@@ -1252,7 +1104,7 @@ private theorem imzHybridPMF_final_eq_uniform (p : IMZParams) (f : BitString p.n
         else if (h i).val < k then xr ⟨i, hiQ⟩
         else if hne : h i ≠ j then imzBucketHash p (ur ⟨h i, hne⟩) i else false) = b then 1 else 0
     have hpt (m : ℕ) (hm : m = k ∨ m = k + 1) (uj : BitString p.extOutLen) (xq : Q j → Bool) :
-        (if f (mix m (eU.symm (uj, ur)) (eX.symm (xq, xr))) = b then (1 : ℝ) else 0) =
+        F m (eU.symm (uj, ur)) (eX.symm (xq, xr)) =
           evalQ (if m = k then (Q j).restrict (imzBucketHash p uj) else xq) := by
       refine congrArg (fun c => if c = b then (1 : ℝ) else 0) (hdep _ _ fun i hact => ?_)
       by_cases hij : h i = j
@@ -1267,24 +1119,16 @@ private theorem imzHybridPMF_final_eq_uniform (p : IMZParams) (f : BitString p.n
       Nat.add_one_ne_self, Fintype.expect_const]
     exact (isKWiseIndependentHash_imzBucketHash p).expect_restrict (hQ_card j) evalQ
   have hchain : ∀ k ≤ p.numBuckets,
-      (𝔼 U : Fin p.numBuckets → BitString p.extOutLen, 𝔼 x : BitString p.n,
-        if f (mix 0 U x) = b then (1 : ℝ) else 0) =
-      (𝔼 U : Fin p.numBuckets → BitString p.extOutLen, 𝔼 x : BitString p.n,
-        if f (mix k U x) = b then (1 : ℝ) else 0) := by
-    intro k hk
+      (𝔼 U : Fin p.numBuckets → BitString p.extOutLen,
+        if f (fun i => imzBucketHash p (U (h i)) i) = b then (1 : ℝ) else 0) =
+        𝔼 U, 𝔼 x, F k U x := fun k hk => by
     induction k with
-    | zero => rfl
+    | zero => exact Finset.expect_congr rfl fun U _ => by simp [F, mix]
     | succ k ih => exact (ih (by omega)).trans (hstep_k k (by omega))
-  calc (𝔼 U : Fin p.numBuckets → BitString p.extOutLen,
-          if f (fun i => imzBucketHash p (U (h i)) i) = b then (1 : ℝ) else 0)
-      = 𝔼 U, 𝔼 x : BitString p.n, if f (mix 0 U x) = b then (1 : ℝ) else 0 :=
-        Finset.expect_congr rfl fun U _ => by simp [mix]
-    _ = 𝔼 U, 𝔼 x : BitString p.n, if f (mix p.numBuckets U x) = b then (1 : ℝ) else 0 :=
-        hchain p.numBuckets le_rfl
-    _ = 𝔼 x : BitString p.n, if f x = b then (1 : ℝ) else 0 := by
-        have hpt (U : Fin p.numBuckets → BitString p.extOutLen) (x : BitString p.n) :
-            mix p.numBuckets U x = x := funext fun i => by simp [mix, (h i).isLt]
-        simp_rw [hpt, Fintype.expect_const]
+  refine (hchain p.numBuckets le_rfl).trans ?_
+  simp_rw [show ∀ U x, F p.numBuckets U x = if f x = b then 1 else 0 from
+    fun U x => congrArg (fun z => if f z = b then (1 : ℝ) else 0)
+      (funext fun i => by simp [mix, (h i).isLt]), Fintype.expect_const]
 
 /-- **Generic IMZ12 bucket-summary fooling theorem:** for any `p : IMZParams` and any Boolean
 function `f : BitString p.n → Bool` admitting a heavy-variable set `H` (`#H < p.heavyCutoff`),
@@ -1321,8 +1165,7 @@ private theorem imzPRG_fools_of_bucketSummary (p : IMZParams) (f : BitString p.n
   have hdens_eq {m : ℕ} (g : BitString m → Bool) :
       ((Finset.univ.filter fun s : BitString m => g s = true).card : ℝ) / (2 ^ m : ℝ) =
         (((PMF.uniformOfFintype (BitString m)).map g) true).toReal := by
-    rw [Cslib.Probability.PMF.toReal_uniformOfFintype_map_apply_true, dens, NNRat.cast_div,
-      NNRat.cast_natCast, NNRat.cast_natCast]
+    rw [Cslib.Probability.PMF.toReal_uniformOfFintype_map_apply_true, dens]
     simp
   rw [hdens_eq (fun s => f (imzPRG p.n p.S p.invEps s)), hdens_eq f,
     ← Cslib.Probability.PMF.dist_bool]
@@ -1332,14 +1175,7 @@ private theorem imzPRG_fools_of_bucketSummary (p : IMZParams) (f : BitString p.n
           (fun s => f (imzPRG p.n p.S p.invEps s)) =
         (PMF.uniformOfFintype (Fin p.hashIndep → Fin (2 ^ p.hashTrinDeg))).bind
           fun hs => imzHybridPMF p f (h hs) 0 := by
-    have h0 (hs : Fin p.hashIndep → Fin (2 ^ p.hashTrinDeg)) :
-        imzHybridPMF p f (h hs) 0 =
-          (PMF.uniformOfFintype (BitString p.sourceLen ×
-            (Fin p.numBuckets → BitString p.extSeedLen))).map
-              fun ⟨X, Y⟩ => f (imzPRGOfParts p hs X Y) :=
-      trevisanBucketHybridPMF_zero p.rsTrinStep p.sourceLen f (h hs)
-        (fun _ seed i => imzBucketHash p seed i)
-    simp_rw [h0]
+    simp_rw [imzHybridPMF, trevisanBucketHybridPMF_zero]
     have hlen : imzSeedLength p.n p.S p.invEps = p.seedLength := by cases p; rfl
     relabel_uniform ((Equiv.cast (congrArg BitString hlen)).trans (imzSeedSplitEquiv p))
   rw [hmix]
@@ -1350,48 +1186,33 @@ private theorem imzPRG_fools_of_bucketSummary (p : IMZParams) (f : BitString p.n
   have hbad_h :
       ((PMF.uniformOfFintype (Fin p.hashIndep → Fin (2 ^ p.hashTrinDeg))).toOuterMeasure
         G_hᶜ).toReal ≤ 1 / (4 * (p.invEps + 1 : ℝ)) := by
-    have hEq :
-        ((PMF.uniformOfFintype (Fin p.hashIndep → Fin (2 ^ p.hashTrinDeg))).toOuterMeasure
-          G_hᶜ).toReal = (dens {hs | ¬ GoodHash p H deg lightCap (h hs)} : ℝ) := by
-      rw [Cslib.Probability.PMF.toOuterMeasure_apply_toReal]
-      simp only [PMF.uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast,
-        Finset.sum_ite, Finset.sum_const_zero, add_zero, Finset.sum_const, nsmul_eq_mul,
-        Set.mem_compl_iff, G_h, Set.mem_ofPred_eq, dens, div_eq_mul_inv,
-        NNRat.cast_mul, NNRat.cast_inv, NNRat.cast_natCast]
-    rw [hEq]
-    exact dens_not_goodHash_le p H deg W lightCap hH_lt hdeg_light hsum_light hW_cap
+    rw [Cslib.Probability.PMF.toOuterMeasure_apply_toReal]
+    simpa only [PMF.uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast,
+      Finset.sum_ite, Finset.sum_const_zero, add_zero, Finset.sum_const, nsmul_eq_mul,
+      Set.mem_compl_iff, G_h, Set.mem_ofPred_eq, dens, div_eq_mul_inv,
+      NNRat.cast_mul, NNRat.cast_inv, NNRat.cast_natCast] using
+      dens_not_goodHash_le p H deg W lightCap hH_lt hdeg_light hsum_light hW_cap
   have hinv_ge1 : 1 ≤ p.extInvEps :=
     Nat.mul_pos (Nat.mul_pos (by omega) (Nat.two_pow_pos _)) (Nat.succ_pos _)
   have hgood_h : ∀ hs ∈ G_h,
       hs ∈ (PMF.uniformOfFintype (Fin p.hashIndep → Fin (2 ^ p.hashTrinDeg))).support →
-      dist (imzHybridPMF p f (h hs) 0) U_f ≤ 1 / (2 * (p.invEps + 1 : ℝ)) := by
-    intro hs hhs _
+      dist (imzHybridPMF p f (h hs) 0) U_f ≤ 1 / (2 * (p.invEps + 1 : ℝ)) := fun hs hhs _ => by
     have htele : ∀ k ≤ p.numBuckets,
         dist (imzHybridPMF p f (h hs) 0) (imzHybridPMF p f (h hs) k) ≤
-          (k : ℝ) * (2 / (p.extInvEps : ℝ)) := by
-      intro k hk
+          (k : ℝ) * (2 / (p.extInvEps : ℝ)) := fun k hk => by
       induction k with
       | zero => simp
       | succ k ih =>
-        have hkt : k < p.numBuckets := Nat.lt_of_succ_le hk
         obtain ⟨Summary, _, leak, evalFrom, hcard_S, hleak_out, heval_from⟩ :=
-          hsummary (h hs) hhs.1 hhs.2 ⟨k, hkt⟩
-        have h2 := dist_trevisanBucketHybridPMF_succ_le p.one_le_extOutLen hinv_ge1 rfl rfl rfl
-          f (h hs) (fun _ seed i => imzBucketHash p seed i) hkt
+          hsummary (h hs) hhs.1 hhs.2 ⟨k, Nat.lt_of_succ_le hk⟩
+        have hstep := dist_trevisanBucketHybridPMF_succ_le p.one_le_extOutLen hinv_ge1 rfl rfl rfl
+          f (h hs) (fun _ seed i => imzBucketHash p seed i) (Nat.lt_of_succ_le hk)
           leak evalFrom hcard_S hleak_out heval_from
-        calc dist (imzHybridPMF p f (h hs) 0) (imzHybridPMF p f (h hs) (k + 1))
-            ≤ dist (imzHybridPMF p f (h hs) 0) (imzHybridPMF p f (h hs) k) +
-                dist (imzHybridPMF p f (h hs) k) (imzHybridPMF p f (h hs) (k + 1)) :=
-              dist_triangle _ _ _
-          _ ≤ (k : ℝ) * (2 / (p.extInvEps : ℝ)) + 2 / (p.extInvEps : ℝ) :=
-              add_le_add (ih (by omega)) h2
-          _ = ((k + 1 : ℕ) : ℝ) * (2 / (p.extInvEps : ℝ)) := by
-              rw [Nat.cast_succ]
-              ring
+        exact (dist_triangle _ _ _).trans
+          ((add_le_add (ih (by omega)) hstep).trans_eq (by rw [Nat.cast_succ]; ring))
     have hfinal := htele p.numBuckets le_rfl
     rw [imzHybridPMF_final_eq_uniform p f H deg lightCap hlightCap_le hdep (h hs) hhs] at hfinal
     refine hfinal.trans_eq ?_
-    dsimp only [IMZParams.extInvEps]
     have hr_pos : (p.numBuckets : ℝ) ≠ 0 := by positivity
     push_cast
     field_simp
@@ -1416,25 +1237,18 @@ public theorem imzPRG_fools_branchingProgram (n S invEps : ℕ)
       1 / (invEps + 1 : ℝ) := by
   classical
   let p := IMZParams.mk n S invEps
-  have hH_lt : #(P.heavyVars p.heavyCutoff) < p.heavyCutoff :=
-    P.card_heavyVars_lt (Nat.succ_pos _)
-  have hdeg_light : ∀ i ∈ (Finset.univ : Finset (Fin n)) \ P.heavyVars p.heavyCutoff,
-      P.varDegree i ≤ p.lightDegCap := fun i hi =>
-    (P.varDegree_le_of_mem_lightVars p.heavyCutoff hi).trans
-      ((Nat.div_le_div_right hS).trans (le_max_right _ _))
   have hsum_light : ∑ i ∈ (Finset.univ : Finset (Fin n)) \ P.heavyVars p.heavyCutoff,
       P.varDegree i ≤ 2 * p.heavyCutoff * p.lightDegCap := by
-    have hlt := Nat.lt_mul_div_succ p.S (Nat.succ_pos (Nat.sqrt p.S))
-    have h2 : p.S / p.heavyCutoff ≤ p.lightDegCap := le_max_right _ _
-    have hW_pos : 1 ≤ p.lightDegCap := le_max_left _ _
-    have hsum_deg : ∑ i ∈ P.lightVars p.heavyCutoff, P.varDegree i ≤ p.S :=
-      ((Finset.sum_le_sum_of_subset (Finset.subset_univ _)).trans P.sum_varDegree_le).trans hS
-    calc ∑ i ∈ P.lightVars p.heavyCutoff, P.varDegree i ≤ p.S := hsum_deg
-      _ ≤ p.heavyCutoff * (p.S / p.heavyCutoff + 1) := hlt.le
-      _ ≤ p.heavyCutoff * (2 * p.lightDegCap) := Nat.mul_le_mul_left _ (by omega)
-      _ = 2 * p.heavyCutoff * p.lightDegCap := by ring
+    have hle : ∑ i ∈ (Finset.univ : Finset (Fin n)) \ P.heavyVars p.heavyCutoff,
+        P.varDegree i ≤ p.S :=
+      ((sum_le_sum_of_subset (subset_univ _)).trans P.sum_varDegree_le).trans hS
+    have := Nat.lt_mul_div_succ p.S (Nat.succ_pos (Nat.sqrt p.S) : 0 < p.heavyCutoff)
+    nlinarith [le_max_right 1 (p.S / p.heavyCutoff), le_max_left 1 (p.S / p.heavyCutoff)]
   refine imzPRG_fools_of_bucketSummary p P.eval (P.heavyVars p.heavyCutoff) P.varDegree
-    p.lightDegCap p.lightNodeCap hH_lt hdeg_light hsum_light le_rfl le_rfl
+    p.lightDegCap p.lightNodeCap (P.card_heavyVars_lt (Nat.succ_pos _))
+    (fun i hi => (P.varDegree_le_of_mem_lightVars p.heavyCutoff hi).trans
+      ((Nat.div_le_div_right hS).trans (le_max_right _ _)))
+    hsum_light le_rfl le_rfl
     (fun _ _ hxy => eval_eq_of_eqOn_queried P fun i hpos => hxy i (Or.inr hpos))
     fun h hH_good hL_good j => ?_
   set B_j : Finset (Fin n) := Finset.univ.filter fun i => h i = j
@@ -1444,43 +1258,38 @@ public theorem imzPRG_fools_branchingProgram (n S invEps : ℕ)
   have hHB : H_j ⊆ B_j := fun i hi =>
     Finset.mem_filter.mpr ⟨Finset.mem_univ _, (Finset.mem_filter.mp hi).2⟩
   have hV_card : #V_j ≤ p.lightNodeCap := by
-    have hsub : V_j ⊆ (P.lightVars p.heavyCutoff ∩ B_j).biUnion fun i =>
-        Finset.univ.filter fun v : Fin P.size => P.queryVar v = some i := by
-      intro v hv
-      obtain ⟨i, hi, hq⟩ := (Finset.mem_filter.mp hv).2
-      exact Finset.mem_biUnion.mpr ⟨i, hi, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hq⟩⟩
-    calc #V_j ≤ ∑ i ∈ P.lightVars p.heavyCutoff ∩ B_j, P.varDegree i :=
-          (Finset.card_le_card hsub).trans Finset.card_biUnion_le
+    calc #V_j ≤ #((P.lightVars p.heavyCutoff ∩ B_j).biUnion fun i =>
+            Finset.univ.filter fun v : Fin P.size => P.queryVar v = some i) :=
+          Finset.card_le_card fun v hv => by
+            obtain ⟨i, hi, hq⟩ := (Finset.mem_filter.mp hv).2
+            exact Finset.mem_biUnion.mpr ⟨i, hi, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hq⟩⟩
+      _ ≤ ∑ i ∈ P.lightVars p.heavyCutoff ∩ B_j, P.varDegree i := Finset.card_biUnion_le
       _ = ∑ i ∈ P.lightVars p.heavyCutoff with h i = j, P.varDegree i := by
           congr 1; ext i; simp [B_j]
       _ ≤ p.lightNodeCap := hL_good j
-  have hV_in : ∀ v ∈ V_j, ∀ i, P.queryVar v = some i → i ∈ B_j := by
-    intro v hv i hq
-    obtain ⟨i', hi', hq'⟩ := (Finset.mem_filter.mp hv).2
-    have heq : i' = i := Option.some.inj (hq'.symm.trans hq)
-    exact heq ▸ (Finset.mem_inter.mp hi').2
-  have hV_cover : ∀ v : Fin P.size, ∀ i ∈ B_j, i ∉ H_j → P.queryVar v = some i → v ∈ V_j := by
-    intro v i hiB hiH hq
-    refine Finset.mem_filter.mpr ⟨Finset.mem_univ _, i, Finset.mem_inter.mpr ⟨?_, hiB⟩, hq⟩
-    exact Finset.mem_sdiff.mpr ⟨Finset.mem_univ _, fun hmem =>
-      hiH (Finset.mem_filter.mpr ⟨hmem, (Finset.mem_filter.mp hiB).2⟩)⟩
   have hcard_S :
       Fintype.card ((H_j → Bool) → Option (V_j × Bool) → V_j ⊕ Bool) ≤ 2 ^ p.leakBits := by
     rw [card_residualSummary]
-    have h1 : (#V_j + 2) ^ ((2 * #V_j + 1) * 2 ^ #H_j) ≤
-        (p.lightNodeCap + 2) ^ ((2 * p.lightNodeCap + 1) * 2 ^ p.heavyCap) :=
-      (Nat.pow_le_pow_left (by omega) _).trans
-        (Nat.pow_le_pow_right (by omega)
-          (Nat.mul_le_mul (by omega) (Nat.pow_le_pow_right two_pos (hH_good j))))
     calc (#V_j + 2) ^ ((2 * #V_j + 1) * 2 ^ #H_j)
-        ≤ (2 ^ (Nat.log 2 (p.lightNodeCap + 2) + 1)) ^
+        ≤ (p.lightNodeCap + 2) ^ ((2 * p.lightNodeCap + 1) * 2 ^ p.heavyCap) := by
+          have := hH_good j
+          gcongr
+          omega
+      _ ≤ (2 ^ (Nat.log 2 (p.lightNodeCap + 2) + 1)) ^
             ((2 * p.lightNodeCap + 1) * 2 ^ p.heavyCap) :=
-          h1.trans (Nat.pow_le_pow_left (Nat.lt_pow_succ_log_self one_lt_two _).le _)
-      _ = 2 ^ p.leakBits := by rw [← pow_mul]; dsimp only [IMZParams.leakBits]; congr 1; ring
+          Nat.pow_le_pow_left (Nat.lt_pow_succ_log_self one_lt_two _).le _
+      _ = 2 ^ p.leakBits := by
+          rw [← pow_mul]
+          exact congrArg (2 ^ ·) (by ring)
   exact ⟨(H_j → Bool) → Option (V_j × Bool) → V_j ⊕ Bool, inferInstance,
-    residualSummary P V_j H_j, evalFromSummary P B_j H_j hHB V_j,
-    hcard_S, fun _ _ hxy => residualSummary_congr_outside P B_j H_j V_j hV_cover hxy,
-    eval_eq_evalFromSummary P B_j H_j hHB V_j hV_in⟩
+    residualSummary P V_j H_j, evalFromSummary P B_j H_j hHB V_j, hcard_S,
+    fun _ _ hxy => residualSummary_congr_outside P B_j H_j V_j (fun v i hiB hiH hq =>
+      Finset.mem_filter.mpr ⟨Finset.mem_univ _, i, Finset.mem_inter.mpr
+        ⟨Finset.mem_sdiff.mpr ⟨Finset.mem_univ _, fun hmem =>
+          hiH (Finset.mem_filter.mpr ⟨hmem, (Finset.mem_filter.mp hiB).2⟩)⟩, hiB⟩, hq⟩) hxy,
+    eval_eq_evalFromSummary P B_j H_j hHB V_j fun v hv i hq => by
+      obtain ⟨i', hi', hq'⟩ := (Finset.mem_filter.mp hv).2
+      exact Option.some.inj (hq'.symm.trans hq) ▸ (Finset.mem_inter.mp hi').2⟩
 
 /-! ### Section 4: Explicit upper bound and sublinearity of `imzSeedLength` -/
 
@@ -1492,63 +1301,53 @@ private theorem sixteen_mul_le_two_pow {k : ℕ} (hk : 8 ≤ k) : 16 * k ≤ 2 ^
     · have := ih hk8
       rw [pow_succ]
       omega
-    · have hk7 : k = 7 := by omega
-      subst hk7
+    · obtain rfl : k = 7 := by omega
       norm_num
 
 private theorem imz_hashSeedLen_le (p : IMZParams) : p.hashSeedLen ≤ 36 * p.logScale ^ 2 := by
-  have h8 := p.eight_le_logScale
-  have h2s := p.two_mul_sqrtLog_le_logScale
-  have hlog_n := p.clog_n_le_logScale
+  have := p.eight_le_logScale
+  have := p.two_mul_sqrtLog_le_logScale
+  have := p.clog_n_le_logScale
   have hr_log_le : p.numBucketsLog ≤ p.logScale + p.sqrtLog :=
     (Nat.clog_le_iff_le_pow one_lt_two).mpr
       (p.heavyCutoff_mul_le_numBuckets.trans p.numBuckets_le_two_pow)
   have hdh_le : p.hashTrinDeg ≤ 6 * p.logScale := by
-    have h1 := trinomialDeg_le_three_mul p.n p.numBucketsLog
-    dsimp only [trinomialDeg] at h1
-    dsimp only [IMZParams.hashTrinDeg, IMZParams.hashTrinStep]
+    have := trinomialDeg_le_three_mul p.n p.numBucketsLog
+    dsimp only [trinomialDeg, IMZParams.hashTrinDeg, IMZParams.hashTrinStep] at this ⊢
     omega
   dsimp only [IMZParams.hashSeedLen, IMZParams.hashIndep]
-  calc 6 * p.logScale * p.hashTrinDeg ≤ 6 * p.logScale * (6 * p.logScale) :=
-        Nat.mul_le_mul_left _ hdh_le
-    _ = 36 * p.logScale ^ 2 := by ring
+  nlinarith
 
 private theorem imz_lightNodeCap_le (p : IMZParams) :
     p.lightNodeCap ≤ 14 * p.heavyCutoff * p.logScale := by
-  have h8 := p.eight_le_logScale
+  have := p.eight_le_logScale
+  have := p.lightDegCap_le_heavyCutoff
   dsimp only [IMZParams.lightNodeCap]
-  calc p.lightDegCap * (12 * p.logScale + 2)
-      ≤ p.heavyCutoff * (14 * p.logScale) :=
-        Nat.mul_le_mul p.lightDegCap_le_heavyCutoff (by omega)
-    _ = 14 * p.heavyCutoff * p.logScale := by ring
+  nlinarith
 
 private theorem imz_extOutLen_le (p : IMZParams) :
     p.extOutLen ≤ 48 * p.heavyCutoff * p.logScale ^ 2 := by
-  have h8 := p.eight_le_logScale
-  have h2s := p.two_mul_sqrtLog_le_logScale
-  have hlog_n := p.clog_n_le_logScale
+  have := p.eight_le_logScale
+  have := p.two_mul_sqrtLog_le_logScale
+  have := p.clog_n_le_logScale
   have hdg_le : p.buckTrinDeg ≤ 3 * p.logScale := by
-    have h1 := trinomialDeg_le_three_mul p.n 1
-    dsimp only [trinomialDeg] at h1
-    dsimp only [IMZParams.buckTrinDeg, IMZParams.buckTrinStep]
+    have := trinomialDeg_le_three_mul p.n 1
+    dsimp only [trinomialDeg, IMZParams.buckTrinDeg, IMZParams.buckTrinStep] at this ⊢
     omega
   have hM_le := imz_lightNodeCap_le p
   have hK_le : p.bucketIndep ≤ 16 * p.heavyCutoff * p.logScale := by
-    have h1B : 1 ≤ p.heavyCutoff := Nat.succ_pos _
+    have : 1 ≤ p.heavyCutoff := Nat.succ_pos _
     dsimp only [IMZParams.bucketIndep, IMZParams.heavyCap]
     nlinarith
-  dsimp only [IMZParams.extOutLen]
-  calc p.bucketIndep * p.buckTrinDeg
-      ≤ (16 * p.heavyCutoff * p.logScale) * (3 * p.logScale) := Nat.mul_le_mul hK_le hdg_le
+  calc p.extOutLen ≤ (16 * p.heavyCutoff * p.logScale) * (3 * p.logScale) :=
+        Nat.mul_le_mul hK_le hdg_le
     _ = 48 * p.heavyCutoff * p.logScale ^ 2 := by ring
 
 private theorem imz_extInvEps_le_pow (p : IMZParams) : p.extInvEps ≤ 2 ^ (3 * p.logScale) := by
-  have h2s := p.two_mul_sqrtLog_le_logScale
+  have := p.two_mul_sqrtLog_le_logScale
   have h4 : 4 * (p.invEps + 1) ≤ 2 ^ p.logScale := by have := p.lt_two_pow_logScale; omega
-  dsimp only [IMZParams.extInvEps]
-  calc 4 * p.numBuckets * (p.invEps + 1) = p.numBuckets * (4 * (p.invEps + 1)) := by ring
-    _ ≤ 2 ^ (p.logScale + p.sqrtLog) * 2 ^ p.logScale :=
-        Nat.mul_le_mul p.numBuckets_le_two_pow h4
+  calc p.extInvEps = p.numBuckets * (4 * (p.invEps + 1)) := by ring
+    _ ≤ 2 ^ (p.logScale + p.sqrtLog) * 2 ^ p.logScale := Nat.mul_le_mul p.numBuckets_le_two_pow h4
     _ = 2 ^ (p.logScale + p.sqrtLog + p.logScale) := (pow_add 2 _ _).symm
     _ ≤ 2 ^ (3 * p.logScale) := Nat.pow_le_pow_right two_pos (by omega)
 
@@ -1560,11 +1359,10 @@ private theorem imz_extOutLen_add_two_le_pow (p : IMZParams) :
     calc 64 * p.logScale ^ 2 ≤ (16 * p.logScale) * (16 * p.logScale) := by nlinarith
       _ ≤ 2 ^ p.logScale * 2 ^ p.logScale := Nat.mul_le_mul h16 h16
       _ = 2 ^ (2 * p.logScale) := by rw [← pow_add, two_mul]
-  have hBL1 : 1 ≤ p.heavyCutoff * p.logScale ^ 2 :=
-    Nat.mul_pos (Nat.succ_pos _) (Nat.one_le_pow 2 _ (by omega))
-  calc p.extOutLen + 2 ≤ 48 * p.heavyCutoff * p.logScale ^ 2 + 2 :=
-        Nat.add_le_add_right (imz_extOutLen_le p) 2
-    _ ≤ p.heavyCutoff * (64 * p.logScale ^ 2) := by linarith
+  have hBL1 : 0 < p.heavyCutoff * p.logScale ^ 2 := by positivity
+  calc p.extOutLen + 2 ≤ p.heavyCutoff * (64 * p.logScale ^ 2) := by
+        have := imz_extOutLen_le p
+        nlinarith
     _ ≤ 2 ^ p.logScale * 2 ^ (2 * p.logScale) :=
         Nat.mul_le_mul p.heavyCutoff_le_two_pow_logScale hL2
     _ = 2 ^ (3 * p.logScale) := by
@@ -1573,138 +1371,99 @@ private theorem imz_extOutLen_add_two_le_pow (p : IMZParams) :
 private theorem imz_sourceLen_le (p : IMZParams) :
     p.sourceLen ≤ 700 * p.heavyCutoff * 2 ^ (2 * p.sqrtLog) * p.logScale ^ 2 := by
   have h8 := p.eight_le_logScale
-  have h1B : 1 ≤ p.heavyCutoff := Nat.succ_pos _
   have hmout_le := imz_extOutLen_le p
   have hinv_le_pow := imz_extInvEps_le_pow p
   have hmout_pow := imz_extOutLen_add_two_le_pow p
   have hM_le := imz_lightNodeCap_le p
+  have hBL_pos : 0 < p.heavyCutoff * p.logScale := by positivity
   have hlog_M : Nat.log 2 (p.lightNodeCap + 2) + 1 ≤ 4 * p.logScale := by
-    have hM2 : p.lightNodeCap + 2 < 2 ^ (4 * p.logScale) := by
-      have hBL1 : 1 ≤ p.heavyCutoff * p.logScale := Nat.mul_pos h1B (by omega)
-      calc p.lightNodeCap + 2 ≤ 14 * p.heavyCutoff * p.logScale + 2 := Nat.add_le_add_right hM_le 2
-        _ ≤ p.heavyCutoff * (16 * p.logScale) := by linarith
+    have hlt : p.lightNodeCap + 2 < 2 ^ (4 * p.logScale) :=
+      calc p.lightNodeCap + 2
+          ≤ p.heavyCutoff * (16 * p.logScale) := by linarith
         _ ≤ 2 ^ p.logScale * 2 ^ p.logScale :=
             Nat.mul_le_mul p.heavyCutoff_le_two_pow_logScale (sixteen_mul_le_two_pow h8)
         _ = 2 ^ (2 * p.logScale) := by rw [← pow_add, two_mul]
         _ < 2 ^ (4 * p.logScale) := Nat.pow_lt_pow_right one_lt_two (by omega)
-    have := Nat.log_lt_of_lt_pow (by omega) hM2
+    have := Nat.log_lt_of_lt_pow (by omega) hlt
     omega
-  have hleak_le : p.leakBits ≤ 480 * p.heavyCutoff * 2 ^ (2 * p.sqrtLog) * p.logScale ^ 2 := by
-    have hBL1 : 1 ≤ p.heavyCutoff * p.logScale := Nat.mul_pos h1B (by omega)
-    dsimp only [IMZParams.leakBits, IMZParams.heavyCap]
-    calc 2 ^ (2 * p.sqrtLog + 2) * (2 * p.lightNodeCap + 1) * (Nat.log 2 (p.lightNodeCap + 2) + 1)
-        ≤ (4 * 2 ^ (2 * p.sqrtLog)) * (30 * p.heavyCutoff * p.logScale) * (4 * p.logScale) := by
-          rw [show 2 ^ (2 * p.sqrtLog + 2) = 4 * 2 ^ (2 * p.sqrtLog) by rw [pow_add]; ring]
-          exact Nat.mul_le_mul (Nat.mul_le_mul_left _ (by linarith)) hlog_M
-      _ = 480 * p.heavyCutoff * 2 ^ (2 * p.sqrtLog) * p.logScale ^ 2 := by ring
-  have hinv_pos : 1 ≤ p.extInvEps := by
-    dsimp only [IMZParams.extInvEps]
-    have := Nat.two_pow_pos p.numBucketsLog
-    nlinarith
+  set U := p.heavyCutoff * 2 ^ (2 * p.sqrtLog) * p.logScale ^ 2
+  have hleak_U : p.leakBits ≤ 480 * U := by
+    dsimp only [IMZParams.leakBits, IMZParams.heavyCap, U]
+    rw [show 2 ^ (2 * p.sqrtLog + 2) = 4 * 2 ^ (2 * p.sqrtLog) by rw [pow_add]; ring]
+    calc 4 * 2 ^ (2 * p.sqrtLog) * (2 * p.lightNodeCap + 1) * (Nat.log 2 (p.lightNodeCap + 2) + 1)
+        ≤ 4 * 2 ^ (2 * p.sqrtLog) * (30 * p.heavyCutoff * p.logScale) * (4 * p.logScale) := by
+          gcongr
+          linarith
+      _ = 480 * (p.heavyCutoff * 2 ^ (2 * p.sqrtLog) * p.logScale ^ 2) := by ring
   have hlog_inv : Nat.log 2 p.extInvEps + 1 ≤ 3 * p.logScale + 1 :=
     Nat.add_le_add_right ((Nat.log_mono_right hinv_le_pow).trans_eq (Nat.log_pow one_lt_two _)) 1
   have hlog_prod : Nat.log 2 (p.extInvEps * p.extOutLen + 2) + 1 ≤ 6 * p.logScale + 1 := by
-    have hle : p.extInvEps * p.extOutLen + 2 ≤ 2 ^ (6 * p.logScale) := by
+    have hinv_pos : 0 < p.extInvEps := by positivity
+    have hprod_le : p.extInvEps * p.extOutLen + 2 ≤ 2 ^ (6 * p.logScale) :=
       calc p.extInvEps * p.extOutLen + 2
-          ≤ p.extInvEps * (p.extOutLen + 2) := by
-            rw [Nat.mul_add]
-            exact Nat.add_le_add_left (Nat.le_mul_of_pos_left 2 hinv_pos) _
+          ≤ p.extInvEps * (p.extOutLen + 2) := by nlinarith
         _ ≤ 2 ^ (3 * p.logScale) * 2 ^ (3 * p.logScale) := Nat.mul_le_mul hinv_le_pow hmout_pow
         _ = 2 ^ (6 * p.logScale) := by
             rw [← pow_add, show 3 * p.logScale + 3 * p.logScale = 6 * p.logScale by ring]
-    exact Nat.add_le_add_right ((Nat.log_mono_right hle).trans_eq (Nat.log_pow one_lt_two _)) 1
-  set U := p.heavyCutoff * 2 ^ (2 * p.sqrtLog) * p.logScale ^ 2
-  have h2pow : 1 ≤ 2 ^ (2 * p.sqrtLog) := Nat.two_pow_pos _
+    exact Nat.add_le_add_right ((Nat.log_mono_right hprod_le).trans_eq (Nat.log_pow one_lt_two _)) 1
   have hBL2 : p.logScale ≤ U := by
-    calc p.logScale ≤ p.logScale * p.logScale := Nat.le_mul_self _
-      _ = 1 * 1 * p.logScale ^ 2 := by ring
-      _ ≤ U := Nat.mul_le_mul_right _ (Nat.mul_le_mul h1B h2pow)
+    have : 0 < p.heavyCutoff * 2 ^ (2 * p.sqrtLog) := by positivity
+    dsimp only [U]
+    nlinarith
   have hmout_U : p.extOutLen ≤ 48 * U := by
-    calc p.extOutLen ≤ 48 * p.heavyCutoff * p.logScale ^ 2 * 2 ^ (2 * p.sqrtLog) :=
-          hmout_le.trans (Nat.le_mul_of_pos_right _ h2pow)
-      _ = 48 * U := by dsimp only [U]; ring
-  have hleak_U : p.leakBits ≤ 480 * U := hleak_le.trans_eq (by
+    have := hmout_le.trans (Nat.le_mul_of_pos_right _ (by positivity : 0 < 2 ^ (2 * p.sqrtLog)))
     dsimp only [U]
-    ring)
-  have h1U : 1 ≤ U := le_trans (by omega) hBL2
-  have hsum : p.sourceLen ≤ 700 * U := by
-    dsimp only [IMZParams.sourceLen, trevisanMinEntReq]
-    omega
-  exact hsum.trans_eq (by
-    dsimp only [U]
-    ring)
+    nlinarith
+  exact (show p.sourceLen ≤ 700 * U by linarith).trans_eq (by ring)
 
 private theorem imz_extSeedLen_le (p : IMZParams) : p.extSeedLen ≤ 28800 * p.logScale ^ 2 := by
   have h8 := p.eight_le_logScale
   have h2s := p.two_mul_sqrtLog_le_logScale
-  have hsource_le := imz_sourceLen_le p
   have hinv_le_pow := imz_extInvEps_le_pow p
   have hmout_pow := imz_extOutLen_add_two_le_pow p
   have hsrc_pow : 16 * (p.sourceLen + 1) ≤ 2 ^ (8 * p.logScale) := by
-    have hL2 : 16 * 701 * p.logScale ^ 2 ≤ 2 ^ (6 * p.logScale) := by
-      have hpow : p.logScale ≤ 2 ^ p.logScale := Nat.lt_two_pow_self.le
-      have h28 : 16 * 701 ≤ 2 ^ (2 * p.logScale) :=
-        (by norm_num : 16 * 701 ≤ 2 ^ 14).trans (Nat.pow_le_pow_right two_pos (by omega))
-      calc 16 * 701 * p.logScale ^ 2 = 16 * 701 * (p.logScale * p.logScale) := by rw [sq]
-        _ ≤ 2 ^ (2 * p.logScale) * (2 ^ p.logScale * 2 ^ p.logScale) :=
-            Nat.mul_le_mul h28 (Nat.mul_le_mul hpow hpow)
-        _ = 2 ^ (4 * p.logScale) := by
-            rw [← pow_add, ← pow_add]
-            exact congrArg (2 ^ ·) (by omega)
+    have hL2 : 16 * 701 * p.logScale ^ 2 ≤ 2 ^ (6 * p.logScale) :=
+      calc 16 * 701 * p.logScale ^ 2
+        ≤ 2 ^ (2 * p.logScale) * (2 ^ p.logScale) ^ 2 :=
+          Nat.mul_le_mul ((by norm_num : 16 * 701 ≤ 2 ^ 14).trans (by gcongr; omega))
+            (Nat.pow_le_pow_left Nat.lt_two_pow_self.le 2)
+        _ = 2 ^ (4 * p.logScale) := by rw [← pow_mul, ← pow_add]; exact congrArg (2 ^ ·) (by omega)
         _ ≤ 2 ^ (6 * p.logScale) := Nat.pow_le_pow_right two_pos (by omega)
     set U := p.heavyCutoff * 2 ^ (2 * p.sqrtLog) * p.logScale ^ 2
-    have h1_term : 1 ≤ U :=
-      Nat.mul_pos (Nat.mul_pos (Nat.succ_pos _) (Nat.two_pow_pos _))
-        (Nat.one_le_pow 2 _ (by omega))
+    have h1_term : 0 < U := by positivity
     have hsrc1 : p.sourceLen + 1 ≤ 701 * U := by
-      have hs : p.sourceLen ≤ 700 * U := hsource_le.trans_eq (by
-        dsimp only [U]
-        ring)
+      have : p.sourceLen ≤ 700 * U := (imz_sourceLen_le p).trans_eq (by dsimp only [U]; ring)
       omega
     calc 16 * (p.sourceLen + 1)
-        ≤ 16 * (701 * U) := Nat.mul_le_mul_left 16 hsrc1
-      _ = p.heavyCutoff * 2 ^ (2 * p.sqrtLog) * (16 * 701 * p.logScale ^ 2) := by
-          dsimp only [U]
-          ring
+        ≤ p.heavyCutoff * 2 ^ (2 * p.sqrtLog) * (16 * 701 * p.logScale ^ 2) := by
+          dsimp only [U] at hsrc1 ⊢
+          nlinarith
       _ ≤ 2 ^ p.logScale * 2 ^ p.logScale * 2 ^ (6 * p.logScale) :=
-          Nat.mul_le_mul
-            (Nat.mul_le_mul p.heavyCutoff_le_two_pow_logScale (Nat.pow_le_pow_right two_pos h2s))
-            hL2
-      _ = 2 ^ (8 * p.logScale) := by
-          rw [← pow_add, ← pow_add]
-          exact congrArg (2 ^ ·) (by omega)
+          Nat.mul_le_mul (Nat.mul_le_mul p.heavyCutoff_le_two_pow_logScale
+            (Nat.pow_le_pow_right two_pos h2s)) hL2
+      _ = 2 ^ (8 * p.logScale) := by rw [← pow_add, ← pow_add]; exact congrArg (2 ^ ·) (by omega)
   have hbig : 16 * (p.sourceLen + 1) * p.extInvEps ^ 2 * p.extOutLen ^ 2 ≤
-      2 ^ (20 * p.logScale) := by
-    have hinv2 : p.extInvEps ^ 2 ≤ 2 ^ (6 * p.logScale) :=
-      (Nat.pow_le_pow_left hinv_le_pow 2).trans_eq (by
-        rw [← pow_mul]
-        exact congrArg (2 ^ ·) (by ring))
-    have hmout2 : p.extOutLen ^ 2 ≤ 2 ^ (6 * p.logScale) :=
-      (Nat.pow_le_pow_left (Nat.le_trans (Nat.le_add_right _ 2) hmout_pow) 2).trans_eq (by
-        rw [← pow_mul]
-        exact congrArg (2 ^ ·) (by ring))
+      2 ^ (20 * p.logScale) :=
     calc 16 * (p.sourceLen + 1) * p.extInvEps ^ 2 * p.extOutLen ^ 2
-        ≤ 2 ^ (8 * p.logScale) * 2 ^ (6 * p.logScale) * 2 ^ (6 * p.logScale) :=
-          Nat.mul_le_mul (Nat.mul_le_mul hsrc_pow hinv2) hmout2
+        ≤ 2 ^ (8 * p.logScale) * (2 ^ (3 * p.logScale)) ^ 2 * (2 ^ (3 * p.logScale)) ^ 2 :=
+          Nat.mul_le_mul (Nat.mul_le_mul hsrc_pow (Nat.pow_le_pow_left hinv_le_pow 2))
+            (Nat.pow_le_pow_left ((Nat.le_add_right _ 2).trans hmout_pow) 2)
       _ = 2 ^ (20 * p.logScale) := by
-          rw [← pow_add, ← pow_add]
+          rw [← pow_mul, ← pow_add, ← pow_add]
           exact congrArg (2 ^ ·) (by omega)
   have hrs_deg_le : 2 * 3 ^ p.rsTrinStep ≤ 60 * p.logScale := by
     have h1 := trinomialDeg_le_three_mul
       (16 * (p.sourceLen + 1) * p.extInvEps ^ 2 * p.extOutLen ^ 2) 1
-    dsimp only [trinomialDeg] at h1
     have hclog : Nat.clog 2 (max (16 * (p.sourceLen + 1) * p.extInvEps ^ 2 * p.extOutLen ^ 2) 2) ≤
         20 * p.logScale :=
       (Nat.clog_le_iff_le_pow one_lt_two).mpr
         (max_le hbig ((by norm_num : 2 ≤ 2 ^ 1).trans (Nat.pow_le_pow_right two_pos (by omega))))
-    dsimp only [IMZParams.rsTrinStep, trevisanRsTrinStep]
+    dsimp only [trinomialDeg, IMZParams.rsTrinStep, trevisanRsTrinStep] at h1 ⊢
     omega
-  have heq : p.extSeedLen = 8 * (2 * 3 ^ p.rsTrinStep) ^ 2 := by
-    dsimp only [IMZParams.extSeedLen, trevisanSeedLength, trevisanBlockSize]
-    ring
-  rw [heq]
-  calc 8 * (2 * 3 ^ p.rsTrinStep) ^ 2 ≤ 8 * (60 * p.logScale) ^ 2 :=
-        Nat.mul_le_mul_left 8 (Nat.pow_le_pow_left hrs_deg_le 2)
+  calc p.extSeedLen = 8 * (2 * 3 ^ p.rsTrinStep) ^ 2 := by
+        dsimp only [IMZParams.extSeedLen, trevisanSeedLength, trevisanBlockSize]
+        ring
+    _ ≤ 8 * (60 * p.logScale) ^ 2 := by gcongr
     _ = 28800 * p.logScale ^ 2 := by ring
 
 /-- Explicit polynomial-in-`√S` and `2^{O(√log)}` upper bound on `imzSeedLength n S invEps`. -/
@@ -1714,31 +1473,18 @@ public theorem imzSeedLength_le (n S invEps : ℕ) :
       2 ^ 16 * (Nat.sqrt S + 1) * 2 ^ (2 * (Nat.sqrt L + 1)) * L ^ 2 := by
   let p := IMZParams.mk n S invEps
   dsimp only [imzSeedLength, IMZParams.seedLength]
-  set U := p.heavyCutoff * 2 ^ (2 * p.sqrtLog) * p.logScale ^ 2
-  have hhash_U : p.hashSeedLen ≤ 36 * U := by
-    have h1pow : 1 ≤ p.heavyCutoff * 2 ^ (2 * p.sqrtLog) :=
-      Nat.mul_pos (Nat.succ_pos _) (Nat.two_pow_pos _)
-    calc p.hashSeedLen ≤ 36 * p.logScale ^ 2 * (p.heavyCutoff * 2 ^ (2 * p.sqrtLog)) :=
-          (imz_hashSeedLen_le p).trans (Nat.le_mul_of_pos_right _ h1pow)
-      _ = 36 * U := by dsimp only [U]; ring
-  have hsrc_U : p.sourceLen ≤ 700 * U :=
-    (imz_sourceLen_le p).trans_eq (by
-      dsimp only [U]
-      ring)
-  have hrext_U : p.numBuckets * p.extSeedLen ≤ 57600 * U := by
-    have hQ_le : p.bucketFactor ≤ 2 ^ (2 * p.sqrtLog) := Nat.pow_le_pow_right two_pos (by omega)
-    calc p.numBuckets * p.extSeedLen
-        ≤ (2 * (p.heavyCutoff * p.bucketFactor)) * (28800 * p.logScale ^ 2) :=
-          Nat.mul_le_mul p.numBuckets_le_two_mul (imz_extSeedLen_le p)
-      _ ≤ (2 * (p.heavyCutoff * 2 ^ (2 * p.sqrtLog))) * (28800 * p.logScale ^ 2) := by gcongr
-      _ = 57600 * U := by
-          dsimp only [U]
-          ring
-  have hsum : p.hashSeedLen + p.sourceLen + p.numBuckets * p.extSeedLen ≤ 2 ^ 16 * U := by
-    omega
-  exact hsum.trans_eq (by
-    dsimp only [U]
-    ring)
+  set K := p.heavyCutoff * 2 ^ (2 * p.sqrtLog)
+  set U := K * p.logScale ^ 2
+  have hhash_U : p.hashSeedLen ≤ 36 * U :=
+    ((imz_hashSeedLen_le p).trans (Nat.le_mul_of_pos_right _ (by positivity : 0 < K))).trans_eq
+      (by dsimp only [U, K]; ring)
+  have hsrc_U : p.sourceLen ≤ 700 * U := (imz_sourceLen_le p).trans_eq (by dsimp only [U, K]; ring)
+  have hrext_U : p.numBuckets * p.extSeedLen ≤ 57600 * U :=
+    (Nat.mul_le_mul (p.numBuckets_le_two_mul.trans (Nat.mul_le_mul_left _
+      (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right two_pos (Nat.le_mul_of_pos_left _ two_pos)))))
+      (imz_extSeedLen_le p)).trans_eq (by dsimp only [U, K]; ring)
+  have htot : p.hashSeedLen + p.sourceLen + p.numBuckets * p.extSeedLen ≤ 2 ^ 16 * U := by omega
+  exact htot.trans_eq (by dsimp only [U, K]; ring)
 
 /-- Explicit polynomial-savings bound
 `imzSeedLength n ⌊n ^ (2 - ε)⌋₊ (n ^ c) ≤ 2 ^ 19 * n ^ (1 - δ)` for `δ = min (ε / 4) (1 / 4)` and
@@ -1775,7 +1521,7 @@ public theorem imzSeedLength_le_rpow_of_subquadratic {ε : ℝ} (hε : 0 < ε) (
       ((Real.sqrt_le_left hx).mpr h)
   have hlog2_ge4 : (4 : ℝ) ≤ Real.logb 2 (n : ℝ) :=
     (Real.le_logb_iff_rpow_le one_lt_two hn_pos).mpr (by
-      rw [show (2 : ℝ) ^ (4 : ℝ) = 16 by norm_num]
+      norm_num
       exact_mod_cast hn16)
   have hL_le : (L : ℝ) ≤ ((c + 4 : ℕ) : ℝ) * Real.logb 2 (n : ℝ) := by
     have hsum_le : n + S + n ^ c + 16 ≤ 4 * n ^ (c + 2) := by
@@ -1799,34 +1545,30 @@ public theorem imzSeedLength_le_rpow_of_subquadratic {ε : ℝ} (hε : 0 < ε) (
         (by nlinarith [Real.log_two_gt_d9, Real.log_nonneg hn1])
     have hL1 : (L : ℝ) ≤ (n : ℝ) ^ (δ / 4) := by
       have hmul := (div_lt_iff₀ (by positivity)).mp hlog_small
-      have hc4_pos : (0 : ℝ) < ((c + 4 : ℕ) : ℝ) := by positivity
-      calc (L : ℝ) ≤ 2 * ((c + 4 : ℕ) : ℝ) * Real.log (n : ℝ) := by nlinarith
-        _ ≤ 2 * ((c + 4 : ℕ) : ℝ) * (1 / (2 * ((c + 4 : ℕ) : ℝ)) * (n : ℝ) ^ (δ / 4)) := by gcongr
-        _ = (n : ℝ) ^ (δ / 4) := by field_simp
-    calc (L : ℝ) ^ 2 ≤ ((n : ℝ) ^ (δ / 4)) ^ 2 := pow_le_pow_left₀ (by positivity) hL1 2
-      _ = (n : ℝ) ^ (δ / 2) := by
-          rw [← Real.rpow_natCast, ← Real.rpow_mul hn_pos.le, show δ / 4 * (2 : ℕ) = δ / 2 by ring]
+      have h2c : (0 : ℝ) < 2 * ((c + 4 : ℕ) : ℝ) := by positivity
+      have := mul_lt_mul_of_pos_left hmul h2c
+      rw [← mul_assoc, mul_one_div_cancel h2c.ne', one_mul] at this
+      nlinarith
+    exact (pow_le_pow_left₀ (by positivity) hL1 2).trans_eq (by
+      rw [← Real.rpow_natCast, ← Real.rpow_mul hn_pos.le, show δ / 4 * (2 : ℕ) = δ / 2 by ring])
   have h2sqrt_le : (2 : ℝ) ^ (2 * (Nat.sqrt L + 1) : ℕ) ≤ 4 * (n : ℝ) ^ (δ / 2) := by
     have hlog2_geM : 16 * ((c + 4 : ℕ) : ℝ) / δ ^ 2 ≤ Real.logb 2 (n : ℝ) :=
-      ((Nat.le_ceil _).trans
-          (show _ ≤ (M₂ : ℝ) from Nat.cast_le.mpr (Nat.le_add_right _ 1))).trans
+      ((Nat.le_ceil _).trans (show _ ≤ (M₂ : ℝ) from Nat.cast_le.mpr (Nat.le_add_right _ 1))).trans
         ((Real.le_logb_iff_rpow_le one_lt_two hn_pos).mpr (by
           rw [Real.rpow_natCast]
           exact_mod_cast hnM₂))
-    have hmul := (div_le_iff₀ (by positivity)).mp hlog2_geM
     have hlin : (2 * (Nat.sqrt L : ℝ)) ≤ (δ / 2) * Real.logb 2 (n : ℝ) := by
-      have hmul2 := mul_le_mul_of_nonneg_right hmul (by linarith : (0 : ℝ) ≤ Real.logb 2 (n : ℝ))
-      have hsq := hsqrt_le (k := L) (x := (δ / 4) * Real.logb 2 (n : ℝ))
-        (by nlinarith) (by nlinarith)
+      have hmul := mul_le_mul_of_nonneg_right ((div_le_iff₀ (by positivity)).mp hlog2_geM)
+        (by linarith : (0 : ℝ) ≤ Real.logb 2 (n : ℝ))
+      have := hsqrt_le (k := L) (x := (δ / 4) * Real.logb 2 (n : ℝ)) (by nlinarith) (by nlinarith)
       linarith
-    have hpow_le : (2 : ℝ) ^ (2 * Nat.sqrt L : ℕ) ≤ (n : ℝ) ^ (δ / 2) := by
-      rw [← Real.rpow_natCast, Nat.cast_mul, Nat.cast_ofNat]
-      exact (Real.rpow_le_rpow_of_exponent_le (by norm_num) hlin).trans_eq (by
-        rw [mul_comm, Real.rpow_mul (by norm_num), Real.rpow_logb two_pos (by norm_num) hn_pos])
     rw [mul_add, pow_add, mul_comm _ ((2 : ℝ) ^ (2 * 1)), show (2 : ℝ) ^ (2 * 1) = 4 by norm_num]
-    exact mul_le_mul_of_nonneg_left hpow_le (by norm_num)
+    refine mul_le_mul_of_nonneg_left ?_ (by positivity)
+    rw [← Real.rpow_natCast, Nat.cast_mul, Nat.cast_ofNat]
+    exact (Real.rpow_le_rpow_of_exponent_le (by norm_num) hlin).trans_eq (by
+      rw [mul_comm, Real.rpow_mul (by norm_num), Real.rpow_logb two_pos (by norm_num) hn_pos])
   have hsqrtS_le : (Nat.sqrt S + 1 : ℝ) ≤ 2 * (n : ℝ) ^ (1 - 2 * δ) := by
-    have hsqrtS : (Nat.sqrt S : ℝ) ≤ (n : ℝ) ^ (1 - 2 * δ) := hsqrt_le (by positivity) (by
+    have := hsqrt_le (k := S) (x := (n : ℝ) ^ (1 - 2 * δ)) (by positivity) (by
       rw [← Real.rpow_natCast, ← Real.rpow_mul hn_pos.le, Nat.cast_ofNat,
         show (1 - 2 * δ) * 2 = 2 - 4 * δ by ring]
       exact hS_le_r.trans (Real.rpow_le_rpow_of_exponent_le hn1 (by linarith)))
@@ -1847,24 +1589,20 @@ for all large `n`, `imzSeedLength n ⌊n ^ (2 - ε)⌋₊ (n ^ c) ≤ α * n` (i
 yielding `2 ^ (o(n))` seeds; no evaluation running-time bound is certified here). -/
 public theorem imzSeedLength_sublinear_of_subquadratic {ε : ℝ} (hε : 0 < ε) (c : ℕ) :
     ∀ α : ℝ, 0 < α → ∃ n₀ : ℕ, ∀ n ≥ n₀,
-      (imzSeedLength n (Nat.floor ((n : ℝ) ^ (2 - ε))) (n ^ c) : ℝ) ≤ α * (n : ℝ) := by
-  intro α hα
+      (imzSeedLength n (Nat.floor ((n : ℝ) ^ (2 - ε))) (n ^ c) : ℝ) ≤ α * (n : ℝ) := fun α hα => by
   set δ : ℝ := min (ε / 4) (1 / 4)
-  have hδ_pos : 0 < δ := lt_min (by positivity) (by positivity)
   obtain ⟨n₁, hn₁⟩ := imzSeedLength_le_rpow_of_subquadratic hε c
-  have hev_pow : ∀ᶠ n : ℕ in Filter.atTop, (2 : ℝ) ^ 19 / α ≤ (n : ℝ) ^ δ :=
-    ((tendsto_rpow_atTop hδ_pos).comp tendsto_natCast_atTop_atTop).eventually
-      (Filter.eventually_ge_atTop ((2 : ℝ) ^ 19 / α))
   refine Filter.eventually_atTop.mp ?_
-  filter_upwards [hev_pow, Filter.eventually_ge_atTop (max n₁ 1)] with n hpow hn
-  have hn_pos : (0 : ℝ) < (n : ℝ) := by
-    have : 1 ≤ n := (le_max_right _ _).trans hn
-    exact_mod_cast (by omega : 0 < n)
-  have hbound : (2 : ℝ) ^ 19 ≤ α * (n : ℝ) ^ δ := by
-    linarith [(div_le_iff₀ hα).mp hpow]
+  filter_upwards [((tendsto_rpow_atTop (lt_min (by positivity) (by positivity) : 0 < δ)).comp
+      tendsto_natCast_atTop_atTop).eventually (Filter.eventually_ge_atTop ((2 : ℝ) ^ 19 / α)),
+    Filter.eventually_ge_atTop (max n₁ 1)] with n hpow hn
+  have hn_pos : (0 : ℝ) < (n : ℝ) := by have : 1 ≤ n := (le_max_right _ _).trans hn; positivity
   calc (imzSeedLength n (Nat.floor ((n : ℝ) ^ (2 - ε))) (n ^ c) : ℝ)
       ≤ (2 : ℝ) ^ 19 * (n : ℝ) ^ (1 - δ) := hn₁ n ((le_max_left _ _).trans hn)
-    _ ≤ (α * (n : ℝ) ^ δ) * (n : ℝ) ^ (1 - δ) := by gcongr
+    _ ≤ (α * (n : ℝ) ^ δ) * (n : ℝ) ^ (1 - δ) :=
+        mul_le_mul_of_nonneg_right
+          (((div_le_iff₀ hα).mp (show _ ≤ (n : ℝ) ^ δ from hpow)).trans_eq (mul_comm _ _))
+          (by positivity)
     _ = α * (n : ℝ) := by
         rw [mul_assoc, ← Real.rpow_add hn_pos, show δ + (1 - δ) = (1 : ℝ) by ring, Real.rpow_one]
 

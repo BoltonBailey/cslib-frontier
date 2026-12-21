@@ -17,7 +17,6 @@ public import Mathlib.Data.Fintype.Prod
 import Batteries.Data.Vector.Lemmas
 import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
 import Mathlib.Data.List.MinMax
-import Mathlib.Data.List.Nodup
 
 /-!
 # Nondeterministic branching programs
@@ -190,13 +189,10 @@ def pathsVector (x : ι → α) : {n : ℕ} → NBP ι α n → Vector ℕ n
 /-- The stored counts agree with `NBP.paths`. -/
 @[simp] theorem get_pathsVector (x : ι → α) :
     ∀ {n : ℕ} (P : NBP ι α n), (P.pathsVector x).get = P.paths x
-  | _, target => by
-    funext v
-    rw [Fin.fin_one_eq_zero v]
-    rfl
-  | _, node P wires => by
-    funext v
-    refine Fin.lastCases ?_ (fun v => ?_) v <;> simp [pathsVector, get_pathsVector x P]
+  | _, target => funext fun v => by rw [Fin.fin_one_eq_zero v]; rfl
+  | _, node P wires => funext fun v =>
+      Fin.lastCases (by simp [pathsVector, get_pathsVector x P])
+        (fun v => by simp [pathsVector, get_pathsVector x P]) v
 
 /-- Compiler implementation of `NBP.paths` reading the stored counts. -/
 def pathsImpl (x : ι → α) {n : ℕ} (P : NBP ι α n) : Fin n → ℕ :=
@@ -315,21 +311,19 @@ private theorem pathCountFrom_eq (x : ι → α) :
     · rw [weightA_node]
       dsimp only
       by_cases hk : c[n]?.getD 0 = 0
-      · simp only [hk, ↓reduceIte]
-        rw [pathCountFrom_eq x P c lo fun i h1 h2 h3 => hc i h1 h2 (by omega)]
-        split <;> simp
+      · simp only [hk, ↓reduceIte, Nat.zero_mul, ite_self, Nat.add_zero]
+        exact pathCountFrom_eq x P c lo fun i h1 h2 h3 => hc i h1 h2 (by omega)
       · have hn : n < c.size := by
           by_contra hn
           exact hk (by rw [Array.getElem?_eq_none (by omega)]; rfl)
         simp only [hk, hn, ↓reduceIte]
-        rw [pathCountFrom_eq x P _ _ ?_,
+        rw [pathCountFrom_eq x P _ _ fun i h1 h2 _ => ?_,
           weightA_foldl x P _ _ c fun w _ => lt_trans w.head.isLt hn]
         · simp only [pathsAt_fin]
-        · intro i h1 h2 h3
-          rw [getElem?_foldl_modify _ i _ c fun w hw he => ?_]
-          · exact hc i h1 (Nat.lt_of_lt_of_le h2 (lowHead_le lo _).1) (by omega)
-          · have := (lowHead_le lo _).2 w hw (by omega)
-            omega
+        · rw [getElem?_foldl_modify _ i _ c fun w hw he => by
+            have := (lowHead_le lo _).2 w hw (by omega)
+            omega]
+          exact hc i h1 (Nat.lt_of_lt_of_le h2 (lowHead_le lo _).1) (by omega)
 
 omit [DecidableEq α] in
 private theorem lt_foldr_max {n : ℕ} {l : List (Wire ι α n)} {w : Wire ι α n} (hw : w ∈ l) :
@@ -365,17 +359,16 @@ the private `pathCountFrom`, in an array that ends at the highest head of those 
       rw [List.map_congr_left fun w hw => paths_of_val_eq_zero x P w.head
         (by simpa using List.all_eq_true.mp hall w hw)]
       simp
-    · rw [pathCountFrom_eq x P _ _ ?_, weightA_foldl x P 1 _ _ fun w hw => by
+    · rw [pathCountFrom_eq x P _ _ fun i h1 h2 _ => ?_, weightA_foldl x P 1 _ _ fun w hw => by
           rw [Array.size_replicate]; exact lt_foldr_max hw,
         weightA_replicate, Nat.zero_add, Nat.one_mul]
       · simp only [pathsAt_fin]
-      · intro i h1 h2 _
-        rw [getElem?_foldl_modify _ i _ _ fun w hw he => ?_]
-        · grind
-        · have := (lowHead_le
+      · rw [getElem?_foldl_modify _ i _ _ fun w hw he => by
+          have := (lowHead_le
             ((wires.filter (·.on x)).foldr (fun w m => max (w.head.val + 1) m) 0) _).2 w hw
             (by omega)
-          omega
+          omega]
+        grind
 
 /-- A nondeterministic branching program *accepts* an input that switches on some path from the
 source to the target. -/
@@ -441,11 +434,10 @@ variable [DecidableEq α]
 private theorem filter_on_wires (i : ι) {n : ℕ} (next : α → Fin n) (x : ι → α) :
     ((Finset.univ.toList.map fun a => (⟨(next a).succ, some (i, a)⟩ : NBP.Wire ι α (n + 1))).filter
       (·.on x)) = [⟨(next (x i)).succ, some (i, x i)⟩] := by
-  have hon : ((fun w : NBP.Wire ι α (n + 1) => w.on x) ∘
-      fun a => (⟨(next a).succ, some (i, a)⟩ : NBP.Wire ι α (n + 1))) =
-      fun a => decide (a = x i) :=
-    funext fun a => by simp [NBP.Wire.on, eq_comm]
-  rw [List.filter_map, hon, List.filter_eq,
+  rw [List.filter_map, show ((fun w : NBP.Wire ι α (n + 1) => w.on x) ∘
+        fun a => (⟨(next a).succ, some (i, a)⟩ : NBP.Wire ι α (n + 1))) =
+      fun a => decide (a = x i) from funext fun a => by simp [NBP.Wire.on, eq_comm],
+    List.filter_eq,
     List.count_eq_one_of_mem (Finset.nodup_toList _) (Finset.mem_toList.mpr (Finset.mem_univ _))]
   rfl
 

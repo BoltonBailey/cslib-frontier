@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.BranchingProgram.PolyLength
 public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness
-import Mathlib.Tactic.Ring
 
 /-!
 # Nečiporuk length lower bounds for finite-monoid programs
@@ -71,10 +70,7 @@ private theorem length_outsideSegs {ι M : Type*} [DecidableEq ι] [Monoid M] (B
   induction l with
   | nil => rfl
   | cons I l ih =>
-    simp only [outsideSegs, List.countP_cons]
-    by_cases hI : I.var ∈ B
-    · simp only [hI, ↓reduceIte, decide_true, List.length_cons, ih]
-    · simp only [hI, ↓reduceIte, decide_false, Bool.false_eq_true, ↓reduceIte, Nat.add_zero, ih]
+    by_cases hI : I.var ∈ B <;> simp [outsideSegs, hI, ih]
 
 private def evalWithSegs {ι M : Type*} [DecidableEq ι] [Monoid M] (B : Finset ι) (x : ι → Bool) :
     List (Instruction ι Bool M) → M × List M → M
@@ -106,11 +102,9 @@ private theorem evalWithSegs_outsideSegs {ι M : Type*} [DecidableEq ι] [Monoid
   induction l with
   | nil => rfl
   | cons I l ih =>
-    simp only [outsideSegs, evalWithSegs, List.map_cons, List.prod_cons]
-    by_cases hI : I.var ∈ B
-    · simp only [hI, ↓reduceIte, one_mul, ih, Instruction.eval, Finset.piecewise_eq_of_mem _ _ _ hI]
-    · simp only [hI, ↓reduceIte, evalWithSegs_mul_left, ih, Instruction.eval,
-        Finset.piecewise_eq_of_notMem _ _ _ hI]
+    by_cases hI : I.var ∈ B <;>
+      simp [outsideSegs, evalWithSegs, hI, ih, evalWithSegs_mul_left, Instruction.eval,
+        Finset.piecewise_eq_of_mem, Finset.piecewise_eq_of_notMem]
 
 /-- Original finite-monoid specialization of the Nečiporuk subfunction counting step
 ([Nechiporuk1966], [Jukna, Section 15.1][Jukna2012]): if `P : MonoidProgram ι Bool M`
@@ -131,16 +125,15 @@ theorem card_subfunctions_le_pow_monoidProgram {ι M : Type*} [Fintype ι] [Deci
   have hdecode (z : ι → Bool) : decode (tup z) = fun x => f (B.piecewise x z) := by
     funext x
     have hsegs :
-        (tup z 0, List.ofFn fun j : Fin ℓ => tup z j.succ) = outsideSegs B z P.toList := by
-      refine Prod.ext rfl (List.ext_getElem (by rw [List.length_ofFn, length_outsideSegs])
+        (tup z 0, List.ofFn fun j : Fin ℓ => tup z j.succ) = outsideSegs B z P.toList :=
+      Prod.ext rfl (List.ext_getElem (by rw [List.length_ofFn, length_outsideSegs])
         fun j _ _ => by simp only [List.getElem_ofFn, tup, Fin.cases_succ])
     simp only [decode, hsegs, evalWithSegs_outsideSegs, ← MonoidProgram.eval_eq_prod]
     rw [Bool.eq_iff_iff, decide_eq_true_eq, hP]
-  have hsub : BitString.subfunctions f B ⊆ univ.image decode := fun g hg => by
-    obtain ⟨z, rfl⟩ := BitString.mem_subfunctions.1 hg
-    exact mem_image.2 ⟨tup z, mem_univ _, hdecode z⟩
   calc #(BitString.subfunctions f B)
-      ≤ #(univ.image decode) := card_le_card hsub
+      ≤ #(univ.image decode) := card_le_card fun g hg => by
+          obtain ⟨z, rfl⟩ := BitString.mem_subfunctions.1 hg
+          exact mem_image.2 ⟨tup z, mem_univ _, hdecode z⟩
     _ ≤ #(univ : Finset (Fin (ℓ + 1) → M)) := card_image_le
     _ = Fintype.card M ^ (ℓ + 1) := by rw [card_univ, Fintype.card_fun, Fintype.card_fin]
 
@@ -182,10 +175,9 @@ theorem two_pow_le_card_pow_monoidProgram_elementDistinctness {m t : ℕ} (hm : 
         congr 1; ring
     _ ≤ ∏ j : Fin m, Fintype.card M ^ (ℓ j + 1) := prod_le_prod fun j _ => hblk j
     _ = Fintype.card M ^ (∑ j : Fin m, (ℓ j + 1)) := prod_pow_eq_pow_sum ..
-    _ ≤ Fintype.card M ^ (P.toList.length + m) := by
-        refine Nat.pow_le_pow_right Fintype.card_pos ?_
-        rw [sum_add_distrib, sum_const, card_univ, Fintype.card_fin, smul_eq_mul, mul_one]
-        exact Nat.add_le_add_right hsum_len m
+    _ ≤ Fintype.card M ^ (P.toList.length + m) :=
+        Nat.pow_le_pow_right Fintype.card_pos (by
+          simpa [sum_add_distrib, Nat.add_comm] using Nat.add_le_add_right hsum_len m)
 
 /-- Linear-in-length `Ω(n² / log n)` finite-monoid / Barrington length lower bound on
 `elementDistinctness`: for `m ≤ 2 ^ t` and any finite monoid `M`,
@@ -195,11 +187,9 @@ length `≥ m * (m - 1) * ⌈log₂ m⌉ / 7 - m = Ω(n² / log₂ n)`. -/
 theorem mul_le_length_monoidProgram_elementDistinctness {m t : ℕ} (hm : m ≤ 2 ^ t)
     {M : Type*} [Monoid M] [Fintype M] (P : MonoidProgram (Fin (m * (t + t))) Bool M)
     {S : Set M} (hP : P.Decides S (elementDistinctness m (t + t))) :
-    m * (m - 1) * t ≤ Nat.clog 2 (Fintype.card M) * (P.toList.length + m) := by
-  have hpow : 2 ^ (m * (m - 1) * t) ≤
-      2 ^ (Nat.clog 2 (Fintype.card M) * (P.toList.length + m)) :=
+    m * (m - 1) * t ≤ Nat.clog 2 (Fintype.card M) * (P.toList.length + m) :=
+  (Nat.pow_le_pow_iff_right one_lt_two).1 <|
     (two_pow_le_card_pow_monoidProgram_elementDistinctness hm P hP).trans <|
       (Nat.pow_le_pow_left (Nat.le_pow_clog one_lt_two _) _).trans_eq (pow_mul 2 _ _).symm
-  exact (Nat.pow_le_pow_iff_right one_lt_two).1 hpow
 
 end Cslib.BranchingPrograms

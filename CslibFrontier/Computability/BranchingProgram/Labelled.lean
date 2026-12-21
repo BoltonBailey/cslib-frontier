@@ -237,9 +237,8 @@ theorem sums_eq_zero_of_tests_eq_nil {A : Type*} [Semiring A] (w : L → A) :
       obtain ⟨e, he, rfl⟩ := List.mem_map.mp ha
       rw [sums_eq_zero_of_tests_eq_nil w P e.2 (List.map_eq_nil_iff.mp (h e he)), mul_zero]
     | cast v =>
-      rw [tests_node_castSucc] at h
-      rw [sums_node_castSucc]
-      exact sums_eq_zero_of_tests_eq_nil w P v h
+      exact (sums_node_castSucc w P edges v).trans
+        (sums_eq_zero_of_tests_eq_nil w P v ((tests_node_castSucc var P edges v).symm.trans h))
 
 end Tests
 

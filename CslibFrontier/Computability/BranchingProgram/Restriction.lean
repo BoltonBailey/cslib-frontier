@@ -110,11 +110,7 @@ theorem card_queriesIn_node_branch [DecidableEq ι] (Y : Finset ι) {n : ℕ}
     #((P.node (.branch i next)).queriesIn Y) = #(P.queriesIn Y) + if i ∈ Y then 1 else 0 := by
   rw [queriesIn_node_branch]
   split_ifs with hi
-  · have hlast : Fin.last n ∉ (P.queriesIn Y).map Fin.castSuccEmb := by
-      intro h
-      obtain ⟨u, -, hu⟩ := Finset.mem_map.mp h
-      exact Fin.castSucc_ne_last u hu
-    rw [Finset.card_insert_of_notMem hlast, Finset.card_map]
+  · rw [Finset.card_insert_of_notMem (by simp [Fin.castSucc_ne_last]), Finset.card_map]
   · rw [Finset.card_map, Nat.add_zero]
 
 /-- Number of query (`.branch`) nodes in a topological branching-program node table. -/
@@ -131,22 +127,18 @@ theorem branchCount_le_size : ∀ {k : ℕ} (P : Nodes ι α k), P.branchCount �
 theorem card_queriesIn_le_branchCount [DecidableEq ι] (S : Finset ι) :
     ∀ {k : ℕ} (P : Nodes ι α k), #(P.queriesIn S) ≤ P.branchCount
   | _, .empty => le_rfl
-  | _, .node P (.sink _) => by
-    rw [card_queriesIn_node_sink]
-    exact card_queriesIn_le_branchCount S P
+  | _, .node P (.sink _) =>
+      (card_queriesIn_node_sink S P _).trans_le (card_queriesIn_le_branchCount S P)
   | _, .node P (.branch _ _) => by
     rw [card_queriesIn_node_branch, branchCount]
-    have ih := card_queriesIn_le_branchCount S P
+    have := card_queriesIn_le_branchCount S P
     split_ifs <;> omega
 
 theorem card_queriesIn_univ [DecidableEq ι] [Fintype ι] :
     ∀ {k : ℕ} (P : Nodes ι α k), #(P.queriesIn univ) = P.branchCount
   | _, .empty => rfl
-  | _, .node P (.sink _) => by
-    rw [card_queriesIn_node_sink]
-    exact card_queriesIn_univ P
-  | _, .node P (.branch _ _) => by
-    simp [branchCount, card_queriesIn_univ P]
+  | _, .node P (.sink _) => (card_queriesIn_node_sink univ P _).trans (card_queriesIn_univ P)
+  | _, .node P (.branch _ _) => by simp [branchCount, card_queriesIn_univ P]
 
 theorem card_queriesIn_eq_sum [DecidableEq ι] (S : Finset ι) :
     ∀ {k : ℕ} (P : Nodes ι α k), #(P.queriesIn S) = ∑ i ∈ S, #(P.queriesIn {i})
@@ -258,38 +250,25 @@ private theorem restrictAux_spec (ρ : PartialAssignment ι) :
       | cast u => simp [ih.2.2]
     | none =>
       refine ⟨by simp [branchCount, ih.1], fun x b => ?_, fun x v => ?_⟩
-      · have hs : (sinkIdx (m := (P.restrictAux ρ).1 + 1) b) =
-            (sinkIdx (m := (P.restrictAux ρ).1) b).castSucc := by
-          cases b <;> rfl
-        rw [hs, eval_node_castSucc]
+      · rw [show (sinkIdx (m := (P.restrictAux ρ).1 + 1) b) =
+            (sinkIdx (m := (P.restrictAux ρ).1) b).castSucc by cases b <;> rfl,
+          eval_node_castSucc]
         exact ih.2.1 x b
       · induction v using Fin.lastCases with
-        | last =>
-          simp only [Fin.lastCases_last, eval_node_last_branch,
-            PartialAssignment.fill_of_eq_none hρ]
-          exact ih.2.2 x (next (x i))
-        | cast u =>
-          simp only [Fin.lastCases_castSucc, eval_node_castSucc]
-          exact ih.2.2 x u
+        | last => simp [PartialAssignment.fill_of_eq_none hρ, ih.2.2]
+        | cast u => simp [ih.2.2]
 
 private theorem restrictAux_fst_eq_card_queriesIn [DecidableEq ι] [Fintype ι]
     (ρ : PartialAssignment ι) :
     ∀ {k : ℕ} (P : Nodes ι Bool k), (P.restrictAux ρ).1 = #(P.queriesIn ρ.free)
   | _, .empty => rfl
-  | _, .node P (.sink _) => by
-    rw [card_queriesIn_node_sink]
-    exact restrictAux_fst_eq_card_queriesIn ρ P
+  | _, .node P (.sink _) =>
+      (restrictAux_fst_eq_card_queriesIn ρ P).trans (card_queriesIn_node_sink ..).symm
   | _, .node P (.branch i _) => by
     have ih := restrictAux_fst_eq_card_queriesIn ρ P
     rw [card_queriesIn_node_branch]
     dsimp only [restrictAux]
-    cases hρ : ρ i with
-    | some b =>
-      have hi : i ∉ ρ.free := by simp [PartialAssignment.mem_free, hρ]
-      simp [hi, ih]
-    | none =>
-      have hi : i ∈ ρ.free := by simp [PartialAssignment.mem_free, hρ]
-      simp [hi, ih]
+    cases hρ : ρ i <;> simp [PartialAssignment.mem_free, hρ, ih]
 
 /-- If a node table has no node querying coordinate `i`, then its evaluation is invariant under
 updating coordinate `i`. -/
@@ -305,18 +284,11 @@ private theorem eval_update_of_card_queriesIn_zero [DecidableEq ι] :
     | cast u => simp [eval_update_of_card_queriesIn_zero P i h0 x a u]
   | _, .node P (.branch j next), i, h0, x, a, v => by
     simp only [card_queriesIn_node_branch, mem_singleton] at h0
-    have hji : j ≠ i := by
-      intro h
-      subst h
-      simp at h0
+    have hji : j ≠ i := fun h => by subst h; simp at h0
     have hP0 : #(P.queriesIn {i}) = 0 := by simpa [hji] using h0
     induction v using Fin.lastCases with
-    | last =>
-      simp only [eval_node_last_branch, Function.update_of_ne hji]
-      exact eval_update_of_card_queriesIn_zero P i hP0 x a (next (x j))
-    | cast u =>
-      simp only [eval_node_castSucc]
-      exact eval_update_of_card_queriesIn_zero P i hP0 x a u
+    | last => simp [Function.update_of_ne hji, eval_update_of_card_queriesIn_zero P i hP0]
+    | cast u => simp [eval_update_of_card_queriesIn_zero P i hP0]
 
 end Nodes
 
@@ -393,12 +365,8 @@ theorem one_le_card_queriesIn_of_essential [DecidableEq ι] {f : (ι → α) →
     (hdiff : f (Function.update x i a) ≠ f x) :
     1 ≤ #(P.queriesIn {i}) := by
   by_contra h
-  have h0 : #(P.nodes.queriesIn {i}) = 0 :=
-    Nat.eq_zero_of_not_pos fun hpos => h hpos
-  have heq : P.eval (Function.update x i a) = P.eval x :=
-    P.nodes.eval_update_of_card_queriesIn_zero i h0 x a P.start
-  rw [hP] at heq
-  exact hdiff heq
+  exact hdiff <| hP ▸ P.nodes.eval_update_of_card_queriesIn_zero i
+    (Nat.eq_zero_of_not_pos h) x a P.start
 
 end BranchingProgram
 

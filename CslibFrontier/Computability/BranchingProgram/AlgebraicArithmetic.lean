@@ -115,12 +115,7 @@ private theorem eval_termCircuit (A : Type*) [CommRing A] [Algebra R A] (l : Lab
     (y : Fin (N + 2) → A) :
     (termCircuit R l).eval (arithInterpretationWith R (algebraMap R A)) y 0 =
       y accIn + litValue (fun i => y (varIn i)) l * y headIn := by
-  rcases l with c | ⟨i, p⟩
-  · change y accIn + algebraMap R A c * y headIn = _
-    rfl
-  · change y accIn + (algebraMap R A (p.eval 0) +
-      algebraMap R A (p.eval 1 - p.eval 0) * y (varIn i)) * y headIn = _
-    rfl
+  rcases l with c | ⟨i, p⟩ <;> rfl
 
 /-- The output of a term circuit is reached by the sum so far, the head, and the coordinate tested
 by the label. -/
@@ -128,16 +123,16 @@ private theorem wireSupport_termCircuit_subset (l : Label R N) :
     (termCircuit R l).program.wireSupport ((termCircuit R l).outputs 0) ⊆
       {accIn, headIn} ∪ l.var.toFinset.image varIn := by
   rcases l with c | ⟨i, p⟩
-  · change Finset.univ.biUnion ![{accIn}, Finset.univ.biUnion
-      ![Finset.univ.biUnion (Fin.elim0 : Fin 0 → Finset (Fin (N + 2))), {headIn}]] ⊆ _
-    intro j
+  · intro j
+    change j ∈ Finset.univ.biUnion ![{accIn}, Finset.univ.biUnion
+      ![Finset.univ.biUnion (Fin.elim0 : Fin 0 → Finset (Fin (N + 2))), {headIn}]] → _
     simp [Fin.exists_fin_two]
     tauto
-  · change Finset.univ.biUnion ![{accIn}, Finset.univ.biUnion ![Finset.univ.biUnion
+  · intro j
+    change j ∈ Finset.univ.biUnion ![{accIn}, Finset.univ.biUnion ![Finset.univ.biUnion
       ![Finset.univ.biUnion (Fin.elim0 : Fin 0 → Finset (Fin (N + 2))), Finset.univ.biUnion
         ![Finset.univ.biUnion (Fin.elim0 : Fin 0 → Finset (Fin (N + 2))), {varIn i}]],
-      {headIn}]] ⊆ _
-    intro j
+      {headIn}]] → _
     simp [Fin.exists_fin_two, Label.var]
     tauto
 
@@ -148,12 +143,12 @@ private theorem decomposesOver_termCircuit {n' : ℕ} (l : Label R N)
     (termCircuit R l).program.DecomposesOver (· = .mul) S := by
   rcases l with c | ⟨i, p⟩
   · have h0 : ((Program.empty : Program (arithSignature R) (N + 2) 0).gate
-        ⟨ArithOp.const c, Fin.elim0⟩).wireSupport (Wire.gate 0) = ∅ := by
-      exact Program.wireSupport_gate_last_of_arity_eq_zero _ _ rfl
+        ⟨ArithOp.const c, Fin.elim0⟩).wireSupport (Wire.gate 0) = ∅ :=
+      Program.wireSupport_gate_last_of_arity_eq_zero _ _ rfl
     simp [termCircuit, Program.decomposesOver_gate_iff, Pairwise, Fin.forall_fin_two, h0]
   · have h0 : ((Program.empty : Program (arithSignature R) (N + 2) 0).gate
-        ⟨ArithOp.const (p.eval 1 - p.eval 0), Fin.elim0⟩).wireSupport (Wire.gate 0) = ∅ := by
-      exact Program.wireSupport_gate_last_of_arity_eq_zero _ _ rfl
+        ⟨ArithOp.const (p.eval 1 - p.eval 0), Fin.elim0⟩).wireSupport (Wire.gate 0) = ∅ :=
+      Program.wireSupport_gate_last_of_arity_eq_zero _ _ rfl
     have h3 : (((((Program.empty : Program (arithSignature R) (N + 2) 0).gate
         ⟨ArithOp.const (p.eval 1 - p.eval 0), Fin.elim0⟩).gate
         ⟨ArithOp.mul, ![Wire.gate 0, Wire.input (varIn i)]⟩).gate
@@ -212,11 +207,9 @@ arithmetic circuit of a read-once program is the multilinear extension of the pr
 cube. -/
 theorem eval_toArith_X (P : ABP R N n) (hP : P.IsReadOnce) :
     P.toArith.eval (arithInterpretationWith R C) X 0 =
-      multilinearExtension fun x => P.eval (bitPoint x : Fin N → R) := by
-  rw [(isSyntacticallyMultilinear_toArith P).eval_X]
-  congr 1
-  funext x
-  exact P.eval_toArith_bitPoint hP R x
+      multilinearExtension fun x => P.eval (bitPoint x : Fin N → R) :=
+  ((isSyntacticallyMultilinear_toArith P).eval_X 0).trans
+    (congrArg _ (funext (P.eval_toArith_bitPoint hP R)))
 
 /-- The arithmetic circuit of a read-once program agreeing with a Boolean function computes the
 multilinear representative of the function. -/

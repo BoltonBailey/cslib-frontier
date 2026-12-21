@@ -209,8 +209,8 @@ private theorem decomposesOver_termCircuit {n' : ℕ} (l : Option (Fin N × Bool
   · simp [termCircuit]
   · have h1 : (((Program.empty : Program (arithSignature R) (N + 2) 0).gate
         ⟨ArithOp.mul, ![Wire.input (varIn i), Wire.input headIn]⟩).gate
-        ⟨ArithOp.const (-1), Fin.elim0⟩).wireSupport (Wire.gate 1) = ∅ := by
-      exact Program.wireSupport_gate_last_of_arity_eq_zero _ _ rfl
+        ⟨ArithOp.const (-1), Fin.elim0⟩).wireSupport (Wire.gate 1) = ∅ :=
+      Program.wireSupport_gate_last_of_arity_eq_zero _ _ rfl
     have hi := hS i rfl
     simp [termCircuit, Program.decomposesOver_gate_iff, Pairwise, Fin.forall_fin_two, h1, hi,
       hi.symm]
@@ -293,11 +293,9 @@ computed by the arithmetic circuit of a read-once program is the multilinear ext
 of switched-on paths. -/
 theorem eval_toArith_X (P : NBP (Fin N) Bool n) (hP : P.IsReadOnce) :
     (P.toArith R).eval (arithInterpretationWith R C) X 0 =
-      multilinearExtension fun x => (P.pathCount x : R) := by
-  rw [(isSyntacticallyMultilinear_toArith P).eval_X]
-  congr 1
-  funext x
-  exact P.eval_toArith_bitPoint (R := R) hP R x
+      multilinearExtension fun x => (P.pathCount x : R) :=
+  ((isSyntacticallyMultilinear_toArith P).eval_X 0).trans
+    (congrArg _ (funext (P.eval_toArith_bitPoint (R := R) hP R)))
 
 /-- In characteristic two a natural number is its parity. -/
 private theorem natCast_eq_bitVal_odd [CharP R 2] (k : ℕ) :
@@ -310,12 +308,8 @@ private theorem natCast_eq_bitVal_odd [CharP R 2] (k : ℕ) :
 /-- In characteristic two the arithmetic circuit of a read-once parity program computes the
 multilinear representative of the function it computes by parity. -/
 theorem computesMultilinear_toArith [CharP R 2] (P : NBP (Fin N) Bool n) (hP : P.IsReadOnce) :
-    (P.toArith R).ComputesMultilinear fun z => decide (P.AcceptsParity z) := by
-  rw [Circuit.ComputesMultilinear, eval_toArith_X P hP]
-  congr 1
-  funext z
-  rw [natCast_eq_bitVal_odd]
-  rfl
+    (P.toArith R).ComputesMultilinear fun z => decide (P.AcceptsParity z) :=
+  (eval_toArith_X P hP).trans (congrArg _ (funext fun z => natCast_eq_bitVal_odd (P.pathCount z)))
 
 /-- **Syntactically multilinear circuits simulate read-once parity programs.** In characteristic
 two, the function computed by parity by a syntactic read-once parity branching program with `w`

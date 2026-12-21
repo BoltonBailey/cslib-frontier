@@ -18,9 +18,7 @@ import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.List.FoldlIdx
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fin.Tuple.Sort
-import Mathlib.Tactic.Ring
 
 /-!
 # Regular and permutation read-once branching programs and the BRRY weight potential
@@ -96,11 +94,8 @@ branching program* if at every layer `t : Fin L` and every input bit `b : Bool`,
 private lemma card_filter_eq_one_of_bijective {α : Type*} [Fintype α] [DecidableEq α]
     {f : α → α} (hf : Function.Bijective f) (v : α) :
     #{u : α | f u = v} = 1 := by
-  obtain ⟨u₀, hu₀⟩ := hf.2 v
-  refine Finset.card_eq_one.2 ⟨u₀, ?_⟩
-  ext u
-  simp only [mem_filter, mem_univ, true_and, mem_singleton]
-  exact ⟨fun hu => hf.1 (hu.trans hu₀.symm), fun hu => hu ▸ hu₀⟩
+  obtain ⟨u₀, rfl⟩ := hf.2 v
+  exact Finset.card_eq_one.2 ⟨u₀, by ext u; simp [hf.1.eq_iff]⟩
 
 /-- Every permutation read-once branching program is regular (`1 + 1 = 2` incoming edges per
 vertex at every layer) [KNP2011], [BRRY2014]. -/
@@ -152,16 +147,14 @@ theorem ReadOnceProgram.exists_isPermutation_of_readOnceMonoidProgram {L w : ℕ
   refine ⟨ReadOnceProgram.ofPerm start perm accept,
     ReadOnceProgram.isPermutation_ofPerm start perm accept, rfl, fun x => ?_⟩
   rw [MonoidProgram.eval_eq_prod]
-  have hmap : M.toList.map (·.eval x) = List.ofFn fun i : Fin L => perm i.rev (x i.rev) := by
-    refine List.ext_getElem (by simp [hlen]) fun j hj₁ hj₂ => ?_
-    have hjL : j < L := by simp only [List.length_ofFn] at hj₂; exact hj₂
-    have hv := hvar (⟨j, hjL⟩ : Fin L).rev
-    have hrev_val : ((⟨j, hjL⟩ : Fin L).rev.rev).val = j := congrArg Fin.val (Fin.rev_rev ⟨j, hjL⟩)
-    have hvar_j : (M.toList[j]'(by omega)).var = (⟨j, hjL⟩ : Fin L).rev := by
-      simpa only [hrev_val] using hv
-    simp only [List.getElem_map, List.getElem_ofFn, Instruction.eval, perm, hrev_val, hvar_j]
-  rw [hmap]
-  exact (prod_perm_ofFn_rev_apply (fun i => perm i (x i)) start).symm
+  have hmap : M.toList.map (·.eval x) = List.ofFn fun i : Fin L => perm i.rev (x i.rev) :=
+    List.ext_getElem (by simp [hlen]) fun j _ hj₂ => by
+      have hjL : j < L := by simpa using hj₂
+      have hrev : ((⟨j, hjL⟩ : Fin L).rev.rev).val = j := congrArg Fin.val (Fin.rev_rev ⟨j, hjL⟩)
+      simp only [List.getElem_map, List.getElem_ofFn, Instruction.eval, perm, hrev,
+        show (M.toList[j]'(by omega)).var = (⟨j, hjL⟩ : Fin L).rev by
+          simpa only [hrev] using hvar (⟨j, hjL⟩ : Fin L).rev]
+  exact hmap ▸ (prod_perm_ofFn_rev_apply (fun i => perm i (x i)) start).symm
 
 /-! ### Section 2: Slice runs, backward expectations, and pointwise telescoping -/
 
@@ -226,18 +219,15 @@ theorem avgRun_add {w : ℕ} (δ : ℕ → Fin w → Bool → Fin w) :
 theorem expect_detRun_eq_avgRun {w : ℕ} (δ : ℕ → Fin w → Bool → Fin w) :
     ∀ (m t : ℕ) (q : Fin w → ℝ) (v : Fin w),
       𝔼 y : BitString m, q (detRun δ t y v) = avgRun δ t m q v
-  | 0, t, q, v => by
-    exact Fintype.expect_const (q v)
+  | 0, _, q, v => Fintype.expect_const (q v)
   | m + 1, t, q, v => by
-    let e : Bool × BitString m ≃ BitString (m + 1) :=
-      (Fin.consEquiv (fun _ : Fin (m + 1) => Bool))
-    rw [← Fintype.expect_equiv e (fun p => q (detRun δ t (e p) v))
-        (fun y => q (detRun δ t y v)) fun _ => rfl,
+    let e := Fin.consEquiv (fun _ : Fin (m + 1) => Bool)
+    rw [← Fintype.expect_equiv e (fun p => q (detRun δ t (e p) v)) _ (fun _ => rfl),
       Fintype.expect_prod_type]
-    have hpair (b : Bool) (y : BitString m) :
-        detRun δ t (e (b, y)) v = detRun δ (t + 1) y (δ t v b) := by
-      simp only [detRun, e, Fin.consEquiv_apply, Fin.cons_zero, Fin.tail_cons]
-    simp_rw [hpair, expect_detRun_eq_avgRun δ m (t + 1)]
+    simp_rw [show ∀ (b : Bool) (y : BitString m),
+        detRun δ t (e (b, y)) v = detRun δ (t + 1) y (δ t v b) from fun b y => by
+      simp only [detRun, e, Fin.consEquiv_apply, Fin.cons_zero, Fin.tail_cons],
+      expect_detRun_eq_avgRun δ m (t + 1)]
     rw [Fintype.expect_eq_sum_div_card, Fintype.card_bool, Fintype.sum_bool, add_comm]
     rfl
 
@@ -291,14 +281,11 @@ theorem sliceWeight_add {w : ℕ} (δ : ℕ → Fin w → Bool → Fin w) (t a b
   rw [Fin.sum_univ_add]
   congr 1
   · refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun v _ => ?_
-    have hrem : a + b - 1 - i.val = (a - 1 - i.val) + b := by omega
-    have ht : t + i.val + 1 + (a - 1 - i.val) = t + a := by omega
-    simp only [Fin.val_castAdd, hrem]
-    rw [avgRun_add, avgRun_add, ht]
+    simp only [Fin.val_castAdd, show a + b - 1 - i.val = (a - 1 - i.val) + b by omega]
+    rw [avgRun_add, avgRun_add, show t + i.val + 1 + (a - 1 - i.val) = t + a by omega]
   · refine Finset.sum_congr rfl fun j _ => Finset.sum_congr rfl fun v _ => ?_
-    have ht1 : t + (a + j.val) = t + a + j.val := by omega
-    have hrem : a + b - 1 - (a + j.val) = b - 1 - j.val := by omega
-    simp only [Fin.val_natAdd, ht1, hrem]
+    simp only [Fin.val_natAdd, show t + (a + j.val) = t + a + j.val by omega,
+      show a + b - 1 - (a + j.val) = b - 1 - j.val by omega]
 
 /-- **Pointwise backward-telescoping deviation bound**: for EVERY bit string `y : BitString m` and
 EVERY start state `v : Fin w`, the realized terminal value `q (detRun δ t y v)` differs from its
@@ -312,22 +299,19 @@ theorem abs_detRun_sub_avgRun_le {w : ℕ} (δ : ℕ → Fin w → Bool → Fin 
     set q' := avgRun δ (t + 1) m q
     have hstep : sliceWeight δ t (m + 1) q =
         (∑ u : Fin w, |q' (δ t u false) - q' (δ t u true)|) + sliceWeight δ (t + 1) m q := by
-      have h := sliceWeight_add δ t 1 m q
-      rw [Nat.add_comm 1 m] at h
-      rw [h]
-      congr 1
+      rw [Nat.add_comm m 1, sliceWeight_add]
       simp only [sliceWeight, Fin.sum_univ_one, Fin.val_zero, add_zero, Nat.sub_self,
         avgRun_zero, q']
     have hih := abs_detRun_sub_avgRun_le δ m (t + 1) (Fin.tail y) q (δ t v (y 0))
     have hlayer :
         |q' (δ t v (y 0)) - (q' (δ t v false) + q' (δ t v true)) / 2| =
           |q' (δ t v false) - q' (δ t v true)| / 2 := by
-      have habs2 : |(2 : ℝ)| = 2 := by norm_num
-      cases y 0
-      · rw [show q' (δ t v false) - (q' (δ t v false) + q' (δ t v true)) / 2 =
-            (q' (δ t v false) - q' (δ t v true)) / 2 by ring, abs_div, habs2]
-      · rw [show q' (δ t v true) - (q' (δ t v false) + q' (δ t v true)) / 2 =
-            -(q' (δ t v false) - q' (δ t v true)) / 2 by ring, abs_div, abs_neg, habs2]
+      have hsub : q' (δ t v (y 0)) - (q' (δ t v false) + q' (δ t v true)) / 2 =
+          (if y 0 then -(q' (δ t v false) - q' (δ t v true))
+           else q' (δ t v false) - q' (δ t v true)) / 2 := by
+        cases y 0 <;> simp <;> ring
+      rw [hsub, abs_div, show |(2 : ℝ)| = 2 by norm_num]
+      cases y 0 <;> simp [abs_sub_comm]
     have hsingle : |q' (δ t v false) - q' (δ t v true)| ≤
         ∑ u : Fin w, |q' (δ t u false) - q' (δ t u true)| :=
       Finset.single_le_sum (f := fun u : Fin w => |q' (δ t u false) - q' (δ t u true)|)
@@ -335,9 +319,7 @@ theorem abs_detRun_sub_avgRun_le {w : ℕ} (δ : ℕ → Fin w → Bool → Fin 
     have htri : |q (detRun δ t y v) - avgRun δ t (m + 1) q v| ≤
         |q (detRun δ (t + 1) (Fin.tail y) (δ t v (y 0))) - q' (δ t v (y 0))| +
         |q' (δ t v (y 0)) - (q' (δ t v false) + q' (δ t v true)) / 2| := by
-      simpa only [detRun, avgRun, q'] using abs_sub_le
-        (q (detRun δ (t + 1) (Fin.tail y) (δ t v (y 0))))
-        (q' (δ t v (y 0))) ((q' (δ t v false) + q' (δ t v true)) / 2)
+      simpa only [detRun, avgRun, q'] using abs_sub_le _ (q' (δ t v (y 0))) _
     rw [hstep, hlayer] at *
     linarith
 
@@ -372,44 +354,26 @@ private lemma potential_indicator_eq {w : ℕ} (S : Finset (Fin w)) :
     potential (fun v : Fin w => if v ∈ S then (1 : ℝ) else 0) =
       2 * (#S : ℝ) * ((w : ℝ) - #S) := by
   let χ : Fin w → ℝ := fun v => if v ∈ S then 1 else 0
-  have hsplit (f : Fin w → ℝ) : ∑ i : Fin w, f i = ∑ i ∈ S, f i + ∑ i ∈ Sᶜ, f i :=
-    (Finset.sum_add_sum_compl S f).symm
   have hcardC : (#Sᶜ : ℝ) = (w : ℝ) - #S := by
-    have h : #S + #Sᶜ = w := by rw [Finset.card_add_card_compl, Fintype.card_fin]
+    have : #S + #Sᶜ = w := by rw [Finset.card_add_card_compl, Fintype.card_fin]
     cast_linarith
-  change potential χ = _
-  unfold potential
-  rw [hsplit]
-  have h1 : ∑ i ∈ S, ∑ j : Fin w, |χ i - χ j| = (#S : ℝ) * (#Sᶜ : ℝ) := by
-    calc ∑ i ∈ S, ∑ j : Fin w, |χ i - χ j|
-        = ∑ _i ∈ S, (#Sᶜ : ℝ) := Finset.sum_congr rfl fun i hi => by
-            rw [hsplit]
-            have h1a : ∑ j ∈ S, |χ i - χ j| = 0 :=
-              Finset.sum_eq_zero fun j hj => by simp [χ, hi, hj]
-            have h1b : ∑ j ∈ Sᶜ, |χ i - χ j| = (#Sᶜ : ℝ) := by
-              calc ∑ j ∈ Sᶜ, |χ i - χ j|
-                  = ∑ _j ∈ Sᶜ, (1 : ℝ) := Finset.sum_congr rfl fun j hj => by
-                      have hj' : j ∉ S := mem_compl.1 hj
-                      simp [χ, hi, hj']
-                _ = (#Sᶜ : ℝ) := by simp
-            rw [h1a, h1b, zero_add]
-      _ = (#S : ℝ) * (#Sᶜ : ℝ) := by simp
-  have h2 : ∑ i ∈ Sᶜ, ∑ j : Fin w, |χ i - χ j| = (#Sᶜ : ℝ) * (#S : ℝ) := by
-    calc ∑ i ∈ Sᶜ, ∑ j : Fin w, |χ i - χ j|
-        = ∑ _i ∈ Sᶜ, (#S : ℝ) := Finset.sum_congr rfl fun i hi => by
-            have hi' : i ∉ S := mem_compl.1 hi
-            rw [hsplit]
-            have h2a : ∑ j ∈ S, |χ i - χ j| = (#S : ℝ) := by
-              calc ∑ j ∈ S, |χ i - χ j|
-                  = ∑ _j ∈ S, (1 : ℝ) := Finset.sum_congr rfl fun j hj => by simp [χ, hi', hj]
-                _ = (#S : ℝ) := by simp
-            have h2b : ∑ j ∈ Sᶜ, |χ i - χ j| = 0 :=
-              Finset.sum_eq_zero fun j hj => by
-                have hj' : j ∉ S := mem_compl.1 hj
-                simp [χ, hi', hj']
-            rw [h2a, h2b, add_zero]
-      _ = (#Sᶜ : ℝ) * (#S : ℝ) := by simp
-  rw [h1, h2, hcardC]
+  have hrow (i : Fin w) :
+      ∑ j : Fin w, |χ i - χ j| = if i ∈ S then (#Sᶜ : ℝ) else (#S : ℝ) := by
+    by_cases hi : i ∈ S
+    · rw [ite_eq_left hi, Finset.sum_congr rfl fun j _ =>
+        show |χ i - χ j| = if j ∈ Sᶜ then 1 else 0 by
+          by_cases hj : j ∈ S <;> simp [χ, hi, hj],
+        Finset.sum_boole, Finset.filter_mem_eq_inter, Finset.univ_inter]
+    · rw [ite_eq_right hi, Finset.sum_congr rfl fun j _ =>
+        show |χ i - χ j| = if j ∈ S then 1 else 0 by
+          by_cases hj : j ∈ S <;> simp [χ, hi, hj],
+        Finset.sum_boole, Finset.filter_mem_eq_inter, Finset.univ_inter]
+  change ∑ i : Fin w, ∑ j : Fin w, |χ i - χ j| = _
+  simp_rw [hrow]
+  rw [← Finset.sum_add_sum_compl S,
+    Finset.sum_congr rfl fun _ hi => ite_eq_left hi,
+    Finset.sum_congr rfl fun _ hi => ite_eq_right (mem_compl.1 hi),
+    Finset.sum_const, Finset.sum_const, nsmul_eq_mul, nsmul_eq_mul, hcardC]
   ring
 
 /-- Single-layer regular potential drop on a binary indicator `χ(v) = 1_{v ∈ S}`:
@@ -423,149 +387,90 @@ private lemma potential_step_add_weight_le_of_indicator {w : ℕ}
     potential (fun v => (χ (f₀ v) + χ (f₁ v)) / 2) + ∑ v : Fin w, |χ (f₀ v) - χ (f₁ v)| ≤
       potential χ := by
   intro χ
-  let A := univ.filter fun v : Fin w => f₀ v ∈ S ∧ f₁ v ∈ S
-  let B := univ.filter fun v : Fin w => (f₀ v ∈ S) ≠ (f₁ v ∈ S)
-  let C := univ.filter fun v : Fin w => f₀ v ∉ S ∧ f₁ v ∉ S
-  have hdisjAB : Disjoint A B := Finset.disjoint_filter.2 fun _ _ h1 h2 => h2 (by simp [h1])
-  have hdisjAC : Disjoint A C := Finset.disjoint_filter.2 fun _ _ h1 h2 => h2.1 h1.1
-  have hdisjBC : Disjoint B C := Finset.disjoint_filter.2 fun _ _ h1 h2 => h1 (by simp [h2.1, h2.2])
-  have hunion : A ∪ B ∪ C = univ := by
-    ext v
-    simp only [mem_union, mem_filter, mem_univ, true_and, iff_true, A, B, C]
-    by_cases h0 : f₀ v ∈ S <;> by_cases h1 : f₁ v ∈ S <;> simp [h0, h1]
+  let S₀ := univ.filter fun v : Fin w => f₀ v ∈ S
+  let S₁ := univ.filter fun v : Fin w => f₁ v ∈ S
+  let A := S₀ ∩ S₁
+  let B := (S₀ ∪ S₁) \ A
+  let C := (S₀ ∪ S₁)ᶜ
+  have hdisjAB : Disjoint A B := disjoint_sdiff
+  have hAB : A ∪ B = S₀ ∪ S₁ := union_sdiff_of_subset inter_subset_union
+  have hdisjAB_C : Disjoint (A ∪ B) C := hAB ▸ disjoint_compl_right
+  have hunion : A ∪ B ∪ C = univ := hAB ▸ union_compl (S₀ ∪ S₁)
+  have hsplit3 {M : Type} [AddCommMonoid M] (f : Fin w → M) :
+      ∑ i : Fin w, f i = ∑ i ∈ A, f i + ∑ i ∈ B, f i + ∑ i ∈ C, f i := by
+    rw [← hunion, Finset.sum_union hdisjAB_C, Finset.sum_union hdisjAB]
   have hcard_sum : #A + #B + #C = w := by
-    have hdisjAB_C : Disjoint (A ∪ B) C := Finset.disjoint_union_left.2 ⟨hdisjAC, hdisjBC⟩
     rw [← Finset.card_union_of_disjoint hdisjAB, ← Finset.card_union_of_disjoint hdisjAB_C,
       hunion, Finset.card_univ, Fintype.card_fin]
   have hdeg_count : 2 * #A + #B = 2 * #S := by
-    have hfib (f : Fin w → Fin w) :
-        ∑ v : Fin w, (if f v ∈ S then (1 : ℕ) else 0) = ∑ y ∈ S, #{v : Fin w | f v = y} := by
-      simp_rw [Finset.card_filter]
-      rw [Finset.sum_comm]
-      refine Finset.sum_congr rfl fun v _ => ?_
-      rw [Finset.sum_ite_eq S (f v)]
-    have hlhs : ∑ v : Fin w, ((if f₀ v ∈ S then (1 : ℕ) else 0) +
-        (if f₁ v ∈ S then 1 else 0)) = 2 * #S := by
-      rw [Finset.sum_add_distrib, hfib f₀, hfib f₁, ← Finset.sum_add_distrib]
-      simp_rw [hreg]
-      simp [mul_comm]
-    have hrhs : ∑ v : Fin w, ((if f₀ v ∈ S then (1 : ℕ) else 0) +
-        (if f₁ v ∈ S then 1 else 0)) = 2 * #A + #B := by
-      have hdisjAB_C : Disjoint (A ∪ B) C := Finset.disjoint_union_left.2 ⟨hdisjAC, hdisjBC⟩
-      rw [← hunion, Finset.sum_union hdisjAB_C, Finset.sum_union hdisjAB]
-      have hA : ∑ v ∈ A, ((if f₀ v ∈ S then (1 : ℕ) else 0) + (if f₁ v ∈ S then 1 else 0)) =
-          2 * #A := by
-        calc ∑ v ∈ A, ((if f₀ v ∈ S then (1 : ℕ) else 0) + (if f₁ v ∈ S then 1 else 0))
-            = ∑ _v ∈ A, (2 : ℕ) := Finset.sum_congr rfl fun v hv => by
-                have hv' := (mem_filter.1 hv).2; simp [hv'.1, hv'.2]
-          _ = 2 * #A := by simp [mul_comm]
-      have hB : ∑ v ∈ B, ((if f₀ v ∈ S then (1 : ℕ) else 0) + (if f₁ v ∈ S then 1 else 0)) =
-          #B := by
-        calc ∑ v ∈ B, ((if f₀ v ∈ S then (1 : ℕ) else 0) + (if f₁ v ∈ S then 1 else 0))
-            = ∑ _v ∈ B, (1 : ℕ) := Finset.sum_congr rfl fun v hv => by
-                have hv' := (mem_filter.1 hv).2
-                by_cases h0 : f₀ v ∈ S <;> by_cases h1 : f₁ v ∈ S <;> simp_all
-          _ = #B := by simp
-      have hC : ∑ v ∈ C, ((if f₀ v ∈ S then (1 : ℕ) else 0) + (if f₁ v ∈ S then 1 else 0)) =
-          0 :=
-        Finset.sum_eq_zero fun v hv => by
-          have hv' := (mem_filter.1 hv).2; simp [hv'.1, hv'.2]
-      rw [hA, hB, hC, add_zero]
-    omega
-  have hb_even : #B = 0 ∨ 2 ≤ #B := by omega
+    have hS01 : #S₀ + #S₁ = 2 * #S := by
+      rw [← Finset.sum_card_fiberwise_eq_card_filter univ S f₀,
+        ← Finset.sum_card_fiberwise_eq_card_filter univ S f₁, ← Finset.sum_add_distrib]
+      simp [hreg, mul_comm]
+    calc 2 * #A + #B = (#A + #B) + #A := by ring
+      _ = #(S₀ ∪ S₁) + #(S₀ ∩ S₁) := by rw [← Finset.card_union_of_disjoint hdisjAB, hAB]
+      _ = 2 * #S := (Finset.card_union_add_card_inter S₀ S₁).trans hS01
   have hb_sq : (#B : ℝ) ≤ (#B : ℝ) ^ 2 / 2 := by
-    rcases hb_even with hb0 | hb2
+    rcases (by omega : #B = 0 ∨ 2 ≤ #B) with hb0 | hb2
     · simp [hb0]
     · cast_nlinarith
-  have hpot_chi : potential χ = 2 * (#S : ℝ) * ((w : ℝ) - #S) := potential_indicator_eq S
   have hwt : ∑ v : Fin w, |χ (f₀ v) - χ (f₁ v)| = (#B : ℝ) := by
-    have hdisjAB_C : Disjoint (A ∪ B) C := Finset.disjoint_union_left.2 ⟨hdisjAC, hdisjBC⟩
-    rw [← hunion, Finset.sum_union hdisjAB_C, Finset.sum_union hdisjAB]
-    have hA : ∑ v ∈ A, |χ (f₀ v) - χ (f₁ v)| = 0 :=
-      Finset.sum_eq_zero fun v hv => by
-        have hv' := (mem_filter.1 hv).2; simp [χ, hv'.1, hv'.2]
-    have hB : ∑ v ∈ B, |χ (f₀ v) - χ (f₁ v)| = (#B : ℝ) := by
-      calc ∑ v ∈ B, |χ (f₀ v) - χ (f₁ v)|
-          = ∑ _v ∈ B, (1 : ℝ) := Finset.sum_congr rfl fun v hv => by
-              have hv' := (mem_filter.1 hv).2
-              by_cases h0 : f₀ v ∈ S <;> by_cases h1 : f₁ v ∈ S <;> simp_all [χ]
-        _ = (#B : ℝ) := by simp
-    have hC : ∑ v ∈ C, |χ (f₀ v) - χ (f₁ v)| = 0 :=
-      Finset.sum_eq_zero fun v hv => by
-        have hv' := (mem_filter.1 hv).2; simp [χ, hv'.1, hv'.2]
-    rw [hA, hB, hC, zero_add, add_zero]
+    rw [Finset.sum_congr rfl fun v _ => show |χ (f₀ v) - χ (f₁ v)| = if v ∈ B then 1 else 0 by
+      simp only [χ, B, A, S₀, S₁, mem_sdiff, mem_union, mem_inter, mem_filter, mem_univ, true_and]
+      by_cases h0 : f₀ v ∈ S <;> by_cases h1 : f₁ v ∈ S <;> simp [h0, h1]]
+    simp
   set g : Fin w → ℝ := fun v => (χ (f₀ v) + χ (f₁ v)) / 2
   have hgA (v : Fin w) (hv : v ∈ A) : g v = 1 := by
-    have hv' := (mem_filter.1 hv).2; simp [g, χ, hv'.1, hv'.2]
+    simp only [A, S₀, S₁, mem_inter, mem_filter, mem_univ, true_and] at hv
+    simp [g, χ, hv.1, hv.2]
   have hgB (v : Fin w) (hv : v ∈ B) : g v = 1 / 2 := by
-    have hv' := (mem_filter.1 hv).2
+    simp only [B, A, S₀, S₁, mem_sdiff, mem_union, mem_inter, mem_filter, mem_univ, true_and] at hv
     by_cases h0 : f₀ v ∈ S <;> by_cases h1 : f₁ v ∈ S <;> simp_all [g, χ]
   have hgC (v : Fin w) (hv : v ∈ C) : g v = 0 := by
-    have hv' := (mem_filter.1 hv).2; simp [g, χ, hv'.1, hv'.2]
+    simp only [C, S₀, S₁, mem_compl, mem_union, mem_filter, mem_univ, true_and, not_or] at hv
+    simp [g, χ, hv.1, hv.2]
   have hpot_g : potential g =
       2 * (#A : ℝ) * (#C : ℝ) + (#A : ℝ) * (#B : ℝ) + (#B : ℝ) * (#C : ℝ) := by
-    have hdisjAB_C : Disjoint (A ∪ B) C := Finset.disjoint_union_left.2 ⟨hdisjAC, hdisjBC⟩
-    have hsplit3 (f : Fin w → ℝ) :
-        ∑ i : Fin w, f i = ∑ i ∈ A, f i + ∑ i ∈ B, f i + ∑ i ∈ C, f i := by
-      rw [← hunion, Finset.sum_union hdisjAB_C, Finset.sum_union hdisjAB]
-    unfold potential
-    rw [hsplit3]
     have hblock (T : Finset (Fin w)) (c₁ c₂ : ℝ) (i : Fin w) (hi : g i = c₁)
-        (hT : ∀ j ∈ T, g j = c₂) :
-        ∑ j ∈ T, |g i - g j| = (#T : ℝ) * |c₁ - c₂| := by
+        (hT : ∀ j ∈ T, g j = c₂) : ∑ j ∈ T, |g i - g j| = (#T : ℝ) * |c₁ - c₂| := by
       rw [Finset.sum_congr rfl fun j hj => by rw [hi, hT j hj], Finset.sum_const, nsmul_eq_mul]
     have hrow (S₁ : Finset (Fin w)) (c : ℝ) (hS₁ : ∀ i ∈ S₁, g i = c) :
         ∑ i ∈ S₁, ∑ j : Fin w, |g i - g j| =
           (#S₁ : ℝ) * ((#A : ℝ) * |c - 1| + (#B : ℝ) * |c - 1 / 2| + (#C : ℝ) * |c - 0|) := by
       rw [Finset.sum_congr rfl fun i hi => by
         rw [hsplit3, hblock A c 1 i (hS₁ i hi) hgA, hblock B c (1 / 2) i (hS₁ i hi) hgB,
-          hblock C c 0 i (hS₁ i hi) hgC],
-        Finset.sum_const, nsmul_eq_mul]
-    rw [hrow A 1 hgA, hrow B (1 / 2) hgB, hrow C 0 hgC]
+          hblock C c 0 i (hS₁ i hi) hgC], Finset.sum_const, nsmul_eq_mul]
+    unfold potential
+    rw [hsplit3, hrow A 1 hgA, hrow B (1 / 2) hgB, hrow C 0 hgC]
     norm_num
     ring
   rw [show potential (fun v => (χ (f₀ v) + χ (f₁ v)) / 2) = potential g from rfl, hpot_g, hwt,
-    hpot_chi]
+    potential_indicator_eq S]
   cast_nlinarith
 
 /-- Telescoping identity on `Fin (w' + 1)` for a sorted sequence `y`. -/
 private lemma sorted_eq_add_sum_cuts {w' : ℕ} (y : Fin (w' + 1) → ℝ) (k : Fin (w' + 1)) :
     y k = y 0 + ∑ r : Fin w', (y r.succ - y r.castSucc) * (if r.val < k.val then 1 else 0) := by
-  induction hk : k.val generalizing k with
-  | zero =>
-    have hk0 : k = 0 := Fin.ext hk
-    subst hk0
-    simp
-  | succ m ih =>
-    have hm1 : m + 1 < w' + 1 := hk ▸ k.isLt
-    have hm : m < w' + 1 := by omega
-    have hprev := ih ⟨m, hm⟩ rfl
-    have hsplit : ∑ r : Fin w', (y r.succ - y r.castSucc) * (if r.val < m + 1 then (1 : ℝ) else 0) =
-        (∑ r : Fin w', (y r.succ - y r.castSucc) * (if r.val < m then 1 else 0)) +
-          (y ⟨m + 1, hm1⟩ - y ⟨m, hm⟩) := by
-      have hm' : m < w' := by omega
-      have hterm (r : Fin w') :
-          (y r.succ - y r.castSucc) * (if r.val < m + 1 then (1 : ℝ) else 0) =
-          (y r.succ - y r.castSucc) * (if r.val < m then 1 else 0) +
-          (if r = ⟨m, hm'⟩ then y r.succ - y r.castSucc else 0) := by
-        by_cases hr : r.val < m
-        · have hne : r ≠ ⟨m, hm'⟩ := fun h => by
-            have := congrArg Fin.val h; dsimp at this; omega
-          have hr1 : r.val < m + 1 := by omega
-          simp [hr, hr1, hne]
-        · by_cases hreq : r = ⟨m, hm'⟩
-          · subst hreq; simp
-          · have hgt : ¬ r.val < m + 1 := by
-              intro hlt
-              exact hreq (Fin.ext (show r.val = m by omega))
-            simp [hr, hgt, hreq]
-      simp_rw [hterm]
-      rw [Finset.sum_add_distrib, Finset.sum_ite_eq' univ (⟨m, hm'⟩ : Fin w'),
-        ite_eq_left (mem_univ _)]
-      rfl
-    have hk_eq : k = ⟨m + 1, hm1⟩ := Fin.ext hk
-    rw [hk_eq] at *
-    simp only [hsplit] at *
+  induction k using Fin.induction with
+  | zero => simp
+  | succ k ih =>
+    have hsplit :
+        ∑ r : Fin w', (y r.succ - y r.castSucc) * (if r.val < k.succ.val then (1 : ℝ) else 0) =
+        (∑ r : Fin w', (y r.succ - y r.castSucc) * (if r.val < k.val then 1 else 0)) +
+          (y k.succ - y k.castSucc) := by
+      have hsingle : y k.succ - y k.castSucc =
+          ∑ r : Fin w', if r = k then y r.succ - y r.castSucc else 0 := by
+        rw [Finset.sum_ite_eq' univ k, ite_eq_left (mem_univ k)]
+      rw [hsingle, ← Finset.sum_add_distrib]
+      refine Finset.sum_congr rfl fun r _ => ?_
+      by_cases hr : r = k
+      · subst hr
+        simp
+      · have : r.val ≠ k.val := fun h => hr (Fin.ext h)
+        have hiff : r.val < k.val + 1 ↔ r.val < k.val := by omega
+        simp [hr, hiff]
+    simp only [Fin.val_castSucc] at ih
+    rw [hsplit]
     linarith
 
 /-- Single-layer regular potential drop for ANY real vector `q : Fin w → ℝ` via comonotone
@@ -590,113 +495,72 @@ private lemma potential_step_add_weight_le {w : ℕ} {f₀ f₁ : Fin w → Fin 
     have hq_decomp (v : Fin (w' + 1)) :
         q v = y 0 + ∑ r : Fin w', Δ r * χ r v := by
       have h := sorted_eq_add_sum_cuts y (σ.symm v)
-      have hqv : y (σ.symm v) = q v := congrArg q (σ.apply_symm_apply v)
-      rw [hqv] at h
+      rw [show y (σ.symm v) = q v from congrArg q (σ.apply_symm_apply v)] at h
       simpa only [Δ, χ, S, mem_filter, mem_univ, true_and] using h
+    have hpair_ge {i j : Fin (w' + 1)} (hji : (σ.symm j).val ≤ (σ.symm i).val) :
+        |q i - q j| = ∑ r : Fin w', Δ r * |χ r i - χ r j| := by
+      have hsub : q i - q j = ∑ r : Fin w', Δ r * (χ r i - χ r j) := by sum_ring [hq_decomp]
+      have hge (r : Fin w') : 0 ≤ χ r i - χ r j := by
+        simp only [χ, S, mem_filter, mem_univ, true_and]
+        split_ifs <;> first | (norm_num; done) | (exfalso; omega)
+      have hnonneg : 0 ≤ q i - q j :=
+        hsub ▸ Finset.sum_nonneg fun r _ => mul_nonneg (hΔ_nonneg r) (hge r)
+      rw [abs_of_nonneg hnonneg, hsub]
+      exact Finset.sum_congr rfl fun r _ => by rw [abs_of_nonneg (hge r)]
     have hpair_eq (i j : Fin (w' + 1)) :
         |q i - q j| = ∑ r : Fin w', Δ r * |χ r i - χ r j| := by
-      have hsub : q i - q j = ∑ r : Fin w', Δ r * (χ r i - χ r j) := by
-        sum_ring [hq_decomp]
-      rcases le_total (σ.symm j).val (σ.symm i).val with hji | hij
-      · have hge (r : Fin w') : 0 ≤ χ r i - χ r j := by
-          simp only [χ, S, mem_filter, mem_univ, true_and]
-          by_cases h1 : r.val < (σ.symm j).val
-          · have h2 : r.val < (σ.symm i).val := by omega
-            simp [h1, h2]
-          · by_cases h2 : r.val < (σ.symm i).val <;> simp [h1, h2]
-        have hnonneg : 0 ≤ q i - q j := by
-          rw [hsub]
-          exact Finset.sum_nonneg fun r _ => mul_nonneg (hΔ_nonneg r) (hge r)
-        rw [abs_of_nonneg hnonneg, hsub]
-        refine Finset.sum_congr rfl fun r _ => by rw [abs_of_nonneg (hge r)]
-      · have hle (r : Fin w') : χ r i - χ r j ≤ 0 := by
-          simp only [χ, S, mem_filter, mem_univ, true_and]
-          by_cases h1 : r.val < (σ.symm i).val
-          · have h2 : r.val < (σ.symm j).val := by omega
-            simp [h1, h2]
-          · by_cases h2 : r.val < (σ.symm j).val <;> simp [h1, h2]
-        have hnonpos : q i - q j ≤ 0 := by
-          rw [hsub]
-          exact Finset.sum_nonpos fun r _ => mul_nonpos_of_nonneg_of_nonpos (hΔ_nonneg r) (hle r)
-        rw [abs_of_nonpos hnonpos, hsub, ← Finset.sum_neg_distrib]
-        refine Finset.sum_congr rfl fun r _ => by
-          rw [abs_of_nonpos (hle r)]; ring
-    have hpot_eq : potential q = ∑ r : Fin w', Δ r * potential (χ r) := by
-      sum_ring [potential, hpair_eq]
+      rcases le_total (σ.symm j).val (σ.symm i).val with h | h
+      · exact hpair_ge h
+      · rw [abs_sub_comm, hpair_ge h]
+        exact Finset.sum_congr rfl fun r _ => by rw [abs_sub_comm]
     have hpot_step_le :
         potential (fun v => (q (f₀ v) + q (f₁ v)) / 2) ≤
-          ∑ r : Fin w', Δ r * potential (fun v => (χ r (f₀ v) + χ r (f₁ v)) / 2) := by
-      have hstep_sub (i j : Fin (w' + 1)) :
-          (q (f₀ i) + q (f₁ i)) / 2 - (q (f₀ j) + q (f₁ j)) / 2 =
-            ∑ r : Fin w',
-              Δ r * ((χ r (f₀ i) + χ r (f₁ i)) / 2 - (χ r (f₀ j) + χ r (f₁ j)) / 2) := by
-        sum_ring [hq_decomp]
-      have habs (i j : Fin (w' + 1)) :
-          |(q (f₀ i) + q (f₁ i)) / 2 - (q (f₀ j) + q (f₁ j)) / 2| ≤
-            ∑ r : Fin w',
-              Δ r * |(χ r (f₀ i) + χ r (f₁ i)) / 2 - (χ r (f₀ j) + χ r (f₁ j)) / 2| := by
-        rw [hstep_sub]
-        refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun r _ => ?_)
-        rw [abs_mul, abs_of_nonneg (hΔ_nonneg r)]
+          ∑ r : Fin w', Δ r * potential (fun v => (χ r (f₀ v) + χ r (f₁ v)) / 2) :=
       calc potential (fun v => (q (f₀ v) + q (f₁ v)) / 2)
           ≤ ∑ i : Fin (w' + 1), ∑ j : Fin (w' + 1), ∑ r : Fin w',
               Δ r * |(χ r (f₀ i) + χ r (f₁ i)) / 2 - (χ r (f₀ j) + χ r (f₁ j)) / 2| :=
-            Finset.sum_le_sum fun i _ => Finset.sum_le_sum fun j _ => habs i j
+            Finset.sum_le_sum fun i _ => Finset.sum_le_sum fun j _ => by
+              rw [show (q (f₀ i) + q (f₁ i)) / 2 - (q (f₀ j) + q (f₁ j)) / 2 =
+                ∑ r : Fin w', Δ r * ((χ r (f₀ i) + χ r (f₁ i)) / 2 - (χ r (f₀ j) + χ r (f₁ j)) / 2)
+                by sum_ring [hq_decomp]]
+              exact (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun r _ => by
+                rw [abs_mul, abs_of_nonneg (hΔ_nonneg r)])
         _ = ∑ r : Fin w', Δ r * potential (fun v => (χ r (f₀ v) + χ r (f₁ v)) / 2) := by
             sum_ring [potential]
-    have hwt_le :
-        ∑ v : Fin (w' + 1), |q (f₀ v) - q (f₁ v)| ≤
-          ∑ r : Fin w', Δ r * ∑ v : Fin (w' + 1), |χ r (f₀ v) - χ r (f₁ v)| := by
-      have habs (v : Fin (w' + 1)) :
-          |q (f₀ v) - q (f₁ v)| ≤ ∑ r : Fin w', Δ r * |χ r (f₀ v) - χ r (f₁ v)| := by
-        rw [hpair_eq (f₀ v) (f₁ v)]
-      calc ∑ v : Fin (w' + 1), |q (f₀ v) - q (f₁ v)|
-          ≤ ∑ v : Fin (w' + 1), ∑ r : Fin w', Δ r * |χ r (f₀ v) - χ r (f₁ v)| :=
-            Finset.sum_le_sum fun v _ => habs v
-        _ = ∑ r : Fin w', Δ r * ∑ v : Fin (w' + 1), |χ r (f₀ v) - χ r (f₁ v)| := by
-            sum_ring
-    have hcomb :
-        (∑ r : Fin w', Δ r * potential (fun v => (χ r (f₀ v) + χ r (f₁ v)) / 2)) +
-        (∑ r : Fin w', Δ r * ∑ v : Fin (w' + 1), |χ r (f₀ v) - χ r (f₁ v)|) ≤
-          ∑ r : Fin w', Δ r * potential (χ r) := by
-      rw [← Finset.sum_add_distrib]
-      refine Finset.sum_le_sum fun r _ => ?_
-      rw [← mul_add]
-      exact mul_le_mul_of_nonneg_left
-        (potential_step_add_weight_le_of_indicator hreg (S r)) (hΔ_nonneg r)
-    linarith
+    calc potential (fun v => (q (f₀ v) + q (f₁ v)) / 2) + ∑ v : Fin (w' + 1), |q (f₀ v) - q (f₁ v)|
+        ≤ (∑ r : Fin w', Δ r * potential (fun v => (χ r (f₀ v) + χ r (f₁ v)) / 2)) +
+            (∑ r : Fin w', Δ r * ∑ v : Fin (w' + 1), |χ r (f₀ v) - χ r (f₁ v)|) :=
+          add_le_add hpot_step_le (le_of_eq (by sum_ring [hpair_eq]))
+      _ = ∑ r : Fin w', Δ r * (potential (fun v => (χ r (f₀ v) + χ r (f₁ v)) / 2) +
+            ∑ v : Fin (w' + 1), |χ r (f₀ v) - χ r (f₁ v)|) := by
+          rw [← Finset.sum_add_distrib]
+          exact Finset.sum_congr rfl fun r _ => (mul_add ..).symm
+      _ ≤ ∑ r : Fin w', Δ r * potential (χ r) :=
+          Finset.sum_le_sum fun r _ =>
+            mul_le_mul_of_nonneg_left (potential_step_add_weight_le_of_indicator hreg (S r))
+              (hΔ_nonneg r)
+      _ = potential q := by sum_ring [potential, hpair_eq]
 
 private lemma potential_avgRun_add_sliceWeight_le {w : ℕ} (δ : ℕ → Fin w → Bool → Fin w) :
     ∀ (m t : ℕ) (q : Fin w → ℝ),
       (∀ i < m, ∀ y : Fin w,
         #{v : Fin w | δ (t + i) v false = y} + #{v : Fin w | δ (t + i) v true = y} = 2) →
       potential (avgRun δ t m q) + sliceWeight δ t m q ≤ potential q
-  | 0, _, _, _ => by
-    simp only [sliceWeight_zero, add_zero]
-    exact le_rfl
+  | 0, _, _, _ => by simp [avgRun]
   | m + 1, t, q, hreg => by
-    have hreg_tail : ∀ i < m, ∀ y : Fin w,
-        #{v : Fin w | δ (t + 1 + i) v false = y} +
-          #{v : Fin w | δ (t + 1 + i) v true = y} = 2 := fun i hi y => by
+    have hih := potential_avgRun_add_sliceWeight_le δ m (t + 1) q fun i hi y => by
       simpa only [show t + 1 + i = t + (i + 1) by omega] using hreg (i + 1) (by omega) y
-    have hih := potential_avgRun_add_sliceWeight_le δ m (t + 1) q hreg_tail
-    have h0 : ∀ y : Fin w,
-        #{v : Fin w | δ t v false = y} + #{v : Fin w | δ t v true = y} = 2 := fun y => by
-      simpa only [add_zero] using hreg 0 (Nat.zero_lt_succ m) y
-    have hlayer := potential_step_add_weight_le h0 (avgRun δ (t + 1) m q)
+    have hlayer := potential_step_add_weight_le
+      (fun y => by simpa only [add_zero] using hreg 0 (Nat.zero_lt_succ m) y)
+      (avgRun δ (t + 1) m q)
     have hsplit : sliceWeight δ t (m + 1) q =
         (∑ v : Fin w, |avgRun δ (t + 1) m q (δ t v false) - avgRun δ (t + 1) m q (δ t v true)|) +
           sliceWeight δ (t + 1) m q := by
-      have h := sliceWeight_add δ t 1 m q
-      rw [Nat.add_comm 1 m] at h
-      rw [h]
-      congr 1
+      rw [Nat.add_comm m 1, sliceWeight_add]
       simp only [sliceWeight, Fin.sum_univ_one, Fin.val_zero, add_zero, Nat.sub_self, avgRun_zero]
     rw [hsplit]
-    have havg : avgRun δ t (m + 1) q =
-        fun v => (avgRun δ (t + 1) m q (δ t v false) + avgRun δ (t + 1) m q (δ t v true)) / 2 :=
-      rfl
-    rw [havg]
+    change potential (fun v => (avgRun δ (t + 1) m q (δ t v false) +
+      avgRun δ (t + 1) m q (δ t v true)) / 2) + _ ≤ _
     linarith
 
 /-- **BRRY §3 Slice Weight Bound**: for any regular slice `[t, t + m)` and any `[0, 1]`-valued
@@ -707,10 +571,8 @@ theorem sliceWeight_le_half_sq {w : ℕ} {δ : ℕ → Fin w → Bool → Fin w}
       #{v : Fin w | δ (t + i) v false = y} + #{v : Fin w | δ (t + i) v true = y} = 2)
     (hq0 : ∀ v, 0 ≤ q v) (hq1 : ∀ v, q v ≤ 1) :
     sliceWeight δ t m q ≤ (w : ℝ) ^ 2 / 2 := by
-  have h1 := potential_avgRun_add_sliceWeight_le δ m t q hreg
-  have h2 := potential_nonneg (avgRun δ t m q)
-  have h3 := potential_le_half_sq hq0 hq1
-  linarith
+  linarith [potential_avgRun_add_sliceWeight_le δ m t q hreg,
+    potential_nonneg (avgRun δ t m q), potential_le_half_sq hq0 hq1]
 
 /-- **Sharp BRRY §3 Pebble-Game Weight Potential Theorem** [BRRY2014, §3]: for every regular
 read-once branching program `P : ReadOnceProgram L (Fin w) Bool` of arbitrary length `L` with
@@ -720,22 +582,14 @@ theorem totalWeight_le_two_mul_card {L w : ℕ} {P : ReadOnceProgram L (Fin w) B
     let A := univ.filter fun v : Fin w => P.accept v = true
     totalWeight P ≤ 2 * (#A : ℝ) * ((w : ℝ) - #A) := by
   intro A
-  have hreg' : ∀ i < L, ∀ y : Fin w,
-      #{v : Fin w | P.stepAt (0 + i) v false = y} +
-        #{v : Fin w | P.stepAt (0 + i) v true = y} = 2 := by
-    intro i hi y
-    simp only [Nat.zero_add, ReadOnceProgram.stepAt, hi, ↓reduceDIte]
-    exact hreg ⟨i, hi⟩ y
   have h1 := potential_avgRun_add_sliceWeight_le P.stepAt L 0
-    (fun s => if P.accept s then (1 : ℝ) else 0) hreg'
-  have h2 := potential_nonneg (avgRun P.stepAt 0 L (fun s => if P.accept s then (1 : ℝ) else 0))
+    (fun s => if s ∈ A then (1 : ℝ) else 0) fun i hi y => by
+      simp only [Nat.zero_add, ReadOnceProgram.stepAt, hi, ↓reduceDIte]
+      exact hreg ⟨i, hi⟩ y
+  have h2 := potential_nonneg (avgRun P.stepAt 0 L (fun s => if s ∈ A then (1 : ℝ) else 0))
   have hq : (fun s : Fin w => if P.accept s then (1 : ℝ) else 0) =
-      (fun s : Fin w => if s ∈ A then (1 : ℝ) else 0) := by
-    funext s; simp [A]
-  have h3 : potential (fun s : Fin w => if P.accept s then (1 : ℝ) else 0) =
-      2 * (#A : ℝ) * ((w : ℝ) - #A) := by
-    rw [hq, potential_indicator_eq]
-  change sliceWeight P.stepAt 0 L (fun s => if P.accept s then 1 else 0) ≤ _
+      (fun s : Fin w => if s ∈ A then (1 : ℝ) else 0) := funext fun s => by simp [A]
+  rw [totalWeight, hq, ← potential_indicator_eq A]
   linarith
 
 /-- **BRRY §3 Pebble-Game Weight Potential Theorem** [BRRY2014, §3]: for every regular read-once

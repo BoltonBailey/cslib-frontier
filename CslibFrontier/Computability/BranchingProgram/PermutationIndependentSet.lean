@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.BranchingProgram.NondeterministicSubstitution
 public import CslibFrontier.Computability.Complexity.FineGrained.PermutationIndependentSet
 import CslibFrontier.Tactic.FinsetCard
-import Mathlib.Tactic.Ring
 
 /-!
 # Read-once nondeterministic branching programs for bipartite permutation independent set
@@ -99,8 +98,7 @@ it. -/
 theorem mem_ofIndicator_snd_iff (E : BipartiteEdge n → Bool) (j k j' k' : Fin n) :
     ((j.val, k.val), (j'.val, k'.val)) ∈ (ofIndicator E).edges ↔ E ⟨(j, k), (j', k')⟩ = true := by
   rw [mem_ofIndicator_snd]
-  refine ⟨?_, fun h => ⟨j, k, j', k', h, rfl⟩⟩
-  rintro ⟨a, b, c, d, h, he⟩
+  refine ⟨fun ⟨_, _, _, _, h, he⟩ => ?_, fun h => ⟨j, k, j', k', h, rfl⟩⟩
   simp only [Prod.mk.injEq, Fin.val_inj] at he
   obtain ⟨⟨rfl, rfl⟩, rfl, rfl⟩ := he
   exact h
@@ -148,16 +146,12 @@ private theorem card_cliqueEdges (σ τ : Equiv.Perm (Fin n)) :
     ext ⟨⟨a, b⟩, ⟨c, d⟩⟩
     simp only [mem_cliqueEdges, Finset.mem_image, Finset.mem_univ, true_and, Prod.exists,
       BipartiteEdge.mk.injEq, Prod.mk.injEq]
-    constructor
-    · rintro ⟨h₁, h₂⟩
-      exact ⟨a, c, ⟨rfl, h₁.symm⟩, rfl, h₂.symm⟩
-    · rintro ⟨x, y, ⟨rfl, h₁⟩, rfl, h₂⟩
-      exact ⟨h₁.symm, h₂.symm⟩
-  rw [h, Finset.card_image_of_injective, Finset.card_univ, Fintype.card_prod, Fintype.card_fin,
-    sq]
-  intro p q hpq
-  simp only [BipartiteEdge.mk.injEq, Prod.mk.injEq] at hpq
-  exact Prod.ext hpq.1.1 hpq.2.1
+    exact ⟨fun ⟨h₁, h₂⟩ => ⟨a, c, ⟨rfl, h₁.symm⟩, rfl, h₂.symm⟩,
+      fun ⟨_, _, ⟨rfl, h₁⟩, rfl, h₂⟩ => ⟨h₁.symm, h₂.symm⟩⟩
+  rw [h, Finset.card_image_of_injective _ fun p q hpq => by
+      simp only [BipartiteEdge.mk.injEq, Prod.mk.injEq] at hpq
+      exact Prod.ext hpq.1.1 hpq.2.1,
+    Finset.card_univ, Fintype.card_prod, Fintype.card_fin, sq]
 
 /-- A set of edges contains a clique. -/
 private def HasClique (H : Finset (BipartiteEdge n)) : Prop :=
@@ -265,31 +259,26 @@ private theorem exists_cut (hn : 1 ≤ n) (h : DecidesClique P)
     (σ τ : Equiv.Perm (Fin n)) : Nonempty (Cut P σ τ) := by
   obtain ⟨l, hl, hpass⟩ := (accepts_iff_exists_mem_routes P _).1
     ((h (cliqueEdges σ τ)).2 ⟨σ, τ, Finset.Subset.refl _⟩)
-  -- the route tests every edge of the clique, or a smaller graph would be accepted
-  have hfull : ∀ e ∈ cliqueEdges σ τ, (e, true) ∈ l := by
-    intro e he
+  have hfull : ∀ e ∈ cliqueEdges σ τ, (e, true) ∈ l := fun e he => by
     by_contra hne
-    have hacc : P.Accepts (fun x => decide (x ∈ (cliqueEdges σ τ).erase e)) := by
-      refine (accepts_iff_exists_mem_routes P _).2 ⟨l, hl, fun p hp => ?_⟩
-      have h₁ := hpass p hp
-      by_cases hpe : p.1 = e
-      · refine absurd ?_ hne
-        have h₂ : p.2 = true := by rw [← h₁, hpe]; simpa using he
-        rwa [show p = (e, true) from Prod.ext hpe h₂] at hp
-      · rw [← h₁]
-        simp [hpe]
+    have hacc : P.Accepts (fun x => decide (x ∈ (cliqueEdges σ τ).erase e)) :=
+      (accepts_iff_exists_mem_routes P _).2 ⟨l, hl, fun p hp => by
+        have h₁ := hpass p hp
+        by_cases hpe : p.1 = e
+        · have h₂ : p.2 = true := by rw [← h₁, hpe]; simpa using he
+          exact absurd ((Prod.ext hpe h₂ : p = (e, true)) ▸ hp) hne
+        · rw [← h₁]
+          simp [hpe]⟩
     have h₁ := ((h _).1 hacc).sq_le_card
-    rw [Finset.card_erase_of_mem he, card_cliqueEdges] at h₁
     have h₂ : 0 < (cliqueEdges σ τ).card := Finset.card_pos.2 ⟨e, he⟩
+    rw [Finset.card_erase_of_mem he, card_cliqueEdges] at h₁
     rw [card_cliqueEdges] at h₂
     omega
   have hpos : positive l = cliqueEdges σ τ := by
     ext e
     rw [mem_positive]
     exact ⟨fun he => by simpa using hpass _ he, hfull e⟩
-  have h₀ : ¬ Touches σ τ ∅ := fun h => by
-    obtain ⟨e, he, _⟩ := h.1 ⟨0, hn⟩
-    simp at he
+  have h₀ : ¬ Touches σ τ ∅ := fun h => by obtain ⟨e, he, _⟩ := h.1 ⟨0, hn⟩; simp at he
   obtain ⟨a, e, b, rfl, ha, hb⟩ := exists_first_touch l ∅ h₀
     (by rw [Finset.empty_union, hpos]; exact touches_cliqueEdges σ τ)
   rw [Finset.empty_union] at ha hb
@@ -330,8 +319,7 @@ private theorem exists_recombine (h : DecidesClique P)
     ⟨_, W₁.glue b (hv ▸ W₂.suffix_mem), hpass⟩)
   rw [positive_append] at hacc
   apply hacc.eq_cliqueEdges
-  have hsub : positive W₂.before ∩ positive b ⊆ positive W₁.before ∩ positive b := by
-    intro e he
+  have hsub : positive W₂.before ∩ positive b ⊆ positive W₁.before ∩ positive b := fun e he => by
     obtain ⟨hl, hr⟩ := Finset.mem_inter.mp he
     exact Finset.mem_inter.mpr ⟨mem_positive.mpr ((hshare _
       (List.mem_map_of_mem (mem_positive.mp hr))).2 (mem_positive.mp hl)), hr⟩
@@ -366,17 +354,16 @@ private theorem eq_side (b : Bool) (h : DecidesClique P)
       e ∈ cliqueEdges σ τ → (endPt b e).2 = pickPerm b σ τ (endPt b e).1 := by
     intro σ τ e he'; cases b
     exacts [(mem_cliqueEdges.1 he').1, (mem_cliqueEdges.1 he').2]
-  have h₂ : ∀ j, pickPerm b σ₂ τ₂ j = pickPerm b π π' j := fun j => by
+  have h₂ (j : Fin n) : pickPerm b σ₂ τ₂ j = pickPerm b π π' j := by
     let e₀ := mkSideEdge b (endPt (!b) W₂.edge) (j, pickPerm b σ₂ τ₂ j)
     have hm : e₀ ∈ cliqueEdges σ₂ τ₂ := by
       cases b
       · exact mem_cliqueEdges.2 ⟨rfl, (mem_cliqueEdges.1 W₂.edge_mem).2⟩
       · exact mem_cliqueEdges.2 ⟨(mem_cliqueEdges.1 W₂.edge_mem).1, rfl⟩
-    have hother : endPt (!b) e₀ = endPt (!b) W₂.edge := by cases b <;> rfl
+    have hb : e₀ ∈ positive ((W₂.edge, true) :: W₂.after) :=
+      (Finset.mem_union.1 (W₂.union_split ▸ hm)).resolve_left fun h' =>
+        hu ⟨_, h', by cases b <;> rfl⟩
     have hown : endPt b e₀ = (j, pickPerm b σ₂ τ₂ j) := by cases b <;> rfl
-    have hb : e₀ ∈ positive ((W₂.edge, true) :: W₂.after) := by
-      rw [W₂.union_split, Finset.mem_union] at hm
-      exact hm.resolve_left fun hm => hu ⟨_, hm, hother⟩
     have := hmem (hH ▸ Finset.mem_union_right (positive W₁.before) hb)
     rwa [hown] at this
   refine Equiv.ext fun j => ?_
@@ -387,9 +374,7 @@ private theorem eq_side (b : Bool) (h : DecidesClique P)
       ∃ e ∈ insert W₁.edge (positive W₁.before), endPt b e = (j, pickPerm b σ₁ τ₁ j))
     rcases Finset.mem_insert.1 hm with rfl | hm
     · exact absurd hj'.symm hj
-    · have := hmem (hH ▸ Finset.mem_union_left (positive ((W₂.edge, true) :: W₂.after)) hm)
-      rw [hj'] at this
-      exact this.trans (h₂ j).symm
+    · exact (hj' ▸ hmem (hH ▸ Finset.mem_union_left _ hm)).trans (h₂ j).symm
 
 /-- The beginning of a cut route misses the left or the right end of the edge at the cut. -/
 private theorem Cut.untouched (W : Cut P σ τ) :
@@ -417,47 +402,40 @@ private theorem factorial_le_of_decidesClique (hn : 1 ≤ n) {r : ℕ} (hP : P.H
   let key := fun p => (((W p).node, (W p).edge), D p)
   -- each node, edge, and live record serve at most `2 * n !` pairs of permutations
   have hfib : ∀ c ∈ Finset.univ.image key,
-      (Finset.univ.filter fun p => key p = c).card ≤ 2 * n.factorial := by
-    intro c _
+      (Finset.univ.filter fun p => key p = c).card ≤ 2 * n.factorial := fun c _ => by
     set F := Finset.univ.filter fun p => key p = c
     let U (b : Bool) := F.filter fun p =>
       ¬ ∃ e ∈ positive (W p).before, endPt (!b) e = endPt (!b) (W p).edge
-    have hsub : F ⊆ U true ∪ U false := fun p hp => by
-      rcases (W p).untouched with h | h
-      · exact Finset.mem_union_left _ (Finset.mem_filter.2 ⟨hp, h⟩)
-      · exact Finset.mem_union_right _ (Finset.mem_filter.2 ⟨hp, h⟩)
+    have hsub : F ⊆ U true ∪ U false := fun p hp =>
+      (W p).untouched.elim (fun h => Finset.mem_union_left _ (Finset.mem_filter.2 ⟨hp, h⟩))
+        (fun h => Finset.mem_union_right _ (Finset.mem_filter.2 ⟨hp, h⟩))
     have side (b : Bool) (p) (hp : p ∈ U b) (q) (hq : q ∈ U b)
         (hle : (positive (W p).before).card ≤ (positive (W q).before).card) :
         pickPerm b p.1 p.2 = pickPerm b q.1 q.2 := by
-      have heq : key p = key q := ((Finset.mem_filter.mp (Finset.mem_filter.mp hp).1).2).trans
-        ((Finset.mem_filter.mp (Finset.mem_filter.mp hq).1).2).symm
-      obtain ⟨⟨hv, he⟩, hd⟩ := Prod.mk.inj heq |> And.imp_left Prod.mk.inj
+      obtain ⟨⟨hv, he⟩, hd⟩ := Prod.mk.inj ((Finset.mem_filter.1 (Finset.mem_filter.1 hp).1).2.trans
+        (Finset.mem_filter.1 (Finset.mem_filter.1 hq).1).2.symm) |> And.imp_left Prod.mk.inj
       exact eq_side b h (W p) (W q) hv he hle
         (fun x hm =>
           ⟨fun hx => hsubD q _ (hd ▸ hlive p _ ((W p).glue _ (hv ▸ (W q).suffix_mem)) x hx hm),
            fun hx => hsubD p _ (hd ▸ hlive q _ (W q).mem_routes x hx hm)⟩)
         (Finset.mem_filter.mp hq).2
-    have hcard (b : Bool) : (U b).card ≤ n.factorial := by
-      refine (Finset.card_le_card_of_injOn (t := Finset.univ)
-        (fun p => pickPerm (!b) p.1 p.2) (fun _ _ => Finset.mem_univ _) fun p hp q hq e => ?_)
-        |>.trans_eq (by simp [Fintype.card_perm])
-      have hother := (le_total _ _).elim (side b p hp q hq) fun hle => (side b q hq p hp hle).symm
-      cases b
-      · exact Prod.ext hother e
-      · exact Prod.ext e hother
+    have hcard (b : Bool) : (U b).card ≤ n.factorial :=
+      (Finset.card_le_card_of_injOn (t := Finset.univ) (fun p => pickPerm (!b) p.1 p.2)
+        (fun _ _ => Finset.mem_univ _) fun p hp q hq e => by
+          have hother := (le_total _ _).elim (side b p hp q hq) fun h => (side b q hq p hp h).symm
+          cases b
+          · exact Prod.ext hother e
+          · exact Prod.ext e hother).trans_eq (by simp [Fintype.card_perm])
     finset_card [hcard true, hcard false]
   let labels := P.contacts.toFinset.image fun c => (c.1, c.2.1)
   let records := (Finset.range (r + 1)).biUnion fun i =>
     (Finset.univ : Finset (BipartiteEdge n × Bool)).powersetCard i
-  have hkeys : Finset.univ.image key ⊆ labels ×ˢ records := by
-    rintro _ hc
+  have hkeys : Finset.univ.image key ⊆ labels ×ˢ records := fun _ hc => by
     obtain ⟨p, _, rfl⟩ := Finset.mem_image.mp hc
     exact Finset.mem_product.mpr ⟨Finset.mem_image.mpr
       ⟨_, List.mem_toFinset.mpr (W p).contact, rfl⟩, Finset.mem_biUnion.mpr
       ⟨(D p).card, Finset.mem_range.mpr (Nat.lt_succ_of_le (hcardD p)),
         Finset.mem_powersetCard.mpr ⟨Finset.subset_univ _, rfl⟩⟩⟩
-  have hl : labels.card ≤ P.size :=
-    Finset.card_image_le.trans ((List.toFinset_card_le _).trans_eq (length_contacts P))
   have hr : records.card ≤ ∑ i ∈ Finset.range (r + 1), (2 * n ^ 4).choose i := by
     have he : Fintype.card (BipartiteEdge n) = n ^ 4 := by
       rw [Fintype.card_congr (⟨fun x => (x.left, x.right), fun x => ⟨x.1, x.2⟩,
@@ -468,9 +446,11 @@ private theorem factorial_le_of_decidesClique (hn : 1 ≤ n) {r : ℕ} (hP : P.H
       (by simp [Finset.card_powersetCard, he, Nat.mul_comm (n ^ 4)])
   have h' := Finset.card_le_mul_card_image Finset.univ _ hfib
   rw [Finset.card_univ, Fintype.card_prod, Fintype.card_perm, Fintype.card_fin] at h'
-  have himg := (Finset.card_le_card hkeys).trans_eq (Finset.card_product labels records)
-  refine Nat.le_of_mul_le_mul_left (h'.trans ?_) n.factorial_pos
-  exact (Nat.mul_le_mul_left _ (himg.trans (Nat.mul_le_mul hl hr))).trans_eq (by ring)
+  have hl : labels.card ≤ P.size :=
+    Finset.card_image_le.trans ((List.toFinset_card_le _).trans_eq (length_contacts P))
+  exact Nat.le_of_mul_le_mul_left (h'.trans ((Nat.mul_le_mul_left _
+    (((Finset.card_le_card hkeys).trans_eq (Finset.card_product labels records)).trans
+      (Nat.mul_le_mul hl hr))).trans_eq (by ring))) n.factorial_pos
 
 private theorem factorial_le_of_live_clique (hn : 1 ≤ n) {r : ℕ} (hP : P.HasLiveBound r)
     (h : ∀ E : BipartiteEdge n → Bool, P.Accepts E ↔
