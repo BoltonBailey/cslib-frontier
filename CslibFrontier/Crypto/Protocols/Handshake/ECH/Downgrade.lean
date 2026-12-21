@@ -17,6 +17,7 @@ public import CslibFrontier.Crypto.Protocols.HPKE.BaseSecurity
 import CslibFrontier.Crypto.Game.UniformGuess
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.RealizePPT
 
@@ -106,82 +107,54 @@ open scoped ENNReal NNReal
 
 /-! ### 1. Shared probability helpers and deterministic `accept_confirmation` dichotomy -/
 
-private theorem succProb_prfIdeal_singleQuery {X Q Tag : Type}
+private theorem succProb_prfIdeal_reject {Inner SHPre Q Tag : Type}
     [Fintype Q] [DecidableEq Q] [Fintype Tag] [Nonempty Tag] [DecidableEq Tag]
-    (p : ProbComp X) (queryOf : X → Q) (tagOf : X → Tag) :
+    (M : ECHRejectMitm Inner SHPre Tag) (qFn : Inner → SHPre → Q) :
     Experiment.succProbability (PRF.idealExperiment ((do
-      let x ← ProbOracleComp.sample p
-      let t ← ProbOracleComp.query (queryOf x)
-      return decide (tagOf x = t)) : ProbOracleComp (fun _ : Q => Tag) Bool)) =
+      let (inner, shC) ← ProbOracleComp.sample M.forge
+      let tagC ← ProbOracleComp.query (qFn inner shC.prefixBody)
+      return decide (shC.tailTag = tagC)) : ProbOracleComp (fun _ : Q => Tag) Bool)) =
       (Fintype.card Tag : ℝ≥0)⁻¹ := by
   rw [Experiment.succProbability, PRF.eval_idealExperiment_eq_runWith_memoize]
-  have hmap :
-      (ProbOracleComp.runWith (memoize fun _ : Q => PMF.uniformOfFintype Tag) ((do
-        let x ← ProbOracleComp.sample p
-        let t ← ProbOracleComp.query (queryOf x)
-        return decide (tagOf x = t)) : ProbOracleComp (fun _ : Q => Tag) Bool) []).map Prod.fst =
-      (ProbComp.eval p).bind fun x =>
-        (PMF.uniformOfFintype Tag).bind fun t =>
-          (PMF.pure (tagOf x)).map fun a => decide (a = t) := by
-    simp only [runWith_norm, memoize, List.lookup, pmf_norm]
-  rw [hmap]
-  exact Game.succProbability_bind_uniformOfFintype_decide_eq (ProbComp.eval p)
-    (fun x => PMF.pure (tagOf x))
+  simpa only [runWith_norm, memoize, List.lookup, pmf_norm] using
+    Game.succProbability_bind_uniformOfFintype_decide_eq (ProbComp.eval M.forge)
+      (fun p => PMF.pure p.2.tailTag)
 
-private theorem succProb_prfIdeal_twoDistinctQueries {X Y Q Tag : Type}
+private theorem succProb_prfIdeal_downgrade {Inner SHPre Q Tag St : Type}
     [Fintype Q] [DecidableEq Q] [Fintype Tag] [Nonempty Tag] [DecidableEq Tag]
-    (p₁ : ProbComp X) (q₁ : X → Q) (p₂ : X → Tag → ProbComp Y)
-    (q₂ : X → Y → Q) (tagOf : Y → Tag) (stop : X → Y → Bool)
-    (hDistinct : ∀ x y, stop x y = false → q₂ x y ≠ q₁ x) :
+    (M : ECHDowngradeMitm Inner SHPre Tag St)
+    (qFn : Inner → SHPre → Q) (stop : Inner → SHPre → ECHServerHello SHPre Tag → Bool)
+    (hDistinct : ∀ inner shPreS shC, stop inner shPreS shC = false →
+      qFn inner shC.prefixBody ≠ qFn inner shPreS) :
     Experiment.succProbability (PRF.idealExperiment ((do
-      let x ← ProbOracleComp.sample p₁
-      let t₁ ← ProbOracleComp.query (q₁ x)
-      let y ← ProbOracleComp.sample (p₂ x t₁)
-      if stop x y then
+      let (inner, shPreS, st) ← ProbOracleComp.sample M.phase1
+      let tagS ← ProbOracleComp.query (qFn inner shPreS)
+      let shC ← ProbOracleComp.sample (M.phase2 st ⟨shPreS, tagS⟩)
+      if stop inner shPreS shC then
         return false
       else
-        let t₂ ← ProbOracleComp.query (q₂ x y)
-        return decide (tagOf y = t₂)) : ProbOracleComp (fun _ : Q => Tag) Bool)) ≤
+        let tagC ← ProbOracleComp.query (qFn inner shC.prefixBody)
+        return decide (shC.tailTag = tagC)) : ProbOracleComp (fun _ : Q => Tag) Bool)) ≤
       (Fintype.card Tag : ℝ≥0)⁻¹ := by
   rw [Experiment.succProbability, PRF.eval_idealExperiment_eq_runWith_memoize]
-  have hle :
-      ((ProbOracleComp.runWith (memoize fun _ : Q => PMF.uniformOfFintype Tag) ((do
-        let x ← ProbOracleComp.sample p₁
-        let t₁ ← ProbOracleComp.query (q₁ x)
-        let y ← ProbOracleComp.sample (p₂ x t₁)
-        if stop x y then
-          return false
-        else
-          let t₂ ← ProbOracleComp.query (q₂ x y)
-          return decide (tagOf y = t₂)) : ProbOracleComp (fun _ : Q => Tag) Bool) []).map
-        Prod.fst) true ≤
-        (Fintype.card Tag : ENNReal)⁻¹ := by
-    simp only [runWith_norm, memoize, List.lookup, pmf_norm]
-    refine Probability.PMF.bind_apply_le_on_support _ fun x _ =>
-      Probability.PMF.bind_apply_le_on_support _ fun t₁ _ =>
-        Probability.PMF.bind_apply_le_on_support _ fun y _ => ?_
-    cases hs : stop x y
-    · have hne : (q₂ x y == q₁ x) = false := beq_eq_false_iff_ne.mpr (hDistinct x y hs)
-      simp only [Bool.false_eq_true, ↓reduceIte, runWith_norm, memoize, List.lookup, hne, pmf_norm]
-      have h := Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true (tagOf y)
-      exact le_of_eq (by simpa only [PMF.map, Function.comp_def, eq_comm] using h)
-    · simp [runWith_norm]
-  rw [Game.succProbability]
-  calc
-    (((ProbOracleComp.runWith (memoize fun _ : Q => PMF.uniformOfFintype Tag) _ []).map Prod.fst)
-        true).toNNReal ≤
-      ((Fintype.card Tag : ENNReal)⁻¹).toNNReal :=
-        ENNReal.toNNReal_mono (ENNReal.inv_ne_top.mpr (by simp)) hle
-    _ = (Fintype.card Tag : ℝ≥0)⁻¹ := by rw [ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast]
+  refine (fun {g : Game} (hle : g true ≤ (Fintype.card Tag : ENNReal)⁻¹) =>
+    (by ennreal_to_nnreal [Game.succProbability] using hle : Game.succProbability g ≤ _)) ?_
+  simp only [runWith_norm, memoize, List.lookup, pmf_norm]
+  refine Probability.PMF.bind_apply_le_on_support _ fun ⟨inner, shPreS, st⟩ _ =>
+    Probability.PMF.bind_apply_le_on_support _ fun tagS _ =>
+      Probability.PMF.bind_apply_le_on_support _ fun shC _ => ?_
+  cases hs : stop inner shPreS shC
+  · have hne : (qFn inner shC.prefixBody == qFn inner shPreS) = false :=
+      beq_eq_false_iff_ne.mpr (hDistinct inner shPreS shC hs)
+    simp only [Bool.false_eq_true, ↓reduceIte, runWith_norm, memoize, List.lookup, hne, pmf_norm]
+    exact le_of_eq (Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true shC.tailTag)
+  · simp [runWith_norm]
 
 /-- Exact RFC 9849 Section 10.9 cardinality identity: an 8-byte `accept_confirmation` tag
 (`FixedBytes 8`) has inverse cardinality `2⁻⁶⁴`. -/
 theorem card_fixedBytes8_inv :
     (Fintype.card (FixedBytes 8) : ℝ≥0)⁻¹ = ((2 : ℝ≥0) ^ 64)⁻¹ := by
-  have hcard : Fintype.card (FixedBytes 8) = 2 ^ 64 := by
-    simp [FixedBytes, Byte]
-  rw [hcard]
-  norm_num
+  norm_num [FixedBytes, Byte]
 
 /-- **Unconditional deterministic `accept_confirmation` dichotomy (RFC 9849 §§6.1.4, 7.2):**
 if `shC ≠ S.backendConfirm r inner shPreS` still passes client `accept_confirmation` verification
@@ -197,16 +170,11 @@ theorem ech_acceptConf_dichotomy {R Inner SHPre K D Tag : Type}
       S.transcriptHash r inner shC.prefixBody = S.transcriptHash r inner shPreS) ∨
     (S.transcriptHash r inner shC.prefixBody ≠ S.transcriptHash r inner shPreS ∧
       shC.tailTag = S.expandConf (S.extract r) (S.transcriptHash r inner shC.prefixBody)) := by
-  have hpre : shC.prefixBody ≠ shPreS := by
-    intro hEq
-    apply hne
-    rcases shC with ⟨pre, tag⟩
-    dsimp only at hEq hver
-    subst hEq
-    simp only [ECHAcceptConfScheme.backendConfirm, ECHServerHello.mk.injEq, true_and]
-    exact hver
   by_cases hh : S.transcriptHash r inner shC.prefixBody = S.transcriptHash r inner shPreS
-  · exact Or.inl ⟨fun hb => hpre (S.transcriptBytes_injective_shPre r inner hb), hh⟩
+  · refine Or.inl ⟨fun hb => hne ?_, hh⟩
+    rcases shC with ⟨pre, tag⟩
+    cases S.transcriptBytes_injective_shPre r inner hb
+    simpa [ECHAcceptConfScheme.backendConfirm] using hver
   · exact Or.inr ⟨hh, hver⟩
 
 /-! ### 2. Exact RFC 9849 confirmation-PRF downgrade bounds (zero decoupling needed) -/
@@ -244,31 +212,6 @@ verification query `(inner, shC.prefixBody)`. -/
   let tagC ← ProbOracleComp.query (inner, shC.prefixBody)
   return decide (shC.tailTag = tagC)
 
-private theorem eval_prfReal_echDowngradeToConfirmPRF {R Inner SHPre K D Tag St : Type}
-    [Fintype R] [Nonempty R] [DecidableEq SHPre] [DecidableEq Tag]
-    (S : ECHAcceptConfScheme R Inner SHPre K D Tag)
-    (M : ECHDowngradeMitm Inner SHPre Tag St) :
-    ProbComp.eval (PRF.realExperiment S.confirmPRF (echDowngradeToConfirmPRF M)) =
-      ProbComp.eval (echDowngradeExperiment S M) := by
-  simp only [PRF.realExperiment, echDowngradeToConfirmPRF, echDowngradeExperiment,
-    ECHAcceptConfScheme.confirmPRF, ECHAcceptConfScheme.backendConfirm,
-    ECHAcceptConfScheme.clientVerifyConf, runWith_norm, pmf_norm]
-  peel_binds r p₁ shC
-  rcases p₁ with ⟨inner, shPreS, st⟩
-  dsimp only
-  split_ifs with hpre
-  · have hEq := eq_of_beq hpre
-    rcases shC with ⟨pre, tag⟩
-    dsimp only at hEq
-    subst hEq
-    by_cases htag : tag = S.expandConf (S.extract r) (S.transcriptHash r inner pre)
-    · simp [htag]
-    · simp [htag]
-  · have hne : shC ≠ ⟨shPreS, S.expandConf (S.extract r) (S.transcriptHash r inner shPreS)⟩ := by
-      intro heq
-      exact hpre (by simp [heq])
-    simp [hne, runWith_norm]
-
 /-- **Headline active-downgrade detection bound for exact RFC 9849 §7.2 `accept_confirmation`:**
 with zero decoupling assumptions on `ClientHelloInner`, any active MitM's probability of delivering
 a modified `ServerHello` accepted by the client is bounded by `PRF.advantage S.confirmPRF` plus
@@ -280,37 +223,26 @@ theorem ech_downgrade_confirmPRF_adv_le {R Inner SHPre K D Tag St : Type}
     (M : ECHDowngradeMitm Inner SHPre Tag St) :
     Experiment.succProbability (echDowngradeExperiment S M) ≤
       PRF.advantage S.confirmPRF (echDowngradeToConfirmPRF M) + (Fintype.card Tag : ℝ≥0)⁻¹ := by
-  have hideal :
-      Experiment.succProbability (PRF.idealExperiment (echDowngradeToConfirmPRF M)) ≤
-        (Fintype.card Tag : ℝ≥0)⁻¹ := by
-    change Experiment.succProbability (PRF.idealExperiment ((do
-      let p ← ProbOracleComp.sample M.phase1
-      let tagS ← ProbOracleComp.query (p.1, p.2.1)
-      let shC ← ProbOracleComp.sample (M.phase2 p.2.2 ⟨p.2.1, tagS⟩)
-      if shC.prefixBody == p.2.1 then
-        return false
-      else
-        let tagC ← ProbOracleComp.query (p.1, shC.prefixBody)
-        return decide (shC.tailTag = tagC)) :
-      ProbOracleComp (fun _ : Inner × SHPre => Tag) Bool)) ≤ _
-    exact succProb_prfIdeal_twoDistinctQueries M.phase1 (fun p => (p.1, p.2.1))
-      (fun p t => M.phase2 p.2.2 ⟨p.2.1, t⟩) (fun p shC => (p.1, shC.prefixBody))
-      ECHServerHello.tailTag (fun p shC => shC.prefixBody == p.2.1)
-      fun p shC hs hEq => beq_eq_false_iff_ne.mp hs (congrArg Prod.snd hEq)
-  have h1 :
-      Game.succProbability (ProbComp.eval (echDowngradeExperiment S M)) ≤
-        Game.succProbability (ProbComp.eval (PRF.idealExperiment (echDowngradeToConfirmPRF M))) +
-          PRF.advantage S.confirmPRF (echDowngradeToConfirmPRF M) := by
-    rw [← eval_prfReal_echDowngradeToConfirmPRF S M]
-    exact Game.succProbability_le_add_of_advantage_le le_rfl
-  calc
-    Experiment.succProbability (echDowngradeExperiment S M) ≤
-        Experiment.succProbability (PRF.idealExperiment (echDowngradeToConfirmPRF M)) +
-          PRF.advantage S.confirmPRF (echDowngradeToConfirmPRF M) := h1
-    _ ≤ (Fintype.card Tag : ℝ≥0)⁻¹ + PRF.advantage S.confirmPRF (echDowngradeToConfirmPRF M) :=
-        add_le_add hideal le_rfl
-    _ = PRF.advantage S.confirmPRF (echDowngradeToConfirmPRF M) + (Fintype.card Tag : ℝ≥0)⁻¹ :=
-        add_comm _ _
+  have hreal : ProbComp.eval (PRF.realExperiment S.confirmPRF (echDowngradeToConfirmPRF M)) =
+      ProbComp.eval (echDowngradeExperiment S M) := by
+    simp only [PRF.realExperiment, echDowngradeToConfirmPRF, echDowngradeExperiment,
+      ECHAcceptConfScheme.confirmPRF, ECHAcceptConfScheme.backendConfirm,
+      ECHAcceptConfScheme.clientVerifyConf, runWith_norm, pmf_norm]
+    peel_binds r p₁ shC
+    rcases p₁ with ⟨inner, shPreS, st⟩
+    rcases shC with ⟨pre, tag⟩
+    dsimp only
+    split_ifs with hpre
+    · cases eq_of_beq hpre
+      by_cases htag : tag = S.expandConf (S.extract r) (S.transcriptHash r inner shPreS) <;>
+        simp [htag]
+    · simp [show pre ≠ shPreS from by simpa using hpre, runWith_norm]
+  game_trans [ProbComp.eval (PRF.realExperiment S.confirmPRF (echDowngradeToConfirmPRF M)),
+    ProbComp.eval (PRF.idealExperiment (echDowngradeToConfirmPRF M))]
+    using [hreal, le_rfl,
+      show Experiment.succProbability (PRF.idealExperiment (echDowngradeToConfirmPRF M)) ≤ _ from
+        succProb_prfIdeal_downgrade M Prod.mk (fun _ shPreS shC => shC.prefixBody == shPreS)
+          (fun _ _ _ hs hEq => beq_eq_false_iff_ne.mp hs (congrArg Prod.snd hEq))]
 
 /-- **RFC 9849 §10.9 specialization to 8-byte `accept_confirmation` (`Tag = FixedBytes 8`):**
 gives the exact `2⁻⁶⁴` false-acceptance floor. -/
@@ -333,29 +265,15 @@ theorem ech_rejectDowngrade_confirmPRF_adv_le {R Inner SHPre K D Tag : Type}
     (M : ECHRejectMitm Inner SHPre Tag) :
     Experiment.succProbability (echRejectDowngradeExperiment S M) ≤
       PRF.advantage S.confirmPRF (echRejectToConfirmPRF M) + (Fintype.card Tag : ℝ≥0)⁻¹ := by
-  have hreal :
-      ProbComp.eval (PRF.realExperiment S.confirmPRF (echRejectToConfirmPRF M)) =
-        ProbComp.eval (echRejectDowngradeExperiment S M) := by
+  have hreal : ProbComp.eval (PRF.realExperiment S.confirmPRF (echRejectToConfirmPRF M)) =
+      ProbComp.eval (echRejectDowngradeExperiment S M) := by
     simp only [PRF.realExperiment, echRejectToConfirmPRF, echRejectDowngradeExperiment,
       ECHAcceptConfScheme.confirmPRF, ECHAcceptConfScheme.clientVerifyConf, runWith_norm, pmf_norm]
-  have hideal :
-      Experiment.succProbability (PRF.idealExperiment (echRejectToConfirmPRF M)) =
-        (Fintype.card Tag : ℝ≥0)⁻¹ := by
-    change Experiment.succProbability (PRF.idealExperiment ((do
-      let p ← ProbOracleComp.sample M.forge
-      let tagC ← ProbOracleComp.query (p.1, p.2.prefixBody)
-      return decide (p.2.tailTag = tagC)) :
-      ProbOracleComp (fun _ : Inner × SHPre => Tag) Bool)) = _
-    exact succProb_prfIdeal_singleQuery M.forge (fun p => (p.1, p.2.prefixBody))
-      (fun p => p.2.tailTag)
-  have h1 :
-      Experiment.succProbability (echRejectDowngradeExperiment S M) ≤
-        Experiment.succProbability (PRF.idealExperiment (echRejectToConfirmPRF M)) +
-          PRF.advantage S.confirmPRF (echRejectToConfirmPRF M) := by
-    rw [Experiment.succProbability, ← hreal]
-    exact Game.succProbability_le_add_of_advantage_le le_rfl
-  rw [hideal, add_comm] at h1
-  exact h1
+  game_trans [ProbComp.eval (PRF.realExperiment S.confirmPRF (echRejectToConfirmPRF M)),
+    ProbComp.eval (PRF.idealExperiment (echRejectToConfirmPRF M))]
+    using [hreal, le_rfl,
+      le_of_eq (show Experiment.succProbability (PRF.idealExperiment (echRejectToConfirmPRF M)) = _
+        from succProb_prfIdeal_reject M Prod.mk)]
 
 /-! ### 3. Modular `CRHF + HKDF-Extract (KeyDerivation) + HKDF-Expand (PRF)` decomposition -/
 
@@ -423,24 +341,6 @@ regime):** runs `M.forge` and issues a single oracle query at
   let tagC ← ProbOracleComp.query (S.transcriptHash r₀ inner shC.prefixBody)
   return decide (shC.tailTag = tagC)
 
-private theorem eval_echDowngradeToExtractKDF_ideal {R Inner SHPre K D Tag St : Type}
-    [Fintype R] [Nonempty R] [Fintype K] [Nonempty K] [DecidableEq D] [DecidableEq Tag]
-    (S : ECHAcceptConfScheme R Inner SHPre K D Tag) (r₀ : R)
-    (M : ECHDowngradeMitm Inner SHPre Tag St) :
-    KeyDerivation.idealOutput (PMF.uniformOfFintype R) (fun _ => ()) (PMF.uniformOfFintype K)
-        (fun _ prk => ProbComp.eval (echDowngradeToExtractKDF S r₀ M prk)) =
-      ProbComp.eval (PRF.realExperiment S.expandConf (echDowngradeToExpandPRF S r₀ M)) := by
-  simp only [KeyDerivation.idealOutput, PMF.bind_const, echDowngradeToExtractKDF,
-    PRF.realExperiment, echDowngradeToExpandPRF, ProbComp.eval_uniform, runWith_norm, pmf_norm]
-  peel_binds prk p₁ shC
-  rcases p₁ with ⟨inner, shPreS, st⟩
-  dsimp only
-  split_ifs with hth
-  · simp [eq_of_beq hth]
-  · have hne : S.transcriptHash r₀ inner shC.prefixBody ≠ S.transcriptHash r₀ inner shPreS := by
-      simpa using hth
-    simp [hne, runWith_norm]
-
 /-- **CRHF dichotomy union step for decoupled transcripts:** any active downgrade either collides
 under `S.hash` (`echDowngradeToCRHF`) or triggers the fresh-digest confirmation-forgery event of
 `echDowngradeToExtractKDF` in the real `KeyDerivation` world. -/
@@ -454,48 +354,40 @@ theorem ech_downgrade_crhf_union_le {R Inner SHPre K D Tag St : Type}
         Game.succProbability
           (KeyDerivation.realOutput (PMF.uniformOfFintype R) (fun _ => ()) S.extract
             (fun _ prk => ProbComp.eval (echDowngradeToExtractKDF S r₀ M prk))) := by
-  have hHashEq (r : R) (inner : Inner) (shPre : SHPre) :
-      S.transcriptHash r inner shPre = S.transcriptHash r₀ inner shPre := by
-    simp only [ECHAcceptConfScheme.transcriptHash, ECHAcceptConfScheme.transcriptBytes,
-      hDecoupled r r₀ inner]
   let prefixRun : ProbComp (R × Inner × SHPre × ECHServerHello SHPre Tag) := do
     let r ← $ᵗ R
     let (inner, shPreS, st) ← M.phase1
-    let shS := S.backendConfirm r inner shPreS
-    let shC ← M.phase2 st shS
+    let shC ← M.phase2 st (S.backendConfirm r inner shPreS)
     return (r, inner, shPreS, shC)
   have hMain : ProbComp.eval (echDowngradeExperiment S M) =
-      (ProbComp.eval prefixRun).bind fun o =>
-        PMF.pure (decide (o.2.2.2 ≠ S.backendConfirm o.1 o.2.1 o.2.2.1) &&
-          S.clientVerifyConf o.1 o.2.1 o.2.2.2) := by
+      (ProbComp.eval prefixRun).bind fun ⟨r, inner, shPreS, shC⟩ =>
+        PMF.pure (decide (shC ≠ S.backendConfirm r inner shPreS) &&
+          S.clientVerifyConf r inner shC) := by
     simp only [echDowngradeExperiment, prefixRun, pmf_norm]
   have hCRHF : ProbComp.eval (echTranscriptCollisionExperiment S (echDowngradeToCRHF S M)) =
-      (ProbComp.eval prefixRun).bind fun o =>
-        PMF.pure (decide (S.transcriptBytes o.1 o.2.1 o.2.2.2.prefixBody ≠
-          S.transcriptBytes o.1 o.2.1 o.2.2.1 ∧
-          S.transcriptHash o.1 o.2.1 o.2.2.2.prefixBody =
-            S.transcriptHash o.1 o.2.1 o.2.2.1)) := by
+      (ProbComp.eval prefixRun).bind fun ⟨r, inner, shPreS, shC⟩ =>
+        PMF.pure (decide (S.transcriptBytes r inner shC.prefixBody ≠
+          S.transcriptBytes r inner shPreS ∧
+          S.transcriptHash r inner shC.prefixBody = S.transcriptHash r inner shPreS)) := by
     simp only [echTranscriptCollisionExperiment, echDowngradeToCRHF, prefixRun,
       ECHAcceptConfScheme.transcriptHash, pmf_norm]
     rfl
-  have hKDFReal :
-      KeyDerivation.realOutput (PMF.uniformOfFintype R) (fun _ => ()) S.extract
-          (fun _ prk => ProbComp.eval (echDowngradeToExtractKDF S r₀ M prk)) =
-        (ProbComp.eval prefixRun).bind fun o =>
-          PMF.pure (decide (S.transcriptHash o.1 o.2.1 o.2.2.2.prefixBody ≠
-              S.transcriptHash o.1 o.2.1 o.2.2.1 ∧
-            o.2.2.2.tailTag =
-              S.expandConf (S.extract o.1) (S.transcriptHash o.1 o.2.1 o.2.2.2.prefixBody))) := by
+  have hKDFReal : KeyDerivation.realOutput (PMF.uniformOfFintype R) (fun _ => ()) S.extract
+        (fun _ prk => ProbComp.eval (echDowngradeToExtractKDF S r₀ M prk)) =
+      (ProbComp.eval prefixRun).bind fun ⟨r, inner, shPreS, shC⟩ =>
+        PMF.pure (decide (S.transcriptHash r inner shC.prefixBody ≠
+            S.transcriptHash r inner shPreS ∧
+          shC.tailTag = S.expandConf (S.extract r) (S.transcriptHash r inner shC.prefixBody))) := by
     simp only [KeyDerivation.realOutput, echDowngradeToExtractKDF, prefixRun,
       ECHAcceptConfScheme.backendConfirm, ProbComp.eval_uniform, pmf_norm]
-    refine congrArg (PMF.bind _) (funext fun r => ?_)
-    simp only [hHashEq r]
+    peel_binds r
+    simp only [ECHAcceptConfScheme.transcriptHash, ECHAcceptConfScheme.transcriptBytes,
+      hDecoupled r r₀]
+    rfl
   rw [Experiment.succProbability, Experiment.succProbability, hMain, hCRHF, hKDFReal]
-  refine Game.succProbability_bind_pure_le_add _ fun o _ h => ?_
+  refine Game.succProbability_bind_pure_le_add _ fun ⟨r, inner, shPreS, shC⟩ _ h => ?_
   simp only [Bool.and_eq_true, decide_eq_true_eq, ECHAcceptConfScheme.clientVerifyConf] at h
-  rcases ech_acceptConf_dichotomy S o.1 o.2.1 o.2.2.1 o.2.2.2 h.1 h.2 with hcol | hforge
-  · exact Or.inl (decide_eq_true hcol)
-  · exact Or.inr (decide_eq_true hforge)
+  exact (ech_acceptConf_dichotomy S r inner shPreS shC h.1 h.2).imp decide_eq_true decide_eq_true
 
 /-- **Modular active-downgrade bound decomposing `accept_confirmation` into transcript CRHF,
 `HKDF-Extract` key derivation (`aux = ()`), `HKDF-Expand` PRF, and `(Fintype.card Tag)⁻¹`:**
@@ -513,65 +405,30 @@ theorem ech_downgrade_modular_adv_le {R Inner SHPre K D Tag St : Type}
         (fun _ prk => ProbComp.eval (echDowngradeToExtractKDF S r₀ M prk)) +
       PRF.advantage S.expandConf (echDowngradeToExpandPRF S r₀ M) +
       (Fintype.card Tag : ℝ≥0)⁻¹ := by
-  have hPRFIdeal :
-      Experiment.succProbability (PRF.idealExperiment (echDowngradeToExpandPRF S r₀ M)) ≤
-        (Fintype.card Tag : ℝ≥0)⁻¹ := by
-    change Experiment.succProbability (PRF.idealExperiment ((do
-      let p ← ProbOracleComp.sample M.phase1
-      let tagS ← ProbOracleComp.query (S.transcriptHash r₀ p.1 p.2.1)
-      let shC ← ProbOracleComp.sample (M.phase2 p.2.2 ⟨p.2.1, tagS⟩)
-      if S.transcriptHash r₀ p.1 shC.prefixBody == S.transcriptHash r₀ p.1 p.2.1 then
-        return false
-      else
-        let tagC ← ProbOracleComp.query (S.transcriptHash r₀ p.1 shC.prefixBody)
-        return decide (shC.tailTag = tagC)) :
-      ProbOracleComp (fun _ : D => Tag) Bool)) ≤ _
-    exact succProb_prfIdeal_twoDistinctQueries M.phase1 (fun p => S.transcriptHash r₀ p.1 p.2.1)
-      (fun p t => M.phase2 p.2.2 ⟨p.2.1, t⟩) (fun p shC => S.transcriptHash r₀ p.1 shC.prefixBody)
-      ECHServerHello.tailTag
-      (fun p shC => S.transcriptHash r₀ p.1 shC.prefixBody == S.transcriptHash r₀ p.1 p.2.1)
-      fun _ _ hs => beq_eq_false_iff_ne.mp hs
-  have hKDFStep :
-      Game.succProbability
-          (KeyDerivation.realOutput (PMF.uniformOfFintype R) (fun _ => ()) S.extract
-            (fun _ prk => ProbComp.eval (echDowngradeToExtractKDF S r₀ M prk))) ≤
-        Experiment.succProbability
-            (PRF.realExperiment S.expandConf (echDowngradeToExpandPRF S r₀ M)) +
-        KeyDerivation.advantage (PMF.uniformOfFintype R) (fun _ => ()) S.extract
-          (PMF.uniformOfFintype K)
-          (fun _ prk => ProbComp.eval (echDowngradeToExtractKDF S r₀ M prk)) := by
-    rw [Experiment.succProbability, ← eval_echDowngradeToExtractKDF_ideal S r₀ M]
-    exact Game.succProbability_le_add_of_advantage_le le_rfl
-  have hPRFStep :
-      Experiment.succProbability
-          (PRF.realExperiment S.expandConf (echDowngradeToExpandPRF S r₀ M)) ≤
-        (Fintype.card Tag : ℝ≥0)⁻¹ +
-          PRF.advantage S.expandConf (echDowngradeToExpandPRF S r₀ M) := by
-    have h1 := Game.succProbability_le_add_of_advantage_le (B := PRF.advantage S.expandConf
-      (echDowngradeToExpandPRF S r₀ M)) (g₀ := ProbComp.eval (PRF.realExperiment S.expandConf
-      (echDowngradeToExpandPRF S r₀ M)))
-      (g₁ := ProbComp.eval (PRF.idealExperiment (echDowngradeToExpandPRF S r₀ M))) le_rfl
-    exact h1.trans (add_le_add hPRFIdeal le_rfl)
-  calc
-    Experiment.succProbability (echDowngradeExperiment S M) ≤
-        Experiment.succProbability (echTranscriptCollisionExperiment S (echDowngradeToCRHF S M)) +
-          Game.succProbability
-            (KeyDerivation.realOutput (PMF.uniformOfFintype R) (fun _ => ()) S.extract
-              (fun _ prk => ProbComp.eval (echDowngradeToExtractKDF S r₀ M prk))) :=
-        ech_downgrade_crhf_union_le S r₀ hDecoupled M
-    _ ≤ Experiment.succProbability (echTranscriptCollisionExperiment S (echDowngradeToCRHF S M)) +
-          ((Fintype.card Tag : ℝ≥0)⁻¹ +
-            PRF.advantage S.expandConf (echDowngradeToExpandPRF S r₀ M) +
-          KeyDerivation.advantage (PMF.uniformOfFintype R) (fun _ => ()) S.extract
-            (PMF.uniformOfFintype K)
-            (fun _ prk => ProbComp.eval (echDowngradeToExtractKDF S r₀ M prk))) :=
-        add_le_add le_rfl (hKDFStep.trans (add_le_add hPRFStep le_rfl))
-    _ = Experiment.succProbability (echTranscriptCollisionExperiment S (echDowngradeToCRHF S M)) +
-        KeyDerivation.advantage (PMF.uniformOfFintype R) (fun _ => ()) S.extract
-          (PMF.uniformOfFintype K)
-          (fun _ prk => ProbComp.eval (echDowngradeToExtractKDF S r₀ M prk)) +
-        PRF.advantage S.expandConf (echDowngradeToExpandPRF S r₀ M) +
-        (Fintype.card Tag : ℝ≥0)⁻¹ := by ring
+  have hKDFIdeal :
+      KeyDerivation.idealOutput (PMF.uniformOfFintype R) (fun _ => ()) (PMF.uniformOfFintype K)
+          (fun _ prk => ProbComp.eval (echDowngradeToExtractKDF S r₀ M prk)) =
+        ProbComp.eval (PRF.realExperiment S.expandConf (echDowngradeToExpandPRF S r₀ M)) := by
+    simp only [KeyDerivation.idealOutput, PMF.bind_const, echDowngradeToExtractKDF,
+      PRF.realExperiment, echDowngradeToExpandPRF, ProbComp.eval_uniform, runWith_norm, pmf_norm]
+    peel_binds prk p₁ shC
+    rcases p₁ with ⟨inner, shPreS, st⟩
+    dsimp only
+    split_ifs <;> simp_all [runWith_norm]
+  refine (ech_downgrade_crhf_union_le S r₀ hDecoupled M).trans ?_
+  rw [add_assoc, add_assoc]
+  gcongr
+  unfold KeyDerivation.advantage
+  game_trans [
+    KeyDerivation.idealOutput (PMF.uniformOfFintype R) (fun _ => ()) (PMF.uniformOfFintype K)
+      (fun _ prk => ProbComp.eval (echDowngradeToExtractKDF S r₀ M prk)),
+    ProbComp.eval (PRF.realExperiment S.expandConf (echDowngradeToExpandPRF S r₀ M)),
+    ProbComp.eval (PRF.idealExperiment (echDowngradeToExpandPRF S r₀ M))]
+    using [le_rfl, hKDFIdeal, le_rfl,
+      show Experiment.succProbability (PRF.idealExperiment (echDowngradeToExpandPRF S r₀ M)) ≤ _
+        from succProb_prfIdeal_downgrade M (S.transcriptHash r₀)
+          (fun i s sh => S.transcriptHash r₀ i sh.prefixBody == S.transcriptHash r₀ i s)
+          (fun _ _ _ hs => beq_eq_false_iff_ne.mp hs)]
 
 /-- **Modular active-downgrade bound specialized to `Tag = FixedBytes 8` (`2⁻⁶⁴` floor).** -/
 theorem ech_downgrade_modular_adv_le_fixedBytes8 {R Inner SHPre K D St : Type}
@@ -603,59 +460,33 @@ theorem ech_rejectDowngrade_modular_adv_le {R Inner SHPre K D Tag : Type}
         (PMF.uniformOfFintype K) (fun _ prk => ProbComp.eval (echRejectToExtractKDF S r₀ M prk)) +
       PRF.advantage S.expandConf (echRejectToExpandPRF S r₀ M) +
       (Fintype.card Tag : ℝ≥0)⁻¹ := by
-  have hHashEq (r : R) (inner : Inner) (shPre : SHPre) :
-      S.transcriptHash r inner shPre = S.transcriptHash r₀ inner shPre := by
-    simp only [ECHAcceptConfScheme.transcriptHash, ECHAcceptConfScheme.transcriptBytes,
-      hDecoupled r r₀ inner]
   have hKDFReal :
       KeyDerivation.realOutput (PMF.uniformOfFintype R) (fun _ => ()) S.extract
           (fun _ prk => ProbComp.eval (echRejectToExtractKDF S r₀ M prk)) =
         ProbComp.eval (echRejectDowngradeExperiment S M) := by
     simp only [KeyDerivation.realOutput, echRejectToExtractKDF, echRejectDowngradeExperiment,
-      ECHAcceptConfScheme.clientVerifyConf, ProbComp.eval_uniform, pmf_norm]
-    refine congrArg (PMF.bind _) (funext fun r => ?_)
-    simp only [hHashEq r]
+      ECHAcceptConfScheme.clientVerifyConf, ECHAcceptConfScheme.transcriptHash,
+      ECHAcceptConfScheme.transcriptBytes, ProbComp.eval_uniform, pmf_norm]
+    peel_binds r
+    simp only [hDecoupled r r₀]
+    rfl
   have hKDFIdeal :
       KeyDerivation.idealOutput (PMF.uniformOfFintype R) (fun _ => ()) (PMF.uniformOfFintype K)
           (fun _ prk => ProbComp.eval (echRejectToExtractKDF S r₀ M prk)) =
         ProbComp.eval (PRF.realExperiment S.expandConf (echRejectToExpandPRF S r₀ M)) := by
     simp only [KeyDerivation.idealOutput, PMF.bind_const, echRejectToExtractKDF,
       PRF.realExperiment, echRejectToExpandPRF, ProbComp.eval_uniform, runWith_norm, pmf_norm]
-  have hPRFIdeal :
-      Experiment.succProbability (PRF.idealExperiment (echRejectToExpandPRF S r₀ M)) =
-        (Fintype.card Tag : ℝ≥0)⁻¹ := by
-    change Experiment.succProbability (PRF.idealExperiment ((do
-      let p ← ProbOracleComp.sample M.forge
-      let tagC ← ProbOracleComp.query (S.transcriptHash r₀ p.1 p.2.prefixBody)
-      return decide (p.2.tailTag = tagC)) :
-      ProbOracleComp (fun _ : D => Tag) Bool)) = _
-    exact succProb_prfIdeal_singleQuery M.forge
-      (fun p => S.transcriptHash r₀ p.1 p.2.prefixBody) (fun p => p.2.tailTag)
-  have h1 :
-      Experiment.succProbability (echRejectDowngradeExperiment S M) ≤
-        Experiment.succProbability (PRF.realExperiment S.expandConf (echRejectToExpandPRF S r₀ M)) +
-        KeyDerivation.advantage (PMF.uniformOfFintype R) (fun _ => ()) S.extract
-          (PMF.uniformOfFintype K)
-          (fun _ prk => ProbComp.eval (echRejectToExtractKDF S r₀ M prk)) := by
-    rw [Experiment.succProbability, ← hKDFReal, Experiment.succProbability, ← hKDFIdeal]
-    exact Game.succProbability_le_add_of_advantage_le le_rfl
-  have h2 :
-      Experiment.succProbability (PRF.realExperiment S.expandConf (echRejectToExpandPRF S r₀ M)) ≤
-        (Fintype.card Tag : ℝ≥0)⁻¹ + PRF.advantage S.expandConf (echRejectToExpandPRF S r₀ M) := by
-    rw [← hPRFIdeal, Experiment.succProbability, Experiment.succProbability]
-    exact Game.succProbability_le_add_of_advantage_le le_rfl
-  calc
-    Experiment.succProbability (echRejectDowngradeExperiment S M) ≤
-        ((Fintype.card Tag : ℝ≥0)⁻¹ + PRF.advantage S.expandConf (echRejectToExpandPRF S r₀ M)) +
-        KeyDerivation.advantage (PMF.uniformOfFintype R) (fun _ => ()) S.extract
-          (PMF.uniformOfFintype K)
-          (fun _ prk => ProbComp.eval (echRejectToExtractKDF S r₀ M prk)) :=
-        h1.trans (add_le_add h2 le_rfl)
-    _ = KeyDerivation.advantage (PMF.uniformOfFintype R) (fun _ => ()) S.extract
-          (PMF.uniformOfFintype K)
-          (fun _ prk => ProbComp.eval (echRejectToExtractKDF S r₀ M prk)) +
-        PRF.advantage S.expandConf (echRejectToExpandPRF S r₀ M) +
-        (Fintype.card Tag : ℝ≥0)⁻¹ := by ring
+  rw [Experiment.succProbability, ← hKDFReal]
+  unfold KeyDerivation.advantage
+  game_trans [
+    KeyDerivation.idealOutput (PMF.uniformOfFintype R) (fun _ => ()) (PMF.uniformOfFintype K)
+      (fun _ prk => ProbComp.eval (echRejectToExtractKDF S r₀ M prk)),
+    ProbComp.eval (PRF.realExperiment S.expandConf (echRejectToExpandPRF S r₀ M)),
+    ProbComp.eval (PRF.idealExperiment (echRejectToExpandPRF S r₀ M))]
+    using [le_rfl, hKDFIdeal, le_rfl,
+      le_of_eq (show Experiment.succProbability
+          (PRF.idealExperiment (echRejectToExpandPRF S r₀ M)) = _ from
+        succProb_prfIdeal_reject M (S.transcriptHash r₀))]
 
 /-! ### 4. End-to-end HPKE + `accept_confirmation` active-downgrade composition -/
 
@@ -746,57 +577,6 @@ and `M.phase1`–`M.phase2` into `phase1` of an `ECHDowngradeMitm`. -/
     return (inner, shPreS, st₂)
   phase2 := M.phase3
 
-private theorem eval_hpkeBase_echFullDowngrade_false {R Inner SHPre K D Tag St₂ : Type}
-    [Fintype R] [Nonempty R] [DecidableEq SHPre] [DecidableEq Tag]
-    {encR : R ↪ List Bool} {encInner : Inner ↪ List Bool}
-    (E : KEM (List Bool) (List Bool) (List Bool) (List Bool))
-    (ks : List Bool → List Bool → List Bool × List Bool)
-    (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
-    (echInfo : List Bool) (S : ECHAcceptConfScheme R Inner SHPre K D Tag)
-    (encodeInnerBits : R → Inner → List Bool)
-    (hLen : ∀ r₁ r₂ inner, (encodeInnerBits r₁ inner).length = (encodeInnerBits r₂ inner).length)
-    (decR : Decoder encR) (decInner : Decoder encInner)
-    (M : ECHFullDowngradeMitm Inner SHPre Tag St₂) :
-    ProbComp.eval (hpkeBaseIndCca2Experiment E ks aead echEqualLengthValid
-        (echFullDowngradeToHpkeAdv echInfo S encodeInnerBits decR decInner M) false) =
-      ProbComp.eval (echFullDowngradeExperiment E ks aead echInfo S encodeInnerBits M) := by
-  simp only [hpkeBaseIndCca2Experiment, echFullDowngradeToHpkeAdv, echFullDowngradeExperiment,
-    echEqualLengthValid, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_uniform,
-    runWith_norm, pmf_norm]
-  peel_binds keys r
-  rw [PMF.bind_comm (PMF.uniformOfFintype R)]
-  refine congrArg (PMF.bind _) (funext fun p₁ => ?_)
-  rcases p₁ with ⟨inner, outerAAD, st₁⟩
-  have hL (a : R) :
-      decide ((encodeInnerBits r inner).length = (encodeInnerBits a inner).length) = true :=
-    decide_eq_true (hLen r a inner)
-  simp only [hL, ↓reduceIte,
-    (Decoder.pair decR (Decoder.pair decInner Decoder.bits)).decode_enc, runWith_norm, pmf_norm,
-    PMF.bind_const]
-
-private theorem eval_hpkeBase_echFullDowngrade_true {R Inner SHPre K D Tag St₂ : Type}
-    [Fintype R] [Nonempty R] [DecidableEq SHPre] [DecidableEq Tag]
-    {encR : R ↪ List Bool} {encInner : Inner ↪ List Bool}
-    (E : KEM (List Bool) (List Bool) (List Bool) (List Bool))
-    (ks : List Bool → List Bool → List Bool × List Bool)
-    (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
-    (echInfo : List Bool) (S : ECHAcceptConfScheme R Inner SHPre K D Tag)
-    (encodeInnerBits : R → Inner → List Bool)
-    (hLen : ∀ r₁ r₂ inner, (encodeInnerBits r₁ inner).length = (encodeInnerBits r₂ inner).length)
-    (decR : Decoder encR) (decInner : Decoder encInner)
-    (M : ECHFullDowngradeMitm Inner SHPre Tag St₂) :
-    ProbComp.eval (hpkeBaseIndCca2Experiment E ks aead echEqualLengthValid
-        (echFullDowngradeToHpkeAdv echInfo S encodeInnerBits decR decInner M) true) =
-      ProbComp.eval (echDowngradeExperiment S
-        (echFullDowngradeToMitm E ks aead echInfo encodeInnerBits M)) := by
-  simp only [hpkeBaseIndCca2Experiment, echFullDowngradeToHpkeAdv, echDowngradeExperiment,
-    echFullDowngradeToMitm, echEqualLengthValid, ↓reduceIte, runWith_norm, pmf_norm]
-  rw [PMF.bind_comm (ProbComp.eval E.keyGen)]
-  peel_binds r keys rDummy p₁
-  rcases p₁ with ⟨inner, outerAAD, st₁⟩
-  simp only [hLen r rDummy inner, decide_true, ↓reduceIte,
-    (Decoder.pair decR (Decoder.pair decInner Decoder.bits)).decode_enc, runWith_norm, pmf_norm]
-
 /-- `echFullDowngradeToHpkeAdv.choose` issues **zero** Phase-1 decryption oracle queries. -/
 theorem isQueryBounded_echFullDowngradeToHpkeAdv_choose {R Inner SHPre K D Tag St₂ : Type}
     [Fintype R] [Nonempty R] [DecidableEq SHPre] [DecidableEq Tag]
@@ -833,12 +613,24 @@ private theorem succProb_echFullDowngrade_le_add_hpke {R Inner SHPre K D Tag St�
           (echFullDowngradeToHpkeAdv echInfo S encodeInnerBits decR decInner M) false)
         (hpkeBaseIndCca2Experiment E ks aead echEqualLengthValid
           (echFullDowngradeToHpkeAdv echInfo S encodeInnerBits decR decInner M) true) := by
-  rw [Experiment.succProbability, Experiment.succProbability,
-    ← eval_hpkeBase_echFullDowngrade_false E ks aead echInfo S encodeInnerBits hLen
-      decR decInner M,
-    ← eval_hpkeBase_echFullDowngrade_true E ks aead echInfo S encodeInnerBits hLen
-      decR decInner M]
-  exact Game.succProbability_le_add_of_advantage_le le_rfl
+  game_trans
+  refine le_of_eq (congrArg₂ Game.advantage ?_ ?_)
+  · symm
+    simp only [hpkeBaseIndCca2Experiment, echFullDowngradeToHpkeAdv, echFullDowngradeExperiment,
+      echEqualLengthValid, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_uniform,
+      runWith_norm, pmf_norm]
+    peel_binds keys r p₁
+    rcases p₁ with ⟨inner, outerAAD, st₁⟩
+    simp only [fun a => decide_eq_true (hLen r a inner), ↓reduceIte,
+      (Decoder.pair decR (Decoder.pair decInner Decoder.bits)).decode_enc, runWith_norm, pmf_norm,
+      PMF.bind_const]
+  · symm
+    simp only [hpkeBaseIndCca2Experiment, echFullDowngradeToHpkeAdv, echDowngradeExperiment,
+      echFullDowngradeToMitm, echEqualLengthValid, ↓reduceIte, runWith_norm, pmf_norm]
+    peel_binds keys r rDummy p₁
+    rcases p₁ with ⟨inner, outerAAD, st₁⟩
+    simp only [hLen r rDummy inner, decide_true, ↓reduceIte,
+      (Decoder.pair decR (Decoder.pair decInner Decoder.bits)).decode_enc, runWith_norm, pmf_norm]
 
 /-- **End-to-end active-downgrade detection bound (exact RFC 9849 §§6.1, 7.1–7.2):**
 even when the active MitM sees the HPKE-encrypted `ClientHelloOuter` carrying `ClientHelloInner`
@@ -866,21 +658,9 @@ theorem ech_fullDowngrade_adv_le {R Inner SHPre K D Tag St₂ : Type}
       PRF.advantage S.confirmPRF (echDowngradeToConfirmPRF M') +
       (Fintype.card Tag : ℝ≥0)⁻¹ := by
   intro B M'
-  have h1 := succProb_echFullDowngrade_le_add_hpke E ks aead echInfo S encodeInnerBits hLen
-    decR decInner M
-  calc
-    Experiment.succProbability
-        (echFullDowngradeExperiment E ks aead echInfo S encodeInnerBits M) ≤
-      (PRF.advantage S.confirmPRF (echDowngradeToConfirmPRF M') + (Fintype.card Tag : ℝ≥0)⁻¹) +
-      Experiment.advantage
-        (hpkeBaseIndCca2Experiment E ks aead echEqualLengthValid B false)
-        (hpkeBaseIndCca2Experiment E ks aead echEqualLengthValid B true) :=
-      h1.trans (add_le_add (ech_downgrade_confirmPRF_adv_le S M') le_rfl)
-    _ = Experiment.advantage
-          (hpkeBaseIndCca2Experiment E ks aead echEqualLengthValid B false)
-          (hpkeBaseIndCca2Experiment E ks aead echEqualLengthValid B true) +
-        PRF.advantage S.confirmPRF (echDowngradeToConfirmPRF M') +
-        (Fintype.card Tag : ℝ≥0)⁻¹ := by ring
+  refine ((succProb_echFullDowngrade_le_add_hpke E ks aead echInfo S encodeInnerBits hLen
+    decR decInner M).trans (add_le_add (ech_downgrade_confirmPRF_adv_le S M') le_rfl)).trans_eq
+    (by ring)
 
 /-- **Fully expanded end-to-end active-downgrade bound stacking `HPKE.hpkeBase_indCca2_adv_le`
 with `accept_confirmation`:** because `echFullDowngradeToHpkeAdv` makes zero Phase-1 queries, the
@@ -927,16 +707,15 @@ theorem ech_fullDowngrade_hpke_adv_le {R Inner SHPre K D Tag St₂ : Type}
       PRF.advantage S.confirmPRF (echDowngradeToConfirmPRF M') +
       (Fintype.card Tag : ℝ≥0)⁻¹ := by
   intro B M'
-  have hEncTriv : ∀ keys ∈ (ProbComp.eval E.keyGen).support, ∀ c,
-      Pr[(fun out => decide (out.1 = c)) <$> E.encaps keys.1] ≤ ((1 : ℝ≥0) : ℝ) := fun _ _ _ =>
-    ENNReal.toReal_le_of_le_ofReal zero_le_one
-      (by rw [NNReal.coe_one, ENNReal.ofReal_one]; exact PMF.coe_le_one _ true)
-  have hHpke := hpkeBase_indCca2_adv_le E hCorr sampleSS sampleKN ks aead echEqualLengthValid B
+  have hHpke := hpkeBase_indCca2_adv_le (γ := 1) E hCorr sampleSS sampleKN ks aead
+    echEqualLengthValid B
     (isQueryBounded_echFullDowngradeToHpkeAdv_choose echInfo S encodeInnerBits decR decInner M)
-    hEncTriv hSSLen hKnCap hKnSupp hPtLen
+    (fun _ _ _ => ENNReal.toReal_le_of_le_ofReal zero_le_one
+      (by simpa only [NNReal.coe_one, ENNReal.ofReal_one] using PMF.coe_le_one _ true))
+    hSSLen hKnCap hKnSupp hPtLen
   simp only [Nat.cast_zero, mul_zero, zero_mul, add_zero] at hHpke
-  have hFull := ech_fullDowngrade_adv_le E ks aead echInfo S encodeInnerBits hLen decR decInner M
-  exact hFull.trans (add_le_add (add_le_add hHpke le_rfl) le_rfl)
+  exact (ech_fullDowngrade_adv_le E ks aead echInfo S encodeInnerBits hLen decR decInner M).trans
+    (add_le_add (add_le_add hHpke le_rfl) le_rfl)
 
 /-- **End-to-end modular active-downgrade bound (decoupled-transcript regime):**
 stacks HPKE `IND-CCA2` with transcript CRHF, `HKDF-Extract` KDF, `HKDF-Expand` PRF, and
@@ -968,30 +747,9 @@ theorem ech_fullDowngrade_modular_adv_le {R Inner SHPre K D Tag St₂ : Type}
       PRF.advantage S.expandConf (echDowngradeToExpandPRF S r₀ M') +
       (Fintype.card Tag : ℝ≥0)⁻¹ := by
   intro B M'
-  have h1 := succProb_echFullDowngrade_le_add_hpke E ks aead echInfo S encodeInnerBits hLen
-    decR decInner M
-  calc
-    Experiment.succProbability
-        (echFullDowngradeExperiment E ks aead echInfo S encodeInnerBits M) ≤
-      (Experiment.succProbability (echTranscriptCollisionExperiment S (echDowngradeToCRHF S M')) +
-       KeyDerivation.advantage (PMF.uniformOfFintype R) (fun _ => ()) S.extract
-         (PMF.uniformOfFintype K)
-         (fun _ prk => ProbComp.eval (echDowngradeToExtractKDF S r₀ M' prk)) +
-       PRF.advantage S.expandConf (echDowngradeToExpandPRF S r₀ M') +
-       (Fintype.card Tag : ℝ≥0)⁻¹) +
-      Experiment.advantage
-        (hpkeBaseIndCca2Experiment E ks aead echEqualLengthValid B false)
-        (hpkeBaseIndCca2Experiment E ks aead echEqualLengthValid B true) :=
-      h1.trans (add_le_add (ech_downgrade_modular_adv_le S r₀ hDecoupled M') le_rfl)
-    _ = Experiment.advantage
-          (hpkeBaseIndCca2Experiment E ks aead echEqualLengthValid B false)
-          (hpkeBaseIndCca2Experiment E ks aead echEqualLengthValid B true) +
-        Experiment.succProbability (echTranscriptCollisionExperiment S (echDowngradeToCRHF S M')) +
-        KeyDerivation.advantage (PMF.uniformOfFintype R) (fun _ => ()) S.extract
-          (PMF.uniformOfFintype K)
-          (fun _ prk => ProbComp.eval (echDowngradeToExtractKDF S r₀ M' prk)) +
-        PRF.advantage S.expandConf (echDowngradeToExpandPRF S r₀ M') +
-        (Fintype.card Tag : ℝ≥0)⁻¹ := by ring
+  refine ((succProb_echFullDowngrade_le_add_hpke E ks aead echInfo S encodeInnerBits hLen
+    decR decInner M).trans
+    (add_le_add (ech_downgrade_modular_adv_le S r₀ hDecoupled M') le_rfl)).trans_eq (by ring)
 
 /-! ### 5. Strict-PPT and strict oracle-PPT certificates for all downgrade reductions -/
 
@@ -1062,25 +820,9 @@ theorem isOraclePPTOn_echDowngradeToConfirmPRF [DecidableEq SHPre] [DecidableEq 
     IsOraclePPTOn encUnit encBool (fun _ =>
       c.toWord (fun _ => maxReply) (fun _ => decTag) (echDowngradeToConfirmPRF M)) := by
   have := IsOraclePPTOn.queryWord_const c hEncQ hDecTag maxReply
-  have heq : (fun _ : Unit =>
-        c.toWord (fun _ => maxReply) (fun _ => decTag) (echDowngradeToConfirmPRF M)) =
-      (fun _ => do
-        let (inner, shPreS, st) ← ProbOracleComp.sample M.phase1
-        let tagS ← c.queryWord (fun _ => maxReply) (fun _ => decTag) (inner, shPreS)
-        let shC ← ProbOracleComp.sample (M.phase2 st ⟨shPreS, tagS⟩)
-        if shC.prefixBody == shPreS then
-          return false
-        else
-          let tagC ← c.queryWord (fun _ => maxReply) (fun _ => decTag) (inner, shC.prefixBody)
-          return decide (shC.tailTag = tagC)) := by
-    funext _
-    simp only [echDowngradeToConfirmPRF, OracleCodec.toWord_bind, OracleCodec.toWord_sample,
-      OracleCodec.toWord_query]
-    refine congrArg (Bind.bind _) (funext fun p₁ =>
-      congrArg (Bind.bind _) (funext fun tagS =>
-        congrArg (Bind.bind _) (funext fun shC => ?_)))
-    split_ifs <;> simp [OracleCodec.toWord_pure, OracleCodec.toWord_query]
-  rw [heq]
+  simp only [echDowngradeToConfirmPRF, OracleCodec.toWord_bind, OracleCodec.toWord_sample,
+    OracleCodec.toWord_query, OracleCodec.toWord_pure,
+    apply_ite (c.toWord (fun _ => maxReply) (fun _ => decTag))]
   realize_ppt
 
 /-- **Strict oracle-PPT certificate for `echRejectToConfirmPRF`** via `OracleCodec.toWord`. -/
@@ -1097,16 +839,8 @@ theorem isOraclePPTOn_echRejectToConfirmPRF [DecidableEq Tag]
     IsOraclePPTOn encUnit encBool (fun _ =>
       c.toWord (fun _ => maxReply) (fun _ => decTag) (echRejectToConfirmPRF M)) := by
   have := IsOraclePPTOn.queryWord_const c hEncQ hDecTag maxReply
-  have heq : (fun _ : Unit =>
-        c.toWord (fun _ => maxReply) (fun _ => decTag) (echRejectToConfirmPRF M)) =
-      (fun _ => do
-        let (inner, shC) ← ProbOracleComp.sample M.forge
-        let tagC ← c.queryWord (fun _ => maxReply) (fun _ => decTag) (inner, shC.prefixBody)
-        return decide (shC.tailTag = tagC)) := by
-    funext _
-    simp only [echRejectToConfirmPRF, OracleCodec.toWord_bind, OracleCodec.toWord_sample,
-      OracleCodec.toWord_query, OracleCodec.toWord_pure]
-  rw [heq]
+  simp only [echRejectToConfirmPRF, OracleCodec.toWord_bind, OracleCodec.toWord_sample,
+    OracleCodec.toWord_query, OracleCodec.toWord_pure]
   realize_ppt
 
 /-- **Strict-PPT certificate for `echDowngradeToCRHF`.** -/
@@ -1151,27 +885,9 @@ theorem isOraclePPTOn_echDowngradeToExpandPRF [DecidableEq D] [DecidableEq Tag]
       c.toWord (fun _ => maxReply) (fun _ => decTag) (echDowngradeToExpandPRF S r₀ M)) := by
   have := ctx.hTranscriptHash
   have := IsOraclePPTOn.queryWord_const c hEncQ hDecTag maxReply
-  have heq : (fun _ : Unit =>
-        c.toWord (fun _ => maxReply) (fun _ => decTag) (echDowngradeToExpandPRF S r₀ M)) =
-      (fun _ => do
-        let (inner, shPreS, st) ← ProbOracleComp.sample M.phase1
-        let thS := S.transcriptHash r₀ inner shPreS
-        let tagS ← c.queryWord (fun _ => maxReply) (fun _ => decTag) thS
-        let shC ← ProbOracleComp.sample (M.phase2 st ⟨shPreS, tagS⟩)
-        let thC := S.transcriptHash r₀ inner shC.prefixBody
-        if thC == thS then
-          return false
-        else
-          let tagC ← c.queryWord (fun _ => maxReply) (fun _ => decTag) thC
-          return decide (shC.tailTag = tagC)) := by
-    funext _
-    simp only [echDowngradeToExpandPRF, OracleCodec.toWord_bind, OracleCodec.toWord_sample,
-      OracleCodec.toWord_query]
-    refine congrArg (Bind.bind _) (funext fun p₁ =>
-      congrArg (Bind.bind _) (funext fun tagS =>
-        congrArg (Bind.bind _) (funext fun shC => ?_)))
-    split_ifs <;> simp [OracleCodec.toWord_pure, OracleCodec.toWord_query]
-  rw [heq]
+  simp only [echDowngradeToExpandPRF, OracleCodec.toWord_bind, OracleCodec.toWord_sample,
+    OracleCodec.toWord_query, OracleCodec.toWord_pure,
+    apply_ite (c.toWord (fun _ => maxReply) (fun _ => decTag))]
   realize_ppt
 
 /-- **Strict-PPT certificate for `echRejectToExtractKDF`.** -/
@@ -1199,17 +915,8 @@ theorem isOraclePPTOn_echRejectToExpandPRF [DecidableEq Tag] (r₀ : R)
       c.toWord (fun _ => maxReply) (fun _ => decTag) (echRejectToExpandPRF S r₀ M)) := by
   have := ctx.hTranscriptHash
   have := IsOraclePPTOn.queryWord_const c hEncQ hDecTag maxReply
-  have heq : (fun _ : Unit =>
-        c.toWord (fun _ => maxReply) (fun _ => decTag) (echRejectToExpandPRF S r₀ M)) =
-      (fun _ => do
-        let (inner, shC) ← ProbOracleComp.sample M.forge
-        let tagC ← c.queryWord (fun _ => maxReply) (fun _ => decTag)
-          (S.transcriptHash r₀ inner shC.prefixBody)
-        return decide (shC.tailTag = tagC)) := by
-    funext _
-    simp only [echRejectToExpandPRF, OracleCodec.toWord_bind, OracleCodec.toWord_sample,
-      OracleCodec.toWord_query, OracleCodec.toWord_pure]
-  rw [heq]
+  simp only [echRejectToExpandPRF, OracleCodec.toWord_bind, OracleCodec.toWord_sample,
+    OracleCodec.toWord_query, OracleCodec.toWord_pure]
   realize_ppt
 
 /-- **Strict oracle-PPT certificate for `echFullDowngradeToHpkeAdv.choose`.** -/
@@ -1224,7 +931,6 @@ theorem isOraclePPTOn_echFullDowngradeToHpkeAdv_choose [DecidableEq SHPre] [Deci
       (echFullDowngradeToHpkeAdv echInfo S encodeInnerBits decR decInner M).choose := by
   have := ctx.hUnifR
   unfold echFullDowngradeToHpkeAdv
-  dsimp only
   realize_ppt
 
 /-- **Strict oracle-PPT certificate for `echFullDowngradeToHpkeAdv.guess`.** -/
@@ -1245,7 +951,6 @@ theorem isOraclePPTOn_echFullDowngradeToHpkeAdv_guess [DecidableEq SHPre] [Decid
   have := ctx.hTranscriptHash
   unfold echFullDowngradeToHpkeAdv ECHAcceptConfScheme.backendConfirm
     ECHAcceptConfScheme.clientVerifyConf
-  dsimp only
   realize_ppt
 
 /-- **Strict-PPT certificate for `echFullDowngradeToMitm.phase1`.** -/
@@ -1272,7 +977,6 @@ theorem isPPTOn_echFullDowngradeToMitm_phase1 {encSt₂ : St₂ ↪ List Bool}
       (fun _ => (echFullDowngradeToMitm E ks aead echInfo encodeInnerBits M).phase1) := by
   have := ctx.hUnifR
   unfold echFullDowngradeToMitm
-  dsimp only
   realize_ppt
 
 end DowngradeCerts

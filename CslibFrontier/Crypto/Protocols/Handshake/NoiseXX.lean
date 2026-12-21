@@ -16,6 +16,7 @@ public import CslibFrontier.Crypto.Primitives.ByteString
 public import CslibFrontier.Crypto.Primitives.PRF.Finite
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Crypto.Game.Linear
+import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PMFSwap
 
@@ -288,15 +289,11 @@ theorem noiseXX_honest_agreement (hS : S.aeadStatic.Correct) (hE : S.aeadEmpty.C
       sessR.peerStatic = sI • S.g ∧
       sessI.handshakeHash = sessR.handshakeHash ∧
       sessI.transportKeys = sessR.transportKeys := by
-  have hee : eI • (eR • S.g) = eR • (eI • S.g) := by rw [smul_smul, smul_smul, mul_comm]
-  have hes : eI • (sR • S.g) = sR • (eI • S.g) := by rw [smul_smul, smul_smul, mul_comm]
-  have hse : eR • (sI • S.g) = sI • (eR • S.g) := by rw [smul_smul, smul_smul, mul_comm]
-  rcases h1 : S.hkdf2 S.initChainingKey (eR • (eI • S.g)) with ⟨ckEE, kEE⟩
-  rcases h2 : S.hkdf2 ckEE (sR • (eI • S.g)) with ⟨ckES, kES⟩
-  rcases h3 : S.hkdf2 ckES (sI • (eR • S.g)) with ⟨ckSE, kSE⟩
+  have hcomm (a b : ZMod q) : a • (b • S.g) = b • (a • S.g) := by
+    rw [smul_smul, smul_smul, mul_comm]
   dsimp only [NonceCipher.Correct] at hS hE
   simp [honestExec, init1, resp1, init2, resp2, mixKey, mixHash, split, initState,
-    hee, hes, hse, h1, h2, h3, hS, hE]
+    hcomm eI eR, hcomm eI sR, hcomm eR sI, hS, hE]
 
 end Core
 
@@ -357,16 +354,11 @@ theorem honestExec_eq_buildFromEE (hS : S.aeadStatic.Correct) (hE : S.aeadEmpty.
     let (tr, h, keys) := S.buildFromEE sI sR (eI • S.g) (eR • S.g) ckEE kEE
     S.honestExec sI sR eI eR =
       ⟨sI • S.g, sR • S.g, some ⟨sR • S.g, h, keys⟩, some ⟨sI • S.g, h, keys⟩, some tr⟩ := by
-  have hee : eI • (eR • S.g) = (eI * eR) • S.g := by rw [smul_smul]
-  have heeR : eR • (eI • S.g) = (eI * eR) • S.g := by rw [smul_smul, mul_comm]
-  have hes : eI • (sR • S.g) = sR • (eI • S.g) := by rw [smul_smul, smul_smul, mul_comm]
-  have hse : eR • (sI • S.g) = sI • (eR • S.g) := by rw [smul_smul, smul_smul, mul_comm]
-  rcases h1 : S.hkdf2 S.initChainingKey ((eI * eR) • S.g) with ⟨ckEE, kEE⟩
-  rcases h2 : S.hkdf2 ckEE (sR • (eI • S.g)) with ⟨ckES, kES⟩
-  rcases h3 : S.hkdf2 ckES (sI • (eR • S.g)) with ⟨ckSE, kSE⟩
+  have hcomm (a b : ZMod q) : a • (b • S.g) = b • (a • S.g) := by
+    rw [smul_smul, smul_smul, mul_comm]
   dsimp only [NonceCipher.Correct] at hS hE
   simp [honestExec, buildFromEE, init1, resp1, init2, resp2, mixKey, mixHash, split, initState,
-    hee, heeR, hes, hse, h1, h2, h3, hS, hE]
+    smul_smul, mul_comm eR eI, hcomm eI sR, hcomm eR sI, hS, hE]
 
 /-- Pure transcript-and-key builder parameterized by `(ck_es, k_es)` after the `es` step. -/
 @[expose] def buildFromES (sI sR : ZMod q) (eIPub eRPub : G) (kEE ckES kES : K) :
@@ -534,12 +526,11 @@ private theorem ddhRandom_advantage_sampleExp_le {G : Type} {q : ℕ} [NeZero q]
   have hL : ProbComp.eval (ddhRandomExperiment q g D) =
       (PMF.uniformOfFintype (ZMod q)).bind fun a => (PMF.uniformOfFintype (ZMod q)).bind fun b =>
         (PMF.uniformOfFintype G).bind fun Z => ProbComp.eval (D (a • g) (b • g) Z) := by
-    simp only [ddhRandomExperiment, ProbComp.eval_bind, ProbComp.eval_uniform]
+    simp only [ddhRandomExperiment, ProbComp.eval_uniform, pmf_norm]
     peel_binds a b
     exact uniformOfFintype_bind_smul hg fun Z => ProbComp.eval (D (a • g) (b • g) Z)
-  rw [hL]
   exact Game.closeTo_iff_advantage_le.mp <| by
-    simpa only [two_mul, ENNReal.coe_add] using hExp.bind fun _ _ => hExp.bind_left _
+    simpa only [hL, two_mul, ENNReal.coe_add] using hExp.bind fun _ _ => hExp.bind_left _
 
 /-- Shared 4-hop chain (DDH → `ee` KDF → `es` PRF → `se` PRF) for branch `ideal : Bool` under
 exponent sampler `sampleExp`, incurring at most `2 * δ` statistical-distance transfer. -/
@@ -557,64 +548,44 @@ private theorem noiseXX_fourHop_adv_le [DecidableEq G]
       PRF.advantage S.hkdf2 (S.noiseXXFSToEsPRF sampleExp A ideal) +
       PRF.advantage S.hkdf2 (S.noiseXXFSToSePRF sampleExp A ideal) +
       2 * δ := by
-  have h1 : Game.advantage
-      (ProbComp.eval (ddhRandomExperiment q S.g (S.noiseXXFSToDDH sampleExp A ideal)))
-      (KeyDerivation.realOutput (PMF.uniformOfFintype G) (fun _ => ()) (S.hkdf2 S.initChainingKey)
-        (fun _ out => ProbComp.eval (S.noiseXXFSToEeKDF sampleExp A ideal out))) ≤ 2 * δ := by
-    have hR : KeyDerivation.realOutput (PMF.uniformOfFintype G) (fun _ => ())
-          (S.hkdf2 S.initChainingKey)
-          (fun _ out => ProbComp.eval (S.noiseXXFSToEeKDF sampleExp A ideal out)) =
-        (ProbComp.eval sampleExp).bind fun eI => (ProbComp.eval sampleExp).bind fun eR =>
-          (PMF.uniformOfFintype G).bind fun Z =>
-            ProbComp.eval (S.noiseXXFSToDDH sampleExp A ideal (eI • S.g) (eR • S.g) Z) := by
-      simp only [KeyDerivation.realOutput, noiseXXFSToEeKDF, noiseXXFSToDDH, ProbComp.eval_bind]
-      pmf_swap
-    exact hR ▸ ddhRandom_advantage_sampleExp_le hg hExp _
-  have h2 : KeyDerivation.idealOutput (PMF.uniformOfFintype G) (fun _ => ())
-        (PMF.uniformOfFintype (K × K))
-        (fun _ out => ProbComp.eval (S.noiseXXFSToEeKDF sampleExp A ideal out)) =
-      ProbComp.eval (PRF.realExperiment S.hkdf2 (S.noiseXXFSToEsPRF sampleExp A ideal)) := by
-    cases ideal
-    all_goals
-      simp only [KeyDerivation.idealOutput, PMF.bind_const, noiseXXFSToEeKDF, PRF.realExperiment,
-        noiseXXFSToEsPRF, buildFromEE, buildFromES, mixKey, mixHash, Bool.false_eq_true, ↓reduceIte,
-        ProbComp.eval_bind, ProbComp.eval_uniform, ProbOracleComp.run_bind,
-        ProbOracleComp.run_sample, ProbOracleComp.run_query, ProbComp.eval_pure, pmf_norm]
-      rw [← PMF.uniformOfFintype_prod]
-      pmf_swap
-  have h3 : ProbComp.eval (PRF.idealExperiment (S.noiseXXFSToEsPRF sampleExp A ideal)) =
-      ProbComp.eval (PRF.realExperiment S.hkdf2 (S.noiseXXFSToSePRF sampleExp A ideal)) := by
-    cases ideal
-    all_goals
-      simp only [PRF.eval_idealExperiment_eq_runWith_memoize, PRF.realExperiment, noiseXXFSToEsPRF,
-        noiseXXFSToSePRF, buildFromES, buildFromSE, mixKey, mixHash, Bool.false_eq_true, ↓reduceIte,
-        ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, ProbOracleComp.runWith_query,
-        memoize, List.lookup, ProbComp.eval_bind, ProbComp.eval_uniform, ProbOracleComp.run_bind,
-        ProbOracleComp.run_sample, ProbOracleComp.run_query, ProbComp.eval_pure, pmf_norm,
-        show (fun x : Bool => x) = id from rfl, PMF.map_id]
-      simp_rw [← PMF.uniformOfFintype_prod]
-      simp only [pmf_norm, Function.comp_def]
-      pmf_hoist (occ := 2) (PMF.uniformOfFintype K)
-  have h4 : ProbComp.eval (PRF.idealExperiment (S.noiseXXFSToSePRF sampleExp A ideal)) =
-      ProbComp.eval (S.idealSEStage sampleExp A ideal) := by
-    cases ideal
-    all_goals
-      simp only [PRF.eval_idealExperiment_eq_runWith_memoize, noiseXXFSToSePRF, idealSEStage,
-        Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
-        ProbOracleComp.runWith_query, memoize, List.lookup, ProbComp.eval_bind,
-        ProbComp.eval_uniform, pmf_norm, show (fun x : Bool => x) = id from rfl, PMF.map_id]
-      simp_rw [← PMF.uniformOfFintype_prod]
-      simp only [pmf_norm, Function.comp_def]
-  rw [← h4]
+  simp only [ddhAdvantage, Experiment.advantage, KeyDerivation.advantage, PRF.advantage]
   game_trans [ProbComp.eval (ddhRandomExperiment q S.g (S.noiseXXFSToDDH sampleExp A ideal)),
     KeyDerivation.realOutput (PMF.uniformOfFintype G) (fun _ => ()) (S.hkdf2 S.initChainingKey)
       (fun _ out => ProbComp.eval (S.noiseXXFSToEeKDF sampleExp A ideal out)),
-    ProbComp.eval (PRF.realExperiment S.hkdf2 (S.noiseXXFSToEsPRF sampleExp A ideal)),
-    ProbComp.eval (PRF.realExperiment S.hkdf2 (S.noiseXXFSToSePRF sampleExp A ideal))]
-    using [le_rfl, h1, (by rw [← h2]), (by rw [← h3]), le_rfl]
-  exact le_of_eq (by
-    simp only [ddhAdvantage, KeyDerivation.advantage, PRF.advantage]
-    ring)
+    KeyDerivation.idealOutput (PMF.uniformOfFintype G) (fun _ => ())
+      (PMF.uniformOfFintype (K × K))
+      (fun _ out => ProbComp.eval (S.noiseXXFSToEeKDF sampleExp A ideal out)),
+    ProbComp.eval (PRF.idealExperiment (S.noiseXXFSToEsPRF sampleExp A ideal)),
+    ProbComp.eval (PRF.idealExperiment (S.noiseXXFSToSePRF sampleExp A ideal))]
+    using [le_rfl, _, le_rfl, _, _, _]
+  · refine (congrArg (Game.advantage _) ?_).trans_le (ddhRandom_advantage_sampleExp_le hg hExp _)
+    simp only [KeyDerivation.realOutput, noiseXXFSToEeKDF, noiseXXFSToDDH, pmf_norm]
+    pmf_swap
+  · refine le_of_eq (congrArg (Game.advantage · _) (?_ : _ = ProbComp.eval
+      (PRF.realExperiment S.hkdf2 (S.noiseXXFSToEsPRF sampleExp A ideal))))
+    cases ideal <;> (
+      simp only [KeyDerivation.idealOutput, PMF.bind_const, noiseXXFSToEeKDF, PRF.realExperiment,
+        noiseXXFSToEsPRF, buildFromEE, buildFromES, mixKey, mixHash, Bool.false_eq_true, ↓reduceIte,
+        ProbComp.eval_uniform, runWith_norm, pmf_norm]
+      rw [← PMF.uniformOfFintype_prod]
+      pmf_swap)
+  · refine le_of_eq (congrArg (Game.advantage · _) (?_ : _ = ProbComp.eval
+      (PRF.realExperiment S.hkdf2 (S.noiseXXFSToSePRF sampleExp A ideal))))
+    cases ideal <;> (
+      simp only [PRF.eval_idealExperiment_eq_runWith_memoize, PRF.realExperiment, noiseXXFSToEsPRF,
+        noiseXXFSToSePRF, buildFromES, buildFromSE, mixKey, mixHash, Bool.false_eq_true, ↓reduceIte,
+        memoize, List.lookup, ProbComp.eval_uniform, runWith_norm, pmf_norm]
+      simp_rw [← PMF.uniformOfFintype_prod]
+      simp only [pmf_norm, Function.comp_def]
+      pmf_hoist (occ := 2) (PMF.uniformOfFintype K))
+  · refine le_of_eq ((congrArg (Game.advantage · _) ?_).trans (Game.advantage_self _))
+    cases ideal <;> (
+      simp only [PRF.eval_idealExperiment_eq_runWith_memoize, noiseXXFSToSePRF, idealSEStage,
+        Bool.false_eq_true, ↓reduceIte, memoize, List.lookup, ProbComp.eval_uniform,
+        runWith_norm, pmf_norm]
+      simp_rw [← PMF.uniformOfFintype_prod]
+      simp only [pmf_norm, Function.comp_def])
+  · exact le_of_eq (by ring)
 
 /-- **Headline Theorem 3a (`noiseXX_forwardSecrecy_adv_le`) — Passive Forward Secrecy of
 `Noise_XX`**: against a passive eavesdropper who compromises *both* static private keys `(s_i, s_r)`
@@ -647,58 +618,40 @@ theorem noiseXX_forwardSecrecy_adv_le [DecidableEq G]
   have hExpHop (ideal : Bool) :
       Game.advantage (ProbComp.eval (S.noiseXXFSExperiment A ideal))
         (ProbComp.eval (ddhRealExperiment q S.g (S.noiseXXFSToDDH sampleExp A ideal))) ≤ 2 * δ := by
-    have hDDH : ProbComp.eval (ddhRealExperiment q S.g (S.noiseXXFSToDDH sampleExp A ideal)) =
-        (ProbComp.eval sampleExp).bind fun sI =>
-          (ProbComp.eval sampleExp).bind fun sR =>
-            (PMF.uniformOfFintype (ZMod q)).bind fun eI =>
-              (PMF.uniformOfFintype (ZMod q)).bind fun eR =>
-                let (ckEE, kEE) := S.hkdf2 S.initChainingKey ((eI * eR) • S.g)
-                let (tr, h, keys) := S.buildFromEE sI sR (eI • S.g) (eR • S.g) ckEE kEE
-                ProbComp.eval (if ideal then ($ᵗ (K × K) >>= fun kRand => A ⟨sI, sR, tr, h, kRand⟩)
-                  else A ⟨sI, sR, tr, h, keys⟩) := by
-      simp only [ddhRealExperiment, noiseXXFSToDDH, ProbComp.eval_bind, ProbComp.eval_uniform]
-      pmf_swap with sI sR eI eR
-      cases ideal <;> rfl
-    rw [hDDH]
     refine Game.closeTo_iff_advantage_le.mp ?_
-    simp only [noiseXXFSExperiment, ProbComp.eval_bind, ProbComp.eval_uniform]
-    have h2 := hExp.bind fun sI _ => hExp.bind_left fun sR =>
-      (PMF.uniformOfFintype (ZMod q)).bind fun eI =>
-        (PMF.uniformOfFintype (ZMod q)).bind fun eR =>
-          let (ckEE, kEE) := S.hkdf2 S.initChainingKey ((eI * eR) • S.g)
-          let (tr, h, keys) := S.buildFromEE sI sR (eI • S.g) (eR • S.g) ckEE kEE
-          ProbComp.eval (if ideal then ($ᵗ (K × K) >>= fun kRand => A ⟨sI, sR, tr, h, kRand⟩)
-            else A ⟨sI, sR, tr, h, keys⟩)
-    cases ideal <;> simpa only [two_mul, ENNReal.coe_add] using h2
-  have hSplitReal : ProbComp.eval (S.idealSEStage sampleExp A false) =
-      KeyDerivation.realOutput (PMF.uniformOfFintype K) (fun _ => ()) S.splitOp
-        (fun _ keys => ProbComp.eval (S.noiseXXFSToSplitKDF sampleExp A keys)) := by
-    simp only [idealSEStage, KeyDerivation.realOutput, noiseXXFSToSplitKDF, buildFromSE, split,
-      Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_uniform]
-    pmf_hoist (occ := 3) (PMF.uniformOfFintype K)
-  have hSplitIdeal : KeyDerivation.idealOutput (PMF.uniformOfFintype K) (fun _ => ())
-        (PMF.uniformOfFintype (K × K))
-        (fun _ keys => ProbComp.eval (S.noiseXXFSToSplitKDF sampleExp A keys)) =
-      ProbComp.eval (S.idealSEStage sampleExp A true) := by
-    simp only [idealSEStage, KeyDerivation.idealOutput, PMF.bind_const, noiseXXFSToSplitKDF,
-      buildFromSE, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_uniform]
-    pmf_hoist (PMF.uniformOfFintype (K × K))
+    simp only [noiseXXFSExperiment, ddhRealExperiment, noiseXXFSToDDH, ProbComp.eval_uniform,
+      pmf_norm]
+    pmf_hoist (ProbComp.eval sampleExp)
+    cases ideal <;>
+      simpa only [Bool.false_eq_true, ↓reduceIte, two_mul, ENNReal.coe_add] using
+        hExp.bind fun _ _ => hExp.bind_left _
+  have hSplit (ideal : Bool) : ProbComp.eval (S.idealSEStage sampleExp A ideal) =
+      (if ideal then
+        KeyDerivation.idealOutput (PMF.uniformOfFintype K) (fun _ => ())
+          (PMF.uniformOfFintype (K × K))
+          (fun _ keys => ProbComp.eval (S.noiseXXFSToSplitKDF sampleExp A keys))
+      else
+        KeyDerivation.realOutput (PMF.uniformOfFintype K) (fun _ => ()) S.splitOp
+          (fun _ keys => ProbComp.eval (S.noiseXXFSToSplitKDF sampleExp A keys))) := by
+    cases ideal with
+    | false =>
+      simp only [idealSEStage, KeyDerivation.realOutput, noiseXXFSToSplitKDF, buildFromSE, split,
+        Bool.false_eq_true, ↓reduceIte, ProbComp.eval_uniform, pmf_norm]
+      pmf_hoist (occ := 3) (PMF.uniformOfFintype K)
+    | true =>
+      simp only [idealSEStage, KeyDerivation.idealOutput, PMF.bind_const, noiseXXFSToSplitKDF,
+        buildFromSE, ↓reduceIte, ProbComp.eval_uniform, pmf_norm]
+      pmf_swap
   rw [Experiment.advantage]
   game_trans [ProbComp.eval (ddhRealExperiment q S.g (S.noiseXXFSToDDH sampleExp A false)),
-    KeyDerivation.realOutput (PMF.uniformOfFintype K) (fun _ => ()) S.splitOp
-      (fun _ keys => ProbComp.eval (S.noiseXXFSToSplitKDF sampleExp A keys)),
-    KeyDerivation.idealOutput (PMF.uniformOfFintype K) (fun _ => ())
-      (PMF.uniformOfFintype (K × K))
-      (fun _ keys => ProbComp.eval (S.noiseXXFSToSplitKDF sampleExp A keys)),
+    ProbComp.eval (S.idealSEStage sampleExp A false),
+    ProbComp.eval (S.idealSEStage sampleExp A true),
     ProbComp.eval (ddhRealExperiment q S.g (S.noiseXXFSToDDH sampleExp A true))]
-    using [hExpHop false,
-      hSplitReal ▸ S.noiseXX_fourHop_adv_le hg sampleExp hExp A false,
-      le_rfl,
-      hSplitIdeal ▸ (Game.advantage_comm _ _ ▸ S.noiseXX_fourHop_adv_le hg sampleExp hExp A true),
+    using [hExpHop false, S.noiseXX_fourHop_adv_le hg sampleExp hExp A false,
+      by simp only [hSplit false, hSplit true, Bool.false_eq_true, ↓reduceIte]; exact le_rfl,
+      Game.advantage_comm _ _ ▸ S.noiseXX_fourHop_adv_le hg sampleExp hExp A true,
       Game.advantage_comm _ _ ▸ hExpHop true]
-  exact le_of_eq (by
-    simp only [KeyDerivation.advantage]
-    ring)
+  exact le_of_eq (by simp only [KeyDerivation.advantage]; ring)
 
 end ForwardSecrecy
 
@@ -835,56 +788,48 @@ theorem noiseXX_kci_impersonation_adv_le
       (S.noiseXXKCIToDualPRF sampleExp A)),
     ProbComp.eval (PRF.idealExperiment (S.noiseXXKCIToDualPRF sampleExp A))]
     using [_, le_rfl, _, le_rfl, _]
-  · let body (sR : ZMod q) : Game := (PMF.uniformOfFintype (ZMod q)).bind fun sI =>
-      (PMF.uniformOfFintype (ZMod q)).bind fun eR =>
-        ProbComp.eval (S.noiseXXKCIToDDH (pure sR) A (sI • S.g) (eR • S.g) ((sI * eR) • S.g))
-    refine (congrArg₂ Game.advantage ?_ ?_).trans_le
-      (Game.advantage_bind_le_of_closeTo hExp body)
-    · simp only [noiseXXKCIExperiment, body, noiseXXKCIToDDH, ProbComp.eval_bind,
-        ProbComp.eval_uniform, ProbComp.eval_pure, pmf_norm]
-      rw [PMF.bind_comm]
-      peel_binds sR sI eR p₁
-      rw [S.resp1_eq_resp1FromScalar]
-      peel_binds msg₃
-      simp only [resp2]
-      cases S.aeadStatic.decrypt _ msg₃.encStatic _ 1 with
-      | none => rfl
-      | some sIPub =>
-        by_cases heq : sIPub = sI • S.g <;>
-          simp only [heq, ne_eq, not_true_eq_false, not_false_eq_true, ↓reduceIte, mixKey,
-            smul_smul, mul_comm] <;>
-          cases S.aeadEmpty.decrypt _ msg₃.encPayload _ 0 <;> simp [heq, ProbComp.eval_pure]
-    · simp only [ddhRealExperiment, body, noiseXXKCIToDDH, ProbComp.eval_bind,
-        ProbComp.eval_uniform, ProbComp.eval_pure, pmf_norm]
-      pmf_swap
-  · refine (congrArg (Game.advantage _) ?_).trans_le (ddhRandom_advantage_sampleExp_le hg hExp _)
-    simp only [PRF.realExperiment, noiseXXKCIToDualPRF, noiseXXKCIToDDH, ProbComp.eval_bind,
-      ProbComp.eval_uniform, ProbOracleComp.run_bind, ProbOracleComp.run_sample, pmf_norm]
+  · refine (Game.closeTo_iff_advantage_le (ε := δ)).mp ?_
+    simp only [noiseXXKCIExperiment, ddhRealExperiment, noiseXXKCIToDDH, ProbComp.eval_uniform,
+      pmf_norm]
+    pmf_hoist (ProbComp.eval sampleExp)
     rw [PMF.bind_comm]
-    peel_binds sI
-    rw [PMF.bind_comm (ProbComp.eval sampleExp) (PMF.uniformOfFintype G)]
-    peel_binds z
+    refine (congrArg (CloseTo · _ _) ?_).mpr (hExp.bind_left _)
+    peel_binds sR sI eR p₁
+    rw [S.resp1_eq_resp1FromScalar]
+    peel_binds msg₃
+    simp only [resp2]
+    cases S.aeadStatic.decrypt _ msg₃.encStatic _ 1 with
+    | none => rfl
+    | some sIPub =>
+      by_cases heq : sIPub = sI • S.g <;>
+        simp only [heq, ne_eq, not_true_eq_false, not_false_eq_true, ↓reduceIte, mixKey,
+          smul_smul, mul_comm] <;>
+        cases S.aeadEmpty.decrypt _ msg₃.encPayload _ 0 <;> simp [heq, ProbComp.eval_pure]
+  · refine (congrArg (Game.advantage _) ?_).trans_le (ddhRandom_advantage_sampleExp_le hg hExp _)
+    simp only [PRF.realExperiment, noiseXXKCIToDualPRF, noiseXXKCIToDDH, ProbComp.eval_uniform,
+      runWith_norm, pmf_norm]
+    pmf_hoist (PMF.uniformOfFintype G)
+    peel_binds z sI
     rw [PMF.bind_comm]
     peel_binds eR sR p₁ msg₃
     cases S.aeadStatic.decrypt _ msg₃.encStatic _ 1 with
-    | none => simp [ProbOracleComp.run_pure, pmf_norm]
+    | none => simp [runWith_norm, pmf_norm]
     | some sIPub =>
       by_cases heq : sIPub = sI • S.g <;>
-        simp [ne_eq, heq, mixKey, ProbOracleComp.run_query, ProbOracleComp.run_pure, pmf_norm]
+        simp [ne_eq, heq, mixKey, runWith_norm, pmf_norm]
   · refine (Game.advantage_pure_false _).trans_le (?_ : _ ≤ Game.succProbability
       (ProbComp.eval (noiseAEADZeroForgeExperiment S.aeadEmpty 0
         (S.noiseXXKCIToAEADForge sampleExp A))))
     simp only [PRF.eval_idealExperiment_eq_runWith_memoize, noiseAEADZeroForgeExperiment,
-      ProbComp.eval_bind, ProbComp.eval_uniform]
+      ProbComp.eval_uniform, pmf_norm]
     rw [PMF.bind_comm]
-    simp only [noiseXXKCIToDualPRF, noiseXXKCIToAEADForge, ProbOracleComp.runWith_bind,
-      ProbOracleComp.runWith_sample, ProbComp.eval_bind, ProbComp.eval_pure, pmf_norm]
+    simp only [noiseXXKCIToDualPRF, noiseXXKCIToAEADForge, runWith_norm, pmf_norm]
     repeat refine Game.succProbability_bind_mono_on_support _ fun _ _ => ?_
     cases S.aeadStatic.decrypt _ _ _ 1 <;> dsimp only
-    · simp [ProbOracleComp.runWith_pure, Game.succProbability, PMF.pure_apply, pmf_norm]
+    · simp [runWith_norm, Game.succProbability, PMF.pure_apply, pmf_norm]
     · split_ifs
-      · simp [ProbOracleComp.runWith_pure, Game.succProbability, PMF.pure_apply, pmf_norm]
-      · simp [ProbOracleComp.runWith_query, memoize, List.lookup, ← PMF.uniformOfFintype_prod,
+      · simp [runWith_norm, Game.succProbability, PMF.pure_apply, pmf_norm]
+      · simp [runWith_norm, memoize, List.lookup, ← PMF.uniformOfFintype_prod,
           Function.comp_def, PMF.bind_const, pmf_norm]
   · exact le_of_eq (by ring)
 

@@ -128,9 +128,8 @@ def pqxdhEncodeEC (pk : List Byte) : List Byte :=
     (pqxdhEncodeEC pk).length = pk.length + 1 := rfl
 
 /-- `pqxdhEncodeEC` is injective. -/
-theorem pqxdhEncodeEC_injective : Function.Injective pqxdhEncodeEC := by
-  intro a b h
-  exact (List.cons.inj h).2
+theorem pqxdhEncodeEC_injective : Function.Injective pqxdhEncodeEC :=
+  fun _ _ h => (List.cons.inj h).2
 
 /-- Signal PQXDH associated data `AD = EncodeEC(IK_A) ∥ EncodeEC(IK_B)`. -/
 def pqxdhAD (ikAPub ikBPub : List Byte) : List Byte :=
@@ -139,19 +138,15 @@ def pqxdhAD (ikAPub ikBPub : List Byte) : List Byte :=
 /-- Exact length of `pqxdhAD ikAPub ikBPub`. -/
 @[simp, scoped grind =] theorem length_pqxdhAD (ikAPub ikBPub : List Byte) :
     (pqxdhAD ikAPub ikBPub).length = ikAPub.length + ikBPub.length + 2 := by
-  simp only [pqxdhAD, List.length_append, length_pqxdhEncodeEC]
-  omega
+  grind [pqxdhAD]
 
 /-- On equal-length initiator identity keys (e.g., 32-byte Curve25519 keys), `pqxdhAD` is injective
 in both `(IK_A, IK_B)`. -/
 theorem pqxdhAD_injective {ikA₁ ikA₂ ikB₁ ikB₂ : List Byte}
     (hlen : ikA₁.length = ikA₂.length) (h : pqxdhAD ikA₁ ikB₁ = pqxdhAD ikA₂ ikB₂) :
-    ikA₁ = ikA₂ ∧ ikB₁ = ikB₂ := by
-  simp only [pqxdhAD] at h
-  have hlenE : (pqxdhEncodeEC ikA₁).length = (pqxdhEncodeEC ikA₂).length := by
-    simp only [length_pqxdhEncodeEC, hlen]
-  have ⟨hA, hB⟩ := List.append_inj h hlenE
-  exact ⟨pqxdhEncodeEC_injective hA, pqxdhEncodeEC_injective hB⟩
+    ikA₁ = ikA₂ ∧ ikB₁ = ikB₂ :=
+  have ⟨hA, hB⟩ := List.append_inj (s₁ := pqxdhEncodeEC ikA₁) h (congrArg (· + 1) hlen)
+  ⟨pqxdhEncodeEC_injective hA, pqxdhEncodeEC_injective hB⟩
 
 /-- Assemble the PQXDH HKDF input keying material
 `IKM = 0xFF^32 ∥ DH1 ∥ DH2 ∥ DH3 [∥ DH4] ∥ SS_PQ`. -/
@@ -164,15 +159,14 @@ def pqxdhKeyMaterial (dh1 dh2 dh3 : List Byte) (dh4 : Option (List Byte))
     (dh1 dh2 dh3 ssPQ : List Byte) :
     (pqxdhKeyMaterial dh1 dh2 dh3 none ssPQ).length =
       32 + dh1.length + dh2.length + dh3.length + ssPQ.length := by
-  simp only [pqxdhKeyMaterial, Option.getD_none, List.length_append, List.length_nil,
-    length_pqxdhCurve25519Prefix, add_zero]
+  simp [pqxdhKeyMaterial, ← Nat.add_assoc]
 
 /-- Exact length of `pqxdhKeyMaterial` with a one-time classical prekey `OPK_B`. -/
 @[simp, scoped grind =] theorem length_pqxdhKeyMaterial_some
     (dh1 dh2 dh3 dh4 ssPQ : List Byte) :
     (pqxdhKeyMaterial dh1 dh2 dh3 (some dh4) ssPQ).length =
       32 + dh1.length + dh2.length + dh3.length + dh4.length + ssPQ.length := by
-  simp only [pqxdhKeyMaterial, Option.getD_some, List.length_append, length_pqxdhCurve25519Prefix]
+  simp [pqxdhKeyMaterial, ← Nat.add_assoc]
 
 /-- On 32-byte Curve25519 DH shares and 32-byte PQKEM shared secrets, `pqxdhKeyMaterial` cleanly
 separates the 3-DH (160-byte) and 4-DH (192-byte) modes and uniquely recovers every share. -/
@@ -186,37 +180,16 @@ theorem pqxdhKeyMaterial_injective
     (heq : pqxdhKeyMaterial dh1₁ dh2₁ dh3₁ dh4₁ ssPQ₁ =
       pqxdhKeyMaterial dh1₂ dh2₂ dh3₂ dh4₂ ssPQ₂) :
     dh1₁ = dh1₂ ∧ dh2₁ = dh2₂ ∧ dh3₁ = dh3₂ ∧ dh4₁ = dh4₂ ∧ ssPQ₁ = ssPQ₂ := by
-  have hlenEq : (pqxdhKeyMaterial dh1₁ dh2₁ dh3₁ dh4₁ ssPQ₁).length =
-      (pqxdhKeyMaterial dh1₂ dh2₂ dh3₂ dh4₂ ssPQ₂).length := congrArg List.length heq
   simp only [pqxdhKeyMaterial, List.append_assoc] at heq
-  have hrest := List.append_cancel_left heq
-  have ⟨hdh1, hrest⟩ := List.append_inj hrest (by omega)
-  have ⟨hdh2, hrest⟩ := List.append_inj hrest (by omega)
-  have ⟨hdh3, hrest⟩ := List.append_inj hrest (by omega)
-  cases dh4₁ with
-  | none =>
-    cases dh4₂ with
-    | none =>
-      simp only [Option.getD_none, List.nil_append] at hrest
-      exact ⟨hdh1, hdh2, hdh3, rfl, hrest⟩
-    | some x =>
-      have hx := h4₂ x rfl
-      simp only [length_pqxdhKeyMaterial_none, length_pqxdhKeyMaterial_some,
-        h1₁, h2₁, h3₁, hs₁, h1₂, h2₂, h3₂, hs₂, hx] at hlenEq
-      omega
-  | some x =>
-    cases dh4₂ with
-    | none =>
-      have hx := h4₁ x rfl
-      simp only [length_pqxdhKeyMaterial_none, length_pqxdhKeyMaterial_some,
-        h1₁, h2₁, h3₁, hs₁, h1₂, h2₂, h3₂, hs₂, hx] at hlenEq
-      omega
-    | some y =>
-      have hx := h4₁ x rfl
-      have hy := h4₂ y rfl
-      simp only [Option.getD_some] at hrest
-      have ⟨hxy, hss⟩ := List.append_inj hrest (by omega)
-      exact ⟨hdh1, hdh2, hdh3, congrArg some hxy, hss⟩
+  obtain ⟨rfl, h1⟩ := List.append_inj (List.append_cancel_left heq) (h1₁.trans h1₂.symm)
+  obtain ⟨rfl, h2⟩ := List.append_inj h1 (h2₁.trans h2₂.symm)
+  obtain ⟨rfl, h3⟩ := List.append_inj h2 (h3₁.trans h3₂.symm)
+  rcases dh4₁ with _ | x <;> rcases dh4₂ with _ | y
+  · exact ⟨rfl, rfl, rfl, rfl, h3⟩
+  · exact absurd (congrArg List.length h3) (by simp [hs₁, hs₂, h4₂ _ rfl])
+  · exact absurd (congrArg List.length h3) (by simp [hs₁, hs₂, h4₁ _ rfl])
+  · obtain ⟨rfl, rfl⟩ := List.append_inj h3 ((h4₁ _ rfl).trans (h4₂ _ rfl).symm)
+    exact ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 /-- Canonical Signal PQXDH 32-byte shared-key derivation using RFC 5869 `HKDF-SHA-256` with the
 32-byte all-zero salt `pqxdhDefaultSalt`. -/
@@ -236,8 +209,7 @@ theorem pqxdhDeriveSK_eq_nil_salt (dh1 dh2 dh3 : List Byte) (dh4 : Option (List 
     (ssPQ info : List Byte) :
     pqxdhDeriveSK dh1 dh2 dh3 dh4 ssPQ info =
       hkdfSHA256 [] (pqxdhKeyMaterial dh1 dh2 dh3 dh4 ssPQ) info 32 := by
-  simp only [pqxdhDeriveSK, pqxdhDefaultSalt, hkdfSHA256, hkdfWith]
-  rw [← hkdfExtractWith_nil_eq_zeros]
+  simp only [pqxdhDeriveSK, pqxdhDefaultSalt, hkdfSHA256, hkdfWith, ← hkdfExtractWith_nil_eq_zeros]
 
 /-! ### 2. Byte-level PQXDH initiator, responder, and Curve25519 / ML-KEM agreement -/
 
@@ -308,13 +280,6 @@ def pqxdhResponderBytes {CT_PQ : Type}
   let ad := pqxdhAD hdr.ikAPub ikBPub
   ⟨sk, ad⟩
 
-private theorem option_map_x25519_comm (ekASk : List Byte) (opkBSk : Option (List Byte)) :
-    (opkBSk.map x25519KeyGen).map (x25519 ekASk) =
-      opkBSk.map fun sk => x25519 sk (x25519KeyGen ekASk) := by
-  cases opkBSk with
-  | none => rw [Option.map_none, Option.map_none, Option.map_none]
-  | some opk => rw [Option.map_some, Option.map_some, Option.map_some, x25519_dh_comm ekASk opk]
-
 /-- **Unconditional byte-level PQXDH agreement over Curve25519 and HKDF-SHA-256**: for arbitrary
 32-byte scalars `(ikASk, ekASk, ikBSk, spkBSk, opkBSk)` (both with and without `OPK_B`), whenever
 Alice's encapsulated `ssPQ` matches Bob's decapsulated `ssPQ`, Alice and Bob derive identical
@@ -327,10 +292,12 @@ theorem pqxdhBytes_honest_agreement {PK_PQ CT_PQ : Type}
     let (hdr, sessA) := pqxdhInitiatorBytes ikASk ekASk bundle pqct ssPQ info
     let sessB := pqxdhResponderBytes ikBSk spkBSk opkBSk hdr ssPQ info
     sessA = sessB ∧ sessA.sharedKey.length = 32 ∧ sessA.associatedData.length = 66 := by
-  simp only [pqxdhInitiatorBytes, pqxdhResponderBytes]
-  refine ⟨?_, length_pqxdhDeriveSK _ _ _ _ _ _, by simp only [length_pqxdhAD, length_x25519KeyGen]⟩
-  rw [x25519_dh_comm ikASk spkBSk, x25519_dh_comm ekASk ikBSk, x25519_dh_comm ekASk spkBSk,
-    option_map_x25519_comm ekASk opkBSk]
+  simp only [pqxdhInitiatorBytes, pqxdhResponderBytes, length_pqxdhDeriveSK, length_pqxdhAD,
+    length_x25519KeyGen, Nat.reduceAdd, and_self, and_true]
+  cases opkBSk <;>
+    simp only [Option.map_none, Option.map_some, x25519_dh_comm ikASk spkBSk,
+      x25519_dh_comm ekASk ikBSk, x25519_dh_comm ekASk spkBSk]
+  rw [x25519_dh_comm ekASk]
 
 /-- Pack a 256-bit ML-KEM shared secret (`Fin 256 → Bool`) into 32 bytes (little-endian bits within
 each byte). -/
@@ -389,8 +356,8 @@ theorem pqxdhBytes_mlkem_agreement (P : MLKEM.Params) [NeZero P.q] {B : ℕ}
   intro pk dk derived pqct bundle
   have hmlkem : MLKEM.kemDecaps P G J dk pqct = derived.1 :=
     MLKEM.kemDecaps_encrypt_of_noise_le P hB G H J A s e z m r e₁ e₂ hG hnoise
-  have hagree := pqxdhBytes_honest_agreement ikASk ekASk ikBSk spkBSk opkBSk pk pqct
-    (bits256ToBytes derived.1) info
-  simpa only [pqxdhInitiatorBytes, hmlkem] using hagree.1
+  simpa only [pqxdhInitiatorBytes, hmlkem] using
+    (pqxdhBytes_honest_agreement ikASk ekASk ikBSk spkBSk opkBSk pk pqct
+      (bits256ToBytes derived.1) info).1
 
 end Cslib.Crypto.Protocols.Handshake.PQXDH

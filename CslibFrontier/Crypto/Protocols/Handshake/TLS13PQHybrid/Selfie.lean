@@ -11,9 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Computational.KeyDerivation
 public import CslibFrontier.Crypto.Game.Forgery
 public import CslibFrontier.Crypto.Protocols.Handshake.TLS13PQHybrid.Spec
-import CslibFrontier.Crypto.Game.UniformGuess
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Tactic.GameHop
-import CslibFrontier.Tactic.SuppCases
 
 /-!
 # RFC 9846 (`tls13bis`) Selfie Reflection Attack Counterexample and Identity-Bound Fix
@@ -156,25 +155,19 @@ variable {Id R : Type} (W : PSKWireFormat Id R)
   frameHandshakeMessageBytes .clientHello (W.encodeRandom ch.clientRandom) ++
     frameHandshakeMessageBytes .serverHello (W.encodeRandom sh.serverRandom)
 
-private theorem length_frameHandshakeMessageBytes_lt {ty : TLS13HandshakeType} {body : List Byte}
-    (h : body.length < 16384) :
-    (frameHandshakeMessageBytes ty body).length = body.length + 4 := by
-  have h24 : body.length < 256 ^ 3 := lt_trans h (by decide)
-  obtain ⟨lenB, hlenB⟩ := Option.isSome_iff_exists.mp (i2osp_isSome_iff.mpr h24)
-  have hf : frameHandshakeMessage ty body = some (ty.toByte :: (lenB ++ body)) := by
-    simp only [frameHandshakeMessage, hlenB, Option.map_some]
-  simp only [frameHandshakeMessageBytes, hf, Option.getD_some, List.length_cons, List.length_append,
-    i2osp_length hlenB]
-  omega
-
 /-- Framed `CH ‖ SH` has length strictly below `65536`, so it fits inside `RoleBoundContext`. -/
 theorem length_encodeUnboundTranscript_lt (ch : PSKClientHello R) (sh : PSKServerHello R) :
     (W.encodeUnboundTranscript ch sh).length < 256 ^ 2 := by
-  unfold encodeUnboundTranscript
-  rw [List.length_append, length_frameHandshakeMessageBytes_lt (W.encodeRandom_lt _),
-    length_frameHandshakeMessageBytes_lt (W.encodeRandom_lt _)]
+  have hlen (ty : TLS13HandshakeType) {b : List Byte} (hb : b.length < 16384) :
+      (frameHandshakeMessageBytes ty b).length = b.length + 4 := by
+    obtain ⟨lenB, hlenB⟩ := Option.isSome_iff_exists.mp
+      ((i2osp_isSome_iff (len := 3) (n := b.length)).mpr (by omega))
+    simp only [frameHandshakeMessageBytes, frameHandshakeMessage, hlenB, Option.map_some,
+      Option.getD_some, List.length_cons, List.length_append, i2osp_length hlenB]
+    omega
   have h1 := W.encodeRandom_lt ch.clientRandom
   have h2 := W.encodeRandom_lt sh.serverRandom
+  simp only [encodeUnboundTranscript, List.length_append, hlen _ h1, hlen _ h2]
   omega
 
 /-- RFC 9846 / RFC 9258 identity- and role-bound transcript encoding embedding ordered
@@ -192,12 +185,11 @@ theorem encodeRoleBoundContext_eq_some_bound (group : HybridNamedGroup) (clientI
         ⟨W.encodeId clientId, W.encodeId serverId, .server, group,
           W.encodeUnboundTranscript ch sh⟩ =
       some (W.encodeBoundTranscript group clientId serverId ch sh) := by
-  have hsome : (encodeRoleBoundContext
+  obtain ⟨bs, hbs⟩ := Option.isSome_iff_exists.mp <|
+    (encodeRoleBoundContext_isSome_iff
       ⟨W.encodeId clientId, W.encodeId serverId, .server, group,
-        W.encodeUnboundTranscript ch sh⟩).isSome :=
-    (encodeRoleBoundContext_isSome_iff _).mpr
+        W.encodeUnboundTranscript ch sh⟩).mpr
       ⟨W.encodeId_lt clientId, W.encodeId_lt serverId, W.length_encodeUnboundTranscript_lt ch sh⟩
-  obtain ⟨bs, hbs⟩ := Option.isSome_iff_exists.mp hsome
   simp only [encodeBoundTranscript, hbs, Option.getD_some]
 
 /-- Set of all RFC 9846 identity-bound transcript byte strings produced by `W` for `group`. -/
@@ -210,12 +202,10 @@ theorem encodeBoundTranscript_ne_of_serverId_ne {group : HybridNamedGroup}
     {c₁ s₁ c₂ s₂ : Id} {ch₁ ch₂ : PSKClientHello R} {sh₁ sh₂ : PSKServerHello R}
     (hne : s₁ ≠ s₂) :
     W.encodeBoundTranscript group c₁ s₁ ch₁ sh₁ ≠
-      W.encodeBoundTranscript group c₂ s₂ ch₂ sh₂ := by
-  intro heq
-  have h1 := W.encodeRoleBoundContext_eq_some_bound group c₁ s₁ ch₁ sh₁
-  have h2 := W.encodeRoleBoundContext_eq_some_bound group c₂ s₂ ch₂ sh₂
-  have hctx := encodeRoleBoundContext_injective h1 (heq ▸ h2)
-  exact hne (W.encodeId_injective (congrArg RoleBoundContext.serverId hctx))
+      W.encodeBoundTranscript group c₂ s₂ ch₂ sh₂ := fun heq =>
+  hne <| W.encodeId_injective <| congrArg RoleBoundContext.serverId <|
+    encodeRoleBoundContext_injective (W.encodeRoleBoundContext_eq_some_bound group c₁ s₁ ch₁ sh₁)
+      (heq ▸ W.encodeRoleBoundContext_eq_some_bound group c₂ s₂ ch₂ sh₂)
 
 end PSKWireFormat
 
@@ -344,14 +334,8 @@ reflected session with itself with exact probability `1`. -/
 theorem selfieAttack_succeeds_prob_one (selfId intendedPeer : Id) :
     Experiment.succProbability
       (S.selfieActiveExperiment false selfId intendedPeer (selfieReflectionMitm selfId)) = 1 := by
-  have hEval : ProbComp.eval
-      (S.selfieActiveExperiment false selfId intendedPeer (selfieReflectionMitm selfId)) =
-      PMF.pure true := by
-    simp only [selfieActiveExperiment, selfieReflectionMitm, transcriptHash, encodeTranscript,
-      Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure, decide_true,
-      PMF.pure_bind, PMF.bind_const]
-  simp only [Experiment.succProbability, hEval, Game.succProbability, PMF.pure_apply,
-    ↓reduceIte, ENNReal.toNNReal_one]
+  simp [Experiment.succProbability, Game.succProbability, selfieActiveExperiment,
+    selfieReflectionMitm, transcriptHash, encodeTranscript, ProbComp.eval_bind, PMF.bind_const]
 
 /-- **Defensive Counterexample Theorem 2 (`selfieAttack_keySeparation_adv_eq`)**: when identity
 binding is omitted (`bindIdentity = false`), `selfieReflectionMitm selfId` paired with
@@ -367,24 +351,22 @@ theorem selfieAttack_keySeparation_adv_eq (selfId intendedPeer : Id) :
   have hReal : ProbComp.eval
       (S.selfieKeySepExperiment false selfId intendedPeer
         (selfieReflectionMitm selfId) selfieKeyEqDistinguisher false) = PMF.pure true := by
-    simp only [selfieKeySepExperiment, selfieReflectionMitm, selfieKeyEqDistinguisher,
-      transcriptHash, encodeTranscript, Bool.false_eq_true, ↓reduceIte, decide_true,
-      ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, PMF.bind_const]
-  let μ : PMF K := ProbComp.eval (do
-    let psk ← $ᵗ K
-    let rC ← $ᵗ R
-    let rS ← $ᵗ R
-    return S.deriveAppKey psk (S.transcriptHash false selfId selfId ⟨rC⟩ ⟨rS⟩))
-  have hIdeal : ProbComp.eval
+    simp [selfieKeySepExperiment, selfieReflectionMitm, selfieKeyEqDistinguisher,
+      transcriptHash, encodeTranscript, ProbComp.eval_bind, PMF.map, Function.comp_def,
+      PMF.bind_const]
+  have hIdeal : (ProbComp.eval
       (S.selfieKeySepExperiment false selfId intendedPeer
-        (selfieReflectionMitm selfId) selfieKeyEqDistinguisher true) =
-      μ.bind fun v => (PMF.uniformOfFintype K).bind fun s =>
-        (PMF.pure v).map fun s' => decide (s' = s) := by
-    simp only [μ, selfieKeySepExperiment, selfieReflectionMitm, selfieKeyEqDistinguisher,
-      transcriptHash, encodeTranscript, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind,
-      ProbComp.eval_uniform, ProbComp.eval_pure, pmf_norm]
-  rw [Experiment.advantage, hReal, hIdeal, Game.advantage_pure_true_left, Game.failProbability_eq,
-    Game.succProbability_bind_uniformOfFintype_decide_eq]
+        (selfieReflectionMitm selfId) selfieKeyEqDistinguisher true)) true =
+      (Fintype.card K : ENNReal)⁻¹ := by
+    simp [selfieKeySepExperiment, selfieReflectionMitm, selfieKeyEqDistinguisher,
+      transcriptHash, encodeTranscript, ProbComp.eval_bind, ProbComp.eval_uniform,
+      PMF.bind_apply, ← mul_assoc,
+      ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr (Fintype.card_ne_zero (α := K)))
+        (ENNReal.natCast_ne_top _),
+      ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr (Fintype.card_ne_zero (α := R)))
+        (ENNReal.natCast_ne_top _)]
+  rw [Experiment.advantage, hReal, Game.advantage_pure_true_left, Game.failProbability_eq,
+    Game.succProbability, hIdeal, ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast]
 
 /-- Whenever `2 ≤ Fintype.card K`, the Selfie reflection key-separation advantage is at least
 `1 / 2`. -/
@@ -398,8 +380,8 @@ theorem selfieAttack_keySeparation_adv_ge_half (selfId intendedPeer : Id)
   rw [S.selfieAttack_keySeparation_adv_eq selfId intendedPeer]
   have h2 : (2 : ℝ≥0) ≤ (Fintype.card K : ℝ≥0) := by exact_mod_cast hcard
   exact le_tsub_of_add_le_left
-    ((add_le_add_left (by simpa only [one_div] using inv_anti₀ (by norm_num) h2) (1 / 2)).trans_eq
-      (by norm_num : (1 / 2 : ℝ≥0) + 1 / 2 = 1))
+    ((add_le_add_left (by simpa only [one_div] using inv_anti₀ (by norm_num) h2) _).trans_eq
+      (by norm_num))
 
 end Games
 
@@ -421,13 +403,9 @@ theorem roleBoundPSK_reflection_dichotomy {selfId intendedPeer declaredClient : 
     (S.transcriptHash true selfId intendedPeer ch flightC.sh ≠
         S.transcriptHash true declaredClient selfId ch' shS ∧
       flightC.finished = S.mac fk (S.transcriptHash true selfId intendedPeer ch flightC.sh)) := by
-  have hbytes : S.encodeTranscript true selfId intendedPeer ch flightC.sh ≠
-      S.encodeTranscript true declaredClient selfId ch' shS := by
-    simp only [encodeTranscript, ↓reduceIte]
-    exact S.wire.encodeBoundTranscript_ne_of_serverId_ne hne
   by_cases hh : S.transcriptHash true selfId intendedPeer ch flightC.sh =
       S.transcriptHash true declaredClient selfId ch' shS
-  · exact Or.inl ⟨hbytes, hh⟩
+  · exact Or.inl ⟨S.wire.encodeBoundTranscript_ne_of_serverId_ne hne, hh⟩
   · exact Or.inr ⟨hh, hacc⟩
 
 section Reductions
@@ -501,33 +479,6 @@ runs `M.phase2`, and outputs `(thC, flightC.finished)`. -/
   let flightC ← M.phase2 st.st₁ ⟨st.shS, fin⟩
   return (S.transcriptHash true selfId intendedPeer st.ch flightC.sh, flightC.finished)
 
-private structure SelfiePrefixOut (Id R K : Type) where
-  psk : K
-  rC : R
-  rS : R
-  declaredClient : Id
-  ch' : PSKClientHello R
-  flightC : PSKServerFlight R K
-
-private theorem eval_selfieIdealFk_eq_oneTimeForge (selfId intendedPeer : Id)
-    (M : SelfieMitm Id R K St₁) :
-    KeyDerivation.idealOutput (PMF.uniformOfFintype K) (fun _ => ()) (PMF.uniformOfFintype K)
-        (fun _ fk => ProbComp.eval (S.selfieToFkKDF selfId intendedPeer M fk)) =
-      ProbComp.eval (oneTimeForgeExperiment ($ᵗ K) (fun fk d => pure (S.mac fk d))
-        (fun fk d tag => decide (tag = S.mac fk d))
-        (S.selfieToMACChoose selfId M) (S.selfieToMACGuess selfId intendedPeer M)) := by
-  simp only [KeyDerivation.idealOutput, PMF.bind_const, selfieToFkKDF, oneTimeForgeExperiment,
-    selfieToMACChoose, selfieToMACGuess, freshPair, List.mem_singleton, Prod.mk.injEq,
-    ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure, pmf_norm]
-  peel_binds fk rC rS out₁ fl
-  refine congrArg PMF.pure ?_
-  by_cases htag : fl.finished = S.mac fk (S.transcriptHash true selfId intendedPeer ⟨rC⟩ fl.sh)
-  · by_cases hth : S.transcriptHash true selfId intendedPeer ⟨rC⟩ fl.sh =
-        S.transcriptHash true out₁.declaredClient selfId out₁.ch' ⟨rS⟩
-    · simp [htag, hth]
-    · simp [htag, hth]
-  · simp [htag]
-
 /-- **RFC 9846 Active Anti-Reflection Security Bound (`roleBoundPSK_selfie_prob_le`)**: under
 identity-bound transcripts (`bindIdentity = true`) with `intendedPeer ≠ selfId`, every active
 adversary `M` attempting to reflect `selfId`'s handshake back to `selfId` succeeds with probability
@@ -545,64 +496,43 @@ theorem roleBoundPSK_selfie_prob_le {selfId intendedPeer : Id} (hne : intendedPe
         (oneTimeForgeExperiment ($ᵗ K) (fun fk d => pure (S.mac fk d))
           (fun fk d tag => decide (tag = S.mac fk d))
           (S.selfieToMACChoose selfId M) (S.selfieToMACGuess selfId intendedPeer M)) := by
-  let prefixComp : ProbComp (SelfiePrefixOut Id R K) := do
-    let psk ← $ᵗ K
-    let rC ← $ᵗ R
-    let rS ← $ᵗ R
-    let out₁ ← M.phase1 ⟨rC⟩
-    let thS := S.transcriptHash true out₁.declaredClient selfId out₁.ch' ⟨rS⟩
-    let fl ← M.phase2 out₁.state ⟨⟨rS⟩, S.mac (S.deriveFinKey psk) thS⟩
-    return ⟨psk, rC, rS, out₁.declaredClient, out₁.ch', fl⟩
-  have hAct : ProbComp.eval (S.selfieActiveExperiment true selfId intendedPeer M) =
-      (ProbComp.eval prefixComp).bind fun o =>
-        PMF.pure (decide (o.flightC.finished =
-          S.mac (S.deriveFinKey o.psk)
-            (S.transcriptHash true selfId intendedPeer ⟨o.rC⟩ o.flightC.sh))) := by
-    simp only [selfieActiveExperiment, prefixComp, ProbComp.eval_bind, ProbComp.eval_pure,
-      pmf_norm]
-  have hCol : ProbComp.eval (S.selfieCollisionExperiment (S.selfieToCRHF selfId intendedPeer M)) =
-      (ProbComp.eval prefixComp).bind fun o =>
-        PMF.pure (decide (
-          S.encodeTranscript true selfId intendedPeer ⟨o.rC⟩ o.flightC.sh ≠
-            S.encodeTranscript true o.declaredClient selfId o.ch' ⟨o.rS⟩ ∧
-          S.transcriptHash true selfId intendedPeer ⟨o.rC⟩ o.flightC.sh =
-            S.transcriptHash true o.declaredClient selfId o.ch' ⟨o.rS⟩)) := by
-    simp only [selfieCollisionExperiment, selfieToCRHF, prefixComp, transcriptHash,
-      ProbComp.eval_bind, ProbComp.eval_pure, pmf_norm]
-    rfl
-  have hKDFReal : KeyDerivation.realOutput (PMF.uniformOfFintype K) (fun _ => ()) S.deriveFinKey
-        (fun _ fk => ProbComp.eval (S.selfieToFkKDF selfId intendedPeer M fk)) =
-      (ProbComp.eval prefixComp).bind fun o =>
-        PMF.pure (decide (
-          S.transcriptHash true selfId intendedPeer ⟨o.rC⟩ o.flightC.sh ≠
-            S.transcriptHash true o.declaredClient selfId o.ch' ⟨o.rS⟩ ∧
-          o.flightC.finished = S.mac (S.deriveFinKey o.psk)
-            (S.transcriptHash true selfId intendedPeer ⟨o.rC⟩ o.flightC.sh))) := by
-    simp only [KeyDerivation.realOutput, selfieToFkKDF, prefixComp, ProbComp.eval_bind,
-      ProbComp.eval_uniform, ProbComp.eval_pure, pmf_norm]
   have hSplit : Experiment.succProbability (S.selfieActiveExperiment true selfId intendedPeer M) ≤
       Experiment.succProbability
         (S.selfieCollisionExperiment (S.selfieToCRHF selfId intendedPeer M)) +
       Game.succProbability (KeyDerivation.realOutput (PMF.uniformOfFintype K) (fun _ => ())
         S.deriveFinKey (fun _ fk => ProbComp.eval (S.selfieToFkKDF selfId intendedPeer M fk))) := by
-    rw [Experiment.succProbability, Experiment.succProbability, hAct, hCol, hKDFReal]
-    refine Game.succProbability_bind_pure_le_add _ fun o _ htrue => ?_
-    rcases S.roleBoundPSK_reflection_dichotomy hne (of_decide_eq_true htrue) with hc | hf
-    · exact Or.inl (decide_eq_true hc)
-    · exact Or.inr (decide_eq_true hf)
-  have hHop : Game.succProbability (KeyDerivation.realOutput (PMF.uniformOfFintype K) (fun _ => ())
-        S.deriveFinKey (fun _ fk => ProbComp.eval (S.selfieToFkKDF selfId intendedPeer M fk))) ≤
-      KeyDerivation.advantage (PMF.uniformOfFintype K) (fun _ => ()) S.deriveFinKey
+    simp only [Experiment.succProbability, selfieActiveExperiment, selfieCollisionExperiment,
+      selfieToCRHF, KeyDerivation.realOutput, selfieToFkKDF, transcriptHash, ProbComp.eval_bind,
+      ProbComp.eval_uniform, ProbComp.eval_pure, pmf_norm]
+    refine Game.succProbability_bind_le_add_on_support _ fun psk _ =>
+      Game.succProbability_bind_le_add_on_support _ fun rC _ =>
+      Game.succProbability_bind_le_add_on_support _ fun rS _ =>
+      Game.succProbability_bind_le_add_on_support _ fun out₁ _ =>
+      Game.succProbability_bind_le_add_on_support _ fun fl _ => ?_
+    by_cases hacc : fl.finished = S.mac (S.deriveFinKey psk)
+        (S.hash (S.encodeTranscript true selfId intendedPeer ⟨rC⟩ fl.sh))
+    · rcases S.roleBoundPSK_reflection_dichotomy
+          (declaredClient := out₁.declaredClient) (ch' := out₁.ch') (shS := ⟨rS⟩) hne hacc with
+        ⟨hb, hh⟩ | ⟨hh, _⟩
+      · simp [Game.succProbability, hacc, hb, show S.hash _ = S.hash _ from hh]
+      · simp [Game.succProbability, hacc, show S.hash _ ≠ S.hash _ from hh]
+    · simp [Game.succProbability, hacc]
+  have hIdeal : KeyDerivation.idealOutput (PMF.uniformOfFintype K) (fun _ => ())
         (PMF.uniformOfFintype K)
-        (fun _ fk => ProbComp.eval (S.selfieToFkKDF selfId intendedPeer M fk)) +
-      Experiment.succProbability
-        (oneTimeForgeExperiment ($ᵗ K) (fun fk d => pure (S.mac fk d))
-          (fun fk d tag => decide (tag = S.mac fk d))
-          (S.selfieToMACChoose selfId M) (S.selfieToMACGuess selfId intendedPeer M)) := by
-    rw [Experiment.succProbability, ← S.eval_selfieIdealFk_eq_oneTimeForge selfId intendedPeer M,
-      add_comm]
-    exact Game.succProbability_le_add_of_advantage_le le_rfl
-  exact hSplit.trans ((add_le_add le_rfl hHop).trans_eq (add_assoc _ _ _).symm)
+        (fun _ fk => ProbComp.eval (S.selfieToFkKDF selfId intendedPeer M fk)) =
+      ProbComp.eval (oneTimeForgeExperiment ($ᵗ K) (fun fk d => pure (S.mac fk d))
+        (fun fk d tag => decide (tag = S.mac fk d))
+        (S.selfieToMACChoose selfId M) (S.selfieToMACGuess selfId intendedPeer M)) := by
+    simp only [KeyDerivation.idealOutput, PMF.bind_const, selfieToFkKDF, oneTimeForgeExperiment,
+      selfieToMACChoose, selfieToMACGuess, freshPair, List.mem_singleton, Prod.mk.injEq,
+      ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure, pmf_norm]
+    peel_binds fk rC rS out₁ fl
+    exact congrArg PMF.pure (by grind)
+  refine hSplit.trans ?_
+  rw [add_assoc]
+  gcongr
+  rw [Experiment.succProbability, ← hIdeal, add_comm]
+  exact Game.succProbability_le_add_of_advantage_le le_rfl
 
 omit [DecidableEq D] in
 /-- **Unconditional zero reflection probability against `selfieReflectionMitm`**: when `S.hash` is
@@ -616,26 +546,12 @@ theorem roleBoundPSK_selfieReflection_prob_zero_of_injOn {selfId intendedPeer : 
     Experiment.succProbability
       (S.selfieActiveExperiment true selfId intendedPeer (selfieReflectionMitm selfId)) = 0 := by
   have hFalse (psk : K) (rC rS : R) :
-      decide (S.mac (S.deriveFinKey psk) (S.transcriptHash true selfId selfId ⟨rC⟩ ⟨rS⟩) =
-        S.mac (S.deriveFinKey psk) (S.transcriptHash true selfId intendedPeer ⟨rC⟩ ⟨rS⟩)) =
-        false := by
-    rw [decide_eq_false_iff_not]
-    intro heq
-    have hth : S.transcriptHash true selfId selfId ⟨rC⟩ ⟨rS⟩ =
-        S.transcriptHash true selfId intendedPeer ⟨rC⟩ ⟨rS⟩ := hMac _ heq
-    have hm₁ : S.wire.encodeBoundTranscript S.group selfId selfId ⟨rC⟩ ⟨rS⟩ ∈
-        S.wire.boundTranscripts S.group := ⟨selfId, selfId, ⟨rC⟩, ⟨rS⟩, rfl⟩
-    have hm₂ : S.wire.encodeBoundTranscript S.group selfId intendedPeer ⟨rC⟩ ⟨rS⟩ ∈
-        S.wire.boundTranscripts S.group := ⟨selfId, intendedPeer, ⟨rC⟩, ⟨rS⟩, rfl⟩
-    simp only [transcriptHash, encodeTranscript, ↓reduceIte] at hth
-    exact S.wire.encodeBoundTranscript_ne_of_serverId_ne hne.symm (hHash hm₁ hm₂ hth)
-  have hEval : ProbComp.eval
-      (S.selfieActiveExperiment true selfId intendedPeer (selfieReflectionMitm selfId)) =
-      PMF.pure false := by
-    simp only [selfieActiveExperiment, selfieReflectionMitm, ProbComp.eval_bind, ProbComp.eval_pure,
-      PMF.pure_bind, hFalse, PMF.bind_const]
-  simp only [Experiment.succProbability, hEval, Game.succProbability, PMF.pure_apply,
-    Bool.true_eq_false, ↓reduceIte, ENNReal.toNNReal_zero]
+      S.mac (S.deriveFinKey psk) (S.transcriptHash true selfId selfId ⟨rC⟩ ⟨rS⟩) ≠
+        S.mac (S.deriveFinKey psk) (S.transcriptHash true selfId intendedPeer ⟨rC⟩ ⟨rS⟩) :=
+    fun heq => S.wire.encodeBoundTranscript_ne_of_serverId_ne hne.symm <|
+      hHash ⟨selfId, selfId, ⟨rC⟩, ⟨rS⟩, rfl⟩ ⟨selfId, intendedPeer, ⟨rC⟩, ⟨rS⟩, rfl⟩ (hMac _ heq)
+  simp [Experiment.succProbability, Game.succProbability, selfieActiveExperiment,
+    selfieReflectionMitm, hFalse, ProbComp.eval_bind, PMF.bind_const]
 
 end Reductions
 

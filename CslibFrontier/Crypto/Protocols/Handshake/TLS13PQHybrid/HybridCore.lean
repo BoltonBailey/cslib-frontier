@@ -187,6 +187,8 @@ private theorem encodeCVTranscript_append_inj {t₁ t₂ : HybridCVTranscript PQ
     {r₁ r₂ : List Byte}
     (heq : W.encodeCVTranscript t₁ ++ r₁ = W.encodeCVTranscript t₂ ++ r₂) :
     t₁ = t₂ ∧ r₁ = r₂ := by
+  cases t₁
+  cases t₂
   simp only [encodeCVTranscript, encodeHsTranscript, List.append_assoc] at heq
   obtain ⟨_, hch, hr₁⟩ :=
     frameHandshakeMessageBytes_append_inj (W.encodeCH_lt _) (W.encodeCH_lt _) heq
@@ -194,13 +196,10 @@ private theorem encodeCVTranscript_append_inj {t₁ t₂ : HybridCVTranscript PQ
     frameHandshakeMessageBytes_append_inj (W.encodeSH_lt _) (W.encodeSH_lt _) hr₁
   obtain ⟨_, hee, hr₃⟩ :=
     frameHandshakeMessageBytes_append_inj (W.encodeAux_lt _) (W.encodeAux_lt _) hr₂
-  obtain ⟨_, hcert, hr₄⟩ :=
+  obtain ⟨_, hcert, hr⟩ :=
     frameHandshakeMessageBytes_append_inj (W.encodeAux_lt _) (W.encodeAux_lt _) hr₃
-  cases t₁
-  cases t₂
-  simp only [HybridCVTranscript.mk.injEq]
-  exact ⟨⟨W.encodeCH_injective hch, W.encodeSH_injective hsh, W.encodeAux_injective hee,
-    W.encodeAux_injective hcert⟩, hr₄⟩
+  exact ⟨by rw [W.encodeCH_injective hch, W.encodeSH_injective hsh, W.encodeAux_injective hee,
+    W.encodeAux_injective hcert], hr⟩
 
 /-- Framed `CH ‖ SH ‖ EE ‖ Cert` serialization is injective. -/
 theorem encodeCVTranscript_injective : Function.Injective W.encodeCVTranscript := fun _ _ h =>
@@ -208,16 +207,11 @@ theorem encodeCVTranscript_injective : Function.Injective W.encodeCVTranscript :
 
 /-- Framed `CH ‖ SH ‖ EE ‖ Cert ‖ CV` serialization is injective. -/
 theorem encodeFinTranscript_injective : Function.Injective W.encodeFinTranscript := by
-  intro t₁ t₂ h
-  obtain ⟨hcv, hr⟩ := W.encodeCVTranscript_append_inj (by simpa only [encodeFinTranscript] using h)
-  have hr' : frameHandshakeMessageBytes .certificateVerify (W.encodeSig t₁.certVerify) ++ [] =
-      frameHandshakeMessageBytes .certificateVerify (W.encodeSig t₂.certVerify) ++ [] := by
-    simpa only [List.append_nil] using hr
-  obtain ⟨_, hsig, _⟩ := frameHandshakeMessageBytes_append_inj (W.encodeSig_lt _)
-    (W.encodeSig_lt _) hr'
-  cases t₁
-  cases t₂
-  exact congrArg₂ HybridFinTranscript.mk hcv (W.encodeSig_injective hsig)
+  rintro ⟨cv₁, s₁⟩ ⟨cv₂, s₂⟩ h
+  obtain ⟨rfl, hr⟩ := W.encodeCVTranscript_append_inj (by simpa only [encodeFinTranscript] using h)
+  obtain ⟨_, hsig, _⟩ := frameHandshakeMessageBytes_append_inj (r₁ := []) (r₂ := [])
+    (W.encodeSig_lt _) (W.encodeSig_lt _) (by simpa only [List.append_nil] using hr)
+  exact congrArg _ (W.encodeSig_injective hsig)
 
 end HybridWireFormat
 
@@ -386,16 +380,12 @@ theorem tls13Hybrid_honest_agreement [NeZero q] [Fintype R] [Nonempty R] [Decida
     ∀ out ∈ (ProbComp.eval S.honestRun).support,
       out.clientOutput = some (out.serverTranscript, out.serverKeys) := by
   intro out hout
-  unfold honestRun at hout
-  supp_cases hout with ⟨keys, hkeys, pqKeys, hpqKeys, x, y, rC, rS, sr, hsr, rfl⟩
-  unfold serverRespond at hsr
-  supp_cases hsr with ⟨enc, henc, sig, hsig, rfl⟩
-  dsimp only [clientFinish, clientInit]
-  have hdec : S.pqKEM.decaps pqKeys.2 enc.1 = some enc.2 := hPQ pqKeys hpqKeys enc henc
-  have hdh : x • (y • S.g) = y • (x • S.g) := by rw [smul_smul, smul_smul, mul_comm]
-  have hver : S.sigVerify keys.1 (S.cvSignMsg ⟨⟨rC, pqKeys.1, x • S.g⟩, ⟨rS, enc.1, y • S.g⟩,
-      S.serverEE, S.serverCert⟩) sig = true := hSig keys hkeys _ sig hsig
-  simp only [hdec, hdh, hver, deriveKeySchedule, Bool.true_and, decide_true, ↓reduceIte]
+  supp_cases hout [honestRun, serverRespond] with
+    ⟨keys, hkeys, pqKeys, hpqKeys, x, y, rC, rS, srv, hsrv, rfl⟩
+  rcases hsrv with ⟨enc, henc, sig, hsig, rfl⟩
+  simp only [clientInit] at henc hsig
+  simp [clientFinish, clientInit, deriveKeySchedule, hPQ pqKeys hpqKeys enc henc,
+    hSig keys hkeys _ sig hsig, smul_smul, mul_comm x y]
 
 /-- **ML-KEM integration hook (`tls13Hybrid_mlkemTransform_honest_agreement`)**: instantiating
 `S.pqKEM` with FIPS 203 `mlkemTransformKEM` yields exact honest-run agreement whenever the
@@ -430,14 +420,10 @@ theorem tls13Hybrid_transcriptBinding_dichotomy
       S.hash (S.wire.encodeFinTranscript tC.fin) = S.hash (S.wire.encodeFinTranscript tS.fin)) ∨
     (S.finHash tC.fin ≠ S.finHash tS.fin ∧
       tC.finished = S.mac (S.expand sHTS .finished S.emptyHash) (S.finHash tC.fin)) := by
-  have hfinNe : tC.fin ≠ tS.fin := by
-    intro hEq
-    apply hne
+  have hfinNe : tC.fin ≠ tS.fin := fun hEq => hne <| by
     cases tC
     cases tS
-    dsimp only at hEq hfinC hfinS
-    subst hEq
-    rw [hfinC, hfinS]
+    simp_all
   by_cases hHash : S.finHash tC.fin = S.finHash tS.fin
   · exact Or.inl ⟨fun he => hfinNe (S.wire.encodeFinTranscript_injective he), hHash⟩
   · exact Or.inr ⟨hHash, hfinC⟩

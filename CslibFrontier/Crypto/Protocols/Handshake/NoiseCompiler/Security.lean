@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.Handshake.NoiseCompiler.SuffixEngine
 import CslibFrontier.Crypto.Game.Linear
+import CslibFrontier.Languages.Probabilistic.Oracle.Norm
+import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PMFSwap
 
@@ -147,15 +149,11 @@ theorem eval_noiseFSInteractiveExperiment_eq (hS : S.aeadStatic.Correct)
     (A : NoiseFSAdversary G q K D PSK CTStatic CTEmpty) (ideal : Bool) :
     ProbComp.eval (S.noiseFSInteractiveExperiment p A ideal) =
       ProbComp.eval (S.noiseFSExperiment p A ideal) := by
-  simp only [noiseFSInteractiveExperiment, noiseFSExperiment, ProbComp.eval_bind,
-    ProbComp.eval_uniform]
-  congr 1; funext sI; congr 1; funext sR; congr 1; funext eI; congr 1; funext eR; congr 1
-  funext psk
+  simp only [noiseFSInteractiveExperiment, noiseFSExperiment, ProbComp.eval_uniform, pmf_norm]
+  peel_binds sI sR eI eR psk
   obtain ⟨sessI, _, hrun, _, _, hhI, _, hkI, _⟩ :=
     S.runPattern_eq_evalPattern hS hE hp ⟨sI, sR, eI, eR, psk⟩
-  rw [hrun]
-  dsimp only
-  rw [hhI, hkI]
+  simp only [hrun, hhI, hkI]
   cases ideal <;> rfl
 
 /-- Compromised static/PSK context sampler for FS reductions, drawing `(s_i, s_r)` via
@@ -237,39 +235,17 @@ theorem noiseCompiler_forwardSecrecy_adv_le
         (ProbComp.eval (ddhRealExperiment q S.g
           (S.dhAnchorToDDH p (fsCtxSampler sampleExp) S.fsMkInputs (fsViewAdapter A) ideal))) ≤
         2 * δ := by
-    have hDDH : ProbComp.eval (ddhRealExperiment q S.g
-          (S.dhAnchorToDDH p (fsCtxSampler sampleExp) S.fsMkInputs (fsViewAdapter A) ideal)) =
-        (ProbComp.eval sampleExp).bind fun sI =>
-          (ProbComp.eval sampleExp).bind fun sR =>
-            (PMF.uniformOfFintype (ZMod q)).bind fun eI =>
-              (PMF.uniformOfFintype (ZMod q)).bind fun eR =>
-                (PMF.uniformOfFintype PSK).bind fun psk =>
-                  let (tr, stF) := S.evalPattern p
-                    (HandshakeDHInputs.ofScalars S.g ⟨sI, sR, eI, eR, psk⟩)
-                  ProbComp.eval ((if ideal then $ᵗ (K × K) else pure (S.split stF)) >>=
-                    fun keys => A ⟨sI, sR, psk, tr, stF.core.handshakeHash, keys⟩) := by
-      simp only [ddhRealExperiment, dhAnchorToDDH, fsCtxSampler, fsMkInputs, fsViewAdapter,
-        ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure, pmf_norm]
-      pmf_swap with sI sR eI eR psk
-      have hInp : (⟨sI • S.g, sR • S.g, eI • S.g, eR • S.g, (eI * eR) • S.g,
-          sR • (eI • S.g), sI • (eR • S.g), (sI * sR) • S.g, psk⟩ : HandshakeDHInputs G PSK) =
-          HandshakeDHInputs.ofScalars S.g ⟨sI, sR, eI, eR, psk⟩ := by
-        simp only [HandshakeDHInputs.ofScalars, smul_smul, mul_comm]
-      cases ideal <;> simp only [↓reduceIte, Bool.false_eq_true, ProbComp.eval_bind,
-        ProbComp.eval_pure, pmf_norm, hInp]
-    rw [hDDH]
     refine Game.closeTo_iff_advantage_le.mp ?_
-    simp only [noiseFSExperiment, ProbComp.eval_bind, ProbComp.eval_uniform]
-    have h2 := hExp.bind fun sI _ => hExp.bind_left fun sR =>
-      (PMF.uniformOfFintype (ZMod q)).bind fun eI =>
-        (PMF.uniformOfFintype (ZMod q)).bind fun eR =>
-          (PMF.uniformOfFintype PSK).bind fun psk =>
-            let (tr, stF) := S.evalPattern p
-              (HandshakeDHInputs.ofScalars S.g ⟨sI, sR, eI, eR, psk⟩)
-            ProbComp.eval ((if ideal then $ᵗ (K × K) else pure (S.split stF)) >>=
-              fun keys => A ⟨sI, sR, psk, tr, stF.core.handshakeHash, keys⟩)
-    cases ideal <;> simpa only [↓reduceIte, Bool.false_eq_true, ProbComp.eval_bind,
-      ProbComp.eval_pure, pmf_norm, two_mul, ENNReal.coe_add] using h2
+    simp only [noiseFSExperiment, ddhRealExperiment, dhAnchorToDDH, fsCtxSampler, fsMkInputs,
+      fsViewAdapter, ProbComp.eval_uniform, pmf_norm]
+    refine (congrArg (CloseTo _ · _) ?_).mpr
+      (by simpa only [two_mul, ENNReal.coe_add] using hExp.bind fun _ _ => hExp.bind_left _)
+    pmf_swap with sI sR eI eR psk
+    have hInp : (⟨sI • S.g, sR • S.g, eI • S.g, eR • S.g, (eI * eR) • S.g,
+        sR • (eI • S.g), sI • (eR • S.g), (sI * sR) • S.g, psk⟩ : HandshakeDHInputs G PSK) =
+        HandshakeDHInputs.ofScalars S.g ⟨sI, sR, eI, eR, psk⟩ := by
+      simp only [HandshakeDHInputs.ofScalars, smul_smul, mul_comm]
+    cases ideal <;> simp only [↓reduceIte, Bool.false_eq_true, pmf_norm, hInp]
   have hMain := S.noiseCompiler_dhAnchor_adv_le hg sampleExp hExp p hk hAt hUniq
     (fsCtxSampler sampleExp) S.fsMkInputs S.fsMkInputs_embedding (fsViewAdapter A)
   rw [Experiment.advantage]
@@ -478,92 +454,55 @@ theorem noiseCompiler_psk_confidentiality_adv_le
        S.suffixChainAdv p k (S.pskBase sampleExp psk₀) (pskViewAdapter A) true
          (p.mixSchedule.length - 1 - k)) +
       8 * δ := by
-  have hNe : ∀ i (hi : i < p.mixSchedule.length), i ≠ k → p.mixSchedule[i] ≠ .psk :=
-    fun i hi hne => list_getElem_ne_of_count_eq_one hk hi hAt hUniq hne
   have hToStage (ideal : Bool) :
       Game.advantage (ProbComp.eval (S.noisePSKExperiment p A ideal))
         (ProbComp.eval (S.suffixStage p k 0 (S.pskBase sampleExp psk₀) (pskViewAdapter A) ideal)) ≤
         PRF.advantage (fun psk ck => S.hkdf3 ck psk)
           (S.pskToDualPRF sampleExp psk₀ p k A ideal) + 4 * δ := by
-    have hRealHop :
-        Game.advantage (ProbComp.eval (S.noisePSKExperiment p A ideal))
-          (ProbComp.eval (PRF.realExperiment (fun psk ck => S.hkdf3 ck psk)
-            (S.pskToDualPRF sampleExp psk₀ p k A ideal))) ≤ 4 * δ := by
-      have hDualEq : ProbComp.eval (PRF.realExperiment (fun psk ck => S.hkdf3 ck psk)
-            (S.pskToDualPRF sampleExp psk₀ p k A ideal)) =
-          (ProbComp.eval sampleExp).bind fun sI =>
-            (ProbComp.eval sampleExp).bind fun sR =>
-              (ProbComp.eval sampleExp).bind fun eI =>
-                (ProbComp.eval sampleExp).bind fun eR =>
-                  (PMF.uniformOfFintype PSK).bind fun psk =>
-                    let (tr, stF) := S.evalPattern p
-                      (HandshakeDHInputs.ofScalars S.g ⟨sI, sR, eI, eR, psk⟩)
-                    ProbComp.eval ((if ideal then $ᵗ (K × K) else pure (S.split stF)) >>=
-                      fun keys => A ⟨sI, sR, eI, eR, tr, stF.core.handshakeHash, keys⟩) := by
-        simp only [PRF.realExperiment, pskToDualPRF, ProbComp.eval_bind,
-          ProbComp.eval_uniform, ProbOracleComp.run_bind, ProbOracleComp.run_sample,
-          ProbOracleComp.run_query, ProbComp.eval_pure, pmf_norm]
-        pmf_swap with sI sR eI eR psk
-        let inpP := HandshakeDHInputs.ofScalars S.g ⟨sI, sR, eI, eR, psk⟩
-        let inp0 := HandshakeDHInputs.ofScalars S.g ⟨sI, sR, eI, eR, psk₀⟩
-        have hOther : ∀ ev, ev ≠ .psk → S.applyMixEvent inpP ev = S.applyMixEvent inp0 ev := by
-          intro ev hne; cases ev <;> first | exact absurd rfl hne | rfl
-        have hAnch : (S.evalPattern p inpP).1 =
-              (S.evalPatternWith p inp0 k k
-                [S.realMixTriple inpP p.mixSchedule[k]
-                  (S.evalPatternWith p inp0 k k []).2.2]).1 ∧
-            (S.evalPattern p inpP).2 =
-              (S.evalPatternWith p inp0 k k
-                [S.realMixTriple inpP p.mixSchedule[k]
-                  (S.evalPatternWith p inp0 k k []).2.2]).2.1 :=
-          S.evalPattern_eq_anchor_replace p hk inpP inp0
-            rfl rfl rfl rfl fun i hi hne => hOther _ (hNe i hi hne)
-        obtain ⟨hTrEq, hStEq⟩ := hAnch
-        have hTrip : S.realMixTriple inpP p.mixSchedule[k] (S.evalPatternWith p inp0 k k []).2.2 =
-            S.hkdf3 (S.evalPatternWith p inp0 k k []).2.2 psk := by
-          rw [hAt]; rfl
-        rw [hTrip] at hTrEq hStEq
-        dsimp only [inpP, inp0] at hTrEq hStEq
-        cases ideal <;> simp only [↓reduceIte, Bool.false_eq_true, ProbComp.eval_pure, pmf_norm,
-          hTrEq, hStEq]
-      rw [hDualEq]
-      refine Game.closeTo_iff_advantage_le.mp ?_
-      simp only [noisePSKExperiment, ProbComp.eval_bind, ProbComp.eval_uniform]
-      have h4 := hExp.bind fun sI _ => hExp.bind fun sR _ =>
-        hExp.bind fun eI _ => hExp.bind_left fun eR =>
-          (PMF.uniformOfFintype PSK).bind fun psk =>
-            let (tr, stF) := S.evalPattern p
-              (HandshakeDHInputs.ofScalars S.g ⟨sI, sR, eI, eR, psk⟩)
-            ProbComp.eval ((if ideal then $ᵗ (K × K) else pure (S.split stF)) >>=
-              fun keys => A ⟨sI, sR, eI, eR, tr, stF.core.handshakeHash, keys⟩)
+    simp only [PRF.advantage]
+    game_trans [
+      ProbComp.eval (PRF.realExperiment (fun psk ck => S.hkdf3 ck psk)
+        (S.pskToDualPRF sampleExp psk₀ p k A ideal)),
+      ProbComp.eval (PRF.idealExperiment (S.pskToDualPRF sampleExp psk₀ p k A ideal))]
+      using [_, le_rfl, _]
+    · refine (Game.closeTo_iff_advantage_le (ε := 4 * δ)).mp ?_
       have hcoef : ((δ : ENNReal) + ((δ : ENNReal) + ((δ : ENNReal) + (δ : ENNReal)))) =
           ((4 * δ : ℝ≥0) : ENNReal) := by
         rw [← ENNReal.coe_add, ← ENNReal.coe_add, ← ENNReal.coe_add]
-        congr 1; ring
-      cases ideal <;> simpa only [↓reduceIte, Bool.false_eq_true, ProbComp.eval_bind,
-        ProbComp.eval_pure, pmf_norm, hcoef] using h4
-    have hIdealEq :
-        ProbComp.eval (PRF.idealExperiment (S.pskToDualPRF sampleExp psk₀ p k A ideal)) =
-        ProbComp.eval
-          (S.suffixStage p k 0 (S.pskBase sampleExp psk₀) (pskViewAdapter A) ideal) := by
+        exact congrArg _ (by ring)
+      simp only [noisePSKExperiment, PRF.realExperiment, pskToDualPRF, ProbComp.eval_uniform,
+        runWith_norm, pmf_norm]
+      refine (congrArg (CloseTo _ · _) ?_).mpr (by
+        simpa only [hcoef] using
+          hExp.bind fun _ _ => hExp.bind fun _ _ => hExp.bind fun _ _ => hExp.bind_left _)
+      pmf_swap with sI sR eI eR psk
+      have hAnch := S.evalPattern_eq_anchor_replace p hk
+        (HandshakeDHInputs.ofScalars S.g ⟨sI, sR, eI, eR, psk⟩)
+        (HandshakeDHInputs.ofScalars S.g ⟨sI, sR, eI, eR, psk₀⟩)
+        rfl rfl rfl rfl fun i hi hne => by
+          have hne' := list_getElem_ne_of_count_eq_one hk hi hAt hUniq hne
+          cases hev : p.mixSchedule[i] with
+          | psk => exact absurd hev hne'
+          | ephemInit | ephemResp | dhEE | dhES | dhSE | dhSS => rfl
+      dsimp only at hAnch
+      have hreal (ck : K) : S.realMixTriple
+          (HandshakeDHInputs.ofScalars S.g ⟨sI, sR, eI, eR, psk⟩) .psk ck = S.hkdf3 ck psk := rfl
+      rw [hAt, hreal] at hAnch
+      cases ideal <;> simp only [↓reduceIte, Bool.false_eq_true, pmf_norm, hAnch.1, hAnch.2]
+    · refine le_of_eq ((congrArg (Game.advantage · _) ?_).trans (Game.advantage_self _))
       simp only [PRF.eval_idealExperiment_eq_runWith_memoize, pskToDualPRF, suffixStage, pskBase,
-        pskViewAdapter, sampleOverrides, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
-        ProbOracleComp.runWith_query, memoize, List.lookup, ProbComp.eval_bind,
-        ProbComp.eval_uniform, ProbComp.eval_pure, pmf_norm,
-        show (fun x : Bool => x) = id from rfl, PMF.map_id]
-      simp_rw [← PMF.uniformOfFintype_prod]
-      cases ideal <;> simp only [↓reduceIte, Bool.false_eq_true, List.nil_append,
-        ProbComp.eval_bind, ProbComp.eval_pure, pmf_norm, Function.comp_def]
-    rw [← hIdealEq]
-    game_trans [ProbComp.eval (PRF.realExperiment (fun psk ck => S.hkdf3 ck psk)
-        (S.pskToDualPRF sampleExp psk₀ p k A ideal))]
-      using [hRealHop, le_rfl]
-  have hM := S.suffixStage_zero_adv_le p k (S.pskBase sampleExp psk₀) (pskViewAdapter A) hk
+        pskViewAdapter, sampleOverrides, memoize, List.lookup, ProbComp.eval_uniform,
+        runWith_norm, pmf_norm]
+      simp_rw [← PMF.uniformOfFintype_prod, List.nil_append]
+      cases ideal <;> simp only [↓reduceIte, Bool.false_eq_true, pmf_norm, Function.comp_def]
+    · exact le_of_eq (by ring)
   rw [Experiment.advantage]
   game_trans [
     ProbComp.eval (S.suffixStage p k 0 (S.pskBase sampleExp psk₀) (pskViewAdapter A) false),
     ProbComp.eval (S.suffixStage p k 0 (S.pskBase sampleExp psk₀) (pskViewAdapter A) true)]
-    using [hToStage false, hM, Game.advantage_comm _ _ ▸ hToStage true]
+    using [hToStage false,
+      S.suffixStage_zero_adv_le p k (S.pskBase sampleExp psk₀) (pskViewAdapter A) hk,
+      Game.advantage_comm _ _ ▸ hToStage true]
 
 omit [Fintype G] [DecidableEq G] [DecidableEq D] [DecidableEq PSK] in
 /-- Post-quantum PSK confidentiality instantiation for WireGuard `Noise_IKpsk2` (`psk` at final
@@ -590,23 +529,16 @@ theorem noiseIKpsk2_psk_confidentiality_adv_le [Finite G]
   have hInt (ideal : Bool) :
       ProbComp.eval (S.noisePSKInteractiveExperiment noisePatternIKpsk2 A ideal) =
         ProbComp.eval (S.noisePSKExperiment noisePatternIKpsk2 A ideal) := by
-    simp only [noisePSKInteractiveExperiment, noisePSKExperiment, ProbComp.eval_bind,
-      ProbComp.eval_uniform]
-    refine congrArg _ (funext fun sI => congrArg _ (funext fun sR =>
-      congrArg _ (funext fun eI => congrArg _ (funext fun eR =>
-        congrArg _ (funext fun psk => ?_)))))
+    simp only [noisePSKInteractiveExperiment, noisePSKExperiment, ProbComp.eval_uniform, pmf_norm]
+    peel_binds sI sR eI eR psk
     obtain ⟨sessI, _, hrun, _, _, hhI, _, hkI, _⟩ :=
       S.runPattern_eq_evalPattern hS hE (p := noisePatternIKpsk2) (by decide) ⟨sI, sR, eI, eR, psk⟩
-    rw [hrun]
-    dsimp only
-    rw [hhI, hkI]
+    simp only [hrun, hhI, hkI]
     cases ideal <;> rfl
   rw [Experiment.advantage, hInt false, hInt true]
-  have h := S.noiseCompiler_psk_confidentiality_adv_le sampleExp hExp psk₀ noisePatternIKpsk2
-    (k := 6) (by decide) (by decide) (by decide) A
-  have hzero : noisePatternIKpsk2.mixSchedule.length - 1 - 6 = 0 := by decide
-  rw [hzero] at h
-  simpa only [suffixChainAdv, add_zero] using h
+  simpa only [show noisePatternIKpsk2.mixSchedule.length - 1 - 6 = 0 by decide, suffixChainAdv,
+    add_zero] using S.noiseCompiler_psk_confidentiality_adv_le sampleExp hExp psk₀
+      noisePatternIKpsk2 (k := 6) (by decide) (by decide) (by decide) A
 
 end PSKConfidentiality
 
@@ -754,32 +686,12 @@ private theorem kci_keySecrecy_core
         (ProbComp.eval (ddhRealExperiment q S.g
           (S.dhAnchorToDDH p (kciCtxSampler sampleExp A.phase1) mkInputs
             (kciPhase2Adapter A.phase2) ideal))) ≤ δ := by
-    have hDDH : ProbComp.eval (ddhRealExperiment q S.g
-          (S.dhAnchorToDDH p (kciCtxSampler sampleExp A.phase1) mkInputs
-            (kciPhase2Adapter A.phase2) ideal)) =
-        (ProbComp.eval sampleExp).bind fun sComp =>
-          (PMF.uniformOfFintype (ZMod q)).bind fun sPeer =>
-            (PMF.uniformOfFintype (ZMod q)).bind fun ePeer =>
-              (PMF.uniformOfFintype PSK).bind fun psk =>
-                (ProbComp.eval (A.phase1 (sPeer • S.g) (ePeer • S.g) sComp psk)).bind
-                  fun ⟨eA, st₁⟩ =>
-                    let (tr, stF) := S.evalPattern p
-                      (mkInputs (sPeer • S.g) (ePeer • S.g) ((sPeer * ePeer) • S.g)
-                        (sComp, psk, eA, st₁))
-                    ProbComp.eval ((if ideal then $ᵗ (K × K) else pure (S.split stF)) >>=
-                      A.phase2 st₁ tr stF.core.handshakeHash) := by
-      simp only [ddhRealExperiment, dhAnchorToDDH, kciCtxSampler, kciPhase2Adapter,
-        ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure, pmf_norm]
-      pmf_hoist (ProbComp.eval sampleExp)
-      refine congrArg _ (funext fun sComp => congrArg _ (funext fun sPeer =>
-        congrArg _ (funext fun ePeer => congrArg _ (funext fun psk =>
-          congrArg _ (funext fun ⟨eA, st₁⟩ => ?_)))))
-      cases ideal <;> simp only [↓reduceIte, Bool.false_eq_true, ProbComp.eval_bind,
-        ProbComp.eval_pure, pmf_norm]
-    rw [hDDH, hExpEq ideal]
     refine Game.closeTo_iff_advantage_le.mp ?_
-    rw [PMF.bind_comm (PMF.uniformOfFintype (ZMod q)) (PMF.uniformOfFintype (ZMod q))]
-    exact hExp.bind_left _
+    rw [hExpEq ideal, PMF.bind_comm]
+    simp only [ddhRealExperiment, dhAnchorToDDH, kciCtxSampler, kciPhase2Adapter,
+      ProbComp.eval_uniform, pmf_norm]
+    pmf_hoist (ProbComp.eval sampleExp)
+    cases ideal <;> simpa only [↓reduceIte, Bool.false_eq_true, pmf_norm] using hExp.bind_left _
   have hMain := S.noiseCompiler_dhAnchor_adv_le hg sampleExp hExp p hk hAt hUniq
     (kciCtxSampler sampleExp A.phase1) mkInputs hEmb (kciPhase2Adapter A.phase2)
   rw [Experiment.advantage]
@@ -816,12 +728,9 @@ theorem noiseCompiler_respKCI_keySecrecy_adv_le
        cases ev with | dhSE => exact absurd rfl hne | _ => rfl, fun _ _ _ _ => rfl⟩
     A (S.noiseRespKCIKeyExperiment p A) fun ideal => by
       simp only [noiseRespKCIKeyExperiment, respKCIMkInputs, HandshakeDHInputs.ofScalars,
-        ProbComp.eval_bind, ProbComp.eval_uniform, smul_smul, mul_comm]
-      refine congrArg _ (funext fun sI => congrArg _ (funext fun sR =>
-        congrArg _ (funext fun eR => congrArg _ (funext fun psk =>
-          congrArg _ (funext fun ⟨eA, st₁⟩ => ?_)))))
-      cases ideal <;> simp only [↓reduceIte, Bool.false_eq_true, ProbComp.eval_bind,
-        ProbComp.eval_pure, pmf_norm]
+        ProbComp.eval_uniform, pmf_norm, smul_smul, mul_comm]
+      peel_binds sI sR eR psk p₁
+      cases ideal <;> simp only [↓reduceIte, Bool.false_eq_true, pmf_norm]
 
 omit [DecidableEq D] in
 /-- **Headline Theorem (`noiseCompiler_initKCI_keySecrecy_adv_le`) — Chosen-Ephemeral
@@ -847,12 +756,9 @@ theorem noiseCompiler_initKCI_keySecrecy_adv_le
        cases ev with | dhES => exact absurd rfl hne | _ => rfl, fun _ _ _ _ => rfl⟩
     A (S.noiseInitKCIKeyExperiment p A) fun ideal => by
       simp only [noiseInitKCIKeyExperiment, initKCIMkInputs, HandshakeDHInputs.ofScalars,
-        ProbComp.eval_bind, ProbComp.eval_uniform, smul_smul, mul_comm]
-      refine congrArg _ (funext fun sR => congrArg _ (funext fun sI =>
-        congrArg _ (funext fun eI => congrArg _ (funext fun psk =>
-          congrArg _ (funext fun ⟨eA, st₁⟩ => ?_)))))
-      cases ideal <;> simp only [↓reduceIte, Bool.false_eq_true, ProbComp.eval_bind,
-        ProbComp.eval_pure, pmf_norm]
+        ProbComp.eval_uniform, pmf_norm, smul_smul, mul_comm]
+      peel_binds sR sI eI psk p₁
+      cases ideal <;> simp only [↓reduceIte, Bool.false_eq_true, pmf_norm]
 
 omit [DecidableEq D] in
 /-- Responder-KCI instantiation for `Noise_XX` (`se` at index `2`). -/
@@ -1047,64 +953,42 @@ theorem noiseIK_initStaticInd_adv_le
         ddhAdvantage q S.g (S.ikInitStaticToDDH isPSK A b) +
         PRF.advantage (fun z ck => S.hkdf2 ck z)
           (S.ikInitStaticToDualPRF sampleExp isPSK A b) + 2 * δ := by
-    have hDDHReal : ProbComp.eval (S.noiseIKInitStaticIndExperiment isPSK A b) =
-        ProbComp.eval (ddhRealExperiment q S.g (S.ikInitStaticToDDH isPSK A b)) := by
+    simp only [ddhAdvantage, Experiment.advantage, PRF.advantage]
+    game_trans [
+      ProbComp.eval (ddhRealExperiment q S.g (S.ikInitStaticToDDH isPSK A b)),
+      ProbComp.eval (ddhRandomExperiment q S.g (S.ikInitStaticToDDH isPSK A b)),
+      ProbComp.eval (PRF.realExperiment (fun z ck => S.hkdf2 ck z)
+        (S.ikInitStaticToDualPRF sampleExp isPSK A b)),
+      ProbComp.eval (PRF.idealExperiment (S.ikInitStaticToDualPRF sampleExp isPSK A b))]
+      using [_, le_rfl, _, le_rfl, _]
+    · refine le_of_eq ((congrArg (Game.advantage · _) ?_).trans (Game.advantage_self _))
       simp only [noiseIKInitStaticIndExperiment, ddhRealExperiment, ikInitStaticToDDH,
-        ProbComp.eval_bind, ProbComp.eval_uniform]
-      rw [PMF.bind_comm (PMF.uniformOfFintype (ZMod q)) (PMF.uniformOfFintype (ZMod q))]
-    have hRandToDual :
-        Game.advantage
-          (ProbComp.eval (ddhRandomExperiment q S.g (S.ikInitStaticToDDH isPSK A b)))
-          (ProbComp.eval (PRF.realExperiment (fun z ck => S.hkdf2 ck z)
-            (S.ikInitStaticToDualPRF sampleExp isPSK A b))) ≤ 2 * δ := by
-      have hDualEq : ProbComp.eval (PRF.realExperiment (fun z ck => S.hkdf2 ck z)
-            (S.ikInitStaticToDualPRF sampleExp isPSK A b)) =
-          (ProbComp.eval sampleExp).bind fun eI =>
-            (ProbComp.eval sampleExp).bind fun sR =>
-              (PMF.uniformOfFintype G).bind fun z =>
-                ProbComp.eval (S.ikInitStaticToDDH isPSK A b (eI • S.g) (sR • S.g) z) := by
-        simp only [PRF.realExperiment, ikInitStaticToDualPRF, ikInitStaticToDDH,
-          ProbComp.eval_bind, ProbComp.eval_uniform, ProbOracleComp.run_bind,
-          ProbOracleComp.run_sample, ProbOracleComp.run_query, ProbComp.eval_pure, pmf_norm]
-        pmf_swap with eI sR z
-        rfl
+        ProbComp.eval_uniform, pmf_norm]
+      rw [PMF.bind_comm]
+    · refine (Game.closeTo_iff_advantage_le (ε := 2 * δ)).mp ?_
       have hDDHRand : ProbComp.eval (ddhRandomExperiment q S.g (S.ikInitStaticToDDH isPSK A b)) =
           (PMF.uniformOfFintype (ZMod q)).bind fun eI =>
             (PMF.uniformOfFintype (ZMod q)).bind fun sR =>
               (PMF.uniformOfFintype G).bind fun z =>
                 ProbComp.eval (S.ikInitStaticToDDH isPSK A b (eI • S.g) (sR • S.g) z) := by
-        simp only [ddhRandomExperiment, ProbComp.eval_bind, ProbComp.eval_uniform]
-        refine congrArg _ (funext fun eI => congrArg _ (funext fun sR => ?_))
+        simp only [ddhRandomExperiment, ProbComp.eval_uniform, pmf_norm]
+        peel_binds eI sR
         exact uniformOfFintype_bind_smul hg fun z =>
           ProbComp.eval (S.ikInitStaticToDDH isPSK A b (eI • S.g) (sR • S.g) z)
-      rw [hDualEq, hDDHRand]
-      refine Game.closeTo_iff_advantage_le.mp ?_
-      have h2 := hExp.bind fun eI _ => hExp.bind_left fun sR =>
-        (PMF.uniformOfFintype G).bind fun z =>
-          ProbComp.eval (S.ikInitStaticToDDH isPSK A b (eI • S.g) (sR • S.g) z)
-      simpa only [two_mul, ENNReal.coe_add] using h2
-    have hIdealEq : ProbComp.eval (PRF.idealExperiment
-          (S.ikInitStaticToDualPRF sampleExp isPSK A b)) =
-        ProbComp.eval (S.aeadStaticOneTimeIndExperiment
-          (S.ikInitStaticToAEADChoose sampleExp isPSK A) (ikInitStaticToAEADGuess A) b) := by
+      rw [hDDHRand]
+      refine (congrArg (CloseTo _ · _) ?_).mpr
+        (by simpa only [two_mul, ENNReal.coe_add] using hExp.bind fun _ _ => hExp.bind_left _)
+      simp only [PRF.realExperiment, ikInitStaticToDualPRF, ikInitStaticToDDH,
+        ProbComp.eval_uniform, runWith_norm, pmf_norm]
+      pmf_swap
+    · refine le_of_eq ((congrArg (Game.advantage · _) ?_).trans (Game.advantage_self _))
       simp only [PRF.eval_idealExperiment_eq_runWith_memoize, ikInitStaticToDualPRF,
         aeadStaticOneTimeIndExperiment, ikInitStaticToAEADChoose, ikInitStaticToAEADGuess,
-        ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, ProbOracleComp.runWith_query,
-        memoize, List.lookup, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
-        pmf_norm, show (fun x : Bool => x) = id from rfl, PMF.map_id]
+        memoize, List.lookup, ProbComp.eval_uniform, runWith_norm, pmf_norm]
       simp_rw [← PMF.uniformOfFintype_prod]
       simp only [pmf_norm, Function.comp_def]
-      pmf_hoist (occ := 2) (PMF.uniformOfFintype K)
-      refine congrArg _ (funext fun kES => congrArg _ (funext fun eI =>
-        congrArg _ (funext fun sR => congrArg _ (funext fun ⟨s0, s1, st⟩ => ?_))))
-      exact PMF.bind_const _ _
-    rw [hDDHReal, ← hIdealEq]
-    game_trans [
-      ProbComp.eval (ddhRandomExperiment q S.g (S.ikInitStaticToDDH isPSK A b)),
-      ProbComp.eval (PRF.realExperiment (fun z ck => S.hkdf2 ck z)
-        (S.ikInitStaticToDualPRF sampleExp isPSK A b))]
-      using [le_rfl, hRandToDual, le_rfl]
-    exact le_of_eq (by simp only [ddhAdvantage, PRF.advantage]; ring)
+      pmf_swap
+    · exact le_of_eq (by ring)
   rw [Experiment.advantage]
   game_trans [
     ProbComp.eval (S.aeadStaticOneTimeIndExperiment
@@ -1140,27 +1024,18 @@ theorem noiseNK_unauthenticated_initiator_counterexample
           (HandshakeDHInputs.ofScalars S.g ⟨sI₁, sR, eI, eR, psk⟩)).1⟩ ∧
       sessR.peerStatic = none ∧
       sessI.transportKeys = sessR.transportKeys := by
-  dsimp only [NonceCipher.Correct] at hE
-  have hcomm (a b : ZMod q) : a • (b • S.g) = b • (a • S.g) := by
-    rw [smul_smul, smul_smul, mul_comm]
-  have hIndep : S.runPattern noisePatternNK ⟨sI₁, sR, eI, eR, psk⟩ =
-      S.runPattern noisePatternNK ⟨sI₂, sR, eI, eR, psk⟩ := by
-    simp [runPattern, noisePatternNK, initPreMessagesState, runMessages, writeMessage,
-      readMessage, writeTokens, readTokens, writeToken, readToken, encryptAndHashPayload,
-      decryptAndHashPayload, mixHash, mixKey, HandshakeDHInputs.ofScalars, hcomm eI sR,
-      hcomm eI eR, hE]
-  refine ⟨hIndep, ?_⟩
   obtain ⟨sessI, sessR, hrun, _, _, _, _, hkI, hkR⟩ :=
     S.runPattern_eq_evalPattern hS hE (p := noisePatternNK) (by decide) ⟨sI₁, sR, eI, eR, psk⟩
-  refine ⟨sessI, sessR, hrun, ?_, hkI.trans hkR.symm⟩
-  have hNK : (S.runPattern noisePatternNK ⟨sI₁, sR, eI, eR, psk⟩).respSession.map
-      CompiledSession.peerStatic = some none := by
-    simp [runPattern, noisePatternNK, initPreMessagesState, runMessages, writeMessage,
-      readMessage, writeTokens, readTokens, writeToken, readToken, encryptAndHashPayload,
-      decryptAndHashPayload, mixHash, mixKey, HandshakeDHInputs.ofScalars, hcomm eI sR,
-      hcomm eI eR, hE]
-  rw [hrun] at hNK
-  exact Option.some.inj hNK
+  have hSimp : S.runPattern noisePatternNK ⟨sI₁, sR, eI, eR, psk⟩ =
+      S.runPattern noisePatternNK ⟨sI₂, sR, eI, eR, psk⟩ ∧
+      (S.runPattern noisePatternNK ⟨sI₁, sR, eI, eR, psk⟩).respSession.map
+        CompiledSession.peerStatic = some none := by
+    dsimp only [NonceCipher.Correct] at hE
+    simp [runPattern, noisePatternNK, initPreMessagesState, runMessages, writeMessage, readMessage,
+      writeTokens, readTokens, writeToken, readToken, encryptAndHashPayload, decryptAndHashPayload,
+      mixHash, mixKey, HandshakeDHInputs.ofScalars, smul_smul, mul_comm, hE]
+  exact ⟨hSimp.1, sessI, sessR, hrun, Option.some.inj (by simpa [hrun] using hSimp.2),
+    hkI.trans hkR.symm⟩
 
 /-- Explicit passive Forward Secrecy distinguisher against `noisePatternIKNoEE` (which omits `ee`):
 using only the compromised static private keys `(s_i, s_r)` and the public ephemerals `(E_i, E_r)`
@@ -1198,62 +1073,41 @@ theorem noiseIKNoEE_breaks_forwardSecrecy_counterexample
       S.ikNoEEFSAttack ⟨sI, sR, psk, tr, stF.core.handshakeHash, keys⟩ =
         pure (decide (keys = S.split stF)) := by
     intro sI sR eI eR psk keys
-    have hSame : S.evalPattern noisePatternIKNoEE
-        ⟨sI • S.g, sR • S.g, eI • S.g, eR • S.g, 0, sR • (eI • S.g), sI • (eR • S.g),
-          (sI * sR) • S.g, psk⟩ =
-        S.evalPattern noisePatternIKNoEE
-          (HandshakeDHInputs.ofScalars S.g ⟨sI, sR, eI, eR, psk⟩) := by
-      simp only [evalPattern]
-      have hc := S.evalPatternWith_congr_inp noisePatternIKNoEE
-        (inp₁ := ⟨sI • S.g, sR • S.g, eI • S.g, eR • S.g, 0, sR • (eI • S.g), sI • (eR • S.g),
-          (sI * sR) • S.g, psk⟩)
-        (inp₂ := HandshakeDHInputs.ofScalars S.g ⟨sI, sR, eI, eR, psk⟩)
-        0 0 [] rfl rfl rfl rfl fun i hi _ st => by
-          have hmem : noisePatternIKNoEE.mixSchedule[i] ∈ [.dhES, .dhSS, .dhSE] :=
-            List.getElem_mem hi
-          simp only [List.mem_cons, List.not_mem_nil, or_false] at hmem
-          rcases hmem with h | h | h <;> (
-            rw [h]
-            simp only [applyMixEvent, HandshakeDHInputs.ofScalars, HandshakeDHInputs.mixGroupInput,
-              smul_smul, mul_comm])
-      exact congrArg (fun r => (r.1, r.2.1)) hc
-    have hTrEq : ∃ ctS p1 p2,
+    have hSame := S.evalPatternWith_congr_inp noisePatternIKNoEE
+      (inp₁ := ⟨sI • S.g, sR • S.g, eI • S.g, eR • S.g, 0, sR • (eI • S.g), sI • (eR • S.g),
+        (sI * sR) • S.g, psk⟩)
+      (inp₂ := HandshakeDHInputs.ofScalars S.g ⟨sI, sR, eI, eR, psk⟩)
+      0 0 [] rfl rfl rfl rfl fun i hi _ st => by
+        have hmem : noisePatternIKNoEE.mixSchedule[i] ∈ [.dhES, .dhSS, .dhSE] :=
+          List.getElem_mem hi
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at hmem
+        rcases hmem with h | h | h <;> (
+          rw [h]
+          simp [applyMixEvent, HandshakeDHInputs.ofScalars, HandshakeDHInputs.mixGroupInput,
+            smul_smul, mul_comm])
+    have hTr : ∃ ct pl₁ pl₂,
         (S.evalPattern noisePatternIKNoEE
           (HandshakeDHInputs.ofScalars S.g ⟨sI, sR, eI, eR, psk⟩)).1 =
-          [⟨[.ephemeral (eI • S.g), ctS], p1⟩, ⟨[.ephemeral (eR • S.g)], p2⟩] :=
+          [⟨[.ephemeral (eI • S.g), ct], pl₁⟩, ⟨[.ephemeral (eR • S.g)], pl₂⟩] :=
       ⟨_, _, _, rfl⟩
-    obtain ⟨ctS, p1, p2, hTrEq⟩ := hTrEq
-    dsimp only
-    rw [hTrEq]
-    simp only [ikNoEEFSAttack, congrArg Prod.snd hSame]
+    obtain ⟨ct, pl₁, pl₂, hTr⟩ := hTr
+    simp only [ikNoEEFSAttack, hTr]
+    simp only [evalPattern, congrArg (fun r => r.2.1) hSame]
+    rfl
   have hReal : Game.succProbability
       (ProbComp.eval (S.noiseFSExperiment noisePatternIKNoEE S.ikNoEEFSAttack false)) = 1 := by
-    have hEval : ProbComp.eval (S.noiseFSExperiment noisePatternIKNoEE S.ikNoEEFSAttack false) =
-        PMF.pure true := by
-      simp only [noiseFSExperiment, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind,
-        ProbComp.eval_uniform, ProbComp.eval_pure, pmf_norm, hRecomp, decide_true, PMF.bind_const]
-    rw [hEval]
-    simp [Game.succProbability]
+    simp only [noiseFSExperiment, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_uniform,
+      pmf_norm, hRecomp, decide_true, PMF.bind_const, Game.succProbability, PMF.pure_apply,
+      ENNReal.toNNReal_one]
   have hIdeal : Game.succProbability
       (ProbComp.eval (S.noiseFSExperiment noisePatternIKNoEE S.ikNoEEFSAttack true)) =
       (Fintype.card (K × K) : ℝ≥0)⁻¹ := by
     have hTrue : (ProbComp.eval (S.noiseFSExperiment noisePatternIKNoEE S.ikNoEEFSAttack true))
         true = (Fintype.card (K × K) : ENNReal)⁻¹ := by
-      simp only [noiseFSExperiment, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_uniform]
-      have hInner : ∀ target : K × K,
-          ((PMF.uniformOfFintype (K × K)).bind fun k => PMF.pure (decide (k = target))) true =
-            (Fintype.card (K × K) : ENNReal)⁻¹ := fun target => by
-        simp only [PMF.bind_apply, PMF.uniformOfFintype_apply, PMF.pure_apply]
-        rw [tsum_eq_single target]
-        · simp
-        · intro k hne; simp [hne]
-      refine Probability.PMF.bind_apply_of_forall _ fun sI =>
-        Probability.PMF.bind_apply_of_forall _ fun sR =>
-          Probability.PMF.bind_apply_of_forall _ fun eI =>
-            Probability.PMF.bind_apply_of_forall _ fun eR =>
-              Probability.PMF.bind_apply_of_forall _ fun psk => ?_
-      simp only [hRecomp, ProbComp.eval_pure]
-      exact hInner _
+      simp only [noiseFSExperiment, ↓reduceIte, ProbComp.eval_uniform, pmf_norm, hRecomp]
+      iterate 5 refine Probability.PMF.bind_apply_of_forall _ fun _ => ?_
+      simpa only [eq_comm] using
+        Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true (α := K × K) _
     simp only [Game.succProbability, hTrue, ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast]
   rw [Experiment.advantage, Game.advantage_eq_tsub_of_le (by
     rw [hReal, hIdeal]
@@ -1311,84 +1165,21 @@ theorem noise_omitted_mixHash_transcript_binding_counterexample
   have hcomm (a b : ZMod q) : a • (b • S.g) = b • (a • S.g) := by
     rw [smul_smul, smul_smul, mul_comm]
   have hM1Ne : (⟨[.ephemeral (e₁ • S.g)], none⟩ : CompiledMessage G CTStatic CTEmpty) ≠
-      ⟨[.ephemeral (e₂ • S.g)], none⟩ := by
-    intro heq
-    exact hNe (WireToken.ephemeral.inj (List.cons.inj (CompiledMessage.mk.inj heq).1).1)
+      ⟨[.ephemeral (e₂ • S.g)], none⟩ := fun heq =>
+    hNe (WireToken.ephemeral.inj (List.cons.inj (CompiledMessage.mk.inj heq).1).1)
   dsimp only [NonceCipher.Correct] at hS hE
   refine ⟨?_, ?_⟩
-  · set SNoMix : NoiseCompilerScheme G q K D PSK CTStatic CTEmpty :=
-      { S with mixHashOp := fun h _ => h }
-    set ck₁ := (S.hkdf2 S.initChainingKey (eR • (e₂ • S.g))).1
-    set k₁ := (S.hkdf2 S.initChainingKey (eR • (e₂ • S.g))).2
-    set ck₂ := (S.hkdf2 ck₁ (sR • (e₂ • S.g))).1
-    set k₂ := (S.hkdf2 ck₁ (sR • (e₂ • S.g))).2
-    set ck₃ := (S.hkdf2 ck₂ (sI • (eR • S.g))).1
-    set k₃ := (S.hkdf2 ck₂ (sI • (eR • S.g))).2
-    set m₂ : CompiledMessage G CTStatic CTEmpty :=
-      ⟨[.ephemeral (eR • S.g), .staticCipher (S.aeadStatic.encrypt k₁ (sR • S.g) S.initHash 0)],
-        some (S.aeadEmpty.encrypt k₂ () S.initHash 0)⟩
-    set m₃ : CompiledMessage G CTStatic CTEmpty :=
-      ⟨[.staticCipher (S.aeadStatic.encrypt k₂ (sI • S.g) S.initHash 1)],
-        some (S.aeadEmpty.encrypt k₃ () S.initHash 0)⟩
-    have hw1 : SNoMix.writeMessage false psk ⟨.initiator, [.e]⟩ ⟨sI, e₁, none, none⟩
-        SNoMix.initState = some (⟨[.ephemeral (e₁ • S.g)], none⟩, SNoMix.initState) := by
-      simp [SNoMix, writeMessage, writeTokens, writeToken, encryptAndHashPayload, mixHash,
-        initState]
-    have hr1 : SNoMix.readMessage false psk ⟨.initiator, [.e]⟩ ⟨sR, eR, none, none⟩
-        SNoMix.initState ⟨[.ephemeral (e₂ • S.g)], none⟩ =
-        some (⟨sR, eR, none, some (e₂ • S.g)⟩, SNoMix.initState) := by
-      simp [SNoMix, readMessage, readTokens, readToken, decryptAndHashPayload, mixHash, initState]
-    have hw2 : SNoMix.writeMessage false psk ⟨.responder, [.e, .ee, .s, .es]⟩
-        ⟨sR, eR, none, some (e₂ • S.g)⟩ SNoMix.initState =
-        some (m₂, ⟨⟨ck₂, S.initHash⟩, some k₂, 1⟩) := by
-      simp [SNoMix, m₂, ck₁, k₁, ck₂, k₂, writeMessage, writeTokens, writeToken,
-        encryptAndHashStatic, encryptAndHashPayload, mixHash, mixKey, initState]
-    have hr2 : SNoMix.readMessage false psk ⟨.responder, [.e, .ee, .s, .es]⟩
-        ⟨sI, e₁, none, none⟩ SNoMix.initState m₂ =
-        some (⟨sI, e₁, some (sR • S.g), some (eR • S.g)⟩, ⟨⟨ck₂, S.initHash⟩, some k₂, 1⟩) := by
-      simp [SNoMix, m₂, ck₁, k₁, ck₂, k₂, readMessage, readTokens, readToken,
-        decryptAndHashStatic, decryptAndHashPayload, mixHash, mixKey, initState,
-        hcomm e₁ eR, hCollE, hS, hcomm e₁ sR, hCollS, hE]
-    have hw3 : SNoMix.writeMessage false psk ⟨.initiator, [.s, .se]⟩
-        ⟨sI, e₁, some (sR • S.g), some (eR • S.g)⟩ ⟨⟨ck₂, S.initHash⟩, some k₂, 1⟩ =
-        some (m₃, ⟨⟨ck₃, S.initHash⟩, some k₃, 1⟩) := by
-      simp [SNoMix, m₃, ck₃, k₃, writeMessage, writeTokens, writeToken,
-        encryptAndHashStatic, encryptAndHashPayload, mixHash, mixKey]
-    have hr3 : SNoMix.readMessage false psk ⟨.initiator, [.s, .se]⟩
-        ⟨sR, eR, none, some (e₂ • S.g)⟩ ⟨⟨ck₂, S.initHash⟩, some k₂, 1⟩ m₃ =
-        some (⟨sR, eR, some (sI • S.g), some (e₂ • S.g)⟩, ⟨⟨ck₃, S.initHash⟩, some k₃, 1⟩) := by
-      simp [SNoMix, m₃, ck₃, k₃, readMessage, readTokens, readToken,
-        decryptAndHashStatic, decryptAndHashPayload, mixHash, mixKey, hcomm eR sI, hS, hE]
-    exact ⟨_, _, _, _, _, _, _, _, _, _, _, _, hM1Ne, hw1, hr1, hw2, hr2, hw3, hr3, rfl, rfl⟩
-  · set stI₁ := (S.encryptAndHashPayload (S.mixHash S.initState (S.encodeGroup (e₁ • S.g)))).2
-    set stR₁ := (S.encryptAndHashPayload (S.mixHash S.initState (S.encodeGroup (e₂ • S.g)))).2
-    have hw1 : S.writeMessage false psk ⟨.initiator, [.e]⟩ ⟨sI, e₁, none, none⟩ S.initState =
-        some (⟨[.ephemeral (e₁ • S.g)], none⟩, stI₁) := by
-      simp [stI₁, writeMessage, writeTokens, writeToken, encryptAndHashPayload, mixHash, initState]
-    have hr1 : S.readMessage false psk ⟨.initiator, [.e]⟩ ⟨sR, eR, none, none⟩ S.initState
-        ⟨[.ephemeral (e₂ • S.g)], none⟩ = some (⟨sR, eR, none, some (e₂ • S.g)⟩, stR₁) := by
-      simp [stR₁, readMessage, readTokens, readToken, decryptAndHashPayload,
-        encryptAndHashPayload, mixHash, initState]
-    set stR2e := S.mixKey (S.mixHash stR₁ (S.encodeGroup (eR • S.g))) (eR • (e₂ • S.g))
-    set stR2s := (S.encryptAndHashStatic stR2e (sR • S.g)).2
-    set stR2es := S.mixKey stR2s (sR • (e₂ • S.g))
-    set m₂ : CompiledMessage G CTStatic CTEmpty :=
-      ⟨[.ephemeral (eR • S.g), (S.encryptAndHashStatic stR2e (sR • S.g)).1],
-        (S.encryptAndHashPayload stR2es).1⟩
-    have hw2 : S.writeMessage false psk ⟨.responder, [.e, .ee, .s, .es]⟩
-        ⟨sR, eR, none, some (e₂ • S.g)⟩ stR₁ =
-        some (m₂, (S.encryptAndHashPayload stR2es).2) := by
-      simp [m₂, stR2e, stR2s, stR2es, writeMessage, writeTokens, writeToken]
-    have hr2 : S.readMessage false psk ⟨.responder, [.e, .ee, .s, .es]⟩
-        ⟨sI, e₁, none, none⟩ stI₁ m₂ = none := by
-      have hckI : stI₁.core.chainingKey = S.initChainingKey := by simp [stI₁, initState]
-      have hckR : stR₁.core.chainingKey = S.initChainingKey := by simp [stR₁, initState]
-      have hAD : S.mixHashOp stR₁.core.handshakeHash (S.encodeGroup (eR • S.g)) ≠
-          S.mixHashOp stI₁.core.handshakeHash (S.encodeGroup (eR • S.g)) := hHashSep.symm
-      simp [m₂, stR2e, readMessage, readTokens, readToken, encryptAndHashStatic,
-        decryptAndHashStatic, mixHash, mixKey, hckI, hckR, hcomm e₁ eR, hCollE,
-        hADStatic _ _ _ _ _ hAD]
-    exact ⟨_, _, _, _, _, _, hM1Ne, hw1, hr1, hw2, hr2⟩
+  · simp [writeMessage, readMessage, writeTokens, readTokens, writeToken, readToken,
+      encryptAndHashStatic, decryptAndHashStatic, encryptAndHashPayload, decryptAndHashPayload,
+      mixHash, mixKey, initState, split, hM1Ne, hcomm e₁ eR, hCollE, hS, hcomm e₁ sR, hCollS,
+      hcomm eR sI, hE]
+  · cases hp : S.hashEmptyPlainPayload <;> (
+      simp only [encryptAndHashPayload, mixHash, initState, hp, ↓reduceIte,
+        Bool.false_eq_true] at hHashSep
+      simp [writeMessage, readMessage, writeTokens, readTokens, writeToken, readToken,
+        encryptAndHashStatic, decryptAndHashStatic, encryptAndHashPayload, decryptAndHashPayload,
+        mixHash, mixKey, initState, hp, hM1Ne, hcomm e₁ eR, hCollE,
+        fun k pt n => hADStatic k pt _ _ n hHashSep.symm])
 
 end DefensiveCounterexamples
 

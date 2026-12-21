@@ -9,12 +9,12 @@ module
 
 public import CslibFrontier.Crypto.Protocols.HPKE.Security
 public import CslibFrontier.Crypto.Protocols.Handshake.ECH.Games
-import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PMFSwap
-import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.RealizeOraclePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -133,64 +133,13 @@ private theorem length_encSilentOption_openFn_le
     (hPtLen : ∀ k ct aad n m, aead.decrypt k ct aad n = some m → m.length ≤ ct.length + pad)
     (sk : List Bool) (q : HPKEBaseQuery) :
     (encSilentOption encBits (hpkeBaseOpenFn E ks aead sk q)).length ≤ q.ct.length + pad + 1 := by
-  simp only [hpkeBaseOpenFn]
-  cases E.decaps sk q.enc with
-  | none => simp [encSilentOption]
-  | some ss =>
-    simp only [Option.bind_some]
-    cases hm : aead.decrypt (ks ss q.info).1 q.ct q.aad (ks ss q.info).2 with
-    | none => simp [encSilentOption]
-    | some m =>
-      have hlen := hPtLen _ _ _ _ _ hm
-      simp only [encSilentOption_some, encBits_apply, List.length_cons]
-      omega
-
-private theorem run_echSniForwardHandler_phase1
-    (E : KEM (List Bool) (List Bool) (List Bool) (List Bool))
-    (ks : List Bool → List Bool → List Bool × List Bool)
-    (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
-    (echInfo sk : List Bool) {pad : ℕ}
-    (hPtLen : ∀ k ct aad n m, aead.decrypt k ct aad n = some m → m.length ≤ ct.length + pad)
-    (req : Unit × List Bool) :
-    OracleComp.evalWith
-        (OracleComp.sumHandler ProbComp.unifOracle
-          (fun r => PMF.pure (hpkeBasePhase1Oracle E ks aead sk r)))
-        (echSniForwardHandler echInfo pad req) =
-      PMF.pure (echPhase1Oracle E ks aead echInfo sk req) := by
-  set q := decECHSniQuery.decode req.2
-  have hle :=
-    length_encSilentOption_openFn_le E ks aead hPtLen sk ⟨q.enc, echInfo, q.outerAAD, q.ct⟩
-  simp only [echSniForwardHandler, hpkeBasePhase1Oracle, echPhase1Oracle, echOpenFn,
-    runWith_norm, pmf_norm, decHPKEBaseQuery.decode_enc, List.take_of_length_le hle, q]
-
-private theorem run_echSniForwardHandler_phase2
-    (E : KEM (List Bool) (List Bool) (List Bool) (List Bool))
-    (ks : List Bool → List Bool → List Bool × List Bool)
-    (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
-    (echInfo sk encStar aadStar ctStar : List Bool) {pad : ℕ}
-    (hPtLen : ∀ k ct aad n m, aead.decrypt k ct aad n = some m → m.length ≤ ct.length + pad)
-    (req : Unit × List Bool) :
-    OracleComp.evalWith
-        (OracleComp.sumHandler ProbComp.unifOracle
-          (fun r => PMF.pure
-            (hpkeBasePhase2Oracle E ks aead sk encStar echInfo aadStar ctStar r)))
-        (echSniForwardHandler echInfo pad req) =
-      PMF.pure (echPhase2Oracle E ks aead echInfo sk encStar aadStar ctStar req) := by
-  set q := decECHSniQuery.decode req.2
-  have hbeq :
-      ((⟨q.enc, echInfo, q.outerAAD, q.ct⟩ : HPKEBaseQuery) ==
-          ⟨encStar, echInfo, aadStar, ctStar⟩) =
-        (q == ⟨encStar, aadStar, ctStar⟩) := by
-    cases q
-    simp
-  have hle :=
-    length_encSilentOption_openFn_le E ks aead hPtLen sk ⟨q.enc, echInfo, q.outerAAD, q.ct⟩
-  dsimp only [echSniForwardHandler, hpkeBasePhase2Oracle, echPhase2Oracle, echOpenFn]
-  simp only [runWith_norm, pmf_norm, decHPKEBaseQuery.decode_enc]
-  rw [show decECHSniQuery.decode req.2 = q from rfl, hbeq]
-  split_ifs
-  · simp
-  · exact congrArg PMF.pure (List.take_of_length_le hle)
+  cases hm : hpkeBaseOpenFn E ks aead sk q with
+  | none => enc_len
+  | some m =>
+    simp only [hpkeBaseOpenFn, Option.bind_eq_some_iff] at hm
+    obtain ⟨_, _, hdec⟩ := hm
+    have := hPtLen _ _ _ _ _ hdec
+    enc_len
 
 /-- **Exact distribution equivalence:** `echSniPrivacyExperiment` has the identical output
 distribution as `HPKE.hpkeBaseIndCca2Experiment` against `echSniToHpkeAdv`. -/
@@ -206,20 +155,30 @@ theorem eval_echSniPrivacy_eq_hpkeBase
         (echSniToHpkeAdv echInfo pad A) bit) := by
   simp only [echSniPrivacyExperiment, hpkeBaseIndCca2Experiment, echSniToHpkeAdv,
     runWith_norm, pmf_norm]
-  refine congrArg (PMF.bind _) (funext fun keys => ?_)
+  peel_binds keys
   congr 1
   · congr 2
     funext req
-    exact (run_echSniForwardHandler_phase1 E ks aead echInfo keys.2 hPtLen req).symm
+    simp only [echSniForwardHandler, hpkeBasePhase1Oracle, echPhase1Oracle, echOpenFn,
+      runWith_norm, pmf_norm, decHPKEBaseQuery.decode_enc]
+    exact (congrArg PMF.pure (List.take_of_length_le
+      (length_encSilentOption_openFn_le E ks aead hPtLen keys.2 _))).symm
   · funext choice
     cases validInner choice.inner₀ choice.inner₁
     · rfl
     · simp only [↓reduceIte, ProbComp.eval_bind, runWith_norm, pmf_norm]
-      refine congrArg (PMF.bind _) (funext fun encOut => ?_)
+      generalize (if bit then choice.inner₁ else choice.inner₀) = target
+      peel_binds encOut
       congr 2
       funext req
-      exact (run_echSniForwardHandler_phase2 E ks aead echInfo keys.2 encOut.1 choice.outerAAD _
-        hPtLen req).symm
+      simp only [echSniForwardHandler, hpkeBasePhase2Oracle, echPhase2Oracle, echOpenFn,
+        runWith_norm, pmf_norm, decHPKEBaseQuery.decode_enc]
+      rcases decECHSniQuery.decode req.2 with ⟨enc, aad, ct⟩
+      simp only [beq_iff_eq, HPKEBaseQuery.mk.injEq, ECHSniQuery.mk.injEq, true_and]
+      split_ifs
+      · simp
+      · exact (congrArg PMF.pure (List.take_of_length_le
+          (length_encSilentOption_openFn_le E ks aead hPtLen keys.2 _))).symm
 
 /-- **Phase-1 query-count preservation:** `echSniToHpkeAdv.choose` issues the exact same number
 of decryption queries as `A.choose`. -/
@@ -227,18 +186,12 @@ theorem isQueryBounded_echSniToHpkeAdv_choose (echInfo : List Bool) (pad : ℕ) 
     {pk : List Bool} {q₁ : ℕ} (hQ₁ : (A.choose pk).IsQueryBounded q₁) :
     ((echSniToHpkeAdv echInfo pad A).choose pk).IsQueryBounded q₁ := by
   dsimp only [echSniToHpkeAdv]
-  have hhand : ∀ q : ℕ ⊕ (Unit × List Bool),
-      OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (fun _ => 1))
-        (OracleComp.sumHandler (fun m => ProbOracleComp.sample (ProbComp.unifFin m))
-          (echSniForwardHandler echInfo pad) q)
-        (Sum.elim (fun _ => 0) (fun _ => 1) q) := by
-    intro q
-    rcases q with m | req
-    · exact ProbOracleComp.IsQueryBounded.sample (ProbComp.unifFin m)
-    · simp only [OracleComp.sumHandler, echSniForwardHandler, Sum.elim_inr,
+  refine (hQ₁.interpret fun
+    | .inl m => ProbOracleComp.IsQueryBounded.sample (ProbComp.unifFin m)
+    | .inr req => by
+      simp only [OracleComp.sumHandler, echSniForwardHandler, Sum.elim_inr,
         OracleComp.isCostBounded_map_iff]
-      exact ProbOracleComp.IsQueryBounded.query _
-  exact (hQ₁.interpret hhand).bind fun _ => .pure _ 0
+      exact ProbOracleComp.IsQueryBounded.query _).bind fun _ => .pure _ 0
 
 /-- **Active ECH SNI privacy reduction to Base-mode HPKE `IND-CCA2`:** the SNI distinguishing
 advantage of any active adversary `A` is bounded by the Base-mode HPKE `IND-CCA2` advantage of
@@ -257,8 +210,7 @@ theorem ech_sniPrivacy_adv_le_hpkeBase
         (hpkeBaseIndCca2Experiment E ks aead validInner (echSniToHpkeAdv echInfo pad A) false)
         (hpkeBaseIndCca2Experiment E ks aead validInner (echSniToHpkeAdv echInfo pad A) true) := by
   simp only [Experiment.advantage,
-    eval_echSniPrivacy_eq_hpkeBase E ks aead echInfo validInner hPtLen A false,
-    eval_echSniPrivacy_eq_hpkeBase E ks aead echInfo validInner hPtLen A true]
+    eval_echSniPrivacy_eq_hpkeBase E ks aead echInfo validInner hPtLen A]
   exact le_rfl
 
 /-- **Headline ECH SNI privacy / backend indistinguishability bound (RFC 9849 §§6.1, 7.1, 10.1):**
@@ -306,39 +258,20 @@ theorem ech_sniPrivacy_adv_le
 
 /-! #### Strict oracle-PPT certificates for `echSniToHpkeAdv` -/
 
-private theorem isOraclePPTOn_echSniForwardHandler (echInfo : List Bool) (pad : ℕ) :
-    IsOraclePPTOn (encProd encUnit encBits) encBits (echSniForwardHandler echInfo pad) := by
-  unfold echSniForwardHandler
-  realize_ppt
-
 /-- **Strict oracle-PPT certificate for `(echSniToHpkeAdv echInfo pad A).choose`.** -/
 theorem isOraclePPTOn_echSniToHpkeAdv_choose (echInfo : List Bool) (pad : ℕ) (A : ECHSniAdv)
     (hChoose : IsOraclePPTOn encBits encECHSniChoice A.choose) :
     IsOraclePPTOn encBits encHPKEBaseChoice (echSniToHpkeAdv echInfo pad A).choose := by
-  have hFwd := isOraclePPTOn_echSniForwardHandler echInfo pad
-  have hInterp : IsOraclePPTOn encBits encECHSniChoice
-      (fun pk => OracleComp.interpret
-        (OracleComp.sumHandler (fun n => ProbOracleComp.sample (ProbComp.unifFin n))
-          (echSniForwardHandler echInfo pad))
-        (A.choose pk)) :=
-    hChoose.interpret_preprocess_open (operationEncoding := encUnit) (prepare := id)
-      (by realize_ppt)
-      (hFwd.preprocess (prepare := Prod.snd) (by dsimp only [encStatelessHandlerCall]; realize_ppt))
-  unfold echSniToHpkeAdv
-  dsimp only
-  realize_ppt
+  unfold echSniToHpkeAdv echSniForwardHandler
+  realize_oracle_ppt
 
 /-- **Strict oracle-PPT certificate for `(echSniToHpkeAdv echInfo pad A).guess`.** -/
 theorem isOraclePPTOn_echSniToHpkeAdv_guess (echInfo : List Bool) (pad : ℕ) (A : ECHSniAdv)
     (hGuess : IsOraclePPTOn encTripleBits encBool (fun p => A.guess p.1 p.2.1 p.2.2)) :
     IsOraclePPTOn encTripleBits encBool
       (fun p => (echSniToHpkeAdv echInfo pad A).guess p.1 p.2.1 p.2.2) := by
-  have hFwd := isOraclePPTOn_echSniForwardHandler echInfo pad
-  unfold echSniToHpkeAdv
-  dsimp only
-  exact hGuess.interpret_preprocess_open (operationEncoding := encUnit) (prepare := id)
-    (by realize_ppt)
-    (hFwd.preprocess (prepare := Prod.snd) (by dsimp only [encStatelessHandlerCall]; realize_ppt))
+  unfold echSniToHpkeAdv echSniForwardHandler
+  realize_oracle_ppt
 
 /-! ### 2. GREASE ECH Indistinguishability Reductions (RFC 9849 §§6.2.1, 10.10.4) -/
 
@@ -432,117 +365,6 @@ private noncomputable def greaseHybrid3
   let payG ← BitString.sampleList (ctLen choice.inner.length)
   A.guess choice.state encOut.1 payG
 
-private theorem eval_kemIndCca_echGreaseKemRed_false
-    (E : KEM (List Bool) (List Bool) (List Bool) (List Bool))
-    (sampleSS : ProbComp (List Bool))
-    (ks : List Bool → List Bool → List Bool × List Bool)
-    (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
-    (echInfo : List Bool) (sampleGreaseEnc : ProbComp (List Bool)) (ctLen : ℕ → ℕ)
-    (A : ECHGreaseAdv) :
-    ProbComp.eval (kemIndCcaExperiment E sampleSS (echGreaseKemRed ks aead echInfo A) false) =
-      ProbComp.eval (echGreaseExperiment E ks aead echInfo sampleGreaseEnc ctLen A false) := by
-  simp only [kemIndCcaExperiment, echGreaseKemRed, echGreaseExperiment, Bool.false_eq_true,
-    ↓reduceIte, ProbOracleComp.run_bind, ProbOracleComp.run_sample, ProbComp.eval_bind,
-    ProbComp.eval_pure, PMF.pure_bind]
-  peel_binds keys
-  pmf_swap
-
-private theorem eval_kemIndCca_echGreaseKemRed_true
-    (E : KEM (List Bool) (List Bool) (List Bool) (List Bool))
-    (sampleSS : ProbComp (List Bool))
-    (ks : List Bool → List Bool → List Bool × List Bool)
-    (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
-    (echInfo : List Bool) (A : ECHGreaseAdv) :
-    ProbComp.eval (kemIndCcaExperiment E sampleSS (echGreaseKemRed ks aead echInfo A) true) =
-      ProbComp.eval (greaseHybrid1 E sampleSS ks aead echInfo A) := by
-  simp only [kemIndCcaExperiment, echGreaseKemRed, greaseHybrid1, ↓reduceIte,
-    runWith_norm, pmf_norm]
-  peel_binds keys
-  pmf_swap with choice encOut ss
-  rfl
-
-private theorem eval_kdfPrf_echGreaseKdfRed_false
-    (E : KEM (List Bool) (List Bool) (List Bool) (List Bool))
-    (sampleSS : ProbComp (List Bool)) (sampleKN : ProbComp (List Bool × List Bool))
-    (ks : List Bool → List Bool → List Bool × List Bool)
-    (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
-    (echInfo : List Bool) {knCap : ℕ}
-    (hKnCap : ∀ ss, (encProd encBits encBits (ks ss echInfo)).length ≤ knCap)
-    (A : ECHGreaseAdv) :
-    ProbComp.eval (kdfPrfExperiment ks sampleSS sampleKN
-        (echGreaseKdfRed E aead echInfo knCap A) false) =
-      ProbComp.eval (greaseHybrid1 E sampleSS ks aead echInfo A) := by
-  simp only [kdfPrfExperiment, echGreaseKdfRed, greaseHybrid1, Bool.false_eq_true, ↓reduceIte,
-    runWith_norm, pmf_norm]
-  pmf_swap with keys choice encOut ss
-  rw [List.take_of_length_le (hKnCap ss), (Decoder.pair Decoder.bits Decoder.bits).decode_enc]
-
-private theorem eval_kdfPrf_echGreaseKdfRed_true
-    (E : KEM (List Bool) (List Bool) (List Bool) (List Bool))
-    (sampleSS : ProbComp (List Bool)) (sampleKN : ProbComp (List Bool × List Bool))
-    (ks : List Bool → List Bool → List Bool × List Bool)
-    (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
-    (echInfo : List Bool) {knCap : ℕ}
-    (hKnSupp : ∀ kn ∈ (ProbComp.eval sampleKN).support,
-      (encProd encBits encBits kn).length ≤ knCap)
-    (A : ECHGreaseAdv) :
-    ProbComp.eval (kdfPrfExperiment ks sampleSS sampleKN
-        (echGreaseKdfRed E aead echInfo knCap A) true) =
-      ProbComp.eval (greaseHybrid2 E sampleKN aead A) := by
-  simp only [kdfPrfExperiment, echGreaseKdfRed, greaseHybrid2, ↓reduceIte,
-    ProbOracleComp.eval_runState, eval_cachedSamplerOracle, runWith_norm, cachedDistOracle,
-    Cslib.memoize, List.lookup_nil, ProbComp.eval_map, pmf_norm]
-  peel_binds keys choice encOut kn
-  rw [List.take_of_length_le (hKnSupp kn kn_mem),
-    (Decoder.pair Decoder.bits Decoder.bits).decode_enc]
-
-private theorem eval_aeadIndDollar_echGreaseAeadRed_false
-    (E : KEM (List Bool) (List Bool) (List Bool) (List Bool))
-    (sampleKN : ProbComp (List Bool × List Bool))
-    (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
-    (ctLen : ℕ → ℕ) (A : ECHGreaseAdv) :
-    ProbComp.eval (aeadIndDollarExperiment aead sampleKN ctLen (echGreaseAeadRed E A) false) =
-      ProbComp.eval (greaseHybrid2 E sampleKN aead A) := by
-  simp only [aeadIndDollarExperiment, echGreaseAeadRed, greaseHybrid2, Bool.false_eq_true,
-    ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure, pmf_norm]
-  peel_binds keys choice encOut kn
-  rw [(Decoder.pair Decoder.bits Decoder.bits).decode_enc]
-
-private theorem eval_aeadIndDollar_echGreaseAeadRed_true
-    (E : KEM (List Bool) (List Bool) (List Bool) (List Bool))
-    (sampleKN : ProbComp (List Bool × List Bool))
-    (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
-    (ctLen : ℕ → ℕ) (A : ECHGreaseAdv) :
-    ProbComp.eval (aeadIndDollarExperiment aead sampleKN ctLen (echGreaseAeadRed E A) true) =
-      ProbComp.eval (greaseHybrid3 E ctLen A) := by
-  simp only [aeadIndDollarExperiment, echGreaseAeadRed, greaseHybrid3, ↓reduceIte,
-    ProbComp.eval_bind, ProbComp.eval_pure, pmf_norm]
-  peel_binds keys choice encOut payG
-  rw [(Decoder.pair Decoder.bits Decoder.bits).decode_enc]
-
-private theorem eval_kemEncDist_echGreaseEncRed_false
-    (E : KEM (List Bool) (List Bool) (List Bool) (List Bool))
-    (sampleGreaseEnc : ProbComp (List Bool)) (ctLen : ℕ → ℕ) (A : ECHGreaseAdv) :
-    ProbComp.eval (kemEncDistExperiment E sampleGreaseEnc (echGreaseEncRed ctLen A) false) =
-      ProbComp.eval (greaseHybrid3 E ctLen A) := by
-  simp only [kemEncDistExperiment, echGreaseEncRed, greaseHybrid3, Bool.false_eq_true, ↓reduceIte,
-    ProbComp.eval_bind, ProbComp.eval_map, PMF.bind_map, Function.comp_def]
-  peel_binds keys
-  pmf_swap
-
-private theorem eval_kemEncDist_echGreaseEncRed_true
-    (E : KEM (List Bool) (List Bool) (List Bool) (List Bool))
-    (ks : List Bool → List Bool → List Bool × List Bool)
-    (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
-    (echInfo : List Bool) (sampleGreaseEnc : ProbComp (List Bool)) (ctLen : ℕ → ℕ)
-    (A : ECHGreaseAdv) :
-    ProbComp.eval (kemEncDistExperiment E sampleGreaseEnc (echGreaseEncRed ctLen A) true) =
-      ProbComp.eval (echGreaseExperiment E ks aead echInfo sampleGreaseEnc ctLen A true) := by
-  simp only [kemEncDistExperiment, echGreaseEncRed, echGreaseExperiment, ↓reduceIte,
-    ProbComp.eval_bind]
-  peel_binds keys
-  pmf_swap
-
 /-- **Headline GREASE ECH indistinguishability bound (RFC 9849 §§6.2.1, 10.10.4):**
 distinguishing real ECH from GREASE ECH is bounded by the sum of KEM-CCA, KDF-PRF, one-time AEAD
 `IND$-CPA`, and KEM encapsulation-distribution advantages across the four explicit reductions
@@ -573,18 +395,40 @@ theorem ech_grease_adv_le
       Experiment.advantage
           (kemEncDistExperiment E sampleGreaseEnc (echGreaseEncRed ctLen A) false)
           (kemEncDistExperiment E sampleGreaseEnc (echGreaseEncRed ctLen A) true) := by
-  simp only [Experiment.advantage,
-    eval_kemIndCca_echGreaseKemRed_false E sampleSS ks aead echInfo sampleGreaseEnc ctLen A,
-    eval_kemIndCca_echGreaseKemRed_true E sampleSS ks aead echInfo A,
-    eval_kdfPrf_echGreaseKdfRed_false E sampleSS sampleKN ks aead echInfo hKnCap A,
-    eval_kdfPrf_echGreaseKdfRed_true E sampleSS sampleKN ks aead echInfo hKnSupp A,
-    eval_aeadIndDollar_echGreaseAeadRed_false E sampleKN aead ctLen A,
-    eval_aeadIndDollar_echGreaseAeadRed_true E sampleKN aead ctLen A,
-    eval_kemEncDist_echGreaseEncRed_false E sampleGreaseEnc ctLen A,
-    eval_kemEncDist_echGreaseEncRed_true E ks aead echInfo sampleGreaseEnc ctLen A]
   game_trans [ProbComp.eval (greaseHybrid1 E sampleSS ks aead echInfo A),
     ProbComp.eval (greaseHybrid2 E sampleKN aead A),
-    ProbComp.eval (greaseHybrid3 E ctLen A)] using [le_rfl, le_rfl, le_rfl, le_rfl]
+    ProbComp.eval (greaseHybrid3 E ctLen A)]
+  on_goal 5 => exact le_rfl
+  · refine le_of_eq (congrArg₂ Game.advantage ?_ ?_)
+    · simp only [echGreaseExperiment, kemIndCcaExperiment, echGreaseKemRed, Bool.false_eq_true,
+        ↓reduceIte, runWith_norm, pmf_norm]
+      pmf_swap
+    · simp only [greaseHybrid1, kemIndCcaExperiment, echGreaseKemRed, ↓reduceIte,
+        runWith_norm, pmf_norm]
+      pmf_swap
+  · refine le_of_eq (congrArg₂ Game.advantage ?_ ?_)
+    · simp only [greaseHybrid1, kdfPrfExperiment, echGreaseKdfRed, Bool.false_eq_true,
+        ↓reduceIte, runWith_norm, pmf_norm, List.take_of_length_le (hKnCap _),
+        (Decoder.pair Decoder.bits Decoder.bits).decode_enc]
+      pmf_swap
+    · simp only [greaseHybrid2, kdfPrfExperiment, echGreaseKdfRed, ↓reduceIte,
+        ProbOracleComp.eval_runState, eval_cachedSamplerOracle, runWith_norm, cachedDistOracle,
+        Cslib.memoize, List.lookup_nil, pmf_norm]
+      peel_binds keys choice encOut kn
+      rw [List.take_of_length_le (hKnSupp kn kn_mem),
+        (Decoder.pair Decoder.bits Decoder.bits).decode_enc]
+  · refine le_of_eq (congrArg₂ Game.advantage ?_ ?_)
+    · simp only [greaseHybrid2, aeadIndDollarExperiment, echGreaseAeadRed, Bool.false_eq_true,
+        ↓reduceIte, pmf_norm, (Decoder.pair Decoder.bits Decoder.bits).decode_enc]
+    · simp only [greaseHybrid3, aeadIndDollarExperiment, echGreaseAeadRed, ↓reduceIte,
+        pmf_norm, (Decoder.pair Decoder.bits Decoder.bits).decode_enc]
+  · refine le_of_eq (congrArg₂ Game.advantage ?_ ?_)
+    · simp only [greaseHybrid3, kemEncDistExperiment, echGreaseEncRed, Bool.false_eq_true,
+        ↓reduceIte, pmf_norm]
+      pmf_swap
+    · simp only [echGreaseExperiment, kemEncDistExperiment, echGreaseEncRed, ↓reduceIte,
+        pmf_norm]
+      pmf_swap
 
 /-- **Exact RFC 9180 `DHKEM` encapsulation uniformity (RFC 9849 §6.2.1):** for any prime-order
 `DHKEMParams` with nonzero generator `p.g ≠ 0` and any generated recipient public key `keys.1`,
@@ -599,14 +443,12 @@ theorem dhkemToWordKEM_enc_eq_keyGen_pk {q : ℕ} [Fact q.Prime]
   intro keys hkeys
   dsimp only [DHKEMParams.toWordKEM] at hkeys ⊢
   supp_cases hkeys with ⟨skR, rfl⟩
-  simp only [bitsToBytesBE?_bytesToBitsBE, ProbComp.eval_map, ProbComp.eval_bind, PMF.map_bind]
-  refine congrArg (PMF.bind _) (funext fun skE => ?_)
+  simp only [bitsToBytesBE?_bytesToBitsBE, pmf_norm]
+  peel_binds skE
   obtain ⟨out, henc, _⟩ := dhkem_decap_encap p hg skR skE
-  have hencOut : out.enc = p.pkOfSk skE := by
-    simp only [DHKEMParams.encap, Option.map_eq_some_iff] at henc
-    obtain ⟨_, _, hmk⟩ := henc
-    exact congrArg DHKEMEncapOutput.enc hmk.symm
-  simp only [henc, hencOut, ProbComp.eval_pure, PMF.pure_map]
+  obtain ⟨_, _, hmk⟩ := Option.map_eq_some_iff.mp henc
+  subst hmk
+  simp only [henc, pmf_norm]
 
 /-- **3-term GREASE ECH indistinguishability for RFC 9180 `DHKEM`:** when GREASE samples a fresh
 valid `DHKEM` public key (`Prod.fst <$> p.toWordKEM.keyGen`, RFC 9849 §6.2.1), the encapsulation
@@ -637,21 +479,13 @@ theorem ech_grease_dhkem_adv_le {q : ℕ} [Fact q.Prime]
           (aeadIndDollarExperiment aead sampleKN ctLen (echGreaseAeadRed E A) false)
           (aeadIndDollarExperiment aead sampleKN ctLen (echGreaseAeadRed E A) true) := by
   intro E sampleGreaseEnc
-  have hEncZero :
-      Experiment.advantage
-          (kemEncDistExperiment E sampleGreaseEnc (echGreaseEncRed ctLen A) false)
-          (kemEncDistExperiment E sampleGreaseEnc (echGreaseEncRed ctLen A) true) = 0 := by
-    have heq :
-        ProbComp.eval
-            (kemEncDistExperiment E sampleGreaseEnc (echGreaseEncRed ctLen A) false) =
-          ProbComp.eval
-            (kemEncDistExperiment E sampleGreaseEnc (echGreaseEncRed ctLen A) true) := by
-      simp only [kemEncDistExperiment, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind]
-      apply PMF.bind_congr_on_support
-      intro keys hkeys
-      rw [dhkemToWordKEM_enc_eq_keyGen_pk p hg keys hkeys]
-    rw [Experiment.advantage, heq, Game.advantage_self]
-  simpa only [hEncZero, add_zero] using
+  have hEncEq :
+      ProbComp.eval (kemEncDistExperiment E sampleGreaseEnc (echGreaseEncRed ctLen A) false) =
+        ProbComp.eval (kemEncDistExperiment E sampleGreaseEnc (echGreaseEncRed ctLen A) true) := by
+    simp only [kemEncDistExperiment, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind]
+    peel_binds keys
+    rw [dhkemToWordKEM_enc_eq_keyGen_pk p hg keys keys_mem]
+  simpa only [Experiment.advantage, hEncEq, Game.advantage_self, add_zero] using
     ech_grease_adv_le E sampleSS sampleKN ks aead echInfo sampleGreaseEnc ctLen hKnCap hKnSupp A
 
 /-! #### Strict-PPT and strict oracle-PPT certificates for all four GREASE reductions -/
@@ -698,7 +532,6 @@ theorem isPPTOn_echGreaseAeadRed_choose
     (hChoose : IsPPTOn encBits encECHGreaseChoice A.choose) :
     IsPPTOn encUnit encECHGreaseChoice (fun _ => (echGreaseAeadRed E A).choose) := by
   unfold echGreaseAeadRed
-  dsimp only
   realize_ppt
 
 /-- **Strict-PPT certificate for `(echGreaseAeadRed E A).guess`.** -/
@@ -708,7 +541,6 @@ theorem isPPTOn_echGreaseAeadRed_guess
     IsPPTOn (encProd encBits encBits) encBool
       (fun p => (echGreaseAeadRed E A).guess p.1 p.2) := by
   unfold echGreaseAeadRed
-  dsimp only
   realize_ppt
 
 /-- **Strict-PPT certificate for `echGreaseEncRed`.** -/
@@ -718,11 +550,6 @@ theorem isPPTOn_echGreaseEncRed
     (hChoose : IsPPTOn encBits encECHGreaseChoice A.choose)
     (hGuess : IsPPTOn encTripleBits encBool (fun p => A.guess p.1 p.2.1 p.2.2)) :
     IsPPTOn (encProd encBits encBits) encBool (fun p => echGreaseEncRed ctLen A p.1 p.2) := by
-  have hSamplePay : IsPPTOn encECHGreaseChoice encBits
-      (fun c : ECHGreaseChoice => BitString.sampleList (ctLen c.inner.length)) :=
-    (hCtLen.comp (by polytime :
-      ComputableInPolyTime (fun c : ECHGreaseChoice => c.inner.length)
-        encECHGreaseChoice encUnary)).sampleList
   unfold echGreaseEncRed
   realize_ppt
 

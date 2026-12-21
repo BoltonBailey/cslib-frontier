@@ -178,13 +178,9 @@ open Cslib.Crypto.Protocols.OPRF.RFC9497
 private theorem parseOpaque1_append {bs framed : List Byte}
     (h : frameOpaque1 bs = some framed) (rest : List Byte) :
     parseOpaque1 (framed ++ rest) = some (bs, rest) := by
-  simp only [frameOpaque1] at h
-  split at h
-  · next hlt =>
-    cases h
-    have hle : bs.length ≤ (bs ++ rest).length := by simp
-    simp only [List.cons_append, parseOpaque1, hle, ↓reduceIte, List.take_left, List.drop_left]
-  · cases h
+  simp only [frameOpaque1, Option.dite_none_right_eq_some, Option.some.injEq] at h
+  obtain ⟨_, rfl⟩ := h
+  simp [parseOpaque1]
 
 /-- Parse one 2-byte big-endian unsigned integer from the front of `stream`. -/
 @[expose] def parseUint16 : List Byte → Option (ℕ × List Byte)
@@ -194,8 +190,7 @@ private theorem parseOpaque1_append {bs framed : List Byte}
 private theorem parseUint16_append {n : ℕ} {bs : List Byte}
     (h : i2osp 2 n = some bs) (rest : List Byte) :
     parseUint16 (bs ++ rest) = some (n, rest) := by
-  have hlen : bs.length = 2 := i2osp_length h
-  match bs, hlen, h with
+  match bs, i2osp_length h, h with
   | [b₀, b₁], _, h =>
     simp only [List.cons_append, List.nil_append, parseUint16, os2ip_i2osp h]
 
@@ -233,26 +228,31 @@ private theorem parseListAux_encodeListWith {α : Type*}
     simp only [encodeListWith, Option.bind_eq_bind, Option.pure_def, Option.bind_eq_some_iff,
       Option.some.injEq] at h
     obtain ⟨bx, hbx, bxs, hbxs, rfl⟩ := h
-    have hbxPos : 0 < bx.length := hpos x bx hbx
-    cases hne : bx ++ bxs with
-    | nil =>
-      have := congrArg List.length hne
-      simp only [List.length_append, List.length_nil] at this
-      omega
+    cases bx with
+    | nil => exact absurd (hpos x [] hbx) (by decide)
     | cons hd tl =>
       cases fuel with
-      | zero =>
-        simp only [List.length_append] at hfuel
-        omega
+      | zero => simp at hfuel
       | succ f =>
-        have hparse : parseOne (hd :: tl) = some (x, bxs) := by
-          rw [← hne]
-          exact hstep x bx bxs hbx
         have hf : bxs.length ≤ f := by
-          simp only [List.length_append] at hfuel
+          simp only [List.length_append, List.length_cons] at hfuel
           omega
-        simp only [parseListAux, Option.bind_eq_bind, Option.pure_def, hparse, Option.bind_some,
-          ih hbxs hf]
+        simp only [List.cons_append, parseListAux, Option.bind_eq_bind, Option.pure_def,
+          show parseOne (hd :: (tl ++ bxs)) = some (x, bxs) from hstep x (hd :: tl) bxs hbx,
+          Option.bind_some, ih hbxs hf]
+
+private theorem encodeListWith_length_eq {α : Type*} {enc : α → Option (List Byte)} {k : ℕ}
+    (hlen : ∀ x bx, enc x = some bx → bx.length = k) {xs : List α} {bs : List Byte}
+    (h : encodeListWith enc xs = some bs) : bs.length = k * xs.length := by
+  induction xs generalizing bs with
+  | nil =>
+    cases h
+    simp
+  | cons x xs ih =>
+    simp only [encodeListWith, Option.bind_eq_bind, Option.pure_def, Option.bind_eq_some_iff,
+      Option.some.injEq] at h
+    obtain ⟨bx, hbx, bxs, hbxs, rfl⟩ := h
+    rw [List.length_append, hlen x bx hbx, ih hbxs, List.length_cons, Nat.mul_succ, Nat.add_comm]
 
 /-! ### 2. `ECHConfig`, `ECHConfigContents`, and HPKE `info` Binding (RFC 9849 §4, §6.1) -/
 
@@ -334,41 +334,24 @@ and `4 ≤ 4 * cipherSuites.length ≤ 65532`. -/
 private theorem parseHpkeKeyConfig_append {kc : HpkeKeyConfig} {bs : List Byte}
     (h : encodeHpkeKeyConfig kc = some bs) (rest : List Byte) :
     parseHpkeKeyConfig (bs ++ rest) = some (kc, rest) := by
-  simp only [encodeHpkeKeyConfig] at h
-  split at h
-  · cases h
-  · next hne =>
-    simp only [Option.bind_eq_bind, Option.pure_def, Option.bind_eq_some_iff] at h
-    obtain ⟨kem, hkem, pk, hpk, csRaw, hcsRaw, hcs⟩ := h
-    split at hcs
-    · cases hcs
-    · next hcsLe =>
-      simp only [Option.bind_eq_some_iff, Option.some.injEq] at hcs
-      obtain ⟨csFramed, hcsFramed, rfl⟩ := hcs
-      have hpkNe : kc.publicKey.isEmpty = false :=
-        (by simpa only [Bool.or_eq_true, not_or, Bool.not_eq_true] using hne :
-          kc.publicKey.isEmpty = false ∧ kc.cipherSuites.isEmpty = false).1
-      have hcsNonEmpty : csRaw.isEmpty = false := by
-        cases hlist : kc.cipherSuites with
-        | nil => simp [hlist] at hne
-        | cons s ss =>
-          rw [hlist] at hcsRaw
-          simp only [encodeListWith, Option.bind_eq_bind, Option.pure_def,
-            Option.bind_eq_some_iff, Option.some.injEq] at hcsRaw
-          obtain ⟨bs₁, hbs₁, _, _, rfl⟩ := hcsRaw
-          have hlen := encodeCipherSuite_length hbs₁
-          cases bs₁ with
-          | nil => simp at hlen
-          | cons _ _ => rfl
-      have hparseSuites : parseListAux parseCipherSuite csRaw.length csRaw =
-          some kc.cipherSuites :=
-        parseListAux_encodeListWith encodeCipherSuite parseCipherSuite
-          (fun _ _ _ hx => parseCipherSuite_append hx _)
-          (fun _ _ hx => by rw [encodeCipherSuite_length hx]; decide) hcsRaw le_rfl
-      simp only [List.cons_append, List.append_assoc, parseHpkeKeyConfig, Option.bind_eq_bind,
-        Option.pure_def, parseUint16_append hkem, Wire.parseLenPrefixed_append hpk,
-        Wire.parseLenPrefixed_append hcsFramed, Option.bind_some, hpkNe, hcsNonEmpty,
-        hcsLe, Bool.or_self, decide_false, Bool.false_eq_true, ↓reduceIte, hparseSuites]
+  simp only [encodeHpkeKeyConfig, Option.ite_none_left_eq_some, Option.bind_eq_bind,
+    Option.pure_def, Option.bind_eq_some_iff, Option.some.injEq, Bool.or_eq_true, not_or,
+    Bool.not_eq_true] at h
+  obtain ⟨⟨hpkNe, hcsListNe⟩, kem, hkem, pk, hpk, csRaw, hcsRaw, hcsLe, csFramed, hcsFramed,
+    rfl⟩ := h
+  have hcsLen : csRaw.length = 4 * kc.cipherSuites.length :=
+    encodeListWith_length_eq (fun _ _ => encodeCipherSuite_length) hcsRaw
+  have hcsNonEmpty : csRaw.isEmpty = false := by
+    simp only [List.isEmpty_eq_false_iff, ne_eq, ← List.length_eq_zero_iff] at hcsListNe ⊢
+    omega
+  have hparseSuites : parseListAux parseCipherSuite csRaw.length csRaw = some kc.cipherSuites :=
+    parseListAux_encodeListWith encodeCipherSuite parseCipherSuite
+      (fun _ _ _ hx => parseCipherSuite_append hx _)
+      (fun _ _ hx => by rw [encodeCipherSuite_length hx]; decide) hcsRaw le_rfl
+  simp only [List.cons_append, List.append_assoc, parseHpkeKeyConfig, Option.bind_eq_bind,
+    Option.pure_def, parseUint16_append hkem, Wire.parseLenPrefixed_append hpk,
+    Wire.parseLenPrefixed_append hcsFramed, Option.bind_some, hpkNe, hcsNonEmpty, hcsLe,
+    Bool.or_self, decide_false, Bool.false_eq_true, ↓reduceIte, hparseSuites]
 
 /-- RFC 9849 Sections 4 and 4.2 `ECHConfigExtension` (`uint16 type; opaque data<0..2^16-1>`). -/
 structure ECHConfigExtension where
@@ -460,26 +443,17 @@ and `< 65536` serialized extension bytes. -/
 theorem parseECHConfigContents_encode {c : ECHConfigContents} {bs : List Byte}
     (h : encodeECHConfigContents c = some bs) :
     parseECHConfigContents bs = some c := by
-  simp only [encodeECHConfigContents] at h
-  split at h
-  · cases h
-  · next hpnNe =>
-    simp only [Option.bind_eq_bind, Option.pure_def, Option.bind_eq_some_iff,
-      Option.some.injEq] at h
-    obtain ⟨kc, hkc, pn, hpn, extsRaw, hextsRaw, extsFramed, hextsFramed, rfl⟩ := h
-    have hparseExts := parseListAux_encodeListWith encodeECHConfigExtension parseECHConfigExtension
-      (fun _ _ _ hx => parseECHConfigExtension_append hx _)
-      (fun _ _ hx => encodeECHConfigExtension_length_pos hx) hextsRaw le_rfl
-    have hpnFalse : c.publicName.isEmpty = false := Bool.eq_false_iff.mpr hpnNe
-    have hcat : kc ++ [c.maximumNameLength] ++ pn ++ extsFramed =
-        kc ++ (c.maximumNameLength :: (pn ++ extsFramed)) := by simp [List.append_assoc]
-    have h1 := parseHpkeKeyConfig_append hkc (c.maximumNameLength :: (pn ++ extsFramed))
-    have h2 := parseOpaque1_append hpn extsFramed
-    have h3 := Wire.parseLenPrefixed_append hextsFramed []
-    simp only [List.append_nil] at h3
-    rw [hcat]
-    simp only [parseECHConfigContents, Option.bind_eq_bind, Option.pure_def, h1, h2, h3,
-      Option.bind_some, hpnFalse, Bool.false_eq_true, ↓reduceIte, List.isEmpty_nil, hparseExts]
+  simp only [encodeECHConfigContents, Option.ite_none_left_eq_some, Option.bind_eq_bind,
+    Option.pure_def, Option.bind_eq_some_iff, Option.some.injEq, Bool.not_eq_true] at h
+  obtain ⟨hpnFalse, kc, hkc, pn, hpn, extsRaw, hextsRaw, extsFramed, hextsFramed, rfl⟩ := h
+  have hparseExts := parseListAux_encodeListWith encodeECHConfigExtension parseECHConfigExtension
+    (fun _ _ _ hx => parseECHConfigExtension_append hx _)
+    (fun _ _ hx => encodeECHConfigExtension_length_pos hx) hextsRaw le_rfl
+  have h3 := Wire.parseLenPrefixed_append hextsFramed []
+  simp only [List.append_nil] at h3
+  simp only [List.append_assoc, List.cons_append, List.nil_append, parseECHConfigContents,
+    Option.bind_eq_bind, Option.pure_def, parseHpkeKeyConfig_append hkc, parseOpaque1_append hpn,
+    h3, Option.bind_some, hpnFalse, Bool.false_eq_true, ↓reduceIte, List.isEmpty_nil, hparseExts]
 
 /-- RFC 9849 Section 4 `ECHConfig` envelope (`version`, `length`, `contents`). -/
 structure ECHConfig where
@@ -518,11 +492,9 @@ theorem parseECHConfig_encodeECHConfig {cfg : ECHConfig} {bs : List Byte}
 /-- `encodeECHConfig` is injective on all successfully serialized configurations. -/
 theorem encodeECHConfig_injective {c₁ c₂ : ECHConfig} {bs : List Byte}
     (h₁ : encodeECHConfig c₁ = some bs) (h₂ : encodeECHConfig c₂ = some bs) :
-    c₁ = c₂ := by
-  have hp₁ := parseECHConfig_encodeECHConfig h₁ []
-  have hp₂ := parseECHConfig_encodeECHConfig h₂ []
-  rw [hp₁] at hp₂
-  exact (Prod.mk.inj (Option.some.inj hp₂)).1
+    c₁ = c₂ :=
+  (Prod.mk.inj (Option.some.inj
+    ((parseECHConfig_encodeECHConfig h₁ []).symm.trans (parseECHConfig_encodeECHConfig h₂ [])))).1
 
 /-- RFC 9849 Sections 6.1 and 7.1 HPKE `info` input `"tls ech" || 0x00 || ECHConfig`. -/
 @[expose] def echHpkeInfo (cfg : ECHConfig) : Option (List Byte) :=
@@ -534,8 +506,7 @@ theorem echHpkeInfo_injective {c₁ c₂ : ECHConfig} {info : List Byte}
     c₁ = c₂ := by
   obtain ⟨b₁, hb₁, rfl⟩ := Option.map_eq_some_iff.mp h₁
   obtain ⟨b₂, hb₂, heq⟩ := Option.map_eq_some_iff.mp h₂
-  have hbytes : b₁ = b₂ := List.append_cancel_left heq.symm
-  exact encodeECHConfig_injective hb₁ (hbytes ▸ hb₂)
+  exact encodeECHConfig_injective hb₁ (List.append_cancel_left heq.symm ▸ hb₂)
 
 /-! ### 3. TLS Extensions, `ECHClientHello`, and `TLSClientHelloBody` (RFC 9849 §5) -/
 
@@ -634,39 +605,27 @@ theorem parseECHClientHello_encode {p : ECHClientHelloPayload} {bs : List Byte}
     cases h
     rfl
   | outer cs cid enc payload =>
-    simp only [encodeECHClientHello] at h
-    split at h
-    · cases h
-    · next hpay =>
-      simp only [Option.bind_eq_bind, Option.pure_def, Option.bind_eq_some_iff,
-        Option.some.injEq] at h
-      obtain ⟨csBytes, hcs, encF, hencF, payF, hpayF, rfl⟩ := h
-      have hpayFalse : payload.isEmpty = false := Bool.eq_false_iff.mpr hpay
-      have hcat : csBytes ++ [cid] ++ encF ++ payF = csBytes ++ (cid :: (encF ++ payF)) := by
-        simp [List.append_assoc]
-      have h1 := parseCipherSuite_append hcs (cid :: (encF ++ payF))
-      have h2 := Wire.parseLenPrefixed_append hencF payF
-      have h3 := Wire.parseLenPrefixed_append hpayF []
-      simp only [List.append_nil] at h3
-      rw [hcat]
-      simp only [parseECHClientHello, ECHClientHelloType.toByte, Option.bind_eq_bind, h1, h2, h3,
-        Option.bind_some, hpayFalse, List.isEmpty_nil, Bool.not_true, Bool.or_self,
-        Bool.false_eq_true, ↓reduceIte]
+    simp only [encodeECHClientHello, Option.ite_none_left_eq_some, Option.bind_eq_bind,
+      Option.pure_def, Option.bind_eq_some_iff, Option.some.injEq, Bool.not_eq_true] at h
+    obtain ⟨hpayFalse, csBytes, hcs, encF, hencF, payF, hpayF, rfl⟩ := h
+    have h3 := Wire.parseLenPrefixed_append hpayF []
+    simp only [List.append_nil] at h3
+    simp only [List.append_assoc, List.cons_append, List.nil_append, parseECHClientHello,
+      ECHClientHelloType.toByte, Option.bind_eq_bind, parseCipherSuite_append hcs,
+      Wire.parseLenPrefixed_append hencF, h3, Option.bind_some, hpayFalse, List.isEmpty_nil,
+      Bool.not_true, Bool.or_self, Bool.false_eq_true, ↓reduceIte]
 
 /-- Wire length of an outer `ECHClientHelloPayload`: `10 + enc.length + payload.length` bytes. -/
 theorem encodeECHClientHello_outer_length {cs : HpkeSymmetricCipherSuite} {cid : Byte}
     {enc payload bs : List Byte}
     (h : encodeECHClientHello (.outer cs cid enc payload) = some bs) :
     bs.length = 10 + enc.length + payload.length := by
-  simp only [encodeECHClientHello] at h
-  split at h
-  · cases h
-  · simp only [Option.bind_eq_bind, Option.pure_def, Option.bind_eq_some_iff,
-      Option.some.injEq] at h
-    obtain ⟨csBytes, hcs, encF, hencF, payF, hpayF, rfl⟩ := h
-    simp only [List.length_cons, List.length_append, List.length_nil,
-      encodeCipherSuite_length hcs, Wire.lenPrefixed_length hencF, Wire.lenPrefixed_length hpayF]
-    omega
+  simp only [encodeECHClientHello, Option.ite_none_left_eq_some, Option.bind_eq_bind,
+    Option.pure_def, Option.bind_eq_some_iff, Option.some.injEq] at h
+  obtain ⟨_, csBytes, hcs, encF, hencF, payF, hpayF, rfl⟩ := h
+  simp only [List.length_cons, List.length_append, List.length_nil,
+    encodeCipherSuite_length hcs, Wire.lenPrefixed_length hencF, Wire.lenPrefixed_length hpayF]
+  omega
 
 /-- RFC 8446 Section 4.1.2 `ClientHello` body (without the 4-byte `Handshake` header), used in
 both `EncodedClientHelloInner` (RFC 9849 §5.1) and `ClientHelloOuterAAD` (RFC 9849 §5.2). -/
@@ -730,55 +689,32 @@ bounds on `cipherSuites` and `extensions`. -/
 theorem parseClientHelloBodyPrefix_append {ch : TLSClientHelloBody} {bs : List Byte}
     (h : encodeClientHelloBody ch = some bs) (trailing : List Byte) :
     parseClientHelloBodyPrefix (bs ++ trailing) = some (ch, trailing) := by
-  simp only [encodeClientHelloBody] at h
-  split at h
-  · cases h
-  · next hok =>
-    simp only [Bool.or_eq_true, bne_iff_ne, decide_eq_true_eq, not_or, not_not,
-      Bool.not_eq_true] at hok
-    obtain ⟨⟨⟨⟨hver, hrnd⟩, hsidLe⟩, hcsNe⟩, hcmNe⟩ := hok
-    simp only [Option.bind_eq_bind, Option.pure_def, Option.bind_eq_some_iff,
-      Option.some.injEq] at h
-    obtain ⟨sid, hsid, cs, hcs, cm, hcm, extsRaw, hextsRaw, extsF, hextsF, rfl⟩ := h
-    have hparseExts := parseListAux_encodeListWith encodeTLSExtension parseTLSExtension
-      (fun _ _ _ hx => parseTLSExtension_append hx _)
-      (fun _ _ hx => by rw [encodeTLSExtension_length hx]; omega) hextsRaw le_rfl
-    have hlen34 : ¬ ((ch.legacyVersion ++ ch.random ++ sid ++ cs ++ cm ++ extsF ++ trailing).length
-        < 34) := by
-      simp only [List.length_append, hver, hrnd]
-      omega
-    have htake2 : (ch.legacyVersion ++ ch.random ++ sid ++ cs ++ cm ++ extsF ++ trailing).take 2 =
-        ch.legacyVersion := by
-      simpa only [List.append_assoc, ← hver] using
-        List.take_left (l₁ := ch.legacyVersion)
-          (l₂ := ch.random ++ (sid ++ (cs ++ (cm ++ (extsF ++ trailing)))))
-    have hdrop2 : (ch.legacyVersion ++ ch.random ++ sid ++ cs ++ cm ++ extsF ++ trailing).drop 2 =
-        ch.random ++ (sid ++ (cs ++ (cm ++ (extsF ++ trailing)))) := by
-      simpa only [List.append_assoc, ← hver] using
-        List.drop_left (l₁ := ch.legacyVersion)
-          (l₂ := ch.random ++ (sid ++ (cs ++ (cm ++ (extsF ++ trailing)))))
-    have htake32 : (ch.random ++ (sid ++ (cs ++ (cm ++ (extsF ++ trailing))))).take 32 =
-        ch.random := by
-      simpa only [← hrnd] using
-        List.take_left (l₁ := ch.random) (l₂ := sid ++ (cs ++ (cm ++ (extsF ++ trailing))))
-    have hdrop32 : (ch.random ++ (sid ++ (cs ++ (cm ++ (extsF ++ trailing))))).drop 32 =
-        sid ++ (cs ++ (cm ++ (extsF ++ trailing))) := by
-      simpa only [← hrnd] using
-        List.drop_left (l₁ := ch.random) (l₂ := sid ++ (cs ++ (cm ++ (extsF ++ trailing))))
-    simp only [parseClientHelloBodyPrefix, hlen34, ↓reduceIte, htake2, hdrop2, htake32, hdrop32,
-      Option.bind_eq_bind, Option.pure_def, parseOpaque1_append hsid,
-      Wire.parseLenPrefixed_append hcs, parseOpaque1_append hcm,
-      Wire.parseLenPrefixed_append hextsF, Option.bind_some, hsidLe, hcsNe, hcmNe,
-      Bool.false_eq_true, hparseExts]
+  simp only [encodeClientHelloBody, Option.ite_none_left_eq_some, Option.bind_eq_bind,
+    Option.pure_def, Option.bind_eq_some_iff, Option.some.injEq, Bool.or_eq_true, bne_iff_ne,
+    decide_eq_true_eq, not_or, not_not, Bool.not_eq_true] at h
+  obtain ⟨⟨⟨⟨⟨hver, hrnd⟩, hsidLe⟩, hcsNe⟩, hcmNe⟩, sid, hsid, cs, hcs, cm, hcm, extsRaw,
+    hextsRaw, extsF, hextsF, rfl⟩ := h
+  have hparseExts := parseListAux_encodeListWith encodeTLSExtension parseTLSExtension
+    (fun _ _ _ hx => parseTLSExtension_append hx _)
+    (fun _ _ hx => by rw [encodeTLSExtension_length hx]; omega) hextsRaw le_rfl
+  have hlen34 : ¬ ((ch.legacyVersion ++ (ch.random ++ (sid ++ (cs ++ (cm ++
+      (extsF ++ trailing)))))).length < 34) := by
+    simp only [List.length_append, hver, hrnd]
+    omega
+  simp only [parseClientHelloBodyPrefix, hlen34, ↓reduceIte, List.append_assoc,
+    List.take_left' hver, List.drop_left' hver, List.take_left' hrnd, List.drop_left' hrnd,
+    Option.bind_eq_bind, Option.pure_def, parseOpaque1_append hsid,
+    Wire.parseLenPrefixed_append hcs, parseOpaque1_append hcm,
+    Wire.parseLenPrefixed_append hextsF, Option.bind_some, hsidLe, hcsNe, hcmNe,
+    Bool.false_eq_true, hparseExts]
 
 /-- `encodeClientHelloBody` is injective on all successfully serialized `ClientHello` bodies. -/
 theorem encodeClientHelloBody_injective {ch₁ ch₂ : TLSClientHelloBody} {bs : List Byte}
     (h₁ : encodeClientHelloBody ch₁ = some bs) (h₂ : encodeClientHelloBody ch₂ = some bs) :
-    ch₁ = ch₂ := by
-  have hp₁ := parseClientHelloBodyPrefix_append h₁ []
-  have hp₂ := parseClientHelloBodyPrefix_append h₂ []
-  rw [hp₁] at hp₂
-  exact (Prod.mk.inj (Option.some.inj hp₂)).1
+    ch₁ = ch₂ :=
+  (Prod.mk.inj (Option.some.inj
+    ((parseClientHelloBodyPrefix_append h₁ []).symm.trans
+      (parseClientHelloBodyPrefix_append h₂ [])))).1
 
 /-! ### 4. RFC 9849 §6.1.3 Recommended Padding Scheme -/
 
@@ -814,10 +750,7 @@ theorem echPaddedLength_dvd_32 (maxNameLen : ℕ) (sniLen? : Option ℕ) {unpadd
     (hpos : 0 < unpaddedLen) :
     (unpaddedLen + echTotalPaddingLen maxNameLen sniLen? unpaddedLen) % 32 = 0 := by
   simp only [echTotalPaddingLen, echBlockRoundPadLen]
-  set L := unpaddedLen + echNamePaddingLen maxNameLen sniLen?
-  have hL : L ≠ 0 := by omega
-  simp only [hL, ↓reduceIte]
-  omega
+  split_ifs <;> omega
 
 /-- **SNI-length independence of RFC 9849 Section 6.1.3 padding:** two `ClientHelloInner`
 messages sharing the same non-SNI byte length `baseLen` and carrying SNIs of lengths
@@ -827,18 +760,9 @@ theorem echPaddedLength_sni_independent (maxNameLen baseLen d₁ d₂ : ℕ)
     (hd₁ : d₁ ≤ maxNameLen) (hd₂ : d₂ ≤ maxNameLen) :
     (baseLen + d₁) + echTotalPaddingLen maxNameLen (some d₁) (baseLen + d₁) =
       (baseLen + d₂) + echTotalPaddingLen maxNameLen (some d₂) (baseLen + d₂) := by
-  simp only [echTotalPaddingLen, echNamePaddingLen_some]
-  have h₁ : baseLen + d₁ + (maxNameLen - d₁) = baseLen + maxNameLen := by omega
-  have h₂ : baseLen + d₂ + (maxNameLen - d₂) = baseLen + maxNameLen := by omega
-  have h₃ : baseLen + d₁ + (maxNameLen - d₁ + echBlockRoundPadLen (baseLen + d₁ +
-      (maxNameLen - d₁))) =
-      baseLen + maxNameLen + echBlockRoundPadLen (baseLen + maxNameLen) := by
-    rw [← Nat.add_assoc, h₁]
-  have h₄ : baseLen + d₂ + (maxNameLen - d₂ + echBlockRoundPadLen (baseLen + d₂ +
-      (maxNameLen - d₂))) =
-      baseLen + maxNameLen + echBlockRoundPadLen (baseLen + maxNameLen) := by
-    rw [← Nat.add_assoc, h₂]
-  rw [h₃, h₄]
+  simp only [echTotalPaddingLen, echNamePaddingLen_some, ← Nat.add_assoc]
+  rw [show baseLen + d₁ + (maxNameLen - d₁) = baseLen + maxNameLen by omega,
+    show baseLen + d₂ + (maxNameLen - d₂) = baseLen + maxNameLen by omega]
 
 /-! ### 5. Outer-Extension Compression & Appendix A Linear-Time Decompression (RFC 9849 §5.1) -/
 
@@ -862,41 +786,24 @@ theorem echPaddedLength_sni_independent (maxNameLen baseLen d₁ d₂ : ℕ)
 theorem parseOuterExtensions_encode {types : List ℕ} {bs : List Byte}
     (h : encodeOuterExtensions types = some bs) :
     parseOuterExtensions bs = some types := by
-  simp only [encodeOuterExtensions] at h
-  split at h
-  · cases h
-  · next hok =>
-    simp only [Bool.or_eq_true, decide_eq_true_eq, not_or, Bool.not_eq_true, not_lt] at hok
-    simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-    obtain ⟨raw, hraw, hframed⟩ := h
-    have hrawLen : raw.length = 2 * types.length := by
-      clear hok hframed
-      induction types generalizing raw with
-      | nil => cases hraw; rfl
-      | cons t ts ih =>
-        simp only [encodeListWith, Option.bind_eq_bind, Option.pure_def, Option.bind_eq_some_iff,
-          Option.some.injEq] at hraw
-        obtain ⟨b, hb, rest, hrest, rfl⟩ := hraw
-        rw [List.length_append, i2osp_length hb, ih rest hrest, List.length_cons]
-        omega
-    have hparse := parseListAux_encodeListWith (i2osp 2) parseUint16
-      (fun _ _ _ hx => parseUint16_append hx _)
-      (fun _ _ hx => by rw [i2osp_length hx]; decide) hraw le_rfl
-    have hrawNonEmpty : raw.isEmpty = false := by
-      cases hrawCases : raw with
-      | nil =>
-        rw [hrawCases, List.length_nil] at hrawLen
-        cases types with
-        | nil => simp at hok
-        | cons _ _ => simp at hrawLen
-      | cons _ _ => rfl
-    have heven : ¬ (raw.length % 2 ≠ 0) := by omega
-    have hbound : ¬ (254 < raw.length) := by omega
-    have h1 := parseOpaque1_append hframed []
-    simp only [List.append_nil] at h1
-    simp only [parseOuterExtensions, Option.bind_eq_bind, h1, Option.bind_some, List.isEmpty_nil,
-      Bool.not_true, hrawNonEmpty, heven, hbound, decide_false, Bool.or_self, Bool.false_eq_true,
-      ↓reduceIte, hparse]
+  simp only [encodeOuterExtensions, Option.ite_none_left_eq_some, Option.bind_eq_bind,
+    Option.bind_eq_some_iff, Bool.or_eq_true, decide_eq_true_eq, not_or, Bool.not_eq_true,
+    not_lt] at h
+  obtain ⟨⟨htypesNe, htypesLe⟩, raw, hraw, hframed⟩ := h
+  have hrawLen : raw.length = 2 * types.length :=
+    encodeListWith_length_eq (fun _ _ => i2osp_length) hraw
+  have hparse := parseListAux_encodeListWith (i2osp 2) parseUint16
+    (fun _ _ _ hx => parseUint16_append hx _)
+    (fun _ _ hx => by rw [i2osp_length hx]; decide) hraw le_rfl
+  have hrawNonEmpty : raw.isEmpty = false := by
+    simp only [List.isEmpty_eq_false_iff, ne_eq, ← List.length_eq_zero_iff] at htypesNe ⊢
+    omega
+  have h1 := parseOpaque1_append hframed []
+  simp only [List.append_nil] at h1
+  simp only [parseOuterExtensions, Option.bind_eq_bind, h1, Option.bind_some, List.isEmpty_nil,
+    Bool.not_true, hrawNonEmpty, show ¬ (raw.length % 2 ≠ 0) by omega,
+    show ¬ (254 < raw.length) by omega, decide_false, Bool.or_self, Bool.false_eq_true,
+    ↓reduceIte, hparse]
 
 /-- Linear-time scan matching RFC 9849 Appendix A: advances through `outerExts` monotonically to
 locate each requested type in `types`, rejecting `encrypted_client_hello` (`0xfe0d`),
@@ -919,20 +826,17 @@ theorem decompressOuterExtensions_sublist :
     ∀ (outerExts : List TLSExtension) (types : List ℕ) {expanded : List TLSExtension},
       decompressOuterExtensions outerExts types = some expanded →
       expanded.Sublist outerExts
-  | outerExts, [], _, h => by
+  | _, [], _, h => by
     simp only [decompressOuterExtensions, Option.some.injEq] at h
     subst h
     exact List.nil_sublist _
-  | [], ty :: rest, _, h => by
-    simp [decompressOuterExtensions] at h
-  | ext :: tail, ty :: rest, expanded, h => by
-    simp only [decompressOuterExtensions] at h
+  | [], _ :: _, _, h => by cases h
+  | ext :: tail, ty :: rest, _, h => by
+    obtain ⟨_, h⟩ := Option.ite_none_left_eq_some.mp h
     split at h
-    · cases h
-    · split at h
-      · obtain ⟨sub, hsub, rfl⟩ := Option.map_eq_some_iff.mp h
-        exact List.Sublist.cons_cons ext (decompressOuterExtensions_sublist tail rest hsub)
-      · exact List.Sublist.cons ext (decompressOuterExtensions_sublist tail (ty :: rest) h)
+    · obtain ⟨sub, hsub, rfl⟩ := Option.map_eq_some_iff.mp h
+      exact List.Sublist.cons_cons ext (decompressOuterExtensions_sublist tail rest hsub)
+    · exact List.Sublist.cons ext (decompressOuterExtensions_sublist tail (ty :: rest) h)
 
 /-- **Anti-amplification length bound (RFC 9849 Section 10.12.4):** decompression can never emit
 more extensions than `ClientHelloOuter` contains. -/
@@ -947,27 +851,16 @@ theorem decompressOuterExtensions_length_le {outerExts : List TLSExtension} {typ
 theorem decompressOuterExtensions_rejects_ech (outerExts : List TLSExtension) :
     ∀ {types : List ℕ}, echVersion ∈ types →
       decompressOuterExtensions outerExts types = none := by
-  intro types hmem
-  induction outerExts generalizing types with
-  | nil =>
-    cases types with
-    | nil => cases hmem
-    | cons ty rest => simp [decompressOuterExtensions]
+  induction outerExts with
+  | nil => rintro (_ | ⟨_, _⟩) h <;> simp_all [decompressOuterExtensions]
   | cons ext tail ih =>
-    cases types with
-    | nil => cases hmem
-    | cons ty rest =>
-      simp only [decompressOuterExtensions]
-      split
+    rintro (_ | ⟨ty, rest⟩) h
+    · cases h
+    · simp only [decompressOuterExtensions]
+      split_ifs with hbad
       · rfl
-      · next hne =>
-        have hmemRest : echVersion ∈ rest := by
-          rcases List.mem_cons.mp hmem with rfl | hrest
-          · exact absurd (Or.inl rfl) hne
-          · exact hrest
-        split
-        · simp [ih hmemRest]
-        · exact ih hmem
+      · simp [ih ((List.mem_cons.mp h).resolve_left fun heq => hbad (Or.inl heq.symm))]
+      · exact ih h
 
 /-- Expand at most one `ech_outer_extensions` (`0xfd00`) entry inside an inner extension list using
 `decompressOuterExtensions`; rejects nested/duplicate `ech_outer_extensions` occurrences. -/
@@ -1023,12 +916,10 @@ theorem reconstructClientHelloInner_encode {outer inner : TLSClientHelloBody} {p
     (henc : encodeEncodedClientHelloInner inner padLen = some encoded) :
     reconstructClientHelloInner outer encoded = some inner := by
   obtain ⟨bodyBytes, hbody, rfl⟩ := Option.map_eq_some_iff.mp henc
-  have hparse := parseClientHelloBodyPrefix_append hbody (List.replicate padLen 0x00)
-  have hallZero : (List.replicate padLen (0x00 : Byte)).all (· == 0x00) = true := by
-    simp [List.all_replicate]
-  simp only [reconstructClientHelloInner, Option.bind_eq_bind, Option.pure_def, hparse,
-    Option.bind_some, hallZero, Bool.not_true, List.isEmpty_nil, Bool.false_eq_true, ↓reduceIte,
-    expandInnerExtensions_of_no_outerExt outer.extensions hnoComp, Option.some.injEq]
+  simp only [reconstructClientHelloInner, Option.bind_eq_bind, Option.pure_def,
+    parseClientHelloBodyPrefix_append hbody, Option.bind_some, List.all_replicate,
+    beq_self_eq_true, Bool.not_true, List.isEmpty_nil, Bool.false_eq_true, ↓reduceIte,
+    expandInnerExtensions_of_no_outerExt outer.extensions hnoComp]
   cases inner
   simpa using hsid.symm
 
@@ -1077,32 +968,28 @@ private theorem replaceOuterECHPayload_props {exts exts' : List TLSExtension}
     simp only [replaceOuterECHPayload] at h
     split at h
     · next heq =>
-      split at h
-      · cases h
-      · next hnodup =>
-        cases hp : parseECHClientHello ext.data with
-        | none => simp [hp] at h
-        | some p =>
-          cases p with
-          | inner => simp [hp] at h
-          | outer cs cid enc oldPayload =>
-            simp only [hp, Option.bind_eq_bind, Option.pure_def, Option.bind_eq_some_iff,
-              Option.some.injEq] at h
-            obtain ⟨newData, hnewData, rfl⟩ := h
-            refine ⟨cs, cid, enc, oldPayload, ext.data, newData, ?_, hp, hnewData, ?_, ?_⟩
-            · cases ext; simp_all
-            · simp [heq]
-            · intro q
-              simp only [replaceOuterECHPayload, heq, ↓reduceIte, hnodup,
-                parseECHClientHello_encode hnewData, hp]
+      simp only [Option.ite_none_left_eq_some] at h
+      obtain ⟨hnodup, h⟩ := h
+      cases hp : parseECHClientHello ext.data with
+      | none => simp [hp] at h
+      | some p =>
+        cases p with
+        | inner => simp [hp] at h
+        | outer cs cid enc oldPayload =>
+          simp only [hp, Option.bind_eq_bind, Option.pure_def, Option.bind_eq_some_iff,
+            Option.some.injEq] at h
+          obtain ⟨newData, hnewData, rfl⟩ := h
+          refine ⟨cs, cid, enc, oldPayload, ext.data, newData, ?_, hp,
+            hnewData, by simp [heq], fun q => ?_⟩
+          · cases ext
+            simp_all
+          · simp only [replaceOuterECHPayload, heq, ↓reduceIte, hnodup,
+              parseECHClientHello_encode hnewData, hp]
     · next hne =>
       obtain ⟨rest', hrest', rfl⟩ := Option.map_eq_some_iff.mp h
       obtain ⟨cs, cid, enc, oldPayload, oldData, newData, hf, hp, hn, hf', hrep⟩ := ih hrest'
-      refine ⟨cs, cid, enc, oldPayload, oldData, newData, ?_, hp, hn, ?_, ?_⟩
-      · simp [hne, hf]
-      · simp [hne, hf']
-      · intro q
-        simp [replaceOuterECHPayload, hne, hrep q]
+      exact ⟨cs, cid, enc, oldPayload, oldData, newData, by simp [hne, hf], hp, hn,
+        by simp [hne, hf'], fun q => by simp [replaceOuterECHPayload, hne, hrep q]⟩
 
 /-- **RFC 9849 Section 6.1.1 AAD invariance:** replacing the outer ECH `payload` with a ciphertext
 `ct` of the exact same byte length preserves `clientHelloOuterAAD` identically (so the client's
@@ -1193,48 +1080,28 @@ theorem echOpen_echSeal_correct {q : ℕ} {G : Type*} [AddCommGroup G] [Module (
     (hseal : echSealClientHello dhkem suite cfg chosenSuite outerTemplate inner padLen
       aeadOverhead skE = some outer) :
     echOpenClientHello dhkem suite cfg skR outer = some inner := by
-  simp only [echSealClientHello, Option.bind_eq_bind, Option.pure_def,
-    Option.bind_eq_some_iff] at hseal
-  obtain ⟨info, hinfo, encodedInner, hencInner, ⟨enc, ctx⟩, hsetup, hrest⟩ := hseal
-  split at hrest
-  · cases hrest
-  · simp only [Option.bind_eq_some_iff] at hrest
-    obtain ⟨echPlData, hechPl, aad, haad, ⟨ct, ctx'⟩, hctxSeal, hrest2⟩ := hrest
-    split at hrest2
-    · cases hrest2
-    · next hctLen =>
-      simp only [bne_iff_ne, ne_eq, not_not] at hctLen
-      simp only [Option.bind_eq_some_iff, Option.some.injEq] at hrest2
-      obtain ⟨finalExts, hrep, rfl⟩ := hrest2
-      obtain ⟨enc', ct', hsealBase, hopenBase⟩ :=
-        hpke_openBase_sealBase dhkem suite hg hAead hnN skR skE info aad encodedInner
-      have hsame : enc' = enc ∧ ct' = ct := by
-        simp only [sealBase, Option.bind_eq_bind, Option.pure_def, ← hpk, hsetup, hctxSeal,
-          Option.bind_some, Option.some.injEq, Prod.mk.injEq] at hsealBase
-        exact ⟨hsealBase.1.symm, hsealBase.2.symm⟩
-      rcases hsame with ⟨rfl, rfl⟩
-      let outerZero : TLSClientHelloBody :=
-        { outerTemplate with
-          extensions := outerTemplate.extensions ++ [⟨echVersion, echPlData⟩] }
-      have haadEq : clientHelloOuterAAD { outerTemplate with extensions := finalExts } =
-          some aad := by
-        rw [← haad]
-        refine clientHelloOuterAAD_replace_payload (outer := outerZero) hrep
-          fun e he cs' cid' enc'' p' hp' => ?_
-        rw [find_append_ech hnoEch echPlData] at he
-        cases he
-        have heq := (parseECHClientHello_encode hechPl).symm.trans hp'
-        cases heq
-        simpa only [List.length_replicate] using hctLen
-      obtain ⟨cs, cid, enc'', oldP, oldD, newD, hf0, hp0, hnewD, hfFinal, _⟩ :=
-        replaceOuterECHPayload_props hrep
-      rw [find_append_ech hnoEch echPlData] at hf0
-      cases hf0
-      have hpar := (parseECHClientHello_encode hechPl).symm.trans hp0
-      cases hpar
-      simp only [echOpenClientHello, Option.bind_eq_bind, hinfo, Option.bind_some, hfFinal,
-        parseECHClientHello_encode hnewD, haadEq, hopenBase]
-      exact reconstructClientHelloInner_encode hsid hnoComp hencInner
+  simp only [echSealClientHello, Option.bind_eq_bind, Option.pure_def, Option.bind_eq_some_iff,
+    Option.ite_none_left_eq_some, Option.some.injEq, bne_iff_ne, ne_eq, not_not] at hseal
+  obtain ⟨info, hinfo, encodedInner, hencInner, ⟨enc, ctx⟩, hsetup, _, echPlData, hechPl, aad,
+    haad, ⟨ct, ctx'⟩, hctxSeal, hctLen, finalExts, hrep, rfl⟩ := hseal
+  obtain ⟨enc', ct', hsealBase, hopenBase⟩ :=
+    hpke_openBase_sealBase dhkem suite hg hAead hnN skR skE info aad encodedInner
+  simp only [sealBase, Option.bind_eq_bind, Option.pure_def, ← hpk, hsetup, hctxSeal,
+    Option.bind_some, Option.some.injEq, Prod.mk.injEq] at hsealBase
+  obtain ⟨rfl, rfl⟩ := hsealBase
+  obtain ⟨cs, cid, enc'', oldP, oldD, newD, hf0, hp0, hnewD, hfFinal, hsame⟩ :=
+    replaceOuterECHPayload_props hrep
+  rw [find_append_ech hnoEch echPlData] at hf0
+  cases hf0
+  cases (parseECHClientHello_encode hechPl).symm.trans hp0
+  have haadEq : clientHelloOuterAAD { outerTemplate with extensions := finalExts } = some aad := by
+    rw [← haad]
+    simp only [clientHelloOuterAAD, Option.bind_eq_bind, find_append_ech hnoEch echPlData, hfFinal,
+      Option.bind_some, parseECHClientHello_encode hechPl, parseECHClientHello_encode hnewD,
+      hctLen, List.length_replicate, hsame]
+  simp only [echOpenClientHello, Option.bind_eq_bind, hinfo, Option.bind_some, hfFinal,
+    parseECHClientHello_encode hnewD, haadEq, hopenBase]
+  exact reconstructClientHelloInner_encode hsid hnoComp hencInner
 
 /-! ### 7. `accept_confirmation` and `hrr_accept_confirmation` (RFC 9849 §6.1.4, §7.2) -/
 
@@ -1254,20 +1121,14 @@ theorem hkdfLabel_injective {l₁ l₂ c₁ c₂ out : List Byte} {n₁ n₂ : �
     Option.some.injEq] at h₁ h₂
   obtain ⟨lb₁, hlb₁, fl₁, hfl₁, ctx₁, hctx₁, rfl⟩ := h₁
   obtain ⟨lb₂, hlb₂, fl₂, hfl₂, ctx₂, hctx₂, heq⟩ := h₂
-  have hu₁ := parseUint16_append hlb₁ (fl₁ ++ ctx₁)
-  have hu₂ := parseUint16_append hlb₂ (fl₂ ++ ctx₂)
-  simp only [List.append_assoc] at heq hu₁ hu₂
-  rw [heq] at hu₂
-  obtain ⟨hn, hrest⟩ := Prod.mk.inj (Option.some.inj (hu₁.symm.trans hu₂))
-  have hf₁ := parseOpaque1_append hfl₁ ctx₁
-  have hf₂ := parseOpaque1_append hfl₂ ctx₂
-  rw [hrest] at hf₁
-  obtain ⟨hl, hctxEq⟩ := Prod.mk.inj (Option.some.inj (hf₁.symm.trans hf₂))
-  have hc₁ := parseOpaque1_append hctx₁ []
-  have hc₂ := parseOpaque1_append hctx₂ []
-  rw [hctxEq] at hc₁
-  obtain ⟨hc, _⟩ := Prod.mk.inj (Option.some.inj (hc₁.symm.trans hc₂))
-  exact ⟨List.append_cancel_left hl, hc, hn⟩
+  simp only [List.append_assoc] at heq
+  have hu := (parseUint16_append hlb₁ (fl₁ ++ ctx₁)).symm.trans
+    (heq ▸ parseUint16_append hlb₂ (fl₂ ++ ctx₂))
+  obtain ⟨hn, hrest⟩ := Prod.mk.inj (Option.some.inj hu)
+  have hf := (parseOpaque1_append hfl₁ ctx₁).symm.trans (hrest ▸ parseOpaque1_append hfl₂ ctx₂)
+  obtain ⟨hl, hctxEq⟩ := Prod.mk.inj (Option.some.inj hf)
+  have hc := (parseOpaque1_append hctx₁ []).symm.trans (hctxEq ▸ parseOpaque1_append hctx₂ [])
+  exact ⟨List.append_cancel_left hl, (Prod.mk.inj (Option.some.inj hc)).1, hn⟩
 
 /-- Domain separation between RFC 9849 Section 7.2 `"ech accept confirmation"` and Section 7.2.1
 `"hrr ech accept confirmation"`. -/
@@ -1295,45 +1156,33 @@ abstract byte-level `expand` function. -/
 /-- `zeroServerRandomTail` always returns 32 bytes when it succeeds. -/
 theorem zeroServerRandomTail_length {r z : List Byte} (h : zeroServerRandomTail r = some z) :
     z.length = 32 := by
-  simp only [zeroServerRandomTail] at h
-  split at h
-  · next hr => cases h; simp [hr]
-  · cases h
+  simp only [zeroServerRandomTail, Option.ite_none_right_eq_some, Option.some.injEq] at h
+  obtain ⟨hr, rfl⟩ := h
+  simp [hr]
 
 /-- `overwriteServerRandomTail` always returns 32 bytes when it succeeds. -/
 theorem overwriteServerRandomTail_length {r conf out : List Byte}
     (h : overwriteServerRandomTail r conf = some out) : out.length = 32 := by
-  simp only [overwriteServerRandomTail] at h
-  split at h
-  · next hrc => cases h; simp [hrc.1, hrc.2]
-  · cases h
+  simp only [overwriteServerRandomTail, Option.ite_none_right_eq_some, Option.some.injEq] at h
+  obtain ⟨⟨hr, hconf⟩, rfl⟩ := h
+  simp [hr, hconf]
 
 /-- Zeroing the tail of `overwriteServerRandomTail r conf` recovers `zeroServerRandomTail r`
 identically (the core idempotence enabling client verification in RFC 9849 §6.1.4). -/
 theorem zeroServerRandomTail_overwrite {r conf out : List Byte}
     (h : overwriteServerRandomTail r conf = some out) :
     zeroServerRandomTail out = zeroServerRandomTail r := by
-  simp only [overwriteServerRandomTail] at h
-  split at h
-  · next hrc =>
-    cases h
-    have hlen : (r.take 24 ++ conf).length = 32 := by simp [hrc.1, hrc.2]
-    have htake : (r.take 24 ++ conf).take 24 = r.take 24 := by
-      rw [List.take_append_of_le_length (by simp [hrc.1]), List.take_take, Nat.min_self]
-    simp [zeroServerRandomTail, hrc.1, hlen, htake]
-  · cases h
+  simp only [overwriteServerRandomTail, Option.ite_none_right_eq_some, Option.some.injEq] at h
+  obtain ⟨⟨hr, hconf⟩, rfl⟩ := h
+  simp [zeroServerRandomTail, hr, hconf]
 
 /-- Extracting the last 8 bytes of `overwriteServerRandomTail r conf` recovers `conf`. -/
 theorem drop_overwriteServerRandomTail {r conf out : List Byte}
     (h : overwriteServerRandomTail r conf = some out) :
     out.drop 24 = conf := by
-  simp only [overwriteServerRandomTail] at h
-  split at h
-  · next hrc =>
-    cases h
-    have ht : (r.take 24).length = 24 := by simp [hrc.1]
-    simpa only [ht] using List.drop_left (l₁ := r.take 24) (l₂ := conf)
-  · cases h
+  simp only [overwriteServerRandomTail, Option.ite_none_right_eq_some, Option.some.injEq] at h
+  obtain ⟨⟨hr, _⟩, rfl⟩ := h
+  simp [hr]
 
 /-- **RFC 9849 Section 7.2 `accept_confirmation` derivation:**
 `HKDF-Expand-Label(HKDF-Extract(0, ClientHelloInner.random), "ech accept confirmation",`

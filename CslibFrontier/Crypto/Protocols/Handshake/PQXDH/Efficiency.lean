@@ -18,6 +18,7 @@ public import CslibFrontier.Crypto.Protocols.Handshake.PQXDH.Security
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.CloseTo.UniformNat
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Strict-PPT Efficiency Certificates for Signal PQXDH Reductions
@@ -176,53 +177,13 @@ framing `dh1`, `dh2`, `dh3`, followed by unframed `dh4` (`encOption ctx.encG`). 
 abbrev PQXDHEncCtx.encPQPRFQuery :=
   encProd ctx.encG (encProd ctx.encG (encProd ctx.encG (encOption ctx.encG)))
 
-private theorem computable_pqxdhSmulBase :
-    ComputableInPolyTime (fun x : ZMod q => x • S.g) ctx.encExp ctx.encG := by
-  have := ctx.hSmul2
-  realize_ppt
-
 /-- **Strict-PPT certificate for `sampleOptScalar`**. -/
 theorem isPPTOn_sampleOptScalar (useOPK : Bool) :
     IsPPTOn encUnit (encOption ctx.encExp) (fun _ => sampleOptScalar sampleExp useOPK) := by
-  have := ctx.hSampleExp
+  cases ctx
   cases useOPK <;>
-    · unfold sampleOptScalar
-      simp only [Bool.false_eq_true, ↓reduceIte]
-      realize_ppt
-
-private theorem computable_optionMapSmulX :
-    ComputableInPolyTime (fun p : Option (ZMod q) × G => p.1.map (· • p.2))
-      (encProd (encOption ctx.encExp) ctx.encG) (encOption ctx.encG) := by
-  have := ctx.hSmul2
-  have heq : (fun p : Option (ZMod q) × G => p.1.map (· • p.2)) =
-      fun p => match p.1 with | none => none | some o => some (o • p.2) := by
-    funext ⟨o, X⟩
-    cases o <;> rfl
-  rw [heq]
-  realize_ppt
-
-private theorem computable_optionMapSmulBase :
-    ComputableInPolyTime (fun o : Option (ZMod q) => o.map (· • S.g))
-      (encOption ctx.encExp) (encOption ctx.encG) := by
-  have := computable_pqxdhSmulBase ctx
-  have heq : (fun o : Option (ZMod q) => o.map (· • S.g)) =
-      fun o => match o with | none => none | some x => some (x • S.g) := by
-    funext o
-    cases o <;> rfl
-  rw [heq]
-  realize_ppt
-
-private theorem computable_optionMapMulSmulBase :
-    ComputableInPolyTime (fun p : ZMod q × Option (ZMod q) => p.2.map fun o => (p.1 * o) • S.g)
-      (encProd ctx.encExp (encOption ctx.encExp)) (encOption ctx.encG) := by
-  have := ctx.hMulExp
-  have := computable_pqxdhSmulBase ctx
-  have heq : (fun p : ZMod q × Option (ZMod q) => p.2.map fun o => (p.1 * o) • S.g) =
-      fun p => match p.2 with | none => none | some o => some ((p.1 * o) • S.g) := by
-    funext ⟨e, o⟩
-    cases o <;> rfl
-  rw [heq]
-  realize_ppt
+    simp only [sampleOptScalar, Bool.false_eq_true, ↓reduceIte] <;>
+    realize_ppt
 
 /-- **Strict-PPT certificate for `pqxdhClassicalToDDH`**. -/
 theorem isPPTOn_pqxdhClassicalToDDH (useOPK : Bool)
@@ -230,15 +191,9 @@ theorem isPPTOn_pqxdhClassicalToDDH (useOPK : Bool)
     (hA : IsPPTOn ctx.encClassicalView encBool A) :
     IsPPTOn (encDDHTriple ctx.encG) encBool
       (fun (X, Y, Z) => S.pqxdhClassicalToDDH sampleExp useOPK A X Y Z) := by
-  have := ctx.hSampleExp
   have := isPPTOn_sampleOptScalar ctx useOPK
-  have := ctx.hKEMKeyGen
-  have := ctx.hKEMEncaps
-  have := ctx.hSmul2
-  have := computable_optionMapSmulX ctx
-  have := ctx.hHKDFCombine
-  unfold pqxdhClassicalToDDH
-  realize_ppt
+  cases ctx
+  realize_ppt [pqxdhClassicalToDDH]
 
 /-- **Strict oracle-PPT certificate for `pqxdhClassicalToDualPRF`** via
 `Cslib.OracleCodec.toWord`. -/
@@ -253,32 +208,11 @@ theorem isOraclePPTOn_pqxdhClassicalToDualPRF (useOPK : Bool)
     IsOraclePPTOn encUnit encBool (fun _ =>
       c.toWord (fun _ => maxReply) (fun _ => decK)
         (S.pqxdhClassicalToDualPRF sampleExp useOPK A)) := by
-  have := ctx.hSampleExp
   have := isPPTOn_sampleOptScalar ctx useOPK
-  have := ctx.hKEMKeyGen
-  have := ctx.hKEMEncaps
-  have := computable_pqxdhSmulBase ctx
-  have := ctx.hSmul2
-  have := computable_optionMapSmulX ctx
   have := IsOraclePPTOn.queryWord_const c hEncQ hDecK maxReply
-  have heq : (fun _ : Unit => c.toWord (fun _ => maxReply) (fun _ => decK)
-        (S.pqxdhClassicalToDualPRF sampleExp useOPK A)) = (fun _ => do
-      let ekA ← ProbOracleComp.sample sampleExp
-      let spkB ← ProbOracleComp.sample sampleExp
-      let ikA ← ProbOracleComp.sample sampleExp
-      let ikB ← ProbOracleComp.sample sampleExp
-      let opkB ← ProbOracleComp.sample (sampleOptScalar sampleExp useOPK)
-      let (pkPQ, skPQ) ← ProbOracleComp.sample S.pqKem.keyGen
-      let (pqct, ssPQ) ← ProbOracleComp.sample (S.pqKem.encaps pkPQ)
-      let X := ekA • S.g
-      let Y := spkB • S.g
-      let key ← c.queryWord (fun _ => maxReply) (fun _ => decK)
-        (ikA • Y, ikB • X, opkB.map (· • X), ssPQ)
-      ProbOracleComp.sample (A ⟨ikA, ikB, opkB, pkPQ, skPQ, X, Y, pqct, key⟩)) := by
-    funext _
-    simp only [pqxdhClassicalToDualPRF, OracleCodec.toWord_bind, OracleCodec.toWord_sample,
-      OracleCodec.toWord_query]
-  rw [heq]
+  cases ctx
+  simp only [pqxdhClassicalToDualPRF, OracleCodec.toWord_bind, OracleCodec.toWord_sample,
+    OracleCodec.toWord_query]
   realize_ppt
 
 /-- **Strict-PPT certificate for `pqxdhPQToKEMCPA`**. -/
@@ -286,14 +220,9 @@ theorem isPPTOn_pqxdhPQToKEMCPA (useOPK : Bool)
     (A : PQXDHPQAdversary q PK_PQ CT_PQ K)
     (hA : IsPPTOn ctx.encPQView encBool A) :
     IsPPTOn ctx.encKEMChallenge encBool (S.pqxdhPQToKEMCPA sampleExp useOPK A) := by
-  have := ctx.hSampleExp
   have := isPPTOn_sampleOptScalar ctx useOPK
-  have := ctx.hMulExp
-  have := computable_pqxdhSmulBase ctx
-  have := computable_optionMapMulSmulBase ctx
-  have := ctx.hHKDFCombine
-  unfold pqxdhPQToKEMCPA
-  realize_ppt
+  cases ctx
+  realize_ppt [pqxdhPQToKEMCPA]
 
 /-- **Strict oracle-PPT certificate for `pqxdhPQToDualPRF`** via `Cslib.OracleCodec.toWord`. -/
 theorem isOraclePPTOn_pqxdhPQToDualPRF (useOPK : Bool)
@@ -307,33 +236,11 @@ theorem isOraclePPTOn_pqxdhPQToDualPRF (useOPK : Bool)
     IsOraclePPTOn encUnit encBool (fun _ =>
       c.toWord (fun _ => maxReply) (fun _ => decK)
         (S.pqxdhPQToDualPRF sampleExp useOPK A)) := by
-  have := ctx.hKEMKeyGen
-  have := ctx.hKEMEncaps
-  have := ctx.hSampleExp
   have := isPPTOn_sampleOptScalar ctx useOPK
-  have := ctx.hMulExp
-  have := computable_pqxdhSmulBase ctx
-  have := computable_optionMapMulSmulBase ctx
   have := IsOraclePPTOn.queryWord_const c hEncQ hDecK maxReply
-  have heq : (fun _ : Unit => c.toWord (fun _ => maxReply) (fun _ => decK)
-        (S.pqxdhPQToDualPRF sampleExp useOPK A)) = (fun _ => do
-      let (pkPQ, _) ← ProbOracleComp.sample S.pqKem.keyGen
-      let (pqct, _) ← ProbOracleComp.sample (S.pqKem.encaps pkPQ)
-      let ikA ← ProbOracleComp.sample sampleExp
-      let ekA ← ProbOracleComp.sample sampleExp
-      let ikB ← ProbOracleComp.sample sampleExp
-      let spkB ← ProbOracleComp.sample sampleExp
-      let opkB ← ProbOracleComp.sample (sampleOptScalar sampleExp useOPK)
-      let dh1 := (ikA * spkB) • S.g
-      let dh2 := (ekA * ikB) • S.g
-      let dh3 := (ekA * spkB) • S.g
-      let dh4 := opkB.map fun o => (ekA * o) • S.g
-      let key ← c.queryWord (fun _ => maxReply) (fun _ => decK) (dh1, dh2, dh3, dh4)
-      ProbOracleComp.sample (A ⟨ikA, ekA, ikB, spkB, opkB, pkPQ, pqct, key⟩)) := by
-    funext _
-    simp only [pqxdhPQToDualPRF, OracleCodec.toWord_bind, OracleCodec.toWord_sample,
-      OracleCodec.toWord_query]
-  rw [heq]
+  cases ctx
+  simp only [pqxdhPQToDualPRF, OracleCodec.toWord_bind, OracleCodec.toWord_sample,
+    OracleCodec.toWord_query]
   realize_ppt
 
 /-- **Strict-PPT certificate for `pqxdhLiftToClassical`**. -/
@@ -341,20 +248,16 @@ theorem isPPTOn_pqxdhLiftToClassical
     (A : PQXDHHybridAdversary G PK_PQ CT_PQ K)
     (hA : IsPPTOn ctx.encHybridView encBool A) :
     IsPPTOn ctx.encClassicalView encBool (S.pqxdhLiftToClassical A) := by
-  have := computable_pqxdhSmulBase ctx
-  have := computable_optionMapSmulBase ctx
-  unfold pqxdhLiftToClassical
-  realize_ppt
+  cases ctx
+  realize_ppt [pqxdhLiftToClassical]
 
 /-- **Strict-PPT certificate for `pqxdhLiftToPQ`**. -/
 theorem isPPTOn_pqxdhLiftToPQ
     (A : PQXDHHybridAdversary G PK_PQ CT_PQ K)
     (hA : IsPPTOn ctx.encHybridView encBool A) :
     IsPPTOn ctx.encPQView encBool (S.pqxdhLiftToPQ A) := by
-  have := computable_pqxdhSmulBase ctx
-  have := computable_optionMapSmulBase ctx
-  unfold pqxdhLiftToPQ
-  realize_ppt
+  cases ctx
+  realize_ppt [pqxdhLiftToPQ]
 
 /-- **Strict oracle-PPT certificate for `pqxdhBundleAuthToEUFCMA`** via
 `Cslib.OracleCodec.toWord`. -/
@@ -373,35 +276,10 @@ theorem isOraclePPTOn_pqxdhBundleAuthToEUFCMA [DecidableEq G]
     IsOraclePPTOn ctx.encPKSig (encProd ctx.encMsgSig ctx.encSig) (fun pkSig =>
       c.toWord (fun _ => maxReply) (fun _ => decSig)
         (S.pqxdhBundleAuthToEUFCMA sampleExp A pkSig)) := by
-  have := ctx.hSampleExp
-  have := computable_pqxdhSmulBase ctx
-  have := ctx.hKEMKeyGen
-  have := ctx.hEncodeSPK
-  have := ctx.hEncodePQPK
   have := IsOraclePPTOn.queryWord_const c hEncQ hDecSig maxReply
-  have heq : (fun pkSig : PK_Sig => c.toWord (fun _ => maxReply) (fun _ => decSig)
-        (S.pqxdhBundleAuthToEUFCMA sampleExp A pkSig)) = (fun pkSig => do
-      let spkB ← ProbOracleComp.sample sampleExp
-      let spkBPub := spkB • S.g
-      let (pqpkB, _) ← ProbOracleComp.sample S.pqKem.keyGen
-      let sigSPK ← c.queryWord (fun _ => maxReply) (fun _ => decSig) (S.encodeSPKMsg spkBPub)
-      let sigPQPK ← c.queryWord (fun _ => maxReply) (fun _ => decSig) (S.encodePQPKMsg pqpkB)
-      let (spk', sigSPK', pqpk', sigPQPK') ←
-        ProbOracleComp.sample (A pkSig spkBPub sigSPK pqpkB sigPQPK)
-      if spk' ≠ spkBPub then
-        return (S.encodeSPKMsg spk', sigSPK')
-      else
-        return (S.encodePQPKMsg pqpk', sigPQPK')) := by
-    funext pkSig
-    simp only [pqxdhBundleAuthToEUFCMA, OracleCodec.toWord_bind, OracleCodec.toWord_sample,
-      OracleCodec.toWord_query]
-    refine congrArg (Bind.bind _) (funext fun _ =>
-      congrArg (Bind.bind _) (funext fun _ =>
-        congrArg (Bind.bind _) (funext fun _ =>
-          congrArg (Bind.bind _) (funext fun _ =>
-            congrArg (Bind.bind _) (funext fun _ => ?_)))))
-    split_ifs <;> rfl
-  rw [heq]
+  cases ctx
+  simp only [pqxdhBundleAuthToEUFCMA, OracleCodec.toWord_bind, OracleCodec.toWord_sample,
+    OracleCodec.toWord_query, OracleCodec.toWord_pure, apply_ite (c.toWord _ _)]
   realize_ppt
 
 /-- **Strict-PPT certificate for the defensive MITM counterexample phase 1
@@ -409,9 +287,8 @@ theorem isOraclePPTOn_pqxdhBundleAuthToEUFCMA [DecidableEq G]
 theorem isPPTOn_pqxdhUnverifiedMITMPhase1 (spkM : ZMod q) :
     IsPPTOn encUnit (encProd ctx.encG (encProd ctx.encPKPQ ctx.encSKPQ))
       (fun _ => S.pqxdhUnverifiedMITMPhase1 spkM) := by
-  have := ctx.hKEMKeyGen
-  unfold pqxdhUnverifiedMITMPhase1
-  realize_ppt
+  cases ctx
+  realize_ppt [pqxdhUnverifiedMITMPhase1]
 
 /-- **Strict-PPT certificate for the defensive MITM counterexample phase 2
 (`pqxdhUnverifiedMITMPhase2`)**. -/
@@ -420,11 +297,8 @@ theorem isPPTOn_pqxdhUnverifiedMITMPhase2 [DecidableEq K] (spkM : ZMod q) :
         (encProd ctx.encCTPQ (encProd ctx.encExp ctx.encK))))) encBool
       (fun (skM, ikA, ekA, pqct, ikB, k) =>
         S.pqxdhUnverifiedMITMPhase2 spkM skM ikA ekA pqct ikB k) := by
-  have := ctx.hKEMDecaps
-  have := ctx.hSmul2
-  have := ctx.hHKDFCombine
-  unfold pqxdhUnverifiedMITMPhase2
-  realize_ppt
+  cases ctx
+  realize_ppt [pqxdhUnverifiedMITMPhase2]
 
 end Certs
 
@@ -485,31 +359,22 @@ private noncomputable def pqxdhZMod7Scheme :
 
 private theorem pqxdhZMod7_kem_correct : pqxdhZMod7Scheme.pqKem.Correct := by
   intro ⟨pk, sk⟩ hK ⟨ct, k⟩ hE
-  simp only [pqxdhZMod7Scheme, ProbComp.eval_pure,
-    PMF.support_pure, Set.mem_singleton_iff, Prod.mk.injEq] at hK
-  obtain ⟨rfl, rfl⟩ := hK
-  simp only [pqxdhZMod7Scheme, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
-    PMF.support_bind, PMF.support_pure, Set.mem_iUnion, Set.mem_singleton_iff,
-    Prod.mk.injEq] at hE
-  obtain ⟨b, -, rfl, rfl⟩ := hE
+  supp_cases hK [pqxdhZMod7Scheme]
+  supp_cases hE [pqxdhZMod7Scheme]
   simp [pqxdhZMod7Scheme]
 
 private theorem pqxdhZMod7_sig_correct : pqxdhZMod7Scheme.sig.Correct := by
   intro ⟨pk, sk⟩ _ m σ hS
-  simp only [pqxdhZMod7Scheme, ProbComp.eval_pure, PMF.support_pure,
-    Set.mem_singleton_iff] at hS
-  subst hS
+  supp_cases hS [pqxdhZMod7Scheme]
   simp [pqxdhZMod7Scheme]
 
-private theorem pqxdhZMod7_aead_correct : pqxdhZMod7Scheme.aead.Correct := by
-  intro k m ad n
-  simp [pqxdhZMod7Scheme]
+private theorem pqxdhZMod7_aead_correct : pqxdhZMod7Scheme.aead.Correct :=
+  fun _ _ _ _ => by simp [pqxdhZMod7Scheme]
 
 private theorem pqxdhZMod7_aead_adCheck :
     ∀ k m ad₁ ad₂ n, ad₁ ≠ ad₂ →
-      pqxdhZMod7Scheme.aead.decrypt k (pqxdhZMod7Scheme.aead.encrypt k m ad₁ n) ad₂ n = none := by
-  intro k m ⟨a1, b1⟩ ⟨a2, b2⟩ n hne
-  simp [pqxdhZMod7Scheme, hne]
+      pqxdhZMod7Scheme.aead.decrypt k (pqxdhZMod7Scheme.aead.encrypt k m ad₁ n) ad₂ n = none :=
+  fun _ _ _ _ _ hne => by simp [pqxdhZMod7Scheme, hne]
 
 private def pqxdhZMod7Ctx (w : ℕ) :
     PQXDHEncCtx pqxdhZMod7Scheme (pqxdhZMod7SampleExp w) where
@@ -623,13 +488,7 @@ private example (w : ℕ) :
     fun _ _ h => Bool.noConfusion (Prod.mk.inj h).1
   have hSPKInj : Function.Injective pqxdhZMod7Scheme.encodeSPKMsg :=
     fun _ _ h => (Prod.mk.inj h).2
-  have hPQInj : Function.Injective pqxdhZMod7Scheme.encodePQPKMsg := by
-    intro a b h
-    cases a <;> cases b
-    · rfl
-    · exact absurd (Prod.mk.inj h).2 (by decide)
-    · exact absurd (Prod.mk.inj h).2 (by decide)
-    · rfl
+  have hPQInj : Function.Injective pqxdhZMod7Scheme.encodePQPKMsg := by decide
   refine ⟨
     isPPTOn_pqxdhClassicalToDDH (pqxdhZMod7Ctx w) true _
       (isPPTOn_pqxdhLiftToClassical (pqxdhZMod7Ctx w) _ hTrivH),

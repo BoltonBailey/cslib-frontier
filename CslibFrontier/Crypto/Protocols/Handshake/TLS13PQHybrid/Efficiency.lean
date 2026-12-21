@@ -194,35 +194,23 @@ abbrev SelfieEncCtx.encP1 := encSelfiePhase1Out ctx.encId ctx.encR ctx.encSt₁
 /-- `SelfieMACState` encoding shorthand for `ctx`. -/
 abbrev SelfieEncCtx.encMS := encSelfieMACState ctx.encR ctx.encSt₁
 
-private theorem computable_selfieTranscriptHashTrue :
-    ComputableInPolyTime (fun (cId, sId, ch, sh) => S.transcriptHash true cId sId ch sh)
-      (encProd ctx.encId (encProd ctx.encId (encProd ctx.encCH (encPSKServerHello ctx.encR))))
-      ctx.encD := by
-  have := ctx.hHash
-  have := ctx.hEncodeBound
-  unfold PSKHandshakeScheme.transcriptHash
-  realize_ppt
-
 /-- **Strict-PPT certificate for `selfieReflectionMitm` phase 1**. -/
 theorem isPPTOn_selfieReflectionMitm_phase1 (selfId : Id) :
     IsPPTOn ctx.encCH (encSelfiePhase1Out ctx.encId ctx.encR encUnit)
       ((selfieReflectionMitm (R := R) (K := K) selfId).phase1) := by
-  unfold selfieReflectionMitm
-  realize_ppt
+  realize_ppt [selfieReflectionMitm]
 
 /-- **Strict-PPT certificate for `selfieReflectionMitm` phase 2**. -/
 theorem isPPTOn_selfieReflectionMitm_phase2 (selfId : Id) :
     IsPPTOn (encProd encUnit ctx.encFl) ctx.encFl
       (fun (st, fl) => (selfieReflectionMitm (R := R) (K := K) selfId).phase2 st fl) := by
-  unfold selfieReflectionMitm
-  realize_ppt
+  realize_ppt [selfieReflectionMitm]
 
 /-- **Strict-PPT certificate for `selfieKeyEqDistinguisher`**. -/
 theorem isPPTOn_selfieKeyEqDistinguisher [DecidableEq K] :
     IsPPTOn (encProd ctx.encK ctx.encK) encBool
       (fun (kS, kC) => selfieKeyEqDistinguisher kS kC) := by
-  unfold selfieKeyEqDistinguisher
-  realize_ppt
+  realize_ppt [selfieKeyEqDistinguisher]
 
 /-- **Strict-PPT certificate for `selfieToCRHF`**. -/
 theorem isPPTOn_selfieToCRHF
@@ -231,14 +219,7 @@ theorem isPPTOn_selfieToCRHF
     (hP2 : IsPPTOn (encProd ctx.encSt₁ ctx.encFl) ctx.encFl (fun (st₁, fl) => M.phase2 st₁ fl)) :
     IsPPTOn encUnit (encProd encByteList encByteList)
       (fun _ => S.selfieToCRHF selfId intendedPeer M) := by
-  have := ctx.hUnifK
-  have := ctx.hUnifR
-  have := ctx.hDeriveFinKey
-  have := ctx.hMac
-  have := ctx.hHash
-  have := ctx.hEncodeBound
-  unfold PSKHandshakeScheme.selfieToCRHF
-  realize_ppt
+  realize_ppt [PSKHandshakeScheme.selfieToCRHF]
 
 /-- **Strict-PPT certificate for `selfieToFkKDF`**. -/
 theorem isPPTOn_selfieToFkKDF [DecidableEq K] [DecidableEq D]
@@ -246,21 +227,14 @@ theorem isPPTOn_selfieToFkKDF [DecidableEq K] [DecidableEq D]
     (hP1 : IsPPTOn ctx.encCH ctx.encP1 M.phase1)
     (hP2 : IsPPTOn (encProd ctx.encSt₁ ctx.encFl) ctx.encFl (fun (st₁, fl) => M.phase2 st₁ fl)) :
     IsPPTOn ctx.encK encBool (S.selfieToFkKDF selfId intendedPeer M) := by
-  have := ctx.hUnifR
-  have := ctx.hMac
-  have := computable_selfieTranscriptHashTrue ctx
-  unfold PSKHandshakeScheme.selfieToFkKDF
-  realize_ppt
+  realize_ppt [PSKHandshakeScheme.selfieToFkKDF, PSKHandshakeScheme.transcriptHash]
 
 /-- **Strict-PPT certificate for `selfieToMACChoose`**. -/
 theorem isPPTOn_selfieToMACChoose
     (selfId : Id) (M : SelfieMitm Id R K St₁)
     (hP1 : IsPPTOn ctx.encCH ctx.encP1 M.phase1) :
     IsPPTOn encUnit (encProd ctx.encD ctx.encMS) (fun _ => S.selfieToMACChoose selfId M) := by
-  have := ctx.hUnifR
-  have := computable_selfieTranscriptHashTrue ctx
-  unfold PSKHandshakeScheme.selfieToMACChoose
-  realize_ppt
+  realize_ppt [PSKHandshakeScheme.selfieToMACChoose, PSKHandshakeScheme.transcriptHash]
 
 /-- **Strict-PPT certificate for `selfieToMACGuess`**. -/
 theorem isPPTOn_selfieToMACGuess
@@ -268,9 +242,7 @@ theorem isPPTOn_selfieToMACGuess
     (hP2 : IsPPTOn (encProd ctx.encSt₁ ctx.encFl) ctx.encFl (fun (st₁, fl) => M.phase2 st₁ fl)) :
     IsPPTOn (encProd ctx.encMS ctx.encK) (encProd ctx.encD ctx.encK)
       (fun (st, fin) => S.selfieToMACGuess selfId intendedPeer M st fin) := by
-  have := computable_selfieTranscriptHashTrue ctx
-  unfold PSKHandshakeScheme.selfieToMACGuess
-  realize_ppt
+  realize_ppt [PSKHandshakeScheme.selfieToMACGuess, PSKHandshakeScheme.transcriptHash]
 
 end SelfieCerts
 
@@ -367,25 +339,11 @@ section HybridCerts
 
 variable {PQPK PQSK PQCT PQSS G R Aux K D PK SK Sig St₁ St₂ : Type}
 
-private structure HybridStageArgs (PQPK PQCT G R K PK SK : Type) where
-  pk : PK
-  sk : SK
-  rC : R
-  rS : R
-  pqPK : PQPK
-  pqCT : PQCT
-  shareC : G
-  shareS : G
-  fk : K
-  dHS : K
-
-private enc_structure encHybridStageArgs
-    (encPQPK : PQPK ↪ List Bool) (encPQCT : PQCT ↪ List Bool)
-    (encG : G ↪ List Bool) (encR : R ↪ List Bool)
-    (encK : K ↪ List Bool) (encPK : PK ↪ List Bool) (encSK : SK ↪ List Bool) :
-    HybridStageArgs PQPK PQCT G R K PK SK where
-  pk : encPK, sk : encSK, rC : encR, rS : encR, pqPK : encPQPK, pqCT : encPQCT,
-  shareC : encG, shareS : encG, fk : encK, dHS : encK
+private enc_structure encTLS13KeySchedule (encK : K ↪ List Bool) : TLS13KeySchedule K where
+  earlySecret : encK, derivedEarly : encK, handshakeSecret : encK,
+  clientHandshakeTrafficSecret : encK, serverHandshakeTrafficSecret : encK,
+  serverFinishedKey : encK, derivedHandshake : encK, masterSecret : encK,
+  clientAppTrafficSecret : encK, serverAppTrafficSecret : encK
 
 variable {q : ℕ} [NeZero q] [AddCommGroup G] [Module (ZMod q) G]
   [Fintype R] [Nonempty R] [Fintype K] [Nonempty K]
@@ -413,69 +371,28 @@ abbrev TLS13HybridEncCtx.encFSPhase3In :=
   encProd ctx.encSt₂ (encProd ctx.encSK (encOption (encProd ctx.encK ctx.encK)))
 
 private abbrev encHStage :=
-  encHybridStageArgs ctx.encPQPK ctx.encPQCT ctx.encG ctx.encR ctx.encK ctx.encPK ctx.encSK
-
-private theorem computable_hybridSmul :
-    ComputableInPolyTime (fun x : ZMod q => x • S.g) ctx.encExp ctx.encG := by
-  have := ctx.hSmul2
-  realize_ppt
+  encProd ctx.encPK (encProd ctx.encSK (encProd ctx.encR (encProd ctx.encR
+    (encProd ctx.encPQPK (encProd ctx.encPQCT (encProd ctx.encG
+      (encProd ctx.encG (encProd ctx.encK ctx.encK))))))))
 
 /-- **Strict-PPT certificate for `hybridFSCont`**. -/
 theorem isPPTOn_hybridFSCont [DecidableEq K]
     (A : TLS13HybridScheme.HybridFSAdversary PQPK PQCT G R Aux Sig K PK SK St₁ St₂)
     (hP3 : IsPPTOn ctx.encFSPhase3In encBool (fun (st₂, sk, out) => A.phase3 st₂ sk out)) :
     IsPPTOn ctx.encMI encBool (S.hybridFSCont A) := by
-  have := ctx.hExtractZero
-  have := ctx.hExpand
-  have := ctx.hFinHash
-  have := ctx.hApHash
-  have := ctx.hMac
-  unfold TLS13HybridScheme.hybridFSCont
-  realize_ppt
+  realize_ppt [TLS13HybridScheme.hybridFSCont]
 
 /-- **Strict-PPT certificate for `hybridFSIdealCont`**. -/
 theorem isPPTOn_hybridFSIdealCont [DecidableEq K]
     (A : TLS13HybridScheme.HybridFSAdversary PQPK PQCT G R Aux Sig K PK SK St₁ St₂)
     (hP3 : IsPPTOn ctx.encFSPhase3In encBool (fun (st₂, sk, out) => A.phase3 st₂ sk out)) :
     IsPPTOn ctx.encMI encBool (S.hybridFSIdealCont A) := by
-  have := ctx.hUnifK
-  have := ctx.hFinHash
-  have := ctx.hMac
-  unfold TLS13HybridScheme.hybridFSIdealCont
-  realize_ppt
+  realize_ppt [TLS13HybridScheme.hybridFSIdealCont]
 
 /-- **Strict-PPT certificate for `hybridBindCont`**. -/
 theorem isPPTOn_hybridBindCont [DecidableEq K] [DecidableEq D] :
     IsPPTOn ctx.encMI encBool S.hybridBindCont := by
-  have := ctx.hFinHash
-  have := ctx.hMac
-  unfold TLS13HybridScheme.hybridBindCont
-  realize_ppt
-
-private def hybridRunMatchedInputArgs
-    [DecidableEq PQPK] [DecidableEq PQCT] [DecidableEq G] [DecidableEq R] [DecidableEq Aux]
-    (S : TLS13HybridScheme PQPK PQSK PQCT PQSS G q R Aux K D PK SK Sig)
-    (M : TLS13HybridScheme.HybridMitm PQPK PQCT G R Aux Sig K PK St₁ St₂)
-    (a : HybridStageArgs PQPK PQCT G R K PK SK) :
-    ProbComp (Option (TLS13HybridScheme.HybridMatchedInput PQPK PQCT G R Aux Sig K SK St₂)) :=
-  S.hybridRunMatchedInput M a.pk a.sk a.rC a.rS a.pqPK a.pqCT a.shareC a.shareS a.fk a.dHS
-
-private def hybridMkMatchedOpt
-    [DecidableEq PQPK] [DecidableEq PQCT] [DecidableEq G] [DecidableEq R] [DecidableEq Aux]
-    (S : TLS13HybridScheme PQPK PQSK PQCT PQSS G q R Aux K D PK SK Sig)
-    (x : HybridStageArgs PQPK PQCT G R K PK SK ×
-      HybridCVTranscript PQPK PQCT G R Aux ×
-      HybridFullTranscript PQPK PQCT G R Aux Sig K ×
-      HybridServerFlight PQCT G R Aux Sig K × St₂) :
-    Option (TLS13HybridScheme.HybridMatchedInput PQPK PQCT G R Aux Sig K SK St₂) :=
-  let (a, tCV_S, tFull_S, flightC, st₂) := x
-  let tCV_C : HybridCVTranscript PQPK PQCT G R Aux :=
-    ⟨⟨a.rC, a.pqPK, a.shareC⟩, flightC.sh, flightC.ee, flightC.cert⟩
-  if tCV_C ≠ tCV_S then none
-  else
-    let tFin_C : HybridFinTranscript PQPK PQCT G R Aux Sig := ⟨tCV_C, flightC.certVerify⟩
-    some ⟨st₂, a.sk, tFull_S, ⟨tFin_C, flightC.finished⟩,
-      S.sigVerify a.pk (S.cvSignMsg tCV_C) flightC.certVerify, a.fk, a.dHS⟩
+  realize_ppt [TLS13HybridScheme.hybridBindCont]
 
 private theorem isPPTOn_hybridRunMatchedInput
     [DecidableEq PQPK] [DecidableEq PQCT] [DecidableEq G] [DecidableEq R] [DecidableEq Aux]
@@ -484,45 +401,56 @@ private theorem isPPTOn_hybridRunMatchedInput
       (fun (pk, ch) => M.phase1 pk ch))
     (hP2 : IsPPTOn (encProd ctx.encSt₁ ctx.encFl) (encProd ctx.encFl ctx.encSt₂)
       (fun (st₁, fl) => M.phase2 st₁ fl)) :
-    IsPPTOn (encHStage ctx) (encOption ctx.encMI) (hybridRunMatchedInputArgs S M) := by
-  have := ctx.hCVSignMsg
-  have := ctx.hFinHash
-  have := ctx.hMac
-  have := ctx.hSigSign
-  have := ctx.hSigVerify
-  have hMkOpt : ComputableInPolyTime (hybridMkMatchedOpt S)
-      (encProd (encHStage ctx)
-        (encProd (encHybridCVTranscript ctx.encPQPK ctx.encPQCT ctx.encG ctx.encR ctx.encAux)
-          (encProd (encHybridFullTranscript ctx.encPQPK ctx.encPQCT ctx.encG ctx.encR ctx.encAux
-            ctx.encSig ctx.encK)
-            (encProd ctx.encFl ctx.encSt₂))))
-      (encOption ctx.encMI) := by
-    unfold hybridMkMatchedOpt
+    IsPPTOn (encHStage ctx) (encOption ctx.encMI)
+      (fun (pk, sk, rC, rS, pqPK, pqCT, X, Y, fk, dHS) =>
+        S.hybridRunMatchedInput M pk sk rC rS pqPK pqCT X Y fk dHS) := by
+  let mk (p : (PK × SK × K × K) × (HybridClientHello PQPK G R ×
+      HybridCVTranscript PQPK PQCT G R Aux × HybridFullTranscript PQPK PQCT G R Aux Sig K) ×
+      (HybridServerFlight PQCT G R Aux Sig K × St₂)) :
+      ProbComp (Option (TLS13HybridScheme.HybridMatchedInput PQPK PQCT G R Aux Sig K SK St₂)) :=
+    let tCV_C : HybridCVTranscript PQPK PQCT G R Aux :=
+      ⟨p.2.1.1, p.2.2.1.sh, p.2.2.1.ee, p.2.2.1.cert⟩
+    if tCV_C ≠ p.2.1.2.1 then return none
+    else return some ⟨p.2.2.2, p.1.2.1, p.2.1.2.2,
+      ⟨⟨tCV_C, p.2.2.1.certVerify⟩, p.2.2.1.finished⟩,
+      S.sigVerify p.1.1 (S.cvSignMsg tCV_C) p.2.2.1.certVerify, p.1.2.2.1, p.1.2.2.2⟩
+  have hMk : IsPPTOn
+      (encProd (encProd ctx.encPK (encProd ctx.encSK (encProd ctx.encK ctx.encK)))
+        (encProd (encProd ctx.encCH
+            (encProd (encHybridCVTranscript ctx.encPQPK ctx.encPQCT ctx.encG ctx.encR ctx.encAux)
+              (encHybridFullTranscript ctx.encPQPK ctx.encPQCT ctx.encG ctx.encR ctx.encAux
+                ctx.encSig ctx.encK)))
+          (encProd ctx.encFl ctx.encSt₂)))
+      (encOption ctx.encMI) (fun p => mk p) := by
+    dsimp only [mk]
     realize_ppt
-  have heq : hybridRunMatchedInputArgs S M = (fun a => do
-      let ch : HybridClientHello PQPK G R := ⟨a.rC, a.pqPK, a.shareC⟩
-      let (ch', st₁) ← M.phase1 a.pk ch
-      if ch' ≠ ch then pure none
-      else
-        let sh : HybridServerHello PQCT G R := ⟨a.rS, a.pqCT, a.shareS⟩
-        let tCV_S : HybridCVTranscript PQPK PQCT G R Aux := ⟨ch, sh, S.serverEE, S.serverCert⟩
-        let sig ← S.sigSign a.sk (S.cvSignMsg tCV_S)
-        let tFin_S : HybridFinTranscript PQPK PQCT G R Aux Sig := ⟨tCV_S, sig⟩
-        let fin := S.mac a.fk (S.finHash tFin_S)
-        let tFull_S : HybridFullTranscript PQPK PQCT G R Aux Sig K := ⟨tFin_S, fin⟩
-        let (flightC, st₂) ← M.phase2 st₁ ⟨sh, S.serverEE, S.serverCert, sig, fin⟩
-        pure (hybridMkMatchedOpt S (a, tCV_S, tFull_S, flightC, st₂))) := by
-    funext a
-    simp only [hybridRunMatchedInputArgs, TLS13HybridScheme.hybridRunMatchedInput,
-      hybridMkMatchedOpt]
-    refine congrArg (Bind.bind _) (funext fun p₁ => ?_)
-    split_ifs
-    · rfl
-    · refine congrArg (Bind.bind _) (funext fun sig =>
-        congrArg (Bind.bind _) (funext fun p₂ => ?_))
-      split_ifs <;> rfl
-  rw [heq]
-  realize_ppt
+  have hCore : IsPPTOn
+      (encProd (encProd ctx.encPK (encProd ctx.encSK (encProd ctx.encK ctx.encK)))
+        (encProd ctx.encCH (encHybridServerHello ctx.encPQCT ctx.encG ctx.encR)))
+      (encOption ctx.encMI)
+      (fun p => M.phase1 p.1.1 p.2.1 >>= fun p₁ =>
+        if p₁.1 ≠ p.2.1 then return none
+        else
+          let tCV_S : HybridCVTranscript PQPK PQCT G R Aux :=
+            ⟨p.2.1, p.2.2, S.serverEE, S.serverCert⟩
+          S.sigSign p.1.2.1 (S.cvSignMsg tCV_S) >>= fun sig =>
+            let fin := S.mac p.1.2.2.1 (S.finHash ⟨tCV_S, sig⟩)
+            M.phase2 p₁.2 ⟨p.2.2, S.serverEE, S.serverCert, sig, fin⟩ >>= fun p₂ =>
+              mk (p.1, (p.2.1, tCV_S, ⟨⟨tCV_S, sig⟩, fin⟩), p₂)) := by
+    refine IsPPTOn.bind_with (by realize_ppt)
+      (IsPPTOn.ite (by realize_ppt) (by realize_ppt)
+        (IsPPTOn.bind_with (by realize_ppt) (IsPPTOn.bind_with (by realize_ppt) ?_)))
+    exact hMk.preprocess (by realize_ppt)
+  refine (hCore.preprocess
+    (prepare := fun (pk, sk, rC, rS, pqPK, pqCT, X, Y, fk, dHS) =>
+      ((pk, sk, fk, dHS), (⟨rC, pqPK, X⟩, ⟨rS, pqCT, Y⟩)))
+    (by realize_ppt)).congr fun ⟨_, _, _, _, _, _, _, _, _, _⟩ => ?_
+  simp only [TLS13HybridScheme.hybridRunMatchedInput, ProbComp.eval_bind]
+  refine congrArg _ (funext fun ⟨ch', st₁⟩ => ?_)
+  split_ifs
+  · rfl
+  · simp only [ProbComp.eval_bind]
+    exact congrArg _ (funext fun sig => congrArg _ (funext fun ⟨_, _⟩ => rfl))
 
 private theorem isPPTOn_hybridRunMatchedStage_env
     [DecidableEq PQPK] [DecidableEq PQCT] [DecidableEq G] [DecidableEq R] [DecidableEq Aux]
@@ -535,17 +463,10 @@ private theorem isPPTOn_hybridRunMatchedStage_env
     (cont : Env → TLS13HybridScheme.HybridMatchedInput PQPK PQCT G R Aux Sig K SK St₂ → Experiment)
     (hCont : IsPPTOn (encProd encEnv ctx.encMI) encBool (fun (e, inp) => cont e inp)) :
     IsPPTOn (encProd encEnv (encHStage ctx)) encBool
-      (fun (e, a) => S.hybridRunMatchedStage M (cont e)
-        a.pk a.sk a.rC a.rS a.pqPK a.pqCT a.shareC a.shareS a.fk a.dHS) := by
+      (fun (e, pk, sk, rC, rS, pqPK, pqCT, X, Y, fk, dHS) =>
+        S.hybridRunMatchedStage M (cont e) pk sk rC rS pqPK pqCT X Y fk dHS) := by
   have := isPPTOn_hybridRunMatchedInput ctx M hP1 hP2
-  have heq : (fun (e, a) => S.hybridRunMatchedStage M (cont e)
-        a.pk a.sk a.rC a.rS a.pqPK a.pqCT a.shareC a.shareS a.fk a.dHS) =
-      (fun (e, a) => do
-        match ← hybridRunMatchedInputArgs S M a with
-        | none => return false
-        | some inp => cont e inp) := rfl
-  rw [heq]
-  realize_ppt
+  realize_ppt [TLS13HybridScheme.hybridRunMatchedStage]
 
 private theorem isPPTOn_hybridRunMatchedStage
     [DecidableEq PQPK] [DecidableEq PQCT] [DecidableEq G] [DecidableEq R] [DecidableEq Aux]
@@ -557,31 +478,10 @@ private theorem isPPTOn_hybridRunMatchedStage
     (cont : TLS13HybridScheme.HybridMatchedInput PQPK PQCT G R Aux Sig K SK St₂ → Experiment)
     (hCont : IsPPTOn ctx.encMI encBool cont) :
     IsPPTOn (encHStage ctx) encBool
-      (fun a => S.hybridRunMatchedStage M cont
-        a.pk a.sk a.rC a.rS a.pqPK a.pqCT a.shareC a.shareS a.fk a.dHS) := by
-  have hEnv := isPPTOn_hybridRunMatchedStage_env ctx encUnit M hP1 hP2 (fun _ => cont)
-    (by realize_ppt)
+      (fun (pk, sk, rC, rS, pqPK, pqCT, X, Y, fk, dHS) =>
+        S.hybridRunMatchedStage M cont pk sk rC rS pqPK pqCT X Y fk dHS) := by
+  have := isPPTOn_hybridRunMatchedStage_env ctx encUnit M hP1 hP2 (fun _ => cont) (by realize_ppt)
   realize_ppt
-
-private def hybridRunMatchedStageArgs
-    [DecidableEq PQPK] [DecidableEq PQCT] [DecidableEq G] [DecidableEq R] [DecidableEq Aux]
-    (S : TLS13HybridScheme PQPK PQSK PQCT PQSS G q R Aux K D PK SK Sig)
-    (M : TLS13HybridScheme.HybridMitm PQPK PQCT G R Aux Sig K PK St₁ St₂)
-    (cont : TLS13HybridScheme.HybridMatchedInput PQPK PQCT G R Aux Sig K SK St₂ → Experiment)
-    (a : HybridStageArgs PQPK PQCT G R K PK SK) : Experiment :=
-  S.hybridRunMatchedStage M cont a.pk a.sk a.rC a.rS a.pqPK a.pqCT a.shareC a.shareS a.fk a.dHS
-
-private theorem isPPTOn_hybridRunMatchedStageArgs
-    [DecidableEq PQPK] [DecidableEq PQCT] [DecidableEq G] [DecidableEq R] [DecidableEq Aux]
-    (M : TLS13HybridScheme.HybridMitm PQPK PQCT G R Aux Sig K PK St₁ St₂)
-    (hP1 : IsPPTOn (encProd ctx.encPK ctx.encCH) (encProd ctx.encCH ctx.encSt₁)
-      (fun (pk, ch) => M.phase1 pk ch))
-    (hP2 : IsPPTOn (encProd ctx.encSt₁ ctx.encFl) (encProd ctx.encFl ctx.encSt₂)
-      (fun (st₁, fl) => M.phase2 st₁ fl))
-    (cont : TLS13HybridScheme.HybridMatchedInput PQPK PQCT G R Aux Sig K SK St₂ → Experiment)
-    (hCont : IsPPTOn ctx.encMI encBool cont) :
-    IsPPTOn (encHStage ctx) encBool (hybridRunMatchedStageArgs S M cont) :=
-  isPPTOn_hybridRunMatchedStage ctx M hP1 hP2 cont hCont
 
 /-- **Strict-PPT certificate for `hybridToPQKEM`**. -/
 theorem isPPTOn_hybridToPQKEM
@@ -594,33 +494,8 @@ theorem isPPTOn_hybridToPQKEM
     (cont : TLS13HybridScheme.HybridMatchedInput PQPK PQCT G R Aux Sig K SK St₂ → Experiment)
     (hCont : IsPPTOn ctx.encMI encBool cont) :
     IsPPTOn ctx.encPQChal encBool (S.hybridToPQKEM sampleExp M cont) := by
-  have := ctx.hSigKeyGen
-  have := ctx.hSampleExp
-  have := ctx.hUnifR
-  have := ctx.hMulExp
-  have := computable_hybridSmul ctx
-  have := ctx.hExtractHybrid
-  have := ctx.hHsHash
-  have := ctx.hExpand
-  have hStage := isPPTOn_hybridRunMatchedStage ctx M hP1 hP2 cont hCont
-  have heq : S.hybridToPQKEM sampleExp M cont = (fun chal => do
-      let (pk, sk) ← S.sigKeyGen
-      let x ← sampleExp
-      let y ← sampleExp
-      let rC ← $ᵗ R
-      let rS ← $ᵗ R
-      let X := x • S.g
-      let Y := y • S.g
-      let hs := S.extractHybrid S.derivedEarly chal.key ((x * y) • S.g)
-      let thHs := S.hsHash ⟨rC, chal.pk, X⟩ ⟨rS, chal.ct, Y⟩
-      let sHTS := S.expand hs .sHsTraffic thHs
-      let a : HybridStageArgs PQPK PQCT G R K PK SK :=
-        ⟨pk, sk, rC, rS, chal.pk, chal.ct, X, Y, S.expand sHTS .finished S.emptyHash,
-          S.expand hs .derived S.emptyHash⟩
-      S.hybridRunMatchedStage M cont
-        a.pk a.sk a.rC a.rS a.pqPK a.pqCT a.shareC a.shareS a.fk a.dHS) := rfl
-  rw [heq]
-  realize_ppt
+  have := isPPTOn_hybridRunMatchedStage ctx M hP1 hP2 cont hCont
+  realize_ppt [TLS13HybridScheme.hybridToPQKEM]
 
 /-- **Strict oracle-PPT certificate for `hybridToDualPRFLeft`** via `Cslib.OracleCodec.toWord`. -/
 theorem isOraclePPTOn_hybridToDualPRFLeft
@@ -638,39 +513,10 @@ theorem isOraclePPTOn_hybridToDualPRFLeft
     (decK : List Bool → K) (hDecK : ComputableInPolyTime decK encBits ctx.encK) (maxReply : ℕ) :
     IsOraclePPTOn encUnit encBool (fun _ =>
       c.toWord (fun _ => maxReply) (fun _ => decK) (S.hybridToDualPRFLeft sampleExp M cont)) := by
-  have := ctx.hSigKeyGen
-  have := ctx.hPQKeyGen
-  have := ctx.hPQEncaps
-  have := ctx.hSampleExp
-  have := ctx.hUnifR
-  have := ctx.hMulExp
-  have := computable_hybridSmul ctx
-  have := ctx.hHsHash
-  have := ctx.hExpand
   have := IsOraclePPTOn.queryWord_const c hEncQ hDecK maxReply
-  have hStage := isPPTOn_hybridRunMatchedStageArgs ctx M hP1 hP2 cont hCont
-  have heq : (fun _ : Unit => c.toWord (fun _ => maxReply) (fun _ => decK)
-        (S.hybridToDualPRFLeft sampleExp M cont)) = (fun _ => do
-      let (pk, sk) ← ProbOracleComp.sample S.sigKeyGen
-      let pqKeys ← ProbOracleComp.sample S.pqKEM.keyGen
-      let enc ← ProbOracleComp.sample (S.pqKEM.encaps pqKeys.1)
-      let x ← ProbOracleComp.sample sampleExp
-      let y ← ProbOracleComp.sample sampleExp
-      let rC ← ProbOracleComp.sample ($ᵗ R)
-      let rS ← ProbOracleComp.sample ($ᵗ R)
-      let X := x • S.g
-      let Y := y • S.g
-      let hs ← c.queryWord (fun _ => maxReply) (fun _ => decK) ((x * y) • S.g)
-      let thHs := S.hsHash ⟨rC, pqKeys.1, X⟩ ⟨rS, enc.1, Y⟩
-      let sHTS := S.expand hs .sHsTraffic thHs
-      let a : HybridStageArgs PQPK PQCT G R K PK SK :=
-        ⟨pk, sk, rC, rS, pqKeys.1, enc.1, X, Y, S.expand sHTS .finished S.emptyHash,
-          S.expand hs .derived S.emptyHash⟩
-      ProbOracleComp.sample (hybridRunMatchedStageArgs S M cont a)) := by
-    funext _
-    simp only [TLS13HybridScheme.hybridToDualPRFLeft, hybridRunMatchedStageArgs,
-      OracleCodec.toWord_bind, OracleCodec.toWord_sample, OracleCodec.toWord_query]
-  rw [heq]
+  have := isPPTOn_hybridRunMatchedStage ctx M hP1 hP2 cont hCont
+  simp only [TLS13HybridScheme.hybridToDualPRFLeft, OracleCodec.toWord_bind,
+    OracleCodec.toWord_sample, OracleCodec.toWord_query]
   realize_ppt
 
 /-- **Strict-PPT certificate for `hybridToDDH`**. -/
@@ -685,30 +531,8 @@ theorem isPPTOn_hybridToDDH
     (hCont : IsPPTOn ctx.encMI encBool cont) :
     IsPPTOn (encDDHTriple ctx.encG) encBool
       (fun (X, Y, Z) => S.hybridToDDH M cont X Y Z) := by
-  have := ctx.hSigKeyGen
-  have := ctx.hPQKeyGen
-  have := ctx.hPQEncaps
-  have := ctx.hUnifR
-  have := ctx.hExtractHybrid
-  have := ctx.hHsHash
-  have := ctx.hExpand
-  have hStage := isPPTOn_hybridRunMatchedStage ctx M hP1 hP2 cont hCont
-  have heq : (fun (X, Y, Z) => S.hybridToDDH M cont X Y Z) = (fun (X, Y, Z) => do
-      let (pk, sk) ← S.sigKeyGen
-      let pqKeys ← S.pqKEM.keyGen
-      let rC ← $ᵗ R
-      let rS ← $ᵗ R
-      let enc ← S.pqKEM.encaps pqKeys.1
-      let hs := S.extractHybrid S.derivedEarly enc.2 Z
-      let thHs := S.hsHash ⟨rC, pqKeys.1, X⟩ ⟨rS, enc.1, Y⟩
-      let sHTS := S.expand hs .sHsTraffic thHs
-      let a : HybridStageArgs PQPK PQCT G R K PK SK :=
-        ⟨pk, sk, rC, rS, pqKeys.1, enc.1, X, Y, S.expand sHTS .finished S.emptyHash,
-          S.expand hs .derived S.emptyHash⟩
-      S.hybridRunMatchedStage M cont
-        a.pk a.sk a.rC a.rS a.pqPK a.pqCT a.shareC a.shareS a.fk a.dHS) := rfl
-  rw [heq]
-  realize_ppt
+  have := isPPTOn_hybridRunMatchedStage ctx M hP1 hP2 cont hCont
+  realize_ppt [TLS13HybridScheme.hybridToDDH]
 
 /-- **Strict oracle-PPT certificate for `hybridToDualPRFRight`** via `Cslib.OracleCodec.toWord`. -/
 theorem isOraclePPTOn_hybridToDualPRFRight
@@ -726,38 +550,10 @@ theorem isOraclePPTOn_hybridToDualPRFRight
     (decK : List Bool → K) (hDecK : ComputableInPolyTime decK encBits ctx.encK) (maxReply : ℕ) :
     IsOraclePPTOn encUnit encBool (fun _ =>
       c.toWord (fun _ => maxReply) (fun _ => decK) (S.hybridToDualPRFRight sampleExp M cont)) := by
-  have := ctx.hSigKeyGen
-  have := ctx.hPQKeyGen
-  have := ctx.hPQEncaps
-  have := ctx.hSampleExp
-  have := ctx.hUnifR
-  have := computable_hybridSmul ctx
-  have := ctx.hHsHash
-  have := ctx.hExpand
   have := IsOraclePPTOn.queryWord_const c hEncQ hDecK maxReply
-  have hStage := isPPTOn_hybridRunMatchedStageArgs ctx M hP1 hP2 cont hCont
-  have heq : (fun _ : Unit => c.toWord (fun _ => maxReply) (fun _ => decK)
-        (S.hybridToDualPRFRight sampleExp M cont)) = (fun _ => do
-      let (pk, sk) ← ProbOracleComp.sample S.sigKeyGen
-      let pqKeys ← ProbOracleComp.sample S.pqKEM.keyGen
-      let enc ← ProbOracleComp.sample (S.pqKEM.encaps pqKeys.1)
-      let x ← ProbOracleComp.sample sampleExp
-      let y ← ProbOracleComp.sample sampleExp
-      let rC ← ProbOracleComp.sample ($ᵗ R)
-      let rS ← ProbOracleComp.sample ($ᵗ R)
-      let X := x • S.g
-      let Y := y • S.g
-      let hs ← c.queryWord (fun _ => maxReply) (fun _ => decK) enc.2
-      let thHs := S.hsHash ⟨rC, pqKeys.1, X⟩ ⟨rS, enc.1, Y⟩
-      let sHTS := S.expand hs .sHsTraffic thHs
-      let a : HybridStageArgs PQPK PQCT G R K PK SK :=
-        ⟨pk, sk, rC, rS, pqKeys.1, enc.1, X, Y, S.expand sHTS .finished S.emptyHash,
-          S.expand hs .derived S.emptyHash⟩
-      ProbOracleComp.sample (hybridRunMatchedStageArgs S M cont a)) := by
-    funext _
-    simp only [TLS13HybridScheme.hybridToDualPRFRight, hybridRunMatchedStageArgs,
-      OracleCodec.toWord_bind, OracleCodec.toWord_sample, OracleCodec.toWord_query]
-  rw [heq]
+  have := isPPTOn_hybridRunMatchedStage ctx M hP1 hP2 cont hCont
+  simp only [TLS13HybridScheme.hybridToDualPRFRight, OracleCodec.toWord_bind,
+    OracleCodec.toWord_sample, OracleCodec.toWord_query]
   realize_ppt
 
 /-- **Strict oracle-PPT certificate for `hybridToHsExpandPRF`** via `Cslib.OracleCodec.toWord`. -/
@@ -777,37 +573,10 @@ theorem isOraclePPTOn_hybridToHsExpandPRF
     (decK : List Bool → K) (hDecK : ComputableInPolyTime decK encBits ctx.encK) (maxReply : ℕ) :
     IsOraclePPTOn encUnit encBool (fun _ =>
       c.toWord (fun _ => maxReply) (fun _ => decK) (S.hybridToHsExpandPRF sampleExp M cont)) := by
-  have := ctx.hSigKeyGen
-  have := ctx.hPQKeyGen
-  have := ctx.hPQEncaps
-  have := ctx.hSampleExp
-  have := ctx.hUnifR
-  have := computable_hybridSmul ctx
-  have := ctx.hHsHash
-  have := ctx.hExpand
   have := IsOraclePPTOn.queryWord_const c hEncQ hDecK maxReply
-  have hStage := isPPTOn_hybridRunMatchedStageArgs ctx M hP1 hP2 cont hCont
-  have heq : (fun _ : Unit => c.toWord (fun _ => maxReply) (fun _ => decK)
-        (S.hybridToHsExpandPRF sampleExp M cont)) = (fun _ => do
-      let (pk, sk) ← ProbOracleComp.sample S.sigKeyGen
-      let pqKeys ← ProbOracleComp.sample S.pqKEM.keyGen
-      let enc ← ProbOracleComp.sample (S.pqKEM.encaps pqKeys.1)
-      let x ← ProbOracleComp.sample sampleExp
-      let y ← ProbOracleComp.sample sampleExp
-      let rC ← ProbOracleComp.sample ($ᵗ R)
-      let rS ← ProbOracleComp.sample ($ᵗ R)
-      let X := x • S.g
-      let Y := y • S.g
-      let thHs := S.hsHash ⟨rC, pqKeys.1, X⟩ ⟨rS, enc.1, Y⟩
-      let sHTS ← c.queryWord (fun _ => maxReply) (fun _ => decK) (.sHsTraffic, thHs)
-      let dHS ← c.queryWord (fun _ => maxReply) (fun _ => decK) (.derived, S.emptyHash)
-      let a : HybridStageArgs PQPK PQCT G R K PK SK :=
-        ⟨pk, sk, rC, rS, pqKeys.1, enc.1, X, Y, S.expand sHTS .finished S.emptyHash, dHS⟩
-      ProbOracleComp.sample (hybridRunMatchedStageArgs S M cont a)) := by
-    funext _
-    simp only [TLS13HybridScheme.hybridToHsExpandPRF, hybridRunMatchedStageArgs,
-      OracleCodec.toWord_bind, OracleCodec.toWord_sample, OracleCodec.toWord_query]
-  rw [heq]
+  have := isPPTOn_hybridRunMatchedStage ctx M hP1 hP2 cont hCont
+  simp only [TLS13HybridScheme.hybridToHsExpandPRF, OracleCodec.toWord_bind,
+    OracleCodec.toWord_sample, OracleCodec.toWord_query]
   realize_ppt
 
 /-- **Strict-PPT certificate for `hybridFSToMsExtractKDF`**. -/
@@ -821,46 +590,17 @@ theorem isPPTOn_hybridFSToMsExtractKDF
       (fun (st₁, fl) => A.phase2 st₁ fl))
     (hP3 : IsPPTOn ctx.encFSPhase3In encBool (fun (st₂, sk, out) => A.phase3 st₂ sk out)) :
     IsPPTOn ctx.encK encBool (S.hybridFSToMsExtractKDF sampleExp A) := by
-  have := ctx.hSigKeyGen
-  have := ctx.hPQKeyGen
-  have := ctx.hPQEncaps
-  have := ctx.hSampleExp
-  have := ctx.hUnifR
-  have := ctx.hUnifK
-  have := computable_hybridSmul ctx
-  have := ctx.hExpand
-  have := ctx.hFinHash
-  have := ctx.hApHash
-  have := ctx.hMac
-  let cont : K → TLS13HybridScheme.HybridMatchedInput PQPK PQCT G R Aux Sig K SK St₂ → Experiment :=
-    fun ms inp =>
+  have := isPPTOn_hybridRunMatchedStage_env ctx ctx.encK A.toHybridMitm hP1 hP2
+    (fun ms inp =>
       if inp.sigValid && decide (inp.clientTranscript.finished =
           S.mac inp.finishedKey (S.finHash inp.clientTranscript.fin)) then
         let thAp := S.apHash inp.clientTranscript
         A.phase3 inp.state inp.sk
           (some (S.expand ms .cApTraffic thAp, S.expand ms .sApTraffic thAp))
       else
-        A.phase3 inp.state inp.sk none
-  have hCont : IsPPTOn (encProd ctx.encK ctx.encMI) encBool (fun (ms, inp) => cont ms inp) := by
-    dsimp only [cont]
-    realize_ppt
-  have hStage := isPPTOn_hybridRunMatchedStage_env ctx ctx.encK A.toHybridMitm hP1 hP2 cont hCont
-  have heq : S.hybridFSToMsExtractKDF sampleExp A = (fun ms => do
-      let (pk, sk) ← S.sigKeyGen
-      let pqKeys ← S.pqKEM.keyGen
-      let enc ← S.pqKEM.encaps pqKeys.1
-      let x ← sampleExp
-      let y ← sampleExp
-      let rC ← $ᵗ R
-      let rS ← $ᵗ R
-      let sHTS ← $ᵗ K
-      let a : HybridStageArgs PQPK PQCT G R K PK SK :=
-        ⟨pk, sk, rC, rS, pqKeys.1, enc.1, x • S.g, y • S.g,
-          S.expand sHTS .finished S.emptyHash, S.earlySecret⟩
-      S.hybridRunMatchedStage A.toHybridMitm (cont ms)
-        a.pk a.sk a.rC a.rS a.pqPK a.pqCT a.shareC a.shareS a.fk a.dHS) := rfl
-  rw [heq]
-  realize_ppt
+        A.phase3 inp.state inp.sk none)
+    (by realize_ppt)
+  realize_ppt [TLS13HybridScheme.hybridFSToMsExtractKDF]
 
 /-- **Strict oracle-PPT certificate for `hybridFSToApExpandPRF`** via `Cslib.OracleCodec.toWord`. -/
 theorem isOraclePPTOn_hybridFSToApExpandPRF
@@ -879,61 +619,19 @@ theorem isOraclePPTOn_hybridFSToApExpandPRF
     (decK : List Bool → K) (hDecK : ComputableInPolyTime decK encBits ctx.encK) (maxReply : ℕ) :
     IsOraclePPTOn encUnit encBool (fun _ =>
       c.toWord (fun _ => maxReply) (fun _ => decK) (S.hybridFSToApExpandPRF sampleExp A)) := by
-  have := ctx.hSigKeyGen
-  have := ctx.hPQKeyGen
-  have := ctx.hPQEncaps
-  have := ctx.hSampleExp
-  have := ctx.hUnifR
-  have := ctx.hUnifK
-  have := computable_hybridSmul ctx
-  have := ctx.hExpand
-  have := ctx.hFinHash
-  have := ctx.hApHash
-  have := ctx.hMac
   have := IsOraclePPTOn.queryWord_const c hEncQ hDecK maxReply
   have := isPPTOn_hybridRunMatchedInput ctx A.toHybridMitm hP1 hP2
-  have heq : (fun _ : Unit => c.toWord (fun _ => maxReply) (fun _ => decK)
-        (S.hybridFSToApExpandPRF sampleExp A)) = (fun _ => do
-      let (pk, sk) ← ProbOracleComp.sample S.sigKeyGen
-      let pqKeys ← ProbOracleComp.sample S.pqKEM.keyGen
-      let enc ← ProbOracleComp.sample (S.pqKEM.encaps pqKeys.1)
-      let x ← ProbOracleComp.sample sampleExp
-      let y ← ProbOracleComp.sample sampleExp
-      let rC ← ProbOracleComp.sample ($ᵗ R)
-      let rS ← ProbOracleComp.sample ($ᵗ R)
-      let sHTS ← ProbOracleComp.sample ($ᵗ K)
-      let a : HybridStageArgs PQPK PQCT G R K PK SK :=
-        ⟨pk, sk, rC, rS, pqKeys.1, enc.1, x • S.g, y • S.g,
-          S.expand sHTS .finished S.emptyHash, S.earlySecret⟩
-      match ← ProbOracleComp.sample (hybridRunMatchedInputArgs S A.toHybridMitm a) with
-      | none => return false
-      | some inp =>
-        if inp.sigValid && decide (inp.clientTranscript.finished =
-            S.mac inp.finishedKey (S.finHash inp.clientTranscript.fin)) then
-          let thAp := S.apHash inp.clientTranscript
-          let kc ← c.queryWord (fun _ => maxReply) (fun _ => decK) (.cApTraffic, thAp)
-          let ks ← c.queryWord (fun _ => maxReply) (fun _ => decK) (.sApTraffic, thAp)
-          ProbOracleComp.sample (A.phase3 inp.state inp.sk (some (kc, ks)))
-        else
-          ProbOracleComp.sample (A.phase3 inp.state inp.sk none)) := by
-    funext _
-    simp only [TLS13HybridScheme.hybridFSToApExpandPRF, OracleCodec.toWord_bind,
-      OracleCodec.toWord_sample]
-    refine congrArg (Bind.bind _) (funext fun _ =>
-      congrArg (Bind.bind _) (funext fun _ =>
-        congrArg (Bind.bind _) (funext fun _ =>
-          congrArg (Bind.bind _) (funext fun _ =>
-            congrArg (Bind.bind _) (funext fun _ =>
-              congrArg (Bind.bind _) (funext fun _ =>
-                congrArg (Bind.bind _) (funext fun _ =>
-                  congrArg (Bind.bind _) (funext fun _ =>
-                    congrArg (Bind.bind _) (funext fun inp => ?_)))))))))
-    cases inp with
-    | none => rfl
-    | some inp =>
-      simp only [apply_ite (c.toWord _ _), OracleCodec.toWord_bind, OracleCodec.toWord_query,
-        OracleCodec.toWord_sample]
-  rw [heq]
+  have hOpt {α : Type} (o : Option α)
+      (a : ProbOracleComp (fun _ : TLS13Label × D => K) Bool)
+      (f : α → ProbOracleComp (fun _ : TLS13Label × D => K) Bool) :
+      c.toWord (fun _ => maxReply) (fun _ => decK) (o.elim a f) =
+        o.elim (c.toWord (fun _ => maxReply) (fun _ => decK) a)
+          (fun x => c.toWord (fun _ => maxReply) (fun _ => decK) (f x)) := by
+    cases o <;> rfl
+  unfold TLS13HybridScheme.hybridFSToApExpandPRF
+  option_match_to_elim
+  simp only [OracleCodec.toWord_bind, OracleCodec.toWord_sample, OracleCodec.toWord_pure,
+    OracleCodec.toWord_query, hOpt, apply_ite (c.toWord (fun _ => maxReply) (fun _ => decK))]
   realize_ppt
 
 /-- **Strict oracle-PPT certificate for `hybridToSigForger`** via `Cslib.OracleCodec.toWord`. -/
@@ -950,85 +648,21 @@ theorem isOraclePPTOn_hybridToSigForger
     (hDecSig : ComputableInPolyTime decSig encBits ctx.encSig) (maxReply : ℕ) :
     IsOraclePPTOn ctx.encPK (encProd encByteList ctx.encSig) (fun pk =>
       c.toWord (fun _ => maxReply) (fun _ => decSig) (S.hybridToSigForger sampleExp M pk)) := by
-  have := ctx.hPQKeyGen
-  have := ctx.hPQEncaps
-  have := ctx.hSampleExp
-  have := ctx.hUnifR
-  have := computable_hybridSmul ctx
-  have := ctx.hSmul2
-  have := ctx.hExtractHybrid
-  have := ctx.hHsHash
-  have := ctx.hExpand
-  have := ctx.hCVSignMsg
-  have := ctx.hFinHash
-  have := ctx.hMac
   have := IsOraclePPTOn.queryWord_const c hEncQ hDecSig maxReply
-  have heq : (fun pk : PK =>
-        c.toWord (fun _ => maxReply) (fun _ => decSig) (S.hybridToSigForger sampleExp M pk)) =
-      (fun pk => do
-        let pqKeys ← ProbOracleComp.sample S.pqKEM.keyGen
-        let x ← ProbOracleComp.sample sampleExp
-        let y ← ProbOracleComp.sample sampleExp
-        let rC ← ProbOracleComp.sample ($ᵗ R)
-        let rS ← ProbOracleComp.sample ($ᵗ R)
-        let ch := S.clientInit rC pqKeys.1 x
-        let (ch', st₁) ← ProbOracleComp.sample (M.phase1 pk ch)
-        let enc ← ProbOracleComp.sample (S.pqKEM.encaps ch'.pqPK)
-        let sh : HybridServerHello PQCT G R := ⟨rS, enc.1, y • S.g⟩
-        let tCV_S : HybridCVTranscript PQPK PQCT G R Aux := ⟨ch', sh, S.serverEE, S.serverCert⟩
-        let sig ← c.queryWord (fun _ => maxReply) (fun _ => decSig) (S.cvSignMsg tCV_S)
-        let tFin_S : HybridFinTranscript PQPK PQCT G R Aux Sig := ⟨tCV_S, sig⟩
-        let hs := S.extractHybrid S.derivedEarly enc.2 (y • ch'.tradShare)
-        let sHTS := S.expand hs .sHsTraffic (S.hsHash ch' sh)
-        let fk := S.expand sHTS .finished S.emptyHash
-        let fin := S.mac fk (S.finHash tFin_S)
-        let flightS : HybridServerFlight PQCT G R Aux Sig K :=
-          ⟨sh, S.serverEE, S.serverCert, sig, fin⟩
-        let (flightC, _) ← ProbOracleComp.sample (M.phase2 st₁ flightS)
-        let tCV_C : HybridCVTranscript PQPK PQCT G R Aux :=
-          ⟨ch, flightC.sh, flightC.ee, flightC.cert⟩
-        return (S.cvSignMsg tCV_C, flightC.certVerify)) := by
-    funext pk
-    simp only [TLS13HybridScheme.hybridToSigForger, OracleCodec.toWord_bind,
-      OracleCodec.toWord_sample, OracleCodec.toWord_query, OracleCodec.toWord_pure]
-  rw [heq]
-  unfold TLS13HybridScheme.clientInit
+  simp only [TLS13HybridScheme.hybridToSigForger, TLS13HybridScheme.clientInit,
+    OracleCodec.toWord_bind, OracleCodec.toWord_sample, OracleCodec.toWord_query,
+    OracleCodec.toWord_pure]
   realize_ppt
 
-private noncomputable def hybridServerRespondPair
-    (S : TLS13HybridScheme PQPK PQSK PQCT PQSS G q R Aux K D PK SK Sig)
-    (sk : SK) (rS : R) (y : ZMod q) (ch' : HybridClientHello PQPK G R) :
-    ProbComp (HybridServerFlight PQCT G R Aux Sig K ×
-      HybridFullTranscript PQPK PQCT G R Aux Sig K) := do
-  let enc ← S.pqKEM.encaps ch'.pqPK
-  let sh : HybridServerHello PQCT G R := ⟨rS, enc.1, y • S.g⟩
-  let tCV : HybridCVTranscript PQPK PQCT G R Aux := ⟨ch', sh, S.serverEE, S.serverCert⟩
-  let sig ← S.sigSign sk (S.cvSignMsg tCV)
-  let tFin : HybridFinTranscript PQPK PQCT G R Aux Sig := ⟨tCV, sig⟩
-  let hs := S.extractHybrid S.derivedEarly enc.2 (y • ch'.tradShare)
-  let sHTS := S.expand hs .sHsTraffic (S.hsHash ch' sh)
-  let fk := S.expand sHTS .finished S.emptyHash
-  let fin := S.mac fk (S.finHash tFin)
-  return (⟨sh, S.serverEE, S.serverCert, sig, fin⟩, ⟨tFin, fin⟩)
-
-private theorem isPPTOn_hybridServerRespondPair :
+private theorem isPPTOn_hybridServerRespond :
     IsPPTOn (encProd ctx.encSK (encProd ctx.encR (encProd ctx.encExp ctx.encCH)))
       (encProd ctx.encFl
-        (encHybridFullTranscript ctx.encPQPK ctx.encPQCT ctx.encG ctx.encR ctx.encAux
-          ctx.encSig ctx.encK))
-      (fun (sk, rS, y, ch') => hybridServerRespondPair S sk rS y ch') := by
-  have := ctx.hPQEncaps
-  have := computable_hybridSmul ctx
-  have := ctx.hSmul2
-  have := ctx.hExtractHybrid
-  have := ctx.hHsHash
-  have := ctx.hExpand
-  have := ctx.hCVSignMsg
-  have := ctx.hFinHash
-  have := ctx.hMac
-  have := ctx.hSigSign
-  unfold hybridServerRespondPair
-  realize_ppt
+        (encProd
+          (encHybridFullTranscript ctx.encPQPK ctx.encPQCT ctx.encG ctx.encR ctx.encAux
+            ctx.encSig ctx.encK)
+          (encTLS13KeySchedule ctx.encK)))
+      (fun (sk, rS, y, ch') => S.serverRespond sk rS y ch') := by
+  realize_ppt [TLS13HybridScheme.serverRespond, TLS13HybridScheme.deriveKeySchedule]
 
 /-- **Strict-PPT certificate for `hybridToCVCRHF`**. -/
 theorem isPPTOn_hybridToCVCRHF
@@ -1039,32 +673,8 @@ theorem isPPTOn_hybridToCVCRHF
       (fun (st₁, fl) => M.phase2 st₁ fl)) :
     IsPPTOn encUnit (encProd encByteList encByteList)
       (fun _ => S.hybridToCVCRHF sampleExp M) := by
-  have := ctx.hSigKeyGen
-  have := ctx.hPQKeyGen
-  have := ctx.hSampleExp
-  have := ctx.hUnifR
-  have := computable_hybridSmul ctx
-  have := ctx.hEncodeCV
-  have := isPPTOn_hybridServerRespondPair ctx
-  have hProg : IsPPTOn encUnit (encProd encByteList encByteList) (fun _ => do
-      let (pk, sk) ← S.sigKeyGen
-      let pqKeys ← S.pqKEM.keyGen
-      let x ← sampleExp
-      let y ← sampleExp
-      let rC ← $ᵗ R
-      let rS ← $ᵗ R
-      let ch : HybridClientHello PQPK G R := ⟨rC, pqKeys.1, x • S.g⟩
-      let (ch', st₁) ← M.phase1 pk ch
-      let (flightS, tS) ← hybridServerRespondPair S sk rS y ch'
-      let (flightC, _) ← M.phase2 st₁ flightS
-      let tCV_C : HybridCVTranscript PQPK PQCT G R Aux :=
-        ⟨ch, flightC.sh, flightC.ee, flightC.cert⟩
-      return (S.wire.encodeCVTranscript tCV_C, S.wire.encodeCVTranscript tS.fin.cv)) := by
-    realize_ppt
-  refine hProg.congr fun _ => ?_
-  simp only [TLS13HybridScheme.hybridToCVCRHF, TLS13HybridScheme.serverRespond,
-    TLS13HybridScheme.clientInit, TLS13HybridScheme.deriveKeySchedule, hybridServerRespondPair,
-    ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
+  have := isPPTOn_hybridServerRespond ctx
+  realize_ppt [TLS13HybridScheme.hybridToCVCRHF, TLS13HybridScheme.clientInit]
 
 /-- **Strict-PPT certificate for `hybridToBindCRHF`**. -/
 theorem isPPTOn_hybridToBindCRHF
@@ -1076,38 +686,8 @@ theorem isPPTOn_hybridToBindCRHF
       (fun (st₁, fl) => M.phase2 st₁ fl)) :
     IsPPTOn encUnit (encProd encByteList encByteList)
       (fun _ => S.hybridToBindCRHF sampleExp M) := by
-  have := ctx.hSigKeyGen
-  have := ctx.hPQKeyGen
-  have := ctx.hSampleExp
-  have := ctx.hUnifR
-  have := computable_hybridSmul ctx
-  have := ctx.hEncodeCV
-  have := ctx.hEncodeFin
-  have := isPPTOn_hybridServerRespondPair ctx
-  have hProg : IsPPTOn encUnit (encProd encByteList encByteList) (fun _ => do
-      let (pk, sk) ← S.sigKeyGen
-      let pqKeys ← S.pqKEM.keyGen
-      let x ← sampleExp
-      let y ← sampleExp
-      let rC ← $ᵗ R
-      let rS ← $ᵗ R
-      let ch : HybridClientHello PQPK G R := ⟨rC, pqKeys.1, x • S.g⟩
-      let (ch', st₁) ← M.phase1 pk ch
-      let (flightS, tS) ← hybridServerRespondPair S sk rS y ch'
-      let (flightC, _) ← M.phase2 st₁ flightS
-      let tCV_C : HybridCVTranscript PQPK PQCT G R Aux :=
-        ⟨ch, flightC.sh, flightC.ee, flightC.cert⟩
-      let tFin_C : HybridFinTranscript PQPK PQCT G R Aux Sig := ⟨tCV_C, flightC.certVerify⟩
-      if tCV_C ≠ tS.fin.cv then
-        return (S.wire.encodeCVTranscript tCV_C, S.wire.encodeCVTranscript tS.fin.cv)
-      else
-        return (S.wire.encodeFinTranscript tFin_C, S.wire.encodeFinTranscript tS.fin)) := by
-    realize_ppt
-  refine hProg.congr fun _ => ?_
-  simp only [TLS13HybridScheme.hybridToBindCRHF, TLS13HybridScheme.serverRespond,
-    TLS13HybridScheme.clientInit, TLS13HybridScheme.deriveKeySchedule, hybridServerRespondPair,
-    ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
-  congr!
+  have := isPPTOn_hybridServerRespond ctx
+  realize_ppt [TLS13HybridScheme.hybridToBindCRHF, TLS13HybridScheme.clientInit]
 
 /-- **Strict-PPT certificate for `hybridBindToFkKDF`**. -/
 theorem isPPTOn_hybridBindToFkKDF
@@ -1119,28 +699,8 @@ theorem isPPTOn_hybridBindToFkKDF
     (hP2 : IsPPTOn (encProd ctx.encSt₁ ctx.encFl) (encProd ctx.encFl ctx.encSt₂)
       (fun (st₁, fl) => M.phase2 st₁ fl)) :
     IsPPTOn ctx.encK encBool (S.hybridBindToFkKDF sampleExp M) := by
-  have := ctx.hSigKeyGen
-  have := ctx.hPQKeyGen
-  have := ctx.hPQEncaps
-  have := ctx.hSampleExp
-  have := ctx.hUnifR
-  have := computable_hybridSmul ctx
-  have hStage := isPPTOn_hybridRunMatchedStage ctx M hP1 hP2 S.hybridBindCont
-    (isPPTOn_hybridBindCont ctx)
-  have heq : S.hybridBindToFkKDF sampleExp M = (fun fk => do
-      let (pk, sk) ← S.sigKeyGen
-      let pqKeys ← S.pqKEM.keyGen
-      let enc ← S.pqKEM.encaps pqKeys.1
-      let x ← sampleExp
-      let y ← sampleExp
-      let rC ← $ᵗ R
-      let rS ← $ᵗ R
-      let a : HybridStageArgs PQPK PQCT G R K PK SK :=
-        ⟨pk, sk, rC, rS, pqKeys.1, enc.1, x • S.g, y • S.g, fk, S.earlySecret⟩
-      S.hybridRunMatchedStage M S.hybridBindCont
-        a.pk a.sk a.rC a.rS a.pqPK a.pqCT a.shareC a.shareS a.fk a.dHS) := rfl
-  rw [heq]
-  realize_ppt
+  have := isPPTOn_hybridRunMatchedStage ctx M hP1 hP2 S.hybridBindCont (isPPTOn_hybridBindCont ctx)
+  realize_ppt [TLS13HybridScheme.hybridBindToFkKDF]
 
 /-- **Strict-PPT certificate for `hybridBindToMACChoose`**. -/
 theorem isPPTOn_hybridBindToMACChoose
@@ -1149,17 +709,7 @@ theorem isPPTOn_hybridBindToMACChoose
       (fun (pk, ch) => M.phase1 pk ch)) :
     IsPPTOn encUnit (encProd ctx.encD ctx.encMS)
       (fun _ => S.hybridBindToMACChoose sampleExp M) := by
-  have := ctx.hSigKeyGen
-  have := ctx.hPQKeyGen
-  have := ctx.hPQEncaps
-  have := ctx.hSampleExp
-  have := ctx.hUnifR
-  have := computable_hybridSmul ctx
-  have := ctx.hCVSignMsg
-  have := ctx.hFinHash
-  have := ctx.hSigSign
-  unfold TLS13HybridScheme.hybridBindToMACChoose
-  realize_ppt
+  realize_ppt [TLS13HybridScheme.hybridBindToMACChoose]
 
 /-- **Strict-PPT certificate for `hybridBindToMACGuess`**. -/
 theorem isPPTOn_hybridBindToMACGuess
@@ -1168,9 +718,7 @@ theorem isPPTOn_hybridBindToMACGuess
       (fun (st₁, fl) => M.phase2 st₁ fl)) :
     IsPPTOn (encProd ctx.encMS ctx.encK) (encProd ctx.encD ctx.encK)
       (fun (st, fin) => S.hybridBindToMACGuess M st fin) := by
-  have := ctx.hFinHash
-  unfold TLS13HybridScheme.hybridBindToMACGuess
-  realize_ppt
+  realize_ppt [TLS13HybridScheme.hybridBindToMACGuess]
 
 end HybridCerts
 

@@ -18,9 +18,10 @@ public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
+import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PMFSwap
-import Mathlib.Tactic.Ring
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Signal PQXDH Hybrid Security Reductions and Missing-Check Counterexamples
@@ -202,6 +203,37 @@ under `b.pqpkB`, computes `DH1..DH3 [∥ DH4]` and `SK = hkdfCombine ...`, forms
   let m₀ ← S.aead.decrypt sk msg.initCiphertext ad 0
   return ⟨sk, ad, m₀⟩
 
+private theorem pqxdh_responder_of_initiator_support
+    (hKEM : S.pqKem.Correct) (hSig : S.sig.Correct)
+    (ikA₁ ikA₂ ekA ikB spkB : ZMod q) (opkB : Option (ZMod q)) (m₀ : M)
+    (hColl : spkB • (ikA₁ • S.g) = spkB • (ikA₂ • S.g))
+    {pkPQ : PK_PQ} {skPQ : SK_PQ}
+    (hPQ : (pkPQ, skPQ) ∈ (ProbComp.eval S.pqKem.keyGen).support)
+    {pkSig : PK_Sig} {skSig : SK_Sig}
+    (hSigK : (pkSig, skSig) ∈ (ProbComp.eval S.sig.keyGen).support)
+    {sigSPK sigPQPK : Sig}
+    (hSPK : sigSPK ∈ (ProbComp.eval (S.sig.sign skSig (S.encodeSPKMsg (spkB • S.g)))).support)
+    (hPQPK : sigPQPK ∈ (ProbComp.eval (S.sig.sign skSig (S.encodePQPKMsg pkPQ))).support)
+    {out : Option (PQXDHInitialMessage G CT_PQ CT × K × AD)}
+    (hOut : out ∈ (ProbComp.eval (S.pqxdhInitiator ikA₁ ekA
+      ⟨ikB • S.g, pkSig, spkB • S.g, sigSPK, opkB.map (· • S.g), pkPQ, sigPQPK⟩ m₀)).support) :
+    ∃ msg sk, out = some (msg, sk, S.encodeAD (ikA₁ • S.g) (ikB • S.g)) ∧
+      msg.ikAPub = ikA₁ • S.g ∧
+      S.pqxdhResponder ikB spkB opkB skPQ { msg with ikAPub := ikA₂ • S.g } =
+        (S.aead.decrypt sk (S.aead.encrypt sk m₀ (S.encodeAD (ikA₁ • S.g) (ikB • S.g)) 0)
+          (S.encodeAD (ikA₂ • S.g) (ikB • S.g)) 0).map
+          fun m => ⟨sk, S.encodeAD (ikA₂ • S.g) (ikB • S.g), m⟩ := by
+  have hv1 := hSig _ hSigK _ _ hSPK
+  have hv2 := hSig _ hSigK _ _ hPQPK
+  supp_cases hOut [pqxdhInitiator, pqxdhVerifyBundle, hv1, hv2, Bool.and_self, Bool.not_true,
+    Bool.false_eq_true] with ⟨⟨pqct, ssPQ⟩, hEnc, rfl⟩
+  have hdh4 : (opkB.map (· • S.g)).map (ekA • ·) = opkB.map (· • (ekA • S.g)) := by
+    cases opkB <;> simp [smul_smul, mul_comm]
+  refine ⟨_, _, rfl, rfl, ?_⟩
+  simp only [pqxdhResponder, Bind.bind, Option.bind, hKEM _ hPQ _ hEnc, ← hColl, hdh4,
+    smul_smul, mul_comm spkB ikA₁, mul_comm ikB ekA, mul_comm spkB ekA]
+  cases S.aead.decrypt _ _ _ 0 <;> rfl
+
 /-- **Honest agreement for algebraic PQXDH**: under `pqKem.Correct`, `sig.Correct`, and
 `aead.Correct`, for every key tuple (both with and without `OPK_B`), every supported execution of
 `pqxdhInitiator` succeeds and `pqxdhResponder` recovers the exact same `(SK, AD, m₀)`. -/
@@ -220,30 +252,12 @@ theorem pqxdh_honest_agreement (hKEM : S.pqKem.Correct) (hSig : S.sig.Correct)
       ⟨ikB • S.g, pkSig, spkB • S.g, sigSPK, opkB.map (· • S.g), pkPQ, sigPQPK⟩ m₀)).support) :
     ∃ msg sk ad, out = some (msg, sk, ad) ∧
       S.pqxdhResponder ikB spkB opkB skPQ msg = some ⟨sk, ad, m₀⟩ := by
-  have hv1 : S.sig.verify pkSig (S.encodeSPKMsg (spkB • S.g)) sigSPK = true :=
-    hSig (pkSig, skSig) hSigK _ sigSPK hSPK
-  have hv2 : S.sig.verify pkSig (S.encodePQPKMsg pkPQ) sigPQPK = true :=
-    hSig (pkSig, skSig) hSigK _ sigPQPK hPQPK
-  have hvb : S.pqxdhVerifyBundle
-      ⟨ikB • S.g, pkSig, spkB • S.g, sigSPK, opkB.map (· • S.g), pkPQ, sigPQPK⟩ = true := by
-    simp [pqxdhVerifyBundle, hv1, hv2]
-  simp only [pqxdhInitiator, hvb, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
-    ProbComp.eval_bind, ProbComp.eval_pure, PMF.support_bind, PMF.support_pure,
-    Set.mem_iUnion, Set.mem_singleton_iff] at hOut
-  obtain ⟨⟨pqct, ssPQ⟩, hEnc, rfl⟩ := hOut
-  refine ⟨_, _, _, rfl, ?_⟩
-  have hDec : S.pqKem.decaps skPQ pqct = some ssPQ := hKEM (pkPQ, skPQ) hPQ (pqct, ssPQ) hEnc
-  have hcomm (a b : ZMod q) : a • (b • S.g) = b • (a • S.g) := by
-    rw [smul_smul, smul_smul, mul_comm]
-  have hdh4 : (opkB.map (· • S.g)).map (ekA • ·) = opkB.map (· • (ekA • S.g)) := by
-    cases opkB with
-    | none => rfl
-    | some o => simp only [Option.map_some, hcomm ekA o]
-  dsimp only [pqxdhResponder]
-  rw [hDec]
-  dsimp only [Bind.bind, Option.bind]
-  rw [hcomm ikA spkB, hcomm ekA ikB, hcomm ekA spkB, hdh4, hAEAD]
-  rfl
+  obtain ⟨msg, sk, rfl, hik, hresp⟩ :=
+    S.pqxdh_responder_of_initiator_support hKEM hSig ikA ikA ekA ikB spkB opkB m₀ rfl
+      hPQ hSigK hSPK hPQPK hOut
+  refine ⟨msg, sk, _, rfl, ?_⟩
+  rw [← hik] at hresp
+  rw [hresp, hAEAD, Option.map_some, hik]
 
 end Protocol
 
@@ -352,18 +366,24 @@ uniform `dh3 ∈ G`), making a single oracle query at `(DH1, DH2, DH4, ssPQ)`. -
   let key ← ProbOracleComp.query (ikA • Y, ikB • X, opkB.map (· • X), ssPQ)
   ProbOracleComp.sample (A ⟨ikA, ikB, opkB, pkPQ, skPQ, X, Y, pqct, key⟩)
 
-private theorem closeTo_sampleOptScalar (sampleExp : ProbComp (ZMod q)) {δ : ℝ≥0}
+private theorem closeTo_three_scalars {α : Type}
+    (sampleExp : ProbComp (ZMod q)) {δ : ℝ≥0}
     (hExp : CloseTo (PMF.uniformOfFintype (ZMod q)) (ProbComp.eval sampleExp) δ)
-    (useOPK : Bool) :
-    CloseTo (ProbComp.eval (sampleOptScalar ($ᵗ ZMod q) useOPK))
-      (ProbComp.eval (sampleOptScalar sampleExp useOPK)) (if useOPK then δ else 0) := by
-  cases useOPK with
-  | false =>
-    simp only [sampleOptScalar, Bool.false_eq_true, ↓reduceIte]
-    exact CloseTo.refl _
-  | true =>
-    simp only [sampleOptScalar, ↓reduceIte, ProbComp.eval_map, ProbComp.eval_uniform]
-    exact hExp.map Option.some
+    (useOPK : Bool) (f : ZMod q → ZMod q → Option (ZMod q) → PMF α) :
+    CloseTo
+      ((PMF.uniformOfFintype (ZMod q)).bind fun a =>
+        (PMF.uniformOfFintype (ZMod q)).bind fun b =>
+          (ProbComp.eval (sampleOptScalar ($ᵗ ZMod q) useOPK)).bind fun c => f a b c)
+      ((ProbComp.eval sampleExp).bind fun a =>
+        (ProbComp.eval sampleExp).bind fun b =>
+          (ProbComp.eval (sampleOptScalar sampleExp useOPK)).bind fun c => f a b c)
+      (((if useOPK then (3 : ℝ≥0) else 2) * δ : ℝ≥0) : ENNReal) := by
+  cases useOPK <;>
+    simp only [sampleOptScalar, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_map,
+      ProbComp.eval_uniform]
+  · simpa only [two_mul, ENNReal.coe_add] using hExp.bind fun a _ => hExp.bind_left _
+  · simpa only [show ((3 : ℝ≥0) * δ : ℝ≥0) = δ + (δ + δ) by ring, ENNReal.coe_add] using
+      hExp.bind fun a _ => hExp.bind fun b _ => (hExp.map Option.some).bind_left _
 
 private theorem closeTo_five_scalars {α : Type}
     (sampleExp : ProbComp (ZMod q)) {δ : ℝ≥0}
@@ -381,82 +401,11 @@ private theorem closeTo_five_scalars {α : Type}
             (ProbComp.eval sampleExp).bind fun d =>
               (ProbComp.eval (sampleOptScalar sampleExp useOPK)).bind fun e => f a b c d e)
       (((if useOPK then (5 : ℝ≥0) else 4) * δ : ℝ≥0) : ENNReal) := by
-  cases useOPK
-  · have h5 := hExp.bind fun a _ => hExp.bind fun b _ => hExp.bind fun c _ =>
-      hExp.bind_left fun d =>
-        (ProbComp.eval (sampleOptScalar ($ᵗ ZMod q) false)).bind fun e => f a b c d e
-    have hcoef : ((δ : ENNReal) + ((δ : ENNReal) + ((δ : ENNReal) + (δ : ENNReal)))) =
-        ((4 * δ : ℝ≥0) : ENNReal) := by
-      repeat rw [← ENNReal.coe_add]
-      congr 1; ring
-    simpa only [Bool.false_eq_true, ↓reduceIte, sampleOptScalar, hcoef] using h5
-  · have h5 := hExp.bind fun a _ => hExp.bind fun b _ => hExp.bind fun c _ =>
-      hExp.bind fun d _ => (closeTo_sampleOptScalar sampleExp hExp true).bind_left fun e =>
-        f a b c d e
-    have hcoef : ((δ : ENNReal) + ((δ : ENNReal) + ((δ : ENNReal) +
-        ((δ : ENNReal) + (δ : ENNReal))))) = ((5 * δ : ℝ≥0) : ENNReal) := by
-      repeat rw [← ENNReal.coe_add]
-      congr 1; ring
-    simpa only [↓reduceIte, hcoef] using h5
-
-private theorem closeTo_three_scalars {α : Type}
-    (sampleExp : ProbComp (ZMod q)) {δ : ℝ≥0}
-    (hExp : CloseTo (PMF.uniformOfFintype (ZMod q)) (ProbComp.eval sampleExp) δ)
-    (useOPK : Bool) (f : ZMod q → ZMod q → Option (ZMod q) → PMF α) :
-    CloseTo
-      ((PMF.uniformOfFintype (ZMod q)).bind fun a =>
-        (PMF.uniformOfFintype (ZMod q)).bind fun b =>
-          (ProbComp.eval (sampleOptScalar ($ᵗ ZMod q) useOPK)).bind fun c => f a b c)
-      ((ProbComp.eval sampleExp).bind fun a =>
-        (ProbComp.eval sampleExp).bind fun b =>
-          (ProbComp.eval (sampleOptScalar sampleExp useOPK)).bind fun c => f a b c)
-      (((if useOPK then (3 : ℝ≥0) else 2) * δ : ℝ≥0) : ENNReal) := by
-  cases useOPK
-  · have h3 := hExp.bind fun a _ => hExp.bind_left fun b =>
-      (ProbComp.eval (sampleOptScalar ($ᵗ ZMod q) false)).bind fun c => f a b c
-    have hcoef : ((δ : ENNReal) + (δ : ENNReal)) = ((2 * δ : ℝ≥0) : ENNReal) := by
-      rw [← ENNReal.coe_add]; congr 1; ring
-    simpa only [Bool.false_eq_true, ↓reduceIte, sampleOptScalar, hcoef] using h3
-  · have h3 := hExp.bind fun a _ => hExp.bind fun b _ =>
-      (closeTo_sampleOptScalar sampleExp hExp true).bind_left fun c => f a b c
-    have hcoef : ((δ : ENNReal) + ((δ : ENNReal) + (δ : ENNReal))) =
-        ((3 * δ : ℝ≥0) : ENNReal) := by
-      repeat rw [← ENNReal.coe_add]
-      congr 1; ring
-    simpa only [↓reduceIte, hcoef] using h3
-
-omit [NeZero q] [AddCommGroup G] [Module (ZMod q) G]
-  [Fintype G] [DecidableEq G] [Fintype K_PQ] [Nonempty K_PQ] [DecidableEq K_PQ]
-  [Fintype K] [Nonempty K] in
-private theorem pmf_swap_kem_five_scalars {α : Type}
-    (sampleExp : ProbComp (ZMod q)) (useOPK : Bool)
-    (f : (PK_PQ × SK_PQ) → (CT_PQ × K_PQ) → ZMod q → ZMod q → ZMod q → ZMod q → Option (ZMod q) →
-      PMF α) :
-    ((ProbComp.eval S.pqKem.keyGen).bind fun pksk =>
-      (ProbComp.eval (S.pqKem.encaps pksk.1)).bind fun ctss =>
-        (ProbComp.eval sampleExp).bind fun ikA =>
-          (ProbComp.eval sampleExp).bind fun ekA =>
-            (ProbComp.eval sampleExp).bind fun ikB =>
-              (ProbComp.eval sampleExp).bind fun spkB =>
-                (ProbComp.eval (sampleOptScalar sampleExp useOPK)).bind fun opkB =>
-                  f pksk ctss ikA ekA ikB spkB opkB) =
-    ((ProbComp.eval sampleExp).bind fun ikA =>
-      (ProbComp.eval sampleExp).bind fun ekA =>
-        (ProbComp.eval sampleExp).bind fun ikB =>
-          (ProbComp.eval sampleExp).bind fun spkB =>
-            (ProbComp.eval (sampleOptScalar sampleExp useOPK)).bind fun opkB =>
-              (ProbComp.eval S.pqKem.keyGen).bind fun pksk =>
-                (ProbComp.eval (S.pqKem.encaps pksk.1)).bind fun ctss =>
-                  f pksk ctss ikA ekA ikB spkB opkB) := by
-  pmf_hoist (occ := 1) (ProbComp.eval sampleExp)
-  refine congrArg _ (funext fun ikA => ?_)
-  pmf_hoist (occ := 1) (ProbComp.eval sampleExp)
-  refine congrArg _ (funext fun ekA => ?_)
-  pmf_hoist (occ := 1) (ProbComp.eval sampleExp)
-  refine congrArg _ (funext fun ikB => ?_)
-  pmf_hoist (occ := 1) (ProbComp.eval sampleExp)
-  refine congrArg _ (funext fun spkB => ?_)
-  pmf_hoist (occ := 1) (ProbComp.eval (sampleOptScalar sampleExp useOPK))
+  refine (hExp.bind fun a _ => hExp.bind fun b _ =>
+    closeTo_three_scalars sampleExp hExp useOPK (f a b)).mono (le_of_eq ?_)
+  cases useOPK <;>
+    simp only [Bool.false_eq_true, ↓reduceIte, ← ENNReal.coe_add] <;>
+    exact congrArg ENNReal.ofNNReal (by ring)
 
 /-- Explicit concrete classical-leg advantage bound for `pqxdhClassicalKeyIndExperiment`. -/
 noncomputable abbrev pqxdhClassicalBound
@@ -481,103 +430,40 @@ theorem pqxdh_classical_keyInd_adv_le
       (S.pqxdhClassicalKeyIndExperiment useOPK A false)
       (S.pqxdhClassicalKeyIndExperiment useOPK A true) ≤
       S.pqxdhClassicalBound sampleExp δ useOPK A := by
-  have h1 : Game.advantage
-      (ProbComp.eval (S.pqxdhClassicalKeyIndExperiment useOPK A false))
-      (ProbComp.eval (ddhRealExperiment q S.g (S.pqxdhClassicalToDDH sampleExp useOPK A))) ≤
-      (if useOPK then 3 else 2) * δ := by
-    refine Game.closeTo_iff_advantage_le.mp ?_
-    let body (ikA ikB : ZMod q) (opkB : Option (ZMod q)) : PMF Bool :=
-      (PMF.uniformOfFintype (ZMod q)).bind fun ekA =>
-        (PMF.uniformOfFintype (ZMod q)).bind fun spkB =>
-          (ProbComp.eval S.pqKem.keyGen).bind fun ⟨pkPQ, skPQ⟩ =>
-            (ProbComp.eval (S.pqKem.encaps pkPQ)).bind fun ⟨pqct, ssPQ⟩ =>
-              ProbComp.eval (A ⟨ikA, ikB, opkB, pkPQ, skPQ, ekA • S.g, spkB • S.g, pqct,
-                S.hkdfCombine (ikA • (spkB • S.g)) (ikB • (ekA • S.g)) ((ekA * spkB) • S.g)
-                  (opkB.map (· • (ekA • S.g))) ssPQ⟩)
-    have hL : ProbComp.eval (S.pqxdhClassicalKeyIndExperiment useOPK A false) =
-        (PMF.uniformOfFintype (ZMod q)).bind fun ikA =>
-          (PMF.uniformOfFintype (ZMod q)).bind fun ikB =>
-            (ProbComp.eval (sampleOptScalar ($ᵗ ZMod q) useOPK)).bind (body ikA ikB) := by
-      simp only [pqxdhClassicalKeyIndExperiment, Bool.false_eq_true, ↓reduceIte,
-        ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure, pmf_norm, body]
-      refine congrArg _ (funext fun ikA => ?_)
-      rw [PMF.bind_comm]
-      pmf_swap with ikB opkB ekA spkB pksk ctss
-      have h4 : opkB.map (fun o => (ekA * o) • S.g) = opkB.map (· • (ekA • S.g)) := by
-        cases opkB <;> simp [smul_smul, mul_comm]
-      simp only [smul_smul, mul_comm, h4]
-    have hR : ProbComp.eval (ddhRealExperiment q S.g (S.pqxdhClassicalToDDH sampleExp useOPK A)) =
-        (ProbComp.eval sampleExp).bind fun ikA =>
-          (ProbComp.eval sampleExp).bind fun ikB =>
-            (ProbComp.eval (sampleOptScalar sampleExp useOPK)).bind (body ikA ikB) := by
-      simp only [ddhRealExperiment, pqxdhClassicalToDDH, ProbComp.eval_bind, ProbComp.eval_uniform,
-        pmf_norm, body]
-      pmf_swap with ikA ikB opkB ekA spkB pksk ctss
-      rfl
-    rw [hL, hR]
-    exact closeTo_three_scalars sampleExp hExp useOPK body
-  have h2 : Game.advantage
-      (ProbComp.eval (ddhRandomExperiment q S.g (S.pqxdhClassicalToDDH sampleExp useOPK A)))
-      (ProbComp.eval (PRF.realExperiment S.pqxdhClassicalDualPRFFn
-        (S.pqxdhClassicalToDualPRF sampleExp useOPK A))) ≤ 2 * δ := by
-    refine Game.closeTo_iff_advantage_le.mp ?_
-    let body (ekA spkB : ZMod q) : PMF Bool :=
-      (PMF.uniformOfFintype G).bind fun z =>
-        ProbComp.eval (S.pqxdhClassicalToDDH sampleExp useOPK A (ekA • S.g) (spkB • S.g) z)
-    have hL : ProbComp.eval (ddhRandomExperiment q S.g (S.pqxdhClassicalToDDH sampleExp useOPK A)) =
-        (PMF.uniformOfFintype (ZMod q)).bind fun ekA =>
-          (PMF.uniformOfFintype (ZMod q)).bind (body ekA) := by
-      simp only [ddhRandomExperiment, ProbComp.eval_bind, ProbComp.eval_uniform, body]
-      refine congrArg _ (funext fun ekA => congrArg _ (funext fun spkB => ?_))
-      exact uniformOfFintype_bind_smul hg fun z =>
-        ProbComp.eval (S.pqxdhClassicalToDDH sampleExp useOPK A (ekA • S.g) (spkB • S.g) z)
-    have hR : ProbComp.eval (PRF.realExperiment S.pqxdhClassicalDualPRFFn
-          (S.pqxdhClassicalToDualPRF sampleExp useOPK A)) =
-        (ProbComp.eval sampleExp).bind fun ekA => (ProbComp.eval sampleExp).bind (body ekA) := by
-      simp only [PRF.realExperiment, pqxdhClassicalToDualPRF, pqxdhClassicalDualPRFFn,
-        pqxdhClassicalToDDH, ProbComp.eval_bind, ProbComp.eval_uniform, ProbOracleComp.run_bind,
-        ProbOracleComp.run_sample, ProbOracleComp.run_query, ProbComp.eval_pure, pmf_norm, body]
-      pmf_swap with ekA spkB z ikA ikB opkB pksk ctss
-      rfl
-    rw [hL, hR]
-    simpa only [two_mul, ENNReal.coe_add] using hExp.bind fun ekA _ => hExp.bind_left (body ekA)
-  have h3 : Game.advantage
-      (ProbComp.eval (PRF.idealExperiment (S.pqxdhClassicalToDualPRF sampleExp useOPK A)))
-      (ProbComp.eval (S.pqxdhClassicalKeyIndExperiment useOPK A true)) ≤
-      (if useOPK then 5 else 4) * δ := by
-    rw [Game.advantage_comm]
-    refine Game.closeTo_iff_advantage_le.mp ?_
-    simp only [pqxdhClassicalKeyIndExperiment, PRF.eval_idealExperiment_eq_runWith_memoize,
-      pqxdhClassicalToDualPRF, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
-      ProbOracleComp.runWith_query, memoize, List.lookup, ↓reduceIte, ProbComp.eval_bind,
-      ProbComp.eval_uniform, pmf_norm, show (fun x : Bool => x) = id from rfl, PMF.map_id]
-    have hOrd : ∀ (f : ZMod q → ZMod q → ZMod q → ZMod q → PMF Bool),
-        ((ProbComp.eval sampleExp).bind fun ekA => (ProbComp.eval sampleExp).bind fun spkB =>
-          (ProbComp.eval sampleExp).bind fun ikA => (ProbComp.eval sampleExp).bind fun ikB =>
-            f ikA ekA ikB spkB) =
-        ((ProbComp.eval sampleExp).bind fun ikA => (ProbComp.eval sampleExp).bind fun ekA =>
-          (ProbComp.eval sampleExp).bind fun ikB => (ProbComp.eval sampleExp).bind fun spkB =>
-            f ikA ekA ikB spkB) := fun f => by
-      pmf_hoist (occ := 3) (ProbComp.eval sampleExp)
-      refine congrArg _ (funext fun ikA => congrArg _ (funext fun ekA => ?_))
-      rw [PMF.bind_comm (ProbComp.eval sampleExp) (ProbComp.eval sampleExp)]
-    rw [hOrd]
-    exact closeTo_five_scalars sampleExp hExp useOPK _
-  have hsum : ((if useOPK then (3 : ℝ≥0) else 2) * δ) + 2 * δ +
-      ((if useOPK then (5 : ℝ≥0) else 4) * δ) = (if useOPK then 10 else 8) * δ := by
-    cases useOPK <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> ring
   rw [Experiment.advantage, pqxdhClassicalBound]
+  simp only [ddhAdvantage, PRF.advantage, Experiment.advantage]
   game_trans [
     ProbComp.eval (ddhRealExperiment q S.g (S.pqxdhClassicalToDDH sampleExp useOPK A)),
     ProbComp.eval (ddhRandomExperiment q S.g (S.pqxdhClassicalToDDH sampleExp useOPK A)),
     ProbComp.eval (PRF.realExperiment S.pqxdhClassicalDualPRFFn
       (S.pqxdhClassicalToDualPRF sampleExp useOPK A)),
     ProbComp.eval (PRF.idealExperiment (S.pqxdhClassicalToDualPRF sampleExp useOPK A))]
-    using [h1, le_rfl, h2, le_rfl, h3]
-  refine le_of_eq ?_
-  simp only [ddhAdvantage, PRF.advantage, Experiment.advantage]
-  rw [← hsum]
-  ring
+    using [_, le_rfl, _, le_rfl, _]
+  · refine (Game.closeTo_iff_advantage_le (ε := (if useOPK then 3 else 2) * δ)).mp ?_
+    simp only [pqxdhClassicalKeyIndExperiment, ddhRealExperiment, pqxdhClassicalToDDH,
+      Bool.false_eq_true, ↓reduceIte, ProbComp.eval_uniform, pmf_norm, smul_smul]
+    pmf_hoist (occ := 2) (PMF.uniformOfFintype (ZMod q))
+    peel_binds ekA
+    pmf_hoist (occ := 3) (PMF.uniformOfFintype (ZMod q))
+    peel_binds spkB
+    simpa only [mul_comm _ ekA] using closeTo_three_scalars sampleExp hExp useOPK _
+  · refine (Game.closeTo_iff_advantage_le (ε := 2 * δ)).mp ?_
+    simp only [eval_ddhRandomExperiment, PRF.realExperiment, pqxdhClassicalToDualPRF,
+      pqxdhClassicalDualPRFFn, ProbComp.eval_uniform, runWith_norm, pmf_norm]
+    simp_rw [fun a b : ZMod q => uniformOfFintype_bind_smul hg fun z =>
+      ProbComp.eval (S.pqxdhClassicalToDDH sampleExp useOPK A (a • S.g) (b • S.g) z)]
+    simp only [pqxdhClassicalToDDH, pmf_norm]
+    peel_binds z
+    simpa only [two_mul, ENNReal.coe_add] using hExp.bind fun _ _ => hExp.bind_left _
+  · refine (Game.closeTo_iff_advantage_le (ε := (if useOPK then 5 else 4) * δ)).mp
+      (CloseTo.symm ?_)
+    simp only [pqxdhClassicalKeyIndExperiment, PRF.eval_idealExperiment_eq_runWith_memoize,
+      pqxdhClassicalToDualPRF, memoize, List.lookup, ↓reduceIte, ProbComp.eval_uniform,
+      runWith_norm, pmf_norm]
+    pmf_hoist (occ := 4) (PMF.uniformOfFintype (ZMod q))
+    pmf_hoist (occ := 3) (PMF.uniformOfFintype (ZMod q))
+    exact closeTo_five_scalars sampleExp hExp useOPK _
+  · exact le_of_eq (by cases useOPK <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> ring)
 
 /-! ### 3. Post-quantum key-indistinguishability leg (`KEM-CPA` + Dual-PRF, all DH broken) -/
 
@@ -678,56 +564,33 @@ theorem pqxdh_pq_keyInd_adv_le
         (S.pqKem.cpaExperiment ($ᵗ K_PQ) (S.pqxdhPQToKEMCPA sampleExp useOPK A) true) +
       PRF.advantage S.pqxdhPQDualPRFFn (S.pqxdhPQToDualPRF sampleExp useOPK A) +
       (if useOPK then 10 else 8) * δ := by
-  have h1 : Game.advantage
-      (ProbComp.eval (S.pqxdhPQKeyIndExperiment useOPK A false))
-      (ProbComp.eval (S.pqKem.cpaExperiment ($ᵗ K_PQ)
-        (S.pqxdhPQToKEMCPA sampleExp useOPK A) false)) ≤
-      (if useOPK then 5 else 4) * δ := by
-    refine Game.closeTo_iff_advantage_le.mp ?_
-    simp only [pqxdhPQKeyIndExperiment, KEM.cpaExperiment, pqxdhPQToKEMCPA, Bool.false_eq_true,
-      ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure, pmf_norm]
-    rw [S.pmf_swap_kem_five_scalars sampleExp useOPK]
-    exact closeTo_five_scalars sampleExp hExp useOPK _
   have hMid : ProbComp.eval (S.pqKem.cpaExperiment ($ᵗ K_PQ)
         (S.pqxdhPQToKEMCPA sampleExp useOPK A) true) =
       ProbComp.eval (PRF.realExperiment S.pqxdhPQDualPRFFn
         (S.pqxdhPQToDualPRF sampleExp useOPK A)) := by
     simp only [KEM.cpaExperiment, pqxdhPQToKEMCPA, PRF.realExperiment, pqxdhPQToDualPRF,
-      pqxdhPQDualPRFFn, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_uniform,
-      ProbOracleComp.run_bind, ProbOracleComp.run_sample, ProbOracleComp.run_query,
-      ProbComp.eval_pure, pmf_norm]
-    pmf_swap with pksk ctss ssPQ ikA ekA ikB spkB opkB
-    rfl
-  have h3 : Game.advantage
-      (ProbComp.eval (PRF.idealExperiment (S.pqxdhPQToDualPRF sampleExp useOPK A)))
-      (ProbComp.eval (S.pqxdhPQKeyIndExperiment useOPK A true)) ≤
-      (if useOPK then 5 else 4) * δ := by
-    rw [Game.advantage_comm]
-    refine Game.closeTo_iff_advantage_le.mp ?_
-    simp only [pqxdhPQKeyIndExperiment, PRF.eval_idealExperiment_eq_runWith_memoize,
-      pqxdhPQToDualPRF, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
-      ProbOracleComp.runWith_query, memoize, List.lookup, ↓reduceIte, ProbComp.eval_bind,
-      ProbComp.eval_uniform, pmf_norm, show (fun x : Bool => x) = id from rfl, PMF.map_id]
-    rw [S.pmf_swap_kem_five_scalars sampleExp useOPK]
-    exact closeTo_five_scalars sampleExp hExp useOPK _
-  have hPRF : Game.advantage
-      (ProbComp.eval (S.pqKem.cpaExperiment ($ᵗ K_PQ)
-        (S.pqxdhPQToKEMCPA sampleExp useOPK A) true))
-      (ProbComp.eval (PRF.idealExperiment (S.pqxdhPQToDualPRF sampleExp useOPK A))) ≤
-      PRF.advantage S.pqxdhPQDualPRFFn (S.pqxdhPQToDualPRF sampleExp useOPK A) := by
-    rw [hMid]
-  have hsum : ((if useOPK then (5 : ℝ≥0) else 4) * δ) + ((if useOPK then (5 : ℝ≥0) else 4) * δ) =
-      (if useOPK then 10 else 8) * δ := by
-    cases useOPK <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> ring
-  rw [Experiment.advantage]
+      pqxdhPQDualPRFFn, ↓reduceIte, ProbComp.eval_uniform, runWith_norm, pmf_norm]
+    pmf_swap
+  simp only [Experiment.advantage, PRF.advantage]
   game_trans [
     ProbComp.eval (S.pqKem.cpaExperiment ($ᵗ K_PQ) (S.pqxdhPQToKEMCPA sampleExp useOPK A) false),
     ProbComp.eval (S.pqKem.cpaExperiment ($ᵗ K_PQ) (S.pqxdhPQToKEMCPA sampleExp useOPK A) true),
+    _,
     ProbComp.eval (PRF.idealExperiment (S.pqxdhPQToDualPRF sampleExp useOPK A))]
-    using [h1, le_rfl, hPRF, h3]
-  refine le_of_eq ?_
-  rw [← hsum]
-  ring
+    using [_, le_rfl, hMid, le_rfl, _]
+  · refine (Game.closeTo_iff_advantage_le (ε := (if useOPK then 5 else 4) * δ)).mp ?_
+    simp only [pqxdhPQKeyIndExperiment, KEM.cpaExperiment, pqxdhPQToKEMCPA, Bool.false_eq_true,
+      ↓reduceIte, ProbComp.eval_uniform, pmf_norm]
+    peel_binds pksk ctss
+    exact closeTo_five_scalars sampleExp hExp useOPK _
+  · refine (Game.closeTo_iff_advantage_le (ε := (if useOPK then 5 else 4) * δ)).mp
+      (CloseTo.symm ?_)
+    simp only [pqxdhPQKeyIndExperiment, PRF.eval_idealExperiment_eq_runWith_memoize,
+      pqxdhPQToDualPRF, memoize, List.lookup, ↓reduceIte, ProbComp.eval_uniform,
+      runWith_norm, pmf_norm]
+    peel_binds pksk ctss
+    exact closeTo_five_scalars sampleExp hExp useOPK _
+  · exact le_of_eq (by cases useOPK <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> ring)
 
 /-! ### 4. Best-of-both-worlds hybrid PQXDH key indistinguishability -/
 
@@ -811,20 +674,10 @@ theorem pqxdh_hybrid_keyInd_adv_le
              (S.pqxdhPQToKEMCPA sampleExp useOPK (S.pqxdhLiftToPQ A)) true) +
          PRF.advantage S.pqxdhPQDualPRFFn
            (S.pqxdhPQToDualPRF sampleExp useOPK (S.pqxdhLiftToPQ A)) +
-         (if useOPK then 10 else 8) * δ) := by
-  have hC : S.pqxdhHybridKeyIndExperiment useOPK A =
-      S.pqxdhClassicalKeyIndExperiment useOPK (S.pqxdhLiftToClassical A) := by
-    funext ideal
-    simp only [pqxdhHybridKeyIndExperiment, pqxdhClassicalKeyIndExperiment, pqxdhLiftToClassical]
-  have hP : S.pqxdhHybridKeyIndExperiment useOPK A =
-      S.pqxdhPQKeyIndExperiment useOPK (S.pqxdhLiftToPQ A) := by
-    funext ideal
-    simp only [pqxdhHybridKeyIndExperiment, pqxdhPQKeyIndExperiment, pqxdhLiftToPQ]
-  refine le_min ?_ ?_
-  · rw [hC]
-    exact S.pqxdh_classical_keyInd_adv_le hg sampleExp hExp useOPK (S.pqxdhLiftToClassical A)
-  · rw [hP]
-    exact S.pqxdh_pq_keyInd_adv_le sampleExp hExp useOPK (S.pqxdhLiftToPQ A)
+         (if useOPK then 10 else 8) * δ) :=
+  le_min
+    (S.pqxdh_classical_keyInd_adv_le hg sampleExp hExp useOPK (S.pqxdhLiftToClassical A))
+    (S.pqxdh_pq_keyInd_adv_le sampleExp hExp useOPK (S.pqxdhLiftToPQ A))
 
 end HybridSecurity
 
@@ -889,67 +742,36 @@ theorem pqxdh_active_bundleAuth_adv_le
     Experiment.succProbability (S.pqxdhBundleAuthExperiment A) ≤
       Experiment.succProbability
         (S.sig.eufCmaExperiment (S.pqxdhBundleAuthToEUFCMA sampleExp A)) + δ := by
-  let sampleGame : Experiment := do
-    let (pkSig, skSig) ← S.sig.keyGen
-    let spkB ← sampleExp
-    let spkBPub := spkB • S.g
-    let (pqpkB, _) ← S.pqKem.keyGen
-    let sigSPK ← S.sig.sign skSig (S.encodeSPKMsg spkBPub)
-    let sigPQPK ← S.sig.sign skSig (S.encodePQPKMsg pqpkB)
-    let (spk', sigSPK', pqpk', sigPQPK') ← A pkSig spkBPub sigSPK pqpkB sigPQPK
-    return S.sig.verify pkSig (S.encodeSPKMsg spk') sigSPK' &&
-      S.sig.verify pkSig (S.encodePQPKMsg pqpk') sigPQPK' &&
-      (decide (spk' ≠ spkBPub) || decide (pqpk' ≠ pqpkB))
-  have hTransfer : Experiment.succProbability (S.pqxdhBundleAuthExperiment A) ≤
-      Experiment.succProbability sampleGame + δ := by
-    have hClose : CloseTo (ProbComp.eval (S.pqxdhBundleAuthExperiment A))
-        (ProbComp.eval sampleGame) δ := by
-      simp only [pqxdhBundleAuthExperiment, sampleGame, ProbComp.eval_bind, ProbComp.eval_uniform]
-      simpa only [zero_add] using
-        (CloseTo.refl (ProbComp.eval S.sig.keyGen)).bind fun _ _ => hExp.bind_left fun _ => _
-    have hAdv := Game.closeTo_iff_advantage_le.mp hClose
-    by_cases hle : Experiment.succProbability sampleGame ≤
-        Experiment.succProbability (S.pqxdhBundleAuthExperiment A)
-    · rw [Game.advantage_eq_tsub_of_le hle] at hAdv
-      exact tsub_le_iff_left.mp hAdv
-    · exact (le_of_not_ge hle).trans le_self_add
-  have hEUF : Experiment.succProbability sampleGame ≤
-      Experiment.succProbability
-        (S.sig.eufCmaExperiment (S.pqxdhBundleAuthToEUFCMA sampleExp A)) := by
-    simp only [Experiment.succProbability, sampleGame, Signature.Scheme.eufCmaExperiment,
-      forgeExperiment, pqxdhBundleAuthToEUFCMA, ProbOracleComp.runLogWith,
-      ProbOracleComp.runState_bind, ProbOracleComp.runState_sample,
-      ProbOracleComp.runState_query, StateT.run_bind, StateT.run_lift,
-      ProbOracleComp.logOracle_run, Signer.ofSign_apply, ProbComp.eval_bind, ProbComp.eval_map,
-      ProbComp.eval_pure, pmf_norm, List.nil_append, List.singleton_append]
-    refine Game.succProbability_bind_mono_on_support _ fun ⟨pkSig, skSig⟩ _ =>
+  refine le_trans (b := Experiment.succProbability
+      (S.sig.eufCmaExperiment (S.pqxdhBundleAuthToEUFCMA ($ᵗ ZMod q) A))) ?_ ?_
+  · simp only [Experiment.succProbability, pqxdhBundleAuthExperiment,
+      Signature.Scheme.eufCmaExperiment, forgeExperiment, pqxdhBundleAuthToEUFCMA,
+      ProbOracleComp.runLogWith, ProbOracleComp.eval_runState, ProbOracleComp.logOracle,
+      Signer.ofSign_apply, ProbComp.eval_uniform, runWith_norm, pmf_norm, List.nil_append,
+      List.singleton_append]
+    refine Game.succProbability_bind_mono_on_support _ fun ⟨pkSig, _⟩ _ =>
       Game.succProbability_bind_mono_on_support _ fun spkB _ =>
         Game.succProbability_bind_mono_on_support _ fun ⟨pqpkB, _⟩ _ =>
-          Game.succProbability_bind_mono_on_support _ fun sigSPK _ =>
-            Game.succProbability_bind_mono_on_support _ fun sigPQPK _ =>
+          Game.succProbability_bind_mono_on_support _ fun _ _ =>
+            Game.succProbability_bind_mono_on_support _ fun _ _ =>
               Game.succProbability_bind_mono_on_support _
                 fun ⟨spk', sigSPK', pqpk', sigPQPK'⟩ _ => ?_
-    by_cases h1 : spk' = spkB • S.g
-    · subst h1
-      by_cases h2 : pqpk' = pqpkB
-      · subst h2
-        simp [Game.succProbability]
-      · have hne1 : S.encodePQPKMsg pqpk' ≠ S.encodeSPKMsg (spkB • S.g) :=
-          Ne.symm (hDomSep _ _)
-        have hne2 : S.encodePQPKMsg pqpk' ≠ S.encodePQPKMsg pqpkB :=
-          fun heq => h2 (hPQInj heq)
-        cases hv1 : S.sig.verify pkSig (S.encodeSPKMsg (spkB • S.g)) sigSPK' <;>
-        cases hv2 : S.sig.verify pkSig (S.encodePQPKMsg pqpk') sigPQPK' <;>
-          simp [Game.succProbability, freshMessage, h2, hne1, hne2, hv2,
-            ProbOracleComp.runState_pure, StateT.run_pure, ProbComp.eval_pure, pmf_norm]
-    · have hne1 : S.encodeSPKMsg spk' ≠ S.encodeSPKMsg (spkB • S.g) :=
-        fun heq => h1 (hSPKInj heq)
-      have hne2 : S.encodeSPKMsg spk' ≠ S.encodePQPKMsg pqpkB := hDomSep _ _
-      cases hv1 : S.sig.verify pkSig (S.encodeSPKMsg spk') sigSPK' <;>
-      cases hv2 : S.sig.verify pkSig (S.encodePQPKMsg pqpk') sigPQPK' <;>
-        simp [Game.succProbability, freshMessage, h1, hne1, hne2, hv1,
-          ProbOracleComp.runState_pure, StateT.run_pure, ProbComp.eval_pure, pmf_norm]
-  exact hTransfer.trans (add_le_add_left hEUF δ)
+    cases h : (S.sig.verify pkSig (S.encodeSPKMsg spk') sigSPK' &&
+      S.sig.verify pkSig (S.encodePQPKMsg pqpk') sigPQPK' &&
+      (decide (spk' ≠ spkB • S.g) || decide (pqpk' ≠ pqpkB)))
+    · simp [Game.succProbability]
+    · simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at h
+      split_ifs with h1
+      · simp [Game.succProbability, freshMessage, h.1.1, hSPKInj.ne h1, hDomSep, runWith_norm,
+          pmf_norm]
+      · simp [Game.succProbability, freshMessage, h.1.2, hPQInj.ne (h.2.resolve_left h1),
+          (hDomSep _ _).symm, runWith_norm, pmf_norm]
+  · refine Game.succProbability_le_add_of_advantage_le (Game.closeTo_iff_advantage_le.mp ?_)
+    simp only [Signature.Scheme.eufCmaExperiment, forgeExperiment, pqxdhBundleAuthToEUFCMA,
+      ProbOracleComp.runLogWith, ProbOracleComp.eval_runState, ProbComp.eval_uniform, runWith_norm,
+      pmf_norm]
+    peel_binds _
+    exact hExp.bind_left _
 
 end BundleAuth
 
@@ -1024,80 +846,31 @@ theorem pqxdh_omitted_sigCheck_mitm_counterexample (hKEM : S.pqKem.Correct) (spk
       (S.pqxdhUnverifiedKeyIndExperiment (S.pqxdhUnverifiedMITMAdversary spkM) false)
       (S.pqxdhUnverifiedKeyIndExperiment (S.pqxdhUnverifiedMITMAdversary spkM) true) =
       1 - (Fintype.card K : ℝ≥0)⁻¹ := by
-  let target (ikA ekA ikB : ZMod q) (ssPQ : K_PQ) : K :=
-    S.hkdfCombine (spkM • (ikA • S.g)) (ikB • (ekA • S.g)) (spkM • (ekA • S.g)) none ssPQ
-  have hcomm (a b : ZMod q) : a • (b • S.g) = b • (a • S.g) := by
-    rw [smul_smul, smul_smul, mul_comm]
-  have hReal : Game.succProbability
-      (ProbComp.eval (S.pqxdhUnverifiedKeyIndExperiment
-        (S.pqxdhUnverifiedMITMAdversary spkM) false)) = 1 := by
-    have hEval : ProbComp.eval (S.pqxdhUnverifiedKeyIndExperiment
-          (S.pqxdhUnverifiedMITMAdversary spkM) false) = PMF.pure true := by
-      simp only [pqxdhUnverifiedKeyIndExperiment, pqxdhUnverifiedMITMAdversary,
-        pqxdhUnverifiedMITMPhase1, pqxdhUnverifiedMITMPhase2, Bool.false_eq_true, ↓reduceIte,
-        ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure, pmf_norm]
-      have hInner (ikA ekA ikB : ZMod q) :
-          ((ProbComp.eval S.pqKem.keyGen).bind fun ⟨pkM, skM⟩ =>
-            (ProbComp.eval (S.pqKem.encaps pkM)).bind fun ⟨pqct, ssPQ⟩ =>
-              ProbComp.eval (match S.pqKem.decaps skM pqct with
-                | none => pure false
-                | some ss' =>
-                  pure (decide (S.hkdfCombine (ikA • (spkM • S.g)) (ekA • (ikB • S.g))
-                    (ekA • (spkM • S.g)) none ssPQ = target ikA ekA ikB ss')))) =
-            PMF.pure true := by
-        refine (PMF.bind_congr_on_support _ _ _ fun ⟨pkM, skM⟩ hK =>
-          (PMF.bind_congr_on_support _ _ _ fun ⟨pqct, ssPQ⟩ hE => ?_).trans
-            (PMF.bind_const _ _)).trans (PMF.bind_const _ _)
-        dsimp only
-        rw [hKEM (pkM, skM) hK (pqct, ssPQ) hE]
-        simp only [target, hcomm ikA spkM, hcomm ekA ikB, hcomm ekA spkM, decide_true,
-          ProbComp.eval_pure]
-      dsimp only [target] at hInner
-      simp_rw [hInner, PMF.bind_const]
-    rw [hEval]
-    simp [Game.succProbability]
-  have hIdeal : Game.succProbability
-      (ProbComp.eval (S.pqxdhUnverifiedKeyIndExperiment
-        (S.pqxdhUnverifiedMITMAdversary spkM) true)) = (Fintype.card K : ℝ≥0)⁻¹ := by
-    have hTrue : ProbComp.eval (S.pqxdhUnverifiedKeyIndExperiment
-          (S.pqxdhUnverifiedMITMAdversary spkM) true) true = (Fintype.card K : ENNReal)⁻¹ := by
-      simp only [pqxdhUnverifiedKeyIndExperiment, pqxdhUnverifiedMITMAdversary,
-        pqxdhUnverifiedMITMPhase1, pqxdhUnverifiedMITMPhase2, ↓reduceIte, ProbComp.eval_bind,
-        ProbComp.eval_uniform, ProbComp.eval_pure, pmf_norm]
-      refine Probability.PMF.bind_apply_of_forall _ fun ikA =>
-        Probability.PMF.bind_apply_of_forall _ fun ekA =>
-          Probability.PMF.bind_apply_of_forall _ fun ikB => ?_
-      have hSup :
-          ((ProbComp.eval S.pqKem.keyGen).bind fun ⟨pkM, skM⟩ =>
-            (ProbComp.eval (S.pqKem.encaps pkM)).bind fun ⟨pqct, _⟩ =>
-              (PMF.uniformOfFintype K).bind fun key =>
-                ProbComp.eval (match S.pqKem.decaps skM pqct with
-                  | none => pure false
-                  | some ss' => pure (decide (key = target ikA ekA ikB ss')))) =
-          ((ProbComp.eval S.pqKem.keyGen).bind fun ⟨pkM, skM⟩ =>
-            (ProbComp.eval (S.pqKem.encaps pkM)).bind fun ⟨pqct, ssPQ⟩ =>
-              (PMF.uniformOfFintype K).bind fun key =>
-                PMF.pure (decide (key = target ikA ekA ikB ssPQ))) := by
-        refine PMF.bind_congr_on_support _ _ _ fun ⟨pkM, skM⟩ hK =>
-          PMF.bind_congr_on_support _ _ _ fun ⟨pqct, ssPQ⟩ hE => ?_
-        dsimp only
-        rw [hKEM (pkM, skM) hK (pqct, ssPQ) hE]
-        rfl
-      dsimp only [target] at hSup
-      rw [hSup]
-      refine Probability.PMF.bind_apply_of_forall _ fun ⟨_, _⟩ =>
-        Probability.PMF.bind_apply_of_forall _ fun ⟨_, ssPQ⟩ => ?_
-      simp only [PMF.bind_apply, PMF.uniformOfFintype_apply, PMF.pure_apply]
-      rw [tsum_eq_single
-        (S.hkdfCombine (spkM • (ikA • S.g)) (ikB • (ekA • S.g)) (spkM • (ekA • S.g)) none ssPQ)]
-      · simp
-      · intro key hne
-        simp [hne]
-    simp only [Game.succProbability, hTrue, ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast]
-  have hle : (Fintype.card K : ℝ≥0)⁻¹ ≤ 1 :=
-    inv_le_one_of_one_le₀ (by exact_mod_cast Fintype.card_pos (α := K))
-  rw [Experiment.advantage, Game.advantage_eq_tsub_of_le (by rw [hReal, hIdeal]; exact hle),
-    hReal, hIdeal]
+  obtain ⟨k₀⟩ := ‹Nonempty K›
+  have hEval (ideal : Bool) :
+      ProbComp.eval
+        (S.pqxdhUnverifiedKeyIndExperiment (S.pqxdhUnverifiedMITMAdversary spkM) ideal) =
+      if ideal then (PMF.uniformOfFintype K).map fun key => decide (key = k₀)
+      else PMF.pure true := by
+    simp only [pqxdhUnverifiedKeyIndExperiment, pqxdhUnverifiedMITMAdversary,
+      pqxdhUnverifiedMITMPhase1, pqxdhUnverifiedMITMPhase2, ProbComp.eval_uniform, pmf_norm,
+      smul_smul]
+    have hconst {α : Type} (μ : PMF α) (f : α → PMF Bool) (c : PMF Bool)
+        (h : ∀ a ∈ μ.support, f a = c) : μ.bind f = c :=
+      (PMF.bind_congr_on_support μ f (fun _ => c) h).trans (PMF.bind_const μ c)
+    refine hconst _ _ _ fun ikA _ => hconst _ _ _ fun ekA _ => hconst _ _ _ fun ikB _ =>
+      hconst _ _ _ fun ⟨pkM, skM⟩ hK => hconst _ _ _ fun ⟨pqct, ssPQ⟩ hE => ?_
+    rw [hKEM _ hK _ hE]
+    simp only [mul_comm spkM ikA, mul_comm ikB ekA, mul_comm spkM ekA]
+    cases ideal
+    · simp [pmf_norm]
+    · exact Probability.PMF.ext_bool (by simp [pmf_norm, PMF.uniformOfFintype_apply])
+  rw [Experiment.advantage, hEval, hEval]
+  simp only [Bool.false_eq_true, ↓reduceIte]
+  rw [Game.advantage_eq_tsub_of_le]
+  · simp [Game.succProbability, PMF.uniformOfFintype_apply]
+  · simpa only [Game.succProbability, PMF.pure_apply_self, ENNReal.toNNReal_one] using
+      Game.succProbability_le_one _
 
 omit [NeZero q] [Fintype K] [Nonempty K] [DecidableEq K] in
 /-- **Defensive Counterexample 2 (`pqxdh_omitted_ad_misbinding_counterexample`)**: protocol-level
@@ -1138,41 +911,17 @@ theorem pqxdh_omitted_ad_misbinding_counterexample (hKEM : S.pqKem.Correct) (hSi
     (∀ out ∈ (ProbComp.eval (S.pqxdhInitiator ikA₁ ekA bundle m₀)).support,
       ∃ msg sk ad, out = some (msg, sk, ad) ∧
         S.pqxdhResponder ikB spkB opkB skPQ { msg with ikAPub := ikA₂ • S.g } = none) := by
-  have hv1 : S.sig.verify pkSig (S.encodeSPKMsg (spkB • S.g)) sigSPK = true :=
-    hSig (pkSig, skSig) hSigK _ sigSPK hSPK
-  have hv2 : S.sig.verify pkSig (S.encodePQPKMsg pkPQ) sigPQPK = true :=
-    hSig (pkSig, skSig) hSigK _ sigPQPK hPQPK
-  have hcomm (a b : ZMod q) : a • (b • S.g) = b • (a • S.g) := by
-    rw [smul_smul, smul_smul, mul_comm]
-  have hdh4 : (opkB.map (· • S.g)).map (ekA • ·) = opkB.map (· • (ekA • S.g)) := by
-    cases opkB with
-    | none => rfl
-    | some o => simp only [Option.map_some, hcomm ekA o]
-  constructor
-  · intro out hOut
-    simp only [pqxdhInitiator, pqxdhVerifyBundle, hv1, hv2, Bool.and_self, Bool.not_true,
-      Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure, PMF.support_bind,
-      PMF.support_pure, Set.mem_iUnion, Set.mem_singleton_iff] at hOut
-    obtain ⟨⟨pqct, ssPQ⟩, hEnc, rfl⟩ := hOut
-    refine ⟨_, _, rfl, ?_⟩
-    have hDec : S.pqKem.decaps skPQ pqct = some ssPQ := hKEM (pkPQ, skPQ) hPQ (pqct, ssPQ) hEnc
-    dsimp only [pqxdhResponder]
-    rw [hDec]
-    dsimp only [Bind.bind, Option.bind]
-    rw [← hColl, hcomm ikA₁ spkB, hcomm ekA ikB, hcomm ekA spkB, hdh4, hAEAD]
-    rfl
-  · intro out hOut
-    simp only [pqxdhInitiator, pqxdhVerifyBundle, hv1, hv2, Bool.and_self, Bool.not_true,
-      Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure, PMF.support_bind,
-      PMF.support_pure, Set.mem_iUnion, Set.mem_singleton_iff] at hOut
-    obtain ⟨⟨pqct, ssPQ⟩, hEnc, rfl⟩ := hOut
-    refine ⟨_, _, _, rfl, ?_⟩
-    have hDec : S.pqKem.decaps skPQ pqct = some ssPQ := hKEM (pkPQ, skPQ) hPQ (pqct, ssPQ) hEnc
-    dsimp only [pqxdhResponder]
-    rw [hDec]
-    dsimp only [Bind.bind, Option.bind]
-    rw [← hColl, hcomm ikA₁ spkB, hcomm ekA ikB, hcomm ekA spkB, hdh4,
-      hADCheck _ m₀ _ _ 0 fun heq => hNe (hADInj _ _ _ heq)]
+  refine ⟨fun out hOut => ?_, fun out hOut => ?_⟩
+  · obtain ⟨msg, sk, rfl, _, hresp⟩ :=
+      PQXDHScheme.pqxdh_responder_of_initiator_support { S with encodeAD := fun _ _ => ad₀ }
+        hKEM hSig ikA₁ ikA₂ ekA ikB spkB opkB m₀ hColl hPQ hSigK hSPK hPQPK hOut
+    refine ⟨msg, sk, rfl, ?_⟩
+    rw [hresp, hAEAD, Option.map_some]
+  · obtain ⟨msg, sk, rfl, _, hresp⟩ :=
+      S.pqxdh_responder_of_initiator_support hKEM hSig ikA₁ ikA₂ ekA ikB spkB opkB m₀ hColl
+        hPQ hSigK hSPK hPQPK hOut
+    exact ⟨msg, sk, _, rfl, by
+      rw [hresp, hADCheck _ m₀ _ _ 0 fun heq => hNe (hADInj _ _ _ heq), Option.map_none]⟩
 
 end Counterexamples
 

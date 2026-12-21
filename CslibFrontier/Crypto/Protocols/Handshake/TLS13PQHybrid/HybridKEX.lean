@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.Handshake.TLS13PQHybrid.HybridCore
 import CslibFrontier.Crypto.Game.Linear
+import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.SuppCases
@@ -609,37 +610,28 @@ private noncomputable def hybridUniformHsStage (sampleExp : ProbComp (ZMod q))
 
 omit [Fintype PQSS] [Nonempty PQSS] [DecidableEq PQSS] [Fintype G] [Fintype K] [Nonempty K]
   [DecidableEq K] [Fintype D] [DecidableEq PQPK] [DecidableEq PQCT] [DecidableEq G]
+  [DecidableEq R] [DecidableEq Aux] [DecidableEq Sig] [DecidableEq D] [Inhabited Sig]
+  [AddCommGroup G] [Module (ZMod q) G] [Fintype R] [Nonempty R] in
+private theorem closeTo_two_exp {α : Type} (sampleExp : ProbComp (ZMod q)) {δ : ℝ≥0}
+    (hExp : CloseTo (PMF.uniformOfFintype (ZMod q)) (ProbComp.eval sampleExp) δ)
+    (f : ZMod q → ZMod q → PMF α) :
+    CloseTo ((PMF.uniformOfFintype (ZMod q)).bind fun x =>
+        (PMF.uniformOfFintype (ZMod q)).bind (f x))
+      ((ProbComp.eval sampleExp).bind fun x => (ProbComp.eval sampleExp).bind (f x))
+      ((2 * δ : ℝ≥0) : ℝ≥0∞) := by
+  simpa only [two_mul, ENNReal.coe_add] using hExp.bind fun _ _ => hExp.bind_left _
+
+omit [Fintype PQSS] [Nonempty PQSS] [DecidableEq PQSS] [Fintype G] [Fintype K] [Nonempty K]
+  [DecidableEq K] [Fintype D] [DecidableEq PQPK] [DecidableEq PQCT] [DecidableEq G]
   [DecidableEq R] [DecidableEq Aux] [DecidableEq Sig] [DecidableEq D] [Inhabited Sig] in
 private theorem closeTo_hybridPrefix (sampleExp : ProbComp (ZMod q)) {δ : ℝ≥0}
     (hExp : CloseTo (PMF.uniformOfFintype (ZMod q)) (ProbComp.eval sampleExp) δ)
     (M : HybridMitm PQPK PQCT G R Aux Sig K PK St₁ St₂) :
     CloseTo (ProbComp.eval (hybridPrefix S ($ᵗ ZMod q) M))
       (ProbComp.eval (hybridPrefix S sampleExp M)) ((2 * δ : ℝ≥0) : ℝ≥0∞) := by
-  simp only [hybridPrefix, ProbComp.eval_bind, ProbComp.eval_uniform]
+  simp only [hybridPrefix, ProbComp.eval_uniform, pmf_norm]
   peel_binds _ _
-  simpa only [two_mul, ENNReal.coe_add] using hExp.bind fun _ _ => hExp.bind_left _
-
-omit [NeZero q] [AddCommGroup G] [Module (ZMod q) G] [Fintype PQSS] [Nonempty PQSS]
-  [DecidableEq PQSS] [Fintype G] [Fintype R] [Nonempty R] [Fintype K] [Nonempty K]
-  [DecidableEq K] [Fintype D] [DecidableEq Sig] [DecidableEq D] [Inhabited Sig] in
-private theorem bind_hybridRunMatchedInput_congr {α : Type}
-    (M : HybridMitm PQPK PQCT G R Aux Sig K PK St₁ St₂) (pk : PK) (sk : SK) (rC rS : R)
-    (pqPK : PQPK) (pqCT : PQCT) (X Y : G) (fk d₁ d₂ : K)
-    (f₁ f₂ : Option (HybridMatchedInput PQPK PQCT G R Aux Sig K SK St₂) → PMF α)
-    (hnone : f₁ none = f₂ none)
-    (hsome : ∀ st₂ sk tS tC sigOk fk,
-      f₁ (some ⟨st₂, sk, tS, tC, sigOk, fk, d₁⟩) = f₂ (some ⟨st₂, sk, tS, tC, sigOk, fk, d₂⟩)) :
-    (ProbComp.eval (hybridRunMatchedInput S M pk sk rC rS pqPK pqCT X Y fk d₁)).bind f₁ =
-      (ProbComp.eval (hybridRunMatchedInput S M pk sk rC rS pqPK pqCT X Y fk d₂)).bind f₂ := by
-  simp only [hybridRunMatchedInput, ProbComp.eval_bind, pmf_norm]
-  peel_binds p₁
-  split_ifs
-  · simpa only [ProbComp.eval_pure, PMF.pure_bind] using hnone
-  · simp only [ProbComp.eval_bind, pmf_norm]
-    peel_binds sig p₂
-    split_ifs
-    · simpa only [ProbComp.eval_pure, PMF.pure_bind] using hnone
-    · simpa only [ProbComp.eval_pure, PMF.pure_bind] using hsome _ _ _ _ _ _
+  exact closeTo_two_exp sampleExp hExp _
 
 omit [NeZero q] [AddCommGroup G] [Module (ZMod q) G] [Fintype PQSS] [Nonempty PQSS]
   [DecidableEq PQSS] [Fintype G] [Fintype R] [Nonempty R] [Fintype K] [Nonempty K]
@@ -653,8 +645,15 @@ private theorem eval_hybridRunMatchedStage_congr
       ProbComp.eval (cont₂ ⟨st₂, sk, tS, tC, sigOk, fk, d₂⟩)) :
     ProbComp.eval (hybridRunMatchedStage S M cont₁ pk sk rC rS pqPK pqCT X Y fk d₁) =
       ProbComp.eval (hybridRunMatchedStage S M cont₂ pk sk rC rS pqPK pqCT X Y fk d₂) := by
-  simp only [hybridRunMatchedStage, ProbComp.eval_bind]
-  exact bind_hybridRunMatchedInput_congr S M pk sk rC rS pqPK pqCT X Y fk d₁ d₂ _ _ rfl hcont
+  simp only [hybridRunMatchedStage, hybridRunMatchedInput, pmf_norm]
+  peel_binds p₁
+  split_ifs
+  · simp only [pmf_norm]
+  · simp only [pmf_norm]
+    peel_binds sig p₂
+    split_ifs
+    · simp only [pmf_norm]
+    · simpa only [pmf_norm] using hcont _ _ _ _ _ _
 
 omit [NeZero q] [Fintype PQSS] [Nonempty PQSS] [DecidableEq PQSS] [Fintype G] [DecidableEq K]
   [Fintype D] [DecidableEq Sig] [DecidableEq D] [Inhabited Sig] in
@@ -676,7 +675,7 @@ private theorem eval_hybridUniformHsStage_drop_dHS (sampleExp : ProbComp (ZMod q
         let sHTS ← $ᵗ K
         hybridRunMatchedStage S M cont pk sk rC rS pqKeys.1 enc.1 (x • S.g) (y • S.g)
           (S.expand sHTS .finished S.emptyHash) S.earlySecret) := by
-  simp only [hybridUniformHsStage, ProbComp.eval_bind, ProbComp.eval_uniform]
+  simp only [hybridUniformHsStage, ProbComp.eval_uniform, pmf_norm]
   peel_binds keys pqKeys enc x y rC rS sHTS
   exact (congrArg (PMF.bind (PMF.uniformOfFintype K)) (funext fun dHS =>
     eval_hybridRunMatchedStage_congr S M cont cont _ _ _ _ _ _ _ _ _ dHS S.earlySecret
@@ -692,11 +691,9 @@ private theorem eval_forgeExperiment_hybridToSigForger (sampleExp : ProbComp (ZM
     (ProbComp.eval (hybridPrefix S sampleExp M)).bind fun o => PMF.pure (o.sigForged S) := by
   simp only [forgeExperiment, hybridToSigForger, hybridPrefix, serverRespond,
     HybridPrefixOut.sigForged, HybridPrefixOut.tCV_C, ProbOracleComp.runLogWith,
-    ProbOracleComp.eval_runState, ProbOracleComp.logOracle, ProbComp.eval_bind,
-    ProbComp.eval_pure, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
-    ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, Signer.oneTime_nil,
+    ProbOracleComp.eval_runState, ProbOracleComp.logOracle, Signer.oneTime_nil,
     Signer.ofSign_apply, freshMessage, List.nil_append, List.map_cons, List.map_nil,
-    List.mem_singleton, pmf_norm]
+    List.mem_singleton, runWith_norm, pmf_norm]
   rfl
 
 omit [NeZero q] [AddCommGroup G] [Module (ZMod q) G] [Fintype PQSS] [Nonempty PQSS]
@@ -753,10 +750,9 @@ private theorem eval_hsExpandIdeal_eq_uniformHs (sampleExp : ProbComp (ZMod q))
     (cont : HybridMatchedInput PQPK PQCT G R Aux Sig K SK St₂ → Experiment) :
     ProbComp.eval (PRF.idealExperiment (hybridToHsExpandPRF S sampleExp M cont)) =
       ProbComp.eval (hybridUniformHsStage S sampleExp M cont) := by
-  simp only [PRF.idealExperiment, hybridToHsExpandPRF, hybridUniformHsStage, ProbComp.eval_bind,
-    ProbOracleComp.run_bind, ProbOracleComp.run_sample, ProbOracleComp.run_query,
-    ProbComp.eval_pure, ProbComp.eval_uniform, pmf_norm]
-  pmf_swap with pk pqKeys enc x y rC rS
+  simp only [PRF.idealExperiment, hybridToHsExpandPRF, hybridUniformHsStage,
+    ProbComp.eval_uniform, runWith_norm, pmf_norm]
+  peel_binds pk pqKeys enc x y rC rS
   exact PRF.eval_ideal_two _ _ (by rintro ⟨⟩) fun sHTS dHS =>
     hybridRunMatchedStage S M cont pk.1 pk.2 rC rS pqKeys.1 enc.1 (x • S.g) (y • S.g)
       (S.expand sHTS .finished S.emptyHash) dHS
@@ -784,18 +780,12 @@ private theorem eval_dualPRFIdeal_eq_hsExpandReal {Dom : Type} [Fintype Dom] [De
         (S.expand hs .derived S.emptyHash))) : ProbOracleComp (fun _ : Dom => K) Bool)) =
       ProbComp.eval (PRF.realExperiment (fun k p => S.expand k p.1 p.2)
         (hybridToHsExpandPRF S sampleExp M cont)) := by
-  simp only [PRF.idealExperiment, PRF.realExperiment, hybridToHsExpandPRF, ProbComp.eval_bind,
-    ProbComp.eval_uniform, ProbOracleComp.run_bind, ProbOracleComp.run_sample,
-    ProbOracleComp.run_query, ProbComp.eval_pure, pmf_norm]
+  simp only [PRF.idealExperiment, PRF.realExperiment, hybridToHsExpandPRF,
+    ProbComp.eval_uniform, runWith_norm, pmf_norm]
   pmf_swap with keys pqKeys enc
-  rw [PMF.bind_comm (PMF.uniformOfFintype (Dom → K)), PMF.bind_comm (PMF.uniformOfFintype K)]
-  peel_binds x
-  rw [PMF.bind_comm (PMF.uniformOfFintype (Dom → K)), PMF.bind_comm (PMF.uniformOfFintype K)]
-  peel_binds y
-  rw [PMF.bind_comm (PMF.uniformOfFintype (Dom → K)), PMF.bind_comm (PMF.uniformOfFintype K)]
-  peel_binds rC
-  rw [PMF.bind_comm (PMF.uniformOfFintype (Dom → K)), PMF.bind_comm (PMF.uniformOfFintype K)]
-  peel_binds rS
+  pmf_hoist (PMF.uniformOfFintype R)
+  pmf_hoist (ProbComp.eval sampleExp)
+  peel_binds x y rC rS
   exact PRF.eval_ideal_one (qFn enc x y) fun hs =>
     S.hybridRunMatchedStage M cont keys.1 keys.2 rC rS pqKeys.1 enc.1 (x • S.g) (y • S.g)
       (S.expand (S.expand hs .sHsTraffic
@@ -823,40 +813,32 @@ private theorem matchedReal_to_uniformHs_pq_adv_le
   have hHop0 : Game.advantage
       (ProbComp.eval (ddhRealExperiment q S.g (hybridToDDH S M cont)))
       (ProbComp.eval (S.pqKEM.cpaExperiment ($ᵗ PQSS) (hybridToPQKEM S sampleExp M cont) false)) ≤
-      2 * δ := by
-    have hL : ProbComp.eval (ddhRealExperiment q S.g (hybridToDDH S M cont)) =
-        (PMF.uniformOfFintype (ZMod q)).bind fun x =>
-          (PMF.uniformOfFintype (ZMod q)).bind fun y =>
-            ProbComp.eval (hybridToDDH S M cont (x • S.g) (y • S.g) ((x * y) • S.g)) := by
-      simp only [ddhRealExperiment, ProbComp.eval_bind, ProbComp.eval_uniform]
-    have hR : ProbComp.eval (S.pqKEM.cpaExperiment ($ᵗ PQSS)
-          (hybridToPQKEM S sampleExp M cont) false) =
+      2 * δ := Game.closeTo_iff_advantage_le.mp <| by
+    rw [show ProbComp.eval
+          (S.pqKEM.cpaExperiment ($ᵗ PQSS) (hybridToPQKEM S sampleExp M cont) false) =
         (ProbComp.eval sampleExp).bind fun x => (ProbComp.eval sampleExp).bind fun y =>
-          ProbComp.eval (hybridToDDH S M cont (x • S.g) (y • S.g) ((x * y) • S.g)) := by
+          ProbComp.eval (hybridToDDH S M cont (x • S.g) (y • S.g) ((x * y) • S.g)) by
       simp only [KEM.cpaExperiment, hybridToPQKEM, hybridToDDH, Bool.false_eq_true, ↓reduceIte,
-        ProbComp.eval_bind, ProbComp.eval_pure, pmf_norm]
-      pmf_swap
-    rw [hL, hR]
-    exact Game.closeTo_iff_advantage_le.mp <| by
-      simpa only [two_mul, ENNReal.coe_add] using hExp.bind fun _ _ => hExp.bind_left _
+        pmf_norm]
+      pmf_swap]
+    simpa only [ddhRealExperiment, ProbComp.eval_uniform, pmf_norm] using
+      closeTo_two_exp sampleExp hExp fun x y =>
+        ProbComp.eval (hybridToDDH S M cont (x • S.g) (y • S.g) ((x * y) • S.g))
   have hHop1 : ProbComp.eval (S.pqKEM.cpaExperiment ($ᵗ PQSS)
         (hybridToPQKEM S sampleExp M cont) true) =
       ProbComp.eval (PRF.realExperiment (S.extractHybrid S.derivedEarly)
         (hybridToDualPRFLeft S sampleExp M cont)) := by
     simp only [KEM.cpaExperiment, hybridToPQKEM, PRF.realExperiment, hybridToDualPRFLeft,
-      ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_uniform, ProbOracleComp.run_bind,
-      ProbOracleComp.run_sample, ProbOracleComp.run_query, ProbComp.eval_pure, pmf_norm]
+      ↓reduceIte, ProbComp.eval_uniform, runWith_norm, pmf_norm]
     pmf_swap
-  have hHop2 : ProbComp.eval (PRF.idealExperiment (hybridToDualPRFLeft S sampleExp M cont)) =
-      ProbComp.eval (PRF.realExperiment (fun k p => S.expand k p.1 p.2)
-        (hybridToHsExpandPRF S sampleExp M cont)) :=
-    eval_dualPRFIdeal_eq_hsExpandReal S sampleExp M cont (fun _ x y => (x * y) • S.g)
   rw [← eval_hsExpandIdeal_eq_uniformHs]
   game_trans [
     ProbComp.eval (S.pqKEM.cpaExperiment ($ᵗ PQSS) (hybridToPQKEM S sampleExp M cont) false),
     ProbComp.eval (S.pqKEM.cpaExperiment ($ᵗ PQSS) (hybridToPQKEM S sampleExp M cont) true),
     ProbComp.eval (PRF.idealExperiment (hybridToDualPRFLeft S sampleExp M cont))]
-    using [hHop0, le_rfl, (by rw [hHop1]), (by rw [hHop2])]
+    using [hHop0, le_rfl, (by rw [hHop1]),
+      (by rw [hybridToDualPRFLeft,
+        eval_dualPRFIdeal_eq_hsExpandReal S sampleExp M cont (fun _ x y => (x * y) • S.g)])]
 
 omit [Nonempty PQSS] [DecidableEq K] [DecidableEq Sig] [Inhabited Sig] in
 /-- **Classical-leg matched-stage transition**: moves `ddhRealExperiment q S.g (hybridToDDH S M
@@ -876,43 +858,41 @@ private theorem matchedReal_to_uniformHs_trad_adv_le
       (hybridToDualPRFRight S sampleExp M cont) +
     PRF.advantage (fun k p => S.expand k p.1 p.2) (hybridToHsExpandPRF S sampleExp M cont) +
     2 * δ := by
-  have hHop1 : Game.advantage (ProbComp.eval (ddhRandomExperiment q S.g (hybridToDDH S M cont)))
+  have hHop1 :
+      Game.advantage (ProbComp.eval (ddhRandomExperiment q S.g (hybridToDDH S M cont)))
       (ProbComp.eval (PRF.realExperiment (Function.swap (S.extractHybrid S.derivedEarly))
-        (hybridToDualPRFRight S sampleExp M cont))) ≤ 2 * δ := by
-    have hL : ProbComp.eval (ddhRandomExperiment q S.g (hybridToDDH S M cont)) =
+        (hybridToDualPRFRight S sampleExp M cont))) ≤ 2 * δ :=
+      Game.closeTo_iff_advantage_le.mp <| by
+    rw [show ProbComp.eval (ddhRandomExperiment q S.g (hybridToDDH S M cont)) =
         (PMF.uniformOfFintype (ZMod q)).bind fun x =>
           (PMF.uniformOfFintype (ZMod q)).bind fun y =>
             (PMF.uniformOfFintype G).bind fun z =>
-              ProbComp.eval (hybridToDDH S M cont (x • S.g) (y • S.g) z) := by
-      simp only [ddhRandomExperiment, ProbComp.eval_bind, ProbComp.eval_uniform]
+              ProbComp.eval (hybridToDDH S M cont (x • S.g) (y • S.g) z) by
+      simp only [ddhRandomExperiment, ProbComp.eval_uniform, pmf_norm]
       peel_binds x y
       exact uniformOfFintype_bind_smul hg fun z =>
-        ProbComp.eval (hybridToDDH S M cont (x • S.g) (y • S.g) z)
-    have hR : ProbComp.eval (PRF.realExperiment (Function.swap (S.extractHybrid S.derivedEarly))
+        ProbComp.eval (hybridToDDH S M cont (x • S.g) (y • S.g) z),
+      show ProbComp.eval (PRF.realExperiment (Function.swap (S.extractHybrid S.derivedEarly))
           (hybridToDualPRFRight S sampleExp M cont)) =
         (ProbComp.eval sampleExp).bind fun x => (ProbComp.eval sampleExp).bind fun y =>
           (PMF.uniformOfFintype G).bind fun z =>
-            ProbComp.eval (hybridToDDH S M cont (x • S.g) (y • S.g) z) := by
+            ProbComp.eval (hybridToDDH S M cont (x • S.g) (y • S.g) z) by
       simp only [PRF.realExperiment, hybridToDualPRFRight, hybridToDDH, Function.swap,
-        ProbComp.eval_bind, ProbComp.eval_uniform, ProbOracleComp.run_bind,
-        ProbOracleComp.run_sample, ProbOracleComp.run_query, pmf_norm]
-      pmf_swap
-    rw [hL, hR]
-    exact Game.closeTo_iff_advantage_le.mp <| by
-      simpa only [two_mul, ENNReal.coe_add] using hExp.bind fun _ _ => hExp.bind_left _
-  have hHop2 : ProbComp.eval (PRF.idealExperiment (hybridToDualPRFRight S sampleExp M cont)) =
-      ProbComp.eval (PRF.realExperiment (fun k p => S.expand k p.1 p.2)
-        (hybridToHsExpandPRF S sampleExp M cont)) :=
-    eval_dualPRFIdeal_eq_hsExpandReal S sampleExp M cont (fun enc _ _ => enc.2)
+        ProbComp.eval_uniform, runWith_norm, pmf_norm]
+      pmf_swap]
+    exact closeTo_two_exp sampleExp hExp _
   rw [← eval_hsExpandIdeal_eq_uniformHs]
   game_trans [
     ProbComp.eval (ddhRandomExperiment q S.g (hybridToDDH S M cont)),
     ProbComp.eval (PRF.realExperiment (Function.swap (S.extractHybrid S.derivedEarly))
       (hybridToDualPRFRight S sampleExp M cont)),
     ProbComp.eval (PRF.idealExperiment (hybridToDualPRFRight S sampleExp M cont))]
-    using [le_rfl, hHop1, le_rfl, (by rw [hHop2])]
+    using [le_rfl, hHop1, le_rfl,
+      (by rw [hybridToDualPRFRight,
+        eval_dualPRFIdeal_eq_hsExpandReal S sampleExp M cont (fun enc _ _ => enc.2)])]
   exact le_of_eq (by
-    simp only [ddhAdvantage, Experiment.advantage, KDF.dualPRFSecondAdv, PRF.advantage]; ac_rfl)
+    simp only [ddhAdvantage, Experiment.advantage, KDF.dualPRFSecondAdv, PRF.advantage]
+    ac_rfl)
 
 omit [Fintype PQSS] [Nonempty PQSS] [DecidableEq PQSS] [Fintype G] [Fintype K] [Nonempty K]
   [DecidableEq K] [Fintype D] [DecidableEq Sig] [DecidableEq D] [Inhabited Sig] in
@@ -941,52 +921,24 @@ private theorem matchedPrefix_eq_ddhReal
       if decide (o.tCV_C = o.tS.fin.cv) then body o else PMF.pure false) =
     ProbComp.eval (ddhRealExperiment q S.g (hybridToDDH S M cont)) := by
   simp only [hybridPrefix, serverRespond, ddhRealExperiment, hybridToDDH, hybridRunMatchedStage,
-    hybridRunMatchedInput, HybridPrefixOut.tCV_C, clientInit, ProbComp.eval_bind,
-    ProbComp.eval_uniform, ProbComp.eval_pure, pmf_norm]
-  have hSwapXY (f : (PK × SK) → (PQPK × PQSK) → ZMod q → ZMod q → PMF Bool) :
-      (ProbComp.eval S.sigKeyGen).bind (fun keys =>
-        (ProbComp.eval S.pqKEM.keyGen).bind fun pqKeys =>
-          (PMF.uniformOfFintype (ZMod q)).bind fun x =>
-            (PMF.uniformOfFintype (ZMod q)).bind fun y => f keys pqKeys x y) =
-      (PMF.uniformOfFintype (ZMod q)).bind (fun x =>
-        (PMF.uniformOfFintype (ZMod q)).bind fun y =>
-          (ProbComp.eval S.sigKeyGen).bind fun keys =>
-            (ProbComp.eval S.pqKEM.keyGen).bind fun pqKeys => f keys pqKeys x y) := by
-    pmf_swap
-  rw [hSwapXY]
-  refine PMF.bind_congr_on_support _ _ _ fun x _ =>
-    PMF.bind_congr_on_support _ _ _ fun y _ =>
-    PMF.bind_congr_on_support _ _ _ fun keys _ =>
-    PMF.bind_congr_on_support _ _ _ fun pqKeys hpqKeys =>
-    PMF.bind_congr_on_support _ _ _ fun rC _ =>
-    PMF.bind_congr_on_support _ _ _ fun rS _ => ?_
-  rw [PMF.bind_comm (ProbComp.eval (S.pqKEM.encaps pqKeys.1))]
-  refine PMF.bind_congr_on_support _ _ _ fun p₁ _ => ?_
+    hybridRunMatchedInput, HybridPrefixOut.tCV_C, clientInit, ProbComp.eval_uniform, pmf_norm]
+  peel_binds keys pqKeys x y rC rS p₁
   rcases p₁ with ⟨ch', st₁⟩
   by_cases hch : ch' = ⟨rC, pqKeys.1, x • S.g⟩
   · subst hch
     have hdh : y • (x • S.g) = (x * y) • S.g := by rw [smul_smul, mul_comm]
     simp only [ne_eq, not_true_eq_false, ↓reduceIte, hdh, pmf_norm]
-    refine PMF.bind_congr_on_support _ _ _ fun enc henc => ?_
-    peel_binds sig p₂
+    peel_binds enc sig p₂
     rcases p₂ with ⟨⟨shC, eeC, certC, cvC, finC⟩, st₂⟩
     by_cases hcv : (⟨⟨rC, pqKeys.1, x • S.g⟩, shC, eeC, certC⟩ :
         HybridCVTranscript PQPK PQCT G R Aux) =
         ⟨⟨rC, pqKeys.1, x • S.g⟩, ⟨rS, enc.1, y • S.g⟩, S.serverEE, S.serverCert⟩
-    · simp only [HybridCVTranscript.mk.injEq] at hcv
-      obtain ⟨_, rfl, rfl, rfl⟩ := hcv
-      simp only [decide_true, ↓reduceIte, not_true_eq_false, ProbComp.eval_pure, PMF.pure_bind]
+    · obtain ⟨_, rfl, rfl, rfl⟩ := HybridCVTranscript.mk.inj hcv
+      simp only [decide_true, ↓reduceIte, not_true_eq_false, pmf_norm]
       exact hmatch keys.1 keys.2 pqKeys.1 pqKeys.2 enc.1 enc.2 x y rC rS sig cvC finC st₂
-        hpqKeys henc
-    · simp [hcv, ProbComp.eval_pure, pmf_norm]
-  · simp only [ne_eq, hch, not_false_eq_true, ↓reduceIte, ProbComp.eval_pure, pmf_norm,
-      PMF.bind_const]
-    have hcvNe (enc : PQCT × PQSS) (p₂ : HybridServerFlight PQCT G R Aux Sig K × St₂) :
-        (⟨⟨rC, pqKeys.1, x • S.g⟩, p₂.1.sh, p₂.1.ee, p₂.1.cert⟩ :
-          HybridCVTranscript PQPK PQCT G R Aux) ≠
-          ⟨ch', ⟨rS, enc.1, y • S.g⟩, S.serverEE, S.serverCert⟩ :=
-      fun he => hch (congrArg HybridCVTranscript.ch he).symm
-    simp [hcvNe]
+        pqKeys_mem enc_mem
+    · simp [hcv, pmf_norm]
+  · simp [hch, Ne.symm hch, pmf_norm]
 
 omit [NeZero q] [Fintype PQSS] [Nonempty PQSS] [DecidableEq PQSS] [Fintype G] [Fintype R]
   [Nonempty R] [Fintype K] [Nonempty K] [Fintype D] [DecidableEq PQPK] [DecidableEq PQCT]
@@ -1009,9 +961,7 @@ private theorem clientFinish_on_matched (hPQ : S.pqKEM.Correct)
       if S.sigVerify pk (S.cvSignMsg tCV) cvC && decide (finC = S.mac fk (S.finHash tFin)) then
         some (tFull, S.deriveKeySchedule ssPQ ((x * y) • S.g) (S.hsHash ch sh) (S.apHash tFull))
       else none := by
-  have hdec : S.pqKEM.decaps pqSK pqCT = some ssPQ := hPQ (pqPK, pqSK) hpqKeys (pqCT, ssPQ) henc
-  have hdhC : x • (y • S.g) = (x * y) • S.g := by rw [smul_smul]
-  simp only [clientFinish, deriveKeySchedule, hdec, hdhC]
+  simp only [clientFinish, deriveKeySchedule, hPQ _ hpqKeys _ henc, smul_smul]
 
 omit [NeZero q] [Fintype PQSS] [Nonempty PQSS] [DecidableEq PQSS] [Fintype G] [Fintype R]
   [Nonempty R] [Fintype D] [DecidableEq PQPK] [DecidableEq PQCT] [DecidableEq G] [DecidableEq R]
@@ -1039,7 +989,7 @@ private theorem hybridFS_masterStage_adv_le (sampleExp : ProbComp (ZMod q))
       KeyDerivation.realOutput (PMF.uniformOfFintype K) (fun _ => ()) S.extractZero
         (fun _ ms => ProbComp.eval (hybridFSToMsExtractKDF S sampleExp A ms)) := by
     simp only [hybridUniformHsStage, KeyDerivation.realOutput, hybridFSToMsExtractKDF,
-      ProbComp.eval_bind, ProbComp.eval_uniform]
+      ProbComp.eval_uniform, pmf_norm]
     pmf_hoist (occ := 2) (PMF.uniformOfFintype K)
     peel_binds dHS _ _ _ _ _ _ _ _
     exact eval_hybridRunMatchedStage_congr S _ _ _ _ _ _ _ _ _ _ _ _ dHS _
@@ -1050,35 +1000,25 @@ private theorem hybridFS_masterStage_adv_le (sampleExp : ProbComp (ZMod q))
       ProbComp.eval (PRF.realExperiment (fun k p => S.expand k p.1 p.2)
         (hybridFSToApExpandPRF S sampleExp A)) := by
     simp only [KeyDerivation.idealOutput, PMF.bind_const, hybridFSToMsExtractKDF,
-      hybridRunMatchedStage, PRF.realExperiment, hybridFSToApExpandPRF, ProbComp.eval_bind,
-      ProbComp.eval_uniform, ProbOracleComp.run_bind, ProbOracleComp.run_sample, pmf_norm]
-    pmf_swap with ms keys pqKeys enc x y rC rS sHTS
-    peel_binds mOpt
+      hybridRunMatchedStage, PRF.realExperiment, hybridFSToApExpandPRF,
+      ProbComp.eval_uniform, runWith_norm, pmf_norm]
+    peel_binds ms keys pqKeys enc x y rC rS sHTS mOpt
     cases mOpt <;> dsimp only
-    · simp [ProbOracleComp.run_pure, pmf_norm]
-    · split_ifs <;> simp [ProbOracleComp.run_bind, ProbOracleComp.run_sample,
-        ProbOracleComp.run_query, pmf_norm]
+    · simp [runWith_norm, pmf_norm]
+    · split_ifs <;> simp [runWith_norm, pmf_norm]
   have h3 : ProbComp.eval (PRF.idealExperiment (hybridFSToApExpandPRF S sampleExp A)) =
       ProbComp.eval (hybridUniformHsStage S sampleExp A.toHybridMitm (hybridFSIdealCont S A)) := by
     rw [eval_hybridUniformHsStage_drop_dHS S sampleExp _ _ fun _ _ _ _ _ _ _ => rfl]
     simp only [PRF.idealExperiment, hybridFSToApExpandPRF, hybridRunMatchedStage, hybridFSIdealCont,
-      ProbOracleComp.run_bind, ProbOracleComp.run_sample, ProbComp.eval_bind,
-      ProbComp.eval_uniform, pmf_norm]
-    pmf_swap with keys pqKeys enc x y rC rS sHTS
-    rw [PMF.bind_comm]
-    peel_binds mOpt
+      ProbComp.eval_uniform, runWith_norm, pmf_norm]
+    peel_binds keys pqKeys enc x y rC rS sHTS mOpt
     cases mOpt <;> dsimp only
-    · simp [ProbOracleComp.run_pure, pmf_norm, PMF.bind_const]
-    · split_ifs <;> simp only [ProbOracleComp.run_bind, ProbOracleComp.run_query,
-        ProbOracleComp.run_sample, ProbComp.eval_bind, ProbComp.eval_uniform, pmf_norm]
+    · simp [runWith_norm, pmf_norm]
+    · split_ifs <;> simp only [ProbComp.eval_uniform, runWith_norm, pmf_norm]
       · exact PRF.eval_ideal_two _ _ (by rintro ⟨⟩) fun c s => A.phase3 _ _ (some (c, s))
       · exact PMF.bind_const _ _
   rw [h1, ← h3]
-  game_trans [KeyDerivation.idealOutput (PMF.uniformOfFintype K) (fun _ => ())
-      (PMF.uniformOfFintype K)
-      (fun _ ms => ProbComp.eval (hybridFSToMsExtractKDF S sampleExp A ms))]
-    using [le_rfl, (by rw [h2])]
-  exact le_of_eq (by simp only [KeyDerivation.advantage, PRF.advantage])
+  exact (Game.advantage_triangle _ _ _).trans (add_le_add le_rfl (by rw [h2]))
 
 omit [Fintype PQSS] [Nonempty PQSS] [DecidableEq PQSS] [Fintype G] [DecidableEq Sig] in
 private theorem hybridFS_reduce_to_matched (hPQ : S.pqKEM.Correct)
@@ -1109,15 +1049,14 @@ private theorem hybridFS_reduce_to_matched (hPQ : S.pqKEM.Correct)
       bIdeal := by
   have hMatched (ideal : Bool) := matchedPrefix_eq_ddhReal S A.toHybridMitm
     (if ideal then hybridFSIdealCont S A else hybridFSCont S A) (hybridFSFinish S A ideal)
-    fun pk sk pqPK pqSK pqCT ssPQ x y rC rS sig cvC finC st₂ hpq henc => by
+    fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ hpq henc => by
       cases ideal <;> simp only [hybridFSFinish, hybridFSCont, hybridFSIdealCont,
         Bool.false_eq_true, ↓reduceIte, clientFinish_on_matched S hPQ hpq henc] <;> split_ifs <;>
         simp [deriveKeySchedule]
   have hEq (ideal : Bool) : ProbComp.eval (tls13HybridFSExperiment S A ideal) =
       (ProbComp.eval (hybridPrefix S ($ᵗ ZMod q) A.toHybridMitm)).bind
         (hybridFSFinish S A ideal) := by
-    simp only [tls13HybridFSExperiment, hybridPrefix, hybridFSFinish, ProbComp.eval_bind,
-      ProbComp.eval_pure, pmf_norm]
+    simp only [tls13HybridFSExperiment, hybridPrefix, hybridFSFinish, pmf_norm]
   rw [Experiment.advantage, hEq false, hEq true]
   refine (Game.advantage_bind_split_bad _
     (bad := fun o => S.sigVerify o.pk (S.cvSignMsg o.tCV_C) o.flightC.certVerify &&
@@ -1127,22 +1066,13 @@ private theorem hybridFS_reduce_to_matched (hPQ : S.pqKEM.Correct)
       dsimp only [hybridFSFinish, clientFinish]
       cases S.pqKEM.decaps o.pqSK o.flightC.sh.pqCT <;> simp [hbad]).trans ?_
   simp only [hMatched, Bool.false_eq_true, ↓reduceIte]
-  have hChain : Game.advantage
-      (ProbComp.eval (ddhRealExperiment q S.g (hybridToDDH S A.toHybridMitm (hybridFSCont S A))))
-      (ProbComp.eval (ddhRealExperiment q S.g
-        (hybridToDDH S A.toHybridMitm (hybridFSIdealCont S A)))) ≤
-      bReal + (KeyDerivation.advantage (PMF.uniformOfFintype K) (fun _ => ()) S.extractZero
-         (PMF.uniformOfFintype K)
-         (fun _ k => ProbComp.eval (hybridFSToMsExtractKDF S sampleExp A k)) +
-       PRF.advantage (fun k p => S.expand k p.1 p.2) (hybridFSToApExpandPRF S sampleExp A)) +
-      bIdeal := by
-    game_trans [
-      ProbComp.eval (hybridUniformHsStage S sampleExp A.toHybridMitm (hybridFSCont S A)),
-      ProbComp.eval (hybridUniformHsStage S sampleExp A.toHybridMitm (hybridFSIdealCont S A))]
-      using [hRealHop, hybridFS_masterStage_adv_le S sampleExp A,
-        (Game.advantage_comm _ _ ▸ hIdealHop)]
-  refine (add_le_add (badCV_succProbability_le S sampleExp hExp A.toHybridMitm) hChain).trans_eq ?_
-  ac_rfl
+  rw [add_assoc (_ + _ + 2 * δ), add_assoc (_ + _ + 2 * δ)]
+  refine add_le_add (badCV_succProbability_le S sampleExp hExp A.toHybridMitm) ?_
+  game_trans [
+    ProbComp.eval (hybridUniformHsStage S sampleExp A.toHybridMitm (hybridFSCont S A)),
+    ProbComp.eval (hybridUniformHsStage S sampleExp A.toHybridMitm (hybridFSIdealCont S A))]
+    using [hRealHop, hybridFS_masterStage_adv_le S sampleExp A,
+      (Game.advantage_comm _ _ ▸ hIdealHop)]
 
 omit [DecidableEq PQSS] [DecidableEq Sig] in
 /-- **PQ-Leg Active Forward-Secrecy Bound (`tls13Hybrid_fs_adv_le_pq`)**: active 1-RTT forward
@@ -1301,18 +1231,17 @@ private theorem hybridBind_fkIdeal_le_macForge (sampleExp : ProbComp (ZMod q))
         (hybridBindToMACChoose S sampleExp M) (hybridBindToMACGuess S M)) := by
   simp only [Experiment.succProbability, KeyDerivation.idealOutput, PMF.bind_const,
     hybridBindToFkKDF, hybridRunMatchedStage, hybridRunMatchedInput, hybridBindCont,
-    oneTimeForgeExperiment, hybridBindToMACChoose, hybridBindToMACGuess, ProbComp.eval_bind,
-    ProbComp.eval_uniform, ProbComp.eval_pure, pmf_norm]
+    oneTimeForgeExperiment, hybridBindToMACChoose, hybridBindToMACGuess,
+    ProbComp.eval_uniform, pmf_norm]
   repeat refine Game.succProbability_bind_mono_on_support _ fun _ _ => ?_
   split_ifs
-  · simp [Game.succProbability, ProbComp.eval_pure]
-  · simp only [ProbComp.eval_bind, pmf_norm]
+  · simp [Game.succProbability]
+  · simp only [pmf_norm]
     repeat refine Game.succProbability_bind_mono_on_support _ fun _ _ => ?_
     split_ifs
-    · simp [Game.succProbability, ProbComp.eval_pure]
-    · simp only [Game.succProbability, ProbComp.eval_pure, PMF.pure_bind, PMF.pure_apply,
-        freshPair, List.mem_singleton, Prod.mk.injEq, Bool.true_eq, Bool.and_eq_true,
-        decide_eq_true_eq]
+    · simp [Game.succProbability]
+    · simp only [pmf_norm, Game.succProbability, freshPair, List.mem_singleton, Prod.mk.injEq,
+        PMF.pure_apply, eq_comm (a := true)]
       split_ifs <;> simp_all
 
 omit [Fintype PQSS] [Nonempty PQSS] [DecidableEq PQSS] [Fintype G] [Fintype K] [Nonempty K]
@@ -1332,31 +1261,28 @@ private theorem hybridBind_pointSplit (hPQ : S.pqKEM.Correct) (sampleExp : ProbC
       (ProbComp.eval (hybridPrefix S ($ᵗ ZMod q) M)).bind fun o =>
         PMF.pure (match S.clientFinish o.pk o.pqSK o.x o.ch o.flightC with
           | none => false | some (tC, _) => decide (tC ≠ o.tS)) := by
-    simp only [tls13HybridTranscriptBindingExperiment, hybridPrefix, ProbComp.eval_bind,
-      ProbComp.eval_pure, pmf_norm]
-    peel_binds _ _ _ _ _ _ _ _ _
-    cases S.clientFinish _ _ _ _ _ <;> simp [pmf_norm]
+    simp only [tls13HybridTranscriptBindingExperiment, hybridPrefix, pmf_norm]
+    peel_binds
+    cases S.clientFinish _ _ _ _ _ <;> rfl
   have hCRHFEq : ProbComp.eval (hybridCollisionExperiment S (hybridToBindCRHF S sampleExp M)) =
       (ProbComp.eval (hybridPrefix S sampleExp M)).bind fun o => PMF.pure (o.bindCollision S) := by
-    simp only [hybridCollisionExperiment, hybridToBindCRHF, hybridPrefix, clientInit,
-      HybridPrefixOut.bindCollision, HybridPrefixOut.tCV_C, HybridPrefixOut.tFin_C,
-      TLS13HybridScheme.cvHash, TLS13HybridScheme.finHash, pmf_norm]
-    peel_binds k pqK x y rC rS p₁ sr p₂
-    by_cases h : (⟨⟨rC, pqK.1, x • S.g⟩, p₂.1.sh, p₂.1.ee, p₂.1.cert⟩ :
-        HybridCVTranscript _ _ _ _ _) = sr.2.1.fin.cv <;>
-      simp only [h, ne_eq, not_true_eq_false, not_false_eq_true, ↓reduceIte, ProbComp.eval_pure,
-        pmf_norm]
-    exact congrArg PMF.pure (by grind)
+    simp only [hybridCollisionExperiment, hybridToBindCRHF, hybridPrefix, pmf_norm]
+    peel_binds
+    dsimp only [HybridPrefixOut.bindCollision]
+    split_ifs with h₁ h₂ h₂
+    · rw [ProbComp.eval_pure, PMF.pure_bind]
+      exact congrArg PMF.pure (decide_eq_decide.mpr Iff.rfl)
+    · exact absurd h₁ h₂
+    · exact absurd h₂ h₁
+    · rw [ProbComp.eval_pure, PMF.pure_bind]
+      exact congrArg PMF.pure (decide_eq_decide.mpr Iff.rfl)
   have hMatchedBindEq := matchedPrefix_eq_ddhReal S M (hybridBindCont S)
     (fun o => PMF.pure (match S.clientFinish o.pk o.pqSK o.x o.ch o.flightC with
       | none => false | some _ => decide (S.finHash o.tFin_C ≠ S.finHash o.tS.fin)))
-    fun pk sk pqPK pqSK pqCT ssPQ x y rC rS sig cvC finC st₂ hpq henc => by
+    fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ hpq henc => by
       simp only [hybridBindCont, HybridPrefixOut.tFin_C, HybridPrefixOut.tCV_C,
         clientFinish_on_matched S hPQ hpq henc, ProbComp.eval_pure]
-      cases S.sigVerify pk _ cvC <;> cases decide (finC = S.mac _ _) <;>
-        simp only [Bool.false_and, Bool.and_false, Bool.true_and, Bool.and_true,
-          Bool.false_eq_true, ↓reduceIte]
-      exact congrArg PMF.pure (by grind)
+      split_ifs <;> exact congrArg PMF.pure (by grind)
   simp only [Experiment.succProbability, hBindEq, eval_forgeExperiment_hybridToSigForger, hCRHFEq,
     ← hMatchedBindEq, ← apply_ite PMF.pure]
   let g12 (o : HybridPrefixOut _ _ _ _ _ _ _ _ _ _ _ St₂) := o.sigForged S || o.bindCollision S
@@ -1366,10 +1292,10 @@ private theorem hybridBind_pointSplit (hPQ : S.pqKEM.Correct) (sampleExp : ProbC
       (add_le_add (Game.succProbability_bind_pure_le_add _ fun _ _ h =>
         (Bool.or_eq_true _ _).mp h) le_rfl)) le_rfl)
   intro o ho htrue
-  supp_cases ho [hybridPrefix] with ⟨keys, _, pqKeys, hpqKeys, x, y, rC, rS, ⟨ch', st₁⟩, _, sr,
-    hsr, ⟨⟨shC, eeC, certC, cvC, finC⟩, st₂⟩, _, rfl⟩
-  supp_cases hsr [serverRespond] with ⟨enc, henc, sig, _, rfl⟩
-  dsimp only [HybridPrefixOut.tCV_C, HybridPrefixOut.tFin_C, clientFinish] at htrue ⊢
+  supp_cases ho [hybridPrefix, serverRespond] with ⟨keys, _, pqKeys, hpqKeys, x, y, rC, rS,
+    ⟨ch', st₁⟩, _, srv, hsrv, ⟨⟨shC, eeC, certC, cvC, finC⟩, st₂⟩, _, rfl⟩
+  rcases hsrv with ⟨enc, henc, sig, _, rfl⟩
+  simp only [HybridPrefixOut.tCV_C, HybridPrefixOut.tFin_C, clientFinish] at htrue ⊢
   rcases hdec : S.pqKEM.decaps pqKeys.2 shC.pqCT with _ | ssPQ
   · simp [hdec] at htrue
   simp only [hdec] at htrue ⊢
@@ -1385,9 +1311,10 @@ private theorem hybridBind_pointSplit (hPQ : S.pqKEM.Correct) (sampleExp : ProbC
     · exact Or.inl (by simp [g12, HybridPrefixOut.bindCollision, HybridPrefixOut.tCV_C,
         HybridPrefixOut.tFin_C, hcol.1, hcol.2, TLS13HybridScheme.finHash])
     · exact Or.inr (by simp [hok, hh])
-  · rcases S.badCV_dichotomy hcv with hcol | hmsg
-    · exact Or.inl (by simp [g12, HybridPrefixOut.bindCollision, HybridPrefixOut.tCV_C, hcv, hcol])
-    · exact Or.inl (by simp [g12, HybridPrefixOut.sigForged, HybridPrefixOut.tCV_C, hsig, hmsg])
+  · exact Or.inl (by
+      rcases S.badCV_dichotomy hcv with hcol | hmsg <;>
+        simp [g12, HybridPrefixOut.bindCollision, HybridPrefixOut.sigForged,
+          HybridPrefixOut.tCV_C, *])
 
 omit [Fintype PQSS] [Nonempty PQSS] [DecidableEq PQSS] [Fintype G] [Fintype D] in
 private theorem hybridBind_reduce_to_matched (hPQ : S.pqKEM.Correct)
@@ -1410,25 +1337,18 @@ private theorem hybridBind_reduce_to_matched (hPQ : S.pqKEM.Correct)
         (oneTimeForgeExperiment ($ᵗ K) (fun fk d => pure (S.mac fk d))
           (fun fk d tag => decide (tag = S.mac fk d))
           (hybridBindToMACChoose S sampleExp M) (hybridBindToMACGuess S M)) := by
-  let gFkReal := KeyDerivation.realOutput (PMF.uniformOfFintype K) (fun _ => ())
-    (fun sHTS => S.expand sHTS .finished S.emptyHash)
-    (fun _ fk => ProbComp.eval (hybridBindToFkKDF S sampleExp M fk))
-  let gFkIdeal := KeyDerivation.idealOutput (PMF.uniformOfFintype K) (fun _ => ())
-    (PMF.uniformOfFintype K) (fun _ fk => ProbComp.eval (hybridBindToFkKDF S sampleExp M fk))
   have hFkReal : ProbComp.eval (hybridUniformHsStage S sampleExp M (hybridBindCont S)) =
-      gFkReal := by
+      KeyDerivation.realOutput (PMF.uniformOfFintype K) (fun _ => ())
+        (fun sHTS => S.expand sHTS .finished S.emptyHash)
+        (fun _ fk => ProbComp.eval (hybridBindToFkKDF S sampleExp M fk)) := by
     rw [eval_hybridUniformHsStage_drop_dHS S sampleExp M _ fun _ _ _ _ _ _ _ => rfl]
-    simp only [gFkReal, KeyDerivation.realOutput, hybridBindToFkKDF, ProbComp.eval_bind,
-      ProbComp.eval_uniform]
+    simp only [KeyDerivation.realOutput, hybridBindToFkKDF, ProbComp.eval_uniform, pmf_norm]
     pmf_swap
-  have hAdv := (Game.advantage_triangle _ gFkReal gFkIdeal).trans
-    (add_le_add (hFkReal ▸ hHop) le_rfl)
-  have hTail := (Game.succProbability_le_add_of_advantage_le hAdv).trans
+  have hMatch := (Game.succProbability_le_add_of_advantage_le
+    ((Game.advantage_triangle _ _ _).trans (add_le_add (hFkReal ▸ hHop) le_rfl))).trans
     (add_le_add (hybridBind_fkIdeal_le_macForge S sampleExp M) le_rfl)
-  refine (hybridBind_pointSplit S hPQ sampleExp hExp M).trans
-    ((add_le_add le_rfl hTail).trans_eq ?_)
-  simp only [gFkReal, gFkIdeal, KeyDerivation.advantage]
-  ring
+  exact (hybridBind_pointSplit S hPQ sampleExp hExp M).trans
+    ((add_le_add le_rfl hMatch).trans_eq (by simp only [KeyDerivation.advantage]; ac_rfl))
 
 omit [DecidableEq PQSS] in
 /-- **PQ-Leg Active Transcript-Binding Bound (`tls13Hybrid_transcriptBinding_adv_le_pq`)**:

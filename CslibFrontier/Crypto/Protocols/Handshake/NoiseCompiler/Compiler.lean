@@ -372,11 +372,8 @@ or emits `none` (optionally calling `MixHash([])` per `S.hashEmptyPlainPayload`)
 @[simp, scoped grind =] theorem encryptAndHashPayload_chainingKey
     (st : CompilerSymmetricState K D) :
     (S.encryptAndHashPayload st).2.core.chainingKey = st.core.chainingKey := by
-  cases hk : st.cipherKey with
-  | none =>
-    simp only [encryptAndHashPayload, hk]
-    split_ifs <;> rfl
-  | some _ => simp [encryptAndHashPayload, hk]
+  cases hk : st.cipherKey <;> cases hp : S.hashEmptyPlainPayload <;>
+    simp [encryptAndHashPayload, hk, hp]
 
 /-- Round-trip law for `encryptAndHashStatic` / `decryptAndHashStatic` under `aeadStatic.Correct`.
 -/
@@ -384,11 +381,7 @@ or emits `none` (optionally calling `MixHash([])` per `S.hashEmptyPlainPayload`)
     (hS : S.aeadStatic.Correct) (st : CompilerSymmetricState K D) (sPub : G) :
     S.decryptAndHashStatic st (S.encryptAndHashStatic st sPub).1 =
       some (sPub, (S.encryptAndHashStatic st sPub).2) := by
-  cases hk : st.cipherKey with
-  | none => simp [encryptAndHashStatic, decryptAndHashStatic, hk]
-  | some k =>
-    simp only [encryptAndHashStatic, decryptAndHashStatic, hk,
-      hS k sPub st.core.handshakeHash st.nonce]
+  cases hk : st.cipherKey <;> simp [encryptAndHashStatic, decryptAndHashStatic, hk, hS _ _ _ _]
 
 /-- Round-trip law for `encryptAndHashPayload` / `decryptAndHashPayload` under `aeadEmpty.Correct`.
 -/
@@ -396,11 +389,7 @@ or emits `none` (optionally calling `MixHash([])` per `S.hashEmptyPlainPayload`)
     (hE : S.aeadEmpty.Correct) (st : CompilerSymmetricState K D) :
     S.decryptAndHashPayload st (S.encryptAndHashPayload st).1 =
       some (S.encryptAndHashPayload st).2 := by
-  cases hk : st.cipherKey with
-  | none => simp [encryptAndHashPayload, decryptAndHashPayload, hk]
-  | some k =>
-    simp only [encryptAndHashPayload, decryptAndHashPayload, hk,
-      hE k () st.core.handshakeHash st.nonce]
+  cases hk : st.cipherKey <;> simp [encryptAndHashPayload, decryptAndHashPayload, hk, hE _ _ _ _]
 
 /-- Apply a single `MixEvent` directly from `HandshakeDHInputs`. -/
 @[expose] def applyMixEvent (inp : HandshakeDHInputs G PSK) (ev : MixEvent)

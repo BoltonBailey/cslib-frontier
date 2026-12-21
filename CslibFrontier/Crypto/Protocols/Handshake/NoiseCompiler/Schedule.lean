@@ -165,15 +165,41 @@ section GeneralLemmas
 variable {G K D PSK CTStatic CTEmpty : Type} {q : ℕ}
   (S : NoiseCompilerScheme G q K D PSK CTStatic CTEmpty)
 
+/-- Non-mixing pre-step of `evalTokenBy` (hash/encrypt/wire-emit only; leaves `mixIdx`,
+`capturedCK`, and `chainingKey` untouched). -/
+private def evalTokenPre (sender : HandshakeRole) (inp : HandshakeDHInputs G PSK)
+    (acc : EvalAcc G K D CTStatic) : NoiseToken → EvalAcc G K D CTStatic
+  | .e =>
+    let ePub := match sender with | .initiator => inp.eIPub | .responder => inp.eRPub
+    ⟨S.mixHash acc.sym (S.encodeGroup ePub), acc.mixIdx, acc.capturedCK,
+      .ephemeral ePub :: acc.wireRev⟩
+  | .s =>
+    let sPub := match sender with | .initiator => inp.sIPub | .responder => inp.sRPub
+    let (wt, sym') := S.encryptAndHashStatic acc.sym sPub
+    ⟨sym', acc.mixIdx, acc.capturedCK, wt :: acc.wireRev⟩
+  | _ => acc
+
+/-- Every `evalTokenBy` step factors cleanly as `evalTokenPre` followed by `evalMixStepBy` iff
+`NoiseToken.toMixEvent` yields `some ev`. -/
+private theorem evalTokenBy_eq_pre_mix (isPSK : Bool) (sender : HandshakeRole)
+    (inp : HandshakeDHInputs G PSK) (capIdx : ℕ) (h : MixHandler K D)
+    (acc : EvalAcc G K D CTStatic) (t : NoiseToken) :
+    S.evalTokenBy isPSK sender inp capIdx h acc t =
+      match NoiseToken.toMixEvent isPSK sender t with
+      | none => S.evalTokenPre sender inp acc t
+      | some ev => evalMixStepBy capIdx h ev (S.evalTokenPre sender inp acc t) := by
+  cases t with
+  | e => cases sender <;> cases isPSK <;> rfl
+  | s | ee | es | se | ss | psk => rfl
+
 private theorem evalTokenBy_mixIdx (isPSK : Bool) (sender : HandshakeRole)
     (inp : HandshakeDHInputs G PSK) (capIdx : ℕ) (h : MixHandler K D)
     (acc : EvalAcc G K D CTStatic) (t : NoiseToken) :
     (S.evalTokenBy isPSK sender inp capIdx h acc t).mixIdx =
       acc.mixIdx + ([t].filterMap (NoiseToken.toMixEvent isPSK sender)).length := by
-  cases t with
-  | e => cases isPSK <;> cases sender <;> simp [evalTokenBy, evalMixStepBy, NoiseToken.toMixEvent]
-  | s => simp [evalTokenBy, NoiseToken.toMixEvent]
-  | ee | es | se | ss | psk => simp [evalTokenBy, evalMixStepBy, NoiseToken.toMixEvent]
+  rw [evalTokenBy_eq_pre_mix]
+  cases hte : NoiseToken.toMixEvent isPSK sender t <;> cases t <;>
+    simp [evalMixStepBy, evalTokenPre, hte]
 
 private theorem foldl_evalTokenBy_mixIdx (isPSK : Bool) (sender : HandshakeRole)
     (inp : HandshakeDHInputs G PSK) (capIdx : ℕ) (h : MixHandler K D)
@@ -183,12 +209,10 @@ private theorem foldl_evalTokenBy_mixIdx (isPSK : Bool) (sender : HandshakeRole)
   induction ts generalizing acc with
   | nil => simp
   | cons t ts ih =>
-    simp only [List.foldl_cons, ih, evalTokenBy_mixIdx]
-    have hfm : ((t :: ts).filterMap (NoiseToken.toMixEvent isPSK sender)).length =
-        ([t].filterMap (NoiseToken.toMixEvent isPSK sender)).length +
-          (ts.filterMap (NoiseToken.toMixEvent isPSK sender)).length := by
-      cases hte : NoiseToken.toMixEvent isPSK sender t <;> simp [hte, Nat.add_comm]
-    omega
+    rw [List.foldl_cons, ih, evalTokenBy_mixIdx]
+    cases hte : NoiseToken.toMixEvent isPSK sender t <;>
+      simp only [List.filterMap_cons, List.filterMap_nil, hte, List.length_cons,
+        List.length_nil, Nat.add_zero, Nat.add_right_comm _ 1, Nat.add_assoc]
 
 /-- Total `mixIdx` after `evalMessagesBy` equals `idx₀ + schedule.length`. -/
 theorem evalMessagesBy_mixIdx (isPSK : Bool) (inp : HandshakeDHInputs G PSK)
@@ -201,260 +225,268 @@ theorem evalMessagesBy_mixIdx (isPSK : Bool) (inp : HandshakeDHInputs G PSK)
   | nil => simp [evalMessagesBy]
   | cons m ms ih =>
     simp only [evalMessagesBy, evalMessageBy, ih, foldl_evalTokenBy_mixIdx, List.flatMap_cons,
-      List.length_append]
-    omega
+      List.length_append, Nat.add_assoc]
 
-/-- Symmetric-state relation agreeing on `(handshakeHash, cipherKey, nonce)` and agreeing on
-`chainingKey` except possibly at `idx = j`, where the two states hold `ck₁` and `ck₂`. -/
-private def SymRelAt (j : ℕ) (ck₁ ck₂ : K) (idx : ℕ)
-    (st₁ st₂ : CompilerSymmetricState K D) : Prop :=
+/-- Agreement of two symmetric states on `(handshakeHash, cipherKey, nonce)` (everything except
+`chainingKey`). -/
+private def SymAgree (st₁ st₂ : CompilerSymmetricState K D) : Prop :=
   st₁.core.handshakeHash = st₂.core.handshakeHash ∧
   st₁.cipherKey = st₂.cipherKey ∧
-  st₁.nonce = st₂.nonce ∧
-  (idx = j → st₁.core.chainingKey = ck₁ ∧ st₂.core.chainingKey = ck₂) ∧
-  (idx ≠ j → st₁.core.chainingKey = st₂.core.chainingKey)
+  st₁.nonce = st₂.nonce
 
-private theorem SymRelAt.eq_of_ne {j : ℕ} {ck₁ ck₂ : K} {idx : ℕ}
-    {st₁ st₂ : CompilerSymmetricState K D} (h : SymRelAt j ck₁ ck₂ idx st₁ st₂) (hne : idx ≠ j) :
+private theorem SymAgree.eq_of_ck {st₁ st₂ : CompilerSymmetricState K D}
+    (ha : SymAgree st₁ st₂) (hck : st₁.core.chainingKey = st₂.core.chainingKey) :
     st₁ = st₂ := by
-  rcases st₁ with ⟨⟨ck1, h1⟩, k1, n1⟩
-  rcases st₂ with ⟨⟨ck2, h2⟩, k2, n2⟩
-  rcases h with ⟨hh, hk, hn, _, hck⟩
-  have := hck hne
-  simp_all
+  rcases st₁ with ⟨⟨_, _⟩, _, _⟩
+  rcases st₂ with ⟨⟨_, _⟩, _, _⟩
+  rcases ha with ⟨rfl, rfl, rfl⟩
+  cases hck
+  rfl
 
-private theorem symRelAt_refl (j : ℕ) (ck₁ ck₂ : K) {idx : ℕ} (hne : idx ≠ j)
-    (st : CompilerSymmetricState K D) : SymRelAt j ck₁ ck₂ idx st st :=
-  ⟨rfl, rfl, rfl, fun heq => absurd heq hne, fun _ => rfl⟩
+private theorem SymAgree.encryptAndHashStatic {st₁ st₂ : CompilerSymmetricState K D}
+    (ha : SymAgree st₁ st₂) (pk : G) :
+    (S.encryptAndHashStatic st₁ pk).1 = (S.encryptAndHashStatic st₂ pk).1 ∧
+    SymAgree (S.encryptAndHashStatic st₁ pk).2 (S.encryptAndHashStatic st₂ pk).2 := by
+  rcases ha with ⟨hh, hk, hn⟩
+  cases hck : st₁.cipherKey <;>
+    simp [SymAgree, NoiseCompilerScheme.encryptAndHashStatic, mixHash, hck,
+      hk.symm.trans hck, hh, hn]
 
-private theorem encryptAndHashPayload_symRel {j : ℕ} {ck₁ ck₂ : K} {idx : ℕ}
-    {st₁ st₂ : CompilerSymmetricState K D} (hrel : SymRelAt j ck₁ ck₂ idx st₁ st₂) :
+private theorem SymAgree.encryptAndHashPayload {st₁ st₂ : CompilerSymmetricState K D}
+    (ha : SymAgree st₁ st₂) :
     (S.encryptAndHashPayload st₁).1 = (S.encryptAndHashPayload st₂).1 ∧
-    SymRelAt j ck₁ ck₂ idx (S.encryptAndHashPayload st₁).2 (S.encryptAndHashPayload st₂).2 := by
-  rcases hrel with ⟨hh, hk, hn, hckEq, hckNe⟩
-  cases hck : st₁.cipherKey with
-  | none =>
-    have hck2 : st₂.cipherKey = none := hk.symm.trans hck
-    simp only [encryptAndHashPayload, hck, hck2, true_and]
-    split_ifs
-    · exact ⟨by simp [mixHash, hh], by simp [mixHash, hck, hck2],
-        by simp [mixHash, hn], hckEq, hckNe⟩
-    · exact ⟨hh, hck.trans hck2.symm, hn, hckEq, hckNe⟩
-  | some k =>
-    have hck2 : st₂.cipherKey = some k := hk.symm.trans hck
-    simp only [encryptAndHashPayload, hck, hck2, hh, hn, true_and]
-    exact ⟨rfl, rfl, rfl, hckEq, hckNe⟩
+    SymAgree (S.encryptAndHashPayload st₁).2 (S.encryptAndHashPayload st₂).2 := by
+  rcases ha with ⟨hh, hk, hn⟩
+  cases hck : st₁.cipherKey <;> cases hp : S.hashEmptyPlainPayload <;>
+    simp [SymAgree, NoiseCompilerScheme.encryptAndHashPayload, mixHash, hck,
+      hk.symm.trans hck, hh, hn, hp]
 
-/-- Single-token preservation of `SymRelAt j ck₁ ck₂` for arbitrary handlers `(h₁, h₂)`. -/
-private theorem evalTokenBy_symRel (isPSK : Bool) (sender : HandshakeRole)
-    (inp : HandshakeDHInputs G PSK) (capIdx j : ℕ) (ck₁ ck₂ : K) (h₁ h₂ : MixHandler K D)
-    (acc₁ acc₂ : EvalAcc G K D CTStatic) (t : NoiseToken)
-    (hidx : acc₁.mixIdx = acc₂.mixIdx) (hwire : acc₁.wireRev = acc₂.wireRev)
-    (hrel : SymRelAt j ck₁ ck₂ acc₁.mixIdx acc₁.sym acc₂.sym)
-    (hstep : ∀ ev, NoiseToken.toMixEvent isPSK sender t = some ev →
-      ∀ st₁ st₂, SymRelAt j ck₁ ck₂ acc₁.mixIdx st₁ st₂ →
-        SymRelAt j ck₁ ck₂ (acc₁.mixIdx + 1) (h₁ acc₁.mixIdx ev st₁) (h₂ acc₁.mixIdx ev st₂)) :
-    let r₁ := S.evalTokenBy isPSK sender inp capIdx h₁ acc₁ t
-    let r₂ := S.evalTokenBy isPSK sender inp capIdx h₂ acc₂ t
-    r₁.mixIdx = r₂.mixIdx ∧ r₁.wireRev = r₂.wireRev ∧
-      SymRelAt j ck₁ ck₂ r₁.mixIdx r₁.sym r₂.sym := by
-  cases t with
-  | e =>
-    rcases hrel with ⟨hh, hk, hn, hckEq, hckNe⟩
-    cases sender <;> cases hp : isPSK
-    · exact ⟨hidx, by simp [evalTokenBy, hwire],
-        ⟨by simp [evalTokenBy, mixHash, hh], by simp [evalTokenBy, hk],
-         by simp [evalTokenBy, hn], by simpa [evalTokenBy] using hckEq,
-         by simpa [evalTokenBy] using hckNe⟩⟩
-    · refine ⟨by simp [evalTokenBy, evalMixStepBy, hidx],
-        by simp [evalTokenBy, evalMixStepBy, hwire], ?_⟩
-      simp only [evalTokenBy, ↓reduceIte, evalMixStepBy, ← hidx]
-      exact hstep .ephemInit (by simp [NoiseToken.toMixEvent, hp]) _ _
-        ⟨by simp [mixHash, hh], hk, hn, hckEq, hckNe⟩
-    · exact ⟨hidx, by simp [evalTokenBy, hwire],
-        ⟨by simp [evalTokenBy, mixHash, hh], by simp [evalTokenBy, hk],
-         by simp [evalTokenBy, hn], by simpa [evalTokenBy] using hckEq,
-         by simpa [evalTokenBy] using hckNe⟩⟩
-    · refine ⟨by simp [evalTokenBy, evalMixStepBy, hidx],
-        by simp [evalTokenBy, evalMixStepBy, hwire], ?_⟩
-      simp only [evalTokenBy, ↓reduceIte, evalMixStepBy, ← hidx]
-      exact hstep .ephemResp (by simp [NoiseToken.toMixEvent, hp]) _ _
-        ⟨by simp [mixHash, hh], hk, hn, hckEq, hckNe⟩
-  | s =>
-    rcases hrel with ⟨hh, hk, hn, hckEq, hckNe⟩
-    simp only [evalTokenBy]
-    cases hck : acc₁.sym.cipherKey with
-    | none =>
-      have hck2 : acc₂.sym.cipherKey = none := hk.symm.trans hck
-      exact ⟨hidx, by simp [encryptAndHashStatic, hck, hck2, hwire],
-        ⟨by simp [encryptAndHashStatic, mixHash, hck, hck2, hh],
-         by simp [encryptAndHashStatic, mixHash, hck, hck2],
-         by simp [encryptAndHashStatic, mixHash, hck, hck2, hn],
-         by simpa [encryptAndHashStatic, mixHash, hck, hck2] using hckEq,
-         by simpa [encryptAndHashStatic, mixHash, hck, hck2] using hckNe⟩⟩
-    | some k =>
-      have hck2 : acc₂.sym.cipherKey = some k := hk.symm.trans hck
-      exact ⟨hidx, by simp [encryptAndHashStatic, hck, hck2, hh, hn, hwire],
-        ⟨by simp [encryptAndHashStatic, hck, hck2, hh, hn],
-         by simp [encryptAndHashStatic, hck, hck2],
-         by simp [encryptAndHashStatic, hck, hck2, hn],
-         by simpa [encryptAndHashStatic, hck, hck2] using hckEq,
-         by simpa [encryptAndHashStatic, hck, hck2] using hckNe⟩⟩
-  | ee => exact ⟨by simp [evalTokenBy, evalMixStepBy, hidx], hwire,
-      by simpa [evalTokenBy, evalMixStepBy, hidx] using hstep .dhEE rfl _ _ hrel⟩
-  | es => exact ⟨by simp [evalTokenBy, evalMixStepBy, hidx], hwire,
-      by simpa [evalTokenBy, evalMixStepBy, hidx] using hstep .dhES rfl _ _ hrel⟩
-  | se => exact ⟨by simp [evalTokenBy, evalMixStepBy, hidx], hwire,
-      by simpa [evalTokenBy, evalMixStepBy, hidx] using hstep .dhSE rfl _ _ hrel⟩
-  | ss => exact ⟨by simp [evalTokenBy, evalMixStepBy, hidx], hwire,
-      by simpa [evalTokenBy, evalMixStepBy, hidx] using hstep .dhSS rfl _ _ hrel⟩
-  | psk => exact ⟨by simp [evalTokenBy, evalMixStepBy, hidx], hwire,
-      by simpa [evalTokenBy, evalMixStepBy, hidx] using hstep .psk rfl _ _ hrel⟩
-
-/-- Token-list preservation of `SymRelAt`. -/
-private theorem foldl_evalTokenBy_symRel (isPSK : Bool) (sender : HandshakeRole)
-    (inp : HandshakeDHInputs G PSK) (capIdx j : ℕ) (ck₁ ck₂ : K) (h₁ h₂ : MixHandler K D)
-    (ts : List NoiseToken) (acc₁ acc₂ : EvalAcc G K D CTStatic)
-    (hidx : acc₁.mixIdx = acc₂.mixIdx) (hwire : acc₁.wireRev = acc₂.wireRev)
-    (hrel : SymRelAt j ck₁ ck₂ acc₁.mixIdx acc₁.sym acc₂.sym)
-    (hstep : ∀ i (hi : i < (ts.filterMap (NoiseToken.toMixEvent isPSK sender)).length),
-      ∀ st₁ st₂, SymRelAt j ck₁ ck₂ (acc₁.mixIdx + i) st₁ st₂ →
-        SymRelAt j ck₁ ck₂ (acc₁.mixIdx + i + 1)
-          (h₁ (acc₁.mixIdx + i) (ts.filterMap (NoiseToken.toMixEvent isPSK sender))[i] st₁)
-          (h₂ (acc₁.mixIdx + i) (ts.filterMap (NoiseToken.toMixEvent isPSK sender))[i] st₂)) :
-    let r₁ := ts.foldl (S.evalTokenBy isPSK sender inp capIdx h₁) acc₁
-    let r₂ := ts.foldl (S.evalTokenBy isPSK sender inp capIdx h₂) acc₂
-    r₁.mixIdx = r₂.mixIdx ∧ r₁.wireRev = r₂.wireRev ∧
-      SymRelAt j ck₁ ck₂ r₁.mixIdx r₁.sym r₂.sym := by
-  induction ts generalizing acc₁ acc₂ with
-  | nil => exact ⟨hidx, hwire, hrel⟩
-  | cons t ts ih =>
-    have h1 := S.evalTokenBy_symRel isPSK sender inp capIdx j ck₁ ck₂ h₁ h₂ acc₁ acc₂ t
-      hidx hwire hrel fun ev hte st₁ st₂ hr => by
-        simpa [hte] using hstep 0 (by simp [hte]) st₁ st₂ (by simpa using hr)
-    refine ih _ _ h1.1 h1.2.1 h1.2.2 fun i hi st₁ st₂ hr => ?_
-    have hm := S.evalTokenBy_mixIdx isPSK sender inp capIdx h₁ acc₁ t
-    cases hte : NoiseToken.toMixEvent isPSK sender t with
-    | none =>
-      have hix : (S.evalTokenBy isPSK sender inp capIdx h₁ acc₁ t).mixIdx = acc₁.mixIdx := by
-        simpa [hte] using hm
-      rw [hix] at hr ⊢
-      simpa [hte] using hstep i (by simpa [hte] using hi) st₁ st₂ hr
-    | some ev =>
-      have hix : (S.evalTokenBy isPSK sender inp capIdx h₁ acc₁ t).mixIdx = acc₁.mixIdx + 1 := by
-        simpa [hte] using hm
-      rw [hix] at hr ⊢
-      have hspec := hstep (i + 1) (by simp only [List.filterMap_cons, hte, List.length_cons]; omega)
-        st₁ st₂ (by simpa [Nat.add_assoc, Nat.add_comm 1 i] using hr)
-      simpa [hte, Nat.add_assoc, Nat.add_comm 1 i] using hspec
-
-/-- Message-list preservation of `SymRelAt`. -/
-private theorem evalMessagesBy_symRel (isPSK : Bool) (inp : HandshakeDHInputs G PSK)
-    (capIdx j : ℕ) (ck₁ ck₂ : K) (h₁ h₂ : MixHandler K D) (ms : List MessagePattern)
-    (st₁ st₂ : CompilerSymmetricState K D) (idx₀ : ℕ) (cap₁ cap₂ : K)
-    (hrel : SymRelAt j ck₁ ck₂ idx₀ st₁ st₂)
-    (hstep : ∀ i (hi : i < (ms.flatMap fun m =>
-        m.tokens.filterMap (NoiseToken.toMixEvent isPSK m.sender)).length),
-      ∀ s₁ s₂, SymRelAt j ck₁ ck₂ (idx₀ + i) s₁ s₂ →
-        SymRelAt j ck₁ ck₂ (idx₀ + i + 1)
-          (h₁ (idx₀ + i) (ms.flatMap fun m =>
-            m.tokens.filterMap (NoiseToken.toMixEvent isPSK m.sender))[i] s₁)
-          (h₂ (idx₀ + i) (ms.flatMap fun m =>
-            m.tokens.filterMap (NoiseToken.toMixEvent isPSK m.sender))[i] s₂)) :
-    let r₁ := S.evalMessagesBy isPSK inp capIdx h₁ ms st₁ idx₀ cap₁
-    let r₂ := S.evalMessagesBy isPSK inp capIdx h₂ ms st₂ idx₀ cap₂
-    r₁.1 = r₂.1 ∧ r₁.2.2.1 = r₂.2.2.1 ∧ SymRelAt j ck₁ ck₂ r₁.2.2.1 r₁.2.1 r₂.2.1 := by
+/-- Master relational simulation across `evalMessagesBy` with optional backwards-closed guard
+`Guard`: unifies chaining-key isolation (`SymRelAt`), `captureIdx` independence, handler/input
+congruence, prefix-capture congruence, and single-step anchor isolation in one induction. -/
+private theorem evalMessagesBy_rel (isPSK : Bool) {inp₁ inp₂ : HandshakeDHInputs G PSK}
+    (hsI : inp₁.sIPub = inp₂.sIPub) (hsR : inp₁.sRPub = inp₂.sRPub)
+    (heI : inp₁.eIPub = inp₂.eIPub) (heR : inp₁.eRPub = inp₂.eRPub)
+    (c₁ c₂ : ℕ) (h₁ h₂ : MixHandler K D)
+    (Guard : ℕ → K → Prop)
+    (R : ℕ → CompilerSymmetricState K D → K → CompilerSymmetricState K D → K → Prop)
+    (hBack : ∀ idx ck cap, Guard (idx + 1) (if idx = c₁ then ck else cap) → Guard idx cap)
+    (hHash : ∀ idx st₁ cap₁ st₂ cap₂ bs, R idx st₁ cap₁ st₂ cap₂ →
+      R idx (S.mixHash st₁ bs) cap₁ (S.mixHash st₂ bs) cap₂)
+    (hStatic : ∀ idx st₁ cap₁ st₂ cap₂ pk, R idx st₁ cap₁ st₂ cap₂ →
+      R idx (S.encryptAndHashStatic st₁ pk).2 cap₁ (S.encryptAndHashStatic st₂ pk).2 cap₂)
+    (hPayload : ∀ idx st₁ cap₁ st₂ cap₂, R idx st₁ cap₁ st₂ cap₂ →
+      R idx (S.encryptAndHashPayload st₁).2 cap₁ (S.encryptAndHashPayload st₂).2 cap₂)
+    (ms : List MessagePattern) (st₁ st₂ : CompilerSymmetricState K D)
+    (idx₀ : ℕ) (cap₁ cap₂ : K) :
+    let r₁ := S.evalMessagesBy isPSK inp₁ c₁ h₁ ms st₁ idx₀ cap₁
+    let r₂ := S.evalMessagesBy isPSK inp₂ c₂ h₂ ms st₂ idx₀ cap₂
+    Guard r₁.2.2.1 r₁.2.2.2 → Guard idx₀ cap₁ ∧
+    (R idx₀ st₁ cap₁ st₂ cap₂ →
+      (∀ i (hi : i < (ms.flatMap fun m =>
+          m.tokens.filterMap (NoiseToken.toMixEvent isPSK m.sender)).length)
+        st₁' cap₁' st₂' cap₂',
+        Guard (idx₀ + i + 1) (if idx₀ + i = c₁ then st₁'.core.chainingKey else cap₁') →
+        R (idx₀ + i) st₁' cap₁' st₂' cap₂' →
+        let ev := (ms.flatMap fun m =>
+          m.tokens.filterMap (NoiseToken.toMixEvent isPSK m.sender))[i]
+        R (idx₀ + i + 1) (h₁ (idx₀ + i) ev st₁')
+          (if idx₀ + i = c₁ then st₁'.core.chainingKey else cap₁')
+          (h₂ (idx₀ + i) ev st₂')
+          (if idx₀ + i = c₂ then st₂'.core.chainingKey else cap₂')) →
+      r₁.2.2.1 = r₂.2.2.1 ∧ R r₁.2.2.1 r₁.2.1 r₁.2.2.2 r₂.2.1 r₂.2.2.2 ∧
+      ((∀ idx s₁ k₁ s₂ k₂, R idx s₁ k₁ s₂ k₂ → SymAgree s₁ s₂) → r₁.1 = r₂.1)) := by
+  let W := ∀ idx s₁ k₁ s₂ k₂, R idx s₁ k₁ s₂ k₂ → SymAgree s₁ s₂
+  let AccR (a₁ a₂ : EvalAcc G K D CTStatic) := a₁.mixIdx = a₂.mixIdx ∧
+    (W → a₁.wireRev = a₂.wireRev) ∧ R a₁.mixIdx a₁.sym a₁.capturedCK a₂.sym a₂.capturedCK
+  let StepOk (idx : ℕ) (evs : List MixEvent) := ∀ i (hi : i < evs.length) s₁ k₁ s₂ k₂,
+    Guard (idx + i + 1) (if idx + i = c₁ then s₁.core.chainingKey else k₁) →
+    R (idx + i) s₁ k₁ s₂ k₂ →
+    R (idx + i + 1) (h₁ (idx + i) evs[i] s₁) (if idx + i = c₁ then s₁.core.chainingKey else k₁)
+      (h₂ (idx + i) evs[i] s₂) (if idx + i = c₂ then s₂.core.chainingKey else k₂)
+  let f₁ (s : HandshakeRole) := S.evalTokenBy isPSK s inp₁ c₁ h₁
+  let f₂ (s : HandshakeRole) := S.evalTokenBy isPSK s inp₂ c₂ h₂
+  have hTok (sender : HandshakeRole) (ts : List NoiseToken) (a₁ a₂ : EvalAcc G K D CTStatic) :
+      Guard (ts.foldl (f₁ sender) a₁).mixIdx (ts.foldl (f₁ sender) a₁).capturedCK →
+      Guard a₁.mixIdx a₁.capturedCK ∧ (AccR a₁ a₂ →
+        StepOk a₁.mixIdx (ts.filterMap (NoiseToken.toMixEvent isPSK sender)) →
+        AccR (ts.foldl (f₁ sender) a₁) (ts.foldl (f₂ sender) a₂)) := by
+    induction ts generalizing a₁ a₂ with
+    | nil => exact fun hg => ⟨hg, fun hacc _ => hacc⟩
+    | cons t ts ih =>
+      intro hg
+      obtain ⟨hg1, hrec⟩ := ih _ _ hg
+      have hpre (h : AccR a₁ a₂) :
+          AccR (S.evalTokenPre sender inp₁ a₁ t) (S.evalTokenPre sender inp₂ a₂ t) := by
+        cases t with
+        | e => cases sender <;> exact ⟨h.1, fun hW => by simp [evalTokenPre, heI, heR, h.2.1 hW],
+            by simpa [evalTokenPre, heI, heR] using hHash _ _ _ _ _ _ h.2.2⟩
+        | s => cases sender <;> exact ⟨h.1, fun hW => by simp [evalTokenPre, hsI, hsR, h.2.1 hW,
+              ((hW _ _ _ _ _ h.2.2).encryptAndHashStatic S _).1],
+            by simpa [evalTokenPre, hsI, hsR] using hStatic _ _ _ _ _ _ h.2.2⟩
+        | _ => exact h
+      have hp : (S.evalTokenPre sender inp₁ a₁ t).mixIdx = a₁.mixIdx := by cases t <;> rfl
+      simp only [f₁, evalTokenBy_eq_pre_mix] at hg1
+      cases hte : NoiseToken.toMixEvent isPSK sender t with
+      | none =>
+        simp only [hte] at hg1
+        exact ⟨by cases t <;> exact hg1, fun hacc hstep => hrec
+          (by simpa only [f₁, f₂, evalTokenBy_eq_pre_mix, hte] using hpre hacc)
+          (by simpa only [f₁, evalTokenBy_eq_pre_mix, hte, hp, List.filterMap_cons] using hstep)⟩
+      | some ev =>
+        simp only [hte, evalMixStepBy, hp] at hg1
+        refine ⟨by cases t <;> exact hBack _ _ _ hg1, fun hacc hstep => hrec ?_ ?_⟩
+        · have hp' := hpre hacc
+          simp only [AccR, f₁, f₂, evalTokenBy_eq_pre_mix, hte, evalMixStepBy, hp,
+            hp'.1.symm.trans hp]
+          exact ⟨trivial, hp'.2.1, by
+            simpa only [List.filterMap_cons, hte, List.getElem_cons_zero, Nat.add_zero] using
+              hstep 0 (by simp [hte]) _ _ _ _ (by simpa only [Nat.add_zero] using hg1)
+                (by simpa only [Nat.add_zero, hp] using hp'.2.2)⟩
+        · intro i hi s₁ k₁ s₂ k₂ hg' hr'
+          have hk : (f₁ sender a₁ t).mixIdx + i = a₁.mixIdx + (i + 1) := by
+            simp only [f₁, evalTokenBy_eq_pre_mix, hte, evalMixStepBy, hp, Nat.add_assoc,
+              Nat.add_comm 1 i]
+          rw [hk] at hg' hr' ⊢
+          simpa only [List.filterMap_cons, hte, List.getElem_cons_succ] using
+            hstep (i + 1) (by simpa [hte] using Nat.succ_lt_succ hi) s₁ k₁ s₂ k₂ hg' hr'
+  dsimp only
   induction ms generalizing st₁ st₂ idx₀ cap₁ cap₂ with
-  | nil => exact ⟨rfl, rfl, hrel⟩
+  | nil => exact fun hg => ⟨hg, fun hi _ => ⟨rfl, hi, fun _ => rfl⟩⟩
   | cons m ms ih =>
-    let evsM := m.tokens.filterMap (NoiseToken.toMixEvent isPSK m.sender)
-    let evsMs := ms.flatMap fun m' => m'.tokens.filterMap (NoiseToken.toMixEvent isPSK m'.sender)
-    have htok := S.foldl_evalTokenBy_symRel isPSK m.sender inp capIdx j ck₁ ck₂ h₁ h₂ m.tokens
-      ⟨st₁, idx₀, cap₁, []⟩ ⟨st₂, idx₀, cap₂, []⟩ rfl rfl hrel fun i hi s₁ s₂ hr => by
-        have hspec := hstep i (by simp only [List.flatMap_cons, List.length_append]; omega) s₁ s₂ hr
-        simpa [evsM, evsMs, List.getElem_append_left hi] using hspec
-    have hpl := S.encryptAndHashPayload_symRel htok.2.2
-    let acc₁ := m.tokens.foldl (S.evalTokenBy isPSK m.sender inp capIdx h₁) ⟨st₁, idx₀, cap₁, []⟩
-    let acc₂ := m.tokens.foldl (S.evalTokenBy isPSK m.sender inp capIdx h₂) ⟨st₂, idx₀, cap₂, []⟩
-    have hidxM : acc₁.mixIdx = idx₀ + evsM.length :=
-      S.foldl_evalTokenBy_mixIdx isPSK m.sender inp capIdx h₁ m.tokens ⟨st₁, idx₀, cap₁, []⟩
-    have hrec := ih _ _ (idx₀ + evsM.length) acc₁.capturedCK acc₂.capturedCK (hidxM ▸ hpl.2)
-      fun i hi s₁ s₂ hr => by
-        have hspec := hstep (evsM.length + i)
-          (by simp only [List.flatMap_cons, List.length_append]; exact Nat.add_lt_add_left hi _)
-          s₁ s₂ (by simpa [Nat.add_assoc] using hr)
-        have hge : evsM.length ≤ evsM.length + i := Nat.le_add_right _ _
-        simpa [evsM, evsMs, Nat.add_assoc, List.getElem_append_right hge] using hspec
-    have hidxM2 : acc₂.mixIdx = idx₀ + evsM.length := htok.1.symm.trans hidxM
-    dsimp only [acc₁, acc₂] at hidxM hidxM2 hrec
-    simp only [evalMessagesBy, evalMessageBy, hidxM, hidxM2]
-    refine ⟨?_, hrec.2.1, hrec.2.2⟩
-    simp only [htok.2.1, hpl.1, hrec.1]
+    intro hg
+    let b₁ := m.tokens.foldl (f₁ m.sender) ⟨st₁, idx₀, cap₁, []⟩
+    let b₂ := m.tokens.foldl (f₂ m.sender) ⟨st₂, idx₀, cap₂, []⟩
+    obtain ⟨hgM, hrec⟩ := ih (S.encryptAndHashPayload b₁.sym).2 (S.encryptAndHashPayload b₂.sym).2
+      b₁.mixIdx b₁.capturedCK b₂.capturedCK hg
+    obtain ⟨hg0, htokF⟩ := hTok m.sender m.tokens ⟨st₁, idx₀, cap₁, []⟩ ⟨st₂, idx₀, cap₂, []⟩ hgM
+    refine ⟨hg0, fun hi hst => ?_⟩
+    simp only [List.flatMap_cons] at hst
+    have htok := htokF ⟨rfl, fun _ => rfl, hi⟩ fun i hi' s₁ k₁ s₂ k₂ hg' hr' => by
+      simpa only [List.getElem_append_left hi'] using
+        hst i (by rw [List.length_append]; exact Nat.lt_add_right _ hi') s₁ k₁ s₂ k₂ hg' hr'
+    obtain ⟨hidx, hr, htr⟩ := hrec (hPayload _ _ _ _ _ htok.2.2) fun i hi' s₁ k₁ s₂ k₂ hg' hr' => by
+      have hk : b₁.mixIdx + i =
+          idx₀ + ((m.tokens.filterMap (NoiseToken.toMixEvent isPSK m.sender)).length + i) := by
+        simp only [b₁, f₁, S.foldl_evalTokenBy_mixIdx, Nat.add_assoc]
+      rw [hk] at hg' hr' ⊢
+      simpa only [List.getElem_append_right (Nat.le_add_right _ i), Nat.add_sub_cancel_left] using
+        hst (_ + i) (by rw [List.length_append]; exact Nat.add_lt_add_left hi' _)
+          s₁ k₁ s₂ k₂ hg' hr'
+    dsimp only [b₁, b₂, f₁, f₂] at htok hidx hr htr
+    simp only [evalMessagesBy, evalMessageBy, ← htok.1]
+    exact ⟨hidx, hr, fun hW => by
+      simp only [htok.2.1 hW, ((hW _ _ _ _ _ htok.2.2).encryptAndHashPayload S).1, htr hW]⟩
 
-/-- Shared prefix step lemma for `SymRelAt` comparing two `overrideHandler` lists sharing `pre`
-and differing only in the chaining key `(ck₁` vs `ck₂)` at index `cutStart + pre.length`. -/
+/-- Specialization of `evalMessagesBy_rel` for `SymAgree st₁ st₂ ∧ P idx ck₁ cap₁ ck₂ cap₂`,
+discharging all non-mixing obligations (`mixHash`, `encryptAndHashStatic`, `encryptAndHashPayload`)
+automatically. -/
+private theorem evalPatternBy_symAgree (p : HandshakePattern) {inp₁ inp₂ : HandshakeDHInputs G PSK}
+    (hsI : inp₁.sIPub = inp₂.sIPub) (hsR : inp₁.sRPub = inp₂.sRPub)
+    (heI : inp₁.eIPub = inp₂.eIPub) (heR : inp₁.eRPub = inp₂.eRPub)
+    (c₁ c₂ : ℕ) (h₁ h₂ : MixHandler K D)
+    (Guard : ℕ → K → Prop) (P : ℕ → K → K → K → K → Prop)
+    (hBack : ∀ idx ck cap, Guard (idx + 1) (if idx = c₁ then ck else cap) → Guard idx cap)
+    (hinit : P 0 (S.initPreMessagesState p inp₁).core.chainingKey S.initChainingKey
+      (S.initPreMessagesState p inp₁).core.chainingKey S.initChainingKey)
+    (hStep : ∀ i (hi : i < p.mixSchedule.length) s₁ k₁ s₂ k₂,
+      Guard (i + 1) (if i = c₁ then s₁.core.chainingKey else k₁) →
+      SymAgree s₁ s₂ → P i s₁.core.chainingKey k₁ s₂.core.chainingKey k₂ →
+      SymAgree (h₁ i p.mixSchedule[i] s₁) (h₂ i p.mixSchedule[i] s₂) ∧
+      P (i + 1) (h₁ i p.mixSchedule[i] s₁).core.chainingKey
+        (if i = c₁ then s₁.core.chainingKey else k₁)
+        (h₂ i p.mixSchedule[i] s₂).core.chainingKey
+        (if i = c₂ then s₂.core.chainingKey else k₂)) :
+    let r₁ := S.evalPatternBy p inp₁ c₁ h₁
+    let r₂ := S.evalPatternBy p inp₂ c₂ h₂
+    Guard p.mixSchedule.length r₁.2.2 →
+    r₁.1 = r₂.1 ∧ SymAgree r₁.2.1 r₂.2.1 ∧
+      P p.mixSchedule.length r₁.2.1.core.chainingKey r₁.2.2 r₂.2.1.core.chainingKey r₂.2.2 := by
+  have hst0 : S.initPreMessagesState p inp₁ = S.initPreMessagesState p inp₂ := by
+    simp only [initPreMessagesState, hsI, hsR, heI, heR]
+  have hms := S.evalMessagesBy_rel p.isPSK hsI hsR heI heR c₁ c₂ h₁ h₂ Guard
+    (fun idx s₁ k₁ s₂ k₂ => SymAgree s₁ s₂ ∧ P idx s₁.core.chainingKey k₁ s₂.core.chainingKey k₂)
+    hBack
+    (fun _ _ _ _ _ _ ⟨⟨hh, hk, hn⟩, hp⟩ => ⟨⟨by simp [mixHash, hh], hk, hn⟩, hp⟩)
+    (fun _ _ _ _ _ _ ⟨ha, hp⟩ =>
+      ⟨(ha.encryptAndHashStatic S _).2, by simpa [encryptAndHashStatic_chainingKey] using hp⟩)
+    (fun _ _ _ _ _ ⟨ha, hp⟩ =>
+      ⟨(ha.encryptAndHashPayload S).2, by simpa [encryptAndHashPayload_chainingKey] using hp⟩)
+    p.messages (S.initPreMessagesState p inp₁) (S.initPreMessagesState p inp₂) 0
+    S.initChainingKey S.initChainingKey
+  have hEnd : (S.evalMessagesBy p.isPSK inp₁ c₁ h₁ p.messages (S.initPreMessagesState p inp₁) 0
+      S.initChainingKey).2.2.1 = p.mixSchedule.length := by
+    simpa only [HandshakePattern.mixSchedule, Nat.zero_add] using
+      S.evalMessagesBy_mixIdx p.isPSK inp₁ c₁ h₁ p.messages (S.initPreMessagesState p inp₁) 0
+        S.initChainingKey
+  dsimp only
+  intro hg
+  obtain ⟨_, hrel, htr⟩ := (hms (by simpa only [evalPatternBy, hEnd] using hg)).2
+    ⟨by rw [hst0]; exact ⟨rfl, rfl, rfl⟩, by rw [← hst0]; exact hinit⟩
+    fun i hi s₁ k₁ s₂ k₂ hg' ⟨ha, hp⟩ => by
+      simpa only [HandshakePattern.mixSchedule, Nat.zero_add] using
+        hStep i hi s₁ k₁ s₂ k₂ (by simpa only [Nat.zero_add] using hg') ha
+          (by simpa only [Nat.zero_add] using hp)
+  rw [hEnd] at hrel
+  exact ⟨htr fun _ _ _ _ _ h => h.1, hrel.1, hrel.2⟩
+
+/-- Chaining-key predicate agreeing everywhere except possibly at `idx = j`, where the two chaining
+keys are `ck₁` and `ck₂`. -/
+private def CKRelAt (j : ℕ) (ck₁ ck₂ : K) (idx : ℕ) (a b : K) : Prop :=
+  (idx = j → a = ck₁ ∧ b = ck₂) ∧ (idx ≠ j → a = b)
+
+/-- Shared prefix step lemma for `SymAgree ∧ CKRelAt` comparing two `overrideHandler` lists sharing
+`pre` and differing only in the chaining key `(ck₁` vs `ck₂)` at index `cutStart + pre.length`. -/
 private theorem overrideHandler_symRel_prefix (inp : HandshakeDHInputs G PSK)
     (cutStart : ℕ) (pre : List (K × D × K)) (ck₁ ck₂ : K) (thPrev : D) (kPrev : K)
     (tail₁ tail₂ : List (K × D × K)) {i : ℕ} (hi : i < cutStart + pre.length + 1)
     (ev : MixEvent) {s₁ s₂ : CompilerSymmetricState K D}
-    (hr : SymRelAt (cutStart + pre.length + 1) ck₁ ck₂ i s₁ s₂) :
-    SymRelAt (cutStart + pre.length + 1) ck₁ ck₂ (i + 1)
-      (S.overrideHandler inp cutStart (pre ++ (ck₁, thPrev, kPrev) :: tail₁) i ev s₁)
-      (S.overrideHandler inp cutStart (pre ++ (ck₂, thPrev, kPrev) :: tail₂) i ev s₂) := by
+    (ha : SymAgree s₁ s₂) (hck : CKRelAt (cutStart + pre.length + 1) ck₁ ck₂ i
+      s₁.core.chainingKey s₂.core.chainingKey) :
+    let st₁' := S.overrideHandler inp cutStart (pre ++ (ck₁, thPrev, kPrev) :: tail₁) i ev s₁
+    let st₂' := S.overrideHandler inp cutStart (pre ++ (ck₂, thPrev, kPrev) :: tail₂) i ev s₂
+    SymAgree st₁' st₂' ∧ CKRelAt (cutStart + pre.length + 1) ck₁ ck₂ (i + 1)
+      st₁'.core.chainingKey st₂'.core.chainingKey := by
   let ov₁ := pre ++ (ck₁, thPrev, kPrev) :: tail₁
   let ov₂ := pre ++ (ck₂, thPrev, kPrev) :: tail₂
-  rw [hr.eq_of_ne (by omega)]
-  change SymRelAt (cutStart + pre.length + 1) ck₁ ck₂ (i + 1)
-    (S.overrideHandler inp cutStart ov₁ i ev s₂) (S.overrideHandler inp cutStart ov₂ i ev s₂)
+  rw [ha.eq_of_ck (hck.2 (by omega))]
+  change SymAgree (S.overrideHandler inp cutStart ov₁ i ev s₂)
+    (S.overrideHandler inp cutStart ov₂ i ev s₂) ∧
+    CKRelAt (cutStart + pre.length + 1) ck₁ ck₂ (i + 1)
+      (S.overrideHandler inp cutStart ov₁ i ev s₂).core.chainingKey
+      (S.overrideHandler inp cutStart ov₂ i ev s₂).core.chainingKey
   simp only [overrideHandler]
   by_cases hltC : i < cutStart
   · have hnc : ¬ cutStart ≤ i := by omega
     simp only [hnc, false_and, ↓reduceIte]
-    exact symRelAt_refl (cutStart + pre.length + 1) ck₁ ck₂ (by omega) _
-  · push Not at hltC
-    have h1 : i - cutStart < ov₁.length := by simp [ov₁]; omega
+    exact ⟨⟨rfl, rfl, rfl⟩, fun heq => absurd heq (by omega), fun _ => rfl⟩
+  · have h1 : i - cutStart < ov₁.length := by simp [ov₁]; omega
     have h2 : i - cutStart < ov₂.length := by simp [ov₂]; omega
+    have hleC : cutStart ≤ i := by omega
     by_cases hpre : i - cutStart < pre.length
     · have hget : ov₁.getD (i - cutStart) (S.initChainingKey, S.initHash, S.initChainingKey) =
           ov₂.getD (i - cutStart) (S.initChainingKey, S.initHash, S.initChainingKey) := by
         simp only [ov₁, ov₂, List.getD_eq_getElem?_getD, List.getElem?_append_left hpre]
-      simp only [hltC, h1, h2, and_self, ↓reduceIte, hget]
-      exact symRelAt_refl (cutStart + pre.length + 1) ck₁ ck₂ (by omega) _
+      simp only [hleC, h1, h2, and_self, ↓reduceIte, hget]
+      exact ⟨⟨rfl, rfl, rfl⟩, fun heq => absurd heq (by omega), fun _ => rfl⟩
     · have hprev : i - cutStart = pre.length := by omega
-      have hget1 : ov₁.getD (i - cutStart)
-          (S.initChainingKey, S.initHash, S.initChainingKey) = (ck₁, thPrev, kPrev) := by
-        simp only [ov₁, hprev, List.getD_eq_getElem?_getD,
-          List.getElem?_append_right le_rfl, Nat.sub_self, List.getElem?_cons_zero,
-          Option.getD_some]
-      have hget2 : ov₂.getD (i - cutStart)
-          (S.initChainingKey, S.initHash, S.initChainingKey) = (ck₂, thPrev, kPrev) := by
-        simp only [ov₂, hprev, List.getD_eq_getElem?_getD,
-          List.getElem?_append_right le_rfl, Nat.sub_self, List.getElem?_cons_zero,
-          Option.getD_some]
-      simp only [hltC, h1, h2, and_self, ↓reduceIte, hget1, hget2]
+      simp only [hleC, h1, h2, and_self, ↓reduceIte]
+      simp only [ov₁, ov₂, hprev, List.getD_eq_getElem?_getD, List.getElem?_append_right le_rfl,
+        Nat.sub_self, List.getElem?_cons_zero, Option.getD_some]
       cases ev <;>
-        exact ⟨rfl, rfl, rfl, fun _ => ⟨rfl, rfl⟩, fun hn => absurd (by omega) hn⟩
-
-private theorem evalMessagesBy_mixIdx_end (p : HandshakePattern) (inp : HandshakeDHInputs G PSK)
-    (captureIdx : ℕ) (h : MixHandler K D) :
-    (S.evalMessagesBy p.isPSK inp captureIdx h
-      p.messages (S.initPreMessagesState p inp) 0 S.initChainingKey).2.2.1 =
-    p.mixSchedule.length := by
-  simpa [HandshakePattern.mixSchedule] using
-    S.evalMessagesBy_mixIdx p.isPSK inp captureIdx h
-      p.messages (S.initPreMessagesState p inp) 0 S.initChainingKey
+        exact ⟨⟨rfl, rfl, rfl⟩, fun _ => ⟨rfl, rfl⟩, fun hn => absurd (by omega) hn⟩
 
 private theorem overrideHandler_symRel_tail {i j cutStart : ℕ} {ck₁ ck₂ : K}
     {ov₁ ov₂ : List (K × D × K)} {inp : HandshakeDHInputs G PSK} {ev : MixEvent}
     {s₁ s₂ : CompilerSymmetricState K D}
-    (hr : SymRelAt j ck₁ ck₂ i s₁ s₂) (hgt : j < i)
-    (h1 : ¬ i - cutStart < ov₁.length) (h2 : ¬ i - cutStart < ov₂.length) :
-    SymRelAt j ck₁ ck₂ (i + 1)
-      (S.overrideHandler inp cutStart ov₁ i ev s₁)
-      (S.overrideHandler inp cutStart ov₂ i ev s₂) := by
-  rw [hr.eq_of_ne (by omega)]
+    (ha : SymAgree s₁ s₂) (hck : CKRelAt j ck₁ ck₂ i s₁.core.chainingKey s₂.core.chainingKey)
+    (hgt : j < i) (h1 : ¬ i - cutStart < ov₁.length) (h2 : ¬ i - cutStart < ov₂.length) :
+    let st₁' := S.overrideHandler inp cutStart ov₁ i ev s₁
+    let st₂' := S.overrideHandler inp cutStart ov₂ i ev s₂
+    SymAgree st₁' st₂' ∧ CKRelAt j ck₁ ck₂ (i + 1) st₁'.core.chainingKey st₂'.core.chainingKey := by
+  rw [ha.eq_of_ck (hck.2 (by omega))]
   simp only [overrideHandler, h1, h2, and_false, ↓reduceIte]
-  exact symRelAt_refl j ck₁ ck₂ (by omega) _
+  exact ⟨⟨rfl, rfl, rfl⟩, fun heq => absurd heq (by omega), fun _ => rfl⟩
 
 /-- **Chaining-key step isolation (`evalPatternWith_step_eq`)**: when
 `j = cutStart + pre.length + 1` lies strictly inside `p.mixSchedule` with
@@ -473,36 +505,31 @@ theorem evalPatternWith_step_eq (p : HandshakePattern) (inp : HandshakeDHInputs 
   let evJ := p.mixSchedule[j]
   let ov₁ := pre ++ [(ck₁, thPrev, kPrev)]
   let ov₂ := pre ++ [(ck₂, thPrev, kPrev), S.realMixTriple inp evJ ck₁]
-  have hms := S.evalMessagesBy_symRel p.isPSK inp captureIdx j ck₁ ck₂
-    (S.overrideHandler inp cutStart ov₁) (S.overrideHandler inp cutStart ov₂) p.messages
-    (S.initPreMessagesState p inp) (S.initPreMessagesState p inp) 0 S.initChainingKey
-    S.initChainingKey (symRelAt_refl j ck₁ ck₂ (by omega) _) fun i hi s₁ s₂ hr => by
-      simp only [Nat.zero_add] at hr ⊢
+  obtain ⟨htr, ha, hck⟩ := S.evalPatternBy_symAgree p rfl rfl rfl rfl captureIdx captureIdx
+    (S.overrideHandler inp cutStart ov₁) (S.overrideHandler inp cutStart ov₂)
+    (fun _ _ => True) (fun idx a _ b _ => CKRelAt j ck₁ ck₂ idx a b)
+    (fun _ _ _ _ => trivial) ⟨fun h => absurd h (by omega), fun _ => rfl⟩
+    (fun i _ s₁ _ s₂ _ _ ha hck => by
       by_cases hltJ : i < j
       · exact S.overrideHandler_symRel_prefix inp cutStart pre ck₁ ck₂ thPrev kPrev []
-          [S.realMixTriple inp evJ ck₁] hltJ _ hr
+          [S.realMixTriple inp evJ ck₁] hltJ _ ha hck
       · by_cases hiEq : i = j
-        · have hltC : cutStart ≤ i := by omega
-          have h1 : ¬ i - cutStart < ov₁.length := by simp [ov₁]; omega
+        · have h1 : ¬ i - cutStart < ov₁.length := by simp [ov₁]; omega
           have h2 : i - cutStart < ov₂.length := by simp [ov₂]; omega
           have hcur : i - cutStart = pre.length + 1 := by omega
           have hget2 : ov₂.getD (i - cutStart)
               (S.initChainingKey, S.initHash, S.initChainingKey) =
               S.realMixTriple inp evJ ck₁ := by rw [hcur]; simp [ov₂]
-          have hevEq : (p.messages.flatMap fun m =>
-              m.tokens.filterMap (NoiseToken.toMixEvent p.isPSK m.sender))[i] = evJ := by
-            simp only [evJ, HandshakePattern.mixSchedule, hiEq]
-          have hck1 : s₁.core.chainingKey = ck₁ := (hr.2.2.2.1 (by omega)).1
           have heqSym : S.applyMixEvent inp evJ s₁ =
               S.applyOverride evJ s₂ (S.realMixTriple inp evJ ck₁) := by
-            rw [← hck1, ← S.applyOverride_realMixTriple inp evJ s₁]
-            exact S.applyOverride_congr_sym evJ hr.1 _
-          simp only [overrideHandler, hltC, h1, h2, and_false, and_self, ↓reduceIte, hget2,
-            hevEq, heqSym]
-          exact symRelAt_refl j ck₁ ck₂ (by omega) _
-        · exact S.overrideHandler_symRel_tail hr (by omega)
-            (by simp [ov₁]; omega) (by simp [ov₂]; omega)
-  exact ⟨hms.1, hms.2.2.eq_of_ne (by rw [S.evalMessagesBy_mixIdx_end]; omega)⟩
+            rw [← (hck.1 hiEq).1, ← S.applyOverride_realMixTriple inp evJ s₁]
+            exact S.applyOverride_congr_sym evJ ha.1 _
+          simp only [overrideHandler, show cutStart ≤ i by omega, h1, h2, and_false, and_self,
+            ↓reduceIte, hget2, show p.mixSchedule[i] = evJ by simp only [evJ, hiEq], heqSym]
+          exact ⟨⟨rfl, rfl, rfl⟩, fun h => absurd h (by omega), fun _ => rfl⟩
+        · exact S.overrideHandler_symRel_tail ha hck (by omega)
+            (by simp [ov₁]; omega) (by simp [ov₂]; omega)) trivial
+  exact ⟨htr, ha.eq_of_ck (hck.2 (by omega))⟩
 
 /-- **Final chaining-key isolation (`evalPatternWith_final_eq`)**: once all mixing events from
 `cutStart` through the end of `p.mixSchedule` are overridden (`cutStart + pre.length + 1 =
@@ -517,20 +544,14 @@ theorem evalPatternWith_final_eq (p : HandshakePattern) (inp : HandshakeDHInputs
     st₁.core.handshakeHash = st₂.core.handshakeHash ∧
     st₁.core.chainingKey = ck₁ := by
   let j := cutStart + pre.length + 1
-  let ov₁ := pre ++ [(ck₁, thPrev, kPrev)]
-  let ov₂ := pre ++ [(ck₂, thPrev, kPrev)]
-  have hms := S.evalMessagesBy_symRel p.isPSK inp captureIdx j ck₁ ck₂
-    (S.overrideHandler inp cutStart ov₁) (S.overrideHandler inp cutStart ov₂) p.messages
-    (S.initPreMessagesState p inp) (S.initPreMessagesState p inp) 0 S.initChainingKey
-    S.initChainingKey (symRelAt_refl j ck₁ ck₂ (by omega) _) fun i hi s₁ s₂ hr => by
-      simp only [Nat.zero_add] at hr ⊢
-      have hiLt : i < j := by simp only [HandshakePattern.mixSchedule] at hlen; omega
-      exact S.overrideHandler_symRel_prefix inp cutStart pre ck₁ ck₂ thPrev kPrev [] [] hiLt _ hr
-  have hidxEnd : (S.evalMessagesBy p.isPSK inp captureIdx (S.overrideHandler inp cutStart ov₁)
-      p.messages (S.initPreMessagesState p inp) 0 S.initChainingKey).2.2.1 = j := by
-    rw [S.evalMessagesBy_mixIdx, Nat.zero_add]
-    exact hlen.symm
-  exact ⟨hms.1, hms.2.2.1, (hms.2.2.2.2.2.1 hidxEnd).1⟩
+  obtain ⟨htr, ha, hck⟩ := S.evalPatternBy_symAgree p rfl rfl rfl rfl captureIdx captureIdx
+    (S.overrideHandler inp cutStart (pre ++ [(ck₁, thPrev, kPrev)]))
+    (S.overrideHandler inp cutStart (pre ++ [(ck₂, thPrev, kPrev)]))
+    (fun _ _ => True) (fun idx a _ b _ => CKRelAt j ck₁ ck₂ idx a b)
+    (fun _ _ _ _ => trivial) ⟨fun h => absurd h (by omega), fun _ => rfl⟩
+    (fun i hi _ _ _ _ _ ha hck => S.overrideHandler_symRel_prefix inp cutStart pre ck₁ ck₂
+      thPrev kPrev [] [] (by omega) _ ha hck) trivial
+  exact ⟨htr, ha.1, (hck.1 hlen.symm).1⟩
 
 /-- **Overridden chaining-key erasure (`evalPatternWith_prevCK_indep`)**: when override
 `cutStart + pre.length` is immediately followed by another override `next` at index
@@ -547,89 +568,28 @@ theorem evalPatternWith_prevCK_indep (p : HandshakePattern) (inp : HandshakeDHIn
   let j := cutStart + pre.length + 1
   let ov₁ := pre ++ [(ck₁, thPrev, kPrev), next]
   let ov₂ := pre ++ [(ck₂, thPrev, kPrev), next]
-  have hms := S.evalMessagesBy_symRel p.isPSK inp captureIdx j ck₁ ck₂
-    (S.overrideHandler inp cutStart ov₁) (S.overrideHandler inp cutStart ov₂) p.messages
-    (S.initPreMessagesState p inp) (S.initPreMessagesState p inp) 0 S.initChainingKey
-    S.initChainingKey (symRelAt_refl j ck₁ ck₂ (by omega) _) fun i hi s₁ s₂ hr => by
-      simp only [Nat.zero_add] at hr ⊢
+  obtain ⟨htr, ha, hck⟩ := S.evalPatternBy_symAgree p rfl rfl rfl rfl captureIdx captureIdx
+    (S.overrideHandler inp cutStart ov₁) (S.overrideHandler inp cutStart ov₂)
+    (fun _ _ => True) (fun idx a _ b _ => CKRelAt j ck₁ ck₂ idx a b)
+    (fun _ _ _ _ => trivial) ⟨fun h => absurd h (by omega), fun _ => rfl⟩
+    (fun i _ s₁ _ s₂ _ _ ha hck => by
       by_cases hltJ : i < j
       · exact S.overrideHandler_symRel_prefix inp cutStart pre ck₁ ck₂ thPrev kPrev [next] [next]
-          hltJ _ hr
+          hltJ _ ha hck
       · by_cases hiEq : i = j
         · have hcur : i - cutStart = pre.length + 1 := by omega
           have hget1 : ov₁.getD (i - cutStart)
               (S.initChainingKey, S.initHash, S.initChainingKey) = next := by rw [hcur]; simp [ov₁]
           have hget2 : ov₂.getD (i - cutStart)
               (S.initChainingKey, S.initHash, S.initChainingKey) = next := by rw [hcur]; simp [ov₂]
-          have hltC : cutStart ≤ i := by omega
-          have h1 : i - cutStart < ov₁.length := by simp [ov₁]; omega
-          have h2 : i - cutStart < ov₂.length := by simp [ov₂]; omega
-          simp only [overrideHandler, hltC, h1, h2, and_self, ↓reduceIte, hget1, hget2,
-            S.applyOverride_congr_sym _ hr.1 next]
-          exact symRelAt_refl j ck₁ ck₂ (by omega) _
-        · exact S.overrideHandler_symRel_tail hr (by omega)
-            (by simp [ov₁]; omega) (by simp [ov₂]; omega)
-  exact ⟨hms.1, hms.2.2.eq_of_ne (by rw [S.evalMessagesBy_mixIdx_end]; omega)⟩
-
-/-- Changing `captureIdx` never affects the transcript or final symmetric state of
-`evalPatternBy`. -/
-private theorem evalPatternBy_captureIdx_indep (p : HandshakePattern)
-    (inp : HandshakeDHInputs G PSK) (c₁ c₂ : ℕ) (h : MixHandler K D) :
-    let (tr₁, st₁, _) := S.evalPatternBy p inp c₁ h
-    let (tr₂, st₂, _) := S.evalPatternBy p inp c₂ h
-    tr₁ = tr₂ ∧ st₁ = st₂ := by
-  have htok : ∀ (sender : HandshakeRole) (ts : List NoiseToken) (st : CompilerSymmetricState K D)
-      (idx : ℕ) (cap₁ cap₂ : K) (wr : List (WireToken G CTStatic)),
-      let a₁ := ts.foldl (S.evalTokenBy p.isPSK sender inp c₁ h) ⟨st, idx, cap₁, wr⟩
-      let a₂ := ts.foldl (S.evalTokenBy p.isPSK sender inp c₂ h) ⟨st, idx, cap₂, wr⟩
-      a₁.sym = a₂.sym ∧ a₁.mixIdx = a₂.mixIdx ∧ a₁.wireRev = a₂.wireRev := by
-    intro sender ts
-    induction ts with
-    | nil => intro _ _ _ _ _; exact ⟨rfl, rfl, rfl⟩
-    | cons t ts ih =>
-      intro st idx cap₁ cap₂ wr
-      have h1 : (S.evalTokenBy p.isPSK sender inp c₁ h ⟨st, idx, cap₁, wr⟩ t).sym =
-            (S.evalTokenBy p.isPSK sender inp c₂ h ⟨st, idx, cap₂, wr⟩ t).sym ∧
-          (S.evalTokenBy p.isPSK sender inp c₁ h ⟨st, idx, cap₁, wr⟩ t).mixIdx =
-            (S.evalTokenBy p.isPSK sender inp c₂ h ⟨st, idx, cap₂, wr⟩ t).mixIdx ∧
-          (S.evalTokenBy p.isPSK sender inp c₁ h ⟨st, idx, cap₁, wr⟩ t).wireRev =
-            (S.evalTokenBy p.isPSK sender inp c₂ h ⟨st, idx, cap₂, wr⟩ t).wireRev := by
-        cases t with
-        | e => cases p.isPSK <;> cases sender <;> simp [evalTokenBy, evalMixStepBy]
-        | s => cases sender <;> simp [evalTokenBy]
-        | ee | es | se | ss | psk => simp [evalTokenBy, evalMixStepBy]
-      simp only [List.foldl_cons]
-      have hrec := ih (S.evalTokenBy p.isPSK sender inp c₁ h ⟨st, idx, cap₁, wr⟩ t).sym
-        (S.evalTokenBy p.isPSK sender inp c₁ h ⟨st, idx, cap₁, wr⟩ t).mixIdx
-        (S.evalTokenBy p.isPSK sender inp c₁ h ⟨st, idx, cap₁, wr⟩ t).capturedCK
-        (S.evalTokenBy p.isPSK sender inp c₂ h ⟨st, idx, cap₂, wr⟩ t).capturedCK
-        (S.evalTokenBy p.isPSK sender inp c₁ h ⟨st, idx, cap₁, wr⟩ t).wireRev
-      have ha2 : S.evalTokenBy p.isPSK sender inp c₂ h ⟨st, idx, cap₂, wr⟩ t =
-          ⟨(S.evalTokenBy p.isPSK sender inp c₁ h ⟨st, idx, cap₁, wr⟩ t).sym,
-           (S.evalTokenBy p.isPSK sender inp c₁ h ⟨st, idx, cap₁, wr⟩ t).mixIdx,
-           (S.evalTokenBy p.isPSK sender inp c₂ h ⟨st, idx, cap₂, wr⟩ t).capturedCK,
-           (S.evalTokenBy p.isPSK sender inp c₁ h ⟨st, idx, cap₁, wr⟩ t).wireRev⟩ := by
-        cases hA : S.evalTokenBy p.isPSK sender inp c₂ h ⟨st, idx, cap₂, wr⟩ t
-        rw [hA] at h1
-        simp only [h1.1, h1.2.1, h1.2.2]
-      simpa only [← ha2] using hrec
-  have hms : ∀ (ms : List MessagePattern) (st : CompilerSymmetricState K D)
-      (idx : ℕ) (cap₁ cap₂ : K),
-      let r₁ := S.evalMessagesBy p.isPSK inp c₁ h ms st idx cap₁
-      let r₂ := S.evalMessagesBy p.isPSK inp c₂ h ms st idx cap₂
-      r₁.1 = r₂.1 ∧ r₁.2.1 = r₂.2.1 := by
-    intro ms
-    induction ms with
-    | nil => intro _ _ _ _; exact ⟨rfl, rfl⟩
-    | cons m ms ih =>
-      intro st idx cap₁ cap₂
-      have ht := htok m.sender m.tokens st idx cap₁ cap₂ []
-      let a₁ := m.tokens.foldl (S.evalTokenBy p.isPSK m.sender inp c₁ h) ⟨st, idx, cap₁, []⟩
-      let a₂ := m.tokens.foldl (S.evalTokenBy p.isPSK m.sender inp c₂ h) ⟨st, idx, cap₂, []⟩
-      simp only [evalMessagesBy, evalMessageBy, ht.1, ht.2.1, ht.2.2]
-      have hrec := ih (S.encryptAndHashPayload a₂.sym).2 a₂.mixIdx a₁.capturedCK a₂.capturedCK
-      exact ⟨congrArg _ hrec.1, hrec.2⟩
-  exact hms p.messages (S.initPreMessagesState p inp) 0 S.initChainingKey S.initChainingKey
+          simp only [overrideHandler, show cutStart ≤ i by omega,
+            show i - cutStart < ov₁.length by simp [ov₁]; omega,
+            show i - cutStart < ov₂.length by simp [ov₂]; omega, and_self, ↓reduceIte, hget1, hget2,
+            S.applyOverride_congr_sym _ ha.1 next]
+          exact ⟨⟨rfl, rfl, rfl⟩, fun h => absurd h (by omega), fun _ => rfl⟩
+        · exact S.overrideHandler_symRel_tail ha hck (by omega)
+            (by simp [ov₁]; omega) (by simp [ov₂]; omega)) trivial
+  exact ⟨htr, ha.eq_of_ck (hck.2 (by omega))⟩
 
 /-- Changing `captureIdx` never affects the transcript or final symmetric state of
 `evalPatternWith`. -/
@@ -637,31 +597,37 @@ theorem evalPatternWith_captureIdx_indep (p : HandshakePattern) (inp : Handshake
     (c₁ c₂ cutStart : ℕ) (ov : List (K × D × K)) :
     let (tr₁, st₁, _) := S.evalPatternWith p inp c₁ cutStart ov
     let (tr₂, st₂, _) := S.evalPatternWith p inp c₂ cutStart ov
-    tr₁ = tr₂ ∧ st₁ = st₂ :=
-  S.evalPatternBy_captureIdx_indep p inp c₁ c₂ (S.overrideHandler inp cutStart ov)
-
-/-- Single-token handler and input congruence. -/
-private theorem evalTokenBy_congr (isPSK : Bool) (sender : HandshakeRole)
-    {inp₁ inp₂ : HandshakeDHInputs G PSK} (capIdx : ℕ) (h₁ h₂ : MixHandler K D)
-    (hsI : inp₁.sIPub = inp₂.sIPub) (hsR : inp₁.sRPub = inp₂.sRPub)
-    (heI : inp₁.eIPub = inp₂.eIPub) (heR : inp₁.eRPub = inp₂.eRPub)
-    (acc : EvalAcc G K D CTStatic) (t : NoiseToken)
-    (hm : ∀ ev, NoiseToken.toMixEvent isPSK sender t = some ev →
-      ∀ st, h₁ acc.mixIdx ev st = h₂ acc.mixIdx ev st) :
-    S.evalTokenBy isPSK sender inp₁ capIdx h₁ acc t =
-      S.evalTokenBy isPSK sender inp₂ capIdx h₂ acc t := by
-  cases t with
-  | e =>
-    cases sender <;> cases hp : isPSK <;> simp only [evalTokenBy, heI, heR, ↓reduceIte,
-      Bool.false_eq_true, evalMixStepBy]
-    · rw [hm .ephemInit (by simp [NoiseToken.toMixEvent, hp])]
-    · rw [hm .ephemResp (by simp [NoiseToken.toMixEvent, hp])]
-  | s => cases sender <;> simp [evalTokenBy, hsI, hsR]
-  | ee => simp [evalTokenBy, evalMixStepBy, hm .dhEE rfl]
-  | es => simp [evalTokenBy, evalMixStepBy, hm .dhES rfl]
-  | se => simp [evalTokenBy, evalMixStepBy, hm .dhSE rfl]
-  | ss => simp [evalTokenBy, evalMixStepBy, hm .dhSS rfl]
-  | psk => simp [evalTokenBy, evalMixStepBy, hm .psk rfl]
+    tr₁ = tr₂ ∧ st₁ = st₂ := by
+  let h := S.overrideHandler inp cutStart ov
+  have hTok (sender : HandshakeRole) (ts : List NoiseToken) (a₁ a₂ : EvalAcc G K D CTStatic)
+      (hsym : a₁.sym = a₂.sym) (hidx : a₁.mixIdx = a₂.mixIdx) (hw : a₁.wireRev = a₂.wireRev) :
+      let r₁ := ts.foldl (S.evalTokenBy p.isPSK sender inp c₁ h) a₁
+      let r₂ := ts.foldl (S.evalTokenBy p.isPSK sender inp c₂ h) a₂
+      r₁.sym = r₂.sym ∧ r₁.mixIdx = r₂.mixIdx ∧ r₁.wireRev = r₂.wireRev := by
+    induction ts generalizing a₁ a₂ with
+    | nil => exact ⟨hsym, hidx, hw⟩
+    | cons t ts ih =>
+      apply ih
+      all_goals
+        rw [evalTokenBy_eq_pre_mix, evalTokenBy_eq_pre_mix]
+        cases NoiseToken.toMixEvent p.isPSK sender t <;> cases t <;>
+          simp only [evalMixStepBy, evalTokenPre, hsym, hidx, hw]
+  suffices ∀ (ms : List MessagePattern) (st : CompilerSymmetricState K D) (idx : ℕ) (k₁ k₂ : K),
+      (S.evalMessagesBy p.isPSK inp c₁ h ms st idx k₁).1 =
+        (S.evalMessagesBy p.isPSK inp c₂ h ms st idx k₂).1 ∧
+      (S.evalMessagesBy p.isPSK inp c₁ h ms st idx k₁).2.1 =
+        (S.evalMessagesBy p.isPSK inp c₂ h ms st idx k₂).2.1 from
+    this p.messages (S.initPreMessagesState p inp) 0 S.initChainingKey S.initChainingKey
+  intro ms
+  induction ms with
+  | nil => exact fun _ _ _ _ => ⟨rfl, rfl⟩
+  | cons m ms ih =>
+    intro st idx k₁ k₂
+    obtain ⟨hsym, hidx, hw⟩ :=
+      hTok m.sender m.tokens ⟨st, idx, k₁, []⟩ ⟨st, idx, k₂, []⟩ rfl rfl rfl
+    simp only [evalMessagesBy, evalMessageBy, hsym, hidx, hw]
+    obtain ⟨htr, hst⟩ := ih _ _ _ _
+    exact ⟨congrArg _ htr, hst⟩
 
 /-- **Handler and input congruence (`evalPatternBy_congr`)**: if two inputs agree on public keys
 and two handlers agree at every index `i < p.mixSchedule.length` on `p.mixSchedule[i]`, then
@@ -673,72 +639,12 @@ theorem evalPatternBy_congr (p : HandshakePattern) {inp₁ inp₂ : HandshakeDHI
     (hmix : ∀ i (hi : i < p.mixSchedule.length) st,
       h₁ i p.mixSchedule[i] st = h₂ i p.mixSchedule[i] st) :
     S.evalPatternBy p inp₁ capIdx h₁ = S.evalPatternBy p inp₂ capIdx h₂ := by
-  have htok : ∀ (sender : HandshakeRole) (ts : List NoiseToken) (acc : EvalAcc G K D CTStatic),
-      (∀ i (hi : i < (ts.filterMap (NoiseToken.toMixEvent p.isPSK sender)).length) st,
-        h₁ (acc.mixIdx + i) (ts.filterMap (NoiseToken.toMixEvent p.isPSK sender))[i] st =
-          h₂ (acc.mixIdx + i) (ts.filterMap (NoiseToken.toMixEvent p.isPSK sender))[i] st) →
-      ts.foldl (S.evalTokenBy p.isPSK sender inp₁ capIdx h₁) acc =
-        ts.foldl (S.evalTokenBy p.isPSK sender inp₂ capIdx h₂) acc := by
-    intro sender ts
-    induction ts with
-    | nil => intro _ _; rfl
-    | cons t ts ih =>
-      intro acc hm
-      have h1 := S.evalTokenBy_congr p.isPSK sender capIdx h₁ h₂ hsI hsR heI heR acc t
-        fun ev hte st => by simpa [hte] using hm 0 (by simp [hte]) st
-      simp only [List.foldl_cons, h1]
-      refine ih _ fun i hi st => ?_
-      have hix := S.evalTokenBy_mixIdx p.isPSK sender inp₂ capIdx h₂ acc t
-      cases hte : NoiseToken.toMixEvent p.isPSK sender t with
-      | none =>
-        have hx : (S.evalTokenBy p.isPSK sender inp₂ capIdx h₂ acc t).mixIdx = acc.mixIdx := by
-          simpa [hte] using hix
-        rw [hx]; simpa [hte] using hm i (by simpa [hte] using hi) st
-      | some ev =>
-        have hx : (S.evalTokenBy p.isPSK sender inp₂ capIdx h₂ acc t).mixIdx = acc.mixIdx + 1 := by
-          simpa [hte] using hix
-        rw [hx]
-        simpa [hte, Nat.add_assoc, Nat.add_comm 1 i] using
-          hm (i + 1) (by simp only [List.filterMap_cons, hte, List.length_cons]; omega) st
-  have hms : ∀ (ms : List MessagePattern) (st : CompilerSymmetricState K D) (idx₀ : ℕ) (cap : K),
-      (∀ i (hi : i < (ms.flatMap fun m =>
-          m.tokens.filterMap (NoiseToken.toMixEvent p.isPSK m.sender)).length) st',
-        h₁ (idx₀ + i) (ms.flatMap fun m =>
-          m.tokens.filterMap (NoiseToken.toMixEvent p.isPSK m.sender))[i] st' =
-        h₂ (idx₀ + i) (ms.flatMap fun m =>
-          m.tokens.filterMap (NoiseToken.toMixEvent p.isPSK m.sender))[i] st') →
-      S.evalMessagesBy p.isPSK inp₁ capIdx h₁ ms st idx₀ cap =
-        S.evalMessagesBy p.isPSK inp₂ capIdx h₂ ms st idx₀ cap := by
-    intro ms
-    induction ms with
-    | nil => intro _ _ _ _; rfl
-    | cons m ms ih =>
-      intro st idx₀ cap hm
-      let evsM := m.tokens.filterMap (NoiseToken.toMixEvent p.isPSK m.sender)
-      let evsMs := ms.flatMap fun m' =>
-        m'.tokens.filterMap (NoiseToken.toMixEvent p.isPSK m'.sender)
-      have hm1 := htok m.sender m.tokens ⟨st, idx₀, cap, []⟩ fun i hi st' => by
-        have hs := hm i (by simp only [List.flatMap_cons, List.length_append]; omega) st'
-        simpa [evsM, evsMs, List.getElem_append_left hi] using hs
-      simp only [evalMessagesBy, evalMessageBy, hm1]
-      have hix : (m.tokens.foldl (S.evalTokenBy p.isPSK m.sender inp₂ capIdx h₂)
-          ⟨st, idx₀, cap, []⟩).mixIdx = idx₀ + evsM.length :=
-        S.foldl_evalTokenBy_mixIdx p.isPSK m.sender inp₂ capIdx h₂ m.tokens ⟨st, idx₀, cap, []⟩
-      rw [ih _ _ _ fun i hi st' => by
-        rw [hix]
-        have hs := hm (evsM.length + i)
-          (by simp only [List.flatMap_cons, List.length_append]; exact Nat.add_lt_add_left hi _) st'
-        have hge : evsM.length ≤ evsM.length + i := Nat.le_add_right _ _
-        have hidxAdd : idx₀ + (evsM.length + i) = idx₀ + evsM.length + i :=
-          (Nat.add_assoc idx₀ evsM.length i).symm
-        rw [← hidxAdd]
-        simpa [evsM, evsMs, List.getElem_append_right hge] using hs]
-  have hinit : S.initPreMessagesState p inp₁ = S.initPreMessagesState p inp₂ := by
-    simp only [initPreMessagesState, hsI, hsR, heI, heR]
-  simp only [evalPatternBy, hinit]
-  have hres := hms p.messages (S.initPreMessagesState p inp₂) 0 S.initChainingKey
-    fun i hi st' => by simpa [HandshakePattern.mixSchedule] using hmix i hi st'
-  simp only [hres]
+  obtain ⟨htr, ha, hck, hcap⟩ := S.evalPatternBy_symAgree p hsI hsR heI heR capIdx capIdx h₁ h₂
+    (fun _ _ => True) (fun _ a k₁ b k₂ => a = b ∧ k₁ = k₂) (fun _ _ _ _ => trivial) ⟨rfl, rfl⟩
+    (fun i hi s₁ _ s₂ _ _ ha ⟨hck, hcap⟩ => by
+      rw [ha.eq_of_ck hck, hmix i hi, hcap]
+      exact ⟨⟨rfl, rfl, rfl⟩, rfl, rfl⟩) trivial
+  exact Prod.ext htr (Prod.ext (ha.eq_of_ck hck) hcap)
 
 /-- **Override-guarded input congruence (`evalPatternWith_congr_inp`)**: if two
 `HandshakeDHInputs` agree on public keys and on every non-overridden `MixEvent` in `p.mixSchedule`,
@@ -759,175 +665,6 @@ theorem evalPatternWith_congr_inp (p : HandshakePattern)
       · rfl
       · exact hmix i hi hc st
 
-/-- Prefix-capture congruence across a single token. -/
-private theorem evalTokenBy_prefixCap (isPSK : Bool) (sender : HandshakeRole)
-    {inp₁ inp₂ : HandshakeDHInputs G PSK} (k : ℕ) (h₁ h₂ : MixHandler K D)
-    (hsI : inp₁.sIPub = inp₂.sIPub) (hsR : inp₁.sRPub = inp₂.sRPub)
-    (heI : inp₁.eIPub = inp₂.eIPub) (heR : inp₁.eRPub = inp₂.eRPub)
-    (a₁ a₂ : EvalAcc G K D CTStatic) (t : NoiseToken)
-    (hidx : a₁.mixIdx = a₂.mixIdx)
-    (hle : a₁.mixIdx ≤ k → a₁.sym = a₂.sym ∧ a₁.capturedCK = a₂.capturedCK)
-    (hgt : k < a₁.mixIdx → a₁.capturedCK = a₂.capturedCK)
-    (hm : a₁.mixIdx < k → ∀ ev, NoiseToken.toMixEvent isPSK sender t = some ev →
-      ∀ st, h₁ a₁.mixIdx ev st = h₂ a₁.mixIdx ev st) :
-    let b₁ := S.evalTokenBy isPSK sender inp₁ k h₁ a₁ t
-    let b₂ := S.evalTokenBy isPSK sender inp₂ k h₂ a₂ t
-    b₁.mixIdx = b₂.mixIdx ∧
-    (b₁.mixIdx ≤ k → b₁.sym = b₂.sym ∧ b₁.capturedCK = b₂.capturedCK) ∧
-    (k < b₁.mixIdx → b₁.capturedCK = b₂.capturedCK) := by
-  have hmStep (ev : MixEvent)
-      (x₁ x₂ : EvalAcc G K D CTStatic) (hxIdx : x₁.mixIdx = x₂.mixIdx)
-      (hxLe : x₁.mixIdx ≤ k → x₁.sym = x₂.sym ∧ x₁.capturedCK = x₂.capturedCK)
-      (hxGt : k < x₁.mixIdx → x₁.capturedCK = x₂.capturedCK)
-      (hxHm : x₁.mixIdx < k → h₁ x₁.mixIdx ev x₁.sym = h₂ x₁.mixIdx ev x₁.sym) :
-      let y₁ := evalMixStepBy k h₁ ev x₁
-      let y₂ := evalMixStepBy k h₂ ev x₂
-      y₁.mixIdx = y₂.mixIdx ∧
-      (y₁.mixIdx ≤ k → y₁.sym = y₂.sym ∧ y₁.capturedCK = y₂.capturedCK) ∧
-      (k < y₁.mixIdx → y₁.capturedCK = y₂.capturedCK) := by
-    simp only [evalMixStepBy, hxIdx, true_and]
-    constructor
-    · intro hle'
-      have hlt : x₁.mixIdx < k := by omega
-      obtain ⟨hs, hc⟩ := hxLe (le_of_lt hlt)
-      exact ⟨by rw [← hxIdx, ← hs, hxHm hlt], by simp [Nat.ne_of_lt hlt, ← hxIdx, hc]⟩
-    · intro hgt'
-      by_cases heq : x₁.mixIdx = k
-      · obtain ⟨hs, _⟩ := hxLe (le_of_eq heq)
-        simp [heq, ← hxIdx, hs]
-      · have hgt0 : k < x₁.mixIdx := by omega
-        simp [Nat.ne_of_gt hgt0, ← hxIdx, hxGt hgt0]
-  cases t with
-  | e =>
-    cases sender <;> cases hp : isPSK
-    · exact ⟨hidx, fun h => by
-        obtain ⟨hs, hc⟩ := hle h
-        exact ⟨by simp [evalTokenBy, hs, heI], hc⟩, hgt⟩
-    · simp only [evalTokenBy, ↓reduceIte]
-      exact hmStep .ephemInit _ _ hidx
-        (fun h => by obtain ⟨hs, hc⟩ := hle h; exact ⟨by simp [hs, heI], hc⟩)
-        hgt (fun hlt => hm hlt .ephemInit (by simp [NoiseToken.toMixEvent, hp]) _)
-    · exact ⟨hidx, fun h => by
-        obtain ⟨hs, hc⟩ := hle h
-        exact ⟨by simp [evalTokenBy, hs, heR], hc⟩, hgt⟩
-    · simp only [evalTokenBy, ↓reduceIte]
-      exact hmStep .ephemResp _ _ hidx
-        (fun h => by obtain ⟨hs, hc⟩ := hle h; exact ⟨by simp [hs, heR], hc⟩)
-        hgt (fun hlt => hm hlt .ephemResp (by simp [NoiseToken.toMixEvent, hp]) _)
-  | s =>
-    exact ⟨hidx, fun h => by
-        obtain ⟨hs, hc⟩ := hle h
-        exact ⟨by cases sender <;> simp [evalTokenBy, hs, hsI, hsR], hc⟩, hgt⟩
-  | ee => exact hmStep .dhEE a₁ a₂ hidx hle hgt fun hlt => hm hlt .dhEE rfl _
-  | es => exact hmStep .dhES a₁ a₂ hidx hle hgt fun hlt => hm hlt .dhES rfl _
-  | se => exact hmStep .dhSE a₁ a₂ hidx hle hgt fun hlt => hm hlt .dhSE rfl _
-  | ss => exact hmStep .dhSS a₁ a₂ hidx hle hgt fun hlt => hm hlt .dhSS rfl _
-  | psk => exact hmStep .psk a₁ a₂ hidx hle hgt fun hlt => hm hlt .psk rfl _
-
-/-- Token-list lift of `evalTokenBy_prefixCap`. -/
-private theorem foldl_evalTokenBy_prefixCap (isPSK : Bool) (sender : HandshakeRole)
-    {inp₁ inp₂ : HandshakeDHInputs G PSK} (k : ℕ) (h₁ h₂ : MixHandler K D)
-    (hsI : inp₁.sIPub = inp₂.sIPub) (hsR : inp₁.sRPub = inp₂.sRPub)
-    (heI : inp₁.eIPub = inp₂.eIPub) (heR : inp₁.eRPub = inp₂.eRPub)
-    (ts : List NoiseToken) (a₁ a₂ : EvalAcc G K D CTStatic)
-    (hidx : a₁.mixIdx = a₂.mixIdx)
-    (hle : a₁.mixIdx ≤ k → a₁.sym = a₂.sym ∧ a₁.capturedCK = a₂.capturedCK)
-    (hgt : k < a₁.mixIdx → a₁.capturedCK = a₂.capturedCK)
-    (hm : ∀ i (hi : i < (ts.filterMap (NoiseToken.toMixEvent isPSK sender)).length),
-      a₁.mixIdx + i < k → ∀ st,
-        h₁ (a₁.mixIdx + i) (ts.filterMap (NoiseToken.toMixEvent isPSK sender))[i] st =
-          h₂ (a₁.mixIdx + i) (ts.filterMap (NoiseToken.toMixEvent isPSK sender))[i] st) :
-    let b₁ := ts.foldl (S.evalTokenBy isPSK sender inp₁ k h₁) a₁
-    let b₂ := ts.foldl (S.evalTokenBy isPSK sender inp₂ k h₂) a₂
-    b₁.mixIdx = b₂.mixIdx ∧
-    (b₁.mixIdx ≤ k → b₁.sym = b₂.sym ∧ b₁.capturedCK = b₂.capturedCK) ∧
-    (k < b₁.mixIdx → b₁.capturedCK = b₂.capturedCK) := by
-  induction ts generalizing a₁ a₂ with
-  | nil => exact ⟨hidx, hle, hgt⟩
-  | cons t ts ih =>
-    have h1 := S.evalTokenBy_prefixCap isPSK sender k h₁ h₂ hsI hsR heI heR a₁ a₂ t
-      hidx hle hgt fun hlt ev hte st => by
-        simpa [hte] using hm 0 (by simp [hte]) (by simpa using hlt) st
-    refine ih _ _ h1.1 h1.2.1 h1.2.2 fun i hi hlt st => ?_
-    have hix := S.evalTokenBy_mixIdx isPSK sender inp₁ k h₁ a₁ t
-    cases hte : NoiseToken.toMixEvent isPSK sender t with
-    | none =>
-      have hx : (S.evalTokenBy isPSK sender inp₁ k h₁ a₁ t).mixIdx = a₁.mixIdx := by
-        simpa [hte] using hix
-      rw [hx] at hlt ⊢
-      simpa [hte] using hm i (by simpa [hte] using hi) hlt st
-    | some ev =>
-      have hx : (S.evalTokenBy isPSK sender inp₁ k h₁ a₁ t).mixIdx = a₁.mixIdx + 1 := by
-        simpa [hte] using hix
-      rw [hx] at hlt ⊢
-      simpa [hte, Nat.add_assoc, Nat.add_comm 1 i] using
-        hm (i + 1) (by simp only [List.filterMap_cons, hte, List.length_cons]; omega)
-          (by omega) st
-
-/-- **Prefix independence of `capturedCK` (`evalPatternBy_capturedCK_congr`)**: if two inputs
-agree on public keys and two handlers agree on every `MixEvent` strictly before index `k`, then
-both capture the exact same chaining key at `captureIdx = k`. -/
-private theorem evalPatternBy_capturedCK_congr (p : HandshakePattern)
-    {inp₁ inp₂ : HandshakeDHInputs G PSK} (k : ℕ) (h₁ h₂ : MixHandler K D)
-    (hsI : inp₁.sIPub = inp₂.sIPub) (hsR : inp₁.sRPub = inp₂.sRPub)
-    (heI : inp₁.eIPub = inp₂.eIPub) (heR : inp₁.eRPub = inp₂.eRPub)
-    (hpre : ∀ i (_ : i < k) (hlt : i < p.mixSchedule.length) st,
-      h₁ i p.mixSchedule[i] st = h₂ i p.mixSchedule[i] st) :
-    let (_, _, cap₁) := S.evalPatternBy p inp₁ k h₁
-    let (_, _, cap₂) := S.evalPatternBy p inp₂ k h₂
-    cap₁ = cap₂ := by
-  have hms : ∀ (ms : List MessagePattern) (st₁ st₂ : CompilerSymmetricState K D) (idx₀ : ℕ)
-      (cap₁ cap₂ : K),
-      (idx₀ ≤ k → st₁ = st₂ ∧ cap₁ = cap₂) →
-      (k < idx₀ → cap₁ = cap₂) →
-      (∀ i (hi : i < (ms.flatMap fun m =>
-          m.tokens.filterMap (NoiseToken.toMixEvent p.isPSK m.sender)).length),
-        idx₀ + i < k → ∀ st,
-          h₁ (idx₀ + i) (ms.flatMap fun m =>
-            m.tokens.filterMap (NoiseToken.toMixEvent p.isPSK m.sender))[i] st =
-          h₂ (idx₀ + i) (ms.flatMap fun m =>
-            m.tokens.filterMap (NoiseToken.toMixEvent p.isPSK m.sender))[i] st) →
-      (S.evalMessagesBy p.isPSK inp₁ k h₁ ms st₁ idx₀ cap₁).2.2.2 =
-        (S.evalMessagesBy p.isPSK inp₂ k h₂ ms st₂ idx₀ cap₂).2.2.2 := by
-    intro ms
-    induction ms with
-    | nil =>
-      intro st₁ st₂ idx₀ cap₁ cap₂ hle hgt _
-      by_cases h : idx₀ ≤ k
-      · exact (hle h).2
-      · exact hgt (by omega)
-    | cons m ms ih =>
-      intro st₁ st₂ idx₀ cap₁ cap₂ hle hgt hm
-      let evsM := m.tokens.filterMap (NoiseToken.toMixEvent p.isPSK m.sender)
-      let evsMs := ms.flatMap fun m' =>
-        m'.tokens.filterMap (NoiseToken.toMixEvent p.isPSK m'.sender)
-      have ht := S.foldl_evalTokenBy_prefixCap p.isPSK m.sender k h₁ h₂ hsI hsR heI heR m.tokens
-        ⟨st₁, idx₀, cap₁, []⟩ ⟨st₂, idx₀, cap₂, []⟩ rfl hle hgt fun i hi hlt st => by
-          have hs := hm i (by simp only [List.flatMap_cons, List.length_append]; omega) hlt st
-          simpa [evsM, evsMs, List.getElem_append_left hi] using hs
-      have hix : (m.tokens.foldl (S.evalTokenBy p.isPSK m.sender inp₁ k h₁)
-          ⟨st₁, idx₀, cap₁, []⟩).mixIdx = idx₀ + evsM.length :=
-        S.foldl_evalTokenBy_mixIdx p.isPSK m.sender inp₁ k h₁ m.tokens ⟨st₁, idx₀, cap₁, []⟩
-      simp only [evalMessagesBy, evalMessageBy, ← ht.1]
-      exact ih _ _ _ _ _ (fun hle' => by
-        obtain ⟨hs, hc⟩ := ht.2.1 hle'
-        exact ⟨by rw [hs], hc⟩) ht.2.2 fun i hi hlt st => by
-        rw [hix] at hlt ⊢
-        have hs := hm (evsM.length + i)
-          (by simp only [List.flatMap_cons, List.length_append]; exact Nat.add_lt_add_left hi _)
-          (by omega) st
-        have hge : evsM.length ≤ evsM.length + i := Nat.le_add_right _ _
-        have hidxAdd : idx₀ + (evsM.length + i) = idx₀ + evsM.length + i :=
-          (Nat.add_assoc idx₀ evsM.length i).symm
-        rw [← hidxAdd]
-        simpa [evsM, evsMs, List.getElem_append_right hge] using hs
-  have hinit : S.initPreMessagesState p inp₁ = S.initPreMessagesState p inp₂ := by
-    simp only [initPreMessagesState, hsI, hsR, heI, heR]
-  simp only [evalPatternBy, hinit]
-  exact hms p.messages (S.initPreMessagesState p inp₂) (S.initPreMessagesState p inp₂) 0
-    S.initChainingKey S.initChainingKey (fun _ => ⟨rfl, rfl⟩) (fun _ => rfl) fun i hi hlt st => by
-      simpa [HandshakePattern.mixSchedule] using hpre i (by omega) hi st
-
 /-- **Prefix independence of `capturedCK` for `evalPatternWith`**. -/
 theorem evalPatternWith_capturedCK_congr (p : HandshakePattern)
     {inp₁ inp₂ : HandshakeDHInputs G PSK} (k : ℕ)
@@ -937,165 +674,36 @@ theorem evalPatternWith_capturedCK_congr (p : HandshakePattern)
       S.applyMixEvent inp₁ p.mixSchedule[i] st = S.applyMixEvent inp₂ p.mixSchedule[i] st) :
     let (_, _, cap₁) := S.evalPatternWith p inp₁ k k []
     let (_, _, cap₂) := S.evalPatternWith p inp₂ k k []
-    cap₁ = cap₂ :=
-  S.evalPatternBy_capturedCK_congr p k (S.overrideHandler inp₁ k []) (S.overrideHandler inp₂ k [])
-    hsI hsR heI heR fun i hi hlt st => by
-      simp only [overrideHandler, List.length_nil, Nat.not_lt_zero, and_false, ↓reduceIte]
-      exact hpre i hi hlt st
-
-/-- Once `mixIdx > k`, `capturedCK` at `captureIdx = k` stays frozen across `evalTokenBy`. -/
-private theorem foldl_evalTokenBy_cap_freeze (isPSK : Bool) (sender : HandshakeRole)
-    (inp : HandshakeDHInputs G PSK) (k : ℕ) (h : MixHandler K D) (ts : List NoiseToken)
-    (acc : EvalAcc G K D CTStatic) (hgt : k < acc.mixIdx) :
-    (ts.foldl (S.evalTokenBy isPSK sender inp k h) acc).capturedCK = acc.capturedCK := by
-  induction ts generalizing acc with
-  | nil => rfl
-  | cons t ts ih =>
-    have hstep : (S.evalTokenBy isPSK sender inp k h acc t).capturedCK = acc.capturedCK ∧
-        k < (S.evalTokenBy isPSK sender inp k h acc t).mixIdx := by
-      cases t with
-      | e => cases isPSK <;> simp [evalTokenBy, evalMixStepBy, Nat.ne_of_gt hgt] <;> omega
-      | s => exact ⟨rfl, hgt⟩
-      | ee | es | se | ss | psk =>
-        simp only [evalTokenBy, evalMixStepBy, Nat.ne_of_gt hgt, ↓reduceIte]
-        exact ⟨trivial, by omega⟩
-    exact (ih _ hstep.2).trans hstep.1
-
-/-- Once `idx₀ > k`, `capturedCK` at `captureIdx = k` stays frozen across `evalMessagesBy`. -/
-private theorem evalMessagesBy_cap_freeze (isPSK : Bool) (inp : HandshakeDHInputs G PSK)
-    (k : ℕ) (h : MixHandler K D) (ms : List MessagePattern)
-    (st : CompilerSymmetricState K D) (idx₀ : ℕ) (cap : K) (hgt : k < idx₀) :
-    (S.evalMessagesBy isPSK inp k h ms st idx₀ cap).2.2.2 = cap := by
-  induction ms generalizing st idx₀ cap with
-  | nil => rfl
-  | cons m ms ih =>
-    have hix : (m.tokens.foldl (S.evalTokenBy isPSK m.sender inp k h)
-        ⟨st, idx₀, cap, []⟩).mixIdx =
-        idx₀ + (m.tokens.filterMap (NoiseToken.toMixEvent isPSK m.sender)).length :=
-      S.foldl_evalTokenBy_mixIdx isPSK m.sender inp k h m.tokens ⟨st, idx₀, cap, []⟩
-    simp only [evalMessagesBy, evalMessageBy]
-    rw [ih _ _ _ (by omega),
-      S.foldl_evalTokenBy_cap_freeze isPSK m.sender inp k h m.tokens ⟨st, idx₀, cap, []⟩ hgt]
-
-/-- Single-token anchor step when `acc.mixIdx = k` and `t` produces `some ev`. -/
-private theorem evalTokenBy_anchor_at_k (isPSK : Bool) (sender : HandshakeRole)
-    (inp : HandshakeDHInputs G PSK) (k : ℕ) (h₁ : MixHandler K D) (h₂ : K → MixHandler K D)
-    (acc : EvalAcc G K D CTStatic) (t : NoiseToken) (ev : MixEvent)
-    (hmeq : acc.mixIdx = k) (ht : NoiseToken.toMixEvent isPSK sender t = some ev)
-    (heq : ∀ st, h₂ st.core.chainingKey k ev st = h₁ k ev st) :
-    (S.evalTokenBy isPSK sender inp k h₁ acc t).capturedCK = acc.sym.core.chainingKey ∧
-    S.evalTokenBy isPSK sender inp k (h₂ acc.sym.core.chainingKey) acc t =
-      S.evalTokenBy isPSK sender inp k h₁ acc t := by
-  cases t with
-  | e =>
-    cases hp : isPSK
-    · simp [NoiseToken.toMixEvent, hp] at ht
-    · cases sender <;> (
-        simp only [NoiseToken.toMixEvent, hp, ↓reduceIte, Option.some.injEq] at ht
-        subst ht
-        simp only [evalTokenBy, ↓reduceIte, evalMixStepBy, hmeq]
-        refine ⟨rfl, ?_⟩
-        have hck : ∀ bs, (S.mixHash acc.sym bs).core.chainingKey = acc.sym.core.chainingKey :=
-          fun _ => rfl
-        rw [← hck, heq])
-  | s => simp [NoiseToken.toMixEvent] at ht
-  | ee | es | se | ss | psk =>
-    simp only [NoiseToken.toMixEvent, Option.some.injEq] at ht
-    subst ht
-    simp only [evalTokenBy, evalMixStepBy, hmeq, ↓reduceIte]
-    exact ⟨trivial, by rw [heq]⟩
-
-/-- Anchor equality across tokens. -/
-private theorem foldl_evalTokenBy_anchor (isPSK : Bool) (sender : HandshakeRole)
-    (inp : HandshakeDHInputs G PSK) (k : ℕ) (h₁ : MixHandler K D) (h₂ : K → MixHandler K D)
-    (ts : List NoiseToken) (acc : EvalAcc G K D CTStatic)
-    (hne : ∀ c i ev st, i ≠ k → h₂ c i ev st = h₁ i ev st)
-    (heq : ∀ i (hi : i < (ts.filterMap (NoiseToken.toMixEvent isPSK sender)).length) st,
-      acc.mixIdx + i = k →
-      h₂ st.core.chainingKey k (ts.filterMap (NoiseToken.toMixEvent isPSK sender))[i] st =
-        h₁ k (ts.filterMap (NoiseToken.toMixEvent isPSK sender))[i] st) :
-    let aReal := ts.foldl (S.evalTokenBy isPSK sender inp k h₁) acc
-    (k < acc.mixIdx ∨ acc.mixIdx +
-      (ts.filterMap (NoiseToken.toMixEvent isPSK sender)).length ≤ k →
-      ∀ c, ts.foldl (S.evalTokenBy isPSK sender inp k (h₂ c)) acc = aReal) ∧
-    (acc.mixIdx ≤ k → k < acc.mixIdx +
-      (ts.filterMap (NoiseToken.toMixEvent isPSK sender)).length →
-      ts.foldl (S.evalTokenBy isPSK sender inp k (h₂ aReal.capturedCK)) acc = aReal) := by
-  induction ts generalizing acc with
-  | nil => exact ⟨fun _ _ => rfl, fun h1 h2 => by simp at h2; omega⟩
-  | cons t ts ih =>
-    have hm := S.evalTokenBy_mixIdx isPSK sender inp k h₁ acc t
-    have hStepNe (hneq : acc.mixIdx ≠ k) (c : K) :
-        S.evalTokenBy isPSK sender inp k (h₂ c) acc t =
-          S.evalTokenBy isPSK sender inp k h₁ acc t :=
-      S.evalTokenBy_congr isPSK sender k (h₂ c) h₁ rfl rfl rfl rfl acc t
-        fun ev _ st => hne c acc.mixIdx ev st hneq
-    have hSub : ∀ i (hi : i < (ts.filterMap (NoiseToken.toMixEvent isPSK sender)).length) st,
-        (S.evalTokenBy isPSK sender inp k h₁ acc t).mixIdx + i = k →
-        h₂ st.core.chainingKey k (ts.filterMap (NoiseToken.toMixEvent isPSK sender))[i] st =
-          h₁ k (ts.filterMap (NoiseToken.toMixEvent isPSK sender))[i] st := by
-      intro i hi st hk
-      cases ht : NoiseToken.toMixEvent isPSK sender t with
-      | none =>
-        have hx : (S.evalTokenBy isPSK sender inp k h₁ acc t).mixIdx = acc.mixIdx := by
-          simpa [ht] using hm
-        rw [hx] at hk; simpa [ht] using heq i (by simpa [ht] using hi) st hk
-      | some ev =>
-        have hx : (S.evalTokenBy isPSK sender inp k h₁ acc t).mixIdx = acc.mixIdx + 1 := by
-          simpa [ht] using hm
-        rw [hx] at hk
-        simpa [ht] using heq (i + 1)
-          (by simp only [List.filterMap_cons, ht, List.length_cons]; omega) st (by omega)
-    have hrec := ih (S.evalTokenBy isPSK sender inp k h₁ acc t) hSub
-    constructor
-    · intro hdisj c
-      cases ht : NoiseToken.toMixEvent isPSK sender t with
-      | none =>
-        have hx : (S.evalTokenBy isPSK sender inp k h₁ acc t).mixIdx = acc.mixIdx := by
-          simpa [ht] using hm
-        have hstep := S.evalTokenBy_congr (inp₁ := inp) (inp₂ := inp) isPSK sender k (h₂ c) h₁
-          rfl rfl rfl rfl acc t fun ev hte _ => absurd (ht.symm.trans hte) (by simp)
-        simp only [List.foldl_cons, hstep]
-        exact hrec.1 (by simp only [List.filterMap_cons, ht] at hdisj; rwa [hx]) c
-      | some ev =>
-        have hx : (S.evalTokenBy isPSK sender inp k h₁ acc t).mixIdx = acc.mixIdx + 1 := by
-          simpa [ht] using hm
-        have hneq : acc.mixIdx ≠ k := by
-          simp only [List.filterMap_cons, ht, List.length_cons] at hdisj; omega
-        simp only [List.foldl_cons, hStepNe hneq c]
-        exact hrec.1
-          (by simp only [List.filterMap_cons, ht, List.length_cons] at hdisj; rw [hx]; omega) c
-    · intro hle hltB
-      by_cases hmeq : acc.mixIdx = k
-      · cases ht : NoiseToken.toMixEvent isPSK sender t with
-        | none =>
-          have hx : (S.evalTokenBy isPSK sender inp k h₁ acc t).mixIdx = acc.mixIdx := by
-            simpa [ht] using hm
-          have hstep (c : K) := S.evalTokenBy_congr (inp₁ := inp) (inp₂ := inp) isPSK sender k
-            (h₂ c) h₁ rfl rfl rfl rfl acc t fun ev hte _ => absurd (ht.symm.trans hte) (by simp)
-          simp only [List.foldl_cons, hstep]
-          exact hrec.2 (by rwa [hx]) (by simp only [List.filterMap_cons, ht] at hltB; rwa [hx])
-        | some ev =>
-          have hx : (S.evalTokenBy isPSK sender inp k h₁ acc t).mixIdx = acc.mixIdx + 1 := by
-            simpa [ht] using hm
-          obtain ⟨hcap0, hstepK⟩ := S.evalTokenBy_anchor_at_k isPSK sender inp k h₁ h₂ acc t ev
-            hmeq ht fun st => by simpa [ht] using heq 0 (by simp [ht]) st (by omega)
-          have hcapF : (ts.foldl (S.evalTokenBy isPSK sender inp k h₁)
-              (S.evalTokenBy isPSK sender inp k h₁ acc t)).capturedCK =
-              acc.sym.core.chainingKey :=
-            (S.foldl_evalTokenBy_cap_freeze isPSK sender inp k h₁ ts _ (by omega)).trans hcap0
-          simp only [List.foldl_cons, hcapF, hstepK]
-          exact hrec.1 (Or.inl (by omega)) _
-      · simp only [List.foldl_cons, hStepNe hmeq _]
-        have hlt' : k < (S.evalTokenBy isPSK sender inp k h₁ acc t).mixIdx +
-            (ts.filterMap (NoiseToken.toMixEvent isPSK sender)).length := by
-          rw [hm]
-          cases ht : NoiseToken.toMixEvent isPSK sender t <;>
-            simp only [List.filterMap_cons, ht, List.length_cons, List.filterMap_nil] at hltB ⊢ <;>
-            omega
-        exact hrec.2 (by
-          rw [hm]
-          cases ht : NoiseToken.toMixEvent isPSK sender t <;> simp [ht] <;> omega) hlt'
+    cap₁ = cap₂ := by
+  have hst0 : S.initPreMessagesState p inp₁ = S.initPreMessagesState p inp₂ := by
+    simp only [initPreMessagesState, hsI, hsR, heI, heR]
+  have hms := S.evalMessagesBy_rel p.isPSK hsI hsR heI heR k k
+    (S.overrideHandler inp₁ k []) (S.overrideHandler inp₂ k []) (fun _ _ => True)
+    (fun idx s₁ c₁ s₂ c₂ => (idx ≤ k → s₁ = s₂ ∧ c₁ = c₂) ∧ (k < idx → c₁ = c₂))
+    (fun _ _ _ _ => trivial)
+    (fun _ _ _ _ _ _ ⟨h1, h2⟩ => ⟨fun h => ⟨congrArg (S.mixHash · _) (h1 h).1, (h1 h).2⟩, h2⟩)
+    (fun _ _ _ _ _ _ ⟨h1, h2⟩ =>
+      ⟨fun h => ⟨congrArg (fun st => (S.encryptAndHashStatic st _).2) (h1 h).1, (h1 h).2⟩, h2⟩)
+    (fun _ _ _ _ _ ⟨h1, h2⟩ =>
+      ⟨fun h => ⟨congrArg (fun st => (S.encryptAndHashPayload st).2) (h1 h).1, (h1 h).2⟩, h2⟩)
+    p.messages (S.initPreMessagesState p inp₁) (S.initPreMessagesState p inp₂) 0
+    S.initChainingKey S.initChainingKey
+  have hres := (hms trivial).2 ⟨fun _ => ⟨hst0, rfl⟩, fun _ => rfl⟩
+    fun i hi s₁ c₁ s₂ c₂ _ ⟨h1, h2⟩ => by
+      simp only [Nat.zero_add] at h1 h2 ⊢
+      refine ⟨fun hle => ?_, fun hgt => ?_⟩
+      · obtain ⟨rfl, rfl⟩ := h1 (by omega)
+        simp only [overrideHandler, List.length_nil, Nat.not_lt_zero, and_false, ↓reduceIte,
+          Nat.ne_of_lt (by omega : i < k)]
+        simpa [HandshakePattern.mixSchedule] using hpre i (by omega) hi s₁
+      · by_cases heq : i = k
+        · obtain ⟨rfl, _⟩ := h1 (by omega)
+          simp [heq]
+        · simp [Nat.ne_of_gt (by omega : k < i), h2 (by omega)]
+  by_cases hle : (S.evalMessagesBy p.isPSK inp₁ k (S.overrideHandler inp₁ k []) p.messages
+      (S.initPreMessagesState p inp₁) 0 S.initChainingKey).2.2.1 ≤ k
+  · exact (hres.2.1.1 hle).2
+  · exact hres.2.1.2 (by omega)
 
 /-- **Anchor isolation (`evalPatternWith_anchor_eq`)**: running all-real (`overrides = []`) at
 `captureIdx = k < p.mixSchedule.length` agrees identically on `(transcript, finalSymState)` with
@@ -1107,88 +715,38 @@ theorem evalPatternWith_anchor_eq (p : HandshakePattern) (inp : HandshakeDHInput
     let (trOne, stOne, _) := S.evalPatternWith p inp k k [S.realMixTriple inp evK capReal]
     trReal = trOne ∧ stReal = stOne := by
   let evK := p.mixSchedule[k]
-  let h₁ := S.overrideHandler inp k []
-  let h₂ (c : K) := S.overrideHandler inp k [S.realMixTriple inp evK c]
-  have hne : ∀ c i ev st, i ≠ k → h₂ c i ev st = h₁ i ev st := fun c i ev st hneq => by
-    have hnot : ¬ (k ≤ i ∧ i - k < 1) := by omega
-    simp only [h₁, h₂, overrideHandler, List.length_singleton, List.length_nil, Nat.not_lt_zero,
-      and_false, ↓reduceIte, hnot]
-  have hms : ∀ (ms : List MessagePattern) (st : CompilerSymmetricState K D) (idx₀ : ℕ) (cap : K),
-      (∀ i (hi : i < (ms.flatMap fun m =>
-          m.tokens.filterMap (NoiseToken.toMixEvent p.isPSK m.sender)).length),
-        idx₀ + i = k →
-        (ms.flatMap fun m =>
-          m.tokens.filterMap (NoiseToken.toMixEvent p.isPSK m.sender))[i] = evK) →
-      (k < idx₀ ∨ idx₀ + (ms.flatMap fun m =>
-        m.tokens.filterMap (NoiseToken.toMixEvent p.isPSK m.sender)).length > k) →
-      let rReal := S.evalMessagesBy p.isPSK inp k h₁ ms st idx₀ cap
-      S.evalMessagesBy p.isPSK inp k (h₂ rReal.2.2.2) ms st idx₀ cap = rReal := by
-    intro ms
-    induction ms with
-    | nil => intro _ _ _ _ _; rfl
-    | cons m ms ih =>
-      intro st idx₀ cap hev hreach
-      let evsM := m.tokens.filterMap (NoiseToken.toMixEvent p.isPSK m.sender)
-      let evsMs := ms.flatMap fun m' =>
-        m'.tokens.filterMap (NoiseToken.toMixEvent p.isPSK m'.sender)
-      let accR := m.tokens.foldl (S.evalTokenBy p.isPSK m.sender inp k h₁) ⟨st, idx₀, cap, []⟩
-      let plR := S.encryptAndHashPayload accR.sym
-      let rTail := S.evalMessagesBy p.isPSK inp k h₁ ms plR.2 accR.mixIdx accR.capturedCK
-      have hidxM : accR.mixIdx = idx₀ + evsM.length :=
-        S.foldl_evalTokenBy_mixIdx p.isPSK m.sender inp k h₁ m.tokens ⟨st, idx₀, cap, []⟩
-      have htok := S.foldl_evalTokenBy_anchor p.isPSK m.sender inp k h₁ h₂ m.tokens
-        ⟨st, idx₀, cap, []⟩ hne fun i hi st' hki => by
-          have hs := hev i (by simp only [List.flatMap_cons, List.length_append]; omega) hki
-          have hevM : evsM[i] = evK := by simpa [evsM, evsMs, List.getElem_append_left hi] using hs
-          dsimp only [evsM] at hevM
-          rw [hevM]
-          simp only [h₁, h₂, overrideHandler, le_rfl, Nat.sub_self, List.length_singleton,
+  let capReal := (S.evalPatternWith p inp k k []).2.2
+  obtain ⟨htr, ha, hck, _⟩ := S.evalPatternBy_symAgree p rfl rfl rfl rfl k k
+    (S.overrideHandler inp k []) (S.overrideHandler inp k [S.realMixTriple inp evK capReal])
+    (fun idx cap => idx ≤ k ∨ cap = capReal) (fun _ a c₁ b c₂ => a = b ∧ c₁ = c₂)
+    (fun idx st cap hg => by
+      rcases hg with hle | hcap
+      · exact Or.inl (by omega)
+      · by_cases hlt' : idx ≤ k
+        · exact Or.inl hlt'
+        · exact Or.inr (by simpa [Nat.ne_of_gt (by omega : k < idx)] using hcap))
+    ⟨rfl, rfl⟩
+    (fun i _ s₁ c₁ s₂ c₂ hg ha ⟨hck, hcap⟩ => by
+      rw [ha.eq_of_ck hck, hcap]
+      have hst : S.overrideHandler inp k [] i p.mixSchedule[i] s₂ =
+          S.overrideHandler inp k [S.realMixTriple inp evK capReal] i p.mixSchedule[i] s₂ := by
+        by_cases hi : i = k
+        · subst hi
+          have hckEq : s₂.core.chainingKey = capReal := by
+            rcases hg with hle | hcap'
+            · omega
+            · simpa only [↓reduceIte, ha.eq_of_ck hck] using hcap'
+          simp only [overrideHandler, le_rfl, Nat.sub_self, List.length_singleton,
             List.length_nil, Nat.zero_lt_one, Nat.not_lt_zero, and_self, and_false, ↓reduceIte,
-            List.getD_eq_getElem?_getD, List.getElem?_cons_zero, Option.getD_some,
+            List.getD_eq_getElem?_getD, List.getElem?_cons_zero, Option.getD_some, evK, ← hckEq,
             applyOverride_realMixTriple]
-      by_cases hInM : idx₀ ≤ k ∧ k < idx₀ + evsM.length
-      · have hcapEq : rTail.2.2.2 = accR.capturedCK :=
-          S.evalMessagesBy_cap_freeze p.isPSK inp k h₁ ms plR.2 accR.mixIdx accR.capturedCK
-            (by omega)
-        have ht1 : m.tokens.foldl (S.evalTokenBy p.isPSK m.sender inp k (h₂ rTail.2.2.2))
-            ⟨st, idx₀, cap, []⟩ = accR := by rw [hcapEq]; exact htok.2 hInM.1 hInM.2
-        have htail1 := ih plR.2 accR.mixIdx accR.capturedCK (fun _ _ hki => by omega)
-          (Or.inl (by omega))
-        simp only [evalMessagesBy, evalMessageBy]
-        rw [ht1]
-        exact congrArg (fun r => (⟨accR.wireRev.reverse, plR.1⟩ :: r.1, r.2)) htail1
-      · have hdisj : k < idx₀ ∨ idx₀ + evsM.length ≤ k := by omega
-        have ht1 := htok.1 hdisj rTail.2.2.2
-        have htail1 := ih plR.2 accR.mixIdx accR.capturedCK (fun i hi hki => by
-          rw [hidxM] at hki
-          have hs := hev (evsM.length + i)
-            (by simp only [List.flatMap_cons, List.length_append]; exact Nat.add_lt_add_left hi _)
-            (by omega)
-          have hge : evsM.length ≤ evsM.length + i := Nat.le_add_right _ _
-          simpa [evsM, evsMs, List.getElem_append_right hge] using hs) (by
-          rcases hreach with h1 | h2
-          · exact Or.inl (by omega)
-          · rcases hdisj with h1 | h3
-            · exact Or.inl (by omega)
-            · right
-              simp only [List.flatMap_cons, List.length_append] at h2
-              dsimp only [evsM, evsMs] at hidxM h3 ⊢
-              omega)
-        simp only [evalMessagesBy, evalMessageBy]
-        rw [ht1]
-        exact congrArg (fun r => (⟨accR.wireRev.reverse, plR.1⟩ :: r.1, r.2)) htail1
-  have hres := hms p.messages (S.initPreMessagesState p inp) 0 S.initChainingKey
-    (fun i _ hki => by
-      have hiEq : i = k := by omega
-      simp [evK, HandshakePattern.mixSchedule, hiEq])
-    (Or.inr (by simpa [HandshakePattern.mixSchedule] using hlt))
-  simp only [evalPatternWith, evalPatternBy]
-  have heq1 : S.evalMessagesBy p.isPSK inp k (h₂ (S.evalMessagesBy p.isPSK inp k h₁ p.messages
-      (S.initPreMessagesState p inp) 0 S.initChainingKey).2.2.2) p.messages
-      (S.initPreMessagesState p inp) 0 S.initChainingKey =
-      S.evalMessagesBy p.isPSK inp k h₁ p.messages (S.initPreMessagesState p inp) 0
-        S.initChainingKey := hres
-  exact ⟨congrArg Prod.fst heq1.symm, congrArg (fun r => r.2.1) heq1.symm⟩
+        · have hnot : ¬ (k ≤ i ∧ i - k < 1) := by omega
+          simp only [overrideHandler, List.length_singleton, List.length_nil, Nat.not_lt_zero,
+            and_false, ↓reduceIte, hnot]
+      rw [hst]
+      exact ⟨⟨rfl, rfl, rfl⟩, rfl, rfl⟩)
+    (Or.inr rfl)
+  exact ⟨htr, ha.eq_of_ck hck⟩
 
 end GeneralLemmas
 
@@ -1242,72 +800,56 @@ private theorem token_sync_step (hS : S.aeadStatic.Correct) (isPSK : Bool)
           ⟨st, idx, cap, wireRev⟩ t
         acc'.sym = st' ∧ acc'.wireRev = wt.reverse ++ wireRev := by
   rcases hsync with ⟨-, hsI, heI, hsR, heR, hiE, hrE, hiS, hrS⟩
-  have hdhL (a b : ZMod q) : a • (b • S.g) = (a * b) • S.g := by rw [smul_smul]
-  let stEv := (S.evalTokenBy isPSK sender (HandshakeDHInputs.ofScalars S.g keys) 0
-    (S.overrideHandler (HandshakeDHInputs.ofScalars S.g keys) 0 [])
+  let inp := HandshakeDHInputs.ofScalars S.g keys
+  let recv := receiverKS sender ksI ksR
+  let st' := (S.evalTokenBy isPSK sender inp 0 (S.overrideHandler inp 0 [])
     ⟨st, 0, S.initChainingKey, []⟩ t).sym
   cases t with
   | e =>
+    let ePub := match sender with | .initiator => keys.eI • S.g | .responder => keys.eR • S.g
     cases sender <;> (
       simp only [HandshakePattern.stepTokenAvailability] at hav
       split_ifs at hav
-      obtain rfl := Option.some.inj hav)
-    · refine ⟨[.ephemeral (keys.eI • S.g)],
-        if isPSK then S.mixKey (S.mixHash st (S.encodeGroup (keys.eI • S.g))) (keys.eI • S.g)
-        else S.mixHash st (S.encodeGroup (keys.eI • S.g)),
-        { ksR with rePub := some (keys.eI • S.g) },
-        by simp [writeToken, senderKS, heI], fun _ => by simp [readToken, receiverKS],
-        ⟨rfl, hsI, heI, hsR, heR, fun _ => rfl, hrE, hiS, hrS⟩, fun _ _ _ => ?_⟩
-      cases isPSK <;> simp [evalTokenBy, evalMixStepBy, overrideHandler, applyMixEvent,
-        HandshakeDHInputs.ofScalars, HandshakeDHInputs.mixGroupInput]
-    · refine ⟨[.ephemeral (keys.eR • S.g)],
-        if isPSK then S.mixKey (S.mixHash st (S.encodeGroup (keys.eR • S.g))) (keys.eR • S.g)
-        else S.mixHash st (S.encodeGroup (keys.eR • S.g)),
-        { ksI with rePub := some (keys.eR • S.g) },
-        by simp [writeToken, senderKS, heR], fun _ => by simp [readToken, receiverKS],
-        ⟨rfl, hsI, heI, hsR, heR, hiE, fun _ => rfl, hiS, hrS⟩, fun _ _ _ => ?_⟩
-      cases isPSK <;> simp [evalTokenBy, evalMixStepBy, overrideHandler, applyMixEvent,
-        HandshakeDHInputs.ofScalars, HandshakeDHInputs.mixGroupInput]
+      obtain rfl := Option.some.inj hav
+      refine ⟨[.ephemeral ePub], st', { recv with rePub := some ePub },
+        by cases isPSK <;> simp [writeToken, senderKS, heI, heR, st', evalTokenBy, evalMixStepBy,
+          overrideHandler, applyMixEvent, inp, HandshakeDHInputs.ofScalars,
+          HandshakeDHInputs.mixGroupInput, ePub],
+        fun _ => by cases isPSK <;> simp [readToken, recv, receiverKS, st', evalTokenBy,
+          evalMixStepBy, overrideHandler, applyMixEvent, inp, HandshakeDHInputs.ofScalars,
+          HandshakeDHInputs.mixGroupInput, ePub],
+        ⟨rfl, hsI, heI, hsR, heR, ?_, ?_, hiS, hrS⟩, fun _ _ _ => by
+          cases isPSK <;> simp [st', evalTokenBy, evalMixStepBy, overrideHandler, ePub, inp,
+            HandshakeDHInputs.ofScalars]⟩ <;>
+        first | exact fun _ => rfl | exact hiE | exact hrE)
   | s =>
+    let sPub := match sender with | .initiator => keys.sI • S.g | .responder => keys.sR • S.g
     cases sender <;> (
       simp only [HandshakePattern.stepTokenAvailability] at hav
       split_ifs at hav
-      obtain rfl := Option.some.inj hav)
-    · rcases hEnc : S.encryptAndHashStatic st (keys.sI • S.g) with ⟨wt, st'⟩
-      have hDec := S.decryptAndHashStatic_encryptAndHashStatic hS st (keys.sI • S.g)
-      rw [hEnc] at hDec
-      exact ⟨[wt], st', { ksR with rsPub := some (keys.sI • S.g) },
-        by simp [writeToken, senderKS, hsI, hEnc], fun _ => by simp [readToken, receiverKS, hDec],
-        ⟨rfl, hsI, heI, hsR, heR, hiE, hrE, fun _ => rfl, hrS⟩,
-        fun _ _ _ => by simp [evalTokenBy, HandshakeDHInputs.ofScalars, hEnc]⟩
-    · rcases hEnc : S.encryptAndHashStatic st (keys.sR • S.g) with ⟨wt, st'⟩
-      have hDec := S.decryptAndHashStatic_encryptAndHashStatic hS st (keys.sR • S.g)
-      rw [hEnc] at hDec
-      exact ⟨[wt], st', { ksI with rsPub := some (keys.sR • S.g) },
-        by simp [writeToken, senderKS, hsR, hEnc], fun _ => by simp [readToken, receiverKS, hDec],
-        ⟨rfl, hsI, heI, hsR, heR, hiE, hrE, hiS, fun _ => rfl⟩,
-        fun _ _ _ => by simp [evalTokenBy, HandshakeDHInputs.ofScalars, hEnc]⟩
+      obtain rfl := Option.some.inj hav
+      refine ⟨[(S.encryptAndHashStatic st sPub).1], (S.encryptAndHashStatic st sPub).2,
+        { recv with rsPub := some sPub },
+        by simp [writeToken, senderKS, hsI, hsR, sPub],
+        fun _ => by simp [readToken, recv, receiverKS,
+          S.decryptAndHashStatic_encryptAndHashStatic hS, sPub],
+        ⟨rfl, hsI, heI, hsR, heR, hiE, hrE, ?_, ?_⟩,
+        fun _ _ _ => by simp [evalTokenBy, HandshakeDHInputs.ofScalars, sPub]⟩ <;>
+        first | exact fun _ => rfl | exact hiS | exact hrS)
   | ee | es | se | ss =>
-    let recv := receiverKS sender ksI ksR
     cases sender <;> (
       simp only [HandshakePattern.stepTokenAvailability, Bool.and_eq_true] at hav
       split_ifs at hav with h1
       obtain rfl := Option.some.inj hav
-      refine ⟨[], stEv, recv, ?_, ?_, ?_, ?_⟩
-      · simp only [stEv, writeToken, senderKS, evalTokenBy, evalMixStepBy, overrideHandler,
-          applyMixEvent, HandshakeDHInputs.ofScalars, HandshakeDHInputs.mixGroupInput,
-          List.length_nil, Nat.not_lt_zero, and_false, ↓reduceIte, hsI, heI, hsR, heR, hiE, hrE,
-          hiS, hrS, h1, hdhL, Option.map_some, mul_comm]
-      · intro _
-        simp only [stEv, readToken, receiverKS, recv, evalTokenBy, evalMixStepBy, overrideHandler,
-          applyMixEvent, HandshakeDHInputs.ofScalars, HandshakeDHInputs.mixGroupInput,
-          List.length_nil, Nat.not_lt_zero, and_false, ↓reduceIte, hsI, heI, hsR, heR, hiE, hrE,
-          hiS, hrS, h1, hdhL, Option.map_some, List.nil_append, mul_comm]
-      · exact ⟨rfl, hsI, heI, hsR, heR, hiE, hrE, hiS, hrS⟩
-      · intro _ _ _
-        simp only [stEv, evalTokenBy, evalMixStepBy, overrideHandler, applyMixEvent,
-          HandshakeDHInputs.ofScalars, HandshakeDHInputs.mixGroupInput, List.length_nil,
-          Nat.not_lt_zero, and_false, ↓reduceIte, List.reverse_nil, List.nil_append, and_self])
+      exact ⟨[], st', recv,
+        by simp [writeToken, senderKS, hsI, heI, hsR, heR, hiE, hrE, hiS, hrS, h1, st',
+          evalTokenBy, evalMixStepBy, overrideHandler, applyMixEvent, inp,
+          HandshakeDHInputs.ofScalars, HandshakeDHInputs.mixGroupInput, smul_smul, mul_comm],
+        fun _ => by simp [readToken, recv, receiverKS, hsI, heI, hsR, heR, hiE, hrE, hiS, hrS, h1,
+          st', evalTokenBy, evalMixStepBy, overrideHandler, applyMixEvent, inp,
+          HandshakeDHInputs.ofScalars, HandshakeDHInputs.mixGroupInput, smul_smul, mul_comm],
+        ⟨rfl, hsI, heI, hsR, heR, hiE, hrE, hiS, hrS⟩,
+        fun _ _ _ => by simp [st', evalTokenBy, evalMixStepBy, overrideHandler, inp]⟩)
   | psk =>
     simp only [HandshakePattern.stepTokenAvailability] at hav
     split_ifs at hav
@@ -1338,8 +880,8 @@ private theorem tokens_sync_step (hS : S.aeadStatic.Correct) (isPSK : Bool)
   induction ts generalizing av ksI ksR st with
   | nil =>
     obtain rfl := Option.some.inj hav
-    refine ⟨[], st, receiverKS sender ksI ksR, rfl, fun _ => rfl, ?_, fun _ _ _ => ⟨rfl, rfl⟩⟩
-    cases sender <;> exact hsync
+    exact ⟨[], st, receiverKS sender ksI ksR, rfl, fun _ => rfl, by cases sender <;> exact hsync,
+      fun _ _ _ => ⟨rfl, rfl⟩⟩
   | cons t ts ih =>
     simp only [List.foldlM_cons] at hav
     cases hav₁ : HandshakePattern.stepTokenAvailability isPSK sender av t with
@@ -1348,33 +890,26 @@ private theorem tokens_sync_step (hS : S.aeadStatic.Correct) (isPSK : Bool)
       simp only [hav₁, Option.bind_eq_bind, Option.bind_some] at hav
       obtain ⟨w₁, st₁, ksRecv₁, hw₁, hr₁, hsync₁, hev₁⟩ :=
         S.token_sync_step hS isPSK sender keys av av₁ ksI ksR st t hsync hav₁
-      rcases hpair₁ : setReceiverKS sender ksI ksR ksRecv₁ with ⟨ksI₁, ksR₁⟩
-      rw [hpair₁] at hsync₁
-      obtain ⟨w₂, st₂, ksRecv₂, hw₂, hr₂, hsync₂, hev₂⟩ := ih av₁ ksI₁ ksR₁ st₁ hsync₁ hav
-      have ⟨hSameS, hSameR, hSet2⟩ :
-          senderKS sender ksI₁ ksR₁ = senderKS sender ksI ksR ∧
-          receiverKS sender ksI₁ ksR₁ = ksRecv₁ ∧
-          setReceiverKS sender ksI₁ ksR₁ ksRecv₂ = setReceiverKS sender ksI ksR ksRecv₂ := by
-        cases sender <;> (
-          simp only [setReceiverKS, senderKS, receiverKS, Prod.mk.injEq] at hpair₁ ⊢
-          rcases hpair₁ with ⟨rfl, rfl⟩
-          simp)
-      rw [hSameS] at hw₂
-      rw [hSameR] at hr₂
-      rw [hSet2] at hsync₂
-      refine ⟨w₁ ++ w₂, st₂, ksRecv₂, by simp [writeTokens, hw₁, hw₂],
-        fun rest => by simp [readTokens, List.append_assoc, hr₁, hr₂], hsync₂,
-        fun idx cap wr => ?_⟩
-      simp only [List.foldl_cons]
-      obtain ⟨hs1, hw1⟩ := hev₁ idx cap wr
-      generalize S.evalTokenBy isPSK sender (HandshakeDHInputs.ofScalars S.g keys) 0
-        (S.overrideHandler (HandshakeDHInputs.ofScalars S.g keys) 0 [])
-        ⟨st, idx, cap, wr⟩ t = a₁ at hs1 hw1 ⊢
-      cases a₁ with | mk s i c w =>
-        dsimp only at hs1 hw1
-        subst hs1; subst hw1
-        obtain ⟨hs2, hw2⟩ := hev₂ i c (w₁.reverse ++ wr)
-        exact ⟨hs2, by simp [hw2, List.reverse_append, List.append_assoc]⟩
+      obtain ⟨w₂, st₂, ksRecv₂, hw₂, hr₂, hsync₂, hev₂⟩ := ih av₁ _ _ st₁ hsync₁ hav
+      let inp := HandshakeDHInputs.ofScalars S.g keys
+      have hstep : ∀ idx cap wr,
+          let acc' := (t :: ts).foldl (S.evalTokenBy isPSK sender inp 0
+            (S.overrideHandler inp 0 [])) ⟨st, idx, cap, wr⟩
+          acc'.sym = st₂ ∧ acc'.wireRev = (w₁ ++ w₂).reverse ++ wr := by
+        intro idx cap wr
+        obtain ⟨hs1, hw1⟩ := hev₁ idx cap wr
+        let a₁ := S.evalTokenBy isPSK sender inp 0 (S.overrideHandler inp 0 [])
+          ⟨st, idx, cap, wr⟩ t
+        obtain ⟨hs2, hw2⟩ := hev₂ a₁.mixIdx a₁.capturedCK (w₁.reverse ++ wr)
+        have ha₁ : (⟨st₁, a₁.mixIdx, a₁.capturedCK, w₁.reverse ++ wr⟩ : EvalAcc G K D CTStatic) =
+            a₁ := by rw [← hs1, ← hw1]
+        simp only [List.foldl_cons]
+        rw [ha₁] at hs2 hw2
+        exact ⟨hs2, by simpa only [List.reverse_append, List.append_assoc] using hw2⟩
+      cases sender <;>
+        simp only [setReceiverKS, senderKS, receiverKS] at hw₁ hr₁ hw₂ hr₂ hsync₂ ⊢ <;>
+        exact ⟨w₁ ++ w₂, st₂, ksRecv₂, by simp [writeTokens, hw₁, hw₂],
+          fun rest => by simp [readTokens, List.append_assoc, hr₁, hr₂], hsync₂, hstep⟩
 
 /-- Message-list lockstep agreement between interactive `runMessages` and pure `evalMessagesBy`. -/
 private theorem runMessages_eq_evalMessages (hS : S.aeadStatic.Correct) (hE : S.aeadEmpty.Correct)
@@ -1390,46 +925,33 @@ private theorem runMessages_eq_evalMessages (hS : S.aeadStatic.Correct) (hE : S.
       ∃ ksIf ksRf,
         S.runMessages isPSK keys.psk ms ksI st ksR st = some (tr, ksIf, stF, ksRf, stF) ∧
         S.PartySync keys av' ksIf stF ksRf stF := by
+  dsimp only
   induction ms generalizing av ksI ksR st with
   | nil =>
     obtain rfl := Option.some.inj hav
-    dsimp only
-    intro _ _
-    exact ⟨ksI, ksR, rfl, hsync⟩
+    exact fun _ _ => ⟨ksI, ksR, rfl, hsync⟩
   | cons m ms ih =>
     simp only [List.foldlM_cons] at hav
     cases hav₁ : HandshakePattern.stepMessageAvailability isPSK m av with
     | none => simp [hav₁] at hav
     | some av₁ =>
       simp only [hav₁, Option.bind_eq_bind, Option.bind_some] at hav
-      dsimp only
       intro idx cap
       obtain ⟨wt, st₁, ksRecv₁, hw, hr, hsync₁, hev⟩ :=
         S.tokens_sync_step hS isPSK m.sender keys m.tokens av av₁ ksI ksR st hsync hav₁
-      rcases hpair₁ : setReceiverKS m.sender ksI ksR ksRecv₁ with ⟨ksI₁, ksR₁⟩
-      rw [hpair₁] at hsync₁
       obtain ⟨hsym1, hwire1⟩ := hev idx cap []
-      let acc := m.tokens.foldl (S.evalTokenBy isPSK m.sender
-        (HandshakeDHInputs.ofScalars S.g keys) 0
-        (S.overrideHandler (HandshakeDHInputs.ofScalars S.g keys) 0 [])) ⟨st, idx, cap, []⟩
-      rcases hpl : S.encryptAndHashPayload st₁ with ⟨pl, st₂⟩
-      have hplDec := S.decryptAndHashPayload_encryptAndHashPayload hE st₁
-      rw [hpl] at hplDec
-      have hsync₂ : S.PartySync keys av₁ ksI₁ st₂ ksR₁ st₂ := by
-        rcases hsync₁ with ⟨-, h1, h2, h3, h4, h5, h6, h7, h8⟩
-        exact ⟨rfl, h1, h2, h3, h4, h5, h6, h7, h8⟩
       obtain ⟨ksIf, ksRf, hrec, hsyncF⟩ :=
-        ih av₁ ksI₁ ksR₁ st₂ hsync₂ hav acc.mixIdx acc.capturedCK
+        ih av₁ _ _ (S.encryptAndHashPayload st₁).2 ⟨rfl, hsync₁.2⟩ hav _ _
       have hr0 : S.readTokens isPSK m.sender keys.psk (receiverKS m.sender ksI ksR) st wt
           m.tokens = some ([], ksRecv₁, st₁) := by simpa using hr []
       simp only [evalMessagesBy, evalMessageBy, hsym1, hwire1, List.append_nil,
-        List.reverse_reverse, hpl]
+        List.reverse_reverse]
       refine ⟨ksIf, ksRf, ?_, hsyncF⟩
-      cases hrole : m.sender <;> (
-        simp only [hrole, setReceiverKS, senderKS, receiverKS, Prod.mk.injEq] at hpair₁ hw hr0
-        rcases hpair₁ with ⟨rfl, rfl⟩
+      cases hrole : m.sender <;>
+        simp only [hrole, setReceiverKS, senderKS, receiverKS] at hw hr0 hrec ⊢ <;>
         simp only [runMessages, hrole, writeMessage, readMessage, hw, hr0, Option.bind_some,
-          Option.map_some, List.isEmpty_nil, ↓reduceIte, hpl, hplDec, hrec, acc])
+          Option.map_some, List.isEmpty_nil, ↓reduceIte,
+          S.decryptAndHashPayload_encryptAndHashPayload hE, hrec]
 
 /-- **Interactive-to-pure compiler equivalence (`runPattern_eq_evalPattern`)**: for every valid
 `HandshakePattern` `p` under AEAD correctness, `runPattern` completes on both sides with the exact
@@ -1461,23 +983,15 @@ theorem runPattern_eq_evalPattern (hS : S.aeadStatic.Correct) (hE : S.aeadEmpty.
       if p.initPreMessages.contains .s then some inp.sIPub else none,
       if p.initPreMessages.contains .e then some inp.eIPub else none⟩
   have hsync0 : S.PartySync keys p.initAvailability ksI₀ st₀ ksR₀ st₀ := by
-    refine ⟨rfl, rfl, rfl, rfl, rfl, ?_, ?_, ?_, ?_⟩
-    · intro h
-      simp only [HandshakePattern.initAvailability] at h
-      simp only [ksR₀, inp, HandshakeDHInputs.ofScalars, h, ↓reduceIte]
-    · intro h
-      simp only [HandshakePattern.initAvailability] at h
-      simp only [ksI₀, inp, HandshakeDHInputs.ofScalars, h, ↓reduceIte]
-    · intro h
-      simp only [HandshakePattern.initAvailability] at h
-      simp only [ksR₀, inp, HandshakeDHInputs.ofScalars, h, ↓reduceIte]
-    · intro h
-      simp only [HandshakePattern.initAvailability] at h
-      simp only [ksI₀, inp, HandshakeDHInputs.ofScalars, h, ↓reduceIte]
+    refine ⟨rfl, rfl, rfl, rfl, rfl, ?_, ?_, ?_, ?_⟩ <;>
+      · intro h
+        simp only [HandshakePattern.initAvailability] at h
+        simp only [ksI₀, ksR₀, inp, HandshakeDHInputs.ofScalars, h, ↓reduceIte]
   obtain ⟨ksIf, ksRf, hrun, _⟩ :=
     S.runMessages_eq_evalMessages hS hE p.isPSK keys p.messages p.initAvailability avF
       ksI₀ ksR₀ st₀ hsync0 havF 0 S.initChainingKey
   simp only [evalPattern, evalPatternWith, evalPatternBy, runPattern]
+  dsimp only [ksI₀, ksR₀, st₀, inp] at hrun
   rw [hrun]
   exact ⟨_, _, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 

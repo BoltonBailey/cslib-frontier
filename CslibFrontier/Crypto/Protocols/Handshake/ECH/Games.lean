@@ -337,15 +337,11 @@ variable {R Inner SHPre K D Tag : Type} (S : ECHAcceptConfScheme R Inner SHPre K
 `TLS13Core.frameHandshakeMessageBytes_append_inj`). -/
 theorem transcriptBytes_injective_shPre (r : R) (inner : Inner) {s₁ s₂ : SHPre}
     (h : S.transcriptBytes r inner s₁ = S.transcriptBytes r inner s₂) : s₁ = s₂ := by
-  simp only [transcriptBytes] at h
-  have h1 := frameHandshakeMessageBytes_append_inj (S.encodeInner_lt r inner)
+  obtain ⟨_, _, h1⟩ := frameHandshakeMessageBytes_append_inj (S.encodeInner_lt r inner)
     (S.encodeInner_lt r inner) h
-  have h2 : frameHandshakeMessageBytes .serverHello (S.encodeZeroedSH s₁) ++ [] =
-      frameHandshakeMessageBytes .serverHello (S.encodeZeroedSH s₂) ++ [] := by
-    simpa only [List.append_nil] using h1.2.2
-  have h3 := frameHandshakeMessageBytes_append_inj (S.encodeZeroedSH_lt s₁)
-    (S.encodeZeroedSH_lt s₂) h2
-  exact S.encodeZeroedSH_injective h3.2.1
+  obtain ⟨_, h2, _⟩ := frameHandshakeMessageBytes_append_inj (r₁ := []) (r₂ := [])
+    (S.encodeZeroedSH_lt s₁) (S.encodeZeroedSH_lt s₂) (by simpa only [List.append_nil] using h1)
+  exact S.encodeZeroedSH_injective h2
 
 /-- Honest backend `accept_confirmation` generation (RFC 9849 §7.2): computes the 8-byte tag from
 `ClientHelloInner.random` and `transcript_ech_conf` and places it in `ServerHello.random[24..32]`.
@@ -476,10 +472,8 @@ theorem missing_transcript_binding_downgrade_tamper {R Inner SHPre K Tag : Type}
     Experiment.succProbability
       (echUnboundDowngradeExperiment (R := R) extract expandUnbound
         (replayConfTamperMitm inner shPre₀ shPre₁)) = 1 := by
-  have hc0 : (Fintype.card R : ENNReal) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-  have hctop : (Fintype.card R : ENNReal) ≠ ⊤ := ENNReal.natCast_ne_top _
   simp [Experiment.succProbability, echUnboundDowngradeExperiment, replayConfTamperMitm,
-    Game.succProbability, hne.symm, ENNReal.mul_inv_cancel hc0 hctop]
+    Game.succProbability, hne.symm]
 
 /-- Minimal zero-query passive distinguisher for unpadded ECH: chooses two candidate inner
 `ClientHello`s of distinct lengths `(inner₀, inner₁)` and outputs
@@ -509,12 +503,10 @@ theorem missing_padding_sni_distinguisher
   have heval (b : Bool) :
       ProbComp.eval (echSniPrivacyExperiment E ks aead echInfo (fun _ _ => true)
         (unpaddedLengthDistinguisher inner₀ inner₁ outerAAD overhead) b) = PMF.pure b := by
-    simp only [echSniPrivacyExperiment, unpaddedLengthDistinguisher, ProbOracleComp.run_pure,
-      pure_bind, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure, hLen]
-    cases b
-    · simp only [Bool.false_eq_true, ↓reduceIte, Nat.add_right_cancel_iff,
-        decide_eq_false hne, PMF.bind_const]
-    · simp only [↓reduceIte, decide_true, PMF.bind_const]
+    cases b <;>
+      simp only [echSniPrivacyExperiment, unpaddedLengthDistinguisher, ProbOracleComp.run_pure,
+        pure_bind, ↓reduceIte, Bool.false_eq_true, ProbComp.eval_bind, ProbComp.eval_pure, hLen,
+        Nat.add_right_cancel_iff, decide_eq_false hne, decide_true, PMF.bind_const]
   rw [Experiment.advantage, heval false, heval true, Game.advantage_comm, Game.advantage_pure_false]
   simp [Game.succProbability]
 
