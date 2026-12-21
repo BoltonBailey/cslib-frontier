@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkTagScan
 public import CslibFrontier.Computability.WordRAM.Structured
+import CslibFrontier.Computability.WordRAM.Call
 import CslibFrontier.Computability.WordRAM.ExactNotation
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 
@@ -20,6 +21,12 @@ labels per base. The native routine examines their actual memory words. Starting
 at zero, it advances the candidate exactly when it occurs in that row. Repeating
 the test through the palette returns the first free label, including on rows
 with repeated forbidden labels.
+
+## Main results
+
+* `exec` finds the first available word.
+* `visit_exec` interprets this word as the greedy label in an ordered palette.
+* `store_exec` writes the label and advances a base-order sweep.
 -/
 
 public section
@@ -183,5 +190,51 @@ theorem visit_exec {T : Type*} [LinearOrder T] [Fintype T] {m w base palette len
     obtain ⟨a, rfl⟩ := number.surjective q
     exact (mapped a).mpr (conditions.2 a (number.lt_iff_lt.mp h))
   exact ⟨y, run, hm, val.trans (congrArg Fin.val exactLabel.symm)⟩
+
+private abbrev search : Fin 7 → Fin 10 := Fin.castAdd 3
+private abbrev cursor : Fin 10 := 7
+private abbrev labels : Fin 10 := 8
+private abbrev step : Fin 10 := 9
+private abbrev dest : Fin 10 := search baseReg
+private abbrev value : Fin 10 := search result
+
+private def save : Code .exact 10 :=
+  ram_exact[dest ← labels + cursor; *dest ← value; cursor ← cursor + step]
+
+/-- Search the forbidden row at register 0, then reuse that register for the output address.
+Registers 7, 8 and 9 hold the cursor, the output base and one, respectively. -/
+def store (palette len : ℕ) : Code .exact 10 :=
+  .seq ((code palette len).rename search) save
+
+/-- Store the canonical label at this vertex and advance the cursor, preserving the output
+base and increment. The forbidden row may have repeated entries. -/
+theorem store_exec {T : Type*} [LinearOrder T] [Fintype T] {m w base palette len dst : ℕ}
+    (number : T ≃o Fin palette) (init : Fin m → T) (bad : Fin m → (Fin m → T) → Finset T)
+    (hb : ∀ i t, (bad i t).card < Fintype.card T) (v : Fin m) (x : Data 10)
+    (address : x.regs 0 = base) (idx : x.regs 7 = v.val) (out : x.regs 8 = dst)
+    (unit : x.regs 9 = 1) (room : Fits w (base + len)) (size : Fits w palette)
+    (target : Fits w (dst + v.val)) (next : Fits w (v.val + 1)) :
+    let final := labelScan init bad hb m
+    let before := fun u => if u < v then final u else init u
+    (∀ t, t ∈ bad v before ↔ ∃ i < len, x.mem (base + i) = (number t).val) →
+    ∃ y, ExecWithin w (store palette len) x y ((6 * len + 4) * palette + 6) ∧
+      y.regs 7 = v.val + 1 ∧ y.regs 8 = dst ∧ y.regs 9 = 1 ∧
+      y.mem = Function.update x.mem (dst + v.val) (number (final v)).val := by
+  intro final before stored
+  obtain ⟨c, run, ⟨hm, hv⟩, frame⟩ := ExecWithin.rename_post (Fin.castAdd_injective 7 3)
+    (visit_exec number init bad hb v (x.comap search) address room size stored)
+  have cv : c.regs cursor = v.val := (frame cursor (by decide)).trans idx
+  have off : c.regs labels = dst := (frame labels (by decide)).trans out
+  have inc : c.regs step = 1 := (frame step (by decide)).trans unit
+  let tag := (number (final v)).val
+  change c.regs value = tag at hv
+  let y := ((c.set dest (dst + v.val)).write (dst + v.val) tag).set cursor (v.val + 1)
+  have write : ExecWithin w save c y 3 := by
+    apply WP.execWithin
+    wram_exec [save, off, cv, inc, hv, target, next]
+    rfl
+  refine ⟨y, (run.seq write).mono (by omega), rfl, off, inc, ?_⟩
+  change c.mem = x.mem at hm
+  exact congrArg (fun mem => Function.update mem (dst + v.val) tag) hm
 
 end Cslib.Circuits.Frontier.ShrinkPacking.NativeFreeLabel

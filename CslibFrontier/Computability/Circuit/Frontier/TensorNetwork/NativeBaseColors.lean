@@ -58,9 +58,7 @@ structure Space (A : Arrays) (n d w : ℕ) : Prop where
 private example (n d w : ℕ) (room : Fits w (n * d + n + d)) :
     Space ⟨0, n * d, n * d + n⟩ n d w := ⟨by simp, le_rfl, room⟩
 
-private abbrev bank : Fin 7 → Fin 17 := Fin.castAdd 10
-private abbrev freeBase : Fin 17 := bank 0
-private abbrev color : Fin 17 := bank NativeFreeLabel.result
+private abbrev freeBase : Fin 17 := 0
 private abbrev arcs : Fin 17 := 7
 private abbrev labels : Fin 17 := 8
 private abbrev scratch : Fin 17 := 9
@@ -84,11 +82,10 @@ private def gather : ℕ → Code .exact 17
   | 0 => .op (.copy addr addr)
   | k + 1 => .seq (gather k) (gatherOne k)
 
-private def commitColor : Code .exact 17 :=
-  ram_exact[addr ← labels + cursor; *addr ← color; cursor ← cursor + one]
+private abbrev bank : Fin 10 → Fin 17 := ![0, 1, 2, 3, 4, 5, 6, cursor, labels, one]
 
 private def visit (d : ℕ) : Code .exact 17 :=
-  .seq prepare (.seq (gather d) (.seq ((NativeFreeLabel.code (d + 1) d).rename bank) commitColor))
+  .seq prepare (.seq (gather d) ((NativeFreeLabel.store (d + 1) d).rename bank))
 
 /-- The fixed-degree base-order loop, independent of the number of vertices. -/
 def code (d : ℕ) : Code .exact 17 := .loop (.lt cursor count) (visit d)
@@ -105,13 +102,16 @@ private structure Config (A : Arrays) (n d : ℕ) (x : Data 17) : Prop where
   degree : x.regs NativeBaseColors.degree = d
   one : x.regs NativeBaseColors.one = 1
 
-/-- The fixed configuration is disjoint from the subroutine bank and temporary registers. -/
+/-- The row-gathering temporaries are disjoint from the fixed configuration. -/
 private theorem transport_config {A : Arrays} {n d : ℕ} {x y : Data 17} (cfg : Config A n d x)
-    (keep : ∀ i : Fin 17, (∀ j, bank j ≠ i) ∧ i ≠ addr ∧ i ≠ word ∧ i ≠ row →
+    (keep : ∀ i : Fin 17, i ≠ addr → i ≠ word →
       y.regs i = x.regs i) : Config A n d y :=
-  ⟨(keep arcs (by decide)).trans cfg.arcs, (keep labels (by decide)).trans cfg.labels,
-    (keep scratch (by decide)).trans cfg.scratch, (keep count (by decide)).trans cfg.count,
-    (keep degree (by decide)).trans cfg.degree, (keep one (by decide)).trans cfg.one⟩
+  ⟨(keep arcs (by decide) (by decide)).trans cfg.arcs,
+    (keep labels (by decide) (by decide)).trans cfg.labels,
+    (keep scratch (by decide) (by decide)).trans cfg.scratch,
+    (keep count (by decide) (by decide)).trans cfg.count,
+    (keep degree (by decide) (by decide)).trans cfg.degree,
+    (keep one (by decide) (by decide)).trans cfg.one⟩
 
 private theorem nextAddress {A : Arrays} {n d w : ℕ} (space : Space A n d w)
     (v : Fin n) {i : ℕ} (hi : i < d) : A.arcs + v.val * d + i < A.colors := by
@@ -159,7 +159,7 @@ private theorem gather_exec {A : Arrays} {n d w : ℕ} (space : Space A n d w) (
     have atReg (r : Fin 17) (h : r ≠ addr := by decide) (h' : r ≠ word := by decide) :=
       frame r h h'
     have ca : Config A n d a :=
-      transport_config cfg fun r ⟨_, ha, hw, _⟩ => frame r ha hw
+      transport_config cfg frame
     obtain ⟨y, test, keep, mem⟩ := one_exec space v a ca ((atReg cursor).trans idx)
       ((atReg row).trans hrow) (i := k) hk
     have same : prior a.mem A v.val (a.mem (A.arcs + v.val * d + k)) =
@@ -224,34 +224,23 @@ private theorem visit_exec {A : Arrays} {w : ℕ} (space : Space A n (Fintype.ca
     simpa [Fin.exists_iff] using
       (show _ ↔ ∃ i : Fin d, b.mem (A.scratch + i.val) = t.val from
         exists_congr fun i => (Fin.val_inj.symm.trans (by rw [gathered])))
-  obtain ⟨c, rc, ⟨hm, hv⟩, external⟩ := ExecWithin.rename_post (Fin.castAdd_injective 7 10)
-    (NativeFreeLabel.visit_exec (OrderIso.refl (Fin (d + 1))) (fun _ => 0)
-      (colorForbidden G) (colorForbidden_card G) v (b.comap bank) address room
-      (by fits) source)
-  change c.mem = b.mem at hm
-  change c.regs color = (greedyColor G v).val at hv
-  have restored (i : Fin 17) : (∀ j, bank j ≠ i) ∧ i ≠ addr ∧ i ≠ word ∧ i ≠ row →
-      c.regs i = x.regs i := by
-    rintro ⟨off, ha, hw, hr⟩
-    have hf : i ≠ freeBase := (off 0).symm
-    exact (external i off).trans ((keep i ha hw).trans (by wram_simp [a, hf, hr]))
-  have cursorC : c.regs cursor = v.val := (restored cursor (by decide)).trans idx
-  have cfgC : Config A n d c := transport_config cfg restored
-  let dest := A.colors + v.val
-  let y := ((c.set addr dest).write dest (greedyColor G v).val).set cursor (v.val + 1)
-  have save : ExecWithin w commitColor c y 3 := by
-    apply WP.execWithin
-    wram_exec [commitColor, cursorC, cfgC.labels, cfgC.one, hv]
-    rfl
-  refine ⟨y, (prep.seq (rb.seq (rc.seq save))).mono ?_,
-    ⟨cfgC.arcs, cfgC.labels, cfgC.scratch, cfgC.count, cfgC.degree, cfgC.one⟩,
-    ?_, ?_, fun z h hz => ?_⟩
+  have cfgB := transport_config cfgA keep
+  have atVertex : b.regs cursor = v.val := (keep cursor (by decide) (by decide)).trans idx
+  have inj : Function.Injective bank := by decide
+  obtain ⟨y, run, ⟨inc, off, unit, hm⟩, frame⟩ := ExecWithin.rename_post inj
+    (NativeFreeLabel.store_exec (OrderIso.refl (Fin (d + 1))) (fun _ => 0)
+      (colorForbidden G) (colorForbidden_card G) v (b.comap bank) address atVertex
+      cfgB.labels cfgB.one room (by fits) (room.of_le (by omega)) (room.of_le (by omega)) source)
+  change y.mem = Function.update b.mem (A.colors + v.val) (greedyColor G v).val at hm
+  refine ⟨y, (prep.seq (rb.seq run)).mono ?_,
+    ⟨(frame arcs (by decide)).trans cfgB.arcs, off,
+      (frame scratch (by decide)).trans cfgB.scratch,
+      (frame count (by decide)).trans cfgB.count, (frame degree (by decide)).trans cfgB.degree,
+      unit⟩, inc, ?_, fun z h hz => ?_⟩
   · dsimp only [d]
     omega
-  · wram_simp [y]
-  · wram_simp [y, dest]
-  · change Function.update c.mem dest _ z = _
-    rw [Function.update_of_ne h, hm]
+  · rw [hm, Function.update_self]
+  · rw [hm, Function.update_of_ne h]
     exact outside z (by omega)
 
 /-- A complete native base-order sweep constructs the greedy base colors from
