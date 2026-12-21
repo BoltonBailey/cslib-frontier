@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.TwoCases.Basic
+public import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.AffineSiteCone
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Exact
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.LabelCopying
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.SupplierCone
@@ -76,16 +77,8 @@ open scoped Pointwise
 
 /-- Canonical dilation and affine-segment `SiteCone` structure on `EuclideanSpace ℝ (Fin k)`. -/
 @[expose] noncomputable def euclideanSiteCone (k : ℕ) :
-    SubspaceExpr.SiteCone (EuclideanSpace ℝ (Fin k)) where
-  tip := 0
-  dil c x := c • x
-  dil_one x := one_smul ℝ x
-  dil_zero x := zero_smul ℝ x
-  dil_mul c c' x := smul_smul c c' x
-  continuous_dil x := continuous_id.smul continuous_const
-  geo x y t := (1 - t) • x + t • y
-  geo_self x t := by module
-  geo_tip y t := by simp
+    SubspaceExpr.SiteCone (EuclideanSpace ℝ (Fin k)) :=
+  SubspaceExpr.SiteCone.affine _
 
 /-- The Euclidean plane `ℝ²` used for planar spectral placements. -/
 abbrev Plane := EuclideanSpace ℝ (Fin 2)
@@ -111,7 +104,9 @@ theorem exists_spectralEuclidean_of_flatCase {K : Type} [Field K] (k : ℕ)
       S.HasHomogeneousPrice (euclideanSiteCone k) ∧ S.HasConvexPrice (euclideanSiteCone k) :=
   SpectralSpace.exists_homogeneous_convex_of_isPrice (euclideanSiteCone k)
     (isPrice_of_finset fun A => hflat k A Subtype.val)
-    (fun c hc x y => by simp only [euclideanSiteCone, dist_smul₀, Real.norm_of_nonneg hc.le])
+    (fun c hc x y => by
+      simp only [euclideanSiteCone, SubspaceExpr.SiteCone.affine, dist_smul₀,
+        Real.norm_of_nonneg hc.le])
     (fun x y t _ => isPointAt_euclidean x y t)
 
 /-- Under `TwoCases.FlatCase K`, the Euclidean plane admits a `SpectralSpace K Plane` whose
@@ -137,7 +132,7 @@ theorem price_add_le_of_homogeneous_convex
   have hhalf : (fun i => x i + y i) =
       fun i => (euclideanSiteCone k).dil 2 ((euclideanSiteCone k).geo (x i) (y i) (1 / 2)) :=
     funext fun i => by
-      dsimp only [euclideanSiteCone]
+      dsimp only [euclideanSiteCone, SubspaceExpr.SiteCone.affine]
       module
   rw [hhalf, hhom _ t v hv 2 two_pos]
   linarith [hconv x y t v hv (1 / 2) (by norm_num) (by norm_num)]
@@ -170,7 +165,9 @@ theorem delta_add_le_of_homogeneous_convex
     (A B : Finset (EuclideanSpace ℝ (Fin k))) :
     S.delta (A + B) ≤ S.delta A + S.delta B := by
   simpa only [image_id] using S.delta_image_add_le id (euclideanSiteCone k) hhom hconv
-    (fun _ => rfl) (fun x y => by simp only [euclideanSiteCone, id_eq]; module) A B
+    (fun _ => rfl) (fun x y => by
+      simp only [euclideanSiteCone, SubspaceExpr.SiteCone.affine, id_eq]
+      module) A B
 
 /-- On a homogeneous, jointly convex Euclidean spectral space, `S.delta` is
 translation-invariant. -/

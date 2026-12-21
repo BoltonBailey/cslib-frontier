@@ -25,6 +25,8 @@ is an input.
 
 ## Main results
 
+* `Cslib.PartyTensor.SpectralSpace.hasHomogeneousPrice_of_tendsto`: rescaled price limits
+  give homogeneous prices under dilation.
 * `Cslib.PartyTensor.SpectralSpace.exists_homogeneous_of_geodesicConvexPrice`: on a cone whose
   dilations scale distances and commute with interpolation, jointly convex prices yield a
   spectral space on the same sites with homogeneous and jointly convex prices.
@@ -75,6 +77,26 @@ private theorem exists_tendsto_dilated_price (hc : S.HasConvexPrice P)
   exact mul_nonneg (S.delta_nonneg _)
     (Real.log_nonneg ((S.point _).toUpperFunctional.one_le hy))
 
+/-- A price obtained by rescaling along every ray is homogeneous. The chart `e`
+maps the dilated sites into the space where the original prices are evaluated. -/
+theorem hasHomogeneousPrice_of_tendsto {Y : Type*} [PseudoMetricSpace Y] [DecidableEq Y]
+    (R : SpectralSpace K Y) (e : X → Y)
+    (hp : ∀ {I : Type} [Fintype I] [DecidableEq I] (z : I → X) (T : PartyTensor K I)
+      (y : ∀ i, T.Index i), T.entry y ≠ 0 → Tendsto
+        (fun h => R.toPricedSpace.price (e ∘ P.dil h ∘ z) T / h)
+        (𝓝[>] 0) (𝓝 (S.toPricedSpace.price z T))) : S.HasHomogeneousPrice P := by
+  have hpos : ∀ᶠ h : ℝ in 𝓝[>] 0, 0 < h := self_mem_nhdsWithin
+  intro I _ _ z T y hy c hc'
+  have hchange : Tendsto (fun h : ℝ => h * c) (𝓝[>] 0) (𝓝[>] 0) := by
+    refine tendsto_nhdsWithin_iff.mpr ⟨?_, hpos.mono fun _ hh => mul_pos hh hc'⟩
+    simpa using ((continuous_id.mul_const c).tendsto (0 : ℝ)).mono_left nhdsWithin_le_nhds
+  apply tendsto_nhds_unique (hp (fun i => P.dil c (z i)) T y hy)
+  apply (tendsto_const_nhds.mul ((hp z T y hy).comp hchange)).congr'
+  filter_upwards [hpos] with h hh
+  dsimp [Function.comp_def]
+  simp_rw [P.dil_mul]
+  field_simp [hh.ne', hc'.ne']
+
 /-- On a cone whose dilation by `h > 0` scales distances by `h` and commutes with interpolation,
 spectral prices that are jointly convex under interpolation yield a spectral space on the same
 sites whose prices are positively homogeneous under dilation and still jointly convex. The joint
@@ -90,16 +112,7 @@ theorem exists_homogeneous_of_geodesicConvexPrice (hc : S.HasConvexPrice P)
     (fun x y => tendsto_const_nhds.congr' (hpos.mono fun h hh => by
       simp only [hd h hh x y, inv_mul_cancel_left₀ hh.ne']))
   refine ⟨Q, ?_, ?_⟩
-  · intro I _ _ z T y hy c hc'
-    have hchange : Tendsto (fun h : ℝ => h * c) (𝓝[>] 0) (𝓝[>] 0) := by
-      refine tendsto_nhdsWithin_iff.mpr ⟨?_, hpos.mono fun _ hh => mul_pos hh hc'⟩
-      simpa using ((continuous_id.mul_const c).tendsto (0 : ℝ)).mono_left nhdsWithin_le_nhds
-    apply tendsto_nhds_unique (hp (fun i => P.dil c (z i)) T y hy)
-    apply (tendsto_const_nhds.mul ((hp z T y hy).comp hchange)).congr'
-    filter_upwards [hpos] with h hh
-    dsimp [Function.comp_def]
-    simp_rw [P.dil_mul]
-    field_simp [hh.ne', hc'.ne']
+  · exact Q.hasHomogeneousPrice_of_tendsto P S id hp
   · intro I _ _ z w T y hy r hr hr'
     apply le_of_tendsto_of_tendsto (hp (fun i => P.geo (z i) (w i) r) T y hy)
       ((tendsto_const_nhds.mul (hp z T y hy)).add (tendsto_const_nhds.mul (hp w T y hy)))
