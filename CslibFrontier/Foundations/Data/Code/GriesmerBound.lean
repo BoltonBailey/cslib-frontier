@@ -15,15 +15,7 @@ public import Mathlib.Data.Finset.Card
 public import Mathlib.Data.Fintype.Basic
 public import Mathlib.LinearAlgebra.Dimension.Finrank
 import CslibFrontier.Foundations.Data.Nat.CeilDiv.Mul
-import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-import Mathlib.Data.Fintype.Pi
-import Mathlib.LinearAlgebra.Dimension.DivisionRing
-import Mathlib.LinearAlgebra.Dimension.Free
-import Mathlib.LinearAlgebra.FiniteDimensional.Basic
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
-import Mathlib.LinearAlgebra.Pi
-import Mathlib.Tactic.Ring
-import Mathlib.Tactic.Zify
 
 /-!
 # Zero-`Real` linear-code Griesmer bound
@@ -78,39 +70,21 @@ theorem sum_card_filter_ne_zero_sub_smul {ι F : Type*} [Fintype ι] [Field F] [
       Fintype.card F * (univ.filter fun j : {i : ι // c i = 0} => x j.val ≠ 0).card +
         (Fintype.card F - 1) * (univ.filter fun i : ι => c i ≠ 0).card := by
   classical
-  have hnorm (a : F) :
-      (univ.filter fun i : ι => (x - a • c) i ≠ 0).card =
-        ∑ i : ι, if x i - a * c i ≠ 0 then 1 else 0 := by
-    simp only [card_filter, Pi.sub_apply, Pi.smul_apply, smul_eq_mul]
-  simp_rw [hnorm]
+  simp only [Pi.sub_apply, Pi.smul_apply, smul_eq_mul, card_filter]
   rw [sum_comm, ← sum_filter_add_sum_filter_not univ (fun i : ι => c i = 0)]
   congr 1
-  · have hzero :
-        ∑ i ∈ univ.filter (fun i : ι => c i = 0),
-            ∑ a : F, (if x i - a * c i ≠ 0 then 1 else 0) =
-          ∑ i ∈ univ.filter (fun i : ι => c i = 0),
-            Fintype.card F * (if x i ≠ 0 then 1 else 0) := by
-      refine sum_congr rfl fun i hi => ?_
+  · rw [← Finset.sum_subtype (univ.filter fun i : ι => c i = 0) (fun _ => by simp)
+        (fun i => if x i ≠ 0 then 1 else 0), mul_sum]
+    exact sum_congr rfl fun i hi => by
       simp only [(mem_filter.1 hi).2, mul_zero, sub_zero, sum_const, card_univ, smul_eq_mul]
-    rw [hzero, ← mul_sum]
-    congr 1
-    rw [← card_filter]
-    refine (card_bij (fun (j : {i : ι // c i = 0}) _ => j.val)
-      (fun j hj => mem_filter.2 ⟨mem_filter.2 ⟨mem_univ _, j.property⟩, (mem_filter.1 hj).2⟩)
-      (fun _ _ _ _ h => Subtype.ext h) fun i hi => ⟨⟨i, (mem_filter.1 (mem_filter.1 hi).1).2⟩,
-        mem_filter.2 ⟨mem_univ _, (mem_filter.1 hi).2⟩, rfl⟩).symm
-  · have hsupp :
-        ∑ i ∈ univ.filter (fun i : ι => c i ≠ 0),
-            ∑ a : F, (if x i - a * c i ≠ 0 then 1 else 0) =
-          ∑ _i ∈ univ.filter (fun i : ι => c i ≠ 0), (Fintype.card F - 1) := by
-      refine sum_congr rfl fun i hi => ?_
-      have hfilt : (univ.filter fun a : F => x i - a * c i ≠ 0) = univ.erase (x i / c i) := by
-        ext a
+  · rw [← sum_filter, mul_sum]
+    exact sum_congr rfl fun i hi => by
+      have hci : c i ≠ 0 := (mem_filter.1 hi).2
+      rw [← card_filter, show (univ.filter fun a : F => x i - a * c i ≠ 0) =
+          univ.erase (x i / c i) from Finset.ext fun a => by
         simp only [mem_filter, mem_univ, true_and, mem_erase, and_true, ne_eq, sub_eq_zero,
-          eq_div_iff (mem_filter.1 hi).2]
-        exact not_congr eq_comm
-      rw [← card_filter, hfilt, card_erase_of_mem (mem_univ _), card_univ]
-    rw [hsupp, sum_const, smul_eq_mul, mul_comm]
+          eq_div_iff hci, eq_comm],
+        card_erase_of_mem (mem_univ _), card_univ, mul_one]
 
 private theorem sum_ceilDiv_pow_le_card_of_finrank_card_ne_zero {F : Type*} [Field F] [Fintype F]
     [DecidableEq F] :
@@ -123,82 +97,56 @@ private theorem sum_ceilDiv_pow_le_card_of_finrank_card_ne_zero {F : Type*} [Fie
     classical
     rcases Nat.eq_zero_or_pos d with rfl | hd_pos
     · simp
-    have hC_ne : C ≠ ⊥ := fun hbot => by rw [hbot, finrank_bot] at hk; omega
-    obtain ⟨v, hv, hv0⟩ := Submodule.exists_mem_ne_zero_of_ne_bot hC_ne
-    let S : Finset ℕ := (univ.filter fun x : ι → F => x ∈ C ∧ x ≠ 0).image
-      fun x => (univ.filter fun i : ι => x i ≠ 0).card
-    have hS : S.Nonempty := ⟨_, mem_image.2 ⟨v, mem_filter.2 ⟨mem_univ _, hv, hv0⟩, rfl⟩⟩
-    set d₀ := S.min' hS
-    obtain ⟨c, hc_mem, hd₀_eq⟩ := mem_image.1 (min'_mem S hS)
+    obtain ⟨v, hv, hv0⟩ := Submodule.exists_mem_ne_zero_of_ne_bot (p := C) fun hbot =>
+      Nat.zero_ne_add_one k (finrank_bot F (ι → F) ▸ hbot ▸ hk)
+    obtain ⟨c, hc_mem, hd₀_min⟩ := exists_min_image
+      (univ.filter fun x : ι → F => x ∈ C ∧ x ≠ 0) (fun x => #{i : ι | x i ≠ 0})
+      ⟨v, mem_filter.2 ⟨mem_univ _, hv, hv0⟩⟩
     obtain ⟨hc, hc0⟩ := (mem_filter.1 hc_mem).2
-    have hd₀_min : ∀ z ∈ C, z ≠ 0 → d₀ ≤ (univ.filter fun i : ι => z i ≠ 0).card :=
-      fun z hz hz0 => min'_le S _ (mem_image.2 ⟨z, mem_filter.2 ⟨mem_univ _, hz, hz0⟩, rfl⟩)
-    have hd_le_d₀ : d ≤ d₀ := by
-      change d ≤ S.min' hS
-      rw [← hd₀_eq]
-      exact hd c hc hc0
-    have hd₀_pos : 0 < d₀ := lt_of_lt_of_le hd_pos hd_le_d₀
+    set d₀ := #{i : ι | c i ≠ 0}
+    have hd_le_d₀ : d ≤ d₀ := hd c hc hc0
     have hq_pos : 0 < Fintype.card F := Fintype.card_pos
-    have hq_gt : 1 < Fintype.card F := Fintype.one_lt_card
     let resMap : C →ₗ[F] ({i : ι // c i = 0} → F) :=
       (LinearMap.funLeft F F (Subtype.val : {i : ι // c i = 0} → ι)).comp C.subtype
-    let cSub : C := ⟨c, hc⟩
-    have hcSub0 : cSub ≠ 0 := fun h => hc0 (congrArg Subtype.val h)
-    have hcoset_lb : ∀ (xSub : C), (∀ a : F, xSub.val - a • c ≠ 0) →
+    have hcoset_lb (xSub : C) (hne : ∀ a : F, xSub.val - a • c ≠ 0) :
         Fintype.card F * d₀ ≤
-          Fintype.card F * (univ.filter fun j : {i : ι // c i = 0} => resMap xSub j ≠ 0).card +
+          Fintype.card F * #{j : {i : ι // c i = 0} | resMap xSub j ≠ 0} +
             (Fintype.card F - 1) * d₀ := by
-      intro xSub hne
-      have hsum : ∑ a : F, (univ.filter fun i : ι => (xSub.val - a • c) i ≠ 0).card =
-          Fintype.card F * (univ.filter fun j : {i : ι // c i = 0} => resMap xSub j ≠ 0).card +
-            (Fintype.card F - 1) * d₀ := by
-        have h := sum_card_filter_ne_zero_sub_smul xSub.val c
-        rw [hd₀_eq] at h
-        exact h
-      rw [← hsum]
-      calc Fintype.card F * d₀ = ∑ _a : F, d₀ := by rw [sum_const, card_univ, smul_eq_mul]
-        _ ≤ ∑ a : F, (univ.filter fun i : ι => (xSub.val - a • c) i ≠ 0).card :=
-          sum_le_sum fun a _ =>
-            hd₀_min (xSub.val - a • c) (C.sub_mem xSub.property (C.smul_mem a hc)) (hne a)
-    have hker : LinearMap.ker resMap = F ∙ cSub := by
-      refine le_antisymm (fun xSub hxker => ?_) ?_
-      · by_contra hx_not
+      change Fintype.card F * d₀ ≤
+        Fintype.card F * #{j : {i : ι // c i = 0} | xSub.val j.val ≠ 0} + _
+      rw [← sum_card_filter_ne_zero_sub_smul xSub.val c, ← card_univ, ← smul_eq_mul, ← sum_const]
+      exact sum_le_sum fun a _ =>
+        hd₀_min _ (mem_filter.2 ⟨mem_univ _, C.sub_mem xSub.property (C.smul_mem a hc), hne a⟩)
+    have hker : LinearMap.ker resMap = F ∙ (⟨c, hc⟩ : C) := le_antisymm
+      (fun xSub hxker => by_contra fun hx_not => by
         have hsum_ge := hcoset_lb xSub fun a h0 => hx_not <|
           Submodule.mem_span_singleton.2 ⟨a, Subtype.ext (sub_eq_zero.1 h0).symm⟩
-        have hres0 : resMap xSub = 0 := hxker
-        rw [hres0] at hsum_ge
+        rw [show resMap xSub = 0 from hxker] at hsum_ge
         simp only [Pi.zero_apply, ne_eq, not_true_eq_false, filter_false, card_empty, mul_zero,
           zero_add] at hsum_ge
-        have hw : (Fintype.card F - 1) * d₀ < Fintype.card F * d₀ :=
-          Nat.mul_lt_mul_of_pos_right (by omega) hd₀_pos
-        omega
-      · exact (Submodule.span_singleton_le_iff_mem _ _).2 (funext fun i => i.property)
+        have hq_gt : 1 < Fintype.card F := Fintype.one_lt_card
+        exact not_lt_of_ge hsum_ge (Nat.mul_lt_mul_of_pos_right (by omega) (by omega)))
+      ((Submodule.span_singleton_le_iff_mem _ _).2 (funext fun i => i.property))
     have hfinrank_res : Module.finrank F (LinearMap.range resMap) = k := by
       have hrn := LinearMap.finrank_range_add_finrank_ker resMap
-      rw [hker, finrank_span_singleton hcSub0, hk] at hrn
+      rw [hker, finrank_span_singleton (show (⟨c, hc⟩ : C) ≠ 0 from
+        fun h => hc0 (congrArg Subtype.val h)), hk] at hrn
       omega
     have hmin_res : ∀ y ∈ LinearMap.range resMap, y ≠ 0 →
-        d ⌈/⌉ Fintype.card F ≤ (univ.filter fun j : {i : ι // c i = 0} => y j ≠ 0).card := by
-      rintro y ⟨xSub, rfl⟩ hy0
+        d ⌈/⌉ Fintype.card F ≤ #{j : {i : ι // c i = 0} | y j ≠ 0} := by
+      rintro _ ⟨xSub, rfl⟩ hy0
       have hsum_ge := hcoset_lb xSub fun a h0 => hy0 <| funext fun i => by
-        have hi := congrFun h0 i.val
-        simp only [Pi.sub_apply, Pi.smul_apply, smul_eq_mul, i.property, mul_zero, sub_zero,
-          Pi.zero_apply] at hi
-        exact hi
-      refine (ceilDiv_le_iff_le_mul hq_pos).2 ?_
-      have hsub_eq : Fintype.card F * d₀ = (Fintype.card F - 1) * d₀ + d₀ := by
-        zify [Nat.le_of_lt hq_gt]
-        ring
-      omega
+        simpa only [resMap, LinearMap.comp_apply, LinearMap.funLeft_apply, Submodule.coe_subtype,
+          Pi.sub_apply, Pi.smul_apply, smul_eq_mul, i.property, mul_zero, sub_zero,
+          Pi.zero_apply] using congrFun h0 i.val
+      have : Fintype.card F * d₀ = (Fintype.card F - 1) * d₀ + d₀ := by
+        rw [← Nat.add_one_mul, Nat.sub_add_cancel hq_pos]
+      exact (ceilDiv_le_iff_le_mul hq_pos).2 (by omega)
     have hih := sum_ceilDiv_pow_le_card_of_finrank_card_ne_zero k
       (LinearMap.range resMap) hfinrank_res hmin_res
-    have htower :
-        ∑ i ∈ range k, d ⌈/⌉ Fintype.card F ^ (i + 1) =
-          ∑ i ∈ range k, (d ⌈/⌉ Fintype.card F) ⌈/⌉ Fintype.card F ^ i :=
-      sum_congr rfl fun i _ => by rw [Nat.ceilDiv_ceilDiv hq_pos (pow_pos hq_pos i), pow_succ']
     have hcard_zero := card_zero_subtype_add_card_ne_zero c
-    rw [hd₀_eq] at hcard_zero
-    rw [sum_range_succ', pow_zero, ceilDiv_one, htower]
+    rw [sum_range_succ', pow_zero, ceilDiv_one,
+      sum_congr rfl fun i _ => by rw [pow_succ', ← Nat.ceilDiv_ceilDiv hq_pos (pow_pos hq_pos i)]]
     omega
 
 /-- **The Griesmer bound** (Griesmer 1960; Solomon and Stiffler 1965; [MacWilliamsSloane1977]),

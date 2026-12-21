@@ -57,9 +57,9 @@ noncomputable def degZ₂ {R : Type*} [CommSemiring R] (f : R[X][X]) : ℕ :=
 theorem degZ₂_mul {R : Type*} [CommRing R] [IsDomain R] {f g : R[X][X]}
     (hf : f ≠ 0) (hg : g ≠ 0) :
     degZ₂ (f * g) = degZ₂ f + degZ₂ g := by
-  rw [degZ₂, map_mul, natDegree_mul ((map_ne_zero_iff _ Bivariate.swap.injective).2 hf)
-    ((map_ne_zero_iff _ Bivariate.swap.injective).2 hg)]
-  rfl
+  simpa only [degZ₂, map_mul] using
+    natDegree_mul ((map_ne_zero_iff _ Bivariate.swap.injective).2 hf)
+      ((map_ne_zero_iff _ Bivariate.swap.injective).2 hg)
 
 theorem degZ₂_le_iff {R : Type*} [CommSemiring R] {f : R[X][X]} {B : ℕ} :
     degZ₂ f ≤ B ↔ ∀ a, (f.coeff a).natDegree ≤ B :=
@@ -77,9 +77,8 @@ theorem degZ₂_X {R : Type*} [CommSemiring R] :
 theorem degZ₂_hasseDeriv_le {R : Type*} [CommSemiring R] (j : ℕ) (f : R[X][X]) :
     degZ₂ (hasseDeriv j f) ≤ degZ₂ f :=
   degZ₂_le_iff.2 fun a => by
-    rw [hasseDeriv_coeff,
-      show (((a + j).choose j : ℕ) : R[X]) = C (((a + j).choose j : ℕ) : R) by simp]
-    exact natDegree_C_mul_le _ _ |>.trans (degZ₂_le_iff.1 le_rfl (a + j))
+    rw [hasseDeriv_coeff, ← map_natCast C]
+    exact (natDegree_C_mul_le _ _).trans (degZ₂_le_iff.1 le_rfl (a + j))
 
 theorem degZ₂_derivative_le {R : Type*} [CommSemiring R] (f : R[X][X]) :
     degZ₂ f.derivative ≤ degZ₂ f :=
@@ -89,14 +88,12 @@ theorem natDegree_eval_C_le_degZ₂ {R : Type*} [CommSemiring R] (f : R[X][X]) (
     (f.eval (C x)).natDegree ≤ degZ₂ f := by
   rw [eval_eq_sum_range]
   refine (natDegree_sum_le _ _).trans (Finset.sup_le fun a _ => natDegree_mul_le.trans ?_)
-  rw [← C_pow, natDegree_C, add_zero]
-  exact degZ₂_le_iff.1 le_rfl a
+  simpa only [← C_pow, natDegree_C, add_zero] using degZ₂_le_iff.1 le_rfl a
 
 theorem degZ₂_taylor_C_le {R : Type*} [CommRing R] (f : R[X][X]) (x : R) :
     degZ₂ (taylor (C x) f) ≤ degZ₂ f :=
-  degZ₂_le_iff.2 fun a => by
-    rw [taylor_coeff]
-    exact (natDegree_eval_C_le_degZ₂ _ x).trans (degZ₂_hasseDeriv_le a f)
+  degZ₂_le_iff.2 fun a =>
+    (taylor_coeff (C x) f a).symm ▸ (natDegree_eval_C_le_degZ₂ _ x).trans (degZ₂_hasseDeriv_le a f)
 
 /-- `Z`-degree of `Q ∈ R[Z][X][Y]`. -/
 noncomputable def degZ {R : Type*} [CommSemiring R] (Q : R[X][X][X]) : ℕ :=
@@ -104,27 +101,26 @@ noncomputable def degZ {R : Type*} [CommSemiring R] (Q : R[X][X][X]) : ℕ :=
 
 theorem degZ_le_iff {R : Type*} [CommSemiring R] {Q : R[X][X][X]} {B : ℕ} :
     degZ Q ≤ B ↔ ∀ a b, ((Q.coeff b).coeff a).natDegree ≤ B := by
-  rw [degZ, natDegree_le_iff_coeff_eq_zero]
-  refine ⟨fun h a b => natDegree_le_iff_coeff_eq_zero.2 fun t ht => by
-    simpa [coeff_coeff_coeff_toOuterZ] using
-      congrArg (fun p : R[X][X] => (p.coeff b).coeff a) (h t ht),
+  simp only [degZ, natDegree_le_iff_coeff_eq_zero]
+  refine ⟨fun h a b t ht => by
+      simpa [coeff_coeff_coeff_toOuterZ] using
+        congrArg (fun p : R[X][X] => (p.coeff b).coeff a) (h t ht),
     fun h t ht => by
-      ext b a; rw [coeff_coeff_coeff_toOuterZ, coeff_zero, coeff_zero]
-      exact coeff_eq_zero_of_natDegree_lt ((h a b).trans_lt ht)⟩
+      ext b a
+      simpa [coeff_coeff_coeff_toOuterZ] using h a b t ht⟩
 
 private theorem degZ_mul {R : Type*} [CommRing R] [IsDomain R] {A B : R[X][X][X]}
     (hA : A ≠ 0) (hB : B ≠ 0) :
     degZ (A * B) = degZ A + degZ B := by
-  rw [degZ, map_mul, natDegree_mul ((map_ne_zero_iff _ (toOuterZ R).injective).2 hA)
-    ((map_ne_zero_iff _ (toOuterZ R).injective).2 hB)]
-  rfl
+  simpa only [degZ, map_mul] using natDegree_mul ((map_ne_zero_iff _ (toOuterZ R).injective).2 hA)
+    ((map_ne_zero_iff _ (toOuterZ R).injective).2 hB)
 
 theorem degZ_le_of_dvd {R : Type*} [CommRing R] [IsDomain R] {A B : R[X][X][X]}
     (hB : B ≠ 0) (hdvd : A ∣ B) :
-    degZ A ≤ degZ B := by
-  rcases hdvd with ⟨C, rfl⟩
-  rw [degZ_mul (left_ne_zero_of_mul hB) (right_ne_zero_of_mul hB)]
-  exact Nat.le_add_right _ _
+    degZ A ≤ degZ B :=
+  let ⟨_, h⟩ := hdvd
+  (h ▸ degZ_mul (left_ne_zero_of_mul (h ▸ hB)) (right_ne_zero_of_mul (h ▸ hB))) ▸
+    Nat.le_add_right _ _
 
 theorem degZ₂_coeff_le_degZ {R : Type*} [CommSemiring R] (Q : R[X][X][X]) (b : ℕ) :
     degZ₂ (Q.coeff b) ≤ degZ Q :=
@@ -202,21 +198,20 @@ private theorem DegBound.prod_le {R : Type*} [CommRing R] (db : DegBound R) {α 
     exact (db.mul_le _ _).trans
       (Nat.add_le_add (h a (mem_insert_self a s)) (ih fun i hi => h i (mem_insert_of_mem hi)))
 
-private theorem DegBound.natCast_eq_zero {R : Type*} [CommRing R] (db : DegBound R) (n : ℕ) :
-    db.deg n = 0 := by
-  induction n with
-  | zero => simpa using db.zero
-  | succ n ih =>
+private theorem DegBound.natCast_eq_zero {R : Type*} [CommRing R] (db : DegBound R) :
+    ∀ n : ℕ, db.deg n = 0
+  | 0 => by simpa using db.zero
+  | n + 1 => by
     rw [Nat.cast_succ]
-    exact Nat.eq_zero_of_le_zero ((db.add_le n 1).trans (by simp [ih, db.one]))
+    exact Nat.eq_zero_of_le_zero ((db.add_le n 1).trans (by simp [db.natCast_eq_zero n, db.one]))
 
 private theorem DegBound.derivative_coeff_le {R : Type*} [CommRing R] (db : DegBound R)
     {f : R[X]} {B : ℕ} (hf : ∀ b, db.deg (f.coeff b) ≤ B) (b : ℕ) :
     db.deg (f.derivative.coeff b) ≤ B := by
   rw [coeff_derivative]
-  refine (db.mul_le _ _).trans ?_
-  rw [← Nat.cast_succ, db.natCast_eq_zero (b + 1), add_zero]
-  exact hf (b + 1)
+  exact (db.mul_le _ _).trans <| by
+    rw [← Nat.cast_succ, db.natCast_eq_zero (b + 1), add_zero]
+    exact hf (b + 1)
 
 theorem DegBound.resultant_le {R : Type*} [CommRing R] (db : DegBound R)
     {f g : R[X]} (m n : ℕ) {Bf Bg : ℕ}
@@ -224,31 +219,28 @@ theorem DegBound.resultant_le {R : Type*} [CommRing R] (db : DegBound R)
     db.deg (Polynomial.resultant f g m n) ≤ m * Bg + n * Bf := by
   rw [Polynomial.resultant, Matrix.det_apply]
   refine db.sum_le _ _ fun σ _ => ?_
-  have hz : ∀ (s : ℤˣ) (x : R), db.deg (s • x) = db.deg x := fun s x => by
-    rcases Int.units_eq_one_or s with rfl | rfl <;> simp [Units.smul_def, db.neg]
-  rw [hz]
+  rw [show ∀ (s : ℤˣ) (x : R), db.deg (s • x) = db.deg x from fun s x => by
+    rcases Int.units_eq_one_or s with rfl | rfl <;> simp [Units.smul_def, db.neg]]
   let bnd : Fin (m + n) → ℕ := Fin.addCases (fun _ => Bg) (fun _ => Bf)
   refine (db.prod_le Finset.univ _ bnd fun j _ => ?_).trans_eq (by simp [bnd, Fin.sum_univ_add])
-  induction j using Fin.addCases with
-  | left j =>
-    simp only [bnd, Polynomial.sylvester, Matrix.of_apply, Fin.addCases_left]
-    split_ifs <;> [exact hg _; exact db.zero ▸ Nat.zero_le _]
-  | right j =>
-    simp only [bnd, Polynomial.sylvester, Matrix.of_apply, Fin.addCases_right]
-    split_ifs <;> [exact hf _; exact db.zero ▸ Nat.zero_le _]
+  induction j using Fin.addCases <;>
+    simp only [bnd, Polynomial.sylvester, Matrix.of_apply, Fin.addCases_left,
+      Fin.addCases_right] <;>
+    split_ifs <;> first | exact hg _ | exact hf _ | exact db.zero ▸ Nat.zero_le _
 
 theorem DegBound.leadingCoeff_mul_resultant_derivative_le {R : Type*} [CommRing R]
     (db : DegBound R) {f : R[X]} (hf_deg : 1 ≤ f.natDegree) {B : ℕ}
     (hf : ∀ b, db.deg (f.coeff b) ≤ B) :
     db.deg (f.leadingCoeff *
         Polynomial.resultant f f.derivative f.natDegree f.derivative.natDegree) ≤
-      2 * f.natDegree * B := by
-  have hf'_deg := Polynomial.natDegree_derivative_le f
-  refine (db.mul_le _ _).trans <| (Nat.add_le_add (hf f.natDegree)
-    (db.resultant_le f.natDegree f.derivative.natDegree hf (db.derivative_coeff_le hf))).trans ?_
-  rw [← add_mul, show B + (f.natDegree + f.derivative.natDegree) * B =
-    (1 + (f.natDegree + f.derivative.natDegree)) * B by ring]
-  exact Nat.mul_le_mul_right B (by omega)
+      2 * f.natDegree * B :=
+  (db.mul_le _ _).trans <| (Nat.add_le_add (hf f.natDegree)
+    (db.resultant_le f.natDegree f.derivative.natDegree hf (db.derivative_coeff_le hf))).trans <|
+      (show B + (f.natDegree * B + f.derivative.natDegree * B) =
+        (1 + f.natDegree + f.derivative.natDegree) * B by ring).trans_le <|
+          Nat.mul_le_mul_right B <| by
+            have := Polynomial.natDegree_derivative_le f
+            omega
 
 theorem resultant_ne_zero_of_isCoprime_map {R K : Type*} [CommRing R]
     [Field K] (φ : R →+* K) (hφ : Function.Injective φ) {f g : R[X]}
@@ -291,10 +283,11 @@ theorem exists_mem_eval_map_eq_zero {R S : Type*} [CommRing R] [CommRing S] [IsD
 
 theorem ceil_div_le_card_of_sum_le {ι : Type*} {W : ι → ℕ} {M B_W : ℕ} (hM : 0 < M)
     (hW_le : ∀ i, W i ≤ M) {A : Finset ι} (hsum : B_W ≤ ∑ i ∈ A, W i) :
-    (B_W + M - 1) / M ≤ #A := by
-  have h1 : B_W ≤ #A * M := hsum.trans ((Finset.sum_le_sum fun i _ => hW_le i).trans (by simp))
-  exact Nat.le_of_lt_succ (show (B_W + M - 1) / M < #A + 1 from
-    (Nat.div_lt_iff_lt_mul hM).2 (by rw [add_mul, one_mul]; omega))
+    (B_W + M - 1) / M ≤ #A :=
+  Nat.le_of_lt_succ <| (Nat.div_lt_iff_lt_mul hM).2 <| by
+    have : B_W ≤ #A * M := hsum.trans ((Finset.sum_le_sum fun i _ => hW_le i).trans (by simp))
+    rw [Nat.succ_mul]
+    omega
 
 end CurveEval
 

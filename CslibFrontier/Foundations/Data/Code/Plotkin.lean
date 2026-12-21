@@ -9,9 +9,6 @@ module
 
 public import CslibFrontier.Foundations.Data.Code.Basic
 import Mathlib.Algebra.Order.Chebyshev
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Zify
 
 /-!
 # The Plotkin bound
@@ -72,24 +69,21 @@ omit [Fintype ι] in
 letter there. -/
 theorem sum_sum_ite_eq_sum_sq (C : Finset (ι → α)) (i : ι) :
     ∑ x ∈ C, ∑ y ∈ C, (if x i = y i then 1 else 0) = ∑ b : α, #{x ∈ C | x i = b} ^ 2 := by
-  have h : ∀ x ∈ C, ∑ y ∈ C, (if x i = y i then 1 else 0) = #{y ∈ C | y i = x i} := by
-    intro x _
-    rw [card_filter]
-    exact sum_congr rfl fun y _ => by simp only [eq_comm]
-  rw [sum_congr rfl h, ← sum_fiberwise C (fun x => x i)]
+  rw [sum_congr rfl fun x _ => (card_filter (fun y => x i = y i) C).symm,
+    ← sum_fiberwise C (fun x => x i)]
   refine sum_congr rfl fun b _ => ?_
   rw [sq, ← smul_eq_mul, ← sum_const]
-  exact sum_congr rfl fun x hx => by rw [(mem_filter.1 hx).2]
+  exact sum_congr rfl fun x hx =>
+    congrArg card (filter_congr fun _ _ => by rw [(mem_filter.1 hx).2, eq_comm])
 
 omit [Fintype ι] in
 /-- **The column bound.** At every coordinate, at least a `1 / q` fraction of the ordered pairs
 of words of `C` agree, where `q = |α|`. -/
 theorem sq_card_le_card_mul_sum_sum_ite (C : Finset (ι → α)) (i : ι) :
     #C ^ 2 ≤ Fintype.card α * ∑ x ∈ C, ∑ y ∈ C, (if x i = y i then 1 else 0) := by
-  rw [sum_sum_ite_eq_sum_sq]
-  have hC : #C = ∑ b : α, #{x ∈ C | x i = b} :=
-    card_eq_sum_card_fiberwise fun x _ => mem_coe.2 (mem_univ (x i))
-  rw [hC, ← card_univ]
+  rw [sum_sum_ite_eq_sum_sq,
+    card_eq_sum_card_fiberwise (f := fun x : ι → α => x i) fun x _ => mem_coe.2 (mem_univ _),
+    ← card_univ]
   exact sq_sum_le_card_mul_sum_sq
 
 omit [Fintype α] in
@@ -98,11 +92,10 @@ where they agree is `|T|`. -/
 theorem hammingDist_add_sum_ite_eq_card {x y : ι → α} {T : Finset ι}
     (h : ∀ i ∉ T, x i = y i) :
     hammingDist x y + ∑ i ∈ T, (if x i = y i then 1 else 0) = #T := by
-  have hsub : ({i | x i ≠ y i} : Finset ι) = {i ∈ T | x i ≠ y i} := by
-    ext i
-    simp only [mem_filter, mem_univ, true_and]
-    exact ⟨fun hi => ⟨by_contra fun hT => hi (h i hT), hi⟩, fun hi => hi.2⟩
-  rw [hammingDist, hsub, ← card_filter, add_comm]
+  rw [hammingDist, show ({i | x i ≠ y i} : Finset ι) = {i ∈ T | x i ≠ y i} from
+      ext fun i => ⟨fun hi => mem_filter.2 ⟨by_contra fun hT => (mem_filter.1 hi).2 (h i hT),
+        (mem_filter.1 hi).2⟩, fun hi => mem_filter.2 ⟨mem_univ _, (mem_filter.1 hi).2⟩⟩,
+    ← card_filter, add_comm]
   exact card_filter_add_card_filter_not (s := T) (fun i => x i = y i)
 
 omit [Fintype α] in
@@ -113,9 +106,9 @@ theorem sum_sum_hammingDist_add_sum_sum_sum_ite {C : Finset (ι → α)} {T : Fi
     ∑ x ∈ C, ∑ y ∈ C, hammingDist x y +
         ∑ x ∈ C, ∑ y ∈ C, ∑ i ∈ T, (if x i = y i then 1 else 0) = #T * #C ^ 2 := by
   simp only [← sum_add_distrib]
-  rw [sum_congr rfl fun x hx => sum_congr rfl fun y hy =>
-    hammingDist_add_sum_ite_eq_card (hT x hx y hy)]
-  rw [sum_const, sum_const, smul_eq_mul, smul_eq_mul, sq]
+  rw [sum_congr rfl fun x hx =>
+      sum_congr rfl fun y hy => hammingDist_add_sum_ite_eq_card (hT x hx y hy),
+    sum_const, sum_const, smul_eq_mul, smul_eq_mul, sq]
   ring
 
 /-- **The total distance** of a code whose words agree outside `T`:
@@ -124,21 +117,14 @@ theorem sum_sum_hammingDist_add_sum_sum_sum_ite {C : Finset (ι → α)} {T : Fi
 theorem card_mul_sum_sum_hammingDist_add_le {C : Finset (ι → α)} {T : Finset ι}
     (hT : ∀ x ∈ C, ∀ y ∈ C, ∀ i ∉ T, x i = y i) :
     Fintype.card α * ∑ x ∈ C, ∑ y ∈ C, hammingDist x y + #T * #C ^ 2 ≤
-      Fintype.card α * (#T * #C ^ 2) := by
-  set q := Fintype.card α
-  set D := ∑ x ∈ C, ∑ y ∈ C, hammingDist x y
-  set P := ∑ x ∈ C, ∑ y ∈ C, ∑ i ∈ T, (if x i = y i then 1 else 0)
-  have hDP : D + P = #T * #C ^ 2 := sum_sum_hammingDist_add_sum_sum_sum_ite hT
-  have hP : #T * #C ^ 2 ≤ q * P := by
-    have hswap : P = ∑ i ∈ T, ∑ x ∈ C, ∑ y ∈ C, (if x i = y i then 1 else 0) :=
-      calc P = ∑ x ∈ C, ∑ i ∈ T, ∑ y ∈ C, (if x i = y i then 1 else 0) :=
-            sum_congr rfl fun x _ => sum_comm
-        _ = _ := sum_comm
-    have hconst : #T * #C ^ 2 = ∑ _i ∈ T, #C ^ 2 := by rw [sum_const, smul_eq_mul]
-    rw [hswap, mul_sum, hconst]
-    exact sum_le_sum fun i _ => sq_card_le_card_mul_sum_sum_ite C i
-  calc q * D + #T * #C ^ 2 ≤ q * D + q * P := Nat.add_le_add_left hP _
-    _ = q * (#T * #C ^ 2) := by rw [← mul_add, hDP]
+      Fintype.card α * (#T * #C ^ 2) :=
+  (Nat.add_le_add_left (show #T * #C ^ 2 ≤
+      Fintype.card α * ∑ x ∈ C, ∑ y ∈ C, ∑ i ∈ T, (if x i = y i then 1 else 0) by
+    rw [show ∑ x ∈ C, ∑ y ∈ C, ∑ i ∈ T, (if x i = y i then 1 else 0) =
+        ∑ i ∈ T, ∑ x ∈ C, ∑ y ∈ C, (if x i = y i then 1 else 0) by
+      rw [sum_congr rfl fun _ _ => sum_comm, sum_comm], mul_sum, ← smul_eq_mul, ← sum_const]
+    exact sum_le_sum fun i _ => sq_card_le_card_mul_sum_sum_ite C i) _).trans_eq <| by
+      rw [← mul_add, sum_sum_hammingDist_add_sum_sum_sum_ite hT]
 
 omit [Fintype α] in
 /-- The distances between distinct words of a code of minimum distance at least `d`, summed over
@@ -146,16 +132,11 @@ the ordered pairs of codewords, add up to at least `|C| (|C| - 1) d`. -/
 theorem card_mul_card_sub_one_mul_le_sum_sum_hammingDist {C : Finset (ι → α)}
     {d : ℕ} (hd : (d : ℕ∞) ≤ minDist (C : Set (ι → α))) :
     #C * (#C - 1) * d ≤ ∑ x ∈ C, ∑ y ∈ C, hammingDist x y := by
-  calc #C * (#C - 1) * d = ∑ x ∈ C, (#C - 1) * d := by
-        rw [sum_const, smul_eq_mul, mul_assoc]
-    _ ≤ ∑ x ∈ C, ∑ y ∈ C, hammingDist x y := by
-        refine sum_le_sum fun x hx => ?_
-        calc (#C - 1) * d = ∑ y ∈ C.erase x, d := by
-              rw [sum_const, card_erase_of_mem hx, smul_eq_mul]
-          _ ≤ ∑ y ∈ C.erase x, hammingDist x y := sum_le_sum fun y hy =>
-              Nat.cast_le.1 (le_minDist_iff.1 hd x hx y (mem_of_mem_erase hy)
-                (ne_of_mem_erase hy).symm)
-          _ ≤ ∑ y ∈ C, hammingDist x y := sum_le_sum_of_subset (erase_subset x C)
+  rw [mul_assoc, ← smul_eq_mul, ← sum_const]
+  refine sum_le_sum fun x hx => ?_
+  rw [← card_erase_of_mem hx, ← smul_eq_mul, ← sum_const]
+  exact (sum_le_sum fun y hy => Nat.cast_le.1 (le_minDist_iff.1 hd x hx y (mem_of_mem_erase hy)
+    (ne_of_mem_erase hy).symm)).trans (sum_le_sum_of_subset (erase_subset x C))
 
 /-- **The Plotkin bound for codes that agree outside `T`.** If the words of a code `C` of minimum
 distance at least `d` over `q` letters agree outside a set `T` of coordinates, then
@@ -176,11 +157,7 @@ theorem card_mul_sub_le_of_le_minDist_of_forall_notMem_eq {C : Finset (ι → α
   rcases le_or_gt (q * d) ((q - 1) * #T) with hle | hlt
   · simp [Nat.sub_eq_zero_of_le hle]
   zify [show 1 ≤ #C from hM, show 1 ≤ q from hq, hlt.le] at h1 ⊢
-  -- divide `h1` by `|C|`
-  have h2 : (#C : ℤ) * (#C * (q * d) + #T * #C - q * #T * #C - q * d) ≤ 0 := by linarith
-  have hMz : (0 : ℤ) < #C := by exact_mod_cast hM
-  have h3 : (#C : ℤ) * (q * d) + #T * #C - q * #T * #C - q * d ≤ 0 := by nlinarith
-  linarith
+  nlinarith [show (0 : ℤ) < #C by exact_mod_cast hM]
 
 /-- **The Plotkin bound for shortened codes.** For a code `C` of length `n` and minimum distance
 at least `d` over `q` letters, and any `m ≤ n`, `|C| (q d - (q - 1) m) ≤ q ^ (n - m) q d`:
@@ -193,21 +170,19 @@ theorem card_mul_sub_le_pow_mul_of_le_minDist {C : Finset (ι → α)} {d : ℕ}
       Fintype.card α ^ (Fintype.card ι - m) * (Fintype.card α * d) := by
   classical
   obtain ⟨T, -, hTm⟩ := exists_subset_card_eq (s := (univ : Finset ι)) (n := m)
-    (by rw [card_univ]; exact hm)
+    ((card_univ (α := ι)).symm ▸ hm)
   set k := Fintype.card α * d - (Fintype.card α - 1) * m
-  -- group the codewords by their letters outside `T`
-  have hfiber (v : (Tᶜ : Finset ι) → α) : #{x ∈ C | Tᶜ.restrict x = v} * k ≤
-      Fintype.card α * d := by
-    simpa only [hTm] using card_mul_sub_le_of_le_minDist_of_forall_notMem_eq
-      (C := {x ∈ C | Tᶜ.restrict x = v}) (hd.trans (minDist_anti fun x hx => (mem_filter.1 hx).1))
-      (T := T) fun x hx y hy i hi =>
-        (congrFun (mem_filter.1 hx).2 ⟨i, mem_compl.2 hi⟩).trans
-          (congrFun (mem_filter.1 hy).2 ⟨i, mem_compl.2 hi⟩).symm
   calc #C * k = ∑ v : (Tᶜ : Finset ι) → α, #{x ∈ C | Tᶜ.restrict x = v} * k := by
         rw [← sum_mul, ← card_eq_sum_card_fiberwise fun x _ => mem_coe.2 (mem_univ _)]
-    _ ≤ ∑ _v : (Tᶜ : Finset ι) → α, Fintype.card α * d := sum_le_sum fun v _ => hfiber v
-    _ = _ := by rw [sum_const, card_univ, Fintype.card_fun, Fintype.card_coe, card_compl, hTm,
-        smul_eq_mul]
+    _ ≤ ∑ _v : (Tᶜ : Finset ι) → α, Fintype.card α * d := sum_le_sum fun v _ => by
+        simpa only [hTm] using card_mul_sub_le_of_le_minDist_of_forall_notMem_eq
+          (C := {x ∈ C | Tᶜ.restrict x = v})
+          (hd.trans (minDist_anti fun x hx => (mem_filter.1 hx).1))
+          (T := T) fun x hx y hy i hi =>
+            (congrFun (mem_filter.1 hx).2 ⟨i, mem_compl.2 hi⟩).trans
+              (congrFun (mem_filter.1 hy).2 ⟨i, mem_compl.2 hi⟩).symm
+    _ = _ := by
+        rw [sum_const, card_univ, Fintype.card_fun, Fintype.card_coe, card_compl, hTm, smul_eq_mul]
 
 /-- **The Plotkin bound** [Plotkin1960], [GuruswamiRudraSudan2019, Theorem 4.4.1, part 2]: a code
 `C` of length `n` and minimum distance at least `d` over `q` letters satisfies
@@ -237,16 +212,15 @@ theorem card_le_mul_of_le_minDist_of_mul_eq [Nonempty α] {C : Finset (ι → α
     (hd : (d : ℕ∞) ≤ minDist (C : Set (ι → α))) (hd0 : 0 < d)
     (h : Fintype.card α * d = (Fintype.card α - 1) * Fintype.card ι) :
     #C ≤ Fintype.card α * Fintype.card ι := by
-  set q := Fintype.card α
-  set n := Fintype.card ι
-  have hpos : 0 < q * d := Nat.mul_pos Fintype.card_pos hd0
-  have hn : 0 < n := Nat.pos_of_ne_zero fun hn => hpos.ne' (h.trans (by simp [hn]))
-  have hq1 : 0 < q - 1 := Nat.pos_of_ne_zero fun hq1 => hpos.ne' (h.trans (by simp [hq1]))
-  have hs := card_mul_sub_le_pow_mul_of_le_minDist hd (m := n - 1) (Nat.sub_le n 1)
-  have hk : q * d - (q - 1) * (n - 1) = q - 1 := by
-    rw [h, Nat.mul_sub_one, Nat.sub_sub_self (Nat.le_mul_of_pos_right _ hn)]
-  have hnn : n - (n - 1) = 1 := by omega
-  rw [hk, hnn, pow_one, h, mul_left_comm, mul_comm #C] at hs
+  have hpos : 0 < Fintype.card α * d := Nat.mul_pos Fintype.card_pos hd0
+  have hn : 0 < Fintype.card ι := Nat.pos_of_ne_zero fun hn => hpos.ne' (h.trans (by simp [hn]))
+  have hq1 : 0 < Fintype.card α - 1 :=
+    Nat.pos_of_ne_zero fun hq1 => hpos.ne' (h.trans (by simp [hq1]))
+  have hs := card_mul_sub_le_pow_mul_of_le_minDist hd (m := Fintype.card ι - 1) (Nat.sub_le _ 1)
+  rw [show Fintype.card α * d - (Fintype.card α - 1) * (Fintype.card ι - 1) = Fintype.card α - 1 by
+      rw [h, Nat.mul_sub_one, Nat.sub_sub_self (Nat.le_mul_of_pos_right _ hn)],
+    show Fintype.card ι - (Fintype.card ι - 1) = 1 by omega, pow_one, h, mul_left_comm,
+    mul_comm #C] at hs
   exact Nat.le_of_mul_le_mul_left hs hq1
 
 /-- **The binary Plotkin bound at relative distance one half.** A binary code of length `n = 2 d`

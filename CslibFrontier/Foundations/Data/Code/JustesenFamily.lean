@@ -14,7 +14,6 @@ public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryFieldArithmetic
 public import CslibFrontier.Foundations.FieldTheory.Finite.HornerCoordinates
 import CslibFrontier.Foundations.Data.BitString.Binary
 import Mathlib.Data.Nat.Bitwise
-import Mathlib.LinearAlgebra.Lagrange
 
 /-!
 # Justesen codewords for finite labels
@@ -64,33 +63,24 @@ open Polynomial
 @[expose] def dimension (s : ℕ) : ℕ := 2 ^ (scaleDegree s - 1)
 private def capacity (s : ℕ) : ℕ := dimension s * scaleDegree s
 
-private theorem scaleDegree_ne_zero (s : ℕ) : scaleDegree s ≠ 0 := by
-  unfold scaleDegree
-  omega
+private theorem scaleDegree_ne_zero (s : ℕ) : scaleDegree s ≠ 0 :=
+  Nat.mul_ne_zero (by decide) (Nat.succ_ne_zero s)
 
-private theorem le_capacity (s : ℕ) : s ≤ capacity s := by
-  calc s
-      ≤ scaleDegree s := by
-        unfold scaleDegree
-        omega
-    _ ≤ capacity s := Nat.le_mul_of_pos_left _ (Nat.two_pow_pos _)
+private theorem le_capacity (s : ℕ) : s ≤ capacity s :=
+  (Nat.le_mul_of_pos_left s (by decide : 0 < 16)).trans <|
+    (Nat.mul_le_mul_left 16 (Nat.le_succ s)).trans <| Nat.le_mul_of_pos_left _ (Nat.two_pow_pos _)
 
 /-- Moving to the next scale multiplies the message dimension by `2 ^ 16`. -/
-theorem dimension_succ (s : ℕ) : dimension (s + 1) = dimension s * 65536 := by
-  have he : scaleDegree (s + 1) - 1 = scaleDegree s - 1 + 16 := by
-    unfold scaleDegree
-    omega
-  rw [dimension, dimension, he, pow_add]
-  rfl
+theorem dimension_succ (s : ℕ) : dimension (s + 1) = dimension s * 65536 :=
+  (congrArg (2 ^ ·) (show scaleDegree (s + 1) - 1 = scaleDegree s - 1 + 16 by
+    dsimp [scaleDegree]
+    omega)).trans (pow_add 2 _ 16)
 
 private theorem capacity_succ_le (s : ℕ) : capacity (s + 1) ≤ 131072 * capacity s := by
-  have hb : scaleDegree (s + 1) ≤ 2 * scaleDegree s := by
-    unfold scaleDegree
-    omega
   simp only [capacity, dimension_succ]
-  calc dimension s * 65536 * scaleDegree (s + 1)
-      ≤ dimension s * 65536 * (2 * scaleDegree s) := Nat.mul_le_mul_left _ hb
-    _ = 131072 * (dimension s * scaleDegree s) := by ring
+  exact (Nat.mul_le_mul_left _ (show scaleDegree (s + 1) ≤ 2 * scaleDegree s by
+    dsimp [scaleDegree]
+    omega)).trans_eq (by ring)
 
 private def target (w n : ℕ) : ℕ := Nat.log 2 (w * (n + 1)) + 1
 
@@ -108,19 +98,16 @@ private theorem capacity_le (w n : ℕ) : capacity (scale w n) ≤ 67108864 * ta
     change 524288 ≤ 67108864 * (Nat.log 2 (w * (n + 1)) + 1)
     omega
   | succ s =>
-    have hlt : s < scale w n := by rw [hs]; omega
-    have hprev := Nat.lt_of_not_ge (Nat.find_min (exists_scale w n) hlt)
+    have := Nat.lt_of_not_ge (Nat.find_min (exists_scale w n) (by rw [hs]; omega : s < scale w n))
     exact (capacity_succ_le s).trans (by omega)
 
 /-- There are twice as many field elements as coefficients in the message at this scale. -/
 theorem pow_scaleDegree (s : ℕ) : 2 ^ scaleDegree s = 2 * dimension s := by
-  unfold dimension
-  rw [← pow_succ', Nat.sub_add_cancel (Nat.one_le_iff_ne_zero.2 (scaleDegree_ne_zero s))]
+  rw [dimension, ← pow_succ', Nat.sub_add_cancel (Nat.one_le_iff_ne_zero.2 (scaleDegree_ne_zero s))]
 
-private theorem dimension_le (s : ℕ) : dimension s ≤ 2 ^ scaleDegree s - 1 := by
-  have h : 0 < dimension s := Nat.two_pow_pos _
-  rw [pow_scaleDegree]
-  omega
+private theorem dimension_le (s : ℕ) : dimension s ≤ 2 ^ scaleDegree s - 1 :=
+  Nat.le_sub_one_of_lt <| (pow_scaleDegree s).symm ▸
+    (Nat.lt_mul_iff_one_lt_left (Nat.two_pow_pos _)).2 one_lt_two
 
 /-- Degree of the binary field at the least scale with sufficient message capacity. -/
 def fieldDegree (w n : ℕ) : ℕ :=
@@ -150,8 +137,7 @@ def coefficientCount (w n : ℕ) : ℕ := dimension (scale w n)
 /-- The coefficient count is the power of two retained by the capacity loop. -/
 theorem coefficientCount_eq (w n : ℕ) :
     coefficientCount w n = 2 ^ (fieldDegree w n - 1) := by
-  unfold coefficientCount dimension fieldDegree
-  rfl
+  rw [coefficientCount, dimension, fieldDegree]
 
 /-- Code coordinates are a nonzero evaluation point, a Wozencraft half, and a bit within it. -/
 abbrev Coordinate (w n : ℕ) : Type :=
@@ -177,33 +163,29 @@ private theorem message_injective (w n : ℕ) :
     by_cases hj : j < capacity (scale w n)
     · obtain ⟨⟨i, k⟩, hik⟩ :=
         (finProdFinEquiv (m := coefficientCount w n) (n := fieldDegree w n)).surjective ⟨j, hj⟩
-      have hi := (BinaryField.equivBits (fieldDegree_ne_zero w n)).symm.injective
-        (congrFun ((degreeLTEquiv _ _).symm.injective h) i)
-      simpa only [coefficientBits, congrArg Fin.val hik] using congrFun hi k
+      simpa only [coefficientBits, congrArg Fin.val hik] using
+        congrFun ((BinaryField.equivBits (fieldDegree_ne_zero w n)).symm.injective
+          (congrFun ((degreeLTEquiv _ _).symm.injective h) i)) k
     · have hcap := target_le_capacity w n
-      have hj' : Nat.log 2 (w * (n + 1)) + 1 ≤ j := by
-        unfold target at hcap
-        omega
-      have hp : w * (n + 1) < 2 ^ j :=
-        (Nat.lt_pow_succ_log_self (by decide) _).trans_le (Nat.pow_le_pow_right (by decide) hj')
+      have hp : w * (n + 1) < 2 ^ j := (Nat.lt_pow_succ_log_self (by decide) _).trans_le
+        (Nat.pow_le_pow_right (by decide) (by dsimp [target] at hcap; omega))
       have hw : w ≤ w * (n + 1) := Nat.le_mul_of_pos_right _ (Nat.succ_pos _)
       rw [Nat.testBit_eq_false_of_lt (v.isLt.trans_le hw |>.trans hp),
         Nat.testBit_eq_false_of_lt (v'.isLt.trans_le hw |>.trans hp)]
 
 /-- Different finite labels give different Justesen words. -/
 theorem codeword_injective (w n : ℕ) : Function.Injective (codeword (w := w) (n := n)) :=
-  fun v v' h => message_injective w n <| Subtype.ext <| by
-    have he := justesen_injective (BinaryField.equivBits (fieldDegree_ne_zero w n)) h
-    refine Polynomial.eq_of_degree_sub_lt_of_eval_finset_eq
-      (Finset.univ.image (Units.val : (BinaryField (fieldDegree w n))ˣ → _)) ?_ ?_
-    · rw [Finset.card_image_of_injective _ Units.val_injective, Finset.card_univ,
-        Fintype.card_units, BinaryField.card (fieldDegree_ne_zero w n)]
-      exact (mem_degreeLT.1
-        ((degreeLT _ _).sub_mem (message v).property (message v').property)).trans_le
-        (Nat.cast_le.2 (dimension_le _))
-    · intro x hx
-      obtain ⟨u, -, rfl⟩ := Finset.mem_image.1 hx
-      exact congrFun he u
+  fun v v' h => message_injective w n <| Subtype.ext <|
+    Polynomial.eq_of_degree_sub_lt_of_eval_finset_eq
+      (Finset.univ.image (Units.val : (BinaryField (fieldDegree w n))ˣ → _))
+      (by
+        rw [Finset.card_image_of_injective _ Units.val_injective, Finset.card_univ,
+          Fintype.card_units, BinaryField.card (fieldDegree_ne_zero w n)]
+        exact (mem_degreeLT.1
+          ((degreeLT _ _).sub_mem (message v).property (message v').property)).trans_le
+          (Nat.cast_le.2 (dimension_le _)))
+      fun _ hx => let ⟨u, _, hu⟩ := Finset.mem_image.1 hx
+        hu ▸ congrFun (justesen_injective (BinaryField.equivBits (fieldDegree_ne_zero w n)) h) u
 
 private theorem card_coordinate (w n : ℕ) :
     Fintype.card (Coordinate w n) =
@@ -215,55 +197,44 @@ private theorem card_coordinate (w n : ℕ) :
 theorem length_bounds (w n : ℕ) :
     512 * (Nat.log 2 (w * (n + 1)) + 1) ≤ Fintype.card (Coordinate w n) ∧
       Fintype.card (Coordinate w n) ≤ 268435456 * (Nat.log 2 (w * (n + 1)) + 1) := by
-  change 512 * target w n ≤ _ ∧ _ ≤ 268435456 * target w n
   rw [card_coordinate]
-  set s := scale w n
-  constructor
-  · refine (target_le_capacity w n).trans ?_
-    calc
-      capacity s ≤ (2 ^ scaleDegree s - 1) * scaleDegree s :=
-        Nat.mul_le_mul_right _ (dimension_le s)
-      _ ≤ (2 ^ scaleDegree s - 1) * (2 * scaleDegree s) := Nat.mul_le_mul_left _ (by omega)
-  · calc
-      (2 ^ scaleDegree s - 1) * (2 * scaleDegree s) ≤ 2 ^ scaleDegree s * (2 * scaleDegree s) :=
-        Nat.mul_le_mul_right _ (Nat.sub_le _ _)
-      _ = 4 * capacity s := by rw [pow_scaleDegree, capacity]; ring
-      _ ≤ 268435456 * target w n := by
-        have h : capacity s ≤ 67108864 * target w n := capacity_le w n
-        omega
+  have hcap := capacity_le w n
+  have htarget := target_le_capacity w n
+  dsimp only [capacity, target] at hcap htarget
+  exact ⟨htarget.trans <| (Nat.mul_le_mul_right _ (dimension_le _)).trans
+      (Nat.mul_le_mul_left _ (by omega)),
+    (Nat.mul_le_mul_right _ (Nat.sub_le _ _)).trans <|
+      (show 2 ^ scaleDegree (scale w n) * (2 * scaleDegree (scale w n)) =
+        4 * (dimension (scale w n) * scaleDegree (scale w n)) by
+        rw [pow_scaleDegree]
+        ring).trans_le (by omega)⟩
 
 /-- Distinct labels differ on at least one hundred twenty-eighth of the coordinates. -/
 theorem length_le_mul_hammingDist {w n : ℕ} {v v' : Fin w} (hne : v ≠ v') :
     Fintype.card (Coordinate w n) ≤ 128 * hammingDist (codeword (n := n) v) (codeword v') := by
-  let s := scale w n
-  let φ := BinaryField.equivBits (fieldDegree_ne_zero w n)
-  have hmem (x : Fin w) : codeword (n := n) x ∈ justesenCode φ (dimension s) :=
-    ⟨_, eval_mem_reedSolomon _ (mem_degreeLT.1 (message x).property), rfl⟩
-  have hd := minDist_le_hammingDist (hmem v) (hmem v') (codeword_injective w n |>.ne hne)
-  have h := card_le_mul_minDist_justesenCode (Nat.succ_pos s) φ
-  refine Nat.cast_le.1 (h.trans ?_)
-  rw [Nat.cast_mul, Nat.cast_ofNat]
-  gcongr
-  exact hd
+  have h := (card_le_mul_minDist_justesenCode (Nat.succ_pos (scale w n))
+    (BinaryField.equivBits (fieldDegree_ne_zero w n))).trans <|
+    mul_le_mul_of_nonneg_left
+      (minDist_le_hammingDist
+        ⟨_, eval_mem_reedSolomon _ (mem_degreeLT.1 (message v).property), rfl⟩
+        ⟨_, eval_mem_reedSolomon _ (mem_degreeLT.1 (message v').property), rfl⟩
+        ((codeword_injective w n).ne hne)) (by simp)
+  exact_mod_cast h
 
 /-- Distinct codewords have enough separation for the union bound over the tie events in
 [Hoza2026NLUL, §2.2]. -/
 theorem log_le_hammingDist {w n : ℕ} {v v' : Fin w} (hne : v ≠ v') :
     4 * (Nat.log 2 (w * (n + 1)) + 1) ≤ hammingDist (codeword (n := n) v) (codeword v') := by
-  have hd := (length_bounds w n).1.trans (length_le_mul_hammingDist (n := n) hne)
+  have := (length_bounds w n).1.trans (length_le_mul_hammingDist (n := n) hne)
   omega
 
 private theorem lowBits_coefficient_eq {w n : ℕ} (v : Fin w)
     (i : Fin (dimension (scale w n))) :
     BitString.lowBits (fieldDegree w n) (v.val >>> (fieldDegree w n * i.val)) =
-      List.ofFn (coefficientBits (n := n) v i) := by
-  rw [BitString.lowBits_eq_ofFn]
-  apply congrArg List.ofFn
-  funext j
-  rw [Nat.testBit_shiftRight]
-  change v.val.testBit (fieldDegree w n * i.val + j.val) =
-    v.val.testBit (j.val + fieldDegree w n * i.val)
-  rw [Nat.add_comm]
+      List.ofFn (coefficientBits (n := n) v i) :=
+  (BitString.lowBits_eq_ofFn _ _).trans <| congrArg List.ofFn <| funext fun j => by
+    rw [Nat.testBit_shiftRight]
+    exact congrArg v.val.testBit (Nat.add_comm _ _)
 
 private def codewordBitWith {w n : ℕ} (mul : List Bool → List Bool → List Bool)
     (v : Fin w) (point : BitString (fieldDegree w n)) (half : Fin 2)
@@ -292,11 +263,10 @@ private theorem fieldOfBits_evalBits {w n : ℕ} {mul : List Bool → List Bool 
           fun i : Fin (dimension (scale w n)) =>
             BitString.lowBits (fieldDegree w n) (v.val >>> (fieldDegree w n * i.val))) =
       (message (n := n) v).val.eval ((equivBits (fieldDegree_ne_zero w n)).symm point) := by
-  rw [fieldOfBits_hornerBits _ hmul,
-    eval_eq_sum_degreeLTEquiv (message (n := n) v).property]
-  refine Finset.sum_congr rfl fun i _ => ?_
-  rw [lowBits_coefficient_eq, fieldOfBits_ofFn, fieldOfBits_ofFn, message,
-    LinearEquiv.apply_symm_apply]
+  rw [fieldOfBits_hornerBits _ hmul, eval_eq_sum_degreeLTEquiv (message (n := n) v).property]
+  exact Finset.sum_congr rfl fun i _ => by
+    rw [lowBits_coefficient_eq, fieldOfBits_ofFn, fieldOfBits_ofFn, message,
+      LinearEquiv.apply_symm_apply]
 
 open BinaryField in
 private theorem codewordBitWith_eq {w n : ℕ} {mul : List Bool → List Bool → List Bool}
@@ -308,16 +278,13 @@ private theorem codewordBitWith_eq {w n : ℕ} {mul : List Bool → List Bool �
     codewordBitWith mul v (equivBits (fieldDegree_ne_zero w n) u) half j =
       codeword v (u, (half, j)) := by
   let hb := fieldDegree_ne_zero w n
-  let point := equivBits hb (u : BinaryField (fieldDegree w n))
-  have ha := fieldOfBits_evalBits hmul v point
+  have ha := fieldOfBits_evalBits hmul v (equivBits hb u)
   rw [AddEquiv.symm_apply_apply] at ha
   unfold codewordBitWith wozencraftBitWith codeword justesen concat wozencraft
-  dsimp only
   simp only [Fin.val_eq_zero_iff]
-  split_ifs with h
+  split_ifs
   · rw [← equivBits_fieldOfBits hb, ha]
-  · rw [← equivBits_fieldOfBits hb, hmul,
-      fieldOfBits_ofFn, AddEquiv.symm_apply_apply, ha]
+  · rw [← equivBits_fieldOfBits hb, hmul, fieldOfBits_ofFn, AddEquiv.symm_apply_apply, ha]
 
 open BinaryField in
 /-- Executable coordinate evaluation agrees with the algebraic Justesen word. -/
@@ -360,9 +327,8 @@ private theorem decodeIndex_eq_unrankCoordinate {points degree : ℕ}
     decodeIndex degree j.val =
       let (point, half, bit) := unrankCoordinate points degree j
       ⟨point.val + 1, half.val, bit.val⟩ := by
-  dsimp only [decodeIndex, unrankCoordinate]
-  simp only [Equiv.trans_apply, finProdFinEquiv_symm_apply, Equiv.prodCongr_apply, Prod.map,
-    Equiv.refl_apply, Fin.coe_divNat, Fin.coe_modNat]
+  simp only [decodeIndex, unrankCoordinate, Equiv.trans_apply, finProdFinEquiv_symm_apply,
+    Equiv.prodCongr_apply, Prod.map, Equiv.refl_apply, Fin.coe_divNat, Fin.coe_modNat]
 
 /-- On valid indices the numeric decoder reads the same coordinate as the equivalence used
 by the indexed evaluator. The point field uses the positive numbering of the field words. -/
@@ -383,7 +349,7 @@ theorem lowBits_decodeIndex_point {w n : ℕ} (j : Fin (codeLength w n)) :
     BitString.lowBits (fieldDegree w n) (decodeIndex (fieldDegree w n) j.val).point =
       List.ofFn (nonzeroPointBits (decodeCoordinate w n j).1) := by
   rw [decodeIndex_eq_decodeCoordinate j]
-  obtain ⟨point, half, bit⟩ := decodeCoordinate w n j
+  obtain ⟨point, _, _⟩ := decodeCoordinate w n j
   exact BitString.lowBits_eq_ofFn_equivFin_symm (fieldDegree w n)
     ⟨point.val + 1, by have := point.isLt; omega⟩
 
@@ -414,31 +380,26 @@ theorem indexedCodewordMod_eq_hornerBits {w n : ℕ} (v : Fin w) (j : Fin (codeL
         BitString.lowBits (fieldDegree w n) (v.val >>> (fieldDegree w n * i.val)))
       wozencraftBitWith mul x y half.val bit.val := by
   unfold indexedCodewordMod
-  obtain ⟨point, half, bit⟩ := decodeCoordinate w n j
+  obtain ⟨_, _, _⟩ := decodeCoordinate w n j
   rfl
 
 private theorem nonzeroPointBits_ne_zero {b : ℕ} (i : Fin (2 ^ b - 1)) :
-    nonzeroPointBits i ≠ 0 := by
-  intro h
+    nonzeroPointBits i ≠ 0 := fun h => by
   have h' := congrArg (fun x => (BitString.equivFin b x).val) h
-  have hzero : (BitString.equivFin b (0 : BitString b)).val = 0 :=
-    BitString.val_equivFin_false b
-  rw [hzero] at h'
+  rw [show (0 : BitString b) = fun _ => false from rfl, BitString.val_equivFin_false b] at h'
   simp [nonzeroPointBits] at h'
 
 private noncomputable def pointUnit {b : ℕ} (hb : b ≠ 0) (i : Fin (2 ^ b - 1)) :
     (BinaryField b)ˣ :=
-  Units.mk0 ((BinaryField.equivBits hb).symm (nonzeroPointBits i)) (by
-    intro h
-    apply nonzeroPointBits_ne_zero i
-    simpa using congrArg (BinaryField.equivBits hb) h)
+  Units.mk0 ((BinaryField.equivBits hb).symm (nonzeroPointBits i)) (fun h =>
+    nonzeroPointBits_ne_zero i (by simpa using congrArg (BinaryField.equivBits hb) h))
 
 private theorem unitBits_pos {b : ℕ} (hb : b ≠ 0) (u : (BinaryField b)ˣ) :
     0 < (BitString.equivFin b (BinaryField.equivBits hb u)).val :=
   Nat.pos_of_ne_zero fun h => u.ne_zero <| (BinaryField.equivBits hb).injective <|
-    (BitString.equivFin b).injective <| Fin.ext <| by
-      rw [map_zero]
-      exact h.trans (BitString.val_equivFin_false b).symm
+    (BitString.equivFin b).injective <| Fin.ext <|
+      h.trans ((BitString.val_equivFin_false b).symm.trans <|
+        congrArg (fun x => (BitString.equivFin b x).val) (map_zero (BinaryField.equivBits hb)).symm)
 
 private noncomputable def pointEquiv {b : ℕ} (hb : b ≠ 0) :
     Fin (2 ^ b - 1) ≃ (BinaryField b)ˣ where
@@ -446,11 +407,8 @@ private noncomputable def pointEquiv {b : ℕ} (hb : b ≠ 0) :
   invFun u :=
     let r := BitString.equivFin b (BinaryField.equivBits hb u)
     ⟨r.val - 1, by have := r.isLt; have := unitBits_pos hb u; dsimp [r] at *; omega⟩
-  left_inv i := by
-    apply Fin.ext
-    simp [pointUnit, nonzeroPointBits]
-  right_inv u := by
-    apply Units.ext
+  left_inv i := Fin.ext (by simp [pointUnit, nonzeroPointBits])
+  right_inv u := Units.ext <| by
     simp only [pointUnit, Units.val_mk0, nonzeroPointBits]
     have hr := unitBits_pos hb u
     rw [show (⟨(BitString.equivFin b (BinaryField.equivBits hb ↑u)).val - 1 + 1, _⟩ : Fin (2 ^ b)) =
@@ -465,8 +423,7 @@ private noncomputable def coordinateEquiv (w n : ℕ) :
 private theorem indexedCodeword_eq {w n : ℕ} (v : Fin w) (j : Fin (codeLength w n)) :
     indexedCodeword v j = codeword v (coordinateEquiv w n j) := by
   simp only [indexedCodeword, coordinateEquiv, Equiv.trans_apply]
-  generalize decodeCoordinate w n j = coord
-  obtain ⟨i, half, bit⟩ := coord
+  obtain ⟨i, half, bit⟩ := decodeCoordinate w n j
   simpa [pointEquiv, pointUnit] using
     codewordBit_eq v (pointUnit (fieldDegree_ne_zero w n) i) half bit
 
@@ -476,12 +433,11 @@ theorem indexedCodewordMod_eq {w n : ℕ} (v : Fin w) (j : Fin (codeLength w n))
     indexedCodewordMod v j = indexedCodeword v j := by
   unfold indexedCodewordMod indexedCodeword
   obtain ⟨i, half, bit⟩ := decodeCoordinate w n j
-  let hb := fieldDegree_ne_zero w n
-  let u := pointUnit hb i
-  have hpoint : equivBits hb u = nonzeroPointBits i := by simp [u, pointUnit]
   dsimp only
-  rw [modulusBitsScan_eq, ← hpoint, codewordBit_eq v u,
-    codewordBitWith_eq (fieldOfBits_fieldMulMod hb) v u]
+  let hb := fieldDegree_ne_zero w n
+  have hpoint : equivBits hb (pointUnit hb i) = nonzeroPointBits i := by simp [pointUnit]
+  rw [modulusBitsScan_eq, ← hpoint, codewordBit_eq v (pointUnit hb i),
+    codewordBitWith_eq (fieldOfBits_fieldMulMod hb) v (pointUnit hb i)]
 
 /-- The executable block length has the same quantitative bounds as the algebraic one. -/
 theorem codeLength_bounds (w n : ℕ) :

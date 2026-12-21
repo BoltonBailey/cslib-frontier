@@ -74,25 +74,23 @@ variable {F : Type*} [Field F]
 private theorem ofCoeffList_ofFn_eq_sum {d : ℕ} (c : Fin d → F) :
     ofCoeffList (List.ofFn c) = ∑ j : Fin d, C (c j) * X ^ j.val := by
   induction d with
-  | zero => simp only [List.ofFn_zero, ofCoeffList_nil, Finset.univ_eq_empty, Finset.sum_empty]
+  | zero => simp
   | succ d ih =>
     rw [List.ofFn_succ, ofCoeffList_cons, ih (fun j => c j.succ), Fin.sum_univ_succ,
       Finset.mul_sum, Fin.val_zero, pow_zero, mul_one]
-    congr 1
-    refine Finset.sum_congr rfl fun j _ => ?_
-    rw [Fin.val_succ, pow_succ', mul_left_comm]
+    exact congrArg _ (Finset.sum_congr rfl fun j _ => by
+      rw [Fin.val_succ, pow_succ', mul_left_comm])
 
 private theorem degree_ofCoeffList_lt_length (l : List F) :
     (ofCoeffList l).degree < (l.length : WithBot ℕ) := by
   rcases eq_or_ne (ofCoeffList l) 0 with h0 | hne
-  · rw [h0, degree_zero]
-    exact WithBot.bot_lt_coe _
-  · have hl : 0 < l.length := by
-      cases l with
-      | nil => exact absurd ofCoeffList_nil hne
-      | cons _ _ => exact Nat.succ_pos _
-    rw [degree_eq_natDegree hne]
-    exact WithBot.coe_lt_coe.mpr ((natDegree_ofCoeffList_le l).trans_lt (Nat.sub_lt hl Nat.one_pos))
+  · simp [h0]
+  · cases l with
+    | nil => exact absurd ofCoeffList_nil hne
+    | cons _ _ =>
+      rw [degree_eq_natDegree hne]
+      exact WithBot.coe_lt_coe.mpr
+        ((natDegree_ofCoeffList_le _).trans_lt (Nat.sub_lt (Nat.succ_pos _) Nat.one_pos))
 
 private def keyMatrix {n : ℕ} (α w : Fin n → F) (e k : ℕ) :
     Matrix (Fin n) (Fin (2 * e + k + 1)) F :=
@@ -109,55 +107,43 @@ private theorem mulVec_keyMatrix_eq {n e k : ℕ} (α w : Fin n → F)
   have heq : (e + 1) + (e + k) = 2 * e + k + 1 := by omega
   rw [← Fintype.sum_equiv (finCongr heq)
       (fun j => keyMatrix α w e k i (finCongr heq j) * v (finCongr heq j))
-      (fun l => keyMatrix α w e k i l * v l) (fun _ => rfl), Fin.sum_univ_add]
-  have heval {d : ℕ} (f : Fin d → F) :
-      (∑ j : Fin d, C (f j) * X ^ j.val).eval (α i) = ∑ j : Fin d, f j * α i ^ j.val := by
-    change evalRingHom (α i) _ = _
-    rw [map_sum]
-    refine Finset.sum_congr rfl fun j _ => ?_
-    simp only [coe_evalRingHom, eval_mul, eval_C, eval_pow, eval_X]
-  rw [heval, heval, Finset.mul_sum, sub_eq_add_neg, ← Finset.sum_neg_distrib]
-  congr 1
-  · refine Finset.sum_congr rfl fun j _ => ?_
-    simp only [keyMatrix, finCongr_apply, Fin.val_cast, Fin.val_castAdd, j.isLt, ↓reduceIte]
-    have hidx : (Fin.cast heq (Fin.castAdd (e + k) j)) = ⟨j.val, by omega⟩ :=
-      Fin.ext (by simp only [Fin.val_cast, Fin.val_castAdd])
-    rw [hidx, mul_assoc, mul_comm (α i ^ j.val)]
-  · refine Finset.sum_congr rfl fun j _ => ?_
-    simp only [keyMatrix, finCongr_apply, Fin.val_cast, Fin.val_natAdd,
-      show ¬ e + 1 + j.val < e + 1 by omega, ↓reduceIte, Nat.add_sub_cancel_left]
-    have hidx : (Fin.cast heq (Fin.natAdd (e + 1) j)) = ⟨e + 1 + j.val, by omega⟩ :=
-      Fin.ext (by simp only [Fin.val_cast, Fin.val_natAdd])
-    rw [hidx, neg_mul, mul_comm]
+      (fun l => keyMatrix α w e k i l * v l) (fun _ => rfl), Fin.sum_univ_add,
+    eval_finsetSum, eval_finsetSum, Finset.mul_sum, sub_eq_add_neg, ← Finset.sum_neg_distrib]
+  refine congrArg₂ (· + ·) (Finset.sum_congr rfl fun j _ => ?_) (Finset.sum_congr rfl fun j _ => ?_)
+  · simp only [keyMatrix, finCongr_apply, Fin.val_cast, Fin.val_castAdd, j.isLt, ↓reduceIte,
+      eval_mul, eval_C, eval_pow, eval_X]
+    exact (mul_assoc _ _ _).trans (congrArg _ (mul_comm _ _))
+  · simp only [keyMatrix, finCongr_apply, Fin.val_cast, Fin.val_natAdd,
+      show ¬ e + 1 + j.val < e + 1 by omega, ↓reduceIte, Nat.add_sub_cancel_left,
+      eval_mul, eval_C, eval_pow, eval_X, neg_mul]
+    exact congrArg Neg.neg (mul_comm _ _)
+
+private theorem ofCoeffList_ofFn_coeff {d : ℕ} {p : F[X]} (hp : p.degree < d) :
+    ofCoeffList (List.ofFn fun j : Fin d => p.coeff j.val) = p := by
+  ext m
+  rw [coeff_ofCoeffList]
+  by_cases hm : m < d
+  · simp [hm]
+  · rw [List.getD_eq_default _ _ (by rw [List.length_ofFn]; omega),
+      coeff_eq_zero_of_degree_lt (hp.trans_le (WithBot.coe_le_coe.2 (not_lt.1 hm)))]
 
 private theorem exists_keyMatrix_kernel_of_isSolution {n e k : ℕ} {α w : Fin n → F}
     {E Q : F[X]} (hSol : IsSolution α w e k E Q) :
     ∃ u : Fin (2 * e + k + 1) → F, keyMatrix α w e k *ᵥ u = 0 ∧ u ⟨e, by omega⟩ ≠ 0 := by
   let u : Fin (2 * e + k + 1) → F := fun col =>
     if col.val < e + 1 then E.coeff col.val else Q.coeff (col.val - (e + 1))
-  have hEu : ofCoeffList (List.ofFn fun j : Fin (e + 1) => u ⟨j.val, by omega⟩) = E := by
-    rw [ofCoeffList_ofFn_eq_sum]
-    conv_rhs => rw [as_sum_range' E (e + 1) (Nat.lt_succ_of_le hSol.natDegree_eq.le)]
-    rw [← Fin.sum_univ_eq_sum_range]
-    refine Finset.sum_congr rfl fun j _ => ?_
-    simp only [u, j.isLt, ↓reduceIte, C_mul_X_pow_eq_monomial]
-  have hQu : ofCoeffList (List.ofFn fun j : Fin (e + k) => u ⟨e + 1 + j.val, by omega⟩) = Q := by
-    rw [ofCoeffList_ofFn_eq_sum]
-    rcases eq_or_ne Q 0 with rfl | hQ0
-    · exact Finset.sum_eq_zero fun j _ => by
-        simp only [u, show ¬ e + 1 + j.val < e + 1 by omega, ↓reduceIte, coeff_zero, map_zero,
-          zero_mul]
-    · conv_rhs => rw [as_sum_range' Q (e + k) ((natDegree_lt_iff_degree_lt hQ0).mpr hSol.degree_lt)]
-      rw [← Fin.sum_univ_eq_sum_range]
-      refine Finset.sum_congr rfl fun j _ => ?_
-      simp only [u, show ¬ e + 1 + j.val < e + 1 by omega, ↓reduceIte, Nat.add_sub_cancel_left,
-        C_mul_X_pow_eq_monomial]
-  refine ⟨u, funext fun i => ?_, ?_⟩
-  · rw [mulVec_keyMatrix_eq, hEu, hQu, hSol.eval_eq i, sub_self, Pi.zero_apply]
-  · change (if e < e + 1 then E.coeff e else Q.coeff (e - (e + 1))) ≠ 0
-    rw [ite_eq_left_iff.mpr (by omega), ← hSol.natDegree_eq, ← leadingCoeff,
-      hSol.monic.leadingCoeff]
-    exact one_ne_zero
+  refine ⟨u, funext fun i => ?_, by
+    simpa only [u, Nat.lt_succ_self, ↓reduceIte, ← hSol.natDegree_eq, coeff_natDegree,
+      hSol.monic.leadingCoeff] using (one_ne_zero : (1 : F) ≠ 0)⟩
+  rw [mulVec_keyMatrix_eq,
+    show (fun j : Fin (e + 1) => u ⟨j.val, by omega⟩) = fun j => E.coeff j.val from
+      funext fun j => ite_eq_left j.isLt,
+    show (fun j : Fin (e + k) => u ⟨e + 1 + j.val, by omega⟩) = fun j => Q.coeff j.val from
+      funext fun j => by
+        simp only [u, show ¬ e + 1 + j.val < e + 1 by omega, ↓reduceIte, Nat.add_sub_cancel_left],
+    ofCoeffList_ofFn_coeff ((natDegree_lt_iff_degree_lt hSol.monic.ne_zero).1
+      (hSol.natDegree_eq.trans_lt (Nat.lt_succ_self e))),
+    ofCoeffList_ofFn_coeff hSol.degree_lt, hSol.eval_eq i, sub_self, Pi.zero_apply]
 
 private theorem monic_ofCoeffList_ofFn_last_one {e : ℕ} (c : Fin (e + 1) → F)
     (hlast : c ⟨e, Nat.lt_succ_self e⟩ = 1) :
@@ -166,11 +152,9 @@ private theorem monic_ofCoeffList_ofFn_last_one {e : ℕ} (c : Fin (e + 1) → F
     rw [List.ofFn_succ_last, Fin.last, hlast]
   have htrim : CoeffList.IsTrimmed (List.ofFn c) :=
     happ ▸ CoeffList.isTrimmed_append_singleton _ one_ne_zero
-  have hne : List.ofFn c ≠ [] :=
-    List.ne_nil_of_length_pos (by rw [List.length_ofFn]; exact Nat.succ_pos e)
-  refine ⟨?_, by simpa only [List.length_ofFn, Nat.add_sub_cancel] using
-    htrim.natDegree_ofCoeffList hne⟩
-  rw [Monic, htrim.leadingCoeff_ofCoeffList, happ, List.getLastD_concat]
+  exact ⟨by rw [Monic, htrim.leadingCoeff_ofCoeffList, happ, List.getLastD_concat],
+    by simpa only [List.length_ofFn, Nat.add_sub_cancel] using
+      htrim.natDegree_ofCoeffList (List.ne_nil_of_length_pos (by simp))⟩
 
 end BerlekampWelch
 
@@ -212,7 +196,7 @@ theorem berlekampWelchCoeffs_spec {F : Type*} [Field F] [DecidableEq F] {n : ℕ
   split_ifs at hq with hv hchk
   obtain rfl := Option.some.inj hq
   exact ⟨CoeffList.isTrimmed_div _ _, hchk.2.1,
-    (degree_ofCoeffList_lt_length _).trans_le (WithBot.coe_le_coe.mpr hchk.2.1),
+    (degree_ofCoeffList_lt_length _).trans_le (WithBot.coe_le_coe.2 hchk.2.1),
     by simpa only [hammingDist, eval_ofCoeffList] using hchk.2.2⟩
 
 /-- **Completeness of `berlekampWelchCoeffs`**: when `α` is injective and `2 * e + k ≤ n`, every
@@ -225,40 +209,33 @@ theorem berlekampWelchCoeffs_eq_some {F : Type*} [Field F] [DecidableEq F] {n : 
   obtain ⟨E₀, Q₀, hSol₀⟩ := exists_isSolution hp he
   set v := kernelVecAt (keyMatrix α w e k) ⟨e, by omega⟩
   have hv1 : v ⟨e, by omega⟩ = 1 :=
-    (kernelVecAt_apply_self_eq_one_iff _ _).mpr (exists_keyMatrix_kernel_of_isSolution hSol₀)
+    (kernelVecAt_apply_self_eq_one_iff _ _).2 (exists_keyMatrix_kernel_of_isSolution hSol₀)
   set eList := List.ofFn fun j : Fin (e + 1) => v ⟨j.val, by omega⟩
   set qList := List.ofFn fun j : Fin (e + k) => v ⟨e + 1 + j.val, by omega⟩
-  obtain ⟨hE_monic, hE_nat⟩ := monic_ofCoeffList_ofFn_last_one
-    (fun j : Fin (e + 1) => v ⟨j.val, by omega⟩) hv1
+  obtain ⟨hE_monic, hE_nat⟩ :=
+    monic_ofCoeffList_ofFn_last_one (fun j : Fin (e + 1) => v ⟨j.val, by omega⟩) hv1
   have hSol : IsSolution α w e k (ofCoeffList eList) (ofCoeffList qList) :=
-    { monic := hE_monic
-      natDegree_eq := hE_nat
-      degree_lt := by
-        simpa only [qList, List.length_ofFn] using degree_ofCoeffList_lt_length qList
-      eval_eq := fun i => by
+    ⟨hE_monic, hE_nat,
+      by simpa only [qList, List.length_ofFn] using degree_ofCoeffList_lt_length qList,
+      fun i => by
         have hk := congrFun (mulVec_kernelVecAt (keyMatrix α w e k) ⟨e, by omega⟩) i
         rw [mulVec_keyMatrix_eq, Pi.zero_apply, sub_eq_zero] at hk
-        exact hk.symm }
+        exact hk.symm⟩
   have hQpE : ofCoeffList qList = p * ofCoeffList eList :=
     hSol.eq_mul hα (by simpa only [Fintype.card_fin] using hn) hp he
   have hdvd : ofCoeffList eList ∣ ofCoeffList qList := ⟨p, by rw [hQpE, mul_comm]⟩
-  have hr_nil : CoeffList.mod qList eList = [] :=
-    (CoeffList.mod_eq_nil_iff_dvd qList eList).mpr hdvd
   have hq_eq : ofCoeffList (CoeffList.div qList eList) = p :=
     mul_right_cancel₀ hE_monic.ne_zero ((CoeffList.ofCoeffList_div_mul_of_dvd hdvd).trans hQpE)
-  have hq_len : (CoeffList.div qList eList).length ≤ k := by
-    rw [← CoeffList.trim_div qList eList]
-    exact CoeffList.length_trim_le_of_coeff_eq_zero fun m hm => by
-      rw [hq_eq]
-      exact coeff_eq_zero_of_degree_lt (hp.trans_le (WithBot.coe_le_coe.mpr hm))
-  have hdist :
+  have hchk : CoeffList.mod qList eList = [] ∧ (CoeffList.div qList eList).length ≤ k ∧
       (Finset.univ.filter fun i : Fin n =>
-        evalCoeffList (α i) (CoeffList.div qList eList) ≠ w i).card ≤ e := by
-    simpa only [hammingDist, ← eval_ofCoeffList, hq_eq] using he
+        evalCoeffList (α i) (CoeffList.div qList eList) ≠ w i).card ≤ e :=
+    ⟨(CoeffList.mod_eq_nil_iff_dvd qList eList).2 hdvd,
+      CoeffList.trim_div qList eList ▸ CoeffList.length_trim_le_of_coeff_eq_zero fun m hm =>
+        hq_eq.symm ▸ coeff_eq_zero_of_degree_lt (hp.trans_le (WithBot.coe_le_coe.2 hm)),
+      by simpa only [hammingDist, ← eval_ofCoeffList, hq_eq] using he⟩
   refine ⟨CoeffList.div qList eList, ?_, hq_eq⟩
-  dsimp only [berlekampWelchCoeffs]
-  rw [ite_eq_left_iff.mpr fun h => absurd hv1 h,
-    ite_eq_left_iff.mpr fun h => absurd ⟨hr_nil, hq_len, hdist⟩ h]
+  dsimp only [v, eList, qList] at hv1 hchk ⊢
+  simp only [berlekampWelchCoeffs, hv1, hchk, and_self, ↓reduceIte]
 
 /-- **Exact refinement of `Cslib.Code.berlekampWelch`**: for injective `α` with `2 * e + k ≤ n`,
 the executable decoder `berlekampWelchCoeffs` agrees with `Cslib.Code.berlekampWelch` under
@@ -266,7 +243,6 @@ the executable decoder `berlekampWelchCoeffs` agrees with `Cslib.Code.berlekampW
 theorem map_ofCoeffList_berlekampWelchCoeffs {F : Type*} [Field F] [DecidableEq F] {n : ℕ}
     {α w : Fin n → F} (hα : Function.Injective α) {e k : ℕ} (hn : 2 * e + k ≤ n) :
     (berlekampWelchCoeffs α e k w).map ofCoeffList = berlekampWelch α e k w := by
-  have hn' : 2 * e + k ≤ Fintype.card (Fin n) := by simpa only [Fintype.card_fin] using hn
   cases hbw : berlekampWelch α e k w with
   | some p =>
     obtain ⟨q, hq, rfl⟩ := berlekampWelchCoeffs_eq_some hα hn
@@ -277,28 +253,19 @@ theorem map_ofCoeffList_berlekampWelchCoeffs {F : Type*} [Field F] [DecidableEq 
     | none => rfl
     | some q =>
       obtain ⟨_, _, hdeg, hdist⟩ := berlekampWelchCoeffs_spec hco
-      have hsome := berlekampWelch_eq_some hα hn' hdeg hdist
-      rw [hbw] at hsome
-      cases hsome
+      have := berlekampWelch_eq_some hα (by simpa only [Fintype.card_fin] using hn) hdeg hdist
+      simp [hbw] at this
 
 /-- Every codeword emitted by `berlekampWelchEval` lies in `reedSolomon α k` and is within
 Hamming distance `e` of `w`. -/
 theorem berlekampWelchEval_mem_reedSolomon {F : Type*} [Field F] [DecidableEq F] {n : ℕ}
     {α w : Fin n → F} {e k : ℕ} {c : Fin n → F} (hc : berlekampWelchEval α e k w = some c) :
     c ∈ reedSolomon α k ∧ hammingDist w c ≤ e := by
-  dsimp only [berlekampWelchEval] at hc
-  cases hq : berlekampWelchCoeffs α e k w with
-  | none =>
-    rw [hq] at hc
-    cases hc
-  | some q =>
-    rw [hq, Option.map_some, Option.some.injEq] at hc
-    obtain ⟨_, _, hdeg, hdist⟩ := berlekampWelchCoeffs_spec hq
-    have hceq : c = fun i => (ofCoeffList q).eval (α i) := by
-      rw [← hc]
-      exact funext fun i => (eval_ofCoeffList (α i) q).symm
-    rw [hceq, hammingDist_comm]
-    exact ⟨eval_mem_reedSolomon α hdeg, hdist⟩
+  obtain ⟨q, hq, rfl⟩ := Option.map_eq_some_iff.1 hc
+  obtain ⟨_, _, hdeg, hdist⟩ := berlekampWelchCoeffs_spec hq
+  rw [show (fun i => evalCoeffList (α i) q) = fun i => (ofCoeffList q).eval (α i) from
+    funext fun i => (eval_ofCoeffList (α i) q).symm, hammingDist_comm]
+  exact ⟨eval_mem_reedSolomon α hdeg, hdist⟩
 
 /-- Unique-decoding completeness of `berlekampWelchEval`: whenever `α` is injective,
 `2 * e + k ≤ n`, `c ∈ reedSolomon α k`, and `hammingDist w c ≤ e`,
@@ -307,12 +274,8 @@ theorem berlekampWelchEval_eq_some_of_mem_reedSolomon {F : Type*} [Field F] [Dec
     {n : ℕ} {α w c : Fin n → F} (hα : Function.Injective α) {e k : ℕ} (hn : 2 * e + k ≤ n)
     (hc : c ∈ reedSolomon α k) (hd : hammingDist w c ≤ e) :
     berlekampWelchEval α e k w = some c := by
-  obtain ⟨p, hp, rfl⟩ := mem_reedSolomon.mp hc
-  rw [hammingDist_comm] at hd
-  obtain ⟨q, hq, hqp⟩ := berlekampWelchCoeffs_eq_some hα hn hp hd
-  rw [berlekampWelchEval, hq, Option.map_some]
-  congr 1
-  funext i
-  rw [← eval_ofCoeffList, hqp]
+  obtain ⟨p, hp, rfl⟩ := mem_reedSolomon.1 hc
+  obtain ⟨q, hq, hqp⟩ := berlekampWelchCoeffs_eq_some hα hn hp (hammingDist_comm w _ ▸ hd)
+  simp [berlekampWelchEval, hq, ← eval_ofCoeffList, hqp]
 
 end Cslib.Code

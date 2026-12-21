@@ -12,7 +12,6 @@ public import CslibFrontier.Foundations.Data.Code.BerlekampMasseyCyclicBCHAndFor
 public import CslibFrontier.Foundations.Data.Code.BerlekampMasseyCyclicBCHAndForneyDecoding.ErasureBerlekampMassey
 public import CslibFrontier.Foundations.Data.Code.CoordinateErasures
 import Mathlib.LinearAlgebra.Lagrange
-import Mathlib.Tactic.Ring
 
 /-!
 # Errors-and-erasures decoding from consecutive parity checks
@@ -109,10 +108,8 @@ private theorem coeff_locator_mul_syndrome {S : F[X]} {w : Fin n → F}
   | empty => simpa [bchLocatorOn, scaleErasures] using hS j (by simpa using hj)
   | @insert a E ha ih =>
     rw [card_insert_of_notMem ha] at hj ⊢
-    have step : bchLocatorOn loc (insert a E) =
-        (1 - C (loc a) * X) * bchLocatorOn loc E := prod_insert ha
-    rw [step, mul_assoc, sub_mul, one_mul, mul_assoc, coeff_sub, coeff_C_mul,
-      Nat.add_right_comm E.card 1 j, coeff_X_mul, Nat.add_assoc E.card j 1,
+    rw [bchLocatorOn, prod_insert ha, ← bchLocatorOn, mul_assoc, sub_mul, one_mul, mul_assoc,
+      coeff_sub, coeff_C_mul, Nat.add_right_comm E.card 1 j, coeff_X_mul, Nat.add_assoc E.card j 1,
       ih (j + 1) (by omega), ih j (by omega), Finset.mul_sum, ← sum_sub_distrib]
     refine sum_congr rfl fun i _ => ?_
     rw [scaleErasures, scaleErasures, eval_nodal, eval_nodal, prod_insert ha,
@@ -139,34 +136,26 @@ theorem recoverOn_eq {v c w : Fin n → F} {U : Finset (Fin n)}
   funext i
   by_cases hi : i ∈ U
   · let weight := fun j => v j * ∏ a ∈ U.erase i, (loc j - loc a)
-    have hi' : weight i ≠ 0 := by
-      refine mul_ne_zero (hne i hi) ?_
+    have hi' : weight i ≠ 0 := mul_ne_zero (hne i hi) <| by
       simpa only [nodalWeight_eq_eval_nodal_erase_inv, eval_nodal, ne_eq, inv_eq_zero] using
         nodalWeight_ne_zero hinj hi
     have hz : ∑ j, c j * weight j = 0 := by
-      have hS (j : ℕ) (hj : j < U.card) :
-          (0 : F[X]).coeff j = ∑ k, (c * v) k * loc k ^ (0 + j) := by
-        rw [zero_add, hc j hj, coeff_zero]
-      have h := coeff_locator_mul_syndrome hS (U.erase i) 0 (by
-        simpa only [add_zero] using card_erase_lt_of_mem hi)
       simpa only [weight, scaleErasures, Pi.mul_apply, eval_nodal, zero_add, pow_zero,
-        mul_one, mul_zero, coeff_zero, mul_assoc] using h.symm
+        mul_one, mul_zero, coeff_zero, mul_assoc] using
+        (coeff_locator_mul_syndrome (r := U.card) (b := 0) (S := 0) (w := c * v)
+          (fun j hj => by rw [zero_add, hc j hj, coeff_zero]) (U.erase i) 0
+          (by simpa only [add_zero] using card_erase_lt_of_mem hi)).symm
     have eq : ∑ j, w j * weight j = (w i - c i) * weight i := by
       rw [← sub_zero (∑ j, w j * weight j), ← hz, ← sum_sub_distrib, sub_mul]
-      apply sum_eq_single i _ (by simp)
-      intro j _ hji
+      refine sum_eq_single i (fun j _ hji => ?_) (by simp)
       by_cases h : w j = c j
       · rw [h, sub_self]
-      have hj : j ∈ U.erase i := mem_erase.mpr ⟨hji, cover j h⟩
-      have zero : weight j = 0 := by
-        dsimp only [weight]
-        rw [← eval_nodal, eval_nodal_at_node hj, mul_zero]
-      rw [zero, mul_zero, mul_zero, sub_self]
+      · simp [weight, ← eval_nodal, eval_nodal_at_node (mem_erase.2 ⟨hji, cover j h⟩)]
     rw [recoverOn, ite_eq_left hi]
     change w i - (∑ j, w j * weight j) / weight i = _
     rw [eq, mul_div_cancel_right₀ _ hi', sub_sub_cancel]
   · rw [recoverOn, ite_eq_right hi]
-    exact not_ne_iff.mp fun h => hi (cover i h)
+    exact not_ne_iff.1 fun h => hi (cover i h)
 
 /-- Filling the marked positions enforces the first `U.card` weighted checks on
 any input, even when no codeword is supplied. Only the marked locators must be
@@ -208,11 +197,9 @@ private theorem scale_ne_zero (hinj : Function.Injective loc) {E : Finset (Fin n
 /-- Each erasure consumes one consecutive parity check. -/
 private theorem isAlternantBCHWord_scaleErasures {c : Fin n → F} (E : Finset (Fin n))
     (hc : ∀ k < r, ∑ i, c i * loc i ^ (b + k) = 0) (budget : 2 * t + E.card ≤ r) :
-    IsAlternantBCHWord loc b t (scaleErasures loc E c) := by
-  have hS (k : ℕ) (hk : k < r) : (0 : F[X]).coeff k = ∑ i, c i * loc i ^ (b + k) := by
-    rw [coeff_zero, hc k hk]
-  intro j
-  rw [← coeff_locator_mul_syndrome hS E j.val (by omega), mul_zero, coeff_zero]
+    IsAlternantBCHWord loc b t (scaleErasures loc E c) := fun j => by
+  rw [← coeff_locator_mul_syndrome (fun k hk => by rw [coeff_zero, hc k hk]) E j.val (by omega),
+    mul_zero, coeff_zero]
 
 variable [DecidableEq F]
 
@@ -220,12 +207,12 @@ variable [DecidableEq F]
 private theorem support_scaleErasures (hinj : Function.Injective loc) (E : Finset (Fin n))
     (w c : Fin n → F) :
     (univ.filter fun i => (scaleErasures loc E w - scaleErasures loc E c) i ≠ 0) =
-      disagreementsOutside E w c := by
-  refine filter_congr fun i _ => ?_
-  rw [Pi.sub_apply, sub_ne_zero]
-  by_cases hi : i ∈ E
-  · simp [scaleErasures, eval_nodal_at_node hi, hi]
-  simp [scaleErasures, hi, mul_left_inj' (scale_ne_zero hinj hi)]
+      disagreementsOutside E w c :=
+  filter_congr fun i _ => by
+    rw [Pi.sub_apply, sub_ne_zero]
+    by_cases hi : i ∈ E
+    · simp [scaleErasures, eval_nodal_at_node hi, hi]
+    · simp [scaleErasures, hi, mul_left_inj' (scale_ne_zero hinj hi)]
 
 omit [DecidableEq F] in
 private theorem discrepancy_zero_of_cover {S : F[X]} {w c : Fin n → F}
@@ -234,15 +221,13 @@ private theorem discrepancy_zero_of_cover {S : F[X]} {w c : Fin n → F}
     (U : Finset (Fin n)) (cover : ∀ i, w i ≠ c i → i ∈ U)
     {k : ℕ} (lo : U.card ≤ k) (hi : k < r) : (bchLocatorOn loc U * S).coeff k = 0 := by
   classical
-  have eq : scaleErasures loc U w = scaleErasures loc U c := by
-    funext i
+  have eq : scaleErasures loc U w = scaleErasures loc U c := funext fun i => by
     by_cases he : w i = c i
-    · rw [scaleErasures, scaleErasures, he]
-    simp [scaleErasures, eval_nodal_at_node (cover i he)]
-  have hz (j : ℕ) (hj : j < r) : (0 : F[X]).coeff j = ∑ i, c i * loc i ^ (b + j) := by
-    rw [coeff_zero, hc j hj]
+    · simp [scaleErasures, he]
+    · simp [scaleErasures, eval_nodal_at_node (cover i he)]
   rw [← Nat.add_sub_of_le lo, coeff_locator_mul_syndrome hS U _ (by omega), eq,
-    ← coeff_locator_mul_syndrome hz U _ (by omega), mul_zero, coeff_zero]
+    ← coeff_locator_mul_syndrome (fun j hj => by rw [coeff_zero, hc j hj]) U _ (by omega),
+    mul_zero, coeff_zero]
 
 /-- **Berlekamp–Massey initialized with the erasure locator** ([Blahut2003], Section 7.5,
 pp. 203–205). Starting with the known erasures and consuming every remaining check gives the
@@ -256,12 +241,10 @@ theorem erasureBM_eq_locator (hne : ∀ i, loc i ≠ 0) (hinj : Function.Injecti
     let U := E ∪ disagreementsOutside E w c
     let st := ErasureBMState.run (bchLocatorOn loc E) E.card S (r - E.card)
     st.len = U.card ∧ st.locator = bchLocatorOn loc U := by
-  let D := disagreementsOutside E w c
-  let U := E ∪ D
+  set D := disagreementsOutside E w c
+  set U := E ∪ D
   let run := ErasureBMState.run (bchLocatorOn loc E) E.card S
   have disj := disjoint_disagreementsOutside E w c
-  have hcard : U.card = E.card + D.card := card_union_of_disjoint disj
-  change 2 * D.card + E.card ≤ r at budget
   suffices ∀ m, 2 * D.card ≤ m → m ≤ r - E.card →
       (run m).len = U.card ∧ (run m).locator = bchLocatorOn loc U from
     this _ (by omega) le_rfl
@@ -269,30 +252,29 @@ theorem erasureBM_eq_locator (hne : ∀ i, loc i ≠ 0) (hinj : Function.Injecti
   induction m, hmin using Nat.le_induction with
   | base =>
     intro _
-    let e := scaleErasures loc E w - scaleErasures loc E c
     let syn := fun j => (bchLocatorOn loc E * S).coeff (E.card + j)
-    have he : cyclicWordWeight e = D.card := congrArg Finset.card (support_scaleErasures hinj E w c)
-    have hs := isAlternantBCHWord_scaleErasures E hc budget
+    have hsupp := support_scaleErasures hinj E w c
+    have he : cyclicWordWeight (scaleErasures loc E w - scaleErasures loc E c) = D.card :=
+      congrArg Finset.card hsupp
     obtain ⟨hlen, hpoly, _⟩ := berlekampMassey_eq_locator_evaluator loc hne hinj b D.card
-      hs he.le (syn := syn) (fun j hj => by
-        unfold e syn
-        rw [add_sub_cancel, coeff_locator_mul_syndrome hS E j (by omega)])
-    rw [bchErrorLocator,
-      show (univ.filter fun i => e i ≠ 0) = D from support_scaleErasures hinj E w c] at hpoly
+      (isAlternantBCHWord_scaleErasures E hc budget) he.le (syn := syn) fun j hj => by
+        dsimp only [syn]
+        rw [add_sub_cancel, coeff_locator_mul_syndrome hS E j (by omega)]
+    rw [bchErrorLocator, hsupp] at hpoly
     unfold run
     rw [ErasureBMState.run_eq]
     change E.card + (berlekampMasseyLFSR syn _).len = U.card ∧
       bchLocatorOn loc E * (berlekampMasseyLFSR syn _).connectionPoly = bchLocatorOn loc U
-    rw [hlen, he, hcard, hpoly, bchLocatorOn, bchLocatorOn, bchLocatorOn, prod_union disj]
+    rw [hlen, he, card_union_of_disjoint disj, hpoly, bchLocatorOn, bchLocatorOn, bchLocatorOn,
+      prod_union disj]
     exact ⟨rfl, rfl⟩
-  | succ m hm ih =>
+  | succ m _ ih =>
     intro h
     obtain ⟨hlen, hloc⟩ := ih (by omega)
-    have hz := discrepancy_zero_of_cover hS hc U (mem_union_disagreementsOutside_of_ne E)
-      (k := E.card + m) (by omega) (by omega)
-    change (ErasureBMState.step _ _ _ (run m)).len = _ ∧
-      (ErasureBMState.step _ _ _ (run m)).locator = _
-    simp [ErasureBMState.step, hloc, hz, hlen]
+    have hcard : U.card = E.card + D.card := card_union_of_disjoint disj
+    simp [run, ErasureBMState.run, ErasureBMState.step, hloc, hlen,
+      discrepancy_zero_of_cover hS hc U (mem_union_disagreementsOutside_of_ne E)
+        (k := E.card + m) (by omega) (by omega)]
 
 /-- Mixed decoding by the erasure-initialized recurrence on the original syndromes,
 reciprocal root search, and Forney correction. The decoder consumes all `r` checks and
@@ -318,17 +300,16 @@ theorem erasureBMDecode_eq (hne : ∀ i, loc i ≠ 0) (hinj : Function.Injective
     (budget : 2 * (disagreementsOutside E w c).card + E.card ≤ r) :
     erasureBMDecode loc b r E w = c := by
   let U := E ∪ disagreementsOutside E w c
-  have size : U.card ≤ r := (card_union_le _ _).trans (by omega)
   have hloc := (erasureBM_eq_locator hne hinj E
     (fun _ hj => bchSyndromePrefix_coeff loc b r w hj) hc budget).2
   funext i
   simp only [erasureBMDecode, hloc, bchLocatorOn_eval_inv_eq_zero_iff hne hinj]
   by_cases hi : i ∈ U
   · rw [ite_eq_left hi, ← (forney_formula_of_cover hne hinj hc U
-      (mem_union_disagreementsOutside_of_ne E) size hi).2,
+      (mem_union_disagreementsOutside_of_ne E) ((card_union_le _ _).trans (by omega)) hi).2,
       sub_sub_cancel]
-  rw [ite_eq_right hi]
-  exact not_ne_iff.mp fun h => hi (mem_union_disagreementsOutside_of_ne E i h)
+  · rw [ite_eq_right hi]
+    exact not_ne_iff.1 fun h => hi (mem_union_disagreementsOutside_of_ne E i h)
 
 /-- Direct mixed decoding after restoring shortened zeros and designating punctured
 positions as erasures. Only the redundancy remaining after puncturing is available. -/
@@ -364,22 +345,16 @@ private theorem locateOutside_eq (hne : ∀ i, loc i ≠ 0) (hinj : Function.Inj
     (budget : 2 * (disagreementsOutside E w c).card + E.card ≤ r) :
     locateOutside loc b ((r - E.card) / 2) E w = some (disagreementsOutside E w c) := by
   let t := (r - E.card) / 2
-  have good := isAlternantBCHWord_scaleErasures E hc (by dsimp [t]; omega : 2 * t + E.card ≤ r)
-  have weight : cyclicWordWeight (scaleErasures loc E w - scaleErasures loc E c) ≤ t := by
-    rw [cyclicWordWeight, support_scaleErasures hinj]
-    dsimp [t]
-    omega
+  have hsupp := support_scaleErasures hinj E w c
   unfold locateOutside
   extract_lets scaled checks syn
-  have hsyn (j : ℕ) (hj : j < 2 * t) :
-      syn j = ∑ i, scaleErasures loc E w i * loc i ^ (b + j) := by
-    dsimp only [t] at hj
-    simp [syn, checks, scaled, hj, scaleErasures, eval_nodal]
-  have found := boundedBerlekampMassey_chienSearch hne hinj id good weight hsyn
-  have h := congrArg (Option.map Prod.snd) found
-  have hs := support_scaleErasures hinj E w c
-  simp only [Pi.sub_apply, sub_ne_zero] at hs
-  simpa only [Option.map_map, Option.map_some, Function.comp_def, id, hs] using h
+  have found := boundedBerlekampMassey_chienSearch hne hinj id (syn := syn)
+    (isAlternantBCHWord_scaleErasures E hc (by dsimp [t]; omega : 2 * t + E.card ≤ r))
+    (by rw [cyclicWordWeight, hsupp]; dsimp [t]; omega)
+    (fun j (hj : j < 2 * t) => by simp [syn, checks, scaled, t, hj, scaleErasures, eval_nodal])
+  simp only [Pi.sub_apply, sub_ne_zero] at hsupp
+  simpa only [Option.map_map, Option.map_some, Function.comp_def, id, hsupp] using
+    congrArg (Option.map Prod.snd) found
 
 /-- A full-word candidate for `r` consecutive checks. Overflow or more than `r`
 erasures leaves the input unchanged. Beyond the mixed radius the caller must
@@ -399,11 +374,10 @@ theorem mixedCandidate_eq (hne : ∀ i, loc i ≠ 0) (hinj : Function.Injective 
     (hc : ∀ j < r, ∑ i, c i * loc i ^ (b + j) = 0)
     (budget : 2 * (disagreementsOutside E w c).card + E.card ≤ r) :
     mixedCandidate loc b r E w = Vector.ofFn c := by
-  have size : (E ∪ disagreementsOutside E w c).card ≤ r :=
-    (card_union_le _ _).trans (by omega)
   rw [mixedCandidate, ite_eq_left (by omega), locateOutside_eq hne hinj hc budget]
   refine congrArg Vector.ofFn (recoverOn_eq (fun i _ => pow_ne_zero b (hne i)) hinj.injOn
     (fun j hj => ?_) (mem_union_disagreementsOutside_of_ne E))
-  simpa only [Pi.mul_apply, pow_add, mul_assoc] using hc j (lt_of_lt_of_le hj size)
+  simpa only [Pi.mul_apply, pow_add, mul_assoc] using
+    hc j (hj.trans_le ((card_union_le _ _).trans (by omega)))
 
 end Cslib.Code.BerlekampMasseyBCHForney

@@ -12,13 +12,6 @@ public import Mathlib.Algebra.Order.Floor.Div
 public import Mathlib.Data.Matrix.Mul
 import CslibFrontier.Foundations.Data.Code.GriesmerBound
 import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
-import Mathlib.Algebra.GroupWithZero.Units.Fintype
-import Mathlib.Algebra.Ring.GeomSum
-import Mathlib.LinearAlgebra.Dimension.DivisionRing
-import Mathlib.LinearAlgebra.Dimension.Free
-import Mathlib.LinearAlgebra.FiniteDimensional.Basic
-import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
-import Mathlib.Tactic.Zify
 
 /-!
 # Residual codes, the Griesmer bound, and simplex codes
@@ -150,25 +143,22 @@ theorem finrank_residualLinear_add_one {ι F : Type*} [Fintype ι] [Field F] [Fi
     Module.finrank F (residualLinear C c) + 1 = Module.finrank F C := by
   let resMap : C →ₗ[F] ({i : ι // c i = 0} → F) :=
     (LinearMap.funLeft F F (Subtype.val : {i : ι // c i = 0} → ι)).comp C.subtype
-  have hrange : LinearMap.range resMap = residualLinear C c := by
-    ext y
-    simp only [LinearMap.mem_range, Subtype.exists, resMap, LinearMap.coe_comp,
-      Submodule.coe_subtype, Function.comp_apply, mem_residualLinear]
-    exact ⟨fun ⟨a, ha, h⟩ => ⟨a, ha, h⟩, fun ⟨a, ha, h⟩ => ⟨a, ha, h⟩⟩
-  let cSub : C := ⟨c, hc⟩
-  have hcSub0 : cSub ≠ 0 := fun h => hc0 (congrArg Subtype.val h)
-  have hker : LinearMap.ker resMap = F ∙ cSub := by
-    refine le_antisymm (fun xSub hxker => ?_) ?_
-    · by_contra hx_not
-      have hsum_ge := card_mul_le_of_forall_sub_smul_ne_zero xSub.property hc hd
-        fun a h0 => hx_not <| by
-        exact Submodule.mem_span_singleton.2 ⟨a, Subtype.ext (sub_eq_zero.1 h0).symm⟩
-      have hres0 : xSub.val ∘ (Subtype.val : {i : ι // c i = 0} → ι) = 0 := hxker
-      rw [hres0, hammingNorm_zero, mul_zero, zero_add] at hsum_ge
-      omega
-    · exact (Submodule.span_singleton_le_iff_mem _ _).2 (funext fun i => i.property)
+  have hrange : LinearMap.range resMap = residualLinear C c :=
+    Submodule.ext fun _ => by
+      simp only [resMap, LinearMap.mem_range, LinearMap.comp_apply, Submodule.coe_subtype,
+        Subtype.exists, exists_prop, mem_residualLinear]
+      rfl
+  have hker : LinearMap.ker resMap = F ∙ (⟨c, hc⟩ : C) := le_antisymm
+    (fun xSub hxker => by_contra fun hx_not => by
+      have hsum_ge := card_mul_le_of_forall_sub_smul_ne_zero xSub.property hc hd fun a h0 =>
+        hx_not (Submodule.mem_span_singleton.2 ⟨a, Subtype.ext (sub_eq_zero.1 h0).symm⟩)
+      rw [show xSub.val ∘ (Subtype.val : {i : ι // c i = 0} → ι) = 0 from hxker,
+        hammingNorm_zero, mul_zero, zero_add] at hsum_ge
+      omega)
+    ((Submodule.span_singleton_le_iff_mem _ _).2 (funext fun i => i.property))
   have hrn := LinearMap.finrank_range_add_finrank_ker resMap
-  rwa [hrange, hker, finrank_span_singleton hcSub0] at hrn
+  rwa [hrange, hker, finrank_span_singleton (show (⟨c, hc⟩ : C) ≠ 0 from
+    fun h => hc0 (congrArg Subtype.val h))] at hrn
 
 /-! ### The Griesmer bound -/
 
@@ -186,14 +176,12 @@ theorem sum_ceilDiv_pow_le_card {ι F : Type*} [Fintype ι] [Field F] [Fintype F
 `k + d ≤ n + 1`. -/
 theorem add_sub_one_le_sum_ceilDiv_pow {d k q : ℕ} (hd : 1 ≤ d) (hk : 1 ≤ k) (hq : 1 ≤ q) :
     d + (k - 1) ≤ ∑ i ∈ range k, d ⌈/⌉ q ^ i := by
-  obtain ⟨m, rfl⟩ : ∃ m, k = m + 1 := Nat.exists_eq_succ_of_ne_zero (by omega)
+  obtain ⟨m, rfl⟩ := Nat.exists_eq_add_one_of_ne_zero (by omega : k ≠ 0)
   rw [sum_range_succ', pow_zero, ceilDiv_one, add_tsub_cancel_right, add_comm _ d]
-  refine Nat.add_le_add_left ?_ d
-  calc m = ∑ _i ∈ range m, 1 := by simp
-    _ ≤ ∑ i ∈ range m, d ⌈/⌉ q ^ (i + 1) := sum_le_sum fun i _ => Nat.pos_of_ne_zero fun h0 => by
-      have := (ceilDiv_le_iff_le_mul (pow_pos (show 0 < q by omega) (i + 1))).1 h0.le
-      rw [mul_zero] at this
-      omega
+  exact Nat.add_le_add_left (le_trans (by simp) (sum_le_sum fun i _ =>
+    Nat.pos_of_ne_zero fun h0 => by
+      have := (ceilDiv_le_iff_le_mul (pow_pos (by omega) (i + 1))).1 h0.le
+      omega)) d
 
 /-! ### `$q$-ary simplex codes and tightness of the Griesmer bound -/
 
@@ -226,17 +214,14 @@ private noncomputable def simplexPointProdUnitsEquivNeZero (F : Type*) [Field F]
     dsimp only
     set w : Fin k → F := (u : F) • v
     let S : Finset (Fin k) := univ.filter fun idx => w idx ≠ 0
-    have hiS : i ∈ S := by
-      simp only [S, mem_filter, mem_univ, true_and, w, Pi.smul_apply, smul_eq_mul, hi1, mul_one]
-      exact u.ne_zero
-    have hmin_eq : S.min' ⟨i, hiS⟩ = i := by
-      refine le_antisymm (S.min'_le i hiS) (not_lt.1 fun hlt' => ?_)
-      have hmem := (mem_filter.1 (S.min'_mem ⟨i, hiS⟩)).2
-      simp only [w, Pi.smul_apply, smul_eq_mul, hzero _ hlt', mul_zero, ne_eq, not_true_eq_false]
-        at hmem
+    have hiS : i ∈ S := mem_filter.2 ⟨mem_univ _, by simp [w, hi1, u.ne_zero]⟩
+    have hmin_eq : S.min' ⟨i, hiS⟩ = i :=
+      le_antisymm (S.min'_le i hiS) (not_lt.1 fun hlt' => by
+        have hmem := (mem_filter.1 (S.min'_mem ⟨i, hiS⟩)).2
+        simp [w, hzero _ hlt'] at hmem)
     have hwi : w (S.min' ⟨i, hiS⟩) = (u : F) := by rw [hmin_eq]; simp [w, hi1]
     refine Prod.ext (Subtype.ext ?_) (Units.ext hwi)
-    change (w (S.min' _) )⁻¹ • w = v
+    change (w (S.min' _))⁻¹ • w = v
     rw [hwi, smul_smul, inv_mul_cancel₀ u.ne_zero, one_smul]
   right_inv := by
     rintro ⟨w, hw⟩
@@ -246,21 +231,17 @@ private noncomputable def simplexPointProdUnitsEquivNeZero (F : Type*) [Field F]
     set S : Finset (Fin k) := univ.filter fun i => w i ≠ 0
     have hS : S.Nonempty := by
       obtain ⟨i, hi⟩ := Function.ne_iff.1 hw; exact ⟨i, mem_filter.2 ⟨mem_univ i, hi⟩⟩
-    have hi₀ : w (S.min' hS) ≠ 0 := (mem_filter.1 (S.min'_mem hS)).2
-    rw [← mul_assoc, mul_inv_cancel₀ hi₀, one_mul]
+    rw [← mul_assoc, mul_inv_cancel₀ (mem_filter.1 (S.min'_mem hS)).2, one_mul]
 
 /-- Over a finite field `F` of size `q = |F|`, there are `∑_{i < k} q ^ i = (q ^ k - 1) / (q - 1)`
 normalized projective points in `SimplexPoint F k`. -/
 theorem card_simplexPoint (F : Type*) [Field F] [Fintype F] [DecidableEq F] (k : ℕ) :
     Fintype.card (SimplexPoint F k) = ∑ i ∈ range k, Fintype.card F ^ i := by
   have hbij := Fintype.card_congr (simplexPointProdUnitsEquivNeZero F k)
-  rw [Fintype.card_prod, Fintype.card_units] at hbij
-  have hne : Fintype.card {w : Fin k → F // w ≠ 0} = Fintype.card F ^ k - 1 := by
-    rw [Fintype.card_subtype_compl, Fintype.card_subtype_eq, Fintype.card_fun, Fintype.card_fin]
-  rw [hne] at hbij
-  have hq : 1 < Fintype.card F := Fintype.one_lt_card
-  refine Nat.mul_right_cancel (m := Fintype.card F - 1) (by omega) ?_
-  zify [hq.le, Nat.one_le_pow k (Fintype.card F) Fintype.card_pos] at hbij ⊢
+  rw [Fintype.card_prod, Fintype.card_units, Fintype.card_subtype_compl, Fintype.card_subtype_eq,
+    Fintype.card_fun, Fintype.card_fin] at hbij
+  refine Nat.mul_right_cancel (m := Fintype.card F - 1) (Nat.sub_pos_of_lt Fintype.one_lt_card) ?_
+  zify [Fintype.one_lt_card.le, Nat.one_le_pow k (Fintype.card F) Fintype.card_pos] at hbij ⊢
   rw [hbij]
   simpa using (geom_sum_mul (Fintype.card F : ℤ) k).symm
 
@@ -289,14 +270,12 @@ theorem mem_simplexCode {F : Type*} [Field F] {k : ℕ} {w : SimplexPoint F k �
 
 /-- `simplexEncode F k` is injective over every field `F`. -/
 theorem simplexEncode_injective (F : Type*) [Field F] (k : ℕ) :
-    Function.Injective (simplexEncode F k) := by
+    Function.Injective (simplexEncode F k) := fun _ _ hxy => by
   classical
-  intro x y hxy
   funext i
-  let p : SimplexPoint F k :=
-    ⟨Pi.single i 1, i, Pi.single_eq_same i 1, fun j hj => Pi.single_eq_of_ne hj.ne 1⟩
-  have heval : x ⬝ᵥ Pi.single i (1 : F) = y ⬝ᵥ Pi.single i (1 : F) := congrFun hxy p
-  simpa only [dotProduct_single, mul_one] using heval
+  have heval := congrFun hxy
+    ⟨Pi.single i 1, i, Pi.single_eq_same i 1, fun _ hj => Pi.single_eq_of_ne hj.ne 1⟩
+  simpa only [simplexEncode_apply, dotProduct_single, mul_one] using heval
 
 /-- The `$q$-ary simplex code` `simplexCode F k` has dimension `k`. -/
 @[simp]
@@ -310,62 +289,52 @@ every nonzero message `x : Fin k → F` encodes to a codeword of Hamming weight 
 theorem hammingNorm_simplexEncode {F : Type*} [Field F] [Fintype F] [DecidableEq F] {k : ℕ}
     {x : Fin k → F} (hx : x ≠ 0) :
     hammingNorm (simplexEncode F k x) = Fintype.card F ^ (k - 1) := by
-  obtain ⟨i₀, _⟩ : ∃ i₀ : Fin k, x i₀ ≠ 0 := Function.ne_iff.1 hx
-  have hk_pos : 1 ≤ k := Fin.pos i₀
-  have hpow : Fintype.card F ^ k = Fintype.card F ^ (k - 1) * Fintype.card F := by
-    rw [← pow_succ, Nat.sub_add_cancel hk_pos]
-  have hker_eq : #{w : Fin k → F | x ⬝ᵥ w = 0} = Fintype.card F ^ (k - 1) := by
-    simpa only [dotProduct_comm x, Fintype.card_fin] using Finset.card_filter_dotProduct_eq hx 0
-  have hnonzero_dot :
-      #{w : Fin k → F | x ⬝ᵥ w ≠ 0} = Fintype.card F ^ (k - 1) * (Fintype.card F - 1) := by
-    have hpart := card_filter_add_card_filter_not (s := (univ : Finset (Fin k → F)))
-      (fun w => x ⬝ᵥ w = 0)
-    rw [card_univ, Fintype.card_fun, Fintype.card_fin, hker_eq, hpow] at hpart
-    rw [Nat.mul_sub_one, ← hpart, Nat.add_sub_cancel_left]
-  have hbij_dot :
-      #{w : Fin k → F | x ⬝ᵥ w ≠ 0} =
-        hammingNorm (simplexEncode F k x) * (Fintype.card F - 1) := by
-    let e := simplexPointProdUnitsEquivNeZero F k
-    have hev :
-        #{pu : SimplexPoint F k × Fˣ | x ⬝ᵥ (e pu).val ≠ 0} = #{w : Fin k → F | x ⬝ᵥ w ≠ 0} := by
-      refine card_bij (fun pu _ => (e pu).val)
-        (fun pu hpu => mem_filter.2 ⟨mem_univ _, (mem_filter.1 hpu).2⟩)
-        (fun _ _ _ _ h => e.injective (Subtype.ext h)) fun w hw => ?_
-      have hw0 := (mem_filter.1 hw).2
-      exact ⟨e.symm ⟨w, fun h0 => hw0 (by simp [h0])⟩, by simpa using hw0, by simp⟩
-    rw [← hev]
-    have hprod :
-        (univ.filter fun pu : SimplexPoint F k × Fˣ => x ⬝ᵥ (e pu).val ≠ 0) =
-          (univ.filter fun p : SimplexPoint F k => simplexEncode F k x p ≠ 0) ×ˢ
-            (univ : Finset Fˣ) := by
-      ext ⟨p, u⟩
-      simp only [e, simplexPointProdUnitsEquivNeZero, Equiv.coe_fn_mk, dotProduct_smul,
-        smul_eq_mul, mul_ne_zero_iff, mem_filter, mem_univ, mem_product, true_and, and_true,
-        simplexEncode_apply]
-      exact ⟨fun h => mem_filter.2 ⟨mem_univ p, h.2⟩, fun h => ⟨u.ne_zero, (mem_filter.1 h).2⟩⟩
-    rw [hprod, card_product, card_univ, Fintype.card_units]
-    rfl
-  exact Nat.mul_right_cancel (Nat.sub_pos_of_lt Fintype.one_lt_card)
-    (hbij_dot.symm.trans hnonzero_dot)
+  obtain ⟨i₀, _⟩ := Function.ne_iff.1 hx
+  have hpart := card_filter_add_card_filter_not (s := (univ : Finset (Fin k → F))) (x ⬝ᵥ · = 0)
+  rw [card_univ, Fintype.card_fun, Fintype.card_fin,
+    show #{w : Fin k → F | x ⬝ᵥ w = 0} = Fintype.card F ^ (k - 1) by
+      simpa only [dotProduct_comm x, Fintype.card_fin] using Finset.card_filter_dotProduct_eq hx 0,
+    show Fintype.card F ^ k = Fintype.card F ^ (k - 1) * Fintype.card F by
+      rw [← pow_succ, Nat.sub_add_cancel (Fin.pos i₀)]] at hpart
+  let e := simplexPointProdUnitsEquivNeZero F k
+  have hbij : #{w : Fin k → F | x ⬝ᵥ w ≠ 0} =
+      hammingNorm (simplexEncode F k x) * (Fintype.card F - 1) := by
+    rw [show hammingNorm (simplexEncode F k x) * (Fintype.card F - 1) =
+        #((univ.filter fun p : SimplexPoint F k => simplexEncode F k x p ≠ 0) ×ˢ
+          (univ : Finset Fˣ)) by
+      rw [card_product, card_univ, Fintype.card_units]
+      rfl]
+    refine (card_bij (fun pu _ => (e pu).val)
+      (fun pu hpu => mem_filter.2 ⟨mem_univ _, by
+        simpa [e, simplexPointProdUnitsEquivNeZero, dotProduct_smul, pu.2.ne_zero] using
+          (mem_filter.1 (mem_product.1 hpu).1).2⟩)
+      (fun _ _ _ _ h => e.injective (Subtype.ext h)) fun w hw => ?_).symm
+    have hw0 := (mem_filter.1 hw).2
+    refine ⟨e.symm ⟨w, fun h0 => hw0 (by simp [h0])⟩,
+      mem_product.2 ⟨mem_filter.2 ⟨mem_univ _, ?_⟩, mem_univ _⟩, by simp⟩
+    have hmul : ((e (e.symm ⟨w, fun h0 => hw0 (by simp [h0])⟩)).val) = w := by simp
+    rw [← hmul] at hw0
+    exact fun hz => hw0 (by
+      change x ⬝ᵥ ((e.symm _).2.val • (e.symm _).1.val) = 0
+      rw [dotProduct_smul, smul_eq_mul, show x ⬝ᵥ (e.symm _).1.val = 0 from hz, mul_zero])
+  refine Nat.mul_right_cancel (Nat.sub_pos_of_lt Fintype.one_lt_card) (hbij.symm.trans ?_)
+  rw [Nat.mul_sub_one, ← hpart, Nat.add_sub_cancel_left]
 
 /-- For `k ≥ 1`, the `$q$-ary simplex code` `simplexCode F k` has minimum distance `q ^ (k - 1)`. -/
 @[simp]
 theorem minDist_simplexCode {F : Type*} [Field F] [Fintype F] [DecidableEq F] {k : ℕ}
     (hk : 1 ≤ k) :
     minDist (simplexCode F k : Set (SimplexPoint F k → F)) = Fintype.card F ^ (k - 1) := by
-  refine le_antisymm ?_ ?_
-  · let i₀ : Fin k := ⟨0, hk⟩
-    let x₀ : Fin k → F := fun j => if j = i₀ then 1 else 0
-    have hx₀ : x₀ ≠ 0 := fun h => by simpa [x₀] using congrFun h i₀
-    have hw₀ : simplexEncode F k x₀ ≠ 0 := fun h =>
-      hx₀ (simplexEncode_injective F k (h.trans (simplexEncode F k).map_zero.symm))
-    have hle := minDist_le_hammingDist (mem_simplexCode.2 ⟨x₀, rfl⟩) (simplexCode F k).zero_mem hw₀
-    rw [hammingDist_zero_right, hammingNorm_simplexEncode hx₀] at hle
-    exact mod_cast hle
-  · refine (le_minDist_iff_hammingNorm (simplexCode F k)).2 fun w hw hw0 => ?_
-    obtain ⟨x, rfl⟩ := mem_simplexCode.1 hw
-    have hx0 : x ≠ 0 := fun h0 => hw0 (by simp [h0])
-    exact mod_cast (hammingNorm_simplexEncode hx0).ge
+  refine le_antisymm ?_ ((le_minDist_iff_hammingNorm (simplexCode F k)).2 fun w hw hw0 =>
+    let ⟨x, hx⟩ := mem_simplexCode.1 hw
+    mod_cast (hx ▸ hammingNorm_simplexEncode fun h0 => hw0 (by simp [← hx, h0])).ge)
+  have hx₀ : (Pi.single ⟨0, hk⟩ (1 : F) : Fin k → F) ≠ 0 :=
+    fun h => (one_ne_zero (α := F)) (by simpa using congrFun h ⟨0, hk⟩)
+  exact mod_cast (by
+    simpa only [hammingDist_zero_right, hammingNorm_simplexEncode hx₀] using
+      minDist_le_hammingDist (mem_simplexCode.2 ⟨_, rfl⟩) (simplexCode F k).zero_mem
+        fun h => hx₀ (simplexEncode_injective F k (h.trans (simplexEncode F k).map_zero.symm)) :
+    minDist (simplexCode F k : Set (SimplexPoint F k → F)) ≤ (Fintype.card F ^ (k - 1) : ℕ))
 
 /-- **Tightness of the Griesmer bound**: for every finite field `F` and every dimension `k ≥ 1`,
 `simplexCode F k` meets `sum_ceilDiv_pow_le_card` with exact equality. -/
@@ -376,8 +345,8 @@ theorem sum_ceilDiv_pow_simplexCode (F : Type*) [Field F] [Fintype F] [Decidable
       Fintype.card (SimplexPoint F k) := by
   rw [finrank_simplexCode, card_simplexPoint, ← sum_range_reflect (fun i => Fintype.card F ^ i) k]
   refine sum_congr rfl fun i hi => ?_
-  have hpow : Fintype.card F ^ (k - 1) = Fintype.card F ^ i • Fintype.card F ^ (k - 1 - i) := by
-    rw [smul_eq_mul, ← pow_add, Nat.add_sub_cancel' (by have := mem_range.1 hi; omega)]
-  rw [hpow, smul_ceilDiv (pow_pos Fintype.card_pos i)]
+  rw [show Fintype.card F ^ (k - 1) = Fintype.card F ^ i • Fintype.card F ^ (k - 1 - i) by
+      rw [smul_eq_mul, ← pow_add, Nat.add_sub_cancel' (by have := mem_range.1 hi; omega)],
+    smul_ceilDiv (pow_pos Fintype.card_pos i)]
 
 end Cslib.Code

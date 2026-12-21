@@ -108,10 +108,10 @@ theorem degree_lt_and_lt_card_of_mem_sudan (h : P ∈ sudan α w k D) :
 
 /-- **The size of the list.** Sudan's decoder lists `L` polynomials with `L * (k - 1) ≤ D`: at most
 `D / (k - 1)` of them for `k ≥ 2`. -/
-theorem card_sudan_mul_le : #(sudan α w k D) * (k - 1) ≤ D := by
-  refine (Nat.mul_le_mul_right _ ?_).trans
+theorem card_sudan_mul_le : #(sudan α w k D) * (k - 1) ≤ D :=
+  (Nat.mul_le_mul_right _ <|
+    (card_filter_le _ _).trans <| (Multiset.toFinset_card_le _).trans (card_roots' _)).trans
     (Sudan.weightedDegreeLE_interpolant α w (k - 1) D).natDegree_mul_le
-  exact (card_filter_le _ _).trans (Multiset.toFinset_card_le _ |>.trans (card_roots' _))
 
 /-- **Sudan's list decoder lists the polynomials with large agreement.** With distinct points,
 `k ≥ 2` and more than `n` monomials of `(1, k - 1)`-weighted degree at most `D`, Sudan's decoder
@@ -119,10 +119,11 @@ lists exactly the polynomials of degree less than `k` that agree with the receiv
 `D` points. -/
 theorem mem_sudan_iff (hα : Function.Injective α) (hk : 2 ≤ k)
     (hn : Fintype.card ι < #(Sudan.monomials (k - 1) D)) :
-    P ∈ sudan α w k D ↔ P.degree < k ∧ D < #{i | P.eval (α i) = w i} := by
-  refine ⟨degree_lt_and_lt_card_of_mem_sudan, fun ⟨hP1, hP2⟩ => ?_⟩
-  have hQ := Sudan.isInterpolant_interpolant α w (by omega) hn
-  exact mem_filter.2 ⟨Multiset.mem_toFinset.2 (hQ.mem_roots hα (by nat_degree) hP2), hP1, hP2⟩
+    P ∈ sudan α w k D ↔ P.degree < k ∧ D < #{i | P.eval (α i) = w i} :=
+  ⟨degree_lt_and_lt_card_of_mem_sudan, fun ⟨hP1, hP2⟩ =>
+    mem_filter.2 ⟨Multiset.mem_toFinset.2
+      ((Sudan.isInterpolant_interpolant α w (by omega) hn).mem_roots hα (by nat_degree) hP2),
+      hP1, hP2⟩⟩
 
 /-- **Algebraic correctness of Sudan's list-decoding specification** (after [Sudan1997]). With
 distinct points, `k ≥ 2` and `2 * (k - 1) * n < (D + 1) * (D + 2)`, the `noncomputable`
@@ -132,10 +133,9 @@ them. This proves algebraic correctness only; executable root finding and runnin
 open in #13700. -/
 theorem mem_sudan_iff_of_lt (hα : Function.Injective α) (hk : 2 ≤ k)
     (hn : 2 * (k - 1) * Fintype.card ι < (D + 1) * (D + 2)) :
-    P ∈ sudan α w k D ↔ P.degree < k ∧ D < #{i | P.eval (α i) = w i} := by
-  refine mem_sudan_iff hα hk ?_
-  have := Sudan.add_one_mul_add_two_le_two_mul_mul_card_monomials (w := k - 1) (by omega) D
-  exact Nat.lt_of_mul_lt_mul_left (hn.trans_le this)
+    P ∈ sudan α w k D ↔ P.degree < k ∧ D < #{i | P.eval (α i) = w i} :=
+  mem_sudan_iff hα hk <| Nat.lt_of_mul_lt_mul_left <|
+    hn.trans_le (Sudan.add_one_mul_add_two_le_two_mul_mul_card_monomials (w := k - 1) (by omega) D)
 
 /-- **List decoding of Reed–Solomon codes.** With distinct points, `k ≥ 2` and
 `2 * (k - 1) * n < (D + 1) * (D + 2)`, every codeword of the Reed–Solomon code of dimension `k`
@@ -153,24 +153,25 @@ theorem exists_mem_sudan_of_mem_reedSolomon (hα : Function.Injective α) (hk : 
 dimension `k` that agree with a word at more than `D` points satisfies `L * (k - 1) ≤ D`. -/
 theorem ncard_sep_reedSolomon_mul_le (hα : Function.Injective α) (hk : 2 ≤ k)
     (hn : 2 * (k - 1) * Fintype.card ι < (D + 1) * (D + 2)) (w : ι → F) :
-    {c ∈ (reedSolomon α k : Set (ι → F)) | D < #{i | c i = w i}}.ncard * (k - 1) ≤ D := by
-  refine (Nat.mul_le_mul_right _ ?_).trans (card_sudan_mul_le (α := α) (w := w))
-  calc {c ∈ (reedSolomon α k : Set (ι → F)) | D < #{i | c i = w i}}.ncard
-      ≤ ((fun P : F[X] => fun i => P.eval (α i)) '' (sudan α w k D : Set F[X])).ncard := by
-        refine Set.ncard_le_ncard (fun c hc => ?_) ((sudan α w k D).finite_toSet.image _)
-        obtain ⟨P, hP, rfl⟩ := exists_mem_sudan_of_mem_reedSolomon hα hk hn hc.1 hc.2
-        exact ⟨P, hP, rfl⟩
-    _ ≤ (sudan α w k D : Set F[X]).ncard := Set.ncard_image_le (sudan α w k D).finite_toSet
-    _ = #(sudan α w k D) := Set.ncard_coe_finset _
+    {c ∈ (reedSolomon α k : Set (ι → F)) | D < #{i | c i = w i}}.ncard * (k - 1) ≤ D :=
+  (Nat.mul_le_mul_right _ <|
+    (Set.ncard_le_ncard
+      (s := {c ∈ (reedSolomon α k : Set (ι → F)) | D < #{i | c i = w i}})
+      (t := (fun P : F[X] => fun i => P.eval (α i)) '' (sudan α w k D : Set F[X]))
+      (fun _ hc =>
+        let ⟨P, hP, hPc⟩ := exists_mem_sudan_of_mem_reedSolomon hα hk hn hc.1 hc.2
+        ⟨P, hP, hPc⟩) ((sudan α w k D).finite_toSet.image _)).trans <|
+    (Set.ncard_image_le (sudan α w k D).finite_toSet).trans_eq (Set.ncard_coe_finset _)).trans
+    (card_sudan_mul_le (α := α) (w := w))
 
 /-! ### Johnson list-size bounds for degree-bounded polynomials -/
 
 private theorem card_inter_filter_eval_eq_le [DecidableEq ι] (hα : Function.Injective α)
     (w : ι → F) {d : ℕ} {P Q : F[X]} (hP : P.natDegree ≤ d) (hQ : Q.natDegree ≤ d) (hne : P ≠ Q) :
-    #(({i | P.eval (α i) = w i} : Finset ι) ∩ ({i | Q.eval (α i) = w i} : Finset ι)) ≤ d := by
-  refine (card_le_card fun i hi => ?_).trans (card_filter_eval_eq_eval_le hα hP hQ hne)
-  simp only [mem_inter, mem_filter, mem_univ, true_and] at hi ⊢
-  exact hi.1.trans hi.2.symm
+    #(({i | P.eval (α i) = w i} : Finset ι) ∩ ({i | Q.eval (α i) = w i} : Finset ι)) ≤ d :=
+  (card_le_card fun _ hi => by
+    simp only [mem_inter, mem_filter, mem_univ, true_and] at hi ⊢
+    exact hi.1.trans hi.2.symm).trans (card_filter_eval_eq_eval_le hα hP hQ hne)
 
 /-- **The Johnson bound for degree-bounded polynomials**, in agreement form: if each `P ∈ L` has
 `natDegree ≤ d` and agrees with `w` at `a` or more of the distinct points `α i`, then
@@ -207,8 +208,7 @@ theorem finite_sep_natDegree_le (hα : Function.Injective α) (w : ι → F) {d 
   have hinter := card_inter_filter_eval_eq_le hα w hP.1 hQ.1 hne
   change ({i | P.eval (α i) = w i} : Finset ι) = ({i | Q.eval (α i) = w i} : Finset ι) at hPQ
   rw [← hPQ, inter_self] at hinter
-  have := hP.2
-  omega
+  exact not_le.2 (hda.trans_le hP.2) hinter
 
 /-- **The Johnson bound for the set of degree-bounded polynomials**, `2 * |ι| / a` form: if
 `2 * |ι| * d < a ^ 2` (or `d < a` and `2 * |ι| * d ≤ a ^ 2`), the number `L` of polynomials of
@@ -232,39 +232,29 @@ theorem ncard_sep_natDegree_le_le_two_div [Nonempty ι] (hα : Function.Injectiv
     ({P : F[X] | P.natDegree ≤ d ∧
       ε * Fintype.card ι ≤ #{i | P.eval (α i) = w i}}.ncard : ℝ) ≤ 2 / ε := by
   set n := Fintype.card ι
-  have hn0 : 0 < n := Fintype.card_pos
-  have hnR : (0 : ℝ) < n := Nat.cast_pos.2 hn0
+  have hnR : (0 : ℝ) < n := Nat.cast_pos.2 Fintype.card_pos
   have hε0 : 0 < ε := lt_of_le_of_lt (by positivity) hε
   set S : Set F[X] := {P : F[X] | P.natDegree ≤ d ∧ ε * n ≤ #{i | P.eval (α i) = w i}}
-  rcases S.eq_empty_or_nonempty with hS | ⟨P₀, hP₀⟩
-  · rw [hS, Set.ncard_empty, Nat.cast_zero]
-    positivity
+  rcases S.eq_empty_or_nonempty with hS | ⟨_, hP₀⟩
+  · simpa [hS] using div_nonneg zero_le_two hε0.le
   set a := ⌈ε * n⌉₊
   have han : a ≤ n := (Nat.ceil_le.2 hP₀.2).trans (card_le_univ _)
-  have haR : ε * n ≤ a := Nat.le_ceil _
-  have hsq : 4 * (n : ℝ) * d < (a : ℝ) ^ 2 := by
+  have hsqN : 4 * n * d < a ^ 2 := by
     have h1 : (2 * Real.sqrt ((d : ℝ) / n)) ^ 2 < ε ^ 2 := by gcongr
     rw [mul_pow, Real.sq_sqrt (by positivity)] at h1
-    calc 4 * (n : ℝ) * d = 2 ^ 2 * ((d : ℝ) / n) * (n : ℝ) ^ 2 := by field_simp; ring
-      _ < ε ^ 2 * (n : ℝ) ^ 2 := by gcongr
-      _ = (ε * n) ^ 2 := by ring
-      _ ≤ (a : ℝ) ^ 2 := by gcongr
-  have hsqN : 4 * n * d < a ^ 2 := by exact_mod_cast hsq
-  have hda : d < a := by
-    have := Nat.lt_of_mul_lt_mul_left (a := n)
-      (by linarith [hsqN.trans_le (sq a ▸ Nat.mul_le_mul_right a han)] : n * (4 * d) < n * a)
-    omega
-  have hsub : S ⊆ {P : F[X] | P.natDegree ≤ d ∧ a ≤ #{i | P.eval (α i) = w i}} :=
-    fun P hP => ⟨hP.1, Nat.ceil_le.2 hP.2⟩
-  have h2sq : 2 * Fintype.card ι * d ≤ a ^ 2 :=
-    (Nat.mul_le_mul_right d (Nat.mul_le_mul_right n (by decide : 2 ≤ 4))).trans hsqN.le
+    exact_mod_cast calc 4 * (n : ℝ) * d = 2 ^ 2 * ((d : ℝ) / n) * (n : ℝ) ^ 2 := by field_simp; ring
+      _ < (ε * n) ^ 2 := by rw [mul_pow]; gcongr
+      _ ≤ (a : ℝ) ^ 2 := by gcongr; exact Nat.le_ceil _
+  have hda : d < a := by nlinarith [Nat.mul_le_mul_right a han]
   have hcard : S.ncard * a ≤ 2 * n :=
-    (Nat.mul_le_mul_right a (Set.ncard_le_ncard hsub (finite_sep_natDegree_le hα w hda))).trans
-      (ncard_sep_natDegree_le_mul_le_two_mul hα w hda h2sq)
-  have hcardR : (S.ncard : ℝ) * (ε * n) ≤ 2 * n :=
-    (mul_le_mul_of_nonneg_left haR (Nat.cast_nonneg _)).trans (by exact_mod_cast hcard)
-  rw [le_div_iff₀ hε0]
-  exact le_of_mul_le_mul_right (by simpa only [mul_assoc] using hcardR) hnR
+    (Nat.mul_le_mul_right a <| Set.ncard_le_ncard (s := S)
+      (t := {P : F[X] | P.natDegree ≤ d ∧ a ≤ #{i | P.eval (α i) = w i}})
+      (fun _ hP => ⟨hP.1, Nat.ceil_le.2 hP.2⟩) (finite_sep_natDegree_le hα w hda)).trans
+      (ncard_sep_natDegree_le_mul_le_two_mul hα w hda (by nlinarith))
+  exact (le_div_iff₀ hε0).2 <| le_of_mul_le_mul_right (by
+    simpa only [mul_assoc] using
+      (mul_le_mul_of_nonneg_left (Nat.le_ceil _) (Nat.cast_nonneg _)).trans
+        (by exact_mod_cast hcard : (S.ncard : ℝ) * a ≤ 2 * n)) hnR
 
 /-- **Reed–Solomon list-size bound over a finite field** ([Arora and Barak][AroraBarak07],
 Chapter 17, Exercise 9): for any `f : F → F` over a finite field `F`, degree bound `d`, and

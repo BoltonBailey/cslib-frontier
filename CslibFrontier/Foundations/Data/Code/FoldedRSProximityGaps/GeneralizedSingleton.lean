@@ -16,17 +16,6 @@ import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.GWLinearSystem
 import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.HasseWronskian
 import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.CorrelatedAgreement
 import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.Polymatroid
-import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.SymbolicGW
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.Floor.Ring
-import Mathlib.Data.Set.Finite.Basic
-import Mathlib.LinearAlgebra.Dimension.Constructions
-import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
-import Mathlib.RingTheory.Localization.FractionRing
-import Mathlib.Tactic.Abel
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Ring
 
 /-!
 # Weighted Generalized Singleton Bounds for FRS and Multiplicity Codes
@@ -90,75 +79,57 @@ private theorem weighted_generalized_singleton_of_nullity_bound {F ι : Type*} [
   let V : Submodule F F[X] := vectorSpan F (Lset : Set F[X])
   have hV_le : V ≤ Polynomial.degreeLT F k := vectorSpan_le_degreeLT Lset hdeg
   have hdegLT := degreeLT_finiteDimensional F k
-  have : FiniteDimensional F (Polynomial.degreeLT F k) := hdegLT.left
+  have : FiniteDimensional F (Polynomial.degreeLT F k) := hdegLT.1
   have : FiniteDimensional F V :=
     FiniteDimensional.of_injective (Submodule.inclusion hV_le) (Submodule.inclusion_injective hV_le)
   let d := affDim F Lset
-  have hd_eq : Module.finrank F V = d := rfl
-  have hdk : d ≤ k := (Submodule.finrank_mono hV_le).trans_eq hdegLT.right
+  have hdk : d ≤ k := (Submodule.finrank_mono hV_le).trans_eq hdegLT.2
   let shift : F[X] → V := fun f => if h : f - f0 ∈ V then ⟨f - f0, h⟩ else 0
   have hmem_shift : ∀ f ∈ Lset, f - f0 ∈ V := fun f hf => vsub_mem_vectorSpan F hf hf0
   have hshift_inj : Set.InjOn shift Lset := fun f1 hf1 f2 hf2 heq => by
     simp only [shift, hmem_shift f1 hf1, hmem_shift f2 hf2, ↓reduceDIte, Subtype.mk.injEq] at heq
-    exact sub_left_inj.mp heq
-  let Pset : Finset V := Lset.image shift
-  have hPset_card : Pset.card = Lset.card := Finset.card_image_of_injOn hshift_inj
-  have hPset_ne : Pset.Nonempty := ⟨shift f0, Finset.mem_image_of_mem shift hf0⟩
-  let K : ι → Submodule F V := fun α => localKer α V
+    exact sub_left_inj.1 heq
   let C : ι → Finset V := fun α => (Lset.filter fun f => α ∈ agree f).image shift
   have hC_card : ∀ α : ι, (C α).card = (Lset.filter fun f => α ∈ agree f).card := fun α =>
     Finset.card_image_of_injOn (hshift_inj.mono (Finset.filter_subset _ _))
-  have hhb : IsHereditarilyBounded (Finset.univ : Finset ι) K μ (MStar k s d) :=
-    isHereditarilyBounded_of_nullity_bound hs hdk hds V hV_le hd_eq localKer
-      (fun α f => ev α f = 0) hmem hnull μ hμ
-  have hcos : ∀ α ∈ (Finset.univ : Finset ι), ∃ x : V, ∀ y ∈ C α, y - x ∈ K α := fun α _ => by
-    by_cases hne : (Lset.filter fun f => α ∈ agree f).Nonempty
-    · obtain ⟨f1, hf1⟩ := hne
-      obtain ⟨hf1L, hf1A⟩ := Finset.mem_filter.mp hf1
-      refine ⟨shift f1, fun y hy => ?_⟩
-      obtain ⟨f, hf, rfl⟩ := Finset.mem_image.mp hy
-      obtain ⟨hfL, hfA⟩ := Finset.mem_filter.mp hf
-      rw [hmem α V]
-      have hval : (shift f - shift f1 : V).val = f - f1 := by
-        simp only [shift, hmem_shift f hfL, hmem_shift f1 hf1L, ↓reduceDIte,
-          AddSubgroupClass.coe_sub]
-        abel
-      rw [hval, hev_sub, (Finset.mem_filter.mp hfA).right,
-        (Finset.mem_filter.mp hf1A).right, sub_self]
-    · exact ⟨0, fun y hy => by
-        obtain ⟨f, hf, _⟩ := Finset.mem_image.mp hy
-        exact absurd ⟨f, hf⟩ hne⟩
-  have hpoly := polymatroid_subspace_agreement Finset.univ K μ (MStar k s d) hhb
-    Pset hPset_ne C (fun α _ => Finset.image_subset_image (Finset.filter_subset _ _)) hcos
-  rw [hPset_card] at hpoly
-  have hswap : ∑ f ∈ Lset, (∑ α ∈ agree f, μ α) = ∑ α : ι, μ α * ((C α).card : ℝ) := by
-    calc ∑ f ∈ Lset, ∑ α ∈ agree f, μ α
-        = ∑ f ∈ Lset, ∑ α : ι, if α ∈ agree f then μ α else 0 :=
-          Finset.sum_congr rfl fun f _ => by rw [Finset.sum_ite_mem, Finset.univ_inter]
-      _ = ∑ α : ι, ∑ f ∈ Lset, if α ∈ agree f then μ α else 0 := Finset.sum_comm
-      _ = ∑ α : ι, μ α * ((C α).card : ℝ) :=
-          Finset.sum_congr rfl fun α _ => by
-            rw [← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul, hC_card α, mul_comm]
+  have hpoly := polymatroid_subspace_agreement Finset.univ (fun α => localKer α V) μ (MStar k s d)
+    (isHereditarilyBounded_of_nullity_bound hs hdk hds V hV_le rfl localKer
+      (fun α f => ev α f = 0) hmem hnull μ hμ)
+    (Lset.image shift) ⟨shift f0, Finset.mem_image_of_mem shift hf0⟩ C
+    (fun α _ => Finset.image_subset_image (Finset.filter_subset _ _))
+    (fun α _ => by
+      by_cases hne : (Lset.filter fun f => α ∈ agree f).Nonempty
+      · obtain ⟨f1, hf1⟩ := hne
+        obtain ⟨hf1L, hf1A⟩ := Finset.mem_filter.1 hf1
+        refine ⟨shift f1, fun y hy => ?_⟩
+        obtain ⟨f, hf, rfl⟩ := Finset.mem_image.1 hy
+        obtain ⟨hfL, hfA⟩ := Finset.mem_filter.1 hf
+        rw [hmem α V, show (shift f - shift f1 : V).val = f - f1 by
+            simp only [shift, hmem_shift f hfL, hmem_shift f1 hf1L, ↓reduceDIte,
+              AddSubgroupClass.coe_sub]
+            abel,
+          hev_sub, (Finset.mem_filter.1 hfA).2, (Finset.mem_filter.1 hf1A).2, sub_self]
+      · exact ⟨0, fun _ hy => let ⟨f, hf, _⟩ := Finset.mem_image.1 hy; absurd ⟨f, hf⟩ hne⟩)
+  rw [Finset.card_image_of_injOn hshift_inj] at hpoly
+  have hswap : ∑ f ∈ Lset, ∑ α ∈ agree f, μ α = ∑ α : ι, μ α * ((C α).card : ℝ) := by
+    rw [Finset.sum_congr rfl fun f _ => by rw [← Finset.univ_inter (agree f), ← Finset.sum_ite_mem],
+      Finset.sum_comm]
+    exact Finset.sum_congr rfl fun α _ => by
+      rw [← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul, hC_card α, mul_comm]
+  have hbiU : ∑ α ∈ Lset.biUnion agree, μ α = ∑ α : ι, if (C α).Nonempty then μ α else 0 := by
+    rw [← Finset.sum_filter]
+    exact Finset.sum_congr (Finset.ext fun α => by
+      simp only [Finset.mem_biUnion, Finset.mem_filter, Finset.mem_univ, true_and, C,
+        Finset.image_nonempty, Finset.filter_nonempty_iff]) fun _ _ => rfl
   have hsplit : ∑ α : ι, μ α * ((C α).card : ℝ) =
       (∑ α ∈ Lset.biUnion agree, μ α) + ∑ α : ι, μ α * posSub (C α).card 1 := by
-    have hbiU : ∑ α ∈ Lset.biUnion agree, μ α = ∑ α : ι, if (C α).Nonempty then μ α else 0 := by
-      rw [← Finset.sum_filter]
-      refine Finset.sum_congr ?_ fun _ _ => rfl
-      ext α
-      simp only [Finset.mem_biUnion, Finset.mem_filter, Finset.mem_univ, true_and, C,
-        Finset.image_nonempty]
-      exact ⟨fun ⟨f, hf, hα⟩ => ⟨f, Finset.mem_filter.mpr ⟨hf, hα⟩⟩,
-        fun ⟨f, hf⟩ => ⟨f, (Finset.mem_filter.mp hf).left, (Finset.mem_filter.mp hf).right⟩⟩
     rw [hbiU, ← Finset.sum_add_distrib]
     refine Finset.sum_congr rfl fun α _ => ?_
     by_cases hne : (C α).Nonempty
-    · have hpos : posSub (C α).card 1 = ((C α).card : ℝ) - 1 := by
-        simpa only [Nat.cast_one] using posSub_eq_sub_of_ge hne.card_pos
-      simp only [hne, ↓reduceIte, hpos]
+    · rw [ite_eq_left hne, show posSub (C α).card 1 = ((C α).card : ℝ) - 1 by
+        simpa only [Nat.cast_one] using posSub_eq_sub_of_ge hne.card_pos]
       ring
-    · rw [Finset.not_nonempty_iff_eq_empty] at hne
-      simp [hne, posSub]
-  rw [hswap, hsplit]
+    · simp [Finset.not_nonempty_iff_eq_empty.1 hne, posSub]
   linarith
 
 /-! ### Main Theorems -/
@@ -193,77 +164,53 @@ theorem frs_generalized_singleton_tight {F : Type*} [Field F] [DecidableEq F]
   let w : P.D → Fin P.s → F := fun _ _ => 0
   let Lset : Finset F[X] := insert 0 (Finset.univ.image v)
   have hv_inj : Function.Injective v := hv_li.injective
-  have h0_not_mem : (0 : F[X]) ∉ Finset.univ.image v := by
-    simp only [Finset.mem_image, Finset.mem_univ, true_and, not_exists]
-    exact fun i hi => (hv_monic i).ne_zero hi
-  have hLset_card : Lset.card = d + 1 := by
-    rw [Finset.card_insert_of_notMem h0_not_mem, Finset.card_image_of_injective _ hv_inj,
-      Finset.card_univ, Fintype.card_fin]
-  have hLset_deg : ∀ f ∈ Lset, f ∈ Polynomial.degreeLT F P.k := by
-    intro f hf
-    rw [Finset.mem_insert] at hf
-    rcases hf with rfl | hf
-    · exact Submodule.zero_mem _
-    · obtain ⟨i, _, rfl⟩ := Finset.mem_image.mp hf
-      exact hv_lt i
-  have hspan_eq : vectorSpan F (Lset : Set F[X]) = Submodule.span F (Set.range v) := by
-    apply le_antisymm
-    · rw [vectorSpan_def, Submodule.span_le]
-      rintro x ⟨f, hf, g, hg, rfl⟩
-      have hmem_span : ∀ p ∈ Lset, p ∈ Submodule.span F (Set.range v) := by
-        intro p hp
-        rw [Finset.mem_insert] at hp
-        rcases hp with rfl | hp
-        · exact Submodule.zero_mem _
-        · obtain ⟨i, _, rfl⟩ := Finset.mem_image.mp hp
-          exact Submodule.subset_span ⟨i, rfl⟩
-      exact Submodule.sub_mem _ (hmem_span f hf) (hmem_span g hg)
-    · rw [Submodule.span_le]
-      rintro x ⟨i, rfl⟩
-      have hsub : v i - 0 ∈ vectorSpan F (Lset : Set F[X]) :=
-        vsub_mem_vectorSpan F
-          (Finset.mem_insert_of_mem (Finset.mem_image_of_mem v (Finset.mem_univ i)))
-          (Finset.mem_insert_self 0 _)
-      simpa using hsub
-  have haff : affDim F Lset = d := by
-    unfold affDim
-    rw [hspan_eq, finrank_span_eq_card hv_li, Fintype.card_fin]
-  have hagr0 : (frsAgreeSet P w 0).card = P.D.card := by
-    have heq : frsAgreeSet P w 0 = Finset.univ := by
-      ext β
-      simp only [frsAgreeSet, Finset.mem_filter, Finset.mem_univ, true_and, iff_true]
-      funext j
-      simp [frsEval, w]
-    rw [heq, Finset.card_univ, Fintype.card_coe]
-  have hagr_v : ∀ i : Fin d, frsAgreeSet P w (v i) = {α i} := by
-    intro i
-    ext β
+  have h0_not_mem : (0 : F[X]) ∉ Finset.univ.image v := fun h =>
+    let ⟨i, _, hi⟩ := Finset.mem_image.1 h
+    (hv_monic i).ne_zero hi
+  have hspan_eq : vectorSpan F (Lset : Set F[X]) = Submodule.span F (Set.range v) :=
+    le_antisymm (Submodule.span_le.2 fun _ ⟨f, hf, g, hg, h⟩ => h ▸ Submodule.sub_mem _
+      ((Finset.mem_insert.1 hf).elim (fun h0 => h0 ▸ Submodule.zero_mem _)
+        fun h1 => let ⟨i, _, hi⟩ := Finset.mem_image.1 h1; hi ▸ Submodule.subset_span ⟨i, rfl⟩)
+      ((Finset.mem_insert.1 hg).elim (fun h0 => h0 ▸ Submodule.zero_mem _)
+        fun h1 => let ⟨i, _, hi⟩ := Finset.mem_image.1 h1; hi ▸ Submodule.subset_span ⟨i, rfl⟩))
+      (Submodule.span_le.2 fun _ ⟨i, hi⟩ => by
+        simpa only [← hi, vsub_eq_sub, sub_zero, SetLike.mem_coe] using
+          vsub_mem_vectorSpan F (s := (Lset : Set F[X]))
+            (Finset.mem_coe.2 <| Finset.mem_insert_of_mem <|
+              Finset.mem_image_of_mem v (Finset.mem_univ i))
+            (Finset.mem_coe.2 <| Finset.mem_insert_self 0 _))
+  have hagr_v : ∀ i : Fin d, frsAgreeSet P w (v i) = {α i} := fun i => Finset.ext fun β => by
     simp only [frsAgreeSet, Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_singleton]
-    constructor
-    · intro hβ
-      by_contra hne
-      have hle : ({α i, β} ×ˢ (Finset.univ : Finset (Fin P.s))).card ≤ (v i).natDegree := by
-        refine Polynomial.card_le_natDegree_of_injOn_eval_eq_zero (hv_monic i).ne_zero
-          (Set.injOn_of_injective P.horb) fun p hp => ?_
-        have hγ0 := (Finset.mem_product.mp hp).left
-        rw [Finset.mem_insert, Finset.mem_singleton] at hγ0
-        rcases hγ0 with h1 | h2
-        · rw [h1, hv_def i, Polynomial.eval_prod]
-          exact Finset.prod_eq_zero (Finset.mem_range.mpr p.snd.isLt) (by simp)
-        · rw [h2]
-          exact congrFun hβ p.snd
-      rw [Finset.card_product, Finset.card_pair (Ne.symm hne), Finset.card_univ, Fintype.card_fin,
-        hv_deg i] at hle
-      have := P.hs
-      omega
-    · rintro rfl
+    refine ⟨fun hβ => by_contra fun hne => ?_, fun h => by
+      subst h
       ext j
       simp only [frsEval, w, hv_def i, Polynomial.eval_prod]
-      exact Finset.prod_eq_zero (Finset.mem_range.mpr j.isLt) (by simp)
-  have hsum : ∑ f ∈ Lset, (frsAgreeSet P w f).card = P.D.card + d := by
-    rw [Finset.sum_insert h0_not_mem, hagr0, Finset.sum_image fun _ _ _ _ h => hv_inj h]
-    simp [hagr_v]
-  exact ⟨w, Lset, hLset_card, hLset_deg, haff, hsum⟩
+      exact Finset.prod_eq_zero (Finset.mem_range.2 j.isLt) (by simp)⟩
+    have hle : ({α i, β} ×ˢ (Finset.univ : Finset (Fin P.s))).card ≤ (v i).natDegree :=
+      Polynomial.card_le_natDegree_of_injOn_eval_eq_zero (hv_monic i).ne_zero
+        (Set.injOn_of_injective P.horb) fun p hp => by
+          rcases Finset.mem_insert.1 (Finset.mem_product.1 hp).1 with h1 | h2
+          · rw [h1, hv_def i, Polynomial.eval_prod]
+            exact Finset.prod_eq_zero (Finset.mem_range.2 p.2.isLt) (by simp)
+          · rw [Finset.mem_singleton.1 h2]
+            exact congrFun hβ p.2
+    rw [Finset.card_product, Finset.card_pair (Ne.symm hne), Finset.card_univ, Fintype.card_fin,
+      hv_deg i] at hle
+    have := P.hs
+    omega
+  refine ⟨w, Lset, by rw [Finset.card_insert_of_notMem h0_not_mem,
+      Finset.card_image_of_injective _ hv_inj, Finset.card_univ, Fintype.card_fin],
+    fun f hf => by
+      rcases Finset.mem_insert.1 hf with rfl | hf
+      · exact Submodule.zero_mem _
+      · obtain ⟨i, _, rfl⟩ := Finset.mem_image.1 hf
+        exact hv_lt i,
+    by rw [affDim, hspan_eq, finrank_span_eq_card hv_li, Fintype.card_fin], ?_⟩
+  rw [Finset.sum_insert h0_not_mem,
+    show frsAgreeSet P w 0 = Finset.univ from
+      Finset.filter_true_of_mem fun _ _ => funext fun _ => by simp [frsEval, w],
+    Finset.card_univ, Fintype.card_coe, Finset.sum_image fun _ _ _ _ h => hv_inj h]
+  simp [hagr_v]
 
 /-- Sharpened weighted average-radius generalized Singleton bound for univariate multiplicity
 codes. -/
@@ -298,39 +245,51 @@ theorem MStar_gwDMax_lt_t {n k s r t : ℕ} (hs : 1 ≤ s) (hk : 1 ≤ k) (hr1 :
     (hkn : k - 1 ≤ n * (s - r + 1)) (htlo : gwD0 n k s r ≤ (s - r + 1) * t) :
     MStar k s (gwDMax k r) < (t : ℝ) := by
   obtain ⟨_, hD0_ge_k, _, _⟩ := gw_params_arith hk hr1 hrs hkn
-  have ht1 : 1 ≤ t := by
-    by_contra h0
-    push Not at h0
-    have h0' : t = 0 := by omega
-    rw [h0', mul_zero] at htlo
-    omega
-  have ht_pos : (0 : ℝ) < (t : ℝ) := by exact_mod_cast (show 0 < t by omega)
+  have ht1 : 1 ≤ t := Nat.pos_of_ne_zero fun h => by rw [h, mul_zero] at htlo; omega
   unfold MStar
   split_ifs with h0
-  · exact ht_pos
-  · have hd1 : 1 ≤ gwDMax k r := by omega
-    have hst : k ≤ s * t := by
-      have h1 : (s - r + 1) * t ≤ s * t := Nat.mul_le_mul_right t (by omega)
-      omega
-    have hs_pos : (0 : ℝ) < (s : ℝ) := by exact_mod_cast (show 0 < s by omega)
-    have hd_le_r1 : gwDMax k r ≤ r - 1 := Nat.min_le_left _ _
-    have hds : gwDMax k r ≤ s := hd_le_r1.trans (by omega)
+  · exact_mod_cast ht1
+  · have hds : gwDMax k r ≤ s := (Nat.min_le_left _ _).trans (by omega)
     have hden_pos : (0 : ℝ) < (s : ℝ) - (gwDMax k r : ℝ) + 1 := by
-      have h1R : (gwDMax k r : ℝ) ≤ (s : ℝ) := Nat.cast_le.mpr hds
+      have : (gwDMax k r : ℝ) ≤ (s : ℝ) := Nat.cast_le.2 hds
       linarith
-    apply max_lt
-    · rw [div_lt_iff₀ hs_pos]
-      have hstR : (k : ℝ) ≤ (s : ℝ) * (t : ℝ) := by exact_mod_cast hst
+    refine max_lt ((div_lt_iff₀ (Nat.cast_pos.2 hs)).2 ?_) ((div_lt_iff₀ hden_pos).2 ?_)
+    · have : k ≤ s * t := (hD0_ge_k.trans htlo).trans (Nat.mul_le_mul_right t (by omega))
+      have : (k : ℝ) ≤ (s : ℝ) * (t : ℝ) := by exact_mod_cast this
       linarith
-    · rw [div_lt_iff₀ hden_pos]
+    · have hdmax_r : gwDMax k r ≤ r - 1 := Nat.min_le_left _ _
+      have hdmax_k : gwDMax k r ≤ k := Nat.min_le_right _ _
       have hmul_le : (s - r + 1) * t ≤ (s - gwDMax k r + 1) * t :=
         Nat.mul_le_mul_right t (by omega)
-      have hk_lt : k - gwDMax k r < (s - gwDMax k r + 1) * t := by omega
-      have hk_le : gwDMax k r ≤ k := Nat.min_le_right _ _
       have h1R : ((k - gwDMax k r : ℕ) : ℝ) < (((s - gwDMax k r + 1) * t : ℕ) : ℝ) := by
-        exact_mod_cast hk_lt
-      push_cast [Nat.cast_sub hk_le, Nat.cast_sub hds] at h1R
-      linarith
+        exact_mod_cast (by omega : k - gwDMax k r < (s - gwDMax k r + 1) * t)
+      rw [Nat.cast_sub hdmax_k, Nat.cast_mul, Nat.cast_add, Nat.cast_sub hds, Nat.cast_one,
+        mul_comm] at h1R
+      exact h1R
+
+/-- Pushforward of `FRSParams` along an injective field homomorphism. -/
+private noncomputable def mapFRSParams {F K : Type*} [Field F] [Field K] [DecidableEq K]
+    (P : FRSParams F) (ιF : F →+* K) (hιF : Function.Injective ιF) : FRSParams K where
+  s := P.s
+  k := P.k
+  γ := ιF P.γ
+  D := P.D.image ιF
+  hs := P.hs
+  hk := P.hk
+  hγ h0 := P.hγ (hιF (h0.trans (map_zero ιF).symm))
+  hD := P.hD.image ιF
+  hpow _ _ h := P.hpow (hιF (by simpa only [map_pow] using h))
+  horb p1 p2 h := by
+    obtain ⟨α1, hα1, heq1⟩ := Finset.mem_image.1 p1.1.property
+    obtain ⟨α2, hα2, heq2⟩ := Finset.mem_image.1 p2.1.property
+    have hinj := P.horb (a₁ := (⟨α1, hα1⟩, p1.2)) (a₂ := (⟨α2, hα2⟩, p2.2))
+      (hιF (by simpa only [map_mul, map_pow, heq1, heq2] using h))
+    exact Prod.ext (Subtype.ext <| heq1.symm.trans <|
+      (congrArg (fun x : P.D × Fin P.s => ιF x.1.val) hinj).trans heq2)
+      (congrArg (fun x : P.D × Fin P.s => x.2) hinj)
+  hzero h0 := by
+    obtain ⟨α, hα, heq⟩ := Finset.mem_image.1 h0
+    exact P.hzero ((hιF (heq.trans (map_zero ιF).symm)) ▸ hα)
 
 /-- Abstract-field helper for `frs_canonical_list_card_bound` (avoids unfolding `FractionRing`). -/
 private theorem frs_canonical_list_card_bound_over_field
@@ -346,231 +305,104 @@ private theorem frs_canonical_list_card_bound_over_field
           ((t : ℝ) - MStar P.k P.s (gwDMax P.k r)) := by
   classical
   let ιF : F →+* K := ιR.comp MvPolynomial.C
-  have hιF_inj : Function.Injective ιF := fun _ _ h =>
-    MvPolynomial.C_injective (Fin ℓ) F (hιR_inj h)
-  have hMlt : MStar P.k P.s (gwDMax P.k r) < (t : ℝ) :=
-    MStar_gwDMax_lt_t P.hs P.hk hr1 hrs hkn htlo
-  have hden_pos : 0 < (t : ℝ) - MStar P.k P.s (gwDMax P.k r) := sub_pos.mpr hMlt
-  have hbound_nn : 0 ≤ ((P.D.card : ℝ) - MStar P.k P.s (gwDMax P.k r)) /
-      ((t : ℝ) - MStar P.k P.s (gwDMax P.k r)) := by
-    apply div_nonneg _ (le_of_lt hden_pos)
-    have htnR : (t : ℝ) ≤ (P.D.card : ℝ) := Nat.cast_le.mpr hthi
-    linarith
-  obtain ⟨a, e, he_lt, _, ha0_ge, hasucc_ge, _, he_nz, hid⟩ :=
-    symbolic_gw_interpolation P Φ hr1 hrs hkn u
-  let Ghat : (Fin (p + 1) → F[X]) → K[X] := fun g =>
-    ∑ b : Fin (p + 1), Polynomial.C (ιR (Φ.φ b)) * (g b).map ιF
-  have hGhat_inj : Function.Injective Ghat := by
-    intro g1 g2 heq
-    funext b
+  have hιF_inj : Function.Injective ιF := hιR_inj.comp (C_injective (Fin ℓ) F)
+  set B : ℝ := ((P.D.card : ℝ) - MStar P.k P.s (gwDMax P.k r)) /
+    ((t : ℝ) - MStar P.k P.s (gwDMax P.k r))
+  have hden_pos := sub_pos.2 (MStar_gwDMax_lt_t P.hs P.hk hr1 hrs hkn htlo)
+  have hbound_nn : 0 ≤ B := div_nonneg (by linarith [(Nat.cast_le (α := ℝ)).2 hthi]) hden_pos.le
+  obtain ⟨a, e, he, _, ha0, ha1, _, hnz, hid⟩ := symbolic_gw_interpolation P Φ hr1 hrs hkn u
+  let Ghat (g : Fin (p + 1) → F[X]) : K[X] := ∑ b, Polynomial.C (ιR (Φ.φ b)) * (g b).map ιF
+  have hGhat_inj : Function.Injective Ghat := fun g1 g2 heq => funext fun b => by
     ext n
-    have hcoeff := congrArg (fun q : K[X] => q.coeff n) heq
-    have h1 : ∀ g : Fin (p + 1) → F[X], (Ghat g).coeff n =
-        ιR (∑ b' : Fin (p + 1), ((g b').coeff n) • Φ.φ b') := fun g => by
-      change (Polynomial.lcoeff K n)
-        (∑ b' : Fin (p + 1), Polynomial.C (ιR (Φ.φ b')) * (g b').map ιF) = _
-      rw [map_sum, map_sum]
-      refine Finset.sum_congr rfl fun b' _ => ?_
-      simp only [Polynomial.lcoeff_apply, Polynomial.coeff_C_mul, Polynomial.coeff_map,
+    refine sub_eq_zero.1 <| Fintype.linearIndependent_iff.1 Φ.lindep
+      (fun b' => (g1 b').coeff n - (g2 b').coeff n) (hιR_inj ?_) b
+    have hc g : (Ghat g).coeff n = ιR (∑ b', (g b').coeff n • Φ.φ b') := by
+      simp only [Ghat, finsetSum_coeff, Polynomial.coeff_C_mul, Polynomial.coeff_map, map_sum,
         MvPolynomial.smul_eq_C_mul, map_mul]
-      change ιR (Φ.φ b') * ιR (MvPolynomial.C ((g b').coeff n)) =
-        ιR (MvPolynomial.C ((g b').coeff n)) * ιR (Φ.φ b')
-      ring
-    rw [h1 g1, h1 g2] at hcoeff
-    have hsub : ∑ b' : Fin (p + 1), ((g1 b').coeff n - (g2 b').coeff n) • Φ.φ b' = 0 := by
-      simp_rw [sub_smul, Finset.sum_sub_distrib, sub_eq_zero]
-      exact hιR_inj hcoeff
-    exact sub_eq_zero.mp ((Fintype.linearIndependent_iff.mp Φ.lindep) _ hsub b)
-  have hGhat_deg : ∀ g ∈ canonicalList P u t, Ghat g ∈ Polynomial.degreeLT K P.k := by
-    intro g hg
-    refine Submodule.sum_mem _ fun b _ => ?_
-    rw [Polynomial.mem_degreeLT]
-    calc (Polynomial.C (ιR (Φ.φ b)) * (g b).map ιF).degree
-        ≤ (Polynomial.C (ιR (Φ.φ b))).degree + ((g b).map ιF).degree :=
-          Polynomial.degree_mul_le _ _
-      _ ≤ 0 + (g b).degree := add_le_add Polynomial.degree_C_le Polynomial.degree_map_le
-      _ < P.k := by
-          rw [zero_add]
-          exact Polynomial.mem_degreeLT.mp (hg.left b)
-  have hGhat_agr : ∀ g ∈ canonicalList P u t, ∀ α ∈ corrAgreeSet P u g, ∀ j : Fin P.s,
+      exact sum_congr rfl fun _ _ => mul_comm _ _
+    simp only [sub_smul, sum_sub_distrib, map_sub, ← hc, heq, sub_self, map_zero]
+  have hGhat_deg {g} (hg : g ∈ canonicalList P u t) : Ghat g ∈ degreeLT K P.k :=
+    Submodule.sum_mem _ fun b _ => mem_degreeLT.2 <| (degree_mul_le _ _).trans_lt <|
+      (add_le_add degree_C_le degree_map_le).trans_lt <| by
+        simpa only [zero_add] using mem_degreeLT.1 (hg.1 b)
+  have hGhat_agr g (α) (hα : α ∈ corrAgreeSet P u g) (j : Fin P.s) :
       (Ghat g).eval (ιF (P.γ ^ (j : ℕ) * (α : F))) = ιR (symWord P Φ u α j) := by
-    intro g _ α hα j
-    simp only [Ghat, Polynomial.eval_finsetSum, Polynomial.eval_mul, Polynomial.eval_C,
-      symWord, map_sum, map_mul]
-    refine Finset.sum_congr rfl fun b _ => ?_
-    congr 1
-    have hgb := congrFun ((Finset.mem_filter.mp hα).right b) j
-    simp only [frsEval] at hgb
-    rw [← map_mul ιF, Polynomial.eval_map_apply, hgb]
-    rfl
+    simp only [Ghat, eval_finsetSum, Polynomial.eval_mul, Polynomial.eval_C, symWord, map_sum,
+      map_mul]
+    exact sum_congr rfl fun b _ => congrArg _ <| by
+      rw [← map_mul ιF, eval_map_apply]
+      exact congrArg ιF (congrFun ((mem_filter.1 hα).2 b) j)
   let LK : Matrix (Fin P.k) (Fin P.k) K := (gwSymbolicMatrix P a e).map ιR
-  have hLK_entry : ∀ i u_idx : Fin P.k, LK i u_idx =
-      if (u_idx : ℕ) ≤ (i : ℕ) then
-        ∑ j : Fin r, ιR (a j.succ (e + (i : ℕ) - (u_idx : ℕ))) *
-          ιR (MvPolynomial.C ((P.γ ^ (j : ℕ)) ^ (u_idx : ℕ)))
-      else 0 := fun i u_idx => by
-    simp only [LK, Matrix.map_apply, gwSymbolicMatrix]
-    split_ifs with h
-    · simp only [map_sum, map_mul]
-    · exact map_zero ιR
-  have hlin_K : ∀ g ∈ canonicalList P u t,
-      (∀ i : Fin P.k,
-        ∑ u_idx : Fin P.k, LK i u_idx * (Ghat g).coeff (u_idx : ℕ) = -ιR (a 0 (e + (i : ℕ)))) ∧
-      ((∀ j : Fin r, a j.succ e = 0) → ιR (a 0 e) = 0) := by
-    intro g hg
-    have hres := gw_linear_system_of_agree P Φ hr1 hrs hkn htlo u a e he_lt ha0_ge hasucc_ge hid
-      ιR hιF_inj (Ghat g) (hGhat_deg g hg) (corrAgreeSet P u g) hg.right (hGhat_agr g hg)
-    refine ⟨fun i => ?_, hres.right⟩
-    simpa only [hLK_entry] using hres.left i
+  have hlin_K {g} (hg : g ∈ canonicalList P u t) :=
+    gw_linear_system_of_agree P Φ hr1 hrs hkn htlo u a e he ha0 ha1 hid
+      ιR hιF_inj (Ghat g) (hGhat_deg hg) (corrAgreeSet P u g) hg.2 (hGhat_agr g)
   by_cases hsubA : ∀ j : Fin r, a j.succ e = 0
-  · have ha0_ne : a 0 e ≠ 0 := by
-      obtain ⟨j, hj⟩ := he_nz
-      induction j using Fin.cases with
-      | zero => exact hj
-      | succ j' => exact absurd (hsubA j') hj
-    have hempty : canonicalList P u t = ∅ := by
-      rw [Set.eq_empty_iff_forall_notMem]
-      intro g hg
-      exact ha0_ne (hιR_inj ((hlin_K g hg).right hsubA |>.trans (map_zero ιR).symm))
-    exact ⟨∅, by simp [hempty], by simpa using hbound_nn⟩
+  · obtain ⟨j, hj⟩ := hnz
+    exact ⟨∅, Finset.coe_empty.trans <| (Set.eq_empty_of_forall_notMem fun g hg =>
+      Fin.cases (motive := fun j => a j e ≠ 0 → False) (fun h0 => h0 <|
+        hιR_inj ((hlin_K hg).2 hsubA |>.trans (map_zero ιR).symm))
+        (fun j' h => h (hsubA j')) j hj).symm,
+      by simpa only [card_empty, Nat.cast_zero] using hbound_nn⟩
   · push Not at hsubA
-    obtain ⟨Igood, d, hIgood_card, hd_le_dmax, hIgood_diag⟩ :=
-      gw_symbolic_good_indices P a e hsubA
-    have hLK_tri : ∀ i j : Fin P.k, (i : ℕ) < (j : ℕ) → LK i j = 0 := fun i j hij => by
-      simp only [LK, Matrix.map_apply, gwSymbolicMatrix_isLowerTriangular P a e hij, map_zero]
-    have hLK_diag : ∀ i ∈ Igood, LK i i ≠ 0 := fun i hi h0 =>
-      hIgood_diag i hi (hιR_inj (h0.trans (map_zero ιR).symm))
-    have hVker_dim : Module.finrank K (gwRowKer LK Igood) = d :=
-      (gw_good_lower_tri_kernel_finrank LK Igood hIgood_card hLK_tri hLK_diag).right
-    let PK : FRSParams K :=
-      { s := P.s
-        k := P.k
-        γ := ιF P.γ
-        D := P.D.image ιF
-        hs := P.hs
-        hk := P.hk
-        hγ := fun h0 => P.hγ (hιF_inj (h0.trans (map_zero ιF).symm))
-        hD := P.hD.image ιF
-        hpow := fun _ _ h => P.hpow (hιF_inj (by simpa only [map_pow] using h))
-        horb := fun p1 p2 h => by
-          obtain ⟨α1, hα1, heq1⟩ := Finset.mem_image.mp p1.fst.property
-          obtain ⟨α2, hα2, heq2⟩ := Finset.mem_image.mp p2.fst.property
-          have h1 : ιF (P.γ ^ (p1.snd : ℕ) * α1) = ιF (P.γ ^ (p2.snd : ℕ) * α2) := by
-            simpa only [map_mul, map_pow, heq1, heq2] using h
-          have hinj :=
-            P.horb (a₁ := (⟨α1, hα1⟩, p1.snd)) (a₂ := (⟨α2, hα2⟩, p2.snd)) (hιF_inj h1)
-          have hfst : α1 = α2 := congrArg (fun x : P.D × Fin P.s => (x.fst : F)) hinj
-          have hsnd : p1.snd = p2.snd := congrArg (fun x : P.D × Fin P.s => x.snd) hinj
-          exact Prod.ext (Subtype.ext (by rw [← heq1, ← heq2, hfst])) hsnd
-        hzero := fun h0 => by
-          obtain ⟨α, hα, heq⟩ := Finset.mem_image.mp h0
-          have hα0 : α = 0 := hιF_inj (heq.trans (map_zero ιF).symm)
-          exact P.hzero (hα0 ▸ hα) }
-    have hPK_card : PK.D.card = P.D.card := Finset.card_image_of_injective _ hιF_inj
-    let preD : PK.D → P.D := fun β =>
-      ⟨Classical.choose (Finset.mem_image.mp β.property),
-        (Classical.choose_spec (Finset.mem_image.mp β.property)).left⟩
-    have hpreD_eq : ∀ β : PK.D, ιF (preD β : F) = (β : K) :=
-      fun β => (Classical.choose_spec (Finset.mem_image.mp β.property)).right
-    have hpreD_ι : ∀ α : P.D, preD ⟨ιF (α : F), Finset.mem_image_of_mem ιF α.property⟩ = α :=
-      fun α => Subtype.ext (hιF_inj (hpreD_eq ⟨ιF (α : F), Finset.mem_image_of_mem ιF α.property⟩))
-    let wK : PK.D → Fin PK.s → K := fun β j => ιR (symWord P Φ u (preD β) j)
-    have hfin_bound : ∀ F0 : Finset (Fin (p + 1) → F[X]),
-        (F0 : Set _) ⊆ canonicalList P u t →
-        (F0.card : ℝ) ≤
-          ((P.D.card : ℝ) - MStar P.k P.s (gwDMax P.k r)) /
-            ((t : ℝ) - MStar P.k P.s (gwDMax P.k r)) := by
-      intro F0 hF0_sub
-      by_cases hne : F0.Nonempty
-      · let LsetK : Finset K[X] := F0.image Ghat
-        have hLsetK_card : LsetK.card = F0.card := Finset.card_image_of_injective _ hGhat_inj
-        have hLsetK_ne : LsetK.Nonempty := hne.image Ghat
-        have hLsetK_deg : ∀ q ∈ LsetK, q ∈ Polynomial.degreeLT K PK.k := by
-          intro q hq
-          obtain ⟨g, hgF0, rfl⟩ := Finset.mem_image.mp hq
-          exact hGhat_deg g (hF0_sub hgF0)
-        have hvspan_le : vectorSpan K (LsetK : Set K[X]) ≤ gwRowKer LK Igood := by
-          rw [vectorSpan_def, Submodule.span_le]
-          rintro _ ⟨q1, hq1, q2, hq2, rfl⟩
-          obtain ⟨g1, hg1, rfl⟩ := Finset.mem_image.mp hq1
-          obtain ⟨g2, hg2, rfl⟩ := Finset.mem_image.mp hq2
-          refine ⟨?_, (Polynomial.degreeLT K P.k).sub_mem
-            (hGhat_deg g1 (hF0_sub hg1)) (hGhat_deg g2 (hF0_sub hg2))⟩
-          change gwRowLinearMap LK Igood (Ghat g1 - Ghat g2) = 0
-          rw [map_sub, sub_eq_zero]
-          funext i
-          change ∑ u_idx : Fin P.k, LK i.val u_idx * (Ghat g1).coeff (u_idx : ℕ) =
-            ∑ u_idx : Fin P.k, LK i.val u_idx * (Ghat g2).coeff (u_idx : ℕ)
-          rw [(hlin_K g1 (hF0_sub hg1)).left i.val, (hlin_K g2 (hF0_sub hg2)).left i.val]
-        have hdegLT := degreeLT_finiteDimensional K P.k
-        have : FiniteDimensional K (Polynomial.degreeLT K P.k) := hdegLT.left
-        have : FiniteDimensional K (gwRowKer LK Igood) := FiniteDimensional.of_injective
-          (Submodule.inclusion (inf_le_right : gwRowKer LK Igood ≤ Polynomial.degreeLT K P.k))
-          (Submodule.inclusion_injective _)
-        have haff_le_d : affDim K LsetK ≤ d := by
-          rw [← hVker_dim]
-          exact Submodule.finrank_mono hvspan_le
-        have haff_le_dmax : affDim K LsetK ≤ gwDMax P.k r := haff_le_d.trans hd_le_dmax
-        have hdmax_k : gwDMax P.k r ≤ P.k := Nat.min_le_right _ _
-        have hdmax_s : gwDMax P.k r ≤ P.s := (Nat.min_le_left _ _).trans (by omega)
-        have hsing := frs_weighted_generalized_singleton PK LsetK hLsetK_ne hLsetK_deg
-          (haff_le_dmax.trans hdmax_s) (fun _ => 1) (fun _ => ⟨by norm_num, le_rfl⟩) wK
-        have hsum_agr_ge :
-            (F0.card : ℝ) * (t : ℝ) ≤ ∑ q ∈ LsetK, frsWeightedAgr PK (fun _ => 1) wK q := by
-          rw [Finset.sum_image fun _ _ _ _ h => hGhat_inj h]
-          calc (F0.card : ℝ) * (t : ℝ)
-              = ∑ _g ∈ F0, (t : ℝ) := by simp
-            _ ≤ ∑ g ∈ F0, frsWeightedAgr PK (fun _ => 1) wK (Ghat g) := by
-                refine Finset.sum_le_sum fun g hg => ?_
-                simp only [frsWeightedAgr, Finset.sum_const, nsmul_eq_mul, mul_one]
-                let liftD : P.D → PK.D := fun α =>
-                  ⟨ιF (α : F), Finset.mem_image_of_mem ιF α.property⟩
-                have hlift_inj : Function.Injective liftD := fun _ _ h =>
-                  Subtype.ext (hιF_inj (congrArg Subtype.val h))
-                have hsub_agr : (corrAgreeSet P u g).image liftD ⊆ frsAgreeSet PK wK (Ghat g) := by
-                  intro β hβ
-                  obtain ⟨α, hα, rfl⟩ := Finset.mem_image.mp hβ
-                  rw [frsAgreeSet, Finset.mem_filter]
-                  refine ⟨Finset.mem_univ _, funext fun j => ?_⟩
-                  simp only [frsEval, PK, liftD, wK, hpreD_ι α, ← map_pow ιF, ← map_mul ιF]
-                  exact hGhat_agr g (hF0_sub hg) α hα j
-                have hcard_ge : t ≤ (frsAgreeSet PK wK (Ghat g)).card :=
-                  (hF0_sub hg).right.trans <|
-                    (Finset.card_image_of_injective _ hlift_inj).symm.trans_le
-                      (Finset.card_le_card hsub_agr)
-                exact_mod_cast hcard_ge
-        have hbiU_le :
-            (∑ _α ∈ LsetK.biUnion (fun q => frsAgreeSet PK wK q), (1 : ℝ)) ≤ (P.D.card : ℝ) := by
-          simp only [Finset.sum_const, nsmul_eq_mul, mul_one]
-          have h1 : (LsetK.biUnion fun q => frsAgreeSet PK wK q).card ≤ PK.D.card :=
-            (Finset.card_le_card (Finset.subset_univ _)).trans (by simp)
-          rw [hPK_card] at h1
-          exact_mod_cast h1
-        have hM_mono : MStar P.k P.s (affDim K LsetK) ≤ MStar P.k P.s (gwDMax P.k r) :=
-          MStar_mono P.hs haff_le_dmax hdmax_k hdmax_s
-        have hF0_ge1 : (1 : ℝ) ≤ (F0.card : ℝ) := by exact_mod_cast hne.card_pos
-        rw [hLsetK_card] at hsing
-        have hcomb : (F0.card : ℝ) * (t : ℝ) ≤
-            (P.D.card : ℝ) + ((F0.card : ℝ) - 1) * MStar P.k P.s (gwDMax P.k r) := by
-          have h1 := mul_le_mul_of_nonneg_left hM_mono (by linarith : 0 ≤ (F0.card : ℝ) - 1)
-          linarith
-        rw [le_div_iff₀ hden_pos]
-        linarith
-      · rw [Finset.not_nonempty_iff_eq_empty] at hne
-        subst hne
-        simpa using hbound_nn
-    have hfin : (canonicalList P u t).Finite := by
-      by_contra hinf
-      let N : ℕ := Nat.floor (((P.D.card : ℝ) - MStar P.k P.s (gwDMax P.k r)) /
-        ((t : ℝ) - MStar P.k P.s (gwDMax P.k r))) + 1
-      obtain ⟨F0, hF0_sub, hF0_card⟩ := Set.Infinite.exists_subset_card_eq hinf N
-      have hle := hfin_bound F0 hF0_sub
-      rw [hF0_card] at hle
-      have hgt : (((P.D.card : ℝ) - MStar P.k P.s (gwDMax P.k r)) /
-          ((t : ℝ) - MStar P.k P.s (gwDMax P.k r))) < (N : ℝ) := by
-        simpa [N] using Nat.lt_floor_add_one _
-      linarith
-    exact ⟨hfin.toFinset, hfin.coe_toFinset, hfin_bound hfin.toFinset (by rw [hfin.coe_toFinset])⟩
+    obtain ⟨Igood, d, hIc, hdd, hId⟩ := gw_symbolic_good_indices P a e hsubA
+    have hVker_dim := (gw_good_lower_tri_kernel_finrank LK Igood hIc
+      (fun i j hij => by simp [LK, gwSymbolicMatrix_isLowerTriangular P a e hij])
+      (fun i hi h0 => hId i hi (hιR_inj (h0.trans (map_zero ιR).symm)))).2
+    let PK := mapFRSParams P ιF hιF_inj
+    let preD (β : PK.D) : P.D :=
+      ⟨(mem_image.1 β.property).choose, (mem_image.1 β.property).choose_spec.1⟩
+    let liftD (α : P.D) : PK.D := ⟨ιF α.val, mem_image_of_mem ιF α.property⟩
+    let wK (β : PK.D) (j : Fin PK.s) : K := ιR (symWord P Φ u (preD β) j)
+    have := (degreeLT_finiteDimensional K P.k).1
+    have : FiniteDimensional K (gwRowKer LK Igood) := FiniteDimensional.of_injective
+      (Submodule.inclusion inf_le_right) (Submodule.inclusion_injective _)
+    have hfin_bound (F0 : Finset (Fin (p + 1) → F[X])) (hF0 : ↑F0 ⊆ canonicalList P u t) :
+        (F0.card : ℝ) ≤ B := by
+      rcases F0.eq_empty_or_nonempty with rfl | hne
+      · simpa only [card_empty, Nat.cast_zero] using hbound_nn
+      let LsetK := F0.image Ghat
+      have hvspan_le : vectorSpan K (LsetK : Set K[X]) ≤ gwRowKer LK Igood :=
+        Submodule.span_le.2 fun _ ⟨_, hq1, _, hq2, hsub⟩ => by
+          obtain ⟨g1, hg1, rfl⟩ := mem_image.1 (mem_coe.1 hq1)
+          obtain ⟨g2, hg2, rfl⟩ := mem_image.1 (mem_coe.1 hq2)
+          refine hsub ▸ ⟨(map_sub _ _ _).trans <| sub_eq_zero.2 <| funext fun i => ?_,
+            (degreeLT K P.k).sub_mem (hGhat_deg (hF0 hg1)) (hGhat_deg (hF0 hg2))⟩
+          simp only [gwRowLinearMap, LinearMap.coe_mk, AddHom.coe_mk, LK, map_apply,
+            gwSymbolicMatrix, apply_ite ιR, map_sum, map_mul, map_zero,
+            (hlin_K (hF0 hg1)).1 i, (hlin_K (hF0 hg2)).1 i]
+      have haff : affDim K LsetK ≤ gwDMax P.k r :=
+        (hVker_dim ▸ Submodule.finrank_mono hvspan_le).trans hdd
+      have hds : gwDMax P.k r ≤ P.s := (Nat.min_le_left _ _).trans (by omega)
+      have hsing := frs_weighted_generalized_singleton PK LsetK (hne.image Ghat)
+        (fun _ hq => (mem_image.1 hq).elim fun _ ⟨hg, h⟩ => h ▸ hGhat_deg (hF0 hg))
+        (haff.trans hds) (fun _ => 1) (fun _ => ⟨zero_le_one, le_rfl⟩) wK
+      have hsum_agr_ge : (F0.card : ℝ) * t ≤ ∑ q ∈ LsetK, frsWeightedAgr PK (fun _ => 1) wK q := by
+        rw [sum_image hGhat_inj.injOn, ← nsmul_eq_mul, ← sum_const]
+        refine sum_le_sum fun g hg => ?_
+        rw [frsWeightedAgr, sum_const, nsmul_eq_mul, mul_one, Nat.cast_le]
+        exact (hF0 hg).2.trans <| card_le_card_of_injOn liftD
+          (fun α hα => mem_filter.2 ⟨mem_univ _, funext fun j => by
+            change (Ghat g).eval ((ιF P.γ) ^ (j : ℕ) * ιF α.val) =
+              ιR (symWord P Φ u (preD (liftD α)) j)
+            rw [← map_pow ιF, ← map_mul ιF,
+              show preD (liftD α) = α from
+                Subtype.ext <| hιF_inj (mem_image.1 (liftD α).property).choose_spec.2]
+            exact hGhat_agr g α (mem_coe.1 hα) j⟩)
+          (fun _ _ _ _ h => Subtype.ext (hιF_inj (congrArg Subtype.val h)))
+      rw [sum_const, nsmul_eq_mul, mul_one,
+        show LsetK.card = F0.card from card_image_of_injective _ hGhat_inj,
+        show MStar PK.k PK.s (affDim K LsetK) = MStar P.k P.s (affDim K LsetK) from rfl] at hsing
+      rw [le_div_iff₀ hden_pos]
+      linarith only [hsing, hsum_agr_ge, (Nat.cast_le.2 <| (card_le_univ _).trans_eq <|
+          (Fintype.card_coe _).trans (card_image_of_injective _ hιF_inj) :
+          ((LsetK.biUnion (fun f => frsAgreeSet PK wK f)).card : ℝ) ≤ P.D.card),
+        mul_le_mul_of_nonneg_left (MStar_mono P.hs haff (Nat.min_le_right _ _) hds)
+          (sub_nonneg.2 (Nat.one_le_cast.2 hne.card_pos))]
+    have hfin : (canonicalList P u t).Finite := by_contra fun hinf =>
+      let ⟨F0, hsub, hcard⟩ := Set.Infinite.exists_subset_card_eq hinf (Nat.floor B + 1)
+      (Nat.lt_floor_add_one B).not_ge <| by
+        simpa only [hcard, Nat.cast_add, Nat.cast_one] using hfin_bound F0 hsub
+    exact ⟨hfin.toFinset, hfin.coe_toFinset, hfin_bound _ hfin.coe_toFinset.le⟩
 
 /-- Finiteness and generalized-Singleton size bound on the canonical correlated-agreement list
 `canonicalList P u t`. -/
