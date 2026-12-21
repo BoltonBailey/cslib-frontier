@@ -88,6 +88,9 @@ public section
 namespace Cslib.Logic.PL.PC
 
 open Finset MvPolynomial Cslib.Logic.PL.Algebraic Filter Asymptotics
+open Cslib.ForMathlib.MvPolynomial (exists_mem_support_of_mem_support_aeval_update_X_C)
+open Cslib.ForMathlib.Nat (mul_pow_lt_pow_of_mul_le mul_sub_pow_lt_pow_of_mul_log_lt
+  ne_zero_of_mul_sub_pow_lt_pow)
 
 variable {σ R : Type*} [CommRing R]
 
@@ -158,7 +161,7 @@ private theorem refutableInDegree_of_vars_subset {N b d₀ : ℕ} (A : Finset σ
         (fun p hp x hx =>
           let ⟨m, hm, hxm⟩ := (mem_vars_iff_mem_support x).1 hx
           hbool x (hvars p hp m hm hxm)) hF (by simp)) (List.Subset.refl _) (Nat.le_add_right _ _)
-    obtain ⟨hb, hk⟩ := Nat.ne_zero_of_mul_sub_pow_lt_pow hne.card_pos hLlt
+    obtain ⟨hb, hk⟩ := ne_zero_of_mul_sub_pow_lt_pow hne.card_pos hLlt
     obtain ⟨k, rfl⟩ := Nat.exists_eq_succ_of_ne_zero hk
     obtain ⟨x, hx, hcount⟩ :=
       exists_mul_card_le_mul_card_filter hne (fun _ hm => (mem_filter.1 hm).2) hb
@@ -169,7 +172,7 @@ private theorem refutableInDegree_of_vars_subset {N b d₀ : ℕ} (A : Finset σ
         hcov hj
     exact .of_aeval_update (hbool x hx)
       (fun f hf => (hF f hf).trans (Nat.le_add_right_of_le (le_max_right b d₀)))
-      (C_0 (R := R) ▸ step 0 k (Nat.mul_pow_lt_pow_of_mul_le (s := #L) (Nat.sub_mul N b #L ▸
+      (C_0 (R := R) ▸ step 0 k (mul_pow_lt_pow_of_mul_le (s := #L) (Nat.sub_mul N b #L ▸
         Nat.le_sub_of_add_le (by
           have hsub : #(Lc 0) ≤ #{m ∈ L | x ∉ m.support} := card_image_le.trans <| card_le_card <|
             monotone_filter_right _ fun _ _ hm hmem =>
@@ -213,7 +216,7 @@ theorem IsProof.refutableInDegree_add_sqrt_log_size [Fintype σ] {F ls : List (M
   obtain ⟨m, hm⟩ := Finset.nonempty_of_ne_empty hM
   refine (Nat.mul_le_mul_right _ <| (card_filter_le _ _).trans <| card_biUnion_le.trans <|
     sum_support_card_le_size _ fun _ hp => List.mem_toFinset.1 hp).trans_lt
-    (Nat.mul_sub_pow_lt_pow_of_mul_log_lt ((mem_filter.1 hm).2.trans (card_le_univ _)) <| by
+    (mul_sub_pow_lt_pow_of_mul_log_lt ((mem_filter.1 hm).2.trans (card_le_univ _)) <| by
       exact_mod_cast (sq ((t : ℝ) + 1) ▸ (Real.sqrt_lt' (by positivity)).1
         (Nat.lt_floor_add_one √(Fintype.card σ * Real.log (size ls)))))
 

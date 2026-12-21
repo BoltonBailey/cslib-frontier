@@ -39,7 +39,8 @@ noncomputable section
 
 open Module MeasureTheory ProbabilityTheory Asymptotics Filter
 open Cslib.ForMathlib.ProbabilityTheory (integrable_gaussianWeight fourier_gaussianWeight)
-open Cslib.ForMathlib.ZLattice (summable_fourier_gaussianWeight)
+open Cslib.ForMathlib.ZLattice
+  (summable_fourier_gaussianWeight tsum_eq_tsum_fourier_of_rpow_decay)
 open scoped FourierTransform RealInnerProductSpace Topology
 
 namespace ZLattice

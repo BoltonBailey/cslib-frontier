@@ -24,7 +24,8 @@ variable-support / `pderiv` / multilinear Taylor-splitting lemmas, and `svRankBi
 
 open Finset MvPolynomial
 open Cslib.ForMathlib.MvPolynomial
-  (C_mem_restrictDegree X_mem_restrictDegree mul_mem_restrictDegree_of_disjoint_vars)
+  (C_mem_restrictDegree X_mem_restrictDegree aeval_update_X_C_monomial
+    mul_mem_restrictDegree_of_disjoint_vars)
 
 public section
 
@@ -209,7 +210,7 @@ private theorem coeff_aeval_update_zero {F : Type*} [CommSemiring F] {n : ℕ}
       AddMonoidAlgebra.coeff_add, add_apply]
     split_ifs <;> simp
   | monomial d a =>
-    rw [MvPolynomial.aeval_update_X_C_monomial]
+    rw [aeval_update_X_C_monomial]
     by_cases hdj : d j = 0
     · have herase : d.erase j = d := Finsupp.erase_of_notMem_support (by simp [hdj])
       rw [hdj, pow_zero, mul_one, herase, MvPolynomial.coeff_monomial]

@@ -14,26 +14,28 @@ public import Mathlib.Algebra.MvPolynomial.Eval
 # Substituting a constant for a variable
 
 The substitution `X j ↦ C c` removes `X j` from every monomial and multiplies its coefficient by
-the corresponding power of `c` (`MvPolynomial.aeval_update_X_C_monomial`). For `c = 1` the
-coefficients are kept, so a nonzero polynomial that `X j ↦ 1` sends to zero has two monomials that
-differ in the exponent of `X j`. Repeating this for each variable of a finite set `Y` shows that a
-nonzero polynomial sent to zero by every substitution `X j ↦ 1`, `j ∈ Y`, has at least
-`2 ^ Y.card` monomials. The product `∏ j ∈ Y, (X j - 1)` attains the bound.
+the corresponding power of `c` (`Cslib.ForMathlib.MvPolynomial.aeval_update_X_C_monomial`). For
+`c = 1` the coefficients are kept, so a nonzero polynomial that `X j ↦ 1` sends to zero has two
+monomials that differ in the exponent of `X j`. Repeating this for each variable of a finite set
+`Y` shows that a nonzero polynomial sent to zero by every substitution `X j ↦ 1`, `j ∈ Y`, has at
+least `2 ^ Y.card` monomials. The product `∏ j ∈ Y, (X j - 1)` attains the bound.
 
 ## Main results
 
-* `MvPolynomial.aeval_update_X_C_monomial`,
-  `MvPolynomial.exists_mem_support_of_mem_support_aeval_update_X_C`: the monomials after the
-  substitution `X j ↦ C c`.
-* `MvPolynomial.coeff_aeval_update_X_one`: the coefficients after the substitution `X j ↦ 1`.
-* `MvPolynomial.two_pow_card_le_card_support`: the bound on the number of monomials.
+* `Cslib.ForMathlib.MvPolynomial.aeval_update_X_C_monomial`,
+  `Cslib.ForMathlib.MvPolynomial.exists_mem_support_of_mem_support_aeval_update_X_C`: the
+  monomials after the substitution `X j ↦ C c`.
+* `Cslib.ForMathlib.MvPolynomial.coeff_aeval_update_X_one`: the coefficients after the
+  substitution `X j ↦ 1`.
+* `Cslib.ForMathlib.MvPolynomial.two_pow_card_le_card_support`: the bound on the number of
+  monomials.
 -/
 
 public section
 
-namespace MvPolynomial
+open Finset MvPolynomial
 
-open Finset
+namespace Cslib.ForMathlib.MvPolynomial
 
 variable {σ R : Type*} [DecidableEq σ] [CommSemiring R]
 
@@ -132,4 +134,4 @@ theorem two_pow_card_le_card_support {Y : Finset σ} {Q : MvPolynomial σ R} (hQ
       rw [← coeff_aeval_update_X_one subset_rfl, h j hj]
       rfl
 
-end MvPolynomial
+end Cslib.ForMathlib.MvPolynomial

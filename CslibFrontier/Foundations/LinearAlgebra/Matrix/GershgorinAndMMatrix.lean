@@ -19,9 +19,9 @@ import CslibFrontier.Foundations.LinearAlgebra.Matrix.SchurComplement
 Topology-free matrix-norm, eigenvalue-localization, and nonsingular `M`-matrix theory over
 arbitrary linearly ordered commutative rings and fields `F`, without `ℝ`, `ℂ`, or `Topology`,
 privately reusing `Cslib.Algebra.BrauerAndCentralSimple.instFactNotSqNegOne` for the field
-structure on `QuadraticAlgebra F (-1) 0` and `Matrix.det_eq_pivot_mul_schur` /
-`Matrix.isUnit_and_inv_pivot_schur` (`SchurComplement.lean`) for top-left pivot Schur-complement
-determinant and inverse factorizations.
+structure on `QuadraticAlgebra F (-1) 0` and `Cslib.ForMathlib.Matrix.det_eq_pivot_mul_schur` /
+`Cslib.ForMathlib.Matrix.isUnit_and_inv_pivot_schur` (`SchurComplement.lean`) for top-left pivot
+Schur-complement determinant and inverse factorizations.
 
 ## Scope relative to Mathlib
 
@@ -79,6 +79,7 @@ public section
 namespace Cslib.LinearAlgebra.GershgorinAndMMatrix
 
 open scoped BigOperators Matrix
+open Cslib.ForMathlib.Matrix (det_eq_pivot_mul_schur isUnit_and_inv_pivot_schur)
 
 universe u
 
@@ -232,7 +233,7 @@ theorem levy_desplanques_det_pos_of_diag_dom {F : Type u} [Field F] [LinearOrder
   | 0, A, _ => (Matrix.det_fin_zero (A := A)).symm ▸ zero_lt_one
   | m + 1, A, hdom => by
     have hd_pos : 0 < A 0 0 := (Finset.sum_nonneg fun _ _ => abs_nonneg _).trans_lt (hdom 0)
-    rw [Matrix.det_eq_pivot_mul_schur A hd_pos.ne']
+    rw [det_eq_pivot_mul_schur A hd_pos.ne']
     refine mul_pos hd_pos (levy_desplanques_det_pos_of_diag_dom fun i => ?_)
     have hdom0 : |A 0 i.succ| + ∑ j ∈ Finset.univ.erase i, |A 0 j.succ| < A 0 0 := by
       linarith [hdom 0, Fin.sum_univ_succ (fun k : Fin (m + 1) => |A 0 k|),
@@ -311,10 +312,10 @@ private theorem zMatrix_inv_nonneg_of_leadingMinors_pos {F : Type u} [Field F] [
       let Mk : Matrix (Fin (k.val + 1 + 1)) (Fin (k.val + 1 + 1)) F :=
         M.submatrix (fun a => ⟨a.val, by omega⟩) (fun b => ⟨b.val, by omega⟩)
       have h0 : 0 < Mk.det := hlead k.succ
-      rw [Matrix.det_eq_pivot_mul_schur Mk hd_pos.ne'] at h0
+      rw [det_eq_pivot_mul_schur Mk hd_pos.ne'] at h0
       exact pos_of_mul_pos_right h0 hd_pos.le
     obtain ⟨hSunit, hSinv⟩ := zMatrix_inv_nonneg_of_leadingMinors_pos S hSZ hSlead
-    obtain ⟨hMunit, h00, h0s, hs0, hss⟩ := Matrix.isUnit_and_inv_pivot_schur M hd_pos.ne' hSunit
+    obtain ⟨hMunit, h00, h0s, hs0, hss⟩ := isUnit_and_inv_pivot_schur M hd_pos.ne' hSunit
     refine ⟨hMunit, fun i j => ?_⟩
     refine Fin.cases ?_ (fun i' => ?_) i <;> refine Fin.cases ?_ (fun j' => ?_) j
     · exact h00.symm ▸ add_nonneg hd_inv (mul_nonneg (mul_nonneg hd_inv

@@ -50,6 +50,7 @@ public section
 namespace Cslib.Complexity.RenWilliams
 
 open Cslib.Circuits Cslib.Circuits.Boolean Cslib.Code Cslib.Complexity Finset Turing.MultiTapeTM
+open Cslib.ForMathlib.Nat (sum_injective_lt_two_pow testBit_sum_injective)
 
 /-! ### 1. Repetition amplification, modular sampling, and Bertrand primes -/
 
@@ -430,7 +431,7 @@ theorem exact_lt_of_slack_eq {w p_prev p : ℕ} (hp_big : 2 * 2 ^ w < p) (hpv : 
       bitsValNat f = ∑ j : Fin w, (decide (f j = 1)).toNat * 2 ^ j.val :=
     Finset.sum_congr rfl fun j _ => by rcases hf j with h | h <;> simp [h, ZMod.val_one]
   have hlt (f : Fin w → ZMod p) (hf : ∀ i, f i = 0 ∨ f i = 1) : bitsValNat f < 2 ^ w :=
-    hbits_eq f hf ▸ Nat.sum_injective_lt_two_pow univ Fin.val Fin.val_injective.injOn _ fun j _ =>
+    hbits_eq f hf ▸ sum_injective_lt_two_pow univ Fin.val Fin.val_injective.injOn _ fun j _ =>
       j.isLt
   have hnat : bitsValNat b + 1 + bitsValNat s = p_prev := by
     have hz : ((bitsValNat b + 1 + bitsValNat s : ℕ) : ZMod p) = (p_prev : ZMod p) := by
@@ -443,7 +444,7 @@ theorem exact_lt_of_slack_eq {w p_prev p : ℕ} (hp_big : 2 * 2 ^ w < p) (hpv : 
   refine ⟨by omega, fun i => ?_⟩
   have htb : (p_prev - 1 - bitsValNat b).testBit i.val = decide (s i = 1) := by
     rw [show p_prev - 1 - bitsValNat b = bitsValNat s by omega, hbits_eq s hs,
-      Bool.eq_iff_iff, Nat.testBit_sum_injective univ Fin.val Fin.val_injective.injOn]
+      Bool.eq_iff_iff, testBit_sum_injective univ Fin.val Fin.val_injective.injOn]
     simp [← Fin.ext_iff]
   rcases hs i with h | h <;> simp [htb, h]
 

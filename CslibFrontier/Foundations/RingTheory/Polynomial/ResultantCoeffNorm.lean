@@ -28,7 +28,9 @@ public section
 
 open Cslib.ForMathlib.Matrix (det_weight_le)
 
-namespace Polynomial
+open Polynomial
+
+namespace Cslib.ForMathlib.Polynomial
 
 /-- A uniform bound on the coefficient norms of both polynomials bounds their resultant. -/
 theorem coeffNorm1_resultant_le (P Q : Polynomial (Polynomial ℤ)) {A : ℕ}
@@ -77,4 +79,4 @@ theorem coeffNorm1_resultant_derivative_le (P : Polynomial (Polynomial ℤ)) {D 
   exact (coeffNorm1_resultant_le P P.derivative hP hQ).trans
     (Nat.mul_le_mul (Nat.factorial_le hN) (Nat.pow_le_pow_right (le_max_left 1 _) hN))
 
-end Polynomial
+end Cslib.ForMathlib.Polynomial

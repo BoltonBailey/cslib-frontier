@@ -62,6 +62,7 @@ namespace Cslib.Circuits
 namespace Rational
 
 open Matrix
+open Cslib.ForMathlib.Matrix (fromBlocks_zero₂₂_schur_factor isUnit_fromBlocks_zero₂₂_iff)
 
 namespace Affine
 
@@ -301,7 +302,7 @@ private theorem fromBlocks_zero₂₂_inverse {ι κ : Type*} [Fintype ι] [Fint
     change fromBlocks 1 0 (C * A') 1 * fromBlocks A 0 0 (-a) *
       fromBlocks 1 (A' * B) 0 1 = _
     rw [← ha]
-    simpa [Matrix.neg_mul] using (Matrix.fromBlocks_zero₂₂_schur_factor A A' B C hAA' hA'A).symm
+    simpa [Matrix.neg_mul] using (fromBlocks_zero₂₂_schur_factor A A' B C hAA' hA'A).symm
   refine ⟨↑(U * D * V)⁻¹, hS ▸ (U * D * V).mul_inv, hS ▸ (U * D * V).inv_mul, ?_⟩
   change fromCols (0 : Matrix κ ι R) (-1) *
     (V.inv * (D.inv * U.inv)) * fromRows (0 : Matrix ι κ R) (1 : Matrix κ κ R) = b
@@ -421,7 +422,7 @@ theorem Eval.augmented_isUnit_iff {f : Formula n} {a : R} (ha : f.Eval c X a) :
     IsUnit (realized c X (Formula.inv f)) ↔ IsUnit a := by
   obtain ⟨M, hM, hM', hr⟩ := ha.realization
   rw [realized_inv]
-  exact (hr ▸ Matrix.isUnit_fromBlocks_zero₂₂_iff _ _ (colR c f) (rowR c f) hM hM').trans
+  exact (hr ▸ isUnit_fromBlocks_zero₂₂_iff _ _ (colR c f) (rowR c f) hM hM').trans
     ⟨fun h => by simpa using h.map (Matrix.uniqueRingEquiv (m := Unit)),
       fun h => h.map (Matrix.uniqueRingEquiv (m := Unit)).symm⟩
 

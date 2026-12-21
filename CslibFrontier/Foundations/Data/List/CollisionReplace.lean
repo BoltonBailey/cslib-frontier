@@ -15,13 +15,13 @@ public import Mathlib.Data.List.Basic
 
 ## Main results
 
-* `List.foldl_replaceOnCollision`: repeatedly replacing a candidate by one fixed value when
-  it equals a list entry is a single membership test. No freshness premise is needed.
+* `Cslib.ForMathlib.List.foldl_replaceOnCollision`: repeatedly replacing a candidate by one fixed
+  value when it equals a list entry is a single membership test. No freshness premise is needed.
 -/
 
 public section
 
-namespace List
+namespace Cslib.ForMathlib.List
 
 variable {α : Type*} [DecidableEq α]
 
@@ -39,4 +39,4 @@ theorem foldl_replaceOnCollision (xs : List α) (p r : α) :
       simp
     · simp [hr]
 
-end List
+end Cslib.ForMathlib.List

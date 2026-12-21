@@ -77,6 +77,7 @@ public section
 namespace Cslib.Logic.PL.PC
 
 open Finset MvPolynomial Cslib.Logic.PL.Algebraic
+open Cslib.ForMathlib.MvPolynomial (aeval_update_X_C_monomial)
 
 /-- Substituting a variable or a constant for every variable turns a proof from `F` into a proof
 from the substituted inputs. -/

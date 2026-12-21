@@ -71,6 +71,9 @@ public section
 namespace Cslib.Logic.PL
 
 open Finset MvPolynomial
+open Cslib.ForMathlib.MvPolynomial (aeval_update_X_C_monomial aeval_update_X_one_monomial
+  exists_mem_support_of_mem_support_aeval_update_X_C)
+open Cslib.ForMathlib.Nat (mul_pow_lt_pow_of_mul_le ne_zero_of_mul_sub_pow_lt_pow)
 
 namespace SOS.Psatz
 
@@ -507,7 +510,7 @@ theorem wideMonoms_hitTree_induction [DecidableEq V]
     by_cases hM0 : M.card = 0
     · exact hbase hx (card_eq_zero.1 hM0)
     obtain ⟨h', rfl⟩ := Nat.exists_eq_add_one_of_ne_zero
-      (Nat.ne_zero_of_mul_sub_pow_lt_pow (Nat.pos_of_ne_zero hM0) hlt).2
+      (ne_zero_of_mul_sub_pow_lt_pow (Nat.pos_of_ne_zero hM0) hlt).2
     obtain ⟨v, hvS, hmany⟩ := exists_var_in_many_wide (card_pos.1 (Nat.pos_of_ne_zero hM0))
       (fun _ hm => let ⟨⟨p, hp, hmp⟩, _⟩ := mem_wideMonoms.1 hm
         (support_subset_vars_of_mem_support hmp).trans
@@ -520,7 +523,7 @@ theorem wideMonoms_hitTree_induction [DecidableEq V]
       let ⟨m', hm', heq, hv⟩ := exists_wideMonom_of_restrict hsub₀ hm
       heq ▸ (Finsupp.erase_of_notMem_support (hv rfl)).symm ▸ mem_filter.2 ⟨hm', hv rfl⟩
     have hlt0 : (wideMonoms d (polys x₀)).card * (N₀ - d) ^ h' < N₀ ^ h' :=
-      Nat.mul_pow_lt_pow_of_mul_le ((Nat.sub_mul N₀ d M.card).symm ▸ Nat.le_sub_of_add_le (by
+      mul_pow_lt_pow_of_mul_le ((Nat.sub_mul N₀ d M.card).symm ▸ Nat.le_sub_of_add_le (by
         have h1 := Nat.mul_le_mul_right N₀ <|
           (Nat.add_le_add_right (card_le_card hM0_sub) _).trans_eq
           ((add_comm _ _).trans (card_filter_add_card_filter_not _))

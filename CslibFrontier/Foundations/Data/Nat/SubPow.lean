@@ -19,14 +19,15 @@ Two inequalities in the natural numbers for an induction in which a count `s` sa
 
 ## Main results
 
-* `Nat.ne_zero_of_mul_sub_pow_lt_pow`: for a positive count there is a step left to make.
-* `Nat.mul_pow_lt_pow_of_mul_le`: one step of the induction.
-* `Nat.mul_sub_pow_lt_pow_of_mul_log_lt`: the choice of `k`.
+* `Cslib.ForMathlib.Nat.ne_zero_of_mul_sub_pow_lt_pow`: for a positive count there is a step left
+  to make.
+* `Cslib.ForMathlib.Nat.mul_pow_lt_pow_of_mul_le`: one step of the induction.
+* `Cslib.ForMathlib.Nat.mul_sub_pow_lt_pow_of_mul_log_lt`: the choice of `k`.
 -/
 
 public section
 
-namespace Nat
+namespace Cslib.ForMathlib.Nat
 
 /-- If a positive count `s` satisfies `s (N - b) ^ k < N ^ k`, then `b` and `k` are not zero. -/
 theorem ne_zero_of_mul_sub_pow_lt_pow {N b k s : ℕ} (hs : 0 < s)
@@ -72,4 +73,4 @@ theorem mul_sub_pow_lt_pow_of_mul_log_lt {S N b k : ℕ} (hb : b ≤ N)
     exact mul_lt_of_lt_one_right (pow_pos hN' k) hlt
   exact_mod_cast this
 
-end Nat
+end Cslib.ForMathlib.Nat

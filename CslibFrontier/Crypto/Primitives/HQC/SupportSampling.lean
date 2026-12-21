@@ -53,6 +53,7 @@ namespace Cslib.Crypto.HQC
 
 open Finset Probability Cslib.ForMathlib.Finset
 open Cslib.ForMathlib.Nat (mul_div_lt_of_lt)
+open Cslib.ForMathlib.List (foldl_replaceOnCollision)
 open scoped ENNReal
 
 /-- Process candidates in descending index order. The recursive tail contains the already
@@ -79,7 +80,7 @@ theorem toFinset_scanSupport {offset count : ℕ} (candidates : Fin count → �
   | zero => simp [scanSupport, resolveSupport]
   | succ count ih =>
     simp only [scanSupport, List.ofFn_succ, Fin.cons_zero, Fin.cons_succ, List.toFinset_cons,
-      List.foldl_replaceOnCollision]
+      foldl_replaceOnCollision]
     simp only [← List.mem_toFinset, ih]
     rfl
 

@@ -50,6 +50,7 @@ a most-significant-bit primitive. Node constants must be precomputed and loaded 
 namespace Cslib.DataStructure.FusionTree.WordRAM
 
 open Cslib.BitString
+open Cslib.ForMathlib.Nat (testBit_sum_injective)
 open scoped BigOperators
 
 /-- One guard bit per field, with all other bits zero. -/
@@ -64,7 +65,7 @@ private theorem guardMask_testBit (b n k : ℕ) :
     (guardMask b n).testBit k = true ↔
       ∃ i ∈ Finset.range n, b + (b + 1) * i = k := by
   simpa only [guardMask_eq_sum, Bool.toNat_true, one_mul, true_and] using
-    Nat.testBit_sum_injective (Finset.range n) (fun i => b + (b + 1) * i)
+    testBit_sum_injective (Finset.range n) (fun i => b + (b + 1) * i)
       (fun _ _ _ _ he => Nat.mul_left_cancel (by omega) (Nat.add_left_cancel he)) (fun _ => true) k
 
 /-- Move each comparison's guard to the lowest bit of its radix field. -/
@@ -79,7 +80,7 @@ theorem guardFlags_eq {b n q : ℕ} (s : ℕ → ℕ)
   refine Nat.eq_of_testBit_eq fun k => Bool.eq_iff_iff.mpr ?_
   simp only [guardFlags, Nat.testBit_shiftRight, Nat.testBit_land, Bool.and_eq_true,
     guardMask_testBit, packRadix, ← pow_mul]
-  rw [Nat.testBit_sum_injective _ _ (fun _ _ _ _ he => Nat.mul_left_cancel (by omega) he)]
+  rw [testBit_sum_injective _ _ (fun _ _ _ _ he => Nat.mul_left_cancel (by omega) he)]
   refine ⟨fun ⟨hd, i, hi, he⟩ => ⟨i, hi, ?_, Nat.add_left_cancel he⟩,
     fun ⟨i, hi, hc, he⟩ => ⟨?_, i, hi, by omega⟩⟩
   · rwa [← he, packedDifference_guard s hs hq (Finset.mem_range.mp hi)] at hd

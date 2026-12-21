@@ -22,8 +22,9 @@ natural-number arithmetic, independently of a machine word width or execution co
 ## Main results
 
 * `Cslib.ForMathlib.Nat.testBit_sum_two_pow`: the set bits of a sum of distinct powers of two.
-* `Nat.testBit_sum_injective`: injectively placed Boolean coefficients are recovered exactly.
-* `Nat.and_sum_two_pow`: masking by sparse positions is their Boolean-weighted sum.
+* `Cslib.ForMathlib.Nat.testBit_sum_injective`: injectively placed Boolean coefficients are
+  recovered exactly.
+* `Cslib.ForMathlib.Nat.and_sum_two_pow`: masking by sparse positions is their Boolean-weighted sum.
 
 ## References
 
@@ -41,10 +42,6 @@ theorem testBit_sum_two_pow (s : Finset ℕ) (k : ℕ) :
     (∑ i ∈ s, 2 ^ i).testBit k = true ↔ k ∈ s := by
   rw [← Nat.mem_bitIndices, ← List.mem_toFinset, Finset.toFinset_bitIndices_sum_two_pow]
 
-end Cslib.ForMathlib.Nat
-
-namespace Nat
-
 /-- Boolean coefficients placed at distinct bit positions do not carry into one another. -/
 theorem testBit_sum_injective {α : Type*} (s : Finset α)
     (f : α → ℕ) (hf : Set.InjOn f s) (c : α → Bool) (k : ℕ) :
@@ -55,7 +52,7 @@ theorem testBit_sum_injective {α : Type*} (s : Finset α)
       ∑ i ∈ (s.filter fun i => c i = true).image f, 2 ^ i := by
     rw [sum_image (hf.mono (filter_subset _ _)), sum_filter]
     exact sum_congr rfl fun i _ => by cases c i <;> simp
-  rw [he, Cslib.ForMathlib.Nat.testBit_sum_two_pow]
+  rw [he, testBit_sum_two_pow]
   simp only [mem_image, mem_filter, and_assoc]
 
 /-- Masking by sparse positions selects their original coefficients. -/
@@ -65,7 +62,7 @@ theorem and_sum_two_pow {α : Type*} [Fintype α]
   classical
   refine Nat.eq_of_testBit_eq fun k => Bool.eq_iff_iff.mpr ?_
   rw [Nat.testBit_land, Bool.and_eq_true, testBit_sum_injective _ f (fun _ _ _ _ h => hf h),
-    ← sum_image (fun _ _ _ _ h => hf h), Cslib.ForMathlib.Nat.testBit_sum_two_pow]
+    ← sum_image (fun _ _ _ _ h => hf h), testBit_sum_two_pow]
   simp only [mem_image, mem_univ, true_and]
   exact ⟨fun ⟨hx, i, hi⟩ => ⟨i, hi ▸ hx, hi⟩, fun ⟨i, hx, hi⟩ => ⟨hi ▸ hx, i, hi⟩⟩
 
@@ -96,4 +93,4 @@ theorem sum_strictMono_lt_iff {α : Type*} [Fintype α] [LinearOrder α]
     geomSum_lt_geomSum_iff_toColex_lt_toColex (by decide : 2 ≤ 2),
     Colex.toColex_image_lt_toColex_image hf, Colex.toColex_image_lt_toColex_image hg]
 
-end Nat
+end Cslib.ForMathlib.Nat

@@ -27,6 +27,8 @@ public section
 
 namespace Polynomial
 
+open Cslib.ForMathlib.Polynomial (coeffNorm1_resultant_le)
+
 /-- The resultant eliminating the source variable from `p(X)` and `Y - g(X)`. -/
 noncomputable def valueResultant (p g : ℤ[X]) : ℤ[X] :=
   (p.map C).resultant (C X - g.map C)

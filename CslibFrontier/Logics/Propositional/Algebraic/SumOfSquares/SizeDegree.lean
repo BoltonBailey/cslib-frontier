@@ -130,6 +130,7 @@ namespace Cslib.Logic.PL
 universe u
 
 open Finset MvPolynomial Cslib.Logic.PL.Algebraic
+open Cslib.ForMathlib.Nat (mul_sub_pow_lt_pow_of_mul_log_lt)
 
 namespace SOS.Psatz
 
@@ -522,7 +523,7 @@ theorem exists_refutableInDegree_le_of_refutableInMonomialSize [Fintype V]
   have hsbh : s * (N - b) ^ h < N ^ h := (le_or_gt N b).elim
     (fun hbN => by
       simpa [Nat.sub_eq_zero_of_le hbN, zero_pow (Nat.succ_ne_zero _)] using Nat.pow_pos hVpos)
-    fun hbN => Nat.mul_sub_pow_lt_pow_of_mul_log_lt hbN.le <|
+    fun hbN => mul_sub_pow_lt_pow_of_mul_log_lt hbN.le <|
       (div_lt_iff₀' hbpos).1 (by exact_mod_cast Nat.lt_floor_add_one (L / b))
   refine ⟨2 * b + k + 2 * h,
     boxIneqsOn_univ (V := V) (R := R) ▸ boolAxiomsOn_univ (V := V) (R := R) ▸

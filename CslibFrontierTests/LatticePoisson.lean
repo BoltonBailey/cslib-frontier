@@ -18,6 +18,7 @@ counterexample and opposite phase signs `±i`), a rank-zero lattice `⊥`, and z
 -/
 
 open MeasureTheory Module ProbabilityTheory
+open Cslib.ForMathlib.SchwartzMap (tsum_eq_tsum_fourier_lattice)
 open scoped FourierTransform Matrix RealInnerProductSpace
 
 noncomputable section
@@ -115,7 +116,7 @@ example (f : SchwartzMap Point ℂ) (s : ℝ) (hs : 0 < s) :
       (∑' w : LinearMap.BilinForm.dualSubmodule (innerₗ Point) pointLattice,
         𝓕 (f : Point → ℂ) w) ∧
     (ZLattice.gaussianMass pointLattice s 0 : ℂ) = 1 := by
-  refine ⟨by simpa [covolume_point] using f.tsum_eq_tsum_fourier_lattice pointLattice 0, ?_⟩
+  refine ⟨by simpa [covolume_point] using tsum_eq_tsum_fourier_lattice f pointLattice 0, ?_⟩
   have h := ZLattice.gaussianMass_eq_tsum_dual pointLattice s hs 0
   have ht : (∑' w : LinearMap.BilinForm.dualSubmodule (innerₗ Point) pointLattice,
       (gaussianWeight (1 / s) (w : Point) : ℂ) *

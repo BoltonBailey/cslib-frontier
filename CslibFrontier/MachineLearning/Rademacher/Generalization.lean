@@ -80,6 +80,7 @@ open scoped BigOperators
 namespace Cslib.MachineLearning
 
 open Cslib.BitString
+open Cslib.ForMathlib.Fintype (bddAbove_range_expect)
 
 variable {Z : Type*}
 
@@ -133,7 +134,7 @@ private theorem ciSup_sub_le_sum (D : PMF Z) {m : ℕ} (hm : 0 < m) {F : Set (Z 
   refine ciSup_le fun f => ?_
   have hbdd (S' : Fin m → Z) :
       BddAbove (Set.range fun g : F => 𝔼 i, ((g : Z → ℝ) (S' i) - (g : Z → ℝ) (S i))) :=
-    Fintype.bddAbove_range_expect _ (B := B + B) fun g i =>
+    bddAbove_range_expect _ (B := B + B) fun g i =>
       (le_abs_self _).trans ((abs_sub _ _).trans
         (by linarith [hF g g.property (S' i), hF g g.property (S i)]))
   calc ∑ z, (D z).toReal * (f : Z → ℝ) z - 𝔼 i, (f : Z → ℝ) (S i)

@@ -82,6 +82,9 @@ public section
 namespace Cslib.Logic.PL.Algebraic
 
 open Finset MvPolynomial Filter Asymptotics
+open Cslib.ForMathlib.MvPolynomial (exists_mem_support_of_mem_support_aeval_update_X_C)
+open Cslib.ForMathlib.Nat (mul_pow_lt_pow_of_mul_le mul_sub_pow_lt_pow_of_mul_log_lt
+  ne_zero_of_mul_sub_pow_lt_pow)
 
 variable {m n : ℕ} {R : Type*} [CommRing R]
 
@@ -272,7 +275,7 @@ private theorem refutableInDegree_of_card_liveLarge_mul_pow_lt {b : ℕ}
     rcases (liveLarge F ls b).eq_empty_or_nonempty with hempty | hne
     · exact (h.refutableInDegree_of_liveLarge_eq_empty hempty).mono (List.Subset.refl _)
         (Nat.le_add_right _ _)
-    obtain ⟨hb, hk⟩ := Nat.ne_zero_of_mul_sub_pow_lt_pow hne.card_pos hlt
+    obtain ⟨hb, hk⟩ := ne_zero_of_mul_sub_pow_lt_pow hne.card_pos hlt
     obtain ⟨k, rfl⟩ := Nat.exists_eq_succ_of_ne_zero hk
     obtain ⟨x, hx, c, hc, hshare⟩ := h.exists_restrict_loses_share hne hb
     let ρ (c : R) := aeval (R := R)
@@ -285,7 +288,7 @@ private theorem refutableInDegree_of_card_liveLarge_mul_pow_lt {b : ℕ}
         PC.RefutableInDegree (F.map (ρ c)) (max b 2 + (k + 1)) :=
       step c hc _ <| lt_of_le_of_lt (Nat.mul_le_mul_right _
         (h.card_liveLarge_restrict_le x hc _ fun _ hs _ _ => hs)) hlt
-    have lose := step c hc k (Nat.mul_pow_lt_pow_of_mul_le hshare hlt)
+    have lose := step c hc k (mul_pow_lt_pow_of_mul_le hshare hlt)
     have hdeg : ∀ f ∈ F, f.totalDegree ≤ max b 2 + k := fun f hf =>
       (h.totalDegree_le f hf).trans (Nat.le_add_right_of_le (le_max_right b 2))
     rcases hc with rfl | rfl
@@ -334,7 +337,7 @@ theorem pc_refutableInDegree_algFPHP_sqrt_log_size {ls : List (MvPolynomial (Fin
     cast_nlinarith [show 1 ≤ n by omega]
   refine (refutableInDegree_of_card_liveLarge_mul_pow_lt univ hgrid (k := t + 1)
     (lt_of_le_of_lt (Nat.mul_le_mul_right _ (Nat.le_of_succ_le hLS))
-      (Nat.mul_sub_pow_lt_pow_of_mul_log_lt (by omega) ?_))).mono (List.Subset.refl _) (by omega)
+      (mul_sub_pow_lt_pow_of_mul_log_lt (by omega) ?_))).mono (List.Subset.refl _) (by omega)
   have := (Real.sqrt_lt' (by positivity)).1
     (Nat.lt_floor_add_one √(2 * n * Real.log (PC.size ls)))
   rw [← ht, sq] at this

@@ -24,10 +24,10 @@ multivariate Fourier reconstruction with the lattice covolume normalization.
 
 ## Main results
 
-* `ZLattice.tsum_eq_tsum_fourier_of_rpow_decay`: Poisson summation from polynomial decay,
-  integrability, and summability of the actual Fourier samples on the dual lattice.
-* `SchwartzMap.tsum_eq_tsum_fourier_lattice`: the full formula for Schwartz functions, with
-  convergence proved on both lattices.
+* `Cslib.ForMathlib.ZLattice.tsum_eq_tsum_fourier_of_rpow_decay`: Poisson summation from polynomial
+  decay, integrability, and summability of the actual Fourier samples on the dual lattice.
+* `Cslib.ForMathlib.SchwartzMap.tsum_eq_tsum_fourier_lattice`: the full formula for Schwartz
+  functions, with convergence proved on both lattices.
 
 ## References
 
@@ -41,12 +41,12 @@ public section
 
 noncomputable section
 
-open Module MeasureTheory TopologicalSpace Filter Asymptotics
+open Module MeasureTheory TopologicalSpace Filter Asymptotics ZLattice
 open Cslib.ForMathlib.ZLattice (setIntegral_comp_basis integral_fourierChar_tsum_translate
   continuous_automorphize summable_translate)
 open scoped FourierTransform RealInnerProductSpace SchwartzMap Topology
 
-namespace ZLattice
+namespace Cslib.ForMathlib.ZLattice
 
 variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
 variable [FiniteDimensional ℝ E]
@@ -212,9 +212,9 @@ theorem tsum_eq_tsum_fourier_of_rpow_decay (f : C(E, ℂ)) {r : ℝ}
   classical
   exact poisson_basis L (Module.Free.chooseBasis ℤ L) f hr hf hi hF x
 
-end ZLattice
+end Cslib.ForMathlib.ZLattice
 
-namespace SchwartzMap
+namespace Cslib.ForMathlib.SchwartzMap
 
 variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
 variable [FiniteDimensional ℝ E] [MeasurableSpace E] [BorelSpace E]
@@ -228,7 +228,7 @@ theorem tsum_eq_tsum_fourier_lattice (f : 𝓢(E, ℂ)) (L : Submodule ℤ E)
         𝓕 (f : E → ℂ) w * (Real.fourierChar ⟪x, (w : E)⟫ : ℂ) := by
   let D := LinearMap.BilinForm.dualSubmodule (innerₗ E) L
   have : DiscreteTopology D := ZLattice.discreteTopology_dualSubmodule L
-  apply ZLattice.tsum_eq_tsum_fourier_of_rpow_decay L f.toContinuousMap
+  apply Cslib.ForMathlib.ZLattice.tsum_eq_tsum_fourier_of_rpow_decay L f.toContinuousMap
     (r := (finrank ℤ L : ℝ) + 1) (by linarith) (f.isBigO_cocompact_rpow _) f.integrable
   have hs := summable_translate D (𝓕 f).toContinuousMap
     (b := (finrank ℤ D : ℝ) + 1) (by linarith) ((𝓕 f).isBigO_cocompact_rpow _)
@@ -238,4 +238,4 @@ theorem tsum_eq_tsum_fourier_lattice (f : 𝓢(E, ℂ)) (L : Submodule ℤ E)
     SchwartzMap.toBoundedContinuousFunction_apply, SchwartzMap.fourier_coe] using
     summable_apply hs (0 : E)
 
-end SchwartzMap
+end Cslib.ForMathlib.SchwartzMap

@@ -115,7 +115,8 @@ public section
 namespace Cslib.Circuits.Arithmetic
 
 open Finset MvPolynomial
-open Cslib.ForMathlib.MvPolynomial (linearIndependent_of_initial_monomial)
+open Cslib.ForMathlib.MvPolynomial (coeff_aeval_update_X_one linearIndependent_of_initial_monomial
+  two_pow_card_le_card_support)
 
 open scoped Polynomial
 

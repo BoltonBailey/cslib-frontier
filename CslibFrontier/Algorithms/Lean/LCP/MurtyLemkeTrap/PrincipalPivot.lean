@@ -40,6 +40,7 @@ public section
 namespace Cslib.Algorithms.Lean.LCP
 
 open Finset Matrix Cslib.Algorithms.Lean.Simplex
+open Cslib.ForMathlib.Nat (sum_injective_lt_two_pow)
 
 /-! ### 1. Principal Pivoting Runners and Soundness -/
 
@@ -198,7 +199,7 @@ private def kostrevaNext (n N : ℕ) : ℕ :=
 private theorem sum_pow_filter_lt {n : ℕ} (P : Fin n → Bool) :
     (∑ i ∈ Finset.univ.filter (fun i : Fin n => P i = true), 2 ^ i.val) < 2 ^ n := by
   simpa only [Bool.toNat_true, one_mul] using
-    Nat.sum_injective_lt_two_pow (Finset.univ.filter fun i : Fin n => P i = true) Fin.val
+    sum_injective_lt_two_pow (Finset.univ.filter fun i : Fin n => P i = true) Fin.val
       Fin.val_injective.injOn (fun _ => true) (fun i _ => i.isLt)
 
 private theorem kostrevaNext_lt (n N : ℕ) : kostrevaNext n N < 2 ^ n :=

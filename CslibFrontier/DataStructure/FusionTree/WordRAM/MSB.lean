@@ -59,6 +59,7 @@ namespace Cslib.DataStructure.FusionTree.WordRAM.MSB
 open scoped BigOperators
 open Cslib.BitString
 open Cslib.DataStructure.FusionTree (positionMask positionMask_testBit)
+open Cslib.ForMathlib.Nat (and_sum_two_pow testBit_sum_injective)
 
 /-- One at the low bit of each of `s` fields of width `s + 1`. -/
 def ones (s : ℕ) : ℕ := packRadix (2 ^ (s + 1)) s (fun _ => 1)
@@ -127,7 +128,7 @@ private theorem powerFlags_eq {s z : ℕ} (hz : z < 2 ^ s) :
       packRadix (2 ^ (s + 1)) s (fun i => (decide (2 ^ i ≤ z)).toNat) := by
   have hinj : Function.Injective (fun i : Fin s => s + (s + 1) * i.val) := fun _ _ h =>
     Fin.ext (Nat.eq_of_mul_eq_mul_left (by omega) (Nat.add_left_cancel h))
-  rw [powerFlags, guards_eq, positionMask, Nat.and_sum_two_pow _ hinj]
+  rw [powerFlags, guards_eq, positionMask, and_sum_two_pow _ hinj]
   simp only [guardedDifference_guard hz, Nat.shiftRight_eq_div_pow]
   have he : (∑ i : Fin s,
       (decide (2 ^ i.val ≤ z)).toNat * 2 ^ (s + (s + 1) * i.val)) =
@@ -359,7 +360,7 @@ private theorem clusterSummary_testBit {s x i : ℕ} (hs : 0 < s) (hx : x < 2 ^ 
     (clusterSummary s x).testBit i = decide (x / 2 ^ (s * i) % 2 ^ s ≠ 0) := by
   rw [clusterSummary_eq hs]
   apply Bool.eq_iff_iff.mpr
-  rw [Nat.testBit_sum_injective _ _ (fun _ _ _ _ h => Fin.ext h)]
+  rw [testBit_sum_injective _ _ (fun _ _ _ _ h => Fin.ext h)]
   simp only [Finset.mem_univ, true_and, decide_eq_true_eq]
   refine ⟨fun ⟨j, hj, he⟩ => ?_, fun hx' => ⟨⟨i, hi⟩, ?_, rfl⟩⟩
   · subst he

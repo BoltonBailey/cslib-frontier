@@ -26,18 +26,22 @@ entries themselves are matrices (e.g. in rational circuit evaluations).
 
 ## Main results
 
-* `Matrix.isUnit_fromBlocks_one_zero₂₁`: an upper unitriangular block matrix is invertible.
-* `Matrix.isUnit_fromBlocks_one_zero₁₂`: a lower unitriangular block matrix is invertible.
-* `Matrix.isUnit_fromBlocks_diagonal_iff`: a block diagonal matrix is invertible iff both diagonal
-  blocks are.
-* `Matrix.fromBlocks_zero₂₂_schur_factor`: Schur factorization of a block matrix with a zero
-  corner and an invertible corner.
-* `Matrix.isUnit_fromBlocks_zero₂₂_iff`: invertibility of a block matrix with a zero corner via
-  its Schur complement.
-* `Matrix.inv_smul_mul_smul`, `Matrix.inv_smul_mul_smul_of_ne_zero`: rescaling two matrices by the
-  same invertible scalar cancels in `(c • A)⁻¹ * (c • B) = A⁻¹ * B`.
-* `Matrix.det_eq_pivot_mul_schur`, `Matrix.isUnit_and_inv_pivot_schur`: top-left pivot
-  Schur-complement determinant and block-entry inverse factorizations on `Fin (n + 1)` over a field.
+* `Cslib.ForMathlib.Matrix.isUnit_fromBlocks_one_zero₂₁`: an upper unitriangular block matrix is
+  invertible.
+* `Cslib.ForMathlib.Matrix.isUnit_fromBlocks_one_zero₁₂`: a lower unitriangular block matrix is
+  invertible.
+* `Cslib.ForMathlib.Matrix.isUnit_fromBlocks_diagonal_iff`: a block diagonal matrix is invertible
+  iff both diagonal blocks are.
+* `Cslib.ForMathlib.Matrix.fromBlocks_zero₂₂_schur_factor`: Schur factorization of a block matrix
+  with a zero corner and an invertible corner.
+* `Cslib.ForMathlib.Matrix.isUnit_fromBlocks_zero₂₂_iff`: invertibility of a block matrix with a
+  zero corner via its Schur complement.
+* `Cslib.ForMathlib.Matrix.inv_smul_mul_smul`,
+  `Cslib.ForMathlib.Matrix.inv_smul_mul_smul_of_ne_zero`: rescaling two matrices by the same
+  invertible scalar cancels in `(c • A)⁻¹ * (c • B) = A⁻¹ * B`.
+* `Cslib.ForMathlib.Matrix.det_eq_pivot_mul_schur`,
+  `Cslib.ForMathlib.Matrix.isUnit_and_inv_pivot_schur`: top-left pivot Schur-complement
+  determinant and block-entry inverse factorizations on `Fin (n + 1)` over a field.
 
 ## References
 
@@ -46,7 +50,9 @@ entries themselves are matrices (e.g. in rational circuit evaluations).
 
 public section
 
-namespace Matrix
+open Matrix
+
+namespace Cslib.ForMathlib.Matrix
 
 variable {R : Type*} [Ring R] {ι κ : Type*} [Fintype ι] [Fintype κ]
   [DecidableEq ι] [DecidableEq κ]
@@ -235,4 +241,4 @@ theorem isUnit_and_inv_pivot_schur {K : Type*} [Field K] {n : ℕ}
     change (⅟S) i j = _
     rw [hSinv, ← hSeq]
 
-end Matrix
+end Cslib.ForMathlib.Matrix

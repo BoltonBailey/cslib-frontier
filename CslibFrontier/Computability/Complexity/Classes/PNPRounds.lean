@@ -97,6 +97,7 @@ namespace Cslib.Complexity
 
 open Finset MvPolynomial Turing.MultiTapeTM Cslib.Code Cslib.Probability
 open Cslib.ForMathlib.MvPolynomial (degreeOf_toMvPolynomial_le)
+open Cslib.ForMathlib.Nat (sum_injective_lt_two_pow testBit_sum_injective)
 
 /-! ### Section 1: Bounded-round `P^{NP}[#rounds = r, length = s]` and census uniqueness -/
 
@@ -808,14 +809,14 @@ theorem carrySumTree_sound_unique {h m B wC p : ℕ} (hB0 : 0 < B)
       v i = if x.testBit i.val then (1 : ZMod p) else 0 := by
     have htb : x.testBit i.val = decide (v i = 1) := by
       rw [← hx, hbits_eq hv, Bool.eq_iff_iff,
-        Nat.testBit_sum_injective univ Fin.val Fin.val_injective.injOn]
+        testBit_sum_injective univ Fin.val Fin.val_injective.injOn]
       simp [← Fin.ext_iff]
     rw [htb]
     rcases hv i with h | h <;> simp [h]
   have hcarry_lt (ℓ : Fin m) (u : Fin ℓ.val → Fin h) (b : Fin (B + 1)) :
       bitsValNat (T.C ℓ u b) < 2 ^ wC := by
     rw [hbits_eq (hCbool ℓ u b)]
-    exact Nat.sum_injective_lt_two_pow univ Fin.val Fin.val_injective.injOn _ fun r _ => r.isLt
+    exact sum_injective_lt_two_pow univ Fin.val Fin.val_injective.injOn _ fun r _ => r.isLt
   have hbit_nat (ℓ' : Fin m) (u : Fin ℓ'.val → Fin h) (b : Fin B) :
       (T.S ℓ'.castSucc u b).val + 2 * bitsValNat (T.C ℓ' u b.succ) =
         bitsValNat (T.C ℓ' u b.castSucc) + ∑ d : Fin h, (T.S ℓ'.succ (snocDigit u d) b).val := by

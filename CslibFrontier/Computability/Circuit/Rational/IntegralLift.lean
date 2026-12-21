@@ -282,6 +282,7 @@ end Rational.IntegralLift
 
 namespace Rational.Generator
 open Matrix
+open Cslib.ForMathlib.Matrix (inv_smul_mul_smul_of_ne_zero)
 open scoped BigOperators
 
 /-- Fixed row-major block coordinate. -/
@@ -374,7 +375,7 @@ lemma tupleAt_integer (n N e : ℕ) (x : Fin 3 → ℕ) (hz : (rationalLift n N 
     (a : Fin n) :
     tupleAt n N e x a = ((integralLift n N e x 0).map (Int.castRingHom ℚ))⁻¹ *
       (integralLift n N e x a.succ).map (Int.castRingHom ℚ) := by
-  rw [U_cast, U_cast, Matrix.inv_smul_mul_smul_of_ne_zero _ _ hz
+  rw [U_cast, U_cast, inv_smul_mul_smul_of_ne_zero _ _ hz
     (Nat.cast_ne_zero.mpr (CyclotomicRing.dimension_pos e).ne')]
   rfl
 
