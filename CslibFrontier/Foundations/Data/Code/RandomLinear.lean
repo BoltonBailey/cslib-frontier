@@ -20,10 +20,10 @@ import Mathlib.Algebra.Field.ZMod
 A `k`-by-`n` generating matrix `G` over a finite division ring (in particular, any finite field) `F`
 encodes `x ∈ Fᵏ` as the combination `x ᵥ* G` of its rows. For a fixed nonzero `x`, this combination
 is uniformly distributed when `G` is uniform: every word `y ∈ Fⁿ` is hit by a `|F|⁻ⁿ` fraction of
-the matrices (`Cslib.Code.card_filter_vecMul_eq_mul_card_pow`, specialized to `𝔽₂` in
-`Cslib.Code.card_filter_vecMul_eq_mul_two_pow`), since `G ↦ x ᵥ* G` is additive and onto (the
-matrix whose row `i` is `(x i)⁻¹ • y`, for some `i` with `x i ≠ 0`, is sent to `y`), so its fibers
-have equal size (`AddMonoidHom.card_filter_eq_mul_card_of_surjective`). Over `𝔽₂`, a union bound
+the matrices (`Cslib.Code.card_filter_vecMul_eq_mul_card_pow`). The map `G ↦ x ᵥ* G` is additive
+and onto. Choose `i` with `x i ≠ 0` and take `G` with row `i` equal to `(x i)⁻¹ • y` and
+all other rows zero. Its image is `y`. The fibers have equal size by
+`AddMonoidHom.card_filter_eq_mul_card_of_surjective`. Over `𝔽₂`, a union bound
 over the `2ᵏ - 1` nonzero messages and the entropy bound on the volume of a Hamming ball then
 give Goldreich's Proposition E.1 (`Cslib.Code.one_sub_inv_two_pow_lt_card_filter_le_hammingDist`):
 if `2 d ≤ n` and `k + t ≤ n (1 - H₂(d / n))`, a uniformly random generating matrix yields a code
@@ -33,14 +33,16 @@ of distance at least `d` with probability greater than `1 - 2⁻ᵗ`.
 
 * `Cslib.Code.card_filter_vecMul_eq_mul_card_pow`: over any finite division ring (in particular,
   any finite field), a fixed nonzero combination of the rows of a uniform matrix is uniform.
-* `Cslib.Code.card_filter_vecMul_eq_mul_two_pow`: specialization of
-  `Cslib.Code.card_filter_vecMul_eq_mul_card_pow` to `𝔽₂`.
+* `Cslib.Code.card_biUnion_vecMul_le`: an original generalization of the union bound to arbitrary
+  sets of nonzero messages and target words.
 * `Cslib.Code.one_sub_inv_two_pow_lt_card_filter_le_hammingDist`: Goldreich, Proposition E.1.
 
 ## References
 
 * [O. Goldreich, *Computational Complexity: A Conceptual Perspective*][Goldreich2008],
-  Proposition E.1 (draft `r6.pdf`, Appendix E, PDF p. 96, printed p. 604).
+  Appendix E, Proposition E.1 and equation (E.1).
+* [V. Guruswami, A. Rudra and M. Sudan, *Essential Coding Theory*][GuruswamiRudraSudan2025],
+  Lemma 3.1.14 on uniform images of nonzero messages.
 -/
 
 public section
@@ -71,14 +73,6 @@ theorem card_filter_vecMul_eq_mul_card_pow {F : Type*} [DivisionRing F] [Fintype
       Fintype.card (Fin n → F) = Fintype.card (Fin k → Fin n → F) at hmul
   simpa [Fintype.card_fun, ← pow_mul, mul_comm] using hmul
 
-/-- **A nonzero combination of the rows of a uniform binary matrix is uniform**: for a nonzero
-`x ∈ 𝔽₂ᵏ` and any `y ∈ 𝔽₂ⁿ`, exactly a `2⁻ⁿ` fraction of the `k`-by-`n` matrices `G` satisfy
-`x ᵥ* G = y`. -/
-theorem card_filter_vecMul_eq_mul_two_pow {k n : ℕ} {x : Fin k → ZMod 2} (hx : x ≠ 0)
-    (y : Fin n → ZMod 2) :
-    #{G : Matrix (Fin k) (Fin n) (ZMod 2) | x ᵥ* G = y} * 2 ^ n = 2 ^ (k * n) := by
-  simpa [ZMod.card] using card_filter_vecMul_eq_mul_card_pow hx y
-
 /-- Non-binary witness over `𝔽₃`: for `x = ![1, 2]` and `y = ![2, 0]`, exactly `9` of the `81`
 `2`-by-`2` matrices over `𝔽₃` satisfy `x ᵥ* G = y`. -/
 private example :
@@ -88,6 +82,26 @@ private example :
   have h := card_filter_vecMul_eq_mul_card_pow hx ![2, 0]
   simp only [ZMod.card] at h
   exact Nat.eq_of_mul_eq_mul_right (by decide : 0 < 3 ^ 2) h
+
+/-- Count matrices that send some message in `X` into `B`. Each pair of a nonzero
+message and a target word accounts for the same number of matrices. The bound
+allows different pairs to account for the same matrix. -/
+theorem card_biUnion_vecMul_le {F : Type*} [DivisionRing F] [Fintype F] [DecidableEq F]
+    {k n : ℕ} {X : Finset (Fin k → F)} (hx : ∀ x ∈ X, x ≠ 0) (B : Finset (Fin n → F)) :
+    (X.biUnion fun x => B.biUnion fun y =>
+      {G : Matrix (Fin k) (Fin n) F | x ᵥ* G = y}).card * Fintype.card F ^ n ≤
+      #X * #B * Fintype.card F ^ (k * n) := by
+  rw [← product_biUnion X B (fun p =>
+    {G : Matrix (Fin k) (Fin n) F | p.1 ᵥ* G = p.2})]
+  refine (Nat.mul_le_mul_right _ card_biUnion_le).trans ?_
+  rw [sum_mul, sum_congr rfl fun p hp =>
+    card_filter_vecMul_eq_mul_card_pow (hx p.1 (mem_product.mp hp).1) p.2]
+  rw [sum_const, smul_eq_mul, card_product]
+
+-- Including the zero message would count both binary matrices for the single target zero.
+private example :
+    ¬ (#{G : Matrix (Fin 1) (Fin 1) (ZMod 2) | (0 : Fin 1 → ZMod 2) ᵥ* G = 0} * 2 ≤ 2) := by
+  simpa using (Fintype.one_lt_card (α := Matrix (Fin 1) (Fin 1) (ZMod 2)))
 
 /-- **The distance of random linear codes** [Goldreich, Proposition E.1][Goldreich2008]. If
 `2 d ≤ n` and `k + t ≤ n (1 - H₂(d / n))`, where `H₂(δ) = Real.binEntropy δ / Real.log 2` is the
@@ -108,7 +122,7 @@ theorem one_sub_inv_two_pow_lt_card_filter_le_hammingDist {k n d t : ℕ} (hd : 
   set good : Finset (Matrix (Fin k) (Fin n) (ZMod 2)) :=
     {G | ∀ x y, x ≠ y → d ≤ hammingDist (x ᵥ* G) (y ᵥ* G)}
   set B : Finset (Fin n → ZMod 2) := {y | hammingNorm y < d}
-  set X : Finset (Fin k → ZMod 2) := {x | x ≠ 0}
+  set X : Finset (Fin k → ZMod 2) := univ.erase 0
   have hcard : Fintype.card (Matrix (Fin k) (Fin n) (ZMod 2)) = 2 ^ (k * n) := by
     change Fintype.card (Fin k → Fin n → ZMod 2) = _
     simp [ZMod.card, ← pow_mul, mul_comm]
@@ -119,21 +133,14 @@ theorem one_sub_inv_two_pow_lt_card_filter_le_hammingDist {k n d t : ℕ} (hd : 
     simp only [good, compl_filter, mem_filter, mem_univ, true_and, not_forall, not_le] at hG
     obtain ⟨x, y, hxy, hlt⟩ := hG
     rw [hammingDist_eq_hammingNorm, neg_add_eq_sub, ← sub_vecMul] at hlt
-    simp only [mem_biUnion, mem_filter, mem_univ, true_and, X, B]
+    simp only [mem_biUnion, mem_filter, mem_erase, mem_univ, true_and, and_true, X, B]
     exact ⟨y - x, sub_ne_zero.2 hxy.symm, _, hlt, rfl⟩
   have hbadcard : #goodᶜ * 2 ^ n ≤ #X * #B * 2 ^ (k * n) := by
-    refine (Nat.mul_le_mul_right _ ((card_le_card hbad).trans card_biUnion_le)).trans ?_
-    rw [sum_mul]
-    refine (sum_le_sum fun x hx => Nat.mul_le_mul_right _ card_biUnion_le).trans ?_
-    rw [sum_congr rfl fun x hx => by
-      rw [sum_mul, sum_congr rfl fun y _ =>
-        card_filter_vecMul_eq_mul_two_pow (mem_filter.1 hx).2 y]]
-    simp [mul_assoc]
+    apply (Nat.mul_le_mul_right _ (card_le_card hbad)).trans
+    simpa only [ZMod.card] using card_biUnion_vecMul_le (X := X) (fun _ h => (mem_erase.mp h).1) B
   have hX : (#X : ℝ) + 1 = 2 ^ k := by
-    have h := card_filter_add_card_filter_not (s := (univ : Finset (Fin k → ZMod 2)))
-      fun x => x ≠ 0
-    simp only [not_not, filter_eq', mem_univ, ite_true, card_singleton, card_univ,
-      Fintype.card_fun, ZMod.card, Fintype.card_fin] at h
+    have h := card_erase_add_one (mem_univ (0 : Fin k → ZMod 2))
+    rw [card_univ, Fintype.card_fun, ZMod.card, Fintype.card_fin] at h
     exact_mod_cast h
   -- The ratio of bad matrices, as a real number.
   have hsplit : (#good : ℝ) = 2 ^ (k * n) - #goodᶜ := by
