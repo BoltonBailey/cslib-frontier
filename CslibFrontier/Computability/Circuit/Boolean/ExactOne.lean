@@ -64,43 +64,28 @@ private theorem tseitinSat_list_ofFn_eq {n m : ℕ} (σ : Finset.range (n + m) �
         σ ⟨i.val, Finset.mem_range.mpr (Nat.lt_of_lt_of_le i.isLt (Nat.le_add_right _ _))⟩) =
       List.ofFn fun i : Fin n =>
         if hw : (i : ℕ) ∈ Finset.range (n + m) then σ ⟨i, hw⟩ else false := by
-  refine List.ext_getElem (by simp) fun i h₁ _ => ?_
-  have hi : i < n := by simpa using h₁
-  have hmi : i ∈ Finset.range (n + m) :=
-    Finset.mem_range.mpr (Nat.lt_of_lt_of_le hi (Nat.le_add_right _ _))
-  simp only [List.getElem_ofFn, hmi, ↓reduceDIte]
+  congr 1
+  funext i
+  rw [dite_eq_left (Finset.mem_range.mpr (by omega))]
 
 private theorem tseitinSatAssignmentEquiv_toFun_prop {n : ℕ} {gates : List (Op × List ℕ)} {o : ℕ}
-    (hcode : Program.IsCodeFrom signature n 0 gates) (ho : o < n + gates.length)
+    (hcode : Program.IsCodeFrom signature n 0 gates)
     (x : {x : Fin n → Bool // evalOutput (List.ofFn x) gates o = true}) :
     (tseitinSatCNF [] n gates o).eval
       (fun w => if _ : w ∈ Finset.range (n + gates.length) then
         (evalCode interpretation false (List.ofFn x.val) gates).getD w false else false) =
       true := by
-  let vals := evalCode interpretation false (List.ofFn x.val) gates
-  let ext : ℕ → Bool := fun w =>
-    if hw : w ∈ Finset.range (n + gates.length) then vals.getD w false else false
-  have hin (i : ℕ) (hi : i < n) : vals.getD i false = x.val ⟨i, hi⟩ := by
-    obtain ⟨r, hr⟩ := prefix_evalCode interpretation false (List.ofFn x.val) gates
-    dsimp [vals]
-    rw [← hr, List.getD_append _ _ _ _ (by simp [hi]),
-      List.getD_eq_getElem _ _ (by simpa using hi), List.getElem_ofFn]
-  have hext (w : ℕ) (hw : w < n + gates.length) : ext w = vals.getD w false := by
-    dsimp only [ext]
-    simp only [Finset.mem_range.mpr hw, ↓reduceDIte]
-  have heqFn : (List.ofFn fun i : Fin n => ext i) = List.ofFn x.val := by
-    refine List.ext_getElem (by simp) fun i h₁ _ => ?_
-    have hi : i < n := by simpa using h₁
-    rw [List.getElem_ofFn, List.getElem_ofFn,
-      hext i (Nat.lt_of_lt_of_le hi (Nat.le_add_right _ _)), hin i hi]
-  have hcnf : (tseitinCNF n gates).eval ext = true := by
-    rw [eval_tseitinCNF_eq_true_iff_evalCode hcode ext, heqFn]
-    exact hext
-  rw [eval_tseitinSatCNF_eq_true_iff]
-  refine ⟨?_, fun i hi => by simp at hi, hcnf⟩
-  change ext o = true
-  rw [hext o ho]
-  exact x.property
+  rw [show (fun w => if _ : w ∈ Finset.range (n + gates.length) then
+        (evalCode interpretation false (List.ofFn x.val) gates).getD w false else false) =
+      fun w => (evalCode interpretation false (List.ofFn x.val) gates).getD w false by
+    funext w
+    split_ifs with hw
+    · rfl
+    · exact (getD_evalCode_of_le interpretation false (List.ofFn x.val) gates
+        (by simp [List.length_ofFn] at hw ⊢; omega)).symm]
+  simpa only [List.length_ofFn] using eval_tseitinSatCNF_evalCode
+    (x := []) (y := List.ofFn x.val) (by simpa only [List.length_ofFn] using hcode)
+    List.nil_prefix x.property
 
 private theorem tseitinSatAssignmentEquiv_invFun_prop {n : ℕ} {gates : List (Op × List ℕ)} {o : ℕ}
     (hcode : Program.IsCodeFrom signature n 0 gates) (ho : o < n + gates.length)
@@ -111,22 +96,17 @@ private theorem tseitinSatAssignmentEquiv_invFun_prop {n : ℕ} {gates : List (O
     evalOutput (List.ofFn fun i : Fin n =>
       σ.val ⟨i.val, Finset.mem_range.mpr (Nat.lt_of_lt_of_le i.isLt (Nat.le_add_right _ _))⟩)
       gates o = true := by
-  let ext : ℕ → Bool := fun w =>
-    if hw : w ∈ Finset.range (n + gates.length) then σ.val ⟨w, hw⟩ else false
-  have hval := eq_evalCode_of_eval_tseitinSatCNF hcode σ.property o ho
-  have ho' := ((eval_tseitinSatCNF_eq_true_iff [] n gates o ext).mp σ.property).1
-  rw [tseitinSat_list_ofFn_eq σ.val, evalOutput, ← hval]
-  exact ho'
+  rw [tseitinSat_list_ofFn_eq σ.val, evalOutput,
+    ← eq_evalCode_of_eval_tseitinSatCNF hcode σ.property o ho]
+  exact ((eval_tseitinSatCNF_eq_true_iff [] n gates o _).mp σ.property).1
 
 private theorem tseitinSatAssignmentEquiv_left_inv {n : ℕ} {gates : List (Op × List ℕ)}
     (x : Fin n → Bool) :
     (fun i : Fin n => (evalCode interpretation false (List.ofFn x) gates).getD i.val false) =
       x := by
-  ext i
-  obtain ⟨r, hr⟩ := prefix_evalCode interpretation false (List.ofFn x) gates
-  rw [← hr, List.getD_append _ _ _ _ (by simp [i.isLt]),
-    List.getD_eq_getElem _ _ (by simp [i.isLt])]
-  simp
+  funext i
+  rw [getD_evalCode_of_lt _ _ _ _ (by simp [i.isLt]), List.getD_eq_getElem _ _ (by simp [i.isLt]),
+    List.getElem_ofFn]
 
 private theorem tseitinSatAssignmentEquiv_right_inv {n : ℕ} {gates : List (Op × List ℕ)} {o : ℕ}
     (hcode : Program.IsCodeFrom signature n 0 gates)
@@ -138,11 +118,10 @@ private theorem tseitinSatAssignmentEquiv_right_inv {n : ℕ} {gates : List (Op 
       (evalCode interpretation false (List.ofFn fun i : Fin n =>
         σ.val ⟨i.val, Finset.mem_range.mpr (Nat.lt_of_lt_of_le i.isLt (Nat.le_add_right _ _))⟩)
         gates).getD w.val false) = σ.val := by
-  obtain ⟨σ, hσ⟩ := σ
-  ext w
-  have hval := eq_evalCode_of_eval_tseitinSatCNF hcode hσ w.val (Finset.mem_range.mp w.property)
-  rw [tseitinSat_list_ofFn_eq σ, ← hval]
-  simp only [w.property, ↓reduceDIte]
+  funext w
+  rw [tseitinSat_list_ofFn_eq σ.val,
+    ← eq_evalCode_of_eval_tseitinSatCNF hcode σ.property w.val (Finset.mem_range.mp w.property),
+    dite_eq_left w.property]
 
 /-- Explicit assignment bijection between bit strings accepted by a single-output well-formed
 gate list and satisfying assignments of `tseitinSatCNF [] n gates o` on
@@ -156,7 +135,7 @@ def tseitinSatAssignmentEquiv {n : ℕ} {gates : List (Op × List ℕ)} {o : ℕ
             true} where
   toFun x :=
     ⟨fun w => (evalCode interpretation false (List.ofFn x.val) gates).getD w.val false,
-      tseitinSatAssignmentEquiv_toFun_prop hcode ho x⟩
+      tseitinSatAssignmentEquiv_toFun_prop hcode x⟩
   invFun σ :=
     ⟨fun i => σ.val
         ⟨i.val, Finset.mem_range.mpr (Nat.lt_of_lt_of_le i.isLt (Nat.le_add_right _ _))⟩,
@@ -213,83 +192,23 @@ theorem vars_tseitinSatCNF_subset {n : ℕ} {gates : List (Op × List ℕ)} {o :
     (hpos : 0 < n + gates.length) :
     (tseitinSatCNF [] n gates o).vars.toFinset ⊆ Finset.range (n + gates.length) := by
   intro v hv
-  rw [List.mem_toFinset, CNF.vars, List.mem_map] at hv
-  obtain ⟨l, hl, rfl⟩ := hv
-  rw [List.mem_flatten] at hl
-  obtain ⟨c, hc, hl⟩ := hl
-  rw [tseitinSatCNF, List.mapIdx_nil, List.mem_append, List.mem_singleton] at hc
-  rcases hc with rfl | hc
-  · simp only [unitClause, List.mem_cons, List.not_mem_nil, or_false] at hl
-    rcases hl with rfl | rfl | rfl <;> exact Finset.mem_range.mpr ho
-  · simp only [tseitinCNF, List.mem_flatMap, List.mem_finRange, true_and, gateClauses,
-      List.mem_ofFn] at hc
-    obtain ⟨g, j, rfl⟩ := hc
-    have hlt := hcode.getElem g g.isLt
-    have harg (idx : ℕ) : gates[g].2.getD idx 0 ∈ Finset.range (n + gates.length) := by
-      by_cases hidx : idx < gates[g].2.length
-      · rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hidx, Option.getD_some]
-        exact Finset.mem_range.mpr ((hlt.2 _ (List.getElem_mem hidx)).trans (by omega))
-      · rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by omega), Option.getD_none]
-        exact Finset.mem_range.mpr hpos
-    rcases mem_tseitinClause hl with h1 | h1 | h1
-    · rw [h1]
-      exact Finset.mem_range.mpr (by omega)
-    · rw [h1]
-      exact harg 0
-    · rw [h1]
-      exact harg 1
-
-/-! ### `IsCodeFrom` and single-gate `evalCode` helpers -/
-
-private theorem isCodeFrom_const (n k : ℕ) (v : Bool) (rest : List (Op × List ℕ))
-    (hrest : Program.IsCodeFrom signature n (k + 1) rest) :
-    Program.IsCodeFrom signature n k ((Op.const v, []) :: rest) :=
-  ⟨⟨rfl, fun _ h => by simp at h⟩, hrest⟩
-
-private theorem isCodeFrom_not (n k a : ℕ) (rest : List (Op × List ℕ))
-    (ha : a < n + k) (hrest : Program.IsCodeFrom signature n (k + 1) rest) :
-    Program.IsCodeFrom signature n k ((Op.not, [a]) :: rest) :=
-  ⟨⟨rfl, fun i hi => by simp only [List.mem_singleton] at hi; exact hi ▸ ha⟩, hrest⟩
-
-private theorem isCodeFrom_bin (n k : ℕ) (op : Op) (har : signature.Arity op = 2)
-    (a b : ℕ) (rest : List (Op × List ℕ)) (ha : a < n + k) (hb : b < n + k)
-    (hrest : Program.IsCodeFrom signature n (k + 1) rest) :
-    Program.IsCodeFrom signature n k ((op, [a, b]) :: rest) := by
-  refine ⟨⟨har.symm, fun i hi => ?_⟩, hrest⟩
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at hi
-  rcases hi with rfl | rfl <;> assumption
-
-private theorem getD_evalCode_append_const {x : List Bool} {gates : List (Op × List ℕ)}
-    (v : Bool) :
-    (evalCode interpretation false x (gates ++ [(.const v, [])])).getD
-        (x.length + gates.length) false = v := by
-  rw [evalCode_append_singleton]
-  have hlen : (evalCode interpretation false x gates).length = x.length + gates.length :=
-    length_evalCode ..
-  rw [List.getD_append_right _ _ _ _ (by omega), hlen, Nat.sub_self, List.getD_cons_zero]
-  rfl
-
-private theorem getD_evalCode_append_not {x : List Bool} {gates : List (Op × List ℕ)} (a : ℕ) :
-    (evalCode interpretation false x (gates ++ [(.not, [a])])).getD
-        (x.length + gates.length) false =
-      !((evalCode interpretation false x gates).getD a false) := by
-  rw [evalCode_append_singleton]
-  have hlen : (evalCode interpretation false x gates).length = x.length + gates.length :=
-    length_evalCode ..
-  rw [List.getD_append_right _ _ _ _ (by omega), hlen, Nat.sub_self, List.getD_cons_zero]
-  rfl
-
-private theorem getD_evalCode_append_bin {x : List Bool} {gates : List (Op × List ℕ)}
-    (op : Op) (a b : ℕ) :
-    (evalCode interpretation false x (gates ++ [(op, [a, b])])).getD
-        (x.length + gates.length) false =
-      op.value ((evalCode interpretation false x gates).getD a false)
-        ((evalCode interpretation false x gates).getD b false) := by
-  rw [evalCode_append_singleton]
-  have hlen : (evalCode interpretation false x gates).length = x.length + gates.length :=
-    length_evalCode ..
-  rw [List.getD_append_right _ _ _ _ (by omega), hlen, Nat.sub_self, List.getD_cons_zero]
-  cases op <;> rfl
+  simp only [List.mem_toFinset, CNF.vars, List.mem_map, List.mem_flatten, tseitinSatCNF,
+    List.mapIdx_nil, List.mem_append, tseitinCNF, List.mem_flatMap, List.mem_finRange, true_and,
+    gateClauses, List.mem_ofFn, List.mem_cons, List.not_mem_nil, or_false] at hv
+  rcases hv with ⟨⟨_, _⟩, ⟨_, rfl | ⟨g, j, rfl⟩, hl⟩, rfl⟩
+  · simp only [unitClause, List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq] at hl
+    rcases hl with ⟨rfl, _⟩ | ⟨rfl, _⟩ | ⟨rfl, _⟩ <;> exact Finset.mem_range.mpr ho
+  · have harg (idx : ℕ) : gates[g].2.getD idx 0 ∈ Finset.range (n + gates.length) := by
+      rw [List.getD_eq_getElem?_getD]
+      cases h : gates[g].2[idx]? with
+      | none => exact Finset.mem_range.mpr hpos
+      | some u =>
+        exact Finset.mem_range.mpr
+          (((hcode.getElem g g.isLt).2 u (List.mem_of_getElem? h)).trans (by omega))
+    rcases mem_tseitinClause hl with rfl | rfl | rfl
+    · exact Finset.mem_range.mpr (by omega)
+    · exact harg 0
+    · exact harg 1
 
 /-! ### Sequential exact-one De Morgan gate list -/
 
@@ -341,21 +260,16 @@ theorem length_seqExactlyOneStep (nextWire seen1 seen2 : ℕ) (ws : List ℕ) :
     (seqExactlyOneStep nextWire seen1 seen2 ws).gates.length = 3 * ws.length := by
   induction ws generalizing nextWire seen1 seen2 with
   | nil => rfl
-  | cons w ws ih =>
-    simp only [seqExactlyOneStep, List.length_append, List.length_cons, List.length_nil, ih]
-    omega
+  | cons w ws ih => simp [seqExactlyOneStep, ih]; omega
 
 @[simp]
 theorem length_seqExactlyOneClause (n base : ℕ) (ws : List ℕ) :
     (seqExactlyOneClause n base ws).gates.length = 3 * ws.length + 3 := by
-  simp only [seqExactlyOneClause, List.length_append, List.length_cons, List.length_nil,
-    length_seqExactlyOneStep]
-  omega
+  simp [seqExactlyOneClause]
 
 theorem outWire_seqExactlyOneClause (n base : ℕ) (ws : List ℕ) :
     (seqExactlyOneClause n base ws).outWire = n + base + 3 * ws.length + 2 := by
-  simp only [seqExactlyOneClause, length_seqExactlyOneStep]
-  omega
+  simp [seqExactlyOneClause]; omega
 
 private theorem isCodeFrom_seqExactlyOneStep (n : ℕ) :
     ∀ (ws : List ℕ) (k seen1 seen2 : ℕ),
@@ -365,26 +279,28 @@ private theorem isCodeFrom_seqExactlyOneStep (n : ℕ) :
           n + (k + (seqExactlyOneStep (n + k) seen1 seen2 ws).gates.length) ∧
         (seqExactlyOneStep (n + k) seen1 seen2 ws).seen2Wire <
           n + (k + (seqExactlyOneStep (n + k) seen1 seen2 ws).gates.length)
-  | [], k, seen1, seen2, _, hs1, hs2 => by
-    simp only [seqExactlyOneStep, List.length_nil, Nat.add_zero]
-    exact ⟨trivial, hs1, hs2⟩
+  | [], _, _, _, _, hs1, hs2 => ⟨trivial, hs1, hs2⟩
   | w :: ws, k, seen1, seen2, hws, hs1, hs2 => by
-    have hw : w < n + k := hws w (List.mem_cons_self ..)
     have hrest := isCodeFrom_seqExactlyOneStep n ws (k + 3) (n + k + 2) (n + k + 1)
       (fun u hu => by have := hws u (List.mem_cons_of_mem _ hu); omega) (by omega) (by omega)
+    have hw := hws w List.mem_cons_self
     dsimp only [seqExactlyOneStep]
-    rw [show n + k + 3 = n + (k + 3) from by omega]
-    refine ⟨?_, ?_, ?_⟩
-    · refine isCodeFrom_bin n k .and rfl seen1 w _ hs1 hw ?_
-      refine isCodeFrom_bin n (k + 1) .or rfl seen2 (n + k) _ (by omega) (by omega) ?_
-      refine isCodeFrom_bin n (k + 2) .or rfl seen1 w _ (by omega) (by omega) ?_
-      change Program.IsCodeFrom signature n (k + 3)
-        (seqExactlyOneStep (n + (k + 3)) (n + (k + 2)) (n + (k + 1)) ws).gates
-      exact hrest.1
-    · simp only [List.length_cons, List.length_nil, List.length_append]
-      omega
-    · simp only [List.length_cons, List.length_nil, List.length_append]
-      omega
+    rw [List.cons_append, List.cons_append, List.cons_append, List.nil_append,
+      show n + k + 3 = n + (k + 3) by omega,
+      Program.isCodeFrom_cons, Program.isCodeFrom_cons, Program.isCodeFrom_cons,
+      show k + 1 + 1 + 1 = k + 3 by omega]
+    refine ⟨⟨⟨rfl, fun _ hu => by
+          simp only [List.mem_cons, List.not_mem_nil, or_false] at hu
+          omega⟩,
+      ⟨rfl, fun _ hu => by
+          simp only [List.mem_cons, List.not_mem_nil, or_false] at hu
+          omega⟩,
+      ⟨rfl, fun _ hu => by
+          simp only [List.mem_cons, List.not_mem_nil, or_false] at hu
+          omega⟩,
+      hrest.1⟩, ?_, ?_⟩ <;>
+      · simp only [List.length_cons] at hrest ⊢
+        omega
 
 /-- `seqExactlyOneClause n base ws` is well-formed starting at gate `base` whenever all wires in
 `ws` are `< n + base`. -/
@@ -392,110 +308,62 @@ theorem isCodeFrom_seqExactlyOneClause (n base : ℕ) {ws : List ℕ} (hws : ∀
     Program.IsCodeFrom signature n base (seqExactlyOneClause n base ws).gates := by
   have hstep := isCodeFrom_seqExactlyOneStep n ws (base + 1) (n + base) (n + base)
     (fun u hu => (hws u hu).trans (by omega)) (by omega) (by omega)
-  have hbase : n + base + 1 = n + (base + 1) := by omega
-  rw [seqExactlyOneClause]
-  dsimp only
-  rw [List.append_assoc, List.singleton_append]
-  refine isCodeFrom_const n base false _ ?_
-  rw [hbase, Program.isCodeFrom_append]
-  refine ⟨hstep.1, ?_⟩
-  refine isCodeFrom_not n (base + 1 + _) _ _ (by have := hstep.2.2; omega) ?_
-  exact isCodeFrom_bin n (base + 1 + _ + 1) .and rfl _ _ []
-    (by have := hstep.2.1; omega) (by omega) trivial
+  dsimp only [seqExactlyOneClause]
+  rw [List.append_assoc, List.singleton_append, Program.isCodeFrom_cons,
+    show n + base + 1 = n + (base + 1) by omega, Program.isCodeFrom_append]
+  refine ⟨⟨rfl, fun _ h => by simp at h⟩, hstep.1,
+    ⟨rfl, fun i hi => by simp only [List.mem_singleton] at hi; have := hstep.2.2; omega⟩,
+    ⟨rfl, fun i hi => by
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hi
+      have := hstep.2.1
+      omega⟩, trivial⟩
 
-private theorem evalCode_seqExactlyOneStep (x : List Bool) (prefixGates : List (Op × List ℕ))
-    (ws : List ℕ) (seen1 seen2 : ℕ) (count : ℕ)
-    (hws : ∀ w ∈ ws, w < x.length + prefixGates.length)
-    (hs1_lt : seen1 < x.length + prefixGates.length)
-    (hs2_lt : seen2 < x.length + prefixGates.length)
-    (hs1 : (evalCode interpretation false x prefixGates).getD seen1 false = decide (0 < count))
-    (hs2 : (evalCode interpretation false x prefixGates).getD seen2 false = decide (1 < count)) :
-    let res := seqExactlyOneStep (x.length + prefixGates.length) seen1 seen2 ws
-    let full := evalCode interpretation false x (prefixGates ++ res.gates)
-    full.getD res.seen1Wire false = decide (0 < count + ws.countP fun w => full.getD w false) ∧
+private theorem evalCode_seqExactlyOneStep (vals : List Bool) (ws : List ℕ)
+    (seen1 seen2 count : ℕ)
+    (hws : ∀ w ∈ ws, w < vals.length) (hs1_lt : seen1 < vals.length) (hs2_lt : seen2 < vals.length)
+    (hs1 : vals.getD seen1 false = decide (0 < count))
+    (hs2 : vals.getD seen2 false = decide (1 < count)) :
+    let res := seqExactlyOneStep vals.length seen1 seen2 ws
+    let full := evalCode interpretation false vals res.gates
+    full.getD res.seen1Wire false = decide (0 < count + ws.countP fun w => vals.getD w false) ∧
       full.getD res.seen2Wire false =
-        decide (1 < count + ws.countP fun w => full.getD w false) := by
-  induction ws generalizing prefixGates seen1 seen2 count with
-  | nil =>
-    dsimp only [seqExactlyOneStep]
-    simpa using And.intro hs1 hs2
+        decide (1 < count + ws.countP fun w => vals.getD w false) ∧
+      res.seen1Wire < full.length := by
+  induction ws generalizing vals seen1 seen2 count with
+  | nil => exact ⟨hs1, hs2, hs1_lt⟩
   | cons w ws ih =>
-    let k := prefixGates.length
-    have hw : w < x.length + k := hws w (List.mem_cons_self ..)
-    let p1 := prefixGates ++ [(.and, [seen1, w])]
-    let p2 := p1 ++ [(.or, [seen2, x.length + k])]
-    let p3 := p2 ++ [(.or, [seen1, w])]
-    have hp1_len : p1.length = k + 1 := by simp [p1, k]
-    have hp2_len : p2.length = k + 2 := by simp [p2, hp1_len]
-    have hp3_len : p3.length = k + 3 := by simp [p3, hp2_len]
-    have hboth : (evalCode interpretation false x p1).getD (x.length + k) false =
-        (decide (0 < count) && (evalCode interpretation false x prefixGates).getD w false) := by
-      rw [getD_evalCode_append_bin, Op.value, hs1]
-    have hns2 : (evalCode interpretation false x p2).getD (x.length + k + 1) false =
-        decide (1 < count +
-          if (evalCode interpretation false x prefixGates).getD w false then 1 else 0) := by
-      dsimp only [p2]
-      rw [show x.length + k + 1 = x.length + p1.length from by omega,
-        getD_evalCode_append_bin, Op.value, getD_evalCode_append_of_lt hs2_lt, hs2, hboth]
-      cases (evalCode interpretation false x prefixGates).getD w false <;>
-        rcases count with _ | _ | c <;> simp [Nat.add_assoc]
-    have hns1 : (evalCode interpretation false x p3).getD (x.length + k + 2) false =
-        decide (0 < count +
-          if (evalCode interpretation false x prefixGates).getD w false then 1 else 0) := by
-      dsimp only [p3]
-      rw [show x.length + k + 2 = x.length + p2.length from by omega,
-        getD_evalCode_append_bin, Op.value]
-      have hread {u : ℕ} (hu : u < x.length + k) : (evalCode interpretation false x p2).getD u
-          false = (evalCode interpretation false x prefixGates).getD u false := by
-        dsimp only [p2, p1]
-        rw [List.append_assoc, getD_evalCode_append_of_lt hu]
-      rw [hread hs1_lt, hread hw, hs1]
-      cases (evalCode interpretation false x prefixGates).getD w false <;>
-        rcases count with _ | _ | c <;> simp [Nat.add_assoc]
-    have hns2' : (evalCode interpretation false x p3).getD (x.length + k + 1) false =
-        decide (1 < count +
-          if (evalCode interpretation false x prefixGates).getD w false then 1 else 0) := by
-      dsimp only [p3]
-      rw [getD_evalCode_append_of_lt (by rw [hp2_len]; omega), hns2]
-    have hih := ih p3 (x.length + k + 2) (x.length + k + 1)
-      (count + if (evalCode interpretation false x prefixGates).getD w false then 1 else 0)
-      (fun u hu => by have := hws u (List.mem_cons_of_mem _ hu); omega)
-      (by omega) (by omega) hns1 hns2'
-    rw [hp3_len, show x.length + (k + 3) = x.length + k + 3 from by omega] at hih
-    let rest := seqExactlyOneStep (x.length + k + 3) (x.length + k + 2) (x.length + k + 1) ws
-    have hassoc : p3 ++ rest.gates =
-        prefixGates ++ (seqExactlyOneStep (x.length + k) seen1 seen2 (w :: ws)).gates := by
-      simp [p3, p2, p1, seqExactlyOneStep, rest, List.append_assoc, Nat.add_assoc]
-    change _ ∧ _ at hih
-    rw [hassoc] at hih
-    have hreadFull (u : ℕ) (hu : u < x.length + k) :
-        (evalCode interpretation false x
-          (prefixGates ++ (seqExactlyOneStep (x.length + k) seen1 seen2 (w :: ws)).gates)).getD
-          u false =
-          (evalCode interpretation false x prefixGates).getD u false :=
-      getD_evalCode_append_of_lt hu
-    have heq0 :
-        List.countP (fun u =>
-          (evalCode interpretation false x
-            (prefixGates ++ (seqExactlyOneStep (x.length + k) seen1 seen2 (w :: ws)).gates)).getD u
-            false) (w :: ws) =
-        (if (evalCode interpretation false x prefixGates).getD w false then 1 else 0) +
-          List.countP (fun u =>
-            (evalCode interpretation false x
-              (prefixGates ++
-                (seqExactlyOneStep (x.length + k) seen1 seen2 (w :: ws)).gates)).getD u
-              false) ws := by
-      rw [List.countP_cons, hreadFull w hw]
+    have hw : w < vals.length := hws w List.mem_cons_self
+    set b := vals.getD w false
+    let vals' := vals ++ [decide (0 < count) && b,
+      decide (1 < count) || (decide (0 < count) && b), decide (0 < count) || b]
+    have hstep : evalCode interpretation false vals
+        [(.and, [seen1, w]), (.or, [seen2, vals.length]), (.or, [seen1, w])] = vals' := by
+      dsimp only [evalCode, evalCodeStep, List.foldl_cons, List.foldl_nil, interpretation,
+        Fin.isValue, Fin.val_zero, Fin.val_one, List.getElem?_cons_zero, List.getElem?_cons_succ,
+        Option.elim_some]
+      simp only [List.append_assoc, List.cons_append, List.nil_append,
+        List.getD_append _ _ _ _ hs1_lt, List.getD_append _ _ _ _ hs2_lt,
+        List.getD_append _ _ _ _ hw, List.getD_append_right _ _ _ _ le_rfl, Nat.sub_self,
+        List.getD_cons_zero, hs1, hs2, b, vals']
+    have hv : (decide (1 < count) || (decide (0 < count) && b)) =
+          decide (1 < count + if b then 1 else 0) ∧
+        (decide (0 < count) || b) = decide (0 < count + if b then 1 else 0) := by
+      cases b <;> rcases count with _ | _ | c <;> simp [Nat.add_assoc]
+    have hih := ih vals' (vals.length + 2) (vals.length + 1) (count + if b then 1 else 0)
+      (fun u hu => by have := hws u (List.mem_cons_of_mem _ hu); simp [vals']; omega)
+      (by simp [vals']) (by simp [vals'])
+      (by simp [vals', hv.2]) (by simp [vals', hv.1])
+    have hadd : count + (w :: ws).countP (fun u => vals.getD u false) =
+        count + (if b then 1 else 0) + ws.countP (fun u => vals'.getD u false) := by
+      have hcnt : ws.countP (fun u => vals'.getD u false) =
+          ws.countP (fun u => vals.getD u false) :=
+        List.countP_congr fun u hu => by
+          rw [List.getD_append _ _ _ _ (hws u (List.mem_cons_of_mem _ hu))]
+      rw [hcnt, List.countP_cons]
       split_ifs <;> omega
-    have hres1 : (seqExactlyOneStep (x.length + k) seen1 seen2 (w :: ws)).seen1Wire =
-        (seqExactlyOneStep (x.length + (k + 3)) (x.length + (k + 2))
-          (x.length + (k + 1)) ws).seen1Wire := rfl
-    have hres2 : (seqExactlyOneStep (x.length + k) seen1 seen2 (w :: ws)).seen2Wire =
-        (seqExactlyOneStep (x.length + (k + 3)) (x.length + (k + 2))
-          (x.length + (k + 1)) ws).seen2Wire := rfl
-    change _ ∧ _
-    rw [hres1, hres2, heq0]
-    simpa only [Nat.add_assoc] using hih
+    dsimp only [seqExactlyOneStep]
+    rw [evalCode_append, hstep, show vals.length + 3 = vals'.length by simp [vals']]
+    simpa only [hadd] using hih
 
 /-- **Evaluation correctness of `seqExactlyOneClause`**: after appending `seqExactlyOneClause`, its
 output wire holds `true` iff precisely one wire in `ws` holds `true`. -/
@@ -506,63 +374,37 @@ theorem evalCode_seqExactlyOneClause (x : List Bool) (prefixGates : List (Op × 
     vals.getD clause.outWire false =
       decide (ws.countP (fun w => (evalCode interpretation false x prefixGates).getD w false) =
         1) := by
-  let k := prefixGates.length
-  let clause := seqExactlyOneClause x.length k ws
-  let prefix1 := prefixGates ++ [(.const false, [])]
-  have hz : (evalCode interpretation false x prefix1).getD (x.length + k) false =
-      decide (0 < 0) :=
-    getD_evalCode_append_const false
-  have hstep := evalCode_seqExactlyOneStep x prefix1 ws (x.length + k) (x.length + k) 0
-    (fun w hw => (hws w hw).trans (by simp [prefix1]))
-    (by simp [prefix1, k]) (by simp [prefix1, k]) hz hz
-  have hlen1 : prefix1.length = k + 1 := by simp [prefix1, k]
-  rw [hlen1, show x.length + (k + 1) = x.length + k + 1 from by omega] at hstep
-  let stepRes := seqExactlyOneStep (x.length + k + 1) (x.length + k) (x.length + k) ws
-  let prefix2 := prefix1 ++ stepRes.gates
-  let notWire := x.length + k + 1 + stepRes.gates.length
-  let prefix3 := prefix2 ++ [(.not, [stepRes.seen2Wire])]
-  have hlen2 : prefix2.length = k + 1 + stepRes.gates.length := by
-    dsimp only [prefix2, prefix1]
-    rw [List.length_append, List.length_append, List.length_singleton]
-  have hlen3 : prefix3.length = k + 1 + stepRes.gates.length + 1 := by
-    simp [prefix3, hlen2]
-  have hstepCode := isCodeFrom_seqExactlyOneStep x.length ws (k + 1) (x.length + k) (x.length + k)
-    (fun u hu => (hws u hu).trans (by omega)) (by omega) (by omega)
-  rw [show x.length + (k + 1) = x.length + k + 1 from by omega] at hstepCode
-  have hs1lt : stepRes.seen1Wire < x.length + prefix2.length := by
-    rw [hlen2]; have := hstepCode.2.1; omega
-  have hnot : (evalCode interpretation false x prefix3).getD notWire false =
-      !((evalCode interpretation false x prefix2).getD stepRes.seen2Wire false) := by
-    dsimp only [prefix3, notWire]
-    rw [show x.length + k + 1 + stepRes.gates.length = x.length + prefix2.length by
-      rw [hlen2]; omega]
-    exact getD_evalCode_append_not stepRes.seen2Wire
-  have hfullEq : prefix3 ++ [(.and, [stepRes.seen1Wire, notWire])] =
-      prefixGates ++ clause.gates := by
-    simp [prefix3, prefix2, prefix1, clause, seqExactlyOneClause, stepRes, notWire, k,
-      List.append_assoc]
-  have hc2 : clause.outWire = x.length + prefix3.length := by
-    simp [clause, seqExactlyOneClause, hlen3, stepRes, k]; omega
-  have hout : (evalCode interpretation false x (prefixGates ++ clause.gates)).getD
-        clause.outWire false =
-      (((evalCode interpretation false x prefix2).getD stepRes.seen1Wire false) &&
-        !((evalCode interpretation false x prefix2).getD stepRes.seen2Wire false)) := by
-    rw [← hfullEq, hc2, getD_evalCode_append_bin, Op.value, ← hnot]
-    have hpre : prefix3 = prefix2 ++ [(.not, [stepRes.seen2Wire])] := rfl
-    rw [hpre, getD_evalCode_append_of_lt hs1lt]
-  have hcnt : List.countP (fun w => (evalCode interpretation false x prefix2).getD w false) ws =
-      List.countP (fun w => (evalCode interpretation false x prefixGates).getD w false) ws := by
-    refine List.countP_congr fun w hw => ?_
-    have hw' : w < x.length + k := hws w hw
-    have hpre : prefix2 = prefixGates ++ ([(.const false, [])] ++ stepRes.gates) := by
-      simp [prefix2, prefix1, List.append_assoc]
-    rw [hpre, getD_evalCode_append_of_lt hw']
-  change (evalCode interpretation false x (prefixGates ++ clause.gates)).getD
-    clause.outWire false = _
-  rw [hout, hstep.1, hstep.2, hcnt]
-  simp only [Nat.zero_add]
-  rcases List.countP (fun w => (evalCode interpretation false x prefixGates).getD w false) ws with
-    _ | _ | _ <;> rfl
+  set vals0 := evalCode interpretation false x prefixGates
+  have hlen0 : vals0.length = x.length + prefixGates.length := length_evalCode ..
+  let vals1 := vals0 ++ [false]
+  have hlen1 : vals1.length = vals0.length + 1 := by simp [vals1]
+  set step := seqExactlyOneStep vals1.length vals0.length vals0.length ws
+  set vals2 := evalCode interpretation false vals1 step.gates
+  have hlen2 : vals2.length = vals1.length + step.gates.length := length_evalCode ..
+  have hstep :
+      vals2.getD step.seen1Wire false = decide (0 < 0 + ws.countP fun w => vals1.getD w false) ∧
+      vals2.getD step.seen2Wire false = decide (1 < 0 + ws.countP fun w => vals1.getD w false) ∧
+      step.seen1Wire < vals2.length :=
+    evalCode_seqExactlyOneStep vals1 ws vals0.length vals0.length 0
+      (fun w hw => by have := hws w hw; omega) (by omega) (by omega)
+      (by simp [vals1]) (by simp [vals1])
+  dsimp only [seqExactlyOneClause]
+  rw [evalCode_append, evalCode_append, evalCode_append, ← hlen0, ← hlen1]
+  change (evalCode interpretation false vals2
+    [(.not, [step.seen2Wire]), (.and, [step.seen1Wire, vals1.length + step.gates.length])]).getD
+    (vals1.length + step.gates.length + 1) false = _
+  dsimp only [evalCode, evalCodeStep, List.foldl_cons, List.foldl_nil, interpretation,
+    Fin.isValue, Fin.val_zero, Fin.val_one, List.getElem?_cons_zero, List.getElem?_cons_succ,
+    Option.elim_some]
+  simp only [← hlen2, List.getD_append _ _ _ _ hstep.2.2,
+    List.getD_append_right _ _ _ _ le_rfl, Nat.sub_self, List.getD_cons_zero,
+    List.append_assoc, List.singleton_append,
+    List.getD_append_right _ _ _ _ (by omega : vals2.length ≤ vals2.length + 1),
+    Nat.add_sub_cancel_left, List.getD_cons_succ, hstep.1, hstep.2.1, Nat.zero_add]
+  have hcnt : ws.countP (fun w => vals1.getD w false) = ws.countP (fun w => vals0.getD w false) :=
+    List.countP_congr fun w hw => by rw [List.getD_append _ _ _ _ (by have := hws w hw; omega)]
+  rw [hcnt]
+  rcases ws.countP (fun w => vals0.getD w false) with _ | _ | _ <;> rfl
 
 /-- Fold a list of wire lists into a conjunction of sequential exact-one De Morgan gadgets.
 Returns the gate list and its output wire. Uses `4 * wss.length + 3 * (wss.map List.length).sum`
@@ -588,17 +430,13 @@ theorem length_seqExactlyOneFold (n base acc : ℕ) (wss : List (List ℕ)) :
       4 * wss.length + 3 * (wss.map List.length).sum := by
   induction wss generalizing base acc with
   | nil => simp [seqExactlyOneFold]
-  | cons ws wss ih =>
-    simp only [seqExactlyOneFold, List.length_append, List.length_cons, List.length_nil,
-      length_seqExactlyOneClause, ih, List.map_cons, List.sum_cons]
-    omega
+  | cons ws wss ih => simp [seqExactlyOneFold, ih]; omega
 
 @[simp]
 theorem length_seqExactlyOneAll (n : ℕ) (wss : List (List ℕ)) :
     (seqExactlyOneAll n wss).gates.length =
       1 + 4 * wss.length + 3 * (wss.map List.length).sum := by
-  simp only [seqExactlyOneAll, List.length_cons, length_seqExactlyOneFold]
-  omega
+  simp [seqExactlyOneAll]; omega
 
 private theorem isCodeFrom_seqExactlyOneFold (n : ℕ) :
     ∀ (wss : List (List ℕ)) (base acc : ℕ),
@@ -606,122 +444,82 @@ private theorem isCodeFrom_seqExactlyOneFold (n : ℕ) :
         Program.IsCodeFrom signature n base (seqExactlyOneFold n base acc wss).gates ∧
         (seqExactlyOneFold n base acc wss).outWire <
           n + (base + (seqExactlyOneFold n base acc wss).gates.length)
-  | [], _, acc, _, hacc => by
-    simp only [seqExactlyOneFold, List.length_nil, Nat.add_zero]
-    exact ⟨trivial, hacc⟩
+  | [], _, acc, _, hacc => ⟨trivial, hacc⟩
   | ws :: wss, base, acc, hwss, hacc => by
-    have hcl := isCodeFrom_seqExactlyOneClause n base (hwss ws (List.mem_cons_self ..))
-    have hsnd : (seqExactlyOneClause n base ws).outWire <
-        n + (base + (seqExactlyOneClause n base ws).gates.length) := by
-      rw [outWire_seqExactlyOneClause, length_seqExactlyOneClause]; omega
+    have hcl := isCodeFrom_seqExactlyOneClause n base (hwss ws List.mem_cons_self)
+    have hout := outWire_seqExactlyOneClause n base ws
     have hrest := isCodeFrom_seqExactlyOneFold n wss
       (base + (seqExactlyOneClause n base ws).gates.length + 1)
       (n + base + (seqExactlyOneClause n base ws).gates.length)
       (fun ws' hws' w hw => (hwss ws' (List.mem_cons_of_mem _ hws') w hw).trans (by omega))
       (by omega)
     dsimp only [seqExactlyOneFold]
-    rw [List.append_assoc, Program.isCodeFrom_append]
-    refine ⟨⟨hcl, ?_⟩, ?_⟩
-    · refine isCodeFrom_bin n (base + (seqExactlyOneClause n base ws).gates.length) .and rfl
-        acc (seqExactlyOneClause n base ws).outWire _ (by omega)
-        (hsnd.trans_eq (by omega)) ?_
-      have hrest' : Program.IsCodeFrom signature n
-          (base + ((seqExactlyOneClause n base ws).gates.length + 1))
-          (seqExactlyOneFold n (base + (seqExactlyOneClause n base ws).gates.length + 1)
-            (n + base + (seqExactlyOneClause n base ws).gates.length) wss).gates := by
-        simpa only [Nat.add_assoc] using hrest.1
-      exact hrest'
-    · simp only [List.length_append, List.length_cons, List.length_nil]
-      have := hrest.2
-      omega
+    rw [List.append_assoc, List.singleton_append, Program.isCodeFrom_append,
+      Program.isCodeFrom_cons]
+    refine ⟨⟨hcl, ⟨rfl, fun i hi => by
+      simp only [List.mem_cons, List.not_mem_nil, or_false, length_seqExactlyOneClause] at hi hout ⊢
+      omega⟩, hrest.1⟩, ?_⟩
+    have := hrest.2
+    simp only [List.length_append, List.length_cons]
+    omega
 
 /-- `seqExactlyOneAll n wss` is a well-formed De Morgan gate list on `n` inputs whenever every
 wire in every list of `wss` is `< n`. -/
 theorem isCodeFrom_seqExactlyOneAll (n : ℕ) {wss : List (List ℕ)}
     (hwss : ∀ ws ∈ wss, ∀ w ∈ ws, w < n) :
-    Program.IsCodeFrom signature n 0 (seqExactlyOneAll n wss).gates := by
-  have hfold := isCodeFrom_seqExactlyOneFold n wss 1 n
-    (fun ws hws w hw => (hwss ws hws w hw).trans (by omega)) (by omega)
-  exact isCodeFrom_const n 0 true _ hfold.1
+    Program.IsCodeFrom signature n 0 (seqExactlyOneAll n wss).gates :=
+  ⟨⟨rfl, fun _ h => by simp at h⟩,
+    (isCodeFrom_seqExactlyOneFold n wss 1 n
+      (fun ws hws w hw => (hwss ws hws w hw).trans (by omega)) (by omega)).1⟩
 
 /-- The output wire of `seqExactlyOneAll n wss` lies strictly below `n + gates.length`. -/
 theorem outWire_seqExactlyOneAll_lt (n : ℕ) {wss : List (List ℕ)}
     (hwss : ∀ ws ∈ wss, ∀ w ∈ ws, w < n) :
     (seqExactlyOneAll n wss).outWire < n + (seqExactlyOneAll n wss).gates.length := by
-  have hfold := isCodeFrom_seqExactlyOneFold n wss 1 n
-    (fun ws hws w hw => (hwss ws hws w hw).trans (by omega)) (by omega)
+  have := (isCodeFrom_seqExactlyOneFold n wss 1 n
+    (fun ws hws w hw => (hwss ws hws w hw).trans (by omega)) (by omega)).2
   simp only [seqExactlyOneAll, List.length_cons]
-  have := hfold.2
   omega
 
-private theorem evalCode_seqExactlyOneFold (x : List Bool) (prefixGates : List (Op × List ℕ))
-    (acc : ℕ) (wss : List (List ℕ))
-    (hwss : ∀ ws ∈ wss, ∀ w ∈ ws, w < x.length + prefixGates.length)
-    (hacc : acc < x.length + prefixGates.length) :
-    let fold := seqExactlyOneFold x.length prefixGates.length acc wss
-    let vals := evalCode interpretation false x (prefixGates ++ fold.gates)
-    vals.getD fold.outWire false =
-      ((evalCode interpretation false x prefixGates).getD acc false &&
-        wss.all fun ws => decide (ws.countP (fun w =>
-          (evalCode interpretation false x prefixGates).getD w false) = 1)) := by
-  induction wss generalizing prefixGates acc with
-  | nil => simp [seqExactlyOneFold]
+private theorem evalCode_seqExactlyOneFold (vals : List Bool) (n base acc : ℕ)
+    (wss : List (List ℕ)) (hlen : vals.length = n + base)
+    (hwss : ∀ ws ∈ wss, ∀ w ∈ ws, w < vals.length) (hacc : acc < vals.length) :
+    let fold := seqExactlyOneFold n base acc wss
+    let full := evalCode interpretation false vals fold.gates
+    full.getD fold.outWire false =
+      (vals.getD acc false &&
+        wss.all fun ws => decide (ws.countP (fun w => vals.getD w false) = 1)) := by
+  induction wss generalizing vals base acc with
+  | nil => exact (Bool.and_true _).symm
   | cons ws wss ih =>
-    let k := prefixGates.length
-    let cl := seqExactlyOneClause x.length k ws
-    let nextAcc := x.length + k + cl.gates.length
-    let prefixCl := prefixGates ++ cl.gates
-    let prefixNext := prefixCl ++ [(.and, [acc, cl.outWire])]
-    have hclEval := evalCode_seqExactlyOneClause x prefixGates ws (hwss ws (List.mem_cons_self ..))
-    have hreadCl_acc : (evalCode interpretation false x prefixCl).getD acc false =
-        (evalCode interpretation false x prefixGates).getD acc false :=
-      getD_evalCode_append_of_lt hacc
-    have hnextAcc : (evalCode interpretation false x prefixNext).getD nextAcc false =
-        ((evalCode interpretation false x prefixGates).getD acc false &&
-          decide (ws.countP (fun w =>
-            (evalCode interpretation false x prefixGates).getD w false) = 1)) := by
-      dsimp only [prefixNext, nextAcc]
-      have hlenCl : x.length + k + cl.gates.length = x.length + prefixCl.length := by
-        dsimp only [prefixCl, k]
-        rw [List.length_append]
-        omega
-      rw [hlenCl, getD_evalCode_append_bin, Op.value, hreadCl_acc, hclEval]
-    have hreadNext (u : ℕ) (hu : u < x.length + k) :
-        (evalCode interpretation false x prefixNext).getD u false =
-          (evalCode interpretation false x prefixGates).getD u false := by
-      have hu' : u < x.length + prefixCl.length := by simp [prefixCl]; omega
-      rw [show prefixNext = prefixCl ++ [(.and, [acc, cl.outWire])] from rfl,
-        getD_evalCode_append_of_lt hu', getD_evalCode_append_of_lt hu]
-    have hlenNext : prefixNext.length = k + cl.gates.length + 1 := by
-      dsimp only [prefixNext, prefixCl, k]
-      rw [List.length_append, List.length_append, List.length_singleton]
-    have hih := ih prefixNext nextAcc
-      (fun ws' hws' w hw => (hwss ws' (List.mem_cons_of_mem _ hws') w hw).trans (by omega))
-      (by omega)
-    rw [hlenNext] at hih
-    have hassoc :
-        prefixNext ++ (seqExactlyOneFold x.length (k + cl.gates.length + 1) nextAcc wss).gates =
-        prefixGates ++ (seqExactlyOneFold x.length k acc (ws :: wss)).gates := by
-      simp [prefixNext, prefixCl, seqExactlyOneFold, cl, nextAcc, List.append_assoc]
-    change _ at hih
-    dsimp only at hih ⊢
-    change (evalCode interpretation false x
-      (prefixGates ++ (seqExactlyOneFold x.length k acc (ws :: wss)).gates)).getD
-        (seqExactlyOneFold x.length k acc (ws :: wss)).outWire false = _
-    have hsnd : (seqExactlyOneFold x.length k acc (ws :: wss)).outWire =
-        (seqExactlyOneFold x.length (k + cl.gates.length + 1) nextAcc wss).outWire := rfl
-    rw [hsnd, ← hassoc, hih, hnextAcc]
-    have hall :
-        (wss.all fun ws' => decide (ws'.countP (fun w =>
-          (evalCode interpretation false x prefixNext).getD w false) = 1)) =
-        (wss.all fun ws' => decide (ws'.countP (fun w =>
-          (evalCode interpretation false x prefixGates).getD w false) = 1)) := by
-      rw [Bool.eq_iff_iff, List.all_eq_true, List.all_eq_true]
-      refine forall₂_congr fun ws' hws' => ?_
+    let cl := seqExactlyOneClause n base ws
+    let vals1 := evalCode interpretation false vals cl.gates
+    let vals2 := vals1 ++ [vals1.getD acc false && vals1.getD cl.outWire false]
+    have hcl : vals1.getD cl.outWire false =
+        decide (ws.countP (fun w => vals.getD w false) = 1) := by
+      have h := evalCode_seqExactlyOneClause vals [] ws (by simpa using hwss ws List.mem_cons_self)
+      dsimp only at h
+      rw [List.nil_append, List.length_nil, show seqExactlyOneClause vals.length 0 ws = cl by
+        simp [cl, seqExactlyOneClause, hlen]] at h
+      exact h
+    have hlen1 : vals1.length = n + base + cl.gates.length := by simp [vals1, hlen, Nat.add_assoc]
+    have hih := ih vals2 (base + cl.gates.length + 1) (n + base + cl.gates.length)
+      (by simp [vals2, hlen1]; omega)
+      (fun ws' hws' w hw => by
+        have := hwss ws' (List.mem_cons_of_mem _ hws') w hw
+        simp [vals2, vals1]; omega)
+      (by simp [vals2, hlen1])
+    dsimp only [seqExactlyOneFold]
+    rw [evalCode_append, evalCode_append,
+      show evalCode interpretation false vals1 [(.and, [acc, cl.outWire])] = vals2 from rfl, hih,
+      ← hlen1, List.getD_append_right _ _ _ _ le_rfl, Nat.sub_self, List.getD_cons_zero,
+      getD_evalCode_of_lt _ _ _ _ hacc, hcl, List.all_cons, Bool.and_assoc]
+    congr 2
+    rw [Bool.eq_iff_iff, List.all_eq_true, List.all_eq_true]
+    exact forall₂_congr fun ws' hws' => by
       rw [List.countP_congr fun w hw => by
-        rw [hreadNext w (hwss ws' (List.mem_cons_of_mem _ hws') w hw)]]
-    rw [hall]
-    simp [List.all_cons, Bool.and_assoc]
+        have hu := hwss ws' (List.mem_cons_of_mem _ hws') w hw
+        rw [List.getD_append _ _ _ _ (by simp [vals1]; omega), getD_evalCode_of_lt _ _ _ _ hu]]
 
 /-- **Evaluation correctness of `seqExactlyOneAll`**: `evalOutput x gates out` holds iff every
 list `ws ∈ wss` contains precisely one wire where `x` evaluates to `true`. -/
@@ -730,25 +528,15 @@ theorem evalOutput_seqExactlyOneAll (x : List Bool) {wss : List (List ℕ)}
     let res := seqExactlyOneAll x.length wss
     evalOutput x res.gates res.outWire =
       wss.all fun ws => decide (ws.countP (fun w => x.getD w false) = 1) := by
-  let prefix1 : List (Op × List ℕ) := [(.const true, [])]
-  have h1 : (evalCode interpretation false x prefix1).getD x.length false = true := by
-    have h0 := getD_evalCode_append_const (x := x) (gates := []) true
-    simpa [prefix1] using h0
-  have hfold := evalCode_seqExactlyOneFold x prefix1 x.length wss
-    (fun ws hws w hw => (hwss ws hws w hw).trans (by simp [prefix1])) (by simp [prefix1])
-  have hread (w : ℕ) (hw : w < x.length) :
-      (evalCode interpretation false x prefix1).getD w false = x.getD w false :=
-    getD_evalCode_append_of_lt (gates := []) (rest := prefix1) hw
-  simp only [prefix1, List.length_singleton] at hfold
-  change (evalCode interpretation false x ([(.const true, [])] ++
-    (seqExactlyOneFold x.length 1 x.length wss).gates)).getD
-      (seqExactlyOneFold x.length 1 x.length wss).outWire false = _ at hfold
-  unfold evalOutput
-  change (evalCode interpretation false x ([(.const true, [])] ++
-    (seqExactlyOneFold x.length 1 x.length wss).gates)).getD
+  have hfold := evalCode_seqExactlyOneFold (x ++ [true]) x.length 1 x.length wss (by simp)
+    (fun ws hws w hw => by have := hwss ws hws w hw; simp; omega) (by simp)
+  dsimp only [evalOutput, seqExactlyOneAll]
+  change (evalCode interpretation false (x ++ [true])
+    (seqExactlyOneFold x.length 1 x.length wss).gates).getD
       (seqExactlyOneFold x.length 1 x.length wss).outWire false = _
-  rw [hfold, h1, Bool.true_and, Bool.eq_iff_iff, List.all_eq_true, List.all_eq_true]
-  refine forall₂_congr fun ws hws => ?_
-  rw [List.countP_congr fun w hw => by rw [hread w (hwss ws hws w hw)]]
+  rw [hfold, List.getD_append_right _ _ _ _ le_rfl, Nat.sub_self, List.getD_cons_zero,
+    Bool.true_and, Bool.eq_iff_iff, List.all_eq_true, List.all_eq_true]
+  exact forall₂_congr fun ws hws => by
+    rw [List.countP_congr fun w hw => by rw [List.getD_append _ _ _ _ (hwss ws hws w hw)]]
 
 end Cslib.Circuits.Boolean
