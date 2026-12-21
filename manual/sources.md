@@ -12256,7 +12256,7 @@ Cited in [OrderedFieldTverbergAndZonotopeEhrhart.lean](../CslibFrontier/Foundati
 Alexander A. Sherstov.
 "Making Polynomials Robust to Noise."
 *Theory of Computing* 9(18), 593–615, 2013 (bibliography key `Sherstov2013`). https://doi.org/10.4086/toc.2013.v009a018 . Bibliographic metadata only (`references.bib`); the journal full text was not inspected locally in this pass, so only paper-level citations are used and no theorem locators are attributed here.
-Cited at paper level in [RobustPolynomials.lean](../CslibFrontier/Foundations/BooleanAnalysis/RobustPolynomials.lean) for noise-robust polynomials, log-free approximate-degree composition, and optimal `O(√(m · n))` approximate degree for `AND_m ∘ OR_n` and `tribes`.
+Cited at paper level in [RobustPolynomials.lean](../CslibFrontier/Computability/QueryComplexity/ApproximateDegree/RobustPolynomials.lean) for noise-robust polynomials, log-free approximate-degree composition, and optimal `O(√(m · n))` approximate degree for `AND_m ∘ OR_n` and `tribes`.
 
 <a id="sherstov2013andor"></a>
 ## sherstov2013andor
@@ -12273,7 +12273,7 @@ Cited in [DualComposition.lean](../CslibFrontier/Computability/QueryComplexity/A
 Alexander A. Sherstov.
 "The Intersection of Two Halfspaces Has High Threshold Degree."
 *SIAM Journal on Computing* 42(6), 2329–2374, 2013 (bibliography key `Sherstov2013Halfspaces`). https://doi.org/10.1137/100785260 . Bibliographic metadata only (`references.bib`); the journal full text was not inspected locally in this pass, so only paper-level citations are used and no theorem locators are attributed here.
-Cited at paper level in [TwoHalfspacesThresholdDegree.lean](../CslibFrontier/Foundations/BooleanAnalysis/TwoHalfspacesThresholdDegree.lean) for rational-approximation necessity, `MAJ_n ∧ MAJ_n = Θ(log n)`, and `Θ(min(√N, log W))` threshold-degree bounds for intersections of two halfspaces.
+Cited at paper level in [TwoHalfspacesThresholdDegree.lean](../CslibFrontier/Computability/Circuit/Boolean/WeightedThreshold/TwoHalfspacesThresholdDegree.lean) for rational-approximation necessity, `MAJ_n ∧ MAJ_n = Θ(log n)`, and `Θ(min(√N, log W))` threshold-degree bounds for intersections of two halfspaces.
 
 <a id="sherstov2018breaking"></a>
 ## sherstov2018breaking

@@ -7,14 +7,13 @@ Authors: Karn Seth
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Foundations.BooleanAnalysis.TwoHalfspacesThresholdDegree
-import Mathlib.Tactic.NormNum
+import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.TwoHalfspacesThresholdDegree
 
 /-!
 # Tests for threshold degree of the intersection of two halfspaces
 
 Direct evaluation and non-vacuity checks for the definitions and parameter regimes of
-`CslibFrontier.Foundations.BooleanAnalysis.TwoHalfspacesThresholdDegree`:
+`CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.TwoHalfspacesThresholdDegree`:
 
 * direct evaluation of concrete 3-bit integer-weight halfspaces (`ltfEval && ltfEval` taking both
   `true` and `false`) together with satisfiability of the BRS / Newman weight hypothesis;
