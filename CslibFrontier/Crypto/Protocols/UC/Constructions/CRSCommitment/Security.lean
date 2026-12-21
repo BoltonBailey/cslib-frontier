@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Binding
-import CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.HidingSteps
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.HidingSteps
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Crypto.Protocols.SSP.Basic
@@ -102,27 +102,42 @@ strict PPT (#5293, #8377). -/
 
 /-! ### Exact PMF equivalence between `H₃` and `H₄` (Hop 4) -/
 
+namespace CRSCommitmentInternal
+
 section Hop4
 
 variable {F : PrimeOrderGroupFamily} {desc : F.Desc}
   {x s : ZMod (F.order desc)} {C : Finset (Fin 2)}
 
-private structure HonestInv (F : PrimeOrderGroupFamily) (desc : F.Desc)
+/-- Honest-committer (`0 ∉ C`) invariant coupling the single-session simulator state `stS` and
+ideal `fcom` state `fSt` under shared trapdoor exponents `(x, s)` and equivocable CRS
+`(x • g, s • g, (x * s) • g)`. Shared with `UCJointStateCRS.Security` for per-slot lifting. -/
+structure HonestInv (F : PrimeOrderGroupFamily) (desc : F.Desc)
     (x s : ZMod (F.order desc)) (C : Finset (Fin 2))
     (stS : CRSSimState) (fSt : CommitmentState) : Prop where
+  /-- Shared trapdoor exponent `x` matches `x.val`. -/
   hx : stS.x = x.val
+  /-- Shared trapdoor exponent `s` matches `s.val`. -/
   hs : stS.s = s.val
+  /-- Stored CRS element `wh` matches `(x • g)`. -/
   hwh : stS.wh = (crsOfExponents F desc x s (x * s)).h
+  /-- Stored CRS element `wu` matches `(s • g)`. -/
   hwu : stS.wu = (crsOfExponents F desc x s (x * s)).u
+  /-- Stored CRS element `wv` matches `((x * s) • g)`. -/
   hwv : stS.wv = (crsOfExponents F desc x s (x * s)).v
+  /-- Extraction delta word is unused (`[]`) when the committer is honest. -/
   hwDelta : stS.wDelta = []
+  /-- Straight-line extracted bit is unused (`none`) when the committer is honest. -/
   hextracted : stS.extracted = none
+  /-- Any lazily sampled commitment carries a canonical exponent `< F.order desc`, matches
+  `dualModeCommit ... false`, and appears only after `fcom` leaves `.idle`. -/
   hsimCommit : match stS.simCommit with
     | none => True
     | some sc =>
       sc.rand < F.order desc ∧
       sc.msg = dualModeCommit F desc (crsOfExponents F desc x s (x * s)) false sc.rand ∧
       fSt ≠ .idle
+  /-- Simulator receiver phase tracks `fcom`'s delivery flags and receiver corruption status. -/
   hrec : match fSt with
     | .idle => stS.recState = .waiting
     | .active _ ph =>
@@ -133,7 +148,8 @@ private structure HonestInv (F : PrimeOrderGroupFamily) (desc : F.Desc)
         else if ph.recDelivered then .committed none
         else .waiting
 
-private theorem HonestInv.sanitize_eq {stS : CRSSimState} {fSt : CommitmentState}
+/-- Every `HonestInv` simulator state is a fixed point of `sanitizeSimState`. -/
+theorem HonestInv.sanitize_eq {stS : CRSSimState} {fSt : CommitmentState}
     (h : HonestInv F desc x s C stS fSt) :
     sanitizeSimState (F.elemLenBound desc) (F.order desc) stS = stS := by
   refine sanitizeSimState_eq_self (h.hx ▸ x.val_lt) (h.hs ▸ s.val_lt)
@@ -217,7 +233,9 @@ private theorem HonestInv.withRecDelivered {stS : CRSSimState} {b : Bool} {ph : 
       fun _ => ⟨by simp only [hsc, Option.isSome_some], h1⟩,
       by simp only [hph.1, Bool.false_eq_true, ↓reduceIte]⟩ }
 
-private def realStateOf (F : PrimeOrderGroupFamily) (desc : F.Desc)
+/-- Reconstructed real-world `(committer, receiver)` state corresponding to committed bit `b`,
+ideal phase `ph`, and equivocable commitment randomness `r₀` under `(x, s)`. -/
+@[expose] def realStateOf (F : PrimeOrderGroupFamily) (desc : F.Desc)
     (x s : ZMod (F.order desc)) (b : Bool) (ph : CommitmentPhase) (r₀ : ZMod (F.order desc)) :
     CommitterState CRSCommitMsg CRSOpenMsg × CRSReceiverState :=
   let qOrd := F.order desc
@@ -227,7 +245,10 @@ private def realStateOf (F : PrimeOrderGroupFamily) (desc : F.Desc)
   (if ph.opened then .opened c o else .committed c o,
     if ph.openDelivered then .opened b else if ph.recDelivered then .committed c else .waiting)
 
-private noncomputable def honestRelate (F : PrimeOrderGroupFamily) (desc : F.Desc)
+/-- Probabilistic state coupling from ideal `(stS, fSt)` to real `(committer, receiver)` states on
+uniform commitment randomness under trapdoor exponents `(x, s)`. Shared with
+`UCJointStateCRS.Security`. -/
+@[expose] noncomputable def honestRelate (F : PrimeOrderGroupFamily) (desc : F.Desc)
     (x s : ZMod (F.order desc)) :
     CRSSimState × CommitmentState →
       PMF (CommitterState CRSCommitMsg CRSOpenMsg × CRSReceiverState)
@@ -620,6 +641,40 @@ private theorem eval_H4_step_deliverOpen (h0 : (0 : Fin 2) ∉ C) (o : CRSOpenMs
                 hop, ZMod.val_natCast_of_lt hr₀, rOpen, hoo, decide_false, Bool.false_and,
                 Bool.false_eq_true, ↓reduceIte, PMF.pure_bind, PMF.pure_map]
 
+/-- Single-step invariant preservation and probabilistic simulation between `idealSimStepWithPMF`
+and `fixedCRSStepWithPMF` on uniform exponents when `0 ∉ C`. Shared with
+`UCJointStateCRS.Security` for per-slot lifting. -/
+theorem eval_H4_step (h0 : (0 : Fin 2) ∉ C) (q : CRSExecQ) (stS : CRSSimState)
+    (fSt : CommitmentState) (hp : HonestInv F desc x s C stS fSt) :
+    (∀ a' s', (a', s') ∈ (idealSimStepWithPMF F desc C
+        (PMF.uniformOfFintype (ZMod (F.order desc))) q (stS, fSt)).support →
+      HonestInv F desc x s C s'.1 s'.2) ∧
+      (idealSimStepWithPMF F desc C (PMF.uniformOfFintype (ZMod (F.order desc))) q (stS, fSt)).bind
+        (fun (p₁, p₂) => (honestRelate F desc x s p₂).map (p₁, ·)) =
+      (honestRelate F desc x s (stS, fSt)).bind
+        (fixedCRSStepWithPMF F desc (crsOfExponents F desc x s (x * s)) C
+          (PMF.uniformOfFintype (ZMod (F.order desc))) q) := by
+  rcases q with ⟨i, inp⟩ | ⟨_ | ⟨nq | ⟨⟨i, ⟨⟩⟩ | ⟨⟩⟩⟩⟩
+  · exact eval_H4_step_party i inp stS fSt hp
+  · dsimp only [idealSimStepWithPMF]
+    simp only [hp.sanitize_eq]
+    exact honestStep_noop hp fun _ _ => rfl
+  · cases nq with
+    | readCommit => exact eval_H4_step_readCommit stS fSt hp
+    | readOpen => exact eval_H4_step_readOpen stS fSt hp
+    | deliverCommit c => exact eval_H4_step_deliverCommit h0 c stS fSt hp
+    | deliverOpen o => exact eval_H4_step_deliverOpen h0 o stS fSt hp
+  · dsimp only [idealSimStepWithPMF]
+    simp only [hp.sanitize_eq]
+    by_cases hi : i ∈ C <;> (
+      simp only [hi, ↓reduceIte]
+      exact honestStep_noop hp fun _ _ => by
+        simp only [fixedCRSStepWithPMF, hi, ↓reduceIte, crs_commit_simps, hp.hwh, hp.hwu, hp.hwv])
+  · dsimp only [idealSimStepWithPMF]
+    simp only [hp.sanitize_eq]
+    exact honestStep_noop hp fun _ _ => by
+      simp only [fixedCRSStepWithPMF, crs_commit_simps, hp.hwh, hp.hwu, hp.hwv]
+
 private theorem eval_H4_eq_H3 (h0 : (0 : Fin 2) ∉ C) (prog : ProbOracleComp CRSExecSpec Bool) :
     (ProbOracleComp.runWith
         (idealSimStepWithPMF F desc C (PMF.uniformOfFintype (ZMod (F.order desc))))
@@ -631,38 +686,17 @@ private theorem eval_H4_eq_H3 (h0 : (0 : Fin 2) ∉ C) (prog : ProbOracleComp CR
           CommitterState CRSCommitMsg CRSOpenMsg × CRSReceiverState)).map Prod.fst := by
   have hinit : HonestInv F desc x s C (simInitHonest F desc x s) .idle :=
     ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, trivial, rfl⟩
-  suffices hstep : ∀ q (p : CRSSimState × CommitmentState), HonestInv F desc x s C p.1 p.2 →
-      HonestQueryStep F desc x s C q p.1 p.2 by
-    have hsim := ProbOracleComp.runWith_map_fst_simulation_of_invariant _ _
-      (honestRelate F desc x s) (fun p => HonestInv F desc x s C p.1 p.2)
-      (fun q p hp => (hstep q p hp).1) (fun q p hp => (hstep q p hp).2)
-      prog (simInitHonest F desc x s, .idle) hinit
-    rw [hsim]
-    simp only [honestRelate, PMF.pure_bind]
-  intro q ⟨stS, fSt⟩ hp
-  dsimp only at hp
-  rcases q with ⟨i, inp⟩ | ⟨_ | ⟨nq | ⟨⟨i, ⟨⟩⟩ | ⟨⟩⟩⟩⟩
-  · exact eval_H4_step_party i inp stS fSt hp
-  · dsimp only [HonestQueryStep, idealSimStepWithPMF]
-    simp only [hp.sanitize_eq]
-    exact honestStep_noop hp fun _ _ => rfl
-  · cases nq with
-    | readCommit => exact eval_H4_step_readCommit stS fSt hp
-    | readOpen => exact eval_H4_step_readOpen stS fSt hp
-    | deliverCommit c => exact eval_H4_step_deliverCommit h0 c stS fSt hp
-    | deliverOpen o => exact eval_H4_step_deliverOpen h0 o stS fSt hp
-  · dsimp only [HonestQueryStep, idealSimStepWithPMF]
-    simp only [hp.sanitize_eq]
-    by_cases hi : i ∈ C <;> (
-      simp only [hi, ↓reduceIte]
-      exact honestStep_noop hp fun _ _ => by
-        simp only [fixedCRSStepWithPMF, hi, ↓reduceIte, crs_commit_simps, hp.hwh, hp.hwu, hp.hwv])
-  · dsimp only [HonestQueryStep, idealSimStepWithPMF]
-    simp only [hp.sanitize_eq]
-    exact honestStep_noop hp fun _ _ => by
-      simp only [fixedCRSStepWithPMF, crs_commit_simps, hp.hwh, hp.hwu, hp.hwv]
+  have hsim := ProbOracleComp.runWith_map_fst_simulation_of_invariant _ _
+    (honestRelate F desc x s) (fun p => HonestInv F desc x s C p.1 p.2)
+    (fun q p hp => (eval_H4_step h0 q p.1 p.2 hp).1)
+    (fun q p hp => (eval_H4_step h0 q p.1 p.2 hp).2)
+    prog (simInitHonest F desc x s, .idle) hinit
+  rw [hsim]
+  simp only [honestRelate, PMF.pure_bind]
 
 end Hop4
+
+end CRSCommitmentInternal
 
 /-! ### Exponent-pulling and single-draw sampling hops (Hops 1, 3, 5, 6) -/
 
