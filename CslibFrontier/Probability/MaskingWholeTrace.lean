@@ -97,7 +97,7 @@ section Sums
 
 /-- **The chord of `exp` on `[-ρ, ρ]`**: `2 ρ exp t ≤ (ρ + t) exp ρ + (ρ - t) exp (-ρ)` for
 `|t| ≤ ρ`. -/
-private theorem two_mul_exp_le {t ρ : ℝ} (ht : |t| ≤ ρ) :
+theorem two_mul_exp_le {t ρ : ℝ} (ht : |t| ≤ ρ) :
     2 * ρ * exp t ≤ (ρ + t) * exp ρ + (ρ - t) * exp (-ρ) := by
   obtain ⟨h1, h2⟩ := abs_le.1 ht
   rcases ((abs_nonneg t).trans ht).eq_or_lt with h0 | h0
@@ -152,7 +152,7 @@ private theorem sum_mul_exp_le {κ : Type*} [Fintype κ] {a t : κ → ℝ} {ρ 
 variable {κ : Type*} [Fintype κ]
 
 /-- The Cauchy–Schwarz inequality with bounds on the squared norms: `|⟨a, b⟩| ≤ A B`. -/
-private theorem abs_sum_mul_le {a b : κ → ℝ} {A B : ℝ} (hA : 0 ≤ A) (hB : 0 ≤ B)
+theorem abs_sum_mul_le {a b : κ → ℝ} {A B : ℝ} (hA : 0 ≤ A) (hB : 0 ≤ B)
     (ha : ∑ k, a k ^ 2 ≤ A ^ 2) (hb : ∑ k, b k ^ 2 ≤ B ^ 2) : |∑ k, a k * b k| ≤ A * B := by
   have hcs := sum_mul_sq_le_sq_mul_sq univ a b
   have h0b : 0 ≤ ∑ k, b k ^ 2 := sum_nonneg fun _ _ => sq_nonneg _
@@ -243,8 +243,8 @@ variable {W W' : Type*} [Fintype W] [Fintype W'] {d : ℕ}
   ∑ w, p w * L w k
 
 /-- `φ_P φ_{P'} / φ_c` as a mixture of Gaussians, by completing the square in every term. -/
-private theorem mixDensity_mul_div_eq (p : W → ℝ) (q : W' → ℝ) (L : W → Fin d → ℝ)
-    (L' : W' → Fin d → ℝ) (c : Fin d → ℝ) {v : ℝ≥0} (hv : v ≠ 0) (y : Fin d → ℝ) :
+private theorem mixDensity_mul_div_eq {ι : Type*} [Fintype ι] (p : W → ℝ) (q : W' → ℝ)
+    (L : W → ι → ℝ) (L' : W' → ι → ℝ) (c : ι → ℝ) {v : ℝ≥0} (hv : v ≠ 0) (y : ι → ℝ) :
     mixDensity p L v y * mixDensity q L' v y / gaussProd c v y =
       ∑ w, ∑ w', p w * q w' * (exp ((∑ k, (L w k - c k) * (L' w' k - c k)) / v) *
         gaussProd (L w + L' w' - c) v y) := by
@@ -256,8 +256,8 @@ private theorem mixDensity_mul_div_eq (p : W → ℝ) (q : W' → ℝ) (L : W �
   ring
 
 /-- `φ_P φ_{P'} / φ_c` is integrable (`mixDensity_mul_div_eq`). -/
-private theorem integrable_mixDensity_mul_div (p : W → ℝ) (q : W' → ℝ) (L : W → Fin d → ℝ)
-    (L' : W' → Fin d → ℝ) (c : Fin d → ℝ) {v : ℝ≥0} (hv : v ≠ 0) :
+theorem integrable_mixDensity_mul_div {ι : Type*} [Fintype ι] (p : W → ℝ) (q : W' → ℝ)
+    (L : W → ι → ℝ) (L' : W' → ι → ℝ) (c : ι → ℝ) {v : ℝ≥0} (hv : v ≠ 0) :
     Integrable fun y => mixDensity p L v y * mixDensity q L' v y / gaussProd c v y := by
   simp only [mixDensity_mul_div_eq p q L L' c hv]
   exact integrable_finsetSum _ fun _ _ => integrable_finsetSum _ fun _ _ =>
@@ -265,8 +265,8 @@ private theorem integrable_mixDensity_mul_div (p : W → ℝ) (q : W' → ℝ) (
 
 /-- **The cross moment of two mixtures** against a Gaussian reference:
 `∫ φ_P φ_{P'} / φ_c = E exp (⟨L - c, L' - c⟩ / v)` over independent centres. -/
-private theorem integral_mixDensity_mul_div (p : W → ℝ) (q : W' → ℝ) (L : W → Fin d → ℝ)
-    (L' : W' → Fin d → ℝ) (c : Fin d → ℝ) {v : ℝ≥0} (hv : v ≠ 0) :
+theorem integral_mixDensity_mul_div {ι : Type*} [Fintype ι] (p : W → ℝ) (q : W' → ℝ)
+    (L : W → ι → ℝ) (L' : W' → ι → ℝ) (c : ι → ℝ) {v : ℝ≥0} (hv : v ≠ 0) :
     ∫ y, mixDensity p L v y * mixDensity q L' v y / gaussProd c v y =
       ∑ w, ∑ w', p w * q w' * exp ((∑ k, (L w k - c k) * (L' w' k - c k)) / v) := by
   simp only [mixDensity_mul_div_eq p q L L' c hv]
@@ -359,8 +359,8 @@ theorem residualCost_zero (R σsq : ℝ) : residualCost R 0 σsq = wholeTraceCos
   ring
 
 /-- The mean inner product of independent vectors is the inner product of their means. -/
-private theorem sum_sum_mul_inner (p : W → ℝ) (q : W' → ℝ) (a : W → Fin d → ℝ)
-    (b : W' → Fin d → ℝ) (v : ℝ) :
+theorem sum_sum_mul_inner {ι : Type*} [Fintype ι] (p : W → ℝ) (q : W' → ℝ)
+    (a : W → ι → ℝ) (b : W' → ι → ℝ) (v : ℝ) :
     ∑ w, ∑ w', p w * q w' * ((∑ k, a w k * b w' k) / v) =
       (∑ k, (∑ w, p w * a w k) * ∑ w', q w' * b w' k) / v := by
   have h (w : W) (w' : W') : p w * q w' * ((∑ k, a w k * b w' k) / v) =
@@ -369,9 +369,9 @@ private theorem sum_sum_mul_inner (p : W → ℝ) (q : W' → ℝ) (a : W → Fi
     exact Finset.sum_congr rfl fun k _ => by ring
   simp only [h]
   simp only [sum_div, sum_mul_sum]
-  rw [Finset.sum_comm (β := ℝ) (γ := Fin d)]
+  rw [Finset.sum_comm (β := ℝ) (γ := ι)]
   refine Finset.sum_congr rfl fun w _ => ?_
-  rw [Finset.sum_comm (β := ℝ) (γ := Fin d)]
+  rw [Finset.sum_comm (β := ℝ) (γ := ι)]
 
 /-- Centring at `c` shifts the mean by `c`. -/
 private theorem sum_mul_sub_mixMean {p : W → ℝ} (hp1 : ∑ w, p w = 1) (L : W → Fin d → ℝ)
