@@ -17,8 +17,10 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Poly
 import CslibFrontier.Computability.Probabilistic.Oracle.Guard
 import CslibFrontier.Computability.Probabilistic.Oracle.StatefulSubstitution
 import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
-import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Handler
+import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
@@ -171,12 +173,10 @@ theorem exists_sign_length_bound (S : SignatureScheme) :
   obtain ⟨ck, dk, hlenk⟩ := S.keyGen_ppt.length_le
   obtain ⟨cs, ds, hlens⟩ := S.sign_ppt.length_le
   refine ⟨fun n L => cs * (2 * (ck * (n + 1) ^ dk) + L + 2) ^ ds, by fun_prop,
-    fun n keys hkeys msg sig hsig => ?_⟩
-  have hkeyLen := hlenk n keys hkeys
-  simp only [encUnary_apply, List.length_replicate, length_encProd, encBits_apply] at hkeyLen
-  have hsigLen := hlens (keys.2, msg) sig hsig
-  simp only [length_encProd, encBits_apply] at hsigLen
-  exact hsigLen.trans (Nat.mul_le_mul_left cs (Nat.pow_le_pow_left (by lia) ds))
+    fun n keys hkeys msg sig hsig => (hlens (keys.2, msg) sig hsig).trans
+      (Nat.mul_le_mul_left cs (Nat.pow_le_pow_left ?_ ds))⟩
+  have := hlenk n keys hkeys
+  simp only [encUnary_apply, List.length_replicate, length_encProd, encBits_apply] at this ⊢; omega
 
 /-- `exists_sign_length_bound` on the scheme's own message space: some plain polynomial-time
 `bound n` bounds every signature on an `n`-bit message under a key pair sampled at parameter `n`. -/
@@ -185,8 +185,8 @@ theorem exists_sign_length_bound_of_length_eq (S : SignatureScheme) :
       ∀ n, ∀ keys ∈ (ProbComp.eval (S.keyGen n)).support, ∀ msg, msg.length = n →
         ∀ sig ∈ (ProbComp.eval (S.sign keys.2 msg)).support, sig.length ≤ bound n := by
   obtain ⟨bound, hpoly, hbound⟩ := S.exists_sign_length_bound
-  exact ⟨fun n => bound n n, by fun_prop, fun n keys hkeys msg hmsg sig hsig => by
-    simpa only [hmsg] using hbound n keys hkeys msg sig hsig⟩
+  exact ⟨fun n => bound n n, by fun_prop, fun n keys hkeys msg hmsg sig hsig =>
+    hmsg ▸ hbound n keys hkeys msg sig hsig⟩
 
 private theorem computableInPolyTime_eufPost (S : SignatureScheme) :
     ComputableInPolyTime
@@ -262,17 +262,13 @@ private theorem isPPTOn_run_guardedSigningOracle
               else
                 return ([], queried)))
           (adversary caller.1 caller.2.1)).run []) := by
-  apply hadversary.on.run_interpret_preprocess_of_cons_le (operationEncoding := encFinEnum Unit)
+  exact hadversary.on.run_interpret_preprocess_of_cons_le (operationEncoding := encFinEnum Unit)
     (prepare := fun caller : ℕ × (List Bool × List Bool) => (caller.1, caller.2.1))
-    (initial := fun _ => ([] : List (List Bool)))
-    (entryBound := fun _ query => query.length)
+    (initial := fun _ => []) (entryBound := fun _ query => query.length)
     (by realize_ppt) (by realize_ppt) (by realize_ppt) (by growth_poly)
-  intro caller request queried result hresult
-  split_ifs at hresult
-  · supp_cases hresult with ⟨sig, _, rfl⟩
-    exact Or.inr ⟨request.2, rfl, le_rfl⟩
-  · supp_cases hresult
-    exact Or.inl rfl
+    fun _ request _ _ hresult => by
+      split_ifs at hresult <;> supp_cases hresult <;>
+        [exact Or.inr ⟨request.2, rfl, le_rfl⟩; exact Or.inl rfl]
 
 /-- Running an oracle-PPT forger against `signingOracleOn (adm n) sign` is uniformly strict PPT in
 the unary security parameter `n`, public/auxiliary input, and secret key, when the message space
@@ -408,11 +404,7 @@ private theorem oneTimeSigningOracleOn_eq_guarded (adm : List Bool → Bool)
       else
         return ([], queried) := by
   funext request queried
-  cases queried with
-  | nil => rfl
-  | cons head tail =>
-    simp only [oneTimeSigningOracleOn, List.isEmpty_cons, Bool.and_false, Bool.false_eq_true,
-      ↓reduceIte]
+  cases queried <;> [rfl; simp [oneTimeSigningOracleOn]]
 
 /-- Running an oracle-PPT forger against `oneTimeSigningOracleOn (adm n) sign` is uniformly strict
 PPT in the unary security parameter `n`, public/auxiliary input, and secret key, when the message
@@ -500,39 +492,12 @@ theorem length_le_one_of_mem_support_run_oneTimeSigningOracle (S : SignatureSche
     (h : (result, queried) ∈ ((OracleComp.interpret
       (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifOracle k))
         (fun q s => ProbComp.eval (S.oneTimeSigningOracle n sk q s))) prog).run []).support) :
-    queried.length ≤ 1 := by
-  rw [← ProbOracleComp.runWith_eq_run_interpret] at h
-  refine ProbOracleComp.runWith_invariant
-    (fun q s => ProbComp.eval (S.oneTimeSigningOracle n sk q s))
-    (fun s => s.length ≤ 1) ?_ prog [] (by simp) result queried h
-  intro ⟨⟨⟩, req⟩ s hs a s' hmem
-  rw [oneTimeSigningOracle, oneTimeSigningOracleOn] at hmem
-  split_ifs at hmem with hempty
-  · supp_cases hmem
-    simp
-  · supp_cases hmem
-    exact hs
-
-private theorem run_oneTimeSigningOracle_apply_eq_zero_of_not_agree (S : SignatureScheme)
-    {α : Type} (n : ℕ) (sk : List Bool) {agree : List Bool → Prop}
-    (prog : FunctionOracleComp Unit α)
-    {s queried' : List (List Bool)} (hs : ¬ ∀ r ∈ s, agree r) (hq' : ∀ r ∈ queried', agree r)
-    (a : α) :
-    (ProbOracleComp.runWith (fun q s => ProbComp.eval (S.oneTimeSigningOracle n sk q s)) prog s)
-      (a, queried') = 0 := by
-  rw [PMF.apply_eq_zero_iff]
-  intro hmem
-  refine ProbOracleComp.runWith_invariant
-    (fun q s => ProbComp.eval (S.oneTimeSigningOracle n sk q s))
-    (fun state => ¬ ∀ r ∈ state, agree r) ?_ prog s hs a queried' hmem hq'
-  intro ⟨⟨⟩, req⟩ state hstate val next hnext
-  rw [oneTimeSigningOracle, oneTimeSigningOracleOn] at hnext
-  split_ifs at hnext with hempty
-  · rw [Bool.and_eq_true, List.isEmpty_iff] at hempty
-    obtain ⟨-, rfl⟩ := hempty
-    exact absurd (fun _ h => nomatch h) hstate
-  · supp_cases hnext
-    exact hstate
+    queried.length ≤ 1 :=
+  ProbOracleComp.runWith_invariant _ (fun s => s.length ≤ 1)
+    (fun ⟨⟨⟩, _⟩ _ hs _ _ hmem => by
+      rw [oneTimeSigningOracle, oneTimeSigningOracleOn] at hmem
+      split_ifs at hmem <;> supp_cases hmem <;> [simp; exact hs])
+    prog [] (by simp) result queried (ProbOracleComp.runWith_eq_run_interpret _ _ _ ▸ h)
 
 /-- If `S.sign sk₁` and `S.sign sk₂` agree on all requests satisfying `agree`, then running any
 adaptive program against `oneTimeSigningOracle` under `sk₁` and `sk₂` assigns the same probability
@@ -550,46 +515,28 @@ theorem run_oneTimeSigningOracle_apply_eq_of_agree (S : SignatureScheme) {α : T
       (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifOracle k))
         (fun q s => ProbComp.eval (S.oneTimeSigningOracle n sk₂ q s))) prog).run s)
       (a, queried') := by
-  induction prog using PFunctor.FreeM.induction generalizing s with
-  | pure x => rfl
-  | lift_bind q cont ih =>
-    change (((OracleComp.interpret (m := StateT (List (List Bool)) PMF) _
-        (OracleComp.query q >>= cont)).run s) (a, queried')) =
-      (((OracleComp.interpret (m := StateT (List (List Bool)) PMF) _
-        (OracleComp.query q >>= cont)).run s) (a, queried'))
-    simp only [OracleComp.interpret_bind, OracleComp.interpret_query, StateT.run_bind,
-      PMF.monad_bind_eq_bind]
-    cases q with
-    | inl k =>
-      change (((ProbComp.unifOracle k).map (·, s)).bind _) (a, queried') =
-        (((ProbComp.unifOracle k).map (·, s)).bind _) (a, queried')
-      simp only [PMF.bind_map, Function.comp_def, PMF.bind_apply]
-      exact tsum_congr fun r => congrArg _ (ih r s)
-    | inr req =>
-      rcases req with ⟨⟨⟩, msg⟩
-      change ((ProbComp.eval (S.oneTimeSigningOracle n sk₁ ((), msg) s)).bind _) (a, queried') =
-        ((ProbComp.eval (S.oneTimeSigningOracle n sk₂ ((), msg) s)).bind _) (a, queried')
-      rw [oneTimeSigningOracle, oneTimeSigningOracle, oneTimeSigningOracleOn,
-        oneTimeSigningOracleOn]
-      split_ifs with hempty
-      · by_cases hmsg : agree msg
-        · rw [hagree msg hmsg]
-          simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind,
-            PMF.bind_apply]
-          exact tsum_congr fun sig => congrArg _ (ih sig [msg])
-        · have hnot : ¬ ∀ r ∈ [msg], agree r := fun h => hmsg (h msg (List.mem_singleton_self _))
-          have hzero (sk : List Bool) (sig : List Bool) :
-              ((OracleComp.interpret
-                (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifOracle k))
-                  (fun q s => ProbComp.eval (S.oneTimeSigningOracle n sk q s)))
-                (cont sig)).run [msg]) (a, queried') = 0 :=
-            by
-              rw [← ProbOracleComp.runWith_eq_run_interpret]
-              exact run_oneTimeSigningOracle_apply_eq_zero_of_not_agree
-                S n sk (cont sig) hnot hq' a
-          simp [PMF.bind_apply, hzero]
-      · simp only [ProbComp.eval_pure, PMF.pure_bind]
-        exact ih [] s
+  have habsorb (sk : List Bool) (q : Unit × List Bool) : ∀ t, (¬ ∀ r ∈ t, agree r) →
+      ∀ x ∈ (ProbComp.eval (S.oneTimeSigningOracle n sk q t)).support, ¬ ∀ r ∈ x.2, agree r
+    | [], ht => absurd (fun _ h => nomatch h) ht
+    | _ :: _, ht => fun ⟨_, _⟩ hx => by
+        supp_cases hx [oneTimeSigningOracle, oneTimeSigningOracleOn, List.isEmpty_cons,
+          Bool.and_false, Bool.false_eq_true]
+        exact ht
+  refine (OracleComp.IdenticalUntilBad.sumHandler_lift_left ProbComp.unifOracle
+    (bad := fun t => ¬ ∀ r ∈ t, agree r)
+    ⟨fun ⟨⟨⟩, msg⟩ t _ val t' ht' => ?_, habsorb sk₁, habsorb sk₂⟩).run_apply
+      prog s a queried' (not_not.mpr hq')
+  simp only [oneTimeSigningOracle, oneTimeSigningOracleOn]
+  split_ifs
+  · by_cases hmsg : agree msg
+    · rw [hagree msg hmsg]
+    · have hzero (sk : List Bool) :
+          ProbComp.eval (do let sig ← S.sign sk msg; return (sig, [msg])) (val, t') = 0 :=
+        (PMF.apply_eq_zero_iff _ _).mpr fun hmem => by
+          supp_cases hmem
+          exact ht' fun h => hmsg (h msg List.mem_cons_self)
+      rw [hzero sk₁, hzero sk₂]
+  · rfl
 
 /-! ### Reduction from one-time EUF-CMA to full EUF-CMA -/
 
@@ -627,24 +574,11 @@ theorem isOraclePPT_limitToOneQuery {adm : ℕ → List Bool → Bool}
     (hbound : ComputableInPolyTime (fun p : ℕ × ℕ => bound p.1 p.2)
       (encProd encUnary encUnary) encUnary)
     {adversary : Forger} (hadversary : IsOraclePPT (encProd encBits encBits) adversary) :
-    IsOraclePPT (encProd encBits encBits) (limitToOneQuery adm bound adversary) := by
-  have hrun : IsOraclePPTOn (encProd encUnary encBits)
-      (encProd (encProd encBits encBits) encBool)
-      (fun caller : ℕ × List Bool =>
-        (OracleComp.interpret
-          (OracleComp.sumHandler
-            (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
-            (oneTimeFilterHandler adm bound caller))
-          (adversary caller.1 caller.2)).run false) :=
-    hadversary.run_interpret_preprocess_open_of_finite (operationEncoding := encFinEnum Unit)
-      (handler := oneTimeFilterHandler adm bound) (prepare := id) (initial := fun _ => false)
-      (by realize_ppt)
-      (IsOraclePPTOn.cond (by realize_ppt) (by realize_ppt)
-        (IsOraclePPTOn.cond (by realize_ppt)
-          ((IsOraclePPTOn.query_take () (by realize_ppt) (by realize_ppt)).map (by realize_ppt))
-          (by realize_ppt)))
-      (by realize_ppt)
-  exact (hrun.map (by realize_ppt)).isOraclePPT
+    IsOraclePPT (encProd encBits encBits) (limitToOneQuery adm bound adversary) :=
+  ((hadversary.run_interpret_preprocess_open_of_finite (operationEncoding := encFinEnum Unit)
+    (handler := oneTimeFilterHandler adm bound) (prepare := id) (initial := fun _ => false)
+    (by realize_ppt) (by realize_ppt [oneTimeFilterHandler]) (by realize_ppt)).map
+      (by realize_ppt)).isOraclePPT
 
 /-- Running an adaptive program filtered through `oneTimeFilterHandler adm` against
 `signingOracleOn (adm n) sign` produces the same distribution as running it against
@@ -667,37 +601,24 @@ theorem run_limitToOneQuery_eq_oneTimeSigningOracleOn (adm : ℕ → List Bool �
     ProbComp.eval ((OracleComp.interpret
       (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
         (oneTimeSigningOracleOn (adm n) sign sk)) prog).run []) := by
-  rw [ProbComp.eval_map, ProbOracleComp.eval_run_interpret_eq_runWith,
-    ProbOracleComp.eval_run_interpret_eq_runWith]
+  simp only [ProbComp.eval_map, ProbOracleComp.eval_run_interpret_eq_runWith]
   -- Reconstruct the filter flag from the query log, so no state invariant is needed.
   refine (congrArg (PMF.map _) (ProbOracleComp.runWith_run_interpret_map
     (oneTimeFilterHandler adm bound (n, pk))
     (fun q s => ProbComp.eval (signingOracleOn (adm n) sign sk q s))
     (fun q s => ProbComp.eval (oneTimeSigningOracleOn (adm n) sign sk q s))
-    (fun queried => !queried.isEmpty) (fun queried => queried) (by
-      intro ⟨⟨⟩, msg⟩ queried
-      rw [ProbOracleComp.runWith_eq_run_interpret]
-      change _ = ((OracleComp.interpret (m := StateT (List (List Bool)) PMF) _
-        (oneTimeFilterHandler adm bound (n, pk) ((), msg) (!queried.isEmpty))).run queried).map _
-      cases queried with
-      | nil =>
-        by_cases hadm : adm n msg = true
-        · simp only [oneTimeSigningOracleOn, hadm, List.isEmpty_nil, Bool.and_self, ↓reduceIte,
-            Bool.not_true, oneTimeFilterHandler, Bool.false_eq_true, Functor.map_map,
-            OracleComp.interpret_map, StateT.run_map, ProbOracleComp.interpret_query,
-            PMF.monad_map_eq_map, PMF.map_comp, Function.comp_def, signingOracleOn,
-            ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind]
-          simp only [StateT.run, PMF.map_bind]
-          refine PMF.bind_congr_on_support _ _ _ fun sig hsig => ?_
-          simp [List.take_of_length_le (hbound msg sig hsig)]
-        · simp [oneTimeSigningOracleOn, oneTimeFilterHandler, hadm, OracleComp.interpret_pure,
-            StateT.run_pure, ProbComp.eval_pure]
-      | cons head tail =>
-        simp [oneTimeSigningOracleOn, oneTimeFilterHandler, OracleComp.interpret_pure,
-          StateT.run_pure, ProbComp.eval_pure])
-    prog [])).trans ?_
-  rw [PMF.map_comp]
-  exact (congrArg (PMF.map · _) (funext fun _ => rfl : _ = id)).trans (PMF.map_id _)
+    (fun queried => !queried.isEmpty) id (fun ⟨⟨⟩, msg⟩ queried => ?_) prog [])).trans
+      (by simp [PMF.map_comp, Function.comp_def, PMF.map_id'])
+  dsimp only [StateT.run]
+  rcases queried with _ | ⟨_, _⟩
+  · by_cases hadm : adm n msg = true
+    · simp only [oneTimeSigningOracleOn, oneTimeFilterHandler, signingOracleOn, hadm,
+        List.isEmpty_nil, Bool.and_self, ↓reduceIte, Bool.not_true, Bool.false_eq_true,
+        Functor.map_map, runWith_norm, pmf_norm]
+      exact PMF.bind_congr_on_support _ _ _ fun sig hsig => by
+        simp [List.take_of_length_le (hbound msg sig hsig)]
+    · simp [oneTimeSigningOracleOn, oneTimeFilterHandler, hadm, runWith_norm, pmf_norm]
+  · simp [oneTimeSigningOracleOn, oneTimeFilterHandler, runWith_norm, pmf_norm]
 
 /-! ### Refusing signing queries outside the message space in the forger -/
 
@@ -745,34 +666,25 @@ theorem run_restrictQueries_eq_signingOracleOn (adm : ℕ → List Bool → Bool
     ProbComp.eval ((OracleComp.interpret
       (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
         (signingOracleOn (adm n) sign sk)) (adversary n pk)).run []) := by
-  rw [ProbOracleComp.eval_run_interpret_eq_runWith, ProbOracleComp.eval_run_interpret_eq_runWith,
-    restrictQueries, ProbOracleComp.runWith_interpret_sumHandler]
-  congr 1
-  funext request queried
+  simp only [restrictQueries, runWith_norm]
+  refine congrArg (ProbOracleComp.runWith · _ _) (funext fun request => funext fun queried => ?_)
   by_cases hadm : adm n request.2 = true
-  · simp only [hadm, ↓reduceIte, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
-      signingOracleOf, signingOracleOn, ProbComp.eval_bind, ProbComp.eval_pure]
-    rw [PMF.map_bind]
-    refine PMF.bind_congr_on_support _ _ _ fun sig hsig => ?_
-    simp [List.take_of_length_le (hbound _ sig hsig)]
-  · simp [hadm, signingOracleOn]
+  · simp only [hadm, ↓reduceIte, signingOracleOf, signingOracleOn, runWith_norm, pmf_norm]
+    exact PMF.bind_congr_on_support _ _ _ fun sig hsig => by
+      simp [List.take_of_length_le (hbound _ sig hsig)]
+  · simp [hadm, signingOracleOn, runWith_norm]
 
 /-- Full EUF-CMA security implies one-time EUF-CMA security. -/
 theorem EUFCMA.oneTimeEUFCMA {S : SignatureScheme} (h : S.EUFCMA) : S.OneTimeEUFCMA := by
   obtain ⟨bound, hbound_poly, hbound⟩ := S.exists_sign_length_bound
   refine h.of_succProbability_reduction (limitToOneQuery (fun n m => m.length == n) bound)
-    (fun _ => isOraclePPT_limitToOneQuery (by fun_prop) hbound_poly)
-    fun adversary _ n => ?_
-  refine le_of_eq (congrArg Game.succProbability ?_)
-  simp only [eufOneTimeGame, eufCmaGame, ProbComp.eval_bind, ProbComp.eval_pure]
-  refine PMF.bind_congr_on_support _ _ _ fun keys hkeys => ?_
-  have hrun := run_limitToOneQuery_eq_oneTimeSigningOracleOn (fun n m => m.length == n) S.sign
-    bound n keys.1 keys.2 (hbound n keys hkeys) (adversary n keys.1)
-  dsimp only [limitToOneQuery]
-  rw [OracleComp.interpret_map, StateT.run_map]
-  exact (congrArg (fun p : PMF ((List Bool × List Bool) × List (List Bool)) =>
-    p.bind fun x => PMF.pure
-      ((x.1.1.length == n) && !x.2.contains x.1.1 && S.verify keys.1 x.1.1 x.1.2)) hrun).symm
+    (fun _ => isOraclePPT_limitToOneQuery (by fun_prop) hbound_poly) fun adversary _ n =>
+    le_of_eq (congrArg Game.succProbability ?_)
+  simp only [eufOneTimeGame, eufCmaGame, limitToOneQuery, ProbComp.eval_bind, ProbComp.eval_pure,
+    OracleComp.interpret_map, StateT.run_map]
+  exact PMF.bind_congr_on_support _ _ _ fun keys hkeys => congrArg (PMF.bind · _)
+    (run_limitToOneQuery_eq_oneTimeSigningOracleOn (fun n m => m.length == n) S.sign
+      bound n keys.1 keys.2 (hbound n keys hkeys) (adversary n keys.1)).symm
 
 end SignatureScheme
 

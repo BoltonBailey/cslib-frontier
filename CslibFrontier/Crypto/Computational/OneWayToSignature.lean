@@ -20,7 +20,6 @@ import CslibFrontier.Computability.Probabilistic.CoinTape
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Foundations.Data.List.Lookup
-import CslibFrontier.Tactic.ENNRealToNNReal
 import Mathlib.Data.List.GetD
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
@@ -144,29 +143,16 @@ theorem computableInPolyTime_sigKeyFunction
       (encProd encUnary encBits) encBits)
     (hsched : ComputableInPolyTime schedule encUnary encUnary) :
     ComputableInPolyTime (sigKeyFunction evaluate schedule) encBits encBits := by
-  have _ := GeneratorReindex.isPolyTime_parameter hsched ComputableInPolyTime.length_bits
+  have := GeneratorReindex.isPolyTime_parameter hsched ComputableInPolyTime.length_bits
   realize_ppt [sigKeyFunction]
 
-private theorem succProbability_le_dyadicSize_mul (trial : ℕ → Game) {bound size : ℕ}
-    (hlt : size < dyadicSize bound) :
-    Game.succProbability (trial size) ≤
-      (dyadicSize bound : ℝ≥0) *
-        Game.succProbability ((PMF.uniformOfFintype (Fin (dyadicSize bound))).bind
-          (fun idx => trial idx.val)) := by
-  have hpos : (0 : ℝ≥0) < dyadicSize bound := by exact_mod_cast dyadicSize_pos bound
-  rw [Game.succProbability_uniform, Fintype.card_fin, mul_div_cancel₀ _ hpos.ne']
-  exact Finset.single_le_sum
-    (f := fun i : Fin (dyadicSize bound) => Game.succProbability (trial i.val))
-    (fun _ _ => zero_le) (Finset.mem_univ (⟨size, hlt⟩ : Fin (dyadicSize bound)))
-
-private theorem lt_length_succ_parameter_of_le {length : ℕ → ℕ} (hge : ∀ n, n ≤ length n)
-    (size : ℕ) : size < length (GeneratorReindex.parameter length size + 1) := by
-  have hle := GeneratorReindex.parameter_le length size
-  by_cases hlt : GeneratorReindex.parameter length size < size
-  · exact Nat.lt_of_not_ge (Nat.findGreatest_is_greatest (P := fun n => length n ≤ size)
-      (Nat.lt_succ_self _) (by lia : GeneratorReindex.parameter length size + 1 ≤ size))
-  · have := hge (GeneratorReindex.parameter length size + 1)
-    lia
+private theorem dyadicSize_mul_succProbability_uniform (bound : ℕ)
+    (trial : Fin (dyadicSize bound) → Game) :
+    (dyadicSize bound : ℝ≥0) *
+      Game.succProbability ((PMF.uniformOfFintype (Fin (dyadicSize bound))).bind trial) =
+    ∑ idx : Fin (dyadicSize bound), Game.succProbability (trial idx) := by
+  rw [Game.succProbability_uniform, Fintype.card_fin,
+    mul_div_cancel₀ _ (by exact_mod_cast (dyadicSize_pos bound).ne')]
 
 /-- Closed zero-query forger body mapping an OWF `Inverter` against `sigKeyFunction` to a
 signature candidate for `S`: samples `size ← sampleDyadicIndex (schedule (n + 1))`, invokes
@@ -232,53 +218,31 @@ theorem succProbability_inversionGame_sigKeyFunction_le (S : SignatureScheme)
           (S.eufOneTimeGame (sigToOwfForger S evaluate schedule adversary)
             (GeneratorReindex.parameter schedule size))) := by
   set n := GeneratorReindex.parameter schedule size
-  have hlt_dyadic : size < dyadicSize (schedule (n + 1)) :=
-    (lt_length_succ_parameter_of_le hge size).trans (lt_dyadicSize (schedule (n + 1)))
-  let trial (idx : ℕ) : PMF Bool := do
-    let keys ← ProbComp.eval (S.keyGen n)
-    let cand ← ProbComp.eval (adversary idx (encProd encUnary encBits (n, keys.1)))
-    (ProbComp.eval (S.sign (evaluate n cand).2 (List.replicate n false))).map fun sig =>
-      S.verify keys.1 (List.replicate n false) sig
-  have hgame_eq : ProbComp.eval
-      (S.eufOneTimeGame (sigToOwfForger S evaluate schedule adversary) n) =
-      (PMF.uniformOfFintype (Fin (dyadicSize (schedule (n + 1))))).bind
-        (fun idx => trial idx.val) := by
-    simp only [pmf_norm, SignatureScheme.eufOneTimeGame, sigToOwfForger, sigToOwfForgerBody,
-      ProbOracleComp.eval_run_interpret_eq_runWith, ProbOracleComp.runWith_sample,
-      eval_sampleDyadicIndex, List.length_replicate, beq_self_eq_true, Bool.true_and]
-    rw [PMF.bind_comm]
-    rfl
-  have hstep1 : Game.succProbability
-      (ProbComp.eval (inversionGame (sigKeyFunction evaluate schedule) adversary size)) ≤
-      Game.succProbability (trial size) := by
-    apply ENNReal.toNNReal_mono (PMF.apply_ne_top _ _)
-    dsimp only [trial, inversionGame, inversionExperiment]
-    rw [hlaw, PMF.monad_bind_eq_bind, PMF.bind_map]
-    simp only [pmf_norm, BitString.eval_sampleList]
-    refine PMF.bind_apply_mono_on_support _ true fun seed hseed => ?_
-    have hseed_len : seed.length = size := BitString.length_of_mem_support_uniformList hseed
-    have hf_seed : sigKeyFunction evaluate schedule seed =
-        encProd encUnary encBits (n, (evaluate n seed).1) := by
-      simp [sigKeyFunction, hseed_len, n]
-    rw [hf_seed]
-    refine PMF.bind_apply_mono_on_support _ true fun cand _ => ?_
-    by_cases hwin :
-        (sigKeyFunction evaluate schedule cand ==
-          encProd encUnary encBits (n, (evaluate n seed).1)) = true
-    · rw [hwin]
-      have hinj := (encProd encUnary encBits).injective (beq_iff_eq.mp hwin)
-      have hparam_cand : GeneratorReindex.parameter schedule cand.length = n :=
-        congrArg Prod.fst hinj
-      have hpk_cand : (evaluate n cand).1 = (evaluate n seed).1 :=
-        hparam_cand ▸ congrArg Prod.snd hinj
-      rw [PMF.map]
-      refine PMF.le_bind_apply_on_support _ fun sig hsig => ?_
-      have hver := S.verify_sign n (evaluate n cand) (hsupp cand hparam_cand)
-        (List.replicate n false) (by simp) sig hsig
-      simp [hpk_cand ▸ hver]
-    · rw [Bool.eq_false_iff.mpr hwin]
-      simp
-  exact hstep1.trans (hgame_eq ▸ succProbability_le_dyadicSize_mul trial hlt_dyadic)
+  have hlt_size : size < schedule (n + 1) :=
+    if hlt : n < size then Nat.lt_of_not_ge
+      (Nat.findGreatest_is_greatest (P := fun k => schedule k ≤ size) (Nat.lt_succ_self _) hlt)
+    else by linarith [GeneratorReindex.parameter_le schedule size, hge (n + 1)]
+  simp only [pmf_norm, SignatureScheme.eufOneTimeGame, sigToOwfForger, sigToOwfForgerBody,
+    ProbOracleComp.eval_run_interpret_eq_runWith, ProbOracleComp.runWith_sample,
+    eval_sampleDyadicIndex, List.length_replicate, beq_self_eq_true, List.contains_nil,
+    Bool.not_false, Bool.true_and]
+  rw [PMF.bind_comm (ProbComp.eval (S.keyGen n)), dyadicSize_mul_succProbability_uniform]
+  refine le_trans ?_ (Finset.single_le_sum (fun _ _ => zero_le)
+    (Finset.mem_univ ⟨size, hlt_size.trans (lt_dyadicSize _)⟩))
+  apply ENNReal.toNNReal_mono (PMF.apply_ne_top _ _)
+  simp only [inversionGame, inversionExperiment, hlaw, BitString.eval_sampleList, pmf_norm]
+  refine PMF.bind_apply_mono_on_support _ true fun seed hseed => ?_
+  rw [show sigKeyFunction evaluate schedule seed = encProd encUnary encBits (n, (evaluate n seed).1)
+    by simp [sigKeyFunction, BitString.length_of_mem_support_uniformList hseed, n]]
+  refine PMF.bind_apply_mono_on_support _ true fun cand _ => ?_
+  cases hwin :
+      (sigKeyFunction evaluate schedule cand == encProd encUnary encBits (n, (evaluate n seed).1))
+  · simp
+  · rcases Prod.mk.inj ((encProd encUnary encBits).injective (beq_iff_eq.mp hwin)) with
+      ⟨hparam, hpk⟩
+    have hpk' : (evaluate n cand).1 = (evaluate n seed).1 := hparam ▸ hpk
+    exact PMF.le_bind_apply_on_support _ fun sig hsig => by
+      simp [hpk' ▸ S.verify_sign n _ (hsupp cand hparam) _ List.length_replicate sig hsig]
 
 /-- Any digital signature scheme that is existentially unforgeable under one-time chosen-message
 attack (`OneTimeEUFCMA`) implies the existence of a one-way function. -/
@@ -286,34 +250,25 @@ theorem SignatureScheme.OneTimeEUFCMA.exists_oneWay {S : SignatureScheme}
     (hS : S.OneTimeEUFCMA) : ∃ f, OneWay f := by
   obtain ⟨c, d, evaluate, heval, hsupp, hlaw⟩ := S.keyGen_ppt.exists_total_seeded_evaluator
   let schedule (n : ℕ) : ℕ := c * (n + 1) ^ d + n + 1
-  have hsched : ComputableInPolyTime schedule encUnary encUnary := by
-    realize_ppt [schedule]
-  have hf : ComputableInPolyTime (sigKeyFunction evaluate schedule) encBits encBits :=
-    computableInPolyTime_sigKeyFunction (by fun_prop) hsched
-  refine ⟨sigKeyFunction evaluate schedule, OneWay.of_inversion_negligible hf ?_⟩
-  intro adversary hadversary
-  have hforger := isOraclePPT_sigToOwfForger S heval hsched hadversary
-  have hscaled : Negligible (fun n =>
-      (dyadicSize (schedule (n + 1)) : ℝ≥0) *
-        Game.succProbability (ProbComp.eval
-          (S.eufOneTimeGame (sigToOwfForger S evaluate schedule adversary) n))) :=
-    (hS.negligible _ hforger).polynomiallyBounded_mul
-      (dyadicSize_polynomiallyBounded.comp
-        (hsched.polynomiallyBounded.comp (PolynomiallyBounded.id.add (.const 1))))
-  have hge : ∀ n, n + 1 ≤ schedule n := fun n => by dsimp [schedule]; lia
-  have hdecay := hscaled.comp_of_polynomial_bound (GeneratorReindex.parameter_tendsto schedule)
+  have hsched : ComputableInPolyTime schedule encUnary encUnary := by realize_ppt [schedule]
+  refine ⟨sigKeyFunction evaluate schedule,
+    OneWay.of_inversion_negligible (computableInPolyTime_sigKeyFunction (by fun_prop) hsched)
+      fun adversary hadversary => ?_⟩
+  have hforger := hS.negligible _ (isOraclePPT_sigToOwfForger S heval hsched hadversary)
+  have hscaled : Negligible (fun n => (dyadicSize (schedule (n + 1)) : ℝ≥0) *
+      Game.succProbability (ProbComp.eval
+        (S.eufOneTimeGame (sigToOwfForger S evaluate schedule adversary) n))) := by negligible
+  have hge : ∀ n, n + 1 ≤ schedule n := fun n => by dsimp [schedule]; omega
+  refine negligible_of_eventually_le (hscaled.comp_of_polynomial_bound
+    (GeneratorReindex.parameter_tendsto schedule)
     (hsched.polynomiallyBounded.comp (PolynomiallyBounded.id.add (.const 1)))
-    (Eventually.of_forall fun size => (GeneratorReindex.lt_length_succ_parameter hge size).le)
-  apply negligible_of_eventually_le hdecay
+    (Eventually.of_forall fun size => (GeneratorReindex.lt_length_succ_parameter hge size).le)) ?_
   filter_upwards [eventually_ge_atTop (schedule 0)] with size hsize
-  have hfits := GeneratorReindex.parameter_fits hsize
-  have hbudget : c * ((encUnary (GeneratorReindex.parameter schedule size)).length + 1) ^ d ≤
-      size := by
-    simp only [encUnary_apply, List.length_replicate]
-    dsimp [schedule] at hfits
-    lia
   exact succProbability_inversionGame_sigKeyFunction_le S evaluate schedule
-    (fun k => (hge k).trans' (Nat.le_succ k)) (fun _ _ => hsupp _ _) (hlaw _ size hbudget)
+    (fun k => (hge k).trans' (Nat.le_succ k)) (fun _ _ => hsupp _ _)
+    (hlaw _ size (by
+      simpa only [encUnary_apply, List.length_replicate] using
+        le_trans (by dsimp only [schedule]; omega) (GeneratorReindex.parameter_fits hsize)))
     adversary
 
 /-- Any digital signature scheme that is existentially unforgeable under adaptive chosen-message
@@ -396,21 +351,16 @@ theorem lamportVerify_lamportSign (f : List Bool → List Bool) (n : ℕ)
   obtain ⟨hskLen, hskElem⟩ := (ProbComp.mem_support_replicate_iff _ _ _).mp hskWords
   supp_cases hsig [lamportSign, frames_encList_bits, hskLen, hmsg, beq_self_eq_true, ↓reduceIte]
   simp only [lamportVerify, frames_encList_bits, List.length_map, List.length_range, hskLen, hmsg,
-    beq_self_eq_true, Bool.true_and, List.all_eq_true, List.mem_range, Bool.and_eq_true,
-    beq_iff_eq]
+    beq_self_eq_true, Bool.true_and, List.all_eq_true, List.mem_range, Bool.and_eq_true, beq_iff_eq]
   intro i hi
-  have h2i : 2 * i + (msg.getD i false).toNat < (skWords.map f).length := by
-    rw [List.length_map, hskLen]
+  have h2i : 2 * i + (msg.getD i false).toNat < skWords.length := by
     have := Bool.toNat_le (msg.getD i false)
     omega
-  have h2i' : 2 * i + (msg.getD i false).toNat < skWords.length := by
-    rwa [List.length_map] at h2i
-  have hi_range : i < (List.range n).length := by simpa using hi
-  rw [List.getD_eq_getElem _ _ (by simpa using hi_range), List.getElem_map, List.getElem_range,
-    List.getD_eq_getElem _ _ h2i, List.getElem_map, List.getD_eq_getElem _ _ h2i']
-  have hsupp := hskElem _ (List.getElem_mem h2i')
-  rw [BitString.eval_sampleList] at hsupp
-  exact ⟨BitString.length_of_mem_support_uniformList hsupp, rfl⟩
+  rw [List.getD_eq_getElem _ _ (by simp [hi]), List.getElem_map, List.getElem_range,
+    List.getD_eq_getElem (skWords.map f) _ (by simpa only [List.length_map] using h2i),
+    List.getElem_map, List.getD_eq_getElem _ _ h2i]
+  exact ⟨BitString.length_of_mem_support_uniformList
+    (BitString.eval_sampleList n ▸ hskElem _ (List.getElem_mem h2i)), rfl⟩
 
 /-- Lamport's one-time digital signature scheme built from any polynomial-time function `f`. -/
 @[expose] noncomputable def lamportScheme (f : List Bool → List Bool)
@@ -427,8 +377,7 @@ theorem lamportVerify_lamportSign (f : List Bool → List Bool) (n : ℕ)
 
 private theorem two_mul_add_toNat_div_two (i : ℕ) (b : Bool) :
     (2 * i + b.toNat) / 2 = i := by
-  have hb := Bool.toNat_le b
-  omega
+  cases b <;> simp only [Bool.toNat_false, Bool.toNat_true] <;> omega
 
 private theorem eval_replicate_split {α : Type} (prog : ProbComp α) {m j : ℕ} (hj : j < m) :
     ProbComp.eval (OracleComp.replicate m prog) =
@@ -437,8 +386,8 @@ private theorem eval_replicate_split {α : Type} (prog : ProbComp α) {m j : ℕ
         let front ← ProbComp.eval (OracleComp.replicate j prog)
         (ProbComp.eval (OracleComp.replicate (m - j - 1) prog)).map fun back =>
           front ++ xStar :: back) := by
-  have hm : m = j + (m - j - 1 + 1) := by omega
-  conv_lhs => rw [hm, OracleComp.replicate_add, OracleComp.replicate_succ]
+  conv_lhs => rw [show m = j + (m - j - 1 + 1) by omega, OracleComp.replicate_add,
+    OracleComp.replicate_succ]
   simp only [pmf_norm]
   rw [PMF.bind_comm]
   rfl
@@ -451,26 +400,18 @@ private theorem lamportSign_eq_of_agreeAt {n j : ℕ} (hj : j < 2 * n)
     (hagree : agreeAt n j req) :
     lamportSign (encList encBits w) req =
       lamportSign (encList encBits (w.take j ++ [] :: w.drop (j + 1))) req := by
-  have hsplit : w = w.take j ++ w.getD j [] :: w.drop (j + 1) := by
-    rw [List.getD_eq_getElem _ _ (by omega : j < w.length),
-      List.getElem_cons_drop, List.take_append_drop]
-  have htake_len : (w.take j).length = j := List.length_take_of_le (by omega)
+  have htake : (w.take j).length = j := List.length_take_of_le (by omega)
   have hlen2 : (w.take j ++ [] :: w.drop (j + 1)).length = 2 * n := by
-    simp only [List.length_append, List.length_cons, List.length_drop, htake_len, hw]
-    omega
+    simp only [List.length_append, List.length_cons, List.length_drop, htake, hw]; omega
   simp only [lamportSign, frames_encList_bits, hw, hlen2]
   split_ifs with hreq
-  · have hreq_len : req.length = n := by
-      have := beq_iff_eq.mp hreq
-      omega
+  · have hreq_len : req.length = n := by simp only [beq_iff_eq] at hreq; omega
     congr 2
     refine List.map_congr_left fun k hk => ?_
-    rw [hreq_len] at hk
-    have hne : 2 * k + (req.getD k false).toNat ≠ (w.take j).length := by
-      rw [htake_len]
-      exact hagree hreq_len k hk
+    have hsplit : w = w.take j ++ w.getD j [] :: w.drop (j + 1) := by
+      rw [List.getD_eq_getElem _ _ (by omega), List.getElem_cons_drop, List.take_append_drop]
     conv_lhs => rw [hsplit]
-    exact List.getD_append_cons_of_ne (w.take j) (w.drop (j + 1)) (w.getD j []) [] [] hne
+    exact List.getD_append_cons_of_ne _ _ _ _ _ (htake.symm ▸ hagree hreq_len k (hreq_len ▸ hk))
   · rfl
 
 private theorem exists_unqueried_index {n : ℕ} (hn : 1 ≤ n) {msg : List Bool}
@@ -478,25 +419,18 @@ private theorem exists_unqueried_index {n : ℕ} (hn : 1 ≤ n) {msg : List Bool
     (hnot_mem : !queried.contains msg = true) :
     ∃ i < n, ∀ r ∈ queried, agreeAt n (2 * i + (msg.getD i false).toNat) r := by
   rcases queried with _ | ⟨req, _ | ⟨_, _⟩⟩
-  · refine ⟨0, by omega, fun _ h => nomatch h⟩
-  · by_cases hreq_len : req.length = n
-    · have hne_msg : msg ≠ req := fun heq => by simp [heq] at hnot_mem
-      have hex : ∃ i < n, msg.getD i false ≠ req.getD i false := by
-        by_contra h_all
-        refine hne_msg (List.ext_getElem (by omega) fun i hi₁ hi₂ => ?_)
-        have heq_getD : msg.getD i false = req.getD i false :=
-          Classical.not_not.mp fun hne => h_all ⟨i, by omega, hne⟩
-        rwa [List.getD_eq_getElem _ _ hi₁, List.getD_eq_getElem _ _ hi₂] at heq_getD
-      obtain ⟨i, hi, hdiff⟩ := hex
-      refine ⟨i, hi, fun r hr _ k hk heq => ?_⟩
-      rw [List.mem_singleton.mp hr] at heq
-      simp only [List.mem_range] at hk
-      have hb1 := Bool.toNat_le (req.getD k false)
-      have hb2 := Bool.toNat_le (msg.getD i false)
-      obtain rfl : k = i := by omega
-      have htonat : (req.getD k false).toNat = (msg.getD k false).toNat := by omega
-      rcases h1 : msg.getD k false <;> rcases h2 : req.getD k false <;> simp_all
-    · refine ⟨0, by omega, fun r hr hlen => absurd (List.mem_singleton.mp hr ▸ hlen) hreq_len⟩
+  · exact ⟨0, by omega, fun _ h => nomatch h⟩
+  · by_cases hreq : req.length = n
+    · have ⟨i, hi, hdiff⟩ : ∃ i < n, msg.getD i false ≠ req.getD i false := by
+        by_contra! h
+        exact absurd (List.ext_getElem (hmsg.trans hreq.symm) fun i hi₁ hi₂ => by
+          simpa only [List.getD_eq_getElem _ _ hi₁, List.getD_eq_getElem _ _ hi₂] using
+            h i (by omega)) (by simpa [List.contains_iff_mem] using hnot_mem)
+      refine ⟨i, hi, fun r hr _ k _ heq => ?_⟩
+      rcases List.mem_singleton.mp hr with rfl
+      cases h1 : msg.getD i false <;> cases h2 : r.getD k false <;> simp_all
+      all_goals omega
+    · exact ⟨0, by omega, fun r hr hlen => absurd (List.mem_singleton.mp hr ▸ hlen) hreq⟩
   · simp at hqlen
 
 /-- Sample the simulated public key and dummy signing key around a challenge `y` at index `j`. -/
@@ -538,45 +472,30 @@ theorem isPPT_lamportInverter {f : List Bool → List Bool}
   have := isPPTOn_lamportSimKeys hf
   realize_ppt [lamportInverter]
 
-private theorem map_true_le_sum_of_pointwise {β : Type*} {m : ℕ}
-    (p : PMF β) (win : β → Bool) (q : ℕ → PMF β) (invWin : ℕ → β → Bool)
-    (h : ∀ x, p x * (if win x then 1 else 0) ≤
-      ∑ j : Fin (dyadicSize m),
-        if j.val < m then q j.val x * (if invWin j.val x then 1 else 0) else 0) :
-    (p.map win) true ≤
-      ∑ j : Fin (dyadicSize m), if j.val < m then ((q j.val).map (invWin j.val)) true else 0 := by
-  rw [PMF.map_apply_true]
-  refine (tsum_le_tsum h).trans ?_
-  rw [Summable.tsum_finsetSum fun _ _ => CompleteLattice.summable]
-  refine le_of_eq (Finset.sum_congr rfl fun j _ => ?_)
-  split_ifs
-  · exact (PMF.map_apply_true _ _).symm
-  · simp
-
 private theorem bind_map_true_le_sum {α β : Type*} {m : ℕ} (μ : PMF α)
     (p : α → PMF β) (win : α → β → Bool)
-    (q : α → ℕ → PMF β) (invWin : α → ℕ → β → Bool) (trial : ℕ → PMF Bool)
+    (q : α → ℕ → PMF β) (invWin : α → ℕ → β → Bool) (trial : Fin (dyadicSize m) → PMF Bool)
     (hpt : ∀ w ∈ μ.support, ∀ x, (p w) x * (if win w x then 1 else 0) ≤
       ∑ j : Fin (dyadicSize m),
         if j.val < m then (q w j.val) x * (if invWin w j.val x then 1 else 0) else 0)
-    (htrial : ∀ j < m, μ.bind (fun w => (q w j).map (invWin w j)) = trial j) :
-    (μ.bind (fun w => (p w).map (win w))) true ≤
-      ∑ j : Fin (dyadicSize m), (trial j.val) true := by
+    (htrial : ∀ j : Fin (dyadicSize m), j.val < m →
+      μ.bind (fun w => (q w j.val).bind fun x => PMF.pure (invWin w j.val x)) = trial j) :
+    (μ.bind (fun w => (p w).bind fun x => PMF.pure (win w x))) true ≤
+      ∑ j : Fin (dyadicSize m), (trial j) true := by
   rw [PMF.bind_apply]
-  have h1 : (∑' w, μ w * ((p w).map (win w)) true) ≤
-      ∑' w, ∑ j : Fin (dyadicSize m),
-        μ w * (if j.val < m then ((q w j.val).map (invWin w j.val)) true else 0) := by
-    refine tsum_le_tsum fun w => ?_
+  refine (tsum_le_tsum (g := fun w => ∑ j : Fin (dyadicSize m),
+    μ w * if j.val < m then ((q w j.val).map (invWin w j.val)) true else 0) fun w => ?_).trans ?_
+  · dsimp only
     rw [← Finset.mul_sum]
     by_cases hw : w ∈ μ.support
-    · exact mul_le_mul_right (map_true_le_sum_of_pointwise _ _ _ _ (hpt w hw)) (μ w)
+    · refine mul_le_mul_right ((PMF.map_apply_true _ _ ▸ tsum_le_tsum (hpt w hw)).trans ?_) (μ w)
+      rw [Summable.tsum_finsetSum fun _ _ => CompleteLattice.summable]
+      exact Finset.sum_le_sum fun j _ => by
+        split_ifs <;> [exact (PMF.map_apply_true _ _).ge; simp]
     · simp [(PMF.apply_eq_zero_iff μ w).mpr hw]
-  refine h1.trans ?_
-  rw [Summable.tsum_finsetSum fun _ _ => CompleteLattice.summable]
-  refine Finset.sum_le_sum fun j _ => ?_
-  split_ifs with hj
-  · rw [← htrial j.val hj, PMF.bind_apply]
-  · simp
+  · rw [Summable.tsum_finsetSum fun _ _ => CompleteLattice.summable]
+    exact Finset.sum_le_sum fun j _ => by
+      split_ifs with hj <;> [exact (htrial j hj ▸ PMF.bind_apply ..).ge; simp]
 
 private noncomputable def lamportRunWith (f : List Bool → List Bool)
     (hf : ComputableInPolyTime f encBits encBits) (adversary : Forger)
@@ -610,57 +529,39 @@ private theorem lamport_pointwise_le {f : List Bool → List Bool}
             (if lamportInvWin f valid n w j.val out then 1 else 0)
         else 0 := by
   intro pk
-  let win : Bool :=
-    (out.1.1.length == n) && !out.2.contains out.1.1 && lamportVerify f pk out.1.1 out.1.2
-  change lamportRunWith f hf adversary n pk (encList encBits w) out * (if win then 1 else 0) ≤ _
-  by_cases hwin : win = true
+  cases hwin :
+      ((out.1.1.length == n) && !out.2.contains out.1.1 && lamportVerify f pk out.1.1 out.1.2)
+  · simp
   · by_cases hsupp : out ∈ (lamportRunWith f hf adversary n pk (encList encBits w)).support
-    · have hqlen : out.2.length ≤ 1 := by
-        dsimp only [lamportRunWith] at hsupp
-        rw [ProbOracleComp.eval_run_interpret] at hsupp
-        exact (lamportScheme f hf).length_le_one_of_mem_support_run_oneTimeSigningOracle n
-          (encList encBits w) (adversary n pk) hsupp
-      have hwin' := hwin
-      simp only [win, Bool.and_eq_true, beq_iff_eq] at hwin'
-      obtain ⟨⟨hmsg_len, hnot_mem⟩, hver⟩ := hwin'
+    · have hqlen : out.2.length ≤ 1 :=
+        (lamportScheme f hf).length_le_one_of_mem_support_run_oneTimeSigningOracle n
+          (encList encBits w) (adversary n pk) (by rwa [← ProbOracleComp.eval_run_interpret])
+      simp only [Bool.and_eq_true, beq_iff_eq] at hwin
+      obtain ⟨⟨hmsg_len, hnot_mem⟩, hver⟩ := hwin
       obtain ⟨i, hi, hagree⟩ := exists_unqueried_index hn hmsg_len hqlen hnot_mem
-      let jStar := 2 * i + (out.1.1.getD i false).toNat
+      set jStar := 2 * i + (out.1.1.getD i false).toNat
       have hjStar_lt : jStar < 2 * n := by
         have := Bool.toNat_le (out.1.1.getD i false)
         omega
       have hrun_eq : lamportRunWith f hf adversary n pk (encList encBits w) out =
           lamportRunWith f hf adversary n pk (lamportDummySk w jStar) out := by
-        dsimp only [lamportRunWith, lamportDummySk]
-        rw [ProbOracleComp.eval_run_interpret, ProbOracleComp.eval_run_interpret]
+        simp only [lamportRunWith, ProbOracleComp.eval_run_interpret]
         exact (lamportScheme f hf).run_oneTimeSigningOracle_apply_eq_of_agree n
           (encList encBits w) (lamportDummySk w jStar)
-          (fun req hreq => lamportSign_eq_of_agreeAt hjStar_lt hw_len hreq)
+          (fun _ hreq => lamportSign_eq_of_agreeAt hjStar_lt hw_len hreq)
           (adversary n pk) [] out.1 out.2 hagree
-      have hinvWin_true : lamportInvWin f valid n w jStar out = true := by
-        dsimp only [lamportInvWin, jStar]
-        rw [two_mul_add_toNat_div_two]
+      have hinvWin : lamportInvWin f valid n w jStar out = true := by
         simp only [lamportVerify, pk, frames_encList_bits, Bool.and_eq_true,
           List.all_eq_true, List.mem_range, beq_iff_eq] at hver
         obtain ⟨hcand_len, hcand_eq⟩ := hver.2 i (by omega)
-        have hjStar_w : jStar < w.length := by omega
-        have hjStar_map : jStar < (w.map f).length := by simp [hjStar_w]
-        have hcand_eq' : f ((frames out.1.2).getD i []) = f (w.getD jStar []) := by
-          refine hcand_eq.trans ?_
-          rw [List.getD_eq_getElem _ _ hjStar_map, List.getElem_map,
-            ← List.getD_eq_getElem _ _ hjStar_w]
-        exact Bool.and_eq_true_iff.mpr ⟨hvalid _ (hcand_len.trans hmsg_len),
-          beq_iff_eq.mpr hcand_eq'⟩
-      simp only [hwin, ↓reduceIte, mul_one, hrun_eq]
-      let term (j : Fin (dyadicSize (2 * n))) : ℝ≥0∞ :=
-        if j.val < 2 * n then
-          lamportRunWith f hf adversary n pk (lamportDummySk w j.val) out *
-            (if lamportInvWin f valid n w j.val out then 1 else 0)
-        else 0
-      simpa [term, hjStar_lt, hinvWin_true] using
-        Finset.single_le_sum (f := term) (fun _ _ => zero_le)
-          (Finset.mem_univ ⟨jStar, hjStar_lt.trans (lt_dyadicSize (2 * n))⟩)
+        simp only [lamportInvWin, jStar, two_mul_add_toNat_div_two, Bool.and_eq_true, beq_iff_eq]
+        refine ⟨hvalid _ (hcand_len.trans hmsg_len), hcand_eq.trans ?_⟩
+        rw [List.getD_eq_getElem _ _ (by simp; omega : jStar < (w.map f).length), List.getElem_map,
+          ← List.getD_eq_getElem _ _ (by omega : jStar < w.length)]
+      refine (le_of_eq ?_).trans (Finset.single_le_sum (fun _ _ => zero_le)
+        (Finset.mem_univ ⟨jStar, hjStar_lt.trans (lt_dyadicSize (2 * n))⟩))
+      simp [hjStar_lt, hrun_eq, hinvWin]
     · simp [(PMF.apply_eq_zero_iff _ _).mpr hsupp]
-  · simp [hwin]
 
 /-- **Concrete reduction bound for Lamport's one-time signature scheme `S_L`** ([BonehShoup2023],
 Section 14.1, pp. 584–585): for every parameter `n` and every answer domain `valid` containing all
@@ -679,85 +580,31 @@ theorem succProbability_eufOneTimeGame_lamport_le {f : List Bool → List Bool}
         Game.succProbability
           (ProbComp.eval (inversionGameOn f valid (lamportInverter f hf adversary) n)) := by
   by_cases hn : 1 ≤ n
-  · let S := lamportScheme f hf
-    let inverter := lamportInverter f hf adversary
-    let μ : PMF (List (List Bool)) :=
-      ProbComp.eval (OracleComp.replicate (2 * n) (BitString.sampleList n))
-    let pkOf (w : List (List Bool)) : List Bool := encList encBits (w.map f)
-    let realSkOf (w : List (List Bool)) : List Bool := encList encBits w
-    let dummySkOf := lamportDummySk
-    let runWith := lamportRunWith f hf adversary n
-    let win (w : List (List Bool)) (out : (List Bool × List Bool) × List (List Bool)) : Bool :=
-      (out.1.1.length == n) && !out.2.contains out.1.1 &&
-        lamportVerify f (pkOf w) out.1.1 out.1.2
-    let invWin := lamportInvWin f valid n
-    let inverterAt (j : ℕ) (y : List Bool) : ProbComp (List Bool) :=
-      if j < 2 * n then do
-        let keys ← lamportSimKeys f n j y
-        let out ← (OracleComp.interpret
-          (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
-            (S.oneTimeSigningOracle n keys.2)) (adversary n keys.1)).run []
-        return (frames out.1.2).getD (j / 2) []
-      else
-        return []
-    let trial (j : ℕ) : PMF Bool := do
-      let xStar ← BitString.uniformList n
-      (ProbComp.eval (inverterAt j (f xStar))).map fun cand =>
-        valid n cand && f cand == f xStar
-    have hinv_eq : ProbComp.eval (inversionGameOn f valid inverter n) =
-        (PMF.uniformOfFintype (Fin (dyadicSize (2 * n)))).bind (fun j => trial j.val) := by
-      simp only [pmf_norm, inversionGameOn, inverter, lamportInverter, trial,
-        inverterAt, BitString.eval_sampleList, eval_sampleDyadicIndex]
-      rw [PMF.bind_comm]
-      rfl
-    have htrial_eq (j : ℕ) (hj : j < 2 * n) :
-        μ.bind (fun w => (runWith (pkOf w) (dummySkOf w j)).map (invWin w j)) = trial j := by
-      dsimp only [μ, trial, inverterAt]
+  · simp only [pmf_norm, SignatureScheme.eufOneTimeGame, lamportScheme, lamportKeyGen,
+      inversionGameOn, lamportInverter, BitString.eval_sampleList, eval_sampleDyadicIndex]
+    rw [PMF.bind_comm (BitString.uniformList n), dyadicSize_mul_succProbability_uniform]
+    simp only [Game.succProbability, ← ENNReal.toNNReal_sum fun _ _ => PMF.apply_ne_top _ _]
+    refine ENNReal.toNNReal_mono (ENNReal.sum_ne_top.mpr fun _ _ => PMF.apply_ne_top _ _) ?_
+    apply bind_map_true_le_sum
+      (q := fun w j =>
+        lamportRunWith f hf adversary n (encList encBits (w.map f)) (lamportDummySk w j))
+      (invWin := lamportInvWin f valid n)
+    · exact fun w hw => lamport_pointwise_le hf adversary hn hvalid
+        ((ProbComp.mem_support_replicate_iff _ _ _).mp hw).1
+    · intro j hj
       rw [eval_replicate_split (BitString.sampleList n) hj]
       simp only [hj, ↓reduceIte, BitString.eval_sampleList, lamportSimKeys, pmf_norm]
-      refine PMF.bind_congr_on_support _ _ _ fun xStar _ => ?_
-      refine PMF.bind_congr_on_support _ _ _ fun front hfront => ?_
-      have hfront_len : front.length = j :=
-        ((ProbComp.mem_support_replicate_iff _ _ _).mp hfront).1
-      refine PMF.bind_congr_on_support _ _ _ fun back _ => ?_
-      have hpk_eq : pkOf (front ++ xStar :: back) =
-          encList encBits (front.map f ++ f xStar :: back.map f) := by
-        simp [pkOf]
-      have hsk_eq : dummySkOf (front ++ xStar :: back) j =
-          encList encBits (front ++ [] :: back) := by
-        simp [dummySkOf, lamportDummySk, ← hfront_len]
-      have hget_eq : (front ++ xStar :: back).getD j [] = xStar := by
-        rw [← hfront_len, List.getD_append_right _ _ _ _ le_rfl,
-          Nat.sub_self, List.getD_cons_zero]
-      simp only [runWith, lamportRunWith, S, invWin, lamportInvWin, hpk_eq, hsk_eq, hget_eq,
-        PMF.map, Function.comp_def]
-    have hgame_real : ProbComp.eval (S.eufOneTimeGame adversary n) =
-        μ.bind (fun w => (runWith (pkOf w) (realSkOf w)).map (win w)) := by
-      simp only [SignatureScheme.eufOneTimeGame, S, lamportScheme, lamportKeyGen, μ, pkOf,
-        realSkOf, runWith, lamportRunWith, win, ProbComp.eval_bind, ProbComp.eval_pure,
-        PMF.bind_bind, PMF.pure_bind, PMF.map]
-      rfl
-    have htotal_ennreal : (ProbComp.eval (S.eufOneTimeGame adversary n)) true ≤
-        ∑ j : Fin (dyadicSize (2 * n)), (trial j.val) true := by
-      rw [hgame_real]
-      exact bind_map_true_le_sum μ (fun w => runWith (pkOf w) (realSkOf w)) win
-        (fun w j => runWith (pkOf w) (dummySkOf w j)) invWin trial
-        (fun w hw => lamport_pointwise_le hf adversary hn hvalid
-          ((ProbComp.mem_support_replicate_iff _ _ _).mp hw).1)
-        htrial_eq
-    have hpos : (0 : ℝ≥0) < dyadicSize (2 * n) := by exact_mod_cast dyadicSize_pos (2 * n)
-    rw [hinv_eq, Game.succProbability_uniform, Fintype.card_fin, mul_div_cancel₀ _ hpos.ne']
-    ennreal_to_nnreal [Game.succProbability] using htotal_ennreal
+      refine PMF.bind_congr_on_support _ _ _ fun xStar _ =>
+        PMF.bind_congr_on_support _ _ _ fun front hfront =>
+        PMF.bind_congr_on_support _ _ _ fun back _ => ?_
+      have hfl : front.length = j.val := ((ProbComp.mem_support_replicate_iff _ _ _).mp hfront).1
+      simp [lamportScheme, lamportRunWith, lamportDummySk, lamportInvWin, ← hfl]
   · obtain rfl : n = 0 := by omega
-    have hinv0 :
-        ProbComp.eval (inversionGameOn f valid (lamportInverter f hf adversary) 0) =
-          PMF.pure true := by
-      simp only [inversionGameOn, lamportInverter, Nat.mul_zero, Nat.not_lt_zero, ↓reduceIte,
-        ProbComp.eval_bind, ProbComp.eval_pure, BitString.eval_sampleList,
-        BitString.uniformList_zero, PMF.pure_bind, PMF.bind_const, hvalid [] rfl, beq_self_eq_true,
-        Bool.and_self]
-    simp only [hinv0, Game.succProbability, PMF.pure_apply_self, ENNReal.toNNReal_one, mul_one,
-      Nat.mul_zero]
+    have hinv0 : ProbComp.eval (inversionGameOn f valid (lamportInverter f hf adversary) 0) =
+        PMF.pure true := by
+      simp [inversionGameOn, lamportInverter, BitString.eval_sampleList, pmf_norm, PMF.map,
+        PMF.bind_const, hvalid [] rfl]
+    simp only [hinv0, Game.succProbability, PMF.pure_apply_self, ENNReal.toNNReal_one, mul_one]
     exact (Game.succProbability_le_one _).trans (by exact_mod_cast dyadicSize_pos 0)
 
 /-- **One-time security of the basic Lamport signature scheme `S_L`** ([BonehShoup2023],

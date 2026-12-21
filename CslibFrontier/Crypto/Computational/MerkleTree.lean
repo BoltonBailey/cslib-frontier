@@ -186,8 +186,7 @@ theorem length_merkleParents (level : List (List Bool)) :
 theorem getD_merkleParents {level : List (List Bool)} {i : ℕ} (hi : i < level.length / 2) :
     (merkleParents H k level).getD i [] =
       H k (encProd encBits encBits (level.getD (2 * i) [], level.getD (2 * i + 1) [])) := by
-  rw [List.getD_eq_getElem _ _ (by simpa using hi)]
-  simp [merkleParents]
+  simp [merkleParents, hi]
 
 /-- Level `j` of the tree of depth `d = Nat.clog 2 leaves.length` has `2 ^ d / 2 ^ j` nodes. -/
 theorem length_merkleLevel (leaves : List (List Bool)) (j : ℕ) :
@@ -200,8 +199,8 @@ theorem length_merkleLevel (leaves : List (List Bool)) (j : ℕ) :
 
 /-- Each level consists of the parents of the level below. -/
 theorem merkleLevel_succ (leaves : List (List Bool)) (j : ℕ) :
-    merkleLevel H k leaves (j + 1) = merkleParents H k (merkleLevel H k leaves j) := by
-  rw [merkleLevel, Function.iterate_succ_apply', ← merkleLevel]
+    merkleLevel H k leaves (j + 1) = merkleParents H k (merkleLevel H k leaves j) :=
+  Function.iterate_succ_apply' _ _ _
 
 private theorem merklePathStep_iterate (leaves : List (List Bool)) (i j : ℕ) :
     (merklePathStep H k)^[j] (merkleLeafLevel H k leaves, i, []) =
@@ -210,9 +209,9 @@ private theorem merklePathStep_iterate (leaves : List (List Bool)) (i j : ℕ) :
   induction j with
   | zero => simp [merkleLevel]
   | succ j ih =>
-    rw [Function.iterate_succ_apply', ih]
-    simp only [merklePathStep, merkleLevel_succ, Nat.div_div_eq_div_mul, ← pow_succ,
-      List.range_succ, List.map_append, List.map_cons, List.map_nil]
+    simp only [Function.iterate_succ_apply', ih, merklePathStep, merkleLevel_succ,
+      Nat.div_div_eq_div_mul, ← pow_succ, List.range_succ, List.map_append, List.map_cons,
+      List.map_nil]
 
 /-- The authentication path of position `i` lists, for each level `t` below the root, the sibling
 of the ancestor of leaf `i` at level `t`. -/
@@ -230,24 +229,16 @@ theorem length_merklePath (leaves : List (List Bool)) (i : ℕ) :
 /-- Hashed leaves have `ℓ` bits when every digest of `H k` does. -/
 theorem length_of_mem_merkleLeafLevel {ℓ : ℕ} (hlen : ∀ x, (H k x).length = ℓ)
     {leaves : List (List Bool)} {y : List Bool} (hy : y ∈ merkleLeafLevel H k leaves) :
-    y.length = ℓ := by
-  rcases List.mem_map.mp hy with ⟨_, _, rfl⟩
-  exact hlen _
+    y.length = ℓ :=
+  (List.mem_map.mp hy).elim fun _ ⟨_, h⟩ => h ▸ hlen _
 
 /-- Parents have `ℓ` bits when every digest of `H k` does. -/
 theorem length_of_mem_merkleParents {ℓ : ℕ} (hlen : ∀ x, (H k x).length = ℓ)
     {level : List (List Bool)} {y : List Bool} (hy : y ∈ merkleParents H k level) :
-    y.length = ℓ := by
-  rcases List.mem_map.mp hy with ⟨_, _, rfl⟩
-  exact hlen _
+    y.length = ℓ :=
+  (List.mem_map.mp hy).elim fun _ ⟨_, h⟩ => h ▸ hlen _
 
 /-! ### Correctness of honest openings -/
-
-private theorem merkleInputs_append (leaf : List Bool) (i : ℕ) (path : List (List Bool))
-    (sibling : List Bool) :
-    (path ++ [sibling]).foldl (merkleInputsStep H k) ([leaf], i) =
-      merkleInputsStep H k (path.foldl (merkleInputsStep H k) ([leaf], i)) sibling :=
-  List.foldl_concat _ _ _ _
 
 /-- After folding `merkleInputsStep` along `path` from `(leaf, i)`, the position component is
 `i / 2 ^ path.length`. -/
@@ -256,9 +247,7 @@ theorem snd_foldl_merkleInputsStep (leaf : List Bool) (i : ℕ) (path : List (Li
   induction path using List.reverseRecOn with
   | nil => simp
   | append_singleton path sibling ih =>
-    rw [merkleInputs_append]
-    simp only [merkleInputsStep, ih, List.length_append, List.length_singleton,
-      Nat.div_div_eq_div_mul, ← pow_succ]
+    simp [merkleInputsStep, ih, Nat.div_div_eq_div_mul, ← pow_succ]
 
 /-- Opening leaf `i < 2 ^ d` with its honest path recomputes, after `j` steps, the ancestor of
 the leaf at level `j`. -/
@@ -269,32 +258,23 @@ private theorem hash_head_merkleInputs_take (leaves : List (List Bool)) {i : ℕ
       (merkleLevel H k leaves j).getD (i / 2 ^ j) [] := by
   induction j with
   | zero =>
-    have hlt : i < (merkleLeafLevel H k leaves).length := by simpa using hi
-    simp only [List.take_zero, List.foldl_nil, List.headD_cons, merkleLevel,
-      Function.iterate_zero, id, pow_zero, Nat.div_one]
-    rw [List.getD_eq_getElem _ _ hlt]
-    simp only [merkleLeafLevel, List.getElem_map, List.getElem_range]
+    simp [merkleLevel, merkleLeafLevel, hi]
   | succ j ih =>
     have hpath : j < (merklePath H k leaves i).length := by simpa using hj
-    rw [List.take_succ_eq_append_getElem hpath, merkleInputs_append]
-    have hsnd := snd_foldl_merkleInputsStep (H := H) (k := k) (leaves.getD i []) i
-      ((merklePath H k leaves i).take j)
-    rw [List.length_take_of_le hpath.le] at hsnd
-    simp only [merkleInputsStep, List.headD_cons, hsnd, ih (Nat.le_of_succ_le hj)]
-    have hsib : (merklePath H k leaves i)[j] =
-        (merkleLevel H k leaves j).getD (merkleSibling (i / 2 ^ j)) [] := by
-      simp [merklePath_eq]
-    rw [hsib, merkleLevel_succ]
+    rw [List.take_succ_eq_append_getElem hpath, List.foldl_concat]
+    simp only [merkleInputsStep, List.headD_cons, snd_foldl_merkleInputsStep,
+      List.length_take_of_le hpath.le, ih (Nat.le_of_succ_le hj)]
+    rw [show (merklePath H k leaves i)[j] =
+        (merkleLevel H k leaves j).getD (merkleSibling (i / 2 ^ j)) [] by simp [merklePath_eq],
+      merkleLevel_succ]
     have hq : i / 2 ^ (j + 1) < (merkleLevel H k leaves j).length / 2 := by
       rw [length_merkleLevel, Nat.div_div_eq_div_mul, ← pow_succ]
       exact Nat.div_lt_div_of_lt_of_dvd (pow_dvd_pow 2 (by omega)) hi
     rw [getD_merkleParents hq, pow_succ, ← Nat.div_div_eq_div_mul]
     rcases Nat.mod_two_eq_zero_or_one (i / 2 ^ j) with hp | hp
-    · have h1 : 2 * (i / 2 ^ j / 2) = i / 2 ^ j := by omega
-      simp only [hp, ↓reduceIte, merkleSibling, h1]
-    · have h1 : 2 * (i / 2 ^ j / 2) = i / 2 ^ j - 1 := by omega
-      have h2 : 2 * (i / 2 ^ j / 2) + 1 = i / 2 ^ j := by omega
-      rw [h2, h1]
+    · simp only [hp, ↓reduceIte, merkleSibling, show 2 * (i / 2 ^ j / 2) = i / 2 ^ j by omega]
+    · rw [show 2 * (i / 2 ^ j / 2) + 1 = i / 2 ^ j by omega,
+        show 2 * (i / 2 ^ j / 2) = i / 2 ^ j - 1 by omega]
       simp only [hp, one_ne_zero, ↓reduceIte, merkleSibling]
 
 /-- **Correctness**: opening leaf `i` with its authentication path recomputes the root. -/
@@ -317,29 +297,6 @@ private def ScanFinds (H : List Bool → List Bool → List Bool) (k : List Bool
     ∃ x₁ x₂, (inputs₁.zip inputs₂).find? (fun p => p.1 != p.2) = some (x₁, x₂) ∧
       H k x₁ = H k x₂
 
-private theorem scanFinds_cons {inputs₁ inputs₂ : List (List Bool)} {a b : List Bool}
-    (h : ScanFinds H k inputs₁ inputs₂)
-    (hab : a = b → H k (inputs₁.headD []) = H k (inputs₂.headD [])) :
-    ScanFinds H k (a :: inputs₁) (b :: inputs₂) := by
-  intro hhash
-  rw [List.headD_cons, List.headD_cons] at hhash
-  rw [List.zip_cons_cons, List.find?_cons]
-  by_cases hab' : a = b
-  · subst hab'
-    simp only [bne_self_eq_false]
-    exact h (hab rfl)
-  · simp only [bne_iff_ne.mpr hab']
-    exact ⟨a, b, rfl, hhash⟩
-
-private theorem scanFinds_step {inputs₁ inputs₂ : List (List Bool)} {i : ℕ}
-    (h : ScanFinds H k inputs₁ inputs₂) (sibling₁ sibling₂ : List Bool) :
-    ScanFinds H k (merkleInputsStep H k (inputs₁, i) sibling₁).1
-      (merkleInputsStep H k (inputs₂, i) sibling₂).1 := by
-  unfold merkleInputsStep
-  split_ifs
-  · exact scanFinds_cons h fun hab => congrArg Prod.fst ((encProd encBits encBits).injective hab)
-  · exact scanFinds_cons h fun hab => congrArg Prod.snd ((encProd encBits encBits).injective hab)
-
 private theorem scanFinds_foldl {inputs₁ inputs₂ : List (List Bool)} {i : ℕ}
     (h : ScanFinds H k inputs₁ inputs₂) (path₁ path₂ : List (List Bool))
     (hlen : path₁.length = path₂.length) :
@@ -350,10 +307,18 @@ private theorem scanFinds_foldl {inputs₁ inputs₂ : List (List Bool)} {i : �
     obtain rfl := List.length_eq_zero_iff.mp hlen.symm
     exact h
   | cons sibling₁ path₁ ih =>
-    cases path₂ with
-    | nil => simp at hlen
-    | cons sibling₂ path₂ =>
-      exact ih (scanFinds_step h sibling₁ sibling₂) path₂ (Nat.succ.inj hlen)
+    rcases path₂ with _ | ⟨sibling₂, path₂⟩
+    · simp at hlen
+    · refine ih (fun hhash => ?_) path₂ (Nat.succ.inj hlen)
+      simp only [List.headD_cons, List.zip_cons_cons, List.find?_cons] at hhash ⊢
+      split_ifs at hhash ⊢ <;> split <;>
+        [exact ⟨_, _, rfl, hhash⟩; skip; exact ⟨_, _, rfl, hhash⟩; skip]
+      · rename_i heq
+        exact h (congrArg Prod.fst
+          ((encProd encBits encBits).injective (bne_eq_false_iff_eq.mp heq)))
+      · rename_i heq
+        exact h (congrArg Prod.snd
+          ((encProd encBits encBits).injective (bne_eq_false_iff_eq.mp heq)))
 
 /-- **Binding**, the deterministic reduction behind [BonehShoup2023], Theorem 8.8: two openings
 of position `i` to different leaves, along paths of equal length and with the same recomputed
@@ -366,12 +331,10 @@ theorem isCollision_extractMerkleCollision {leaf₁ leaf₂ : List Bool} {i : �
     (hroot : merkleRootOfPath H k leaf₁ i path₁ = merkleRootOfPath H k leaf₂ i path₂) :
     isCollision H (fun _ _ => true) n k (extractMerkleCollision H k leaf₁ leaf₂ i path₁ path₂).1
       (extractMerkleCollision H k leaf₁ leaf₂ i path₁ path₂).2 = true := by
-  have hbase : ScanFinds H k [leaf₁] [leaf₂] :=
-    fun hhash => ⟨leaf₁, leaf₂, by simp [hne], hhash⟩
-  obtain ⟨x₁, x₂, hfind, hhash⟩ := scanFinds_foldl (i := i) hbase path₁ path₂ hlen hroot
+  obtain ⟨x₁, x₂, hfind, hhash⟩ := scanFinds_foldl (i := i)
+    (fun hhash => ⟨leaf₁, leaf₂, by simp [hne], by simpa using hhash⟩) path₁ path₂ hlen hroot
   have hne' : x₁ ≠ x₂ := by simpa using List.find?_some hfind
-  rw [extractMerkleCollision, merkleInputs, merkleInputs, hfind, Option.getD_some]
-  simp [isCollision, hne', hhash]
+  simp [extractMerkleCollision, merkleInputs, hfind, isCollision, hne', hhash]
 
 /-! ### The hash inputs of a tree -/
 
@@ -390,13 +353,11 @@ theorem isDigestPair_encProd (ℓ : ℕ) (l r : List Bool) :
 /-- The digest pairs are exactly the pairings of two `ℓ`-bit words. -/
 theorem isDigestPair_eq_true_iff {ℓ : ℕ} {x : List Bool} :
     isDigestPair ℓ x = true ↔
-      ∃ l r, l.length = ℓ ∧ r.length = ℓ ∧ encProd encBits encBits (l, r) = x := by
-  constructor
-  · intro h
+      ∃ l r, l.length = ℓ ∧ r.length = ℓ ∧ encProd encBits encBits (l, r) = x :=
+  ⟨fun h => by
     simp only [isDigestPair, Bool.and_eq_true, beq_iff_eq] at h
-    exact ⟨_, _, h.1.1, h.1.2, h.2⟩
-  · rintro ⟨l, r, hl, hr, rfl⟩
-    rw [isDigestPair_encProd, hl, hr, beq_self_eq_true, Bool.and_self]
+    exact ⟨_, _, h.1.1, h.1.2, h.2⟩,
+   fun ⟨l, r, hl, hr, h⟩ => h ▸ by rw [isDigestPair_encProd, hl, hr]; simp⟩
 
 /-- **Every hash input of an opening lies in the hash's domain**: when every digest of `H k` and
 every label of `path` has `ℓ` bits, each hash input met while recomputing a root is the opened
@@ -405,18 +366,16 @@ theorem eq_or_isDigestPair_of_mem_merkleInputs {ℓ : ℕ} (hlen : ∀ x, (H k x
     {leaf : List Bool} {i : ℕ} {path : List (List Bool)} (hpath : ∀ s ∈ path, s.length = ℓ)
     {x : List Bool} (hx : x ∈ merkleInputs H k leaf i path) :
     x = leaf ∨ isDigestPair ℓ x = true := by
-  suffices h : ∀ (path : List (List Bool)) (state : List (List Bool) × ℕ),
+  suffices ∀ (path : List (List Bool)) (state : List (List Bool) × ℕ),
       (∀ s ∈ path, s.length = ℓ) → (∀ y ∈ state.1, y = leaf ∨ isDigestPair ℓ y = true) →
         ∀ y ∈ (path.foldl (merkleInputsStep H k) state).1, y = leaf ∨ isDigestPair ℓ y = true from
-    h path ([leaf], i) hpath (by simp) x hx
+    this path ([leaf], i) hpath (by simp) x hx
   intro path
   induction path with
   | nil => exact fun _ _ hstate => hstate
   | cons s path ih =>
-    intro state hs hstate
-    refine ih _ (fun t ht => hs t (List.mem_cons_of_mem _ ht)) fun y hy => ?_
-    simp only [merkleInputsStep, List.mem_cons] at hy
-    rcases hy with rfl | hy
+    refine fun state hs hstate => ih _ (fun t ht => hs t (List.mem_cons_of_mem _ ht)) fun y hy => ?_
+    rcases List.mem_cons.mp hy with rfl | hy
     · right
       split <;> rw [isDigestPair_encProd] <;> simp [hlen, hs s List.mem_cons_self]
     · exact hstate y hy
@@ -434,9 +393,7 @@ theorem mem_merkleInputs_of_extractMerkleCollision {leaf₁ leaf₂ : List Bool}
   cases hfind : ((merkleInputs H k leaf₁ i path₁).zip (merkleInputs H k leaf₂ i path₂)).find?
       (fun p => p.1 != p.2) with
   | none => simp [hfind] at hne
-  | some p =>
-    rw [Option.getD_some]
-    exact List.of_mem_zip (List.mem_of_find?_eq_some hfind)
+  | some p => exact List.of_mem_zip (List.mem_of_find?_eq_some hfind)
 
 /-! ### Polynomial time -/
 
@@ -471,10 +428,9 @@ section PolyTime
 
 variable {γ : Type} {encIn : γ ↪ List Bool}
 
-private theorem pow_clog_two_le (L : ℕ) : 2 ^ Nat.clog 2 L ≤ 2 * L + 1 := by
-  rcases eq_or_ne L 0 with rfl | hL
-  · simp
-  · exact (Nat.pow_clog_le_mul (by norm_num) hL).trans (Nat.le_succ _)
+private theorem pow_clog_two_le : ∀ L : ℕ, 2 ^ Nat.clog 2 L ≤ 2 * L + 1
+  | 0 => by simp
+  | L + 1 => (Nat.pow_clog_le_mul (by norm_num) (Nat.succ_ne_zero L)).trans (Nat.le_succ _)
 
 private def LevelInv (key : List Bool) (L : ℕ) (level : List (List Bool)) : Prop :=
   (∀ y ∈ level, y.length = key.length) ∧ level.length ≤ 2 ^ Nat.clog 2 L
@@ -517,25 +473,6 @@ private theorem computableInPolyTime_merkleParents
       (encList encBits) := by
   realize_ppt [merkleParents]
 
-private theorem computableInPolyTime_iterate_merkleParents
-    (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
-      (encProd encBits encBits) encBits)
-    (hlen : ∀ k x, (H k x).length = k.length) :
-    ComputableInPolyTime (fun p : List Bool × List (List Bool) =>
-      (merkleParents H p.1)^[Nat.clog 2 p.2.length] (merkleLeafLevel H p.1 p.2))
-      (encProd encBits (encList encBits)) (encList encBits) := by
-  refine (ComputableInPolyTime.iterateWith_spec
-    (par := fun p : List Bool × List (List Bool) => p.1)
-    (count := fun p => Nat.clog 2 p.2.length)
-    (step := fun k level => merkleParents H k level)
-    (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
-    (fun p _ level => LevelInv p.1 p.2.length level)
-    (fun p => levelInv_merkleLeafLevel hlen p.1 p.2)
-    (fun _ _ _ _ hinv => hinv.merkleParents hlen)
-    (size := fun p => (2 * p.2.length + 1) * (2 * p.1.length + 1))
-    (by growth_poly)
-    (fun _ _ _ _ hinv => length_encList_level_le (fun y hy => (hinv.1 y hy).le) hinv.2)).1
-
 /-- Computing the root of a Merkle tree is polynomial-time for a polynomial-time keyed hash whose
 digests have the length of the key. -/
 @[program_certificate]
@@ -545,8 +482,17 @@ theorem computableInPolyTime_merkleRoot
     (hlen : ∀ k x, (H k x).length = k.length) :
     ComputableInPolyTime (fun p : List Bool × List (List Bool) => merkleRoot H p.1 p.2)
       (encProd encBits (encList encBits)) encBits :=
-  ComputableInPolyTime.listHeadDWithInput
-    (computableInPolyTime_iterate_merkleParents hH hlen) (.const [])
+  ComputableInPolyTime.listHeadDWithInput (ComputableInPolyTime.iterateWith_spec
+    (encIn := encProd encBits (encList encBits)) (encPar := encBits) (encState := encList encBits)
+    (par := fun p : List Bool × List (List Bool) => p.1) (count := fun p => Nat.clog 2 p.2.length)
+    (init := fun p => merkleLeafLevel H p.1 p.2) (step := fun k level => merkleParents H k level)
+    (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
+    (fun p _ level => LevelInv p.1 p.2.length level)
+    (fun p => levelInv_merkleLeafLevel hlen p.1 p.2)
+    (fun _ _ _ _ hinv => hinv.merkleParents hlen)
+    (size := fun p => (2 * p.2.length + 1) * (2 * p.1.length + 1)) (by growth_poly)
+    (fun _ _ _ _ hinv =>
+      length_encList_level_le (fun y hy => (hinv.1 y hy).le) hinv.2)).1 (.const [])
 
 private def merklePathStepStruct (H : List Bool → List Bool → List Bool) (k : List Bool)
     (state : MerklePathState) : MerklePathState :=
@@ -568,39 +514,29 @@ private theorem computableInPolyTime_merklePath_struct
     (hlen : ∀ k x, (H k x).length = k.length) :
     ComputableInPolyTime
       (fun p : MerklePathIn => merklePath H p.key p.leaves p.idx)
-      encMerklePathIn (encList encBits) := by
-  have hiter := (ComputableInPolyTime.iterateWith_spec
+      encMerklePathIn (encList encBits) :=
+  (encMerklePathState_path_polyTime (ComputableInPolyTime.iterateWith_spec
     (encIn := encMerklePathIn) (encPar := encBits) (encState := encMerklePathState)
-    (par := fun p : MerklePathIn => p.key)
-    (count := fun p => Nat.clog 2 p.leaves.length)
+    (par := fun p : MerklePathIn => p.key) (count := fun p => Nat.clog 2 p.leaves.length)
     (init := fun p => (⟨merkleLeafLevel H p.key p.leaves, p.idx, []⟩ : MerklePathState))
-    (step := fun k state => merklePathStepStruct H k state)
-    (by realize_ppt) (by realize_ppt) (by realize_ppt)
+    (step := merklePathStepStruct H) (by realize_ppt) (by realize_ppt) (by realize_ppt)
     (by realize_ppt [merklePathStepStruct, merkleSibling])
     (fun p j state => LevelInv p.key p.leaves.length state.level ∧ state.pos ≤ p.idx ∧
       (∀ y ∈ state.path, y.length ≤ p.key.length) ∧ state.path.length ≤ j)
     (fun p => ⟨levelInv_merkleLeafLevel hlen p.key p.leaves, le_rfl, by simp, by simp⟩)
-    (fun p j state _ hinv => ⟨hinv.1.merkleParents hlen,
-      (Nat.div_le_self _ _).trans hinv.2.1,
-      by
-        intro y hy
-        simp only [merklePathStepStruct, List.mem_append, List.mem_singleton] at hy
-        rcases hy with hy | rfl
-        · exact hinv.2.2.1 y hy
-        · rcases List.getD_mem_or state.level (merkleSibling state.pos) [] with hmem | hnil
-          · exact (hinv.1.1 _ hmem).le
-          · simp only [hnil, List.length_nil, zero_le],
+    (fun p j state _ hinv => ⟨hinv.1.merkleParents hlen, (Nat.div_le_self _ _).trans hinv.2.1,
+      fun y hy => (List.mem_append.mp hy).elim (hinv.2.2.1 y) fun hy =>
+        List.mem_singleton.mp hy ▸ (List.getD_mem_or state.level (merkleSibling state.pos) []).elim
+          (fun h => (hinv.1.1 _ h).le) (fun h => by simp only [h, List.length_nil, Nat.zero_le]),
       by simpa [merklePathStepStruct] using hinv.2.2.2⟩)
     (size := fun p => 3 * ((2 * p.leaves.length + 1) * (2 * p.key.length + 1)) + 2 * p.idx + 2)
-    (by growth_poly) ?_).1
-  · exact (encMerklePathState_path_polyTime hiter).of_enc_eq fun p => by
-      simp only [merklePath, merklePathStepStruct_iterate]
-  · intro p j state hj hinv
-    have hlevel := length_encList_level_le (fun y hy => (hinv.1.1 y hy).le) hinv.1.2
-    have hpath := length_encList_level_le hinv.2.2.1
-      (hinv.2.2.2.trans (hj.trans (Nat.lt_pow_self (by norm_num)).le))
-    have := hinv.2.1
-    enc_len [encMerklePathState_apply]
+    (by growth_poly) fun p j state hj hinv => by
+      have := length_encList_level_le (fun y hy => (hinv.1.1 y hy).le) hinv.1.2
+      have := length_encList_level_le hinv.2.2.1
+        (hinv.2.2.2.trans (hj.trans (Nat.lt_pow_self (by norm_num)).le))
+      have := hinv.2.1
+      enc_len [encMerklePathState_apply]).1).of_enc_eq fun p => by
+    simp only [merklePath, merklePathStepStruct_iterate]
 
 /-- Computing an authentication path is polynomial-time for a polynomial-time keyed hash whose
 digests have the length of the key. -/
@@ -630,27 +566,19 @@ theorem computableInPolyTime_merkleInputs
     (hpath : ComputableInPolyTime path encIn (encList encBits)) :
     ComputableInPolyTime (fun a => merkleInputs H (k a) (leaf a) (i a) (path a)) encIn
       (encList encBits) := by
-  have hfold := ComputableInPolyTime.foldlWith_of_bounded_growth
+  refine (ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.foldlWith_of_bounded_growth
     (encA := encBits) (encL := encList encBits) (encP := encBits)
-    (encB := encProd (encList encBits) encUnary)
-    (init := fun a => ([leaf a], i a))
-    (step := fun k state sibling => merkleInputsStep H k state sibling)
-    hk hpath (by realize_ppt) (by realize_ppt [merkleInputsStep])
+    (encB := encProd (encList encBits) encUnary) (init := fun a => ([leaf a], i a))
+    (step := merkleInputsStep H) hk hpath (by realize_ppt) (by realize_ppt [merkleInputsStep])
     (growth := fun a => 8 * (k a).length + 8 * (encList encBits (path a)).length + 6)
-    (by growth_poly)
-    (by
-      intro a state sibling hmem
-      have hsib : sibling.length ≤ (encList encBits (path a)).length := by
-        have := List.le_sum_of_mem (List.mem_map_of_mem (f := fun x : List Bool => x.length) hmem)
-        exact this.trans ((sum_length_le_length_encList encBits (path a)).trans_eq' (by simp))
-      have hnode := hlen (k a) (state.1.headD [])
-      unfold merkleInputsStep
-      split_ifs <;>
-      · simp only [encProd_apply, encBits_apply, encUnary_apply, encList_cons, List.length_append,
-          length_delimit, List.length_replicate, hnode]
-        have := Nat.div_le_self state.2 2
-        omega)
-  exact (ComputableInPolyTime.fst _ _).comp hfold
+    (by growth_poly) fun a state sibling hmem => ?_)
+  have hsib : sibling.length ≤ (encList encBits (path a)).length :=
+    (List.le_sum_of_mem (List.mem_map_of_mem hmem)).trans
+      ((sum_length_le_length_encList encBits (path a)).trans_eq' (by simp))
+  have := hlen (k a) (state.1.headD [])
+  have := Nat.div_le_self state.2 2
+  unfold merkleInputsStep
+  split_ifs <;> enc_len
 
 /-- Recomputing a root from an opening is polynomial-time for a polynomial-time keyed hash whose
 digests have the length of the key. -/

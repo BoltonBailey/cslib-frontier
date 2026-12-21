@@ -17,19 +17,14 @@ public import CslibFrontier.Languages.Probabilistic.Repeat
 public import CslibFrontier.Languages.Probabilistic.UniformNat
 import CslibFrontier.Computability.Probabilistic.PPT.Extension
 import CslibFrontier.Crypto.Game.Statistical
-import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Foundations.Data.Nat.Bits
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Languages.Probabilistic.Concentration
 import CslibFrontier.Languages.Probabilistic.QueryCount.BitString
 import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Probability.PMF
-import CslibFrontier.Probability.Uniform
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.UniformRelabel
 import CslibFrontier.Tactic.RealizePPT
-import Mathlib.FieldTheory.Finite.Basic
 import CslibFrontier.Probability.PMF.EventBind
 
 /-!
@@ -354,9 +349,9 @@ theorem succProbability_discreteLogGame_le_cdhGame (setup : ℕ → PMF F.Desc)
     Game.succProbability (F.discreteLogGame setup adversary n) ≤
       Game.succProbability (F.cdhGame setup (F.dlToCDHAdversary adversary) n) := by
   rw [discreteLogGame_eq]
-  refine Game.succProbability_mono (PMF.bind_apply_mono_on_support _ _ fun d _ => ?_)
-  exact (ENNReal.toNNReal_le_toNNReal (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)).mp
-    (dlAdvantage_le_cdhAdvantage_dlToCDH _ _ _)
+  exact Game.succProbability_mono (PMF.bind_apply_mono_on_support _ _ fun _ _ =>
+    (ENNReal.toNNReal_le_toNNReal (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)).mp
+      (dlAdvantage_le_cdhAdvantage_dlToCDH _ _ _))
 
 /-- The discrete-logarithm-to-CDH reduction is uniform strict PPT when the discrete-logarithm
 adversary is. -/
@@ -367,18 +362,15 @@ theorem isPPT_dlToCDHAdversary
     (F.dlToCDHAdversary adversary).IsPPT := by
   refine ((hA.preprocess (prepare := fun x : F.CDHInput =>
       (x.secParam, x.groupParameters, F.encode x.groupParameters x.leftPublic))
-      (by fun_prop)).map_with
-    (f := fun x guess => F.smul (x.groupParameters, ofBits guess,
-      F.encode x.groupParameters x.rightPublic))
-    (by fun_prop)).congr fun x => ?_
-  simp [dlToCDHAdversary, dlToCDH, discreteLogAdversary, F.smul_encode]
+      (by fun_prop)).map_with (f := fun x guess => F.smul (x.groupParameters, ofBits guess,
+      F.encode x.groupParameters x.rightPublic)) (by fun_prop)).congr fun x => by
+    simp [dlToCDHAdversary, dlToCDH, discreteLogAdversary, F.smul_encode]
 
 /-- **CDH implies the discrete-logarithm assumption**. -/
 theorem CDH.discreteLog {F : PrimeOrderGroupFamily} {setup : ℕ → PMF F.Desc} (h : F.CDH setup) :
-    F.DiscreteLog setup := by
-  intro adversary hA
-  have hcdh := h _ (F.isPPT_dlToCDHAdversary hA)
-  negligible using F.succProbability_discreteLogGame_le_cdhGame setup adversary
+    F.DiscreteLog setup :=
+  fun adversary hA => negligible_of_le (h _ (F.isPPT_dlToCDHAdversary hA))
+    (F.succProbability_discreteLogGame_le_cdhGame setup adversary)
 
 /-! ### Decisional Diffie–Hellman (DDH) -/
 
@@ -458,16 +450,13 @@ theorem ddh_iff_encoded (setup : ℕ → PMF F.Desc) :
         (F.ddhRealGame setup (fun n d u v w => W n (d, F.encode d u, F.encode d v, F.encode d w)) n)
         (F.ddhRandomGame setup
           (fun n d u v w => W n (d, F.encode d u, F.encode d v, F.encode d w)) n) := by
-  constructor
-  · intro h W hW
-    exact h _ (hW.preprocess (prepare := fun x : F.DDHInput => (x.secParam, x.groupParameters,
-      F.encode _ x.leftPublic, F.encode _ x.rightPublic, F.encode _ x.candidateShared))
-      (by fun_prop))
-  · intro h D hD
-    obtain ⟨W, hW, hWD⟩ := hD.exists_bool_factor F.encDDHInput_apply
-    obtain rfl : D = fun n d u v w => W (n, d, F.encode d u, F.encode d v, F.encode d w) :=
-      funext₂ fun n d => funext₃ fun u v w => hWD ⟨⟨n, d, u, v⟩, w⟩
-    exact h (fun n t => W (n, t)) hW
+  refine ⟨fun h _ hW => h _ (hW.preprocess (prepare := fun x : F.DDHInput => (x.secParam,
+      x.groupParameters, F.encode _ x.leftPublic, F.encode _ x.rightPublic,
+      F.encode _ x.candidateShared)) (by fun_prop)), fun h D hD => ?_⟩
+  obtain ⟨W, hW, hWD⟩ := hD.exists_bool_factor F.encDDHInput_apply
+  obtain rfl : D = fun n d u v w => W (n, d, F.encode d u, F.encode d v, F.encode d w) :=
+    funext₂ fun n d => funext₃ fun u v w => hWD ⟨⟨n, d, u, v⟩, w⟩
+  exact h (fun n t => W (n, t)) hW
 
 /-- Turn a CDH adversary into a DDH distinguisher by running `Cslib.Crypto.cdhToDDH` in each
 group. -/
@@ -491,10 +480,9 @@ theorem succProbability_ddhRandomGame_cdhToDDHDistinguisher_le (setup : ℕ → 
     let _ := F.module d
     let _ : DecidableEq (F.Carrier d) := fun x y =>
       decidable_of_iff (F.encode d x = F.encode d y) (F.encode_injective d).eq_iff
-    let _ : NeZero (F.order d) := ⟨Nat.ne_of_gt (hm0.trans_le (hm d hd))⟩
-    rw [← NNReal.coe_le_coe]
-    push_cast
-    exact (probability_ddhRandomExperiment_cdhToDDH_le _ _ (F.smul_generator_injective d) _).trans
+    have : NeZero (F.order d) := ⟨(F.prime_order d).ne_zero⟩
+    exact_mod_cast (probability_ddhRandomExperiment_cdhToDDH_le _ _
+      (F.smul_generator_injective d) _).trans
       (one_div_le_one_div_of_le (by exact_mod_cast hm0) (by exact_mod_cast hm d hd))
 
 /-- **Quantitative reduction from CDH to DDH**: when every supported group at parameter `n` has
@@ -512,11 +500,10 @@ theorem succProbability_cdhGame_le_advantage_ddh_add (setup : ℕ → PMF F.Desc
 /-- The CDH-to-DDH reduction is uniform strict PPT when the CDH adversary is. -/
 theorem isPPT_cdhToDDHDistinguisher {adversary : F.CDHAdversary} (hA : adversary.IsPPT) :
     (F.cdhToDDHDistinguisher adversary).IsPPT := by
-  refine ((IsPPTOn.preprocess hA (prepare :=
-      CyclicGroupFamily.DDHInputFor.toCDHInput) (by fun_prop)).map_with
-    (f := fun x z => decide (z = F.encode x.groupParameters x.candidateShared))
-    (by fun_prop)).congr fun x => ?_
-  simp [cdhToDDHDistinguisher, cdhToDDH, (F.encode_injective _).eq_iff]
+  refine ((IsPPTOn.preprocess hA (prepare := CyclicGroupFamily.DDHInputFor.toCDHInput)
+      (by fun_prop)).map_with (f := fun x z =>
+        decide (z = F.encode x.groupParameters x.candidateShared)) (by fun_prop)).congr fun x => by
+    simp [cdhToDDHDistinguisher, cdhToDDH, (F.encode_injective _).eq_iff]
 
 /-- **DDH implies CDH** when every supported group at parameter `n` has order at least `m n > 0`
 and `1 / m n` is negligible. The conclusion is the textbook CDH assumption against adversaries that
@@ -527,7 +514,7 @@ theorem DDH.cdh {F : PrimeOrderGroupFamily} {setup : ℕ → PMF F.Desc} (hDDH :
     {m : ℕ → ℕ} (hm0 : ∀ n, 0 < m n) (hm : ∀ n, ∀ d ∈ (setup n).support, m n ≤ F.order d)
     (hinv : Negligible fun n => (1 / m n : ℝ≥0)) : F.CDH setup := by
   intro adversary hA
-  have hddh := hDDH _ (F.isPPT_cdhToDDHDistinguisher hA)
+  have := hDDH _ (F.isPPT_cdhToDDHDistinguisher hA)
   negligible using fun n =>
     F.succProbability_cdhGame_le_advantage_ddh_add setup adversary n (m n) (hm0 n) (hm n)
 
@@ -605,12 +592,10 @@ theorem ddhRerandomizeLaw_random (d : F.Desc) {α β γ : ZMod (F.order d)} (hγ
   relabel_uniform (fun p => (p.1 * α + p.2.1, β + p.2.2,
     (p.1 * α + p.2.1) * (β + p.2.2) + p.1 * (γ - α * β)))
   rintro ⟨r₁, s₁, t₁⟩ ⟨r₂, s₂, t₂⟩ h
-  rcases Prod.mk.inj h with ⟨h1, h23⟩
-  rcases Prod.mk.inj h23 with ⟨h2, h3⟩
-  obtain rfl := add_left_cancel h2
-  rw [h1] at h3
-  obtain rfl := mul_right_cancel₀ (sub_ne_zero.mpr hγ) (add_left_cancel h3)
-  exact Prod.ext rfl (Prod.ext (add_left_cancel h1) rfl)
+  simp only [Prod.mk.injEq] at h
+  obtain rfl := add_left_cancel h.2.1
+  obtain rfl := mul_right_cancel₀ (sub_ne_zero.mpr hγ) (add_left_cancel (h.1 ▸ h.2.2))
+  exact Prod.ext rfl (Prod.ext (add_left_cancel h.1) rfl)
 
 /-! ### Approximately uniform exponents -/
 
@@ -633,12 +618,21 @@ noncomputable def sampleExp (n : ℕ) (d : F.Desc) : ProbComp ℕ :=
 /-- `F.sampleExp n d` flips at most `n + |encNat (F.order d)|` fair coins. -/
 theorem sampleExp_isQueryBounded (n : ℕ) (d : F.Desc) :
     (F.sampleExp n d).IsQueryBounded (n + (encNat (F.order d)).length) := by
-  unfold sampleExp ProbComp.sampleModNat ProbComp.sampleBinaryNat
-  refine (OracleComp.isCostBounded_map_iff _ _ _).mpr
-    ((OracleComp.isCostBounded_map_iff _ _ _).mpr ?_)
-  have h := Cslib.BitString.isCostBounded_sampleList (fun _ => 1)
-    (n + (encNat (F.order d)).length)
-  rwa [Nat.mul_one] at h
+  simpa only [sampleExp, ProbComp.sampleModNat, ProbComp.sampleBinaryNat,
+    OracleComp.isCostBounded_map_iff, Nat.mul_one] using
+    Cslib.BitString.isCostBounded_sampleList (fun _ => 1) (n + (encNat (F.order d)).length)
+
+private theorem dist_map_sampleModNat_le (n : ℕ) (d : F.Desc) {k : ℕ}
+    (hk : (F.order d).size + n = k) :
+    dist ((ProbComp.eval (ProbComp.sampleModNat k (F.order d))).map
+      (Nat.cast : ℕ → ZMod (F.order d))) (PMF.uniformOfFintype (ZMod (F.order d))) ≤ 1 / 2 ^ n := by
+  subst hk
+  have : NeZero (F.order d) := ⟨(F.prime_order d).ne_zero⟩
+  refine (ProbComp.dist_map_natCast_eval_sampleModNat_le _ _).trans ?_
+  rw [pow_add, ← div_div]
+  exact div_le_div_of_nonneg_right
+    ((div_le_one (by positivity)).mpr (by exact_mod_cast (Nat.lt_size_self (F.order d)).le))
+    (by positivity)
 
 /-- Replacing one `sampleExp n d` draw by an exact uniform draw on `ZMod (F.order d)`
 changes `Game.advantage` by at most `1 / 2 ^ n`. -/
@@ -648,16 +642,11 @@ theorem advantage_bind_sampleExp_le (n : ℕ) (d : F.Desc)
       ((ProbComp.eval (F.sampleExp n d)).bind fun s => k (s : ZMod (F.order d)))
       ((PMF.uniformOfFintype (ZMod (F.order d))).bind k) ≤
       1 / 2 ^ n := by
-  have hord_le : (F.order d : ℝ) ≤ 2 ^ (encNat (F.order d)).length := by
-    exact_mod_cast (by simpa only [encNat_apply, ← Nat.size_eq_bits_len] using
-      (Nat.lt_size_self (F.order d)).le)
   rw [← NNReal.coe_le_coe, Game.advantage_eq_nnDist, coe_nnDist]
-  refine le_of_eq_of_le
-    (congrArg (dist · _) (PMF.bind_map _ (Nat.cast : ℕ → ZMod (F.order d)) k).symm)
-    ((PMF.dist_bind_le _ _ k).trans ((ProbComp.dist_map_natCast_eval_sampleModNat_le _ _).trans ?_))
-  rw [Nat.add_comm n, pow_add, ← div_div]
-  simpa only [NNReal.coe_div, NNReal.coe_one, NNReal.coe_pow, NNReal.coe_ofNat] using
-    div_le_div_of_nonneg_right ((div_le_one (by positivity)).mpr hord_le) (by positivity)
+  refine (congrArg (dist · _) (PMF.bind_map _ (Nat.cast : ℕ → ZMod (F.order d)) k).symm).trans_le ?_
+  simpa only [sampleExp, NNReal.coe_div, NNReal.coe_one, NNReal.coe_pow, NNReal.coe_ofNat] using
+    (PMF.dist_bind_le _ _ k).trans (F.dist_map_sampleModNat_le n d (by
+      rw [encNat_apply, ← Nat.size_eq_bits_len, Nat.add_comm]))
 
 /-- Distribution of a single modular exponent sampled via `ProbComp.sampleModNat` at parameter `n`
 and group parameters `d`, projected to `ZMod (F.order d)` (original). -/
@@ -669,17 +658,8 @@ is within statistical distance `1 / 2 ^ n` of `PMF.uniformOfFintype (ZMod (F.ord
 (original). -/
 theorem dist_sampleModZModLaw_le (n : ℕ) (d : F.Desc) :
     dist (PMF.uniformOfFintype (ZMod (F.order d))) (F.sampleModZModLaw n d) ≤ 1 / 2 ^ n := by
-  have : NeZero (F.order d) := ⟨(F.prime_order d).ne_zero⟩
-  have hpos : (0 : ℝ) < 2 ^ (F.order d).size := by positivity
   rw [dist_comm]
-  refine (ProbComp.dist_map_natCast_eval_sampleModNat_le _ _).trans ?_
-  calc
-    (F.order d : ℝ) / 2 ^ ((F.order d).size + n)
-      ≤ 2 ^ (F.order d).size / (2 ^ (F.order d).size * 2 ^ n) := by
-        rw [pow_add]
-        gcongr
-        exact_mod_cast (Nat.lt_size_self (F.order d)).le
-    _ = 1 / 2 ^ n := by rw [div_mul_eq_div_div, div_self hpos.ne']
+  exact F.dist_map_sampleModNat_le n d rfl
 
 /-! ### Efficient DDH random self-reduction -/
 
@@ -717,20 +697,19 @@ theorem advantage_ddhRerandomizeLaw_ddhSelfReduceDistinguisher_le
       ((F.ddhRerandomizeLaw d u v w).bind fun (u', v', w') =>
         ProbComp.eval (distinguisher n d u' v' w'))
       (ProbComp.eval (F.ddhSelfReduceDistinguisher distinguisher n d u v w)) ≤ 3 / 2 ^ n := by
-  let k : ZMod (F.order d) → ZMod (F.order d) → ZMod (F.order d) → Game := fun r s₁ s₂ =>
+  let S := ProbComp.eval (F.sampleExp n d)
+  let U := PMF.uniformOfFintype (ZMod (F.order d))
+  let k (r s₁ s₂ : ZMod (F.order d)) : Game :=
     let (u', v', w') := F.ddhRerandomize d u v w r s₁ s₂
     ProbComp.eval (distinguisher n d u' v' w')
   simp only [ddhRerandomizeLaw, ddhSelfReduceDistinguisher, pmf_norm]
-  have h₁ := F.advantage_bind_sampleExp_le n d fun r =>
-    (ProbComp.eval (F.sampleExp n d)).bind fun s₁ =>
-      (ProbComp.eval (F.sampleExp n d)).bind fun s₂ =>
-        k r (s₁ : ZMod (F.order d)) (s₂ : ZMod (F.order d))
-  have h₂ := Game.advantage_bind_le_nnreal (PMF.uniformOfFintype (ZMod (F.order d))) _ _ fun r =>
-    F.advantage_bind_sampleExp_le n d fun s₁ =>
-      (ProbComp.eval (F.sampleExp n d)).bind fun s₂ => k r s₁ (s₂ : ZMod (F.order d))
-  game_trans using [by
-    peel_binds
-    exact F.advantage_bind_sampleExp_le n d (k _ _), h₂, h₁]
+  rw [Game.advantage_comm]
+  game_trans using
+    [F.advantage_bind_sampleExp_le n d (fun r => S.bind fun s₁ => S.bind fun s₂ => k r s₁ s₂),
+      Game.advantage_bind_le_nnreal U _ _ fun r =>
+        F.advantage_bind_sampleExp_le n d (fun s₁ => S.bind fun s₂ => k r s₁ s₂),
+      Game.advantage_bind_le_nnreal U _ _ fun r =>
+        Game.advantage_bind_le_nnreal U _ _ fun s₁ => F.advantage_bind_sampleExp_le n d (k r s₁)]
 
 /-- Running a distinguisher on the uniform real DDH tuple is the real DDH experiment. -/
 theorem ddhRealTupleLaw_bind_eq (distinguisher : F.DDHDistinguisher) (n : ℕ) (d : F.Desc) :
@@ -752,9 +731,9 @@ theorem advantage_ddhRealExperiment_ddhSelfReduceDistinguisher_le
       (ProbComp.eval (ddhRealExperiment (F.order d) (F.generator d) (distinguisher n d)))
       (ProbComp.eval (F.ddhSelfReduceDistinguisher distinguisher n d (α • F.generator d)
         (β • F.generator d) ((α * β) • F.generator d))) ≤ 3 / 2 ^ n := by
-  have h := F.advantage_ddhRerandomizeLaw_ddhSelfReduceDistinguisher_le distinguisher n d
-    (α • F.generator d) (β • F.generator d) ((α * β) • F.generator d)
-  rwa [ddhRerandomizeLaw_real, ddhRealTupleLaw_bind_eq] at h
+  simpa only [ddhRerandomizeLaw_real, ddhRealTupleLaw_bind_eq] using
+    F.advantage_ddhRerandomizeLaw_ddhSelfReduceDistinguisher_le distinguisher n d
+      (α • F.generator d) (β • F.generator d) ((α * β) • F.generator d)
 
 /-- On any fixed non-DDH triple, `ddhSelfReduceDistinguisher` accepts within `3 / 2 ^ n` of the
 random DDH experiment. -/
@@ -765,9 +744,9 @@ theorem advantage_ddhRandomExperiment_ddhSelfReduceDistinguisher_le
       (ProbComp.eval (ddhRandomExperiment (F.order d) (F.generator d) (distinguisher n d)))
       (ProbComp.eval (F.ddhSelfReduceDistinguisher distinguisher n d (α • F.generator d)
         (β • F.generator d) (γ • F.generator d))) ≤ 3 / 2 ^ n := by
-  have h := F.advantage_ddhRerandomizeLaw_ddhSelfReduceDistinguisher_le distinguisher n d
-    (α • F.generator d) (β • F.generator d) (γ • F.generator d)
-  rwa [ddhRerandomizeLaw_random _ _ hγ, ddhRandomTupleLaw_bind_eq] at h
+  simpa only [ddhRerandomizeLaw_random _ _ hγ, ddhRandomTupleLaw_bind_eq] using
+    F.advantage_ddhRerandomizeLaw_ddhSelfReduceDistinguisher_le distinguisher n d
+      (α • F.generator d) (β • F.generator d) (γ • F.generator d)
 
 /-! ### Worst-case DDH -/
 
@@ -918,39 +897,32 @@ theorem isPPT_ddhAmplifiedDecider {distinguisher : F.DDHDistinguisher} (hD : dis
     {invEps : ℕ → ℕ} (hinvEps : ComputableInPolyTime invEps encUnary encUnary) :
     (F.ddhAmplifiedDecider distinguisher invEps).IsPPT := by
   have hself := F.isPPT_ddhSelfReduceDistinguisher hD
-  have _ : IsPPTOn (encProd encUnary F.encDesc) encBool
+  have h0 : IsPPTOn (encProd encUnary F.encDesc) encBool
       (fun p => F.ddhSelfReduceDistinguisher distinguisher p.1 p.2 0 0 0) :=
-    hself.comp (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
-  have _ : IsPPTOn (encProd encUnary F.encDesc) encBool
+    hself.comp (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
+  have h1 : IsPPTOn (encProd encUnary F.encDesc) encBool
       (fun p => F.ddhSelfReduceDistinguisher distinguisher p.1 p.2 0 0 (F.generator p.2)) :=
-    hself.comp (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
+    hself.comp (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
   dsimp only [DDHDistinguisher.IsPPT,
     CyclicGroupFamily.DDHDistinguisherFor.IsPPTWith] at hself ⊢
   realize_ppt [ddhAmplifiedDecider]
 
 private theorem cast_sub_add_sub_eq_abs (a b : ℕ) :
     (((a - b) + (b - a) : ℕ) : ℝ) = |(a : ℝ) - (b : ℝ)| := by
-  rcases le_total a b with h | h
-  · rw [Nat.sub_eq_zero_of_le h, zero_add, Nat.cast_sub h,
-      abs_of_nonpos (sub_nonpos.mpr (Nat.cast_le.mpr h)), neg_sub]
-  · rw [Nat.sub_eq_zero_of_le h, add_zero, Nat.cast_sub h,
-      abs_of_nonneg (sub_nonneg.mpr (Nat.cast_le.mpr h))]
-
-private theorem abs_succProbability_sub_le_of_advantage_le {g₁ g₂ : Game} {ε : ℝ}
-    (h : (Game.advantage g₁ g₂ : ℝ) ≤ ε) :
-    |(g₁ true).toReal - (g₂ true).toReal| ≤ ε := by
-  simpa only [Game.coe_advantage, Game.succProbability, ENNReal.coe_toNNReal_eq_toReal] using h
+  rcases le_total a b with h | h <;>
+    simp only [Nat.sub_eq_zero_of_le h, zero_add, add_zero, Nat.cast_sub h]
+  · rw [abs_of_nonpos (sub_nonpos.mpr (Nat.cast_le.mpr h)), neg_sub]
+  · rw [abs_of_nonneg (sub_nonneg.mpr (Nat.cast_le.mpr h))]
 
 private theorem abs_sub_lt_abs_sub_of_close
     {x x₁ x₂ q q₁ q₂ p₁ p₂ ε : ℝ}
     (hgap : ε ≤ |p₁ - p₂|)
     (hq : |q - p₁| ≤ ε / 12) (hq₁ : |q₁ - p₁| ≤ ε / 12) (hq₂ : |q₂ - p₂| ≤ ε / 12)
     (hx : |x - q| < ε / 7) (hx₁ : |x₁ - q₁| < ε / 7) (hx₂ : |x₂ - q₂| < ε / 7) :
-    |x - x₁| < |x - x₂| := by
-  have hxp₁ := abs_sub_le x q p₁
-  have hp₁x₁ := abs_sub_comm x₁ p₁ ▸ abs_sub_le x₁ q₁ p₁
-  have hp₁p₂ := abs_sub_comm p₁ x ▸ abs_sub_le p₁ x p₂
-  linarith [abs_nonneg (x - p₁), abs_sub_le x p₁ x₁, abs_sub_le x x₂ p₂, abs_sub_le x₂ q₂ p₂]
+    |x - x₁| < |x - x₂| :=
+  by linarith [abs_nonneg (x - p₁), abs_sub_le x q p₁,
+    abs_sub_comm x₁ p₁ ▸ abs_sub_le x₁ q₁ p₁, abs_sub_comm p₁ x ▸ abs_sub_le p₁ x p₂,
+    abs_sub_le x p₁ x₁, abs_sub_le x x₂ p₂, abs_sub_le x₂ q₂ p₂]
 
 private theorem toOuterMeasure_bind₃_failure_le_pow
     (μ₁ μ₂ μ₃ : PMF ℕ) (S₁ S₂ S₃ : Set ℕ) (f : ℕ → ℕ → ℕ → Bool) (b₀ : Bool) (n : ℕ)
@@ -960,25 +932,17 @@ private theorem toOuterMeasure_bind₃_failure_le_pow
     (hdet : ∀ {c₁ c₂ c₃}, c₁ ∈ S₁ → c₂ ∈ S₂ → c₃ ∈ S₃ → f c₁ c₂ c₃ = b₀) :
     ((μ₁.bind fun c₁ => μ₂.bind fun c₂ => μ₃.bind fun c₃ =>
       PMF.pure (f c₁ c₂ c₃)).toOuterMeasure {b | b ≠ b₀}).toReal ≤ (1 / 2 : ℝ) ^ n := by
-  have hpow : (0 : ℝ) ≤ (1 / 2 : ℝ) ^ (n + 2) := pow_nonneg (by norm_num) _
-  refine ((PMF.toOuterMeasure_bind_failure_toReal_le μ₁
-    (fun c₁ => μ₂.bind fun c₂ => μ₃.bind fun c₃ => PMF.pure (f c₁ c₂ c₃)) S₁ {b | b ≠ b₀}
-    (error := (1 / 2 : ℝ) ^ (n + 2) + (1 / 2 : ℝ) ^ (n + 2)) (add_nonneg hpow hpow)
-    fun c₁ _ hc₁ =>
-      (PMF.toOuterMeasure_bind_failure_toReal_le μ₂
-        (fun c₂ => μ₃.bind fun c₃ => PMF.pure (f c₁ c₂ c₃)) S₂ {b | b ≠ b₀}
-        (error := (1 / 2 : ℝ) ^ (n + 2)) hpow fun c₂ _ hc₂ =>
-          (PMF.toOuterMeasure_bind_failure_toReal_le μ₃
-            (fun c₃ => PMF.pure (f c₁ c₂ c₃)) S₃ {b | b ≠ b₀}
-            (error := 0) le_rfl fun c₃ _ hc₃ => by
-              rw [hdet hc₁ hc₂ hc₃, PMF.toOuterMeasure_pure_apply]
-              simp).trans ((add_zero _).le.trans h₃)).trans
-        (add_le_add_left h₂ _)).trans (add_le_add_left h₁ _)).trans ?_
-  calc (1 / 2 : ℝ) ^ (n + 2) + ((1 / 2 : ℝ) ^ (n + 2) + (1 / 2 : ℝ) ^ (n + 2))
-      = (1 / 2 : ℝ) ^ n * (3 / 4) := by rw [pow_add]; ring
-    _ ≤ (1 / 2 : ℝ) ^ n * 1 :=
-      mul_le_mul_of_nonneg_left (by norm_num) (pow_nonneg (by norm_num) n)
-    _ = (1 / 2 : ℝ) ^ n := mul_one _
+  have hstep {μ : PMF ℕ} {S : Set ℕ} {k : ℕ → PMF Bool} {e : ℝ} (he : 0 ≤ e)
+      (hμ : (μ.toOuterMeasure Sᶜ).toReal ≤ (1 / 2 : ℝ) ^ (n + 2))
+      (hk : ∀ c ∈ S, ((k c).toOuterMeasure {b | b ≠ b₀}).toReal ≤ e) :=
+    (PMF.toOuterMeasure_bind_failure_toReal_le μ k S {b | b ≠ b₀} he fun c _ => hk c).trans
+      (add_le_add_left hμ _)
+  refine (hstep (by positivity) h₁ fun c₁ hc₁ => hstep (by positivity) h₂ fun c₂ hc₂ =>
+    (hstep le_rfl h₃ fun c₃ hc₃ => by
+      rw [hdet hc₁ hc₂ hc₃, PMF.toOuterMeasure_pure_apply]
+      simp).trans_eq (add_zero _)).trans ?_
+  rw [pow_add]
+  nlinarith [pow_nonneg (by norm_num : (0 : ℝ) ≤ 1 / 2) n]
 
 /-- **Quantitative worst-case DDH decision bound** ([BonehShoup2023], Section 10.11, Exercise 10.10,
 p. 426): if `distinguisher n` has DDH advantage at least `1 / invEps n` in the group `d` and the
@@ -994,75 +958,45 @@ theorem ddhAmplifiedDecider_error_le_pow (distinguisher : F.DDHDistinguisher)
       {b | b ≠ decide (γ = α * β)}).toReal ≤ (1 / 2 : ℝ) ^ n := by
   have : Fact (Nat.Prime (F.order d)) := ⟨F.prime_order d⟩
   let N := (n + 3) * (7 * invEps n) ^ 2
-  have h7pos : 0 < 7 * invEps n := by positivity
   have hNpos : (0 : ℝ) < N := by exact_mod_cast (by positivity : 0 < N)
-  let trial := F.ddhSelfReduceDistinguisher distinguisher n d
-  let tIn := trial (α • F.generator d) (β • F.generator d) (γ • F.generator d)
-  let tReal := trial 0 0 0
-  let tRandom := trial 0 0 (F.generator d)
-  let pReal :=
-    (ProbComp.eval (ddhRealExperiment (F.order d) (F.generator d) (distinguisher n d)) true).toReal
-  let pRandom :=
-    (ProbComp.eval (ddhRandomExperiment (F.order d) (F.generator d) (distinguisher n d))
-      true).toReal
-  let ε : ℝ := 1 / (invEps n : ℝ)
-  have h7eq' : 1 / ((7 * invEps n : ℕ) : ℝ) = ε / 7 := by dsimp [ε]; push_cast; ring
-  have hadv' : ε ≤ |pReal - pRandom| := by
-    simpa only [ddhAdvantage, Game.coe_advantage, Game.succProbability,
-      ENNReal.coe_toNNReal_eq_toReal, pReal, pRandom, ε] using hadv
-  have hmod' : 3 / (2 ^ n : ℝ) ≤ ε / 12 :=
-    hmod.trans_eq (by dsimp only [ε]; ring)
-  have hRealClose (α' β' : ZMod (F.order d)) :
-      |(ProbComp.eval (trial (α' • F.generator d) (β' • F.generator d)
-        ((α' * β') • F.generator d)) true).toReal - pReal| ≤ ε / 12 := by
+  simp only [ddhAdvantage, Game.coe_advantage, Game.succProbability,
+    ENNReal.coe_toNNReal_eq_toReal] at hadv
+  have hclose {g : Game} {t : ProbComp Bool}
+      (h : Game.advantage g (ProbComp.eval t) ≤ 3 / 2 ^ n) :
+      |(ProbComp.eval t true).toReal - (g true).toReal| ≤ 1 / (invEps n : ℝ) / 12 := by
     rw [abs_sub_comm]
-    refine (abs_succProbability_sub_le_of_advantage_le ?_).trans hmod'
-    exact_mod_cast F.advantage_ddhRealExperiment_ddhSelfReduceDistinguisher_le
-      distinguisher n d α' β'
-  have hRandomClose {α' β' γ' : ZMod (F.order d)} (hγ' : γ' ≠ α' * β') :
-      |(ProbComp.eval (trial (α' • F.generator d) (β' • F.generator d)
-        (γ' • F.generator d)) true).toReal - pRandom| ≤ ε / 12 := by
-    rw [abs_sub_comm]
-    refine (abs_succProbability_sub_le_of_advantage_le ?_).trans hmod'
-    exact_mod_cast F.advantage_ddhRandomExperiment_ddhSelfReduceDistinguisher_le
-      distinguisher n d hγ'
-  have hRealRef : |(ProbComp.eval tReal true).toReal - pReal| ≤ ε / 12 := by
-    simpa only [zero_smul, mul_zero] using hRealClose 0 0
-  have hRandomRef : |(ProbComp.eval tRandom true).toReal - pRandom| ≤ ε / 12 := by
-    simpa only [zero_smul, one_smul] using
-      hRandomClose (by simp : (1 : ZMod (F.order d)) ≠ 0 * 0)
+    refine le_trans ?_ (hmod.trans_eq (by ring))
+    simpa only [Game.coe_advantage, Game.succProbability, ENNReal.coe_toNNReal_eq_toReal] using
+      (by exact_mod_cast h : (Game.advantage g (ProbComp.eval t) : ℝ) ≤ 3 / 2 ^ n)
+  have hRealRef := hclose (by simpa only [zero_smul, mul_zero] using
+    F.advantage_ddhRealExperiment_ddhSelfReduceDistinguisher_le distinguisher n d 0 0)
+  have hRandomRef := hclose (by simpa only [zero_smul, one_smul] using
+    (F.advantage_ddhRandomExperiment_ddhSelfReduceDistinguisher_le distinguisher n d
+      (by simp : (1 : ZMod (F.order d)) ≠ 0 * 0)))
   let good (t : ProbComp Bool) : Set ℕ :=
-    {c | |(c : ℝ) / N - (ProbComp.eval t true).toReal| < 1 / (7 * invEps n : ℕ)}
+    {c | |(c : ℝ) / N - (ProbComp.eval t true).toReal| < 1 / (invEps n : ℝ) / 7}
   have hconc (t : ProbComp Bool) :
-      (((ProbComp.eval (OracleComp.countTrue N t)).toOuterMeasure (good t)ᶜ).toReal) ≤
+      ((ProbComp.eval (OracleComp.countTrue N t)).toOuterMeasure (good t)ᶜ).toReal ≤
         (1 / 2 : ℝ) ^ (n + 2) := by
-    simpa only [good, N, Set.compl_ofPred, not_lt] using
-      ProbComp.countTrue_average_deviation_pow (n + 2) (7 * invEps n) h7pos t
-  have hdet {cIn cReal cRandom : ℕ} (hcIn : cIn ∈ good tIn) (hcReal : cReal ∈ good tReal)
-      (hcRandom : cRandom ∈ good tRandom) :
-      decide ((cIn - cReal) + (cReal - cIn) ≤ (cIn - cRandom) + (cRandom - cIn)) =
-        decide (γ = α * β) := by
-    have hgood {t : ProbComp Bool} {c : ℕ} (hc : c ∈ good t) :
-        |(c : ℝ) / N - (ProbComp.eval t true).toReal| < ε / 7 := by
-      simpa only [good, Set.mem_ofPred_eq, h7eq'] using hc
-    have hcmp_iff :
-        ((cIn - cReal) + (cReal - cIn) ≤ (cIn - cRandom) + (cRandom - cIn)) ↔
-          |(cIn : ℝ) / N - (cReal : ℝ) / N| ≤ |(cIn : ℝ) / N - (cRandom : ℝ) / N| := by
-      rw [← @Nat.cast_le ℝ, cast_sub_add_sub_eq_abs, cast_sub_add_sub_eq_abs,
-        ← div_le_div_iff_of_pos_right hNpos, ← abs_of_pos hNpos, ← abs_div, ← abs_div,
-        abs_of_pos hNpos, sub_div, sub_div]
-    by_cases hγ : γ = α * β
-    · have hInRef : |(ProbComp.eval tIn true).toReal - pReal| ≤ ε / 12 := by
-        simpa only [tIn, hγ] using hRealClose α β
-      have hlt := abs_sub_lt_abs_sub_of_close hadv' hInRef hRealRef hRandomRef
-        (hgood hcIn) (hgood hcReal) (hgood hcRandom)
-      simp only [hγ, decide_true, hcmp_iff, hlt.le]
-    · have hlt := abs_sub_lt_abs_sub_of_close (abs_sub_comm pReal pRandom ▸ hadv')
-        (hRandomClose hγ) hRandomRef hRealRef (hgood hcIn) (hgood hcRandom) (hgood hcReal)
-      simp only [hγ, decide_false, hcmp_iff, not_le.mpr hlt]
+    simpa only [good, N, Set.compl_ofPred, not_lt,
+      show (1 / (invEps n : ℝ)) / 7 = 1 / ((7 * invEps n : ℕ) : ℝ) by
+        rw [Nat.cast_mul, Nat.cast_ofNat, div_div, mul_comm]] using
+      ProbComp.countTrue_average_deviation_pow (n + 2) (7 * invEps n) (by positivity) t
   simp only [ddhAmplifiedDecider, ProbComp.eval_bind, ProbComp.eval_pure]
-  exact toOuterMeasure_bind₃_failure_le_pow _ _ _ (good tIn) (good tReal) (good tRandom) _ _ n
-    (hconc tIn) (hconc tReal) (hconc tRandom) hdet
+  refine toOuterMeasure_bind₃_failure_le_pow _ _ _ (good _) (good _) (good _) _ _ n
+    (hconc _) (hconc _) (hconc _) fun {cIn cReal cRandom} hcIn hcReal hcRandom => ?_
+  have hcmp : ((cIn - cReal) + (cReal - cIn) ≤ (cIn - cRandom) + (cRandom - cIn)) ↔
+      |(cIn : ℝ) / N - (cReal : ℝ) / N| ≤ |(cIn : ℝ) / N - (cRandom : ℝ) / N| := by
+    simp only [← @Nat.cast_le ℝ, cast_sub_add_sub_eq_abs, ← sub_div, abs_div, abs_of_pos hNpos,
+      div_le_div_iff_of_pos_right hNpos]
+  by_cases hγ : γ = α * β
+  · simp only [hγ, decide_true, hcmp, (abs_sub_lt_abs_sub_of_close hadv
+      (hclose (hγ ▸ F.advantage_ddhRealExperiment_ddhSelfReduceDistinguisher_le _ n d α β))
+      hRealRef hRandomRef hcIn hcReal hcRandom).le]
+  · rw [abs_sub_comm] at hadv
+    simp only [hγ, decide_false, hcmp, not_le.mpr (abs_sub_lt_abs_sub_of_close hadv
+      (hclose (F.advantage_ddhRandomExperiment_ddhSelfReduceDistinguisher_le _ n d hγ))
+      hRandomRef hRealRef hcIn hcRandom hcReal)]
 
 /-- **Directional correctness of `ddhAmplifiedDecider`** ([BonehShoup2023], Section 10.11,
 Exercise 10.10, p. 426): under the hypotheses of `ddhAmplifiedDecider_error_le_pow`, on every
@@ -1082,14 +1016,6 @@ theorem ddhAmplifiedDecider_correct_ge_one_sub_pow (distinguisher : F.DDHDisting
   rw [PMF.toOuterMeasure_apply_singleton, Set.compl_singleton_eq] at hsum
   linarith
 
-private theorem three_div_le_one_div_twelve_mul {a b : ℝ} (hb : 0 < b)
-    (h : 1 / a ≤ 1 / (36 * b + 1)) : 3 / a ≤ 1 / (12 * b) := by
-  have h1 : 1 / a ≤ 1 / (36 * b) :=
-    h.trans (one_div_le_one_div_of_le (by positivity) (by linarith))
-  have h12 : 3 * (1 / (36 * b)) = 1 / (12 * b) := by ring
-  simpa only [div_eq_mul_one_div 3 a, h12] using
-    mul_le_mul_of_nonneg_left h1 (by norm_num : (0 : ℝ) ≤ 3)
-
 /-- **Worst-case DDH decider with negligible error** ([BonehShoup2023], Exercise 10.10, p. 426):
 if `invEps` is computable in polynomial time in unary and `distinguisher` eventually has DDH
 advantage at least `1 / invEps n` in the group `d n`, then on *every* sequence of triples
@@ -1107,12 +1033,15 @@ theorem negligible_ddhAmplifiedDecider_error {distinguisher : F.DDHDistinguisher
         (γ n • F.generator (d n)))).toOuterMeasure
         {b | b ≠ decide (γ n = α n * β n)}).toNNReal := by
   have hgeom : Negligible fun n => ((2⁻¹ : ℝ≥0) ^ n) := by negligible
-  have hpoly : PolynomiallyBounded fun n => 36 * invEps n + 1 :=
-    ((PolynomiallyBounded.const 36).mul hinvEps.polynomiallyBounded).add (.const 1)
   negligible eventually (by
-    filter_upwards [hpos, hadv,
-      hgeom.eventually_le_inv_polynomial hpoly (fun _ => Nat.succ_pos _)] with n hn hadv_n hlt
+    filter_upwards [hpos, hadv, hgeom.eventually_le_inv_polynomial
+      (((PolynomiallyBounded.const 36).mul hinvEps.polynomiallyBounded).add (.const 1))
+      (fun _ => Nat.succ_pos _)] with n hn hadv_n hlt
+    have h1 : 1 / (2 ^ n : ℝ) ≤ 1 / (36 * invEps n) :=
+      (by simpa [one_div] using hlt : 1 / (2 ^ n : ℝ) ≤ 1 / (36 * invEps n + 1)).trans
+        (one_div_le_one_div_of_le (by positivity) (by linarith))
     exact F.ddhAmplifiedDecider_error_le_pow distinguisher invEps n (d n) (α n) (β n) (γ n) hn
-      hadv_n (three_div_le_one_div_twelve_mul (Nat.cast_pos.mpr hn) (by simpa [one_div] using hlt)))
+      hadv_n (by linarith [show (3 : ℝ) / 2 ^ n = 3 * (1 / 2 ^ n) by ring,
+        show (1 : ℝ) / (12 * invEps n) = 3 * (1 / (36 * invEps n)) by ring]))
 
 end Cslib.Crypto.PrimeOrderGroupFamily

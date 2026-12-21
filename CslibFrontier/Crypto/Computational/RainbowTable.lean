@@ -15,7 +15,6 @@ import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.QueryCount.Sum
 import CslibFrontier.Languages.Probabilistic.Traverse.FindM
 import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
-import Mathlib.Data.List.Nodup
 
 /-!
 # Rainbow and Hellman tables for two-phase hash inversion
@@ -139,16 +138,14 @@ def rainbowChainPure (h : P → Y) (g : ℕ → Y → P) : ℕ → ℕ → P →
 /-- Zero columns leave the password unchanged. -/
 @[simp]
 theorem rainbowChainPure_zero (h : P → Y) (g : ℕ → Y → P) (start : ℕ) (pw : P) :
-    rainbowChainPure h g start 0 pw = pw := by
-  rfl
+    rainbowChainPure h g start 0 pw = pw := by rfl
 
 /-- Applying `len + 1` columns from `start` applies column `start` then `len` columns from
 `start + 1`. -/
 @[simp]
 theorem rainbowChainPure_succ (h : P → Y) (g : ℕ → Y → P) (start len : ℕ) (pw : P) :
     rainbowChainPure h g start (len + 1) pw =
-      rainbowChainPure h g (start + 1) len (g start (h pw)) := by
-  rfl
+      rainbowChainPure h g (start + 1) len (g start (h pw)) := by rfl
 
 /-- Splitting a rainbow chain of length `m + n` into `m` columns from `start` followed by `n`
 columns from `start + m`. -/
@@ -156,7 +153,7 @@ theorem rainbowChainPure_add (h : P → Y) (g : ℕ → Y → P) (start m n : �
     rainbowChainPure h g start (m + n) pw =
       rainbowChainPure h g (start + m) n (rainbowChainPure h g start m pw) := by
   induction m generalizing start pw with
-  | zero => simp only [Nat.zero_add, Nat.add_zero, rainbowChainPure_zero]
+  | zero => simp
   | succ m ih =>
     rw [Nat.succ_add, rainbowChainPure_succ, ih, rainbowChainPure_succ, Nat.add_right_comm,
       Nat.add_assoc]
@@ -185,9 +182,7 @@ theorem evalPure_rainbowChain (h : P → Y) (g : ℕ → Y → P) (start len : �
     (rainbowChain g start len pw).evalPure h = rainbowChainPure h g start len pw := by
   induction len generalizing start pw with
   | zero => rfl
-  | succ len ih =>
-    simp only [rainbowChain, OracleComp.evalPure_bind, OracleComp.evalPure_query,
-      rainbowChainPure_succ, ih]
+  | succ len ih => simp [rainbowChain, ih]
 
 /-- Evaluating `len` columns makes at most `len` hash queries on every path. -/
 theorem isQueryBounded_rainbowChain (g : ℕ → Y → P) (start len : ℕ) (pw : P) :
@@ -202,8 +197,7 @@ theorem length_queriesWith_rainbowChain (h : P → Y) (g : ℕ → Y → P) (sta
     (OracleComp.queriesWith h (rainbowChain g start len pw)).length = len := by
   induction len generalizing start pw with
   | zero => rfl
-  | succ len ih =>
-    simp only [rainbowChain, OracleComp.queriesWith_query_bind, List.length_cons, ih]
+  | succ len ih => simp [rainbowChain, ih]
 
 /-! ### Preprocessing phase `A₀` -/
 
@@ -261,16 +255,11 @@ theorem lookup_evalPure_rainbowPreprocess_of_nodup [DecidableEq P] {h : P → Y}
     (hnodup : (starts.map (rainbowChainPure h g 0 τ)).Nodup) :
     ((rainbowPreprocess g τ starts).evalPure h).lookup (rainbowChainPure h g 0 τ pw₀) =
       some pw₀ := by
-  induction starts with
-  | nil => cases hmem
-  | cons pw₁ rest ih =>
-    rw [List.map_cons, List.nodup_cons] at hnodup
-    rw [evalPure_rainbowPreprocess, List.map_cons, List.lookup_cons]
-    rcases List.mem_cons.mp hmem with rfl | hrest
-    · simp only [beq_self_eq_true]
-    · rw [beq_false_of_ne fun heq => hnodup.1 (List.mem_map.mpr ⟨pw₀, hrest, heq⟩),
-        ← evalPure_rainbowPreprocess]
-      exact ih hrest hnodup.2
+  rw [lookup_evalPure_rainbowPreprocess_eq_some_iff]
+  obtain ⟨before, after, rfl⟩ := List.append_of_mem hmem
+  refine ⟨rfl, before, after, rfl, fun pw₁ h1 heq => ?_⟩
+  simp only [List.map_append, List.map_cons, List.nodup_append, List.nodup_cons] at hnodup
+  exact hnodup.2.2 _ (List.mem_map_of_mem h1) _ (List.mem_cons_self ..) heq
 
 /-! ### Online inversion interface -/
 
@@ -292,23 +281,19 @@ def lookupCost {P : Type} : P ⊕ P → ℕ :=
 
 /-- A left (hash) query has `hashCost` `1`. -/
 @[simp]
-theorem hashCost_inl (x : P) : hashCost (Sum.inl x) = 1 := by
-  rfl
+theorem hashCost_inl (x : P) : hashCost (Sum.inl x) = 1 := by rfl
 
 /-- A right (table lookup) query has `hashCost` `0`. -/
 @[simp]
-theorem hashCost_inr (x : P) : hashCost (Sum.inr x) = 0 := by
-  rfl
+theorem hashCost_inr (x : P) : hashCost (Sum.inr x) = 0 := by rfl
 
 /-- A left (hash) query has `lookupCost` `0`. -/
 @[simp]
-theorem lookupCost_inl (x : P) : lookupCost (Sum.inl x) = 0 := by
-  rfl
+theorem lookupCost_inl (x : P) : lookupCost (Sum.inl x) = 0 := by rfl
 
 /-- A right (table lookup) query has `lookupCost` `1`. -/
 @[simp]
-theorem lookupCost_inr (x : P) : lookupCost (Sum.inr x) = 1 := by
-  rfl
+theorem lookupCost_inr (x : P) : lookupCost (Sum.inr x) = 1 := by rfl
 
 end TableAttackSpec
 
@@ -393,13 +378,13 @@ theorem exists_evalPure_rainbowAttack_of_lookup_eq_some {h : P → Y} {lookup : 
   | some pw' => exact ⟨pw', rfl, rainbowAttack_sound heval⟩
   | none =>
     obtain ⟨k, rfl⟩ : ∃ k, τ = col + k + 1 := ⟨τ - 1 - col, by omega⟩
-    rw [evalPure_rainbowAttack, List.findSome?_eq_none_iff] at heval
-    have hstep := heval k (List.mem_range.mpr (by omega))
-    have hadd := rainbowChainPure_add h g 0 col (k + 1) pw₀
-    rw [Nat.zero_add, rainbowChainPure_succ h g col k, hy, ← Nat.add_assoc] at hadd
-    rw [Nat.add_sub_cancel, Nat.add_sub_cancel, Nat.add_right_comm col k 1, Nat.add_sub_cancel,
-      ← hadd, hlookup] at hstep
-    simp [hy] at hstep
+    have hstep := (List.findSome?_eq_none_iff.mp (evalPure_rainbowAttack h lookup g _ y ▸ heval))
+      k (List.mem_range.mpr (by omega))
+    have hadd : rainbowChainPure h g (col + 1) k (g col y) =
+        rainbowChainPure h g 0 (col + k + 1) pw₀ := by
+      simpa [hy, Nat.add_assoc] using (rainbowChainPure_add h g 0 col (k + 1) pw₀).symm
+    simp only [show col + k + 1 - k = col + 1 by omega,
+      show col + k + 1 - 1 - k = col by omega, hadd, hlookup, hy, ↓reduceIte, reduceCtorEq] at hstep
 
 /-- When `h` is injective, `rainbowAttack` recovers `pw` itself on any covered chain point. -/
 theorem evalPure_rainbowAttack_of_injective {h : P → Y} {lookup : P → Option P} {g : ℕ → Y → P}
@@ -470,9 +455,8 @@ private theorem isCostBounded_lookupCost_rainbowAttackStep (g : ℕ → Y → P)
 
 private theorem isCostBounded_hashCost_rainbowAttackStep (g : ℕ → Y → P) {τ : ℕ} (y : Y) {k : ℕ}
     (hk : k < τ) :
-    OracleComp.IsCostBounded TableAttackSpec.hashCost (rainbowAttackStep g τ y k) τ := by
-  unfold rainbowAttackStep
-  refine ((hashCost_chain g (τ - k) k _).bind fun z =>
+    OracleComp.IsCostBounded TableAttackSpec.hashCost (rainbowAttackStep g τ y k) τ :=
+  ((hashCost_chain g (τ - k) k _).bind fun _ =>
     (OracleComp.IsCostBounded.liftRight_of_cost_inr_eq_zero
       TableAttackSpec.hashCost_inr _).bind_zero_left fun
       | none => .pure none _
@@ -569,24 +553,19 @@ theorem hellmanAttack_sound {h : P → Y} {lookup : P → Option P} {g₀ : Y �
   hellmanLoop_sound heval
 
 private theorem exists_evalPure_hellmanLoop_of_lookup_eq_some {h : P → Y} {lookup : P → Option P}
-    {g₀ : Y → P} {y : Y} {d rem : ℕ} {z pw₀ : P} (hd : d < rem)
-    (hy : h ((fun x => g₀ (h x))^[rem - 1 - d] pw₀) = y)
+    {g₀ : Y → P} {y : Y} {d col : ℕ} {z pw₀ : P}
+    (hy : h ((fun x => g₀ (h x))^[col] pw₀) = y)
     (hlookup : lookup ((fun x => g₀ (h x))^[d] z) = some pw₀) :
-    ∃ pw', (hellmanLoop g₀ y rem z).evalPure (OracleComp.sumPure h lookup) = some pw' ∧
+    ∃ pw', (hellmanLoop g₀ y (col + d + 1) z).evalPure (OracleComp.sumPure h lookup) = some pw' ∧
       h pw' = y := by
-  induction d generalizing rem z with
-  | zero =>
-    obtain ⟨m, rfl⟩ : ∃ m, rem = m + 1 := ⟨rem - 1, by omega⟩
-    simp_all [evalPure_hellmanLoop_succ]
+  induction d generalizing z with
+  | zero => simp_all [evalPure_hellmanLoop_succ]
   | succ d ih =>
-    obtain ⟨m, rfl⟩ : ∃ m, rem = m + 1 := ⟨rem - 1, by omega⟩
-    rw [Nat.add_sub_cancel, ← Nat.sub_sub, Nat.sub_right_comm] at hy
-    have hrec := ih (by omega) hy hlookup
-    rw [evalPure_hellmanLoop_succ]
+    rw [show col + (d + 1) + 1 = (col + d + 1) + 1 by omega, evalPure_hellmanLoop_succ]
     cases lookup z <;> dsimp only
-    · exact hrec
+    · exact ih hlookup
     · split_ifs with hcheck
-      exacts [⟨_, rfl, hcheck⟩, hrec]
+      exacts [⟨_, rfl, hcheck⟩, ih hlookup]
 
 /-- **Completeness of Hellman's inversion on covered points** ([BonehShoup2023], Section 18.7,
 pp. 743–744): if `y = h(pw)` for a point `pw = (g₀ ∘ h)^[col](pw₀)` at column `col < τ` whose
@@ -599,11 +578,9 @@ theorem exists_evalPure_hellmanAttack_of_lookup_eq_some {h : P → Y} {lookup : 
     ∃ pw', (hellmanAttack g₀ τ y).evalPure (OracleComp.sumPure h lookup) = some pw' ∧
       h pw' = y := by
   obtain ⟨k, rfl⟩ : ∃ k, τ = col + k + 1 := ⟨τ - 1 - col, by omega⟩
-  have hend : (fun x => g₀ (h x))^[k] (g₀ y) = (fun x => g₀ (h x))^[col + k + 1] pw₀ := by
-    rw [← hy, ← Function.iterate_succ_apply _ k, ← Function.iterate_add_apply]
-    exact congrArg ((fun x => g₀ (h x))^[·] pw₀) (by omega)
-  exact exists_evalPure_hellmanLoop_of_lookup_eq_some (by omega)
-    (by simpa [Nat.add_sub_cancel] using hy) (hend.symm ▸ hlookup)
+  exact exists_evalPure_hellmanLoop_of_lookup_eq_some hy <| by
+    rwa [← hy, ← Function.iterate_succ_apply (fun x => g₀ (h x)) k,
+      ← Function.iterate_add_apply, show k + 1 + col = col + k + 1 by omega]
 
 /-- When `h` is injective, `hellmanAttack` recovers `pw` itself on any covered chain point. -/
 theorem evalPure_hellmanAttack_of_injective {h : P → Y} {lookup : P → Option P} {g₀ : Y → P}
@@ -653,8 +630,7 @@ private theorem isCostBounded_lookupCost_hellmanLoop (g₀ : Y → P) (y : Y) (r
   induction rem generalizing z with
   | zero => exact .pure none 0
   | succ m ih =>
-    conv_lhs => unfold hellmanLoop
-    refine (((OracleComp.IsCostBounded.query (cost := fun _ : P => 1) z).liftRight
+    exact (((OracleComp.IsCostBounded.query (cost := fun _ : P => 1) z).liftRight
       fun q => (TableAttackSpec.lookupCost_inr q).le).bind fun
       | none => (lookupCost_liftLeft _).bind_zero_left fun yz => ih (g₀ yz)
       | some _ => (lookupCost_liftLeft _).bind_zero_left fun _ =>
@@ -676,8 +652,7 @@ private theorem isCostBounded_hashCost_hellmanLoop (g₀ : Y → P) (y : Y) (rem
   | zero => exact .pure none 0
   | succ m ih =>
     have hdiv : (m + 1) * (m + 1 + 3) = m * (m + 3) + 2 * (m + 2) := by ring
-    conv_lhs => unfold hellmanLoop
-    refine ((OracleComp.IsCostBounded.liftRight_of_cost_inr_eq_zero
+    exact ((OracleComp.IsCostBounded.liftRight_of_cost_inr_eq_zero
       TableAttackSpec.hashCost_inr _).bind_zero_left
       (n := m + (1 + (1 + m * (m + 3) / 2))) fun
       | none => ((hashCost_query z).bind fun yz => ih (g₀ yz)).mono (by omega)

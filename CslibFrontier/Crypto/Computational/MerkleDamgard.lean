@@ -115,8 +115,7 @@ theorem length_padOrTake (n : ℕ) (w : List Bool) : (padOrTake n w).length = n 
 @[simp]
 theorem padOrTake_eq_self {n : ℕ} {w : List Bool} (hw : w.length = n) :
     padOrTake n w = w := by
-  subst hw
-  simp [padOrTake]
+  simp [padOrTake, hw]
 
 /-- Normalizing a computed word to a computed unary length is computable in polynomial time. -/
 @[fun_prop]
@@ -177,9 +176,8 @@ theorem length_merkleDamgardChain {h : List Bool → List Bool → List Bool}
   induction blocks generalizing iv with
   | nil => exact hiv
   | cons b bs ih =>
-    refine ih (hlen _ ?_) fun b' hb' => hblocks b' (List.mem_cons_of_mem _ hb')
-    rw [List.length_append, hiv, hblocks b List.mem_cons_self]
-    omega
+    exact ih (hlen _ (by simp [hiv, hblocks b List.mem_cons_self]; omega))
+      fun b' hb' => hblocks b' (List.mem_cons_of_mem _ hb')
 
 /-- Single step of `chainTrace`: normalize the current chaining value and block to `k.length` bits,
 compress their concatenation under `h k`, and prepend the `2 * k.length`-bit compression input to
@@ -202,12 +200,6 @@ def chainTrace (h : List Bool → List Bool → List Bool) (k iv : List Bool)
 theorem chainTrace_nil (h : List Bool → List Bool → List Bool) (k iv : List Bool) :
     chainTrace h k iv [] = (iv, []) := rfl
 
-private theorem chainTrace_concat (h : List Bool → List Bool → List Bool) (k iv : List Bool)
-    (blocks : List (List Bool)) (b : List Bool) :
-    chainTrace h k iv (blocks ++ [b]) =
-      chainTraceStep h k (chainTrace h k iv blocks) b :=
-  List.foldl_concat _ _ _ _
-
 /-- On valid `k.length`-bit chains, the first component of `chainTrace` agrees with
 `merkleDamgardChain`. -/
 private theorem fst_chainTrace_eq_merkleDamgardChain {h : List Bool → List Bool → List Bool}
@@ -219,14 +211,9 @@ private theorem fst_chainTrace_eq_merkleDamgardChain {h : List Bool → List Boo
   induction blocks using List.reverseRecOn with
   | nil => rfl
   | append_singleton bs b ih =>
-    have hbs : ∀ b' ∈ bs, b'.length = k.length :=
-      fun b' hb' => hblocks b' (List.mem_append_left _ hb')
-    have hb : b.length = k.length :=
-      hblocks b (List.mem_append_right _ (List.mem_singleton_self b))
-    have hchainLen : (merkleDamgardChain h k iv bs).length = k.length :=
-      length_merkleDamgardChain hlen hiv hbs
-    rw [chainTrace_concat, merkleDamgardChain_concat]
-    simp only [chainTraceStep, ih hbs, padOrTake_eq_self hchainLen, padOrTake_eq_self hb]
+    simp only [List.mem_append, List.mem_singleton, or_imp, forall_and, forall_eq] at hblocks
+    rw [chainTrace, List.foldl_concat, ← chainTrace, merkleDamgardChain_concat]
+    simp [chainTraceStep, ih hblocks.1, length_merkleDamgardChain hlen hiv hblocks.1, hblocks.2]
 
 /-- Appending a `k.length`-bit block `b` to a valid chain prepends the final compression input
 `merkleDamgardChain h k iv blocks ++ b` to the recorded trace. -/
@@ -238,11 +225,9 @@ private theorem snd_chainTrace_concat_of_length {h : List Bool → List Bool →
     (hb : b.length = k.length) :
     (chainTrace h k iv (blocks ++ [b])).2 =
       (merkleDamgardChain h k iv blocks ++ b) :: (chainTrace h k iv blocks).2 := by
-  have hchainLen : (merkleDamgardChain h k iv blocks).length = k.length :=
-    length_merkleDamgardChain hlen hiv hblocks
-  rw [chainTrace_concat]
-  simp only [chainTraceStep, fst_chainTrace_eq_merkleDamgardChain hlen hiv hblocks,
-    padOrTake_eq_self hchainLen, padOrTake_eq_self hb]
+  rw [chainTrace, List.foldl_concat, ← chainTrace]
+  simp [chainTraceStep, fst_chainTrace_eq_merkleDamgardChain hlen hiv hblocks,
+    length_merkleDamgardChain hlen hiv hblocks, hb]
 
 /-- Computing `chainTrace` is polynomial-time for any polynomial-time compression function `h`. -/
 @[program_certificate]
@@ -256,21 +241,15 @@ theorem computableInPolyTime_chainTrace
         chainTrace h p.1 p.2.1 p.2.2)
       (encProd encBits (encProd encBits (encList encBits)))
       (encProd encBits (encList encBits)) := by
-  apply ComputableInPolyTime.foldlWith_of_bounded_growth
-    (encA := encBits) (encL := encList encBits)
-    (encP := encBits) (encB := encProd encBits (encList encBits))
-    (step := chainTraceStep h)
+  refine ComputableInPolyTime.foldlWith_of_bounded_growth
+    (encA := encBits) (encL := encList encBits) (encP := encBits)
+    (encB := encProd encBits (encList encBits)) (step := chainTraceStep h)
     (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt [chainTraceStep])
-    (growth := fun a => 6 * a.1.length + 2) (by growth_poly)
-  intro a state b _
-  have hxlen : (padOrTake a.1.length state.1 ++ padOrTake a.1.length b).length =
-      2 * a.1.length := by
-    rw [List.length_append, length_padOrTake, length_padOrTake]
-    omega
-  have hhlen : (h a.1 (padOrTake a.1.length state.1 ++ padOrTake a.1.length b)).length =
-      a.1.length :=
-    hlen a.1 _ hxlen
-  enc_len [chainTraceStep, hhlen, hxlen]
+    (growth := fun a => 6 * a.1.length + 2) (by growth_poly) fun a state b _ => ?_
+  have hxlen :
+      (padOrTake a.1.length state.1 ++ padOrTake a.1.length b).length = 2 * a.1.length := by
+    simp only [List.length_append, length_padOrTake]; omega
+  enc_len [chainTraceStep, hlen a.1 _ hxlen, hxlen]
 
 /-- Iterating a polynomial-time `2n → n` compression function over `0^n` and a polynomial-time
 `n`-bit block encoder `encode` is computable in plain polynomial time. -/
@@ -287,13 +266,13 @@ theorem computableInPolyTime_merkleDamgardChain
       (fun p : List Bool × List Bool =>
         merkleDamgardChain h p.1 (List.replicate p.1.length false) (encode p.1.length p.2))
       (encProd encBits encBits) encBits := by
-  have _ := computableInPolyTime_chainTrace hh hlen
-  refine (by realize_ppt : ComputableInPolyTime
+  have := computableInPolyTime_chainTrace hh hlen
+  exact (by realize_ppt : ComputableInPolyTime
       (fun p : List Bool × List Bool =>
         (chainTrace h p.1 (List.replicate p.1.length false) (encode p.1.length p.2)).1)
-      (encProd encBits encBits) encBits).of_enc_eq fun p => congrArg encBits ?_
-  exact (fst_chainTrace_eq_merkleDamgardChain (iv := List.replicate p.1.length false)
-    (hlen p.1) List.length_replicate (hblocks p.1.length p.2)).symm
+      (encProd encBits encBits) encBits).of_enc_eq fun p => congrArg encBits
+    (fst_chainTrace_eq_merkleDamgardChain (hlen p.1) List.length_replicate
+      (hblocks p.1.length p.2)).symm
 
 /-- Extract a candidate `2n`-bit collision `(x₁, x₂)` for `h k` from two block chains `bs₁` and
 `bs₂` by scanning their compression inputs backward from the final step and returning the first
@@ -316,7 +295,7 @@ theorem computableInPolyTime_extractChainCollision
         extractChainCollision h p.1 p.2.1 p.2.2.1 p.2.2.2)
       (encProd encBits (encProd encBits (encProd (encList encBits) (encList encBits))))
       (encProd encBits encBits) := by
-  have _ := computableInPolyTime_chainTrace hh hlen
+  have := computableInPolyTime_chainTrace hh hlen
   realize_ppt [extractChainCollision]
 
 /-- Stepping `extractChainCollision` from the right on two non-empty valid chains: if the final
@@ -332,10 +311,8 @@ private theorem extractChainCollision_concat_of_length {h : List Bool → List B
       let x₁ := merkleDamgardChain h k iv bs₁ ++ b₁
       let x₂ := merkleDamgardChain h k iv bs₂ ++ b₂
       if x₁ != x₂ then (x₁, x₂) else extractChainCollision h k iv bs₁ bs₂ := by
-  simp only [extractChainCollision,
-    snd_chainTrace_concat_of_length hlen hiv hbs₁ hb₁,
-    snd_chainTrace_concat_of_length hlen hiv hbs₂ hb₂,
-    List.zip_cons_cons, List.find?_cons]
+  simp only [extractChainCollision, snd_chainTrace_concat_of_length hlen hiv hbs₁ hb₁,
+    snd_chainTrace_concat_of_length hlen hiv hbs₂ hb₂, List.zip_cons_cons, List.find?_cons]
   cases merkleDamgardChain h k iv bs₁ ++ b₁ != merkleDamgardChain h k iv bs₂ ++ b₂ <;> rfl
 
 /-- **Fundamental Merkle–Damgård chain collision lemma (suffix-free form)**:
@@ -356,38 +333,24 @@ theorem isCollision_extractChainCollision_of_not_suffix
       (extractChainCollision h k iv bs₁ bs₂).1
       (extractChainCollision h k iv bs₁ bs₂).2 = true := by
   induction bs₁ using List.reverseRecOn generalizing bs₂ with
-  | nil => exact False.elim (hsuf₁ List.nil_suffix)
+  | nil => exact (hsuf₁ List.nil_suffix).elim
   | append_singleton bs₁' b₁ ih =>
-    induction bs₂ using List.reverseRecOn with
-    | nil => exact False.elim (hsuf₂ List.nil_suffix)
-    | append_singleton bs₂' b₂ _ =>
-      have hbs₁' : ∀ b ∈ bs₁', b.length = k.length :=
-        fun b hb => hbs₁ b (List.mem_append_left _ hb)
-      have hb₁ : b₁.length = k.length :=
-        hbs₁ b₁ (List.mem_append_right _ (List.mem_singleton_self b₁))
-      have hbs₂' : ∀ b ∈ bs₂', b.length = k.length :=
-        fun b hb => hbs₂ b (List.mem_append_left _ hb)
-      have hb₂ : b₂.length = k.length :=
-        hbs₂ b₂ (List.mem_append_right _ (List.mem_singleton_self b₂))
-      have hlen₁' : (merkleDamgardChain h k iv bs₁').length = k.length :=
-        length_merkleDamgardChain hlen hiv hbs₁'
-      have hlen₂' : (merkleDamgardChain h k iv bs₂').length = k.length :=
-        length_merkleDamgardChain hlen hiv hbs₂'
-      rw [extractChainCollision_concat_of_length hlen hiv hbs₁' hb₁ hbs₂' hb₂]
+    cases bs₂ using List.reverseRecOn with
+    | nil => exact (hsuf₂ List.nil_suffix).elim
+    | append_singleton bs₂' b₂ =>
+      simp only [List.mem_append, List.mem_singleton, or_imp, forall_and, forall_eq] at hbs₁ hbs₂
+      have hlen₁' := length_merkleDamgardChain hlen hiv hbs₁.1
+      have hlen₂' := length_merkleDamgardChain hlen hiv hbs₂.1
+      rw [extractChainCollision_concat_of_length hlen hiv hbs₁.1 hbs₁.2 hbs₂.1 hbs₂.2]
       dsimp only
-      cases hbne : (merkleDamgardChain h k iv bs₁' ++ b₁ !=
-          merkleDamgardChain h k iv bs₂' ++ b₂)
+      split_ifs with hne
+      · simp only [isCollision_eq_true_iff, validCompressionInput_eq_true_iff]
+        exact ⟨by simp [hlen₁', hbs₁.2]; omega, by simp [hlen₂', hbs₂.2]; omega, bne_iff_ne.mp hne,
+          by simpa only [merkleDamgardChain_concat] using hchain⟩
       · obtain ⟨hchain', rfl⟩ :=
-          List.append_inj (bne_eq_false_iff_eq.mp hbne) (by rw [hlen₁', hlen₂'])
-        refine ih hbs₁' hbs₂' hchain'
-          (fun ⟨p, hp⟩ => hsuf₁ ⟨p, hp ▸ (List.append_assoc p bs₁' [b₁]).symm⟩)
-          (fun ⟨p, hp⟩ => hsuf₂ ⟨p, hp ▸ (List.append_assoc p bs₂' [b₁]).symm⟩)
-      · have hne : merkleDamgardChain h k iv bs₁' ++ b₁ ≠
-            merkleDamgardChain h k iv bs₂' ++ b₂ := bne_iff_ne.mp hbne
-        simp only [↓reduceIte, isCollision_eq_true_iff, validCompressionInput_eq_true_iff]
-        refine ⟨by rw [List.length_append, hlen₁', hb₁]; omega,
-          by rw [List.length_append, hlen₂', hb₂]; omega, hne, ?_⟩
-        simpa only [merkleDamgardChain_concat] using hchain
+          List.append_inj (by simpa using hne) (hlen₁'.trans hlen₂'.symm)
+        exact ih hbs₁.1 hbs₂.1 hchain'
+          (fun ⟨p, hp⟩ => hsuf₁ ⟨p, by simp [← hp]⟩) (fun ⟨p, hp⟩ => hsuf₂ ⟨p, by simp [← hp]⟩)
 
 /-- **Merkle–Damgård chain collision lemma (distinct final blocks, [BonehShoup2023], Theorem 8.3
 Case 1)**: if two non-empty `k.length`-bit block chains `bs₁` and `bs₂` differ in their last block
@@ -405,12 +368,10 @@ theorem isCollision_extractChainCollision_of_getLast?_ne
     (hchain : merkleDamgardChain h k iv bs₁ = merkleDamgardChain h k iv bs₂) :
     isCollision h validCompressionInput k.length k
       (extractChainCollision h k iv bs₁ bs₂).1
-      (extractChainCollision h k iv bs₁ bs₂).2 = true := by
-  apply isCollision_extractChainCollision_of_not_suffix hlen hiv hbs₁ hbs₂ hchain
-  · rintro ⟨p, rfl⟩
-    exact hlast (List.getLast?_append_of_ne_nil p hne₁).symm
-  · rintro ⟨p, rfl⟩
-    exact hlast (List.getLast?_append_of_ne_nil p hne₂)
+      (extractChainCollision h k iv bs₁ bs₂).2 = true :=
+  isCollision_extractChainCollision_of_not_suffix hlen hiv hbs₁ hbs₂ hchain
+    (fun ⟨p, hp⟩ => hlast (hp ▸ (List.getLast?_append_of_ne_nil p hne₁).symm))
+    (fun ⟨p, hp⟩ => hlast (hp ▸ List.getLast?_append_of_ne_nil p hne₂))
 
 /-- **Merkle–Damgård chain collision lemma (equal block lengths, [BonehShoup2023], Theorem 8.3
 Case 2)**: if two distinct `k.length`-bit block chains `bs₁ ≠ bs₂` of equal length
@@ -429,13 +390,8 @@ theorem isCollision_extractChainCollision_of_length_eq
     isCollision h validCompressionInput k.length k
       (extractChainCollision h k iv bs₁ bs₂).1
       (extractChainCollision h k iv bs₁ bs₂).2 = true := by
-  apply isCollision_extractChainCollision_of_not_suffix hlen hiv hbs₁ hbs₂ hchain
-  · rintro ⟨p, rfl⟩
-    exact hne
-      (by rw [List.eq_nil_of_length_eq_zero (l := p) (by simpa using hblen.symm), List.nil_append])
-  · rintro ⟨p, rfl⟩
-    exact hne
-      (by rw [List.eq_nil_of_length_eq_zero (l := p) (by simpa using hblen), List.nil_append])
+  refine isCollision_extractChainCollision_of_not_suffix hlen hiv hbs₁ hbs₂ hchain ?_ ?_ <;>
+    rintro ⟨p, rfl⟩ <;> exact hne (by simp_all)
 
 /-- **General suffix-free block-encoding Merkle–Damgård reduction**:
 for any polynomial-time block encoder `encode : ℕ → List Bool → List (List Bool)` that maps valid
@@ -457,17 +413,16 @@ theorem CompressionFamily.collisionResistantOn_merkleDamgardChain
     CollisionResistantOn
       (fun k msg => merkleDamgardChain h k (List.replicate k.length false) (encode k.length msg))
       valid := by
-  let extract (n : ℕ) (k m₁ m₂ : List Bool) : List Bool × List Bool :=
-    extractChainCollision h k (List.replicate n false) (encode n m₁) (encode n m₂)
-  have _ := computableInPolyTime_extractChainCollision hh.polyTime hh.length_eq
-  refine hh.collisionResistant.of_extract extract (by realize_ppt [extract]) ?_
+  have := computableInPolyTime_extractChainCollision hh.polyTime hh.length_eq
+  refine hh.collisionResistant.of_extract
+    (fun n k m₁ m₂ =>
+      extractChainCollision h k (List.replicate n false) (encode n m₁) (encode n m₂))
+    (by realize_ppt) ?_
   filter_upwards [hblocks, hsuffix] with n hblk hsuf k hklen m₁ m₂ hcol
-  rw [isCollision_eq_true_iff] at hcol
-  rcases hcol with ⟨hv₁, hv₂, hne, hdigest⟩
+  rcases isCollision_eq_true_iff.mp hcol with ⟨hv₁, hv₂, hne, hdigest⟩
   subst hklen
-  exact isCollision_extractChainCollision_of_not_suffix (hh.length_eq k)
-    (List.length_replicate) (hblk m₁ hv₁) (hblk m₂ hv₂) hdigest
-    (hsuf m₁ m₂ hv₁ hv₂ hne) (hsuf m₂ m₁ hv₂ hv₁ hne.symm)
+  exact isCollision_extractChainCollision_of_not_suffix (hh.length_eq k) List.length_replicate
+    (hblk m₁ hv₁) (hblk m₂ hv₂) hdigest (hsuf m₁ m₂ hv₁ hv₂ hne) (hsuf m₂ m₁ hv₂ hv₁ hne.symm)
 
 /-! ### Prefix-tagged bit-block encoding and unrestricted Merkle–Damgård hash family -/
 
@@ -501,45 +456,20 @@ theorem length_mdDataBlock (n : ℕ) (b : Bool) : (mdDataBlock n b).length = n :
 private theorem length_of_mem_mdBlocks {n : ℕ} {msg : List Bool} {b : List Bool}
     (hb : b ∈ mdBlocks n msg) : b.length = n := by
   simp only [mdBlocks, List.mem_cons, List.mem_map] at hb
-  rcases hb with rfl | ⟨bit, _, rfl⟩
-  · exact length_mdEndBlock n
-  · exact length_mdDataBlock n bit
-
-private theorem mdEndBlock_ne_mdDataBlock {n : ℕ} (hn : 1 ≤ n) (b : Bool) :
-    mdEndBlock n ≠ mdDataBlock n b := by
-  rcases n with _ | m
-  · omega
-  · intro h
-    simpa [mdEndBlock, mdDataBlock, List.replicate_succ] using congrArg List.head? h
-
-private theorem mdEndBlock_not_mem_map_mdDataBlock {n : ℕ} (hn : 1 ≤ n) (msg : List Bool) :
-    mdEndBlock n ∉ msg.map (mdDataBlock n) := by
-  rintro h
-  obtain ⟨b, _, hb⟩ := List.mem_map.mp h
-  exact mdEndBlock_ne_mdDataBlock hn b hb.symm
-
-private theorem mdDataBlock_injective {n : ℕ} (hn : 2 ≤ n) :
-    Function.Injective (mdDataBlock n) := by
-  rcases n with _ | _ | m
-  · omega
-  · omega
-  · exact fun _ _ h => by simpa [mdDataBlock] using congrArg (fun l => l.tail.head?) h
+  rcases hb with rfl | ⟨_, _, rfl⟩ <;> simp
 
 /-- For `n ≥ 2`, `mdBlocks n m₁` is a suffix of `mdBlocks n m₂` if and only if `m₁ = m₂`. -/
 theorem mdBlocks_suffix_iff {n : ℕ} (hn : 2 ≤ n) {m₁ m₂ : List Bool} :
     mdBlocks n m₁ <:+ mdBlocks n m₂ ↔ m₁ = m₂ := by
-  constructor
-  · rintro ⟨p, hp⟩
-    cases p with
-    | nil =>
-      simp only [mdBlocks, List.nil_append, List.cons.injEq, true_and] at hp
-      exact List.map_injective_iff.mpr (mdDataBlock_injective hn) hp
-    | cons a p' =>
-      simp only [mdBlocks, List.cons_append, List.cons.injEq] at hp
-      exact absurd (hp.2 ▸ List.mem_append_right _ List.mem_cons_self)
-        (mdEndBlock_not_mem_map_mdDataBlock (by omega) m₂)
-  · rintro rfl
-    exact List.suffix_refl _
+  obtain ⟨m, rfl⟩ := Nat.exists_eq_add_of_le' hn
+  refine ⟨fun ⟨p, hp⟩ => ?_, fun h => h ▸ List.suffix_refl _⟩
+  rcases p with _ | ⟨_, p'⟩
+  · simp only [mdBlocks, List.nil_append, List.cons.injEq, true_and] at hp
+    exact List.map_injective_iff.mpr
+      (fun _ _ h => by simpa [mdDataBlock] using congrArg (fun l => l.tail.head?) h) hp
+  · simp only [mdBlocks, List.cons_append, List.cons.injEq] at hp
+    obtain ⟨b, _, hb⟩ := List.mem_map.mp (hp.2 ▸ List.mem_append_right _ List.mem_cons_self)
+    simpa [mdEndBlock, mdDataBlock, List.replicate_succ] using congrArg List.head? hb
 
 private theorem not_suffix_mdBlocks {n : ℕ} (hn : 2 ≤ n) {m₁ m₂ : List Bool} (hne : m₁ ≠ m₂) :
     ¬ (mdBlocks n m₁ <:+ mdBlocks n m₂) :=
@@ -603,7 +533,7 @@ theorem computableInPolyTime_extractMerkleDamgardCollision
         extractMerkleDamgardCollision h p.1 p.2.1 p.2.2)
       (encProd encBits (encProd encBits encBits))
       (encProd encBits encBits) := by
-  have _ := computableInPolyTime_extractChainCollision hh hlen
+  have := computableInPolyTime_extractChainCollision hh hlen
   realize_ppt [extractMerkleDamgardCollision]
 
 /-- Deterministic collision extraction for the one-bit-per-block encoding `mdBlocks`, by the
@@ -633,12 +563,10 @@ message bits into each block and ends with a length block; that theorem is
 encoding `mdBlocks` is suffix-free, so a digest collision yields a compression collision. -/
 theorem CompressionFamily.collisionResistant_merkleDamgard
     {h : List Bool → List Bool → List Bool} (hh : CompressionFamily h) :
-    CollisionResistant (merkleDamgard h) := by
-  refine hh.collisionResistantOn_merkleDamgardChain mdBlocks (fun _ _ => true)
-    computableInPolyTime_mdBlocks ?_ ?_
-  · exact Filter.Eventually.of_forall fun _ _ _ _ hb => length_of_mem_mdBlocks hb
-  · filter_upwards [Filter.eventually_ge_atTop 2] with n hn m₁ m₂ _ _ hne
-    exact not_suffix_mdBlocks hn hne
+    CollisionResistant (merkleDamgard h) :=
+  hh.collisionResistantOn_merkleDamgardChain mdBlocks (fun _ _ => true)
+    computableInPolyTime_mdBlocks (.of_forall fun _ _ _ _ => length_of_mem_mdBlocks)
+    ((Filter.eventually_ge_atTop 2).mono fun _ hn _ _ _ _ => not_suffix_mdBlocks hn)
 
 /-- **Domain extension from compression families to unrestricted hash families**:
 every `2n → n` collision-resistant `CompressionFamily h` induces a full-domain collision-resistant

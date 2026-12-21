@@ -16,10 +16,10 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
 public import CslibFrontier.Languages.Probabilistic.UniformNat
 import CslibFrontier.Computability.Probabilistic.Oracle.RunState
 import CslibFrontier.Computability.Probabilistic.UniformNat
+import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Game.RepeatedInversion.SlotBound
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.RealizePPT
@@ -124,7 +124,7 @@ private theorem eval_map_iterate_sampleList {f : List Bool → List Bool}
     (m n : ℕ) : ProbComp.eval (f^[m] <$> BitString.sampleList n) = BitString.uniformList n := by
   rw [ProbComp.eval_map, BitString.eval_sampleList]
   exact BitString.uniformList_map_of_bijective f^[m] (hf.iterate m)
-    (fun x => congrFun (Function.iterate_invariant (g := List.length) (funext hlen) m) x) n
+    (congrFun (Function.iterate_invariant (g := List.length) (funext hlen) m)) n
 
 /-- Iterating a length-preserving polytime word map a unary-computed number of times is polytime. -/
 @[local fun_prop]
@@ -265,8 +265,8 @@ private def chainPrepare (f : List Bool → List Bool) (d : ℕ → ℕ) (ctx : 
     ℕ × List Bool :=
   (ctx.param, f^[d ctx.param - 1 - ctx.guess] ctx.challenge)
 
-private def chainHandler (f : List Bool → List Bool) (d : ℕ → ℕ) (ctx : ChainCtx)
-    (req : Unit × List Bool) (_ : Unit) : ProbComp (List Bool × Unit) :=
+private def chainHandler (f : List Bool → List Bool) (d : ℕ → ℕ) (ctx : ChainCtx) :
+    Unit × List Bool → Unit → ProbComp (List Bool × Unit) := fun req _ =>
   let step := hashChainRequestStep req
   if 1 ≤ step ∧ step < d ctx.param - ctx.guess then
     pure (f^[d ctx.param - step - ctx.guess - 1] ctx.challenge, ())
@@ -281,34 +281,6 @@ private def chainPost (f : List Bool → List Bool) (d : ℕ → ℕ)
   else
     []
 
-private theorem computableInPolyTime_chainPrepare {f : List Bool → List Bool} {d : ℕ → ℕ}
-    (hf : ComputableInPolyTime f encBits encBits)
-    (hlen : ∀ word, (f word).length = word.length)
-    (hd : ComputableInPolyTime d encUnary encUnary) :
-    ComputableInPolyTime (chainPrepare f d) encChainCtx (encProd encUnary encBits) :=
-  ComputableInPolyTime.prod (by realize_ppt)
-    (computableInPolyTime_iter_length_eq hf hlen (by realize_ppt) (by realize_ppt))
-
-private theorem isPPTOn_chainHandler {f : List Bool → List Bool} {d : ℕ → ℕ}
-    (hf : ComputableInPolyTime f encBits encBits)
-    (hlen : ∀ word, (f word).length = word.length)
-    (hd : ComputableInPolyTime d encUnary encUnary) :
-    IsPPTOn (encHandlerCall encChainCtx encUnit encUnit) (encProd encBits encUnit)
-      (fun p => chainHandler f d p.1 p.2.1 p.2.2) := by
-  realize_ppt [chainHandler, hashChainRequestStep]
-
-private theorem computableInPolyTime_chainPost {f : List Bool → List Bool} {d : ℕ → ℕ}
-    (hf : ComputableInPolyTime f encBits encBits)
-    (hlen : ∀ word, (f word).length = word.length)
-    (hd : ComputableInPolyTime d encUnary encUnary) :
-    ComputableInPolyTime (chainPost f d)
-      (encProd encChainCtx (encProd (encProd encUnary encBits) encUnit)) encBits := by
-  have _ := computableInPolyTime_iter_length_eq
-    (enc := encProd encChainCtx (encProd (encProd encUnary encBits) encUnit))
-    (k := fun r => r.2.1.1 - (d r.1.param - r.1.guess)) (x := fun r => r.2.1.2)
-    hf hlen (by realize_ppt) (by realize_ppt)
-  realize_ppt [chainPost]
-
 /-- `hashChainInverter` runs in uniform strict PPT whenever `f`, `d`, and `adversary` do. -/
 theorem isPPT_hashChainInverter {f : List Bool → List Bool} {d : ℕ → ℕ}
     (hf : ComputableInPolyTime f encBits encBits)
@@ -316,81 +288,52 @@ theorem isPPT_hashChainInverter {f : List Bool → List Bool} {d : ℕ → ℕ}
     (hd : ComputableInPolyTime d encUnary encUnary)
     {adversary : HashChainForger} (hadversary : IsOraclePPT encHashChainOut adversary) :
     IsPPT encBits (hashChainInverter f d adversary) := by
-  have hpres : ∀ ctx (_req : Unit × List Bool) (_s : Unit), True →
-      ∀ res ∈ (ProbComp.eval (chainHandler f d ctx _req _s)).support,
-        True ∧ res.1.length ≤ ctx.challenge.length ∧
-          (encUnit res.2).length ≤ (encUnit _s).length + ctx.challenge.length := by
-    intro ctx req _ _ res hres
-    refine ⟨trivial, ?_, Nat.le_add_right _ _⟩
-    dsimp only [chainHandler] at hres
-    split_ifs at hres <;>
-      simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hres <;>
-      subst hres
-    · exact (congrFun (Function.iterate_invariant (g := List.length) (funext hlen) _) _).le
-    · simp
+  have hprep : ComputableInPolyTime (chainPrepare f d) encChainCtx (encProd encUnary encBits) :=
+    ComputableInPolyTime.prod (by realize_ppt)
+      (computableInPolyTime_iter_length_eq hf hlen (by realize_ppt) (by realize_ppt))
+  have hhand : IsPPTOn (encHandlerCall encChainCtx encUnit encUnit) (encProd encBits encUnit)
+      (fun p => chainHandler f d p.1 p.2.1 p.2.2) := by
+    realize_ppt [chainHandler, hashChainRequestStep]
   have hrun := IsOraclePPT.isPPTOn_runState (resources := fun ctx _ => ctx.challenge.length)
-    hadversary (computableInPolyTime_chainPrepare hf hlen hd)
-    (isPPTOn_chainHandler hf hlen hd) (ComputableInPolyTime.const ()) (fun _ _ => True)
-    (fun _ => trivial) (by realize_ppt) hpres
-  have _ := computableInPolyTime_chainPost hf hlen hd
-  let body : ℕ → List Bool → ProbComp (List Bool) := fun n c => do
-    let g ← ProbComp.sampleDyadicIndex (d n)
-    if g < d n then
-      let ctx : ChainCtx := ⟨n, c, g⟩
-      let out ← ((adversary (chainPrepare f d ctx).1 (chainPrepare f d ctx).2).runState
-        (fun req s => chainHandler f d ctx req s)).run ()
-      return chainPost f d (ctx, out)
-    else return []
-  exact (IsPPTOn.isPPT (program := body) (by realize_ppt [body])).congr fun n c => by
-    dsimp only [body, chainPrepare, chainHandler, chainPost, hashChainInverter]
-    simp only [apply_ite pure]
+    hadversary hprep hhand (ComputableInPolyTime.const ())
+    (fun _ _ => True) (fun _ => trivial) (by realize_ppt) fun ctx req _ _ res hres => by
+      dsimp only [chainHandler] at hres
+      split_ifs at hres <;>
+        simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hres <;>
+        subst hres
+      · exact ⟨trivial, (congrFun (Function.iterate_invariant (funext hlen) _) _).le,
+          Nat.le_add_right _ _⟩
+      · simp
+  have hpost : ComputableInPolyTime (chainPost f d)
+      (encProd encChainCtx (encProd (encProd encUnary encBits) encUnit)) encBits := by
+    have hiter := computableInPolyTime_iter_length_eq
+      (enc := encProd encChainCtx (encProd (encProd encUnary encBits) encUnit))
+      (k := fun r => (Prod.fst r.2).1 - (d r.1.param - r.1.guess)) (x := fun r => (Prod.fst r.2).2)
+      hf hlen (by realize_ppt) (by realize_ppt)
+    realize_ppt [chainPost]
+  exact (IsPPTOn.isPPT (program := fun n c => do
+      let g ← ProbComp.sampleDyadicIndex (d n)
+      if g < d n then
+        let ctx : ChainCtx := ⟨n, c, g⟩
+        let out ← ((adversary (chainPrepare f d ctx).1 (chainPrepare f d ctx).2).runState
+          (fun req s => chainHandler f d ctx req s)).run ()
+        return chainPost f d (ctx, out)
+      else return []) (by realize_ppt)).congr fun n c => by
+    simp only [chainPrepare, chainHandler, chainPost, hashChainInverter, apply_ite pure]
 
-private theorem chainIdx_verify_eq (f : List Bool → List Bool) {D : ℕ} (hD : 0 < D)
-    (seed : List Bool) (q : Unit × List Bool) (tok : List Bool) :
-    verifySkip f (initState f seed D) (Decoder.unary.decode q.2) tok =
-      chainVerify f D [f^[D] seed] (chainIdx D (hashChainRequestStep q)) tok := by
-  simp only [verifySkip, chainVerify, initState, otp, Nat.sub_zero, Nat.zero_add,
-    hashChainRequestStep]
-  by_cases h : 1 ≤ Decoder.unary.decode q.2 ∧ Decoder.unary.decode q.2 ≤ D
-  · have hlt : D - Decoder.unary.decode q.2 < D := Nat.sub_lt hD h.1
-    have hidx : chainIdx D (Decoder.unary.decode q.2) = D - Decoder.unary.decode q.2 := by
-      simp [chainIdx, h]
-    rw [hidx, Nat.div_eq_of_lt hlt, Nat.mod_eq_of_lt hlt,
-      show D - (D - Decoder.unary.decode q.2) = Decoder.unary.decode q.2 by omega,
-      Bool.eq_iff_iff]
-    simp only [decide_eq_true_eq, beq_iff_eq, List.getElem?_cons_zero, Option.some.injEq]
-    exact ⟨fun ⟨_, _, heq⟩ => heq.symm, fun heq => ⟨h.1, h.2, heq.symm⟩⟩
-  · have hfalse : ¬ (0 < Decoder.unary.decode q.2 ∧ Decoder.unary.decode q.2 ≤ D ∧
-        f^[Decoder.unary.decode q.2] tok = f^[D] seed) := by omega
-    have hidx : chainIdx D (Decoder.unary.decode q.2) = D := by simp [chainIdx, h]
-    rw [hidx, Nat.div_self hD, decide_eq_false hfalse]
-    simp
+private theorem chainIdx_div {D i : ℕ} (hD : 0 < D) :
+    chainIdx D i / D = if 1 ≤ i ∧ i ≤ D then 0 else 1 := by
+  unfold chainIdx
+  split_ifs with h
+  · exact Nat.div_eq_of_lt (by omega)
+  · exact Nat.div_self hD
 
-private theorem chainIdx_fresh_eq {D : ℕ} (hD : 0 < D) (q : Unit × List Bool)
-    (tok : List Bool) (log : List ((Unit × List Bool) × List Bool))
-    (h1 : 1 ≤ Decoder.unary.decode q.2) (h2 : Decoder.unary.decode q.2 ≤ D) :
-    hashChainFresh D (Decoder.unary.decode q.2) log =
-      chainUnrevealed (fun q : Unit × List Bool => chainIdx D (hashChainRequestStep q))
-        D q tok log := by
-  dsimp only [hashChainFresh, chainUnrevealed, hashChainRequestStep]
-  congr 1 with entry
-  have hqlt : D - Decoder.unary.decode q.2 < D := Nat.sub_lt hD h1
-  have hq : 1 ≤ Decoder.unary.decode q.2 ∧ Decoder.unary.decode q.2 ≤ D := ⟨h1, h2⟩
-  have hqidx : chainIdx D (Decoder.unary.decode q.2) = D - Decoder.unary.decode q.2 := by
-    simp [chainIdx, hq]
-  simp only [hqidx, Nat.div_eq_of_lt hqlt, Nat.mod_eq_of_lt hqlt]
-  by_cases hr : 1 ≤ Decoder.unary.decode entry.1.2 ∧ Decoder.unary.decode entry.1.2 ≤ D
-  · have hrlt : D - Decoder.unary.decode entry.1.2 < D := Nat.sub_lt hD hr.1
-    have he : chainIdx D (Decoder.unary.decode entry.1.2) =
-        D - Decoder.unary.decode entry.1.2 := by
-      simp [chainIdx, hr]
-    simp only [he, Nat.div_eq_of_lt hrlt, Nat.mod_eq_of_lt hrlt]
-    simp [hr.1, hr.2]
-    omega
-  · have he : chainIdx D (Decoder.unary.decode entry.1.2) = D := by simp [chainIdx, hr]
-    simp only [he, Nat.div_self hD]
-    simp
-    omega
+private theorem chainIdx_mod {D i : ℕ} :
+    chainIdx D i % D = if 1 ≤ i ∧ i ≤ D then D - i else 0 := by
+  unfold chainIdx
+  split_ifs with h
+  · exact Nat.mod_eq_of_lt (by omega)
+  · exact Nat.mod_self D
 
 private theorem eval_hashChainAuthGame_eq_repeated (f : List Bool → List Bool) {D n : ℕ}
     (hD : 0 < D) (adversary : HashChainForger) :
@@ -400,59 +343,30 @@ private theorem eval_hashChainAuthGame_eq_repeated (f : List Bool → List Bool)
         (BitString.sampleList n) f 1 D (toRepeatedForger n adversary)) := by
   simp only [hashChainAuthGame, repeatedIterateUnrevealedExperiment, forgeExperiment,
     chainKeyGen, OracleComp.replicate_succ, OracleComp.replicate_zero, List.map_cons,
-    List.map_nil, toRepeatedForger, pmf_norm]
+    List.map_nil, toRepeatedForger, bind_pure_comp, ProbOracleComp.runLogWith_map,
+    initState, otp, Nat.sub_zero, List.getD_cons_zero, pmf_norm]
   refine PMF.bind_congr_on_support _ _ _ fun seed _ => ?_
-  have hinit : ([f^[D] seed].getD 0 []) = (initState f seed D).current := by
-    simp [initState, otp]
   have hsign : (chainSigner (fun q : Unit × List Bool =>
         chainIdx D (hashChainRequestStep q)) f D) [seed] =
       fun _ req => some (pure (hashChainOracle f (fun _ => D) seed n req)) := by
     funext _ req
-    simp only [chainSigner, Signer.ofSign_apply, hashChainOracle, chainIdx, chainSlot]
-    split_ifs with h
-    · have hlt : D - hashChainRequestStep req < D := Nat.sub_lt hD h.1
-      rw [Nat.div_eq_of_lt hlt, Nat.mod_eq_of_lt hlt]
-      simp [otp]
-    · have hdef : (default : List Bool) = [] := rfl
-      simp [Nat.div_self hD, Nat.mod_self, Function.iterate_zero, hdef]
-  have hlog :
-      ProbComp.eval (ProbOracleComp.runLogWith (adversary n (initState f seed D).current)
-        (fun _ req => some (pure (hashChainOracle f (fun _ => D) seed n req)))) =
-      (ProbComp.eval (ProbOracleComp.runLogWith
-        (do
-          let out ← adversary n ([f^[D] seed].getD 0 [])
-          return (((), encUnary out.1), out.2))
-        (chainSigner (fun q : Unit × List Bool => chainIdx D (hashChainRequestStep q))
-          f D [seed]))).map
-        fun r => ((Decoder.unary.decode r.1.1.2, r.1.2), r.2) := by
-    rw [hinit, hsign]
-    have hmap :
-        (do
-          let out ← adversary n (initState f seed D).current
-          return (((), encUnary out.1), out.2)) =
-        (fun out : ℕ × List Bool => (((), encUnary out.1), out.2)) <$>
-          adversary n (initState f seed D).current :=
-      bind_pure_comp (fun out : ℕ × List Bool => (((), encUnary out.1), out.2))
-        (adversary n (initState f seed D).current)
-    rw [hmap, ProbOracleComp.runLogWith_map, ProbComp.eval_map, PMF.map_comp]
-    have hcomp : ((fun r : ((Unit × List Bool) × List Bool) ×
-          List ((Unit × List Bool) × List Bool) =>
-        ((Decoder.unary.decode r.1.1.2, r.1.2), r.2)) ∘
-        Prod.map (fun out : ℕ × List Bool => (((), encUnary out.1), out.2)) id) = id := by
-      funext r
-      dsimp only [Function.comp_apply, Prod.map, id]
-      simp only [Decoder.unary.decode_enc]
-    rw [hcomp, PMF.map_id]
-  rw [hlog, PMF.bind_map]
-  refine PMF.bind_congr_on_support _ _ _ fun ⟨⟨q, tok⟩, log⟩ _ => ?_
-  change PMF.pure (verifySkip f (initState f seed D) (Decoder.unary.decode q.2) tok &&
-      hashChainFresh D (Decoder.unary.decode q.2) log) = _
-  by_cases hv : verifySkip f (initState f seed D) (Decoder.unary.decode q.2) tok = true
-  · simp only [← chainIdx_verify_eq f hD seed q tok, hv, Bool.true_and]
-    simp only [verifySkip, initState] at hv
-    have hv' := of_decide_eq_true hv
-    exact congrArg PMF.pure (chainIdx_fresh_eq hD q tok log hv'.1 (by omega))
-  · simp [← chainIdx_verify_eq f hD seed q tok, hv]
+    simp only [chainSigner, Signer.ofSign_apply, hashChainOracle, chainSlot,
+      chainIdx_div hD, chainIdx_mod, otp]
+    split_ifs <;> simp [default]
+  rw [hsign]
+  refine PMF.bind_congr_on_support _ _ _ fun ⟨⟨skip, tok⟩, log⟩ _ => congrArg PMF.pure ?_
+  have hreq : hashChainRequestStep ((), encUnary skip) = skip := Decoder.unary.decode_enc skip
+  simp only [verifySkip, chainVerify, hashChainFresh, chainUnrevealed, Prod.map_apply, id_eq,
+    hreq, chainIdx_div hD, chainIdx_mod, Nat.zero_add]
+  split_ifs with h
+  · rw [show D - (D - skip) = skip by omega]
+    by_cases htok : f^[skip] tok = f^[D] seed
+    · simp only [htok, h.2, Nat.lt_of_lt_of_le Nat.zero_lt_one h.1, and_self, decide_true,
+        List.getElem?_cons_zero, beq_self_eq_true, Bool.true_and]
+      congr 1 with entry
+      split_ifs <;> grind
+    · simp [htok, Ne.symm htok]
+  · simp [show ¬ (0 < skip ∧ skip ≤ D ∧ f^[skip] tok = f^[D] seed) by omega]
 
 private noncomputable def hashChainBranch (f : List Bool → List Bool) (D n g : ℕ)
     (adversary : HashChainForger) (c : List Bool) : ProbComp (List Bool) := do
@@ -469,153 +383,51 @@ private noncomputable def hashChainBranch (f : List Bool → List Bool) (D n g :
   else
     return []
 
-private theorem slotOracle_eq_branch (f : List Bool → List Bool) {D g : ℕ}
-    (hD : 0 < D) (c : List Bool) (req : Unit × List Bool) :
-    (if chainIdx D (hashChainRequestStep req) / D = 0 then
-        if g < chainIdx D (hashChainRequestStep req) % D then
-          f^[chainIdx D (hashChainRequestStep req) % D - g - 1] c
-        else ([] : List Bool)
-      else chainSlot f D [[]] (chainIdx D (hashChainRequestStep req))) =
-    (let step := hashChainRequestStep req
-     if 1 ≤ step ∧ step < D - g then f^[D - step - g - 1] c else []) := by
-  by_cases h1 : 1 ≤ hashChainRequestStep req ∧ hashChainRequestStep req ≤ D
-  · have hlt : D - hashChainRequestStep req < D := Nat.sub_lt hD h1.1
-    have hidx : chainIdx D (hashChainRequestStep req) = D - hashChainRequestStep req := by
-      simp [chainIdx, h1]
-    rw [hidx, Nat.div_eq_of_lt hlt, Nat.mod_eq_of_lt hlt]
-    by_cases h2 : hashChainRequestStep req < D - g
-    · have hg : g < D - hashChainRequestStep req := by omega
-      simp [h1.1, h2, hg]
-    · have hg : ¬ (g < D - hashChainRequestStep req) := by omega
-      simp [h2, hg]
-  · have hidx : chainIdx D (hashChainRequestStep req) = D := by simp [chainIdx, h1]
-    rw [hidx, Nat.div_self hD]
-    have hneg : ¬ (1 ≤ hashChainRequestStep req ∧ hashChainRequestStep req < D - g) := by omega
-    have hdef : (default : List Bool) = [] := rfl
-    simp [chainSlot, Nat.div_self hD, Nat.mod_self, Function.iterate_zero, hneg, hdef]
-
 private theorem eval_slotInverter_eq_branch (f : List Bool → List Bool) {D n g : ℕ}
     (hD : 0 < D) (hg : g < D) (adversary : HashChainForger) (c : List Bool) :
     ProbComp.eval (slotInverter (fun q : Unit × List Bool => chainIdx D (hashChainRequestStep q))
       (BitString.sampleList n) f 1 D g (toRepeatedForger n adversary) c) =
     ProbComp.eval (hashChainBranch f D n g adversary c) := by
+  let ans (req : Unit × List Bool) : List Bool :=
+    if 1 ≤ hashChainRequestStep req ∧ hashChainRequestStep req < D - g then
+      f^[D - hashChainRequestStep req - g - 1] c else []
   have hst : (fun req (_ : Unit) =>
-      let step := hashChainRequestStep req
-      if 1 ≤ step ∧ step < D - g then
-        (return (f^[D - step - g - 1] c, ()) : ProbComp (List Bool × Unit))
-      else
-        return ([], ())) =
-      fun req => StateT.lift (pure (let step := hashChainRequestStep req
-        if 1 ≤ step ∧ step < D - g then f^[D - step - g - 1] c else [])) := by
-    funext req s
-    dsimp only [StateT.lift]
-    split_ifs <;> simp
-  have hrep : (OracleComp.replicate (1 - 1) (BitString.sampleList n) :
-      ProbComp (List (List Bool))) = pure [] := by
-    rw [Nat.sub_self, OracleComp.replicate_zero]
-  have hdef : (default : List Bool) = [] := rfl
+      if 1 ≤ hashChainRequestStep req ∧ hashChainRequestStep req < D - g then
+        (pure (f^[D - hashChainRequestStep req - g - 1] c, ()) : ProbComp (List Bool × Unit))
+      else pure ([], ())) = fun req => StateT.lift (pure (ans req)) :=
+    funext fun _ => funext fun _ => by dsimp only [ans]; split_ifs <;> simp [StateT.lift]
+  have horacle (req : Unit × List Bool) :
+      (if chainIdx D (hashChainRequestStep req) / D = 0 then
+          if g < chainIdx D (hashChainRequestStep req) % D then
+            f^[chainIdx D (hashChainRequestStep req) % D - g - 1] c else []
+        else chainSlot f D [[]] (chainIdx D (hashChainRequestStep req))) = ans req := by
+    simp only [ans, chainIdx_div hD, chainIdx_mod, chainSlot,
+      show (default : List Bool) = [] from rfl]
+    split_ifs <;> first | omega | simp
   simp only [slotInverter, hashChainBranch, Nat.div_eq_of_lt hg, Nat.mod_eq_of_lt hg,
-    Nat.sub_zero, hrep, toRepeatedForger]
-  simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, List.map_nil,
-    List.nil_append, List.getD_cons_zero, ProbOracleComp.run_bind,
-    ProbOracleComp.run_pure, PMF.bind_bind]
+    Nat.sub_zero, Nat.sub_self, OracleComp.replicate_zero, toRepeatedForger,
+    List.map_nil, List.nil_append, List.getD_cons_zero, ProbOracleComp.run_bind,
+    ProbOracleComp.run_pure, pmf_norm]
   rw [hst, ProbOracleComp.runState_lift]
-  simp only [ProbComp.eval_map, PMF.bind_map, Function.comp_def, hdef,
-    slotOracle_eq_branch f hD c]
+  simp only [pmf_norm, show (default : List Bool) = [] from rfl, horacle]
   refine PMF.bind_congr_on_support _ _ _ fun (out : ℕ × List Bool) _ => ?_
-  simp only [hashChainRequestStep, Decoder.unary.decode_enc]
-  by_cases h1 : 1 ≤ out.1 ∧ out.1 ≤ D
-  · have hlt : D - out.1 < D := Nat.sub_lt hD h1.1
-    have hidx : chainIdx D out.1 = D - out.1 := by simp [chainIdx, h1]
-    rw [hidx, Nat.div_eq_of_lt hlt, Nat.mod_eq_of_lt hlt]
-    by_cases h2 : D - g ≤ out.1
-    · have hle : D - out.1 ≤ g := by omega
-      have hpow : f^[g - (D - out.1)] out.2 = f^[out.1 - (D - g)] out.2 := by
-        congr 1; omega
-      simp [h2, h1.2, hle, hpow]
-    · have hnle : ¬ (D - out.1 ≤ g) := by omega
-      have hne : ¬ (D - g ≤ out.1 ∧ out.1 ≤ D) := by omega
-      simp only [hnle, and_false, hne, ite_false, ProbComp.eval_pure]
-  · have hidx : chainIdx D out.1 = D := by simp [chainIdx, h1]
-    rw [hidx, Nat.div_self hD]
-    have hne : ¬ (D - g ≤ out.1 ∧ out.1 ≤ D) := by omega
-    simp only [one_ne_zero, false_and, hne, ite_false, ProbComp.eval_pure]
-
-private theorem sum_range_branch_le_dyadic {f : List Bool → List Bool} (d : ℕ → ℕ)
-    (adversary : HashChainForger) (n : ℕ) :
-    ∑ g ∈ Finset.range (d n),
-      ProbComp.eval (inversionExperiment (BitString.sampleList n) f
-        (hashChainBranch f (d n) n g adversary)) true ≤
-    (dyadicSize (d n) : ℝ≥0∞) *
-      ProbComp.eval (inversionGame f (hashChainInverter f d adversary) n) true := by
-  have hcomm :
-      ProbComp.eval (inversionGame f (hashChainInverter f d adversary) n) =
-      (ProbComp.eval (ProbComp.sampleDyadicIndex (d n))).bind fun g =>
-        if g < d n then
-          ProbComp.eval (inversionExperiment (BitString.sampleList n) f
-            (hashChainBranch f (d n) n g adversary))
-        else
-          (BitString.uniformList n).bind fun x => PMF.pure (f [] == f x) := by
-    simp only [inversionGame, inversionExperiment, hashChainInverter, hashChainBranch,
-      BitString.eval_sampleList, pmf_norm]
-    pmf_swap with g
-    split_ifs with hg <;> simp [pmf_norm]
-  rw [hcomm, ProbComp.eval_sampleDyadicIndex, PMF.bind_map, PMF.bind_apply]
-  simp only [tsum_fintype, PMF.uniformOfFintype_apply, Fintype.card_fin, Function.comp_apply,
-    ← Finset.mul_sum]
-  have hsub : ∑ g ∈ Finset.range (d n),
-        ProbComp.eval (inversionExperiment (BitString.sampleList n) f
-          (hashChainBranch f (d n) n g adversary)) true ≤
-      ∑ i : Fin (dyadicSize (d n)),
-        (if i.val < d n then
-          ProbComp.eval (inversionExperiment (BitString.sampleList n) f
-            (hashChainBranch f (d n) n i.val adversary))
-        else
-          (BitString.uniformList n).bind fun x => PMF.pure (f [] == f x)) true := by
-    simp only [apply_ite (fun μ : PMF Bool => μ true)]
-    rw [Fin.sum_univ_eq_sum_range (fun g =>
-      if g < d n then
-        ProbComp.eval (inversionExperiment (BitString.sampleList n) f
-          (hashChainBranch f (d n) n g adversary)) true
-      else
-        ((BitString.uniformList n).bind fun x => PMF.pure (f [] == f x)) true)]
-    calc ∑ g ∈ Finset.range (d n),
-            ProbComp.eval (inversionExperiment (BitString.sampleList n) f
-              (hashChainBranch f (d n) n g adversary)) true
-        = ∑ g ∈ Finset.range (d n),
-            (if g < d n then
-              ProbComp.eval (inversionExperiment (BitString.sampleList n) f
-                (hashChainBranch f (d n) n g adversary)) true
-            else
-              ((BitString.uniformList n).bind fun x => PMF.pure (f [] == f x)) true) :=
-          Finset.sum_congr rfl fun g hg => by simp [Finset.mem_range.mp hg]
-      _ ≤ _ := Finset.sum_le_sum_of_subset (Finset.range_mono (lt_dyadicSize (d n)).le)
-  calc ∑ g ∈ Finset.range (d n),
-          ProbComp.eval (inversionExperiment (BitString.sampleList n) f
-            (hashChainBranch f (d n) n g adversary)) true
-      ≤ _ := hsub
-    _ = (dyadicSize (d n) : ℝ≥0∞) * (((dyadicSize (d n) : ℝ≥0∞))⁻¹ * _) := by
-        rw [← mul_assoc, ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr (dyadicSize_pos _).ne')
-          (ENNReal.natCast_ne_top _), one_mul]
+  simp only [hashChainRequestStep, Decoder.unary.decode_enc, chainIdx_div hD, chainIdx_mod]
+  split_ifs <;> simp only [pmf_norm] <;> grind
 
 /-- When the chain length schedule satisfies `d n = 0`, no adaptive forger can win
 `hashChainAuthGame` (`0 < skip` conflicts with `0 + skip ≤ 0`). -/
 theorem succProbability_hashChainAuthGame_eq_zero_of_zero (f : List Bool → List Bool)
     (d : ℕ → ℕ) (adversary : HashChainForger) {n : ℕ} (hdz : d n = 0) :
     Game.succProbability (ProbComp.eval (hashChainAuthGame f d adversary n)) = 0 := by
-  have hzero : ProbComp.eval (hashChainAuthGame f d adversary n) = PMF.pure false := by
-    simp only [hashChainAuthGame, hdz, ProbComp.eval_bind, ProbComp.eval_pure,
-      BitString.eval_sampleList]
-    rw [← PMF.bind_const (BitString.uniformList n) (PMF.pure false)]
-    refine PMF.bind_congr_on_support _ _ _ fun seed _ => ?_
-    rw [← PMF.bind_const _ (PMF.pure false)]
-    refine PMF.bind_congr_on_support _ _ _ fun ⟨⟨skip, tok⟩, log⟩ _ => ?_
-    have hfail : (decide (0 < skip) && decide ((initState f seed 0).step + skip ≤
-        (initState f seed 0).limit)) = false := by
-      simp only [initState, Nat.zero_add, Bool.and_eq_false_iff, decide_eq_false_iff_not]
-      omega
-    simp [verifySkip, ← Bool.and_assoc, hfail]
-  simp [Game.succProbability, hzero]
+  suffices ProbComp.eval (hashChainAuthGame f d adversary n) true = 0 by
+    simp [Game.succProbability, this]
+  simp only [hashChainAuthGame, hdz, pmf_norm]
+  refine PMF.bind_apply_of_forall _ fun seed =>
+    PMF.bind_apply_of_forall _ fun ⟨⟨skip, tok⟩, _⟩ => ?_
+  refine PMF.pure_apply_of_ne _ _ ?_
+  simp only [verifySkip, initState, Nat.zero_add, ne_eq, eq_comm (a := true), Bool.and_eq_true,
+    decide_eq_true_eq]
+  omega
 
 /-- Concrete adaptive security bound for `hashChainAuthGame`: for any length-preserving bijection
 `f`, any `HashChainForger` wins at security parameter `n` with probability at most
@@ -628,46 +440,37 @@ theorem succProbability_hashChainAuthGame_le {f : List Bool → List Bool}
         Game.succProbability
           (ProbComp.eval (inversionGame f (hashChainInverter f d adversary) n)) := by
   by_cases hD : 0 < d n
-  · have hgame : hashChainAuthGame f d adversary n =
-        hashChainAuthGame f (fun _ => d n) adversary n := by
-      simp only [hashChainAuthGame, hashChainOracle]
-    let idx := fun q : Unit × List Bool => chainIdx (d n) (hashChainRequestStep q)
-    have hstep1 : Game.succProbability (ProbComp.eval (hashChainAuthGame f d adversary n)) =
-        Experiment.succProbability (repeatedIterateExperiment idx (BitString.sampleList n) f 1
-          (d n) (toRepeatedForger n adversary)) := by
-      rw [hgame, Game.succProbability, eval_hashChainAuthGame_eq_repeated f hD adversary]
-      exact succProbability_repeatedIterateUnrevealedExperiment_of_injective idx
-        (BitString.sampleList n) hf.injective 1 hD (toRepeatedForger n adversary)
-    have hstep2 := succProbability_repeatedIterateExperiment_le_sum idx (BitString.sampleList n)
-      f 1 hD (toRepeatedForger n adversary)
-    rw [one_mul] at hstep2
-    have hterms : ∀ g ∈ Finset.range (d n),
-        Experiment.succProbability
-          (@inversionExperiment ProbComp _ (List Bool) (List Bool) instBEqOfDecidableEq
-            (f^[g % d n] <$> BitString.sampleList n) f
-            (slotInverter idx (BitString.sampleList n) f 1 (d n) g
-              (toRepeatedForger n adversary))) =
-        (ProbComp.eval (inversionExperiment (BitString.sampleList n) f
-          (hashChainBranch f (d n) n g adversary)) true).toNNReal := by
-      intro g hg
-      have hg' : g < d n := Finset.mem_range.mp hg
-      simp only [Nat.mod_eq_of_lt hg', Experiment.succProbability, Game.succProbability,
-        inversionExperiment]
-      refine congrArg (fun μ : PMF Bool => (μ true).toNNReal) ?_
-      rw [ProbComp.eval_bind, ProbComp.eval_bind, eval_map_iterate_sampleList hf hlen,
-        BitString.eval_sampleList]
-      refine PMF.bind_congr_on_support _ _ _ fun c _ => ?_
-      rw [ProbComp.eval_bind, ProbComp.eval_bind,
-        eval_slotInverter_eq_branch f hD hg' adversary (f c)]
-      refine PMF.bind_congr_on_support _ _ _ fun z _ => ?_
-      exact congrArg PMF.pure (Bool.eq_iff_iff.mpr (by simp [beq_iff_eq]))
-    have hnn := sum_range_branch_le_dyadic (f := f) d adversary n
-    ennreal_to_nnreal at hnn
-    calc Game.succProbability (ProbComp.eval (hashChainAuthGame f d adversary n))
-        = _ := hstep1
-      _ ≤ _ := hstep2
-      _ = _ := Finset.sum_congr rfl hterms
-      _ ≤ _ := hnn
+  · rw [show hashChainAuthGame f d adversary n = hashChainAuthGame f (fun _ => d n) adversary n by
+        simp only [hashChainAuthGame, hashChainOracle],
+      eval_hashChainAuthGame_eq_repeated f hD adversary]
+    refine (succProbability_repeatedIterateUnrevealedExperiment_of_injective _ _ hf.injective 1 hD
+      (toRepeatedForger n adversary)).trans_le ?_
+    refine le_trans (by
+      simpa only [one_mul] using succProbability_repeatedIterateExperiment_le_sum
+        (fun q : Unit × List Bool => chainIdx (d n) (hashChainRequestStep q))
+        (BitString.sampleList n) f 1 hD (toRepeatedForger n adversary)) ?_
+    let branch (g : ℕ) : Game :=
+      ProbComp.eval (inversionExperiment (BitString.sampleList n) f
+        (if g < d n then hashChainBranch f (d n) n g adversary else fun _ => pure []))
+    have hcomm : ProbComp.eval (inversionGame f (hashChainInverter f d adversary) n) =
+        (PMF.uniformOfFintype (Fin (dyadicSize (d n)))).bind fun g => branch g.val := by
+      simp only [inversionGame, inversionExperiment, hashChainInverter, branch,
+        ProbComp.eval_sampleDyadicIndex, BitString.eval_sampleList, pmf_norm]
+      pmf_swap with g
+      split_ifs <;> simp [hashChainBranch, pmf_norm]
+    rw [hcomm, Game.succProbability_uniform, Fintype.card_fin,
+      mul_div_cancel₀ _ (by exact_mod_cast (dyadicSize_pos (d n)).ne'),
+      Fin.sum_univ_eq_sum_range (fun g => Game.succProbability (branch g))]
+    refine (Finset.sum_congr rfl fun g hg => ?_).trans_le
+      (Finset.sum_le_sum_of_subset (Finset.range_mono (lt_dyadicSize (d n)).le))
+    have hg' : g < d n := Finset.mem_range.mp hg
+    simp only [branch, hg', ↓reduceIte, Nat.mod_eq_of_lt hg', Experiment.succProbability]
+    congr 1
+    simp only [inversionExperiment, pmf_norm, eval_map_iterate_sampleList hf hlen,
+      BitString.eval_sampleList, eval_slotInverter_eq_branch f hD hg' adversary]
+    exact PMF.bind_congr_on_support _ _ _ fun c _ =>
+      PMF.bind_congr_on_support _ _ _ fun z _ =>
+        congrArg PMF.pure (Bool.eq_iff_iff.mpr (by simp [beq_iff_eq]))
   · exact (succProbability_hashChainAuthGame_eq_zero_of_zero f d adversary
       (Nat.eq_zero_of_not_pos hD)).trans_le zero_le
 
@@ -679,7 +482,7 @@ theorem OneWayPermutation.hashChainAuth_secure {f : List Bool → List Bool}
     (adversary : HashChainForger) (hadversary : IsOraclePPT encHashChainOut adversary) :
     Negligible fun n =>
       Game.succProbability (ProbComp.eval (hashChainAuthGame f d adversary n)) := by
-  have _ := hf.oneWay.inversion_negligible _
+  have hinv := hf.oneWay.inversion_negligible _
     (isPPT_hashChainInverter hf.oneWay.polyTime hf.length_eq hd hadversary)
   negligible using succProbability_hashChainAuthGame_le hf.bijective hf.length_eq d adversary
 
@@ -729,27 +532,13 @@ theorem succProbability_hashChainStateGame_le {f : List Bool → List Bool}
       Game.succProbability
         (ProbComp.eval (inversionGame f (hashChainStateInverter f d s adversary) n)) := by
   by_cases hs : s n < d n
-  · have hprot := Protocols.HashChainAuth.probComp_verifySkip_le_inversionExperiment
-      (BitString.sampleList n) f hs (fun st => adversary n st)
-    have hle : ProbComp.eval (hashChainStateGame f d s adversary n) true ≤
-        ProbComp.eval (inversionGame f (hashChainStateInverter f d s adversary) n) true := by
-      calc ProbComp.eval (hashChainStateGame f d s adversary n) true
-          = ProbComp.eval (do
-              let seed ← BitString.sampleList n
-              let p ← adversary n ⟨otp f seed (d n) (s n), s n, d n⟩
-              return verifySkip f ⟨otp f seed (d n) (s n), s n, d n⟩ p.1 p.2) true := by
-            simp [hashChainStateGame, hs]
-        _ ≤ ProbComp.eval (@inversionExperiment ProbComp _ (List Bool) (List Bool) List.instBEq
-              (f^[d n - s n - 1] <$> BitString.sampleList n) f
-              fun c => do
-                let p ← adversary n ⟨c, s n, d n⟩
-                return f^[p.1 - 1] p.2) true := by
-            convert hprot
-        _ = ProbComp.eval (inversionGame f (hashChainStateInverter f d s adversary) n) true := by
-            simp only [inversionGame, inversionExperiment, hashChainStateInverter, hs, ite_true]
-            rw [ProbComp.eval_bind, ProbComp.eval_bind, eval_map_iterate_sampleList hf hlen,
-              BitString.eval_sampleList]
-    exact Game.succProbability_mono hle
+  · refine Game.succProbability_mono ?_
+    have hprot := Protocols.HashChainAuth.probComp_verifySkip_le_inversionExperiment
+      (BitString.sampleList n) f hs (adversary n)
+    simp only [hashChainStateGame, inversionGame, inversionExperiment, hashChainStateInverter,
+      hs, ↓reduceIte, ProbComp.eval_bind, BitString.eval_sampleList] at hprot ⊢
+    rw [eval_map_iterate_sampleList hf hlen] at hprot
+    convert hprot
   · simp [hashChainStateGame, hs, Game.succProbability]
 
 /-- Fixed-state S/KEY `verifySkip` verification is asymptotically unforgeable under any

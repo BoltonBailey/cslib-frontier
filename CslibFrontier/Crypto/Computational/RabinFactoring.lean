@@ -20,7 +20,9 @@ public import Cslib.Foundations.Data.BitString
 import CslibFrontier.Computability.Complexity.Problems.ModularSquareRoot
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 import CslibFrontier.Crypto.Game.Linear
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.RealizePPT
 
@@ -140,28 +142,17 @@ theorem modulus_pos (desc : BlumDesc) : 0 < desc.modulus :=
 
 /-- Every Blum prime is at least `3`. -/
 theorem three_le_p (desc : BlumDesc) : 3 ≤ desc.p := by
-  have hp2 := desc.hp.two_le
-  have hp3 := desc.hp3
-  omega
+  grind [desc.hp.two_le, desc.hp3]
 
 /-- Every Blum prime is at least `3`. -/
 theorem three_le_q (desc : BlumDesc) : 3 ≤ desc.q := by
-  have hq2 := desc.hq.two_le
-  have hq3 := desc.hq3
-  omega
+  grind [desc.hq.two_le, desc.hq3]
 
 /-- Every Blum modulus is at least `21`. -/
 theorem twentyOne_le_modulus (desc : BlumDesc) : 21 ≤ desc.modulus := by
-  have hp3 := desc.three_le_p
-  have hq3 := desc.three_le_q
-  have hpq := desc.hpq
-  have hp_mod := desc.hp3
-  have hq_mod := desc.hq3
-  by_cases hp : desc.p = 3
-  · have hq7 : 7 ≤ desc.q := by omega
-    nlinarith
-  · have hp7 : 7 ≤ desc.p := by omega
-    nlinarith
+  have h : 7 ≤ desc.p ∨ 7 ≤ desc.q := by
+    grind [desc.three_le_p, desc.three_le_q, desc.hpq, desc.hp3, desc.hq3]
+  rcases h with h | h <;> nlinarith [desc.three_le_p, desc.three_le_q]
 
 /-- View a Blum modulus descriptor as a `ModulusDesc`. -/
 @[expose]
@@ -193,9 +184,7 @@ computable in polynomial time. -/
 theorem computableInPolyTime_rabinEval {α : Type} {enc : α ↪ List Bool} {N x : α → ℕ}
     (hN : ComputableInPolyTime N enc encNat) (hx : ComputableInPolyTime x enc encNat) :
     ComputableInPolyTime (fun a => rabinEval (N a) (x a)) enc encNat := by
-  unfold rabinEval
-  simp only [pow_two]
-  exact ComputableInPolyTime.binary_mod' (by fun_prop) hN
+  simpa only [rabinEval, pow_two] using ComputableInPolyTime.binary_mod' (by fun_prop) hN
 
 /-- The integer factoring experiment: sample `desc ← gen n`, run `A n N`, and accept when `A`
 returns a nontrivial factorization `1 < a`, `1 < b`, `a * b = N`. -/
@@ -323,43 +312,23 @@ private theorem crt_combine_sq_modEq {a b y : ℕ} (ha : a.Prime) (hb : b.Prime)
     let u := (sp + a - sq % a) * inv % a
     (sq + b * u) ^ 2 ≡ y [MOD a * b] := by
   intro sp sq inv u
-  have hcop : Nat.Coprime a b := (Nat.coprime_primes ha hb).mpr hab
-  rw [← Nat.modEq_and_modEq_iff_modEq_mul hcop]
   rcases hsq with ⟨x, hx⟩
-  have hsq_a : ∃ z : ℕ, z ^ 2 ≡ y [MOD a] := ⟨x, hx.of_dvd (dvd_mul_right a b)⟩
-  have hsq_b : ∃ z : ℕ, z ^ 2 ≡ y [MOD b] := ⟨x, hx.of_dvd (dvd_mul_left b a)⟩
-  have hsp : sp ^ 2 ≡ y [MOD a] :=
-    Complexity.ModularSquareRoot.pow_add_one_div_four_sq_modEq ha ha3 hsq_a
-  have hsq' : sq ^ 2 ≡ y [MOD b] :=
-    Complexity.ModularSquareRoot.pow_add_one_div_four_sq_modEq hb hb3 hsq_b
-  have hmod_b : sq + b * u ≡ sq [MOD b] := by
-    rw [Nat.ModEq, Nat.add_mul_mod_self_left]
+  rw [← Nat.modEq_and_modEq_iff_modEq_mul ((Nat.coprime_primes ha hb).mpr hab)]
   have hmod_a : sq + b * u ≡ sp [MOD a] := by
     have : Fact a.Prime := ⟨ha⟩
+    have hpow : (b : ZMod a) * (b : ZMod a) ^ (a - 2) = 1 := by
+      rw [← pow_succ', show a - 2 + 1 = a - 1 by grind [ha.two_le], ZMod.pow_card_sub_one_eq_one
+        fun h0 => hab.symm ((hb.dvd_iff_eq ha.ne_one).mp ((ZMod.natCast_eq_zero_iff b a).mp h0))]
     rw [← ZMod.natCast_eq_natCast_iff]
-    have hsq_le : sq % a ≤ a := Nat.le_of_lt (Nat.mod_lt sq ha.pos)
-    have hle : sq % a ≤ sp + a := by omega
-    dsimp only [u, inv]
-    rw [Nat.cast_add, Nat.cast_mul, ZMod.natCast_mod, Nat.cast_mul, Nat.cast_sub hle,
-      Nat.cast_add, ZMod.natCast_self, add_zero, ZMod.natCast_mod, ZMod.natCast_mod,
-      ZMod.natCast_mod, Nat.cast_pow, Nat.cast_pow]
-    have hb0 : (b : ZMod a) ≠ 0 := by
-      intro h0
-      exact hab.symm ((hb.dvd_iff_eq ha.ne_one).mp ((ZMod.natCast_eq_zero_iff b a).mp h0))
-    have ha2 : 2 ≤ a := ha.two_le
-    calc
-      (sq : ZMod a) + (b : ZMod a) *
-          (((y : ZMod a) ^ ((a + 1) / 4) - (sq : ZMod a)) * (b : ZMod a) ^ (a - 2))
-          = (sq : ZMod a) +
-              ((y : ZMod a) ^ ((a + 1) / 4) - (sq : ZMod a)) *
-                ((b : ZMod a) ^ (a - 2) * (b : ZMod a) ^ 1) := by ring
-      _ = (sq : ZMod a) +
-            ((y : ZMod a) ^ ((a + 1) / 4) - (sq : ZMod a)) * (b : ZMod a) ^ (a - 1) := by
-          rw [← pow_add, show a - 2 + 1 = a - 1 by omega]
-      _ = (sq : ZMod a) + ((y : ZMod a) ^ ((a + 1) / 4) - (sq : ZMod a)) * 1 := by
-          rw [ZMod.pow_card_sub_one_eq_one hb0]
-      _ = (y : ZMod a) ^ ((a + 1) / 4) := by ring
-  exact ⟨(hmod_a.pow 2).trans hsp, (hmod_b.pow 2).trans hsq'⟩
+    simp only [u, inv, Nat.cast_add, Nat.cast_mul, ZMod.natCast_mod,
+      Nat.cast_sub (le_trans (Nat.mod_lt _ ha.pos).le (Nat.le_add_left a sp)),
+      ZMod.natCast_self, add_zero, Nat.cast_pow]
+    linear_combination ((sp : ZMod a) - (sq : ZMod a)) * hpow
+  exact ⟨(hmod_a.pow 2).trans (Complexity.ModularSquareRoot.pow_add_one_div_four_sq_modEq ha ha3
+      ⟨x, hx.of_dvd (dvd_mul_right a b)⟩),
+    ((show sq + b * u ≡ sq [MOD b] from Nat.add_mul_mod_self_left sq b u).pow 2).trans
+      (Complexity.ModularSquareRoot.pow_add_one_div_four_sq_modEq hb hb3
+        ⟨x, hx.of_dvd (dvd_mul_left b a)⟩)⟩
 
 /-- CRT square-root extraction `crtSqrt` is computable in polynomial time. -/
 theorem computableInPolyTime_crtSqrt {α : Type} {enc : α ↪ List Bool}
@@ -368,20 +337,15 @@ theorem computableInPolyTime_crtSqrt {α : Type} {enc : α ↪ List Bool}
     (ha : ComputableInPolyTime a enc encNat)
     (hb : ComputableInPolyTime b enc encNat) :
     ComputableInPolyTime (fun x => crtSqrt (y x) (a x) (b x)) enc encNat := by
-  unfold crtSqrt
-  dsimp only
-  have _ : ComputableInPolyTime
-      (fun x => y x ^ ((a x + 1) / 4) % (if a x = 0 then 1 else a x)) enc encNat :=
-    ComputableInPolyTime.binary_powMod hy (by realize_ppt) (by realize_ppt)
-      fun x => by split_ifs <;> omega
-  have _ : ComputableInPolyTime
-      (fun x => y x ^ ((b x + 1) / 4) % (if b x = 0 then 1 else b x)) enc encNat :=
-    ComputableInPolyTime.binary_powMod hy (by realize_ppt) (by realize_ppt)
-      fun x => by split_ifs <;> omega
-  have _ : ComputableInPolyTime
-      (fun x => b x ^ (a x - 2) % (if a x = 0 then 1 else a x)) enc encNat :=
-    ComputableInPolyTime.binary_powMod hb (by realize_ppt) (by realize_ppt)
-      fun x => by split_ifs <;> omega
+  dsimp only [crtSqrt]
+  have hpow {u e m : α → ℕ} (hu : ComputableInPolyTime u enc encNat)
+      (he : ComputableInPolyTime e enc encNat) (hm : ComputableInPolyTime m enc encNat) :
+      ComputableInPolyTime (fun x => u x ^ e x % (if m x = 0 then 1 else m x)) enc encNat :=
+    ComputableInPolyTime.binary_powMod hu he (by realize_ppt) fun x => by split_ifs <;> omega
+  have h1 := hpow (e := fun x => (a x + 1) / 4) hy (by realize_ppt) ha
+  have h2 := hpow (e := fun x => (b x + 1) / 4) hy (by realize_ppt) hb
+  have h3 := hpow (e := fun x => a x - 2) hb (by realize_ppt) ha
+  clear hpow
   realize_ppt
 
 private theorem computableInPolyTime_rabinFactorPair {α : Type} {enc : α ↪ List Bool}
@@ -416,21 +380,13 @@ private theorem crtSqrt_sq_mod_eq {desc : BlumDesc} {a b x : ℕ}
     crtSqrt (rabinEval desc.modulus x) a b ^ 2 % desc.modulus = rabinEval desc.modulus x := by
   set y := rabinEval desc.modulus x
   have hy_lt : y < desc.modulus := Nat.mod_lt _ desc.modulus_pos
-  have hy_mod : x ^ 2 ≡ y [MOD a * b] := by
-    rw [hab]
-    exact (Nat.mod_modEq (x ^ 2) desc.modulus).symm
-  have ha0 : a ≠ 0 := by omega
-  have hb0 : b ≠ 0 := by omega
-  have hcrt_eq : crtSqrt y a b =
-      y ^ ((b + 1) / 4) % b + b * ((y ^ ((a + 1) / 4) % a + a - (y ^ ((b + 1) / 4) % b) % a) *
-        (b ^ (a - 2) % a) % a) := by
-    simp only [crtSqrt, ha0, hb0, ↓reduceIte]
-  rw [hcrt_eq]
+  have hy_mod : x ^ 2 ≡ y [MOD a * b] := hab ▸ (Nat.mod_modEq (x ^ 2) desc.modulus).symm
+  simp only [crtSqrt, show a ≠ 0 by omega, show b ≠ 0 by omega, ↓reduceIte]
   rcases mul_eq_mul_primes_cases desc.hp desc.hq ha hb hab with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-  · have hmod := crt_combine_sq_modEq desc.hp desc.hq desc.hpq desc.hp3 desc.hq3 ⟨x, hy_mod⟩
-    rwa [Nat.ModEq, Nat.mod_eq_of_lt hy_lt] at hmod
-  · have hmod := crt_combine_sq_modEq desc.hq desc.hp desc.hpq.symm desc.hq3 desc.hp3 ⟨x, hy_mod⟩
-    rwa [Nat.ModEq, mul_comm desc.q desc.p, Nat.mod_eq_of_lt hy_lt] at hmod
+  · simpa [Nat.ModEq, Nat.mod_eq_of_lt hy_lt] using
+      crt_combine_sq_modEq desc.hp desc.hq desc.hpq desc.hp3 desc.hq3 ⟨x, hy_mod⟩
+  · simpa [Nat.ModEq, mul_comm desc.q desc.p, Nat.mod_eq_of_lt hy_lt] using
+      crt_combine_sq_modEq desc.hq desc.hp desc.hpq.symm desc.hq3 desc.hp3 ⟨x, hy_mod⟩
 
 /-- Success probability of `factoringGame gen F n` is at most that of
 `rabinInversionGame gen (factorToRabin F) n`. -/
@@ -438,13 +394,12 @@ theorem succProbability_factoringGame_le (gen : BlumGen)
     (F : ℕ → ℕ → ProbComp (ℕ × ℕ)) (n : ℕ) :
     Game.succProbability (factoringGame gen F n) ≤
       Game.succProbability (rabinInversionGame gen (factorToRabin F) n) := by
-  simp only [factoringGame, rabinInversionGame, Bind.bind, Pure.pure]
-  refine Game.succProbability_bind_mono_on_support _ fun desc _ => ?_
-  refine (le_of_eq (congrArg Game.succProbability (PMF.bind_const
-    (ProbComp.eval (BitString.sampleList (2 * desc.modulus.bits.length))) _).symm)).trans ?_
-  refine Game.succProbability_bind_mono_on_support _ fun r _ => ?_
-  simp only [factorToRabin, ProbComp.eval_bind, PMF.bind_bind]
-  refine Game.succProbability_bind_mono_on_support _ fun ab _ => ?_
+  simp only [factoringGame, rabinInversionGame, factorToRabin, pmf_norm]
+  refine Game.succProbability_bind_mono_on_support _ fun desc _ =>
+    (congrArg Game.succProbability (PMF.bind_const
+      (ProbComp.eval (BitString.sampleList (2 * desc.modulus.bits.length))) _).symm).trans_le
+      (Game.succProbability_bind_mono_on_support _ fun r _ =>
+        Game.succProbability_bind_mono_on_support _ fun ab _ => ?_)
   by_cases h : 1 < ab.1 ∧ 1 < ab.2 ∧ ab.1 * ab.2 = desc.modulus
   · simp [Game.succProbability, h, crtSqrt_sq_mod_eq h.1 h.2.1 h.2.2]
   · simp [Game.succProbability, h]
@@ -457,32 +412,17 @@ theorem factoringHard_of_rabinOneWay {gen : BlumGen} (h : RabinOneWay gen) :
 private theorem tsum_uniformList_mul (L : ℕ) (g : List Bool → ℝ≥0∞) :
     (∑' r : List Bool, BitString.uniformList L r * g r) =
       (2 ^ L : ℝ≥0∞)⁻¹ * ∑ x : Fin (2 ^ L), g (List.ofFn ((BitString.equivFin L).symm x)) := by
-  simp only [BitString.uniformList, PMF.map_apply, PMF.uniformOfFintype_apply,
-    Fintype.card_fun, Fintype.card_fin, Fintype.card_bool]
-  have hcomm : (∑' r : List Bool,
-      (∑' f : Fin L → Bool, if r = List.ofFn f then ((2 ^ L : ℕ) : ℝ≥0∞)⁻¹ else 0) * g r) =
-      ∑' f : Fin L → Bool, ((2 ^ L : ℕ) : ℝ≥0∞)⁻¹ * g (List.ofFn f) := by
-    simp_rw [← ENNReal.tsum_mul_right]
-    rw [tsum_comm]
-    refine tsum_congr fun f => ?_
-    rw [tsum_eq_single (List.ofFn f) (fun r hr => by simp [hr])]
-    simp
-  rw [hcomm, tsum_fintype, ← Finset.mul_sum]
-  congr 1
-  · simp
-  exact Fintype.sum_equiv (BitString.equivFin L)
-    (fun f => g (List.ofFn f))
-    (fun x => g (List.ofFn ((BitString.equivFin L).symm x)))
-    (fun f => by simp)
+  rw [BitString.uniformList, PMF.tsum_map_mul, tsum_fintype]
+  simp only [PMF.uniformOfFintype_apply, Fintype.card_fun, Fintype.card_fin, Fintype.card_bool,
+    Nat.cast_pow, Nat.cast_ofNat, ← Finset.mul_sum]
+  exact congrArg _ (Fintype.sum_equiv (BitString.equivFin L) _ _ fun f => by simp)
 
 /-- Every positive `N` satisfies `N ≤ 2 ^ (2 * N.bits.length) / N`. -/
 theorem le_two_pow_two_mul_bits_length_div (N : ℕ) (hN : 0 < N) :
     N ≤ 2 ^ (2 * N.bits.length) / N := by
   have hlt : N < 2 ^ N.bits.length := Nat.size_eq_bits_len N ▸ Nat.lt_size_self N
-  have hsq : N * N ≤ 2 ^ (2 * N.bits.length) := by
-    rw [two_mul, pow_add]
-    exact Nat.mul_le_mul hlt.le hlt.le
-  exact (Nat.le_div_iff_mul_le hN).mpr hsq
+  rw [Nat.le_div_iff_mul_le hN, two_mul, pow_add]
+  exact Nat.mul_le_mul hlt.le hlt.le
 
 /-! ### Counting Rabin preimages -/
 
@@ -494,22 +434,7 @@ private theorem rabinFactorPair_good_iff {u N : ℕ} :
       1 < Nat.gcd u N ∧ Nat.gcd u N < N := by
   have hmul : Nat.gcd u N * (N / Nat.gcd u N) = N := Nat.mul_div_cancel' (Nat.gcd_dvd_right u N)
   simp only [rabinFactorPair, hmul, and_true]
-  refine and_congr_right fun h1 => ⟨fun h2 => ?_, fun h2 => ?_⟩
-  · calc Nat.gcd u N = Nat.gcd u N * 1 := (mul_one _).symm
-      _ < Nat.gcd u N * (N / Nat.gcd u N) := Nat.mul_lt_mul_of_pos_left h2 (by omega)
-      _ = N := hmul
-  · by_contra hle
-    have : Nat.gcd u N * (N / Nat.gcd u N) ≤ Nat.gcd u N * 1 := Nat.mul_le_mul_left _ (by omega)
-    omega
-
-/-- A divisor `d` of `N` with `1 < d` that divides `u`, when `N` itself does not divide `u`,
-forces `gcd u N` to be a nontrivial factor of `N`. -/
-private theorem one_lt_gcd_lt_of_dvd {u N d : ℕ} (hN : 0 < N) (hd : 1 < d) (hdN : d ∣ N)
-    (hdu : d ∣ u) (hNu : ¬ N ∣ u) : 1 < Nat.gcd u N ∧ Nat.gcd u N < N := by
-  refine ⟨lt_of_lt_of_le hd (Nat.le_of_dvd (Nat.gcd_pos_of_pos_right u hN)
-    (Nat.dvd_gcd hdu hdN)), lt_of_le_of_ne (Nat.le_of_dvd hN (Nat.gcd_dvd_right u N)) ?_⟩
-  intro h
-  exact hNu (h ▸ Nat.gcd_dvd_left u N)
+  constructor <;> rintro ⟨h1, h2⟩ <;> exact ⟨h1, by nlinarith⟩
 
 /-- Modulo a prime, two square roots of `x' ^ 2` that agree on whether they are `≡ x'` are
 congruent. -/
@@ -517,13 +442,8 @@ private theorem modEq_of_sq_modEq_of_decide_eq {p a b x' : ℕ} (hp : p.Prime)
     (ha : a ^ 2 ≡ x' ^ 2 [MOD p]) (hb : b ^ 2 ≡ x' ^ 2 [MOD p])
     (hab : a ≡ x' [MOD p] ↔ b ≡ x' [MOD p]) : a ≡ b [MOD p] := by
   have : Fact p.Prime := ⟨hp⟩
-  simp only [← ZMod.natCast_eq_natCast_iff, Nat.cast_pow] at ha hb hab ⊢
-  rcases sq_eq_sq_iff_eq_or_eq_neg.mp ha with ha | ha <;>
-    rcases sq_eq_sq_iff_eq_or_eq_neg.mp hb with hb | hb
-  · rw [ha, hb]
-  · rw [ha, hab.mp ha]
-  · rw [hab.mpr hb, hb]
-  · rw [ha, hb]
+  simp only [← ZMod.natCast_eq_natCast_iff, Nat.cast_pow, sq_eq_sq_iff_eq_or_eq_neg] at ha hb hab ⊢
+  grind
 
 /-- Numbers with congruent squares are coprime to the modulus together. -/
 private theorem coprime_of_sq_modEq {N a b : ℕ} (h : a ^ 2 ≡ b ^ 2 [MOD N]) (hb : Nat.Coprime b N) :
@@ -533,42 +453,30 @@ private theorem coprime_of_sq_modEq {N a b : ℕ} (h : a ^ 2 ≡ b ^ 2 [MOD N]) 
 
 /-- An odd prime that does not divide `x'` does not divide `u + x'` when `u ≡ x'`. -/
 private theorem not_dvd_add_of_modEq {p u x' : ℕ} (hp : p.Prime) (hp2 : p ≠ 2) (hpx : ¬ p ∣ x')
-    (hu : u ≡ x' [MOD p]) : ¬ p ∣ u + x' := by
-  intro h
-  have h2x : p ∣ 2 * x' := (((hu.add_right x').dvd_iff dvd_rfl).mp h).trans (by rw [two_mul])
-  rcases (Nat.Prime.dvd_mul hp).mp h2x with h2 | h2
-  · exact hp2 ((Nat.prime_dvd_prime_iff_eq hp Nat.prime_two).mp h2)
-  · exact hpx h2
+    (hu : u ≡ x' [MOD p]) : ¬ p ∣ u + x' := fun h =>
+  ((Nat.Prime.dvd_mul hp).mp
+    (by simpa [two_mul] using ((hu.add_right x').dvd_iff dvd_rfl).mp h)).elim
+    (fun h2 => hp2 ((Nat.prime_dvd_prime_iff_eq hp Nat.prime_two).mp h2)) hpx
 
 /-- A residue modulo `p * q` that is `≡ x'` modulo `p` and `≡ -x'` modulo `q`. -/
 private theorem exists_crt_root {p q : ℕ} (hp : p.Prime) (hq : q.Prime) (hpq : p ≠ q) (x' : ℕ) :
     ∃ r < p * q, r ≡ x' [MOD p] ∧ q ∣ r + x' := by
   let c := Nat.chineseRemainder ((Nat.coprime_primes hp hq).mpr hpq) x' ((q - 1) * x')
-  refine ⟨c, Nat.chineseRemainder_lt_mul _ _ _ hp.ne_zero hq.ne_zero, c.property.1, ?_⟩
-  have hq1 : (q - 1) * x' + x' = q * x' := by
-    rw [Nat.sub_one_mul, Nat.sub_add_cancel (Nat.le_mul_of_pos_left x' hq.pos)]
-  refine (Nat.modEq_zero_iff_dvd).mp ?_
-  calc (c : ℕ) + x' ≡ (q - 1) * x' + x' [MOD q] := c.property.2.add_right x'
-    _ = q * x' := hq1
-    _ ≡ 0 [MOD q] := (Nat.modEq_zero_iff_dvd).mpr (dvd_mul_right q x')
+  refine ⟨c, Nat.chineseRemainder_lt_mul _ _ _ hp.ne_zero hq.ne_zero, c.property.1,
+    Nat.modEq_zero_iff_dvd.mp ((c.property.2.add_right x').trans ?_)⟩
+  rw [Nat.sub_one_mul, Nat.sub_add_cancel (Nat.le_mul_of_pos_left x' hq.pos)]
+  exact Nat.modEq_zero_iff_dvd.mpr (dvd_mul_right q x')
 
 /-- Each residue class modulo `N` contains at least `2 ^ L / N` numbers below `2 ^ L`. -/
 theorem le_card_residueClass {N L r : ℕ} (hr : r < N) :
     2 ^ L / N ≤ (Finset.univ.filter (fun x : Fin (2 ^ L) => x.val % N = r)).card := by
-  have hN : 0 < N := lt_of_le_of_lt (Nat.zero_le r) hr
-  let θ : Fin (2 ^ L / N) → Fin (2 ^ L) := fun m => ⟨m.val * N + r, by
-    have h1 : (m.val + 1) * N ≤ 2 ^ L / N * N := Nat.mul_le_mul_right N m.isLt
-    have h2 : 2 ^ L / N * N ≤ 2 ^ L := Nat.div_mul_le_self _ _
-    rw [Nat.add_mul, one_mul] at h1
-    omega⟩
-  have hmem : ∀ m ∈ (Finset.univ : Finset (Fin (2 ^ L / N))),
-      θ m ∈ Finset.univ.filter (fun x : Fin (2 ^ L) => x.val % N = r) := fun m _ => by
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, θ, Nat.mul_add_mod_self_right,
-      Nat.mod_eq_of_lt hr]
-  have hinj : Set.InjOn θ (Finset.univ : Finset (Fin (2 ^ L / N))) := fun m₁ _ m₂ _ h => by
-    have h' : m₁.val * N + r = m₂.val * N + r := congrArg Fin.val h
-    exact Fin.ext (Nat.eq_of_mul_eq_mul_right hN (Nat.add_right_cancel h'))
-  simpa using Finset.card_le_card_of_injOn θ hmem hinj
+  simpa using Finset.card_le_card_of_injOn (s := Finset.univ)
+    (t := Finset.univ.filter (fun x : Fin (2 ^ L) => x.val % N = r))
+    (fun m : Fin (2 ^ L / N) => ⟨m.val * N + r, by
+      nlinarith [Nat.mul_le_mul_right N m.isLt, Nat.div_mul_le_self (2 ^ L) N]⟩)
+    (fun m _ => by simp [Nat.mul_add_mod_self_right, Nat.mod_eq_of_lt hr])
+    (fun _ _ _ _ h => Fin.ext (Nat.eq_of_mul_eq_mul_right (by omega)
+      (Nat.add_right_cancel (congrArg Fin.val h))))
 
 /-- At most `4 * (2 ^ L / (p * q) + 1)` numbers below `2 ^ L` square to `x' ^ 2` modulo
 `p * q`: such an `x` is determined by its quotient by `p * q` and by whether it is `≡ x'`
@@ -576,57 +484,58 @@ modulo `p` and modulo `q`. -/
 private theorem card_sq_modEq_le {p q L x' : ℕ} (hp : p.Prime) (hq : q.Prime) (hpq : p ≠ q) :
     (Finset.univ.filter (fun x : Fin (2 ^ L) => x.val ^ 2 ≡ x' ^ 2 [MOD p * q])).card ≤
       4 * (2 ^ L / (p * q) + 1) := by
-  let ψ : Fin (2 ^ L) → (Bool × Bool) × Fin (2 ^ L / (p * q) + 1) := fun x =>
-    ((decide (x.val ≡ x' [MOD p]), decide (x.val ≡ x' [MOD q])),
-      ⟨x.val / (p * q), Nat.lt_succ_of_le (Nat.div_le_div_right x.isLt.le)⟩)
-  have hinj : Set.InjOn ψ (Finset.univ.filter (fun x : Fin (2 ^ L) =>
-      x.val ^ 2 ≡ x' ^ 2 [MOD p * q])) := by
-    intro x₁ hx₁ x₂ hx₂ heq
-    simp only [Finset.coe_filter, Finset.mem_univ, true_and, Set.mem_ofPred_eq] at hx₁ hx₂
-    simp only [ψ, Prod.mk.injEq, Fin.mk.injEq, decide_eq_decide] at heq
-    obtain ⟨⟨hbp, hbq⟩, hdiv⟩ := heq
-    have hmodp := modEq_of_sq_modEq_of_decide_eq hp
-      (hx₁.of_dvd (dvd_mul_right p q)) (hx₂.of_dvd (dvd_mul_right p q)) hbp
-    have hmodq := modEq_of_sq_modEq_of_decide_eq hq
-      (hx₁.of_dvd (dvd_mul_left q p)) (hx₂.of_dvd (dvd_mul_left q p)) hbq
-    have hmod : x₁.val % (p * q) = x₂.val % (p * q) :=
-      (Nat.modEq_and_modEq_iff_modEq_mul ((Nat.coprime_primes hp hq).mpr hpq)).mp ⟨hmodp, hmodq⟩
-    ext
-    rw [← Nat.div_add_mod x₁.val (p * q), ← Nat.div_add_mod x₂.val (p * q), hdiv, hmod]
-  have hcard := Finset.card_le_card_of_injOn ψ (fun _ _ => Finset.mem_univ _) hinj
-  simpa [Fintype.card_prod, Fintype.card_bool, Fintype.card_fin] using hcard
+  simpa [Fintype.card_prod] using Finset.card_le_card_of_injOn
+    (fun x : Fin (2 ^ L) => ((decide (x.val ≡ x' [MOD p]), decide (x.val ≡ x' [MOD q])),
+      (⟨x.val / (p * q), Nat.lt_succ_of_le (Nat.div_le_div_right x.isLt.le)⟩ :
+        Fin (2 ^ L / (p * q) + 1))))
+    (fun _ _ => Finset.mem_univ _) fun x₁ hx₁ x₂ hx₂ heq => by
+      simp only [Finset.coe_filter, Finset.mem_univ, true_and, Set.mem_ofPred_eq] at hx₁ hx₂
+      simp only [Prod.mk.injEq, Fin.mk.injEq, decide_eq_decide] at heq
+      obtain ⟨⟨hbp, hbq⟩, hdiv⟩ := heq
+      have hmod : x₁.val % (p * q) = x₂.val % (p * q) :=
+        (Nat.modEq_and_modEq_iff_modEq_mul ((Nat.coprime_primes hp hq).mpr hpq)).mp
+          ⟨modEq_of_sq_modEq_of_decide_eq hp (hx₁.of_dvd (dvd_mul_right p q))
+            (hx₂.of_dvd (dvd_mul_right p q)) hbp,
+           modEq_of_sq_modEq_of_decide_eq hq (hx₁.of_dvd (dvd_mul_left q p))
+            (hx₂.of_dvd (dvd_mul_left q p)) hbq⟩
+      exact Fin.ext (by grind [Nat.div_add_mod x₁.val (p * q), Nat.div_add_mod x₂.val (p * q)])
 
-/-- If `x ≡ x' [MOD p]` and `q ∣ x + x'` for distinct odd primes `p, q` with `p ∤ x'`, then
-`x` is a square root of `x' ^ 2` modulo `p * q` and `gcd (x + x') (p * q)` is the nontrivial
-factor `q`. -/
-private theorem sq_modEq_and_gcd_of_crt {p q x x' : ℕ} (hp : p.Prime) (hq : q.Prime) (hpq : p ≠ q)
-    (hp2 : p ≠ 2) (hpx : ¬ p ∣ x') (hxp : x ≡ x' [MOD p]) (hxq : q ∣ x + x') :
-    x ^ 2 ≡ x' ^ 2 [MOD p * q] ∧
-      1 < Nat.gcd (x + x') (p * q) ∧ Nat.gcd (x + x') (p * q) < p * q := by
-  refine ⟨(Nat.modEq_and_modEq_iff_modEq_mul ((Nat.coprime_primes hp hq).mpr hpq)).mp
-    ⟨hxp.pow 2, ?_⟩, one_lt_gcd_lt_of_dvd (Nat.mul_pos hp.pos hq.pos) hq.one_lt
-      (dvd_mul_left q p) hxq fun hN => not_dvd_add_of_modEq hp hp2 hpx hxp
-        ((dvd_mul_right p q).trans hN)⟩
-  have hneg : (x : ZMod q) = -x' :=
-    eq_neg_of_add_eq_zero_left (by exact_mod_cast (ZMod.natCast_eq_zero_iff _ _).mpr hxq)
-  rw [← ZMod.natCast_eq_natCast_iff, Nat.cast_pow, Nat.cast_pow, hneg, neg_sq]
+/-- Every number below `2 ^ L` in a CRT mixed-sign class (`≡ x'` modulo `a` and `≡ -x'` modulo `b`)
+is a coprime square root of `x' ^ 2` modulo `N = a * b` that splits `N` via `gcd (x + x') N`. -/
+private theorem residueClass_subset_rabin_split {a b N L x' r : ℕ}
+    (ha : a.Prime) (hb : b.Prime) (hab : a ≠ b) (ha2 : a ≠ 2) (hax : ¬ a ∣ x')
+    (hx' : Nat.Coprime x' N) (habN : a * b = N) (hra : r ≡ x' [MOD a]) (hrb : b ∣ r + x') :
+    Finset.univ.filter (fun x : Fin (2 ^ L) => x.val % N = r) ⊆
+      ((Finset.univ.filter (fun x : Fin (2 ^ L) => Nat.gcd x.val N = 1)).filter
+        (fun x => x' ^ 2 % N = x.val ^ 2 % N)).filter
+          (fun x => 1 < Nat.gcd (x.val + x') N ∧ Nat.gcd (x.val + x') N < N) := by
+  subst habN
+  intro x hx
+  have hxr : x.val ≡ r [MOD a * b] :=
+    ((Finset.mem_filter.mp hx).2 ▸ Nat.mod_modEq x.val (a * b)).symm
+  have hxa : x.val ≡ x' [MOD a] := (hxr.of_dvd (dvd_mul_right a b)).trans hra
+  have hxb : b ∣ x.val + x' :=
+    (((hxr.of_dvd (dvd_mul_left b a)).add_right x').dvd_iff dvd_rfl).mpr hrb
+  have hsq : x.val ^ 2 ≡ x' ^ 2 [MOD a * b] := by
+    refine (Nat.modEq_and_modEq_iff_modEq_mul ((Nat.coprime_primes ha hb).mpr hab)).mp
+      ⟨hxa.pow 2, ?_⟩
+    rw [← ZMod.natCast_eq_natCast_iff, Nat.cast_pow, Nat.cast_pow, eq_neg_of_add_eq_zero_left
+      (by exact_mod_cast (ZMod.natCast_eq_zero_iff _ _).mpr hxb :
+        (x.val : ZMod b) + x' = 0), neg_sq]
+  simpa using ⟨⟨coprime_of_sq_modEq hsq hx', hsq.symm⟩,
+    hb.one_lt.trans_le (Nat.le_of_dvd (Nat.gcd_pos_of_pos_right _ (Nat.mul_pos ha.pos hb.pos))
+      (Nat.dvd_gcd hxb (dvd_mul_left b a))),
+    lt_of_le_of_ne (Nat.le_of_dvd (Nat.mul_pos ha.pos hb.pos) (Nat.gcd_dvd_right _ _)) fun h =>
+      not_dvd_add_of_modEq ha ha2 hax hxa ((dvd_mul_right a b).trans (h ▸ Nat.gcd_dvd_left _ _))⟩
 
 /-- At most `2 ^ L / N + 1` numbers below `2 ^ L` lie in a given residue class modulo `N`. -/
 private theorem card_residueClass_le {N L r : ℕ} :
     (Finset.univ.filter (fun x : Fin (2 ^ L) => x.val % N = r)).card ≤ 2 ^ L / N + 1 := by
-  let θ : Fin (2 ^ L) → Fin (2 ^ L / N + 1) := fun x =>
-    ⟨x.val / N, Nat.lt_succ_of_le (Nat.div_le_div_right x.isLt.le)⟩
-  have hinj : Set.InjOn θ (Finset.univ.filter (fun x : Fin (2 ^ L) => x.val % N = r)) := by
-    intro x₁ hx₁ x₂ hx₂ heq
+  simpa using Finset.card_le_card_of_injOn
+    (fun x : Fin (2 ^ L) => (⟨x.val / N, Nat.lt_succ_of_le (Nat.div_le_div_right x.isLt.le)⟩ :
+      Fin (2 ^ L / N + 1))) (fun _ _ => Finset.mem_univ _) fun x₁ hx₁ x₂ hx₂ heq => by
     simp only [Finset.coe_filter, Finset.mem_univ, true_and, Set.mem_ofPred_eq] at hx₁ hx₂
-    have hdiv : x₁.val / N = x₂.val / N := congrArg Fin.val heq
-    ext
-    rw [← Nat.div_add_mod x₁.val N, ← Nat.div_add_mod x₂.val N, hdiv, hx₁, hx₂]
-  simpa using Finset.card_le_card_of_injOn θ (fun _ _ => Finset.mem_univ _) hinj
-
-/-- If `x % N = d` for a divisor `d` of `N`, then `gcd x N = d`. -/
-private theorem gcd_eq_of_mod_eq {x N d : ℕ} (hd : d ∣ N) (hx : x % N = d) : Nat.gcd x N = d := by
-  rw [Nat.gcd_comm, Nat.gcd_rec, hx, Nat.gcd_comm, Nat.gcd_eq_right hd]
+    exact Fin.ext (by grind [Nat.div_add_mod x₁.val N, Nat.div_add_mod x₂.val N])
 
 /-- For distinct primes `p, q` and `k = 2 ^ L / (p * q) ≥ 1`, at most twice as many numbers below
 `2 ^ L` share a factor with `p * q` as have a nontrivial gcd with it: the multiples of `p * q`
@@ -640,30 +549,22 @@ private theorem card_not_coprime_le {p q L : ℕ} (hp : p.Prime) (hq : q.Prime) 
   set N := p * q
   set nt := Finset.univ.filter (fun x : Fin (2 ^ L) => 1 < Nat.gcd x.val N ∧ Nat.gcd x.val N < N)
   have hN : 0 < N := Nat.mul_pos hp.pos hq.pos
-  -- A number sharing a factor with `N` is a multiple of `N` or has a nontrivial gcd.
   have hsplit : Finset.univ.filter (fun x : Fin (2 ^ L) => ¬Nat.gcd x.val N = 1) ⊆
-      Finset.univ.filter (fun x : Fin (2 ^ L) => x.val % N = 0) ∪ nt := by
-    intro x hx
+      Finset.univ.filter (fun x : Fin (2 ^ L) => x.val % N = 0) ∪ nt := fun x hx => by
     simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_union, nt] at hx ⊢
-    have h1 := Nat.gcd_pos_of_pos_right x.val hN
-    have h2 := Nat.le_of_dvd hN (Nat.gcd_dvd_right x.val N)
-    rcases h2.lt_or_eq with h2 | h2
-    · exact Or.inr ⟨by omega, h2⟩
+    rcases (Nat.le_of_dvd hN (Nat.gcd_dvd_right x.val N)).lt_or_eq with h2 | h2
+    · exact Or.inr ⟨by grind [Nat.gcd_pos_of_pos_right x.val hN], h2⟩
     · exact Or.inl (Nat.mod_eq_zero_of_dvd (h2 ▸ Nat.gcd_dvd_left x.val N))
-  -- The classes of the proper divisors `p` and `q` modulo `N` lie in `nt`.
-  have hclass : ∀ d, 1 < d → d < N → d ∣ N →
-      Finset.univ.filter (fun x : Fin (2 ^ L) => x.val % N = d) ⊆ nt := by
-    intro d hd1 hdN hd x hx
+  have hclass (d : ℕ) (hd1 : 1 < d) (hdN : d < N) (hd : d ∣ N) :
+      Finset.univ.filter (fun x : Fin (2 ^ L) => x.val % N = d) ⊆ nt := fun x hx => by
     simp only [Finset.mem_filter, Finset.mem_univ, true_and, nt] at hx ⊢
-    rw [gcd_eq_of_mod_eq hd hx]
+    rw [Nat.gcd_comm, Nat.gcd_rec, hx, Nat.gcd_comm, Nat.gcd_eq_right hd]
     exact ⟨hd1, hdN⟩
   have hpN : p < N := lt_mul_of_one_lt_right hp.pos hq.one_lt
   have hqN : q < N := lt_mul_of_one_lt_left hq.pos hp.one_lt
   have hdisj : Disjoint (Finset.univ.filter (fun x : Fin (2 ^ L) => x.val % N = p))
-      (Finset.univ.filter (fun x : Fin (2 ^ L) => x.val % N = q)) := by
-    rw [Finset.disjoint_filter]
-    intro x _ h1 h2
-    exact hpq (h1.symm.trans h2)
+      (Finset.univ.filter (fun x : Fin (2 ^ L) => x.val % N = q)) :=
+    Finset.disjoint_filter.mpr fun _ _ h1 h2 => hpq (h1.symm.trans h2)
   finset_card [hclass p hp.one_lt hpN (dvd_mul_right p q),
     hclass q hq.one_lt hqN (dvd_mul_left q p), le_card_residueClass (L := L) hpN,
     le_card_residueClass (L := L) hqN, card_residueClass_le (N := N) (L := L) (r := 0)]
@@ -687,57 +588,36 @@ private theorem rabin_fiber_card_le {p q L x' : ℕ} (hp : p.Prime) (hq : q.Prim
   rcases S.eq_empty_or_nonempty with hempty | ⟨x₀, hx₀⟩
   · simp [hempty]
   simp only [S, Finset.mem_filter, Finset.mem_univ, true_and] at hx₀
-  -- `x'` is a unit since it has the same square as the unit `x₀`.
   have hx' : Nat.Coprime x' N := coprime_of_sq_modEq hx₀.2 hx₀.1
-  have hpx : ¬p ∣ x' :=
-    hp.coprime_iff_not_dvd.mp (Nat.Coprime.coprime_dvd_left (dvd_mul_right p q) hx'.symm)
-  have hqx : ¬q ∣ x' :=
-    hq.coprime_iff_not_dvd.mp (Nat.Coprime.coprime_dvd_left (dvd_mul_left q p) hx'.symm)
-  -- Upper bound: the fibre has at most `4 * (k + 1)` elements.
+  have hpx : ¬p ∣ x' := hp.coprime_iff_not_dvd.mp (hx'.symm.coprime_dvd_left (dvd_mul_right p q))
+  have hqx : ¬q ∣ x' := hq.coprime_iff_not_dvd.mp (hx'.symm.coprime_dvd_left (dvd_mul_left q p))
   have hupper : S.card ≤ 4 * (2 ^ L / N + 1) :=
-    (Finset.card_le_card fun x hx => by
-      simp only [S, Finset.mem_filter, Finset.mem_univ, true_and] at hx ⊢
-      exact hx.2.symm).trans (card_sq_modEq_le (x' := x') hp hq hpq)
-  -- Lower bound: each mixed CRT class lies in the splitting part of the fibre.
-  have hclass : ∀ {a b : ℕ}, a.Prime → b.Prime → a ≠ b → a ≠ 2 → ¬a ∣ x' → a * b = N →
-      ∀ r, r ≡ x' [MOD a] → b ∣ r + x' →
-        Finset.univ.filter (fun x : Fin (2 ^ L) => x.val % N = r) ⊆
-          S.filter (fun x => 1 < Nat.gcd (x.val + x') N ∧ Nat.gcd (x.val + x') N < N) := by
-    intro a b ha hb hab ha2 hax habN r hra hrb x hx
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hx
-    have hxr : x.val ≡ r [MOD a * b] := by
-      rw [habN, Nat.ModEq, ← hx, Nat.mod_mod]
-    have hxa : x.val ≡ x' [MOD a] := (hxr.of_dvd (dvd_mul_right a b)).trans hra
-    have hxb : b ∣ x.val + x' :=
-      ((hxr.of_dvd (dvd_mul_left b a)).add_right x').dvd_iff dvd_rfl |>.mpr hrb
-    obtain ⟨hsq, hgcd⟩ := habN ▸ sq_modEq_and_gcd_of_crt ha hb hab ha2 hax hxa hxb
-    simp only [S, Finset.mem_filter, Finset.mem_univ, true_and]
-    exact ⟨⟨coprime_of_sq_modEq hsq hx', hsq.symm⟩, hgcd⟩
+    (Finset.card_le_card fun x hx => Finset.mem_filter.mpr ⟨Finset.mem_univ _,
+      (Finset.mem_filter.mp hx).2.symm⟩).trans (card_sq_modEq_le (x' := x') hp hq hpq)
   obtain ⟨r₁, hr₁N, hr₁p, hr₁q⟩ := exists_crt_root hp hq hpq x'
   obtain ⟨r₂, hr₂N, hr₂q, hr₂p⟩ := exists_crt_root hq hp hpq.symm x'
-  rw [mul_comm q p] at hr₂N
   have hdisj : Disjoint (Finset.univ.filter (fun x : Fin (2 ^ L) => x.val % N = r₁))
-      (Finset.univ.filter (fun x : Fin (2 ^ L) => x.val % N = r₂)) := by
-    rw [Finset.disjoint_filter]
-    rintro x - h1 h2
-    exact not_dvd_add_of_modEq hp hp2 hpx hr₁p (h1.symm.trans h2 ▸ hr₂p)
-  finset_card [hclass hp hq hpq hp2 hpx rfl r₁ hr₁p hr₁q,
-    hclass hq hp hpq.symm hq2 hqx (mul_comm q p) r₂ hr₂q hr₂p,
-    le_card_residueClass (N := N) (L := L) hr₁N, le_card_residueClass (N := N) (L := L) hr₂N]
+      (Finset.univ.filter (fun x : Fin (2 ^ L) => x.val % N = r₂)) :=
+    Finset.disjoint_filter.mpr fun _ _ h1 h2 =>
+      not_dvd_add_of_modEq hp hp2 hpx hr₁p (h1.symm.trans h2 ▸ hr₂p)
+  finset_card [residueClass_subset_rabin_split hp hq hpq hp2 hpx hx' rfl hr₁p hr₁q,
+    residueClass_subset_rabin_split hq hp hpq.symm hq2 hqx hx' (mul_comm q p) hr₂q hr₂p,
+    le_card_residueClass (N := N) (L := L) hr₁N,
+    le_card_residueClass (N := N) (L := L) (mul_comm q p ▸ hr₂N)]
 
 /-- The counting core of the Rabin-to-factoring reduction, for an arbitrary inverter
 distribution `P`: summed over the `2 ^ L` draws `x`, the probability that `P` inverts
 `x ^ 2 % N` is at most three times the probability that the reduction splits `N`, either through
 `gcd x N` directly or through `gcd (x + x') N` for the inverter's answer `x'`. -/
-private theorem sum_rabin_success_le {p q N L : ℕ} (hp : p.Prime) (hq : q.Prime) (hpq : p ≠ q)
-    (hp2 : p ≠ 2) (hq2 : q ≠ 2) (hN : p * q = N) (hk : 2 ≤ 2 ^ L / N) (P : ℕ → PMF ℕ) :
-    ∑ x : Fin (2 ^ L), ∑' x', P (rabinEval N x.val) x' *
-        (if x' ^ 2 % N = rabinEval N x.val then 1 else 0) ≤
+private theorem sum_rabin_success_le {p q L : ℕ} (hp : p.Prime) (hq : q.Prime) (hpq : p ≠ q)
+    (hp2 : p ≠ 2) (hq2 : q ≠ 2) (hk : 2 ≤ 2 ^ L / (p * q)) (P : ℕ → PMF ℕ) :
+    ∑ x : Fin (2 ^ L), ∑' x', P (rabinEval (p * q) x.val) x' *
+        (if x' ^ 2 % (p * q) = rabinEval (p * q) x.val then 1 else 0) ≤
       3 * ∑ x : Fin (2 ^ L),
-        if 1 < Nat.gcd x.val N ∧ Nat.gcd x.val N < N then 1
-        else ∑' x', P (rabinEval N x.val) x' *
-          (if 1 < Nat.gcd (x.val + x') N ∧ Nat.gcd (x.val + x') N < N then 1 else 0) := by
-  subst hN
+        if 1 < Nat.gcd x.val (p * q) ∧ Nat.gcd x.val (p * q) < p * q then 1
+        else ∑' x', P (rabinEval (p * q) x.val) x' *
+          (if 1 < Nat.gcd (x.val + x') (p * q) ∧ Nat.gcd (x.val + x') (p * q) < p * q then 1
+           else 0) := by
   set N := p * q
   set U := Finset.univ.filter (fun x : Fin (2 ^ L) => Nat.gcd x.val N = 1)
   rw [← Finset.sum_filter_add_sum_filter_not Finset.univ
@@ -745,53 +625,34 @@ private theorem sum_rabin_success_le {p q N L : ℕ} (hp : p.Prime) (hq : q.Prim
     ← Finset.sum_filter_add_sum_filter_not Finset.univ (fun x : Fin (2 ^ L) => Nat.gcd x.val N = 1),
     mul_add]
   refine add_le_add ?_ ?_
-  · -- Units: compare fibre by fibre over the inverter's answer `x'`.
-    rw [Finset.sum_ite_of_false fun x hx => by
-      have := (Finset.mem_filter.mp hx).2
-      omega]
-    rw [← Summable.tsum_finsetSum (fun _ _ => CompleteLattice.summable),
+  · rw [Finset.sum_ite_of_false fun x hx => by grind,
+      ← Summable.tsum_finsetSum (fun _ _ => CompleteLattice.summable),
       ← Summable.tsum_finsetSum (fun _ _ => CompleteLattice.summable), ← ENNReal.tsum_mul_left]
     refine tsum_le_tsum fun x' => ?_
-    simp only [mul_ite, mul_one, mul_zero]
-    rw [← Finset.sum_filter, ← Finset.sum_filter]
+    simp only [mul_ite, mul_one, mul_zero, ← Finset.sum_filter]
     set S := U.filter (fun x => x' ^ 2 % N = rabinEval N x.val)
     set T := S.filter (fun x => 1 < Nat.gcd (x.val + x') N ∧ Nat.gcd (x.val + x') N < N)
-    have hP : ∀ x ∈ S, P (rabinEval N x.val) x' = P (x' ^ 2 % N) x' := fun x hx => by
-      rw [(Finset.mem_filter.mp hx).2]
-    calc ∑ x ∈ S, P (rabinEval N x.val) x'
-        ≤ S.card • P (x' ^ 2 % N) x' := Finset.sum_le_card_nsmul _ _ _ fun x hx => (hP x hx).le
-      _ ≤ (3 * T.card) • P (x' ^ 2 % N) x' :=
-          nsmul_le_nsmul_left zero_le (rabin_fiber_card_le hp hq hpq hp2 hq2 hk)
-      _ = 3 * (T.card • P (x' ^ 2 % N) x') := by
-          simp only [nsmul_eq_mul, Nat.cast_mul, Nat.cast_ofNat, mul_assoc]
-      _ ≤ 3 * ∑ x ∈ T, P (rabinEval N x.val) x' := by
-          gcongr
-          exact Finset.card_nsmul_le_sum _ _ _ fun x hx => (hP x (Finset.filter_subset _ _ hx)).ge
-      _ ≤ 3 * ∑ x ∈ U.filter (fun x => 1 < Nat.gcd (x.val + x') N ∧ Nat.gcd (x.val + x') N < N),
-            P (rabinEval N x.val) x' := by
-          gcongr
-          exact Finset.filter_subset_filter _ (Finset.filter_subset _ _)
-  · -- Non-units: each success probability is at most `1`, and at most twice as many draws
-    -- share a factor with `N` as split it outright.
-    calc ∑ x ∈ Finset.univ.filter (fun x : Fin (2 ^ L) => ¬Nat.gcd x.val N = 1),
-          ∑' x', P (rabinEval N x.val) x' * (if x' ^ 2 % N = rabinEval N x.val then 1 else 0)
-        ≤ ∑ _x ∈ Finset.univ.filter (fun x : Fin (2 ^ L) => ¬Nat.gcd x.val N = 1), (1 : ℝ≥0∞) := by
-          refine Finset.sum_le_sum fun x _ => ?_
-          calc _ ≤ ∑' x', P (rabinEval N x.val) x' :=
-                tsum_le_tsum fun x' => mul_le_of_le_one_right zero_le (by split_ifs <;> simp)
-            _ = 1 := PMF.tsum_coe _
-      _ ≤ 3 * ∑ _x ∈ Finset.univ.filter (fun x : Fin (2 ^ L) =>
-            1 < Nat.gcd x.val N ∧ Nat.gcd x.val N < N), (1 : ℝ≥0∞) := by
-          simp only [Finset.sum_const, nsmul_one]
-          exact_mod_cast (card_not_coprime_le hp hq hpq (le_trans (by norm_num) hk)).trans
-            (Nat.mul_le_mul_right _ (by norm_num))
+    have hP {x : Fin (2 ^ L)} (hx : x ∈ S) : P (rabinEval N x.val) x' = P (x' ^ 2 % N) x' :=
+      congrArg (fun k => P k x') (Finset.mem_filter.mp hx).2.symm
+    rw [Finset.sum_congr rfl fun _ hx => hP hx, Finset.sum_const, nsmul_eq_mul]
+    refine (mul_le_mul_of_nonneg_right (show (S.card : ℝ≥0∞) ≤ 3 * T.card by
+      exact_mod_cast rabin_fiber_card_le hp hq hpq hp2 hq2 hk) zero_le).trans ?_
+    rw [mul_assoc, ← nsmul_eq_mul, ← Finset.sum_const,
+      ← Finset.sum_congr rfl fun _ hx => hP (Finset.mem_filter.mp hx).1]
+    exact mul_le_mul_of_nonneg_left (Finset.sum_le_sum_of_subset fun x hx => by grind) zero_le
+  · calc _ ≤ ((Finset.univ.filter (fun x : Fin (2 ^ L) => ¬Nat.gcd x.val N = 1)).card : ℝ≥0∞) := by
+          rw [← nsmul_one, ← Finset.sum_const]
+          exact Finset.sum_le_sum fun x _ => (tsum_le_tsum fun x' =>
+            mul_le_of_le_one_right zero_le (by split_ifs <;> simp)).trans_eq (PMF.tsum_coe _)
+      _ ≤ 3 * (Finset.univ.filter (fun x : Fin (2 ^ L) =>
+            1 < Nat.gcd x.val N ∧ Nat.gcd x.val N < N)).card := by
+          exact_mod_cast (card_not_coprime_le hp hq hpq (by grind)).trans
+            (Nat.mul_le_mul_right _ (by omega))
       _ ≤ _ := by
-          gcongr
-          refine (Finset.sum_congr rfl fun x hx =>
+          rw [← nsmul_one, ← Finset.sum_const]
+          exact mul_le_mul_of_nonneg_left ((Finset.sum_congr rfl fun x hx =>
             (ite_eq_left (Finset.mem_filter.mp hx).2).symm).trans_le
-              (Finset.sum_le_sum_of_subset fun x hx => ?_)
-          simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hx ⊢
-          omega
+              (Finset.sum_le_sum_of_subset fun x hx => by grind)) zero_le
 
 /-- Success probability of `rabinInversionGame gen A n` is at most `3` times that of
 `factoringGame gen (rabinToFactor A) n`. -/
@@ -799,41 +660,29 @@ theorem succProbability_rabinInversionGame_le (gen : BlumGen)
     (A : ℕ → ℕ × ℕ → ProbComp ℕ) (n : ℕ) :
     Game.succProbability (rabinInversionGame gen A n) ≤
       3 * Game.succProbability (factoringGame gen (rabinToFactor A) n) := by
-  rw [Game.succProbability, Game.succProbability, ← ENNReal.toNNReal_ofNat 3,
-    ← ENNReal.toNNReal_mul]
-  refine ENNReal.toNNReal_mono (ENNReal.mul_ne_top (by simp) (PMF.apply_ne_top _ _)) ?_
+  suffices rabinInversionGame gen A n true ≤ 3 * factoringGame gen (rabinToFactor A) n true by
+    ennreal_to_nnreal [Game.succProbability] using this
   simp only [rabinInversionGame, factoringGame, Bind.bind, Pure.pure, PMF.bind_apply,
     PMF.pure_apply, BitString.eval_sampleList, eq_comm (a := true), decide_eq_true_eq]
   rw [← ENNReal.tsum_mul_left]
   refine tsum_le_tsum fun desc => ?_
-  rw [mul_left_comm (3 : ℝ≥0∞)]
-  refine mul_le_mul_of_nonneg_left ?_ zero_le
-  have hp2 : desc.p ≠ 2 := by
-    have := desc.three_le_p
-    omega
-  have hq2 : desc.q ≠ 2 := by
-    have := desc.three_le_q
-    omega
-  have hk : 2 ≤ 2 ^ (2 * desc.modulus.bits.length) / desc.modulus := by
-    have := le_two_pow_two_mul_bits_length_div desc.modulus desc.modulus_pos
-    have := desc.twentyOne_le_modulus
-    omega
-  -- Average both experiments over the `2 ^ L` uniform draws `x`.
+  rw [mul_left_comm]
+  gcongr
   simp only [rabinToFactor, ProbComp.eval_bind, BitString.eval_sampleList, PMF.tsum_bind_mul,
     tsum_uniformList_mul, ofBits_ofFn, Equiv.apply_symm_apply]
-  rw [mul_left_comm (3 : ℝ≥0∞)]
-  refine mul_le_mul_of_nonneg_left ?_ zero_le
-  refine (sum_rabin_success_le desc.hp desc.hq desc.hpq hp2 hq2 rfl hk
+  rw [mul_left_comm]
+  gcongr
+  refine (sum_rabin_success_le desc.hp desc.hq desc.hpq (by grind [desc.three_le_p])
+    (by grind [desc.three_le_q])
+    (le_trans (by grind [desc.twentyOne_le_modulus])
+      (le_two_pow_two_mul_bits_length_div desc.modulus desc.modulus_pos))
     fun y => ProbComp.eval (A n (desc.modulus, y))).trans_eq ?_
-  -- Match the reduction's two branches with the counting bound.
   congr 1
   refine Finset.sum_congr rfl fun x _ => ?_
   split_ifs with h
-  · simp only [ProbComp.eval_pure, PMF.pure_apply, ite_mul, one_mul, zero_mul, tsum_ite_eq]
-    rw [ite_eq_left (rabinFactorPair_good_iff.mpr h)]
-  · rw [ProbComp.eval_bind, PMF.tsum_bind_mul]
-    refine tsum_congr fun x' => ?_
-    simp only [ProbComp.eval_pure, PMF.pure_apply, ite_mul, one_mul, zero_mul, tsum_ite_eq,
+  · simp only [ProbComp.eval_pure, PMF.tsum_pure_mul, rabinFactorPair_good_iff, h, and_self,
+      ↓reduceIte]
+  · simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.tsum_bind_mul, PMF.tsum_pure_mul,
       rabinFactorPair_good_iff]
 
 /-- If factoring is hard for `gen`, then Rabin squaring is one-way for `gen`. -/
