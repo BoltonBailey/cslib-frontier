@@ -11,8 +11,7 @@ public import CslibFrontier.Init
 public import Cslib.Probability.StatisticalDistance
 public import CslibFrontier.Crypto.Primitives.AMDCode
 
-import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.StatisticalDistance.ClosedForm
 import CslibFrontier.Tactic.ENNRealToReal
 
@@ -44,14 +43,19 @@ machine execution or running-time claim is made.
 ## Main results
 
 * `Cslib.Crypto.Primitives.NonMalleableCode.IsNonMalleableCode.mono`,
-  `Cslib.Crypto.Primitives.NonMalleableCode.IsNonMalleableCode.anti`: monotonicity in the error
-  bound and antimonotonicity in the tampering family.
+  `Cslib.Crypto.Primitives.NonMalleableCode.IsNonMalleableCode.anti`,
+  `Cslib.Crypto.Primitives.NonMalleableCode.IsNonMalleableCode.union`: monotonicity in the error
+  bound, antimonotonicity, and union closure in the tampering family.
+* `Cslib.Crypto.Primitives.NonMalleableCode.evalSim_apply_of_ne`: simulator evaluation at
+  outcomes distinct from `some s`.
 * `Cslib.Crypto.Primitives.NonMalleableCode.isNonMalleableCode_singleton_id`,
   `Cslib.Crypto.Primitives.NonMalleableCode.isNonMalleableCode_const`: every coding scheme is
   `0`-non-malleable against the identity and against all constant tampering functions.
-* `Cslib.Crypto.Primitives.NonMalleableCode.not_isNonMalleableCode_allFunctions`: no coding
-  scheme on `|S| ≥ 2` messages is `ε`-non-malleable against all functions `Set.univ` for
-  `ε < 1 / 2`.
+* `Cslib.Crypto.Primitives.NonMalleableCode.not_isNonMalleableCode_allFunctions`,
+  `Cslib.Crypto.Primitives.NonMalleableCode.exists_additive_tamper_mismatch_of_det`,
+  `Cslib.Crypto.Primitives.NonMalleableCode.not_isNonMalleableCode_det_additive`: `1 / 2`
+  impossibility barriers against unrestricted tampering `Set.univ` and for deterministic codes
+  against additive offsets.
 * `Cslib.Crypto.Primitives.NonMalleableCode.amdCode_isNonMalleableCode_additive`,
   `Cslib.Crypto.Primitives.NonMalleableCode.cdfpwAMD_isNonMalleableCode_additive`,
   `Cslib.Crypto.Primitives.NonMalleableCode.cdfpwCubicAMD_isNonMalleableCode_additive`: every
@@ -135,13 +139,15 @@ theorem IsNonMalleableCode.anti {S C : Type*} [Fintype S]
     IsNonMalleableCode cs ℱ₁ ε := fun f hf =>
   h f (hsub hf)
 
-private theorem map_eq_pure_of_forall_support {α β : Type*} (p : PMF α) (g : α → β) (b : β)
-    (h : ∀ a ∈ p.support, g a = b) :
-    p.map g = PMF.pure b := by
-  have hcongr : p.map g = p.map (Function.const α b) :=
-    Cslib.Probability.PMF.map_congr_on_support p g (Function.const α b) h
-  rw [hcongr]
-  exact PMF.map_const p b
+/-- Union of tampering families: `ε₁`-non-malleability on `ℱ₁` and `ε₂`-non-malleability on
+`ℱ₂` yield `max ε₁ ε₂`-non-malleability on `ℱ₁ ∪ ℱ₂`. -/
+theorem IsNonMalleableCode.union {S C : Type*} [Fintype S]
+    {cs : CodingScheme S C} {ℱ₁ ℱ₂ : Set (C → C)} {ε₁ ε₂ : ℝ}
+    (h₁ : IsNonMalleableCode cs ℱ₁ ε₁) (h₂ : IsNonMalleableCode cs ℱ₂ ε₂) :
+    IsNonMalleableCode cs (ℱ₁ ∪ ℱ₂) (max ε₁ ε₂) := by
+  rintro f (hf | hf)
+  · exact let ⟨sim, hsim⟩ := h₁ f hf; ⟨sim, fun s => (hsim s).trans (le_max_left _ _)⟩
+  · exact let ⟨sim, hsim⟩ := h₂ f hf; ⟨sim, fun s => (hsim s).trans (le_max_right _ _)⟩
 
 /-- Evaluating the `same*` point-mass simulator returns `some s`. -/
 @[simp] theorem evalSim_pure_none {S : Type*} (s : S) :
@@ -153,10 +159,23 @@ private theorem map_eq_pure_of_forall_support {α β : Type*} (p : PMF α) (g : 
     evalSim (PMF.pure (some d)) s = PMF.pure d := by
   simp [evalSim]
 
+/-- Evaluating `sim` at any outcome `d ≠ some s` reads off `sim (some d)`. -/
+theorem evalSim_apply_of_ne {S : Type*} (sim : PMF (Option (Option S)))
+    {s : S} {d : Option S} (hsd : d ≠ some s) :
+    evalSim sim s d = sim (some d) := by
+  rw [evalSim, PMF.map_apply, tsum_eq_single (some d)]
+  · simp
+  · intro o ho
+    cases o with
+    | none => simp [hsd]
+    | some d' =>
+      have hne : d ≠ d' := fun h => ho (by rw [h])
+      simp [hne]
+
 /-- The identity tampering function always decodes back to the original message. -/
 @[simp] theorem tamperExp_id {S C : Type*} (cs : CodingScheme S C) (s : S) :
     tamperExp cs id s = PMF.pure (some s) :=
-  map_eq_pure_of_forall_support (cs.encode s) (fun c => cs.decode c) (some s) (cs.correct s)
+  Cslib.Probability.PMF.map_eq_pure_iff.mpr (cs.correct s)
 
 /-- Every coding scheme is `0`-non-malleable against the identity tampering function. -/
 theorem isNonMalleableCode_singleton_id {S C : Type*} [Fintype S] (cs : CodingScheme S C) :
@@ -173,24 +192,29 @@ theorem isNonMalleableCode_const {S C : Type*} [Fintype S] (cs : CodingScheme S 
   rintro f ⟨c₀, rfl⟩
   refine ⟨PMF.pure (some (cs.decode c₀)), fun s => ?_⟩
   have htamper : tamperExp cs (Function.const C c₀) s = PMF.pure (cs.decode c₀) :=
-    map_eq_pure_of_forall_support (cs.encode s) _ (cs.decode c₀) fun _ _ => rfl
+    Cslib.Probability.PMF.map_eq_pure_iff.mpr fun _ _ => rfl
   rw [htamper, evalSim_pure_some, dist_self]
 
-/-! ### 2. Impossibility Against Unrestricted Tampering -/
+/-! ### 2. Impossibility Against Unrestricted Tampering and Deterministic Codes -/
 
-private theorem evalSim_apply_some_of_ne {S : Type*} (sim : PMF (Option (Option S)))
-    {s t : S} (hst : s ≠ t) :
-    evalSim sim s (some t) = sim (some (some t)) := by
-  rw [evalSim, PMF.map_apply, tsum_eq_single (some (some t))]
-  · simp
-  · intro o ho
-    cases o with
-    | none =>
-      have hne : some t ≠ some s := fun h => hst (Option.some.inj h).symm
-      simp [hne]
-    | some d =>
-      have hne : some t ≠ d := fun h => ho (by rw [h])
-      simp [hne]
+private theorem half_le_of_tamperExp_pure {S C : Type*} [Fintype S]
+    (cs : CodingScheme S C) {f : C → C} {sim : PMF (Option (Option S))}
+    {s₀ s₁ : S} (hne : s₀ ≠ s₁) {d₁ : Option S} (hd₁ : d₁ ≠ some s₁)
+    (h0 : tamperExp cs f s₀ = PMF.pure (some s₁))
+    (h1 : tamperExp cs f s₁ = PMF.pure d₁)
+    {ε : ℝ} (hsim0 : dist (tamperExp cs f s₀) (evalSim sim s₀) ≤ ε)
+    (hsim1 : dist (tamperExp cs f s₁) (evalSim sim s₁) ≤ ε) :
+    1 / 2 ≤ ε := by
+  classical
+  rw [h0, dist_pure_left, evalSim_apply_of_ne sim fun h => hne (Option.some.inj h).symm] at hsim0
+  rw [h1, dist_pure_left, evalSim_apply_of_ne sim hd₁] at hsim1
+  have hpair_ne : (some (some s₁) : Option (Option S)) ≠ some d₁ :=
+    fun h => hd₁ (Option.some.inj h).symm
+  have hsum := Finset.sum_le_sum_of_subset_of_nonneg (f := fun o => (sim o).toReal)
+    (Finset.subset_univ ({some (some s₁), some d₁} : Finset (Option (Option S))))
+    (fun _ _ _ => ENNReal.toReal_nonneg)
+  rw [Finset.sum_pair hpair_ne, Cslib.Probability.PMF.sum_toReal] at hsum
+  linarith
 
 /-- **Impossibility against unrestricted tampering** [DziembowskiPietrzakWichs2018]: no coding
 scheme for `|S| ≥ 2` messages can be `ε`-non-malleable against all functions `Set.univ` when
@@ -206,23 +230,70 @@ theorem not_isNonMalleableCode_allFunctions {S C : Type*} [Fintype S]
   let f : C → C := fun c =>
     if cs.decode c = some s₀ then c₁ else if cs.decode c = some s₁ then c₀ else c
   have hf₀ : tamperExp cs f s₀ = PMF.pure (some s₁) :=
-    map_eq_pure_of_forall_support (cs.encode s₀) _ (some s₁) fun c hc => by
+    Cslib.Probability.PMF.map_eq_pure_iff.mpr fun c hc => by
       simp [f, cs.correct s₀ c hc, cs.correct s₁ c₁ hc₁]
   have hf₁ : tamperExp cs f s₁ = PMF.pure (some s₀) :=
-    map_eq_pure_of_forall_support (cs.encode s₁) _ (some s₀) fun c hc => by
+    Cslib.Probability.PMF.map_eq_pure_iff.mpr fun c hc => by
       have hne' : some s₁ ≠ some s₀ := fun h => hne (Option.some.inj h).symm
       simp [f, cs.correct s₁ c hc, hne', cs.correct s₀ c₀ hc₀]
   obtain ⟨sim, hsim⟩ := hnmc f (Set.mem_univ f)
-  have h0 := hsim s₀
-  have h1 := hsim s₁
-  rw [hf₀, dist_pure_left, evalSim_apply_some_of_ne sim hne] at h0
-  rw [hf₁, dist_pure_left, evalSim_apply_some_of_ne sim hne.symm] at h1
-  have hpair_ne : (some (some s₁) : Option (Option S)) ≠ some (some s₀) := fun h =>
-    hne (Option.some.inj (Option.some.inj h)).symm
-  have hsum := Finset.sum_le_sum_of_subset_of_nonneg (f := fun o => (sim o).toReal)
-    (Finset.subset_univ ({some (some s₁), some (some s₀)} : Finset (Option (Option S))))
-    (fun _ _ _ => ENNReal.toReal_nonneg)
-  rw [Finset.sum_pair hpair_ne, Cslib.Probability.PMF.sum_toReal] at hsum
+  have hd₁ : (some s₀ : Option S) ≠ some s₁ := fun h => hne (Option.some.inj h)
+  have hhalf := half_le_of_tamperExp_pure cs hne hd₁ hf₀ hf₁ (hsim s₀) (hsim s₁)
+  linarith
+
+/-- Any deterministic coding scheme over a finite additive group `G` that encodes two distinct
+messages `s₀ ≠ s₁` as point masses `PMF.pure c₀` and `PMF.pure c₁` admits an additive shift
+`(· + Δ)` mapping `s₀` to `some s₁` and `s₁` to some `d₁ ≠ some s₁`. -/
+theorem exists_additive_tamper_mismatch_of_det {S G : Type*} [AddGroup G] [Finite G]
+    (cs : CodingScheme S G) {s₀ s₁ : S} (hne : s₀ ≠ s₁) {c₀ c₁ : G}
+    (hc₀ : cs.encode s₀ = PMF.pure c₀) (hc₁ : cs.encode s₁ = PMF.pure c₁) :
+    ∃ Δ : G, tamperExp cs (· + Δ) s₀ = PMF.pure (some s₁) ∧
+      ∃ d₁ : Option S, d₁ ≠ some s₁ ∧ tamperExp cs (· + Δ) s₁ = PMF.pure d₁ := by
+  classical
+  have : Fintype G := Fintype.ofFinite G
+  let Δ : G := -c₀ + c₁
+  have hdec0 : cs.decode c₀ = some s₀ :=
+    cs.correct s₀ c₀ (by rw [hc₀, PMF.support_pure]; rfl)
+  have hdec1 : cs.decode c₁ = some s₁ :=
+    cs.correct s₁ c₁ (by rw [hc₁, PMF.support_pure]; rfl)
+  obtain ⟨q, hq⟩ := addOrderOf_dvd_card (x := Δ)
+  have hN : (Fintype.card G : ℕ) • Δ = 0 := by
+    rw [hq, mul_nsmul, addOrderOf_nsmul_eq_zero, smul_zero]
+  have hex : ∃ k : ℕ, cs.decode (c₀ + (k + 1) • Δ) ≠ some s₁ := by
+    refine ⟨Fintype.card G - 1, ?_⟩
+    rw [Nat.sub_add_cancel Fintype.card_pos, hN, add_zero, hdec0]
+    exact fun h => hne (Option.some.inj h)
+  let k₀ : ℕ := Nat.find hex
+  have hk₀_spec : cs.decode (c₀ + (k₀ + 1) • Δ) ≠ some s₁ := Nat.find_spec hex
+  have hbase : c₀ + Δ = c₁ := add_neg_cancel_left c₀ c₁
+  have hk₀_pos : 0 < k₀ := by
+    refine Nat.pos_of_ne_zero fun h0 => hk₀_spec ?_
+    rw [h0, zero_add, one_nsmul, hbase]
+    exact hdec1
+  have hshift0 : cs.decode (c₀ + k₀ • Δ) = some s₁ := by
+    have hnot := Nat.find_min hex (Nat.sub_lt hk₀_pos Nat.one_pos)
+    rw [not_not, Nat.sub_add_cancel hk₀_pos] at hnot
+    exact hnot
+  have hc1_shift : c₁ + k₀ • Δ = c₀ + (k₀ + 1) • Δ := by
+    calc c₁ + k₀ • Δ = (c₀ + Δ) + k₀ • Δ := by rw [hbase]
+      _ = c₀ + (1 • Δ + k₀ • Δ) := by rw [add_assoc, one_nsmul]
+      _ = c₀ + (k₀ + 1) • Δ := by rw [← add_nsmul, add_comm 1 k₀]
+  refine ⟨k₀ • Δ, by simp [tamperExp, hc₀, hshift0], cs.decode (c₁ + k₀ • Δ),
+    hc1_shift ▸ hk₀_spec, by simp [tamperExp, hc₁]⟩
+
+/-- **Additive barrier for deterministic codes**: if a coding scheme over a finite additive group
+`G` encodes two distinct messages `s₀ ≠ s₁` deterministically as point masses `PMF.pure c₀` and
+`PMF.pure c₁`, it cannot be `ε`-non-malleable against additive offsets `{c ↦ c + Δ}` for any
+`ε < 1 / 2`. -/
+theorem not_isNonMalleableCode_det_additive {S G : Type*} [AddGroup G] [Finite G]
+    [Fintype S] (cs : CodingScheme S G) {s₀ s₁ : S} (hne : s₀ ≠ s₁) {c₀ c₁ : G}
+    (hc₀ : cs.encode s₀ = PMF.pure c₀) (hc₁ : cs.encode s₁ = PMF.pure c₁)
+    {ε : ℝ} (hε : ε < 1 / 2) :
+    ¬ IsNonMalleableCode cs {f : G → G | ∃ Δ : G, f = (· + Δ)} ε := by
+  intro hnmc
+  obtain ⟨Δ, h0, d₁, hd₁, h1⟩ := exists_additive_tamper_mismatch_of_det cs hne hc₀ hc₁
+  obtain ⟨sim, hsim⟩ := hnmc (· + Δ) ⟨Δ, rfl⟩
+  have hhalf := half_le_of_tamperExp_pure cs hne hd₁ h0 h1 (hsim s₀) (hsim s₁)
   linarith
 
 end NonMalleableCode
@@ -249,7 +320,7 @@ theorem amdCode_isNonMalleableCode_additive {S G : Type*} [AddCommGroup G] [Fint
   · subst hΔ
     refine ⟨PMF.pure none, fun s => ?_⟩
     have ht : tamperExp C.toCodingScheme (· + (0 : G)) s = PMF.pure (some s) :=
-      map_eq_pure_of_forall_support (C.encode s) _ (some s) fun c hc => by
+      Cslib.Probability.PMF.map_eq_pure_iff.mpr fun c hc => by
         simpa only [AMDCode.toCodingScheme, add_zero] using C.correct s c hc
     rw [ht, evalSim_pure_none, dist_self]
     exact hε

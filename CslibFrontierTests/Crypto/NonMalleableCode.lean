@@ -7,26 +7,30 @@ Authors: Abdulrahman Diaa
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Primitives.NonMalleableCode
+import CslibFrontier.Crypto.Primitives.NonMalleableCode.Concrete
 import CslibFrontier.Crypto.Primitives.NonMalleableCode.Existence
 import Mathlib.Analysis.Complex.ExponentialBounds
-import Mathlib.Data.ZMod.Basic
-import Mathlib.FieldTheory.Finite.Basic
+import Mathlib.Data.ZMod.Basic -- shake: keep
+import Mathlib.FieldTheory.Finite.Basic -- shake: keep
 
 /-!
 # Checked Witnesses for Non-Malleable Codes
 
-Non-vacuity witnesses for `CslibFrontier.Crypto.Primitives.NonMalleableCode` and
+Non-vacuity witnesses for `CslibFrontier.Crypto.Primitives.NonMalleableCode`,
+`CslibFrontier.Crypto.Primitives.NonMalleableCode.Concrete`, and
 `CslibFrontier.Crypto.Primitives.NonMalleableCode.Existence`:
 * additive non-malleability of the CDFPW polynomial and cubic AMD codes over `ZMod 7`,
 * impossibility against all functions `Set.univ` for `Bool` messages at `ε = 1 / 3`,
 * explicit 3-coloring and concentrated-decoder witnesses,
-* DPW probabilistic existence strictly below the `1 / 2` impossibility barrier.
+* DPW probabilistic existence strictly below the `1 / 2` impossibility barrier,
+* concrete `Game.IndistinguishableWithin` bridges, family union, codeword transport, scheme
+  composition, tight `1 - |G|⁻¹` identity characterization, and deterministic / `same*` breaks.
 -/
 
 namespace CslibFrontierTests.Crypto.NonMalleableCode
 
-open scoped Cslib.Probability.PMF
+open scoped Cslib.Probability.PMF ENNReal NNReal
+open Cslib.Crypto
 open Cslib.Crypto.Primitives
 open Cslib.Crypto.Primitives.NonMalleableCode
 
@@ -103,5 +107,191 @@ example :
   push_cast
   rw [hcoef]
   linarith
+
+/-- Non-vacuity: concrete `Game.IndistinguishableWithin` lifting of `cdfpwCubicAMD (ZMod 7)`
+(`2 / 7`) and `cdfpwVecAMD (ZMod 7) 2` (`3 / 7`) via
+`exists_sim_indistinguishableWithin_of_isNonMalleableCode` and
+`amdCode_isNonMalleableCode_additive`. -/
+example :
+    (∃ sim, Game.IndistinguishableWithin
+      (nmcRealGame fun _ : ℕ => (AMDCode.cdfpwCubicAMD (ZMod 7)).toAMDCode.toCodingScheme)
+      (nmcIdealGame sim)
+      (WithinTamperFamily fun _ => {f | ∃ Δ : ZMod 7 × ZMod 7 × ZMod 7, f = (· + Δ)})
+      (fun _ _ => (2 : ℝ≥0) / 7)) ∧
+    (∃ sim, Game.IndistinguishableWithin
+      (nmcRealGame fun _ : ℕ => (AMDCode.cdfpwVecAMD (ZMod 7) 2).toCodingScheme)
+      (nmcIdealGame sim)
+      (WithinTamperFamily fun _ =>
+        {f | ∃ Δ : (Fin 2 ⊕ Unit ⊕ Unit) → ZMod 7, f = (· + Δ)})
+      (fun _ _ => (3 : ℝ≥0) / 7)) := by
+  have hchar3 : (3 : ZMod 7) ≠ 0 := by decide
+  have hchar4 : ((2 + 2 : ℕ) : ZMod 7) ≠ 0 := by decide
+  have : Fact (Nat.Prime 7) := ⟨by decide⟩
+  refine ⟨?_, ?_⟩
+  · refine exists_sim_indistinguishableWithin_of_isNonMalleableCode _ _
+      (WithinTamperFamily _) (fun _ => (2 : ℝ≥0) / 7) (fun _ => ?_) fun _ _ _ h => h
+    simpa [ZMod.card] using cdfpwCubicAMD_isNonMalleableCode_additive (F := ZMod 7) hchar3
+  · refine exists_sim_indistinguishableWithin_of_isNonMalleableCode _ _
+      (WithinTamperFamily _) (fun _ => (3 : ℝ≥0) / 7) (fun _ => ?_) fun _ _ _ h => h
+    have hstrong := AMDCode.cdfpwVecAMD_isStrongAMDNonBot (F := ZMod 7) 2 hchar4
+    rw [ZMod.card] at hstrong
+    have heq : (((2 + 1 : ℕ) : ℝ≥0∞) / ((7 : ℕ) : ℝ≥0∞)) =
+        ENNReal.ofReal (((3 : ℝ≥0) / 7 : ℝ≥0) : ℝ) := by
+      rw [ENNReal.ofReal_coe_nnreal]
+      norm_num
+    rw [heq] at hstrong
+    exact amdCode_isNonMalleableCode_additive _ (by positivity) hstrong
+
+/-- Tight `1 - |G|⁻¹` characterization of `idCodingScheme (ZMod 7)`:
+`indistinguishableWithin_idCodingScheme` attains `(6 / 7)`, whereas
+`not_indistinguishableWithin_idCodingScheme_additive` rules out any error `< 6 / 7` (such as
+`5 / 7`). -/
+example :
+    (∃ sim, Game.IndistinguishableWithin (nmcRealGame fun _ : ℕ => idCodingScheme (ZMod 7))
+      (nmcIdealGame sim) (WithinTamperFamily fun _ => {f | ∃ Δ : ZMod 7, f = (· + Δ)})
+      (fun _ _ => (6 : ℝ≥0) / 7)) ∧
+    (¬ ∃ sim, Game.IndistinguishableWithin (nmcRealGame fun _ : ℕ => idCodingScheme (ZMod 7))
+      (nmcIdealGame sim) (WithinTamperFamily fun _ => {f | ∃ Δ : ZMod 7, f = (· + Δ)})
+      (fun _ _ => (5 : ℝ≥0) / 7)) := by
+  have h10 : (1 : ZMod 7) ≠ 0 := by decide
+  have : Fact (Nat.Prime 7) := ⟨by decide⟩
+  refine ⟨⟨fun _ => idUniformSim, ?_⟩, ?_⟩
+  · have hup := indistinguishableWithin_idCodingScheme (G := fun _ => ZMod 7)
+      (WithinTamperFamily fun _ => {f | ∃ Δ : ZMod 7, f = (· + Δ)})
+    have hcard : (fun (_ : ℕ) (_ : Unit) => 1 - (Fintype.card (ZMod 7) : ℝ≥0)⁻¹) =
+        fun _ _ => (6 : ℝ≥0) / 7 := by
+      funext _ _
+      rw [ZMod.card]
+      exact tsub_eq_of_eq_add (by norm_num)
+    rwa [hcard] at hup
+  · refine not_indistinguishableWithin_idCodingScheme_additive
+      (G := fun _ => ZMod 7) (WithinTamperFamily fun _ => {f | ∃ Δ : ZMod 7, f = (· + Δ)})
+      (fun _ _ => (5 : ℝ≥0) / 7) (n₀ := 0) (r₀ := ()) (Δ₀ := (1 : ZMod 7))
+      h10 (fun _ hadv => ⟨(1 : ZMod 7), hadv⟩) ?_
+    rw [ZMod.card]
+    have hsub : (1 : ℝ≥0) - ((7 : ℕ) : ℝ≥0)⁻¹ = 6 / 7 := tsub_eq_of_eq_add (by norm_num)
+    rw [hsub]
+    norm_num
+
+/-- Non-vacuity of `IsNonMalleableCode.union` (lifted via the bridge),
+`indistinguishableWithin_mapCodeword`, `indistinguishableWithin_comp`, and
+`isNonMalleableCode_comp`: `{const} ∪ {· + Δ}`, codeword permutation, and outer identity
+composition all preserve `cdfpwCubicAMD (ZMod 7)`'s `(2 / 7)` security. -/
+example :
+    (∃ sim, Game.IndistinguishableWithin
+      (nmcRealGame fun _ : ℕ => (AMDCode.cdfpwCubicAMD (ZMod 7)).toAMDCode.toCodingScheme)
+      (nmcIdealGame sim)
+      (WithinTamperFamily fun _ =>
+        {f | ∃ c₀, f = Function.const _ c₀} ∪ {f | ∃ Δ, f = (· + Δ)})
+      (fun _ _ => (2 : ℝ≥0) / 7)) ∧
+    (∃ sim, Game.IndistinguishableWithin
+      (nmcRealGame fun _ : ℕ =>
+        (AMDCode.cdfpwCubicAMD (ZMod 7)).toAMDCode.toCodingScheme.mapCodeword
+          (Equiv.swap ((0 : ZMod 7), 0, 0) ((1 : ZMod 7), 0, 0)))
+      (nmcIdealGame sim)
+      (fun n (_ : Unit) adv => ∃ Δ : ZMod 7 × ZMod 7 × ZMod 7,
+        (fun c => (Equiv.swap ((0 : ZMod 7), 0, 0) (1, 0, 0)).symm
+          (adv.tamper n ((Equiv.swap ((0 : ZMod 7), 0, 0) (1, 0, 0)) c))) = (· + Δ))
+      (fun _ _ => (2 : ℝ≥0) / 7)) ∧
+    (∃ sim, Game.IndistinguishableWithin
+      (nmcRealGame fun _ : ℕ =>
+        (idCodingScheme (ZMod 7)).comp (AMDCode.cdfpwCubicAMD (ZMod 7)).toAMDCode.toCodingScheme)
+      (nmcIdealGame sim)
+      (WithinTamperFamily fun _ => {f | ∃ Δ : ZMod 7 × ZMod 7 × ZMod 7, f = (· + Δ)})
+      (fun _ _ => (2 : ℝ≥0) / 7)) ∧
+    IsNonMalleableCode
+      ((idCodingScheme (ZMod 7)).comp (AMDCode.cdfpwCubicAMD (ZMod 7)).toAMDCode.toCodingScheme)
+      {f | ∃ Δ : ZMod 7 × ZMod 7 × ZMod 7, f = (· + Δ)} ((2 : ℝ) / 7) := by
+  have hchar3 : (3 : ZMod 7) ≠ 0 := by decide
+  have : Fact (Nat.Prime 7) := ⟨by decide⟩
+  let cs₀ := (AMDCode.cdfpwCubicAMD (ZMod 7)).toAMDCode.toCodingScheme
+  let cs : ℕ → CodingScheme (ZMod 7) (ZMod 7 × ZMod 7 × ZMod 7) := fun _ => cs₀
+  let e : ∀ _ : ℕ, (ZMod 7 × ZMod 7 × ZMod 7) ≃ (ZMod 7 × ZMod 7 × ZMod 7) :=
+    fun _ => Equiv.swap (0, 0, 0) (1, 0, 0)
+  have haddNMC : IsNonMalleableCode cs₀ {f | ∃ Δ, f = (· + Δ)} ((2 : ℝ) / 7) := by
+    simpa [cs₀, ZMod.card] using cdfpwCubicAMD_isNonMalleableCode_additive (F := ZMod 7) hchar3
+  obtain ⟨simAdd, hadd⟩ := exists_sim_indistinguishableWithin_of_isNonMalleableCode cs
+    (fun _ => {f | ∃ Δ, f = (· + Δ)}) (WithinTamperFamily fun _ => {f | ∃ Δ, f = (· + Δ)})
+    (fun _ => (2 : ℝ≥0) / 7) (fun _ => by simpa [cs] using haddNMC) fun _ _ _ h => h
+  refine ⟨?_, ?_, ?_, isNonMalleableCode_comp (idCodingScheme (ZMod 7)) cs₀ haddNMC⟩
+  · refine exists_sim_indistinguishableWithin_of_isNonMalleableCode cs
+      (fun _ => {f | ∃ c₀, f = Function.const _ c₀} ∪ {f | ∃ Δ, f = (· + Δ)})
+      (WithinTamperFamily _) (fun _ => (2 : ℝ≥0) / 7) (fun _ => ?_) fun _ _ _ h => h
+    have hu := (isNonMalleableCode_const cs₀).union haddNMC
+    simpa [cs, max_eq_right (by norm_num : (0 : ℝ) ≤ (2 : ℝ) / 7)] using hu
+  · refine ⟨_, indistinguishableWithin_mapCodeword cs e simAdd hadd
+        (fun _ => id) fun n _ adv' h => ?_⟩
+    simpa [WithinTamperFamily, e] using h
+  · exact ⟨_, indistinguishableWithin_comp (fun _ => idCodingScheme (ZMod 7)) cs
+      simAdd hadd (fun _ => id) fun _ _ _ h => h⟩
+
+/-- Exact advantage `= 1` separation between `const` and the `same*`-only simulator
+`fun _ _ => PMF.pure none` under constant tampering, plus semantic and game-form deterministic
+additive lower bounds (`not_isNonMalleableCode_det_additive` and
+`not_indistinguishableWithin_det_additive`) for `weakQuadraticAMD (ZMod 2)`. -/
+example :
+    ¬ Game.IndistinguishableWithin
+      (nmcRealGame fun _ : ℕ => (AMDCode.cdfpwCubicAMD (ZMod 7)).toAMDCode.toCodingScheme)
+      (nmcIdealGame fun _ _ => PMF.pure none)
+      (WithinTamperFamily fun _ => {f | ∃ c₀, f = Function.const _ c₀})
+      (fun _ _ => (99 : ℝ≥0) / 100) ∧
+    ¬ IsNonMalleableCode (AMDCode.weakQuadraticAMD (ZMod 2)).toAMDCode.toCodingScheme
+      {f | ∃ Δ : ZMod 2 × Unit × ZMod 2, f = (· + Δ)} (1 / 3) ∧
+    (¬ ∃ sim, Game.IndistinguishableWithin
+      (nmcRealGame fun _ : ℕ => (AMDCode.weakQuadraticAMD (ZMod 2)).toAMDCode.toCodingScheme)
+      (nmcIdealGame sim)
+      (WithinTamperFamily fun _ => {f | ∃ Δ : ZMod 2 × Unit × ZMod 2, f = (· + Δ)})
+      (fun _ _ => (1 : ℝ≥0) / 3)) := by
+  have h01_7 : (0 : ZMod 7) ≠ 1 := by decide
+  have : Fact (Nat.Prime 7) := ⟨by decide⟩
+  have hmem1 : ((1 : ZMod 7), 0, 0) ∈
+      ((AMDCode.cdfpwCubicAMD (ZMod 7)).toAMDCode.toCodingScheme.encode 1).support := by
+    dsimp only [AMDCode.toCodingScheme]
+    rw [AMDCode.SystematicAMDCode.toAMDCode_encode, PMF.mem_support_map_iff]
+    refine ⟨(0 : ZMod 7), ?_, by simp [AMDCode.cdfpwCubicAMD]⟩
+    rw [PMF.mem_support_iff, Cslib.Probability.PMF.uniformOfFintype_apply, ZMod.card]
+    simp
+  have hw2 : ∀ s : ZMod 2, (AMDCode.weakQuadraticAMD (ZMod 2)).toAMDCode.encode s =
+      PMF.pure (s, (), s ^ 2) := fun s => by
+    have hu : Cslib.Probability.PMF.uniformOfFintype Unit = PMF.pure () := by
+      ext u
+      cases u
+      simp [Cslib.Probability.PMF.uniformOfFintype_apply]
+    simp [AMDCode.SystematicAMDCode.toAMDCode_encode, AMDCode.weakQuadraticAMD, hu]
+  refine ⟨?_, ?_, ?_⟩
+  · exact not_indistinguishableWithin_sameSim_const
+      (fun _ => (AMDCode.cdfpwCubicAMD (ZMod 7)).toAMDCode.toCodingScheme)
+      (WithinTamperFamily fun _ => {f | ∃ c₀, f = Function.const _ c₀})
+      (fun _ _ => (99 : ℝ≥0) / 100) (n₀ := 0) (r₀ := ()) (s₀ := (0 : ZMod 7)) (s₁ := 1)
+      h01_7 hmem1 (fun _ hadv => ⟨(1, 0, 0), hadv⟩) (by norm_num)
+  · exact not_isNonMalleableCode_det_additive
+      (AMDCode.weakQuadraticAMD (ZMod 2)).toAMDCode.toCodingScheme
+      (s₀ := (0 : ZMod 2)) (s₁ := 1) (by decide) (hw2 0) (hw2 1) (by norm_num)
+  · exact not_indistinguishableWithin_det_additive
+      (fun _ => (AMDCode.weakQuadraticAMD (ZMod 2)).toAMDCode.toCodingScheme)
+      (n₀ := 0) (s₀ := (0 : ZMod 2)) (s₁ := 1) (by decide) (hw2 0) (hw2 1)
+      (WithinTamperFamily fun _ => {f | ∃ Δ : ZMod 2 × Unit × ZMod 2, f = (· + Δ)})
+      (fun _ _ => (1 : ℝ≥0) / 3) (r₀ := ()) (by norm_num)
+      fun Δ _ hadv => ⟨Δ, hadv⟩
+
+/-- Concrete game bridge `isNonMalleableCode_iff_exists_indistinguishableWithin` in both directions:
+lifting DPW existence on `Bool` at `ε = 1 / 3` and transporting the `Set.univ` `1 / 2` barrier. -/
+example (cs : CodingScheme Bool (Fin 7000))
+    (h : IsNonMalleableCode cs
+      (({id, fun x : Fin 7000 => x + 1} : Finset (Fin 7000 → Fin 7000)) :
+        Set (Fin 7000 → Fin 7000)) ((1 / 3 : ℝ≥0) : ℝ)) :
+    (∃ sim, Game.IndistinguishableWithin (nmcRealGame fun _ : ℕ => cs) (nmcIdealGame sim)
+      (WithinTamperFamily fun _ =>
+        (({id, fun x : Fin 7000 => x + 1} : Finset (Fin 7000 → Fin 7000)) :
+          Set (Fin 7000 → Fin 7000)))
+      (fun _ _ => (1 / 3 : ℝ≥0))) ∧
+    (¬ ∃ sim, Game.IndistinguishableWithin (nmcRealGame fun _ : ℕ => cs) (nmcIdealGame sim)
+      (WithinTamperFamily fun _ => Set.univ) (fun _ _ => (1 / 3 : ℝ≥0))) := by
+  refine ⟨(isNonMalleableCode_iff_exists_indistinguishableWithin (fun _ => cs) _ _).mp
+      (fun _ => h), ?_⟩
+  intro hgame
+  have hnmc := (isNonMalleableCode_iff_exists_indistinguishableWithin (fun _ => cs)
+    (fun _ => Set.univ) (fun _ => (1 / 3 : ℝ≥0))).mpr hgame 0
+  exact not_isNonMalleableCode_allFunctions cs (by decide) (by norm_num) hnmc
 
 end CslibFrontierTests.Crypto.NonMalleableCode
