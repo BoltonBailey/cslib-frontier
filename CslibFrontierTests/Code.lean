@@ -5,6 +5,7 @@ Authors: Samuel Schlesinger
 -/
 
 import CslibFrontier.Foundations.Data.Code.BCHCode
+import CslibFrontier.Foundations.Data.Code.BinaryBCH
 import CslibFrontier.Foundations.Data.Code.BerlekampWelch.Shortening
 import CslibFrontier.Foundations.Data.Code.BinaryCyclicSyndrome
 import CslibFrontier.Foundations.Data.Code.CyclicHamming
@@ -500,6 +501,22 @@ example :
     by decide +kernel,
     by rw [(bchSyndromePrefix_eq_zero_iff hn hi hc (w := loc) (by simp)).mpr rfl]
        simp [bchSyndromePrefix]⟩
+
+section BinaryRoots
+
+open Cslib Cslib.BitString Cslib.Code.BinaryCyclic
+
+-- One root and its square cover both required exponents of the length-seven code.
+example (m : BitVec 4) (hm : m ≠ 0#4) :
+    3 ≤ weight (equivBitVec.symm (encode (by decide : 11 ≠ 0) m)) :=
+  bch_bound_of_coset_cover (k := 4) (q := 11) (factors := [7]) (by decide : 11 ≠ 0)
+    1 1 3 (by decide) (by decide +kernel) (by decide) (by decide +kernel)
+    [1] 2 (by decide +kernel) (by decide +kernel) hm
+
+-- A single representative without its square misses the second exponent.
+example : ¬ (∀ i : Fin 2, ∃ j : Fin 1, 1 + i.val ≡ 2 ^ j.val [MOD 7]) := by decide
+
+end BinaryRoots
 
 /-! ### A ternary BCH code -/
 

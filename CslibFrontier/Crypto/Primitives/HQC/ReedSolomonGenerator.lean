@@ -16,6 +16,7 @@ public import Mathlib.Algebra.Polynomial.CoeffList
 public import Mathlib.LinearAlgebra.Lagrange
 import Mathlib.Data.List.GetD
 import CslibFrontier.Foundations.Data.Polynomial.LagrangeEval
+import CslibFrontier.Foundations.FieldTheory.Finite.BinaryPolynomialRoots
 import CslibFrontier.Foundations.FieldTheory.Finite.CodeArithmetic
 import CslibFrontier.Foundations.Data.Code.ShortenedReedSolomon
 
@@ -90,21 +91,6 @@ The monic leading coefficient is implicit. -/
       51, 188, 230, 82, 164, 117, 103, 184, 209, 218, 244, 181, 122, 10, 25, 138,
       216, 182, 225, 145, 100, 244, 5, 142, 213, 238, 15, 150, 59, 28, 244, 222,
       252, 85, 125, 59, 52, 215, 180, 34, 173, 208]
-
-/-- Horner evaluation of a low-degree-first list of coded field elements modulo `q`. -/
-private def evalModCoeffs (l : List ℕ) (x q : ℕ) : ℕ :=
-  l.foldr (fun a b => a ^^^ modCode (mulCode b x) q) 0
-
-private theorem mk_polyOfCode_evalModCoeffs (l : List ℕ) (x q : ℕ) :
-    AdjoinRoot.mk (polyOfCode q) (polyOfCode (evalModCoeffs l x q)) =
-      eval (AdjoinRoot.mk (polyOfCode q) (polyOfCode x))
-        (ofCoeffList (l.map fun a => AdjoinRoot.mk (polyOfCode q) (polyOfCode a))) := by
-  unfold evalModCoeffs
-  induction l with
-  | nil => simp [polyOfCode_zero]
-  | cons a l ih =>
-    rw [List.foldr_cons, polyOfCode_xor, map_add, mk_polyOfCode_modCode, polyOfCode_mulCode,
-      map_mul, ih, List.map_cons, ofCoeffList_cons, eval_add, eval_C, eval_mul, eval_X, mul_comm]
 
 variable (p : HQCReedSolomonInstance)
 
