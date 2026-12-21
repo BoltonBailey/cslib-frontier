@@ -113,6 +113,28 @@ theorem Step.context {R : Set (Rule L α)} (c : Context L β) {u v : L.Term β} 
     Step R (c.fill u) (c.fill v) :=
   h.replaceAt? (atPos?_fill_holePos c u) (replaceAt?_fill_holePos c u v)
 
+/-- Rewriting the `i`-th argument of a function application lifts to a single rewrite step. -/
+theorem Step.func_update {R : Set (Rule L α)} {n : ℕ} (f : L.Functions n)
+    (args : Fin n → L.Term β) (i : Fin n) {u v : L.Term β} (h : Step R u v) :
+    Step R (.func f (Function.update args i u)) (.func f (Function.update args i v)) :=
+  h.context (.func f i .hole args)
+
+/-- Rewriting the argument of a unary function application lifts to a single rewrite step. -/
+theorem Step.apply₁ {R : Set (Rule L α)} (f : L.Functions 1) {u v : L.Term β}
+    (h : Step R u v) : Step R (f.apply₁ u) (f.apply₁ v) := by
+  have hup (w : L.Term β) : Function.update ![u] 0 w = ![w] :=
+    funext (Fin.cases (Function.update_self ..) fun i => i.elim0)
+  simpa only [Functions.apply₁, hup] using h.func_update f ![u] 0
+
+/-- Rewriting the second argument of a binary function application lifts to a single rewrite
+step. -/
+theorem Step.apply₂_right {R : Set (Rule L α)} (f : L.Functions 2) (a : L.Term β)
+    {u v : L.Term β} (h : Step R u v) : Step R (f.apply₂ a u) (f.apply₂ a v) := by
+  have hup (w : L.Term β) : Function.update ![a, u] 1 w = ![a, w] :=
+    funext (Fin.cases (Function.update_of_ne (Fin.succ_ne_zero 0).symm ..)
+      (Fin.cases (Function.update_self ..) fun i => i.elim0))
+  simpa only [Functions.apply₂, hup] using h.func_update f ![a, u] 1
+
 /-- Position-based rewriting coincides with contextual rewriting via `Context` (`HasContext`). -/
 theorem step_iff_exists_context {R : Set (Rule L α)} {s t : L.Term β} :
     Step R s t ↔
@@ -561,71 +583,8 @@ private noncomputable def assocLangDecEq : ∀ n, DecidableEq (assocLang.Functio
   | 2 => inferInstanceAs (DecidableEq Unit)
   | 0 | 1 | _ + 3 => inferInstanceAs (DecidableEq Empty)
 
-private def mulTerm (s t : assocLang.Term β) : assocLang.Term β :=
-  Term.func (l := 2) () ![s, t]
-
-private theorem subst_mulTerm (s t : assocLang.Term α) (σ : α → assocLang.Term β) :
-    (mulTerm s t).subst σ = mulTerm (s.subst σ) (t.subst σ) := by
-  simp only [mulTerm, Term.subst]
-  congr 1
-  funext j
-  match j with
-  | ⟨0, _⟩ => rfl
-  | ⟨1, _⟩ => rfl
-
-private theorem relabel_mulTerm (s t : assocLang.Term α) (f : α → β) :
-    (mulTerm s t).relabel f = mulTerm (s.relabel f) (t.relabel f) := by
-  simpa only [relabel_eq_subst] using subst_mulTerm s t (fun x => .var (f x))
-
-private theorem varFinset_mulTerm [DecidableEq β] (s t : assocLang.Term β) :
-    (mulTerm s t).varFinset = s.varFinset ∪ t.varFinset := by
-  ext x
-  simp only [mulTerm, Term.varFinset, Finset.mem_biUnion, Finset.mem_univ, true_and,
-    Finset.mem_union]
-  constructor
-  · rintro ⟨⟨k, hk⟩, h⟩
-    match k, hk with
-    | 0, _ => exact Or.inl h
-    | 1, _ => exact Or.inr h
-  · rintro (h | h)
-    · exact ⟨0, h⟩
-    · exact ⟨1, h⟩
-
-private theorem unifyList_mulTerm [DecidableEq β] (s₁ t₁ s₂ t₂ : assocLang.Term β)
-    (rest : List (assocLang.Term β × assocLang.Term β)) :
-    letI := assocLangDecEq
-    unifyList ((mulTerm s₁ t₁, mulTerm s₂ t₂) :: rest) =
-      unifyList ((s₁, s₂) :: (t₁, t₂) :: rest) := by
-  let _ := assocLangDecEq
-  rw [mulTerm, mulTerm, unifyList_func_func]
-  simp [List.ofFn_succ]
-
-private theorem unifyList_var_mulTerm [DecidableEq β] (x : β) (s t : assocLang.Term β)
-    (rest : List (assocLang.Term β × assocLang.Term β)) :
-    letI := assocLangDecEq
-    unifyList ((.var x, mulTerm s t) :: rest) =
-      if x ∈ s.varFinset ∪ t.varFinset then
-        none
-      else
-        (unifyList (rest.map fun p =>
-            (p.1.subst (singleSubst x (mulTerm s t)),
-              p.2.subst (singleSubst x (mulTerm s t))))).map
-          (substComp · (singleSubst x (mulTerm s t))) := by
-  let _ := assocLangDecEq
-  rw [mulTerm, unifyList_var_func, ← mulTerm, varFinset_mulTerm]
-
-private theorem atPos?_mulTerm_zero (s t : assocLang.Term β) (p : Position) :
-    atPos? (mulTerm s t) (0 :: p) = atPos? s p := rfl
-
-private theorem replaceAt?_mulTerm_zero_nil (s t u : assocLang.Term β) :
-    replaceAt? (mulTerm s t) [0] u = some (mulTerm u t) := by
-  simp only [mulTerm, replaceAt?_func_cons, Nat.zero_lt_two, ↓reduceDIte, replaceAt?_nil,
-    Option.map_some, Option.some.injEq]
-  congr 1
-  funext j
-  match j with
-  | ⟨0, _⟩ => rfl
-  | ⟨1, _⟩ => rfl
+private abbrev mulTerm (s t : assocLang.Term β) : assocLang.Term β :=
+  Functions.apply₂ (L := assocLang) () s t
 
 private def assocRule : Rule assocLang ℕ :=
   ⟨mulTerm (mulTerm (.var 0) (.var 1)) (.var 2),
@@ -685,7 +644,7 @@ private theorem assoc_terminating : Terminating (Step (β := β) ({assocRule} : 
   cases hr
   apply assocWeight_fill_lt
   have hpos := assocWeight_pos (σ 0)
-  simp only [assocRule, Term.subst, mulTerm, assocWeight,
+  simp only [assocRule, Term.subst, Functions.apply₂, assocWeight,
     Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_fin_one]
   omega
 
@@ -695,26 +654,16 @@ private theorem assoc_step_mul (a b c : assocLang.Term β) :
     | 0 => a
     | 1 => b
     | _ => c
-  have h := step_root (R := ({assocRule} : Set _)) (Set.mem_singleton _) σ
-  simpa only [assocRule, subst_mulTerm, Term.subst, σ] using h
+  simpa only [assocRule, subst_apply₂, Term.subst, σ] using
+    step_root (R := ({assocRule} : Set _)) (Set.mem_singleton _) σ
 
 private theorem assoc_pentagon_join (a b c d : assocLang.Term β) :
     Join (ReflTransGen (Step ({assocRule} : Set _)))
       (mulTerm (mulTerm a b) (mulTerm c d))
-      (mulTerm (mulTerm a (mulTerm b c)) d) := by
-  let ctx : Context assocLang β := .func (n := 2) () 1 .hole ![a, a]
-  have hfill (u : assocLang.Term β) : ctx.fill u = mulTerm a u := by
-    simp only [ctx, Context.fill_func, Context.fill_hole, mulTerm]
-    congr 1
-    funext ⟨j, hj⟩
-    match j, hj with
-    | 0, _ => rfl
-    | 1, _ => rfl
-  have hstep_r2 : Step ({assocRule} : Set _)
-      (mulTerm a (mulTerm (mulTerm b c) d)) (mulTerm a (mulTerm b (mulTerm c d))) := by
-    simpa only [hfill] using (assoc_step_mul b c d).context ctx
-  exact ⟨mulTerm a (mulTerm b (mulTerm c d)), .single (assoc_step_mul a b (mulTerm c d)),
-    .head (assoc_step_mul a (mulTerm b c) d) (.single hstep_r2)⟩
+      (mulTerm (mulTerm a (mulTerm b c)) d) :=
+  ⟨mulTerm a (mulTerm b (mulTerm c d)), .single (assoc_step_mul a b (mulTerm c d)),
+    .head (assoc_step_mul a (mulTerm b c) d)
+      (.single ((assoc_step_mul b c d).apply₂_right () a))⟩
 
 private theorem assoc_criticalPairs_joinable :
     ∀ t₁ t₂, IsCriticalPair ({assocRule} : Set _) t₁ t₂ →
@@ -723,20 +672,18 @@ private theorem assoc_criticalPairs_joinable :
   have hset : ({r | r ∈ [assocRule]} : Set _) = {assocRule} := Set.ext fun _ => List.mem_singleton
   rw [← hset]
   refine criticalPairs_joinable_of_criticalPairsOfList (R := [assocRule]) fun p hp => ?_
-  have hnv : nonVarPositions
-      (mulTerm (mulTerm (.var (.inl 0 : ℕ ⊕ ℕ)) (.var (.inl 1))) (.var (.inl 2))) =
-        [ [], [0] ] := by
-    simp [nonVarPositions, mulTerm, List.finRange_succ]
-  simp only [criticalPairsOfList, assocRule, relabel_mulTerm, Term.relabel, hnv, List.flatMap_cons,
+  simp only [criticalPairsOfList, assocRule, relabel_apply₂, Term.relabel,
+    nonVarPositions_apply₂, nonVarPositions_var, List.map_cons, List.map_nil, List.flatMap_cons,
     List.flatMap_nil, List.append_nil, List.nil_append, List.filterMap_cons, List.filterMap_nil,
-    true_and, ↓reduceIte, List.cons_ne_nil, atPos?_mulTerm_zero, atPos?_nil,
-    replaceAt?_mulTerm_zero_nil, unify, unifyList_mulTerm, unifyList_var_mulTerm, unifyList_var_var,
-    unifyList_nil, Term.varFinset, Finset.mem_union, Finset.mem_singleton, reduceCtorEq, or_self,
-    List.map_cons, List.map_nil, Term.subst, singleSubst, Function.update_of_ne, ne_eq,
-    Sum.inl.injEq, Nat.one_ne_zero, not_false_eq_true, Option.map_some, List.mem_singleton] at hp
+    true_and, ↓reduceIte, List.cons_ne_nil, atPos?_apply₂_zero, atPos?_nil,
+    replaceAt?_apply₂_zero, replaceAt?_nil, unify, unifyList_apply₂_apply₂_same,
+    unifyList_var_apply₂, unifyList_var_var, unifyList_nil, Term.varFinset, Finset.mem_union,
+    Finset.mem_singleton, reduceCtorEq, or_self, Term.subst, singleSubst, Function.update_of_ne,
+    ne_eq, Sum.inl.injEq, Nat.one_ne_zero, not_false_eq_true, Option.map_some,
+    List.mem_singleton] at hp
   subst hp
   rw [hset]
-  simpa only [subst_mulTerm, Term.subst, substComp_apply, singleSubst, Function.update_self,
+  simpa only [subst_apply₂, Term.subst, substComp_apply, singleSubst, Function.update_self,
     Function.update_of_ne, ne_eq, Sum.inl.injEq, reduceCtorEq, OfNat.ofNat_ne_zero,
     OfNat.ofNat_ne_one, Nat.one_ne_zero, not_false_eq_true] using
     assoc_pentagon_join (.var (Sum.inr 0)) (.var (Sum.inr 1)) (.var (Sum.inr 2))
@@ -762,13 +709,13 @@ private example :
     substComp (substComp Term.var (singleSubst 1 (mulTerm (.var 2) (.var 3))))
       (singleSubst 0 (mulTerm (.var 2) (.var 3)))
   refine ⟨μ, ?_, ?_, ?_⟩
-  · rw [unify, unifyList_mulTerm, unifyList_var_mulTerm]
+  · rw [unify, unifyList_apply₂_apply₂_same, unifyList_var_apply₂]
     simp only [Term.varFinset, Finset.mem_union, Finset.mem_singleton, OfNat.zero_ne_ofNat,
       or_self, ↓reduceIte, List.map_cons, List.map_nil, Term.subst, singleSubst,
       Function.update_of_ne, Function.update_self, ne_eq, Nat.one_ne_zero, not_false_eq_true]
-    rw [unifyList_var_mulTerm]
+    rw [unifyList_var_apply₂]
     simp [μ, Term.varFinset, singleSubst]
-  · simp [μ, substComp_apply, singleSubst, subst_mulTerm]
+  · simp [μ, substComp_apply, singleSubst]
   · simp [μ, substComp_apply, singleSubst]
 
 private abbrev testLang : FirstOrder.Language.{0, 0} where
@@ -783,30 +730,11 @@ private noncomputable def testLangDecEq : ∀ n, DecidableEq (testLang.Functions
   | 1 => inferInstanceAs (DecidableEq Unit)
   | _ + 2 => inferInstanceAs (DecidableEq Empty)
 
-private def constTerm (i : Fin 3) : testLang.Term β :=
-  Term.func (l := 0) i Fin.elim0
+private abbrev constTerm (i : Fin 3) : testLang.Term β :=
+  Constants.term (L := testLang) i
 
-private def unaryTerm (t : testLang.Term β) : testLang.Term β :=
-  Term.func (l := 1) () ![t]
-
-private theorem subst_constTerm (i : Fin 3) (σ : ℕ → testLang.Term β) :
-    (constTerm i).subst σ = constTerm i := by
-  simp only [constTerm, Term.subst]
-  congr 1
-  funext j
-  exact j.elim0
-
-private theorem subst_unaryTerm (t : testLang.Term ℕ) (σ : ℕ → testLang.Term β) :
-    (unaryTerm t).subst σ = unaryTerm (t.subst σ) := by
-  simp only [unaryTerm, Term.subst]
-  congr 1
-  funext j
-  match j with
-  | ⟨0, _⟩ => rfl
-
-private theorem atPos?_constTerm_cons (i : Fin 3) (j : ℕ) (p : Position) :
-    atPos? (constTerm (β := β) i) (j :: p) = none := by
-  simp only [constTerm, atPos?_func_cons, Nat.not_lt_zero, ↓reduceDIte]
+private abbrev unaryTerm (t : testLang.Term β) : testLang.Term β :=
+  Functions.apply₁ (L := testLang) () t
 
 /-- External `module`-boundary failure checks for `unify`: occurs check (`x =? f(x)`),
 same-arity symbol clash (`a =? b`), and arity mismatch (`a =? f(x)`) all return `none`. -/
@@ -816,14 +744,9 @@ private example :
     unify (constTerm (β := ℕ) 0) (constTerm 1) = none ∧
     unify (constTerm (β := ℕ) 0) (unaryTerm (.var 0)) = none := by
   let _ := testLangDecEq
-  refine ⟨?_, ?_, ?_⟩
-  · rw [unify, unaryTerm, unifyList_var_func]
-    simp [Term.varFinset]
-  · rw [unify, constTerm, constTerm, unifyList_func_func]
-    simp only [↓reduceDIte]
-    decide
-  · rw [unify, constTerm, unaryTerm, unifyList_func_func]
-    simp
+  refine ⟨?_, unifyList_constants_term_ne (L := testLang) (by decide : (0 : Fin 3) ≠ 1) [],
+    unifyList_constants_term_apply₁ _ _ _ []⟩
+  simp [unify, unifyList_var_apply₁]
 
 /-- Negative witness: `{ f(a) → b, f(x) → c }` has a non-joinable critical pair `(b, c)` and is
 not locally confluent. -/
@@ -833,29 +756,23 @@ private example :
     ¬ LocallyConfluent (Step (β := ℕ) R) := by
   intro R hlc
   have h1 : Step R (unaryTerm (constTerm 0) : testLang.Term ℕ) (constTerm 1) := by
-    have h := step_root (R := R) (Set.mem_insert _ _) (fun _ => (.var 0 : testLang.Term ℕ))
-    simpa only [subst_unaryTerm, subst_constTerm] using h
+    simpa only [subst_apply₁, subst_constants_term] using
+      step_root (R := R) (Set.mem_insert _ _) (fun _ => (.var 0 : testLang.Term ℕ))
   have h2 : Step R (unaryTerm (constTerm 0) : testLang.Term ℕ) (constTerm 2) := by
-    have h := step_root (R := R) (Set.mem_insert_of_mem _ (Set.mem_singleton _))
-      (fun _ => (constTerm 0 : testLang.Term ℕ))
-    simpa only [subst_unaryTerm, subst_constTerm, Term.subst] using h
+    simpa only [subst_apply₁, subst_constants_term, Term.subst] using
+      step_root (R := R) (Set.mem_insert_of_mem _ (Set.mem_singleton _))
+        (fun _ => (constTerm 0 : testLang.Term ℕ))
   obtain ⟨w, hw1, hw2⟩ := hlc h1 h2
   have hnorm : ∀ i : Fin 3, Normal (Step (β := ℕ) R) (constTerm i) := by
     intro i ⟨u, r, hr, p, σ, hp, _⟩
     cases p with
     | nil =>
-      rcases hr with rfl | rfl
-      · rw [atPos?_nil, Option.some.injEq, subst_unaryTerm] at hp
-        cases hp
-      · rw [atPos?_nil, Option.some.injEq, subst_unaryTerm] at hp
-        cases hp
+      rcases hr with rfl | rfl <;>
+        simp [Constants.term, Functions.apply₁] at hp
     | cons j q =>
-      rw [atPos?_constTerm_cons] at hp
-      cases hp
-  have heq1 : constTerm (β := ℕ) 1 = w := (hnorm 1).reflTransGen_eq hw1
-  have heq2 : constTerm (β := ℕ) 2 = w := (hnorm 2).reflTransGen_eq hw2
-  have h12 : constTerm (β := ℕ) 1 = constTerm 2 := heq1.trans heq2.symm
-  cases h12
+      simp at hp
+  exact (by decide : (1 : Fin 3) ≠ 2) (constants_term_inj.mp <|
+    ((hnorm 1).reflTransGen_eq hw1).trans ((hnorm 2).reflTransGen_eq hw2).symm)
 
 /-- Boundary witness confirming that `hvars : ∀ r ∈ R, termVars r.rhs ⊆ termVars r.lhs` is
 essential: `{ a → x }` has no critical pairs (since self-root overlap is excluded), yet is not
@@ -874,34 +791,26 @@ private example :
       | nil => exact hpne rfl
       | cons i q =>
         obtain ⟨_, _, _, h⟩ := hnv
-        have hrel : (constTerm 0).relabel (Sum.inl : ℕ → ℕ ⊕ ℕ) = constTerm 0 := by
-          simpa only [relabel_eq_subst] using
-            subst_constTerm 0 (fun x => (.var (.inl x) : testLang.Term (ℕ ⊕ ℕ)))
-        rw [hrel, atPos?_constTerm_cons] at h
-        cases h
+        simp at h
   · intro hlc
     have h1 : Step R (constTerm (β := ℕ) 0) (constTerm 1) := by
-      have h := step_root (R := R) (Set.mem_singleton _) (fun _ => (constTerm 1 : testLang.Term ℕ))
-      simpa only [subst_constTerm, Term.subst] using h
+      simpa only [subst_constants_term, Term.subst] using
+        step_root (R := R) (Set.mem_singleton _) (fun _ => (constTerm 1 : testLang.Term ℕ))
     have h2 : Step R (constTerm (β := ℕ) 0) (constTerm 2) := by
-      have h := step_root (R := R) (Set.mem_singleton _) (fun _ => (constTerm 2 : testLang.Term ℕ))
-      simpa only [subst_constTerm, Term.subst] using h
+      simpa only [subst_constants_term, Term.subst] using
+        step_root (R := R) (Set.mem_singleton _) (fun _ => (constTerm 2 : testLang.Term ℕ))
     obtain ⟨w, hw1, hw2⟩ := hlc h1 h2
     have hnorm : ∀ i : Fin 3, i ≠ 0 → Normal (Step (β := ℕ) R) (constTerm i) := by
       intro i hi ⟨u, r, hr, p, σ, hp, _⟩
       cases hr
       cases p with
       | nil =>
-        rw [atPos?_nil, Option.some.injEq, subst_constTerm] at hp
-        cases hp
-        exact hi rfl
+        simp [hi] at hp
       | cons j q =>
-        rw [atPos?_constTerm_cons] at hp
-        cases hp
-    have heq1 : constTerm (β := ℕ) 1 = w := (hnorm 1 (by decide)).reflTransGen_eq hw1
-    have heq2 : constTerm (β := ℕ) 2 = w := (hnorm 2 (by decide)).reflTransGen_eq hw2
-    have h12 : constTerm (β := ℕ) 1 = constTerm 2 := heq1.trans heq2.symm
-    cases h12
+        simp at hp
+    exact (by decide : (1 : Fin 3) ≠ 2) (constants_term_inj.mp <|
+      ((hnorm 1 (by decide)).reflTransGen_eq hw1).trans
+        ((hnorm 2 (by decide)).reflTransGen_eq hw2).symm)
 
 end Examples
 

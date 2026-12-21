@@ -168,54 +168,11 @@ private noncomputable def monoidLangDecEq : ∀ n, DecidableEq (monoidLang.Funct
   | 2 => inferInstanceAs (DecidableEq Unit)
   | 1 | _ + 3 => inferInstanceAs (DecidableEq Empty)
 
-private def oneTerm : monoidLang.Term β :=
-  Term.func (l := 0) () Fin.elim0
+private abbrev oneTerm : monoidLang.Term β :=
+  Constants.term (L := monoidLang) ()
 
-private def mulTerm (s t : monoidLang.Term β) : monoidLang.Term β :=
-  Term.func (l := 2) () ![s, t]
-
-private theorem subst_oneTerm (σ : α → monoidLang.Term β) :
-    (oneTerm : monoidLang.Term α).subst σ = oneTerm := by
-  simp only [oneTerm, Term.subst]
-  congr 1
-  funext j
-  exact j.elim0
-
-private theorem subst_mulTerm (s t : monoidLang.Term α) (σ : α → monoidLang.Term β) :
-    (mulTerm s t).subst σ = mulTerm (s.subst σ) (t.subst σ) := by
-  simp only [mulTerm, Term.subst]
-  congr 1
-  funext ⟨j, hj⟩
-  match j, hj with
-  | 0, _ => rfl
-  | 1, _ => rfl
-
-private theorem relabel_oneTerm (f : α → β) :
-    (oneTerm : monoidLang.Term α).relabel f = oneTerm := by
-  simpa only [relabel_eq_subst] using subst_oneTerm (fun x => (.var (f x) : monoidLang.Term β))
-
-private theorem relabel_mulTerm (s t : monoidLang.Term α) (f : α → β) :
-    (mulTerm s t).relabel f = mulTerm (s.relabel f) (t.relabel f) := by
-  simpa only [relabel_eq_subst] using subst_mulTerm s t (fun x => .var (f x))
-
-private theorem varFinset_oneTerm [DecidableEq β] :
-    (oneTerm : monoidLang.Term β).varFinset = ∅ := by
-  ext x
-  simp [oneTerm, Term.varFinset]
-
-private theorem varFinset_mulTerm [DecidableEq β] (s t : monoidLang.Term β) :
-    (mulTerm s t).varFinset = s.varFinset ∪ t.varFinset := by
-  ext x
-  simp only [mulTerm, Term.varFinset, Finset.mem_biUnion, Finset.mem_univ, true_and,
-    Finset.mem_union]
-  constructor
-  · rintro ⟨⟨k, hk⟩, h⟩
-    match k, hk with
-    | 0, _ => exact Or.inl h
-    | 1, _ => exact Or.inr h
-  · rintro (h | h)
-    · exact ⟨0, h⟩
-    · exact ⟨1, h⟩
+private abbrev mulTerm (s t : monoidLang.Term β) : monoidLang.Term β :=
+  Functions.apply₂ (L := monoidLang) () s t
 
 private def rAssoc : Rule monoidLang ℕ :=
   ⟨mulTerm (mulTerm (.var 0) (.var 1)) (.var 2),
@@ -255,8 +212,8 @@ private theorem monoid_terminating :
   · intro r hr ρ
     simp only [monoidRules, Set.mem_ofPred_eq, List.mem_cons, List.not_mem_nil, or_false] at hr
     rcases hr with rfl | rfl | rfl <;>
-      simp only [rAssoc, rLeftId, rRightId, mulTerm, oneTerm, Term.realize_func, Term.realize_var,
-        Structure.funMap, Matrix.cons_val_zero, Matrix.cons_val_one,
+      simp only [rAssoc, rLeftId, rRightId, Constants.term, Functions.apply₂, Term.realize_func,
+        Term.realize_var, Structure.funMap, Matrix.cons_val_zero, Matrix.cons_val_one,
         Matrix.cons_val_fin_one] <;>
       omega
 
@@ -266,164 +223,61 @@ private theorem step_assoc (a b c : monoidLang.Term β) :
     | 0 => a
     | 1 => b
     | _ => c
-  have h := step_root (R := {r | r ∈ monoidRules}) (List.mem_cons_self ..) σ
-  simpa only [rAssoc, subst_mulTerm, Term.subst, σ] using h
+  simpa only [rAssoc, subst_apply₂, Term.subst, σ] using
+    step_root (R := {r | r ∈ monoidRules}) (List.mem_cons_self ..) σ
 
 private theorem step_leftId (a : monoidLang.Term β) :
     Step {r | r ∈ monoidRules} (mulTerm oneTerm a) a := by
-  have h := step_root (R := {r | r ∈ monoidRules})
-    (List.mem_cons_of_mem _ (List.mem_cons_self ..)) (fun _ => a)
-  simpa only [rLeftId, subst_mulTerm, subst_oneTerm, Term.subst] using h
+  simpa only [rLeftId, subst_apply₂, subst_constants_term, Term.subst] using
+    step_root (R := {r | r ∈ monoidRules})
+      (List.mem_cons_of_mem _ (List.mem_cons_self ..)) (fun _ => a)
 
 private theorem step_rightId (a : monoidLang.Term β) :
     Step {r | r ∈ monoidRules} (mulTerm a oneTerm) a := by
-  have h := step_root (R := {r | r ∈ monoidRules})
-    (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_cons_self ..))) (fun _ => a)
-  simpa only [rRightId, subst_mulTerm, subst_oneTerm, Term.subst] using h
-
-private theorem step_mul_right (a : monoidLang.Term β) {u v : monoidLang.Term β}
-    (h : Step {r | r ∈ monoidRules} u v) :
-    Step {r | r ∈ monoidRules} (mulTerm a u) (mulTerm a v) := by
-  let ctx : Context monoidLang β := .func (n := 2) () 1 .hole ![a, a]
-  have hfill (t : monoidLang.Term β) : ctx.fill t = mulTerm a t := by
-    simp only [ctx, Context.fill_func, Context.fill_hole, mulTerm]
-    congr 1
-    funext ⟨j, hj⟩
-    match j, hj with
-    | 0, _ => rfl
-    | 1, _ => rfl
-  simpa only [hfill] using h.context ctx
-
-private theorem unifyList_mulTerm [DecidableEq β] (s₁ t₁ s₂ t₂ : monoidLang.Term β)
-    (rest : List (monoidLang.Term β × monoidLang.Term β)) :
-    letI := monoidLangDecEq
-    unifyList ((mulTerm s₁ t₁, mulTerm s₂ t₂) :: rest) =
-      unifyList ((s₁, s₂) :: (t₁, t₂) :: rest) := by
-  let _ := monoidLangDecEq
-  rw [mulTerm, mulTerm, unifyList_func_func]
-  simp [List.ofFn_succ]
-
-private theorem unifyList_var_mulTerm [DecidableEq β] (x : β) (s t : monoidLang.Term β)
-    (rest : List (monoidLang.Term β × monoidLang.Term β)) :
-    letI := monoidLangDecEq
-    unifyList ((.var x, mulTerm s t) :: rest) =
-      if x ∈ s.varFinset ∪ t.varFinset then
-        none
-      else
-        (unifyList (rest.map fun p =>
-            (p.1.subst (singleSubst x (mulTerm s t)),
-              p.2.subst (singleSubst x (mulTerm s t))))).map
-          (substComp · (singleSubst x (mulTerm s t))) := by
-  let _ := monoidLangDecEq
-  rw [mulTerm, unifyList_var_func, ← mulTerm, varFinset_mulTerm]
-
-private theorem unifyList_mulTerm_var [DecidableEq β] (s t : monoidLang.Term β) (x : β)
-    (rest : List (monoidLang.Term β × monoidLang.Term β)) :
-    letI := monoidLangDecEq
-    unifyList ((mulTerm s t, .var x) :: rest) =
-      if x ∈ s.varFinset ∪ t.varFinset then
-        none
-      else
-        (unifyList (rest.map fun p =>
-            (p.1.subst (singleSubst x (mulTerm s t)),
-              p.2.subst (singleSubst x (mulTerm s t))))).map
-          (substComp · (singleSubst x (mulTerm s t))) := by
-  let _ := monoidLangDecEq
-  rw [mulTerm, unifyList_func_var, ← mulTerm, varFinset_mulTerm]
-
-private theorem unifyList_var_oneTerm [DecidableEq β] (x : β)
-    (rest : List (monoidLang.Term β × monoidLang.Term β)) :
-    letI := monoidLangDecEq
-    unifyList ((.var x, oneTerm) :: rest) =
-      (unifyList (rest.map fun p =>
-          (p.1.subst (singleSubst x oneTerm),
-            p.2.subst (singleSubst x oneTerm)))).map
-        (substComp · (singleSubst x oneTerm)) := by
-  let _ := monoidLangDecEq
-  rw [oneTerm, unifyList_var_func, ← oneTerm, varFinset_oneTerm]
-  simp
-
-private theorem unifyList_oneTerm_var [DecidableEq β] (x : β)
-    (rest : List (monoidLang.Term β × monoidLang.Term β)) :
-    letI := monoidLangDecEq
-    unifyList ((oneTerm, .var x) :: rest) =
-      (unifyList (rest.map fun p =>
-          (p.1.subst (singleSubst x oneTerm),
-            p.2.subst (singleSubst x oneTerm)))).map
-        (substComp · (singleSubst x oneTerm)) := by
-  let _ := monoidLangDecEq
-  rw [oneTerm, unifyList_func_var, ← oneTerm, varFinset_oneTerm]
-  simp
-
-private theorem unifyList_mul_one [DecidableEq β] (s t : monoidLang.Term β)
-    (rest : List (monoidLang.Term β × monoidLang.Term β)) :
-    letI := monoidLangDecEq
-    unifyList ((mulTerm s t, oneTerm) :: rest) = none := by
-  let _ := monoidLangDecEq
-  rw [mulTerm, oneTerm, unifyList_func_func]
-  simp
-
-private theorem unifyList_one_mul [DecidableEq β] (s t : monoidLang.Term β)
-    (rest : List (monoidLang.Term β × monoidLang.Term β)) :
-    letI := monoidLangDecEq
-    unifyList ((oneTerm, mulTerm s t) :: rest) = none := by
-  let _ := monoidLangDecEq
-  rw [oneTerm, mulTerm, unifyList_func_func]
-  simp
-
-private theorem replaceAt?_mulTerm_zero_nil (s t u : monoidLang.Term β) :
-    replaceAt? (mulTerm s t) [0] u = some (mulTerm u t) := by
-  simp only [mulTerm, replaceAt?_func_cons, Nat.zero_lt_two, ↓reduceDIte, replaceAt?_nil,
-    Option.map_some, Option.some.injEq]
-  congr 1
-  funext ⟨j, hj⟩
-  match j, hj with
-  | 0, _ => rfl
-  | 1, _ => rfl
+  simpa only [rRightId, subst_apply₂, subst_constants_term, Term.subst] using
+    step_root (R := {r | r ∈ monoidRules})
+      (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_cons_self ..))) (fun _ => a)
 
 private theorem monoid_criticalPairs_joinable :
     ∀ t₁ t₂, IsCriticalPair {r | r ∈ monoidRules} t₁ t₂ →
       Join (ReflTransGen (Step {r | r ∈ monoidRules})) t₁ t₂ := by
   let _ := monoidLangDecEq
   refine criticalPairs_joinable_of_criticalPairsOfList (R := monoidRules) fun p hp => ?_
-  have hnv1 : nonVarPositions (rAssoc.lhs.relabel (Sum.inl : ℕ → ℕ ⊕ ℕ)) = [ [], [0] ] := by
-    simp [rAssoc, nonVarPositions, mulTerm, List.finRange_succ]
-  have hnv2 : nonVarPositions (rLeftId.lhs.relabel (Sum.inl : ℕ → ℕ ⊕ ℕ)) = [ [], [0] ] := by
-    simp [rLeftId, nonVarPositions, mulTerm, oneTerm, List.finRange_succ]
-  have hnv3 : nonVarPositions (rRightId.lhs.relabel (Sum.inl : ℕ → ℕ ⊕ ℕ)) = [ [], [1] ] := by
-    simp [rRightId, nonVarPositions, mulTerm, oneTerm, List.finRange_succ]
   have hne_al : rAssoc ≠ rLeftId := by decide
   have hne_ar : rAssoc ≠ rRightId := by decide
   have hne_lr : rLeftId ≠ rRightId := by decide
-  have hat0 (s t : monoidLang.Term (ℕ ⊕ ℕ)) : atPos? (mulTerm s t) [0] = some s := rfl
-  have hat1 (s t : monoidLang.Term (ℕ ⊕ ℕ)) : atPos? (mulTerm s t) [1] = some t := rfl
-  simp only [criticalPairsOfList, monoidRules, hnv1, hnv2, hnv3,
+  simp only [criticalPairsOfList, monoidRules,
     List.flatMap_cons, List.flatMap_nil, List.filterMap_cons, List.filterMap_nil,
     hne_al, hne_al.symm, hne_ar, hne_ar.symm, hne_lr, hne_lr.symm,
-    true_and, false_and, ↓reduceIte, List.cons_ne_nil] at hp
-  simp only [rAssoc, rLeftId, rRightId, relabel_mulTerm, relabel_oneTerm, Term.relabel,
-    atPos?_nil, hat0, hat1, replaceAt?_nil, replaceAt?_mulTerm_zero_nil,
-    unify, unifyList_mulTerm, unifyList_var_mulTerm, unifyList_mulTerm_var,
-    unifyList_var_oneTerm, unifyList_oneTerm_var,
-    unifyList_mul_one, unifyList_one_mul, unifyList_var_var, unifyList_nil,
+    true_and, false_and, ↓reduceIte] at hp
+  simp only [rAssoc, rLeftId, rRightId,
+    relabel_apply₂, relabel_constants_term, Term.relabel,
+    nonVarPositions_apply₂, nonVarPositions_constants_term, nonVarPositions_var,
+    List.flatMap_cons, List.flatMap_nil, List.cons_ne_nil,
+    atPos?_nil, atPos?_apply₂_zero, atPos?_apply₂_one,
+    replaceAt?_nil, replaceAt?_apply₂_zero,
+    unify, unifyList_apply₂_apply₂_same, unifyList_var_apply₂, unifyList_apply₂_var,
+    unifyList_var_constants_term, unifyList_constants_term_var,
+    unifyList_apply₂_constants_term, unifyList_constants_term_apply₂,
+    unifyList_var_var, unifyList_nil,
     Term.varFinset, Finset.mem_union, Finset.mem_singleton, reduceCtorEq, or_self,
-    ↓reduceIte, List.map_cons, List.map_nil, Term.subst, subst_oneTerm, subst_mulTerm,
+    ↓reduceIte, List.map_cons, List.map_nil, Term.subst, subst_constants_term, subst_apply₂,
     singleSubst, Function.update_of_ne, ne_eq,
     Sum.inl.injEq, Nat.one_ne_zero,
     not_false_eq_true, Option.map_some, List.append_nil, List.nil_append,
     List.cons_append, List.mem_cons, List.not_mem_nil, or_false] at hp
   rcases hp with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-    simp only [subst_mulTerm, subst_oneTerm, Term.subst, substComp_apply,
+    simp only [subst_apply₂, subst_constants_term, Term.subst, substComp_apply,
       Function.update_self, Function.update_of_ne, ne_eq, Sum.inl.injEq, Sum.inr.injEq,
       reduceCtorEq, OfNat.ofNat_ne_zero, OfNat.ofNat_ne_one, Nat.one_ne_zero,
       not_false_eq_true]
-  · exact ⟨_, .single (step_mul_right _ (step_rightId _)), .refl⟩
+  · exact ⟨_, .single ((step_rightId _).apply₂_right () _), .refl⟩
   · exact ⟨_, .single (step_assoc _ _ _),
-      .head (step_assoc _ _ _) (.single (step_mul_right _ (step_assoc _ _ _)))⟩
+      .head (step_assoc _ _ _) (.single ((step_assoc _ _ _).apply₂_right () _))⟩
   · exact ⟨_, .single (step_leftId _), .refl⟩
-  · exact ⟨_, .single (step_mul_right _ (step_leftId _)), .refl⟩
+  · exact ⟨_, .single ((step_leftId _).apply₂_right () _), .refl⟩
   · exact ⟨_, .refl, .refl⟩
-  · exact ⟨_, .refl, .single (step_mul_right _ (step_rightId _))⟩
+  · exact ⟨_, .refl, .single ((step_rightId _).apply₂_right () _)⟩
   · exact ⟨_, .refl, .refl⟩
 
 /-- Positive full-pipeline demonstration: the 3-rule free-monoid TRS
@@ -478,9 +332,10 @@ private noncomputable def nonMonoStructure : nonMonoLang.Structure ℕ where
 constants `c ↦ 1`, `d ↦ 0` and non-monotone unary `f(0) = 2`, `f(n + 1) = 0`, both rules `c → d`
 and `f(d) → f(c)` strictly decrease under every assignment, yet `f(c) → f(d) → f(c)` loops. -/
 private example :
-    let c : nonMonoLang.Term Empty := Term.func (l := 0) true Fin.elim0
-    let d : nonMonoLang.Term Empty := Term.func (l := 0) false Fin.elim0
-    let f : nonMonoLang.Term Empty → nonMonoLang.Term Empty := fun t => Term.func (l := 1) () ![t]
+    let c : nonMonoLang.Term Empty := Constants.term (L := nonMonoLang) true
+    let d : nonMonoLang.Term Empty := Constants.term (L := nonMonoLang) false
+    let f : nonMonoLang.Term Empty → nonMonoLang.Term Empty :=
+      Functions.apply₁ (L := nonMonoLang) ()
     let R : Set (Rule nonMonoLang Empty) := {⟨c, d⟩, ⟨f d, f c⟩}
     (∀ r ∈ R, ∀ ρ : Empty → ℕ,
       @Term.realize _ _ nonMonoStructure _ ρ r.rhs <
@@ -489,25 +344,13 @@ private example :
   intro c d f R
   refine ⟨fun r hr ρ => ?_, fun hterm => ?_⟩
   · rcases hr with rfl | rfl <;>
-      simp [c, d, f, Structure.funMap]
+      simp [c, d, f, Constants.term, Functions.apply₁, Structure.funMap]
   · have hcd : Step R c d := by
-      simpa only [c, d, Term.subst, Matrix.empty_eq] using
+      simpa only [c, d, subst_constants_term] using
         step_root (R := R) (Set.mem_insert _ _) (Empty.elim : Empty → nonMonoLang.Term Empty)
-    have h1 : Step R (f c) (f d) := by
-      let ctx : Context nonMonoLang Empty := .func (n := 1) () 0 .hole ![c]
-      have hfill (t : nonMonoLang.Term Empty) : ctx.fill t = f t := by
-        simp only [ctx, Context.fill_func, Context.fill_hole, f]
-        congr 1
-        funext ⟨j, hj⟩
-        match j, hj with
-        | 0, _ => rfl
-      simpa only [hfill] using hcd.context ctx
+    have h1 : Step R (f c) (f d) := hcd.apply₁ ()
     have h2 : Step R (f d) (f c) := by
-      have hsub (t : nonMonoLang.Term Empty) :
-          t.subst (Empty.elim : Empty → nonMonoLang.Term Empty) = t := by
-        conv_rhs => rw [← subst_var t]
-        exact subst_eq_of_eq_on_termVars fun x _ => x.elim
-      simpa only [hsub] using
+      simpa only [c, d, f, subst_apply₁, subst_constants_term] using
         step_root (R := R) (Set.mem_insert_of_mem _ (Set.mem_singleton _))
           (Empty.elim : Empty → nonMonoLang.Term Empty)
     refine (Terminating.iff_isEmpty_chain.mp hterm).false

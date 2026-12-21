@@ -35,6 +35,10 @@ a computable Martelli–Montanari unification algorithm [Baader1998, Jantzen1997
   decidability of syntactic unifiability.
 * `Cslib.TermRewriting.exists_isMGU_of_isUnifier`, `Cslib.TermRewriting.IsMGU.exists_factor`:
   unconditional (classical, `DecidableEq`-free) MGU existence and cross-type factoring.
+* `Cslib.TermRewriting.unifyList_func_func_same`, `Cslib.TermRewriting.unifyList_func_func_ne`,
+  `Cslib.TermRewriting.unifyList_func_func_arity_ne`, and fixed-arity `Constants.term`,
+  `Functions.apply₁`, and `Functions.apply₂` substitution, relabeling, `varFinset`, position, and
+  `unifyList` step equations.
 
 ## References
 
@@ -340,6 +344,214 @@ theorem unifyList_func_func [DecidableEq α] [∀ n, DecidableEq (L.Functions n)
       else
         none := by
   conv_lhs => rw [unifyList]
+
+/-- Unifying two applications of the same `n`-ary function symbol decomposes pairwise across
+arguments. -/
+theorem unifyList_func_func_same [DecidableEq α] [∀ n, DecidableEq (L.Functions n)]
+    {n : ℕ} (f : L.Functions n) (ts us : Fin n → L.Term α)
+    (rest : List (L.Term α × L.Term α)) :
+    unifyList ((.func f ts, .func f us) :: rest) =
+      unifyList ((List.ofFn fun i : Fin n => (ts i, us i)) ++ rest) := by
+  rw [unifyList_func_func]
+  simp
+
+/-- Unifying two applications of distinct function symbols of the same arity fails. -/
+theorem unifyList_func_func_ne [DecidableEq α] [∀ n, DecidableEq (L.Functions n)]
+    {n : ℕ} {f g : L.Functions n} (hfg : f ≠ g)
+    (ts us : Fin n → L.Term α) (rest : List (L.Term α × L.Term α)) :
+    unifyList ((.func f ts, .func g us) :: rest) = none := by
+  rw [unifyList_func_func]
+  simp [hfg]
+
+/-- Unifying two function applications of different arities fails. -/
+theorem unifyList_func_func_arity_ne [DecidableEq α] [∀ n, DecidableEq (L.Functions n)]
+    {m n : ℕ} (hmn : m ≠ n) (f : L.Functions m) (ts : Fin m → L.Term α)
+    (g : L.Functions n) (us : Fin n → L.Term α)
+    (rest : List (L.Term α × L.Term α)) :
+    unifyList ((.func f ts, .func g us) :: rest) = none := by
+  rw [unifyList_func_func]
+  simp [hmn]
+
+/-! ### Fixed-Arity Term Operations and Unification Steps -/
+
+/-- A variable has no non-variable positions. -/
+@[simp] theorem nonVarPositions_var (x : α) :
+    nonVarPositions (L := L) (.var x) = [] := rfl
+
+/-- Distinct constant symbols yield distinct constant terms. -/
+@[simp] theorem constants_term_inj {c d : L.Constants} :
+    (c.term : L.Term α) = d.term ↔ c = d := by
+  simp [Constants.term]
+
+/-- Substituting into a constant term leaves it unchanged. -/
+@[simp] theorem subst_constants_term (c : L.Constants) (σ : α → L.Term β) :
+    (c.term : L.Term α).subst σ = c.term :=
+  congrArg (Term.func c) (Subsingleton.elim _ _)
+
+/-- Relabelling a constant term leaves it unchanged. -/
+@[simp] theorem relabel_constants_term (c : L.Constants) (g : α → β) :
+    (c.term : L.Term α).relabel g = c.term :=
+  congrArg (Term.func c) (Subsingleton.elim _ _)
+
+/-- A constant term contains no variables. -/
+@[simp] theorem varFinset_constants_term [DecidableEq α] (c : L.Constants) :
+    (c.term : L.Term α).varFinset = ∅ := by
+  simp [Constants.term]
+
+/-- Every non-root position of a constant term is out of bounds. -/
+@[simp] theorem atPos?_constants_term_cons (c : L.Constants) (i : ℕ) (p : Position) :
+    atPos? (c.term : L.Term α) (i :: p) = none := by
+  simp [Constants.term, atPos?_func_cons]
+
+/-- The only non-variable position of a constant term is the root. -/
+@[simp] theorem nonVarPositions_constants_term (c : L.Constants) :
+    nonVarPositions (c.term : L.Term α) = [ [] ] := by
+  simp [Constants.term, nonVarPositions]
+
+/-- Unifying a variable on the left with a constant term unconditionally binds the variable. -/
+theorem unifyList_var_constants_term [DecidableEq α] [∀ n, DecidableEq (L.Functions n)]
+    (x : α) (c : L.Constants) (rest : List (L.Term α × L.Term α)) :
+    unifyList ((.var x, c.term) :: rest) =
+      (unifyList (rest.map fun p =>
+          (p.1.subst (singleSubst x c.term), p.2.subst (singleSubst x c.term)))).map
+        (substComp · (singleSubst x c.term)) := by
+  rw [Constants.term, unifyList_var_func, ← Constants.term, varFinset_constants_term]
+  simp
+
+/-- Unifying a constant term on the left with a variable unconditionally binds the variable. -/
+theorem unifyList_constants_term_var [DecidableEq α] [∀ n, DecidableEq (L.Functions n)]
+    (c : L.Constants) (x : α) (rest : List (L.Term α × L.Term α)) :
+    unifyList ((c.term, .var x) :: rest) =
+      (unifyList (rest.map fun p =>
+          (p.1.subst (singleSubst x c.term), p.2.subst (singleSubst x c.term)))).map
+        (substComp · (singleSubst x c.term)) := by
+  rw [Constants.term, unifyList_func_var, ← Constants.term, varFinset_constants_term]
+  simp
+
+/-- Unifying two distinct constant terms fails. -/
+theorem unifyList_constants_term_ne [DecidableEq α] [∀ n, DecidableEq (L.Functions n)]
+    {c d : L.Constants} (hcd : c ≠ d) (rest : List (L.Term α × L.Term α)) :
+    unifyList ((c.term, d.term) :: rest) = none :=
+  unifyList_func_func_ne hcd _ _ rest
+
+/-- Substitution distributes over unary function application. -/
+@[simp] theorem subst_apply₁ (f : L.Functions 1) (t : L.Term α) (σ : α → L.Term β) :
+    (f.apply₁ t).subst σ = f.apply₁ (t.subst σ) :=
+  congrArg (Term.func f) (funext (Fin.cases rfl fun i => i.elim0))
+
+/-- Relabelling distributes over unary function application. -/
+@[simp] theorem relabel_apply₁ (f : L.Functions 1) (t : L.Term α) (g : α → β) :
+    (f.apply₁ t).relabel g = f.apply₁ (t.relabel g) :=
+  congrArg (Term.func f) (funext (Fin.cases rfl fun i => i.elim0))
+
+/-- The variable set of a unary application is the variable set of its argument. -/
+@[simp] theorem varFinset_apply₁ [DecidableEq α] (f : L.Functions 1) (t : L.Term α) :
+    (f.apply₁ t).varFinset = t.varFinset := by
+  simp [Functions.apply₁]
+
+/-- Step equation of `unifyList` on a variable–unary-application equation. -/
+theorem unifyList_var_apply₁ [DecidableEq α] [∀ n, DecidableEq (L.Functions n)]
+    (x : α) (f : L.Functions 1) (t : L.Term α) (rest : List (L.Term α × L.Term α)) :
+    unifyList ((.var x, f.apply₁ t) :: rest) =
+      if x ∈ t.varFinset then
+        none
+      else
+        (unifyList (rest.map fun p =>
+            (p.1.subst (singleSubst x (f.apply₁ t)),
+              p.2.subst (singleSubst x (f.apply₁ t))))).map
+          (substComp · (singleSubst x (f.apply₁ t))) := by
+  rw [Functions.apply₁, unifyList_var_func, ← Functions.apply₁, varFinset_apply₁]
+
+/-- Unifying a constant term with a unary application fails by arity mismatch. -/
+theorem unifyList_constants_term_apply₁ [DecidableEq α] [∀ n, DecidableEq (L.Functions n)]
+    (c : L.Constants) (f : L.Functions 1) (t : L.Term α) (rest : List (L.Term α × L.Term α)) :
+    unifyList ((c.term, f.apply₁ t) :: rest) = none :=
+  unifyList_func_func_arity_ne (by decide) c default f ![t] rest
+
+/-- Substitution distributes over binary function application. -/
+@[simp] theorem subst_apply₂ (f : L.Functions 2) (s t : L.Term α) (σ : α → L.Term β) :
+    (f.apply₂ s t).subst σ = f.apply₂ (s.subst σ) (t.subst σ) :=
+  congrArg (Term.func f) (funext (Fin.cases rfl (Fin.cases rfl fun i => i.elim0)))
+
+/-- Relabelling distributes over binary function application. -/
+@[simp] theorem relabel_apply₂ (f : L.Functions 2) (s t : L.Term α) (g : α → β) :
+    (f.apply₂ s t).relabel g = f.apply₂ (s.relabel g) (t.relabel g) :=
+  congrArg (Term.func f) (funext (Fin.cases rfl (Fin.cases rfl fun i => i.elim0)))
+
+/-- The variable set of a binary application is the union of the variable sets of its arguments. -/
+@[simp] theorem varFinset_apply₂ [DecidableEq α] (f : L.Functions 2) (s t : L.Term α) :
+    (f.apply₂ s t).varFinset = s.varFinset ∪ t.varFinset := by
+  simp [Functions.apply₂, Fin.univ_succ]
+
+/-- Extracting at position `0 :: p` in a binary application descends into the first argument. -/
+@[simp] theorem atPos?_apply₂_zero (f : L.Functions 2) (s t : L.Term α) (p : Position) :
+    atPos? (f.apply₂ s t) (0 :: p) = atPos? s p := rfl
+
+/-- Extracting at position `1 :: p` in a binary application descends into the second argument. -/
+@[simp] theorem atPos?_apply₂_one (f : L.Functions 2) (s t : L.Term α) (p : Position) :
+    atPos? (f.apply₂ s t) (1 :: p) = atPos? t p := rfl
+
+/-- Replacing at position `0 :: p` in a binary application replaces inside its first argument. -/
+@[simp] theorem replaceAt?_apply₂_zero (f : L.Functions 2) (s t u : L.Term α) (p : Position) :
+    replaceAt? (f.apply₂ s t) (0 :: p) u = (replaceAt? s p u).map (f.apply₂ · t) := by
+  have hup (w : L.Term α) : Function.update ![s, t] ⟨0, Nat.zero_lt_two⟩ w = ![w, t] :=
+    funext (Fin.cases (Function.update_self ..)
+      (Fin.cases (Function.update_of_ne (Fin.succ_ne_zero 0) ..) fun i => i.elim0))
+  simp only [Functions.apply₂, replaceAt?_func_cons, Nat.zero_lt_two, ↓reduceDIte,
+    Matrix.cons_val_zero', hup]
+
+/-- Non-variable positions of a binary application are the root together with those of each
+child. -/
+@[simp] theorem nonVarPositions_apply₂ (f : L.Functions 2) (s t : L.Term α) :
+    nonVarPositions (f.apply₂ s t) =
+      [] :: ((nonVarPositions s).map (0 :: ·) ++ (nonVarPositions t).map (1 :: ·)) := by
+  simp [Functions.apply₂, nonVarPositions, List.finRange_succ]
+
+/-- Unifying two binary applications of the same function symbol decomposes pairwise. -/
+theorem unifyList_apply₂_apply₂_same [DecidableEq α] [∀ n, DecidableEq (L.Functions n)]
+    (f : L.Functions 2) (s₁ t₁ s₂ t₂ : L.Term α) (rest : List (L.Term α × L.Term α)) :
+    unifyList ((f.apply₂ s₁ t₁, f.apply₂ s₂ t₂) :: rest) =
+      unifyList ((s₁, s₂) :: (t₁, t₂) :: rest) := by
+  rw [Functions.apply₂, Functions.apply₂, unifyList_func_func_same]
+  simp [List.ofFn_succ]
+
+/-- Step equation of `unifyList` on a variable–binary-application equation. -/
+theorem unifyList_var_apply₂ [DecidableEq α] [∀ n, DecidableEq (L.Functions n)]
+    (x : α) (f : L.Functions 2) (s t : L.Term α) (rest : List (L.Term α × L.Term α)) :
+    unifyList ((.var x, f.apply₂ s t) :: rest) =
+      if x ∈ s.varFinset ∪ t.varFinset then
+        none
+      else
+        (unifyList (rest.map fun p =>
+            (p.1.subst (singleSubst x (f.apply₂ s t)),
+              p.2.subst (singleSubst x (f.apply₂ s t))))).map
+          (substComp · (singleSubst x (f.apply₂ s t))) := by
+  rw [Functions.apply₂, unifyList_var_func, ← Functions.apply₂, varFinset_apply₂]
+
+/-- Step equation of `unifyList` on a binary-application–variable equation. -/
+theorem unifyList_apply₂_var [DecidableEq α] [∀ n, DecidableEq (L.Functions n)]
+    (f : L.Functions 2) (s t : L.Term α) (x : α) (rest : List (L.Term α × L.Term α)) :
+    unifyList ((f.apply₂ s t, .var x) :: rest) =
+      if x ∈ s.varFinset ∪ t.varFinset then
+        none
+      else
+        (unifyList (rest.map fun p =>
+            (p.1.subst (singleSubst x (f.apply₂ s t)),
+              p.2.subst (singleSubst x (f.apply₂ s t))))).map
+          (substComp · (singleSubst x (f.apply₂ s t))) := by
+  rw [Functions.apply₂, unifyList_func_var, ← Functions.apply₂, varFinset_apply₂]
+
+/-- Unifying a binary application with a constant term fails by arity mismatch. -/
+theorem unifyList_apply₂_constants_term [DecidableEq α] [∀ n, DecidableEq (L.Functions n)]
+    (f : L.Functions 2) (s t : L.Term α) (c : L.Constants) (rest : List (L.Term α × L.Term α)) :
+    unifyList ((f.apply₂ s t, c.term) :: rest) = none :=
+  unifyList_func_func_arity_ne (by decide) f ![s, t] c default rest
+
+/-- Unifying a constant term with a binary application fails by arity mismatch. -/
+theorem unifyList_constants_term_apply₂ [DecidableEq α] [∀ n, DecidableEq (L.Functions n)]
+    (c : L.Constants) (f : L.Functions 2) (s t : L.Term α) (rest : List (L.Term α × L.Term α)) :
+    unifyList ((c.term, f.apply₂ s t) :: rest) = none :=
+  unifyList_func_func_arity_ne (by decide) c default f ![s, t] rest
 
 /-- Computable unification of two first-order terms. -/
 @[expose] def unify [DecidableEq α] [∀ n, DecidableEq (L.Functions n)]
