@@ -104,70 +104,62 @@ theorem separateMidLoop_dyadicBounded (seq : List (List ℚ)) :
   | 0, _, _, _, _, _, _, ha, _, hb => ⟨ha, hb⟩
   | fuel + 1, B, e, a, m, b, vm, ha, hm, hb => by
     simp only [separateMidLoop]
-    have hm1 := ha.mid hm
-    have hm2 := hm.mid hb
     split_ifs
-    · exact ⟨hm1.mono (by omega), hm.mono (by omega)⟩
-    · exact ⟨hm.mono (by omega), hm2.mono (by omega)⟩
-    · simpa only [Nat.add_right_comm, Nat.add_assoc] using
-        separateMidLoop_dyadicBounded seq fuel B (e + 1) _ m _ vm hm1 (hm.mono (by omega)) hm2
+    · exact ⟨(ha.mid hm).mono (by omega), hm.mono (by omega)⟩
+    · exact ⟨hm.mono (by omega), (hm.mid hb).mono (by omega)⟩
+    · simpa only [Nat.add_right_comm, Nat.add_assoc] using separateMidLoop_dyadicBounded seq fuel B
+        (e + 1) _ m _ vm (ha.mid hm) (hm.mono (by omega)) (hm.mid hb)
 
 private theorem exists_root_Ioc_of_var_pos {cs : List ℚ} (hsep : (ofCoeffList cs).Separable)
     {u v : ℚ} (huv : u ≤ v)
     (hpos : 1 ≤ sturmVariationsList (sturmSeqList cs) u -
       sturmVariationsList (sturmSeqList cs) v) :
-    ∃ r : ℝ, (u : ℝ) < r ∧ r ≤ (v : ℝ) ∧ ((ofCoeffList cs).map (algebraMap ℚ ℝ)).IsRoot r := by
-  rw [card_roots_Ioc_eq hsep huv] at hpos
-  obtain ⟨r, hr⟩ := Finset.card_pos.mp (Nat.lt_of_lt_of_le Nat.zero_lt_one hpos)
-  exact ⟨r, (mem_roots_filter_iff hsep).mp hr⟩
+    ∃ r : ℝ, (u : ℝ) < r ∧ r ≤ (v : ℝ) ∧ ((ofCoeffList cs).map (algebraMap ℚ ℝ)).IsRoot r :=
+  let ⟨r, hr⟩ := Finset.card_pos.mp (card_roots_Ioc_eq hsep huv ▸ hpos)
+  ⟨r, (mem_roots_filter_iff hsep).mp hr⟩
 
 private theorem separateMidLoop_spec {cs : List ℚ} (hsep : (ofCoeffList cs).Separable) :
-    ∀ (fuel depth : ℕ) (a m b : ℚ) (vm : ℕ),
+    ∀ (fuel depth : ℕ) (a m b : ℚ),
       depth + fuel = mignotteBisectionDepth cs →
       a < m →
       m < b →
-      vm = sturmVariationsList (sturmSeqList cs) m →
-      sturmVariationsList (sturmSeqList cs) a - vm = 1 →
-      vm - sturmVariationsList (sturmSeqList cs) b = 1 →
+      sturmVariationsList (sturmSeqList cs) a - sturmVariationsList (sturmSeqList cs) m = 1 →
+      sturmVariationsList (sturmSeqList cs) m - sturmVariationsList (sturmSeqList cs) b = 1 →
       ¬((ofCoeffList cs).map (algebraMap ℚ ℝ)).IsRoot (m : ℝ) →
       (b - a : ℝ) ≤ 2 * (cauchyBoundNat cs : ℝ) / (2 : ℝ) ^ depth →
-      let res := separateMidLoop (sturmSeqList cs) fuel a m b vm
+      let res := separateMidLoop (sturmSeqList cs) fuel a m b
+        (sturmVariationsList (sturmSeqList cs) m)
       let pR := (ofCoeffList cs).map (algebraMap ℚ ℝ)
-      a ≤ res.1 ∧ res.1 ≤ m ∧ m ≤ res.2 ∧ res.2 ≤ b ∧ res.1 < res.2 ∧
+      res.1 ≤ m ∧ m ≤ res.2 ∧ res.1 < res.2 ∧
         (∀ r : ℝ, (res.1 : ℝ) < r → r ≤ (m : ℝ) → ¬pR.IsRoot r) ∧
         (∀ r : ℝ, (m : ℝ) < r → r ≤ (res.2 : ℝ) → ¬pR.IsRoot r)
-  | 0, depth, a, m, b, vm, hsum, ham, hmb, hvm, hca, hcb, hnotm, hwidth => by
-    subst hvm
-    obtain ⟨r₁, har₁, hr₁m, hr₁⟩ := exists_root_Ioc_of_var_pos hsep ham.le (by omega)
-    obtain ⟨r₂, hmr₂, hr₂b, hr₂⟩ := exists_root_Ioc_of_var_pos hsep hmb.le (by omega)
+  | 0, depth, a, m, b, hsum, ham, hmb, hca, hcb, hnotm, hwidth => by
+    obtain ⟨_, har₁, hr₁m, hr₁⟩ := exists_root_Ioc_of_var_pos hsep ham.le (by omega)
+    obtain ⟨_, hmr₂, hr₂b, hr₂⟩ := exists_root_Ioc_of_var_pos hsep hmb.le (by omega)
     exact (not_two_roots_of_width_le hsep hr₁ hr₂
-      ((lt_of_le_of_ne hr₁m fun h => hnotm (h ▸ hr₁)).trans hmr₂) har₁.le hr₂b
-      (by omega) hwidth).elim
-  | fuel + 1, depth, a, m, b, vm, hsum, ham, hmb, hvm, hca, hcb, hnotm, hwidth => by
-    set m₁ := (a + m) / 2 with hm₁
-    set m₂ := (m + b) / 2 with hm₂
-    have ham1 : a < m₁ := left_lt_add_div_two.mpr ham
-    have hm1m : m₁ < m := add_div_two_lt_right.mpr ham
-    have hmm2 : m < m₂ := left_lt_add_div_two.mpr hmb
-    have hm2b : m₂ < b := add_div_two_lt_right.mpr hmb
-    have h1l := sturmVariationsList_antitone hsep ham1.le
-    have h1r := hvm ▸ sturmVariationsList_antitone hsep hm1m.le
-    have h2l := hvm ▸ sturmVariationsList_antitone hsep hmm2.le
-    have h2r := sturmVariationsList_antitone hsep hm2b.le
-    simp only [separateMidLoop, ← hm₁, ← hm₂]
+      ((lt_of_le_of_ne hr₁m fun h => hnotm (h ▸ hr₁)).trans hmr₂)
+      har₁.le hr₂b (by omega) hwidth).elim
+  | fuel + 1, depth, a, m, b, hsum, ham, hmb, hca, hcb, hnotm, hwidth => by
+    dsimp only [separateMidLoop]
     split_ifs with h1 h2
-    · exact ⟨ham1.le, hm1m.le, le_rfl, hmb.le, hm1m,
-        fun r h1r' hrm => no_root_Ioc_of_card_eq_zero hsep hm1m.le (by rw [← hvm]; omega) h1r' hrm,
-        fun _ _ _ => by linarith⟩
-    · exact ⟨ham.le, le_rfl, hmm2.le, hm2b.le, hmm2, fun _ _ _ => by linarith,
-        fun r hmr hrm2 => no_root_Ioc_of_card_eq_zero hsep hmm2.le (by rw [← hvm]; omega) hmr hrm2⟩
-    · have hw_next : (m₂ - m₁ : ℝ) ≤ 2 * (cauchyBoundNat cs : ℝ) / (2 : ℝ) ^ (depth + 1) := by
-        rw [show (m₂ - m₁ : ℝ) = (b - a : ℝ) / 2 by rw [hm₁, hm₂]; push_cast; ring,
-          pow_succ, ← div_div]
-        linarith
-      rcases separateMidLoop_spec hsep fuel (depth + 1) m₁ m m₂ vm (by omega) hm1m hmm2
-          hvm (by omega) (by omega) hnotm hw_next with ⟨i1, i2, i3, i4, ilt, in1, in2⟩
-      exact ⟨ham1.le.trans i1, i2, i3, i4.trans hm2b.le, ilt, in1, in2⟩
+    · exact ⟨(add_div_two_lt_right.mpr ham).le, le_rfl, add_div_two_lt_right.mpr ham,
+        fun _ => no_root_Ioc_of_card_eq_zero hsep (add_div_two_lt_right.mpr ham).le
+          (h1 ▸ Nat.sub_self _),
+        fun _ h1 h2 => (h1.not_ge h2).elim⟩
+    · exact ⟨le_rfl, (left_lt_add_div_two.mpr hmb).le, left_lt_add_div_two.mpr hmb,
+        fun _ h1 h2 => (h1.not_ge h2).elim,
+        fun _ => no_root_Ioc_of_card_eq_zero hsep (left_lt_add_div_two.mpr hmb).le
+          (h2 ▸ Nat.sub_self _)⟩
+    · have := sturmVariationsList_antitone hsep (left_lt_add_div_two.mpr ham).le
+      have := sturmVariationsList_antitone hsep (add_div_two_lt_right.mpr ham).le
+      have := sturmVariationsList_antitone hsep (left_lt_add_div_two.mpr hmb).le
+      have := sturmVariationsList_antitone hsep (add_div_two_lt_right.mpr hmb).le
+      exact separateMidLoop_spec hsep fuel (depth + 1) _ m _ (by omega)
+        (add_div_two_lt_right.mpr ham) (left_lt_add_div_two.mpr hmb)
+        (by omega) (by omega) hnotm <| by
+          rw [pow_succ, ← div_div]
+          push_cast
+          linarith
 
 /-- Separate the boundary between two consecutive isolating intervals `I₁` and `I₂`, returning
 `(u₁', l₂')` with `I₁.lower ≤ u₁' ≤ I₁.upper`, `I₂.lower ≤ l₂' ≤ I₂.upper`, and `u₁' < l₂'`. -/
@@ -192,23 +184,22 @@ theorem separatePair_dyadicBounded (t : List ℚ) (seq : List (List ℚ))
   split_ifs
   · exact ⟨h1u.mono (by omega), h2l.mono (by omega)⟩
   · exact ⟨h1l.mono (by omega), h2l.mono (by omega)⟩
-  · exact separateMidLoop_dyadicBounded seq depth B e I₁.lower I₁.upper I₂.upper _
-      h1l h1u h2u
+  · exact separateMidLoop_dyadicBounded seq depth B e I₁.lower I₁.upper I₂.upper _ h1l h1u h2u
 
-private theorem sturmVariationsList_sub_eq_one_of_unique_Ioc {cs : List ℚ}
-    (hsep : (ofCoeffList cs).Separable) {u v : ℚ} {r₀ : ℝ} (huv : u ≤ v)
-    (hr₀ : ((ofCoeffList cs).map (algebraMap ℚ ℝ)).IsRoot r₀)
-    (hur₀ : (u : ℝ) < r₀) (hr₀v : r₀ ≤ (v : ℝ))
-    (huniq : ∀ x : ℝ, (u : ℝ) < x → x ≤ (v : ℝ) →
-      ((ofCoeffList cs).map (algebraMap ℚ ℝ)).IsRoot x → x = r₀) :
-    sturmVariationsList (sturmSeqList cs) u - sturmVariationsList (sturmSeqList cs) v = 1 := by
-  rw [card_roots_Ioc_eq hsep huv]
-  have hset : ((ofCoeffList cs).map (algebraMap ℚ ℝ)).roots.toFinset.filter
-      (fun r : ℝ => (u : ℝ) < r ∧ r ≤ (v : ℝ)) = {r₀} := by
-    ext x
-    rw [mem_roots_filter_iff hsep, Finset.mem_singleton]
-    exact ⟨fun ⟨hxl, hxu, hx⟩ => huniq x hxl hxu hx, fun h => h ▸ ⟨hur₀, hr₀v, hr₀⟩⟩
-  rw [hset, Finset.card_singleton]
+private theorem lt_and_var_sub_eq_one_of_isIsolatingFor {cs : List ℚ}
+    (hsep : (ofCoeffList cs).Separable) {I : RootInterval}
+    (hiso : I.IsIsolatingFor ((ofCoeffList cs).map (algebraMap ℚ ℝ)))
+    (hnotl : ¬((ofCoeffList cs).map (algebraMap ℚ ℝ)).IsRoot (I.lower : ℝ)) :
+    I.lower < I.upper ∧
+      sturmVariationsList (sturmSeqList cs) I.lower -
+        sturmVariationsList (sturmSeqList cs) I.upper = 1 := by
+  obtain ⟨r₀, ⟨hl, hu, hr₀⟩, huniq⟩ := hiso.2
+  have hlt : (I.lower : ℝ) < r₀ := lt_of_le_of_ne hl fun h => hnotl (h ▸ hr₀)
+  refine ⟨Rat.cast_lt.mp (hlt.trans_le hu), (card_roots_Ioc_eq hsep hiso.1).trans ?_⟩
+  convert Finset.card_singleton r₀
+  ext x
+  rw [mem_roots_filter_iff hsep, Finset.mem_singleton]
+  exact ⟨fun ⟨h1, h2, h3⟩ => huniq x ⟨h1.le, h2, h3⟩, fun h => h ▸ ⟨hlt, hu, hr₀⟩⟩
 
 private theorem separatePair_spec {cs : List ℚ} (hsep : (ofCoeffList cs).Separable)
     {I₁ I₂ : RootInterval}
@@ -220,49 +211,32 @@ private theorem separatePair_spec {cs : List ℚ} (hsep : (ofCoeffList cs).Separ
     let res := separatePair (CoeffList.trim cs) (sturmSeqList cs)
       (mignotteBisectionDepth cs) I₁ I₂
     let pR := (ofCoeffList cs).map (algebraMap ℚ ℝ)
-    I₁.lower ≤ res.1 ∧ res.1 ≤ I₁.upper ∧ I₂.lower ≤ res.2 ∧ res.2 ≤ I₂.upper ∧
-      res.1 < res.2 ∧
+    res.1 ≤ I₁.upper ∧ I₂.lower ≤ res.2 ∧ res.1 < res.2 ∧
       (∀ r : ℝ, (I₁.lower : ℝ) ≤ r ∧ r ≤ (I₁.upper : ℝ) ∧ pR.IsRoot r → r ≤ (res.1 : ℝ)) ∧
       (∀ r : ℝ, (I₂.lower : ℝ) ≤ r ∧ r ≤ (I₂.upper : ℝ) ∧ pR.IsRoot r → (res.2 : ℝ) ≤ r) := by
   simp only [separatePair]
   split_ifs with hlt hel
-  · exact ⟨hiso₁.1, le_rfl, le_rfl, hiso₂.1, hlt, fun _ h => h.2.1, fun _ h => h.1⟩
+  · exact ⟨le_rfl, le_rfl, hlt, fun _ h => h.2.1, fun _ h => h.1⟩
   · obtain ⟨heq_m, hnotm⟩ := Or.resolve_left hgap hlt
     have hl_root : ((ofCoeffList cs).map (algebraMap ℚ ℝ)).IsRoot (I₁.lower : ℝ) :=
-      IsRoot.def.mpr ((eval_rat_eq_zero_iff cs I₁.lower).mp hel)
-    have hl_lt : I₁.lower < I₁.upper :=
-      lt_of_le_of_ne hiso₁.1 fun h => hnotm (h ▸ hl_root)
-    obtain ⟨_, _, huniq⟩ := hiso₁.2
-    refine ⟨le_rfl, hiso₁.1, le_rfl, hiso₂.1, heq_m ▸ hl_lt, fun r hr => ?_, fun _ h => h.1⟩
-    rw [huniq r hr, ← huniq _ ⟨le_rfl, Rat.cast_le.mpr hiso₁.1, hl_root⟩]
+      (eval_rat_eq_zero_iff cs I₁.lower).mp hel
+    exact ⟨hiso₁.1, le_rfl,
+      heq_m ▸ lt_of_le_of_ne hiso₁.1 fun h => hnotm (congrArg (Rat.cast (K := ℝ)) h ▸ hl_root),
+      fun r hr => (hiso₁.2.unique hr ⟨le_rfl, Rat.cast_le.mpr hiso₁.1, hl_root⟩).le, fun _ h => h.1⟩
   · obtain ⟨heq_m, hnotm⟩ := Or.resolve_left hgap hlt
-    have hnotl : ¬((ofCoeffList cs).map (algebraMap ℚ ℝ)).IsRoot (I₁.lower : ℝ) :=
-      fun h => hel ((eval_rat_eq_zero_iff cs I₁.lower).mpr h.eq_zero)
-    have heqR : (I₁.upper : ℝ) = (I₂.lower : ℝ) := congrArg Rat.cast heq_m
-    obtain ⟨r₁, ⟨hr₁l, hr₁u, hr₁r⟩, hr₁_uniq⟩ := hiso₁.2
-    obtain ⟨r₂, ⟨hr₂l, hr₂u, hr₂r⟩, hr₂_uniq⟩ := hiso₂.2
-    have hr₁_gt : (I₁.lower : ℝ) < r₁ := lt_of_le_of_ne hr₁l fun h => hnotl (h ▸ hr₁r)
-    have hr₁_lt : r₁ < (I₁.upper : ℝ) := lt_of_le_of_ne hr₁u fun h => hnotm (h.symm ▸ hr₁r)
-    have hr₂_gt : (I₁.upper : ℝ) < r₂ :=
-      lt_of_le_of_ne (heqR ▸ hr₂l) fun h => hnotm (h ▸ hr₂r)
-    have ham : I₁.lower < I₁.upper := Rat.cast_lt.mp (hr₁_gt.trans hr₁_lt)
-    have hmb : I₁.upper < I₂.upper := Rat.cast_lt.mp (hr₂_gt.trans_le hr₂u)
-    have hca := sturmVariationsList_sub_eq_one_of_unique_Ioc hsep ham.le hr₁r hr₁_gt hr₁u
-      fun x hxl hxu hx => hr₁_uniq x ⟨hxl.le, hxu, hx⟩
-    have hcb := sturmVariationsList_sub_eq_one_of_unique_Ioc hsep hmb.le hr₂r hr₂_gt hr₂u
-      fun x hxl hxu hx => hr₂_uniq x ⟨(heqR ▸ hxl).le, hxu, hx⟩
-    have hw0 : (I₂.upper - I₁.lower : ℝ) ≤ 2 * (cauchyBoundNat cs : ℝ) / (2 : ℝ) ^ 0 := by
-      have h1 := Rat.cast_le (K := ℝ).mpr hb₁
-      have h2 := Rat.cast_le (K := ℝ).mpr hb₂
-      simp only [pow_zero, div_one, Rat.cast_neg, Rat.cast_natCast] at h1 h2 ⊢
-      linarith
-    rcases separateMidLoop_spec hsep (mignotteBisectionDepth cs) 0 I₁.lower I₁.upper I₂.upper
-        _ (Nat.zero_add _) ham hmb rfl hca hcb hnotm hw0 with
-      ⟨hm1, hm2, hm3, hm4, hmlt, hno1, hno2⟩
-    refine ⟨hm1, hm2, heq_m ▸ hm3, hm4, hmlt,
+    obtain ⟨ham, hca⟩ := lt_and_var_sub_eq_one_of_isIsolatingFor hsep hiso₁ fun h =>
+      hel ((eval_rat_eq_zero_iff cs I₁.lower).mpr h)
+    obtain ⟨hmb, hcb⟩ := lt_and_var_sub_eq_one_of_isIsolatingFor hsep hiso₂ (heq_m ▸ hnotm)
+    obtain ⟨hm2, hm3, hmlt, hno1, hno2⟩ := separateMidLoop_spec hsep (mignotteBisectionDepth cs) 0
+      I₁.lower I₁.upper I₂.upper (Nat.zero_add _) ham (heq_m ▸ hmb) hca (heq_m ▸ hcb) hnotm <| by
+        simpa only [pow_zero, div_one, Rat.cast_sub, Rat.cast_mul, Rat.cast_ofNat, Rat.cast_natCast]
+          using Rat.cast_le (K := ℝ).mpr
+            (show I₂.upper - I₁.lower ≤ 2 * (cauchyBoundNat cs : ℚ) by linarith)
+    exact ⟨hm2, heq_m ▸ hm3, hmlt,
       fun r ⟨_, hru, hrr⟩ => le_of_not_gt fun hgt => hno1 r hgt hru hrr,
       fun r ⟨hrl, _, hrr⟩ => le_of_not_gt fun hgt =>
-        hno2 r (lt_of_le_of_ne (heqR.symm ▸ hrl) fun h => hnotm (h ▸ hrr)) hgt.le hrr⟩
+        hno2 r (lt_of_le_of_ne (congrArg (Rat.cast (K := ℝ)) heq_m ▸ hrl)
+          fun h => hnotm (h ▸ hrr)) hgt.le hrr⟩
 
 /-- Walk a chain of isolating intervals carrying an updated `curLower` endpoint and separating
 every adjacent pair. -/
@@ -285,15 +259,14 @@ private theorem separateChain_length (t : List ℚ) (seq : List (List ℚ)) (dep
       (separateChain t seq depth curLower L).length = L.length
   | [], _ => rfl
   | [_], _ => rfl
-  | I₁ :: I₂ :: rest, _ => by
-    simp only [separateChain, List.length_cons, separateChain_length t seq depth (I₂ :: rest)]
+  | _ :: I₂ :: rest, _ => congrArg Nat.succ (separateChain_length t seq depth (I₂ :: rest) _)
 
 theorem separateTouching_length (t : List ℚ) (seq : List (List ℚ)) (depth : ℕ)
     (L : List RootInterval) :
-    (separateTouching t seq depth L).length = L.length := by
-  cases L with
-  | nil => rfl
-  | cons I₀ rest => exact separateChain_length t seq depth (I₀ :: rest) I₀.lower
+    (separateTouching t seq depth L).length = L.length :=
+  match L with
+  | [] => rfl
+  | I₀ :: rest => separateChain_length t seq depth (I₀ :: rest) I₀.lower
 
 /-- Dyadic bound for `separateChain`. -/
 theorem separateChain_dyadicBounded (t : List ℚ) (seq : List (List ℚ))
@@ -303,36 +276,29 @@ theorem separateChain_dyadicBounded (t : List ℚ) (seq : List (List ℚ))
       (∀ I ∈ L, DyadicBounded B e I.lower ∧ DyadicBounded B e I.upper) →
       ∀ J ∈ separateChain t seq depth curLower L,
         DyadicBounded B (e + depth) J.lower ∧ DyadicBounded B (e + depth) J.upper
-  | [], _, _, _ => by simp [separateChain]
-  | [I], curLower, hcur, hL => by
-    simp only [separateChain, List.mem_singleton]
-    rintro J rfl
-    exact ⟨hcur, (hL I List.mem_cons_self).2.mono (by omega)⟩
-  | I₁ :: I₂ :: rest, curLower, hcur, hL => by
-    simp only [separateChain, List.mem_cons]
-    have h1 := hL I₁ List.mem_cons_self
-    have h2 := hL I₂ (List.mem_cons_of_mem I₁ List.mem_cons_self)
-    have hp := separatePair_dyadicBounded t seq depth B e I₁ I₂ h1.1 h1.2 h2.1 h2.2
-    rintro J (rfl | hmem)
-    · exact ⟨hcur, hp.1⟩
-    · exact separateChain_dyadicBounded t seq depth B e (I₂ :: rest) _ hp.2
-        (fun I hI => hL I (List.mem_cons_of_mem I₁ hI)) J hmem
+  | [], _, _, _ => fun _ h => (List.not_mem_nil h).elim
+  | [_], _, hcur, hL => fun _ h =>
+      List.mem_singleton.mp h ▸ ⟨hcur, (hL _ List.mem_cons_self).2.mono (by omega)⟩
+  | I₁ :: I₂ :: rest, _, hcur, hL => fun J hJ =>
+      have hp := separatePair_dyadicBounded t seq depth B e I₁ I₂ (hL _ List.mem_cons_self).1
+        (hL _ List.mem_cons_self).2 (hL _ (List.mem_cons_of_mem _ List.mem_cons_self)).1
+        (hL _ (List.mem_cons_of_mem _ List.mem_cons_self)).2
+      (List.mem_cons.mp hJ).elim (· ▸ ⟨hcur, hp.1⟩)
+        (separateChain_dyadicBounded t seq depth B e (I₂ :: rest) _ hp.2
+          (fun I hI => hL I (List.mem_cons_of_mem I₁ hI)) J)
 
 private theorem isolating_shrink {pR : ℝ[X]} {I : RootInterval} {l u : ℚ}
     (hiso : I.IsIsolatingFor pR) (hl : I.lower ≤ l) (hu : u ≤ I.upper)
     (hrl : ∀ r : ℝ, (I.lower : ℝ) ≤ r ∧ r ≤ (I.upper : ℝ) ∧ pR.IsRoot r → (l : ℝ) ≤ r)
     (hru : ∀ r : ℝ, (I.lower : ℝ) ≤ r ∧ r ≤ (I.upper : ℝ) ∧ pR.IsRoot r → r ≤ (u : ℝ)) :
     ({ lower := l, upper := u } : RootInterval).IsIsolatingFor pR ∧
-      I.lower ≤ l ∧ u ≤ I.upper ∧
-      ∀ r : ℝ, ((l : ℝ) ≤ r ∧ r ≤ (u : ℝ) ∧ pR.IsRoot r) ↔
-        ((I.lower : ℝ) ≤ r ∧ r ≤ (I.upper : ℝ) ∧ pR.IsRoot r) := by
-  have heq : ∀ r : ℝ, ((l : ℝ) ≤ r ∧ r ≤ (u : ℝ) ∧ pR.IsRoot r) ↔
-      ((I.lower : ℝ) ≤ r ∧ r ≤ (I.upper : ℝ) ∧ pR.IsRoot r) := fun r =>
-    ⟨fun ⟨h1, h2, h3⟩ => ⟨(Rat.cast_le.mpr hl).trans h1, h2.trans (Rat.cast_le.mpr hu), h3⟩,
-      fun h => ⟨hrl r h, hru r h, h.2.2⟩⟩
-  obtain ⟨r₀, hr₀, huniq⟩ := hiso.2
-  exact ⟨⟨Rat.cast_le.mp ((hrl r₀ hr₀).trans (hru r₀ hr₀)),
-    r₀, (heq r₀).mpr hr₀, fun r hr => huniq r ((heq r).mp hr)⟩, hl, hu, heq⟩
+      ∀ r : ℝ, ((I.lower : ℝ) ≤ r ∧ r ≤ (I.upper : ℝ) ∧ pR.IsRoot r) →
+        (l : ℝ) ≤ r ∧ r ≤ (u : ℝ) :=
+  let ⟨r₀, hr₀, huniq⟩ := hiso.2
+  ⟨⟨Rat.cast_le.mp ((hrl r₀ hr₀).trans (hru r₀ hr₀)), r₀, ⟨hrl r₀ hr₀, hru r₀ hr₀, hr₀.2.2⟩,
+    fun r ⟨h1, h2, h3⟩ =>
+      huniq r ⟨(Rat.cast_le.mpr hl).trans h1, h2.trans (Rat.cast_le.mpr hu), h3⟩⟩,
+    fun r hr => ⟨hrl r hr, hru r hr⟩⟩
 
 private theorem separateChain_spec {cs : List ℚ} (hsep : (ofCoeffList cs).Separable) :
     ∀ (rest : List RootInterval) (I₀ : RootInterval) (curLower : ℚ),
@@ -344,44 +310,32 @@ private theorem separateChain_spec {cs : List ℚ} (hsep : (ofCoeffList cs).Sepa
       (∀ r : ℝ, (I₀.lower : ℝ) ≤ r ∧ r ≤ (I₀.upper : ℝ) ∧ pR.IsRoot r → (curLower : ℝ) ≤ r) →
       let out := separateChain (CoeffList.trim cs) (sturmSeqList cs) (mignotteBisectionDepth cs)
         curLower (I₀ :: rest)
-      (∃ J₀ Js, out = J₀ :: Js ∧ J₀.lower = curLower) ∧
+      (∀ J ∈ out, curLower ≤ J.lower) ∧
       out.Pairwise (fun A B => A.upper < B.lower) ∧
       ∀ (k : ℕ) (hk : k < (I₀ :: rest).length),
         let I := (I₀ :: rest)[k]
-        let J := out[k]'(by
-          rw [separateChain_length]
-          exact hk)
-        J.IsIsolatingFor pR ∧ I.lower ≤ J.lower ∧ J.upper ≤ I.upper ∧
-          ∀ r : ℝ, ((J.lower : ℝ) ≤ r ∧ r ≤ (J.upper : ℝ) ∧ pR.IsRoot r) ↔
-            ((I.lower : ℝ) ≤ r ∧ r ≤ (I.upper : ℝ) ∧ pR.IsRoot r)
-  | [], I₀, curLower, hiso_all, _, hcur_le, hcur_root => by
-    have h0 := isolating_shrink (hiso_all I₀ List.mem_cons_self).1
-      hcur_le le_rfl hcur_root (fun _ h => h.2.1)
-    simp only [separateChain]
-    refine ⟨⟨_, [], rfl, rfl⟩, List.pairwise_singleton _ _, fun k hk => ?_⟩
-    obtain rfl : k = 0 := by simp only [List.length_singleton] at hk; omega
-    exact h0
+        let J := out[k]'(by rw [separateChain_length]; exact hk)
+        J.IsIsolatingFor pR ∧
+          ∀ r : ℝ, ((I.lower : ℝ) ≤ r ∧ r ≤ (I.upper : ℝ) ∧ pR.IsRoot r) →
+            (J.lower : ℝ) ≤ r ∧ r ≤ (J.upper : ℝ)
+  | [], I₀, curLower, hiso_all, _, hcur_le, hcur_root =>
+    ⟨by simp [separateChain], List.pairwise_singleton _ _, fun
+      | 0, _ => isolating_shrink (hiso_all I₀ List.mem_cons_self).1 hcur_le le_rfl hcur_root
+          (fun _ h => h.2.1)
+      | _ + 1, hk => (Nat.not_lt_zero _ (Nat.lt_of_succ_lt_succ hk)).elim⟩
   | I₁ :: rest', I₀, curLower, hiso_all, hpw, hcur_le, hcur_root => by
     have hI₀ := hiso_all I₀ List.mem_cons_self
-    have hI₁ := hiso_all I₁ (List.mem_cons_of_mem I₀ List.mem_cons_self)
     rcases List.pairwise_cons.mp hpw with ⟨hgap, hpw_tail⟩
-    rcases separatePair_spec hsep hI₀.1 hI₁.1 hI₀.2.1 hI₁.2.2
-        (hgap I₁ List.mem_cons_self) with ⟨_, hp2, hp3, _, hplt, hproot1, hproot2⟩
-    rcases separateChain_spec hsep rest' I₁ _
-        (fun I hI => hiso_all I (List.mem_cons_of_mem I₀ hI)) hpw_tail hp3 hproot2 with
-      ⟨⟨J₁, Js, htail_eq, hJ₁_low⟩, htail_pw, htail_idx⟩
-    have hJ₁_le : J₁.lower ≤ J₁.upper := by
-      simpa only [htail_eq, List.getElem_cons_zero] using (htail_idx 0 (Nat.zero_lt_succ _)).1.1
-    simp only [separateChain]
-    refine ⟨⟨_, _, rfl, rfl⟩, List.pairwise_cons.mpr ⟨fun B hB => ?_, htail_pw⟩, ?_⟩
-    · rw [htail_eq] at hB htail_pw
-      rcases List.mem_cons.mp hB with rfl | hBs
-      · exact hJ₁_low ▸ hplt
-      · exact lt_of_lt_of_le (hJ₁_low ▸ hplt) hJ₁_le |>.trans
-          ((List.pairwise_cons.mp htail_pw).1 B hBs)
-    · rintro (_ | k') hk
-      · exact isolating_shrink hI₀.1 hcur_le hp2 hcur_root hproot1
-      · exact htail_idx k' (Nat.lt_of_succ_lt_succ hk)
+    rcases separatePair_spec hsep hI₀.1 (hiso_all I₁ (List.mem_cons_of_mem _ List.mem_cons_self)).1
+        hI₀.2.1 (hiso_all I₁ (List.mem_cons_of_mem _ List.mem_cons_self)).2.2
+        (hgap I₁ List.mem_cons_self) with ⟨hp2, hp3, hplt, hproot1, hproot2⟩
+    rcases separateChain_spec hsep rest' I₁ _ (fun I hI => hiso_all I (List.mem_cons_of_mem I₀ hI))
+        hpw_tail hp3 hproot2 with ⟨htail_low, htail_pw, htail_idx⟩
+    have h0 := isolating_shrink hI₀.1 hcur_le hp2 hcur_root hproot1
+    exact ⟨fun J hJ => (List.mem_cons.mp hJ).elim (· ▸ le_rfl) fun hB =>
+        h0.1.1.trans (hplt.trans_le (htail_low J hB)).le,
+      List.pairwise_cons.mpr ⟨fun B hB => hplt.trans_le (htail_low B hB), htail_pw⟩,
+      fun | 0, _ => h0 | k' + 1, hk => htail_idx k' (Nat.lt_of_succ_lt_succ hk)⟩
 
 /-! ### Computable isolator returning strictly disjoint closed intervals -/
 
@@ -405,9 +359,7 @@ theorem isolateRootsTotal_eq_separateTouching (cs : List ℚ) :
       separateTouching (CoeffList.trim cs) (sturmSeqList cs) (mignotteBisectionDepth cs)
         (isolateRoots cs) := by
   simp only [isolateRootsTotal, isolateRoots]
-  by_cases he : (CoeffList.trim cs).isEmpty = true
-  · simp only [he, ↓reduceIte, separateTouching]
-  · simp only [he, Bool.false_eq_true, ↓reduceIte]
+  split_ifs <;> rfl
 
 /-- `isolateRootsTotal cs` has the exact same length as `isolateRoots cs`. -/
 theorem isolateRootsTotal_length_eq (cs : List ℚ) :
@@ -424,68 +376,54 @@ theorem isolateRootsTotal_endpoint_bounds (cs : List ℚ) :
         J.lower.den ≤ 2 ^ e ∧ J.upper.den ≤ 2 ^ e ∧
         Int.natAbs J.lower.num ≤ b * 2 ^ e ∧ Int.natAbs J.upper.num ≤ b * 2 ^ e := by
   rw [isolateRootsTotal_eq_separateTouching]
-  have hraw := isolateRoots_dyadicBounded cs
   cases hL : isolateRoots cs with
-  | nil => simp only [separateTouching]; rintro _ ⟨⟩
+  | nil => simp [separateTouching]
   | cons I₀ rest =>
-    intro J hJ
-    have ⟨hlow, hup⟩ := separateChain_dyadicBounded (CoeffList.trim cs) (sturmSeqList cs)
-      (mignotteBisectionDepth cs) (cauchyBoundNat cs) (2 * mignotteBisectionDepth cs)
-      (I₀ :: rest) I₀.lower ((hraw I₀ (hL ▸ List.mem_cons_self)).1.mono (by omega))
-      (fun I hI => hraw I (hL ▸ hI)) J hJ
-    rw [show 2 * mignotteBisectionDepth cs + mignotteBisectionDepth cs =
-      3 * mignotteBisectionDepth cs by omega] at hlow hup
-    exact ⟨hlow, hup, hlow.den_le, hup.den_le, hlow.natAbs_num_le, hup.natAbs_num_le⟩
+    exact fun J hJ =>
+      have ⟨hlow, hup⟩ := (Nat.succ_mul 2 _).symm ▸ separateChain_dyadicBounded (CoeffList.trim cs)
+        (sturmSeqList cs) (mignotteBisectionDepth cs) (cauchyBoundNat cs)
+        (2 * mignotteBisectionDepth cs) (I₀ :: rest) I₀.lower
+        ((isolateRoots_dyadicBounded cs I₀ (hL ▸ List.mem_cons_self)).1.mono (by omega))
+        (fun I hI => isolateRoots_dyadicBounded cs I (hL ▸ hI)) J hJ
+      ⟨hlow, hup, hlow.den_le, hup.den_le, hlow.natAbs_num_le, hup.natAbs_num_le⟩
 
-private theorem isolateRootsTotal_separateChain_spec {cs : List ℚ}
-    (hsep : (ofCoeffList cs).Separable) {I₀ : RootInterval} {rest : List RootInterval}
-    (hL : isolateRoots cs = I₀ :: rest) :
-    let out := separateChain (CoeffList.trim cs) (sturmSeqList cs) (mignotteBisectionDepth cs)
-      I₀.lower (I₀ :: rest)
+private theorem isolateRootsTotal_spec {cs : List ℚ} (hsep : (ofCoeffList cs).Separable) :
     let pR := (ofCoeffList cs).map (algebraMap ℚ ℝ)
-    out.Pairwise (fun A B => A.upper < B.lower) ∧
-      ∀ (k : ℕ) (hk : k < (I₀ :: rest).length),
-        let I := (I₀ :: rest)[k]
-        let J := out[k]'(by rw [separateChain_length]; exact hk)
-        J.IsIsolatingFor pR ∧ I.lower ≤ J.lower ∧ J.upper ≤ I.upper ∧
-          ∀ r : ℝ, ((J.lower : ℝ) ≤ r ∧ r ≤ (J.upper : ℝ) ∧ pR.IsRoot r) ↔
-            ((I.lower : ℝ) ≤ r ∧ r ≤ (I.upper : ℝ) ∧ pR.IsRoot r) :=
-  (separateChain_spec hsep rest I₀ I₀.lower
-    (fun I hI => ⟨isolateRoots_isIsolatingFor hsep I (hL ▸ hI),
-      isolateRoots_mem_cauchy hsep I (hL ▸ hI)⟩)
-    (hL ▸ isolateRoots_intervalGapOk hsep) le_rfl (fun _ h => h.1)).2
-
-private theorem isolateRootsTotal_index_spec {cs : List ℚ} (hsep : (ofCoeffList cs).Separable)
-    (idx : ℕ) (hidx : idx < (isolateRoots cs).length) :
-    let pR := (ofCoeffList cs).map (algebraMap ℚ ℝ)
-    let I := (isolateRoots cs)[idx]
-    let J := (isolateRootsTotal cs)[idx]'(by rw [isolateRootsTotal_length_eq]; exact hidx)
-    J.IsIsolatingFor pR ∧ I.lower ≤ J.lower ∧ J.upper ≤ I.upper ∧
-      ∀ r : ℝ, ((J.lower : ℝ) ≤ r ∧ r ≤ (J.upper : ℝ) ∧ pR.IsRoot r) ↔
-        ((I.lower : ℝ) ≤ r ∧ r ≤ (I.upper : ℝ) ∧ pR.IsRoot r) := by
-  obtain ⟨I₀, rest, hL⟩ := List.exists_cons_of_length_pos (Nat.zero_lt_of_lt hidx)
-  have h := (isolateRootsTotal_separateChain_spec hsep hL).2 idx (hL ▸ hidx)
-  have htot : isolateRootsTotal cs = separateChain (CoeffList.trim cs) (sturmSeqList cs)
-      (mignotteBisectionDepth cs) I₀.lower (I₀ :: rest) := by
-    simp only [isolateRootsTotal_eq_separateTouching, hL, separateTouching]
-  dsimp only at h ⊢
-  rwa [List.getElem_of_eq hL hidx, List.getElem_of_eq htot _]
+    (isolateRootsTotal cs).Pairwise (fun A B => A.upper < B.lower) ∧
+      ∀ (k : ℕ) (hk : k < (isolateRoots cs).length),
+        let I := (isolateRoots cs)[k]
+        let J := (isolateRootsTotal cs)[k]'(by rw [isolateRootsTotal_length_eq]; exact hk)
+        J.IsIsolatingFor pR ∧
+          ∀ r : ℝ, ((I.lower : ℝ) ≤ r ∧ r ≤ (I.upper : ℝ) ∧ pR.IsRoot r) →
+            (J.lower : ℝ) ≤ r ∧ r ≤ (J.upper : ℝ) := by
+  by_cases hnil : isolateRoots cs = []
+  · exact ⟨by simp [isolateRootsTotal_eq_separateTouching, hnil, separateTouching],
+      fun _ hk => (Nat.not_lt_zero _ (hnil ▸ hk)).elim⟩
+  · obtain ⟨I₀, rest, hL⟩ := List.exists_cons_of_ne_nil hnil
+    have htot : isolateRootsTotal cs = separateChain (CoeffList.trim cs) (sturmSeqList cs)
+        (mignotteBisectionDepth cs) I₀.lower (I₀ :: rest) :=
+      (isolateRootsTotal_eq_separateTouching cs).trans (congrArg _ hL)
+    have hsc := (separateChain_spec hsep rest I₀ I₀.lower
+      (fun I hI => ⟨isolateRoots_isIsolatingFor hsep I (hL ▸ hI),
+        isolateRoots_mem_cauchy hsep I (hL ▸ hI)⟩)
+      (hL ▸ isolateRoots_intervalGapOk hsep) le_rfl (fun _ h => h.1)).2
+    exact ⟨htot ▸ hsc.1, fun k hk => by
+      simpa only [List.getElem_of_eq hL hk, List.getElem_of_eq htot _] using hsc.2 k (hL ▸ hk)⟩
 
 /-- Soundness: every interval in `isolateRootsTotal cs` isolates a unique real root of
 `(ofCoeffList cs).map (algebraMap ℚ ℝ)`. -/
 theorem isolateRootsTotal_isIsolatingFor {cs : List ℚ} (hsep : (ofCoeffList cs).Separable) :
-    ∀ J ∈ isolateRootsTotal cs, J.IsIsolatingFor ((ofCoeffList cs).map (algebraMap ℚ ℝ)) := by
-  intro J hJ
-  obtain ⟨idx, hidx, rfl⟩ := List.mem_iff_getElem.mp hJ
-  exact (isolateRootsTotal_index_spec hsep idx (isolateRootsTotal_length_eq cs ▸ hidx)).1
+    ∀ J ∈ isolateRootsTotal cs, J.IsIsolatingFor ((ofCoeffList cs).map (algebraMap ℚ ℝ)) :=
+  fun _ hJ =>
+    let ⟨idx, hidx, h⟩ := List.mem_iff_getElem.mp hJ
+    h ▸ ((isolateRootsTotal_spec hsep).2 idx (isolateRootsTotal_length_eq cs ▸ hidx)).1
 
 /-- Soundness in `Polynomial.aeval` form: every interval `J ∈ isolateRootsTotal cs` satisfies
 `J.lower ≤ J.upper` and contains a unique `x : ℝ` with `Polynomial.aeval x (ofCoeffList cs) = 0`. -/
 theorem isolateRootsTotal_aeval_unique {cs : List ℚ} (hsep : (ofCoeffList cs).Separable) :
     ∀ J ∈ isolateRootsTotal cs, J.lower ≤ J.upper ∧
       ∃! x : ℝ, x ∈ Set.Icc (J.lower : ℝ) (J.upper : ℝ) ∧
-        Polynomial.aeval x (ofCoeffList cs) = 0 := by
-  intro J hJ
+        Polynomial.aeval x (ofCoeffList cs) = 0 := fun J hJ => by
   obtain ⟨hle, r₀, ⟨hl, hu, hr₀⟩, huniq⟩ := isolateRootsTotal_isIsolatingFor hsep J hJ
   simp only [IsRoot.def, Polynomial.eval_map_algebraMap] at hr₀ huniq
   exact ⟨hle, r₀, ⟨⟨hl, hu⟩, hr₀⟩, fun x ⟨⟨hxl, hxu⟩, hx0⟩ => huniq x ⟨hxl, hxu, hx0⟩⟩
@@ -493,11 +431,8 @@ theorem isolateRootsTotal_aeval_unique {cs : List ℚ} (hsep : (ofCoeffList cs).
 /-- Strict separation: every pair of intervals in `isolateRootsTotal cs` satisfies
 `J₁.upper < J₂.lower`. -/
 theorem isolateRootsTotal_pairwise_lt {cs : List ℚ} (hsep : (ofCoeffList cs).Separable) :
-    (isolateRootsTotal cs).Pairwise (fun J₁ J₂ => J₁.upper < J₂.lower) := by
-  rw [isolateRootsTotal_eq_separateTouching]
-  cases hL : isolateRoots cs with
-  | nil => exact List.Pairwise.nil
-  | cons I₀ rest => exact (isolateRootsTotal_separateChain_spec hsep hL).1
+    (isolateRootsTotal cs).Pairwise (fun J₁ J₂ => J₁.upper < J₂.lower) :=
+  (isolateRootsTotal_spec hsep).1
 
 /-- Closed-interval disjointness: the closed intervals `Set.Icc (J.lower : ℝ) (J.upper : ℝ)` of
 `isolateRootsTotal cs` are pairwise disjoint. -/
@@ -525,9 +460,8 @@ theorem totalIsolatedRoot_mem {cs : List ℚ} (hsep : (ofCoeffList cs).Separable
     let J := (isolateRootsTotal cs)[i]
     (totalIsolatedRoot hsep i).val ∈ Set.Icc (J.lower : ℝ) (J.upper : ℝ) :=
   let i₀ : Fin (isolateRoots cs).length := ⟨i.val, isolateRootsTotal_length_eq cs ▸ i.isLt⟩
-  let h := ((isolateRootsTotal_index_spec hsep i.val i₀.isLt).2.2.2 _).mpr
+  ((isolateRootsTotal_spec hsep).2 i.val i₀.isLt).2 _
     ⟨(isolatedRoot_mem hsep i₀).1, (isolatedRoot_mem hsep i₀).2, (isolatedRoot hsep i₀).property⟩
-  ⟨h.1, h.2.1⟩
 
 /-- The real roots indexed by `totalIsolatedRoot hsep` are strictly increasing. -/
 theorem totalIsolatedRoot_strictMono {cs : List ℚ} (hsep : (ofCoeffList cs).Separable) :
@@ -538,15 +472,12 @@ theorem totalIsolatedRoot_strictMono {cs : List ℚ} (hsep : (ofCoeffList cs).Se
 `{x : ℝ // Polynomial.aeval x (ofCoeffList cs) = 0}` for separable `ofCoeffList cs`. -/
 theorem isolateRootsTotal_bijective {cs : List ℚ} (hsep : (ofCoeffList cs).Separable) :
     Function.Bijective (totalIsolatedRoot hsep) := by
-  have hbij := isolateRoots_bijective hsep
-  refine ⟨fun i j hij => ?_, fun ⟨x, hx⟩ => ?_⟩
-  · have hv : (totalIsolatedRoot hsep i).val = (totalIsolatedRoot hsep j).val :=
-      congrArg Subtype.val hij
-    have heq := hbij.1 (Subtype.ext hv)
-    exact Fin.ext (congrArg (Fin.val : Fin (isolateRoots cs).length → ℕ) heq)
-  · obtain ⟨i₀, hi₀⟩ := hbij.2 ⟨x, by rwa [IsRoot.def, Polynomial.eval_map_algebraMap]⟩
-    exact ⟨⟨i₀.val, (isolateRootsTotal_length_eq cs).symm ▸ i₀.isLt⟩,
-      Subtype.ext (show (isolatedRoot hsep i₀).val = x from congrArg Subtype.val hi₀)⟩
+  refine ⟨fun _ _ h => (totalIsolatedRoot_strictMono hsep).injective (congrArg Subtype.val h),
+    fun ⟨x, hx⟩ => ?_⟩
+  obtain ⟨i₀, hi₀⟩ := (isolateRoots_bijective hsep).2
+    ⟨x, by rwa [IsRoot.def, Polynomial.eval_map_algebraMap]⟩
+  exact ⟨⟨i₀.val, (isolateRootsTotal_length_eq cs).symm ▸ i₀.isLt⟩,
+    Subtype.ext (show (isolatedRoot hsep i₀).val = _ from congrArg Subtype.val hi₀)⟩
 
 /-- Squarefree bijection form for `isolateRootsTotal cs`. -/
 theorem isolateRootsTotal_bijective_of_squarefree {cs : List ℚ}
@@ -563,20 +494,17 @@ theorem isolateRootsTotal_endpoint_bounds_of_bitBound {B : ℕ} {cs : List ℚ}
       let E := 3 * (cs.length + 2) ^ 2 * (B + 2)
       J.lower.den ≤ 2 ^ E ∧ J.upper.den ≤ 2 ^ E ∧
         Int.natAbs J.lower.num ≤ 3 * 2 ^ (2 * B + E) ∧
-        Int.natAbs J.upper.num ≤ 3 * 2 ^ (2 * B + E) := by
-  intro J hJ
+        Int.natAbs J.upper.num ≤ 3 * 2 ^ (2 * B + E) := fun J hJ => by
   rcases isolateRootsTotal_endpoint_bounds cs J hJ with ⟨_, _, hlden, huden, hlnum, hunum⟩
   have hpow : 2 ^ (3 * mignotteBisectionDepth cs) ≤ 2 ^ (3 * (cs.length + 2) ^ 2 * (B + 2)) :=
-    Nat.pow_le_pow_right (by omega) <|
-      (Nat.mul_le_mul_left 3 (mignotteBisectionDepth_le_of_bitBound hB)).trans_eq (by ring)
+    Nat.pow_le_pow_right zero_lt_two
+      ((Nat.mul_le_mul_left 3 (mignotteBisectionDepth_le_of_bitBound hB)).trans_eq
+        (Nat.mul_assoc 3 _ _).symm)
   have hmul : cauchyBoundNat cs * 2 ^ (3 * mignotteBisectionDepth cs) ≤
-      3 * 2 ^ (2 * B + 3 * (cs.length + 2) ^ 2 * (B + 2)) := by
-    have hb : cauchyBoundNat cs ≤ 3 * 2 ^ (2 * B) := by
-      have := cauchyBoundNat_le_of_bitBound hB
-      have := Nat.one_le_pow (2 * B) 2 (by omega)
-      omega
-    calc _ ≤ 3 * 2 ^ (2 * B) * 2 ^ (3 * (cs.length + 2) ^ 2 * (B + 2)) := by gcongr
-      _ = _ := by rw [mul_assoc, ← Nat.pow_add]
+      3 * 2 ^ (2 * B + 3 * (cs.length + 2) ^ 2 * (B + 2)) :=
+    (Nat.mul_le_mul (show cauchyBoundNat cs ≤ 3 * 2 ^ (2 * B) by
+        linarith [cauchyBoundNat_le_of_bitBound hB, @Nat.one_le_two_pow (2 * B)]) hpow).trans_eq
+      (by rw [Nat.pow_add, mul_assoc])
   exact ⟨hlden.trans hpow, huden.trans hpow, hlnum.trans hmul, hunum.trans hmul⟩
 
 /-- Combined specification of the computable isolator `isolateRootsTotal cs` for any squarefree
@@ -603,13 +531,11 @@ theorem isolateRootsTotal_spec_of_eq {B : ℕ} {cs : List ℚ} {p : ℚ[X]}
         Int.natAbs J.lower.num ≤ 3 * 2 ^ (2 * B + E) ∧
         Int.natAbs J.upper.num ≤ 3 * 2 ^ (2 * B + E)) := by
   subst hp
-  have hsep : (ofCoeffList cs).Separable := PerfectField.separable_iff_squarefree.mpr hsq
-  exact ⟨isolateRootsTotal_aeval_unique hsep,
-    isolateRootsTotal_pairwise_lt hsep,
+  have hsep := PerfectField.separable_iff_squarefree.mpr hsq
+  exact ⟨isolateRootsTotal_aeval_unique hsep, isolateRootsTotal_pairwise_lt hsep,
     isolateRootsTotal_pairwise_disjoint hsep,
-    ⟨totalIsolatedRoot hsep, isolateRootsTotal_bijective hsep,
-      totalIsolatedRoot_strictMono hsep, totalIsolatedRoot_mem hsep⟩,
-    isolateRootsTotal_endpoint_bounds_of_bitBound hB⟩
+    ⟨totalIsolatedRoot hsep, isolateRootsTotal_bijective hsep, totalIsolatedRoot_strictMono hsep,
+      totalIsolatedRoot_mem hsep⟩, isolateRootsTotal_endpoint_bounds_of_bitBound hB⟩
 
 /-! ### `Polynomial ℚ` wrappers -/
 
@@ -618,19 +544,19 @@ noncomputable def isolatePolyRootsTotal (p : ℚ[X]) : List RootInterval :=
   isolateRootsTotal (p.coeffsBelow (p.natDegree + 1))
 
 theorem isolatePolyRootsTotal_eq (p : ℚ[X]) :
-    isolatePolyRootsTotal p = isolateRootsTotal (p.coeffsBelow (p.natDegree + 1)) := by rfl
+    isolatePolyRootsTotal p = isolateRootsTotal (p.coeffsBelow (p.natDegree + 1)) := by
+  rfl
 
 /-- Recovering `p.coeffsBelow (p.natDegree + 1)` from a coefficient list `cs` of length
 `p.natDegree + 1` representing `p`. -/
 theorem coeffsBelow_eq_of_ofCoeffList {cs : List ℚ} {p : ℚ[X]}
     (hp : ofCoeffList cs = p) (hlen : cs.length = p.natDegree + 1) :
     p.coeffsBelow (p.natDegree + 1) = cs := by
-  have heq : ofCoeffList (p.coeffsBelow (p.natDegree + 1)) = ofCoeffList cs := by
-    rw [Polynomial.ofCoeffList_coeffsBelow (Nat.lt_succ_self p.natDegree), hp]
   refine List.ext_getElem (by rw [Polynomial.length_coeffsBelow, hlen]) fun i hi1 hi2 => ?_
   simpa only [Polynomial.coeff_ofCoeffList, List.getD_eq_getElem?_getD,
     List.getElem?_eq_getElem hi1, List.getElem?_eq_getElem hi2, Option.getD_some] using
-    congrArg (fun q : ℚ[X] => q.coeff i) heq
+    congrArg (fun q : ℚ[X] => q.coeff i)
+      ((Polynomial.ofCoeffList_coeffsBelow (Nat.lt_succ_self p.natDegree)).trans hp.symm)
 
 /-- Soundness for `isolatePolyRootsTotal p` on squarefree `p : ℚ[X]`. -/
 theorem isolatePolyRootsTotal_isIsolatingFor {p : ℚ[X]} (hsq : Squarefree p) :
@@ -642,8 +568,7 @@ theorem isolatePolyRootsTotal_isIsolatingFor {p : ℚ[X]} (hsq : Squarefree p) :
 /-- `Polynomial.aeval` soundness for `isolatePolyRootsTotal p` on squarefree `p : ℚ[X]`. -/
 theorem isolatePolyRootsTotal_aeval_unique {p : ℚ[X]} (hsq : Squarefree p) :
     ∀ J ∈ isolatePolyRootsTotal p, J.lower ≤ J.upper ∧
-      ∃! x : ℝ, x ∈ Set.Icc (J.lower : ℝ) (J.upper : ℝ) ∧ Polynomial.aeval x p = 0 := by
-  intro J hJ
+      ∃! x : ℝ, x ∈ Set.Icc (J.lower : ℝ) (J.upper : ℝ) ∧ Polynomial.aeval x p = 0 := fun J hJ => by
   simpa only [Polynomial.ofCoeffList_coeffsBelow (Nat.lt_succ_self p.natDegree)] using
     isolateRootsTotal_aeval_unique (polySeparable hsq) J hJ
 
@@ -689,18 +614,12 @@ theorem polyTotalIsolatedRoot_strictMono {p : ℚ[X]} (hsq : Squarefree p) :
 `{x : ℝ // Polynomial.aeval x p = 0}`. -/
 theorem isolatePolyRootsTotal_bijective {p : ℚ[X]} (hsq : Squarefree p) :
     Function.Bijective (polyTotalIsolatedRoot hsq) := by
-  have hbij := isolateRootsTotal_bijective (polySeparable hsq)
-  exact ⟨fun _ _ hij => hbij.1 (Subtype.ext (congrArg Subtype.val hij : _)), fun ⟨x, hx⟩ =>
-    let ⟨i, hi⟩ := hbij.2 ⟨x, by rwa [Polynomial.ofCoeffList_coeffsBelow (Nat.lt_succ_self _)]⟩
-    ⟨i, Subtype.ext (show (polyTotalIsolatedRoot hsq i).val = x from congrArg Subtype.val hi)⟩⟩
-
-private theorem hasCoeffBitBound_coeffsBelow {B : ℕ} {p : ℚ[X]}
-    (hB : ∀ i ≤ p.natDegree, Int.natAbs (p.coeff i).num ≤ 2 ^ B ∧ (p.coeff i).den ≤ 2 ^ B) :
-    HasCoeffBitBound B (p.coeffsBelow (p.natDegree + 1)) := by
-  intro _ hc
-  simp only [Polynomial.coeffsBelow, List.mem_map, List.mem_range] at hc
-  obtain ⟨i, hi, rfl⟩ := hc
-  exact hB i (Nat.lt_succ_iff.mp hi)
+  refine ⟨fun _ _ h => (polyTotalIsolatedRoot_strictMono hsq).injective (congrArg Subtype.val h),
+    fun ⟨x, hx⟩ => ?_⟩
+  obtain ⟨i, hi⟩ := (isolateRootsTotal_bijective (polySeparable hsq)).2
+    ⟨x, by rwa [Polynomial.ofCoeffList_coeffsBelow (Nat.lt_succ_self _)]⟩
+  exact ⟨i, Subtype.ext
+    (show (totalIsolatedRoot (polySeparable hsq) i).val = _ from congrArg Subtype.val hi)⟩
 
 /-- Polynomial dyadic numerator/denominator bounds on all endpoints of `isolatePolyRootsTotal p`
 given a bit-length bound `B` on `p`'s coefficients. -/
@@ -711,7 +630,8 @@ theorem isolatePolyRootsTotal_endpoint_bounds_of_bitBound {B : ℕ} {p : ℚ[X]}
       J.lower.den ≤ 2 ^ E ∧ J.upper.den ≤ 2 ^ E ∧
         Int.natAbs J.lower.num ≤ 3 * 2 ^ (2 * B + E) ∧
         Int.natAbs J.upper.num ≤ 3 * 2 ^ (2 * B + E) := fun J hJ => by
-  have h := isolateRootsTotal_endpoint_bounds_of_bitBound (hasCoeffBitBound_coeffsBelow hB) J hJ
-  rwa [Polynomial.length_coeffsBelow] at h
+  simpa only [Polynomial.length_coeffsBelow] using
+    isolateRootsTotal_endpoint_bounds_of_bitBound (cs := p.coeffsBelow (p.natDegree + 1))
+      (List.forall_mem_map.mpr fun i hi => hB i (Nat.lt_succ_iff.mp (List.mem_range.mp hi))) J hJ
 
 end Cslib.RealRoot
