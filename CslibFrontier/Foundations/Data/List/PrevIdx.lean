@@ -21,6 +21,7 @@ searches for multiple keys.
 * `listPrevIdx?_eq_some_iff` characterizes a hit by maximality.
 * `listPrevIdx?_append` reduces a concatenation to its two blocks.
 * `listPrevIdx?_any_mem` combines searches for individual keys.
+* `listPrevIdx?_flatMap_range` searches selected blocks and translates their indices.
 -/
 
 @[expose] public section
@@ -151,5 +152,60 @@ theorem listPrevIdx?_any_mem [DecidableEq α] (l : List α) (os : List α) (k : 
     intro a
     simp only [exists_mem_max_iff, exists_mem_listPrevIdx?_iff, decide_eq_true_eq,
       List.mem_cons, and_or_left, exists_or]
+
+private theorem exists_mem_flatMap_range_iff {B : ℕ → List α} {P : α → Bool} {k a b : ℕ} :
+    (∃ i ∈ listPrevIdx? ((List.range k).flatMap B) P b, a ≤ i) ↔
+      ∃ t < k,
+        let off := ((List.range t).flatMap B).length
+        ∃ i ∈ listPrevIdx? (B t) P (b - off), a - off ≤ i := by
+  induction k with
+  | zero => simp [listPrevIdx?]
+  | succ k ih =>
+    rw [List.range_succ, List.flatMap_append, List.flatMap_singleton,
+      exists_mem_listPrevIdx?_append_iff, ih]
+    simp only [Nat.lt_succ_iff_lt_or_eq, or_and_right, exists_or, exists_eq_left]
+
+private theorem exists_mem_foldr_max_map_iff {ts : List ℕ} {f : ℕ → Option ℕ} {a : ℕ} :
+    (∃ i ∈ (ts.map f).foldr max none, a ≤ i) ↔ ∃ t ∈ ts, ∃ i ∈ f t, a ≤ i := by
+  induction ts with
+  | nil => simp
+  | cons t ts ih =>
+    simp only [List.map_cons, List.foldr_cons, exists_mem_max_iff, ih, List.mem_cons,
+      or_and_right, exists_or, exists_eq_left]
+
+/-- To find the last match before a cutoff in a concatenation of blocks, search any list
+of candidate blocks covering all possible matches. Translate each local answer by the total
+length of the preceding blocks. The candidates may repeat or lie outside the block range. -/
+theorem listPrevIdx?_flatMap_range (B : ℕ → List α) (k : ℕ) (P : α → Bool) (bound : ℕ)
+    (ts : List ℕ) (hcover : ∀ s < k, s ∉ ts → ∀ x ∈ B s, P x = false) :
+    listPrevIdx? ((List.range k).flatMap B) P bound =
+      ((ts.filter (· < k)).map fun t =>
+        let off := ((List.range t).flatMap B).length
+        (listPrevIdx? (B t) P (bound - off)).map (off + ·)).foldr max none := by
+  refine eq_of_exists_mem_ge_iff fun a => ?_
+  rw [exists_mem_flatMap_range_iff, exists_mem_foldr_max_map_iff]
+  refine exists_congr fun t => ?_
+  rw [List.mem_filter, decide_eq_true_eq]
+  by_cases ht : t < k
+  · have shift (r : Option ℕ) (off : ℕ) :
+        (∃ i ∈ r.map (off + ·), a ≤ i) ↔ ∃ i ∈ r, a - off ≤ i := by
+      cases r <;> simp [Nat.add_comm]
+    dsimp only
+    rw [shift]
+    by_cases hm : t ∈ ts
+    · simp only [ht, hm, true_and]
+    · have miss (b : ℕ) : listPrevIdx? (B t) P b = none :=
+        listPrevIdx?_eq_none_iff.mpr fun x hx => hcover t ht hm x (List.mem_of_mem_take hx)
+      simp [hm, miss]
+  · simp [ht]
+
+/-- If all matches lie in one block, only its local search and offset are needed. -/
+theorem listPrevIdx?_flatMap_range_single {B : ℕ → List α} {k t : ℕ} (ht : t < k)
+    (P : α → Bool) (bound : ℕ) (hother : ∀ s < k, s ≠ t → ∀ x ∈ B s, P x = false) :
+    let off := ((List.range t).flatMap B).length
+    listPrevIdx? ((List.range k).flatMap B) P bound =
+      (listPrevIdx? (B t) P (bound - off)).map (off + ·) := by
+  rw [listPrevIdx?_flatMap_range B k P bound [t] (by simpa using hother)]
+  simp [ht]
 
 end Cslib
