@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Algorithms.WordRAM.HopcroftKarp.Internal
 import CslibFrontier.Computability.WordRAM.Notation
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
-import Mathlib.Algebra.BigOperators.Fin
 
 /-!
 # Hopcroft–Karp iterative DFS frame and single-step transitions
@@ -78,12 +77,8 @@ private theorem hkDfsLevel_acc {m r : ℕ} (G : Fin m × Fin r → Bool)
   | cons v vs ih =>
     dsimp only [hkDfsLevel]
     split
-    · cases hm : vget mate v with
-      | none =>
-        dsimp only
-        split
-        · simp
-        · exact ih vis
+    · cases vget mate v with
+      | none => dsimp only; split <;> simp [ih]
       | some w₀ =>
         dsimp only
         split
@@ -134,19 +129,14 @@ theorem VisCovers.mono {m r : ℕ} {vis vis' : Vector Bool r} {ps : List (Fin m 
 theorem VisCovers.snoc {m r : ℕ} {vis : Vector Bool r} {ps : List (Fin m × Fin r)}
     (h : VisCovers vis ps) (u : Fin m) {v : Fin r} (hv : vget vis v = false) :
     VisCovers (vset vis v true) (ps ++ [(u, v)]) := by
-  have hv_not : v ∉ ps.map Prod.snd := by
-    rw [List.mem_map]
-    rintro ⟨e, he, rfl⟩
-    exact Bool.false_ne_true (hv.symm.trans (h.2 e he))
-  refine ⟨?_, fun e he => ?_⟩
-  · rw [List.map_append, List.map_singleton, ← List.concat_eq_append]
-    exact h.1.concat hv_not
-  · rcases List.mem_append.mp he with he | he
-    · have hne : e.2 ≠ v := fun heq => hv_not (heq ▸ List.mem_map_of_mem he)
-      rw [vget_vset_ne _ _ hne.symm]
-      exact h.2 e he
-    · obtain rfl := List.mem_singleton.mp he
-      exact vget_vset_self vis v true
+  have hv_not : v ∉ ps.map Prod.snd := fun hm =>
+    let ⟨e, he, heq⟩ := List.mem_map.mp hm
+    Bool.false_ne_true (hv.symm.trans (heq ▸ h.2 e he))
+  refine ⟨by simpa [List.concat_eq_append] using h.1.concat hv_not, fun e he => ?_⟩
+  rcases List.mem_append.mp he with he | he
+  · rw [vget_vset_ne _ _ fun (heq : v = e.2) => hv_not (heq ▸ List.mem_map_of_mem he)]
+    exact h.2 e he
+  · exact (List.mem_singleton.mp he) ▸ vget_vset_self vis v true
 
 theorem VisCovers.length_le {m r : ℕ} {vis : Vector Bool r} {ps : List (Fin m × Fin r)}
     (h : VisCovers vis ps) : ps.length ≤ r := by
@@ -174,13 +164,11 @@ theorem dfsPot_replicate_le {inst : SparseInstance}
     dfsPot inst mate (Vector.replicate inst.r false) ≤ 38 * inst.numEdges + 14 * inst.r := by
   have hcost := vecPotential_replicate_le (adj := inst.adj) hM
   have h14 : (∑ _ ∈ Finset.univ.filter
-      (fun v : Fin inst.r => vget (Vector.replicate inst.r false) v = false), 14) ≤
-      14 * inst.r :=
+      (fun v : Fin inst.r => vget (Vector.replicate inst.r false) v = false), 14) ≤ 14 * inst.r :=
     (Finset.sum_le_sum_of_subset (Finset.filter_subset _ _)).trans (by simp [Nat.mul_comm])
-  simp only [vecPotential] at hcost
   simp only [dfsPot, vecPotential, dfsVertWeight, Finset.sum_add_distrib, ← Finset.mul_sum]
-  change _ ≤ 38 * bipAdjSteps inst.adj + 14 * inst.r
-  omega
+    at hcost ⊢
+  change _ ≤ 38 * bipAdjSteps inst.adj + 14 * inst.r; omega
 
 theorem hkDfsLevel_pure_props {inst : SparseInstance}
     {mate : Vector (Option (Fin inst.m)) inst.r} {dist : Vector (Option ℕ) inst.m}
@@ -215,43 +203,37 @@ theorem hkDfsLevel_pure_props {inst : SparseInstance}
         VisCovers (hkDfsLevel inst.graph mate dist (decide (f = 0)) d
           (dfsNext inst.graph inst.adj mate dist f d) u vs vis []).1 ps := by
   induction vs generalizing vis ps with
-  | nil =>
-    exact ⟨fun _ h => h, le_refl _, hcovers⟩
+  | nil => exact ⟨fun _ h => h, le_refl _, hcovers⟩
   | cons v vs ih =>
     dsimp only [hkDfsLevel]
     split
     · next hc =>
       have hpot_v := dfsPot_vset_true (inst := inst) (mate := mate) hc.2
-      have hvset (x : Fin inst.r) (hx : vget vis x = true) : vget (vset vis v true) x = true := by
-        rcases eq_or_ne x v with rfl | hne
-        · exact vget_vset_self vis x true
-        · rwa [vget_vset_ne _ _ hne.symm]
-      cases hm : vget mate v with
+      have hvset (x : Fin inst.r) (hx : vget vis x = true) : vget (vset vis v true) x = true :=
+        (eq_or_ne x v).elim (fun h => h ▸ vget_vset_self vis x true)
+          fun hne => by rwa [vget_vset_ne _ _ hne.symm]
+      cases vget mate v with
       | none =>
         dsimp only
         split
         · next ha =>
           obtain rfl : f = 0 := of_decide_eq_true ha
-          dsimp only
-          exact ⟨hvset, by omega, hcovers.snoc u hc.2, rfl⟩
+          exact ⟨hvset, by dsimp only; omega, hcovers.snoc u hc.2, rfl⟩
         · exact ih vis ps hcovers
       | some w₀ =>
         dsimp only
         split
-        · next hb =>
-          obtain ⟨hmono_w, hpot_w, hres_w⟩ :=
+        · obtain ⟨hmono_w, hpot_w, hres_w⟩ :=
             hnext w₀ (vset vis v true) (ps ++ [(u, v)]) (hcovers.snoc u hc.2)
-          have hmono_step (x : Fin inst.r) (hx : vget vis x = true) := hmono_w x (hvset x hx)
           cases hrw : (dfsNext inst.graph inst.adj mate dist f d w₀ (vset vis v true) []).2 with
           | some qw =>
             simp only [hrw] at hres_w ⊢
-            exact ⟨hmono_step, by omega,
-              by simpa [List.append_assoc] using hres_w.1,
-              by simp only [List.length_cons, hres_w.2]⟩
+            exact ⟨fun x hx => hmono_w x (hvset x hx), by omega,
+              by simpa [List.append_assoc] using hres_w.1, by simp [hres_w.2]⟩
           | none =>
             simp only [hrw] at hres_w ⊢
-            obtain ⟨hm2, hp2, hr2⟩ := ih _ ps (hcovers.mono hmono_step)
-            exact ⟨fun x hx => hm2 x (hmono_step x hx), by omega, hr2⟩
+            obtain ⟨hm2, hp2, hr2⟩ := ih _ ps (hcovers.mono fun x hx => hmono_w x (hvset x hx))
+            exact ⟨fun x hx => hm2 x (hmono_w x (hvset x hx)), by omega, hr2⟩
         · exact ih vis ps hcovers
     · exact ih vis ps hcovers
 
@@ -270,37 +252,34 @@ theorem hkDfs_pure_props {inst : SparseInstance}
             q.length = f + 1
         | none =>
           VisCovers (hkDfs inst.graph inst.adj mate dist f d u vis []).1 ps
-  | 0, d, u, vis, ps, hcovers => by
-    rw [hkDfs_eq_dfsLevel]
-    exact hkDfsLevel_pure_props 0 d (fun _ vis₀ ps₀ hc => ⟨fun _ h => h, le_refl _, hc⟩)
+  | 0, d, u, vis, ps, hcovers =>
+    hkDfs_eq_dfsLevel .. ▸ hkDfsLevel_pure_props 0 d
+      (fun _ _ _ hc => ⟨fun _ h => h, le_refl _, hc⟩) u (inst.adj u) vis ps hcovers
+  | f + 1, d, u, vis, ps, hcovers =>
+    hkDfs_eq_dfsLevel .. ▸ hkDfsLevel_pure_props (f + 1) d (hkDfs_pure_props f (d + 1))
       u (inst.adj u) vis ps hcovers
-  | f + 1, d, u, vis, ps, hcovers => by
-    rw [hkDfs_eq_dfsLevel]
-    exact hkDfsLevel_pure_props (f + 1) d (hkDfs_pure_props f (d + 1)) u (inst.adj u) vis ps hcovers
 
 theorem hkDfsRoots_nodup_snd {inst : SparseInstance}
     (mate : Vector (Option (Fin inst.m)) inst.r) (dist : Vector (Option ℕ) inst.m) (k : ℕ) :
     ∀ (us : List (Fin inst.m)) (vis : Vector Bool inst.r)
       (acc₀ : List (Fin inst.m × Fin inst.r)),
       VisCovers vis acc₀ →
-      ((hkDfsRoots inst.graph inst.adj mate dist k us vis acc₀).map Prod.snd).Nodup := by
-  intro us vis acc₀ hc
-  induction us generalizing vis acc₀ with
-  | nil => exact hc.1
-  | cons u us ih =>
+      ((hkDfsRoots inst.graph inst.adj mate dist k us vis acc₀).map Prod.snd).Nodup
+  | [], _, _, hc => hc.1
+  | u :: us, vis, acc₀, hc => by
     simp only [hkDfsRoots]
     split_ifs with hd
     · rw [hkDfs_acc]
       obtain ⟨_, _, hres⟩ := hkDfs_pure_props (inst := inst) (mate := mate) (dist := dist)
         k 0 u vis acc₀ hc
       cases hr : (hkDfs inst.graph inst.adj mate dist k 0 u vis []).2 with
-      | none => exact ih _ acc₀ (by simpa only [hr] using hres)
+      | none => exact hkDfsRoots_nodup_snd mate dist k us _ acc₀ (by simpa only [hr] using hres)
       | some q =>
         rw [hr] at hres
-        have hperm : (q ++ acc₀).Perm (acc₀ ++ q) := List.perm_append_comm
-        exact ih _ (q ++ acc₀)
-          ⟨(hperm.map Prod.snd).nodup_iff.mpr hres.1.1, fun e he => hres.1.2 e (hperm.subset he)⟩
-    · exact ih vis acc₀ hc
+        exact hkDfsRoots_nodup_snd mate dist k us _ (q ++ acc₀)
+          ⟨(List.perm_append_comm.map Prod.snd).nodup_iff.mpr hres.1.1,
+            fun e he => hres.1.2 e (List.perm_append_comm.subset he)⟩
+    · exact hkDfsRoots_nodup_snd mate dist k us vis acc₀ hc
 
 /-! ## DFS memory predicates and `copyAugCode` -/
 
@@ -396,7 +375,7 @@ private theorem exec_copyAugCode {w bOff k : ℕ} {inst : SparseInstance}
       (∀ a, ¬(bOff + inst.m + 1 + inst.numEdges + 2 * inst.r + 6 * inst.m + 6 ≤ a ∧
           a < bOff + inst.m + 1 + inst.numEdges + 4 * inst.r + 6 * inst.m + 6) →
         y.mem a = x.mem a) := by
-  wram_exec * [copyAugCode, hb.hone]
+  wram_exec * [copyAugCode]
   let P (t : ℕ) (y : Data 34) : Prop :=
     y.regs augLen = augPairs.length + t ∧
       AugMem inst bOff (augPairs ++ stackPairs.take t) y.mem ∧
@@ -410,33 +389,34 @@ private theorem exec_copyAugCode {w bOff k : ℕ} {inst : SparseInstance}
         (stackPairs[t]'hlt_st).1.val := (hf_y _ (by omega)).trans (hstackM t hlt).1
     have hsv : m (bOff + inst.m + 1 + inst.numEdges + 2 * inst.r + 4 * inst.m + 2 + t) =
         (stackPairs[t]'hlt_st).2.val := (hf_y _ (by omega)).trans (hstackM t hlt).2
-    wram_exec * [copyAugBody, hb.hbStackU, hb.hbAugU, hb.hbStackV, hb.hbAugV, hb.hone,
-      hidx, hal_y, hsu, hsv]
+    wram_exec * [copyAugBody, hidx, hal_y, hsu, hsv]
     have htake_eq : augPairs ++ stackPairs.take (t + 1) =
         (augPairs ++ stackPairs.take t) ++ [stackPairs[t]'hlt_st] := by
       rw [List.take_add_one, List.getElem?_eq_getElem hlt_st, Option.toList_some,
         ← List.append_assoc]
-    refine ⟨by wram_simp [hidx], by wram_simp [hal_y, Nat.add_assoc], ?_,
-      fun a ha => by wram_simp [hf_y a ha]⟩
-    intro i hi
     have hlen_old : (augPairs ++ stackPairs.take t).length = augPairs.length + t := by
       rw [List.length_append, List.length_take_of_le (by omega)]
-    by_cases hlt_i : i < augPairs.length + t
-    · simp only [htake_eq, List.getElem_append_left (hlen_old.symm ▸ hlt_i)]
-      wram_simp
-      exact haug_y i (hlen_old.symm ▸ hlt_i)
-    · have hi_lt : i < augPairs.length + t + 1 := by
-        rwa [htake_eq, List.length_append, List.length_singleton, hlen_old] at hi
-      obtain rfl : i = augPairs.length + t := by omega
-      simp only [htake_eq, List.getElem_append_right (le_of_eq hlen_old), hlen_old, Nat.sub_self,
-        List.getElem_singleton]
-      wram_simp
+    exact ⟨by wram_simp [hidx], by wram_simp [hal_y, Nat.add_assoc], fun i hi =>
+      (lt_or_eq_of_le (Nat.lt_succ_iff.mp (by
+          rwa [htake_eq, List.length_append, List.length_singleton, hlen_old] at hi))).elim
+        (fun hlt_i => by
+          simpa only [htake_eq, List.getElem_append_left (hlen_old.symm ▸ hlt_i)] using
+            show _ ∧ _ by
+              wram_simp
+              exact haug_y i (hlen_old.symm ▸ hlt_i))
+        fun heq => by
+          subst heq
+          simp only [htake_eq, List.getElem_append_right (le_of_eq hlen_old), hlen_old,
+            Nat.sub_self, List.getElem_singleton]
+          wram_simp,
+      fun a ha => by wram_simp [hf_y a ha]⟩
   · intro v m _ ⟨hal', haug', hf'⟩
     rw [List.take_of_length_le (by omega)] at haug'
-    refine ⟨by omega, fun i hi => ?_, by wram_simp [hact],
-      by rw [List.length_append, hlen_st]; exact hal', haug', hf'⟩
-    rw [Data.havoc_regs_of_preserves (copyAugBody_preserves i hi)]
-    wram_simp
+    exact ⟨by omega,
+      fun i hi => by
+        rw [Data.havoc_regs_of_preserves (copyAugBody_preserves i hi)]
+        wram_simp,
+      by wram_simp [hact], hal'.trans (by rw [List.length_append, hlen_st]), haug', hf'⟩
 
 /-! ## Explicit-stack DFS step and frame invariant -/
 
@@ -543,12 +523,40 @@ private theorem stack_snoc {inst : SparseInstance} {bOff d : ℕ}
       mem' (bOff + inst.m + 1 + inst.numEdges + 2 * inst.r + 4 * inst.m + 2 + i) =
         ((path ++ [(u, v)])[i]'(by simp [hplen]; omega)).2.val := by
   intro i hi
-  by_cases hlt : i < d
+  rcases lt_or_eq_of_le (Nat.lt_succ_iff.mp hi) with hlt | rfl
   · rw [List.getElem_append_left (by omega), hkeep_u i hlt.le, hkeep_v i hlt]
     exact hstack i hlt
-  · obtain rfl : i = d := by omega
-    rw [List.getElem_append_right (by omega), hkeep_u _ le_rfl, hsu, hset_v]
+  · rw [List.getElem_append_right (by omega), hkeep_u _ le_rfl, hsu, hset_v]
     simp [hplen]
+
+private theorem DfsFrame.of_step {bOff k d d' : ℕ} {inst : SparseInstance}
+    {mate : Vector (Option (Fin inst.m)) inst.r} {dist : Vector (Option ℕ) inst.m}
+    {augPairs path path' : List (Fin inst.m × Fin inst.r)} {u u' : Fin inst.m}
+    {pre pre' : List (Fin inst.r)} {vis vis' : Vector Bool inst.r} {x y : Data 34}
+    (hfr : DfsFrame inst bOff k mate dist augPairs d path u pre vis x)
+    (hr : ∀ i : Fin 34, i.val < 25 → y.regs i = x.regs i)
+    (hout : ∀ a, ¬(bOff + inst.m + 1 + inst.numEdges + inst.r + 3 * inst.m ≤ a ∧
+        a < bOff + inst.m + 1 + inst.numEdges + 2 * inst.r + 6 * inst.m + 6) → y.mem a = x.mem a)
+    (hplen : path'.length = d') (hcovers : VisCovers vis' (augPairs ++ path'))
+    (hvisM : VisMem inst bOff vis' y.mem)
+    (hstack : ∀ i : ℕ, (hi : i < d') →
+      y.mem (bOff + inst.m + 1 + inst.numEdges + 2 * inst.r + 3 * inst.m + i) =
+        (path'[i]'(by omega)).1.val ∧
+      y.mem (bOff + inst.m + 1 + inst.numEdges + 2 * inst.r + 4 * inst.m + 2 + i) =
+        (path'[i]'(by omega)).2.val)
+    (hsu : y.mem (bOff + inst.m + 1 + inst.numEdges + 2 * inst.r + 3 * inst.m + d') = u'.val)
+    (hsp : y.mem (bOff + inst.m + 1 + inst.numEdges + 2 * inst.r + 5 * inst.m + 4 + d') =
+      inst.offset u'.val + pre'.length)
+    (hrd : y.regs rd = d') (hal : y.regs augLen = augPairs.length) (hact : y.regs active = 1) :
+    DfsFrame inst bOff k mate dist augPairs d' path' u' pre' vis' y :=
+  ⟨hplen, hcovers, hfr.hb.of_eq fun i hi => hr i (by omega),
+    hfr.hcsr.of_outside fun _ _ => hout _ (by omega),
+    hfr.hmate.of_outside fun _ _ => hout _ (by omega),
+    hfr.hdM.of_outside fun _ _ => hout _ (by omega), hvisM,
+    hfr.haugM.of_outside
+      ((List.sublist_append_left augPairs path).length_le.trans hfr.hcovers.length_le)
+      fun _ _ => hout _ (by omega),
+    hstack, hsu, hsp, (hr rk (by decide)).trans hfr.hrk, hrd, hal, hact⟩
 
 theorem exec_dfsStep_pop {w bOff k d : ℕ} {inst : SparseInstance}
     {mate : Vector (Option (Fin inst.m)) inst.r} {dist : Vector (Option ℕ) inst.m}
@@ -563,28 +571,17 @@ theorem exec_dfsStep_pop {w bOff k d : ℕ} {inst : SparseInstance}
       y.regs augLen = augPairs.length ∧
       (if d = 0 then y.regs active = 0 else y.regs active = 1 ∧ y.regs rd = d - 1) ∧
       y.mem = x.mem := by
+  have hb := hfr.hb
   have hu_lt := u.isLt
   have hoff_succ : inst.offset (u.val + 1) = inst.offset u.val + (inst.adj u).length :=
     inst.offset_succ hu_lt
-  have hpre_len : pre.length = (inst.adj u).length := by rw [hsplit]
   have hoff_u1 : x.mem (bOff + u.val + 1) = inst.offset (u.val + 1) := by
     simpa [Nat.add_assoc] using hfr.hcsr.hoff hu_lt
-  have hnl : ¬inst.offset u.val + pre.length < inst.offset (u.val + 1) := by omega
-  unfold dfsStepBody
-  by_cases hd0 : d = 0
-  · subst hd0
-    have hsu0 : x.mem (bOff + inst.m + 1 + inst.numEdges + 2 * inst.r + 3 * inst.m) = u.val := by
-      simpa using hfr.hsu
-    have hsp0 : x.mem (bOff + inst.m + 1 + inst.numEdges + 2 * inst.r + 5 * inst.m + 4) =
-        inst.offset u.val + pre.length := by
-      simpa using hfr.hsp
-    wram_exec * [hfr.hb.hbStackU, hfr.hb.hbOff, hfr.hb.hbStackPos, hfr.hb.hone, hfr.hb.hzero,
-      hfr.hrd, hnl]
-    exact ⟨fun i hi => by wram_simp, by wram_simp [hfr.hal], by wram_simp, rfl⟩
-  · wram_exec * [hfr.hb.hbStackU, hfr.hb.hbOff, hfr.hb.hbStackPos, hfr.hb.hone, hfr.hb.hzero,
-      hfr.hrd, hfr.hsu, hfr.hsp, hnl, hd0]
-    exact ⟨fun i hi => by wram_simp, by wram_simp [hfr.hal],
-      by rw [ite_eq_right hd0]; exact ⟨by wram_simp [hfr.hact], by wram_simp⟩, rfl⟩
+  have hnl : ¬inst.offset u.val + pre.length < inst.offset (u.val + 1) := by rw [← hsplit]; omega
+  wram_exec * [dfsStepBody, hnl]
+  · exact ⟨fun i hi => by wram_simp, by wram_simp [hfr.hal], by simp [hc], rfl⟩
+  · exact ⟨fun i hi => by wram_simp, by wram_simp [hfr.hal],
+      by rw [ite_eq_right hc]; exact ⟨by wram_simp [hfr.hact], by wram_simp⟩, rfl⟩
 
 private theorem DfsFrame.edge_facts {bOff k d : ℕ} {inst : SparseInstance}
     {mate : Vector (Option (Fin inst.m)) inst.r} {dist : Vector (Option ℕ) inst.m}
@@ -592,19 +589,23 @@ private theorem DfsFrame.edge_facts {bOff k d : ℕ} {inst : SparseInstance}
     {pre vs : List (Fin inst.r)} {v : Fin inst.r} {vis : Vector Bool inst.r} {x : Data 34}
     (hsplit : inst.adj u = pre ++ v :: vs)
     (hfr : DfsFrame inst bOff k mate dist augPairs d path u pre vis x) :
-    inst.offset (u.val + 1) = inst.offset u.val + (inst.adj u).length ∧
+    u.val < inst.m ∧ v.val < inst.r ∧
+      inst.offset (u.val + 1) = inst.offset u.val + (inst.adj u).length ∧
       inst.offset u.val + pre.length < inst.numEdges ∧
       inst.offset u.val + pre.length < inst.offset (u.val + 1) ∧
       x.mem (bOff + inst.m + 1 + (inst.offset u.val + pre.length)) = v.val ∧
-      x.mem (bOff + u.val + 1) = inst.offset (u.val + 1) := by
-  have hoff_succ : inst.offset (u.val + 1) = inst.offset u.val + (inst.adj u).length := by
-    simpa using inst.offset_succ u.isLt
+      x.mem (bOff + u.val + 1) = inst.offset (u.val + 1) ∧
+      x.mem (bOff + inst.m + 1 + inst.numEdges + v.val) = encodeOptFin (vget mate v) := by
   have hpre_lt : pre.length < (inst.adj u).length := by
-    rw [hsplit, List.length_append, List.length_cons]; omega
-  have hadj_get : (inst.adj u)[pre.length]'hpre_lt = v := by simp [hsplit]
-  exact ⟨hoff_succ, inst.offset_add_lt_numEdges u hpre_lt, by omega,
-    by rw [hfr.hcsr.hedge u hpre_lt, hadj_get],
-    by simpa [Nat.add_assoc] using hfr.hcsr.hoff u.isLt⟩
+    rw [hsplit, List.length_append, List.length_cons]
+    omega
+  have hoff_succ : inst.offset (u.val + 1) = inst.offset u.val + (inst.adj u).length :=
+    inst.offset_succ u.isLt
+  exact ⟨u.isLt, v.isLt, hoff_succ, inst.offset_add_lt_numEdges u hpre_lt, by omega,
+    by
+      rw [hfr.hcsr.hedge u hpre_lt]
+      simp [hsplit],
+    by simpa [Nat.add_assoc] using hfr.hcsr.hoff u.isLt, hfr.hmate v⟩
 
 theorem exec_dfsStep_skip {w bOff k d : ℕ} {inst : SparseInstance}
     {mate : Vector (Option (Fin inst.m)) inst.r} {dist : Vector (Option ℕ) inst.m}
@@ -626,85 +627,43 @@ theorem exec_dfsStep_skip {w bOff k d : ℕ} {inst : SparseInstance}
       (∀ a, ¬(bOff + inst.m + 1 + inst.numEdges + inst.r + 3 * inst.m ≤ a ∧
           a < bOff + inst.m + 1 + inst.numEdges + 4 * inst.r + 6 * inst.m + 6) →
         x₁.mem a = x.mem a) := by
-  have hu_lt := u.isLt
-  have hv_lt := v.isLt
-  obtain ⟨hoff_succ, hed_lt, hlt_lim, hedge_v, hoff_u1⟩ := hfr.edge_facts hsplit
-  have hraw : ∃ x₁, ExecWithin w dfsStepBody x x₁ 27 ∧
-      (∀ i : Fin 34, i.val < 25 → x₁.regs i = x.regs i) ∧
-      x₁.regs rd = d ∧ x₁.regs augLen = augPairs.length ∧ x₁.regs active = 1 ∧
-      x₁.mem = Function.update x.mem
-        (bOff + inst.m + 1 + inst.numEdges + 2 * inst.r + 5 * inst.m + 4 + d)
-        (inst.offset u.val + pre.length + 1) := by
-    unfold dfsStepBody
-    by_cases hvv_t : vget vis v = true
-    · have hvis_v :
-          x.mem (bOff + inst.m + 1 + inst.numEdges + inst.r + 3 * inst.m + v.val) = 1 := by
-        rw [hfr.hvisM v, ite_eq_left hvv_t]
-      wram_exec * [hfr.hb.hbStackU, hfr.hb.hbOff, hfr.hb.hbStackPos, hfr.hb.hbEdges,
-        hfr.hb.hbVis, hfr.hb.hone, hfr.hb.hzero, hfr.hrd, hfr.hsu, hfr.hsp, hlt_lim]
-      exact ⟨fun i hi => by wram_simp, by wram_simp [hfr.hrd], by wram_simp [hfr.hal],
-        by wram_simp [hfr.hact], rfl⟩
-    · have hvv_f : vget vis v = false := Bool.eq_false_iff.mpr hvv_t
-      have hvis_v := hfr.hvisM.mem_eq_zero hvv_f
-      have hmate_v := hfr.hmate v
-      rcases hcond with h | ⟨_, hmv, hd_ne⟩ | ⟨_, w₀, hmv, hnot⟩
-      · exact absurd h hvv_t
-      · have henc_m : encodeOptFin (vget mate v) = inst.m := by simp [hmv, encodeOptFin]
-        wram_exec * [hfr.hb.hbStackU, hfr.hb.hbOff, hfr.hb.hbStackPos, hfr.hb.hbEdges,
-          hfr.hb.hbVis, hfr.hb.hbColMate, hfr.hb.hrm, hfr.hb.hone, hfr.hb.hzero,
-          hfr.hrd, hfr.hrk, hd_ne, hfr.hsu, hfr.hsp, hlt_lim, henc_m]
-        exact ⟨fun i hi => by wram_simp, by wram_simp [hfr.hrd], by wram_simp [hfr.hal],
-          by wram_simp [hfr.hact], rfl⟩
-      · have hw_lt := w₀.isLt
-        have henc_m : encodeOptFin (vget mate v) = w₀.val := by simp [hmv, encodeOptFin]
-        have hw_ne : w₀.val ≠ inst.m := ne_of_lt hw_lt
-        by_cases hd_lt : d < k
-        · have hdw : vget dist w₀ ≠ some (d + 1) := fun h => hnot ⟨hd_lt, h⟩
-          have hdist_w := hfr.hdM w₀
-          have henc_ne : encodeDist (vget dist w₀) ≠ d + 2 := by
-            cases h : vget dist w₀ with
-            | none => simp [encodeDist]
-            | some j =>
-              simp only [encodeDist]
-              intro heq
-              exact hdw (by rw [h]; congr 1; omega)
-          wram_exec * [hfr.hb.hbStackU, hfr.hb.hbOff, hfr.hb.hbStackPos, hfr.hb.hbEdges,
-            hfr.hb.hbVis, hfr.hb.hbColMate, hfr.hb.hbDist, hfr.hb.hrm, hfr.hb.hone,
-            hfr.hb.hzero, hfr.hb.htwo, hfr.hrd, hfr.hrk, hd_lt, hfr.hsu, hfr.hsp,
-            hlt_lim, henc_m, hw_ne, henc_ne]
-          exact ⟨fun i hi => by wram_simp, by wram_simp [hfr.hrd], by wram_simp [hfr.hal],
-            by wram_simp [hfr.hact], rfl⟩
-        · wram_exec * [hfr.hb.hbStackU, hfr.hb.hbOff, hfr.hb.hbStackPos, hfr.hb.hbEdges,
-            hfr.hb.hbVis, hfr.hb.hbColMate, hfr.hb.hrm, hfr.hb.hone, hfr.hb.hzero,
-            hfr.hrd, hfr.hrk, hd_lt, hfr.hsu, hfr.hsp, hlt_lim, henc_m, hw_ne]
-          exact ⟨fun i hi => by wram_simp, by wram_simp [hfr.hrd], by wram_simp [hfr.hal],
-            by wram_simp [hfr.hact], rfl⟩
-  obtain ⟨x₁, he_skip, hr₁, hrd₁, hal₁, hact₁, hmem₁⟩ := hraw
-  have haug_le : augPairs.length ≤ inst.r :=
-    (List.sublist_append_left augPairs path).length_le.trans hfr.hcovers.length_le
-  have hout (a : ℕ)
-      (hne : a ≠ bOff + inst.m + 1 + inst.numEdges + 2 * inst.r + 5 * inst.m + 4 + d) :
-      x₁.mem a = x.mem a := by rw [hmem₁, Function.update_of_ne hne]
-  refine ⟨x₁, he_skip, hr₁,
-    { hplen := hfr.hplen
-      hcovers := hfr.hcovers
-      hb := hfr.hb.of_eq fun i hi => hr₁ i (by omega)
-      hcsr := hfr.hcsr.of_outside fun _ _ => hout _ (by omega)
-      hmate := hfr.hmate.of_outside fun _ _ => hout _ (by omega)
-      hdM := hfr.hdM.of_outside fun _ _ => hout _ (by omega)
-      hvisM := hfr.hvisM.of_outside fun _ _ => hout _ (by omega)
-      haugM := hfr.haugM.of_outside haug_le fun _ _ => hout _ (by omega)
-      hstack := fun i hi => by
-        rw [hout _ (by omega), hout _ (by omega)]
-        exact hfr.hstack i hi
-      hsu := (hout _ (by omega)).trans hfr.hsu
-      hsp := by rw [hmem₁, Function.update_self]; simp [Nat.add_assoc]
-      hrk := (hr₁ rk (by decide)).trans hfr.hrk
-      hrd := hrd₁
-      hal := hal₁
-      hact := hact₁ },
-    fun a ha => hout a (by simp only [DfsSubtreeOutside] at ha; omega),
-    fun a _ => hout a (by omega)⟩
+  have hb := hfr.hb
+  obtain ⟨hu_lt, hv_lt, hoff_succ, hed_lt, hlt_lim, hedge_v, hoff_u1, hmate_v⟩ :=
+    hfr.edge_facts hsplit
+  rcases hcond with hvv_t | ⟨hvv_f, hmv, hd_ne⟩ | ⟨hvv_f, w₀, hmv, hnot⟩
+  case' inl =>
+    have hvis_v : x.mem (bOff + inst.m + 1 + inst.numEdges + inst.r + 3 * inst.m + v.val) = 1 :=
+      (hfr.hvisM v).trans (ite_eq_left hvv_t)
+    wram_exec * [dfsStepBody, hlt_lim]
+  case' inr.inl =>
+    have hvis_v := hfr.hvisM.mem_eq_zero hvv_f
+    wram_exec * [dfsStepBody, hlt_lim,
+      show encodeOptFin (vget mate v) = inst.m by simp [hmv, encodeOptFin], hd_ne]
+  case' inr.inr =>
+    have hvis_v := hfr.hvisM.mem_eq_zero hvv_f
+    have hw_lt := w₀.isLt
+    have henc_m : encodeOptFin (vget mate v) = w₀.val := by simp [hmv, encodeOptFin]
+    have hw_ne : w₀.val ≠ inst.m := ne_of_lt hw_lt
+    by_cases hd_lt : d < k
+    case' pos =>
+      have hdist_w := hfr.hdM w₀
+      have henc_ne : encodeDist (vget dist w₀) ≠ d + 2 := by
+        cases h : vget dist w₀ with
+        | none => simp [encodeDist]
+        | some j =>
+          exact fun heq =>
+            hnot ⟨hd_lt, h.trans (congrArg some (by simp only [encodeDist] at heq; omega))⟩
+      wram_exec * [dfsStepBody, hlt_lim, henc_m, hw_ne, hd_lt, henc_ne]
+    case' neg =>
+      wram_exec * [dfsStepBody, hlt_lim, henc_m, hw_ne, hd_lt]
+  all_goals exact ⟨fun i hi => by wram_simp,
+    hfr.of_step (fun i hi => by wram_simp) (fun _ _ => by wram_simp) hfr.hplen hfr.hcovers
+      (hfr.hvisM.of_outside fun _ _ => by wram_simp)
+      (fun i hi => ⟨by wram_simp [(hfr.hstack i hi).1], by wram_simp [(hfr.hstack i hi).2]⟩)
+      (by wram_simp [hfr.hsu]) (by wram_simp; simp [Nat.add_assoc])
+      (by wram_simp [hfr.hrd]) (by wram_simp [hfr.hal]) (by wram_simp [hfr.hact]),
+    fun _ ha => by simp only [DfsSubtreeOutside] at ha; wram_simp,
+    fun _ _ => by wram_simp⟩
 
 theorem exec_dfsStep_accept {w bOff k : ℕ} {inst : SparseInstance}
     {mate : Vector (Option (Fin inst.m)) inst.r} {dist : Vector (Option ℕ) inst.m}
@@ -724,57 +683,33 @@ theorem exec_dfsStep_accept {w bOff k : ℕ} {inst : SparseInstance}
       (∀ a, ¬(bOff + inst.m + 1 + inst.numEdges + inst.r + 3 * inst.m ≤ a ∧
           a < bOff + inst.m + 1 + inst.numEdges + 4 * inst.r + 6 * inst.m + 6) →
         z.mem a = x.mem a) := by
-  have hu_lt := u.isLt
-  have hv_lt := v.isLt
-  obtain ⟨hoff_succ, hed_lt, hlt_lim, hedge_v, hoff_u1⟩ := hfr.edge_facts hsplit
-  have hc_loop : (Cond.eq active one).Holds x := by
-    rw [Cond.holds_eq, hfr.hact, hfr.hb.hone]
+  have hb := hfr.hb
+  obtain ⟨hu_lt, hv_lt, hoff_succ, hed_lt, hlt_lim, hedge_v, hoff_u1, hmate_v⟩ :=
+    hfr.edge_facts hsplit
   have hvis_v := hfr.hvisM.mem_eq_zero hvv
-  have hmate_v := hfr.hmate v
-  have henc_m : encodeOptFin (vget mate v) = inst.m := by simp [hmv, encodeOptFin]
   have hplen := hfr.hplen
-  have hcov_acc : VisCovers (vset vis v true) ((augPairs ++ path) ++ [(u, v)]) :=
-    hfr.hcovers.snoc u hvv
   have haug_fit : augPairs.length + (k + 1) ≤ inst.r := by
-    have := hcov_acc.length_le
-    simp only [List.length_append, List.length_singleton, hplen] at this
-    omega
-  refine WP.exists_execWithin (WP.loop_iter hc_loop ?_)
-  wram_exec * [dfsStepBody, hfr.hb.hbStackU, hfr.hb.hbOff, hfr.hb.hbStackPos, hfr.hb.hbEdges,
-    hfr.hb.hbVis, hfr.hb.hbColMate, hfr.hb.hbStackV, hfr.hb.hrm, hfr.hb.hone, hfr.hb.hzero,
-    hfr.hrd, hfr.hrk, hfr.hsu, hfr.hsp, hlt_lim, henc_m]
-  refine WP.name fun x_mid hx_mid => ?_
-  have hb_mid : BaseRegs inst bOff x_mid :=
-    hfr.hb.of_eq fun i hi => by subst hx_mid; wram_simp
-  have hrk_mid : x_mid.regs rk = k := by subst hx_mid; wram_simp [hfr.hrk]
-  have hal_mid : x_mid.regs augLen = augPairs.length := by subst hx_mid; wram_simp [hfr.hal]
-  have hact_mid : x_mid.regs active = 1 := by subst hx_mid; wram_simp [hfr.hact]
-  have haug_mid : AugMem inst bOff augPairs x_mid.mem :=
-    hfr.haugM.of_outside (by omega) fun a ha => by subst hx_mid; wram_simp
-  have hstack_mid := stack_snoc (inst := inst) (bOff := bOff) (d := k) (u := u) (v := v)
-    (mem' := x_mid.mem) hplen hfr.hstack hfr.hsu
-    (fun i hi => by subst hx_mid; wram_simp)
-    (fun i hi => by subst hx_mid; wram_simp)
-    (by subst hx_mid; wram_simp)
-  wram_call (exec_copyAugCode augPairs (path ++ [(u, v)]) x_mid hb_mid hrk_mid hal_mid
-    hact_mid (by simp [hplen]) hk_le haug_fit haug_mid hstack_mid hfit)
-    with y_cp ⟨hr_cp, hact_cp, hal_cp, haug_cp, hf_cp⟩
-  have hz_mid : y_cp.regs zero = 0 := (hr_cp zero (by decide)).trans hb_mid.hzero
+    have := (hfr.hcovers.snoc u hvv).length_le
+    simp only [List.length_append, List.length_singleton, hplen] at this; omega
+  refine WP.exists_execWithin (WP.loop_iter (by rw [Cond.holds_eq, hfr.hact, hb.hone]) ?_)
+  wram_exec * [dfsStepBody, hlt_lim,
+    show encodeOptFin (vget mate v) = inst.m by simp [hmv, encodeOptFin]]
+  wram_call (exec_copyAugCode augPairs (path ++ [(u, v)]) _
+    (hb.of_eq fun i hi => by wram_simp) (by wram_simp [hfr.hrk]) (by wram_simp [hfr.hal])
+    (by wram_simp [hfr.hact]) (by simp [hplen]) hk_le haug_fit
+    (hfr.haugM.of_outside (by omega) fun a ha => by wram_simp)
+    (stack_snoc hplen hfr.hstack hfr.hsu (fun _ _ => by wram_simp) (fun _ _ => by wram_simp)
+      (by wram_simp)) hfit) framed with v_cp m_cp ⟨hr_cp, hact_cp, hal_cp, haug_cp, hf_cp⟩
   wram_exec *
-  refine WP.loop_exit (by wram_simp [Cond.holds_eq, (hr_cp one (by decide)).trans hb_mid.hone]) ?_
-  subst hx_mid
-  refine ⟨by omega, fun i hi => ?_, by wram_simp [hal_cp], ?_, haug_cp, fun a ha => ?_⟩
-  · have hrcp := hr_cp i (by omega)
-    wram_simp [hrcp]
-  · refine hfr.hvisM.vset_true v ?_ fun v₀ hne => ?_
-    · rw [Data.set_mem, hf_cp _ (by omega)]
-      wram_simp
-    · have := v₀.isLt
-      have hne_val : v₀.val ≠ v.val := fun h => hne (Fin.ext h)
-      rw [Data.set_mem, hf_cp _ (by omega)]
-      wram_simp
-  · rw [Data.set_mem, hf_cp a (by omega)]
-    wram_simp
+  refine WP.loop_exit (by wram_simp [Cond.holds_eq, hb.hone]) ?_
+  simp only [Data.set_mem, Data.havoc_mem]
+  refine ⟨by omega, fun i hi => by wram_simp [hr_cp i (by omega)],
+    by wram_simp [hal_cp], hfr.hvisM.vset_true v
+      (by rw [hf_cp _ (by omega)]; wram_simp) fun v₀ hne => by
+        have := v₀.isLt
+        have := Fin.val_ne_of_ne hne
+        rw [hf_cp _ (by omega)]; wram_simp,
+    haug_cp, fun a ha => by rw [hf_cp a (by omega)]; wram_simp⟩
 
 theorem exec_dfsStep_push {w bOff k d : ℕ} {inst : SparseInstance}
     {mate : Vector (Option (Fin inst.m)) inst.r} {dist : Vector (Option ℕ) inst.m}
@@ -797,74 +732,30 @@ theorem exec_dfsStep_push {w bOff k d : ℕ} {inst : SparseInstance}
       (∀ a, ¬(bOff + inst.m + 1 + inst.numEdges + inst.r + 3 * inst.m ≤ a ∧
           a < bOff + inst.m + 1 + inst.numEdges + 4 * inst.r + 6 * inst.m + 6) →
         x_push.mem a = x.mem a) := by
-  have hu_lt := u.isLt
-  have hv_lt := v.isLt
+  have hb := hfr.hb
   have hw_lt := w₀.isLt
-  obtain ⟨hoff_succ, hed_lt, hlt_lim, hedge_v, hoff_u1⟩ := hfr.edge_facts hsplit
+  obtain ⟨hu_lt, hv_lt, hoff_succ, hed_lt, hlt_lim, hedge_v, hoff_u1, hmate_v⟩ :=
+    hfr.edge_facts hsplit
   have hvis_v := hfr.hvisM.mem_eq_zero hvv
-  have hmate_v := hfr.hmate v
-  have henc_m : encodeOptFin (vget mate v) = w₀.val := by simp [hmv, encodeOptFin]
-  have hw_ne : w₀.val ≠ inst.m := ne_of_lt hw_lt
   have hdist_w := hfr.hdM w₀
-  have henc_dw : encodeDist (vget dist w₀) = d + 2 := by simp [hdw, encodeDist]
   have hoff_w : x.mem (bOff + w₀.val) = inst.offset w₀.val := hfr.hcsr.hoff (le_of_lt hw_lt)
   have hplen := hfr.hplen
-  have hraw : ∃ x_push, ExecWithin w dfsStepBody x x_push 36 ∧
-      (∀ i : Fin 34, i.val < 25 → x_push.regs i = x.regs i) ∧
-      x_push.regs rd = d + 1 ∧
-      x_push.regs augLen = augPairs.length ∧
-      x_push.regs active = 1 ∧
-      VisMem inst bOff (vset vis v true) x_push.mem ∧
-      (∀ i : ℕ, (hi : i < d + 1) →
-        x_push.mem (bOff + inst.m + 1 + inst.numEdges + 2 * inst.r + 3 * inst.m + i) =
-          ((path ++ [(u, v)])[i]'(by simp [hplen]; omega)).1.val ∧
-        x_push.mem (bOff + inst.m + 1 + inst.numEdges + 2 * inst.r + 4 * inst.m + 2 + i) =
-          ((path ++ [(u, v)])[i]'(by simp [hplen]; omega)).2.val) ∧
-      x_push.mem (bOff + inst.m + 1 + inst.numEdges + 2 * inst.r + 3 * inst.m + (d + 1)) =
-        w₀.val ∧
-      x_push.mem (bOff + inst.m + 1 + inst.numEdges + 2 * inst.r + 5 * inst.m + 4 + d) =
-        inst.offset u.val + (pre ++ [v]).length ∧
-      x_push.mem (bOff + inst.m + 1 + inst.numEdges + 2 * inst.r + 5 * inst.m + 4 + (d + 1)) =
-        inst.offset w₀.val ∧
-      (∀ a, DfsSubtreeOutside inst bOff d a → x_push.mem a = x.mem a) := by
-    wram_exec * [dfsStepBody, hfr.hb.hbStackU, hfr.hb.hbOff, hfr.hb.hbStackPos, hfr.hb.hbEdges,
-      hfr.hb.hbVis, hfr.hb.hbColMate, hfr.hb.hbDist, hfr.hb.hbStackV, hfr.hb.hrm, hfr.hb.hone,
-      hfr.hb.hzero, hfr.hb.htwo, hfr.hrd, hfr.hrk, hd_lt_k, hfr.hsu, hfr.hsp, hlt_lim, henc_m,
-      hw_ne, henc_dw]
-    refine ⟨fun i hi => by wram_simp, by wram_simp, by wram_simp [hfr.hal],
-      by wram_simp [hfr.hact], ?_, ?_, by wram_simp, by wram_simp; simp [Nat.add_assoc],
-      by wram_simp, fun a ha => by simp only [DfsSubtreeOutside] at ha; wram_simp⟩
-    · exact hfr.hvisM.vset_true v (by wram_simp) fun v₀ hne => by
+  wram_exec * [dfsStepBody, hd_lt_k, hlt_lim,
+    show encodeOptFin (vget mate v) = w₀.val by simp [hmv, encodeOptFin], ne_of_lt hw_lt,
+    show encodeDist (vget dist w₀) = d + 2 by simp [hdw, encodeDist]]
+  refine ⟨fun i hi => by wram_simp,
+    hfr.of_step (fun i hi => by wram_simp) (fun a ha => by wram_simp) (by simp [hplen])
+      (by simpa [List.append_assoc] using hfr.hcovers.snoc u hvv)
+      (hfr.hvisM.vset_true v (by wram_simp) fun v₀ hne => by
         have := v₀.isLt
-        have hne_val : v₀.val ≠ v.val := fun h => hne (Fin.ext h)
-        wram_simp
-    · exact stack_snoc (inst := inst) (bOff := bOff) (d := d) (u := u) (v := v)
-        hplen hfr.hstack hfr.hsu
-        (fun i hi => by wram_simp) (fun i hi => by wram_simp) (by wram_simp)
-  obtain ⟨x_push, he_push, hr_p, hrd_p, hal_p, hact_p, hvis_p, hstack_p,
-    hsu1_p, hspd_p, hsp1_p, hf_p⟩ := hraw
-  have haug_le : augPairs.length ≤ inst.r :=
-    (List.sublist_append_left augPairs path).length_le.trans hfr.hcovers.length_le
-  have hout (a : ℕ) (ha : ¬(bOff + inst.m + 1 + inst.numEdges + inst.r + 3 * inst.m ≤ a ∧
-      a < bOff + inst.m + 1 + inst.numEdges + 2 * inst.r + 6 * inst.m + 6)) :
-      x_push.mem a = x.mem a :=
-    hf_p a (by simp only [DfsSubtreeOutside]; omega)
-  refine ⟨x_push, he_push, hr_p,
-    { hplen := by simp [hplen]
-      hcovers := by simpa [List.append_assoc] using hfr.hcovers.snoc u hvv
-      hb := hfr.hb.of_eq fun i hi => hr_p i (by omega)
-      hcsr := hfr.hcsr.of_outside fun a _ => hout a (by omega)
-      hmate := hfr.hmate.of_outside fun a _ => hout a (by omega)
-      hdM := hfr.hdM.of_outside fun a _ => hout a (by omega)
-      hvisM := hvis_p
-      haugM := hfr.haugM.of_outside haug_le fun a _ => hout a (by omega)
-      hstack := hstack_p
-      hsu := hsu1_p
-      hsp := by simpa using hsp1_p
-      hrk := (hr_p rk (by decide)).trans hfr.hrk
-      hrd := hrd_p
-      hal := hal_p
-      hact := hact_p },
-    hspd_p, hf_p, fun a _ => hout a (by omega)⟩
+        have := Fin.val_ne_of_ne hne
+        wram_simp)
+      (stack_snoc hplen hfr.hstack hfr.hsu (fun _ _ => by wram_simp) (fun _ _ => by wram_simp)
+        (by wram_simp))
+      (by wram_simp) (by wram_simp [List.length_nil]) (by wram_simp) (by wram_simp [hfr.hal])
+      (by wram_simp [hfr.hact]),
+    by wram_simp; simp [Nat.add_assoc],
+    fun a ha => by simp only [DfsSubtreeOutside] at ha; wram_simp,
+    fun a ha => by wram_simp⟩
 
 end Cslib.Algorithms.WordRAM.HopcroftKarp.Internal

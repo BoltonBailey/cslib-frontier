@@ -15,14 +15,10 @@ public import CslibFrontier.Foundations.Combinatorics.WeightedCut.MinCutBetween
 import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Spec
 import CslibFrontier.Computability.WordRAM.Realization.ArrayFill
 import CslibFrontier.Computability.WordRAM.Realization.ArrayScan
-import CslibFrontier.Computability.WordRAM.Realization.ForRangeFold
+import CslibFrontier.Computability.WordRAM.Realization.ForRange
+import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Computability.WordRAM.Realization.Program.Standard
 import CslibFrontier.Foundations.Data.List.RowMajor
-import CslibFrontier.Tactic.Realize
-import CslibFrontier.Tactic.UpdateSimp
-import CslibFrontier.Tactic.ValidProg
-import CslibFrontier.Tactic.WramOmega
-import Mathlib.Tactic.Linarith
 
 /-!
 # Gomory–Hu trees on the Word-RAM
@@ -89,10 +85,9 @@ public section
 
 namespace Cslib.Algorithms.WordRAM.GomoryHu
 
-open Cslib.Algorithms.Lean.GomoryHu Cslib.WeightedCut SimpleGraph
+open Cslib.Algorithms.Lean.GomoryHu Cslib.Algorithms.Lean.MaxFlow Cslib.WeightedCut SimpleGraph
 open Cslib.Algorithms.WordRAM.EdmondsKarp Cslib.Algorithms.WordRAM.Karger
 open Cslib.DataStructure Cslib.WordRAM Cslib.WordRAM.Realization
-open StateTransitionSpec (clientResult_bind clientResult_pure)
 
 /-! ### Input encoding and layout -/
 
@@ -126,11 +121,11 @@ attribute [local wram_arith] ghWorkspace parBase wtBase scrBase distBase ghScrat
 
 /-! ### Programs -/
 
-/-- One step of the re-hanging scan (`d = ((((n, s), t), z), ())`): re-hang `z` below `s` when
+/-- One step of the re-hanging scan (`d = (((n, s), t), z)`): re-hang `z` below `s` when
 `z ∉ {s, t}`, the parent of `z` is `t`, and `z` was reached by the final search of the
 Edmonds–Karp run, that is, lies on the `s`-side of the computed cut. -/
-private def rehangStep (d : (((ℕ × ℕ) × ℕ) × ℕ) × Unit) : Memory.Prog Unit := do
-  let ((((n, s), t), z), _) := d
+private def rehangStep (d : ((ℕ × ℕ) × ℕ) × ℕ) : Memory.Prog Unit := do
+  let (((n, s), t), z) := d
   let pz ← Memory.read (parBase n + z)
   let dz ← Memory.read (distBase n + z)
   if z ≠ s ∧ z ≠ t ∧ pz = t ∧ dz < n then
@@ -138,19 +133,19 @@ private def rehangStep (d : (((ℕ × ℕ) × ℕ) × ℕ) × Unit) : Memory.Pro
   else
     pure ()
 
-/-- One step of Gusfield's algorithm (`d = (((n, r, B), s), ())`), skipping the root `r`: with
+/-- One step of Gusfield's algorithm (`d = ((n, r, B), s)`), skipping the root `r`: with
 `t = p s`, compute a minimum `s`–`t` cut `X` with Edmonds–Karp, re-hang the vertices on the
 `s`-side with parent `t` below `s`, and if `p t ∈ X`, swap `s` and `t`. The writes at `t` precede
 those at `s`, matching `gusfieldStep` and `gusfieldStepWeight`, which give `s` priority. -/
-private def ghStep (d : ((ℕ × ℕ × ℕ) × ℕ) × Unit) : Memory.Prog Unit := do
-  let (((n, r, B), s), _) := d
+private def ghStep (d : (ℕ × ℕ × ℕ) × ℕ) : Memory.Prog Unit := do
+  let ((n, r, B), s) := d
   let _ ← Memory.read 0
   if s = r then pure ()
   else
     let t ← Memory.read (parBase n + s)
     if t < n then
       let v ← ekProg (ghCtx n B, (s, t))
-      forRangeFoldProg rehangStep ((n, s), t) n ()
+      forRangeProg rehangStep ((n, s), t) n
       let pt ← Memory.read (parBase n + t)
       if pt < n then
         let dpt ← Memory.read (distBase n + pt)
@@ -169,13 +164,12 @@ private def ghStep (d : ((ℕ × ℕ × ℕ) × ℕ) × Unit) : Memory.Prog Unit
 scan the matrix for its maximum entry, start from the star centred at `r` with zero weights, and
 process `s = 0, …, n - 1`. -/
 private def ghMain (d : ℕ × ℕ) : Memory.Prog ℕ := do
-  let n := d.1
-  let r := d.2
+  let (n, r) := d
   let _ ← Memory.alloc (ghScratch n)
   let m ← arrayMaxProg 3 (n * n)
   fillConstProg (parBase n) r n
   fillConstProg (wtBase n) 0 n
-  forRangeFoldProg ghStep (n, r, m) n ()
+  forRangeProg ghStep (n, r, m) n
   pure 0
 
 /-- Gusfield's algorithm on the Word-RAM input `n :: r :: W`. -/
@@ -187,33 +181,27 @@ private def ghProg (_ : Unit) : Memory.Prog ℕ := do
 /-! ### Realization -/
 
 private theorem rehangStep_realizes :
-    Realizes .exact rehangStep (WordEncoding.encode (α := (((ℕ × ℕ) × ℕ) × ℕ) × Unit))
+    Realizes .exact rehangStep (WordEncoding.encode (α := ((ℕ × ℕ) × ℕ) × ℕ))
       (WordEncoding.encode (α := Unit))
-      (fun w ((((n, s), _), z), _) _ => Fits w (ghWorkspace n) ∧ s < n ∧ z < n)
+      (fun w (((n, s), _), z) _ => Fits w (ghWorkspace n) ∧ s < n ∧ z < n)
       (fun _ _ => 0) := by
   unfold rehangStep
-  realize
-  all_goals
-    obtain ⟨hw, hs, hz⟩ := h
-    wram_omega
+  realize <;> (obtain ⟨hw, hs, hz⟩ := h; wram_omega)
 
 private theorem ghStep_realizes :
-    Realizes .exact ghStep (WordEncoding.encode (α := ((ℕ × ℕ × ℕ) × ℕ) × Unit))
+    Realizes .exact ghStep (WordEncoding.encode (α := (ℕ × ℕ × ℕ) × ℕ))
       (WordEncoding.encode (α := Unit))
-      (fun w (((n, _, B), s), _) _ => Fits w (ghWorkspace n) ∧ Fits w (ekBound n B) ∧ s < n)
+      (fun w ((n, _, B), s) _ => Fits w (ghWorkspace n) ∧ Fits w (ekBound n B) ∧ s < n)
       (fun _ _ => 0) := by
-  have hRehang := realizes_forRangeFoldProg rehangStep_realizes fun _ _ => by
-    unfold rehangStep
-    rw [memoryCost_bind', memoryCost_read]
-    exact Nat.le_add_right 1 _
+  have hRehang := realizes_forRangeProg_stateless
+    (pre := fun w (((n, s), _), cnt) _ => cnt = n ∧ Fits w (ghWorkspace n) ∧ s < n)
+    rehangStep_realizes
+    (fun _ _ => by rw [rehangStep, memoryCost_bind', memoryCost_read]; exact Nat.le_add_right 1 _)
+    fun _ ⟨⟨_, _⟩, _⟩ _ _ _ ⟨hcnt, hw, hs⟩ _ hz _ => ⟨hw, hs, hcnt ▸ hz⟩
   unfold ghStep
-  realize [ekProg_realizes, hRehang]
-  all_goals
+  realize [ekProg_realizes, hRehang] <;> (
     obtain ⟨hw, hB, hs⟩ := h
-    try (first | omega | wram_omega)
-  · exact ⟨by wram_omega, by wram_omega, hB⟩
-  · exact forRangeFoldSafe_of_inv (fun _ _ _ => True) trivial
-      fun _ hz _ _ _ => ⟨⟨hw, hs, hz⟩, trivial⟩
+    first | omega | wram_omega | exact ⟨by wram_omega, by wram_omega, hB⟩)
 
 private theorem ghMain_realizes :
     Realizes .exact ghMain (WordEncoding.encode (α := ℕ × ℕ))
@@ -221,23 +209,20 @@ private theorem ghMain_realizes :
       (fun w d s => s.frontier = 3 + d.1 * d.1 ∧ Fits w (ghWorkspace d.1) ∧
         ∃ B, (∀ i < d.1 * d.1, s.mem (3 + i) ≤ B) ∧ Fits w (ekBound d.1 B))
       (fun _ _ => 0) := by
-  have hGh := realizes_forRangeFoldProg ghStep_realizes fun _ _ => by
-    unfold ghStep
-    rw [memoryCost_bind', memoryCost_read]
-    exact Nat.le_add_right 1 _
+  have hGh := realizes_forRangeProg_stateless
+    (pre := fun w ((n, _, B), cnt) _ => cnt = n ∧ Fits w (ghWorkspace n) ∧ Fits w (ekBound n B))
+    ghStep_realizes
+    (fun _ _ => by rw [ghStep, memoryCost_bind', memoryCost_read]; exact Nat.le_add_right 1 _)
+    fun _ ⟨_, _, _⟩ _ _ _ ⟨hcnt, hw, hB⟩ _ hk _ => ⟨hw, hB, hcnt ▸ hk⟩
   unfold ghMain
-  realize [realizes_arrayMaxProg, realizes_fillConstProg_of_fits, hGh]
-  all_goals
-    obtain ⟨hfr, hw, B, hB, hwB⟩ := h
-    try wram_omega
-  · have hclr : ∀ i < d.1 * d.1,
-        clear s.mem s.frontier (ghScratch d.1) (3 + i) ≤ B := fun i hi => by
-      rw [clear_of_not_owns fun h => absurd h.1 (by change ¬s.frontier ≤ 3 + i; omega)]
-      exact hB i hi
-    have hM := (arrayMaxProg_spec (s := ⟨clear s.mem s.frontier (ghScratch d.1),
-      s.frontier + ghScratch d.1⟩) hclr).1
-    exact forRangeFoldSafe_of_inv (fun _ _ _ => True) trivial
-      fun _ hz _ _ _ => ⟨⟨hw, hwB.of_le (by unfold ekBound; gcongr), hz⟩, trivial⟩
+  realize [realizes_arrayMaxProg, realizes_fillConstProg_of_fits, hGh] <;>
+    (obtain ⟨hfr, hw, B, hB, hwB⟩ := h; try wram_omega)
+  have hclr : ∀ i < d.1 * d.1, clear s.mem s.frontier (ghScratch d.1) (3 + i) ≤ B := fun i hi => by
+    rw [clear_of_not_owns fun h => absurd h.1 (by dsimp only; omega)]
+    exact hB i hi
+  have hM := (arrayMaxProg_spec (s := ⟨clear s.mem s.frontier (ghScratch d.1),
+    s.frontier + ghScratch d.1⟩) hclr).1
+  exact hwB.of_le (by unfold ekBound; gcongr)
 
 private theorem ghProg_realizes :
     Realizes .exact ghProg (WordEncoding.encode (α := Unit))
@@ -246,132 +231,12 @@ private theorem ghProg_realizes :
         ∃ B, (∀ i < s.mem 1 * s.mem 1, s.mem (3 + i) ≤ B) ∧ Fits w (ekBound (s.mem 1) B))
       (fun _ _ => 0) := by
   unfold ghProg
-  realize [ghMain_realizes]
-  all_goals
+  realize [ghMain_realizes] <;> (
     obtain ⟨hfr, hw, B, hB, hwB⟩ := h
-    first | exact hfr | exact hw | exact ⟨B, hB, hwB⟩ | wram_omega
-
-/-! ### State-level effect of the loop steps -/
-
-/-- The re-hanging scan re-hangs below `s` exactly the vertices `z ∉ {s, t}` with parent `t` whose
-distance word is below `n`, and changes no word outside the parent array. -/
-private theorem rehang_spec (n s t : ℕ) (st : Memory.State) :
-    let st' := (Memory.spec 0).clientState st (forRangeFoldProg rehangStep ((n, s), t) n ())
-    (∀ a, (a < parBase n ∨ parBase n + n ≤ a) → st'.mem a = st.mem a) ∧
-    ∀ z < n, st'.mem (parBase n + z) =
-      if z ≠ s ∧ z ≠ t ∧ st.mem (parBase n + z) = t ∧ st.mem (distBase n + z) < n then s
-      else st.mem (parBase n + z) := by
-  intro st'
-  obtain ⟨hfr, hpar⟩ := forRangeFoldProg_inv (body := rehangStep) (env := ((n, s), t)) (n := n)
-    (init := ()) (s := st)
-    (fun z _ u =>
-      (∀ a, (a < parBase n ∨ parBase n + n ≤ a) → u.mem a = st.mem a) ∧
-      ∀ y < n, u.mem (parBase n + y) =
-        if y < z ∧ (y ≠ s ∧ y ≠ t ∧ st.mem (parBase n + y) = t ∧ st.mem (distBase n + y) < n)
-        then s else st.mem (parBase n + y))
-    ⟨fun _ _ => rfl, fun y _ =>
-      (ite_eq_right (fun h => absurd h.1 (Nat.not_lt_zero y))).symm⟩
-    (fun z hz _ u ⟨hfr, hpar⟩ => by
-      have hpz : u.mem (parBase n + z) = st.mem (parBase n + z) :=
-        (hpar z hz).trans (ite_eq_right fun h => absurd h.1 (lt_irrefl z))
-      have hdz : u.mem (distBase n + z) = st.mem (distBase n + z) :=
-        hfr _ (Or.inr (by wram_omega))
-      unfold rehangStep
-      dsimp only
-      rw [clientState_bind_read, clientState_bind_read, hpz, hdz]
-      by_cases hc : z ≠ s ∧ z ≠ t ∧ st.mem (parBase n + z) = t ∧ st.mem (distBase n + z) < n
-      · rw [ite_eq_left hc]
-        refine ⟨fun a ha => ?_, fun y hy => ?_⟩
-        · change Function.update u.mem (parBase n + z) s a = st.mem a
-          rw [Function.update_of_ne (by omega)]; exact hfr a ha
-        · change Function.update u.mem (parBase n + z) s (parBase n + y) = _
-          obtain rfl | hyz := eq_or_ne y z
-          · rw [Function.update_self, ite_eq_left ⟨Nat.lt_succ_self _, hc⟩]
-          · rw [Function.update_of_ne (by omega), hpar y hy]
-            split_ifs <;> omega
-      · rw [ite_eq_right hc, StateTransitionSpec.clientState_pure]
-        refine ⟨hfr, fun y hy => ?_⟩
-        rw [hpar y hy]
-        obtain rfl | hyz := eq_or_ne y z
-        · rw [ite_eq_right (fun h => absurd h.1 (lt_irrefl _)), ite_eq_right (fun h => hc h.2)]
-        · split_ifs <;> omega)
-  refine ⟨hfr, fun z hz => ?_⟩
-  rw [hpar z hz, ite_and, ite_eq_left hz]
-
-/-- State-level effect of one step of Gusfield's algorithm on a non-root vertex `k` with parent
-`t`, in terms of the state `st1` and value `v` left by the Edmonds–Karp run. -/
-private theorem ghStep_spec {n r B k t : ℕ} {st : Memory.State} (hk : k < n) (hkr : k ≠ r)
-    (hpar : ∀ z < n, st.mem (parBase n + z) < n) (htdef : st.mem (parBase n + k) = t) :
-    let st1 := (Memory.spec 0).clientState st (ekProg (ghCtx n B, (k, t)))
-    let v := (Memory.spec 0).clientResult st (ekProg (ghCtx n B, (k, t)))
-    let st' := (Memory.spec 0).clientState st (ghStep (((n, r, B), k), ()))
-    (∀ a < parBase n, st'.mem a = st.mem a) ∧
-    (∀ z < n, st'.mem (parBase n + z) =
-      if z = k then
-        (if st1.mem (distBase n + st.mem (parBase n + t)) < n then st.mem (parBase n + t) else t)
-      else if z = t then
-        (if st1.mem (distBase n + st.mem (parBase n + t)) < n then k else st.mem (parBase n + t))
-      else if st.mem (parBase n + z) = t ∧ st1.mem (distBase n + z) < n then k
-      else st.mem (parBase n + z)) ∧
-    (∀ z < n, st'.mem (wtBase n + z) =
-      if st1.mem (distBase n + st.mem (parBase n + t)) < n then
-        (if z = k then st.mem (wtBase n + t) else if z = t then v else st.mem (wtBase n + z))
-      else if z = k then v else st.mem (wtBase n + z)) := by
-  intro st1 v st'
-  have ht : t < n := htdef ▸ hpar k hk
-  have hpt : st.mem (parBase n + t) < n := hpar t ht
-  have h1 : ∀ a < scrBase n, st1.mem a = st.mem a := fun a ha =>
-    preservesAt_ekProg (c := ghCtx n B) (src := k) (snk := t) hk (Or.inl ha) st
-  obtain ⟨h2fr, h2par⟩ := rehang_spec n k t st1
-  have e1 : (Memory.spec 0).clientState st (ekProg (ghCtx n B, (k, t))) = st1 := rfl
-  have e2 : (Memory.spec 0).clientResult st (ekProg (ghCtx n B, (k, t))) = v := rfl
-  generalize hst2 :
-    (Memory.spec 0).clientState st1 (forRangeFoldProg rehangStep ((n, k), t) n ()) = st2
-    at h2fr h2par
-  have hP2 : ∀ y < n, st2.mem (parBase n + y) =
-      if y ≠ k ∧ y ≠ t ∧ st.mem (parBase n + y) = t ∧ st1.mem (distBase n + y) < n then k
-      else st.mem (parBase n + y) := fun y hy => by
-    rw [h2par y hy, h1 _ (by wram_omega)]
-  have hPt2 : st2.mem (parBase n + t) = st.mem (parBase n + t) := by
-    rw [hP2 t ht, ite_eq_right (fun h => h.2.1 rfl)]
-  have hD2 : ∀ y, st2.mem (distBase n + y) = st1.mem (distBase n + y) := fun y =>
-    h2fr _ (Or.inr (by wram_omega))
-  have hW2 : ∀ y < n, st2.mem (wtBase n + y) = st.mem (wtBase n + y) := fun y hy => by
-    rw [h2fr _ (Or.inr (by wram_omega)), h1 _ (by wram_omega)]
-  have hlow2 : ∀ a < parBase n, st2.mem a = st.mem a := fun a ha => by
-    rw [h2fr _ (Or.inl ha), h1 _ (by wram_omega)]
-  have key : st' = if st1.mem (distBase n + st.mem (parBase n + t)) < n then
-      ⟨Function.update (Function.update (Function.update (Function.update st2.mem
-        (parBase n + t) k) (parBase n + k) (st.mem (parBase n + t))) (wtBase n + t) v)
-        (wtBase n + k) (st.mem (wtBase n + t)), st2.frontier⟩
-    else ⟨Function.update st2.mem (wtBase n + k) v, st2.frontier⟩ := by
-    change (Memory.spec 0).clientState st (ghStep (((n, r, B), k), ())) = _
-    unfold ghStep
-    rw [clientState_bind_read, ite_eq_right hkr, clientState_bind_read, htdef, ite_eq_left ht,
-      StateTransitionSpec.clientState_bind, e1, e2, StateTransitionSpec.clientState_bind, hst2,
-      clientState_bind_read, hPt2, ite_eq_left hpt, clientState_bind_read, hD2]
-    by_cases hX : st1.mem (distBase n + st.mem (parBase n + t)) < n
-    · rw [ite_eq_left hX, ite_eq_left hX, clientState_bind_read, hW2 t ht, clientState_bind_write,
-        clientState_bind_write, clientState_bind_write]
-      rfl
-    · rw [ite_eq_right hX, ite_eq_right hX]
-      rfl
-  clear h2par h2fr
-  refine ⟨fun a ha => ?_, fun z hz => ?_, fun z hz => ?_⟩
-  · update_simp [key]
-    exact hlow2 a ha
-  · have := hP2 z hz
-    by_cases hX : st1.mem (distBase n + st.mem (parBase n + t)) < n <;>
-      rcases eq_or_ne z k with rfl | hzk <;> rcases eq_or_ne z t with rfl | hzt <;>
-        update_simp [key, hX] <;> simp [*]
-  · have := hW2 z hz
-    by_cases hX : st1.mem (distBase n + st.mem (parBase n + t)) < n <;>
-      rcases eq_or_ne z k with rfl | hzk <;> rcases eq_or_ne z t with rfl | hzt <;>
-        update_simp [key, hX] <;> simp [*]
+    first | exact hfr | exact hw | exact ⟨B, hB, hwB⟩ | wram_omega)
 
 /-! ### Gusfield's algorithm on prefixes of the vertex order -/
 
-/-- Processing one more vertex `s` after the list `l`. -/
 private theorem gusfieldWeightLoop_append {V β : Type*} [DecidableEq V] (C : V → V → Finset V)
     (val : V → V → β) (r : V) (l : List V) (s : V) (p : V → V) (w : V → β) :
     gusfieldWeightLoop C val r (l ++ [s]) p w =
@@ -388,7 +253,6 @@ private theorem gusfieldWeightLoop_append {V β : Type*} [DecidableEq V] (C : V 
   | cons x l ih =>
     by_cases hx : x = r <;> simp only [List.cons_append, gusfieldWeightLoop, hx, ↓reduceIte, ih]
 
-/-- The loop only queries the oracles at the vertices of the list. -/
 private theorem gusfieldWeightLoop_congr {V β : Type*} [DecidableEq V] {C C' : V → V → Finset V}
     {val val' : V → V → β} (r : V) :
     ∀ {l : List V}, (∀ a ∈ l, C a = C' a ∧ val a = val' a) → ∀ p w,
@@ -399,161 +263,125 @@ private theorem gusfieldWeightLoop_congr {V β : Type*} [DecidableEq V] {C C' : 
     have ih := gusfieldWeightLoop_congr r (l := l) fun a ha => h a (List.mem_cons_of_mem x ha)
     by_cases hx : x = r <;> simp only [gusfieldWeightLoop, hx, ↓reduceIte, hC, hv, ih]
 
-/-- `gusfieldStep` in terms of word-level data: `P` reads the parent of a vertex, `D` decides
-membership in `X`, and `t` is the parent of `s`. -/
-private theorem val_gusfieldStep {n : ℕ} (p : Fin n → Fin n) (s : Fin n) (X : Finset (Fin n))
-    (P : ℕ → ℕ) (D : ℕ → Prop) [DecidablePred D] (t : ℕ) (hP : ∀ y : Fin n, P y.val = (p y).val)
-    (hD : ∀ y : Fin n, y ∈ X ↔ D y.val) (ht : t = (p s).val) (z : Fin n) :
-    (gusfieldStep p s X z).val =
-      if z.val = s.val then (if D (P t) then P t else t)
-      else if z.val = t then (if D (P t) then s.val else P t)
-      else if P z.val = t ∧ D z.val then s.val else P z.val := by
-  subst ht
-  rw [hP (p s), hP z]
-  simp only [← hD, Fin.val_inj]
-  unfold gusfieldStep
-  split_ifs <;> rfl
-
-/-- `gusfieldStepWeight` in terms of word-level data, as in `val_gusfieldStep`; `Wt` reads the
-weight of a vertex. -/
-private theorem gusfieldStepWeight_eq {n : ℕ} (p : Fin n → Fin n) (w : Fin n → ℕ) (s : Fin n)
-    (X : Finset (Fin n)) (v : ℕ) (P Wt : ℕ → ℕ) (D : ℕ → Prop) [DecidablePred D] (t : ℕ)
-    (hP : ∀ y : Fin n, P y.val = (p y).val) (hW : ∀ y : Fin n, Wt y.val = w y)
-    (hD : ∀ y : Fin n, y ∈ X ↔ D y.val) (ht : t = (p s).val) (z : Fin n) :
-    gusfieldStepWeight p w s X v z =
-      if D (P t) then (if z.val = s.val then Wt t else if z.val = t then v else Wt z.val)
-      else if z.val = s.val then v else Wt z.val := by
-  subst ht
-  rw [hP (p s), hW (p s), hW z]
-  simp only [← hD, Fin.val_inj]
-  unfold gusfieldStepWeight
-  split_ifs <;> rfl
-
 /-- The matrix `W` is stored row-major from address `3`. -/
 private def MatrixLoaded {n : ℕ} (W : Fin n → Fin n → ℕ) (s : Memory.State) : Prop :=
   ∀ u v : Fin n, s.mem (3 + u.val * n + v.val) = W u v
 
 /-- After processing the first `k` vertices, the parent and weight arrays hold the result of
-Gusfield's algorithm on them for some valid cut and value oracles. -/
+Gusfield's algorithm on them for some valid cut and value oracles, and every parent lies in the
+processed prefix or equals `r`. -/
 private def GusfieldAt {n : ℕ} (W : Fin n → Fin n → ℕ) (r : Fin n) (k : ℕ) (s : Memory.State) :
     Prop :=
   ∃ (C : Fin n → Fin n → Finset (Fin n)) (val : Fin n → Fin n → ℕ),
     (∀ a b, a ≠ b → IsMinCutBetween (cutWeight W) a b (C a b)) ∧
     (∀ a b, a ≠ b → val a b = cutWeight W (C a b)) ∧
-    ∀ z : Fin n,
-      s.mem (parBase n + z.val) =
-          ((gusfieldWeightLoop C val r ((List.finRange n).take k) (fun _ => r)
-            (fun _ => 0)).1 z).val ∧
-        s.mem (wtBase n + z.val) =
-          (gusfieldWeightLoop C val r ((List.finRange n).take k) (fun _ => r) (fun _ => 0)).2 z
+    let res := gusfieldWeightLoop C val r ((List.finRange n).take k) (fun _ => r) (fun _ => 0)
+    (∀ z : Fin n, (res.1 z).val < k ∨ res.1 z = r) ∧
+    ∀ z : Fin n, s.mem (parBase n + z.val) = (res.1 z).val ∧ s.mem (wtBase n + z.val) = res.2 z
 
-private theorem lt_of_mem_take_finRange {n k : ℕ} {x : Fin n}
-    (hx : x ∈ (List.finRange n).take k) : x.val < k := by
-  obtain ⟨j, hj, rfl⟩ := List.mem_take_iff_getElem.mp hx
-  rw [List.getElem_finRange, Fin.val_cast]
-  exact lt_of_lt_of_le hj (min_le_left _ _)
+/-! ### Framed triples for the re-hanging scan, Gusfield step, and main program -/
 
-/-- One step of the program advances the invariant: the machine's Edmonds–Karp cut replaces the
-oracle at the queried pair, which the earlier steps never query. -/
-private theorem gusfieldAt_ghStep {n : ℕ} {W : Fin n → Fin n → ℕ} {r : Fin n} {M k : ℕ}
-    (hk : k < n) (hWM : ∀ u v, W u v ≤ M) {st : Memory.State} (hW : MatrixLoaded W st)
-    (hG : GusfieldAt W r k st) :
-    MatrixLoaded W ((Memory.spec 0).clientState st (ghStep (((n, r.val, M), k), ()))) ∧
-      GusfieldAt W r (k + 1)
-        ((Memory.spec 0).clientState st (ghStep (((n, r.val, M), k), ()))) := by
-  obtain ⟨C, val, hC, hval, hmem⟩ := hG
+private theorem rehang_framed {w n s t : ℕ} {st : Memory.State}
+    (hfr : ghWorkspace n ≤ st.frontier) (hw : Fits w (ghWorkspace n)) (hs : s < n) :
+    Memory.FramedTriple w st (forRangeProg rehangStep ((n, s), t) n) (3 * n)
+      (Set.Ico (parBase n) (wtBase n))
+      fun () st' => st'.frontier = st.frontier ∧
+        ∀ z < n, st'.mem (parBase n + z) =
+          if z ≠ s ∧ z ≠ t ∧ st.mem (parBase n + z) = t ∧ st.mem (distBase n + z) < n then s
+          else st.mem (parBase n + z) :=
+  forRangeProg_framed_triple
+    (fun k u => u.frontier = st.frontier ∧ ∀ y < n, u.mem (parBase n + y) =
+      if y < k ∧ y ≠ s ∧ y ≠ t ∧ st.mem (parBase n + y) = t ∧ st.mem (distBase n + y) < n
+      then s else st.mem (parBase n + y))
+    ⟨rfl, fun _ _ => by simp⟩
+    (fun k hk u ⟨huf, hup⟩ hmod => by
+      have hpk : u.mem (parBase n + k) = st.mem (parBase n + k) := by simpa using hup k hk
+      have hdk : u.mem (distBase n + k) = st.mem (distBase n + k) :=
+        hmod.2 _ (by wram_omega) (by region_omega)
+      rw [rehangStep]
+      framed_triple [hpk, hdk]
+      all_goals exact ⟨huf, fun y hy => by grind [Function.update_apply]⟩)
+    fun _ ⟨huf, hup⟩ _ => ⟨huf, fun z hz => by simpa [hz] using hup z hz⟩
+
+private theorem gusfieldAt_ghStep {w n M k : ℕ} {W : Fin n → Fin n → ℕ} {r : Fin n}
+    {st : Memory.State} (hk : k < n) (hWM : ∀ u v, W u v ≤ M) (hwf : Memory.WellFormed w st)
+    (hfr : ghWorkspace n ≤ st.frontier) (hw : Fits w (ghWorkspace n)) (hB : Fits w (ekBound n M))
+    (hW : MatrixLoaded W st) (hG : GusfieldAt W r k st) :
+    Memory.FramedTriple w st (ghStep ((n, r.val, M), k)) (ekCost n + 3 * n + 9)
+      (Set.Ico (parBase n) (ghWorkspace n))
+      fun () st' => GusfieldAt W r (k + 1) st' := by
+  obtain ⟨C, val, hC, hval, hbound, hmem⟩ := hG
   generalize hres : gusfieldWeightLoop C val r ((List.finRange n).take k) (fun _ => r)
-    (fun _ => 0) = res at hmem
+    (fun _ => 0) = res at hbound hmem
+  let s : Fin n := ⟨k, hk⟩
   by_cases hkr : k = r.val
-  · have hst : (Memory.spec 0).clientState st (ghStep (((n, r.val, M), k), ())) = st := by
-      unfold ghStep
-      rw [clientState_bind_read, ite_eq_left hkr]
-      rfl
-    rw [hst]
-    refine ⟨hW, C, val, hC, hval, fun z => ?_⟩
-    rw [List.take_succ_finRange hk, gusfieldWeightLoop_append, hres,
-      ite_eq_left (Fin.ext hkr : (⟨k, hk⟩ : Fin n) = r)]
-    exact hmem z
-  have hP : ∀ y : Fin n, st.mem (parBase n + y.val) = (res.1 y).val := fun y => (hmem y).1
-  have hWt : ∀ y : Fin n, st.mem (wtBase n + y.val) = res.2 y := fun y => (hmem y).2
-  have hpar : ∀ z < n, st.mem (parBase n + z) < n := fun z hz => (hP ⟨z, hz⟩) ▸ (res.1 _).isLt
-  have hsr : (⟨k, hk⟩ : Fin n) ≠ r := fun h => hkr (congrArg Fin.val h)
-  obtain ⟨hlow, hpar', hwt'⟩ := ghStep_spec (r := r.val) (B := M) hk hkr hpar (hP ⟨k, hk⟩)
-  set X : Finset (Fin n) := Finset.univ.filter fun x =>
-    ((Memory.spec 0).clientState st (ekProg (ghCtx n M, (k, (res.1 ⟨k, hk⟩).val)))).mem
-      (distBase n + x.val) < n
-  have hmemX : ∀ x : Fin n, x ∈ X ↔
-      ((Memory.spec 0).clientState st (ekProg (ghCtx n M, (k, (res.1 ⟨k, hk⟩).val)))).mem
-        (distBase n + x.val) < n := fun x => Finset.mem_filter_univ x
-  have hspec : (⟨k, hk⟩ : Fin n) ≠ res.1 ⟨k, hk⟩ →
-      IsMinCutBetween (cutWeight W) ⟨k, hk⟩ (res.1 ⟨k, hk⟩) X ∧
-        (Memory.spec 0).clientResult st (ekProg (ghCtx n M, (k, (res.1 ⟨k, hk⟩).val))) =
-          cutWeight W X := fun hne =>
-    let h := ekProg_spec (mb := 3) (sb := scrBase n) hne hWM (by wram_omega) hW
-    ⟨h.2.1, h.2.2⟩
-  let C' : Fin n → Fin n → Finset (Fin n) := fun a b =>
-    if a = ⟨k, hk⟩ ∧ b = res.1 ⟨k, hk⟩ then X else C a b
-  let val' : Fin n → Fin n → ℕ := fun a b =>
-    if a = ⟨k, hk⟩ ∧ b = res.1 ⟨k, hk⟩ then
-      (Memory.spec 0).clientResult st (ekProg (ghCtx n M, (k, (res.1 ⟨k, hk⟩).val)))
-    else val a b
-  have hC' : ∀ a b, a ≠ b → IsMinCutBetween (cutWeight W) a b (C' a b) := fun a b hab => by
-    dsimp only [C']; split_ifs with h
-    · obtain ⟨rfl, rfl⟩ := h; exact (hspec hab).1
-    · exact hC a b hab
-  have hval' : ∀ a b, a ≠ b → val' a b = cutWeight W (C' a b) := fun a b hab => by
-    dsimp only [val', C']; split_ifs with h
-    · obtain ⟨rfl, rfl⟩ := h; exact (hspec hab).2
-    · exact hval a b hab
-  have hpre : gusfieldWeightLoop C' val' r ((List.finRange n).take k) (fun _ => r)
-      (fun _ => 0) = res := by
-    rw [← hres]
-    refine (gusfieldWeightLoop_congr r (fun a ha => ⟨funext fun b => ?_, funext fun b => ?_⟩)
-      _ _).symm <;>
-    · have hlt := lt_of_mem_take_finRange ha
-      refine (ite_eq_right fun h => ?_).symm
-      have h1 := congrArg Fin.val h.1
-      dsimp only at h1
-      omega
+  · rw [ghStep]
+    framed_triple [hkr]
+    refine ⟨C, val, hC, hval, ?_⟩
+    rw [List.take_succ_finRange hk, gusfieldWeightLoop_append, hres, ite_eq_left (Fin.ext hkr)]
+    exact ⟨fun z => (hbound z).imp (by omega) id, hmem⟩
+  have hsr : s ≠ r := fun h => hkr (congrArg Fin.val h)
+  let t : Fin n := res.1 s
+  let pt : Fin n := res.1 t
+  have hst : s ≠ t := fun h => (hbound s).elim
+    (fun hlt => absurd (congrArg Fin.val h) (Nat.ne_of_gt hlt)) fun hr => hsr (h.trans hr)
+  obtain ⟨v, st1, hv_def, -, hEk_eq, hmod1, _, _, _, _, hmin, _, _, hv_eq⟩ :=
+    (ekProg_framedTriple (w := w) (mb := 3) (sb := scrBase n) (B := M) (Network.mk W s t)
+      hst hWM ⟨by wram_omega, by wram_omega, hB⟩ hwf (by wram_omega) hW).exists_eq
+  change Memory.FramedTriple w st (ekProg (ghCtx n M, (k, t.val))) _ _ _ at hEk_eq
+  have hfr1 : ghWorkspace n ≤ st1.frontier := hfr.trans hmod1.1
+  have hv_fit : Fits w v := hB.of_le (hv_def ▸ (ekProg_result_le ..).trans (by wram_omega))
+  have hpar1 (z : Fin n) : st1.mem (parBase n + z.val) = (res.1 z).val :=
+    (hmod1.2 _ (by wram_omega [z.isLt]) fun h => by wram_omega [h.1, z.isLt]).trans (hmem z).1
+  obtain ⟨_, st2, -, -, hReh, hmod2, -, hpar2⟩ := (rehang_framed (t := t.val) hfr1 hw hk).exists_eq
+  have hfr2 : ghWorkspace n ≤ st2.frontier := hfr1.trans hmod2.1
+  have hpt2 : st2.mem (parBase n + t.val) = pt.val := by
+    rw [hpar2 t.val t.isLt, ite_eq_right (by simp), hpar1 t]
+  have hwt2 (z : Fin n) : st2.mem (wtBase n + z.val) = res.2 z :=
+    (hmod2.2 _ (by wram_omega [z.isLt]) (by region_omega)).trans
+      ((hmod1.2 _ (by wram_omega [z.isLt]) fun h => by wram_omega [h.1, z.isLt]).trans (hmem z).2)
+  have hwt_fit : Fits w (st2.mem (wtBase n + t.val)) := (hwt2 t).symm ▸ (hmem t).2 ▸ hwf.mem_fits _
+  set X : Finset (Fin n) := Finset.univ.filter fun x => st1.mem (distBase n + x.val) < n
+  let C' a b := if a = s ∧ b = t then X else C a b
+  let val' a b := if a = s ∧ b = t then v else val a b
   have hnew : gusfieldWeightLoop C' val' r ((List.finRange n).take (k + 1)) (fun _ => r)
-      (fun _ => 0) =
-        (gusfieldStep res.1 ⟨k, hk⟩ X, gusfieldStepWeight res.1 res.2 ⟨k, hk⟩ X
-          ((Memory.spec 0).clientResult st (ekProg (ghCtx n M, (k, (res.1 ⟨k, hk⟩).val))))) := by
-    rw [List.take_succ_finRange hk, gusfieldWeightLoop_append, hpre, ite_eq_right hsr]
-    simp only [C', val', and_self, ↓reduceIte]
-  refine ⟨fun u v => ?_, C', val', hC', hval', fun z => ?_⟩
-  · have huv : u.val * n + v.val < n * n := by nlinarith [u.isLt, v.isLt]
-    rw [hlow _ (by wram_omega)]
-    exact hW u v
-  · rw [hnew]
-    refine ⟨(hpar' z.val z.isLt).trans ?_, (hwt' z.val z.isLt).trans ?_⟩
-    · exact (val_gusfieldStep res.1 ⟨k, hk⟩ X (fun y => st.mem (parBase n + y))
-        (fun y => ((Memory.spec 0).clientState st
-          (ekProg (ghCtx n M, (k, (res.1 ⟨k, hk⟩).val)))).mem (distBase n + y) < n)
-        ((res.1 ⟨k, hk⟩).val) hP hmemX rfl z).symm
-    · exact (gusfieldStepWeight_eq res.1 res.2 ⟨k, hk⟩ X _ (fun y => st.mem (parBase n + y))
-        (fun y => st.mem (wtBase n + y))
-        (fun y => ((Memory.spec 0).clientState st
-          (ekProg (ghCtx n M, (k, (res.1 ⟨k, hk⟩).val)))).mem (distBase n + y) < n)
-        ((res.1 ⟨k, hk⟩).val) hP hWt hmemX rfl z).symm
+      (fun _ => 0) = (gusfieldStep res.1 s X, gusfieldStepWeight res.1 res.2 s X v) := by
+    rw [List.take_succ_finRange hk, gusfieldWeightLoop_append, gusfieldWeightLoop_congr r
+      (C' := C) (val' := val) (fun a ha => by
+        obtain ⟨j, hj, rfl⟩ := List.mem_take_iff_getElem.mp ha
+        have hne : (List.finRange n)[j] ≠ s := Fin.ne_of_val_ne (by simp [s]; omega)
+        simp only [C', val', hne, false_and, ↓reduceIte, and_self]), hres, ite_eq_right hsr]
+    simp only [C', val', s, t, and_self, ↓reduceIte]
+  rw [ghStep]
+  framed_triple [hkr, show st.mem (parBase n + k) = t.val from (hmem s).1, ite_eq_left t.isLt, hpt2,
+    ite_eq_left pt.isLt, hmod2.2 (distBase n + pt.val) (by wram_omega [pt.isLt]) (by region_omega)]
+  all_goals
+    refine ⟨C', val',
+      fun a b hab => if h : a = s ∧ b = t then by simp [C', h.1, h.2, hmin.isMinCutBetween]
+        else by simpa [C', h] using hC a b hab,
+      fun a b hab => if h : a = s ∧ b = t then
+          (ite_eq_left h).trans (hv_eq.trans (congrArg (cutWeight W) (ite_eq_left h).symm))
+        else by simpa [val', C', h] using hval a b hab,
+      hnew ▸ fun z => by
+        dsimp only [gusfieldStep]
+        split_ifs <;> first | exact .inl (Nat.lt_succ_self k) | exact (hbound _).imp (by omega) id,
+      hnew ▸ fun z => by
+        have h : _ ∧ _ ∧ _ ∧ _ := ⟨hpar2 z.val z.isLt, hpar1 z, hwt2 z, hwt2 t⟩
+        simp only [gusfieldStep, gusfieldStepWeight, Function.update_apply, t, pt, X,
+          Finset.mem_filter_univ, Fin.ext_iff, parBase, wtBase, s] at h ⊢
+        grind (ematch := 0) [z.isLt, t.isLt, Fin.val_ne_of_ne hst]⟩
 
 /-! ### The input -/
-
-private theorem init_frontier {n : ℕ} (W : Fin n → Fin n → ℕ) (r : Fin n) :
-    (Memory.State.init (encodeInput W r)).frontier = 3 + n * n := by
-  change (encodeInput W r).length + 1 = 3 + n * n
-  simp only [encodeInput, List.length_cons, length_flattenMatrix]
-  omega
 
 private theorem init_mem_matrix {n : ℕ} (W : Fin n → Fin n → ℕ) (r : Fin n) {i : ℕ}
     (hi : i < n * n) :
     (Memory.State.init (encodeInput W r)).mem (3 + i) =
       (flattenMatrix W)[i]'(by rw [length_flattenMatrix]; exact hi) := by
-  change (if 3 + i = 0 then (encodeInput W r).length
-    else (encodeInput W r).getD (3 + i - 1) 0) = _
-  rw [ite_eq_right (by omega), show 3 + i - 1 = i + 2 by omega]
-  change (flattenMatrix W).getD i 0 = _
-  rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem, Option.getD_some]
+  have hget : (encodeInput W r).getD (3 + i - 1) 0 = (flattenMatrix W).getD i 0 :=
+    congrArg ((encodeInput W r).getD · 0) (show 3 + i - 1 = i + 2 by omega)
+  change (if 3 + i = 0 then _ else _) = _
+  rw [ite_eq_right (by omega), hget, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem,
+    Option.getD_some]
 
 private theorem matrixLoaded_init {n : ℕ} (W : Fin n → Fin n → ℕ) (r : Fin n) :
     MatrixLoaded W (Memory.State.init (encodeInput W r)) := fun u v => by
@@ -564,18 +392,13 @@ private theorem init_le {n : ℕ} {W : Fin n → Fin n → ℕ} (r : Fin n) {B :
     (hB : ∀ u v, W u v ≤ B) {i : ℕ} (hi : i < n * n) :
     (Memory.State.init (encodeInput W r)).mem (3 + i) ≤ B := by
   have hn : 0 < n := Nat.pos_of_ne_zero fun h => by simp [h] at hi
-  have hu : i / n < n := Nat.div_lt_of_lt_mul hi
-  have hv : i % n < n := Nat.mod_lt i hn
-  have hidx : 3 + i = 3 + (⟨i / n, hu⟩ : Fin n).val * n + (⟨i % n, hv⟩ : Fin n).val := by
-    dsimp only
-    rw [Nat.add_assoc, Nat.div_add_mod']
-  rw [hidx, matrixLoaded_init W r]
-  exact hB _ _
+  have h := matrixLoaded_init W r ⟨i / n, Nat.div_lt_of_lt_mul hi⟩ ⟨i % n, Nat.mod_lt i hn⟩
+  rw [Nat.add_assoc, Nat.div_add_mod'] at h
+  exact h ▸ hB _ _
 
 private theorem inputFits_encodeInput {n : ℕ} {W : Fin n → Fin n → ℕ} (r : Fin n) {B w : ℕ}
     (hB : ∀ u v, W u v ≤ B) (hw : Fits w (ghWorkspace n)) (hwB : Fits w (ekBound n B)) :
     InputFits w (encodeInput W r) := by
-  have hBw : Fits w B := by wram_omega
   refine ⟨by simp only [encodeInput, List.length_cons, length_flattenMatrix]; wram_omega,
     fun x hx => ?_⟩
   simp only [encodeInput, List.mem_cons] at hx
@@ -584,221 +407,67 @@ private theorem inputFits_encodeInput {n : ℕ} {W : Fin n → Fin n → ℕ} (r
   · wram_omega [r.isLt]
   · obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hx
     rw [length_flattenMatrix] at hi
-    rw [← init_mem_matrix W r hi]
-    exact hBw.of_le (init_le r hB hi)
+    exact (show Fits w B by wram_omega).of_le (init_mem_matrix W r hi ▸ init_le r hB hi)
 
-/-! ### Admissibility -/
-
-private abbrev MemReady (w n : ℕ) (s : Memory.State) : Prop :=
-  Memory.WellFormed w s ∧ ghWorkspace n ≤ s.frontier
-
-private theorem validHistory_rehang {w n s t : ℕ} {st : Memory.State} (hs : MemReady w n st)
-    (hsn : s < n) :
-    (Memory.spec w).ValidHistory st
-      ((Memory.spec w).clientHistory st (forRangeFoldProg rehangStep ((n, s), t) n ())) :=
-  validHistory_forRangeFoldProg (fun _ _ u => MemReady w n u) hs fun z hz _ u hu => by
-    have hfit : Fits w (ghWorkspace n) := hu.1.frontier_fits.of_le hu.2
-    have hvh : (Memory.spec w).ValidHistory u
-        ((Memory.spec w).clientHistory u (rehangStep ((((n, s), t), z), ()))) := by
-      unfold rehangStep
-      valid_prog <;> wram_omega [hu.2]
-    exact ⟨hvh, MonotoneMemInv.pres hu hvh⟩
-
-private theorem ekProg_result_le_ekBound (n B k t : ℕ) (st : Memory.State) :
-    (Memory.spec 0).clientResult st (ekProg (ghCtx n B, (k, t))) ≤ ekBound n B := by
-  have h := ekProg_result_le (ghCtx n B) k t st
-  dsimp only [ghCtx] at h ⊢
-  wram_omega
-
-private theorem validHistory_ghStep {w n r B k : ℕ} {st : Memory.State} (hs : MemReady w n st)
-    (hB : Fits w (ekBound n B)) (hk : k < n) :
-    (Memory.spec w).ValidHistory st
-      ((Memory.spec w).clientHistory st (ghStep (((n, r, B), k), ()))) := by
-  have hfit : Fits w (ghWorkspace n) := hs.1.frontier_fits.of_le hs.2
-  have hfr := hs.2
-  unfold ghStep
-  refine validHistory_read_bind (by wram_omega) ?_
-  refine validHistory_ite (fun _ => validHistory_pure _ _ _) (fun _ => ?_)
-  refine validHistory_read_bind (by wram_omega) ?_
-  refine validHistory_ite (fun ht => ?_) (fun _ => validHistory_pure _ _ _)
-  have hek := validHistory_ekProg (c := ghCtx n B) (src := k) (snk := st.mem (parBase n + k))
-    ⟨by wram_omega, by wram_omega, hB⟩ hk ht hs.1 (by wram_omega)
-  refine validHistory_bind_step hek ?_
-  have hs1 := MonotoneMemInv.pres hs hek
-  have hr := validHistory_rehang (t := st.mem (parBase n + k)) hs1 hk
-  refine validHistory_bind_step hr ?_
-  have hs2 := MonotoneMemInv.pres hs1 hr
-  have hv := hB.of_le (ekProg_result_le_ekBound n B k (st.mem (parBase n + k)) st)
-  have hwt := hs2.1.mem_fits (wtBase n + st.mem (parBase n + k))
-  have hfr2 := hs2.2
-  valid_prog
-  all_goals wram_omega
-
-private theorem validHistory_ghMain {w n r B : ℕ} {st : Memory.State}
-    (hwf : Memory.WellFormed w st) (hfr : st.frontier = 3 + n * n) (hw : Fits w (ghWorkspace n))
-    (hr : Fits w r) (hB : ∀ i < n * n, st.mem (3 + i) ≤ B) (hwB : Fits w (ekBound n B)) :
-    (Memory.spec w).ValidHistory st ((Memory.spec w).clientHistory st (ghMain (n, r))) := by
-  unfold ghMain
-  dsimp only
-  have halloc : (Memory.spec w).ValidHistory st
-      ((Memory.spec w).clientHistory st (Memory.alloc (ghScratch n))) :=
-    validHistory_alloc (by wram_omega)
-  refine validHistory_bind_step halloc ?_
-  set s1 := (Memory.spec 0).clientState st (Memory.alloc (ghScratch n))
-  have hs1 : MemReady w n s1 :=
-    ⟨wellFormed_clientState hwf halloc,
-      by change ghWorkspace n ≤ st.frontier + ghScratch n; wram_omega⟩
-  have hal : ∀ i < n * n, s1.mem (3 + i) ≤ B :=
-    fun i hi => (Memory.mem_step_of_lt_frontier st (.alloc (ghScratch n))
-      (by rw [hfr]; omega) (by simp)).trans_le (hB i hi)
-  have hM := (arrayMaxProg_spec hal).1
-  have hmx : (Memory.spec w).ValidHistory s1
-      ((Memory.spec w).clientHistory s1 (arrayMaxProg 3 (n * n))) :=
-    (arrayMaxProg_framed (base := 3) (len := n * n) (by wram_omega [hs1.2])).validHistory
-  refine validHistory_bind_step hmx ?_
-  rw [arrayMaxProg_state]
-  have hf1 := validHistory_fillConstProg (base := parBase n) (val := r) (count := n) hs1.1
-    (by wram_omega [hs1.2]) hr
-  refine validHistory_bind_step hf1 ?_
-  have hs3 := MonotoneMemInv.pres hs1 hf1
-  have hf2 := validHistory_fillConstProg (base := wtBase n) (val := 0) (count := n) hs3.1
-    (by wram_omega [hs3.2]) (fits_zero w)
-  refine validHistory_bind_step hf2 ?_
-  have hs4 := MonotoneMemInv.pres hs3 hf2
-  set M := (Memory.spec 0).clientResult s1 (arrayMaxProg 3 (n * n))
-  have hwM : Fits w (ekBound n M) := hwB.of_le (by unfold ekBound; gcongr)
-  refine validHistory_bind_step
-    (validHistory_forRangeFoldProg (fun _ _ u => MemReady w n u) hs4 fun k hk _ u hu =>
-      let hvh := validHistory_ghStep (r := r) (B := M) hu hwM hk
-      ⟨hvh, MonotoneMemInv.pres hu hvh⟩)
-    (validHistory_pure _ _ _)
-
-private theorem validHistory_ghProg {n : ℕ} {W : Fin n → Fin n → ℕ} (r : Fin n) {B w : ℕ}
-    (hB : ∀ u v, W u v ≤ B) (hw : Fits w (ghWorkspace n)) (hwB : Fits w (ekBound n B)) :
-    (Memory.spec w).ValidHistory (Memory.State.init (encodeInput W r))
-      ((Memory.spec w).clientHistory (Memory.State.init (encodeInput W r)) (ghProg ())) := by
-  have hfr := init_frontier W r
-  have hin := inputFits_encodeInput r hB hw hwB
-  have hwf : Memory.WellFormed w (Memory.State.init (encodeInput W r)) :=
-    Memory.wellFormed_init hin
-      (by simp only [encodeInput, List.length_cons, length_flattenMatrix]; wram_omega)
-  unfold ghProg
-  refine validHistory_read_bind (by omega) ?_
-  refine validHistory_read_bind (by omega) ?_
-  exact validHistory_ghMain hwf hfr hw (by change Fits w r.val; wram_omega [r.isLt])
-    (fun i hi => init_le r hB hi) hwB
-
-/-! ### Memory-operation counts -/
-
-private theorem memoryCost_rehangStep_le (d : (((ℕ × ℕ) × ℕ) × ℕ) × Unit) (s : Memory.State) :
-    memoryCost (rehangStep d) s ≤ 3 := by
-  prog_cost [rehangStep]
-
-private theorem memoryCost_ghStep_le (n r B k : ℕ) (s : Memory.State) :
-    memoryCost (ghStep (((n, r, B), k), ())) s ≤ ekCost n + 3 * n + 9 := by
-  unfold ghStep
-  dsimp only
-  refine (memoryCost_read_bind_le (k := ekCost n + 3 * n + 8) fun _ t => ?_).trans (by omega)
-  refine memoryCost_ite_le (by simp) ?_
-  refine (memoryCost_read_bind_le (k := ekCost n + 3 * n + 7) fun x t => ?_).trans (by omega)
-  refine memoryCost_ite_le ?_ (by simp)
-  have hek : memoryCost (ekProg (ghCtx n B, (k, x))) t ≤ ekCost n :=
-    memoryCost_ekProg_le (ghCtx n B) k x t
-  refine (memoryCost_bind_le (k₁ := ekCost n) (k₂ := 3 * n + 7) hek
-    fun _ t => ?_).trans (by omega)
-  refine (memoryCost_bind_le (k₁ := 3 * n) (k₂ := 7)
-    (memoryCost_forRangeFoldProg_le (fun _ _ _ => True) trivial
-      fun _ _ _ _ _ => ⟨memoryCost_rehangStep_le _ _, trivial⟩)
-    fun _ t => by prog_cost).trans (by omega)
-
-private theorem ghCost_arith (n : ℕ) :
-    2 * n + (n * n + 2 * n) + 1 +
-        (n * n + (n + (n + ((20 * (n + 1) ^ 5 + 3 * n + 9) * n + 0)))) ≤
+private theorem gusfieldAt_ghProg {w n B : ℕ} {W : Fin n → Fin n → ℕ} (r : Fin n)
+    {st : Memory.State} (hB : ∀ u v, W u v ≤ B) (hwf : Memory.WellFormed w st)
+    (hfr : st.frontier = 3 + n * n) (hw : Fits w (ghWorkspace n)) (hwB : Fits w (ekBound n B))
+    (hW : MatrixLoaded W st) :
+    Memory.FramedTriple w st (ghMain (n, r.val)) (38 * (n + 1) ^ 6) Set.univ
+      fun _ st' => GusfieldAt W r n st' := by
+  have hcost : (n * n + (n + (n + ((ekCost n + 3 * n + 9) * n + 0)))) + (ghScratch n + 1) ≤
       38 * (n + 1) ^ 6 := by
-  have h6 : (n + 1) ^ 6 = (n + 1) ^ 5 * (n + 1) := pow_succ _ _
-  have h5 : (n + 1) ^ 2 ≤ (n + 1) ^ 5 := Nat.pow_le_pow_right (Nat.succ_pos n) (by norm_num)
-  have h1 : 1 ≤ (n + 1) ^ 5 := Nat.one_le_pow _ _ (Nat.succ_pos n)
-  nlinarith
-
-private theorem memoryCost_ghMain_le (n r : ℕ) (s : Memory.State) :
-    memoryCost (ghMain (n, r)) s ≤ 38 * (n + 1) ^ 6 := by
-  unfold ghMain
-  dsimp only
-  refine le_trans (memoryCost_bind_le (memoryCost_alloc _ _).le fun _ t => ?_) (ghCost_arith n)
-  refine memoryCost_bind_le (memoryCost_arrayMaxProg_le 3 (n * n) t) fun m t => ?_
-  refine memoryCost_bind_le (memoryCost_fillConstProg_le (parBase n) r n t) fun _ t => ?_
-  refine memoryCost_bind_le (memoryCost_fillConstProg_le (wtBase n) 0 n t) fun _ t => ?_
-  exact memoryCost_bind_le
-    (memoryCost_forRangeFoldProg_le (c := ekCost n + 3 * n + 9) (fun _ _ _ => True) trivial
-      fun k _ _ t _ => ⟨memoryCost_ghStep_le n r m k t, trivial⟩)
-    fun _ t => by simp
-
-private theorem memoryCost_ghProg_le (s : Memory.State) :
-    memoryCost (ghProg ()) s ≤ 40 * (s.mem 1 + 1) ^ 6 := by
-  have h := memoryCost_ghMain_le (s.mem 1) (s.mem 2) s
-  have h1 : 1 ≤ (s.mem 1 + 1) ^ 6 := Nat.one_le_pow _ _ (Nat.succ_pos _)
-  prog_cost [ghProg]
-
-/-! ### Correctness -/
-
-/-- The program leaves Gusfield's algorithm with valid oracles on all `n` vertices in memory. -/
-private theorem gusfieldAt_ghProg {n : ℕ} {W : Fin n → Fin n → ℕ} (r : Fin n) {B : ℕ}
-    (hB : ∀ u v, W u v ≤ B) :
-    GusfieldAt W r n
-      ((Memory.spec 0).clientState (Memory.State.init (encodeInput W r)) (ghProg ())) := by
-  have hfr0 := init_frontier W r
-  have hW0 := matrixLoaded_init W r
-  have e0 : (Memory.spec 0).clientState (Memory.State.init (encodeInput W r)) (ghProg ()) =
-      (Memory.spec 0).clientState (Memory.State.init (encodeInput W r)) (ghMain (n, r.val)) := by
-    unfold ghProg
-    rw [clientState_bind_read, clientState_bind_read]
-    rfl
-  have hent : ∀ i < n * n, (Memory.State.init (encodeInput W r)).mem (3 + i) ≤ B :=
-    fun i hi => init_le r hB hi
-  rw [e0]
-  generalize Memory.State.init (encodeInput W r) = s₀ at hfr0 hW0 hent
-  unfold ghMain
-  dsimp only
-  have hal : ∀ a < 3 + n * n,
-      ((Memory.spec 0).clientState s₀ (Memory.alloc (ghScratch n))).mem a = s₀.mem a :=
-    fun a ha => Memory.mem_step_of_lt_frontier s₀ (.alloc _) (by rw [hfr0]; exact ha) (by simp)
-  rw [StateTransitionSpec.clientState_bind]
-  generalize (Memory.spec 0).clientState s₀ (Memory.alloc (ghScratch n)) = s_al at hal ⊢
-  rw [StateTransitionSpec.clientState_bind, arrayMaxProg_state]
-  have hent' : ∀ i < n * n, s_al.mem (3 + i) ≤ B := fun i hi =>
-    (hal _ (by omega)).trans_le (hent i hi)
-  obtain ⟨-, hMall⟩ := arrayMaxProg_spec hent'
-  generalize (Memory.spec 0).clientResult s_al (arrayMaxProg 3 (n * n)) = M at hMall ⊢
-  have hWM : ∀ u v : Fin n, W u v ≤ M := fun u v => by
-    have hlt : u.val * n + v.val < n * n := by nlinarith [u.isLt, v.isLt]
-    have h := hMall _ hlt
-    rwa [← Nat.add_assoc, hal _ (by omega), hW0 u v] at h
-  rw [StateTransitionSpec.clientState_bind]
-  obtain ⟨hp1, hp1fr⟩ := fillConstProg_state (parBase n) r.val n s_al
-  generalize (Memory.spec 0).clientState s_al (fillConstProg (parBase n) r.val n) = s_p
-    at hp1 hp1fr ⊢
-  rw [StateTransitionSpec.clientState_bind]
-  obtain ⟨hw1, hw1fr⟩ := fillConstProg_state (wtBase n) 0 n s_p
-  generalize (Memory.spec 0).clientState s_p (fillConstProg (wtBase n) 0 n) = s_w at hw1 hw1fr ⊢
-  rw [StateTransitionSpec.clientState_bind, StateTransitionSpec.clientState_pure]
-  have hWw : MatrixLoaded W s_w := fun u v => by
-    have hlt : u.val * n + v.val < n * n := by nlinarith [u.isLt, v.isLt]
-    rw [hw1fr _ (Or.inl (by wram_omega)), hp1fr _ (Or.inl (by wram_omega)), hal _ (by omega)]
-    exact hW0 u v
-  have hG0 : GusfieldAt W r 0 s_w := by
-    have hex : ∀ a b : Fin n, a ≠ b → ∃ X, IsMinCutBetween (cutWeight W) a b X :=
-      fun a b hab => exists_isMinCutBetween _ hab
-    choose! C₀ hC₀ using hex
-    refine ⟨C₀, fun a b => cutWeight W (C₀ a b), hC₀, fun _ _ _ => rfl, fun z => ?_⟩
-    rw [List.take_zero]
-    refine ⟨?_, ?_⟩
-    · rw [hw1fr _ (Or.inl (by wram_omega)), hp1 z.val z.isLt]
-      rfl
-    · rw [hw1 z.val z.isLt]
-      rfl
-  exact (forRangeFoldProg_inv (body := ghStep) (env := (n, r.val, M)) (n := n) (init := ())
-    (s := s_w) (fun k _ st => MatrixLoaded W st ∧ GusfieldAt W r k st) ⟨hWw, hG0⟩
-    fun k hk _ st ⟨hW, hG⟩ => gusfieldAt_ghStep hk hWM hW hG).2
+    dsimp only [ekCost, ghScratch, ekScratch]
+    nlinarith [pow_succ (n + 1) 5, Nat.pow_le_pow_right (Nat.succ_pos n) (by decide : 2 ≤ 5),
+      Nat.one_le_pow 5 (n + 1) (Nat.succ_pos n)]
+  rw [ghMain]
+  refine (Memory.FramedTriple.alloc_bind (by wram_omega) ?_).mono hcost fun _ _ => id
+  set s1 : Memory.State := ⟨clear st.mem st.frontier (ghScratch n), st.frontier + ghScratch n⟩
+  have hwf1 : Memory.WellFormed w s1 :=
+    hwf.step (o := .alloc (ghScratch n)) (show Fits w (st.frontier + ghScratch n) by wram_omega)
+  have hfr1 : ghWorkspace n ≤ s1.frontier := by dsimp only [s1]; wram_omega
+  have hW1 : MatrixLoaded W s1 := fun u v =>
+    (clear_of_not_owns fun h => (Nat.add_assoc 3 _ _ ▸
+      Nat.add_lt_add_left (List.mul_add_lt_sq u.isLt v.isLt) 3).not_ge (hfr ▸ h.1)).trans (hW u v)
+  have hent1 (i : ℕ) (hi : i < n * n) : s1.mem (3 + i) ≤ B :=
+    (Nat.div_add_mod' i n ▸ Nat.add_assoc 3 _ _ ▸
+      hW1 ⟨i / n, Nat.div_lt_of_lt_mul hi⟩ ⟨i % n, Nat.mod_lt i r.pos⟩) ▸ hB _ _
+  obtain ⟨M, s1', hM_def, -, hmx_eq, -, -, hs1'⟩ :=
+    (arrayMaxProg_framed (w := w) (base := 3) (len := n * n) (s := s1) (by wram_omega)).exists_eq
+  subst hs1'
+  obtain ⟨hM_le, hM_all⟩ := hM_def ▸ arrayMaxProg_spec (base := 3) (len := n * n) (s := s1) hent1
+  have hWM (u v : Fin n) : W u v ≤ M :=
+    (Nat.add_assoc 3 _ _ ▸ hW1 u v) ▸ hM_all _ (List.mul_add_lt_sq u.isLt v.isLt)
+  have hwM : Fits w (ekBound n M) := hwB.of_le (by
+    dsimp only [ekBound]
+    gcongr)
+  obtain ⟨_, s2, -, -, hf1_eq, hm2, hfr2, hwf2, hp2⟩ :=
+    (fillConstProg_spec (base := parBase n) (val := r.val) (count := n) hwf1
+      (by wram_omega [r.isLt]) (by wram_omega) (by wram_omega)).exists_eq
+  obtain ⟨_, s3, -, -, hf2_eq, hm3, hfr3, hwf3, hw3⟩ :=
+    (fillConstProg_spec (base := wtBase n) (val := 0) (count := n) hwf2
+      (fits_zero w) (by wram_omega) (by wram_omega)).exists_eq
+  have hW3 : MatrixLoaded W s3 := fun u v => by
+    have := List.mul_add_lt_sq u.isLt v.isLt
+    rw [hm3.2 _ (by wram_omega) (by region_omega), hm2.2 _ (by wram_omega) (by region_omega), hW1]
+  have hG0 : GusfieldAt W r 0 s3 := by
+    choose! C₀ hC₀ using fun a b : Fin n =>
+      fun hab : a ≠ b => exists_isMinCutBetween (cutWeight W) hab
+    exact ⟨C₀, fun a b => cutWeight W (C₀ a b), hC₀, fun _ _ _ => rfl, fun _ => .inr rfl, fun z =>
+      ⟨(hm3.2 _ (by wram_omega [z.isLt]) fun h => by wram_omega [h.1, z.isLt]).trans
+        (hp2 z.val z.isLt), hw3 z.val z.isLt⟩⟩
+  obtain ⟨_, st', -, -, hloop_eq, -, hGn⟩ := (forRangeProg_framed_triple
+    (body := ghStep) (env := (n, r.val, M)) (n := n)
+    (fun k u => Memory.WellFormed w u ∧ GusfieldAt W r k u) ⟨hwf3, hG0⟩
+    (fun k hk u ⟨hwfu, hGu⟩ hmod =>
+      let h := gusfieldAt_ghStep hk hWM hwfu
+        (hfr1.trans (hm2.1.trans (hm3.1.trans hmod.1))) hw hwM
+        (fun a b => (hmod.2 _ (by wram_omega [List.mul_add_lt_sq a.isLt b.isLt])
+          fun h => by wram_omega [h.1, List.mul_add_lt_sq a.isLt b.isLt]).trans (hW3 a b)) hGu
+      (framedTriple_with_realization h).mono le_rfl fun _ _ ⟨_, ht, hq⟩ =>
+        ⟨ht ▸ wellFormed_clientState hwfu h.validHistory, hq⟩)
+    fun _ h _ => h.2).exists_eq
+  framed_triple
 
 /-! ### The uniform program -/
 
@@ -822,42 +491,36 @@ theorem exists_gomoryHu_program :
           IsGomoryHuTree (cutWeight W) (parentGraph p) ∧
           y.mem (wtAddr n r.val) = 0 ∧
           ∀ u, u ≠ r → (y.mem (wtAddr n u.val) : ℕ∞) = minCutBetween W u (p u) := by
-  obtain ⟨R, C₀, pc, prog, frontier, _, hprog⟩ :=
+  obtain ⟨R, C₀, pc, prog, _, _, hprog⟩ :=
     ghProg_realizes.exists_standard_init_program_state_from_words 0
-  refine ⟨R, 41 * C₀ + 2, pc, by omega, prog, ?_⟩
-  intro n W r B w hW hB hw hwB
-  have hfr := init_frontier W r
+  refine ⟨R, 41 * C₀ + 2, pc, by omega, prog, fun {n} W r B w hW hB hw hwB => ?_⟩
+  have hfr : (Memory.State.init (encodeInput W r)).frontier = 3 + n * n := by
+    simp only [Memory.State.init, encodeInput, List.length_cons, length_flattenMatrix]; omega
   have hlen : Fits w ((encodeInput W r).length + 1) := by
     simp only [encodeInput, List.length_cons, length_flattenMatrix]; wram_omega
+  have hin := inputFits_encodeInput r hB hw hwB
+  obtain ⟨hvh_m, hmc_m, -, C, val, hC, hval, _, hcells⟩ := framedTriple_iff_realization.mp
+    (gusfieldAt_ghProg r hB (Memory.wellFormed_init hin hlen) hfr hw hwB (matrixLoaded_init W r))
   obtain ⟨y, steps, hruns, hhalt, hmem, _, hbound⟩ :=
-    hprog w () (encodeInput W r) (fun j => Fin.elim0 j) (Nat.zero_le _) hlen
-      (inputFits_encodeInput r hB hw hwB) ⟨hfr, hw, B, fun i hi => init_le r hB hi, hwB⟩
-      (validHistory_ghProg r hB hw hwB)
-  rw [clientState_width w (ghProg ())] at hmem
-  have hymem : y.mem =
-      ((Memory.spec 0).clientState (Memory.State.init (encodeInput W r)) (ghProg ())).mem :=
-    congrArg Memory.State.mem hmem
-  obtain ⟨C, val, hC, hval, hcells⟩ := gusfieldAt_ghProg r hB
+    hprog w () (encodeInput W r) (fun j => Fin.elim0 j) (Nat.zero_le _) hlen hin
+      ⟨hfr, hw, B, fun i hi => init_le r hB hi, hwB⟩
+      (validHistory_read_bind (by omega) (validHistory_read_bind (by omega) hvh_m))
+  rw [clientState_width w, ghProg, clientState_bind_read, clientState_bind_read] at hmem
+  rw [ghProg, memoryCost_bind', memoryCost_read, clientResult_read, clientState_read,
+    memoryCost_bind', memoryCost_read, clientResult_read, clientState_read] at hbound
+  have hymem : y.mem = ((Memory.spec 0).clientState (Memory.State.init (encodeInput W r))
+      (ghMain (n, r.val))).mem := congrArg Memory.State.mem hmem
   rw [List.take_of_length_le (by rw [List.length_finRange])] at hcells
   obtain ⟨htree, hroot, hwroot, hside⟩ :=
     gusfieldWithWeights_spec (cutWeight_compl' hW) (isSubmodular_cutWeight W) hC hval r 0
       (List.nodup_finRange n) (fun x _ => List.mem_finRange x)
-  have hmc : memoryCost (ghProg ()) (Memory.State.init (encodeInput W r)) ≤ 40 * (n + 1) ^ 6 :=
-    memoryCost_ghProg_le _
-  have hp : 1 ≤ (n + 1) ^ 6 := Nat.one_le_pow _ _ (Nat.succ_pos n)
   refine ⟨y, steps, _, (gusfieldWithWeights C val r 0 (List.finRange n)).1, hruns, hhalt, ?_,
-    fun u => ?_, hroot, htree, ?_, fun u hur => ?_⟩
-  · calc steps + 1
-        ≤ C₀ * (memoryCost (ghProg ()) (Memory.State.init (encodeInput W r)) + 0 + 1) + 1 :=
-          hbound
-      _ ≤ C₀ * (40 * (n + 1) ^ 6 + 1) + 1 :=
-          Nat.add_le_add_right (Nat.mul_le_mul_left _ (by omega)) 1
-      _ ≤ (41 * C₀ + 2) * (n + 1) ^ 6 := by nlinarith
-  · rw [hymem]; exact (hcells u).1
-  · rw [hymem]; exact (hcells r).2.trans hwroot
-  · rw [hymem]
-    refine (congrArg Nat.cast (hcells u).2).trans ?_
-    obtain ⟨hcut, hwt⟩ := hside u hur
-    exact (congrArg Nat.cast hwt).trans ((isMinCutBetween_cutWeight_iff W).mp hcut).2.2
+    fun u => hymem ▸ (hcells u).1, hroot, htree, hymem ▸ (hcells r).2.trans hwroot, fun u hur => ?_⟩
+  · have := Nat.one_le_pow 6 (n + 1) (Nat.succ_pos n)
+    change steps + 1 ≤ C₀ * (1 + (1 + memoryCost (ghMain (n, r.val)) _) + 0 + 1) + 1 at hbound
+    nlinarith
+  · obtain ⟨hcut, hwt⟩ := hside u hur
+    exact hymem ▸ (congrArg Nat.cast (hcells u).2).trans
+      ((congrArg Nat.cast hwt).trans ((isMinCutBetween_cutWeight_iff W).mp hcut).2.2)
 
 end Cslib.Algorithms.WordRAM.GomoryHu

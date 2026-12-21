@@ -11,12 +11,9 @@ public import CslibFrontier.Algorithms.Lean.CYK.Basic
 public import CslibFrontier.Computability.WordRAM.Function
 import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Computability.WordRAM.InputArray
-import CslibFrontier.Computability.WordRAM.Notation
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Computability.WordRAM.SymbolicExec.StructFrame
 import CslibFrontier.Foundations.Data.List.RowMajor
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Word-RAM Cocke–Younger–Kasami parsing
@@ -159,8 +156,7 @@ theorem timeBound_le (I : CYKInstance) :
     I.timeBound ≤ 42 * (I.rules.length + 1) * (I.word.length + 1) ^ 3 := by
   unfold timeBound
   split_ifs with hw
-  · rw [hw]
-    simp only [List.length_nil, zero_add, one_pow, mul_one]
+  · simp only [hw, List.length_nil, zero_add, one_pow, mul_one]
     omega
   · exact Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (Nat.le_succ _) 3)
 
@@ -343,49 +339,32 @@ def cykProgram : Program .standard 24 :=
 
 /-! ## Input-slice and table-address helpers -/
 
-private theorem init_mem_above (input : List ℕ) {addr : ℕ} (h : input.length + 1 ≤ addr) :
-    (Data.init input : Data 24).mem addr = 0 := by
-  obtain ⟨k, rfl⟩ : ∃ k, addr = k + 1 := ⟨addr - 1, by omega⟩
-  rw [Data.init_mem_succ, List.getD_eq_getElem?_getD, List.getElem?_eq_none (by omega)]
-  rfl
-
-private theorem flatMap_encodeRule_getElem {V : ℕ} (rs : List (ChomskyNormalFormRule ℕ (Fin V)))
-    {idx off : ℕ} (hidx : idx < rs.length) (hoff : off < 4) :
-    (rs.flatMap encodeRule)[4 * idx + off]'(by rw [flatMap_encodeRule_length]; omega) =
-      (encodeRule rs[idx])[off]'(by simp [hoff]) := by
-  have h := List.getElem?_flatMap_mul_add rs encodeRule 4
-    (fun r _ => length_encodeRule r) hidx hoff
-  rw [Nat.mul_comm idx 4, List.getElem?_eq_getElem (by rw [flatMap_encodeRule_length]; omega),
-    List.getElem?_eq_getElem (by simpa using hoff)] at h
-  exact Option.some.inj h
-
 private theorem cyk_read_rule (I : CYKInstance) {idx off : ℕ} (hidx : idx < I.rules.length)
     (hoff : off < 4) :
     (Data.init I.encode : Data 24).mem (6 + 4 * idx + off) =
       (encodeRule I.rules[idx])[off]'(by cases I.rules[idx] <;> simp [encodeRule] <;> omega) := by
-  have hlt : 4 * idx + off < I.encodeRules.length := by rw [I.length_encodeRules]; omega
-  have h := Data.init_realizes_append (r := 24)
+  have hlt : 4 * idx + off < (I.rules.flatMap encodeRule).length := by
+    rw [flatMap_encodeRule_length]
+    omega
+  have hf := List.getElem?_flatMap_mul_add I.rules encodeRule 4
+    (fun r _ => length_encodeRule r) hidx hoff
+  rw [Nat.mul_comm idx 4, List.getElem?_eq_getElem hlt,
+    List.getElem?_eq_getElem (by simp [hoff])] at hf
+  exact (Data.init_mem_slice (r := 24) (addr := 6 + 4 * idx + off) I.encode
     [I.numNTs, I.initial.val, I.nilRule.toNat, I.rules.length, I.word.length]
-    I.encodeRules I.word ⟨4 * idx + off, hlt⟩
-  change (Data.init ([I.numNTs, I.initial.val, I.nilRule.toNat, I.rules.length, I.word.length] ++
-      (I.encodeRules ++ I.word)) : Data 24).mem (5 + 1 + (4 * idx + off)) =
-    I.encodeRules[4 * idx + off] at h
-  rw [← List.append_assoc, show 5 + 1 + (4 * idx + off) = 6 + 4 * idx + off by omega] at h
-  exact h.trans (flatMap_encodeRule_getElem I.rules hidx hoff)
+    I.encodeRules I.word (by simp [CYKInstance.encode]) hlt
+    (by
+      simp only [List.length_cons, List.length_nil]
+      omega)).trans (Option.some.inj hf)
 
 private theorem cyk_read_word (I : CYKInstance) {i : ℕ} (hi : i < I.word.length) :
-    (Data.init I.encode : Data 24).mem (6 + 4 * I.rules.length + i) = I.word[i] := by
-  have h := Data.init_realizes_append (r := 24)
+    (Data.init I.encode : Data 24).mem (6 + 4 * I.rules.length + i) = I.word[i] :=
+  Data.init_mem_slice (r := 24) I.encode
     ([I.numNTs, I.initial.val, I.nilRule.toNat, I.rules.length, I.word.length] ++ I.encodeRules)
-    I.word [] ⟨i, hi⟩
-  change (Data.init (([I.numNTs, I.initial.val, I.nilRule.toNat, I.rules.length, I.word.length] ++
-      I.encodeRules) ++ (I.word ++ [])) : Data 24).mem
-    (([I.numNTs, I.initial.val, I.nilRule.toNat, I.rules.length, I.word.length] ++
-      I.encodeRules).length + 1 + i) = I.word[i] at h
-  have haddr : ([I.numNTs, I.initial.val, I.nilRule.toNat, I.rules.length, I.word.length] ++
-      I.encodeRules).length + 1 + i = 6 + 4 * I.rules.length + i := by simp; omega
-  rw [List.append_nil, haddr] at h
-  exact h
+    I.word [] (by simp [CYKInstance.encode]) hi
+    (by
+      simp only [List.length_append, List.length_cons, List.length_nil, I.length_encodeRules]
+      omega)
 
 /-- Base address of cell `(i, d + 1)` (`0 ≤ d < |w|`, `0 ≤ i < |w| - d`) in the Boolean DP
 table. -/
@@ -395,32 +374,18 @@ private def cellBase (I : CYKInstance) (d i : ℕ) : ℕ :=
 private theorem cellAddr_lt_next (I : CYKInstance) (d i : ℕ) (A : Fin I.numNTs) :
     cellBase I d i + A.val <
       I.encode.length + 1 + (d * I.word.length + i + 1) * I.numNTs := by
-  have hA : A.val < I.numNTs := A.isLt
+  have := A.isLt
   dsimp only [cellBase]
   nlinarith
 
-private theorem dpBase_lt_cellAddr (I : CYKInstance) (d i : ℕ) (A : Fin I.numNTs)
-    {addr : ℕ} (h : addr < I.encode.length + 1) : addr < cellBase I d i + A.val := by
-  dsimp only [cellBase]
-  omega
-
-private theorem next_le_cellBase_of_lt (I : CYKInstance) {d' i' d i : ℕ}
-    (hi' : i' < I.word.length) (hlt : d' < d ∨ (d' = d ∧ i' < i)) :
-    I.encode.length + 1 + (d' * I.word.length + i' + 1) * I.numNTs ≤ cellBase I d i := by
-  dsimp only [cellBase]
-  have hidx : d' * I.word.length + i' + 1 ≤ d * I.word.length + i := by
-    rcases hlt with hd | ⟨rfl, hi⟩
-    · have hd1 : d' + 1 ≤ d := hd
-      nlinarith
-    · omega
-  have hmul := Nat.mul_le_mul_right I.numNTs hidx
-  omega
-
 private theorem cellAddr_ne_of_lt (I : CYKInstance) {d' i' d i : ℕ}
-    (hi' : i' < I.word.length) (hlt : d' < d ∨ (d' = d ∧ i' < i))
+    (hi' : i' < I.word.length) (hlt : d' < d ∨ d' = d ∧ i' < i)
     (A' A : Fin I.numNTs) : cellBase I d' i' + A'.val ≠ cellBase I d i + A.val := by
   have h1 := cellAddr_lt_next I d' i' A'
-  have h2 := next_le_cellBase_of_lt I hi' hlt
+  have hidx : d' * I.word.length + i' + 1 ≤ d * I.word.length + i := by
+    rcases hlt with _ | ⟨rfl, _⟩ <;> nlinarith
+  have := Nat.mul_le_mul_right I.numNTs hidx
+  dsimp only [cellBase] at h1 ⊢
   omega
 
 private theorem le_tableBound_of_lt (I : CYKInstance) (d i : ℕ)
@@ -433,8 +398,7 @@ private theorem le_tableBound_of_lt (I : CYKInstance) (d i : ℕ)
   have hmul : (d * I.word.length + i + 1) * I.numNTs ≤
       I.word.length * I.word.length * I.numNTs :=
     Nat.mul_le_mul_right _ (by nlinarith)
-  have h1 : d * I.word.length + i ≤ (d * I.word.length + i) * I.numNTs :=
-    Nat.le_mul_of_pos_right _ hV
+  have := Nat.le_mul_of_pos_right (d * I.word.length + i) hV
   rw [Nat.add_one_mul] at hmul
   exact ⟨by omega, by omega, by omega⟩
 
@@ -442,7 +406,7 @@ private theorem cellBase_add_le_tableEnd (I : CYKInstance) (d i : ℕ)
     (hd : d < I.word.length) (hi : i < I.word.length) :
     cellBase I d i + I.numNTs ≤
       I.encode.length + 1 + I.word.length * I.word.length * I.numNTs := by
-  have ⟨_, _, h3⟩ := le_tableBound_of_lt I d i hd hi
+  have ⟨_, _, _⟩ := le_tableBound_of_lt I d i hd hi
   dsimp only [cellBase]
   omega
 
@@ -467,14 +431,14 @@ private theorem exec_cykSetup {w : ℕ} (I : CYKInstance) (hw : I.FitsWidth w) :
       x₀.regs regTag = 0 := by
   dsimp only [CYKInstance.FitsWidth] at hw
   have hlen := I.length_encode
-  have hm1 : (Data.init I.encode : Data 24).mem 1 = I.numNTs := by simp [CYKInstance.encode]
-  have hm2 : (Data.init I.encode : Data 24).mem 2 = I.initial.val := by simp [CYKInstance.encode]
-  have hm3 : (Data.init I.encode : Data 24).mem 3 = I.nilRule.toNat := by simp [CYKInstance.encode]
   have hm4 : (Data.init I.encode : Data 24).mem 4 = I.rules.length := by simp [CYKInstance.encode]
   have hm5 : (Data.init I.encode : Data 24).mem 5 = I.word.length := by simp [CYKInstance.encode]
   wram_exec * [cykSetup]
   refine ⟨rfl, ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_⟩
   all_goals wram_simp *
+  all_goals simp only [CYKInstance.encode, Data.init_mem_succ, List.cons_append, List.nil_append,
+    List.getD_cons_zero, List.getD_cons_succ, List.length_cons, List.length_append,
+    I.length_encodeRules]
   omega
 
 /-- Memory invariant at the boundary before filling cell `(d, i)` (`0 ≤ d ≤ |w|`,
@@ -507,11 +471,10 @@ private def ActiveCellMem (I : CYKInstance) (d i : ℕ) (P : Fin I.numNTs → Pr
 
 private theorem activeCellMem_start (I : CYKInstance) (d i : ℕ) {mem : ℕ → ℕ}
     (hb : CellBoundaryMem I d i mem) :
-    ActiveCellMem I d i (fun _ => False) mem := by
-  refine ⟨hb.1, hb.2.1, hb.2.2.1, fun A => ?_, fun addr haddr => ?_⟩
-  · simp only [decide_false, Bool.toNat_false]
-    exact hb.2.2.2 _ (by dsimp only [cellBase]; omega)
-  · exact hb.2.2.2 _ (by dsimp only [cellBase]; nlinarith)
+    ActiveCellMem I d i (fun _ => False) mem :=
+  ⟨hb.1, hb.2.1, hb.2.2.1,
+    fun _ => hb.2.2.2 _ (by dsimp only [cellBase]; omega),
+    fun _ haddr => hb.2.2.2 _ (by dsimp only [cellBase]; nlinarith)⟩
 
 private theorem activeCellMem_read_rule (I : CYKInstance) {d i rIdx : ℕ}
     {P : Fin I.numNTs → Prop} [DecidablePred P] {mem : ℕ → ℕ}
@@ -520,40 +483,31 @@ private theorem activeCellMem_read_rule (I : CYKInstance) {d i rIdx : ℕ}
       mem (6 + 4 * rIdx + 1) = (encodeRule I.rules[rIdx])[1]'(by simp) ∧
       mem (6 + 4 * rIdx + 1 + 1) = (encodeRule I.rules[rIdx])[2]'(by simp) ∧
       mem (6 + 4 * rIdx + 1 + 1 + 1) = (encodeRule I.rules[rIdx])[3]'(by simp) := by
-  have hlen := I.length_encode
   have h (off : ℕ) (hoff : off < 4) :
       mem (6 + 4 * rIdx + off) = (encodeRule I.rules[rIdx])[off]'(by simp [hoff]) :=
-    (hmem.1 (6 + 4 * rIdx + off) (by omega)).trans (cyk_read_rule I hrIdx hoff)
-  refine ⟨by simpa only [Nat.add_zero] using h 0 (by decide), h 1 (by decide), ?_, ?_⟩
-  · rw [show 6 + 4 * rIdx + 1 + 1 = 6 + 4 * rIdx + 2 by omega]; exact h 2 (by decide)
-  · rw [show 6 + 4 * rIdx + 1 + 1 + 1 = 6 + 4 * rIdx + 3 by omega]; exact h 3 (by decide)
+    (hmem.1 _ (by have := I.length_encode; omega)).trans (cyk_read_rule I hrIdx hoff)
+  exact ⟨h 0 (by decide), h 1 (by decide), h 2 (by decide), h 3 (by decide)⟩
 
 private theorem activeCellMem_write_one (I : CYKInstance) {d i : ℕ} (hi : i < I.word.length)
     (P Q : Fin I.numNTs → Prop) [DecidablePred P] [DecidablePred Q]
     (A₀ : Fin I.numNTs) (hQ : ∀ A, Q A ↔ P A ∨ A = A₀) {mem : ℕ → ℕ}
     (hm : ActiveCellMem I d i P mem) :
-    ActiveCellMem I d i Q (Function.update mem (cellBase I d i + A₀.val) 1) := by
-  refine ⟨fun addr hlt => ?_, fun d' hd' i' hi' A => ?_, fun i' hi' A => ?_, fun A => ?_,
-    fun addr hge => ?_⟩
-  · rw [Function.update_of_ne (Nat.ne_of_lt (dpBase_lt_cellAddr I d i A₀ hlt))]
-    exact hm.1 addr hlt
-  · rw [Function.update_of_ne
-      (cellAddr_ne_of_lt I (by omega) (Or.inl hd') A A₀)]
-    exact hm.2.1 d' hd' i' hi' A
-  · rw [Function.update_of_ne
-      (cellAddr_ne_of_lt I (by omega) (Or.inr ⟨rfl, hi'⟩) A A₀)]
-    exact hm.2.2.1 i' hi' A
-  · rcases eq_or_ne A A₀ with rfl | hne
-    · have hQA : Q A := (hQ A).2 (Or.inr rfl)
-      rw [Function.update_self, decide_eq_true hQA, Bool.toNat_true]
-    · have hne_addr : cellBase I d i + A.val ≠ cellBase I d i + A₀.val := by
-        intro heq
-        exact hne (Fin.ext (by omega))
-      have hQP : Q A ↔ P A := (hQ A).trans (or_iff_left hne)
-      rw [Function.update_of_ne hne_addr, hm.2.2.2.1 A, decide_eq_decide.2 hQP]
-  · have hlt := cellAddr_lt_next I d i A₀
-    rw [Function.update_of_ne (by omega)]
-    exact hm.2.2.2.2 addr hge
+    ActiveCellMem I d i Q (Function.update mem (cellBase I d i + A₀.val) 1) :=
+  ⟨fun _ hlt => (Function.update_of_ne (by dsimp only [cellBase]; omega) ..).trans (hm.1 _ hlt),
+   fun d' hd' i' hi' A =>
+     (Function.update_of_ne (cellAddr_ne_of_lt I (by omega) (.inl hd') A A₀) ..).trans
+       (hm.2.1 d' hd' i' hi' A),
+   fun i' hi' A =>
+     (Function.update_of_ne (cellAddr_ne_of_lt I (by omega) (.inr ⟨rfl, hi'⟩) A A₀) ..).trans
+       (hm.2.2.1 i' hi' A),
+   fun A => by
+     rcases eq_or_ne A A₀ with rfl | hne
+     · simp [Function.update_self, (hQ A).2 (Or.inr rfl)]
+     · rw [Function.update_of_ne (fun h => hne (Fin.ext (by omega))), hm.2.2.2.1 A,
+         decide_eq_decide.2 ((hQ A).trans (or_iff_left hne))],
+   fun _ hge =>
+     (Function.update_of_ne (by have := cellAddr_lt_next I d i A₀; omega) ..).trans
+       (hm.2.2.2.2 _ hge)⟩
 
 private theorem activeCellMem_congr (I : CYKInstance) (d i : ℕ)
     (P Q : Fin I.numNTs → Prop) [DecidablePred P] [DecidablePred Q]
@@ -566,27 +520,24 @@ private theorem cellBoundaryMem_finish_cell (I : CYKInstance) {d i : ℕ}
     (P : Fin I.numNTs → Prop) [DecidablePred P]
     (hP : ∀ A, P A ↔ A ∈ table I.grammar I.word (d + 1) i (d + 1))
     {mem : ℕ → ℕ} (hm : ActiveCellMem I d i P mem) :
-    CellBoundaryMem I d (i + 1) mem := by
-  refine ⟨hm.1, hm.2.1, fun i' hi' A => ?_, fun addr haddr => ?_⟩
-  · rcases Nat.lt_succ_iff_lt_or_eq.1 hi' with hlt | rfl
-    · exact hm.2.2.1 i' hlt A
-    · exact (hm.2.2.2.1 A).trans (by rw [decide_eq_decide.2 (hP A)])
-  · exact hm.2.2.2.2 addr (by dsimp only [cellBase] at haddr; omega)
+    CellBoundaryMem I d (i + 1) mem :=
+  ⟨hm.1, hm.2.1, fun i' hi' A =>
+      (Nat.lt_succ_iff_lt_or_eq.1 hi').elim (hm.2.2.1 i' · A)
+        (· ▸ (hm.2.2.2.1 A).trans (by rw [decide_eq_decide.2 (hP A)])),
+    fun addr haddr => hm.2.2.2.2 addr (by dsimp only [cellBase] at haddr; omega)⟩
 
 private theorem cellBoundaryMem_next_level (I : CYKInstance) (d : ℕ) {mem : ℕ → ℕ}
     (hb : CellBoundaryMem I d (I.word.length - d) mem) :
-    CellBoundaryMem I (d + 1) 0 mem := by
-  refine ⟨hb.1, fun d' hd' i' hi' A => ?_, fun _ hi' => absurd hi' (Nat.not_lt_zero _),
-    fun addr haddr => hb.2.2.2 addr ?_⟩
-  · rcases Nat.lt_succ_iff_lt_or_eq.1 hd' with hlt | rfl
-    · exact hb.2.1 d' hlt i' hi' A
-    · exact hb.2.2.1 i' hi' A
-  · dsimp only [cellBase] at haddr ⊢
-    have hidx : d * I.word.length + (I.word.length - d) ≤ (d + 1) * I.word.length + 0 := by
-      have : I.word.length - d ≤ I.word.length := Nat.sub_le _ _
-      nlinarith
-    have hmul := Nat.mul_le_mul_right I.numNTs hidx
-    omega
+    CellBoundaryMem I (d + 1) 0 mem :=
+  ⟨hb.1, fun d' hd' i' hi' A =>
+      (Nat.lt_succ_iff_lt_or_eq.1 hd').elim (hb.2.1 d' · i' hi' A) (fun | rfl => hb.2.2.1 i' hi' A),
+    fun _ hi' => absurd hi' (Nat.not_lt_zero _),
+    fun addr haddr => hb.2.2.2 addr (by
+      dsimp only [cellBase] at haddr ⊢
+      have := Nat.mul_le_mul_right I.numNTs
+        (show d * I.word.length + (I.word.length - d) ≤ (d + 1) * I.word.length + 0 by
+          nlinarith [Nat.sub_le I.word.length d])
+      omega)⟩
 
 /-! ## Execution of the leaf level (`d = 0`) -/
 
@@ -597,14 +548,15 @@ private instance (I : CYKInstance) (wi rIdx : ℕ) : DecidablePred (LeafAccProp 
   unfold LeafAccProp
   infer_instance
 
-private theorem leafAccProp_step_none (I : CYKInstance) {wi rIdx : ℕ}
-    (hrIdx : rIdx < I.rules.length) (hnone : ∀ A, I.rules[rIdx] ≠ .leaf A wi) (A : Fin I.numNTs) :
-    LeafAccProp I wi rIdx A ↔ LeafAccProp I wi (rIdx + 1) A :=
-  ⟨fun ⟨idx, hlt, hidx, heq⟩ => ⟨idx, Nat.lt_succ_of_lt hlt, hidx, heq⟩,
-   fun ⟨idx, hlt, hidx, heq⟩ => by
-     rcases Nat.lt_succ_iff_lt_or_eq.1 hlt with hlt' | rfl
-     · exact ⟨idx, hlt', hidx, heq⟩
-     · exact absurd heq (hnone A)⟩
+private theorem leafAccProp_succ (I : CYKInstance) {wi rIdx : ℕ}
+    (hrIdx : rIdx < I.rules.length) (A : Fin I.numNTs) :
+    LeafAccProp I wi (rIdx + 1) A ↔ LeafAccProp I wi rIdx A ∨ I.rules[rIdx] = .leaf A wi :=
+  ⟨fun ⟨idx, hlt, hidx, heq⟩ => by
+      rcases Nat.lt_succ_iff_lt_or_eq.1 hlt with h' | rfl
+      · exact Or.inl ⟨idx, h', hidx, heq⟩
+      · exact Or.inr heq,
+   fun h => h.elim (fun ⟨idx, hlt, hidx, heq⟩ => ⟨idx, Nat.lt_succ_of_lt hlt, hidx, heq⟩)
+     (⟨rIdx, Nat.lt_succ_self _, hrIdx, ·⟩)⟩
 
 private theorem exec_leafRuleStep {w : ℕ} (I : CYKInstance) (hw : I.FitsWidth w)
     {i rIdx : ℕ} (hi : i < I.word.length) (hrIdx : rIdx < I.rules.length)
@@ -623,30 +575,22 @@ private theorem exec_leafRuleStep {w : ℕ} (I : CYKInstance) (hw : I.FitsWidth 
   unfold leafRuleBody leafRuleLoad
   cases hr_eq : I.rules[rIdx] with
   | leaf A₀ a₀ =>
-    have hA : A₀.val < I.numNTs := A₀.isLt
+    have := A₀.isLt
     simp only [hr_eq, encodeRule, List.getElem_cons_zero, List.getElem_cons_succ] at hm0 hm1 hm2
     by_cases hmatch : I.word[i] = a₀
     · wram_exec * [hmatch]
-      refine ⟨by wram_simp *, ?_⟩
-      rw [Data.set_mem, Data.write_mem]
-      refine activeCellMem_write_one I hi _ _ A₀ (fun A => ?_) hmem
-      constructor
-      · rintro ⟨idx, hlt, hidx, heq⟩
-        rcases Nat.lt_succ_iff_lt_or_eq.1 hlt with hlt' | rfl
-        · exact Or.inl ⟨idx, hlt', hidx, heq⟩
-        · rw [hr_eq] at heq; injection heq with hA' _; exact Or.inr hA'.symm
-      · rintro (⟨idx, hlt, hidx, heq⟩ | rfl)
-        · exact ⟨idx, Nat.lt_succ_of_lt hlt, hidx, heq⟩
-        · exact ⟨rIdx, Nat.lt_succ_self _, hrIdx, by rw [hr_eq, hmatch]⟩
+      exact ⟨by wram_simp *, by
+        wram_simp
+        exact activeCellMem_write_one I hi _ _ A₀
+          (by simp [leafAccProp_succ I hrIdx, hr_eq, hmatch, eq_comm]) hmem⟩
     · wram_exec *
-      refine ⟨by wram_simp *, activeCellMem_congr I 0 i _ _
-        (leafAccProp_step_none I hrIdx fun A hc => ?_) hmem⟩
-      rw [hr_eq] at hc; injection hc with _ ha; exact hmatch ha.symm
+      exact ⟨by wram_simp *, activeCellMem_congr I 0 i _ _
+        (by simp [leafAccProp_succ I hrIdx, hr_eq, Ne.symm hmatch]) hmem⟩
   | node A₀ B₀ C₀ =>
     simp only [hr_eq, encodeRule, List.getElem_cons_zero, List.getElem_cons_succ] at hm0 hm1 hm2
     wram_exec *
     exact ⟨by wram_simp *, activeCellMem_congr I 0 i _ _
-      (leafAccProp_step_none I hrIdx fun A hc => by rw [hr_eq] at hc; cases hc) hmem⟩
+      (by simp [leafAccProp_succ I hrIdx, hr_eq]) hmem⟩
 
 private theorem exec_leafLevel {w : ℕ} (I : CYKInstance) (hw : I.FitsWidth w)
     (x₀ : Data 24) (hfix₀ : FixedRegs I x₀) (hmem₀ : CellBoundaryMem I 0 0 x₀.mem) :
@@ -674,51 +618,32 @@ private theorem exec_leafLevel {w : ℕ} (I : CYKInstance) (hw : I.FitsWidth w)
     · intro rIdx hrlt v₂ m₂ hr_eq hq_mem
       wram_call (exec_leafRuleStep I hw hi hrlt _ (by struct_frame hfix₀)
         (by wram_simp [cellBase, Nat.zero_mul, Nat.zero_add]) (by wram_simp)
-        (by wram_simp [hr_eq]) (by wram_simp [hq_mem])) framed with v₃ m₃ ⟨hr₃, hm₃⟩
-      exact ⟨hr₃, hm₃⟩
+        (by wram_simp [hr_eq]) (by wram_simp [hq_mem])) framed with _ _ hres
+      exact hres
     · intro v₂ m₂ _ hp2_mem
       wram_exec * [hfix₀.one, hi_eq]
-      refine ⟨by wram_simp, ?_⟩
-      wram_simp
-      refine cellBoundaryMem_finish_cell I _ (fun A => ?_) hp2_mem
-      rw [table, level_apply (G := I.grammar), ite_eq_left ⟨rfl, by omega⟩, cell, ite_eq_left rfl,
-        mem_leafCell (G := I.grammar), List.getElem?_eq_getElem hi]
-      exact ⟨fun ⟨idx, _, hidx, heq⟩ => ⟨I.word[i], rfl, heq ▸ List.getElem_mem hidx⟩,
-        fun ⟨a, ha, hmem_r⟩ => by
-          injection ha with ha'
-          subst ha'
-          obtain ⟨idx, hidx, heq⟩ := List.mem_iff_getElem.1 hmem_r
-          exact ⟨idx, hidx, hidx, heq⟩⟩
+      refine ⟨by wram_simp, by
+        wram_simp
+        refine cellBoundaryMem_finish_cell I _ (fun A => ?_) hp2_mem
+        rw [table, level_apply (G := I.grammar), ite_eq_left ⟨rfl, by omega⟩, cell, ite_eq_left rfl,
+          mem_leafCell (G := I.grammar), List.getElem?_eq_getElem hi]
+        simp [LeafAccProp, List.mem_iff_getElem]⟩
   · intro v m _ hx₁_mem
-    have hx₁_mem' : CellBoundaryMem I 0 (I.word.length - 0) m := by
-      simpa only [Nat.sub_zero] using hx₁_mem
-    refine ⟨?_, by struct_frame hfix₀, cellBoundaryMem_next_level I 0 hx₁_mem'⟩
-    ring_nf
-    omega
+    refine ⟨by ring_nf; omega, by struct_frame hfix₀,
+      cellBoundaryMem_next_level I 0 (by simpa only [Nat.sub_zero] using hx₁_mem)⟩
 
 /-! ## Execution of the node levels (`1 ≤ d < |w|`) -/
 
-private def SplitMatch (I : CYKInstance) (d i k' : ℕ)
-    (r : ChomskyNormalFormRule ℕ (Fin I.numNTs)) (A : Fin I.numNTs) : Prop :=
-  ∃ B C, r = .node A B C ∧
-    B ∈ table I.grammar I.word (k' + 1) i (k' + 1) ∧
-    C ∈ table I.grammar I.word (d - k') (i + k' + 1) (d - k')
+private def SplitMatch (I : CYKInstance) (d i k' : ℕ) :
+    ChomskyNormalFormRule ℕ (Fin I.numNTs) → Fin I.numNTs → Prop
+  | .leaf _ _, _ => False
+  | .node A₀ B C, A =>
+      A₀ = A ∧ B ∈ table I.grammar I.word (k' + 1) i (k' + 1) ∧
+        C ∈ table I.grammar I.word (d - k') (i + k' + 1) (d - k')
 
 private instance (I : CYKInstance) (d i k' : ℕ) (r : ChomskyNormalFormRule ℕ (Fin I.numNTs)) :
-    DecidablePred (SplitMatch I d i k' r) := fun A => by
-  unfold SplitMatch
-  cases r with
-  | leaf A₀ a₀ =>
-    exact isFalse fun ⟨B, C, h, _⟩ => by cases h
-  | node A₀ B₀ C₀ =>
-    exact decidable_of_iff
-      (A₀ = A ∧ B₀ ∈ table I.grammar I.word (k' + 1) i (k' + 1) ∧
-        C₀ ∈ table I.grammar I.word (d - k') (i + k' + 1) (d - k'))
-      ⟨fun ⟨hA, hB, hC⟩ => ⟨B₀, C₀, by rw [hA], hB, hC⟩,
-       fun ⟨B, C, h, hB, hC⟩ => by
-         injection h with hA hB' hC'
-         subst hA; subst hB'; subst hC'
-         exact ⟨rfl, hB, hC⟩⟩
+    DecidablePred (SplitMatch I d i k' r) := by
+  cases r <;> unfold SplitMatch <;> infer_instance
 
 private def NodeAccProp (I : CYKInstance) (d i k rIdx : ℕ) (A : Fin I.numNTs) : Prop :=
   (∃ k' < k, ∃ r ∈ I.rules, SplitMatch I d i k' r A) ∨
@@ -729,15 +654,17 @@ private instance (I : CYKInstance) (d i k rIdx : ℕ) :
   unfold NodeAccProp
   infer_instance
 
-private theorem nodeAccProp_step_none (I : CYKInstance) {d i k rIdx : ℕ}
-    (hrIdx : rIdx < I.rules.length)
-    (hnone : ∀ A, ¬SplitMatch I d i k I.rules[rIdx] A) (A : Fin I.numNTs) :
-    NodeAccProp I d i k rIdx A ↔ NodeAccProp I d i k (rIdx + 1) A :=
-  ⟨fun h => h.imp id fun ⟨idx, hlt, hidx, hsm⟩ => ⟨idx, Nat.lt_succ_of_lt hlt, hidx, hsm⟩,
-   fun h => h.imp id fun ⟨idx, hlt, hidx, hsm⟩ => by
-     rcases Nat.lt_succ_iff_lt_or_eq.1 hlt with hlt' | rfl
-     · exact ⟨idx, hlt', hidx, hsm⟩
-     · exact absurd hsm (hnone A)⟩
+private theorem nodeAccProp_succ (I : CYKInstance) {d i k rIdx : ℕ}
+    (hrIdx : rIdx < I.rules.length) (A : Fin I.numNTs) :
+    NodeAccProp I d i k (rIdx + 1) A ↔
+      NodeAccProp I d i k rIdx A ∨ SplitMatch I d i k I.rules[rIdx] A :=
+  ⟨fun h => h.elim (Or.inl ∘ Or.inl) fun ⟨idx, hlt, hidx, hsm⟩ => by
+      rcases Nat.lt_succ_iff_lt_or_eq.1 hlt with h' | rfl
+      · exact Or.inl (Or.inr ⟨idx, h', hidx, hsm⟩)
+      · exact Or.inr hsm,
+   fun h => h.elim (fun h' => h'.imp id fun ⟨idx, hlt, hidx, hsm⟩ =>
+      ⟨idx, Nat.lt_succ_of_lt hlt, hidx, hsm⟩)
+     (fun hsm => Or.inr ⟨rIdx, Nat.lt_succ_self _, hrIdx, hsm⟩)⟩
 
 private theorem exec_nodeRuleStep {w : ℕ} (I : CYKInstance) (hw : I.FitsWidth w)
     {d i k rIdx : ℕ} (hd1 : 1 ≤ d) (hd : d < I.word.length) (hi : i < I.word.length - d)
@@ -757,56 +684,37 @@ private theorem exec_nodeRuleStep {w : ℕ} (I : CYKInstance) (hw : I.FitsWidth 
   unfold nodeRuleBody nodeRuleLoad nodeSubcellLoads
   cases hr_eq : I.rules[rIdx] with
   | leaf A₀ a₀ =>
-    simp only [hr_eq, encodeRule, List.getElem_cons_zero, List.getElem_cons_succ]
-      at hm0 hm1 hm2 hm3
+    simp only [hr_eq, encodeRule, List.getElem_cons_zero, List.getElem_cons_succ] at hm0 hm1 hm2 hm3
     wram_exec *
     exact ⟨by wram_simp *, activeCellMem_congr I d i _ _
-      (nodeAccProp_step_none I hrIdx fun A ⟨_, _, hc, _⟩ => by rw [hr_eq] at hc; cases hc) hmem⟩
+      (by simp [nodeAccProp_succ I hrIdx, hr_eq, SplitMatch]) hmem⟩
   | node A₀ B₀ C₀ =>
-    simp only [hr_eq, encodeRule, List.getElem_cons_zero, List.getElem_cons_succ]
-      at hm0 hm1 hm2 hm3
+    simp only [hr_eq, encodeRule, List.getElem_cons_zero, List.getElem_cons_succ] at hm0 hm1 hm2 hm3
     have hle_left := cellBase_add_le_tableEnd I k i (by omega) (by omega)
     have hle_right := cellBase_add_le_tableEnd I (d - 1 - k) (i + k + 1) (by omega) (by omega)
     have hle_cur := cellBase_add_le_tableEnd I d i hd (by omega)
-    have hA_lt : A₀.val < I.numNTs := A₀.isLt
-    have hB_lt : B₀.val < I.numNTs := B₀.isLt
-    have hC_lt : C₀.val < I.numNTs := C₀.isLt
-    have hread_B : st.mem (cellBase I k i + B₀.val) =
-        (decide (B₀ ∈ table I.grammar I.word (k + 1) i (k + 1))).toNat :=
-      hmem.2.1 k hk i (by omega) B₀
-    have hread_C : st.mem (cellBase I (d - 1 - k) (i + k + 1) + C₀.val) =
-        (decide (C₀ ∈ table I.grammar I.word (d - k) (i + k + 1) (d - k))).toNat := by
-      have hraw := hmem.2.1 (d - 1 - k) (by omega) (i + k + 1) (by omega) C₀
-      rwa [show d - 1 - k + 1 = d - k by omega] at hraw
+    have ⟨_, _, _⟩ : A₀.val < I.numNTs ∧ B₀.val < I.numNTs ∧ C₀.val < I.numNTs :=
+      ⟨A₀.isLt, B₀.isLt, C₀.isLt⟩
+    have hread_B := hmem.2.1 k hk i (by omega) B₀
+    have hread_C := hmem.2.1 (d - 1 - k) (by omega) (i + k + 1) (by omega) C₀
+    rw [show d - 1 - k + 1 = d - k by omega] at hread_C
     by_cases hB : B₀ ∈ table I.grammar I.word (k + 1) i (k + 1)
     · simp only [hB, decide_true, Bool.toNat_true] at hread_B
       by_cases hC : C₀ ∈ table I.grammar I.word (d - k) (i + k + 1) (d - k)
       · simp only [hC, decide_true, Bool.toNat_true] at hread_C
         wram_exec *
-        refine ⟨by wram_simp *, ?_⟩
-        rw [Data.set_mem, Data.write_mem]
-        refine activeCellMem_write_one I (by omega) _ _ A₀ (fun A => ?_) hmem
-        constructor
-        · rintro (hprev | ⟨idx, hlt, hidx, hsm⟩)
-          · exact Or.inl (Or.inl hprev)
-          · rcases Nat.lt_succ_iff_lt_or_eq.1 hlt with hlt' | rfl
-            · exact Or.inl (Or.inr ⟨idx, hlt', hidx, hsm⟩)
-            · obtain ⟨_, _, hc, _⟩ := hsm
-              rw [hr_eq] at hc; injection hc with hA' _ _; exact Or.inr hA'.symm
-        · rintro ((hprev | ⟨idx, hlt, hidx, hsm⟩) | rfl)
-          · exact Or.inl hprev
-          · exact Or.inr ⟨idx, Nat.lt_succ_of_lt hlt, hidx, hsm⟩
-          · exact Or.inr ⟨rIdx, Nat.lt_succ_self _, hrIdx, B₀, C₀, hr_eq, hB, hC⟩
+        exact ⟨by wram_simp *, by
+          wram_simp
+          exact activeCellMem_write_one I (by omega) _ _ A₀
+            (by simp [nodeAccProp_succ I hrIdx, hr_eq, SplitMatch, hB, hC, eq_comm]) hmem⟩
       · simp only [hC, decide_false, Bool.toNat_false] at hread_C
         wram_exec *
         exact ⟨by wram_simp *, activeCellMem_congr I d i _ _
-          (nodeAccProp_step_none I hrIdx fun A ⟨_, _, hc, _, hC'⟩ => by
-            rw [hr_eq] at hc; injection hc with _ _ hCeq; subst hCeq; exact hC hC') hmem⟩
+          (by simp [nodeAccProp_succ I hrIdx, hr_eq, SplitMatch, hC]) hmem⟩
     · simp only [hB, decide_false, Bool.toNat_false] at hread_B
       wram_exec *
       exact ⟨by wram_simp *, activeCellMem_congr I d i _ _
-        (nodeAccProp_step_none I hrIdx fun A ⟨_, _, hc, hB', _⟩ => by
-          rw [hr_eq] at hc; injection hc with _ hBeq _; subst hBeq; exact hB hB') hmem⟩
+        (by simp [nodeAccProp_succ I hrIdx, hr_eq, SplitMatch, hB]) hmem⟩
 
 private theorem exec_nodeSplitStep {w : ℕ} (I : CYKInstance) (hw : I.FitsWidth w)
     {d i k : ℕ} (hd1 : 1 ≤ d) (hd : d < I.word.length) (hi : i < I.word.length - d) (hk : k < d)
@@ -831,24 +739,22 @@ private theorem exec_nodeSplitStep {w : ℕ} (I : CYKInstance) (hw : I.FitsWidth
   · intro rIdx hrlt v m hr_eq hq_mem
     wram_call (exec_nodeRuleStep I hw hd1 hd hi hk hrlt _ (by struct_frame hfix)
       (by wram_simp [hcb]) (by wram_simp [cellBase]) (by wram_simp [cellBase])
-      (by wram_simp [hr_eq]) (by wram_simp [hq_mem])) framed with v₂ m₂ ⟨hr₂, hm₂⟩
-    exact ⟨hr₂, hm₂⟩
+      (by wram_simp [hr_eq]) (by wram_simp [hq_mem])) framed with _ _ hres
+    exact hres
   · intro v m _ hp2_mem
     wram_exec * [hfix.one, hk_reg]
-    refine ⟨by wram_simp, ?_⟩
-    wram_simp
-    refine activeCellMem_congr I d i _ _ (fun A => ?_) hp2_mem
-    unfold NodeAccProp
-    constructor
-    · rintro (⟨k', hk', r, hr_mem, hsm⟩ | ⟨idx, _, hidx, hsm⟩)
-      · exact Or.inl ⟨k', Nat.lt_succ_of_lt hk', r, hr_mem, hsm⟩
-      · exact Or.inl ⟨k, Nat.lt_succ_self _, I.rules[idx], List.getElem_mem hidx, hsm⟩
-    · rintro (⟨k', hk', r, hr_mem, hsm⟩ | ⟨_, hlt, _⟩)
-      · rcases Nat.lt_succ_iff_lt_or_eq.1 hk' with hlt' | rfl
-        · exact Or.inl ⟨k', hlt', r, hr_mem, hsm⟩
-        · obtain ⟨idx, hidx, rfl⟩ := List.mem_iff_getElem.1 hr_mem
-          exact Or.inr ⟨idx, hidx, hidx, hsm⟩
-      · cases hlt
+    refine ⟨by wram_simp, by
+      wram_simp
+      refine activeCellMem_congr I d i _ _ (fun A => ?_) hp2_mem
+      simp only [NodeAccProp, Nat.lt_succ_iff_lt_or_eq, Nat.not_lt_zero, false_and, exists_false,
+        or_false, List.mem_iff_getElem]
+      exact ⟨fun h => h.elim (fun ⟨k', hk', r, hr, hm⟩ => ⟨k', Or.inl hk', r, hr, hm⟩)
+        (fun ⟨idx, hidx, _, hm⟩ => ⟨k, Or.inr rfl, _, ⟨idx, hidx, rfl⟩, hm⟩),
+        fun ⟨k', hk', r, hr, hm⟩ => hk'.elim (fun hlt => Or.inl ⟨k', hlt, r, hr, hm⟩)
+          (fun heq => by
+            subst heq
+            obtain ⟨idx, hidx, rfl⟩ := hr
+            exact Or.inr ⟨idx, hidx, hidx, hm⟩)⟩⟩
 
 private theorem exec_nodeCellStep {w : ℕ} (I : CYKInstance) (hw : I.FitsWidth w)
     {d i : ℕ} (hd1 : 1 ≤ d) (hd : d < I.word.length) (hi : i < I.word.length - d)
@@ -873,30 +779,26 @@ private theorem exec_nodeCellStep {w : ℕ} (I : CYKInstance) (hw : I.FitsWidth 
   · intro k hklt v m hk_eq hq_mem
     wram_call (exec_nodeSplitStep I hw hd1 hd hi hklt _ (by struct_frame hfix)
       (by wram_simp [hd_reg]) (by wram_simp [hi_reg]) (by wram_simp [cellBase])
-      (by wram_simp [hk_eq]) (by wram_simp [hq_mem])) framed with v₂ m₂ ⟨hk₂, hm₂⟩
+      (by wram_simp [hk_eq]) (by wram_simp [hq_mem])) framed with _ _ ⟨hk₂, hm₂⟩
     exact ⟨le_rfl, hk₂, hm₂⟩
   · intro v m _ hp2_mem
     wram_exec * [hfix.one, hi_reg]
-    have hle_d : d * (21 * I.rules.length + 18) ≤
-        (I.word.length - 1) * (21 * I.rules.length + 18) :=
-      Nat.mul_le_mul_right _ (by omega)
-    refine ⟨by simp only [Nat.add_assoc, Nat.reduceAdd]; omega, by wram_simp, ?_⟩
-    wram_simp
-    refine cellBoundaryMem_finish_cell I _ (fun A => ?_) hp2_mem
-    rw [table, level_apply (G := I.grammar), ite_eq_left ⟨rfl, by omega⟩, cell,
-      ite_eq_right (by omega), mem_nodeCell (G := I.grammar), Nat.add_sub_cancel]
-    simp only [NodeAccProp, SplitMatch, Nat.not_lt_zero, false_and, exists_false, or_false]
-    constructor
-    · rintro ⟨k', hk', _, hr_mem, B, C, rfl, hB, hC⟩
-      have hk_sub : d + 1 - k' - 1 = d - k' := by omega
-      refine ⟨k', hk', B, C, hr_mem, ?_, ?_⟩
-      · rwa [table_eq_of_le (G := I.grammar) (by omega) i]
-      · rwa [hk_sub, table_eq_of_le (G := I.grammar) (by omega) (i + k' + 1)]
-    · rintro ⟨k', hk', B, C, hr_mem, hB, hC⟩
-      have hk_sub : d + 1 - k' - 1 = d - k' := by omega
-      refine ⟨k', hk', .node A B C, hr_mem, B, C, rfl, ?_, ?_⟩
-      · rwa [table_eq_of_le (G := I.grammar) (by omega) i] at hB
-      · rwa [hk_sub, table_eq_of_le (G := I.grammar) (by omega) (i + k' + 1)] at hC
+    have := Nat.mul_le_mul_right (21 * I.rules.length + 18) (by omega : d ≤ I.word.length - 1)
+    refine ⟨by simp only [Nat.add_assoc, Nat.reduceAdd]; omega, by wram_simp, by
+      wram_simp
+      refine cellBoundaryMem_finish_cell I _ (fun A => ?_) hp2_mem
+      rw [table, level_apply (G := I.grammar), ite_eq_left ⟨rfl, by omega⟩, cell,
+        ite_eq_right (by omega), mem_nodeCell (G := I.grammar), Nat.add_sub_cancel]
+      simp only [NodeAccProp, Nat.not_lt_zero, false_and, exists_false, or_false]
+      refine exists_congr fun k' => and_congr_right fun hk' => ?_
+      rw [show d + 1 - k' - 1 = d - k' by omega,
+        table_eq_of_le (G := I.grammar) (by omega) i,
+        table_eq_of_le (G := I.grammar) (by omega) (i + k' + 1)]
+      exact ⟨fun ⟨r, hr, h⟩ => by
+          cases r with
+          | leaf => cases h
+          | node _ B C => exact ⟨B, C, h.1 ▸ hr, h.2⟩,
+        fun ⟨B, C, hr, hB, hC⟩ => ⟨.node A B C, hr, rfl, hB, hC⟩⟩⟩
 
 private theorem exec_nodeLevels {w : ℕ} (I : CYKInstance) (hw : I.FitsWidth w)
     (hn_pos : 0 < I.word.length) (x₁ : Data 24)
@@ -926,13 +828,10 @@ private theorem exec_nodeLevels {w : ℕ} (I : CYKInstance) (hw : I.FitsWidth w)
       exact ⟨le_rfl, hi₃, hm₃⟩
     · intro v₂ m₂ _ hp2_mem
       wram_exec * [hfix₁.one, hd_eq]
-      have hle_row : (I.word.length - d) *
-          ((I.word.length - 1) * (21 * I.rules.length + 18) + 10) ≤
-          (I.word.length - 1) *
-            ((I.word.length - 1) * (21 * I.rules.length + 18) + 10) :=
-        Nat.mul_le_mul_right _ (by omega)
+      have := Nat.mul_le_mul_right ((I.word.length - 1) * (21 * I.rules.length + 18) + 10)
+        (by omega : I.word.length - d ≤ I.word.length - 1)
       refine ⟨by wram_simp [Nat.add_assoc]; omega, by wram_simp,
-        by wram_simp; exact cellBoundaryMem_next_level I d hp2_mem⟩
+        cellBoundaryMem_next_level I d (by wram_simp [hp2_mem])⟩
   · intro v m _ ⟨_, hx₂_mem⟩
     refine ⟨by wram_simp [Nat.add_assoc]; omega, by struct_frame hfix₁, hx₂_mem⟩
 
@@ -953,45 +852,39 @@ private theorem exec_cykCode {w : ℕ} (I : CYKInstance) (hw : I.FitsWidth w) :
   obtain ⟨x₀, hsetup, hx₀_mem, hfix₀, htag₀⟩ := exec_cykSetup I hw
   by_cases hw_nil : I.word = []
   · have hn0 : x₀.regs regN = 0 := hfix₀.n.trans (by simp [hw_nil])
-    have hbr : ∃ xf, ExecWithin w (.branch (.lt regTag regN) cykNonempty (ram[ regTag ← regNil ]))
-        x₀ xf 3 ∧ xf.regs regTag = I.nilRule.toNat := by
+    obtain ⟨xf, hbr_ex, hres⟩ :
+        ∃ xf, ExecWithin w (.branch (.lt regTag regN) cykNonempty (ram[ regTag ← regNil ]))
+          x₀ xf 3 ∧ xf.regs regTag = I.nilRule.toNat := by
       wram_exec *
       wram_simp *
-    obtain ⟨xf, hbr_ex, hres⟩ := hbr
-    refine ⟨xf, (hsetup.seq hbr_ex).mono (by rw [ite_eq_left hw_nil]), ?_⟩
-    rw [hres, cyk, ite_eq_left hw_nil]
+    exact ⟨xf, (hsetup.seq hbr_ex).mono (by rw [ite_eq_left hw_nil]),
+      by rw [hres, cyk, ite_eq_left hw_nil]⟩
   · have hn_pos : 0 < I.word.length := List.length_pos_of_ne_nil hw_nil
-    have hlt : Cond.Holds (.lt regTag regN) x₀ := by
-      simp [Cond.holds_lt, htag₀, hfix₀.n, hn_pos]
-    have hmem₀ : CellBoundaryMem I 0 0 x₀.mem := by
-      refine ⟨fun addr _ => hx₀_mem ▸ rfl,
-        fun _ hd' => absurd hd' (Nat.not_lt_zero _),
-        fun _ hi' => absurd hi' (Nat.not_lt_zero _),
-        fun addr haddr => ?_⟩
-      rw [hx₀_mem]
-      exact init_mem_above I.encode (by dsimp only [cellBase] at haddr; omega)
+    have hmem₀ : CellBoundaryMem I 0 0 x₀.mem :=
+      ⟨fun _ _ => hx₀_mem ▸ rfl, fun _ h => absurd h (Nat.not_lt_zero _),
+        fun _ h => absurd h (Nat.not_lt_zero _),
+        fun _ h => hx₀_mem ▸ Data.init_mem_of_length_lt (by dsimp only [cellBase] at h; omega)⟩
     obtain ⟨x₁, hleaf, hfix₁, hmem₁⟩ := exec_leafLevel I hw x₀ hfix₀ hmem₀
     obtain ⟨x₂, hnodes, hfix₂, hmem₂⟩ := exec_nodeLevels I hw hn_pos x₁ hfix₁ hmem₁
     have hlen := I.length_encode
     have ⟨hf1, _, hf3⟩ := le_tableBound_of_lt I (I.word.length - 1) 0 (by omega) hn_pos
     simp only [Nat.add_zero] at hf3
-    have hinit_lt : I.initial.val < I.numNTs := I.initial.isLt
+    have hinit_lt := I.initial.isLt
     have hread_init := hmem₂.2.1 (I.word.length - 1) (by omega) 0 (by omega) I.initial
-    have haddr_eq :
-        I.encode.length + 1 + (I.word.length - 1) * I.word.length * I.numNTs + I.initial.val =
-          cellBase I (I.word.length - 1) 0 + I.initial.val := by simp [cellBase]
-    have hfin : ∃ xf, ExecWithin w cykFinalRead x₂ xf 6 ∧
-        xf.regs regTag = (cyk I.grammar I.word).toNat := by
+    obtain ⟨xf, hfin_ex, hres⟩ :
+        ∃ xf, ExecWithin w cykFinalRead x₂ xf 6 ∧
+          xf.regs regTag = (cyk I.grammar I.word).toNat := by
       dsimp only [CYKInstance.FitsWidth] at hw
       wram_exec * [cykFinalRead]
       wram_simp *
-      rw [haddr_eq, hread_init, show I.word.length - 1 + 1 = I.word.length by omega,
+      have haddr : I.encode.length + 1 + (I.word.length - 1) * I.word.length * I.numNTs +
+          I.initial.val = cellBase I (I.word.length - 1) 0 + I.initial.val := by simp [cellBase]
+      rw [haddr, hread_init, show I.word.length - 1 + 1 = I.word.length by omega,
         cyk, ite_eq_right hw_nil]
-    obtain ⟨xf, hfin_ex, hres⟩ := hfin
-    have hbr := ExecWithin.branch_pos (neg := ram[ regTag ← regNil ]) hlt
-      (hleaf.seq (hnodes.seq hfin_ex))
     obtain ⟨m, hm⟩ : ∃ m, I.word.length = m + 1 := ⟨I.word.length - 1, by omega⟩
-    refine ⟨xf, (hsetup.seq hbr).mono ?_, hres⟩
+    refine ⟨xf, (hsetup.seq (ExecWithin.branch_pos (cond := .lt regTag regN)
+        (neg := ram[ regTag ← regNil ]) (by rw [Cond.holds_lt, htag₀, hfix₀.n]; exact hn_pos)
+        (hleaf.seq (hnodes.seq hfin_ex)))).mono ?_, hres⟩
     rw [ite_eq_right hw_nil, hm, Nat.add_sub_cancel]
     exact (le_of_eq (by ring)).trans (poly_bound_nonempty I.rules.length m)
 
@@ -1001,20 +894,16 @@ private theorem exec_cykCode {w : ℕ} (I : CYKInstance) (hw : I.FitsWidth w) :
 theorem computesInTime_cyk :
     cykProgram.ComputesInTime (fun _ => CYKInstance.encode)
       (fun I _ => I.timeBound) CYKInstance.FitsWidth
-      (fun I => (cyk I.grammar I.word).toNat) := by
-  refine (cykCode.computesInTime_program regTag
-    (time := fun I _ =>
-      if I.word = [] then 20 else 41 * (I.rules.length + 1) * I.word.length ^ 3) ?_).mono ?_
+      (fun I => (cyk I.grammar I.word).toNat) :=
+  (cykCode.computesInTime_program regTag (fun I w hw _ => exec_cykCode I hw)).mono
+    (fun I _ => by
+      unfold CYKInstance.timeBound
+      split_ifs with hw
+      · omega
+      · have := Nat.mul_pos (Nat.succ_pos I.rules.length)
+          (Nat.pow_pos (List.length_pos_of_ne_nil hw) (n := 3))
+        nlinarith)
     (fun _ _ h => h)
-  · intro I w hw _
-    exact exec_cykCode I hw
-  · intro I _
-    unfold CYKInstance.timeBound
-    split_ifs with hw
-    · omega
-    · have hpos : 1 ≤ (I.rules.length + 1) * I.word.length ^ 3 :=
-        Nat.mul_pos (Nat.succ_pos _) (Nat.pow_pos (List.length_pos_of_ne_nil hw))
-      nlinarith
 
 /-- **Word-RAM decision running time of CYK.** `cykProgram` decides membership in
 `I.grammar.toCFG.language` within `I.timeBound` instructions (`21` on `[]`, and
@@ -1022,8 +911,7 @@ theorem computesInTime_cyk :
 theorem decidesInTime_cyk :
     cykProgram.DecidesInTime (fun _ => CYKInstance.encode)
       {I : CYKInstance | I.word ∈ I.grammar.toCFG.language}
-      (fun I _ => I.timeBound) CYKInstance.FitsWidth := by
-  intro I w hw hin
+      (fun I _ => I.timeBound) CYKInstance.FitsWidth := fun I w hw hin => by
   obtain ⟨n, hexec, hle⟩ := computesInTime_cyk I w hw hin
   refine ⟨(cyk I.grammar I.word).toNat, n, hexec, hle, Bool.toNat_le _, ?_⟩
   rw [Set.mem_ofPred_eq, ← cyk_eq_true_iff (G := I.grammar) (w := I.word)]

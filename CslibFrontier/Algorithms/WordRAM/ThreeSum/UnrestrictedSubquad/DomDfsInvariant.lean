@@ -19,8 +19,6 @@ import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Computability.WordRAM.SymbolicExec.MemFrame
 import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Foundations.Data.Nat.Clog
-import CslibFrontier.Tactic.Fits
-import Mathlib.Tactic.Linarith
 
 /-!
 # Dominance DFS Stack Representation, Invariants, and Midpoint-Split Algebra
@@ -177,6 +175,13 @@ private structure DomFrameSplitProps (I : ZeroTriangleInstance) (M b0 ds c m : �
       domFramePairs I b0 ds π ((pts.take m).filter (fun p => decide (p < I.t)) ++
         (pts.drop m).filter (fun p => !decide (p < I.t)))
 
+@[local grind =]
+private theorem mem_domFramePairs {I : ZeroTriangleInstance} {b0 ds : ℕ} {π pts : List ℕ}
+    {p : Fin I.t × Fin I.t} :
+    p ∈ domFramePairs I b0 ds π pts ↔
+      p.1.val ∈ pts ∧ I.t + p.2.val ∈ pts ∧ SlabPairMatches I b0 ds π p.1 p.2 := by
+  simp [domFramePairs]
+
 /-- Splitting a sorted nodup list `pts` at index `m` partitions `domFramePairs` into three
 disjoint pieces (left, right, and red–blue cross pairs). -/
 private theorem domFramePairs_split {I : ZeroTriangleInstance} {M b0 ds c m : ℕ}
@@ -186,92 +191,35 @@ private theorem domFramePairs_split {I : ZeroTriangleInstance} {M b0 ds c m : �
     (hBC : ∀ b c : Fin I.t, (I.wBC b c).natAbs ≤ M)
     (hpw : pts.Pairwise (fun p q => domCoordKey I M b0 π c p ≤ domCoordKey I M b0 π c q)) :
     DomFrameSplitProps I M b0 ds c m π pts := by
-  set L := pts.take m
-  set R := pts.drop m
-  set redPts := L.filter (fun p => decide (p < I.t))
-  set bluePts := R.filter (fun p => !decide (p < I.t))
-  set crossPts := redPts ++ bluePts
-  have hLR : L ++ R = pts := List.take_append_drop m pts
+  have hLR : pts.take m ++ pts.drop m = pts := List.take_append_drop m pts
   obtain ⟨hL_nd, hR_nd, hLR_disj⟩ := List.nodup_append.mp (hLR.symm ▸ hnd)
   obtain ⟨hL_pw, hR_pw, hLR_pw⟩ := List.pairwise_append.mp (hLR.symm ▸ hpw)
-  have hcross_nd : crossPts.Nodup := List.nodup_append.mpr ⟨hL_nd.filter _, hR_nd.filter _,
-    fun a ha b hb => by
-      simp only [redPts, bluePts, List.mem_filter, decide_eq_true_eq, Bool.not_eq_eq_eq_not,
-        Bool.not_true, decide_eq_false_iff_not] at ha hb
-      omega⟩
-  have hcross_key : ∀ a (ha : a < I.t), a ∈ redPts → ∀ b (hb : b < I.t), I.t + b ∈ bluePts →
-      domCoordKey I M b0 π c a ≤ domCoordKey I M b0 π c (I.t + b) := fun a _ ha b _ hb =>
-    hLR_pw a (List.mem_of_mem_filter ha) (I.t + b) (List.mem_of_mem_filter hb)
-  have hno_RL : ∀ (a b : Fin I.t), a.val ∈ R → I.t + b.val ∈ L → ¬SlabPairMatches I b0 ds π a b :=
-    fun a b haR hbL hmatch =>
-      (domCoordKey_blue_le_red_iff
-        (by
-          have := (perm_range_getD_lt hπ_perm).2 c (by omega)
-          omega)
-        (by
-          have := (perm_range_getD_lt hπ_perm).2 (c + 1) hc_lt
-          omega)).mp
-        (hLR_pw (I.t + b.val) hbL a.val haR)
-        ((slabPairMatches_iff_forall_domCoordKey hπ_perm hb0_ds hAB hBC a b).mp hmatch c hc_lt)
-  have hmem_cross_red : ∀ a : Fin I.t,
-      a.val ∈ (pts.take m).filter (fun p => decide (p < I.t)) ++
-        (pts.drop m).filter (fun p => !decide (p < I.t)) ↔ a.val ∈ pts.take m := fun a => by
-    simp only [List.mem_append, List.mem_filter, decide_eq_true_eq,
-      Bool.not_eq_eq_eq_not, Bool.not_true, decide_eq_false_iff_not, a.isLt, and_true,
-      not_true_eq_false, and_false, or_false]
-  have hmem_cross_blue : ∀ b : Fin I.t,
-      I.t + b.val ∈ (pts.take m).filter (fun p => decide (p < I.t)) ++
-        (pts.drop m).filter (fun p => !decide (p < I.t)) ↔ I.t + b.val ∈ pts.drop m := fun b => by
-    have hge : ¬(I.t + b.val < I.t) := by omega
-    simp only [List.mem_append, List.mem_filter, decide_eq_true_eq,
-      Bool.not_eq_eq_eq_not, Bool.not_true, decide_eq_false_iff_not, hge, and_false,
-      not_false_eq_true, and_true, false_or]
-  refine ⟨hL_nd, hR_nd, hcross_nd, hL_pw, hR_pw, hcross_key,
-    Finset.disjoint_left.mpr fun p hpL hpR => by
-      simp only [domFramePairs, Finset.mem_filter] at hpL hpR
-      obtain ⟨_, haL, _, _⟩ := hpL
-      obtain ⟨_, haR, _, _⟩ := hpR
-      exact hLR_disj p.1.val haL p.1.val haR rfl,
-    Finset.disjoint_left.mpr fun p hpL hpC => by
-      simp only [domFramePairs, Finset.mem_filter, hmem_cross_blue] at hpL hpC
-      obtain ⟨_, _, hbL, _⟩ := hpL
-      obtain ⟨_, _, hbC, _⟩ := hpC
-      exact hLR_disj (I.t + p.2.val) hbL (I.t + p.2.val) hbC rfl,
-    Finset.disjoint_left.mpr fun p hpR hpC => by
-      simp only [domFramePairs, Finset.mem_filter, hmem_cross_red] at hpR hpC
-      obtain ⟨_, haR, _, _⟩ := hpR
-      obtain ⟨_, haC, _, _⟩ := hpC
-      exact hLR_disj p.1.val haC p.1.val haR rfl, ?_⟩
-  have hmem_pts : ∀ x, x ∈ pts ↔ x ∈ pts.take m ∨ x ∈ pts.drop m := fun x => by
-    rw [← List.mem_append, List.take_append_drop]
+  have hno_RL (a b : Fin I.t) (haR : a.val ∈ pts.drop m) (hbL : I.t + b.val ∈ pts.take m)
+      (hmatch : SlabPairMatches I b0 ds π a b) : False :=
+    (domCoordKey_blue_le_red_iff
+        (by have := (perm_range_getD_lt hπ_perm).2 c (by omega); omega)
+        (by have := (perm_range_getD_lt hπ_perm).2 (c + 1) hc_lt; omega)).mp
+      (hLR_pw _ hbL _ haR)
+      ((slabPairMatches_iff_forall_domCoordKey hπ_perm hb0_ds hAB hBC a b).mp hmatch c hc_lt)
+  refine ⟨hL_nd, hR_nd, List.nodup_append.mpr ⟨hL_nd.filter _, hR_nd.filter _, by grind⟩,
+    hL_pw, hR_pw,
+    fun a _ ha b _ hb => hLR_pw _ (List.mem_of_mem_filter ha) _ (List.mem_of_mem_filter hb),
+    Finset.disjoint_left.mpr fun p hpL hpR => by grind [hLR_disj p.1.val],
+    Finset.disjoint_left.mpr fun p hpL hpC => by grind [p.1.isLt, hLR_disj (I.t + p.2.val)],
+    Finset.disjoint_left.mpr fun p hpR hpC => by grind [p.1.isLt, hLR_disj p.1.val], ?_⟩
+  have hmem (x : ℕ) : x ∈ pts ↔ x ∈ pts.take m ∨ x ∈ pts.drop m := by
+    rw [← List.mem_append, hLR]
   ext p
-  simp only [domFramePairs, Finset.mem_union, Finset.mem_filter, Finset.mem_univ, true_and,
-    hmem_cross_red, hmem_cross_blue]
-  rw [hmem_pts p.1.val, hmem_pts (I.t + p.2.val)]
-  constructor
-  · rintro ⟨haL | haR, hbL | hbR, hm⟩
-    · exact Or.inl (Or.inl ⟨haL, hbL, hm⟩)
-    · exact Or.inr ⟨haL, hbR, hm⟩
-    · exact absurd hm (hno_RL p.1 p.2 haR hbL)
-    · exact Or.inl (Or.inr ⟨haR, hbR, hm⟩)
-  · rintro ((⟨ha, hb, hm⟩ | ⟨ha, hb, hm⟩) | ⟨ha, hb, hm⟩)
-    · exact ⟨Or.inl ha, Or.inl hb, hm⟩
-    · exact ⟨Or.inr ha, Or.inr hb, hm⟩
-    · exact ⟨Or.inl ha, Or.inr hb, hm⟩
+  grind [p.1.isLt, hno_RL p.1 p.2]
 
 private theorem domFramePairs_eq_empty_of_length_le_one {I : ZeroTriangleInstance}
     {b0 ds : ℕ} {π pts : List ℕ} (hlen : pts.length ≤ 1) :
     domFramePairs I b0 ds π pts = ∅ := by
-  rw [Finset.eq_empty_iff_forall_notMem]
-  intro p hp
-  simp only [domFramePairs, Finset.mem_filter] at hp
-  obtain ⟨_, hp1, hp2, _⟩ := hp
-  obtain ⟨i, hi, hai⟩ := List.getElem_of_mem hp1
-  obtain ⟨j, hj, hbj⟩ := List.getElem_of_mem hp2
-  have hij : i = j := by omega
-  subst hij
-  have hlt := p.1.isLt
-  omega
+  match pts with
+  | [] | [_] =>
+    ext p
+    grind [p.1.isLt]
+  | _ :: _ :: _ => simp at hlen
 
 /-- Every stack of pairwise interval-disjoint frames of length `≥ 2` across `m` coordinates has
 depth at most `m * t`. -/
@@ -280,63 +228,40 @@ theorem domStack_length_le {m t : ℕ} (frames : List DomFrame)
     (hr_le : ∀ f ∈ frames, f.r ≤ 2 * t)
     (hdisj : frames.Pairwise (fun f₁ f₂ => f₁.c = f₂.c → f₁.r ≤ f₂.l ∨ f₂.r ≤ f₁.l)) :
     frames.length ≤ m * t := by
-  have hpart : frames.length = ∑ c ∈ Finset.range m,
-      (frames.filter (fun f => decide (f.c = c))).length := by
-    clear hdisj hlen hr_le
-    induction frames with
-    | nil => simp
-    | cons hd tl ih =>
-      have hhd := hc_lt hd (List.mem_cons_self ..)
-      rw [List.length_cons, ih (fun f hf => hc_lt f (List.mem_cons_of_mem _ hf))]
-      simp only [List.filter_cons]
-      have hsum_add : ∑ c ∈ Finset.range m,
-          (if decide (hd.c = c) then hd :: tl.filter (fun f => decide (f.c = c))
-            else tl.filter (fun f => decide (f.c = c))).length =
-          ∑ c ∈ Finset.range m, ((tl.filter (fun f => decide (f.c = c))).length +
-            if hd.c = c then 1 else 0) :=
-        Finset.sum_congr rfl fun c _ => by by_cases h : hd.c = c <;> simp [h]
-      rw [hsum_add, Finset.sum_add_distrib, Finset.sum_ite_eq,
-        ite_eq_left (Finset.mem_range.mpr hhd)]
-  have hlevel : ∀ c < m, (frames.filter (fun f => decide (f.c = c))).length ≤ t := by
-    intro c _
-    set L := frames.filter (fun f => decide (f.c = c))
-    have hL_len : ∀ i : Fin L.length, L[i].l + 2 ≤ L[i].r := fun i =>
-      hlen _ (List.mem_of_mem_filter (List.getElem_mem i.isLt))
-    have hL_rle : ∀ i : Fin L.length, L[i].r ≤ 2 * t := fun i =>
-      hr_le _ (List.mem_of_mem_filter (List.getElem_mem i.isLt))
-    have hL_disj : ∀ i j : Fin L.length, i ≠ j →
-        Disjoint (Finset.Ico L[i].l L[i].r) (Finset.Ico L[j].l L[j].r) := by
-      have hpwL : L.Pairwise (fun f₁ f₂ => f₁.r ≤ f₂.l ∨ f₂.r ≤ f₁.l) := by
-        refine (hdisj.filter _).imp_of_mem fun {a b} ha hb hab => ?_
-        have ha' : a.c = c := by simpa using (List.mem_filter.mp ha).2
-        have hb' : b.c = c := by simpa using (List.mem_filter.mp hb).2
-        exact hab (ha'.trans hb'.symm)
-      intro i j hij
-      refine Finset.disjoint_left.mpr fun x hxi hxj => ?_
-      simp only [Finset.mem_Ico, Fin.getElem_fin] at hxi hxj
-      rcases lt_or_gt_of_ne (Fin.val_ne_of_ne hij) with hlt | hgt
-      · rcases List.pairwise_iff_getElem.mp hpwL i.val j.val i.isLt j.isLt hlt with h | h <;> omega
-      · rcases List.pairwise_iff_getElem.mp hpwL j.val i.val j.isLt i.isLt hgt with h | h <;> omega
-    have hsum : ∑ i : Fin L.length, (Finset.Ico L[i].l L[i].r).card ≤ 2 * t := by
-      rw [← Finset.card_biUnion (fun i _ j _ hij => hL_disj i j hij)]
-      calc (Finset.univ.biUnion fun i : Fin L.length => Finset.Ico L[i].l L[i].r).card
-          ≤ (Finset.range (2 * t)).card := Finset.card_le_card fun x hx => by
-            simp only [Finset.mem_biUnion, Finset.mem_univ, Finset.mem_Ico, true_and,
-              Finset.mem_range] at hx ⊢
-            obtain ⟨i, _, hxr⟩ := hx
-            exact lt_of_lt_of_le hxr (hL_rle i)
-        _ = 2 * t := Finset.card_range _
-    have hlb : 2 * L.length ≤ ∑ i : Fin L.length, (Finset.Ico L[i].l L[i].r).card := by
-      calc 2 * L.length = ∑ _i : Fin L.length, 2 := by simp [Nat.mul_comm]
-        _ ≤ ∑ i : Fin L.length, (Finset.Ico L[i].l L[i].r).card := Finset.sum_le_sum fun i _ => by
-            rw [Nat.card_Ico]
-            have := hL_len i
-            omega
-    omega
-  rw [hpart]
-  calc ∑ c ∈ Finset.range m, (frames.filter (fun f => decide (f.c = c))).length
-      ≤ ∑ _c ∈ Finset.range m, t := Finset.sum_le_sum fun c hc => hlevel c (Finset.mem_range.mp hc)
-    _ = m * t := by simp
+  let iv (i : Fin frames.length) :=
+    Finset.Ico (frames[i.val].c * (2 * t) + frames[i.val].l)
+      (frames[i.val].c * (2 * t) + frames[i.val].r)
+  have hstride {a b : ℕ} (h : a < b) : a * (2 * t) + 2 * t ≤ b * (2 * t) :=
+    Nat.succ_mul a (2 * t) ▸ Nat.mul_le_mul_right (2 * t) h
+  have hpw : ∀ i j : Fin frames.length, i ≠ j → Disjoint (iv i) (iv j) := fun i j hij =>
+    Finset.disjoint_left.mpr fun x hxi hxj => by
+      simp only [iv, Finset.mem_Ico] at hxi hxj
+      have hri := hr_le _ (List.getElem_mem i.isLt)
+      have hrj := hr_le _ (List.getElem_mem j.isLt)
+      rcases lt_trichotomy frames[i.val].c frames[j.val].c with hc | hc | hc
+      · have := hstride hc
+        omega
+      · rw [hc] at hxi
+        rcases lt_or_gt_of_ne (Fin.val_ne_of_ne hij) with h | h
+        · rcases List.pairwise_iff_getElem.mp hdisj _ _ i.isLt j.isLt h hc with _ | _ <;> omega
+        · rcases List.pairwise_iff_getElem.mp hdisj _ _ j.isLt i.isLt h hc.symm with _ | _ <;> omega
+      · have := hstride hc
+        omega
+  have hbound : 2 * frames.length ≤ m * (2 * t) := calc
+    2 * frames.length = ∑ _i : Fin frames.length, 2 := by simp [Nat.mul_comm]
+    _ ≤ ∑ i : Fin frames.length, (iv i).card := Finset.sum_le_sum fun i _ => by
+        have := hlen _ (List.getElem_mem i.isLt)
+        simp only [iv, Nat.card_Ico]; omega
+    _ = (Finset.univ.biUnion iv).card := (Finset.card_biUnion fun i _ j _ hij => hpw i j hij).symm
+    _ ≤ (Finset.range (m * (2 * t))).card := Finset.card_le_card fun x hx => by
+        simp only [iv, Finset.mem_biUnion, Finset.mem_univ, true_and, Finset.mem_Ico,
+          Finset.mem_range] at hx ⊢
+        obtain ⟨i, _, hxr⟩ := hx
+        have := hr_le _ (List.getElem_mem i.isLt)
+        have := hstride (hc_lt _ (List.getElem_mem i.isLt))
+        omega
+    _ = m * (2 * t) := Finset.card_range _
+  linarith
 
 /-! ## Dominance DFS Context, Stack Invariant, and Potential -/
 
@@ -389,47 +314,19 @@ theorem ChanDomCtx.of_mem_regs_eq {I : ZeroTriangleInstance} {bAB bBC bAC M work
     (hdisj : MatrixBasesBefore I.t bAB bBC bAC work)
     (hπ_len : π.length ≤ d)
     (hregs : ∀ i : Fin 44, i.val < 18 → i ≠ zAns → s'.regs i = s.regs i)
-    (hans : s'.regs zAns ≤ 1) : ChanDomCtx I bAB bBC bAC M work d b0 ds π s' where
-  mat :=
-    { ab := fun a b => by
-        have := List.mul_add_lt_sq a.isLt b.isLt
-        have := hdisj.ab
-        rw [hmem_lt _ (by omega)]
-        exact h.mat.ab a b
-      bc := fun b c => by
-        have := List.mul_add_lt_sq b.isLt c.isLt
-        have := hdisj.bc
-        rw [hmem_lt _ (by omega)]
-        exact h.mat.bc b c
-      ac := fun a c => by
-        have := List.mul_add_lt_sq a.isLt c.isLt
-        have := hdisj.ac
-        rw [hmem_lt _ (by omega)]
-        exact h.mat.ac a c
-      boundAB := h.mat.boundAB
-      boundBC := h.mat.boundBC
-      boundAC := h.mat.boundAC }
-  π_hold := fun q => by
-    dsimp only [Block.read]
-    have hql : q.val < π.length := q.isLt
-    rw [hmem_lt _ (by omega)]
-    exact h.π_hold q
-  rT := (hregs zT (by decide) (by decide)).trans h.rT
-  rAB := (hregs zBaseAB (by decide) (by decide)).trans h.rAB
-  rBC := (hregs zBaseBC (by decide) (by decide)).trans h.rBC
-  rAC := (hregs zBaseAC (by decide) (by decide)).trans h.rAC
-  rM := (hregs zM (by decide) (by decide)).trans h.rM
-  rWork := (hregs zWork (by decide) (by decide)).trans h.rWork
-  rD := (hregs zD (by decide) (by decide)).trans h.rD
-  rB0 := (hregs zB0 (by decide) (by decide)).trans h.rB0
-  rDs := (hregs zDs (by decide) (by decide)).trans h.rDs
-  rMCoord := (hregs zMCoord (by decide) (by decide)).trans h.rMCoord
-  rZero := (hregs zZero (by decide) (by decide)).trans h.rZero
-  rOne := (hregs zOne (by decide) (by decide)).trans h.rOne
-  rTwo := (hregs zTwo (by decide) (by decide)).trans h.rTwo
-  rTwoM := (hregs zTwoM (by decide) (by decide)).trans h.rTwoM
-  rThreeM := (hregs zThreeM (by decide) (by decide)).trans h.rThreeM
-  ans_le := hans
+    (hans : s'.regs zAns ≤ 1) : ChanDomCtx I bAB bBC bAC M work d b0 ds π s' := by
+  have hm {base x y} (hb : base + I.t * I.t ≤ work) (hx : x < I.t) (hy : y < I.t) :
+      s'.mem (base + (x * I.t + y)) = s.mem (base + (x * I.t + y)) :=
+    hmem_lt _ (by have := List.mul_add_lt_sq hx hy; omega)
+  rcases h with ⟨hmat, hπ, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, _⟩
+  refine ⟨⟨fun a b => (hm hdisj.ab a.isLt b.isLt).trans (hmat.ab a b),
+      fun b c => (hm hdisj.bc b.isLt c.isLt).trans (hmat.bc b c),
+      fun a c => (hm hdisj.ac a.isLt c.isLt).trans (hmat.ac a c),
+      hmat.boundAB, hmat.boundBC, hmat.boundAC⟩,
+    fun q => (hmem_lt (work + q.val) (by have : q.val < π.length := q.isLt; omega)).trans (hπ q),
+    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hans⟩
+  all_goals rw [hregs _ (by decide) (by decide)]
+  all_goals assumption
 
 /-- Validity invariant for an individual frame `f` stored at level `f.c` in memory `mem`. -/
 structure DomFrameValid (I : ZeroTriangleInstance) (M work d b0 ds : ℕ) (π : List ℕ)
@@ -539,11 +436,8 @@ theorem domFrameValid_of_mem_eq {I : ZeroTriangleInstance} {M work d b0 ds : ℕ
     (heq : ∀ q < f.r - f.l, m₂ (chanLevelBase work d I.t + f.c * (2 * I.t) + f.l + q) =
       m₁ (chanLevelBase work d I.t + f.c * (2 * I.t) + f.l + q)) :
     DomFrameValid I M work d b0 ds π f m₂ :=
-  ⟨hf.c_lt, hf.len_ge, hf.r_le, hf.pts_len, fun q => by
-    dsimp only [Block.read]
-    have hq_lt : q.val < f.r - f.l := hf.pts_len ▸ q.isLt
-    rw [heq q.val hq_lt]
-    exact hf.holds q,
+  ⟨hf.c_lt, hf.len_ge, hf.r_le, hf.pts_len,
+    fun q => (heq q.val (hf.pts_len ▸ q.isLt)).trans (hf.holds q),
     hf.nodup, hf.lt_two_t, hf.sorted, hf.pre_dom⟩
 
 /-- Executing `domDfsCondPushCode` appends `[fNew]` to `fs` iff `lv + 1 < rv` within `19` steps. -/
@@ -580,19 +474,12 @@ theorem exec_domDfsCondPush {w work d t c lv rv : ℕ} {rl rr : Fin 44}
     · simp only [hcond, ↓reduceIte] at hidx ⊢
       by_cases hlt : idx < fs.length
       · simp only [List.getElem_append_left hlt]
-        have hslot := hsm idx hlt
-        refine ⟨?_, ?_, ?_⟩
-        · have := hslot.coord
-          mem_frame
-        · have := hslot.left
-          mem_frame
-        · have := hslot.right
-          mem_frame
-      · have heq : idx = fs.length := by
+        rcases hsm idx hlt with ⟨_, _, _⟩
+        refine ⟨?_, ?_, ?_⟩ <;> mem_frame
+      · obtain rfl : idx = fs.length := by
           simp only [List.length_append, List.length_singleton] at hidx
           omega
-        subst heq
-        simp only [List.getElem_append_right (le_refl _), Nat.sub_self, List.getElem_singleton]
+        simp only [List.getElem_append_right le_rfl, Nat.sub_self, List.getElem_singleton]
         exact ⟨hm0.trans hfc.symm, hm1.trans hfl.symm, hm2.trans hfr.symm⟩
     · have hi4 := hne4 hi
       regs_frame
@@ -601,49 +488,29 @@ theorem exec_domDfsCondPush {w work d t c lv rv : ℕ} {rl rr : Fin 44}
     · simp only [hcond, ↓reduceIte, List.length_append, List.length_nil, Nat.add_zero]
       regs_frame
     · simp only [hcond, ↓reduceIte, List.append_nil] at hidx ⊢
-      have hslot := hsm idx hidx
-      refine ⟨?_, ?_, ?_⟩
-      · have := hslot.coord
-        mem_frame
-      · have := hslot.left
-        mem_frame
-      · have := hslot.right
-        mem_frame
+      rcases hsm idx hidx with ⟨_, _, _⟩
+      refine ⟨?_, ?_, ?_⟩ <;> mem_frame
     · have hi4 := hne4 hi
       have hi0 := hne0 hi
       regs_frame
 
 /-! ## Midpoint-Split Stack Preservation and Potential Decomposition -/
 
-private theorem pairwise_append_ite_two {α : Type*} {R : α → α → Prop} {xs : List α}
-    {p₁ p₂ : Prop} [Decidable p₁] [Decidable p₂] {a b : α}
-    (hxs : xs.Pairwise R) (ha : p₁ → ∀ x ∈ xs, R x a) (hb : p₂ → ∀ x ∈ xs, R x b)
-    (hab : p₁ → p₂ → R a b) :
-    (xs ++ (if p₁ then [a] else []) ++ (if p₂ then [b] else [])).Pairwise R := by
-  split_ifs <;> simp only [List.append_nil, List.pairwise_append, List.pairwise_singleton,
-    List.mem_append, List.mem_singleton, forall_eq, true_and]
-  · exact ⟨⟨hxs, fun x hx => ha ‹_› x hx⟩, fun x hx => hx.elim (hb ‹_› x) (· ▸ hab ‹_› ‹_›)⟩
-  · exact ⟨hxs, fun x hx => ha ‹_› x hx⟩
-  · exact ⟨hxs, fun x hx => hb ‹_› x hx⟩
-  · exact hxs
+private theorem pairwise_pushChildren {R : DomFrame → DomFrame → Prop} {rest : List DomFrame}
+    {f : DomFrame} (hrest : rest.Pairwise R)
+    (hL : f.l + 1 < f.mid → ∀ g ∈ rest, R g f.leftFrame)
+    (hR : f.mid + 1 < f.r → ∀ g ∈ rest, R g f.rightFrame)
+    (hLR : f.l + 1 < f.mid → f.mid + 1 < f.r → R f.leftFrame f.rightFrame) :
+    (f.pushChildren rest).Pairwise R := by
+  unfold DomFrame.pushChildren DomFrame.leftList DomFrame.rightList
+  split_ifs <;> grind
 
-private theorem forall_mem_append_ite_two {α : Type*} {P : α → Prop} {xs : List α}
-    {p₁ p₂ : Prop} [Decidable p₁] [Decidable p₂] {a b : α}
-    (hxs : ∀ x ∈ xs, P x) (ha : p₁ → P a) (hb : p₂ → P b) :
-    ∀ x ∈ xs ++ (if p₁ then [a] else []) ++ (if p₂ then [b] else []), P x := by
-  intro x hx
-  split_ifs at hx <;> simp only [List.append_nil, List.mem_append, List.mem_singleton] at hx
-  · rcases hx with (h | rfl) | rfl
-    · exact hxs x h
-    · exact ha ‹_›
-    · exact hb ‹_›
-  · rcases hx with h | rfl
-    · exact hxs x h
-    · exact ha ‹_›
-  · rcases hx with h | rfl
-    · exact hxs x h
-    · exact hb ‹_›
-  · exact hxs x hx
+private theorem forall_mem_pushChildren {P : DomFrame → Prop} {rest : List DomFrame}
+    {f : DomFrame} (hrest : ∀ g ∈ rest, P g)
+    (hL : f.l + 1 < f.mid → P f.leftFrame) (hR : f.mid + 1 < f.r → P f.rightFrame) :
+    ∀ g ∈ f.pushChildren rest, P g := by
+  unfold DomFrame.pushChildren DomFrame.leftList DomFrame.rightList
+  split_ifs <;> grind
 
 private theorem domDfsStep_half_pot_le {I : ZeroTriangleInstance} {b0 ds : ℕ} {π : List ℕ}
     {f : DomFrame} (hsz : f.l + 2 ≤ f.r) :
@@ -654,48 +521,24 @@ private theorem domDfsStep_half_pot_le {I : ZeroTriangleInstance} {b0 ds : ℕ} 
         chanDomBSearchCoeff ds *
           ((domFramePairs I b0 ds π f.leftPts).card +
             (domFramePairs I b0 ds π f.rightPts).card) := by
-  set mid := f.mid
-  set Brec := chanDomRecCoeff I.t
-  set Cbs := chanDomBSearchCoeff ds
-  have hhalf (a b : ℕ) (P : List ℕ) (hc : Nat.clog 2 (b - a) ≤ Nat.clog 2 (f.r - f.l) - 1) :
+  have hhalf (a b : ℕ) (P : List ℕ) (hba : b - a ≤ (f.r - f.l + 2 - 1) / 2) :
       ((if a + 1 < b then [(⟨f.c, a, b, P⟩ : DomFrame)] else []).map
         (domFramePot I b0 ds π)).sum ≤
-        Brec * (b - a) * domPot (ds - 1 - f.c) (Nat.clog 2 (f.r - f.l) - 1) +
-          Cbs * (domFramePairs I b0 ds π P).card := by
+        chanDomRecCoeff I.t * (b - a) * domPot (ds - 1 - f.c) (Nat.clog 2 (f.r - f.l) - 1) +
+          chanDomBSearchCoeff ds * (domFramePairs I b0 ds π P).card := by
     split_ifs
-    · simp only [List.map_singleton, List.sum_singleton, domFramePot]
-      have hmul := Nat.mul_le_mul_left (Brec * (b - a))
-        (domPot_mono_right (rem := ds - 1 - f.c) hc)
-      dsimp only [Brec, Cbs] at hmul ⊢
+    · have hc := Nat.clog_add_one_le_of_le_div (b := 2) (by decide) (by omega) hba
+      have := Nat.mul_le_mul_left (chanDomRecCoeff I.t * (b - a))
+        (domPot_mono_right (rem := ds - 1 - f.c)
+          (by omega : Nat.clog 2 (b - a) ≤ Nat.clog 2 (f.r - f.l) - 1))
+      simp only [List.map_singleton, List.sum_singleton, domFramePot]
       omega
     · simp
-  have hL_pot := hhalf f.l mid f.leftPts (by
-    have hdiv := Nat.clog_add_one_le_of_le_div (b := 2) (n := f.r - f.l) (by decide) (by omega)
-      (by
-        dsimp only [mid, DomFrame.mid]
-        omega : mid - f.l ≤ (f.r - f.l + 2 - 1) / 2)
-    omega)
-  have hR_pot := hhalf mid f.r f.rightPts (by
-    have hdiv := Nat.clog_add_one_le_of_le_div (b := 2) (n := f.r - f.l) (by decide) (by omega)
-      (by
-        dsimp only [mid, DomFrame.mid]
-        omega : f.r - mid ≤ (f.r - f.l + 2 - 1) / 2)
-    omega)
-  have hsub_add : (mid - f.l) + (f.r - mid) = f.r - f.l := by
-    dsimp only [mid, DomFrame.mid]
-    omega
-  have hsum_eq : Brec * (mid - f.l) * domPot (ds - 1 - f.c) (Nat.clog 2 (f.r - f.l) - 1) +
-      Brec * (f.r - mid) * domPot (ds - 1 - f.c) (Nat.clog 2 (f.r - f.l) - 1) =
-      Brec * (f.r - f.l) * domPot (ds - 1 - f.c) (Nat.clog 2 (f.r - f.l) - 1) := by
-    rw [← hsub_add]
-    ring
-  have hmul_c : Cbs * (domFramePairs I b0 ds π f.leftPts).card +
-      Cbs * (domFramePairs I b0 ds π f.rightPts).card =
-      Cbs * ((domFramePairs I b0 ds π f.leftPts).card +
-        (domFramePairs I b0 ds π f.rightPts).card) := by ring
-  dsimp only [DomFrame.leftList, DomFrame.rightList, DomFrame.leftFrame, DomFrame.rightFrame,
-    Brec, Cbs] at hL_pot hR_pot hsum_eq hmul_c ⊢
-  linarith
+  have hsub : (f.mid - f.l) + (f.r - f.mid) = f.r - f.l := by dsimp only [DomFrame.mid]; omega
+  dsimp only [DomFrame.leftList, DomFrame.rightList, DomFrame.leftFrame, DomFrame.rightFrame]
+  calc _ ≤ _ := Nat.add_le_add (hhalf f.l f.mid f.leftPts (by dsimp only [DomFrame.mid]; omega))
+          (hhalf f.mid f.r f.rightPts (by dsimp only [DomFrame.mid]; omega))
+    _ = _ := by rw [← hsub]; ring
 
 /-- Bundled combinatorial, validity, and potential invariants of the stack `f.pushChildren rest`
 obtained by popping `f` from `rest ++ [f]` and pushing its nontrivial midpoint halves. -/
@@ -752,128 +595,79 @@ theorem domDfsStep_restLR_props {I : ZeroTriangleInstance} {M work d b0 ds : ℕ
     (hpdisj : stackPairsDisjoint I b0 ds π (rest ++ [f]))
     (hddisj : Disjoint done (stackPairs I b0 ds π (rest ++ [f]))) :
     DomStepSplitInv I M work d b0 ds π mem rest f done := by
-  set mid := f.mid
-  set L := f.leftPts
-  set R := f.rightPts
-  have hord : f.l < mid ∧ mid < f.r := by
+  have hord : f.l < f.mid ∧ f.mid < f.r := by
     have := hf_val.len_ge
-    dsimp only [mid, DomFrame.mid]
-    omega
-  have hL_len : L.length = mid - f.l := by
-    simp only [L, DomFrame.leftPts, List.length_take, hf_val.pts_len]
-    omega
-  have hR_len : R.length = f.r - mid := by
-    simp only [R, DomFrame.rightPts, List.length_drop, hf_val.pts_len]
-    omega
-  -- Phase 1: apply the pure midpoint-split partition lemma to `f.pts`.
-  have hc_lt' : f.c + 1 < ds := by
-    have := hf_val.c_lt
-    omega
-  have hsp := domFramePairs_split hπ_perm hb0_ds hc_lt' hf_val.nodup
-    hAB hBC hf_val.sorted (m := mid - f.l)
-  obtain ⟨hmono_rest, _, hmono_f⟩ := List.pairwise_append.mp hmono
-  obtain ⟨hdisj_rest, _, hdisj_f⟩ := List.pairwise_append.mp hdisj
-  obtain ⟨hpdisj_rest, _, hpdisj_f⟩ := List.pairwise_append.mp hpdisj
-  have hrest_c_le : ∀ g ∈ rest, g.c ≤ f.c := fun g hg =>
-    hmono_f g hg f (List.mem_singleton_self _)
-  have hrest_disj_f : ∀ g ∈ rest, g.c = f.c → g.r ≤ f.l ∨ f.r ≤ g.l := fun g hg =>
-    hdisj_f g hg f (List.mem_singleton_self _)
-  -- Phase 2: validate the left and right half sub-frames when nontrivial.
-  have hL_val (h1 : f.l + 1 < mid) : DomFrameValid I M work d b0 ds π f.leftFrame mem :=
-    ⟨hf_val.c_lt, h1, Nat.le_trans (le_of_lt hord.2) hf_val.r_le, hL_len, fun q => by
-        have hq : q.val < (f.pts.take (f.mid - f.l)).length := q.isLt
-        have hq_pts : q.val < f.pts.length := by
-          have := hf_val.pts_len
-          dsimp only [L, DomFrame.leftPts, mid] at hL_len
-          omega
-        change mem (chanLevelBase work d I.t + f.c * (2 * I.t) + f.l + q.val) =
-          (f.pts.take (f.mid - f.l))[q.val]'hq
-        rw [List.getElem_take]
-        exact hf_val.holds.get q.val hq_pts,
-      hsp.leftNodup, fun p hp => hf_val.lt_two_t p (List.mem_of_mem_take hp), hsp.leftSorted,
-      fun a ha haL b hb hbL r' hr' =>
-        hf_val.pre_dom a ha (List.mem_of_mem_take haL) b hb (List.mem_of_mem_take hbL) r' hr'⟩
-  have hR_val (h2 : mid + 1 < f.r) : DomFrameValid I M work d b0 ds π f.rightFrame mem :=
-    ⟨hf_val.c_lt, h2, hf_val.r_le, hR_len, fun q => by
-        have hq : q.val < (f.pts.drop (f.mid - f.l)).length := q.isLt
-        have hq_pts : mid - f.l + q.val < f.pts.length := by
-          have := hf_val.pts_len
-          dsimp only [R, DomFrame.rightPts, mid] at hR_len
-          omega
-        have hq' := hf_val.holds.get (mid - f.l + q.val) hq_pts
-        have haddr : chanLevelBase work d I.t + f.c * (2 * I.t) + f.l + (mid - f.l + q.val) =
-            chanLevelBase work d I.t + f.c * (2 * I.t) + f.mid + q.val := by
-          dsimp only [mid]
-          omega
-        rw [haddr] at hq'
-        change mem (chanLevelBase work d I.t + f.c * (2 * I.t) + f.mid + q.val) =
-          (f.pts.drop (f.mid - f.l))[q.val]'hq
-        rw [List.getElem_drop]
-        exact hq',
-      hsp.rightNodup, fun p hp => hf_val.lt_two_t p (List.mem_of_mem_drop hp), hsp.rightSorted,
-      fun a ha haR b hb hbR r' hr' =>
-        hf_val.pre_dom a ha (List.mem_of_mem_drop haR) b hb (List.mem_of_mem_drop hbR) r' hr'⟩
-  -- Phase 3: relate `stackPairs` before and after replacing `f` with its nontrivial halves.
+    dsimp only [DomFrame.mid]; omega
+  have hL_len : f.leftPts.length = f.mid - f.l := by
+    simp only [DomFrame.leftPts, List.length_take, hf_val.pts_len]; omega
+  have hR_len : f.rightPts.length = f.r - f.mid := by
+    simp only [DomFrame.rightPts, List.length_drop, hf_val.pts_len]; omega
+  have hpts_len := hf_val.pts_len
+  have hsp := domFramePairs_split hπ_perm hb0_ds (Nat.add_lt_of_lt_sub hf_val.c_lt) hf_val.nodup
+    hAB hBC hf_val.sorted (m := f.mid - f.l)
+  simp only [stackPairsDisjoint, List.pairwise_append, List.mem_singleton, forall_eq,
+    List.pairwise_singleton, true_and] at hmono hdisj hpdisj
+  have hsub_val (l r : ℕ) (pts : List ℕ) (hl : f.l ≤ l) (hge : l + 2 ≤ r) (hr : r ≤ f.r)
+      (hlen : pts.length = r - l) (hnd : pts.Nodup)
+      (hsort : pts.Pairwise (fun p q => domCoordKey I M b0 π f.c p ≤ domCoordKey I M b0 π f.c q))
+      (hsub : ∀ p ∈ pts, p ∈ f.pts)
+      (hget : ∀ q (hq : q < pts.length),
+        pts[q] = f.pts[l - f.l + q]'(by omega)) :
+      DomFrameValid I M work d b0 ds π ⟨f.c, l, r, pts⟩ mem :=
+    ⟨hf_val.c_lt, hge, hr.trans hf_val.r_le, hlen, fun q => by
+        have hq : q.val < pts.length := q.isLt
+        have hq' := hf_val.holds.get (l - f.l + q.val) (by omega)
+        rw [show chanLevelBase work d I.t + f.c * (2 * I.t) + f.l + (l - f.l + q.val) =
+          chanLevelBase work d I.t + f.c * (2 * I.t) + l + q.val by omega] at hq'
+        exact hq'.trans (hget q.val hq).symm,
+      hnd, fun _ h => hf_val.lt_two_t _ (hsub _ h), hsort,
+      fun _ ha ha' _ hb hb' => hf_val.pre_dom _ ha (hsub _ ha') _ hb (hsub _ hb')⟩
   have hsp_ite {g : DomFrame} {cond : Prop} [Decidable cond] (hlo : ¬cond → g.pts.length ≤ 1) :
       stackPairs I b0 ds π (if cond then [g] else []) = domFramePairs I b0 ds π g.pts := by
     split_ifs with h
-    · simp [stackPairs]
-    · simp [stackPairs, domFramePairs_eq_empty_of_length_le_one (hlo h)]
+    exacts [Finset.union_empty _, (domFramePairs_eq_empty_of_length_le_one (hlo h)).symm]
   have hsp_st : stackPairs I b0 ds π (rest ++ [f]) =
       stackPairs I b0 ds π rest ∪ domFramePairs I b0 ds π f.pts := by
     simp [stackPairs_append, stackPairs]
   have hsp_LR : stackPairs I b0 ds π (f.pushChildren rest) =
-      stackPairs I b0 ds π rest ∪ domFramePairs I b0 ds π L ∪ domFramePairs I b0 ds π R := by
-    simp only [DomFrame.pushChildren, DomFrame.leftList, DomFrame.rightList, stackPairs_append,
-      hsp_ite (g := f.leftFrame) (cond := f.l + 1 < f.mid)
-        (fun h => by
-          change L.length ≤ 1
-          dsimp only [mid] at hL_len
-          omega),
-      hsp_ite (g := f.rightFrame) (cond := f.mid + 1 < f.r)
-        (fun h => by
-          change R.length ≤ 1
-          dsimp only [mid] at hR_len
-          omega)]
+      stackPairs I b0 ds π rest ∪ domFramePairs I b0 ds π f.leftPts ∪
+        domFramePairs I b0 ds π f.rightPts := by
+    rw [DomFrame.pushChildren, DomFrame.leftList, DomFrame.rightList,
+      stackPairs_append, stackPairs_append,
+      hsp_ite (fun h => hL_len.trans_le (by omega)),
+      hsp_ite (fun h => hR_len.trans_le (by omega))]
     rfl
-  have hsub_L := hsp.unionEq ▸ Finset.subset_union_left.trans Finset.subset_union_left
-  have hsub_R := hsp.unionEq ▸ Finset.subset_union_right.trans Finset.subset_union_left
-  have hsp_eq : stackPairs I b0 ds π (rest ++ [f]) =
-      stackPairs I b0 ds π (f.pushChildren rest) ∪ domFramePairs I b0 ds π (f.crossPts I.t) := by
-    rw [hsp_st, hsp_LR, hsp.unionEq]
-    simp only [Finset.union_assoc, L, R, DomFrame.leftPts, DomFrame.rightPts, DomFrame.crossPts,
-      DomFrame.redPts, DomFrame.bluePts, domRedPts, domBluePts, mid]
+  simp only [hsp.unionEq, Finset.disjoint_union_right] at hpdisj
+  rw [hsp_st, hsp.unionEq] at hddisj
+  simp only [Finset.disjoint_union_right] at hddisj
   refine ⟨hsp.crossNodup, hsp.crossKeyLe,
-    pairwise_append_ite_two hmono_rest (fun _ => hrest_c_le)
-      (fun _ => hrest_c_le) (fun _ _ => le_rfl),
-    pairwise_append_ite_two hdisj_rest
-      (fun _ a ha hce => (hrest_disj_f a ha hce).elim Or.inl
-        fun h => Or.inr (Nat.le_trans (le_of_lt hord.2) h))
-      (fun _ a ha hce => (hrest_disj_f a ha hce).elim
-        (fun h => Or.inl (Nat.le_trans h (le_of_lt hord.1))) Or.inr)
+    pairwise_pushChildren hmono.1 (fun _ => hmono.2) (fun _ => hmono.2) (fun _ _ => le_rfl),
+    pairwise_pushChildren hdisj.1
+      (fun _ a ha hce => (hdisj.2 a ha hce).elim Or.inl fun h => Or.inr (hord.2.le.trans h))
+      (fun _ a ha hce => (hdisj.2 a ha hce).elim (fun h => Or.inl (h.trans hord.1.le)) Or.inr)
       (fun _ _ _ => Or.inl le_rfl),
-    forall_mem_append_ite_two hrest_c_le (fun _ => le_rfl) (fun _ => le_rfl),
-    forall_mem_append_ite_two hrest_val hL_val hR_val,
-    pairwise_append_ite_two hpdisj_rest
-      (fun _ a ha => (hpdisj_f a ha f (List.mem_singleton_self _)).mono_right hsub_L)
-      (fun _ a ha => (hpdisj_f a ha f (List.mem_singleton_self _)).mono_right hsub_R)
+    forall_mem_pushChildren hmono.2 (fun _ => le_rfl) (fun _ => le_rfl),
+    forall_mem_pushChildren hrest_val
+      (fun h1 => hsub_val f.l f.mid f.leftPts le_rfl h1 hord.2.le hL_len hsp.leftNodup
+        hsp.leftSorted (fun _ => List.mem_of_mem_take) (fun q _ => by simp [DomFrame.leftPts]))
+      (fun h2 => hsub_val f.mid f.r f.rightPts hord.1.le h2 le_rfl hR_len hsp.rightNodup
+        hsp.rightSorted (fun _ => List.mem_of_mem_drop) (fun q _ => List.getElem_drop)),
+    pairwise_pushChildren hpdisj.1
+      (fun _ a ha => (hpdisj.2 a ha).1.1) (fun _ a ha => (hpdisj.2 a ha).1.2)
       (fun _ _ => hsp.disjLR),
-    by
-      rw [hsp_LR]
-      rw [hsp_st, Finset.disjoint_union_right] at hddisj
-      exact Finset.disjoint_union_right.mpr
-        ⟨Finset.disjoint_union_right.mpr ⟨hddisj.1, hddisj.2.mono_right hsub_L⟩,
-         hddisj.2.mono_right hsub_R⟩,
+    hsp_LR ▸ Finset.disjoint_union_right.mpr
+      ⟨Finset.disjoint_union_right.mpr ⟨hddisj.1, hddisj.2.1.1⟩, hddisj.2.1.2⟩,
     hsp_LR ▸ Finset.disjoint_union_left.mpr ⟨Finset.disjoint_union_left.mpr
-      ⟨(Finset.disjoint_left.mpr fun p hp =>
+      ⟨Finset.disjoint_left.mpr fun _ hp =>
           let ⟨g, hg, hpg⟩ := mem_stackPairs_iff.mp hp
-          Finset.disjoint_left.mp (hpdisj_f g hg f
-            (List.mem_singleton_self _)) hpg).mono_right (hsp.unionEq ▸ Finset.subset_union_right),
+          Finset.disjoint_left.mp (hpdisj.2 g hg).2 hpg,
         hsp.disjLC⟩, hsp.disjRC⟩,
-    hsp_eq,
     by
-      rw [hsp.unionEq,
-        Finset.card_union_of_disjoint (Finset.disjoint_union_left.mpr ⟨hsp.disjLC, hsp.disjRC⟩),
+      rw [hsp_st, hsp_LR, hsp.unionEq, ← Finset.union_assoc, ← Finset.union_assoc]
+      rfl,
+    by
+      rw [hsp.unionEq, Finset.card_union_of_disjoint
+          (Finset.disjoint_union_left.mpr ⟨hsp.disjLC, hsp.disjRC⟩),
         Finset.card_union_of_disjoint hsp.disjLR]
       rfl,
     domDfsStep_half_pot_le hf_val.len_ge⟩

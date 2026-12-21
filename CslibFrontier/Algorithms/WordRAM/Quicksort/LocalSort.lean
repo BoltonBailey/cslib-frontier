@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.Quicksort.LocalIteration
 import CslibFrontier.Algorithms.WordRAM.Quicksort.StackInvariant
-import CslibFrontier.Foundations.Data.List.SumBounds
 public import CslibFrontier.Languages.Probabilistic.Expect
 import CslibFrontier.Tactic.SuppCases
 
@@ -57,31 +56,31 @@ private def DepthBound (n : ℕ) (S : List (ℕ × ℕ)) : Prop :=
 
 private theorem depth_append {n : ℕ} {S : List (ℕ × ℕ)} {a b : ℕ}
     (hs : DepthBound n S) (hr : (b - a) * 2 ^ S.length ≤ n) :
-    DepthBound n (S ++ [(a, b)]) := by
-  intro i hi
+    DepthBound n (S ++ [(a, b)]) := fun i hi => by
   by_cases h : i < S.length
   · simpa only [List.getElem_append_left h] using hs i h
-  · have he : i = S.length := by simp only [List.length_append, List.length_singleton] at hi; omega
-    subst i
+  · obtain rfl : i = S.length := by
+      simp only [List.length_append, List.length_singleton] at hi
+      omega
     simpa using hr
 
 private theorem depth_queue {n : ℕ} {S : List (ℕ × ℕ)} {a b : ℕ}
     (hs : DepthBound n S) (hr : (b - a) * 2 ^ S.length ≤ n) :
     DepthBound n (queueRange S a b) := by
-  by_cases h : a + 2 ≤ b
-  · simpa only [queueRange, ite_eq_left h] using depth_append hs hr
-  · simpa only [queueRange, ite_eq_right h] using hs
+  unfold queueRange
+  split_ifs
+  · exact depth_append hs hr
+  · exact hs
 
 private theorem depth_length_le {n : ℕ} {S : List (ℕ × ℕ)}
     (hs : DepthBound n S) (hv : ValidStack n S) : S.length ≤ Nat.log 2 n + 1 := by
   rcases List.eq_nil_or_concat' S with rfl | ⟨T, ⟨a, b⟩, rfl⟩
   · simp
   · have hsize := (hv.1 (a, b) (by simp)).2.1
-    have hdepth : (b - a) * 2 ^ T.length ≤ n := by
-      simpa using hs T.length (by simp)
-    have hpow := (Nat.le_mul_of_pos_left (2 ^ T.length) (show 0 < b - a by omega)).trans hdepth
+    have hdepth : (b - a) * 2 ^ T.length ≤ n := by simpa using hs T.length (by simp)
+    have hpow := (Nat.le_mul_of_pos_left (2 ^ T.length) (by omega)).trans hdepth
     simpa only [List.length_append, List.length_singleton] using
-      Nat.succ_le_succ (Nat.le_log_of_pow_le (by decide : 1 < 2) hpow)
+      Nat.succ_le_succ (Nat.le_log_of_pow_le (by decide) hpow)
 
 /-- The number of interval cells prepared for an input of length `n`, including two cells per
 stack frame and a fixed number of boundary cells. -/
@@ -89,8 +88,7 @@ stack frame and a fixed number of boundary cells. -/
   n + 2 * (Nat.log 2 n + 1) + 6
 
 private theorem input_lt_capacity (n : ℕ) : n + 4 < preparedCapacity n := by
-  unfold preparedCapacity
-  omega
+  dsimp only [preparedCapacity]; omega
 
 /-- The prepared stack and the partial sorting invariant. -/
 private structure LocalSortInv {n : ℕ} (input : List ℕ) (x : Local.Data localModel n 16 16)
@@ -114,40 +112,33 @@ private theorem queueRange_append (S : List (ℕ × ℕ)) (a b : ℕ) :
 
 private theorem replaceRange_perm (S : List (ℕ × ℕ)) (a l r b : ℕ) :
     (replaceRange S a l r b).Perm (queueRange (queueRange S a l) r b) := by
-  by_cases h : l - a < b - r
-  · rw [replaceRange, ite_eq_left h, queueRange_append (queueRange S r b) a l,
-      queueRange_append (queueRange S a l) r b, queueRange_append S r b,
-      queueRange_append S a l, List.append_assoc, List.append_assoc]
+  unfold replaceRange
+  split_ifs
+  · rw [queueRange_append (queueRange S r b), queueRange_append (queueRange S a l),
+      queueRange_append S, queueRange_append S, List.append_assoc, List.append_assoc]
     exact List.perm_append_comm.append_left S
-  · simp [replaceRange, h]
+  · exact .refl _
 
 private theorem depth_smaller_last {n parent : ℕ} {S : List (ℕ × ℕ)} {a b c d : ℕ}
     (hs : DepthBound n S) (hp : parent * 2 ^ S.length ≤ n)
     (hbig : b - a ≤ parent) (hsmall : 2 * (d - c) ≤ parent) :
     DepthBound n (queueRange (queueRange S a b) c d) := by
   apply depth_queue (depth_queue hs ((Nat.mul_le_mul_right _ hbig).trans hp))
-  have hl : d - c ≤ parent := by omega
-  have hm := (Nat.mul_le_mul_right (2 ^ S.length) hsmall).trans hp
   by_cases h : a + 2 ≤ b
-  · simpa [queueRange, h, pow_succ, Nat.mul_left_comm, Nat.mul_comm, Nat.mul_assoc] using hm
-  · simpa only [queueRange, ite_eq_right h] using (Nat.mul_le_mul_right _ hl).trans hp
+  · simpa [queueRange, h, pow_succ, Nat.mul_left_comm, Nat.mul_comm, Nat.mul_assoc] using
+      (Nat.mul_le_mul_right (2 ^ S.length) hsmall).trans hp
+  · simpa only [queueRange, ite_eq_right h] using
+      (Nat.mul_le_mul_right _ (show d - c ≤ parent by omega)).trans hp
 
 private theorem depth_replace {n : ℕ} {S : List (ℕ × ℕ)} {a l r b : ℕ}
     (hs : DepthBound n (S ++ [(a, b)])) (hal : a ≤ l) (hlr : l < r) (hrb : r ≤ b) :
     DepthBound n (replaceRange S a l r b) := by
   have hp : (b - a) * 2 ^ S.length ≤ n := by simpa using hs S.length (by simp)
-  have hprefix : DepthBound n S := by
-    intro i hi
-    have hb : i < (S ++ [(a, b)]).length := by simp only [List.length_append]; omega
-    have hentry := hs i hb
-    change (((S ++ [(a, b)])[i]'hb).2 - ((S ++ [(a, b)])[i]'hb).1) * 2 ^ i ≤ n at hentry
-    rw [List.getElem_append_left hi] at hentry
-    exact hentry
-  by_cases h : l - a < b - r
-  · rw [replaceRange, ite_eq_left h]
-    exact depth_smaller_last hprefix hp (by omega) (by omega)
-  · rw [replaceRange, ite_eq_right h]
-    exact depth_smaller_last hprefix hp (by omega) (by omega)
+  have hprefix : DepthBound n S := fun i hi => by
+    have := hs i (by simp only [List.length_append]; omega)
+    rwa [List.getElem_append_left hi] at this
+  unfold replaceRange
+  split_ifs <;> exact depth_smaller_last hprefix hp (by omega) (by omega)
 
 private theorem phase_preserves {n w : ℕ} {input : List ℕ} {S : List (ℕ × ℕ)}
     {x y : SortState n} (start stop slot : Fin n) (rank : ℕ)
@@ -161,97 +152,61 @@ private theorem phase_preserves {n w : ℕ} {input : List ℕ} {S : List (ℕ ×
       let data := memSlice start.val stop.val (partitionView x).mem
       let pivot := x.values ⟨start.val + rank, hrank.trans stop.isLt⟩
       l - start.val = data.countP (· < pivot) ∧ stop.val - r = data.countP (pivot < ·) := by
-  rw [hphase.output_eq]
-  let z := hphase.partitioned
-  let left := hphase.left
-  let right := hphase.right
-  have hinv := hphase.invariant
-  have hleft : left.val = (partitionView z).regs lt := hphase.left_eq
-  have hright : right.val = (partitionView z).regs gt := hphase.right_eq
-  have hstrict : left.val < right.val := hphase.pivotZone
-  let base := input.length + 2
+  obtain ⟨z, left, right, hinv, hmeet, hleft, hright, hstrict, hsp, hbase, hzero, hrefs, hcounts,
+    rfl⟩ := hphase
   let measured := countedChildren z start left right stop
   let out := scheduledChildren z start left right stop slot hroom
-  have hspz : z.addr sp = some slot := by simpa [rankedFrame] using hphase.stackCursor_eq
-  have hspm : measured.addr sp = some slot := by simp [measured, countedChildren, hspz]
-  have hinput : input.length + 2 < n := by
-    obtain ⟨b, _, hb⟩ := hs.base
-    exact hb ▸ b.isLt
+  have hspm : measured.addr sp = some slot := by
+    simpa [measured, countedChildren, rankedFrame] using hsp
+  obtain ⟨b, hb, hbval⟩ := hs.base
   have hxmem : (partitionView (rankedFrame x start stop slot rank)).mem =
       (partitionView x).mem := partitionView_mem_congr rfl
-  have hstart : 1 ≤ start.val :=
-    (hs.valid.1 _ (List.mem_append_right _ (List.mem_singleton_self _))).1
-  have hstop : stop.val ≤ input.length + 1 :=
-    (hs.valid.1 _ (List.mem_append_right _ (List.mem_singleton_self _))).2.2
+  have hbounds := hs.valid.1 _ (List.mem_append_right _ (List.mem_singleton_self _))
   have hleft' : start.val ≤ left.val := hleft.symm ▸ hinv.lo_le_lt
   have hright' : right.val ≤ stop.val := hright.symm ▸ hinv.gt_le_hi
-  have hsz : StackRealizes z base S := by
-    have hpop := hs.stack.pop (y := rankedFrame x start stop slot rank) slot hslot
-      (by simp [rankedFrame]) rfl rfl
-    refine hpop.frames_congr hphase.stackCursor_eq ?_ (fun a _ _ => congrFun hphase.refs_eq a)
-    intro a ha _
-    rw [← partitionView_mem z a, ← partitionView_mem (rankedFrame x start stop slot rank) a]
-    exact (hinv.modifies a.val (by
-      simp only [Finset.mem_Ico]
-      change input.length + 2 ≤ a.val at ha
-      omega))
-  have hsm : StackRealizes measured base S :=
-    hsz.frames_congr (hspm.trans hspz.symm) (fun _ _ _ => rfl) (fun _ _ _ => rfl)
-  have hout : StackExtension measured out base
+  have hsm : StackRealizes measured (input.length + 2) S :=
+    (hs.stack.pop (y := rankedFrame x start stop slot rank) slot hslot
+      (by simp [rankedFrame]) rfl rfl).frames_congr (hspm.trans (by simp [rankedFrame]))
+      (fun a ha _ => by
+        change z.values a = (rankedFrame x start stop slot rank).values a
+        simpa only [← partitionView_mem] using
+          hinv.modifies a.val (by simp only [Finset.mem_Ico]; omega))
+      (fun a _ _ => congrFun hrefs a)
+  have hout : StackExtension measured out (input.length + 2)
       (replaceRange S start.val left.val right.val stop.val) slot := by
-    by_cases h : left.val - start.val < stop.val - right.val
-    · simpa only [out, scheduledChildren, replaceRange, ite_eq_left h, measured] using
-        hsm.enqueuePair right stop start left slot hroom hspm
-    · simpa only [out, scheduledChildren, replaceRange, ite_eq_right h, measured] using
-        hsm.enqueuePair start left right stop slot hroom hspm
+    dsimp only [out, scheduledChildren, replaceRange]
+    split_ifs
+    · exact hsm.enqueuePair right stop start left slot hroom hspm
+    · exact hsm.enqueuePair start left right stop slot hroom hspm
   have horder := replaceRange_perm S start.val left.val right.val stop.val
   have hvalid := (validStack_push_children hs.valid ⟨hleft', hstrict, hright'⟩).2
-  have hvalid' : ValidStack input.length (replaceRange S start.val left.val right.val stop.val) :=
-    ⟨fun p hp => hvalid.1 p (horder.mem_iff.mp hp),
-      (horder.pairwise_iff IntervalDisjoint.symm).mpr hvalid.2⟩
   have hcongr : ∀ i, 1 ≤ i → i < input.length + 1 →
-      (partitionView out).mem i = (partitionView z).mem i := by
-    intro i _ hi
-    let a : Fin n := ⟨i, by omega⟩
-    have ha : a.val < slot.val := by dsimp [a]; omega
-    change (partitionView out).mem a.val = (partitionView z).mem a.val
-    rw [partitionView_mem, partitionView_mem]
-    exact (hout.valuesBelow a ha).trans (by simp [measured, countedChildren])
-  have hp := perm_full_of_subslice (n := input.length) ⟨hstart, by omega, hstop⟩
-    hinv.perm hinv.modifies
-  have hp' : (memSlice 1 (input.length + 1) (partitionView out).mem).Perm input := by
-    rw [memSlice_congr hcongr]
-    exact ((by simpa only [hxmem] using hp :
-      (memSlice 1 (input.length + 1) (partitionView z).mem).Perm
-        (memSlice 1 (input.length + 1) (partitionView x).mem))).trans hs.perm
-  have heq : ∀ i, left.val ≤ i → i < right.val →
-      (partitionView z).mem i = x.values ⟨start.val + rank, hrank.trans stop.isLt⟩ := by
-    intro i hi hj
-    exact hinv.eq_zone i (hleft ▸ hi) (hphase.cursorsMeet.symm ▸ (hright ▸ hj))
-  have hno : NoExternalInversions input.length (partitionView z).mem
-      (queueRange (queueRange S start.val left.val) right.val stop.val) := by
-    apply noExternalInversions_after_partition hs.valid hs.ordered
-      ⟨hleft', hstrict, hright'⟩
-    · simpa only [hxmem] using hinv.perm
-    · simpa only [hxmem] using hinv.modifies
-    · simpa only [hleft] using hinv.lt_zone
-    · exact heq
-    · simpa only [hright] using hinv.gt_zone
-  obtain ⟨b, hb, hbval⟩ := hs.base
-  have hbasez : z.addr stackHi = some b := by simpa [rankedFrame, hb] using hphase.stackBase_eq
-  have honez : z.scalars one = 1 := (partitionView_one z).symm.trans hinv.one_eq
-  have hzeroz : z.scalars zero = 0 := by simpa [rankedFrame, hs.zero] using hphase.zero_eq
-  refine ⟨left.val, right.val, hleft', hstrict, hright',
-    ⟨hout.stack, hvalid', depth_replace hs.depth hleft' hstrict hright', ?_, ?_, ?_, hp', ?_⟩, ?_⟩
-  · exact ⟨b, hout.stackBase_eq.trans (by simp [measured, countedChildren, hbasez]), hbval⟩
-  · exact (congrFun hout.scalars_eq zero).trans (by simp [measured, countedChildren, hzeroz])
-  · exact (congrFun hout.scalars_eq one).trans (by simp [measured, countedChildren, honez])
-  · intro i j hi hij hj hnot
-    rw [hcongr i hi (hij.trans hj), hcongr j (hi.trans hij.le) hj]
-    exact hno i j hi hij hj fun p hp => hnot p (horder.mem_iff.mpr hp)
-  · have hcounts := hphase.childLengths
-    rw [hxmem] at hcounts
-    exact hcounts
+      (partitionView out).mem i = (partitionView z).mem i := fun i _ hi => by
+    have ha : i < n := by have := b.isLt; omega
+    exact (partitionView_mem out ⟨i, ha⟩).trans
+      ((hout.valuesBelow ⟨i, ha⟩ (by dsimp; omega)).trans (partitionView_mem z ⟨i, ha⟩).symm)
+  have hno := noExternalInversions_after_partition hs.valid hs.ordered
+    ⟨hleft', hstrict, hright'⟩ (hxmem ▸ hinv.perm) (hxmem ▸ hinv.modifies)
+    (hleft ▸ hinv.lt_zone)
+    (fun i hi hj => hinv.eq_zone i (hleft ▸ hi) (hmeet.symm ▸ hright ▸ hj))
+    (hright ▸ hinv.gt_zone)
+  exact ⟨left.val, right.val, hleft', hstrict, hright',
+    ⟨hout.stack,
+      ⟨fun p hp => hvalid.1 p (horder.mem_iff.mp hp),
+        (horder.pairwise_iff IntervalDisjoint.symm).mpr hvalid.2⟩,
+      depth_replace hs.depth hleft' hstrict hright',
+      ⟨b, hout.stackBase_eq.trans
+        (by simpa [measured, countedChildren, rankedFrame, hb] using hbase), hbval⟩,
+      (congrFun hout.scalars_eq zero).trans
+        (by simpa [measured, countedChildren, rankedFrame, hs.zero] using hzero),
+      (congrFun hout.scalars_eq one).trans
+        (by simpa [measured, countedChildren] using (partitionView_one z).symm.trans hinv.one_eq),
+      memSlice_congr hcongr ▸ (hxmem ▸ perm_full_of_subslice (n := input.length)
+        ⟨hbounds.1, by omega, hbounds.2.2⟩ hinv.perm hinv.modifies).trans hs.perm,
+      fun i j hi hij hj hnot => by
+        rw [hcongr i hi (hij.trans hj), hcongr j (hi.trans hij.le) hj]
+        exact hno i j hi hij hj fun p hp => hnot p (horder.mem_iff.mpr hp)⟩,
+    hxmem ▸ hcounts⟩
 
 private noncomputable def pendingRanges {n : ℕ} (input : List ℕ) (x : SortState n) :
     List (ℕ × ℕ) :=
@@ -261,10 +216,8 @@ private noncomputable def pendingRanges {n : ℕ} (input : List ℕ) (x : SortSt
 private theorem pending_eq {n : ℕ} {input : List ℕ} {x : SortState n} {S : List (ℕ × ℕ)}
     (h : StackRealizes x (input.length + 2) S) : pendingRanges input x = S := by
   classical
-  unfold pendingRanges
-  rw [dite_eq_left (show ∃ T, StackRealizes x (input.length + 2) T from ⟨S, h⟩)]
-  exact StackRealizes.unique (Classical.choose_spec (show ∃ T, StackRealizes x (input.length + 2) T
-    from ⟨S, h⟩)) h
+  have hex : ∃ T, StackRealizes x (input.length + 2) T := ⟨S, h⟩
+  exact (dite_eq_left hex).trans (StackRealizes.unique hex.choose_spec h)
 
 private def stackMass (S : List (ℕ × ℕ)) : ℕ := (S.map fun r => r.2 - r.1).sum
 
@@ -272,7 +225,9 @@ private noncomputable def stackPotential (S : List (ℕ × ℕ)) : ℝ :=
   (S.map fun r => 2 * subCost (r.2 - r.1)).sum
 
 private theorem stackPotential_nonneg (S : List (ℕ × ℕ)) : 0 ≤ stackPotential S :=
-  List.sum_map_nonneg fun _ _ => mul_nonneg (by norm_num) (subCost_nonneg _)
+  List.sum_nonneg fun _ h => by
+    rcases List.mem_map.mp h with ⟨_, _, rfl⟩
+    exact mul_nonneg (by norm_num) (subCost_nonneg _)
 
 private theorem stackMass_children {S : List (ℕ × ℕ)} {a l r b : ℕ}
     (hal : a ≤ l) (hlr : l < r) (hrb : r ≤ b) :
@@ -288,27 +243,19 @@ private theorem stackPotential_children {S : List (ℕ × ℕ)} {a l r b : ℕ}
       stackPotential S + 2 * (subCost (l - a) + subCost (b - r)) := by
   unfold stackPotential
   rw [((replaceRange_perm S a l r b).map _).sum_eq]
-  by_cases h₁ : a + 2 ≤ l
-  · by_cases h₂ : r + 2 ≤ b
-    · simp [queueRange, h₁, h₂]
-      ring
-    · simp [queueRange, h₁, h₂, subCost_of_lt_two (m := b - r) (by omega)]
-  · by_cases h₂ : r + 2 ≤ b
-    · simp [queueRange, h₁, h₂, subCost_of_lt_two (m := l - a) (by omega)]
-    · simp [queueRange, h₁, h₂, subCost_of_lt_two (m := l - a) (by omega),
-        subCost_of_lt_two (m := b - r) (by omega)]
+  unfold queueRange
+  split_ifs
+  · simp; ring
+  · simp [subCost_of_lt_two (m := l - a) (by omega)]
+  · simp [subCost_of_lt_two (m := b - r) (by omega)]
+  · simp [subCost_of_lt_two (m := l - a) (by omega), subCost_of_lt_two (m := b - r) (by omega)]
 
 private theorem stack_empty_iff {n : ℕ} {input : List ℕ} {x : SortState n} {S : List (ℕ × ℕ)}
     (h : LocalSortInv input x S) : x.addr sp = x.addr stackHi ↔ S = [] := by
   obtain ⟨b, hb, hbase⟩ := h.base
   obtain ⟨p, hp, htop⟩ := h.stack.top
-  rw [hp, hb]
-  constructor
-  · intro he
-    have he' := congrArg Fin.val (Option.some.inj he)
-    exact List.length_eq_zero_iff.mp (by omega)
-  · rintro rfl
-    exact congrArg some (Fin.ext (by simpa using htop.trans (by simpa using hbase.symm)))
+  rw [hp, hb, Option.some.injEq, Fin.ext_iff, htop, hbase, ← List.length_eq_zero_iff]
+  omega
 
 private abbrev invariant {n : ℕ} (input : List ℕ) (x : SortState n) : Prop :=
   LocalSortInv input x (pendingRanges input x)
@@ -330,46 +277,35 @@ private theorem phase_average (u : List ℕ) {m : ℕ} (hlen : u.length = m) (hm
   let e : Fin (m - 1 + 1) ≃ Fin u.length := finCongr (by omega)
   let f (k : Fin u.length) : ℝ := ((8 + t (e.symm k) : ℕ) : ℝ) +
     2 * (subCost (u.countP (· < u[k.val])) + subCost (u.countP (u[k.val] < ·)))
+  have hsub_nn (a b : ℕ) : 0 ≤ 2 * (subCost a + subCost b) := by
+    linarith [subCost_nonneg a, subCost_nonneg b]
   have havg : (∑ k : Fin u.length, f k) / (u.length : ℝ) ≤ 2 * subCost m := by
     simpa only [hlen] using localIteration_average_le u (by omega) (fun k => t (e.symm k))
       (fun k => by simpa [e, hlen] using ht (e.symm k))
   have hpos : (0 : ℝ) < u.length := by exact_mod_cast (by omega : 0 < u.length)
   have hden : ((m - 1 : ℕ) : ℝ≥0∞) + 1 = ENNReal.ofReal (u.length : ℝ) := by
-    rw [ENNReal.ofReal_natCast]
-    exact_mod_cast (by omega : m - 1 + 1 = u.length)
+    rw [ENNReal.ofReal_natCast]; exact_mod_cast (by omega : m - 1 + 1 = u.length)
   rw [ProbComp.expect_unifFin, hden]
-  have heq : ∀ k : Fin (m - 1 + 1),
+  have heq (k : Fin (m - 1 + 1)) :
       (↑(6 + t k) : ℝ≥0∞) + 2 + ENNReal.ofReal (base +
         2 * (subCost (u.countP (· < u[k.val]'(by have := k.isLt; omega))) +
           subCost (u.countP (u[k.val]'(by have := k.isLt; omega) < ·)))) =
         ENNReal.ofReal (base + f (e k)) := by
-    intro k
-    simp only [f, Equiv.symm_apply_apply]
-    have hv : (e k).val = k.val := rfl
-    simp only [hv]
     have hcast : (↑(6 + t k) : ℝ≥0∞) + 2 = ENNReal.ofReal ((8 + t k : ℕ) : ℝ) := by
-      rw [ENNReal.ofReal_natCast]
-      push_cast
-      norm_num [add_assoc, add_left_comm, add_comm]
-    have hchild : 0 ≤ base + 2 * (subCost (u.countP (· < u[k.val]'(by have := k.isLt; omega))) +
-        subCost (u.countP (u[k.val]'(by have := k.isLt; omega) < ·))) :=
-      add_nonneg hb (mul_nonneg (by norm_num) (add_nonneg (subCost_nonneg _) (subCost_nonneg _)))
-    rw [hcast, ← ENNReal.ofReal_add (by positivity) hchild]
+      rw [ENNReal.ofReal_natCast]; push_cast; ring
+    rw [hcast, ← ENNReal.ofReal_add (by positivity) (add_nonneg hb (hsub_nn _ _))]
     congr 1
+    simp only [f, Equiv.symm_apply_apply, show (e k).val = k.val from rfl]
     ring
   simp only [heq]
-  have hsum := Fintype.sum_equiv e (fun k => ENNReal.ofReal (base + f (e k)))
-    (fun k => ENNReal.ofReal (base + f k)) (fun _ => rfl)
-  rw [hsum, ← ENNReal.ofReal_sum_of_nonneg
-      (fun k _ => add_nonneg hb (by
-        dsimp [f]
-        exact add_nonneg (by positivity) (mul_nonneg (by norm_num)
-          (add_nonneg (subCost_nonneg _) (subCost_nonneg _))))),
+  rw [Fintype.sum_equiv e _ (fun k => ENNReal.ofReal (base + f k)) (fun _ => rfl),
+    ← ENNReal.ofReal_sum_of_nonneg (fun k _ =>
+      add_nonneg hb (add_nonneg (by positivity) (hsub_nn _ _))),
     ← ENNReal.ofReal_div_of_pos hpos]
   refine ENNReal.ofReal_le_ofReal ?_
   rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul,
     add_div, mul_div_cancel_left₀ _ hpos.ne']
-  exact add_le_add le_rfl havg
+  linarith
 
 private def stackEmpty : Local.Test localModel 16 16 := .addrEq sp stackHi
 
@@ -385,70 +321,48 @@ private theorem iteration_step {n w : ℕ} {input : List ℕ}
         z.2 + 2 ≤ 19 * input.length + 33) ∧
       ProbComp.expect m (fun z => (z.2 : ℝ≥0∞) + 2 + potential input z.1) ≤
         potential input x := by
-  let pending := pendingRanges input x
-  change LocalSortInv input x pending at hx
-  have hne : pending ≠ [] := fun he => hactive ((stack_empty_iff hx).2 he)
-  obtain ⟨S, ⟨a, b⟩, hS⟩ := (List.eq_nil_or_concat' pending).resolve_left hne
+  have hne : pendingRanges input x ≠ [] := fun he => hactive ((stack_empty_iff hx).2 he)
+  obtain ⟨S, ⟨a, b⟩, hS⟩ := (List.eq_nil_or_concat' (pendingRanges input x)).resolve_left hne
   have hxS : LocalSortInv input x (S ++ [(a, b)]) := hS ▸ hx
-  obtain ⟨slot, start, stop, hslotEnd, hslot, ha, hb, hsp, hfirst, hlast, hlen⟩ :=
-    hxS.stack.last
-  have hvalid := hxS.valid.1 (a,b) (by simp)
+  obtain ⟨slot, start, stop, _, hslot, ha, hb, hsp, hfirst, hlast, hlen⟩ := hxS.stack.last
+  have hvalid := hxS.valid.1 (a, b) (by simp)
   have hroom : slot.val + 4 < n := by
     have hlenBound := depth_length_le hxS.depth hxS.valid
-    unfold preparedCapacity at hcap
-    simp only [List.length_append, List.length_singleton] at hlenBound
+    simp only [preparedCapacity, List.length_append, List.length_singleton] at hcap hlenBound
     omega
-  have hnontrivial : start.val + 2 ≤ stop.val := by omega
-  have hstopfit : Fits w stop.val := hfit.of_le (by omega)
   let len := stop.val - start.val
-  have hlen₂ : 2 ≤ len := by dsimp [len]; omega
-  have hlenInput : len ≤ input.length := by dsimp [len]; omega
   obtain ⟨y, t, hrun, hpost⟩ := localIteration_exec x start stop slot hroom hsp hfirst hlast
-    hlen hnontrivial hxS.zero hxS.one hstopfit
-  have hx' : LocalSortInv input x (S ++ [(start.val, stop.val)]) := by
-    simpa only [ha, hb] using hxS
+    hlen (by omega) hxS.zero hxS.one (hfit.of_le (by omega))
+  have hx' : LocalSortInv input x (S ++ [(start.val, stop.val)]) := by simpa only [ha, hb] using hxS
   have phasePreserves {k : Fin (len - 1 + 1)} (phase : PartitionResult (w := w)
       (rankedFrame x start stop slot k.val) (y k) start stop slot k.val
       (by have := k.isLt; omega) hroom) :=
     phase_preserves start stop slot k.val _ hroom hx' hslot phase
   have hxpending : pendingRanges input x = S ++ [(start.val, stop.val)] := pending_eq hx'.stack
-  refine ⟨_, hrun, ?_, ?_⟩
-  · intro z hz
-    supp_cases hz with ⟨k, rfl⟩
+  refine ⟨_, hrun, fun z hz => ?_, ?_⟩
+  · supp_cases hz with ⟨k, rfl⟩
     obtain ⟨phase⟩ := (hpost k).2
     obtain ⟨l, r, hal, hlr, hrb, hInv, _⟩ := phasePreserves phase
     have hp := pending_eq hInv.stack
-    refine ⟨by simpa only [invariant, hp] using hInv, ?_, ?_⟩
-    · simpa only [mass, hp, hxpending] using stackMass_children (S := S) hal hlr hrb
-    · have hk := k.isLt
-      have hc := (hpost k).1
-      change t k ≤ 15 * len + 4 * k.val + 29 at hc
-      change 6 + t k + 2 ≤ 19 * input.length + 33
-      omega
+    exact ⟨by simpa only [invariant, hp] using hInv,
+      by simpa only [mass, hp, hxpending] using stackMass_children (S := S) hal hlr hrb,
+      by have := k.isLt; have := (hpost k).1; dsimp [len] at *; omega⟩
   · let u := memSlice start.val stop.val (partitionView x).mem
-    have hu : u.length = len := length_memSlice _ _ _
-    rw [ProbComp.expect_map]
-    have hB := phase_average u hu hlen₂ t (fun k => (hpost k).1)
-      (stackPotential S) (stackPotential_nonneg S)
-    have hB' := hB
-    rw [potential, hxpending]
-    change _ ≤ ENNReal.ofReal (stackPotential (S ++ [(start.val, stop.val)]))
-    have heq : stackPotential (S ++ [(start.val, stop.val)]) =
-        stackPotential S + 2 * subCost len := by
-      simp [stackPotential, len]
-    rw [heq]
-    refine (ProbComp.expect_mono ?_).trans hB'
-    intro k
+    rw [ProbComp.expect_map, potential, hxpending]
+    simp only [stackPotential, List.map_append, List.map_singleton,
+      List.sum_append, List.sum_singleton]
+    refine (ProbComp.expect_mono fun k => ?_).trans
+      (phase_average u (length_memSlice _ _ _) (by omega) t (fun k => (hpost k).1)
+        (stackPotential S) (stackPotential_nonneg S))
     obtain ⟨phase⟩ := (hpost k).2
     obtain ⟨l, r, hal, hlr, hrb, hInv, hleft, hright⟩ := phasePreserves phase
-    have hp := pending_eq hInv.stack
-    have hk : k.val < len := by have := k.isLt; omega
-    have hget : u[k.val]'(by omega) =
-        x.values ⟨start.val + k.val, by have := stop.isLt; dsimp [len] at hk; omega⟩ := by
-      rw [getElem_memSlice (show k.val < stop.val - start.val from hk)]
-      exact partitionView_mem x ⟨start.val + k.val, by have := stop.isLt; dsimp [len] at hk; omega⟩
+    have hk : k.val < stop.val - start.val := by have := k.isLt; omega
+    have hget : u[k.val]'(by rw [length_memSlice]; exact hk) =
+        x.values ⟨start.val + k.val, by have := stop.isLt; omega⟩ :=
+      (getElem_memSlice hk).trans
+        (partitionView_mem x ⟨start.val + k.val, by have := stop.isLt; omega⟩)
     change (↑(6 + t k) : ℝ≥0∞) + 2 + potential input (y k) ≤ _
-    rw [potential, hp, stackPotential_children hal hrb, hleft, hright, ← hget]
+    rw [potential, pending_eq hInv.stack, stackPotential_children hal hrb, hleft, hright, ← hget]
 
 private theorem loop_with_bound {n : ℕ} (input : List ℕ) (K : ℕ)
     (step : ∀ x : SortState n, invariant input x → ¬(sortSet n).Holds stackEmpty x →
@@ -464,13 +378,10 @@ private theorem loop_with_bound {n : ℕ} (input : List ℕ) (K : ℕ)
   induction hm : mass input x using Nat.strong_induction_on generalizing x with
   | _ measure ih =>
     by_cases ht : (sortSet n).Holds stackEmpty x
-    · refine ⟨pure (x, 1), Program.ExecRand.loopUntil_exit ht, ?_, ?_⟩
-      · intro z hz
-        supp_cases hz
-        exact ⟨hx, ht, Nat.le_add_left _ _⟩
-      · rw [ProbComp.expect_pure]
-        simp only [Nat.cast_one]
-        exact le_add_self
+    · refine ⟨pure (x, 1), Program.ExecRand.loopUntil_exit ht, fun z hz => ?_,
+        by simpa only [ProbComp.expect_pure, Nat.cast_one] using le_add_self⟩
+      supp_cases hz
+      exact ⟨hx, ht, Nat.le_add_left _ _⟩
     · obtain ⟨m, he, hsupport, hdrift⟩ := step x hx ht
       let Good (s : SortState n) (q : ProbComp (SortState n × ℕ)) :=
         Program.ExecRand (I := sortSet n) (Local.evalRand localKernel) localSortLoop s q ∧
@@ -480,37 +391,28 @@ private theorem loop_with_bound {n : ℕ} (input : List ℕ) (K : ℕ)
       let next (s : SortState n) : ProbComp (SortState n × ℕ) :=
         if h : ∃ q, Good s q then h.choose else pure (s, 0)
       have hnext (z : SortState n × ℕ) (hz : z ∈ m.support) : Good z.1 (next z.1) := by
-        have hs := hsupport z hz
-        have hex : ∃ q, Good z.1 q := ih _ (hm ▸ hs.2.1) z.1 hs.1 rfl
-        have hn : next z.1 = Classical.choose hex := by
-          exact dite_eq_left hex
-        rw [hn]
-        exact Classical.choose_spec hex
-      refine ⟨_, Program.ExecRand.loopUntil_iter ht he fun z hz => (hnext z hz).1, ?_, ?_⟩
-      · intro y hy
-        supp_cases hy with ⟨z, hz, u, hu, rfl⟩
+        have hex : ∃ q, Good z.1 q := ih _ (hm ▸ (hsupport z hz).2.1) z.1 (hsupport z hz).1 rfl
+        simpa only [next, dite_eq_left hex] using hex.choose_spec
+      refine ⟨_, Program.ExecRand.loopUntil_iter ht he fun z hz => (hnext z hz).1,
+        fun y hy => ?_, ?_⟩
+      · supp_cases hy with ⟨z, hz, u, hu, rfl⟩
         obtain ⟨hi, hstop, htime⟩ := (hnext z hz).2.1 u hu
-        refine ⟨hi, hstop, ?_⟩
-        have hrank := (hsupport z hz).2.1
-        have hbody := (hsupport z hz).2.2
-        have hmul := Nat.mul_le_mul_left K (show mass input z.1 + 1 ≤ mass input x by omega)
-        rw [Nat.mul_add, Nat.mul_one, hm] at hmul
-        change z.2 + u.2 + 2 ≤ K * measure + 1
-        omega
+        have hmul := Nat.mul_le_mul_left K
+          (show mass input z.1 + 1 ≤ mass input x by have := (hsupport z hz).2.1; omega)
+        simp only [Nat.mul_add, Nat.mul_one, hm] at hmul
+        exact ⟨hi, hstop, by have := (hsupport z hz).2.2; omega⟩
       · rw [ProbComp.expect_bind]
         calc
-          _ ≤ ProbComp.expect m (fun z =>
-              ((z.2 : ℝ≥0∞) + 2 + potential input z.1) + 1) := by
-            refine ProbComp.expect_mono_on_support fun z hz => ?_
-            rw [ProbComp.expect_bind]
-            simp only [ProbComp.expect_pure, Nat.cast_add, Nat.cast_ofNat]
-            have hcost : (fun u : SortState n × ℕ => (z.2 : ℝ≥0∞) + u.2 + 2) =
-                (fun u => ((z.2 : ℝ≥0∞) + 2) + u.2) := by funext u; ac_rfl
-            rw [hcost, ProbComp.expect_add, ProbComp.expect_const]
-            exact (add_le_add le_rfl (hnext z hz).2.2).trans_eq (by ac_rfl)
+          _ ≤ ProbComp.expect m (fun z => ((z.2 : ℝ≥0∞) + 2 + potential input z.1) + 1) :=
+            ProbComp.expect_mono_on_support fun z hz => by
+              rw [ProbComp.expect_bind]
+              simp only [ProbComp.expect_pure, Nat.cast_add, Nat.cast_ofNat]
+              have hcost : (fun u : SortState n × ℕ => (z.2 : ℝ≥0∞) + u.2 + 2) =
+                  (fun u => ((z.2 : ℝ≥0∞) + 2) + u.2) := funext fun _ => by ac_rfl
+              rw [hcost, ProbComp.expect_add, ProbComp.expect_const]
+              exact (add_le_add le_rfl (hnext z hz).2.2).trans_eq (by ac_rfl)
           _ ≤ _ := by
-            rw [ProbComp.expect_add, ProbComp.expect_const]
-            exact add_le_add hdrift le_rfl
+            simpa only [ProbComp.expect_add, ProbComp.expect_const] using add_le_add hdrift le_rfl
 
 private def rootRanges (input : List ℕ) : List (ℕ × ℕ) :=
   if 2 ≤ input.length then [(1, input.length + 1)] else []
@@ -532,76 +434,49 @@ def localSortInput (input : List ℕ) : Local.Data localModel (preparedCapacity 
       else if a.val = n + 3 then some ⟨n + 1, by omega⟩ else none }
 
 private theorem localSortInput_realizes (input : List ℕ) :
-    memSlice 1 (input.length + 1) (partitionView (localSortInput input)).mem = input := by
-  apply List.ext_getElem
-  · simp
-  · intro i hi hj
+    memSlice 1 (input.length + 1) (partitionView (localSortInput input)).mem = input :=
+  List.ext_getElem (by simp) fun i hi hj => by
     have hcap := input_lt_capacity input.length
-    let a : Fin (preparedCapacity input.length) := ⟨1 + i, by omega⟩
-    rw [getElem_memSlice (by omega : i < input.length + 1 - 1)]
-    change (partitionView (localSortInput input)).mem a.val = _
+    rw [getElem_memSlice (by omega)]
+    change (partitionView (localSortInput input)).mem
+      (⟨1 + i, by omega⟩ : Fin (preparedCapacity input.length)).val = _
     rw [partitionView_mem]
-    have ha : a.val ≠ input.length + 2 := by dsimp [a]; omega
-    have hindex : a.val - 1 = i := by dsimp [a]; omega
-    simp [localSortInput, ha, hindex, List.getElem?_eq_getElem hj]
+    simp [localSortInput, show 1 + i ≠ input.length + 2 by omega, List.getElem?_eq_getElem hj]
 
 private theorem localSortInput_inv (input : List ℕ) :
     LocalSortInv input (localSortInput input) (rootRanges input) := by
-  let x := localSortInput input
   have hcap := input_lt_capacity input.length
   let b : Fin (preparedCapacity input.length) := ⟨input.length + 2, by omega⟩
-  have hp : ∃ p : Fin (preparedCapacity input.length), x.addr sp = some p ∧
-      p.val = input.length + 2 + 2 * (rootRanges input).length := by
-    exact ⟨⟨_, by
-      unfold rootRanges
-      split <;> simp <;> omega⟩, by simp [x, localSortInput], rfl⟩
-  refine ⟨⟨hp, ?_⟩, ?_, ?_, ⟨b, by simp [b, localSortInput], rfl⟩,
-    by simp [localSortInput], by simp [localSortInput],
-    ?_, ?_⟩
-  · by_cases h : 2 ≤ input.length
-    · intro i
-      have hi : i.val = 0 := by
-        have hh := i.isLt
-        simp [rootRanges, h] at hh
-        omega
-      have hidx : (rootRanges input)[i.val] = (1, input.length + 1) := by
-        simp [rootRanges, h, hi]
-      refine ⟨b, ⟨1, by omega⟩, ⟨input.length + 1, by omega⟩, by dsimp [b]; omega,
-        ?_, ?_, ?_, ?_, ?_, ?_⟩
-      · simp [b, hi]
-      · simp [hidx]
-      · simp [hidx]
-      · simp [b, localSortInput]
-      · simp [b, localSortInput, Nat.add_assoc]
-      · simp [b, localSortInput]
-    · intro i
-      have hh := i.isLt
-      simp [rootRanges, h] at hh
-  · by_cases h : 2 ≤ input.length
-    · simp [rootRanges, h, ValidStack]
-    · simp [rootRanges, h, ValidStack]
-  · intro i hi
-    by_cases h : 2 ≤ input.length
-    · have hzero : i = 0 := by simpa [rootRanges, h] using hi
-      subst i
-      simp [rootRanges, h]
-    · simp [rootRanges, h] at hi
-  · rw [localSortInput_realizes]
-  · intro i j hi hij hj hno
-    by_cases h : 2 ≤ input.length
-    · exact (hno (1, input.length + 1) (by simp [rootRanges, h]) ⟨hi, hj⟩).elim
-    · omega
+  refine ⟨⟨⟨⟨input.length + 2 + 2 * (rootRanges input).length,
+        by dsimp only [rootRanges]; split <;> simp <;> omega⟩, by simp [localSortInput], rfl⟩,
+      fun i => ?_⟩,
+    by dsimp only [rootRanges]; split <;> simp_all [ValidStack],
+    fun i hi => by
+      by_cases h : 2 ≤ input.length
+      · obtain rfl : i = 0 := by simpa [rootRanges, h] using hi
+        simp [rootRanges, h]
+      · simp [rootRanges, h] at hi,
+    ⟨b, by simp [b, localSortInput], rfl⟩, by simp [localSortInput], by simp [localSortInput],
+    by rw [localSortInput_realizes], fun i j hi hij hj hno => by
+      by_cases h : 2 ≤ input.length
+      · exact (hno (1, input.length + 1) (by simp [rootRanges, h]) ⟨hi, hj⟩).elim
+      · omega⟩
+  by_cases h : 2 ≤ input.length
+  · have hi : i.val = 0 := Nat.lt_one_iff.mp (by simpa [rootRanges, h] using i.isLt)
+    exact ⟨b, ⟨1, by omega⟩, ⟨input.length + 1, by omega⟩, by dsimp [b]; omega,
+      by simp [b, hi], by simp [rootRanges, h, hi], by simp [rootRanges, h, hi],
+      by simp [b, localSortInput], by simp [b, localSortInput, Nat.add_assoc],
+      by simp [b, localSortInput]⟩
+  · exact absurd i.isLt (by simp [rootRanges, h])
 
 private theorem sorted_of_empty {n : ℕ} {input : List ℕ} {x : SortState n}
     (h : LocalSortInv input x []) :
     memSlice 1 (input.length + 1) (partitionView x).mem = input.mergeSort := by
-  have hs : (memSlice 1 (input.length + 1) (partitionView x).mem).Pairwise (· ≤ ·) := by
-    apply List.pairwise_iff_getElem.mpr
-    intro i j hi hj hij
-    simp only [length_memSlice] at hi hj
-    rw [getElem_memSlice hi, getElem_memSlice hj]
-    exact h.ordered (1 + i) (1 + j) (by omega) (by omega) (by omega)
-      (fun p hp => (List.not_mem_nil hp).elim)
+  have hs : (memSlice 1 (input.length + 1) (partitionView x).mem).Pairwise (· ≤ ·) :=
+    List.pairwise_iff_getElem.mpr fun i j hi hj hij => by
+      simp only [length_memSlice] at hi hj
+      rw [getElem_memSlice hi, getElem_memSlice hj]
+      exact h.ordered (1 + i) (1 + j) (by omega) (by omega) (by omega) fun _ hp => nomatch hp
   exact (h.perm.trans (List.mergeSort_perm input _).symm).eq_of_pairwise' hs
     (List.pairwise_mergeSort' (· ≤ ·) input)
 
@@ -618,9 +493,7 @@ private theorem rootPotential_bound (input : List ℕ) :
       2 * subCost input.length ≤ 112 * ((input.length : ℝ) + 1) * (harmonic input.length : ℝ) := by
         linarith [subCost_le_formula input.length]
       _ ≤ 112 * ((input.length : ℝ) + 1) * (Nat.log 2 input.length + 1) := by gcongr
-      _ ≤ _ := by
-        apply mul_le_mul_of_nonneg_right _ (by positivity)
-        linarith
+      _ ≤ _ := mul_le_mul_of_nonneg_right (by linarith) (by positivity)
   · simp only [rootRanges, ite_eq_right hm, stackPotential, List.map_nil, List.sum_nil]
     positivity
 
@@ -636,27 +509,24 @@ theorem localSort_exec (input : List ℕ) :
       ProbComp.expect m (fun z => (z.2 : ℝ≥0∞)) ≤
         ((224 * n * (Nat.log 2 n + 1) + 1 : ℕ) : ℝ≥0∞) := by
   intro n
-  let x := localSortInput input
   have hinit := localSortInput_inv input
-  have hpending : pendingRanges input x = rootRanges input := pending_eq hinit.stack
-  have hx : invariant input x := by simpa only [invariant, hpending] using hinit
+  have hpending : pendingRanges input (localSortInput input) = rootRanges input :=
+    pending_eq hinit.stack
   have hfit : Fits (logWidth 3 n) (n + 1) :=
     (fits_three_mul_add_three (w := logWidth 3 n) (n := n) le_rfl).of_le (by omega)
   obtain ⟨m, hrun, hs, he⟩ := loop_with_bound input (19 * n + 33)
-    (fun s hs ht => iteration_step (by rfl) hfit s hs ht) x hx
-  have hmass : mass input x ≤ n := by
-    rw [mass, hpending]
-    exact hinit.valid.sum_len_le
-  refine ⟨m, hrun, ?_, ?_⟩
-  · intro z hz
-    obtain ⟨hi, hempty, htime⟩ := hs z hz
-    have hstack : pendingRanges input z.1 = [] := (stack_empty_iff hi).1 hempty
-    exact ⟨htime.trans (by gcongr), sorted_of_empty (hstack ▸ hi)⟩
+    (fun s hs ht => iteration_step le_rfl hfit s hs ht) (localSortInput input)
+    (by simpa only [invariant, hpending] using hinit)
+  have hmass : mass input (localSortInput input) ≤ n := by
+    rw [mass, hpending]; exact hinit.valid.sum_len_le
+  refine ⟨m, hrun, fun z hz => ?_, ?_⟩
+  · obtain ⟨hi, hempty, htime⟩ := hs z hz
+    exact ⟨htime.trans (by gcongr), sorted_of_empty (((stack_empty_iff hi).1 hempty) ▸ hi)⟩
   · rw [Nat.cast_add, Nat.cast_one, ← ENNReal.ofReal_natCast]
     push_cast
-    refine he.trans (add_le_add ?_ le_rfl)
-    rw [potential, hpending]
-    exact ENNReal.ofReal_le_ofReal (rootPotential_bound input)
+    exact he.trans (add_le_add
+      (by rw [potential, hpending]; exact ENNReal.ofReal_le_ofReal (rootPotential_bound input))
+      le_rfl)
 
 /-- Read the `n` input payloads in interval order from the compiled machine's heap. -/
 def pointerSortOutput (n : ℕ) (x : Cslib.PointerMachine.State localModel (Local.layout 16 16)) :
@@ -666,14 +536,13 @@ def pointerSortOutput (n : ℕ) (x : Cslib.PointerMachine.State localModel (Loca
 private theorem pointerSortOutput_encode {n : ℕ} (x : SortState (preparedCapacity n))
     (pc : ℕ) :
     pointerSortOutput n { Local.encode x with pc := pc } =
-      memSlice 1 (n + 1) (partitionView x).mem := by
-  apply memSlice_congr
-  intro i _ hi
-  have hc := input_lt_capacity n
-  let a : Fin (preparedCapacity n) := ⟨i, by omega⟩
-  have hh : a.val < (Local.encode x).heap.length := by simp
-  rw [List.getElem?_eq_getElem hh]
-  exact (Local.encode_heap_getElem_data x a hh).trans (partitionView_mem x a).symm
+      memSlice 1 (n + 1) (partitionView x).mem :=
+  memSlice_congr fun i _ hi => by
+    have hc := input_lt_capacity n
+    let a : Fin (preparedCapacity n) := ⟨i, by omega⟩
+    have hh : a.val < (Local.encode x).heap.length := by simp
+    rw [List.getElem?_eq_getElem hh]
+    exact (Local.encode_heap_getElem_data x a hh).trans (partitionView_mem x a).symm
 
 /-- Compiled three-way quicksort sorts the payloads in place and reaches the halt within the
 stated pathwise budget. The initial state `Local.encode (localSortInput input)` has
@@ -700,14 +569,11 @@ theorem pointerSort_exec (input : List ℕ) :
         ((224 * n * (Nat.log 2 n + 1) + 1 : ℕ) : ℝ≥0∞) := by
   intro n x c run
   obtain ⟨m, h, hs, he⟩ := localSort_exec input
-  have hflat := Local.runRand_compile (M := localModel) localKernel h (fun z hz => (hs z hz).1)
-  change run = ((fun z => { Local.encode z.1 with pc := c.size }) <$> m) at hflat
-  refine ⟨m, Local.execRand_compile (M := localModel) localKernel h, hflat, ?_, ?_⟩
-  · intro cfg hcfg
+  have hflat : run = ((fun z => { Local.encode z.1 with pc := c.size }) <$> m) :=
+    Local.runRand_compile (M := localModel) localKernel h (fun z hz => (hs z hz).1)
+  exact ⟨m, Local.execRand_compile (M := localModel) localKernel h, hflat, fun cfg hcfg => by
     supp_cases hcfg [hflat] with ⟨q, hq, rfl⟩
-    exact ⟨rfl, (pointerSortOutput_encode q.1 _).trans (hs q hq).2,
-      Local.encode_heap_length q.1⟩
-  · rw [ProbComp.expect_map]
-    exact he
+    exact ⟨rfl, (pointerSortOutput_encode q.1 _).trans (hs q hq).2, Local.encode_heap_length q.1⟩,
+    by rw [ProbComp.expect_map]; exact he⟩
 
 end Cslib.Algorithms.WordRAM.Quicksort

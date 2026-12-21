@@ -7,17 +7,12 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.WordRAM.OrthogonalVectors.SplitZetaPartialMatch.Basic
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 import CslibFrontier.Algorithms.WordRAM.OrthogonalVectors.SplitZetaPartialMatch.Radix
 import CslibFrontier.Algorithms.WordRAM.Yates
 import CslibFrontier.Computability.WordRAM.Realization.ForRange
-import CslibFrontier.Tactic.Fits
-import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.ValidProg
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Native `Basis.standard` Word-RAM `#OV` solver via binary Yates zeta transform
@@ -82,15 +77,10 @@ private theorem sum_ovFreq (A : List (List Bool)) (d : ℕ) :
   | nil => simp [ovFreq]
   | cons a rest ih =>
     simp only [ovFreq] at ih ⊢
-    simp only [List.countP_cons, Finset.sum_add_distrib, ih, List.length_cons]
-    congr 1
-    rw [Finset.sum_eq_single ⟨ovVecMask d a, ovVecMask_lt d a⟩]
-    · simp
-    · intro b _ hb
-      have hne : ovVecMask d a ≠ b.val := fun h => hb (Fin.ext h.symm)
-      simp [hne]
-    · intro h
-      exact absurd (Finset.mem_univ _) h
+    have h1 (k : Fin (2 ^ d)) :
+        (ovVecMask d a = k.val) ↔ (⟨ovVecMask d a, ovVecMask_lt d a⟩ : Fin (2 ^ d)) = k := by
+      simp [Fin.ext_iff]
+    simp [List.countP_cons, Finset.sum_add_distrib, ih, h1]
 
 private theorem sum_powerset_ovFreq (A : List (List Bool)) (d : ℕ) (k : Fin (2 ^ d)) :
     ∑ S ∈ (maskSet d k.val).powerset, ovFreq A d (maskIndex S) =
@@ -99,34 +89,11 @@ private theorem sum_powerset_ovFreq (A : List (List Bool)) (d : ℕ) (k : Fin (2
   | nil => simp [ovFreq]
   | cons a rest ih =>
     simp only [ovFreq] at ih ⊢
-    simp only [List.countP_cons, Finset.sum_add_distrib, ih]
-    congr 1
-    set Sa := maskSet d (ovVecMask d a)
-    have hidx : (maskIndex Sa).val = ovVecMask d a :=
-      congrArg Fin.val (maskIndex_maskSet ⟨ovVecMask d a, ovVecMask_lt d a⟩)
-    by_cases hsub : Sa ⊆ maskSet d k.val
-    · rw [decide_eq_true hsub, Finset.sum_eq_single Sa]
-      · simp [hidx]
-      · intro S _ hne
-        have hval_ne : ovVecMask d a ≠ (maskIndex S).val := by
-          intro heq
-          apply hne
-          have h1 := congrArg (maskSet d) heq
-          simpa [Sa] using h1.symm
-        simp [hval_ne]
-      · intro hnot
-        exact absurd (Finset.mem_powerset.mpr hsub) hnot
-    · simp only [decide_eq_false hsub, Bool.false_eq_true, ↓reduceIte]
-      refine Finset.sum_eq_zero fun S hS => ?_
-      have hval_ne : ovVecMask d a ≠ (maskIndex S).val := by
-        intro heq
-        apply hsub
-        have h1 := congrArg (maskSet d) heq
-        rw [maskSet_maskIndex] at h1
-        dsimp only [Sa]
-        rw [h1]
-        exact Finset.mem_powerset.mp hS
-      simp [hval_ne]
+    have heq (S : Finset (Fin d)) :
+        ovVecMask d a = (maskIndex S).val ↔ maskSet d (ovVecMask d a) = S :=
+      ⟨fun h => by rw [h, maskSet_maskIndex], fun h => by
+        simpa [h] using congrArg Fin.val (maskIndex_maskSet ⟨ovVecMask d a, ovVecMask_lt d a⟩).symm⟩
+    simp [List.countP_cons, Finset.sum_add_distrib, ih, heq]
 
 /-! ### Scatter, Yates, and complement-lookup `Memory.Prog` subroutines -/
 
@@ -163,11 +130,8 @@ private theorem ovScatterBody_realizes :
       OVScatterBodySafe (fun _ _ => 0) := by
   unfold ovScatterBody
   realize [radixEncodeProg_realizes]
-  · exact h.fitsTwo
-  · exact h.vecBaseFits
-  · exact h.radixSafe
-  · exact h.cellFits
-  · exact h.incFits
+  all_goals first
+    | exact h.fitsTwo | exact h.vecBaseFits | exact h.radixSafe | exact h.cellFits | exact h.incFits
 
 private structure OVQueryEnv where
   d : ℕ
@@ -207,13 +171,9 @@ private theorem ovQueryBody_realizes :
       OVQueryBodySafe (fun _ _ => 0) := by
   unfold ovQueryBody
   realize [radixEncodeProg_realizes]
-  · exact h.fitsTwo
-  · exact h.vecBaseFits
-  · exact h.radixSafe
-  · exact h.twoPowPos
-  · exact h.maskLe
-  · exact h.cellFits
-  · exact h.outAddrFits
+  all_goals first
+    | exact h.fitsTwo | exact h.vecBaseFits | exact h.radixSafe | exact h.twoPowPos
+    | exact h.maskLe | exact h.cellFits | exact h.outAddrFits
 
 private def ovZetaProg (hdr : OVHeader) : Memory.Prog ℕ := do
   let twoPowD ← Yates.pow2Prog hdr.d
@@ -270,16 +230,9 @@ private theorem ovZetaProg_realizes :
     realizes_forRangeProg ovScatterBody_realizes (fun _ _ => by prog_cost [ovScatterBody]),
     Yates.natZetaAtProg_realizes,
     realizes_forRangeProg ovQueryBody_realizes (fun _ _ => by prog_cost [ovQueryBody])]
-  all_goals
-    first
-    | exact h.fitsFour.of_le (by omega)
-    | exact h.pow2Safe
-    | exact h.scatterSafe
-    | exact by omega
-    | exact h.yatesSafe
-    | exact h.outLenFits
-    | exact h.qBaseFits
-    | exact h.querySafe
+  all_goals first
+    | exact h.fitsFour.of_le (by omega) | exact h.pow2Safe | exact h.scatterSafe
+    | omega | exact h.yatesSafe | exact h.outLenFits | exact h.qBaseFits | exact h.querySafe
 
 /-! ### Bit-complement arithmetic and `FramedTriple` specifications -/
 
@@ -288,24 +241,14 @@ private theorem geom_sum_two_pow (d : ℕ) :
   induction d with
   | zero => rfl
   | succ d ih =>
-    have hsucc : packRadix 2 (d + 1) (fun _ => 1) = packRadix 2 d (fun _ => 1) + 1 * 2 ^ d :=
-      Finset.sum_range_succ _ _
-    rw [hsucc, ih, one_mul, pow_succ']
-    have : 1 ≤ 2 ^ d := Nat.one_le_two_pow
-    omega
+    rw [packRadix, Finset.sum_range_succ, ← packRadix, ih, one_mul, pow_succ']
+    have := Nat.one_le_two_pow (n := d); omega
 
 private theorem comp_vecBitMask_eq (d : ℕ) (b : List Bool) :
-    (2 ^ d - 1) - ovVecMask d b = packRadix 2 d (fun k => 1 - (b.getD k false).toNat) := by
-  have hsum : ovVecMask d b + packRadix 2 d (fun k => 1 - (b.getD k false).toNat) = 2 ^ d - 1 := by
-    rw [← geom_sum_two_pow d]
-    unfold ovVecMask packRadix
-    rw [← Finset.sum_add_distrib]
-    refine Finset.sum_congr rfl fun k _ => ?_
-    dsimp only
-    cases hb : b.getD k false
-    · simp
-    · simp
-  omega
+    (2 ^ d - 1) - ovVecMask d b = packRadix 2 d (fun k => (!b.getD k false).toNat) := by
+  suffices ovVecMask d b + packRadix 2 d (fun k => (!b.getD k false).toNat) = 2 ^ d - 1 by omega
+  rw [← geom_sum_two_pow d, ovVecMask, packRadix, packRadix, packRadix, ← Finset.sum_add_distrib]
+  exact Finset.sum_congr rfl fun k _ => by cases b.getD k false <;> simp
 
 private theorem ovScatter_spec (A : List (List Bool)) (d baseF : ℕ) {w : ℕ} (s₂ : Memory.State)
     (hs₂_fr : s₂.frontier = baseF + 2 ^ d)
@@ -327,14 +270,9 @@ private theorem ovScatter_spec (A : List (List Bool)) (d baseF : ℕ) {w : ℕ} 
     (fun i hi t ⟨ht_fr, ht_arr⟩ ⟨_, hframe⟩ => ?_)
     fun t ⟨ht_fr, harr⟩ _ =>
       ⟨ht_fr, fun k => by rw [harr k, List.take_of_length_le le_rfl]⟩
-  -- Phase 1: read `A[i]` from the unframed input region and pack its binary mask.
-  have hi_mul : i * d + d ≤ A.length * d := by
-    rw [← Nat.succ_mul]
-    exact Nat.mul_le_mul_right d hi
-  have hvec_mem : ∀ k < d, t.mem (4 + i * d + k) = (A[i].getD k false).toNat := by
-    intro k hk
-    rw [hframe (4 + i * d + k) (by omega) (by region_omega)]
-    exact hmemA i hi k hk
+  have hi_mul : i * d + d ≤ A.length * d := Nat.succ_mul i d ▸ Nat.mul_le_mul_right d hi
+  have hvec_mem : ∀ k < d, t.mem (4 + i * d + k) = (A[i].getD k false).toNat := fun k hk =>
+    (hframe (4 + i * d + k) (by omega) (by region_omega)).trans (hmemA i hi k hk)
   obtain ⟨hr_safe, hr_ft', hr_res, hr_st⟩ := radixEncode_from_mem (w := w) (mult := 2)
     (len := d) (base := 4 + i * d) (fun k => (A[i].getD k false).toNat) t Nat.zero_lt_two (by omega)
     hvec_mem (fun k _ => by cases A[i].getD k false <;> decide)
@@ -343,40 +281,24 @@ private theorem ovScatter_spec (A : List (List Bool)) (d baseF : ℕ) {w : ℕ} 
   change Memory.FramedTriple w t (radixEncodeProg ⟨2, d, 4 + i * d⟩) d ∅
     (fun r t' => r = mask ∧ t' = t) at hr_ft'
   have hmask_lt : mask < 2 ^ d := ovVecMask_lt d A[i]
-  have hcur_le : t.mem (baseF + mask) ≤ i := by
-    rw [ht_arr ⟨mask, hmask_lt⟩]
-    exact List.countP_le_length.trans (by simp [hi.le])
-  -- Phase 2: verify `OVScatterBodySafe` and step `ovScatterBody` to update frequency cell `mask`.
-  have hs_step : OVScatterBodySafe w (⟨d, baseF⟩, i) t := by
-    constructor
-    · fits
-    · dsimp only
-      exact hfit_baseF.of_le (by omega)
-    · exact hr_safe
-    · dsimp only
-      rw [hr_res]
-      change Fits w (baseF + mask)
-      fits
-    · dsimp only
-      rw [hr_res, hr_st]
-      change Fits w (t.mem (baseF + mask) + 1)
-      fits
-  refine ⟨hs_step, ?_⟩
-  have hfr0_pos : 0 < t.frontier := by omega
-  have hcell_lt : baseF + mask < t.frontier := by omega
-  have hfit_inc : Fits w (t.mem (baseF + mask) + 1) := by fits
+  have hcur_le : t.mem (baseF + mask) ≤ i :=
+    (ht_arr ⟨mask, hmask_lt⟩).symm ▸ List.countP_le_length.trans (by simp [hi.le])
+  refine ⟨⟨by fits, hfit_baseF.of_le (by dsimp only; omega), hr_safe,
+    hr_res.symm ▸ (by fits : Fits w (baseF + mask)), ?_⟩, ?_⟩
+  · dsimp only
+    rw [hr_res, hr_st]
+    change Fits w (t.mem (baseF + mask) + 1)
+    fits
   unfold ovScatterBody
-  framed_triple
+  framed_walk
   refine ⟨ht_fr, fun k => ?_⟩
   dsimp only [ovFreq]
   rw [List.take_add_one, List.getElem?_eq_getElem hi, Option.toList_some, List.countP_append,
     List.countP_singleton]
   by_cases hm_eq : k.val = mask
-  · rw [hm_eq, Function.update_self, ht_arr ⟨mask, hmask_lt⟩]
-    simp [ovFreq, mask]
-  · rw [Function.update_of_ne (by omega), ht_arr k]
-    have hne : mask ≠ k.val := Ne.symm hm_eq
-    simp [ovFreq, mask, hne]
+  · simp [hm_eq, ht_arr ⟨mask, hmask_lt⟩, ovFreq, mask]
+  · simp [Function.update_of_ne (by omega : baseF + k.val ≠ baseF + mask), ht_arr k,
+      ovFreq, mask, Ne.symm hm_eq]
 
 private theorem maskSet_subset_comp_countP_eq (p : OVInstance)
     {j : ℕ} (hj : j < p.right.length) :
@@ -384,55 +306,33 @@ private theorem maskSet_subset_comp_countP_eq (p : OVInstance)
         maskSet (OV.dim p) ((2 ^ OV.dim p - 1) - ovVecMask (OV.dim p) p.right[j]))) =
       (sharpOV p).getD j 0 := by
   set d := OV.dim p
-  set compB := (2 ^ d - 1) - ovVecMask d p.right[j]
-  have hj_len : j < (sharpOV p).length := by simp [sharpOV, hj]
-  rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hj_len]
-  dsimp only [Option.getD]
-  simp only [sharpOV, List.getElem_map]
+  rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by simp [sharpOV, hj])]
+  simp only [Option.getD_some, sharpOV, List.getElem_map]
   refine List.countP_congr fun a ha => ?_
   simp only [decide_eq_true_eq]
   have ha_len : a.length ≤ d := le_listMax (f := List.length) (List.mem_append_left _ ha)
-  -- Match bit `r` of `ovVecMask d a` with `a.getD r false` and `compB` with `¬p.right[j].getD r`.
-  have hbit_a : ∀ r < d, (ovVecMask d a).testBit r = true ↔ a.getD r false = true := by
-    intro r hr
-    have hdig := packRadix_field (base := 2) (fun k => (a.getD k false).toNat)
-      (fun k _ => by cases a.getD k false <;> decide) hr
-    have ht : ((ovVecMask d a).testBit r).toNat = (a.getD r false).toNat := by
-      rw [Nat.toNat_testBit]
-      exact hdig
-    cases h1 : (ovVecMask d a).testBit r <;> cases h2 : a.getD r false <;>
-      rw [h1, h2] at ht <;> simp at ht ⊢
-  have hbit_comp : ∀ r < d, compB.testBit r = true ↔ p.right[j].getD r false = false := by
-    intro r hr
-    have hdig : compB / 2 ^ r % 2 = 1 - (p.right[j].getD r false).toNat := by
-      dsimp only [compB]
-      rw [comp_vecBitMask_eq]
-      exact packRadix_field (base := 2) _
-        (fun k _ => by cases p.right[j].getD k false <;> decide) hr
-    have ht : (compB.testBit r).toNat = 1 - (p.right[j].getD r false).toNat := by
-      rw [Nat.toNat_testBit]
-      exact hdig
-    cases h1 : compB.testBit r <;> cases h2 : p.right[j].getD r false <;>
-      rw [h1, h2] at ht <;> simp at ht ⊢
+  have hbit (f : ℕ → Bool) {r} (hr : r < d) :
+      (packRadix 2 d fun k => (f k).toNat).testBit r = f r := by
+    have ht := (Nat.toNat_testBit _ r).trans <|
+      packRadix_field (base := 2) (fun k => (f k).toNat) (fun k _ => by cases f k <;> decide) hr
+    cases h1 : (packRadix 2 d fun k => (f k).toNat).testBit r <;> cases h2 : f r <;> simp_all
   rw [Finset.subset_iff, OV.orthogonal_iff_forall_lt]
-  constructor
-  · intro h r hr
-    have hr_d : r < d := lt_of_lt_of_le hr ha_len
-    rcases Bool.dichotomy (a.getD r false) with ha0 | ha1
-    · exact Or.inl ha0
-    · right
-      have hmem : (⟨r, hr_d⟩ : Fin d) ∈ maskSet d (ovVecMask d a) :=
-        mem_maskSet.mpr ((hbit_a r hr_d).mpr ha1)
-      exact (hbit_comp r hr_d).mp (mem_maskSet.mp (h hmem))
-  · intro h r hr_mem
-    have ha1 : a.getD r.val false = true := (hbit_a r.val r.isLt).mp (mem_maskSet.mp hr_mem)
-    rcases lt_or_ge r.val a.length with hr_a | hr_ge
-    · rcases h r.val hr_a with ha0 | hb0
-      · rw [ha0] at ha1
-        cases ha1
-      · exact mem_maskSet.mpr ((hbit_comp r.val r.isLt).mpr hb0)
-    · rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none hr_ge] at ha1
-      cases ha1
+  refine ⟨fun h r hr => ?_, fun h r hr_mem => ?_⟩
+  · have hr_d : r < d := lt_of_lt_of_le hr ha_len
+    cases ha_r : a.getD r false with
+    | false => exact Or.inl rfl
+    | true =>
+      have := h (show (⟨r, hr_d⟩ : Fin d) ∈ maskSet d (ovVecMask d a) from
+        mem_maskSet.mpr ((hbit _ hr_d).trans ha_r))
+      rw [mem_maskSet, comp_vecBitMask_eq, hbit _ hr_d, Bool.not_eq_true'] at this
+      exact Or.inr this
+  · have ha1 : a.getD r.val false = true :=
+      (hbit (fun k => a.getD k false) r.isLt).symm.trans (mem_maskSet.mp hr_mem)
+    have hr_a : r.val < a.length := by
+      by_contra hge
+      simp [List.getD_eq_getElem?_getD, List.getElem?_eq_none (Nat.le_of_not_lt hge)] at ha1
+    rw [mem_maskSet, comp_vecBitMask_eq, hbit _ r.isLt, Bool.not_eq_true']
+    exact (h r.val hr_a).resolve_left (by rw [ha1]; decide)
 
 private theorem ovQuery_spec (p : OVInstance) (baseF outBase : ℕ) {w : ℕ}
     (s₆ : Memory.State)
@@ -465,71 +365,39 @@ private theorem ovQuery_spec (p : OVInstance) (baseF outBase : ℕ) {w : ℕ}
     ⟨rfl, hs₆_out0, fun _ hr => absurd hr (Nat.not_lt_zero _)⟩
     (fun j hj t ⟨ht_fr, ht_out0, ht_prev⟩ ⟨_, hframe⟩ => ?_)
     fun t ⟨_, ht_out0, ht_prev⟩ _ => ⟨ht_out0, ht_prev⟩
-  -- Phase 1: pack query vector `p.right[j]` into its binary mask `maskB`.
-  have hmul_split : (p.left.length + p.right.length) * d = p.left.length * d + p.right.length * d :=
-    Nat.add_mul _ _ _
-  have hj_end : (j + 1) * d ≤ p.right.length * d := Nat.mul_le_mul_right d hj
+  have hmul_split := Nat.add_mul p.left.length p.right.length d
+  have hj_end : j * d + d ≤ p.right.length * d := Nat.succ_mul j d ▸ Nat.mul_le_mul_right d hj
   have hvecB : ∀ k < d,
-      t.mem (4 + p.left.length * d + j * d + k) = (p.right[j].getD k false).toNat := by
-    intro k hk
-    have hlt_out : 4 + p.left.length * d + j * d + k < outBase := by
-      have : j * d + k < p.right.length * d :=
-        Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt hj hk
-      omega
-    rw [hframe (4 + p.left.length * d + j * d + k) (by omega) (by region_omega)]
-    exact hs₆_memB j hj k hk
+      t.mem (4 + p.left.length * d + j * d + k) = (p.right[j].getD k false).toNat := fun k hk =>
+    (hframe _ (by omega) (by region_omega)).trans (hs₆_memB j hj k hk)
   obtain ⟨hr_safe, hr_ft', hr_res, _⟩ := radixEncode_from_mem (w := w) (mult := 2)
     (len := d) (base := 4 + p.left.length * d + j * d)
-    (fun k => (p.right[j].getD k false).toNat) t Nat.zero_lt_two (by linarith) hvecB
+    (fun k => (p.right[j].getD k false).toNat) t Nat.zero_lt_two (by omega) hvecB
     (fun k _ => by cases p.right[j].getD k false <;> decide)
-    (hfit_out.of_le (by linarith)) (hfit_out.of_le (by omega))
+    (hfit_out.of_le (by omega)) (hfit_out.of_le (by omega))
   let maskB := ovVecMask d p.right[j]
   change Memory.FramedTriple w t (radixEncodeProg ⟨2, d, 4 + p.left.length * d + j * d⟩) d ∅
     (fun r t' => r = maskB ∧ t' = t) at hr_ft'
   have hmask_lt : maskB < 2 ^ d := ovVecMask_lt d p.right[j]
   let compB := (2 ^ d - 1) - maskB
-  have hcomp_lt : compB < 2 ^ d := by omega
-  -- Phase 2: read the Yates table entry at `baseF + compB` and match it to `sharpOV p`.
   have hfreq_val : t.mem (baseF + compB) =
-      p.left.countP fun a => decide (maskSet d (ovVecMask d a) ⊆ maskSet d compB) := by
-    rw [hframe (baseF + compB) (by omega) (by region_omega)]
-    exact hs₆_freq ⟨compB, hcomp_lt⟩
-  have horth_eq := maskSet_subset_comp_countP_eq p hj
-  have hcnt_le : t.mem (baseF + compB) ≤ p.left.length := hfreq_val ▸ List.countP_le_length
-  have hj_le_mul : j * d ≤ p.right.length * d := Nat.mul_le_mul_right d hj.le
-  have hs_q : OVQueryBodySafe w
-      (⟨d, 4 + p.left.length * d, 2 ^ d, baseF, outBase⟩, j) t := by
-    constructor
-    · exact hfit_out.of_le (by omega)
-    · dsimp only
-      exact hfit_out.of_le (by omega)
-    · exact hr_safe
-    · exact hpow2_pos
-    · dsimp only
-      rw [hr_res]
-      change maskB ≤ 2 ^ d - 1
-      omega
-    · dsimp only
-      rw [hr_res]
-      change Fits w (baseF + compB)
-      exact hfit_out.of_le (by omega)
-    · dsimp only
-      exact hfit_out.of_le (by omega)
-  refine ⟨hs_q, ?_⟩
-  have hfr0_pos : 0 < t.frontier := by omega
-  have hread_fr : baseF + compB < t.frontier := by omega
-  have hwrite_fr : outBase + 1 + j < t.frontier := by omega
-  have hfit_ans : Fits w (t.mem (baseF + compB)) := hfit_nA.of_le hcnt_le
+      p.left.countP fun a => decide (maskSet d (ovVecMask d a) ⊆ maskSet d compB) :=
+    (hframe (baseF + compB) (by omega) (by region_omega)).trans (hs₆_freq ⟨compB, by omega⟩)
+  refine ⟨⟨hfit_out.of_le (by omega), hfit_out.of_le (by dsimp only; omega), hr_safe,
+    hpow2_pos, hr_res.symm ▸ (by omega : maskB ≤ 2 ^ d - 1),
+    hr_res.symm ▸ hfit_out.of_le (by omega : baseF + compB ≤ outBase + (p.right.length + 1)),
+    hfit_out.of_le (by dsimp only; omega)⟩, ?_⟩
+  have hfit_ans : Fits w (t.mem (baseF + compB)) :=
+    hfit_nA.of_le (hfreq_val ▸ List.countP_le_length)
   unfold ovQueryBody
-  framed_triple
-  refine ⟨ht_fr, ?_, fun r hr => ?_⟩
-  · dsimp only
-    rw [Function.update_of_ne (by omega), ht_out0]
-  · dsimp only
-    rcases Nat.lt_succ_iff_lt_or_eq.mp hr with hlt | rfl
-    · rw [Function.update_of_ne (by omega)]
-      exact ht_prev r hlt
-    · rw [Function.update_self, hfreq_val, horth_eq]
+  framed_walk
+  refine ⟨ht_fr, by simpa only [Function.update_of_ne (by omega : outBase ≠ outBase + 1 + j)] using
+    ht_out0, fun r hr => ?_⟩
+  dsimp only
+  rcases Nat.lt_succ_iff_lt_or_eq.mp hr with hlt | rfl
+  · rw [Function.update_of_ne (by omega)]
+    exact ht_prev r hlt
+  · rw [Function.update_self, hfreq_val, maskSet_subset_comp_countP_eq p hj]
 
 private theorem ovZetaProg_spec (p : OVInstance) {w : ℕ}
     (hfit : OVFitsWidth p w) :
@@ -543,94 +411,78 @@ private theorem ovZetaProg_spec (p : OVInstance) {w : ℕ}
   set d := OV.dim p
   set hdr : OVHeader := ⟨d, p.left.length, p.right.length⟩
   set s₀ := Memory.State.init (encodeOVFlat p)
-  set budget := 5 * (p.left.length * (d + 1) + (d + 1) * 2 ^ d + p.right.length * (d + 1) + 1)
   have hpow2_pos : 1 ≤ 2 ^ d := Nat.one_le_two_pow
-  have hlen_enc : (encodeOVFlat p).length = 3 + (p.left.length + p.right.length) * d :=
-    length_encodeOVFlat p
+  have hmul_split := Nat.add_mul p.left.length p.right.length d
   have hfr0 : s₀.frontier = 4 + (p.left.length + p.right.length) * d := by
-    simp only [s₀, Memory.State.init, hlen_enc]
-    omega
-  have hmul_split : (p.left.length + p.right.length) * d = p.left.length * d + p.right.length * d :=
-    Nat.add_mul _ _ _
-  -- Phase 1: allocate the `2 ^ d` frequency array and scatter database vectors `p.left`.
+    have hlen : (encodeOVFlat p).length = 3 + (p.left.length + p.right.length) * d :=
+      length_encodeOVFlat p
+    simp only [s₀, Memory.State.init, hlen]; omega
   let baseF := s₀.frontier
   have hbaseF : baseF = 4 + (p.left.length + p.right.length) * d := hfr0
   let s₂ : Memory.State := ⟨clear s₀.mem baseF (2 ^ d), baseF + 2 ^ d⟩
   have hwb_exp : (p.left.length + p.right.length + 1) * (d + 2) =
-      p.left.length * d + p.right.length * d + 2 * p.left.length + 2 * p.right.length + d + 2 := by
-    ring
+      p.left.length * d + p.right.length * d + 2 * p.left.length +
+        2 * p.right.length + d + 2 := by ring
   have hfit_raw : Fits w (8 * (2 ^ d + (p.left.length + p.right.length + 1) * (d + 2) + 32)) := hfit
   have hfit_allocF : Fits w (baseF + 2 ^ d) := hfit_raw.of_le (by omega)
-  have hfit_2nA : Fits w (2 * p.left.length + 2) := hfit_raw.of_le (by omega)
   obtain ⟨hmemA, hmemB⟩ := init_mem_flatBlock [d, p.left.length, p.right.length] p.left p.right d
     (fun a r => (a.getD r false).toNat) (fun b r => (b.getD r false).toNat)
   obtain ⟨hp_safe, hp⟩ := Yates.pow2Prog_spec (w := w) d s₀ (by fits)
-  have hp_post := hp.post
-  rw [clientResult_width, clientState_width] at hp_post
+  have hp_post := clientResult_width _ _ _ ▸ clientState_width _ _ _ ▸ hp.post
   obtain ⟨hsc_safe, hsc⟩ := ovScatter_spec p.left d baseF s₂ rfl (by omega)
     (fun m hm => clear_of_owns (by wram_omega))
     (fun i hi k hk => by
-      have hlt : 4 + i * d + k < baseF := by
-        have := Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt hi hk
-        omega
+      have := Nat.succ_mul i d ▸ Nat.mul_le_mul_right d hi
       exact (clear_of_not_owns (by wram_omega)).trans (hmemA i hi k hk))
     hfit_allocF (by fits)
   obtain ⟨_, s₃, -, hs₃_eq, hsc_eq, hsc_mod, hs₃_fr, hs₃_freq⟩ := hsc.exists_eq
-  -- Phase 2: run in-place binary Yates subset-zeta transform over `baseF`.
   obtain ⟨hyt_safe, hyt⟩ := Yates.natZetaAtProg_spec (w := w) baseF d p.left.length
-    (ovFreq p.left d) (sum_ovFreq p.left d).le s₃ (by rw [hs₃_fr]) hfit_allocF (by fits) hs₃_freq
+    (ovFreq p.left d) (sum_ovFreq p.left d).le s₃ (by rw [hs₃_fr]) hfit_allocF
+    (hfit_raw.of_le (by omega)) hs₃_freq
   obtain ⟨_, s₄, -, hs₄_eq, hyt_eq, hyt_mod, hs₄_fr, hs₄_freq⟩ := hyt.exists_eq
-  -- Phase 3: allocate output list and answer all `p.right` queries by complement lookup.
   let outBase := s₄.frontier
   have houtBase_eq : outBase = baseF + 2 ^ d := hs₄_fr.trans hs₃_fr
-  let s₅ : Memory.State := ⟨s₄.mem, outBase + (p.right.length + 1)⟩
-  let s₆ : Memory.State := ⟨Function.update s₅.mem outBase p.right.length, s₅.frontier⟩
-  have hfit_allocOut : Fits w (outBase + (p.right.length + 1)) :=
-    hfit_raw.of_le (by omega)
+  let s₆ : Memory.State :=
+    ⟨Function.update s₄.mem outBase p.right.length, outBase + (p.right.length + 1)⟩
+  have hfit_allocOut : Fits w (outBase + (p.right.length + 1)) := hfit_raw.of_le (by omega)
   obtain ⟨hq_safe, hq_ft⟩ := ovQuery_spec p baseF outBase s₆ houtBase_eq rfl
     (Function.update_self _ _ _) hbaseF.ge
     (fun j hj k hk => by
-      let addr := 4 + p.left.length * d + j * d + k
       have hk_d : k < d := hk
-      have hlt_base : addr < baseF := by
-        have := Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt hj hk_d
+      have := Nat.succ_mul j d ▸ Nat.mul_le_mul_right d hj
+      have hlt : 4 + p.left.length * OV.dim p + j * OV.dim p + k < baseF := by
+        change 4 + p.left.length * d + j * d + k < baseF
         omega
-      have h0 : s₆.mem addr = s₄.mem addr := Function.update_of_ne (by omega) _ _
-      have h1 := hyt_mod.2 addr (by region_omega) (by region_omega)
-      have h2 := hsc_mod.2 addr (by region_omega) (by region_omega)
-      exact (h0.trans (h1.trans h2)).trans
+      exact ((Function.update_of_ne (by omega) _ _).trans
+        ((hyt_mod.2 _ (by region_omega) (by region_omega)).trans
+          (hsc_mod.2 _ (by region_omega) (by region_omega)))).trans
         ((clear_of_not_owns (by wram_omega)).trans (hmemB j hj k hk)))
     (fun k => (Function.update_of_ne (by region_omega) _ _).trans
       ((hs₄_freq k).trans (sum_powerset_ovFreq p.left d k)))
     hfit_allocOut (by fits)
   obtain ⟨_, t_end, -, -, hq_eq, -, ht_out0, ht_elem⟩ := hq_ft.exists_eq
-  -- Phase 4: discharge `OVZetaSafe` and assemble the total memory-cost bound.
   refine ⟨by
-    constructor
-    all_goals dsimp -failIfUnchanged only [ovZetaS6, ovZetaS4, ovZetaS3, ovZetaS2, ovZetaS1,
-      ovZetaTwoPow, hdr]
-    all_goals try rw [hp_post.1]
-    all_goals try rw [hp_post.2]
-    all_goals try rw [hs₃_eq]
-    all_goals try rw [hs₄_eq]
+    refine ⟨by fits, hp_safe, ?_, ?_, by fits, by fits, ?_⟩
     all_goals
-      first
-      | exact hp_safe | exact hsc_safe | exact hyt_safe | exact hq_safe | fits, ?_⟩
-  have hstep_cost : (2 ^ OV.dim p + 1) + (OV.dim p + 3) * p.left.length +
-      3 * 2 ^ (OV.dim p - 1) * OV.dim p + 2 + (OV.dim p + 3) * p.right.length ≤ budget := by
-    have hpow_le : 2 ^ (d - 1) ≤ 2 ^ d := Nat.pow_le_pow_right (by decide) (Nat.sub_le d 1)
-    dsimp only [d, budget] at hpow_le ⊢
-    nlinarith [Nat.mul_le_mul_right (OV.dim p) hpow_le]
-  unfold ovZetaProg
-  simp only [pure_bind]
-  refine Memory.FramedTriple.mono (hQ := fun _ _ => id) ?_ hstep_cost
-  dsimp only [hdr]
-  dsimp only [d] at hsc_eq hyt_eq hq_eq hp ⊢
+      dsimp -failIfUnchanged only [ovZetaS6, ovZetaS4, ovZetaS3, ovZetaS2, ovZetaS1,
+        ovZetaTwoPow, hdr]
+      rw [hp_post.1, hp_post.2]
+    · exact hsc_safe
+    · exact hs₃_eq ▸ hyt_safe
+    · rw [hs₃_eq, hs₄_eq]
+      exact hq_safe, ?_⟩
+  simp only [ovZetaProg, pure_bind]
+  refine Memory.FramedTriple.mono
+    (c := (2 ^ d + 1) + (d + 3) * p.left.length +
+      3 * 2 ^ (d - 1) * d + 2 + (d + 3) * p.right.length)
+    (hQ := fun _ _ => id) ?_ (by
+      have := Nat.mul_le_mul_right d (Nat.pow_le_pow_right (by decide : 1 ≤ 2) (Nat.sub_le d 1))
+      nlinarith)
+  dsimp only [hdr, d] at hsc_eq hyt_eq hq_eq hp ⊢
   framed_walk
-  refine ⟨outputList_eq_of_mem_getD (by simpa [sharpOV, outBase] using ht_out0)
-    (fun j hj => ht_elem j (by simpa [sharpOV] using hj)), ?_⟩
-  simp only [sharpOV, List.length_map]
-  fits
+  exact ⟨outputList_eq_of_mem_getD (by simpa [sharpOV, outBase] using ht_out0)
+      (fun j hj => ht_elem j (by simpa [sharpOV] using hj)),
+    by simp only [sharpOV, List.length_map]; fits⟩
 
 end OVYatesImpl
 
@@ -647,34 +499,18 @@ theorem exists_sharpOV_zeta_program :
         OVFitsWidth
         sharpOV := by
   obtain ⟨r, C₀, prog, hnw, hrf, hcomp⟩ := Internal.exists_standard_list_program_of_realizes
-    ovZetaProg_realizes
-    (fun p : OVInstance =>
-      (⟨OV.dim p, p.left.length, p.right.length⟩ : Internal.OVHeader))
+    ovZetaProg_realizes (fun p : OVInstance => ⟨OV.dim p, p.left.length, p.right.length⟩)
     encodeOVFlat OVFitsWidth
     (fun p => 5 * (p.left.length * (OV.dim p + 1) + (OV.dim p + 1) * 2 ^ OV.dim p +
       p.right.length * (OV.dim p + 1) + 1))
-    sharpOV
-    (fun p j => by fin_cases j <;> rfl)
-    (fun p => by simp)
+    sharpOV (fun _ j => by fin_cases j <;> rfl) (fun _ => by simp)
     (fun p {w} hfit => hfit.of_le (by
-      rw [length_encodeOVFlat, Nat.add_mul]
-      have hmul : (p.left.length + p.right.length + 1) * (OV.dim p + 2) =
-          p.left.length * OV.dim p + p.right.length * OV.dim p +
-            2 * p.left.length + 2 * p.right.length + OV.dim p + 2 := by ring
-      have hpow : 1 ≤ 2 ^ OV.dim p := Nat.one_le_two_pow
-      unfold ovZetaWordBound
-      omega))
+      rw [length_encodeOVFlat, Nat.add_mul]; unfold ovZetaWordBound
+      nlinarith [Nat.one_le_two_pow (n := OV.dim p)]))
     (fun _ => by omega)
-    (fun p => by
-      have h1 : 1 ≤ 2 ^ OV.dim p := Nat.one_le_two_pow
-      have h2 : OV.dim p ≤ (OV.dim p + 1) * 2 ^ OV.dim p :=
-        (Nat.le_succ _).trans (Nat.le_mul_of_pos_right _ h1)
-      dsimp only
-      omega)
-    (fun p {w} {_} hfit hS => by
-      subst hS
-      exact ovZetaProg_spec p hfit)
-  refine ⟨r, 5 * C₀, prog, hnw, hrf,
+    (fun p => by dsimp only; nlinarith [Nat.one_le_two_pow (n := OV.dim p)])
+    (fun p {w} {_} hfit hS => hS ▸ ovZetaProg_spec p hfit)
+  exact ⟨r, 5 * C₀, prog, hnw, hrf,
     hcomp.mono (fun _ _ => by rw [mul_left_comm, ← mul_assoc]) (fun _ _ h => h)⟩
 
 /-- **Quantitative subquadratic `#OV` bound (`c < 2`):** whenever
@@ -686,26 +522,15 @@ theorem sharpOV_zeta_time_le_rpow (p : OVInstance) {c : ℝ}
     p.left.length * (OV.dim p + 1) + (OV.dim p + 1) * 2 ^ OV.dim p +
         p.right.length * (OV.dim p + 1) + 1 ≤
       3 * (OV.dim p + 1) * ⌈((p.left.length + p.right.length + 2 : ℕ) : ℝ) ^ max (1 : ℝ) c⌉₊ := by
-  set d := OV.dim p
-  set N := p.left.length + p.right.length + 2
-  set α : ℝ := max (1 : ℝ) c
-  set M : ℕ := ⌈(N : ℝ) ^ α⌉₊
-  have hN_ge2 : 2 ≤ N := by omega
-  have hN_one : (1 : ℝ) ≤ (N : ℝ) := by exact_mod_cast (by omega : 1 ≤ N)
+  set d := OV.dim p; set N := p.left.length + p.right.length + 2
+  set M : ℕ := ⌈(N : ℝ) ^ max (1 : ℝ) c⌉₊
   have hN_le_M : N ≤ M := Internal.nat_le_ceil_rpow_of_one_le (by omega) (le_max_left _ _)
-  have h2d_le_M : 2 ^ d ≤ M := by
-    have hreal : ((2 ^ d : ℕ) : ℝ) ≤ (N : ℝ) ^ α :=
-      (Internal.two_pow_le_rpow_of_le_logb hN_ge2 hd).trans
-        (Real.rpow_le_rpow_of_exponent_le hN_one (le_max_right _ _))
-    exact Nat.cast_le.mp (hreal.trans (Nat.le_ceil _))
-  have hmul : (d + 1) * 2 ^ d ≤ (d + 1) * M := Nat.mul_le_mul_left _ h2d_le_M
-  have hlin : N * (d + 1) ≤ M * (d + 1) := Nat.mul_le_mul_right _ hN_le_M
-  have hexp : N * (d + 1) =
-      p.left.length * (d + 1) + p.right.length * (d + 1) + 2 * d + 2 := by
-    dsimp only [N]
-    ring
-  have hcomm : M * (d + 1) = (d + 1) * M := Nat.mul_comm _ _
-  have h3 : 3 * (d + 1) * M = (d + 1) * M + (d + 1) * M + (d + 1) * M := by ring
-  omega
+  have h2d_le_M : 2 ^ d ≤ M := Nat.cast_le.mp <|
+    ((Internal.two_pow_le_rpow_of_le_logb (by omega) hd).trans
+      (Real.rpow_le_rpow_of_exponent_le (by exact_mod_cast (by omega : 1 ≤ N))
+        (le_max_right _ _))).trans
+      (Nat.le_ceil _)
+  dsimp only [N] at hN_le_M
+  nlinarith [Nat.mul_le_mul_left (d + 1) h2d_le_M, Nat.mul_le_mul_right (d + 1) hN_le_M]
 
 end Cslib.Algorithms.WordRAM.OrthogonalVectors

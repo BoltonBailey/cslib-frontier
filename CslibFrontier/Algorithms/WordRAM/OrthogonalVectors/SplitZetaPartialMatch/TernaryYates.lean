@@ -7,16 +7,11 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.WordRAM.OrthogonalVectors.SplitZetaPartialMatch.Basic
 public import CslibFrontier.Algorithms.WordRAM.OrthogonalVectors.SplitZetaPartialMatch.Radix
 public import CslibFrontier.Computability.WordRAM.Realization.ForRange
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
-import CslibFrontier.Tactic.Fits
-import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.ValidProg
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Split-ternary-zeta preprocessing: mixed-radix scatter and ternary Yates butterfly
@@ -95,38 +90,15 @@ private theorem ternIdx2_lt_table {d1 d2 pass p : ℕ} (hpass : pass < d1)
     (hp : p < (3 ^ d1 * 2 ^ d2) / 3) :
     ternIdx2 (3 ^ pass * 2 ^ d2) p < 3 ^ d1 * 2 ^ d2 := by
   set step := 3 ^ pass * 2 ^ d2
-  have hstep_pos : 0 < step := Nat.mul_pos (Nat.pow_pos (by decide)) (Nat.pow_pos (by decide))
-  have hpow_d1 : 3 ^ d1 = 3 * 3 ^ (d1 - 1) := by
-    calc 3 ^ d1 = 3 ^ ((d1 - 1) + 1) := by
-          congr 1
-          omega
-      _ = 3 * 3 ^ (d1 - 1) := pow_succ' 3 (d1 - 1)
-  have htbl_eq : 3 ^ d1 * 2 ^ d2 = 3 * (3 ^ (d1 - 1) * 2 ^ d2) := by
-    rw [hpow_d1]
-    ring
-  have hpow_split : 3 ^ (d1 - 1) = 3 ^ pass * 3 ^ (d1 - 1 - pass) := by
-    calc 3 ^ (d1 - 1) = 3 ^ (pass + (d1 - 1 - pass)) := by
-          congr 1
-          omega
-      _ = 3 ^ pass * 3 ^ (d1 - 1 - pass) := pow_add 3 pass (d1 - 1 - pass)
-  have hthird : (3 ^ d1 * 2 ^ d2) / 3 = step * 3 ^ (d1 - 1 - pass) := by
-    rw [htbl_eq, Nat.mul_div_right _ (by decide), hpow_split]
-    dsimp [step]
-    ring
+  have htbl : 3 ^ d1 * 2 ^ d2 = 3 * (step * 3 ^ (d1 - 1 - pass)) := by
+    rw [show 3 ^ d1 = 3 * (3 ^ pass * 3 ^ (d1 - 1 - pass)) by
+      rw [← pow_add, ← pow_succ']; congr 1; omega]; ring
   have hq : p / step < 3 ^ (d1 - 1 - pass) :=
-    Nat.div_lt_of_lt_mul (by rwa [← hthird])
-  have hrem : p % step < step := Nat.mod_lt p hstep_pos
-  have hfull : step * (3 * 3 ^ (d1 - 1 - pass)) = 3 ^ d1 * 2 ^ d2 := by
-    rw [htbl_eq, ← Nat.mul_div_right (3 ^ (d1 - 1) * 2 ^ d2) (by decide : 0 < 3), ← htbl_eq,
-      hthird]
-    ring
-  have hle : step * (3 * (p / step) + 3) ≤ 3 ^ d1 * 2 ^ d2 := by
-    rw [← hfull]
-    exact Nat.mul_le_mul_left _ (by omega)
-  rw [ternIdx2_eq, ternIdx_eq_block]
-  have hsplit_step : step * (3 * (p / step) + 3) = step * (3 * (p / step) + 2) + step := by ring
-  dsimp only [step] at *
-  linarith
+    Nat.div_lt_of_lt_mul <| by rwa [htbl, Nat.mul_div_right _ (by decide)] at hp
+  have hrem : p % step < step :=
+    Nat.mod_lt p (Nat.mul_pos (Nat.pow_pos (by decide)) (Nat.two_pow_pos d2))
+  rw [ternIdx2_eq, ternIdx_eq_block, htbl]
+  nlinarith [Nat.mul_le_mul_left step (show 3 * (p / step) + 3 ≤ 3 * 3 ^ (d1 - 1 - pass) by omega)]
 
 private theorem ternDigit_block {pass q u t : ℕ} (hu : u < 3 ^ pass) (ht : t < 3) (r : ℕ) :
     ((3 ^ pass * (3 * q + t) + u) / 3 ^ r) % 3 =
@@ -134,123 +106,61 @@ private theorem ternDigit_block {pass q u t : ℕ} (hu : u < 3 ^ pass) (ht : t <
       else if r = pass then t
       else (q / 3 ^ (r - pass - 1)) % 3 := by
   split_ifs with hlt heq
-  · have hsplit : 3 ^ pass = 3 * 3 ^ (pass - 1 - r) * 3 ^ r := by
-      calc 3 ^ pass = 3 ^ (1 + (pass - 1 - r) + r) := by
-            congr 1
-            omega
-        _ = 3 ^ 1 * 3 ^ (pass - 1 - r) * 3 ^ r := by rw [pow_add, pow_add]
-        _ = 3 * 3 ^ (pass - 1 - r) * 3 ^ r := by rw [pow_one]
-    have hrew : 3 ^ pass * (3 * q + t) + u =
-        u + ((3 * q + t) * 3 ^ (pass - 1 - r) * 3) * 3 ^ r := by
-      rw [hsplit]
-      ring
-    rw [hrew, Nat.add_mul_div_right _ _ (Nat.pow_pos (by decide)), Nat.add_mul_mod_self_right]
+  · rw [show 3 ^ pass * (3 * q + t) + u = u + ((3 * q + t) * 3 ^ (pass - 1 - r) * 3) * 3 ^ r by
+        rw [show 3 ^ pass = 3 * 3 ^ (pass - 1 - r) * 3 ^ r by
+          rw [← pow_succ', ← pow_add]; congr 1; omega]; ring,
+      Nat.add_mul_div_right _ _ (Nat.pow_pos (by decide)), Nat.add_mul_mod_self_right]
   · subst heq
-    have hcomm1 : 3 ^ r * (3 * q + t) + u = u + (3 * q + t) * 3 ^ r := by ring
-    have hcomm2 : 3 * q + t = t + q * 3 := by ring
-    rw [hcomm1, Nat.add_mul_div_right _ _ (Nat.pow_pos (by decide)), Nat.div_eq_of_lt hu, zero_add,
-      hcomm2, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt ht]
-  · have hsplit : 3 ^ r = 3 ^ pass * (3 * 3 ^ (r - pass - 1)) := by
-      calc 3 ^ r = 3 ^ (pass + (1 + (r - pass - 1))) := by
-            congr 1
-            omega
-        _ = 3 ^ pass * (3 ^ 1 * 3 ^ (r - pass - 1)) := by rw [pow_add, pow_add]
-        _ = 3 ^ pass * (3 * 3 ^ (r - pass - 1)) := by rw [pow_one]
-    have hcomm1 : 3 ^ pass * (3 * q + t) + u = u + (3 * q + t) * 3 ^ pass := by ring
-    have hcomm2 : 3 * q + t = t + q * 3 := by ring
-    rw [hsplit, ← Nat.div_div_eq_div_mul, hcomm1,
-      Nat.add_mul_div_right _ _ (Nat.pow_pos (by decide)), Nat.div_eq_of_lt hu, zero_add,
-      ← Nat.div_div_eq_div_mul, hcomm2, Nat.add_mul_div_right _ _ (by decide), Nat.div_eq_of_lt ht,
-      zero_add]
+    rw [add_comm, mul_comm (3 ^ r), Nat.add_mul_div_right _ _ (Nat.pow_pos (by decide)),
+      Nat.div_eq_of_lt hu, zero_add]; omega
+  · rw [show 3 ^ r = 3 ^ pass * (3 * 3 ^ (r - pass - 1)) by
+        rw [← pow_succ', ← pow_add]; congr 1; omega, ← Nat.div_div_eq_div_mul,
+      add_comm, mul_comm (3 ^ pass), Nat.add_mul_div_right _ _ (Nat.pow_pos (by decide)),
+      Nat.div_eq_of_lt hu, zero_add, ← Nat.div_div_eq_div_mul, show (3 * q + t) / 3 = q by omega]
 
-private theorem ternIdx_mod_div_pow2 (d2 pass p t : ℕ) :
-    (ternIdx0 (3 ^ pass * 2 ^ d2) p + t * (3 ^ pass * 2 ^ d2)) % 2 ^ d2 =
-      (p % (3 ^ pass * 2 ^ d2)) % 2 ^ d2 ∧
-    (ternIdx0 (3 ^ pass * 2 ^ d2) p + t * (3 ^ pass * 2 ^ d2)) / 2 ^ d2 =
-      3 ^ pass * (3 * (p / (3 ^ pass * 2 ^ d2)) + t) + (p % (3 ^ pass * 2 ^ d2)) / 2 ^ d2 ∧
-    (p % (3 ^ pass * 2 ^ d2)) / 2 ^ d2 < 3 ^ pass := by
+private theorem ternIdx_digits (d2 pass p t : ℕ) (ht : t < 3) :
+    (ternIdx0 (3 ^ pass * 2 ^ d2) p + t * (3 ^ pass * 2 ^ d2)) % 2 ^ d2 = p % 2 ^ d2 ∧
+    ∀ r, (((ternIdx0 (3 ^ pass * 2 ^ d2) p + t * (3 ^ pass * 2 ^ d2)) / 2 ^ d2) / 3 ^ r) % 3 =
+      if r < pass then ((p % (3 ^ pass * 2 ^ d2)) / 2 ^ d2 / 3 ^ r) % 3
+      else if r = pass then t
+      else ((p / (3 ^ pass * 2 ^ d2)) / 3 ^ (r - pass - 1)) % 3 := by
   set step := 3 ^ pass * 2 ^ d2
-  have hp2 : 0 < 2 ^ d2 := Nat.two_pow_pos d2
-  have hstep_pos : 0 < step := Nat.mul_pos (Nat.pow_pos (by decide)) hp2
-  have hrem_lt : p % step < 3 ^ pass * 2 ^ d2 := Nat.mod_lt p hstep_pos
-  have heq : ternIdx0 step p + t * step =
-      (p % step) + (3 ^ pass * (3 * (p / step) + t)) * 2 ^ d2 := by
-    rw [ternIdx_eq_block]
-    dsimp only [step]
-    ring
-  refine ⟨?_, ?_, Nat.div_lt_of_lt_mul (by rwa [Nat.mul_comm])⟩
-  · rw [heq, Nat.add_mul_mod_self_right]
-  · rw [heq, Nat.add_mul_div_right _ _ hp2, add_comm]
+  have hu_lt : (p % step) / 2 ^ d2 < 3 ^ pass := Nat.div_lt_of_lt_mul <| by
+    rw [Nat.mul_comm]
+    exact Nat.mod_lt p (Nat.mul_pos (Nat.pow_pos (by decide)) (Nat.two_pow_pos d2))
+  have heq : ternIdx0 step p + t * step = p % step + 3 ^ pass * (3 * (p / step) + t) * 2 ^ d2 := by
+    rw [ternIdx_eq_block]; dsimp only [step]; ring
+  exact ⟨by rw [heq, Nat.add_mul_mod_self_right]; exact Nat.mod_mod_of_dvd p (dvd_mul_left _ _),
+    fun r => by rw [heq, Nat.add_mul_div_right _ _ (Nat.two_pow_pos d2), add_comm]
+                exact ternDigit_block hu_lt ht r⟩
 
 private theorem exists_ternIdx2_iff {d1 d2 pass idx : ℕ} (hpass : pass < d1)
     (hidx : idx < 3 ^ d1 * 2 ^ d2) :
     (∃ p < (3 ^ d1 * 2 ^ d2) / 3, ternIdx2 (3 ^ pass * 2 ^ d2) p = idx) ↔
       ((idx / 2 ^ d2) / 3 ^ pass) % 3 = 2 := by
   set step := 3 ^ pass * 2 ^ d2
-  have hp2 : 0 < 2 ^ d2 := Nat.two_pow_pos d2
-  have hp3 : 0 < 3 ^ pass := Nat.pow_pos (by decide)
-  have hstep_pos : 0 < step := Nat.mul_pos hp3 hp2
-  constructor
-  · rintro ⟨p, _, rfl⟩
-    obtain ⟨_, hdiv, hu_lt⟩ := ternIdx_mod_div_pow2 d2 pass p 2
-    change (((ternIdx0 step p + 2 * step) / 2 ^ d2) / 3 ^ pass) % 3 = 2
-    rw [hdiv, ternDigit_block hu_lt (by decide) pass]
-    simp
-  · intro hdig
-    -- Decompose `idx = alpha * 2 ^ d2 + beta` and split `alpha` at ternary digit `pass`.
-    let alpha := idx / 2 ^ d2
-    let beta := idx % 2 ^ d2
-    have hidx_eq : 2 ^ d2 * alpha + beta = idx := Nat.div_add_mod idx (2 ^ d2)
-    have hbeta_lt : beta < 2 ^ d2 := Nat.mod_lt idx hp2
-    have halpha_lt : alpha < 3 ^ d1 :=
-      Nat.div_lt_of_lt_mul (by rwa [Nat.mul_comm])
-    let b := alpha / 3 ^ pass
-    let u := alpha % 3 ^ pass
-    have halpha_eq : 3 ^ pass * b + u = alpha := Nat.div_add_mod alpha (3 ^ pass)
-    have hu_lt : u < 3 ^ pass := Nat.mod_lt alpha hp3
-    let q := b / 3
-    have hb_eq : b = 3 * q + 2 := by
-      have : b % 3 = 2 := hdig
-      omega
-    have hpow_split : 3 ^ pass * (3 * 3 ^ (d1 - 1 - pass)) = 3 ^ d1 := by
-      calc 3 ^ pass * (3 * 3 ^ (d1 - 1 - pass))
-          = 3 ^ (pass + (1 + (d1 - 1 - pass))) := by
-            rw [pow_add, pow_add, pow_one]
-        _ = 3 ^ d1 := by
-            congr 1
-            omega
-    have hb_lt : b < 3 * 3 ^ (d1 - 1 - pass) :=
-      Nat.div_lt_of_lt_mul (by rwa [hpow_split])
-    have hq_lt : q < 3 ^ (d1 - 1 - pass) := by omega
-    let low := u * 2 ^ d2 + beta
-    have hlow_lt : low < step := by
-      dsimp [low, step]
-      have hmul : (u + 1) * 2 ^ d2 ≤ 3 ^ pass * 2 ^ d2 := Nat.mul_le_mul_right _ hu_lt
-      have hexp : (u + 1) * 2 ^ d2 = u * 2 ^ d2 + 2 ^ d2 := by ring
-      linarith
-    -- Reassemble the preimage `p = q * step + low`.
-    refine ⟨q * step + low, ?_, ?_⟩
-    · have htbl_eq : 3 ^ d1 * 2 ^ d2 = 3 * (step * 3 ^ (d1 - 1 - pass)) := by
-        dsimp [step]
-        calc 3 ^ d1 * 2 ^ d2 = (3 ^ pass * (3 * 3 ^ (d1 - 1 - pass))) * 2 ^ d2 := by
-              rw [hpow_split]
-          _ = 3 * (3 ^ pass * 2 ^ d2 * 3 ^ (d1 - 1 - pass)) := by ring
-      rw [htbl_eq, Nat.mul_div_right _ (by decide)]
-      have hmul : (q + 1) * step ≤ 3 ^ (d1 - 1 - pass) * step := Nat.mul_le_mul_right _ hq_lt
-      have h1 : (q + 1) * step = q * step + step := by ring
-      have h2 : 3 ^ (d1 - 1 - pass) * step = step * 3 ^ (d1 - 1 - pass) := by ring
-      linarith
-    · have hp_div : (q * step + low) / step = q := by
-        rw [Nat.add_comm, Nat.add_mul_div_right _ _ hstep_pos, Nat.div_eq_of_lt hlow_lt, zero_add]
-      have hp_mod : (q * step + low) % step = low := by
-        rw [Nat.add_comm, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt hlow_lt]
-      rw [ternIdx2_eq, ternIdx_eq_block, hp_div, hp_mod]
-      dsimp [step, low]
-      calc 3 ^ pass * 2 ^ d2 * (3 * q + 2) + (u * 2 ^ d2 + beta)
-          = 2 ^ d2 * (3 ^ pass * b + u) + beta := by
-            rw [hb_eq]
-            ring
-        _ = idx := by rw [halpha_eq, hidx_eq]
+  have hstep_pos : 0 < step := Nat.mul_pos (Nat.pow_pos (by decide)) (Nat.two_pow_pos d2)
+  refine ⟨fun ⟨p, _, hp⟩ => by
+      simpa [← hp, ternIdx2_eq] using (ternIdx_digits d2 pass p 2 (by decide)).2 pass,
+    fun hdig => ?_⟩
+  rw [Nat.div_div_eq_div_mul, Nat.mul_comm] at hdig
+  have hrem := Nat.mod_lt idx hstep_pos
+  have hdiv : 3 * (idx / step / 3) + 2 = idx / step := by dsimp only [step] at *; omega
+  have hidx_eq : ternIdx2 step ((idx / step / 3) * step + idx % step) = idx := by
+    rw [ternIdx2_eq, ternIdx_eq_block, add_comm ((idx / step / 3) * step),
+      Nat.add_mul_div_right _ _ hstep_pos, Nat.div_eq_of_lt hrem, zero_add,
+      Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt hrem, hdiv]
+    exact Nat.div_add_mod idx step
+  have h3 : 3 ^ d1 * 2 ^ d2 = 3 * (3 ^ (d1 - 1) * 2 ^ d2) := by
+    rw [← mul_assoc, ← pow_succ', Nat.sub_add_cancel (by omega)]
+  refine ⟨(idx / step / 3) * step + idx % step, ?_, hidx_eq⟩
+  have h3p : 3 * ((idx / step / 3) * step + idx % step) < idx := by
+    have : idx = step * (3 * (idx / step / 3) + 2) + idx % step := by
+      rw [hdiv]
+      exact (Nat.div_add_mod idx step).symm
+    linarith
+  rw [h3, Nat.mul_div_right _ (by decide)]
+  omega
 
 /-- Mixed-radix table invariant after `pass` ternary wildcard passes: coordinates `k ∈ [pass, d1)`
 hold exact bits `< 2`, coordinates `k < d1` match `x` whenever not wildcard (`2`), and the low
@@ -349,16 +259,10 @@ private theorem pmScatterBody_realizes :
       PMScatterBodySafe (fun _ _ => 0) := by
   unfold pmScatterBody
   realize [radixEncodeProg_realizes]
-  all_goals
-    first
-    | exact h.fitsThree
-    | exact h.fitsThree.of_le (by omega)
-    | exact h.rightBaseFits
-    | exact h.rightBaseFits.of_le (Nat.le_add_right _ _)
-    | exact h.leftRadixSafe
-    | exact h.rightRadixSafe
-    | exact h.cellFits
-    | exact h.incFits
+  all_goals first
+    | exact h.fitsThree | exact h.fitsThree.of_le (by omega) | exact h.rightBaseFits
+    | exact h.rightBaseFits.of_le (Nat.le_add_right _ _) | exact h.leftRadixSafe
+    | exact h.rightRadixSafe | exact h.cellFits | exact h.incFits
 
 /-- Exact-basis realization certificate for `forRangeProg pmScatterBody`. -/
 theorem forRangeProg_pmScatterBody_realizes :
@@ -422,11 +326,8 @@ private theorem pmTernPassBody_realizes :
       PMTernPassBodySafe (fun _ _ => 0) := by
   unfold pmTernPassBody ternIdx0
   realize
-  all_goals
-    first
-    | exact h.stepNeZero
-    | exact h.threeStepFits
-    | exact h.addr2Fits
+  all_goals first
+    | exact h.stepNeZero | exact h.threeStepFits | exact h.addr2Fits
     | exact h.addr2Fits.of_le (Nat.le_add_right _ _)
     | exact h.addr2Fits.of_le (Nat.le_trans (Nat.le_add_right _ _) (Nat.le_add_right _ _))
     | exact h.sumFits
@@ -465,39 +366,23 @@ private theorem matchesSplitPass_zero_iff {d1 d2 idx : ℕ} (hidx : idx < 3 ^ d1
     MatchesSplitPass d1 d2 0 idx x ↔
       packRadix 3 d1 (fun k => (x.getD k false).toNat) * 2 ^ d2 +
         packRadix 2 d2 (fun j => (x.getD (d1 + j) false).toNat) = idx := by
-  have hp2_pos : 0 < 2 ^ d2 := Nat.two_pow_pos d2
-  let tx := packRadix 3 d1 (fun k => (x.getD k false).toNat)
-  let bx := packRadix 2 d2 (fun j => (x.getD (d1 + j) false).toNat)
-  have hbx_lt : bx < 2 ^ d2 := packRadix_lt _ fun j _ => by cases x.getD (d1 + j) false <;> decide
-  have hidx_div_lt : idx / 2 ^ d2 < 3 ^ d1 :=
-    Nat.div_lt_of_lt_mul (Nat.mul_comm _ _ ▸ hidx)
-  have hidx_mod_lt : idx % 2 ^ d2 < 2 ^ d2 := Nat.mod_lt idx hp2_pos
-  have hpair_eq : tx * 2 ^ d2 + bx = idx ↔ tx = idx / 2 ^ d2 ∧ bx = idx % 2 ^ d2 := by
-    constructor
-    · rintro rfl
-      rw [Nat.add_comm (tx * 2 ^ d2) bx, Nat.add_mul_div_right _ _ hp2_pos,
-        Nat.div_eq_of_lt hbx_lt, zero_add, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt hbx_lt]
-      exact ⟨rfl, rfl⟩
-    · rintro ⟨htx, hbx⟩
-      rw [htx, hbx]
-      have hdm := Nat.div_add_mod idx (2 ^ d2)
-      have hcomm : (idx / 2 ^ d2) * 2 ^ d2 = 2 ^ d2 * (idx / 2 ^ d2) := by ring
-      linarith
-  rw [hpair_eq,
-    packRadix_eq_iff_digits (by decide) (fun k _ => by cases x.getD k false <;> decide) hidx_div_lt,
+  have hp2 : 0 < 2 ^ d2 := Nat.two_pow_pos d2
+  have hbx_lt : packRadix 2 d2 (fun j => (x.getD (d1 + j) false).toNat) < 2 ^ d2 :=
+    packRadix_lt _ fun j _ => by cases x.getD (d1 + j) false <;> decide
+  have hpair : ∀ a b, b < 2 ^ d2 →
+      (a * 2 ^ d2 + b = idx ↔ a = idx / 2 ^ d2 ∧ b = idx % 2 ^ d2) := fun a b hb =>
+    ⟨by rintro rfl; rw [add_comm, Nat.add_mul_div_right _ _ hp2, Nat.div_eq_of_lt hb, zero_add,
+        Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt hb]; exact ⟨rfl, rfl⟩,
+     fun ⟨ha, hb'⟩ => by rw [ha, hb', mul_comm]; exact Nat.div_add_mod idx (2 ^ d2)⟩
+  rw [hpair _ _ hbx_lt,
+    packRadix_eq_iff_digits (by decide) (fun k _ => by cases x.getD k false <;> decide)
+      (Nat.div_lt_of_lt_mul (Nat.mul_comm _ _ ▸ hidx)),
     packRadix_eq_iff_digits (by decide) (fun j _ => by cases x.getD (d1 + j) false <;> decide)
-      hidx_mod_lt]
-  constructor
-  · intro h
-    refine ⟨fun k hk => ?_, h.rightMatches⟩
-    rcases h.leftMatches k hk with h2 | heq
-    · have := h.noStarTail k (Nat.zero_le k) hk
-      omega
-    · exact heq
-  · rintro ⟨hleft, hright⟩
-    refine ⟨fun k _ hk => ?_, fun k hk => Or.inr (hleft k hk), hright⟩
-    rw [← hleft k hk]
-    cases x.getD k false <;> decide
+      (Nat.mod_lt idx hp2)]
+  exact ⟨fun h => ⟨fun k hk => (h.leftMatches k hk).resolve_left
+      (by have := h.noStarTail k (Nat.zero_le k) hk; omega), h.rightMatches⟩,
+    fun ⟨hl, hr⟩ => ⟨fun k _ hk => by rw [← hl k hk]; cases x.getD k false <;> decide,
+      fun k hk => Or.inr (hl k hk), hr⟩⟩
 
 private theorem pmScatter_spec (db : List (List Bool)) (d d1 d2 dataBase baseG : ℕ)
     (hd_eq : d1 + d2 = d) {w : ℕ} (s₅ : Memory.State)
@@ -517,8 +402,8 @@ private theorem pmScatter_spec (db : List (List Bool)) (d d1 d2 dataBase baseG :
           ∀ idx < 3 ^ d1 * 2 ^ d2, t.mem (baseG + idx) =
             db.countP fun x => decide (MatchesSplitPass d1 d2 0 idx x) := by
   set tableSize := 3 ^ d1 * 2 ^ d2
-  have hp3_pos : 1 ≤ 3 ^ d1 := Nat.one_le_pow d1 3 (by decide)
-  have hp2_pos : 1 ≤ 2 ^ d2 := Nat.one_le_two_pow
+  have hp3_le : 3 ^ d1 ≤ tableSize := Nat.le_mul_of_pos_right _ (Nat.two_pow_pos d2)
+  have hp2_le : 2 ^ d2 ≤ tableSize := Nat.le_mul_of_pos_left _ (Nat.pow_pos (by decide))
   refine forRangeProg_framed (c := d + 3)
     (fun i t => t.frontier = s₅.frontier ∧
       ∀ idx < tableSize, t.mem (baseG + idx) =
@@ -527,61 +412,43 @@ private theorem pmScatter_spec (db : List (List Bool)) (d d1 d2 dataBase baseG :
     (fun i hi t ⟨ht_fr, ht_arr⟩ ⟨_, hframe⟩ => ?_)
     fun t ⟨ht_fr, harr⟩ _ =>
       ⟨ht_fr, fun idx hidx => by rw [harr idx hidx, List.take_of_length_le le_rfl]⟩
-  -- Phase 1: encode left `d1` bits in base `3` and right `d2` bits in base `2`.
   let vecBase := dataBase + i * d
   have hvec_end : vecBase + d ≤ baseG := by
-    have : (i + 1) * d ≤ db.length * d := Nat.mul_le_mul_right d hi
-    dsimp [vecBase]
+    have := Nat.mul_le_mul_right d hi
+    dsimp only [vecBase]
     linarith
-  have hvec_mem : ∀ k < d, t.mem (vecBase + k) = (db[i].getD k false).toNat := fun k hk => by
-    rw [hframe (vecBase + k) (by region_omega) (by region_omega)]
-    exact hmem_db i hi k hk
-  let ternX := packRadix 3 d1 (fun k => (db[i].getD k false).toNat)
-  let binX := packRadix 2 d2 (fun j => (db[i].getD (d1 + j) false).toNat)
-  have hp3_le : 3 ^ d1 ≤ 3 ^ d1 * 2 ^ d2 := Nat.le_mul_of_pos_right _ hp2_pos
-  have hp2_le : 2 ^ d2 ≤ 3 ^ d1 * 2 ^ d2 := Nat.le_mul_of_pos_left _ hp3_pos
+  have hvec_mem : ∀ k < d, t.mem (vecBase + k) = (db[i].getD k false).toNat := fun k hk =>
+    (hframe (vecBase + k) (by region_omega) (by region_omega)).trans (hmem_db i hi k hk)
   obtain ⟨hr1_safe, hr1_ft', hr1_res, hr1_st⟩ := radixEncode_from_mem (w := w) (mult := 3)
     (len := d1) (base := vecBase) (fun k => (db[i].getD k false).toNat) t (by omega)
     (by omega) (fun k hk => hvec_mem k (by omega))
     (fun k _ => by cases db[i].getD k false <;> decide) (by fits) (by fits)
   obtain ⟨hr2_safe, hr2_ft', hr2_res, hr2_st⟩ := radixEncode_from_mem (w := w) (mult := 2)
     (len := d2) (base := vecBase + d1) (fun j => (db[i].getD (d1 + j) false).toNat) t (by omega)
-    (by omega)
-    (fun j hj => by
-      rw [Nat.add_assoc]
-      exact hvec_mem _ (by omega))
+    (by omega) (fun j hj => (Nat.add_assoc vecBase d1 j) ▸ hvec_mem (d1 + j) (by omega))
     (fun j _ => by cases db[i].getD (d1 + j) false <;> decide) (by fits) (by fits)
-  -- Phase 2: bound `idxX = ternX * 2 ^ d2 + binX < tableSize` and step `pmScatterBody`.
-  have htern_lt : ternX < 3 ^ d1 := packRadix_lt _ fun k _ => by cases db[i].getD k false <;> decide
-  have hbin_lt : binX < 2 ^ d2 :=
-    packRadix_lt _ fun j _ => by cases db[i].getD (d1 + j) false <;> decide
+  let ternX := packRadix 3 d1 (fun k => (db[i].getD k false).toNat)
+  let binX := packRadix 2 d2 (fun j => (db[i].getD (d1 + j) false).toNat)
   let idxX := ternX * 2 ^ d2 + binX
   have hidx_lt : idxX < tableSize := by
-    have hmul : (ternX + 1) * 2 ^ d2 ≤ 3 ^ d1 * 2 ^ d2 := Nat.mul_le_mul_right _ htern_lt
-    have hexp : (ternX + 1) * 2 ^ d2 = ternX * 2 ^ d2 + 2 ^ d2 := by ring
-    dsimp [idxX, tableSize]
-    linarith
-  have hcur_le : t.mem (baseG + idxX) ≤ i := by
-    rw [ht_arr idxX hidx_lt]
-    exact List.countP_le_length.trans (by simp [hi.le])
-  have hs_step : PMScatterBodySafe w (⟨d, d1, d2, dataBase, 2 ^ d2, baseG⟩, i) t := by
-    constructor
-    · exact hfit_3
-    · dsimp only
-      fits
-    · exact hr1_safe
-    · dsimp only [pmScatterS1]
-      rw [hr1_st]
-      exact hr2_safe
-    · dsimp only [pmScatterTernX, pmScatterBinX, pmScatterS1]
-      rw [hr1_res, hr1_st, hr2_res]
-      fits
-    · dsimp only [pmScatterTernX, pmScatterBinX, pmScatterS1, pmScatterS2]
-      rw [hr1_res, hr1_st, hr2_res, hr2_st]
-      fits
-  refine ⟨hs_step, ?_⟩
-  unfold pmScatterBody
-  simp only [pure_bind]
+    have h1 := Nat.mul_le_mul_right (2 ^ d2) <| packRadix_lt (base := 3) (n := d1)
+      (fun k => (db[i].getD k false).toNat) fun k _ => by cases db[i].getD k false <;> decide
+    have h2 : binX < 2 ^ d2 :=
+      packRadix_lt _ fun j _ => by cases db[i].getD (d1 + j) false <;> decide
+    dsimp [idxX, ternX, tableSize] at h1 ⊢; linarith
+  have hcur_le : t.mem (baseG + idxX) ≤ i :=
+    (ht_arr idxX hidx_lt).symm ▸ List.countP_le_length.trans (by simp [hi.le])
+  refine ⟨⟨hfit_3, by fits, hr1_safe, ?_, ?_, ?_⟩, ?_⟩
+  · dsimp only [pmScatterS1]
+    rw [hr1_st]
+    exact hr2_safe
+  · dsimp only [pmScatterTernX, pmScatterBinX, pmScatterS1]
+    rw [hr1_res, hr1_st, hr2_res]
+    fits
+  · dsimp only [pmScatterTernX, pmScatterBinX, pmScatterS1, pmScatterS2]
+    rw [hr1_res, hr1_st, hr2_res, hr2_st]
+    fits
+  simp only [pmScatterBody, pure_bind]
   framed_walk
   refine ⟨ht_fr, fun idx hidx => ?_⟩
   dsimp only
@@ -598,10 +465,10 @@ private theorem pmScatter_spec (db : List (List Bool)) (d d1 d2 dataBase baseG :
 
 private theorem three_mul_ternStep_le {d1 d2 pass : ℕ} (hpass : pass < d1) :
     3 * (3 ^ pass * 2 ^ d2) ≤ 3 ^ d1 * 2 ^ d2 := by
-  have h3 : 3 ^ (pass + 1) ≤ 3 ^ d1 := Nat.pow_le_pow_right (by decide) hpass
+  have h3 := Nat.pow_le_pow_right (by decide : 1 ≤ 3) hpass
   rw [pow_succ'] at h3
-  calc 3 * (3 ^ pass * 2 ^ d2) = (3 * 3 ^ pass) * 2 ^ d2 := by ring
-    _ ≤ 3 ^ d1 * 2 ^ d2 := Nat.mul_le_mul_right _ h3
+  rw [← mul_assoc]
+  exact Nat.mul_le_mul_right _ h3
 
 private theorem matchesSplitPass_succ_countP_ternIdx2 (db : List (List Bool))
     {d1 d2 pass p : ℕ} (hpass : pass < d1) :
@@ -612,82 +479,42 @@ private theorem matchesSplitPass_succ_countP_ternIdx2 (db : List (List Bool))
         (db.countP fun x => decide (MatchesSplitPass d1 d2 pass
           (ternIdx1 (3 ^ pass * 2 ^ d2) p) x)) := by
   set step := 3 ^ pass * 2 ^ d2
-  -- Extract the binary low part and all ternary digits for `ternIdx0 step p + t * step`.
-  have hmod_div (t : ℕ) (ht : t < 3) :
-      (ternIdx0 step p + t * step) % 2 ^ d2 = p % 2 ^ d2 ∧
-      ∀ r, (((ternIdx0 step p + t * step) / 2 ^ d2) / 3 ^ r) % 3 =
-        if r < pass then ((p % step) / 2 ^ d2 / 3 ^ r) % 3
-        else if r = pass then t
-        else ((p / step) / 3 ^ (r - pass - 1)) % 3 := by
-    obtain ⟨hmod, hdiv, hu_lt⟩ := ternIdx_mod_div_pow2 d2 pass p t
-    exact ⟨hmod.trans (Nat.mod_mod_of_dvd p (dvd_mul_left (2 ^ d2) (3 ^ pass))), fun r => by
-      rw [hdiv]
-      exact ternDigit_block (q := p / step) hu_lt ht r⟩
-  -- Transport between the wildcard cell `t = 2` and the exact bit cells `t ∈ {0, 1}`.
-  have hstep_fwd {x : List Bool} {t : ℕ} (ht : t < 2) (hbit : (x.getD pass false).toNat = t)
-      (h : MatchesSplitPass d1 d2 (pass + 1) (ternIdx2 step p) x) :
-      MatchesSplitPass d1 d2 pass (ternIdx0 step p + t * step) x := by
-    obtain ⟨hmod2, hdig2⟩ := hmod_div 2 (by decide)
-    obtain ⟨hmodt, hdigt⟩ := hmod_div t (by omega)
-    refine ⟨fun k hk1 hk2 => ?_, fun k hk => ?_, ?_⟩
-    · rw [hdigt k]
-      by_cases hkp : k = pass
-      · subst hkp
-        simp [ht]
-      · have h2 := h.noStarTail k (by omega) hk2
-        rw [ternIdx2_eq, hdig2 k] at h2
-        simpa only [hkp, ↓reduceIte] using h2
-    · rw [hdigt k]
-      by_cases hkp : k = pass
-      · subst hkp
-        right
-        simp only [lt_irrefl, ↓reduceIte]
-        exact hbit
-      · have h2 := h.leftMatches k hk
-        rw [ternIdx2_eq, hdig2 k] at h2
-        simpa only [hkp, ↓reduceIte] using h2
-    · rw [hmodt, ← hmod2]
-      exact h.rightMatches
-  have hstep_bwd {x : List Bool} {t : ℕ} (ht : t < 2)
-      (h : MatchesSplitPass d1 d2 pass (ternIdx0 step p + t * step) x) :
-      MatchesSplitPass d1 d2 (pass + 1) (ternIdx2 step p) x := by
-    obtain ⟨hmod2, hdig2⟩ := hmod_div 2 (by decide)
-    obtain ⟨hmodt, hdigt⟩ := hmod_div t (by omega)
-    refine ⟨fun k hk1 hk2 => ?_, fun k hk => ?_, ?_⟩
-    · have hkp : k ≠ pass := by omega
-      have ht' := h.noStarTail k (by omega) hk2
-      rw [hdigt k] at ht'
-      rw [ternIdx2_eq, hdig2 k]
-      simpa only [hkp, ↓reduceIte] using ht'
-    · rw [ternIdx2_eq, hdig2 k]
-      by_cases hkp : k = pass
-      · subst hkp
-        left
-        simp
-      · have ht' := h.leftMatches k hk
-        rw [hdigt k] at ht'
-        simpa only [hkp, ↓reduceIte] using ht'
-    · rw [ternIdx2_eq, hmod2, ← hmodt]
-      exact h.rightMatches
-  -- Partition matching vectors by their `pass`-th bit (`false ↦ t = 0`, `true ↦ t = 1`).
-  refine countP_disjoint_or db _ _ _ (fun x _ => ⟨fun h => ?_, ?_⟩) (fun x _ => ?_)
-  · cases hx : x.getD pass false
-    · left
-      simpa using hstep_fwd (t := 0) (by decide) (congrArg Bool.toNat hx) h
-    · right
-      simpa [ternIdx1] using hstep_fwd (t := 1) (by decide) (congrArg Bool.toNat hx) h
-  · rintro (h0 | h1)
-    · exact hstep_bwd (t := 0) (by decide) (by simpa using h0)
-    · exact hstep_bwd (t := 1) (by decide) (by simpa [ternIdx1] using h1)
-  · rintro ⟨h0, h1⟩
-    have hc0 := h0.leftMatches pass hpass
-    have hc1 := h1.leftMatches pass hpass
-    have hd0 := (hmod_div 0 (by decide)).2 pass
-    have hd1 := (hmod_div 1 (by decide)).2 pass
-    simp only [zero_mul, add_zero, one_mul, lt_irrefl, ↓reduceIte] at hd0 hd1
-    rw [hd0] at hc0
-    rw [ternIdx1_eq, one_mul, hd1] at hc1
-    omega
+  have hiff (x : List Bool) (t : ℕ) (ht : t < 2) :
+      MatchesSplitPass d1 d2 pass (ternIdx0 step p + t * step) x ↔
+        MatchesSplitPass d1 d2 (pass + 1) (ternIdx2 step p) x ∧ (x.getD pass false).toNat = t := by
+    obtain ⟨hmod2, hdig2⟩ := ternIdx_digits d2 pass p 2 (by decide)
+    obtain ⟨hmodt, hdigt⟩ := ternIdx_digits d2 pass p t (by omega)
+    dsimp only [step] at *
+    have hdig_eq {k} (hk : k ≠ pass) :
+        ((ternIdx0 (3 ^ pass * 2 ^ d2) p + t * (3 ^ pass * 2 ^ d2)) / 2 ^ d2 / 3 ^ k) % 3 =
+          ((ternIdx2 (3 ^ pass * 2 ^ d2) p / 2 ^ d2) / 3 ^ k) % 3 := by
+      simp [ternIdx2_eq, hdigt k, hdig2 k, hk]
+    have hdig_p :
+        ((ternIdx0 (3 ^ pass * 2 ^ d2) p + t * (3 ^ pass * 2 ^ d2)) / 2 ^ d2 / 3 ^ pass) % 3 =
+          t := by
+      simpa using hdigt pass
+    have hdig2_p : ((ternIdx2 (3 ^ pass * 2 ^ d2) p / 2 ^ d2) / 3 ^ pass) % 3 = 2 := by
+      simpa [ternIdx2_eq] using hdig2 pass
+    refine ⟨fun h => ⟨⟨fun k hk1 hk2 => hdig_eq (k := k) (by omega) ▸ h.noStarTail k (by omega) hk2,
+        fun k hk => if hkp : k = pass then Or.inl (hkp ▸ hdig2_p)
+          else hdig_eq hkp ▸ h.leftMatches k hk,
+        by simpa [ternIdx2_eq, hmod2, ← hmodt] using h.rightMatches⟩, by
+      have := hdig_p ▸ h.leftMatches pass hpass
+      omega⟩,
+      fun ⟨h, hbit⟩ => ⟨fun k hk1 hk2 => if hkp : k = pass then by simpa [hkp, hdig_p] using ht
+          else (hdig_eq hkp).symm ▸ h.noStarTail k (by omega) hk2,
+        fun k hk => if hkp : k = pass then Or.inr (by simpa [hkp, hdig_p] using hbit)
+          else (hdig_eq hkp).symm ▸ h.leftMatches k hk,
+        by simpa [ternIdx2_eq, hmodt, ← hmod2] using h.rightMatches⟩⟩
+  have h0 x := by simpa only [zero_mul, add_zero] using hiff x 0 (by decide)
+  have h1 x := by simpa only [← ternIdx1_eq] using hiff x 1 (by decide)
+  refine countP_disjoint_or db _ _ _
+    (fun x _ => by
+      cases hx : x.getD pass false <;> simp [-List.getD_eq_getElem?_getD, h0 x, h1 x, hx])
+    (fun x _ ⟨a, b⟩ => by
+      have ⟨_, ha⟩ := (h0 x).mp a
+      have ⟨_, hb⟩ := (h1 x).mp b
+      omega)
 
 private theorem pmTernPass_spec (db : List (List Bool)) (d1 d2 baseG pass : ℕ)
     (hpass : pass < d1) {w : ℕ} (t : Memory.State)
@@ -704,7 +531,6 @@ private theorem pmTernPass_spec (db : List (List Bool)) (d1 d2 baseG pass : ℕ)
           ∀ idx < 3 ^ d1 * 2 ^ d2, t'.mem (baseG + idx) =
             db.countP fun x => decide (MatchesSplitPass d1 d2 (pass + 1) idx x) := by
   set step := 3 ^ pass * 2 ^ d2
-  set third := (3 ^ d1 * 2 ^ d2) / 3
   have hstep_pos : 0 < step := Nat.mul_pos (Nat.pow_pos (by decide)) (Nat.two_pow_pos d2)
   refine forRangeProg_framed
     (fun p u => u.frontier = t.frontier ∧
@@ -716,84 +542,52 @@ private theorem pmTernPass_spec (db : List (List Bool)) (d1 d2 baseG pass : ℕ)
     (fun p hp u ⟨hu_fr, hu_arr⟩ _ => ?_)
     fun t' ⟨ht'_fr, harr'⟩ _ =>
       ⟨ht'_fr, fun idx hidx => by
-        rw [harr' idx hidx]
-        simp only [third, step, exists_ternIdx2_iff hpass hidx]
-        by_cases hdig2 : ((idx / 2 ^ d2) / 3 ^ pass) % 3 = 2
-        · simp [hdig2]
-        · rw [ite_eq_right hdig2]
-          refine List.countP_congr fun x _ => ?_
-          simp only [decide_eq_true_eq]
-          constructor
-          · intro h
-            exact ⟨fun k _ hk2 => h.noStarTail k (by omega) hk2, h.leftMatches, h.rightMatches⟩
-          · intro h
-            refine ⟨fun k hk1 hk2 => ?_, h.leftMatches, h.rightMatches⟩
-            by_cases hk_eq : k = pass
-            · subst hk_eq
-              have hlt3 : ((idx / 2 ^ d2) / 3 ^ k) % 3 < 3 := Nat.mod_lt _ (by decide)
-              omega
-            · exact h.noStarTail k (by omega) hk2⟩
-  -- Phase 1: source cells `ternIdx0` and `ternIdx1` are untouched by earlier `r < p`.
+        simp only [harr' idx hidx, step, exists_ternIdx2_iff hpass hidx]
+        split_ifs with hdig2
+        · rfl
+        · refine List.countP_congr fun x _ => by
+            simp only [decide_eq_true_eq]
+            exact ⟨fun h => ⟨fun k _ hk2 => h.noStarTail k (by omega) hk2,
+                h.leftMatches, h.rightMatches⟩,
+              fun h => ⟨fun k hk1 hk2 => if hk : k = pass then by
+                  subst hk
+                  have := Nat.mod_lt ((idx / 2 ^ d2) / 3 ^ k) (by decide : 0 < 3)
+                  omega
+                else h.noStarTail k (by omega) hk2, h.leftMatches, h.rightMatches⟩⟩⟩
   have hi2_lt : ternIdx2 step p < 3 ^ d1 * 2 ^ d2 := ternIdx2_lt_table hpass hp
-  have hi1_lt : ternIdx1 step p < 3 ^ d1 * 2 ^ d2 := by wram_omega
-  have hi0_lt : ternIdx0 step p < 3 ^ d1 * 2 ^ d2 := by wram_omega
-  have hnot_other (t_val : ℕ) (ht_lt : t_val < 2) :
-      ¬∃ r < p, ternIdx2 step r = ternIdx0 step p + t_val * step := by
+  have hmem (v : ℕ) (hv : v < 2) :
+      u.mem (baseG + (ternIdx0 step p + v * step)) =
+        db.countP fun x => decide (MatchesSplitPass d1 d2 pass (ternIdx0 step p + v * step) x) := by
+    have hv_le : v * step ≤ 2 * step := Nat.mul_le_mul_right step (by omega)
+    rw [hu_arr _ (by wram_omega), ite_eq_right]
     rintro ⟨r, _, heq⟩
-    obtain ⟨_, hdiv2, hu2⟩ := ternIdx_mod_div_pow2 d2 pass r 2
-    obtain ⟨_, hdiv_t, hut⟩ := ternIdx_mod_div_pow2 d2 pass p t_val
-    have hd2 := ternDigit_block (q := r / (3 ^ pass * 2 ^ d2)) (t := 2) hu2 (by decide) pass
-    have hdt := ternDigit_block (q := p / (3 ^ pass * 2 ^ d2)) (t := t_val) hut (by omega) pass
-    simp only [lt_irrefl, ↓reduceIte] at hd2 hdt
-    have hcongr : (((ternIdx0 step r + 2 * step) / 2 ^ d2) / 3 ^ pass) % 3 =
-        (((ternIdx0 step p + t_val * step) / 2 ^ d2) / 3 ^ pass) % 3 := by
-      rw [ternIdx2_eq] at heq
-      rw [heq]
-    rw [hdiv2, hdiv_t, hd2, hdt] at hcongr
-    omega
-  have hno0 : ¬∃ r < p, ternIdx2 step r = ternIdx0 step p := by
-    simpa using hnot_other 0 (by decide)
-  have hno1 : ¬∃ r < p, ternIdx2 step r = ternIdx1 step p := by
-    simpa [ternIdx1] using hnot_other 1 (by decide)
-  have hmem0 : u.mem (baseG + ternIdx0 step p) =
-      db.countP fun x => decide (MatchesSplitPass d1 d2 pass (ternIdx0 step p) x) := by
-    simpa [hno0] using hu_arr _ hi0_lt
-  have hmem1 : u.mem (baseG + ternIdx1 step p) =
-      db.countP fun x => decide (MatchesSplitPass d1 d2 pass (ternIdx1 step p) x) := by
-    simpa [hno1] using hu_arr _ hi1_lt
-  -- Phase 2: step `pmTernPassBody` and update the invariant at `ternIdx2 step p`.
+    have h2 := (ternIdx_digits d2 pass r 2 (by decide)).2 pass
+    have hv' := (ternIdx_digits d2 pass p v (by omega)).2 pass
+    simp only [ternIdx2_eq, step] at heq
+    rw [heq] at h2
+    simp only [lt_irrefl, ↓reduceIte] at h2 hv'; omega
   have hsum_eq : u.mem (baseG + ternIdx0 step p) + u.mem (baseG + ternIdx1 step p) =
       db.countP fun x => decide (MatchesSplitPass d1 d2 (pass + 1) (ternIdx2 step p) x) := by
-    rw [hmem0, hmem1, matchesSplitPass_succ_countP_ternIdx2 db hpass]
-  have hsum_le : u.mem (baseG + ternIdx0 step p) + u.mem (baseG + ternIdx1 step p) ≤ db.length :=
-    hsum_eq ▸ List.countP_le_length
-  have h3step_le : 3 * step ≤ 3 ^ d1 * 2 ^ d2 := three_mul_ternStep_le hpass
-  have ha2_eq : baseG + ternIdx0 step p + step + step = baseG + ternIdx2 step p := by wram_omega
+    rw [show u.mem (baseG + ternIdx0 step p) = _ by
+        simpa only [zero_mul, add_zero] using hmem 0 (by decide),
+      show u.mem (baseG + ternIdx1 step p) = _ by
+        simpa only [← ternIdx1_eq] using hmem 1 (by decide),
+      matchesSplitPass_succ_countP_ternIdx2 db hpass]
+  have h3step_le := three_mul_ternStep_le (d2 := d2) hpass
   have ha1_eq : baseG + ternIdx0 step p + step = baseG + ternIdx1 step p := by wram_omega
-  have ha0_fr : baseG + ternIdx0 step p < u.frontier := by omega
-  have ha1_fr : baseG + ternIdx0 step p + step < u.frontier := by omega
-  have ha2_fr : baseG + ternIdx0 step p + step + step < u.frontier := by omega
+  have ha2_eq : baseG + ternIdx0 step p + step + step = baseG + ternIdx2 step p := by wram_omega
   have hfit_sum : Fits w (u.mem (baseG + ternIdx0 step p) +
-      u.mem (baseG + ternIdx0 step p + step)) := ha1_eq.symm ▸ hfit_db.of_le hsum_le
-  have hpass_step : PMTernPassBodySafe w (⟨baseG, step⟩, p) u := by
-    constructor
-    · exact Nat.ne_of_gt hstep_pos
-    · dsimp only
-      exact hfit_G.of_le (by omega)
-    · dsimp only
-      exact hfit_G.of_le (by omega)
-    · dsimp only
-      exact hfit_sum
-  refine ⟨hpass_step, ?_⟩
-  unfold pmTernPassBody
-  simp only [pure_bind]
+      u.mem (baseG + ternIdx0 step p + step)) :=
+    ha1_eq.symm ▸ hfit_db.of_le (hsum_eq ▸ List.countP_le_length)
+  refine ⟨⟨Nat.ne_of_gt hstep_pos, hfit_G.of_le (Nat.le_trans h3step_le (Nat.le_add_left _ _)),
+    ha2_eq.symm ▸ hfit_G.of_le (Nat.add_le_add_left hi2_lt.le _), hfit_sum⟩, ?_⟩
+  simp only [pmTernPassBody, pure_bind]
   framed_triple
   refine ⟨hu_fr, fun idx hidx => ?_⟩
   dsimp only
   rw [ha2_eq, ha1_eq]
   by_cases hidx_eq : idx = ternIdx2 step p
-  · subst hidx_eq
-    rw [Function.update_self, hsum_eq, ite_eq_left ⟨p, Nat.lt_succ_self p, rfl⟩]
+  · rw [hidx_eq, Function.update_self, hsum_eq, ite_eq_left ⟨p, Nat.lt_succ_self p, rfl⟩]
   · rw [Function.update_of_ne (by omega), hu_arr idx hidx]
     simp only [Nat.exists_lt_succ_right, Ne.symm hidx_eq, or_false]
 
@@ -811,7 +605,6 @@ private theorem pmTernYates_spec (db : List (List Bool)) (d1 d2 baseG : ℕ) {w 
           t.frontier = s₆.frontier ∧
           ∀ idx < 3 ^ d1 * 2 ^ d2, t.mem (baseG + idx) =
             db.countP fun x => decide (MatchesSplitPass d1 d2 d1 idx x) := by
-  set third := (3 ^ d1 * 2 ^ d2) / 3
   refine Memory.FramedTriple.iterate (w := w)
     (fun pass step t => step = 3 ^ pass * 2 ^ d2 ∧ t.frontier = s₆.frontier ∧
       ∀ idx < 3 ^ d1 * 2 ^ d2, t.mem (baseG + idx) =
@@ -823,20 +616,11 @@ private theorem pmTernYates_spec (db : List (List Bool)) (d1 d2 baseG : ℕ) {w 
   obtain ⟨hpass_safe, hpass_ft⟩ := pmTernPass_spec db d1 d2 baseG pass hpass t (by omega)
     ht_arr hfit_G hfit_db
   obtain ⟨_, t', -, -, hpass_eq, -, ht'_fr, ht'_arr⟩ := hpass_ft.exists_eq
-  have h3step_le : 3 * (3 ^ pass * 2 ^ d2) ≤ 3 ^ d1 * 2 ^ d2 := three_mul_ternStep_le hpass
+  have h3step_le := three_mul_ternStep_le (d2 := d2) hpass
   have htbl_pos : 1 ≤ 3 ^ d1 * 2 ^ d2 := Nat.mul_pos (Nat.pow_pos (by decide)) (Nat.two_pow_pos d2)
-  have houter_safe : PMTernOuterStepSafe w (⟨baseG, third⟩, 3 ^ pass * 2 ^ d2) t := by
-    constructor
-    · exact hfit_3
-    · exact hpass_safe
-    · dsimp only
-      fits
-  refine ⟨houter_safe, ?_⟩
-  unfold pmTernOuterStep
-  framed_triple
-  refine ⟨?_, ht'_fr.trans ht_fr, ht'_arr⟩
-  rw [pow_succ']
-  ring
+  refine ⟨⟨hfit_3, hpass_safe, by fits⟩, ?_⟩
+  unfold pmTernOuterStep; framed_triple
+  exact ⟨by rw [pow_succ']; ring, ht'_fr.trans ht_fr, ht'_arr⟩
 
 /-- Combined specification for database scatter followed by all `d1` ternary wildcard passes. -/
 theorem pmScatter_ternYates_spec (I : PartialMatchInstance) (d1 dataBase baseG : ℕ)
@@ -907,47 +691,28 @@ theorem pmScatter_ternYates_spec (I : PartialMatchInstance) (d1 dataBase baseG :
                 2 ^ (pmEffectiveDim I - d1), baseG⟩ I.db.length))
           (iterate pmTernOuterStep ⟨baseG, (3 ^ d1 * 2 ^ (pmEffectiveDim I - d1)) / 3⟩ d1
             (2 ^ (pmEffectiveDim I - d1)))).mem addr = s₀.mem addr) := by
-  set d := pmEffectiveDim I
-  set d2 := d - d1
-  set tableSize := 3 ^ d1 * 2 ^ d2
+  set d := pmEffectiveDim I; set d2 := d - d1
   set pSc := forRangeProg pmScatterBody ⟨d, d1, d2, dataBase, 2 ^ d2, baseG⟩ I.db.length
   set s₆ := (Memory.spec 0).clientState s₅ pSc
-  set pYt := iterate pmTernOuterStep ⟨baseG, tableSize / 3⟩ d1 (2 ^ d2)
-  set s₇ := (Memory.spec 0).clientState s₆ pYt
-  -- Phase 1: run database scatter into the zero-initialized table at `baseG`.
-  obtain ⟨hsc_safe, hsc⟩ := pmScatter_spec I.db d d1 d2 dataBase baseG
-    (Nat.add_sub_of_le hd1) s₅ hs₅_fr
-    (by
-      rw [hbaseG, Nat.add_mul]
-      omega)
-    (fun idx hidx => by
-      rw [hs₅_mem]
-      exact clear_of_owns (by wram_omega))
+  obtain ⟨hsc_safe, hsc⟩ := pmScatter_spec I.db d d1 d2 dataBase baseG (Nat.add_sub_of_le hd1) s₅
+    hs₅_fr (by rw [hbaseG, Nat.add_mul]; omega)
+    (fun idx hidx => hs₅_mem ▸ clear_of_owns (by wram_omega))
     (fun i hi k hk => by
-      have hlt : dataBase + i * d + k < baseG := by
-        have := Nat.succ_mul i d ▸ Nat.mul_le_mul_right d hi
-        rw [hbaseG, Nat.add_mul]
-        omega
-      rw [hs₅_mem]
+      have := Nat.succ_mul i d ▸ Nat.mul_le_mul_right d hi
+      rw [hbaseG, Nat.add_mul] at *; rw [hs₅_mem]
       exact (clear_of_not_owns (by wram_omega)).trans (hmem_db i hi k hk))
     hfit_3 hfit_G hfit_n
-  have hsc_mod := hsc.modifies
-  rw [clientState_width] at hsc_mod
-  have hsc_post := hsc.post
-  rw [clientState_width] at hsc_post
-  -- Phase 2: run `d1` in-place ternary wildcard passes and check preservation below `baseG`.
+  have hsc_mod := clientState_width _ _ _ ▸ hsc.modifies
+  have hsc_post := clientState_width _ _ _ ▸ hsc.post
   obtain ⟨hyt_safe, hyt⟩ := pmTernYates_spec I.db d1 d2 baseG s₆
     (hsc_post.1.symm ▸ hs₅_fr) hsc_post.2 hfit_3 hfit_G (by fits)
-  have hyt_mod := hyt.modifies
-  rw [clientState_width] at hyt_mod
-  have hyt_post := hyt.post
-  rw [clientState_width] at hyt_post
+  have hyt_mod := clientState_width _ _ _ ▸ hyt.modifies
+  have hyt_post := clientState_width _ _ _ ▸ hyt.post
   refine ⟨hsc_safe, hyt_safe, hsc, hyt, hyt_post.1.trans hsc_post.1, hyt_post.2,
-    fun addr haddr => ?_⟩
-  have hs₆_fr : s₆.frontier = s₅.frontier := hsc_post.1
-  have h1 := hyt_mod.2 addr (by omega) (by region_omega)
-  have h2 := hsc_mod.2 addr (by omega) (by region_omega)
-  rw [h1, h2, hs₅_mem]
-  exact clear_of_not_owns (by wram_omega)
+    fun addr haddr => by
+      have hs₆_fr : s₆.frontier = s₅.frontier := hsc_post.1
+      rw [hyt_mod.2 addr (by omega) (by region_omega),
+        hsc_mod.2 addr (by omega) (by region_omega), hs₅_mem]
+      exact clear_of_not_owns (by wram_omega)⟩
 
 end Cslib.Algorithms.WordRAM.OrthogonalVectors.Internal
