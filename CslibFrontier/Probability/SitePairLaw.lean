@@ -28,6 +28,7 @@ metric completion of the flags.
 
 ## Main results
 
+* `IsSitePairLaw.probability` derives normalization from the threshold identities.
 * `IsSitePairLaw.val_eq_integral_max` recovers the value from the upper tails.
 * `IsSitePairLaw.dist_siteLimit_sq` identifies squared distance with the second
   moment of the difference.
@@ -68,7 +69,7 @@ is the rank of the two corresponding suppliers. -/
 /-- The two lines span a one-dimensional space, so the mass of the joint law is one.
 At large negative thresholds the right derivative is bounded by a secant slope
 that tends to zero. -/
-private theorem IsSitePairLaw.probability {y z : Y} {ν : Measure (ℝ × ℝ)}
+theorem IsSitePairLaw.probability {y z : Y} {ν : Measure (ℝ × ℝ)}
     (hν : V.IsSitePairLaw y z ν) : IsProbabilityMeasure ν := by
   let A := pairLines K
   let lab := pairLabels (y, 0) (z, 0)
