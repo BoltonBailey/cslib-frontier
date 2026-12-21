@@ -433,7 +433,7 @@ theorem isWalkFrom_append {n : ℕ} (G : MeanPayoffGame n) :
       and_assoc]
 
 /-- Ordinal rank of a finite `WithTop ℕ` progress-measure value. -/
-@[simp, scoped grind =]
+@[scoped grind =]
 theorem energyRank_coe (M a : ℕ) : energyRank M (WithTop.some a) = a := rfl
 
 /-- Ordinal rank of `⊤` is `M + 1`. -/
@@ -441,7 +441,7 @@ theorem energyRank_coe (M a : ℕ) : energyRank M (WithTop.some a) = a := rfl
 theorem energyRank_top (M : ℕ) : energyRank M ⊤ = M + 1 := rfl
 
 /-- A finite `WithTop ℕ` value is capped at `M` iff it is at most `M`. -/
-@[simp, scoped grind =]
+@[scoped grind =]
 theorem isCapped_coe_iff (M a : ℕ) : IsCapped M (WithTop.some a) ↔ a ≤ M := by
   simp [IsCapped]
 
