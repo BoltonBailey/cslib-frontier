@@ -427,6 +427,57 @@ class DriverTests(unittest.TestCase):
         self.assertIn("**Incomplete comparison:**", self.summary.read_text())
         self.assertIn("`CslibFrontier.Unbuilt`", self.summary.read_text())
 
+    def test_both_mode_matches_two_pass_output_byte_for_byte(self) -> None:
+        (self.build / "CslibFrontier").mkdir(parents=True)
+        (self.build / "CslibFrontier/New.olean").write_text("")
+        defs_rows = [ALIAS, {"examined": 3, "modules": 2, "missing": []}]
+        thms_rows = StatementSelectionTests.ROWS
+        both_rows = defs_rows + thms_rows
+
+        two_pass_summary = self.root / "two_pass_summary.md"
+        both_summary = self.root / "both_summary.md"
+        with mock.patch.dict(os.environ, {"GITHUB_REPOSITORY": "example/library",
+                                          "GITHUB_SHA": "merge-sha"}):
+            with mock.patch.object(p, "run_reader", return_value=defs_rows):
+                c1, out1 = self.run_main("--github", "--summary-file", str(two_pass_summary))
+            with mock.patch.object(p, "run_reader", return_value=thms_rows):
+                c2, out2 = self.run_main("--theorems", "--github", "--summary-file",
+                                         str(two_pass_summary))
+            self.summary.write_text("")
+            with mock.patch.object(p, "run_reader", return_value=both_rows) as reader:
+                cb, outb = self.run_main("--both", "--github", "--summary-file", str(both_summary))
+        self.assertEqual((c1, c2, cb), (0, 0, 0))
+        self.assertEqual(reader.call_count, 1)
+        self.assertEqual(reader.call_args.args[1].splitlines(),
+                         ["both", "external", "lines CslibFrontier.New *"])
+        self.assertEqual(outb, out1 + out2)
+        self.assertEqual(both_summary.read_text(), two_pass_summary.read_text())
+
+    def test_both_mode_nothing_changed_failure_and_mutual_exclusion(self) -> None:
+        with mock.patch.object(p, "changed_ranges", lambda root, ref: {}):
+            code, out = self.run_main("--both", "--github")
+        self.assertEqual(code, 0)
+        self.assertIn("no `CslibFrontier/` definitions added or modified", out)
+        self.assertIn("no `CslibFrontier/` theorems added or modified", out)
+
+        (self.build / "CslibFrontier").mkdir(parents=True)
+        (self.build / "CslibFrontier/New.olean").write_text("")
+        with mock.patch.object(p, "run_reader", side_effect=RuntimeError("boom")):
+            code, out = self.run_main("--both")
+        self.assertEqual(code, 0)
+        self.assertIn("Parallel-definition notice skipped: the tool failed (boom)", out)
+        self.assertIn("Duplicate-statement notice skipped: the tool failed (boom)", out)
+
+        with mock.patch.object(p, "run_reader", return_value=[]):
+            code, out = self.run_main("--both")
+        self.assertEqual(code, 0)
+        self.assertIn("Parallel-definition notice skipped: the tool failed", out)
+        self.assertIn("Duplicate-statement notice skipped: the tool failed", out)
+
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as exc:
+            self.run_main("--both", "--theorems")
+        self.assertNotEqual(exc.exception.code, 0)
+
 
 # A compiled module for `CompiledFixtureTests`. Declarations from `-- new` on are examined.
 FIXTURE = """module
@@ -974,6 +1025,54 @@ class CompiledListStatementFixtureTests(unittest.TestCase):
             names = {t["n"] for t in row.get("thms", [])}
             self.assertFalse({"index_left", "index_right"} <= names)
             self.assertFalse({"list_left", "list_right"} <= names)
+
+
+@unittest.skipUnless(shutil.which("lake") and (p.ROOT / ".lake/packages").is_dir(),
+                     "needs Lean and the repository's packages (CI runs this after the build)")
+class CompiledBothFixtureTests(unittest.TestCase):
+    """Single-pass `both` mode and lazy `.olean` early-exit on compiled fixtures."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(tmp.cleanup)
+        root = pathlib.Path(tmp.name)
+        cls.build = root / "build"
+        cls.build.mkdir()
+        (root / "BothA.lean").write_text(
+            "def oldVal (n : Nat) : Nat := (n + 1) * (n + 2) + (n + 3) * (n + 4)\n"
+            "theorem old_thm (a b : Nat) (h1 : a ≤ b) (h2 : b ≤ a) : a = b := "
+            "Nat.le_antisymm h1 h2\n"
+        )
+        (root / "BothB.lean").write_text(
+            "def newVal (m : Nat) : Nat := (m + 1) * (m + 2) + (m + 3) * (m + 4)\n"
+            "theorem new_thm (x y : Nat) (h2 : y ≤ x) (h1 : x ≤ y) : x = y := "
+            "Nat.le_antisymm h1 h2\n"
+        )
+        for mod in ("BothA", "BothB"):
+            subprocess.run(["lake", "env", "lean", f"--root={root}", "-o",
+                            str(cls.build / f"{mod}.olean"), str(root / f"{mod}.lean")],
+                           cwd=p.ROOT, check=True, capture_output=True)
+        # An unreadable `env`-only `.olean` proves 0-examined early-exit does not read `env` files.
+        (cls.build / "UnreadableEnv.olean").write_text("not an olean")
+
+    def test_both_matches_two_separate_passes(self) -> None:
+        defs_rows = p.run_reader(self.build, "env BothA\nlines BothB *\n", 10, 4)
+        thms_rows = p.run_reader(self.build, "theorems\nenv BothA\nlines BothB *\n", 10, 4)
+        both_rows = p.run_reader(self.build, "both\nenv BothA\nlines BothB *\n", 10, 4)
+        self.assertEqual(both_rows, defs_rows + thms_rows)
+
+    def test_lazy_early_exit_skips_env_oleans_and_external_scans(self) -> None:
+        zero_defs = p.run_reader(
+            self.build, "env UnreadableEnv\nenv BothA\nlines BothB 2-2\n", 10, 4
+        )
+        self.assertEqual(zero_defs, [{"examined": 0, "modules": 3, "missing": []}])
+        zero_thms = p.run_reader(
+            self.build, "theorems\nexternal\nenv UnreadableEnv\nenv BothA\nlines BothB 1-1\n",
+            10, 4,
+        )
+        self.assertEqual(zero_thms, [{"examined": 0, "theorems": 0, "modules": 3,
+                                      "external": 0, "missing": []}])
 
 
 if __name__ == "__main__":

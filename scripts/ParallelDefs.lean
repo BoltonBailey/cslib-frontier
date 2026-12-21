@@ -19,9 +19,11 @@ request per line on standard input:
 * `decl N`: examine the declaration `N`, wherever it is in the environment;
 * `theorems`: compare the statements of theorems instead of the bodies of definitions (see
   "Duplicate statements" below);
-* `external`: with `theorems`, also compare with the theorems of every module that the listed
-  modules import, directly or not, and that is not listed itself: Lean core, Batteries, Mathlib,
-  cslib and the other dependencies, found through `LEAN_PATH`.
+* `both`: run both the definition comparison and the theorem-statement comparison in a single
+  `.olean` load;
+* `external`: with `theorems` or `both`, also compare with the theorems of every module that the
+  listed modules import, directly or not, and that is not listed itself: Lean core, Batteries,
+  Mathlib, cslib and the other dependencies, found through `LEAN_PATH`.
 
 It reads the built `.olean` files (all three parts of a split module) without importing them. The
 environment is every `def`, `abbrev`, `structure`, `class` and `inductive` of the listed modules,
@@ -251,6 +253,7 @@ structure Requests where
   lineRequests : Std.HashMap String (Option (Array (Nat × Nat))) := {}
   wanted : NameSet := {}
   theorems : Bool := false
+  both : Bool := false
   external : Bool := false
 
 /-- Merge two line-range requests for the same module (`none` means the whole module `*`). -/
@@ -281,6 +284,7 @@ def readRequests : IO Requests := do
       r := { r with modules, lineRequests := r.lineRequests.insert m merged }
     | ["decl", n] => r := { r with wanted := r.wanted.insert n.toName }
     | ["theorems"] => r := { r with theorems := true }
+    | ["both"] => r := { r with both := true }
     | ["external"] => r := { r with external := true }
     | [] => pure ()
     | _ => throw <| IO.userError s!"cannot parse the request {line.trimAscii}"
@@ -324,6 +328,15 @@ unsafe def readModules (libDir : System.FilePath) (modules : Array String) :
       { name := mod, data, ranges := declRanges data.entries, skip := skipped data.entries }
   return (out, missing, regions)
 
+/-- Names of modules in `modules` whose `.olean` file does not exist under `libDir`. -/
+def missingModules (libDir : System.FilePath) (modules : Array String) : IO (Array String) := do
+  let mut missing : Array String := #[]
+  for mod in modules do
+    let base := (libDir / System.FilePath.mk (mod.replace "." "/")).addExtension "olean"
+    unless ← base.pathExists do
+      missing := missing.push mod
+  return missing
+
 /-- Whether a declaration's code, from its declared name to its end, overlaps the lines requested
 for its module. -/
 def inLines (request : Option (Option (Array (Nat × Nat)))) (range : Option DeclarationRanges) :
@@ -334,6 +347,29 @@ def inLines (request : Option (Option (Array (Nat × Nat)))) (range : Option Dec
     rs.any fun (lo, hi) => lo ≤ r.range.endPos.line && r.selectionRange.pos.line ≤ hi
   | _, _ => false
 
+/-- Whether any module in `mods` has at least one examined public definition or inductive. -/
+def hasExaminedDefs (req : Requests) (mods : Array Module) : Bool :=
+  mods.any fun m =>
+    let request := req.lineRequests[m.name]?
+    m.data.constants.any fun c =>
+      let skipped := m.skip.contains c.name || m.skip.contains c.name.getPrefix
+      if isGenerated c.name || skipped then false
+      else match c with
+        | .defnInfo _ | .inductInfo _ =>
+          !isPrivateName c.name && inLines request (m.ranges.find? c.name)
+        | _ => false
+
+/-- Whether any module in `mods` has at least one examined theorem. -/
+def hasExaminedTheorems (req : Requests) (mods : Array Module) : Bool :=
+  mods.any fun m =>
+    let request := req.lineRequests[m.name]?
+    m.data.constants.any fun c =>
+      match c with
+      | .thmInfo _ =>
+        !isGeneratedTheorem c.name && !m.skip.contains c.name &&
+          inLines request (m.ranges.find? c.name)
+      | _ => false
+
 /-- An anonymized subterm of at least `minSize` nodes seen in at least one examined declaration. -/
 private structure SubtermEntry where
   size : Nat
@@ -341,11 +377,10 @@ private structure SubtermEntry where
   examined : Array Nat := #[]
   occurrences : Array Nat := #[]
 
-unsafe def runDefs (req : Requests) (libDir : System.FilePath) (minSize maxShared : Nat) :
-    IO Unit := do
+unsafe def runDefsOn (req : Requests) (mods : Array Module) (missing : Array String)
+    (minSize maxShared : Nat) : IO Unit := do
   let stdout ← IO.getStdout
   let wanted := req.wanted
-  let (mods, missing, regions) ← readModules libDir req.modules
   let mut decls : Array Decl := #[]
   for m in mods do
     let request := req.lineRequests[m.name]?
@@ -437,8 +472,6 @@ unsafe def runDefs (req : Requests) (libDir : System.FilePath) (minSize maxShare
       ("c", toJson (consts.map (·.toString)))]
   stdout.putStrLn <| Json.compress <| Json.mkObj [("examined", toJson examinedCount),
     ("modules", toJson mods.size), ("missing", toJson missing)]
-  -- Keep the regions reachable until every expression has been used.
-  if regions.isEmpty then stdout.flush
 
 /-! ### Statement keys -/
 
@@ -665,9 +698,9 @@ unsafe def scanImports (roots : Array Import) (listed : NameSet)
         found c.name imp.module c.type
   return (regions.size, regions)
 
-unsafe def runTheorems (req : Requests) (libDir : System.FilePath) : IO Unit := do
+unsafe def runTheoremsOn (req : Requests) (mods : Array Module) (missing : Array String) :
+    IO Unit := do
   let stdout ← IO.getStdout
-  let (mods, missing, regions) ← readModules libDir req.modules
   let mut thms : Array Thm := #[]
   for m in mods do
     let request := req.lineRequests[m.name]?
@@ -696,7 +729,7 @@ unsafe def runTheorems (req : Requests) (libDir : System.FilePath) : IO Unit := 
   let found ← IO.mkRef ({} : Std.HashMap Expr (Array External))
   let mut externalCount := 0
   let mut externalRegions : Array CompactedRegion := #[]
-  if req.external then
+  if req.external && !fingerprints.isEmpty then
     let roots := mods.foldl (fun acc m => acc ++ m.data.imports) #[]
     let listed := req.modules.foldl (fun s m => s.insert m.toName) {}
     let (count, rs) ← scanImports roots listed fingerprints fun name module type => do
@@ -730,12 +763,64 @@ unsafe def runTheorems (req : Requests) (libDir : System.FilePath) : IO Unit := 
   stdout.putStrLn <| Json.compress <| Json.mkObj [("examined", toJson examined.size),
     ("theorems", toJson thms.size), ("modules", toJson mods.size),
     ("external", toJson externalCount), ("missing", toJson missing)]
-  -- Keep the regions reachable until every expression has been used.
-  if regions.isEmpty && externalRegions.isEmpty then stdout.flush
+  -- Keep the external regions reachable until every expression has been used.
+  if externalRegions.isEmpty then stdout.flush
+
+/-- Emit the zero-examined stats line for definitions mode. -/
+def emitEmptyDefsStats (stdout : IO.FS.Stream) (modCount : Nat) (missing : Array String) :
+    IO Unit :=
+  stdout.putStrLn <| Json.compress <| Json.mkObj [("examined", toJson (0 : Nat)),
+    ("modules", toJson modCount), ("missing", toJson missing)]
+
+/-- Emit the zero-examined stats line for theorems mode. -/
+def emitEmptyTheoremsStats (stdout : IO.FS.Stream) (modCount : Nat) (missing : Array String) :
+    IO Unit :=
+  stdout.putStrLn <| Json.compress <| Json.mkObj [("examined", toJson (0 : Nat)),
+    ("theorems", toJson (0 : Nat)), ("modules", toJson modCount),
+    ("external", toJson (0 : Nat)), ("missing", toJson missing)]
 
 unsafe def run (libDir : System.FilePath) (minSize maxShared : Nat) : IO Unit := do
   let req ← readRequests
-  if req.theorems then runTheorems req libDir else runDefs req libDir minSize maxShared
+  let stdout ← IO.getStdout
+  let wantDefs := !req.theorems || req.both
+  let wantThms := req.theorems || req.both
+  if req.wanted.isEmpty then
+    let requestedMods := req.modules.filter (req.lineRequests.contains ·)
+    let envMods := req.modules.filter (!req.lineRequests.contains ·)
+    let (reqLoaded, reqMissing, reqRegions) ← readModules libDir requestedMods
+    let needDefs := wantDefs && hasExaminedDefs req reqLoaded
+    let needThms := wantThms && hasExaminedTheorems req reqLoaded
+    if !needDefs && !needThms then
+      let envMissing ← missingModules libDir envMods
+      let missingSet := (reqMissing ++ envMissing).foldl (·.insert ·) ({} : Std.HashSet String)
+      let missing := req.modules.filter (missingSet.contains ·)
+      let modCount := req.modules.size - missing.size
+      if wantDefs then emitEmptyDefsStats stdout modCount missing
+      if wantThms then emitEmptyTheoremsStats stdout modCount missing
+      if reqRegions.isEmpty then stdout.flush
+      return
+    let (envLoaded, envMissing, envRegions) ← readModules libDir envMods
+    let mut byName : Std.HashMap String Module := {}
+    for m in reqLoaded do byName := byName.insert m.name m
+    for m in envLoaded do byName := byName.insert m.name m
+    let missingSet := (reqMissing ++ envMissing).foldl (·.insert ·) ({} : Std.HashSet String)
+    let mods := req.modules.filterMap (byName[·]?)
+    let missing := req.modules.filter (missingSet.contains ·)
+    let regions := reqRegions ++ envRegions
+    if wantDefs then
+      if needDefs then runDefsOn req mods missing minSize maxShared
+      else emitEmptyDefsStats stdout mods.size missing
+    if wantThms then
+      if needThms then runTheoremsOn req mods missing
+      else emitEmptyTheoremsStats stdout mods.size missing
+    -- Keep the regions reachable until every expression has been used.
+    if regions.isEmpty then stdout.flush
+  else
+    let (mods, missing, regions) ← readModules libDir req.modules
+    if wantDefs then runDefsOn req mods missing minSize maxShared
+    if wantThms then runTheoremsOn req mods missing
+    -- Keep the regions reachable until every expression has been used.
+    if regions.isEmpty then stdout.flush
 
 end CslibFrontierScripts.ParallelDefs
 

@@ -1465,38 +1465,34 @@ class AdvisoryNoticeTests(unittest.TestCase):
                 "import os, pathlib, sys\n"
                 "args = sys.argv[1:]\n"
                 "sf = pathlib.Path(args[args.index('--summary-file') + 1])\n"
-                "kind = 'Duplicate-statement' if '--theorems' in args else 'Parallel-definition'\n"
-                "md = f'### {kind} notice (advisory)\\n\\n1 candidate.\\n'\n"
-                "print(md, end='')\n"
-                "sf.open('a').write(md)\n"
-                "open(os.environ['GITHUB_STEP_SUMMARY'], 'a').write(md)\n"
-                "print(f'::notice title=Possible {kind.lower()}::candidate')\n"
+                "kinds = ['Parallel-definition', 'Duplicate-statement'] if '--both' in args else (\n"
+                "    ['Duplicate-statement'] if '--theorems' in args else ['Parallel-definition'])\n"
+                "for kind in kinds:\n"
+                "    md = f'### {kind} notice (advisory)\\n\\n1 candidate.\\n'\n"
+                "    print(md, end='')\n"
+                "    sf.open('a').write(md)\n"
+                "    open(os.environ['GITHUB_STEP_SUMMARY'], 'a').write(md)\n"
+                "    print(f'::notice title=Possible {kind.lower()}::candidate')\n"
             )
             rc, stdout, artifact_md, summary_md = run_step(clean_stub)
             self.assertEqual(rc, 0)
             self.assertIn("::notice title=Possible parallel-definition::", stdout)
+            self.assertIn("::notice title=Possible duplicate-statement::", stdout)
             self.assertIn("### Parallel-definition notice (advisory)", artifact_md)
             self.assertIn("### Duplicate-statement notice (advisory)", artifact_md)
             self.assertNotIn("::notice", artifact_md)
             self.assertEqual(artifact_md, summary_md)
 
-            # 2. If the first scanner crashes non-zero, status is preserved (not masked), the
-            #    second scanner still runs, and incomplete coverage is explicit in the artifact.
+            # 2. If the combined scanner crashes non-zero, status is preserved (not masked) and
+            #    incomplete coverage is explicit in the artifact and summary.
             crash_stub = (
-                "import os, pathlib, sys\n"
-                "args = sys.argv[1:]\n"
-                "if '--theorems' not in args:\n"
-                "    sys.exit(2)\n"
-                "sf = pathlib.Path(args[args.index('--summary-file') + 1])\n"
-                "md = '### Duplicate-statement notice (advisory)\\n\\nClean.\\n'\n"
-                "sf.open('a').write(md)\n"
-                "open(os.environ['GITHUB_STEP_SUMMARY'], 'a').write(md)\n"
+                "import sys\n"
+                "sys.exit(2)\n"
             )
             rc, _, artifact_md, summary_md = run_step(crash_stub)
             self.assertEqual(rc, 2)
-            self.assertIn("**Incomplete advisory check:** `parallel_defs.py` exited with status 2.",
+            self.assertIn("**Incomplete advisory check:** `parallel_defs.py --both` exited with status 2.",
                           artifact_md)
-            self.assertIn("### Duplicate-statement notice (advisory)", artifact_md)
             self.assertIn("**Incomplete advisory check:**", summary_md)
 
             # A missing commit must leave both scans explicitly incomplete.

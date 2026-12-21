@@ -838,19 +838,20 @@ jobs:
             record_incomplete "$(printf '### Parallel-definition and duplicate-statement notices (incomplete)\n\n**Incomplete advisory check:** resolution of comparison base `%s` failed (exit %s); neither duplication scan ran.\n' "$BASE" "$fetch_status")"
             exit "$fetch_status"
           fi
-          if [ "${SIG_FASTLANE_CERTIFIED:-}" != "true" ]; then
-            defs_status=0
-            python3 -B scripts/parallel_defs.py --base "$BASE" --github --no-build-check --summary-file "$SUMMARY_COPY" || defs_status=$?
-            if [ "$defs_status" -ne 0 ]; then
-              status=$defs_status
-              record_incomplete "$(printf '\n**Incomplete advisory check:** `parallel_defs.py` exited with status %s.\n' "$defs_status")"
+          if [ "${SIG_FASTLANE_CERTIFIED:-}" = "true" ]; then
+            thms_status=0
+            python3 -B scripts/parallel_defs.py --theorems --base "$BASE" --github --no-build-check --summary-file "$SUMMARY_COPY" || thms_status=$?
+            if [ "$thms_status" -ne 0 ]; then
+              status=$thms_status
+              record_incomplete "$(printf '\n**Incomplete advisory check:** `parallel_defs.py --theorems` exited with status %s.\n' "$thms_status")"
             fi
-          fi
-          thms_status=0
-          python3 -B scripts/parallel_defs.py --theorems --base "$BASE" --github --no-build-check --summary-file "$SUMMARY_COPY" || thms_status=$?
-          if [ "$thms_status" -ne 0 ]; then
-            status=$thms_status
-            record_incomplete "$(printf '\n**Incomplete advisory check:** `parallel_defs.py --theorems` exited with status %s.\n' "$thms_status")"
+          else
+            both_status=0
+            python3 -B scripts/parallel_defs.py --both --base "$BASE" --github --no-build-check --summary-file "$SUMMARY_COPY" || both_status=$?
+            if [ "$both_status" -ne 0 ]; then
+              status=$both_status
+              record_incomplete "$(printf '\n**Incomplete advisory check:** `parallel_defs.py --both` exited with status %s.\n' "$both_status")"
+            fi
           fi
           exit "$status"
       # Advisory only: Lean-native tactic adoption and proof-hygiene checks on added or modified

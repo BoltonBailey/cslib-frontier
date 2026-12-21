@@ -3,8 +3,8 @@
 whose statement the library or its dependencies already prove.
 
 Usage: python3 scripts/parallel_defs.py [--base REF | --decl NAME... | --all]
-           [--theorems [--no-external]] [--tiers SIZE:SHARE,...] [--max-shared N] [--same-module]
-           [--limit N] [--github] [--summary-file PATH] [--no-build-check]
+           [--theorems | --both] [--no-external] [--tiers SIZE:SHARE,...] [--max-shared N]
+           [--same-module] [--limit N] [--github] [--summary-file PATH] [--no-build-check]
 
 AGENTS.md asks for reuse of existing definitions rather than parallel notions: the same concept
 defined again for another carrier type, or a copied verifier or game. This tool points authors and
@@ -212,10 +212,11 @@ def library_modules(root: Path) -> list[str]:
 
 
 def requests(modules: list[str], changed: dict[str, list[tuple[int, int]] | None],
-             decls: list[str], theorems: bool = False, external: bool = False) -> str:
+             decls: list[str], theorems: bool = False, external: bool = False,
+             both: bool = False) -> str:
     """The standard input of `scripts/ParallelDefs.lean`."""
-    lines = ["theorems"] if theorems else []
-    if theorems and external:
+    lines = ["both"] if both else (["theorems"] if theorems else [])
+    if (theorems or both) and external:
         lines.append("external")
     for module in modules:
         rel = path_of(module)
@@ -392,8 +393,31 @@ def skip(reason: str, github: bool, title: str = DEFS_TITLE,
     return 0
 
 
+def _publish_result(found: list[Finding] | list[Group], examined: int,
+                    missing: list[str] | None, args: argparse.Namespace, *,
+                    theorems: bool) -> None:
+    summary_file: Path | None = getattr(args, "summary_file", None)
+    report = markdown(found, examined, args.limit, theorems=theorems,
+                      source_url=github_source_url() if args.github else None,
+                      missing=missing)
+    publish(report, args.github, summary_file)
+    if args.github:
+        for line in annotations(found, args.limit):
+            print(line)
+
+
+def _skip_modes(reason: str, args: argparse.Namespace) -> int:
+    summary_file: Path | None = getattr(args, "summary_file", None)
+    if getattr(args, "both", False):
+        skip(reason, args.github, DEFS_TITLE, summary_file)
+        skip(reason, args.github, THEOREMS_TITLE, summary_file)
+        return 0
+    return skip(reason, args.github, THEOREMS_TITLE if args.theorems else DEFS_TITLE,
+                summary_file)
+
+
 def run(args: argparse.Namespace, root: Path, build_dir: Path) -> int:
-    title = THEOREMS_TITLE if args.theorems else DEFS_TITLE
+    both = getattr(args, "both", False)
     summary_file: Path | None = getattr(args, "summary_file", None)
     modules = library_modules(root)
     if args.all:
@@ -401,39 +425,52 @@ def run(args: argparse.Namespace, root: Path, build_dir: Path) -> int:
     else:
         changed = {} if args.decl else changed_ranges(root, args.base)
     if not changed and not args.decl:
+        if both:
+            publish(f"### {DEFS_TITLE} (advisory)\n\n"
+                    f"{DEFS_TITLE}: no `CslibFrontier/` definitions added or modified.\n",
+                    args.github, summary_file)
+            publish(f"### {THEOREMS_TITLE} (advisory)\n\n"
+                    f"{THEOREMS_TITLE}: no `CslibFrontier/` theorems added or modified.\n",
+                    args.github, summary_file)
+            return 0
+        title = THEOREMS_TITLE if args.theorems else DEFS_TITLE
         what = "theorems" if args.theorems else "definitions"
         publish(f"### {title} (advisory)\n\n"
                 f"{title}: no `CslibFrontier/` {what} added or modified.\n",
                 args.github, summary_file)
         return 0
     if not build_dir.is_dir():
-        return skip(f"no build outputs in {build_dir}; run `lake build` first", args.github,
-                    title, summary_file)
+        return _skip_modes(f"no build outputs in {build_dir}; run `lake build` first", args)
     unbuilt = [rel for rel in changed
                if not (build_dir / rel.removesuffix(".lean")).with_suffix(".olean").is_file()]
     if unbuilt and not args.all:
-        return skip(f"{len(unbuilt)} changed module(s) are not built, e.g. {unbuilt[0]}",
-                    args.github, title, summary_file)
+        return _skip_modes(f"{len(unbuilt)} changed module(s) are not built, e.g. {unbuilt[0]}",
+                           args)
     if not args.no_build_check and not outputs_current():
-        return skip("the build outputs are stale; run `lake build` first", args.github, title,
-                    summary_file)
+        return _skip_modes("the build outputs are stale; run `lake build` first", args)
+
     tiers = parse_tiers(args.tiers)
-    stdin = requests(modules, changed, args.decl, args.theorems, not args.no_external)
-    rows = run_reader(build_dir, stdin, min(size for size, _ in tiers), args.max_shared)
+    min_size = min(size for size, _ in tiers)
+    stdin = requests(modules, changed, args.decl, args.theorems, not args.no_external, both=both)
+    rows = run_reader(build_dir, stdin, min_size, args.max_shared)
+
+    if both:
+        defs_stats = next((r for r in rows if "examined" in r and "theorems" not in r), None)
+        thms_stats = next((r for r in rows if "examined" in r and "theorems" in r), None)
+        if defs_stats is None or thms_stats is None:
+            raise RuntimeError("the reader returned no coverage statistics")
+        _publish_result(select(rows, tiers, args.same_module), defs_stats["examined"],
+                        defs_stats["missing"], args, theorems=False)
+        _publish_result(select_groups(rows, args.same_module), thms_stats["examined"],
+                        thms_stats["missing"], args, theorems=True)
+        return 0
+
     stats = next((r for r in rows if "examined" in r), None)
     if stats is None:
         raise RuntimeError("the reader returned no coverage statistics")
-    if args.theorems:
-        found: list[Finding] | list[Group] = select_groups(rows, args.same_module)
-    else:
-        found = select(rows, tiers, args.same_module)
-    report = markdown(found, stats["examined"], args.limit, theorems=args.theorems,
-                      source_url=github_source_url() if args.github else None,
-                      missing=stats["missing"])
-    publish(report, args.github, summary_file)
-    if args.github:
-        for line in annotations(found, args.limit):
-            print(line)
+    found: list[Finding] | list[Group] = (select_groups(rows, args.same_module) if args.theorems
+                                          else select(rows, tiers, args.same_module))
+    _publish_result(found, stats["examined"], stats["missing"], args, theorems=args.theorems)
     return 0
 
 
@@ -446,11 +483,15 @@ def main(argv: list[str] | None = None, root: Path = ROOT, build_dir: Path = BUI
                         help="examine this declaration instead of the changed ones (repeatable)")
     parser.add_argument("--all", action="store_true",
                         help="examine every declaration of the library (an audit)")
-    parser.add_argument("--theorems", action="store_true",
-                        help="look for theorems with the same statement instead of parallel "
-                        "definitions")
+    mode_group = parser.add_mutually_exclusive_group()
+    mode_group.add_argument("--theorems", action="store_true",
+                            help="look for theorems with the same statement instead of parallel "
+                            "definitions")
+    mode_group.add_argument("--both", action="store_true",
+                            help="run both parallel-definition and duplicate-statement checks in "
+                            "a single .olean load")
     parser.add_argument("--no-external", action="store_true",
-                        help="with --theorems, do not compare with the theorems of the "
+                        help="with --theorems or --both, do not compare with the theorems of the "
                         "dependencies")
     parser.add_argument("--tiers", default="200:0.3,120:0.6",
                         help="report a pair whose shared subterm has at least SIZE nodes and at "
@@ -471,8 +512,7 @@ def main(argv: list[str] | None = None, root: Path = ROOT, build_dir: Path = BUI
     try:
         return run(args, root, build_dir)
     except (Exception, SystemExit) as error:  # advisory: never fail the caller
-        return skip(f"the tool failed ({error})", args.github,
-                    THEOREMS_TITLE if args.theorems else DEFS_TITLE, args.summary_file)
+        return _skip_modes(f"the tool failed ({error})", args)
 
 
 if __name__ == "__main__":
