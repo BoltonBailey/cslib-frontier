@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Languages.Code.BifixSemaphore
 public import Mathlib.Data.List.TFAE
 public import Mathlib.Order.Bounds.Basic
 import Mathlib.Data.List.SplitLengths
+import Mathlib.Data.Set.Card
 
 /-!
 # Infix and outfix codes that are maximal prefix codes are full uniform codes
@@ -36,12 +37,22 @@ right semaphore code, so for any codeword `u` and nonempty word `f` some prefix 
 removed shows `c.length ≤ u.length`, so all codewords have the same length. For (o), a p-infix
 suffix code is an infix code.
 
-For (m) and the outfix half of (n), this file proves the statements only for languages of
-bounded word length (in particular finite languages), by induction on the bound. The source
-states them without this hypothesis; the unbounded case is not covered here.
+For (m) and the outfix half of (n), let `L` be an outfix code that is a maximal prefix code. If
+`P ++ w ∈ L` with `|w| = k`, then every `P ++ w'` with `|w'| = k` is in `L`; this is proved by
+induction on `k`. In the inductive step, `P ++ c :: X^k ⊆ L` and we must find a codeword
+`P ++ d :: s` with `|s| = k`. Otherwise, deleting factors from codewords shows that the letter at
+distance `k + 1` from the end of a codeword below `P ++ [d]` avoids `c`; descending along such
+codewords enlarges this set of avoided letters by one at every step, which is impossible over a
+finite alphabet. Taking `P = []` gives `L = X^n`.
 
-The source works over alphabets with at least two letters. The Lean statements allow any
-alphabet.
+The finiteness of the alphabet is needed: over `ℕ`, the words `v ++ [|v|]` with `v[i] ≠ i` for all
+`i` form an outfix code that is a maximal prefix code containing `[0]` and `[1, 1]` (checked at
+the end of this file). Over arbitrary alphabets, (m) and (n) for outfix codes still hold for
+languages of bounded word length, proved by induction on the bound.
+
+The source works over finite alphabets with at least two letters [JurgensenKonstantinidis1997,
+p. 522]. The statements for (l), (o) and the bounded variants allow any alphabet; those for (m)
+and the outfix half of (n) assume `[Finite α]` and allow one-letter and empty alphabets.
 
 ## Main definitions
 
@@ -61,10 +72,15 @@ alphabet.
 * `Cslib.Language.IsInfixFree.tfae_maximal`: Theorem 10.3(n) for infix codes.
 * `Cslib.Language.IsPInfix.isMaximalSuffixCode_iff`,
   `Cslib.Language.IsSInfix.isMaximalPrefixCode_iff`: Theorem 10.3(o).
+* `Cslib.Language.IsOutfixFree.isMaximalUniformCode_of_isMaximalPrefixCode`,
+  `Cslib.Language.IsOutfixFree.isMaximalUniformCode_of_isMaximalSuffixCode`: Theorem 10.3(m) over
+  finite alphabets.
+* `Cslib.Language.IsOutfixFree.tfae_maximal`: Theorem 10.3(n) for outfix codes over finite
+  alphabets.
 * `Cslib.Language.IsOutfixFree.isMaximalUniformCode_of_isMaximalPrefixCode_of_bddAbove`,
   `Cslib.Language.IsOutfixFree.isMaximalUniformCode_of_isMaximalSuffixCode_of_bddAbove`,
-  `Cslib.Language.IsOutfixFree.tfae_maximal_of_bddAbove`: steps towards Theorem 10.3(m), (n) for
-  outfix codes, under a word-length bound.
+  `Cslib.Language.IsOutfixFree.tfae_maximal_of_bddAbove`: Theorem 10.3(m), (n) for outfix codes
+  of bounded word length over arbitrary alphabets.
 
 ## References
 
@@ -372,9 +388,10 @@ private theorem IsOutfixFree.length_le_of_isMaximalPrefixCode (M : ℕ) :
     simp at this
     omega
 
-/-- A step of [JurgensenKonstantinidis1997, Theorem 10.3(m)], restricted to languages of
-bounded word length: an outfix code of bounded word length which is a maximal prefix code is a
-maximal uniform code. The source states this without the length bound. -/
+/-- [JurgensenKonstantinidis1997, Theorem 10.3(m)] for languages of bounded word length over an
+arbitrary alphabet: an outfix code of bounded word length which is a maximal prefix code is a
+maximal uniform code. Over finite alphabets the bound is not needed
+(`IsOutfixFree.isMaximalUniformCode_of_isMaximalPrefixCode`). -/
 theorem IsOutfixFree.isMaximalUniformCode_of_isMaximalPrefixCode_of_bddAbove
     (ho : IsOutfixFree L) (hmp : IsMaximalPrefixCode L) (hbdd : BddAbove (List.length '' L)) :
     IsMaximalUniformCode L := by
@@ -384,9 +401,10 @@ theorem IsOutfixFree.isMaximalUniformCode_of_isMaximalPrefixCode_of_bddAbove
   exact hmp.isMaximalUniformCode_of_length_eq fun x hx y hy =>
     le_antisymm (hle x hx y hy) (hle y hy x hx)
 
-/-- A step of [JurgensenKonstantinidis1997, Theorem 10.3(m)], restricted to languages of
-bounded word length: an outfix code of bounded word length which is a maximal suffix code is a
-maximal uniform code. The source states this without the length bound. -/
+/-- [JurgensenKonstantinidis1997, Theorem 10.3(m)] for languages of bounded word length over an
+arbitrary alphabet: an outfix code of bounded word length which is a maximal suffix code is a
+maximal uniform code. Over finite alphabets the bound is not needed
+(`IsOutfixFree.isMaximalUniformCode_of_isMaximalSuffixCode`). -/
 theorem IsOutfixFree.isMaximalUniformCode_of_isMaximalSuffixCode_of_bddAbove
     (ho : IsOutfixFree L) (hms : IsMaximalSuffixCode L) (hbdd : BddAbove (List.length '' L)) :
     IsMaximalUniformCode L := by
@@ -399,10 +417,10 @@ theorem IsOutfixFree.isMaximalUniformCode_of_isMaximalSuffixCode_of_bddAbove
   rintro _ ⟨w, hw, rfl⟩
   simpa using hM ⟨w.reverse, hw, rfl⟩
 
-/-- A step of [JurgensenKonstantinidis1997, Theorem 10.3(n)] for outfix codes, restricted to
-languages of bounded word length: for an outfix code of bounded word length, being a maximal
-code, a maximal prefix code and a maximal uniform code are equivalent. The source states this
-without the length bound. -/
+/-- [JurgensenKonstantinidis1997, Theorem 10.3(n)] for outfix codes of bounded word length over
+an arbitrary alphabet: for an outfix code of bounded word length, being a maximal code, a maximal
+prefix code and a maximal uniform code are equivalent. Over finite alphabets the bound is not
+needed (`IsOutfixFree.tfae_maximal`). -/
 theorem IsOutfixFree.tfae_maximal_of_bddAbove (ho : IsOutfixFree L)
     (hbdd : BddAbove (List.length '' L)) :
     List.TFAE [IsMaximalCode L, IsMaximalPrefixCode L, IsMaximalUniformCode L] := by
@@ -410,5 +428,250 @@ theorem IsOutfixFree.tfae_maximal_of_bddAbove (ho : IsOutfixFree L)
   tfae_have 2 → 3 := fun h => ho.isMaximalUniformCode_of_isMaximalPrefixCode_of_bddAbove h hbdd
   tfae_have 3 → 1 := IsMaximalUniformCode.isMaximalCode
   tfae_finish
+
+/-! ### Outfix codes over a finite alphabet -/
+
+/-- Deleting a nonempty factor from a word of an outfix code never yields another of its words. -/
+private theorem IsOutfixFree.append_append_notMem (ho : IsOutfixFree L) {u m w : List α}
+    (hm : m ≠ []) (huw : u ++ w ∈ L) : u ++ m ++ w ∉ L := fun h => by
+  have := congrArg List.length (ho _ huw _ h ⟨u, m, w, rfl, rfl⟩)
+  simp only [List.length_append] at this
+  exact hm (List.eq_nil_of_length_eq_zero (by omega))
+
+/-- In a maximal prefix code, a nonempty word none of whose prefixes is a codeword is a prefix of
+a codeword. -/
+private theorem IsMaximalPrefixCode.exists_append_mem (hmp : IsMaximalPrefixCode L) {v : List α}
+    (hv0 : v ≠ []) (hv : ∀ q, q <+: v → q ∉ L) : ∃ s, v ++ s ∈ L := by
+  by_contra hs
+  push Not at hs
+  refine hmp.2.2 v (hv v (List.prefix_refl v)) hv0 ?_
+  rintro x (rfl | hx) y (rfl | hy) hxy
+  · rfl
+  · obtain ⟨s, rfl⟩ := hxy
+    exact absurd hy (hs s)
+  · exact absurd hx (hv x hxy)
+  · exact hmp.1 x hx y hy hxy
+
+/-- If an outfix code contains every word `P ++ g :: x` with `|x| = k`, it contains no word
+`P ++ d :: s` with `|s| < k`. -/
+private theorem IsOutfixFree.append_cons_notMem_of_length_lt (ho : IsOutfixFree L) {k : ℕ}
+    {P s : List α} {g : α} (hP : ∀ x : List α, x.length = k → P ++ g :: x ∈ L) (d : α)
+    (hs : s.length < k) : P ++ d :: s ∉ L := by
+  have h := hP (List.replicate (k - 1 - s.length) d ++ d :: s) (by simp; omega)
+  exact fun hmem => ho.append_append_notMem (m := g :: List.replicate (k - 1 - s.length) d)
+    (List.cons_ne_nil _ _) hmem (by simpa using h)
+
+/-- Proof-internal invariant for an outfix code `L`: `v` is a nonempty word none of whose
+prefixes is a codeword, every codeword `v ++ s` has `k < |s|`, and the letter of `s` at distance
+`k + 1` from its end is not in `E`. -/
+private def Excluded (L : Set (List α)) (k : ℕ) (v : List α) (E : Set α) : Prop :=
+  v ≠ [] ∧ (∀ q, q <+: v → q ∉ L) ∧ (∀ s, v ++ s ∈ L → k < s.length) ∧
+    ∀ s₁ e s₂, v ++ (s₁ ++ e :: s₂) ∈ L → s₂.length = k → e ∉ E
+
+/-- One step of the exclusion argument: from `Excluded L k v E` with `E` nonempty, a codeword
+`v ++ s₁ ++ g :: s₂` with `|s₂| = k` has `g ∉ E`, and `v ++ s₁ ++ [c]` (for `c ∈ E`) satisfies
+the invariant with `E ∪ {g}`. -/
+private theorem IsOutfixFree.excluded_step (ho : IsOutfixFree L) (hmp : IsMaximalPrefixCode L)
+    {k : ℕ} (hH : ∀ P w w', P ++ w ∈ L → w.length = k → w'.length = k → P ++ w' ∈ L)
+    {v : List α} {E : Set α} {c : α} (hc : c ∈ E) (h : Excluded L k v E) :
+    ∃ v' g, g ∉ E ∧ Excluded L k v' (insert g E) := by
+  obtain ⟨hv0, hfree, hlen, hexcl⟩ := h
+  obtain ⟨s, hs⟩ := hmp.exists_append_mem hv0 hfree
+  obtain ⟨g, s₂, hd⟩ := List.exists_cons_of_length_eq_add_one
+    (show (s.drop (s.length - (k + 1))).length = k + 1 by have := hlen s hs; simp; omega)
+  have hs₂ : s₂.length = k := by
+    have h1 := congrArg List.length hd
+    have := hlen s hs
+    simp only [List.length_drop, List.length_cons] at h1
+    omega
+  set s₁ := s.take (s.length - (k + 1))
+  have hs' : v ++ (s₁ ++ g :: s₂) ∈ L := by rwa [← hd, List.take_append_drop]
+  have hP : ∀ x : List α, x.length = k → (v ++ s₁) ++ g :: x ∈ L := fun x hx => by
+    simpa using hH (v ++ s₁ ++ [g]) s₂ x (by simpa using hs') hs₂ hx
+  have hlong : ∀ t, (v ++ s₁) ++ c :: t ∈ L → k < t.length := by
+    intro t ht
+    rcases lt_trichotomy t.length k with hlt | heq | hgt
+    · exact absurd ht (ho.append_cons_notMem_of_length_lt hP c hlt)
+    · exact absurd hc (hexcl s₁ c t (by simpa using ht) heq)
+    · exact hgt
+  refine ⟨v ++ s₁ ++ [c], g, hexcl s₁ g s₂ hs' hs₂, by simp, ?_, ?_, ?_⟩
+  · intro q hq hqL
+    rcases List.prefix_concat_iff.mp hq with rfl | hq'
+    · exact absurd (hlong [] (by simpa using hqL)) (Nat.not_lt_zero k)
+    · have := congrArg List.length
+        (hmp.1 q hqL _ hs' (hq'.trans (by simp)))
+      have := hq'.length_le
+      simp only [List.length_append, List.length_cons] at *
+      omega
+  · exact fun t ht => hlong t (by simpa using ht)
+  · intro t₁ e t₂ ht ht₂ he
+    rcases Set.mem_insert_iff.mp he with rfl | heE
+    · exact ho.append_append_notMem (m := c :: t₁) (List.cons_ne_nil _ _) (hP t₂ ht₂)
+        (by simpa using ht)
+    · exact hexcl (s₁ ++ c :: t₁) e t₂ (by simpa using ht) ht₂ heE
+
+/-- Over a finite alphabet, the exclusion invariant with a nonempty letter set is contradictory:
+each step adds a new letter, which cannot go on forever. -/
+private theorem IsOutfixFree.not_excluded [Finite α] (ho : IsOutfixFree L)
+    (hmp : IsMaximalPrefixCode L) {k : ℕ}
+    (hH : ∀ P w w', P ++ w ∈ L → w.length = k → w'.length = k → P ++ w' ∈ L) :
+    ∀ n (v : List α) (E : Set α), Eᶜ.ncard ≤ n → E.Nonempty → ¬Excluded L k v E := by
+  intro n
+  induction n with
+  | zero =>
+    rintro v E hn ⟨c, hc⟩ h
+    obtain ⟨_, g, hg, _⟩ := ho.excluded_step hmp hH hc h
+    have := (Set.ncard_pos (Set.toFinite Eᶜ)).mpr ⟨g, hg⟩
+    omega
+  | succ n ih =>
+    rintro v E hn ⟨c, hc⟩ h
+    obtain ⟨v', g, hg, h'⟩ := ho.excluded_step hmp hH hc h
+    refine ih v' (insert g E) ?_ ⟨g, Set.mem_insert _ _⟩ h'
+    have := Set.ncard_lt_ncard (t := Eᶜ) ⟨Set.compl_subset_compl.mpr (Set.subset_insert g E),
+      fun h => h hg (Set.mem_insert g E)⟩
+    omega
+
+/-- Over a finite alphabet, if an outfix code that is a maximal prefix code contains a word
+`P ++ w` with `|w| = k`, it contains every word `P ++ w'` with `|w'| = k`. -/
+private theorem IsOutfixFree.append_mem_of_length_eq [Finite α] (ho : IsOutfixFree L)
+    (hmp : IsMaximalPrefixCode L) :
+    ∀ k P w w', P ++ w ∈ L → w.length = k → w'.length = k → P ++ w' ∈ L := by
+  intro k
+  induction k with
+  | zero =>
+    intro P w w' hw h h'
+    rwa [List.eq_nil_of_length_eq_zero h', ← List.eq_nil_of_length_eq_zero h]
+  | succ k hH =>
+    intro P w w' hw hwl hw'l
+    obtain ⟨c, v, rfl⟩ := List.exists_cons_of_length_eq_add_one hwl
+    obtain ⟨d, v', rfl⟩ := List.exists_cons_of_length_eq_add_one hw'l
+    have hP : ∀ x : List α, x.length = k → P ++ c :: x ∈ L := fun x hx => by
+      simpa using hH (P ++ [c]) v x (by simpa using hw) (by simpa using hwl) hx
+    suffices ∃ s, s.length = k ∧ P ++ d :: s ∈ L by
+      obtain ⟨s, hs, hsL⟩ := this
+      simpa using hH (P ++ [d]) s v' (by simpa using hsL) hs (by simpa using hw'l)
+    by_contra hne
+    push Not at hne
+    have hlong : ∀ s, P ++ d :: s ∈ L → k < s.length := by
+      intro s hs
+      rcases lt_trichotomy s.length k with hlt | heq | hgt
+      · exact absurd hs (ho.append_cons_notMem_of_length_lt hP d hlt)
+      · exact absurd hs (hne s heq)
+      · exact hgt
+    refine ho.not_excluded hmp hH _ (P ++ [d]) {c} le_rfl ⟨c, rfl⟩
+      ⟨by simp, ?_, fun s hs => hlong s (by simpa using hs), ?_⟩
+    · intro q hq hqL
+      rcases List.prefix_concat_iff.mp hq with rfl | hq'
+      · exact absurd (hlong [] (by simpa using hqL)) (Nat.not_lt_zero k)
+      · have hc := hP (List.replicate k c) (by simp)
+        have := congrArg List.length (hmp.1 q hqL _ hc (hq'.trans (List.prefix_append _ _)))
+        have := hq'.length_le
+        simp only [List.length_append, List.length_cons, List.length_replicate] at *
+        omega
+    · intro s₁ e s₂ hs hs₂ he
+      rw [Set.mem_singleton_iff] at he
+      subst he
+      exact ho.append_append_notMem (m := d :: s₁) (List.cons_ne_nil _ _) (hP s₂ hs₂)
+        (by simpa using hs)
+
+/-- **[JurgensenKonstantinidis1997, Theorem 10.3(m)]** Over a finite alphabet, an outfix code
+which is a maximal prefix code is a maximal uniform code, hence of the form `Xⁿ`
+(`isMaximalUniformCode_iff`). -/
+theorem IsOutfixFree.isMaximalUniformCode_of_isMaximalPrefixCode [Finite α]
+    (ho : IsOutfixFree L) (hmp : IsMaximalPrefixCode L) : IsMaximalUniformCode L := by
+  have hle : ∀ x ∈ L, ∀ y ∈ L, x.length ≤ y.length := by
+    intro x hx y hy
+    by_contra hlt
+    have hmem := ho.append_mem_of_length_eq hmp y.length [] y (x.take y.length)
+      (by simpa using hy) rfl (by simp; omega)
+    have := congrArg List.length (hmp.1 _ (by simpa using hmem) x hx (List.take_prefix _ _))
+    simp at this
+    omega
+  exact hmp.isMaximalUniformCode_of_length_eq fun x hx y hy =>
+    le_antisymm (hle x hx y hy) (hle y hy x hx)
+
+/-- **[JurgensenKonstantinidis1997, Theorem 10.3(m)]** Over a finite alphabet, an outfix code
+which is a maximal suffix code is a maximal uniform code, hence of the form `Xⁿ`
+(`isMaximalUniformCode_iff`). -/
+theorem IsOutfixFree.isMaximalUniformCode_of_isMaximalSuffixCode [Finite α]
+    (ho : IsOutfixFree L) (hms : IsMaximalSuffixCode L) : IsMaximalUniformCode L := by
+  refine (isMaximalUniformCode_reverse_iff L).mp ?_
+  exact ((isOutfixFree_reverse_iff L).mpr ho).isMaximalUniformCode_of_isMaximalPrefixCode
+    ((isMaximalSuffixCode_iff_isMaximalPrefixCode_reverse L).mp hms)
+
+/-- **[JurgensenKonstantinidis1997, Theorem 10.3(n)]** Over a finite alphabet, for an outfix code,
+being a maximal code, a maximal prefix code and a maximal uniform code are equivalent. -/
+theorem IsOutfixFree.tfae_maximal [Finite α] (ho : IsOutfixFree L) :
+    List.TFAE [IsMaximalCode L, IsMaximalPrefixCode L, IsMaximalUniformCode L] := by
+  tfae_have 1 → 2 := fun h => h.isMaximalPrefixCode_of_isPrefixFree ho.isBiprefix.1
+  tfae_have 2 → 3 := ho.isMaximalUniformCode_of_isMaximalPrefixCode
+  tfae_have 3 → 1 := IsMaximalUniformCode.isMaximalCode
+  tfae_finish
+
+/-! ### The finiteness hypothesis cannot be dropped
+
+Over the infinite alphabet `ℕ`, the words `v ++ [|v|]` with `v[i] ≠ i` for all positions `i` of
+`v` (the first position `i` carrying the letter `i` is the last one) form an outfix code which is
+a maximal prefix code but not a uniform code: it contains `[0]` and `[1, 1]`. -/
+
+/-- The words over `ℕ` whose first position `i` carrying the letter `i` is their last one. -/
+private abbrev diagonalCode : Set (List ℕ) :=
+  {w | ∃ v : List ℕ, w = v ++ [v.length] ∧ ∀ i : ℕ, v[i]? ≠ some i}
+
+private theorem diagonalCode_isPrefixFree : IsPrefixFree diagonalCode := by
+  rintro _ ⟨v, rfl, -⟩ _ ⟨v', rfl, hv'⟩ hp
+  rcases le_or_gt v'.length v.length with hle | hlt
+  · exact hp.eq_of_length_le (by simp; omega)
+  · obtain ⟨t, ht⟩ := hp
+    have := congrArg (·[v.length]?) ht
+    simp only [List.append_assoc, List.cons_append, List.nil_append, List.length_append,
+      List.length_cons, lt_add_iff_pos_right, Order.lt_add_one_iff, zero_le, getElem?_pos,
+      Std.le_refl, List.getElem_append_right, tsub_self, List.getElem_cons_zero,
+      List.getElem?_append_left hlt] at this
+    exact absurd this.symm (hv' v.length)
+
+private theorem diagonalCode_isOutfixFree : IsOutfixFree diagonalCode := by
+  rintro _ ⟨v, rfl, hv⟩ _ ⟨v', rfl, hv'⟩ ⟨u, m, w, hx, hy⟩
+  rcases List.eq_nil_or_concat' w with rfl | ⟨w', a, rfl⟩
+  · exact diagonalCode_isPrefixFree _ ⟨v, rfl, hv⟩ _ ⟨v', rfl, hv'⟩ ⟨m, by simp [hx, hy]⟩
+  · have h1 := congrArg List.getLast? hx
+    have h2 := congrArg List.getLast? hy
+    have l1 := congrArg List.length hx
+    have l2 := congrArg List.length hy
+    simp only [← List.append_assoc, List.getLast?_concat, Option.some.injEq] at h1 h2
+    simp only [List.length_append, List.length_singleton] at l1 l2
+    obtain rfl : m = [] := List.eq_nil_of_length_eq_zero (by omega)
+    rw [hx, hy, List.append_nil]
+
+private theorem diagonalCode_isMaximalPrefixCode : IsMaximalPrefixCode diagonalCode := by
+  refine ⟨diagonalCode_isPrefixFree, fun ⟨v, h, _⟩ => by simp at h, fun w hw hw0 hpf => ?_⟩
+  by_cases h : ∃ i : ℕ, w[i]? = some i
+  · classical
+    have hi := Nat.find_spec h
+    have hlt : Nat.find h < w.length := by
+      by_contra hge
+      simp [List.getElem?_eq_none (by omega : w.length ≤ Nat.find h)] at hi
+    have hmem : w.take (Nat.find h + 1) ∈ diagonalCode := by
+      refine ⟨w.take (Nat.find h), by simp [List.take_add_one, hi, Nat.min_eq_left hlt.le], ?_⟩
+      intro j
+      rw [List.getElem?_take]
+      split_ifs with hj
+      exacts [Nat.find_min h hj, by simp]
+    exact hw (hpf _ (Or.inr hmem) w (Or.inl rfl) (List.take_prefix _ _) ▸ hmem)
+  · push Not at h
+    have := congrArg List.length
+      (hpf w (Or.inl rfl) _ (Or.inr ⟨w, rfl, h⟩) (List.prefix_append _ _))
+    simp at this
+
+/-- `[Finite α]` cannot be dropped from
+`IsOutfixFree.isMaximalUniformCode_of_isMaximalPrefixCode`. -/
+private example : IsOutfixFree diagonalCode ∧ IsMaximalPrefixCode diagonalCode ∧
+    ¬IsMaximalUniformCode diagonalCode := by
+  refine ⟨diagonalCode_isOutfixFree, diagonalCode_isMaximalPrefixCode, ?_⟩
+  rintro ⟨⟨n, -, hn⟩, -⟩
+  have h1 := hn [0] ⟨[], rfl, by simp⟩
+  have h2 := hn [1, 1] ⟨[1], rfl, fun i => by rcases i with _ | _ | i <;> simp⟩
+  simp at h1 h2
+  omega
 
 end Cslib.Language
