@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import Mathlib.Combinatorics.SimpleGraph.Extremal.Turan
 
 import CslibFrontier.Foundations.Data.Fin.CardFilter
-import Mathlib.Tactic.Ring
 
 /-!
 # Moon–Moser Maximal Clique and Independent Set Bounds
@@ -81,23 +80,17 @@ theorem mem_maximalCliquesFinset_iff {V : Type u} [Fintype V] [DecidableEq V] (G
   simp only [maximalCliquesFinset, Finset.mem_filter, Finset.mem_univ, true_and,
     SimpleGraph.isMaximalClique_iff]
   refine ⟨fun ⟨hS, hmax⟩ => ⟨hS, fun t ht hSt v hvt => by_contra fun hvS =>
-      hmax v hvS (ht.subset fun x hx => by
-        simp only [Finset.coe_insert, Set.mem_insert_iff, Finset.mem_coe] at hx
-        exact hx.elim (· ▸ hvt) (fun hxS => hSt hxS))⟩,
+      hmax v hvS (ht.subset (by simpa [Set.insert_subset_iff, hvt] using hSt))⟩,
     fun ⟨hS, hmax⟩ => ⟨hS, fun v hvS hins => hvS <|
-      hmax ((insert v S : Finset V) : Set V) hins (Finset.coe_subset.mpr (Finset.subset_insert v S))
-        (Finset.mem_coe.mpr (Finset.mem_insert_self v S))⟩⟩
+      hmax _ hins (Finset.coe_subset.mpr (Finset.subset_insert v S)) (by simp)⟩⟩
 
 /-- Bridge between computable `maximalIndepFinset G` and Mathlib's `Maximal G.IsIndepSet`. -/
 theorem mem_maximalIndepFinset_iff {V : Type u} [Fintype V] [DecidableEq V] (G : SimpleGraph V)
     [DecidableRel G.Adj] (S : Finset V) :
     S ∈ maximalIndepFinset G ↔ Maximal G.IsIndepSet (S : Set V) := by
   let _ : DecidableRel Gᶜ.Adj := fun u v => inferInstanceAs (Decidable (u ≠ v ∧ ¬ G.Adj u v))
-  have heq : maximalIndepFinset G = maximalCliquesFinset Gᶜ := by
-    ext T
-    simp only [maximalIndepFinset, maximalCliquesFinset, Finset.mem_filter, Finset.mem_univ,
-      true_and, SimpleGraph.isClique_compl]
-  rw [heq, mem_maximalCliquesFinset_iff, SimpleGraph.isMaximalClique_compl]
+  rw [← SimpleGraph.isMaximalClique_compl, ← mem_maximalCliquesFinset_iff]
+  simp [maximalIndepFinset, maximalCliquesFinset, SimpleGraph.isClique_compl]
 
 /-- Canonical part index partitioning `Fin n` into parts of size `3` (with one part of size `4`
 when `n ≡ 1 (mod 3)` and `n ≥ 4`, one part of size `2` when `n ≡ 2 (mod 3)`, one part of size `1`
@@ -135,165 +128,96 @@ instance instDecidableRelMoonMoserIndepGraph (n : ℕ) :
 
 private theorem moonMoserBound_add_three_eq {m : ℕ} (hm : 2 ≤ m) :
     moonMoserBound (m + 3) = 3 * moonMoserBound m := by
-  unfold moonMoserBound
-  have h1 : ¬ m ≤ 1 := by omega
-  have h2 : ¬ m + 3 ≤ 1 := by omega
-  have hmod : (m + 3) % 3 = m % 3 := by omega
-  have hdiv : (m + 3) / 3 = m / 3 + 1 := by omega
-  simp only [h1, h2, hmod, hdiv, ↓reduceIte]
-  split_ifs with h0 h1'
+  simp only [moonMoserBound, show ¬ m ≤ 1 by omega, show ¬ m + 3 ≤ 1 by omega,
+    show (m + 3) % 3 = m % 3 by omega, show (m + 3) / 3 = m / 3 + 1 by omega, ↓reduceIte]
+  split_ifs
   · rw [pow_succ']
-  · have hsub : m / 3 + 1 - 1 = (m / 3 - 1) + 1 := by omega
-    rw [hsub, pow_succ']
-    ring
-  · rw [pow_succ']
-    ring
+  · rw [show m / 3 + 1 - 1 = m / 3 - 1 + 1 by omega, pow_succ', mul_left_comm]
+  · rw [pow_succ', mul_left_comm]
 
-private theorem moonMoserBound_add_three (m : ℕ) :
-    3 * moonMoserBound m ≤ moonMoserBound (m + 3) := by
-  match m with
-  | 0 | 1 => decide
-  | m' + 2 => exact le_of_eq (moonMoserBound_add_three_eq (by omega)).symm
-
-private theorem moonMoserBound_pos : ∀ n : ℕ, 1 ≤ moonMoserBound n
-  | 0 | 1 | 2 | 3 | 4 => by decide
-  | m + 5 => by
-    have h1 := moonMoserBound_add_three_eq (m := m + 2) (by omega)
-    have h2 := moonMoserBound_pos (m + 2)
-    rw [show m + 5 = m + 2 + 3 by omega, h1]
-    omega
+private theorem moonMoserBound_add_three : ∀ m : ℕ, 3 * moonMoserBound m ≤ moonMoserBound (m + 3)
+  | 0 | 1 => by decide
+  | m + 2 => (moonMoserBound_add_three_eq (by omega)).ge
 
 private theorem moonMoserBound_lt_succ : ∀ {m : ℕ}, 1 ≤ m →
     moonMoserBound m < moonMoserBound (m + 1)
   | 0, hm => by omega
   | 1, _ | 2, _ | 3, _ | 4, _ => by decide
   | m + 5, _ => by
-    have h1 := moonMoserBound_add_three_eq (m := m + 2) (by omega)
-    have h2 := moonMoserBound_add_three_eq (m := m + 3) (by omega)
-    have ih := moonMoserBound_lt_succ (m := m + 2) (by omega)
-    rw [show m + 5 = m + 2 + 3 by omega, show m + 2 + 3 + 1 = m + 3 + 3 by omega, h1, h2]
-    rw [show m + 2 + 1 = m + 3 by omega] at ih
-    omega
+    rw [show m + 5 = m + 2 + 3 by omega, show m + 2 + 3 + 1 = m + 3 + 3 by omega,
+      moonMoserBound_add_three_eq (by omega), moonMoserBound_add_three_eq (by omega)]
+    exact Nat.mul_lt_mul_of_pos_left (moonMoserBound_lt_succ (m := m + 2) (by omega)) (by decide)
 
 private theorem moonMoserBound_mono {a b : ℕ} (h : a ≤ b) :
-    moonMoserBound a ≤ moonMoserBound b := by
-  induction b with
-  | zero => exact (Nat.le_zero.mp h) ▸ le_rfl
-  | succ b ih =>
-    rcases eq_or_lt_of_le h with rfl | hlt
-    · exact le_rfl
-    · refine le_trans (ih (by omega)) ?_
-      match b with
-      | 0 => decide
-      | b' + 1 => exact le_of_lt (moonMoserBound_lt_succ (by omega))
+    moonMoserBound a ≤ moonMoserBound b :=
+  monotone_nat_of_le_succ (fun
+    | 0 => by decide
+    | _ + 1 => (moonMoserBound_lt_succ (by omega)).le) h
 
-private theorem moonMoserBound_mul_le_step {s m : ℕ} (hs : s + 2 ≤ m)
-    (ih : s * moonMoserBound (m - s) ≤ moonMoserBound m) :
-    s * moonMoserBound (m + 3 - s) ≤ moonMoserBound (m + 3) := by
-  have h1 := moonMoserBound_add_three_eq (m := m - s) (by omega)
-  have h2 := moonMoserBound_add_three_eq (m := m) (by omega)
-  rw [show m + 3 - s = (m - s) + 3 by omega, h1, h2, Nat.mul_left_comm]
-  exact Nat.mul_le_mul_left 3 ih
-
-private theorem moonMoserBound_two_mul : ∀ n : ℕ, 2 ≤ n →
-    2 * moonMoserBound (n - 2) ≤ moonMoserBound n
-  | 0, hn | 1, hn => by omega
-  | 2, _ | 3, _ | 4, _ | 5, _ | 6, _ => by decide
-  | n + 7, _ =>
-    moonMoserBound_mul_le_step (s := 2) (m := n + 4) (by omega)
-      (moonMoserBound_two_mul (n + 4) (by omega))
-
-private theorem moonMoserBound_four_mul : ∀ n : ℕ, 4 ≤ n →
-    4 * moonMoserBound (n - 4) ≤ moonMoserBound n
-  | 0, hn | 1, hn | 2, hn | 3, hn => by omega
-  | 4, _ | 5, _ | 6, _ | 7, _ | 8, _ => by decide
-  | n + 9, _ =>
-    moonMoserBound_mul_le_step (s := 4) (m := n + 6) (by omega)
-      (moonMoserBound_four_mul (n + 6) (by omega))
-
-private theorem moonMoserBound_branch : ∀ (s n : ℕ), 1 ≤ s → s ≤ n →
+private theorem moonMoserBound_branch (s n : ℕ) (hs : 1 ≤ s) (hsn : s ≤ n) :
     s * moonMoserBound (n - s) ≤ moonMoserBound n := by
-  intro s
-  induction s using Nat.strongRecOn with
-  | ind s ih =>
-    intro n hs hsn
-    match s with
-    | 0 => omega
-    | 1 => rw [one_mul]; exact moonMoserBound_mono (by omega)
-    | 2 => exact moonMoserBound_two_mul n (by omega)
-    | 3 =>
-      have h := moonMoserBound_add_three (n - 3)
-      rwa [show n - 3 + 3 = n by omega] at h
-    | 4 => exact moonMoserBound_four_mul n (by omega)
-    | s' + 5 =>
-      have hstep : 3 * moonMoserBound (n - (s' + 5)) ≤ moonMoserBound (n - (s' + 2)) := by
-        have h := moonMoserBound_add_three (n - (s' + 5))
-        rwa [show n - (s' + 5) + 3 = n - (s' + 2) by omega] at h
-      calc
-        (s' + 5) * moonMoserBound (n - (s' + 5))
-            ≤ 3 * (s' + 2) * moonMoserBound (n - (s' + 5)) := Nat.mul_le_mul_right _ (by omega)
-        _ = (s' + 2) * (3 * moonMoserBound (n - (s' + 5))) := by ring
-        _ ≤ (s' + 2) * moonMoserBound (n - (s' + 2)) := Nat.mul_le_mul_left _ hstep
-        _ ≤ moonMoserBound n := ih (s' + 2) (by omega) n (by omega) (by omega)
-
-private theorem moonMoserBound_mul_lt_three_mul {s : ℕ} (hs : s + 2 ≤ 6)
-    (hbase : s * moonMoserBound (6 - s) < moonMoserBound 6) :
-    ∀ k : ℕ, 2 ≤ k → s * moonMoserBound (3 * k - s) < moonMoserBound (3 * k) := by
-  intro k hk
-  induction k with
-  | zero => omega
-  | succ k' ih =>
-    by_cases hk1 : k' = 1
-    · subst hk1
-      exact hbase
-    · have h1 := moonMoserBound_add_three_eq (m := 3 * k' - s) (by omega)
-      have h2 := moonMoserBound_add_three_eq (m := 3 * k') (by omega)
-      have hih := ih (by omega)
-      rw [show 3 * (k' + 1) - s = (3 * k' - s) + 3 by omega,
-        show 3 * (k' + 1) = 3 * k' + 3 by omega, h1, h2, Nat.mul_left_comm]
-      exact Nat.mul_lt_mul_of_pos_left hih (by omega)
+  by_cases hs5 : 5 ≤ s
+  · exact (Nat.mul_le_mul_right _ (show s ≤ (s - 3) * 3 by omega)).trans <|
+      ((mul_assoc (s - 3) 3 _).symm ▸ Nat.mul_le_mul_left (s - 3)
+        ((show n - s + 3 = n - (s - 3) by omega) ▸ moonMoserBound_add_three (n - s))).trans
+        (moonMoserBound_branch (s - 3) n (by omega) (by omega))
+  · by_cases hn9 : n < 9
+    · exact (by decide : ∀ n' : Fin 9, ∀ s' : Fin 5, 1 ≤ s'.val → s'.val ≤ n'.val →
+          s'.val * moonMoserBound (n'.val - s'.val) ≤ moonMoserBound n'.val)
+        ⟨n, hn9⟩ ⟨s, by omega⟩ hs hsn
+    · obtain ⟨n', rfl⟩ := Nat.exists_eq_add_of_le (show 9 ≤ n by omega)
+      rw [show 9 + n' - s = 6 + n' - s + 3 by omega, show 9 + n' = 6 + n' + 3 by omega,
+        moonMoserBound_add_three_eq (by omega), moonMoserBound_add_three_eq (by omega),
+        Nat.mul_left_comm]
+      exact Nat.mul_le_mul_left 3 (moonMoserBound_branch s (6 + n') hs (by omega))
+termination_by s + n
 
 private theorem moonMoserBound_branch_lt_three_mul {k s : ℕ} (hk : 1 ≤ k) (hs : 1 ≤ s)
     (hsn : s ≤ 3 * k) (hs3 : s ≠ 3) :
     s * moonMoserBound (3 * k - s) < moonMoserBound (3 * k) := by
-  match s with
-  | 0 => omega
-  | 1 =>
-    rw [one_mul]
-    have hlt := moonMoserBound_lt_succ (m := 3 * k - 1) (by omega)
-    rwa [show 3 * k - 1 + 1 = 3 * k by omega] at hlt
-  | 2 =>
-    by_cases hk1 : k = 1
-    · subst hk1
-      decide
-    · exact moonMoserBound_mul_lt_three_mul (s := 2) (by omega) (by decide) k (by omega)
-  | 3 => exact (hs3 rfl).elim
-  | 4 => exact moonMoserBound_mul_lt_three_mul (s := 4) (by omega) (by decide) k (by omega)
-  | s' + 5 =>
-    have hstep : 3 * moonMoserBound (3 * k - (s' + 5)) ≤ moonMoserBound (3 * k - (s' + 2)) := by
-      have h := moonMoserBound_add_three (3 * k - (s' + 5))
-      rwa [show 3 * k - (s' + 5) + 3 = 3 * k - (s' + 2) by omega] at h
-    calc
-      (s' + 5) * moonMoserBound (3 * k - (s' + 5))
-          < 3 * (s' + 2) * moonMoserBound (3 * k - (s' + 5)) :=
-            Nat.mul_lt_mul_of_pos_right (by omega) (moonMoserBound_pos _)
-      _ = (s' + 2) * (3 * moonMoserBound (3 * k - (s' + 5))) := by ring
-      _ ≤ (s' + 2) * moonMoserBound (3 * k - (s' + 2)) := Nat.mul_le_mul_left _ hstep
-      _ ≤ moonMoserBound (3 * k) := moonMoserBound_branch (s' + 2) (3 * k) (by omega) (by omega)
+  by_cases hs5 : 5 ≤ s
+  · exact (Nat.mul_lt_mul_of_pos_right (show s < (s - 3) * 3 by omega)
+      ((by decide : 0 < moonMoserBound 0).trans_le (moonMoserBound_mono zero_le))).trans_le <|
+      ((mul_assoc (s - 3) 3 _).symm ▸ Nat.mul_le_mul_left (s - 3)
+        ((show 3 * k - s + 3 = 3 * k - (s - 3) by omega) ▸
+          moonMoserBound_add_three (3 * k - s))).trans
+        (moonMoserBound_branch (s - 3) (3 * k) (by omega) (by omega))
+  · by_cases hk3 : k < 3
+    · exact (by decide : ∀ k' : Fin 3, ∀ s' : Fin 5, 1 ≤ k'.val → 1 ≤ s'.val →
+          s'.val ≤ 3 * k'.val → s'.val ≠ 3 →
+          s'.val * moonMoserBound (3 * k'.val - s'.val) < moonMoserBound (3 * k'.val))
+        ⟨k, hk3⟩ ⟨s, by omega⟩ hk hs hsn hs3
+    · obtain ⟨k', rfl⟩ := Nat.exists_eq_add_of_le (show 3 ≤ k by omega)
+      rw [show 3 * (3 + k') - s = 3 * (2 + k') - s + 3 by omega,
+        show 3 * (3 + k') = 3 * (2 + k') + 3 by omega,
+        moonMoserBound_add_three_eq (by omega), moonMoserBound_add_three_eq (by omega),
+        Nat.mul_left_comm]
+      exact Nat.mul_lt_mul_of_pos_left
+        (moonMoserBound_branch_lt_three_mul (by omega) hs (by omega) hs3) (by decide)
+termination_by k
 
 /-! ### Universal Moon–Moser upper bound -/
+
+private theorem isIndepSet_insert_iff {V : Type u} [DecidableEq V] {G : SimpleGraph V}
+    {v : V} {S : Finset V} :
+    G.IsIndepSet ((insert v S : Finset V) : Set V) ↔
+      G.IsIndepSet (S : Set V) ∧ ∀ w ∈ S, ¬ G.Adj v w := by
+  rw [Finset.coe_insert, ← SimpleGraph.isClique_compl, SimpleGraph.isClique_insert,
+    SimpleGraph.isClique_compl]
+  simp only [Finset.mem_coe, SimpleGraph.compl_adj, ne_eq]
+  exact and_congr_right fun _ => forall₂_congr fun _ _ =>
+    ⟨fun h ha => (h (G.ne_of_adj ha)).2 ha, fun h hne => ⟨hne, h⟩⟩
 
 private theorem exists_maximalIndepFinset_superset {V : Type u} [Fintype V] [DecidableEq V]
     (G : SimpleGraph V) [DecidableRel G.Adj] {S : Finset V} (hS : G.IsIndepSet (S : Set V)) :
     ∃ I ∈ maximalIndepFinset G, S ⊆ I := by
-  let C : Finset (Finset V) :=
-    Finset.univ.filter fun T : Finset V => G.IsIndepSet (T : Set V) ∧ S ⊆ T
-  obtain ⟨I, hI, hImax⟩ := Finset.exists_max_image C Finset.card
-    ⟨S, Finset.mem_filter.mpr ⟨Finset.mem_univ S, hS, Finset.Subset.refl S⟩⟩
+  obtain ⟨I, hI, hImax⟩ := Finset.exists_max_image
+    (Finset.univ.filter fun T : Finset V => G.IsIndepSet (T : Set V) ∧ S ⊆ T) Finset.card
+    ⟨S, by simp [hS]⟩
   obtain ⟨hI_ind, hSI⟩ := (Finset.mem_filter.mp hI).2
   refine ⟨I, Finset.mem_filter.mpr ⟨Finset.mem_univ I, hI_ind, fun v hv hins => ?_⟩, hSI⟩
-  have hle := hImax (insert v I) (Finset.mem_filter.mpr
-    ⟨Finset.mem_univ _, hins, Finset.Subset.trans hSI (Finset.subset_insert v I)⟩)
+  have hle := hImax (insert v I)
+    (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hins, hSI.trans (Finset.subset_insert v I)⟩)
   rw [Finset.card_insert_of_notMem hv] at hle
   omega
 
@@ -306,51 +230,33 @@ private theorem card_filter_mem_maximalIndepFinset_le {V : Type u} [Fintype V] [
         (G.induce ((Finset.univ \ insert u (G.neighborFinset u) : Finset V) : Set V))).card := by
   let W : Finset V := Finset.univ \ insert u (G.neighborFinset u)
   let φ : Finset V → Finset {x : V // x ∈ W} := fun I => (I.erase u).subtype (· ∈ W)
-  have hmemW : ∀ {I : Finset V}, G.IsIndepSet (I : Set V) → u ∈ I →
-      ∀ {x : V}, x ∈ I → x ≠ u → x ∈ W := fun {_} hI huI {x} hxI hxu => by
-    refine Finset.mem_sdiff.mpr ⟨Finset.mem_univ x, ?_⟩
-    simp only [Finset.mem_insert, SimpleGraph.mem_neighborFinset, not_or]
-    exact ⟨hxu, hI huI hxI hxu.symm⟩
-  refine Finset.card_le_card_of_injOn φ ?_ ?_
-  · intro I hI
-    obtain ⟨hI_mem, huI⟩ := Finset.mem_filter.mp hI
-    obtain ⟨hI_ind, hI_max⟩ := (Finset.mem_filter.mp hI_mem).2
-    refine Finset.mem_filter.mpr
-      ⟨Finset.mem_univ _, fun a ha b hb hab hadj => ?_, fun w hw hins => ?_⟩
-    · exact hI_ind (Finset.mem_erase.mp (Finset.mem_subtype.mp ha)).2
-        (Finset.mem_erase.mp (Finset.mem_subtype.mp hb)).2 (fun h => hab (Subtype.ext h)) hadj
-    · have hw_not_nb : w.val ≠ u ∧ ¬ G.Adj u w.val := by
-        simpa only [Finset.mem_insert, SimpleGraph.mem_neighborFinset, not_or] using
-          (Finset.mem_sdiff.mp w.property).2
-      have hw_notI : w.val ∉ I := fun hwI =>
-        hw (Finset.mem_subtype.mpr (Finset.mem_erase.mpr ⟨hw_not_nb.1, hwI⟩))
-      have hno : ∀ z ∈ I, ¬ G.Adj w.val z := fun z hzI hadj => by
-        by_cases hzu : z = u
-        · exact hw_not_nb.2 (hzu ▸ hadj).symm
-        · have hzφ : (⟨z, hmemW hI_ind huI hzI hzu⟩ : {x : V // x ∈ W}) ∈ φ I :=
-            Finset.mem_subtype.mpr (Finset.mem_erase.mpr ⟨hzu, hzI⟩)
-          exact hins (Finset.mem_coe.mpr (Finset.mem_insert_self w _))
-            (Finset.mem_coe.mpr (Finset.mem_insert_of_mem hzφ))
-            (fun h => (G.ne_of_adj hadj) (congrArg Subtype.val h)) hadj
-      refine hI_max w.val hw_notI fun x hx y hy hxy hadj => ?_
-      simp only [Finset.mem_coe, Finset.mem_insert] at hx hy
-      rcases hx with rfl | hxI <;> rcases hy with rfl | hyI
-      · exact hxy rfl
-      · exact hno y hyI hadj
-      · exact hno x hxI hadj.symm
-      · exact hI_ind hxI hyI hxy hadj
-  · intro I₁ hI₁ I₂ hI₂ heq
-    have hsub : ∀ {A B : Finset V}, A ∈ (maximalIndepFinset G).filter (u ∈ ·) →
-        B ∈ (maximalIndepFinset G).filter (u ∈ ·) → φ A = φ B → A ⊆ B := by
-      intro A B hA hB hφ x hxA
-      obtain ⟨hAm, huA⟩ := Finset.mem_filter.mp hA
-      obtain ⟨_, huB⟩ := Finset.mem_filter.mp hB
-      by_cases hxu : x = u
-      · exact hxu ▸ huB
-      · have hmem : (⟨x, hmemW (Finset.mem_filter.mp hAm).2.1 huA hxA hxu⟩ : {z : V // z ∈ W}) ∈
-            φ B := hφ ▸ Finset.mem_subtype.mpr (Finset.mem_erase.mpr ⟨hxu, hxA⟩)
-        exact (Finset.mem_erase.mp (Finset.mem_subtype.mp hmem)).2
-    exact Finset.Subset.antisymm (hsub hI₁ hI₂ heq) (hsub hI₂ hI₁ heq.symm)
+  have hmemW {I} (hI : G.IsIndepSet (I : Set V)) (huI : u ∈ I) {x} (hxI : x ∈ I) (hxu : x ≠ u) :
+      x ∈ W := by
+    simp [W, hxu, hI huI hxI hxu.symm]
+  refine Finset.card_le_card_of_injOn φ (fun I hI => ?_) fun I₁ hI₁ I₂ hI₂ h => ?_
+  · obtain ⟨hIm, huI⟩ := Finset.mem_filter.mp hI
+    obtain ⟨hI_ind, hI_max⟩ := (Finset.mem_filter.mp hIm).2
+    refine Finset.mem_filter.mpr ⟨Finset.mem_univ _, fun a ha b hb hab =>
+      hI_ind (Finset.mem_erase.mp (Finset.mem_subtype.mp ha)).2
+        (Finset.mem_erase.mp (Finset.mem_subtype.mp hb)).2 (Subtype.coe_ne_coe.mpr hab),
+      fun w hw hins => ?_⟩
+    have hwW : w.val ≠ u ∧ ¬ G.Adj u w.val := by simpa [W] using w.property
+    refine hI_max w.val (fun hwI => hw (by simp [φ, hwW.1, hwI]))
+      (isIndepSet_insert_iff.mpr ⟨hI_ind, fun z hzI hadj => ?_⟩)
+    by_cases hzu : z = u
+    · exact hwW.2 (hzu ▸ hadj).symm
+    · exact (isIndepSet_insert_iff.mp hins).2 ⟨z, hmemW hI_ind huI hzI hzu⟩
+        (by simp [φ, hzu, hzI]) hadj
+  · have hinv {I} (hI : I ∈ (maximalIndepFinset G).filter (u ∈ ·)) :
+        insert u ((φ I).map (Function.Embedding.subtype _)) = I := by
+      obtain ⟨hIm, huI⟩ := Finset.mem_filter.mp hI
+      ext x
+      simp only [φ, Finset.mem_insert, Finset.mem_map, Finset.mem_subtype, Finset.mem_erase,
+        Function.Embedding.coe_subtype, Subtype.exists]
+      exact ⟨by rintro (rfl | ⟨_, _, ⟨_, hx⟩, rfl⟩) <;> assumption, fun hx =>
+        (eq_or_ne x u).imp_right fun hne =>
+          ⟨x, hmemW (Finset.mem_filter.mp hIm).2.1 huI hx hne, ⟨hne, hx⟩, rfl⟩⟩
+    rw [← hinv hI₁, h, hinv hI₂]
 
 private theorem maximalIndepFinset_eq_biUnion_closedNb {V : Type u} [Fintype V] [DecidableEq V]
     (G : SimpleGraph V) [DecidableRel G.Adj] (v : V) :
@@ -360,19 +266,11 @@ private theorem maximalIndepFinset_eq_biUnion_closedNb {V : Type u} [Fintype V] 
   ext I
   simp only [Finset.mem_biUnion, Finset.mem_filter, Finset.mem_insert,
     SimpleGraph.mem_neighborFinset]
-  refine ⟨fun hI => ?_, fun ⟨_, _, hI, _⟩ => hI⟩
-  obtain ⟨hI_ind, hI_max⟩ := (Finset.mem_filter.mp hI).2
-  by_cases hvI : v ∈ I
-  · exact ⟨v, Or.inl rfl, hI, hvI⟩
-  · by_contra hnone
-    push Not at hnone
-    refine hI_max v hvI fun x hx y hy hxy hadj => ?_
-    simp only [Finset.mem_coe, Finset.mem_insert] at hx hy
-    rcases hx with rfl | hxI <;> rcases hy with rfl | hyI
-    · exact hxy rfl
-    · exact hnone y (Or.inr hadj) hI hyI
-    · exact hnone x (Or.inr hadj.symm) hI hxI
-    · exact hI_ind hxI hyI hxy hadj
+  refine ⟨fun hI => by_contra fun h => ?_, fun ⟨_, _, hI, _⟩ => hI⟩
+  push Not at h
+  exact (Finset.mem_filter.mp hI).2.2 v (h v (Or.inl rfl) hI)
+    (isIndepSet_insert_iff.mpr ⟨(Finset.mem_filter.mp hI).2.1,
+      fun y hy hadj => h y (Or.inr hadj) hI hy⟩)
 
 private theorem card_compl_closedNb {V : Type u} [Fintype V] [DecidableEq V]
     (G : SimpleGraph V) [DecidableRel G.Adj] (u : V) :
@@ -390,55 +288,36 @@ private theorem card_filter_mem_le_of_induce {V : Type u} [Fintype V] [Decidable
   let W : Finset V := Finset.univ \ insert u (G.neighborFinset u)
   let _ : DecidableRel (G.induce (W : Set V)).Adj :=
     fun a b => inferInstanceAs (Decidable (G.Adj a.val b.val))
-  have hW : Fintype.card (W : Set V) = Fintype.card V - (G.degree u + 1) := by
-    change Fintype.card {x : V // x ∈ W} = _
-    rw [Fintype.card_coe, card_compl_closedNb G u]
-  exact le_trans (card_filter_mem_maximalIndepFinset_le G u) (hB W hW)
+  exact (card_filter_mem_maximalIndepFinset_le G u).trans
+    (hB W ((Fintype.card_coe W).trans (card_compl_closedNb G u)))
 
 private lemma exists_min_degree_vertex {V : Type u} [Fintype V]
     (G : SimpleGraph V) [DecidableRel G.Adj] (hpos : 0 < Fintype.card V) :
-    ∃ v : V, ∀ w : V, G.degree v ≤ G.degree w := by
+    ∃ v : V, ∀ w : V, G.degree v ≤ G.degree w :=
   have : Nonempty V := Fintype.card_pos_iff.mp hpos
-  obtain ⟨v, _, hv⟩ := Finset.exists_min_image (Finset.univ : Finset V)
-    (fun w => G.degree w) Finset.univ_nonempty
-  exact ⟨v, fun w => hv w (Finset.mem_univ w)⟩
+  let ⟨v, _, hv⟩ := Finset.exists_min_image Finset.univ (fun w => G.degree w) Finset.univ_nonempty
+  ⟨v, fun w => hv w (Finset.mem_univ w)⟩
 
-private theorem card_maximalIndepFinset_le_aux : ∀ (n : ℕ) {V : Type u} [Fintype V] [DecidableEq V]
-    (G : SimpleGraph V) [DecidableRel G.Adj],
-    Fintype.card V = n → (maximalIndepFinset G).card ≤ moonMoserBound n := by
-  intro n
-  induction n using Nat.strongRecOn with
-  | ind n ih =>
-    intro V _ _ G _ hn
-    by_cases hn0 : n = 0
-    · subst hn0
-      have hemp : IsEmpty V := Fintype.card_eq_zero_iff.mp hn
-      have hsub : maximalIndepFinset G ⊆ {∅} := fun S _ =>
-        Finset.mem_singleton.mpr (Finset.eq_empty_of_isEmpty S)
-      calc
-        (maximalIndepFinset G).card ≤ ({∅} : Finset (Finset V)).card := Finset.card_le_card hsub
-        _ = 1 := Finset.card_singleton ∅
-        _ = moonMoserBound 0 := by decide
-    · obtain ⟨v, hv_min⟩ := exists_min_degree_vertex G (by omega)
-      let Nv : Finset V := insert v (G.neighborFinset v)
-      have hNv_card : Nv.card = G.degree v + 1 :=
-        Finset.card_insert_of_notMem (G.notMem_neighborFinset_self v)
-      have hterm : ∀ u ∈ Nv, ((maximalIndepFinset G).filter fun I => u ∈ I).card ≤
-          moonMoserBound (n - (G.degree v + 1)) := fun u _ =>
-        card_filter_mem_le_of_induce G u fun W _ hW =>
-          have hdeg : G.degree v ≤ G.degree u := hv_min u
-          le_trans (ih (n - (G.degree u + 1)) (by omega) (G.induce (W : Set V)) (hn ▸ hW))
-            (moonMoserBound_mono (by omega))
-      have hsn : G.degree v + 1 ≤ n := hNv_card ▸ hn ▸ Finset.card_le_univ Nv
-      calc
-        (maximalIndepFinset G).card
-            = (Nv.biUnion fun u => (maximalIndepFinset G).filter fun I => u ∈ I).card := by
-              rw [← maximalIndepFinset_eq_biUnion_closedNb G v]
-        _ ≤ ∑ u ∈ Nv, ((maximalIndepFinset G).filter fun I => u ∈ I).card := Finset.card_biUnion_le
-        _ ≤ ∑ _u ∈ Nv, moonMoserBound (n - (G.degree v + 1)) := Finset.sum_le_sum hterm
-        _ = (G.degree v + 1) * moonMoserBound (n - (G.degree v + 1)) := by
-              rw [Finset.sum_const, smul_eq_mul, hNv_card]
-        _ ≤ moonMoserBound n := moonMoserBound_branch (G.degree v + 1) n (by omega) hsn
+private theorem card_maximalIndepFinset_le_aux (n : ℕ) {V : Type u} [Fintype V] [DecidableEq V]
+    (G : SimpleGraph V) [DecidableRel G.Adj] (hn : Fintype.card V = n) :
+    (maximalIndepFinset G).card ≤ moonMoserBound n := by
+  match n with
+  | 0 =>
+    have : IsEmpty V := Fintype.card_eq_zero_iff.mp hn
+    exact (Finset.card_le_card (t := {∅}) fun S _ =>
+      Finset.mem_singleton.mpr (Finset.eq_empty_of_isEmpty S)).trans (by simp [moonMoserBound])
+  | n + 1 =>
+    obtain ⟨v, hv_min⟩ := exists_min_degree_vertex G (by omega)
+    have hNv : (insert v (G.neighborFinset v)).card = G.degree v + 1 :=
+      Finset.card_insert_of_notMem (G.notMem_neighborFinset_self v)
+    exact (maximalIndepFinset_eq_biUnion_closedNb G v ▸ Finset.card_biUnion_le).trans <|
+      (Finset.sum_le_sum fun u _ => card_filter_mem_le_of_induce G u fun W _ hW =>
+        (card_maximalIndepFinset_le_aux (n + 1 - (G.degree u + 1)) (G.induce (W : Set V))
+          (hn ▸ hW)).trans (moonMoserBound_mono (b := n + 1 - (G.degree v + 1))
+            (by have := hv_min u; omega))).trans <| by
+      rw [Finset.sum_const, smul_eq_mul, hNv]
+      exact moonMoserBound_branch _ (n + 1) (by omega) (hNv ▸ hn ▸ Finset.card_le_univ _)
+termination_by n
 
 /-- Dual Moon–Moser upper bound on maximal independent sets (for all `n ≥ 0`). -/
 theorem card_maximalIndepFinset_le {V : Type u} [Fintype V] [DecidableEq V]
@@ -470,70 +349,47 @@ private theorem card_maximalCliquesFinset_of_part {n : ℕ} (p : Fin n → ℕ)
     (maximalCliquesFinset G).card =
       ∏ c ∈ Finset.univ.image p, (Finset.univ.filter fun u : Fin n => p u = c).card := by
   let C : Finset ℕ := Finset.univ.image p
-  let P : Finset (∀ c : {c : ℕ // c ∈ C}, Fin n) :=
-    Fintype.piFinset fun c => Finset.univ.filter fun u : Fin n => p u = c.val
-  have hP_card : P.card = ∏ c ∈ C, (Finset.univ.filter fun u : Fin n => p u = c).card := by
-    rw [Fintype.card_piFinset]
-    exact Finset.prod_coe_sort C (fun c => (Finset.univ.filter fun u : Fin n => p u = c).card)
-  rw [← hP_card]
-  symm
-  refine Finset.card_bij (fun f _ => Finset.univ.image f) ?_ ?_ ?_
+  rw [← Finset.prod_coe_sort C, ← Fintype.card_piFinset]
+  refine (Finset.card_bij (fun f _ => Finset.univ.image f) ?_ ?_ ?_).symm
   · intro f hf
-    have hfp : ∀ c : {c : ℕ // c ∈ C}, p (f c) = c.val := fun c =>
+    have hfp (c : {c // c ∈ C}) : p (f c) = c.val :=
       (Finset.mem_filter.mp (Fintype.mem_piFinset.mp hf c)).2
     simp only [maximalCliquesFinset, Finset.mem_filter, Finset.mem_univ, true_and]
     refine ⟨fun u hu v hv huv => ?_, fun w hw hins => ?_⟩
     · obtain ⟨c₁, _, rfl⟩ := Finset.mem_image.mp (Finset.mem_coe.mp hu)
       obtain ⟨c₂, _, rfl⟩ := Finset.mem_image.mp (Finset.mem_coe.mp hv)
-      rw [hG, hfp c₁, hfp c₂]
-      exact fun heq => huv (congrArg f (Subtype.ext heq))
-    · let cw : {c : ℕ // c ∈ C} := ⟨p w, Finset.mem_image_of_mem p (Finset.mem_univ w)⟩
-      have hfc_mem : f cw ∈ Finset.univ.image f := Finset.mem_image_of_mem f (Finset.mem_univ cw)
-      have hadj := hins (Finset.mem_coe.mpr (Finset.mem_insert_self w _))
-        (Finset.mem_coe.mpr (Finset.mem_insert_of_mem hfc_mem)) (fun heq => hw (heq ▸ hfc_mem))
-      exact (hG _ _).mp hadj (hfp cw).symm
+      exact (hG _ _).mpr fun heq =>
+        huv (congrArg f (Subtype.ext ((hfp c₁).symm.trans (heq.trans (hfp c₂)))))
+    · let cw : {c // c ∈ C} := ⟨p w, Finset.mem_image_of_mem p (Finset.mem_univ w)⟩
+      have hfc : f cw ∈ Finset.univ.image f := Finset.mem_image_of_mem f (Finset.mem_univ cw)
+      exact (hG _ _).mp (hins (Finset.mem_coe.mpr (Finset.mem_insert_self _ _))
+        (Finset.mem_coe.mpr (Finset.mem_insert_of_mem hfc)) fun heq => hw (heq ▸ hfc)) (hfp cw).symm
   · intro f₁ hf₁ f₂ hf₂ heq
     funext c
-    obtain ⟨c', _, hc'⟩ :=
-      Finset.mem_image.mp (heq ▸ Finset.mem_image_of_mem f₁ (Finset.mem_univ c))
-    have h1 := (Finset.mem_filter.mp (Fintype.mem_piFinset.mp hf₁ c)).2
-    have h2 := (Finset.mem_filter.mp (Fintype.mem_piFinset.mp hf₂ c')).2
-    have hceq : c' = c := Subtype.ext (h2.symm.trans (hc'.symm ▸ h1))
-    rw [← hc', hceq]
+    obtain ⟨c', _, hc'⟩ := Finset.mem_image.mp (heq ▸ Finset.mem_image_of_mem _ (Finset.mem_univ c))
+    rw [← hc', Subtype.ext ((Finset.mem_filter.mp (Fintype.mem_piFinset.mp hf₂ c')).2.symm.trans
+      (hc'.symm ▸ (Finset.mem_filter.mp (Fintype.mem_piFinset.mp hf₁ c)).2))]
   · intro S hS
     simp only [maximalCliquesFinset, Finset.mem_filter, Finset.mem_univ, true_and] at hS
-    obtain ⟨hS_cl, hS_max⟩ := hS
-    have hex : ∀ c : {c : ℕ // c ∈ C}, ∃ u ∈ S, p u = c.val := fun c => by
+    have hex (c : {c // c ∈ C}) : ∃ u ∈ S, p u = c.val := by
       obtain ⟨w, _, hw⟩ := Finset.mem_image.mp c.property
-      by_cases hwS : w ∈ S
-      · exact ⟨w, hwS, hw⟩
-      · by_contra hnone
-        push Not at hnone
-        refine hS_max w hwS fun x hx y hy hxy => ?_
-        simp only [Finset.mem_coe, Finset.mem_insert] at hx hy
-        rcases hx with rfl | hxS <;> rcases hy with rfl | hyS
-        · exact (hxy rfl).elim
-        · exact (hG _ _).mpr (hw.symm ▸ (hnone y hyS).symm)
-        · exact (hG _ _).mpr (hw.symm ▸ hnone x hxS)
-        · exact hS_cl hxS hyS hxy
-    let f : ∀ c : {c : ℕ // c ∈ C}, Fin n := fun c => Classical.choose (hex c)
-    have hf_spec : ∀ c, f c ∈ S ∧ p (f c) = c.val := fun c => Classical.choose_spec (hex c)
-    refine ⟨f, Fintype.mem_piFinset.mpr fun c =>
-      Finset.mem_filter.mpr ⟨Finset.mem_univ _, (hf_spec c).2⟩, ?_⟩
-    ext u
+      refine by_contra fun hnone => ?_
+      push Not at hnone
+      exact hS.2 w (fun hwS => hnone w hwS hw) (Finset.coe_insert w S ▸
+        SimpleGraph.isClique_insert.mpr ⟨hS.1, fun y hy _ =>
+          (hG _ _).mpr (hw.symm ▸ (hnone y hy).symm)⟩)
+    choose f hfS hfp using hex
+    refine ⟨f, Fintype.mem_piFinset.mpr fun c => by simp [hfp c], Finset.ext fun u => ?_⟩
     simp only [Finset.mem_image, Finset.mem_univ, true_and]
-    refine ⟨fun ⟨c, hc⟩ => hc ▸ (hf_spec c).1, fun huS => ?_⟩
-    let cu : {c : ℕ // c ∈ C} := ⟨p u, Finset.mem_image_of_mem p (Finset.mem_univ u)⟩
-    exact ⟨cu, by_contra fun hne => (hG _ _).mp (hS_cl (hf_spec cu).1 huS hne) (hf_spec cu).2⟩
+    exact ⟨fun ⟨c, hc⟩ => hc ▸ hfS c, fun huS =>
+      ⟨⟨p u, Finset.mem_image_of_mem p (Finset.mem_univ u)⟩,
+        by_contra fun hne => (hG _ _).mp (hS.1 (hfS _) huS hne) (hfp _)⟩⟩
 
-private theorem card_moonMoserPart_fiber_div3 (n c : ℕ) (hnot : ¬ (n % 3 = 1 ∧ 4 ≤ n))
-    (hc : c < n / 3) :
-    (Finset.univ.filter fun u : Fin n => moonMoserPart n u = c).card = 3 := by
-  rw [← Nat.add_sub_cancel_left (3 * c) 3, ← Fin.card_filter_val_Ico (n := n) (by omega)]
-  congr 1
-  ext u
-  simp only [Finset.mem_filter, Finset.mem_univ, true_and, moonMoserPart, hnot, ↓reduceIte]
-  omega
+private theorem card_filter_eq_of_Ico {n a d c : ℕ} {p : Fin n → ℕ} (hb : a + d ≤ n)
+    (h : ∀ u : Fin n, p u = c ↔ a ≤ u.val ∧ u.val < a + d) :
+    (Finset.univ.filter fun u : Fin n => p u = c).card = d := by
+  rw [← Nat.add_sub_cancel_left a d, ← Fin.card_filter_val_Ico hb]
+  exact congrArg Finset.card (Finset.filter_congr fun u _ => h u)
 
 /-- Exact sharpness of `moonMoserBound n` for EVERY `n : ℕ`, for both maximal cliques
 (`moonMoserExtremalGraph n`) and maximal independent sets (`moonMoserIndepGraph n = ·ᶜ`). -/
@@ -541,160 +397,107 @@ theorem card_maximalCliquesFinset_extremal (n : ℕ) :
     (maximalCliquesFinset (moonMoserExtremalGraph n)).card = moonMoserBound n ∧
     (maximalIndepFinset (moonMoserIndepGraph n)).card = moonMoserBound n ∧
     moonMoserIndepGraph n = (moonMoserExtremalGraph n)ᶜ := by
-  have hcompl : moonMoserIndepGraph n = (moonMoserExtremalGraph n)ᶜ := by
-    ext u v
-    simp only [moonMoserIndepGraph, moonMoserExtremalGraph, SimpleGraph.compl_adj, ne_eq, not_not]
+  have hcompl : moonMoserIndepGraph n = (moonMoserExtremalGraph n)ᶜ :=
+    SimpleGraph.ext <| funext₂ fun u v => by simp [moonMoserIndepGraph, moonMoserExtremalGraph]
   have hcl : (maximalCliquesFinset (moonMoserExtremalGraph n)).card = moonMoserBound n := by
-    rw [card_maximalCliquesFinset_of_part (moonMoserPart n) (moonMoserExtremalGraph n)
-      (fun _ _ => Iff.rfl)]
+    rw [card_maximalCliquesFinset_of_part (moonMoserPart n) _ (fun _ _ => Iff.rfl)]
     match n with
     | 0 | 1 => decide
     | n' + 2 =>
       set n := n' + 2
-      have hn1 : ¬ n ≤ 1 := by omega
-      have hrem : n % 3 = 0 ∨ n % 3 = 1 ∨ n % 3 = 2 := by omega
-      rcases hrem with h0 | h1 | h2
-      · have hnot : ¬ (n % 3 = 1 ∧ 4 ≤ n) := by omega
-        have himg : Finset.univ.image (moonMoserPart n) = Finset.range (n / 3) := by
+      by_cases hcond : n % 3 = 1 ∧ 4 ≤ n
+      · have himg : Finset.univ.image (moonMoserPart n) = insert 0 (Finset.Ico 1 (n / 3)) := by
+          ext c
+          simp only [Finset.mem_image, Finset.mem_univ, true_and, Finset.mem_insert, Finset.mem_Ico,
+            moonMoserPart, hcond, and_self, ↓reduceIte]
+          exact ⟨fun ⟨u, hu⟩ => by have := u.isLt; split_ifs at hu <;> omega,
+            fun hc => hc.elim (fun h0 => ⟨⟨0, by omega⟩, by simp [h0]⟩)
+              fun ⟨_, _⟩ => ⟨⟨4 + 3 * (c - 1), by omega⟩, by dsimp only; split_ifs <;> omega⟩⟩
+        rw [himg, Finset.prod_insert (by simp),
+          card_filter_eq_of_Ico (a := 0) (d := 4) (by omega) fun u => by
+            simp only [moonMoserPart, hcond, and_self, ↓reduceIte]
+            split_ifs with hlt <;> simp [hlt],
+          Finset.prod_congr rfl fun c hc => card_filter_eq_of_Ico (a := 4 + 3 * (c - 1)) (d := 3)
+            (by have := Finset.mem_Ico.mp hc; omega) fun u => by
+              have := Finset.mem_Ico.mp hc
+              simp only [moonMoserPart, hcond, and_self, ↓reduceIte]
+              split_ifs <;> omega,
+          Finset.prod_const, Nat.card_Ico]
+        simp [moonMoserBound, show ¬ n ≤ 1 by omega, hcond.1]
+      · have himg : Finset.univ.image (moonMoserPart n) = Finset.range ((n + 2) / 3) := by
           ext c
           simp only [Finset.mem_image, Finset.mem_univ, true_and, Finset.mem_range,
-            moonMoserPart, hnot, ↓reduceIte]
-          exact ⟨fun ⟨u, hu⟩ => by omega, fun hc => ⟨⟨3 * c, by omega⟩, by dsimp only; omega⟩⟩
-        rw [himg, Finset.prod_congr rfl fun c hc =>
-          card_moonMoserPart_fiber_div3 n c hnot (Finset.mem_range.mp hc),
-          Finset.prod_const, Finset.card_range]
-        unfold moonMoserBound
-        simp only [hn1, h0, ↓reduceIte]
-      · have hcond : n % 3 = 1 ∧ 4 ≤ n := by omega
-        have hpart1 : ∀ u : Fin n,
-            moonMoserPart n u = if u.val < 4 then 0 else (u.val - 4) / 3 + 1 := fun u => by
-          simp only [moonMoserPart, hcond, and_self, ↓reduceIte]
-        have himg : Finset.univ.image (moonMoserPart n) = Finset.range (n / 3) := by
-          ext c
-          simp only [Finset.mem_image, Finset.mem_univ, true_and, Finset.mem_range, hpart1]
-          refine ⟨fun ⟨u, hu⟩ => by have := u.isLt; split_ifs at hu <;> omega, fun hc => ?_⟩
-          by_cases hc0 : c = 0
-          · exact ⟨⟨0, by omega⟩, by simp [hc0]⟩
-          · exact ⟨⟨4 + 3 * (c - 1), by omega⟩, by dsimp only; split_ifs <;> omega⟩
-        have hfib0 : (Finset.univ.filter fun u : Fin n => moonMoserPart n u = 0).card = 4 := by
-          rw [← Fin.card_filter_val_lt_of_le (n := n) (m := 4) (by omega)]
-          congr 1
-          ext u
-          simp only [Finset.mem_filter, Finset.mem_univ, true_and, hpart1]
-          split_ifs with hlt <;> simp [hlt]
-        have hfib_pos : ∀ c ∈ Finset.Ico 1 (n / 3),
-            (Finset.univ.filter fun u : Fin n => moonMoserPart n u = c).card = 3 := fun c hc => by
-          obtain ⟨hc1, hck⟩ := Finset.mem_Ico.mp hc
-          rw [← Nat.add_sub_cancel_left (4 + 3 * (c - 1)) 3,
-            ← Fin.card_filter_val_Ico (n := n) (by omega)]
-          congr 1
-          ext u
-          simp only [Finset.mem_filter, Finset.mem_univ, true_and, hpart1]
-          split_ifs <;> omega
-        have hrange : Finset.range (n / 3) = insert 0 (Finset.Ico 1 (n / 3)) := by
-          ext c
-          simp only [Finset.mem_range, Finset.mem_insert, Finset.mem_Ico]
-          omega
-        rw [himg, hrange, Finset.prod_insert (by simp only [Finset.mem_Ico]; omega),
-          hfib0, Finset.prod_congr rfl hfib_pos, Finset.prod_const, Nat.card_Ico]
-        unfold moonMoserBound
-        simp only [hn1, h1, ↓reduceIte, (by decide : (1 : ℕ) ≠ 0)]
-      · have hnot : ¬ (n % 3 = 1 ∧ 4 ≤ n) := by omega
-        have himg : Finset.univ.image (moonMoserPart n) = Finset.range (n / 3 + 1) := by
-          ext c
-          simp only [Finset.mem_image, Finset.mem_univ, true_and, Finset.mem_range,
-            moonMoserPart, hnot, ↓reduceIte]
-          exact ⟨fun ⟨u, hu⟩ => by omega, fun hc => ⟨⟨3 * c, by omega⟩, by dsimp only; omega⟩⟩
-        have hfib_last :
-            (Finset.univ.filter fun u : Fin n => moonMoserPart n u = n / 3).card = 2 := by
-          rw [← Nat.add_sub_cancel_left (3 * (n / 3)) 2,
-            ← Fin.card_filter_val_Ico (n := n) (by omega)]
-          congr 1
-          ext u
-          simp only [Finset.mem_filter, Finset.mem_univ, true_and, moonMoserPart, hnot, ↓reduceIte]
-          omega
-        rw [himg, Finset.prod_range_succ, hfib_last,
-          Finset.prod_congr rfl fun c hc =>
-            card_moonMoserPart_fiber_div3 n c hnot (Finset.mem_range.mp hc),
-          Finset.prod_const, Finset.card_range, mul_comm]
-        unfold moonMoserBound
-        simp only [hn1, h2, ↓reduceIte, (by decide : (2 : ℕ) ≠ 0), (by decide : (2 : ℕ) ≠ 1)]
-  have hind : (maximalIndepFinset (moonMoserIndepGraph n)).card = moonMoserBound n := by
-    let _ : DecidableRel (moonMoserExtremalGraph n)ᶜ.Adj :=
-      fun u v => inferInstanceAs (Decidable (u ≠ v ∧ ¬ (moonMoserExtremalGraph n).Adj u v))
-    have heq : maximalIndepFinset (moonMoserIndepGraph n) =
-        maximalIndepFinset (moonMoserExtremalGraph n)ᶜ := by
-      ext S
-      simp only [maximalIndepFinset, Finset.mem_filter, Finset.mem_univ, true_and, hcompl]
-    rw [heq, maximalIndepFinset_compl_eq, hcl]
-  exact ⟨hcl, hind, hcompl⟩
+            moonMoserPart, hcond, ↓reduceIte]
+          exact ⟨fun ⟨u, _⟩ => by omega, fun hc => ⟨⟨3 * c, by omega⟩, by dsimp only; omega⟩⟩
+        have hprod : ∏ c ∈ Finset.range (n / 3),
+            (Finset.univ.filter fun u : Fin n => moonMoserPart n u = c).card = 3 ^ (n / 3) := by
+          rw [Finset.prod_congr rfl fun c hc => card_filter_eq_of_Ico (a := 3 * c) (d := 3)
+              (by have := Finset.mem_range.mp hc; omega) fun u => by
+                simp only [moonMoserPart, hcond, ↓reduceIte]
+                omega,
+            Finset.prod_const, Finset.card_range]
+        rw [himg]
+        rcases show n % 3 = 0 ∨ n % 3 = 2 by omega with h0 | h2
+        · rw [show (n + 2) / 3 = n / 3 by omega, hprod]
+          simp [moonMoserBound, show ¬ n ≤ 1 by omega, h0]
+        · rw [show (n + 2) / 3 = n / 3 + 1 by omega, Finset.prod_range_succ, hprod,
+            card_filter_eq_of_Ico (a := 3 * (n / 3)) (d := 2) (by omega) fun u => by
+              simp only [moonMoserPart, hcond, ↓reduceIte]
+              omega, mul_comm]
+          simp [moonMoserBound, show ¬ n ≤ 1 by omega, h2]
+  refine ⟨hcl, ?_, hcompl⟩
+  let _ : DecidableRel (moonMoserExtremalGraph n)ᶜ.Adj :=
+    fun u v => inferInstanceAs (Decidable (u ≠ v ∧ ¬ (moonMoserExtremalGraph n).Adj u v))
+  rw [← hcl, ← maximalIndepFinset_compl_eq]
+  exact congrArg Finset.card (Finset.ext fun S => by simp [maximalIndepFinset, hcompl])
 
 /-! ### Exact `n = 3 * k` uniqueness and `n = 4` non-uniqueness -/
+
+private theorem map_mem_maximalIndepFinset {V : Type u} {W : Type v} [Fintype V] [DecidableEq V]
+    [Fintype W] [DecidableEq W] {G : SimpleGraph V} {H : SimpleGraph W}
+    [DecidableRel G.Adj] [DecidableRel H.Adj] (e : G ≃g H) {S : Finset V}
+    (hS : S ∈ maximalIndepFinset G) :
+    S.map e.toEquiv.toEmbedding ∈ maximalIndepFinset H := by
+  have hind (T : Finset V) :
+      H.IsIndepSet ((T.map e.toEquiv.toEmbedding : Finset W) : Set W) ↔
+        G.IsIndepSet (T : Set V) := by
+    simp only [SimpleGraph.isIndepSet_iff, Set.Pairwise, Finset.mem_coe, Finset.mem_map,
+      Equiv.coe_toEmbedding, RelIso.coe_fn_toEquiv]
+    refine ⟨fun h a ha b hb hab => (e.map_adj_iff.not).mp
+        (h (x := e a) ⟨a, ha, rfl⟩ (y := e b) ⟨b, hb, rfl⟩ (e.injective.ne hab)), ?_⟩
+    rintro h _ ⟨a, ha, rfl⟩ _ ⟨b, hb, rfl⟩ hab
+    exact (e.map_adj_iff.not).mpr (h ha hb (e.injective.ne_iff.mp hab))
+  obtain ⟨hS_ind, hS_max⟩ := (Finset.mem_filter.mp hS).2
+  refine Finset.mem_filter.mpr ⟨Finset.mem_univ _, (hind S).mpr hS_ind, fun w hw hins => ?_⟩
+  refine hS_max (e.symm w) (fun hm => hw (e.apply_symm_apply w ▸ Finset.mem_map_of_mem _ hm))
+    ((hind _).mp ?_)
+  rwa [Finset.map_insert, Equiv.coe_toEmbedding, RelIso.coe_fn_toEquiv, e.apply_symm_apply]
 
 private theorem card_maximalIndepFinset_of_iso {V : Type u} {W : Type v} [Fintype V] [DecidableEq V]
     [Fintype W] [DecidableEq W] {G : SimpleGraph V} {H : SimpleGraph W}
     [DecidableRel G.Adj] [DecidableRel H.Adj] (e : G ≃g H) :
-    (maximalIndepFinset G).card = (maximalIndepFinset H).card := by
-  have hind_map : ∀ S : Finset V,
-      G.IsIndepSet (S : Set V) ↔
-        H.IsIndepSet ((S.map e.toEquiv.toEmbedding : Finset W) : Set W) := fun S => by
-    refine ⟨fun h u hu v hv huv hadj => ?_, fun h a ha b hb hab hadj => ?_⟩
-    · obtain ⟨a, ha, rfl⟩ := Finset.mem_map.mp (Finset.mem_coe.mp hu)
-      obtain ⟨b, hb, rfl⟩ := Finset.mem_map.mp (Finset.mem_coe.mp hv)
-      exact h ha hb (fun hab => huv (congrArg e hab)) (e.map_adj_iff.mp hadj)
-    · exact h (Finset.mem_coe.mpr (Finset.mem_map_of_mem _ (Finset.mem_coe.mp ha)))
-        (Finset.mem_coe.mpr (Finset.mem_map_of_mem _ (Finset.mem_coe.mp hb)))
-        (fun heq => hab (e.injective heq)) (e.map_adj_iff.mpr hadj)
-  have hmem_map : ∀ S : Finset V, S ∈ maximalIndepFinset G →
-      S.map e.toEquiv.toEmbedding ∈ maximalIndepFinset H := fun S hS => by
-    obtain ⟨hS_ind, hS_max⟩ := (Finset.mem_filter.mp hS).2
-    refine Finset.mem_filter.mpr ⟨Finset.mem_univ _, (hind_map S).mp hS_ind, fun w hw hins => ?_⟩
-    have hnot : e.symm w ∉ S := fun hm =>
-      hw (e.apply_symm_apply w ▸ Finset.mem_map_of_mem e.toEquiv.toEmbedding hm)
-    refine hS_max (e.symm w) hnot ((hind_map _).mpr ?_)
-    have heq : (insert (e.symm w) S).map e.toEquiv.toEmbedding =
-        insert w (S.map e.toEquiv.toEmbedding) := by
-      rw [Finset.map_insert]
-      exact congrArg (insert · _) (e.apply_symm_apply w)
-    rwa [heq]
-  refine Finset.card_bij (fun S _ => S.map e.toEquiv.toEmbedding) hmem_map
-    (fun _ _ _ _ h => Finset.map_injective e.toEquiv.toEmbedding h) fun T hT => ?_
-  have hST : (T.map e.symm.toEquiv.toEmbedding).map e.toEquiv.toEmbedding = T := by
-    ext w
-    simp only [Finset.mem_map, Equiv.coe_toEmbedding]
-    refine ⟨?_, fun hw => ⟨e.symm w, ⟨w, hw, rfl⟩, e.apply_symm_apply w⟩⟩
-    rintro ⟨a, ⟨b, hb, rfl⟩, rfl⟩
-    change e (e.symm b) ∈ T
-    rwa [e.apply_symm_apply]
-  refine ⟨T.map e.symm.toEquiv.toEmbedding, ?_, hST⟩
-  obtain ⟨hT_ind, hT_max⟩ := (Finset.mem_filter.mp hT).2
-  refine Finset.mem_filter.mpr ⟨Finset.mem_univ _, (hind_map _).mpr (hST.symm ▸ hT_ind),
-    fun v hv hins => ?_⟩
-  have hev : e v ∉ T := fun hm =>
-    hv (e.symm_apply_apply v ▸ Finset.mem_map_of_mem e.symm.toEquiv.toEmbedding hm)
-  have hins' := (hind_map _).mp hins
-  rw [Finset.map_insert, hST] at hins'
-  exact hT_max (e v) hev hins'
+    (maximalIndepFinset G).card = (maximalIndepFinset H).card :=
+  Finset.card_nbij' (Finset.map e.toEquiv.toEmbedding) (Finset.map e.toEquiv.symm.toEmbedding)
+    (fun _ h => map_mem_maximalIndepFinset e h) (fun _ h => map_mem_maximalIndepFinset e.symm h)
+    (fun S _ => Finset.ext fun x => by
+      simp only [Finset.mem_map_equiv]
+      exact show e.symm (e x) ∈ S ↔ x ∈ S by rw [e.symm_apply_apply])
+    (fun T _ => Finset.ext fun x => by simp)
 
 private theorem card_biUnion_lt_sum_of_overlap {α β : Type*} [DecidableEq β]
     (s : Finset α) (f : α → Finset β) {a b : α} (ha : a ∈ s) (hb : b ∈ s) (hab : a ≠ b)
     {x : β} (hxa : x ∈ f a) (hxb : x ∈ f b) :
     (s.biUnion f).card < ∑ i ∈ s, (f i).card := by
-  let _ : DecidableEq α := Classical.decEq α
-  let t : Finset α := (s.erase a).erase b
-  have hs_eq : s = insert a (insert b t) := by
+  classical
+  set t := (s.erase a).erase b
+  have hs : s = insert a (insert b t) := by
     rw [Finset.insert_erase (Finset.mem_erase.mpr ⟨hab.symm, hb⟩), Finset.insert_erase ha]
-  have ha_not : a ∉ insert b t := by
-    simp only [t, Finset.mem_insert, Finset.mem_erase, not_or]
-    exact ⟨hab, fun h => h.2.1 rfl⟩
-  have hlt_ab : (f a ∪ f b).card < (f a).card + (f b).card := by
-    have hcard := Finset.card_union_add_card_inter (f a) (f b)
-    have hpos : 0 < (f a ∩ f b).card := Finset.card_pos.mpr ⟨x, Finset.mem_inter.mpr ⟨hxa, hxb⟩⟩
-    omega
-  rw [hs_eq, Finset.biUnion_insert, Finset.biUnion_insert, ← Finset.union_assoc,
-    Finset.sum_insert ha_not, Finset.sum_insert (Finset.notMem_erase b _), ← add_assoc]
-  have h1 := Finset.card_union_le (f a ∪ f b) (t.biUnion f)
-  have h2 : (t.biUnion f).card ≤ ∑ i ∈ t, (f i).card := Finset.card_biUnion_le
+  have hpos : 0 < (f a ∩ f b).card := Finset.card_pos.mpr ⟨x, Finset.mem_inter.mpr ⟨hxa, hxb⟩⟩
+  have := Finset.card_union_add_card_inter (f a) (f b)
+  have := Finset.card_union_le (f a ∪ f b) (t.biUnion f)
+  have := Finset.card_biUnion_le (s := t) (t := f)
+  rw [hs, Finset.biUnion_insert, Finset.biUnion_insert, ← Finset.union_assoc,
+    Finset.sum_insert (by simp [t, hab]), Finset.sum_insert (Finset.notMem_erase b _), ← add_assoc]
   change (f a ∪ f b ∪ t.biUnion f).card < (f a).card + (f b).card + ∑ i ∈ t, (f i).card
   omega
 
@@ -706,50 +509,33 @@ private theorem iso_moonMoserIndepGraph_of_isolated_triangle {V : Type u} [Finty
     (eW : G.induce ((Finset.univ \ T : Finset V) : Set V) ≃g moonMoserIndepGraph (3 * k)) :
     Nonempty (G ≃g moonMoserIndepGraph (3 * (k + 1))) := by
   let W : Finset V := Finset.univ \ T
-  have hnotW : ∀ x : V, x ∉ W ↔ x ∈ T := fun x => by
-    simp only [W, Finset.mem_sdiff, Finset.mem_univ, true_and, not_not]
-  have hcard_notW : Fintype.card {x : V // x ∉ W} = 3 := by
-    rw [Fintype.card_congr (Equiv.subtypeEquivRight hnotW), Fintype.card_coe, hT_card]
-  have eT : {x : V // x ∉ W} ≃ Fin 3 := Fintype.equivOfCardEq (by rw [hcard_notW, Fintype.card_fin])
+  have hnotW (x : V) : x ∉ W ↔ x ∈ T := by simp [W]
+  have eT : {x : V // x ∉ W} ≃ Fin 3 := Fintype.equivOfCardEq <| by
+    rw [Fintype.card_congr (Equiv.subtypeEquivRight hnotW), Fintype.card_coe, hT_card,
+      Fintype.card_fin]
   let e : V ≃ Fin (3 * (k + 1)) :=
     (Equiv.sumCompl (· ∈ W)).symm.trans ((eW.toEquiv.sumCongr eT).trans finSumFinEquiv)
-  have hpart : ∀ (m : ℕ) (i : Fin (3 * m)), moonMoserPart (3 * m) i = i.val / 3 := fun m i => by
-    have hnot : ¬ ((3 * m) % 3 = 1 ∧ 4 ≤ 3 * m) := by omega
-    simp only [moonMoserPart, hnot, ↓reduceIte]
-  have he_W : ∀ (x : V) (hx : x ∈ W), (e x).val = (eW ⟨x, hx⟩).val := fun x hx => by
+  have hpart (m) (i : Fin (3 * m)) : moonMoserPart (3 * m) i = i.val / 3 := by simp [moonMoserPart]
+  have he_W (x) (hx : x ∈ W) : (e x).val = (eW ⟨x, hx⟩).val := by
     simp only [e, Equiv.trans_apply, Equiv.sumCompl_symm_apply_of_pos hx, Equiv.sumCongr_apply,
       Sum.map_inl]
     exact Fin.val_castAdd 3 (eW ⟨x, hx⟩)
-  have he_T : ∀ (x : V) (hx : x ∉ W), (e x).val = 3 * k + (eT ⟨x, hx⟩).val := fun x hx => by
+  have he_T (x) (hx : x ∉ W) : (e x).val = 3 * k + (eT ⟨x, hx⟩).val := by
     simp only [e, Equiv.trans_apply, Equiv.sumCompl_symm_apply_of_neg hx, Equiv.sumCongr_apply,
       Sum.map_inr]
     exact Fin.val_natAdd (3 * k) (eT ⟨x, hx⟩)
   refine ⟨⟨e, fun {a b} => ?_⟩⟩
-  change (e a ≠ e b ∧ moonMoserPart (3 * (k + 1)) (e a) = moonMoserPart (3 * (k + 1)) (e b)) ↔
-    G.Adj a b
-  rw [hpart (k + 1), hpart (k + 1), ne_eq, e.injective.eq_iff]
+  simp only [moonMoserIndepGraph, hpart, ne_eq, e.injective.eq_iff]
   by_cases haW : a ∈ W <;> by_cases hbW : b ∈ W
-  · have hWadj : G.Adj a b ↔ (moonMoserIndepGraph (3 * k)).Adj (eW ⟨a, haW⟩) (eW ⟨b, hbW⟩) :=
-      (eW.map_adj_iff (v := ⟨a, haW⟩) (w := ⟨b, hbW⟩)).symm
-    rw [hWadj]
-    change (a ≠ b ∧ (e a).val / 3 = (e b).val / 3) ↔
-      eW ⟨a, haW⟩ ≠ eW ⟨b, hbW⟩ ∧
-        moonMoserPart (3 * k) (eW ⟨a, haW⟩) = moonMoserPart (3 * k) (eW ⟨b, hbW⟩)
-    rw [hpart k, hpart k, he_W a haW, he_W b hbW]
-    have hne_iff : eW ⟨a, haW⟩ ≠ eW ⟨b, hbW⟩ ↔ a ≠ b := by
-      rw [ne_eq, eW.injective.eq_iff, Subtype.mk.injEq]
-    rw [hne_iff]
-  · have hlt : (e a).val / 3 < k := by rw [he_W a haW]; omega
-    have hge : (e b).val / 3 = k := by rw [he_T b hbW]; omega
-    exact iff_of_false (fun h => by omega)
-      (fun hadj => hT_iso b ((hnotW b).mp hbW) a ((Finset.mem_sdiff.mp haW).2) hadj.symm)
-  · have hge : (e a).val / 3 = k := by rw [he_T a haW]; omega
-    have hlt : (e b).val / 3 < k := by rw [he_W b hbW]; omega
-    exact iff_of_false (fun h => by omega)
-      (fun hadj => hT_iso a ((hnotW a).mp haW) b ((Finset.mem_sdiff.mp hbW).2) hadj)
-  · have hdiv : (e a).val / 3 = (e b).val / 3 := by rw [he_T a haW, he_T b hbW]; omega
-    rw [hdiv]
-    simp only [and_true]
+  · rw [show G.Adj a b ↔ eW ⟨a, haW⟩ ≠ eW ⟨b, hbW⟩ ∧
+        moonMoserPart (3 * k) (eW ⟨a, haW⟩) = moonMoserPart (3 * k) (eW ⟨b, hbW⟩) from
+      (eW.map_adj_iff (v := ⟨a, haW⟩) (w := ⟨b, hbW⟩)).symm]
+    simp only [hpart, he_W a haW, he_W b hbW, ne_eq, eW.injective.eq_iff, Subtype.mk.injEq]
+  · exact iff_of_false (by grind [he_W a haW, he_T b hbW])
+      (fun hadj => hT_iso b ((hnotW b).mp hbW) a (Finset.mem_sdiff.mp haW).2 hadj.symm)
+  · exact iff_of_false (by grind [he_T a haW, he_W b hbW])
+      (fun hadj => hT_iso a ((hnotW a).mp haW) b (Finset.mem_sdiff.mp hbW).2 hadj)
+  · simp only [show (e a).val / 3 = (e b).val / 3 by grind [he_T a haW, he_T b hbW], and_true]
     exact ⟨hT_cl a ((hnotW a).mp haW) b ((hnotW b).mp hbW), G.ne_of_adj⟩
 
 private theorem card_maximalIndepFinset_eq_three_mul_iso : ∀ (k : ℕ)
@@ -757,102 +543,64 @@ private theorem card_maximalIndepFinset_eq_three_mul_iso : ∀ (k : ℕ)
     Fintype.card V = 3 * k →
     (maximalIndepFinset G).card = moonMoserBound (3 * k) →
     Nonempty (G ≃g moonMoserIndepGraph (3 * k))
-  | 0, V, _, _, G, _, hn, _ => by
-    have hemp : IsEmpty V := Fintype.card_eq_zero_iff.mp hn
-    exact ⟨⟨Equiv.equivOfIsEmpty V (Fin 0), fun {a} => hemp.elim a⟩⟩
+  | 0, V, _, _, _, _, hn, _ =>
+    have : IsEmpty V := Fintype.card_eq_zero_iff.mp hn
+    ⟨⟨Equiv.equivOfIsEmpty V (Fin 0), fun {a} => IsEmpty.elim this a⟩⟩
   | k' + 1, V, _, _, G, _, hn, hcard => by
     obtain ⟨v, hv_min⟩ := exists_min_degree_vertex G (by omega)
     let Nv : Finset V := insert v (G.neighborFinset v)
+    let f (u : V) : Finset (Finset V) := (maximalIndepFinset G).filter (u ∈ ·)
     have hNv_card : Nv.card = G.degree v + 1 :=
       Finset.card_insert_of_notMem (G.notMem_neighborFinset_self v)
-    have hsn : G.degree v + 1 ≤ 3 * (k' + 1) := hNv_card ▸ hn ▸ Finset.card_le_univ Nv
-    have hfib_bound : ∀ u : V, ((maximalIndepFinset G).filter fun I => u ∈ I).card ≤
-        moonMoserBound (3 * (k' + 1) - (G.degree u + 1)) := fun u =>
-      card_filter_mem_le_of_induce G u fun W _ hW =>
-        (hn ▸ hW) ▸ card_maximalIndepFinset_le (G.induce (W : Set V))
-    have hfib_le : ∀ u ∈ Nv, ((maximalIndepFinset G).filter fun I => u ∈ I).card ≤
-        moonMoserBound (3 * (k' + 1) - (G.degree v + 1)) := fun u _ =>
-      le_trans (hfib_bound u) (moonMoserBound_mono (by have := hv_min u; omega))
-    have hbiUnion_le : (maximalIndepFinset G).card ≤
-        ∑ u ∈ Nv, ((maximalIndepFinset G).filter fun I => u ∈ I).card := by
-      conv_lhs => rw [maximalIndepFinset_eq_biUnion_closedNb G v]
-      exact Finset.card_biUnion_le
-    have hsum_le : ∑ u ∈ Nv, ((maximalIndepFinset G).filter fun I => u ∈ I).card ≤
+    have hfb (u : V) : (f u).card ≤ moonMoserBound (3 * (k' + 1) - (G.degree u + 1)) :=
+      card_filter_mem_le_of_induce G u fun W _ hW => (hn ▸ hW) ▸ card_maximalIndepFinset_le _
+    have hbi : moonMoserBound (3 * (k' + 1)) ≤ ∑ u ∈ Nv, (f u).card :=
+      hcard ▸ maximalIndepFinset_eq_biUnion_closedNb G v ▸ Finset.card_biUnion_le
+    have hsum : ∑ u ∈ Nv, (f u).card ≤
         (G.degree v + 1) * moonMoserBound (3 * (k' + 1) - (G.degree v + 1)) :=
-      (Finset.sum_le_sum hfib_le).trans_eq (by rw [Finset.sum_const, smul_eq_mul, hNv_card])
+      hNv_card ▸ (Finset.sum_le_card_nsmul Nv _ _ fun u _ =>
+        (hfb u).trans (moonMoserBound_mono (by have := hv_min u; omega)))
     have hs3 : G.degree v + 1 = 3 := by_contra fun hne3 => by
-      have := moonMoserBound_branch_lt_three_mul (k := k' + 1) (by omega) (by omega) hsn hne3
+      have := moonMoserBound_branch_lt_three_mul (k := k' + 1) (by omega) (by omega)
+        (hNv_card ▸ hn ▸ Finset.card_le_univ Nv) hne3
       omega
-    have h3eq : 3 * moonMoserBound (3 * k') = moonMoserBound (3 * (k' + 1)) := by
-      have hle := moonMoserBound_branch 3 (3 * (k' + 1)) (by omega) (by omega)
-      rw [show 3 * (k' + 1) - 3 = 3 * k' by omega] at hle
-      rw [hs3, show 3 * (k' + 1) - 3 = 3 * k' by omega] at hsum_le
-      omega
-    have hfib_le3 : ∀ u ∈ Nv,
-        ((maximalIndepFinset G).filter fun I => u ∈ I).card ≤ moonMoserBound (3 * k') :=
-      fun u hu => by simpa only [hs3, show 3 * (k' + 1) - 3 = 3 * k' by omega] using hfib_le u hu
-    have hconst : ∑ _u ∈ Nv, moonMoserBound (3 * k') = moonMoserBound (3 * (k' + 1)) := by
-      rw [Finset.sum_const, smul_eq_mul, hNv_card, hs3, h3eq]
-    have hsum_eq : ∑ u ∈ Nv, ((maximalIndepFinset G).filter fun I => u ∈ I).card =
-        ∑ _u ∈ Nv, moonMoserBound (3 * k') := by
-      have hle2 := Finset.sum_le_sum hfib_le3
-      omega
-    have hfib_eq : ∀ u ∈ Nv,
-        ((maximalIndepFinset G).filter fun I => u ∈ I).card = moonMoserBound (3 * k') :=
-      fun u hu => (Finset.sum_eq_sum_iff_of_le hfib_le3).mp hsum_eq u hu
+    have h3eq : 3 * moonMoserBound (3 * k') = moonMoserBound (3 * (k' + 1)) :=
+      match k' with | 0 => rfl | _ + 1 => (moonMoserBound_add_three_eq (by omega)).symm
+    rw [hs3, show 3 * (k' + 1) - 3 = 3 * k' by omega, h3eq] at hsum
+    have hle3 (u) (_ : u ∈ Nv) : (f u).card ≤ moonMoserBound (3 * k') :=
+      (hfb u).trans (moonMoserBound_mono (by have := hv_min u; omega))
+    have hfeq : ∀ u ∈ Nv, (f u).card = moonMoserBound (3 * k') :=
+      (Finset.sum_eq_sum_iff_of_le hle3).mp <| le_antisymm (Finset.sum_le_sum hle3)
+        (by simpa [hNv_card, hs3, h3eq] using hbi)
     have hNv_cl : ∀ x ∈ Nv, ∀ y ∈ Nv, x ≠ y → G.Adj x y := fun x hx y hy hxy =>
       by_contra fun hna => by
-        have hind : G.IsIndepSet (({x, y} : Finset V) : Set V) := by
-          intro a ha b hb hab hadj
-          simp only [Finset.mem_coe, Finset.mem_insert, Finset.mem_singleton] at ha hb
-          rcases ha with rfl | rfl <;> rcases hb with rfl | rfl
-          · exact hab rfl
-          · exact hna hadj
-          · exact hna hadj.symm
-          · exact hab rfl
-        obtain ⟨I, hI, hsub⟩ := exists_maximalIndepFinset_superset G hind
-        have hlt := card_biUnion_lt_sum_of_overlap Nv
-          (fun u => (maximalIndepFinset G).filter (u ∈ ·)) hx hy hxy
-          (Finset.mem_filter.mpr ⟨hI, hsub (Finset.mem_insert_self _ _)⟩)
-          (Finset.mem_filter.mpr
-            ⟨hI, hsub (Finset.mem_insert_of_mem (Finset.mem_singleton_self _))⟩)
-        rw [← maximalIndepFinset_eq_biUnion_closedNb G v] at hlt
-        omega
-    have hdeg_Nv : ∀ u ∈ Nv, G.degree u = 2 := fun u hu => by
-      have hge : 2 ≤ G.degree u := by have := hv_min u; omega
-      by_cases hk0 : k' = 0
-      · have := G.degree_lt_card_verts u; omega
-      · by_contra hne2
-        have hlt_mm : moonMoserBound (3 * (k' + 1) - 4) < moonMoserBound (3 * k') := by
-          simpa only [show 3 * (k' + 1) - 4 + 1 = 3 * k' by omega] using
-            moonMoserBound_lt_succ (m := 3 * (k' + 1) - 4) (by omega)
-        have hle1 := hfib_eq u hu ▸ hfib_bound u
-        have hle2 := moonMoserBound_mono (a := 3 * (k' + 1) - (G.degree u + 1))
-          (b := 3 * (k' + 1) - 4) (by omega)
+        obtain ⟨I, hI, hsub⟩ := exists_maximalIndepFinset_superset G
+          (isIndepSet_insert_iff (v := x) (S := {y}).mpr
+            ⟨by simp [SimpleGraph.isIndepSet_iff], by simp [hna]⟩)
+        have hlt := card_biUnion_lt_sum_of_overlap Nv f hx hy hxy
+          (Finset.mem_filter.mpr ⟨hI, hsub (by simp)⟩) (Finset.mem_filter.mpr ⟨hI, hsub (by simp)⟩)
+        rw [← maximalIndepFinset_eq_biUnion_closedNb G v, hcard] at hlt
         omega
     have hNv_iso : ∀ x ∈ Nv, ∀ y, y ∉ Nv → ¬ G.Adj x y := fun x hx y hy hadj => by
-      have hsub : Nv.erase x ⊆ G.neighborFinset x := fun z hz =>
-        (G.mem_neighborFinset x z).mpr (hNv_cl x hx z (Finset.mem_erase.mp hz).2
-          (Finset.mem_erase.mp hz).1.symm)
-      have heq : Nv.erase x = G.neighborFinset x := Finset.eq_of_subset_of_card_le hsub <| by
-        rw [Finset.card_erase_of_mem hx, hNv_card, hs3, SimpleGraph.card_neighborFinset_eq_degree,
-          hdeg_Nv x hx]
+      have hdeg_x : G.degree x = 2 := by_contra fun hne2 => by
+        have := hv_min x
+        have := G.degree_lt_card_verts x
+        have := (show 3 * k' - 1 + 1 = 3 * k' by omega) ▸
+          moonMoserBound_lt_succ (m := 3 * k' - 1) (by omega)
+        have := (hfeq x hx ▸ hfb x).trans (moonMoserBound_mono (b := 3 * k' - 1) (by omega))
+        omega
+      have heq : Nv.erase x = G.neighborFinset x := Finset.eq_of_subset_of_card_le
+        (fun z hz => (G.mem_neighborFinset x z).mpr
+          (hNv_cl x hx z (Finset.mem_erase.mp hz).2 (Finset.mem_erase.mp hz).1.symm))
+        (by simp [Finset.card_erase_of_mem hx, hNv_card, hs3, hdeg_x])
       exact hy (Finset.mem_erase.mp (heq ▸ (G.mem_neighborFinset x y).mpr hadj)).2
-    let W : Finset V := Finset.univ \ Nv
-    let _ : DecidableRel (G.induce (W : Set V)).Adj :=
+    let _ : DecidableRel (G.induce ((Finset.univ \ Nv : Finset V) : Set V)).Adj :=
       fun a b => inferInstanceAs (Decidable (G.Adj a.val b.val))
-    have hW_card : Fintype.card (W : Set V) = 3 * k' := by
-      change Fintype.card {x : V // x ∈ W} = _
-      rw [Fintype.card_coe, card_compl_closedNb G v, hn]
-      omega
-    have hW_eq : (maximalIndepFinset (G.induce (W : Set V))).card = moonMoserBound (3 * k') := by
-      have h1 : ((maximalIndepFinset G).filter fun I => v ∈ I).card ≤
-          (maximalIndepFinset (G.induce (W : Set V))).card :=
-        card_filter_mem_maximalIndepFinset_le G v
-      have h2 := hW_card ▸ card_maximalIndepFinset_le (G.induce (W : Set V))
-      have hv_eq := hfib_eq v (Finset.mem_insert_self v _)
-      omega
-    obtain ⟨eW⟩ := card_maximalIndepFinset_eq_three_mul_iso k' (G.induce (W : Set V)) hW_card hW_eq
+    have hW_card : Fintype.card ((Finset.univ \ Nv : Finset V) : Set V) = 3 * k' :=
+      ((Fintype.card_coe _).trans (card_compl_closedNb G v)).trans (by omega)
+    obtain ⟨eW⟩ := card_maximalIndepFinset_eq_three_mul_iso k' _ hW_card <|
+      le_antisymm (hW_card ▸ card_maximalIndepFinset_le _)
+        ((hfeq v (by simp [Nv])).symm.trans_le (card_filter_mem_maximalIndepFinset_le G v))
     exact iso_moonMoserIndepGraph_of_isolated_triangle (hNv_card.trans hs3) hNv_cl hNv_iso eW
 
 /-- Moon–Moser exact uniqueness (`iff`) for `n = 3 * k` (`1 ≤ k`): a graph on `3 * k` vertices
@@ -866,34 +614,21 @@ theorem card_maximalCliquesFinset_eq_iff_iso {V : Type u} [Fintype V] [Decidable
       Nonempty (G ≃g moonMoserExtremalGraph (3 * k))) ∧
     ((maximalIndepFinset G).card = moonMoserBound (3 * k) ↔
       Nonempty (G ≃g moonMoserIndepGraph (3 * k))) := by
-  obtain ⟨k', rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : k ≠ 0)
+  obtain ⟨k', rfl⟩ := Nat.exists_eq_add_of_le' hk
   obtain ⟨_, hind_ext, hcompl⟩ := card_maximalCliquesFinset_extremal (3 * (k' + 1))
-  have hind : (maximalIndepFinset G).card = moonMoserBound (3 * (k' + 1)) ↔
-      Nonempty (G ≃g moonMoserIndepGraph (3 * (k' + 1))) :=
-    ⟨card_maximalIndepFinset_eq_three_mul_iso (k' + 1) G hn, fun ⟨e⟩ => by
-      rw [card_maximalIndepFinset_of_iso e, hind_ext]⟩
-  refine ⟨?_, hind⟩
+  let compl_iso {G₁ : SimpleGraph V} {G₂ : SimpleGraph (Fin (3 * (k' + 1)))}
+      (e : G₁ ≃g G₂) : G₁ᶜ ≃g G₂ᶜ :=
+    ⟨e.toEquiv, by simp [SimpleGraph.compl_adj, e.injective.eq_iff, e.map_adj_iff]⟩
+  refine ⟨?_, ⟨card_maximalIndepFinset_eq_three_mul_iso (k' + 1) G hn, fun ⟨e⟩ => by
+    rw [card_maximalIndepFinset_of_iso e, hind_ext]⟩⟩
   let _ : DecidableRel Gᶜ.Adj := fun u v => inferInstanceAs (Decidable (u ≠ v ∧ ¬ G.Adj u v))
   rw [← maximalIndepFinset_compl_eq G]
-  refine ⟨fun hcard => ?_, fun ⟨e⟩ => ?_⟩
-  · obtain ⟨e⟩ := card_maximalIndepFinset_eq_three_mul_iso (k' + 1) Gᶜ hn hcard
-    refine ⟨⟨e.toEquiv, fun {a b} => ?_⟩⟩
-    have h : (moonMoserExtremalGraph (3 * (k' + 1)))ᶜ.Adj (e a) (e b) ↔ Gᶜ.Adj a b :=
-      hcompl ▸ e.map_adj_iff
-    by_cases hab : a = b
-    · subst hab
-      simp
-    · simp only [SimpleGraph.compl_adj, ne_eq, hab, e.injective.eq_iff, not_false_eq_true,
-        true_and, not_iff_not] at h
-      exact h
-  · have ec : Gᶜ ≃g moonMoserIndepGraph (3 * (k' + 1)) :=
-      { toEquiv := e.toEquiv
-        map_rel_iff' := fun {a b} => by
-          rw [hcompl, SimpleGraph.compl_adj, SimpleGraph.compl_adj]
-          change e a ≠ e b ∧ ¬ (moonMoserExtremalGraph (3 * (k' + 1))).Adj (e a) (e b) ↔
-            a ≠ b ∧ ¬ G.Adj a b
-          rw [e.map_adj_iff, ne_eq, e.injective.eq_iff] }
-    rw [card_maximalIndepFinset_of_iso ec, hind_ext]
+  refine ⟨fun hcard => ?_, fun ⟨e⟩ => by
+    rw [card_maximalIndepFinset_of_iso (hcompl.symm ▸ compl_iso e), hind_ext]⟩
+  obtain ⟨e⟩ := card_maximalIndepFinset_eq_three_mul_iso (k' + 1) Gᶜ hn hcard
+  have e' := compl_iso (hcompl ▸ e)
+  rw [compl_compl, compl_compl] at e'
+  exact ⟨e'⟩
 
 /-- Sharp non-uniqueness at `n = 4`: both `moonMoserExtremalGraph 4` (`E_4`) and
 `SimpleGraph.turanGraph 4 2` (`C_4 = K_{2, 2}`) have `4 = moonMoserBound 4` maximal cliques and
@@ -903,14 +638,11 @@ theorem exists_noniso_moonMoser_four :
     (maximalCliquesFinset (SimpleGraph.turanGraph 4 2)).card = moonMoserBound 4 ∧
     IsEmpty (moonMoserExtremalGraph 4 ≃g SimpleGraph.turanGraph 4 2) := by
   refine ⟨(card_maximalCliquesFinset_extremal 4).1, ?_, ⟨fun e => ?_⟩⟩
-  · rw [card_maximalCliquesFinset_of_part (fun u : Fin 4 => u.val % 2)
-      (SimpleGraph.turanGraph 4 2) (fun _ _ => Iff.rfl)]
+  · rw [card_maximalCliquesFinset_of_part (fun u : Fin 4 => u.val % 2) _ (fun _ _ => Iff.rfl)]
     decide
-  · have hadj : (SimpleGraph.turanGraph 4 2).Adj 0 1 := by decide
-    have hadj' : (moonMoserExtremalGraph 4).Adj (e.symm 0) (e.symm 1) := by
-      rw [← e.map_adj_iff, e.apply_symm_apply, e.apply_symm_apply]
-      exact hadj
-    have hpart : ∀ u : Fin 4, moonMoserPart 4 u = 0 := fun u => by fin_cases u <;> decide
-    exact hadj' (by rw [hpart, hpart])
+  · have hadj : (moonMoserExtremalGraph 4).Adj (e.symm 0) (e.symm 1) :=
+      (e.map_adj_iff.mp (by simpa using (by decide : (SimpleGraph.turanGraph 4 2).Adj 0 1)))
+    have hpart : ∀ u : Fin 4, moonMoserPart 4 u = 0 := by decide
+    exact hadj (by rw [hpart, hpart])
 
 end Cslib.SimpleGraph.ErdosStoneMoonMoser

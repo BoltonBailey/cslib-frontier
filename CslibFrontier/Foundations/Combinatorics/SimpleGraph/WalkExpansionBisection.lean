@@ -12,12 +12,6 @@ public import CslibFrontier.Foundations.Combinatorics.Expander.Cheeger
 public import CslibFrontier.Foundations.Combinatorics.Expander.MarcusSpielmanSrivastava
 public import CslibFrontier.Foundations.Combinatorics.Expander.SimpleGraph
 import CslibFrontier.Foundations.Combinatorics.Expander.WalkExpansion
-import Mathlib.Algebra.Order.BigOperators.Expect
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # One-sided spectral walk-expansion and Ramanujan bisection bounds on simple graphs
@@ -111,82 +105,49 @@ theorem Cslib.Ramanujan.IsRamanujanBipartite.rayleigh_le {V : Type*} [Fintype V]
   classical
   obtain ⟨hreg, c, hquad⟩ := hBip
   rcases Nat.eq_zero_or_pos d with rfl | hd_pos
-  · have hzero : G.adjMatrix ℝ *ᵥ z = 0 := by
-      ext u
-      rw [G.adjMatrix_mulVec_apply, Pi.zero_apply]
-      have hemp : G.neighborFinset u = ∅ := card_eq_zero.1 (hreg u)
-      rw [hemp, sum_empty]
-    rw [hzero, dotProduct_zero]
+  · rw [show G.adjMatrix ℝ *ᵥ z = 0 from funext fun u ↦ by
+        simp [G.adjMatrix_mulVec_apply, card_eq_zero.1 (hreg u)], dotProduct_zero]
     exact mul_nonneg (by positivity) (sum_nonneg fun _ _ ↦ mul_self_nonneg _)
   · rcases Nat.eq_zero_or_pos (Fintype.card V) with hV | hV
-    · have : IsEmpty V := Fintype.card_eq_zero_iff.1 hV
-      simp only [dotProduct, univ_eq_empty, sum_empty, mul_zero, le_refl]
+    · have := Fintype.card_eq_zero_iff.1 hV
+      simp [dotProduct]
     · set χ : V → ℝ := fun v ↦ if c v then 1 else -1
-      have hAχ : G.adjMatrix ℝ *ᵥ χ = (-(d : ℝ)) • χ := by
-        ext u
-        rw [G.adjMatrix_mulVec_apply, Pi.smul_apply, smul_eq_mul]
-        have hnb : ∀ w ∈ G.neighborFinset u, χ w = -χ u := fun w hw ↦ by
-          have hne : c u ≠ c w := c.valid ((G.mem_neighborFinset u w).1 hw)
-          dsimp only [χ]
-          cases hcu : c u <;> cases hcw : c w
-          · exact False.elim (hne (hcu.trans hcw.symm))
-          · norm_num
-          · norm_num
-          · exact False.elim (hne (hcu.trans hcw.symm))
-        rw [sum_congr rfl hnb, sum_const, G.card_neighborFinset_eq_degree, hreg u, nsmul_eq_mul]
+      have hAχ : G.adjMatrix ℝ *ᵥ χ = (-(d : ℝ)) • χ := funext fun u ↦ by
+        rw [G.adjMatrix_mulVec_apply, Pi.smul_apply, smul_eq_mul,
+          sum_congr rfl fun w hw ↦ show χ w = -χ u by
+            grind [c.valid ((G.mem_neighborFinset u w).1 hw)],
+          sum_const, G.card_neighborFinset_eq_degree, hreg u, nsmul_eq_mul]
         ring
       have hsumχ : ∑ v : V, χ v = 0 := by
-        have h1 : Function.const V (1 : ℝ) ⬝ᵥ (G.adjMatrix ℝ *ᵥ χ) = -(d : ℝ) * ∑ v : V, χ v := by
-          rw [hAχ, dotProduct_smul, smul_eq_mul]
-          simp only [dotProduct, Function.const_apply, one_mul]
-        have h2 : Function.const V (1 : ℝ) ⬝ᵥ (G.adjMatrix ℝ *ᵥ χ) = (d : ℝ) * ∑ v : V, χ v := by
-          rw [dotProduct_mulVec, ← mulVec_transpose, G.transpose_adjMatrix]
-          have hconst : G.adjMatrix ℝ *ᵥ Function.const V (1 : ℝ) = fun _ ↦ (d : ℝ) := by
-            ext u
-            simpa only [Function.const_apply, mul_one] using
-              (G.adjMatrix_mulVec_const_apply_of_regular hreg (a := (1 : ℝ)) (v := u))
-          rw [hconst]
-          simp only [dotProduct, ← mul_sum]
-        have hd_ne : (d : ℝ) ≠ 0 := Nat.cast_ne_zero.2 hd_pos.ne'
-        have hsum2 : (2 * (d : ℝ)) * ∑ v : V, χ v = 0 := by linarith
-        exact (mul_eq_zero.1 hsum2).resolve_left (mul_ne_zero two_ne_zero hd_ne)
+        have h1 : (G.adjMatrix ℝ *ᵥ Function.const V (1 : ℝ)) ⬝ᵥ χ = -(d : ℝ) * ∑ v, χ v := by
+          rw [← G.transpose_adjMatrix, mulVec_transpose, ← dotProduct_mulVec, hAχ]
+          simp [dotProduct, mul_sum]
+        simp only [dotProduct, G.adjMatrix_mulVec_const_apply_of_regular hreg, mul_one,
+          ← mul_sum] at h1
+        exact (mul_eq_zero.1 (show (d : ℝ) * ∑ v, χ v = 0 by linarith)).resolve_left
+          (Nat.cast_ne_zero.2 hd_pos.ne')
       set n : ℝ := (Fintype.card V : ℝ)
-      have hn_pos : 0 < n := Nat.cast_pos.2 hV
       have hχχ : χ ⬝ᵥ χ = n := by
-        have hsq : ∀ v : V, χ v * χ v = 1 := fun v ↦ by dsimp only [χ]; split_ifs <;> ring
-        simp only [dotProduct, hsq, sum_const, card_univ, nsmul_eq_mul, mul_one, n]
+        rw [dotProduct, sum_congr rfl fun v _ ↦
+          show χ v * χ v = 1 by by_cases h : c v <;> simp [χ, h]]
+        simp [n]
       set α : ℝ := (χ ⬝ᵥ z) / n
       set z₀ : V → ℝ := z - α • χ
-      have hz₀_sum : ∑ v : V, z₀ v = 0 := by
-        simp only [z₀, Pi.sub_apply, Pi.smul_apply, smul_eq_mul, sum_sub_distrib, ← mul_sum,
-          hz, hsumχ, mul_zero, sub_zero]
+      have hz₀_sum : ∑ v : V, z₀ v = 0 := by simp [z₀, sum_sub_distrib, ← mul_sum, hz, hsumχ]
       have hz₀_orth : χ ⬝ᵥ z₀ = 0 := by
-        rw [dotProduct_sub, dotProduct_smul, hχχ, smul_eq_mul, div_mul_cancel₀ _ hn_pos.ne',
-          sub_self]
-      have hz₀_quad : z₀ ⬝ᵥ (G.adjMatrix ℝ *ᵥ z₀) ≤
-          2 * Real.sqrt ((d : ℝ) - 1) * (z₀ ⬝ᵥ z₀) :=
-        (le_abs_self _).trans (hquad z₀ hz₀_sum hz₀_orth)
-      have hz_decomp : z = z₀ + α • χ := by
-        ext v; simp only [z₀, Pi.add_apply, Pi.sub_apply, Pi.smul_apply, smul_eq_mul]; ring
-      have hnorm : z ⬝ᵥ z = z₀ ⬝ᵥ z₀ + α ^ 2 * n := by
-        rw [hz_decomp, add_dotProduct, dotProduct_add, dotProduct_add, dotProduct_smul,
-          smul_dotProduct, smul_dotProduct, dotProduct_smul, dotProduct_comm z₀ χ, hz₀_orth, hχχ]
-        simp only [smul_eq_mul, mul_zero, add_zero, zero_add]; ring
-      have hAz₀_χ : z₀ ⬝ᵥ (G.adjMatrix ℝ *ᵥ χ) = 0 := by
-        rw [hAχ, dotProduct_smul, dotProduct_comm z₀ χ, hz₀_orth, smul_zero]
+        rw [dotProduct_sub, dotProduct_smul, hχχ, smul_eq_mul,
+          div_mul_cancel₀ _ (Nat.cast_pos.2 hV).ne', sub_self]
       have hχ_Az₀ : χ ⬝ᵥ (G.adjMatrix ℝ *ᵥ z₀) = 0 := by
-        rw [dotProduct_mulVec, ← mulVec_transpose, G.transpose_adjMatrix, dotProduct_comm]
-        exact hAz₀_χ
-      have hray : z ⬝ᵥ (G.adjMatrix ℝ *ᵥ z) =
-          z₀ ⬝ᵥ (G.adjMatrix ℝ *ᵥ z₀) - (d : ℝ) * (α ^ 2 * n) := by
-        rw [hz_decomp, mulVec_add, mulVec_smul, add_dotProduct, dotProduct_add, dotProduct_add,
-          dotProduct_smul, smul_dotProduct, smul_dotProduct, dotProduct_smul, hAz₀_χ, hχ_Az₀,
-          hAχ, dotProduct_smul, hχχ]
-        simp only [smul_eq_mul, mul_zero, add_zero, zero_add]; ring
-      have hdn : 0 ≤ (d : ℝ) * (α ^ 2 * n) := by positivity
-      have hsn : 0 ≤ 2 * Real.sqrt ((d : ℝ) - 1) * (α ^ 2 * n) := by positivity
-      rw [hray, hnorm, mul_add]
-      linarith
+        rw [dotProduct_mulVec, ← mulVec_transpose, G.transpose_adjMatrix, hAχ, smul_dotProduct,
+          hz₀_orth, smul_zero]
+      have hquad₀ := (le_abs_self _).trans (hquad z₀ hz₀_sum hz₀_orth)
+      have hnn : 0 ≤ ((d : ℝ) + 2 * Real.sqrt ((d : ℝ) - 1)) * (α ^ 2 * n) := by positivity
+      rw [show z = z₀ + α • χ from (sub_add_cancel z _).symm]
+      simp only [mulVec_add, mulVec_smul, add_dotProduct, dotProduct_add, dotProduct_smul,
+        smul_dotProduct, dotProduct_comm z₀ χ, hχ_Az₀, hAχ, hz₀_orth, hχχ, smul_eq_mul,
+        mul_zero, add_zero, zero_add]
+      linarith [show ((d : ℝ) + 2 * Real.sqrt ((d : ℝ) - 1)) * (α ^ 2 * n) =
+        2 * Real.sqrt ((d : ℝ) - 1) * (α * (α * n)) - α * (α * (-(d : ℝ) * n)) by ring]
 
 private theorem isSimple_secondEigenvalue_le_of_rayleigh {V D : Type*} [Fintype V] [DecidableEq V]
     [Fintype D] [Nontrivial V] {R : Cslib.RotationMap V D} (hR : R.IsSimple)
@@ -194,27 +155,18 @@ private theorem isSimple_secondEigenvalue_le_of_rayleigh {V D : Type*} [Fintype 
     (hspec : ∀ z : V → ℝ, ∑ v, z v = 0 →
       z ⬝ᵥ (R.toSimpleGraph.adjMatrix ℝ *ᵥ z) ≤ lam * (z ⬝ᵥ z)) :
     R.secondEigenvalue ≤ lam / (Fintype.card D : ℝ) := by
-  have hn_pos : (0 : ℝ) < Fintype.card V := Nat.cast_pos.2 Fintype.card_pos
   have hd_pos : (0 : ℝ) < Fintype.card D := Nat.cast_pos.2 hD
   refine R.secondEigenvalue_le_iff.2 fun f hf ↦ ?_
-  have hsum : ∑ v : V, f v = 0 := by rw [← Fintype.card_mul_expect, hf, mul_zero]
-  have hray := hspec f hsum
-  have hexp_walk : (Fintype.card V : ℝ) * (Fintype.card D : ℝ) * (𝔼 v, f v * R.walk f v) =
-      f ⬝ᵥ (R.toSimpleGraph.adjMatrix ℝ *ᵥ f) := by
-    have h1 : (Fintype.card V : ℝ) * (𝔼 v, f v * R.walk f v) = ∑ v : V, f v * R.walk f v :=
-      Fintype.card_mul_expect _
-    calc (Fintype.card V : ℝ) * (Fintype.card D : ℝ) * (𝔼 v, f v * R.walk f v)
-        = (Fintype.card D : ℝ) * ((Fintype.card V : ℝ) * 𝔼 v, f v * R.walk f v) := by ring
-      _ = ∑ v : V, f v * ((Fintype.card D : ℝ) * R.walk f v) := by
-            rw [h1, mul_sum]; exact sum_congr rfl fun _ _ ↦ by ring
-      _ = f ⬝ᵥ (R.toSimpleGraph.adjMatrix ℝ *ᵥ f) := by
-            refine sum_congr rfl fun v _ ↦ ?_
-            rw [hR.walk_apply_eq_adjMatrix_mulVec_div, mul_div_cancel₀ _ hd_pos.ne']
-  have hexp_sq : (Fintype.card V : ℝ) * (𝔼 v, f v ^ 2) = f ⬝ᵥ f := by
-    rw [Fintype.card_mul_expect]; exact sum_congr rfl fun _ _ ↦ sq _
-  rw [← hexp_walk, ← hexp_sq] at hray
+  have hray := hspec f (by rw [← Fintype.card_mul_expect, hf, mul_zero])
+  rw [← show (Fintype.card V : ℝ) * (Fintype.card D : ℝ) * (𝔼 v, f v * R.walk f v) =
+          f ⬝ᵥ (R.toSimpleGraph.adjMatrix ℝ *ᵥ f) by
+        rw [mul_comm (Fintype.card V : ℝ), mul_assoc, Fintype.card_mul_expect, mul_sum, dotProduct]
+        exact sum_congr rfl fun v _ ↦ by
+          rw [hR.walk_apply_eq_adjMatrix_mulVec_div, ← mul_assoc, mul_comm _ (f v), mul_assoc,
+            mul_div_cancel₀ _ hd_pos.ne'],
+      dotProduct, ← (Fintype.card_mul_expect _).trans (sum_congr rfl fun _ _ ↦ sq _)] at hray
   rw [div_mul_eq_mul_div, le_div_iff₀ hd_pos]
-  exact le_of_mul_le_mul_left (by linarith) hn_pos
+  exact le_of_mul_le_mul_left (by linarith) (Nat.cast_pos.2 Fintype.card_pos)
 
 /-- For any simple rotation map `R : Cslib.RotationMap V D` of positive degree `|D|` whose
 underlying simple graph satisfies `IsRamanujanBipartite R.toSimpleGraph |D|`, the normalized second
@@ -227,7 +179,8 @@ theorem Cslib.RotationMap.IsSimple.secondEigenvalue_le_of_isRamanujanBipartite
     R.secondEigenvalue ≤
       2 * Real.sqrt ((Fintype.card D : ℝ) - 1) / (Fintype.card D : ℝ) := by
   rcases subsingleton_or_nontrivial V with hV | hV
-  · rw [R.secondEigenvalue_eq_zero_of_subsingleton]; positivity
+  · rw [R.secondEigenvalue_eq_zero_of_subsingleton]
+    positivity
   · exact isSimple_secondEigenvalue_le_of_rayleigh hR hD fun z hz ↦ hBip.rayleigh_le hz
 
 /-! ### 2. Combinatorial and one-sided spectral bounds on `SimpleGraph` -/
@@ -246,8 +199,7 @@ private theorem isSimple_adjMatrix_eq {d : ℕ} {R : Cslib.RotationMap V (Fin d)
     R.toSimpleGraph.adjMatrix ℝ = G.adjMatrix ℝ := by
   subst hRG
   ext u v
-  simp only [adjMatrix_apply]
-  by_cases h : R.toSimpleGraph.Adj u v <;> simp only [h, ↓reduceIte]
+  simp [adjMatrix_apply]
 
 omit [Fintype V] in
 private theorem isSimple_card_interedges_eq {d : ℕ} {R : Cslib.RotationMap V (Fin d)}
@@ -262,31 +214,22 @@ private theorem isSimple_smul_walk_eq {d : ℕ} {R : Cslib.RotationMap V (Fin d)
     (d : ℝ) • R.walk f = G.adjMatrix ℝ *ᵥ f := by
   classical
   ext u
-  rw [Pi.smul_apply, smul_eq_mul]
   rcases Nat.eq_zero_or_pos d with rfl | hd_pos
-  · rw [Nat.cast_zero, zero_mul, G.adjMatrix_mulVec_apply]
-    have hemp : G.neighborFinset u = ∅ := by
-      ext w
-      simp only [G.mem_neighborFinset, notMem_empty, iff_false]
-      intro hadj
-      rw [← hRG, hR.toSimpleGraph_adj_iff] at hadj
-      obtain ⟨i, _⟩ := hadj
-      exact i.elim0
-    rw [hemp, sum_empty]
-  · have hd_ne : (d : ℝ) ≠ 0 := Nat.cast_ne_zero.2 hd_pos.ne'
-    rw [hR.walk_apply_eq_adjMatrix_mulVec_div, isSimple_adjMatrix_eq G hRG, Fintype.card_fin,
-      mul_div_cancel₀ _ hd_ne]
+  · have hemp : G.neighborFinset u = ∅ := eq_empty_iff_forall_notMem.2 fun _ hw ↦
+      let ⟨i, _⟩ := (hR.toSimpleGraph_adj_iff ..).1 (hRG ▸ (G.mem_neighborFinset ..).1 hw)
+      i.elim0
+    simp [G.adjMatrix_mulVec_apply, hemp]
+  · simp [hR.walk_apply_eq_adjMatrix_mulVec_div, isSimple_adjMatrix_eq G hRG,
+      mul_div_cancel₀ _ (Nat.cast_ne_zero (R := ℝ).2 hd_pos.ne')]
 
 private theorem isSimple_pow_walk_eq {d : ℕ} {R : Cslib.RotationMap V (Fin d)}
     (hR : R.IsSimple) (hRG : R.toSimpleGraph = G) (k : ℕ) (f : V → ℝ) :
     ((d : ℝ) ^ k) • ((R.walk ^ k) f) = ((G.adjMatrix ℝ) ^ k) *ᵥ f := by
   induction k with
-  | zero => simp only [pow_zero, one_smul, one_apply_eq_self, one_mulVec]
+  | zero => simp
   | succ k ih =>
-    have hstep : (R.walk ^ (k + 1)) f = R.walk ((R.walk ^ k) f) := by
-      rw [pow_succ', mul_apply_eq_comp]
-    rw [pow_succ, mul_comm ((d : ℝ) ^ k) (d : ℝ), mul_smul, hstep, ← LinearMap.map_smul, ih,
-      isSimple_smul_walk_eq G hR hRG, mulVec_mulVec, ← pow_succ']
+    rw [pow_succ, mul_comm ((d : ℝ) ^ k), mul_smul, pow_succ', mul_apply_eq_comp,
+      ← LinearMap.map_smul, ih, isSimple_smul_walk_eq G hR hRG, mulVec_mulVec, ← pow_succ']
 
 omit [Fintype V] [DecidableEq V] in
 private theorem interedges_eq_empty_of_isSimple_zero {R : Cslib.RotationMap V (Fin 0)}
@@ -296,19 +239,13 @@ private theorem interedges_eq_empty_of_isSimple_zero {R : Cslib.RotationMap V (F
   rw [← card_eq_zero, isSimple_card_interedges_eq G hR hRG]
   exact card_eq_zero.2 (eq_empty_iff_forall_notMem.2 fun p _ ↦ p.2.elim0)
 
-private theorem card_mul_compl_and_interedges_of_subsingleton [Subsingleton V] (S : Finset V) :
-    (#S : ℝ) * (#Sᶜ : ℝ) = 0 ∧ G.interedges S Sᶜ = ∅ := by
-  refine ⟨?_, ?_⟩
-  · have hcardV : Fintype.card V ≤ 1 := Fintype.card_le_one_iff_subsingleton.2 ‹_›
-    have hadd := card_add_card_compl S
-    rcases Nat.eq_zero_or_pos #S with h0 | hpos
-    · rw [h0, Nat.cast_zero, zero_mul]
-    · have hc0 : #Sᶜ = 0 := by omega
-      rw [hc0, Nat.cast_zero, mul_zero]
-  · ext ⟨u, v⟩
-    simp only [G.mem_interedges_iff, notMem_empty, iff_false, not_and]
-    intro _ _ hadj
-    exact G.ne_of_adj hadj (Subsingleton.elim u v)
+private theorem mul_card_compl_le_of_subsingleton [Subsingleton V] (a b : ℝ) (S : Finset V) :
+    a * (#S : ℝ) * (#Sᶜ : ℝ) ≤ b * (Fintype.card V : ℝ) * (#(G.interedges S Sᶜ) : ℝ) := by
+  have hcard : #S + #Sᶜ ≤ 1 :=
+    (card_add_card_compl S).le.trans (Fintype.card_le_one_iff_subsingleton.2 ‹_›)
+  have he : G.interedges S Sᶜ = ∅ := eq_empty_iff_forall_notMem.2 fun ⟨u, v⟩ h ↦
+    G.ne_of_adj ((G.mem_interedges_iff ..).1 h).2.2 (Subsingleton.elim u v)
+  rcases show #S = 0 ∨ #Sᶜ = 0 by omega with h | h <;> simp [h, he]
 
 private theorem dotProduct_deg_pow_sub_adjMatrix_pow {d : ℕ} {R : Cslib.RotationMap V (Fin d)}
     (hR : R.IsSimple) (hRG : R.toSimpleGraph = G) {k : ℕ} (hk : 1 ≤ k) (S : Finset V) :
@@ -320,30 +257,22 @@ private theorem dotProduct_deg_pow_sub_adjMatrix_pow {d : ℕ} {R : Cslib.Rotati
           (R.walk ^ k) (fun w ↦ if w ∈ Sᶜ then 1 else 0) v) := by
   rcases Nat.eq_zero_or_pos d with rfl | hd_pos
   · have hpow0 : (0 : ℝ) ^ k = 0 := zero_pow (by omega)
-    have hAk : ((G.adjMatrix ℝ) ^ k) *ᵥ (fun v ↦ if v ∈ S then (1 : ℝ) else 0) = 0 := by
-      simpa only [Nat.cast_zero, hpow0, zero_smul] using
-        (isSimple_pow_walk_eq G hR hRG k (fun v ↦ if v ∈ S then (1 : ℝ) else 0)).symm
-    simp only [Nat.cast_zero, Fintype.card_fin, hpow0, zero_smul, zero_sub, neg_mulVec, hAk,
-      neg_zero, dotProduct_zero, zero_mul]
+    simp [hpow0, neg_mulVec,
+      show ((G.adjMatrix ℝ) ^ k) *ᵥ (fun v ↦ if v ∈ S then (1 : ℝ) else 0) = 0 by
+        simpa [hpow0] using (isSimple_pow_walk_eq G hR hRG k _).symm]
   · have : Nonempty (Fin d) := Fin.pos_iff_nonempty.1 hd_pos
-    set indS : V → ℝ := fun v ↦ if v ∈ S then 1 else 0
-    set indSc : V → ℝ := fun w ↦ if w ∈ Sᶜ then 1 else 0
     rw [Fintype.card_fin, mul_assoc, Fintype.card_mul_expect, mul_sum,
-      sub_mulVec, smul_mulVec, one_mulVec, ← isSimple_pow_walk_eq G hR hRG k indS]
+      sub_mulVec, smul_mulVec, one_mulVec, ← isSimple_pow_walk_eq G hR hRG k]
     refine sum_congr rfl fun v _ ↦ ?_
-    have hone : indS + indSc = fun _ ↦ (1 : ℝ) := funext fun w ↦ by
-      simp only [Pi.add_apply, indS, indSc]
-      by_cases hw : w ∈ S <;>
-        simp only [hw, mem_compl, not_true_eq_false, not_false_eq_true, ↓reduceIte,
-          add_zero, zero_add]
-    have hwalk1 := congrFun (congrArg (R.walk ^ k) hone) v
-    rw [map_add, Cslib.RotationMap.walk_pow_const] at hwalk1
-    simp only [Pi.add_apply, Pi.sub_apply, Pi.smul_apply, smul_eq_mul] at hwalk1 ⊢
-    dsimp only [indS] at *
+    have hwalk1 := congrFun (congrArg (R.walk ^ k) (funext fun w ↦ show
+      (if w ∈ S then (1 : ℝ) else 0) + (if w ∈ Sᶜ then 1 else 0) = 1 by
+        by_cases hw : w ∈ S <;> simp [hw])) v
+    rw [← Pi.add_def, map_add, Cslib.RotationMap.walk_pow_const] at hwalk1
     by_cases hv : v ∈ S
-    · simp only [hv, ↓reduceIte, one_mul]
+    · simp only [hv, ↓reduceIte, Pi.sub_apply, Pi.smul_apply, smul_eq_mul, one_mul,
+        Pi.add_apply] at hwalk1 ⊢
       linear_combination -((d : ℝ) ^ k) * hwalk1
-    · simp only [hv, ↓reduceIte, zero_mul, mul_zero]
+    · simp [hv]
 
 private theorem dotProduct_deg_sub_adjMatrix_eq_card_interedges {d : ℕ}
     (hreg : G.IsRegularOfDegree d) (S : Finset V) :
@@ -356,19 +285,14 @@ private theorem dotProduct_deg_sub_adjMatrix_eq_card_interedges {d : ℕ}
   simp only [pow_one, Fintype.card_fin] at h1
   rw [h1]
   rcases Nat.eq_zero_or_pos d with rfl | hd_pos
-  · rw [interedges_eq_empty_of_isSimple_zero G hR hRG]
-    simp only [Nat.cast_zero, zero_mul, card_empty]
-  · have : Nonempty (Fin d) := Fin.pos_iff_nonempty.1 hd_pos
-    have hcard := isSimple_card_interedges_eq G hR hRG S Sᶜ
-    rw [hcard, mul_assoc, Fintype.card_mul_expect, mul_sum, Cslib.RotationMap.interedges,
-      card_filter, Nat.cast_sum, sum_product]
-    rw [← sum_subset (subset_univ S) (fun v _ hv ↦ by
-      simp only [hv, ↓reduceIte, zero_mul, mul_zero])]
-    refine sum_congr rfl fun v hv ↦ ?_
-    simp only [hv, ↓reduceIte, one_mul, Cslib.RotationMap.walk_apply]
-    have hfd : (d : ℝ) = (Fintype.card (Fin d) : ℝ) := by simp only [Fintype.card_fin]
-    rw [hfd, Fintype.card_mul_expect]
-    exact sum_congr rfl fun i _ ↦ by split_ifs <;> norm_num
+  · simp [interedges_eq_empty_of_isSimple_zero G hR hRG]
+  · rw [isSimple_card_interedges_eq G hR hRG, mul_assoc, Fintype.card_mul_expect, mul_sum,
+      Cslib.RotationMap.interedges, card_filter, Nat.cast_sum, sum_product,
+      ← sum_subset (subset_univ S) fun v _ hv ↦ by simp [hv]]
+    exact sum_congr rfl fun v hv ↦ by
+      simp only [hv, ↓reduceIte, one_mul, Cslib.RotationMap.walk_apply,
+        show (d : ℝ) = Fintype.card (Fin d) by simp, Fintype.card_mul_expect]
+      exact sum_congr rfl fun _ _ ↦ by split_ifs <;> norm_num
 
 omit [DecidableEq V] in
 private theorem secondEigenvalue_le_of_rayleigh {d : ℕ} (hd_pos : 0 < d) [Nontrivial V]
@@ -377,12 +301,9 @@ private theorem secondEigenvalue_le_of_rayleigh {d : ℕ} (hd_pos : 0 < d) [Nont
       z ⬝ᵥ (G.adjMatrix ℝ *ᵥ z) ≤ lam * (z ⬝ᵥ z)) :
     R.secondEigenvalue ≤ lam / (d : ℝ) := by
   classical
-  have hcard : Fintype.card (Fin d) = d := Fintype.card_fin d
-  have hadj : R.toSimpleGraph.adjMatrix ℝ = G.adjMatrix ℝ := by
-    ext u v
-    simp only [adjMatrix_apply, hRG]
-  simpa only [hcard] using isSimple_secondEigenvalue_le_of_rayleigh hR (hcard.symm ▸ hd_pos)
-    fun z hz ↦ by rw [hadj]; exact hspec z hz
+  simpa only [Fintype.card_fin] using
+    isSimple_secondEigenvalue_le_of_rayleigh hR (by simpa using hd_pos)
+      fun z hz ↦ (isSimple_adjMatrix_eq G hRG).symm ▸ hspec z hz
 
 /-- **Two-step cut-walk upper bound (`SimpleGraph`):** for any `d`-regular simple graph `G` and
 `S : Finset V`, `1_S ⬝ᵥ ((d² I - A²) *ᵥ 1_S) ≤ (2 d - 2) #(G.interedges S Sᶜ)`. -/
@@ -412,11 +333,9 @@ theorem walk_three_sub_mul_le_card_interedges {V : Type*} [Fintype V] [Decidable
   obtain ⟨R, hR, hRG⟩ := Cslib.RotationMap.exists_isSimple_toSimpleGraph_eq hreg
   rw [sub_mulVec, smul_mulVec, dotProduct_sub, dotProduct_smul, smul_eq_mul,
     dotProduct_deg_sub_adjMatrix_eq_card_interedges G hreg S,
-    dotProduct_deg_pow_sub_adjMatrix_pow G hR hRG (by omega) S]
-  have hcard := isSimple_card_interedges_eq G hR hRG S Sᶜ
+    dotProduct_deg_pow_sub_adjMatrix_pow G hR hRG (by omega) S, Fintype.card_fin]
   have hw3 := R.walk_three_le_mul_card_interedges S
-  rw [Fintype.card_fin, ← hcard] at hw3
-  rw [Fintype.card_fin]
+  rw [Fintype.card_fin, ← isSimple_card_interedges_eq G hR hRG S Sᶜ] at hw3
   linarith
 
 /-- **One-sided 2-step spectral edge expansion (`SimpleGraph`):** for any `d`-regular simple graph
@@ -436,25 +355,17 @@ theorem walk2_oneSided_le_card_interedges {V : Type*} [Fintype V] [DecidableEq V
       (3 * (d : ℝ) - 2 - lam) * (Fintype.card V : ℝ) * (#(G.interedges S Sᶜ) : ℝ) := by
   obtain ⟨R, hR, hRG⟩ := Cslib.RotationMap.exists_isSimple_toSimpleGraph_eq hreg
   rcases subsingleton_or_nontrivial V with hV | hV
-  · obtain ⟨hprod0, hinter0⟩ := card_mul_compl_and_interedges_of_subsingleton G S
-    rw [mul_assoc (2 * (d : ℝ) * ((d : ℝ) - lam)), hprod0, mul_zero, hinter0, card_empty,
-      Nat.cast_zero, mul_zero]
+  · exact mul_card_compl_le_of_subsingleton G _ _ S
   · rcases Nat.eq_zero_or_pos d with rfl | hd_pos
-    · rw [interedges_eq_empty_of_isSimple_zero G hR hRG]
-      simp only [Nat.cast_zero, mul_zero, zero_mul, card_empty, le_refl]
+    · simp [interedges_eq_empty_of_isSimple_zero G hR hRG]
     · have hd_ne : (d : ℝ) ≠ 0 := Nat.cast_ne_zero.2 hd_pos.ne'
-      have hμ := secondEigenvalue_le_of_rayleigh G hd_pos hR hRG hspec
-      have hw2 := R.walk2_le_card_interedges_compl_of_secondEigenvalue_le hμ S
-      have hcard := isSimple_card_interedges_eq G hR hRG S Sᶜ
-      rw [Fintype.card_fin, ← hcard] at hw2
-      calc 2 * (d : ℝ) * ((d : ℝ) - lam) * (#S : ℝ) * (#Sᶜ : ℝ)
-          = 2 * (1 - lam / (d : ℝ)) * (d : ℝ) ^ 2 * (#S : ℝ) * (#Sᶜ : ℝ) := by
-            field_simp [hd_ne]
-        _ ≤ ((3 - lam / (d : ℝ)) * (d : ℝ) - 2) * (Fintype.card V : ℝ) *
-              (#(G.interedges S Sᶜ) : ℝ) := hw2
-        _ = (3 * (d : ℝ) - 2 - lam) * (Fintype.card V : ℝ) *
-              (#(G.interedges S Sᶜ) : ℝ) := by
-            field_simp [hd_ne]; ring
+      have hw2 := R.walk2_le_card_interedges_compl_of_secondEigenvalue_le
+        (secondEigenvalue_le_of_rayleigh G hd_pos hR hRG hspec) S
+      rw [Fintype.card_fin, ← isSimple_card_interedges_eq G hR hRG] at hw2
+      rw [show 2 * (d : ℝ) * ((d : ℝ) - lam) = 2 * (1 - lam / (d : ℝ)) * (d : ℝ) ^ 2 by field_simp,
+        show 3 * (d : ℝ) - 2 - lam = (3 - lam / (d : ℝ)) * (d : ℝ) - 2 by
+          grind [div_mul_cancel₀ lam hd_ne]]
+      exact hw2
 
 /-- **General-`lam` one-sided 3-step SOS spectral edge expansion (`SimpleGraph`):** for any
 `d`-regular simple graph `G` whose mean-zero Rayleigh quotients satisfy
@@ -475,52 +386,31 @@ theorem walk3_oneSided_le_card_interedges {V : Type*} [Fintype V] [DecidableEq V
         (Fintype.card V : ℝ) * (#(G.interedges S Sᶜ) : ℝ) := by
   obtain ⟨R, hR, hRG⟩ := Cslib.RotationMap.exists_isSimple_toSimpleGraph_eq hreg
   rcases subsingleton_or_nontrivial V with hV | hV
-  · obtain ⟨hprod0, hinter0⟩ := card_mul_compl_and_interedges_of_subsingleton G S
-    rw [mul_assoc (((d : ℝ) - lam) * ((d : ℝ) + lam / 2) ^ 2), hprod0, mul_zero, hinter0,
-      card_empty, Nat.cast_zero, mul_zero]
+  · exact mul_card_compl_le_of_subsingleton G _ _ S
   · rcases Nat.eq_zero_or_pos d with rfl | hd_pos
     · obtain ⟨a, b, hab⟩ := exists_pair_ne V
-      let z : V → ℝ := fun v ↦ if v = a then 1 else if v = b then -1 else 0
-      have hz_sum : ∑ v : V, z v = 0 := by
-        have hab_sub : ({a, b} : Finset V) ⊆ univ := subset_univ _
-        rw [← sum_subset hab_sub (fun v _ hv ↦ by
-          simp only [mem_insert, mem_singleton, not_or] at hv
-          simp only [z, hv.1, hv.2, ↓reduceIte])]
-        rw [sum_pair hab]
-        simp only [z, hab.symm, ↓reduceIte]; ring
-      have hAz : G.adjMatrix ℝ *ᵥ z = 0 := by
-        simpa only [Nat.cast_zero, zero_smul] using (isSimple_smul_walk_eq G hR hRG z).symm
-      have hzz : z ⬝ᵥ z = 2 := by
-        have hab_sub : ({a, b} : Finset V) ⊆ univ := subset_univ _
-        change ∑ v : V, z v * z v = 2
-        rw [← sum_subset hab_sub (fun v _ hv ↦ by
-          simp only [mem_insert, mem_singleton, not_or] at hv
-          simp only [z, hv.1, hv.2, ↓reduceIte, mul_zero])]
-        rw [sum_pair hab]
-        simp only [z, hab.symm, ↓reduceIte]; ring
+      let z : V → ℝ := Pi.single a 1 - Pi.single b 1
       have hlam_nn : 0 ≤ lam := by
-        have h0 := hspec z hz_sum
-        rw [hAz, dotProduct_zero, hzz] at h0
+        have h0 := hspec z (by simp [z])
+        rw [show G.adjMatrix ℝ *ᵥ z = 0 by simpa using (isSimple_smul_walk_eq G hR hRG z).symm,
+          dotProduct_zero] at h0
+        simp only [z, dotProduct_sub, sub_dotProduct, single_dotProduct, Pi.single_eq_same,
+          Pi.single_eq_of_ne hab, Pi.single_eq_of_ne hab.symm] at h0
         linarith
-      rw [interedges_eq_empty_of_isSimple_zero G hR hRG, card_empty, Nat.cast_zero, mul_zero]
-      have hnonpos : -lam * (lam / 2) ^ 2 * (#S : ℝ) * (#Sᶜ : ℝ) ≤ 0 := by
-        have hnn : 0 ≤ lam * (lam / 2) ^ 2 * (#S : ℝ) * (#Sᶜ : ℝ) := by positivity
-        linarith
-      simpa only [Nat.cast_zero, zero_sub, zero_add] using hnonpos
+      rw [interedges_eq_empty_of_isSimple_zero G hR hRG]
+      have hnn : 0 ≤ lam * (lam / 2) ^ 2 * (#S : ℝ) * (#Sᶜ : ℝ) := by positivity
+      simp only [Nat.cast_zero, zero_sub, zero_add, card_empty, mul_zero]; linarith
     · have hd_ne : (d : ℝ) ≠ 0 := Nat.cast_ne_zero.2 hd_pos.ne'
-      have hμ := secondEigenvalue_le_of_rayleigh G hd_pos hR hRG hspec
-      have hw3 := R.walk3_le_card_interedges_compl_of_secondEigenvalue_le hμ S
-      have hcard := isSimple_card_interedges_eq G hR hRG S Sᶜ
-      rw [Fintype.card_fin, ← hcard] at hw3
-      calc ((d : ℝ) - lam) * ((d : ℝ) + lam / 2) ^ 2 * (#S : ℝ) * (#Sᶜ : ℝ)
-          = (1 - lam / (d : ℝ)) * (1 + (lam / (d : ℝ)) / 2) ^ 2 * (d : ℝ) ^ 3 *
-              (#S : ℝ) * (#Sᶜ : ℝ) := by
-            field_simp [hd_ne]
-        _ ≤ ((3 - (3 / 4 : ℝ) * (lam / (d : ℝ)) ^ 2) * (d : ℝ) ^ 2 - 4 * (d : ℝ) + 2) *
-              (Fintype.card V : ℝ) * (#(G.interedges S Sᶜ) : ℝ) := hw3
-        _ = (3 * (d : ℝ) ^ 2 - 4 * (d : ℝ) + 2 - (3 / 4 : ℝ) * lam ^ 2) *
-              (Fintype.card V : ℝ) * (#(G.interedges S Sᶜ) : ℝ) := by
-            field_simp [hd_ne]; ring
+      have hw3 := R.walk3_le_card_interedges_compl_of_secondEigenvalue_le
+        (secondEigenvalue_le_of_rayleigh G hd_pos hR hRG hspec) S
+      rw [Fintype.card_fin, ← isSimple_card_interedges_eq G hR hRG] at hw3
+      rw [show ((d : ℝ) - lam) * ((d : ℝ) + lam / 2) ^ 2 =
+            (1 - lam / (d : ℝ)) * (1 + (lam / (d : ℝ)) / 2) ^ 2 * (d : ℝ) ^ 3 by field_simp,
+        show 3 * (d : ℝ) ^ 2 - 4 * (d : ℝ) + 2 - (3 / 4 : ℝ) * lam ^ 2 =
+            (3 - (3 / 4 : ℝ) * (lam / (d : ℝ)) ^ 2) * (d : ℝ) ^ 2 - 4 * (d : ℝ) + 2 by
+          field_simp
+          ring]
+      exact hw3
 
 /-- **Closed-form 3-step SOS Ramanujan edge-expansion bound (`SimpleGraph`, `1 ≤ d`):** for any
 `d`-regular one-sided Ramanujan graph `G` (`z ⬝ᵥ (A *ᵥ z) ≤ 2 √(d - 1) (z ⬝ᵥ z)` on mean-zero
@@ -541,40 +431,29 @@ theorem ramanujan_walk3_le_card_interedges {V : Type*} [Fintype V] [DecidableEq 
         2 * ((d : ℝ) - 1) * Real.sqrt ((d : ℝ) - 1)) * (#S : ℝ) * (#Sᶜ : ℝ) ≤
       (3 * (d : ℝ) ^ 2 - 7 * (d : ℝ) + 5) * (Fintype.card V : ℝ) *
         (#(G.interedges S Sᶜ) : ℝ) := by
-  have hd1 : (1 : ℝ) ≤ (d : ℝ) := Nat.one_le_cast.2 hd
   set s : ℝ := Real.sqrt ((d : ℝ) - 1)
-  have hs_sq : s ^ 2 = (d : ℝ) - 1 := Real.sq_sqrt (by linarith)
-  have hd_eq : (d : ℝ) = s ^ 2 + 1 := by linarith
+  have hs_sq : s ^ 2 = (d : ℝ) - 1 := Real.sq_sqrt (sub_nonneg.2 (Nat.one_le_cast.2 hd))
   have hw3 := walk3_oneSided_le_card_interedges G hreg (lam := 2 * s) hspec S
-  have hlhs : ((d : ℝ) - 2 * s) * ((d : ℝ) + (2 * s) / 2) ^ 2 =
-      (d : ℝ) * ((d : ℝ) ^ 2 - 3 * (d : ℝ) + 3) - 2 * ((d : ℝ) - 1) * s := by
-    rw [hd_eq]; ring
-  have hrhs : 3 * (d : ℝ) ^ 2 - 4 * (d : ℝ) + 2 - (3 / 4 : ℝ) * (2 * s) ^ 2 =
-      3 * (d : ℝ) ^ 2 - 7 * (d : ℝ) + 5 := by
-    linear_combination -3 * hs_sq
-  rwa [hlhs, hrhs] at hw3
+  rw [show ((d : ℝ) - 2 * s) * ((d : ℝ) + (2 * s) / 2) ^ 2 =
+        (d : ℝ) * ((d : ℝ) ^ 2 - 3 * (d : ℝ) + 3) - 2 * ((d : ℝ) - 1) * s by
+        linear_combination -(3 * (d : ℝ) + 2 * s) * hs_sq,
+      show 3 * (d : ℝ) ^ 2 - 4 * (d : ℝ) + 2 - (3 / 4 : ℝ) * (2 * s) ^ 2 =
+        3 * (d : ℝ) ^ 2 - 7 * (d : ℝ) + 5 by linear_combination -3 * hs_sq] at hw3
+  exact hw3
 
-private theorem bisection_card_mul_compl {S : Finset V} (hS : 2 * #S = Fintype.card V) :
-    (#S : ℝ) * (#Sᶜ : ℝ) = (#S : ℝ) ^ 2 ∧ (Fintype.card V : ℝ) = 2 * (#S : ℝ) := by
-  have hadd := card_add_card_compl S
-  have hcompl : #Sᶜ = #S := by omega
-  refine ⟨by rw [hcompl, sq], ?_⟩
-  exact_mod_cast hS.symm
-
-private theorem bisection_div_of_mul_le {V : Type*} [Fintype V] {c : ℝ} {a b : ℝ} (ha : 0 < a)
-    {e : ℝ} (he_nn : 0 ≤ e) (h : ∀ (_ : 0 < Fintype.card V), b * ((Fintype.card V : ℝ) / 2) ^ 2 ≤
-      a * (Fintype.card V : ℝ) * e) (hc : c = b / (4 * a)) :
+private theorem bisection_le_of_cut_mul {V : Type*} [Fintype V] [DecidableEq V] {a b c e : ℝ}
+    {S : Finset V} (hS : 2 * #S = Fintype.card V) (ha : 0 < a) (he : 0 ≤ e)
+    (h : b * (#S : ℝ) * (#Sᶜ : ℝ) ≤ a * (Fintype.card V : ℝ) * e) (hc : c = b / (4 * a)) :
     c * (Fintype.card V : ℝ) ≤ e := by
   rcases Nat.eq_zero_or_pos (Fintype.card V) with hV | hV
   · rwa [hV, Nat.cast_zero, mul_zero]
-  · have hn_pos : (0 : ℝ) < Fintype.card V := Nat.cast_pos.2 hV
-    have hmain := h hV
-    have hscaled : a * (Fintype.card V : ℝ) * (c * (Fintype.card V : ℝ)) ≤
-        a * (Fintype.card V : ℝ) * e := by
-      have : a * (Fintype.card V : ℝ) * ((b / (4 * a)) * (Fintype.card V : ℝ)) =
-          b * ((Fintype.card V : ℝ) / 2) ^ 2 := by field_simp [ha.ne']; ring
-      rw [hc, this]; exact hmain
-    exact le_of_mul_le_mul_left hscaled (mul_pos ha hn_pos)
+  · have hcompl : #Sᶜ = #S :=
+      Nat.add_left_cancel ((card_add_card_compl S).trans (hS.symm.trans (two_mul #S)))
+    have hV_eq : (Fintype.card V : ℝ) = 2 * (#S : ℝ) := by exact_mod_cast hS.symm
+    refine le_of_mul_le_mul_left (le_trans (le_of_eq ?_) h) (mul_pos ha (Nat.cast_pos.2 hV))
+    rw [hc, hcompl, hV_eq]
+    field_simp [ha.ne']
+    ring
 
 /-- **Cubic Ramanujan bisection bound (`d = 3`, 3-step SOS):** every balanced vertex cut
 (`2 * #S = |V|`) in a 3-regular one-sided Ramanujan simple graph (including bipartite cubic
@@ -586,14 +465,12 @@ theorem cubic_ramanujan_bisection_le_card_interedges {V : Type*} [Fintype V] [De
       z ⬝ᵥ (G.adjMatrix ℝ *ᵥ z) ≤ 2 * Real.sqrt 2 * (z ⬝ᵥ z))
     {S : Finset V} (hS : 2 * #S = Fintype.card V) :
     ((9 - 4 * Real.sqrt 2) / 44) * (Fintype.card V : ℝ) ≤ (#(G.interedges S Sᶜ) : ℝ) := by
-  refine bisection_div_of_mul_le (a := 11) (b := 9 - 4 * Real.sqrt 2) (by norm_num)
-    (Nat.cast_nonneg _) (fun _ ↦ ?_) (by ring)
-  obtain ⟨hprod, hn_eq⟩ := bisection_card_mul_compl hS
-  have h3sub : Real.sqrt (((3 : ℕ) : ℝ) - 1) = Real.sqrt 2 := by norm_num
+  have h3 : Real.sqrt (((3 : ℕ) : ℝ) - 1) = Real.sqrt 2 := by norm_num
   have hmain := ramanujan_walk3_le_card_interedges G (by decide : 1 ≤ 3) hreg
-    (fun z hz ↦ by rw [h3sub]; exact hspec z hz) S
-  rw [h3sub, mul_assoc, hprod] at hmain; norm_num at hmain
-  rw [hn_eq] at hmain ⊢; linarith
+    (fun z hz ↦ h3.symm ▸ hspec z hz) S
+  norm_num [h3] at hmain
+  exact bisection_le_of_cut_mul hS (a := 11) (b := 9 - 4 * Real.sqrt 2) (by norm_num)
+    (Nat.cast_nonneg _) hmain (by ring)
 
 /-- **Quartic Ramanujan bisection bound (`d = 4`, 3-step SOS):** every balanced vertex cut
 (`2 * #S = |V|`) in a 4-regular one-sided Ramanujan simple graph (including bipartite 4-regular
@@ -605,14 +482,12 @@ theorem quartic_ramanujan_bisection_le_card_interedges {V : Type*} [Fintype V] [
       z ⬝ᵥ (G.adjMatrix ℝ *ᵥ z) ≤ 2 * Real.sqrt 3 * (z ⬝ᵥ z))
     {S : Finset V} (hS : 2 * #S = Fintype.card V) :
     ((28 - 6 * Real.sqrt 3) / 100) * (Fintype.card V : ℝ) ≤ (#(G.interedges S Sᶜ) : ℝ) := by
-  refine bisection_div_of_mul_le (a := 25) (b := 28 - 6 * Real.sqrt 3) (by norm_num)
-    (Nat.cast_nonneg _) (fun _ ↦ ?_) (by ring)
-  obtain ⟨hprod, hn_eq⟩ := bisection_card_mul_compl hS
-  have h4sub : Real.sqrt (((4 : ℕ) : ℝ) - 1) = Real.sqrt 3 := by norm_num
+  have h4 : Real.sqrt (((4 : ℕ) : ℝ) - 1) = Real.sqrt 3 := by norm_num
   have hmain := ramanujan_walk3_le_card_interedges G (by decide : 1 ≤ 4) hreg
-    (fun z hz ↦ by rw [h4sub]; exact hspec z hz) S
-  rw [h4sub, mul_assoc, hprod] at hmain; norm_num at hmain
-  rw [hn_eq] at hmain ⊢; linarith
+    (fun z hz ↦ h4.symm ▸ hspec z hz) S
+  norm_num [h4] at hmain
+  exact bisection_le_of_cut_mul hS (a := 25) (b := 28 - 6 * Real.sqrt 3) (by norm_num)
+    (Nat.cast_nonneg _) hmain (by ring)
 
 /-- **Quintic Ramanujan bisection bound (`d = 5`, 2-step walk):** every balanced vertex cut
 (`2 * #S = |V|`) in a 5-regular one-sided Ramanujan simple graph (`lam = 2 √4 = 4`, including
@@ -625,12 +500,27 @@ theorem quintic_ramanujan_bisection_le_card_interedges {V : Type*} [Fintype V] [
       z ⬝ᵥ (G.adjMatrix ℝ *ᵥ z) ≤ 4 * (z ⬝ᵥ z))
     {S : Finset V} (hS : 2 * #S = Fintype.card V) :
     (5 / 18 : ℝ) * (Fintype.card V : ℝ) ≤ (#(G.interedges S Sᶜ) : ℝ) := by
-  refine bisection_div_of_mul_le (a := 9) (b := 10) (by norm_num)
-    (Nat.cast_nonneg _) (fun _ ↦ ?_) (by norm_num)
-  obtain ⟨hprod, hn_eq⟩ := bisection_card_mul_compl hS
   have hmain := walk2_oneSided_le_card_interedges G hreg (lam := 4) hspec S
-  rw [mul_assoc, hprod] at hmain; norm_num at hmain
-  rw [hn_eq] at hmain ⊢; linarith
+  norm_num at hmain
+  exact bisection_le_of_cut_mul hS (a := 9) (b := 10) (by norm_num)
+    (Nat.cast_nonneg _) hmain (by norm_num)
+
+private theorem exists_connected_bipartite_bisection_of {d : ℕ} (hd : 3 ≤ d) (k : ℕ) {lam c : ℝ}
+    (hlam : 2 * Real.sqrt ((d : ℝ) - 1) = lam)
+    (hbound : ∀ (G : SimpleGraph (Fin (2 ^ (k + 1) * d))) [DecidableRel G.Adj],
+      G.IsRegularOfDegree d →
+      (∀ z : Fin (2 ^ (k + 1) * d) → ℝ, ∑ v, z v = 0 →
+        z ⬝ᵥ (G.adjMatrix ℝ *ᵥ z) ≤ lam * (z ⬝ᵥ z)) →
+      ∀ S : Finset (Fin (2 ^ (k + 1) * d)), 2 * #S = Fintype.card (Fin (2 ^ (k + 1) * d)) →
+        c * (Fintype.card (Fin (2 ^ (k + 1) * d)) : ℝ) ≤ (#(G.interedges S Sᶜ) : ℝ)) :
+    ∃ (G : SimpleGraph (Fin (2 ^ (k + 1) * d))) (_ : DecidableRel G.Adj),
+      G.Connected ∧ Cslib.Ramanujan.IsRamanujanBipartite G d ∧
+        ∀ S : Finset (Fin (2 ^ (k + 1) * d)), 2 * #S = 2 ^ (k + 1) * d →
+          c * ((2 ^ (k + 1) * d : ℕ) : ℝ) ≤ (#(G.interedges S Sᶜ) : ℝ) := by
+  obtain ⟨G, hdec, hconn, hBip⟩ := Cslib.Ramanujan.exists_bipartite_ramanujan_family hd k
+  exact ⟨G, hdec, hconn, hBip, fun S hS ↦ by
+    simpa only [Fintype.card_fin] using hbound G hBip.1
+      (fun _ hz ↦ hlam ▸ hBip.rayleigh_le hz) S (by rwa [Fintype.card_fin])⟩
 
 /-- **Unconditional connected simple bipartite cubic bisection family (`d = 3`):** combining
 `Cslib.Ramanujan.exists_bipartite_ramanujan_family`, `IsRamanujanBipartite.rayleigh_le`, and
@@ -644,14 +534,9 @@ theorem exists_connected_bipartite_cubic_bisection (k : ℕ) :
         ∀ S : Finset (Fin (2 ^ (k + 1) * 3)),
           2 * #S = 2 ^ (k + 1) * 3 →
             ((9 - 4 * Real.sqrt 2) / 44) * ((2 ^ (k + 1) * 3 : ℕ) : ℝ) ≤
-              (#(G.interedges S Sᶜ) : ℝ) := by
-  obtain ⟨G, hdec, hconn, hBip⟩ :=
-    Cslib.Ramanujan.exists_bipartite_ramanujan_family (d := 3) (by decide) k
-  refine ⟨G, hdec, hconn, hBip, fun S hS ↦ ?_⟩
-  have h3sub : Real.sqrt (((3 : ℕ) : ℝ) - 1) = Real.sqrt 2 := by norm_num
-  simpa only [Fintype.card_fin] using cubic_ramanujan_bisection_le_card_interedges G hBip.1
-    (fun z hz ↦ by simpa only [h3sub] using hBip.rayleigh_le hz)
-    (by rwa [Fintype.card_fin])
+              (#(G.interedges S Sᶜ) : ℝ) :=
+  exists_connected_bipartite_bisection_of (by decide) k (by norm_num) fun G _ hreg hspec _ hS ↦
+    cubic_ramanujan_bisection_le_card_interedges G hreg hspec hS
 
 /-- **Unconditional connected simple bipartite quartic bisection family (`d = 4`):**
 for every `k : ℕ`, there exists a connected 4-regular bipartite Ramanujan **simple** graph on
@@ -663,14 +548,9 @@ theorem exists_connected_bipartite_quartic_bisection (k : ℕ) :
         ∀ S : Finset (Fin (2 ^ (k + 1) * 4)),
           2 * #S = 2 ^ (k + 1) * 4 →
             ((28 - 6 * Real.sqrt 3) / 100) * ((2 ^ (k + 1) * 4 : ℕ) : ℝ) ≤
-              (#(G.interedges S Sᶜ) : ℝ) := by
-  obtain ⟨G, hdec, hconn, hBip⟩ :=
-    Cslib.Ramanujan.exists_bipartite_ramanujan_family (d := 4) (by decide) k
-  refine ⟨G, hdec, hconn, hBip, fun S hS ↦ ?_⟩
-  have h4sub : Real.sqrt (((4 : ℕ) : ℝ) - 1) = Real.sqrt 3 := by norm_num
-  simpa only [Fintype.card_fin] using quartic_ramanujan_bisection_le_card_interedges G hBip.1
-    (fun z hz ↦ by simpa only [h4sub] using hBip.rayleigh_le hz)
-    (by rwa [Fintype.card_fin])
+              (#(G.interedges S Sᶜ) : ℝ) :=
+  exists_connected_bipartite_bisection_of (by decide) k (by norm_num) fun G _ hreg hspec _ hS ↦
+    quartic_ramanujan_bisection_le_card_interedges G hreg hspec hS
 
 /-- **Unconditional connected simple bipartite quintic bisection family (`d = 5`):**
 for every `k : ℕ`, there exists a connected 5-regular bipartite Ramanujan **simple** graph on
@@ -681,15 +561,11 @@ theorem exists_connected_bipartite_quintic_bisection (k : ℕ) :
       G.Connected ∧ Cslib.Ramanujan.IsRamanujanBipartite G 5 ∧
         ∀ S : Finset (Fin (2 ^ (k + 1) * 5)),
           2 * #S = 2 ^ (k + 1) * 5 →
-            (5 / 18 : ℝ) * ((2 ^ (k + 1) * 5 : ℕ) : ℝ) ≤ (#(G.interedges S Sᶜ) : ℝ) := by
-  obtain ⟨G, hdec, hconn, hBip⟩ :=
-    Cslib.Ramanujan.exists_bipartite_ramanujan_family (d := 5) (by decide) k
-  refine ⟨G, hdec, hconn, hBip, fun S hS ↦ ?_⟩
-  have h5sub : 2 * Real.sqrt (((5 : ℕ) : ℝ) - 1) = 4 := by
-    rw [show ((5 : ℕ) : ℝ) - 1 = (2 : ℝ) ^ 2 by norm_num, Real.sqrt_sq (by norm_num)]; norm_num
-  simpa only [Fintype.card_fin] using quintic_ramanujan_bisection_le_card_interedges G hBip.1
-    (fun z hz ↦ by simpa only [h5sub] using hBip.rayleigh_le hz)
-    (by rwa [Fintype.card_fin])
+            (5 / 18 : ℝ) * ((2 ^ (k + 1) * 5 : ℕ) : ℝ) ≤ (#(G.interedges S Sᶜ) : ℝ) :=
+  exists_connected_bipartite_bisection_of (by decide) k (by
+      rw [show ((5 : ℕ) : ℝ) - 1 = 2 ^ 2 by norm_num, Real.sqrt_sq two_pos.le]
+      norm_num)
+    fun G _ hreg hspec _ hS ↦ quintic_ramanujan_bisection_le_card_interedges G hreg hspec hS
 
 /-- **Unconditional all-degree connected simple bipartite Ramanujan bisection family (`d ≥ 3`):**
 preserves the `IsRamanujanBipartite G d` witness on `2 ^ (k + 1) * d` vertices with the 3-step SOS
@@ -702,10 +578,9 @@ theorem exists_connected_bipartite_ramanujan_walk3_family {d : ℕ} (hd : 3 ≤ 
               2 * ((d : ℝ) - 1) * Real.sqrt ((d : ℝ) - 1)) *
             (#S : ℝ) * (#Sᶜ : ℝ) ≤
           (3 * (d : ℝ) ^ 2 - 7 * (d : ℝ) + 5) *
-            ((2 ^ (k + 1) * d : ℕ) : ℝ) * (#(G.interedges S Sᶜ) : ℝ) := by
-  obtain ⟨G, hdec, hconn, hBip⟩ :=
-    Cslib.Ramanujan.exists_bipartite_ramanujan_family (d := d) hd k
-  exact ⟨G, hdec, hconn, hBip, fun S ↦ by
+            ((2 ^ (k + 1) * d : ℕ) : ℝ) * (#(G.interedges S Sᶜ) : ℝ) :=
+  let ⟨G, hdec, hconn, hBip⟩ := Cslib.Ramanujan.exists_bipartite_ramanujan_family hd k
+  ⟨G, hdec, hconn, hBip, fun S ↦ by
     simpa only [Fintype.card_fin] using
       ramanujan_walk3_le_card_interedges G (by omega) hBip.1 (fun _ hz ↦ hBip.rayleigh_le hz) S⟩
 

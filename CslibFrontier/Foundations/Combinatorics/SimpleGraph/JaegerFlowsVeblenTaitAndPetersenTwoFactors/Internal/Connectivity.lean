@@ -52,116 +52,67 @@ private theorem multiWalkIn_mono_steps {n m : ℕ} {G : FinLoopMultigraph n m} {
   | refl => exact h
   | step _ ih => exact Or.inl ih
 
-private theorem multiWalkIn_mono_edges {n m : ℕ} {G : FinLoopMultigraph n m}
-    {F₁ F₂ : Finset (Fin m)} (hsub : F₁ ⊆ F₂) {d : ℕ} {u v : Fin n}
-    (h : MultiWalkIn G F₁ d u v) : MultiWalkIn G F₂ d u v := by
-  induction d generalizing v with
-  | zero => exact h
-  | succ _ ih =>
-    exact h.elim (fun h => Or.inl (ih h)) fun ⟨w, hw, e, he, hend⟩ =>
-      Or.inr ⟨w, ih hw, e, hsub he, hend⟩
-
-private theorem multiWalkIn_trans {n m : ℕ} {G : FinLoopMultigraph n m} {F : Finset (Fin m)}
-    {d₁ d₂ : ℕ} {u w v : Fin n} (h₁ : MultiWalkIn G F d₁ u w) (h₂ : MultiWalkIn G F d₂ w v) :
-    MultiWalkIn G F (d₁ + d₂) u v := by
-  induction d₂ generalizing v with
-  | zero =>
-    change w = v at h₂
-    subst h₂
-    simpa only [Nat.add_zero] using h₁
-  | succ _ ih =>
-    exact h₂.elim (fun h => Or.inl (ih h)) fun ⟨x, hx, hadj⟩ => Or.inr ⟨x, ih hx, hadj⟩
-
-private theorem multiWalkIn_symm {n m : ℕ} {G : FinLoopMultigraph n m} {F : Finset (Fin m)}
-    {d : ℕ} {u v : Fin n} (h : MultiWalkIn G F d u v) : MultiWalkIn G F d v u := by
-  induction d generalizing u v with
-  | zero => exact h.symm
-  | succ _ ih =>
-    rcases h with h | ⟨w, hw, e, he, hend⟩
-    · exact Or.inl (ih h)
-    · simpa only [Nat.add_comm] using
-        multiWalkIn_trans (d₁ := 1) (Or.inr ⟨v, rfl, e, he, hend.symm⟩) (ih hw)
-
-private theorem multiWalkIn_stabilizes {n m : ℕ} (G : FinLoopMultigraph n m) (F : Finset (Fin m))
-    (d : ℕ) (u v : Fin n) (h : MultiWalkIn G F d u v) : MultiEdgeConn G F u v := by
-  by_cases hle : d ≤ n
-  · exact multiWalkIn_mono_steps hle h
-  · let R (t : ℕ) : Finset (Fin n) := Finset.univ.filter (MultiWalkIn G F t u)
-    have hRsub (t : ℕ) : R t ⊆ R (t + 1) := fun x hx =>
-      Finset.mem_filter.mpr ⟨Finset.mem_univ _, Or.inl (Finset.mem_filter.mp hx).right⟩
-    have hex : ∃ t < n, R t = R (t + 1) := by
-      by_contra hno
-      push Not at hno
-      have hgrow : ∀ t ≤ n, t + 1 ≤ (R t).card := by
-        intro t ht
-        induction t with
-        | zero => exact Finset.card_pos.mpr ⟨u, Finset.mem_filter.mpr ⟨Finset.mem_univ _, rfl⟩⟩
-        | succ t iht =>
-          have hc := Finset.card_lt_card (lt_of_le_of_ne (hRsub t) (hno t (by omega)))
-          have := iht (by omega)
-          omega
-      have hbound : (R n).card ≤ n := by
-        simpa only [Fintype.card_fin] using Finset.card_le_univ (R n)
-      have := hgrow n le_rfl
-      omega
-    rcases hex with ⟨t, ht, heq⟩
-    have hstab : ∀ k, R (t + k) ⊆ R t := by
-      intro k
-      induction k with
-      | zero => exact Finset.Subset.rfl
-      | succ k ih =>
-        intro x hx
-        rw [heq]
-        refine Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_⟩
-        rcases (Finset.mem_filter.mp hx).right with h1 | ⟨w, hw, hadj⟩
-        · exact Or.inl
-            (Finset.mem_filter.mp (ih (Finset.mem_filter.mpr ⟨Finset.mem_univ _, h1⟩))).right
-        · exact Or.inr ⟨w,
-            (Finset.mem_filter.mp (ih (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hw⟩))).right,
-            hadj⟩
-    have hv : v ∈ R (t + (d - t)) := by
-      rw [show t + (d - t) = d by omega]
-      exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, h⟩
-    exact multiWalkIn_mono_steps (le_of_lt ht) (Finset.mem_filter.mp (hstab (d - t) hv)).right
-
 /-- Reflexivity of `MultiEdgeConn`. -/
 theorem multiEdgeConn_refl {n m : ℕ} (G : FinLoopMultigraph n m) (F : Finset (Fin m))
     (u : Fin n) : MultiEdgeConn G F u u :=
   multiWalkIn_mono_steps (Nat.zero_le n) rfl
 
-/-- Symmetry of `MultiEdgeConn`. -/
-theorem multiEdgeConn_symm {n m : ℕ} {G : FinLoopMultigraph n m} {F : Finset (Fin m)}
-    {u v : Fin n} (h : MultiEdgeConn G F u v) : MultiEdgeConn G F v u :=
-  multiWalkIn_symm h
-
-/-- Transitivity of `MultiEdgeConn`. -/
-theorem multiEdgeConn_trans {n m : ℕ} {G : FinLoopMultigraph n m} {F : Finset (Fin m)}
-    {u w v : Fin n} (h₁ : MultiEdgeConn G F u w) (h₂ : MultiEdgeConn G F w v) :
-    MultiEdgeConn G F u v :=
-  multiWalkIn_stabilizes G F (n + n) u v (multiWalkIn_trans h₁ h₂)
-
 /-- Connectivity from single-edge adjacency. -/
 theorem multiEdgeConn_of_adj {n m : ℕ} {G : FinLoopMultigraph n m} {F : Finset (Fin m)}
     {u v : Fin n} (h : MultiEdgeAdj G F u v) : MultiEdgeConn G F u v :=
-  multiWalkIn_stabilizes G F 1 u v (Or.inr ⟨u, rfl, h⟩)
+  multiWalkIn_mono_steps (Nat.succ_le_of_lt (Nat.lt_of_le_of_lt (Nat.zero_le _) u.isLt))
+    (Or.inr ⟨u, rfl, h⟩)
 
 private theorem multiEdgeConn_of_mem {n m : ℕ} {G : FinLoopMultigraph n m} {F : Finset (Fin m)}
     {e : Fin m} (he : e ∈ F) : MultiEdgeConn G F (G.tail e) (G.head e) :=
   multiEdgeConn_of_adj ⟨e, he, Or.inl ⟨rfl, rfl⟩⟩
 
+/-- Transitivity of `MultiEdgeConn`. -/
+theorem multiEdgeConn_trans {n m : ℕ} {G : FinLoopMultigraph n m} {F : Finset (Fin m)}
+    {u w v : Fin n} (h₁ : MultiEdgeConn G F u w) (h₂ : MultiEdgeConn G F w v) :
+    MultiEdgeConn G F u v := by
+  let R (t : ℕ) : Finset (Fin n) := Finset.univ.filter (MultiWalkIn G F t u)
+  have ⟨t, ht, heq⟩ : ∃ t < n, R t = R (t + 1) := by
+    by_contra hno
+    push Not at hno
+    have hgrow : ∀ t ≤ n, t + 1 ≤ (R t).card := Nat.rec
+      (fun _ => Finset.card_pos.mpr ⟨u, Finset.mem_filter.mpr ⟨Finset.mem_univ _, rfl⟩⟩)
+      fun t ih ht => Nat.succ_le_of_lt <| (ih (by omega)).trans_lt <| Finset.card_lt_card <|
+        lt_of_le_of_ne (fun _ hx => Finset.mem_filter.mpr
+          ⟨Finset.mem_univ _, Or.inl (Finset.mem_filter.mp hx).right⟩) (hno t (by omega))
+    have := (hgrow n le_rfl).trans (Finset.card_le_univ (R n))
+    simp only [Fintype.card_fin] at this; omega
+  have hcl {a b} (h : MultiEdgeConn G F a b) (ha : a ∈ R t) : b ∈ R t :=
+    multiEdgeConn_ind (P := fun x y => x ∈ R t → y ∈ R t) (fun _ => id)
+      (fun ih hadj hx => heq ▸ Finset.mem_filter.mpr
+        ⟨Finset.mem_univ _, Or.inr ⟨_, (Finset.mem_filter.mp (ih hx)).right, hadj⟩⟩) h ha
+  exact multiWalkIn_mono_steps ht.le (Finset.mem_filter.mp (hcl h₂ (hcl h₁
+    (Finset.mem_filter.mpr ⟨Finset.mem_univ _, multiWalkIn_mono_steps (Nat.zero_le t) rfl⟩)))).right
+
+/-- Symmetry of `MultiEdgeConn`. -/
+theorem multiEdgeConn_symm {n m : ℕ} {G : FinLoopMultigraph n m} {F : Finset (Fin m)}
+    {u v : Fin n} (h : MultiEdgeConn G F u v) : MultiEdgeConn G F v u :=
+  multiEdgeConn_ind (P := fun a b => MultiEdgeConn G F b a) (multiEdgeConn_refl G F)
+    (fun ih ⟨e, he, hend⟩ => multiEdgeConn_trans (multiEdgeConn_of_adj ⟨e, he, hend.symm⟩) ih) h
+
 /-- Monotonicity of `MultiEdgeConn` under edge-set inclusion. -/
 theorem multiEdgeConn_mono {n m : ℕ} {G : FinLoopMultigraph n m} {F₁ F₂ : Finset (Fin m)}
     (hsub : F₁ ⊆ F₂) {u v : Fin n} (h : MultiEdgeConn G F₁ u v) : MultiEdgeConn G F₂ u v :=
-  multiWalkIn_mono_edges hsub h
+  multiEdgeConn_ind (P := fun a b => MultiEdgeConn G F₂ a b) (multiEdgeConn_refl G F₂)
+    (fun ih ⟨e, he, hend⟩ => multiEdgeConn_trans ih (multiEdgeConn_of_adj ⟨e, hsub he, hend⟩)) h
 
 /-- Connected component of `v` in `F`. -/
 def multiComp {n m : ℕ} (G : FinLoopMultigraph n m) (F : Finset (Fin m))
     (v : Fin n) : Finset (Fin n) :=
   Finset.univ.filter fun u => MultiEdgeConn G F v u
 
+private theorem mem_multiComp {n m : ℕ} {G : FinLoopMultigraph n m} {F : Finset (Fin m)}
+    {v u : Fin n} : u ∈ multiComp G F v ↔ MultiEdgeConn G F v u := by
+  simp only [multiComp, Finset.mem_filter, Finset.mem_univ, true_and]
+
 private theorem mem_multiComp_self {n m : ℕ} (G : FinLoopMultigraph n m) (F : Finset (Fin m))
     (v : Fin n) : v ∈ multiComp G F v :=
-  Finset.mem_filter.mpr ⟨Finset.mem_univ _, multiEdgeConn_refl G F v⟩
+  mem_multiComp.mpr (multiEdgeConn_refl G F v)
 
 /-- Canonical minimum-vertex representative of the connected component of `v`. -/
 def multiCompRep {n m : ℕ} (G : FinLoopMultigraph n m) (F : Finset (Fin m))
@@ -175,11 +126,11 @@ def compReps {n m : ℕ} (G : FinLoopMultigraph n m) (F : Finset (Fin m)) :
 
 private theorem multiCompRep_conn {n m : ℕ} (G : FinLoopMultigraph n m) (F : Finset (Fin m))
     (v : Fin n) : MultiEdgeConn G F v (multiCompRep G F v) :=
-  (Finset.mem_filter.mp (Finset.min'_mem (multiComp G F v) ⟨v, mem_multiComp_self G F v⟩)).right
+  mem_multiComp.mp (Finset.min'_mem (multiComp G F v) ⟨v, mem_multiComp_self G F v⟩)
 
 private theorem multiCompRep_le {n m : ℕ} (G : FinLoopMultigraph n m) (F : Finset (Fin m))
     {v u : Fin n} (h : MultiEdgeConn G F v u) : multiCompRep G F v ≤ u :=
-  Finset.min'_le _ u (Finset.mem_filter.mpr ⟨Finset.mem_univ _, h⟩)
+  Finset.min'_le _ u (mem_multiComp.mpr h)
 
 /-- Every component representative lies in `compReps`. -/
 theorem multiCompRep_mem_compReps {n m : ℕ} (G : FinLoopMultigraph n m) (F : Finset (Fin m))
@@ -218,11 +169,7 @@ theorem multiCompCount_empty {n m : ℕ} (G : FinLoopMultigraph n m) :
   have hconn (u v : Fin n) : MultiEdgeConn G ∅ u v ↔ u = v :=
     ⟨multiEdgeConn_ind (fun _ => rfl) fun _ ⟨_, he, _⟩ => absurd he (Finset.notMem_empty _),
      fun h => h ▸ multiEdgeConn_refl G ∅ u⟩
-  have hfilt : compReps G ∅ = Finset.univ := by
-    ext v
-    simp only [compReps, Finset.mem_filter, Finset.mem_univ, true_and, hconn]
-    exact ⟨fun _ => trivial, fun _ _ h => h ▸ le_rfl⟩
-  rw [multiCompCount_eq_card_compReps, hfilt, Finset.card_univ, Fintype.card_fin]
+  simp [multiCompCount, hconn]
 
 /-- Any nonempty vertex set has at least one connected component. -/
 theorem multiCompCount_pos {n m : ℕ} (hn : 1 ≤ n) (G : FinLoopMultigraph n m)
@@ -241,20 +188,17 @@ theorem multiEdgeConn_of_compCount_eq_one {n m : ℕ} {G : FinLoopMultigraph n m
     MultiEdgeConn G S u v := by
   rw [multiCompCount_eq_card_compReps] at h1
   rcases Finset.card_eq_one.mp h1 with ⟨r, hr⟩
-  have hu := Finset.mem_singleton.mp (hr ▸ multiCompRep_mem_compReps G S u)
-  have hv := Finset.mem_singleton.mp (hr ▸ multiCompRep_mem_compReps G S v)
-  exact multiCompRep_eq_iff.mp (hu.trans hv.symm)
+  exact multiCompRep_eq_iff.mp
+    ((Finset.mem_singleton.mp (hr ▸ multiCompRep_mem_compReps G S u)).trans
+      (Finset.mem_singleton.mp (hr ▸ multiCompRep_mem_compReps G S v)).symm)
 
 /-- If distinct vertices `u ≠ v` are connected in `F`, then some edge of `F` is incident to `u`. -/
 theorem exists_incident_of_conn_ne {n m : ℕ} {G : FinLoopMultigraph n m}
     {F : Finset (Fin m)} {u v : Fin n} (hconn : MultiEdgeConn G F u v) (hne : u ≠ v) :
-    ∃ e ∈ F, G.tail e = u ∨ G.head e = u := by
-  refine multiEdgeConn_ind (P := fun x y => x ≠ y → ∃ e ∈ F, G.tail e = x ∨ G.head e = x)
-    (fun _ h => absurd rfl h) (fun {x w _} ih ⟨e, heF, hend⟩ _ => ?_) hconn hne
-  by_cases hxw : x = w
-  · subst hxw
-    exact hend.elim (fun ⟨ht, _⟩ => ⟨e, heF, Or.inl ht⟩) (fun ⟨_, hh⟩ => ⟨e, heF, Or.inr hh⟩)
-  · exact ih hxw
+    ∃ e ∈ F, G.tail e = u ∨ G.head e = u :=
+  multiEdgeConn_ind (P := fun x y => x ≠ y → ∃ e ∈ F, G.tail e = x ∨ G.head e = x)
+    (fun _ h => absurd rfl h) (fun {x w _} ih ⟨e, heF, hend⟩ _ =>
+      if hxw : x = w then ⟨e, heF, hxw ▸ hend.imp And.left And.right⟩ else ih hxw) hconn hne
 
 /-! ### 2. Edge insertion, component-count drop, forests, and fundamental paths -/
 
@@ -265,139 +209,93 @@ theorem multiEdgeConn_insert_iff {n m : ℕ} (G : FinLoopMultigraph n m) (F : Fi
       MultiEdgeConn G F x y ∨
         (MultiEdgeConn G F x (G.tail e) ∧ MultiEdgeConn G F (G.head e) y) ∨
         (MultiEdgeConn G F x (G.head e) ∧ MultiEdgeConn G F (G.tail e) y) := by
-  constructor
-  · intro h
-    refine multiEdgeConn_ind
-      (P := fun a b => MultiEdgeConn G F a b ∨
-        (MultiEdgeConn G F a (G.tail e) ∧ MultiEdgeConn G F (G.head e) b) ∨
-        (MultiEdgeConn G F a (G.head e) ∧ MultiEdgeConn G F (G.tail e) b))
-      (fun a => Or.inl (multiEdgeConn_refl G F a))
-      (fun {a w b} ih ⟨e', he', hend⟩ => ?_) h
+  let r := multiCompRep G F
+  refine ⟨fun h => ?_, ?_⟩
+  · simp only [← multiCompRep_eq_iff]
+    refine multiEdgeConn_ind (P := fun a b => r a = r b ∨
+        (r a = r (G.tail e) ∧ r (G.head e) = r b) ∨ (r a = r (G.head e) ∧ r (G.tail e) = r b))
+      (fun _ => Or.inl rfl) (fun ih ⟨e', he', hend⟩ => ?_) h
     rcases Finset.mem_insert.mp he' with rfl | he'F
-    · rcases hend with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> rcases ih with h1 | ⟨h1, _⟩ | ⟨h1, _⟩ <;>
-        first
-        | exact Or.inl h1
-        | exact Or.inr (Or.inl ⟨h1, multiEdgeConn_refl G F _⟩)
-        | exact Or.inr (Or.inr ⟨h1, multiEdgeConn_refl G F _⟩)
-    · have hadj := multiEdgeConn_of_adj ⟨e', he'F, hend⟩
-      exact ih.elim (fun h1 => Or.inl (multiEdgeConn_trans h1 hadj)) fun h' => h'.elim
-        (fun ⟨h1, h2⟩ => Or.inr (Or.inl ⟨h1, multiEdgeConn_trans h2 hadj⟩))
-        (fun ⟨h1, h2⟩ => Or.inr (Or.inr ⟨h1, multiEdgeConn_trans h2 hadj⟩))
-  · have hsub := Finset.subset_insert e F
-    have he := multiEdgeConn_of_mem (G := G) (Finset.mem_insert_self e F)
-    rintro (h | ⟨h1, h2⟩ | ⟨h1, h2⟩)
-    · exact multiEdgeConn_mono hsub h
-    · exact multiEdgeConn_trans (multiEdgeConn_mono hsub h1)
-        (multiEdgeConn_trans he (multiEdgeConn_mono hsub h2))
-    · exact multiEdgeConn_trans (multiEdgeConn_mono hsub h1)
-        (multiEdgeConn_trans (multiEdgeConn_symm he) (multiEdgeConn_mono hsub h2))
+    · grind
+    · grind [multiCompRep_eq_of_conn (multiEdgeConn_of_adj ⟨e', he'F, hend⟩)]
+  · rintro (h | ⟨h1, h2⟩ | ⟨h1, h2⟩)
+    · exact multiEdgeConn_mono (Finset.subset_insert e F) h
+    all_goals
+      exact multiCompRep_eq_iff.mp <| by
+        grind [multiCompRep_eq_of_conn (multiEdgeConn_of_mem (G := G) (Finset.mem_insert_self e F)),
+          multiCompRep_eq_of_conn (multiEdgeConn_mono (Finset.subset_insert e F) h1),
+          multiCompRep_eq_of_conn (multiEdgeConn_mono (Finset.subset_insert e F) h2)]
 
-private theorem multiCompCount_insert_of_conn {n m : ℕ} (G : FinLoopMultigraph n m)
-    (F : Finset (Fin m)) (e : Fin m) (hc : MultiEdgeConn G F (G.tail e) (G.head e)) :
-    multiCompCount G (insert e F) = multiCompCount G F := by
-  have heq (x y : Fin n) : MultiEdgeConn G (insert e F) x y ↔ MultiEdgeConn G F x y := by
-    rw [multiEdgeConn_insert_iff]
-    exact ⟨fun h => h.elim id fun h' => h'.elim
-      (fun ⟨h1, h2⟩ => multiEdgeConn_trans h1 (multiEdgeConn_trans hc h2))
-      (fun ⟨h1, h2⟩ => multiEdgeConn_trans h1 (multiEdgeConn_trans (multiEdgeConn_symm hc) h2)),
-      Or.inl⟩
-  simp only [multiCompCount, heq]
+private theorem multiCompCount_insert {n m : ℕ} (G : FinLoopMultigraph n m)
+    (F : Finset (Fin m)) (e : Fin m) :
+    multiCompCount G (insert e F) +
+        (if MultiEdgeConn G F (G.tail e) (G.head e) then 0 else 1) =
+      multiCompCount G F := by
+  by_cases hc : MultiEdgeConn G F (G.tail e) (G.head e)
+  · simp only [hc, ↓reduceIte, add_zero]
+    exact congrArg Finset.card <| Finset.filter_congr fun _ _ => forall_congr' fun _ =>
+      imp_congr_left <| (multiEdgeConn_insert_iff G F e _ _).trans <| by
+        simp only [← multiCompRep_eq_iff]; grind [multiCompRep_eq_of_conn hc]
+  · simp only [hc, ↓reduceIte]
+    let r := multiCompRep G F
+    set a := min (r (G.tail e)) (r (G.head e))
+    set b := max (r (G.tail e)) (r (G.head e))
+    have hne : r (G.tail e) ≠ r (G.head e) := fun h => hc (multiCompRep_eq_iff.mp h)
+    have hrep : a ∈ compReps G F ∧ b ∈ compReps G F := by grind [multiCompRep_mem_compReps]
+    have hins (x u : Fin n) : MultiEdgeConn G (insert e F) x u ↔
+        r x = r u ∨ (r x = a ∧ r u = b) ∨ (r x = b ∧ r u = a) := by
+      rw [multiEdgeConn_insert_iff]
+      simp only [← multiCompRep_eq_iff]; grind
+    rw [multiCompCount_eq_card_compReps, multiCompCount_eq_card_compReps,
+      show compReps G (insert e F) = (compReps G F).erase b from Finset.ext fun x => by
+        simp only [compReps, Finset.mem_erase, Finset.mem_filter, Finset.mem_univ, true_and, hins]
+        exact ⟨fun hx => ⟨fun hxb => by
+            have := hx a (Or.inr (Or.inr ⟨(congrArg r hxb).trans (mem_compReps_iff.mp hrep.right),
+              mem_compReps_iff.mp hrep.left⟩))
+            grind, fun u hu => hx u (Or.inl (multiCompRep_eq_of_conn hu))⟩,
+          fun ⟨hxb, hx⟩ u hu => by
+            have hfx := mem_compReps_iff.mp (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hx⟩)
+            grind [multiCompRep_le G F (multiEdgeConn_refl G F u)]⟩]
+    exact Finset.card_erase_add_one hrep.right
 
-private theorem multiCompCount_insert_of_not_conn {n m : ℕ} (G : FinLoopMultigraph n m)
-    (F : Finset (Fin m)) (e : Fin m) (hnc : ¬ MultiEdgeConn G F (G.tail e) (G.head e)) :
-    multiCompCount G (insert e F) + 1 = multiCompCount G F := by
-  have hstep : ∀ {a b : Fin n}, a ∈ compReps G F → b ∈ compReps G F → a < b →
-      ((MultiEdgeConn G F a (G.tail e) ∧ MultiEdgeConn G F b (G.head e)) ∨
-        (MultiEdgeConn G F a (G.head e) ∧ MultiEdgeConn G F b (G.tail e))) →
-      multiCompCount G (insert e F) + 1 = multiCompCount G F := by
-    intro a b ha hb hlt hab
-    have hEq : compReps G (insert e F) = (compReps G F).erase b := by
-      ext x
-      simp only [Finset.mem_erase]
-      constructor
-      · intro hx
-        have hxF : x ∈ compReps G F := Finset.mem_filter.mpr ⟨Finset.mem_univ _, fun u hu =>
-          (Finset.mem_filter.mp hx).right u (multiEdgeConn_mono (Finset.subset_insert e F) hu)⟩
-        refine ⟨fun hxb => ?_, hxF⟩
-        subst hxb
-        have hba : MultiEdgeConn G (insert e F) x a := (multiEdgeConn_insert_iff G F e x a).mpr
-          (hab.elim (fun ⟨h1, h2⟩ => Or.inr (Or.inr ⟨h2, multiEdgeConn_symm h1⟩))
-            (fun ⟨h1, h2⟩ => Or.inr (Or.inl ⟨h2, multiEdgeConn_symm h1⟩)))
-        exact not_lt_of_ge ((Finset.mem_filter.mp hx).right a hba) hlt
-      · rintro ⟨hxb, hxF⟩
-        have hrep : ∀ {w z : Fin n}, w ∈ compReps G F →
-            MultiEdgeConn G F x z → MultiEdgeConn G F w z → x = w := fun hw hxz hwz => by
-          have h := multiCompRep_eq_of_conn (multiEdgeConn_trans hxz (multiEdgeConn_symm hwz))
-          rwa [mem_compReps_iff.mp hxF, mem_compReps_iff.mp hw] at h
-        have hle_via : ∀ {u z₁ z₂ : Fin n}, MultiEdgeConn G F x z₁ → MultiEdgeConn G F a z₁ →
-            MultiEdgeConn G F b z₂ → MultiEdgeConn G F z₂ u → x ≤ u := fun h1 ha1 hb2 h2 =>
-          hrep ha h1 ha1 ▸ le_trans (le_of_lt hlt)
-            ((Finset.mem_filter.mp hb).right _ (multiEdgeConn_trans hb2 h2))
-        refine Finset.mem_filter.mpr ⟨Finset.mem_univ _, fun u hu => ?_⟩
-        rcases (multiEdgeConn_insert_iff G F e x u).mp hu with hu | ⟨h1, h2⟩ | ⟨h1, h2⟩
-        · exact (Finset.mem_filter.mp hxF).right u hu
-        · exact hab.elim (fun ⟨ha1, hb2⟩ => hle_via h1 ha1 hb2 h2)
-            (fun ⟨_, hb1⟩ => absurd (hrep hb h1 hb1) hxb)
-        · exact hab.elim (fun ⟨_, hb2⟩ => absurd (hrep hb h1 hb2) hxb)
-            (fun ⟨ha2, hb1⟩ => hle_via h1 ha2 hb1 h2)
-    rw [multiCompCount_eq_card_compReps, multiCompCount_eq_card_compReps, hEq]
-    exact Finset.card_erase_add_one hb
-  rcases lt_or_gt_of_ne (fun h => hnc (multiCompRep_eq_iff.mp h)) with hlt | hgt
-  · exact hstep (multiCompRep_mem_compReps G F _) (multiCompRep_mem_compReps G F _) hlt
-      (Or.inl ⟨multiEdgeConn_symm (multiCompRep_conn G F _),
-        multiEdgeConn_symm (multiCompRep_conn G F _)⟩)
-  · exact hstep (multiCompRep_mem_compReps G F _) (multiCompRep_mem_compReps G F _) hgt
-      (Or.inr ⟨multiEdgeConn_symm (multiCompRep_conn G F _),
-        multiEdgeConn_symm (multiCompRep_conn G F _)⟩)
-
-private theorem le_card_add_multiCompCount {n m : ℕ} (G : FinLoopMultigraph n m)
-    (F : Finset (Fin m)) : n ≤ F.card + multiCompCount G F := by
-  induction F using Finset.induction_on with
-  | empty => rw [Finset.card_empty, multiCompCount_empty, zero_add]
-  | insert e s he ih =>
-    rw [Finset.card_insert_of_notMem he]
-    by_cases hc : MultiEdgeConn G s (G.tail e) (G.head e)
-    · rw [multiCompCount_insert_of_conn G s e hc]
-      omega
-    · have := multiCompCount_insert_of_not_conn G s e hc
-      omega
+private theorem card_add_multiCompCount_mono {n m : ℕ} (G : FinLoopMultigraph n m)
+    {F₁ F₂ : Finset (Fin m)} (hsub : F₁ ⊆ F₂) :
+    F₁.card + multiCompCount G F₁ ≤ F₂.card + multiCompCount G F₂ :=
+  (Finset.union_sdiff_of_subset hsub) ▸ Finset.induction_on
+    (motive := fun D => Disjoint F₁ D →
+      F₁.card + multiCompCount G F₁ ≤ (F₁ ∪ D).card + multiCompCount G (F₁ ∪ D))
+    (F₂ \ F₁) (by simp) (fun e s he ih hdisj => by
+      rw [Finset.disjoint_insert_right] at hdisj
+      rw [Finset.union_insert, Finset.card_insert_of_notMem (by simp [hdisj.left, he])]
+      have := ih hdisj.right
+      have := multiCompCount_insert G (F₁ ∪ s) e
+      split_ifs at this <;> omega) Finset.disjoint_sdiff
 
 /-- Forest characterization for inserting a new edge `e ∉ F`. -/
 theorem isMultiForest_insert_iff {n m : ℕ} (G : FinLoopMultigraph n m)
     {F : Finset (Fin m)} {e : Fin m} (he : e ∉ F) :
     IsMultiForest G (insert e F) ↔
       IsMultiForest G F ∧ ¬ MultiEdgeConn G F (G.tail e) (G.head e) := by
-  unfold IsMultiForest
-  rw [Finset.card_insert_of_notMem he]
-  have hle := le_card_add_multiCompCount G F
-  by_cases hc : MultiEdgeConn G F (G.tail e) (G.head e)
-  · rw [multiCompCount_insert_of_conn G F e hc]
-    exact ⟨fun h => by omega, fun ⟨_, hnc⟩ => absurd hc hnc⟩
-  · have := multiCompCount_insert_of_not_conn G F e hc
-    exact ⟨fun h => ⟨by omega, hc⟩, fun ⟨h, _⟩ => by omega⟩
+  have hle := card_add_multiCompCount_mono G (Finset.empty_subset F)
+  have hins := multiCompCount_insert G F e
+  simp only [IsMultiForest, Finset.card_empty, multiCompCount_empty, zero_add,
+    Finset.card_insert_of_notMem he] at hle ⊢
+  split_ifs at hins <;> grind
 
 /-- Every edge of a forest disconnects its endpoints upon deletion. -/
 theorem isMultiForest_acyclic {n m : ℕ} {G : FinLoopMultigraph n m} {F : Finset (Fin m)}
     (hF : IsMultiForest G F) {e : Fin m} (he : e ∈ F) :
-    ¬ MultiEdgeConn G (F.erase e) (G.tail e) (G.head e) := by
-  rw [← Finset.insert_erase he] at hF
-  exact ((isMultiForest_insert_iff G (Finset.notMem_erase e F)).mp hF).right
+    ¬ MultiEdgeConn G (F.erase e) (G.tail e) (G.head e) :=
+  ((isMultiForest_insert_iff G (Finset.notMem_erase e F)).mp
+    (by rwa [Finset.insert_erase he])).right
 
 /-- Any subset of a forest is a forest. -/
 theorem isMultiForest_subset {n m : ℕ} {G : FinLoopMultigraph n m}
     {F₁ F₂ : Finset (Fin m)} (hF₂ : IsMultiForest G F₂) (hsub : F₁ ⊆ F₂) :
     IsMultiForest G F₁ := by
-  have haux (D : Finset (Fin m)) : Disjoint F₁ D → IsMultiForest G (F₁ ∪ D) →
-      IsMultiForest G F₁ := by
-    induction D using Finset.induction_on with
-    | empty => simpa only [Finset.union_empty] using fun _ h => h
-    | insert e s he ih =>
-      intro hdisj hfor
-      rw [Finset.disjoint_insert_right] at hdisj
-      rw [Finset.union_insert] at hfor
-      have hnot : e ∉ F₁ ∪ s := fun h => (Finset.mem_union.mp h).elim hdisj.left he
-      exact ih hdisj.right ((isMultiForest_insert_iff G hnot).mp hfor).left
-  exact haux (F₂ \ F₁) Finset.disjoint_sdiff ((Finset.union_sdiff_of_subset hsub).symm ▸ hF₂)
+  have h1 := card_add_multiCompCount_mono G (Finset.empty_subset F₁)
+  have h2 := card_add_multiCompCount_mono G hsub
+  simp only [IsMultiForest, Finset.card_empty, multiCompCount_empty, zero_add] at h1 hF₂ ⊢; omega
 
 /-- Unique minimal connecting edge subset (fundamental path) between `u` and `v` in a forest `I`. -/
 @[expose] def fundPath {n m : ℕ} (G : FinLoopMultigraph n m) (I : Finset (Fin m))
@@ -409,33 +307,27 @@ theorem fundPath_spec {n m : ℕ} {G : FinLoopMultigraph n m} {I : Finset (Fin m
     (hI : IsMultiForest G I) {u v : Fin n} (huv : MultiEdgeConn G I u v) :
     MultiEdgeConn G (fundPath G I u v) u v ∧
       ∀ y ∈ fundPath G I u v, ¬ MultiEdgeConn G ((fundPath G I u v).erase y) u v := by
-  let cands := I.powerset.filter fun K => MultiEdgeConn G K u v
-  rcases Finset.exists_min_image cands Finset.card
+  rcases Finset.exists_min_image (I.powerset.filter fun K => MultiEdgeConn G K u v) Finset.card
       ⟨I, Finset.mem_filter.mpr ⟨Finset.mem_powerset_self I, huv⟩⟩ with ⟨K, hKc, hKmin⟩
-  have hKsub : K ⊆ I := Finset.mem_powerset.mp (Finset.mem_filter.mp hKc).left
-  have hKconn : MultiEdgeConn G K u v := (Finset.mem_filter.mp hKc).right
-  have hKmin_er : ∀ y ∈ K, ¬ MultiEdgeConn G (K.erase y) u v := fun y hyK hc => by
-    have hle := hKmin (K.erase y) (Finset.mem_filter.mpr
-      ⟨Finset.mem_powerset.mpr ((Finset.erase_subset y K).trans hKsub), hc⟩)
-    have hlt := Finset.card_erase_lt_of_mem hyK
-    omega
-  have hKeq : K = fundPath G I u v := by
-    refine Finset.Subset.antisymm (fun y hyK => Finset.mem_filter.mpr ⟨hKsub hyK, fun hIy => ?_⟩)
-      fun y hyP => by
-        by_contra hyK
-        have hsub : K ⊆ I.erase y := fun x hx =>
-          Finset.mem_erase.mpr ⟨fun hxy => hyK (hxy ▸ hx), hKsub hx⟩
-        exact (Finset.mem_filter.mp hyP).right (multiEdgeConn_mono hsub hKconn)
-    have hins : MultiEdgeConn G (insert y (K.erase y)) u v := by rwa [Finset.insert_erase hyK]
-    have hsub_er := Finset.erase_subset_erase y hKsub
-    rcases (multiEdgeConn_insert_iff G (K.erase y) y u v).mp hins with h0 | ⟨h1, h2⟩ | ⟨h1, h2⟩
-    · exact hKmin_er y hyK h0
-    · exact isMultiForest_acyclic hI (hKsub hyK)
-        (multiEdgeConn_trans (multiEdgeConn_symm (multiEdgeConn_mono hsub_er h1))
-          (multiEdgeConn_trans hIy (multiEdgeConn_symm (multiEdgeConn_mono hsub_er h2))))
-    · exact isMultiForest_acyclic hI (hKsub hyK)
-        (multiEdgeConn_trans (multiEdgeConn_mono hsub_er h2)
-          (multiEdgeConn_trans (multiEdgeConn_symm hIy) (multiEdgeConn_mono hsub_er h1)))
+  rcases Finset.mem_filter.mp hKc with ⟨hKp, hKconn⟩
+  have hKsub : K ⊆ I := Finset.mem_powerset.mp hKp
+  have hKmin_er (y : Fin m) (hyK : y ∈ K) (hc : MultiEdgeConn G (K.erase y) u v) : False :=
+    not_lt_of_ge (hKmin (K.erase y) (Finset.mem_filter.mpr
+      ⟨Finset.mem_powerset.mpr ((Finset.erase_subset y K).trans hKsub), hc⟩))
+      (Finset.card_erase_lt_of_mem hyK)
+  have hKeq : K = fundPath G I u v := Finset.Subset.antisymm
+    (fun y hyK => Finset.mem_filter.mpr ⟨hKsub hyK, fun hIy => by
+      have hsub := Finset.erase_subset_erase y hKsub
+      rcases (multiEdgeConn_insert_iff G (K.erase y) y u v).mp (by rwa [Finset.insert_erase hyK])
+        with h0 | ⟨h1, h2⟩ | ⟨h1, h2⟩
+      · exact hKmin_er y hyK h0
+      all_goals
+        exact isMultiForest_acyclic hI (hKsub hyK) <| multiCompRep_eq_iff.mp <| by
+          grind [multiCompRep_eq_of_conn (multiEdgeConn_mono hsub h1),
+            multiCompRep_eq_of_conn (multiEdgeConn_mono hsub h2), multiCompRep_eq_of_conn hIy]⟩)
+    fun y hyP => by_contra fun hyK => (Finset.mem_filter.mp hyP).right <|
+      multiEdgeConn_mono (F₂ := I.erase y)
+        (fun x hx => Finset.mem_erase.mpr ⟨fun hxy => hyK (hxy ▸ hx), hKsub hx⟩) hKconn
   exact hKeq ▸ ⟨hKconn, hKmin_er⟩
 
 /-! ### 3. Cut, edge-partition, bridge, and spanning-tree-packing helpers -/
@@ -498,93 +390,66 @@ theorem union_cut_compl_eq_univ {n m : ℕ} (G : FinLoopMultigraph n m) (S : Fin
 
 private theorem isBridgeMultiEdge_iff_not_conn {n m : ℕ} (G : FinLoopMultigraph n m) (e : Fin m) :
     IsBridgeMultiEdge G e ↔ ¬ MultiEdgeConn G (Finset.univ.erase e) (G.tail e) (G.head e) := by
+  have hins := Finset.insert_erase (Finset.mem_univ e) ▸
+    multiCompCount_insert G (Finset.univ.erase e) e
   unfold IsBridgeMultiEdge
-  have hins : insert e (Finset.univ.erase e) = Finset.univ :=
-    Finset.insert_erase (Finset.mem_univ e)
-  by_cases hc : MultiEdgeConn G (Finset.univ.erase e) (G.tail e) (G.head e)
-  · have heq := multiCompCount_insert_of_conn G (Finset.univ.erase e) e hc
-    rw [hins] at heq
-    rw [heq]
-    exact ⟨fun h => absurd h (lt_irrefl _), fun h => absurd hc h⟩
-  · have hdec := multiCompCount_insert_of_not_conn G (Finset.univ.erase e) e hc
-    rw [hins] at hdec
-    exact ⟨fun _ => hc, fun _ => by omega⟩
+  split_ifs at hins <;> grind
 
 /-- A multigraph is bridgeless iff no vertex cut has size `1`. -/
 theorem isBridgelessMulti_iff_cut_ne_one {n m : ℕ} (G : FinLoopMultigraph n m) :
-    IsBridgelessMulti G ↔ ∀ S : Finset (Fin n), cutMultiEdgeCount G S ≠ 1 := by
-  constructor
-  · intro hbr S hcard
-    rcases Finset.card_eq_one.mp hcard with ⟨e, heS⟩
-    have hpres : ∀ u v, MultiEdgeConn G (Finset.univ.erase e) u v → (u ∈ S ↔ v ∈ S) := fun u v =>
-      multiEdgeConn_ind (P := fun a b => a ∈ S ↔ b ∈ S) (fun _ => Iff.rfl)
-        (fun {x w y} ih ⟨x', hx', hend⟩ => by
-          have hxx := tail_mem_iff_head_mem_of_not_cut (G := G) (S := S) (e := x') (by
-            rw [heS, Finset.mem_singleton]
-            exact (Finset.mem_erase.mp hx').left)
-          rcases hend with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-          · exact ih.trans hxx
-          · exact ih.trans hxx.symm)
-    refine hbr e ((isBridgeMultiEdge_iff_not_conn G e).mpr fun hc => ?_)
-    have hiff := hpres _ _ hc
-    have hcut := mem_cutMultiEdgeSet.mp (heS ▸ Finset.mem_singleton_self e)
-    tauto
-  · intro hne1 e hbr
-    have hnc := (isBridgeMultiEdge_iff_not_conn G e).mp hbr
-    set S := multiComp G (Finset.univ.erase e) (G.tail e)
-    have hcut : cutMultiEdgeSet G S = {e} := by
-      ext x
-      simp only [mem_cutMultiEdgeSet, Finset.mem_singleton]
-      refine ⟨fun hx => by_contra fun hxe => ?_, fun h => h ▸
-        Or.inl ⟨mem_multiComp_self G _ _, fun h' => hnc (Finset.mem_filter.mp h').right⟩⟩
-      have hconn_x := multiEdgeConn_of_mem (G := G) (Finset.mem_erase.mpr ⟨hxe, Finset.mem_univ x⟩)
-      rcases hx with ⟨ht, hh⟩ | ⟨ht, hh⟩
-      · exact hh (Finset.mem_filter.mpr ⟨Finset.mem_univ _,
-          multiEdgeConn_trans (Finset.mem_filter.mp ht).right hconn_x⟩)
-      · exact ht (Finset.mem_filter.mpr ⟨Finset.mem_univ _,
-          multiEdgeConn_trans (Finset.mem_filter.mp hh).right (multiEdgeConn_symm hconn_x)⟩)
-    exact hne1 S (by
-      unfold cutMultiEdgeCount
-      rw [hcut, Finset.card_singleton])
+    IsBridgelessMulti G ↔ ∀ S : Finset (Fin n), cutMultiEdgeCount G S ≠ 1 :=
+  ⟨fun hbr S hcard => (Finset.card_eq_one.mp hcard).elim fun e heS =>
+      hbr e ((isBridgeMultiEdge_iff_not_conn G e).mpr fun hc => by
+        have hiff := multiEdgeConn_ind (P := fun a b => a ∈ S ↔ b ∈ S) (fun _ => Iff.rfl)
+          (fun ih ⟨x', hx', hend⟩ => by
+            have : x' ∉ cutMultiEdgeSet G S := by
+              simpa only [heS, Finset.mem_singleton] using (Finset.mem_erase.mp hx').left
+            grind) hc
+        have : e ∈ cutMultiEdgeSet G S := heS ▸ Finset.mem_singleton_self e
+        grind),
+    fun hne1 e hbr => hne1 (multiComp G (Finset.univ.erase e) (G.tail e))
+      (Finset.card_eq_one.mpr ⟨e, Finset.ext fun x => by
+        have hnc := (isBridgeMultiEdge_iff_not_conn G e).mp hbr
+        simp only [mem_cutMultiEdgeSet, mem_multiComp, Finset.mem_singleton, ← multiCompRep_eq_iff]
+        exact ⟨fun hx => by_contra fun hxe => by
+            grind [multiCompRep_eq_of_conn (multiEdgeConn_of_mem (G := G)
+              (Finset.mem_erase.mpr ⟨hxe, Finset.mem_univ x⟩))],
+          fun h => h.symm ▸ Or.inl ⟨rfl, fun h' => hnc (multiCompRep_eq_iff.mp h')⟩⟩⟩)⟩
+
+private theorem mem_partition_eq_iff {n : ℕ} {P : Finset (Finset (Fin n))}
+    (hP : IsFinVertPartition n P) {v : Fin n} {Bv : Finset (Fin n)} (hBv : Bv ∈ P)
+    (hv : v ∈ Bv) {B : Finset (Fin n)} (hB : B ∈ P) : v ∈ B ↔ B = Bv :=
+  ⟨fun h => by_contra fun hne => Finset.disjoint_left.mp (hP.right.left B hB Bv hBv hne) h hv,
+   fun h => h ▸ hv⟩
 
 /-- A spanning tree crosses any vertex partition `P` in at least `P.card - 1` edges. -/
 theorem tree_cross_ge_of_partition {n m : ℕ} {G : FinLoopMultigraph n m}
     {T : Finset (Fin m)} (hT : IsMultiSpanningTree G T)
     {P : Finset (Finset (Fin n))} (hP : IsFinVertPartition n P) :
     P.card - 1 ≤ (T ∩ crossMultiEdgeSet G P).card := by
-  rcases hP with ⟨hPne, hPdisj, _⟩
   set F := T \ crossMultiEdgeSet G P
-  have hF_same : ∀ u v, MultiEdgeConn G F u v → ∀ B ∈ P, u ∈ B → v ∈ B := fun u v h =>
+  have hF_same {u v : Fin n} (h : MultiEdgeConn G F u v) : ∀ B ∈ P, u ∈ B → v ∈ B :=
     multiEdgeConn_ind (P := fun a b => ∀ B ∈ P, a ∈ B → b ∈ B) (fun _ _ _ hu => hu)
-      (fun {x w y} ih ⟨e, heF, hend⟩ B hBP hxB => by
-        have hwB := ih B hBP hxB
-        have heNotCr : e ∉ crossMultiEdgeSet G P := (Finset.mem_sdiff.mp heF).right
-        simp only [crossMultiEdgeSet, Finset.mem_filter, Finset.mem_univ, true_and,
-          not_forall, not_not] at heNotCr
-        rcases heNotCr with ⟨B', hB'P, htB', hhB'⟩
-        have huniq : ∀ z, z ∈ B → z ∈ B' → B = B' := fun z hzB hzB' => by_contra fun hne =>
-          Finset.disjoint_left.mp (hPdisj B hBP B' hB'P hne) hzB hzB'
-        rcases hend with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-        · exact (huniq _ hwB htB') ▸ hhB'
-        · exact (huniq _ hwB hhB') ▸ htB') h
-  let f : {B : Finset (Fin n) // B ∈ P} → Fin n := fun B => B.val.min' (hPne B.val B.property)
-  have hfinj : Function.Injective f := fun B₁ B₂ hEq => Subtype.ext <| by_contra fun hne =>
-    let hm1 : f B₁ ∈ B₁.val := Finset.min'_mem _ _
-    let hm2 : f B₂ ∈ B₂.val := Finset.min'_mem _ _
-    Finset.disjoint_left.mp (hPdisj B₁.val B₁.property B₂.val B₂.property hne) hm1 (hEq ▸ hm2)
+      (fun ih ⟨e, heF, hend⟩ B hBP hxB => by
+        rcases (by simpa only [crossMultiEdgeSet, Finset.mem_filter, Finset.mem_univ, true_and,
+            not_forall, not_not, exists_prop] using (Finset.mem_sdiff.mp heF).right :
+            ∃ B', B' ∈ P ∧ G.tail e ∈ B' ∧ G.head e ∈ B') with ⟨B', hB'P, htB', hhB'⟩
+        exact (mem_partition_eq_iff hP hB'P
+            (hend.elim (fun h => h.left ▸ htB') (fun h => h.right ▸ hhB')) hBP).mp (ih B hBP hxB) ▸
+          hend.elim (fun h => h.right ▸ hhB') (fun h => h.left ▸ htB')) h
   have hcomp_ge : P.card ≤ multiCompCount G F := by
-    rw [multiCompCount_eq_card_compReps, ← Fintype.card_coe P, ← Finset.card_univ,
-      ← Finset.card_image_of_injective Finset.univ hfinj]
-    refine Finset.card_le_card fun v hv => ?_
-    rcases Finset.mem_image.mp hv with ⟨B, _, rfl⟩
-    exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, fun u hu =>
-      Finset.min'_le B.val u (hF_same (f B) u hu B.val B.property (Finset.min'_mem _ _))⟩
-  have hF_for : IsMultiForest G F := isMultiForest_subset hT.left Finset.sdiff_subset
+    rw [multiCompCount_eq_card_compReps, ← Finset.card_attach]
+    exact Finset.card_le_card_of_injOn (fun B => B.val.min' (hP.left B.val B.property))
+      (fun B _ => Finset.mem_filter.mpr ⟨Finset.mem_univ _, fun u hu =>
+        Finset.min'_le _ u (hF_same hu B.val B.property (Finset.min'_mem _ _))⟩)
+      (fun B₁ _ B₂ _ hEq => Subtype.ext <|
+        (mem_partition_eq_iff hP B₂.property (Finset.min'_mem _ _) B₁.property).mp
+          (by dsimp only at hEq; exact hEq ▸ Finset.min'_mem _ _))
+  have hF_for : F.card + multiCompCount G F = n := isMultiForest_subset hT.left Finset.sdiff_subset
+  have hT_for : T.card + multiCompCount G T = n := hT.left
   have hsplit : (T ∩ crossMultiEdgeSet G P).card + F.card = T.card :=
-    Finset.card_inter_add_card_sdiff T (crossMultiEdgeSet G P)
-  have hT_for := hT.left
-  have hT_comp := hT.right
-  unfold IsMultiForest at hF_for hT_for
+    Finset.card_inter_add_card_sdiff T _
+  have := hT.right
   omega
 
 /-- The connected components of an edge set `A` form a vertex partition of size `multiCompCount G A`
@@ -592,87 +457,53 @@ whose crossing edges all lie outside `A`. -/
 theorem compPartition_spec {n m : ℕ} (G : FinLoopMultigraph n m) (A : Finset (Fin m)) :
     let P := (compReps G A).image (fun r => multiComp G A r)
     IsFinVertPartition n P ∧ P.card = multiCompCount G A ∧
-      crossMultiEdgeSet G P ⊆ Finset.univ \ A := by
-  dsimp only
-  set P := (compReps G A).image (fun r => multiComp G A r)
-  refine ⟨⟨fun B hB => ?_, fun B₁ hB₁ B₂ hB₂ hne => ?_, fun v => ?_⟩, ?_, fun e he => ?_⟩
-  · rcases Finset.mem_image.mp hB with ⟨r, _, rfl⟩
-    exact ⟨r, mem_multiComp_self G A r⟩
-  · rcases Finset.mem_image.mp hB₁ with ⟨r₁, _, rfl⟩
-    rcases Finset.mem_image.mp hB₂ with ⟨r₂, _, rfl⟩
-    refine Finset.disjoint_left.mpr fun v hv1 hv2 => hne ?_
-    have h12 := multiEdgeConn_trans (Finset.mem_filter.mp hv1).right
-      (multiEdgeConn_symm (Finset.mem_filter.mp hv2).right)
-    ext u
-    simp only [multiComp, Finset.mem_filter, Finset.mem_univ, true_and]
-    exact ⟨fun h => multiEdgeConn_trans (multiEdgeConn_symm h12) h,
-      fun h => multiEdgeConn_trans h12 h⟩
-  · exact ⟨multiComp G A (multiCompRep G A v),
+      crossMultiEdgeSet G P ⊆ Finset.univ \ A :=
+  ⟨⟨fun _ hB => (Finset.mem_image.mp hB).elim fun r ⟨_, hr⟩ => ⟨r, hr ▸ mem_multiComp_self G A r⟩,
+    fun _ hB₁ _ hB₂ hne => (Finset.mem_image.mp hB₁).elim fun _ ⟨_, h1⟩ =>
+      (Finset.mem_image.mp hB₂).elim fun _ ⟨_, h2⟩ => h1 ▸ h2 ▸
+        Finset.disjoint_left.mpr fun _ hv1 hv2 => hne <| h1 ▸ h2 ▸ Finset.ext fun _ => by
+          simp only [mem_multiComp, ← multiCompRep_eq_iff] at hv1 hv2 ⊢; grind,
+    fun v => ⟨multiComp G A (multiCompRep G A v),
       Finset.mem_image_of_mem _ (multiCompRep_mem_compReps G A v),
-      Finset.mem_filter.mpr ⟨Finset.mem_univ _, multiEdgeConn_symm (multiCompRep_conn G A v)⟩⟩
-  · rw [multiCompCount_eq_card_compReps]
-    refine Finset.card_image_of_injOn fun r₁ hr₁ r₂ hr₂ hEq => ?_
-    have h := multiCompRep_eq_of_conn
-      (Finset.mem_filter.mp (hEq ▸ mem_multiComp_self G A r₁)).right
-    rw [mem_compReps_iff.mp hr₁, mem_compReps_iff.mp hr₂] at h
-    exact h.symm
-  · refine Finset.mem_sdiff.mpr ⟨Finset.mem_univ _, fun heA => ?_⟩
-    set r := multiCompRep G A (G.tail e)
-    exact (Finset.mem_filter.mp he).right (multiComp G A r)
-      (Finset.mem_image_of_mem _ (multiCompRep_mem_compReps G A (G.tail e)))
-      ⟨Finset.mem_filter.mpr ⟨Finset.mem_univ _, multiEdgeConn_symm (multiCompRep_conn G A _)⟩,
-       Finset.mem_filter.mpr ⟨Finset.mem_univ _,
-         multiEdgeConn_trans (multiEdgeConn_symm (multiCompRep_conn G A _))
-           (multiEdgeConn_of_mem heA)⟩⟩
+      mem_multiComp.mpr (multiEdgeConn_symm (multiCompRep_conn G A v))⟩⟩,
+    (multiCompCount_eq_card_compReps G A).symm ▸ Finset.card_image_of_injOn
+      fun r₁ hr₁ r₂ hr₂ hEq => by
+        grind [mem_compReps_iff.mp hr₁, mem_compReps_iff.mp hr₂,
+          multiCompRep_eq_of_conn (mem_multiComp.mp (hEq ▸ mem_multiComp_self G A r₁))],
+    fun e he => Finset.mem_sdiff.mpr ⟨Finset.mem_univ _, fun heA =>
+      (Finset.mem_filter.mp he).right _
+        (Finset.mem_image_of_mem _ (multiCompRep_mem_compReps G A (G.tail e)))
+        ⟨mem_multiComp.mpr (multiEdgeConn_symm (multiCompRep_conn G A _)),
+         mem_multiComp.mpr (multiEdgeConn_trans (multiEdgeConn_symm (multiCompRep_conn G A _))
+           (multiEdgeConn_of_mem heA))⟩⟩⟩
 
 /-- Handshaking double-counting identity across a vertex partition `P`. -/
 theorem sum_cutMultiEdgeCount_eq_two_mul_cross {n m : ℕ} (G : FinLoopMultigraph n m)
     {P : Finset (Finset (Fin n))} (hP : IsFinVertPartition n P) :
     (∑ B ∈ P, cutMultiEdgeCount G B) = 2 * crossMultiEdgeCount G P := by
-  rcases hP with ⟨_, hPdisj, hPcov⟩
   unfold cutMultiEdgeCount crossMultiEdgeCount
-  have h1 : ∀ B ∈ P, (cutMultiEdgeSet G B).card =
-      ∑ e : Fin m, if e ∈ cutMultiEdgeSet G B then 1 else 0 := fun B _ => by
-    rw [← Finset.card_filter, Finset.filter_mem_eq_inter, Finset.univ_inter]
-  rw [Finset.sum_congr rfl h1, Finset.sum_comm]
-  have h2 (e : Fin m) : (∑ B ∈ P, if e ∈ cutMultiEdgeSet G B then 1 else 0) =
-      if e ∈ crossMultiEdgeSet G P then 2 else 0 := by
-    rcases hPcov (G.tail e) with ⟨Bt, hBtP, hte⟩
-    rcases hPcov (G.head e) with ⟨Bh, hBhP, hhe⟩
-    have huniq {v : Fin n} {Bv : Finset (Fin n)} (hBv : Bv ∈ P) (hv : v ∈ Bv) :
-        ∀ B ∈ P, v ∈ B ↔ B = Bv := fun B hB =>
-      ⟨fun h => by_contra fun hne => Finset.disjoint_left.mp (hPdisj B hB Bv hBv hne) h hv,
-       fun h => h ▸ hv⟩
-    by_cases hsame : Bt = Bh
-    · have hnotCr : e ∉ crossMultiEdgeSet G P := by
-        simp only [crossMultiEdgeSet, Finset.mem_filter, Finset.mem_univ, true_and, not_forall,
-          not_not]
-        exact ⟨Bt, hBtP, hte, hsame ▸ hhe⟩
-      rw [ite_eq_right_iff.mpr fun h => absurd h hnotCr]
-      refine Finset.sum_eq_zero fun B hB => ite_eq_right_iff.mpr fun hcut => ?_
-      have := huniq hBtP hte B hB
-      have := huniq hBhP hhe B hB
-      grind
-    · have hCr : e ∈ crossMultiEdgeSet G P := Finset.mem_filter.mpr ⟨Finset.mem_univ _,
-        fun B hB ⟨htB, hhB⟩ => hsame (((huniq hBtP hte B hB).mp htB).symm.trans
-          ((huniq hBhP hhe B hB).mp hhB))⟩
-      have hfilt : P.filter (fun B => e ∈ cutMultiEdgeSet G B) = {Bt, Bh} := by
-        ext B
-        simp only [Finset.mem_filter, Finset.mem_insert, Finset.mem_singleton]
-        refine ⟨fun ⟨hBP, hcut⟩ => ?_, fun h => h.elim (fun h => h ▸ ⟨hBtP, ?_⟩)
-          (fun h => h ▸ ⟨hBhP, ?_⟩)⟩
-        · have := huniq hBtP hte B hBP
-          have := huniq hBhP hhe B hBP
-          grind
-        · have := huniq hBhP hhe Bt hBtP
-          grind
-        · have := huniq hBtP hte Bh hBhP
-          grind
-      rw [ite_eq_left_iff.mpr fun h => absurd hCr h, ← Finset.card_filter, hfilt,
-        Finset.card_pair hsame]
-  rw [Finset.sum_congr rfl fun e _ => h2 e, Finset.sum_ite, Finset.sum_const,
-    Finset.sum_const_zero, add_zero, smul_eq_mul, Finset.filter_mem_eq_inter,
-    Finset.univ_inter, Nat.mul_comm]
+  rw [Finset.sum_congr rfl fun B _ => show (cutMultiEdgeSet G B).card =
+        ∑ e : Fin m, if e ∈ cutMultiEdgeSet G B then 1 else 0 from by
+      rw [← Finset.card_filter, Finset.filter_mem_eq_inter, Finset.univ_inter],
+    Finset.sum_comm, Finset.sum_congr rfl fun e _ => show
+      (∑ B ∈ P, if e ∈ cutMultiEdgeSet G B then 1 else 0) =
+        if e ∈ crossMultiEdgeSet G P then 2 else 0 from by
+      rcases hP.right.right (G.tail e) with ⟨Bt, hBtP, hte⟩
+      rcases hP.right.right (G.head e) with ⟨Bh, hBhP, hhe⟩
+      rw [← Finset.card_filter]
+      split_ifs with hc
+      · have hne : Bt ≠ Bh := fun h => (Finset.mem_filter.mp hc).right Bt hBtP ⟨hte, h ▸ hhe⟩
+        rw [show P.filter (fun B => e ∈ cutMultiEdgeSet G B) = {Bt, Bh} by
+          ext B
+          grind [mem_partition_eq_iff hP hBtP hte, mem_partition_eq_iff hP hBhP hhe],
+          Finset.card_pair hne]
+      · have heq : Bt = Bh := by_contra fun hne => hc <| Finset.mem_filter.mpr ⟨Finset.mem_univ _,
+          fun B hB ⟨ht, hh⟩ => by
+            grind [mem_partition_eq_iff hP hBtP hte hB, mem_partition_eq_iff hP hBhP hhe hB]⟩
+        exact Finset.card_eq_zero.mpr <| Finset.filter_eq_empty_iff.mpr fun B hB => by
+          grind [mem_partition_eq_iff hP hBtP hte hB, mem_partition_eq_iff hP hBhP hhe hB],
+    Finset.sum_ite, Finset.sum_const, Finset.sum_const_zero, add_zero, smul_eq_mul,
+    Finset.filter_mem_eq_inter, Finset.univ_inter, Nat.mul_comm]
 
 /-! ### 4. Edge-doubled multigraph for Jaeger's 8-flow theorem -/
 
@@ -686,58 +517,36 @@ theorem cutMultiEdgeCount_doubleMulti {n m : ℕ} (G : FinLoopMultigraph n m)
     (S : Finset (Fin n)) :
     cutMultiEdgeCount (doubleMulti G) S = 2 * cutMultiEdgeCount G S := by
   unfold cutMultiEdgeCount
-  have hcard : ((Finset.univ : Finset (Fin 2)) ×ˢ cutMultiEdgeSet G S).card =
-      (cutMultiEdgeSet (doubleMulti G) S).card :=
-    Finset.card_bij (fun p _ => (⟨2 * p.snd.val + p.fst.val, by omega⟩ : Fin (2 * m)))
-      (fun p hp => by
-        have hdiv : (⟨(2 * p.snd.val + p.fst.val) / 2, by omega⟩ : Fin m) = p.snd :=
-          Fin.ext <| by
-            dsimp only
-            omega
-        simpa only [mem_cutMultiEdgeSet, doubleMulti, hdiv] using
-          mem_cutMultiEdgeSet.mp (Finset.mem_product.mp hp).right)
-      (fun p₁ _ p₂ _ hEq => by
-        have hv : 2 * p₁.snd.val + p₁.fst.val = 2 * p₂.snd.val + p₂.fst.val := congrArg Fin.val hEq
-        exact Prod.ext (Fin.ext (by omega)) (Fin.ext (by omega)))
-      (fun k hk => ⟨(⟨k.val % 2, Nat.mod_lt _ (by omega)⟩, ⟨k.val / 2, by omega⟩),
-        Finset.mem_product.mpr ⟨Finset.mem_univ _,
-          mem_cutMultiEdgeSet.mpr (by simpa only [doubleMulti] using mem_cutMultiEdgeSet.mp hk)⟩,
-        Fin.ext <| by
-          dsimp only
-          omega⟩)
-  rw [← hcard, Finset.card_product, Finset.card_univ, Fintype.card_fin]
+  conv_rhs => rw [← Fintype.card_fin 2, ← Finset.card_univ, ← Finset.card_product]
+  refine (Finset.card_bij (fun p _ => (⟨2 * p.snd.val + p.fst.val, by omega⟩ : Fin (2 * m)))
+    (fun p hp => by
+      simpa only [mem_cutMultiEdgeSet, doubleMulti,
+        show (⟨(2 * p.snd.val + p.fst.val) / 2, by omega⟩ : Fin m) = p.snd from
+          Fin.ext (by dsimp only; omega)] using (Finset.mem_product.mp hp).right)
+    (fun p₁ _ p₂ _ h => Prod.ext (Fin.ext (by grind [congrArg Fin.val h]))
+      (Fin.ext (by grind [congrArg Fin.val h])))
+    (fun k hk => ⟨((⟨k.val % 2, by omega⟩ : Fin 2), (⟨k.val / 2, by omega⟩ : Fin m)),
+      Finset.mem_product.mpr ⟨Finset.mem_univ _,
+        by simpa only [mem_cutMultiEdgeSet, doubleMulti] using hk⟩,
+      Fin.ext (by dsimp only; omega)⟩)).symm
 
 /-- Projecting a spanning tree of `doubleMulti G` down to `G` yields a spanning tree of `G`. -/
 theorem isMultiSpanningTree_image_double {n m : ℕ} (G : FinLoopMultigraph n m)
     {T : Finset (Fin (2 * m))} (hT : IsMultiSpanningTree (doubleMulti G) T) :
     IsMultiSpanningTree G (T.image fun k => (⟨k.val / 2, by omega⟩ : Fin m)) := by
   let proj : Fin (2 * m) → Fin m := fun k => ⟨k.val / 2, by omega⟩
-  have hinj : Set.InjOn proj (T : Set (Fin (2 * m))) := fun k₁ hk₁ k₂ hk₂ hEq => by
-    by_contra hne
-    exact isMultiForest_acyclic hT.left hk₁ <| by
-      have ht : (doubleMulti G).tail k₁ = (doubleMulti G).tail k₂ := congrArg G.tail hEq
-      have hh : (doubleMulti G).head k₁ = (doubleMulti G).head k₂ := congrArg G.head hEq
-      rw [ht, hh]
-      exact multiEdgeConn_of_mem (Finset.mem_erase.mpr ⟨Ne.symm hne, hk₂⟩)
-  have hadj (u v : Fin n) : MultiEdgeAdj G (T.image proj) u v ↔
-      MultiEdgeAdj (doubleMulti G) T u v :=
-    ⟨fun ⟨_, he, hend⟩ => by
-      rcases Finset.mem_image.mp he with ⟨k, hk, rfl⟩
-      exact ⟨k, hk, hend⟩,
-     fun ⟨k, hk, hend⟩ => ⟨proj k, Finset.mem_image_of_mem proj hk, hend⟩⟩
-  have hwalk (d : ℕ) (u v : Fin n) : MultiWalkIn G (T.image proj) d u v ↔
-      MultiWalkIn (doubleMulti G) T d u v := by
-    induction d generalizing v with
-    | zero => exact Iff.rfl
-    | succ d ih => simp only [MultiWalkIn, ih, hadj]
-  have hcomp : multiCompCount G (T.image proj) = multiCompCount (doubleMulti G) T := by
-    unfold multiCompCount MultiEdgeConn
-    congr 1
-    ext v
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, hwalk]
-  refine ⟨?_, hcomp.trans hT.right⟩
-  unfold IsMultiForest
-  rw [Finset.card_image_of_injOn hinj, hcomp]
-  exact hT.left
+  have hinj : Set.InjOn proj T := fun k₁ hk₁ k₂ hk₂ hEq => by_contra fun hne =>
+    isMultiForest_acyclic hT.left hk₁ <| (congrArg G.tail hEq) ▸ (congrArg G.head hEq) ▸
+      multiEdgeConn_of_mem (G := doubleMulti G) (Finset.mem_erase.mpr ⟨Ne.symm hne, hk₂⟩)
+  have hwalk : ∀ d u v, MultiWalkIn G (T.image proj) d u v ↔ MultiWalkIn (doubleMulti G) T d u v :=
+    Nat.rec (fun _ _ => Iff.rfl) fun _ ih _ _ => by
+      simp only [MultiWalkIn, ih, MultiEdgeAdj, Finset.mem_image]
+      exact or_congr_right (exists_congr fun _ => and_congr_right fun _ =>
+        ⟨fun ⟨_, ⟨k, hk, rfl⟩, h⟩ => ⟨k, hk, h⟩, fun ⟨k, hk, h⟩ => ⟨proj k, ⟨k, hk, rfl⟩, h⟩⟩)
+  have hcomp : multiCompCount G (T.image proj) = multiCompCount (doubleMulti G) T :=
+    congrArg Finset.card <| Finset.filter_congr fun _ _ => forall_congr' fun _ => by
+      simp only [MultiEdgeConn, hwalk]
+  exact (⟨by simpa only [IsMultiForest, Finset.card_image_of_injOn hinj, hcomp] using hT.left,
+    hcomp.trans hT.right⟩ : IsMultiSpanningTree G (T.image proj))
 
 end Cslib.Combinatorics.SimpleGraph.JaegerFlowsAndTwoFactors.Internal
