@@ -14,10 +14,8 @@ public import Mathlib.LinearAlgebra.UnitaryGroup
 public import Mathlib.Topology.Instances.Matrix
 
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Exponential
-import Mathlib.Analysis.CStarAlgebra.Matrix
 import Mathlib.Analysis.Calculus.Deriv.Mul
 import Mathlib.Analysis.Calculus.Deriv.Slope
-import Mathlib.Analysis.Normed.Algebra.MatrixExponential
 import Mathlib.Analysis.SpecialFunctions.Exponential
 
 /-!
@@ -108,18 +106,11 @@ theorem mem_hermitianSubspace {ι : Type*}
 
 /-- The unitary group `Matrix.unitaryGroup ι ℂ` is closed in `Matrix ι ι ℂ` [Hall2015]. -/
 theorem isClosed_unitaryGroup (ι : Type*) [Fintype ι] [DecidableEq ι] :
-    IsClosed (Matrix.unitaryGroup ι ℂ : Set (Matrix ι ι ℂ)) := by
-  have hEq : (Matrix.unitaryGroup ι ℂ : Set (Matrix ι ι ℂ)) =
-      {U : Matrix ι ι ℂ | Uᴴ * U = 1} ∩ {U : Matrix ι ι ℂ | U * Uᴴ = 1} := by
-    ext U
-    simp only [SetLike.mem_coe, Unitary.mem_iff, Matrix.star_eq_conjTranspose,
-      Set.mem_inter_iff, Set.mem_ofPred_eq]
-  rw [hEq]
-  have hContStar : Continuous (fun U : Matrix ι ι ℂ => Uᴴ) := by
-    change Continuous (star : Matrix ι ι ℂ → Matrix ι ι ℂ)
-    exact continuous_star
-  exact (isClosed_eq (hContStar.mul continuous_id) continuous_const).inter
-    (isClosed_eq (continuous_id.mul hContStar) continuous_const)
+    IsClosed (Matrix.unitaryGroup ι ℂ : Set (Matrix ι ι ℂ)) :=
+  (Set.ext fun _ => Unitary.mem_iff : (Matrix.unitaryGroup ι ℂ : Set (Matrix ι ι ℂ)) =
+      {U | star U * U = 1} ∩ {U | U * star U = 1}) ▸
+    (isClosed_eq (continuous_star.mul continuous_id) continuous_const).inter
+      (isClosed_eq (continuous_id.mul continuous_star) continuous_const)
 
 /-- The unitary group `Matrix.unitaryGroup ι ℂ` is compact in `Matrix ι ι ℂ` [Hall2015]. -/
 theorem isCompact_unitaryGroup (ι : Type*) [Fintype ι] [DecidableEq ι] :
@@ -127,8 +118,7 @@ theorem isCompact_unitaryGroup (ι : Type*) [Fintype ι] [DecidableEq ι] :
   open scoped Matrix.Norms.Elementwise in
   exact Metric.isCompact_iff_isClosed_bounded.mpr
     ⟨isClosed_unitaryGroup ι,
-      isBounded_iff_forall_norm_le.mpr
-        ⟨1, fun U hU => entrywise_sup_norm_bound_of_unitary hU⟩⟩
+      isBounded_iff_forall_norm_le.mpr ⟨1, fun _ hU => entrywise_sup_norm_bound_of_unitary hU⟩⟩
 
 /-- The unitary group `Matrix.unitaryGroup ι ℂ` is a compact topological space [Hall2015]. -/
 theorem compactSpace_unitaryGroup (ι : Type*) [Fintype ι] [DecidableEq ι] :
@@ -170,22 +160,12 @@ theorem hasDerivAt_exp_smul_entry {ι : Type*} [Fintype ι] [DecidableEq ι]
   let _ : NormedSpace ℝ (Matrix ι ι ℂ) := NormedSpace.restrictScalars ℝ ℂ (Matrix ι ι ℂ)
   let _ : NormedAlgebra ℝ (Matrix ι ι ℂ) := NormedAlgebra.restrictScalars ℝ ℂ (Matrix ι ι ℂ)
   let eval : Matrix ι ι ℂ →L[ℝ] ℂ :=
-    { toLinearMap :=
-        { toFun := fun M => M a b
-          map_add' := fun _ _ => rfl
-          map_smul' := fun _ _ => rfl }
+    { toLinearMap := ⟨⟨fun M => M a b, fun _ _ => rfl⟩, fun _ _ => rfl⟩
       cont := (continuous_apply b).comp (continuous_apply a) }
-  have hf : HasFDerivAt (fun u : ℝ => NormedSpace.exp (u • A))
-      (((1 : ℝ →L[ℝ] ℝ).smulRight A).smulRight (NormedSpace.exp (t • A))) t :=
-    hasFDerivAt_exp_smul_const' ℝ A t
-  have hcomp : HasDerivAt (fun u : ℝ => eval (NormedSpace.exp (u • A)))
-      ((eval.comp (((1 : ℝ →L[ℝ] ℝ).smulRight A).smulRight (NormedSpace.exp (t • A)))) 1) t :=
-    (eval.hasFDerivAt.comp t hf).hasDerivAt
-  convert hcomp using 1
-  simp only [ContinuousLinearMap.comp_apply, ContinuousLinearMap.smulRight_apply,
-    one_apply_eq_self, one_smul, smul_eq_mul, eval, ContinuousLinearMap.coe_mk',
-    LinearMap.coe_mk]
-  rfl
+  convert (eval.hasFDerivAt.comp t (hasDerivAt_exp_smul_const' A t).hasFDerivAt).hasDerivAt using 1
+  · rfl
+  · simp only [ContinuousLinearMap.comp_apply, ContinuousLinearMap.toSpanSingleton_apply, one_smul]
+    rfl
 
 /-! ### Lie algebra of a closed subgroup of the unitary group -/
 
@@ -200,37 +180,20 @@ def lieAlgebraSet {ι : Type*} [Fintype ι] [DecidableEq ι]
 theorem mem_skewHermitian_of_mem_lieAlgebraSet {ι : Type*} [Fintype ι] [DecidableEq ι]
     {G : Subgroup (Matrix.unitaryGroup ι ℂ)} {A : Matrix ι ι ℂ}
     (hA : A ∈ lieAlgebraSet G) : A ∈ skewHermitianSubspace ι := by
-  rw [mem_skewHermitianSubspace]
-  suffices hsum : A + Aᴴ = 0 by exact eq_neg_of_add_eq_zero_right hsum
-  ext a b
-  have hconst : ∀ t : ℝ,
-      (NormedSpace.exp (t • A) * NormedSpace.exp (t • Aᴴ)) a b = (1 : Matrix ι ι ℂ) a b := by
-    intro t
-    obtain ⟨g, _, hg⟩ := hA t
-    have hstar : NormedSpace.exp (t • Aᴴ) = (NormedSpace.exp (t • A))ᴴ := by
-      rw [← Matrix.exp_conjTranspose, Matrix.conjTranspose_smul, star_trivial]
-    have hu : g.val * g.valᴴ = 1 := Unitary.mul_star_self_of_mem g.property
-    rw [hstar, ← hg, hu]
-  have hd0 : HasDerivAt
-      (fun t : ℝ => (NormedSpace.exp (t • A) * NormedSpace.exp (t • Aᴴ)) a b) 0 0 := by
-    rw [show (fun t : ℝ => (NormedSpace.exp (t • A) * NormedSpace.exp (t • Aᴴ)) a b) =
-        fun _ => (1 : Matrix ι ι ℂ) a b from funext hconst]
-    exact hasDerivAt_const 0 _
-  have hd1 : HasDerivAt
-      (fun t : ℝ => (NormedSpace.exp (t • A) * NormedSpace.exp (t • Aᴴ)) a b)
-      ((A + Aᴴ) a b) 0 := by
-    simp_rw [Matrix.mul_apply]
-    have hterm : ∀ c : ι,
-        HasDerivAt (fun t : ℝ => NormedSpace.exp (t • A) a c * NormedSpace.exp (t • Aᴴ) c b)
-          (A a c * (1 : Matrix ι ι ℂ) c b + (1 : Matrix ι ι ℂ) a c * Aᴴ c b) 0 := by
-      intro c
-      have h1 := hasDerivAt_exp_smul_entry A 0 a c
-      have h2 := hasDerivAt_exp_smul_entry Aᴴ 0 c b
-      simp only [zero_smul, NormedSpace.exp_zero, mul_one] at h1 h2
-      simpa only [zero_smul, NormedSpace.exp_zero] using h1.fun_mul h2
-    convert HasDerivAt.fun_sum (u := Finset.univ) (fun c _ => hterm c) using 1
-    simp only [Finset.sum_add_distrib, ← Matrix.mul_apply, mul_one, one_mul, Matrix.add_apply]
-  exact hd1.unique hd0
+  open scoped Matrix.Norms.L2Operator in
+  let _ : NormedSpace ℝ (Matrix ι ι ℂ) := NormedSpace.restrictScalars ℝ ℂ (Matrix ι ι ℂ)
+  let _ : NormedAlgebra ℝ (Matrix ι ι ℂ) := NormedAlgebra.restrictScalars ℝ ℂ (Matrix ι ι ℂ)
+  have hconst : (fun t : ℝ => NormedSpace.exp (t • A) * NormedSpace.exp (t • Aᴴ)) = fun _ => 1 :=
+    funext fun t => by
+      obtain ⟨g, _, hg⟩ := hA t
+      rw [show NormedSpace.exp (t • Aᴴ) = (NormedSpace.exp (t • A))ᴴ by
+        rw [← Matrix.exp_conjTranspose, Matrix.conjTranspose_smul, star_trivial], ← hg]
+      exact Unitary.mul_star_self_of_mem g.property
+  have hd : HasDerivAt (fun t : ℝ => NormedSpace.exp (t • A) * NormedSpace.exp (t • Aᴴ))
+      (A + Aᴴ) 0 := by
+    simpa only [zero_smul, NormedSpace.exp_zero, mul_one, one_mul] using
+      (hasDerivAt_exp_smul_const' A (0 : ℝ)).fun_mul (hasDerivAt_exp_smul_const' Aᴴ (0 : ℝ))
+  exact eq_neg_of_add_eq_zero_right (hd.unique (hconst ▸ hasDerivAt_const 0 1))
 
 /-- The real Lie algebra of a closed subgroup `G ≤ Matrix.unitaryGroup ι ℂ`
 [Hall2015, vonNeumann1929]. -/
@@ -290,18 +253,15 @@ theorem conj_mem_lieAlgebra {ι : Type*} [Fintype ι] [DecidableEq ι]
     {hG : IsClosed (G : Set (Matrix.unitaryGroup ι ℂ))}
     {g : Matrix.unitaryGroup ι ℂ} (hg : g ∈ G)
     {A : Matrix ι ι ℂ} (hA : A ∈ lieAlgebra G hG) :
-    g.val * A * g.valᴴ ∈ lieAlgebra G hG := by
-  intro t
-  have hmul_star : g.val * g.valᴴ = 1 := Unitary.mul_star_self_of_mem g.property
-  have hstar_mul : g.valᴴ * g.val = 1 := Unitary.star_mul_self_of_mem g.property
-  have hunit : IsUnit g.val := isUnit_iff_exists.mpr ⟨g.valᴴ, hmul_star, hstar_mul⟩
-  have hinv : g.val⁻¹ = g.valᴴ := Matrix.inv_eq_right_inv hmul_star
+    g.val * A * g.valᴴ ∈ lieAlgebra G hG := fun t => by
+  have hmul : g.val * g.valᴴ = 1 := Unitary.mul_star_self_of_mem g.property
   obtain ⟨u, hu, huv⟩ := hA t
   refine ⟨g * u * g⁻¹, G.mul_mem (G.mul_mem hg hu) (G.inv_mem hg), ?_⟩
-  have hconj : NormedSpace.exp (t • (g.val * A * g.valᴴ)) =
-      g.val * NormedSpace.exp (t • A) * g.valᴴ := by
-    rw [← smul_mul_assoc, ← mul_smul_comm, ← hinv, Matrix.exp_conj g.val (t • A) hunit]
-  rw [hconj, ← huv]
+  have hinv : g.val⁻¹ = g.valᴴ := Matrix.inv_eq_right_inv hmul
+  rw [← smul_mul_assoc, ← mul_smul_comm, ← hinv,
+    Matrix.exp_conj _ _
+      (isUnit_iff_exists.mpr ⟨g.valᴴ, hmul, Unitary.star_mul_self_of_mem g.property⟩),
+    hinv, ← huv]
   rfl
 
 /-- The Lie algebra `lieAlgebra G hG` is closed under the matrix commutator `A * B - B * A`
@@ -312,67 +272,27 @@ theorem commutator_mem_lieAlgebra {ι : Type*} [Fintype ι] [DecidableEq ι]
     {A B : Matrix ι ι ℂ}
     (hA : A ∈ lieAlgebra G hG) (hB : B ∈ lieAlgebra G hG) :
     A * B - B * A ∈ lieAlgebra G hG := by
-  set γ : ℝ → Matrix ι ι ℂ :=
-    fun t => NormedSpace.exp (t • A) * B * NormedSpace.exp (t • (-A))
-  have hγ_mem : ∀ t : ℝ, γ t ∈ lieAlgebra G hG := by
-    intro t
+  open scoped Matrix.Norms.L2Operator in
+  let _ : NormedSpace ℝ (Matrix ι ι ℂ) := NormedSpace.restrictScalars ℝ ℂ (Matrix ι ι ℂ)
+  let _ : NormedAlgebra ℝ (Matrix ι ι ℂ) := NormedAlgebra.restrictScalars ℝ ℂ (Matrix ι ι ℂ)
+  let γ (t : ℝ) : Matrix ι ι ℂ := NormedSpace.exp (t • A) * B * NormedSpace.exp (t • (-A))
+  have hγ_mem (t : ℝ) : γ t ∈ lieAlgebra G hG := by
     obtain ⟨g, hg, hgv⟩ := hA t
-    have hAskew : Aᴴ = -A :=
-      mem_skewHermitianSubspace.mp (mem_skewHermitian_of_mem_lieAlgebraSet hA)
     have hstar : g.valᴴ = NormedSpace.exp (t • (-A)) := by
-      rw [hgv, ← Matrix.exp_conjTranspose, Matrix.conjTranspose_smul, star_trivial, hAskew]
-    have h := conj_mem_lieAlgebra (hG := hG) hg hB
-    rw [hstar, hgv] at h
-    exact h
-  have hγ0 : γ 0 = B := by
-    simp only [γ, zero_smul, NormedSpace.exp_zero, one_mul, mul_one]
-  have hderiv : ∀ a b : ι, HasDerivAt (fun t : ℝ => γ t a b) ((A * B - B * A) a b) 0 := by
-    intro a b
-    simp only [γ, Matrix.mul_apply]
-    have hterm : ∀ c : ι,
-        HasDerivAt
-          (fun t : ℝ => (∑ d : ι, NormedSpace.exp (t • A) a d * B d c) *
-            NormedSpace.exp (t • (-A)) c b)
-          ((A * B) a c * (1 : Matrix ι ι ℂ) c b + B a c * (-A c b)) 0 := by
-      intro c
-      have hleft_term : ∀ d : ι,
-          HasDerivAt (fun t : ℝ => NormedSpace.exp (t • A) a d * B d c)
-            (A a d * B d c) 0 := fun d => by
-        simpa only [zero_smul, NormedSpace.exp_zero, mul_one] using
-          (hasDerivAt_exp_smul_entry A 0 a d).mul_const (B d c)
-      have hleft : HasDerivAt (fun t : ℝ => ∑ d : ι, NormedSpace.exp (t • A) a d * B d c)
-          ((A * B) a c) 0 := by
-        simpa only [Matrix.mul_apply] using
-          HasDerivAt.fun_sum (u := Finset.univ) (fun d _ => hleft_term d)
-      have hright : HasDerivAt (fun t : ℝ => NormedSpace.exp (t • (-A)) c b) (-A c b) 0 := by
-        simpa only [zero_smul, NormedSpace.exp_zero, mul_one, Matrix.neg_apply] using
-          hasDerivAt_exp_smul_entry (-A) 0 c b
-      have hleft0 : (∑ d : ι, NormedSpace.exp ((0 : ℝ) • A) a d * B d c) = B a c := by
-        simp only [zero_smul, NormedSpace.exp_zero, ← Matrix.mul_apply, one_mul]
-      have hright0 : NormedSpace.exp ((0 : ℝ) • (-A)) c b = (1 : Matrix ι ι ℂ) c b := by
-        simp only [zero_smul, NormedSpace.exp_zero]
-      simpa only [hleft0, hright0] using hleft.fun_mul hright
-    convert HasDerivAt.fun_sum (u := Finset.univ) (fun c _ => hterm c) using 1
-    simp only [Finset.sum_add_distrib, ← Matrix.mul_apply, mul_one, Matrix.sub_apply,
-      mul_neg, Finset.sum_neg_distrib, sub_eq_add_neg]
+      rw [hgv, ← Matrix.exp_conjTranspose, Matrix.conjTranspose_smul, star_trivial,
+        mem_skewHermitian_of_mem_lieAlgebraSet hA]
+    exact (show g.val * B * g.valᴴ = γ t by rw [hstar, hgv]) ▸
+      conj_mem_lieAlgebra (hG := hG) hg hB
+  have hderiv : HasDerivAt γ (A * B - B * A) 0 := by
+    simpa only [zero_smul, NormedSpace.exp_zero, mul_one, one_mul, mul_neg, sub_eq_add_neg] using
+      ((hasDerivAt_exp_smul_const' A (0 : ℝ)).mul_const B).fun_mul
+        (hasDerivAt_exp_smul_const' (-A) (0 : ℝ))
   have htend : Filter.Tendsto (fun t : ℝ => t⁻¹ • (γ t - B))
       (nhdsWithin 0 (Set.Ioi 0)) (nhds (A * B - B * A)) := by
-    change Filter.Tendsto (fun t : ℝ => fun a b : ι => (t⁻¹ • (γ t - B)) a b)
-      (nhdsWithin 0 (Set.Ioi 0)) (nhds (fun a b : ι => (A * B - B * A) a b))
-    rw [tendsto_pi_nhds]
-    intro a
-    rw [tendsto_pi_nhds]
-    intro b
-    simpa only [zero_add, hγ0, Matrix.smul_apply, Matrix.sub_apply] using
-      (hderiv a b).tendsto_slope_zero_right
-  have hclosed : IsClosed (lieAlgebra G hG : Set (Matrix ι ι ℂ)) := by
-    open scoped Matrix.Norms.Elementwise in
-    let _ : NormedSpace ℝ (Matrix ι ι ℂ) := NormedSpace.restrictScalars ℝ ℂ (Matrix ι ι ℂ)
-    exact (lieAlgebra G hG).isClosed_of_finiteDimensional
-  have hmem : ∀ᶠ t : ℝ in nhdsWithin 0 (Set.Ioi 0),
-      t⁻¹ • (γ t - B) ∈ (lieAlgebra G hG : Set (Matrix ι ι ℂ)) :=
+    simpa only [γ, zero_add, zero_smul, NormedSpace.exp_zero, one_mul, mul_one] using
+      hderiv.tendsto_slope_zero_right
+  exact (lieAlgebra G hG).isClosed_of_finiteDimensional.mem_of_tendsto htend <|
     Filter.Eventually.of_forall fun t =>
       (lieAlgebra G hG).smul_mem t⁻¹ ((lieAlgebra G hG).sub_mem (hγ_mem t) hB)
-  exact hclosed.mem_of_tendsto htend hmem
 
 end Cslib.Matrix.ClosedSubgroup

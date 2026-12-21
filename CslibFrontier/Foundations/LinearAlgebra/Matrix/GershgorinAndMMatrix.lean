@@ -12,7 +12,6 @@ public import Mathlib.Algebra.QuadraticAlgebra.Basic
 public import Mathlib.LinearAlgebra.Matrix.Charpoly.Basic
 import CslibFrontier.Foundations.Algebra.CentralSimpleAlgebrasBrauerGroupAndFrobeniusDivAlg
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.SchurComplement
-import Mathlib.Algebra.Order.Field.Basic
 
 /-!
 # Quadratic Complexification Norm, Levy–Desplanques, Gershgorin, and Fiedler–Pták `M`-Matrices
@@ -88,44 +87,31 @@ universe u
 private theorem quadraticNegOne_norm_eq {F : Type u} [CommRing F]
     (z : QuadraticAlgebra F (-1) 0) :
     QuadraticAlgebra.norm z = z.re ^ 2 + z.im ^ 2 := by
-  rw [QuadraticAlgebra.norm_def]
-  ring
+  simp only [QuadraticAlgebra.norm_def, neg_mul, one_mul, sub_neg_eq_add, zero_mul, add_zero, sq]
 
 private theorem quadraticNegOne_norm_nonneg {F : Type u} [CommRing F] [LinearOrder F]
     [IsOrderedRing F] (z : QuadraticAlgebra F (-1) 0) :
-    0 ≤ QuadraticAlgebra.norm z := by
-  rw [quadraticNegOne_norm_eq]
-  exact add_nonneg (sq_nonneg z.re) (sq_nonneg z.im)
+    0 ≤ QuadraticAlgebra.norm z :=
+  quadraticNegOne_norm_eq z ▸ add_nonneg (sq_nonneg _) (sq_nonneg _)
 
 private theorem quadraticNegOne_pair_dot_le {F : Type u} [CommRing F] [LinearOrder F]
     [IsStrictOrderedRing F] (z w : QuadraticAlgebra F (-1) 0) {r s : F}
     (hr : 0 ≤ r) (hs : 0 ≤ s)
     (hz : QuadraticAlgebra.norm z ≤ r ^ 2) (hw : QuadraticAlgebra.norm w ≤ s ^ 2) :
     z.re * w.re + z.im * w.im ≤ r * s := by
-  have hlag : (z.re * w.re + z.im * w.im) ^ 2 + (z.re * w.im - z.im * w.re) ^ 2 =
-      QuadraticAlgebra.norm z * QuadraticAlgebra.norm w := by
-    rw [quadraticNegOne_norm_eq, quadraticNegOne_norm_eq]
-    ring
-  have hmul : QuadraticAlgebra.norm z * QuadraticAlgebra.norm w ≤ (r * s) ^ 2 := by
-    calc QuadraticAlgebra.norm z * QuadraticAlgebra.norm w
-        ≤ r ^ 2 * s ^ 2 := mul_le_mul hz hw (quadraticNegOne_norm_nonneg w) (sq_nonneg r)
-      _ = (r * s) ^ 2 := by ring
-  have hsq : (z.re * w.re + z.im * w.im) ^ 2 ≤ (r * s) ^ 2 := by
-    linarith [sq_nonneg (z.re * w.im - z.im * w.re)]
-  by_contra hgt
-  push Not at hgt
-  have hpos : 0 ≤ r * s := mul_nonneg hr hs
-  have hlt : (r * s) ^ 2 < (z.re * w.re + z.im * w.im) ^ 2 := by nlinarith
-  linarith
+  refine le_of_sq_le_sq ?_ (mul_nonneg hr hs)
+  have hmul := mul_le_mul hz hw (quadraticNegOne_norm_nonneg w) (sq_nonneg r)
+  rw [quadraticNegOne_norm_eq, quadraticNegOne_norm_eq] at hmul
+  nlinarith [sq_nonneg (z.re * w.im - z.im * w.re)]
 
 private theorem quadraticNegOne_norm_sum_eq_sum_dots {F : Type u} [CommRing F] {ι : Type*}
     (s : Finset ι) (zs : ι → QuadraticAlgebra F (-1) 0) :
     QuadraticAlgebra.norm (∑ j ∈ s, zs j) =
       ∑ j ∈ s, ∑ k ∈ s, ((zs j).re * (zs k).re + (zs j).im * (zs k).im) := by
-  have hre : (∑ j ∈ s, zs j).re = ∑ j ∈ s, (zs j).re := map_sum (QuadraticAlgebra.reₗ (-1) 0) zs s
-  have him : (∑ j ∈ s, zs j).im = ∑ j ∈ s, (zs j).im := map_sum (QuadraticAlgebra.imₗ (-1) 0) zs s
-  rw [quadraticNegOne_norm_eq, hre, him, sq, sq, Finset.sum_mul_sum, Finset.sum_mul_sum,
-    ← Finset.sum_add_distrib]
+  rw [quadraticNegOne_norm_eq,
+    show (∑ j ∈ s, zs j).re = ∑ j ∈ s, (zs j).re from map_sum (QuadraticAlgebra.reₗ (-1) 0) zs s,
+    show (∑ j ∈ s, zs j).im = ∑ j ∈ s, (zs j).im from map_sum (QuadraticAlgebra.imₗ (-1) 0) zs s,
+    sq, sq, Finset.sum_mul_sum, Finset.sum_mul_sum, ← Finset.sum_add_distrib]
   exact Finset.sum_congr rfl fun _ _ => Finset.sum_add_distrib.symm
 
 /-- Square-root-free Lagrange Cauchy–Schwarz triangle inequality for `QuadraticAlgebra.norm` on
@@ -149,21 +135,11 @@ theorem quadraticNegOne_norm_sum_eq_pair_dot {F : Type u} [CommRing F] [LinearOr
     (heq : QuadraticAlgebra.norm (∑ j ∈ s, zs j) = (∑ j ∈ s, rs j) ^ 2)
     {j k : ι} (hj : j ∈ s) (hk : k ∈ s) :
     (zs j).re * (zs k).re + (zs j).im * (zs k).im = rs j * rs k := by
-  have hterm : ∀ a ∈ s, ∀ b ∈ s,
-      0 ≤ rs a * rs b - ((zs a).re * (zs b).re + (zs a).im * (zs b).im) := fun a ha b hb =>
-    sub_nonneg.mpr (quadraticNegOne_pair_dot_le (zs a) (zs b) (hr a ha) (hr b hb)
-      (hzr a ha) (hzr b hb))
-  have hsum0 : ∑ a ∈ s, ∑ b ∈ s,
-      (rs a * rs b - ((zs a).re * (zs b).re + (zs a).im * (zs b).im)) = 0 := by
-    have hsub : (∑ j ∈ s, rs j) ^ 2 - QuadraticAlgebra.norm (∑ j ∈ s, zs j) = 0 := by
-      rw [heq, sub_self]
-    rw [sq, Finset.sum_mul_sum, quadraticNegOne_norm_sum_eq_sum_dots,
-      ← Finset.sum_sub_distrib] at hsub
-    simpa only [Finset.sum_sub_distrib] using hsub
-  have hall_a := (Finset.sum_eq_zero_iff_of_nonneg fun a ha =>
-    Finset.sum_nonneg fun b hb => hterm a ha b hb).mp hsum0
-  have hall_b := (Finset.sum_eq_zero_iff_of_nonneg fun b hb => hterm j hj b hb).mp (hall_a j hj)
-  exact (sub_eq_zero.mp (hall_b k hk)).symm
+  rw [quadraticNegOne_norm_sum_eq_sum_dots, sq, Finset.sum_mul_sum] at heq
+  have hle : ∀ a ∈ s, ∀ b ∈ s, (zs a).re * (zs b).re + (zs a).im * (zs b).im ≤ rs a * rs b :=
+    fun a ha b hb => quadraticNegOne_pair_dot_le _ _ (hr a ha) (hr b hb) (hzr a ha) (hzr b hb)
+  have h1 := (Finset.sum_eq_sum_iff_of_le fun a ha => Finset.sum_le_sum (hle a ha)).mp heq j hj
+  exact (Finset.sum_eq_sum_iff_of_le (hle j hj)).mp h1 k hk
 
 /-- Every nonzero vector `z : ι → QuadraticAlgebra F (-1) 0` on a finite index type attains a
 strictly positive maximum norm at some coordinate `i₀`. -/
@@ -173,25 +149,16 @@ theorem exists_max_quadraticNegOne_norm {F : Type u} [CommRing F] [LinearOrder F
     ∃ i₀ : ι, z i₀ ≠ 0 ∧ 0 < QuadraticAlgebra.norm (z i₀) ∧
       ∀ j : ι, QuadraticAlgebra.norm (z j) ≤ QuadraticAlgebra.norm (z i₀) := by
   let _ : Fintype ι := Fintype.ofFinite ι
-  have hnorm0 : ∀ w : QuadraticAlgebra F (-1) 0, QuadraticAlgebra.norm w = 0 → w = 0 :=
-    fun w hw => by
-      rw [quadraticNegOne_norm_eq] at hw
-      rcases (add_eq_zero_iff_of_nonneg (sq_nonneg w.re) (sq_nonneg w.im)).mp hw with ⟨hre, him⟩
-      exact QuadraticAlgebra.ext (sq_eq_zero_iff.mp hre) (sq_eq_zero_iff.mp him)
-  have hne : (Finset.univ : Finset ι).Nonempty := by
-    by_contra hemp
-    rw [Finset.not_nonempty_iff_eq_empty] at hemp
-    exact hzne (funext fun i => False.elim (Finset.notMem_empty i (hemp ▸ Finset.mem_univ i)))
-  rcases Finset.exists_max_image Finset.univ (fun i : ι => QuadraticAlgebra.norm (z i)) hne
-    with ⟨i₀, _, hi₀max⟩
-  have hzi₀_ne : z i₀ ≠ 0 := fun h0 => hzne <| funext fun i => by
-    have hle : QuadraticAlgebra.norm (z i) ≤ 0 := by
-      have h := hi₀max i (Finset.mem_univ i)
-      rwa [h0, QuadraticAlgebra.norm_zero] at h
-    exact hnorm0 (z i) (le_antisymm hle (quadraticNegOne_norm_nonneg (z i)))
-  have hnorm_pos : 0 < QuadraticAlgebra.norm (z i₀) :=
-    lt_of_le_of_ne (quadraticNegOne_norm_nonneg (z i₀)) (Ne.symm (mt (hnorm0 (z i₀)) hzi₀_ne))
-  exact ⟨i₀, hzi₀_ne, hnorm_pos, fun j => hi₀max j (Finset.mem_univ j)⟩
+  obtain ⟨i, hi⟩ := Function.ne_iff.mp hzne
+  obtain ⟨i₀, _, hi₀⟩ := Finset.exists_max_image Finset.univ (fun j => QuadraticAlgebra.norm (z j))
+    ⟨i, Finset.mem_univ i⟩
+  have hpos₀ : 0 < QuadraticAlgebra.norm (z i₀) := (lt_of_le_of_ne (quadraticNegOne_norm_nonneg _)
+    fun h => hi <| ((add_eq_zero_iff_of_nonneg (sq_nonneg _) (sq_nonneg _)).mp
+      ((quadraticNegOne_norm_eq (z i)).symm.trans h.symm)).elim fun hre him =>
+        QuadraticAlgebra.ext (sq_eq_zero_iff.mp hre) (sq_eq_zero_iff.mp him)).trans_le
+    (hi₀ i (Finset.mem_univ i))
+  exact ⟨i₀, fun h => hpos₀.ne' (h ▸ QuadraticAlgebra.norm_zero), hpos₀,
+    fun j => hi₀ j (Finset.mem_univ j)⟩
 
 /-! ### 2. Gershgorin disc containment and Levy–Desplanques diagonal dominance -/
 
@@ -204,59 +171,39 @@ theorem gershgorin_disc_quadratic {F : Type u} [Field F] [LinearOrder F] [IsStri
     ∃ i : Fin n,
       QuadraticAlgebra.norm (mu - algebraMap F (QuadraticAlgebra F (-1) 0) (A i i)) ≤
         (∑ j ∈ (Finset.univ : Finset (Fin n)).erase i, |A i j|) ^ 2 := by
-  rw [← Matrix.charpoly_map A (algebraMap F (QuadraticAlgebra F (-1) 0)), Matrix.eval_charpoly,
-    Matrix.scalar_apply, ← Matrix.smul_one_eq_diagonal] at hmu
-  rcases Matrix.exists_mulVec_eq_zero_iff.mpr hmu with ⟨z, hzne, hMz⟩
-  rcases exists_max_quadraticNegOne_norm hzne with ⟨i₀, hzi₀_ne, hnorm_pos, hi₀max⟩
+  rw [← Matrix.charpoly_map A _, Matrix.eval_charpoly, Matrix.scalar_apply,
+    ← Matrix.smul_one_eq_diagonal] at hmu
+  obtain ⟨z, hzne, hMz⟩ := Matrix.exists_mulVec_eq_zero_iff.mpr hmu
+  obtain ⟨i₀, hzi₀_ne, hnorm_pos, hi₀max⟩ := exists_max_quadraticNegOne_norm hzne
   refine ⟨i₀, ?_⟩
-  have hrow : (mu - algebraMap F (QuadraticAlgebra F (-1) 0) (A i₀ i₀)) * z i₀ =
-      ∑ j ∈ (Finset.univ : Finset (Fin n)).erase i₀,
-        algebraMap F (QuadraticAlgebra F (-1) 0) (A i₀ j) * z j := by
+  have hrow : mu - algebraMap F _ (A i₀ i₀) =
+      ∑ j ∈ Finset.univ.erase i₀, algebraMap F _ (A i₀ j) * (z j * (z i₀)⁻¹) := by
     rw [Matrix.sub_mulVec, Matrix.smul_mulVec, Matrix.one_mulVec] at hMz
-    have h := congrFun hMz i₀
-    simp only [Pi.sub_apply, Pi.smul_apply, smul_eq_mul, Pi.zero_apply, Matrix.mulVec, dotProduct,
-      Matrix.map_apply] at h
+    have h := sub_eq_zero.mp (congrFun hMz i₀)
+    simp only [Pi.smul_apply, smul_eq_mul, Matrix.mulVec, dotProduct, Matrix.map_apply] at h
     rw [← Finset.add_sum_erase Finset.univ _ (Finset.mem_univ i₀)] at h
-    have hsub := sub_eq_zero.mp h
-    rw [sub_mul, sub_eq_iff_eq_add, add_comm]
-    exact hsub
-  have heq : mu - algebraMap F (QuadraticAlgebra F (-1) 0) (A i₀ i₀) =
-      ∑ j ∈ (Finset.univ : Finset (Fin n)).erase i₀,
-        algebraMap F (QuadraticAlgebra F (-1) 0) (A i₀ j) * (z j * (z i₀)⁻¹) := by
-    calc mu - algebraMap F (QuadraticAlgebra F (-1) 0) (A i₀ i₀)
-        = ((mu - algebraMap F (QuadraticAlgebra F (-1) 0) (A i₀ i₀)) * z i₀) * (z i₀)⁻¹ := by
-            rw [mul_assoc, mul_inv_cancel₀ hzi₀_ne, mul_one]
-      _ = (∑ j ∈ (Finset.univ : Finset (Fin n)).erase i₀,
-            algebraMap F (QuadraticAlgebra F (-1) 0) (A i₀ j) * z j) * (z i₀)⁻¹ := by rw [hrow]
-      _ = ∑ j ∈ (Finset.univ : Finset (Fin n)).erase i₀,
-            algebraMap F (QuadraticAlgebra F (-1) 0) (A i₀ j) * (z j * (z i₀)⁻¹) := by
-            rw [Finset.sum_mul]
-            exact Finset.sum_congr rfl fun j _ => mul_assoc _ _ _
-  rw [heq]
+    apply mul_right_cancel₀ hzi₀_ne
+    rw [Finset.sum_mul, sub_mul, sub_eq_iff_eq_add, add_comm, h]
+    exact congrArg (algebraMap F _ (A i₀ i₀) * z i₀ + ·)
+      (Finset.sum_congr rfl fun j _ => by simp only [mul_assoc, inv_mul_cancel₀ hzi₀_ne, mul_one])
+  rw [hrow]
   refine quadraticNegOne_norm_sum_le _ _ (fun j => |A i₀ j|) (fun _ _ => abs_nonneg _) fun j _ => ?_
-  have hinv_norm : QuadraticAlgebra.norm (z i₀)⁻¹ = (QuadraticAlgebra.norm (z i₀))⁻¹ :=
-    eq_inv_of_mul_eq_one_right (by rw [← map_mul, mul_inv_cancel₀ hzi₀_ne, map_one])
-  rw [map_mul, QuadraticAlgebra.norm_algebraMap, map_mul, hinv_norm, ← sq_abs (A i₀ j),
-    ← div_eq_mul_inv]
-  calc |A i₀ j| ^ 2 * (QuadraticAlgebra.norm (z j) / QuadraticAlgebra.norm (z i₀))
-      ≤ |A i₀ j| ^ 2 * 1 := mul_le_mul_of_nonneg_left
-          ((div_le_one hnorm_pos).mpr (hi₀max j)) (sq_nonneg _)
-    _ = |A i₀ j| ^ 2 := mul_one _
+  rw [map_mul, map_mul, QuadraticAlgebra.norm_algebraMap,
+    show QuadraticAlgebra.norm (z i₀)⁻¹ = (QuadraticAlgebra.norm (z i₀))⁻¹ from
+      eq_inv_of_mul_eq_one_right (by rw [← map_mul, mul_inv_cancel₀ hzi₀_ne, map_one]), ← sq_abs]
+  exact (mul_le_mul_of_nonneg_left ((mul_le_mul_of_nonneg_right (hi₀max j)
+    (inv_nonneg.mpr hnorm_pos.le)).trans_eq (mul_inv_cancel₀ hnorm_pos.ne'))
+    (sq_nonneg _)).trans_eq (mul_one _)
 
 /-- **S. A. Gershgorin's Disc Containment Theorem (1931, Ordered Field `F`):** every eigenvalue
 `lam : F` of `A` lies in some Gershgorin interval `|lam - A i i| ≤ ∑_{j ≠ i} |A i j|`. -/
 theorem gershgorin_disc_real {F : Type u} [Field F] [LinearOrder F] [IsStrictOrderedRing F]
     {n : ℕ} (A : Matrix (Fin n) (Fin n) F) {lam : F} (hlam : A.charpoly.eval lam = 0) :
     ∃ i : Fin n, |lam - A i i| ≤ ∑ j ∈ (Finset.univ : Finset (Fin n)).erase i, |A i j| := by
-  have hmu : (A.charpoly.map (algebraMap F (QuadraticAlgebra F (-1) 0))).eval
-      (algebraMap F (QuadraticAlgebra F (-1) 0) lam) = 0 := by
-    rw [Polynomial.eval_map, Polynomial.eval₂_at_apply, hlam, map_zero]
-  rcases gershgorin_disc_quadratic A hmu with ⟨i, hi⟩
+  obtain ⟨i, hi⟩ := gershgorin_disc_quadratic A
+    (by rw [Polynomial.eval_map, Polynomial.eval₂_at_apply, hlam, map_zero])
   rw [← map_sub, QuadraticAlgebra.norm_algebraMap, ← sq_abs] at hi
-  refine ⟨i, le_of_not_gt fun hgt => ?_⟩
-  have hnn : 0 ≤ ∑ j ∈ (Finset.univ : Finset (Fin n)).erase i, |A i j| :=
-    Finset.sum_nonneg fun _ _ => abs_nonneg _
-  nlinarith
+  exact ⟨i, le_of_sq_le_sq hi (Finset.sum_nonneg fun _ _ => abs_nonneg _)⟩
 
 /-- **Levy–Desplanques Invertibility Theorem (All Ordered Fields):** every strictly row diagonally
 dominant matrix `A` over a linearly ordered field `F` is invertible over both `F` and
@@ -268,12 +215,11 @@ theorem levy_desplanques_isUnit {F : Type u} [Field F] [LinearOrder F] [IsStrict
   have hA : IsUnit A := by
     rw [Matrix.isUnit_iff_isUnit_det, isUnit_iff_ne_zero]
     intro hdet0
-    have h0 : A.charpoly.eval 0 = 0 := by
+    obtain ⟨i, hi⟩ := gershgorin_disc_real A (by
       rw [Matrix.eval_charpoly, Matrix.scalar_apply, ← Matrix.smul_one_eq_diagonal, zero_smul,
-        zero_sub, Matrix.det_neg, hdet0, mul_zero]
-    rcases gershgorin_disc_real A h0 with ⟨i, hi⟩
+        zero_sub, Matrix.det_neg, hdet0, mul_zero])
     rw [zero_sub, abs_neg] at hi
-    linarith [hdom i]
+    exact (hdom i).not_ge hi
   exact ⟨hA, hA.map (RingHom.mapMatrix (algebraMap F (QuadraticAlgebra F (-1) 0)))⟩
 
 /-- **Levy–Desplanques Positive-Determinant Theorem (All Ordered Fields):** if every diagonal entry
@@ -282,65 +228,37 @@ theorem levy_desplanques_det_pos_of_diag_dom {F : Type u} [Field F] [LinearOrder
     [IsStrictOrderedRing F] :
     ∀ {n : ℕ} {A : Matrix (Fin n) (Fin n) F},
       (∀ i : Fin n, ∑ j ∈ (Finset.univ : Finset (Fin n)).erase i, |A i j| < A i i) →
-      0 < A.det := by
-  intro n
-  induction n with
-  | zero =>
-    intro A _
-    rw [Matrix.det_fin_zero]
-    exact zero_lt_one
-  | succ m ih =>
-    intro A hdom
-    have hd_pos : 0 < A 0 0 := lt_of_le_of_lt
-      (Finset.sum_nonneg fun j _ => abs_nonneg (A 0 j)) (hdom 0)
-    let S : Matrix (Fin m) (Fin m) F :=
-      Matrix.of fun i j => A i.succ j.succ - A i.succ 0 * (A 0 0)⁻¹ * A 0 j.succ
-    have hSdom : ∀ i : Fin m, ∑ j ∈ (Finset.univ : Finset (Fin m)).erase i, |S i j| < S i i := by
-      intro i
-      have hdom0 : |A 0 i.succ| +
-          ∑ j ∈ (Finset.univ : Finset (Fin m)).erase i, |A 0 j.succ| < A 0 0 := by
-        have h1 := Fin.sum_univ_succ (fun k : Fin (m + 1) => |A 0 k|)
-        have h2 := Finset.add_sum_erase Finset.univ (fun k : Fin (m + 1) => |A 0 k|)
-          (Finset.mem_univ 0)
-        have h3 := Finset.add_sum_erase Finset.univ (fun j : Fin m => |A 0 j.succ|)
-          (Finset.mem_univ i)
-        linarith [hdom 0]
-      have hdomi : |A i.succ 0| +
-          ∑ j ∈ (Finset.univ : Finset (Fin m)).erase i, |A i.succ j.succ| < A i.succ i.succ := by
-        have h1 := Fin.sum_univ_succ (fun k : Fin (m + 1) => |A i.succ k|)
-        have h2 := Finset.add_sum_erase Finset.univ (fun k : Fin (m + 1) => |A i.succ k|)
-          (Finset.mem_univ i.succ)
-        have h3 := Finset.add_sum_erase Finset.univ (fun j : Fin m => |A i.succ j.succ|)
-          (Finset.mem_univ i)
-        linarith [hdom i.succ]
-      have htri : ∑ j ∈ (Finset.univ : Finset (Fin m)).erase i, |S i j| ≤
-          (∑ j ∈ (Finset.univ : Finset (Fin m)).erase i, |A i.succ j.succ|) +
-          |A i.succ 0| * (A 0 0)⁻¹ *
-            ∑ j ∈ (Finset.univ : Finset (Fin m)).erase i, |A 0 j.succ| := by
-        rw [Finset.mul_sum, ← Finset.sum_add_distrib]
-        refine Finset.sum_le_sum fun j _ => (abs_sub _ _).trans_eq ?_
-        rw [abs_mul, abs_mul, abs_of_pos (inv_pos.mpr hd_pos)]
-      have hbound0 : |A i.succ 0| * (A 0 0)⁻¹ *
-          ∑ j ∈ (Finset.univ : Finset (Fin m)).erase i, |A 0 j.succ| ≤
-          |A i.succ 0| - |A i.succ 0| * (A 0 0)⁻¹ * |A 0 i.succ| := by
-        have hmul := mul_le_mul_of_nonneg_left (by linarith :
-          ∑ j ∈ (Finset.univ : Finset (Fin m)).erase i, |A 0 j.succ| ≤ A 0 0 - |A 0 i.succ|)
-          (mul_nonneg (abs_nonneg (A i.succ 0)) (inv_nonneg.mpr hd_pos.le))
-        have hcancel : |A i.succ 0| * (A 0 0)⁻¹ * A 0 0 = |A i.succ 0| := by
-          rw [mul_assoc, inv_mul_cancel₀ hd_pos.ne', mul_one]
-        linarith
-      have hdiag_le : A i.succ 0 * (A 0 0)⁻¹ * A 0 i.succ ≤
-          |A i.succ 0| * (A 0 0)⁻¹ * |A 0 i.succ| := by
-        have h1 : A i.succ 0 * A 0 i.succ ≤ |A i.succ 0| * |A 0 i.succ| := by
-          rw [← abs_mul]
-          exact le_abs_self _
-        have hmul := mul_le_mul_of_nonneg_right h1 (inv_nonneg.mpr hd_pos.le)
-        linarith
-      change ∑ j ∈ (Finset.univ : Finset (Fin m)).erase i, |S i j| <
-        A i.succ i.succ - A i.succ 0 * (A 0 0)⁻¹ * A 0 i.succ
-      linarith
+      0 < A.det
+  | 0, A, _ => (Matrix.det_fin_zero (A := A)).symm ▸ zero_lt_one
+  | m + 1, A, hdom => by
+    have hd_pos : 0 < A 0 0 := (Finset.sum_nonneg fun _ _ => abs_nonneg _).trans_lt (hdom 0)
     rw [Matrix.det_eq_pivot_mul_schur A hd_pos.ne']
-    exact mul_pos hd_pos (ih hSdom)
+    refine mul_pos hd_pos (levy_desplanques_det_pos_of_diag_dom fun i => ?_)
+    have hdom0 : |A 0 i.succ| + ∑ j ∈ Finset.univ.erase i, |A 0 j.succ| < A 0 0 := by
+      linarith [hdom 0, Fin.sum_univ_succ (fun k : Fin (m + 1) => |A 0 k|),
+        Finset.add_sum_erase Finset.univ (fun k : Fin (m + 1) => |A 0 k|) (Finset.mem_univ 0),
+        Finset.add_sum_erase Finset.univ (fun j : Fin m => |A 0 j.succ|) (Finset.mem_univ i)]
+    have hdomi : |A i.succ 0| + ∑ j ∈ Finset.univ.erase i, |A i.succ j.succ| < A i.succ i.succ := by
+      linarith [hdom i.succ, Fin.sum_univ_succ (fun k : Fin (m + 1) => |A i.succ k|),
+        Finset.add_sum_erase Finset.univ (fun k : Fin (m + 1) => |A i.succ k|)
+          (Finset.mem_univ i.succ),
+        Finset.add_sum_erase Finset.univ (fun j : Fin m => |A i.succ j.succ|) (Finset.mem_univ i)]
+    have htri : ∑ j ∈ Finset.univ.erase i, |A i.succ j.succ - A i.succ 0 * (A 0 0)⁻¹ * A 0 j.succ| ≤
+        (∑ j ∈ Finset.univ.erase i, |A i.succ j.succ|) +
+        |A i.succ 0| * (A 0 0)⁻¹ * ∑ j ∈ Finset.univ.erase i, |A 0 j.succ| := by
+      rw [Finset.mul_sum, ← Finset.sum_add_distrib]
+      exact Finset.sum_le_sum fun j _ => (abs_sub _ _).trans_eq
+        (by rw [abs_mul, abs_mul, abs_of_pos (inv_pos.mpr hd_pos)])
+    have hbound0 := mul_le_mul_of_nonneg_left
+      (by linarith : ∑ j ∈ Finset.univ.erase i, |A 0 j.succ| ≤ A 0 0 - |A 0 i.succ|)
+      (mul_nonneg (abs_nonneg (A i.succ 0)) (inv_nonneg.mpr hd_pos.le))
+    have hcancel : |A i.succ 0| * (A 0 0)⁻¹ * A 0 0 = |A i.succ 0| := by
+      rw [mul_assoc, inv_mul_cancel₀ hd_pos.ne', mul_one]
+    have hdiag_le := mul_le_mul_of_nonneg_right
+      ((le_abs_self (A i.succ 0 * A 0 i.succ)).trans_eq (abs_mul _ _)) (inv_nonneg.mpr hd_pos.le)
+    change ∑ j ∈ Finset.univ.erase i, |A i.succ j.succ - A i.succ 0 * (A 0 0)⁻¹ * A 0 j.succ| <
+      A i.succ i.succ - A i.succ 0 * (A 0 0)⁻¹ * A 0 i.succ
+    linarith
 
 /-! ### 3. Fiedler–Pták nonsingular `M`-matrix characterizations -/
 
@@ -358,8 +276,8 @@ submatrix indexed by `Finset.Iic k`. -/
 theorem sylvesterLeadingMinor_eq_subtype_det {R : Type u} [CommRing R] {n : ℕ}
     (M : Matrix (Fin n) (Fin n) R) (k : Fin n) :
     sylvesterLeadingMinor M k =
-      (M.submatrix (fun i : Finset.Iic k => i.val) (fun j : Finset.Iic k => j.val)).det := by
-  let e : Fin (k.val + 1) ≃ Finset.Iic k :=
+      (M.submatrix (fun i : Finset.Iic k => i.val) (fun j : Finset.Iic k => j.val)).det :=
+  Matrix.det_submatrix_equiv_self
     { toFun := fun r =>
         ⟨⟨r.val, Nat.lt_of_lt_of_le r.is_lt (Nat.succ_le_of_lt k.is_lt)⟩,
           Finset.mem_Iic.mpr (Nat.le_of_lt_succ r.is_lt)⟩
@@ -367,7 +285,6 @@ theorem sylvesterLeadingMinor_eq_subtype_det {R : Type u} [CommRing R] {n : ℕ}
         ⟨x.val.val, Nat.lt_succ_of_le (Fin.le_iff_val_le_val.mp (Finset.mem_Iic.mp x.property))⟩
       left_inv := fun _ => Fin.ext rfl
       right_inv := fun _ => Subtype.ext (Fin.ext rfl) }
-  exact Matrix.det_submatrix_equiv_self e
     (M.submatrix (fun i : Finset.Iic k => i.val) (fun j : Finset.Iic k => j.val))
 
 private theorem zMatrix_inv_nonneg_of_leadingMinors_pos {F : Type u} [Field F] [LinearOrder F]
@@ -375,60 +292,40 @@ private theorem zMatrix_inv_nonneg_of_leadingMinors_pos {F : Type u} [Field F] [
     ∀ {n : ℕ} (M : Matrix (Fin n) (Fin n) F),
       (∀ i j : Fin n, i ≠ j → M i j ≤ 0) →
       (∀ k : Fin n, 0 < sylvesterLeadingMinor M k) →
-      IsUnit M ∧ ∀ i j : Fin n, 0 ≤ M⁻¹ i j := by
-  intro n
-  induction n with
-  | zero =>
-    exact fun M _ _ =>
-      (Matrix.ext fun i => Fin.elim0 i : M = 1) ▸ ⟨isUnit_one, fun i => Fin.elim0 i⟩
-  | succ m ih =>
-    intro M hZ hlead
+      IsUnit M ∧ ∀ i j : Fin n, 0 ≤ M⁻¹ i j
+  | 0, M, _, _ => (Matrix.ext fun i => Fin.elim0 i : M = 1) ▸ ⟨isUnit_one, fun i => Fin.elim0 i⟩
+  | m + 1, M, hZ, hlead => by
     have hd_pos : 0 < M 0 0 := by
       have h0 : 0 < (M.submatrix (fun r : Fin 1 => (⟨r.val, by omega⟩ : Fin (m + 1)))
           (fun c : Fin 1 => (⟨c.val, by omega⟩ : Fin (m + 1)))).det := hlead 0
       rwa [Matrix.det_fin_one] at h0
+    have hd_inv : 0 ≤ (M 0 0)⁻¹ := inv_nonneg.mpr hd_pos.le
+    have h0r : ∀ j : Fin m, M 0 j.succ ≤ 0 := fun j => hZ 0 j.succ (Fin.succ_ne_zero j).symm
+    have hr0 : ∀ i : Fin m, M i.succ 0 ≤ 0 := fun i => hZ i.succ 0 (Fin.succ_ne_zero i)
     let S : Matrix (Fin m) (Fin m) F :=
       Matrix.of fun i j => M i.succ j.succ - M i.succ 0 * (M 0 0)⁻¹ * M 0 j.succ
-    have hSZ : ∀ i j : Fin m, i ≠ j → S i j ≤ 0 := fun i j hij => by
-      have h1 := mul_nonneg (inv_nonneg.mpr hd_pos.le) (mul_nonneg_of_nonpos_of_nonpos
-        (hZ i.succ 0 (Fin.succ_ne_zero i)) (hZ 0 j.succ (Fin.succ_ne_zero j).symm))
-      change M i.succ j.succ - M i.succ 0 * (M 0 0)⁻¹ * M 0 j.succ ≤ 0
-      linarith [hZ i.succ j.succ (fun h => hij (Fin.succ_inj.mp h))]
+    have hSZ : ∀ i j : Fin m, i ≠ j → S i j ≤ 0 := fun i j hij =>
+      sub_nonpos.mpr ((hZ i.succ j.succ ((Fin.succ_injective _).ne hij)).trans
+        (mul_nonneg_of_nonpos_of_nonpos (mul_nonpos_of_nonpos_of_nonneg (hr0 i) hd_inv) (h0r j)))
     have hSlead : ∀ k : Fin m, 0 < sylvesterLeadingMinor S k := fun k => by
       let Mk : Matrix (Fin (k.val + 1 + 1)) (Fin (k.val + 1 + 1)) F :=
-        M.submatrix (fun a => ⟨a.val, Nat.lt_of_lt_of_le a.is_lt (Nat.succ_le_of_lt k.succ.is_lt)⟩)
-          (fun b => ⟨b.val, Nat.lt_of_lt_of_le b.is_lt (Nat.succ_le_of_lt k.succ.is_lt)⟩)
-      have hsub : (Matrix.of fun i j : Fin (k.val + 1) =>
-          Mk i.succ j.succ - Mk i.succ 0 * (Mk 0 0)⁻¹ * Mk 0 j.succ) =
-          S.submatrix (fun a => ⟨a.val, Nat.lt_of_lt_of_le a.is_lt (Nat.succ_le_of_lt k.is_lt)⟩)
-            (fun b => ⟨b.val, Nat.lt_of_lt_of_le b.is_lt (Nat.succ_le_of_lt k.is_lt)⟩) :=
-        Matrix.ext fun _ _ => rfl
+        M.submatrix (fun a => ⟨a.val, by omega⟩) (fun b => ⟨b.val, by omega⟩)
       have h0 : 0 < Mk.det := hlead k.succ
-      rw [Matrix.det_eq_pivot_mul_schur Mk hd_pos.ne', hsub] at h0
+      rw [Matrix.det_eq_pivot_mul_schur Mk hd_pos.ne'] at h0
       exact pos_of_mul_pos_right h0 hd_pos.le
-    rcases ih S hSZ hSlead with ⟨hSunit, hSinv_nn⟩
-    rcases Matrix.isUnit_and_inv_pivot_schur M hd_pos.ne' hSunit with ⟨hMunit, h00, h0s, hs0, hss⟩
+    obtain ⟨hSunit, hSinv⟩ := zMatrix_inv_nonneg_of_leadingMinors_pos S hSZ hSlead
+    obtain ⟨hMunit, h00, h0s, hs0, hss⟩ := Matrix.isUnit_and_inv_pivot_schur M hd_pos.ne' hSunit
     refine ⟨hMunit, fun i j => ?_⟩
     refine Fin.cases ?_ (fun i' => ?_) i <;> refine Fin.cases ?_ (fun j' => ?_) j
-    · rw [h00]
-      have hsum_nn : 0 ≤ ∑ a : Fin m, ∑ b : Fin m, M 0 a.succ * S⁻¹ a b * M b.succ 0 :=
-        Finset.sum_nonneg fun a _ => Finset.sum_nonneg fun b _ => by
-          have hprod := mul_nonneg_of_nonpos_of_nonpos
-            (hZ 0 a.succ (Fin.succ_ne_zero a).symm) (hZ b.succ 0 (Fin.succ_ne_zero b))
-          simpa only [mul_assoc, mul_left_comm] using mul_nonneg (hSinv_nn a b) hprod
-      exact add_nonneg (inv_nonneg.mpr hd_pos.le)
-        (mul_nonneg (mul_nonneg (inv_nonneg.mpr hd_pos.le) hsum_nn) (inv_nonneg.mpr hd_pos.le))
-    · rw [h0s, neg_nonneg]
-      exact mul_nonpos_of_nonneg_of_nonpos (inv_nonneg.mpr hd_pos.le)
-        (Finset.sum_nonpos fun a _ =>
-          mul_nonpos_of_nonpos_of_nonneg (hZ 0 a.succ (Fin.succ_ne_zero a).symm) (hSinv_nn a j'))
-    · rw [hs0, neg_nonneg]
-      exact mul_nonpos_of_nonpos_of_nonneg
-        (Finset.sum_nonpos fun b _ =>
-          mul_nonpos_of_nonneg_of_nonpos (hSinv_nn i' b) (hZ b.succ 0 (Fin.succ_ne_zero b)))
-        (inv_nonneg.mpr hd_pos.le)
-    · rw [hss]
-      exact hSinv_nn i' j'
+    · exact h00.symm ▸ add_nonneg hd_inv (mul_nonneg (mul_nonneg hd_inv
+        (Finset.sum_nonneg fun a _ => Finset.sum_nonneg fun b _ =>
+          mul_nonneg_of_nonpos_of_nonpos
+            (mul_nonpos_of_nonpos_of_nonneg (h0r a) (hSinv a b)) (hr0 b))) hd_inv)
+    · exact (h0s j').symm ▸ neg_nonneg.mpr (mul_nonpos_of_nonneg_of_nonpos hd_inv
+        (Finset.sum_nonpos fun a _ => mul_nonpos_of_nonpos_of_nonneg (h0r a) (hSinv a j')))
+    · exact (hs0 i').symm ▸ neg_nonneg.mpr (mul_nonpos_of_nonpos_of_nonneg
+        (Finset.sum_nonpos fun b _ => mul_nonpos_of_nonneg_of_nonpos (hSinv i' b) (hr0 b)) hd_inv)
+    · exact (hss i' j').symm ▸ hSinv i' j'
 
 private theorem zMatrix_all_principal_minors_pos_of_witness {F : Type u} [Field F] [LinearOrder F]
     [IsStrictOrderedRing F] {n : ℕ} {M : Matrix (Fin n) (Fin n) F}
@@ -438,35 +335,26 @@ private theorem zMatrix_all_principal_minors_pos_of_witness {F : Type u} [Field 
     0 < (M.submatrix (fun i : S => i.val) (fun j : S => j.val)).det := by
   let e : Fin S.card ≃ S := (Fintype.equivFinOfCardEq (Fintype.card_coe S)).symm
   rw [← Matrix.det_submatrix_equiv_self e]
-  let MS : Matrix (Fin S.card) (Fin S.card) F :=
-    M.submatrix (fun i => (e i).val) (fun j => (e j).val)
-  let xS : Fin S.card → F := fun i => x (e i).val
-  let B : Matrix (Fin S.card) (Fin S.card) F := MS * Matrix.diagonal xS
-  have hBdom : ∀ i : Fin S.card,
-      ∑ j ∈ (Finset.univ : Finset (Fin S.card)).erase i, |B i j| < B i i := by
-    intro i
-    have hoff : ∀ j ∈ (Finset.univ : Finset (Fin S.card)).erase i, |B i j| = -B i j :=
-      fun j hj => by
-        simp only [B, Matrix.mul_diagonal, MS, Matrix.submatrix_apply, xS]
-        exact abs_of_nonpos (mul_nonpos_of_nonpos_of_nonneg
-          (hZ _ _ fun h => (Finset.ne_of_mem_erase hj).symm (e.injective (Subtype.ext h)))
-          (hx _).le)
-    rw [Finset.sum_congr rfl hoff, Finset.sum_neg_distrib]
-    have hsumB : B i i + ∑ j ∈ (Finset.univ : Finset (Fin S.card)).erase i, B i j =
-        ∑ j ∈ S, M (e i).val j * x j := by
-      rw [Finset.add_sum_erase Finset.univ _ (Finset.mem_univ i)]
-      simp only [B, Matrix.mul_diagonal, MS, Matrix.submatrix_apply, xS]
-      exact (Equiv.sum_comp e fun j : S => M (e i).val j.val * x j.val).trans
-        (Finset.sum_coe_sort S fun j => M (e i).val j * x j)
-    have hge : (M *ᵥ x) (e i).val ≤ ∑ j ∈ S, M (e i).val j * x j := by
-      change ∑ j : Fin n, M (e i).val j * x j ≤ ∑ j ∈ S, M (e i).val j * x j
-      rw [← Finset.sum_sdiff (Finset.subset_univ S)]
-      have hrest_np : ∑ j ∈ Finset.univ \ S, M (e i).val j * x j ≤ 0 :=
-        Finset.sum_nonpos fun j hj => mul_nonpos_of_nonpos_of_nonneg
-          (hZ _ _ fun h => (Finset.mem_sdiff.mp hj).2 (h ▸ (e i).property)) (hx j).le
-      linarith
-    linarith [hMx (e i).val]
-  have hBdet : 0 < B.det := levy_desplanques_det_pos_of_diag_dom hBdom
+  let B : Matrix (Fin S.card) (Fin S.card) F :=
+    M.submatrix (fun i => (e i).val) (fun j => (e j).val) * Matrix.diagonal fun i => x (e i).val
+  have hBdet : 0 < B.det := levy_desplanques_det_pos_of_diag_dom fun i => by
+    have hB : ∀ j, B i j = M (e i).val (e j).val * x (e j).val := fun j =>
+      Matrix.mul_diagonal _ _ i j
+    have hoff : ∀ j ∈ Finset.univ.erase i, |B i j| = -(B i j) := fun j hj =>
+      (hB j).symm ▸ abs_of_nonpos (mul_nonpos_of_nonpos_of_nonneg
+        (hZ _ _ fun h => (Finset.ne_of_mem_erase hj).symm (e.injective (Subtype.ext h))) (hx _).le)
+    rw [Finset.sum_congr rfl hoff, Finset.sum_neg_distrib, neg_lt_iff_pos_add,
+      Finset.add_sum_erase Finset.univ (fun j => B i j) (Finset.mem_univ i),
+      Finset.sum_congr rfl fun j _ => hB j,
+      (Equiv.sum_comp e fun j : S => M (e i).val j.val * x j.val).trans
+        (Finset.sum_coe_sort S fun j => M (e i).val j * x j)]
+    have hrest : ∑ j ∈ Finset.univ \ S, M (e i).val j * x j ≤ 0 :=
+      Finset.sum_nonpos fun j hj => mul_nonpos_of_nonpos_of_nonneg
+        (hZ _ _ fun h => (Finset.mem_sdiff.mp hj).2 (h ▸ (e i).property)) (hx j).le
+    have hsplit : (M *ᵥ x) (e i).val =
+        ∑ j ∈ Finset.univ \ S, M (e i).val j * x j + ∑ j ∈ S, M (e i).val j * x j :=
+      (Finset.sum_sdiff (Finset.subset_univ S)).symm
+    exact (hMx (e i).val).trans_le (hsplit ▸ add_le_of_nonpos_left hrest)
   rw [Matrix.det_mul, Matrix.det_diagonal] at hBdet
   exact pos_of_mul_pos_left hBdet (Finset.prod_nonneg fun i _ => (hx (e i).val).le)
 
@@ -474,23 +362,17 @@ private theorem zMatrix_witness_of_inv_nonneg {F : Type u} [Field F] [LinearOrde
     [IsStrictOrderedRing F] {n : ℕ} {M : Matrix (Fin n) (Fin n) F}
     (hunit : IsUnit M) (hinv_nn : ∀ i j : Fin n, 0 ≤ M⁻¹ i j) :
     ∃ x : Fin n → F, (∀ i : Fin n, 0 < x i) ∧ ∀ i : Fin n, 0 < (M *ᵥ x) i := by
-  let x : Fin n → F := M⁻¹ *ᵥ (fun _ => 1)
-  have hMx : M *ᵥ x = fun _ => 1 := by
-    dsimp only [x]
+  refine ⟨M⁻¹ *ᵥ fun _ => 1, fun i => ?_, fun i => by
     rw [Matrix.mulVec_mulVec,
       Matrix.mul_nonsing_inv M ((Matrix.isUnit_iff_isUnit_det M).mp hunit), Matrix.one_mulVec]
-  refine ⟨x, fun i => ?_, fun i => by rw [congrFun hMx i]; exact zero_lt_one⟩
-  have hnn : 0 ≤ x i := by
-    simpa only [x, Matrix.mulVec, dotProduct, mul_one] using
-      Finset.sum_nonneg fun j (_ : j ∈ Finset.univ) => hinv_nn i j
-  refine lt_of_le_of_ne hnn (Ne.symm fun h0 => (zero_ne_one (α := F)) ?_)
-  have hrow0 : ∀ j, M⁻¹ i j = 0 := fun j =>
-    (Finset.sum_eq_zero_iff_of_nonneg fun k _ => hinv_nn i k).mp
-      (by simpa only [x, Matrix.mulVec, dotProduct, mul_one] using h0) j (Finset.mem_univ j)
-  have hleft : (M⁻¹ * M) i i = 1 := by
-    rw [Matrix.nonsing_inv_mul M ((Matrix.isUnit_iff_isUnit_det M).mp hunit), Matrix.one_apply_eq]
-  rw [← hleft, Matrix.mul_apply]
-  exact (Finset.sum_eq_zero fun j _ => by rw [hrow0 j, zero_mul]).symm
+    exact zero_lt_one⟩
+  have hleft : ∑ j, M⁻¹ i j * M j i = 1 := by
+    rw [← Matrix.mul_apply, Matrix.nonsing_inv_mul M ((Matrix.isUnit_iff_isUnit_det M).mp hunit),
+      Matrix.one_apply_eq]
+  obtain ⟨j, _, hj⟩ := Finset.exists_ne_zero_of_sum_ne_zero (hleft.symm ▸ one_ne_zero)
+  exact (lt_of_le_of_ne (hinv_nn i j) (left_ne_zero_of_mul hj).symm).trans_le (by
+    simpa only [Matrix.mulVec, dotProduct, mul_one] using
+      Finset.single_le_sum (fun k _ => hinv_nn i k) (Finset.mem_univ j))
 
 /-- **Fiedler–Pták (1962) Nonsingular `M`-Matrix Sylvester-Minor Characterization:** for any
 Z-matrix `M` (`∀ i j, i ≠ j → M i j ≤ 0`), `∃ x > 0, M *ᵥ x > 0` iff all leading Sylvester
@@ -503,9 +385,8 @@ theorem fiedler_ptak_mMatrix_sylvester_iff {F : Type u} [Field F] [LinearOrder F
   ⟨fun ⟨_, hx, hMx⟩ k =>
       (sylvesterLeadingMinor_eq_subtype_det M k).symm ▸
         zMatrix_all_principal_minors_pos_of_witness hZ hx hMx (Finset.Iic k),
-    fun hsylv => by
-      rcases zMatrix_inv_nonneg_of_leadingMinors_pos M hZ hsylv with ⟨hunit, hinv_nn⟩
-      exact zMatrix_witness_of_inv_nonneg hunit hinv_nn⟩
+    fun hsylv => (zMatrix_inv_nonneg_of_leadingMinors_pos M hZ hsylv).elim
+      zMatrix_witness_of_inv_nonneg⟩
 
 /-- **Fiedler–Pták (1962) Nonsingular `M`-Matrix Inverse-Positivity Characterization:** for any
 Z-matrix `M` (`∀ i j, i ≠ j → M i j ≤ 0`), `M` is invertible with entrywise nonnegative inverse iff
@@ -527,8 +408,8 @@ theorem fiedler_ptak_mMatrix_principal_det_pos {F : Type u} [Field F] [LinearOrd
     (hZ : ∀ i j : Fin n, i ≠ j → M i j ≤ 0)
     (hsylv : ∀ k : Fin n, 0 < sylvesterLeadingMinor M k)
     (S : Finset (Fin n)) :
-    0 < (M.submatrix (fun i : S => i.val) (fun j : S => j.val)).det := by
-  rcases (fiedler_ptak_mMatrix_sylvester_iff hZ).mpr hsylv with ⟨_, hx, hMx⟩
-  exact zMatrix_all_principal_minors_pos_of_witness hZ hx hMx S
+    0 < (M.submatrix (fun i : S => i.val) (fun j : S => j.val)).det :=
+  ((fiedler_ptak_mMatrix_sylvester_iff hZ).mpr hsylv).elim fun _ ⟨hx, hMx⟩ =>
+    zMatrix_all_principal_minors_pos_of_witness hZ hx hMx S
 
 end Cslib.LinearAlgebra.GershgorinAndMMatrix

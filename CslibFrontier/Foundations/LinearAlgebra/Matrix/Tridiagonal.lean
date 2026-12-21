@@ -12,8 +12,6 @@ public import Mathlib.Data.Matrix.Mul
 public import Mathlib.LinearAlgebra.Matrix.Charpoly.Basic
 public import Mathlib.LinearAlgebra.Matrix.Symmetric
 
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
 import Mathlib.Tactic.Ring
 
 /-!
@@ -101,30 +99,17 @@ theorem tridiagonal_mulVec {S : Type*} [NonUnitalNonAssocSemiring S] (a b c u : 
       b i.val * u i.val + (if i.val + 1 < n then a i.val * u (i.val + 1) else 0) +
         (if 0 < i.val then c (i.val - 1) * u (i.val - 1) else 0) := by
   rw [Matrix.mulVec, dotProduct]
-  have hterm (j : Fin n) :
-      tridiagonal a b c n i j * u j.val =
-        (if i.val = j.val then b i.val * u j.val else 0) +
-          (if i.val + 1 = j.val then a i.val * u j.val else 0) +
-          (if j.val + 1 = i.val then c j.val * u j.val else 0) := by
-    rw [tridiagonal_apply]
-    by_cases h0 : i.val = j.val
-    · simp [h0]
-    · by_cases h1 : i.val + 1 = j.val
-      · simp [← h1, Nat.add_assoc]
-      · by_cases h2 : j.val + 1 = i.val <;> simp [h0, h1, h2]
-  simp_rw [hterm, sum_add_distrib]
-  rw [Fin.sum_univ_eq_sum_range (fun k => if i.val = k then b i.val * u k else 0),
-    Fin.sum_univ_eq_sum_range (fun k => if i.val + 1 = k then a i.val * u k else 0),
-    Fin.sum_univ_eq_sum_range (fun k => if k + 1 = i.val then c k * u k else 0),
-    sum_ite_eq, ite_eq_left (mem_range.mpr i.isLt), sum_ite_eq]
-  simp only [mem_range]
-  congr 1
-  cases h : i.val with
-  | zero => simp
-  | succ m =>
-    rw [ite_eq_left (Nat.succ_pos m), Nat.add_sub_cancel]
-    simp only [Nat.add_right_cancel_iff, sum_ite_eq', mem_range,
-      ite_eq_left (Nat.lt_of_succ_lt (h ▸ i.isLt))]
+  trans ∑ k ∈ range n,
+    ((if i.val = k then b i.val * u k else 0) +
+      (if i.val + 1 = k then a i.val * u k else 0) +
+      (if k + 1 = i.val then c k * u k else 0))
+  · rw [← Fin.sum_univ_eq_sum_range]
+    exact sum_congr rfl fun j _ => by grind [tridiagonal_apply, add_zero, zero_add, zero_mul]
+  · simp only [sum_add_distrib, sum_ite_eq, mem_range, i.isLt, ↓reduceIte]
+    congr 1
+    cases h : i.val with
+    | zero => simp
+    | succ m => simp [sum_ite_eq', show m < n by omega]
 
 /-- Quadratic form of `tridiagonal a b c n` on a sequence `v : ℕ → S`. -/
 theorem dotProduct_tridiagonal_mulVec {S : Type*} [CommSemiring S] (a b c v : ℕ → S) (n : ℕ) :
@@ -135,18 +120,16 @@ theorem dotProduct_tridiagonal_mulVec {S : Type*} [CommSemiring S] (a b c v : �
   cases n with
   | zero => simp [dotProduct]
   | succ k =>
-    rw [dotProduct]
-    simp_rw [tridiagonal_mulVec]
+    simp only [dotProduct, tridiagonal_mulVec]
     rw [Fin.sum_univ_eq_sum_range (fun i =>
       v i * (b i * v i + (if i + 1 < k + 1 then a i * v (i + 1) else 0) +
-        (if 0 < i then c (i - 1) * v (i - 1) else 0))) (k + 1)]
-    simp_rw [mul_add, sum_add_distrib, Nat.add_sub_cancel]
+        (if 0 < i then c (i - 1) * v (i - 1) else 0)))]
+    simp only [mul_add, sum_add_distrib, Nat.add_sub_cancel]
     rw [sum_range_succ (fun i => v i * if i + 1 < k + 1 then a i * v (i + 1) else 0),
       sum_range_succ' (fun i => v i * if 0 < i then c (i - 1) * v (i - 1) else 0)]
     simp only [lt_irrefl, ↓reduceIte, mul_zero, add_zero, Nat.succ_pos, Nat.add_sub_cancel]
     rw [add_assoc, ← sum_add_distrib]
-    refine congrArg₂ (· + ·) (sum_congr rfl fun _ _ => by ring)
-      (sum_congr rfl fun m hm => ?_)
+    refine congrArg₂ (· + ·) (sum_congr rfl fun _ _ => by ring) (sum_congr rfl fun m hm => ?_)
     rw [ite_eq_left (Nat.succ_lt_succ (mem_range.mp hm))]
     ring
 
@@ -160,97 +143,67 @@ theorem diagonal_mul_tridiagonal {S : Type*} [CommSemiring S] (a b c d : ℕ →
       tridiagonal a b (fun m => d m * c m) n *
         Matrix.diagonal (fun i : Fin n => ∏ j ∈ range i.val, d j) := by
   ext i j
-  rw [Matrix.diagonal_mul, Matrix.mul_diagonal, tridiagonal_apply, tridiagonal_apply,
-    mul_ite, ite_mul, mul_ite, ite_mul, mul_ite, ite_mul, mul_zero, zero_mul]
-  refine ite_congr rfl (fun h => by rw [h, mul_comm]) fun _ =>
-    ite_congr rfl (fun h => ?_) fun _ =>
-      ite_congr rfl (fun h => ?_) fun _ => rfl
-  · rw [← h, prod_range_succ, mul_comm (a i.val), mul_assoc]
-  · rw [← h, prod_range_succ, mul_assoc, mul_comm (d j.val * c j.val)]
+  simp only [Matrix.diagonal_mul, Matrix.mul_diagonal, tridiagonal_apply]
+  split_ifs with h0 h1 h2
+  · rw [h0, mul_comm]
+  · simp only [← h1, prod_range_succ, mul_comm (a i.val), mul_assoc]
+  · simp only [← h2, prod_range_succ, mul_assoc, mul_comm (d j.val * c j.val)]
+  · simp only [mul_zero, zero_mul]
 
 private theorem charmatrix_tridiagonal_submatrix {S : Type*} [CommRing S] (a b c : ℕ → S)
-    {n k : ℕ} (f : Fin k → Fin n) (hf : ∀ i : Fin k, (f i).val = i.val) :
-    (tridiagonal a b c n).charmatrix.submatrix f f = (tridiagonal a b c k).charmatrix := by
+    {n k : ℕ} (f g : Fin k → Fin n) (hf : ∀ i : Fin k, (f i).val = i.val)
+    (hg : ∀ i : Fin k, (g i).val = i.val) :
+    (tridiagonal a b c n).charmatrix.submatrix f g = (tridiagonal a b c k).charmatrix := by
+  obtain rfl : g = f := funext fun i => Fin.ext ((hg i).trans (hf i).symm)
   rw [← Matrix.charmatrix_submatrix _ fun i j e => Fin.ext (by rw [← hf i, ← hf j, e])]
-  congr 1
-  ext i j
-  simp only [Matrix.submatrix_apply, tridiagonal_apply, hf]
+  exact congrArg Matrix.charmatrix (Matrix.ext fun i j => by simp [tridiagonal_apply, hf])
 
 private theorem charmatrix_tridiagonal_apply_zero {S : Type*} [CommRing S] (a b c : ℕ → S)
-    {n : ℕ} {i j : Fin n} (h0 : i ≠ j) (h1 : i.val + 1 ≠ j.val) (h2 : j.val + 1 ≠ i.val) :
+    {n : ℕ} {i j : Fin n} (h : i.val + 1 < j.val ∨ j.val + 1 < i.val) :
     (tridiagonal a b c n).charmatrix i j = 0 := by
-  rw [Matrix.charmatrix_apply_ne _ _ _ h0, tridiagonal_apply]
-  have hv : i.val ≠ j.val := fun e => h0 (Fin.ext e)
-  simp only [hv, h1, h2, ↓reduceIte, map_zero, neg_zero]
+  rw [Matrix.charmatrix_apply_ne _ _ _ (Fin.ne_of_val_ne (by omega)), tridiagonal_apply]
+  split_ifs <;> first | omega | simp
 
 /-- Characteristic polynomial of a `1 × 1` tridiagonal matrix. -/
 theorem charpoly_tridiagonal_one {S : Type*} [CommRing S] (a b c : ℕ → S) :
     (tridiagonal a b c 1).charpoly = X - C (b 0) := by
-  change (tridiagonal a b c 1).charmatrix.det = _
-  rw [Matrix.det_fin_one, Matrix.charmatrix_apply_eq, tridiagonal_apply]
-  simp only [Fin.val_zero, ↓reduceIte]
+  rw [Matrix.charpoly, Matrix.det_fin_one, Matrix.charmatrix_apply_eq, tridiagonal_apply]
+  simp
 
 /-- Three-term recurrence for the characteristic polynomial of `tridiagonal a b c`. -/
 theorem charpoly_tridiagonal_add_two {S : Type*} [CommRing S] (a b c : ℕ → S) (m : ℕ) :
     (tridiagonal a b c (m + 2)).charpoly =
       (X - C (b (m + 1))) * (tridiagonal a b c (m + 1)).charpoly -
         C (a m * c m) * (tridiagonal a b c m).charpoly := by
-  let A := (tridiagonal a b c (m + 2)).charmatrix
-  let j₀ : Fin (m + 2) := (Fin.last m).castSucc
-  let j₁ : Fin (m + 2) := Fin.last (m + 1)
-  have hjne : j₀ ≠ j₁ := Fin.ne_of_lt (by simp [j₀, j₁])
-  change A.det = _
-  rw [Matrix.det_succ_row A j₁, Finset.sum_eq_add j₁ j₀ hjne.symm]
-  · have hcp1 : (A.submatrix j₁.succAbove j₁.succAbove).det =
-        (tridiagonal a b c (m + 1)).charpoly :=
-      congrArg Matrix.det (charmatrix_tridiagonal_submatrix a b c _ fun _ => by simp [j₁])
-    let B := A.submatrix j₁.succAbove j₀.succAbove
-    have hcol : j₀.succAbove (Fin.last m) = j₁ := by simp [j₀, j₁, Fin.succAbove]
-    have hBdet : B.det = (-C (a m)) * (tridiagonal a b c m).charpoly := by
-      rw [Matrix.det_succ_column B (Fin.last m),
-        Finset.sum_eq_single_of_mem (Fin.last m) (Finset.mem_univ _)]
-      · have hv : B (Fin.last m) (Fin.last m) = -C (a m) := by
-          dsimp only [B, A]
-          rw [Matrix.submatrix_apply, Fin.succAbove_last, hcol,
-            Matrix.charmatrix_apply_ne _ _ _ hjne, tridiagonal_apply]
-          simp [j₀, j₁]
-        have hm : B.submatrix (Fin.last m).succAbove (Fin.last m).succAbove =
-            (tridiagonal a b c m).charmatrix := by
-          change A.submatrix _ (j₀.succAbove ∘ (Fin.last m).succAbove) = _
-          rw [show j₀.succAbove ∘ (Fin.last m).succAbove = j₁.succAbove ∘ (Fin.last m).succAbove by
-            ext i; simp [j₀, j₁, Fin.succAbove, Fin.lt_def]]
-          exact charmatrix_tridiagonal_submatrix a b c _ fun _ => by simp [j₁]
-        rw [Even.neg_one_pow ⟨(Fin.last m : ℕ), rfl⟩, one_mul, hv, hm]
-        rfl
-      · intro i _ hi
-        have him : i.val ≠ m := fun e => hi (Fin.ext e)
-        have hsub : j₁.succAbove i = i.castSucc := by simp [j₁]
-        dsimp only [B, A]
-        rw [Matrix.submatrix_apply, hsub, hcol,
-          charmatrix_tridiagonal_apply_zero _ _ _ (Fin.ne_of_lt (Fin.castSucc_lt_last i))
-            (by simp; omega) (by simp; omega), mul_zero, zero_mul]
-    have hdiag : A j₁ j₁ = X - C (b (m + 1)) := by
-      dsimp only [A]
-      rw [Matrix.charmatrix_apply_eq, tridiagonal_apply]
-      simp [j₁]
-    have hA0 : A j₁ j₀ = -C (c m) := by
-      dsimp only [A]
-      rw [Matrix.charmatrix_apply_ne _ _ _ hjne.symm, tridiagonal_apply]
-      simp [j₀, j₁, show m + 1 + 1 ≠ m by omega]
-    have hsgn1 : (-1 : S[X]) ^ ((j₁ : ℕ) + (j₁ : ℕ)) = 1 :=
-      Even.neg_one_pow ⟨(j₁ : ℕ), rfl⟩
-    have hsgn0 : (-1 : S[X]) ^ ((j₁ : ℕ) + (j₀ : ℕ)) = -1 :=
-      Odd.neg_one_pow ⟨m, by simp [j₁, j₀]; omega⟩
-    rw [hsgn1, one_mul, hdiag, hcp1, hsgn0, hA0,
-      show (A.submatrix j₁.succAbove j₀.succAbove).det = B.det from rfl, hBdet, C_mul]
-    ring
-  · intro j _ ⟨h1, h0⟩
-    have : j.val ≠ m + 1 ∧ j.val ≠ m := ⟨fun e => h1 (Fin.ext e), fun e => h0 (Fin.ext e)⟩
-    dsimp only [A]
-    rw [charmatrix_tridiagonal_apply_zero _ _ _
-      (Fin.ne_of_gt ((Fin.lt_def).mpr (by simp only [j₁, Fin.val_last]; omega)))
-      (by simp only [j₁, Fin.val_last]; omega) (by simp only [j₁, Fin.val_last]; omega),
-      mul_zero, zero_mul]
-  all_goals exact fun h => (h (Finset.mem_univ _)).elim
+  have hjne : (Fin.last m).castSucc ≠ Fin.last (m + 1) := (Fin.castSucc_lt_last _).ne
+  have hcol : (Fin.last m).castSucc.succAbove (Fin.last m) = Fin.last (m + 1) := by
+    simp [Fin.succAbove]
+  have hBdet : ((tridiagonal a b c (m + 2)).charmatrix.submatrix
+      (Fin.last (m + 1)).succAbove (Fin.last m).castSucc.succAbove).det =
+      (-C (a m)) * (tridiagonal a b c m).charpoly := by
+    rw [Matrix.det_succ_column _ (Fin.last m), Fin.sum_univ_castSucc,
+      Finset.sum_eq_zero fun i _ => by
+        rw [Matrix.submatrix_apply, Fin.succAbove_last, hcol,
+          charmatrix_tridiagonal_apply_zero _ _ _ (Or.inl (Nat.succ_lt_succ i.isLt)),
+          mul_zero, zero_mul],
+      zero_add, Even.neg_one_pow ⟨(Fin.last m : ℕ), rfl⟩, one_mul, Matrix.submatrix_apply,
+      Fin.succAbove_last, hcol, Matrix.charmatrix_apply_ne _ _ _ hjne, tridiagonal_apply,
+      Matrix.submatrix_submatrix, charmatrix_tridiagonal_submatrix a b c _ _
+        (fun _ => by simp) (fun i => by simp [Fin.succAbove, Fin.lt_def])]
+    simp [Matrix.charpoly]
+  rw [Matrix.charpoly, Matrix.det_succ_row _ (Fin.last (m + 1)), Fin.sum_univ_castSucc,
+    Fin.sum_univ_castSucc,
+    Finset.sum_eq_zero fun i _ => by
+      rw [charmatrix_tridiagonal_apply_zero _ _ _ (Or.inr (Nat.succ_lt_succ i.isLt)),
+        mul_zero, zero_mul],
+    zero_add, Even.neg_one_pow ⟨(Fin.last (m + 1) : ℕ), rfl⟩,
+    Odd.neg_one_pow ⟨m, by simp only [Fin.val_last, Fin.val_castSucc]; omega⟩,
+    one_mul, hBdet,
+    charmatrix_tridiagonal_submatrix a b c _ _ (fun _ => by simp) (fun _ => by simp),
+    Matrix.charmatrix_apply_eq, Matrix.charmatrix_apply_ne _ _ _ hjne.symm,
+    tridiagonal_apply, tridiagonal_apply, C_mul]
+  simp only [Fin.val_castSucc, Fin.val_last, ↓reduceIte, Matrix.charpoly,
+    show m + 1 ≠ m by omega, show m + 1 + 1 ≠ m by omega]
+  ring
 
 end Cslib.ForMathlib.Matrix

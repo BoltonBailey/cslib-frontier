@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.TotalPositivity.Fekete
 public import Mathlib.LinearAlgebra.Vandermonde
 
-import Mathlib.Algebra.Order.Field.Basic
 import Mathlib.Algebra.Ring.GeomSum
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Ring
@@ -104,111 +103,39 @@ end Definitions
 
 section AlternantAndVandermonde
 
-private theorem det_eq_one_of_isLowerTriangular_diag_one {R : Type*} [CommRing R] {n : ℕ}
-    {M : Matrix (Fin n) (Fin n) R} (htri : M.IsLowerTriangular) (hdiag : ∀ i, M i i = 1) :
-    M.det = 1 := by
-  rw [Matrix.det_of_isLowerTriangular M htri]
-  exact Finset.prod_eq_one fun i _ => hdiag i
-
 /-- For strictly increasing `β, α : Fin k → ℕ`, the `0`-`1` step matrix `R s j = [β s < α j]`
 has determinant `1` when `β` and `α` strictly interlace, and `0` otherwise. -/
-private theorem det_interlacing_step_zero_or_one {R : Type*} [CommRing R]
-    {k : ℕ} {β α : Fin k → ℕ} (hβ : StrictMono β) (hα : StrictMono α) :
-    (Matrix.of fun s j : Fin k => if β s < α j then (1 : R) else 0).det = 0 ∨
-      (Matrix.of fun s j : Fin k => if β s < α j then (1 : R) else 0).det = 1 := by
-  set M : Matrix (Fin k) (Fin k) R := Matrix.of fun s j => if β s < α j then 1 else 0
-  by_cases hdiag : ∀ s : Fin k, β s < α s
-  · by_cases hinter : ∀ s : ℕ, (hs : s + 1 < k) → α ⟨s, by omega⟩ ≤ β ⟨s + 1, hs⟩
-    · -- Interlacing holds: `M` is unit upper-triangular, so `M.det = 1`.
-      right
-      rw [← Matrix.det_transpose]
-      refine det_eq_one_of_isLowerTriangular_diag_one (fun j s hjs => ?_) (fun s => ?_)
-      · simp only [M, Matrix.transpose_apply, Matrix.of_apply]
-        have hlt : j.val < s.val := hjs
-        have hjs1 : j.val + 1 < k := by
-          have := s.isLt
-          omega
-        have h1 : α j ≤ β ⟨j.val + 1, hjs1⟩ := hinter j.val hjs1
-        have h2 : β ⟨j.val + 1, hjs1⟩ ≤ β s := hβ.monotone (Fin.mk_le_mk.mpr (by omega))
-        simp [not_lt_of_ge (le_trans h1 h2)]
-      · simp [M, hdiag s]
-    · -- First interlacing failure `s₀`: rows `s₀` and `s₀ + 1` of `M` are equal.
-      left
-      push Not at hinter
-      have hex : ∃ s : ℕ, ∃ hs : s + 1 < k, β ⟨s + 1, hs⟩ < α ⟨s, by omega⟩ := hinter
-      classical
-      let s₀ : ℕ := Nat.find hex
-      rcases Nat.find_spec hex with ⟨hs₀_lt, hviol⟩
-      have hmin : ∀ s' < s₀, ∀ hs' : s' + 1 < k, α ⟨s', by omega⟩ ≤ β ⟨s' + 1, hs'⟩ := by
-        intro s' hs' hs'lt
-        by_contra hlt
-        push Not at hlt
-        exact Nat.find_min hex hs' ⟨hs'lt, hlt⟩
-      let r₀ : Fin k := ⟨s₀, by omega⟩
-      let r₁ : Fin k := ⟨s₀ + 1, hs₀_lt⟩
-      have hr01 : r₀ ≠ r₁ := by
-        intro h
-        have hv := congrArg Fin.val h
-        dsimp [r₀, r₁] at hv
-        omega
-      have hrows : M r₀ = M r₁ := by
-        funext j
-        simp only [M, Matrix.of_apply]
-        by_cases hj : s₀ ≤ j.val
-        · have hα_le : α r₀ ≤ α j := hα.monotone (Fin.mk_le_mk.mpr hj)
-          have h1 : β r₁ < α j := lt_of_lt_of_le hviol hα_le
-          have h0 : β r₀ < α j := lt_trans (hβ (Fin.mk_lt_mk.mpr (by omega))) h1
-          simp [h0, h1]
-        · have hs0_pos : 0 < s₀ := by omega
-          have hprev := hmin (s₀ - 1) (by omega) (by omega)
-          have hα_le : α j ≤ α ⟨s₀ - 1, by omega⟩ := hα.monotone (Fin.mk_le_mk.mpr (by omega))
-          have hr0_eq : (⟨s₀ - 1 + 1, by omega⟩ : Fin k) = r₀ := by
-            ext
-            dsimp [r₀]
-            omega
-          rw [hr0_eq] at hprev
-          have hle0 : α j ≤ β r₀ := le_trans hα_le hprev
-          have hle1 : α j ≤ β r₁ := le_trans hle0 (le_of_lt (hβ (Fin.mk_lt_mk.mpr (by omega))))
-          simp [not_lt_of_ge hle0, not_lt_of_ge hle1]
-      exact Matrix.det_zero_of_row_eq hr01 hrows
-  · -- Diagonal failure `α s ≤ β s`: block split at `s` gives `B₂₁ = 0` and zero col `0` of `B₂₂`.
-    left
-    push Not at hdiag
-    rcases hdiag with ⟨s, hs⟩
-    have hcast_eq : s.val + (k - s.val) = k := by
-      have := s.isLt
-      omega
-    let e : Fin s.val ⊕ Fin (k - s.val) ≃ Fin k := finSumFinEquiv.trans (finCongr hcast_eq)
-    rw [← Matrix.det_submatrix_equiv_self e M]
-    set B := M.submatrix e e
-    have hB21 : Matrix.toBlocks₂₁ B = 0 := by
-      ext a b
-      change M (Fin.cast hcast_eq (Fin.natAdd s.val a))
-        (Fin.cast hcast_eq (Fin.castAdd (k - s.val) b)) = 0
-      have h1 : α (Fin.cast hcast_eq (Fin.castAdd (k - s.val) b)) ≤ α s :=
-        hα.monotone (Fin.le_def.mpr (by simp [Nat.le_of_lt b.isLt]))
-      have h2 : β s ≤ β (Fin.cast hcast_eq (Fin.natAdd s.val a)) :=
-        hβ.monotone (Fin.le_def.mpr (by simp))
-      have hnot : ¬ (β (Fin.cast hcast_eq (Fin.natAdd s.val a)) <
-          α (Fin.cast hcast_eq (Fin.castAdd (k - s.val) b))) :=
-        not_lt_of_ge (le_trans (le_trans h1 hs) h2)
-      simp [M, hnot]
-    have hB22 : (Matrix.toBlocks₂₂ B).det = 0 := by
-      have hkpos : 0 < k - s.val := by
-        have := s.isLt
-        omega
-      rw [Matrix.det_eq_zero_of_column_eq_zero (⟨0, hkpos⟩ : Fin (k - s.val))]
-      intro a
-      change M (Fin.cast hcast_eq (Fin.natAdd s.val a))
-        (Fin.cast hcast_eq (Fin.natAdd s.val ⟨0, hkpos⟩)) = 0
-      have hcol : Fin.cast hcast_eq (Fin.natAdd s.val (⟨0, hkpos⟩ : Fin (k - s.val))) = s := by
-        ext
-        simp
-      have hrow : β s ≤ β (Fin.cast hcast_eq (Fin.natAdd s.val a)) :=
-        hβ.monotone (Fin.le_def.mpr (by simp))
-      rw [hcol]
-      simp [M, not_lt_of_ge (le_trans hs hrow)]
-    rw [← Matrix.fromBlocks_toBlocks B, hB21, Matrix.det_fromBlocks_zero₂₁, hB22, mul_zero]
+private theorem det_interlacing_step_zero_or_one {R : Type*} [CommRing R] :
+    ∀ {k : ℕ} {β α : Fin k → ℕ}, StrictMono β → StrictMono α →
+      (Matrix.of fun s j : Fin k => if β s < α j then (1 : R) else 0).det = 0 ∨
+        (Matrix.of fun s j : Fin k => if β s < α j then (1 : R) else 0).det = 1
+  | 0, _, _, _, _ => Or.inr Matrix.det_isEmpty
+  | 1, β, α, _, _ => by
+    rw [Matrix.det_fin_one]
+    dsimp only [Matrix.of_apply]
+    split_ifs <;> simp
+  | m + 2, β, α, hβ, hα => by
+    set M : Matrix (Fin (m + 2)) (Fin (m + 2)) R :=
+      Matrix.of fun s j => if β s < α j then 1 else 0
+    by_cases h0 : β 0 < α 0
+    · by_cases h1 : β (0 : Fin (m + 1)).succ < α 0
+      · refine Or.inl (Matrix.det_zero_of_row_eq (Fin.succ_ne_zero (0 : Fin (m + 1))).symm
+          (funext fun j => ?_))
+        have hα0 : α 0 ≤ α j := hα.monotone (Fin.zero_le j)
+        simp only [M, Matrix.of_apply, lt_of_lt_of_le h0 hα0, lt_of_lt_of_le h1 hα0, ↓reduceIte]
+      · have hcol (i : Fin (m + 1)) : M i.succ 0 = 0 := by
+          simp [M, show ¬(β i.succ < α 0) from fun h =>
+            h1 (lt_of_le_of_lt (hβ.monotone (Fin.succ_le_succ_iff.mpr (Fin.zero_le i))) h)]
+        rw [Matrix.det_succ_column M 0, Fin.sum_univ_succ,
+          sum_eq_zero fun i _ => by rw [hcol i, mul_zero, zero_mul]]
+        simp only [Fin.val_zero, add_zero, pow_zero, one_mul, M, Matrix.of_apply, h0, ↓reduceIte,
+          Fin.succAbove_zero]
+        exact det_interlacing_step_zero_or_one
+          (fun _ _ h => hβ (Fin.succ_lt_succ_iff.mpr h))
+          (fun _ _ h => hα (Fin.succ_lt_succ_iff.mpr h))
+    · exact Or.inl (Matrix.det_eq_zero_of_column_eq_zero 0 fun s => by
+        simp [M, show ¬(β s < α 0) from fun h =>
+          h0 (lt_of_le_of_lt (hβ.monotone (Fin.zero_le s)) h)])
 
 section FieldAlternant
 
@@ -222,39 +149,27 @@ private def geomSumFactor {k N : ℕ} (x₀ : K) (α' : Fin (k + 2) → ℕ) :
 /-- Factor the geometric-sum minor matrix on a `(k + 1)`-element row set `S` into diagonal powers
 of `x₀` and a `0`-`1` interlacing matrix. -/
 private theorem orderedMinor_geomSumFactor_eq {k N : ℕ} {x₀ : K} (hx₀ : x₀ ≠ 0)
-    {α' : Fin (k + 2) → ℕ} (S : Finset (Fin N)) (hScard : S.card = k + 1) :
-    orderedMinor (geomSumFactor (N := N) x₀ α') S Finset.univ
-        (hScard.trans (Fintype.card_fin _).symm) =
-      (∏ s : Fin (k + 1), (x₀ ^ (S.orderEmbOfFin hScard s).val)⁻¹) *
+    {α' : Fin (k + 2) → ℕ} (S : Finset (Fin N)) (hScard : S.card = k + 1)
+    (hS : S.card = (Finset.univ : Finset (Fin (k + 1))).card)
+    {f : Fin (k + 1) → Fin N} (hf_mem : ∀ a, f a ∈ S) (hf_mono : StrictMono f) :
+    orderedMinor (geomSumFactor (N := N) x₀ α') S Finset.univ hS =
+      ((∏ s : Fin (k + 1), (x₀ ^ (f s).val)⁻¹) * ∏ j : Fin (k + 1), x₀ ^ (α' j.succ - 1)) *
         (Matrix.of fun s j : Fin (k + 1) =>
-          if (S.orderEmbOfFin hScard s).val < α' j.succ then (1 : K) else 0).det *
-        (∏ j : Fin (k + 1), x₀ ^ (α' j.succ - 1)) := by
-  set Q : Matrix (Fin N) (Fin (k + 1)) K := geomSumFactor x₀ α'
-  set eS := S.orderEmbOfFin hScard
-  set M : Matrix (Fin (k + 1)) (Fin (k + 1)) K :=
-    Matrix.of fun s j => if (eS s).val < α' j.succ then 1 else 0
-  have hEq : orderedMinor Q S Finset.univ (hScard.trans (Fintype.card_fin _).symm) =
-      (Q.submatrix eS id).det :=
-    orderedMinor_eq_det_of_strictMono Q S Finset.univ _ hScard
-      (fun a => Finset.orderEmbOfFin_mem S hScard a) eS.strictMono
-      (fun _ => Finset.mem_univ _) strictMono_id
-  rw [hEq]
-  have hmat : Q.submatrix eS id =
-      Matrix.diagonal (fun s : Fin (k + 1) => (x₀ ^ (eS s).val)⁻¹) * M *
+          if (f s).val < α' j.succ then (1 : K) else 0).det := by
+  rw [orderedMinor_eq_det_of_strictMono _ S Finset.univ hS hScard hf_mem hf_mono
+    (fun _ => Finset.mem_univ _) strictMono_id]
+  have hmat : (geomSumFactor x₀ α').submatrix f id =
+      Matrix.diagonal (fun s : Fin (k + 1) => (x₀ ^ (f s).val)⁻¹) *
+        (Matrix.of fun s j : Fin (k + 1) => if (f s).val < α' j.succ then (1 : K) else 0) *
         Matrix.diagonal (fun j : Fin (k + 1) => x₀ ^ (α' j.succ - 1)) := by
     ext s j
-    rw [Matrix.submatrix_apply, id_eq, Matrix.mul_diagonal, Matrix.diagonal_mul]
-    simp only [Q, geomSumFactor, M, Matrix.of_apply]
-    by_cases hlt : (eS s).val < α' j.succ
-    · simp only [hlt, ↓reduceIte, mul_one]
-      have hexp : (eS s).val + (α' j.succ - 1 - (eS s).val) = α' j.succ - 1 := by omega
-      have hpow : (x₀ ^ (eS s).val)⁻¹ * x₀ ^ (α' j.succ - 1) =
-          x₀ ^ (α' j.succ - 1 - (eS s).val) := by
-        conv_lhs => rw [← hexp]
-        rw [pow_add, ← mul_assoc, inv_mul_cancel₀ (pow_ne_zero _ hx₀), one_mul]
-      exact hpow.symm
-    · simp [hlt]
-  rw [hmat, Matrix.det_mul, Matrix.det_mul, Matrix.det_diagonal, Matrix.det_diagonal]
+    simp only [Matrix.submatrix_apply, id_eq, Matrix.mul_diagonal, Matrix.diagonal_mul,
+      geomSumFactor, Matrix.of_apply]
+    split_ifs with hlt
+    · rw [mul_one, mul_comm, ← pow_sub₀ x₀ hx₀ (by omega)]
+    · simp
+  rw [hmat, Matrix.det_mul, Matrix.det_mul, Matrix.det_diagonal, Matrix.det_diagonal,
+    mul_right_comm]
 
 /-- Subtracting row `0` from all lower rows of a zero-shifted alternant matrix reduces its
 determinant to `(∏ (x i.succ - x 0)) * (P * Q).det`, where `P` is a Vandermonde-type matrix and
@@ -267,81 +182,45 @@ private theorem det_alternantMatrix_zero_elim {k : ℕ} {x : Fin (k + 2) → K}
             x i.succ ^ β.val) *
           geomSumFactor (N := α' (Fin.last (k + 1))) (x 0) α').det := by
   set N : ℕ := α' (Fin.last (k + 1))
-  set P : Matrix (Fin (k + 1)) (Fin N) K := Matrix.of fun i β => x i.succ ^ β.val
-  set Q : Matrix (Fin N) (Fin (k + 1)) K := geomSumFactor (x 0) α'
-  let E : Matrix (Fin (k + 2)) (Fin (k + 2)) K :=
-    Matrix.of fun i j => if i = j then 1 else if j = 0 then -1 else 0
-  have hEdet : E.det = 1 := by
-    refine det_eq_one_of_isLowerTriangular_diag_one (fun i j hij => ?_) (fun i => by simp [E])
-    have hne : i ≠ j := ne_of_lt hij
-    have hj0 : j ≠ 0 := ne_of_gt (lt_of_le_of_lt (Fin.zero_le i) hij)
-    simp [E, hne, hj0]
-  have hEA_zero : ∀ j : Fin (k + 2), (E * alternantMatrix x α') 0 j = x 0 ^ α' j := by
-    intro j
-    rw [Matrix.mul_apply, Finset.sum_eq_single (0 : Fin (k + 2))]
-    · simp [E, alternantMatrix]
-    · intro r _ hr
-      simp [E, hr.symm, hr]
-    · intro h
-      exact absurd (Finset.mem_univ _) h
-  have hEA_succ : ∀ (i : Fin (k + 1)) (j : Fin (k + 2)),
-      (E * alternantMatrix x α') i.succ j = x i.succ ^ α' j - x 0 ^ α' j := by
-    intro i j
-    rw [Matrix.mul_apply]
-    have hne : i.succ ≠ 0 := Fin.succ_ne_zero i
-    rw [← Finset.sum_subset (Finset.subset_univ ({i.succ, 0} : Finset (Fin (k + 2))))]
-    · rw [Finset.sum_pair hne]
-      simp only [E, Matrix.of_apply, ↓reduceIte, hne, alternantMatrix]
-      ring
-    · intro r _ hr
-      simp only [Finset.mem_insert, Finset.mem_singleton, not_or] at hr
-      have hne1 : i.succ ≠ r := fun h => hr.left h.symm
-      simp [E, hne1, hr.right]
-  have hα'_le : ∀ j : Fin (k + 1), α' j.succ ≤ N := fun j =>
-    hα'_mono.monotone (Fin.le_last j.succ)
-  -- Expand `(E * alternantMatrix x α').det` along column `0` (whose entries vanish below row `0`).
-  have hdet_E : (alternantMatrix x α').det = (E * alternantMatrix x α').det := by
-    rw [Matrix.det_mul, hEdet, one_mul]
-  rw [hdet_E, Matrix.det_succ_column (E * alternantMatrix x α') 0,
-    Finset.sum_eq_single (0 : Fin (k + 2))]
-  · simp only [Fin.val_zero, add_zero, pow_zero, one_mul, hEA_zero 0, hα'_zero]
-    have hB_eq :
-        (E * alternantMatrix x α').submatrix (0 : Fin (k + 2)).succAbove
-          (0 : Fin (k + 2)).succAbove =
-        Matrix.diagonal (fun i : Fin (k + 1) => x i.succ - x 0) * (P * Q) := by
-      ext i j
-      rw [Matrix.submatrix_apply, Fin.succAbove_zero, hEA_succ, Matrix.diagonal_mul,
-        Matrix.mul_apply]
-      have hsum :
-          ∑ β : Fin N, x i.succ ^ β.val *
-            (if β.val < α' j.succ then x 0 ^ (α' j.succ - 1 - β.val) else 0) =
-          ∑ β ∈ Finset.range (α' j.succ), x i.succ ^ β * x 0 ^ (α' j.succ - 1 - β) := by
-        rw [← Finset.sum_subset (Finset.subset_univ
-          ((Finset.univ : Finset (Fin N)).filter fun β => β.val < α' j.succ))]
-        · refine Finset.sum_bij (fun β _ => β.val) ?_ ?_ ?_ ?_
-          · intro β hβ
-            exact Finset.mem_range.mpr (Finset.mem_filter.mp hβ).right
-          · intro β₁ _ β₂ _ h
-            exact Fin.ext h
-          · intro b hb
-            have hblt : b < α' j.succ := Finset.mem_range.mp hb
-            have hleN := hα'_le j
-            exact ⟨⟨b, by omega⟩, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hblt⟩, rfl⟩
-          · intro β hβ
-            simp [(Finset.mem_filter.mp hβ).right]
-        · intro β _ hβ
-          have hnot : ¬ (β.val < α' j.succ) := by simpa [Finset.mem_filter] using hβ
-          simp [hnot]
-      change x i.succ ^ α' j.succ - x 0 ^ α' j.succ =
-        (x i.succ - x 0) * ∑ β : Fin N, P i β * Q β j
-      dsimp only [P, Q, geomSumFactor, Matrix.of_apply]
-      rw [hsum, mul_comm, geom_sum₂_mul]
-    rw [hB_eq, Matrix.det_mul, Matrix.det_diagonal]
-  · intro i _ hi
-    obtain ⟨i', rfl⟩ := Fin.exists_succ_eq.mpr hi
-    rw [hEA_succ i' 0, hα'_zero, pow_zero, pow_zero, sub_self, mul_zero, zero_mul]
-  · intro h
-    exact absurd (Finset.mem_univ _) h
+  set A : Matrix (Fin (k + 2)) (Fin (k + 2)) K := alternantMatrix x α'
+  let Nmat : Matrix (Fin (k + 2)) (Fin (k + 2)) K :=
+    Matrix.of fun i j => if i ≠ 0 ∧ j = 0 then -1 else 0
+  have hEdet : (1 + Nmat).det = 1 := by
+    rw [Matrix.det_of_isLowerTriangular _ fun i j (hij : i < j) => by
+      simp [Nmat, ne_of_gt (lt_of_le_of_lt (Fin.zero_le i) hij), ne_of_lt hij]]
+    exact Finset.prod_eq_one fun i _ => by simp [Nmat]
+  have hEA (i j : Fin (k + 2)) :
+      ((1 + Nmat) * A) i j = A i j + (if i ≠ 0 then -1 else 0) * A 0 j := by
+    rw [add_mul, one_mul, Matrix.add_apply, Matrix.mul_apply,
+      Finset.sum_eq_single 0 (fun r _ hr => by simp [Nmat, hr]) (by simp)]
+    simp [Nmat]
+  rw [← one_mul A.det, ← hEdet, ← Matrix.det_mul, Matrix.det_succ_column ((1 + Nmat) * A) 0,
+    Fin.sum_univ_succ, Finset.sum_eq_zero fun i _ => by
+      rw [hEA]
+      simp [A, alternantMatrix, hα'_zero]]
+  rw [hEA 0 0]
+  simp only [Fin.val_zero, add_zero, pow_zero, one_mul, ne_eq, not_true_eq_false, ↓reduceIte,
+    zero_mul, A, alternantMatrix, Matrix.of_apply, hα'_zero]
+  have hB : ((1 + Nmat) * A).submatrix (0 : Fin (k + 2)).succAbove (0 : Fin (k + 2)).succAbove =
+      Matrix.diagonal (fun i : Fin (k + 1) => x i.succ - x 0) *
+        ((Matrix.of fun (i : Fin (k + 1)) (β : Fin N) => x i.succ ^ β.val) *
+          geomSumFactor (x 0) α') := by
+    ext i j
+    rw [Matrix.submatrix_apply, Fin.succAbove_zero, hEA, Matrix.diagonal_mul, Matrix.mul_apply]
+    simp only [ne_eq, Fin.succ_ne_zero, not_false_eq_true, ↓reduceIte, neg_mul, one_mul,
+      ← sub_eq_add_neg, A, alternantMatrix, geomSumFactor, Matrix.of_apply]
+    rw [Fin.sum_univ_eq_sum_range fun β =>
+      x i.succ ^ β * if β < α' j.succ then x 0 ^ (α' j.succ - 1 - β) else 0]
+    simp_rw [mul_ite, mul_zero, ← Finset.sum_filter]
+    have hfilt : (Finset.range N).filter (· < α' j.succ) = Finset.range (α' j.succ) := by
+      ext b
+      have hle : α' j.succ ≤ N := hα'_mono.monotone (Fin.le_last j.succ)
+      simp only [Finset.mem_filter, Finset.mem_range]
+      omega
+    rw [hfilt, mul_comm, geom_sum₂_mul]
+  change (((1 + Nmat) * A).submatrix (0 : Fin (k + 2)).succAbove (0 : Fin (k + 2)).succAbove).det =
+    _
+  rw [hB, Matrix.det_mul, Matrix.det_diagonal]
 
 end FieldAlternant
 
@@ -354,119 +233,67 @@ theorem det_alternantMatrix_pos {n : ℕ} {x : Fin n → K} {α : Fin n → ℕ}
     (hxpos : ∀ i, 0 < x i) (hx : StrictMono x) (hα : StrictMono α) :
     0 < (alternantMatrix x α).det := by
   match n with
-  | 0 =>
-    rw [Matrix.det_isEmpty]
-    exact zero_lt_one
-  | 1 =>
-    rw [Matrix.det_fin_one]
-    exact pow_pos (hxpos 0) _
+  | 0 => simp [Matrix.det_isEmpty]
+  | 1 => simp [alternantMatrix, pow_pos (hxpos 0)]
   | k + 2 =>
-    -- Shift exponents down by `α 0`, factoring out `∏ x i ^ α 0 > 0`.
     let α' : Fin (k + 2) → ℕ := fun j => α j - α 0
-    have hα'_zero : α' 0 = 0 := Nat.sub_self _
     have hα'_mono : StrictMono α' := fun a _ hab =>
       Nat.sub_lt_sub_right (hα.monotone (Fin.zero_le a)) (hα hab)
-    have hfactor0 : alternantMatrix x α =
-        Matrix.diagonal (fun i => x i ^ α 0) * alternantMatrix x α' := by
-      ext i j
-      simp only [Matrix.diagonal_mul, alternantMatrix, Matrix.of_apply, ← pow_add, α']
-      rw [Nat.add_sub_of_le (hα.monotone (Fin.zero_le j))]
-    rw [hfactor0, Matrix.det_mul, Matrix.det_diagonal]
-    refine mul_pos (Finset.prod_pos fun i _ => pow_pos (hxpos i) _) ?_
-    -- Eliminate row `0` and apply Cauchy–Binet to `P * Q`.
-    rw [det_alternantMatrix_zero_elim hα'_zero hα'_mono]
-    refine mul_pos (Finset.prod_pos fun i _ => sub_pos.mpr (hx (Fin.succ_pos i))) ?_
+    rw [show alternantMatrix x α = Matrix.diagonal (fun i => x i ^ α 0) * alternantMatrix x α' from
+      Matrix.ext fun i j => by
+        simp only [Matrix.diagonal_mul, alternantMatrix, Matrix.of_apply, ← pow_add, α',
+          Nat.add_sub_of_le (hα.monotone (Fin.zero_le j))],
+      Matrix.det_mul, Matrix.det_diagonal, det_alternantMatrix_zero_elim (Nat.sub_self _) hα'_mono]
+    refine mul_pos (prod_pos fun i _ => pow_pos (hxpos i) _)
+      (mul_pos (prod_pos fun i _ => sub_pos.mpr (hx (Fin.succ_pos i))) ?_)
     set N : ℕ := α' (Fin.last (k + 1))
     set P : Matrix (Fin (k + 1)) (Fin N) K := Matrix.of fun i β => x i.succ ^ β.val
     set Q : Matrix (Fin N) (Fin (k + 1)) K := geomSumFactor (x 0) α'
-    have hα'_pos : ∀ j : Fin (k + 1), 0 < α' j.succ := fun j =>
-      hα'_zero ▸ hα'_mono (Fin.succ_pos j)
-    have hα'_le : ∀ j : Fin (k + 1), α' j.succ ≤ N := fun j =>
-      hα'_mono.monotone (Fin.le_last j.succ)
+    have hα'_pos (j : Fin (k + 1)) : 0 < α' j.succ := Nat.sub_self (α 0) ▸ hα'_mono (Fin.succ_pos j)
+    have hdiag_pos (f : Fin (k + 1) → Fin N) :
+        0 < (∏ s : Fin (k + 1), (x 0 ^ (f s).val)⁻¹) * ∏ j : Fin (k + 1), x 0 ^ (α' j.succ - 1) :=
+      mul_pos (prod_pos fun _ _ => inv_pos.mpr (pow_pos (hxpos 0) _))
+        (prod_pos fun _ _ => pow_pos (hxpos 0) _)
     rw [← orderedMinor_univ (P * Q)]
-    have hP_pos :
-        ∀ (S : Finset (Fin N)) (hS : (Finset.univ : Finset (Fin (k + 1))).card = S.card),
-        0 < orderedMinor P Finset.univ S hS := by
-      intro S hS
-      have hScard : S.card = k + 1 := by simpa [Fintype.card_fin] using hS.symm
-      let eS := S.orderEmbOfFin hScard
-      have hEq : orderedMinor P Finset.univ S hS =
-          (alternantMatrix (x ∘ Fin.succ) (fun s : Fin (k + 1) => (eS s).val)).det :=
-        orderedMinor_eq_det_of_strictMono P Finset.univ S hS (Fintype.card_fin _)
-          (fun _ => Finset.mem_univ _) strictMono_id
-          (fun b => Finset.orderEmbOfFin_mem S hScard b) eS.strictMono
-      rw [hEq]
+    have hP_pos (S : Finset (Fin N)) (hS : (univ : Finset (Fin (k + 1))).card = S.card) :
+        0 < orderedMinor P univ S hS := by
+      have hScard : S.card = k + 1 := by simpa using hS.symm
+      rw [orderedMinor_eq_det_of_strictMono P _ S hS (Fintype.card_fin _) (fun _ => mem_univ _)
+        strictMono_id (fun b => orderEmbOfFin_mem S hScard b) (S.orderEmbOfFin hScard).strictMono]
       exact det_alternantMatrix_pos (fun i => hxpos i.succ)
         (fun _ _ h => hx (Fin.succ_lt_succ_iff.mpr h))
-        (fun _ _ h => eS.strictMono h)
-    have hQ_nn : ∀ (S : Finset (Fin N)) (hS : (Finset.univ : Finset (Fin (k + 1))).card = S.card),
-        0 ≤ orderedMinor Q S Finset.univ (hS.symm.trans rfl) := by
-      intro S hS
-      have hScard : S.card = k + 1 := by simpa [Fintype.card_fin] using hS.symm
-      rw [orderedMinor_congr Q rfl rfl (hS.symm.trans rfl)
-          (hScard.trans (Fintype.card_fin _).symm),
-        orderedMinor_geomSumFactor_eq (ne_of_gt (hxpos 0)) S hScard]
-      have hR := det_interlacing_step_zero_or_one (R := K)
         (fun _ _ h => (S.orderEmbOfFin hScard).strictMono h)
-        (fun _ _ h => hα'_mono (Fin.succ_lt_succ_iff.mpr h))
-      have hRnn : 0 ≤ (Matrix.of fun s j : Fin (k + 1) =>
-          if (S.orderEmbOfFin hScard s).val < α' j.succ then (1 : K) else 0).det := by
-        rcases hR with h0 | h1
-        · rw [h0]
-        · rw [h1]
-          exact zero_le_one
-      exact mul_nonneg (mul_nonneg (Finset.prod_nonneg fun _ _ =>
-        inv_nonneg.mpr (le_of_lt (pow_pos (hxpos 0) _))) hRnn)
-        (Finset.prod_nonneg fun _ _ => le_of_lt (pow_pos (hxpos 0) _))
-    -- The top-exponent witness `S₀ = {α' j.succ - 1}` yields a strictly positive Cauchy–Binet term.
     let f₀ : Fin (k + 1) → Fin N := fun j =>
-      ⟨α' j.succ - 1, Nat.lt_of_lt_of_le (Nat.sub_lt (hα'_pos j) Nat.one_pos) (hα'_le j)⟩
-    have hf₀_mono : StrictMono f₀ := fun a _ hab =>
-      Fin.mk_lt_mk.mpr (Nat.sub_lt_sub_right (hα'_pos a)
-        (hα'_mono (Fin.succ_lt_succ_iff.mpr hab)))
-    let S₀ : Finset (Fin N) := Finset.univ.image f₀
-    have hS0_card : S₀.card = k + 1 := by
-      rw [Finset.card_image_of_injective _ hf₀_mono.injective, Finset.card_univ, Fintype.card_fin]
-    have hS0_emb : S₀.orderEmbOfFin hS0_card = OrderEmbedding.ofStrictMono f₀ hf₀_mono := by
-      have h := Finset.orderEmbOfFin_unique hS0_card
-        (fun a => Finset.mem_image_of_mem f₀ (Finset.mem_univ a)) hf₀_mono
-      ext a
-      exact congrArg Fin.val (congrFun h a).symm
-    have hIS0 : (Finset.univ : Finset (Fin (k + 1))).card = S₀.card := by
-      simpa [Fintype.card_fin] using hS0_card.symm
-    have hQ0_pos : 0 < orderedMinor Q S₀ Finset.univ (hIS0.symm.trans rfl) := by
-      rw [orderedMinor_congr Q rfl rfl _ (hS0_card.trans (Fintype.card_fin _).symm),
-        orderedMinor_geomSumFactor_eq (ne_of_gt (hxpos 0)) S₀ hS0_card]
-      have hR1 : (Matrix.of fun s j : Fin (k + 1) =>
-          if (S₀.orderEmbOfFin hS0_card s).val < α' j.succ then (1 : K) else 0).det = 1 := by
-        rw [← Matrix.det_transpose]
-        refine det_eq_one_of_isLowerTriangular_diag_one (fun j s hjs => ?_) (fun s => ?_)
-        · simp only [Matrix.transpose_apply, Matrix.of_apply, hS0_emb,
-            OrderEmbedding.coe_ofStrictMono, f₀]
-          have hnot : ¬ (α' s.succ - 1 < α' j.succ) :=
-            Nat.not_lt.mpr (Nat.le_sub_one_of_lt (hα'_mono (Fin.succ_lt_succ_iff.mpr hjs)))
-          simp [hnot]
-        · simp only [Matrix.transpose_apply, Matrix.of_apply, hS0_emb,
-            OrderEmbedding.coe_ofStrictMono, f₀]
-          simp [Nat.sub_lt (hα'_pos s) Nat.one_pos]
-      rw [hR1]
-      exact mul_pos (mul_pos (Finset.prod_pos fun _ _ => inv_pos.mpr (pow_pos (hxpos 0) _))
-        zero_lt_one) (Finset.prod_pos fun _ _ => pow_pos (hxpos 0) _)
-    have hle := single_le_orderedMinor_mul P Q Finset.univ Finset.univ rfl S₀ hIS0
-      (fun S hS => mul_nonneg (le_of_lt (hP_pos S hS)) (hQ_nn S hS))
-    exact lt_of_lt_of_le (mul_pos (hP_pos S₀ hIS0) hQ0_pos) hle
+      ⟨α' j.succ - 1, Nat.lt_of_lt_of_le (Nat.sub_lt (hα'_pos j) Nat.one_pos)
+        (hα'_mono.monotone (Fin.le_last j.succ))⟩
+    have hf₀_mono : StrictMono f₀ := fun a _ hab => Fin.mk_lt_mk.mpr
+      (Nat.sub_lt_sub_right (hα'_pos a) (hα'_mono (Fin.succ_lt_succ_iff.mpr hab)))
+    let S₀ : Finset (Fin N) := univ.image f₀
+    have hS0_card : S₀.card = k + 1 := by simp [S₀, card_image_of_injective _ hf₀_mono.injective]
+    have hIS0 : (univ : Finset (Fin (k + 1))).card = S₀.card := by simpa using hS0_card.symm
+    refine lt_of_lt_of_le (mul_pos (hP_pos S₀ hIS0) ?_)
+      (single_le_orderedMinor_mul P Q univ univ rfl S₀ hIS0 fun S hS =>
+        mul_nonneg (hP_pos S hS).le ?_)
+    · rw [orderedMinor_geomSumFactor_eq (hxpos 0).ne' S₀ hS0_card _
+        (fun a => mem_image_of_mem f₀ (mem_univ a)) hf₀_mono]
+      refine mul_pos (hdiag_pos f₀) ?_
+      rw [Matrix.det_of_isUpperTriangular fun s j hjs => by
+        simpa [Matrix.of_apply, f₀] using Nat.le_sub_one_of_lt
+          (hα'_mono (Fin.succ_lt_succ_iff.mpr hjs))]
+      exact prod_pos fun s _ => by simp [Matrix.of_apply, f₀, Nat.sub_lt (hα'_pos s) Nat.one_pos]
+    · have hScard : S.card = k + 1 := by simpa using hS.symm
+      rw [orderedMinor_geomSumFactor_eq (hxpos 0).ne' S hScard _
+        (fun b => orderEmbOfFin_mem S hScard b) (S.orderEmbOfFin hScard).strictMono]
+      refine mul_nonneg (hdiag_pos _).le ?_
+      rcases det_interlacing_step_zero_or_one (R := K)
+        (fun _ _ h => (S.orderEmbOfFin hScard).strictMono h)
+        (fun _ _ h => hα'_mono (Fin.succ_lt_succ_iff.mpr h)) with h | h <;> simp [h]
 
 /-- Total positivity of rectangular generalized `ℕ`-exponent alternant matrices. -/
 theorem isTotallyPositive_alternantMatrix {m n : ℕ} {x : Fin m → K} {α : Fin n → ℕ}
     (hxpos : ∀ i, 0 < x i) (hx : StrictMono x) (hα : StrictMono α) :
-    IsTotallyPositive (alternantMatrix x α) := by
-  intro I J hIJ _
-  unfold orderedMinor
-  have hsub : (alternantMatrix x α).submatrix (I.orderEmbOfFin rfl)
-      (J.orderEmbOfFin hIJ.symm) =
-      alternantMatrix (x ∘ I.orderEmbOfFin rfl) (α ∘ J.orderEmbOfFin hIJ.symm) := rfl
-  rw [hsub]
-  exact det_alternantMatrix_pos (fun a => hxpos _)
+    IsTotallyPositive (alternantMatrix x α) := fun I J hIJ _ =>
+  det_alternantMatrix_pos (fun _ => hxpos _)
     (fun _ _ h => hx ((I.orderEmbOfFin rfl).strictMono h))
     (fun _ _ h => hα ((J.orderEmbOfFin hIJ.symm).strictMono h))
 
@@ -474,9 +301,8 @@ theorem isTotallyPositive_alternantMatrix {m n : ℕ} {x : Fin m → K} {α : Fi
 theorem isTotallyPositive_vandermonde {n : ℕ} {x : Fin n → K}
     (hxpos : ∀ i, 0 < x i) (hx : StrictMono x) :
     IsTotallyPositive (Matrix.vandermonde x) := by
-  have heq : Matrix.vandermonde x = alternantMatrix x Fin.val := by
-    ext i j
-    simp [Matrix.vandermonde, alternantMatrix]
+  have heq : Matrix.vandermonde x = alternantMatrix x Fin.val :=
+    Matrix.ext fun i j => by simp [Matrix.vandermonde, alternantMatrix]
   rw [heq]
   exact isTotallyPositive_alternantMatrix hxpos hx Fin.val_strictMono
 
@@ -493,26 +319,8 @@ private theorem prod_lt_pairs_succ {R : Type*} [CommRing R] {d : ℕ} (f : Fin (
       (∏ r' : Fin d, (f r'.succ - f 0)) *
         ∏ r : Fin d, ∏ r' ∈ Finset.univ.filter (r < ·), (f r'.succ - f r.succ) := by
   rw [Fin.prod_univ_succ]
-  congr 1
-  · symm
-    refine Finset.prod_bij (fun r' _ => r'.succ)
-      (fun r' _ => Finset.mem_filter.mpr ⟨Finset.mem_univ _, Fin.succ_pos r'⟩)
-      (fun _ _ _ _ h => Fin.succ_injective _ h)
-      (fun r' hr' => ?_) (fun _ _ => rfl)
-    obtain ⟨k, rfl⟩ := Fin.exists_succ_eq.mpr (ne_of_gt (Finset.mem_filter.mp hr').right)
-    exact ⟨k, Finset.mem_univ k, rfl⟩
-  · refine Finset.prod_congr rfl fun r _ => ?_
-    symm
-    refine Finset.prod_bij (fun r' _ => r'.succ)
-      (fun r' hr' =>
-        Finset.mem_filter.mpr ⟨Finset.mem_univ _, Fin.succ_lt_succ_iff.mpr
-          (Finset.mem_filter.mp hr').right⟩)
-      (fun _ _ _ _ h => Fin.succ_injective _ h)
-      (fun r' hr' => ?_) (fun _ _ => rfl)
-    have hlt : r.succ < r' := (Finset.mem_filter.mp hr').right
-    obtain ⟨k, rfl⟩ := Fin.exists_succ_eq.mpr
-      (ne_of_gt (lt_of_le_of_lt (Fin.zero_le r.succ) hlt))
-    exact ⟨k, Finset.mem_filter.mpr ⟨Finset.mem_univ k, Fin.succ_lt_succ_iff.mp hlt⟩, rfl⟩
+  simp only [Finset.prod_filter, Fin.prod_univ_succ, lt_irrefl, Fin.not_lt_zero, ↓reduceIte,
+    Fin.succ_pos, Fin.succ_lt_succ_iff, one_mul]
 
 /-- **Cauchy's double-alternant determinant formula** in fractional form over any field `K`:
 the determinant of `(ordCauchyMatrix x y) r s = (x r + y s)⁻¹` equals the product of strictly
@@ -527,56 +335,42 @@ theorem det_ordCauchyMatrix_div {K : Type*} [Field K] {d : ℕ} (x y : Fin d →
   | zero =>
     simp only [Matrix.det_isEmpty, Finset.univ_eq_empty, Finset.prod_empty, mul_one, div_one]
   | succ d ih =>
-    -- Clear row `0` past column `0` via right-multiplication by `U`.
     let M : Matrix (Fin (d + 1)) (Fin (d + 1)) K := ordCauchyMatrix x y
-    let U : Matrix (Fin (d + 1)) (Fin (d + 1)) K :=
-      Matrix.of fun i j =>
-        if i = j then 1 else if i = 0 then -((x 0 + y 0) * (x 0 + y j)⁻¹) else 0
-    have hU_det : U.det = 1 := by
+    let N : Matrix (Fin (d + 1)) (Fin (d + 1)) K :=
+      Matrix.of fun i j => if i = 0 ∧ j ≠ 0 then -((x 0 + y 0) * (x 0 + y j)⁻¹) else 0
+    have hU_det : (1 + N).det = 1 := by
       rw [Matrix.det_of_isUpperTriangular fun i j (hij : j < i) => by
-        simp [U, ne_of_gt hij, ne_of_gt (lt_of_le_of_lt (Fin.zero_le j) hij)]]
-      simp [U]
-    have hA00 : (M * U) 0 0 = (x 0 + y 0)⁻¹ := by
-      rw [Matrix.mul_apply, Finset.sum_eq_single 0 (fun k _ hk => by simp [U, hk]) (by simp)]
-      simp [M, U, ordCauchyMatrix]
-    have hMU_succ (i : Fin (d + 1)) (s : Fin d) :
-        (M * U) i s.succ =
-          -(x i + y 0)⁻¹ * ((x 0 + y 0) * (x 0 + y s.succ)⁻¹) + (x i + y s.succ)⁻¹ := by
-      rw [Matrix.mul_apply, Fin.sum_univ_succ,
-        Finset.sum_eq_single_of_mem s (Finset.mem_univ s) fun k _ hks => by simp [U, hks]]
-      simp only [M, U, ordCauchyMatrix, Matrix.of_apply, (Fin.succ_ne_zero s).symm, ↓reduceIte]
-      ring
-    have hA0s (s : Fin d) : (M * U) 0 s.succ = 0 := by
-      rw [hMU_succ]
+        simp [N, ne_of_gt hij, ne_of_gt (lt_of_le_of_lt (Fin.zero_le j) hij)]]
+      exact Finset.prod_eq_one fun i _ => by simp [N]
+    have hMU (i j : Fin (d + 1)) : (M * (1 + N)) i j = M i j + M i 0 * N 0 j := by
+      rw [mul_add, mul_one, Matrix.add_apply, Matrix.mul_apply,
+        Finset.sum_eq_single 0 (fun k _ hk => by simp [N, hk]) (by simp)]
+    have hA0s (s : Fin d) : (M * (1 + N)) 0 s.succ = 0 := by
+      rw [hMU]
+      simp only [M, N, ordCauchyMatrix, Matrix.of_apply, true_and, ne_eq, Fin.succ_ne_zero,
+        not_false_eq_true, ↓reduceIte]
       field_simp [hxy 0 0, hxy 0 s.succ]
       ring
-    -- Factor out the `(0, 0)` pivot and diagonal scalings, then apply the inductive hypothesis.
-    have hdet_eq : M.det = (x 0 + y 0)⁻¹ * ((M * U).submatrix Fin.succ Fin.succ).det := by
-      rw [← mul_one M.det, ← hU_det, ← Matrix.det_mul, Matrix.det_succ_row_zero, Fin.sum_univ_succ]
-      have htail : ∑ s : Fin d, (-1 : K) ^ (s.succ : ℕ) * (M * U) 0 s.succ *
-          ((M * U).submatrix Fin.succ s.succ.succAbove).det = 0 :=
-        Finset.sum_eq_zero fun s _ => by rw [hA0s s, mul_zero, zero_mul]
-      rw [htail, add_zero, hA00, Fin.val_zero, pow_zero, one_mul]
-      rfl
-    have hsub : (M * U).submatrix Fin.succ Fin.succ =
+    have hdet_eq : M.det = (x 0 + y 0)⁻¹ * ((M * (1 + N)).submatrix Fin.succ Fin.succ).det := by
+      rw [← mul_one M.det, ← hU_det, ← Matrix.det_mul, Matrix.det_succ_row_zero, Fin.sum_univ_succ,
+        Finset.sum_eq_zero fun s _ => by rw [hA0s s, mul_zero, zero_mul], hMU]
+      simp [M, N, ordCauchyMatrix]
+    have hsub : (M * (1 + N)).submatrix Fin.succ Fin.succ =
         Matrix.diagonal (fun r => (x r.succ - x 0) / (x r.succ + y 0)) *
           ordCauchyMatrix (x ∘ Fin.succ) (y ∘ Fin.succ) *
           Matrix.diagonal (fun s => (y s.succ - y 0) / (x 0 + y s.succ)) := by
       ext r s
-      simp only [Matrix.submatrix_apply, hMU_succ, Matrix.mul_diagonal, Matrix.diagonal_mul,
-        ordCauchyMatrix, Matrix.of_apply, Function.comp_apply]
+      rw [Matrix.submatrix_apply, hMU]
+      simp only [M, N, Matrix.mul_diagonal, Matrix.diagonal_mul, ordCauchyMatrix, Matrix.of_apply,
+        Function.comp_apply, true_and, ne_eq, Fin.succ_ne_zero, not_false_eq_true, ↓reduceIte]
       field_simp [hxy 0 0, hxy 0 s.succ, hxy r.succ 0, hxy r.succ s.succ]
       ring
     change M.det = _
     rw [hdet_eq, hsub, Matrix.det_mul, Matrix.det_mul, Matrix.det_diagonal, Matrix.det_diagonal,
-      ih (x ∘ Fin.succ) (y ∘ Fin.succ) (fun r s => hxy r.succ s.succ)]
-    have hprod_xy : ∏ r : Fin (d + 1), ∏ s : Fin (d + 1), (x r + y s) =
-        (x 0 + y 0) * (∏ s : Fin d, (x 0 + y s.succ)) * (∏ r : Fin d, (x r.succ + y 0)) *
-          ∏ r : Fin d, ∏ s : Fin d, (x r.succ + y s.succ) := by
-      simp only [Fin.prod_univ_succ, Finset.prod_mul_distrib]
-      ring
-    rw [prod_lt_pairs_succ x, prod_lt_pairs_succ y, hprod_xy]
-    simp only [Function.comp_apply, Finset.prod_div_distrib]
+      ih (x ∘ Fin.succ) (y ∘ Fin.succ) (fun r s => hxy r.succ s.succ),
+      prod_lt_pairs_succ x, prod_lt_pairs_succ y]
+    simp only [Fin.prod_univ_succ, Finset.prod_mul_distrib, Function.comp_apply,
+      Finset.prod_div_distrib]
     have hdx : ∏ r : Fin d, (x r.succ + y 0) ≠ 0 :=
       Finset.prod_ne_zero_iff.mpr fun r _ => hxy r.succ 0
     have hdy : ∏ s : Fin d, (x 0 + y s.succ) ≠ 0 :=
@@ -597,14 +391,8 @@ theorem det_ordCauchyMatrix {K : Type*} [Field K] {n : ℕ} (x y : Fin n → K)
         (y p.snd - y p.fst)) := by
   have hden : (∏ i : Fin n, ∏ j : Fin n, (x i + y j)) ≠ 0 :=
     Finset.prod_ne_zero_iff.mpr fun i _ => Finset.prod_ne_zero_iff.mpr fun j _ => hxy i j
-  have hprod : ∀ f : Fin n → K,
-      (∏ r : Fin n, ∏ r' ∈ Finset.univ.filter (r < ·), (f r' - f r)) =
-        ∏ p ∈ (Finset.univ : Finset (Fin n × Fin n)).filter (fun p => p.fst < p.snd),
-          (f p.snd - f p.fst) := fun f => by
-    rw [Finset.prod_filter, Fintype.prod_prod_type]
-    refine Finset.prod_congr rfl fun r _ => ?_
-    rw [Finset.prod_filter]
-  rw [det_ordCauchyMatrix_div x y hxy, div_mul_cancel₀ _ hden, hprod x, hprod y]
+  rw [det_ordCauchyMatrix_div x y hxy, div_mul_cancel₀ _ hden]
+  simp only [Finset.prod_filter, Fintype.prod_prod_type]
 
 /-- Total positivity of rectangular Cauchy matrices for strictly increasing `x, y` with
 `0 < x i + y j`. -/
@@ -613,27 +401,15 @@ theorem isTotallyPositive_ordCauchyMatrix {K : Type*} [Field K] [LinearOrder K]
     (hx : StrictMono x) (hy : StrictMono y) (hxy : ∀ i j, 0 < x i + y j) :
     IsTotallyPositive (ordCauchyMatrix x y) := by
   intro I J hIJ _
-  unfold orderedMinor
-  let x' : Fin I.card → K := x ∘ I.orderEmbOfFin rfl
-  let y' : Fin I.card → K := y ∘ J.orderEmbOfFin hIJ.symm
-  have hsub : (ordCauchyMatrix x y).submatrix (I.orderEmbOfFin rfl) (J.orderEmbOfFin hIJ.symm) =
-      ordCauchyMatrix x' y' := rfl
-  rw [hsub]
-  have hdet := det_ordCauchyMatrix x' y' (fun a b => ne_of_gt (hxy _ _))
-  have hden : 0 < ∏ i : Fin I.card, ∏ j : Fin I.card, (x' i + y' j) :=
-    Finset.prod_pos fun i _ => Finset.prod_pos fun j _ => hxy _ _
-  have hnum1 : 0 < ∏ p ∈ (Finset.univ : Finset (Fin I.card × Fin I.card)).filter
-      (fun p => p.fst < p.snd), (x' p.snd - x' p.fst) :=
-    Finset.prod_pos fun p hp => sub_pos.mpr
-      (hx ((I.orderEmbOfFin rfl).strictMono (Finset.mem_filter.mp hp).right))
-  have hnum2 : 0 < ∏ p ∈ (Finset.univ : Finset (Fin I.card × Fin I.card)).filter
-      (fun p => p.fst < p.snd), (y' p.snd - y' p.fst) :=
-    Finset.prod_pos fun p hp => sub_pos.mpr
-      (hy ((J.orderEmbOfFin hIJ.symm).strictMono (Finset.mem_filter.mp hp).right))
-  have hprod : 0 < (ordCauchyMatrix x' y').det *
-      (∏ i : Fin I.card, ∏ j : Fin I.card, (x' i + y' j)) :=
-    hdet.symm ▸ mul_pos hnum1 hnum2
-  exact pos_of_mul_pos_left hprod (le_of_lt hden)
+  change 0 < (ordCauchyMatrix (x ∘ I.orderEmbOfFin rfl) (y ∘ J.orderEmbOfFin hIJ.symm)).det
+  rw [det_ordCauchyMatrix_div (x ∘ I.orderEmbOfFin rfl) (y ∘ J.orderEmbOfFin hIJ.symm)
+    fun _ _ => (hxy _ _).ne']
+  exact div_pos (mul_pos
+    (Finset.prod_pos fun _ _ => Finset.prod_pos fun _ hp =>
+      sub_pos.mpr (hx ((I.orderEmbOfFin rfl).strictMono (Finset.mem_filter.mp hp).2)))
+    (Finset.prod_pos fun _ _ => Finset.prod_pos fun _ hp =>
+      sub_pos.mpr (hy ((J.orderEmbOfFin hIJ.symm).strictMono (Finset.mem_filter.mp hp).2))))
+    (Finset.prod_pos fun _ _ => Finset.prod_pos fun _ _ => hxy _ _)
 
 end Cauchy
 
@@ -648,55 +424,38 @@ private theorem det_shiftedPascal {R : Type*} [CommRing R] :
   | k + 1, b => by
     set M : Matrix (Fin (k + 1)) (Fin (k + 1)) R :=
       Matrix.of fun i j => ((b + i.val + j.val).choose i.val : R)
-    -- Right-multiply by unit upper-bidiagonal `U` subtracting column `j` from column `j + 1`.
-    let U : Matrix (Fin (k + 1)) (Fin (k + 1)) R :=
-      Matrix.of fun i j => if i = j then 1 else if j.val = i.val + 1 then -1 else 0
-    have hUdet : U.det = 1 := by
-      rw [Matrix.det_of_isUpperTriangular (fun i j hij => by
-        have hne : i ≠ j := ne_of_gt hij
-        have hnv : j.val ≠ i.val + 1 := by
-          have : j.val < i.val := hij
-          omega
-        simp [U, hne, hnv])]
-      simp [U]
-    have hMU_col0 : ∀ i : Fin (k + 1), (M * U) i 0 = M i 0 := fun i => by
-      rw [Matrix.mul_apply,
-        Finset.sum_eq_single_of_mem 0 (Finset.mem_univ _) fun x _ hx => by simp [U, hx]]
-      simp [U]
-    have hMU_colSucc : ∀ (i : Fin (k + 1)) (j : Fin k),
-        (M * U) i j.succ = M i j.succ - M i j.castSucc := fun i j => by
-      rw [Matrix.mul_apply, ← Finset.sum_subset (Finset.subset_univ {j.succ, j.castSucc})]
-      · have hne : j.succ ≠ j.castSucc := Fin.ne_of_val_ne (by simp)
-        rw [Finset.sum_pair hne]
-        simp only [U, Matrix.of_apply, ↓reduceIte, hne.symm, Fin.val_succ, Fin.val_castSucc]
-        ring
-      · intro x _ hx
-        simp only [Finset.mem_insert, Finset.mem_singleton, not_or] at hx
-        have hnv : j.val ≠ x.val := fun hv => hx.right (Fin.ext hv.symm)
-        simp [U, hx.left, hnv]
-    have hMU_row0 : ∀ j : Fin (k + 1), (M * U) 0 j = if j = 0 then 1 else 0 :=
-      Fin.cases (by simp [hMU_col0, M]) fun j' => by simp [hMU_colSucc, M]
-    have hMU_succ : ∀ (i j : Fin k),
-        (M * U) i.succ j.succ = (((b + 1) + i.val + j.val).choose i.val : R) := fun i j => by
-      rw [hMU_colSucc]
-      simp only [M, Matrix.of_apply, Fin.val_succ, Fin.val_castSucc]
-      have hch : (b + (i.val + 1) + (j.val + 1)).choose (i.val + 1) =
-          (b + (i.val + 1) + j.val).choose i.val + (b + (i.val + 1) + j.val).choose (i.val + 1) :=
-        Nat.choose_succ_succ (b + (i.val + 1) + j.val) i.val
-      have heq : b + (i.val + 1) + j.val = (b + 1) + i.val + j.val := by omega
-      rw [hch, heq]
-      push_cast
+    let N : Matrix (Fin (k + 1)) (Fin (k + 1)) R :=
+      Matrix.of fun i j => if j.val = i.val + 1 then -1 else 0
+    have hUdet : (1 + N).det = 1 := by
+      rw [Matrix.det_of_isUpperTriangular fun i j (hij : j < i) => by
+        have : j.val < i.val := hij
+        simp [N, ne_of_gt hij, show j.val ≠ i.val + 1 by omega]]
+      exact Finset.prod_eq_one fun i _ => by simp [N]
+    have hMU_col0 (i : Fin (k + 1)) : (M * (1 + N)) i 0 = M i 0 := by
+      rw [mul_add, mul_one, Matrix.add_apply, Matrix.mul_apply]
+      simp [N]
+    have hMU_colSucc (i : Fin (k + 1)) (j : Fin k) :
+        (M * (1 + N)) i j.succ = M i j.succ - M i j.castSucc := by
+      rw [mul_add, mul_one, Matrix.add_apply, Matrix.mul_apply,
+        Finset.sum_eq_single j.castSucc (fun x _ hx => by
+          have : j.val ≠ x.val := fun h => hx (Fin.ext h.symm)
+          simp [N, this]) (by simp)]
+      simp only [N, Matrix.of_apply, Fin.val_succ, Fin.val_castSucc, ↓reduceIte]
       ring
-    have hdet_U : M.det = (M * U).det := by rw [Matrix.det_mul, hUdet, mul_one]
-    rw [hdet_U, Matrix.det_succ_row_zero (M * U),
-      Finset.sum_eq_single_of_mem 0 (Finset.mem_univ _) fun j _ hj => by simp [hMU_row0 j, hj]]
+    have hMU_row0 : ∀ j : Fin (k + 1), (M * (1 + N)) 0 j = if j = 0 then 1 else 0 :=
+      Fin.cases (by simp [hMU_col0, M]) fun j' => by simp [hMU_colSucc, M]
+    have hdet_U : M.det = (M * (1 + N)).det := by rw [Matrix.det_mul, hUdet, mul_one]
+    rw [hdet_U, Matrix.det_succ_row_zero,
+      sum_eq_single 0 (fun j _ hj => by simp [hMU_row0 j, hj]) (by simp)]
     simp only [Fin.val_zero, pow_zero, one_mul, hMU_row0 0, ↓reduceIte]
-    have hsub : (M * U).submatrix Fin.succ (0 : Fin (k + 1)).succAbove =
-        Matrix.of fun (i j : Fin k) => (((b + 1) + i.val + j.val).choose i.val : R) := by
-      ext i j
-      simp only [Matrix.submatrix_apply, Fin.succAbove_zero, hMU_succ, Matrix.of_apply]
-    rw [hsub]
-    exact det_shiftedPascal k (b + 1)
+    convert det_shiftedPascal (R := R) k (b + 1) using 2
+    ext i j
+    simp only [Matrix.submatrix_apply, Fin.succAbove_zero, hMU_colSucc, M, Matrix.of_apply,
+      Fin.val_succ, Fin.val_castSucc]
+    rw [show b + (i.val + 1) + (j.val + 1) = (b + (i.val + 1) + j.val).succ by omega,
+      Nat.choose_succ_succ, show b + (i.val + 1) + j.val = (b + 1) + i.val + j.val by omega]
+    push_cast
+    ring
 
 /-- Every initial-contiguous minor of the Pascal matrix equals `1` over any commutative ring. -/
 theorem orderedMinor_pascalMatrix_initial {R : Type*} [CommRing R] {m n : ℕ}
@@ -704,20 +463,15 @@ theorem orderedMinor_pascalMatrix_initial {R : Type*} [CommRing R] {m n : ℕ}
     (hIc : IsContiguousFinset I) (hJc : IsContiguousFinset J)
     (hinit : IsInitialFinset I ∨ IsInitialFinset J) :
     orderedMinor (pascalMatrix R m n) I J hIJ = 1 := by
-  have hrow0 : ∀ {p q : ℕ} (b k : ℕ) (hk : 0 + k ≤ p) (hb : b + k ≤ q),
+  have hrow0 {p q : ℕ} (b k : ℕ) (hk : 0 + k ≤ p) (hb : b + k ≤ q) :
       orderedMinor (pascalMatrix R p q) (blockFinset 0 k) (blockFinset b k)
         (by rw [card_blockFinset _ _ hk, card_blockFinset _ _ hb]) = 1 := by
-    intro p q b k hk hb
     rw [orderedMinor_blockFinset (pascalMatrix R p q) 0 b k hk hb]
-    have hsub : (pascalMatrix R p q).submatrix
-        (fun r : Fin k => ⟨0 + r.val, by omega⟩) (fun c : Fin k => ⟨b + c.val, by omega⟩) =
-        Matrix.of fun (i j : Fin k) => ((b + i.val + j.val).choose i.val : R) := by
-      ext i j
-      simp only [pascalMatrix, Matrix.submatrix_apply, Matrix.of_apply, Nat.zero_add]
-      congr 2
-      omega
-    rw [hsub]
-    exact det_shiftedPascal k b
+    convert det_shiftedPascal (R := R) k b using 2
+    ext i j
+    simp only [pascalMatrix, Matrix.submatrix_apply, Matrix.of_apply, Nat.zero_add]
+    congr 2
+    omega
   rcases I.eq_empty_or_nonempty with rfl | hIne
   · exact orderedMinor_eq_one_of_eq_empty (pascalMatrix R m n) hIJ rfl
   · rcases exists_orderedMinor_blockFinset_of_isContiguous (pascalMatrix R m n)
@@ -727,8 +481,7 @@ theorem orderedMinor_pascalMatrix_initial {R : Type*} [CommRing R] {m n : ℕ}
     · obtain rfl := hiI hinitI
       exact hrow0 b I.card ha hb
     · obtain rfl := hiJ hinitJ
-      have hT : (pascalMatrix R m n).transpose = pascalMatrix R n m := by
-        ext i j
+      have hT : (pascalMatrix R m n).transpose = pascalMatrix R n m := Matrix.ext fun i j => by
         simp only [pascalMatrix, Matrix.transpose_apply, Matrix.of_apply]
         rw [Nat.add_comm j.val i.val, Nat.choose_symm_add]
       rw [← Matrix.transpose_transpose (pascalMatrix R m n), orderedMinor_transpose, hT]

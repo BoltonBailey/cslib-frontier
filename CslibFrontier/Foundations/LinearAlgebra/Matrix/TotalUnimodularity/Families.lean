@@ -11,9 +11,6 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.TotalUnimodularity.
 public import Mathlib.Combinatorics.SimpleGraph.Bipartite
 
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.TotalUnimodularity.GhouilaHouriCamion
-import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
 
 /-!
 # Canonical totally unimodular families and the `C_3` sharpness witness
@@ -72,57 +69,36 @@ of `G : SimpleGraph (Fin m)`. -/
 @[expose] def c3IncMatrix : Matrix (Fin 3) (Fin 3) ℤ :=
   fun i j => if j.val = i.val ∨ j.val = (i.val + 1) % 3 then 1 else 0
 
-private theorem isTriSign_alt_sum_range (p : ℕ) :
-    ∀ k : ℕ,
-      (∑ r ∈ Finset.range k, (-1 : ℤ) ^ (p + r) = 0 ∧ Even k) ∨
-        (∑ r ∈ Finset.range k, (-1 : ℤ) ^ (p + r) = (-1 : ℤ) ^ p ∧ Odd k)
-  | 0 => Or.inl ⟨Finset.sum_range_zero _, Even.zero⟩
-  | k + 1 => by
-    rw [Finset.sum_range_succ]
-    rcases isTriSign_alt_sum_range p k with ⟨hs, ⟨t, ht⟩⟩ | ⟨hs, ⟨t, ht⟩⟩
-    · refine Or.inr ⟨?_, ⟨t, by omega⟩⟩
-      have hpow : (-1 : ℤ) ^ (p + k) = (-1 : ℤ) ^ p := by
-        rw [ht, pow_add, ← two_mul, pow_mul]
-        norm_num
-      rw [hs, zero_add, hpow]
-    · refine Or.inl ⟨?_, ⟨t + 1, by omega⟩⟩
-      have hpow : (-1 : ℤ) ^ (p + k) = -((-1 : ℤ) ^ p) := by
-        rw [ht, ← add_assoc, pow_add _ _ 1, pow_one, pow_add, pow_mul]
-        norm_num
-      rw [hs, hpow, add_neg_cancel]
+private theorem sum_range_neg_one_pow (k : ℕ) :
+    ∑ r ∈ Finset.range k, (-1 : ℤ) ^ r = (k % 2 : ℕ) := by
+  induction k with
+  | zero => simp
+  | succ k ih =>
+    rw [Finset.sum_range_succ, ih, neg_one_pow_eq_pow_mod_two]
+    rcases Nat.mod_two_eq_zero_or_one k with hk | hk <;> simp [hk, Nat.add_mod]
 
 private theorem digraphIncMatrix_tu {m n : ℕ} (arcs : Fin n → Fin m × Fin m) :
     IsTotallyUnimodular (digraphIncMatrix arcs) := by
-  refine (ghouila_houri_equitable_signing_iff (digraphIncMatrix arcs)).1.mpr fun R => ?_
-  let s : Fin m → ℤ := fun i => if i ∈ R then 1 else 0
-  refine ⟨s, fun i hi => Or.inl (ite_eq_left_iff.mpr fun h => absurd hi h),
-    fun i hi => ite_eq_right_iff.mpr fun h => absurd h hi, fun j => ?_⟩
-  let a := arcs j
-  by_cases hloop : a.fst = a.snd
-  · have hz : ∑ i : Fin m, s i * digraphIncMatrix arcs i j = 0 :=
-      Finset.sum_eq_zero fun i _ => by simp [digraphIncMatrix, a, hloop]
-    rw [hz]
-    grind
-  · have hpair : ∑ i : Fin m, s i * digraphIncMatrix arcs i j =
-        ∑ i ∈ ({a.fst, a.snd} : Finset (Fin m)), s i * digraphIncMatrix arcs i j :=
-      (Finset.sum_subset (Finset.subset_univ _) fun i _ hi => by
+  refine (ghouila_houri_equitable_signing_iff _).1.mpr fun R =>
+    ⟨fun i => if i ∈ R then 1 else 0,
+      fun i hi => by simp [hi], fun i hi => by simp [hi], fun j => ?_⟩
+  by_cases hloop : (arcs j).1 = (arcs j).2
+  · simp [digraphIncMatrix, hloop, IsTriSign]
+  · rw [← Finset.sum_subset (Finset.subset_univ {(arcs j).1, (arcs j).2}) fun i _ hi => by
         simp only [Finset.mem_insert, Finset.mem_singleton, not_or] at hi
-        simp [digraphIncMatrix, a, hloop, hi.1, hi.2]).symm
-    rw [hpair, Finset.sum_pair hloop]
-    simp only [digraphIncMatrix, a, hloop, Ne.symm hloop, ↓reduceIte, mul_one, mul_neg]
-    dsimp only [s]
+        simp [digraphIncMatrix, hloop, hi.1, hi.2],
+      Finset.sum_pair hloop]
+    simp only [digraphIncMatrix, hloop, Ne.symm hloop, ↓reduceIte, mul_one, mul_neg]
     split_ifs <;> grind
 
 private theorem sum_mul_undirIncMatrix {m : ℕ} (G : SimpleGraph (Fin m)) [DecidableRel G.Adj]
     (s : Fin m → ℤ) (j : Fin (undirEdgeList G).length) {u v : Fin m}
     (heq : (undirEdgeList G)[j.val] = (u, v)) (hne : u ≠ v) :
     ∑ i : Fin m, s i * undirIncMatrix G i j = s u + s v := by
-  have hsub : ∑ i : Fin m, s i * undirIncMatrix G i j =
-      ∑ i ∈ ({u, v} : Finset (Fin m)), s i * undirIncMatrix G i j :=
-    (Finset.sum_subset (Finset.subset_univ _) fun i _ hi => by
-      simp only [Finset.mem_insert, Finset.mem_singleton, not_or] at hi
-      simp [undirIncMatrix, heq, hi.1, hi.2]).symm
-  rw [hsub, Finset.sum_pair hne]
+  rw [← Finset.sum_subset (Finset.subset_univ {u, v}) fun i _ hi => by
+        simp only [Finset.mem_insert, Finset.mem_singleton, not_or] at hi
+        simp [undirIncMatrix, heq, hi.1, hi.2],
+    Finset.sum_pair hne]
   simp [undirIncMatrix, heq]
 
 private theorem undirIncMatrix_tu_iff_bipartite {m : ℕ} (G : SimpleGraph (Fin m))
@@ -130,110 +106,63 @@ private theorem undirIncMatrix_tu_iff_bipartite {m : ℕ} (G : SimpleGraph (Fin 
     IsTotallyUnimodular (undirIncMatrix G) ↔ G.IsBipartite := by
   constructor
   · intro hTU
-    obtain ⟨s, hs_on, _, hs_tri⟩ :=
-      (ghouila_houri_equitable_signing_iff (undirIncMatrix G)).1.mp hTU Finset.univ
-    let col : Fin m → Fin 2 := fun v => if s v = 1 then 0 else 1
-    have hlt_case (u v : Fin m) (huv : u < v) (hadj : G.Adj u v) : col u ≠ col v := by
-      have hmem : (u, v) ∈ undirEdgeList G := by
-        simp only [undirEdgeList, List.mem_filter, decide_eq_true_eq, List.mem_flatMap,
-          List.mem_map]
-        exact ⟨⟨u, List.mem_finRange u, v, List.mem_finRange v, rfl⟩, huv, hadj⟩
-      obtain ⟨idx, hidx, heq_uv⟩ := List.mem_iff_getElem.mp hmem
-      have htri := hs_tri ⟨idx, hidx⟩
-      rw [sum_mul_undirIncMatrix G s ⟨idx, hidx⟩ heq_uv huv.ne] at htri
-      have hsu := hs_on u (Finset.mem_univ u)
-      have hsv := hs_on v (Finset.mem_univ v)
-      intro hcol_eq
-      dsimp only [col] at hcol_eq
-      split_ifs at hcol_eq <;> grind
-    refine ⟨SimpleGraph.Coloring.mk col fun {u v} hadj => ?_⟩
-    rcases lt_trichotomy u v with huv | rfl | hvu
-    · exact hlt_case u v huv hadj
-    · exact absurd rfl (G.ne_of_adj hadj)
-    · exact fun h => hlt_case v u hvu hadj.symm h.symm
+    obtain ⟨s, hs_on, _, hs_tri⟩ := (ghouila_houri_equitable_signing_iff _).1.mp hTU Finset.univ
+    have hpm (v) := hs_on v (Finset.mem_univ v)
+    have hlt {u v : Fin m} (huv : u < v) (hadj : G.Adj u v) : s u ≠ s v := by
+      obtain ⟨idx, hidx, heq⟩ := List.mem_iff_getElem.mp
+        (show (u, v) ∈ undirEdgeList G by simp [undirEdgeList, huv, hadj])
+      grind [sum_mul_undirIncMatrix G s ⟨idx, hidx⟩ heq huv.ne ▸ hs_tri ⟨idx, hidx⟩, hpm u, hpm v]
+    refine ⟨SimpleGraph.Coloring.mk (fun v => if s v = 1 then 0 else 1) fun {u v} hadj => ?_⟩
+    have hne : s u ≠ s v := (lt_or_gt_of_ne (G.ne_of_adj hadj)).elim
+      (fun h => hlt h hadj) fun h => (hlt h hadj.symm).symm
+    split_ifs <;> grind [hpm u, hpm v]
   · rintro ⟨c⟩
-    refine (ghouila_houri_equitable_signing_iff (undirIncMatrix G)).1.mpr fun R => ?_
-    let s : Fin m → ℤ := fun i => if i ∈ R then (if (c i).val = 0 then 1 else -1) else 0
-    refine ⟨s, fun i hi => ?_,
-      fun i hi => ite_eq_right_iff.mpr fun h => absurd h hi, fun j => ?_⟩
-    · dsimp only [s]
-      rw [ite_eq_left_iff.mpr fun h => absurd hi h]
-      split_ifs <;> simp
-    · have hmem : (undirEdgeList G)[j.val] ∈ undirEdgeList G := List.getElem_mem j.isLt
-      simp only [undirEdgeList, List.mem_filter, decide_eq_true_eq] at hmem
-      obtain ⟨huv_lt, hadj⟩ := hmem.2
-      let e := (undirEdgeList G)[j.val]
-      rw [sum_mul_undirIncMatrix G s j
-        (show (undirEdgeList G)[j.val] = (e.1, e.2) from rfl) huv_lt.ne]
-      have hval_ne : (c e.1).val ≠ (c e.2).val := fun h => c.valid hadj (Fin.ext h)
-      have hcu := (c e.1).isLt
-      have hcv := (c e.2).isLt
-      dsimp only [s]
-      split_ifs <;> grind
+    refine (ghouila_houri_equitable_signing_iff _).1.mpr fun R =>
+      ⟨fun i => if i ∈ R then (if (c i).val = 0 then 1 else -1) else 0,
+        fun i hi => by by_cases h : (c i).val = 0 <;> simp [hi, h],
+        fun i hi => by simp [hi], fun j => ?_⟩
+    have hmem : (undirEdgeList G)[j.val] ∈ undirEdgeList G := List.getElem_mem j.isLt
+    simp only [undirEdgeList, List.mem_filter, decide_eq_true_eq] at hmem
+    rw [sum_mul_undirIncMatrix G _ j rfl hmem.2.1.ne]
+    have hne : (c (undirEdgeList G)[j.val].1).val ≠ (c (undirEdgeList G)[j.val].2).val :=
+      fun h => c.valid hmem.2.2 (Fin.ext h)
+    split_ifs <;> grind [(c _).isLt]
 
 private theorem consecutive_ones_col_tu {m n : ℕ} (A : Matrix (Fin m) (Fin n) ℤ)
     (h01 : ∀ i j, A i j = 0 ∨ A i j = 1)
     (hconsec : ∀ j : Fin n, ∀ i₁ i₂ i₃ : Fin m, i₁ ≤ i₂ → i₂ ≤ i₃ →
       A i₁ j = 1 → A i₃ j = 1 → A i₂ j = 1) :
-    IsTotallyUnimodular A := by
-  refine (ghouila_houri_equitable_signing_iff A).1.mpr fun R => ?_
+    IsTotallyUnimodular A := (ghouila_houri_equitable_signing_iff A).1.mpr fun R => by
   let e := R.orderEmbOfFin rfl
   let s : Fin m → ℤ := Function.extend e (fun a => (-1 : ℤ) ^ a.val) 0
-  have hrange : Set.range e = (R : Set (Fin m)) := Finset.range_orderEmbOfFin R rfl
-  refine ⟨s, fun i hi => ?_,
-    fun i hi => Function.extend_apply' (fun a => (-1 : ℤ) ^ a.val) (0 : Fin m → ℤ) i
-      fun ⟨a, ha⟩ => hi (ha ▸ Finset.orderEmbOfFin_mem R rfl a),
-    fun j => ?_⟩
-  · obtain ⟨a, rfl⟩ : i ∈ Set.range e := hrange.symm ▸ hi
-    rw [show s (e a) = (-1 : ℤ) ^ a.val from e.injective.extend_apply _ 0 a]
-    exact neg_one_pow_eq_or ℤ a.val
-  · have hsum_R : ∑ i : Fin m, s i * A i j = ∑ a : Fin R.card, (-1 : ℤ) ^ a.val * A (e a) j :=
-      extend_zero_dotProduct e.injective (fun a => (-1 : ℤ) ^ a.val) fun i => A i j
-    let S : Finset (Fin R.card) := Finset.univ.filter fun a => A (e a) j = 1
-    have hsum_S : ∑ a : Fin R.card, (-1 : ℤ) ^ a.val * A (e a) j = ∑ a ∈ S, (-1 : ℤ) ^ a.val := by
-      rw [Finset.sum_filter]
-      refine Finset.sum_congr rfl fun a _ => ?_
-      rcases h01 (e a) j with h | h <;> simp [h]
-    rw [hsum_R, hsum_S]
+  refine ⟨s, fun i hi => ?_, fun i hi => Function.extend_apply' _ (0 : Fin m → ℤ) i
+      fun ⟨a, ha⟩ => hi (ha ▸ Finset.orderEmbOfFin_mem R rfl a), fun j => ?_⟩
+  · obtain ⟨a, rfl⟩ : i ∈ Set.range e := (Finset.range_orderEmbOfFin R rfl).symm ▸ hi
+    exact (show s (e a) = (-1 : ℤ) ^ a.val from e.injective.extend_apply _ 0 a).symm ▸
+      neg_one_pow_eq_or ℤ a.val
+  · let S : Finset (Fin R.card) := Finset.univ.filter fun a => A (e a) j = 1
+    rw [show ∑ i, s i * A i j = ∑ a ∈ S, (-1 : ℤ) ^ a.val from
+        (extend_zero_dotProduct e.injective _ _).trans <| by
+          rw [Finset.sum_filter]
+          exact Finset.sum_congr rfl fun a _ => by rcases h01 (e a) j with h | h <;> simp [h]]
     by_cases hSne : S.Nonempty
     · let lo := S.min' hSne
       let hi := S.max' hSne
-      have hlo_le_hi : lo.val ≤ hi.val :=
-        Fin.le_def.mp (Finset.min'_le S hi (Finset.max'_mem S hSne))
-      have hS_char (a : Fin R.card) : a ∈ S ↔ lo ≤ a ∧ a ≤ hi :=
-        ⟨fun ha => ⟨Finset.min'_le S a ha, Finset.le_max' S a ha⟩, fun ⟨hla, hai⟩ =>
-          Finset.mem_filter.mpr ⟨Finset.mem_univ a, hconsec j (e lo) (e a) (e hi)
-            (e.monotone hla) (e.monotone hai)
-            (Finset.mem_filter.mp (Finset.min'_mem S hSne)).2
-            (Finset.mem_filter.mp (Finset.max'_mem S hSne)).2⟩⟩
-      have hbij : ∑ a ∈ S, (-1 : ℤ) ^ a.val =
-          ∑ r ∈ Finset.range (hi.val - lo.val + 1), (-1 : ℤ) ^ (lo.val + r) := by
-        refine Finset.sum_bij (fun a _ => a.val - lo.val) ?_ ?_ ?_ ?_
-        · intro a ha
-          have h := (hS_char a).mp ha
-          have h1 : lo.val ≤ a.val := Fin.le_def.mp h.1
-          have h2 : a.val ≤ hi.val := Fin.le_def.mp h.2
-          rw [Finset.mem_range]
-          omega
-        · intro a₁ ha₁ a₂ ha₂ heq
-          have h1 : lo.val ≤ a₁.val := Fin.le_def.mp ((hS_char a₁).mp ha₁).1
-          have h2 : lo.val ≤ a₂.val := Fin.le_def.mp ((hS_char a₂).mp ha₂).1
-          exact Fin.ext (by omega)
-        · intro r hr
-          rw [Finset.mem_range] at hr
-          have hle : lo.val + r ≤ hi.val := by omega
-          let a : Fin R.card := ⟨lo.val + r, lt_of_le_of_lt hle hi.isLt⟩
-          exact ⟨a, (hS_char a).mpr ⟨Fin.le_def.mpr (Nat.le_add_right _ _),
-            Fin.le_def.mpr hle⟩, Nat.add_sub_cancel_left lo.val r⟩
-        · intro a ha
-          rw [Nat.add_sub_of_le (Fin.le_def.mp ((hS_char a).mp ha).1)]
-      rw [hbij]
-      rcases isTriSign_alt_sum_range lo.val (hi.val - lo.val + 1) with ⟨h0, _⟩ | ⟨hp, _⟩
-      · rw [h0]
-        grind
-      · rw [hp, isTriSign_iff_abs_le_one, abs_pow, abs_neg, abs_one, one_pow]
-    · rw [Finset.not_nonempty_iff_eq_empty.mp hSne, Finset.sum_empty]
+      have hS_img : S.image Fin.val = Finset.Ico lo.val (hi.val + 1) := Finset.ext fun x => by
+        simp only [Finset.mem_image, Finset.mem_Ico]
+        exact ⟨fun ⟨a, ha, hax⟩ =>
+          hax ▸ ⟨Finset.min'_le S a ha, Nat.lt_succ_of_le (Finset.le_max' S a ha)⟩,
+          fun ⟨h1, h2⟩ => ⟨⟨x, lt_of_le_of_lt (Nat.le_of_lt_succ h2) hi.isLt⟩,
+            Finset.mem_filter.mpr ⟨Finset.mem_univ _, hconsec j (e lo) (e _) (e hi)
+              (e.monotone h1) (e.monotone (Nat.le_of_lt_succ h2))
+              (Finset.mem_filter.mp (Finset.min'_mem S hSne)).2
+              (Finset.mem_filter.mp (Finset.max'_mem S hSne)).2⟩, rfl⟩⟩
+      rw [← Finset.sum_image (f := fun x : ℕ => (-1 : ℤ) ^ x) fun _ _ _ _ h => Fin.ext h,
+        hS_img, Finset.sum_Ico_eq_sub _
+          (Nat.le_succ_of_le (Finset.min'_le S hi (Finset.max'_mem S hSne))),
+        sum_range_neg_one_pow, sum_range_neg_one_pow]
       grind
+    · simp [Finset.not_nonempty_iff_eq_empty.mp hSne, IsTriSign]
 
 private theorem c3IncMatrix_mulVec (w : Fin 3 → ℚ) :
     (c3IncMatrix.map (Int.cast : ℤ → ℚ)).mulVec w 0 = w 0 + w 1 ∧
@@ -242,39 +171,26 @@ private theorem c3IncMatrix_mulVec (w : Fin 3 → ℚ) :
   refine ⟨?_, ?_, ?_⟩ <;>
     · simp only [c3IncMatrix, Matrix.mulVec, dotProduct, Matrix.map_apply, Fin.sum_univ_three,
         Fin.val_zero, Fin.val_one, Fin.val_two, Int.cast_ite, Int.cast_one, Int.cast_zero]
-      norm_num
+      simp [add_comm]
 
 private theorem c3IncMatrix_extreme_pt :
     IsPolyhedronExtremePt c3IncMatrix (fun _ => 1) (fun _ => (1 / 2 : ℚ)) := by
-  refine ⟨⟨fun _ => by norm_num, fun i => ?_⟩, fun y z hy hz hmid => ?_⟩
-  · obtain ⟨h0, h1, h2⟩ := c3IncMatrix_mulVec (fun _ => (1 / 2 : ℚ))
-    fin_cases i <;>
-      simp only [Fin.zero_eta, Fin.mk_one, Fin.reduceFinMk, h0, h1, h2] <;> norm_num
-  · obtain ⟨hy0, hy1, hy2⟩ := c3IncMatrix_mulVec y
-    obtain ⟨hz0, hz1, hz2⟩ := c3IncMatrix_mulVec z
-    have hy_r0 : y 0 + y 1 ≤ 1 := by simpa only [hy0, Int.cast_one] using hy.2 0
-    have hy_r1 : y 1 + y 2 ≤ 1 := by simpa only [hy1, Int.cast_one] using hy.2 1
-    have hy_r2 : y 0 + y 2 ≤ 1 := by simpa only [hy2, Int.cast_one] using hy.2 2
-    have hz_r0 : z 0 + z 1 ≤ 1 := by simpa only [hz0, Int.cast_one] using hz.2 0
-    have hz_r1 : z 1 + z 2 ≤ 1 := by simpa only [hz1, Int.cast_one] using hz.2 1
-    have hz_r2 : z 0 + z 2 ≤ 1 := by simpa only [hz2, Int.cast_one] using hz.2 2
-    have hm0 : (1 / 2 : ℚ) = 1 / 2 * (y 0 + z 0) := hmid 0
-    have hm1 : (1 / 2 : ℚ) = 1 / 2 * (y 1 + z 1) := hmid 1
-    have hm2 : (1 / 2 : ℚ) = 1 / 2 * (y 2 + z 2) := hmid 2
-    refine ⟨funext fun j => ?_, funext fun j => ?_⟩ <;>
-      · fin_cases j <;> simp only [Fin.zero_eta, Fin.mk_one, Fin.reduceFinMk] <;> linarith
+  refine ⟨⟨fun _ => by grind, fun i => ?_⟩, fun y z hy hz hmid => ?_⟩
+  · have ⟨_, _, _⟩ := c3IncMatrix_mulVec (fun _ => (1 / 2 : ℚ))
+    match i with | 0 | 1 | 2 => grind
+  · have ⟨_, _, _⟩ := c3IncMatrix_mulVec y
+    have ⟨_, _, _⟩ := c3IncMatrix_mulVec z
+    refine ⟨funext fun j => ?_, funext fun j => ?_⟩ <;> match j with
+      | 0 | 1 | 2 =>
+        grind [hy.2 0, hy.2 1, hy.2 2, hz.2 0, hz.2 1, hz.2 2, hmid 0, hmid 1, hmid 2, Int.cast_one]
 
 private theorem c3IncMatrix_int_sum_le_one (z : Fin 3 → ℤ)
     (hz : inRatPolyhedron c3IncMatrix (fun _ => 1) (fun j => (z j : ℚ))) :
     ∑ j : Fin 3, z j ≤ 1 := by
-  obtain ⟨h0, h1, h2⟩ := c3IncMatrix_mulVec (fun j => (z j : ℚ))
-  have hz01 : z 0 + z 1 ≤ 1 := by
-    exact_mod_cast (by simpa only [h0, Int.cast_one] using hz.2 0 : (z 0 : ℚ) + z 1 ≤ 1)
-  have hz12 : z 1 + z 2 ≤ 1 := by
-    exact_mod_cast (by simpa only [h1, Int.cast_one] using hz.2 1 : (z 1 : ℚ) + z 2 ≤ 1)
-  have hz02 : z 0 + z 2 ≤ 1 := by
-    exact_mod_cast (by simpa only [h2, Int.cast_one] using hz.2 2 : (z 0 : ℚ) + z 2 ≤ 1)
-  rw [Fin.sum_univ_three]
+  obtain ⟨_, _, _⟩ := c3IncMatrix_mulVec (fun j => (z j : ℚ))
+  have h2z : 2 * ∑ j : Fin 3, z j ≤ 3 := Int.cast_le (R := ℚ).mp <| by
+    simp only [Fin.sum_univ_three, Int.cast_mul, Int.cast_ofNat, Int.cast_add]
+    grind [hz.2 0, hz.2 1, hz.2 2, Int.cast_one]
   omega
 
 /-- Canonical totally unimodular matrix families and the `C_3` odd-cycle sharpness witness:
@@ -304,22 +220,18 @@ theorem canonical_tu_families_poincare_bipartite_interval_and_c3 :
     (∀ z : Fin 3 → ℤ, inRatPolyhedron c3IncMatrix (fun _ => 1) (fun j => (z j : ℚ)) →
       ∑ j : Fin 3, z j ≤ 1) := by
   have hc3_det : c3IncMatrix.det = 2 := by decide
-  refine ⟨fun arcs => digraphIncMatrix_tu arcs, fun G => undirIncMatrix_tu_iff_bipartite G, ?_,
-    hc3_det, ?_, by decide, c3IncMatrix_extreme_pt, ?_, c3IncMatrix_int_sum_le_one⟩
-  · rintro m n A h01 (hcol | hrow)
-    · exact consecutive_ones_col_tu A h01 hcol
-    · exact (isTotallyUnimodular_closure_and_pivot A).1.mp
-        (consecutive_ones_col_tu A.transpose (fun j i => h01 i j)
-          fun i j₁ j₂ j₃ h12 h23 h1 h3 => hrow i j₁ j₂ j₃ h12 h23 h1 h3)
-  · intro htu
-    have hd := htu 3 id id Function.injective_id Function.injective_id
-    rw [Matrix.submatrix_id_id, hc3_det] at hd
-    revert hd
-    decide
-  · intro hint
-    obtain ⟨z₀, hz₀⟩ := hint 0
-    have h2 : (2 : ℚ) * (z₀ : ℚ) = 1 := by linarith
-    have h2z : 2 * z₀ = 1 := by exact_mod_cast h2
-    omega
+  refine ⟨fun arcs => digraphIncMatrix_tu arcs, fun G => undirIncMatrix_tu_iff_bipartite G,
+    fun A h01 h => h.elim (consecutive_ones_col_tu A h01) fun hrow =>
+      (isTotallyUnimodular_closure_and_pivot A).1.mp
+        (consecutive_ones_col_tu A.transpose (fun j i => h01 i j) hrow),
+    hc3_det,
+    fun htu => absurd
+      (by simpa [hc3_det] using htu 3 id id Function.injective_id Function.injective_id)
+      (by decide),
+    by decide, c3IncMatrix_extreme_pt, ?_, c3IncMatrix_int_sum_le_one⟩
+  intro hint
+  obtain ⟨z₀, hz₀⟩ := hint 0
+  have h2z : 2 * z₀ = 1 := by exact_mod_cast (by grind : (2 : ℚ) * z₀ = 1)
+  omega
 
 end Cslib.Matrix.TotalUnimodularity

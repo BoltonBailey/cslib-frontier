@@ -199,13 +199,9 @@ theorem exists_norm_le_pow_of_posDef {P : Matrix n n ℝ} (hP : P.PosDef) :
   refine ⟨Real.sqrt (M / m), fun ρ Φ x hρ hΦ hx k => ?_⟩
   refine pow_le_pow_iff_left₀ (norm_nonneg _) (by positivity) two_ne_zero |>.1 ?_
   rw [mul_pow, mul_pow, Real.sq_sqrt (by positivity), norm_toLp_sq, norm_toLp_sq, ← pow_mul,
-    mul_comm k 2]
-  have h1 := hlow (x k)
-  have h2 := dotProduct_mulVec_le_of_forall hΦ hx k
-  have h3 := hup (x 0)
-  have hρk : 0 ≤ ρ ^ (2 * k) := by positivity
-  rw [div_mul_eq_mul_div, div_mul_eq_mul_div, le_div_iff₀ hm]
-  nlinarith [mul_le_mul_of_nonneg_left h3 hρk]
+    mul_comm k 2, div_mul_eq_mul_div, div_mul_eq_mul_div, le_div_iff₀ hm]
+  nlinarith [hlow (x k), dotProduct_mulVec_le_of_forall hΦ hx k,
+    mul_le_mul_of_nonneg_left (hup (x 0)) (show 0 ≤ ρ ^ (2 * k) by positivity)]
 
 /-- `μ` is an eigenvalue of the square matrix `M` over a field iff some `v ≠ 0` has
 `M *ᵥ v = μ • v`. -/
@@ -213,8 +209,8 @@ private theorem mem_spectrum_iff_exists_mulVec {K : Type*} [Field K] {M : Matrix
     μ ∈ spectrum K M ↔ ∃ v ≠ 0, M *ᵥ v = μ • v := by
   rw [spectrum.mem_iff, Algebra.algebraMap_eq_smul_one, isUnit_iff_isUnit_det, isUnit_iff_ne_zero,
     not_not, ← exists_mulVec_eq_zero_iff]
-  refine exists_congr fun v => and_congr_right fun _ => ?_
-  rw [sub_mulVec, smul_mulVec, one_mulVec, sub_eq_zero, eq_comm]
+  exact exists_congr fun v => and_congr_right fun _ => by
+    rw [sub_mulVec, smul_mulVec, one_mulVec, sub_eq_zero, eq_comm]
 
 /-- **The Stein inequality bounds the spectrum.** If `P ≻ 0`, `ρ ≥ 0` and
 `ρ ^ 2 • P - Φᵀ * P * Φ ⪰ 0`, every eigenvalue `μ` of `Φ` over `ℂ` has `‖μ‖ ≤ ρ`. -/
@@ -225,41 +221,33 @@ theorem norm_le_of_posSemidef_stein {Φ P : Matrix n n ℝ} {ρ : ℝ} (hP : P.P
   obtain ⟨v, hv0, hv⟩ := mem_spectrum_iff_exists_mulVec.1 hμ
   set a : n → ℝ := fun i => (v i).re
   set b : n → ℝ := fun i => (v i).im
-  have hcoord : Φ *ᵥ a = μ.re • a - μ.im • b ∧ Φ *ᵥ b = μ.im • a + μ.re • b := by
-    constructor <;> funext i <;> have e := congrFun hv i <;>
-      simp only [mulVec, dotProduct, map_apply, Pi.smul_apply, smul_eq_mul] at e
-    · have := congrArg Complex.re e
-      simp only [Complex.re_sum, Complex.mul_re, Complex.coe_algebraMap, Complex.ofReal_re,
-        Complex.ofReal_im, zero_mul, sub_zero] at this
-      simp only [mulVec, dotProduct, Pi.sub_apply, Pi.smul_apply, smul_eq_mul, a, b]
-      linarith
-    · have := congrArg Complex.im e
-      simp only [Complex.im_sum, Complex.mul_im, Complex.coe_algebraMap, Complex.ofReal_re,
-        Complex.ofReal_im, zero_mul, add_zero] at this
-      simp only [mulVec, dotProduct, Pi.add_apply, Pi.smul_apply, smul_eq_mul, a, b]
-      linarith
+  have hre : Φ *ᵥ a = μ.re • a - μ.im • b := funext fun i => by
+    simpa only [mulVec, dotProduct, map_apply, Complex.coe_algebraMap, Pi.smul_apply, smul_eq_mul,
+      Complex.re_sum, Complex.mul_re, Complex.ofReal_re, Complex.ofReal_im, zero_mul, sub_zero,
+      Pi.sub_apply, a, b] using congrArg Complex.re (congrFun hv i)
+  have him : Φ *ᵥ b = μ.im • a + μ.re • b := funext fun i => by
+    have := congrArg Complex.im (congrFun hv i)
+    simp only [mulVec, dotProduct, map_apply, Complex.coe_algebraMap, Pi.smul_apply, smul_eq_mul,
+      Complex.im_sum, Complex.mul_im, Complex.ofReal_re, Complex.ofReal_im, zero_mul, add_zero,
+      Pi.add_apply, a, b] at this ⊢
+    rw [this, add_comm]
   have hE : (Φ *ᵥ a) ⬝ᵥ P *ᵥ (Φ *ᵥ a) + (Φ *ᵥ b) ⬝ᵥ P *ᵥ (Φ *ᵥ b) =
       ‖μ‖ ^ 2 * (a ⬝ᵥ P *ᵥ a + b ⬝ᵥ P *ᵥ b) := by
-    rw [hcoord.1, hcoord.2, Complex.sq_norm, Complex.normSq_apply]
+    rw [hre, him, Complex.sq_norm, Complex.normSq_apply]
     simp only [mulVec_add, mulVec_sub, mulVec_smul, dotProduct_add, dotProduct_sub,
       add_dotProduct, sub_dotProduct, dotProduct_smul, smul_dotProduct, smul_eq_mul]
     ring
   have hS : 0 < a ⬝ᵥ P *ᵥ a + b ⬝ᵥ P *ᵥ b := by
-    have ha := hP.posSemidef.dotProduct_mulVec_nonneg a
-    have hb := hP.posSemidef.dotProduct_mulVec_nonneg b
-    simp only [star_trivial] at ha hb
+    have ha : 0 ≤ a ⬝ᵥ P *ᵥ a := by simpa using hP.posSemidef.dotProduct_mulVec_nonneg a
+    have hb : 0 ≤ b ⬝ᵥ P *ᵥ b := by simpa using hP.posSemidef.dotProduct_mulVec_nonneg b
     by_cases ha0 : a = 0
-    · have hb0 : b ≠ 0 := fun hb => hv0 (funext fun i => Complex.ext
-        (by simpa [a] using congrFun ha0 i) (by simpa [b] using congrFun hb i))
-      have := hP.dotProduct_mulVec_pos hb0
-      simp only [star_trivial] at this
-      linarith
-    · simpa only [star_trivial] using add_pos_of_pos_of_nonneg (hP.dotProduct_mulVec_pos ha0) hb
-  have hle : ‖μ‖ ^ 2 * (a ⬝ᵥ P *ᵥ a + b ⬝ᵥ P *ᵥ b) ≤ ρ ^ 2 * (a ⬝ᵥ P *ᵥ a + b ⬝ᵥ P *ᵥ b) := by
-    rw [← hE, mul_add]
-    exact add_le_add (dotProduct_mulVec_le_of_posSemidef_stein h a)
-      (dotProduct_mulVec_le_of_posSemidef_stein h b)
-  exact (pow_le_pow_iff_left₀ (norm_nonneg μ) hρ two_ne_zero).1 (le_of_mul_le_mul_right hle hS)
+    · have hb0 : b ≠ 0 := fun hb0 => hv0 (funext fun i =>
+        Complex.ext (congrFun ha0 i) (congrFun hb0 i))
+      linarith [show 0 < b ⬝ᵥ P *ᵥ b by simpa using hP.dotProduct_mulVec_pos hb0]
+    · linarith [show 0 < a ⬝ᵥ P *ᵥ a by simpa using hP.dotProduct_mulVec_pos ha0]
+  exact (pow_le_pow_iff_left₀ (norm_nonneg μ) hρ two_ne_zero).1 (by
+    nlinarith [dotProduct_mulVec_le_of_posSemidef_stein h a,
+      dotProduct_mulVec_le_of_posSemidef_stein h b])
 
 omit [DecidableEq n] in
 /-- **The Stein inequality bounds the spectral radius.** If `P ≻ 0`, `ρ ≥ 0` and
@@ -269,9 +257,8 @@ theorem spectralRadius_le_of_posSemidef_stein {Φ P : Matrix n n ℝ} {ρ : ℝ}
     spectralRadius ℂ (Φ.map (algebraMap ℝ ℂ)) ≤ ENNReal.ofReal ρ := by
   classical
   rw [spectralRadius_eq_of_unital]
-  refine iSup₂_le fun μ hμ => ?_
-  rw [← ofReal_norm]
-  exact ENNReal.ofReal_le_ofReal (norm_le_of_posSemidef_stein hP hρ h μ hμ)
+  exact iSup₂_le fun μ hμ => ofReal_norm μ ▸ ENNReal.ofReal_le_ofReal
+    (norm_le_of_posSemidef_stein hP hρ h μ hμ)
 
 /-- **Schur stability from a rate below `1`.** If `P ≻ 0`, `0 ≤ ρ < 1` and
 `ρ ^ 2 • P - Φᵀ * P * Φ ⪰ 0`, then `Φ` is Schur stable. -/
@@ -291,27 +278,18 @@ theorem exists_lt_one_posSemidef_stein {Φ P : Matrix n n ℝ} (hP : P.PosDef)
   obtain ⟨M, hM, hup⟩ := exists_pos_dotProduct_mulVec_le_mul P
   set δ := min (m / M) 1
   have hδ : 0 < δ := lt_min (div_pos hm hM) one_pos
-  have hδ1 : δ ≤ 1 := min_le_right _ _
-  refine ⟨Real.sqrt (1 - δ), Real.sqrt_nonneg _, ?_, ?_⟩
-  · rw [Real.sqrt_lt' one_pos, one_pow]
-    linarith
-  rw [Real.sq_sqrt (by linarith)]
-  have heq : (1 - δ) • P - Φᵀ * P * Φ = (P - Φᵀ * P * Φ) - δ • P := by module
-  rw [heq]
+  refine ⟨Real.sqrt (1 - δ), Real.sqrt_nonneg _, (Real.sqrt_lt' one_pos).2 (by linarith), ?_⟩
+  rw [Real.sq_sqrt (by linarith [min_le_right (m / M) 1]),
+    show (1 - δ) • P - Φᵀ * P * Φ = (P - Φᵀ * P * Φ) - δ • P by module]
   refine PosSemidef.of_dotProduct_mulVec_nonneg (by
     rw [IsHermitian, conjTranspose_sub, conjTranspose_smul, hQ.isHermitian.eq,
       hP.isHermitian.eq, star_trivial]) fun x => ?_
-  simp only [star_trivial, sub_mulVec, smul_mulVec, dotProduct_sub, dotProduct_smul,
-    smul_eq_mul]
   have hx := hlow x
-  simp only [sub_mulVec, dotProduct_sub] at hx
-  have hPx := hup x
-  have hP0 : 0 ≤ x ⬝ᵥ P *ᵥ x := by simpa using hP.posSemidef.dotProduct_mulVec_nonneg x
-  have hδm : δ * M ≤ m := by
-    have := min_le_left (m / M) 1
-    rwa [le_div_iff₀ hM] at this
-  have hxx : 0 ≤ x ⬝ᵥ x := by rw [← norm_toLp_sq]; positivity
-  nlinarith [mul_le_mul_of_nonneg_left hPx hδ.le, mul_le_mul_of_nonneg_right hδm hxx]
+  simp only [star_trivial, sub_mulVec, smul_mulVec, dotProduct_sub, dotProduct_smul, smul_eq_mul]
+    at hx ⊢
+  nlinarith [mul_le_mul_of_nonneg_left (hup x) hδ.le,
+    mul_le_mul_of_nonneg_right ((le_div_iff₀ hM).1 (min_le_left (m / M) 1))
+      (show 0 ≤ x ⬝ᵥ x by rw [← norm_toLp_sq]; positivity)]
 
 /-- **Schur stability from the strict Stein inequality.** If `P ≻ 0` and
 `P - Φᵀ * P * Φ ≻ 0`, then `Φ` is Schur stable. -/
@@ -324,14 +302,11 @@ theorem isSchurStable_of_posDef_stein {Φ P : Matrix n n ℝ} (hP : P.PosDef)
 
 /-- A real eigenvector gives a point of the complex spectrum. -/
 private theorem ofReal_mem_spectrum_of_mulVec_eq {Φ : Matrix n n ℝ} {v : n → ℝ} {c : ℝ}
-    (hv0 : v ≠ 0) (hv : Φ *ᵥ v = c • v) : (c : ℂ) ∈ spectrum ℂ (Φ.map (algebraMap ℝ ℂ)) := by
-  refine mem_spectrum_iff_exists_mulVec.2 ⟨fun i => (v i : ℂ), fun h0 => hv0 (funext fun i => by
-    simpa using congrFun h0 i), funext fun i => ?_⟩
-  have e := congrArg (fun r : ℝ => (r : ℂ)) (congrFun hv i)
-  simp only [mulVec, dotProduct, Pi.smul_apply, smul_eq_mul, Complex.ofReal_sum,
-    Complex.ofReal_mul] at e
-  simpa only [mulVec, dotProduct, map_apply, Complex.coe_algebraMap, Pi.smul_apply,
-    smul_eq_mul] using e
+    (hv0 : v ≠ 0) (hv : Φ *ᵥ v = c • v) : (c : ℂ) ∈ spectrum ℂ (Φ.map (algebraMap ℝ ℂ)) :=
+  mem_spectrum_iff_exists_mulVec.2 ⟨fun i => (v i : ℂ), fun h0 => hv0 (funext fun i => by
+    simpa using congrFun h0 i), funext fun i => by
+    simpa only [mulVec, dotProduct, map_apply, Complex.coe_algebraMap, Pi.smul_apply, smul_eq_mul,
+      Complex.ofReal_sum, Complex.ofReal_mul] using congrArg ((↑) : ℝ → ℂ) (congrFun hv i)⟩
 
 /-- The Cayley transform `(Φ - 1) (Φ + 1)⁻¹` commutes with a field homomorphism applied
 entrywise. -/
@@ -345,14 +320,11 @@ private theorem mapMatrix_cayley {K L : Type*} [Field K] [Field L] (f : K →+* 
 
 /-- `-1` is not an eigenvalue of a Schur-stable matrix, so `Φ + 1` is invertible. -/
 private theorem IsSchurStable.isUnit_det_add_one {Φ : Matrix n n ℝ} (h : IsSchurStable Φ) :
-    IsUnit (Φ + 1).det := by
-  rw [isUnit_iff_ne_zero]
-  intro h0
-  obtain ⟨v, hv0, hv⟩ := exists_mulVec_eq_zero_iff.2 h0
-  have hv' : Φ *ᵥ v = (-1 : ℝ) • v := by
-    rw [neg_one_smul]
-    rwa [add_mulVec, one_mulVec, add_eq_zero_iff_eq_neg] at hv
-  simpa using h _ (ofReal_mem_spectrum_of_mulVec_eq hv0 hv')
+    IsUnit (Φ + 1).det :=
+  isUnit_iff_ne_zero.2 fun h0 => by
+    obtain ⟨v, hv0, hv⟩ := exists_mulVec_eq_zero_iff.2 h0
+    rw [add_mulVec, one_mulVec, add_eq_zero_iff_eq_neg, ← neg_one_smul ℝ] at hv
+    simpa using h _ (ofReal_mem_spectrum_of_mulVec_eq hv0 hv)
 
 /-- **The Cayley transform of a Schur-stable matrix is Hurwitz.** If `Φ` is Schur stable, then
 `(Φ - 1) * (Φ + 1)⁻¹` is Hurwitz: an eigenvalue `λ` of it gives the eigenvalue
@@ -365,34 +337,26 @@ theorem IsSchurStable.isHurwitz_cayley {Φ : Matrix n n ℝ} (h : IsSchurStable 
     have := (algebraMap ℝ ℂ).isUnit_map h.isUnit_det_add_one
     rwa [RingHom.map_det, RingHom.mapMatrix_apply, _root_.Matrix.map_add _ (map_add _),
       _root_.Matrix.map_one _ (map_zero _) (map_one _)] at this
-  have hmap : ((Φ - 1) * (Φ + 1)⁻¹).map (algebraMap ℝ ℂ) = (Φc - 1) * (Φc + 1)⁻¹ :=
-    mapMatrix_cayley (algebraMap ℝ ℂ) Φ
-  rw [hmap] at hμ
+  rw [show ((Φ - 1) * (Φ + 1)⁻¹).map (algebraMap ℝ ℂ) = (Φc - 1) * (Φc + 1)⁻¹ from
+    mapMatrix_cayley (algebraMap ℝ ℂ) Φ] at hμ
   obtain ⟨v, hv0, hv⟩ := mem_spectrum_iff_exists_mulVec.1 hμ
   set w := (Φc + 1)⁻¹ *ᵥ v with hwdef
   have hvw : (Φc + 1) *ᵥ w = v := by rw [hwdef, mulVec_mulVec, mul_nonsing_inv _ hB, one_mulVec]
   have hw0 : w ≠ 0 := fun hw => hv0 (by rw [← hvw, hw, mulVec_zero])
-  have heq : (Φc - 1) *ᵥ w = μ • ((Φc + 1) *ᵥ w) := by
-    rw [hvw, ← hv, ← mulVec_mulVec]
-  simp only [sub_mulVec, add_mulVec, one_mulVec, smul_add] at heq
-  have hμ1 : (1 : ℂ) - μ ≠ 0 := by
-    intro h1
-    rw [← sub_eq_zero.1 h1, one_smul, one_smul] at heq
-    apply hw0
-    have h2 : (2 : ℂ) • w = 0 := by
-      rw [two_smul]
-      linear_combination (norm := module) -heq
-    exact (smul_eq_zero.1 h2).resolve_left two_ne_zero
+  have h3 : (1 - μ) • (Φc *ᵥ w) = (1 + μ) • w := by
+    have heq : (Φc - 1) *ᵥ w = μ • ((Φc + 1) *ᵥ w) := by rw [hvw, ← hv, ← mulVec_mulVec]
+    simp only [sub_mulVec, add_mulVec, one_mulVec, smul_add] at heq
+    linear_combination (norm := module) heq
+  have hμ1 : (1 : ℂ) - μ ≠ 0 := fun h1 => by
+    rw [h1, zero_smul, show (1 : ℂ) + μ = 2 by linear_combination -h1] at h3
+    exact hw0 ((smul_eq_zero.1 h3.symm).resolve_left two_ne_zero)
   have hev : Φc *ᵥ w = ((1 + μ) / (1 - μ)) • w := by
-    have h3 : (1 - μ) • (Φc *ᵥ w) = (1 + μ) • w := by
-      linear_combination (norm := module) heq
     rw [div_eq_inv_mul, mul_smul, ← h3, smul_smul, inv_mul_cancel₀ hμ1, one_smul]
-  have hν := h _ (mem_spectrum_iff_exists_mulVec.2 ⟨w, hw0, hev⟩)
-  rw [norm_div, div_lt_one (norm_pos_iff.2 hμ1)] at hν
-  have hsq := pow_lt_pow_left₀ hν (norm_nonneg _) two_ne_zero
-  rw [Complex.sq_norm, Complex.sq_norm, Complex.normSq_apply, Complex.normSq_apply] at hsq
-  simp only [Complex.add_re, Complex.one_re, Complex.add_im, Complex.one_im, Complex.sub_re,
-    Complex.sub_im] at hsq
+  have hsq : ‖1 + μ‖ ^ 2 < ‖1 - μ‖ ^ 2 := pow_lt_pow_left₀ ((div_lt_one (norm_pos_iff.2 hμ1)).1
+    (norm_div (1 + μ) (1 - μ) ▸ h _ (mem_spectrum_iff_exists_mulVec.2 ⟨w, hw0, hev⟩)))
+    (norm_nonneg _) two_ne_zero
+  simp only [Complex.sq_norm, Complex.normSq_apply, Complex.add_re, Complex.one_re,
+    Complex.add_im, Complex.one_im, Complex.sub_re, Complex.sub_im] at hsq
   nlinarith
 
 /-- **The Stein equation from the Lyapunov equation of the Cayley transform.** If `Φ + 1` is
@@ -404,17 +368,14 @@ theorem stein_eq_of_lyapunov_eq_cayley {K : Type*} [Field K] [NeZero (2 : K)]
     P - Φᵀ * P * Φ = (2⁻¹ : K) • ((Φ + 1)ᵀ * (Φ + 1)) := by
   have hAB : (Φ - 1) * (Φ + 1)⁻¹ * (Φ + 1) = Φ - 1 := by
     rw [_root_.Matrix.mul_assoc, nonsing_inv_mul _ hB, _root_.Matrix.mul_one]
-  have e : (Φ + 1)ᵀ * (((Φ - 1) * (Φ + 1)⁻¹)ᵀ * P + P * ((Φ - 1) * (Φ + 1)⁻¹)) * (Φ + 1) =
-      ((Φ - 1) * (Φ + 1)⁻¹ * (Φ + 1))ᵀ * P * (Φ + 1) +
-        (Φ + 1)ᵀ * P * ((Φ - 1) * (Φ + 1)⁻¹ * (Φ + 1)) := by
-    rw [transpose_mul (_ * _)]
-    simp only [_root_.Matrix.mul_add, _root_.Matrix.add_mul, _root_.Matrix.mul_assoc]
-    abel
-  rw [hP, hAB] at e
+  have e := congrArg (fun X => (Φ + 1)ᵀ * X * (Φ + 1)) hP
+  rw [_root_.Matrix.mul_add ((Φ + 1)ᵀ), _root_.Matrix.add_mul,
+    ← _root_.Matrix.mul_assoc ((Φ + 1)ᵀ), ← transpose_mul,
+    _root_.Matrix.mul_assoc ((Φ + 1)ᵀ), _root_.Matrix.mul_assoc P, hAB] at e
   have h2 : (2 : K) • (P - Φᵀ * P * Φ) = (Φ + 1)ᵀ * (Φ + 1) := by
     simp only [transpose_add, transpose_sub, transpose_one, mul_add, add_mul, sub_mul, mul_sub,
       mul_one, one_mul, mul_neg, neg_mul, mul_assoc] at e ⊢
-    linear_combination (norm := module) e
+    linear_combination (norm := module) -e
   rw [← h2, smul_smul, inv_mul_cancel₀ two_ne_zero, one_smul]
 
 /-- A square real matrix with invertible `Φ + 1` gives `(Φ + 1)ᵀ (Φ + 1) / 2 ≻ 0`. -/
@@ -431,9 +392,8 @@ transform `A = (Φ - 1) (Φ + 1)⁻¹`. -/
 theorem IsSchurStable.exists_posDef {Φ : Matrix n n ℝ} (h : IsSchurStable Φ) :
     ∃ P : Matrix n n ℝ, P.PosDef ∧ (P - Φᵀ * P * Φ).PosDef := by
   obtain ⟨P, ⟨hP, hL⟩, -⟩ := h.isHurwitz_cayley.existsUnique_posDef_lyapunov_eq PosDef.one
-  refine ⟨P, hP, ?_⟩
-  rw [stein_eq_of_lyapunov_eq_cayley h.isUnit_det_add_one hL]
-  exact posDef_half_transpose_mul_self h.isUnit_det_add_one
+  exact ⟨P, hP, stein_eq_of_lyapunov_eq_cayley h.isUnit_det_add_one hL ▸
+    posDef_half_transpose_mul_self h.isUnit_det_add_one⟩
 
 /-- **The Stein characterization of Schur stability.** A real square matrix `Φ` is Schur stable
 iff some `P ≻ 0` has `P - Φᵀ * P * Φ ≻ 0`. -/
@@ -450,27 +410,28 @@ theorem IsSchurStable.exists_posDef_stein_of_map_ratCast {Φ : Matrix n n ℚ}
     ∃ P : Matrix n n ℚ, (P.map ((↑) : ℚ → ℝ)).PosDef ∧
       ((P - Φᵀ * P * Φ).map ((↑) : ℚ → ℝ)).PosDef := by
   set f := Rat.castHom ℝ
-  have hmap : ∀ M : Matrix n n ℚ, M.map ((↑) : ℚ → ℝ) = f.mapMatrix M := fun _ => rfl
   have hBℝ := h.isUnit_det_add_one
-  have hB : IsUnit (Φ + 1).det := by
-    rw [hmap, ← map_one f.mapMatrix, ← map_add, ← RingHom.map_det] at hBℝ
-    exact isUnit_iff_ne_zero.2 fun h0 => by simp [h0] at hBℝ
+  have hΦ1 : (Φ + 1).map ((↑) : ℚ → ℝ) = Φ.map ((↑) : ℚ → ℝ) + 1 := by
+    rw [_root_.Matrix.map_add _ Rat.cast_add, _root_.Matrix.map_one _ Rat.cast_zero Rat.cast_one]
+  have hB : IsUnit (Φ + 1).det := isUnit_iff_ne_zero.2 fun h0 => not_isUnit_zero <| by
+    have hdet : (Φ.map ((↑) : ℚ → ℝ) + 1).det = f (Φ + 1).det := by
+      rw [RingHom.map_det, RingHom.mapMatrix_apply]
+      exact congrArg Matrix.det hΦ1.symm
+    rwa [hdet, h0, map_zero] at hBℝ
   have hA : IsHurwitz (((Φ - 1) * (Φ + 1)⁻¹).map ((↑) : ℚ → ℝ)) := by
     convert h.isHurwitz_cayley using 1
     exact mapMatrix_cayley f Φ
   obtain ⟨P, hP⟩ := hA.exists_lyapunov_eq_of_map_ratCast 1
   have hPℝ := congrArg f.mapMatrix hP
   rw [map_add, map_mul, map_mul, map_neg, map_one] at hPℝ
-  simp only [RingHom.mapMatrix_apply] at hPℝ
-  rw [transpose_map] at hPℝ
+  simp only [RingHom.mapMatrix_apply, transpose_map] at hPℝ
   refine ⟨P, hA.posDef_of_lyapunov_eq PosDef.one hPℝ, ?_⟩
-  have e : ((2⁻¹ : ℚ) • ((Φ + 1)ᵀ * (Φ + 1))).map ((↑) : ℚ → ℝ) =
+  have he : ((2⁻¹ : ℚ) • ((Φ + 1)ᵀ * (Φ + 1))).map ((↑) : ℚ → ℝ) =
       (2⁻¹ : ℝ) • ((Φ.map ((↑) : ℚ → ℝ) + 1)ᵀ * (Φ.map ((↑) : ℚ → ℝ) + 1)) := by
     rw [_root_.Matrix.map_smul' _ _ _ (fun _ _ => Rat.cast_mul _ _), _root_.Matrix.map_mul_ratCast,
-      transpose_map, _root_.Matrix.map_add _ Rat.cast_add,
-      _root_.Matrix.map_one _ Rat.cast_zero Rat.cast_one]
+      transpose_map, hΦ1]
     norm_num
-  rw [stein_eq_of_lyapunov_eq_cayley hB hP, e]
+  rw [stein_eq_of_lyapunov_eq_cayley hB hP, he]
   exact posDef_half_transpose_mul_self hBℝ
 
 /-- **Geometric decay of a Schur-stable matrix.** If `Φ` is Schur stable, there are `C` and
@@ -481,17 +442,16 @@ theorem IsSchurStable.exists_norm_le_pow {Φ : Matrix n n ℝ} (h : IsSchurStabl
   obtain ⟨P, hP, hQ⟩ := h.exists_posDef
   obtain ⟨ρ, hρ, hρ1, hR⟩ := exists_lt_one_posSemidef_stein hP hQ
   obtain ⟨C, hC⟩ := exists_norm_le_pow_of_posDef hP
-  refine ⟨C, ρ, hρ, hρ1, fun k x => ?_⟩
-  simpa using hC ρ (fun _ => Φ) (fun k => Φ ^ k *ᵥ x) hρ (fun _ => hR)
-    (fun k => pow_succ_mulVec Φ x k) k
+  exact ⟨C, ρ, hρ, hρ1, fun k x => by
+    simpa using hC ρ (fun _ => Φ) (fun k => Φ ^ k *ᵥ x) hρ (fun _ => hR)
+      (fun k => pow_succ_mulVec Φ x k) k⟩
 
 /-- **The spectral radius of a Schur-stable matrix is less than `1`.** -/
 theorem IsSchurStable.spectralRadius_lt_one {Φ : Matrix n n ℝ} (h : IsSchurStable Φ) :
     spectralRadius ℂ (Φ.map (algebraMap ℝ ℂ)) < 1 := by
   obtain ⟨P, hP, hQ⟩ := h.exists_posDef
   obtain ⟨ρ, hρ, hρ1, hR⟩ := exists_lt_one_posSemidef_stein hP hQ
-  exact (spectralRadius_le_of_posSemidef_stein hP hρ hR).trans_lt
-    (ENNReal.ofReal_lt_one.2 hρ1)
+  exact (spectralRadius_le_of_posSemidef_stein hP hρ hR).trans_lt (ENNReal.ofReal_lt_one.2 hρ1)
 
 /-! ### Polytopes and segments -/
 
@@ -525,27 +485,13 @@ omit [DecidableEq n] in
 point of `S`, it holds on the convex hull of `S`. -/
 theorem posSemidef_stein_of_mem_convexHull {P : Matrix n n ℝ} (hP : P.PosSemidef) {c : ℝ}
     {S : Set (Matrix n n ℝ)} (hS : ∀ Φ ∈ S, (c • P - Φᵀ * P * Φ).PosSemidef) {Φ : Matrix n n ℝ}
-    (hΦ : Φ ∈ convexHull ℝ S) : (c • P - Φᵀ * P * Φ).PosSemidef := by
-  have hconv : Convex ℝ {X : Matrix n n ℝ | (c • P - Xᵀ * P * X).PosSemidef} := by
-    intro Φ₀ h₀ Φ₁ h₁ a b ha hb hab
-    exact posSemidef_stein_of_mem_segment (by
-        rw [← conjTranspose_eq_transpose_of_trivial]; exact hP.conjTranspose_mul_mul_same _)
-      h₀ h₁ ⟨a, b, ha, hb, hab, rfl⟩
-  exact convexHull_min (fun X hX => hS X hX) hconv hΦ
+    (hΦ : Φ ∈ convexHull ℝ S) : (c • P - Φᵀ * P * Φ).PosSemidef :=
+  convexHull_min (t := {X : Matrix n n ℝ | (c • P - Xᵀ * P * X).PosSemidef})
+    (fun X hX => hS X hX) (fun Φ₀ h₀ Φ₁ h₁ a b ha hb hab => posSemidef_stein_of_mem_segment
+      (conjTranspose_eq_transpose_of_trivial (Φ₀ - Φ₁) ▸ hP.conjTranspose_mul_mul_same (Φ₀ - Φ₁))
+      h₀ h₁ ⟨a, b, ha, hb, hab, rfl⟩) hΦ
 
 /-! ### Instability -/
-
-/-- **Energy growth.** If `μ ^ 2 • P - Φᵀ * P * Φ ⪰ 0`, then
-`μ ^ (2 k) (-(x₀ᵀ P x₀)) ≤ ‖P‖ ‖Φ ^ k x₀‖ ^ 2` in the Euclidean norm, for the `ℓ²` operator norm
-of `P`. This is a lower bound when `x₀ᵀ P x₀ < 0`. -/
-private theorem pow_mul_neg_le_norm_mul_norm_sq {Φ P : Matrix n n ℝ} {μ : ℝ}
-    (h : (μ ^ 2 • P - Φᵀ * P * Φ).PosSemidef) (x₀ : n → ℝ) (k : ℕ) :
-    μ ^ (2 * k) * -(x₀ ⬝ᵥ P *ᵥ x₀) ≤
-      ‖toEuclideanCLM (𝕜 := ℝ) P‖ * ‖WithLp.toLp 2 (Φ ^ k *ᵥ x₀)‖ ^ 2 := by
-  rw [norm_toLp_sq]
-  have h1 := dotProduct_mulVec_pow_le h x₀ k
-  have h2 := neg_le_of_abs_le (abs_quad_le_opNorm_mul_dotProduct P (Φ ^ k *ᵥ x₀))
-  linarith
 
 /-- **Geometric growth.** If `μ ≥ 0`, `x₀ᵀ P x₀ < 0` and `μ ^ 2 • P - Φᵀ * P * Φ ⪰ 0`, then
 `‖Φ ^ k x₀‖ ≥ √(-(x₀ᵀ P x₀) / ‖P‖) μ ^ k` in the Euclidean norm, with a positive constant
@@ -558,9 +504,9 @@ theorem sqrt_mul_pow_le_norm_pow_mulVec {Φ P : Matrix n n ℝ} {μ : ℝ} (hμ 
     (Real.sqrt_pos.1 (sqrt_div_norm_pos_of_dotProduct_neg hx₀))
   refine pow_le_pow_iff_left₀ (by positivity) (norm_nonneg _) two_ne_zero |>.1 ?_
   rw [mul_pow, Real.sq_sqrt (div_nonneg (by linarith) hP.le), ← pow_mul, mul_comm k 2,
-    div_mul_eq_mul_div, div_le_iff₀ hP, mul_comm _ ‖toEuclideanCLM (𝕜 := ℝ) P‖,
-    mul_comm (-(x₀ ⬝ᵥ P *ᵥ x₀))]
-  exact pow_mul_neg_le_norm_mul_norm_sq h x₀ k
+    div_mul_eq_mul_div, div_le_iff₀ hP, norm_toLp_sq]
+  linarith [dotProduct_mulVec_pow_le h x₀ k,
+    neg_le_of_abs_le (abs_quad_le_opNorm_mul_dotProduct P (Φ ^ k *ᵥ x₀))]
 
 /-- **An eigenvalue of modulus at least the certified rate.** If `μ > 0`, `x₀ᵀ P x₀ < 0` and
 `μ ^ 2 • P - Φᵀ * P * Φ ⪰ 0`, then `Φ` has a complex eigenvalue `ν` with `μ ≤ ‖ν‖`. Otherwise
@@ -570,36 +516,27 @@ theorem exists_mem_spectrum_le_norm_of_posSemidef_stein {Φ P : Matrix n n ℝ} 
     (hx₀ : x₀ ⬝ᵥ P *ᵥ x₀ < 0) : ∃ ν ∈ spectrum ℂ (Φ.map (algebraMap ℝ ℂ)), μ ≤ ‖ν‖ := by
   by_contra! hlt
   set Ψ := μ⁻¹ • Φ
-  have hΨ : IsSchurStable Ψ := by
-    intro ν hν
-    have h1 : (μ : ℂ) ≠ 0 := by exact_mod_cast hμ.ne'
-    have h2 : ((μ : ℂ))⁻¹ ≠ 0 := inv_ne_zero h1
-    have hmap : Ψ.map (algebraMap ℝ ℂ) = Units.mk0 ((μ : ℂ))⁻¹ h2 • Φ.map (algebraMap ℝ ℂ) := by
-      ext i j
-      simp [Ψ, Units.smul_def]
-    rw [hmap] at hν
-    have hu : Units.mk0 (μ : ℂ) h1 * Units.mk0 ((μ : ℂ))⁻¹ h2 = 1 :=
-      Units.ext (by simp [h1])
-    have := hlt ((μ : ℂ) • ν) (by
-      have h' := (spectrum.smul_mem_smul_iff (r := Units.mk0 (μ : ℂ) h1) (s := ν)
-        (a := Units.mk0 ((μ : ℂ))⁻¹ h2 • Φ.map (algebraMap ℝ ℂ))).2 hν
-      rwa [smul_smul, hu, one_smul, Units.smul_def, Units.val_mk0] at h')
-    rw [norm_smul, Complex.norm_real, Real.norm_of_nonneg hμ.le] at this
+  have hΨ : IsSchurStable Ψ := fun ν hν => by
+    obtain ⟨v, hv0, hv⟩ := mem_spectrum_iff_exists_mulVec.1 hν
+    have hlt' := hlt ((μ : ℂ) * ν) (mem_spectrum_iff_exists_mulVec.2 ⟨v, hv0, by
+      have h1 : (μ : ℂ) • (Ψ.map (algebraMap ℝ ℂ) *ᵥ v) = ((μ : ℂ) * ν) • v := by
+        simpa [smul_smul] using congrArg ((μ : ℂ) • ·) hv
+      have hmap : (μ : ℂ) • (Ψ.map (algebraMap ℝ ℂ) *ᵥ v) = Φ.map (algebraMap ℝ ℂ) *ᵥ v :=
+        funext fun i => by simp [Ψ, mulVec, dotProduct, Finset.mul_sum, ← mul_assoc, hμ.ne']
+      exact hmap.symm.trans h1⟩)
+    rw [norm_mul, Complex.norm_real, Real.norm_of_nonneg hμ.le] at hlt'
     exact (mul_lt_iff_lt_one_right hμ).1 (by linarith)
   have hR : ((1 : ℝ) ^ 2 • P - Ψᵀ * P * Ψ).PosSemidef := by
-    have heq : (1 : ℝ) ^ 2 • P - Ψᵀ * P * Ψ = (μ⁻¹ ^ 2) • (μ ^ 2 • P - Φᵀ * P * Φ) := by
-      simp only [Ψ, transpose_smul, smul_mul_assoc, mul_smul_comm, smul_smul, smul_sub]
-      rw [← mul_pow, inv_mul_cancel₀ hμ.ne', one_pow]
-      congr 2
-      ring
-    rw [heq]
-    exact h.smul (by positivity)
+    convert h.smul (sq_nonneg μ⁻¹) using 1
+    simp only [Ψ, transpose_smul, smul_mul_assoc, mul_smul_comm, smul_smul, smul_sub]
+    rw [← mul_pow, inv_mul_cancel₀ hμ.ne', one_pow]
+    congr 2
+    ring
   obtain ⟨C, ρ, hρ, hρ1, hdec⟩ := hΨ.exists_norm_le_pow
-  have hc := sqrt_div_norm_pos_of_dotProduct_neg hx₀
   have hlim : Tendsto (fun k : ℕ => C * ρ ^ k * ‖WithLp.toLp 2 x₀‖) atTop (𝓝 0) := by
     simpa using ((tendsto_pow_atTop_nhds_zero_of_lt_one hρ hρ1).const_mul C).mul_const
       ‖WithLp.toLp 2 x₀‖
-  obtain ⟨k, hk⟩ := (hlim.eventually (gt_mem_nhds hc)).exists
+  obtain ⟨k, hk⟩ := (hlim.eventually (gt_mem_nhds (sqrt_div_norm_pos_of_dotProduct_neg hx₀))).exists
   have hg := sqrt_mul_pow_le_norm_pow_mulVec zero_le_one hR hx₀ k
   rw [one_pow, mul_one] at hg
   linarith [hdec k x₀]
@@ -615,12 +552,10 @@ theorem not_isSchurStable_of_posSemidef_stein {Φ P : Matrix n n ℝ} {μ : ℝ}
 /-! ### Necessary conditions and the `2 × 2` criterion -/
 
 /-- The negative of a Schur-stable matrix is Schur stable. -/
-theorem IsSchurStable.neg {Φ : Matrix n n ℝ} (h : IsSchurStable Φ) : IsSchurStable (-Φ) := by
-  intro μ hμ
-  have hm : -μ ∈ spectrum ℂ (Φ.map (algebraMap ℝ ℂ)) := by
+theorem IsSchurStable.neg {Φ : Matrix n n ℝ} (h : IsSchurStable Φ) : IsSchurStable (-Φ) :=
+  fun μ hμ => by
     rw [_root_.Matrix.map_neg _ (map_neg _), ← spectrum.neg_eq] at hμ
-    simpa using hμ
-  simpa using h _ hm
+    simpa using h (-μ) (by simpa using hμ)
 
 /-- **The Jury condition at `z = -1`.** A Schur-stable real matrix has `det (1 + Φ) > 0`: on
 `t ∈ [0, 1]`, `det (1 + t Φ)` starts at `1` and cannot vanish, since a zero would make `-1 / t`,
@@ -628,27 +563,23 @@ of modulus at least `1`, an eigenvalue. For the characteristic polynomial
 `D (z) = det (z - Φ)` of an `n × n` matrix this is `(-1) ^ n D (-1) > 0`. -/
 theorem IsSchurStable.det_one_add_pos {Φ : Matrix n n ℝ} (h : IsSchurStable Φ) :
     0 < (1 + Φ).det := by
-  have key : ∀ t ∈ Icc (0 : ℝ) 1, (1 + t • Φ).det ≠ 0 := by
-    intro t ht h0
-    rcases eq_or_lt_of_le ht.1 with rfl | htpos
-    · simp at h0
-    obtain ⟨v, hv0, hv⟩ := exists_mulVec_eq_zero_iff.2 h0
-    rw [add_mulVec, one_mulVec, smul_mulVec, add_eq_zero_iff_eq_neg] at hv
-    have h1 : t • (Φ *ᵥ v) = -v := neg_eq_iff_eq_neg.mp hv.symm
-    have hv' : Φ *ᵥ v = (-t⁻¹) • v := by
-      rw [neg_smul, ← smul_neg, ← h1, smul_smul, inv_mul_cancel₀ htpos.ne', one_smul]
-    have hm := h _ (ofReal_mem_spectrum_of_mulVec_eq hv0 hv')
-    rw [Complex.norm_real, Real.norm_eq_abs, abs_neg, abs_inv, abs_of_pos htpos,
-      inv_lt_one₀ htpos] at hm
-    linarith [ht.2]
   by_contra! hle
   have hcont : ContinuousOn (fun t : ℝ => (1 + t • Φ).det) (Icc 0 1) :=
     (continuous_const.add (continuous_id.smul continuous_const)).matrix_det.continuousOn
   obtain ⟨t, ht, hz⟩ := intermediate_value_Icc' zero_le_one hcont
     (show (0 : ℝ) ∈ Icc ((1 + (1 : ℝ) • Φ).det) ((1 + (0 : ℝ) • Φ).det) by
-      simp only [one_smul, zero_smul, add_zero, det_one]
-      exact ⟨hle, zero_le_one⟩)
-  exact key t ht hz
+      simpa only [one_smul, zero_smul, add_zero, det_one] using
+        show (0 : ℝ) ∈ Icc (1 + Φ).det 1 from ⟨hle, zero_le_one⟩)
+  rcases eq_or_lt_of_le ht.1 with rfl | htpos
+  · simp at hz
+  obtain ⟨v, hv0, hv⟩ := exists_mulVec_eq_zero_iff.2 hz
+  rw [add_mulVec, one_mulVec, smul_mulVec, add_eq_zero_iff_eq_neg] at hv
+  have hm := h _ (ofReal_mem_spectrum_of_mulVec_eq (c := -t⁻¹) hv0 (by
+    simpa [smul_smul, htpos.ne', neg_smul, eq_comm] using
+      congrArg (fun u => -(t⁻¹ • u)) hv.symm))
+  rw [Complex.norm_real, Real.norm_eq_abs, abs_neg, abs_inv, abs_of_pos htpos,
+    inv_lt_one₀ htpos] at hm
+  linarith [ht.2]
 
 /-- **The Jury condition at `z = 1`.** A Schur-stable real matrix has `det (1 - Φ) > 0`, that is
 `D (1) > 0` for its characteristic polynomial `D (z) = det (z - Φ)`. -/
@@ -671,63 +602,38 @@ theorem isSchurStable_fin_two_iff (M : Matrix (Fin 2) (Fin 2) ℝ) :
     IsSchurStable M ↔ |M.det| < 1 ∧ |M.trace| < 1 + M.det := by
   set t := M.trace
   set d := M.det
-  -- the two roots `r₁, r₂` and the factorization of the characteristic polynomial
-  have hfac : ∀ r₁ r₂ : ℂ, r₁ + r₂ = t → r₁ * r₂ = d →
-      (IsSchurStable M ↔ ‖r₁‖ < 1 ∧ ‖r₂‖ < 1) := by
-    intro r₁ r₂ hs hp
-    have hroots : ∀ μ, μ ∈ spectrum ℂ (M.map (algebraMap ℝ ℂ)) ↔ μ = r₁ ∨ μ = r₂ := by
-      intro μ
+  have hfac (r₁ r₂ : ℂ) (hs : r₁ + r₂ = t) (hp : r₁ * r₂ = d) :
+      IsSchurStable M ↔ ‖r₁‖ < 1 ∧ ‖r₂‖ < 1 := by
+    have hroots (μ : ℂ) : μ ∈ spectrum ℂ (M.map (algebraMap ℝ ℂ)) ↔ μ = r₁ ∨ μ = r₂ := by
       rw [mem_spectrum_fin_two_iff, ← hs, ← hp,
-        show μ ^ 2 - (r₁ + r₂) * μ + r₁ * r₂ = (μ - r₁) * (μ - r₂) by ring, mul_eq_zero,
-        sub_eq_zero, sub_eq_zero]
-    refine ⟨fun h => ⟨h _ ((hroots _).2 (Or.inl rfl)), h _ ((hroots _).2 (Or.inr rfl))⟩,
-      fun ⟨h₁, h₂⟩ μ hμ => ?_⟩
-    rcases (hroots μ).1 hμ with rfl | rfl
-    exacts [h₁, h₂]
+        show μ ^ 2 - (r₁ + r₂) * μ + r₁ * r₂ = (μ - r₁) * (μ - r₂) by ring,
+        mul_eq_zero, sub_eq_zero, sub_eq_zero]
+    simp only [IsSchurStable, hroots, or_imp, forall_and, forall_eq]
   by_cases hΔ : 0 ≤ t ^ 2 - 4 * d
   · set s := Real.sqrt (t ^ 2 - 4 * d)
-    have hs0 : 0 ≤ s := Real.sqrt_nonneg _
     have hss : s ^ 2 = t ^ 2 - 4 * d := Real.sq_sqrt hΔ
-    have hssC : (s : ℂ) ^ 2 = (t : ℂ) ^ 2 - 4 * (d : ℂ) := by exact_mod_cast hss
-    rw [hfac (((t + s) / 2 : ℝ) : ℂ) (((t - s) / 2 : ℝ) : ℂ) (by push_cast; ring)
-      (by push_cast; linear_combination (-(1 : ℂ) / 4) * hssC),
-      Complex.norm_real, Complex.norm_real, Real.norm_eq_abs, Real.norm_eq_abs, abs_lt, abs_lt,
-      abs_lt, abs_lt]
+    have hrprod : (t + s) / 2 * ((t - s) / 2) = d := by nlinarith
+    rw [hfac (((t + s) / 2 : ℝ) : ℂ) (((t - s) / 2 : ℝ) : ℂ)
+        (by exact_mod_cast (show (t + s) / 2 + (t - s) / 2 = t by ring)) (by exact_mod_cast hrprod),
+      Complex.norm_real, Complex.norm_real, Real.norm_eq_abs, Real.norm_eq_abs,
+      abs_lt, abs_lt, abs_lt, abs_lt]
     constructor
     · rintro ⟨⟨h1, h2⟩, h3, h4⟩
-      have e : d = (t + s) / 2 * ((t - s) / 2) := by nlinarith
-      have p1 := mul_pos (sub_pos.2 h2) (sub_pos.2 h4)
-      have p2 := mul_pos (neg_lt_iff_pos_add.1 h1) (neg_lt_iff_pos_add.1 h3)
-      have p3 := mul_pos (sub_pos.2 h2) (neg_lt_iff_pos_add.1 h3)
-      have p4 := mul_pos (neg_lt_iff_pos_add.1 h1) (sub_pos.2 h4)
       refine ⟨⟨?_, ?_⟩, ?_, ?_⟩ <;> nlinarith
     · rintro ⟨⟨h1, h2⟩, h3, h4⟩
-      have h5 : 0 < (2 - t - s) * (2 - t + s) := by nlinarith
-      have h6 : 0 < (2 + t - s) * (2 + t + s) := by nlinarith
-      have h7 : 0 < 2 - t + s := by linarith
-      have h8 : 0 < 2 + t + s := by linarith
-      have h9 : 0 < 2 - t - s := by nlinarith
-      have h10 : 0 < 2 + t - s := by nlinarith
-      refine ⟨⟨?_, ?_⟩, ?_, ?_⟩ <;> linarith
-  · rw [not_le] at hΔ
-    set s := Real.sqrt (4 * d - t ^ 2)
-    have hss : s ^ 2 = 4 * d - t ^ 2 := Real.sq_sqrt (by linarith)
-    have hssC : (s : ℂ) ^ 2 = 4 * (d : ℂ) - (t : ℂ) ^ 2 := by exact_mod_cast hss
-    have hn : ∀ σ : ℝ, σ ^ 2 = s ^ 2 →
-        ‖((t / 2 : ℝ) : ℂ) + ((σ / 2 : ℝ) : ℂ) * Complex.I‖ ^ 2 = d := by
-      intro σ hσ
-      rw [Complex.sq_norm, Complex.normSq_add_mul_I]
-      nlinarith
-    rw [hfac (((t / 2 : ℝ) : ℂ) + ((s / 2 : ℝ) : ℂ) * Complex.I)
-      (((t / 2 : ℝ) : ℂ) + ((-s / 2 : ℝ) : ℂ) * Complex.I) (by push_cast; ring)
-      (by push_cast; linear_combination (-((s : ℂ) / 2) ^ 2) * Complex.I_sq + (1 / 4) * hssC)]
-    have hd : 0 < d := by nlinarith
-    rw [← sq_lt_one_iff₀ (norm_nonneg _), ← sq_lt_one_iff₀ (norm_nonneg _), hn s rfl,
-      hn (-s) (by ring), abs_lt, abs_lt]
-    constructor
-    · rintro ⟨h, -⟩
-      refine ⟨⟨by linarith, h⟩, by nlinarith [sq_nonneg (1 - d)], by nlinarith [sq_nonneg (1 - d)]⟩
-    · rintro ⟨⟨-, h⟩, -⟩
-      exact ⟨h, h⟩
+      have hs1 : 0 < 2 - t := by linarith
+      have hs2 : 0 < 2 + t := by linarith
+      refine ⟨⟨?_, ?_⟩, ?_, ?_⟩ <;> nlinarith
+  · set r : ℂ := ⟨t / 2, Real.sqrt (4 * d - t ^ 2) / 2⟩
+    have hnorm : Complex.normSq r = d := by
+      simp only [r, Complex.normSq_mk, ← sq, div_pow,
+        Real.sq_sqrt (show 0 ≤ 4 * d - t ^ 2 by linarith)]
+      ring
+    rw [hfac r (starRingEnd ℂ r) (by apply Complex.ext <;> simp [r])
+        (by rw [Complex.mul_conj', ← Complex.ofReal_pow, Complex.sq_norm, hnorm]),
+      Complex.norm_conj, and_self, ← sq_lt_one_iff₀ (norm_nonneg _), Complex.sq_norm, hnorm,
+      abs_lt, abs_lt]
+    exact ⟨fun h => ⟨⟨by nlinarith, h⟩, by nlinarith [sq_nonneg (1 - d)],
+      by nlinarith [sq_nonneg (1 - d)]⟩, fun ⟨⟨_, h⟩, _⟩ => h⟩
 
 end Cslib.ForMathlib.Matrix
