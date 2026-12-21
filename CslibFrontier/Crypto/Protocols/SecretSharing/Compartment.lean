@@ -149,21 +149,18 @@ theorem mem_compSlice {m : ℕ} {n : Fin m → ℕ} (s : Finset (Member n)) (j :
 
 theorem compSlice_mono {m : ℕ} {n : Fin m → ℕ} {s t : Finset (Member n)} (hst : s ⊆ t)
     (j : Fin m) :
-    compSlice s j ⊆ compSlice t j := by
-  intro i hi
-  exact (mem_compSlice t j i).mpr (hst ((mem_compSlice s j i).mp hi))
+    compSlice s j ⊆ compSlice t j :=
+  fun i hi => (mem_compSlice t j i).mpr (hst ((mem_compSlice s j i).mp hi))
 
 @[simp]
 theorem compSlice_empty {m : ℕ} {n : Fin m → ℕ} (j : Fin m) :
     compSlice (∅ : Finset (Member n)) j = ∅ := by
-  ext i
-  simp
+  simp [compSlice]
 
 @[simp]
 theorem compSlice_univ {m : ℕ} {n : Fin m → ℕ} (j : Fin m) :
     compSlice (Finset.univ : Finset (Member n)) j = Finset.univ := by
-  ext i
-  simp
+  simp [compSlice]
 
 end Parties
 
@@ -267,12 +264,9 @@ theorem conjAccess_authorized_iff {F : Type*} {m : ℕ} (n : Fin m → ℕ) [Fie
 unauthorized and `Finset.univ` is authorized. -/
 theorem conjAccess_isNontrivial {F : Type*} {m : ℕ} [NeZero m] {n : Fin m → ℕ} [Field F]
     (comp : ∀ j : Fin m, Shamir.Params F (Fin (n j))) :
-    (conjAccess n comp).IsNontrivial := by
-  refine ⟨fun h => ?_, fun j => ?_⟩
-  · have h0 := h 0
-    simp only [compSlice_empty, Finset.card_empty] at h0
-    omega
-  · simpa [compSlice_univ] using Nat.succ_le_of_lt (comp j).threshold_lt_card
+    (conjAccess n comp).IsNontrivial :=
+  ⟨fun h => by simpa using h 0,
+   fun j => by simpa [compSlice_univ] using (comp j).threshold_lt_card⟩
 
 /-- Conjunctive compartment sharing: split `secret` additively across the `m` compartments via
 `Cslib.ProbComp.completeShares m secret k.outer` and Shamir-share each compartment's sub-secret. -/
@@ -295,15 +289,10 @@ from its coalition slice and sum across all compartments. -/
 theorem conjReconstruct_conjShare {F : Type*} {m : ℕ} [NeZero m] {n : Fin m → ℕ} [Field F]
     (comp : ∀ j : Fin m, Shamir.Params F (Fin (n j))) (k : ConjKey F n comp) (secret : F)
     {s : Finset (Member n)} (hs : (conjAccess n comp).authorized s) :
-    conjReconstruct comp s (fun p => conjShare comp k secret p.val) = secret := by
-  have hcomp (j : Fin m) :
-      Shamir.reconstruct (comp j) (compSlice s j)
-          (fun i => conjShare comp k secret ⟨j, i.val⟩) =
-        Cslib.ProbComp.completeShares m secret k.outer j :=
-    Shamir.reconstruct_share_eq_secret (comp j) (k.inner j)
-      (Cslib.ProbComp.completeShares m secret k.outer j) (hs j)
-  rw [conjReconstruct, Finset.sum_congr rfl fun j _ => hcomp j]
-  exact Cslib.ProbComp.sum_completeShares m secret k.outer
+    conjReconstruct comp s (fun p => conjShare comp k secret p.val) = secret :=
+  (Finset.sum_congr rfl fun j _ =>
+    Shamir.reconstruct_share_eq_secret (comp j) (k.inner j) _ (hs j)).trans
+    (Cslib.ProbComp.sum_completeShares m secret k.outer)
 
 /-- Under any translation-invariant key distribution on `ConjKey`, if at least one compartment `j₀`
 satisfies `(compSlice s j₀).card ≤ (comp j₀).threshold`, then coalition `s`'s view distribution is
@@ -319,31 +308,18 @@ theorem conjView_eq_of_le {F : Type*} {m : ℕ} [NeZero m] {n : Fin m → ℕ} [
     AccessStructure.viewDistOf P (conjShare comp) s m₀ =
       AccessStructure.viewDistOf P (conjShare comp) s m₁ := by
   let δ : ConjKey F n comp :=
-    { outer := Cslib.ProbComp.initOfShares m (Pi.single j₀ (m₁ - m₀))
-      inner := Pi.single j₀ (Shamir.interpCoeffs (comp j₀) (compSlice s j₀) hle (m₁ - m₀) 0) }
-  have hshift : ∀ k : ConjKey F n comp,
-      (fun p : s => conjShare comp k m₀ p.val) =
-        fun p : s => conjShare comp (k + δ) m₁ p.val := by
-    intro k
-    ext ⟨⟨j, i⟩, hi⟩
-    have hm₁ : m₁ = m₀ + (m₁ - m₀) := (add_sub_cancel m₀ m₁).symm
-    have hcs :
-        Cslib.ProbComp.completeShares m m₁ (k.outer + δ.outer) j =
-          Cslib.ProbComp.completeShares m m₀ k.outer j +
-            Pi.single (M := fun _ => F) j₀ (m₁ - m₀) j := by
-      conv_lhs => rw [hm₁, Cslib.ProbComp.completeShares_add]
-      rw [Cslib.ProbComp.completeShares_initOfShares m (by simp)]
-      rfl
-    simp only [conjShare, conjKey_add_outer, conjKey_add_inner, Pi.add_apply, hcs]
-    by_cases hj : j = j₀
-    · subst hj
-      simp only [δ, Pi.single_eq_same]
-      rw [Shamir.share_add,
-        Shamir.share_interpCoeffs (comp j) (compSlice s j) hle (m₁ - m₀) 0
-          ⟨i, (mem_compSlice s j i).mpr hi⟩,
-        Pi.zero_apply, add_zero]
-    · simp [δ, hj]
-  exact AccessStructure.viewDistOf_eq_of_map_add_eq (hP δ) hshift
+    ⟨Cslib.ProbComp.initOfShares m (Pi.single j₀ (m₁ - m₀)),
+      Pi.single j₀ (Shamir.interpCoeffs (comp j₀) (compSlice s j₀) hle (m₁ - m₀) 0)⟩
+  have hδ : Cslib.ProbComp.completeShares m (m₁ - m₀) δ.outer = Pi.single j₀ (m₁ - m₀) :=
+    Cslib.ProbComp.completeShares_initOfShares m (s := Pi.single j₀ (m₁ - m₀)) (by simp)
+  refine AccessStructure.viewDistOf_eq_of_map_add_eq (hP δ) fun k => funext fun ⟨⟨j, i⟩, hi⟩ => ?_
+  simp only [conjShare, conjKey_add_outer, conjKey_add_inner]
+  rw [← add_sub_cancel m₀ m₁, Cslib.ProbComp.completeShares_add, hδ]
+  rcases eq_or_ne j j₀ with rfl | hj
+  · simp only [δ, Pi.add_apply, Pi.single_eq_same, Shamir.share_add,
+      Shamir.share_interpCoeffs (comp j) (compSlice s j) hle (m₁ - m₀) 0
+        ⟨i, (mem_compSlice s j i).mpr hi⟩, Pi.zero_apply, add_zero]
+  · simp [δ, hj]
 
 /-- Conjunctive compartment secret sharing over `SourceClass.translationInvariant` keys. Over
 finite `F`, this equals `{uniformOfFintype}`; over infinite `F`, the source class is empty whenever
@@ -419,11 +395,9 @@ theorem disjAccess_authorized_iff {F : Type*} {m : ℕ} (n : Fin m → ℕ) [Fie
 /-- When there is at least one compartment (`[NeZero m]`), `disjAccess` is nontrivial. -/
 theorem disjAccess_isNontrivial {F : Type*} {m : ℕ} [NeZero m] {n : Fin m → ℕ} [Field F]
     (comp : ∀ j : Fin m, Shamir.Params F (Fin (n j))) :
-    (disjAccess n comp).IsNontrivial := by
-  refine ⟨fun ⟨j, hj⟩ => ?_, ⟨0, ?_⟩⟩
-  · simp only [compSlice_empty, Finset.card_empty] at hj
-    omega
-  · simpa [compSlice_univ] using Nat.succ_le_of_lt (comp 0).threshold_lt_card
+    (disjAccess n comp).IsNontrivial :=
+  ⟨fun ⟨_, hj⟩ => by simp at hj,
+   ⟨0, by simpa [compSlice_univ] using (comp 0).threshold_lt_card⟩⟩
 
 /-- Disjunctive compartment sharing: independently Shamir-share the same `secret : F` across every
 compartment `j` using parameters `comp j`. -/
@@ -450,10 +424,9 @@ theorem disjReconstruct_disjShare {F : Type*} {m : ℕ} {n : Fin m → ℕ} [Fie
     {s : Finset (Member n)} (hs : (disjAccess n comp).authorized s) :
     disjReconstruct comp s (fun p => disjShare comp k secret p.val) = secret := by
   classical
-  have hhex : ∃ j : Fin m, (comp j).threshold + 1 ≤ (compSlice s j).card := hs
-  simp only [disjReconstruct, hhex, ↓reduceDIte]
-  exact Shamir.reconstruct_share_eq_secret (comp hhex.choose) (k hhex.choose) secret
-    hhex.choose_spec
+  have h : ∃ j : Fin m, (comp j).threshold + 1 ≤ (compSlice s j).card := hs
+  simp only [disjReconstruct, h, ↓reduceDIte]
+  exact Shamir.reconstruct_share_eq_secret (comp h.choose) (k h.choose) secret h.choose_spec
 
 /-- Disjunctive compartment secret sharing over `SourceClass.translationInvariant` keys. Over
 finite `F`, this equals `{uniformOfFintype}`; over infinite `F`, the source class is empty whenever
@@ -510,24 +483,16 @@ theorem disjUniform_viewDist_eq {F : Type*} {m : ℕ} {n : Fin m → ℕ} [Field
     (hU : ¬ (disjAccess n comp).authorized U) (secret : F) :
     (disjUniformAccessScheme comp).viewDist (uniformOfFintype (DisjKey F n comp)) U secret =
       uniformOfFintype (U → F) := by
-  have hle : ∀ j : Fin m, (compSlice U j).card ≤ (comp j).threshold := by
-    rw [disjAccess_authorized_iff] at hU
-    push Not at hU
-    exact fun j => Nat.lt_succ_iff.mp (Nat.not_le.mp (hU j))
-  apply uniformOfFintype_map_of_shift
-  intro c
-  let δ : DisjKey F n comp := fun j =>
-    Shamir.interpCoeffs (comp j) (compSlice U j) (hle j) 0
-      (fun i => c ⟨⟨j, i.val⟩, (mem_compSlice U j i.val).mp i.property⟩)
-  refine ⟨Equiv.addRight δ, fun k => ?_⟩
-  ext ⟨⟨j, i⟩, hi⟩
-  change disjShare comp (k + δ) secret ⟨j, i⟩ =
-    disjShare comp k secret ⟨j, i⟩ + c ⟨⟨j, i⟩, hi⟩
-  simp only [disjShare, Pi.add_apply]
-  conv_lhs => rw [← add_zero secret]
-  rw [Shamir.share_add,
+  have hle (j : Fin m) : (compSlice U j).card ≤ (comp j).threshold :=
+    Nat.le_of_not_lt fun h => hU ⟨j, h⟩
+  refine uniformOfFintype_map_of_shift fun c => ?_
+  let δ : DisjKey F n comp := fun j => Shamir.interpCoeffs (comp j) (compSlice U j) (hle j) 0
+    fun i => c ⟨⟨j, i.val⟩, (mem_compSlice U j i.val).mp i.property⟩
+  refine ⟨Equiv.addRight δ, fun k => funext fun ⟨⟨j, i⟩, hi⟩ => ?_⟩
+  simpa [disjUniformAccessScheme, disjAccessScheme, AccessScheme.monoSources, disjShare, δ,
     Shamir.share_interpCoeffs (comp j) (compSlice U j) (hle j) 0 _
-      ⟨i, (mem_compSlice U j i).mpr hi⟩]
+      ⟨i, (mem_compSlice U j i).mpr hi⟩] using
+    Shamir.share_add (comp j) (k j) (δ j) secret 0 i
 
 end Disjunctive
 

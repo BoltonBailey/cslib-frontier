@@ -131,14 +131,9 @@ theorem tailPolynomial_sum {ι : Type*} (S : Finset ι) (n : ℕ) (f : ι → Fi
 /-- Evaluation of `Polynomial.tailPolynomial n g` at `x` equals the explicit degree-`< n` sum. -/
 theorem eval_tailPolynomial (n : ℕ) (g : Fin n → F) (x : F) :
     (tailPolynomial n g).eval x = ∑ j : Fin n, g j * x ^ j.val := by
-  by_cases hp : tailPolynomial (F := F) n g = 0
-  · rw [hp, _root_.Polynomial.eval_zero]
-    refine (Finset.sum_eq_zero fun j _ => ?_).symm
-    rw [← tailPolynomial_coeff n g j, hp, _root_.Polynomial.coeff_zero, zero_mul]
-  · have hlt : (tailPolynomial (F := F) n g).natDegree < n := by
-      simpa [_root_.Polynomial.degree_eq_natDegree hp] using tailPolynomial_degree_lt n g
-    rw [_root_.Polynomial.eval_eq_sum_range' hlt, ← Fin.sum_univ_eq_sum_range]
-    simp [tailPolynomial_coeff]
+  rw [tailPolynomial, _root_.Polynomial.eval_eq_sum_degreeLTEquiv
+    ((_root_.Polynomial.degreeLTEquiv F n).symm g).property, Subtype.coe_eta,
+    LinearEquiv.apply_symm_apply]
 
 /-- The sharing polynomial with zero secret and zero tail is the zero polynomial. -/
 @[simp] theorem sharingPolynomial_zero :
@@ -149,15 +144,14 @@ theorem eval_tailPolynomial (n : ℕ) (g : Fin n → F) (x : F) :
 theorem sharingPolynomial_add (s₁ s₂ : F) (t₁ t₂ : _root_.Polynomial F) :
     sharingPolynomial (s₁ + s₂) (t₁ + t₂) =
       sharingPolynomial s₁ t₁ + sharingPolynomial s₂ t₂ := by
-  simp only [sharingPolynomial, map_add]
-  ring
+  rw [sharingPolynomial, sharingPolynomial, sharingPolynomial, map_add, mul_add, add_add_add_comm]
 
 /-- `Polynomial.sharingPolynomial` is homogeneous under scalar multiplication by `c : F`. -/
 theorem sharingPolynomial_smul (c s : F) (t : _root_.Polynomial F) :
     sharingPolynomial (c * s) (c • t) =
       c • sharingPolynomial s t := by
-  simp only [sharingPolynomial, _root_.Polynomial.smul_eq_C_mul, map_mul]
-  ring
+  rw [sharingPolynomial, sharingPolynomial, smul_add, _root_.Polynomial.smul_C, smul_eq_mul,
+    mul_smul_comm]
 
 /-- `Polynomial.sharingPolynomial` commutes with finite sums of secrets and tail polynomials. -/
 theorem sharingPolynomial_sum {ι : Type*} (S : Finset ι)
@@ -172,18 +166,16 @@ theorem sharingPolynomial_tailPolynomial_coeff {n : ℕ} {f : _root_.Polynomial 
     (hdeg : f.degree < (n + 1 : WithBot ℕ)) :
     sharingPolynomial (f.coeff 0)
       (tailPolynomial n fun k : Fin n => f.coeff (k.val + 1)) = f := by
-  ext m
-  rcases m with _ | m
+  ext (_ | m)
   · exact coeff_zero_sharingPolynomial _ _
-  · rw [sharingPolynomial, _root_.Polynomial.coeff_add, _root_.Polynomial.coeff_C_succ, zero_add,
-      _root_.Polynomial.coeff_X_mul]
-    by_cases hm : m < n
-    · exact tailPolynomial_coeff n _ ⟨m, hm⟩
-    · have hle : n ≤ m := not_lt.mp hm
-      rw [_root_.Polynomial.coeff_eq_zero_of_degree_lt
-          ((tailPolynomial_degree_lt _ _).trans_le (by exact_mod_cast hle)),
-        _root_.Polynomial.coeff_eq_zero_of_degree_lt
-          (hdeg.trans_le (by exact_mod_cast Nat.succ_le_succ hle))]
+  · by_cases hm : m < n
+    · simpa [sharingPolynomial] using
+        tailPolynomial_coeff n (fun k : Fin n => f.coeff (k.val + 1)) ⟨m, hm⟩
+    · simp [sharingPolynomial,
+        (_root_.Polynomial.degree_lt_iff_coeff_zero _ n).mp
+          (tailPolynomial_degree_lt _ _) m (by omega),
+        (_root_.Polynomial.degree_lt_iff_coeff_zero f (n + 1)).mp
+          (by exact_mod_cast hdeg) (m + 1) (by omega)]
 
 /-- Explicit Lagrange interpolation weight at `0` for evaluation points `x : ι → F`: the constant
 coefficient of the `i`-th Lagrange basis polynomial over `Finset.univ`. -/
@@ -196,8 +188,7 @@ noncomputable def lagrangeWeightAtZero {ι : Type*} [Fintype ι] (x : ι → F) 
 theorem reconstruct_eq_sum_lagrangeWeightAtZero {ι : Type*} [Fintype ι] (x σ : ι → F) :
     reconstruct x σ = ∑ i : ι, σ i * lagrangeWeightAtZero x i := by
   classical
-  simp [reconstruct, _root_.Lagrange.interpolate_apply, lagrangeWeightAtZero,
-    _root_.Polynomial.constantCoeff_apply]
+  simp [reconstruct, Lagrange.interpolate_apply, lagrangeWeightAtZero]
 
 /-- The Lagrange interpolation weight at `0` for `x : ι → F` is nonzero whenever `x` is injective
 and takes nonzero values (specialization of `Lagrange.eval_basis_ne_zero` at `0`). -/
@@ -205,17 +196,15 @@ theorem lagrangeWeightAtZero_ne_zero {ι : Type*} [Fintype ι] {x : ι → F}
     (hinj : Function.Injective x) (hnz : ∀ i, x i ≠ 0) (i : ι) :
     lagrangeWeightAtZero x i ≠ 0 := by
   classical
-  rw [lagrangeWeightAtZero, _root_.Polynomial.constantCoeff_apply,
-    _root_.Polynomial.coeff_zero_eq_eval_zero]
-  exact _root_.Lagrange.eval_basis_ne_zero hinj.injOn (Finset.mem_univ i)
-    fun j _ _ => (hnz j).symm
+  simpa [lagrangeWeightAtZero, _root_.Polynomial.constantCoeff_apply,
+    _root_.Polynomial.coeff_zero_eq_eval_zero] using
+    Lagrange.eval_basis_ne_zero hinj.injOn (Finset.mem_univ i) fun j _ _ => (hnz j).symm
 
 /-- Reconstructing a single-coordinate vector `Pi.single i c` evaluates to `c` times the Lagrange
 weight at `0`. -/
 theorem reconstruct_single {ι : Type*} [Fintype ι] [DecidableEq ι] (x : ι → F) (i : ι) (c : F) :
     reconstruct x (Pi.single i c) = c * lagrangeWeightAtZero x i := by
-  simp only [reconstruct_eq_sum_lagrangeWeightAtZero, Pi.single_apply, ite_mul, zero_mul,
-    Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
+  simp [reconstruct_eq_sum_lagrangeWeightAtZero, Pi.single_apply]
 
 /-- Reconstructing the zero share vector returns `0`. -/
 @[simp] theorem reconstruct_zero {ι : Type*} [Fintype ι] (x : ι → F) :
@@ -226,30 +215,27 @@ theorem reconstruct_single {ι : Type*} [Fintype ι] [DecidableEq ι] (x : ι �
 theorem reconstruct_add {ι : Type*} [Fintype ι] (x σ₁ σ₂ : ι → F) :
     reconstruct x (σ₁ + σ₂) =
       reconstruct x σ₁ + reconstruct x σ₂ := by
-  simp only [reconstruct_eq_sum_lagrangeWeightAtZero, Pi.add_apply, add_mul,
-    Finset.sum_add_distrib]
+  simp [reconstruct_eq_sum_lagrangeWeightAtZero, add_mul, Finset.sum_add_distrib]
 
 /-- `Polynomial.reconstruct` is homogeneous with respect to scalar multiplication. -/
 theorem reconstruct_smul {ι : Type*} [Fintype ι] (x : ι → F) (c : F) (σ : ι → F) :
     reconstruct x (c • σ) = c * reconstruct x σ := by
-  simp only [reconstruct_eq_sum_lagrangeWeightAtZero, Pi.smul_apply, smul_eq_mul, mul_assoc,
-    ← Finset.mul_sum]
+  simp [reconstruct_eq_sum_lagrangeWeightAtZero, mul_assoc, Finset.mul_sum]
 
 /-- `Polynomial.reconstruct` commutes with finite sums of share vectors. -/
 theorem reconstruct_sum {ι κ : Type*} [Fintype ι] (S : Finset κ) (x : ι → F) (σ : κ → ι → F) :
     reconstruct x (∑ k ∈ S, σ k) =
       ∑ k ∈ S, reconstruct x (σ k) := by
-  simp only [reconstruct_eq_sum_lagrangeWeightAtZero, Finset.sum_apply, Finset.sum_mul]
-  exact Finset.sum_comm
+  simpa [reconstruct_eq_sum_lagrangeWeightAtZero, Finset.sum_mul] using Finset.sum_comm
 
 /-- Reconstructing a Shamir sharing across all parties via `Polynomial.reconstruct params.point`
 recovers `secretValue`. -/
 @[simp] theorem reconstruct_share_eq_secret {Party : Type*} [Fintype Party]
     (params : Params F Party) (coeffs : Randomness params) (secretValue : F) :
     reconstruct params.point (fun i => share params coeffs secretValue i) =
-      secretValue := by
-  exact reconstruct_sharingPolynomial_eq_secret params.point_injective <|
-    (degree_sharingPolynomial_tailPolynomial_lt_succ secretValue params.threshold coeffs).trans_le
+      secretValue :=
+  reconstruct_sharingPolynomial_eq_secret params.point_injective <|
+    (degree_sharingPolynomial_tailPolynomial_lt_succ ..).trans_le
       (mod_cast Nat.succ_le_of_lt params.threshold_lt_card)
 
 end Polynomial
@@ -273,25 +259,20 @@ theorem share_zero (params : Params F Party) (i : Party) :
 /-- Subtractive homomorphism of Shamir sharing: subtracting two share values at party `i` produces
 party `i`'s share of `s₁ - s₂` under randomness `r₁ - r₂`. -/
 theorem share_sub (params : Params F Party) (r₁ r₂ : Randomness params) (s₁ s₂ : F) (i : Party) :
-    share params (r₁ - r₂) (s₁ - s₂) i = share params r₁ s₁ i - share params r₂ s₂ i := by
-  have h := share_add params (r₁ - r₂) r₂ (s₁ - s₂) s₂ i
-  rw [sub_add_cancel, sub_add_cancel] at h
-  exact eq_sub_of_add_eq h.symm
+    share params (r₁ - r₂) (s₁ - s₂) i = share params r₁ s₁ i - share params r₂ s₂ i :=
+  eq_sub_of_add_eq (by simpa using (share_add params (r₁ - r₂) r₂ (s₁ - s₂) s₂ i).symm)
 
 /-- Scalar-multiplication homomorphism of Shamir sharing: scaling party `i`'s share by `c`
 produces party `i`'s share of `c * s` under randomness `c • r`. -/
 theorem share_smul (params : Params F Party) (c : F) (r : Randomness params) (s : F) (i : Party) :
     share params (c • r) (c * s) i = c * share params r s i := by
-  simp only [share, Polynomial.sharingPolynomial_eval, Polynomial.tailPolynomial_smul,
-    _root_.Polynomial.eval_smul, smul_eq_mul]
-  ring
+  simp [share, Polynomial.tailPolynomial_smul, Polynomial.sharingPolynomial_smul]
 
 /-- Adding a public constant `c` to party `i`'s share shifts the shared secret by `c` under the
 same randomness `r`. -/
 theorem share_add_const (params : Params F Party) (r : Randomness params) (s c : F) (i : Party) :
     share params r (s + c) i = share params r s i + c := by
-  simp only [share, Polynomial.sharingPolynomial_eval]
-  ring
+  simpa using share_add params r 0 s c i
 
 /-- Multi-party summation homomorphism of Shamir sharing: summing shares across a finite index set
 `S` yields the share of `∑ j ∈ S, s j` under randomness `∑ j ∈ S, r j`. -/
@@ -299,8 +280,8 @@ theorem share_sum {ι : Type*} (S : Finset ι) (params : Params F Party)
     (r : ι → Randomness params) (s : ι → F) (i : Party) :
     share params (∑ j ∈ S, r j) (∑ j ∈ S, s j) i =
       ∑ j ∈ S, share params (r j) (s j) i := by
-  simp only [share, Polynomial.sharingPolynomial_eval, Polynomial.tailPolynomial_sum,
-    _root_.Polynomial.eval_finsetSum, Finset.mul_sum, Finset.sum_add_distrib]
+  simp [share, Polynomial.tailPolynomial_sum, Polynomial.sharingPolynomial_sum,
+    _root_.Polynomial.eval_finsetSum]
 
 /-- Reconstructing the zero coalition share vector returns `0`. -/
 @[simp] theorem reconstruct_zero (params : Params F Party) (s : Finset Party) :
@@ -329,31 +310,25 @@ theorem reconstruct_sum {κ : Type*} (S : Finset κ) (params : Params F Party)
 @[simp] theorem reconstruct_share_eq_secret (params : Params F Party)
     (coeffs : Randomness params) (secretValue : F) {s : Finset Party}
     (hs : authorized params s) :
-    reconstruct params s (fun i : s => share params coeffs secretValue i) = secretValue := by
-  have hdeg :
-      (Polynomial.sharingPolynomial secretValue
-          (Polynomial.tailPolynomial params.threshold coeffs)).degree < Fintype.card s :=
-    (Polynomial.degree_sharingPolynomial_tailPolynomial_lt_succ
-        secretValue params.threshold coeffs).trans_le
-      (by rw [Fintype.card_coe]; exact_mod_cast hs)
-  exact Polynomial.reconstruct_sharingPolynomial_eq_secret
-    (fun _ _ hij => Subtype.ext (params.point_injective hij)) hdeg
+    reconstruct params s (fun i : s => share params coeffs secretValue i) = secretValue :=
+  Polynomial.reconstruct_sharingPolynomial_eq_secret
+    (fun _ _ hij => Subtype.ext (params.point_injective hij)) <|
+    (Polynomial.degree_sharingPolynomial_tailPolynomial_lt_succ ..).trans_le
+      (mod_cast (Fintype.card_coe s).symm ▸ hs)
 
 /-- Reconstructing the pointwise sum of two Shamir sharings over any authorized coalition `s`
 recovers the sum of the secrets `s₁ + s₂`. -/
 theorem reconstruct_share_add (params : Params F Party) (r₁ r₂ : Randomness params) (s₁ s₂ : F)
     {s : Finset Party} (hs : authorized params s) :
     reconstruct params s (fun i : s => share params r₁ s₁ i + share params r₂ s₂ i) = s₁ + s₂ := by
-  simp_rw [← share_add params r₁ r₂ s₁ s₂]
-  exact reconstruct_share_eq_secret params (r₁ + r₂) (s₁ + s₂) hs
+  simpa only [← share_add] using reconstruct_share_eq_secret params (r₁ + r₂) (s₁ + s₂) hs
 
 /-- Reconstructing a scalar multiple of a Shamir sharing over any authorized coalition `s`
 recovers `c * secretValue`. -/
 theorem reconstruct_share_smul (params : Params F Party) (c : F) (r : Randomness params)
     (secretValue : F) {s : Finset Party} (hs : authorized params s) :
     reconstruct params s (fun i : s => c * share params r secretValue i) = c * secretValue := by
-  simp_rw [← share_smul params c r secretValue]
-  exact reconstruct_share_eq_secret params (c • r) (c * secretValue) hs
+  simpa only [← share_smul] using reconstruct_share_eq_secret params (c • r) (c * secretValue) hs
 
 /-- Reconstructing the pointwise sum of a finite family of Shamir sharings over any authorized
 coalition `s` recovers the sum of the secrets. -/
@@ -361,8 +336,7 @@ theorem reconstruct_share_sum {κ : Type*} (S : Finset κ) (params : Params F Pa
     (r : κ → Randomness params) (sec : κ → F) {s : Finset Party} (hs : authorized params s) :
     reconstruct params s (fun i : s => ∑ k ∈ S, share params (r k) (sec k) i) =
       ∑ k ∈ S, sec k := by
-  simp_rw [← share_sum S params r sec]
-  exact reconstruct_share_eq_secret params (∑ k ∈ S, r k) (∑ k ∈ S, sec k) hs
+  simpa only [← share_sum] using reconstruct_share_eq_secret params _ (∑ k ∈ S, sec k) hs
 
 /-! ### 3. Multiplicative property of Shamir shares -/
 
@@ -378,19 +352,17 @@ theorem sharingPolynomial_mul_sharingPolynomial (a : F) (t₁ : _root_.Polynomia
     (b : F) (t₂ : _root_.Polynomial F) :
     Polynomial.sharingPolynomial a t₁ * Polynomial.sharingPolynomial b t₂ =
       Polynomial.sharingPolynomial (a * b) (mulTailPolynomial a t₁ b t₂) := by
-  simp only [Polynomial.sharingPolynomial, mulTailPolynomial, map_mul]
-  ring
+  grind [Polynomial.sharingPolynomial, mulTailPolynomial]
 
 /-- If `t₁` and `t₂` have degree `< t`, then `mulTailPolynomial a t₁ b t₂` has degree `< 2 * t`. -/
 theorem degree_mulTailPolynomial_lt {t : ℕ} (a : F) {t₁ : _root_.Polynomial F}
     (ht₁ : t₁.degree < t) (b : F) {t₂ : _root_.Polynomial F} (ht₂ : t₂.degree < t) :
     (mulTailPolynomial a t₁ b t₂).degree < (2 * t : WithBot ℕ) := by
   rcases t with _ | k
-  · have h0 {p : _root_.Polynomial F} (hp : p.degree < (0 : ℕ)) : p = 0 :=
-      _root_.Polynomial.degree_eq_bot.mp (WithBot.lt_coe_bot.mp (by simpa using hp))
-    simp [mulTailPolynomial, h0 ht₁, h0 ht₂]
-  · refine _root_.Polynomial.degree_le_natDegree.trans_lt ?_
-    norm_cast
+  · simp [mulTailPolynomial,
+      _root_.Polynomial.degree_eq_bot.mp (WithBot.lt_coe_bot.mp (by simpa using ht₁)),
+      _root_.Polynomial.degree_eq_bot.mp (WithBot.lt_coe_bot.mp (by simpa using ht₂))]
+  · rw [← Nat.cast_two, ← Nat.cast_mul]
     nat_degree [mulTailPolynomial]
 
 /-- Coefficient vector in `Fin (2 * t) → F` of the degree-`< 2 * t` tail polynomial of the product
@@ -440,10 +412,10 @@ theorem reconstruct_mul_share_eq_mul (params : Params F Party)
     (r₁ r₂ : Randomness params) (a b : F) :
     Polynomial.reconstruct params.point (fun i => share params r₁ a i * share params r₂ b i) =
       a * b := by
-  simp_rw [← eval_sharingPolynomial_mul params r₁ r₂ a b]
-  exact Polynomial.reconstruct_sharingPolynomial_eq_secret params.point_injective <|
-    (Polynomial.degree_sharingPolynomial_tailPolynomial_lt_succ _ _ _).trans_le
-      (mod_cast Nat.succ_le_of_lt h2t)
+  simpa only [eval_sharingPolynomial_mul] using
+    Polynomial.reconstruct_sharingPolynomial_eq_secret params.point_injective <|
+      (Polynomial.degree_sharingPolynomial_tailPolynomial_lt_succ (a * b) _
+        (mulTailCoeffs a r₁ b r₂)).trans_le (mod_cast Nat.succ_le_of_lt h2t)
 
 /-! ### 4. Lagrange share interpolation and unauthorized-coalition marginal uniformity -/
 
@@ -457,9 +429,8 @@ noncomputable def interpTailPolynomial (params : Params F Party) (I : Finset Par
     (fun i : I => (σ i - y) / params.point i)
 
 private theorem points_injOn_attach (params : Params F Party) (I : Finset Party) :
-    Set.InjOn (fun i : I => params.point i) (I.attach : Finset I) := by
-  intro i _ j _ hij
-  exact Subtype.ext (params.point_injective hij)
+    Set.InjOn (fun i : I => params.point i) (I.attach : Finset I) :=
+  fun _ _ _ _ hij => Subtype.ext (params.point_injective hij)
 
 theorem interpTailPolynomial_eval (params : Params F Party) (I : Finset Party)
     (y : F) (σ : I → F) (i : I) :
@@ -467,8 +438,7 @@ theorem interpTailPolynomial_eval (params : Params F Party) (I : Finset Party)
       (σ i - y) / params.point i := by
   classical
   simpa [interpTailPolynomial] using
-    _root_.Lagrange.eval_interpolate_at_node _ (points_injOn_attach params I)
-      (Finset.mem_attach I i)
+    Lagrange.eval_interpolate_at_node _ (points_injOn_attach params I) (Finset.mem_attach I i)
 
 /-- The interpolating tail polynomial `interpTailPolynomial params I y σ` has degree strictly less
 than `I.card`. -/
@@ -476,9 +446,7 @@ theorem interpTailPolynomial_degree_lt_card (params : Params F Party) (I : Finse
     (y : F) (σ : I → F) :
     (interpTailPolynomial params I y σ).degree < I.card := by
   classical
-  rw [interpTailPolynomial]
-  exact (_root_.Lagrange.degree_interpolate_lt _ (points_injOn_attach params I)).trans_eq
-    (by simp)
+  simpa [interpTailPolynomial] using Lagrange.degree_interpolate_lt _ (points_injOn_attach params I)
 
 theorem interpTailPolynomial_degree_lt (params : Params F Party) (I : Finset Party)
     (hI : I.card ≤ params.threshold) (y : F) (σ : I → F) :
@@ -504,8 +472,7 @@ coalition member `i : I`. -/
 @[simp] theorem share_interpCoeffs (params : Params F Party) (I : Finset Party)
     (hI : I.card ≤ params.threshold) (y : F) (σ : I → F) (i : I) :
     share params (interpCoeffs params I hI y σ) y i = σ i := by
-  rw [share, Polynomial.sharingPolynomial_eval, tailPolynomial_interpCoeffs,
-    interpTailPolynomial_eval, mul_div_cancel₀ _ (params.point_nonzero i), add_sub_cancel]
+  simp [share, interpTailPolynomial_eval, mul_div_cancel₀ _ (params.point_nonzero i)]
 
 /-- On an exact `params.threshold`-party coalition `J`, `interpCoeffs` is a left inverse to
 restricting `share params · y` to `J`. -/
@@ -513,23 +480,12 @@ theorem interpCoeffs_restrict_share (params : Params F Party) {J : Finset Party}
     (hJ : J.card = params.threshold) (y : F) (r : Randomness params) :
     interpCoeffs params J hJ.le y (fun j : J => share params r y j) = r := by
   classical
-  have hinj : Set.InjOn (fun j : J => params.point j.val) ↑(Finset.univ : Finset J) :=
-    fun a _ b _ h => Subtype.ext (params.point_injective h)
-  have hpoly : Polynomial.tailPolynomial params.threshold r =
-      Polynomial.tailPolynomial params.threshold
-        (interpCoeffs params J hJ.le y fun j : J => share params r y j) := by
-    rw [tailPolynomial_interpCoeffs]
-    refine (_root_.Lagrange.eq_interpolate hinj (by
-      simpa [hJ] using Polynomial.tailPolynomial_degree_lt params.threshold r)).trans ?_
-    refine (congrArg (_root_.Lagrange.interpolate Finset.univ (fun j : J => params.point j.val))
-      ?_).trans
-      (_root_.Lagrange.eq_interpolate hinj (by
-        simpa [hJ] using interpTailPolynomial_degree_lt params J hJ.le y _)).symm
-    funext j
-    rw [interpTailPolynomial_eval, share, Polynomial.sharingPolynomial_eval,
-      add_sub_cancel_left, mul_div_cancel_left₀ _ (params.point_nonzero j.val)]
-  exact (_root_.Polynomial.degreeLTEquiv F params.threshold).symm.injective
-    (Subtype.ext hpoly.symm)
+  refine (_root_.Polynomial.degreeLTEquiv F params.threshold).symm.injective <| Subtype.ext ?_
+  have h := Lagrange.eq_interpolate (f := Polynomial.tailPolynomial params.threshold r)
+    (points_injOn_attach params J)
+    (by simpa [hJ] using Polynomial.tailPolynomial_degree_lt params.threshold r)
+  refine (tailPolynomial_interpCoeffs ..).trans <| (congrArg (Lagrange.interpolate J.attach _) <|
+    funext fun j => by simp [share, mul_div_cancel_left₀ _ (params.point_nonzero j)]).trans h.symm
 
 /-- Additive group homomorphism restricting a zero-secret Shamir sharing to a coalition `I`. -/
 noncomputable def shareZeroRestrictHom (params : Params F Party) (I : Finset Party) :
@@ -544,8 +500,8 @@ noncomputable def shareZeroRestrictHom (params : Params F Party) (I : Finset Par
 surjective. -/
 theorem shareZeroRestrictHom_surjective (params : Params F Party) (I : Finset Party)
     (hI : I.card ≤ params.threshold) :
-    Function.Surjective (shareZeroRestrictHom params I) := by
-  exact fun σ => ⟨interpCoeffs params I hI 0 σ, funext (share_interpCoeffs params I hI 0 σ)⟩
+    Function.Surjective (shareZeroRestrictHom params I) :=
+  fun σ => ⟨interpCoeffs params I hI 0 σ, funext (share_interpCoeffs params I hI 0 σ)⟩
 
 /-- **Unauthorized-Coalition Marginal Uniformity** ([Shamir1979]; [AsharovLindell2017],
 Section 3.2, Claim 3.2): for any coalition `I` with `I.card ≤ params.threshold` and any secret
@@ -555,16 +511,10 @@ theorem uniformOfFintype_map_restrict_share [Fintype F] [DecidableEq Party]
     (params : Params F Party) (I : Finset Party) (hI : I.card ≤ params.threshold) (secret : F) :
     (PMF.uniformOfFintype (Randomness params)).map
         (fun coeffs (i : I) => share params coeffs secret i) =
-      PMF.uniformOfFintype (I → F) := by
-  have hshift :
-      (fun coeffs (i : I) => share params coeffs secret i) =
-        (Equiv.addLeft (fun _ : I => secret)) ∘ shareZeroRestrictHom params I := by
-    ext coeffs i
-    simpa [shareZeroRestrictHom] using share_add params 0 coeffs secret 0 i
-  rw [hshift, ← PMF.map_comp,
-    Cslib.Probability.PMF.uniformOfFintype_map_addHom (shareZeroRestrictHom params I)
-      (shareZeroRestrictHom_surjective params I hI),
-    PMF.uniformOfFintype_map_equiv]
+      PMF.uniformOfFintype (I → F) :=
+  PMF.uniformOfFintype_map_of_shift fun c =>
+    ⟨Equiv.addRight (interpCoeffs params I hI 0 c), fun coeffs => funext fun i => by
+      simpa using share_add params coeffs (interpCoeffs params I hI 0 c) secret 0 i⟩
 
 /-- Equivalence between `Randomness params` and shares on any exact `params.threshold`-party
 coalition `J` for a fixed secret `y`. -/

@@ -14,7 +14,6 @@ public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Sourc
 public import Mathlib.Algebra.Group.Pi.Basic
 public import Mathlib.Algebra.Group.Prod
 public import Mathlib.Data.Fintype.Pi
-import Mathlib.Algebra.BigOperators.Fin
 
 /-!
 # Benaloh–Leichter Secret Sharing Step for Monotone Boolean Formulas
@@ -137,37 +136,27 @@ variable {n : ℕ}
 /-- Party leaf counts vanish outside `F.leafSupport`. -/
 private theorem partyLeafCount_eq_zero_of_not_mem_leafSupport {p : Fin n} :
     ∀ {F : PosFormula n}, p ∉ F.leafSupport → F.partyLeafCount p = 0
-  | .var i, hp => by
-      simp only [leafSupport_var, Finset.mem_singleton] at hp
-      simp [partyLeafCount, Ne.symm hp]
+  | .var i, hp => by simpa [partyLeafCount, leafSupport_var, eq_comm] using hp
   | .and L R, hp | .or L R, hp => by
-      simp only [leafSupport_and, leafSupport_or, Finset.mem_union, not_or] at hp
-      simp only [partyLeafCount, partyLeafCount_eq_zero_of_not_mem_leafSupport hp.left,
-        partyLeafCount_eq_zero_of_not_mem_leafSupport hp.right, Nat.add_zero]
+      simp_all [partyLeafCount, partyLeafCount_eq_zero_of_not_mem_leafSupport]
 
 /-- In a read-once formula, every party occurs at most once at a leaf. -/
 theorem IsReadOnce.partyLeafCount_le_one (p : Fin n) :
     ∀ {F : PosFormula n}, F.IsReadOnce → F.partyLeafCount p ≤ 1
-  | .var i, _ => by
-      by_cases h : i = p <;> simp [partyLeafCount, h]
+  | .var i, _ => by by_cases h : i = p <;> simp [partyLeafCount, h]
   | .and L R, h | .or L R, h => by
-      simp only [isReadOnce_and, isReadOnce_or] at h
-      have hL := IsReadOnce.partyLeafCount_le_one p h.left
-      have hR := IsReadOnce.partyLeafCount_le_one p h.right.left
-      by_cases hpL : p ∈ L.leafSupport
-      · have hpR : p ∉ R.leafSupport := Finset.disjoint_left.mp h.right.right hpL
-        simp only [partyLeafCount, partyLeafCount_eq_zero_of_not_mem_leafSupport hpR, Nat.add_zero]
-        exact hL
-      · simp only [partyLeafCount, partyLeafCount_eq_zero_of_not_mem_leafSupport hpL, Nat.zero_add]
-        exact hR
+      simp only [isReadOnce_and, isReadOnce_or, partyLeafCount] at h ⊢
+      by_cases hp : p ∈ L.leafSupport
+      · simpa [partyLeafCount_eq_zero_of_not_mem_leafSupport (Finset.disjoint_left.mp h.2.2 hp)]
+          using IsReadOnce.partyLeafCount_le_one p h.1
+      · simpa [partyLeafCount_eq_zero_of_not_mem_leafSupport hp] using
+          IsReadOnce.partyLeafCount_le_one p h.2.1
 
 /-- Summing party leaf occurrences over all `p : Fin n` yields the total leaf count `F.leafSize`. -/
-theorem sum_partyLeafCount : ∀ F : PosFormula n, ∑ p : Fin n, F.partyLeafCount p = F.leafSize
-  | .var i => by
-      simp [partyLeafCount, leafSize_var]
-  | .and L R | .or L R => by
-      simp only [partyLeafCount, leafSize_and, leafSize_or, Finset.sum_add_distrib]
-      rw [sum_partyLeafCount L, sum_partyLeafCount R]
+theorem sum_partyLeafCount : ∀ F : PosFormula n, ∑ p : Fin n, F.partyLeafCount p = F.leafSize := by
+  intro F
+  induction F <;>
+    simp_all [partyLeafCount, leafSize_var, leafSize_and, leafSize_or, Finset.sum_add_distrib]
 
 /-- The monotone `AccessStructure` defined by a positive Boolean formula `F`. -/
 @[expose] def accessStructure : PosFormula n → AccessStructure (Fin n)
@@ -180,28 +169,15 @@ characteristic indicator of `S`. -/
 @[simp]
 theorem authorized_accessStructure_iff :
     ∀ (F : PosFormula n) (S : Finset (Fin n)),
-      F.accessStructure.authorized S ↔ F.eval (fun i => decide (i ∈ S)) = true
-  | .var i, S => by
-      simp only [accessStructure, AccessStructure.ofSets_authorized_iff, eval_var,
-        Set.mem_singleton_iff, exists_eq_left, Finset.singleton_subset_iff, decide_eq_true_eq]
-  | .and L R, S => by
-      simp only [accessStructure, AccessStructure.inter_authorized_iff, eval_and, Bool.and_eq_true]
-      exact and_congr (authorized_accessStructure_iff L S) (authorized_accessStructure_iff R S)
-  | .or L R, S => by
-      simp only [accessStructure, AccessStructure.union_authorized_iff, eval_or, Bool.or_eq_true]
-      exact or_congr (authorized_accessStructure_iff L S) (authorized_accessStructure_iff R S)
+      F.accessStructure.authorized S ↔ F.eval (fun i => decide (i ∈ S)) = true := by
+  intro F S
+  induction F <;> simp_all [accessStructure]
 
 /-- No positive Boolean formula authorizes the empty coalition. -/
 theorem not_authorized_accessStructure_empty :
-    ∀ F : PosFormula n, ¬ F.accessStructure.authorized ∅
-  | .var i => by simp [accessStructure]
-  | .and L R => by
-      rw [accessStructure, AccessStructure.inter_authorized_iff]
-      exact fun h => not_authorized_accessStructure_empty L h.left
-  | .or L R => by
-      rw [accessStructure, AccessStructure.union_authorized_iff]
-      exact fun h =>
-        h.elim (not_authorized_accessStructure_empty L) (not_authorized_accessStructure_empty R)
+    ∀ F : PosFormula n, ¬ F.accessStructure.authorized ∅ := by
+  intro F
+  induction F <;> simp_all [accessStructure]
 
 end PosFormula
 
@@ -325,8 +301,7 @@ theorem card_share (G : Type u) [Fintype G] (F : PosFormula n) (p : Fin n) :
 /-- Total number of distinct share profiles across all parties equals `|G| ^ F.leafSize`. -/
 theorem card_pi_share (G : Type u) [Fintype G] (F : PosFormula n) :
     Fintype.card ((p : Fin n) → Share G p F) = Fintype.card G ^ F.leafSize := by
-  rw [Fintype.card_pi]
-  simp only [card_share, Finset.prod_pow_eq_pow_sum, PosFormula.sum_partyLeafCount]
+  simp [Fintype.card_pi, card_share, Finset.prod_pow_eq_pow_sum, PosFormula.sum_partyLeafCount]
 
 /-- Deterministic Benaloh–Leichter-style sharing map: given randomness `r : Randomness G F`,
 `secret : G`, and party `p : Fin n`, returns party `p`'s share tree. -/
@@ -342,25 +317,17 @@ theorem share_add {G : Type u} [AddCommGroup G] :
       share (F := F) (r₁ + r₂) (secret₁ + secret₂) p =
         share (F := F) r₁ secret₁ p + share (F := F) r₂ secret₂ p
   | .var _, _, _, _, _, _ => rfl
-  | .and L R, ⟨g₁, rL₁, rR₁⟩, ⟨g₂, rL₂, rR₂⟩, secret₁, secret₂, p => by
-      have ihL := share_add (F := L) rL₁ rL₂ g₁ g₂ p
-      have ihR := share_add (F := R) rR₁ rR₂ (secret₁ - g₁) (secret₂ - g₂) p
-      have hsub : secret₁ + secret₂ - (g₁ + g₂) = (secret₁ - g₁) + (secret₂ - g₂) := by abel
-      refine Prod.ext ihL ?_
-      change share (F := R) (rR₁ + rR₂) (secret₁ + secret₂ - (g₁ + g₂)) p =
-        share (F := R) rR₁ (secret₁ - g₁) p + share (F := R) rR₂ (secret₂ - g₂) p
-      rw [hsub, ihR]
-  | .or L R, ⟨rL₁, rR₁⟩, ⟨rL₂, rR₂⟩, secret₁, secret₂, p =>
-      Prod.ext (share_add (F := L) rL₁ rL₂ secret₁ secret₂ p)
-        (share_add (F := R) rR₁ rR₂ secret₁ secret₂ p)
+  | .and _ R, ⟨g₁, rL₁, rR₁⟩, ⟨g₂, rL₂, rR₂⟩, s₁, s₂, p =>
+      Prod.ext (share_add rL₁ rL₂ g₁ g₂ p)
+        (show share (F := R) (rR₁ + rR₂) (s₁ + s₂ - (g₁ + g₂)) p = _ from
+          (show s₁ - g₁ + (s₂ - g₂) = s₁ + s₂ - (g₁ + g₂) by abel) ▸
+            share_add rR₁ rR₂ (s₁ - g₁) (s₂ - g₂) p)
+  | .or _ _, ⟨rL₁, rR₁⟩, ⟨rL₂, rR₂⟩, s₁, s₂, p =>
+      Prod.ext (share_add rL₁ rL₂ s₁ s₂ p) (share_add rR₁ rR₂ s₁ s₂ p)
 
 private theorem share_zero {G : Type u} [AddCommGroup G] (F : PosFormula n) (p : Fin n) :
     share (F := F) (0 : Randomness G F) 0 p = 0 := by
-  have h := share_add (F := F) (0 : Randomness G F) 0 0 0 p
-  rw [add_zero, add_zero] at h
-  exact add_left_cancel
-    (show share (F := F) 0 0 p + share (F := F) 0 0 p = share (F := F) 0 0 p + 0 by
-      rw [add_zero]; exact h.symm)
+  simpa using (share_add (G := G) (F := F) 0 0 0 0 p).symm
 
 /-- Partial recursive Benaloh–Leichter-style reconstruction for a coalition `S`: returns
 `some secret` when `S` satisfies the formula, and `none` otherwise. -/
@@ -383,18 +350,13 @@ theorem reconstruct?_eq_none_of_eval_false {G : Type u} [AddCommGroup G] :
     ∀ (F : PosFormula n) (S : Finset (Fin n)),
       F.eval (fun i => decide (i ∈ S)) = false →
       ∀ v : (p : S) → Share G p.val F, reconstruct? F S v = none
-  | .var i, S, heval, v => by
-      simp only [PosFormula.eval_var, decide_eq_false_iff_not] at heval
-      simp [reconstruct?, heval]
-  | .and L R, S, heval, v => by
-      simp only [PosFormula.eval_and, Bool.and_eq_false_iff] at heval
-      rcases heval with hL | hR
-      · simp [reconstruct?, reconstruct?_eq_none_of_eval_false L S hL]
-      · simp [reconstruct?, reconstruct?_eq_none_of_eval_false R S hR]
-  | .or L R, S, heval, v => by
-      simp only [PosFormula.eval_or, Bool.or_eq_false_iff] at heval
-      simp [reconstruct?, reconstruct?_eq_none_of_eval_false L S heval.left,
-        reconstruct?_eq_none_of_eval_false R S heval.right]
+  | .var _, _, _, _ => by simp_all [reconstruct?]
+  | .and L R, S, h, _ => by
+      rcases Bool.and_eq_false_iff.mp h with h | h <;>
+        simp [reconstruct?, reconstruct?_eq_none_of_eval_false _ S h]
+  | .or L R, S, _, _ => by
+      simp_all [reconstruct?, reconstruct?_eq_none_of_eval_false L S,
+        reconstruct?_eq_none_of_eval_false R S]
 
 /-- On any authorized coalition `S`, `reconstruct?` recovers `secret` from the honest shares for
 every randomness tree `r`. -/
@@ -403,22 +365,14 @@ theorem reconstruct?_share_of_eval_true {G : Type u} [AddCommGroup G] :
       F.eval (fun i => decide (i ∈ S)) = true →
       ∀ (r : Randomness G F) (secret : G),
         reconstruct? F S (fun p => share r secret p.val) = some secret
-  | .var i, S, heval, _, secret => by
-      simp only [PosFormula.eval_var, decide_eq_true_eq] at heval
-      simp [reconstruct?, share, heval]
-  | .and L R, S, heval, ⟨g, rL, rR⟩, secret => by
-      simp only [PosFormula.eval_and, Bool.and_eq_true] at heval
-      have ihL := reconstruct?_share_of_eval_true L S heval.left rL g
-      have ihR := reconstruct?_share_of_eval_true R S heval.right rR (secret - g)
-      simp [reconstruct?, share, ihL, ihR]
-  | .or L R, S, heval, ⟨rL, rR⟩, secret => by
-      simp only [PosFormula.eval_or, Bool.or_eq_true] at heval
-      by_cases hL : L.eval (fun i => decide (i ∈ S)) = true
-      · simp [reconstruct?, share, reconstruct?_share_of_eval_true L S hL rL secret]
-      · have hL_false : L.eval (fun i => decide (i ∈ S)) = false := Bool.eq_false_iff.mpr hL
-        have hR : R.eval (fun i => decide (i ∈ S)) = true := heval.resolve_left hL
-        simp [reconstruct?, share, reconstruct?_eq_none_of_eval_false L S hL_false,
-          reconstruct?_share_of_eval_true R S hR rR secret]
+  | .var _, _, _, _, _ => by simp_all [reconstruct?, share]
+  | .and L R, S, _, ⟨g, rL, rR⟩, _ => by
+      simp_all [reconstruct?, share, reconstruct?_share_of_eval_true L S,
+        reconstruct?_share_of_eval_true R S]
+  | .or L R, S, _, ⟨rL, rR⟩, _ => by
+      cases hL : L.eval (fun i => decide (i ∈ S)) <;>
+        simp_all [reconstruct?, share, reconstruct?_eq_none_of_eval_false L S,
+          reconstruct?_share_of_eval_true L S, reconstruct?_share_of_eval_true R S]
 
 /-- Total reconstruction combiner returning `0` when `reconstruct?` returns `none`, for
 `AccessScheme` compatibility. -/
@@ -431,9 +385,8 @@ theorem reconstruct?_share_of_eval_true {G : Type u} [AddCommGroup G] :
 theorem reconstruct_share {G : Type u} [AddCommGroup G] {F : PosFormula n} {S : Finset (Fin n)}
     (hS : F.accessStructure.authorized S) (r : Randomness G F) (secret : G) :
     reconstruct F S (fun p => share r secret p.val) = secret := by
-  rw [reconstruct, reconstruct?_share_of_eval_true F S
-    ((PosFormula.authorized_accessStructure_iff F S).mp hS) r secret]
-  rfl
+  simp [reconstruct,
+    reconstruct?_share_of_eval_true F S ((PosFormula.authorized_accessStructure_iff F S).mp hS)]
 
 /-- Additive reconstruction: reconstructing the pointwise sum of two authorized shares recovers
 `secret₁ + secret₂`. -/
@@ -441,38 +394,25 @@ theorem reconstruct_share_add {G : Type u} [AddCommGroup G] {F : PosFormula n} {
     (hS : F.accessStructure.authorized S) (r₁ r₂ : Randomness G F) (secret₁ secret₂ : G) :
     reconstruct F S (fun p => share r₁ secret₁ p.val + share r₂ secret₂ p.val) =
       secret₁ + secret₂ := by
-  simp_rw [← share_add]
-  exact reconstruct_share hS (r₁ + r₂) (secret₁ + secret₂)
+  simpa only [← share_add] using reconstruct_share hS (r₁ + r₂) (secret₁ + secret₂)
 
 private theorem exists_randomness_null {G : Type u} [AddCommGroup G] :
     ∀ (F : PosFormula n) (S : Finset (Fin n)),
       F.eval (fun i => decide (i ∈ S)) = false →
       ∀ Δ : G, ∃ δ : Randomness G F, ∀ p ∈ S, share (F := F) δ Δ p = 0
-  | .var i, S, heval, _ => by
-      simp only [PosFormula.eval_var, decide_eq_false_iff_not] at heval
-      refine ⟨PUnit.unit, fun p hp => ?_⟩
-      funext ⟨h⟩
-      exact absurd h (ne_of_mem_of_not_mem hp heval).symm
-  | .or L R, S, heval, Δ => by
-      simp only [PosFormula.eval_or, Bool.or_eq_false_iff] at heval
-      obtain ⟨δL, hδL⟩ := exists_randomness_null L S heval.left Δ
-      obtain ⟨δR, hδR⟩ := exists_randomness_null R S heval.right Δ
-      exact ⟨(δL, δR), fun p hp => Prod.ext (hδL p hp) (hδR p hp)⟩
-  | .and L R, S, heval, Δ => by
-      simp only [PosFormula.eval_and, Bool.and_eq_false_iff] at heval
-      rcases heval with hL | hR
+  | .var _, _, _, _ => ⟨PUnit.unit, fun _ _ => funext fun ⟨_⟩ => by simp_all⟩
+  | .or L R, S, h, Δ => by
+      obtain ⟨δL, hL⟩ := exists_randomness_null L S (Bool.or_eq_false_iff.mp h).1 Δ
+      obtain ⟨δR, hR⟩ := exists_randomness_null R S (Bool.or_eq_false_iff.mp h).2 Δ
+      exact ⟨(δL, δR), fun p hp => Prod.ext (hL p hp) (hR p hp)⟩
+  | .and L R, S, h, Δ => by
+      rcases Bool.and_eq_false_iff.mp h with hL | hR
       · obtain ⟨δL, hδL⟩ := exists_randomness_null L S hL Δ
-        refine ⟨(Δ, δL, 0), fun p hp => Prod.ext (hδL p hp) ?_⟩
-        change share (F := R) (0 : Randomness G R) (Δ - Δ) p = 0
-        rw [sub_self]
-        exact share_zero R p
+        exact ⟨(Δ, δL, 0), fun p hp => Prod.ext (hδL p hp)
+          (show share (F := R) 0 (Δ - Δ) p = 0 from (sub_self Δ).symm ▸ share_zero R p)⟩
       · obtain ⟨δR, hδR⟩ := exists_randomness_null R S hR Δ
-        refine ⟨(0, 0, δR), fun p hp => Prod.ext ?_ ?_⟩
-        · change share (F := L) (0 : Randomness G L) 0 p = 0
-          exact share_zero L p
-        · change share (F := R) δR (Δ - 0) p = 0
-          rw [sub_zero]
-          exact hδR p hp
+        exact ⟨(0, 0, δR), fun p hp => Prod.ext (share_zero L p)
+          (show share (F := R) δR (Δ - 0) p = 0 from (sub_zero Δ).symm ▸ hδR p hp)⟩
 
 /-- Intermediate Benaloh–Leichter step after CRYPTO 1988 (#5684): exact `PMF` perfect privacy
 under any translation-invariant randomness distribution
@@ -485,19 +425,10 @@ theorem viewDist_eq_of_not_authorized {G : Type u} [AddCommGroup G] (F : PosForm
     {S : Finset (Fin n)} (hS : ¬ F.accessStructure.authorized S) (secret₀ secret₁ : G) :
     AccessStructure.viewDistOf P (share (F := F)) S secret₀ =
       AccessStructure.viewDistOf P (share (F := F)) S secret₁ := by
-  have heval : F.eval (fun i => decide (i ∈ S)) = false :=
-    Bool.eq_false_iff.mpr fun ht =>
-      hS ((PosFormula.authorized_accessStructure_iff F S).mpr ht)
-  obtain ⟨δ, hδ⟩ := exists_randomness_null F S heval (secret₁ - secret₀)
-  have hshift :
-      ∀ r : Randomness G F,
-        (fun p : S => share (F := F) r secret₀ p.val) =
-          fun p : S => share (F := F) (r + δ) secret₁ p.val := by
-    intro r
-    funext p
-    rw [show secret₁ = secret₀ + (secret₁ - secret₀) by abel,
-      share_add, hδ p.val p.property, add_zero]
-  exact AccessStructure.viewDistOf_eq_of_map_add_eq (hP δ) hshift
+  obtain ⟨δ, hδ⟩ := exists_randomness_null F S (by simpa using hS) (secret₁ - secret₀)
+  refine AccessStructure.viewDistOf_eq_of_map_add_eq (hP δ) fun r => funext fun p => ?_
+  rw [show secret₁ = secret₀ + (secret₁ - secret₀) by abel, share_add, hδ p.val p.property,
+    add_zero]
 
 /-- Intermediate Benaloh–Leichter secret-sharing step for `F` packaged as an `AccessScheme` over
 `SourceClass.translationInvariant (Randomness G F)`. Over finite `G`,

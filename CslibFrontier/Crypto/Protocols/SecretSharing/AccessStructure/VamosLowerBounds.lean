@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.InformationBounds
+import CslibFrontier.Probability.IngletonConeFour
 import CslibFrontier.Tactic.FinsetCard
 
 /-!
@@ -146,23 +147,18 @@ private theorem isVamosCircuit4_card {X : Finset (Fin 8)} (hX : IsVamosCircuit4 
 private theorem vamosRank_eq (X : Finset (Fin 8)) :
     vamosRank X = min 4 X.card - if IsVamosCircuit4 X then 1 else 0 := by
   by_cases hX : IsVamosCircuit4 X
-  · have := isVamosCircuit4_card hX
-    simp only [vamosRank, show ¬ X.card ≤ 3 by omega, hX, ↓reduceIte]
-    omega
-  · simp only [vamosRank, hX, ↓reduceIte]
+  · simp [vamosRank, hX, isVamosCircuit4_card hX]
+  · simp only [vamosRank, hX, ↓reduceIte, Nat.sub_zero, min_def]
     split_ifs <;> omega
 
 private theorem vamosRank_mono {S T : Finset (Fin 8)} (hST : S ⊆ T) :
     vamosRank S ≤ vamosRank T := by
-  have hc := Finset.card_le_card hST
+  have := Finset.card_le_card hST
+  have := @isVamosCircuit4_card S
+  have := @isVamosCircuit4_card T
+  have : T.card ≤ S.card → S = T := Finset.eq_of_subset_of_card_le hST
   simp only [vamosRank_eq]
-  by_cases hT : IsVamosCircuit4 T
-  · have := isVamosCircuit4_card hT
-    have hne : IsVamosCircuit4 S ∨ S.card < 4 := or_iff_not_imp_left.mpr fun hS =>
-      lt_of_le_of_ne (by omega) fun h => hS (Finset.eq_of_subset_of_card_le hST (by omega) ▸ hT)
-    rcases hne with hS | hS <;> simp_all only [↓reduceIte] <;> (try split_ifs) <;> omega
-  · simp only [hT, ↓reduceIte]
-    omega
+  split_ifs <;> grind
 
 private theorem vamosRank_submod (S T : Finset (Fin 8)) :
     vamosRank (S ∪ T) + vamosRank (S ∩ T) ≤ vamosRank S + vamosRank T := by
@@ -171,21 +167,14 @@ private theorem vamosRank_submod (S T : Finset (Fin 8)) :
       rcases hboth.2 with rfl | rfl | rfl | rfl | rfl <;> decide
   have hcard : (S ∪ T).card + (S ∩ T).card = S.card + T.card ∧
       S.card ≤ (S ∪ T).card ∧ (S ∩ T).card ≤ S.card ∧ T.card ≤ (S ∪ T).card := by finset_card
-  by_cases hnone : ¬ IsVamosCircuit4 S ∧ ¬ IsVamosCircuit4 T
-  · simp only [vamosRank_eq, hnone.1, hnone.2, ↓reduceIte]
-    omega
-  wlog hS : IsVamosCircuit4 S generalizing S T with H
-  · rw [Finset.union_comm, Finset.inter_comm, add_comm (vamosRank S)]
-    exact H T S (by tauto) (by finset_card) (by tauto) (by tauto)
-  have hT : ¬ IsVamosCircuit4 T := fun h => hboth ⟨hS, h⟩
-  have hSc := isVamosCircuit4_card hS
-  have hU : IsVamosCircuit4 (S ∪ T) ∨ (S ∪ T).card ≠ 4 := or_iff_not_imp_right.mpr fun hc => by
-    rwa [← Finset.eq_of_subset_of_card_le (Finset.subset_union_left (s₁ := S) (s₂ := T)) (by omega)]
-  have hI : IsVamosCircuit4 (S ∩ T) ∨ (S ∩ T).card ≠ 4 := or_iff_not_imp_right.mpr fun hc => by
-    rwa [Finset.eq_of_subset_of_card_le (Finset.inter_subset_left (s₁ := S) (s₂ := T)) (by omega)]
-  simp only [vamosRank_eq, hS, hT, ↓reduceIte]
-  rcases hU with hU | hU <;> rcases hI with hI | hI <;> simp_all only [↓reduceIte] <;>
-    (try split_ifs) <;> omega
+  have := @isVamosCircuit4_card S
+  have := @isVamosCircuit4_card T
+  have := Finset.eq_of_subset_of_card_le (Finset.subset_union_left (s₁ := S) (s₂ := T))
+  have := Finset.eq_of_subset_of_card_le (Finset.inter_subset_left (s₁ := S) (s₂ := T))
+  have := Finset.eq_of_subset_of_card_le (Finset.subset_union_right (s₁ := S) (s₂ := T))
+  have := Finset.eq_of_subset_of_card_le (Finset.inter_subset_right (s₁ := S) (s₂ := T))
+  simp only [vamosRank_eq]
+  split_ifs <;> grind
 
 /-- The Vámos matroid rank vector `vamosRankVec` is a Shannon polymatroid. -/
 theorem vamosRankVec_isPolymatroid : IsPolymatroid vamosRankVec where
@@ -198,17 +187,16 @@ private theorem perm_preserves_vamosRank (φ : Equiv.Perm (Fin 8))
     (hclosed : ∀ B : Finset (Fin 8), IsVamosCircuit4 B → IsVamosCircuit4 (B.image φ))
     (S : Finset (Fin 8)) :
     vamosRank (S.image φ) = vamosRank S := by
-  have hmem (X : Finset (Fin 8)) : X ∈ vamosCircuits ↔ IsVamosCircuit4 X := by simp [vamosCircuits]
-  have hinj : Function.Injective (Finset.image φ) := Finset.image_injective φ.injective
-  have hsub : vamosCircuits.image (Finset.image φ) ⊆ vamosCircuits := fun _ hX => by
-    rcases Finset.mem_image.mp hX with ⟨B, hB, rfl⟩
-    exact (hmem _).mpr (hclosed B ((hmem B).mp hB))
+  have hinj := Finset.image_injective φ.injective
   have heq : vamosCircuits.image (Finset.image φ) = vamosCircuits :=
-    Finset.eq_of_subset_of_card_le hsub (by rw [Finset.card_image_of_injective _ hinj])
+    Finset.eq_of_subset_of_card_le (Finset.image_subset_iff.mpr fun B hB => by
+      simpa [vamosCircuits] using hclosed B (by simpa [vamosCircuits] using hB))
+      (Finset.card_image_of_injective _ hinj).ge
   have hiff : IsVamosCircuit4 (S.image φ) ↔ IsVamosCircuit4 S := by
-    rw [← hmem, ← hmem]
-    conv_lhs => rw [← heq]
-    simp [hinj.eq_iff]
+    have hmem : S.image φ ∈ vamosCircuits.image (Finset.image φ) ↔ S ∈ vamosCircuits := by
+      simp [hinj.eq_iff]
+    rw [heq] at hmem
+    simpa [vamosCircuits] using hmem
   simp only [vamosRank_eq, Finset.card_image_of_injective S φ.injective, hiff]
 
 /-- Matroid port access structure on `Fin 7` induced by the Vámos matroid `V_8` with the dealer
@@ -258,15 +246,11 @@ is authorized. -/
 theorem vamosPortAccess_isNontrivial (σ : Equiv.Perm (Fin 8)) :
     (vamosPortAccess σ).IsNontrivial := by
   refine ⟨by simp [vamosPortAccess, vamosRank], ?_⟩
-  have hcard (S : Finset (Fin 8)) (h : 4 < S.card := by decide) : 4 < (S.image σ).card := by
-    rwa [Finset.card_image_of_injective _ σ.injective]
-  have hrank (S : Finset (Fin 8)) (h : 4 < S.card) : vamosRank S = 4 := by
-    have hc : ¬ IsVamosCircuit4 S := fun hc => by
-      have := isVamosCircuit4_card hc
-      omega
-    simp only [vamosRank, show ¬ S.card ≤ 3 by omega, hc, ↓reduceIte]
-  change vamosRank _ = vamosRank _
-  rw [hrank _ (hcard _), hrank _ (hcard _)]
+  have hrank (S : Finset (Fin 8)) (h : 4 < S.card := by decide) : vamosRank (S.image σ) = 4 := by
+    have := Finset.card_image_of_injective S σ.injective
+    have := @isVamosCircuit4_card (S.image σ)
+    grind [vamosRank_eq]
+  exact (hrank _).trans (hrank _).symm
 
 /-- Every Vámos matroid port `vamosPortAccess σ` (including both `vamosV1Access` and
 `vamosV6Access`) is **polymatroidally (`κ`-) ideal**, witnessed by the permuted Vámos rank
@@ -274,25 +258,21 @@ vector `S ↦ vamosRankVec (S.image σ)` with `shareRatio = 1`. -/
 theorem vamosPortAccess_isIdeal_rankVec (σ : Equiv.Perm (Fin 8)) :
     IsIdealSecretSharing (by decide : 0 < 7) (vamosPortAccess σ)
       (fun S => vamosRankVec (S.image σ)) := by
-  have hsing (x : Fin 8) : vamosRankVec (({x} : Finset (Fin 8)).image σ) = 1 := by
-    simp [vamosRankVec, vamosRank]
-  refine ⟨⟨vamosRankVec_isPolymatroid.comp_image_perm σ, hsing _ ▸ zero_lt_one,
-    fun X hX => congrArg Nat.cast hX, fun X hX => ?_⟩, ?_⟩
+  have hsing (x : Fin 8) : vamosRank {x} = 1 := by simp [vamosRank]
+  refine ⟨⟨vamosRankVec_isPolymatroid.comp_image_perm σ,
+    by simp [vamosRankVec, hsing], fun _ hX => congrArg Nat.cast hX, fun X hX => ?_⟩, ?_⟩
   · have hle := vamosRank_mono (Finset.image_subset_image (f := σ)
       (Finset.subset_union_left (s₁ := liftPart X) (s₂ := {secretIdx 7})))
     have hsm := vamosRank_submod ((liftPart X).image σ) (({secretIdx 7} : Finset (Fin 8)).image σ)
-    have h1 : vamosRank (({secretIdx 7} : Finset (Fin 8)).image σ) = 1 := by simp [vamosRank]
-    rw [← Finset.image_union] at hsm
-    have hne : vamosRank ((liftPart X ∪ {secretIdx 7}).image σ) ≠
-        vamosRank ((liftPart X).image σ) := hX
-    rw [hsing]
-    unfold vamosRankVec
-    exact_mod_cast (show vamosRank ((liftPart X ∪ {secretIdx 7}).image σ) =
-      vamosRank ((liftPart X).image σ) + 1 by omega)
-  · rw [shareRatio, hsing, div_one]
-    exact le_antisymm ((maxShare_le_iff _ _).mpr fun i => (hsing _).le)
-      ((hsing (0 : Fin 7).castSucc).symm.trans_le
-        (single_le_maxShare (by decide : 0 < 7) (fun S => vamosRankVec (S.image σ)) 0))
+    rw [← Finset.image_union, Finset.image_singleton, hsing] at hsm
+    simp only [vamosPortAccess] at hX
+    simp only [vamosRankVec, Finset.image_singleton, hsing]
+    exact_mod_cast (by omega : vamosRank ((liftPart X ∪ {secretIdx 7}).image σ) =
+      vamosRank ((liftPart X).image σ) + 1)
+  · rw [shareRatio, vamosRankVec, Finset.image_singleton, hsing, Nat.cast_one, div_one]
+    exact le_antisymm ((maxShare_le_iff _ _).mpr fun _ => by simp [vamosRankVec, hsing])
+      (by simpa [vamosRankVec, hsing] using
+        single_le_maxShare (by decide : 0 < 7) (fun S => vamosRankVec (S.image σ)) 0)
 
 end VamosMatroidPorts
 
@@ -312,37 +292,36 @@ private def portDelta (σ : Equiv.Perm (Fin 8)) (S : Finset (Fin 8)) : ℤ :=
   if secretIdx 7 ∈ S ∧ vamosRank (S.image σ) ≠ vamosRank ((S.erase (secretIdx 7)).image σ)
   then 1 else 0
 
+private theorem liftPart_projPart_of_notMem {T : Finset (Fin 8)} (h7 : secretIdx 7 ∉ T) :
+    liftPart (projPart T) = T :=
+  Finset.ext fun z => Fin.lastCases
+    (by simp [show Fin.last 7 = secretIdx 7 from rfl, secretIdx_notMem_liftPart, h7])
+    (fun _ => by simp) z
+
 private theorem port_erase7_eq {σ : Equiv.Perm (Fin 8)} {h : Finset (Fin 8) → ℝ}
     (hss : IsSecretSharingPolymatroid (vamosPortAccess σ) h) (h1 : h {secretIdx 7} = 1)
     (S : Finset (Fin 8)) :
     h S = h (S.erase (secretIdx 7)) + (portDelta σ S : ℝ) := by
   by_cases h7 : secretIdx 7 ∈ S
-  · have hX : liftPart (projPart (S.erase (secretIdx 7))) = S.erase (secretIdx 7) := by
-      ext z
-      exact Fin.lastCases
-        (by simp [show Fin.last 7 = secretIdx 7 from rfl, secretIdx_notMem_liftPart])
-        (fun _ => by simp [liftPart, projPart]) z
-    have hS : liftPart (projPart (S.erase (secretIdx 7))) ∪ {secretIdx 7} = S := by
-      rw [hX, Finset.union_singleton, Finset.insert_erase h7]
-    have hauth : (vamosPortAccess σ).authorized (projPart (S.erase (secretIdx 7))) ↔
-        vamosRank (S.image σ) = vamosRank ((S.erase (secretIdx 7)).image σ) := by
-      simp only [vamosPortAccess]
-      rw [hS, hX]
+  · let X := projPart (S.erase (secretIdx 7))
+    have hX : liftPart X = S.erase (secretIdx 7) :=
+      liftPart_projPart_of_notMem (Finset.notMem_erase (secretIdx 7) S)
+    have hS : S.erase (secretIdx 7) ∪ {secretIdx 7} = S :=
+      (Finset.union_singleton _ _).trans (Finset.insert_erase h7)
     by_cases hr : vamosRank (S.image σ) = vamosRank ((S.erase (secretIdx 7)).image σ)
-    · have hrec := hss.reconstruct _ (hauth.mpr hr)
-      rw [hS, hX] at hrec
+    · have hrec := hS ▸ hX ▸ hss.reconstruct X (by simp only [vamosPortAccess, hX, hS, hr])
       simp [portDelta, h7, hr, hrec]
-    · have hsec := hss.secrecy _ (mt hauth.mp hr)
-      rw [hS, hX, h1] at hsec
-      simp [portDelta, h7, hr, hsec]
+    · have hsec := hS ▸ hX ▸ hss.secrecy X
+        (by simp only [vamosPortAccess, hX, hS, hr, not_false_eq_true])
+      simp [portDelta, h7, hr, hsec, h1]
   · simp [portDelta, h7]
 
 private theorem port_eq {σ : Equiv.Perm (Fin 8)} {h : Finset (Fin 8) → ℝ}
     (hss : IsSecretSharingPolymatroid (vamosPortAccess σ) h) (h1 : h {secretIdx 7} = 1)
-    (S T : Finset (Fin 8)) (d : ℤ) (c : ℝ)
-    (hT : S.erase (secretIdx 7) = T := by decide) (hd : portDelta σ S = d := by decide)
-    (hc : (d : ℝ) = c := by norm_num) : h S = h T + c := by
-  rw [port_erase7_eq hss h1 S, hT, hd, hc]
+    (S T : Finset (Fin 8)) (d : ℤ := 0)
+    (hT : S.erase (secretIdx 7) = T := by decide) (hd : portDelta σ S = d := by decide) :
+    h S = h T + (d : ℝ) := by
+  rw [port_erase7_eq hss h1 S, hT, hd]
 
 private theorem port_gap_le {σ : Equiv.Perm (Fin 8)} {h : Finset (Fin 8) → ℝ}
     (hss : IsSecretSharingPolymatroid (vamosPortAccess σ) h) (h1 : h {secretIdx 7} = 1)
@@ -366,92 +345,51 @@ private theorem shareRatio_ge_and_infoRate_le {hn : 0 < n} {Γ : AccessStructure
 
 private theorem perm_fix7_castSucc (φ : Equiv.Perm (Fin 8))
     (hφ7 : φ (secretIdx 7) = secretIdx 7) (i : Fin 7) :
-    ∃ j : Fin 7, φ i.castSucc = j.castSucc := by
+    ∃ j : Fin 7, φ i.castSucc = j.castSucc :=
   have hne : (φ i.castSucc).val ≠ 7 := fun h =>
     castSucc_ne_secretIdx i (φ.injective ((Fin.ext h).trans hφ7.symm))
-  exact ⟨⟨(φ i.castSucc).val, by omega⟩, Fin.ext rfl⟩
-
-private theorem perm_fix7_liftPart (φ : Equiv.Perm (Fin 8))
-    (hφ7 : φ (secretIdx 7) = secretIdx 7) (X : Finset (Fin 7)) :
-    (liftPart X).image φ = liftPart (projPart ((liftPart X).image φ)) := by
-  ext z
-  refine Fin.lastCases ?_ (fun i => by simp [liftPart, projPart]) z
-  simp only [show Fin.last 7 = secretIdx 7 from rfl, secretIdx_notMem_liftPart, iff_false,
-    Finset.mem_image, not_exists, not_and]
-  exact fun x hx hfx => secretIdx_notMem_liftPart X (φ.injective (hfx.trans hφ7.symm) ▸ hx)
+  ⟨⟨(φ i.castSucc).val, by omega⟩, Fin.ext rfl⟩
 
 private theorem maxShare_image_perm_eq (φ : Equiv.Perm (Fin 8))
     (hφ7 : φ (secretIdx 7) = secretIdx 7) (h : Finset (Fin 8) → ℝ) :
     maxShare (by decide : 0 < 7) (fun S => h (S.image φ)) =
       maxShare (by decide : 0 < 7) h := by
-  have hle (ψ : Equiv.Perm (Fin 8)) (hψ : ψ (secretIdx 7) = secretIdx 7) (g : Finset (Fin 8) → ℝ) :
+  have hle (ψ : Equiv.Perm (Fin 8)) (hψ : ψ (secretIdx 7) = secretIdx 7) (g) :
       maxShare (by decide : 0 < 7) (fun S => g (S.image ψ)) ≤ maxShare (by decide : 0 < 7) g :=
     (maxShare_le_iff _ _).mpr fun i => by
       obtain ⟨j, hj⟩ := perm_fix7_castSucc ψ hψ i
       simpa [Finset.image_singleton, hj] using single_le_maxShare (by decide : 0 < 7) g j
-  refine le_antisymm (hle φ hφ7 h) ?_
-  simpa [Finset.image_image] using
-    hle φ.symm (φ.symm_apply_eq.mpr hφ7.symm) (fun S => h (S.image φ))
+  exact le_antisymm (hle φ hφ7 h) (by
+    simpa [Finset.image_image] using
+      hle φ.symm (φ.symm_apply_eq.mpr hφ7.symm) (fun S => h (S.image φ)))
 
 private theorem port_comp_perm {σ ρ : Equiv.Perm (Fin 8)} {h : Finset (Fin 8) → ℝ}
     (hss : IsSecretSharingPolymatroid (vamosPortAccess σ) h) (φ : Equiv.Perm (Fin 8))
     (hφ7 : φ (secretIdx 7) = secretIdx 7)
     (hrank : ∀ S : Finset (Fin 8), vamosRank ((S.image φ).image σ) = vamosRank (S.image ρ)) :
     IsSecretSharingPolymatroid (vamosPortAccess ρ) (fun S => h (S.image φ)) := by
-  have hY (X : Finset (Fin 7)) := perm_fix7_liftPart φ hφ7 X
-  have hU (X : Finset (Fin 7)) : liftPart (projPart ((liftPart X).image φ)) ∪ {secretIdx 7} =
-      (liftPart X ∪ {secretIdx 7}).image φ := by
-    rw [Finset.image_union, Finset.image_singleton, hφ7, ← hY]
-  have hauth (X : Finset (Fin 7)) :
-      (vamosPortAccess σ).authorized (projPart ((liftPart X).image φ)) ↔
-        (vamosPortAccess ρ).authorized X := by
-    change vamosRank ((liftPart _ ∪ {secretIdx 7}).image σ) = vamosRank ((liftPart _).image σ) ↔
-      vamosRank ((liftPart X ∪ {secretIdx 7}).image ρ) = vamosRank ((liftPart X).image ρ)
-    rw [hU, ← hY, hrank, hrank]
-  refine ⟨hss.isPolymatroid.comp_image_perm φ,
-    by simpa [Finset.image_singleton, hφ7] using hss.secret_pos, fun X hX => ?_, fun X hX => ?_⟩
-  · have hrec := hss.reconstruct _ ((hauth X).mpr hX)
-    rwa [hU, ← hY] at hrec
-  · have hsec := hss.secrecy _ (mt (hauth X).mp hX)
-    rw [Finset.image_singleton, hφ7]
-    rwa [hU, ← hY] at hsec
+  have hY (X : Finset (Fin 7)) :
+      liftPart (projPart ((liftPart X).image φ)) = (liftPart X).image φ :=
+    liftPart_projPart_of_notMem fun h =>
+      let ⟨_, hx, hfx⟩ := Finset.mem_image.mp h
+      secretIdx_notMem_liftPart X (φ.injective (hfx.trans hφ7.symm) ▸ hx)
+  have hU (X : Finset (Fin 7)) :
+      (liftPart X).image φ ∪ {secretIdx 7} = (liftPart X ∪ {secretIdx 7}).image φ := by
+    rw [Finset.image_union, Finset.image_singleton, hφ7]
+  exact ⟨hss.isPolymatroid.comp_image_perm φ,
+    by simpa [Finset.image_singleton, hφ7] using hss.secret_pos,
+    fun X hX => hU X ▸ hY X ▸ hss.reconstruct _
+      (by simpa only [vamosPortAccess, hY, hU, hrank] using hX),
+    fun X hX => by
+      have hsec := hU X ▸ hY X ▸ hss.secrecy _
+        (by simpa only [vamosPortAccess, hY, hU, hrank] using hX)
+      simpa [Finset.image_singleton, hφ7] using hsec⟩
 
 end SharedHelpers
 
 /-! ## Section 3: Vámos Middle-Element Port `V_6` (`19/17` via Matúš `M_2^{(1)}`) -/
 
 section VamosV6Bound
-
-private theorem v6_core_bound {h : Finset (Fin 8) → ℝ} (halm : h ∈ AlmostEntropicCone 8)
-    (hss : IsSecretSharingPolymatroid vamosV6Access h) (h1 : h {secretIdx 7} = 1)
-    {σ : ℝ} (hs0 : h {0} ≤ σ) (hs1 : h {1} ≤ σ) (hs3 : h {3} ≤ σ) :
-    (19 : ℝ) ≤ 17 * σ := by
-  have hpm := hss.isPolymatroid
-  have hmc := matusFirst_ineq_almostEntropic 2 halm {0, 1} {2, 6} {3, 7} {4, 5}
-  unfold matusFirstExpr ingletonExpr vecCondMutualInfo vecMutualInfo at hmc
-  rw [port_eq hss h1 ({3, 7} ∪ {4, 5} ∪ {0, 1}) {0, 1, 3, 4, 5} 0 0,
-    port_eq hss h1 ({0, 1} ∪ {4, 5} ∪ {3, 7}) {0, 1, 3, 4, 5} 0 0,
-    port_eq hss h1 ({0, 1} ∪ {3, 7} ∪ {4, 5}) {0, 1, 3, 4, 5} 0 0,
-    port_eq hss h1 ({3, 7} ∪ {4, 5} ∪ {2, 6}) {2, 3, 4, 5, 6} 0 0,
-    port_eq hss h1 ({3, 7} ∪ {0, 1}) {0, 1, 3} 0 0, port_eq hss h1 ({0, 1} ∪ {3, 7}) {0, 1, 3} 0 0,
-    port_eq hss h1 ({4, 5} ∪ {0, 1}) {0, 1, 4, 5} 0 0,
-    port_eq hss h1 ({0, 1} ∪ {4, 5}) {0, 1, 4, 5} 0 0,
-    port_eq hss h1 ({3, 7} ∪ {2, 6}) {2, 3, 6} 0 0,
-    port_eq hss h1 ({4, 5} ∪ {2, 6}) {2, 4, 5, 6} 0 0,
-    port_eq hss h1 ({0, 1} ∪ {2, 6}) {0, 1, 2, 6} 0 0,
-    port_eq hss h1 ({3, 7} ∪ {4, 5}) {3, 4, 5} 0 0, port_eq hss h1 ({4, 5} ∪ {3, 7}) {3, 4, 5} 0 0,
-    port_eq hss h1 {3, 7} {3} 1 1] at hmc
-  linarith [hpm.empty_eq,
-    port_gap_le hss h1 {0, 1, 4, 5} {0, 1, 3, 4, 5},
-    port_gap_le hss h1 {2, 4, 5, 6} {2, 3, 4, 5, 6},
-    port_gap_le hss h1 {4, 5, 6} {0, 4, 5, 6},
-    port_gap_le hss h1 {0, 2, 6} {0, 1, 2, 6},
-    port_gap_le hss h1 {1, 2, 6} {0, 1, 2, 6},
-    hpm.mono (by decide : ({0, 4, 5} : Finset (Fin 8)) ⊆ {0, 1, 4, 5}),
-    submod_of_eq hpm {0, 4, 5} {4, 5, 6} {0, 4, 5, 6} {4, 5},
-    submod_of_eq hpm {0, 2, 6} {1, 2, 6} {0, 1, 2, 6} {2, 6},
-    submod_of_eq hpm {3} {0, 1} {0, 1, 3} ∅, submod_of_eq hpm {3} {4, 5} {3, 4, 5} ∅,
-    submod_of_eq hpm {3} {2, 6} {2, 3, 6} ∅, submod_of_eq hpm {0} {1} {0, 1} ∅]
 
 /-- **Metcalf–Burton (`'11`) Lower Bound on Vámos Port `V_6`:**
 Every almost-entropic secret-sharing realization `h ∈ AlmostEntropicCone 8` of the middle-element
@@ -464,9 +402,34 @@ theorem vamosV6_shareRatio_ge {h : Finset (Fin 8) → ℝ} (halm : h ∈ AlmostE
     (19 : ℝ) / 17 ≤ shareRatio (by decide : 0 < 7) h ∧
       infoRate (by decide : 0 < 7) h ≤ 17 / 19 := by
   obtain ⟨hss', h1, _, _, hle, halm_fn⟩ := normalize_secretSharing (by decide : 0 < 7) hss
-  have hcore := v6_core_bound (halm_fn halm) hss' h1 (hle 0) (hle 1) (hle 3)
+  have hpm := hss'.isPolymatroid
+  have hmc := matusFirst_ineq_almostEntropic 2 (halm_fn halm) {0, 1} {2, 6} {3, 7} {4, 5}
+  unfold matusFirstExpr ingletonExpr vecCondMutualInfo vecMutualInfo at hmc
+  let pe (S T) (d : ℤ := 0) (hT : _ := by decide) (hd : _ := by decide) :=
+    port_eq hss' h1 S T d hT hd
+  let pg (A B) (ha : _ := by decide) (hb : _ := by decide) (hc : _ := by decide)
+      (hd : _ := by decide) := port_gap_le hss' h1 A B ha hb hc hd
+  let sm (A B U I) (ha : _ := by decide) (hb : _ := by decide) := submod_of_eq hpm A B U I ha hb
+  rw [pe ({3, 7} ∪ {4, 5} ∪ {0, 1}) {0, 1, 3, 4, 5}, pe ({0, 1} ∪ {4, 5} ∪ {3, 7}) {0, 1, 3, 4, 5},
+    pe ({0, 1} ∪ {3, 7} ∪ {4, 5}) {0, 1, 3, 4, 5}, pe ({3, 7} ∪ {4, 5} ∪ {2, 6}) {2, 3, 4, 5, 6},
+    pe ({3, 7} ∪ {0, 1}) {0, 1, 3}, pe ({0, 1} ∪ {3, 7}) {0, 1, 3},
+    pe ({4, 5} ∪ {0, 1}) {0, 1, 4, 5}, pe ({0, 1} ∪ {4, 5}) {0, 1, 4, 5},
+    pe ({3, 7} ∪ {2, 6}) {2, 3, 6}, pe ({4, 5} ∪ {2, 6}) {2, 4, 5, 6},
+    pe ({0, 1} ∪ {2, 6}) {0, 1, 2, 6}, pe ({3, 7} ∪ {4, 5}) {3, 4, 5},
+    pe ({4, 5} ∪ {3, 7}) {3, 4, 5}, pe {3, 7} {3} 1] at hmc
   simpa [inv_div] using shareRatio_ge_and_infoRate_le (hn := by decide) hss (r := 19 / 17)
-    (by norm_num) (by linarith)
+    (by norm_num) (by
+      linarith [hpm.empty_eq, (Int.cast_zero : ((0 : ℤ) : ℝ) = 0),
+        (Int.cast_one : ((1 : ℤ) : ℝ) = 1),
+        show ((h {secretIdx 7})⁻¹ • h) {0} ≤ _ from hle 0,
+        show ((h {secretIdx 7})⁻¹ • h) {1} ≤ _ from hle 1,
+        show ((h {secretIdx 7})⁻¹ • h) {3} ≤ _ from hle 3,
+        pg {0, 1, 4, 5} {0, 1, 3, 4, 5}, pg {2, 4, 5, 6} {2, 3, 4, 5, 6}, pg {4, 5, 6} {0, 4, 5, 6},
+        pg {0, 2, 6} {0, 1, 2, 6}, pg {1, 2, 6} {0, 1, 2, 6},
+        hpm.mono (by decide : ({0, 4, 5} : Finset (Fin 8)) ⊆ {0, 1, 4, 5}),
+        sm {0, 4, 5} {4, 5, 6} {0, 4, 5, 6} {4, 5}, sm {0, 2, 6} {1, 2, 6} {0, 1, 2, 6} {2, 6},
+        sm {3} {0, 1} {0, 1, 3} ∅, sm {3} {4, 5} {3, 4, 5} ∅,
+        sm {3} {2, 6} {2, 3, 6} ∅, sm {0} {1} {0, 1} ∅])
 
 end VamosV6Bound
 
@@ -474,247 +437,100 @@ end VamosV6Bound
 
 section VamosV1Bound
 
-private def v1AutFun (g : Fin 16) (x : Fin 8) : Fin 8 :=
-  let s01 := (g.val / 8) % 2 == 1
-  let s23 := (g.val / 4) % 2 == 1
-  let s45 := (g.val / 2) % 2 == 1
-  let smid := g.val % 2 == 1
-  let y : Fin 8 :=
-    match x.val with
-    | 0 => if s01 then 1 else 0
-    | 1 => if s01 then 0 else 1
-    | 2 => if s23 then 3 else 2
-    | 3 => if s23 then 2 else 3
-    | 4 => if s45 then 5 else 4
-    | 5 => if s45 then 4 else 5
-    | 6 => 6
-    | _ => 7
-  if smid then
-    match y.val with
-    | 2 => 4 | 3 => 5 | 4 => 2 | 5 => 3 | _ => y
-  else y
+private def v1AutPerm (g : Fin 16) : Equiv.Perm (Fin 8) :=
+  (if g.val.testBit 0 then Equiv.swap 2 4 * Equiv.swap 3 5 else 1) *
+  (if g.val.testBit 1 then Equiv.swap 4 5 else 1) *
+  (if g.val.testBit 2 then Equiv.swap 2 3 else 1) *
+  (if g.val.testBit 3 then Equiv.swap 0 1 else 1)
 
 private def v1AutComp (a b : Fin 16) : Fin 16 :=
-  let s01 := ((a.val / 8) % 2 + (b.val / 8) % 2) % 2
-  let b_mid := b.val % 2
-  let a23 := (a.val / 4) % 2
-  let a45 := (a.val / 2) % 2
-  let b23 := (b.val / 4) % 2
-  let b45 := (b.val / 2) % 2
-  let c23 := if b_mid = 1 then (a45 + b23) % 2 else (a23 + b23) % 2
-  let c45 := if b_mid = 1 then (a23 + b45) % 2 else (a45 + b45) % 2
-  let cmid := (a.val % 2 + b_mid) % 2
-  ⟨s01 * 8 + c23 * 4 + c45 * 2 + cmid, by
-    have h1 : s01 < 2 := Nat.mod_lt _ (by omega)
-    have h2 : c23 < 2 := by
-      dsimp only [c23]
-      split_ifs <;> exact Nat.mod_lt _ (by omega)
-    have h3 : c45 < 2 := by
-      dsimp only [c45]
-      split_ifs <;> exact Nat.mod_lt _ (by omega)
-    have h4 : cmid < 2 := Nat.mod_lt _ (by omega)
-    omega⟩
+  let s := if b.val % 2 = 1 then
+    (a.val / 2 % 2) * 4 + (a.val / 4 % 2) * 2 + (a.val &&& 9) else a.val
+  ⟨(s ^^^ b.val) % 16, Nat.mod_lt _ (by omega)⟩
 
-private structure V1AutSpec : Prop where
-  fix7 : ∀ g : Fin 16, v1AutFun g (secretIdx 7) = secretIdx 7
-  comp : ∀ a b : Fin 16, ∀ x : Fin 8, v1AutFun a (v1AutFun b x) = v1AutFun (v1AutComp a b) x
-  surj : ∀ b c : Fin 16, ∃ a : Fin 16, v1AutComp a b = c
-  inj : ∀ g : Fin 16, ∀ x y : Fin 8, v1AutFun g x = v1AutFun g y → x = y
+private theorem v1Aut_fix7 : ∀ g : Fin 16, v1AutPerm g (secretIdx 7) = secretIdx 7 := by decide
 
-private theorem v1Aut_spec : V1AutSpec := by
-  refine ⟨?_, ?_, ?_, ?_⟩ <;> decide
+private theorem v1Aut_comp :
+    ∀ a b : Fin 16, ∀ x : Fin 8, v1AutPerm a (v1AutPerm b x) = v1AutPerm (v1AutComp a b) x := by
+  decide
 
-private noncomputable def v1AutPerm (g : Fin 16) : Equiv.Perm (Fin 8) :=
-  Equiv.ofBijective (v1AutFun g)
-    ⟨v1Aut_spec.inj g, Finite.injective_iff_surjective.mp (v1Aut_spec.inj g)⟩
+private theorem v1Aut_surj : ∀ b c : Fin 16, ∃ a : Fin 16, v1AutComp a b = c := by decide
 
 private theorem v1Aut_circuit4_closed (g : Fin 16) (B : Finset (Fin 8))
     (hB : IsVamosCircuit4 B) : IsVamosCircuit4 (B.image (v1AutPerm g)) := by
-  change IsVamosCircuit4 (B.image (v1AutFun g))
   rcases hB with rfl | rfl | rfl | rfl | rfl <;> (fin_cases g <;> decide)
 
 private noncomputable def avgV1 (h : Finset (Fin 8) → ℝ) : Finset (Fin 8) → ℝ :=
-  fun S => (1 / 16 : ℝ) * ∑ g : Fin 16, h (S.image (v1AutFun g))
+  fun S => (1 / 16 : ℝ) * ∑ g : Fin 16, h (S.image (v1AutPerm g))
 
 variable {h : Finset (Fin 8) → ℝ}
 
 private theorem avgV1_mem_almostEntropic (halm : h ∈ AlmostEntropicCone 8) :
-    avgV1 h ∈ AlmostEntropicCone 8 :=
-  almostEntropicCone_smul_mem (by norm_num : (0 : ℝ) ≤ 1 / 16) <| by
-    suffices ∀ G : Finset (Fin 16),
-        (fun S => ∑ g ∈ G, h (S.image (v1AutFun g))) ∈ AlmostEntropicCone 8 from this Finset.univ
-    intro G
-    induction G using Finset.induction_on with
-    | empty =>
-        convert almostEntropicCone_zero_mem 8 using 1
-        exact funext fun _ => Finset.sum_empty
-    | @insert a s ha ih =>
-        convert almostEntropicCone_add_mem (almostEntropicCone_perm_mem (v1AutPerm a) halm) ih
-          using 1
-        exact funext fun _ => Finset.sum_insert ha
+    avgV1 h ∈ AlmostEntropicCone 8 := by
+  convert (convex_almostEntropicCone 8).sum_mem (t := Finset.univ)
+    (w := fun _ : Fin 16 => (1 / 16 : ℝ)) (z := fun g S => h (S.image (v1AutPerm g)))
+    (fun _ _ => by norm_num) (by norm_num)
+    (fun g _ => almostEntropicCone_perm_mem (v1AutPerm g) halm) using 1
+  exact funext fun S => by simp [avgV1, Finset.mul_sum]
 
 private theorem avgV1_perm_inv (h : Finset (Fin 8) → ℝ) (b : Fin 16) (S : Finset (Fin 8)) :
-    avgV1 h (S.image (v1AutFun b)) = avgV1 h S := by
-  unfold avgV1
-  congr 1
+    avgV1 h (S.image (v1AutPerm b)) = avgV1 h S := by
   let e : Fin 16 ≃ Fin 16 := Equiv.ofBijective (fun a => v1AutComp a b)
-    ⟨Finite.injective_iff_surjective.mpr (v1Aut_spec.surj b), v1Aut_spec.surj b⟩
-  rw [← Equiv.sum_comp e (fun c => h (S.image (v1AutFun c)))]
-  refine Finset.sum_congr rfl fun a _ => congrArg h ?_
-  rw [Finset.image_image]
-  exact Finset.image_congr fun x _ => v1Aut_spec.comp a b x
+    ⟨Finite.injective_iff_surjective.mpr (v1Aut_surj b), v1Aut_surj b⟩
+  refine congrArg ((1 / 16 : ℝ) * ·) <|
+    (Finset.sum_congr rfl fun a _ => congrArg h <| by
+      rw [Finset.image_image]
+      exact Finset.image_congr fun x _ => v1Aut_comp a b x).trans
+      (Equiv.sum_comp e fun c => h (S.image (v1AutPerm c)))
 
-private theorem avgV1_isSecretSharing
+private theorem avgV1_isSecretSharing (havg : avgV1 h ∈ AlmostEntropicCone 8)
     (hss : IsSecretSharingPolymatroid vamosV1Access h) (h1 : h {secretIdx 7} = 1)
     {σ : ℝ} (hσ : ∀ i : Fin 7, h {i.castSucc} ≤ σ) :
     IsSecretSharingPolymatroid vamosV1Access (avgV1 h) ∧
       avgV1 h {secretIdx 7} = 1 ∧
       ∀ i : Fin 7, avgV1 h {i.castSucc} ≤ σ := by
   have hg (g : Fin 16) :
-      IsSecretSharingPolymatroid vamosV1Access (fun S => h (S.image (v1AutFun g))) :=
-    port_comp_perm hss (v1AutPerm g) (v1Aut_spec.fix7 g) fun S => by
+      IsSecretSharingPolymatroid vamosV1Access (fun S => h (S.image (v1AutPerm g))) :=
+    port_comp_perm hss (v1AutPerm g) (v1Aut_fix7 g) fun S => by
       simpa using perm_preserves_vamosRank _ (v1Aut_circuit4_closed g) S
-  have hs1 : avgV1 h {secretIdx 7} = 1 := by simp [avgV1, v1Aut_spec.fix7, h1]
-  refine ⟨⟨⟨by simp [avgV1, hss.isPolymatroid.empty_eq],
-      fun hST => mul_le_mul_of_nonneg_left
-        (Finset.sum_le_sum fun g _ => (hg g).isPolymatroid.mono hST) (by norm_num),
-      fun S T => by
-        have hsum :=
-          Finset.sum_le_sum fun g (_ : g ∈ Finset.univ) => (hg g).isPolymatroid.submod S T
-        simp only [avgV1, Finset.sum_add_distrib] at hsum ⊢
-        linarith⟩,
-      hs1 ▸ zero_lt_one,
+  have hs1 : avgV1 h {secretIdx 7} = 1 := by simp [avgV1, v1Aut_fix7, h1]
+  exact ⟨⟨almostEntropicCone_subset_polymatroids 8 havg, hs1 ▸ zero_lt_one,
       fun X hX => by simp only [avgV1, (hg _).reconstruct X hX],
-      fun X hX => by
-        rw [hs1]
-        simp only [avgV1, (hg _).secrecy X hX, Finset.sum_add_distrib, Finset.image_singleton,
-          v1Aut_spec.fix7, h1, Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
-        ring⟩,
-    hs1, fun i => ?_⟩
-  have hle :
-      ∑ g : Fin 16, h (({i.castSucc} : Finset (Fin 8)).image (v1AutFun g)) ≤ ∑ _ : Fin 16, σ :=
-    Finset.sum_le_sum fun g _ =>
-      (maxShare_image_perm_eq (v1AutPerm g) (v1Aut_spec.fix7 g) h ▸
-        single_le_maxShare (by decide : 0 < 7) (fun S => h (S.image (v1AutPerm g))) i).trans
-        ((maxShare_le_iff _ _).mpr hσ)
-  simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul,
-    Nat.cast_ofNat] at hle
-  unfold avgV1
-  linarith
+      fun X hX => by simp only [avgV1, (hg _).secrecy X hX, Finset.sum_add_distrib, mul_add]⟩,
+    hs1, fun i => by
+      have hle := Finset.sum_le_sum (s := Finset.univ) fun (g : Fin 16) _ =>
+        let ⟨j, hj⟩ := perm_fix7_castSucc (v1AutPerm g) (v1Aut_fix7 g) i
+        show h (({i.castSucc} : Finset (Fin 8)).image (v1AutPerm g)) ≤ σ by simpa [hj] using hσ j
+      simpa [avgV1] using mul_le_mul_of_nonneg_left hle (by norm_num : (0 : ℝ) ≤ 1 / 16)⟩
 
 private theorem v1_canon (hbss : IsSecretSharingPolymatroid vamosV1Access (avgV1 h))
     (hb1 : avgV1 h {secretIdx 7} = 1) (S T : Finset (Fin 8))
-    (horb : ∃ g : Fin 16, (S.erase (secretIdx 7)).image (v1AutFun g) = T := by decide) :
+    (horb : ∃ g : Fin 16, (S.erase (secretIdx 7)).image (v1AutPerm g) = T := by decide) :
     avgV1 h S = avgV1 h T + (portDelta 1 S : ℝ) := by
   obtain ⟨g, hg⟩ := horb
   rw [port_erase7_eq hbss hb1 S, ← hg, avgV1_perm_inv]
 
 private theorem v1_canon_eq (hbss : IsSecretSharingPolymatroid vamosV1Access (avgV1 h))
-    (hb1 : avgV1 h {secretIdx 7} = 1) (S T : Finset (Fin 8)) (c : ℝ) (d : ℤ)
-    (horb : ∃ g : Fin 16, (S.erase (secretIdx 7)).image (v1AutFun g) = T := by decide)
-    (hd : portDelta 1 S = d := by decide) (hc : (d : ℝ) = c := by norm_num) :
-    avgV1 h S = avgV1 h T + c := by
-  rw [v1_canon hbss hb1 S T horb, hd, hc]
+    (hb1 : avgV1 h {secretIdx 7} = 1) (S T : Finset (Fin 8)) (d : ℤ := 0)
+    (horb : ∃ g : Fin 16, (S.erase (secretIdx 7)).image (v1AutPerm g) = T := by decide)
+    (hd : portDelta 1 S = d := by decide) :
+    avgV1 h S = avgV1 h T + (d : ℝ) := by
+  rw [v1_canon hbss hb1 S T horb, hd]
 
 private theorem v1_submod (hbss : IsSecretSharingPolymatroid vamosV1Access (avgV1 h))
-    (hb1 : avgV1 h {secretIdx 7} = 1) (A B U' I' A' B' : Finset (Fin 8)) (d : ℤ) (c : ℝ)
-    (hU : ∃ g : Fin 16, ((A ∪ B).erase (secretIdx 7)).image (v1AutFun g) = U' := by decide)
-    (hI : ∃ g : Fin 16, ((A ∩ B).erase (secretIdx 7)).image (v1AutFun g) = I' := by decide)
-    (hA : ∃ g : Fin 16, (A.erase (secretIdx 7)).image (v1AutFun g) = A' := by decide)
-    (hB : ∃ g : Fin 16, (B.erase (secretIdx 7)).image (v1AutFun g) = B' := by decide)
+    (hb1 : avgV1 h {secretIdx 7} = 1) (A B U' I' A' B' : Finset (Fin 8)) (d : ℤ := 0)
+    (hU : ∃ g : Fin 16, ((A ∪ B).erase (secretIdx 7)).image (v1AutPerm g) = U' := by decide)
+    (hI : ∃ g : Fin 16, ((A ∩ B).erase (secretIdx 7)).image (v1AutPerm g) = I' := by decide)
+    (hA : ∃ g : Fin 16, (A.erase (secretIdx 7)).image (v1AutPerm g) = A' := by decide)
+    (hB : ∃ g : Fin 16, (B.erase (secretIdx 7)).image (v1AutPerm g) = B' := by decide)
     (hd : portDelta 1 (A ∪ B) + portDelta 1 (A ∩ B) - portDelta 1 A - portDelta 1 B = d :=
-      by decide)
-    (hc : (d : ℝ) = c := by norm_num) :
-    avgV1 h U' + avgV1 h I' + c ≤ avgV1 h A' + avgV1 h B' := by
+      by decide) :
+    avgV1 h U' + avgV1 h I' + (d : ℝ) ≤ avgV1 h A' + avgV1 h B' := by
   have hsm := hbss.isPolymatroid.submod A B
   rw [v1_canon hbss hb1 (A ∪ B) U' hU, v1_canon hbss hb1 (A ∩ B) I' hI,
     v1_canon hbss hb1 A A' hA, v1_canon hbss hb1 B B' hB] at hsm
-  have : (portDelta 1 (A ∪ B) : ℝ) + portDelta 1 (A ∩ B) - portDelta 1 A - portDelta 1 B = c :=
-    hc ▸ by exact_mod_cast hd
-  linarith
-
-private theorem v1_avg_zy_reduced
-    (halm : avgV1 h ∈ AlmostEntropicCone 8)
-    (hbss : IsSecretSharingPolymatroid vamosV1Access (avgV1 h)) (hb1 : avgV1 h {secretIdx 7} = 1) :
-    (2 : ℝ) ≤ 6 * avgV1 h {2, 3, 6} - 4 * avgV1 h {2, 3, 4, 5, 6} - avgV1 h {6} +
-      2 * avgV1 h {0, 1, 2, 3} - avgV1 h {0, 1, 2, 3, 4, 5} - avgV1 h {0, 1, 6} -
-      4 * avgV1 h {2, 3} + 3 * avgV1 h {2, 3, 4, 5} := by
-  have hzy := zhangYeung_ineq_almostEntropic halm {6, 7} {0, 1} {2, 3} {4, 5}
-  unfold zhangYeungExpr ingletonExpr vecCondMutualInfo vecMutualInfo at hzy
-  rw [v1_canon_eq hbss hb1 ({2, 3} ∪ {4, 5} ∪ {6, 7}) {2, 3, 4, 5, 6} 0 0,
-    v1_canon_eq hbss hb1 ({6, 7} ∪ {4, 5} ∪ {2, 3}) {2, 3, 4, 5, 6} 0 0,
-    v1_canon_eq hbss hb1 ({6, 7} ∪ {2, 3} ∪ {4, 5}) {2, 3, 4, 5, 6} 0 0,
-    v1_canon_eq hbss hb1 ({2, 3} ∪ {4, 5} ∪ {0, 1}) {0, 1, 2, 3, 4, 5} 0 0,
-    v1_canon_eq hbss hb1 ({2, 3} ∪ {6, 7}) {2, 3, 6} 0 0,
-    v1_canon_eq hbss hb1 ({6, 7} ∪ {2, 3}) {2, 3, 6} 0 0,
-    v1_canon_eq hbss hb1 ({4, 5} ∪ {6, 7}) {2, 3, 6} 0 0,
-    v1_canon_eq hbss hb1 ({6, 7} ∪ {4, 5}) {2, 3, 6} 0 0,
-    v1_canon_eq hbss hb1 ({2, 3} ∪ {0, 1}) {0, 1, 2, 3} 0 0,
-    v1_canon_eq hbss hb1 ({4, 5} ∪ {0, 1}) {0, 1, 2, 3} 0 0,
-    v1_canon_eq hbss hb1 ({6, 7} ∪ {0, 1}) {0, 1, 6} 1 1,
-    v1_canon_eq hbss hb1 ({2, 3} ∪ {4, 5}) {2, 3, 4, 5} 0 0,
-    v1_canon_eq hbss hb1 ({4, 5} ∪ {2, 3}) {2, 3, 4, 5} 0 0,
-    v1_canon_eq hbss hb1 {6, 7} {6} 1 1, v1_canon_eq hbss hb1 {4, 5} {2, 3} 0 0] at hzy
-  linarith
-
-private theorem v1_avg_small_chain
-    (hbss : IsSecretSharingPolymatroid vamosV1Access (avgV1 h)) (hb1 : avgV1 h {secretIdx 7} = 1) :
-    (0 : ℝ) ≤ 5 * avgV1 h {6} + 4 * avgV1 h {2} + avgV1 h {2, 6} + 4 * avgV1 h {2, 3} +
-      avgV1 h {0, 1, 6} - 6 * avgV1 h {2, 3, 6} - avgV1 h {0, 1, 2, 6} := by
-  linarith [hbss.isPolymatroid.empty_eq,
-    v1_submod hbss hb1 {2} {0} {0, 2} ∅ {2} {0} 0 0,
-    v1_submod hbss hb1 {1, 2} {0, 1} {0, 1, 2} {0} {0, 2} {0, 1} 0 0,
-    v1_submod hbss hb1 {0, 1, 6} {0, 1, 2} {0, 1, 2, 6} {0, 1} {0, 1, 6} {0, 1, 2} 0 0,
-    v1_submod hbss hb1 {3, 6} {2, 3} {2, 3, 6} {2} {2, 6} {2, 3} 0 0,
-    v1_submod hbss hb1 {2} {3} {2, 3} ∅ {2} {2} 0 0,
-    v1_submod hbss hb1 {6} {2} {2, 6} ∅ {6} {2} 0 0]
-
-private theorem v1_avg_mid_chain
-    (hbss : IsSecretSharingPolymatroid vamosV1Access (avgV1 h)) (hb1 : avgV1 h {secretIdx 7} = 1) :
-    (2 : ℝ) ≤ avgV1 h {0, 1, 2, 6} - avgV1 h {2, 6} - avgV1 h {0, 1, 2, 3, 6} +
-      avgV1 h {2, 3, 4, 5, 6} + 2 * avgV1 h {0, 2, 3, 4, 6} -
-      2 * avgV1 h {0, 2, 3, 4, 5, 6} := by
-  linarith [
-    v1_submod hbss hb1 {2, 4, 6} {0, 4, 6} {0, 2, 4, 6} {2, 6} {2, 4, 6} {0, 2, 6} 0 0,
-    v1_submod hbss hb1 {1, 2, 3, 6, 7} {0, 1, 3, 6, 7} {0, 1, 2, 3, 6} {0, 2, 6}
-      {0, 2, 3, 6} {0, 1, 2, 6} 1 1,
-    v1_submod hbss hb1 {2, 3, 4, 5, 6} {0, 3, 4, 5, 6} {0, 2, 3, 4, 5, 6} {2, 3, 4, 6}
-      {2, 3, 4, 5, 6} {0, 2, 3, 4, 6} 0 0,
-    v1_submod hbss hb1 {2, 3, 4, 6, 7} {0, 3, 4, 6, 7} {0, 2, 3, 4, 6} {2, 4, 6}
-      {2, 3, 4, 6} {0, 2, 4, 6} 1 1,
-    v1_submod hbss hb1 {0, 2, 4, 5, 6} {0, 3, 4, 5, 6} {0, 2, 3, 4, 5, 6} {0, 2, 3, 6}
-      {0, 2, 3, 4, 6} {0, 2, 3, 4, 6} 0 0]
-
-private theorem v1_avg_top_chain
-    (hbss : IsSecretSharingPolymatroid vamosV1Access (avgV1 h)) (hb1 : avgV1 h {secretIdx 7} = 1) :
-    (5 : ℝ) ≤ 2 * avgV1 h {0, 2, 3, 4, 5, 6} - 2 * avgV1 h {0, 2, 3, 4, 6} +
-      avgV1 h {0, 1, 2, 3, 6} - 2 * avgV1 h {0, 1, 2, 3} + avgV1 h {0, 1, 2, 3, 4, 5} +
-      3 * avgV1 h {2, 3, 4, 5, 6} - 3 * avgV1 h {2, 3, 4, 5} := by
-  linarith [
-    v1_submod hbss hb1 {1, 2, 3, 4, 5, 6} {0, 1, 3, 4, 5, 6}
-      {0, 1, 2, 3, 4, 5, 6} {0, 2, 3, 4, 6} {0, 2, 3, 4, 5, 6} {0, 1, 2, 3, 4, 6} 0 0,
-    v1_submod hbss hb1 {0, 1, 4, 5, 6, 7} {0, 1, 2, 4, 5, 7}
-      {0, 1, 2, 3, 4, 6} {0, 1, 2, 3} {0, 1, 2, 3, 6} {0, 1, 2, 3, 4} 1 1,
-    v1_submod hbss hb1 {0, 1, 3, 4, 5, 6, 7} {0, 1, 2, 3, 4, 5, 7}
-      {0, 1, 2, 3, 4, 5, 6} {0, 1, 2, 3, 4} {0, 1, 2, 3, 4, 6} {0, 1, 2, 3, 4, 5} 0 0,
-    v1_submod hbss hb1 {2, 3, 4, 5, 6, 7} {0, 2, 3, 4, 5, 7}
-      {0, 2, 3, 4, 5, 6} {2, 3, 4, 5} {2, 3, 4, 5, 6} {0, 2, 3, 4, 5} 1 1,
-    v1_submod hbss hb1 {1, 2, 3, 4, 5, 6} {0, 1, 2, 3, 4, 5}
-      {0, 1, 2, 3, 4, 5, 6} {0, 2, 3, 4, 5} {0, 2, 3, 4, 5, 6} {0, 1, 2, 3, 4, 5} 0 0,
-    v1_submod hbss hb1 {0, 1, 2, 4, 5, 7} {0, 1, 3, 4, 5, 7}
-      {0, 1, 2, 3, 4, 5} {0, 1, 2, 3} {0, 1, 2, 3, 4} {0, 1, 2, 3, 4} 1 1,
-    hbss.isPolymatroid.mono
-      (by decide : ({0, 1, 2, 3, 4, 5} : Finset (Fin 8)) ⊆ {0, 1, 2, 3, 4, 5, 6}),
-    hbss.isPolymatroid.mono
-      (by decide : ({0, 1, 2, 3, 4, 6} : Finset (Fin 8)) ⊆ {0, 1, 2, 3, 4, 5, 6})]
-
-private theorem v1_averaged_9_8 (halm : h ∈ AlmostEntropicCone 8)
-    (hss : IsSecretSharingPolymatroid vamosV1Access h) (h1 : h {secretIdx 7} = 1)
-    {σ : ℝ} (hσ : ∀ i : Fin 7, h {i.castSucc} ≤ σ) : (9 : ℝ) ≤ 8 * σ := by
-  obtain ⟨hbss, hb1, hbσ⟩ := avgV1_isSecretSharing hss h1 hσ
-  linarith [v1_avg_zy_reduced (avgV1_mem_almostEntropic halm) hbss hb1,
-    v1_avg_small_chain hbss hb1, v1_avg_mid_chain hbss hb1,
-    v1_avg_top_chain hbss hb1, show avgV1 h {2} ≤ σ from hbσ 2, show avgV1 h {6} ≤ σ from hbσ 6]
+  linarith [show (portDelta 1 (A ∪ B) : ℝ) + portDelta 1 (A ∩ B) - portDelta 1 A - portDelta 1 B = d
+    by exact_mod_cast hd]
 
 /-- **Lower Bound `9 / 8` on Vámos Port `V_1`:**
 Every almost-entropic secret-sharing realization `h ∈ AlmostEntropicCone 8` of the end-element
@@ -728,9 +544,48 @@ theorem vamosV1_shareRatio_ge (halm : h ∈ AlmostEntropicCone 8)
     (9 : ℝ) / 8 ≤ shareRatio (by decide : 0 < 7) h ∧
       infoRate (by decide : 0 < 7) h ≤ 8 / 9 := by
   obtain ⟨hss', h1, _, _, hle, halm_fn⟩ := normalize_secretSharing (by decide : 0 < 7) hss
-  have h98 := v1_averaged_9_8 (halm_fn halm) hss' h1 hle
+  have havg := avgV1_mem_almostEntropic (halm_fn halm)
+  obtain ⟨hbss, hb1, hbσ⟩ := avgV1_isSecretSharing havg hss' h1 hle
+  have hzy := zhangYeung_ineq_almostEntropic havg {6, 7} {0, 1} {2, 3} {4, 5}
+  unfold zhangYeungExpr ingletonExpr vecCondMutualInfo vecMutualInfo at hzy
+  let ce (S T) (d : ℤ := 0) (h1 : _ := by decide) (h2 : _ := by decide) :=
+    v1_canon_eq hbss hb1 S T d h1 h2
+  let sm (A B U' I' A' B') (d : ℤ := 0) (h1 : _ := by decide) (h2 : _ := by decide)
+      (h3 : _ := by decide) (h4 : _ := by decide) (h5 : _ := by decide) :=
+    v1_submod hbss hb1 A B U' I' A' B' d h1 h2 h3 h4 h5
+  let s7 : Finset (Fin 8) := {0, 1, 2, 3, 4, 5, 6}
+  let s6 : Finset (Fin 8) := {0, 1, 2, 3, 4, 5}
+  let t6 : Finset (Fin 8) := {0, 2, 3, 4, 5, 6}
+  let u6 : Finset (Fin 8) := {0, 1, 2, 3, 4, 6}
+  let s5 : Finset (Fin 8) := {2, 3, 4, 5, 6}
+  let t5 : Finset (Fin 8) := {0, 2, 3, 4, 6}
+  rw [ce ({2, 3} ∪ {4, 5} ∪ {6, 7}) s5, ce ({6, 7} ∪ {4, 5} ∪ {2, 3}) s5,
+    ce ({6, 7} ∪ {2, 3} ∪ {4, 5}) s5, ce ({2, 3} ∪ {4, 5} ∪ {0, 1}) s6,
+    ce ({2, 3} ∪ {6, 7}) {2, 3, 6}, ce ({6, 7} ∪ {2, 3}) {2, 3, 6},
+    ce ({4, 5} ∪ {6, 7}) {2, 3, 6}, ce ({6, 7} ∪ {4, 5}) {2, 3, 6},
+    ce ({2, 3} ∪ {0, 1}) {0, 1, 2, 3}, ce ({4, 5} ∪ {0, 1}) {0, 1, 2, 3},
+    ce ({6, 7} ∪ {0, 1}) {0, 1, 6} 1, ce ({2, 3} ∪ {4, 5}) {2, 3, 4, 5},
+    ce ({4, 5} ∪ {2, 3}) {2, 3, 4, 5}, ce {6, 7} {6} 1, ce {4, 5} {2, 3}] at hzy
   simpa [inv_div] using shareRatio_ge_and_infoRate_le (hn := by decide) hss (r := 9 / 8)
-    (by norm_num) (by linarith)
+    (by norm_num) (by
+      linarith [hbss.isPolymatroid.empty_eq, (Int.cast_zero : ((0 : ℤ) : ℝ) = 0),
+        (Int.cast_one : ((1 : ℤ) : ℝ) = 1), show avgV1 _ {2} ≤ _ from hbσ 2,
+        show avgV1 _ {6} ≤ _ from hbσ 6, sm {2} {0} {0, 2} ∅ {2} {0},
+        sm {1, 2} {0, 1} {0, 1, 2} {0} {0, 2} {0, 1}, sm {2} {3} {2, 3} ∅ {2} {2},
+        sm {0, 1, 6} {0, 1, 2} {0, 1, 2, 6} {0, 1} {0, 1, 6} {0, 1, 2}, sm {6} {2} {2, 6} ∅ {6} {2},
+        sm {3, 6} {2, 3} {2, 3, 6} {2} {2, 6} {2, 3}, sm s5 {0, 3, 4, 5, 6} t6 {2, 3, 4, 6} s5 t5,
+        sm {2, 4, 6} {0, 4, 6} {0, 2, 4, 6} {2, 6} {2, 4, 6} {0, 2, 6},
+        sm {1, 2, 3, 6, 7} {0, 1, 3, 6, 7} {0, 1, 2, 3, 6} {0, 2, 6} {0, 2, 3, 6} {0, 1, 2, 6} 1,
+        sm {2, 3, 4, 6, 7} {0, 3, 4, 6, 7} t5 {2, 4, 6} {2, 3, 4, 6} {0, 2, 4, 6} 1,
+        sm {0, 2, 4, 5, 6} {0, 3, 4, 5, 6} t6 {0, 2, 3, 6} t5 t5,
+        sm {1, 2, 3, 4, 5, 6} {0, 1, 3, 4, 5, 6} s7 t5 t6 u6,
+        sm {0, 1, 4, 5, 6, 7} {0, 1, 2, 4, 5, 7} u6 {0, 1, 2, 3} {0, 1, 2, 3, 6} {0, 1, 2, 3, 4} 1,
+        sm {0, 1, 3, 4, 5, 6, 7} {0, 1, 2, 3, 4, 5, 7} s7 {0, 1, 2, 3, 4} u6 s6,
+        sm {2, 3, 4, 5, 6, 7} {0, 2, 3, 4, 5, 7} t6 {2, 3, 4, 5} s5 {0, 2, 3, 4, 5} 1,
+        sm {1, 2, 3, 4, 5, 6} s6 s7 {0, 2, 3, 4, 5} t6 s6,
+        sm {0, 1, 2, 4, 5, 7} {0, 1, 3, 4, 5, 7} s6 {0, 1, 2, 3} {0, 1, 2, 3, 4} {0, 1, 2, 3, 4} 1,
+        hbss.isPolymatroid.mono (by decide : s6 ⊆ s7),
+        hbss.isPolymatroid.mono (by decide : u6 ⊆ s7)])
 
 end VamosV1Bound
 
@@ -763,12 +618,11 @@ private theorem transport_port_shareRatio {σ ρ : Equiv.Perm (Fin 8)} {h : Fins
       shareRatio (by decide : 0 < 7) h' = shareRatio (by decide : 0 < 7) h := by
   let φ : Equiv.Perm (Fin 8) := σ.symm * τ.symm * ρ
   have hφ7 : φ (secretIdx 7) = secretIdx 7 := by simp [φ, ← h7]
-  have hrank (S : Finset (Fin 8)) : vamosRank ((S.image φ).image σ) = vamosRank (S.image ρ) := by
-    rw [← hτ ((S.image φ).image σ), Finset.image_image, Finset.image_image]
-    exact congrArg vamosRank (Finset.image_congr fun x _ => by simp [φ])
   refine ⟨fun S => h (S.image φ), almostEntropicCone_perm_mem φ halm,
-    port_comp_perm hss φ hφ7 hrank, ?_⟩
-  simp only [shareRatio, maxShare_image_perm_eq φ hφ7 h, Finset.image_singleton, hφ7]
+    port_comp_perm hss φ hφ7 fun S => by
+      rw [← hτ ((S.image φ).image σ), Finset.image_image, Finset.image_image]
+      exact congrArg vamosRank (Finset.image_congr fun _ _ => by simp [φ]),
+    by simp [shareRatio, maxShare_image_perm_eq φ hφ7 h, hφ7]⟩
 
 /-- **Uniform All-Ports Bound on `V_8`:**
 For *every* port `vamosPortAccess σ` of the Vámos matroid `V_8` (covering all 8 dealer choices
@@ -779,20 +633,15 @@ theorem vamosPortAccess_shareRatio_ge (σ : Equiv.Perm (Fin 8)) {h : Finset (Fin
     (19 : ℝ) / 17 ≤ shareRatio (by decide : 0 < 7) h ∧
       infoRate (by decide : 0 < 7) h ≤ 17 / 19 := by
   have hτ := perm_preserves_vamosRank _ (vamosOrbitAut_circuit4_closed (σ (secretIdx 7)))
-  have horb : vamosOrbitAut (σ (secretIdx 7)) (σ (secretIdx 7)) =
-      (1 : Equiv.Perm (Fin 8)) (secretIdx 7) ∨
-      vamosOrbitAut (σ (secretIdx 7)) (σ (secretIdx 7)) =
-        (Equiv.swap (2 : Fin 8) 7) (secretIdx 7) := by
-    generalize σ (secretIdx 7) = e
-    fin_cases e <;> decide
-  have hsr : (19 : ℝ) / 17 ≤ shareRatio (by decide : 0 < 7) h := by
-    rcases horb with hV1 | hV6
-    · obtain ⟨_, halm', hss', hsr'⟩ := transport_port_shareRatio halm hss _ hτ hV1
-      linarith [(vamosV1_shareRatio_ge halm' hss').1]
-    · obtain ⟨_, halm', hss', hsr'⟩ := transport_port_shareRatio halm hss _ hτ hV6
-      linarith [(vamosV6_shareRatio_ge halm' hss').1]
+  have horb : ∀ e : Fin 8, vamosOrbitAut e e = (1 : Equiv.Perm (Fin 8)) (secretIdx 7) ∨
+      vamosOrbitAut e e = (Equiv.swap (2 : Fin 8) 7) (secretIdx 7) := by decide
   simpa [inv_div] using shareRatio_ge_and_infoRate_le (hn := by decide) hss (r := 19 / 17)
-    (by norm_num) hsr
+    (by norm_num) (by
+      rcases horb (σ (secretIdx 7)) with hV1 | hV6
+      · obtain ⟨_, halm', hss', hsr'⟩ := transport_port_shareRatio halm hss _ hτ hV1
+        linarith [(vamosV1_shareRatio_ge halm' hss').1]
+      · obtain ⟨_, halm', hss', hsr'⟩ := transport_port_shareRatio halm hss _ hτ hV6
+        linarith [(vamosV6_shareRatio_ge halm' hss').1])
 
 /-- **Seymour (`'92`) Non-Ideality of the Vámos Matroid:**
 No port `vamosPortAccess σ` of the Vámos matroid `V_8` admits an ideal (`shareRatio = 1`)

@@ -15,6 +15,8 @@ public import Mathlib.Data.Finset.Powerset
 public import Mathlib.Data.Nat.Choose.Basic
 
 import CslibFrontier.Languages.Probabilistic.Sharing
+import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # General Replicated / CNF Secret Sharing, Local Multiplication, and Algebraic PRSS/PRZS
@@ -128,12 +130,11 @@ authorized. -/
 @[simp]
 theorem mem_maxUnqual (A : AccessStructure Party) [DecidablePred A.authorized]
     (T : Finset Party) :
-    T ∈ maxUnqual A ↔ ¬ A.authorized T ∧ ∀ T' : Finset Party, T ⊂ T' → A.authorized T' := by
-  rw [mem_maxUnqual_iff_insert]
-  refine and_congr_right fun _ =>
-    ⟨fun h T' hss => ?_, fun h i hi => h _ (Finset.ssubset_insert hi)⟩
-  obtain ⟨i, hiT', hiT⟩ := Finset.exists_of_ssubset hss
-  exact A.mono (Finset.insert_subset hiT' hss.subset) (h i hiT)
+    T ∈ maxUnqual A ↔ ¬ A.authorized T ∧ ∀ T' : Finset Party, T ⊂ T' → A.authorized T' :=
+  (mem_maxUnqual_iff_insert A T).trans <| and_congr_right fun _ =>
+    ⟨fun h _ hss => (Finset.exists_of_ssubset hss).elim fun i ⟨hi', hi⟩ =>
+      A.mono (Finset.insert_subset hi' hss.subset) (h i hi),
+     fun h _ hi => h _ (Finset.ssubset_insert hi)⟩
 
 /-- `maxUnqual A` forms an antichain under inclusion. -/
 theorem maxUnqual_eq_of_subset (A : AccessStructure Party) [DecidablePred A.authorized]
@@ -147,13 +148,11 @@ theorem maxUnqual_eq_of_subset (A : AccessStructure Party) [DecidablePred A.auth
 theorem exists_maxUnqual_superset (A : AccessStructure Party) [DecidablePred A.authorized]
     {B : Finset Party} (hB : ¬ A.authorized B) :
     ∃ T ∈ maxUnqual A, B ⊆ T := by
-  let S := Finset.univ.filter fun T => B ⊆ T ∧ ¬ A.authorized T
-  obtain ⟨T, hTS, hmax⟩ := Finset.exists_max_image S Finset.card
-    ⟨B, Finset.mem_filter.mpr ⟨Finset.mem_univ B, Finset.Subset.rfl, hB⟩⟩
-  obtain ⟨_, hBT, hTunauth⟩ := Finset.mem_filter.mp hTS
-  refine ⟨T, (mem_maxUnqual A T).mpr ⟨hTunauth, fun T' hTT' => by_contra fun h => ?_⟩, hBT⟩
-  exact not_lt_of_ge (hmax T' (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hBT.trans hTT'.subset, h⟩))
-    (Finset.card_lt_card hTT')
+  obtain ⟨T, hTS, hmax⟩ := Finset.exists_max_image
+    (Finset.univ.filter fun T => B ⊆ T ∧ ¬ A.authorized T) Finset.card ⟨B, by simp [hB]⟩
+  obtain ⟨_, hBT, hT⟩ := Finset.mem_filter.mp hTS
+  exact ⟨T, (mem_maxUnqual A T).mpr ⟨hT, fun T' hTT' => by_contra fun h =>
+    (Finset.card_lt_card hTT').not_ge (hmax T' (by simp [hBT.trans hTT'.subset, h]))⟩, hBT⟩
 
 /-- Every authorized coalition `S` contains at least one party outside every maximal unqualified
 coalition `T ∈ maxUnqual A`. -/
@@ -166,8 +165,7 @@ theorem exists_not_mem_of_authorized (A : AccessStructure Party) [DecidablePred 
 theorem maxUnqual_nonempty (A : AccessStructure Party) [DecidablePred A.authorized]
     (hempty : ¬ A.authorized ∅) :
     (maxUnqual A).Nonempty :=
-  let ⟨T, hT, _⟩ := exists_maxUnqual_superset A hempty
-  ⟨T, hT⟩
+  (exists_maxUnqual_superset A hempty).imp fun _ => And.left
 
 /-- CNF characterization of authorization: `S` is authorized if and only if it is not contained
 in any maximal unqualified coalition `T ∈ maxUnqual A`. -/
@@ -175,9 +173,7 @@ theorem authorized_iff_forall_maxUnqual (A : AccessStructure Party) [DecidablePr
     (S : Finset Party) :
     A.authorized S ↔ ∀ T ∈ maxUnqual A, ∃ i ∈ S, i ∉ T :=
   ⟨exists_not_mem_of_authorized A, fun h => by_contra fun hS =>
-    let ⟨T, hT, hST⟩ := exists_maxUnqual_superset A hS
-    let ⟨_, hiS, hiT⟩ := h T hT
-    hiT (hST hiS)⟩
+    (exists_maxUnqual_superset A hS).elim fun T ⟨hT, hST⟩ => Finset.not_subset.mpr (h T hT) hST⟩
 
 /-- Duality correspondence: `T` is a maximal unqualified set of `A` if and only if its complement
 `Finset.univ \ T` is a minimal authorized set of `A.dual`. -/
@@ -186,9 +182,8 @@ theorem mem_maxUnqual_iff_dual_isMinimalAuthorized (A : AccessStructure Party)
     T ∈ maxUnqual A ↔ A.dual.IsMinimalAuthorized (Finset.univ \ T) := by
   simp only [mem_maxUnqual, AccessStructure.IsMinimalAuthorized,
     AccessStructure.dual_authorized_iff, ← Finset.compl_eq_univ_sdiff, compl_compl]
-  refine and_congr_right fun _ => ⟨fun h U hU => ?_, fun h T' hT' => ?_⟩
-  · exact not_not.mpr (h Uᶜ (by simpa only [compl_compl] using compl_lt_compl_iff_lt.mpr hU))
-  · exact not_not.mp (by simpa only [compl_compl] using h T'ᶜ (compl_lt_compl_iff_lt.mpr hT'))
+  exact and_congr_right fun _ => compl_involutive.toPerm.forall_congr fun _ => by
+    simp [compl_lt_compl_iff_lt]
 
 /-- Maximal unqualified coalitions not containing party `i`: the index set of additive shares
 held by party `i` in CNF / replicated secret sharing. -/
@@ -230,22 +225,20 @@ theorem mem_hiddenShares (A : AccessStructure Party) [DecidablePred A.authorized
 /-- Every unauthorized coalition `B` has at least one hidden maximal unqualified set. -/
 theorem hiddenShares_nonempty (A : AccessStructure Party) [DecidablePred A.authorized]
     {B : Finset Party} (hB : ¬ A.authorized B) : (hiddenShares A B).Nonempty :=
-  let ⟨T, hT, hBT⟩ := exists_maxUnqual_superset A hB
-  ⟨T, (mem_hiddenShares A B T).mpr ⟨hT, hBT⟩⟩
+  (exists_maxUnqual_superset A hB).imp fun T => (mem_hiddenShares A B T).mpr
 
 /-- `visibleShares A B` and `hiddenShares A B` are disjoint. -/
 theorem disjoint_visibleShares_hiddenShares (A : AccessStructure Party)
     [DecidablePred A.authorized] (B : Finset Party) :
     Disjoint (visibleShares A B) (hiddenShares A B) :=
-  Finset.disjoint_left.mpr fun T hv hh =>
-    ((mem_visibleShares A B T).mp hv).2 ((mem_hiddenShares A B T).mp hh).2
+  Finset.disjoint_filter.mpr fun _ _ => id
 
 /-- `visibleShares A B` and `hiddenShares A B` partition `maxUnqual A`. -/
 theorem visibleShares_union_hiddenShares (A : AccessStructure Party)
     [DecidablePred A.authorized] (B : Finset Party) :
     visibleShares A B ∪ hiddenShares A B = maxUnqual A := by
-  ext T
-  grind [mem_visibleShares, mem_hiddenShares]
+  simpa [visibleShares, hiddenShares, Finset.union_comm] using
+    Finset.filter_union_filter_not_eq (B ⊆ ·) (maxUnqual A)
 
 end MaximalUnqualified
 
@@ -286,9 +279,9 @@ theorem sum_replicatedAllShares (A : AccessStructure Party) [DecidablePred A.aut
     {G : Type*} [AddCommGroup G] (hempty : ¬ A.authorized ∅)
     (r : ReplicatedKey A G) (secret : G) :
     ∑ T : maxUnqual A, replicatedAllShares A r secret T = secret := by
-  have : NeZero (maxUnqual A).card := ⟨(Finset.card_pos.mpr (maxUnqual_nonempty A hempty)).ne'⟩
-  simp only [replicatedAllShares]
-  rw [Equiv.sum_comp (maxUnqual A).equivFin, Cslib.ProbComp.sum_completeShares]
+  have : NeZero (maxUnqual A).card := ⟨(maxUnqual_nonempty A hempty).card_pos.ne'⟩
+  simpa only [replicatedAllShares, Equiv.sum_comp (maxUnqual A).equivFin] using
+    Cslib.ProbComp.sum_completeShares (maxUnqual A).card secret r
 
 /-- `replicatedAllShares` is additively homomorphic in `(r, secret)`. -/
 theorem replicatedAllShares_add (A : AccessStructure Party) [DecidablePred A.authorized]
@@ -318,8 +311,7 @@ theorem replicatedShare_add (A : AccessStructure Party) [DecidablePred A.authori
     {G : Type*} [AddCommGroup G] (r₁ r₂ : ReplicatedKey A G) (secret₁ secret₂ : G) (i : Party) :
     replicatedShare A (r₁ + r₂) (secret₁ + secret₂) i =
       replicatedShare A r₁ secret₁ i + replicatedShare A r₂ secret₂ i := by
-  ext T
-  exact replicatedAllShares_add A r₁ r₂ secret₁ secret₂ _
+  exact funext fun _ => replicatedAllShares_add A r₁ r₂ secret₁ secret₂ _
 
 /-- Reconstruction map for CNF / replicated secret sharing: for an authorized coalition `s`, each
 `T ∈ maxUnqual A` misses at least one party `i ∈ s`, so `s` collects `r_T` from a noncomputable
@@ -389,25 +381,20 @@ private theorem exists_replicatedKey_shift (A : AccessStructure Party)
         (fun T : visibleShares A B =>
           replicatedAllShares A r m₀
             ⟨T.val, ((mem_visibleShares A B T.val).mp T.property).1⟩) + c := by
-  classical
   obtain ⟨Tstar, hTstar, hBTstar⟩ := exists_maxUnqual_superset A hB
   have : NeZero (maxUnqual A).card := ⟨(Finset.card_pos.mpr ⟨Tstar, hTstar⟩).ne'⟩
   let e := (maxUnqual A).equivFin
-  let kstar := e ⟨Tstar, hTstar⟩
-  let base (k : Fin (maxUnqual A).card) : G :=
-    if h : (e.symm k).val ∈ visibleShares A B then c ⟨_, h⟩ else 0
-  let target := Function.update base kstar (m₁ - m₀ - ∑ k ∈ Finset.univ.erase kstar, base k)
+  let base (k : Fin _) : G := if h : (e.symm k).val ∈ visibleShares A B then c ⟨_, h⟩ else 0
+  let target := Function.update base (e ⟨Tstar, hTstar⟩)
+    (m₁ - m₀ - ∑ k ∈ Finset.univ.erase (e ⟨Tstar, hTstar⟩), base k)
   refine ⟨Cslib.ProbComp.initOfShares _ target, fun r => funext fun ⟨T, hTvis⟩ => ?_⟩
-  have hkne : (maxUnqual A).equivFin ⟨T, ((mem_visibleShares A B T).mp hTvis).1⟩ ≠ kstar := fun h =>
-    ((mem_visibleShares A B T).mp hTvis).2
-      ((show T = Tstar from congrArg Subtype.val (e.injective h)) ▸ hBTstar)
-  simp only [Pi.add_apply]
-  conv_lhs => rw [← add_sub_cancel m₀ m₁, replicatedAllShares_add]
-  simp only [replicatedAllShares]
-  rw [Cslib.ProbComp.completeShares_initOfShares _
+  have hne : e ⟨T, ((mem_visibleShares A B T).mp hTvis).1⟩ ≠ e ⟨Tstar, hTstar⟩ :=
+    fun h => ((mem_visibleShares A B T).mp hTvis).2 (Subtype.mk.inj (e.injective h) ▸ hBTstar)
+  rw [Pi.add_apply, ← add_sub_cancel m₀ m₁, replicatedAllShares_add]
+  congr 1
+  rw [replicatedAllShares, Cslib.ProbComp.completeShares_initOfShares _
     (by simp [target, Finset.sum_update_of_mem, Finset.sdiff_singleton_eq_erase])]
-  simp only [target, Function.update_of_ne hkne, base, e, Equiv.symm_apply_apply,
-    hTvis, ↓reduceDIte]
+  simp [target, hne, base, e, ((mem_visibleShares A B T).mp hTvis).2]
 
 private theorem replicatedView_eq_of_not_authorized (A : AccessStructure Party)
     [DecidablePred A.authorized] {G : Type*} [AddCommGroup G]
@@ -480,8 +467,8 @@ theorem replicatedUniform_viewDist_eq (A : AccessStructure Party)
     (replicatedUniformAccessScheme A G hempty).viewDist
         (uniformOfFintype (ReplicatedKey A G)) B secret =
       (uniformOfFintype ((T : visibleShares A B) → G)).map (replicateView A B) := by
-  rw [← replicatedUniform_visibleSharesDist_eq A G hB secret, PMF.map_comp]
-  rfl
+  exact (PMF.map_comp _ _ (replicateView A B)).symm.trans <|
+    congrArg (PMF.map (replicateView A B)) (replicatedUniform_visibleSharesDist_eq A G hB secret)
 
 /-- For any single unauthorized party `i`, its share distribution is literally uniform on
 `ReplicatedShare A G i` and independent of `secret`. -/
@@ -493,10 +480,10 @@ theorem replicatedUniform_singleParty_viewDist_eq (A : AccessStructure Party)
   let e : ((T : visibleShares A {i}) → G) ≃ ReplicatedShare A G i :=
     Equiv.piCongrLeft' (fun _ => G)
       (Equiv.subtypeEquivRight fun T => by simp [mem_visibleShares, mem_maxUnqualNotMem])
-  rw [show (fun r => replicatedShare A r secret i) = e ∘ (fun r (T : visibleShares A {i}) =>
-        replicatedAllShares A r secret ⟨T.val, ((mem_visibleShares A {i} T.val).mp T.property).1⟩)
-      from rfl, ← PMF.map_comp, replicatedUniform_visibleSharesDist_eq A G hi secret]
-  exact uniformOfFintype_map_equiv e
+  refine (PMF.map_comp _ _ e).symm.trans <|
+    (congrArg (·.map e) (replicatedUniform_visibleSharesDist_eq A G hi secret)).trans ?_
+  rw [← PMF.map_id (uniformOfFintype (ReplicatedShare A G i))]
+  relabel_uniform e
 
 /-- Cardinality of party `i`'s share alphabet: `|G|^{|{T ∈ maxUnqual A | i ∉ T}|}`. -/
 theorem replicated_shareAlphabet_card (A : AccessStructure Party) [DecidablePred A.authorized]
@@ -521,37 +508,32 @@ theorem maxUnqual_threshold_eq_powersetCard {n t : ℕ} (ht : t ≤ n) :
     AccessStructure.threshold_authorized_iff, Finset.subset_univ, true_and, not_le]
   refine ⟨fun ⟨hlt, hins⟩ => by_contra fun hne => ?_,
     fun h => ⟨by omega, fun i hi => by rw [Finset.card_insert_of_notMem hi, h]⟩⟩
-  obtain ⟨i, _, hiT⟩ := Finset.exists_mem_notMem_of_card_lt_card
+  obtain ⟨i, _, hi⟩ := Finset.exists_mem_notMem_of_card_lt_card
     (show T.card < (Finset.univ : Finset (Fin n)).card by simpa using show T.card < n by omega)
-  have := hins i hiT
-  rw [Finset.card_insert_of_notMem hiT] at this
-  omega
+  have := hins i hi
+  grind [Finset.card_insert_of_notMem]
 
 /-- Total number of additive shares in `(n, t)` threshold replicated secret sharing is
 `Nat.choose n t`. -/
 theorem maxUnqual_threshold_card {n t : ℕ} (ht : t ≤ n) :
     (maxUnqual (AccessStructure.threshold (Fin n) (t + 1))).card = Nat.choose n t := by
-  rw [maxUnqual_threshold_eq_powersetCard ht, Finset.card_powersetCard, Finset.card_univ,
-    Fintype.card_fin]
+  simp [maxUnqual_threshold_eq_powersetCard ht]
 
 /-- Each party in `(n, t)` threshold replicated secret sharing holds exactly `Nat.choose (n - 1) t`
 additive shares. -/
 theorem replicated_threshold_partyShare_card {n t : ℕ} (i : Fin n) :
     ((maxUnqual (AccessStructure.threshold (Fin n) (t + 1))).filter (i ∉ ·)).card =
       Nat.choose (n - 1) t := by
-  by_cases htn : t ≤ n
-  · have hfilt : (maxUnqual (AccessStructure.threshold (Fin n) (t + 1))).filter (i ∉ ·) =
-        Finset.powersetCard t (Finset.univ.erase i) := by
-      ext T
-      simp [maxUnqual_threshold_eq_powersetCard htn, Finset.subset_erase, and_comm]
-    rw [hfilt, Finset.card_powersetCard, Finset.card_erase_of_mem (Finset.mem_univ i),
-      Finset.card_univ, Fintype.card_fin]
-  · rw [Finset.filter_eq_empty_iff.mpr fun T hT hi => by
-        have h := ((mem_maxUnqual_iff_insert _ T).mp hT).2 i hi
-        have := (insert i T).card_le_univ
-        simp only [AccessStructure.threshold_authorized_iff, Fintype.card_fin] at h this
-        omega,
-      Finset.card_empty, Nat.choose_eq_zero_of_lt (lt_of_le_of_lt (Nat.sub_le n 1) (not_le.mp htn))]
+  have hfilt : (maxUnqual (AccessStructure.threshold (Fin n) (t + 1))).filter (i ∉ ·) =
+      Finset.powersetCard t (Finset.univ.erase i) := by
+    ext T
+    simp only [Finset.mem_filter, mem_maxUnqual_iff_insert, Finset.mem_powersetCard,
+      AccessStructure.threshold_authorized_iff, Finset.subset_erase, Finset.subset_univ, true_and]
+    refine ⟨fun ⟨⟨hlt, hins⟩, hi⟩ => ⟨hi, ?_⟩,
+      fun ⟨hi, hc⟩ => ⟨⟨by omega, fun j hj => by rw [Finset.card_insert_of_notMem hj, hc]⟩, hi⟩⟩
+    have := hins i hi
+    grind [Finset.card_insert_of_notMem]
+  simp [hfilt]
 
 /-- For `(n, t)` threshold sharing and any coalition `B` with `|B| ≤ t`, the number of hidden
 maximal unqualified sets containing `B` is `Nat.choose (n - B.card) (t - B.card)`. -/
@@ -560,22 +542,17 @@ theorem hiddenShares_threshold_card {n t : ℕ} (ht : t ≤ n) {B : Finset (Fin 
     (hiddenShares (AccessStructure.threshold (Fin n) (t + 1)) B).card =
       Nat.choose (n - B.card) (t - B.card) := by
   rw [hiddenShares, maxUnqual_threshold_eq_powersetCard ht]
-  refine (Finset.card_bij' (fun T _ => T \ B) (fun E _ => B ∪ E)
-    (fun T hT => by
-      simp only [Finset.mem_filter, Finset.mem_powersetCard, Finset.subset_univ, true_and] at hT ⊢
-      exact ⟨Finset.sdiff_subset_sdiff (Finset.subset_univ _) Finset.Subset.rfl,
-        by rw [Finset.card_sdiff_of_subset hT.2, hT.1]⟩)
-    (fun E hE => by
-      have ⟨hsub, hcard⟩ := Finset.mem_powersetCard.mp hE
-      simp only [Finset.mem_filter, Finset.mem_powersetCard, Finset.subset_univ, true_and,
-        Finset.card_union_of_disjoint (Finset.disjoint_sdiff.mono_right hsub), hcard,
-        Finset.subset_union_left, and_true]
-      omega)
-    (fun T hT => Finset.union_sdiff_of_subset (Finset.mem_filter.mp hT).2)
-    (fun E hE => Finset.union_sdiff_cancel_left
-      (Finset.disjoint_sdiff.mono_right (Finset.mem_powersetCard.mp hE).1))).trans ?_
-  rw [Finset.card_powersetCard, Finset.card_sdiff_of_subset (Finset.subset_univ B),
-    Finset.card_univ, Fintype.card_fin]
+  trans (Finset.powersetCard (t - B.card) (Finset.univ \ B)).card
+  · exact Finset.card_bij' (fun T _ => T \ B) (fun E _ => B ∪ E)
+      (fun T hT => by simp_all [Finset.sdiff_subset_sdiff, Finset.card_sdiff_of_subset])
+      (fun E hE => by
+        have ⟨hsub, hcard⟩ := Finset.mem_powersetCard.mp hE
+        simp [Finset.card_union_of_disjoint (Finset.disjoint_sdiff.mono_right hsub), hcard,
+          Nat.add_sub_of_le hB])
+      (fun T hT => Finset.union_sdiff_of_subset (Finset.mem_filter.mp hT).2)
+      (fun E hE => Finset.union_sdiff_cancel_left
+        (Finset.disjoint_sdiff.mono_right (Finset.mem_powersetCard.mp hE).1))
+  · simp [Finset.card_sdiff_of_subset (Finset.subset_univ B)]
 
 /-- When `|B| = t` in `(n, t)` threshold sharing, `B` itself is the unique hidden maximal
 unqualified set, so `(hiddenShares A B).card = 1`. -/
@@ -591,13 +568,9 @@ theorem hiddenShares_threshold_card_eq_one {n t : ℕ} {B : Finset (Fin n)} (hB 
 theorem rssMulOwner_sdiff_nonempty {n t : ℕ} (h2t : 2 * t < n)
     (T₁ T₂ : maxUnqual (AccessStructure.threshold (Fin n) (t + 1))) :
     ((Finset.univ : Finset (Fin n)) \ (T₁.val ∪ T₂.val)).Nonempty := by
-  rcases T₁ with ⟨T₁, h1⟩
-  rcases T₂ with ⟨T₂, h2⟩
-  rw [maxUnqual_threshold_eq_powersetCard (by omega), Finset.mem_powersetCard] at h1 h2
-  have := Finset.card_union_le T₁ T₂
-  simp only [← Finset.card_pos, Finset.card_sdiff_of_subset (Finset.subset_univ _),
-    Finset.card_univ, Fintype.card_fin]
-  omega
+  have h1 : ¬ t + 1 ≤ T₁.val.card := ((mem_maxUnqual _ _).mp T₁.property).1
+  have h2 : ¬ t + 1 ≤ T₂.val.card := ((mem_maxUnqual _ _).mp T₂.property).1
+  finset_card
 
 /-- Canonical party outside `T₁ ∪ T₂` that holds both `x_{T₁}` and `y_{T₂}` when `2 * t < n`. -/
 @[expose] def rssMulOwner {n t : ℕ} (h2t : 2 * t < n)
@@ -643,8 +616,7 @@ theorem rss_local_mul_of_two_mul_lt {n t : ℕ} (h2t : 2 * t < n) {R : Type*}
         (∑ T : maxUnqual (AccessStructure.threshold (Fin n) (t + 1)), y T) := by
   simp only [rssLocalMulShare, replicatedShareOfAdditive, dite_eq_ite, Subtype.eta]
   rw [Finset.sum_comm]
-  simp only [Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte, Fintype.sum_prod_type,
-    Finset.sum_mul_sum]
+  simp [Fintype.sum_prod_type, Finset.sum_mul_sum]
 
 /-- Corollary of `rss_local_mul_of_two_mul_lt` directly for `replicatedShare`: the local product
 shares of `replicatedShare _ rx sx` and `replicatedShare _ ry sy` sum to `sx * sy`. -/
@@ -700,14 +672,12 @@ theorem przs_sum_eq_zero (A : AccessStructure Party) [DecidablePred A.authorized
     ∑ i : Party, przsShare A c F keys a i = 0 := by
   have hshare (i : Party) : przsShare A c F keys a i = ∑ T : maxUnqual A, c T i • F (keys T) a :=
     Finset.sum_bij_ne_zero (fun T _ _ => ⟨T.val, ((mem_maxUnqualNotMem A i T.val).mp T.property).1⟩)
-      (fun _ _ _ => Finset.mem_univ _)
-      (fun _ _ _ _ _ _ h => Subtype.ext (Subtype.mk.inj h))
+      (fun _ _ _ => Finset.mem_univ _) (fun _ _ _ _ _ _ h => Subtype.ext (Subtype.mk.inj h))
       (fun T _ hne => ⟨⟨T.val, (mem_maxUnqualNotMem A i T.val).mpr
         ⟨T.property, fun hi => hne (by rw [hc_supp T i hi, zero_smul])⟩⟩,
         Finset.mem_univ _, hne, rfl⟩)
-      (fun _ _ _ => rfl)
-  simp_rw [hshare]
-  rw [Finset.sum_comm]
+      fun _ _ _ => rfl
+  rw [Finset.sum_congr rfl fun i _ => hshare i, Finset.sum_comm]
   exact Finset.sum_eq_zero fun T _ => by rw [← Finset.sum_smul, hc_sum T, zero_smul]
 
 /-- For `(n = t + 2, t)` threshold sharing, every maximal unqualified set leaves two parties outside
@@ -717,8 +687,7 @@ theorem threshold_compl_card_eq_two {t : ℕ}
     ((Finset.univ : Finset (Fin (t + 2))) \ T.val).card = 2 := by
   rcases T with ⟨T, h⟩
   rw [maxUnqual_threshold_eq_powersetCard (by omega), Finset.mem_powersetCard] at h
-  rw [Finset.card_sdiff_of_subset (Finset.subset_univ _), Finset.card_univ, Fintype.card_fin, h.2]
-  omega
+  simp [Finset.card_sdiff_of_subset (Finset.subset_univ _), h.2]
 
 /-- Smaller party outside `T` in `(t + 2, t)` threshold PRZS. -/
 @[expose] def przsThresholdP1 {t : ℕ}
@@ -765,9 +734,8 @@ theorem przsThresholdWeights_eq_zero_of_mem {t : ℕ}
     (T : maxUnqual (AccessStructure.threshold (Fin (t + 2)) (t + 1))) {i : Fin (t + 2)}
     (hi : i ∈ T.val) :
     przsThresholdWeights T i = 0 := by
-  simp [przsThresholdWeights,
-    show i ≠ przsThresholdP1 T from fun h => przsThresholdP1_not_mem T (h ▸ hi),
-    show i ≠ przsThresholdP2 T from fun h => przsThresholdP2_not_mem T (h ▸ hi)]
+  simp [przsThresholdWeights, ne_of_mem_of_not_mem hi (przsThresholdP1_not_mem T),
+    ne_of_mem_of_not_mem hi (przsThresholdP2_not_mem T)]
 
 /-- `przsThresholdWeights` sums to `0` across all `t + 2` parties. -/
 theorem przsThresholdWeights_sum_eq_zero {t : ℕ}
@@ -775,8 +743,7 @@ theorem przsThresholdWeights_sum_eq_zero {t : ℕ}
     ∑ i : Fin (t + 2), przsThresholdWeights T i = 0 := by
   have h (i : Fin (t + 2)) : przsThresholdWeights T i =
       (if i = przsThresholdP1 T then 1 else 0) + (if i = przsThresholdP2 T then -1 else 0) := by
-    have := przsThresholdP2_ne_P1 T
-    grind [przsThresholdWeights]
+    grind [przsThresholdWeights, przsThresholdP2_ne_P1 T]
   simp [h, Finset.sum_add_distrib]
 
 /-- Membership helper: any `t`-subset of `Fin n` lies in `maxUnqual`. -/
@@ -809,8 +776,7 @@ private theorem przsThresholdWeightsHom_surjective {G : Type*} [AddCommGroup G]
     (Finset.eq_of_subset_of_card_le
       (by simpa [Finset.insert_subset_iff] using
         And.intro (przsThresholdP1_not_mem T) (przsThresholdP2_not_mem T))
-      (by rw [Finset.card_pair (przsThresholdP2_ne_P1 T).symm,
-        threshold_compl_card_eq_two T])).symm
+      (by rw [Finset.card_pair (przsThresholdP2_ne_P1 T).symm, threshold_compl_card_eq_two T])).symm
   rintro ⟨v, hvB, hvSum⟩
   have hsum : v (przsThresholdP1 T) + v (przsThresholdP2 T) = 0 := by
     rw [← Finset.sum_pair (przsThresholdP2_ne_P1 T).symm, ← hcompl,
@@ -819,10 +785,9 @@ private theorem przsThresholdWeightsHom_surjective {G : Type*} [AddCommGroup G]
   change przsThresholdWeights T i • v (przsThresholdP1 T) = v i
   by_cases hiB : i ∈ B
   · rw [przsThresholdWeights_eq_zero_of_mem T hiB, zero_smul, hvB i hiB]
-  · rcases Finset.mem_insert.mp (hcompl ▸ Finset.mem_sdiff.mpr ⟨Finset.mem_univ i, hiB⟩) with
-      rfl | hi
-    · simp [przsThresholdWeights]
-    · simp [Finset.mem_singleton.mp hi, przsThresholdWeights, przsThresholdP2_ne_P1 T,
+  · rcases (by simpa [hcompl] using Finset.mem_sdiff.mpr ⟨Finset.mem_univ i, hiB⟩ :
+        i = przsThresholdP1 T ∨ i = przsThresholdP2 T) with rfl | rfl <;>
+      simp [przsThresholdWeights, przsThresholdP2_ne_P1 T,
         (eq_neg_of_add_eq_zero_right hsum).symm]
 
 /-- Exact uniformity of the ideal hidden zero-sharing when `n = t + 2` and `|B| = t` (including
@@ -861,8 +826,7 @@ theorem przsThreshold_ideal_tables_eq_uniformZeroSum {D : Type*} [Fintype D] [De
       uniformOfFintype (D → zeroSumSubgroup B G) :=
   uniformOfFintype_map_addHom
     ((przsThresholdWeightsHom (G := G) hcard).compLeft D)
-    fun F => ⟨fun d => (przsThresholdWeightsHom_surjective hcard (F d)).choose,
-      funext fun d => (przsThresholdWeightsHom_surjective hcard (F d)).choose_spec⟩
+    (przsThresholdWeightsHom_surjective hcard).comp_left
 
 end AlgebraicPRZS
 

@@ -127,9 +127,8 @@ open Cslib.Circuits
 theorem tamperShares_eq_add_shareOffset {Party : Type*} [DecidableEq Party]
     {Share : Party → Type*} [∀ i, AddCommGroup (Share i)]
     (I : Finset Party) (σ : (i : Party) → Share i) (v' : (i : I) → Share i.val) :
-    tamperShares I σ v' = fun i => σ i + shareOffset I (fun j : I => σ j.val) v' i := by
-  ext i
-  by_cases hi : i ∈ I <;> simp [tamperShares, shareOffset, hi]
+    tamperShares I σ v' = fun i => σ i + shareOffset I (fun j : I => σ j.val) v' i :=
+  funext fun i => by by_cases hi : i ∈ I <;> simp [tamperShares, shareOffset, hi]
 
 /-- Tampering on `I` leaves every party outside `I` unmodified. -/
 @[simp]
@@ -185,19 +184,15 @@ theorem linearAMD_tamperedJointDist_eq
           (C.encode s).map fun c =>
             (reconstruct A (fun i : A => shareOffset I v v' i.val),
               C.decode (c + reconstruct A (fun i : A => shareOffset I v v' i.val))) := by
-  have hshift (c : G) (r : Rand) (v' : (i : I) → Share i.val) :
-      reconstruct A (fun i : A => tamperShares I (share r c) v' i.val) =
-        c + reconstruct A (fun i : A => shareOffset I (fun j : I => share r c j.val) v' i.val) := by
+  have hshift (c r v') : reconstruct A (fun i : A => tamperShares I (share r c) v' i.val) =
+      c + reconstruct A (fun i : A => shareOffset I (fun j : I => share r c j.val) v' i.val) := by
     simpa only [tamperShares_eq_add_shareOffset, hrec, Pi.add_def] using
-      hadd (fun i : A => share r c i.val)
-        (fun i : A => shareOffset I (fun j : I => share r c j.val) v' i.val)
-  simp_rw [hshift]
+      hadd (fun i : A => share r c i.val) _
   trans ((C.encode s).bind fun c => (randDist.map (fun r (j : I) => share r 0 j.val)).bind fun v =>
       (adv v).map fun v' => (reconstruct A (fun i : A => shareOffset I v v' i.val),
         C.decode (c + reconstruct A (fun i : A => shareOffset I v v' i.val))))
-  · refine congrArg _ (funext fun c => ?_)
-    rw [← hpriv c, PMF.bind_map]
-    rfl
+  · exact congrArg _ (funext fun c => by
+      simp only [hshift, ← hpriv c, PMF.bind_map, Function.comp_def])
   · simp only [PMF.map, Function.comp_def]
     pmf_swap
 
@@ -233,8 +228,7 @@ theorem linearAMD_cheaterDetecting_core
   have h := congrArg (PMF.map Prod.snd)
     (linearAMD_tamperedJointDist_eq C randDist share reconstruct A I hadd hrec hpriv s adv)
   simp only [PMF.map_bind, PMF.map_comp, Function.comp_def] at h
-  rw [h]
-  exact toOuterMeasure_bind_le _ _ _ fun _ => toOuterMeasure_bind_le _ _ _ fun _ =>
+  exact h ▸ toOuterMeasure_bind_le _ _ _ fun _ => toOuterMeasure_bind_le _ _ _ fun _ =>
     (PMF.toOuterMeasure_map_apply ..).symm ▸ hC s _
 
 /-- **Non-`⊥` Refinement of Generic Cheater Detection:** when `C` is strong non-`⊥` `δ`-AMD, the
@@ -559,9 +553,8 @@ private theorem uniqueElement_eq_some_iff {α : Type*} (A : Set α) (a : α) :
   by_cases hex : ∃ b : α, ({b} : Set α) = A
   · rcases hex with ⟨b, rfl⟩
     simp [uniqueElement, Set.singleton_injective.extend_apply, eq_comm]
-  · simp only [uniqueElement, Function.extend_apply' _ _ _ hex, reduceCtorEq, false_iff]
-    rintro rfl
-    exact hex ⟨a, rfl⟩
+  · simp [uniqueElement, Function.extend_apply' _ _ _ hex,
+      show A ≠ {a} from fun h => hex ⟨a, h.symm⟩]
 
 /-- The set of all non-`⊥` secrets decoded by `(t + 1)`-subsets of `Party`. -/
 @[expose] def candidateSecrets {S F Party κ : Type*} [Field F] [Fintype Party]
@@ -597,15 +590,13 @@ theorem robustShamirReconstructUnique_honest {S F Party κ : Type*}
     (s : S) {c : κ → F} (hc : c ∈ (C.encode s).support)
     (r : κ → Shamir.Randomness params) :
     robustShamirReconstructUnique params C (shamirVecShare params r c) = some s := by
-  classical
-  rw [robustShamirReconstructUnique_eq_some_iff]
-  refine Set.ext fun s' => ⟨fun ⟨B, hB, hdec⟩ => ?_, fun hs' => ?_⟩
-  · have h := shamirAMD_correct params C (Finset.mem_powersetCard.mp hB).2.ge s hc r
-    exact Set.mem_singleton_iff.mpr (Option.some.inj (hdec.symm.trans h))
-  · rcases Finset.exists_subset_card_eq ((Finset.card_univ (α := Party)).symm ▸
-      params.threshold_lt_card) with ⟨B, hBsub, hBcard⟩
-    exact ⟨B, Finset.mem_powersetCard.mpr ⟨hBsub, hBcard⟩,
-      Set.mem_singleton_iff.mp hs' ▸ shamirAMD_correct params C hBcard.ge s hc r⟩
+  rw [robustShamirReconstructUnique_eq_some_iff, Set.eq_singleton_iff_unique_mem]
+  obtain ⟨B, hBsub, hBcard⟩ := Finset.exists_subset_card_eq
+    ((Finset.card_univ (α := Party)).symm ▸ params.threshold_lt_card)
+  exact ⟨⟨B, Finset.mem_powersetCard.mpr ⟨hBsub, hBcard⟩,
+      shamirAMD_correct params C hBcard.ge s hc r⟩,
+    fun _ ⟨_, hB, hdec⟩ => Option.some.inj <|
+      hdec.symm.trans (shamirAMD_correct params C (Finset.mem_powersetCard.mp hB).2.ge s hc r)⟩
 
 /-- Distributional form of `robustShamirReconstructUnique_honest`: every honestly generated
 Shamir + AMD share profile reconstructs to `some s`. -/
@@ -639,10 +630,9 @@ private theorem shamirAMDReconstruct_honest_subset_on_support {S F Party κ : Ty
     shamirAMDReconstruct params C B (fun i : B => σ i.val) = some s := by
   supp_cases hσ [tamperedShamirAMDDist] with ⟨c, hc, r, v', _, rfl⟩
   rcases Finset.mem_powersetCard.mp hB with ⟨hBsub, hBcard⟩
-  rw [show (fun i : B => tamperShares I (shamirVecShare params r c) v' i.val) =
-      fun i : B => shamirVecShare params r c i.val from
-    funext fun i => tamperShares_eq_of_notMem I _ _ (Finset.mem_sdiff.mp (hBsub i.property)).2]
-  exact shamirAMD_correct params C hBcard.ge s hc r
+  exact (congrArg (shamirAMDReconstruct params C B) <| funext fun i =>
+    tamperShares_eq_of_notMem I _ _ (Finset.mem_sdiff.mp (hBsub i.property)).2).trans
+    (shamirAMD_correct params C hBcard.ge s hc r)
 
 /-- On the support of `tamperedShamirAMDDist` under `|I| + t < n`, there exists a purely honest
 `(t + 1)`-subset decoding to `some s`, hence `s ∈ candidateSecrets`. -/
@@ -653,10 +643,10 @@ theorem robustShamir_mem_candidateSecrets_on_support {S F Party κ : Type*}
     (adv : (I → κ → F) → PMF (I → κ → F))
     {σ : Party → κ → F} (hσ : σ ∈ (tamperedShamirAMDDist params C I s adv).support) :
     s ∈ candidateSecrets params C σ := by
-  rcases Finset.exists_subset_card_eq (s := Finset.univ \ I)
-    (by simpa only [Finset.card_sdiff_of_subset (Finset.subset_univ I), Finset.card_univ] using
-      Nat.le_sub_of_add_le' (by omega : I.card + (params.threshold + 1) ≤ Fintype.card Party))
-    with ⟨B, hBsub, hBcard⟩
+  obtain ⟨B, hBsub, hBcard⟩ := Finset.exists_subset_card_eq (s := Finset.univ \ I)
+    (n := params.threshold + 1) <| by
+    rw [Finset.card_sdiff_of_subset (Finset.subset_univ I), Finset.card_univ]
+    omega
   exact ⟨B, Finset.mem_powersetCard.mpr ⟨Finset.subset_univ B, hBcard⟩,
     shamirAMDReconstruct_honest_subset_on_support params C s adv hσ
       (Finset.mem_powersetCard.mpr ⟨hBsub, hBcard⟩)⟩
@@ -674,9 +664,9 @@ theorem robustShamir_wrong_secret_immune {S F Party κ : Type*}
   cases hrec : robustShamirReconstructUnique params C σ with
   | none => exact Or.inl rfl
   | some s' =>
-    have hs := (robustShamirReconstructUnique_eq_some_iff ..).mp hrec ▸
-      robustShamir_mem_candidateSecrets_on_support params C hHon s adv hσ
-    exact Or.inr (congrArg some (Set.mem_singleton_iff.mp hs).symm)
+    exact Or.inr <| congrArg some <| Set.mem_singleton_iff.mp
+      ((robustShamirReconstructUnique_eq_some_iff ..).mp hrec ▸
+        robustShamir_mem_candidateSecrets_on_support params C hHon s adv hσ) |>.symm
 
 /-- **Exact Coalition-Size Robust Shamir Bound** (original order-independent sharpening motivated
 by the prose remark in [CramerDodisFehrPadroWichs2008], Section 3, p. 479, which notes a coarse
@@ -694,40 +684,31 @@ theorem robustShamir_security_exact {S F Party κ : Type*}
       {σ | robustShamirReconstructUnique params C σ ≠ some s} ≤
       (((Fintype.card Party).choose (params.threshold + 1) -
         (Fintype.card Party - I.card).choose (params.threshold + 1) : ℕ) : ℝ≥0∞) * δ := by
-  let μ := tamperedShamirAMDDist params C I s adv
   let corSub := Finset.powersetCard (params.threshold + 1) Finset.univ \
     Finset.powersetCard (params.threshold + 1) (Finset.univ \ I)
-  let bad (B : Finset Party) : Set (Party → κ → F) :=
-    {σ | shamirAMDReconstruct params C B (fun i : B => σ i.val) ≠ none ∧
-      shamirAMDReconstruct params C B (fun i : B => σ i.val) ≠ some s}
-  have hsub : {σ | robustShamirReconstructUnique params C σ ≠ some s} ∩ μ.support ⊆
-      ⋃ B ∈ corSub, bad B := by
-    rintro σ ⟨hne, hσ⟩
-    have hs_mem := robustShamir_mem_candidateSecrets_on_support params C hHon s adv hσ
-    obtain ⟨s', ⟨B, hBall, hBdec⟩, hs'ne⟩ : ∃ s' ∈ candidateSecrets params C σ, s' ≠ s := by
-      by_contra hall
-      push Not at hall
-      exact hne ((robustShamirReconstructUnique_eq_some_iff ..).mpr
-        (Set.ext fun s' =>
-          ⟨fun h => hall s' h, fun h => (Set.mem_singleton_iff.mp h).symm ▸ hs_mem⟩))
-    refine Set.mem_iUnion₂.mpr ⟨B, Finset.mem_sdiff.mpr ⟨hBall, fun hBhon => hs'ne <|
-      Option.some.inj (hBdec.symm.trans
-        (shamirAMDReconstruct_honest_subset_on_support params C s adv hσ hBhon))⟩, ?_⟩
-    simp [bad, hBdec, hs'ne]
-  have hterm (B : Finset Party) (hB : B ∈ corSub) : μ.toOuterMeasure (bad B) ≤ δ := by
-    change μ.toOuterMeasure ((fun σ => shamirAMDReconstruct params C B fun i : B => σ i.val) ⁻¹'
-      {o | o ≠ none ∧ o ≠ some s}) ≤ δ
-    rw [← PMF.toOuterMeasure_map_apply]
-    simp only [μ, tamperedShamirAMDDist, PMF.map_bind, PMF.map_comp, Function.comp_def]
-    exact shamirAMD_cheaterDetecting params C hC
-      (Finset.mem_powersetCard.mp (Finset.mem_sdiff.mp hB).1).2.ge hI s adv
   rw [← PMF.toOuterMeasure_apply_inter_support]
-  refine ((MeasureTheory.measure_mono hsub).trans
+  refine ((MeasureTheory.measure_mono (t := ⋃ B ∈ corSub,
+      (fun σ => shamirAMDReconstruct params C B fun i : B => σ i.val) ⁻¹'
+        {o | o ≠ none ∧ o ≠ some s}) ?_).trans
     (MeasureTheory.measure_biUnion_finset_le corSub _)).trans ?_
-  simpa only [corSub, nsmul_eq_mul,
-    Finset.card_sdiff_of_subset (Finset.powersetCard_mono (Finset.subset_univ _)),
-    Finset.card_powersetCard, Finset.card_sdiff_of_subset (Finset.subset_univ I),
-    Finset.card_univ] using Finset.sum_le_card_nsmul corSub _ δ hterm
+  · rintro σ ⟨hne, hσ⟩
+    obtain ⟨s', ⟨B, hBall, hBdec⟩, hs'ne⟩ : ∃ s' ∈ candidateSecrets params C σ, s' ≠ s := by
+      by_contra! hall
+      exact hne <| (robustShamirReconstructUnique_eq_some_iff ..).mpr <|
+        Set.eq_singleton_iff_unique_mem.mpr
+          ⟨robustShamir_mem_candidateSecrets_on_support params C hHon s adv hσ, hall⟩
+    exact Set.mem_iUnion₂.mpr ⟨B, Finset.mem_sdiff.mpr ⟨hBall, fun hBhon => hs'ne <|
+      Option.some.inj (hBdec.symm.trans
+        (shamirAMDReconstruct_honest_subset_on_support params C s adv hσ hBhon))⟩,
+      by simp [hBdec, hs'ne]⟩
+  · simpa only [corSub, nsmul_eq_mul,
+      Finset.card_sdiff_of_subset (Finset.powersetCard_mono (Finset.subset_univ _)),
+      Finset.card_powersetCard, Finset.card_sdiff_of_subset (Finset.subset_univ I),
+      Finset.card_univ] using Finset.sum_le_card_nsmul corSub _ δ fun B hB => by
+      simpa only [← PMF.toOuterMeasure_map_apply, tamperedShamirAMDDist, PMF.map_bind,
+        PMF.map_comp, Function.comp_def] using
+        shamirAMD_cheaterDetecting params C hC
+          (Finset.mem_powersetCard.mp (Finset.mem_sdiff.mp hB).1).2.ge hI s adv
 
 /-- **Uniform `t`-Threshold Sharp Honest-Majority Robustness** (original order-independent
 sharpening motivated by [CramerDodisFehrPadroWichs2008], Section 3, p. 479): under `2t < n`,

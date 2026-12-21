@@ -156,17 +156,16 @@ theorem boVecLE_isSecretSharingPolymatroid {n : ℕ} {c : ℝ} (hc : 1 ≤ c)
   have hss0 := boVec_isSecretSharingPolymatroid hc hempty
   have hdp : IsPolymatroid (diagSum n) := (subspaceRankCone_subset_ingletonCone (n + 1)
     (subspaceRankCone_sum_mem Finset.univ fun i _ => pairBit_mem_subspaceRankCone i i)).1
-  have hsplit (S) : boVecLE c Γ S = boVec c Γ S + c * diagSum n S := by
-    simp only [boVecLE, boVec, pairSumVecLE_eq_add_diag]
+  have hsplit : boVecLE c Γ = boVec c Γ + c • diagSum n := funext fun S => by
+    simp only [boVecLE, boVec, Pi.add_apply, Pi.smul_apply, smul_eq_mul, pairSumVecLE_eq_add_diag]
     ring
-  exact ⟨⟨by simp [hsplit, hss0.isPolymatroid.empty_eq, hdp.empty_eq],
-      fun {S T} hST => by nlinarith [hsplit S, hsplit T, hss0.isPolymatroid.mono hST, hdp.mono hST],
-      fun S T => by nlinarith [hsplit (S ∪ T), hsplit (S ∩ T), hsplit S, hsplit T,
-        hss0.isPolymatroid.submod S T, hdp.submod S T]⟩,
+  refine ⟨hsplit ▸ hss0.isPolymatroid.add (hdp.smul (by linarith)),
     boVecLE_secret c Γ ▸ zero_lt_one,
-    fun X hX => by simp only [hsplit, diagSum_union_secret, hss0.reconstruct X hX],
+    fun X hX => by simp only [hsplit, Pi.add_apply, Pi.smul_apply, smul_eq_mul,
+      diagSum_union_secret, hss0.reconstruct X hX],
     fun X hX => by
-      simp only [hsplit, diagSum_union_secret, diagSum_secret, hss0.secrecy X hX]
+      simp only [hsplit, Pi.add_apply, Pi.smul_apply, smul_eq_mul, diagSum_union_secret,
+        diagSum_secret, hss0.secrecy X hX]
       ring⟩
 
 /-- Explicit linear share-ratio upper bound `c * n + 1` and reciprocal information-rate lower
@@ -186,183 +185,97 @@ theorem boVecLE_shareRatio_le {n : ℕ} (hn : 0 < n) {c : ℝ} (hc : 0 < c)
     hsr_eq.trans_le <| (maxShare_le_iff hn _).mpr fun i => by
       linarith [hsing i, (deltaAccessVec_bounds Γ {i.castSucc}).2]
   have hsr_pos : 0 < shareRatio hn (boVecLE c Γ) := by
-    have hn_pos : (0 : ℝ) < n := Nat.cast_pos.mpr hn
     nlinarith [hsr_eq, single_le_maxShare hn (boVecLE c Γ) ⟨0, hn⟩, hsing ⟨0, hn⟩,
-      (deltaAccessVec_bounds Γ {(⟨0, hn⟩ : Fin n).castSucc}).1]
-  rw [infoRate_eq_inv_shareRatio, one_div]
-  exact ⟨hsr, (inv_le_inv₀ (by positivity) hsr_pos).mpr hsr⟩
+      (deltaAccessVec_bounds Γ {(⟨0, hn⟩ : Fin n).castSucc}).1, (Nat.cast_pos.mpr hn : (0 : ℝ) < n)]
+  exact ⟨hsr, by simpa [infoRate_eq_inv_shareRatio, one_div] using
+    (inv_le_inv₀ (by positivity) hsr_pos).mpr hsr⟩
 
 end DiagonalPairSum
 
-/-! ### Section 2: Unified Finite Cover Engine (`BOSpec` / `checkTree` / `BOQuad`) -/
+/-! ### Section 2: Finite Clique-Cover Engine for Kinser `I_5` -/
 
 section CliqueCoverEngine
 
-private structure BOSpec where
-  nVars : ℕ
-  negSets : List ℕ
-  posSets : List ℕ
+private def boI5Mask : ℕ → ℕ
+  | 0 => 26 | 1 => 14 | 2 => 21 | 3 => 24 | 4 => 18 | 5 => 12 | 6 => 10
+  | 7 => 6  | 8 => 17 | 9 => 5  | 10 => 3 | 11 => 16 | 12 => 8 | 13 => 4 | _ => 0
 
-private def BOSpec.origSets (s : BOSpec) : List ℕ := s.negSets ++ s.posSets
+private def boI5W : ℕ → ℤ
+  | 3 | 4 | 5 | 6 | 7 | 8 | 9 => 1
+  | 0 | 1 | 2 | 10 | 11 | 12 | 13 => -1
+  | _ => 0
 
-private structure BOStep where
-  origIdx : ℕ
-  origBit : ℕ
-  setMask : ℕ
-  weight : ℤ
-  subMask : ℕ
+private def boI5Sub : ℕ → ℕ
+  | 0 => 6232 | 1 => 12512 | 2 => 11008 | 3 => 6144 | 4 => 2048 | 5 => 12288
+  | 6 => 4096 | 7 => 8192  | 8 => 2048  | 9 => 8192 | _ => 0
 
-private structure BOQuad where
-  p1 : ℕ × ℕ
-  p2 : ℕ × ℕ
-  p3 : ℕ × ℕ
-  p4 : ℕ × ℕ
-  req : ℕ := 1
-
-private def boBit (bits idx : ℕ) : Bool := (bits &&& (1 <<< idx)) != 0
+private def boI5Quads : List (ℕ × List (Fin 14 × Fin 14)) :=
+  [ (1, [(1, 7), (1, 6), (1, 5)])
+  , (1, [(1, 6), (1, 5), (0, 6)])
+  , (1, [(1, 7), (1, 5), (1, 4), (1, 3)])
+  , (1, [(2, 5), (2, 3), (1, 5)])
+  , (1, [(1, 6), (0, 6), (0, 3)])
+  , (1, [(10, 9), (10, 7)])
+  , (1, [(0, 6), (0, 4), (0, 3)])
+  , (1, [(2, 9), (2, 8), (2, 7), (2, 4)])
+  , (1, [(10, 8), (10, 4)])
+  , (1, [(2, 9), (2, 8), (2, 5), (2, 3)])
+  , (1, [(10, 6), (0, 3)])
+  , (1, [(10, 6), (1, 5)])
+  , (2, [(10, 7), (2, 9), (1, 6), (1, 5)]) ]
 
 private def specPairBit (m1 m2 s : ℕ) : ℤ :=
   if (s &&& m1) != 0 || (s &&& m2) != 0 then 1 else 0
 
-private def specPairInt (spec : BOSpec) (m1 m2 : ℕ) : ℤ :=
-  (spec.posSets.map fun s => specPairBit m1 m2 s).sum -
-    (spec.negSets.map fun s => specPairBit m1 m2 s).sum
+private def specPairInt (m1 m2 : ℕ) : ℤ :=
+  ((List.range 14).map fun k => boI5W k * specPairBit m1 m2 (boI5Mask k)).sum
 
-private def specValInt (spec : BOSpec) (bits : ℕ) : ℤ :=
-  ((List.range spec.origSets.length).map fun i =>
-    if bits.testBit i then if i < spec.negSets.length then (-1 : ℤ) else 1 else 0).sum
+private def specValInt (bits : ℕ) : ℤ :=
+  ((List.range 14).map fun k => if bits.testBit k then boI5W k else 0).sum
 
-private def boMono (orig : List ℕ) (bits : ℕ) : Bool :=
-  (List.range orig.length).all fun i =>
-    (List.range orig.length).all fun j =>
-      !((orig.getD i 0 &&& orig.getD j 0) == orig.getD i 0 && bits.testBit i && !bits.testBit j)
+private def boTupleHolds (bits ms : ℕ) (ps : List (Fin 14 × Fin 14)) : Bool :=
+  ps.all fun p => bits.testBit p.1.val && ((boI5Mask p.1.val &&& ms) == 0) && !bits.testBit p.2.val
 
-private def boMsConsistent (orig : List ℕ) (bits ms : ℕ) : Bool :=
-  (List.range orig.length).all fun i => !((orig.getD i 0 &&& ms) != 0 && !bits.testBit i)
-
-private def boValidSteps (spec : BOSpec) (steps : List BOStep) : Bool :=
-  let orig := spec.origSets
-  let n := orig.length
-  let idxs := steps.map (·.origIdx)
-  idxs.dedup == idxs &&
-  (List.range n).all (idxs.contains ·) &&
-  steps.all fun s =>
-    s.origIdx < n &&
-    s.origBit == 1 <<< s.origIdx &&
-    s.setMask == orig.getD s.origIdx 0 &&
-    s.weight == (if s.origIdx < spec.negSets.length then -1 else 1) &&
-    (List.range n).all fun r =>
-      !boBit s.subMask r || (orig.getD r 0 &&& s.setMask) == orig.getD r 0
-
-private def boTupleHolds (orig : List ℕ) (bits ms : ℕ) (q : BOQuad) : Bool :=
-  let okPair (p : ℕ × ℕ) : Bool :=
-    boBit bits p.1 && ((orig.getD p.1 0 &&& ms) == 0) && !boBit bits p.2
-  okPair q.p1 && okPair q.p2 && okPair q.p3 && okPair q.p4
-
-private def boQuadsValid (nSets : ℕ) (quads : List BOQuad) : Bool :=
-  quads.all fun q =>
-    (q.p1.1 < nSets && q.p1.2 < nSets) &&
-    (q.p2.1 < nSets && q.p2.2 < nSets) &&
-    (q.p3.1 < nSets && q.p3.2 < nSets) &&
-    (q.p4.1 < nSets && q.p4.2 < nSets) &&
-    (q.req == 1 || q.req == 2)
-
-private def checkAvailMs (orig : List ℕ) (quads : List BOQuad) (bits need zeroUnion : ℕ) :
-    ℕ → ℕ → Bool
-  | 0, accMs => quads.any fun q => need ≤ q.req && boTupleHolds orig bits accMs q
+private def checkAvailMs (bits need zeroUnion : ℕ) : ℕ → ℕ → Bool
+  | 0, accMs => boI5Quads.any fun q => need ≤ q.1 && boTupleHolds bits accMs q.2
   | k + 1, accMs =>
-    let b := 1 <<< k
-    if (zeroUnion &&& b) == 0 then
-      checkAvailMs orig quads bits need zeroUnion k accMs &&
-        checkAvailMs orig quads bits need zeroUnion k (accMs ||| b)
-    else checkAvailMs orig quads bits need zeroUnion k accMs
+    ((zeroUnion &&& (1 <<< k)) != 0 ||
+        checkAvailMs bits need zeroUnion k (accMs ||| (1 <<< k))) &&
+      checkAvailMs bits need zeroUnion k accMs
 
-private def checkTree (orig : List ℕ) (quads : List BOQuad) (nVars : ℕ) :
-    List BOStep → ℕ → ℕ → ℤ → Bool
-  | [], origBits, zeroUnion, val =>
+private def checkTree : ℕ → ℕ → ℕ → ℤ → Bool
+  | 0, origBits, zeroUnion, val =>
     if val < 0 then
-      if val < -6 then false else
-      let need := if val < -3 then 2 else 1
-      checkAvailMs orig quads origBits need zeroUnion nVars 0
+      decide (-6 ≤ val) && checkAvailMs origBits (if val < -3 then 2 else 1) zeroUnion 5 0
     else true
-  | s :: rest, origBits, zeroUnion, val =>
-    let ok0 :=
-      if (origBits &&& s.subMask) != 0 then true
-      else checkTree orig quads nVars rest origBits (zeroUnion ||| s.setMask) val
-    let ok1 :=
-      checkTree orig quads nVars rest (origBits ||| s.origBit) zeroUnion (val + s.weight)
-    ok0 && ok1
+  | k + 1, origBits, zeroUnion, val =>
+    ((origBits &&& boI5Sub k) != 0 || checkTree k origBits (zeroUnion ||| boI5Mask k) val) &&
+      checkTree k (origBits ||| (1 <<< k)) zeroUnion (val + boI5W k)
 
 private def normPairNat (a b : ℕ) : ℕ × ℕ := if a ≤ b then (a, b) else (b, a)
 
-private def uniqPairs4 (a b c d : ℕ) : List (ℕ × ℕ) :=
-  ([a, b, c, d].flatMap fun x => [a, b, c, d].map fun y => normPairNat x y).dedup
+private def boQuadCands (p : Fin 14 × Fin 14) : List ℕ :=
+  (List.range 32).filter fun m =>
+    (boI5Mask p.1.val &&& m) != 0 && (boI5Mask p.2.val &&& m) == 0
 
-private def boQuadCands (spec : BOSpec) (p : ℕ × ℕ) : List ℕ :=
-  (List.range (1 <<< spec.nVars)).filter fun m =>
-    (spec.origSets.getD p.1 0 &&& m) != 0 && (spec.origSets.getD p.2 0 &&& m) == 0
+private def checkQuadCands (req : ℕ) : List (Fin 14 × Fin 14) → List ℕ → Bool
+  | [], ms => req == 2 && ms.any fun x => ms.any fun y => 0 < specPairInt x y &&
+      ms.any fun u => ms.any fun v => normPairNat u v != normPairNat x y && 0 < specPairInt u v
+  | p :: rest, ms => (boQuadCands p).all fun m =>
+      (req == 1 && (m :: ms).any fun m' => 0 < specPairInt m' m) ||
+        checkQuadCands req rest (m :: ms)
 
-private def boQuadsPos (spec : BOSpec) (quads : List BOQuad) : Bool :=
-  quads.all fun q =>
-    if q.req == 1 then
-      (boQuadCands spec q.p1).all fun m1 => (boQuadCands spec q.p2).all fun m2 =>
-        if 0 < specPairInt spec m1 m2 then true
-        else (boQuadCands spec q.p3).all fun m3 =>
-          if 0 < specPairInt spec m1 m3 || 0 < specPairInt spec m2 m3 then true
-          else (boQuadCands spec q.p4).all fun m4 =>
-            0 < specPairInt spec m1 m4 || 0 < specPairInt spec m2 m4 || 0 < specPairInt spec m3 m4
-    else
-      (boQuadCands spec q.p1).all fun m1 => (boQuadCands spec q.p2).all fun m2 =>
-        (boQuadCands spec q.p3).all fun m3 => (boQuadCands spec q.p4).all fun m4 =>
-          2 ≤ ((uniqPairs4 m1 m2 m3 m4).map fun p => specPairInt spec p.1 p.2).sum
+private theorem boI5_sub_valid :
+    ∀ k r : Fin 14, (boI5Sub k.val).testBit r.val = true →
+      (boI5Mask r.val &&& boI5Mask k.val) = boI5Mask r.val := by decide
 
-private def boPairsNonneg (spec : BOSpec) : Bool :=
-  let N := 1 <<< spec.nVars
-  (List.range N).all fun m1 => (List.range N).all fun m2 => 0 ≤ specPairInt spec m1 m2
+private theorem boI5_pairs_nonneg :
+    ∀ m1 m2 : Fin (2 ^ 5), 0 ≤ specPairInt m1.val m2.val := by decide
 
-private def boSpecCertified (spec : BOSpec) (steps : List BOStep) (quads : List BOQuad) : Bool :=
-  boValidSteps spec steps &&
-  boQuadsValid spec.origSets.length quads &&
-  boPairsNonneg spec &&
-  boQuadsPos spec quads &&
-  checkTree spec.origSets quads spec.nVars steps 0 0 0
+private theorem boI5_quads_pos :
+    boI5Quads.all (fun q => checkQuadCands q.1 q.2 []) = true := by decide
 
-private def boI5Spec : BOSpec := ⟨5, [3, 21, 4, 8, 14, 16, 26], [5, 17, 6, 10, 12, 18, 24]⟩
-
-private def boI5Steps : List BOStep :=
-  [ { origIdx := 2, origBit := 4, setMask := 4, weight := -1, subMask := 0 }
-  , { origIdx := 3, origBit := 8, setMask := 8, weight := -1, subMask := 0 }
-  , { origIdx := 5, origBit := 32, setMask := 16, weight := -1, subMask := 0 }
-  , { origIdx := 0, origBit := 1, setMask := 3, weight := -1, subMask := 0 }
-  , { origIdx := 7, origBit := 128, setMask := 5, weight := 1, subMask := 4 }
-  , { origIdx := 8, origBit := 256, setMask := 17, weight := 1, subMask := 32 }
-  , { origIdx := 9, origBit := 512, setMask := 6, weight := 1, subMask := 4 }
-  , { origIdx := 10, origBit := 1024, setMask := 10, weight := 1, subMask := 8 }
-  , { origIdx := 11, origBit := 2048, setMask := 12, weight := 1, subMask := 12 }
-  , { origIdx := 12, origBit := 4096, setMask := 18, weight := 1, subMask := 32 }
-  , { origIdx := 13, origBit := 8192, setMask := 24, weight := 1, subMask := 40 }
-  , { origIdx := 1, origBit := 2, setMask := 21, weight := -1, subMask := 420 }
-  , { origIdx := 4, origBit := 16, setMask := 14, weight := -1, subMask := 3596 }
-  , { origIdx := 6, origBit := 64, setMask := 26, weight := -1, subMask := 13352 }
-  ]
-
-private def boI5Quads : List BOQuad :=
-  [ { p1 := (4, 9), p2 := (4, 10), p3 := (4, 11), p4 := (4, 9), req := 1 }
-  , { p1 := (4, 10), p2 := (4, 11), p3 := (6, 10), p4 := (4, 10), req := 1 }
-  , { p1 := (4, 9), p2 := (4, 11), p3 := (4, 12), p4 := (4, 13), req := 1 }
-  , { p1 := (1, 11), p2 := (1, 13), p3 := (4, 11), p4 := (1, 11), req := 1 }
-  , { p1 := (4, 10), p2 := (6, 10), p3 := (6, 13), p4 := (4, 10), req := 1 }
-  , { p1 := (0, 7), p2 := (0, 9), p3 := (0, 7), p4 := (0, 7), req := 1 }
-  , { p1 := (6, 10), p2 := (6, 12), p3 := (6, 13), p4 := (6, 10), req := 1 }
-  , { p1 := (1, 7), p2 := (1, 8), p3 := (1, 9), p4 := (1, 12), req := 1 }
-  , { p1 := (0, 8), p2 := (0, 12), p3 := (0, 8), p4 := (0, 8), req := 1 }
-  , { p1 := (1, 7), p2 := (1, 8), p3 := (1, 11), p4 := (1, 13), req := 1 }
-  , { p1 := (0, 10), p2 := (6, 13), p3 := (0, 10), p4 := (0, 10), req := 1 }
-  , { p1 := (0, 10), p2 := (4, 11), p3 := (0, 10), p4 := (0, 10), req := 1 }
-  , { p1 := (0, 9), p2 := (1, 7), p3 := (4, 10), p4 := (4, 11), req := 2 }
-  ]
-
-private theorem boI5_certified : boSpecCertified boI5Spec boI5Steps boI5Quads = true := by decide
+private theorem boI5_tree : checkTree 14 0 0 0 = true := by decide
 
 end CliqueCoverEngine
 
@@ -370,404 +283,229 @@ end CliqueCoverEngine
 
 section CoverSoundness
 
-private theorem boBit_eq_testBit (bits idx : ℕ) : boBit bits idx = bits.testBit idx := by
-  apply Bool.eq_iff_iff.mpr
-  rw [boBit, bne_iff_ne, ne_eq]
-  refine ⟨fun h => by_contra fun hf => h (Nat.eq_of_testBit_eq fun r => ?_), fun ht h0 => by
-    simpa [Nat.testBit_and, Nat.one_shiftLeft, ht] using congrArg (·.testBit idx) h0⟩
-  simp only [Nat.testBit_and, Nat.one_shiftLeft, Nat.testBit_two_pow, Nat.zero_testBit]
-  by_cases hr : idx = r <;> simp_all
+private theorem shift_step_eq (x k : ℕ) :
+    (if x.testBit k then (x >>> (k + 1) <<< (k + 1)) ||| (1 <<< k) else x >>> (k + 1) <<< (k + 1)) =
+      x >>> k <<< k :=
+  Nat.eq_of_testBit_eq fun r => by split_ifs <;> grind [Nat.one_shiftLeft]
 
-private theorem checkAvailMs_sound (orig : List ℕ) (quads : List BOQuad)
-    (bits need zeroUnion ms : ℕ) (hzu : (zeroUnion &&& ms) = 0) :
-    ∀ k accMs : ℕ,
-      (∀ r, accMs.testBit r = (decide (k ≤ r) && ms.testBit r)) →
-      checkAvailMs orig quads bits need zeroUnion k accMs = true →
-      ∃ q ∈ quads, need ≤ q.req ∧ boTupleHolds orig bits ms q = true := by
+private theorem checkAvailMs_sound (bits need zeroUnion ms : ℕ) (hms_lt : ms < 2 ^ 5)
+    (hzu : (zeroUnion &&& ms) = 0) (hchk : checkAvailMs bits need zeroUnion 5 0 = true) :
+    ∃ q ∈ boI5Quads, need ≤ q.1 ∧ boTupleHolds bits ms q.2 = true := by
+  suffices ∀ k : ℕ, checkAvailMs bits need zeroUnion k (ms >>> k <<< k) = true → _ from
+    this 5 (by rwa [Nat.shiftRight_eq_div_pow, Nat.div_eq_of_lt hms_lt, Nat.zero_shiftLeft])
+  intro k
+  induction k with
+  | zero => simp [checkAvailMs, List.any_eq_true, Bool.and_eq_true]
+  | succ k ih =>
+    intro h
+    simp only [checkAvailMs, Bool.and_eq_true, Bool.or_eq_true, bne_iff_ne] at h
+    by_cases hmk : ms.testBit k = true
+    · exact ih ((by simpa [hmk] using shift_step_eq ms k) ▸ h.1.resolve_left (not_not.mpr <|
+        Nat.eq_of_testBit_eq fun r => by
+          have := congrArg (·.testBit k) hzu
+          grind [Nat.one_shiftLeft]))
+    · exact ih ((by simpa [hmk] using shift_step_eq ms k) ▸ h.2)
+
+private theorem checkTree_sound (bits ms : ℕ) (hbits_lt : bits < 2 ^ 14) (hms_lt : ms < 2 ^ 5)
+    (hmono : ∀ i j : Fin 14, (boI5Mask i.val &&& boI5Mask j.val) = boI5Mask i.val →
+      bits.testBit i.val = true → bits.testBit j.val = true)
+    (hms : ∀ i : Fin 14, (boI5Mask i.val &&& ms) ≠ 0 → bits.testBit i.val = true)
+    (hneg : specValInt bits < 0) :
+    -6 ≤ specValInt bits ∧
+      ∃ q ∈ boI5Quads, (if specValInt bits < -3 then 2 else 1) ≤ q.1 ∧
+        boTupleHolds bits ms q.2 = true := by
+  suffices ∀ (k : ℕ) (hk : k ≤ 14) (zeroUnion : ℕ) (val : ℤ),
+      checkTree k (bits >>> k <<< k) zeroUnion val = true → (zeroUnion &&& ms) = 0 →
+      val + ((List.range k).map fun r => if bits.testBit r then boI5W r else 0).sum =
+        specValInt bits → _ by
+    have h0 : bits >>> 14 <<< 14 = 0 := by
+      rw [Nat.shiftRight_eq_div_pow, Nat.div_eq_of_lt hbits_lt, Nat.zero_shiftLeft]
+    exact this 14 le_rfl 0 0 (h0.symm ▸ boI5_tree) (by simp) (by simp [specValInt])
   intro k
   induction k with
   | zero =>
-      intro accMs hacc hchk
-      have heq : accMs = ms := Nat.eq_of_testBit_eq fun r => by simpa using hacc r
-      simpa [heq, checkAvailMs, List.any_eq_true, Bool.and_eq_true] using hchk
+    intro _ zeroUnion val hchk hzu hval
+    rw [show val = specValInt bits by simpa using hval] at hchk
+    simp only [Nat.shiftRight_zero, Nat.shiftLeft_zero, checkTree, hneg, ↓reduceIte,
+      Bool.and_eq_true, decide_eq_true_eq] at hchk
+    exact ⟨hchk.1, checkAvailMs_sound bits _ zeroUnion ms hms_lt hzu hchk.2⟩
   | succ k ih =>
-      intro accMs hacc hchk
-      dsimp only [checkAvailMs] at hchk
-      by_cases hmk : ms.testBit k = true
-      · have hzuk : (zeroUnion &&& (1 <<< k)) = 0 := Nat.eq_of_testBit_eq fun r => by
-          have hz := congrArg (·.testBit k) hzu
-          simp only [Nat.testBit_and, Nat.zero_testBit, hmk, Bool.and_true] at hz
-          simp only [Nat.testBit_and, Nat.one_shiftLeft, Nat.testBit_two_pow, Nat.zero_testBit]
-          by_cases hr : k = r <;> simp_all
-        simp only [hzuk, BEq.refl, ↓reduceIte, Bool.and_eq_true] at hchk
-        refine ih (accMs ||| (1 <<< k)) (fun r => ?_) hchk.2
-        simp only [Nat.testBit_or, hacc, Nat.one_shiftLeft, Nat.testBit_two_pow]
-        grind
-      · refine ih accMs (fun r => ?_) (by split_ifs at hchk <;> simp_all)
-        grind
-
-private theorem checkTree_sound (spec : BOSpec) (steps : List BOStep) (quads : List BOQuad)
-    (hvalid : boValidSteps spec steps = true)
-    (htree : checkTree spec.origSets quads spec.nVars steps 0 0 0 = true)
-    (bits ms : ℕ) (hbits_lt : bits < 2 ^ spec.origSets.length) (hms_lt : ms < 2 ^ spec.nVars)
-    (hmono : boMono spec.origSets bits = true) (hms : boMsConsistent spec.origSets bits ms = true)
-    (hneg : specValInt spec bits < 0) :
-    -6 ≤ specValInt spec bits ∧
-      ∃ q ∈ quads, (if specValInt spec bits < -3 then 2 else 1) ≤ q.req ∧
-        boTupleHolds spec.origSets bits ms q = true := by
-  have hlt_bit {x k r : ℕ} (hx : x < 2 ^ k) (hr : k ≤ r) : x.testBit r = false :=
-    Nat.testBit_lt_two_pow (lt_of_lt_of_le hx (Nat.pow_le_pow_right (by omega) hr))
-  simp only [boValidSteps, boBit_eq_testBit, Bool.and_eq_true, beq_iff_eq, List.all_eq_true,
-    List.mem_range, List.contains_iff_mem, decide_eq_true_eq, Bool.or_eq_true,
-    Bool.not_eq_true'] at hvalid
-  obtain ⟨⟨hdedup, hcov⟩, hsteps⟩ := hvalid
-  have hval0 : (steps.map fun s => if bits.testBit s.origIdx then s.weight else 0).sum =
-      specValInt spec bits := by
-    have hperm : List.Perm (List.range spec.origSets.length) (steps.map (·.origIdx)) :=
-      (List.perm_ext_iff_of_nodup List.nodup_range (List.dedup_eq_self.mp hdedup)).mpr fun x =>
-        ⟨fun hx => hcov x (List.mem_range.mp hx),
-          fun hx => (List.mem_map.mp hx).elim fun s hs =>
-            hs.2 ▸ List.mem_range.mpr (hsteps s hs.1).1.1.1.1⟩
-    rw [specValInt, (hperm.map _).sum_eq, List.map_map]
-    exact congrArg List.sum (List.map_congr_left fun s hs => by simp [(hsteps s hs).1.2])
-  suffices ∀ (rem : List BOStep) (origBits zeroUnion : ℕ) (val : ℤ),
-      (∀ s ∈ rem, s ∈ steps) → (rem.map (·.origIdx)).Nodup →
-      checkTree spec.origSets quads spec.nVars rem origBits zeroUnion val = true →
-      (∀ r, origBits.testBit r = (bits.testBit r && !(rem.any fun s => s.origIdx == r))) →
-      (zeroUnion &&& ms) = 0 →
-      val + (rem.map fun s => if bits.testBit s.origIdx then s.weight else 0).sum =
-        specValInt spec bits → _ by
-    refine this steps 0 0 0 (fun _ h => h) (List.dedup_eq_self.mp hdedup) htree (fun r => ?_)
-      (by simp) (by simpa using hval0)
-    by_cases hr : r < spec.origSets.length
-    · obtain ⟨s, hs, rfl⟩ := List.mem_map.mp (hcov r hr)
-      simpa [Bool.and_eq_false_imp, List.any_eq_true] using fun _ => ⟨s, hs, rfl⟩
-    · simp [hlt_bit hbits_lt (Nat.le_of_not_lt hr)]
-  intro rem origBits zeroUnion val
-  induction rem generalizing origBits zeroUnion val with
-  | nil =>
-      intro _ _ hchk hob hzu hval
-      rw [show origBits = bits from Nat.eq_of_testBit_eq fun r => by simpa using hob r,
-        show val = specValInt spec bits by simpa using hval] at hchk
-      simp only [checkTree, hneg, ↓reduceIte] at hchk
-      have h6 : ¬specValInt spec bits < -6 := fun h => by simp [h] at hchk
-      exact ⟨by omega, checkAvailMs_sound _ _ _ _ _ _ hzu spec.nVars 0
-        (fun r => by simpa [Bool.and_eq_false_imp] using hlt_bit hms_lt (r := r))
-        (by simpa [h6] using hchk)⟩
-  | cons s rest ih =>
-      intro hmem hnd hchk hob hzu hval
-      obtain ⟨⟨⟨⟨hs_idx, hs_bit⟩, hs_mask⟩, _⟩, hs_sub⟩ := hsteps s (hmem s List.mem_cons_self)
-      rw [List.map_cons, List.nodup_cons] at hnd
-      have hnot_rest : (rest.any fun t => t.origIdx == s.origIdx) = false :=
-        List.any_eq_false.mpr fun t ht h => hnd.1 (List.mem_map.mpr ⟨t, ht, beq_iff_eq.mp h⟩)
-      simp only [checkTree, Bool.and_eq_true, List.map_cons, List.sum_cons] at hchk hval
-      by_cases hb : bits.testBit s.origIdx = true
-      · refine ih (origBits ||| s.origBit) zeroUnion (val + s.weight)
-          (fun t ht => hmem t (.tail _ ht)) hnd.2 hchk.2 (fun r => ?_) hzu (by grind)
-        rw [Nat.testBit_or, hs_bit, Nat.one_shiftLeft, Nat.testBit_two_pow, hob r, List.any_cons]
-        grind
-      · have hpr : (origBits &&& s.subMask) = 0 := Nat.eq_of_testBit_eq fun r => by
-          by_cases hr : r < spec.origSets.length
-          · have hc := List.all_eq_true.mp (List.all_eq_true.mp hmono r (List.mem_range.mpr hr))
-              s.origIdx (List.mem_range.mpr hs_idx)
-            have hsub := hs_sub r hr
-            simp only [Nat.testBit_and, Nat.zero_testBit, hob r, ← hs_mask] at hc ⊢
-            grind
-          · simp [hob r, hlt_bit hbits_lt (Nat.le_of_not_lt hr)]
-        refine ih origBits (zeroUnion ||| s.setMask) val (fun t ht => hmem t (.tail _ ht))
-          hnd.2 (by simpa [hpr] using hchk.1) (fun r => ?_)
-          (by simp [Nat.and_or_distrib_right, hzu, show (s.setMask &&& ms) = 0 by
-            simpa [hs_mask, hb] using
-              List.all_eq_true.mp hms s.origIdx (List.mem_range.mpr hs_idx)])
-          (by grind)
-        rw [hob r, List.any_cons]
-        grind
+    intro hk zeroUnion val hchk hzu hval
+    simp only [checkTree, Bool.and_eq_true, Bool.or_eq_true, bne_iff_ne, List.range_succ,
+      List.map_append, List.sum_append, List.map_singleton, List.sum_singleton] at hchk hval
+    by_cases hb : bits.testBit k = true
+    · simp only [hb, ↓reduceIte] at hval
+      exact ih (by omega) zeroUnion (val + boI5W k)
+        ((by simpa [hb] using shift_step_eq bits k) ▸ hchk.2) hzu (by omega)
+    · have hpr : ((bits >>> (k + 1) <<< (k + 1)) &&& boI5Sub k) = 0 :=
+        Nat.eq_of_testBit_eq fun r => (Nat.zero_testBit r).symm ▸ Bool.eq_false_iff.mpr fun h => by
+          simp only [Nat.testBit_and, Nat.testBit_shiftLeft, Nat.testBit_shiftRight,
+            Bool.and_eq_true, decide_eq_true_eq] at h
+          rw [Nat.add_sub_of_le h.1.1] at h
+          have hr : r < 14 := (Nat.pow_lt_pow_iff_right (by omega : 1 < 2)).mp
+            ((Nat.ge_two_pow_of_testBit h.1.2).trans_lt hbits_lt)
+          exact hb (hmono ⟨r, hr⟩ ⟨k, by omega⟩ (boI5_sub_valid ⟨k, by omega⟩ ⟨r, hr⟩ h.2) h.1.2)
+      simp only [hb, Bool.false_eq_true, ↓reduceIte] at hval
+      exact ih (by omega) (zeroUnion ||| boI5Mask k) val
+        ((by simpa [hb] using shift_step_eq bits k) ▸ hchk.1.resolve_left (not_not.mpr hpr))
+        (by simp [Nat.and_or_distrib_right, hzu, not_ne_iff.mp fun h => hb (hms ⟨k, by omega⟩ h)])
+        (by omega)
 
 end CoverSoundness
 
-/-! ### Section 4: Set Masks, Pair Sums, and Nonnegativity for Any Certified Spec -/
+/-! ### Section 4: Set Masks, Pair Sums, and Nonnegativity for `I_5` -/
 
 section SpecPullbackNonneg
 
 /-- Bitmask recording which sets `vars r` contain `x`. -/
-private def varMemMask {m k : ℕ} (vars : Fin k → Finset (Fin m)) (x : Fin m) : ℕ :=
+private def varMemMask {m : ℕ} (vars : Fin 5 → Finset (Fin m)) (x : Fin m) : ℕ :=
   Nat.ofBits fun r => decide (x ∈ vars r)
 
-private def evalMaskUnion {m k : ℕ} (vars : Fin k → Finset (Fin m)) (mask : ℕ) : Finset (Fin m) :=
-  (Finset.univ : Finset (Fin k)).biUnion fun r => if mask.testBit r.val then vars r else ∅
+private def evalMaskUnion {m : ℕ} (vars : Fin 5 → Finset (Fin m)) (mask : ℕ) : Finset (Fin m) :=
+  ((Finset.univ : Finset (Fin 5)).filter fun r => mask.testBit r.val).biUnion vars
 
-private theorem mem_evalMaskUnion_iff {m k : ℕ} (vars : Fin k → Finset (Fin m))
+private theorem mem_evalMaskUnion_iff {m : ℕ} (vars : Fin 5 → Finset (Fin m))
     (mask : ℕ) (x : Fin m) :
     x ∈ evalMaskUnion vars mask ↔ (mask &&& varMemMask vars x) ≠ 0 := by
-  simp only [evalMaskUnion, Finset.mem_biUnion, Finset.mem_univ, true_and]
-  refine ⟨fun ⟨r, hr⟩ h0 => ?_,
-    fun hnz => by_contra fun hmem => hnz (Nat.eq_of_testBit_eq fun r => ?_)⟩
-  · have := congrArg (·.testBit r.val) h0
-    simp only [varMemMask, Nat.testBit_and, Nat.testBit_ofBits, Nat.zero_testBit, r.isLt,
-      ↓reduceDIte] at this
-    split_ifs at hr <;> simp_all
-  · simp only [Nat.testBit_and, Nat.zero_testBit, varMemMask, Nat.testBit_ofBits]
-    split_ifs with hr
-    · have := not_exists.mp hmem ⟨r, hr⟩
-      split_ifs at this <;> simp_all
-    · exact Bool.and_false _
+  have hne (k : ℕ) : k ≠ 0 ↔ ∃ r, k.testBit r = true := by
+    rw [ne_eq, ← not_forall_not]
+    exact not_congr
+      ⟨fun h r => by simp [h], fun h => Nat.eq_of_testBit_eq fun r => by simpa using h r⟩
+  rw [hne]
+  simp only [evalMaskUnion, varMemMask, Finset.mem_biUnion, Finset.mem_filter, Finset.mem_univ,
+    true_and, Nat.testBit_and, Nat.testBit_ofBits, Bool.and_eq_true]
+  exact ⟨fun ⟨r, h1, h2⟩ => ⟨r.val, h1, by simp [r.isLt, h2]⟩,
+    fun ⟨r, h1, h2⟩ => by
+      split_ifs at h2 with hr
+      exact ⟨⟨r, hr⟩, h1, decide_eq_true_eq.mp h2⟩⟩
 
-private def specExpr {m : ℕ} (spec : BOSpec) (vars : Fin spec.nVars → Finset (Fin m))
-    (h : Finset (Fin m) → ℝ) : ℝ :=
-  (spec.posSets.map fun mask => h (evalMaskUnion vars mask)).sum -
-  (spec.negSets.map fun mask => h (evalMaskUnion vars mask)).sum
+private def specExpr {m : ℕ} (vars : Fin 5 → Finset (Fin m)) (h : Finset (Fin m) → ℝ) : ℝ :=
+  ∑ k : Fin 14, (boI5W k.val : ℝ) * h (evalMaskUnion vars (boI5Mask k.val))
+
+private theorem fin_sum_eq_range (k : ℕ) (f : ℕ → ℤ) :
+    ∑ i : Fin k, (f i.val : ℝ) = (((List.range k).map f).sum : ℝ) := by
+  rw [Int.cast_list_sum, List.map_map, ← Fin.sum_ofFn]
+  exact congrArg List.sum (List.ext_getElem (by simp) (by simp))
 
 variable {n : ℕ}
 
-private theorem specExpr_boVec3 (spec : BOSpec)
-    (vars : Fin spec.nVars → Finset (Fin (n + 1))) (Γ : AccessStructure (Fin n)) :
-    specExpr spec vars (boVecLE 3 Γ) =
-      3 * ∑ p ∈ pairsLE n, specExpr spec vars (pairBit p.1 p.2) +
-        specExpr spec vars (deltaAccessVec Γ) := by
-  have hlin (l : List ℕ) : (l.map fun m => boVecLE 3 Γ (evalMaskUnion vars m)).sum =
-      3 * (∑ p ∈ pairsLE n, (l.map fun m => pairBit p.1 p.2 (evalMaskUnion vars m)).sum) +
-        (l.map fun m => deltaAccessVec Γ (evalMaskUnion vars m)).sum := by
-    induction l with
-    | nil => simp
-    | cons a ls ih =>
-        rw [List.map_cons, List.sum_cons, ih]
-        simp only [List.map_cons, List.sum_cons, Finset.sum_add_distrib, boVecLE, pairSumVecLE]
-        ring
-  simp only [specExpr, hlin, Finset.sum_sub_distrib]
-  ring
+private theorem specExpr_boVec3 (vars : Fin 5 → Finset (Fin (n + 1)))
+    (Γ : AccessStructure (Fin n)) :
+    specExpr vars (boVecLE 3 Γ) =
+      3 * ∑ p ∈ pairsLE n, specExpr vars (pairBit p.1 p.2) + specExpr vars (deltaAccessVec Γ) := by
+  simp only [specExpr, boVecLE, pairSumVecLE, mul_add, Finset.sum_add_distrib, Finset.mul_sum]
+  rw [Finset.sum_comm]
+  exact congrArg (· + _) (Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by ring)
 
-private theorem specExpr_pairBit (spec : BOSpec)
-    (vars : Fin spec.nVars → Finset (Fin (n + 1))) (i j : Fin n) :
-    specExpr spec vars (pairBit i j) =
-      (specPairInt spec (varMemMask vars i.castSucc) (varMemMask vars j.castSucc) : ℝ) := by
-  have hmap (l : List ℕ) : (l.map fun m => pairBit i j (evalMaskUnion vars m)).sum =
-      ((l.map fun s =>
-        specPairBit (varMemMask vars i.castSucc) (varMemMask vars j.castSucc) s).sum : ℝ) := by
-    rw [Int.cast_list_sum, List.map_map]
-    refine congrArg List.sum (List.map_congr_left fun a _ => ?_)
-    simp only [Function.comp_apply, pairBit, specPairBit, mem_evalMaskUnion_iff, Bool.or_eq_true,
-      bne_iff_ne]
-    split_ifs <;> simp_all
-  simp only [specExpr, specPairInt, hmap, Int.cast_sub]
+private theorem specExpr_pairBit (vars : Fin 5 → Finset (Fin (n + 1))) (i j : Fin n) :
+    specExpr vars (pairBit i j) =
+      (specPairInt (varMemMask vars i.castSucc) (varMemMask vars j.castSucc) : ℝ) := by
+  rw [specExpr, specPairInt, ← fin_sum_eq_range]
+  refine Finset.sum_congr rfl fun k _ => ?_
+  simp only [Int.cast_mul, pairBit, specPairBit, mem_evalMaskUnion_iff, Bool.or_eq_true, bne_iff_ne]
+  split_ifs <;> simp_all
 
 open Classical in
-private noncomputable def boVarsBits (spec : BOSpec)
-    (vars : Fin spec.nVars → Finset (Fin (n + 1))) (Γ : AccessStructure (Fin n)) : ℕ :=
-  Nat.ofBits fun idx : Fin spec.origSets.length =>
-    decide (secretIdx n ∈ evalMaskUnion vars spec.origSets[idx.val] ∨
-      Γ.authorized (projPart (evalMaskUnion vars spec.origSets[idx.val])))
+private noncomputable def boVarsBits (vars : Fin 5 → Finset (Fin (n + 1)))
+    (Γ : AccessStructure (Fin n)) : ℕ :=
+  Nat.ofBits fun idx : Fin 14 =>
+    decide (secretIdx n ∈ evalMaskUnion vars (boI5Mask idx.val) ∨
+      Γ.authorized (projPart (evalMaskUnion vars (boI5Mask idx.val))))
 
 open Classical in
-private theorem boVarsBits_test (spec : BOSpec)
-    (vars : Fin spec.nVars → Finset (Fin (n + 1))) (Γ : AccessStructure (Fin n))
-    {idx : ℕ} (hidx : idx < spec.origSets.length) :
-    (boVarsBits spec vars Γ).testBit idx =
-      decide (secretIdx n ∈ evalMaskUnion vars (spec.origSets.getD idx 0) ∨
-        Γ.authorized (projPart (evalMaskUnion vars (spec.origSets.getD idx 0)))) := by
-  rw [boVarsBits, Nat.testBit_ofBits_lt _ idx hidx]
-  simp [List.getElem?_eq_getElem hidx]
+private theorem specExpr_deltaAccessVec (vars : Fin 5 → Finset (Fin (n + 1)))
+    (Γ : AccessStructure (Fin n)) :
+    specExpr vars (deltaAccessVec Γ) = (specValInt (boVarsBits vars Γ) : ℝ) := by
+  rw [specExpr, specValInt, ← fin_sum_eq_range]
+  refine Finset.sum_congr rfl fun k _ => ?_
+  simp only [boVarsBits, Nat.testBit_ofBits_lt _ k.val k.isLt, deltaAccessVec]
+  split_ifs <;> simp_all
+
+private theorem specPairInt_comm (a b : ℕ) : specPairInt a b = specPairInt b a := by
+  simp only [specPairInt, specPairBit, Bool.or_comm]
+
+private theorem normPairNat_comm (a b : ℕ) : normPairNat a b = normPairNat b a := by
+  unfold normPairNat
+  split_ifs <;> grind
+
+private theorem specExpr_pairBit_nonneg (vars : Fin 5 → Finset (Fin (n + 1))) (a b : Fin n) :
+    0 ≤ specExpr vars (pairBit a b) := by
+  rw [specExpr_pairBit]
+  exact_mod_cast boI5_pairs_nonneg ⟨varMemMask vars a.castSucc, Nat.ofBits_lt_two_pow _⟩
+    ⟨varMemMask vars b.castSucc, Nat.ofBits_lt_two_pow _⟩
+
+private theorem pos_pair_witness (vars : Fin 5 → Finset (Fin (n + 1))) (a b : Fin n)
+    (hpos : 0 < specPairInt (varMemMask vars a.castSucc) (varMemMask vars b.castSucc)) :
+    ∃ p ∈ pairsLE n, (1 : ℝ) ≤ specExpr vars (pairBit p.1 p.2) ∧
+      normPairNat (varMemMask vars p.1.castSucc) (varMemMask vars p.2.castSucc) =
+        normPairNat (varMemMask vars a.castSucc) (varMemMask vars b.castSucc) :=
+  (le_total a b).elim
+    (fun h => ⟨(a, b), by simp [pairsLE, h],
+      specExpr_pairBit vars a b ▸ by exact_mod_cast Int.add_one_le_iff.mpr hpos, rfl⟩)
+    (fun h => ⟨(b, a), by simp [pairsLE, h],
+      specExpr_pairBit vars b a ▸ specPairInt_comm _ _ ▸
+        by exact_mod_cast Int.add_one_le_iff.mpr hpos, normPairNat_comm _ _⟩)
+
+private theorem one_pos_pair_le_sum (vars : Fin 5 → Finset (Fin (n + 1))) (a b : Fin n)
+    (hpos : 0 < specPairInt (varMemMask vars a.castSucc) (varMemMask vars b.castSucc)) :
+    ((1 : ℕ) : ℝ) ≤ ∑ p ∈ pairsLE n, specExpr vars (pairBit p.1 p.2) := by
+  obtain ⟨q, hq, hge, _⟩ := pos_pair_witness vars a b hpos
+  exact (Nat.cast_one (R := ℝ) ▸ hge).trans <|
+    Finset.single_le_sum (f := fun r : Fin n × Fin n => specExpr vars (pairBit r.1 r.2))
+      (fun r _ => specExpr_pairBit_nonneg vars r.1 r.2) hq
+
+private theorem two_pos_pairs_le_sum (vars : Fin 5 → Finset (Fin (n + 1))) (req : ℕ)
+    (js : List (Fin n))
+    (hchk : checkQuadCands req [] (js.map fun a => varMemMask vars a.castSucc) = true) :
+    (req : ℝ) ≤ ∑ p ∈ pairsLE n, specExpr vars (pairBit p.1 p.2) := by
+  simp only [checkQuadCands, Bool.and_eq_true, beq_iff_eq, List.any_eq_true, List.mem_map,
+    bne_iff_ne, decide_eq_true_eq] at hchk
+  obtain ⟨rfl, _, ⟨x, _, rfl⟩, _, ⟨y, _, rfl⟩, h1, _, ⟨u, _, rfl⟩, _, ⟨v, _, rfl⟩, hn, h2⟩ := hchk
+  obtain ⟨p1, hp1, hge1, hn1⟩ := pos_pair_witness vars x y h1
+  obtain ⟨p2, hp2, hge2, hn2⟩ := pos_pair_witness vars u v h2
+  have hsum := Finset.sum_le_sum_of_subset_of_nonneg (s := {p1, p2}) (t := pairsLE n)
+    (Finset.insert_subset hp1 (Finset.singleton_subset_iff.mpr hp2))
+    fun p _ _ => specExpr_pairBit_nonneg vars p.1 p.2
+  rw [Finset.sum_pair (fun h : p1 = p2 => hn (hn2.symm.trans (h ▸ hn1)))] at hsum
+  linarith [show ((2 : ℕ) : ℝ) = 2 from Nat.cast_ofNat]
 
 open Classical in
-private theorem specExpr_deltaAccessVec (spec : BOSpec)
-    (vars : Fin spec.nVars → Finset (Fin (n + 1))) (Γ : AccessStructure (Fin n)) :
-    specExpr spec vars (deltaAccessVec Γ) = (specValInt spec (boVarsBits spec vars Γ) : ℝ) := by
-  have hrange (l : List ℕ) (f : ℕ → ℝ) :
-      ((List.range l.length).map fun i => f (l.getD i 0)) = l.map f :=
-    List.ext_getElem (by simp) fun i hi _ => by
-      simp [List.getElem?_eq_getElem (by simpa using hi)]
-  have hsub (l : List ℕ) (off : ℕ) (s : ℝ)
-      (hl : ∀ t < l.length, spec.origSets.getD (off + t) 0 = l.getD t 0)
-      (hb : off + l.length ≤ spec.origSets.length)
-      (hs : ∀ t < l.length,
-        ((if off + t < spec.negSets.length then (-1 : ℤ) else 1 : ℤ) : ℝ) = s) :
-      s * (l.map fun m => deltaAccessVec Γ (evalMaskUnion vars m)).sum =
-        ((List.range l.length).map fun t =>
-          ((if (boVarsBits spec vars Γ).testBit (off + t) then
-            if off + t < spec.negSets.length then (-1 : ℤ) else 1 else 0 : ℤ) : ℝ)).sum := by
-    rw [← hrange l, ← List.sum_map_mul_left]
-    refine congrArg List.sum (List.map_congr_left fun t ht => ?_)
-    rw [List.mem_range] at ht
-    rw [boVarsBits_test spec vars Γ (by omega), hl t ht, deltaAccessVec, ← hs t ht]
-    split_ifs <;> simp_all
-  simp only [specValInt, BOSpec.origSets, List.length_append, List.range_add, List.map_append,
-    List.sum_append, Int.cast_add, Int.cast_list_sum, List.map_map, Function.comp_def]
-  have hneg := hsub spec.negSets 0 (-1)
-    (fun t ht => by simp [BOSpec.origSets, List.getElem?_append_left ht])
-    (by simp [BOSpec.origSets]) (fun t ht => by simp [ht])
-  have hpos := hsub spec.posSets spec.negSets.length 1
-    (fun t _ => by simp [BOSpec.origSets, List.getElem?_append_right (Nat.le_add_right _ t)])
-    (by simp [BOSpec.origSets])
-    (fun t _ => by simp [show ¬ spec.negSets.length + t < spec.negSets.length by omega])
-  simp only [Nat.zero_add] at hneg
-  rw [← hneg, ← hpos, specExpr]
-  ring
-
-open Classical in
-private theorem boMono_boVarsBits (spec : BOSpec)
-    (vars : Fin spec.nVars → Finset (Fin (n + 1))) (Γ : AccessStructure (Fin n)) :
-    boMono spec.origSets (boVarsBits spec vars Γ) = true := by
-  simp only [boMono, List.all_eq_true, List.mem_range, Bool.not_eq_true',
-    Bool.and_eq_false_imp, Bool.and_eq_true, beq_iff_eq, Bool.not_eq_false']
-  rintro i hi j hj ⟨hsubm, hbi⟩
-  rw [boVarsBits_test spec vars Γ hi, decide_eq_true_eq] at hbi
-  rw [boVarsBits_test spec vars Γ hj, decide_eq_true_eq]
-  have hsubS : evalMaskUnion vars (spec.origSets.getD i 0) ⊆
-      evalMaskUnion vars (spec.origSets.getD j 0) := fun x hx =>
-    (mem_evalMaskUnion_iff vars _ x).mpr fun hz =>
-      (mem_evalMaskUnion_iff vars _ x).mp hx (by rw [← hsubm, Nat.and_assoc, hz, Nat.and_zero])
-  exact hbi.imp (hsubS ·) (Γ.mono (projPart_mono hsubS))
-
-open Classical in
-private theorem boMsConsistent_boVarsBits (spec : BOSpec)
-    (vars : Fin spec.nVars → Finset (Fin (n + 1))) (Γ : AccessStructure (Fin n)) :
-    boMsConsistent spec.origSets (boVarsBits spec vars Γ)
-      (varMemMask vars (secretIdx n)) = true := by
-  simp only [boMsConsistent, List.all_eq_true, List.mem_range, Bool.not_eq_true',
-    Bool.and_eq_false_imp, bne_iff_ne, Bool.not_eq_false']
-  intro i hi hne
-  rw [boVarsBits_test spec vars Γ hi, decide_eq_true_eq]
-  exact Or.inl ((mem_evalMaskUnion_iff vars _ _).mpr hne)
-
-private theorem specPairInt_nonneg_of_boPairsNonneg {spec : BOSpec}
-    (hnonneg : boPairsNonneg spec = true) (vars : Fin spec.nVars → Finset (Fin (n + 1)))
-    (a b : Fin n) :
-    0 ≤ specPairInt spec (varMemMask vars a.castSucc) (varMemMask vars b.castSucc) := by
-  simp only [boPairsNonneg, List.all_eq_true, List.mem_range, decide_eq_true_eq,
-    Nat.shiftLeft_eq, one_mul] at hnonneg
-  exact hnonneg _ (Nat.ofBits_lt_two_pow _) _ (Nat.ofBits_lt_two_pow _)
-
-private theorem sum_uniqPairs4_le_pairsLE (spec : BOSpec)
-    (vars : Fin spec.nVars → Finset (Fin (n + 1)))
-    (hnonneg : boPairsNonneg spec = true) (i1 i2 i3 i4 : Fin n) :
-    (((uniqPairs4 (varMemMask vars i1.castSucc) (varMemMask vars i2.castSucc)
-        (varMemMask vars i3.castSucc) (varMemMask vars i4.castSucc)).map
-      fun p => specPairInt spec p.1 p.2).sum : ℝ) ≤
-      ∑ p ∈ pairsLE n, specExpr spec vars (pairBit p.1 p.2) := by
-  let m (a : Fin n) := varMemMask vars a.castSucc
-  let fMap (p : Fin n × Fin n) := normPairNat (m p.1) (m p.2)
-  have hpair_eq (p : Fin n × Fin n) :
-      specPairInt spec (fMap p).1 (fMap p).2 = specPairInt spec (m p.1) (m p.2) := by
-    dsimp only [fMap, normPairNat]
-    split_ifs <;> simp only [specPairInt, specPairBit, Bool.or_comm]
-  have hu_sub : (uniqPairs4 (m i1) (m i2) (m i3) (m i4)).toFinset ⊆ (pairsLE n).image fMap := by
-    intro q hq
-    have hml : [m i1, m i2, m i3, m i4] = ([i1, i2, i3, i4] : List (Fin n)).map m := rfl
-    simp only [uniqPairs4, hml, List.mem_toFinset, List.mem_dedup, List.mem_flatMap,
-      List.mem_map] at hq
-    rcases hq with ⟨_, ⟨a, _, rfl⟩, _, ⟨b, _, rfl⟩, rfl⟩
-    refine Finset.mem_image.mpr ⟨if a ≤ b then (a, b) else (b, a), ?_, ?_⟩
-    · simp only [pairsLE, Finset.mem_filter, Finset.mem_univ, true_and]
-      split_ifs with h <;> simp [h, le_of_not_ge]
-    · dsimp only [fMap, normPairNat]
-      split_ifs <;> grind
-  have hnn_img : ∀ q ∈ (pairsLE n).image fMap, 0 ≤ specPairInt spec q.1 q.2 := fun _ hq => by
-    rcases Finset.mem_image.mp hq with ⟨p, _, rfl⟩
-    exact hpair_eq p ▸ specPairInt_nonneg_of_boPairsNonneg hnonneg vars p.1 p.2
-  have hle_int : ((uniqPairs4 (m i1) (m i2) (m i3) (m i4)).map
-      fun p => specPairInt spec p.1 p.2).sum ≤
-      ∑ p ∈ pairsLE n, specPairInt spec (m p.1) (m p.2) :=
-    (List.sum_toFinset _ (List.nodup_dedup _)).symm.trans_le <|
-      (Finset.sum_le_sum_of_subset_of_nonneg hu_sub fun q hq _ => hnn_img q hq).trans <|
-        (Finset.sum_image_le_of_nonneg hnn_img).trans_eq <|
-          Finset.sum_congr rfl fun p _ => hpair_eq p
-  simpa only [specExpr_pairBit, ← Int.cast_sum] using (Int.cast_le (R := ℝ)).mpr hle_int
-
-open Classical in
-private theorem boPair_witness (spec : BOSpec)
-    (vars : Fin spec.nVars → Finset (Fin (n + 1))) (Γ : AccessStructure (Fin n))
-    {p : ℕ × ℕ} (hp : p.1 < spec.origSets.length ∧ p.2 < spec.origSets.length)
-    (hok : ((boVarsBits spec vars Γ).testBit p.1 = true ∧
-      (spec.origSets.getD p.1 0 &&& varMemMask vars (secretIdx n)) = 0) ∧
-      (boVarsBits spec vars Γ).testBit p.2 = false) :
-    ∃ i : Fin n, varMemMask vars i.castSucc ∈ boQuadCands spec p := by
-  have h1 := decide_eq_true_eq.mp (boVarsBits_test spec vars Γ hp.1 ▸ hok.1.1)
-  have h3 := decide_eq_false_iff_not.mp (boVarsBits_test spec vars Γ hp.2 ▸ hok.2)
-  have ha1 := h1.resolve_left fun hs => (mem_evalMaskUnion_iff vars _ _).mp hs hok.1.2
-  obtain ⟨i, hi1, hi2⟩ := Finset.not_subset.mp fun hs => h3 (Or.inr (Γ.mono hs ha1))
+private theorem boTupleStep_witness (vars : Fin 5 → Finset (Fin (n + 1)))
+    (Γ : AccessStructure (Fin n)) (p : Fin 14 × Fin 14)
+    (h1 : (boVarsBits vars Γ).testBit p.1.val = true)
+    (h0 : (boI5Mask p.1.val &&& varMemMask vars (secretIdx n)) = 0)
+    (h2 : (boVarsBits vars Γ).testBit p.2.val = false) :
+    ∃ i : Fin n, varMemMask vars i.castSucc ∈ boQuadCands p := by
+  simp only [boVarsBits, Nat.testBit_ofBits_lt _ p.1.val p.1.isLt,
+    Nat.testBit_ofBits_lt _ p.2.val p.2.isLt, decide_eq_true_eq,
+    decide_eq_false_iff_not] at h1 h2
+  obtain ⟨i, hi1, hi2⟩ := Finset.not_subset.mp fun hs =>
+    h2 <| Or.inr <| Γ.mono hs (h1.resolve_left fun h => (mem_evalMaskUnion_iff vars _ _).mp h h0)
   refine ⟨i, ?_⟩
-  simp only [boQuadCands, List.mem_filter, List.mem_range, Nat.shiftLeft_eq, one_mul,
-    Bool.and_eq_true, bne_iff_ne, beq_iff_eq]
-  exact ⟨Nat.ofBits_lt_two_pow _, (mem_evalMaskUnion_iff vars _ _).mp ((mem_projPart _ i).mp hi1),
-    not_ne_iff.mp fun hnz =>
-      hi2 ((mem_projPart _ i).mpr ((mem_evalMaskUnion_iff vars _ _).mpr hnz))⟩
-
-private theorem pairSumLE_ge_one_of_pos_int (spec : BOSpec)
-    (vars : Fin spec.nVars → Finset (Fin (n + 1))) (hnonneg : boPairsNonneg spec = true)
-    (a b : Fin n)
-    (hpos : 0 < specPairInt spec (varMemMask vars a.castSucc) (varMemMask vars b.castSucc)) :
-    (1 : ℝ) ≤ ∑ p ∈ pairsLE n, specExpr spec vars (pairBit p.1 p.2) := by
-  wlog hab : a ≤ b generalizing a b
-  · exact this b a (by simpa only [specPairInt, specPairBit, Bool.or_comm] using hpos)
-      (le_of_not_ge hab)
-  have hge : (1 : ℝ) ≤ specExpr spec vars (pairBit a b) := by
-    rw [specExpr_pairBit]
-    exact_mod_cast (by omega : (1 : ℤ) ≤ _)
-  exact hge.trans <|
-    Finset.single_le_sum (f := fun q : Fin n × Fin n => specExpr spec vars (pairBit q.1 q.2))
-    (fun q _ => by
-      rw [specExpr_pairBit]
-      exact_mod_cast specPairInt_nonneg_of_boPairsNonneg hnonneg vars q.1 q.2)
-    (show (a, b) ∈ pairsLE n by simp [pairsLE, hab])
+  simp only [boQuadCands, List.mem_filter, List.mem_range, Bool.and_eq_true, bne_iff_ne, beq_iff_eq]
+  exact ⟨Nat.ofBits_lt_two_pow _,
+    (mem_evalMaskUnion_iff vars _ _).mp ((mem_projPart _ i).mp hi1),
+    not_ne_iff.mp fun h => hi2 ((mem_projPart _ i).mpr ((mem_evalMaskUnion_iff vars _ _).mpr h))⟩
 
 open Classical in
-private theorem boQuad_witness_pairSumLE (spec : BOSpec) (quads : List BOQuad)
-    (vars : Fin spec.nVars → Finset (Fin (n + 1))) (Γ : AccessStructure (Fin n))
-    (hquads : boQuadsValid spec.origSets.length quads = true)
-    (hnonneg : boPairsNonneg spec = true) (hpos : boQuadsPos spec quads = true)
-    {q : BOQuad} (hq_mem : q ∈ quads)
-    (hq_holds : boTupleHolds spec.origSets (boVarsBits spec vars Γ)
-      (varMemMask vars (secretIdx n)) q = true) :
-    (q.req : ℝ) ≤ ∑ p ∈ pairsLE n, specExpr spec vars (pairBit p.1 p.2) := by
-  have hqv := List.all_eq_true.mp hquads q hq_mem
-  simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.or_eq_true, beq_iff_eq] at hqv
-  obtain ⟨⟨⟨⟨hp1, hp2⟩, hp3⟩, hp4⟩, hreq⟩ := hqv
-  simp only [boTupleHolds, boBit_eq_testBit, Bool.and_eq_true, beq_iff_eq,
-    Bool.not_eq_true'] at hq_holds
-  obtain ⟨⟨⟨h1, h2⟩, h3⟩, h4⟩ := hq_holds
-  obtain ⟨i1, hi1⟩ := boPair_witness spec vars Γ hp1 h1
-  obtain ⟨i2, hi2⟩ := boPair_witness spec vars Γ hp2 h2
-  obtain ⟨i3, hi3⟩ := boPair_witness spec vars Γ hp3 h3
-  obtain ⟨i4, hi4⟩ := boPair_witness spec vars Γ hp4 h4
-  have hqp := List.all_eq_true.mp hpos q hq_mem
-  rcases hreq with hreq1 | hreq2
-  · simp only [hreq1, Nat.cast_one]
-    simp only [hreq1, BEq.refl, ↓reduceIte, List.all_eq_true] at hqp
-    have hge := pairSumLE_ge_one_of_pos_int spec vars hnonneg
-    have h12 := hqp _ hi1 _ hi2
-    split_ifs at h12 with hp12
-    · exact hge i1 i2 hp12
-    · have h123 := List.all_eq_true.mp h12 _ hi3
-      split_ifs at h123 with hp3
-      · rcases (by simpa only [Bool.or_eq_true, decide_eq_true_eq] using hp3) with h | h <;>
-          exact hge _ _ h
-      · rcases (by simpa only [Bool.or_eq_true, decide_eq_true_eq] using
-            List.all_eq_true.mp h123 _ hi4) with (h | h) | h <;> exact hge _ _ h
-  · simp only [hreq2, Nat.cast_ofNat]
-    simp only [hreq2, Nat.reduceBEq, Bool.false_eq_true, ↓reduceIte, List.all_eq_true,
-      decide_eq_true_eq] at hqp
-    exact (show (2 : ℝ) ≤ _ by exact_mod_cast hqp _ hi1 _ hi2 _ hi3 _ hi4).trans
-      (sum_uniqPairs4_le_pairsLE spec vars hnonneg i1 i2 i3 i4)
-
-open Classical in
-private theorem boVec3_specExpr_nonneg (spec : BOSpec) (steps : List BOStep)
-    (quads : List BOQuad) (hcert : boSpecCertified spec steps quads = true)
-    (vars : Fin spec.nVars → Finset (Fin (n + 1))) (Γ : AccessStructure (Fin n)) :
-    0 ≤ specExpr spec vars (boVecLE 3 Γ) := by
-  simp only [boSpecCertified, Bool.and_eq_true] at hcert
-  rcases hcert with ⟨⟨⟨⟨hvalid, hqv⟩, hnn⟩, hqp⟩, htree⟩
-  rw [specExpr_boVec3, specExpr_deltaAccessVec]
-  have hW_nn : 0 ≤ ∑ p ∈ pairsLE n, specExpr spec vars (pairBit p.1 p.2) :=
-    Finset.sum_nonneg fun p _ => by
-      rw [specExpr_pairBit]
-      exact_mod_cast specPairInt_nonneg_of_boPairsNonneg hnn vars p.1 p.2
-  by_cases hneg : specValInt spec (boVarsBits spec vars Γ) < 0
-  · obtain ⟨hge6, q, hq_mem, hreq, hq_holds⟩ := checkTree_sound spec steps quads hvalid htree
-      (boVarsBits spec vars Γ) (varMemMask vars (secretIdx n))
-      (Nat.ofBits_lt_two_pow _) (Nat.ofBits_lt_two_pow _) (boMono_boVarsBits spec vars Γ)
-      (boMsConsistent_boVarsBits spec vars Γ) hneg
-    have hW_req := boQuad_witness_pairSumLE spec quads vars Γ hqv hnn hqp hq_mem hq_holds
-    split_ifs at hreq <;> cast_linarith
-  · cast_linarith [show (0 : ℤ) ≤ specValInt spec (boVarsBits spec vars Γ) by omega]
+private theorem checkQuadCands_sound (vars : Fin 5 → Finset (Fin (n + 1)))
+    (Γ : AccessStructure (Fin n)) (req : ℕ) :
+    ∀ (ps : List (Fin 14 × Fin 14)) (js : List (Fin n)),
+      boTupleHolds (boVarsBits vars Γ) (varMemMask vars (secretIdx n)) ps = true →
+      checkQuadCands req ps (js.map fun a => varMemMask vars a.castSucc) = true →
+      (req : ℝ) ≤ ∑ p ∈ pairsLE n, specExpr vars (pairBit p.1 p.2)
+  | [], js, _, hchk => two_pos_pairs_le_sum vars req js hchk
+  | p :: rest, js, hholds, hchk => by
+    simp only [boTupleHolds, List.all_cons, Bool.and_eq_true, beq_iff_eq,
+      Bool.not_eq_true'] at hholds
+    obtain ⟨i, hi⟩ := boTupleStep_witness vars Γ p hholds.1.1.1 hholds.1.1.2 hholds.1.2
+    rcases Bool.or_eq_true _ _ |>.mp (List.all_eq_true.mp hchk _ hi) with hshort | hrec
+    · simp only [Bool.and_eq_true, beq_iff_eq, List.any_eq_true, List.mem_cons, List.mem_map,
+        decide_eq_true_eq] at hshort
+      obtain ⟨rfl, _, rfl | ⟨j, _, rfl⟩, hpos⟩ := hshort
+      · exact one_pos_pair_le_sum vars i i hpos
+      · exact one_pos_pair_le_sum vars j i hpos
+    · exact checkQuadCands_sound vars Γ req rest (i :: js) hholds.2 hrec
 
 end SpecPullbackNonneg
 
@@ -776,19 +514,6 @@ end SpecPullbackNonneg
 -/
 
 section PublicBridges
-
-private theorem evalMaskUnion_eq_biUnion {m k : ℕ} (vars : Fin k → Finset (Fin m)) (mask : ℕ) :
-    evalMaskUnion vars mask =
-      ((Finset.univ : Finset (Fin k)).filter fun r => mask.testBit r.val).biUnion vars := by
-  ext x
-  simp only [evalMaskUnion, Finset.mem_biUnion, Finset.mem_univ, true_and, Finset.mem_filter]
-  exact exists_congr fun r => by split_ifs with hb <;> simp [hb]
-
-private theorem evalMaskUnion_eq_of_decide {m : ℕ} (f : Fin 5 → Finset (Fin m))
-    (mask : ℕ) (S : Finset (Fin 5))
-    (h : (Finset.univ.filter fun r : Fin 5 => mask.testBit r.val) = S := by decide) :
-    evalMaskUnion f mask = S.biUnion f := by
-  rw [evalMaskUnion_eq_biUnion, h]
 
 private theorem kinserExpr_five_eq (h : Finset (Fin 5) → ℝ) :
     kinserExpr (by decide : 4 ≤ 5) h =
@@ -800,16 +525,19 @@ private theorem kinserExpr_five_eq (h : Finset (Fin 5) → ℝ) :
 
 private theorem specExpr_boI5_eq_kinserExpr {m : ℕ} (f : Fin 5 → Finset (Fin m))
     (h : Finset (Fin m) → ℝ) :
-    specExpr boI5Spec f h = kinserExpr (by decide : 4 ≤ 5) (fun S => h (S.biUnion f)) := by
-  rw [kinserExpr_five_eq]
-  simp only [specExpr, boI5Spec, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, add_zero]
-  rw [evalMaskUnion_eq_of_decide f 3 {0, 1}, evalMaskUnion_eq_of_decide f 21 {0, 2, 4},
-    evalMaskUnion_eq_of_decide f 4 {2}, evalMaskUnion_eq_of_decide f 8 {3},
-    evalMaskUnion_eq_of_decide f 14 {1, 2, 3}, evalMaskUnion_eq_of_decide f 16 {4},
-    evalMaskUnion_eq_of_decide f 26 {1, 3, 4}, evalMaskUnion_eq_of_decide f 5 {0, 2},
-    evalMaskUnion_eq_of_decide f 17 {0, 4}, evalMaskUnion_eq_of_decide f 6 {1, 2},
-    evalMaskUnion_eq_of_decide f 10 {1, 3}, evalMaskUnion_eq_of_decide f 12 {2, 3},
-    evalMaskUnion_eq_of_decide f 18 {1, 4}, evalMaskUnion_eq_of_decide f 24 {3, 4}]
+    specExpr f h = kinserExpr (by decide : 4 ≤ 5) (fun S => h (S.biUnion f)) := by
+  have heval (mask : ℕ) (S : Finset (Fin 5))
+      (hm : (Finset.univ.filter fun r : Fin 5 => mask.testBit r.val) = S := by decide) :
+      evalMaskUnion f mask = S.biUnion f := congrArg (·.biUnion f) hm
+  rw [kinserExpr_five_eq, specExpr, ← Fin.sum_ofFn,
+    show (List.ofFn fun k : Fin 14 => (boI5W k.val : ℝ) * h (evalMaskUnion f (boI5Mask k.val))) =
+      ([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13] : List ℕ).map
+        (fun k => (boI5W k : ℝ) * h (evalMaskUnion f (boI5Mask k))) from rfl]
+  simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, boI5W, boI5Mask,
+    Int.cast_one, Int.cast_neg, one_mul, neg_one_mul, add_zero]
+  rw [heval 3 {0, 1}, heval 21 {0, 2, 4}, heval 4 {2}, heval 8 {3}, heval 14 {1, 2, 3},
+    heval 16 {4}, heval 26 {1, 3, 4}, heval 5 {0, 2}, heval 17 {0, 4}, heval 6 {1, 2},
+    heval 10 {1, 3}, heval 12 {2, 3}, heval 18 {1, 4}, heval 24 {3, 4}]
   ring
 
 variable {n : ℕ}
@@ -819,8 +547,28 @@ inequality `0 ≤ kinserExpr (by decide : 4 ≤ 5)` ([Kinser2011], Theorem 1, eq
 theorem boVec3_kinserExpr_five_nonneg (Γ : AccessStructure (Fin n))
     (f : Fin 5 → Finset (Fin (n + 1))) :
     0 ≤ kinserExpr (by decide : 4 ≤ 5) (fun S => boVecLE 3 Γ (S.biUnion f)) := by
-  rw [← specExpr_boI5_eq_kinserExpr f (boVecLE 3 Γ)]
-  exact boVec3_specExpr_nonneg boI5Spec boI5Steps boI5Quads boI5_certified f Γ
+  classical
+  rw [← specExpr_boI5_eq_kinserExpr f (boVecLE 3 Γ), specExpr_boVec3, specExpr_deltaAccessVec]
+  by_cases hneg : specValInt (boVarsBits f Γ) < 0
+  · have hmono (i j : Fin 14) (hsub : (boI5Mask i.val &&& boI5Mask j.val) = boI5Mask i.val)
+        (hbi : (boVarsBits f Γ).testBit i.val = true) : (boVarsBits f Γ).testBit j.val = true := by
+      have hsubS : evalMaskUnion f (boI5Mask i.val) ⊆ evalMaskUnion f (boI5Mask j.val) :=
+        fun x hx => (mem_evalMaskUnion_iff f _ x).mpr fun hz =>
+          (mem_evalMaskUnion_iff f _ x).mp hx (by rw [← hsub, Nat.and_assoc, hz, Nat.and_zero])
+      simp only [boVarsBits, Nat.testBit_ofBits_lt _ _ (Fin.isLt _), decide_eq_true_eq] at hbi ⊢
+      exact hbi.imp (hsubS ·) (Γ.mono (projPart_mono hsubS))
+    have hms (i : Fin 14) (hne : (boI5Mask i.val &&& varMemMask f (secretIdx n)) ≠ 0) :
+        (boVarsBits f Γ).testBit i.val = true := by
+      simp only [boVarsBits, Nat.testBit_ofBits_lt _ i.val i.isLt, decide_eq_true_eq]
+      exact Or.inl ((mem_evalMaskUnion_iff f _ _).mpr hne)
+    obtain ⟨hge6, q, hq_mem, hreq, hq_holds⟩ := checkTree_sound (boVarsBits f Γ)
+      (varMemMask f (secretIdx n)) (Nat.ofBits_lt_two_pow _) (Nat.ofBits_lt_two_pow _)
+      hmono hms hneg
+    have hW_req := checkQuadCands_sound f Γ q.1 q.2 [] hq_holds
+      (List.all_eq_true.mp boI5_quads_pos q hq_mem)
+    split_ifs at hreq <;> cast_linarith
+  · cast_linarith [Finset.sum_nonneg (s := pairsLE n) fun p _ => specExpr_pairBit_nonneg f p.1 p.2,
+      show (0 : ℤ) ≤ specValInt (boVarsBits f Γ) by omega]
 
 /-- For every `n`, every monotone `Γ : AccessStructure (Fin n)`, and every four subsets
 `A B C D ⊆ Fin (n + 1)`, `boVecLE 3 Γ` satisfies Ingleton's inequality `0 ≤ ingletonExpr`
@@ -885,17 +633,13 @@ theorem beimel_orlov_linear_ceiling (hn : 0 < n) {Γ : AccessStructure (Fin n)}
     fun _ hc f => hc _ (subspaceRankCone_subset_almostEntropic (h4 f)),
     fun A B C D => ?_, boVec3_kinserExpr_five_nonneg Γ⟩
   have hf := subspaceRankCone_subset_almostEntropic (h4 ![A, B, C, D])
-  refine ⟨boVec3_ingleton_nonneg Γ A B C D,
-    by simpa only [zhangYeungExpr, ingletonExpr, vecCondMutualInfo, vecMutualInfo,
-      Finset.union_biUnion, Finset.singleton_biUnion, Matrix.cons_val_zero, Matrix.cons_val_one,
-      Matrix.cons_val] using zhangYeung_ineq_almostEntropic hf {0} {1} {2} {3},
-    fun s =>
-      ⟨by simpa only [matusFirstExpr, ingletonExpr, vecCondMutualInfo, vecMutualInfo,
-          Finset.union_biUnion, Finset.singleton_biUnion, Matrix.cons_val_zero, Matrix.cons_val_one,
-          Matrix.cons_val] using matusFirst_ineq_almostEntropic s hf {0} {1} {2} {3},
-       by simpa only [matusSecondExpr, ingletonExpr, vecCondMutualInfo, vecMutualInfo,
-          Finset.union_biUnion, Finset.singleton_biUnion, Matrix.cons_val_zero, Matrix.cons_val_one,
-          Matrix.cons_val] using matusSecond_ineq_almostEntropic s hf {0} {1} {2} {3}⟩⟩
+  have hzy := zhangYeung_ineq_almostEntropic hf {0} {1} {2} {3}
+  have hm1 s := matusFirst_ineq_almostEntropic s hf {0} {1} {2} {3}
+  have hm2 s := matusSecond_ineq_almostEntropic s hf {0} {1} {2} {3}
+  simp only [zhangYeungExpr, matusFirstExpr, matusSecondExpr, ingletonExpr, vecCondMutualInfo,
+    vecMutualInfo, Finset.union_biUnion, Finset.singleton_biUnion, Matrix.cons_val_zero,
+    Matrix.cons_val_one, Matrix.cons_val] at hzy hm1 hm2
+  exact ⟨boVec3_ingleton_nonneg Γ A B C D, hzy, fun s => ⟨hm1 s, hm2 s⟩⟩
 
 end PublicBridges
 

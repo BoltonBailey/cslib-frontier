@@ -227,16 +227,10 @@ degree-`≤ params.threshold` polynomial. -/
 `params.threshold + 1` parties are equal. -/
 theorem eq_of_matchesPolyOn (params : Params F Party) {S : Finset Party}
     (hS : params.threshold + 1 ≤ S.card) {v : Party → F} {p q : _root_.Polynomial F}
-    (hp : MatchesPolyOn params S v p) (hq : MatchesPolyOn params S v q) : p = q := by
-  classical
-  rcases hp, hq with ⟨⟨_, hpeval⟩, ⟨_, hqeval⟩⟩
-  by_contra hne
-  have hle := card_filter_eval_eq_eval_le (d := params.threshold) params.point_injective
-    (by nat_degree) (by nat_degree) hne
-  have := Finset.card_le_card (s := S) (t := Finset.univ.filter fun i =>
-      p.eval (params.point i) = q.eval (params.point i))
-    fun i hi => Finset.mem_filter.mpr ⟨Finset.mem_univ i, (hpeval i hi).trans (hqeval i hi).symm⟩
-  omega
+    (hp : MatchesPolyOn params S v p) (hq : MatchesPolyOn params S v q) : p = q :=
+  _root_.Polynomial.eq_of_degrees_lt_of_eval_index_eq S params.point_injective.injOn
+    (hp.1.trans_le (mod_cast hS)) (hq.1.trans_le (mod_cast hS))
+    fun i hi => (hp.2 i hi).trans (hq.2 i hi).symm
 
 /-- For `3 * t < n`, `corrupt.card ≤ t`, an accepted dispute set, and a consistent honest core,
 there is a *unique* degree-`≤ t` polynomial matching `v` on `honestCore corrupt disputed`. -/
@@ -254,13 +248,11 @@ private theorem reconstruct_eq_eval_zero_of_matchesPolyOn (params : Params F Par
     {S : Finset Party} (hS : params.threshold + 1 ≤ S.card) {v : Party → F}
     {p : _root_.Polynomial F} (hp : MatchesPolyOn params S v p) :
     reconstruct params S (fun i : S => v i.val) = p.eval 0 := by
-  have hpoly : Polynomial.sharingPolynomial (p.eval 0)
-      (Polynomial.tailPolynomial params.threshold fun k => p.coeff (k.val + 1)) = p :=
-    _root_.Polynomial.coeff_zero_eq_eval_zero p ▸
-      Polynomial.sharingPolynomial_tailPolynomial_coeff hp.1
-  rw [show (fun i : S => v i.val) = fun i : S => share params (fun k => p.coeff (k.val + 1))
-    (p.eval 0) i.val from funext fun i => by rw [← hp.2 i.val i.property, share, hpoly]]
-  exact reconstruct_share_eq_secret params _ (p.eval 0) hS
+  simpa [_root_.Polynomial.constantCoeff_apply, _root_.Polynomial.coeff_zero_eq_eval_zero,
+    reconstruct, fun i : S => hp.2 i.val i.property] using
+    Polynomial.reconstruct_eq_constantCoeff_of_eval_eq (p := p) (x := fun i : S => params.point i)
+      (fun _ _ h => Subtype.ext (params.point_injective h))
+      (by simpa using hp.1.trans_le (mod_cast hS))
 
 /-- The secret committed by a sharing transcript `v` on `honestCore corrupt disputed`, defined
 directly via `Shamir.reconstruct` (no `Classical.choose`). -/
@@ -283,8 +275,7 @@ theorem matchesPolyOn_share (params : Params F Party) (S : Finset Party)
     (r : Randomness params) (s : F) :
     MatchesPolyOn params S (share params r s)
       (Polynomial.sharingPolynomial s (Polynomial.tailPolynomial params.threshold r)) :=
-  ⟨by exact_mod_cast
-      Polynomial.degree_sharingPolynomial_tailPolynomial_lt_succ s params.threshold r,
+  ⟨mod_cast Polynomial.degree_sharingPolynomial_tailPolynomial_lt_succ s params.threshold r,
     fun _ _ => rfl⟩
 
 end Core
@@ -312,10 +303,8 @@ theorem subset_acceptedParties_of_honest_quiet (params : Params F Party)
     {corrupt S : Finset Party} (hc : corrupt.card ≤ params.threshold)
     {accuse : Party → Party → Bool}
     (hquiet : ∀ j ∉ corrupt, ∀ i ∈ S, accuse j i = false) :
-    S ⊆ acceptedParties params accuse := by
-  intro i hi
-  refine Finset.mem_filter.mpr ⟨Finset.mem_univ i, (Finset.card_le_card fun j hj => ?_).trans hc⟩
-  grind
+    S ⊆ acceptedParties params accuse :=
+  fun i hi => mem_filter.mpr ⟨mem_univ i, (card_le_card fun j hj => by grind).trans hc⟩
 
 /-- Any party accused by every honest peer is rejected when `2 * params.threshold < n` and
 `corrupt.card ≤ params.threshold`. -/
@@ -326,11 +315,8 @@ theorem notMem_acceptedParties_of_honest_accuse (params : Params F Party)
     i ∉ acceptedParties params accuse := by
   classical
   intro hmem
-  have hsub : Finset.univ \ corrupt ⊆ Finset.univ.filter fun j => accuse j i = true :=
-    fun j hj => Finset.mem_filter.mpr ⟨Finset.mem_univ j, hacc j (Finset.mem_sdiff.mp hj).2⟩
-  have hle : (Finset.univ.filter fun j => accuse j i = true).card ≤ params.threshold :=
-    (Finset.mem_filter.mp hmem).2
-  finset_card
+  have : univ \ corrupt ⊆ univ.filter (accuse · i = true) := by grind
+  finset_card [accuserCount, (mem_filter.mp hmem).2]
 
 /-- Degree-checked reconstruction on an accepted set `acc`: returns `some s` when `acc` has size at
 least `2 * params.threshold + 1` and `w` agrees on all of `acc` with a single degree-`≤ t`
@@ -390,22 +376,16 @@ theorem matchesCoeffs_iff_matchesPolyOn (params : Params F Party) (acc : Finset 
     (w : Party → F) (s : F) :
     (∃ coeffs : Fin (params.threshold + 1) → F,
         matchesCoeffs params acc w coeffs ∧ coeffs 0 = s) ↔
-      (∃ p : _root_.Polynomial F, MatchesPolyOn params acc w p ∧ p.eval 0 = s) := by
-  constructor
-  · rintro ⟨coeffs, hmc, hs⟩
-    refine ⟨∑ k : Fin (params.threshold + 1),
-        _root_.Polynomial.C (coeffs k) * _root_.Polynomial.X ^ k.val,
-      ⟨by nat_degree, fun i hi => by
-        simpa only [_root_.Polynomial.eval_finsetSum, _root_.Polynomial.eval_mul,
-          _root_.Polynomial.eval_C, _root_.Polynomial.eval_pow, _root_.Polynomial.eval_X] using
-          hmc i hi⟩, ?_⟩
-    rw [_root_.Polynomial.eval_finsetSum, Fin.sum_univ_succ]
-    simp [hs]
-  · rintro ⟨p, ⟨hdeg, heval⟩, hs⟩
-    refine ⟨fun k => p.coeff k.val, fun i hi => ?_, by
-      simpa only [Fin.val_zero, _root_.Polynomial.coeff_zero_eq_eval_zero] using hs⟩
-    rw [← heval i hi, _root_.Polynomial.eval_eq_sum_range' (n := params.threshold + 1)
-      (by nat_degree), ← Fin.sum_univ_eq_sum_range]
+      (∃ p : _root_.Polynomial F, MatchesPolyOn params acc w p ∧ p.eval 0 = s) :=
+  ⟨fun ⟨coeffs, hmc, hs⟩ => ⟨Polynomial.tailPolynomial (params.threshold + 1) coeffs,
+      ⟨Polynomial.tailPolynomial_degree_lt .., fun i hi => by
+        simpa only [Polynomial.eval_tailPolynomial] using hmc i hi⟩,
+      by simpa [← _root_.Polynomial.coeff_zero_eq_eval_zero] using
+        (Polynomial.tailPolynomial_coeff (params.threshold + 1) coeffs 0).trans hs⟩,
+    fun ⟨p, ⟨hdeg, heval⟩, hs⟩ => ⟨fun k => p.coeff k.val, fun i hi => by
+      rw [← heval i hi, _root_.Polynomial.eval_eq_sum_range' (n := params.threshold + 1)
+        (by nat_degree), ← Fin.sum_univ_eq_sum_range],
+      by simpa [_root_.Polynomial.coeff_zero_eq_eval_zero] using hs⟩⟩
 
 /-- **Conditional honest-dealer validity** (`3 * t < n`): for an honest Shamir sharing `(s, r)`
 with `corrupt.card ≤ t` and `disputed ⊆ corrupt`, `acceptsSharing` holds, and `wssReconstruct`
@@ -421,16 +401,14 @@ theorem wss_valid (params : Params F Party)
     (hcatch : ∀ j ∉ corrupt, ∀ c ∈ corrupt, w c ≠ share params r s c → accuse j c = true) :
     acceptsSharing params disputed ∧ wssReconstruct params accuse w = some s := by
   classical
-  refine ⟨(Finset.card_le_card hdisp).trans hc, (reconstructFiltered_eq_some_iff ..).mpr ?_⟩
-  have hHsub : Finset.univ \ corrupt ⊆ acceptedParties params accuse :=
+  have : Finset.univ \ corrupt ⊆ acceptedParties params accuse :=
     subset_acceptedParties_of_honest_quiet params hc fun j hj i hi =>
-      hquiet j hj i (Finset.mem_sdiff.mp hi).2
-  refine ⟨by finset_card, _, ⟨(matchesPolyOn_share params Finset.univ r s).1, fun i hi => ?_⟩,
-    by simp [Polynomial.sharingPolynomial_eval]⟩
-  by_cases hiC : i ∈ corrupt
-  · exact by_contra fun hne => notMem_acceptedParties_of_honest_accuse params (by omega) hc
-      (fun j hj => hcatch j hj i hiC (Ne.symm hne)) hi
-  · exact (hw i hiC).symm
+      hquiet j hj i (mem_sdiff.mp hi).2
+  refine ⟨(card_le_card hdisp).trans hc, (reconstructFiltered_eq_some_iff ..).mpr
+    ⟨by finset_card, _, ⟨(matchesPolyOn_share params univ r s).1, fun i hi =>
+      if hiC : i ∈ corrupt then by_contra fun hne => notMem_acceptedParties_of_honest_accuse
+        params (by omega) hc (fun j hj => hcatch j hj i hiC (Ne.symm hne)) hi
+      else (hw i hiC).symm⟩, by simp⟩⟩
 
 /-- **Conditional weak binding on the honest core** (`3 * t < n`): assuming
 `acceptsSharing params disputed` (including for an arbitrary corrupt-dealer share vector `v`),
@@ -447,12 +425,11 @@ theorem wss_weak_binding [DecidableEq Party] (params : Params F Party)
       wssReconstruct params accuse w = none := by
   cases hrec : wssReconstruct params accuse w with
   | none => exact Or.inr rfl
-  | some s =>
-    rcases (reconstructFiltered_eq_some_iff ..).mp hrec with ⟨_, q, hq, rfl⟩
+  | some _ =>
+    rcases (reconstructFiltered_eq_some_iff ..).mp hrec with ⟨_, _, hq, rfl⟩
     exact Or.inl <| congrArg some (committedSecret_eq_eval_zero params
-      (card_honestCore_ge params hn hc hd)
-      ⟨hq.1, fun i hi => (hq.2 i (subset_acceptedParties_of_honest_quiet params hc hquiet hi)).trans
-        (hw i hi)⟩).symm
+      (card_honestCore_ge params hn hc hd) ⟨hq.1, fun i hi =>
+        (hq.2 i (subset_acceptedParties_of_honest_quiet params hc hquiet hi)).trans (hw i hi)⟩).symm
 
 /-- **Both `some s` and `none` are reachable under this dispute/accusation interface**: for
 `1 ≤ t`, `3 * t < n`, any `corrupt` with `corrupt.card ≤ t`, and any party `d : Party` (in
@@ -475,31 +452,21 @@ theorem wss_weak_binding_can_output_some_and_none [DecidableEq Party] (params : 
     (∃ accuse : Party → Party → Bool,
       (∀ j ∉ corrupt, ∀ i ∈ honestCore corrupt disputed, accuse j i = false) ∧
       wssReconstruct params accuse v = none) := by
-  have hdAcc : acceptsSharing params {d} := by simpa [acceptsSharing] using ht
-  let p := Polynomial.sharingPolynomial s (Polynomial.tailPolynomial params.threshold r)
-  let v : Party → F := fun i => if i = d then share params r s d + 1 else share params r s i
-  have hne_core : ∀ i ∈ honestCore corrupt {d}, i ≠ d := fun i hi heq =>
-    (Finset.mem_sdiff.mp hi).2 (Finset.mem_singleton.mpr heq)
-  have hpCore : MatchesPolyOn params (honestCore corrupt {d}) v p :=
-    ⟨(matchesPolyOn_share params Finset.univ r s).1,
-      fun i hi => by simp [v, p, share, hne_core i hi]⟩
-  have hcoreCard := card_honestCore_ge params hn hc hdAcc
-  refine ⟨hdAcc, ⟨p, hpCore⟩, by
-      simpa [p, Polynomial.sharingPolynomial_eval] using
-        committedSecret_eq_eval_zero params hcoreCard hpCore,
-    ⟨fun _ i => decide (i = d), fun _ _ i hi => by simp [hne_core i hi], ?_⟩,
-    ⟨fun _ _ => false, fun _ _ _ _ => rfl, ?_⟩⟩
-  · have haccEq : acceptedParties params (fun _ i => decide (i = d)) = Finset.univ.erase d := by
-      ext i
-      by_cases hid : i = d <;> simp [acceptedParties, accuserCount, hid]
-      omega
-    rw [wssReconstruct, haccEq, reconstructFiltered_eq_some_iff]
-    exact ⟨by finset_card, p, ⟨hpCore.1, fun i hi => by
-      simp [p, share, (Finset.mem_erase.mp hi).1]⟩, by simp [p, Polynomial.sharingPolynomial_eval]⟩
-  · rw [wssReconstruct, acceptedParties,
-      Finset.filter_true_of_mem fun _ _ => by simp [accuserCount]]
-    exact reconstructFiltered_eq_none_of_inconsistent params hcoreCard (Finset.subset_univ _)
-      hpCore (Finset.mem_univ d) (by simp [p, share])
+  intro v disputed
+  have hdAcc : acceptsSharing params disputed := by simpa [acceptsSharing, disputed] using ht
+  have hne {i} (hi : i ∈ honestCore corrupt disputed) : i ≠ d := by grind [honestCore]
+  have hcore : MatchesPolyOn params (honestCore corrupt disputed) v _ :=
+    ⟨(matchesPolyOn_share params univ r s).1, fun _ hi => by simp [v, share, hne hi]⟩
+  have hcard := card_honestCore_ge params hn hc hdAcc
+  exact ⟨hdAcc, ⟨_, hcore⟩, by simpa using committedSecret_eq_eval_zero params hcard hcore,
+    ⟨fun _ i => decide (i = d), fun _ _ _ hi => by simp [hne hi],
+      (wss_valid params hn hdAcc Subset.rfl r s
+        (fun _ hi => ite_eq_right (by simpa [disputed] using hi))
+        (fun _ _ _ hi => by simpa [disputed] using hi)
+        (fun _ _ _ hc _ => by simpa [disputed] using hc)).2⟩,
+    ⟨fun _ _ => false, fun _ _ _ _ => rfl, reconstructFiltered_eq_none_of_inconsistent params
+      hcard (fun _ _ => by simp [acceptedParties, accuserCount]) hcore (j := d)
+      (by simp [acceptedParties, accuserCount]) (by simp [v, share])⟩⟩
 
 end Reconstruction
 
@@ -524,17 +491,13 @@ theorem berlekampWelch_weak_binding_of_core (params : Params F Party)
   cases hbw : berlekampWelch params.point params.threshold (params.threshold + 1) w with
   | none => exact Or.inr rfl
   | some q =>
-    left
-    have hdist := hammingDist_le_of_berlekampWelch_eq_some hbw
-    let agree := G.filter fun i => q.eval (params.point i) = w i
-    let disagree := G.filter fun i => ¬ (q.eval (params.point i) = w i)
-    have hdisSub : disagree ⊆ Finset.univ.filter fun i => q.eval (params.point i) ≠ w i :=
-      fun i hi => Finset.mem_filter.mpr ⟨Finset.mem_univ i, (Finset.mem_filter.mp hi).2⟩
-    have hagreeCard : params.threshold + 1 ≤ agree.card := by finset_card [hammingDist]
-    simpa only [Option.map_some, Option.some.injEq] using congrArg (·.eval 0)
-      (eq_of_matchesPolyOn params hagreeCard
-        ⟨degree_lt_of_berlekampWelch_eq_some hbw, fun i hi => (Finset.mem_filter.mp hi).2⟩
-        ⟨hp.1, fun i hi => hp.2 i (Finset.mem_filter.mp hi).1⟩)
+    classical
+    have := hammingDist_le_of_berlekampWelch_eq_some hbw
+    exact Or.inl <| congrArg (fun r : _root_.Polynomial F => some (r.eval 0)) <|
+      eq_of_matchesPolyOn params (S := G \ univ.filter fun i => q.eval (params.point i) ≠ w i)
+        (by finset_card [hammingDist])
+        ⟨degree_lt_of_berlekampWelch_eq_some hbw, fun _ hi => by simpa using (mem_sdiff.mp hi).2⟩
+        ⟨hp.1, fun _ hi => hp.2 _ (mem_sdiff.mp hi).1⟩
 
 end BerlekampWelchComparison
 
@@ -584,15 +547,10 @@ theorem not_valid_with_t_plus_one_corrupt (params : Params F Party) (ht : 1 ≤ 
   classical
   refine ⟨fun j i => decide (j ∈ corrupt ∧ i ∉ corrupt), fun j hj i => by simp [hj],
     Option.eq_none_iff_forall_ne_some.mpr fun s hrec => ?_⟩
-  rcases (reconstructFiltered_eq_some_iff ..).mp hrec with ⟨hcard, _⟩
-  have hsub : acceptedParties params (fun j i => decide (j ∈ corrupt ∧ i ∉ corrupt)) ⊆ corrupt :=
-    fun i hi => by_contra fun hiC => by
-      have hle := (Finset.mem_filter.mp hi).2
-      simp only [accuserCount, hiC, not_false_eq_true, and_true, decide_eq_true_eq,
-        Finset.filter_mem_eq_inter, Finset.univ_inter] at hle
-      omega
-  have := Finset.card_le_card hsub
-  omega
+  have := ((reconstructFiltered_eq_some_iff ..).mp hrec).1
+  have : acceptedParties params (fun j i => decide (j ∈ corrupt ∧ i ∉ corrupt)) ⊆ corrupt :=
+    fun i hi => by_contra fun hiC => by simpa [accuserCount, hiC, hc] using (mem_filter.mp hi).2
+  finset_card
 
 /-- **Tightness in party count (`n = 3t` breaks core commitment)**: when
 `Fintype.card Party = 3 * params.threshold`, disjoint `corrupt` and `disputed` sets of size
@@ -611,12 +569,10 @@ theorem core_ambiguous_at_three_mul_threshold [DecidableEq Party] (params : Para
       (∀ i : honestCore corrupt disputed, share params r₂ s₂ i.val = σ i) ∧
       reconstruct params (Finset.univ \ disputed) (fun i => share params r₁ s₁ i.val) = s₁ ∧
       reconstruct params (Finset.univ \ disputed) (fun i => share params r₂ s₂ i.val) = s₂ := by
-  have hcoreCard : (honestCore corrupt disputed).card = params.threshold := by
-    finset_card [honestCore]
+  have hcore : (honestCore corrupt disputed).card = params.threshold := by finset_card [honestCore]
   have hauth : authorized params (Finset.univ \ disputed) := by finset_card [authorized]
-  exact ⟨hcoreCard, interpCoeffs params _ hcoreCard.le s₁ σ,
-    interpCoeffs params _ hcoreCard.le s₂ σ,
-    share_interpCoeffs params _ hcoreCard.le s₁ σ, share_interpCoeffs params _ hcoreCard.le s₂ σ,
+  exact ⟨hcore, interpCoeffs params _ hcore.le s₁ σ, interpCoeffs params _ hcore.le s₂ σ,
+    share_interpCoeffs params _ hcore.le s₁ σ, share_interpCoeffs params _ hcore.le s₂ σ,
     reconstruct_share_eq_secret params _ s₁ hauth, reconstruct_share_eq_secret params _ s₂ hauth⟩
 
 end Tightness

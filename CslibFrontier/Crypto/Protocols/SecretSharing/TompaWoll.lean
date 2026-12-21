@@ -136,12 +136,10 @@ theorem reconstruct_tompaWollForge_eq [DecidableEq Party] (params : Shamir.Param
     Shamir.reconstruct params S
         (Function.update σ c (tompaWollForge params S c delta (σ c))) =
       Shamir.reconstruct params S σ + delta := by
-  have hupdate :
-      Function.update σ c (tompaWollForge params S c delta (σ c)) =
-        σ + Pi.single c (delta * (shamirLagrangeWeight params S c)⁻¹) := by
-    ext i
-    by_cases hi : i = c <;> simp [Function.update_apply, tompaWollForge, hi]
-  rw [hupdate, Shamir.reconstruct_add]
+  rw [show Function.update σ c (tompaWollForge params S c delta (σ c)) =
+      σ + Pi.single c (delta * (shamirLagrangeWeight params S c)⁻¹) from funext fun i => by
+        by_cases hi : i = c <;> simp [Function.update_apply, tompaWollForge, hi],
+    Shamir.reconstruct_add]
   simp only [Shamir.reconstruct, Shamir.Polynomial.reconstruct_single, ← shamirLagrangeWeight_eq,
     inv_mul_cancel_right₀ (shamirLagrangeWeight_ne_zero params S c)]
 
@@ -262,14 +260,9 @@ instance [Nonempty F] (m : ℕ) : Nonempty (AuthShare F m) :=
 private def authViewEquiv (F : Type*) (m : ℕ) (T : Finset Party) :
     (↥T → F) × ((↥T → Fin m → F) × (↥T → Fin m → F)) ≃ (↥T → AuthShare F m) where
   toFun | (sV, (kV, tV)) => fun i => ⟨sV i, kV i, tV i⟩
-  invFun σ :=
-    (fun i => (σ i).secretShare,
-      (fun i => (σ i).keyShare, fun i => (σ i).tagShare))
-  left_inv p := by
-    rcases p with ⟨sV, ⟨kV, tV⟩⟩
-    rfl
-  right_inv σ := by
-    ext i <;> rfl
+  invFun σ := (fun i => (σ i).secretShare, (fun i => (σ i).keyShare, fun i => (σ i).tagShare))
+  left_inv | (_, (_, _)) => rfl
+  right_inv _ := rfl
 
 private theorem authGen_map_view_keys [Fintype F] [DecidableEq Party]
     (params : Shamir.Params F Party) (m : ℕ)
@@ -279,27 +272,20 @@ private theorem authGen_map_view_keys [Fintype F] [DecidableEq Party]
       (PMF.uniformOfFintype (↥T → AuthShare F m)).bind fun σ =>
         (PMF.uniformOfFintype (Fin m → F)).map fun keys => (σ, keys) := by
   classical
-  rw [show (PMF.uniformOfFintype (↥T → AuthShare F m)).bind (fun σ =>
-        (PMF.uniformOfFintype (Fin m → F)).map fun keys => (σ, keys)) =
-      (PMF.uniformOfFintype (Fin m → F)).bind (fun keys =>
-        (PMF.uniformOfFintype (↥T → AuthShare F m)).map fun σ => (σ, keys)) from by
-    simpa only [PMF.map, Function.comp_def] using
-      PMF.bind_comm _ _ fun σ keys => PMF.pure (σ, keys)]
   simp only [authGen, PMF.map_bind, PMF.map_comp, Function.comp_def]
-  refine congrArg _ (funext fun keys => ?_)
-  trans (((PMF.uniformOfFintype (Shamir.Randomness params)).map
-      (fun sCoeffs (i : ↥T) => Shamir.share params sCoeffs secret i.val)).bind fun sV =>
-    ((PMF.uniformOfFintype (Fin m → Shamir.Randomness params)).map
-      (fun kCoeffs (i : ↥T) j => Shamir.share params (kCoeffs j) (keys j) i.val)).bind fun kV =>
-    ((PMF.uniformOfFintype (Fin m → Shamir.Randomness params)).map
-      (fun tCoeffs (i : ↥T) j => Shamir.share params (tCoeffs j) (keys j * secret) i.val)).map
-        fun tV => (authViewEquiv F m T (sV, (kV, tV)), keys))
-  · simp only [PMF.bind_map, PMF.map_comp, Function.comp_def]
-    rfl
-  · rw [Shamir.uniformOfFintype_map_restrict_share params T hT secret,
-      Shamir.uniformOfFintype_map_restrict_share_pi params T hT keys,
-      Shamir.uniformOfFintype_map_restrict_share_pi params T hT (fun j => keys j * secret)]
-    relabel_uniform (authViewEquiv F m T)
+  refine (congrArg _ <| funext fun keys => (?_ :
+      (PMF.uniformOfFintype (↥T → AuthShare F m)).map (·, keys) = _).symm).trans
+    (by simpa only [PMF.map, Function.comp_def] using
+      PMF.bind_comm _ _ fun keys σ => PMF.pure (σ, keys))
+  trans ((PMF.uniformOfFintype _).map fun x => (authViewEquiv F m T x, keys))
+  · relabel_uniform (authViewEquiv F m T).symm
+  simp_rw [← PMF.uniformOfFintype_prod, PMF.map_bind, PMF.map_comp]
+  rw (occs := .pos [2])
+    [← Shamir.uniformOfFintype_map_restrict_share_pi params T hT (fun j => keys j * secret)]
+  rw [← Shamir.uniformOfFintype_map_restrict_share params T hT secret,
+    ← Shamir.uniformOfFintype_map_restrict_share_pi params T hT keys]
+  simp only [PMF.bind_map, PMF.map_comp, Function.comp_def, authViewEquiv, Equiv.coe_fn_mk,
+    authShare]
 
 /-- **Exact `t`-threshold marginal uniformity:** for any `T` with `T.card ≤ params.threshold`,
 `AuthShamir`'s share vector on `T` is uniformly distributed on `↥T → AuthShare F m`, independent
@@ -320,8 +306,7 @@ theorem auth_viewDist_eq [Fintype F]
     viewDistOf (authGen params m) (authShare params m) T s₀ =
       viewDistOf (authGen params m) (authShare params m) T s₁ := by
   classical
-  have hcard : T.card ≤ params.threshold := Nat.lt_succ_iff.mp (not_le.mp hT)
-  rw [auth_viewDist_eq_uniform params m T hcard s₀, auth_viewDist_eq_uniform params m T hcard s₁]
+  simp only [auth_viewDist_eq_uniform params m T (Nat.lt_succ_iff.mp (not_le.mp hT))]
 
 /-- Bundled `SecretSharing.Scheme` instance for `m`-key cheating-detectable Shamir secret
 sharing over a finite field, mapping rejected reconstructions (`none`) to `0` via `.getD 0`. -/
@@ -391,35 +376,21 @@ private theorem authVerify_shifted_iff {m : ℕ} (s : F) (keys : Fin m → F)
     (Δs : F) (hΔs : Δs ≠ 0) (Δk Δh : Fin m → F) :
     (∀ j : Fin m, keys j * s + Δh j = (keys j + Δk j) * (s + Δs)) ↔
       keys = fun j => (Δh j - s * Δk j - Δs * Δk j) * Δs⁻¹ := by
-  refine ⟨fun h => funext fun j => ?_, fun h j => ?_⟩
-  · rw [← mul_inv_cancel_right₀ hΔs (keys j)]
-    exact congrArg (· * Δs⁻¹) (by linear_combination -h j)
-  · rw [h]
-    field_simp [hΔs]
-    ring
+  rw [funext_iff]
+  refine forall_congr' fun j =>
+    ⟨fun h => (eq_mul_inv_iff_mul_eq₀ hΔs).mpr (by linear_combination -h),
+     fun h => by linear_combination -((eq_mul_inv_iff_mul_eq₀ hΔs).mp h)⟩
 
-private theorem reconstruct_submitForgedShares_coord [DecidableEq Party]
-    (params : Shamir.Params F Party) (m : ℕ) (T S : Finset Party)
-    (hs : Shamir.authorized params S) (r : AuthRandomness params m) (secret : F)
-    (forged : ↥T → AuthShare F m) (proj : AuthShare F m → F)
-    (hsub : ∀ a b : AuthShare F m, proj (a - b) = proj a - proj b)
-    (coeffs : Shamir.Randomness params) (val : F)
-    (hshare :
-      ∀ p : Party, proj (authShare params m r secret p) = Shamir.share params coeffs val p) :
-    Shamir.reconstruct params S
-        (fun i : ↥S => proj (submitForgedShares T S (authShare params m r secret) forged i)) =
-      val +
-        Shamir.reconstruct params S (fun i : ↥S =>
-          if hi : i.val ∈ T then
-            proj (forged ⟨i.val, hi⟩ - authShare params m r secret i.val)
-          else 0) := by
-  rw [show (fun i : ↥S => proj (submitForgedShares T S (authShare params m r secret) forged i)) =
-      (fun i : ↥S => Shamir.share params coeffs val i.val) + fun i : ↥S =>
-        if hi : i.val ∈ T then proj (forged ⟨i.val, hi⟩ - authShare params m r secret i.val)
-        else 0 from funext fun i => by
-      dsimp only [Pi.add_apply, submitForgedShares]
-      split_ifs <;> simp [← hshare i.val, hsub],
-    Shamir.reconstruct_add, Shamir.reconstruct_share_eq_secret params coeffs val hs]
+private theorem shamir_reconstruct_tamper [DecidableEq Party]
+    (params : Shamir.Params F Party) (T S : Finset Party) (hs : Shamir.authorized params S)
+    (coeffs : Shamir.Randomness params) (val : F) (forged : (i : ↥S) → i.val ∈ T → F) :
+    Shamir.reconstruct params S (fun i : ↥S =>
+        if hi : i.val ∈ T then forged i hi else Shamir.share params coeffs val i.val) =
+      val + Shamir.reconstruct params S (fun i : ↥S =>
+        if hi : i.val ∈ T then forged i hi - Shamir.share params coeffs val i.val else 0) := by
+  nth_rw 2 [← Shamir.reconstruct_share_eq_secret params coeffs val hs]
+  rw [← Shamir.reconstruct_add]
+  exact congrArg _ (funext fun i => by by_cases hi : i.val ∈ T <;> simp [hi])
 
 private theorem authReconstruct_submitForgedShares_eq [DecidableEq Party]
     (params : Shamir.Params F Party) (m : ℕ) (T S : Finset Party)
@@ -436,16 +407,10 @@ private theorem authReconstruct_submitForgedShares_eq [DecidableEq Party]
       else
         none := by
   classical
-  dsimp only
-  have hsEq := reconstruct_submitForgedShares_coord params m T S hs r secret forged
-    (·.secretShare) authShare_sub_secretShare r.secretCoeffs secret fun _ => rfl
-  have hkEq (j : Fin m) := reconstruct_submitForgedShares_coord params m T S hs r secret forged
-    (·.keyShare j) (fun a b => authShare_sub_keyShare a b j) (r.keyCoeffs j) (r.macKeys j)
-    fun _ => rfl
-  have htEq (j : Fin m) := reconstruct_submitForgedShares_coord params m T S hs r secret forged
-    (·.tagShare j) (fun a b => authShare_sub_tagShare a b j) (r.tagCoeffs j)
-    (r.macKeys j * secret) fun _ => rfl
-  simp only [authReconstruct, authVerify, hsEq, hkEq, htEq]
+  simp only [authReconstruct, authVerify, submitForgedShares, apply_dite AuthShare.secretShare,
+    fun j => apply_dite (fun a : AuthShare F m => a.keyShare j),
+    fun j => apply_dite (fun a : AuthShare F m => a.tagShare j),
+    authShare, shamir_reconstruct_tamper params T S hs]
   rfl
 
 private noncomputable def forgeWrongSecretPred [DecidableEq Party] [DecidableEq F]
@@ -470,13 +435,8 @@ private theorem forgeWrongSecretPred_prob_eq [Fintype F] [DecidableEq F] [Decida
   · simp [forgeWrongSecretPred, h0, PMF.map_apply]
   · simp only [h0, ↓reduceIte]
     rw [Probability.PMF.map_apply_eq_of_unique _
-      (a₀ := fun j => (forgeTagShift params m T S σ_T (forge σ_T) j -
-        secret * forgeKeyShift params m T S σ_T (forge σ_T) j -
-        forgeSecretShift params m T S σ_T (forge σ_T) *
-          forgeKeyShift params m T S σ_T (forge σ_T) j) *
-        (forgeSecretShift params m T S σ_T (forge σ_T))⁻¹)
       (by simp [forgeWrongSecretPred, h0, authVerify_shifted_iff _ _ _ h0])
-      (fun keys _ hk => (authVerify_shifted_iff _ _ _ h0 _ _).mp (of_decide_eq_true hk).1)]
+      (fun _ _ hk => (authVerify_shifted_iff _ _ _ h0 _ _).mp (of_decide_eq_true hk).1)]
     simp [PMF.uniformOfFintype_apply, Fintype.card_fin]
 
 private theorem wrongSecretForgeDist_eq [Fintype F] [DecidableEq F] [DecidableEq Party]
@@ -495,8 +455,7 @@ private theorem wrongSecretForgeDist_eq [Fintype F] [DecidableEq F] [DecidableEq
   have hrew := congrArg (PMF.map fun p => forgeWrongSecretPred params m T S secret forge p.1 p.2)
     (authGen_map_view_keys params m T hT secret)
   simp only [PMF.map_bind, PMF.map_comp, Function.comp_def] at hrew
-  rw [← hrew]
-  refine congrArg (authGen params m).map (funext fun r => ?_)
+  refine (congrArg (authGen params m).map <| funext fun r => ?_).trans hrew
   rw [authReconstruct_submitForgedShares_eq params m T S hs r secret]
   split_ifs with hcond <;> simp [forgeWrongSecretPred, hcond, add_eq_left]
 
@@ -515,18 +474,13 @@ theorem authReconstruct_forge_eq [Fintype F] [DecidableEq Party]
             (forge fun i : ↥T => authShare params m r secret i.val))).isSome) true =
       ((Fintype.card F : ENNReal) ^ m)⁻¹ := by
   classical
-  have hsome :
-      (fun r => (authReconstruct params m S (submitForgedShares T S (authShare params m r secret)
-          (forge fun i : ↥T => authShare params m r secret i.val))).isSome) =
-        fun r => (authReconstruct params m S (submitForgedShares T S (authShare params m r secret)
-          (forge fun i : ↥T => authShare params m r secret i.val))).any
-            (fun s' => decide (s' ≠ secret)) := by
-    funext r
-    rw [authReconstruct_submitForgedShares_eq params m T S hs r secret]
+  refine (congrArg (fun p => p true) <|
+    (congrArg (authGen params m).map <| funext fun r => ?_).trans
+      (wrongSecretForgeDist_eq params m T S hT hs secret forge)).trans ?_
+  · rw [authReconstruct_submitForgedShares_eq params m T S hs r secret]
     split_ifs <;> simp [hnz _, add_eq_left]
-  rw [hsome, wrongSecretForgeDist_eq params m T S hT hs secret forge]
-  refine PMF.bind_apply_of_forall _ fun σ_T => ?_
-  simp only [forgeWrongSecretPred_prob_eq, hnz σ_T, ↓reduceIte]
+  · exact PMF.bind_apply_of_forall _ fun σ_T => by
+      simp only [forgeWrongSecretPred_prob_eq, hnz σ_T, ↓reduceIte]
 
 /-- **Unconditional cheating-detection bound (`≤ 1 / q^m`)**: for any unauthorized corrupt
 coalition `T` (`T.card ≤ params.threshold`), any authorized set `S`, any secret `secret`, and ANY
@@ -544,9 +498,9 @@ theorem authReconstruct_forge_le [Fintype F] [DecidableEq F] [DecidableEq Party]
           (fun s' => decide (s' ≠ secret))) true ≤
       ((Fintype.card F : ENNReal) ^ m)⁻¹ := by
   rw [wrongSecretForgeDist_eq params m T S hT hs secret forge]
-  refine PMF.bind_apply_le_on_support _ fun σ_T _ => ?_
-  rw [forgeWrongSecretPred_prob_eq]
-  split_ifs <;> simp
+  exact PMF.bind_apply_le_on_support _ fun σ_T _ => by
+    simp only [forgeWrongSecretPred_prob_eq]
+    split_ifs <;> simp
 
 /-- **Tompa–Woll attack caught with probability `1 - 1 / q^m`**: when a single cheater `c` in a
 single-member coalition `{c}` (`1 ≤ params.threshold`, `c ∈ S`) applies `tompaWollForge` with any
@@ -567,16 +521,12 @@ theorem authReconstruct_tompaWollForge_prob_eq [Fintype F] [DecidableEq Party]
       ((Fintype.card F : ENNReal) ^ m)⁻¹ := by
   intro T forge
   refine authReconstruct_forge_eq params m T S (by simpa [T] using ht) hs secret forge fun σ_T => ?_
-  have hfun : (fun i : ↥S =>
+  rw [forgeSecretShift, show (fun i : ↥S =>
       if hi : i.val ∈ T then (forge σ_T ⟨i.val, hi⟩ - σ_T ⟨i.val, hi⟩).secretShare else 0) =
-      Pi.single c (delta * (shamirLagrangeWeight params S c)⁻¹) := by
-    ext i
-    rcases eq_or_ne i c with rfl | hi
-    · simp [T, forge, tompaWollForge]
-    · simp [T, Subtype.coe_ne_coe.mpr hi, Pi.single_eq_of_ne hi]
-  simpa only [forgeSecretShift, hfun, Shamir.reconstruct, Shamir.Polynomial.reconstruct_single,
-    ← shamirLagrangeWeight_eq,
-    inv_mul_cancel_right₀ (shamirLagrangeWeight_ne_zero params S c)] using hdelta
+      Function.update (0 : ↥S → F) c (tompaWollForge params S c delta ((0 : ↥S → F) c)) from
+        funext fun i => by by_cases hi : i = c <;> simp [T, forge, tompaWollForge, hi],
+    reconstruct_tompaWollForge_eq]
+  simpa [Shamir.reconstruct, Shamir.Polynomial.reconstruct] using hdelta
 
 end AuthShamir
 
