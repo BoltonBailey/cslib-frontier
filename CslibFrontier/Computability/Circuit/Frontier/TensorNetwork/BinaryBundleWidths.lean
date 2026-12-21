@@ -30,23 +30,6 @@ variable {K : Type*} {n j r out : ℕ} {A : Level n (2 ^ j) (shrinkBits j r)}
 local notation "Q" => quarter (2 ^ j)
 local notation "Bundles" => Bundle (Fin n) (Fin (tagBits (2 ^ j)) → ZMod 2) (BitString r) (2 ^ j)
 
-private theorem orderedAt_val (b : Bundles) (i : Fin (Q + 3 * Q)) :
-    ((step.orderedAt (bundleNumber n j r b))
-      (i.cast (by unfold bundleStride; omega))).val =
-      (step.orderedBundle b i).val :=
-  congrArg (fun b' => (step.orderedBundle b' i).val) ((bundleNumber n j r).symm_apply_apply b)
-
-/-- Reading either part of the physical bundle gives the original arc ordinal. -/
-theorem orderedAt_ordinal (b : Bundles) (x : Fin Q ⊕ Fin (3 * Q)) :
-    let O := relativeBundleOrder step.geometry
-    (step.orderedAt (bundleNumber n j r b)
-      ((finSumFinEquiv x).cast (by unfold bundleStride; omega))).val =
-      arcNumber n _ _ (step.inputNumbering.edges.symm (Sum.elim (O.abArc b) (O.cdArc b) x)) := by
-  dsimp only
-  rw [step.orderedAt_val b (finSumFinEquiv x), step.orderedBundle_val]
-  generalize relativeBundleOrder step.geometry = O
-  cases x <;> rfl
-
 /-- A two-read width lookup follows the original ordinal stored in the bundle list. -/
 def widthAt (mem : ℕ → ℕ) (widths list i : ℕ) := mem (widths + mem (list + i))
 

@@ -22,7 +22,7 @@ table, including bundles whose surviving source lane is nonzero.
 
 namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.ShrinkVertexStep
 
-open Geometry PlacementTable
+open Geometry SixPartyLayout PlacementTable
 
 variable {n j r out : ℕ} {A : Level n (2 ^ j) (shrinkBits j r)}
   {B : Level (n * 2 ^ tagBits (2 ^ j)) out r} (step : ShrinkVertexStep A B)
@@ -36,6 +36,26 @@ def orderedAt (v : Fin (bundleCount n j r)) : Fin (bundleStride j) ≃ {u // ste
   let G := step.orderedBundle b
   (finCongr (by unfold bundleStride; omega)).trans (G.trans (Equiv.subtypeEquivRight
     (fun u => by rw [(bundleNumber n j r).apply_symm_apply])))
+
+local notation "Q" => quarter (2 ^ j)
+local notation "Bundles" => Bundle (Fin n) (Fin (tagBits (2 ^ j)) → ZMod 2) (BitString r) (2 ^ j)
+
+private theorem orderedAt_val (b : Bundles) (i : Fin (Q + 3 * Q)) :
+    ((step.orderedAt (bundleNumber n j r b))
+      (i.cast (by unfold bundleStride; omega))).val =
+      (step.orderedBundle b i).val :=
+  congrArg (fun b' => (step.orderedBundle b' i).val) ((bundleNumber n j r).symm_apply_apply b)
+
+/-- Reading either part of the physical bundle gives the original arc ordinal. -/
+theorem orderedAt_ordinal (b : Bundles) (x : Fin Q ⊕ Fin (3 * Q)) :
+    let O := relativeBundleOrder step.geometry
+    (step.orderedAt (bundleNumber n j r b)
+      ((finSumFinEquiv x).cast (by unfold bundleStride; omega))).val =
+      arcNumber n _ _ (step.inputNumbering.edges.symm (Sum.elim (O.abArc b) (O.cdArc b) x)) := by
+  dsimp only
+  rw [step.orderedAt_val b (finSumFinEquiv x), step.orderedBundle_val]
+  generalize relativeBundleOrder step.geometry = O
+  cases x <;> rfl
 
 /-- Old ordinal at one flat row in the native stable gather. -/
 def gatheredArc (i : Fin (bundleCount n j r * bundleStride j)) : Fin (arcCount n j r) :=
