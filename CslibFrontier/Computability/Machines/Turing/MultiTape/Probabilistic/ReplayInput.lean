@@ -11,8 +11,8 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Replay
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.TidyNormalForm
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.PrepareReplay
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.ExtendTapes.Run
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.ExtendTapesView
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.InputFromTape
@@ -41,7 +41,7 @@ Adapted from the cslib `crypto` branch's MultiTape/Oracle/ReplayInput.lean at
 `5ff69ca93402e7c947208dc56396d6d86203ccd8`, using the common machine and the tidy pair calculus.
 -/
 
-@[expose] public section
+public section
 
 namespace Turing.MultiTapePTM
 

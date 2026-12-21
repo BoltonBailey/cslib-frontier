@@ -4,9 +4,7 @@
 # checked at main cded1fc9. Exact paths only; mixed modules need declaration-level handling.
 CslibFrontier/Computability/Machines/Turing/MultiTape/Combinators/Comp.lean
 CslibFrontier/Computability/Machines/Turing/MultiTape/Combinators/MultiPass.lean
-CslibFrontier/Computability/Machines/Turing/MultiTape/Combinators/StepMachine.lean
 CslibFrontier/Computability/Machines/Turing/MultiTape/Combinators/StreamFold.lean
-CslibFrontier/Computability/Machines/Turing/MultiTape/Combinators/TidyNormalForm.lean
 CslibFrontier/Computability/Machines/Turing/MultiTape/Combinators/TidyZeroSpace.lean
 # Bare fixed-machine combinators and supplied-machine conditional assembly, #862:
 # https://github.com/cslib-community/cslib-frontier/issues/862#issuecomment-6408000749
@@ -16,7 +14,6 @@ CslibFrontier/Computability/Machines/Turing/MultiTape/Internal/KernelComp.lean
 CslibFrontier/Computability/Machines/Turing/MultiTape/Internal/KernelFacts.lean
 CslibFrontier/Computability/Machines/Turing/MultiTape/Internal/KernelIte.lean
 CslibFrontier/Computability/Machines/Turing/MultiTape/Internal/KernelNormalForm.lean
-CslibFrontier/Computability/Machines/Turing/MultiTape/Internal/KernelReverse.lean
 CslibFrontier/Computability/Machines/Turing/MultiTape/Internal/KernelTransducer.lean
 CslibFrontier/Computability/Machines/Turing/MultiTape/Internal/KernelZeroSpace.lean
 # Named finite-control construction data with exact composition bounds; internal kernel milestone

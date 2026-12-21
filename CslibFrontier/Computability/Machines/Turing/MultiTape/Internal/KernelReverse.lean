@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Deterministic
-public import Cslib.Computability.Machines.Turing.MultiTape.Plumbing.Tidy.Defs
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Run.FirstStep
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Tactic.Step
 import Mathlib.Tactic.TypeStar
@@ -18,8 +17,8 @@ import Mathlib.Tactic.Lemma
 /-!
 # The input-reversal machine
 
-A two-state machine without work tapes that outputs the reversal of its input word tidily in
-`2 * input.length + 2` steps and zero work-tape space.
+A two-state machine without work tapes that outputs the reversal of its input word in
+`2 * input.length + 2` steps and zero work-tape space, returning its input head to position `1`.
 
 In its initial state `false`, `Turing.MultiTapeTM.reverseInput` scans the input from left to right
 without emitting anything until it reaches the right boundary blank at position `input.length + 1`,
@@ -39,8 +38,6 @@ and halts.
   any prior output prefix `out`, `reverseInput` halts at head position `1` with output
   `out ++ input.reverse` after `2 * input.length + 2` steps.
 * `Turing.MultiTapeTM.ReverseInput.computesInTimeAndSpace`: `reverseInput` computes `input.reverse`
-  in `2 * input.length + 2` steps and zero space.
-* `Turing.MultiTapeTM.ReverseInput.computesTidily`: `reverseInput` computes `input.reverse` tidily
   in `2 * input.length + 2` steps and zero space.
 -/
 
@@ -170,18 +167,6 @@ public theorem computesInTimeAndSpace (input : List Symbol) :
     rfl
   exact ⟨⟨2 * input.length + 2, hhalt, by rw [hrun]; rfl⟩,
     runsInTime_iff_halted.mpr hhalt, by simp⟩
-
-/-- `reverseInput` computes `input.reverse` tidily in `2 * input.length + 2` steps and zero
-work-tape space, preserving any ambient output prefix. -/
-public theorem computesTidily (input : List Symbol) :
-    (reverseInput Symbol).ComputesTidilyInTimeAndSpace input input.reverse
-      (2 * input.length + 2) 0 := by
-  rintro inp ws out ⟨rfl, rfl⟩
-  refine ⟨fun _ => [], inp.reverse, ⟨rfl, rfl⟩,
-    .ofDeterministic (reverseInput Symbol)
-      (wordsCfg inp (some (reverseInput Symbol).q₀) (fun _ => []) out)
-      (2 * inp.length + 2), rfl, ?_, le_rfl, by simp [MultiTapeNTM.RunPath.space]⟩
-  exact (runFrom_full inp _ _ out).trans (Cfg.ext_zero_tapes rfl rfl rfl)
 
 end ReverseInput
 

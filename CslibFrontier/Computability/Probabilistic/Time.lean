@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Probabilistic.Parameter
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Closed
 import Cslib.Computability.Machines.Turing.MultiTape.Combinators.AlmostConstant
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.TidyNormalForm
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Tidy.Run
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Composition
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.OutputPrefix
@@ -299,24 +298,6 @@ theorem ComputesInTimeOn.map_ofLength {α β γ : Type} {input : α ↪ List Boo
       (fun a => f <$> program a) :=
   hprogram.map hf fun a _ hb => hmono (hprogram.length_le a hb)
 
-private theorem tidy_poly_comb_le {tk sk : ℕ → ℕ} {ck dk ck_s dk_s c_tidy n : ℕ}
-    (h1 : tk n ≤ ck * (n + 1) ^ dk) (h2 : sk n ≤ ck_s * (n + 1) ^ dk_s) :
-    2 * tk n + 3 * sk n + c_tidy ≤
-      (2 * ck + 3 * ck_s + c_tidy + 1) * (n + 1) ^ (max dk dk_s + 1) := by
-  let P := (n + 1) ^ (max dk dk_s + 1)
-  have hp1 : tk n ≤ ck * P := h1.trans (Nat.mul_le_mul_left ck
-    (Nat.pow_le_pow_right (Nat.succ_pos _) ((le_max_left dk dk_s).trans (Nat.le_succ _))))
-  have hp2 : sk n ≤ ck_s * P := h2.trans (Nat.mul_le_mul_left ck_s
-    (Nat.pow_le_pow_right (Nat.succ_pos _) ((le_max_right dk dk_s).trans (Nat.le_succ _))))
-  have hp3 : c_tidy ≤ c_tidy * P :=
-    Nat.le_mul_of_pos_right c_tidy (Nat.one_le_pow _ _ (Nat.succ_pos _))
-  have hsum : 2 * (ck * P) + 3 * (ck_s * P) + c_tidy * P ≤
-      (2 * ck + 3 * ck_s + c_tidy + 1) * P :=
-    (show 2 * (ck * P) + 3 * (ck_s * P) + c_tidy * P = (2 * ck + 3 * ck_s + c_tidy) * P by
-      simp only [Nat.add_mul, Nat.mul_assoc]).trans_le (Nat.mul_le_mul_right P (Nat.le_succ _))
-  change _ ≤ (2 * ck + 3 * ck_s + c_tidy + 1) * P
-  omega
-
 /-- Extract a fixed deterministic tidy prepender for `fun a => delimit (frame (keep₀ a))` that
 composes with any halting closed machine `m₁` on `enc₀`-compatible inputs, charging constant work
 tapes `k₀`, constant control states `s₀`, and polynomial steps `c₀ * (|input a| + 1) ^ d₀`. -/
@@ -335,12 +316,9 @@ theorem ComputesInTimeOn.exists_prepend_polyTime_machine {α₀ σ : Type} {enc�
           RealizesInTimeOn m input (encProd frame middle)
             (fun a => c₀ * ((input a).length + 1) ^ d₀ + tp a)
             (fun a => (fun b => (keep₀ (f a), b)) <$> prog a) := by
-  obtain ⟨tk, sk, htk, hsk, hkC⟩ := hdel.exists_bounds
-  obtain ⟨ck, dk, htk_le⟩ := polynomiallyBounded_iff_le.mp htk
-  obtain ⟨ck_s, dk_s, hsk_le⟩ := polynomiallyBounded_iff_le.mp hsk
-  obtain ⟨c_tidy, k₀, State₀, _, prepare, hprepare⟩ := hkC.exists_computableTidilyInTimeAndSpace
-  let c₀ := 2 * ck + 3 * ck_s + c_tidy + 1
-  let d₀ := max dk dk_s + 1
+  obtain ⟨c, d, k₀, State₀, _, prepare, hprepare⟩ := Internal.NormalForm.polyTime hdel
+  let c₀ := c + 1
+  let d₀ := d + 1
   refine ⟨k₀, Nat.card State₀, c₀, d₀, Nat.le_add_left 1 _, Nat.le_add_left 1 _,
     fun {α} {β} {input} {middle} {f} hf {prog} {tp} {k₁} {State₁} _ m₁ hm₁ => ?_⟩
   let e₀ : Fin k₀ ↪ Fin (max k₀ k₁) := Fin.castLEEmb (le_max_left k₀ k₁)
@@ -350,8 +328,7 @@ theorem ComputesInTimeOn.exists_prepend_polyTime_machine {α₀ σ : Type} {enc�
     (Turing.MultiTapePTM.ofDeterministic (prepare.extendTapes e₀)).seq m₁',
     by rw [Nat.card_sum], fun a => ?_⟩
   have hprepRun : (prepare.extendTapes e₀).runFrom
-      ((prepare.extendTapes e₀).initCfg (input a))
-      (2 * tk (input a).length + 3 * sk (input a).length + c_tidy) =
+      ((prepare.extendTapes e₀).initCfg (input a)) (c * ((input a).length + 1) ^ d) =
       Turing.wordsCfg (input a) none (fun _ => []) (delimit (frame (keep₀ (f a)))) := by
     have ht := ((hprepare (f a)).extendTapes e₀).runFrom_initCfg_eq
     rw [encBits_apply] at ht
@@ -359,8 +336,11 @@ theorem ComputesInTimeOn.exists_prepend_polyTime_machine {α₀ σ : Type} {enc�
   have hprepRun' : (prepare.extendTapes e₀).runFrom
       ((prepare.extendTapes e₀).initCfg (input a)) (c₀ * ((input a).length + 1) ^ d₀) =
       Turing.wordsCfg (input a) none (fun _ => []) (delimit (frame (keep₀ (f a)))) := by
-    rw [Turing.MultiTapeTM.runFrom_eq_of_halt _ _
-      (tidy_poly_comb_le (htk_le _) (hsk_le _)) (congrArg Turing.Cfg.state hprepRun), hprepRun]
+    have hle : c * ((input a).length + 1) ^ d ≤ c₀ * ((input a).length + 1) ^ d₀ :=
+      Nat.mul_le_mul (Nat.le_succ _)
+        (Nat.pow_le_pow_right (Nat.succ_pos _) (Nat.le_succ _))
+    rw [Turing.MultiTapeTM.runFrom_eq_of_halt _ _ hle (congrArg Turing.Cfg.state hprepRun),
+      hprepRun]
   have hhalt := Turing.MultiTapePTM.runClosedConfigFrom_extendTapes_halted m₁ e₁ (tp a) (input a)
     (hm₁ a).2
   refine ⟨?_, Turing.MultiTapePTM.seq_prependOutput_halted (prepare.extendTapes e₀) m₁'
